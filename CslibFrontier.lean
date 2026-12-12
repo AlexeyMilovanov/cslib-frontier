@@ -3248,6 +3248,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Simon
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Model
 public import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 public import CslibFrontier.Crypto.Primitives.SLHDSA.Address
+public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.ERToEF
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateFingerprintWitness
 public import CslibFrontier.Computability.Languages.PhraseStructure.NormalForm
@@ -7633,6 +7634,7 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import CslibFrontier.Computability.Circuit.CutProgram
+public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.EFToCF
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientCharacteristicEvaluation
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDeterminant
@@ -11433,6 +11435,7 @@ public import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 public import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncoding
+public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.CFToER
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
@@ -13817,6 +13820,7 @@ public import CslibFrontier.Crypto.Protocols.Ligero.ColBound
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Composition
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Construction
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
+public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.Basic
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedPowerTime
 public import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
