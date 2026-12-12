@@ -91,10 +91,10 @@ variable (e : State ≃ Fin s) (b : ℕ)
 /-- **The control record of a number**, on plain data: the state from the quotient by
 `b ^ (k + 1) * 3` (capped at `s`), the offsets as digits in base `b` and the output track from the
 remainder. -/
-@[expose] def decodeControlData (n : ℕ) : ControlData k State :=
-  (stateOfFin e ⟨min s (n / (b ^ (k + 1) * 3)) % (s + 1), Nat.mod_lt _ (by omega)⟩,
-    fun head => n % (b ^ (k + 1) * 3) / 3 / b ^ ((finSuccEquiv k).symm head : ℕ) % b,
-    OutputSummary.equivFin.symm ⟨n % (b ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by omega)⟩)
+@[expose] def decodeControlData (n : ℕ) : ControlData k State where
+  state := stateOfFin e ⟨min s (n / (b ^ (k + 1) * 3)) % (s + 1), Nat.mod_lt _ (by omega)⟩
+  offsets head := n % (b ^ (k + 1) * 3) / 3 / b ^ ((finSuccEquiv k).symm head : ℕ) % b
+  track := OutputSummary.equivFin.symm ⟨n % (b ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by omega)⟩
 
 /-- **Decoding control records inverts their numbering.** -/
 theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
@@ -125,7 +125,7 @@ theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
 /-- The control record entering an interval from a letter number: the decoded record of a control
 letter, and the default record of block contents. -/
 @[expose] def controlDataOfNum (n : ℕ) : ControlData k State :=
-  if n < controlCount k s b then decodeControlData e b n else (none, fun _ => 0, .empty)
+  if n < controlCount k s b then decodeControlData e b n else ⟨none, fun _ => 0, .empty⟩
 
 /-- The cell `r` of the block contents numbered `n`, blank for a control record. -/
 @[expose] def contentsCellNum (k s b n r : ℕ) : Option Bool :=
@@ -192,9 +192,9 @@ theorem acceptWeight_decodeLetter (n : ℕ) :
     acceptWeight (decodeLetter (k := k) e b n) = acceptNum k s b n := by
   unfold decodeLetter acceptNum
   by_cases h : n < controlCount k s b
-  · have htr : (decodeControlData (k := k) e b n).2.2 = ((controlEquiv e).symm ⟨n, h⟩).track := by
+  · have htr : (decodeControlData (k := k) e b n).track = ((controlEquiv e).symm ⟨n, h⟩).track := by
       simpa only [Equiv.apply_symm_apply, controlData] using
-        congrArg (·.2.2) (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
+        congrArg (·.track) (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
     simp only [h, ↓reduceDIte, acceptWeight, ← htr, decodeControlData, equivFin_symm_eq_accept_iff,
       true_and]
   · simp only [h, ↓reduceDIte, acceptWeight, false_and, ↓reduceIte]
@@ -303,7 +303,7 @@ variable (e : State ≃ Fin s) (b : ℕ)
 
 /-- The control record entering interval `i`, from the letter numbers `L` of the edges. -/
 @[expose] def inControlNum (initial : State) (L : ℕ → ℕ) (i : ℕ) : ControlData k State :=
-  if i = 0 then (some initial, fun _ => 0, .empty) else controlDataOfNum e b (L (i - 1))
+  if i = 0 then ⟨some initial, fun _ => 0, .empty⟩ else controlDataOfNum e b (L (i - 1))
 
 /-- The cells of the window of work tape `h` entering interval `i`, from the letter numbers `L`
 of the edges of a schedule number `σ` with `q` intervals. -/

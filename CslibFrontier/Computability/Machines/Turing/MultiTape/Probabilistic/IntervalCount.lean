@@ -58,22 +58,22 @@ variable {k : ℕ} {State : Type}
 
 /-! ### Plain data -/
 
-/-- A control record on plain data: the state, the offset of every head as a natural number, and
-the output track. -/
-abbrev ControlData (k : ℕ) (State : Type) := Option State × (Option (Fin k) → ℕ) × OutputSummary
-
-/-- The control state of a plain-data control record. -/
-abbrev ControlData.state (c : ControlData k State) : Option State := c.1
-
-/-- The head offsets of a plain-data control record. -/
-abbrev ControlData.offsets (c : ControlData k State) : Option (Fin k) → ℕ := c.2.1
-
-/-- The output track of a plain-data control record. -/
-abbrev ControlData.track (c : ControlData k State) : OutputSummary := c.2.2
+/-- A control record on plain data: the control state, the offset of every head as a natural
+number, and the output track. -/
+@[ext]
+structure ControlData (k : ℕ) (State : Type) : Type where
+  /-- The control state of a plain-data control record. -/
+  state : Option State
+  /-- The head offsets of a plain-data control record. -/
+  offsets : Option (Fin k) → ℕ
+  /-- The output track of a plain-data control record. -/
+  track : OutputSummary
 
 /-- A control record as plain data: its offsets by their values. -/
-@[expose] def controlData {b : ℕ} (c : BlockControl k State b) : ControlData k State :=
-  (c.state, fun head => (c.offsets head).val, c.track)
+@[expose] def controlData {b : ℕ} (c : BlockControl k State b) : ControlData k State where
+  state := c.state
+  offsets head := (c.offsets head).val
+  track := c.track
 
 /-- The finite storage of the configuration embedded at block indices `J` with the control
 record `cIn` and the window cells `wIn` (the `3 b` cells of each window, left to right): each

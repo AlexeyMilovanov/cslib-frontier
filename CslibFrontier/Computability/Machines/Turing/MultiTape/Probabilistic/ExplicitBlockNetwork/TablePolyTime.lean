@@ -89,7 +89,7 @@ theorem computableInPolyTime_decodeControlData (e : State ≃ Fin s) {b n : α �
       n a % (b a ^ (k + 1) * 3) / 3 / b a ^ ((finSuccEquiv k).symm head : ℕ) % b a) inp
       (encPi encUnary) :=
     pi fun _ => binary_to_unary_bounded (by polytime) hb fun a => (Nat.mod_lt _ (hb0 a)).le
-  exact ControlData.computableInPolyTime_mk hstate hoff (by polytime)
+  exact encControlData_mk_polyTime hstate hoff (by polytime)
 
 /-- Entering control records from letter numbers are polynomial-time. -/
 theorem computableInPolyTime_controlDataOfNum (e : State ≃ Fin s) {b n : α → ℕ}
@@ -203,7 +203,7 @@ theorem computableInPolyTime_intervalEntryNum {i : α → ℕ}
   · simp only [hcond]
     refine bool_and' (by polytime [controlCount])
       (allConst _ fun _ _ => allConst _ fun _ _ => by polytime [controlCount])
-  · have hd := IntervalData.computableInPolyTime_mk hx hb
+  · have hd := encIntervalData_mk_polyTime hx hb
       (computableInPolyTime_blockIndexNum hσ hi) (computableInPolyTime_blockMoveNum hσ hi) hcIn
       (pi fun h : Fin k => computableInPolyTime_inCellsNum (k := k) (s := s) h.val hb hq hσ hL hi)
       (computableInPolyTime_decodeControlData e hb hb0
