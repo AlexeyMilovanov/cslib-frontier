@@ -10,18 +10,19 @@ module
 import CslibFrontier.Crypto.Computational.BBSPlusSig
 import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
-import CslibFrontier.Crypto.Primitives.ChameleonHash
+import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
 import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 import CslibFrontier.Init
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Algebra.Algebra.Bilinear
 
 /-!
 # Executable signature, blind-signature, and chameleon-hash tests
 
-Consolidated executable `decide` checks and negative boundary witnesses for Boneh–Boyen,
-BBS+, Camenisch–Lysyanskaya, Blind Schnorr, Chaum Blind RSA, and discrete-log chameleon hash.
+Consolidated executable `decide` checks, concrete `Game.IndistinguishableWithin`/`Game.SuccWithin`
+and `ControlProfile` witnesses, and negative boundary separations for Boneh–Boyen, BBS+,
+Camenisch–Lysyanskaya, Blind Schnorr, Chaum Blind RSA, and discrete-log chameleon hash.
 -/
 
 set_option linter.privateModule false
@@ -604,6 +605,174 @@ theorem dlChameleon_primeField_zmod11_witness :
   · simp [dlChameleonHash, primeFields, pedersenCommit]
   · simp only [dlChameleonHash, primeFields, pedersenCommit, smul_zero, add_zero]
     decide
+
+/-! ### Concrete security and `ControlProfile` bounds over `ZMod 7` -/
+
+section Concrete
+
+open Probability Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+private abbrev p7 : PrimeDesc := ⟨7, by decide⟩
+
+private def p7Collider :
+    ℕ → List Bool → Cslib.ProbComp WordDLCollision :=
+  fun _ _ => pure ⟨[], [], [true], [false, true]⟩
+
+private def p7InputCollider :
+    ℕ → List Bool → Cslib.ProbComp WordDLCollision :=
+  fun k encPk => pure ⟨[], [], [true], if k % 2 = 0 then [false, true] else encPk⟩
+
+private theorem p7_validKey_3 :
+    (primeFields.dlChameleonHash p7).ValidKey (3 : ZMod 7) 3 :=
+  ⟨by decide, by
+    change (3 • (1 : ZMod 7)) = 3
+    decide⟩
+
+example :
+    ((3 : ZMod (primeFields.order p7)), (3 : ZMod (primeFields.order p7))) ∈
+        (primeFields.dlValidKeyDist p7).support ∧
+      ((0 : ZMod (primeFields.order p7)), (0 : ZMod (primeFields.order p7))) ∉
+        (primeFields.dlValidKeyDist p7).support := by
+  refine ⟨primeFields.mem_support_dlValidKeyDist_iff.mpr p7_validKey_3, fun h => ?_⟩
+  exact (primeFields.mem_support_dlValidKeyDist_iff.mp h).1 rfl
+
+private theorem p7_coll_0012 :
+    primeFields.isWordDLChameleonCollision p7 (primeFields.encode p7 (3 : ZMod 7))
+      ⟨[], [], [true], [false, true]⟩ = true := by
+  have hinv3 : (3 : ZMod 7)⁻¹ = 5 := by
+    have hmul : (3 : ZMod 7) * 5 = 1 := by decide
+    have : Fact (Nat.Prime 7) := ⟨by decide⟩
+    exact inv_eq_of_mul_eq_one_right hmul
+  have hforge : (primeFields.dlChameleonHash p7).forge 3 0 0 1 = (2 : ZMod 7) := by
+    change (0 : ZMod 7) + (0 - 1) * (3 : ZMod 7)⁻¹ = 2
+    rw [hinv3]
+    decide
+  have hhash : (primeFields.dlChameleonHash p7).hash (3 : ZMod 7) 0 0 =
+      (primeFields.dlChameleonHash p7).hash (3 : ZMod 7) 1 2 := by
+    simpa [hforge] using ((primeFields.dlChameleonHash p7).hash_forge p7_validKey_3 0 0 1).symm
+  rw [primeFields.isWordDLChameleonCollision_encode_iff]
+  refine ⟨⟨by decide, by rfl⟩, ⟨by decide, by rfl⟩,
+    ⟨by decide, by decide⟩, ⟨by decide, by decide⟩, Or.inl (by decide), ?_⟩
+  simpa [ofBits] using hhash
+
+example :
+    primeFields.isWordDLChameleonCollision p7 (primeFields.encode p7 (3 : ZMod 7))
+        ⟨[], [], [true], [false, true]⟩ = true ∧
+      Cslib.ProbComp.eval (primeFields.dlChameleonToDLAdversary p7Collider 0
+        (p7, primeFields.encode p7 (3 : ZMod 7))) =
+        PMF.pure (3 : ℕ).bits := by
+  refine ⟨p7_coll_0012, ?_⟩
+  simp only [dlChameleonToDLAdversary, dlExtractCollisionWord, p7Collider,
+    Cslib.ProbComp.eval_bind, Cslib.ProbComp.eval_pure, PMF.pure_bind]
+  change PMF.pure (if primeFields.isWordDLChameleonCollision p7 (primeFields.encode p7 (3 : ZMod 7))
+      ⟨[], [], [true], [false, true]⟩ then _ else _) = _
+  rw [p7_coll_0012]
+  simp only [↓reduceIte]
+  rfl
+
+-- Checked input-reading non-vacuity witness: `p7InputCollider` depends non-trivially on both `k`
+-- and `encPk`, `dlChameleonToDLAdversary p7InputCollider` produces distinct outputs across inputs,
+-- `p7InputCollider` inhabits `WithinChameleonCollisionControl` at a single polynomial-step
+-- `ControlProfile` across all `n`, and `exists_withinControlProfile_dlChameleonToDLAdversary`
+-- maps it to a `WithinDiscreteLogControl` solver across all `n`.
+example :
+    p7InputCollider 0 [] ≠ p7InputCollider 1 [] ∧
+      p7InputCollider 1 [] ≠ p7InputCollider 1 [true] ∧
+      primeFields.dlChameleonToDLAdversary p7InputCollider 0
+          (p7, primeFields.encode p7 (3 : ZMod 7)) ≠
+        primeFields.dlChameleonToDLAdversary p7InputCollider 1
+          (p7, primeFields.encode p7 (3 : ZMod 7)) ∧
+      ∃ B B' : ControlProfile,
+        PolynomiallyBounded B.profile ∧ PolynomiallyBounded B'.profile ∧
+          (∀ n, primeFields.WithinChameleonCollisionControl n B p7InputCollider) ∧
+          (∀ n, primeFields.WithinDiscreteLogControl n B'
+            (primeFields.dlChameleonToDLAdversary p7InputCollider)) := by
+  have hppt : IsPPTOn (encProd encUnary encBits) encWordDLCollision
+      (fun input => p7InputCollider input.1 input.2) := by
+    unfold p7InputCollider
+    realize_ppt
+  obtain ⟨B, hB, hwB⟩ := exists_withinControlProfile_of_isPPTOn hppt
+  obtain ⟨kGlue, sGlue, c, dGlue, _, _, hmap⟩ :=
+    primeFields.exists_withinControlProfile_dlChameleonToDLAdversary
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_,
+    B, dlChameleonToDLControlProfile kGlue sGlue c dGlue B,
+    hB, polynomiallyBounded_dlChameleonToDLSteps hB, hwB, fun n => hmap n B p7InputCollider (hwB n)⟩
+  · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], [false, true]⟩) h
+    simp [p7InputCollider] at he
+  · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], []⟩) h
+    simp [p7InputCollider] at he
+  · have hcoll0 := p7_coll_0012
+    have hnocoll1 :
+        primeFields.isWordDLChameleonCollision p7 (primeFields.encode p7 (3 : ZMod 7))
+          ⟨[], [], [true],
+            encProd primeFields.encDesc encBits (p7, primeFields.encode p7 (3 : ZMod 7))⟩ =
+          false := by
+      rw [Bool.eq_false_iff, ne_eq, primeFields.isWordDLChameleonCollision_encode_iff]
+      rintro ⟨_, _, _, hval, _, _⟩
+      exact absurd hval.1 (by decide)
+    have h0' :
+        primeFields.isWordDLChameleonCollision p7 (ZMod.val (3 : ZMod 7)).bits
+          ⟨[], [], [true], [false, true]⟩ = true := hcoll0
+    have h1' :
+        primeFields.isWordDLChameleonCollision p7 (ZMod.val (3 : ZMod 7)).bits
+          ⟨[], [], [true], delimit (Nat.bits 7) ++ (ZMod.val (3 : ZMod 7)).bits⟩ =
+          false := hnocoll1
+    have hval0 :
+        (Cslib.ProbComp.eval
+            (primeFields.dlChameleonToDLAdversary p7InputCollider 0
+              (p7, primeFields.encode p7 (3 : ZMod 7)))) (3 : ℕ).bits = 1 := by
+      simp [dlChameleonToDLAdversary, dlExtractCollisionWord, p7InputCollider, h0',
+        show (extractNat 7 (ofBits [false, true]) (ofBits []) (ofBits [])
+          (ofBits [true])).bits = (3 : ℕ).bits by decide]
+    have hval1 :
+        (Cslib.ProbComp.eval
+            (primeFields.dlChameleonToDLAdversary p7InputCollider 1
+              (p7, primeFields.encode p7 (3 : ZMod 7)))) (3 : ℕ).bits = 0 := by
+      simp [dlChameleonToDLAdversary, dlExtractCollisionWord, p7InputCollider, h1']
+    have he := congrArg (fun q => (Cslib.ProbComp.eval q) (3 : ℕ).bits) h
+    rw [hval0, hval1] at he
+    exact one_ne_zero he
+
+example :
+    ¬ Game.SuccWithin (primeFields.dlWordKeyCollisionGame p7 (3 : ZMod 7))
+      primeFields.WithinChameleonCollisionControl (fun _ _ => (1 : ℝ≥0) / 2) := by
+  obtain ⟨b, _, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (primeFields.isPPTOn_dlWordTrapdoorCollider p7 (3 : ZMod 7))
+  exact Game.SuccWithin.not_of_lt 0 b (primeFields.dlWordTrapdoorCollider p7 3) (hw 0) <| by
+    rw [primeFields.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one p7
+      p7_validKey_3 0]
+    norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+        ((primeFields.dlChameleonHash p7).trapdoorRealGame (State := primeFields.Carrier p7)
+          (fun _ => PMF.pure ((1 : ZMod 7), 0)))
+        ((primeFields.dlChameleonHash p7).trapdoorIdealGame (State := primeFields.Carrier p7)
+          (fun _ => PMF.pure ((1 : ZMod 7), 0)))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      ¬ Game.IndistinguishableWithin
+        ((primeFields.dlChameleonHash p7).trapdoorRealGame (State := primeFields.Carrier p7)
+          (fun _ => PMF.pure ((3 : ZMod 7), 2)))
+        ((primeFields.dlChameleonHash p7).trapdoorIdealGame (State := primeFields.Carrier p7)
+          (fun _ => PMF.pure ((3 : ZMod 7), 2)))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
+  have hbad0 : ¬ (primeFields.dlChameleonHash p7).ValidKey (1 : ZMod 7) 0 := fun h => h.1 rfl
+  have hbad1 : ¬ (primeFields.dlChameleonHash p7).ValidKey (3 : ZMod 7) 2 := by
+    rintro ⟨_, hpk⟩
+    revert hpk
+    change ((2 • (1 : ZMod 7)) = 3) → False
+    decide
+  refine ⟨Game.IndistinguishableWithin.not_of_lt 0 ()
+      (primeFields.dlInvalidKeyDistinguisher p7) trivial ?_,
+    Game.IndistinguishableWithin.not_of_lt 0 ()
+      (primeFields.dlInvalidKeyDistinguisher p7) trivial ?_⟩
+  · rw [primeFields.advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one p7 hbad0 0]
+    norm_num
+  · rw [primeFields.advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one p7 hbad1 0]
+    norm_num
+
+end Concrete
 
 end CslibFrontierTests.Crypto.ChameleonHash
 
