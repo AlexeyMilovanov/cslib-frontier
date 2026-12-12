@@ -121,12 +121,14 @@ theorem isCorrect_lweBlockFamily {n w η s B : ℕ → ℕ}
 
 /-! ### 2. Two-Hop `DecisionLWE` Privacy -/
 
-private theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i : Fin (s κ ^ 2)) :
+/-- The server query of `lweBlockFamily` at a flat index `i` is the encoded real LWE matrix with a
+scaled unit added to column `0` of row `i.val % s κ`. -/
+theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i : Fin (s κ ^ 2)) :
     ProbComp.eval ((lweBlockFamily n w η s B).serverQuery κ i) =
       (LWE.realEnsemble n s w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
-        (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (ofBits (encFinNat (s κ ^ 2) i) % s κ)) := by
+        (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (i.val % s κ)) := by
   rw [lweBlockFamily, SingleServerCPIRFamily.serverQuery_ofSeq, SingleServerCPIR.serverQuery_comap,
-    eval_serverQuery_lweBlockMatrixCPIR, val_flatToMatrixIdx_snd, encFinNat_apply, ofBits_encNat]
+    eval_serverQuery_lweBlockMatrixCPIR, val_flatToMatrixIdx_snd]
   rfl
 
 /-- **Adaptive chosen-index computational privacy of `lweBlockFamily`**: two-hop reduction to
@@ -156,8 +158,10 @@ theorem isChosenIndexPrivate_lweBlockFamily {n w η s B : ℕ → ℕ}
   have hQ : Q.IsChosenIndexPrivate encBits :=
     decisionLWE_chosenIndexPrivate (P := Q) (B := B) (colOf := fun κ word => ofBits word % s κ)
       hLWE hn hs hw hB hcol hQq
-  exact SingleServerCPIRFamily.isChosenIndexPrivate_of_serverQuery hQ fun κ i =>
-    (eval_serverQuery_lweBlockFamily n w η s B κ i).trans (hQq κ _).symm
+  exact SingleServerCPIRFamily.isChosenIndexPrivate_of_serverQuery hQ fun κ i => by
+    simpa only [encFinNat_apply, ofBits_encNat] using
+      (eval_serverQuery_lweBlockFamily n w η s B κ i).trans (by
+        simpa only [encFinNat_apply, ofBits_encNat] using (hQq κ (encFinNat (s κ ^ 2) i)).symm)
 
 /-! ### 3. Communication Bounds and Sublinearity -/
 

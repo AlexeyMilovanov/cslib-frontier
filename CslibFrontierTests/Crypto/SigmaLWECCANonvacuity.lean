@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Interactive.StatementMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 import CslibFrontier.Crypto.Computational.LWE.Basic
+import CslibFrontier.Crypto.Computational.LWE.Nonuniform
 import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Crypto.Computational.SchnorrProtocol
 import CslibFrontier.Crypto.Negligible.Basic
@@ -275,6 +276,12 @@ theorem not_decisionLWE_zeroNoise :
     norm_num
   have hc : Negligible (fun _ : ℕ => (2⁻¹ : ℝ≥0)) := hneg.congr hadv
   exact not_negligible_const (by norm_num) hc
+
+/-- **Nonuniform decision LWE fails without secret coordinates and noise**, since it implies
+`DecisionLWE` (`not_decisionLWE_zeroNoise`). -/
+theorem not_nonuniformDecisionLWE_zeroNoise :
+    ¬ NonuniformDecisionLWE (fun _ => 0) (fun _ => 1) (fun _ => 1) zeroNoise := fun h =>
+  not_decisionLWE_zeroNoise h.toDecisionLWE
 
 /-! ### Symmetric IND-CCA -/
 
