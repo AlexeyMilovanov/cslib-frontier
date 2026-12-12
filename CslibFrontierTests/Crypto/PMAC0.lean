@@ -25,7 +25,7 @@ Exercises `CslibFrontier.Crypto.Primitives.PRF.PMAC0`:
    rejection boundaries, and three-query `multiQueryGame` bound.
 4. Real-game validity gating, modulus-zero boundary, and `pmac0OuterReduction` repeated-query
    cache behavior.
-5. Shared-setup hybrid equalities for the same uniform strict oracle-PPT digest reduction.
+5. Shared-setup hybrid equalities for uniform strict oracle-PPT digest and outer reductions.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -214,7 +214,9 @@ example (setup : PMF Bool) (n : ℕ) {A : ℕ × Bool → FunctionOracleComp Uni
     (hA : IsOraclePPTOn (encProd encUnary encBool) encBool A) :
     let B (x : ℕ × Bool) :=
       pmac0DigestReductionAt x.1 (sampledModulus x.2) 1 3 1 1 (fun _ reply => reply) (A x)
+    let C (x : ℕ × Bool) := pmac0OuterReductionAt (sampledModulus x.2) 1 3 1 1 (A x)
     IsOraclePPTOn (encProd encUnary encBool) encBool B ∧
+    IsOraclePPTOn (encProd encUnary encBool) encBool C ∧
     Game.withSetup setup (fun fits => do
       let mask ← BitString.sampleList (pmac0MaskKeyWidth (sampledModulus fits) n)
       let key ← BitString.sampleList n
@@ -228,13 +230,14 @@ example (setup : PMF Bool) (n : ℕ) {A : ℕ × Bool → FunctionOracleComp Uni
     Game.withSetup setup (fun fits => Prod.fst <$> hashThenPRFWordIdealRun (fun _ => 1)
       (fun _ => pmac0TaggedWordValid (sampledModulus fits) 1 3) (fun _ _ => B (n, fits)) (n, [])) =
       Game.withSetup setup (fun fits => prfRealGame (fun _ => 1) (fun _ reply => reply)
-        (pmac0OuterReduction (fun _ => sampledModulus fits) (fun _ => 1) (fun _ => 3)
-          (fun _ => 1) (fun _ => 1) (fun _ _ => A (n, fits))) n) := by
-  intro B
-  refine ⟨?_, ?_, ?_⟩
+        (fun _ _ => C (n, fits)) n) := by
+  intro B C
+  refine ⟨?_, ?_, ?_, ?_⟩
   · exact isOraclePPTOn_pmac0DigestReductionOn (by realize_ppt)
       (by realize_ppt [sampledModulus]) (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt) hA
+  · exact isOraclePPTOn_pmac0OuterReductionOn (by realize_ppt [sampledModulus])
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hA
   · exact withSetup_realInner_eq_pmac0RealWordGame setup n sampledModulus (fun _ => 1)
       (fun _ => 3) (fun _ => 1) (fun _ => 1) (fun _ _ => [true]) (fun _ reply => reply)
       (fun fits => A (n, fits)) (fun fits _ => by cases fits <;> decide)
