@@ -10891,6 +10891,7 @@ public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Retained
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.PendingBias
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Normalize
 public import CslibFrontier.Foundations.Data.Fin.Append
 public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure.SubmodularEssVarsCeiling
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CoefficientSize
