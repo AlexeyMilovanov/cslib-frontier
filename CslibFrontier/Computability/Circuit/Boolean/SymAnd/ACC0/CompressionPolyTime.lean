@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compression
 import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput
-import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
-import CslibFrontier.Computability.Complexity.CookLevin.Encoding
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -220,24 +218,22 @@ theorem computableInPolyTime_guessed_code (cT dT cI : ℕ)
       (guessed cT dT cI a J dG p.1 p.2).code)
       (encProd encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
   have hW := computableInPolyTime_width cT dT cI ha hJ
-  have hopt := computableInPolyTime_decodeExtWitness
+  have hopt := Unbounded.computableInPolyTime_decodeExtCircuitCode
     (enc := encProd encBits encBits)
-    (r := fun p : List Bool × List Bool => J p.1 + width cT dT cI a J p.1 + a p.1)
-    (w := fun p : List Bool × List Bool => p.2) (by realize_ppt) (by realize_ppt) dG
+    (q := fun p : List Bool × List Bool => J p.1 + width cT dT cI a J p.1 + a p.1)
+    (m := fun _ => 1)
+    (w := fun p : List Bool × List Bool => p.2) (by realize_ppt) (.const 1) (by realize_ppt) dG
   have hcode : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      ((decodeExtWitness dG (J p.1 + width cT dT cI a J p.1 + a p.1) p.2).map
-        fun W => (⟨J p.1 + width cT dT cI a J p.1 + a p.1, W⟩ :
-          Σ n, Circuit Unbounded.extSignature n 1)).elim
+      ((Unbounded.decodeExtCircuit dG (J p.1 + width cT dT cI a J p.1 + a p.1) 1 p.2).map
+        Circuit.code).elim
         ([(Unbounded.ExtOp.ac (.or 0), ([] : List ℕ))],
           [J p.1 + width cT dT cI a J p.1 + a p.1])
-        (fun c => c.2.code))
+        id)
       (encProd encBits encBits) (Circuit.encCode Unbounded.encExtOp) := by
-    have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).snd'
     realize_ppt
   refine hcode.of_enc_eq fun p => congrArg _ ?_
   unfold guessed
-  cases decodeExtWitness dG (J p.1 + width cT dT cI a J p.1 + a p.1) p.2 with
+  cases Unbounded.decodeExtCircuit dG (J p.1 + width cT dT cI a J p.1 + a p.1) 1 p.2 with
   | none => rfl
   | some W => simp
 

@@ -194,7 +194,7 @@ the live bits. -/
 /-- The circuit `G` decoded from `e`, or the constant-`false` circuit. -/
 @[expose] def guessed (dG : ℕ) (x e : List Bool) :
     Circuit Unbounded.extSignature (J x + width cT dT cI a J x + a x) 1 :=
-  (decodeExtWitness dG (J x + width cT dT cI a J x + a x) e).getD
+  (Unbounded.decodeExtCircuit dG (J x + width cT dT cI a J x + a x) 1 e).getD
     (Unbounded.constCircuit Unbounded.toExt false)
 
 /-- **The check circuit**: true at some `i` exactly when a clause of the check formula fails on
@@ -613,10 +613,10 @@ theorem code_decoderCircuit (dG : ℕ) (x e : List Bool)
 theorem depth_guessed_le (dG : ℕ) (x e : List Bool) :
     (guessed cT dT cI a J dG x e).depth ≤ max dG 1 := by
   unfold guessed
-  cases h : decodeExtWitness dG (J x + width cT dT cI a J x + a x) e with
+  cases h : Unbounded.decodeExtCircuit dG (J x + width cT dT cI a J x + a x) 1 e with
   | none => exact (Unbounded.depth_constCircuit_le false).trans (le_max_right _ _)
   | some W =>
-    exact (depth_and_codeLength_of_decodeExtWitness_eq_some h).1.trans (le_max_left _ _)
+    exact (Unbounded.depth_and_codeLength_of_decodeExtCircuit_eq_some h).1.trans (le_max_left _ _)
 
 /-- The check circuit has depth at most `max dG 1 + 4`. -/
 theorem depth_checkCircuit_le (dG : ℕ) (x e : List Bool) :

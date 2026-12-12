@@ -12942,6 +12942,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Genus
 public import CslibFrontier.Computability.Circuit.DepthReduction
 public import CslibFrontier.Computability.GenericRAM.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAssignmentsCorrect
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FramedDecode
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.Foundations.Probability.Gaussian.Moments
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.BitString
@@ -13367,6 +13368,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TC0SATBridge
 public import CslibFrontier.Tactic.TotalDegree
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Core
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle

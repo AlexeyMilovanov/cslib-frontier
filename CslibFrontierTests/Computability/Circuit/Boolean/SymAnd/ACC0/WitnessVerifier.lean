@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 
 /-!
 # Tests for fine `NTIME` hierarchy, Lemma 5.1 universal simulation, and `ACC⁰` witness verifier
@@ -20,11 +19,11 @@ Concrete and non-vacuous checks for:
 * `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier`.
 
 Covers model boundaries including:
-* valid satisfying `ACC⁰` witness circuit (`decodeExtWitness = some`, verifier UNSAT);
+* valid satisfying `ACC⁰` witness circuit (`Unbounded.decodeExtCircuit = some`, verifier UNSAT);
 * valid non-satisfying `ACC⁰` witness circuit (verifier SAT);
-* malformed/empty certificate bit string (`decodeExtWitness = none`, verifier SAT);
+* malformed/empty certificate bit string (`Unbounded.decodeExtCircuit = none`, verifier SAT);
 * depth-exceeding semantically satisfying `ACC⁰` witness circuit (`depth > d`,
-  `decodeExtWitness = none`, verifier SAT);
+  `Unbounded.decodeExtCircuit = none`, verifier SAT);
 * non-vacuous instantiation of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT` and a satisfying
   instance of `CheckedACC0Decoders` for `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`;
 * the certificate check of `checkedACC0WitnessLanguage`: with a decoder that has a small
@@ -163,16 +162,16 @@ private theorem testWitnessTrue_satisfies : (toCNFExt 2 testDecoder).eval
 `certificateCircuitExt` are both unsatisfiable). -/
 theorem valid_satisfying_witness_passes :
     let w := delimit (Circuit.encCode Unbounded.encExtOp testWitnessTrue.code)
-    decodeExtWitness 1 1 w = some testWitnessTrue ∧
+    Unbounded.decodeExtCircuit 1 1 1 w = some testWitnessTrue ∧
     ⟨1, badClauseExt testDecoder testWitnessTrue⟩ ∉
       SignatureCircuitSAT (Unbounded.extInterpretation (modGate 2)) ∧
     ⟨1, certificateCircuitExt testDecoder 1 w⟩ ∉
       SignatureCircuitSAT (Unbounded.extInterpretation (modGate 2)) := by
-  have hdec : decodeExtWitness 1 1
+  have hdec : Unbounded.decodeExtCircuit 1 1 1
       (delimit (Circuit.encCode Unbounded.encExtOp testWitnessTrue.code)) =
       some testWitnessTrue := by
     simpa only [List.append_nil] using
-      decodeExtWitness_delimit_append testWitnessTrue depth_testWitnessTrue []
+      Unbounded.decodeExtCircuit_delimit_append testWitnessTrue depth_testWitnessTrue []
   have hsat := testWitnessTrue_satisfies
   refine ⟨hdec, (not_mem_SignatureCircuitSAT_badClauseExt_iff 2 testDecoder testWitnessTrue).2 hsat,
     (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff 2 testDecoder 1 _).2
@@ -193,30 +192,31 @@ theorem valid_nonsatisfying_witness_fails :
   simp [testWitnessFalse, Circuit.eval_oneGate, Unbounded.extInterpretation,
     Unbounded.interpretation] at hev
 
-/-- Boundary 3: malformed/empty certificate is rejected (`decodeExtWitness = none`,
+/-- Boundary 3: malformed/empty certificate is rejected (`Unbounded.decodeExtCircuit = none`,
 `certificateCircuitExt` is satisfiable). -/
 theorem malformed_certificate_rejected :
-    decodeExtWitness 1 1 [] = none ∧
+    Unbounded.decodeExtCircuit 1 1 1 [] = none ∧
     ⟨1, certificateCircuitExt testDecoder 1 []⟩ ∈
       SignatureCircuitSAT (Unbounded.extInterpretation (modGate 2)) := by
-  refine ⟨decodeExtWitness_nil 1 1, ?_⟩
+  refine ⟨Unbounded.decodeExtCircuit_nil 1 1 1, ?_⟩
   by_contra h
   obtain ⟨W, hdec, _⟩ :=
     (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff 2 testDecoder 1 []).1 h
-  rw [decodeExtWitness_nil] at hdec
+  rw [Unbounded.decodeExtCircuit_nil] at hdec
   cases hdec
 
 /-- Boundary 4: a depth-2 witness circuit is rejected at depth cap `1` even though it computes
-a satisfying assignment (`decodeExtWitness = none`, `certificateCircuitExt` is satisfiable). -/
+a satisfying assignment (`Unbounded.decodeExtCircuit = none`,
+`certificateCircuitExt` is satisfiable). -/
 theorem depth_exceeding_witness_rejected :
     let w := delimit (Circuit.encCode Unbounded.encExtOp testWitnessDeep.code)
-    decodeExtWitness 1 1 w = none ∧
+    Unbounded.decodeExtCircuit 1 1 1 w = none ∧
     ⟨1, certificateCircuitExt testDecoder 1 w⟩ ∈
       SignatureCircuitSAT (Unbounded.extInterpretation (modGate 2)) := by
-  have hdec : decodeExtWitness 1 1
+  have hdec : Unbounded.decodeExtCircuit 1 1 1
       (delimit (Circuit.encCode Unbounded.encExtOp testWitnessDeep.code)) = none := by
     simpa only [List.append_nil] using
-      decodeExtWitness_eq_none_of_depth_gt testWitnessDeep depth_testWitnessDeep []
+      Unbounded.decodeExtCircuit_eq_none_of_depth_gt testWitnessDeep depth_testWitnessDeep []
   refine ⟨hdec, ?_⟩
   by_contra h
   obtain ⟨W, hdec', _⟩ :=
