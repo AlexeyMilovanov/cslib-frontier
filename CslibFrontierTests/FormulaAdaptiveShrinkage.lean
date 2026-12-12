@@ -62,21 +62,26 @@ example :
   refine ⟨?_, ?_, ?_, Fdirty.isSiblingClean_siblingClean,
     (Fdirty.leafSize_siblingClean_le).trans (by simp [Fdirty]),
     (Fdirty.occ_siblingClean_le 0).trans (by rfl), ?_, ?_⟩
-  · simp only [Fclean, DMFormula.IsSiblingClean, DMFormula.occ_lit]
-    refine ⟨trivial, trivial, (fun _ h => by cases h), (fun _ h => by cases h), ?_, ?_⟩
-    · intro v p h
-      cases h
-      decide
-    · intro v p h
-      cases h
-      decide
+  · exact .and (.lit 0 false) (.lit 1 false)
+      (fun _ h => by cases h) (fun _ h => by cases h)
+      (fun _ _ h => by
+        cases h
+        decide)
+      (fun _ _ h => by
+        cases h
+        decide)
   · intro h
-    have h0 := h.2.2.2.2.1 0 false rfl
-    have h1 : (DMFormula.or (.lit 0 true) (.lit 1 false) : DMFormula 2).occ 0 = 1 := rfl
-    rw [h1] at h0
-    cases h0
+    dsimp only [Fdirty] at h
+    cases h with
+    | and _ _ _ _ hdisj _ =>
+      have h0 := hdisj 0 false rfl
+      have h1 : (DMFormula.or (.lit 0 true) (.lit 1 false) : DMFormula 2).occ 0 = 1 := rfl
+      rw [h1] at h0
+      cases h0
   · intro h
-    exact h.2.2.1 true rfl
+    dsimp only [Fconst] at h
+    cases h with
+    | and _ _ hnc _ _ _ => exact hnc true rfl
   · rw [DMFormula.eval_siblingClean]
     simp only [Fdirty, DMFormula.eval_and, DMFormula.eval_or, DMFormula.eval_lit]
     decide
@@ -90,15 +95,15 @@ example :
     3 ≤ min (F.leafSize - (F.restrictSimplify 0 false).leafSize) 2 +
         min (F.leafSize - (F.restrictSimplify 0 true).leafSize) 2 := by
   intro F
-  have hc : F.IsSiblingClean := by
-    simp only [F, DMFormula.IsSiblingClean, DMFormula.occ_lit]
-    refine ⟨trivial, trivial, (fun _ h => by cases h), (fun _ h => by cases h), ?_, ?_⟩
-    · intro v p h
-      cases h
-      decide
-    · intro v p h
-      cases h
-      decide
+  have hc : F.IsSiblingClean :=
+    .and (.lit 0 false) (.lit 1 false)
+      (fun _ h => by cases h) (fun _ h => by cases h)
+      (fun _ _ h => by
+        cases h
+        decide)
+      (fun _ _ h => by
+        cases h
+        decide)
   have hocc : F.occ 0 = 1 := rfl
   have hdrop := DMFormula.min_drop_false_add_true_ge hc (by simp [F]) 0
   rwa [hocc] at hdrop
@@ -145,7 +150,7 @@ example :
   obtain ⟨n₀, h⟩ := exists_kaneWilliamsRows_card_agree_lt_of_formula_leafSize_lt_exp_corr
     (β := 1 / 20) (δ := 1 / 10) (by norm_num) (by norm_num) (by norm_num)
   refine ⟨max n₀ 1, fun {n} hn => ?_⟩
-  obtain ⟨r_rows, hrows, hF⟩ := h (le_trans (le_max_left _ _) hn)
+  obtain ⟨r_rows, hrows, hF⟩ := h (le_trans (le_max_left _ _) hn) rfl rfl rfl
   have h94 : (5 / 2 : ℝ) - 3 * (1 / 20) - 1 / 10 = 9 / 4 := by norm_num
   have hall : ∀ F : Cslib.Circuits.Formula signature (n + 16 * ⌊(n : ℝ) ^ (1 / 20 : ℝ)⌋₊ *
         (n / (16 * ⌊(n : ℝ) ^ (1 / 20 : ℝ)⌋₊))),
@@ -189,7 +194,8 @@ example :
   obtain ⟨n₂, h2⟩ := exists_kaneWilliamsRows_card_agree_lt_of_formula_leafSize_lt_exp_corr
     (β := 1 / 4) (δ := 1 / 4) (by norm_num) (by norm_num) (by norm_num)
   refine ⟨max (max n₁ n₂) 1, fun {n} hn => ?_⟩
-  obtain ⟨r_rows, hrows, -⟩ := h2 (le_trans (le_max_right n₁ n₂) (le_trans (le_max_left _ _) hn))
+  obtain ⟨r_rows, hrows, -⟩ :=
+    h2 (le_trans (le_max_right n₁ n₂) (le_trans (le_max_left _ _) hn)) rfl rfl rfl
   have h32 : (5 / 2 : ℝ) - 3 * (1 / 4) - 1 / 4 = 3 / 2 := by norm_num
   have hall : ∀ F : Cslib.Circuits.Formula signature (n + 16 * ⌊(n : ℝ) ^ (1 / 4 : ℝ)⌋₊ *
         (n / (16 * ⌊(n : ℝ) ^ (1 / 4 : ℝ)⌋₊))),
@@ -200,8 +206,8 @@ example :
         (1 / 2 + (1 / 2 : ℝ) ^ (3 * ⌊(n : ℝ) ^ (1 / 4 : ℝ)⌋₊)) *
           (2 : ℝ) ^ (n + 16 * ⌊(n : ℝ) ^ (1 / 4 : ℝ)⌋₊ *
             (n / (16 * ⌊(n : ℝ) ^ (1 / 4 : ℝ)⌋₊))) :=
-    fun F hL => h1 (le_trans (le_max_left n₁ n₂) (le_trans (le_max_left _ _) hn)) r_rows hrows F
-      (by rw [h32]; exact hL)
+    fun F hL => h1 (le_trans (le_max_left n₁ n₂) (le_trans (le_max_left _ _) hn))
+      rfl rfl rfl r_rows hrows F (by rw [h32]; exact hL)
   refine ⟨r_rows, hrows, hall (Formula.const false) ?_, hall⟩
   rw [Formula.leafSize_const, Nat.cast_zero]
   have hpos : (0 : ℝ) < ((n + 16 * ⌊(n : ℝ) ^ (1 / 4 : ℝ)⌋₊ *
