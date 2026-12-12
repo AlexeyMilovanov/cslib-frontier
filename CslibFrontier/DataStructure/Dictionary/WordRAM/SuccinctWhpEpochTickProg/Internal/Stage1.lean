@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
 import CslibFrontier.Tactic.ValidProg
 
@@ -127,17 +126,12 @@ private theorem stage1EnterStage2Prog_fastStep {c U V w n_max base : ℕ}
   have hw1 := writeHdrStep (fs := fs1) henv (by dsimp [hdrRebStage]; decide)
     (henv.fits_const (by decide)) (fun h => by dsimp [hdrRebStage] at h; omega)
     hrs_step.2.1 hrs_step.2.2.1 (hdrOff := hdrRebStage) (val := 2) (s := s1)
-  set s2 := (Memory.spec 0).clientState s1 (writeHdrProg ((base, hdrRebStage), 2))
-  set fs2 : FastState := { fs1 with rebStage := 2 }
-  have hw2 := writeHdrZeroStep (fs := fs2) henv (by dsimp [hdrDirtyIdx]; decide)
-    hw1.2.2.2.1 hw1.2.2.2.2.1 (hdrOff := hdrDirtyIdx) (s := s2)
-  set s3 := (Memory.spec 0).clientState s2 (writeHdrProg ((base, hdrDirtyIdx), 0))
-  set fs3 : FastState := { fs2 with dirtyIdx := 0 }
-  obtain ⟨hzh_mc, hzh_vp, hzh_step⟩ :=
-    resetRebScanHdrsProg_fastStep (fs := fs3) henv (Nat.two_pow_pos w)
-      hw2.2.2.2.1 hw2.2.2.2.2.1 (cand := 0) (s := s3)
-  have hseq := seqUnitProg_fastStep (c₁ := 8) (c₂ := 6) ⟨le_of_eq hrs_mc, hrs_vp, hrs_step⟩
-    (seqUnitProg_fastStep hw1 (seqUnitProg_fastStep hw2 ⟨hzh_mc, hzh_vp, hzh_step⟩))
+  have htail := seqUnitProg_fastStep hw1
+    (writeHdrZero_then (hdrOff := hdrDirtyIdx) henv (by dsimp [hdrDirtyIdx]; decide)
+      hw1.2.2.2.1 hw1.2.2.2.2.1
+      fun s₃ hsd₃ hrp₃ =>
+        resetRebScanHdrsProg_fastStep henv (Nat.two_pow_pos w) hsd₃ hrp₃ (cand := 0) (s := s₃))
+  have hseq := seqUnitProg_fastStep (c₁ := 8) (c₂ := 6) ⟨le_of_eq hrs_mc, hrs_vp, hrs_step⟩ htail
   dsimp only
   unfold stage1EnterStage2Prog
   dsimp only
@@ -147,8 +141,9 @@ private theorem stage1EnterStage2Prog_fastStep {c U V w n_max base : ℕ}
     simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind] at hmc
     dsimp only [s1, cp, b0, rIdx0] at hmc ⊢
     prog_cost [cp, b0, rIdx0, hd_st, hd_res, hd_mc, hr_st, hr_res, hr_mc]
-  · dsimp only [cp, b0, rIdx0, s1, s2, s3] at hrs_vp hw1 hw2 hzh_vp ⊢
-    valid_prog [hd_vp, hr_vp, hrs_vp, hw1.2.1, hw2.2.1, hzh_vp] with [hd_st, hd_res, hr_st, hr_res]
+  · rw [(bind_of_readOnly hd_st hd_res hd_vp _ _).2.2.2,
+      (bind_of_readOnly hr_st hr_res hr_vp _ _).2.2.2]
+    exact hseq.2.1
 
 /-- Finish Stage 1 (`dirtyCount = 0` → Stage 3, else → Stage 2 on `dirtyBuckets 0`). -/
 @[irreducible] private def stage1FinishGenProg : WhpCoreParams × ℕ → Memory.Prog Unit

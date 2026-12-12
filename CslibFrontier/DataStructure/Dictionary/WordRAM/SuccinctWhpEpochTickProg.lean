@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
-import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.FastInsert
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Tick
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.CheckOk
@@ -20,7 +19,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.I
 
 This module exports the parameter-free combined fast-mode operation dispatcher
 `fastStepPureGenProg`, its `Realizes .exact` certificate `realizes_fastStepPureGen`, and the
-`c`-only cost and `FastStateStep` bound `fastStepPureGenProg_spec` for `SuccinctWhpModel`.
+`c`-only cost and `FastStateStep` bound `fastStepPureGenProg_spec` for `SuccinctWhpModel.State`.
 
 The underlying global deamortized epoch-rebuild subroutines and proofs live under
 `CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal` (built on
@@ -238,6 +237,51 @@ private theorem fastStepPure_notOk_tail {c U V w n_max base : ℕ} {s : Memory.S
   simp only [zero_ne_one, ↓reduceIte, memoryCost_pure, Nat.add_zero]
   exact ⟨hck_mc.trans (by omega), validProg_pure _, rfl, rfl⟩
 
+private theorem fastStepPure_ok_bind {c U V w n_max base : ℕ} {s : Memory.State}
+    {fs : FastState} {pThen : Memory.Prog (ℕ × (ℕ × ℕ))}
+    (hok : epochTickWillSucceed n_max fs = true)
+    (hck_st : (Memory.spec 0).clientState s
+      (checkEpochTickOkGenProg (mkWhpCoreParams c U V w n_max, base)) = s)
+    (hck_res : (Memory.spec 0).clientResult s
+      (checkEpochTickOkGenProg (mkWhpCoreParams c U V w n_max, base)) =
+      (if epochTickWillSucceed n_max fs then 1 else 0))
+    (hck_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s
+      (checkEpochTickOkGenProg (mkWhpCoreParams c U V w n_max, base))) :
+    let prog := checkEpochTickOkGenProg (mkWhpCoreParams c U V w n_max, base) >>= fun tickOk =>
+      if tickOk = 1 then pThen else pure (0, (0, 0))
+    (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s pThen ∧
+    (Memory.spec 0).clientResult s prog = (Memory.spec 0).clientResult s pThen ∧
+    memoryCost prog s =
+      memoryCost (checkEpochTickOkGenProg (mkWhpCoreParams c U V w n_max, base)) s +
+        memoryCost pThen s ∧
+    (ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ↔
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s pThen) := by
+  simp only [hok, ↓reduceIte] at hck_res
+  have hCheck := bind_of_readOnly hck_st hck_res hck_vp
+  dsimp only
+  rw [(hCheck _ _).1, (hCheck _ _).2.1, (hCheck _ _).2.2.1, (hCheck _ _).2.2.2]
+  simp only [↓reduceIte, and_self]
+
+private theorem fastStepPure_tick_tail {c U V w n_max base C : ℕ} {θ : SeedWhp c U n_max}
+    {fs fs' : FastState} {s s1 : Memory.State} {res : Option ℕ}
+    (hstep_pre : FastStateStep base c U V w n_max θ fs s s1)
+    (het_mc : memoryCost (epochTickGenProg (mkWhpParams c U V w n_max, base)) s1 ≤ C)
+    (het_vp : ValidProg w (base + largeSpaceWhp c U V w n_max) s1
+      (epochTickGenProg (mkWhpParams c U V w n_max, base)))
+    (het_step : FastStateStep base c U V w n_max θ fs' s1
+      ((Memory.spec 0).clientState s1 (epochTickGenProg (mkWhpParams c U V w n_max, base)))) :
+    let tail := epochTickGenProg (mkWhpParams c U V w n_max, base) >>=
+      fun _ => pure (1, encodeOptRes res)
+    memoryCost tail s1 ≤ C ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s1 tail ∧
+    (Memory.spec 0).clientResult s1 tail = (1, encodeOptRes res) ∧
+    FastStateStep base c U V w n_max θ fs' s ((Memory.spec 0).clientState s1 tail) := by
+  refine ⟨by simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]; omega,
+    validProg_bind het_vp (validProg_pure _),
+    by simp only [clientResult_bind, clientResult_pure_whp], ?_⟩
+  rw [clientState_bind, clientState_pure_whp]
+  exact hstep_pre.trans het_step
+
 theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -256,56 +300,39 @@ theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
     | none =>
       (Memory.spec 0).clientResult s prog = (0, (0, 0)) ∧
       s' = s := by
-  have hth := henv.2.2.2.1
-  have hnU := henv.2.2.2.2.1
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    simp [mkWhpParams, Nat.not_lt.mpr hth]
+  have hwp1 := mkWhpParams_fst c U V w n_max
   obtain ⟨hck_st, hck_res, hck_mc, hck_vp⟩ :=
     checkEpochTickOkGenProg_spec henv hv.curEp_or hrep (s := s)
   dsimp only [fastOpCostWhp]
+  unfold fastStepPureGenProg
   cases op with
   | query u =>
-    unfold fastStepPureGenProg
-    dsimp only [encodeOpWhp, fastStepPure]
-    simp only [hwp1, pure_bind, ↓reduceIte]
+    simp only [encodeOpWhp, fastStepPure, hwp1, pure_bind, ↓reduceIte]
     by_cases hok : epochTickWillSucceed n_max fs = true
-    · simp only [hok, ↓reduceIte] at hck_res
-      have hCheck := bind_of_readOnly hck_st hck_res hck_vp
-      rw [(hCheck _ _).1, (hCheck _ _).2.1, (hCheck _ _).2.2.1, (hCheck _ _).2.2.2]
-      simp only [↓reduceIte]
+    · obtain ⟨hst_b, hres_b, hmc_b, hvp_b⟩ := fastStepPure_ok_bind hok hck_st hck_res hck_vp
+      rw [hst_b, hres_b, hmc_b, hvp_b]
       obtain ⟨hfq_st, hfq_res, hfq_mc, hfq_vp⟩ :=
         fastQueryGenProg_spec henv hseed hrep hv u (s := s)
       obtain ⟨fs', het_eq, het_mc, het_vp, het_step⟩ :=
         epochTickGenProg_fastStep henv hv.toCore hv.stage_valid.toPreTick hok hseed hrep (s := s)
       rw [het_eq]
-      have hres_eq : (Memory.spec 0).clientResult s
-          (fastQueryGenProg ((mkWhpParams c U V w n_max, base), u.val)) =
-          encodeOptRes (fastQuery c U n_max θ fs u) :=
-        hfq_res.trans (by cases fastQuery c U n_max θ fs u <;> rfl)
-      have hQuery := bind_of_readOnly hfq_st hres_eq hfq_vp
+      have hQuery := bind_of_readOnly hfq_st
+        (show _ = encodeOptRes (fastQuery c U n_max θ fs u) from
+          hfq_res.trans (by cases fastQuery c U n_max θ fs u <;> rfl)) hfq_vp
       rw [(hQuery _ _).1, (hQuery _ _).2.1, (hQuery _ _).2.2.1, (hQuery _ _).2.2.2]
-      refine ⟨by
-          simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]; omega,
-        validProg_bind het_vp (validProg_pure _),
-        by simp only [clientResult_bind, clientResult_pure_whp], ?_⟩
-      rw [clientState_bind, clientState_pure_whp]
-      exact het_step
+      obtain ⟨hmc_t, hvp_t, hres_t, hstep_t⟩ := fastStepPure_tick_tail
+        (FastStateStep.refl hseed hrep) het_mc het_vp het_step (res := fastQuery c U n_max θ fs u)
+      exact ⟨by omega, hvp_t, hres_t, hstep_t⟩
     · have hnot : epochTickWillSucceed n_max fs = false := Bool.eq_false_iff.mpr hok
       rw [epochTick_eq_none_of_false hv.rebStage_le hnot]
       exact fastStepPure_notOk_tail hnot hck_st hck_res hck_mc hck_vp
   | insert u v =>
-    unfold fastStepPureGenProg
-    dsimp only [encodeOpWhp, fastStepPure]
-    simp only [hwp1, pure_bind, one_ne_zero, ↓reduceIte]
+    simp only [encodeOpWhp, fastStepPure, hwp1, pure_bind, one_ne_zero, ↓reduceIte]
     by_cases hok : epochTickWillSucceed n_max fs = true
-    · simp only [hok, ↓reduceIte] at hck_res
-      have hCheck := bind_of_readOnly hck_st hck_res hck_vp
-      rw [(hCheck _ _).1, (hCheck _ _).2.1, (hCheck _ _).2.2.1, (hCheck _ _).2.2.2]
-      simp only [↓reduceIte]
+    · obtain ⟨hst_b, hres_b, hmc_b, hvp_b⟩ := fastStepPure_ok_bind hok hck_st hck_res hck_vp
+      rw [hst_b, hres_b, hmc_b, hvp_b]
       obtain ⟨hfi_mc, hfi_vp, hfi_m⟩ :=
         fastInsertGenProg_spec henv hseed hrep hv u hval_op.2 (s := s)
-      set s1 := (Memory.spec 0).clientState s
-        (fastInsertGenProg (((mkWhpParams c U V w n_max, base), u.val), v))
       cases hins : fastInsert c U n_max θ fs u v with
       | none =>
         rw [hins] at hfi_m
@@ -314,27 +341,24 @@ theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
         simp only [zero_ne_one, ↓reduceIte, memoryCost_pure]
         exact ⟨by omega, validProg_pure _, rfl, rfl⟩
       | some fs1 =>
-        rw [hins] at hfi_m; dsimp only
-        obtain ⟨hcore1, _, hst1, _⟩ := hv.fastInsert_spec hnU hval_op hins
-        have hok1 : epochTickWillSucceed n_max fs1 = true :=
-          (epochTickWillSucceed_fastInsert hv hins).trans hok
+        rw [hins] at hfi_m
+        dsimp only
+        obtain ⟨hcore1, _, hst1, _⟩ := hv.fastInsert_spec henv.2.2.2.2.1 hval_op hins
         obtain ⟨fs', het_eq, het_mc, het_vp, het_step⟩ :=
-          epochTickGenProg_fastStep henv hcore1 hst1.toPreTick hok1
-            hfi_m.2.2.1 hfi_m.2.2.2.1 (s := s1)
+          epochTickGenProg_fastStep henv hcore1 hst1.toPreTick
+            ((epochTickWillSucceed_fastInsert hv hins).trans hok) hfi_m.2.2.1 hfi_m.2.2.2.1
         rw [het_eq]
-        refine ⟨?_,
-          validProg_bind hfi_vp (by
-            rw [hfi_m.1, ite_eq_left rfl]
-            exact validProg_bind het_vp (validProg_pure _)),
-          by simp only [clientResult_bind, hfi_m.1, ↓reduceIte, encodeOptRes,
-            clientResult_pure_whp],
-          ?_⟩
-        · dsimp only [s1] at het_mc
-          simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hfi_m.1, ↓reduceIte,
+        obtain ⟨hmc_t, hvp_t, hres_t, hstep_t⟩ :=
+          fastStepPure_tick_tail hfi_m.2 het_mc het_vp het_step (res := none)
+        refine ⟨?_, validProg_bind hfi_vp (by simpa only [hfi_m.1, ↓reduceIte, encodeOptRes]
+            using hvp_t), ?_, ?_⟩
+        · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hfi_m.1, ↓reduceIte,
             memoryCost_pure]
           omega
-        · rw [clientState_bind, hfi_m.1, ite_eq_left rfl, clientState_bind, clientState_pure_whp]
-          exact hfi_m.2.trans het_step
+        · rw [clientResult_bind, hfi_m.1, ite_eq_left rfl]
+          exact hres_t
+        · rw [clientState_bind, hfi_m.1, ite_eq_left rfl]
+          exact hstep_t
     · have hnot : epochTickWillSucceed n_max fs = false := Bool.eq_false_iff.mpr hok
       have hfail := fastStepPure_notOk_tail (fs := fs)
         (pThen := fastInsertGenProg (((mkWhpParams c U V w n_max, base), u.val), v) >>=
@@ -346,42 +370,32 @@ theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
       cases hins : fastInsert c U n_max θ fs u v with
       | none => exact hfail.2.2
       | some fs1 =>
-        obtain ⟨hcore1, _, _, _⟩ := hv.fastInsert_spec hnU hval_op hins
-        have hnot1 : epochTickWillSucceed n_max fs1 = false :=
-          (epochTickWillSucceed_fastInsert hv hins).trans hnot
-        dsimp only; rw [epochTick_eq_none_of_false hcore1.rebStage_le hnot1]
+        obtain ⟨hcore1, _, _, _⟩ := hv.fastInsert_spec henv.2.2.2.2.1 hval_op hins
+        dsimp only
+        rw [epochTick_eq_none_of_false hcore1.rebStage_le
+          ((epochTickWillSucceed_fastInsert hv hins).trans hnot)]
         exact hfail.2.2
   | delete u =>
-    unfold fastStepPureGenProg
-    dsimp only [encodeOpWhp, fastStepPure]
-    simp only [hwp1, pure_bind, Nat.reduceEqDiff, ↓reduceIte]
+    simp only [encodeOpWhp, fastStepPure, hwp1, pure_bind, Nat.reduceEqDiff, ↓reduceIte]
     obtain ⟨hcore1, _, hpre1, _⟩ := hv.fastDelete_spec u
     by_cases hok : epochTickWillSucceed n_max fs = true
-    · simp only [hok, ↓reduceIte] at hck_res
-      have hCheck := bind_of_readOnly hck_st hck_res hck_vp
-      rw [(hCheck _ _).1, (hCheck _ _).2.1, (hCheck _ _).2.2.1, (hCheck _ _).2.2.2]
-      simp only [↓reduceIte]
+    · obtain ⟨hst_b, hres_b, hmc_b, hvp_b⟩ := fastStepPure_ok_bind hok hck_st hck_res hck_vp
+      rw [hst_b, hres_b, hmc_b, hvp_b]
       obtain ⟨hfd_mc, hfd_vp, hfd_step⟩ := fastDeleteGenProg_fastStep henv hseed hrep hv u (s := s)
-      set s1 := (Memory.spec 0).clientState s
-        (fastDeleteGenProg ((mkWhpParams c U V w n_max, base), u.val))
-      have hok1 : epochTickWillSucceed n_max (fastDelete c U n_max θ fs u) = true :=
-        (epochTickWillSucceed_fastDelete hv u).trans hok
       obtain ⟨fs', het_eq, het_mc, het_vp, het_step⟩ :=
-        epochTickGenProg_fastStep henv hcore1 hpre1 hok1 hfd_step.2.1 hfd_step.2.2.1 (s := s1)
+        epochTickGenProg_fastStep henv hcore1 hpre1
+          ((epochTickWillSucceed_fastDelete hv u).trans hok) hfd_step.2.1 hfd_step.2.2.1
       rw [het_eq]
-      refine ⟨?_,
-        validProg_bind hfd_vp (validProg_bind het_vp (validProg_pure _)),
-        by simp only [clientResult_bind, encodeOptRes, clientResult_pure_whp],
-        ?_⟩
-      · dsimp only [s1] at hfd_mc het_mc ⊢
-        simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
+      obtain ⟨hmc_t, hvp_t, hres_t, hstep_t⟩ :=
+        fastStepPure_tick_tail hfd_step het_mc het_vp het_step (res := none)
+      refine ⟨?_, validProg_bind hfd_vp hvp_t, (clientResult_bind ..).trans hres_t, ?_⟩
+      · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
         omega
-      · rw [clientState_bind, clientState_bind, clientState_pure_whp]
-        exact hfd_step.trans het_step
+      · rw [clientState_bind]
+        exact hstep_t
     · have hnot : epochTickWillSucceed n_max fs = false := Bool.eq_false_iff.mpr hok
-      have hnot1 : epochTickWillSucceed n_max (fastDelete c U n_max θ fs u) = false :=
-        (epochTickWillSucceed_fastDelete hv u).trans hnot
-      rw [epochTick_eq_none_of_false hcore1.rebStage_le hnot1]
+      rw [epochTick_eq_none_of_false hcore1.rebStage_le
+        ((epochTickWillSucceed_fastDelete hv u).trans hnot)]
       exact fastStepPure_notOk_tail hnot hck_st hck_res hck_mc hck_vp
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

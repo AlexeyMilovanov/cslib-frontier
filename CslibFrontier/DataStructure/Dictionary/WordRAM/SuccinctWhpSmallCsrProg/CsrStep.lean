@@ -749,42 +749,32 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       have hadj_spec := csrAdjust_after_qv henv hseed hrep hmono hb_lt.le false
         (fun h => by cases h) (fun _ => hN_lt) (s_mid := s_wv) hsu.frontier_eq hqv_wv
         fun a ha => (csrQVWrite_outside hw hhi_lt ha).trans (hsu.frame a ha)
-      have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.insert u v)).1 =
-          ⟨csrAdjustStarts b false (M - b) csr.fbStart,
-           Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).1 hi q_val,
-           Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).2 hi v⟩ := by
-        unfold csrStepOp csrInsert
-        simp [h1, b, q_val, hi, N, f1, hf0, M]
       exact CsrStepOpSpec.of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.if_pos hN_lt
         ((CostBoundedStep.of_validProg hsu.validProg).bind
         ((CostBoundedStep.writePackedGen hw ((Nat.sub_le _ _).trans (keyBits_le_w hU)) hhi_lt
           (hseg.base_quot_le base)).bind
         ((CostBoundedStep.writePackedGen hw hvb hhi_lt (hseg.base_val_le base)).bind
         ((CostBoundedStep.of_validProg hadj_spec.validProg).bind (.pure _ _)))))))))
-        hadj_spec.seedRep (hcsr_eq.symm ▸ hadj_spec.csrRep) hadj_spec.frontier_eq
-        hadj_spec.frame rfl
+        hadj_spec.seedRep
+        (by simpa [csrStepOp, csrInsert, h1, b, q_val, hi, N, f1, hf0, M] using hadj_spec.csrRep)
+        hadj_spec.frontier_eq hadj_spec.frame rfl
     · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
       have hidx : f1 - 1 < n_max := by omega
       have hout : ∀ a, (a < base + offValWhp c U w n_max ∨
           base + offValWhp c U w n_max + packedWords n_max (valBits V) w ≤ a) →
           writePacked (base + offValWhp c U w n_max) (valBits V) w s.mem (f1 - 1) v a = s.mem a :=
         fun a ha => writePacked_outside hw _ hidx _ (by omega)
-      have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.insert u v)).1 =
-          { csr with vArr := Function.update csr.vArr (f1 - 1) v } := by
-        unfold csrStepOp csrInsert
-        simp [h1, b, q_val, hi, f1, hf0]
       exact CsrStepOpSpec.of_run (hpre.bind (.if_pos rfl (.if_neg hf0
         ((CostBoundedStep.writePackedGen hw hvb hidx (hseg.base_val_le base)).bind (.pure _ _)))))
         (SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hout a (.inl (by omega))).symm) hseed)
-        (hcsr_eq.symm ▸ hrep.writeVal hw hidx (val_lt_two_pow_valBits hv_lt))
+        (by simpa [csrStepOp, csrInsert, h1, b, q_val, hi, f1, hf0] using
+          hrep.writeVal hw hidx (val_lt_two_pow_valBits hv_lt))
         rfl (fun a ha => hout a (by omega)) rfl
   -- Delete branch: shift down `(quot, val)` from `f1 - 1` and decrement subsequent starts.
   · by_cases hf0 : f1 = 0
-    · have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.delete u)).1 = csr := by
-        unfold csrStepOp csrDelete
-        simp [h1, b, q_val, hi, f1, hf0]
-      exact CsrStepOpSpec.of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.pure s _)))) hseed
-        (hcsr_eq.symm ▸ hrep) rfl (fun _ _ => rfl) rfl
+    · exact CsrStepOpSpec.of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.pure s _)))) hseed
+        (by simpa [csrStepOp, csrDelete, h1, b, q_val, hi, f1, hf0] using hrep) rfl
+        (fun _ _ => rfl) rfl
     · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
       set i₀ := f1 - 1
       have hi₀_lt_N : i₀ < N := by omega
@@ -795,17 +785,13 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       simp only [Bool.false_eq_true, ↓reduceIte] at hsd_qv
       have hadj_spec := csrAdjust_after_qv henv hseed hrep hmono hb_lt.le true
         (fun _ => hN_le) (fun h => by cases h) hsd.frontier_eq hsd_qv hsd.frame
-      have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.delete u)).1 =
-          ⟨csrAdjustStarts b true (M - b) csr.fbStart,
-           (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).1,
-           (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).2⟩ := by
-        unfold csrStepOp csrDelete
-        simp [h1, b, q_val, hi, f1, hf0, i₀, N, M]
       exact CsrStepOpSpec.of_run (hpre.bind (.if_pos rfl (.if_neg hf0 (.if_pos hi₀_lt_N
         ((CostBoundedStep.of_validProg hsd.validProg).bind
         ((CostBoundedStep.of_validProg hadj_spec.validProg).bind (.pure _ _)))))))
-        hadj_spec.seedRep (hcsr_eq.symm ▸ hadj_spec.csrRep) hadj_spec.frontier_eq
-        hadj_spec.frame rfl
+        hadj_spec.seedRep
+        (by simpa [csrStepOp, csrDelete, h1, b, q_val, hi, f1, hf0, i₀, N, M] using
+          hadj_spec.csrRep)
+        hadj_spec.frontier_eq hadj_spec.frame rfl
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

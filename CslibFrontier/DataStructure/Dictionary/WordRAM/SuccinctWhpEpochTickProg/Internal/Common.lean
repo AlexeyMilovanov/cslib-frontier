@@ -251,6 +251,25 @@ theorem thenWriteHdr {c U V w n_max base hdrOff val c₁ : ℕ}
     (writeHdrStep (fs := fs₁) henv hhdr hfit_val hdc h₁.2.2.2.1 h₁.2.2.2.2.1
       (s := (Memory.spec 0).clientState s p₁))
 
+/-- Prepend a `writeHdrProg ((base, hdrOff), 0)` write before a continuation `p₂`. -/
+theorem writeHdrZero_then {c U V w n_max base hdrOff c₂ : ℕ}
+    {θ : SeedWhp c U n_max} {fs fs₂ : FastState} {s : Memory.State} {p₂ : Memory.Prog Unit}
+    (henv : WhpLargeEnv c U V w n_max w base)
+    (hhdr : 1 ≤ hdrOff ∧ hdrOff ≤ 11)
+    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
+    (hrep : FastMemRep base c U V w n_max fs s.mem)
+    (h₂ : ∀ s₁, SeedWhpMemRep base c U w n_max θ s₁.mem →
+      FastMemRep base c U V w n_max (updateFastHdr fs hdrOff 0) s₁.mem →
+      memoryCost p₂ s₁ ≤ c₂ ∧
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s₁ p₂ ∧
+      FastStateStep base c U V w n_max θ fs₂ s₁ ((Memory.spec 0).clientState s₁ p₂)) :
+    let prog := writeHdrProg ((base, hdrOff), 0) >>= fun _ => p₂
+    memoryCost prog s ≤ 1 + c₂ ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
+    FastStateStep base c U V w n_max θ fs₂ s ((Memory.spec 0).clientState s prog) := by
+  have hw := writeHdrZeroStep (fs := fs) henv hhdr hseed hrep (s := s)
+  exact seqUnitProg_fastStep hw (h₂ _ hw.2.2.2.1 hw.2.2.2.2.1)
+
 /-- Bundled specification for the shared 3-read prefix `(oldEp, allocs, sc)` of Stages 0, 1, 3. -/
 structure StageCursorReads (w F base oldEp na ia sc : ℕ) (s : Memory.State) : Prop where
   /-- State preservation for `readOldEpProg base`. -/

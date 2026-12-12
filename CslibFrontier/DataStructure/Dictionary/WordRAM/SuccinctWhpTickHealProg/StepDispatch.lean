@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.ToCsr
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.SelfHeal
 import CslibFrontier.Tactic.Realize
 
@@ -273,63 +273,53 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
       st = whpRunPure c U n_max θ ops_prev →
       IsFastStepHit c U n_max ops_prev op θ →
       memoryCost prog s ≤ whpFastBranchCost c) := by
-  have hcs_r : (Memory.spec 0).clientState s (Memory.read base) = s := rfl
-  have hcr_r : (Memory.spec 0).clientResult s (Memory.read base) = s.mem base := rfl
-  have hmc_r : memoryCost (Memory.read base) s = 1 := rfl
   have hbase_lt : base < base + whpSpace c U V w n_max := by
-    have h32 : 32 ≤ whpSpace c U V w n_max := by
-      unfold whpSpace; split_ifs <;> [dsimp [smallSpaceWhp]; dsimp [largeSpaceWhp]] <;> omega
-    omega
+    unfold whpSpace
+    split_ifs <;> [dsimp [smallSpaceWhp]; dsimp [largeSpaceWhp]] <;> omega
   set prog := whpStepPureGenProg
     (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2)
+  have hwp1 := mkWhpParams_fst c U V w n_max
   dsimp only [whpFastBranchCost]
   cases st with
   | small sm =>
     obtain ⟨hsm_lt, hsm_rep⟩ := hrep
     have hsp_eq : whpSpace c U V w n_max = smallSpaceWhp U V w n_max := ite_eq_left hsm_lt
     have hm0 : s.mem base = 0 := by simpa only [hdrMode, Nat.add_zero] using hsm_rep.1
-    have hwp1 := mkWhpParams_fst c U V w n_max
-    have henv_sm : WhpSmallEnv c U V w n_max w base :=
-      ⟨hc, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩
-    obtain ⟨hsm_out_rep, hsm_fr, hsm_res, hsm_mc, hsm_vp, hsm_out⟩ :=
-      smallStepOpGenProg_spec henv_sm hsm_rep op hval_op (s := s)
+    have hsm := smallStepOpGenProg_spec ⟨hc, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩ hsm_rep op
+      hval_op (s := s)
     have hwhp_eq : whpStepPure c U n_max θ (.small sm) op =
         (.small (smallStepPure n_max sm op).1, (smallStepPure n_max sm op).2) := by
       cases op <;> rfl
     rw [hwhp_eq]
     have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog
-        ((Memory.spec 0).clientState s
-          (smallStepOpGenProg
-            (((mkWhpCoreParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2)))
+        ((Memory.spec 0).clientState s (smallStepOpGenProg
+          (((mkWhpCoreParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2)))
         (encodeOptRes (smallStepPure n_max sm op).2) := by
       simp only [prog, whpStepPureGenProg, pure_bind, hwp1]
       refine (StepSpec.read hbase_lt).bind ?_
       simp only [hm0, ↓reduceIte, hsp_eq]
-      exact ⟨rfl, hsm_res, hsm_vp⟩
+      exact ⟨rfl, hsm.result_eq, hsm.validProg⟩
     rw [hstep.state_eq]
-    refine ⟨⟨hsm_lt, hsm_out_rep⟩, hstep.result_eq, hsm_fr, hstep.valid,
-      fun a ha => hsm_out a (hsp_eq ▸ ha), fun _ _ _ => ?_⟩
-    unfold whpStepPureGenProg
-    simp only [pure_bind, hwp1, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmc_r, hcs_r,
-      hcr_r, hm0, ↓reduceIte, Nat.add_comm 1]
-    exact (Nat.add_le_add_right hsm_mc 1).trans (le_max_left _ _)
+    refine ⟨⟨hsm_lt, hsm.memRep⟩, hstep.result_eq, hsm.frontier_eq,
+      hstep.valid, fun a ha => hsm.frame a (hsp_eq ▸ ha), fun _ _ _ => ?_⟩
+    simp only [whpStepPureGenProg, pure_bind, hwp1, ← PFunctor.FreeM.bind_eq_bind,
+      memoryCost_bind, memoryCost_read, clientResult_read, hm0, ↓reduceIte, Nat.add_comm 1]
+    exact (Nat.add_le_add_right hsm.memoryCost_le 1).trans (le_max_left _ _)
   | fast fs =>
     obtain ⟨hth, hseed, hfs_rep⟩ := hrep
     have hsp_eq : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hth.not_gt
     have hm1 : s.mem base = 1 := by simpa only [hdrMode, Nat.add_zero] using hfs_rep.2.1
-    have hwp1 := mkWhpParams_fst c U V w n_max
-    have henv_lg : WhpLargeEnv c U V w n_max w base :=
-      ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
-    obtain ⟨hfs_mc, hfs_vp, hfs_m⟩ :=
-      fastStepPureGenProg_spec henv_lg hseed hfs_rep hv hval_op (s := s)
+    have henv_lg : WhpLargeEnv c U V w n_max w base := ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
+    obtain ⟨hfs_mc, hfs_vp, hfs_m⟩ := fastStepPureGenProg_spec henv_lg hseed hfs_rep hv hval_op
     dsimp only [whpStepPure]
     cases hfsp : fastStepPure c U n_max θ fs op with
     | some p =>
       rcases p with ⟨fs', res⟩
       rw [hfsp] at hfs_m
-      set s_fs := (Memory.spec 0).clientState s
-        (fastStepPureGenProg ((mkWhpParams c U V w n_max, base), encodeOpWhp op))
-      have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog s_fs (encodeOptRes res) := by
+      have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog
+          ((Memory.spec 0).clientState s
+            (fastStepPureGenProg ((mkWhpParams c U V w n_max, base), encodeOpWhp op)))
+          (encodeOptRes res) := by
         simp only [prog, whpStepPureGenProg, pure_bind, Prod.mk.eta]
         refine (StepSpec.read hbase_lt).bind ?_
         simp only [hm1, Nat.one_ne_zero, ↓reduceIte, hsp_eq]
@@ -337,50 +327,40 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
       rw [hstep.state_eq]
       refine ⟨⟨hth, hfs_m.2.2.1, hfs_m.2.2.2.1⟩, hstep.result_eq, hfs_m.2.1, hstep.valid,
         fun a ha => hfs_m.2.2.2.2 a (hsp_eq ▸ ha), fun _ _ _ => ?_⟩
-      unfold whpStepPureGenProg
-      simp only [pure_bind, Prod.mk.eta, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmc_r,
-        hcs_r, hcr_r, hm1, Nat.one_ne_zero, ↓reduceIte, hfs_m.1, memoryCost_pure, Nat.add_zero,
-        Nat.add_comm 1]
+      simp only [whpStepPureGenProg, pure_bind, Prod.mk.eta, ← PFunctor.FreeM.bind_eq_bind,
+        memoryCost_bind, memoryCost_read, clientState_memRead (w := 0), clientResult_read, hm1,
+        Nat.one_ne_zero, ↓reduceIte, hfs_m.1, memoryCost_pure, Nat.add_zero, Nat.add_comm 1]
       exact (Nat.add_le_add_right hfs_mc 1).trans (le_max_right _ _)
     | none =>
       rw [hfsp] at hfs_m
       obtain ⟨hseed_fc, hrep_fc, hfr_fc, hvp_fc, hout_fc⟩ :=
         fastToCsrGenProg_spec henv_lg hseed hfs_rep hv (s := s)
-      obtain ⟨hcsr_fc, hqv_fc⟩ := hv.fastToCsr_spec
-      set s_fc := (Memory.spec 0).clientState s
-        (fastToCsrGenProg (mkWhpCoreParams c U V w n_max, base))
-      obtain ⟨hfh_rep, hfh_res, hfh_fr, hfh_vp, hfh_out⟩ :=
-        fallbackAndHealGenProg_spec henv_lg hseed_fc hrep_fc hcsr_fc hqv_fc hval_op (s := s_fc)
-      set s_fh := (Memory.spec 0).clientState s_fc
-        (fallbackAndHealGenProg
-          (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2))
-      have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog s_fh
+      obtain ⟨hfh_rep, hfh_res, hfh_fr, hfh_vp, hfh_out⟩ := fallbackAndHealGenProg_spec henv_lg
+        hseed_fc hrep_fc hv.fastToCsr_spec.1 hv.fastToCsr_spec.2 hval_op
+      have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog
+          ((Memory.spec 0).clientState ((Memory.spec 0).clientState s
+              (fastToCsrGenProg (mkWhpCoreParams c U V w n_max, base)))
+            (fallbackAndHealGenProg (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1),
+              (encodeOpWhp op).2)))
           (encodeOptRes (csrStepOp c U n_max θ.bkt (fastToCsr n_max fs) op).2) := by
         simp only [prog, whpStepPureGenProg, pure_bind, Prod.mk.eta, hwp1]
         refine (StepSpec.read hbase_lt).bind ?_
         simp only [hm1, Nat.one_ne_zero, ↓reduceIte, hsp_eq]
-        refine StepSpec.bind ⟨hfs_m.2, hfs_m.1, hfs_vp⟩ ?_
-        simp only [Nat.zero_ne_one, ↓reduceIte]
-        exact StepSpec.bind ⟨rfl, rfl, hvp_fc⟩ ⟨rfl, hfh_res, hfh_vp⟩
+        exact StepSpec.bind ⟨hfs_m.2, hfs_m.1, hfs_vp⟩
+          (ite_eq_right Nat.zero_ne_one ▸ StepSpec.bind ⟨rfl, rfl, hvp_fc⟩ ⟨rfl, hfh_res, hfh_vp⟩)
       rw [hstep.state_eq]
-      refine ⟨hfh_rep, hstep.result_eq, hfh_fr.trans hfr_fc, hstep.valid,
+      exact ⟨hfh_rep, hstep.result_eq, hfh_fr.trans hfr_fc, hstep.valid,
         fun a ha => (hfh_out a (hsp_eq ▸ ha)).trans (hout_fc a (hsp_eq ▸ ha)),
-        fun _ hst_run hhit => ?_⟩
-      simp only [IsFastStepHit, ← hst_run, hfsp, Option.isSome_none, Bool.false_eq_true] at hhit
+        fun _ hst_run hhit => by simp [IsFastStepHit, ← hst_run, hfsp] at hhit⟩
   | fallback csr =>
-    obtain ⟨hth, hseed, hcsr_rep⟩ := hrep
-    obtain ⟨_, hcsr, hqv⟩ := hv
+    obtain ⟨⟨hth, hseed, hcsr_rep⟩, ⟨_, hcsr, hqv⟩⟩ := And.intro hrep hv
     have hsp_eq : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hth.not_gt
     have hm2 : s.mem base = 2 := by simpa only [hdrMode, Nat.add_zero] using hcsr_rep.1
-    have henv_lg : WhpLargeEnv c U V w n_max w base :=
-      ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
-    obtain ⟨hfh_rep, hfh_res, hfh_fr, hfh_vp, hfh_out⟩ :=
-      fallbackAndHealGenProg_spec henv_lg hseed hcsr_rep hcsr hqv hval_op (s := s)
-    dsimp only [whpStepPure]
-    set s_fh := (Memory.spec 0).clientState s
-      (fallbackAndHealGenProg
-        (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2))
-    have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog s_fh
+    obtain ⟨hfh_rep, hfh_res, hfh_fr, hfh_vp, hfh_out⟩ := fallbackAndHealGenProg_spec
+      ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩ hseed hcsr_rep hcsr hqv hval_op
+    have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog
+        ((Memory.spec 0).clientState s (fallbackAndHealGenProg
+          (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2)))
         (encodeOptRes (csrStepOp c U n_max θ.bkt csr op).2) := by
       simp only [prog, whpStepPureGenProg, pure_bind]
       refine (StepSpec.read hbase_lt).bind ?_

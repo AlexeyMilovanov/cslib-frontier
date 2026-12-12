@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPotential
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.ScanMeta
 
@@ -28,145 +27,6 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Finset
 
-private theorem tickStage_epochClock (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState) :
-    (epochTickStage c U n_max θ fs).epochClock = fs.epochClock := by
-  dsimp only [epochTickStage]
-  by_cases hs0 : fs.rebStage = 0
-  · rw [ite_eq_left hs0]
-    dsimp only [epochTickStage0]
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt]
-      rcases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-        dsimp only <;> split_ifs <;> rfl
-    · rw [ite_eq_right hlt]
-  rw [ite_eq_right hs0]
-  by_cases hs1 : fs.rebStage = 1
-  · rw [ite_eq_left hs1]
-    dsimp only [epochTickStage1, epochTickStage1Finish]
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt]
-      by_cases hdone : (fs.buf fs.oldEp).itemAlloc ≤ fs.stageCursor + 1
-      · rw [ite_eq_left hdone]
-        rcases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-          dsimp only <;> split_ifs <;> rfl
-      · rw [ite_eq_right hdone]
-        rcases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩
-        · rfl
-        · dsimp only
-          split_ifs <;> rfl
-    · rw [ite_eq_right hlt]
-      split_ifs <;> rfl
-  rw [ite_eq_right hs1]
-  by_cases hs2 : fs.rebStage = 2
-  · rw [ite_eq_left hs2]
-    unfold epochTickStage2 epochTickStage2PostScan epochTickStage2AfterSwap epochTickStage2Swap
-    dsimp only
-    by_cases hd : fs.dirtyIdx < fs.dirtyCount
-    · rw [ite_eq_left hd]
-      by_cases hcs : fs.rebCandSalt < sMaxWhp c n_max
-      · rw [ite_eq_left hcs]
-        have hm := (rebScanSteps_meta c U n_max (fs.dirtyBuckets fs.dirtyIdx) θ 16 fs).1
-        split_ifs <;> exact hm
-      · rw [ite_eq_right hcs]
-    · rw [ite_eq_right hd]
-  rw [ite_eq_right hs2]
-  by_cases hs3 : fs.rebStage = 3
-  · rw [ite_eq_left hs3]
-    dsimp only [epochTickStage3]
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt]
-      rcases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-        dsimp only <;> split_ifs <;> rfl
-    · rw [ite_eq_right hlt]
-  rw [ite_eq_right hs3]
-  split_ifs <;> rfl
-
-private theorem tickStage_rollover_itemAlloc_zero {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
-    {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
-    (hs5 : (epochTickStage c U n_max θ fs).rebStage = 5) :
-    let fs1 := epochTickStage c U n_max θ fs
-    (fs1.buf (1 - fs1.curEp)).itemAlloc = 0 := by
-  dsimp only [epochTickStage] at hs5 ⊢
-  by_cases h0 : fs.rebStage = 0
-  · rw [ite_eq_left h0] at hs5
-    dsimp only [epochTickStage0] at hs5
-    have hne5 : fs.rebStage ≠ 5 := by omega
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt] at hs5
-      rcases hchk : bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-        rw [hchk] at hs5 <;> dsimp only at hs5 <;>
-        split_ifs at hs5 <;> first | cases hs5 | exact absurd hs5 hne5
-    · rw [ite_eq_right hlt] at hs5
-      cases hs5
-  rw [ite_eq_right h0] at hs5 ⊢
-  by_cases h1 : fs.rebStage = 1
-  · rw [ite_eq_left h1] at hs5
-    dsimp only [epochTickStage1, epochTickStage1Finish] at hs5
-    have hne5 : fs.rebStage ≠ 5 := by omega
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt] at hs5
-      by_cases hdone : (fs.buf fs.oldEp).itemAlloc ≤ fs.stageCursor + 1
-      · rw [ite_eq_left hdone] at hs5
-        rcases hchk : bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-          rw [hchk] at hs5 <;> dsimp only at hs5 <;> split_ifs at hs5 <;> cases hs5
-      · rw [ite_eq_right hdone] at hs5
-        rcases hchk : bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-          rw [hchk] at hs5
-        · exact absurd hs5 hne5
-        · dsimp only at hs5
-          split_ifs at hs5 <;> exact absurd hs5 hne5
-    · rw [ite_eq_right hlt] at hs5
-      split_ifs at hs5 <;> cases hs5
-  rw [ite_eq_right h1] at hs5 ⊢
-  by_cases h2 : fs.rebStage = 2
-  · rw [ite_eq_left h2] at hs5
-    unfold epochTickStage2 epochTickStage2PostScan epochTickStage2AfterSwap
-      epochTickStage2Swap at hs5
-    dsimp only at hs5
-    have hne5 : fs.rebStage ≠ 5 := by omega
-    by_cases hd : fs.dirtyIdx < fs.dirtyCount
-    · rw [ite_eq_left hd] at hs5
-      by_cases hcs : fs.rebCandSalt < sMaxWhp c n_max
-      · rw [ite_eq_left hcs] at hs5
-        have hm := (rebScanSteps_meta c U n_max (fs.dirtyBuckets fs.dirtyIdx) θ 16 fs).2.2.2.1
-        have hne5' :
-            (rebScanSteps c U n_max θ (fs.dirtyBuckets fs.dirtyIdx) 16 fs).rebStage ≠ 5 := by
-          omega
-        split_ifs at hs5 <;> first | cases hs5 | exact absurd hs5 hne5'
-      · rw [ite_eq_right hcs] at hs5
-        exact absurd hs5 hne5
-    · rw [ite_eq_right hd] at hs5
-      cases hs5
-  rw [ite_eq_right h2] at hs5 ⊢
-  by_cases h3 : fs.rebStage = 3
-  · rw [ite_eq_left h3] at hs5
-    dsimp only [epochTickStage3] at hs5
-    have hne5 : fs.rebStage ≠ 5 := by omega
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt] at hs5
-      rcases hchk : bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with _ | ⟨_, _⟩ <;>
-        rw [hchk] at hs5 <;> dsimp only at hs5 <;>
-        split_ifs at hs5 <;> first | cases hs5 | exact absurd hs5 hne5
-    · rw [ite_eq_right hlt] at hs5
-      cases hs5
-  rw [ite_eq_right h3] at hs5 ⊢
-  by_cases h4 : fs.rebStage = 4
-  · rw [ite_eq_left h4] at hs5 ⊢
-    dsimp only [epochTickStage4] at hs5 ⊢
-    by_cases hle8 : (fs.buf fs.oldEp).nodeAlloc ≤ 8
-    · have hbo := hc.bufOld_valid
-      rw [ite_eq_right (by omega : ¬(fs.rebStage ≤ 3)), ite_eq_left h4] at hbo
-      change (Function.update fs.buf fs.oldEp (bufClearSteps 8 (fs.buf fs.oldEp))
-        fs.oldEp).itemAlloc = 0
-      simpa only [Function.update_self] using
-        (hbo.2.1.clearSteps_spec (cTabWhp c) (bCharWhp n_max) 8 hle8).2.2
-    · rw [decide_eq_false hle8, ite_eq_right Bool.false_ne_true] at hs5
-      cases hs5
-  rw [ite_eq_right h4] at hs5 ⊢
-  have hbo := hc.bufOld_valid
-  rw [ite_eq_right (by omega : ¬(fs.rebStage ≤ 3)), ite_eq_right h4] at hbo
-  exact hbo.2.2.2
-
 theorem epochTick_clean_or_clock {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {W_keys BadIns : Finset (Fin U)} {fs fs' : FastState} {dict : State U}
     (hc : CoreFastInv c U V n_max θ fs dict)
@@ -175,11 +35,20 @@ theorem epochTick_clean_or_clock {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     CleanWindowFast c U V n_max θ W_keys BadIns fs' dict ∨
     (fs'.epochClock = fs.epochClock + 1 ∧ fs.epochClock + 1 < qEpochWhp n_max) := by
   unfold epochTick at htick
-  have hclk1 := tickStage_epochClock c U n_max θ fs
+  obtain ⟨_, hclk1, hs5_iff⟩ := epochTickStage_clk_and_stage5 c U n_max θ hc.rebStage_le
   dsimp only [epochTickRollover] at htick
   split_ifs at htick with hroll hs5 <;> cases htick
-  · exact Or.inl (CleanWindowFast.of_clean_fast hv'
-      (tickStage_rollover_itemAlloc_zero hc hs5) rfl (fun h => by cases h))
+  · refine Or.inl (CleanWindowFast.of_clean_fast hv' ?_ rfl (fun h => by cases h))
+    have hbo := hc.bufOld_valid
+    rcases hs5_iff.mp hs5 with h5 | ⟨h4, hle8⟩
+    · simp only [epochTickStage, h5, Nat.reduceEqDiff, Nat.reduceLeDiff, ↓reduceIte] at hbo ⊢
+      exact hbo.2.2.2
+    · simp only [epochTickStage, epochTickStage4, h4, Nat.reduceEqDiff, Nat.reduceLeDiff,
+        ↓reduceIte] at hbo ⊢
+      change (Function.update fs.buf fs.oldEp (bufClearSteps 8 (fs.buf fs.oldEp))
+        fs.oldEp).itemAlloc = 0
+      simpa only [Function.update_self] using
+        (hbo.2.1.clearSteps_spec (cTabWhp c) (bCharWhp n_max) 8 hle8).2.2
   · exact Or.inr ⟨congrArg (· + 1) hclk1, by omega⟩
 
 theorem fastDelete_epochClock (c U n_max : ℕ) (θ : SeedWhp c U n_max)

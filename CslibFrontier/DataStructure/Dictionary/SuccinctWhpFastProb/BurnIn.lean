@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPotential
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.TickStages
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastDeleteClean

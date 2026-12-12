@@ -14,7 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Sl
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SlotArrays
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.LocState
 import CslibFrontier.Tactic.Realize
 
 /-!

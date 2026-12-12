@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
+public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel.Valid
 
 /-!
-# Slice and Buffer Map-Correspondence Combinators for `SuccinctWhpModel`
+# Slice and Buffer Map-Correspondence Combinators for `SuccinctWhpModel.Valid`
 
 This module provides index injectivity (`sliceIdx_inj`, `sliceIdx_ne`) and the forward/congruence
 combinators for `SliceMapRel` (`congr`, `inj`, `step_true`, `step_false`) and `BufMapRel`

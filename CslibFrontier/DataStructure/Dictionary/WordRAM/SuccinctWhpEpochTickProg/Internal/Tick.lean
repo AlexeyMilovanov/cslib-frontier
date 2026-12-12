@@ -13,7 +13,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.I
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage2
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage3
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage4
-import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -37,84 +36,13 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-private theorem tickStageAllPure_clk_and_stage5 (c U n_max : ℕ) (θ : SeedWhp c U n_max)
-    {fs : FastState} (hst_le : fs.rebStage ≤ 5) :
-    let fs1 := epochTickStage c U n_max θ fs
-    fs1.curEp = fs.curEp ∧
-    fs1.epochClock = fs.epochClock ∧
-    (fs1.rebStage = 5 ↔
-      fs.rebStage = 5 ∨ (fs.rebStage = 4 ∧ (fs.buf fs.oldEp).nodeAlloc ≤ 8)) := by
-  have hfin (s0 : FastState) (h1 : s0.curEp = fs.curEp) (h2 : s0.epochClock = fs.epochClock) :
-      (epochTickStage1Finish s0).curEp = fs.curEp ∧
-      (epochTickStage1Finish s0).epochClock = fs.epochClock ∧
-      (epochTickStage1Finish s0).rebStage ≤ 3 := by
-    dsimp only [epochTickStage1Finish]; split_ifs <;> exact ⟨h1, h2, by dsimp only; omega⟩
-  dsimp only [epochTickStage]
-  split_ifs with hs0 hs1 hs2 hs3 hs4
-  · suffices (epochTickStage0 fs).curEp = fs.curEp ∧
-        (epochTickStage0 fs).epochClock = fs.epochClock ∧
-        (epochTickStage0 fs).rebStage ≤ 1 from ⟨this.1, this.2.1, by omega⟩
-    dsimp only [epochTickStage0]
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt]
-      cases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor <;>
-        (dsimp only; split_ifs <;> exact ⟨rfl, rfl, by dsimp only; omega⟩)
-    · rw [ite_eq_right hlt]
-      exact ⟨rfl, rfl, by dsimp only; omega⟩
-  · suffices (epochTickStage1 fs).curEp = fs.curEp ∧
-        (epochTickStage1 fs).epochClock = fs.epochClock ∧
-        (epochTickStage1 fs).rebStage ≤ 3 from ⟨this.1, this.2.1, by omega⟩
-    dsimp only [epochTickStage1]
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt]
-      cases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with
-      | none =>
-        split_ifs
-        exacts [hfin _ rfl rfl, ⟨rfl, rfl, by dsimp only; omega⟩]
-      | some p =>
-        dsimp only
-        by_cases hq : fs.rebQueued p.1 = 0
-        · rw [ite_eq_left hq]
-          split_ifs
-          exacts [hfin _ rfl rfl, ⟨rfl, rfl, by dsimp only; omega⟩]
-        · rw [ite_eq_right hq]
-          split_ifs
-          exacts [hfin _ rfl rfl, ⟨rfl, rfl, by dsimp only; omega⟩]
-    · rw [ite_eq_right hlt]
-      exact hfin fs rfl rfl
-  · suffices (epochTickStage2 c U n_max θ fs).curEp = fs.curEp ∧
-        (epochTickStage2 c U n_max θ fs).epochClock = fs.epochClock ∧
-        (epochTickStage2 c U n_max θ fs).rebStage ≤ 3 from ⟨this.1, this.2.1, by omega⟩
-    dsimp only [epochTickStage2]
-    split_ifs
-    · have hp := rebScanSteps_preserved θ (fs.dirtyBuckets fs.dirtyIdx) 16 fs
-      have := hp.rebStage
-      unfold epochTickStage2PostScan epochTickStage2AfterSwap epochTickStage2Swap
-      split_ifs <;> try dsimp only
-      all_goals exact ⟨hp.curEp, hp.epochClock, by omega⟩
-    exacts [⟨rfl, rfl, by omega⟩, ⟨rfl, rfl, le_rfl⟩]
-  · suffices (epochTickStage3 c U n_max θ fs).curEp = fs.curEp ∧
-        (epochTickStage3 c U n_max θ fs).epochClock = fs.epochClock ∧
-        (epochTickStage3 c U n_max θ fs).rebStage ≤ 4 from ⟨this.1, this.2.1, by omega⟩
-    dsimp only [epochTickStage3]
-    by_cases hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc
-    · rw [ite_eq_left hlt]
-      cases bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor <;>
-        dsimp only <;> split_ifs <;> exact ⟨rfl, rfl, by dsimp only; omega⟩
-    · rw [ite_eq_right hlt]
-      exact ⟨rfl, rfl, by dsimp only; omega⟩
-  · dsimp only [epochTickStage4]
-    by_cases h8 : (fs.buf fs.oldEp).nodeAlloc ≤ 8 <;> simp [hs4, h8]
-  · have hs5 : fs.rebStage = 5 := by omega
-    exact ⟨rfl, rfl, by simp [hs5]⟩
-
 /-- For every `fs` with `fs.rebStage ≤ 5`, `(epochTick c U n_max θ fs).isSome` equals
 `epochTickWillSucceed n_max fs`. -/
 theorem epochTick_isSome_iff {c U n_max : ℕ} (θ : SeedWhp c U n_max) {fs : FastState}
     (hst_le : fs.rebStage ≤ 5) :
     (epochTick c U n_max θ fs).isSome = epochTickWillSucceed n_max fs := by
   unfold epochTick
-  obtain ⟨_, hclk, hs5_iff⟩ := tickStageAllPure_clk_and_stage5 c U n_max θ hst_le
+  obtain ⟨_, hclk, hs5_iff⟩ := epochTickStage_clk_and_stage5 c U n_max θ hst_le
   dsimp only [epochTickRollover, epochTickWillSucceed]
   rw [hclk]
   by_cases hlt : fs.epochClock + 1 < qEpochWhp n_max
@@ -328,19 +256,13 @@ private theorem epochTickRolloverGenProg_fastStep {c U V w n_max base : ℕ}
     have hw1 := writeHdrStep (fs := fs1) henv (by dsimp [hdrCurEp]; decide) hfit_new
       (fun h6 => by dsimp [hdrCurEp] at h6; omega) hseed hrep (hdrOff := hdrCurEp)
       (val := 1 - fs1.curEp) (s := s)
-    set sc1 := (Memory.spec 0).clientState s (writeHdrProg ((base, hdrCurEp), 1 - fs1.curEp))
-    set fs2 : FastState := { fs1 with curEp := 1 - fs1.curEp }
-    have hw2 := writeHdrZeroStep (fs := fs2) henv (by dsimp [hdrEpochClock]; decide)
-      hw1.2.2.2.1 hw1.2.2.2.2.1 (hdrOff := hdrEpochClock) (s := sc1)
-    set sc2 := (Memory.spec 0).clientState sc1 (writeHdrProg ((base, hdrEpochClock), 0))
-    set fs3 : FastState := { fs2 with epochClock := 0 }
-    have hw3 := writeHdrZeroStep (fs := fs3) henv (by dsimp [hdrRebStage]; decide)
-      hw2.2.2.2.1 hw2.2.2.2.2.1 (hdrOff := hdrRebStage) (s := sc2)
-    set sc3 := (Memory.spec 0).clientState sc2 (writeHdrProg ((base, hdrRebStage), 0))
-    set fs4 : FastState := { fs3 with rebStage := 0 }
-    have hw4 := writeHdrZeroStep (fs := fs4) henv (by dsimp [hdrStageCursor]; decide)
-      hw3.2.2.2.1 hw3.2.2.2.2.1 (hdrOff := hdrStageCursor) (s := sc3)
-    have hwc := seqUnitProg_fastStep hw1 (seqUnitProg_fastStep hw2 (seqUnitProg_fastStep hw3 hw4))
+    have hwc := seqUnitProg_fastStep hw1
+      (writeHdrZero_then (hdrOff := hdrEpochClock) henv (by dsimp [hdrEpochClock]; decide)
+        hw1.2.2.2.1 hw1.2.2.2.2.1 fun _ hsd₂ hrp₂ =>
+      writeHdrZero_then (hdrOff := hdrRebStage) henv (by dsimp [hdrRebStage]; decide) hsd₂ hrp₂
+        fun s₃ hsd₃ hrp₃ =>
+      writeHdrZeroStep (hdrOff := hdrStageCursor) henv (by dsimp [hdrStageCursor]; decide)
+        hsd₃ hrp₃ (s := s₃))
     refine ⟨_, rfl,
       readHdr_bind_fastStep (cost := 9) (by dsimp [hdrEpochClock]; omega) hh.epochClock ?_⟩
     rw [ite_eq_left hroll]
@@ -390,7 +312,7 @@ theorem realizes_epochTickGen :
       simp [mkWhpParams, Nat.not_lt.mpr hth]
     obtain ⟨_, _, hsa_step⟩ :=
       epochTickStageAllGenProg_fastStep henv hcore hpre hseed hrep (s := s)
-    obtain ⟨hce1, hclk_eq, _⟩ := tickStageAllPure_clk_and_stage5 c U n_max θ hcore.rebStage_le
+    obtain ⟨hce1, hclk_eq, _⟩ := epochTickStage_clk_and_stage5 c U n_max θ hcore.rebStage_le
     exact ⟨c, U, V, w, n_max, epochTickStage c U n_max θ fs, henv, hcp_eq, hsa_step.2.2.1,
       hce1 ▸ hcore.curEp_or, hclk_eq ▸ hcore.epochClock_lt⟩
 
@@ -419,7 +341,7 @@ theorem epochTickGenProg_fastStep {c U V w n_max base : ℕ}
     (epochTickStageAllGenProg (mkWhpParams c U V w n_max, base))
   set fs1 := epochTickStage c U n_max θ fs
   obtain ⟨hce1, hclk_eq, hs5_iff⟩ :=
-    tickStageAllPure_clk_and_stage5 c U n_max θ hcore.rebStage_le
+    epochTickStage_clk_and_stage5 c U n_max θ hcore.rebStage_le
   have hroll_ok : qEpochWhp n_max ≤ fs1.epochClock + 1 → fs1.rebStage = 5 := fun hge =>
     (of_decide_eq_true hok).elim (fun hlt => absurd (hclk_eq ▸ hge) (not_le.mpr hlt)) hs5_iff.mpr
   obtain ⟨fs', hro_eq, hro_mc, hro_vp, hro_step⟩ :=

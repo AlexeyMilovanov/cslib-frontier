@@ -490,6 +490,26 @@ theorem bktMeta_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
   h.packed_safe_of_le (globalPtrBits_le_w h.2.2.2.2.1 h.2.2.2.2.2.1) hidx
     (seg_end_le c U V w₀ n_max).2.2.2.2.1
 
+/-- Segment-end bounds and adjacent-offset equations for `offBktMeta` and `offFbStart`. -/
+theorem bktMeta_fbStart_seg (c U V w n_max base : ℕ) :
+    base + offBktMeta c U V w n_max +
+        packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
+      base + largeSpaceWhp c U V w n_max ∧
+    base + offFbStart c U V w n_max +
+        packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤
+      base + largeSpaceWhp c U V w n_max ∧
+    offBktMeta c U V w n_max +
+        packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w =
+      offFbStart c U V w n_max ∧
+    offFbStart c U V w n_max +
+        packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w =
+      offBackPtr c U V w n_max :=
+  ⟨(Nat.add_assoc base (offBktMeta c U V w n_max) _).symm ▸
+     Nat.add_le_add_left (seg_end_le c U V w n_max).2.2.2.2.1 base,
+   (Nat.add_assoc base (offFbStart c U V w n_max) _).symm ▸
+     Nat.add_le_add_left (seg_end_le c U V w n_max).2.2.2.2.2.1 base,
+   rfl, rfl⟩
+
 theorem btMeta_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
     (hidx : idx < totalBTreeNodesWhp n_max) :
     ∃ N, w = w₀ ∧ 0 < w ∧ nodeMetaBitsWhp n_max ≤ w ∧ idx < N ∧

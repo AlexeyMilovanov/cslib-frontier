@@ -148,20 +148,18 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       obtain ⟨hv_tr', hna_eq, hia_eq, _, hnone_pres⟩ := hv_o.delete_spec hk_lt
       have hself_none : bufCheckSlot tr' fs.stageCursor = none :=
         bufDelete_self_checkSlot_none hwk
-      set fs' : FastState :=
-        { fs with
-          buf := Function.update fs.buf oldEp tr'
-          locState := Function.update fs.locState b₀ (Function.update (fs.locState b₀) loc₀ 1)
-          stageCursor := nextCur }
+      set fs' : FastState := { fs with
+        buf := Function.update fs.buf oldEp tr'
+        locState := Function.update fs.locState b₀ (Function.update (fs.locState b₀) loc₀ 1)
+        stageCursor := nextCur }
       have hinL_pres : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
           inLiveTree fs'.rebStage fs'.oldEp (fs'.rebDoneFlag b) (fs'.locState b loc) =
-            inLiveTree fs.rebStage oldEp (fs.rebDoneFlag b) (fs.locState b loc) := by
-        intro b _ loc _
-        change inLiveTree fs.rebStage oldEp _ _ = _
-        rw [hs3]
+            inLiveTree fs.rebStage oldEp (fs.rebDoneFlag b) (fs.locState b loc) :=
+        fun b _ loc _ => by
         by_cases hbl : b = b₀ ∧ loc = loc₀
-        · simp [fs', hbl.1, hbl.2, inLiveTree, hst₀]
-        · simp [fs', Function.update_update_apply_of_ne hbl]
+        · simp [fs', FastState.oldEp, oldEp, hs3, hbl.1, hbl.2, inLiveTree, hst₀]
+        · simp [fs', FastState.oldEp, oldEp, Function.update_update_apply_of_ne hbl]
+      have hne_ep := curEp_ne_oldEp hc.curEp_or
       have hc' : CoreFastInv c U V n_max θ fs' dict :=
         { hc with
           locState_active := fun b hb loc hloc => by
@@ -169,73 +167,59 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             · simp [fs', hbl.1, hbl.2]
             · simpa only [fs', Function.update_update_apply_of_ne hbl] using
                 hc.locState_active b hb loc hloc
-          locState_inactive := fun b loc hnot => by
-            dsimp only [fs']
-            rw [Function.update_update_apply_of_ne (fun ⟨rfl, rfl⟩ => hnot ⟨hb₀, hl₀⟩)]
-            exact hc.locState_inactive b loc hnot
+          locState_inactive := fun b loc hnot =>
+            (Function.update_update_apply_of_ne (fun ⟨rfl, rfl⟩ => hnot ⟨hb₀, hl₀⟩)).trans
+              (hc.locState_inactive b loc hnot)
           live_fp_inj := fun b hb l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq =>
             hc.live_fp_inj b hb l₁ hl₁ l₂ hl₂ ((hinL_pres b hb l₁ hl₁).symm.trans hin₁)
               ((hinL_pres b hb l₂ hl₂).symm.trans hin₂) hfeq
-          live_valid := fun b hb => by
-            obtain ⟨lm, hvl, hrl⟩ := hc.live_valid b hb
-            exact ⟨lm, hvl, hrl.congr (fun _ _ => rfl) fun loc hloc => by
-              rw [hinL_pres b hb loc hloc]⟩
+          live_valid := fun b hb =>
+            let ⟨lm, hvl, hrl⟩ := hc.live_valid b hb
+            ⟨lm, hvl, hrl.congr (fun _ _ => rfl) fun loc hloc => by rw [hinL_pres b hb loc hloc]⟩
           rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ h2₁ h2₂ hrkeq => by
             have h2_orig {b l} (h2 : 2 ≤ fs'.locState b l) : 2 ≤ fs.locState b l := by
               by_cases hbl : b = b₀ ∧ l = loc₀
               · simp [fs', hbl.1, hbl.2] at h2
               · simpa only [fs', Function.update_update_apply_of_ne hbl] using h2
-            exact hc.rKey_buf_inj b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂
-              (h2_orig h2₁) (h2_orig h2₂) hrkeq
+            exact hc.rKey_buf_inj b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ (h2_orig h2₁) (h2_orig h2₂) hrkeq
           bufCur_valid := by
             obtain ⟨hi_c, hn_c, cm, hvc, hrc⟩ := hc.bufCur_valid
             dsimp only [fs']
-            rw [Function.update_of_ne (curEp_ne_oldEp hc.curEp_or)]
+            rw [Function.update_of_ne hne_ep]
             refine ⟨hi_c, hn_c, cm, hvc, hrc.congr (fun _ _ => rfl) (fun b _ loc _ => ?_)
               (fun _ _ _ _ => rfl)⟩
             by_cases hbl : b = b₀ ∧ loc = loc₀
             · rcases hbl with ⟨rfl, rfl⟩
               rw [Function.update_self, Function.update_self, hst₀]
-              have := curEp_ne_oldEp hc.curEp_or
               omega
             · rw [Function.update_update_apply_of_ne hbl]
           bufOld_valid := by
             dsimp only [fs', FastState.oldEp, oldEp]
             simp only [hs3, Nat.reduceLeDiff, ↓reduceIte, Function.update_self]
-            refine ⟨hia_eq ▸ hia_o, hna_eq.symm ▸ hia_eq.symm ▸ hna_o,
-              Function.update oldMap rKey none, hv_tr', ?_⟩
-            exact hrel_o.untag_one hb₀ hl₀ hst₀
-              (fun b hb loc hloc h1 =>
-                hc.rKey_buf_inj b hb loc hloc b₀ hb₀ loc₀ hl₀ (by omega) (by omega))
-              (by omega) }
-      have hom' : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs' b := by
-        intro b hb
-        rcases hom b hb with ⟨ha0, hlt5⟩ | ⟨ha1, h16, hcur, hlin, hins_om, omM, hvO, hrO⟩
-        · exact Or.inl ⟨ha0, hlt5⟩
-        · exact Or.inr ⟨ha1, h16, hcur, hlin, hins_om, omM, hvO,
+            exact ⟨hia_eq ▸ hia_o, hna_eq.symm ▸ hia_eq.symm ▸ hna_o,
+              Function.update oldMap rKey none, hv_tr',
+              hrel_o.untag_one hb₀ hl₀ hst₀
+                (fun b hb loc hloc h1 =>
+                  hc.rKey_buf_inj b hb loc hloc b₀ hb₀ loc₀ hl₀ (by omega) (by omega))
+                (by omega)⟩ }
+      have hom' : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs' b := fun b hb =>
+        (hom b hb).imp_right fun ⟨ha1, h16, hcur, hlin, hins_om, omM, hvO, hrO⟩ =>
+          ⟨ha1, h16, hcur, hlin, hins_om, omM, hvO,
             hrO.congr (fun _ _ => rfl) fun loc hlt_c => by
               rw [hinL_pres b hb loc (hlt_c.trans hcur)]⟩
       have hbuf_o' : fs'.buf fs'.oldEp = tr' := Function.update_self _ _ _
       exact epochTickStage3Finish_spec hc' hom' hs3
-        (hbuf_o'.symm ▸ hia_eq.symm ▸ Nat.succ_le_of_lt hlt)
-        fun id hid => by
+        (hbuf_o'.symm ▸ hia_eq.symm ▸ Nat.succ_le_of_lt hlt) fun id hid => by
           rw [hbuf_o']
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hid with hid' | rfl
-          · exact hnone_pres id (hnone0 id hid')
-          · exact hself_none
+          exact (Nat.lt_succ_iff_lt_or_eq.mp hid).elim (fun hid' => hnone_pres id (hnone0 id hid'))
+            (· ▸ hself_none)
     | none =>
       dsimp only
-      set fs' : FastState := { fs with stageCursor := nextCur }
-      obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq fs' hc hom hc.epochClock_lt
-        hc.rebStage_le hc.rebCollision_zero rfl
-        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
-        (by simpa only [fs', FastState.oldEp, hs3, Nat.reduceLeDiff, ↓reduceIte] using
-          ⟨hia_o, hna_o, oldMap, hv_o, hrel_o⟩)
-      exact epochTickStage3Finish_spec hc' hom' hs3 (Nat.succ_le_of_lt hlt)
-        (fun id hid => by
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hid with hid' | rfl
-          · exact hnone0 id hid'
-          · exact hchk)
+      obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq { fs with stageCursor := nextCur } hc hom
+        hc.epochClock_lt hc.rebStage_le hc.rebCollision_zero rfl
+        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl) hc.bufOld_valid
+      exact epochTickStage3Finish_spec hc' hom' hs3 (Nat.succ_le_of_lt hlt) fun id hid =>
+        (Nat.lt_succ_iff_lt_or_eq.mp hid).elim (fun hid' => hnone0 id hid') (· ▸ hchk)
   · rw [ite_eq_right hlt]
     simpa only [epochTickStage3Finish, oldTr, oldEp, ite_eq_left (Nat.not_lt.mp hlt)] using
       epochTickStage3Finish_spec hc hom hs3 hsc_le hnone0

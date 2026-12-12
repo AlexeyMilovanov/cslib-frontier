@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg.InitFast
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
-import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhp.Exec
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Independence
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -154,13 +150,10 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.Probability
 open scoped ENNReal
 
-/-! ## Section 1: Parameter-Free Register Bank `rWhp` and Emitted Native Code -/
+/-! ## Section 1: Parameter-Free Register Bank `rWhp`, Emitted Code, Cost Budgets, and ABI -/
 
-/-- Parameter-free scratch register bank size dominating `realizes_initFastGen` and
-`realizes_whpStepPureGen`. -/
-private noncomputable def scratchWhp : ℕ :=
-  max (0 + realizes_initFastGen.scratchSize + 1)
-    (2 + realizes_whpStepPureGen.scratchSize + 1)
+attribute [local wram_arith] smallSpaceWhp offSmallPres offSmallKeys offSmallVals
+  offQuotWhp offHashFp offHashBkt bktHashWords fpHashWords
 
 /-- Parameter-free total register count `132 + scratchWhp` (`0..11` for
 `BitPackedDoubleTabulation.resampleCode`, `16..26` for persistent control and ABI registers,
@@ -168,75 +161,8 @@ private noncomputable def scratchWhp : ℕ :=
 noncomputable def rWhp : ℕ :=
   132 + scratchWhp
 
-attribute [local wram_arith] smallSpaceWhp offSmallPres offSmallKeys offSmallVals
-  offQuotWhp offHashFp offHashBkt bktHashWords fpHashWords
-
-private theorem le_rWhp : 132 ≤ rWhp :=
-  Nat.le_add_right 132 _
-
-/-- Canonical embedding `Fin 132 → Fin rWhp` for fixed hash, control, ABI, and parameter
-registers. -/
-private noncomputable def sReg : Fin 132 → Fin rWhp :=
-  Fin.castLE le_rWhp
-
-private theorem sReg_injective : Function.Injective sReg :=
-  Fin.castLE_injective le_rWhp
-
-@[simp] private theorem sReg_inj {i j : Fin 132} : sReg i = sReg j ↔ i = j :=
-  sReg_injective.eq_iff
-
-@[simp] private theorem val_sReg (i : Fin 132) : (sReg i).val = i.val := rfl
-
-private theorem sReg_ne {i j : Fin 132} (h : i ≠ j) : sReg i ≠ sReg j :=
-  fun heq => h (sReg_injective heq)
-
-@[simp] private theorem update_sReg (f : Fin rWhp → ℕ) (j : Fin 132) (v : ℕ) (i : Fin 132) :
-    Function.update f (sReg j) v (sReg i) = if i = j then v else f (sReg i) := by
-  simp only [Function.update_apply, sReg_inj]
-
-private theorem set_regs_sReg_ne (x : Data rWhp) {i j : Fin 132} (h : i ≠ j) (v : ℕ) :
-    (x.set (sReg j) v).regs (sReg i) = x.regs (sReg i) := by
-  rw [Data.set_regs, Function.update_of_ne (sReg_ne h)]
-
-/-- Embedding `Fin 12 → Fin rWhp` (`0..11`) for `BitPackedDoubleTabulation.resampleCode`. -/
-private noncomputable def resampleReg : Fin 12 → Fin rWhp :=
-  Fin.castLE (by dsimp only [rWhp]; omega)
-
-private theorem resampleReg_injective : Function.Injective resampleReg :=
-  Fin.castLE_injective _
-
-@[simp] private theorem val_resampleReg (i : Fin 12) : (resampleReg i).val = i.val := rfl
-
-private theorem notMem_range_resampleReg {r : Fin rWhp} (hr : 12 ≤ r.val) :
-    r ∉ Set.range resampleReg := by
-  rintro ⟨i, rfl⟩
-  have := i.isLt
-  dsimp only [resampleReg, Fin.val_castLE] at hr
-  omega
-
-/-- Persistent base-address register `16` (`sReg 16`). -/
-private noncomputable abbrev baseReg : Fin rWhp := sReg 16
-
 /-- Bump-pointer frontier register `17` (`sReg 17`). -/
 noncomputable def frontierReg : Fin rWhp := sReg 17
-
-/-- Scratch pointer register `18` (`sReg 18`) for `allocSpan` and `zeroFillCode`. -/
-private noncomputable abbrev curReg : Fin rWhp := sReg 18
-
-/-- Constant-`0` scratch register `19` (`sReg 19`) for `zeroFillCode`. -/
-private noncomputable abbrev zeroReg : Fin rWhp := sReg 19
-
-/-- Constant-`1` scratch register `20` (`sReg 20`) for `zeroFillCode`. -/
-private noncomputable abbrev oneReg : Fin rWhp := sReg 20
-
-/-- Input operation-tag register `21` (`0` = `query`, `1` = `insert`, `2` = `delete`). -/
-private noncomputable abbrev tagReg : Fin rWhp := sReg 21
-
-/-- Input key register `22` (`u.val`). -/
-private noncomputable abbrev argUReg : Fin rWhp := sReg 22
-
-/-- Input value register `23` (`v` for `insert`, `0` otherwise). -/
-private noncomputable abbrev argVReg : Fin rWhp := sReg 23
 
 /-- Nominal output register `24` for `SubroutineCode.output`. -/
 noncomputable def outReg : Fin rWhp := sReg 24
@@ -246,110 +172,6 @@ noncomputable def resTagReg : Fin rWhp := sReg 25
 
 /-- Output `Option ℕ` value-payload register `26`. -/
 noncomputable def resValReg : Fin rWhp := sReg 26
-
-/-- Register block `32..99` holding the 68 words of `WhpCoreParams` during `initFastCode`. -/
-private noncomputable def coreParamReg (i : Fin 68) : Fin rWhp :=
-  sReg ⟨32 + i.val, by omega⟩
-
-@[simp] private theorem val_coreParamReg (i : Fin 68) : (coreParamReg i).val = 32 + i.val := rfl
-
-/-- Register block `32..131` holding the 100 encoded words of `WhpParams` during `opCode`. -/
-private noncomputable def whpParamReg (i : Fin (WordEncoding.width WhpParams)) : Fin rWhp :=
-  sReg ⟨32 + i.val, by have := i.isLt; change i.val < 68 + (16 + 16) at this; omega⟩
-
-@[simp] private theorem val_whpParamReg (i : Fin (WordEncoding.width WhpParams)) :
-    (whpParamReg i).val = 32 + i.val := rfl
-
-/-- Load `vals ⟨0, _⟩ .. vals ⟨k, _⟩` into `reg ⟨0, _⟩ .. reg ⟨k, _⟩` in `k + 1` `const`
-instructions. -/
-private noncomputable def loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals : Fin m → ℕ) :
-    (k : ℕ) → k < m → Code .exact rWhp
-  | 0, hk => .op (.const (reg ⟨0, hk⟩) (vals ⟨0, hk⟩))
-  | k + 1, hk =>
-    .seq (loadVecUpTo reg vals k (by omega))
-         (.op (.const (reg ⟨k + 1, hk⟩) (vals ⟨k + 1, hk⟩)))
-
-private theorem size_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals : Fin m → ℕ)
-    (k : ℕ) (hk : k < m) : (loadVecUpTo reg vals k hk).size = k + 1 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => exact congrArg (· + 1) (ih (Nat.lt_of_succ_lt hk))
-
-/-- Load all 68 words of `mkWhpCoreParams c U V w n_max` into `coreParamReg` in 68 instructions. -/
-private noncomputable def loadCoreParamsCode (c U V w n_max : ℕ) : Code .exact rWhp :=
-  loadVecUpTo coreParamReg (mkWhpCoreParams c U V w n_max) 67 (by decide)
-
-/-- Load all 100 encoded words of `mkWhpParams c U V w n_max` into `whpParamReg` in 100
-instructions. -/
-private noncomputable def loadWhpParamsCode (c U V w n_max : ℕ) : Code .exact rWhp :=
-  loadVecUpTo whpParamReg (WordEncoding.encode (α := WhpParams) (mkWhpParams c U V w n_max))
-    99 (by change 99 < 68 + (16 + 16); decide)
-
-/-- Source register map `Fin.append coreParamReg ![baseReg]` for `initFastGenProg`. -/
-private noncomputable def srcInit :
-    Fin (WordEncoding.width (WhpCoreParams × ℕ)) → Fin rWhp :=
-  Fin.append coreParamReg ![baseReg]
-
-/-- Scratch register map for `initFastGenProg` at `132 + j.val`. -/
-private noncomputable def tmpInit
-    (j : Fin (0 + realizes_initFastGen.scratchSize + 1)) : Fin rWhp :=
-  ⟨132 + j.val, by have := j.isLt; dsimp only [rWhp, scratchWhp]; omega⟩
-
-@[simp] private theorem val_tmpInit (j : Fin (0 + realizes_initFastGen.scratchSize + 1)) :
-    (tmpInit j).val = 132 + j.val := rfl
-
-/-- Emitted native code for `initFastGenProg`. -/
-private noncomputable def initFastCode : Code .exact rWhp :=
-  realizes_initFastGen.code frontierReg srcInit tmpInit
-
-/-- Source register map for `whpStepPureGenProg` (`(((wp, base), opTag), (u_val, v_val))`). -/
-private noncomputable def srcStep :
-    Fin (WordEncoding.width (((WhpParams × ℕ) × ℕ) × (ℕ × ℕ))) → Fin rWhp :=
-  Fin.append
-    (Fin.append (Fin.append whpParamReg ![baseReg]) ![tagReg])
-    (Fin.append ![argUReg] ![argVReg])
-
-/-- Scratch and output register map for `whpStepPureGenProg`, placing outputs `0, 1` in
-`resTagReg` (`25`) and `resValReg` (`26`) and scratch registers at `132 + j.val`. -/
-private noncomputable def tmpStep
-    (j : Fin (2 + realizes_whpStepPureGen.scratchSize + 1)) : Fin rWhp :=
-  if j.val = 0 then resTagReg
-  else if j.val = 1 then resValReg
-  else ⟨132 + j.val, by have := j.isLt; dsimp only [rWhp, scratchWhp]; omega⟩
-
-@[simp] private theorem val_tmpStep (j : Fin (2 + realizes_whpStepPureGen.scratchSize + 1)) :
-    (tmpStep j).val = if j.val = 0 then 25 else if j.val = 1 then 26 else 132 + j.val := by
-  dsimp only [tmpStep]
-  split_ifs <;> rfl
-
-/-- Emitted native code for `whpStepPureGenProg`. -/
-private noncomputable def stepCode : Code .exact rWhp :=
-  realizes_whpStepPureGen.code frontierReg srcStep tmpStep
-
-/-- Load `baseReg + off` into `sReg 0` (`resampleReg 0`) in 2 instructions. -/
-private noncomputable def setResampleBaseCode (off : ℕ) : Code .exact rWhp :=
-  .seq (.op (.const (sReg 0) off))
-       (.op (.exactBin .add (sReg 0) baseReg (sReg 0)))
-
-/-- Resample the bucket double-tabulation seed at `base + offHashBkt`. -/
-private noncomputable def resampleBktCode (c U w n_max : ℕ) : Code .exact rWhp :=
-  (BitPackedDoubleTabulation.resampleCode w (w0Whp U) (cTabWhp c) (dTabWhp c)
-    (bCharWhp n_max) (bWhp n_max)).rename resampleReg
-
-/-- Resample the fingerprint double-tabulation seed at `base + offHashFp c w n_max`. -/
-private noncomputable def resampleFpCode (c U w n_max : ℕ) : Code .exact rWhp :=
-  (BitPackedDoubleTabulation.resampleCode w (w0Whp U) (cTabWhp c) (dTabWhp c)
-    (bCharWhp n_max) (fpBitsWhp n_max)).rename resampleReg
-
-/-- Large-regime (`whpThreshold c ≤ n_max`) self-contained setup code: samples both
-double-tabulation hash seeds into `[base + offHashBkt, base + offQuotWhp c w n_max)` and runs
-`loadCoreParamsCode` followed by `initFastCode`. -/
-private noncomputable def initLargeCode (c U V w n_max : ℕ) : Code .exact rWhp :=
-  .seq
-    (.seq
-      (.seq (setResampleBaseCode offHashBkt) (resampleBktCode c U w n_max))
-      (.seq (setResampleBaseCode (offHashFp c w n_max)) (resampleFpCode c U w n_max)))
-    (.seq (loadCoreParamsCode c U V w n_max) initFastCode)
 
 /-- Unified `initSetup` code across both `< whpThreshold c` (`.op (.const zeroReg 0)`, since zeroed
 memory already represents `emptySmallState`) and `≥ whpThreshold c` (`initLargeCode`). -/
@@ -378,7 +200,7 @@ noncomputable def subroutineCode (c U V w n_max : ℕ) :
   zeroReg := zeroReg
   oneReg := oneReg
   incCur := .exactBin .add curReg curReg oneReg
-  input r := decide (r = tagReg ∨ r = argUReg ∨ r = argVReg)
+  input r := decide (r.val = 21 ∨ r.val = 22 ∨ r.val = 23)
   output := outReg
 
 /-- The operation and fresh initialization both emit instructions before the final halt. -/
@@ -391,130 +213,20 @@ theorem subroutineCode_size_pos (c U V w n_max : ℕ) :
     exact Nat.add_pos_left (by decide : 0 < 100) _
   · exact Nat.add_pos_left (by decide : 0 < 3) _
 
-/-! ## Section 2: Register Disjointness, Width Independence (`¬ReadsWidth`), and Cost Budgets -/
-
-private theorem val_srcInit (i : Fin (WordEncoding.width (WhpCoreParams × ℕ))) :
-    (srcInit i).val = 16 ∨ (32 ≤ (srcInit i).val ∧ (srcInit i).val < 100) := by
-  dsimp only [srcInit]
-  refine i.addCases (fun i₀ => ?_) (fun i₁ => ?_)
-  · rw [Fin.append_left, val_coreParamReg]; right; omega
-  · rw [Fin.append_right]; fin_cases i₁; left; rfl
-
-private theorem tmpInit_injective : Function.Injective tmpInit := fun _ _ h => by
-  have hv := (val_tmpInit _).symm.trans ((congrArg Fin.val h).trans (val_tmpInit _))
-  exact Fin.ext (by omega)
-
-private theorem srcInit_ne_tmpInit (i : Fin (WordEncoding.width (WhpCoreParams × ℕ)))
-    (j : Fin (0 + realizes_initFastGen.scratchSize + 1)) :
-    srcInit i ≠ tmpInit j := fun h => by
-  have hv := (congrArg Fin.val h).trans (val_tmpInit j)
-  have hs := val_srcInit i
-  omega
-
-private theorem tmpInit_ne_frontier (j : Fin (0 + realizes_initFastGen.scratchSize + 1)) :
-    tmpInit j ≠ frontierReg := fun h => by
-  have hv : (tmpInit j).val = 17 := congrArg Fin.val h
-  rw [val_tmpInit] at hv
-  omega
-
-private theorem srcInit_ne_frontier (i : Fin (WordEncoding.width (WhpCoreParams × ℕ))) :
-    srcInit i ≠ frontierReg := fun h => by
-  have hv : (srcInit i).val = 17 := congrArg Fin.val h
-  have hs := val_srcInit i
-  omega
-
-private theorem val_srcStep
-    (i : Fin (WordEncoding.width (((WhpParams × ℕ) × ℕ) × (ℕ × ℕ)))) :
-    (srcStep i).val ∈ ({16, 21, 22, 23} : Set ℕ) ∨
-      (32 ≤ (srcStep i).val ∧ (srcStep i).val < 132) := by
-  dsimp only [srcStep]
-  refine i.addCases (fun i₀ => ?_) (fun i₁ => ?_)
-  · rw [Fin.append_left]
-    refine i₀.addCases (fun j₀ => ?_) (fun j₁ => ?_)
-    · rw [Fin.append_left]
-      refine j₀.addCases (fun k₀ => ?_) (fun k₁ => ?_)
-      · rw [Fin.append_left, val_whpParamReg]
-        have hk := k₀.isLt
-        change k₀.val < 68 + (16 + 16) at hk
-        right; omega
-      · rw [Fin.append_right]; fin_cases k₁; left; simp
-    · rw [Fin.append_right]; fin_cases j₁; left; simp
-  · rw [Fin.append_right]
-    refine i₁.addCases (fun j₀ => ?_) (fun j₁ => ?_)
-    · rw [Fin.append_left]; fin_cases j₀; left; simp
-    · rw [Fin.append_right]; fin_cases j₁; left; simp
-
-private theorem tmpStep_injective : Function.Injective tmpStep := by
-  intro a b h
-  have hv := congrArg Fin.val h
-  rw [val_tmpStep, val_tmpStep] at hv
-  split_ifs at hv <;> exact Fin.ext (by omega)
-
-private theorem srcStep_ne_tmpStep
-    (i : Fin (WordEncoding.width (((WhpParams × ℕ) × ℕ) × (ℕ × ℕ))))
-    (j : Fin (2 + realizes_whpStepPureGen.scratchSize + 1)) :
-    srcStep i ≠ tmpStep j := fun h => by
-  have hv := (congrArg Fin.val h).trans (val_tmpStep j)
-  have hs := val_srcStep i
-  simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hs
-  split_ifs at hv <;> omega
-
-private theorem tmpStep_ne_frontier (j : Fin (2 + realizes_whpStepPureGen.scratchSize + 1)) :
-    tmpStep j ≠ frontierReg := fun h => by
-  have hv : (tmpStep j).val = 17 := congrArg Fin.val h
-  rw [val_tmpStep] at hv
-  split_ifs at hv <;> omega
-
-private theorem srcStep_ne_frontier
-    (i : Fin (WordEncoding.width (((WhpParams × ℕ) × ℕ) × (ℕ × ℕ)))) :
-    srcStep i ≠ frontierReg := fun h => by
-  have hv : (srcStep i).val = 17 := congrArg Fin.val h
-  have hs := val_srcStep i
-  simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hs
-  omega
-
-private theorem not_readsWidth_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals : Fin m → ℕ)
-    (k : ℕ) (hk : k < m) :
-    ¬(loadVecUpTo reg vals k hk).ReadsWidth := by
-  induction k with
-  | zero => simp [loadVecUpTo, Code.ReadsWidth, Op.ReadsWidth]
-  | succ k ih =>
-    simp only [loadVecUpTo, Code.ReadsWidth, Op.ReadsWidth, or_false]
-    exact ih (by omega)
-
-private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
-    ¬(initSetupCode c U V w n_max).ReadsWidth := by
-  unfold initSetupCode
-  split_ifs
-  · simp [Code.ReadsWidth, Op.ReadsWidth]
-  · have hfast := (realizes_initFastGen.code_spec frontierReg srcInit tmpInit
-      tmpInit_injective srcInit_ne_tmpInit tmpInit_ne_frontier srcInit_ne_frontier).1
-    have hload := not_readsWidth_loadVecUpTo coreParamReg (mkWhpCoreParams c U V w n_max) 67
-      (by decide)
-    simp [initLargeCode, setResampleBaseCode, resampleBktCode, resampleFpCode,
-      loadCoreParamsCode, initFastCode, Code.ReadsWidth, Code.readsWidth_rename,
-      Op.ReadsWidth, Op.exactBin, BitPackedDoubleTabulation.not_readsWidth_resampleCode, hload,
-      hfast]
-
-private theorem not_readsWidth_opCode (c U V w n_max : ℕ) :
-    ¬(opCode c U V w n_max).ReadsWidth := by
-  have hstep := (realizes_whpStepPureGen.code_spec frontierReg srcStep tmpStep
-    tmpStep_injective srcStep_ne_tmpStep tmpStep_ne_frontier srcStep_ne_frontier).1
-  have hload := not_readsWidth_loadVecUpTo whpParamReg
-    (WordEncoding.encode (α := WhpParams) (mkWhpParams c U V w n_max)) 99
-    (by change 99 < 68 + (16 + 16); decide)
-  simp only [opCode, loadWhpParamsCode, stepCode, Code.ReadsWidth]
-  exact not_or.mpr ⟨hload, hstep⟩
-
 /-- Width independence (`¬ReadsWidth`) of all emitted programs in `subroutineCode c U V w n_max`:
 none of `initFresh`, `initClear`, or `code` inspects the ambient word width `w`. -/
 theorem not_readsWidth_subroutineCode (c U V w n_max : ℕ) :
     ¬(subroutineCode c U V w n_max).initFresh.ReadsWidth ∧
     ¬(subroutineCode c U V w n_max).initClear.ReadsWidth ∧
     ¬(subroutineCode c U V w n_max).code.ReadsWidth := by
+  have hinit : ¬(initSetupCode c U V w n_max).ReadsWidth := by
+    by_cases h : n_max < whpThreshold c
+    · simp [initSetupCode, h, Code.ReadsWidth, Op.ReadsWidth]
+    · simp only [initSetupCode, h, ↓reduceIte]
+      exact not_readsWidth_initLargeCode c U V w n_max
+  have hop : ¬(opCode c U V w n_max).ReadsWidth := not_readsWidth_opCodeBody c U V w n_max
   simp [SubroutineCode.initFresh, SubroutineCode.initClear, SubroutineCode.zeroFillCode,
-    subroutineCode, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin,
-    not_readsWidth_initSetupCode, not_readsWidth_opCode]
+    subroutineCode, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, hinit, hop]
 
 /-- `c`-only deterministic worst-case instruction budget for a single dictionary operation
 (`100` parameter-load instructions plus the `Realizes` instruction budget for
@@ -549,8 +261,6 @@ noncomputable def initTimeLinearFactor : ℕ :=
 noncomputable def initTimeLinearConst : ℕ :=
   6 * realizes_initFastGen.factor + 135
 
-/-! ## Section 3: Representation Invariants and ABI Conventions -/
-
 /-- Trajectory-coupled representation invariant at `base` for oblivious operation history `ops`,
 seed `θ : SeedWhp c U n_max`, abstract dictionary state `s_abs`, and machine state `x`. -/
 def GhostRep (c U V w n_max base : ℕ) (ops : List (Dynamic.Op U))
@@ -574,17 +284,17 @@ def Rep (c U V w n_max base : ℕ) (θ : SeedWhp c U n_max)
 * `.delete u`: `tagReg = 2`, `argUReg = u.val`, `argVReg = 0` -/
 noncomputable def encode {U : ℕ} : Dynamic.Op U → Fin rWhp → ℕ
   | .query u, r =>
-    if r = tagReg then 0
-    else if r = argUReg then u.val
+    if r.val = 21 then 0
+    else if r.val = 22 then u.val
     else 0
   | .insert u v, r =>
-    if r = tagReg then 1
-    else if r = argUReg then u.val
-    else if r = argVReg then v
+    if r.val = 21 then 1
+    else if r.val = 22 then u.val
+    else if r.val = 23 then v
     else 0
   | .delete u, r =>
-    if r = tagReg then 2
-    else if r = argUReg then u.val
+    if r.val = 21 then 2
+    else if r.val = 22 then u.val
     else 0
 
 /-- Argument-matching predicate tying `(tagReg, (argUReg, argVReg))` to `encodeOpWhp o`. -/
@@ -601,22 +311,13 @@ noncomputable def argMatch {U : ℕ} (o : Dynamic.Op U) (regs : Fin rWhp → ℕ
   | .insert _ _, _ => some ()
   | .delete _, _ => some ()
 
-@[simp] private theorem input_tagReg (c U V w n_max : ℕ) :
-    (subroutineCode c U V w n_max).input tagReg = true :=
-  decide_eq_true (Or.inl rfl)
-
-@[simp] private theorem input_argUReg (c U V w n_max : ℕ) :
-    (subroutineCode c U V w n_max).input argUReg = true :=
-  decide_eq_true (Or.inr (Or.inl rfl))
-
-@[simp] private theorem input_argVReg (c U V w n_max : ℕ) :
-    (subroutineCode c U V w n_max).input argVReg = true :=
-  decide_eq_true (Or.inr (Or.inr rfl))
-
 private theorem input_sReg_eq_false {c U V w n_max : ℕ} {i : Fin 132}
     (h1 : i ≠ 21) (h2 : i ≠ 22) (h3 : i ≠ 23) :
     (subroutineCode c U V w n_max).input (sReg i) = false := by
-  simp only [subroutineCode, sReg_inj, h1, h2, h3, or_self, decide_false]
+  have h1' : i.val ≠ 21 := fun h => h1 (Fin.ext h)
+  have h2' : i.val ≠ 22 := fun h => h2 (Fin.ext h)
+  have h3' : i.val ≠ 23 := fun h => h3 (Fin.ext h)
+  simp only [subroutineCode, sReg, Fin.val_castLE, h1', h2', h3', or_self, decide_false]
 
 /-- Output registers `resTagReg` and `resValReg` are disjoint from `subroutineCode.input`. -/
 @[simp] theorem input_resRegs_eq_false (c U V w n_max : ℕ) :
@@ -630,563 +331,7 @@ private theorem thirtyTwo_le_whpSpace (c U V w n_max : ℕ) :
   unfold whpSpace
   split_ifs <;> wram_omega
 
-/-! ## Section 4: Execution of `loadVecUpTo`, `allocSpan`, `initSetupCode`, and `opCode` -/
-
-private theorem regs_comp_append {α β : Type} [WordEncoding α] [WordEncoding β]
-    {x : Data rWhp} {a : α} {b : β}
-    {src₁ : Fin (WordEncoding.width α) → Fin rWhp}
-    {src₂ : Fin (WordEncoding.width β) → Fin rWhp}
-    (h₁ : x.regs ∘ src₁ = WordEncoding.encode a)
-    (h₂ : x.regs ∘ src₂ = WordEncoding.encode b) :
-    x.regs ∘ Fin.append src₁ src₂ = WordEncoding.encode (α := α × β) (a, b) := by
-  change x.regs ∘ Fin.append src₁ src₂ = Fin.append (WordEncoding.encode a) (WordEncoding.encode b)
-  funext i
-  refine i.addCases (fun i₀ => ?_) (fun i₁ => ?_)
-  · simp only [Function.comp_apply, Fin.append_left]
-    exact congrFun h₁ i₀
-  · simp only [Function.comp_apply, Fin.append_right]
-    exact congrFun h₂ i₁
-
-private theorem regs_comp_singleton {x : Data rWhp} (reg : Fin rWhp) (v : ℕ)
-    (h : x.regs reg = v) :
-    x.regs ∘ (![reg] : Fin (WordEncoding.width ℕ) → Fin rWhp) =
-      WordEncoding.encode (α := ℕ) v := by
-  funext i
-  fin_cases i
-  exact h
-
-private theorem fits_encode_mkWhpParams {base c U V w n_max : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
-    (hfit : Fits w (base + whpSpace c U V w n_max))
-    (i : Fin (WordEncoding.width WhpParams)) :
-    Fits w (WordEncoding.encode (α := WhpParams) (mkWhpParams c U V w n_max) i) := by
-  obtain ⟨hcore, hhash⟩ := fits_mkWhpParams hw hnU hU hV hfit
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    unfold mkWhpParams
-    split_ifs <;> rfl
-  change Fits w (Fin.append (WordEncoding.encode (mkWhpParams c U V w n_max).1)
-    (WordEncoding.encode (mkWhpParams c U V w n_max).2) i)
-  refine i.addCases (fun i₀ => ?_) (fun i₁ => ?_)
-  · rw [Fin.append_left, hwp1]
-    exact hcore i₀
-  · rw [Fin.append_right]
-    change Fits w (Fin.append (WordEncoding.encode (wpHash1 (mkWhpParams c U V w n_max)))
-      (WordEncoding.encode (wpHash2 (mkWhpParams c U V w n_max))) i₁)
-    refine i₁.addCases (fun j₀ => ?_) (fun j₁ => ?_)
-    · rw [Fin.append_left]
-      exact (hhash j₀).1
-    · rw [Fin.append_right]
-      exact (hhash j₁).2
-
-private theorem exec_loadVecUpTo {w m : ℕ} {reg : Fin m → Fin rWhp} {vals : Fin m → ℕ}
-    (hreg : ∀ i : Fin m, (reg i).val = 32 + i.val)
-    (hfits : ∀ i : Fin m, Fits w (vals i))
-    {x : Data rWhp} (hx_bdd : x.Bounded w) (k : ℕ) (hk : k < m) :
-    ∃ y : Data rWhp,
-      ExecWithin w (loadVecUpTo reg vals k hk) x y (k + 1) ∧
-      y.Bounded w ∧
-      y.mem = x.mem ∧
-      (∀ j : Fin m, j.val ≤ k → y.regs (reg j) = vals j) ∧
-      (∀ r : Fin rWhp, r.val < 32 → y.regs r = x.regs r) := by
-  have hne : ∀ (r : Fin rWhp) (n : ℕ) (hn : n < m), r.val ≠ 32 + n → r ≠ reg ⟨n, hn⟩ :=
-    fun r n hn h heq => h (by subst heq; exact hreg _)
-  induction k with
-  | zero =>
-    let y := x.set (reg ⟨0, hk⟩) (vals ⟨0, hk⟩)
-    have hex : ExecWithin (B := .exact) w (.op (.const (reg ⟨0, hk⟩) (vals ⟨0, hk⟩))) x y 1 :=
-      ExecWithin.const (hfits ⟨0, hk⟩)
-    refine ⟨y, hex, hex.bounded hx_bdd, rfl, fun j hj => ?_, fun r hr => ?_⟩
-    · obtain rfl : j = ⟨0, hk⟩ := Fin.ext (Nat.le_zero.mp hj)
-      simp [y, Data.set_regs]
-    · rw [Data.set_regs, Function.update_of_ne (hne r 0 hk (by omega))]
-  | succ k ih =>
-    obtain ⟨y₀, hex₀, hy₀_bdd, hmem₀, hparam₀, hlow₀⟩ := ih (by omega)
-    let y := y₀.set (reg ⟨k + 1, hk⟩) (vals ⟨k + 1, hk⟩)
-    have hex₁ : ExecWithin (B := .exact) w
-        (.op (.const (reg ⟨k + 1, hk⟩) (vals ⟨k + 1, hk⟩))) y₀ y 1 :=
-      ExecWithin.const (hfits ⟨k + 1, hk⟩)
-    refine ⟨y, hex₀.seq hex₁, hex₁.bounded hy₀_bdd, hmem₀, fun j hj => ?_, fun r hr => ?_⟩
-    · by_cases hjk : j.val = k + 1
-      · obtain rfl : j = ⟨k + 1, hk⟩ := Fin.ext hjk
-        simp [y, Data.set_regs]
-      · rw [Data.set_regs, Function.update_of_ne (hne _ _ hk (by rw [hreg]; omega))]
-        exact hparam₀ j (by omega)
-    · rw [Data.set_regs, Function.update_of_ne (hne r _ hk (by omega))]
-      exact hlow₀ r hr
-
-private theorem span_exec_whp {c U V w n_max base : ℕ}
-    (hfit : Fits w (base + whpSpace c U V w n_max))
-    {x : Data rWhp} (hfr : x.regs frontierReg = base) :
-    ∃ x₁ : Data rWhp,
-      ExecWithin w (subroutineCode c U V w n_max).allocSpan x x₁ 3 ∧
-      x₁.mem = x.mem ∧
-      x₁.regs baseReg = base ∧
-      x₁.regs frontierReg = base + whpSpace c U V w n_max ∧
-      (∀ j : Fin 0, x₁.regs ((subroutineCode c U V w n_max).initParams j) = Fin.elim0 j) := by
-  dsimp only [subroutineCode]
-  wram_exec * [update_sReg]
-  exact ⟨rfl, by wram_simp [update_sReg], by wram_simp [update_sReg], fun j => Fin.elim0 j⟩
-
-private theorem exec_setResampleBaseCode {w base off : ℕ}
-    (hfit : Fits w (base + off))
-    {x : Data rWhp} (hbase : x.regs baseReg = base) :
-    Exec w (setResampleBaseCode off) x (x.set (sReg 0) (base + off)) 2 := by
-  have hx_set : (x.set (sReg 0) off).set (sReg 0) (base + off) = x.set (sReg 0) (base + off) := by
-    cases x
-    simp [Data.set]
-  refine WP.Exact.exec ?_
-  wram_exec * [setResampleBaseCode, update_sReg]
-  rw [hx_set]
-
-/-- One seed-resampling stage of `initLargeCode`: point `sReg 0` at `base + off`, then resample
-the double-tabulation seed stored there. -/
-private noncomputable def resampleStage (w w₀ base off c_tab d b_char M : ℕ) (y : Data rWhp) :
-    ProbComp (Data rWhp × ℕ) :=
-  (fun z : Data 12 × ℕ => (z.1.extend resampleReg (y.set (sReg 0) (base + off)), 2 + z.2)) <$>
-    BitPackedDoubleTabulation.resampleComp (base + off) w w₀ c_tab d b_char M
-      ((y.set (sReg 0) (base + off)).comap resampleReg)
-
-private theorem resampleStage_regs0 (y : Data rWhp) (a : ℕ) :
-    ((y.set (sReg 0) a).comap resampleReg).regs 0 = a := by
-  change (y.set (sReg 0) a).regs (sReg 0) = a
-  simp [Data.set_regs]
-
-private theorem resampleStage_execRand {w w₀ base off c_tab d b_char M : ℕ} (hw : 0 < w)
-    (hw₀ : w₀ ≤ w)
-    (hfit : Fits w ((base + off) + BitPackedDoubleTabulation.space w c_tab d b_char M))
-    {y : Data rWhp} (hbase : y.regs baseReg = base) :
-    ExecRand w (.seq (setResampleBaseCode off)
-        ((BitPackedDoubleTabulation.resampleCode w w₀ c_tab d b_char M).rename resampleReg)) y
-      (resampleStage w w₀ base off c_tab d b_char M y) := by
-  have hr := (BitPackedDoubleTabulation.resampleCode_execRand hw hw₀
-    (resampleStage_regs0 y (base + off)) hfit).rename resampleReg_injective
-  simpa only [resampleStage, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-    using (exec_setResampleBaseCode (by fits) hbase).seqRand hr
-
-private theorem isQueryBounded_resampleStage {w w₀ base off c_tab d b_char M : ℕ}
-    (y : Data rWhp) :
-    (resampleStage w w₀ base off c_tab d b_char M y).IsQueryBounded
-      (1 + (BitPackedDoubleTabulation.topWords w c_tab d b_char +
-        BitPackedDoubleTabulation.botWords w d b_char M)) := by
-  rw [resampleStage, ← bind_pure_comp]
-  simpa only [Nat.add_zero] using
-    (BitPackedDoubleTabulation.isQueryBounded_resampleComp _ _ _ _ _ _ _ _).bind
-      fun _ => .pure _ 0
-
-/-- Pathwise postcondition of `resampleStage`: it keeps `Bounded w`, `baseReg` and `frontierReg`,
-writes a seed representation into `[base + off, base + off + space)`, leaves other memory alone,
-and takes `2 + resampleSteps` instructions. -/
-private theorem mem_support_resampleStage {w w₀ base off c_tab d b_char M : ℕ} (hw : 0 < w)
-    (hw₀ : w₀ ≤ w)
-    (hfit : Fits w ((base + off) + BitPackedDoubleTabulation.space w c_tab d b_char M))
-    {y : Data rWhp} (hy : y.Bounded w) {z : Data rWhp × ℕ}
-    (hz : z ∈ (resampleStage w w₀ base off c_tab d b_char M y).support) :
-    z.1.Bounded w ∧ z.1.regs baseReg = y.regs baseReg ∧
-      z.1.regs frontierReg = y.regs frontierReg ∧
-      BitPackedDoubleTabulation.SeedRep (base + off) w w₀ c_tab d b_char M
-        (BitPackedDoubleTabulation.extractSeed (base + off) w w₀ c_tab d b_char M z.1.mem)
-        z.1.mem ∧
-      (∀ a, (a < base + off ∨ base + off + BitPackedDoubleTabulation.space w c_tab d b_char M ≤ a) →
-        z.1.mem a = y.mem a) ∧
-      z.2 = 2 + BitPackedDoubleTabulation.resampleSteps w c_tab d b_char M := by
-  have hya := hy.set (i := sReg 0) (v := base + off) (by fits)
-  rw [resampleStage, ← bind_pure_comp] at hz
-  supp_cases hz with ⟨u, hu, rfl⟩
-  obtain ⟨_, hsr, _, hmem, hu_bdd, hst⟩ := BitPackedDoubleTabulation.mem_support_resampleComp hw
-    hw₀ (resampleStage_regs0 y (base + off)) hfit (hya.comap resampleReg) hu
-  have hregs (i : Fin 132) (hi : 12 ≤ i.val) (h0 : i ≠ 0) :
-      (u.1.extend resampleReg (y.set (sReg 0) (base + off))).regs (sReg i) = y.regs (sReg i) := by
-    rw [Data.extend_regs_of_notMem _ _ (notMem_range_resampleReg hi), set_regs_sReg_ne _ h0]
-  exact ⟨hu_bdd.extend resampleReg_injective hya, hregs 16 (by decide) (by decide),
-    hregs 17 (by decide) (by decide), hsr, hmem, by rw [hst]⟩
-
-private theorem exec_initFastTail {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    {y₂ : Data rWhp}
-    (hy₂_bdd : y₂.Bounded w)
-    (hy₂_base : y₂.regs baseReg = base)
-    (hy₂_fr : y₂.regs frontierReg = base + whpSpace c U V w n_max)
-    (hseed : SeedWhpMemRep base c U w n_max θ y₂.mem)
-    (hz_hdr : ∀ a, base ≤ a → a < base + 32 → y₂.mem a = 0)
-    (hz_body : ∀ a, base + offQuotWhp c w n_max ≤ a →
-      a < base + largeSpaceWhp c U V w n_max → y₂.mem a = 0) :
-    ∃ z_det : Data rWhp × ℕ,
-      z_det.2 ≤ 68 + realizes_initFastGen.factor * (initFastCostWhp n_max + 1) ∧
-      Exec w (.seq (loadCoreParamsCode c U V w n_max) initFastCode) y₂ z_det.1 z_det.2 ∧
-      z_det.1.Bounded w ∧
-      z_det.1.regs baseReg = base ∧
-      z_det.1.regs frontierReg = base + whpSpace c U V w n_max ∧
-      SeedWhpMemRep base c U w n_max θ z_det.1.mem ∧
-      FastMemRep base c U V w n_max (emptyFastState n_max) z_det.1.mem ∧
-      (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → z_det.1.mem a = y₂.mem a) := by
-  have ⟨_, hw, _, hth, hnU, hU, hV, hfit⟩ := henv
-  have hsp_eq : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max :=
-    ite_eq_right (Nat.not_lt.mpr hth)
-  obtain ⟨hcore_fit, _⟩ := fits_mkWhpParams hw hnU hU hV hfit
-  obtain ⟨y₃, ⟨n₁, hn₁, he₁⟩, hy₃_bdd, hy₃_mem, hparam₃, hlow₃⟩ :=
-    exec_loadVecUpTo val_coreParamReg hcore_fit hy₂_bdd 67 (by decide)
-  have hy₃_base : y₃.regs baseReg = base := (hlow₃ baseReg (by decide)).trans hy₂_base
-  have hy₃_fr : y₃.regs frontierReg = base + whpSpace c U V w n_max :=
-    (hlow₃ frontierReg (by decide)).trans hy₂_fr
-  let cp := mkWhpCoreParams c U V w n_max
-  have hin : y₃.regs ∘ srcInit = WordEncoding.encode (α := WhpCoreParams × ℕ) (cp, base) :=
-    regs_comp_append (funext fun i => hparam₃ i (by omega))
-      (regs_comp_singleton baseReg base hy₃_base)
-  obtain ⟨hseed', hfast', hfr_st, hmc, hvp, hout⟩ :=
-    initFastGenProg_spec (s := memoryState frontierReg y₃) henv
-      (hy₃_mem.symm ▸ hseed)
-      (fun a ha1 ha2 => (congrFun hy₃_mem a).trans (hz_hdr a ha1 ha2))
-      (fun a ha1 ha2 => (congrFun hy₃_mem a).trans (hz_body a ha1 ha2))
-  have hvh_mem := hvp.validHistory (wellFormed_memoryState hy₃_bdd)
-    (by change _ ≤ y₃.regs frontierReg; omega)
-  have hsafe : WhpLargeEnvGen w cp base := ⟨c, U, V, w, n_max, henv, rfl⟩
-  have hcode := (realizes_initFastGen.code_spec frontierReg srcInit tmpInit
-    tmpInit_injective srcInit_ne_tmpInit tmpInit_ne_frontier srcInit_ne_frontier).2
-  obtain ⟨y₄, ⟨n₂, hn₂, he₂⟩, hm₄, _, hframe₄⟩ :=
-    hcode w (cp, base) y₃ hy₃_bdd hin hsafe hvh_mem
-  rw [clientState_width w] at hm₄
-  have hmem₄ : y₄.mem = ((Memory.spec 0).clientState (memoryState frontierReg y₃)
-      (initFastGenProg (cp, base))).mem := congrArg Memory.State.mem hm₄
-  have hfr₄ : y₄.regs frontierReg = base + whpSpace c U V w n_max :=
-    (congrArg Memory.State.frontier hm₄).trans (hfr_st.trans hy₃_fr)
-  have hbase₄ : y₄.regs baseReg = base :=
-    (hframe₄ baseReg (sReg_ne (by decide))
-      fun j hj => by
-        have hv : (tmpInit j).val = 16 := congrArg Fin.val hj
-        rw [val_tmpInit] at hv; omega).trans hy₃_base
-  have hy₄_bdd : y₄.Bounded w := he₂.bounded hy₃_bdd
-  have hn₂' : n₂ ≤ realizes_initFastGen.factor * (initFastCostWhp n_max + 1) := by
-    simpa only [cp, hmc, Nat.add_zero] using hn₂
-  refine ⟨(y₄, n₁ + n₂), by omega, he₁.seq he₂, hy₄_bdd, hbase₄, hfr₄,
-    hmem₄ ▸ hseed', hmem₄ ▸ hfast',
-    fun a ha => (congrFun hmem₄ a).trans ((hout a ha).trans (congrFun hy₃_mem a))⟩
-
-private theorem setup_exec_whp {c U V w n_max base : ℕ}
-    (hc : 0 < c) (hw : 0 < w) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
-    (hfit : Fits w (base + whpSpace c U V w n_max))
-    {x₁ : Data rWhp}
-    (hx₁ : x₁.Bounded w)
-    (hbase : x₁.regs baseReg = base)
-    (hfr : x₁.regs frontierReg = base + whpSpace c U V w n_max)
-    (hz : ∀ a ∈ (Block.mk base (whpSpace c U V w n_max)).footprint, x₁.mem a = 0) :
-    ∃ (m₀ : ProbComp (Data rWhp × ℕ)) (ν₀ : PMF (SeedWhp c U n_max × Data rWhp)),
-      ExecRand w (subroutineCode c U V w n_max).initSetup x₁ m₀ ∧
-      OracleComp.IsQueryBounded m₀ (initSetupRandCalls c w n_max) ∧
-      (∀ z ∈ m₀.support, z.2 ≤ initSetupSteps c w n_max) ∧
-      ν₀.map Prod.snd = (Prod.fst <$> m₀).eval ∧
-      (∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (seedLawWhp c U n_max) θ) ∧
-      ∀ p ∈ ν₀.support,
-        p.2.regs frontierReg = base + whpSpace c U V w n_max ∧
-        GhostRep c U V w n_max base [] p.1 (Dictionary.empty U) p.2 ∧
-        Modifies (Block.mk base (whpSpace c U V w n_max)).footprint x₁.mem p.2.mem := by
-  classical
-  by_cases hsm : n_max < whpThreshold c
-  · have hsp : whpSpace c U V w n_max = smallSpaceWhp U V w n_max := ite_eq_left hsm
-    let x₁' := x₁.set zeroReg 0
-    let m₀ : ProbComp (Data rWhp × ℕ) := pure (x₁', 1)
-    let ν₀ : PMF (SeedWhp c U n_max × Data rWhp) :=
-      (seedLawWhp c U n_max).map fun θ => (θ, x₁')
-    have hex : ExecRand w (subroutineCode c U V w n_max).initSetup x₁ m₀ := by
-      simp only [subroutineCode, initSetupCode, hsm, ↓reduceIte]
-      exact (Exec.const (Nat.two_pow_pos w)).execRand
-    have hqb : OracleComp.IsQueryBounded m₀ (initSetupRandCalls c w n_max) := by
-      simp only [initSetupRandCalls, hsm, ↓reduceIte]
-      exact .pure _ 0
-    have htime : ∀ z ∈ m₀.support, z.2 ≤ initSetupSteps c w n_max := fun _ hz_mem => by
-      simp [OracleComp.eq_of_mem_supportWith_pure hz_mem, initSetupSteps, hsm]
-    have hsnd : ν₀.map Prod.snd = (Prod.fst <$> m₀).eval := by
-      rw [PMF.map_comp, map_pure, ProbComp.eval_pure]
-      exact PMF.map_const _ x₁'
-    have hfst : ∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (seedLawWhp c U n_max) θ := fun θ => by
-      rw [PMF.map_comp, one_mul]
-      exact (congrArg (· θ) (PMF.map_id _)).le
-    refine ⟨m₀, ν₀, hex, hqb, htime, hsnd, hfst, fun p hp => ?_⟩
-    obtain ⟨θ, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
-    have hz_in (a : ℕ) (ha1 : base ≤ a) (ha2 : a < base + smallSpaceWhp U V w n_max) :
-        x₁'.mem a = 0 :=
-      hz a (by simp [Block.mem_footprint, Block.Owns, hsp, ha1, ha2])
-    have hsm_rep : SmallMemRep base U V w n_max emptySmallState x₁'.mem :=
-      ⟨hz_in base le_rfl (by wram_omega), fun i hi =>
-        ⟨readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by wram_omega),
-         readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by wram_omega),
-         readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by wram_omega)⟩⟩
-    have hinit_eq : whpRunPure c U n_max θ [] = .small emptySmallState := ite_eq_left hsm
-    have hx₁'_bdd : x₁'.Bounded w := hx₁.set (Nat.two_pow_pos w)
-    have hx₁'_fr : x₁'.regs frontierReg = base + whpSpace c U V w n_max :=
-      (set_regs_sReg_ne _ (by decide) _).trans hfr
-    exact ⟨hx₁'_fr, ⟨hx₁'_bdd, (set_regs_sReg_ne _ (by decide) _).trans hbase, hx₁'_fr,
-      hinit_eq.symm ▸ ⟨hsm, hsm_rep⟩, whpRunPure_spec hnU θ trivial, rfl, trivial⟩,
-      Modifies.refl _ _⟩
-  · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
-    have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hsm
-    have henv : WhpLargeEnv c U V w n_max w base := ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit⟩
-    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU.le
-    have hlog_w := log_n_max_lt_w hth hnU hU
-    have hlog_ge := log_ge_mul_ell hth
-    have hell := Dynamic.one_le_logLogFactor n_max
-    have hbc_le : bCharWhp n_max ≤ w := ((Nat.div_le_self _ 4).trans_lt hlog_w).le
-    have hb_le : bWhp n_max ≤ w := ((Nat.sub_le _ _).trans_lt hlog_w).le
-    have hfp_le : fpBitsWhp n_max ≤ w := by wram_omega
-    have hfit_bkt_end : Fits w ((base + offHashBkt) +
-        BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-          (bWhp n_max)) := by
-      wram_omega
-    have hfit_fp_end : Fits w ((base + offHashFp c w n_max) +
-        BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-          (fpBitsWhp n_max)) := by
-      wram_omega
-    let m₁ := resampleStage w (w0Whp U) base offHashBkt (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-      (bWhp n_max) x₁
-    let m₂_of := resampleStage w (w0Whp U) base (offHashFp c w n_max) (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (fpBitsWhp n_max)
-    let m₁₂ : ProbComp (Data rWhp × ℕ) := do
-      let z₁ ← m₁
-      let z₂ ← m₂_of z₁.1
-      pure (z₂.1, z₁.2 + z₂.2)
-    let ext₁ (mem : ℕ → ℕ) : BktSeed c U n_max :=
-      BitPackedDoubleTabulation.extractSeed (base + offHashBkt) w (w0Whp U)
-        (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max) mem
-    let ext₂ (mem : ℕ → ℕ) : FpSeed c U n_max :=
-      BitPackedDoubleTabulation.extractSeed (base + offHashFp c w n_max) w (w0Whp U)
-        (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) mem
-    let extPair (y : Data rWhp) : SeedWhp c U n_max := ⟨ext₁ y.mem, ext₂ y.mem⟩
-    have hex₁₂ : ExecRand w
-        (.seq
-          (.seq (setResampleBaseCode offHashBkt) (resampleBktCode c U w n_max))
-          (.seq (setResampleBaseCode (offHashFp c w n_max)) (resampleFpCode c U w n_max)))
-        x₁ m₁₂ :=
-      (resampleStage_execRand hw hw0_le hfit_bkt_end hbase).seq (m₂ := m₂_of) fun _ hz₁ =>
-        resampleStage_execRand hw hw0_le hfit_fp_end
-          ((mem_support_resampleStage hw hw0_le hfit_bkt_end hx₁ hz₁).2.1.trans hbase)
-    have hz_in (a : ℕ) (ha1 : base ≤ a) (ha2 : a < base + largeSpaceWhp c U V w n_max) :
-        x₁.mem a = 0 :=
-      hz a (by simp [Block.mem_footprint, Block.Owns, hsp, ha1, ha2])
-    let hasInv (y₂ : Data rWhp) : Prop :=
-      y₂.Bounded w ∧
-      y₂.regs baseReg = base ∧
-      y₂.regs frontierReg = base + whpSpace c U V w n_max ∧
-      SeedWhpMemRep base c U w n_max (extPair y₂) y₂.mem ∧
-      (∀ a, base ≤ a → a < base + 32 → y₂.mem a = 0) ∧
-      (∀ a, base + offQuotWhp c w n_max ≤ a →
-        a < base + largeSpaceWhp c U V w n_max → y₂.mem a = 0)
-    have hy₂_pair : ∀ z₁ ∈ m₁.support, ∀ z₂ ∈ (m₂_of z₁.1).support,
-        extPair z₂.1 = ⟨ext₁ z₁.1.mem, ext₂ z₂.1.mem⟩ ∧ hasInv z₂.1 ∧
-        (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → z₂.1.mem a = x₁.mem a) ∧
-        z₁.2 + z₂.2 =
-          2 + BitPackedDoubleTabulation.resampleSteps w (cTabWhp c) (dTabWhp c)
-                (bCharWhp n_max) (bWhp n_max) +
-          2 + BitPackedDoubleTabulation.resampleSteps w (cTabWhp c) (dTabWhp c)
-                (bCharWhp n_max) (fpBitsWhp n_max) := by
-      intro z₁ hz₁ z₂ hz₂
-      obtain ⟨hb₁, hbase₁, hfr₁, hsr₁, hmem₁, hst₁⟩ :=
-        mem_support_resampleStage hw hw0_le hfit_bkt_end hx₁ hz₁
-      obtain ⟨hb₂, hbase₂, hfr₂, hsr₂, hmem₂, hst₂⟩ :=
-        mem_support_resampleStage hw hw0_le hfit_fp_end hb₁ hz₂
-      have hsr₁₂ := BitPackedDoubleTabulation.seedRep_congr_mem hw hsr₁
-        (fun a _ ha2 => hmem₂ a (Or.inl (by wram_omega)))
-      have hext₁ := BitPackedDoubleTabulation.extractSeed_eq_of_seedRep hsr₁₂
-      rw [← hext₁] at hsr₁₂
-      refine ⟨SeedWhp.ext hext₁ rfl, ⟨hb₂, hbase₂.trans (hbase₁.trans hbase),
-        hfr₂.trans (hfr₁.trans hfr), ⟨hsr₁₂, hsr₂⟩, fun a ha1 ha2 => ?_, fun a ha1 ha2 => ?_⟩,
-        fun a ha => ?_, by omega⟩
-      · rw [hmem₂ a (Or.inl (by wram_omega)), hmem₁ a (Or.inl (by wram_omega))]
-        exact hz_in a ha1 (by wram_omega)
-      · rw [hmem₂ a (Or.inr (by wram_omega)), hmem₁ a (Or.inr (by wram_omega))]
-        exact hz_in a (by omega) ha2
-      · rw [hmem₂ a (by wram_omega), hmem₁ a (by wram_omega)]
-    have hm₁₂_supp : ∀ z₁₂ ∈ m₁₂.support,
-        hasInv z₁₂.1 ∧
-        (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → z₁₂.1.mem a = x₁.mem a) ∧
-        z₁₂.2 =
-          2 + BitPackedDoubleTabulation.resampleSteps w (cTabWhp c) (dTabWhp c)
-                (bCharWhp n_max) (bWhp n_max) +
-          2 + BitPackedDoubleTabulation.resampleSteps w (cTabWhp c) (dTabWhp c)
-                (bCharWhp n_max) (fpBitsWhp n_max) := by
-      intro z₁₂ hz₁₂
-      dsimp only [m₁₂] at hz₁₂
-      supp_cases hz₁₂ with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-      exact (hy₂_pair z₁ hz₁ z₂ hz₂).2
-    let tailEx (y₂ : Data rWhp) (hi : hasInv y₂) :=
-      exec_initFastTail henv hi.1 hi.2.1 hi.2.2.1 hi.2.2.2.1 hi.2.2.2.2.1 hi.2.2.2.2.2
-    let detOut (y₂ : Data rWhp) : Data rWhp × ℕ :=
-      if hi : hasInv y₂ then Classical.choose (tailEx y₂ hi) else (y₂, 0)
-    let m₀ : ProbComp (Data rWhp × ℕ) :=
-      (fun z => ((detOut z.1).1, z.2 + (detOut z.1).2)) <$> m₁₂
-    let ν₀ : PMF (SeedWhp c U n_max × Data rWhp) :=
-      m₁₂.eval.map fun z₁₂ => (extPair z₁₂.1, (detOut z₁₂.1).1)
-    have hex_all : ExecRand w (subroutineCode c U V w n_max).initSetup x₁ m₀ := by
-      simp only [subroutineCode, initSetupCode, hsm, ↓reduceIte]
-      refine hex₁₂.seq_det (f := fun y => (detOut y).1) (n₂ := fun y => (detOut y).2)
-        fun y n hz => ?_
-      have hi := (hm₁₂_supp (y, n) hz).1
-      simpa only [detOut, dite_eq_left hi] using (Classical.choose_spec (tailEx y hi)).2.1
-    have hqb : OracleComp.IsQueryBounded m₀ (initSetupRandCalls c w n_max) := by
-      unfold initSetupRandCalls
-      rw [ite_eq_right hsm]
-      have hqb₁₂ : m₁₂.IsQueryBounded _ :=
-        (isQueryBounded_resampleStage _).bind fun _ =>
-          (isQueryBounded_resampleStage _).bind fun _ => .pure _ 0
-      simpa only [m₀, OracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff, Nat.add_zero]
-        using hqb₁₂
-    have htime : ∀ z ∈ m₀.support, z.2 ≤ initSetupSteps c w n_max := by
-      intro z hz_mem
-      obtain ⟨z₁₂, hz₁₂, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz_mem
-      obtain ⟨hi, _, hst₁₂⟩ := hm₁₂_supp z₁₂ hz₁₂
-      have hle_t : (detOut z₁₂.1).2 ≤
-          68 + realizes_initFastGen.factor * (initFastCostWhp n_max + 1) := by
-        simpa only [detOut, hi, ↓reduceDIte] using (Classical.choose_spec (tailEx z₁₂.1 hi)).1
-      simp only [initSetupSteps, hsm, ↓reduceIte]
-      omega
-    have hsnd : ν₀.map Prod.snd = (Prod.fst <$> m₀).eval := by
-      simp only [ν₀, m₀, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-    have hfst : ∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (seedLawWhp c U n_max) θ := by
-      have hmap_fst : ν₀.map Prod.fst = seedLawWhp c U n_max := by
-        have hunif {off M : ℕ} (hM : M ≤ w) (y : Data rWhp) :
-            (resampleStage w (w0Whp U) base off (cTabWhp c) (dTabWhp c)
-              (bCharWhp n_max) M y).eval.map
-              (fun z : Data rWhp × ℕ => BitPackedDoubleTabulation.extractSeed (base + off) w
-                (w0Whp U) (cTabWhp c) (dTabWhp c) (bCharWhp n_max) M z.1.mem) =
-            PMF.uniformOfFintype _ := by
-          rw [resampleStage, ProbComp.eval_map, PMF.map_comp]
-          exact BitPackedDoubleTabulation.map_extractSeed_eval_resampleComp hw hbc_le hM _
-        rw [PMF.map_comp,
-          show (Prod.fst ∘ fun z₁₂ : Data rWhp × ℕ => (extPair z₁₂.1, (detOut z₁₂.1).1)) =
-              SeedWhp.equivProd.symm ∘ fun z₁₂ => (ext₁ z₁₂.1.mem, ext₂ z₁₂.1.mem) from rfl,
-          ← PMF.map_comp, ProbComp.eval_bind,
-          Cslib.Probability.PMF.map_bind_pair_eq_of_fixed_second _ _ _
-            (fun z₁ : Data rWhp × ℕ => ext₁ z₁.1.mem) (PMF.uniformOfFintype (FpSeed c U n_max)) ?_,
-          hunif hb_le x₁, PMF.uniformOfFintype_prod,
-          PMF.uniformOfFintype_map_equiv SeedWhp.equivProd.symm]
-        intro z₁ hz₁
-        rw [ProbComp.support_eval] at hz₁
-        rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp, ← hunif hfp_le z₁.1, PMF.map_comp]
-        exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
-          congrArg SeedWhp.equivProd (hy₂_pair z₁ hz₁ z₂ (ProbComp.support_eval _ ▸ hz₂)).1
-      exact fun θ => by rw [hmap_fst, one_mul]
-    refine ⟨m₀, ν₀, hex_all, hqb, htime, hsnd, hfst, fun p hp => ?_⟩
-    obtain ⟨z₁₂, hz₁₂, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
-    rw [ProbComp.support_eval] at hz₁₂
-    obtain ⟨hi, hzo, _⟩ := hm₁₂_supp z₁₂ hz₁₂
-    have hd_eq : detOut z₁₂.1 = Classical.choose (tailEx z₁₂.1 hi) := dite_eq_left hi
-    obtain ⟨_, _, hy₄_bdd, hy₄_base, hy₄_fr, hy₄_seed, hy₄_fast, hy₄_out⟩ :=
-      Classical.choose_spec (tailEx z₁₂.1 hi)
-    rw [← hd_eq] at hy₄_bdd hy₄_base hy₄_fr hy₄_seed hy₄_fast hy₄_out
-    have hinit_eq : whpRunPure c U n_max (extPair z₁₂.1) [] = .fast (emptyFastState n_max) :=
-      ite_eq_right hsm
-    have hmod : Modifies (Block.mk base (whpSpace c U V w n_max)).footprint
-        x₁.mem (detOut z₁₂.1).1.mem := fun a ha => by
-      simp only [Block.mem_footprint, Block.Owns, hsp, not_and_or, not_le, not_lt] at ha
-      exact (hy₄_out a ha).trans (hzo a ha)
-    exact ⟨hy₄_fr, ⟨hy₄_bdd, hy₄_base, hy₄_fr, hinit_eq.symm ▸ ⟨hth, hy₄_seed, hy₄_fast⟩,
-      whpRunPure_spec hnU _ trivial, rfl, trivial⟩, hmod⟩
-
-/-! ## Section 5: Per-Operation Deterministic Execution (`exec_opCode`) -/
-
-private theorem whpRunPure_snoc (c U n_max : ℕ) (θ : SeedWhp c U n_max)
-    (ops : List (Dynamic.Op U)) (o : Dynamic.Op U) :
-    whpRunPure c U n_max θ (ops ++ [o]) =
-      (whpStepPure c U n_max θ (whpRunPure c U n_max θ ops) o).1 := by
-  suffices ∀ st l, whpRunFrom c U n_max θ st (l ++ [o]) =
-      (whpStepPure c U n_max θ (whpRunFrom c U n_max θ st l) o).1 from this _ ops
-  intro st l
-  induction l generalizing st with
-  | nil => rfl
-  | cons _ _ ih => exact ih _
-
-private theorem exec_opCode {c U V w n_max base : ℕ}
-    (hc : 0 < c) (hw : 0 < w) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
-    (hfit : Fits w (base + whpSpace c U V w n_max))
-    {ops : List (Dynamic.Op U)} {θ : SeedWhp c U n_max} {s_abs : Dictionary.State U}
-    {x : Data rWhp} {o : Dynamic.Op U}
-    (hgrep : GhostRep c U V w n_max base ops θ s_abs x)
-    (hval_op : (Dynamic.spec U V n_max).valid s_abs o)
-    (harg : argMatch o x.regs) :
-    ∃ z_op : Data rWhp × ℕ,
-      Exec w (opCode c U V w n_max) x z_op.1 z_op.2 ∧
-      decode o z_op.1.regs = some ((Dynamic.spec U V n_max).stepFn s_abs o).2 ∧
-      GhostRep c U V w n_max base (ops ++ [o]) θ
-        ((Dynamic.spec U V n_max).stepFn s_abs o).1 z_op.1 ∧
-      Modifies (Block.mk base (whpSpace c U V w n_max)).footprint x.mem z_op.1.mem ∧
-      (IsFastStepHit c U n_max ops o θ → z_op.2 ≤ worstCaseTimeWhp c) := by
-  obtain ⟨hx_bdd, hbase, hfr, hrep_mem, hv_st, hs_eq, hvh⟩ := hgrep
-  obtain ⟨x₀, ⟨n₁, hn₁, he₁⟩, hx₀_bdd, hx₀_mem, hparam₀, hlow₀⟩ :=
-    exec_loadVecUpTo val_whpParamReg (fits_encode_mkWhpParams hw hnU hU hV hfit) hx_bdd 99
-      (by change 99 < 68 + (16 + 16); decide)
-  have hx₀_base : x₀.regs baseReg = base := (hlow₀ baseReg (by decide)).trans hbase
-  have hx₀_fr : x₀.regs frontierReg = base + whpSpace c U V w n_max :=
-    (hlow₀ frontierReg (by decide)).trans hfr
-  let wp := mkWhpParams c U V w n_max
-  let enc := encodeOpWhp o
-  let d_in : ((WhpParams × ℕ) × ℕ) × (ℕ × ℕ) := (((wp, base), enc.1), enc.2)
-  have henc_x₀ : (x₀.regs tagReg, (x₀.regs argUReg, x₀.regs argVReg)) = enc := by
-    rw [hlow₀ tagReg (by decide), hlow₀ argUReg (by decide), hlow₀ argVReg (by decide)]
-    exact harg.symm
-  have hin : x₀.regs ∘ srcStep =
-      WordEncoding.encode (α := ((WhpParams × ℕ) × ℕ) × (ℕ × ℕ)) d_in :=
-    regs_comp_append
-      (regs_comp_append
-        (regs_comp_append
-          (funext fun i => hparam₀ i (by have hk : i.val < 68 + (16 + 16) := i.isLt; omega))
-          (regs_comp_singleton baseReg base hx₀_base))
-        (regs_comp_singleton tagReg enc.1 (congrArg Prod.fst henc_x₀)))
-      (regs_comp_append
-        (regs_comp_singleton argUReg enc.2.1 (congrArg (·.2.1) henc_x₀))
-        (regs_comp_singleton argVReg enc.2.2 (congrArg (·.2.2) henc_x₀)))
-  have hrep₀ : WhpMemRep base c U V w n_max θ (whpRunPure c U n_max θ ops)
-      (memoryState frontierReg x₀).mem := by simpa only [memoryState, hx₀_mem] using hrep_mem
-  obtain ⟨hrep', hres', hfr_st, hvp, hout, hfast_mc⟩ :=
-    whpStepPureGenProg_spec hc hw hnU hU hV hfit hrep₀ hv_st hval_op
-  have hvh_mem := hvp.validHistory (wellFormed_memoryState hx₀_bdd) hx₀_fr.ge
-  have hsafe : WhpStepPurePre w d_in (memoryState frontierReg x₀) :=
-    ⟨c, U, V, w, n_max, θ, whpRunPure c U n_max θ ops, s_abs, o,
-      hc, hw, rfl, hnU, hU, hV, hfit, rfl, hrep₀, hv_st, hval_op, Prod.mk.eta⟩
-  have hcode := (realizes_whpStepPureGen.code_spec frontierReg srcStep tmpStep
-    tmpStep_injective srcStep_ne_tmpStep tmpStep_ne_frontier srcStep_ne_frontier).2
-  obtain ⟨y, ⟨n₂, hn₂, he₂⟩, hm_y, hout_y, hframe_y⟩ :=
-    hcode w d_in x₀ hx₀_bdd hin hsafe hvh_mem
-  rw [clientState_width w] at hm_y
-  have hmem_y : y.mem = ((Memory.spec 0).clientState (memoryState frontierReg x₀)
-      (whpStepPureGenProg d_in)).mem := congrArg Memory.State.mem hm_y
-  have hfr_y : y.regs frontierReg = base + whpSpace c U V w n_max :=
-    (congrArg Memory.State.frontier hm_y).trans (hfr_st.trans hx₀_fr)
-  have hbase_y : y.regs baseReg = base :=
-    (hframe_y baseReg (sReg_ne (by decide))
-      fun j hj => by
-        have hv : (tmpStep j).val = 16 := congrArg Fin.val hj
-        rw [val_tmpStep] at hv
-        split_ifs at hv <;> omega).trans hx₀_base
-  have hy_bdd : y.Bounded w := he₂.bounded hx₀_bdd
-  have hout0 : y.regs resTagReg = _ := (hout_y 0).trans (by rw [clientResult_width, hres'])
-  have hout1 : y.regs resValReg = _ := (hout_y 1).trans (by rw [clientResult_width, hres'])
-  obtain ⟨hv_st', hres_opt⟩ := whpStepPure_spec hnU θ hv_st hval_op
-  have hdec : decode o y.regs = some ((Dynamic.spec U V n_max).stepFn s_abs o).2 := by
-    cases o with
-    | query u =>
-      have hres_q : (whpStepPure c U n_max θ (whpRunPure c U n_max θ ops) (.query u)).2 =
-          s_abs u := hres_opt
-      dsimp only [decode]
-      rw [hout0, hout1, hres_q]
-      cases s_abs u <;> rfl
-    | insert _ _ => rfl
-    | delete _ => rfl
-  have hmod : Modifies (Block.mk base (whpSpace c U V w n_max)).footprint x.mem y.mem := by
-    intro a ha
-    simp only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-    rw [hmem_y, hout a ha]
-    exact congrFun hx₀_mem a
-  have hvh_snoc : (Dynamic.spec U V n_max).ValidHistory (Dictionary.empty U) (ops ++ [o]) :=
-    ((Dynamic.spec U V n_max).validHistory_append _ ops [o]).mpr ⟨hvh, hs_eq ▸ hval_op, trivial⟩
-  refine ⟨(y, n₁ + n₂), he₁.seq he₂, hdec, ⟨hy_bdd, hbase_y, hfr_y, ?_, ?_,
-    by rw [StateTransitionSpec.run_fst_append_singleton, ← hs_eq], hvh_snoc⟩, hmod,
-    fun hhit => ?_⟩
-  · rwa [whpRunPure_snoc, hmem_y]
-  · rwa [whpRunPure_snoc]
-  have hmc_le := hfast_mc ops rfl hhit
-  dsimp only [d_in, wp, enc] at hn₂
-  dsimp only [worstCaseTimeWhp]
-  stride_omega
-
-/-! ## Section 6: `HighProbStateTransitionImpl` Packaging and Headline Theorems -/
+/-! ## Section 2: `HighProbStateTransitionImpl` Packaging and Headline Theorems -/
 
 private theorem impl_arguments_fit {c U V w n_max base : ℕ}
     (hU : Fits w U) (hV : Fits w V) (hfit : Fits w (base + whpSpace c U V w n_max))
@@ -1194,13 +339,14 @@ private theorem impl_arguments_fit {c U V w n_max base : ℕ}
     {i : Fin rWhp} (hi : (subroutineCode c U V w n_max).input i = true) :
     Fits w (encode o i) := by
   have := thirtyTwo_le_whpSpace c U V w n_max
-  rcases of_decide_eq_true hi with rfl | rfl | rfl <;> cases o with
+  dsimp only [subroutineCode] at hi
+  rcases of_decide_eq_true hi with hi | hi | hi <;> cases o with
   | insert u v =>
     have := hval.2
-    dsimp only [encode]
+    simp only [encode, hi]
     split_ifs <;> fits
   | _ =>
-    dsimp only [encode]
+    simp only [encode, hi]
     split_ifs <;> fits
 
 private theorem impl_rep_supported {c U V w n_max base : ℕ} (hw : 0 < w)
@@ -1223,6 +369,7 @@ private theorem impl_incCur_eval {c U V w n_max : ℕ} {x : Data rWhp}
     (subroutineCode c U V w n_max).incCur.eval w x =
       some (x.set (subroutineCode c U V w n_max).curReg
         (x.regs (subroutineCode c U V w n_max).curReg + 1)) := by
+  dsimp only [rWhp] at x h1 hfit_inc ⊢
   change x.regs oneReg = 1 at h1
   change (Op.exactBin .add curReg curReg oneReg).eval w x = _
   rw [Op.eval_exactBin, h1]
@@ -1321,7 +468,12 @@ private theorem impl_step_exec {c U V w n_max base : ℕ}
       subst hq
       dsimp only [stepData, stepSeed]
       rw [hd_eq]
-      exact ⟨hspec.2.1, hspec.2.2.1, hspec.2.2.2.1⟩
+      refine ⟨?_, hspec.2.2.1, hspec.2.2.2.1⟩
+      cases o with
+      | query u =>
+        exact (apply_ite some _ _ _).symm.trans (congrArg some (hspec.2.1 u rfl))
+      | insert _ _ => rfl
+      | delete _ => rfl
   · intro θ'
     have hmap_eq : (((ν.bind μ_step).map Prod.fst).map Prod.fst) = ν.map Prod.fst := by
       rw [PMF.map_comp, PMF.map_bind]
@@ -1365,8 +517,7 @@ succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
     (arguments_fit := by exact fun _ hval _ hi => impl_arguments_fit hU hV hfit hval hi)
     (encode_matches := fun o _ => by
       cases o <;>
-        simp only [argMatch, encode, encodeOpWhp, input_tagReg, input_argUReg, input_argVReg,
-          sReg_inj, Fin.reduceEq, ↓reduceIte])
+        simp [argMatch, encode, encodeOpWhp, subroutineCode, tagReg, argUReg, argVReg, sReg])
     (rep_supported := by
       exact fun hregs hmem hx'_bdd hrep => impl_rep_supported hw hregs hmem hx'_bdd hrep)
     (clear_nodup := by

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
@@ -55,7 +54,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
-private theorem CostBoundedStep.of_readOnly {α : Type} {w F C : ℕ} {s : Memory.State}
+/-- A read-only run with memory cost at most `C` is a cost-bounded step. -/
+theorem CostBoundedStep.of_readOnly {α : Type} {w F C : ℕ} {s : Memory.State}
     {p : Memory.Prog α} {r : α}
     (h : (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
       memoryCost p s ≤ C ∧ ValidProg w F s p) : CostBoundedStep w F s p s r C :=

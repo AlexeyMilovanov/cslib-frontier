@@ -129,28 +129,6 @@ theorem ClearableBufTrie.clearSteps_nodeAlloc_eq :
     have := hc.bounds.1
     omega
 
-theorem rebScanSteps_meta (c U n_max b : ℕ) (θ : SeedWhp c U n_max) :
-    ∀ (k : ℕ) (s : FastState),
-      (rebScanSteps c U n_max θ b k s).epochClock = s.epochClock ∧
-      (rebScanSteps c U n_max θ b k s).curEp = s.curEp ∧
-      (rebScanSteps c U n_max θ b k s).buf = s.buf ∧
-      (rebScanSteps c U n_max θ b k s).rebStage = s.rebStage ∧
-      (rebScanSteps c U n_max θ b k s).dirtyCount = s.dirtyCount ∧
-      (rebScanSteps c U n_max θ b k s).dirtyIdx = s.dirtyIdx ∧
-      (rebScanSteps c U n_max θ b k s).dirtyBuckets = s.dirtyBuckets ∧
-      (rebScanSteps c U n_max θ b k s).rebCandSalt = s.rebCandSalt ∧
-      (rebScanSteps c U n_max θ b k s).bktCount = s.bktCount := by
-  intro k; induction k with
-  | zero => intro s; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | succ k ih =>
-    intro s; dsimp only [rebScanSteps]
-    split_ifs
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · cases btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-        (s.slices (s.rebSliceIdx b))
-        (s.fpAt c U n_max θ s.rebCandSalt b s.rebScanCursor) <;> exact ih _
-    · exact ih _
-
 theorem rebScanSteps_cursor_of_zero (c U n_max b : ℕ) (θ : SeedWhp c U n_max) :
     ∀ (k : ℕ) (s : FastState),
       (rebScanSteps c U n_max θ b k s).rebCollision = 0 →

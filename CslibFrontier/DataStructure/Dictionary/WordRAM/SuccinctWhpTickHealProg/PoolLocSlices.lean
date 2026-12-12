@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
-import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.LocState
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.ScanBucket
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -230,16 +231,17 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
   obtain ⟨_, _, hMcb, _, _, _, _, hgk⟩ := hl_bounds henv
   have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
   have hpo_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.1
-  have hpo_end : offPoolOwner c U V w n_max +
-      packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w = offBtMeta c U V w n_max := rfl
   have hbm_le_po : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w ≤ offPoolOwner c U V w n_max := by
     dsimp only [M]
     unfold offPoolOwner offPoolFreeStack offBackAux offBackPtr offFbStart
     omega
+  have hpo_end : offPoolOwner c U V w n_max +
+      packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w = offBtMeta c U V w n_max := rfl
   obtain ⟨hbp0, hbp_adj, _, _⟩ := backPrefix_spec M cf fbStart
   have hbp_le_step : ∀ b < M, bp b ≤ bp (b + 1) := fun b hb => by
-    have h1 : bp (b + 1) = bp b + ((fbStart (b + 1) - fbStart b) - cf) := hbp_adj b hb
+    have := hbp_adj b hb
+    dsimp only [bp]
     omega
   unfold fillPoolOwnerLoopProg
   obtain ⟨-, hvp, hp_eq, hprev', hout', hfr'⟩ := validProg_iterate_of_inv (w := w)
@@ -266,15 +268,10 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
           let b_i := csrBucketOfIdx bp p M
           b_i < M ∧ bp b_i ≤ p ∧ p - bp b_i < cb := fun hlt => by
         obtain ⟨hb_i, hlo_i, hhi_i⟩ := csrBucketOfIdx_spec hbp0 hbp_le_step M le_rfl p hlt
-        have h1 : bp (csrBucketOfIdx bp p M + 1) =
-            bp (csrBucketOfIdx bp p M) +
-              ((fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf) :=
-          hbp_adj _ hb_i
-        have h2 : (fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf <
-            cb := hback_cb _ hb_i
-        have hlo' : bp (csrBucketOfIdx bp p M) ≤ p := hlo_i
-        have hhi' : p < bp (csrBucketOfIdx bp p M + 1) := hhi_i
-        exact ⟨hb_i, hlo', by omega⟩
+        have := hbp_adj _ hb_i
+        have := hback_cb _ hb_i
+        dsimp only [bp, cf, cb] at *
+        exact ⟨hb_i, hlo_i, by omega⟩
       have hown_pow : findOwner p < 2 ^ globalPtrBits n_max := by
         dsimp only [findOwner]
         by_cases hlt : p < bp M
@@ -282,7 +279,8 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
           rw [ite_eq_left hlt]
           exact lt_two_pow_globalPtrBits_of_le_n_max
             ((mul_add_lt_mul_bound hb_i hk_cb).le.trans hMcb)
-        · rw [ite_eq_right hlt]; exact Nat.two_pow_pos _
+        · rw [ite_eq_right hlt]
+          exact Nat.two_pow_pos _
       have hs1 : StepSpec w (base + largeSpaceWhp c U V w n_max) t
           (fillPoolOwnerStepProg ((rt, bp M), p))
           { mem := m1, frontier := t.frontier } (p + 1) := by
@@ -292,39 +290,34 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
         by_cases hlt : p < bp M
         · obtain ⟨_, hsb_st, hsb_res, hsb_vp⟩ :=
             scanBucketLoop_invariant (target := p) henv (Or.inr ⟨rfl, rfl⟩) (s := t)
-          have hsb_b : csrBucketOfIdx (fun x => readPacked (base + offBktMeta c U V w n_max)
-              (globalPtrBits n_max) w t.mem (2 * x)) p M = csrBucketOfIdx bp p M :=
-            csrBucketOfIdx_congr hbp_s
-          rw [hsb_b] at hsb_res
+          rw [csrBucketOfIdx_congr hbp_s] at hsb_res
           set b_i := csrBucketOfIdx bp p M
           obtain ⟨hb_i, hlo_i, hk_cb⟩ := hbk_spec hlt
-          have h2bi : 2 * b_i < 16 * M :=
-            (Nat.mul_lt_mul_of_pos_left hb_i two_pos).trans_le (Nat.mul_le_mul_right _ (by decide))
-          have hown_eq : findOwner p = b_i * cb + (p - bp b_i) := ite_eq_left hlt
-          have hsb_step : StepSpec w (base + largeSpaceWhp c U V w n_max) t _ t
-              (numBucketsWhp n_max, b_i) :=
-            ⟨hsb_st, hsb_res, hsb_vp⟩
+          have h2bi : 2 * b_i < 16 * M := by omega
           simp only [hlt, ↓reduceIte]
-          refine hsb_step.bind ?_
+          refine StepSpec.bind ⟨hsb_st, hsb_res, hsb_vp⟩ ?_
           simp only [show b_i < numBucketsWhp n_max from hb_i, ↓reduceIte]
           refine (StepSpec.readPackedGen_eq hw h2bi hbm_b (hbp_s b_i hb_i.le)).bind ?_
           simp only [show bp b_i ≤ p from hlo_i,
             show p - bp b_i < capBackWhp n_max from hk_cb, ↓reduceIte]
-          dsimp only [m1]; rw [hown_eq]
+          dsimp only [m1]
+          rw [show findOwner p = b_i * cb + (p - bp b_i) from ite_eq_left hlt]
           exact (StepSpec.writePackedGen hw hgk hp_lt hpo_b).bind (StepSpec.pure _ _)
-        · have hown0 : findOwner p = 0 := ite_eq_right hlt
-          simp only [hlt, ↓reduceIte]
-          dsimp only [m1]; rw [hown0]
+        · simp only [hlt, ↓reduceIte]
+          dsimp only [m1]
+          rw [show findOwner p = 0 from ite_eq_right hlt]
           exact (StepSpec.writePackedGen hw hgk hp_lt hpo_b).bind (StepSpec.pure _ _)
       refine ⟨trivial, hs1.valid, ?_⟩
       rw [hs1.state_eq, hs1.result_eq]
       refine ⟨by omega, fun idx hidx => ?_, fun a ha => ?_, hfr⟩
       · dsimp only [m1]
         rcases Nat.lt_succ_iff_lt_or_eq.mp hidx with hlt | rfl
-        · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hprev idx hlt
+        · rw [readPacked_writePacked_of_ne hw _ (by omega)]
+          exact hprev idx hlt
         · exact readPacked_writePacked_self _ _ _ _ _ hown_pow
       · dsimp only [m1]
-        rw [writePacked_outside hw _ hp_lt _ (by omega)]; exact hout a ha)
+        rw [writePacked_outside hw _ hp_lt _ (by omega)]
+        exact hout a ha)
     ⟨rfl, hprev, hout, rfl⟩
   exact ⟨hfr', hvp, fun idx hidx => hprev' idx (by omega), hout'⟩
 

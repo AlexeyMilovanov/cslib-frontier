@@ -15,7 +15,6 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -27,7 +26,7 @@ the 68-word runtime parameter vector `WhpCoreParams` (paired with the two `HashP
 the 100-word `WhpParams` input record), and the
 concrete memory representation invariants (`SmallMemRep`, `CsrMemRep`, `BTreeSliceMemRep`,
 `BufTrieMemRep`, `FastMemRep`, `SeedWhpMemRep`, and `WhpMemRep`) linking Word-RAM memory `x.mem` to
-the pure state machine `WhpDictState` of `SuccinctWhpModel`.
+the pure state machine `WhpDictState` of `SuccinctWhpModel.State`.
 
 ## Main definitions
 

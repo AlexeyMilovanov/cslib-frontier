@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.Wire
 
 /-!
 # Stage-2 Candidate-Salt Scan Loop (`rebScanLoopGenProg`)
@@ -33,10 +31,6 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
-
-private theorem wp_large_core {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-  simp [mkWhpParams, Nat.not_lt.mpr hth]
 
 /-- Precondition for `rebScanOneProg` (`p = (((wp, base), b), ())`). -/
 def RebScanOnePre (w : ℕ) :
@@ -231,7 +225,7 @@ private theorem realizes_rebScanInsertCoord :
   obtain rfl := henv.2.2.1
   subst heq_wp
   have hth := henv.2.2.2.1
-  have hcp_eq := wp_large_core (c := c) (U := U) (V := V) (w := w) hth
+  have hcp_eq := mkWhpParams_fst c U V w n_max
   have hh := fastMemHdrs hrep
   rw [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
     hh.bktCount_read b hb] at hcur_lt0
@@ -320,7 +314,7 @@ private theorem realizes_rebScanInBounds :
   have hth := henv.2.2.2.1
   have h2w := henv.two_le_w
   have hh := fastMemHdrs hrep
-  have hcp_eq := wp_large_core (c := c) (U := U) (V := V) (w := w) hth
+  have hcp_eq := mkWhpParams_fst c U V w n_max
   rw [hcp_eq, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth,
     hh.bktCount_read b hb] at hcur_lt0
   obtain ⟨hcur_n, _, _, _⟩ := hcoll_fn (hh.rebCollision.symm.trans hmc0)
@@ -412,7 +406,7 @@ private theorem realizes_rebScanOne :
   subst heq_wp
   have hth := henv.2.2.2.1
   have hh := fastMemHdrs hrep
-  have hcp_eq := wp_large_core (c := c) (U := U) (V := V) (w := w) hth
+  have hcp_eq := mkWhpParams_fst c U V w n_max
   obtain ⟨hcur_st, hcur_res, _, _⟩ := readHdrProg_large_spec c U V w n_max (base := base)
     (hdrOff := hdrRebScanCursor) (by decide) (s := s)
   obtain ⟨h0_st, h0_res, _, _⟩ :=
@@ -481,8 +475,7 @@ private theorem rebScanOneProg_fastStep {c U V w n_max base b : ℕ}
   have hth := henv.2.2.2.1
   have hh := fastMemHdrs hrep
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    simp [mkWhpParams, Nat.not_lt.mpr hth]
+  have hwp1 := mkWhpParams_fst c U V w n_max
   set wp := mkWhpParams c U V w n_max
   set cp := mkWhpCoreParams c U V w n_max
   let F := base + largeSpaceWhp c U V w n_max
@@ -492,7 +485,7 @@ private theorem rebScanOneProg_fastStep {c U V w n_max base b : ℕ}
   by_cases hcnz : fs.rebCollision ≠ 0
   · rw [ite_eq_left hcnz]
     have hrun : CostBoundedStep w F s (rebScanOneProg (((wp, base), b), ())) s () (1 + 0) := by
-      unfold rebScanOneProg; simp only [pure_bind]
+      simp only [rebScanOneProg, pure_bind]
       exact hc.bind (.if_neg hcnz (.pure s ()))
     have ⟨hmc, hvp, hst⟩ := hrun.elim (C' := 2 * hashEvalCostWhp c + 2740) (by omega)
       (FastStateStep.refl hseed hrep)
@@ -501,94 +494,78 @@ private theorem rebScanOneProg_fastStep {c U V w n_max base b : ℕ}
     have hc0 : fs.rebCollision = 0 := Classical.not_not.mp hcnz
     obtain ⟨hcur_n, hins_lt, rm, hv_r⟩ := hcoll_fn hc0
     set cur := fs.rebScanCursor
-    have hcur := (CostBoundedStep.of (readHdrProg_large_spec c U V w n_max (base := base)
-      (hdrOff := hdrRebScanCursor) (by decide) (s := s))).weaken hh.rebScanCursor le_rfl
-    have hcnt := CostBoundedStep.of (readBktFieldGenProg_spec henv hb (by decide : 0 < 10)
-      hrep (s := s))
     have hro := CostBoundedStep.of (readOldEpProg_spec (w := w) (F := F)
       (by dsimp [hdrCurEp]; omega) hinv.curEp_or hh.curEp (s := s))
-    have liftPrefix {s' : Memory.State} {C : ℕ}
-        (hBr : CostBoundedStep w F s
-          (if cur < fs.bktCount b then rebScanInBoundsProg (((wp, base), b), cur)
-           else writeHdrProg ((base, hdrRebScanCursor), cur + 1)) s' () C) :
+    have liftPrefix {s' : Memory.State} {C : ℕ} (hBr : CostBoundedStep w F s
+        (if cur < fs.bktCount b then rebScanInBoundsProg (((wp, base), b), cur)
+         else writeHdrProg ((base, hdrRebScanCursor), cur + 1)) s' () C) :
         CostBoundedStep w F s (rebScanOneProg (((wp, base), b), ())) s' () (1 + (1 + (2 + C))) := by
-      unfold rebScanOneProg; dsimp only; rw [hwp1]; simp only [pure_bind]
-      exact hc.bind (.if_pos hc0 (hcur.bind (hcnt.bind hBr)))
+      simp only [rebScanOneProg, hwp1, pure_bind]
+      exact hc.bind (.if_pos hc0
+        (((CostBoundedStep.of (readHdrProg_large_spec c U V w n_max (base := base)
+          (hdrOff := hdrRebScanCursor) (by decide) (s := s))).weaken hh.rebScanCursor le_rfl).bind
+          ((CostBoundedStep.of (readBktFieldGenProg_spec henv hb (by decide : 0 < 10)
+            hrep (s := s))).bind hBr)))
     by_cases hcond : cur < fs.bktCount b ∧
         (fs.locState b cur = 1 ∨ fs.locState b cur = 2 + fs.oldEp)
     · rw [ite_eq_left hcond]
       obtain ⟨hcur_lt, hst_act⟩ := hcond
       have hcur_tot : cur < totalLocalCoordsWhp n_max := hcur_lt.trans_le hinv.bktCount_le
-      have hrl := CostBoundedStep.of (readFastLocGenProg_spec henv hb hcur_tot hrep (s := s))
-      have hcs := (CostBoundedStep.of (readHdrProg_large_spec c U V w n_max (base := base)
-        (hdrOff := hdrRebCandSalt) (by decide) (s := s))).weaken hh.rebCandSalt le_rfl
-      have hbp_cur : capFrontWhp n_max ≤ cur → fs.backPtr b (cur - capFrontWhp n_max) <
-          poolSizeWhp n_max := fun hcf => hinv.backPtr_lt _ (by omega)
-      obtain ⟨hfp1, hfp2, hfp3, hfp4⟩ := fpAtGenProg_spec henv hseed hrep hb hcur_tot hbp_cur
-        (salt := fs.rebCandSalt) (s := s)
-      have hrs := CostBoundedStep.of (readRebSliceIdxGenProg_spec henv hb hrep (s := s))
       set fp := fs.fpAt c U n_max θ fs.rebCandSalt b cur
       have hfp_lt := fpAt_lt θ fs fs.rebCandSalt b cur
-      obtain ⟨hbl1, hbl2, hbl3, hbl4⟩ := btreeLookupGenProg_spec henv hinv.rebSliceIdx_lt
-        hins_lt.le (hrep.slice_rep hinv.rebSliceIdx_lt) hv_r hfp_lt (s := s)
-      have liftInsert {s' : Memory.State} {C : ℕ}
-          (htail : CostBoundedStep w F s
-            (if (match rm fp with | some v => (1, v) | none => (0, 0)).1 = 1 then
-              writeHdrProg ((base, hdrRebCollision), 1)
-             else rebScanCommitNoneProg ((((cp, base), fs.rebSliceIdx b), fp), cur)) s' () C) :
+      have liftInsert {s' : Memory.State} {C : ℕ} (htail : CostBoundedStep w F s
+          (if (match rm fp with | some v => (1, v) | none => (0, 0)).1 = 1 then
+            writeHdrProg ((base, hdrRebCollision), 1)
+           else rebScanCommitNoneProg ((((cp, base), fs.rebSliceIdx b), fp), cur)) s' () C) :
           CostBoundedStep w F s (rebScanOneProg (((wp, base), b), ())) s' ()
             (1 + (1 + (2 + (2 + (1 + (1 + (2 * hashEvalCostWhp c + 4 + (4 + (262 + C))))))))) := by
         refine liftPrefix (.if_pos hcur_lt ?_)
-        unfold rebScanInBoundsProg; dsimp only; rw [hwp1]; simp only [pure_bind]
-        refine hrl.bind (hro.bind (.if_pos hst_act ?_))
-        unfold rebScanInsertCoordProg; dsimp only; rw [hwp1]; simp only [pure_bind]
-        exact hcs.bind ((CostBoundedStep.mk hfp1 hfp2 hfp3 hfp4).bind
-          (hrs.bind ((CostBoundedStep.mk hbl1 hbl2 hbl3 hbl4).bind htail)))
-      have hlk_eq := hv_r.lookup_eq hth hins_lt.le hfp_lt
+        simp only [rebScanInBoundsProg, rebScanInsertCoordProg, hwp1, pure_bind]
+        exact (CostBoundedStep.of (readFastLocGenProg_spec henv hb hcur_tot hrep (s := s))).bind
+          (hro.bind (.if_pos hst_act
+            (((CostBoundedStep.of (readHdrProg_large_spec c U V w n_max (base := base)
+              (hdrOff := hdrRebCandSalt) (by decide) (s := s))).weaken hh.rebCandSalt le_rfl).bind
+              ((CostBoundedStep.of_readOnly (fpAtGenProg_spec henv hseed hrep hb hcur_tot
+                (fun hcf => hinv.backPtr_lt _ (by omega)) (salt := fs.rebCandSalt) (s := s))).bind
+                ((CostBoundedStep.of (readRebSliceIdxGenProg_spec henv hb hrep (s := s))).bind
+                  ((CostBoundedStep.of_readOnly (btreeLookupGenProg_spec henv hinv.rebSliceIdx_lt
+                    hins_lt.le (hrep.slice_rep hinv.rebSliceIdx_lt) hv_r hfp_lt (s := s))).bind
+                    htail))))))
       cases hlk : btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
           (fs.slices (fs.rebSliceIdx b)) fp with
       | some v_old =>
-        have hwc := writeHdrStep (fs := fs) henv (by dsimp [hdrRebCollision]; decide)
-          (henv.fits_const (by decide)) (fun h => by dsimp [hdrRebCollision] at h; omega)
-          hseed hrep (hdrOff := hdrRebCollision) (val := 1) (s := s)
-        have hrun := liftInsert (by
-          rw [hlk_eq.symm.trans hlk]; exact .if_pos rfl (CostBoundedStep.mk rfl rfl hwc.1 hwc.2.1))
-        have ⟨hmc, hvp, hst⟩ := hrun.elim (C' := 2 * hashEvalCostWhp c + 2740) (by omega) hwc.2.2
+        have hwc := writeHdrStep (fs := fs) henv (by decide) (henv.fits_const (by decide))
+          (fun h => absurd h (by decide)) hseed hrep (hdrOff := hdrRebCollision) (val := 1) (s := s)
+        have ⟨hmc, hvp, hst⟩ := (liftInsert (by
+          rw [(hv_r.lookup_eq hth hins_lt.le hfp_lt).symm.trans hlk]
+          exact .if_pos rfl (CostBoundedStep.mk rfl rfl hwc.1 hwc.2.1))).elim
+          (C' := 2 * hashEvalCostWhp c + 2740) (by omega) hwc.2.2
         exact ⟨hmc, hvp, hst, hinv.of_fields, fun h0 => by cases h0⟩
       | none =>
         obtain ⟨hcn_mc, hcn_vp, hcn_step⟩ := rebScanCommitNoneProg_fastStep henv
           hinv.rebSliceIdx_lt hfp_lt hcur_tot hins_lt hv_r hseed hrep (s := s)
-        have hv_r1 :=
-          (hv_r.insert_spec hth hins_lt.le hfp_lt (loc_lt_two_pow_valLaneBits
-            hcur_tot)).2
-        have hrun := liftInsert (by
-          rw [hlk_eq.symm.trans hlk]
-          exact .if_neg (by decide) (CostBoundedStep.mk rfl rfl hcn_mc hcn_vp))
-        have ⟨hmc, hvp, hst⟩ := hrun.elim (C' := 2 * hashEvalCostWhp c + 2740) (by omega) hcn_step
-        refine ⟨hmc, hvp, hst, hinv.of_fields,
-          fun _ => ⟨hc0, rfl, le_rfl, Function.update rm fp (some cur), ?_⟩⟩
-        change ValidWhpSlice n_max (fs.rebInsCount + 1)
-          (Function.update fs.slices (fs.rebSliceIdx b) _ (fs.rebSliceIdx b)) _
-        rw [Function.update_self]; exact hv_r1
+        have ⟨hmc, hvp, hst⟩ := (liftInsert (by
+          rw [(hv_r.lookup_eq hth hins_lt.le hfp_lt).symm.trans hlk]
+          exact .if_neg (by decide) (CostBoundedStep.mk rfl rfl hcn_mc hcn_vp))).elim
+          (C' := 2 * hashEvalCostWhp c + 2740) (by omega) hcn_step
+        exact ⟨hmc, hvp, hst, hinv.of_fields,
+          fun _ => ⟨hc0, rfl, le_rfl, Function.update rm fp (some cur), by
+            simpa only [FastState.rebSliceIdx, FastState.rebRole, Function.update_self] using
+              (hv_r.insert_spec hth hins_lt.le hfp_lt (loc_lt_two_pow_valLaneBits hcur_tot)).2⟩⟩
     · rw [ite_eq_right hcond]
-      have hw := writeHdrStep (fs := fs) henv (by dsimp [hdrRebScanCursor]; decide)
-        (henv.fits_of_le_n_max (by omega)) (fun h => by dsimp [hdrRebScanCursor] at h; omega)
-        hseed hrep (hdrOff := hdrRebScanCursor) (val := cur + 1) (s := s)
-      have hBr : CostBoundedStep w F s
-          (if cur < fs.bktCount b then rebScanInBoundsProg (((wp, base), b), cur)
-           else writeHdrProg ((base, hdrRebScanCursor), cur + 1))
-          ((Memory.spec 0).clientState s (writeHdrProg ((base, hdrRebScanCursor), cur + 1)))
-          () 4 := by
+      have hw := writeHdrStep (fs := fs) henv (by decide) (henv.fits_of_le_n_max (by omega))
+        (fun h => absurd h (by decide)) hseed hrep
+        (hdrOff := hdrRebScanCursor) (val := cur + 1) (s := s)
+      have ⟨hmc, hvp, hst⟩ := (liftPrefix (C := 4) (by
         by_cases hcur_lt : cur < fs.bktCount b
-        · have hrl := CostBoundedStep.of (readFastLocGenProg_spec henv hb
-            (hcur_lt.trans_le hinv.bktCount_le) hrep (s := s))
-          refine .if_pos hcur_lt ?_
-          unfold rebScanInBoundsProg; dsimp only; rw [hwp1]; simp only [pure_bind]
-          exact (hrl.bind (hro.bind (.if_neg (fun h => hcond ⟨hcur_lt, h⟩)
-            (CostBoundedStep.mk rfl rfl hw.1 hw.2.1)))).mono
-        · exact .if_neg hcur_lt (CostBoundedStep.mk rfl rfl hw.1 hw.2.1).mono
-      have ⟨hmc, hvp, hst⟩ := (liftPrefix hBr).elim (C' := 2 * hashEvalCostWhp c + 2740)
-        (by omega) hw.2.2
+        · refine .if_pos hcur_lt ?_
+          simp only [rebScanInBoundsProg, hwp1, pure_bind]
+          exact ((CostBoundedStep.of (readFastLocGenProg_spec henv hb
+            (hcur_lt.trans_le hinv.bktCount_le) hrep (s := s))).bind
+            (hro.bind (.if_neg (fun h => hcond ⟨hcur_lt, h⟩)
+              (CostBoundedStep.mk rfl rfl hw.1 hw.2.1)))).mono
+        · exact .if_neg hcur_lt (CostBoundedStep.mk rfl rfl hw.1 hw.2.1).mono)).elim
+        (C' := 2 * hashEvalCostWhp c + 2740) (by omega) hw.2.2
       exact ⟨hmc, hvp, hst, hinv.of_fields, fun _ => ⟨hc0, rfl, Nat.le_succ _, rm, hv_r⟩⟩
 
 /-- Parameter-free `iterate` wrapper for `rebScanOneProg` (`p = ((((wp, base), b), ()), k)`). -/

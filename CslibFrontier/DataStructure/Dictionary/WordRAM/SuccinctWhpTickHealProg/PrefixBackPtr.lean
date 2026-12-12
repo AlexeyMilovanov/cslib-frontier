@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.PermEval
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
-import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
@@ -561,12 +561,7 @@ theorem fillBackPtrOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
         s'.mem a = s₀.mem a) := by
   intro rt M cf cb bp rem b₀ s hle hprev hout
   have hw := henv.2.1
-  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
-  have hbm_end : offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
-  have hfb_end : offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w = offBackPtr c U V w n_max := rfl
+  obtain ⟨hbm_b, hfb_b, hbm_end, hfb_end⟩ := WhpLargeEnv.bktMeta_fbStart_seg c U V w n_max base
   obtain ⟨_, hbp_adj, _, hbp_mono⟩ := backPrefix_spec M cf fbStart
   unfold fillBackPtrOuterLoopProg
   obtain ⟨-, hvp, hb_eq, hprev', hout', hfr'⟩ := validProg_iterate_of_inv (w := w)
@@ -710,73 +705,52 @@ theorem csrPermute_eval_spec {c U V w n_max base : ℕ} {csr : CsrState}
         (if act₀ x then (1, dest x) else (0, 0)) ∧
       (act₀ x = true → dest x < n_max) := by
     rw [clientResult_permEvalActDestProg_of_ne_one henv (by decide) s']
-    change (if x < fbRd (numBucketsWhp n_max) then
-        if b_rd < numBucketsWhp n_max then
-          if x < fbRd b_rd then (0, 0)
-          else if x - fbRd b_rd < capFrontWhp n_max then
-            (1, b_rd * capFrontWhp n_max + (x - fbRd b_rd))
-          else if x - fbRd b_rd - capFrontWhp n_max < capBackWhp n_max then
-            if readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s'.mem
-                (b_rd * capBackWhp n_max + (x - fbRd b_rd - capFrontWhp n_max)) <
-                poolSizeWhp n_max then
-              (1, numBucketsWhp n_max * capFrontWhp n_max +
-                readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s'.mem
-                  (b_rd * capBackWhp n_max + (x - fbRd b_rd - capFrontWhp n_max)))
-            else (0, 0)
-          else (0, 0)
-        else (0, 0)
-      else (0, 0)) = (if act₀ x then (1, dest x) else (0, 0)) ∧ _
+    dsimp only
     by_cases hxN : x < csr.fbStart M
     · have hxN_rd : x < fbRd (numBucketsWhp n_max) := hfbM.symm ▸ hxN
       set b_x := csrBucketOfIdx csr.fbStart x M
       obtain ⟨hb_x, hlo_x, hhi_x⟩ := csrBucketOfIdx_spec hfb0 hfb_adj M le_rfl x hxN
-      have hb_x' : b_x < M := hb_x
-      have hlo_x' : csr.fbStart b_x ≤ x := hlo_x
-      have hhi_x' : x < csr.fbStart (b_x + 1) := hhi_x
-      have hb_x_rd : b_rd < numBucketsWhp n_max := hb_congr.symm ▸ hb_x'
       have hfb_bx : fbRd b_rd = csr.fbStart b_x := by
-        dsimp only [fbRd]; rw [hb_congr]; exact hfb_s' b_x hb_x'.le
-      have hnot_lt_rd : ¬(x < fbRd b_rd) := by rw [hfb_bx]; exact Nat.not_lt.mpr hlo_x'
-      have ha_true : act₀ x = true := by dsimp only [act₀]; exact decide_eq_true hxN
-      rw [ite_eq_left hxN_rd, ite_eq_left hb_x_rd, ite_eq_right hnot_lt_rd, ha_true,
-        ite_eq_left rfl]
+        dsimp only [fbRd]
+        rw [hb_congr]
+        exact hfb_s' b_x hb_x.le
+      have hnot_lt_rd : ¬(x < fbRd b_rd) := by
+        rw [hfb_bx]
+        exact Nat.not_lt.mpr hlo_x
+      have ha_true : act₀ x = true := decide_eq_true hxN
+      change (if x < fbRd M then if b_rd < M then if x < fbRd b_rd then (0, 0) else _
+          else _ else _) = _ ∧ _
+      rw [ite_eq_left hxN_rd, ite_eq_left (hb_congr.symm ▸ hb_x), ite_eq_right hnot_lt_rd,
+        ha_true, ite_eq_left rfl]
       set loc_x := x - csr.fbStart b_x
+      have hfb_bx' : readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s'.mem
+          b_rd = csr.fbStart b_x := hfb_bx
       by_cases hcf : loc_x < cf
-      · have hcf_rd : x - fbRd b_rd < capFrontWhp n_max := by rw [hfb_bx]; exact hcf
-        have hd_eq : dest x = b_x * cf + loc_x := by dsimp only [dest]; exact ite_eq_left hcf
-        rw [ite_eq_left hcf_rd, hfb_bx, hb_congr, hd_eq]
-        exact ⟨rfl, fun _ => (mul_add_lt_mul_bound hb_x' hcf).trans_le hMcf_le⟩
-      · have hcf_rd : ¬(x - fbRd b_rd < capFrontWhp n_max) := by rw [hfb_bx]; exact hcf
-        set k_x := loc_x - cf
+      · rw [ite_eq_left (hfb_bx'.symm ▸ hcf), hfb_bx', csrBucketOfIdx_congr hfb_s',
+          show dest x = b_x * cf + loc_x from ite_eq_left hcf]
+        exact ⟨rfl, fun _ => (mul_add_lt_mul_bound hb_x hcf).trans_le hMcf_le⟩
+      · set k_x := loc_x - cf
         have hk_rem : k_x < (csr.fbStart (b_x + 1) - csr.fbStart b_x) - cf := by wram_omega
-        have hk_cb : k_x < capBackWhp n_max := hk_rem.trans (hback_cb b_x hb_x')
-        have hk_cb_rd : x - fbRd b_rd - capFrontWhp n_max < capBackWhp n_max := by
-          rw [hfb_bx]; exact hk_cb
-        have hbp_val_eq : backPtr b_x k_x = bp b_x + k_x := by
-          dsimp only [backPtr, bktCnt]
-          exact ite_eq_left ⟨hb_x', by rw [ite_eq_left hb_x']; exact hk_rem⟩
+        have hk_cb : k_x < capBackWhp n_max := hk_rem.trans (hback_cb b_x hb_x)
+        have hbp_val_eq : backPtr b_x k_x = bp b_x + k_x :=
+          ite_eq_left ⟨hb_x,
+            (show bktCnt b_x = csr.fbStart (b_x + 1) - csr.fbStart b_x from
+              ite_eq_left hb_x).symm ▸ hk_rem⟩
         have hbp_lt_ps : backPtr b_x k_x < poolSizeWhp n_max := by
           rw [hbp_val_eq]
-          have hstep : bp (b_x + 1) = bp b_x + ((csr.fbStart (b_x + 1) - csr.fbStart b_x) - cf) :=
-            hbp_adj b_x hb_x'
-          have hleM : bp (b_x + 1) ≤ bp M := hbp_mono (b_x + 1) M hb_x' le_rfl
-          have hbp_ps' : bp M ≤ poolSizeWhp n_max := hbp_ps
+          have := hbp_adj b_x hb_x
+          have := hbp_mono (b_x + 1) M hb_x le_rfl
           wram_omega
         have hbp_rd : readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s'.mem
             (b_rd * capBackWhp n_max + (x - fbRd b_rd - capFrontWhp n_max)) = backPtr b_x k_x := by
-          rw [hfb_bx, hb_congr]; exact hbp_s' b_x hb_x' k_x hk_cb
-        have hbp_lt_rd : readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w
-            s'.mem (b_rd * capBackWhp n_max + (x - fbRd b_rd - capFrontWhp n_max)) <
-            poolSizeWhp n_max := by
-          rw [hbp_rd]; exact hbp_lt_ps
-        have hd_lt : M * cf + backPtr b_x k_x < n_max := by wram_omega
-        have hd_eq : dest x = M * cf + backPtr b_x k_x := by
-          dsimp only [dest]; exact ite_eq_right hcf
-        rw [ite_eq_right hcf_rd, ite_eq_left hk_cb_rd, ite_eq_left hbp_lt_rd, hbp_rd, hd_eq]
-        exact ⟨rfl, fun _ => hd_lt⟩
-    · have hxN_rd : ¬(x < fbRd (numBucketsWhp n_max)) := by rw [hfbM]; exact hxN
-      have ha_false : act₀ x = false := by dsimp only [act₀]; exact decide_eq_false hxN
-      rw [ite_eq_right hxN_rd, ha_false, ite_eq_right Bool.false_ne_true]
+          rw [hfb_bx, hb_congr]
+          exact hbp_s' b_x hb_x k_x hk_cb
+        rw [ite_eq_right (hfb_bx'.symm ▸ hcf), ite_eq_left (hfb_bx'.symm ▸ hk_cb),
+          ite_eq_left (hbp_rd.symm ▸ hbp_lt_ps), hbp_rd,
+          show dest x = M * cf + backPtr b_x k_x from ite_eq_right hcf]
+        exact ⟨rfl, fun _ => by wram_omega⟩
+    · rw [ite_eq_right (show ¬(x < fbRd M) from hfbM.symm ▸ hxN),
+        show act₀ x = false from decide_eq_false hxN, ite_eq_right Bool.false_ne_true]
       exact ⟨rfl, fun h => Bool.noConfusion h⟩
   rw [hboth.1]
   cases ha : act₀ x

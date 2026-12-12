@@ -165,8 +165,6 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
       rintro ⟨_, _, hge⟩; omega
     rw [ite_eq_right hg3]
     -- Now `fastInsert` returns `some (overmarsStep ... fsInserted)`.
-    have hne_ep : fs.oldEp ≠ fs.curEp := by
-      dsimp only [FastState.oldEp]; rcases hc.curEp_or with h | h <;> omega
     by_cases hfpc : (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
         (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)).isSome = true
     · rw [ite_eq_left hfpc]
@@ -208,7 +206,7 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
       · rw [stageWorkRemaining_overmarsStep]
         exact stageWorkRemaining_eq_of_meta c n_max rfl rfl rfl rfl rfl rfl (by
           change (Function.update fs.buf fs.curEp _ fs.oldEp).nodeAlloc = _
-          rw [Function.update_of_ne hne_ep])
+          rw [Function.update_of_ne (curEp_ne_oldEp hc.curEp_or).symm])
     · rw [ite_eq_right hfpc]
       refine ⟨_, rfl, (overmarsStep_meta c U n_max b θ _).1, ?_,
         stageWorkRemaining_overmarsStep .., (saltBoundAt_overmarsStep_iff ..).mpr hcw.salt_bound⟩
