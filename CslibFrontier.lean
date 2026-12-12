@@ -4480,6 +4480,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGl
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reachability
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.MartonTransportationKW
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Ops
 public import CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalFeasibilityWitness
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
