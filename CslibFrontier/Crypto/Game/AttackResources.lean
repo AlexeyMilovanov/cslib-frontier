@@ -137,9 +137,8 @@ namespace OnlinePhaseResources
 @[expose] def Fits (used budget : OnlinePhaseResources) : Prop :=
   used.time ≤ budget.time ∧ used.workspace ≤ budget.workspace
 
-instance (used budget : OnlinePhaseResources) : Decidable (used.Fits budget) := by
-  unfold Fits
-  infer_instance
+instance (used budget : OnlinePhaseResources) : Decidable (used.Fits budget) :=
+  inferInstanceAs (Decidable (used.time ≤ budget.time ∧ used.workspace ≤ budget.workspace))
 
 /-- A phase schedule has independently polynomial time and workspace. -/
 structure IsPolynomial (schedule : ℕ → OnlinePhaseResources) : Prop where
@@ -212,9 +211,21 @@ namespace OnlinePhaseLedger
     used.outputProduction.Fits budget.outputProduction ∧
     used.outputCopy.Fits budget.outputCopy
 
-instance (used budget : OnlinePhaseLedger) : Decidable (used.Fits budget) := by
-  unfold Fits OnlinePhaseResources.Fits
-  infer_instance
+instance (used budget : OnlinePhaseLedger) : Decidable (used.Fits budget) :=
+  inferInstanceAs (Decidable (
+    used.inputRead.Fits budget.inputRead ∧
+    used.compiler.Fits budget.compiler ∧
+    used.compilerOutputCopy.Fits budget.compilerOutputCopy ∧
+    used.marshalling.Fits budget.marshalling ∧
+    used.tags.Fits budget.tags ∧
+    used.dispatch.Fits budget.dispatch ∧
+    used.queryRequest.Fits budget.queryRequest ∧
+    used.queryReply.Fits budget.queryReply ∧
+    used.handler.Fits budget.handler ∧
+    used.interpreter.Fits budget.interpreter ∧
+    used.controller.Fits budget.controller ∧
+    used.outputProduction.Fits budget.outputProduction ∧
+    used.outputCopy.Fits budget.outputCopy))
 
 /-- A phase ledger is polynomial when every named phase coordinate is polynomial independently. -/
 structure IsPolynomial (schedule : ℕ → OnlinePhaseLedger) : Prop where
@@ -305,8 +316,12 @@ namespace CompilerInstallation
   | .inlinedIntoProgram bits => { kind := .program, bits := bits } ∈ inventory
 
 instance (installation : CompilerInstallation) (inventory : List InstalledArtifact) :
-    Decidable (installation.IsInInventory inventory) := by
-  cases installation <;> unfold IsInInventory <;> infer_instance
+    Decidable (installation.IsInInventory inventory) :=
+  match installation with
+  | .separatelyInstalled bits =>
+      inferInstanceAs (Decidable ({ kind := .compiler, bits := bits } ∈ inventory))
+  | .inlinedIntoProgram bits =>
+      inferInstanceAs (Decidable ({ kind := .program, bits := bits } ∈ inventory))
 
 end CompilerInstallation
 
@@ -436,9 +451,32 @@ not turn the coordinates into a scalar total. -/
     used.execution.replyBits ≤ budget.execution.replyBits ∧
     used.execution.outputBits ≤ budget.execution.outputBits
 
-instance (used budget : AttackResources) : Decidable (used.Fits budget) := by
-  unfold Fits
-  infer_instance
+instance (used budget : AttackResources) : Decidable (used.Fits budget) :=
+  inferInstanceAs (Decidable (
+    used.adversaryBits ≤ budget.adversaryBits ∧
+    used.reducerBits ≤ budget.reducerBits ∧
+    used.programBits ≤ budget.programBits ∧
+    used.generatedProgramBits ≤ budget.generatedProgramBits ∧
+    used.generatorBits ≤ budget.generatorBits ∧
+    used.compilerBits ≤ budget.compilerBits ∧
+    used.interpreterBits ≤ budget.interpreterBits ∧
+    used.controllerBits ≤ budget.controllerBits ∧
+    used.handlerBits ≤ budget.handlerBits ∧
+    used.tableBits ≤ budget.tableBits ∧
+    used.execution.inputBits ≤ budget.execution.inputBits ∧
+    used.execution.onlineTime ≤ budget.execution.onlineTime ∧
+    used.execution.onlineWorkspace ≤ budget.execution.onlineWorkspace ∧
+    used.execution.phases.Fits budget.execution.phases ∧
+    used.execution.compiler.inputBits ≤ budget.execution.compiler.inputBits ∧
+    used.execution.compiler.outputBits ≤ budget.execution.compiler.outputBits ∧
+    used.execution.randomBits ≤ budget.execution.randomBits ∧
+    used.execution.classicalQueries ≤ budget.execution.classicalQueries ∧
+    used.execution.quantumQueries ≤ budget.execution.quantumQueries ∧
+    used.execution.qubits ≤ budget.execution.qubits ∧
+    used.execution.gates ≤ budget.execution.gates ∧
+    used.execution.requestBits ≤ budget.execution.requestBits ∧
+    used.execution.replyBits ≤ budget.execution.replyBits ∧
+    used.execution.outputBits ≤ budget.execution.outputBits))
 
 /-- Every exact resource profile fits itself. -/
 theorem fits_refl (r : AttackResources) : r.Fits r := by

@@ -11,19 +11,11 @@ public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Forgery experiments with verification queries
@@ -535,9 +527,7 @@ theorem eval_vqForgeExperiment_eq_freshMessage_of_unique
           PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
         exact hnext.2.symm ▸ hs)
     (fun q st hs => by
-      simp only [Prod.mk.eta, id_eq]
-      change PMF.map id _ = _
-      rw [PMF.map_id]
+      simp only [Prod.mk.eta, id_eq, ← Function.id_def, PMF.map_id]
       rcases q with m | ⟨m, σ⟩
       · rfl
       · cases hv : verify pk sk m σ
@@ -545,9 +535,7 @@ theorem eval_vqForgeExperiment_eq_freshMessage_of_unique
         · have hf := freshPair_eq_freshMessage_of_log fun τ hp => hs (m, τ) hp σ hv
           simp [oracle, vqOracleWithFreshness, hf, hv])
     (A pk) ⟨[], false⟩ (by simp [agrees])
-  simp only [Prod.mk.eta, id_eq] at hrun
-  change PMF.map id _ = _ at hrun
-  rw [PMF.map_id] at hrun
+  simp only [Prod.mk.eta, id_eq, ← Function.id_def, PMF.map_id] at hrun
   exact congrArg (fun p : PMF (Unit × VqOracleState M Sig) =>
     p.bind fun x => PMF.pure x.2.won) hrun
 
@@ -605,6 +593,20 @@ private theorem eval_vqOracle_good_eq_sim {PK SK M Sig : Type} [Inhabited Sig] [
     · simp only [freshPair, hmem, not_false_eq_true, decide_true, Bool.and_true] at hgood
       simp [hmem, hgood]
 
+private abbrev liftSampleSumHandler {Query Query' State : Type}
+    {spec : OracleSpec Query} {spec' : OracleSpec Query'}
+    (h : (q : Query) → StateT State (ProbOracleComp spec') (spec q)) :=
+  OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h
+
+private noncomputable abbrev coupleHandlerOracle
+    {Query Query' State State' : Type} {spec : Query → Type} {spec' : Query' → Type}
+    (inner : (q : Query) → StateT State (ProbOracleComp spec') (spec q))
+    (oracle : (q : Query') → StateT State' PMF (spec' q))
+    (q : Query) (state : State × State') :
+    PMF (spec q × (State × State')) :=
+  (ProbOracleComp.runWith oracle ((inner q).run state.1) state.2).map
+    (fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
+
 private theorem run_vqToForgerHandler_eq_plantedHandler {PK SK M Sig : Type} [Inhabited M]
     [Inhabited Sig] [DecidableEq M] [DecidableEq Sig]
     (admit : List (M × Sig) → M → Bool)
@@ -616,9 +618,7 @@ private theorem run_vqToForgerHandler_eq_plantedHandler {PK SK M Sig : Type} [In
     (prog : ProbOracleComp (forgeVqSpec M Sig) Unit) (j : ℕ) :
     ProbComp.eval
       (((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (vqToForgerHandler admit))
+          (liftSampleSumHandler (vqToForgerHandler admit))
           prog).run (ProbOracleComp.PlantedOracleState.init j default [])).runLogWith
         (signer sk)) =
       (ProbOracleComp.runWith
@@ -643,13 +643,12 @@ private theorem run_vqToForgerHandler_eq_plantedHandler {PK SK M Sig : Type} [In
     (oracle := ProbOracleComp.plantedHandler
       (vqPlantedSim signer verify pk sk)
       Sum.isRight vqExtract default vqDummyReply)
-    (oracle' := fun q state =>
-      (ProbOracleComp.runWith (fun m l => ProbComp.eval (ProbOracleComp.logOracle (signer sk) m l))
-        ((vqToForgerHandler admit q).run state.1) state.2).map
-        (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
+    (oracle' := coupleHandlerOracle (vqToForgerHandler admit)
+      (fun m l => ProbComp.eval (ProbOracleComp.logOracle (signer sk) m l)))
     (represent := represent)
     (step := fun q st => by
-      dsimp only [ProbOracleComp.plantedHandler, vqToForgerHandler, represent, StateT.run]
+      dsimp only [ProbOracleComp.plantedHandler, vqToForgerHandler, coupleHandlerOracle,
+        represent, StateT.run]
       cases hcap : st.planted.hasCaptured
       · cases q with
         | inl m =>
@@ -992,21 +991,13 @@ private theorem eval_interpret_pure_run_interpret {D R S α β : Type} {spec : O
     (prog : ProbOracleComp spec α) (init : S) :
     ProbComp.eval (OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifFin fun x => pure (f x))
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h)
-        prog).run init)) =
+      ((OracleComp.interpret (liftSampleSumHandler h) prog).run init)) =
       (ProbOracleComp.runWith
-        (fun q state =>
-          (ProbOracleComp.runWith (fun x (u : Unit) => (PMF.pure (f x)).map (·, u))
-            ((h q).run state.1) state.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
+        (coupleHandlerOracle h (fun x (u : Unit) => (PMF.pure (f x)).map (·, u)))
         prog (init, ())).map (fun ⟨a, s, _⟩ => (a, s)) := by
   have hfst := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_readOnly
     (fun x (_ : Unit) => PMF.pure (f x))
-    ((OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) h)
-      prog).run init) ())
+    ((OracleComp.interpret (liftSampleSumHandler h) prog).run init) ())
   simp only [PMF.map_comp, Function.comp_def, show (fun x : α × S => x) = id from rfl,
     PMF.map_id] at hfst
   rw [ProbOracleComp.eval_interpret]
@@ -1031,18 +1022,17 @@ private theorem eval_run_vqMacToPrfAdversary_pure {D R : Type} [Inhabited R] [De
   · rw [eval_interpret_pure_run_interpret]
     have hsim := ProbOracleComp.runWith_map_state
       (oracle := validPrfVqStep f)
-      (oracle' := fun q state =>
-        (ProbOracleComp.runWith (fun x (u : Unit) => (PMF.pure (f x)).map (·, u))
-          ((vqMacToPrfHandler q).run state.1) state.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
+      (oracle' := coupleHandlerOracle vqMacToPrfHandler
+        (fun x (u : Unit) => (PMF.pure (f x)).map (·, u)))
       (represent := fun s : ValidPrfVqState f => (s.val, ()))
       (step := fun q s => by
         cases q with
         | inl m =>
-          dsimp only [validPrfVqStep, vqMacToPrfHandler, StateT.run]
+          dsimp only [validPrfVqStep, vqMacToPrfHandler, coupleHandlerOracle, StateT.run]
           simp [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
         | inr p =>
           rcases p with ⟨m, σ⟩
-          dsimp only [validPrfVqStep, vqMacToPrfHandler, StateT.run]
+          dsimp only [validPrfVqStep, vqMacToPrfHandler, coupleHandlerOracle, StateT.run]
           by_cases hmem : (m, σ) ∈ s.val.log
           · simp [hmem, s.property (m, σ) hmem, freshPair]
           · simp [hmem, freshPair, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query])
@@ -1079,6 +1069,71 @@ private def recordQueriesHandler {D R : Type} (q : D) :
     StateT (List D) (ProbOracleComp (fun _ : D => R)) R :=
   fun l => (fun r => (r, q :: l)) <$> ProbOracleComp.query q
 
+/-- Evaluating `recordQueriesHandler` against a fixed pure function `f : D → R` matches running
+`prog.runLogWith` and projecting the reversed queried-key list. -/
+private theorem eval_interpret_recordQueriesHandler_pure {D R α : Type} [Inhabited R]
+    (f : D → R) (prog : ProbOracleComp (fun _ : D => R) α) :
+    ProbComp.eval (OracleComp.interpret
+      (OracleComp.sumHandler ProbComp.unifFin fun x => pure (f x))
+      ((OracleComp.interpret (liftSampleSumHandler recordQueriesHandler) prog).run [])) =
+    (ProbComp.eval
+      (prog.runLogWith (Signer.ofSign (fun g : D → R => fun m => pure (g m)) f))).map
+      (fun x => (x.1, (x.2.map Prod.fst).reverse)) := by
+  rw [eval_interpret_pure_run_interpret, ProbOracleComp.runLogWith,
+    ProbOracleComp.eval_runState]
+  have hsim := ProbOracleComp.runWith_map_state
+    (oracle := fun m log =>
+      ProbComp.eval (ProbOracleComp.logOracle
+        (Signer.ofSign (fun g : D → R => fun q => pure (g q)) f) m log))
+    (oracle' := coupleHandlerOracle recordQueriesHandler
+      (fun x (u : Unit) => (PMF.pure (f x)).map (·, u)))
+    (represent := fun log : List (D × R) => ((log.map Prod.fst).reverse, ()))
+    (step := fun m log => by
+      dsimp only [recordQueriesHandler, coupleHandlerOracle, StateT.run]
+      simp [ProbOracleComp.logOracle, Signer.ofSign, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query])
+    prog []
+  simp only [List.map_nil, List.reverse_nil] at hsim
+  rw [← hsim, PMF.map_comp]
+  rfl
+
+/-- Any key cached by `memoize` while running `recordQueriesHandler` was recorded in the queried
+list. -/
+private theorem lookup_ne_none_mem_of_runWith_recordQueriesHandler {D R α : Type}
+    [DecidableEq D] [Fintype R] [Nonempty R]
+    (prog : ProbOracleComp (fun _ : D => R) α) (a : α) (queried : List D)
+    (cache : List (D × R))
+    (hsupp : (a, queried, cache) ∈ (ProbOracleComp.runWith
+      (coupleHandlerOracle recordQueriesHandler (memoize fun _ : D => PMF.uniformOfFintype R))
+      prog ([], [])).support) :
+    ∀ x, cache.lookup x ≠ none → x ∈ queried := by
+  refine ProbOracleComp.runWith_invariant
+    (coupleHandlerOracle recordQueriesHandler (memoize fun _ : D => PMF.uniformOfFintype R))
+    (fun s : List D × List (D × R) => ∀ x, s.2.lookup x ≠ none → x ∈ s.1)
+    (fun q ⟨ql, c⟩ hs a ⟨ql', c'⟩ hstep x hx => ?_)
+    prog ([], []) (by simp) a (queried, cache) hsupp
+  dsimp only [recordQueriesHandler, coupleHandlerOracle, StateT.run] at hstep
+  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
+    Function.comp_def, PMF.mem_support_map_iff] at hstep
+  obtain ⟨⟨r, nextCache⟩, hmem_step, hpair⟩ := hstep
+  rcases Prod.mk.inj hpair with ⟨-, rfl, rfl⟩
+  cases hlook : c.lookup q with
+  | some v =>
+    rw [memoize_of_some _ _ _ _ hlook] at hmem_step
+    simp only [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem_step
+    rcases hmem_step with ⟨_, rfl⟩
+    exact List.mem_cons_of_mem _ (hs x hx)
+  | none =>
+    rw [memoize_of_none _ _ _ hlook] at hmem_step
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem_step
+    obtain ⟨v, -, -, rfl⟩ := hmem_step
+    by_cases hxq : x = q
+    · exact List.mem_cons.mpr (.inl hxq)
+    · dsimp only [Prod.map, id] at hx
+      simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hxq] at hx
+      exact List.mem_cons_of_mem _ (hs x hx)
+
 private theorem succProbability_forgeExperiment_uniformFunction_le {D R : Type} [Fintype D]
     [DecidableEq D] [Fintype R] [DecidableEq R] [Inhabited R]
     (B : Unit → ProbOracleComp (fun _ : D => R) (D × R)) :
@@ -1099,11 +1154,8 @@ private theorem succProbability_forgeExperiment_uniformFunction_le {D R : Type} 
       exact h1.symm.trans h2)
     B
   let test : ProbOracleComp (fun _ : D => R) Bool := do
-    let ((m, σ), queried) ← (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        recordQueriesHandler)
-      (B ())).run []
+    let ((m, σ), queried) ←
+      (OracleComp.interpret (liftSampleSumHandler recordQueriesHandler) (B ())).run []
     if decide (m ∉ queried) then
       (fun r => decide (r = σ)) <$> ProbOracleComp.query m
     else
@@ -1116,37 +1168,9 @@ private theorem succProbability_forgeExperiment_uniformFunction_le {D R : Type} 
       ProbComp.eval (PRF.idealExperiment test) := by
     simp only [forgeExperiment, PRF.idealExperiment, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun f _ => ?_
-    have hlog :
-        ProbComp.eval (OracleComp.interpret
-          (OracleComp.sumHandler ProbComp.unifFin fun x => pure (f x))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-              recordQueriesHandler)
-            (B ())).run [])) =
-        (ProbComp.eval
-          ((B ()).runLogWith (Signer.ofSign (fun g : D → R => fun m => pure (g m)) f))).map
-          (fun x => (x.1, (x.2.map Prod.fst).reverse)) := by
-      rw [eval_interpret_pure_run_interpret, ProbOracleComp.runLogWith,
-        ProbOracleComp.eval_runState]
-      have hsim := ProbOracleComp.runWith_map_state
-        (oracle := fun m log =>
-          ProbComp.eval (ProbOracleComp.logOracle
-            (Signer.ofSign (fun g : D → R => fun q => pure (g q)) f) m log))
-        (oracle' := fun q state =>
-          (ProbOracleComp.runWith (fun x (u : Unit) => (PMF.pure (f x)).map (·, u))
-            ((recordQueriesHandler q).run state.1) state.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-        (represent := fun log : List (D × R) => ((log.map Prod.fst).reverse, ()))
-        (step := fun m log => by
-          dsimp only [recordQueriesHandler, StateT.run]
-          simp [ProbOracleComp.logOracle, Signer.ofSign, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query])
-        (B ()) []
-      simp only [List.map_nil, List.reverse_nil] at hsim
-      rw [← hsim, PMF.map_comp]; rfl
     dsimp only [test, ProbOracleComp.run]
     simp only [OracleComp.interpret_bind, ProbComp.eval_bind]
-    rw [hlog, PMF.bind_map]
+    rw [eval_interpret_recordQueriesHandler_pure f (B ()), PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨m, σ⟩, log⟩ _ => ?_
     dsimp only [Function.comp_def]
     by_cases hmem : m ∈ log.map Prod.fst <;> simp [hmem, freshMessage]
@@ -1156,36 +1180,8 @@ private theorem succProbability_forgeExperiment_uniformFunction_le {D R : Type} 
     rw [ProbOracleComp.runWith_bind, PMF.map_bind, ProbOracleComp.runWith_run_interpret,
       PMF.bind_map]
     refine PMF.bind_apply_le_on_support _ fun ⟨⟨m, σ⟩, queried, cache⟩ hsupp => ?_
-    have hinv : ∀ x, cache.lookup x ≠ none → x ∈ queried := by
-      refine ProbOracleComp.runWith_invariant
-        (fun q state =>
-          (ProbOracleComp.runWith (memoize fun _ : D => PMF.uniformOfFintype R)
-            ((recordQueriesHandler q).run state.1) state.2).map
-            (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-        (fun s : List D × List (D × R) => ∀ x, s.2.lookup x ≠ none → x ∈ s.1)
-        (fun q ⟨ql, c⟩ hs a ⟨ql', c'⟩ hstep x hx => ?_)
-        (B ()) ([], []) (by simp) (m, σ) (queried, cache) hsupp
-      dsimp only [recordQueriesHandler, StateT.run] at hstep
-      simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-        Function.comp_def, PMF.mem_support_map_iff] at hstep
-      obtain ⟨⟨r, nextCache⟩, hmem_step, hpair⟩ := hstep
-      rcases Prod.mk.inj hpair with ⟨-, rfl, rfl⟩
-      cases hlook : c.lookup q with
-      | some v =>
-        rw [memoize_of_some _ _ _ _ hlook] at hmem_step
-        simp only [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem_step
-        rcases hmem_step with ⟨_, rfl⟩
-        exact List.mem_cons_of_mem _ (hs x hx)
-      | none =>
-        rw [memoize_of_none _ _ _ hlook] at hmem_step
-        simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem_step
-        obtain ⟨v, -, -, rfl⟩ := hmem_step
-        by_cases hxq : x = q
-        · exact List.mem_cons.mpr (.inl hxq)
-        · dsimp only [Prod.map, id] at hx
-          simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hxq] at hx
-          exact List.mem_cons_of_mem _ (hs x hx)
+    have hinv := lookup_ne_none_mem_of_runWith_recordQueriesHandler (B ()) (m, σ) queried cache
+      hsupp
     dsimp only [Function.comp_def]
     by_cases hfresh : m ∉ queried
     · have hnone : cache.lookup m = none := Classical.byContradiction (hfresh ∘ hinv m)
