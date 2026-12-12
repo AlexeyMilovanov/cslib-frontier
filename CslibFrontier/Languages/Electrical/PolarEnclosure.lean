@@ -96,7 +96,7 @@ enclosures are original; the analytic inputs are Mathlib's `Complex.exp_bound`,
 `Real.pi_gt_d20` / `Real.pi_lt_d20`.
 -/
 
-@[expose] public section
+public section
 
 open Complex Finset
 open Cslib.LinearAlgebra (toComplex toComplex_apply)
@@ -120,7 +120,7 @@ structure Precision where
 /-- The default precision: 20 terms and the grid `10⁻²⁴`. Its angle disks have radius about
 `10⁻²⁰`, set by the 20 decimals of `π` in Mathlib; see the module docstring for magnitudes near the
 grid. -/
-def Precision.default : Precision := ⟨20, 10 ^ 24, by decide, by decide⟩
+@[expose] def Precision.default : Precision := ⟨20, 10 ^ 24, by decide, by decide⟩
 
 private theorem scale_pos' (p : Precision) : (0 : ℚ) < p.scale := Nat.cast_pos.mpr p.scale_pos
 
@@ -144,11 +144,21 @@ structure RatDisk where
   center : ℚi
   /-- The radius. -/
   radius : ℚ
-  deriving DecidableEq
+
+@[expose] section
+
+deriving instance DecidableEq for RatDisk
+
+end
 
 /-- `E` contains `z`: `‖z - c‖ ≤ r`. -/
 def RatDisk.Contains (E : RatDisk) (z : ℂ) : Prop :=
   ‖z - toComplex E.center‖ ≤ E.radius
+
+/-- Characterization of `RatDisk.Contains`. -/
+theorem RatDisk.contains_iff {E : RatDisk} {z : ℂ} :
+    E.Contains z ↔ ‖z - toComplex E.center‖ ≤ E.radius :=
+  Iff.rfl
 
 /-- A disk is a nonnegative radius once it contains a point. -/
 theorem RatDisk.Contains.radius_nonneg {E : RatDisk} {z : ℂ} (h : E.Contains z) :
@@ -156,7 +166,7 @@ theorem RatDisk.Contains.radius_nonneg {E : RatDisk} {z : ℂ} (h : E.Contains z
   (norm_nonneg _).trans h
 
 /-- Both parts of `z` rounded down to the grid `1 / d`. -/
-def roundGauss (d : ℕ) (z : ℚi) : ℚi := ⟨Rat.roundDown d z.re, Rat.roundDown d z.im⟩
+@[expose] def roundGauss (d : ℕ) (z : ℚi) : ℚi := ⟨Rat.roundDown d z.re, Rat.roundDown d z.im⟩
 
 private theorem norm_sub_roundGauss_le {d : ℕ} (hd : 0 < d) (z : ℚi) :
     ‖toComplex z - toComplex (roundGauss d z)‖ ≤ ((2 / d : ℚ) : ℝ) := by
@@ -174,7 +184,7 @@ private theorem norm_sub_roundGauss_le {d : ℕ} (hd : 0 < d) (z : ℚi) :
 /-! ### Exponential partial sums -/
 
 /-- The Taylor sum `Σ_{m < n} z^m / m!`, in any `ℚ`-algebra. -/
-def expSum {A : Type*} [Ring A] [Algebra ℚ A] (z : A) : ℕ → A
+@[expose] def expSum {A : Type*} [Ring A] [Algebra ℚ A] (z : A) : ℕ → A
   | 0 => 0
   | m + 1 => expSum z m + ((m.factorial : ℚ)⁻¹) • z ^ m
 
@@ -202,7 +212,7 @@ private theorem cast_expSum (q : ℚ) (n : ℕ) :
 /-! ### `π` -/
 
 /-- Mathlib's 20-decimal lower bound on `π`. -/
-def piLo : ℚ := 314159265358979323846 / 10 ^ 20
+@[expose] def piLo : ℚ := 314159265358979323846 / 10 ^ 20
 
 private theorem piLo_lt_pi : (piLo : ℝ) < Real.pi := by
   have h := Real.pi_gt_d20
@@ -225,14 +235,14 @@ private theorem toComplex_unit : toComplex (⟨0, 1⟩ : ℚi) = I := by
 
 /-- The radius of `angleDisk` before outward rounding: the Taylor remainder at `t`, the error of
 `π₀` scaled by the reduced angle `r`, and the rounding of `t`. -/
-def angleRadius (p : Precision) (r t : ℚ) : ℚ :=
+@[expose] def angleRadius (p : Precision) (r t : ℚ) : ℚ :=
   |t| ^ p.terms * (p.terms + 1) / (p.terms.factorial * p.terms) + |r| / (180 * 10 ^ 20) +
     1 / p.scale
 
 /-- **The angle disk** of `b` degrees: a disk containing `e^{i b π / 180}`. With `b = r + 90 k`
 and `|r| ≤ 45`, its center is `i^(k mod 4)` times the Taylor sum at `t`, the angle `r π₀ / 180`
 rounded down, and the center is rounded down too. -/
-def angleDisk (p : Precision) (b : ℚ) : RatDisk :=
+@[expose] def angleDisk (p : Precision) (b : ℚ) : RatDisk :=
   let k : ℤ := round (b / 90)
   let r : ℚ := b - 90 * k
   let t : ℚ := Rat.roundDown p.scale (r * piLo / 180)
@@ -364,7 +374,7 @@ theorem abs_sin_sub_le (p : Precision) (b : ℚ) :
 /-! ### `log 10` -/
 
 /-- The series `Σ_{i < n} x^(i+1) / (i+1)`, which approximates `-log (1 - x)` for `|x| < 1`. -/
-def logSeries (x : ℚ) : ℕ → ℚ
+@[expose] def logSeries (x : ℚ) : ℕ → ℚ
   | 0 => 0
   | n + 1 => logSeries x n + x ^ (n + 1) / (n + 1)
 
@@ -391,11 +401,11 @@ private theorem abs_neg_log_sub_logSeries {x : ℚ} (h0 : 0 ≤ x) (h1 : x < 1) 
 
 /-- The approximation `23 s(1/16) + 17 s(1/25) + 10 s(1/81)` of `log 10`, where
 `s(x) = logSeries x n` approximates `-log (1 - x)`. -/
-def log10Mid (n : ℕ) : ℚ :=
+@[expose] def log10Mid (n : ℕ) : ℚ :=
   23 * logSeries (1 / 16) n + 17 * logSeries (1 / 25) n + 10 * logSeries (1 / 81) n
 
 /-- The error bound of `log10Mid n`. -/
-def log10Err (n : ℕ) : ℚ :=
+@[expose] def log10Err (n : ℕ) : ℚ :=
   23 * (1 / 16) ^ (n + 1) / (15 / 16) + 17 * (1 / 25) ^ (n + 1) / (24 / 25) +
     10 * (1 / 81) ^ (n + 1) / (80 / 81)
 
@@ -424,7 +434,7 @@ theorem abs_log_ten_sub_le (n : ℕ) : |Real.log 10 - log10Mid n| ≤ log10Err n
 
 /-- The upper Taylor bound `Σ_{m < N} u^m/m! + u^N (N+1)/(N! N)` on `e^u`, valid for `0 < N` and
 `0 ≤ u ≤ 1` (Mathlib's `Real.exp_bound'`). -/
-def expUpper (N : ℕ) (u : ℚ) : ℚ :=
+@[expose] def expUpper (N : ℕ) (u : ℚ) : ℚ :=
   expSum u N + u ^ N * (N + 1) / (N.factorial * N)
 
 /-- A closed interval `[lo, hi]` with rational ends. -/
@@ -433,10 +443,15 @@ structure RatInterval where
   lo : ℚ
   /-- The upper end. -/
   hi : ℚ
-  deriving DecidableEq
+
+@[expose] section
+
+deriving instance DecidableEq for RatInterval
+
+end
 
 /-- **The magnitude enclosure** of `10^{a/20}`. -/
-def dbMagnitude (p : Precision) (a : ℚ) : RatInterval :=
+@[expose] def dbMagnitude (p : Precision) (a : ℚ) : RatInterval :=
   let n : ℤ := ⌊a / 20⌋
   let f : ℚ := a / 20 - n
   let ul : ℚ := max 0 (Rat.roundDown p.scale (f * (log10Mid p.terms - log10Err p.terms) / 4))
@@ -559,7 +574,7 @@ theorem dbMagnitude_mem (p : Precision) (a : ℚ) :
 /-! ### Entries -/
 
 /-- **The `MA` disk** of magnitude `a` and angle `b` degrees. -/
-def maDisk (p : Precision) (a b : ℚ) : RatDisk :=
+@[expose] def maDisk (p : Precision) (a b : ℚ) : RatDisk :=
   ⟨a • (angleDisk p b).center, |a| * (angleDisk p b).radius⟩
 
 /-- **The `MA` disk contains `a e^{i b π / 180}`.** -/
@@ -572,7 +587,7 @@ theorem maDisk_contains (p : Precision) (a b : ℚ) :
   exact mul_le_mul_of_nonneg_left h (abs_nonneg _)
 
 /-- **The `DB` disk** of `a` dB and angle `b` degrees. -/
-def dbDisk (p : Precision) (a b : ℚ) : RatDisk :=
+@[expose] def dbDisk (p : Precision) (a b : ℚ) : RatDisk :=
   let m := dbMagnitude p a
   ⟨((m.lo + m.hi) / 2) • (angleDisk p b).center,
     (m.hi - m.lo) / 2 + |(m.lo + m.hi) / 2| * (angleDisk p b).radius⟩

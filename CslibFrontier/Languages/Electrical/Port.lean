@@ -128,6 +128,17 @@ structure Port where
 /-- Whether a port names existing nodes of the netlist. -/
 @[expose] def Port.check (c : Netlist) (p : Port) : Bool := p.pos ≤ c.nodes && p.neg ≤ c.nodes
 
+/-- If `sumIsZero m (rowsMulVec m N A x) [] = true`, then
+`realOfRows m N A *ᵥ realOfList N x = 0`. -/
+theorem realOfRows_mulVec_eq_zero_of_sumIsZero {m N : ℕ} {A : List (List ℚ)} {x : List ℚ}
+    (h : sumIsZero m (rowsMulVec m N A x) [] = true) :
+    realOfRows m N A *ᵥ realOfList N x = 0 := by
+  rw [realOfRows_mulVec]
+  funext k
+  have hk := sumIsZero_iff.1 h k k.is_lt
+  simp only [List.getD_nil, add_zero] at hk
+  simp only [realOfList, ofList_apply, hk, Rat.cast_zero, Pi.zero_apply]
+
 namespace Netlist
 
 variable (c : Netlist) {n : ℕ}
@@ -476,12 +487,8 @@ theorem dcPortBehavior_iff_of_checkPortCert (hc : c.check = true) {ports : Fin n
       realOfList _ (c.withPorts ports).bList = 0 :=
     isEquilibrium_of_isEquilibriumRows (m := 0) (E := []) (G := []) h0
   have h1' : realOfRows n (c.withPorts ports).size (c.portRows ports s) *ᵥ
-      realOfList _ cert.y₀ = 0 := by
-    rw [realOfRows_mulVec]
-    funext k
-    have := sumIsZero_iff.1 h1 k k.is_lt
-    simp only [List.getD_nil, add_zero] at this
-    simp only [realOfList, ofList_apply, this, Rat.cast_zero, Pi.zero_apply]
+      realOfList _ cert.y₀ = 0 :=
+    realOfRows_mulVec_eq_zero_of_sumIsZero h1
   have h2' := realOfRows_eq_zero h2
   rw [← realOfRows_mul] at h2'
   have h3' := realOfRows_eq_one h3

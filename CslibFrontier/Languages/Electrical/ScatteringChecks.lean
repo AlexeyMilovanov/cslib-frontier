@@ -75,7 +75,7 @@ here from the power balance identity, which is his (4.49) (p. 182), and (4.59) (
 port. The proofs and the witness construction here do not follow a source.
 -/
 
-@[expose] public section
+public section
 
 open Matrix Complex Cslib.LinearAlgebra
 open scoped ComplexOrder
@@ -122,15 +122,15 @@ local notation "ℚi" => QuadraticAlgebra ℚ (-1) 0
 variable {n : ℕ} {S : Matrix (Fin n) (Fin n) ℚi}
 
 /-- The verdict on **passivity** `1 - Sᴴ S ⪰ 0`. -/
-def passivityVerdict (S : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
+@[expose] def passivityVerdict (S : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
   hermVerdict (1 - Sᴴ * S)
 
 /-- The verdict on the **gain bound** `c 1 - Sᴴ S ⪰ 0`, i.e. `‖S v‖² ≤ c ‖v‖²`. -/
-def gainLeVerdict (c : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
+@[expose] def gainLeVerdict (c : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
   hermVerdict (c • 1 - Sᴴ * S)
 
 /-- The verdict on the **gain bound** `Sᴴ S - c 1 ⪰ 0`, i.e. `c ‖v‖² ≤ ‖S v‖²`. -/
-def gainGeVerdict (c : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
+@[expose] def gainGeVerdict (c : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
   hermVerdict (Sᴴ * S - c • 1)
 
 private theorem map_smul_one_sub (c : ℚ) :
@@ -224,7 +224,8 @@ theorem sq_norm_lt_of_gainGeWitness {c : ℚ} {v : List ℚi}
 
 /-- The pairs `i < j` with `‖S i j - S j i‖ > |ε|`, decided on squared norms (so `> ε` for
 `ε ≥ 0`). -/
-def nonReciprocalPairs (ε : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) : List (Fin n × Fin n) :=
+@[expose] def nonReciprocalPairs (ε : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) :
+    List (Fin n × Fin n) :=
   (List.finRange n).flatMap fun i => ((List.finRange n).filter fun j =>
     decide (i < j) && decide (ε ^ 2 < QuadraticAlgebra.norm (S i j - S j i))).map (i, ·)
 

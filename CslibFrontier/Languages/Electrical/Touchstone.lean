@@ -94,7 +94,7 @@ for `n ≤ 2`, or for `n ≥ 3` each matrix row on its own lines, at most four p
   April 24, 2009. The page numbers above were read in that document.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Touchstone
 
@@ -103,7 +103,7 @@ open Cslib.Electrical.Text
 /-! ### Numbers -/
 
 /-- A `0` before a leading `.` (after an optional sign), so that `.95` reads as `0.95`. -/
-def leadZero : List Char → List Char
+@[expose] def leadZero : List Char → List Char
   | '+' :: '.' :: cs => '+' :: '0' :: '.' :: cs
   | '-' :: '.' :: cs => '-' :: '0' :: '.' :: cs
   | '.' :: cs => '0' :: '.' :: cs
@@ -113,7 +113,7 @@ def leadZero : List Char → List Char
 after `leadZero`. On such words that reader accepts no scale suffix (every suffix contains a
 letter other than `e`), so the accepted words are `[sign] digits [. digits] [e [sign] digits]`
 and `[sign] . digits [e [sign] digits]`. -/
-def number? (w : List Char) : Option ℚ :=
+@[expose] def number? (w : List Char) : Option ℚ :=
   if w.all isNumChar then value? (leadZero w) else none
 
 /-! ### Files -/
@@ -127,7 +127,6 @@ inductive Format where
   | ma
   /-- Decibels (`20 log₁₀ |magnitude|`) and angle in degrees. -/
   | db
-  deriving DecidableEq
 
 /-- The frequency unit of a file. -/
 inductive FreqUnit where
@@ -139,10 +138,15 @@ inductive FreqUnit where
   | mhz
   /-- Gigahertz. -/
   | ghz
-  deriving DecidableEq
+
+@[expose] section
+
+deriving instance DecidableEq for Format, FreqUnit
+
+end
 
 /-- The unit in hertz. -/
-def FreqUnit.scale : FreqUnit → ℚ
+@[expose] def FreqUnit.scale : FreqUnit → ℚ
   | .hz => 1
   | .khz => 1000
   | .mhz => 1000000
@@ -155,7 +159,6 @@ structure Point where
   freq : ℚ
   /-- The numbers of the data pairs, in the order of the file. -/
   values : List ℚ
-  deriving DecidableEq
 
 /-- A Touchstone version 1.0 file of scattering parameters. -/
 structure File where
@@ -169,7 +172,12 @@ structure File where
   z0 : ℚ
   /-- The frequency points, in increasing order of frequency. -/
   points : List Point
-  deriving DecidableEq
+
+@[expose] section
+
+deriving instance DecidableEq for Point, File
+
+end
 
 /-! ### The option line -/
 
@@ -187,7 +195,7 @@ structure Options where
   awaitR : Bool := false
 
 /-- The unit named by a word (lower case). -/
-def unitOf? : List Char → Option FreqUnit
+@[expose] def unitOf? : List Char → Option FreqUnit
   | ['h', 'z'] => some .hz
   | ['k', 'h', 'z'] => some .khz
   | ['m', 'h', 'z'] => some .mhz
@@ -195,14 +203,14 @@ def unitOf? : List Char → Option FreqUnit
   | _ => none
 
 /-- The format named by a word (lower case). -/
-def formatOf? : List Char → Option Format
+@[expose] def formatOf? : List Char → Option Format
   | ['r', 'i'] => some .ri
   | ['m', 'a'] => some .ma
   | ['d', 'b'] => some .db
   | _ => none
 
 /-- The words of the option line after `#`. -/
-def optionWords : List (List Char) → Options → Except String Options
+@[expose] def optionWords : List (List Char) → Options → Except String Options
   | [], o => .ok o
   | w :: ws, o =>
     if o.awaitR then
@@ -228,7 +236,7 @@ def optionWords : List (List Char) → Options → Except String Options
 
 /-- The points of a sequence of numbers, each the frequency and `m` numbers (`fuel` bounds the
 number of points). -/
-def pointsOf (m : ℕ) : ℕ → List ℚ → Option (List Point)
+@[expose] def pointsOf (m : ℕ) : ℕ → List ℚ → Option (List Point)
   | _, [] => some []
   | 0, _ :: _ => none
   | k + 1, x :: xs =>
@@ -236,19 +244,19 @@ def pointsOf (m : ℕ) : ℕ → List ℚ → Option (List Point)
     else none
 
 /-- Whether a list is strictly increasing. -/
-def increasing : List ℚ → Bool
+@[expose] def increasing : List ℚ → Bool
   | a :: b :: r => decide (a < b) && increasing (b :: r)
   | _ => true
 
 /-- Whether the frequencies are nonnegative and strictly increasing. -/
-def freqOk (ps : List Point) : Bool :=
+@[expose] def freqOk (ps : List Point) : Bool :=
   ps.all (fun p => decide (0 ≤ p.freq)) && increasing (ps.map (·.freq))
 
 /-- A line without its comment. -/
-def stripComment (l : List Char) : List Char := l.takeWhile (· != '!')
+@[expose] def stripComment (l : List Char) : List Char := l.takeWhile (· != '!')
 
 /-- **The reader**: the file of `n` ports described by a text, or the reason it is rejected. -/
-def parse (n : ℕ) (s : String) : Except String File :=
+@[expose] def parse (n : ℕ) (s : String) : Except String File :=
   if n = 0 then .error "no ports" else
   match ((lines s.toList).map fun l => words (stripComment l)).dropWhile List.isEmpty with
   | [] | [] :: _ => .error "missing option line"
@@ -273,28 +281,29 @@ def parse (n : ℕ) (s : String) : Except String File :=
 
 /-- The position in the file order of the pair of entry `(i, j)` of an `n`-port: `N11 N21 N12
 N22` for `n = 2`, row-major otherwise. -/
-def entryIndex (n i j : ℕ) : ℕ := if n = 2 then j * 2 + i else i * n + j
+@[expose] def entryIndex (n i j : ℕ) : ℕ := if n = 2 then j * 2 + i else i * n + j
 
 /-- The complex number of a data pair `(a, b)` in a format. -/
-noncomputable def Format.value : Format → ℚ → ℚ → ℂ
+@[expose] noncomputable def Format.value : Format → ℚ → ℚ → ℂ
   | .ri, a, b => (a : ℂ) + (b : ℂ) * Complex.I
   | .ma, a, b => (a : ℂ) * Complex.exp (((b : ℝ) * Real.pi / 180 : ℝ) * Complex.I)
   | .db, a, b => (((10 : ℝ) ^ ((a : ℝ) / 20) : ℝ) : ℂ) *
       Complex.exp (((b : ℝ) * Real.pi / 180 : ℝ) * Complex.I)
 
 /-- The two numbers of entry `(i, j)` of a point. -/
-def Point.pair (p : Point) (n i j : ℕ) : ℚ × ℚ :=
+@[expose] def Point.pair (p : Point) (n i j : ℕ) : ℚ × ℚ :=
   (p.values.getD (2 * entryIndex n i j) 0, p.values.getD (2 * entryIndex n i j + 1) 0)
 
 /-- **The scattering matrix of point `k`**, over `ℂ`. Past the last point, and for missing
 entries, the pair read is `(0, 0)`, so the entries are `0` for `RI` and `MA` and `1` for `DB`. -/
-noncomputable def File.sParam (F : File) (k : ℕ) : Matrix (Fin F.ports) (Fin F.ports) ℂ :=
+@[expose] noncomputable def File.sParam (F : File) (k : ℕ) :
+    Matrix (Fin F.ports) (Fin F.ports) ℂ :=
   Matrix.of fun i j =>
     let q := (F.points.getD k ⟨0, []⟩).pair F.ports i j
     F.format.value q.1 q.2
 
 /-- The entries of point `k` as Gaussian rationals `a + b i`, the exact values of an `RI` file. -/
-def File.riMatrix (F : File) (k : ℕ) :
+@[expose] def File.riMatrix (F : File) (k : ℕ) :
     Matrix (Fin F.ports) (Fin F.ports) (QuadraticAlgebra ℚ (-1) 0) :=
   Matrix.of fun i j =>
     let q := (F.points.getD k ⟨0, []⟩).pair F.ports i j
@@ -309,27 +318,27 @@ theorem File.map_riMatrix {F : File} (h : F.format = .ri) (k : ℕ) :
 /-! ### The printer -/
 
 /-- The word of a unit. -/
-def unitWord : FreqUnit → List Char
+@[expose] def unitWord : FreqUnit → List Char
   | .hz => ['H', 'z']
   | .khz => ['k', 'H', 'z']
   | .mhz => ['M', 'H', 'z']
   | .ghz => ['G', 'H', 'z']
 
 /-- The word of a format. -/
-def formatWord : Format → List Char
+@[expose] def formatWord : Format → List Char
   | .ri => ['R', 'I']
   | .ma => ['M', 'A']
   | .db => ['D', 'B']
 
 /-- The pieces of at most `k` entries of a list (`fuel` bounds their number). -/
-def chunks {α : Type*} (k : ℕ) : ℕ → List α → List (List α)
+@[expose] def chunks {α : Type*} (k : ℕ) : ℕ → List α → List (List α)
   | _, [] => []
   | 0, a :: l => [a :: l]
   | f + 1, a :: l => (a :: l).take k :: chunks k f ((a :: l).drop k)
 
 /-- The numbers of each line of a point: one line for `n ≤ 2`; for `n ≥ 3`, each row of `2 n`
 numbers on lines of at most `8` numbers, with the frequency in front of the first. -/
-def pointRows (n : ℕ) (p : Point) : List (List ℚ) :=
+@[expose] def pointRows (n : ℕ) (p : Point) : List (List ℚ) :=
   if n ≤ 2 then [p.freq :: p.values] else
     match (chunks (2 * n) p.values.length p.values).flatMap
         (fun r => chunks 8 r.length r) with
@@ -337,21 +346,21 @@ def pointRows (n : ℕ) (p : Point) : List (List ℚ) :=
     | l :: ls => (p.freq :: l) :: ls
 
 /-- The option line. -/
-def optionLine (F : File) : List (List Char) :=
+@[expose] def optionLine (F : File) : List (List Char) :=
   [['#'], unitWord F.unit, ['S'], formatWord F.format, ['R'], printValue F.z0]
 
 /-- The words of the printed lines: the option line, then the lines of each point. -/
-def printedWords (F : File) : List (List (List Char)) :=
+@[expose] def printedWords (F : File) : List (List (List Char)) :=
   optionLine F :: F.points.flatMap fun p =>
     (pointRows F.ports p).map (fun r : List ℚ => r.map printValue)
 
 /-- **The printer.** -/
-def print (F : File) : String := String.ofList ((printedWords F).flatMap line)
+@[expose] def print (F : File) : String := String.ofList ((printedWords F).flatMap line)
 
 /-- **The printable form**: at least one port, a positive decimal reference resistance,
 decimal frequencies and values, `2 n²` values per point, and nonnegative, strictly increasing
 frequencies. -/
-def File.isPrintable (F : File) : Bool :=
+@[expose] def File.isPrintable (F : File) : Bool :=
   F.ports != 0 && decide (0 < F.z0) && isDecimal F.z0 &&
     F.points.all (fun p => isDecimal p.freq && p.values.all isDecimal &&
       p.values.length == 2 * F.ports * F.ports) &&
