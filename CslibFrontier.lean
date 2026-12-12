@@ -3977,6 +3977,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Unambig
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceFourthMoment
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.NondeterministicBudget
+public import CslibFrontier.Computability.WordRAM.LayoutExpression
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.KummerAndArtinSchreier
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.SelectorGadget
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen
