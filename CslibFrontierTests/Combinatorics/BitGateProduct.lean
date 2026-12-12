@@ -12,7 +12,7 @@ import CslibFrontier.Computability.PolyTime.BitGateLooping
 import Mathlib.Data.Fin.VecNotation
 
 /-! Checked clients for single-target bit gates, products of bit gates, and V-shaped
-decompositions. The looping-color scan distinguishes the two cycles of a two-bit exchange. -/
+decompositions. The looping-color scan distinguishes two paired cycles at width two. -/
 
 assert_not_exists Cslib.Complexity.Graph.RotationCertificate
 
@@ -77,11 +77,12 @@ example : downSchedule 3 = [2, 1, 0, 2, 1, 0, 2, 1, 0] := by decide
 example : IsGateProduct (downSchedule 2) (swapWords : (Fin 2 → ZMod 2) → Fin 2 → ZMod 2) :=
   isGateProduct_downSchedule swapWords
 
-/-- The three-cycle permutation differs from its inverse. The constructed even-step table has
-cycles `{0, 3}` and `{1, 2}`. Starting at their larger labels finds the smaller representative. -/
+/-- Bit one flips the more significant bit at width two. Its generated table and a three-cycle
+produce the two orbits `{0, 1}` and `{2, 3}`. -/
 private example :
-    let table := bitGateLoopingTable [1, 2, 0, 3] [1, 0, 3, 2]
-    table = [3, 2, 1, 0] ∧ bitGateLoopingColor table 3 2 = true ∧
-      bitGateLoopingColor table 2 3 = false := by decide
+    let flip := bitGateFlipTable 4 1
+    let table := bitGateLoopingTable [1, 2, 0, 3] flip
+    flip = [2, 3, 0, 1] ∧ table = [1, 0, 3, 2] ∧ bitGateLoopingColor table 1 3 = true ∧
+      bitGateLoopingColor table 3 1 = false := by decide
 
 end CslibFrontierTests.Combinatorics.BitGateProduct
