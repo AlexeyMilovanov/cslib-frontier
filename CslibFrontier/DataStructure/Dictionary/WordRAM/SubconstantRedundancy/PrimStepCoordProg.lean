@@ -460,11 +460,10 @@ private theorem primZeroOne_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignm
       idS1 p1.2.2).val ∧
     c.quot.val = xR.val >>> P.idBits 1 := by
   intro p1 c f0 idS1
+  have ha := TreeSchedule.SeedAssignment.primOneToCoordOneEquiv_apply seeds p1
+  have hnode : c.node = p1.1 := congrArg TreeSchedule.LevelCoord.node ha
   have hu1 : c.node.val = xL.val ^^^ f0 := by
-    have hfst := congrArg (fun q => q.1.val)
-      (TreeSchedule.SeedAssignment.primOneToCoordOneEquiv_apply seeds p1)
-    change c.node.val = p1.1.val at hfst
-    rw [hfst, TreeSchedule.SeedAssignment.primZeroToOneEquiv_fst, h0_seed]
+    rw [hnode, TreeSchedule.SeedAssignment.primZeroToOneEquiv_fst, h0_seed]
     dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
     rw [P.val_childNodeEquiv, Fin.val_mk, Nat.zero_shiftLeft, Nat.zero_add,
       FeistelPerm.val_feistelHead]
@@ -483,18 +482,13 @@ private theorem primZeroOne_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignm
     refine (FeistelPerm.val_mixedDomainEquiv_snd _ _ _).trans ?_
     simp only [finCongr_apply, Fin.val_cast, FeistelQuotient.keyQuotient,
       Nat.shiftRight_eq_div_pow]
-  have ha := TreeSchedule.SeedAssignment.primOneToCoordOneEquiv_apply seeds p1
   have hid : c.id.val = p1.2.1.val ^^^ (FeistelPerm.idCompressorRound (P.idBits 1)
       (P.idCompRightUniv 1) idS1 p1.2.2).val := by
-    have h := congrArg (fun q => q.2.1.val) ha
-    change c.id.val = (FeistelPerm.feistelPair _ p1.2).1.val at h
-    have hnode : c.node = p1.1 := congrArg (fun q => q.1) ha
+    have h := congrArg (fun q => q.id.val) ha
     dsimp only [FeistelPerm.feistelPair] at h
     rw [h, FeistelPerm.val_feistelHead, ← hnode, h1_seed]
-  have hquot : c.quot.val = xR.val >>> P.idBits 1 := by
-    have h := congrArg (fun q => q.2.2.val) ha
-    change c.quot.val = p1.2.2.val at h
-    rw [h, hp1_2]
+  have hquot : c.quot.val = xR.val >>> P.idBits 1 :=
+    (congrArg (fun q => q.quot.val) ha).trans hp1_2
   exact ⟨hu1, hp1_1, hp1_2, hid, hquot⟩
 
 /-- `primZeroToCoordOneGenProg` refines `primZeroToOneEquiv.trans primOneToCoordOneEquiv` on

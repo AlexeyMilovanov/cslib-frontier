@@ -58,7 +58,7 @@ noncomputable def rawQueryLoop
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (c : P.LevelCoord ℓ) :
     Option (Fin P.valBound) :=
-  match st.nodeQuery scheme ℓ h1 hℓ c.1 c.id with
+  match st.nodeQuery scheme ℓ h1 hℓ c.node c.id with
   | some (q, v) =>
     if q == c.quot then some v
     else if hlt : ℓ < P.depth then
@@ -105,9 +105,9 @@ theorem nodeQuery_match_iff
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj <| Option.some.inj <|
       hq.symm.trans (hid_eq ▸ hwf.query_eq_of_storeLvl ℓ h1 hℓ _ y vy hvy hny hsl_y)
     by_cases hqx : st.seeds.quotAt ℓ h1 hℓ y == st.seeds.quotAt ℓ h1 hℓ x
-    · obtain rfl : y = x := (st.seeds.levelCoordEquiv ℓ h1 hℓ).injective <| Prod.ext
-        (by rw [st.seeds.levelCoordEquiv_fst, st.seeds.levelCoordEquiv_fst, hny])
-        (Prod.ext hid_eq (eq_of_beq hqx))
+    · obtain rfl : y = x := (st.seeds.levelCoordEquiv ℓ h1 hℓ).injective <|
+        LevelCoord.ext (by rw [st.seeds.levelCoordEquiv_node, st.seeds.levelCoordEquiv_node, hny])
+          hid_eq (eq_of_beq hqx)
       rw [ite_eq_left hqx, ite_eq_left hsl_y, hvy]
     · have hsl_ne : storeLvl x ≠ ℓ := fun hsl => hqx <| by
         rw [st.seeds.injOn_idAt_activeAt hwf.goodSeeds h1 hℓ _ hy_act
@@ -134,7 +134,7 @@ theorem rawQuery_eq
     have hm := nodeQuery_match_iff hwf h1 hml x
     simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hm
     unfold rawQueryLoop
-    rw [st.seeds.levelCoordEquiv_fst h1 hml x]
+    rw [st.seeds.levelCoordEquiv_node h1 hml x]
     simp only [hrec]
     rcases hq : st.nodeQuery scheme m h1 hml (st.seeds.nodeAt m hml x)
         (st.seeds.levelCoordEquiv m h1 hml x).id with _ | ⟨q, v⟩ <;>
@@ -365,10 +365,10 @@ noncomputable def rawOverwriteLoop
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (v_new : Fin P.valBound) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (c : P.LevelCoord ℓ) : P.TreeState :=
-  match st.nodeQuery scheme ℓ h1 hℓ c.1 c.id with
+  match st.nodeQuery scheme ℓ h1 hℓ c.node c.id with
   | some (q, _) =>
     if q == c.quot then
-      st.overwriteAtNode scheme ℓ h1 hℓ c.1 c.id (q, v_new)
+      st.overwriteAtNode scheme ℓ h1 hℓ c.node c.id (q, v_new)
     else if hlt : ℓ < P.depth then
       st.rawOverwriteLoop scheme v_new (ℓ + 1) (by omega) hlt
         (st.seeds.stepCoordEquiv h1 hlt c)
@@ -461,8 +461,8 @@ theorem wellFormedPadded_rawOverwrite
       | zero =>
         intro m hsum h1 hmL
         obtain rfl : m = L := by omega
-        have hcoord : st.seeds.levelCoordEquiv L h1 (hmL.trans hhi_x) x = (uL, idL, qL) :=
-          Prod.ext (st.seeds.levelCoordEquiv_fst h1 hhi_x x) rfl
+        have hcoord : st.seeds.levelCoordEquiv L h1 (hmL.trans hhi_x) x = ⟨uL, idL, qL⟩ :=
+          TreeSchedule.LevelCoord.ext (st.seeds.levelCoordEquiv_node h1 hhi_x x) rfl rfl
         unfold rawOverwriteLoop
         simp [hcoord, idL, qL, hwf.query_eq_of_storeLvl L h1 hhi_x uL x vx hvx rfl rfl, st_target]
       | succ k ih =>
@@ -474,7 +474,7 @@ theorem wellFormedPadded_rawOverwrite
         simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hnm
         have hih := ih (m + 1) (by omega) (by omega) (by omega)
         unfold rawOverwriteLoop
-        rw [st.seeds.levelCoordEquiv_fst h1 _ x]
+        rw [st.seeds.levelCoordEquiv_node h1 _ x]
         simp only [dite_eq_left hm_lt_d, ← Equiv.trans_apply,
           ← st.seeds.levelCoordEquiv_succ h1 hm_lt_d, hih]
         rcases hqm : st.nodeQuery scheme m h1 (hmL.trans hhi_x)

@@ -830,11 +830,10 @@ theorem primZeroToCoordOneProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment
       have hfst := seeds.primZeroToOneEquiv_fst (⟨0, P.numNodes_pos 0⟩, (xL, xR))
       have h1a := seeds.primOneToCoordOneEquiv_apply
         (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR)))
-      dsimp only [c₁]
-      rw [h1a]
-      dsimp only [TreeSchedule.LevelCoord.node]
+      have h1n : c₁.node = (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR))).1 :=
+        congrArg TreeSchedule.LevelCoord.node h1a
       dsimp only [p, mkPrimZeroOneParams] at hu1 ⊢
-      rw [hfst, hu1, hresR, htop_seed]
+      rw [h1n, hfst, hu1, hresR, htop_seed]
       dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
       rw [P.val_childNodeEquiv, FeistelPerm.val_feistelHead]
       simp only [Nat.zero_shiftLeft, Nat.zero_add]
@@ -955,7 +954,8 @@ theorem coordOneToPrimZeroProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment
           (FeistelPerm.idCompressorRound (P.idBits 1) (P.idCompRightUniv 1)
             (extractIdSeed P 1 streamBase (lvl1BaseOff + c₁.node.val * lvl1Stride) n_clmul w
               s₀.mem) c₁.quot).val := by
-        rw [← h1_id_seed, h1_eq, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead, hfst0]
+        simp only [h1_eq, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead, hfst0,
+          hlvl1_seed pu1, idSeedOfNodeSeed_extractNodeSeed P]
       rw [hprimL, ← clientResult_width (w := w), hresI]
       dsimp only
       rw [FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair,
@@ -995,7 +995,7 @@ private theorem stepCoord_fwd_coords_rel {P : TreeSchedule} (seeds : P.SeedAssig
       ∀ hu' : uAnc_val * (numParent * 2 ^ P.branchBits m) + v' < P.numNodes (m + 1),
       seeds.seed (m + 1) hm ⟨uAnc_val * (numParent * 2 ^ P.branchBits m) + v', hu'⟩ =
         extractNodeSeed P (m + 1) streamBase (childBaseOff + v' * childStride) n_clmul w mem) :
-    let c_m : P.LevelCoord m := (⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m)
+    let c_m : P.LevelCoord m := ⟨⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m⟩
     let c_next := seeds.stepCoordEquiv h1 hm c_m
     let xR_val := id_m.val >>> P.branchBits m
     let primR_val := xR_val >>> P.idBits (m + 1)
@@ -1108,7 +1108,7 @@ theorem stepCoordFwdProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment}
     let sp := mkStepCoordParams P m w streamBase parentBaseOff parentStride
       childBaseOff childStride clmulBase scratchBase n_clmul
     let prog := stepCoordFwdGenProg (sp, ⟨v_m, id_m.val, q_rel⟩)
-    let c_m : P.LevelCoord m := (⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m)
+    let c_m : P.LevelCoord m := ⟨⟨uAnc_val * numParent + v_m, hu_m⟩, id_m, q_m⟩
     let c_next := seeds.stepCoordEquiv h1 hm c_m
     let rOff := sp.parentBaseBitOff + v_m * sp.parentNodeSeedBits + sp.parentIdSeedBits
     let rp := setRouterBitOff sp.routerTemplate rOff
@@ -1215,9 +1215,9 @@ theorem stepCoordFwdGlobal_spec {P : TreeSchedule} {seeds : P.SeedAssignment}
       (SeedEvalPost P w totalBits streamBase clmulBase scratchBase n_clmul s₀
         ⟨c_next.node.val, c_next.id.val, c_next.quot.val⟩) := by
   intro sp prog c_next rOff rp tp_id
-  have hcm_eta : (⟨0 * P.numNodes m + c_m.node.val,
-      by simp only [Nat.zero_mul, Nat.zero_add, c_m.node.isLt]⟩, c_m.id, c_m.quot) = c_m := by
-    rcases c_m with ⟨u, id, q⟩
+  have hcm_eta : (⟨⟨0 * P.numNodes m + c_m.node.val,
+      by simp only [Nat.zero_mul, Nat.zero_add, c_m.node.isLt]⟩, c_m.id, c_m.quot⟩ :
+      P.LevelCoord m) = c_m := by
     ext <;> simp only [Nat.zero_mul, Nat.zero_add]
   obtain ⟨hpre, v_next, _, rem_m, hnode_eq, hquot_eq, hft⟩ :=
     stepCoordFwdProg_spec (uAnc_val := 0) (numParent := P.numNodes m) hr hwf₀ h1 hm
@@ -1367,8 +1367,8 @@ theorem stepCoordInvProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment}
       (fun v' hv' _ => by
         simpa only [Nat.zero_mul, Nat.zero_add] using hchild_seed ⟨v', hnum_succ ▸ hv'⟩)
   simp only [Nat.zero_mul, Nat.zero_add] at hnode_eq hid_eq hquot_eq
-  rw [show (⟨c_m.node.val, c_m.node.isLt⟩, c_m.id, c_m.quot) = c_m from rfl, hfwd]
-    at hnode_eq hid_eq hquot_eq
+  rw [show (⟨⟨c_m.node.val, c_m.node.isLt⟩, c_m.id, c_m.quot⟩ : P.LevelCoord m) = c_m from rfl,
+      hfwd] at hnode_eq hid_eq hquot_eq
   have hxR_fit := stepCoord_xR_fit hr h1 hm.le c_m.id
   have hrOff_bd : rOff + P.routerSeedBits m ≤ totalBits := by
     dsimp only [rOff, sp, mkStepCoordParams]

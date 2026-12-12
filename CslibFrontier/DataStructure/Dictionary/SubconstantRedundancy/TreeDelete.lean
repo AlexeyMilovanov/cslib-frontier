@@ -91,7 +91,7 @@ noncomputable def deleteAndGetQuotient
     | some z_id_prev =>
       let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev z_id_prev
       let z_quot_cur :=
-        (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, deleteQuot res)).quot
+        (st.seeds.stepCoordEquiv h1_prev hlt_prev ⟨u_prev, z_id_prev, deleteQuot res⟩).quot
       (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, deleteVal res)
     | none =>
       let z_qv := (st.nodeQuery scheme (m + 2) (by omega) hℓ u_cur z_id).getD
@@ -103,7 +103,7 @@ noncomputable def deleteAndGetQuotient
         let wait' := (w.pop hne).2
         let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev y_id_prev
         let y_quot_cur :=
-          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, deleteQuot res)).quot
+          (st.seeds.stepCoordEquiv h1_prev hlt_prev ⟨u_prev, y_id_prev, deleteQuot res⟩).quot
         (res.1.replaceAtNode scheme (m + 2) h2 hℓ u_cur wait' z_id y_id_cur
           (y_quot_cur, deleteVal res), z_qv.1, z_qv.2)
       else
@@ -135,7 +135,7 @@ theorem deleteAndGetQuotient_succ_succ
       | some z_id_prev =>
         let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev z_id_prev
         let z_quot_cur :=
-          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, deleteQuot res)).quot
+          (st.seeds.stepCoordEquiv h1_prev hlt_prev ⟨u_prev, z_id_prev, deleteQuot res⟩).quot
         (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, deleteVal res)
       | none =>
         let z_qv := (st.nodeQuery scheme (m + 2) (by omega) hℓ u_cur z_id).getD
@@ -147,7 +147,7 @@ theorem deleteAndGetQuotient_succ_succ
           let wait' := (w.pop hne).2
           let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev y_id_prev
           let y_quot_cur :=
-            (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, deleteQuot res)).quot
+            (st.seeds.stepCoordEquiv h1_prev hlt_prev ⟨u_prev, y_id_prev, deleteQuot res⟩).quot
           (res.1.replaceAtNode scheme (m + 2) h2 hℓ u_cur wait' z_id y_id_cur
             (y_quot_cur, deleteVal res), z_qv.1, z_qv.2)
         else
@@ -221,11 +221,11 @@ private theorem stepCoordEquiv_quotAt (seeds : P.SeedAssignment) {m : ℕ} (h1 :
     (hlt : m < P.depth) (u_cur : Fin (P.numNodes (m + 1))) (w : Fin P.paddedUniv)
     (hnw : seeds.nodeAt (m + 1) hlt w = u_cur) :
     (seeds.stepCoordEquiv h1 hlt
-      (P.parentNode m u_cur, seeds.idAt m h1 hlt.le w, seeds.quotAt m h1 hlt.le w)).2.2 =
+      ⟨P.parentNode m u_cur, seeds.idAt m h1 hlt.le w, seeds.quotAt m h1 hlt.le w⟩).quot =
       seeds.quotAt (m + 1) (by omega) hlt w := by
   subst hnw
-  rw [seeds.parentNode_nodeAt hlt w, ← seeds.levelCoordEquiv_fst h1 hlt.le w]
-  exact congrArg (fun c => (c w).2.2) (seeds.levelCoordEquiv_succ h1 hlt).symm
+  rw [seeds.parentNode_nodeAt hlt w, ← seeds.levelCoordEquiv_node h1 hlt.le w]
+  exact congrArg (fun c => (c w).quot) (seeds.levelCoordEquiv_succ h1 hlt).symm
 
 /-- Inductive prefix postcondition of `deleteAndGetQuotient` at level `ℓ` (`1 ≤ ℓ ≤ depth`). -/
 structure DeletePrefixPost
@@ -628,7 +628,7 @@ theorem deleteAndGetQuotient_spec
         have hny := (SeedAssignment.mem_activeAt_iff.mp hy_act).2
         obtain ⟨hq_rec, hv_rec, storeLvl_y, hpost_y⟩ :=
           ih h1_prev hlt_prev.le _ y vy hdy (hprev y hny) (by omega) hloads_prev
-        dsimp only [deleteQuot, deleteVal, TreeSchedule.LevelCoord.quot]
+        dsimp only [deleteQuot, deleteVal]
         rw [← hy_prev, hq_rec, hv_rec, stepCoordEquiv_quotAt st.seeds h1_prev hlt_prev u_cur y hny]
         exact ⟨trivial, trivial, _, hpost_y.replaceAtNode hwf hz_act hslz_eq hy_act hsly hdy hy_id
           (WaitingList.dom_pop_snd _ _) (WaitingList.lookup_pop_snd _ _)⟩
@@ -637,7 +637,7 @@ theorem deleteAndGetQuotient_spec
         subst hz_prev
         obtain ⟨hq_rec, hv_rec, storeLvl', hpost_z⟩ :=
           ih h1_prev hlt_prev.le _ z vz hdz (hprev z hnz) (by omega) hloads_prev
-        dsimp only [deleteQuot, deleteVal, TreeSchedule.LevelCoord.quot]
+        dsimp only [deleteQuot, deleteVal]
         rw [hq_rec, stepCoordEquiv_quotAt st.seeds h1_prev hlt_prev u_cur z hnz]
         exact ⟨rfl, hv_rec, _, hpost_z.removeWaitAtNode hwf hz_act hslz_lt⟩
 

@@ -607,9 +607,9 @@ private theorem layout_seeds_coord_eq :
   set p1 := witnessSeeds.primZeroToOneEquiv
     (⟨0, witnessTree.numNodes_pos 0⟩, (⟨0, by decide⟩, ⟨22, by decide⟩))
   have ha := TreeSchedule.SeedAssignment.primOneToCoordOneEquiv_apply witnessSeeds p1
+  have hnode : c.node = p1.1 := congrArg TreeSchedule.LevelCoord.node ha
   have hc_node : c.node.val = 1 := by
-    have hfst : c.node.val = p1.1.val := congrArg (fun q => q.1.val) ha
-    rw [hfst, TreeSchedule.SeedAssignment.primZeroToOneEquiv_fst]
+    rw [hnode, TreeSchedule.SeedAssignment.primZeroToOneEquiv_fst]
     dsimp only [witnessSeeds]
     rw [dite_eq_left rfl]
     dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
@@ -629,14 +629,9 @@ private theorem layout_seeds_coord_eq :
     simp only [finCongr_apply, Fin.val_cast, FeistelQuotient.keyQuotient]
     decide
   have hp1_2 : p1.2.2 = ⟨2, by decide⟩ := Fin.ext hp1_2_val
-  have hq2 : c.quot.val = 2 := by
-    have h := congrArg (fun q => q.2.2.val) ha
-    change c.quot.val = p1.2.2.val at h
-    rw [h, hp1_2_val]
+  have hq2 : c.quot.val = 2 := (congrArg (fun q => q.quot.val) ha).trans hp1_2_val
   have hid3 : c.id.val = 3 := by
-    have h := congrArg (fun q => q.2.1.val) ha
-    change c.id.val = (FeistelPerm.feistelPair _ p1.2).1.val at h
-    have hnode : c.node = p1.1 := congrArg (fun q => q.1) ha
+    have h := congrArg (fun q => q.id.val) ha
     dsimp only [FeistelPerm.feistelPair] at h
     rw [h, FeistelPerm.val_feistelHead, ← hnode,
       show c.node = ⟨1, by decide⟩ from Fin.ext hc_node, hp1_1, hp1_2]
@@ -649,7 +644,7 @@ private theorem layout_seeds_coord_eq :
       (extractIdSeed witnessTree 1 1 132 0 16 layoutInitState.mem) ⟨2, by decide⟩).val = 3
     rw [hdiff.2]
     decide
-  exact Prod.ext (Fin.ext hc_node) (Prod.ext (Fin.ext hid3) (Fin.ext hq2))
+  exact TreeSchedule.LevelCoord.ext (Fin.ext hc_node) (Fin.ext hid3) (Fin.ext hq2)
 
 private theorem layout_router_disj (rp : RouterEvalParams) (hut : rp.usesDoubleTab ≠ 1)
     (hsc : rp.tri.scratchBase = 28) (hl : rp.tri.halfLimbs = 3) (hce : rp.tri.cEff = 1)

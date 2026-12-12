@@ -662,8 +662,8 @@ theorem stepCoordEquiv_coords {P : TreeSchedule} (seeds : P.SeedAssignment) {m :
   rcases hpNext : seeds.routeIdToPrimEquiv h1 hm (c.node, c.id) with ⟨pn_u, pn_L, pn_R⟩
   rcases hps : seeds.primSuccToIdRemEquiv h1 hm ⟨pn_u, pn_L, pn_R⟩ with ⟨u_next, id_next, rem_m⟩
   obtain ⟨hap1, hap2, hap3⟩ := hps ▸ seeds.primSuccToIdRemEquiv_apply h1 hm ⟨pn_u, pn_L, pn_R⟩
-  have hstep_app : c' = (u_next, id_next,
-      TreeSchedule.SeedAssignment.quotMergeEquiv h1 (c.quot, rem_m)) := by
+  have hstep_app : c' = ⟨u_next, id_next,
+      TreeSchedule.SeedAssignment.quotMergeEquiv h1 (c.quot, rem_m)⟩ := by
     simpa only [c', hpNext, hps] using
       TreeSchedule.SeedAssignment.stepCoordEquiv_apply seeds h1 hm c
   have hcn : c'.node = u_next := congrArg TreeSchedule.LevelCoord.node hstep_app

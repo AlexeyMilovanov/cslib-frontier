@@ -262,15 +262,15 @@ private theorem exists_level1_rekeyed_set (seeds₀ : canonP.SeedAssignment)
     (FeistelPerm.feistelPairEquiv (canonP.routerRound 1 r₁))
   let emb : Fin m → Fin canonP.paddedUniv := fun i =>
     seeds₀.levelOneCoordEquiv.symm
-      (level1Node0, e1.symm (b0, ⟨i.val, i.isLt.trans_le hm_le⟩), ⟨0, canonP.quotOne_pos⟩)
+      ⟨level1Node0, e1.symm (b0, ⟨i.val, i.isLt.trans_le hm_le⟩), ⟨0, canonP.quotOne_pos⟩⟩
   have hemb_inj : Function.Injective emb := fun _ _ h => by
-    have h1 := congrArg (fun p => (e1 p.2.1).2.val) (seeds₀.levelOneCoordEquiv.symm.injective h)
+    have h1 := congrArg (fun p => (e1 p.id).2.val) (seeds₀.levelOneCoordEquiv.symm.injective h)
     simp only [Equiv.apply_symm_apply] at h1
     exact Fin.ext h1
   let A_u0 : Finset (Fin canonP.paddedUniv) := Finset.univ.image emb
   have hA_node : ∀ x ∈ A_u0, seeds₀.nodeAt 1 one_le_depth x = level1Node0 := fun x hx => by
     obtain ⟨i, _, rfl⟩ := mem_image.mp hx
-    rw [← seeds₀.levelCoordEquiv_fst le_rfl one_le_depth,
+    rw [← seeds₀.levelCoordEquiv_node le_rfl one_le_depth,
       TreeSchedule.SeedAssignment.levelCoordEquiv_one]
     simp [emb]
   let S' := (rootSetHi \ seeds₀.activeAt rootSetHi 1 one_le_depth level1Node0) ∪ A_u0

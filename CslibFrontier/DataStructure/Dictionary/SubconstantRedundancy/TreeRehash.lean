@@ -214,7 +214,7 @@ private theorem image_filter_outside_congr {S : Finset (Fin P.paddedUniv)}
       ((seeds'.activeAt S j hj v).filter p').image (seeds'.idAt j hj1 hj) := by
   rw [← activeAt_eq_of_outside houtside hj v hnot, filter_congr hp]
   exact image_congr fun x hx =>
-    congrArg (fun c => c.2.1)
+    congrArg TreeSchedule.LevelCoord.id
       (levelCoordEquiv_eq_of_outside houtside hj1 hj v hnot
         (SeedAssignment.mem_activeAt_iff.mp (mem_filter.mp hx).1).2).symm
 
@@ -233,9 +233,9 @@ private theorem query_eq_outside {hℓ₀ : ℓ₀ ≤ P.depth}
       some (seeds'.quotAt j hj1 hj x, vx) := by
   have hc := levelCoordEquiv_eq_of_outside houtside hj1 hj v hnot hnx
   have hnx_old : st.seeds.nodeAt j hj x = v := by
-    rw [← st.seeds.levelCoordEquiv_fst hj1 hj x, ← hc, seeds'.levelCoordEquiv_fst hj1 hj x, hnx]
-  rw [show seeds'.idAt j hj1 hj x = st.seeds.idAt j hj1 hj x from congrArg (·.2.1) hc,
-    show seeds'.quotAt j hj1 hj x = st.seeds.quotAt j hj1 hj x from congrArg (·.2.2) hc,
+    rw [← st.seeds.levelCoordEquiv_node hj1 hj x, ← hc, seeds'.levelCoordEquiv_node hj1 hj x, hnx]
+  rw [show seeds'.idAt j hj1 hj x = st.seeds.idAt j hj1 hj x from congrArg LevelCoord.id hc,
+    show seeds'.quotAt j hj1 hj x = st.seeds.quotAt j hj1 hj x from congrArg LevelCoord.quot hc,
     hpre.query_eq_off j hj1 hj v hnot hnot_anc x vx hdx hnx_old hsl]
 
 private theorem wait_lookup_eq_outside {hℓ₀ : ℓ₀ ≤ P.depth}
@@ -255,9 +255,9 @@ private theorem wait_lookup_eq_outside {hℓ₀ : ℓ₀ ≤ P.depth}
     (P.not_inSubtree_ancestor_of_not_inSubtree (by omega) hnot)
     (by rw [← hnx, seeds'.ancestorAt_nodeAt])
   rw [show seeds'.idAt j (by omega) hj x = st.seeds.idAt j (by omega) hj x
-      from congrArg (·.2.1) hc,
+      from congrArg TreeSchedule.LevelCoord.id hc,
     show seeds'.idAt (j - 1) (by omega) (by omega) x = st.seeds.idAt (j - 1) (by omega) (by omega) x
-      from congrArg (·.2.1) hc_prev,
+      from congrArg TreeSchedule.LevelCoord.id hc_prev,
     hpre.wait_lookup_eq_off j hj2 hj v hnot hnot_anc x
       (activeAt_eq_of_outside houtside hj v hnot ▸ hx) hsl]
 
