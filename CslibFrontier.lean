@@ -3873,6 +3873,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.Covering
 public import CslibFrontier.Foundations.Probability.SubcubeOverlapChi2
 public import CslibFrontier.Computability.Communication.XORLogRank
 public import CslibFrontier.Foundations.Data.MvPolynomial.MixedOperator
+public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Counting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
 public import CslibFrontier.MachineLearning.OnlineLearning.FPL
