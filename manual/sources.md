@@ -11368,6 +11368,15 @@ Aron van Baarsen and Sihang Pu.
 *Advances in Cryptology -- EUROCRYPT 2024*, LNCS 14655, 340–369, Springer, 2024 (bibliography key `vanBaarsenPu2024`). https://doi.org/10.1007/978-3-031-58740-5_12 ; IACR ePrint 2024/330, https://eprint.iacr.org/2024/330 . Bibliographic metadata checked against Springer LNCS / IACR ePrint (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Motivated the original statistical two-message `FuzzyMapping` abstractions, black-box Fuzzy PSI compiler steps, and Diffie–Hellman `OPRF2` exact-equality witness in [FuzzyMapping.lean](../CslibFrontier/Crypto/Protocols/FuzzyMapping.lean) toward `#14000`.
 
+<a id="vanbaarsenpu2025"></a>
+## vanbaarsenpu2025
+
+Aron van Baarsen and Sihang Pu.
+"Fuzzy Private Set Intersection from VOLE."
+*Advances in Cryptology -- ASIACRYPT 2025, Part V*, LNCS, 327–360, Springer, 2025 (bibliography key `vanBaarsenPu2025`; https://doi.org/10.1007/978-981-95-5116-3_11 ; full version IACR Cryptology ePrint Archive, Paper 2025/911, https://eprint.iacr.org/2025/911).
+Bibliographic metadata checked against the Crossref record of the DOI and the open ePrint abstract page (revised 2025-10-15) on 2026-12-12 UTC; the full PDF was not read, so internal theorem, figure or page locators are not claimed.
+Motivated the original analysis of a cell-tagged VOLE-OPRF fuzzy matching construction in [FuzzyVOLEPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Basic.lean) (`L_∞` correctness conditioned on full-rank first- and second-layer encodings `hP`, `hQ`, and exact semi-honest sender privacy in the ideal-VOLE hybrid), which is not a statement of the paper's theorems.
+
 <a id="vanderzanden2015"></a>
 ## vanderzanden2015
 

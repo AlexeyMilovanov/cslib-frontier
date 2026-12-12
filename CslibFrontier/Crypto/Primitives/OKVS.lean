@@ -74,6 +74,7 @@ This module formalizes five layers of linear OKVS:
 * `Cslib.Crypto.OKVS.LinearOKVS`, `Cslib.Crypto.OKVS.LinearOKVS.decode`,
   `Cslib.Crypto.OKVS.LinearOKVS.rowMatrix`: linear OKVS, decoding, and key-list row matrices.
 * `Cslib.Crypto.OKVS.encodeDist`: the randomized affine-fiber encoder.
+* `Cslib.Crypto.OKVS.rightInvOrZero`: a fixed right inverse, for encoding at random keys.
 * `Cslib.Crypto.OKVS.vandermondeOKVS`: the polynomial OKVS.
 * `Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`: a key's row lies outside the encoded row space.
 * `Cslib.Crypto.OKVS.PeelingOrder`, `Cslib.Crypto.OKVS.PeelingOrder.coeff`,
@@ -179,6 +180,19 @@ affine fiber `{P | M *ᵥ P = v}` and attains every point of it (`mem_support_en
 noncomputable def encodeDist [Fintype R] (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) : PMF (Fin m → R) :=
   (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u))
+
+/-- A fixed right inverse of `M` when one exists, and `0` otherwise. Protocols whose encoded keys
+are themselves random, so that no right inverse can be fixed in advance, encode with
+`encodeDist M (rightInvOrZero M)`. -/
+noncomputable def rightInvOrZero (M : Matrix (Fin n) (Fin m) R) : Matrix (Fin m) (Fin n) R :=
+  open Classical in
+  if h : ∃ Rinv : Matrix (Fin m) (Fin n) R, M * Rinv = 1 then h.choose else 0
+
+/-- `rightInvOrZero M` is a right inverse of `M` whenever `M` has one. -/
+theorem mul_rightInvOrZero {M : Matrix (Fin n) (Fin m) R}
+    (h : ∃ Rinv : Matrix (Fin m) (Fin n) R, M * Rinv = 1) : M * rightInvOrZero M = 1 := by
+  rw [rightInvOrZero, dite_eq_left_of_eq_true (eq_true h)]
+  exact h.choose_spec
 
 variable [Fintype R]
 
