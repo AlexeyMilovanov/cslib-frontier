@@ -80,19 +80,14 @@ example :
     rw [hardRank, h20]
     dsimp only
     rw [hardRank]
-    decide
   have h22 : hardRank 2 2 = 12 := by
     rw [hardRank, h21]
     dsimp only
     rw [hardRank]
-    decide
   refine ⟨by rw [hardRank], by rw [hardRank], h20, h21, h22, ?_, ?_, ?_⟩
   · simp only [hardFindCount, show hardRank 1 2 = 4 from by rw [hardRank]]
-    decide
   · simp only [hardFindCount, h21]
-    decide
   · simp only [hardFindCount, h22]
-    decide
 
 -- Multi-token instantiation (`V = 2 * N`, two physical nodes per color, with cross-color parent
 -- pointers on non-token nodes) at `(k, d) = (2, 1)`, forcing `8 ≤ crossSteps` across `4` finds.
@@ -118,36 +113,7 @@ example :
     let pol : AdversaryPolicy N (2 * N) :=
       { firstWins := fun _ r₁ r₂ => decide (r₁.val < r₂.val)
         rewire := fun F _ => F
-        valid_rewire := fun F v =>
-          ⟨rfl, F.acyclic v, fun _ _ => rfl, fun i hi =>
-            ⟨i + 1, hi, Nat.lt_succ_self i, by
-              have hstep : ∀ (f : ℕ) (w : Fin (2 * N)) (m : ℕ)
-                  (hm : m + 1 < (rootChain F f w).length),
-                  F.parent ((rootChain F f w)[m]'(Nat.lt_of_succ_lt hm)) =
-                    (rootChain F f w)[m + 1]'hm := by
-                intro f
-                induction f with
-                | zero =>
-                  intro _ _ hm
-                  simp only [rootChain, List.length_singleton] at hm
-                  omega
-                | succ f ih =>
-                  intro w m hm
-                  by_cases hp : F.parent w = w
-                  · simp only [rootChain, hp, ↓reduceIte, List.length_singleton] at hm
-                    omega
-                  · have hm' : m + 1 < (w :: rootChain F f (F.parent w)).length := by
-                      simpa only [rootChain, hp, ↓reduceIte] using hm
-                    simp only [rootChain, hp, ↓reduceIte]
-                    cases m with
-                    | zero =>
-                      cases f with
-                      | zero => rfl
-                      | succ f' =>
-                        simp only [List.getElem_cons_zero, List.getElem_cons_succ, rootChain]
-                        split <;> rfl
-                    | succ m' => exact ih (F.parent w) m' (Nat.lt_of_succ_lt_succ hm')
-              exact hstep (2 * N) v i hi⟩⟩ }
+        valid_rewire := fun F v => IsValidPathRewire.refl F v }
     ∃ (F₁ : ColoredPointerForest N (2 * N)) (grk₁ : Fin (2 * N) → ℕ) (crossSteps : ℕ),
       IsValidForestExec pol F₀ F₁ (2 ^ hardRank 2 1 - 1) (hardFindCount 2 1) crossSteps ∧
       IsValidRankedForestExec pol F₀ (fun _ => 0) F₁ grk₁ (2 ^ hardRank 2 1 - 1)
@@ -206,7 +172,7 @@ example :
     inverseAckermannTwo_hardParams_le (k := 4) (q := 3) (by decide), ?_⟩
   obtain ⟨client, hlen, hdiv, _, _, hlb, hub⟩ :=
     unionFind_twoParam_inverseAckermann_pincer (k := 4) (q := 3) (by decide) (by decide)
-  exact ⟨client, hlen, hdiv, hlb, hub⟩
+  exact ⟨client, hlen, by rwa [hlen], by rwa [hlen], by rwa [hlen]⟩
 
 -- Concrete superlinearity instantiation at density `q = 2`: no bound `100 * m` holds universally.
 example :
