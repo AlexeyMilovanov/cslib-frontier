@@ -24,13 +24,15 @@ Lifts a ring homomorphism `f : R →+* S` coefficientwise to a ring homomorphism
   `Negacyclic R d ≃+* Negacyclic S d` induced by `R ≃+* S`.
 * `Cslib.Negacyclic.prodRingEquiv`: distribution of `Negacyclic` over a product ring `A × B`,
   `Negacyclic (A × B) d ≃+* Negacyclic A d × Negacyclic B d`.
+* `Cslib.Negacyclic.piRingEquiv`: distribution of `Negacyclic` over an indexed product ring
+  `∀ i, R i`, `Negacyclic (∀ i, R i) d ≃+* ∀ i, Negacyclic (R i) d`.
 * `Cslib.Negacyclic.castPoly`: coefficientwise reduction modulo `q`,
   `Negacyclic ℤ d →+* Negacyclic (ZMod q) d`.
 
 ## Main results
 
-* `Cslib.Negacyclic.coeffs_mapPoly`, `Cslib.Negacyclic.mapPoly_smul`: coefficient extraction and
-  scalar compatibility for `mapPoly`.
+* `Cslib.Negacyclic.coeffs_mapPoly`, `Cslib.Negacyclic.coeffs_piRingEquiv`,
+  `Cslib.Negacyclic.mapPoly_smul`: coefficient extraction and scalar compatibility.
 -/
 
 @[expose] public section
@@ -84,6 +86,10 @@ def mapPolyEquiv {R S : Type*} [CommRing R] [CommRing S] {d : ℕ} (e : R ≃+* 
       ext i
       exact e.apply_symm_apply (b.coeffs i) }
 
+@[simp] theorem coeffs_mapPolyEquiv {R S : Type*} [CommRing R] [CommRing S] {d : ℕ}
+    (e : R ≃+* S) (p : Negacyclic R d) (i : Fin d) :
+    (mapPolyEquiv e p).coeffs i = e (p.coeffs i) := rfl
+
 /-- Distribution of `Cslib.Negacyclic` over a product ring `A × B`. -/
 def prodRingEquiv (A B : Type*) [CommRing A] [CommRing B] (d : ℕ) :
     Negacyclic (A × B) d ≃+* Negacyclic A d × Negacyclic B d :=
@@ -97,5 +103,22 @@ def prodRingEquiv (A B : Type*) [CommRing A] [CommRing B] (d : ℕ) :
       ext i
       · rfl
       · rfl }
+
+/-- Distribution of `Cslib.Negacyclic` over an indexed product ring `∀ i, R i`. -/
+def piRingEquiv {ι : Type*} (R : ι → Type*) [∀ i, CommRing (R i)] (d : ℕ) :
+    Negacyclic (∀ i, R i) d ≃+* ∀ i, Negacyclic (R i) d where
+  toFun a i := Negacyclic.ofCoeffs fun k => a.coeffs k i
+  invFun f := Negacyclic.ofCoeffs fun k i => (f i).coeffs k
+  left_inv _ := by ext k i; rfl
+  right_inv _ := funext fun _ => by ext k; rfl
+  map_mul' a b := funext fun i => by
+    ext k
+    simp only [Pi.mul_apply, Negacyclic.coeffs_mul]
+    exact congrFun (map_negacyclicMul (Pi.evalRingHom R i) a.coeffs b.coeffs) k
+  map_add' _ _ := funext fun _ => by ext k; rfl
+
+@[simp] theorem coeffs_piRingEquiv {ι : Type*} (R : ι → Type*) [∀ i, CommRing (R i)] {d : ℕ}
+    (a : Negacyclic (∀ i, R i) d) (i : ι) (k : Fin d) :
+    (piRingEquiv R d a i).coeffs k = a.coeffs k i := rfl
 
 end Cslib.Negacyclic
