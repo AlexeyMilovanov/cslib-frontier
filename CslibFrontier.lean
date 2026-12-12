@@ -14008,6 +14008,7 @@ public import CslibFrontier.Foundations.Data.List.AllSome
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Budget
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorBlockEnergy
 public import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
