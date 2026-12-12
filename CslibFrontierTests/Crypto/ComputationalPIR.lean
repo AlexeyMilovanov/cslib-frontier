@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
@@ -316,6 +317,33 @@ index-leaking `leakIndexCPIRFamily` is not even uniformly private
 private theorem not_isNonuniformPrivate_leakIndexFamily :
     ¬ leakIndexCPIRFamily.IsNonuniformPrivate (fun n => encFinNat (n ^ 2)) := fun h =>
   not_isCompPrivate_leakIndexFamily h.isCompPrivate
+
+/-- Insecure two-parameter protocol leaking whether the target index is nonzero. -/
+private def leakIndexTwoParam : SingleServerCPIRTwoParam where
+  query _ _ i := pure ([], [decide (i.val ≠ 0)])
+  answer _ _ x _ := List.ofFn x
+  reconstruct _ _ i _ ans := ans.getD i.val false
+
+/-- External-`module` unfolding witness for `SingleServerCPIRTwoParam.run_eq`: `leakIndexTwoParam`
+satisfies `IsCorrect` directly without `import all`. -/
+private example : leakIndexTwoParam.IsCorrect := fun κ N x i => by
+  simp [SingleServerCPIRTwoParam.run_eq, leakIndexTwoParam, pmf_norm, List.getD_eq_getElem?_getD]
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsCompPrivate` (#13761): restricting
+`leakIndexTwoParam` to the unary polynomial-time schedule `n ↦ n ^ 2` gives `leakIndexCPIRFamily`
+definitionally, discharging via `not_isCompPrivate_leakIndexFamily`. -/
+private theorem not_isCompPrivate_leakIndexTwoParam : ¬ leakIndexTwoParam.IsCompPrivate :=
+  fun hpriv => not_isCompPrivate_leakIndexFamily (hpriv (fun n => n ^ 2) (by realize_ppt))
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsChosenIndexPrivate` (#13761). -/
+private theorem not_isChosenIndexPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsChosenIndexPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsNonuniformPrivate` (#13761). -/
+private theorem not_isNonuniformPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsNonuniformPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
 
 /-- Negative correctness check: a protocol that ignores the answer and always outputs `false` is
 not `IsCorrect` on non-empty databases. -/

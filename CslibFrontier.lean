@@ -8974,6 +8974,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.PermSpec
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Fixed
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Split
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanEncoder
 public import CslibFrontier.Computability.Distributed.CRDT.Basic
 public import CslibFrontier.Probability.StochasticDomination.SequentialUpper
@@ -13210,6 +13211,7 @@ public import CslibFrontier.Algorithms.Reachability.InductiveCounting
 public import CslibFrontier.Foundations.MeasureTheory.Integral.IntegralEqImproper
 public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Security
 public import CslibFrontier.Foundations.Combinatorics.Expander.IteratedProd
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliTwoParam
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan
 public import CslibFrontier.Computability.Catalytic.MixedRadixSperner
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
