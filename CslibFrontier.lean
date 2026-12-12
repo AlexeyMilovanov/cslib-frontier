@@ -7651,6 +7651,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Logics.BoundedArithmetic.PolynomialTimeEnumeration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode
 public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRFConcrete
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingOccurrences
