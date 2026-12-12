@@ -9290,6 +9290,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvatur
 public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Pack
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Predecessor
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshSelectedHeaders
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Transfer
 public import CslibFrontier.Probability.PMF.LoopExit
