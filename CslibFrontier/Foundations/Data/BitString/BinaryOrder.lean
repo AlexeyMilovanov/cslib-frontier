@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import Mathlib.Order.PiLex
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.List.OfFnPositions
-import Mathlib.Data.List.Lex
 
 /-!
 # Numeric order on most-significant-first bit strings
@@ -39,14 +38,11 @@ theorem highBits_apply_testBit {w x : ℕ} (hx : x < 2 ^ w) (i : Fin w) :
   have h : x ≤ 2 ^ w - 1 := by omega
   rw [Fin.val_mk, min_eq_left h]
 
-private theorem binaryValue_highBits {w : ℕ} (x : Fin (2 ^ w)) :
-    binaryValue (List.ofFn (highBits w x)) = x := by
-  have hx : x.val ≤ 2 ^ w - 1 := by
-    have := x.isLt
-    omega
+/-- Read most significant bit first, `highBits w x` has value `x` clamped to `2 ^ w - 1`. -/
+theorem binaryValue_ofFn_highBits (w x : ℕ) :
+    binaryValue (List.ofFn (highBits w x)) = min x (2 ^ w - 1) := by
   unfold highBits
-  simp only [min_eq_left hx]
-  change binaryValue (List.ofFn fun i => (equivFin w).symm x i.rev) = x
+  change binaryValue (List.ofFn fun i => (equivFin w).symm ⟨min x (2 ^ w - 1), _⟩ i.rev) = _
   rw [← Cslib.ForMathlib.List.reverse_ofFn, binaryValue_reverse_ofFn, Equiv.apply_symm_apply]
 
 /-- Within the indicated width, numeric order agrees with lexicographic order on the words. -/
@@ -56,7 +52,8 @@ theorem strictMono_highBits (w : ℕ) :
   have hlt : i.val < j.val := hij
   have h := (binaryValue_lt_iff_lt (x := List.ofFn (highBits w i))
     (y := List.ofFn (highBits w j)) (by simp)).mp
-      (by simpa only [binaryValue_highBits] using hlt)
+      (by simpa only [binaryValue_ofFn_highBits, min_eq_left (Nat.le_sub_one_of_lt i.isLt),
+        min_eq_left (Nat.le_sub_one_of_lt j.isLt)] using hlt)
   rcases List.lt_iff_exists.mp h with ⟨_, hlen⟩ | ⟨p, hi, _, heq, hp⟩
   · simp at hlen
   · exact ⟨⟨p, by simpa using hi⟩, fun q hq => by simpa using heq q hq, by simpa using hp⟩
