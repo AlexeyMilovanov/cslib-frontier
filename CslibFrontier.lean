@@ -8162,6 +8162,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTim
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Foundations.Relation.HindleyCounterexample
+public import CslibFrontier.Computability.WordRAM.Trace.ProcessorPinBaseline
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.XORKRW
