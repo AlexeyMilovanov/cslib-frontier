@@ -129,6 +129,64 @@ example :
   dsimp only [w, f]
   cases u 0 <;> cases v 0 <;> cases u 1 <;> cases v 1 <;> norm_num
 
+/-- Good-coordinate extraction (`exists_coord_disagree_lt_of_klSum_lt`) on `diag2PMF` vs
+`nonUnif2Factor` (`S = Finset.univ`, `τ = 1 / 2`): `klSum = (1 / 2) * (log 3 + log (3 / 2)) < 1`,
+yielding a coordinate `i` with coupling disagreement and marginal TV distance strictly below
+`1 / 2`. -/
+example :
+    ∃ ω, IsCoupling ω diag2PMF (pi nonUnif2Factor) ∧ ∃ i : Fin 2,
+      (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}).toReal < 1 / 2 ∧
+        dist (diag2PMF.map fun u => u i) (nonUnif2Factor i) < 1 / 2 := by
+  let f00 : Fin 2 → Bool := fun _ => false
+  let f11 : Fin 2 → Bool := fun _ => true
+  have h01 : f00 ≠ f11 := fun h => Bool.false_ne_true (congrFun h 0)
+  have hb_eq (x y : Bool) : ((fun _ : Fin 2 => x) = (fun _ : Fin 2 => y)) ↔ x = y :=
+    ⟨fun h => congrFun h 0, fun h => h ▸ rfl⟩
+  have hdiag_val (b : Bool) : diag2PMF (fun _ => b) = (2 : ℝ≥0∞)⁻¹ := by
+    rw [diag2PMF, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+    cases b <;> simp [hb_eq, PMF.uniformOfFintype_apply]
+  have hdiag_zero {u : Fin 2 → Bool} (h0 : u ≠ f00) (h1 : u ≠ f11) : diag2PMF u = 0 := by
+    rw [diag2PMF, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+    have hneq : ∀ b : Bool, u ≠ fun _ : Fin 2 => b := fun b => by cases b <;> assumption
+    simp [hneq]
+  have hpi (u : Fin 2 → Bool) :
+      ((pi nonUnif2Factor) u).toReal =
+        (thirdCoin (u 0)).toReal * ((PMF.uniformOfFintype Bool) (u 1)).toReal := by
+    rw [pi_apply, Fin.prod_univ_two, ENNReal.toReal_mul]
+    simp [nonUnif2Factor]
+  have hkl : klSum diag2PMF (pi nonUnif2Factor) =
+      (1 / 2 : ℝ) * Real.log 3 + (1 / 2 : ℝ) * Real.log (3 / 2) := by
+    unfold klSum
+    have hsub :
+        ∑ u ∈ ({f00, f11} : Finset (Fin 2 → Bool)),
+            (diag2PMF u).toReal *
+              Real.log ((diag2PMF u).toReal / ((pi nonUnif2Factor) u).toReal) =
+          ∑ u : Fin 2 → Bool,
+            (diag2PMF u).toReal *
+              Real.log ((diag2PMF u).toReal / ((pi nonUnif2Factor) u).toReal) := by
+      refine Finset.sum_subset (Finset.subset_univ _) fun u _ hu => ?_
+      rw [Finset.mem_insert, Finset.mem_singleton, not_or] at hu
+      simp [hdiag_zero hu.1 hu.2]
+    rw [← hsub, Finset.sum_pair h01]
+    simp only [f00, f11, hdiag_val, hpi, thirdCoin, PMF.coin_apply_toReal,
+      PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+    norm_num
+    ring
+  have hlog3 : Real.log (3 : ℝ) = Real.log 2 + Real.log (3 / 2) := by
+    rw [← Real.log_mul (by norm_num) (by norm_num)]
+    norm_num
+  have hlt : klSum diag2PMF (pi nonUnif2Factor) <
+      2 * (1 / 2 : ℝ) ^ 2 * (Finset.univ : Finset (Fin 2)).card := by
+    rw [hkl, hlog3, Finset.card_univ, Fintype.card_fin]
+    have h1 : Real.log (2 : ℝ) < 2 - 1 := Real.log_lt_sub_one_of_pos (by norm_num) (by norm_num)
+    have h2 : Real.log (3 / 2 : ℝ) < 3 / 2 - 1 :=
+      Real.log_lt_sub_one_of_pos (by norm_num) (by norm_num)
+    linarith
+  obtain ⟨ω, hω, i, _, hdis, hdist⟩ :=
+    exists_coord_disagree_lt_of_klSum_lt diag2PMF_support_subset_nonUnif Finset.univ
+      (by norm_num : (0 : ℝ) < 1 / 2) hlt
+  exact ⟨ω, hω, i, hdis, hdist⟩
+
 /-! ### 2. Exact 1D Marton–Dembo and optimal-coupling checks -/
 
 /-- Exact 1D `oneDimT2` and Dembo `2 * (1 - 1 / 3) = 4 / 3` check on `PMF.pure true` vs
