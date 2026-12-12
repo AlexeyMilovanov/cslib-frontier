@@ -15,9 +15,7 @@ import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Data.Nat.BinarySize
-import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinIndex
@@ -74,7 +72,7 @@ transcript/error and an extractor's implementation require separate proofs.
 * `Cslib.ProbComp.sampleIntegerBox_support`: exact output dimension and integer bounds.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.ProbComp
 
@@ -82,12 +80,12 @@ open Probability
 open scoped ENNReal NNReal
 
 /-- The probability that one capped draw is rejected. At bound zero every draw is rejected. -/
-noncomputable def intervalFailure (bound : ℕ) : ℝ≥0 :=
+@[expose] noncomputable def intervalFailure (bound : ℕ) : ℝ≥0 :=
   (dyadicSize bound - bound : ℕ) / dyadicSize bound
 
 /-- Draw all `attempts` capped samples, then return their first index strictly below `bound`.
 Zero attempts and bound zero return `none`. -/
-noncomputable def sampleUniformInterval (bound attempts : ℕ) : ProbComp (Option ℕ) :=
+@[expose] noncomputable def sampleUniformInterval (bound attempts : ℕ) : ProbComp (Option ℕ) :=
   (fun values => values.find? (fun value => decide (value < bound))) <$>
     OracleComp.replicate attempts (sampleBoundedIndex bound)
 
@@ -271,13 +269,13 @@ theorem le_eval_sampleUniformInterval_some {bound : ℕ} (hbound : 0 < bound) (a
 
 /-- One binary attempt for `[0, bound)`: draw `bound.size` fair bits and keep the value when it is
 strictly below `bound`. -/
-noncomputable def sampleUniformIntervalAttempt (bound : ℕ) : ProbComp (Option ℕ) :=
+@[expose] noncomputable def sampleUniformIntervalAttempt (bound : ℕ) : ProbComp (Option ℕ) :=
   (fun value => if value < bound then some value else none) <$> sampleBinaryNat bound.size
 
 /-- At most `attempts` binary attempts for `[0, bound)`, stopping at the first accepted value.
 Its law is that of `sampleUniformInterval` (`eval_sampleUniformIntervalRetry`), and it draws at
 most `2 * bound.size` fair bits in expectation (`expectedCost_sampleUniformIntervalRetry_le`). -/
-noncomputable def sampleUniformIntervalRetry (bound attempts : ℕ) : ProbComp (Option ℕ) :=
+@[expose] noncomputable def sampleUniformIntervalRetry (bound attempts : ℕ) : ProbComp (Option ℕ) :=
   Option.join <$>
     OracleComp.retry (fun o => o.isSome = true) (sampleUniformIntervalAttempt bound) attempts
 
@@ -383,7 +381,7 @@ theorem sampleUniformInterval_conditional {bound attempts value : ℕ}
   field_simp
 
 /-- Total mass retained by the finite-attempt sampler. -/
-noncomputable def intervalSuccess (bound attempts : ℕ) : ℝ≥0 :=
+@[expose] noncomputable def intervalSuccess (bound attempts : ℕ) : ℝ≥0 :=
   1 - intervalFailure bound ^ attempts
 
 private theorem intervalFailure_le_one (bound : ℕ) : intervalFailure bound ≤ 1 := by
@@ -427,7 +425,7 @@ private theorem optional_map_density {α β : Type} (μ : PMF (Option α)) (ν :
   exact tsum_congr fun a => by split_ifs <;> simp
 
 /-- Gather successful coordinates, preserving the entire failure event. -/
-def collectBox (values : List (Option ℤ)) : Option (List ℤ) :=
+@[expose] def collectBox (values : List (Option ℤ)) : Option (List ℤ) :=
   if values.all Option.isSome then some (values.map (fun value => value.getD 0)) else none
 
 /-- Gathering coordinates agrees with ordinary option sequencing. -/
@@ -453,6 +451,7 @@ theorem collectBox_eq_some (values : List (Option ℤ)) (out : List ℤ) :
 /-- Sample each coordinate of `[-radius,radius]^dimension` with its own finite attempt budget.
 The result is a list of exactly `dimension` integers on success. Radius is a unary resource in the
 strict PPT certificate; this definition makes no logarithmic-radius complexity claim. -/
+@[expose]
 noncomputable def sampleIntegerBox (radius dimension attempts : ℕ) : ProbComp (Option (List ℤ)) :=
   collectBox <$> OracleComp.replicate dimension
     ((fun value => value.elim none (fun (i : ℕ) => some ((i : ℤ) - radius))) <$>

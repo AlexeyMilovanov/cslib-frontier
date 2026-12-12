@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import Cslib.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Lower bounds on the residue probabilities of `sampleModNat`

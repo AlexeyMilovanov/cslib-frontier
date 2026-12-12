@@ -52,7 +52,7 @@ such as a computable dialogue over `natOracleSpec` (`Cslib.ClockedComp.dialogue`
 is transitive through codes (`Nat.RecursiveIn.Code.exists_clockedComp_trans`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -65,12 +65,12 @@ variable {ι : Type u} {κ : Type u'} {spec : OracleSpec.{u, 0} ι} {spec' : Ora
 
 /-- The run of `P` with fuel `k`, its queries answered by the handler programs run with fuel `j`.
 It runs out of fuel if `P` or one of the handler programs does. -/
-def substRun (P : ClockedComp spec α) (h : (q : ι) → ClockedComp spec' (spec q)) (k j : ℕ) :
+private def substRun (P : ClockedComp spec α) (h : (q : ι) → ClockedComp spec' (spec q)) (k j : ℕ) :
     OptionT (OracleComp spec') α :=
   OracleComp.interpret (fun q => h q j) (P k).run >>= fun r => OptionT.mk (pure r)
 
 /-- The tries `substRun P h i j` for `i = k, …, k + r - 1`, returning the first result. -/
-def substFrom (P : ClockedComp spec α) (h : (q : ι) → ClockedComp spec' (spec q)) (j : ℕ) :
+private def substFrom (P : ClockedComp spec α) (h : (q : ι) → ClockedComp spec' (spec q)) (j : ℕ) :
     ℕ → ℕ → OptionT (OracleComp spec') α
   | 0, _ => failure
   | r + 1, k => OptionT.mk do
@@ -87,7 +87,7 @@ def subst (P : ClockedComp spec α) (h : (q : ι) → ClockedComp spec' (spec q)
 
 /-- The handler `h` implements the partial handler `o'` for `spec` against the partial handler
 `o` for `spec'`: each `h q` is stable against `o` and computes `o' q`. -/
-def Implements (h : (q : ι) → ClockedComp spec' (spec q)) (o : (q : κ) → Part (spec' q))
+@[expose] def Implements (h : (q : ι) → ClockedComp spec' (spec q)) (o : (q : κ) → Part (spec' q))
     (o' : (q : ι) → Part (spec q)) : Prop :=
   ∀ q, Stable o (h q) ∧ eval o (h q) = o' q
 

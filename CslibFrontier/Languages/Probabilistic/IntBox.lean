@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.RejectionSampling
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import Mathlib.Data.List.GetD
 
 /-!
@@ -172,10 +173,10 @@ theorem eval_sampleIntBox_eq_map_zmod (B width : ℕ) :
     ProbComp.eval (sampleIntBox B width) =
       ((ProbComp.eval (ProbComp.sampleModNat width (2 * B + 1))).map
         (Nat.cast : ℕ → ZMod (2 * B + 1))).map (fun r => boxShift B r.val) := by
-  rw [sampleIntBox, ProbComp.eval_map, PMF.map_comp, ProbComp.eval_sampleModNat,
-    PMF.map_comp, PMF.map_comp]
-  congr 1 with i : 1
-  simp only [Function.comp_apply, ZMod.val_natCast, Nat.mod_mod]
+  conv_lhs =>
+    rw [sampleIntBox, ProbComp.eval_map, ProbComp.eval_sampleModNat_eq_map_val,
+      ProbComp.eval_map, PMF.map_comp]
+  rfl
 
 /-! ### Multi-coordinate integer-box samplers -/
 

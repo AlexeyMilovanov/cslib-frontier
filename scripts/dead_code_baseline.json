@@ -337,8 +337,6 @@
   "CslibFrontier/GameTheory/Strategic/Universality/DattaThree.lean": ["import:Mathlib.Tactic.FieldSimp"],
   "CslibFrontier/GameTheory/Succinct/OptimalCorrelated.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/UtilityGame/CompetitiveFacilityLocation.lean": ["import:Mathlib.Tactic.Ring"],
-  "CslibFrontier/Languages/Probabilistic/BoundedUniform.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/Languages/Probabilistic/UniformNat/LowerBound.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Logics/FirstOrder/EhrenfeuchtFraisse/DefinedGraph.lean": ["import:Mathlib.Tactic.FinCases"],
   "CslibFrontier/Logics/FirstOrder/Problems/SizedGraph.lean": ["import:Mathlib.Tactic.FinCases"],
   "CslibFrontier/Logics/Propositional/CNF/Johnson.lean": ["import:Mathlib.Tactic.Ring"],
