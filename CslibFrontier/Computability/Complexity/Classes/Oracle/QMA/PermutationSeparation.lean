@@ -159,16 +159,15 @@ private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
     (hm_le : 4 * (V.description n).witnessLength ≤ 2 ^ (n - n / 2))
     (hT_lt : 648 * ((V.description n).instructions.queryCountAt n : ℝ) <
       Real.sqrt ((2 : ℝ) ^ (n / 2 - 1))) :
-    let x := List.replicate n true
     ∃ (S : Finset (Equiv.Perm (Fin n → Bool))) (hS : S.Nonempty),
       ((IsYesDistPermAt (D.plant n S hS) n ∧
-          ∀ y : Fin (V.description x.length).witnessLength → Bool,
-            V.expectedAcceptProb (D.plant n S hS) x (ket y) < 2 / 3) ∨
+          ∀ y : Fin (V.description (List.replicate n true).length).witnessLength → Bool,
+            V.expectedAcceptProb (D.plant n S hS) (List.replicate n true) (ket y) < 2 / 3) ∨
         (IsNoDistPermAt (D.plant n S hS) n ∧
-          ∃ y : Fin (V.description x.length).witnessLength → Bool,
-            1 / 3 < V.expectedAcceptProb (D.plant n S hS) x (ket y))) := by
+          ∃ y : Fin (V.description (List.replicate n true).length).witnessLength → Bool,
+            1 / 3 < V.expectedAcceptProb (D.plant n S hS) (List.replicate n true) (ket y))) := by
   classical
-  intro x
+  set x := List.replicate n true
   have hxlen : x.length = n := List.length_replicate
   by_cases hBn : n ≤ (V.description x.length).instructions.maxQueryArity
   · set B := (V.description x.length).instructions.maxQueryArity
@@ -176,10 +175,12 @@ private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
     have hfwd_at : UnitaryOracleCircuit.IsForwardOnlyAt n (V.description x.length).instructions :=
       fun q hq _ => hfwd x.length q hq
     have hm' : 4 * (V.description x.length).witnessLength ≤ 2 ^ (n - n / 2) := by
-      rw [hxlen]; exact hm_le
+      rw [hxlen]
+      exact hm_le
     have hT' : 648 * ((V.description x.length).instructions.queryCountAt n : ℝ) <
         Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by
-      rw [hxlen]; exact hT_lt
+      rw [hxlen]
+      exact hT_lt
     obtain ⟨S, hS, hcase⟩ := exists_yesSpec_or_noSpec_defeats_forward_qcma hn6
       (D.realizeOther B n) (V.description x.length).instructions hwf.instructions
       hfwd_at (fun y => V.initialState x (ket y))
@@ -199,12 +200,16 @@ private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
         V.expectedAcceptProb_plant_eq_avg D x hBn S hS (ket y)
     rcases hcase with ⟨hYes, hfailY⟩ | ⟨hNo, y, hfailN⟩
     · left
-      refine ⟨?_, fun y => by rw [hprob y]; exact hfailY y⟩
+      refine ⟨?_, fun y => by
+        rw [hprob y]
+        exact hfailY y⟩
       unfold IsYesDistPermAt
       rw [D.plant_perms_self n S hS]
       exact hYes
     · right
-      refine ⟨?_, y, by rw [hprob y]; exact hfailN⟩
+      refine ⟨?_, y, by
+        rw [hprob y]
+        exact hfailN⟩
       unfold IsNoDistPermAt
       rw [D.plant_perms_self n S hS]
       exact hNo
@@ -224,12 +229,7 @@ private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
       refine ⟨{Equiv.refl _}, Finset.singleton_nonempty _, Or.inl ⟨?_, fun y => ?_⟩⟩
       · unfold IsYesDistPermAt
         rw [D.plant_perms_self]
-        refine ⟨targetPrefix n, ?_, card_targetPrefix n, fun σ hσ => ?_⟩
-        · have h := isYesPreimagePerm_refl (n := n) (by omega)
-          simpa [IsYesPreimagePerm, preimageSet] using h
-        · obtain rfl := Finset.mem_singleton.mp hσ
-          ext z
-          simp [mem_preimageSet]
+        exact ⟨targetPrefix n, isSharedYesPreimage_singleton_refl (by omega)⟩
       · rw [V.expectedAcceptProb_plant_of_gt D x hBn]
         linarith [hsound y]
 
@@ -246,7 +246,7 @@ theorem exists_isPreimageDistOracle_notMem_ForwardQCMAWithDistPermOracle :
   classical
   let PermBlock (k : ℕ) : Type :=
     { S : Finset (Equiv.Perm (Fin k → Bool)) // S.Nonempty ∧ (6 ≤ k →
-        (∃ T ⊆ halfZero k, T.card = 2 ^ (k - k / 2) ∧ ∀ σ ∈ S, preimageSet σ = T) ∨
+        (∃ T : Finset (Fin k → Bool), IsSharedYesPreimage T S) ∨
         (∀ σ ∈ S, IsNoPreimagePerm σ)) }
   let permOracleOf (b : ∀ k, PermBlock k) : DistPermOracle :=
     ⟨fun k => (b k).val, fun k => (b k).property.1⟩

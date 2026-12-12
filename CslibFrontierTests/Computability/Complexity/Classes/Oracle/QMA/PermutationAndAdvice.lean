@@ -7,11 +7,8 @@ Authors: Johannes Bausch, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Advice
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationOracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
@@ -88,12 +85,7 @@ private def flipDistOracle : DistPermOracle :=
 private theorem isPreimage_reflDistOracle : IsPreimageDistOracle reflDistOracle := by
   intro n hn
   left
-  refine ⟨targetPrefix n, ?_, card_targetPrefix n, fun σ hσ => ?_⟩
-  · have h := isYesPreimagePerm_refl (n := n) (by omega)
-    simpa [IsYesPreimagePerm, preimageSet] using h
-  · obtain rfl := Finset.mem_singleton.mp hσ
-    ext x
-    simp [mem_preimageSet]
+  exact ⟨targetPrefix n, isSharedYesPreimage_singleton_refl (by omega)⟩
 
 private theorem isPreimage_flipDistOracle : IsPreimageDistOracle flipDistOracle := by
   intro n hn
