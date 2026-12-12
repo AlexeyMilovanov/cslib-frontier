@@ -12,9 +12,10 @@ public import CslibFrontier.Computability.Languages.LanguageHom
 public import Mathlib.Computability.ContextFreeGrammar
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Languages.ChomskyNormalForm.Conversion
-import CslibFrontier.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Languages.RightLinearGrammar
 import CslibFrontier.Foundations.Computability.ContextFreeParseTree
 import CslibFrontier.Foundations.Data.List.Forall2
+import Cslib.Computability.Languages.RegularLanguage
 
 /-!
 # Context-free grammar forms
@@ -101,7 +102,7 @@ public section
 
 namespace Cslib.GrammarForm
 
-open Function Cslib.Automata Cslib.Automata.Acceptor
+open Function
 
 /-! ### Strict and general interpretations -/
 
@@ -689,81 +690,6 @@ theorem generalLanguageFamily_subset_finite {T_F T : Type*}
   rintro L ⟨G, ⟨μ⟩, rfl⟩
   exact (Language.subst_finite (fun a => (μ.termSub a).finite_toSet) hF).subset μ.language_le_subst
 
-private theorem derives_of_closed_subrules {T : Type*} {N : Type} {init : N}
-    {R₁ R₂ : Finset (ContextFreeRule T N)} (hsub : R₁ ⊆ R₂) (P : N → Prop)
-    (hclosed : ∀ r ∈ R₂, P r.input → r ∈ R₁ ∧ ∀ B, Symbol.nonterminal B ∈ r.output → P B)
-    {u v : List (Symbol T N)} (hu : ∀ B, Symbol.nonterminal B ∈ u → P B) :
-    (⟨N, init, R₂⟩ : ContextFreeGrammar T).Derives u v ↔
-      (⟨N, init, R₁⟩ : ContextFreeGrammar T).Derives u v := by
-  constructor
-  · intro hder
-    have hboth : (⟨N, init, R₁⟩ : ContextFreeGrammar T).Derives u v ∧
-        (∀ B, Symbol.nonterminal B ∈ v → P B) := by
-      induction hder with
-      | refl => exact ⟨.refl _, hu⟩
-      | tail _ hstep ih =>
-        obtain ⟨hd, hP⟩ := ih
-        obtain ⟨r, hr, hrw⟩ := hstep
-        obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-        have hPin : P r.input := hP r.input (by rw [hpq]; simp)
-        obtain ⟨hr₁, hPout⟩ := hclosed r hr hPin
-        refine ⟨hd.trans_produces ⟨r, hr₁, hrw⟩, fun B hB => ?_⟩
-        simp only [List.mem_append] at hB
-        rcases hB with (hBp | hBr) | hBq
-        · exact hP B (by rw [hpq]; simp [hBp])
-        · exact hPout B hBr
-        · exact hP B (by rw [hpq]; simp [hBq])
-    exact hboth.1
-  · intro hder
-    induction hder with
-    | refl => exact .refl _
-    | tail _ hstep ih =>
-      obtain ⟨r, hr, hrw⟩ := hstep
-      exact ih.trans_produces ⟨r, hsub hr, hrw⟩
-
-private theorem derives_terminal_of_embed {T : Type*} {G₁ G₂ : ContextFreeGrammar T}
-    (h : G₁.NT → G₂.NT) (hh : Function.Injective h)
-    (hsub : ∀ r ∈ G₁.rules, r.map id h ∈ G₂.rules)
-    (hclosed : ∀ r' ∈ G₂.rules, r'.input ∈ Set.range h → ∃ r ∈ G₁.rules, r.map id h = r')
-    {u : List (Symbol T G₁.NT)} {w : List T} :
-    G₂.Derives (u.map (Symbol.map id h)) (w.map .terminal) ↔
-      G₁.Derives u (w.map .terminal) := by
-  classical
-  let G_im : ContextFreeGrammar T := ⟨G₂.NT, G₂.initial, G₁.rules.image (ContextFreeRule.map id h)⟩
-  have hsub' : G_im.rules ⊆ G₂.rules := fun _ hr' => by
-    obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hr'
-    exact hsub r hr
-  have hcl' : ∀ r' ∈ G₂.rules, r'.input ∈ Set.range h →
-      r' ∈ G_im.rules ∧ ∀ B, Symbol.nonterminal B ∈ r'.output → B ∈ Set.range h := by
-    intro r' hr' hin
-    obtain ⟨r, hr, rfl⟩ := hclosed r' hr' hin
-    refine ⟨Finset.mem_image_of_mem _ hr, fun B hB => ?_⟩
-    obtain ⟨s, -, hs⟩ := List.mem_map.mp hB
-    cases s with
-    | terminal _ => cases hs
-    | nonterminal A => exact ⟨A, Symbol.nonterminal.inj hs⟩
-  have hu : ∀ B, Symbol.nonterminal B ∈ u.map (Symbol.map id h) → B ∈ Set.range h := by
-    intro B hB
-    obtain ⟨s, -, hs⟩ := List.mem_map.mp hB
-    cases s with
-    | terminal _ => cases hs
-    | nonterminal A => exact ⟨A, Symbol.nonterminal.inj hs⟩
-  rw [derives_of_closed_subrules hsub' (· ∈ Set.range h) hcl' hu,
-    ContextFreeGrammar.derives_map_iff (g₁ := G₁) (g₂ := G_im) hh (fun _ => Finset.mem_image)]
-  constructor
-  · rintro ⟨v, hv, hder⟩
-    have hinj : Function.Injective (Symbol.map (T₁ := T) id h) := by
-      intro s₁ s₂ hs
-      cases s₁ <;> cases s₂ <;>
-        simp only [Symbol.map, reduceCtorEq, Symbol.terminal.injEq, Symbol.nonterminal.injEq] at hs
-      · exact congrArg Symbol.terminal hs
-      · exact congrArg Symbol.nonterminal (hh hs)
-    have hv_eq : v = w.map .terminal :=
-      List.map_injective_iff.mpr hinj (hv.symm.trans (by simp [Symbol.map]))
-    exact hv_eq ▸ hder
-  · intro hder
-    exact ⟨w.map .terminal, by simp [Symbol.map], hder⟩
-
 private theorem derives_terminal_of_embed_sum {T : Type*} {G₁ G₂ : ContextFreeGrammar T}
     {R : Finset (ContextFreeRule T (G₁.NT ⊕ G₂.NT))} {init : G₁.NT ⊕ G₂.NT}
     (hR : ∀ r', r' ∈ R ↔
@@ -774,12 +700,14 @@ private theorem derives_terminal_of_embed_sum {T : Type*} {G₁ G₂ : ContextFr
     (∀ (u : List (Symbol T G₂.NT)) (w : List T),
         (⟨G₁.NT ⊕ G₂.NT, init, R⟩ : ContextFreeGrammar T).Derives
           (u.map (Symbol.map id Sum.inr)) (w.map .terminal) ↔ G₂.Derives u (w.map .terminal)) := by
-  refine ⟨fun u w => derives_terminal_of_embed (G₁ := G₁) (G₂ := ⟨_, init, R⟩)
-      Sum.inl Sum.inl_injective (fun r hr => (hR _).mpr (Or.inl ⟨r, hr, rfl⟩))
-      (fun r' hr' ⟨_, hx⟩ => ((hR r').mp hr').resolve_right fun ⟨_, _, heq⟩ => by cases heq ▸ hx),
-    fun u w => derives_terminal_of_embed (G₁ := G₂) (G₂ := ⟨_, init, R⟩)
-      Sum.inr Sum.inr_injective (fun r hr => (hR _).mpr (Or.inr ⟨r, hr, rfl⟩))
-      (fun r' hr' ⟨_, hx⟩ => ((hR r').mp hr').resolve_left fun ⟨_, _, heq⟩ => by cases heq ▸ hx)⟩
+  refine ⟨fun u w => ContextFreeGrammar.derives_map_terminal_iff_of_closed
+      (g₁ := G₁) (g₂ := ⟨_, init, R⟩) (h := Sum.inl) Sum.inl_injective
+      (fun r hr => (hR _).mpr (Or.inl ⟨r, hr, rfl⟩))
+      (fun r' hr' _ hx => ((hR r').mp hr').resolve_right fun ⟨_, _, heq⟩ => by cases heq ▸ hx),
+    fun u w => ContextFreeGrammar.derives_map_terminal_iff_of_closed
+      (g₁ := G₂) (g₂ := ⟨_, init, R⟩) (h := Sum.inr) Sum.inr_injective
+      (fun r hr => (hR _).mpr (Or.inr ⟨r, hr, rfl⟩))
+      (fun r' hr' _ hx => ((hR r').mp hr').resolve_left fun ⟨_, _, heq⟩ => by cases heq ▸ hx)⟩
 
 private theorem generalOutputMatch_map_nt {T_F T N_F N₁ N₂ : Type*}
     {nt₁ : N_F → Finset N₁} {term₁ : T_F → Finset (List T)}
@@ -940,9 +868,10 @@ private theorem mem_generalLanguageFamily_of_realizes {T_F T : Type*}
   have hder {u : List (Symbol T G.NT)} {w : List T} :
       G'.Derives (u.map (Symbol.map id some)) (w.map .terminal) ↔
       G.Derives u (w.map .terminal) :=
-    derives_terminal_of_embed (G₁ := G) (G₂ := G') some (Option.some_injective _)
+    ContextFreeGrammar.derives_map_terminal_iff_of_closed (g₁ := G) (g₂ := G') (h := some)
+      (Option.some_injective _)
       (fun r hrG => Finset.mem_union_right _ (Finset.mem_image_of_mem _ hrG))
-      (fun r' hr' ⟨_, hx⟩ => by
+      (fun r' hr' _ hx => by
         rcases Finset.mem_union.mp hr' with hrt | hsub
         · obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hrt
           cases hx
@@ -1234,11 +1163,10 @@ abbrev rightLinearForm : ContextFreeGrammar Unit where
   initial := ()
   rules := {⟨(), [.terminal (), .nonterminal ()]⟩, ⟨(), []⟩}
 
-private theorem rules_shape_of_generalInterpretation_rightLinearForm {T : Type*}
-    {G : ContextFreeGrammar T} (μ : GeneralInterpretation G rightLinearForm)
-    {r : ContextFreeRule T G.NT} (hr : r ∈ G.rules) :
-    (∃ w : List T, ∃ B : G.NT, r.output = w.map .terminal ++ [.nonterminal B]) ∨
-      r.output = [] := by
+private theorem isRightLinear_of_generalInterpretation_rightLinearForm {T : Type*}
+    {G : ContextFreeGrammar T} (μ : GeneralInterpretation G rightLinearForm) :
+    G.IsRightLinear := by
+  intro r hr
   obtain ⟨r₀, hr₀, -, ⟨parts, hparts, hflat⟩⟩ := μ.rules_mem r hr
   simp only [rightLinearForm, Finset.mem_insert, Finset.mem_singleton] at hr₀
   rcases hr₀ with rfl | rfl
@@ -1249,257 +1177,9 @@ private theorem rules_shape_of_generalInterpretation_rightLinearForm {T : Type*}
         cases hnil
         obtain ⟨w, -, rfl⟩ := h1
         obtain ⟨B, -, rfl⟩ := h2
-        exact Or.inl ⟨w, B, by simpa using hflat⟩
+        exact Or.inr ⟨w, B, by simpa using hflat⟩
   · cases hparts
-    exact Or.inr (by simpa using hflat)
-
-private theorem tails_shape_of_rightLinear {T N : Type*} {w : List T} {B : N}
-    {u : List (Symbol T N)} (hu : u ∈ (w.map Symbol.terminal ++ [Symbol.nonterminal B]).tails) :
-    u = [] ∨ ∃ w' : List T, u = w'.map Symbol.terminal ++ [Symbol.nonterminal B] := by
-  induction w generalizing u with
-  | nil =>
-    simp only [List.map_nil, List.nil_append, List.tails, List.mem_cons,
-      List.not_mem_nil, or_false] at hu
-    rcases hu with rfl | rfl
-    · exact Or.inr ⟨[], rfl⟩
-    · exact Or.inl rfl
-  | cons a w' ih =>
-    simp only [List.map_cons, List.cons_append, List.tails_cons, List.mem_cons] at hu
-    rcases hu with rfl | hu'
-    · exact Or.inr ⟨a :: w', rfl⟩
-    · exact ih hu'
-
-open Classical in
-private noncomputable def rightLinearStateSet {T : Type*} (G : ContextFreeGrammar T) :
-    Finset (List (Symbol T G.NT)) :=
-  insert [.nonterminal G.initial]
-    (insert [] (G.rules.biUnion fun r => r.output.tails.toFinset))
-
-private noncomputable def rightLinearENFA {T : Type*} (G : ContextFreeGrammar T) :
-    εNA.FinAcc {u : List (Symbol T G.NT) // u ∈ rightLinearStateSet G} T where
-  Tr u μ v :=
-    match μ with
-    | some a => u.val = .terminal a :: v.val
-    | none => ∃ r ∈ G.rules, u.val = [.nonterminal r.input] ∧ v.val = r.output
-  start := {⟨[.nonterminal G.initial], by classical exact Finset.mem_insert_self _ _⟩}
-  accept := {⟨[], by classical exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)⟩}
-
-private theorem mem_rightLinearStateSet_tail {T : Type*} {G : ContextFreeGrammar T}
-    {a : T} {rest : List (Symbol T G.NT)}
-    (hmem : (.terminal a :: rest) ∈ rightLinearStateSet G) : rest ∈ rightLinearStateSet G := by
-  classical
-  simp only [rightLinearStateSet, Finset.mem_insert, Finset.mem_biUnion,
-    List.mem_toFinset] at hmem ⊢
-  rcases hmem with h1 | h2 | ⟨r, hr, hrt⟩
-  · simp at h1
-  · simp at h2
-  · exact Or.inr (Or.inr ⟨r, hr,
-      (List.mem_tails _ _).mpr ((List.suffix_cons _ _).trans ((List.mem_tails _ _).mp hrt))⟩)
-
-private theorem rightLinearENFA_mTr_to_derives {T : Type*} {G : ContextFreeGrammar T}
-    {u t : {u : List (Symbol T G.NT) // u ∈ rightLinearStateSet G}} {μs : List (Option T)}
-    (hmtr : (rightLinearENFA G).MTr u μs t) (ht : t.val = []) :
-    G.Derives u.val (μs.reduceOption.map .terminal) := by
-  induction hmtr with
-  | refl =>
-    rw [ht]
-    exact .refl _
-  | @stepL s₁ μ s₂ μs' s₃ htr _ ih =>
-    have hd := ih ht
-    cases μ with
-    | none =>
-      obtain ⟨r, hr, hs₁, hs₂⟩ := htr
-      exact hs₁ ▸ (ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨r, hr, rfl, rfl⟩).trans_derives
-        (hs₂ ▸ hd)
-    | some a =>
-      have hs₁ : s₁.val = .terminal a :: s₂.val := htr
-      rw [hs₁, List.reduceOption_cons_of_some, List.map_cons]
-      exact hd.append_left [.terminal a]
-
-private theorem rightLinearENFA_walk {T : Type*} {G : ContextFreeGrammar T}
-    (w : List T) (rest : List (Symbol T G.NT))
-    (hw : (w.map .terminal ++ rest) ∈ rightLinearStateSet G) :
-    ∃ hrest : rest ∈ rightLinearStateSet G,
-      (rightLinearENFA G).MTr ⟨w.map .terminal ++ rest, hw⟩ (w.map some) ⟨rest, hrest⟩ := by
-  induction w with
-  | nil => exact ⟨hw, .refl⟩
-  | cons a w' ih =>
-    have hmid : (w'.map .terminal ++ rest) ∈ rightLinearStateSet G :=
-      mem_rightLinearStateSet_tail hw
-    obtain ⟨hrest, hmtr⟩ := ih hmid
-    have hstep : (rightLinearENFA G).Tr ⟨(a :: w').map .terminal ++ rest, hw⟩ (some a)
-        ⟨w'.map .terminal ++ rest, hmid⟩ := rfl
-    exact ⟨hrest, LTS.MTr.stepL hstep hmtr⟩
-
-private theorem mem_rightLinearStateSet_shape {T : Type*} {G : ContextFreeGrammar T}
-    (hRL : ∀ r ∈ G.rules,
-      (∃ w : List T, ∃ B : G.NT, r.output = w.map .terminal ++ [.nonterminal B]) ∨ r.output = [])
-    {u : List (Symbol T G.NT)} (hu : u ∈ rightLinearStateSet G) :
-    u = [] ∨ ∃ w : List T, ∃ A : G.NT, u = w.map .terminal ++ [.nonterminal A] := by
-  classical
-  simp only [rightLinearStateSet, Finset.mem_insert, Finset.mem_biUnion, List.mem_toFinset] at hu
-  rcases hu with rfl | rfl | ⟨r, hr, hrt⟩
-  · exact Or.inr ⟨[], G.initial, rfl⟩
-  · exact Or.inl rfl
-  · rcases hRL r hr with ⟨w, B, hrout⟩ | hrout
-    · rw [hrout] at hrt
-      rcases tails_shape_of_rightLinear hrt with rfl | ⟨w', hw'⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨w', B, hw'⟩
-    · rw [hrout] at hrt
-      simp only [List.tails, List.mem_singleton] at hrt
-      exact Or.inl hrt
-
-private theorem rightLinearENFA_derives_to_mTr {T : Type*} {G : ContextFreeGrammar T}
-    (hRL : ∀ r ∈ G.rules,
-      (∃ w : List T, ∃ B : G.NT, r.output = w.map .terminal ++ [.nonterminal B]) ∨ r.output = [])
-    {u : List (Symbol T G.NT)} {v : List T} (hder : G.Derives u (v.map .terminal)) :
-    ∀ (pref : List T) (s : {u : List (Symbol T G.NT) // u ∈ rightLinearStateSet G}),
-      u = pref.map .terminal ++ s.val →
-      ∃ (v' : List T) (μs : List (Option T)), v = pref ++ v' ∧ μs.reduceOption = v' ∧
-        (rightLinearENFA G).MTr s μs
-          ⟨[], by classical exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)⟩ := by
-  classical
-  have hnil_mem : ([] : List (Symbol T G.NT)) ∈ rightLinearStateSet G :=
-    Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-  have hrule_mem : ∀ r ∈ G.rules, r.output ∈ rightLinearStateSet G := fun r hr =>
-    Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr
-      ⟨r, hr, List.mem_toFinset.mpr ((List.mem_tails _ _).mpr (List.suffix_refl _))⟩))
-  induction hder using Relation.ReflTransGen.head_induction_on with
-  | refl =>
-    intro pref s hs
-    rcases mem_rightLinearStateSet_shape hRL s.property with hs0 | ⟨w, A, hsw⟩
-    · rw [hs0, List.append_nil] at hs
-      have hv := List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hs
-      exact ⟨[], [], by simp [hv], rfl, (Subtype.ext hs0 : s = ⟨[], hnil_mem⟩) ▸ .refl⟩
-    · have hmem : Symbol.nonterminal A ∈ v.map (Symbol.terminal (N := G.NT)) := by
-        rw [hs, hsw]
-        simp
-      simp at hmem
-  | head hp _ ih =>
-    intro pref s hs
-    obtain ⟨r, hr, hrw⟩ := hp
-    obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-    rcases mem_rightLinearStateSet_shape hRL s.property with hs0 | ⟨w, A, hsw⟩
-    · have hmem : Symbol.nonterminal r.input ∈ pref.map (Symbol.terminal (N := G.NT)) := by
-        have h' := hs.symm.trans hpq
-        rw [hs0, List.append_nil] at h'
-        rw [h']
-        simp
-      simp at hmem
-    · have heq : p ++ [Symbol.nonterminal r.input] ++ q =
-          (pref ++ w).map Symbol.terminal ++ [Symbol.nonterminal A] := by
-        simpa [hs, hsw, List.map_append, List.append_assoc] using hpq.symm
-      have hrev := congrArg List.reverse heq
-      cases hqrev : q.reverse with
-      | nil =>
-        have hqnil : q = [] := List.reverse_eq_nil_iff.mp hqrev
-        subst hqnil
-        simp only [List.append_nil, List.reverse_append, List.reverse_cons, List.reverse_nil,
-          List.nil_append, List.singleton_append, List.cons.injEq, Symbol.nonterminal.injEq,
-          List.reverse_inj] at hrev
-        obtain ⟨hA, hp_eq⟩ := hrev
-        obtain ⟨hA_mem, hwalk0⟩ := rightLinearENFA_walk w [.nonterminal A] (hsw ▸ s.property)
-        obtain ⟨v', μs', hv', hred', hmtr'⟩ :=
-          ih (pref ++ w) ⟨r.output, hrule_mem r hr⟩ (by simp [hp_eq])
-        have hwalk : (rightLinearENFA G).MTr s (w.map some) ⟨[.nonterminal A], hA_mem⟩ :=
-          (Subtype.ext hsw : s = ⟨w.map .terminal ++ [.nonterminal A], hsw ▸ s.property⟩) ▸ hwalk0
-        have heps : (rightLinearENFA G).Tr ⟨[.nonterminal A], hA_mem⟩ none
-            ⟨r.output, hrule_mem r hr⟩ := ⟨r, hr, by simp [hA], rfl⟩
-        refine ⟨w ++ v', w.map some ++ none :: μs', by simpa [List.append_assoc] using hv', ?_,
-          LTS.MTr.comp (rightLinearENFA G).toLTS hwalk (LTS.MTr.stepL heps hmtr')⟩
-        rw [List.reduceOption_append, List.reduceOption_cons_of_none, hred']
-        simp [List.reduceOption, List.filterMap_map]
-      | cons x q' =>
-        simp only [List.reverse_append, hqrev, List.cons_append, List.reverse_cons,
-          List.reverse_nil, List.nil_append, List.cons.injEq] at hrev
-        have hmem : Symbol.nonterminal r.input ∈
-            ((pref ++ w).map (Symbol.terminal (N := G.NT))).reverse := by
-          rw [← hrev.2]
-          simp
-        rw [List.mem_reverse] at hmem
-        simp at hmem
-
-private theorem isRegular_of_rightLinear {T : Type*} {G : ContextFreeGrammar T}
-    (hRL : ∀ r ∈ G.rules,
-      (∃ w : List T, ∃ B : G.NT, r.output = w.map .terminal ++ [.nonterminal B]) ∨ r.output = []) :
-    G.language.IsRegular := by
-  classical
-  have hlang : G.language = language (rightLinearENFA G) := by
-    refine Language.ext fun v => ?_
-    rw [εNA.FinAcc.mem_language_iff, ContextFreeGrammar.mem_language_iff]
-    constructor
-    · intro hder
-      obtain ⟨v', μs, hv', hred, hmtr⟩ := rightLinearENFA_derives_to_mTr hRL hder []
-        ⟨[Symbol.nonterminal G.initial], by classical exact Finset.mem_insert_self _ _⟩ rfl
-      exact ⟨_, rfl, _, rfl, μs, hred.trans (by simpa using hv'.symm), hmtr⟩
-    · rintro ⟨s, hs, t, ht, μs, rfl, hmtr⟩
-      have hs_eq : s.val = [Symbol.nonterminal G.initial] := congrArg Subtype.val hs
-      exact hs_eq ▸ rightLinearENFA_mTr_to_derives hmtr (congrArg Subtype.val ht)
-  rw [hlang, ← εNA.FinAcc.toNAFinAcc_language_eq]
-  exact Cslib.Language.IsRegular.of_nfa (rightLinearENFA G).toNAFinAcc
-
-open Classical in
-private noncomputable abbrev dfaToRightLinearGrammar {T : Type*} {State : Type} [Fintype State]
-    (dfa : DA.FinAcc State T) (S : Finset T) : ContextFreeGrammar T where
-  NT := State
-  initial := dfa.start
-  rules :=
-    ((Finset.univ ×ˢ S).image fun p => ⟨p.1, [.terminal p.2, .nonterminal (dfa.tr p.1 p.2)]⟩) ∪
-    ((Finset.univ.filter (· ∈ dfa.accept)).image fun q => ⟨q, []⟩)
-
-private theorem dfaToRightLinearGrammar_derives_iff {T : Type*} {State : Type} [Fintype State]
-    (dfa : DA.FinAcc State T) (S : Finset T) (w : List T) (q : State) :
-    (dfaToRightLinearGrammar dfa S).Derives [.nonterminal q] (w.map .terminal) ↔
-      (∀ a ∈ w, a ∈ S) ∧ dfa.mtr q w ∈ dfa.accept := by
-  classical
-  induction w generalizing q with
-  | nil =>
-    rw [List.map_nil, ContextFreeGrammar.derives_nonterminal_iff]
-    simp only [List.not_mem_nil, IsEmpty.forall_iff, implies_true, FLTS.mtr_nil_eq, true_and]
-    constructor
-    · rintro (h | ⟨r, hr, hin, hder⟩)
-      · simp at h
-      · rcases Finset.mem_union.mp hr with hstep | hacc
-        · obtain ⟨⟨q', a⟩, -, rfl⟩ := Finset.mem_image.mp hstep
-          obtain ⟨x, _, hx, -, hxy⟩ :=
-            (show (dfaToRightLinearGrammar dfa S).Derives
-              ([.terminal a] ++ [.nonterminal (dfa.tr q' a)]) [] from hder).append_split
-          rw [(ContextFreeGrammar.derives_map_terminal_iff (w := [a])).mp hx] at hxy
-          simp at hxy
-        · obtain ⟨q', hq', rfl⟩ := Finset.mem_image.mp hacc
-          exact (hin : q' = q) ▸ (Finset.mem_filter.mp hq').2
-    · exact fun hq => Or.inr ⟨⟨q, []⟩, Finset.mem_union_right _
-        (Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hq⟩)), rfl, .refl _⟩
-  | cons a u ih =>
-    rw [List.map_cons, ContextFreeGrammar.derives_nonterminal_iff]
-    constructor
-    · rintro (h | ⟨r, hr, hin, hder⟩)
-      · simp at h
-      · rcases Finset.mem_union.mp hr with hstep | hacc
-        · obtain ⟨⟨q', b⟩, hqb, rfl⟩ := Finset.mem_image.mp hstep
-          have hqeq : q' = q := hin
-          subst hqeq
-          obtain ⟨x, y, hx, hy, hxy⟩ :=
-            (show (dfaToRightLinearGrammar dfa S).Derives
-              ([.terminal b] ++ [.nonterminal (dfa.tr q' b)])
-              (.terminal a :: u.map .terminal) from hder).append_split
-          rw [(ContextFreeGrammar.derives_map_terminal_iff (w := [b])).mp hx] at hxy
-          simp only [List.map_cons, List.map_nil, List.singleton_append, List.cons.injEq,
-            Symbol.terminal.injEq] at hxy
-          obtain ⟨rfl, rfl⟩ := hxy
-          obtain ⟨huS, hacc⟩ := (ih (dfa.tr q' a)).mp hy
-          exact ⟨fun c hc => (List.mem_cons.mp hc).elim (· ▸ (Finset.mem_product.mp hqb).2) (huS c),
-            hacc⟩
-        · obtain ⟨q', -, rfl⟩ := Finset.mem_image.mp hacc
-          have h0 := (ContextFreeGrammar.derives_map_terminal_iff (w := [])).mp hder
-          simp at h0
-    · rintro ⟨hmem, hacc⟩
-      have hu := (ih (dfa.tr q a)).mpr ⟨fun c hc => hmem c (List.mem_cons_of_mem a hc), hacc⟩
-      exact Or.inr ⟨⟨q, [.terminal a, .nonterminal (dfa.tr q a)]⟩,
-        Finset.mem_union_left _ (Finset.mem_image.mpr
-          ⟨(q, a), Finset.mem_product.mpr ⟨Finset.mem_univ q, hmem a List.mem_cons_self⟩, rfl⟩),
-        rfl, hu.append_left [.terminal a]⟩
+    exact Or.inl ⟨[], by simpa using hflat⟩
 
 /-- Over any alphabet `T`, the strict grammatical family of `S → a S | ε` consists precisely of
 the regular languages supported on a finite subset of `T`. -/
@@ -1509,13 +1189,11 @@ theorem mem_strictLanguageFamily_rightLinearForm_iff {T : Type*} {L : Language T
   constructor
   · intro h
     obtain ⟨G, ⟨μ⟩, rfl⟩ := strictLanguageFamily_subset_generalLanguageFamily rightLinearForm h
-    exact ⟨isRegular_of_rightLinear
-        (fun _ hr => rules_shape_of_generalInterpretation_rightLinearForm μ hr),
+    exact ⟨(isRightLinear_of_generalInterpretation_rightLinearForm μ).isRegular,
       G.exists_finset_terminal⟩
   · rintro ⟨hreg, S, hS⟩
-    obtain ⟨State, _, dfa, hlang⟩ := Cslib.Language.IsRegular.iff_dfa.mp hreg
-    have : Fintype State := Fintype.ofFinite State
-    let G := dfaToRightLinearGrammar dfa S
+    obtain ⟨State, _, M, rfl⟩ := hreg
+    let G := ContextFreeGrammar.ofDFA M S
     have hrl1 : ⟨(), [.terminal (), .nonterminal ()]⟩ ∈ rightLinearForm.rules := by
       simp [rightLinearForm]
     have hrl2 : ⟨(), []⟩ ∈ rightLinearForm.rules := by
@@ -1524,16 +1202,12 @@ theorem mem_strictLanguageFamily_rightLinearForm_iff {T : Type*} {L : Language T
       classical
       refine ⟨fun _ => Finset.univ, fun _ => S,
         fun _ _ h => (h rfl).elim, fun _ _ h => (h rfl).elim, Finset.mem_univ _, fun r hr => ?_⟩
-      rcases Finset.mem_union.mp hr with hstep | hacc
-      · obtain ⟨⟨q, a⟩, hqa, rfl⟩ := Finset.mem_image.mp hstep
-        exact ⟨⟨(), [.terminal (), .nonterminal ()]⟩, hrl1, Finset.mem_univ _,
-          .cons (Finset.mem_product.mp hqa).2 (.cons (Finset.mem_univ _) .nil)⟩
-      · obtain ⟨q, -, rfl⟩ := Finset.mem_image.mp hacc
-        exact ⟨⟨(), []⟩, hrl2, Finset.mem_univ _, .nil⟩
+      rcases (ContextFreeGrammar.mem_ofDFA_rules M S).mp hr with ⟨q, a, ha, rfl⟩ | ⟨q, _, rfl⟩
+      · exact ⟨⟨(), [.terminal (), .nonterminal ()]⟩, hrl1, Finset.mem_univ _,
+          .cons ha (.cons (Finset.mem_univ _) .nil)⟩
+      · exact ⟨⟨(), []⟩, hrl2, Finset.mem_univ _, .nil⟩
     refine ⟨G, ⟨hμ⟩, Language.ext fun w => ?_⟩
-    rw [ContextFreeGrammar.mem_language_iff, dfaToRightLinearGrammar_derives_iff]
-    change ((∀ a ∈ w, a ∈ S) ∧ w ∈ language dfa) ↔ w ∈ L
-    rw [hlang]
+    rw [ContextFreeGrammar.ofDFA_language]
     exact ⟨And.right, fun hw => ⟨hS w hw, hw⟩⟩
 
 /-- Over any alphabet `T`, the general grammatical family of `S → a S | ε` coincides with the
@@ -1543,8 +1217,7 @@ theorem mem_generalLanguageFamily_rightLinearForm_iff {T : Type*} {L : Language 
       L.IsRegular ∧ ∃ S : Finset T, ∀ w ∈ L, ∀ a ∈ w, a ∈ S := by
   constructor
   · rintro ⟨G, ⟨μ⟩, rfl⟩
-    exact ⟨isRegular_of_rightLinear
-        (fun _ hr => rules_shape_of_generalInterpretation_rightLinearForm μ hr),
+    exact ⟨(isRightLinear_of_generalInterpretation_rightLinearForm μ).isRegular,
       G.exists_finset_terminal⟩
   · intro h
     exact strictLanguageFamily_subset_generalLanguageFamily rightLinearForm

@@ -41,6 +41,8 @@ predicates, and general substitutions `τ : α → Language β` lifted via `Free
 * `Language.Hom.apply_eq_nil_iff`, `Language.Hom.IsPropagating.length_le`,
   `Language.Hom.IsPropagating.monotone_length_iterate`, `Language.Hom.length_iterate_le_mul_pow`:
   erasing and length-growth behavior of word morphisms and their iterates.
+* `Language.map_eq_image_lift`: Mathlib's `Language.map` coincides with CSLib's `Language.image`
+  along the lifted letter-to-singleton homomorphism.
 * `Language.mem_substWord_iff`, `Language.nil_mem_substWord_iff`: parallel letter-by-letter
   characterization of `substWord`, including erasing rules.
 * `Language.substWord_singleton_hom`, `Language.subst_singleton_hom`, `Language.subst_comp`,
@@ -235,6 +237,15 @@ theorem length_iterate_le_mul_pow {h : Hom α α} {K : ℕ} (hK : ∀ a, (h [a])
     exact (length_apply_le_mul hK (h^[n] w)).trans (Nat.mul_le_mul_right K ih)
 
 end Hom
+
+/-- Mathlib's `Language.map` along a letter map `f` coincides with CSLib's `Language.image` along
+the induced singleton-word homomorphism. -/
+theorem map_eq_image_lift (f : α → β) (L : Language α) :
+    L.map f = L.image (Hom.lift fun a => [f a]) := by
+  ext w
+  rw [mem_image]
+  exact exists_congr fun u => and_congr_right fun _ => by
+    rw [Hom.lift_eq_flatMap, ← List.map_eq_flatMap]
 
 /-! ### Substitutions on words and languages -/
 

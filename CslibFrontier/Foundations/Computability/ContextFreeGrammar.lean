@@ -54,9 +54,10 @@ open leanprover-community/mathlib4#33601.
 * `Symbol.flatMap_terminal_eq`: flattening a terminal-preserving symbol-to-word map over a terminal
   word leaves it unchanged.
 * `Symbol.map`, `ContextFreeRule.map`, `ContextFreeGrammar.produces_map_iff`,
-  `ContextFreeGrammar.derives_map_iff`, `ContextFreeGrammar.language_eq_map`:
+  `ContextFreeGrammar.derives_map_iff`, `ContextFreeGrammar.derives_map_terminal_iff_of_closed`,
+  `ContextFreeGrammar.language_eq_map`:
   invariance of derivations and generated languages under an arbitrary terminal map and an
-  injective nonterminal map.
+  injective nonterminal map, including closed-subgrammar embeddings.
 * `ContextFreeGrammar.Derives.terminal_mem`: terminals are never erased during a derivation.
 * `Language.IsContextFree.of_finite`: every finite language is context-free.
 * `Language.IsContextFree.exists_restrict_terminals`: restricting a context-free language whose
@@ -287,6 +288,36 @@ theorem Derives.terminal_mem {T : Type*} {g : ContextFreeGrammar T}
     · exact .inl (.inl hp_mem)
     · exact .inr hq_mem
 
+private theorem produces_map_iff_of_closed {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁}
+    {g₂ : ContextFreeGrammar T₂} {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
+    (hsub : ∀ r₁ ∈ g₁.rules, r₁.map f h ∈ g₂.rules)
+    (hclosed : ∀ r₂ ∈ g₂.rules, ∀ A : g₁.NT, r₂.input = h A →
+      ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
+    {u : List (Symbol T₁ g₁.NT)} {v' : List (Symbol T₂ g₂.NT)} :
+    g₂.Produces (u.map (Symbol.map f h)) v' ↔
+      ∃ v, v' = v.map (Symbol.map f h) ∧ g₁.Produces u v := by
+  constructor
+  · rintro ⟨r₂, hr₂, hrw⟩
+    obtain ⟨p', q', hpq, rfl⟩ := hrw.exists_parts
+    rw [List.append_assoc] at hpq
+    obtain ⟨p, rest, rfl, rfl, hrest⟩ := List.map_eq_append_iff.mp hpq
+    obtain ⟨mid, q, rfl, hmid, rfl⟩ := List.map_eq_append_iff.mp hrest
+    obtain ⟨s, rfl, hs⟩ := List.map_eq_singleton_iff.mp hmid
+    cases s with
+    | terminal t => cases hs
+    | nonterminal A =>
+      have hinp : r₂.input = h A := (Symbol.nonterminal.inj hs).symm
+      obtain ⟨r₁, hr₁, rfl⟩ := hclosed r₂ hr₂ A hinp
+      obtain rfl : A = r₁.input := (hh hinp).symm
+      exact ⟨p ++ r₁.output ++ q, by simp [ContextFreeRule.map], r₁, hr₁,
+        by rw [← List.append_assoc]; exact ContextFreeRule.rewrites_of_exists_parts r₁ p q⟩
+  · rintro ⟨v, rfl, r₁, hr₁, hrw⟩
+    obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
+    exact ⟨r₁.map f h, hsub r₁ hr₁, by
+      simpa [ContextFreeRule.map, Symbol.map, List.map_append] using
+        ContextFreeRule.rewrites_of_exists_parts (r₁.map f h)
+          (p.map (Symbol.map f h)) (q.map (Symbol.map f h))⟩
+
 /-- Under an arbitrary terminal map `f` and an injective nonterminal map `h` matching the rule
 sets, one-step production on a mapped sentential form corresponds bijectively to one-step
 production in the source grammar. -/
@@ -295,35 +326,15 @@ theorem produces_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g
     (hrules : ∀ r₂, r₂ ∈ g₂.rules ↔ ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
     {u : List (Symbol T₁ g₁.NT)} {v' : List (Symbol T₂ g₂.NT)} :
     g₂.Produces (u.map (Symbol.map f h)) v' ↔
-      ∃ v, v' = v.map (Symbol.map f h) ∧ g₁.Produces u v := by
-  constructor
-  · rintro ⟨r₂, hr₂, hrw⟩
-    obtain ⟨r₁, hr₁, rfl⟩ := (hrules r₂).mp hr₂
-    obtain ⟨p', q', hpq, rfl⟩ := hrw.exists_parts
-    rw [List.append_assoc] at hpq
-    obtain ⟨p, rest, rfl, rfl, hrest⟩ := List.map_eq_append_iff.mp hpq
-    obtain ⟨mid, q, rfl, hmid, rfl⟩ := List.map_eq_append_iff.mp hrest
-    obtain ⟨s, rfl, hs⟩ := List.map_eq_singleton_iff.mp hmid
-    obtain rfl : s = .nonterminal r₁.input := by
-      cases s with
-      | terminal t => cases hs
-      | nonterminal A =>
-        exact congrArg Symbol.nonterminal (hh (Symbol.nonterminal.inj hs))
-    exact ⟨p ++ r₁.output ++ q, by simp [ContextFreeRule.map], r₁, hr₁,
-      by rw [← List.append_assoc]; exact ContextFreeRule.rewrites_of_exists_parts r₁ p q⟩
-  · rintro ⟨v, rfl, r₁, hr₁, hrw⟩
-    obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
-    exact ⟨r₁.map f h, (hrules _).mpr ⟨r₁, hr₁, rfl⟩, by
-      simpa [ContextFreeRule.map, Symbol.map, List.map_append] using
-        ContextFreeRule.rewrites_of_exists_parts (r₁.map f h)
-          (p.map (Symbol.map f h)) (q.map (Symbol.map f h))⟩
+      ∃ v, v' = v.map (Symbol.map f h) ∧ g₁.Produces u v :=
+  produces_map_iff_of_closed hh (fun r₁ hr₁ => (hrules _).mpr ⟨r₁, hr₁, rfl⟩)
+    (fun r₂ hr₂ _ _ => (hrules r₂).mp hr₂)
 
-/-- Under an arbitrary terminal map `f` and an injective nonterminal map `h` matching the rule
-sets, derivations from a mapped sentential form correspond bijectively to derivations in the source
-grammar. -/
-theorem derives_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g₂ : ContextFreeGrammar T₂}
-    {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
-    (hrules : ∀ r₂, r₂ ∈ g₂.rules ↔ ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
+private theorem derives_map_iff_of_closed {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁}
+    {g₂ : ContextFreeGrammar T₂} {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
+    (hsub : ∀ r₁ ∈ g₁.rules, r₁.map f h ∈ g₂.rules)
+    (hclosed : ∀ r₂ ∈ g₂.rules, ∀ A : g₁.NT, r₂.input = h A →
+      ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
     {u : List (Symbol T₁ g₁.NT)} {v' : List (Symbol T₂ g₂.NT)} :
     g₂.Derives (u.map (Symbol.map f h)) v' ↔
       ∃ v, v' = v.map (Symbol.map f h) ∧ g₁.Derives u v := by
@@ -336,13 +347,53 @@ theorem derives_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g�
       | refl => exact fun u hu => ⟨u, hu, .refl u⟩
       | head hp _ ih =>
         intro u hu
-        obtain ⟨u₁, rfl, hp₁⟩ := (produces_map_iff hh hrules).mp (hu ▸ hp)
+        obtain ⟨u₁, rfl, hp₁⟩ := (produces_map_iff_of_closed hh hsub hclosed).mp (hu ▸ hp)
         obtain ⟨v, hv, hrest⟩ := ih u₁ rfl
         exact ⟨v, hv, hp₁.trans_derives hrest⟩
     exact key hd u rfl
   · rintro ⟨v, rfl, hd⟩
     exact Relation.ReflTransGen.lift (List.map (Symbol.map f h))
-      (fun _ _ hp => (produces_map_iff hh hrules).mpr ⟨_, rfl, hp⟩) _ _ hd
+      (fun _ _ hp => (produces_map_iff_of_closed hh hsub hclosed).mpr ⟨_, rfl, hp⟩) _ _ hd
+
+/-- Under an arbitrary terminal map `f` and an injective nonterminal map `h` matching the rule
+sets, derivations from a mapped sentential form correspond bijectively to derivations in the source
+grammar. -/
+theorem derives_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g₂ : ContextFreeGrammar T₂}
+    {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
+    (hrules : ∀ r₂, r₂ ∈ g₂.rules ↔ ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
+    {u : List (Symbol T₁ g₁.NT)} {v' : List (Symbol T₂ g₂.NT)} :
+    g₂.Derives (u.map (Symbol.map f h)) v' ↔
+      ∃ v, v' = v.map (Symbol.map f h) ∧ g₁.Derives u v :=
+  derives_map_iff_of_closed hh (fun r₁ hr₁ => (hrules _).mpr ⟨r₁, hr₁, rfl⟩)
+    (fun r₂ hr₂ _ _ => (hrules r₂).mp hr₂)
+
+/-- Under an injective nonterminal embedding `h` whose image forms a closed subgrammar of `g₂`,
+a mapped sentential form derives a terminal word `w` in `g₂` iff the original sentential form
+derives `w` in `g₁`. -/
+theorem derives_map_terminal_iff_of_closed {T : Type*} {g₁ g₂ : ContextFreeGrammar T}
+    {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
+    (hsub : ∀ r₁ ∈ g₁.rules, r₁.map id h ∈ g₂.rules)
+    (hclosed : ∀ r₂ ∈ g₂.rules, ∀ A : g₁.NT, r₂.input = h A →
+      ∃ r₁ ∈ g₁.rules, r₁.map id h = r₂)
+    {u : List (Symbol T g₁.NT)} {w : List T} :
+    g₂.Derives (u.map (Symbol.map id h)) (w.map Symbol.terminal) ↔
+      g₁.Derives u (w.map Symbol.terminal) := by
+  rw [derives_map_iff_of_closed hh hsub hclosed]
+  have hterm : (w.map (Symbol.terminal (N := g₁.NT))).map (Symbol.map id h) =
+      w.map Symbol.terminal := by
+    simp [Symbol.map, Function.comp_def]
+  constructor
+  · rintro ⟨v, hv, hder⟩
+    have hsym : Function.Injective (Symbol.map (T₁ := T) id h) := by
+      rintro (_ | _) (_ | _) heq <;>
+        simp only [Symbol.map, reduceCtorEq, Symbol.terminal.injEq, Symbol.nonterminal.injEq] at heq
+      · exact congrArg Symbol.terminal heq
+      · exact congrArg Symbol.nonterminal (hh heq)
+    have hveq : v = w.map Symbol.terminal :=
+      List.map_injective_iff.mpr hsym (hv.symm.trans hterm.symm)
+    exact hveq ▸ hder
+  · intro hder
+    exact ⟨w.map Symbol.terminal, hterm.symm, hder⟩
 
 /-- Mapping terminals by an arbitrary function `f` and nonterminals by an injective function `h`
 maps the generated language along `f`. -/
