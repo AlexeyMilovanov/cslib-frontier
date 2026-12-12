@@ -5438,6 +5438,7 @@ public import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompSearch
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
 public import CslibFrontier.Probability.SmallBias.Powering
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSourceRows
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Meaning
 public import CslibFrontier.Foundations.Probability.Gaussian.Hermite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
