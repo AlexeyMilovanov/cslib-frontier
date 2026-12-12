@@ -7,13 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Fusion.Encoding
 public import CslibFrontier.Computability.Circuit.Fusion.Graph
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Computability.Circuit.Fusion.Encoding
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -42,7 +40,7 @@ it makes no unproved assumption about graph encodability or incompressibility.
   Problems*, Theorem 37][CavalarOliveira2025].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Fusion.Graph
 
@@ -51,39 +49,38 @@ open Cslib.Probability
 variable {V : Type*} [Fintype V]
 
 /-- Pair each row with the columns neighboring that row, restricted to the graph complement. -/
-def rowPairs (graph : Set (V × V)) :
+@[expose] def rowPairs (graph : Set (V × V)) :
     Fin (Fintype.card V) → Set ↥(graphᶜ) × Set ↥(graphᶜ) :=
   fun i => (Subtype.val ⁻¹' sources (Fin.castAdd (Fintype.card V) i),
     {x | ((Fintype.equivFin V).symm i, x.val.2) ∈ graph})
 
+private theorem rowCover_derivesEmpty (graph : Set (V × V)) :
+    ∀ point ∈ graph, PairDerivation graph sources (List.ofFn (rowPairs graph)) point ∅ := by
+  intro point hp
+  let i := Fintype.equivFin V point.1
+  have hr : PairDerivation graph sources (List.ofFn (rowPairs graph)) point
+      (rowPairs graph i).1 :=
+    .input (Fin.castAdd _ i) (row_source point.1 ▸ rfl)
+  have hc : PairDerivation graph sources (List.ofFn (rowPairs graph)) point
+      (Subtype.val ⁻¹' sources (Fin.natAdd (Fintype.card V)
+        (Fintype.equivFin V point.2))) :=
+    .input _ (column_source point.2 ▸ rfl)
+  have hn : PairDerivation graph sources (List.ofFn (rowPairs graph)) point
+      (rowPairs graph i).2 := hc.mono fun y hy => by
+    rw [column_source] at hy
+    change y.val.2 = point.2 at hy
+    simpa only [rowPairs, i, Equiv.symm_apply_apply, Set.mem_ofPred_eq, hy, Prod.eta] using hp
+  refine (PairDerivation.inter (rowPairs graph i) (List.mem_ofFn.mpr ⟨i, rfl⟩) hr hn).mono
+    fun y ⟨hy₁, hy₂⟩ => ?_
+  have hyrow : y.val.1 = point.1 := by
+    simpa only [rowPairs, i, Set.mem_preimage, row_source, Set.mem_ofPred_eq] using hy₁
+  have hygraph : (point.1, y.val.2) ∈ graph := by
+    simpa only [rowPairs, i, Equiv.symm_apply_apply, Set.mem_ofPred_eq] using hy₂
+  exact (y.property (by simpa only [← hyrow, Prod.eta] using hygraph)).elim
+
 /-- Every bipartite graph has a cover with one pair per row. -/
 def rowCover (graph : Set (V × V)) : PairCover graph sources :=
-  PairCover.ofDerivesEmpty (List.ofFn (rowPairs graph)) (fun point hp => by
-    let i := Fintype.equivFin V point.1
-    have hr : PairDerivation graph sources (List.ofFn (rowPairs graph)) point
-        (rowPairs graph i).1 :=
-      .input (Fin.castAdd _ i) (by rw [row_source]; rfl)
-    have hc : PairDerivation graph sources (List.ofFn (rowPairs graph)) point
-        (Subtype.val ⁻¹' sources (Fin.natAdd (Fintype.card V)
-          (Fintype.equivFin V point.2))) :=
-      .input _ (by rw [column_source]; rfl)
-    have hn : PairDerivation graph sources (List.ofFn (rowPairs graph)) point
-        (rowPairs graph i).2 := hc.mono (by
-      intro y hy
-      rw [column_source] at hy
-      change y.val.2 = point.2 at hy
-      simpa only [rowPairs, i, Equiv.symm_apply_apply, Set.mem_ofPred_eq, hy, Prod.eta] using hp)
-    exact (PairDerivation.inter (rowPairs graph i) (List.mem_ofFn.mpr ⟨i, rfl⟩) hr hn).mono
-      (by
-        intro y hy
-        have hyrow : y.val.1 = point.1 := by
-          have := hy.1
-          change y.val ∈ sources (Fin.castAdd (Fintype.card V) i) at this
-          rw [row_source] at this
-          exact this
-        have hygraph : (point.1, y.val.2) ∈ graph := by
-          simpa only [rowPairs, i, Equiv.symm_apply_apply, Set.mem_ofPred_eq] using hy.2
-        exact (y.property (by simpa only [← hyrow, Prod.eta] using hygraph)).elim))
+  PairCover.ofDerivesEmpty (List.ofFn (rowPairs graph)) (rowCover_derivesEmpty graph)
 
 /-- The row cover charges exactly one pair for each vertex on the left. -/
 @[simp] theorem length_rowCover (graph : Set (V × V)) :
@@ -97,7 +94,7 @@ theorem pairCoverComplexity_le_card (graph : Set (V × V)) :
 
 /-- Probability that a uniformly chosen labelled bipartite graph has cover complexity at most
 `t`. All graphs are equally likely; the two vertex sets are both `Fin N`. -/
-noncomputable def smallCoverProbability (N t : ℕ) : ℝ :=
+@[expose] noncomputable def smallCoverProbability (N t : ℕ) : ℝ :=
   ((PMF.uniformOfFintype (Set (Fin N × Fin N))).toOuterMeasure
     {graph | pairCoverComplexity graph sources ≤ t}).toReal
 

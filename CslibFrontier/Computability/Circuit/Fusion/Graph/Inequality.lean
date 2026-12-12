@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Canonical
-public import CslibFrontier.Computability.Circuit.Monotone.Formula
+import CslibFrontier.Computability.Circuit.Monotone.Formula
 
 /-!
 # Exact cover complexity of the inequality graph
@@ -38,20 +38,20 @@ length `k` injectively labels the vertices by `k` bits. For `n`-bit vertices thi
   counting argument on the diagonal.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Fusion.Graph
 
 variable {V : Type*}
 
 /-- The bipartite inequality graph. -/
-def inequality (V : Type*) : Set (V × V) := {x | x.1 ≠ x.2}
+@[expose] def inequality (V : Type*) : Set (V × V) := {x | x.1 ≠ x.2}
 
 /-- A diagonal pair is outside the inequality graph. -/
-def diagonal (v : V) : ↥((inequality V)ᶜ) := ⟨(v, v), not_not_intro rfl⟩
+@[expose] def diagonal (v : V) : ↥((inequality V)ᶜ) := ⟨(v, v), not_not_intro rfl⟩
 
 /-- Every inequality edge has nonempty complementary row and column. -/
-def inequalityEdge (u v : V) (h : u ≠ v) : CanonicalEdge (inequality V) :=
+@[expose] def inequalityEdge (u v : V) (h : u ≠ v) : CanonicalEdge (inequality V) :=
   ⟨(u, v), h, ⟨diagonal u, rfl⟩, ⟨diagonal v, rfl⟩⟩
 
 /-- On the diagonal, canonical semifilters accept membership of either endpoint. -/

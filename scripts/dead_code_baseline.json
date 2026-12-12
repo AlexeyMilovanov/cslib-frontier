@@ -71,7 +71,6 @@
   "CslibFrontier/Computability/Circuit/Frontier/Layouts/Switched/RotBase.lean": ["private:Cslib.Circuits.Frontier.Switched.inner_e_apply"],
   "CslibFrontier/Computability/Circuit/Frontier/Layouts/WeightedMatching.lean": ["import:Mathlib.Tactic.FieldSimp"],
   "CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/TaperedRecovery.lean": ["private:Cslib.Circuits.Frontier.InTwoPow.sub"],
-  "CslibFrontier/Computability/Circuit/Fusion/Graph/Random.lean": ["import:Mathlib.Tactic.NormNum"],
   "CslibFrontier/Computability/Circuit/HintDecoding.lean": ["import:Mathlib.Tactic.Ring"],
   "CslibFrontier/Computability/Circuit/Linear/MatroidGirthLB/CutRank.lean": ["import:Mathlib.Tactic.Ring"],
   "CslibFrontier/Computability/Circuit/Monotone/BipartiteMatching/Negative.lean": ["import:CslibFrontier.Tactic.LRATTauto"],

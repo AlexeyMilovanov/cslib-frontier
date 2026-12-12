@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Fusion.DeMorgan
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize
 public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Circuit.Fusion.Cyclic.Closure
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Tactic.NatLog
 
@@ -208,7 +207,8 @@ theorem splitCount_add_one_eq_leafCount (t : RelFusionTree R A B) :
 
 /-- Every fusion tree has at least one leaf. -/
 theorem leafCount_pos (t : RelFusionTree R A B) : 0 < t.leafCount := by
-  have h := t.splitCount_add_one_eq_leafCount; omega
+  have h := t.splitCount_add_one_eq_leafCount
+  omega
 
 /-- A fusion tree of depth `d` has at most `2 ^ d` leaves. -/
 theorem leafCount_le_two_pow_depth (t : RelFusionTree R A B) : t.leafCount ≤ 2 ^ t.depth := by
@@ -236,13 +236,15 @@ private theorem measures_mono (hA : A' ⊆ A) (hB : B' ⊆ B) (t : RelFusionTree
   induction t generalizing A' B' with
   | leaf _ _ => exact ⟨rfl, rfl, rfl, rfl⟩
   | leftSplit _ _ _ ih₀ ih₁ =>
-    have h0 := ih₀ Set.Subset.rfl hB; have h1 := ih₁ Set.Subset.rfl hB
+    have h0 := ih₀ Set.Subset.rfl hB
+    have h1 := ih₁ Set.Subset.rfl hB
     simp only [mono, depth_leftSplit, leafCount_leftSplit, leftSplitCount_leftSplit,
       rightSplitCount_leftSplit, h0.left, h1.left, h0.right.left, h1.right.left,
       h0.right.right.left, h1.right.right.left, h0.right.right.right, h1.right.right.right,
       and_self]
   | rightSplit _ _ _ ih₀ ih₁ =>
-    have h0 := ih₀ hA Set.Subset.rfl; have h1 := ih₁ hA Set.Subset.rfl
+    have h0 := ih₀ hA Set.Subset.rfl
+    have h1 := ih₁ hA Set.Subset.rfl
     simp only [mono, depth_rightSplit, leafCount_rightSplit, leftSplitCount_rightSplit,
       rightSplitCount_rightSplit, h0.left, h1.left, h0.right.left, h1.right.left,
       h0.right.right.left, h1.right.right.left, h0.right.right.right, h1.right.right.right,
@@ -313,10 +315,14 @@ private def mapSides {X' : Type*} {Y' : Type*} {R' : X' → Y' → Z → Prop}
   | _, _, .leaf z h => .leaf z fun _ ⟨x, hx, hfx⟩ _ ⟨y, hy, hgy⟩ =>
       hfx ▸ hgy ▸ hfg x y z (h x hx y hy)
   | _, _, .leftSplit hcov t₀ t₁ =>
-      .leftSplit (by rw [← Set.image_union]; exact Set.image_mono hcov)
+      .leftSplit (by
+        rw [← Set.image_union]
+        exact Set.image_mono hcov)
         (t₀.mapSides f g hfg) (t₁.mapSides f g hfg)
   | _, _, .rightSplit hcov t₀ t₁ =>
-      .rightSplit (by rw [← Set.image_union]; exact Set.image_mono hcov)
+      .rightSplit (by
+        rw [← Set.image_union]
+        exact Set.image_mono hcov)
         (t₀.mapSides f g hfg) (t₁.mapSides f g hfg)
 
 private theorem measures_mapSides {X' : Type*} {Y' : Type*} {R' : X' → Y' → Z → Prop}
@@ -662,7 +668,9 @@ private theorem RelFusionTree.rightSplitCount_toLiteralTree {n : ℕ} {A B : Set
     (t : RelFusionTree Communication.DiffersAt A B) :
     t.toLiteralTree.rightSplitCount = t.rightSplitCount := by
   induction t with
-  | leaf _ _ => simp only [toLiteralTree]; split_ifs <;> rfl
+  | leaf _ _ =>
+    simp only [toLiteralTree]
+    split_ifs <;> rfl
   | leftSplit _ _ _ ih₀ ih₁ => simp only [toLiteralTree, rightSplitCount_leftSplit, ih₀, ih₁]
   | rightSplit _ _ _ ih₀ ih₁ => simp only [toLiteralTree, rightSplitCount_rightSplit, ih₀, ih₁]
 
@@ -670,7 +678,9 @@ private theorem enat_twoSided_le {a b : ℕ∞} {l r c : ℕ}
     (h1 : a ≤ r) (h0 : b ≤ l) (hsum : l + r + 1 = c) : a + b + 1 ≤ (c : ℕ∞) := by
   calc a + b + 1
       ≤ (r : ℕ∞) + (l : ℕ∞) + 1 := add_le_add (add_le_add h1 h0) le_rfl
-    _ = ((l + r + 1 : ℕ) : ℕ∞) := by push_cast; rw [add_comm (r : ℕ∞) (l : ℕ∞)]
+    _ = ((l + r + 1 : ℕ) : ℕ∞) := by
+      push_cast
+      rw [add_comm (r : ℕ∞) (l : ℕ∞)]
     _ = (c : ℕ∞) := by rw [hsum]
 
 /-- **Two-sided fusion bound on De Morgan tree-like leaf size:** for every `f : BooleanFunction n`
@@ -862,7 +872,9 @@ private theorem exists_balancedOrTree {n : ℕ} :
       have hleaf : ∀ x ∈ {x : BitString n | ∃ i : Fin n, lo ≤ i.val ∧ i.val < lo + 1 ∧ x i = true},
           ∀ y ∈ {y : BitString n | ∀ i : Fin n, y i = false},
           Communication.ExceedsAt x y ⟨lo, by omega⟩ := fun x ⟨i, hlo, hlt, hxi⟩ y hy => by
-        have hi : i = ⟨lo, by omega⟩ := Fin.ext (by change i.val = lo; omega)
+        have hi : i = ⟨lo, by omega⟩ := Fin.ext (by
+          change i.val = lo
+          omega)
         exact ⟨hi ▸ hxi, hy ⟨lo, by omega⟩⟩
       exact ⟨.leaf ⟨lo, by omega⟩ hleaf, rfl,
         by simp only [RelFusionTree.depth_leaf, Nat.clog_one_right], rfl, rfl⟩
@@ -881,10 +893,14 @@ private theorem exists_balancedOrTree {n : ℕ} :
         · exact Or.inl ⟨i, hlo, hmid, hxi⟩
         · exact Or.inr ⟨i, by omega, by omega, hxi⟩
       exact ⟨.leftSplit hcov t₀ t₁,
-        by simp only [RelFusionTree.leafCount_leftSplit, hl₀, hl₁]; omega,
+        by
+          simp only [RelFusionTree.leafCount_leftSplit, hl₀, hl₁]
+          omega,
         by simp only [RelFusionTree.depth_leftSplit, hd₀, hd₁]
            exact clog_two_halve_max_add_one (by omega),
-        by simp only [RelFusionTree.leftSplitCount_leftSplit, hls₀, hls₁]; omega,
+        by
+          simp only [RelFusionTree.leftSplitCount_leftSplit, hls₀, hls₁]
+          omega,
         by simp only [RelFusionTree.rightSplitCount_leftSplit, hrs₀, hrs₁]⟩
 
 /-- Unit vector `e_i` with a single `true` at coordinate `i`. -/
@@ -922,18 +938,61 @@ private theorem card_le_leafCount_of_unitVec {n : ℕ} {A B : Set (BitString n)}
     · exact (ih₀ hy₀ S hS).trans (Nat.le_add_right _ _)
     · exact (ih₁ hy₁ S hS).trans (Nat.le_add_left _ _)
 
+/-- Balanced `leftSplit`-only fusion tree for `OR_n` with exact structural measures. -/
+private theorem exists_balancedOrTree_full {n : ℕ} (hn : 1 ≤ n) :
+    ∃ t : RelFusionTree Communication.ExceedsAt
+        {x : BitString n | ∃ i, x i = true} {y : BitString n | ∀ i, y i = false},
+      t.leafCount = n ∧ t.depth = Nat.clog 2 n ∧
+        t.leftSplitCount = n - 1 ∧ t.rightSplitCount = 0 := by
+  obtain ⟨t0, hl, hd, hls, hrs⟩ := exists_balancedOrTree (n := n) n 0 hn (by omega)
+  have hsub : {x : BitString n | ∃ i, x i = true} ⊆
+      {x : BitString n | ∃ i : Fin n, 0 ≤ i.val ∧ i.val < 0 + n ∧ x i = true} :=
+    fun x ⟨i, hi⟩ => ⟨i, Nat.zero_le _, by simpa only [zero_add] using i.isLt, hi⟩
+  exact ⟨t0.mono hsub Set.Subset.rfl, by simp [hl], by simp [hd], by simp [hls], by simp [hrs]⟩
+
+/-- Lower-bound `Nat.clog 2 n` on fusion tree depth from leaf-size lower bound `n`. -/
+private theorem clog_le_relFusionDepth_of_le_leafSize {X Y Z : Type*}
+    {R : X → Y → Z → Prop} {A : Set X} {B : Set Y} {n : ℕ}
+    (hle : (n : ℕ∞) ≤ relFusionLeafSize R A B) :
+    (Nat.clog 2 n : ℕ∞) ≤ relFusionDepth R A B := by
+  rw [le_relFusionDepth_iff]
+  intro t
+  have hleaf : (n : ℕ∞) ≤ t.leafCount := hle.trans (relFusionLeafSize_le t)
+  exact_mod_cast (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
+    ((Nat.cast_le.mp hleaf).trans t.leafCount_le_two_pow_depth)
+
+/-- Dualize an `ExceedsAt` fusion tree by swapping players and complementing every bit. -/
+private def RelFusionTree.dualExceedsAt {n : ℕ} {A B A' B' : Set (BitString n)}
+    (hA : A' ⊆ (fun x i => !x i) '' B) (hB : B' ⊆ (fun x i => !x i) '' A)
+    (t : RelFusionTree Communication.ExceedsAt A B) :
+    RelFusionTree Communication.ExceedsAt A' B' :=
+  (t.swap.mapSides (R' := Communication.ExceedsAt) (fun x i => !x i) (fun x i => !x i)
+    fun _ _ _ ⟨hx, hy⟩ =>
+      ⟨by simp only [hy, Bool.not_false], by simp only [hx, Bool.not_true]⟩).mono hA hB
+
+private theorem RelFusionTree.measures_dualExceedsAt {n : ℕ} {A B A' B' : Set (BitString n)}
+    (hA : A' ⊆ (fun x i => !x i) '' B) (hB : B' ⊆ (fun x i => !x i) '' A)
+    (t : RelFusionTree Communication.ExceedsAt A B) :
+    (t.dualExceedsAt hA hB).depth = t.depth ∧
+      (t.dualExceedsAt hA hB).leafCount = t.leafCount ∧
+      (t.dualExceedsAt hA hB).leftSplitCount = t.rightSplitCount ∧
+      (t.dualExceedsAt hA hB).rightSplitCount = t.leftSplitCount := by
+  have hm := RelFusionTree.measures_mapSides (fun x i => !x i) (fun x i => !x i)
+    (R' := Communication.ExceedsAt)
+    (fun _ _ _ ⟨hx, hy⟩ => ⟨by simp only [hy, Bool.not_false], by simp only [hx, Bool.not_true]⟩)
+    t.swap
+  simp only [dualExceedsAt, depth_mono, leafCount_mono, leftSplitCount_mono, rightSplitCount_mono,
+    hm.left, hm.right.left, hm.right.right.left, hm.right.right.right,
+    depth_swap, leafCount_swap, leftSplitCount_swap, rightSplitCount_swap, and_self]
+
 /-- Exact tree-like fusion leaf size of `OR_n` is `n` (for `n ≥ 1`), contrasting with
 `pairCoverComplexity_or_eq_zero`. -/
 theorem relFusionLeafSize_or_eq {n : ℕ} (hn : 1 ≤ n) :
     relFusionLeafSize Communication.ExceedsAt
       {x : BitString n | ∃ i, x i = true} {y : BitString n | ∀ i, y i = false} = (n : ℕ∞) := by
   refine le_antisymm ?_ ?_
-  · obtain ⟨t0, hl, _, _, _⟩ := exists_balancedOrTree (n := n) n 0 hn (by omega)
-    have hsub : {x : BitString n | ∃ i, x i = true} ⊆
-        {x : BitString n | ∃ i : Fin n, 0 ≤ i.val ∧ i.val < 0 + n ∧ x i = true} :=
-      fun x ⟨i, hi⟩ => ⟨i, Nat.zero_le _, by simpa only [zero_add] using i.isLt, hi⟩
-    exact (relFusionLeafSize_le (t0.mono hsub Set.Subset.rfl)).trans_eq
-      (by simp only [RelFusionTree.leafCount_mono, hl])
+  · obtain ⟨t, hl, -, -, -⟩ := exists_balancedOrTree_full hn
+    exact (relFusionLeafSize_le t).trans_eq (by exact_mod_cast hl)
   · rw [le_relFusionLeafSize_iff]
     intro t
     have hcard := card_le_leafCount_of_unitVec t (fun _ => rfl) Finset.univ
@@ -947,18 +1006,9 @@ theorem relFusionDepth_or_eq_clog {n : ℕ} (hn : 1 ≤ n) :
       {x : BitString n | ∃ i, x i = true} {y : BitString n | ∀ i, y i = false} =
       (Nat.clog 2 n : ℕ∞) := by
   refine le_antisymm ?_ ?_
-  · obtain ⟨t0, _, hd, _, _⟩ := exists_balancedOrTree (n := n) n 0 hn (by omega)
-    have hsub : {x : BitString n | ∃ i, x i = true} ⊆
-        {x : BitString n | ∃ i : Fin n, 0 ≤ i.val ∧ i.val < 0 + n ∧ x i = true} :=
-      fun x ⟨i, hi⟩ => ⟨i, Nat.zero_le _, by simpa only [zero_add] using i.isLt, hi⟩
-    exact (relFusionDepth_le (t0.mono hsub Set.Subset.rfl)).trans_eq
-      (by simp only [RelFusionTree.depth_mono, hd])
-  · rw [le_relFusionDepth_iff]
-    intro t
-    have hleaf : (n : ℕ∞) ≤ t.leafCount := by
-      rw [← relFusionLeafSize_or_eq hn]; exact relFusionLeafSize_le t
-    exact_mod_cast (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-      ((Nat.cast_le.mp hleaf).trans t.leafCount_le_two_pow_depth)
+  · obtain ⟨t, -, hd, -, -⟩ := exists_balancedOrTree_full hn
+    exact (relFusionDepth_le t).trans_eq (by exact_mod_cast hd)
+  · exact clog_le_relFusionDepth_of_le_leafSize (relFusionLeafSize_or_eq hn).ge
 
 /-- Balanced `rightSplit`-only fusion tree for `AND_n` with exact measures. -/
 private theorem exists_balancedAndTree {n : ℕ} (hn : 1 ≤ n) :
@@ -966,32 +1016,17 @@ private theorem exists_balancedAndTree {n : ℕ} (hn : 1 ≤ n) :
         {x : BitString n | ∀ i, x i = true} {y : BitString n | ∃ i, y i = false},
       t.leafCount = n ∧ t.depth = Nat.clog 2 n ∧
         t.leftSplitCount = 0 ∧ t.rightSplitCount = n - 1 := by
-  obtain ⟨t0, hl, hd, hls, hrs⟩ := exists_balancedOrTree (n := n) n 0 hn (by omega)
+  obtain ⟨tOr, hl, hd, hls, hrs⟩ := exists_balancedOrTree_full hn
   let flip : BitString n → BitString n := fun x i => !x i
-  have hsubOr : {x : BitString n | ∃ i, x i = true} ⊆
-      {x : BitString n | ∃ i : Fin n, 0 ≤ i.val ∧ i.val < 0 + n ∧ x i = true} :=
-    fun x ⟨i, hi⟩ => ⟨i, Nat.zero_le _, by simpa only [zero_add] using i.isLt, hi⟩
-  let tOr := t0.mono hsubOr Set.Subset.rfl
   have hA : {x : BitString n | ∀ i, x i = true} ⊆ flip '' {y : BitString n | ∀ i, y i = false} :=
     fun x hx => ⟨flip x, fun i => by simp only [flip, hx i, Bool.not_true],
       funext fun i => Bool.not_not (x i)⟩
   have hB : {y : BitString n | ∃ i, y i = false} ⊆ flip '' {x : BitString n | ∃ i, x i = true} :=
     fun y ⟨i, hy⟩ => ⟨flip y, ⟨i, by simp only [flip, hy, Bool.not_false]⟩,
       funext fun j => Bool.not_not (y j)⟩
-  let tFlip := tOr.swap.mapSides (R' := Communication.ExceedsAt) flip flip fun y x i ⟨hx, hy⟩ =>
-    ⟨by simp only [flip, hy, Bool.not_false], by simp only [flip, hx, Bool.not_true]⟩
-  have hm := RelFusionTree.measures_mapSides flip flip
-    (R' := Communication.ExceedsAt)
-    (fun y x i ⟨hx, hy⟩ =>
-      ⟨by simp only [flip, hy, Bool.not_false], by simp only [flip, hx, Bool.not_true]⟩) tOr.swap
-  refine ⟨tFlip.mono hA hB, ?_, ?_, ?_, ?_⟩
-  · simp only [RelFusionTree.leafCount_mono, tFlip, hm.right.left, RelFusionTree.leafCount_swap,
-      tOr, hl]
-  · simp only [RelFusionTree.depth_mono, tFlip, hm.left, RelFusionTree.depth_swap, tOr, hd]
-  · simp only [RelFusionTree.leftSplitCount_mono, tFlip, hm.right.right.left,
-      RelFusionTree.leftSplitCount_swap, tOr, RelFusionTree.rightSplitCount_mono, hrs]
-  · simp only [RelFusionTree.rightSplitCount_mono, tFlip, hm.right.right.right,
-      RelFusionTree.rightSplitCount_swap, tOr, RelFusionTree.leftSplitCount_mono, hls]
+  have hm := tOr.measures_dualExceedsAt hA hB
+  exact ⟨tOr.dualExceedsAt hA hB, hm.right.left.trans hl, hm.left.trans hd,
+    hm.right.right.left.trans hrs, hm.right.right.right.trans hls⟩
 
 /-- Exact tree-like fusion leaf size of `AND_n` is `n` (for `n ≥ 1`). -/
 theorem relFusionLeafSize_and_eq {n : ℕ} (hn : 1 ≤ n) :
@@ -999,7 +1034,7 @@ theorem relFusionLeafSize_and_eq {n : ℕ} (hn : 1 ≤ n) :
       {x : BitString n | ∀ i, x i = true} {y : BitString n | ∃ i, y i = false} = (n : ℕ∞) := by
   let flip : BitString n → BitString n := fun x i => !x i
   refine le_antisymm ?_ ?_
-  · obtain ⟨t, hl, _, _, _⟩ := exists_balancedAndTree hn
+  · obtain ⟨t, hl, -, -, -⟩ := exists_balancedAndTree hn
     exact (relFusionLeafSize_le t).trans_eq (by exact_mod_cast hl)
   · rw [le_relFusionLeafSize_iff]
     intro t
@@ -1011,12 +1046,10 @@ theorem relFusionLeafSize_and_eq {n : ℕ} (hn : 1 ≤ n) :
         flip '' {x : BitString n | ∀ i, x i = true} :=
       fun y hy => ⟨flip y, fun i => by simp only [flip, hy i, Bool.not_false],
         funext fun j => Bool.not_not (y j)⟩
-    let tFlip := t.swap.mapSides (R' := Communication.ExceedsAt) flip flip fun y x i ⟨hx, hy⟩ =>
-      ⟨by simp only [flip, hy, Bool.not_false], by simp only [flip, hx, Bool.not_true]⟩
-    have hle : (n : ℕ∞) ≤ (tFlip.mono hA hB).leafCount := by
-      rw [← relFusionLeafSize_or_eq hn]; exact relFusionLeafSize_le (tFlip.mono hA hB)
-    simpa only [RelFusionTree.leafCount_mono, tFlip,
-      (RelFusionTree.measures_mapSides _ _ _ _).right.left, RelFusionTree.leafCount_swap] using hle
+    have hle : (n : ℕ∞) ≤ (t.dualExceedsAt hA hB).leafCount := by
+      rw [← relFusionLeafSize_or_eq hn]
+      exact relFusionLeafSize_le (t.dualExceedsAt hA hB)
+    simpa only [(t.measures_dualExceedsAt hA hB).right.left] using hle
 
 /-- Exact tree-like fusion depth of `AND_n` is `Nat.clog 2 n` (for `n ≥ 1`). -/
 theorem relFusionDepth_and_eq_clog {n : ℕ} (hn : 1 ≤ n) :
@@ -1024,14 +1057,9 @@ theorem relFusionDepth_and_eq_clog {n : ℕ} (hn : 1 ≤ n) :
       {x : BitString n | ∀ i, x i = true} {y : BitString n | ∃ i, y i = false} =
       (Nat.clog 2 n : ℕ∞) := by
   refine le_antisymm ?_ ?_
-  · obtain ⟨t, _, hd, _, _⟩ := exists_balancedAndTree hn
+  · obtain ⟨t, -, hd, -, -⟩ := exists_balancedAndTree hn
     exact (relFusionDepth_le t).trans_eq (by exact_mod_cast hd)
-  · rw [le_relFusionDepth_iff]
-    intro t
-    have hleaf : (n : ℕ∞) ≤ t.leafCount := by
-      rw [← relFusionLeafSize_and_eq hn]; exact relFusionLeafSize_le t
-    exact_mod_cast (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-      ((Nat.cast_le.mp hleaf).trans t.leafCount_le_two_pow_depth)
+  · exact clog_le_relFusionDepth_of_le_leafSize (relFusionLeafSize_and_eq hn).ge
 
 end OrBarrier
 
@@ -1087,6 +1115,27 @@ theorem Semifilter.exists_nonempty_support_of_isGrill {U : Type u} [Finite U]
     exact ⟨fun ⟨u, hu, hFu⟩ => ⟨u, Set.mem_toFinset.mp hu, hFu⟩,
       fun ⟨u, hus, hFu⟩ => ⟨u, Set.mem_toFinset.mpr hus, hFu⟩⟩
 
+/-- On the support `Y` of a finite grill `F`, any Boolean predicate whose `(b, !b)` partition
+fibers cannot both be accepted by `F` is constant on `Y`. -/
+private theorem Semifilter.IsGrill.eq_on_support_of_preserves_partition {U : Type*}
+    {F : Semifilter U} {Y : Set U} (hY : ∀ s : Set U, F s ↔ (s ∩ Y).Nonempty)
+    (p : U → Bool) (b : Bool)
+    (hpres : F {u | p u = b} → F {u | p u = !b} → F ({u | p u = b} ∩ {u | p u = !b}))
+    {y₁ y₂ : U} (hy₁ : y₁ ∈ Y) (hy₂ : y₂ ∈ Y) : p y₁ = p y₂ := by
+  by_contra hne
+  have hmem : ∀ c : Bool, F {u | p u = c} := fun c => (hY _).mpr <| by
+    by_cases hc : p y₁ = c
+    · exact ⟨y₁, hc, hy₁⟩
+    · refine ⟨y₂, ?_, hy₂⟩
+      cases h₁ : p y₁ <;> cases h₂ : p y₂ <;> cases c <;> simp_all
+  have hempty : ({u | p u = b} ∩ {u | p u = !b}) = ∅ := by
+    ext u
+    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and]
+    intro h1 h2
+    rw [h1] at h2
+    cases b <;> cases h2
+  exact F.not_apply_empty (hempty ▸ hpres (hmem b) (hmem !b))
+
 /-- **General universal linear grill ceiling:** for any target set and separating source family on
 `BitString n`, restricting `PairCover` witnesses to grills collapses `pairCoverComplexity` to at
 most `n`. -/
@@ -1101,32 +1150,9 @@ theorem pairCoverComplexity_isGrill_le_of_sep {n k : ℕ} {target : Set (BitStri
         obtain ⟨Y, ⟨y₁, hy₁⟩, hY⟩ :=
           Semifilter.exists_nonempty_support_of_isGrill w.admissible_filter
         have huniq : ∀ y₂ ∈ Y, y₂ = y₁ := fun y₂ hy₂ => by
-          by_contra hne
-          have hbit : ∃ i : Fin n, y₂.val i ≠ y₁.val i := by
-            by_contra hall; push Not at hall; exact hne (Subtype.ext (funext hall))
-          obtain ⟨i, hi⟩ := hbit
-          have hpres := hp _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
-          have hmemT : w.filter {y : ↥(targetᶜ) | y.val i = true} := by
-            rw [hY]
-            cases h2 : y₂.val i
-            · cases h1 : y₁.val i
-              · exact (hi (h2.trans h1.symm)).elim
-              · exact ⟨y₁, h1, hy₁⟩
-            · exact ⟨y₂, h2, hy₂⟩
-          have hmemF : w.filter {y : ↥(targetᶜ) | y.val i = false} := by
-            rw [hY]
-            cases h2 : y₂.val i
-            · exact ⟨y₂, h2, hy₂⟩
-            · cases h1 : y₁.val i
-              · exact ⟨y₁, h1, hy₁⟩
-              · exact (hi (h2.trans h1.symm)).elim
-          have hempty : ({y : ↥(targetᶜ) | y.val i = true} ∩
-              {y : ↥(targetᶜ) | y.val i = false}) = ∅ := by
-            ext y
-            simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false,
-              not_and]
-            exact fun ht hf => Bool.noConfusion (ht.symm.trans hf)
-          exact w.filter.not_apply_empty (hempty ▸ hpres hmemT hmemF)
+          refine Subtype.ext (funext fun i => ?_)
+          exact Semifilter.IsGrill.eq_on_support_of_preserves_partition hY
+            (fun y => y.val i) true (hp _ (List.mem_ofFn.mpr ⟨i, rfl⟩)) hy₂ hy₁
         obtain ⟨j, hxj, hyj⟩ := hsep w.point.val w.point.property y₁.val y₁.property
         obtain ⟨y₂, hy₂in, hy₂Y⟩ := (hY _).mp (w.above j hxj)
         rw [huniq y₂ hy₂Y] at hy₂in
@@ -1139,9 +1165,7 @@ theorem pairCoverComplexity_isGrill_le_literals {n : ℕ} (f : BooleanFunction n
     pairCoverComplexity {x | f x = true}
       (fun i => {x | Boolean.AltFormula.literals x i = true}) Semifilter.IsGrill ≤ (n : ℕ∞) := by
   refine pairCoverComplexity_isGrill_le_of_sep fun x hx y hy => ?_
-  have hbit : ∃ j : Fin n, x j ≠ y j := by
-    by_contra hall; push Not at hall; exact hy (funext hall ▸ hx)
-  obtain ⟨j, hj⟩ := hbit
+  obtain ⟨j, hj⟩ := Classical.not_forall.mp fun hall => hy ((funext hall : x = y) ▸ hx)
   cases hxj : x j
   · have hyj : y j = true := by
       cases hy_val : y j
@@ -1167,12 +1191,10 @@ theorem pairCoverComplexity_isGrill_le_monotone {n : ℕ} {f : BooleanFunction n
     pairCoverComplexity {x | f x = true} (fun i => {x | x i = true}) Semifilter.IsGrill ≤
       (n : ℕ∞) := by
   refine pairCoverComplexity_isGrill_le_of_sep fun x hx y hy => ?_
-  have hex : ∃ i : Fin n, ¬ x i ≤ y i := by
-    by_contra hall; push Not at hall
+  obtain ⟨i, hi⟩ := Classical.not_forall.mp fun hall => by
     have hfy : f x ≤ f y := hf hall
     rw [show f x = true from hx] at hfy
     exact hy (Bool.eq_true_of_true_le hfy)
-  obtain ⟨i, hi⟩ := hex
   cases hxi : x i
   · exact (hi (by simp only [hxi, Bool.false_le])).elim
   · cases hyi : y i
@@ -1210,10 +1232,12 @@ private theorem listReach_cons_elim {α : Type*} (E : List (α × α)) (a b u v 
     have hcase : (w = a ∧ v = b) ∨ (w = b ∧ v = a) ∨ listAdj E w v := by
       rcases hstep with hmem | hmem
       · rcases List.mem_cons.mp hmem with heq | hE
-        · cases heq; exact Or.inl ⟨rfl, rfl⟩
+        · cases heq
+          exact Or.inl ⟨rfl, rfl⟩
         · exact Or.inr (Or.inr (Or.inl hE))
       · rcases List.mem_cons.mp hmem with heq | hE
-        · cases heq; exact Or.inr (Or.inl ⟨rfl, rfl⟩)
+        · cases heq
+          exact Or.inr (Or.inl ⟨rfl, rfl⟩)
         · exact Or.inr (Or.inr (Or.inr hE))
     rcases hcase with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hE
     · exact Or.inr ⟨ih.elim Or.inl And.left, Or.inr .refl⟩
@@ -1274,7 +1298,8 @@ private theorem card_le_card_quotient_add_length {n : ℕ} (E : List (Fin n × F
 private theorem pred_le_length_of_forall_listReach {n : ℕ} (E : List (Fin n × Fin n))
     (hconn : ∀ i j : Fin n, listReach E i j) : n - 1 ≤ E.length := by
   by_cases hn : n = 0
-  · subst hn; exact Nat.zero_le _
+  · subst hn
+    exact Nat.zero_le _
   · have hsub : Subsingleton (Quotient (listReachSetoid E)) :=
       ⟨fun x y => Quotient.inductionOn₂ x y fun i j => Quotient.sound (hconn i j)⟩
     have hne : Nonempty (Quotient (listReachSetoid E)) :=
@@ -1307,11 +1332,8 @@ theorem pairCoverComplexity_and_eq {n : ℕ} :
     · have hpos : 1 ≤ n := Nat.pos_of_ne_zero hn
       obtain ⟨t0, _, _, _, hrs⟩ := exists_balancedAndTree hpos
       have hcompl : targetᶜ ⊆ {y : BitString n | ∃ i, y i = false} := fun y hy => by
-        have hex : ∃ i : Fin n, y i ≠ true := by by_contra hall; push Not at hall; exact hy hall
-        obtain ⟨i, hi⟩ := hex
-        cases hyi : y i
-        · exact ⟨i, hyi⟩
-        · exact (hi hyi).elim
+        obtain ⟨i, hi⟩ := Classical.not_forall.mp hy
+        exact ⟨i, Bool.eq_false_iff.mpr hi⟩
       have hR : ∀ x y (i : Fin n),
           Communication.ExceedsAt x y i → x ∈ input i ∧ y ∉ input i := fun _ _ _ ⟨hx, hy⟩ =>
         ⟨hx, by simp only [input, Set.mem_ofPred_eq, hy, Bool.false_eq_true, not_false_eq_true]⟩
@@ -1345,15 +1367,17 @@ theorem pairCoverComplexity_and_eq {n : ℕ} :
         rw [hEq i hi, hEq j hj]
       · exact fun _ _ hST hPS i hi j hj => hPS i (fun h => hi (hST h)) j (fun h => hj (hST h))
       · intro p hp hP₁ hP₂ i hi j hj
-        have hmem_inter : ∀ r ∈ M (p.fst ∩ p.snd), r ∈ M p.fst ∨ r ∈ M p.snd := fun r hr => by
-          by_contra hboth; push Not at hboth
-          exact hr ⟨by simpa only [M, Set.mem_ofPred_eq, not_not] using hboth.left,
-            by simpa only [M, Set.mem_ofPred_eq, not_not] using hboth.right⟩
+        have hmem_inter : ∀ r ∈ M (p.fst ∩ p.snd), r ∈ M p.fst ∨ r ∈ M p.snd := fun r hr =>
+          by_contra fun hboth =>
+            hr ⟨not_not.mp (not_or.mp hboth).1, not_not.mp (not_or.mp hboth).2⟩
         have hbridge : ∀ {x y : Fin n}, x ∈ M p.fst → y ∈ M p.snd → listReach E x y := by
           intro x y hx hy
           have hne : (M p.fst).Nonempty ∧ (M p.snd).Nonempty := ⟨⟨x, hx⟩, ⟨y, hy⟩⟩
           have hedge : (hne.left.some, hne.right.some) ∈ E :=
-            List.mem_filterMap.mpr ⟨p, hp, by dsimp only [edgeOf]; split_ifs; rfl⟩
+            List.mem_filterMap.mpr ⟨p, hp, by
+              dsimp only [edgeOf]
+              split_ifs
+              rfl⟩
           exact (hP₁ x hx _ hne.left.some_mem).trans
             (.head (Or.inl hedge) (hP₂ _ hne.right.some_mem y hy))
         rcases hmem_inter i hi with hi1 | hi2 <;> rcases hmem_inter j hj with hj1 | hj2
@@ -1374,12 +1398,8 @@ theorem pairCoverComplexity_and_isGrill_le_clog {n : ℕ} :
   let target : Set (BitString n) := {x : BitString n | ∀ i, x i = true}
   let input : Fin n → Set (BitString n) := fun i => {x : BitString n | x i = true}
   have hex_zero : ∀ y : ↥(targetᶜ), ∃ i : Fin n, y.val i = false := fun y => by
-    have hnot : ∃ i : Fin n, y.val i ≠ true := by
-      by_contra hall; push Not at hall; exact y.property hall
-    obtain ⟨i, hi⟩ := hnot
-    cases hyi : y.val i
-    · exact ⟨i, hyi⟩
-    · exact (hi hyi).elim
+    obtain ⟨i, hi⟩ := Classical.not_forall.mp y.property
+    exact ⟨i, Bool.eq_false_iff.mpr hi⟩
   let zeroIdx (y : ↥(targetᶜ)) : Fin n := (hex_zero y).choose
   have hzeroIdx : ∀ y : ↥(targetᶜ), y.val (zeroIdx y) = false :=
     fun y => (hex_zero y).choose_spec
@@ -1396,36 +1416,17 @@ theorem pairCoverComplexity_and_isGrill_le_clog {n : ℕ} :
           apply Nat.eq_of_testBit_eq
           intro b
           by_cases hb : b < k
-          · have hpres := hp _ (List.mem_ofFn.mpr ⟨⟨b, hb⟩, rfl⟩)
-            by_contra hne
-            have hF : w.filter {z : ↥(targetᶜ) | (zeroIdx z).val.testBit b = false} := by
-              rw [hY]
-              cases hyb : (zeroIdx y).val.testBit b
-              · exact ⟨y, hyb, hy⟩
-              · cases hy0b : (zeroIdx y₀).val.testBit b
-                · exact ⟨y₀, hy0b, hy₀⟩
-                · exact (hne (hyb.trans hy0b.symm)).elim
-            have hT : w.filter {z : ↥(targetᶜ) | (zeroIdx z).val.testBit b = true} := by
-              rw [hY]
-              cases hyb : (zeroIdx y).val.testBit b
-              · cases hy0b : (zeroIdx y₀).val.testBit b
-                · exact (hne (hyb.trans hy0b.symm)).elim
-                · exact ⟨y₀, hy0b, hy₀⟩
-              · exact ⟨y, hyb, hy⟩
-            have hempty : ({z : ↥(targetᶜ) | (zeroIdx z).val.testBit b = false} ∩
-                {z : ↥(targetᶜ) | (zeroIdx z).val.testBit b = true}) = ∅ := by
-              ext z
-              simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false,
-                not_and]
-              exact fun hf ht => Bool.noConfusion (hf.symm.trans ht)
-            exact w.filter.not_apply_empty (hempty ▸ hpres hF hT)
+          · exact Semifilter.IsGrill.eq_on_support_of_preserves_partition hY
+              (fun z => (zeroIdx z).val.testBit b) false
+              (hp _ (List.mem_ofFn.mpr ⟨⟨b, hb⟩, rfl⟩)) hy hy₀
           · have hlt : ∀ z : ↥(targetᶜ), (zeroIdx z).val < 2 ^ b := fun z =>
               (zeroIdx z).isLt.trans_le ((Nat.le_pow_clog Nat.one_lt_two n).trans
                 (Nat.pow_le_pow_right Nat.zero_lt_two (by omega)))
             rw [Nat.testBit_lt_two_pow (hlt y), Nat.testBit_lt_two_pow (hlt y₀)]
         obtain ⟨y, hy_in, hy_Y⟩ := (hY _).mp (w.above (zeroIdx y₀) (w.point.property _))
         have hfalse : y.val (zeroIdx y₀) = false := by
-          rw [← hconst y hy_Y]; exact hzeroIdx y
+          rw [← hconst y hy_Y]
+          exact hzeroIdx y
         exact Bool.noConfusion (hy_in.symm.trans hfalse) }
   exact (pairCoverComplexity_le c).trans_eq (by simp only [c, List.length_ofFn, k])
 

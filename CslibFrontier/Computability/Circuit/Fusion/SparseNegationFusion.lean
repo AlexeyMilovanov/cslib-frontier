@@ -136,24 +136,13 @@ private theorem depth_fixNotLine_le {n g : ℕ} (b : Bool) (line : Line Boolean.
   have hpos := line.depth_pos d₂
   rcases line with ⟨op, wires⟩
   cases op with
-  | const c =>
-    change (Line.mk (σ := Monotone.signature) (.const c) Fin.elim0).depth d₁ ≤ _
-    simp only [Line.depth, Fin.foldl_zero]
+  | const _ | not =>
+    simp only [fixNotLine, Line.depth, Fin.foldl_zero]
     omega
-  | not =>
-    change (Line.mk (σ := Monotone.signature) (.const b) Fin.elim0).depth d₁ ≤ _
-    simp only [Line.depth, Fin.foldl_zero]
-    omega
-  | and =>
-    let l : Line Boolean.signature n g := ⟨.and, wires⟩
-    change l.depth d₁ ≤ l.depth d₂
+  | and | or =>
+    change (Line.mk _ wires).depth d₁ ≤ (Line.mk _ wires).depth d₂
     rw [← Line.depthWith_one, ← Line.depthWith_one]
-    exact l.depthWith_mono (fun _ => le_rfl) hd
-  | or =>
-    let l : Line Boolean.signature n g := ⟨.or, wires⟩
-    change l.depth d₁ ≤ l.depth d₂
-    rw [← Line.depthWith_one, ← Line.depthWith_one]
-    exact l.depthWith_mono (fun _ => le_rfl) hd
+    exact Line.depthWith_mono (fun _ => le_rfl) hd ⟨_, wires⟩
 
 private def fixShallowNot {n : ℕ} (D : ℕ) :
     {g : ℕ} → (p : Program Boolean.signature n g) → BitString (shallowNotCount D p) →
@@ -165,7 +154,9 @@ private def fixShallowNot {n : ℕ} (D : ℕ) :
       omega⟩)
     let b :=
       if h : isShallowNot D p line then
-        α ⟨shallowNotCount D p, by simp only [shallowNotCount, h, ↓reduceIte]; omega⟩
+        α ⟨shallowNotCount D p, by
+          simp only [shallowNotCount, h, ↓reduceIte]
+          omega⟩
       else false
     p'.gate (fixNotLine b line)
 
@@ -248,7 +239,9 @@ private theorem trace_fixShallowNot_eq {n : ℕ} (D : ℕ) (z : BitString n) :
             (Nat.le_of_lt ((line.wireDepth_lt_depth p.wireDepths a).trans_le hd))
         let b :=
           if h : isShallowNot D p line then
-            α ⟨shallowNotCount D p, by simp only [shallowNotCount, h, ↓reduceIte]; omega⟩
+            α ⟨shallowNotCount D p, by
+              simp only [shallowNotCount, h, ↓reduceIte]
+              omega⟩
           else false
         have hlhs : (fixShallowNot D (p.gate line) α).trace Monotone.interpretation z
             (.gate (Fin.last g)) = (fixNotLine b line).eval Monotone.interpretation z
@@ -310,7 +303,9 @@ private def shallowNotInput {n : ℕ} (D : ℕ) :
     if hr : r.val < shallowNotCount D p then
       (shallowNotInput D p ⟨r.val, hr⟩).castSucc
     else
-      (line.wires ⟨0, by rw [(isShallowNot_of_not_lt hr).1]; decide⟩).castSucc
+      (line.wires ⟨0, by
+        rw [(isShallowNot_of_not_lt hr).1]
+        decide⟩).castSucc
 
 private theorem wireDepths_shallowNotInput_le {n : ℕ} (D : ℕ) :
     ∀ {g : ℕ} (p : Program Boolean.signature n g) (r : Fin (shallowNotCount D p)),
@@ -347,13 +342,16 @@ private theorem trace_shallowNotInput_eq_not {n : ℕ} (D : ℕ) (z : BitString 
         simp only [shallowNotCount, hs, ↓reduceIte] at hlt
         omega
       have hall : (fun j : Fin (shallowNotCount D p) => α ⟨j.val, by
-          simp only [shallowNotCount]; omega⟩) = shallowNotTrace D z p := by
+          simp only [shallowNotCount]
+          omega⟩) = shallowNotTrace D z p := by
         funext j
         have hj := hpref ⟨j.val, by omega⟩
         simpa only [shallowNotTrace, j.isLt, ↓reduceDIte] using hj
       simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot]
       rw [Program.trace_gate_castSucc]
-      have hd_in : p.wireDepths (line.wires ⟨0, by rw [hs.1]; decide⟩) ≤ D :=
+      have hd_in : p.wireDepths (line.wires ⟨0, by
+          rw [hs.1]
+          decide⟩) ≤ D :=
         Nat.le_of_lt ((line.wireDepth_lt_depth p.wireDepths _).trans_le hs.2)
       rw [trace_fixShallowNot_eq D z p _ hall _ hd_in]
       rcases line with ⟨op, wires⟩
@@ -498,17 +496,22 @@ theorem exists_monotone_boundary_cover_of_notCount {n : ℕ} (c : Circuit Boolea
     have hvals : (!shallowNotTrace D x p r) = true ∧ (!shallowNotTrace D y p r) = false := by
       revert hrne hmono_xy
       cases shallowNotTrace D x p r <;> cases shallowNotTrace D y p r <;> decide
-    exact ⟨s, by dsimp only [s]; omega,
+    exact ⟨s, by
+        dsimp only [s]
+        omega,
       by rw [hMs, heval_x, hvals.1], by rw [hMs, heval_y, hvals.2]⟩
   have hout_depth : p.wireDepths (c.outputs 0) ≤ D := c.outputDepths_le_depth 0
   refine ⟨M, fun s => ?_, fun x y hyx hx hy => ?_, fun x y hyx hx hy => ?_⟩
   · dsimp only [M]
     by_cases hs : s.val < 2 ^ m - 1
-    · rw [dite_eq_left hs]; exact hdrop_ok _ _
+    · rw [dite_eq_left hs]
+      exact hdrop_ok _ _
     · rw [dite_eq_right hs]
       by_cases hs2 : 2 ^ t - 1 ≤ s.val ∧ s.val - (2 ^ t - 1) < 2 ^ m
-      · rw [dite_eq_left hs2]; exact hfull_ok _
-      · rw [dite_eq_right hs2]; exact hfull_ok _
+      · rw [dite_eq_left hs2]
+        exact hfull_ok _
+      · rw [dite_eq_right hs2]
+        exact hfull_ok _
   · by_cases htr : shallowNotTrace D x p = shallowNotTrace D y p
     · let α := shallowNotTrace D x p
       let code : Fin (2 ^ m) := BitString.equivFin m α
@@ -519,7 +522,7 @@ theorem exists_monotone_boundary_cover_of_notCount {n : ℕ} (c : Circuit Boolea
       have hs2 : 2 ^ t - 1 ≤ sv ∧ sv - (2 ^ t - 1) < 2 ^ m := by omega
       have hMs : M s = fullCirc α := by
         have hfin : (⟨sv - (2 ^ t - 1), hs2.2⟩ : Fin (2 ^ m)) = code :=
-          Fin.ext (by dsimp only [sv]; omega)
+          Fin.ext (Nat.add_sub_cancel_left _ _)
         dsimp only [M, s]
         simp only [hnot1, hs2, and_self, ↓reduceDIte, hfin]
         exact congrArg fullCirc ((BitString.equivFin m).symm_apply_apply α)
@@ -769,7 +772,7 @@ private theorem andCost_fusedCircuit_le {N w : ℕ} (negVar : Fin w → Fin N)
   refine (andCost_orFamily_le (2 ^ w - 1) _ fun s => ?_).trans_eq
     (congrArg (· * c.program.cost Monotone.andCost) hm1)
   exact (andCost_specCircuit negVar ((BitString.equivFin w).symm
-    ⟨s.val, by have := s.isLt; omega⟩) c).le
+    ⟨s.val, s.isLt.trans_eq hm1⟩) c).le
 
 /-- **Shared-bottom-negation Wigderson fusion and monotone Karchmer–Wigderson compiler**
 ([GuoMalkinOliveiraRosen2015]; compare [KorothSarma2017]). Given a monotone circuit `c` of `AND`
@@ -811,7 +814,7 @@ theorem sparseNeg_pairCover_and_kwDepth_le {N w : ℕ} (negVar : Fin w → Fin N
       ecomplexityFrom_le_of_computesFrom M hM_comp
     exact (h1.trans h2).trans (Nat.cast_le.mpr hM_cost)
   refine ⟨⟨M, hM_comp, hM_cost⟩, hpc, fun hN => ?_⟩
-  have hNw : NeZero (N + w) := ⟨by have := hN.out; omega⟩
+  have hNw : NeZero (N + w) := ⟨Nat.ne_of_gt (Nat.add_pos_left hN.pos w)⟩
   let Fc : Formula Monotone.signature (N + w) := c.toFormula 0
   let baseP : KWProtocol (Fin (N + w)) := Fc.monotoneKWProtocol
   have hcost_le : ∀ op : Monotone.Op, Monotone.binaryCost op ≤ 1 := fun op => by
@@ -879,7 +882,7 @@ private theorem size_fusedCircuit_le {N w : ℕ} (negVar : Fin w → Fin N)
     (fusedCircuit negVar c).size ≤ 2 ^ w * (c.size + 3) := by
   have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
   have hfam : (fusedCircuit negVar c).size ≤ (2 ^ w - 1 + 1) * (c.size + 2) + (2 ^ w - 1) :=
-    size_orFamily_le (2 ^ w - 1) _ fun _ => by change 2 + c.size ≤ c.size + 2; omega
+    size_orFamily_le (2 ^ w - 1) _ fun _ => (add_comm 2 c.size).le
   have hm1 : 2 ^ w - 1 + 1 = 2 ^ w := by omega
   rw [hm1] at hfam
   have hmul : 2 ^ w * (c.size + 3) = 2 ^ w * (c.size + 2) + 2 ^ w := by
