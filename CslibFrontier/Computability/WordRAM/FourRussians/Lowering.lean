@@ -38,6 +38,9 @@ compiling mixed compatible and friendly bit operations into bounded lookup table
 * `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering`,
   `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering_widthOne`: lowers mixed op families to
   table lookups plus width-independent code.
+* `Cslib.WordRAM.FourRussians.two_pow_logWidth_rpow_le`,
+  `Cslib.WordRAM.FourRussians.bound_of_logWidth`: subpolynomial table-size and
+  build-time bounds under `L ≤ logWidth Cw M`.
 -/
 
 public section
@@ -1680,6 +1683,51 @@ theorem MixedOpFamily.exists_lowering_widthOne (F : MixedOpFamily) (S : StorageB
   obtain ⟨L, ha⟩ := F.exists_lowering_aux S hε (fun _ => 1) qF opsF hopsF
     (fun j r hr => by simpa [Nat.one_mul] using hstepF j r hr)
   exact ⟨L, ha.trans haOne⟩
+
+/-- Bound `1 + 2 ^ ((min δ 1 / max Cw 1) * L)` by `3 * (max M 1) ^ δ` when `L ≤ logWidth Cw M`. -/
+theorem two_pow_logWidth_rpow_le {L Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
+    (hL : L ≤ logWidth Cw M) :
+    (1 : ℝ) + (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (L : ℝ)) ≤
+      3 * (max M 1 : ℝ) ^ δ := by
+  let δ' := min δ 1
+  let Cw' := max Cw 1
+  have hCw' : (0 : ℝ) < (Cw' : ℝ) := by exact_mod_cast (by omega : 0 < Cw')
+  have hδ'0 : 0 < δ' := lt_min hδ zero_lt_one
+  have hM1 : (1 : ℝ) ≤ (max M 1 : ℝ) := by exact_mod_cast (by omega : 1 ≤ max M 1)
+  have hLw_log : (L : ℝ) ≤ (Cw' : ℝ) * ((Nat.log 2 M + 1 : ℕ) : ℝ) := by
+    exact_mod_cast hL.trans (Nat.mul_le_mul_right _ (le_max_left _ _))
+  have hexp : (δ' / (Cw' : ℝ)) * (L : ℝ) ≤ δ' * ((Nat.log 2 M + 1 : ℕ) : ℝ) :=
+    (mul_le_mul_of_nonneg_left hLw_log (by positivity)).trans_eq (by field_simp)
+  have hlogM : (2 : ℝ) ^ (Nat.log 2 M + 1 : ℕ) ≤ 2 * (max M 1 : ℝ) := by
+    exact_mod_cast (show 2 ^ (Nat.log 2 M + 1) ≤ 2 * max M 1 by
+      rcases Nat.eq_zero_or_pos M with rfl | hM
+      · decide
+      · rw [pow_succ']
+        exact Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hM.ne').trans (le_max_left _ _)))
+  have hpow2 : (2 : ℝ) ^ ((δ' / (Cw' : ℝ)) * (L : ℝ)) ≤ 2 * (max M 1 : ℝ) ^ δ := by
+    calc (2 : ℝ) ^ ((δ' / (Cw' : ℝ)) * (L : ℝ))
+        ≤ (2 : ℝ) ^ (δ' * ((Nat.log 2 M + 1 : ℕ) : ℝ)) :=
+          Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
+      _ = ((2 : ℝ) ^ (Nat.log 2 M + 1 : ℕ)) ^ δ' := by
+          rw [← Real.rpow_natCast (2 : ℝ), ← Real.rpow_mul (by norm_num), mul_comm]
+      _ ≤ (2 * (max M 1 : ℝ)) ^ δ' := Real.rpow_le_rpow (by positivity) hlogM hδ'0.le
+      _ = (2 : ℝ) ^ δ' * (max M 1 : ℝ) ^ δ' := Real.mul_rpow (by positivity) (by positivity)
+      _ ≤ 2 * (max M 1 : ℝ) ^ δ := mul_le_mul
+          (by simpa only [Real.rpow_one] using
+            Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (min_le_right δ 1))
+          (Real.rpow_le_rpow_of_exponent_le hM1 (min_le_left δ 1)) (by positivity) (by norm_num)
+  have h1le : (1 : ℝ) ≤ (max M 1 : ℝ) ^ δ := Real.one_le_rpow hM1 hδ.le
+  linarith
+
+/-- Multiply `two_pow_logWidth_rpow_le` by a natural factor `C₀`. -/
+theorem bound_of_logWidth {C₀ L Cw M x : ℕ} {δ : ℝ} (hδ : 0 < δ)
+    (hL : L ≤ logWidth Cw M)
+    (hx : (x : ℝ) ≤ (C₀ : ℝ) * (1 + (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (L : ℝ)))) :
+    (x : ℝ) ≤ ((3 * C₀ : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ :=
+  (hx.trans (mul_le_mul_of_nonneg_left (two_pow_logWidth_rpow_le hδ hL) (by positivity))).trans_eq
+    (by
+      simp only [Nat.cast_mul, Nat.cast_ofNat]
+      ring)
 
 end Cslib.WordRAM.FourRussians
 

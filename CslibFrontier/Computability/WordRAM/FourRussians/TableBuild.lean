@@ -1024,4 +1024,12 @@ theorem bank_rep_preserves_outside {qTab : ℕ} {B : BankSpec qTab} {tabBase w L
   simpa only [BankSpec.bank, TableBank.Rep, StorageBackend.wordAligned_read, hm] using
     hrep t k arg hk
 
+/-- Scratch capacity bound implied by `Fits w (B.scrWords Lc Lf)`. -/
+theorem BankSpec.cMax_mul_cap_add_one_lt_of_fits_scr {qTab w : ℕ} (B : BankSpec qTab)
+    {Lc Lf : ℕ} (h : Fits w (B.scrWords Lc Lf)) (t : Fin qTab) :
+    B.cMax * (B.cap Lc Lf t + 1) < w :=
+  (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
+    ((Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
+      (Finset.mem_univ t)).trans_lt h)
+
 end Cslib.WordRAM.FourRussians

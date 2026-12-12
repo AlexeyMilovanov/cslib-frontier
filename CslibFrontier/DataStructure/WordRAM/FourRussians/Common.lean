@@ -45,15 +45,17 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
 
 ## Main results
 
-- `opEval_preserves_inside`, `ExecRandAvoid.toExecRand`, `ExecCodeDistAvoid.toExecCodeDist`,
-  `ExecCodeDistAvoid.of_traceExec`: memory preservation, forgetful projections, and deterministic
-  trace lifting for write-avoiding execution.
-- `bankSpanCode_execWithin`: `bankSpanCode` computes `B.tableWords` and `B.scrWords` in
-  `bankSpanTime qTab` steps without memory writes.
+- `opEval_preserves_inside`, `toBaseCode_not_readsWidth`, `ExecRandAvoid.toExecRand`,
+  `ExecCodeDistAvoid.toExecCodeDist`, `ExecCodeDistAvoid.of_traceExec`: memory preservation,
+  width independence of `toBaseCode`, forgetful projections, and deterministic trace lifting
+  for write-avoiding execution.
+- `bankSpanCode_execWithin`, `bankSpanCode_not_readsWidth`: `bankSpanCode` computes `B.tableWords`
+  and `B.scrWords` in `bankSpanTime qTab` steps without memory writes or width reads.
 - `subAuxRegs_bounded`, `embedData_auxRegs_env`: word-boundedness and bank-environment lookup for
   the canonical auxiliary register vector.
-- `compileMixedSubCode_traceExec`, `compileMixedSubCode_execCodeDistAvoid`: deterministic and
-  distributional lowering for memory-confined capped code.
+- `compileMixedSubCode_traceExec`, `compileMixedSubCode_execCodeDistAvoid`,
+  `compileMixedSubCode_not_readsWidth`: deterministic and distributional lowering (plus width
+  independence) for memory-confined capped code.
 - `initFullWordParamsCode_execWithin`, `wrapAllocSpanBody_execWithin`,
   `wrapInitPrefix_execWithin`: parameter-setup, allocation-span, and prefix-initialization lowering
   lemmas.
@@ -162,6 +164,25 @@ theorem opEval_preserves_inside {lo hi w : ℕ} {o : Op B r} {x y : Data r}
     | const | copy | load | alu => simp only [Op.probes, Probe.writes, Finset.notMem_empty] at hmem
 
 end
+
+/-- Standard-basis `toBaseCode` preserves width-independence of `Code`. -/
+theorem toBaseCode_not_readsWidth {F : MixedOpFamily} {r : ℕ}
+    {c : Code (F.toBasis .standard none none) r} (h : ¬c.ReadsWidth) :
+    ¬(toBaseCode c).ReadsWidth := by
+  induction c with
+  | skip | rand _ _ => exact id
+  | op o =>
+    cases o with
+    | const | copy | load | store => exact id
+    | alu f _ _ =>
+      cases f with
+      | inl val => exact fun h' => h h'
+      | inr _ => exact fun h' => by cases h'
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
+    rintro (h' | h')
+    · exact ih₁ (fun hs => h (Or.inl hs)) h'
+    · exact ih₂ (fun hs => h (Or.inr hs)) h'
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
 /-! ## §2. Mid-Operation Memory-Confinement Inductives -/
 
@@ -299,6 +320,24 @@ def bankSpanCode {qTab r : ℕ} (B : BankSpec qTab)
     (.seq (.op (.const rScrW 0))
       (.seq (.op (.const (scr 2) 1))
         (bankSpanAux B rLc rLf rTabW rScrW scr qTab le_rfl)))
+
+/-- `bankSpanCode` never inspects the machine word width. -/
+theorem bankSpanCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab)
+    (rLc rLf rTabW rScrW : Fin r) (scr : Fin 5 → Fin r) :
+    ¬(bankSpanCode B rLc rLf rTabW rScrW scr).ReadsWidth := by
+  have haux : ∀ m hm, ¬(bankSpanAux B rLc rLf rTabW rScrW scr m hm).ReadsWidth := fun m hm => by
+    induction m with
+    | zero => exact id
+    | succ m ih =>
+      simp only [bankSpanAux, Code.ReadsWidth, bankSpanStep, bankCapCode, not_or]
+      refine ⟨ih _, ?_, by
+        simp only [Op.ReadsWidth, Op.bin, reduceCtorEq, not_false_eq_true, and_self]⟩
+      split_ifs
+      · exact not_false
+      · simp only [Code.ReadsWidth, Op.ReadsWidth, Op.bin, not_or, reduceCtorEq,
+          not_false_eq_true, and_self]
+  simp only [bankSpanCode, Code.ReadsWidth, Op.ReadsWidth, not_or]
+  exact ⟨not_false, not_false, not_false, haux qTab le_rfl⟩
 
 /-- Worst-case instruction count of `bankSpanCode` (`O(qTab)`). -/
 @[expose] def bankSpanTime (qTab : ℕ) : ℕ := 13 * qTab + 3
@@ -627,6 +666,22 @@ def compileMixedSubCode {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ} (hm : nS
     Code .standard (r_ds + subAuxCount qTab mScr) :=
   expandCode (compileMixedSubOp hm emitOp) (Fin.castAdd _) c
 
+/-- `compileMixedSubCode` never inspects the machine word width when `emitOp` and `c` do not. -/
+theorem compileMixedSubCode_not_readsWidth {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ}
+    (hm : nScr ≤ mScr)
+    {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
+      Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}
+    (hnw : ∀ {r'} env i rk rx dst scr, ¬(emitOp (r' := r') env i rk rx dst scr).ReadsWidth)
+    {c : Code (F.toBasis .standard none none) r_ds} (hc : ¬c.ReadsWidth) :
+    ¬(compileMixedSubCode hm emitOp c).ReadsWidth := by
+  refine expandCode_not_readsWidth (fun o ho => ?_) hc
+  cases o with
+  | const | copy | load | store => exact id
+  | alu f _ _ =>
+    cases f with
+    | inl _ => exact ho
+    | inr i => exact not_or.mpr ⟨hnw _ i _ _ _ _, clearRangeCode_not_readsWidth _ _ _⟩
+
 private theorem expand_compileMixedSubOp_cap {F : MixedOpFamily} {r_ds qTab nScr mScr Lc Lf : ℕ}
     (hm : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
@@ -924,13 +979,6 @@ private theorem bankSpan_disjoint {r_ds qTab mScr : ℕ} (hm7 : 7 ≤ mScr) :
   dsimp only [vals] at hv
   exact Fin.ext (by split_ifs at hv <;> omega)
 
-private theorem hcap_of_fits_scr {qTab w : ℕ} (B : BankSpec qTab) {Lc Lf : ℕ}
-    (h : Fits w (B.scrWords Lc Lf)) (t : Fin qTab) :
-    B.cMax * (B.cap Lc Lf t + 1) < w :=
-  (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-    ((Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
-      (Finset.mem_univ t)).trans_lt h)
-
 private theorem wrapBankAllocMid_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
@@ -1074,7 +1122,7 @@ theorem wrapAllocSpanBody_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr 
   have hfit_base : Fits w base := by fits
   obtain ⟨y₄, x₂, hx₂, hx₃, hy₄, _, hy₄m, hy₄b, hy₄f, hy₄p, hS₂, hpres⟩ :=
     wrapBankAllocMid_execWithin (base := base) (x₁ := x₁) B hm7 P hstd hpar_fr hw0
-      (hcap_of_fits_scr B (((le_max_right space0 _).trans
+      (B.cMax_mul_cap_add_one_lt_of_fits_scr (((le_max_right space0 _).trans
         ((Nat.le_add_left _ _).trans (Nat.le_add_left _ base))).trans_lt hfit_sp))
       hfit_b (hx₀.set hfit_base) (Function.update_self _ _ _)
       ((Data.set_regs_of_ne h10 _).trans hLc) ((Data.set_regs_of_ne h11 _).trans hLf)
@@ -1263,7 +1311,7 @@ theorem wrapInitPrefix_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr : �
       (fun k => subScr_ne_left hmB k (P.initParams j))).trans (hPar j)
   obtain ⟨y₄, x₃, hx₃, hx₄, hy₄, hy₄_bd, hy₄m, hy₄b, hy₄f, hy₄p, _, hpres₃⟩ :=
     wrapBankAllocMid_execWithin B hm7 P hstd hpar_fr hw0
-      (hcap_of_fits_scr B (((le_max_right space0 _).trans
+      (B.cMax_mul_cap_add_one_lt_of_fits_scr (((le_max_right space0 _).trans
         ((Nat.le_add_left _ _).trans (Nat.le_add_left _ base))).trans_lt hfit_sp))
       (by fits)
       (hx₂.bounded hx₁) hb₂ hlc₂ hlf₂ hPar₂ hspan

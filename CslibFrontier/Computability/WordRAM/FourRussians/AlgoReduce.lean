@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.Function
-import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
+import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -160,23 +160,6 @@ private theorem execRandBounded_clipMem {B : Basis} {r w M : ℕ} {c : Code B r}
     Cslib.Program.ExecRand.map (I := boundedInstructionSet w M B r)
     (J := boundedInstructionSet w M B r) (op := id) (test := id)
     (state := clipData M) ops clipData_cond h
-
-private noncomputable def mixedBankSpec {F : MixedOpFamily} {S : StorageBackend} {ε : ℝ}
-    (L : MixedLowering F S ε) : BankSpec L.qTab where
-  cMax := L.cMax
-  hc2 := L.two_le_cMax
-  rSplit := L.rSplit
-  w₀ := L.w₀
-  hr1 := L.one_le_rSplit
-  hrw := L.rSplit_lt_w₀
-  isCompat := L.isCompat
-  slack := L.slack
-  hsl := L.slack_lt_w₀
-  subOps := L.subOps
-  nRegs := fun t => (L.subOps_compatible t).2.choose
-  prog := fun t => (L.subOps_compatible t).2.choose_spec.choose
-  hnw := fun t => (L.subOps_compatible t).2.choose_spec.choose_spec.1
-  hrun := fun t k x => (L.subOps_compatible t).2.choose_spec.choose_spec.2 k x
 
 private def mixedEnvReg {r qTab mScr : ℕ} (u : Fin (4 * qTab + 1)) :
     Fin (r + (4 + ((4 * qTab + 1) + mScr))) :=
@@ -620,120 +603,6 @@ private theorem mixedPrefix_execBounded {qTab r : ℕ} (B : BankSpec qTab) (mScr
 
 
 /-! ## §2. Core `n`-Free Reductions -/
-
-private theorem sum_pow_sum_le {F : MixedOpFamily} {ε : ℝ}
-    (L : MixedLowering F StorageBackend.wordAligned ε) {C : ℕ}
-    (hsum : ∀ Lc Lf, ((∑ t : Fin L.qTab,
-        2 ^ (L.subCap Lc Lf t + 1) * 2 ^ (L.cMax * (L.subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-      (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) (Lc Lf : ℕ) :
-    let B := mixedBankSpec L
-    let Ssum := ∑ t : Fin L.qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1))
-    B.extraWords Lc Lf ≤ 2 * Ssum ∧
-      (1 : ℝ) ≤ (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) ∧
-      (Ssum : ℝ) ≤ (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
-  intro B Ssum
-  have htab : B.tableWords Lc Lf ≤ Ssum :=
-    Finset.sum_le_sum fun t _ => Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-  have hscr : B.scrWords Lc Lf ≤ Ssum :=
-    Finset.sup_le fun t _ => by
-      have hle : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) ≤
-          2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1)) :=
-        Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
-      exact hle.trans (Finset.single_le_sum (f := fun s : Fin L.qTab =>
-        2 ^ (B.cap Lc Lf s + 1) * 2 ^ (L.cMax * (B.cap Lc Lf s + 1))) (fun _ _ => Nat.zero_le _)
-        (Finset.mem_univ t))
-  have hext : B.extraWords Lc Lf ≤ 2 * Ssum := by
-    dsimp only [BankSpec.extraWords]
-    omega
-  have h1le : (1 : ℝ) ≤ (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) := by
-    have ha : (1 : ℝ) ≤ (2 : ℝ) ^ ((L.cMax + 1) * Lc) := one_le_pow₀ (by norm_num)
-    have hb : (0 : ℝ) ≤ (2 : ℝ) ^ (ε * Lf) := by positivity
-    linarith
-  have hS : (Ssum : ℝ) ≤ (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
-    have hcap_eq : (fun t => B.cap Lc Lf t) = L.subCap Lc Lf :=
-      funext fun t => (L.subCap_eq Lc Lf t).symm
-    simpa only [Ssum, hcap_eq] using hsum Lc Lf
-  exact ⟨hext, h1le, hS⟩
-
-private theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
-    (L : MixedLowering F StorageBackend.wordAligned ε) {C : ℕ}
-    (hsum : ∀ Lc Lf, ((∑ t : Fin L.qTab,
-        2 ^ (L.subCap Lc Lf t + 1) * 2 ^ (L.cMax * (L.subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-      (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)))
-    (mScr : ℕ) :
-    let B := mixedBankSpec L
-    let Ctot := 2 * C + B.buildCostConst * (C + 1) + mScr
-    ∀ Lc Lf,
-      ((B.extraWords Lc Lf : ℕ) : ℝ) ≤
-        (Ctot : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) ∧
-      ((B.buildTime Lc Lf + mScr : ℕ) : ℝ) ≤
-        (Ctot : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
-  intro B Ctot Lc Lf
-  let X : ℝ := (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)
-  obtain ⟨hext, h1le, hS⟩ := sum_pow_sum_le L hsum Lc Lf
-  let Ssum := ∑ t : Fin L.qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1))
-  constructor
-  · calc ((B.extraWords Lc Lf : ℕ) : ℝ) ≤ 2 * (Ssum : ℝ) := by exact_mod_cast hext
-      _ ≤ 2 * ((C : ℝ) * X) := mul_le_mul_of_nonneg_left hS (by norm_num)
-      _ ≤ (Ctot : ℝ) * X := by
-          rw [← mul_assoc]
-          refine mul_le_mul_of_nonneg_right ?_ (by linarith [h1le])
-          exact_mod_cast (show 2 * C ≤ Ctot by
-            dsimp only [Ctot]
-            omega)
-  · have hbt : B.buildTime Lc Lf + mScr = B.buildCostConst * Ssum + (B.buildCostConst + mScr) := by
-      dsimp only [BankSpec.buildTime, B, mixedBankSpec]
-      exact Nat.add_assoc _ _ _
-    calc ((B.buildTime Lc Lf + mScr : ℕ) : ℝ) =
-          (B.buildCostConst : ℝ) * (Ssum : ℝ) + ((B.buildCostConst + mScr : ℕ) : ℝ) := by
-          rw [hbt]
-          push_cast
-          ring
-      _ ≤ (B.buildCostConst : ℝ) * ((C : ℝ) * X) + ((B.buildCostConst + mScr : ℕ) : ℝ) * X := by
-          gcongr
-          simpa only [Nat.cast_add, mul_one] using mul_le_mul_of_nonneg_left h1le
-            (by positivity : (0 : ℝ) ≤ B.buildCostConst + mScr)
-      _ = ((B.buildCostConst * C + (B.buildCostConst + mScr) : ℕ) : ℝ) * X := by
-          push_cast
-          ring
-      _ ≤ (Ctot : ℝ) * X := by
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          have hdist : B.buildCostConst * (C + 1) = B.buildCostConst * C + B.buildCostConst := by
-            ring
-          exact_mod_cast (show B.buildCostConst * C + (B.buildCostConst + mScr) ≤ Ctot by
-            dsimp only [Ctot]
-            omega)
-
-private noncomputable def mixedWMin {F : MixedOpFamily} {S : StorageBackend} {ε : ℝ}
-    (L : MixedLowering F S ε) : ℕ :=
-  max (max (mixedBankSpec L).w₀ (L.cMax + 1))
-    ((Finset.univ.sup fun t : Fin L.qTab => ((mixedBankSpec L).prog t).length) + 1)
-
-private theorem elimMixed_prefix_bounds' {F : MixedOpFamily} {ε : ℝ}
-    (L : MixedLowering F StorageBackend.wordAligned ε) {w Lc Lf M : ℕ}
-    (haw : max (L.aMax * Lf) (mixedWMin L) ≤ w)
-    (hfit : Fits w (M + (mixedBankSpec L).extraWords Lc Lf)) :
-    (mixedBankSpec L).w₀ ≤ w ∧
-      (∀ t, ((mixedBankSpec L).prog t).length ≤ 2 ^ w) ∧
-      ((mixedBankSpec L).bank M w Lc Lf).Ok w ∧ Fits w w := by
-  let B := mixedBankSpec L
-  have hw0 : B.w₀ ≤ w :=
-    (le_max_left _ _).trans ((le_max_left _ _).trans ((le_max_right _ _).trans haw))
-  have hcap_all : ∀ t, B.cMax * (B.cap Lc Lf t + 1) ≤ w := fun t => by
-    have hpow : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) < 2 ^ w :=
-      lt_of_le_of_lt ((Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
-        (Finset.mem_univ t)).trans (Nat.le_add_left _ _))
-        (lt_of_le_of_lt (Nat.le_add_left _ _) hfit)
-    exact ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hpow).le
-  have hprog_all : ∀ t, (B.prog t).length ≤ 2 ^ w := fun t => by
-    have hlt : (B.prog t).length < w :=
-      (Finset.le_sup (f := fun s : Fin L.qTab => (B.prog s).length) (Finset.mem_univ t)).trans_lt
-        ((by omega : _ < (Finset.univ.sup fun s : Fin L.qTab => (B.prog s).length) + 1).trans_le
-          ((le_max_right _ _).trans ((le_max_right _ _).trans haw)))
-    exact (hlt.trans Nat.lt_two_pow_self).le
-  have hfit_tb : Fits w (M + B.tableWords Lc Lf) :=
-    (Nat.add_le_add_left (Nat.le_add_right _ _) M).trans_lt hfit
-  exact ⟨hw0, hprog_all, B.bank_ok M w Lc Lf hfit_tb hcap_all, Nat.lt_two_pow_self⟩
 
 private noncomputable def mixedCompiled {F : MixedOpFamily} {qTab nScr r : ℕ}
     (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
