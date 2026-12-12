@@ -7,15 +7,9 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling
-import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTHazard
-import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
-import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Support
@@ -434,13 +428,13 @@ example
     let tbl := honestCRTMaskTable (0 : Fin 2) L0 uP wP active testF6 maskInput h5
     let hAct : Fin 6 → Fin 2 → ZMod 2 := fun i => h5 ⟨0, sub i, tbl.activeLabel (sub i)⟩
     ProbOracleComp.IsQueryBounded (crtPrefixTest sub testH6 tbl hAct wBad) 6 ∧
-      ProbComp.eval ((crtPrefixTest sub testH6 tbl hAct wP).run (fun q => pure (h5 q))) =
+      runOnHonestCRTTable sub (0 : Fin 2) L0 uP wP active testF6 maskInput h5
+          (fun tbl' hA' => crtPrefixTest sub testH6 tbl' hA' wP) =
         PMF.pure true ∧
       ((uniformOfFintype (H5Query (Fin 2) 6 4 → Fin 2 → ZMod 2)).bind fun h =>
-        let tbl' := honestCRTMaskTable (0 : Fin 2) L0 uP wP active testF6 maskInput h
-        let hA' : Fin 6 → Fin 2 → ZMod 2 := fun i => h ⟨0, sub i, tbl'.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub testH6 tbl' hA' wBad).run (fun q => pure (h q))))
-          true = (2 : ℝ≥0∞)⁻¹ ^ 4 := by
+        runOnHonestCRTTable sub (0 : Fin 2) L0 uP wP active testF6 maskInput h
+          (fun tbl' hA' => crtPrefixTest sub testH6 tbl' hA' wBad)) true =
+        (2 : ℝ≥0∞)⁻¹ ^ 4 := by
   refine ⟨crtPrefixTest_isQueryBounded _ _ _ _ _, ?_, ?_⟩
   · exact crtPrefixTest_honest_true (Function.Embedding.refl (Fin 6)) testH6 testF6
       testH6_mul_sub_testF6 (0 : Fin 2) L0 ![0, 1, 0, 1] ![1, 0, 1, 0] active maskInput h5
@@ -496,15 +490,14 @@ example
     let g := crtSpendBalancePrefixGame sub testH6 (0 : Fin 2) L0 active testF6_22 maskInput t₀ t₁
       rReal
     ProbOracleComp.IsQueryBounded (crtSpendPrefixTest sub testH6 tbl hAct guesses) (4 * 6) ∧
-      ProbComp.eval ((crtSpendPrefixTest sub testH6 tbl hAct guesses).run (fun q => pure (h5 q))) =
+      runOnHonestCRTTable sub (0 : Fin 2) L0 uP (packBalancePrefix t₀ rReal) active testF6_22
+          maskInput h5 (fun tbl' hA' => crtSpendPrefixTest sub testH6 tbl' hA' guesses) =
         PMF.pure true ∧
       ((uniformOfFintype (H5Query (Fin 2) 6 (2 + 2) → Fin 2 → ZMod 2)).bind fun h =>
         (uniformOfFintype (Fin (2 + 2) → ZMod 2)).bind fun u =>
-          let wP := packBalancePrefix t₁ rReal
-          let tbl' := honestCRTMaskTable (0 : Fin 2) L0 u wP active testF6_22 maskInput h
-          let hA' : Fin 6 → Fin 2 → ZMod 2 := fun i => h ⟨0, sub i, tbl'.activeLabel (sub i)⟩
-          ProbComp.eval ((crtSpendPrefixTest sub testH6 tbl' hA' guesses).run
-            (fun q => pure (h q)))) true ≤ (1 / 2 : ℝ≥0∞) ∧
+          runOnHonestCRTTable sub (0 : Fin 2) L0 u (packBalancePrefix t₁ rReal) active testF6_22
+            maskInput h (fun tbl' hA' => crtSpendPrefixTest sub testH6 tbl' hA' guesses)) true ≤
+        (1 / 2 : ℝ≥0∞) ∧
       (1 / 2 : ℝ) ≤ (Game.advantage (g false) (g true) : ℝ) := by
   intro sub t₀ t₁ rReal uP guesses tbl hAct g
   have hne : t₀ ≠ t₁ := by
@@ -538,35 +531,52 @@ example
     (L0 : Fin 6 → Fin 4 → ZMod 2) (active : Fin 6 → Bool)
     (maskInputMeta : Bool → Fin 2 → Fin 4 → ZMod 2)
     (uPrefix r : Fin 4 → ZMod 2) :
-    let sub := Function.Embedding.refl (Fin 6)
-    let gReal : Game :=
-      (uniformOfFintype (H5Query (Fin 2) 6 4 → Fin 2 → ZMod 2)).bind fun h5 =>
-        let tbl := honestCRTMaskTable (0 : Fin 2) L0 uPrefix r active testF6 (maskInputMeta false)
-          h5
-        let hActive : Fin 6 → Fin 2 → ZMod 2 :=
-          fun i => h5 ⟨0, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub testH6 tbl hActive r).run (fun q => pure (h5 q)))
-    let gSim : Game :=
-      (uniformOfFintype (Fin 2 → Fin 6 → ZMod 2)).bind fun cmultSim =>
-        (uniformOfFintype (Fin 4 → ZMod 2)).bind fun dSim =>
-          (uniformOfFintype (H5Query (Fin 2) 6 4 → Fin 2 → ZMod 2)).bind fun h5 =>
-            let actL : Fin 6 → Fin 4 → ZMod 2 :=
-              fun e => if active e then L0 e + uPrefix else L0 e
-            let tbl : CRTMaskTable (Fin 2) 6 4 2 := ⟨0, actL, dSim, cmultSim⟩
-            let hActive : Fin 6 → Fin 2 → ZMod 2 := fun i => h5 ⟨0, sub i, actL (sub i)⟩
-            ProbComp.eval ((crtPrefixTest sub testH6 tbl hActive r).run (fun q => pure (h5 q)))
     rFirstCRTMaskView (0 : Fin 2) L0 active testF6 maskInputMeta false =
         (uniformOfFintype (Fin 4 → ZMod 2)).bind (fun u =>
           rFirstDecoupledView (0 : Fin 2) (fun e => if active e then L0 e + u else L0 e)) ∧
       rFirstCRTMaskView (0 : Fin 2) L0 active testF6 maskInputMeta false =
         rFirstCRTMaskView (0 : Fin 2) L0 active testF6 maskInputMeta true ∧
-      (15 / 16 : ℝ) ≤ (Game.advantage gReal gSim : ℝ) := by
+      (15 / 16 : ℝ) ≤
+        (Game.advantage
+          (witnessKnowingRealGame (Function.Embedding.refl (Fin 6)) testH6 (0 : Fin 2) L0 uPrefix r
+            active testF6 (maskInputMeta false))
+          (witnessKnowingSimGame 2 (Function.Embedding.refl (Fin 6)) testH6 (0 : Fin 2) L0 uPrefix r
+            active) : ℝ) := by
   refine ⟨rFirstCRTMaskView_eq_decoupled (0 : Fin 2) L0 active testF6 maskInputMeta false,
     rFirstCRTMaskView_eq (0 : Fin 2) L0 active testF6 maskInputMeta false true, ?_⟩
   have hge := rFirst_breaks_witnessKnowingZK (Function.Embedding.refl (Fin 6)) testH6 testF6
     testH6_mul_sub_testF6 testH6_surjective (0 : Fin 2) L0 uPrefix r active (maskInputMeta false)
   norm_num at hge
   exact hge
+
+-- Strict-module `rfl` unfolding check for `@[expose]` CRT statement defs under ordinary `import`.
+example
+    (L0 : Fin 6 → Fin 4 → ZMod 2) (active : Fin 6 → Bool) (maskInput : Fin 2 → Fin 4 → ZMod 2)
+    (h5 : H5Query (Fin 2) 6 4 → Fin 2 → ZMod 2) (uP wP : Fin 4 → ZMod 2)
+    (mask : Fin 2) (e : Fin 6) :
+    let sub := Function.Embedding.refl (Fin 6)
+    let tbl := honestCRTMaskTable (0 : Fin 2) L0 uP wP active testF6 maskInput h5
+    (tbl.dPrefix = wP + uP) ∧
+      (candidateLabel tbl wP e = tbl.activeLabel e + tbl.dPrefix + wP) ∧
+      (tbl.reconstruct h5 wP mask e =
+        tbl.cmult mask e + h5 ⟨0, e, tbl.activeLabel e⟩ mask +
+          h5 ⟨0, e, candidateLabel tbl wP e⟩ mask) ∧
+      (runOnHonestCRTTable sub (0 : Fin 2) L0 uP wP active testF6 maskInput h5
+          (fun t hA => crtPrefixTest sub testH6 t hA wP) =
+        ProbComp.eval ((crtPrefixTest sub testH6 tbl
+          (fun i => h5 ⟨0, sub i, tbl.activeLabel (sub i)⟩) wP).run fun q => pure (h5 q))) ∧
+      (witnessKnowingRealGame sub testH6 (0 : Fin 2) L0 uP wP active testF6 maskInput =
+        (uniformOfFintype (H5Query (Fin 2) 6 4 → Fin 2 → ZMod 2)).bind fun h =>
+          runOnHonestCRTTable sub (0 : Fin 2) L0 uP wP active testF6 maskInput h
+            (fun t hA => crtPrefixTest sub testH6 t hA wP)) ∧
+      (witnessKnowingSimGame 2 sub testH6 (0 : Fin 2) L0 uP wP active =
+        (uniformOfFintype (Fin 2 → Fin 6 → ZMod 2)).bind fun cmultSim =>
+          (uniformOfFintype (Fin 4 → ZMod 2)).bind fun dSim =>
+            (uniformOfFintype (H5Query (Fin 2) 6 4 → Fin 2 → ZMod 2)).bind fun h =>
+              let actL : Fin 6 → Fin 4 → ZMod 2 := fun g => if active g then L0 g + uP else L0 g
+              ProbComp.eval ((crtPrefixTest sub testH6 ⟨0, actL, dSim, cmultSim⟩
+                (fun i => h ⟨0, sub i, actL (sub i)⟩) wP).run fun q => pure (h q))) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.AnonymousTokenUnlinkability
 
