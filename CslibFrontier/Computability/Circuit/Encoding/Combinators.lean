@@ -72,6 +72,9 @@ uniform circuit-family proofs compose directly over typed `Circuit` definitions.
   `Cslib.Circuits.Circuit.code_comp`, `Cslib.Circuits.Circuit.code_replicate`,
   `Cslib.Circuits.Circuit.code_balanced`, `Cslib.Circuits.Circuit.formulaCode_eq_code`: typed
   `Circuit.code` bridge equations over an arbitrary `Signature`.
+* `Cslib.Circuits.Circuit.balancedCode_eq_balancedFold`: the table generator agrees with the
+  balanced fold on arbitrary raw codes. `length_balancedCode` and `length_balancedCode_outputs`
+  count the resulting gates and outputs.
 * `Cslib.Circuits.Circuit.computableInPolyTime_appendCode`,
   `Cslib.Circuits.Circuit.computableInPolyTime_appendCodes`,
   `Cslib.Circuits.Circuit.computableInPolyTime_bundleCode`,
@@ -459,6 +462,12 @@ private theorem compCodeWire_range_map {Op : Type*} (N L : ℕ) (g : ℕ → ℕ
 @[simp] theorem length_replicateCode {Op : Type*} (n k : ℕ)
     (code : List (Op × List ℕ) × List ℕ) :
     (replicateCode n k code).1.length = k * code.1.length := by
+  simp [replicateCode, List.length_flatMap, List.sum_replicate]
+
+/-- Replicating a raw code multiplies its output count by `k`. -/
+@[simp] theorem length_replicateCode_outputs {Op : Type*} (n k : ℕ)
+    (code : List (Op × List ℕ) × List ℕ) :
+    (replicateCode n k code).2.length = k * code.2.length := by
   simp [replicateCode, List.length_flatMap, List.sum_replicate]
 
 /-- The serialized code of `c.replicate k` is `replicateCode n k c.code`. -/
@@ -1140,17 +1149,51 @@ private theorem referenceCode_map {σ : Signature} {n r : ℕ} (op : Circuit σ 
       (op := fun C D : Circuit σ n r => op.comp (C.append D))
       (e := unit) (f := _root_.id) (by simp : 2 ≤ (a :: b :: leaves).length)).symm
 
+/-- The interval-table generator agrees with the balanced fold on arbitrary raw codes. -/
+theorem balancedCode_eq_balancedFold {Op : Type*} (n : ℕ)
+    (op unit : List (Op × List ℕ) × List ℕ)
+    (leaves : List (List (Op × List ℕ) × List ℕ)) :
+    balancedCode n op unit leaves =
+      leaves.balancedFold (fun c d => compCode n op (appendCode n c d)) unit _root_.id := by
+  change ((intervalTables n op unit leaves leaves.length).getD leaves.length []).getD 0 unit = _
+  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl (by omega), List.drop_zero, List.take_length]
+  rfl
+
+/-- A nonempty balanced code has the gates of its leaves and one operator per join. -/
+theorem length_balancedCode {Op : Type*} (n : ℕ) (op unit : List (Op × List ℕ) × List ℕ)
+    {leaves : List (List (Op × List ℕ) × List ℕ)} (hl : leaves ≠ []) :
+    (balancedCode n op unit leaves).1.length =
+      (leaves.map fun c => c.1.length).sum + (leaves.length - 1) * op.1.length := by
+  rw [balancedCode_eq_balancedFold]
+  refine List.balancedFold_induction (f := _root_.id)
+    (op := fun c d => compCode n op (appendCode n c d)) (e := unit)
+    (p := fun l (c : List (Op × List ℕ) × List ℕ) => l ≠ [] →
+      c.1.length = (l.map fun a => a.1.length).sum + (l.length - 1) * op.1.length)
+    (fun h => (h rfl).elim) (fun c _ => by simp) ?_ leaves hl
+  intro l r c d hl hr hc hd _
+  have hjoins : l.length + r.length - 1 = (l.length - 1) + (r.length - 1) + 1 := by
+    have := List.length_pos_iff.mpr hl
+    have := List.length_pos_iff.mpr hr
+    omega
+  rw [length_compCode, length_appendCode, hc hl, hd hr, List.map_append, List.sum_append,
+    List.length_append, hjoins, Nat.add_mul, Nat.add_mul, one_mul]
+  omega
+
+/-- With at least two leaves the operator supplies all the outputs of the balanced code. -/
+theorem length_balancedCode_outputs {Op : Type*} (n : ℕ)
+    (op unit : List (Op × List ℕ) × List ℕ)
+    {leaves : List (List (Op × List ℕ) × List ℕ)} (hl : 2 ≤ leaves.length) :
+    (balancedCode n op unit leaves).2.length = op.2.length := by
+  rw [balancedCode_eq_balancedFold, List.balancedFold_of_two_le hl, length_compCode_outputs]
+
 /-- The serialized code of `Circuit.balanced op unit leaves` is `balancedCode` of their codes,
 including empty fallback programs, unused operators, dead gates and intermediate gate order. -/
 theorem code_balanced {σ : Signature} {n r : ℕ} (op : Circuit σ (r + r) r)
     (unit : Circuit σ n r) (leaves : List (Circuit σ n r)) :
     (Circuit.balanced op unit leaves).code =
       balancedCode n op.code unit.code (leaves.map Circuit.code) := by
-  symm
-  change ((intervalTables n op.code unit.code (leaves.map Circuit.code)
-    (leaves.map Circuit.code).length).getD (leaves.map Circuit.code).length []).getD 0 unit.code = _
-  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl (by omega), List.drop_zero, List.take_length]
-  exact referenceCode_map op unit leaves
+  rw [balancedCode_eq_balancedFold]
+  exact (referenceCode_map op unit leaves).symm
 
 /-- Uniform native generation from the binary shared-input count and the complete operator,
 fallback and leaf codes, over any operation encoding `encOp : Op ↪ List Bool`. -/
