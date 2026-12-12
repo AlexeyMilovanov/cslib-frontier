@@ -6418,6 +6418,7 @@ public import CslibFrontier.Foundations.Combinatorics.ApproximateMajority
 public import CslibFrontier.Computability.SymbolicDynamics.Basic
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Params
 public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReduction
+public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.TwoStage
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.ProcessNodes
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.OneStep
