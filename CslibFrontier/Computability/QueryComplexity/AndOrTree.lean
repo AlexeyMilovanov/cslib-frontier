@@ -95,6 +95,26 @@ theorem nandTree_succ (d : ℕ) (x : (Fin (d + 1) → Bool) → Bool) :
     nandTree (d + 1) x = !(nandTree d (fun p => x (Fin.cons false p)) &&
       nandTree d (fun p => x (Fin.cons true p))) := rfl
 
+@[simp] theorem andOrTree_zero (x : (Fin 0 → Bool) → Bool) :
+    andOrTree 0 x = x Fin.elim0 := rfl
+
+theorem andOrTree_succ (k : ℕ) (x : (Fin (2 * (k + 1)) → Bool) → Bool) :
+    andOrTree (k + 1) x =
+      (((andOrTree k fun p => x (Fin.cons false (Fin.cons false p))) ||
+          (andOrTree k fun p => x (Fin.cons false (Fin.cons true p)))) &&
+        ((andOrTree k fun p => x (Fin.cons true (Fin.cons false p))) ||
+          (andOrTree k fun p => x (Fin.cons true (Fin.cons true p))))) := rfl
+
+@[simp] theorem orAndTree_zero (x : (Fin 0 → Bool) → Bool) :
+    orAndTree 0 x = x Fin.elim0 := rfl
+
+theorem orAndTree_succ (k : ℕ) (x : (Fin (2 * (k + 1)) → Bool) → Bool) :
+    orAndTree (k + 1) x =
+      (((orAndTree k fun p => x (Fin.cons false (Fin.cons false p))) &&
+          (orAndTree k fun p => x (Fin.cons false (Fin.cons true p)))) ||
+        ((orAndTree k fun p => x (Fin.cons true (Fin.cons false p))) &&
+          (orAndTree k fun p => x (Fin.cons true (Fin.cons true p))))) := rfl
+
 /-- The OR–AND tree of depth `2k` is the NAND tree of depth `2k`. -/
 theorem orAndTree_eq_nandTree (k : ℕ) : orAndTree k = nandTree (2 * k) := by
   induction k with

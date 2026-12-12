@@ -154,7 +154,7 @@ theorem card_relevant_le_choose_of_certificateComplexity (f : BooleanFunction n)
     #s ≤ 30 * (2 * certificateComplexity f).choose (certificateComplexity f) := by
   have hk : certificateComplexityFor f true + certificateComplexityFor f false ≤
       2 * certificateComplexity f := by
-    rw [two_mul]
+    rw [Nat.two_mul]
     exact Nat.add_le_add (certificateComplexityFor_le_certificateComplexity f true)
       (certificateComplexityFor_le_certificateComplexity f false)
   simpa only [Nat.mul_div_cancel_left _ (by decide : 0 < 2)] using

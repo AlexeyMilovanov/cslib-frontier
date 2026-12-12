@@ -86,7 +86,7 @@ correctness (`RandomizedDecisionTree.errorProb_mapTree_le`).
 * [A. C.-C. Yao, *Probabilistic computations: toward a unified measure of complexity*][Yao1977]
 -/
 
-@[expose] public section
+public section
 
 open scoped NNReal
 
@@ -102,7 +102,7 @@ abbrev RandomizedDecisionTree (ι β : Type*) : Type _ :=
 
 /-- Deterministic decision trees as a `RandomizedCost` model with evaluation `DecisionTree.eval`
 and worst-case cost `DecisionTree.depth`. -/
-def DecisionTree.randomizedCost (ι β : Type*) :
+@[expose] def DecisionTree.randomizedCost (ι β : Type*) :
     RandomizedCost (DecisionTree ι β) (ι → Bool) β :=
   ⟨DecisionTree.eval, DecisionTree.depth⟩
 
@@ -113,7 +113,7 @@ variable {ι β : Type*}
 open Classical in
 /-- The error of a decision tree `t` on inputs drawn from `ν`: the probability that on an input `x`
 drawn from `ν` it outputs a value other than `f x`. -/
-noncomputable def distributionalError (t : DecisionTree ι β) (ν : StdSimplex ℝ (ι → Bool))
+@[expose] noncomputable def distributionalError (t : DecisionTree ι β) (ν : StdSimplex ℝ (ι → Bool))
     (f : (ι → Bool) → β) : ℝ :=
   ν.errorProb fun x => t.eval x = f x
 
@@ -141,18 +141,18 @@ variable {ι β : Type*}
 
 /-- The depth of a randomized decision tree: the largest depth of a tree that it can draw, so the
 number of queries it makes in the worst case over the inputs and the coins. -/
-def depth (μ : RandomizedDecisionTree ι β) : ℕ :=
+@[expose] def depth (μ : RandomizedDecisionTree ι β) : ℕ :=
   StdSimplex.maxCost DecisionTree.depth μ
 
 open Classical in
 /-- The probability that the tree drawn from `μ` outputs on `x` a value other than `f x`. -/
-noncomputable def errorProb (μ : RandomizedDecisionTree ι β) (f : (ι → Bool) → β)
+@[expose] noncomputable def errorProb (μ : RandomizedDecisionTree ι β) (f : (ι → Bool) → β)
     (x : ι → Bool) : ℝ :=
   StdSimplex.errorProb (fun t : DecisionTree ι β => t.eval x = f x) μ
 
 /-- A randomized decision tree `μ` computes `f` with error `ε` when on every input the tree drawn
 from `μ` outputs a wrong value with probability at most `ε`. -/
-def Computes (μ : RandomizedDecisionTree ι β) (ε : ℝ) (f : (ι → Bool) → β) : Prop :=
+@[expose] def Computes (μ : RandomizedDecisionTree ι β) (ε : ℝ) (f : (ι → Bool) → β) : Prop :=
   ∀ x, μ.errorProb f x ≤ ε
 
 /-- `errorProb` with any decidable equality on the outputs. -/
@@ -216,7 +216,7 @@ theorem Computes.exists_distributionalError_le (h : μ.Computes ε f)
 /-! ### Transforming the drawn tree -/
 
 /-- Transform the tree drawn from `μ` by `φ`: draw a tree `t` from `μ` and run `φ t`. -/
-noncomputable def mapTree {γ : Type*} (φ : DecisionTree ι β → DecisionTree ι γ)
+@[expose] noncomputable def mapTree {γ : Type*} (φ : DecisionTree ι β → DecisionTree ι γ)
     (μ : RandomizedDecisionTree ι β) : RandomizedDecisionTree ι γ :=
   StdSimplex.map φ μ
 
@@ -254,7 +254,7 @@ theorem errorProb_mapTree_eq_zero {γ : Type*} (φ : DecisionTree ι β → Deci
 
 /-- Post-process the output of a randomized decision tree with `g`: draw a tree from `μ` and
 relabel its leaves with `g` (`DecisionTree.map`). -/
-noncomputable def mapOutput {γ : Type*} (g : β → γ) (μ : RandomizedDecisionTree ι β) :
+@[expose] noncomputable def mapOutput {γ : Type*} (g : β → γ) (μ : RandomizedDecisionTree ι β) :
     RandomizedDecisionTree ι γ :=
   mapTree (DecisionTree.map g) μ
 
@@ -284,7 +284,7 @@ computing `f` with nonnegative error budget `ε` over finitely many variables. F
 that the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless. -/
 -- Finiteness restricts the public domain to finite-complexity instances; `toNat` itself does not
 -- require it.
-@[nolint unusedArguments]
+@[expose, nolint unusedArguments]
 noncomputable def randomizedComplexity [Finite ι] (ε : ℝ≥0) (f : (ι → Bool) → β) : ℕ :=
   ((DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x)).toNat
 

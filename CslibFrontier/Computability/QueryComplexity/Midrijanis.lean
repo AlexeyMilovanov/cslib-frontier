@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
+import CslibFrontier.Computability.DecisionTree.Certificate
 import CslibFrontier.Foundations.BooleanAnalysis.MaximalSupport
 import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 

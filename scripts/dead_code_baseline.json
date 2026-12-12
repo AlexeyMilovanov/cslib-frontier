@@ -166,7 +166,6 @@
   "CslibFrontier/Computability/PropertyTesting/Monotonicity/Basic.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/QueryComplexity/AdjacentPair/Balanced.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/QueryComplexity/AndOrTree/Reluctant.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/Computability/QueryComplexity/Randomized.lean": ["private:Cslib.RandomizedDecisionTree.errorProb_single_of_ne"],
   "CslibFrontier/Computability/QueryComplexity/SensitivitySeparation/Internal/ProfileArithmetic.lean": ["import:Mathlib.Tactic.NormNum"],
   "CslibFrontier/Computability/TreeEval/Ary/IncrementalAddEval.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/TreeEval/Ary/Packed/RawControllerOutput.lean": ["import:CslibFrontier.Tactic.EncLen"],

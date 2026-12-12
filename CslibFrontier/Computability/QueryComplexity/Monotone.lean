@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.DecisionTree.Certificate
 public import CslibFrontier.Computability.QueryComplexity.OneSided
-public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.Data.BitString.Weight
 import Mathlib.Data.Fintype.Lattice
 
 /-!

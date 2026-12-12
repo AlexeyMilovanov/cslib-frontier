@@ -118,7 +118,8 @@ theorem sensitivityGraph_adj {f : BooleanFunction n} {x y : BitString n} :
   Iff.rfl
 
 /-- Adjacency in the sensitivity graph is decidable. -/
-instance (f : BooleanFunction n) : DecidableRel (sensitivityGraph f).Adj := fun x y =>
+instance instDecidableRelSensitivityGraphAdj (f : BooleanFunction n) :
+    DecidableRel (sensitivityGraph f).Adj := fun x y =>
   inferInstanceAs (Decidable (∃ i, IsSensitiveCoord f x i ∧ update x i (!x i) = y))
 
 /-- The neighbors of `x` in the sensitivity graph are its neighbors across sensitive
@@ -144,6 +145,14 @@ real functions on the cube. By `Matrix.l2_opNorm_toEuclideanCLM` it is the norm 
 scoped `ℓ²` operator norm on matrices (`Matrix.Norms.L2Operator`). -/
 noncomputable def spectralSensitivity (f : BooleanFunction n) : ℝ :=
   ‖Matrix.toEuclideanCLM (𝕜 := ℝ) ((sensitivityGraph f).adjMatrix ℝ)‖
+
+/-- Spectral sensitivity is the operator norm of the adjacency matrix of the sensitivity graph on
+the Euclidean space of real functions on the cube. -/
+theorem spectralSensitivity_eq_opNorm (f : BooleanFunction n) :
+    spectralSensitivity f =
+      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) ((sensitivityGraph f).adjMatrix ℝ)‖ := by
+  unfold spectralSensitivity
+  rfl
 
 /-- Spectral sensitivity is nonnegative. -/
 theorem spectralSensitivity_nonneg (f : BooleanFunction n) : 0 ≤ spectralSensitivity f :=

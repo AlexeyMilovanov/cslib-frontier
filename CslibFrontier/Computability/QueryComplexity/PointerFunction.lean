@@ -386,7 +386,7 @@ theorem pointerFn_eq_true_iff {m : ℕ} (x : BitString (pointerBits m)) :
   simp [pointerFn]
 
 /-- Characterization of `pointerFn m x = false`. -/
-private theorem pointerFn_eq_false_iff {m : ℕ} (x : BitString (pointerBits m)) :
+theorem pointerFn_eq_false_iff {m : ℕ} (x : BitString (pointerBits m)) :
     pointerFn m x = false ↔ ∀ j : Fin (m + 1), ¬ IsValidCol x j := by
   simp [pointerFn]
 

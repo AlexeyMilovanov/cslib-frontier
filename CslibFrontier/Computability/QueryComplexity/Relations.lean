@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Certificate
-public import CslibFrontier.Computability.DecisionTree.Restrict
+public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.QueryComplexity.OneSided
+import CslibFrontier.Computability.DecisionTree.Certificate
+import CslibFrontier.Computability.DecisionTree.Restrict
 
 /-!
 # Relations between block sensitivity, certificate and decision tree complexity

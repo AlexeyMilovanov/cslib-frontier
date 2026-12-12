@@ -45,7 +45,7 @@ the `StdSimplex` layer of `Cslib.RandomizedCost`.
 * [J. von Neumann, *Zur Theorie der Gesellschaftsspiele*][vonNeumann1928]
 -/
 
-@[expose] public section
+public section
 
 open scoped NNReal
 
@@ -63,14 +63,16 @@ probability at most the nonnegative budget `ε` on inputs drawn from `ν`. The f
 space ensures that the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless. -/
 -- Finiteness restricts the public domain to finite-complexity instances; `toNat` itself does not
 -- require it.
-@[nolint unusedArguments]
+@[expose, nolint unusedArguments]
 noncomputable def distributionalComplexity [Finite ι] (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
     (f : (ι → Bool) → β) : ℕ :=
   ((DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν (fun x z => z = f x)).toNat
 
 variable [Finite ι]
 
-private theorem coe_distributionalComplexity (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
+/-- Casting `distributionalComplexity ε ν f` to `ℕ∞` recovers the underlying
+`RandomizedCost.simplexDistributionalComplexity` of `DecisionTree.randomizedCost`. -/
+theorem coe_distributionalComplexity (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
     (f : (ι → Bool) → β) :
     (distributionalComplexity ε ν f : ℕ∞) =
       (DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν

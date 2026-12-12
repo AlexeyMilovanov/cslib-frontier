@@ -7,9 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
-public import CslibFrontier.Probability.Minimax.Value
+import CslibFrontier.Computability.DecisionTree.Prune
+import CslibFrontier.Probability.Minimax.Value
 
 /-!
 # Expected-cost Yao minimax principle
@@ -95,11 +95,10 @@ private def CostProfile (f : (ι → Bool) → β) :=
   {p : (ι → Bool) → Fin (Fintype.card ι + 1) //
     ∃ t : DecisionTree ι β, t.Computes f ∧ ∀ x, t.cost x = (p x).val}
 
+open Classical in
 private noncomputable instance costProfileFintype (f : (ι → Bool) → β) :
-    Fintype (CostProfile f) := by
-  classical
-  unfold CostProfile
-  infer_instance
+    Fintype (CostProfile f) :=
+  Subtype.fintype _
 
 private theorem costProfile_nonempty (f : (ι → Bool) → β) :
     Nonempty (CostProfile f) := by
@@ -180,7 +179,6 @@ theorem exists_computes_distributionalCost_eq [Finite ι]
     (ν : StdSimplex ℝ (ι → Bool)) (f : (ι → Bool) → β) :
     ∃ t : DecisionTree ι β, t.Computes f ∧
       t.distributionalCost ν = distributionalExpectedComplexity ν f := by
-  let := Fintype.ofFinite ι
   obtain ⟨t, ht, hmin⟩ := exists_min_distributionalCost ν f
   exact ⟨t, ht, le_antisymm (le_distributionalExpectedComplexity hmin)
     (distributionalExpectedComplexity_le ht le_rfl)⟩

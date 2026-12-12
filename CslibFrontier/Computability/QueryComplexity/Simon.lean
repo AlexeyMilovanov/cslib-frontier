@@ -116,6 +116,12 @@ is bitwise exclusive or. -/
 def simonInput (E : Fin N ≃ (Fin n → Bool) × Fin n)
     (g : (Fin n → Bool) → Fin n → Bool) : Fin N → Bool := fun i => g (E i).1 (E i).2
 
+@[simp] theorem simonInput_apply (E : Fin N ≃ (Fin n → Bool) × Fin n)
+    (g : (Fin n → Bool) → Fin n → Bool) (i : Fin N) :
+    simonInput E g i = g (E i).1 (E i).2 := by
+  unfold simonInput
+  rfl
+
 @[simp] theorem simonFun_simonInput (E : Fin N ≃ (Fin n → Bool) × Fin n)
     (g : (Fin n → Bool) → Fin n → Bool) : simonFun E (simonInput E g) = g :=
   funext fun _ => funext fun _ => by simp [simonFun, simonInput]

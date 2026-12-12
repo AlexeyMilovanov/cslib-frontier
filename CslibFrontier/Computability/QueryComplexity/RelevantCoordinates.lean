@@ -10,9 +10,6 @@ module
 public import Cslib.Computability.QueryComplexity.Measures
 public import CslibFrontier.Foundations.Data.BitString.LocalBoundary
 public import Mathlib.Data.Nat.Log
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!

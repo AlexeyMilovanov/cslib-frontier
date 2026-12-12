@@ -45,7 +45,7 @@ and `C` and exchanges the two values of the one-sided measures
   a survey*][BuhrmanDeWolf2002]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -62,7 +62,7 @@ private theorem filter_not_eq (f : BooleanFunction n) (b : Bool) :
 namespace BitString
 
 /-- `s_b(f)`: the largest sensitivity of `f` at an input where it has value `b`. -/
-def sensitivityFor (f : BooleanFunction n) (b : Bool) : ℕ :=
+@[expose] def sensitivityFor (f : BooleanFunction n) (b : Bool) : ℕ :=
   (univ.filter fun x => f x = b).sup (sensitivityAt f)
 
 /-- The sensitivity at an input of value `b` is at most `s_b(f)`. -/
@@ -108,7 +108,7 @@ namespace QueryComplexity
 variable {f : BooleanFunction n} {x : BitString n}
 
 /-- `bs_b(f)`: the largest block sensitivity of `f` at an input where it has value `b`. -/
-def blockSensitivityFor (f : BooleanFunction n) (b : Bool) : ℕ :=
+@[expose] def blockSensitivityFor (f : BooleanFunction n) (b : Bool) : ℕ :=
   (univ.filter fun x => f x = b).sup (blockSensitivityAt f)
 
 /-- The block sensitivity at an input of value `b` is at most `bs_b(f)`. -/
@@ -122,7 +122,7 @@ theorem blockSensitivityFor_le_blockSensitivity (f : BooleanFunction n) (b : Boo
   sup_mono (filter_subset _ _)
 
 /-- `C_b(f)`: the largest certificate complexity of `f` at an input where it has value `b`. -/
-def certificateComplexityFor (f : BooleanFunction n) (b : Bool) : ℕ :=
+@[expose] def certificateComplexityFor (f : BooleanFunction n) (b : Bool) : ℕ :=
   (univ.filter fun x => f x = b).sup (certificateComplexityAt f)
 
 /-- The certificate complexity at an input of value `b` is at most `C_b(f)`. -/
