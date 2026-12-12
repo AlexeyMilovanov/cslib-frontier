@@ -64,8 +64,10 @@ batching (`queryNetAll`), and closed-evaluation wiring lemmas for composed UC pr
 * `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_inl`,
   `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_inl_of_mem`,
   `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_inl_of_notMem`,
-  `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_inr`: generic closed-step lemmas for
-  `execMachine F.toProtocol S κ C`.
+  `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_inr`,
+  `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_queryParty`,
+  `Cslib.Crypto.Protocols.UC.closeEval_execMachine_ideal_dummyBack`: generic closed-step lemmas
+  for `execMachine F.toProtocol S κ C`.
 
 ## References
 
@@ -540,5 +542,61 @@ theorem closeEval_execMachine_ideal_inr {n : ℕ} {In Out BackQ BackR AdvQ AdvR 
       (congrArg Machine.closeEval (F.routedStep_eq_corruptRouter κ C nq t)).trans
         (Machine.closeEval_sample ((F.routedStep C nq).run t))
   exact congrFun (congrFun (congrArg ProbOracleComp.runWith horacle) _) sF
+
+/-- Closed stepping of an honest-party query `queryParty i x >>= k` (`i ∉ C`) under
+`execMachine F.toProtocol S κ C`: evaluates `(F.onInput i x).run sF` directly without touching
+`S`'s state `sS`. -/
+theorem closeEval_execMachine_ideal_queryParty {n : ℕ} {In Out BackQ BackR AdvQ AdvR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR)
+    (S : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
+    (κ : ℕ) {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) (x : In)
+    (k : Option Out → ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
+    (sS : (S κ C).State) (sF : F.State) :
+    (Machine.closeEval ((execMachine F.toProtocol S κ C).runFrom
+        (queryParty i x >>= k) (sS, sF)) :
+        PMF (α × ((S κ C).State × F.State))) =
+      ((F.onInput i x).run sF).eval.bind fun p =>
+        Machine.closeEval ((execMachine F.toProtocol S κ C).runFrom (k p.1) (sS, p.2)) :=
+  (Machine.closeEval_runFrom_query_bind (execMachine F.toProtocol S κ C)
+    (.inl (i, x)) k (sS, sF)).trans
+    ((congrArg (·.bind fun y => Machine.closeEval ((execMachine F.toProtocol S κ C).runFrom
+        (k y.1) y.2))
+      (closeEval_execMachine_ideal_inl_of_notMem F S κ hi x (sS, sF))).trans
+      (PMF.bind_map _ _ _))
+
+/-- Closed stepping of a dummy-adversary backdoor query `queryAdv (.inr bq) >>= k` under
+`execMachine F.toProtocol (dummyAdversary n _ _) κ C`: evaluates `(F.onBackdoor bq).run sF` and
+passes `.inr p.1` to `k`. -/
+theorem closeEval_execMachine_ideal_dummyBack {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n)) (bq : BackQ)
+    (k : RoutedNetR Out BackR →
+      ProbOracleComp (execSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) α)
+    (sA : (dummyAdversary n (RoutedNetQ n In BackQ) (RoutedNetR Out BackR) κ C).State)
+    (sF : F.State) :
+    (Machine.closeEval ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
+        (queryAdv (.inr bq) >>= k) (sA, sF)) :
+        PMF (α × ((dummyAdversary n (RoutedNetQ n In BackQ)
+          (RoutedNetR Out BackR) κ C).State × F.State))) =
+      ((F.onBackdoor bq).run sF).eval.bind fun p =>
+        Machine.closeEval ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
+          (k (.inr p.1)) (sA, p.2)) := by
+  have h1 := closeEval_execMachine_ideal_inr F
+    (dummyAdversary n (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) κ C (.inr bq) sA sF
+  have h2 : ProbOracleComp.runWith (idealNetOracle F C)
+      ((fun a => (a, sA)) <$> ProbOracleComp.query (.inr bq)) sF =
+      (((F.onBackdoor bq).run sF).eval).map fun p => ((Sum.inr p.1, sA), p.2) := by
+    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, idealNetOracle_inr, PMF.map_comp]
+    rfl
+  have hstep : Machine.closeEval
+      (((execMachine F.toProtocol (dummyAdversary n _ _) κ C).handle (.inr (.inr bq))).run
+        (sA, sF)) =
+      (((F.onBackdoor bq).run sF).eval).map fun p => (Sum.inr p.1, (sA, p.2)) :=
+    h1.trans ((congrArg (PMF.map fun ((r, sS'), sF') => (r, (sS', sF'))) h2).trans
+      (PMF.map_comp _ _ _))
+  refine (Machine.closeEval_runFrom_query_bind
+    (execMachine F.toProtocol (dummyAdversary n _ _) κ C) (.inr (.inr bq)) k (sA, sF)).trans
+    ((congrArg (·.bind fun y => Machine.closeEval
+      ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom (k y.1) y.2)) hstep).trans
+      (PMF.bind_map _ _ _))
 
 end Cslib.Crypto.Protocols.UC
