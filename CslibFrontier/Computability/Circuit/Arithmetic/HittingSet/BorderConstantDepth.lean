@@ -140,14 +140,6 @@ private theorem lt_two_mul_dim_pow {t : ℕ} (ht : 1 ≤ t) (n : ℕ) :
         Nat.pow_le_pow_right two_pos (by rw [mul_comm]; omega)
     _ = (2 * dim t n) ^ (8 * t) := by rw [pow_mul, dim, pow_succ, mul_comm]
 
-private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (a : σ → R) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (shift a p) = shift (φ ∘ a) (MvPolynomial.map φ p) := by
-  have h : (MvPolynomial.map φ).comp (shift a : _ →ₐ[R] _).toRingHom =
-      (shift (φ ∘ a) : _ →ₐ[S] _).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp [shift]) fun i => by simp [shift_X]
-  exact RingHom.congr_fun h p
-
 private theorem map_iterate_derivative {A B : Type*} [CommSemiring A] [CommSemiring B]
     (φ : A →+* B) (j : ℕ) (p : Polynomial A) :
     (Polynomial.derivative^[j] p).map φ = Polynomial.derivative^[j] (p.map φ) := by

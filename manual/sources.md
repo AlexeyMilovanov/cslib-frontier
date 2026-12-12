@@ -1592,6 +1592,16 @@ The library's key is `BenSassonGoldbergKoppartySaraf2020`.
 Bibliographic metadata checked via DOI and DBLP records on 2026-11-24 UTC; the primary PDF was not directly inspected in this pass, so internal theorem and page locators are not claimed.
 Cited in [FRI/DeepALI.lean](../CslibFrontier/Crypto/Protocols/FRI/DeepALI.lean) for out-of-domain DEEP quotienting (`deepQuotientPoly`, `deepQuotientWord`) and the DEEP-ALI algebraic linking protocol (`DeepALISystem`, `deepALIGame`), whose correlated-agreement soundness bounds compose integer Johnson list-size bounds with smooth batched FRI ([bciks20](#bciks20)).
 
+<a id="bhattacharjeeetal2025"></a>
+## bhattacharjeeetal2025
+
+Somnath Bhattacharjee, Mrinal Kumar, Shanthanu S. Rai, Varun Ramanathan, Ramprasad Saptharishi and Shubhangi Saraf.
+"Closure under factorization from a result of Furstenberg."
+Preprint arXiv:2506.23214 (also ECCC TR25-084), 2025 (bibliography key `BhattacharjeeEtAl2025`).
+Not peer reviewed as cited here.
+Bibliographic metadata checked via the arXiv API on 2026-12-10 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [BorderFactorClosure.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Factorization/BorderFactorClosure.lean) as inspiration for the Furstenberg-diagonal route to the exact-to-border polynomial factorization bound (`approximatedWithin_of_dvd`, tracking `#14351`; primary-source registration remains open).
+
 <a id="bhr12"></a>
 ## bhr12
 

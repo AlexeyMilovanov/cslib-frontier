@@ -338,37 +338,6 @@ theorem eval_paramRootPoly_map {F L : Type*} [CommRing F] [CommRing L] [Algebra 
   dsimp only [term, Rem, h₁XY, Hz, dHz, h₁]
   rw [← Polynomial.coeff_map, map_lastVariableEquiv]
 
-open scoped Classical in
-private theorem truncateTotalDegree_prod_mvHenselRoot {F : Type*} [Field F] {n d m : ℕ}
-    {h : MvPolynomial (Fin n) F} (hh_deg_le : h.totalDegree ≤ d) {a b : Fin n → F} {c_m : F}
-    (hPh_mon : (lastVariableEquiv F n (C c_m⁻¹ * preprocPoly a b h)).Monic)
-    (hspec_sep : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).Separable)
-    (hZ_card : #((specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).map
-      (algebraMap F (AlgebraicClosure F))).roots.toFinset = m) :
-    let L := AlgebraicClosure F
-    let ι : F →+* L := algebraMap F L
-    let P_h := C c_m⁻¹ * preprocPoly a b h
-    MvPolynomial.C ((-1 : L) ^ m) * truncateTotalDegree d
-        (∏ x ∈ ((specZeroPoly P_h).map ι).roots.toFinset,
-          MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h x)) =
-      MvPolynomial.C (ι c_m⁻¹) * MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h) := by
-  classical
-  intro L ι P_h
-  have hcoeff0 := prod_mvHenselRoot_preprocPoly (L := L) a b c_m h hPh_mon hspec_sep
-  dsimp only at hcoeff0
-  rw [show @Multiset.toFinset L (Classical.decEq L) ((specZeroPoly P_h).map ι).roots =
-      ((specZeroPoly P_h).map ι).roots.toFinset by congr, hZ_card] at hcoeff0
-  have hsh : (MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h)).totalDegree ≤ d :=
-    (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) _).trans
-      ((MvPolynomial.totalDegree_map_le ι h).trans hh_deg_le)
-  have htrunc := congrArg (MvPowerSeries.truncTotal (d + 1)) hcoeff0
-  rw [← MvPolynomial.coe_mul,
-    (MvPowerSeries.truncTotal_coe_eq_self_iff _ (Nat.succ_ne_zero d)).mpr
-      (Nat.lt_succ_of_le (by total_degree)),
-    ← MvPowerSeries.smul_eq_C_mul, LinearMap.map_smul, MvPolynomial.smul_eq_C_mul,
-    truncTotal_prod_eq_truncateTotalDegree] at htrunc
-  exact htrunc
-
 private theorem eval_paramRootPoly_mul_inv {F L : Type*} [Field F] [Field L] [Algebra F L]
     {n d : ℕ} {H : MvPolynomial (Fin (n + 1)) F} (hH_deg : H.totalDegree ≤ d)
     {φ : MvPowerSeries (Fin n) L} (z₀ : L)
@@ -568,25 +537,10 @@ theorem awPhiPoly_paramRootPoly_spec {F : Type*} [Field F] {n d m e : ℕ}
       (MvPolynomial.totalDegree_finsetProd_le_card_mul fun _ _ => Nat.lt_succ_iff.mp
         (MvPowerSeries.totalDegree_truncTotal_lt _ (Nat.succ_ne_zero d))).trans
         (hZ_card ▸ sq d ▸ Nat.mul_le_mul_right d hmd)
-    refine le_trans (b := (MvPolynomial.map ι (Phi.coeff m)).totalDegree)
-      (Finset.sup_le fun s hs => le_totalDegree (mem_support_iff.mpr fun h0 =>
-        mem_support_iff.mp hs (ι.injective (by simpa [coeff_map] using h0)))) ?_
-    rw [hPhim_Z]
+    rw [← MvPolynomial.totalDegree_map_of_injective ι.injective, hPhim_Z]
     total_degree
-  · apply MvPolynomial.map_injective ι ι.injective
-    have hvieta := truncateTotalDegree_prod_mvHenselRoot hh_deg_le hPh_mon hspec_sep hZ_card
-    rw [MvPolynomial.shift, MvPolynomial.map_aeval_eq_aeval_map ι (MvPolynomial.map ι)
-      (RingHom.ext fun _ => by simp [algebraMap_eq]),
-      show (fun i => MvPolynomial.map ι (X i + C ((-b) i))) = fun i => X i + C (-ι (b i)) from
-        funext fun _ => by simp,
-      show aeval (fun i => X i + C (-ι (b i))) = MvPolynomial.shift (fun i => -ι (b i)) from rfl]
-    conv_lhs =>
-      arg 2
-      rw [map_mul, map_C, map_truncateTotalDegree, hPhim_Z, truncateTotalDegree_C_mul, ← mul_assoc,
-        ← C_mul, ← map_mul, mul_assoc, inv_mul_cancel₀ hc_den_ne, mul_one, map_mul, map_pow,
-        map_neg, map_one, mul_comm ((-1 : L) ^ m), C_mul, mul_assoc, hvieta, ← mul_assoc, ← C_mul,
-        ← map_mul, mul_inv_cancel₀ hc_m, map_one, map_one, one_mul]
-    exact MvPolynomial.shift_neg_shift (fun i => ι (b i)) (MvPolynomial.map ι h)
+  · exact shift_neg_truncateTotalDegree_of_map_eq_prod_mvHenselRoot (L := L) hh_deg_le hc_m
+      hc_den_ne hPh_mon hspec_sep hspec_deg hPhim_Z
 
 /-- Specialization of `paramRootPoly d H` at a base-ring scalar `z₀ : F` together with total-degree
 bounds on the intermediate implicit-root summands. -/

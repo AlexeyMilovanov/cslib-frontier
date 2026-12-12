@@ -13,10 +13,11 @@ import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 
 /-!
-# Units and total degrees of powers of multivariate polynomials
+# Units and total degrees of powers and maps of multivariate polynomials
 
 Over a field, a nonzero multivariate polynomial is a unit if and only if its total degree is zero;
-over a commutative semiring without zero divisors, the total degree of a power scales linearly.
+over a commutative semiring without zero divisors, the total degree of a power scales linearly; and
+mapping coefficients along an injective ring homomorphism preserves `totalDegree`.
 -/
 
 public section
@@ -45,5 +46,11 @@ theorem totalDegree_pow_of_noZeroDivisors {σ R : Type*} [CommSemiring R] [NoZer
     | zero => simp
     | succ k ih =>
       rw [pow_succ', totalDegree_mul_of_isDomain hp (pow_ne_zero k hp), ih, Nat.succ_mul, add_comm]
+
+/-- An injective ring homomorphism preserves `totalDegree` under `MvPolynomial.map`. -/
+theorem totalDegree_map_of_injective {σ R S : Type*} [CommSemiring R] [CommSemiring S]
+    {f : R →+* S} (hf : Function.Injective f) (p : MvPolynomial σ R) :
+    (map f p).totalDegree = p.totalDegree := by
+  simp only [totalDegree, support_map_of_injective p hf]
 
 end MvPolynomial

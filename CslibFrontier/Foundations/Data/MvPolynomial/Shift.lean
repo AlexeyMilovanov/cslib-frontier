@@ -37,6 +37,8 @@ be shifted by a point with polynomial coordinates; the result is a polynomial ov
 * `MvPolynomial.shift_injective`: shifting is injective when `R → A` is.
 * `MvPolynomial.aeval_X_eq_map`: substituting the variables over an algebra is a base change.
 * `MvPolynomial.map_shift`: shifting commutes with a change of the ring of the point.
+* `MvPolynomial.shift_map`, `MvPolynomial.map_shift_ringHom`: base-change compatibility for shifts
+  under `MvPolynomial.map`.
 -/
 
 @[expose] public section
@@ -61,6 +63,23 @@ theorem map_shift [CommSemiring B] [Algebra R B] (φ : A →ₐ[R] B) (a : σ �
     (f : MvPolynomial σ R) : map (φ : A →+* B) (shift a f) = shift (fun i => φ (a i)) f := by
   have h := comp_aeval (R := R) (f := fun i => (X i + C (a i) : MvPolynomial σ A)) (mapAlgHom φ)
   simpa [shift] using DFunLike.congr_fun h f
+
+/-- Shifting a base-changed polynomial equals shifting the original polynomial directly. -/
+theorem shift_map (a : σ → A) (f : MvPolynomial σ R) :
+    shift a (map (algebraMap R A) f) = shift a f :=
+  RingHom.congr_fun
+    (show (shift a : MvPolynomial σ A →ₐ[A] _).toRingHom.comp (map (algebraMap R A)) =
+        (shift a : MvPolynomial σ R →ₐ[R] _).toRingHom from
+      ringHom_ext (fun _ => by simp [shift]) (fun _ => by simp [shift])) f
+
+omit [CommSemiring A] [Algebra R A] in
+/-- Shifting commutes with mapping coefficients along any ring homomorphism. -/
+theorem map_shift_ringHom [CommSemiring B] (φ : R →+* B) (a : σ → R) (f : MvPolynomial σ R) :
+    map φ (shift a f) = shift (φ ∘ a) (map φ f) :=
+  RingHom.congr_fun
+    (show (map φ).comp (shift a : MvPolynomial σ R →ₐ[R] _).toRingHom =
+        (shift (φ ∘ a) : MvPolynomial σ B →ₐ[B] _).toRingHom.comp (map φ) from
+      ringHom_ext (fun _ => by simp [shift]) (fun _ => by simp [shift])) f
 
 /-- Evaluating a shifted polynomial at `b` evaluates the polynomial at `b + a`. -/
 theorem eval_shift (a b : σ → R) (f : MvPolynomial σ R) :

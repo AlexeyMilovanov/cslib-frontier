@@ -62,13 +62,15 @@ inside `namespace Cslib.RingTheory.PowerSeries`.
   `Cslib.RingTheory.PowerSeries.exists_valid_preproc_infinite_ext`: quantitative, infinite-field,
   and infinite-extension valid preprocessing parameters.
 * `Cslib.RingTheory.PowerSeries.existsUnique_mvPowerSeries_root`,
+  `Cslib.RingTheory.PowerSeries.mvHenselRoot_map_algHom`,
   `Cslib.RingTheory.PowerSeries.prod_X_sub_C_mvHenselRoot`,
   `Cslib.RingTheory.PowerSeries.prod_mvHenselRoot_preprocPoly`,
   `Cslib.RingTheory.PowerSeries.truncTotal_prod_eq_truncateTotalDegree`,
+  `Cslib.RingTheory.PowerSeries.shift_neg_truncateTotalDegree_of_map_eq_prod_mvHenselRoot`,
   `Cslib.RingTheory.PowerSeries.mvPoly_taylor_factor_pow`,
   `Cslib.RingTheory.PowerSeries.pderiv_hasseDeriv_at_mvHenselRoot`: multivariate Hensel
-  factorization, Vieta-shift and product-truncation identities, and exact multiplicity reduction
-  via Hasse derivatives.
+  factorization, homomorphism functoriality, Vieta-shift and truncated-product factor
+  reconstruction, and exact multiplicity reduction via Hasse derivatives.
 
 ## References
 
@@ -1272,6 +1274,54 @@ theorem mvHenselRoot_unique {K L : Type*} [Field K] [Field L] [Algebra K L] {n :
   rw [dite_eq_left ⟨hroot0, hderiv0⟩]
   exact (existsUnique_mvPowerSeries_root P hroot0 hderiv0).choose_spec.2 φ ⟨hφ0, hφ_ev⟩
 
+/-- `F`-algebra homomorphisms between fields transport `mvHenselRoot` unconditionally. -/
+theorem mvHenselRoot_map_algHom {F E L : Type*} [Field F] [Field E] [Field L]
+    [Algebra F E] [Algebra F L] {n : ℕ} (P_h : MvPolynomial (Fin (n + 1)) F)
+    (lift : E →ₐ[F] L) (α : E) :
+    (mvHenselRoot P_h α).map lift.toRingHom = mvHenselRoot P_h (lift α) := by
+  have hev (q : Polynomial F) :
+      (q.map (algebraMap F L)).eval (lift α) = lift ((q.map (algebraMap F E)).eval α) := by
+    rw [Polynomial.eval_map, Polynomial.eval_map]
+    change _ = lift.toRingHom _
+    rw [Polynomial.hom_eval₂]
+    simp
+  have hev_eq0 (q : Polynomial F) :
+      (q.map (algebraMap F L)).eval (lift α) = 0 ↔ (q.map (algebraMap F E)).eval α = 0 := by
+    rw [hev q, map_eq_zero_iff lift lift.injective]
+  have hder_eq0 :
+      ((specZeroPoly P_h).map (algebraMap F L)).derivative.eval (lift α) = 0 ↔
+        ((specZeroPoly P_h).map (algebraMap F E)).derivative.eval α = 0 := by
+    rw [Polynomial.derivative_map, Polynomial.derivative_map]
+    exact hev_eq0 (specZeroPoly P_h).derivative
+  by_cases hcond : ((specZeroPoly P_h).map (algebraMap F E)).eval α = 0 ∧
+      ((specZeroPoly P_h).map (algebraMap F E)).derivative.eval α ≠ 0
+  · obtain ⟨hα0, hα_root'⟩ := mvHenselRoot_spec P_h hcond.1 hcond.2
+    refine mvHenselRoot_unique P_h ((hev_eq0 _).mpr hcond.1) (mt hder_eq0.mp hcond.2)
+      (by simpa only [MvPowerSeries.constantCoeff_map, AlgHom.toRingHom_eq_coe, RingHom.coe_coe]
+        using congrArg lift hα0) ?_
+    have hmap_ev : (mvPolyToPowerSeriesPoly (L := L) P_h).eval
+        ((mvHenselRoot P_h α).map lift.toRingHom) =
+        ((mvPolyToPowerSeriesPoly (L := E) P_h).eval (mvHenselRoot P_h α)).map lift.toRingHom := by
+      rw [eval_mvPolyToPowerSeriesPoly_eq_aeval, eval_mvPolyToPowerSeriesPoly_eq_aeval]
+      have hhom : (MvPowerSeries.map lift.toRingHom).comp
+          ((aeval (Fin.lastCases (mvHenselRoot P_h α) MvPowerSeries.X) :
+            MvPolynomial (Fin (n + 1)) E →ₐ[E] _).toRingHom.comp
+              (MvPolynomial.map (algebraMap F E))) =
+          (aeval (Fin.lastCases ((mvHenselRoot P_h α).map lift.toRingHom) MvPowerSeries.X) :
+            MvPolynomial (Fin (n + 1)) L →ₐ[L] _).toRingHom.comp
+              (MvPolynomial.map (algebraMap F L)) :=
+        MvPolynomial.ringHom_ext
+          (fun c => by simp [MvPowerSeries.algebraMap_apply, MvPowerSeries.map_C])
+          (fun k => Fin.lastCases (by simp) (fun j => by simp [MvPowerSeries.map_X]) k)
+      exact (RingHom.congr_fun hhom P_h).symm
+    rw [hmap_ev, hα_root', map_zero]
+  · have hcond' : ¬(((specZeroPoly P_h).map (algebraMap F L)).eval (lift α) = 0 ∧
+        ((specZeroPoly P_h).map (algebraMap F L)).derivative.eval (lift α) ≠ 0) :=
+      fun h => hcond ⟨(hev_eq0 _).mp h.1, mt hder_eq0.mpr h.2⟩
+    unfold mvHenselRoot
+    rw [dite_eq_right hcond, dite_eq_right hcond', MvPowerSeries.map_C]
+    rfl
+
 /-- Complete multivariate linear power-series factorization.
 If `P : MvPolynomial (Fin (n + 1)) K` is monic in `y` (`(lastVariableEquiv K n P).Monic`) and
 `specZeroPoly P` is separable over `K`, then over any algebraically closed extension `L` of `K`,
@@ -1411,6 +1461,72 @@ theorem prod_mvHenselRoot_preprocPoly {F L : Type*} [Field F] [Field L] [IsAlgCl
     prod_neg] at hcoeff0
   rw [show (-1 : MvPowerSeries (Fin n) L) ^ #Z = MvPowerSeries.C ((-1 : L) ^ #Z) by simp] at hcoeff0
   exact hcoeff0.symm
+
+open scoped Classical in
+private theorem truncateTotalDegree_prod_mvHenselRoot {F L : Type*} [Field F] [Field L]
+    [IsAlgClosed L] [Algebra F L] {n d m : ℕ}
+    {h : MvPolynomial (Fin n) F} (hh_deg_le : h.totalDegree ≤ d) {a b : Fin n → F} {c_m : F}
+    (hPh_mon : (lastVariableEquiv F n (C c_m⁻¹ * preprocPoly a b h)).Monic)
+    (hspec_sep : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).Separable)
+    (hspec_deg : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).natDegree = m) :
+    let ι : F →+* L := algebraMap F L
+    let P_h := C c_m⁻¹ * preprocPoly a b h
+    MvPolynomial.C ((-1 : L) ^ m) * truncateTotalDegree d
+        (∏ x ∈ ((specZeroPoly P_h).map ι).roots.toFinset,
+          MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h x)) =
+      MvPolynomial.C (ι c_m⁻¹) * MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h) := by
+  classical
+  intro ι P_h
+  have hZ_card : #((specZeroPoly P_h).map ι).roots.toFinset = m := by
+    rw [Multiset.toFinset_card_of_nodup (Polynomial.nodup_roots hspec_sep.map),
+      ← (IsAlgClosed.splits _).natDegree_eq_card_roots,
+      Polynomial.natDegree_map_eq_of_injective ι.injective, hspec_deg]
+  have hcoeff0 := prod_mvHenselRoot_preprocPoly (L := L) a b c_m h hPh_mon hspec_sep
+  dsimp only at hcoeff0
+  rw [show @Multiset.toFinset L (Classical.decEq L) ((specZeroPoly P_h).map ι).roots =
+      ((specZeroPoly P_h).map ι).roots.toFinset by congr, hZ_card] at hcoeff0
+  have hsh : (MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h)).totalDegree ≤ d :=
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) _).trans
+      ((MvPolynomial.totalDegree_map_le ι h).trans hh_deg_le)
+  have htrunc := congrArg (MvPowerSeries.truncTotal (d + 1)) hcoeff0
+  rw [← MvPolynomial.coe_mul,
+    (MvPowerSeries.truncTotal_coe_eq_self_iff _ (Nat.succ_ne_zero d)).mpr
+      (Nat.lt_succ_of_le (by total_degree)),
+    ← MvPowerSeries.smul_eq_C_mul, LinearMap.map_smul, MvPolynomial.smul_eq_C_mul,
+    truncTotal_prod_eq_truncateTotalDegree] at htrunc
+  exact htrunc
+
+open scoped Classical in
+/-- Reconstructing `h` over `F` by unshifting and rescaling `truncateTotalDegree d Φ` whenever
+`map (algebraMap F L) Φ` equals a nonzero scalar multiple of the product of truncated multivariate
+Hensel roots of `C c_m⁻¹ * preprocPoly a b h` over an algebraically closed extension `L`. -/
+theorem shift_neg_truncateTotalDegree_of_map_eq_prod_mvHenselRoot {F L : Type*} [Field F]
+    [Field L] [IsAlgClosed L] [Algebra F L] {n d m : ℕ}
+    {h Φ : MvPolynomial (Fin n) F} (hh_deg_le : h.totalDegree ≤ d) {a b : Fin n → F}
+    {c_m c_den : F} (hc_m : c_m ≠ 0) (hc_den : c_den ≠ 0)
+    (hPh_mon : (lastVariableEquiv F n (C c_m⁻¹ * preprocPoly a b h)).Monic)
+    (hspec_sep : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).Separable)
+    (hspec_deg : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).natDegree = m)
+    (hΦ : MvPolynomial.map (algebraMap F L) Φ =
+      MvPolynomial.C (algebraMap F L c_den) *
+        ∏ x ∈ ((specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).map
+          (algebraMap F L)).roots.toFinset,
+          MvPowerSeries.truncTotal (d + 1) (mvHenselRoot (C c_m⁻¹ * preprocPoly a b h) x)) :
+    MvPolynomial.shift (-b)
+      (MvPolynomial.C ((-1 : F) ^ m * c_m * c_den⁻¹) * truncateTotalDegree d Φ) = h := by
+  let ι : F →+* L := algebraMap F L
+  apply MvPolynomial.map_injective ι ι.injective
+  have hvieta :=
+    truncateTotalDegree_prod_mvHenselRoot (L := L) hh_deg_le hPh_mon hspec_sep hspec_deg
+  rw [MvPolynomial.map_shift_ringHom,
+    show ι ∘ (-b) = fun i => -(ι (b i)) from funext fun i => map_neg ι (b i)]
+  conv_lhs =>
+    arg 2
+    rw [map_mul, map_C, map_truncateTotalDegree, hΦ, truncateTotalDegree_C_mul, ← mul_assoc,
+      ← C_mul, ← map_mul, mul_assoc, inv_mul_cancel₀ hc_den, mul_one, map_mul, map_pow, map_neg,
+      map_one, mul_comm ((-1 : L) ^ m), C_mul, mul_assoc, hvieta, ← mul_assoc, ← C_mul, ← map_mul,
+      mul_inv_cancel₀ hc_m, map_one, map_one, one_mul]
+  exact MvPolynomial.shift_neg_shift (fun i => ι (b i)) (MvPolynomial.map ι h)
 
 /-- Exact power-series factorization of `P_f(x, w + α)` at a simple root `α` of `specZeroPoly P_h`
 when `P_f = P_h ^ M * P_q`. -/
