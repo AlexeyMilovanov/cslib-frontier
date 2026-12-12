@@ -83,29 +83,40 @@ namespace MultiTapeTM
 
 variable {k : ℕ} {State : Type}
 
-/-- The situation of a step: the state, the symbol under the input head, and the symbols under the
-work heads. The transition function maps a situation to an action. -/
-abbrev Situation (k : ℕ) (State : Type) : Type := State × Option Bool × (Fin k → Option Bool)
+/-- The situation of a step: the control state, the symbol under the input head, and the symbols
+under the work heads. The transition function maps a situation to an action. -/
+@[ext]
+structure Situation (k : ℕ) (State : Type) : Type where
+  /-- The control state of a situation. -/
+  state : State
+  /-- The symbol under the input head in a situation. -/
+  inputSymbol : Option Bool
+  /-- The symbols under the work heads in a situation. -/
+  workTapeSymbols : Fin k → Option Bool
 
 namespace Situation
 
-/-- The control state of a situation. -/
-abbrev state (y : Situation k State) : State := y.1
+/-- Decidable equality on situations. -/
+instance [DecidableEq State] : DecidableEq (Situation k State) := fun a b =>
+  decidable_of_iff
+    (a.state = b.state ∧ a.inputSymbol = b.inputSymbol ∧ a.workTapeSymbols = b.workTapeSymbols)
+    ⟨fun ⟨h₁, h₂, h₃⟩ => Situation.ext h₁ h₂ h₃, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
 
-/-- The symbol under the input head in a situation. -/
-abbrev inputSymbol (y : Situation k State) : Option Bool := y.2.1
+/-- Finite enumeration of situations. -/
+instance [Fintype State] : Fintype (Situation k State) :=
+  Fintype.ofEquiv (State × Option Bool × (Fin k → Option Bool))
+    { toFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      invFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
 
-/-- The symbols under the work heads in a situation. -/
-abbrev workTapeSymbols (y : Situation k State) : Fin k → Option Bool := y.2.2
-
-@[simp] theorem state_mk (q : State) (s : Option Bool) (r : Fin k → Option Bool) :
-    state (q, s, r) = q := rfl
-
-@[simp] theorem inputSymbol_mk (q : State) (s : Option Bool) (r : Fin k → Option Bool) :
-    inputSymbol (q, s, r) = s := rfl
-
-@[simp] theorem workTapeSymbols_mk (q : State) (s : Option Bool) (r : Fin k → Option Bool) :
-    workTapeSymbols (q, s, r) = r := rfl
+/-- Situations are finite when the state type is finite. -/
+instance [Finite State] : Finite (Situation k State) :=
+  Finite.of_equiv (State × Option Bool × (Fin k → Option Bool))
+    { toFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      invFun := fun ⟨q, s, r⟩ => ⟨q, s, r⟩
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
 
 end Situation
 
@@ -139,7 +150,7 @@ end MultiTapeTM
 /-- The situation of a configuration running in state `q`. -/
 def Cfg.situation {k : ℕ} {State : Type} {input : List Bool} (cfg : Cfg k Bool State input)
     (q : State) : MultiTapeTM.Situation k State :=
-  (q, cfg.inputSymbol, cfg.workTapeSymbols)
+  ⟨q, cfg.inputSymbol, cfg.workTapeSymbols⟩
 
 namespace MultiTapeTM
 

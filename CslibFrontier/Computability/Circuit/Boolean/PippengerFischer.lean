@@ -1763,22 +1763,21 @@ private theorem synthesis_bitPair_eq {α : Type*} [DecidableEq α] {n : ℕ}
 /-- The active `Situation` read by `sc` when in control state `some q`. -/
 private def simSit {k K : ℕ} {State : Type} (sc : SimCfg k State K) (q : State) :
     Situation k State :=
-  (q, sc.inTape.head.toSymbol, fun i => (sc.workTapes i).head)
+  ⟨q, sc.inTape.head.toSymbol, fun i => (sc.workTapes i).head⟩
 
 /-- One-hot indicator that `sc x` is active (non-halted) in situation `y`. -/
 private def simSitIs {k n K : ℕ} {State : Type} [DecidableEq State]
     (sc : BitString n → SimCfg k State K) (y : Situation k State) : BooleanFunction n :=
-  fun x => decide ((sc x).state = some y.1 ∧ (sc x).inTape.head.toSymbol = y.2.1 ∧
-    ∀ i, ((sc x).workTapes i).head = y.2.2 i)
+  fun x => decide ((sc x).state = some y.state ∧ (sc x).inTape.head.toSymbol = y.inputSymbol ∧
+    ∀ i, ((sc x).workTapes i).head = y.workTapeSymbols i)
 
 private theorem simSitIs_eq_true_iff {k n K : ℕ} {State : Type} [DecidableEq State]
     (sc : BitString n → SimCfg k State K) (x : BitString n) {q : State}
     (hq : (sc x).state = some q) (y : Situation k State) :
     simSitIs sc y x = true ↔ y = simSit (sc x) q := by
+  rw [eq_comm (a := y)]
   obtain ⟨q', s', r'⟩ := y
-  simp only [simSitIs, simSit, hq, decide_eq_true_eq, Option.some.injEq, Prod.mk.injEq, funext_iff]
-  exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩,
-    fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩⟩
+  simp [simSitIs, simSit, hq, funext_iff]
 
 /-- Finite-table lookup over active situations (`false` when halted). -/
 private theorem synthesis_sitLookup {k n K : ℕ} {State : Type}
@@ -1893,11 +1892,11 @@ private theorem synthesis_localStep_reads {k n K : ℕ} {State : Type}
       (Fintype.card (Situation k State) * (k + 3)) := by
     refine synthesis_range_const (simSitIs sc) (k + 3) fun y => ?_
     obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_forall_mem (s := sR) (Finset.univ : Finset (Fin k))
-      (fun i => wkSymIs i (y.2.2 i)) (c := 0) (m := k) (by simp)
-      fun i _ => Synthesis.of_mem (Or.inr ⟨(i, y.2.2 i), rfl⟩)
+      (fun i => wkSymIs i (y.workTapeSymbols i)) (c := 0) (m := k) (by simp)
+      fun i _ => Synthesis.of_mem (Or.inr ⟨(i, y.workTapeSymbols i), rfl⟩)
     have h1 := ((Synthesis.of_mem (s := sR)
-      (Or.inl (Or.inl (Or.inl (state_mem_simWires sc (some y.1)))))).and
-      (Synthesis.of_mem (Or.inl (Or.inr ⟨y.2.1, rfl⟩)))).and hsyn
+      (Or.inl (Or.inl (Or.inl (state_mem_simWires sc (some y.state)))))).and
+      (Synthesis.of_mem (Or.inl (Or.inr ⟨y.inputSymbol, rfl⟩)))).and hsyn
     refine (Synthesis.congr_iff h1 fun x => ?_).mono .rfl .rfl (by omega)
     simp only [Bool.and_eq_true, hg, decide_eq_true_eq, Finset.mem_univ, true_implies,
       simSitIs, inSymIs, wkSymIs, and_assoc]

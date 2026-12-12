@@ -56,7 +56,7 @@ configuration. -/
 def finiteFeatures : Option State × Option Bool × (Fin k → Option Bool) × OutView →
     List (Feature k State)
   | (q, s, r, o) => state q :: inRead s :: out o ::
-      ((List.finRange k).map fun i => read i (r i)) ++ q.elim [] fun q => [sit (q, s, r)]
+      ((List.finRange k).map fun i => read i (r i)) ++ q.elim [] fun q => [sit ⟨q, s, r⟩]
 
 /-- The features listed for tracked storage `c`, with work cells in the window `|z| ≤ T`. -/
 @[expose]
@@ -90,8 +90,8 @@ theorem mem_trueFeatures_iff {w : List Bool} {c : FiniteCfg k Bool State × (Fin
     {cfg : Cfg k Bool State w} (h : TrackedAgrees c cfg) {T : ℕ} {φ : Feature k State}
     (hφ : InWindow T φ) : φ ∈ trueFeatures T c ↔ φ.Holds cfg := by
   have hmem (ψ : Feature k State) :
-      ψ ∈ cfg.state.elim [] (fun q => [sit (q, cfg.inputSymbol, cfg.workTapeSymbols)]) ↔
-        ∃ q, cfg.state = some q ∧ ψ = sit (q, cfg.inputSymbol, cfg.workTapeSymbols) := by
+      ψ ∈ cfg.state.elim [] (fun q => [sit ⟨q, cfg.inputSymbol, cfg.workTapeSymbols⟩]) ↔
+        ∃ q, cfg.state = some q ∧ ψ = sit ⟨q, cfg.inputSymbol, cfg.workTapeSymbols⟩ := by
     cases cfg.state <;> simp
   rw [trueFeatures_eq h]
   cases φ with
@@ -107,7 +107,7 @@ theorem mem_trueFeatures_iff {w : List Bool} {c : FiniteCfg k Bool State × (Fin
     change _ ↔ cfg.state = some q ∧ cfg.inputSymbol = s ∧ cfg.workTapeSymbols = r
     simp only [finiteFeatures, List.mem_append, List.mem_cons, List.mem_map, List.mem_flatMap,
       hmem, reduceCtorEq, false_or, or_false, and_false, exists_false, sit.injEq,
-      Prod.mk.injEq, List.mem_finRange]
+      Situation.mk.injEq, List.mem_finRange]
     constructor
     · rintro ⟨_, hq, rfl, rfl, rfl⟩
       exact ⟨hq, rfl, rfl⟩

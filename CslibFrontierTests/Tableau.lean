@@ -125,6 +125,18 @@ private def silent : MultiTapeTM 0 Bool Bool :=
   MultiTapeTM.ofTr false fun _ _ _ =>
     { inputTape := 0, workTapes := Fin.elim0, output := none, state := some false }
 
+example :
+    Fintype.card (MultiTapeTM.Situation 2 Bool) = 54 ∧
+    (MultiTapeTM.Feature.sit ⟨false, some true, fun _ => none⟩).Holds
+      (Cfg.init (k := 2) false [true]) ∧
+    ¬ (MultiTapeTM.Feature.sit ⟨false, some false, fun _ => none⟩).Holds
+      (Cfg.init (k := 2) false [true]) ∧
+    ((Cfg.init (k := 2) false [true]).situation false ==
+      ⟨false, some true, fun _ => none⟩) = true ∧
+    ((Cfg.init (k := 2) false [true]).situation false ==
+      ⟨false, some true, fun i => if i = 0 then some true else none⟩) = false := by
+  decide
+
 example (b : Bool) : (Tableau.succinctCNF emitLoop [b] 1 1).Satisfiable ∧
     ¬ (Tableau.succinctCNF silent [] 1 1).Satisfiable := by
   refine ⟨(Tableau.satisfiable_succinctCNF_iff emitLoop (by norm_num) (by simp)).2

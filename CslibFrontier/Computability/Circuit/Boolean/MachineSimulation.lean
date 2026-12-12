@@ -264,11 +264,11 @@ private theorem synthesis_sit (y : Situation k State) :
     fun φ hφ => Or.inr (Set.mem_image_of_mem _ hφ)
   obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_forall_mem
     (s := inputs n ∪ basicAt tm T t ∪ readsAt tm t) (Finset.univ : Finset (Fin k))
-    (fun i x => featureFn tm t (.read i (y.2.2 i)) x) (c := 0) (m := k) (by simp)
+    (fun i x => featureFn tm t (.read i (y.workTapeSymbols i)) x) (c := 0) (m := k) (by simp)
     fun i _ => Synthesis.of_mem (hread _ (Or.inl ⟨i, _, rfl⟩))
   have h := ((Synthesis.of_mem (Or.inl (Or.inr (featureFn_mem_basicAt tm
-    (state_mem_basicFeatures (some y.1)))))).and
-    (Synthesis.of_mem (hread (.inRead y.2.1) (Or.inr ⟨_, rfl⟩)))).and hsyn
+    (state_mem_basicFeatures (some y.state)))))).and
+    (Synthesis.of_mem (hread (.inRead y.inputSymbol) (Or.inr ⟨_, rfl⟩)))).and hsyn
   refine (Synthesis.congr_iff h fun x => ?_).mono Set.Subset.rfl Set.Subset.rfl (by omega)
   rw [featureFn_eq_true, holds_sit_iff]
   simp only [Bool.and_eq_true, hg, featureFn_eq_true, Finset.mem_univ, true_implies, and_assoc]

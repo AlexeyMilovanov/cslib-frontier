@@ -154,12 +154,12 @@ noncomputable def table : Loc k State → Op × Ref k State × Ref k State
   | .scan (.term q) => (.and, scanTerm q)
   | .scan (.acc q) => (.or, scanAt (.acc q) .prev .pos, scanAt (.term q) .same .always)
   | .glob (.sit j i) =>
-    let (q, inSym, workSyms) := sitOf j
-    (.and, Fin.cases (motive := fun _ => Ref k State) (gfF (.state (some q)))
+    let y := sitOf j
+    (.and, Fin.cases (motive := fun _ => Ref k State) (gfF (.state (some y.state)))
         (fun i' => .node false (.glob (.sit j i'.castSucc)) .same .always) i,
       Fin.cases (motive := fun _ => Ref k State)
-        (scanAt (.acc (.inRead inSym)) .last .always)
-        (fun i' => scanAt (.acc (.read i' (workSyms i'))) .last .always) i)
+        (scanAt (.acc (.inRead y.inputSymbol)) .last .always)
+        (fun i' => scanAt (.acc (.read i' (y.workTapeSymbols i'))) .last .always) i)
   | .glob (.attr v j) =>
     (.or, Fin.cases (motive := fun _ => Ref k State) .fls
         (fun j' => .node false (.glob (.attr v j'.castSucc)) .same .always) j,

@@ -364,10 +364,10 @@ private theorem val_acc_last (hn : x.length < 2 * T) (htT : t + 1 ≤ T) (q : Sc
 private theorem val_sit (hn : x.length < 2 * T) (htT : t + 1 ≤ T) (j : Fin (numSit k State))
     (i : Fin (k + 1)) :
     val tm T x (wire (k := k) x.length T (t + 1) (.glob (.sit j i)) 0) = true ↔
-      (tm.runFrom (tm.initCfg x) t).state = some (sitOf j).1 ∧
-        (tm.runFrom (tm.initCfg x) t).inputSymbol = (sitOf j).2.1 ∧
+      (tm.runFrom (tm.initCfg x) t).state = some (sitOf j).state ∧
+        (tm.runFrom (tm.initCfg x) t).inputSymbol = (sitOf j).inputSymbol ∧
         ∀ i' : Fin k, i'.val < i.val →
-          (tm.runFrom (tm.initCfg x) t).workTapeSymbols i' = (sitOf j).2.2 i' := by
+          (tm.runFrom (tm.initCfg x) t).workTapeSymbols i' = (sitOf j).workTapeSymbols i' := by
   induction i using Fin.induction with
   | zero =>
     rw [val_wire tm (l := .glob (.sit j 0)) rfl htT]
