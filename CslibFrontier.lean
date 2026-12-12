@@ -12429,6 +12429,7 @@ public import CslibFrontier.Crypto.Protocols.BellareMicaliOT.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceContraction
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
+public import CslibFrontier.Computability.WordRAM.ScratchInput
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Extend
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
