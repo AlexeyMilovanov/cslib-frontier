@@ -31,23 +31,27 @@ Construction 26.1.3 and Lemma 26.1.2, printed pp. 288–290 / PDF pp. 304–306)
 ## Implementation notes
 
 * **Named state and invariants:** `BCSSRState` packages the Merkle trace `mt`, Fiat–Shamir trace
-  `fs`, and unlocked prefix list `unlocked`; `BCSCoupledInv` and private `WellFormedFSQuery` are
+  `fs`, and unlocked prefix list `unlocked`; `BCSCoupledInv` and `WellFormedFSQuery` are
   `Prop`-valued structures with named fields avoiding nested product/conjunction projections.
 * **Identical-until-bad decomposition:** `bcsSRStepWith` parameterizes one oracle step by its
-  well-formed Fiat–Shamir response handler (`bcsSRDirectFS` vs. `sriopHandler`) wrapped with
-  `withBadFlag`. Under `BCSCoupledInv`, every well-formed prefix is unlocked so both steps agree;
-  once `BCSCoupledInv` fails, both steps deterministically raise `FlagBad`.
+  well-formed Fiat–Shamir response handler (an inlined uniform-challenge step in `bcsSRMemHandler`
+  vs. `sriopHandler` in `bcsSRCoupledHandler`) wrapped with `withBadFlag`. Under `BCSCoupledInv`,
+  every well-formed prefix is unlocked so both steps agree; once `BCSCoupledInv` fails, both steps
+  deterministically raise `FlagBad`.
 * **Two-budget bad-event accounting:** `toOuterMeasure_run_bcsSRMemHandler_bad_le` applies
   `OracleComp.toOuterMeasure_bad_le_two_budgets` to separate Merkle forbidden-digest hits
   (`3 * |mt| + r * |fs|` targets) from out-of-order Fiat–Shamir guesses (`|fs|` targets).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.BCS.bcsToSRProver`: explicit `ProbOracleComp` state-restoration prover
-  simulating a two-channel BCS prover-and-verifier execution.
+* `Cslib.Crypto.Protocols.BCS.WellFormedFSQuery`, `Cslib.Crypto.Protocols.BCS.bcsToSRHandler`,
+  `Cslib.Crypto.Protocols.BCS.bcsToSRProver`: well-formed Fiat–Shamir chain predicate, stateful
+  oracle-translation handler, and explicit `ProbOracleComp` state-restoration prover simulating a
+  two-channel BCS prover-and-verifier execution.
 * `Cslib.Crypto.Protocols.BCS.BCSSRState`, `Cslib.Crypto.Protocols.BCS.BCSCoupledInv`,
-  `Cslib.Crypto.Protocols.BCS.bcsSRMemHandler`, `Cslib.Crypto.Protocols.BCS.bcsSRCoupledHandler`:
-  coupled state, good-run invariant, and flag-instrumented oracle handlers.
+  `Cslib.Crypto.Protocols.BCS.bcsSRStepWith`, `Cslib.Crypto.Protocols.BCS.bcsSRMemHandler`,
+  `Cslib.Crypto.Protocols.BCS.bcsSRCoupledHandler`: coupled state, good-run invariant,
+  parameterized one-step transition, and flag-instrumented oracle handlers.
 
 ## Main results
 
@@ -83,7 +87,7 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 recorded Fiat–Shamir trace `tr_FS` when `rts` is nonempty of length at most `r`, `prevChals` has
 length `rts.length - 1`, and `(rts.dropLast, prevChals)` forms a valid recorded Fiat–Shamir chain
 for `x` in `tr_FS`. -/
-private structure WellFormedFSQuery (r : ℕ) {Stmt Chal : Type}
+structure WellFormedFSQuery (r : ℕ) {Stmt Chal : Type}
     (tr_FS : List (BCSFSQuery Stmt Chal × Chal)) (x : Stmt)
     (rts : List (List Bool)) (prevChals : List Chal) : Prop where
   /-- At least one round root is present. -/
@@ -122,7 +126,7 @@ Merkle queries (`Sum.inl`) sample private `σ`-bit strings lazily; cached Fiat�
 cached challenges; fresh well-formed chained Fiat–Shamir queries query `SRIOPSpec`; fresh
 malformed/out-of-order Fiat–Shamir queries sample a private uniform challenge without querying
 `SRIOPSpec`. -/
-private noncomputable def bcsToSRHandler (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
+@[expose] noncomputable def bcsToSRHandler (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
     [Fintype Chal] [Nonempty Chal] (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
     (q : List Bool ⊕ BCSFSQuery Stmt Chal) :
     StateT (BCSTraceState Stmt Chal) (ProbOracleComp (SRIOPSpec r d Stmt Sym Chal))
@@ -144,7 +148,8 @@ private noncomputable def bcsToSRHandler (r d : ℕ) [DecidableEq Stmt] [Decidab
           if hwf : WellFormedFSQuery r tr_FS x rts prevChals then
             ProbOracleComp.query ⟨x,
               bcsExtractTranscript decSym defaultSym d tr_MT rts.dropLast prevChals,
-              bcsExtractTable decSym defaultSym tr_MT d (rts[rts.length - 1]'hwf.last_lt)⟩
+              bcsExtractTable decSym defaultSym tr_MT d
+                (rts[rts.length - 1]'(Nat.sub_lt hwf.roots_pos Nat.one_pos))⟩
           else
             ProbOracleComp.sample (ProbComp.uniform Chal)
         pure (c, (tr_MT, ((x, rts, prevChals), c) :: tr_FS))
@@ -154,8 +159,8 @@ adaptive two-channel BCS prover `P` followed by the BCS verifier (`bcsChallenges
 `bcsVerifyOpeningsProg`) against `bcsToSRHandler`, forwarding each fresh chained Fiat–Shamir query
 to the state-restoration oracle and returning `(x, ⟨bcsExtractOracles decSym defaultSym st₁.1 d
 prf.roots, chals⟩)` extracted from the prover's pre-verifier Merkle trace `st₁.1`. -/
-noncomputable def bcsToSRProver [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+@[expose] noncomputable def bcsToSRProver [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal]
+    [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
     (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) :
     ProbOracleComp (SRIOPSpec r d Stmt Sym Chal) (Stmt × SRIOPTranscript r d Sym Chal) := do
@@ -314,7 +319,7 @@ private noncomputable def bcsSRNextUnlocked (r d : ℕ) (decSym : List Bool → 
 `fsWellFormed` supplies the response and updated unlocked list on fresh well-formed Fiat–Shamir
 queries, while both channels raise the step bad flag whenever `BCSCoupledInv` already failed or a
 fresh sample hits a forbidden Merkle digest or out-of-order Fiat–Shamir target. -/
-private noncomputable def bcsSRStepWith (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
+@[expose] noncomputable def bcsSRStepWith (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
     [Fintype Chal] [Nonempty Chal] (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
     (fsWellFormed : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym →
       List (Stmt × List (OracleTable d Sym × Chal)) →
@@ -339,7 +344,8 @@ private noncomputable def bcsSRStepWith (r d : ℕ) [DecidableEq Stmt] [Decidabl
         if hwf : WellFormedFSQuery r s.fs x rts prevChals then
           fsWellFormed x
             (bcsExtractTranscript decSym defaultSym d s.mt rts.dropLast prevChals)
-            (bcsExtractTable decSym defaultSym s.mt d (rts[rts.length - 1]'hwf.last_lt))
+            (bcsExtractTable decSym defaultSym s.mt d
+              (rts[rts.length - 1]'(Nat.sub_lt hwf.roots_pos Nat.one_pos)))
             s.unlocked
         else
           (PMF.uniformOfFintype Chal).map (·, s.unlocked)
@@ -348,22 +354,23 @@ private noncomputable def bcsSRStepWith (r d : ℕ) [DecidableEq Stmt] [Decidabl
           badPre || decide (c ∈ fsOutOfOrderTargets (rts.length - 1) s.fs))
 
 /-- Direct uniform Fiat–Shamir step unlocking `(x, pref ++ [(table, c)])` unconditionally. -/
-private noncomputable def bcsSRDirectFS [Fintype Chal] [Nonempty Chal] (x : Stmt)
+private noncomputable abbrev bcsSRDirectFS [Fintype Chal] [Nonempty Chal] (x : Stmt)
     (pref : List (OracleTable d Sym × Chal)) (table : OracleTable d Sym)
     (unlocked : List (Stmt × List (OracleTable d Sym × Chal))) :
     PMF (Chal × List (Stmt × List (OracleTable d Sym × Chal))) :=
   (PMF.uniformOfFintype Chal).map fun c => (c, (x, pref ++ [(table, c)]) :: unlocked)
 
 /-- Flag-instrumented lazy BCS random-oracle handler projecting onto `bcsMemoize`. -/
-noncomputable def bcsSRMemHandler (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
+@[expose] noncomputable def bcsSRMemHandler (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
     [Fintype Chal] [Nonempty Chal] (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ) :
     (q : List Bool ⊕ BCSFSQuery Stmt Chal) →
       StateT (BCSSRState Stmt Sym Chal d × Bool) PMF (BCSROMSpec Stmt Chal q) :=
-  withBadFlag (bcsSRStepWith r d decSym defaultSym σ bcsSRDirectFS)
+  withBadFlag (bcsSRStepWith r d decSym defaultSym σ fun x pref table unlocked =>
+    (PMF.uniformOfFintype Chal).map fun c => (c, (x, pref ++ [(table, c)]) :: unlocked))
 
 /-- Flag-instrumented coupled handler delegating fresh well-formed Fiat–Shamir queries to
 `sriopHandler`. -/
-noncomputable def bcsSRCoupledHandler (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
+@[expose] noncomputable def bcsSRCoupledHandler (r d : ℕ) [DecidableEq Stmt] [DecidableEq Chal]
     [Fintype Chal] [Nonempty Chal] (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ) :
     (q : List Bool ⊕ BCSFSQuery Stmt Chal) →
       StateT (BCSSRState Stmt Sym Chal d × Bool) PMF (BCSROMSpec Stmt Chal q) :=
@@ -420,7 +427,7 @@ theorem run_interpret_bcsSRMemHandler_map_proj
     | none =>
       rw [memoize_of_none _ _ _ h]
       split_ifs
-      · simp [bcsSRDirectFS, pmf_norm, PMF.map]
+      · simp [pmf_norm, PMF.map]
       · simp [pmf_norm, PMF.map]
 
 private theorem runWith_sriopHandler_bcsToSRHandler_step

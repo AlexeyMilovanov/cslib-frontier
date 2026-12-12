@@ -23,14 +23,17 @@ three submodules under `ROM.StateRestoration`:
   predicates (`IOPStateRestorationSoundness`, `IOPStateRestorationKnowledgeSoundness`), and the
   round-by-round to state-restoration reductions (`stateRestorationSoundness_of_roundByRound`,
   `stateRestorationKnowledgeSoundness_of_deterministicRoundByRound`).
-* `ROM.StateRestoration.Coupling`: explicit BCS-to-state-restoration prover `bcsToSRProver`
-  (`isQueryBounded_bcsToSRProver`), coupled state and invariant (`BCSSRState`, `BCSCoupledInv`),
-  identical-until-bad handlers (`bcsSRMemHandler`, `bcsSRCoupledHandler`), and two-budget
-  bad-event probability bounds.
-* `ROM.StateRestoration.Reduction`: joint execution analysis and adaptive BCS random-oracle
-  soundness and straight-line knowledge-soundness theorems from state-restoration IOPs
-  (`bcsROMSoundness_of_stateRestoration`, `bcsROMKnowledgeSoundness_of_stateRestoration`, and their
-  `_of_prover_verifier` corollaries).
+* `ROM.StateRestoration.Coupling`: well-formed Fiat–Shamir chain predicate (`WellFormedFSQuery`),
+  stateful oracle handler (`bcsToSRHandler`), explicit BCS-to-state-restoration prover
+  `bcsToSRProver` (`isQueryBounded_bcsToSRProver`, `runWith_sriopHandler_bcsToSRProver`), coupled
+  state and invariant (`BCSSRState`, `BCSCoupledInv`), identical-until-bad handlers
+  (`bcsSRStepWith`, `bcsSRMemHandler`, `bcsSRCoupledHandler`), and two-budget bad-event
+  probability bounds.
+* `ROM.StateRestoration.Reduction`: joint execution analysis (`BCSJointOutcome`, `bcsJointExec`,
+  `bcsJointExec_map_execROM`, `map_bcsJointExec_coupled`, `bcsJointExec_pred_le_bcsToSRProver`,
+  `bcsJointExec_pred_le`) and adaptive BCS random-oracle soundness and straight-line
+  knowledge-soundness theorems from state-restoration IOPs (`bcsROMSoundness_of_stateRestoration`,
+  `bcsROMKnowledgeSoundness_of_stateRestoration`, and their `_of_prover_verifier` corollaries).
 
 ## Source-to-Lean scope and deviations
 

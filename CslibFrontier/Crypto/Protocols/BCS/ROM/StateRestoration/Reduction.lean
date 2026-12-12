@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Basic
-import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Coupling
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Coupling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Probability.PMF.EventBind
@@ -43,8 +43,21 @@ PDF pp. 304–306).
   `bcsToSRProver`) plus `FlagBad z.finalState` (bounded directly by
   `toOuterMeasure_run_bcsSRMemHandler_bad_le`).
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.BCS.BCSJointOutcome`,
+  `Cslib.Crypto.Protocols.BCS.BCSJointOutcome.extractedTranscript`,
+  `Cslib.Crypto.Protocols.BCS.bcsJointExec`: unified three-stage BCS prover-and-verifier execution
+  record, extracted state-restoration transcript, and joint execution PMF.
+
 ## Main results
 
+* `Cslib.Crypto.Protocols.BCS.bcsJointExec_map_execROM`,
+  `Cslib.Crypto.Protocols.BCS.map_bcsJointExec_coupled`,
+  `Cslib.Crypto.Protocols.BCS.bcsJointExec_pred_le_bcsToSRProver`,
+  `Cslib.Crypto.Protocols.BCS.bcsJointExec_pred_le`: joint-execution projections onto `bcsExecROM`
+  and `bcsToSRProver`, direct concrete reduction bound via `bcsToSRProver`, and generic
+  state-restoration winning-predicate bound.
 * `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration`,
   `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration_of_prover_verifier`: adaptive
   BCS ROM soundness from state-restoration soundness ([BenSassonChiesaSpooner2016];
@@ -96,23 +109,33 @@ private theorem eq_of_validFSChain_ofFn {tr_FS : List (BCSFSQuery Stmt Chal × C
 
 /-- Complete trace of the three-stage BCS prover-and-verifier execution under a flag-instrumented
 coupled handler. -/
-private structure BCSJointOutcome (r d : ℕ) (Stmt Sym Chal : Type) where
+structure BCSJointOutcome (r d : ℕ) (Stmt Sym Chal : Type) where
+  /-- Adaptively chosen statement output by the BCS prover. -/
   stmt : Stmt
+  /-- BCS proof output by the prover. -/
   proof : BCSProof r Sym
+  /-- Coupled state and bad flag immediately after the prover finishes (before verification). -/
   proverState : BCSSRState Stmt Sym Chal d × Bool
+  /-- Verifier Fiat–Shamir challenges derived from `(stmt, proof.roots)`. -/
   chals : Fin r → Chal
+  /-- Coupled state and bad flag after deriving the Fiat–Shamir challenges. -/
   chalState : BCSSRState Stmt Sym Chal d × Bool
+  /-- Acceptance decision returned by `bcsVerifyOpeningsProg`. -/
   accepted : Bool
+  /-- Final coupled state and bad flag after Merkle opening verification. -/
   finalState : BCSSRState Stmt Sym Chal d × Bool
 
 /-- State-restoration transcript extracted from the prover's pre-verifier Merkle trace in a joint
 BCS execution outcome. -/
-private def BCSJointOutcome.extractedTranscript (decSym : List Bool → Sym) (defaultSym : Sym)
+@[expose] def BCSJointOutcome.extractedTranscript (decSym : List Bool → Sym) (defaultSym : Sym)
     (z : BCSJointOutcome r d Stmt Sym Chal) : SRIOPTranscript r d Sym Chal where
   oracles := bcsExtractOracles decSym defaultSym z.proverState.1.mt d z.proof.roots
   chals := z.chals
 
-private noncomputable def bcsJointExec
+/-- Unified three-stage execution of a two-channel BCS prover `P` followed by Fiat–Shamir
+challenge derivation (`bcsChallengesProg`) and Merkle opening verification
+(`bcsVerifyOpeningsProg`) against a flag-instrumented coupled handler `handler`. -/
+@[expose] noncomputable def bcsJointExec
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym))
     (handler : (q : List Bool ⊕ BCSFSQuery Stmt Chal) →
@@ -140,7 +163,9 @@ private theorem bcsJointExec_bind_verify
   simp only [bcsJointExec, bcsVerifyROM, OracleComp.run_interpret_bind, pmf_norm]
   rfl
 
-private theorem bcsJointExec_map_execROM
+/-- Projecting a joint execution outcome onto `(((z.stmt, z.proof), z.accepted), z.finalState)`
+recovers the interpretation of `bcsExecROM iop encSym P` under `handler`. -/
+theorem bcsJointExec_map_execROM
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym))
     (handler : (q : List Bool ⊕ BCSFSQuery Stmt Chal) →
@@ -303,7 +328,10 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
         bcsExtractTranscript_ofFn] using hmem_unl
   · simpa only [BCSJointOutcome.extractedTranscript, horacles_eq, hch_eq] using hiop_acc'
 
-private theorem map_bcsJointExec_coupled
+/-- Projecting the coupled joint execution `bcsJointExec ... (bcsSRCoupledHandler ...)` onto the
+extracted state-restoration transcript and final unlocked-prefix list equals executing
+`bcsToSRProver` against `sriopHandler`. -/
+theorem map_bcsJointExec_coupled
     [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
@@ -316,25 +344,28 @@ private theorem map_bcsJointExec_coupled
   simp only [pmf_norm]
   rfl
 
-private theorem bcsJointExec_pred_le [DecidableEq Stmt] [DecidableEq Chal]
+/-- **Direct concrete state-restoration reduction inequality for `bcsToSRProver`**: for any
+winning predicate `P_win` on statements and extracted state-restoration transcripts, the
+probability that `bcsJointExec ... (bcsSRMemHandler ...)` accepts while satisfying `P_win` is at
+most the probability that `bcsToSRProver` produces an unlocked accepting transcript satisfying
+`P_win` under `sriopHandler`, plus the two-channel ROM bad-event loss. -/
+theorem bcsJointExec_pred_le_bcsToSRProver [DecidableEq Stmt] [DecidableEq Chal]
     [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ)
     {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_FS Q_MT : ℕ}
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hMT : IsCostBounded bcsMTCost (bcsExecROM iop encSym P) Q_MT)
-    (P_win : Stmt → SRIOPTranscript r d Sym Chal → Prop)
-    {ε : ℝ≥0∞}
-    (hsr : ∀ (Q : OracleComp (SRIOPSpec r d Stmt Sym Chal) (Stmt × SRIOPTranscript r d Sym Chal)),
-      Q.IsQueryBounded (t_FS + r) →
-      ((OracleComp.interpret (sriopHandler r d Stmt Sym Chal) Q).run []).toOuterMeasure
+    (P_win : Stmt → SRIOPTranscript r d Sym Chal → Prop) :
+    (bcsJointExec iop encSym P (bcsSRMemHandler r d decSym defaultSym σ)).toOuterMeasure
+        {z | z.accepted = true ∧ P_win z.stmt (z.extractedTranscript decSym defaultSym)} ≤
+      (ProbOracleComp.runWith (sriopHandler r d Stmt Sym Chal)
+          (bcsToSRProver iop encSym decSym defaultSym σ P) []).toOuterMeasure
         {((x, tr), unlocked) |
           SRTranscriptUnlocked unlocked x tr ∧
           iopVerify iop x tr.chals tr.oracles = true ∧
-          P_win x tr} ≤ ε) :
-    (bcsJointExec iop encSym P (bcsSRMemHandler r d decSym defaultSym σ)).toOuterMeasure
-        {z | z.accepted = true ∧ P_win z.stmt (z.extractedTranscript decSym defaultSym)} ≤
-      ε + ((t_FS + r : ℕ) : ℝ≥0∞) * (((t_FS + r : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Chal)) +
+          P_win x tr} +
+        ((t_FS + r : ℕ) : ℝ≥0∞) * (((t_FS + r : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Chal)) +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
   classical
   set jf := bcsJointExec iop encSym P (bcsSRMemHandler r d decSym defaultSym σ)
@@ -374,18 +405,19 @@ private theorem bcsJointExec_pred_le [DecidableEq Stmt] [DecidableEq Chal]
         simp [Set.indicator_apply, h0]
     · rw [Set.indicator_of_notMem hz]
       exact bot_le
-  -- Bound the coupled good-run branch via `bcsToSRProver` and coin fixing.
-  have hsr_bound : jc.toOuterMeasure srWin ≤ ε := by
-    have : ∀ q, Fintype (SRIOPSpec r d Stmt Sym Chal q) := fun _ => inferInstance
-    have hproj_sr := congrArg (PMF.toOuterMeasure ·
+  -- Project the coupled good-run branch directly onto `bcsToSRProver`.
+  have hproj_sr :
+      jc.toOuterMeasure srWin =
+        (ProbOracleComp.runWith (sriopHandler r d Stmt Sym Chal)
+            (bcsToSRProver iop encSym decSym defaultSym σ P) []).toOuterMeasure
+          {((x, tr), unlocked) | SRTranscriptUnlocked unlocked x tr ∧
+            iopVerify iop x tr.chals tr.oracles = true ∧ P_win x tr} := by
+    have h := congrArg (PMF.toOuterMeasure ·
       {((x, tr), unlocked) | SRTranscriptUnlocked unlocked x tr ∧
         iopVerify iop x tr.chals tr.oracles = true ∧ P_win x tr})
       (map_bcsJointExec_coupled iop encSym decSym defaultSym σ P)
-    rw [PMF.toOuterMeasure_map_apply, ← ProbOracleComp.coinLaw_bind_runWith_fixCoins] at hproj_sr
-    refine le_trans (le_of_eq hproj_sr) (Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_)
-    rw [OracleComp.runWith_eq_run_interpret]
-    exact hsr _ (ProbOracleComp.isQueryBounded_fixCoins
-      (isQueryBounded_bcsToSRProver iop encSym decSym defaultSym σ hFS) ω)
+    rw [PMF.toOuterMeasure_map_apply] at h
+    exact h
   -- Project `FlagBad` onto `bcsExecROM` and apply the two-channel additive bound.
   have hbad :
       jf.toOuterMeasure {z | FlagBad z.finalState} ≤
@@ -396,7 +428,44 @@ private theorem bcsJointExec_pred_le [DecidableEq Stmt] [DecidableEq Chal]
     rw [PMF.toOuterMeasure_map_apply] at hproj_bad
     exact hproj_bad.trans_le (toOuterMeasure_run_bcsSRMemHandler_bad_le decSym defaultSym σ hMT
       (isCostBounded_bcsFSCost_bcsExecROM iop encSym hFS))
-  exact (hsplit.trans (add_le_add (hgood.trans hsr_bound) hbad)).trans_eq (by ring)
+  exact (hsplit.trans (add_le_add (hgood.trans_eq hproj_sr) hbad)).trans_eq (by ring)
+
+/-- **Generic state-restoration reduction for `bcsJointExec`**: if every deterministic
+`(t_FS + r)`-query state-restoration prover wins `SRTranscriptUnlocked ∧ iopVerify ∧ P_win` with
+probability at most `ε`, then any adaptive prover `P` making at most `t_FS` Fiat–Shamir queries
+with combined prover-and-verifier Merkle budget `Q_MT` wins `z.accepted = true ∧ P_win z.stmt
+(z.extractedTranscript decSym defaultSym)` under `bcsSRMemHandler` with probability at most
+`ε + (t_FS + r) * ((t_FS + r) * (1 / Fintype.card Chal)) + Q_MT * ((3 * Q_MT + r * (t_FS + r)) *
+(1 / 2 ^ σ))`. Proved from `bcsJointExec_pred_le_bcsToSRProver` by coin fixing on `bcsToSRProver`
+(`isQueryBounded_bcsToSRProver`). -/
+theorem bcsJointExec_pred_le [DecidableEq Stmt] [DecidableEq Chal]
+    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+    {encSym : Sym → List Bool} {decSym : List Bool → Sym}
+    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ)
+    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_FS Q_MT : ℕ}
+    (hFS : IsCostBounded bcsFSCost P t_FS)
+    (hMT : IsCostBounded bcsMTCost (bcsExecROM iop encSym P) Q_MT)
+    (P_win : Stmt → SRIOPTranscript r d Sym Chal → Prop)
+    {ε : ℝ≥0∞}
+    (hsr : ∀ (Q : OracleComp (SRIOPSpec r d Stmt Sym Chal) (Stmt × SRIOPTranscript r d Sym Chal)),
+      Q.IsQueryBounded (t_FS + r) →
+      ((OracleComp.interpret (sriopHandler r d Stmt Sym Chal) Q).run []).toOuterMeasure
+        {((x, tr), unlocked) |
+          SRTranscriptUnlocked unlocked x tr ∧
+          iopVerify iop x tr.chals tr.oracles = true ∧
+          P_win x tr} ≤ ε) :
+    (bcsJointExec iop encSym P (bcsSRMemHandler r d decSym defaultSym σ)).toOuterMeasure
+        {z | z.accepted = true ∧ P_win z.stmt (z.extractedTranscript decSym defaultSym)} ≤
+      ε + ((t_FS + r : ℕ) : ℝ≥0∞) * (((t_FS + r : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Chal)) +
+        (Q_MT : ℝ≥0∞) * (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
+  have : ∀ q, Fintype (SRIOPSpec r d Stmt Sym Chal q) := fun _ => inferInstance
+  refine (bcsJointExec_pred_le_bcsToSRProver iop hdec defaultSym σ hFS hMT P_win).trans
+    (add_le_add (add_le_add ?_ le_rfl) le_rfl)
+  rw [← ProbOracleComp.coinLaw_bind_runWith_fixCoins]
+  refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
+  rw [OracleComp.runWith_eq_run_interpret]
+  exact hsr _ (ProbOracleComp.isQueryBounded_fixCoins
+    (isQueryBounded_bcsToSRProver iop encSym decSym defaultSym σ hFS) ω)
 
 end JointExecution
 
