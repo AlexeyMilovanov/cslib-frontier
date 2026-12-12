@@ -28,9 +28,11 @@ of unity, SRS degree `4`, trapdoor `τ = 3`):
 3. **Forged verifying proof and explicit extraction**: a `plookupKZGVerify`-accepting proof against
    honest commitments to the all-zero tuple with forged claim `Z(0) = 1`, on which
    `plookupKZGExtract` returns the shifted trapdoor `(0, 3⁻¹ • g₀)`.
-4. **Non-trivial escape-probability bound**: `plookupKZG_escape_prob_le` at prime `p = 37`
-   (`d = 1`, `ω = 10`, SRS degree `4`) for `fPoly = C 2` against the constant table `tPoly = C 1`,
-   giving the bound `24 / 37 < 1`.
+4. **Soundness experiment**: at prime `p = 37` (`d = 1`, `ω = 10`, SRS degree `4`), the
+   honest-opening prover with `f = C 2` against the constant table `(1, 1, 1)` satisfies
+   `plookupKZGCheat` at an explicit trapdoor and challenge, never satisfies `plookupKZGExtractWin`,
+   and by `plookupKZG_cheat_prob_le_add_extractWin_prob` cheats with probability at most
+   `24 / 37 < 1`.
 5. **Input-reading admitted adversary**: `genTranscriptAdv P` reads `inp.desc` over an arbitrary
    `P : PairingGroupFamily` and satisfies `PlookupKZGTranscriptBindAdversary.IsPPT` (#11067), and
    `isPPT_plookupTranscriptToQSDH` applies to it.
@@ -175,37 +177,56 @@ example :
   · simp [plookupKZGExtract, plookupForgedSlotExtract, z0, evals, opens, kzgOpenSingle,
       kzgQuotient, kzgCommit_zero, kzgExtractTrapdoor]
 
-/-- Non-trivial escape-probability witness over `testPairing` at `p = 37` (`d = 1`, `ω = 10`,
-`tSrs = 4`, `τ = 3`): for `fPoly = C 2` against the constant table `tPoly = C 1` (`2 ≠ 1`), zero
-strategies and all-zero proofs, `plookupKZG_escape_prob_le` bounds the escape probability by
-`24 / 37 < 1`. -/
+/-- Soundness-experiment witness over `testPairing` at `p = 37` (`d = 1`, `ω = 10`, `tSrs = 4`):
+the honest-opening prover with `f = C 2` against the constant table `(1, 1, 1)`, `Z = 1` and
+`Q = 0` cheats at trapdoor `3` and the all-zero challenges (the aggregation challenge `0` discards
+the grand-product identity), never makes `plookupKZGExtract` succeed, and by
+`plookupKZG_cheat_prob_le_add_extractWin_prob` cheats with probability at most `24 / 37 < 1`. -/
 example :
-    let ev0 : PlookupEvaluations (ZMod 37) := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
-    let op0 : PlookupOpenings (ZMod 37) := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
-    (PMF.uniformOfFintype (GrandProdChallenges (ZMod 37))).toOuterMeasure
-        {ch | plookupKZGEscape (P := testPairing) (desc := p37) 4 (3 : ZMod 37) 1 10
-          (C 2) (C 1) 0 0 (fun _ _ => 0) (fun _ _ _ => 0) (fun _ => ev0) (fun _ => op0) ch} <
-      1 := by
-  intro ev0 op0
+    let t : Fin 3 → ZMod 37 := fun _ => 1
+    let prover : PlookupKZGProver testPairing p37 4 :=
+      { fPoly := fun _ => C 2, h₁Poly := fun _ => 0, h₂Poly := fun _ => 0
+        zPoly := fun _ _ _ => 1, qPoly := fun _ _ _ _ => 0
+        evals := fun _ ch => plookupKZGEvals 10 ch.ζ (C 2) (plookupInterp 1 10 t) 0 0 1 0
+        opens := fun srs ch => plookupKZGOpen srs 10 ch.ζ (C 2) (plookupInterp 1 10 t) 0 0 1 0 }
+    plookupKZGCheat prover 1 10 t 3 ⟨0, 0, 0, 0⟩ ∧
+      (∀ τ ch, ¬ plookupKZGExtractWin prover 1 10 t τ ch) ∧
+      (PMF.uniformOfFintype (ZMod 37 × GrandProdChallenges (ZMod 37))).toOuterMeasure
+        {x | plookupKZGCheat prover 1 10 t x.1 x.2} < 1 := by
+  intro t prover
   have hω : IsPrimitiveRoot (10 : ZMod 37) 3 :=
     IsPrimitiveRoot.mk_of_lt (10 : ZMod 37) (by decide) (by decide) fun l hl1 hl2 => by
       interval_cases l <;> decide
-  have hbad : ∃ i : Fin 2, (C 2 : (ZMod 37)[X]).eval ((10 : ZMod 37) ^ i.val) ∉
-      Set.range fun k : Fin 3 => (C 1 : (ZMod 37)[X]).eval ((10 : ZMod 37) ^ k.val) := by
+  have hdeg : prover.DegreeLE :=
+    ⟨fun _ => by simp [prover], fun _ => by simp [prover], fun _ => by simp [prover],
+      fun _ _ _ => by simp [prover], fun _ _ _ _ => by simp [prover]⟩
+  have htd : (plookupInterp 1 (10 : ZMod 37) t).natDegree ≤ 4 :=
+    (natDegree_plookupInterp_le t).trans (by decide)
+  have hbad : ∃ i : Fin 2, (C 2 : (ZMod 37)[X]).eval ((10 : ZMod 37) ^ i.val) ∉ Set.range t := by
     refine ⟨0, ?_⟩
     rintro ⟨k, hk⟩
-    simp only [eval_C] at hk
+    simp only [t, eval_C] at hk
     exact absurd hk (by decide)
-  have hesc := plookupKZG_escape_prob_le (P := testPairing) (desc := p37) (tSrs := 4)
-    (fPoly := C 2) (tPoly := C 1) (h₁Poly := 0) (h₂Poly := 0)
-    (3 : ZMod 37) hω (by decide) (by simp) (by simp) (by simp) (by simp)
-    (fun _ _ => 0) (fun _ _ => by simp) (fun _ _ _ => 0) (fun _ _ _ => by simp)
-    (fun _ => ev0) (fun _ => op0) hbad
+  have hver := (plookupKZGVerify_honest_iff (P := testPairing) (desc := p37) (tSrs := 4)
+    (fPoly := C 2) (tPoly := plookupInterp 1 10 t) (h₁Poly := 0) (h₂Poly := 0) (zPoly := 1)
+    (qPoly := 0) (3 : ZMod 37) 1 10 0 0 0 0 (by simp) htd (by simp) (by simp) (by simp)
+    (by simp)).mpr (by
+      rw [eval_plookupAggPoly]
+      simp)
+  have hcheat : plookupKZGCheat prover 1 10 t 3 ⟨0, 0, 0, 0⟩ := ⟨hver, hbad⟩
+  have hwin : ∀ τ ch, ¬ plookupKZGExtractWin prover 1 10 t τ ch := fun τ ch => by
+    simp [plookupKZGExtractWin, plookupKZGExtract, plookupForgedSlotExtract, plookupKZGEvals,
+      prover]
+  have hle := plookupKZG_cheat_prob_le_add_extractWin_prob hω (by decide) prover hdeg t
+  rw [show {x : ZMod 37 × GrandProdChallenges (ZMod 37) |
+      plookupKZGExtractWin prover 1 10 t x.1 x.2} = ∅ from
+    Set.eq_empty_of_forall_notMem fun x => hwin x.1 x.2, MeasureTheory.measure_empty,
+    add_zero] at hle
   have hlt : ((24 : ℕ) : ℝ≥0∞) / (37 : ℕ) < 1 :=
     (ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (ENNReal.natCast_ne_top 37))).mpr (by
       rw [one_mul]
       exact_mod_cast (by decide : 24 < 37))
-  exact lt_of_le_of_lt hesc hlt
+  exact ⟨hcheat, hwin, lt_of_le_of_lt hle hlt⟩
 
 /-- Input-reading Plookup transcript-binding adversary over any `P`: every commitment and opening
 proof is the encoded generator of the received description `inp.desc`. -/

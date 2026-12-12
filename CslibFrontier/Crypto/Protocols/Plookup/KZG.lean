@@ -21,6 +21,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -50,7 +51,14 @@ the `q`-Strong Diffie–Hellman assumption `Cslib.Crypto.BonehBoyenSig.QSDHHard`
    and arbitrary evaluation and opening strategies, the probability over uniform `(β, γ, v, ζ)`
    that `plookupKZGVerify` accepts without `plookupKZGExtract` returning a valid shifted-trapdoor
    witness is at most `(4 * d + 3 * tSrs + 8) / q`, by `plookupIOP_sound_le` at `D = tSrs`.
-4. **Word-level strict-PPT reduction to `QSDHHard` (`plookupKZGTranscriptBindGame`,
+4. **Known-polynomial soundness experiment (`PlookupKZGProver`, `plookupKZGCheat`,
+   `plookupKZGExtractWin`, `plookupKZG_cheat_prob_le_add_extractWin_prob`)**: for a public table
+   `t` and a prover whose messages are functions of the structured reference string and that
+   commits by naming polynomials of degree `≤ tSrs`, over a uniform trapdoor and uniform challenges
+   the probability that the verifier accepts although the prover's witness polynomial has a
+   subgroup evaluation outside `Set.range t` is at most `(4 * d + 3 * tSrs + 8) / q` plus the
+   probability that `plookupKZGExtract` returns a shifted trapdoor.
+5. **Word-level strict-PPT reduction to `QSDHHard` (`plookupKZGTranscriptBindGame`,
    `plookupTranscriptToQSDH`, `isPPT_plookupTranscriptToQSDH`,
    `succProbability_plookupKZGTranscriptBindGame_le_qsdhGame`,
    `negligible_plookupKZGTranscriptBindGame_of_qsdhHard`)**: exact zero-loss uniform strict-PPT
@@ -61,12 +69,13 @@ the `q`-Strong Diffie–Hellman assumption `Cslib.Crypto.BonehBoyenSig.QSDHHard`
 ## Scope
 
 This module formalizes the KZG-compiled algebraic verifier, its completeness, an
-evaluation-check-or-extraction step, a known-polynomial escape-probability bound, and word-level
-transcript evaluation binding under `BonehBoyenSig.QSDHHard`; no primary-source theorem or section
-locators or `register_result` entry are claimed. These are original steps toward
-soundness of the KZG-compiled Plookup argument (tracked in #13158), not that soundness theorem
-itself: none of the extraction step, the escape-probability bound and the binding reduction
-extracts a lookup witness from an arbitrary prover. Key boundaries:
+evaluation-check-or-extraction step, a known-polynomial escape-probability bound and soundness
+experiment, and word-level transcript evaluation binding under `BonehBoyenSig.QSDHHard`; no
+primary-source theorem or section locators or `register_result` entry are claimed. These are
+original steps toward soundness of the KZG-compiled Plookup argument (tracked in #13158), not that
+soundness theorem itself: none of the extraction step, the escape-probability bound, the soundness
+experiment and the binding reduction extracts a lookup witness from an arbitrary prover. Key
+boundaries:
 
 * Completeness (`plookupKZG_complete`) inherits the fixed-shape subgroup padding (`n = d + 1`,
   subgroup size `d + 2`) and nonzero grand-product denominator assumption from
@@ -76,6 +85,12 @@ extracts a lookup witness from an arbitrary prover. Key boundaries:
   degree-`≤ tSrs` polynomials (knowledge soundness / algebraic group model extraction is out of
   scope). The escape-probability bound fixes the trapdoor `τ` and bounds only the event that the
   extractor fails; it is not a computational reduction to `q`-SDH.
+* The soundness experiment (`plookupKZG_cheat_prob_le_add_extractWin_prob`) is a game-level bound
+  over a uniform trapdoor in the same known-polynomial model. A `PlookupKZGProver` is an arbitrary
+  function of the structured reference string, with no efficiency requirement, and the theorem
+  bounds the cheating probability by the probability of the extraction event
+  `plookupKZGExtractWin`; it does not bound that event by a `q`-SDH advantage, which needs a
+  word-level strict-PPT realization of the extractor (#13158).
 * The computational reduction (`negligible_plookupKZGTranscriptBindGame_of_qsdhHard`) proves
   evaluation binding for the ten-slot KZG opening transcript on `QSDHInput P` (powers `[τ^i]₀` and
   `[τ]₁`); interactive Fiat–Shamir compilation and zero-knowledge blinding are out of scope.
@@ -99,6 +114,12 @@ extracts a lookup witness from an arbitrary prover. Key boundaries:
   one.
 * `Cslib.Crypto.Protocols.Plookup.plookupKZGEscape`: the event that the compiled verifier accepts
   while `plookupKZGExtract` returns no valid shifted-trapdoor witness.
+* `Cslib.Crypto.Protocols.Plookup.PlookupKZGProver`,
+  `Cslib.Crypto.Protocols.Plookup.PlookupKZGProver.DegreeLE`,
+  `Cslib.Crypto.Protocols.Plookup.plookupKZGCheat`,
+  `Cslib.Crypto.Protocols.Plookup.plookupKZGExtractWin`: known-polynomial prover strategies as
+  functions of the structured reference string, their degree bound, and the cheating and
+  extraction events of the soundness experiment for a public table.
 * `Cslib.Crypto.Protocols.Plookup.PlookupSlotWord`,
   `Cslib.Crypto.Protocols.Plookup.PlookupOpenWords`,
   `Cslib.Crypto.Protocols.Plookup.PlookupTranscriptBreak`,
@@ -111,6 +132,8 @@ extracts a lookup witness from an arbitrary prover. Key boundaries:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.Plookup.plookupKZGVerify_honest_iff`: on honest commitments,
+  evaluations and openings, the verifier accepts exactly when the quotient identity holds at `ζ`.
 * `Cslib.Crypto.Protocols.Plookup.plookupKZG_complete_of_subgroupCheck`,
   `Cslib.Crypto.Protocols.Plookup.plookupKZG_complete`: zero-error completeness of the KZG-compiled
   Plookup verifier.
@@ -120,6 +143,9 @@ extracts a lookup witness from an arbitrary prover. Key boundaries:
 * `Cslib.Crypto.Protocols.Plookup.plookupKZG_escape_prob_le`: known-polynomial
   `(4 * d + 3 * tSrs + 8) / q` bound on the probability of `plookupKZGEscape` for a witness
   polynomial with an evaluation outside the table.
+* `Cslib.Crypto.Protocols.Plookup.plookupKZG_cheat_prob_le_add_extractWin_prob`: over a uniform
+  trapdoor and uniform challenges, the probability of `plookupKZGCheat` is at most
+  `(4 * d + 3 * tSrs + 8) / q` plus the probability of `plookupKZGExtractWin`.
 * `Cslib.Crypto.Protocols.Plookup.plookupTranscriptExtractQSDH_sound`: every winning transcript
   break extracts a valid `q`-SDH witness.
 * `Cslib.Crypto.Protocols.Plookup.isPPT_plookupTranscriptToQSDH`,
@@ -303,6 +329,28 @@ variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
   kzgVerifySingle srs comms.commQ ζ evals.evalQ opens.proofQ &&
   decide (plookupCheckEq d ω β γ v ζ evals)
 
+/-- On the honest commitments, evaluations and openings of six degree-`≤ tSrs` polynomials,
+`plookupKZGVerify` accepts exactly when the aggregated subgroup quotient identity holds at `ζ`. -/
+theorem plookupKZGVerify_honest_iff (τ : ZMod (P.G₀.order desc))
+    (d : ℕ) (ω β γ v ζ : ZMod (P.G₀.order desc))
+    {fPoly tPoly h₁Poly h₂Poly zPoly qPoly : Polynomial (ZMod (P.G₀.order desc))}
+    (hf : fPoly.natDegree ≤ tSrs) (ht : tPoly.natDegree ≤ tSrs)
+    (hh₁ : h₁Poly.natDegree ≤ tSrs) (hh₂ : h₂Poly.natDegree ≤ tSrs)
+    (hz : zPoly.natDegree ≤ tSrs) (hq : qPoly.natDegree ≤ tSrs) :
+    plookupKZGVerify (KZGSRS.setup P desc tSrs τ) d ω β γ v ζ
+        (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
+        (plookupKZGEvals ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
+        (plookupKZGOpen (KZGSRS.setup P desc tSrs τ) ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly) =
+          true ↔
+      (plookupAggPoly d ω β γ v fPoly tPoly h₁Poly h₂Poly zPoly).eval ζ =
+        qPoly.eval ζ * (ζ ^ (d + 2) - 1) := by
+  rw [← plookupCheckEq_honest]
+  simp only [plookupKZGVerify, plookupKZGCommit, plookupKZGOpen, Bool.and_eq_true,
+    decide_eq_true_eq]
+  simp only [plookupKZGEvals, kzgVerifySingle_openSingle τ hf, kzgVerifySingle_openSingle τ ht,
+    kzgVerifySingle_openSingle τ hh₁, kzgVerifySingle_openSingle τ hh₂,
+    kzgVerifySingle_openSingle τ hz, kzgVerifySingle_openSingle τ hq, true_and]
+
 /-- Completeness of `plookupKZGVerify` for any six degree-`≤ tSrs` polynomials satisfying
 `PlookupSubgroupCheck` with honest quotient `qPoly = plookupQuotPoly ...`. -/
 theorem plookupKZG_complete_of_subgroupCheck (τ : ZMod (P.G₀.order desc))
@@ -320,24 +368,9 @@ theorem plookupKZG_complete_of_subgroupCheck (τ : ZMod (P.G₀.order desc))
       (plookupKZGEvals ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly)
       (plookupKZGOpen srs ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly) = true := by
   intro srs qPoly
-  have heq : plookupCheckEq d ω β γ v ζ
-      (plookupKZGEvals ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly) := by
-    rw [plookupCheckEq_honest]
-    have hmul := congrArg (Polynomial.eval ζ) (plookupQuotPoly_mul_vanishing (v := v) hchk)
-    simpa [qPoly, eval_mul, eval_sub, eval_pow, eval_X, eval_one] using hmul.symm
-  unfold plookupKZGVerify plookupKZGCommit plookupKZGEvals plookupKZGOpen
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, heq⟩
-  · exact kzgVerifySingle_openSingle τ hf ζ
-  · exact kzgVerifySingle_openSingle τ ht ζ
-  · exact kzgVerifySingle_openSingle τ ht (ω * ζ)
-  · exact kzgVerifySingle_openSingle τ hh₁ ζ
-  · exact kzgVerifySingle_openSingle τ hh₁ (ω * ζ)
-  · exact kzgVerifySingle_openSingle τ hh₂ ζ
-  · exact kzgVerifySingle_openSingle τ hh₂ (ω * ζ)
-  · exact kzgVerifySingle_openSingle τ hz ζ
-  · exact kzgVerifySingle_openSingle τ hz (ω * ζ)
-  · exact kzgVerifySingle_openSingle τ hq ζ
+  refine (plookupKZGVerify_honest_iff τ d ω β γ v ζ hf ht hh₁ hh₂ hz hq).mpr ?_
+  have hmul := congrArg (Polynomial.eval ζ) (plookupQuotPoly_mul_vanishing (v := v) hchk)
+  simpa [eval_mul, eval_sub, eval_pow, eval_X, eval_one] using hmul.symm
 
 /-- **KZG-Compiled Plookup Completeness**: whenever every entry of `f : Fin (d + 1) → ZMod q` lies
 in `Set.range t` (for `t : Fin (d + 2) → ZMod q`), `ω` is a primitive `(d + 2)`-th root of unity,
@@ -569,6 +602,120 @@ theorem plookupKZG_escape_prob_le (τ : ZMod (P.G₀.order desc)) {d : ℕ}
     (hz ch.β ch.γ) (hq ch.β ch.γ ch.α) hver with hid | ⟨z, w, hext, htrap⟩
   · exact hid
   · exact absurd htrap (hno z w hext)
+
+/-- A prover for the KZG-compiled Plookup argument in the known-polynomial model. Every message is
+a function of the structured reference string and of the challenges received so far, with no
+efficiency requirement. The three commitment messages are polynomials: the prover's commitments are
+the honest KZG commitments to them. -/
+structure PlookupKZGProver (P : PairingGroupFamily) (desc : P.G₀.Desc) (tSrs : ℕ) where
+  /-- Witness polynomial `f`, sent before `(β, γ)`. -/
+  fPoly : KZGSRS P desc tSrs → Polynomial (ZMod (P.G₀.order desc))
+  /-- First merged-half polynomial `h₁`, sent before `(β, γ)`. -/
+  h₁Poly : KZGSRS P desc tSrs → Polynomial (ZMod (P.G₀.order desc))
+  /-- Second merged-half polynomial `h₂`, sent before `(β, γ)`. -/
+  h₂Poly : KZGSRS P desc tSrs → Polynomial (ZMod (P.G₀.order desc))
+  /-- Grand-product polynomial `Z`, sent after `(β, γ)`. -/
+  zPoly : KZGSRS P desc tSrs → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
+    Polynomial (ZMod (P.G₀.order desc))
+  /-- Quotient polynomial `Q`, sent after `(β, γ)` and the aggregation challenge. -/
+  qPoly : KZGSRS P desc tSrs → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
+    ZMod (P.G₀.order desc) → Polynomial (ZMod (P.G₀.order desc))
+  /-- Claimed evaluations, sent after the evaluation point `ζ`. -/
+  evals : KZGSRS P desc tSrs → GrandProdChallenges (ZMod (P.G₀.order desc)) →
+    PlookupEvaluations (ZMod (P.G₀.order desc))
+  /-- Opening proofs, sent after the evaluation point `ζ`. -/
+  opens : KZGSRS P desc tSrs → GrandProdChallenges (ZMod (P.G₀.order desc)) →
+    PlookupOpenings (P.G₀.Carrier desc)
+
+/-- Every polynomial that the prover names has degree at most `tSrs`, so that its honest KZG
+commitment represents it over the powers in the structured reference string. -/
+structure PlookupKZGProver.DegreeLE (prover : PlookupKZGProver P desc tSrs) : Prop where
+  /-- The witness polynomial has degree at most `tSrs`. -/
+  fPoly_le : ∀ srs, (prover.fPoly srs).natDegree ≤ tSrs
+  /-- The first merged-half polynomial has degree at most `tSrs`. -/
+  h₁Poly_le : ∀ srs, (prover.h₁Poly srs).natDegree ≤ tSrs
+  /-- The second merged-half polynomial has degree at most `tSrs`. -/
+  h₂Poly_le : ∀ srs, (prover.h₂Poly srs).natDegree ≤ tSrs
+  /-- The grand-product polynomial has degree at most `tSrs`. -/
+  zPoly_le : ∀ srs β γ, (prover.zPoly srs β γ).natDegree ≤ tSrs
+  /-- The quotient polynomial has degree at most `tSrs`. -/
+  qPoly_le : ∀ srs β γ v, (prover.qPoly srs β γ v).natDegree ≤ tSrs
+
+/-- Cheating event of the known-polynomial soundness experiment for the public table `t`: at
+trapdoor `τ` and challenges `ch`, `plookupKZGVerify` accepts the prover's proof against the honest
+commitments to its polynomials and to the table interpolant `plookupInterp d ω t`, although some
+subgroup evaluation `fPoly(ω ^ i)`, `i : Fin (d + 1)`, of its witness polynomial is not a table
+entry. -/
+@[expose] def plookupKZGCheat (prover : PlookupKZGProver P desc tSrs) (d : ℕ)
+    (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
+    (τ : ZMod (P.G₀.order desc)) (ch : GrandProdChallenges (ZMod (P.G₀.order desc))) : Prop :=
+  let srs := KZGSRS.setup P desc tSrs τ
+  plookupKZGVerify srs d ω ch.β ch.γ ch.α ch.ζ
+      (plookupKZGCommit srs (prover.fPoly srs) (plookupInterp d ω t) (prover.h₁Poly srs)
+        (prover.h₂Poly srs) (prover.zPoly srs ch.β ch.γ) (prover.qPoly srs ch.β ch.γ ch.α))
+      (prover.evals srs ch) (prover.opens srs ch) = true ∧
+    ∃ i : Fin (d + 1), (prover.fPoly srs).eval (ω ^ i.val) ∉ Set.range t
+
+/-- Extraction event of the known-polynomial soundness experiment: at trapdoor `τ` and challenges
+`ch`, the `τ`-free extractor `plookupKZGExtract`, run on the structured reference string, the
+prover's polynomials and its proof, returns `(z, w)` with `τ ≠ z` and `w = (τ - z)⁻¹ • g₀`. This
+is the winning condition of `q`-SDH for the candidate `(-z, w)`. -/
+@[expose] def plookupKZGExtractWin (prover : PlookupKZGProver P desc tSrs) (d : ℕ)
+    (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
+    (τ : ZMod (P.G₀.order desc)) (ch : GrandProdChallenges (ZMod (P.G₀.order desc))) : Prop :=
+  let srs := KZGSRS.setup P desc tSrs τ
+  ∃ z w, plookupKZGExtract srs ω ch.ζ (prover.fPoly srs) (plookupInterp d ω t)
+      (prover.h₁Poly srs) (prover.h₂Poly srs) (prover.zPoly srs ch.β ch.γ)
+      (prover.qPoly srs ch.β ch.γ ch.α) (prover.evals srs ch) (prover.opens srs ch) =
+        some (z, w) ∧
+    τ ≠ z ∧ w = (τ - z)⁻¹ • P.G₀.generator desc
+
+/-- Step toward KZG-compiled Plookup soundness (#13158), not that soundness theorem: a game-level
+bound in the known-polynomial model, with no efficiency claim for the prover or the extractor. For
+a public table `t` and every prover that names polynomials of degree at most `tSrs`, over a
+uniform trapdoor `τ` and uniform challenges the probability of `plookupKZGCheat` (the verifier
+accepts although the prover's witness polynomial has a subgroup evaluation outside the table) is at
+most `(4 * d + 3 * tSrs + 8) / q` plus the probability of `plookupKZGExtractWin` (the extractor
+returns a shifted trapdoor). The witness polynomial may depend on the structured reference
+string. -/
+theorem plookupKZG_cheat_prob_le_add_extractWin_prob {d : ℕ} {ω : ZMod (P.G₀.order desc)}
+    (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : d + 1 ≤ tSrs)
+    (prover : PlookupKZGProver P desc tSrs) (hdeg : prover.DegreeLE)
+    (t : Fin (d + 2) → ZMod (P.G₀.order desc)) :
+    (PMF.uniformOfFintype (ZMod (P.G₀.order desc) ×
+        GrandProdChallenges (ZMod (P.G₀.order desc)))).toOuterMeasure
+        {x | plookupKZGCheat prover d ω t x.1 x.2} ≤
+      ((4 * d + 3 * tSrs + 8 : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞) +
+        (PMF.uniformOfFintype (ZMod (P.G₀.order desc) ×
+          GrandProdChallenges (ZMod (P.G₀.order desc)))).toOuterMeasure
+          {x | plookupKZGExtractWin prover d ω t x.1 x.2} := by
+  have hsub : {x : ZMod (P.G₀.order desc) × GrandProdChallenges (ZMod (P.G₀.order desc)) |
+      plookupKZGCheat prover d ω t x.1 x.2} ⊆
+      {x | plookupKZGCheat prover d ω t x.1 x.2 ∧ ¬ plookupKZGExtractWin prover d ω t x.1 x.2} ∪
+        {x | plookupKZGExtractWin prover d ω t x.1 x.2} := fun x hx => by
+    by_cases hwin : plookupKZGExtractWin prover d ω t x.1 x.2
+    · exact Or.inr hwin
+    · exact Or.inl ⟨hx, hwin⟩
+  refine (MeasureTheory.measure_mono hsub).trans
+    ((MeasureTheory.measure_union_le _ _).trans (add_le_add ?_ le_rfl))
+  refine (PMF.toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) (fun _ => True)
+    (fun x => plookupKZGCheat prover d ω t x.1 x.2 ∧ ¬ plookupKZGExtractWin prover d ω t x.1 x.2)
+    (p_top := 0) (by simp) fun τ _ => ?_).trans (zero_add _).le
+  let srs := KZGSRS.setup P desc tSrs τ
+  by_cases hbad : ∃ i : Fin (d + 1), (prover.fPoly srs).eval (ω ^ i.val) ∉ Set.range t
+  · have hbad' : ∃ i : Fin (d + 1), (prover.fPoly srs).eval (ω ^ i.val) ∉
+        Set.range fun k : Fin (d + 2) => (plookupInterp d ω t).eval (ω ^ k.val) := by
+      simpa only [eval_plookupInterp hω] using hbad
+    refine le_trans (MeasureTheory.measure_mono ?_)
+      (plookupKZG_escape_prob_le τ hω htSrs (hdeg.fPoly_le srs)
+        ((natDegree_plookupInterp_le t).trans htSrs) (hdeg.h₁Poly_le srs) (hdeg.h₂Poly_le srs)
+        (prover.zPoly srs) (hdeg.zPoly_le srs) (prover.qPoly srs) (hdeg.qPoly_le srs)
+        (prover.evals srs) (prover.opens srs) hbad')
+    rintro ch ⟨⟨hver, _⟩, hnwin⟩
+    exact ⟨hver, fun z w hext ⟨hne, hw, _⟩ => hnwin ⟨z, w, hext, hne, hw⟩⟩
+  · refine le_trans (MeasureTheory.measure_mono (t := ∅) ?_) (by simp)
+    rintro ch ⟨⟨_, hb⟩, _⟩
+    exact hbad hb
 
 end AlgebraicKZG
 
