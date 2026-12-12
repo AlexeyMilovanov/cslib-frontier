@@ -361,7 +361,6 @@
   "CslibFrontier/Probability/MutualInformation/DirectSum.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Probability/PMF/UniformBridge.lean": ["import:Mathlib.Tactic.FieldSimp", "import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Probability/SDPI/BinaryChannel.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/Probability/StatisticalDistance/HeterogeneousProduct.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Probability/StatisticalDistance/L2Uniformity.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontierTests/Algorithms/WordRAM/CountingSort.lean": ["import:CslibFrontier.Tactic.Fits"],
   "CslibFrontierTests/Algorithms/WordRAM/MinimumSpanningForest/DenseCaseDriver.lean": ["import:CslibFrontier.Tactic.Fits"],

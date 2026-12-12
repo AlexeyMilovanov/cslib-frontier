@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import Mathlib.MeasureTheory.Constructions.Pi
-import Mathlib.MeasureTheory.Measure.Real
 
 /-!
 # Measure-theoretic locality-sensitive hashing
@@ -116,14 +115,6 @@ theorem measureCollisionProb_triangle (seed : Measure ι) [IsProbabilityMeasure 
 
 /-! ### AND and OR amplification under `Measure.pi` -/
 
-omit [MeasurableSpace ι] in
-/-- Box representation of the collision set for the AND construction. -/
-theorem setOf_andHash_eq (hash : ι → X → Y) (k : ℕ) (x x' : X) :
-    {s : Fin k → ι | andHash hash k s x = andHash hash k s x'} =
-      Set.pi Set.univ fun _ : Fin k => {i | hash i x = hash i x'} := by
-  ext s
-  simp only [andHash, funext_iff, Set.mem_ofPred_eq, Set.mem_pi, Set.mem_univ, true_implies]
-
 /-- Single-draw measurability of the collision event passes to the `k`-fold AND construction. -/
 theorem measurableSet_andHash_eq (hash : ι → X → Y) (k : ℕ) {x x' : X}
     (hmeas : MeasurableSet {i : ι | hash i x = hash i x'}) :
@@ -149,13 +140,9 @@ theorem IsLocalitySensitive.measureAnd {seed : Measure ι} [IsProbabilityMeasure
     (hp₁ : 0 ≤ p₁) (k : ℕ) :
     IsLocalitySensitive
       (measureCollisionProb (Measure.pi fun _ : Fin k => seed) (andHash hash k))
-      near far (p₁ ^ k) (p₂ ^ k) where
-  le_of_near x x' hx := by
-    rw [measureCollisionProb_andHash]
-    exact pow_le_pow_left₀ hp₁ (h.le_of_near x x' hx) k
-  le_of_far x x' hx := by
-    rw [measureCollisionProb_andHash]
-    exact pow_le_pow_left₀ (measureCollisionProb_nonneg _ _ _ _) (h.le_of_far x x' hx) k
+      near far (p₁ ^ k) (p₂ ^ k) :=
+  h.pow_of_eq hp₁ k (measureCollisionProb_andHash seed hash k)
+    (measureCollisionProb_nonneg seed hash)
 
 /-- The probability that at least one of `L` independent seeds drawn from `Measure.pi` yields a
 collision between `x` and `x'`. -/
@@ -189,14 +176,9 @@ theorem IsLocalitySensitive.measureOr {seed : Measure ι} [IsProbabilityMeasure 
     (h : IsLocalitySensitive (measureCollisionProb seed hash) near far p₁ p₂)
     (hmeas : ∀ x x', MeasurableSet {i | hash i x = hash i x'}) (hp₂ : p₂ ≤ 1) (L : ℕ) :
     IsLocalitySensitive (measureOrCollisionProb seed hash L) near far (1 - (1 - p₁) ^ L)
-      (1 - (1 - p₂) ^ L) where
-  le_of_near x x' hx := by
-    rw [measureOrCollisionProb_eq _ _ _ (hmeas x x')]
-    exact one_sub_one_sub_pow_le_one_sub_one_sub_pow
-      (h.le_of_near x x' hx) (measureCollisionProb_le_one _ _ _ _) L
-  le_of_far x x' hx := by
-    rw [measureOrCollisionProb_eq _ _ _ (hmeas x x')]
-    exact one_sub_one_sub_pow_le_one_sub_one_sub_pow (h.le_of_far x x' hx) hp₂ L
+      (1 - (1 - p₂) ^ L) :=
+  h.or_of_eq hp₂ L (fun x x' => measureOrCollisionProb_eq seed hash L (hmeas x x'))
+    (measureCollisionProb_le_one seed hash)
 
 /-- `L` bands of `k` independent draws from a probability measure collide in some band with
 probability `sCurve k L (measureCollisionProb seed hash x x')`. -/
@@ -217,13 +199,9 @@ theorem IsLocalitySensitive.measureBanded {seed : Measure ι} [IsProbabilityMeas
     (hp₁ : 0 ≤ p₁) (hp₂ : p₂ ≤ 1) (k L : ℕ) :
     IsLocalitySensitive
       (measureOrCollisionProb (Measure.pi fun _ : Fin k => seed) (andHash hash k) L)
-      near far (sCurve k L p₁) (sCurve k L p₂) where
-  le_of_near x x' hx := by
-    rw [measureOrCollisionProb_andHash _ _ _ _ (hmeas x x')]
-    exact sCurve_mono hp₁ (h.le_of_near x x' hx) (measureCollisionProb_le_one _ _ _ _)
-  le_of_far x x' hx := by
-    rw [measureOrCollisionProb_andHash _ _ _ _ (hmeas x x')]
-    exact sCurve_mono (measureCollisionProb_nonneg _ _ _ _) (h.le_of_far x x' hx) hp₂
+      near far (sCurve k L p₁) (sCurve k L p₂) :=
+  h.sCurve_of_eq hp₁ hp₂ k L (fun x x' => measureOrCollisionProb_andHash seed hash k L (hmeas x x'))
+    (measureCollisionProb_nonneg seed hash) (measureCollisionProb_le_one seed hash)
 
 /-- **Banded amplification for probability-measure seed laws**: a `(near, far, p₁, p₂)`-sensitive
 family with `0 ≤ p₂ < p₁ ≤ 1` amplifies via `k` AND-rows and `L = ⌈log (1/δ) / p₁ ^ k⌉₊`
@@ -236,12 +214,10 @@ theorem IsLocalitySensitive.exists_measureBanded {seed : Measure ι} [IsProbabil
     ∃ k : ℕ, ∃ L : ℕ, L = ⌈Real.log δ⁻¹ / p₁ ^ k⌉₊ ∧
       IsLocalitySensitive
         (measureOrCollisionProb (Measure.pi fun _ : Fin k => seed) (andHash hash k) L)
-        near far (1 - δ) δ' := by
-  obtain ⟨k, L, hL, hnear, hfar⟩ := exists_sCurve_gap hp₂ hp₁₂ hp₁ hδ hδ'
-  refine ⟨k, L, hL, fun x x' hx => ?_, fun x x' hx => ?_⟩
-  · rw [measureOrCollisionProb_andHash _ _ _ _ (hmeas x x')]
-    exact hnear _ (h.le_of_near x x' hx) (measureCollisionProb_le_one _ _ _ _)
-  · rw [measureOrCollisionProb_andHash _ _ _ _ (hmeas x x')]
-    exact hfar _ (measureCollisionProb_nonneg _ _ _ _) (h.le_of_far x x' hx)
+        near far (1 - δ) δ' :=
+  h.exists_sCurve_of_eq
+    (fun k L => measureOrCollisionProb (Measure.pi fun _ : Fin k => seed) (andHash hash k) L)
+    hp₂ hp₁₂ hp₁ hδ hδ' (fun k L x x' => measureOrCollisionProb_andHash seed hash k L (hmeas x x'))
+    (measureCollisionProb_nonneg seed hash) (measureCollisionProb_le_one seed hash)
 
 end Cslib.Probability

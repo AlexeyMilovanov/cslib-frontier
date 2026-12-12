@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.StochasticDomination.Adapted
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Sequential count bounds on supported prefixes
@@ -52,11 +51,18 @@ theorem seqCount_congr_on_support
     obtain ⟨g, hg, a, _, rfl⟩ := hh
     rw [seqCount_snoc, seqCount_snoc, ih g hg, H n g hg]
 
+open Classical in
 private def completedEvent (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (E : ∀ t : ℕ, (Fin t → α) → Set α) (t : ℕ) (h : Fin t → α) : Set α :=
-  by
-    classical
-    exact if h ∈ (seqProcess step t).support then E t h else Set.univ
+  if h ∈ (seqProcess step t).support then E t h else Set.univ
+
+private theorem le_toReal_completedEvent_of_notMem (step : ∀ t : ℕ, (Fin t → α) → PMF α)
+    (E : ∀ t : ℕ, (Fin t → α) → Set α) {t : ℕ} {h : Fin t → α}
+    (hh : h ∉ (seqProcess step t).support) (p : I) :
+    (p : ℝ) ≤ ((step t h).toOuterMeasure (completedEvent step E t h)).toReal := by
+  have huniv : (step t h).toOuterMeasure Set.univ = 1 :=
+    (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)
+  simpa only [completedEvent, ite_eq_right hh, huniv, ENNReal.toReal_one] using p.property.2
 
 private theorem completedEvent_count (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (E : ∀ t : ℕ, (Fin t → α) → Set α) (n : ℕ)
@@ -86,9 +92,7 @@ theorem seqCount_stochasticallyDominates_poissonBinomial_of_support
   intro t ht h
   by_cases hh : h ∈ (seqProcess step t).support
   · simpa only [completedEvent, ite_eq_left hh] using hp t ht h hh
-  · have huniv : (step t h).toOuterMeasure Set.univ = 1 :=
-      (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)
-    simpa only [completedEvent, ite_eq_right hh, huniv, ENNReal.toReal_one] using (ps[t]).property.2
+  · exact le_toReal_completedEvent_of_notMem step E hh ps[t]
 
 /-- Before-target binomial tail bound from a lower event-probability envelope
 only at supported prefixes whose original success count is below the target. -/
@@ -108,8 +112,6 @@ theorem seqCount_active_toReal_Iio_le_of_support
       rw [completedEvent_count step E t h hh]
       exact hc
     simpa only [completedEvent, ite_eq_left hh] using hp t ht h hh hc'
-  · have huniv : (step t h).toOuterMeasure Set.univ = 1 :=
-      (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)
-    simpa only [completedEvent, ite_eq_right hh, huniv, ENNReal.toReal_one] using p.property.2
+  · exact le_toReal_completedEvent_of_notMem step E hh p
 
 end Cslib.Probability.PMF
