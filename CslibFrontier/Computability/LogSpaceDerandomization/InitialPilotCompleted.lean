@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotCorrectionMean
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteError
 
 /-!
@@ -109,22 +110,10 @@ theorem initialPilotOuter_allocated
       rw [abs_of_nonneg hr.1]
       exact pow_le_pow_left₀ hr.1 hr.2 4)
   simp only [ZMod.card, Fintype.expect_const] at hrange
-  have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
-    linarith [Nat.cast_nonneg (α := ℝ) J]
-  have hr : 0 < walkContraction J :=
-    sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
-  have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
-    (show 0 ≤ 32 * ((P : ℝ) ^ 2 / (P * rate ks) *
-      (2 * HP.Q HP.toHierarchyParams.atomCap) ^ 4) by positivity)
-    hε 0 steps (Nat.le_max_right _ _)
-  simp only [pow_zero, mul_one] at hp
-  refine ⟨lt_of_lt_of_le Nat.zero_lt_one (Nat.le_max_left _ _), ?_⟩
-  have hn := noise R.source R.terminal R.source_terminal (side P ks) (side P kt)
-    (side_le P ks) (side_le P kt) (CopyPadding.identifier D ss)
-    (CopyPadding.identifier D st) hNu steps A
-  exact ((hn.trans (mul_le_mul_of_nonneg_left hrange (by positivity))).trans_eq (by ring)).trans hp
+  exact walk_noise_allocated R.source R.terminal R.source_terminal (side P ks) (side P kt)
+    (side_le P ks) (side_le P kt) (CopyPadding.identifier D ss) (CopyPadding.identifier D st)
+    hNu (by positivity) hε A hrange
 
-set_option backward.isDefEq.respectTransparency false in
 /-- Centered noise and root-paid mean bias control the completed first correction.
 The target identification is proved from primitive pilot sampling laws on the same
 slice. The range, width and rates in both payments remain literal. -/
@@ -180,7 +169,6 @@ theorem initialPilotCompleted_error
           rowSliceMean X Y A x y - rowSliceMean X Y A' x y)) := by ring
     _ ≤ _ := by gcongr
 
-set_option backward.isDefEq.respectTransparency false in
 /-- Positive-tolerance accuracy toward the genuine canonical FIRST pilot correction.
 The outer length is the explicit `initialPilotOuterSteps` at a tolerance depending only
 on ε, the rate exponent and HP. For each instance there exist positive RAW and detector

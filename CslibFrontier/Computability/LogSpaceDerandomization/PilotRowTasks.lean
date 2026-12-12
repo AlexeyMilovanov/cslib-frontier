@@ -170,9 +170,9 @@ theorem input_request_cost_le {f u a A : ℝ} {i : ℕ} {r : PilotTask.Request}
     ha hf hu hrates hscale
 
 /-- Sampled rows use independent source/terminal seeds; old tasks retain their exact types. -/
-abbrev Value (V κ Γ Ζ : Type u) : PilotRowTask → Type _
+abbrev Value (V κ Γ Δ : Type u) : PilotRowTask → Type _
   | .pilot t => PilotTask.Value V κ t
-  | .preparation _ | .normalized _ => Γ × Ζ → Matrix V V ℝ
+  | .preparation _ | .normalized _ => Γ × Δ → Matrix V V ℝ
 
 end PilotRowTask
 
@@ -222,14 +222,14 @@ theorem maximum_mem_Icc (previous current : V → ℝ) (y : V) :
 The recipes are functions of whole child tables; their sampling laws are separate. -/
 @[expose] noncomputable def value
     {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
-    {V κ Γ Ζ : Type u} {ι : Type*} [Fintype V] [Fintype ι] [Fintype κ]
+    {V κ Γ Δ : Type u} {ι : Type*} [Fintype V] [Fintype ι] [Fintype κ]
     (X : ι → V → Prop) (Y : κ → V → Prop)
     [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
     (f : ℝ) (C : Matrix V V ℝ)
-    (prepare : Matrix V V ℝ → Γ × Ζ → Matrix V V ℝ)
-    (normalize : Matrix V V ℝ → (Γ × Ζ → Matrix V V ℝ) →
-      (V → ℝ) → Γ × Ζ → Matrix V V ℝ) :
-    (t : PilotRowTask) → t.Value V κ Γ Ζ
+    (prepare : Matrix V V ℝ → Γ × Δ → Matrix V V ℝ)
+    (normalize : Matrix V V ℝ → (Γ × Δ → Matrix V V ℝ) →
+      (V → ℝ) → Γ × Δ → Matrix V V ℝ) :
+    (t : PilotRowTask) → t.Value V κ Γ Δ
   | .pilot t => PilotTask.value P X Y f C t
   | .preparation j => prepare (PilotTask.value P X Y f C (.input j))
   | .normalized j => normalize (PilotTask.value P X Y f C (.input j))
@@ -239,11 +239,11 @@ The recipes are functions of whole child tables; their sampling laws are separat
 end PilotRowRecipe
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
-  {V κ Γ Ζ : Type u} {ι : Type*} [Fintype V] [Fintype ι] [Fintype κ]
-  [Fintype Γ] [Fintype Ζ]
+  {V κ Γ Δ : Type u} {ι : Type*} [Fintype V] [Fintype ι] [Fintype κ]
+  [Fintype Γ] [Fintype Δ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
   [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
-  (Xs : Γ → V → Prop) (Z Zt : Ζ → V → Prop)
+  (Xs : Γ → V → Prop) (Z Zt : Δ → V → Prop)
   [∀ s v, Decidable (Xs s v)] [∀ t v, Decidable (Z t v)] [∀ t v, Decidable (Zt t v)]
   (f : ℝ) (C : Matrix V V ℝ) (i : ℕ)
 
@@ -261,20 +261,20 @@ variable {P X Y Xs Z Zt f C i}
 
 /-- Preparation recomputes all incoming scores from the substituted raw child. -/
 @[expose] noncomputable def preparationRecipe (input : Matrix V V ℝ)
-    (σ : Γ × Ζ) : Matrix V V ℝ :=
+    (σ : Γ × Δ) : Matrix V V ℝ :=
   CorrectionRowRecipe.preparation A.I A.τ A.h A.ρ A.K A.Kc f Xs Z input σ
 
 /-- The pilot uses the same bounded normalized row recipe as actual corrections; its maximum
 child is the current one. The child functions may be arbitrary estimates. -/
 @[expose] noncomputable def normalizedRecipe (input : Matrix V V ℝ)
-    (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ)
-    (σ : Γ × Ζ) (x y : V) : ℝ :=
+    (prep : Γ × Δ → Matrix V V ℝ) (maximum : V → ℝ)
+    (σ : Γ × Δ) (x y : V) : ℝ :=
   CorrectionRowRecipe.normalized A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt
     input prep maximum σ x y
 
 /-- Arbitrary oversized/negative raw, preparatory and maximum estimates stay uniformly bounded. -/
 theorem normalizedRecipe_mem_Icc (input : Matrix V V ℝ)
-    (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V) :
+    (prep : Γ × Δ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Δ) (x y : V) :
     A.normalizedRecipe input prep maximum σ x y ∈ Set.Icc 0 (2 * P.Q P.atomCap) :=
   CorrectionRowRecipe.normalized_mem_Icc A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt
     (P.Q_nonneg _) P.atomCutoff_nonneg P.atomCutoff_le A.ρ_nonneg A.ρ_le_one
@@ -282,21 +282,21 @@ theorem normalizedRecipe_mem_Icc (input : Matrix V V ℝ)
 
 /-- Nonpositive first signals cannot introduce support under estimated-child substitution. -/
 theorem normalizedRecipe_eq_zero_of_nonpos (input : Matrix V V ℝ)
-    (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V)
+    (prep : Γ × Δ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Δ) (x y : V)
     (hd : input x y / f ≤ 0) : A.normalizedRecipe input prep maximum σ x y = 0 := by
   simp only [normalizedRecipe, CorrectionRowRecipe.normalized, P.atomCutoff_eq_zero hd,
     zero_mul, zero_div, ite_self]
 
 /-- Only the narrower usage mask controls zero extension, for all substituted children. -/
 theorem normalizedRecipe_eq_zero_of_not_usage (input : Matrix V V ℝ)
-    (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V)
+    (prep : Γ × Δ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Δ) (x y : V)
     (hy : ¬ Zt σ.2 y) : A.normalizedRecipe input prep maximum σ x y = 0 := by
   simp only [normalizedRecipe, CorrectionRowRecipe.normalized, ite_eq_right hy]
 
 /-- Bounded estimated rows retain the original row-support guarantee. Preparation substitution
 cannot create a nonzero entry when the cutoff or row gate vanishes. -/
 theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
-    (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x : V)
+    (prep : Γ × Δ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Δ) (x : V)
     (hK : 0 < A.K) {e g : ℝ}
     (hQ : ∀ d, d ≤ e → P.Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → A.ρ r = 0) :
@@ -309,7 +309,7 @@ theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
 /-- The incoming support bound also survives arbitrary child substitutions. Scores and ranks
 use the original raw table, and the cap cannot introduce new scalar support. -/
 theorem card_filter_normalizedRecipe_col_ne_zero_lt (input : Matrix V V ℝ)
-    (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (y : V)
+    (prep : Γ × Δ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Δ) (y : V)
     (hKc : 0 < A.Kc) (hIQ : ∀ v r, P.Q v ≠ 0 → A.ρ r ≠ 0 → A.I v r = 1)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → A.τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
@@ -320,7 +320,7 @@ theorem card_filter_normalizedRecipe_col_ne_zero_lt (input : Matrix V V ℝ)
       (fun h0 => hv (P.atomCutoff_eq_zero_of_Q_eq_zero h0)) hr) hg hτ
 
 /-- Values of the complete local family use the existing pilot at every deterministic task. -/
-@[expose] noncomputable def value : (t : PilotRowTask) → t.Value V κ Γ Ζ :=
+@[expose] noncomputable def value : (t : PilotRowTask) → t.Value V κ Γ Δ :=
   PilotRowRecipe.value P X Y f C A.preparationRecipe A.normalizedRecipe
 
 /-- Raw input calls the right base row at the midpoint, releasing the old source. -/
@@ -390,16 +390,13 @@ theorem value_maximum_succ (j : ℕ) : A.value (.pilot (.maximum (j + 1))) =
 /-- True-input clipping agreement follows from the pilot's correction-sequence entry bound. -/
 theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     (hC1 : C *ᵥ 1 ≤ 1) (hCf : ∀ x y, C x y ≤ f) (hi : i ≤ P.k)
-    (σ : Γ × Ζ) (x y : V) :
+    (σ : Γ × Δ) (x y : V) :
     A.value (.normalized i) σ x y =
       correctionAtom A.I A.τ A.K A.Kc f (PilotTask.value P X Y f C (.input i))
         Xs Z Zt P.Q A.h A.ρ
         (fun y => P.γ (PilotTask.value P X Y f C (.maximum (i + 1)) y)) σ x y := by
   have hb := PilotTask.value_input_bounds P X Y f C hf hC hC1 i
-  have hseq := isCorrectionSeq_pilotCorrection
-    (U := columnDetector X Y P.ϕ P.ρ P.J P.K f) hC (P.cutoff_nonneg hf)
-    (fun t ht => (P.cutoff_le hf t).trans (max_le (sub_le_self t (mul_nonneg P.θ_pos.le hf.le)) ht))
-    P.γ_nonneg P.γ_le_one
+  have hseq := PilotTask.isCorrectionSeq P X Y f C hf hC
   have hd0 : 0 ≤ PilotTask.value P X Y f C (.input i) x y / f :=
     div_nonneg (hb.1 x y) hf.le
   have hdk : PilotTask.value P X Y f C (.input i) x y / f ≤ (P.k : ℝ) + 1 :=
@@ -414,7 +411,7 @@ theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
 theorem expect_normalizedRecipe (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     (hC1 : C *ᵥ 1 ≤ 1) (hCf : ∀ x y, C x y ≤ f) (hi : i ≤ P.k)
     {x : V} (hx : ({s | Xs s x} : Finset Γ).Nonempty) (y : V) :
-    (𝔼 σ ∈ ({s | Xs s x} : Finset Γ) ×ˢ ({t | Zt t y} : Finset Ζ),
+    (𝔼 σ ∈ ({s | Xs s x} : Finset Γ) ×ˢ ({t | Zt t y} : Finset Δ),
       f * A.value (.normalized i) σ x y) = A.value (.pilot (.correction (i + 1))) x y := by
   simp_rw [A.normalizedRecipe_eq_atom hf hC hC1 hCf hi]
   rw [← mul_expect, A.toCorrectionSamplingLaws.expect_atom hf
@@ -428,7 +425,7 @@ theorem value_correction_mean (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     (hC1 : C *ᵥ 1 ≤ 1) (hCf : ∀ x y, C x y ≤ f) (hi : i ≤ P.k)
     {x : V} (hx : ({s | Xs s x} : Finset Γ).Nonempty) (y : V) :
     A.value (.pilot (.correction (i + 1))) x y =
-      𝔼 σ ∈ ({s | Xs s x} : Finset Γ) ×ˢ (univ : Finset Ζ),
+      𝔼 σ ∈ ({s | Xs s x} : Finset Γ) ×ˢ (univ : Finset Δ),
         (f / A.π) * A.value (.normalized i) σ x y := by
   simp_rw [A.normalizedRecipe_eq_atom hf hC hC1 hCf hi]
   rw [A.toCorrectionSamplingLaws.expect_atom_unconditioned hf
@@ -437,7 +434,7 @@ theorem value_correction_mean (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
   exact PilotTask.value_correction_succ P X Y f C i x y
 
 /-- The second signal uses the same preparatory child and narrower channel functions. -/
-theorem secondChannel_eq (ζ : ℝ) (σ : Γ × Ζ) (x y : V) :
+theorem secondChannel_eq (ζ : ℝ) (σ : Γ × Δ) (x y : V) :
     CorrectionRowRecipe.secondChannel Xs Zt ζ (A.value (.preparation i)) σ x y =
       if Zt σ.2 y then ζ * correctionNormalizer A.I A.τ A.K A.Kc f
         (PilotTask.value P X Y f C (.input i)) Xs Z Zt A.h A.ρ x y else 0 := rfl
@@ -455,7 +452,7 @@ variable {q cπ Cπ Cpair Cvar : ℝ} (P : FourthRootHierarchyParams q cπ Cπ C
 
 /-- Build pilot correction sampling data from two ordered channel laws and primitive cutoffs.
 The incoming count follows from the hierarchy detector, rather than being a supplied field. -/
-noncomputable def ofChannels
+@[expose] noncomputable def ofChannels
     (hXY : Cslib.Probability.RetentionChannels X Y f π cπ Cπ Cpair Cvar)
     (hYX : Cslib.Probability.RetentionChannels Y X f π cπ Cπ Cpair Cvar)
     (hf : 0 < f) (hπ : 0 < π) (hcπ : 0 < cπ) (hpair : 0 ≤ Cpair)
@@ -483,44 +480,31 @@ variable
 /-- The channel constructor preserves its `I` parameter. -/
 theorem ofChannels_I :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I :=
-  CorrectionSamplingLaws.ofHierarchyChannels_I P X Y hXY hYX hf hπ hpair hi
-    _ I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := rfl
 
 /-- The channel constructor preserves its `τ` parameter. -/
 theorem ofChannels_τ :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ :=
-  CorrectionSamplingLaws.ofHierarchyChannels_τ P X Y hXY hYX hf hπ hpair hi
-    _ I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := rfl
 
 /-- The channel constructor preserves its `ρ` parameter. -/
 theorem ofChannels_ρ :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ :=
-  CorrectionSamplingLaws.ofHierarchyChannels_ρ P X Y hXY hYX hf hπ hpair hi
-    _ I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := rfl
 
 /-- The channel constructor preserves its `Kc` parameter. -/
 theorem ofChannels_Kc :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1
-        + Cpair * P.R)⌉₊ :=
-  CorrectionSamplingLaws.ofHierarchyChannels_Kc P X Y hXY hYX hf hπ hpair hi
-    _ I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1 + Cpair * P.R)⌉₊ := rfl
 
 /-- The pilot channel constructor retains its preparation cutoff. -/
 theorem ofChannels_h :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h :=
-  CorrectionSamplingLaws.ofHierarchyChannels_h P X Y hXY hYX hf hπ hpair hi
-    _ I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := rfl
 
 /-- The pilot channel constructor retains the hierarchy row rank. -/
 theorem ofChannels_K :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K :=
-  CorrectionSamplingLaws.ofHierarchyChannels_K P X Y hXY hYX hf hπ hpair hi
-    _ I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
 end Matrix.HierarchyParams.PilotSampling

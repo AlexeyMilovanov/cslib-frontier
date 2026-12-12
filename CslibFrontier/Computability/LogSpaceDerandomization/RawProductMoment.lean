@@ -6,7 +6,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.SourceRelease
+public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
+import CslibFrontier.Computability.LogSpaceDerandomization.SourceRelease
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!

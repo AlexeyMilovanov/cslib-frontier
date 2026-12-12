@@ -8,6 +8,7 @@ module
 import CslibFrontier.Computability.LogSpaceDerandomization.SignedResidualBins
 import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
 import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import Mathlib.Tactic.FinCases
 
 /-!

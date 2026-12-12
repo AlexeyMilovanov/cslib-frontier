@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyDenseChildren
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
 public import CslibFrontier.Foundations.Probability.CoordinateFactorization
 
 /-!

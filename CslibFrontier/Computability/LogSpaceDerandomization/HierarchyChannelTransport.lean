@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Probability.CoordinateExpectation
+import CslibFrontier.Foundations.Probability.CoordinateExpectation
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskData
 
 /-!

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionAtom
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotScore
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
-public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
+import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
 
 /-!
 # Initial detectors consuming allocated source-dependent scores
@@ -164,7 +164,6 @@ The source reset and suffixes are the same as those used by the approximate call
     (splitTerminal D id r)
     (PilotRowRecipe.score HP.toHierarchyParams (splitTerminal D id r) (rate kt) C)
 
-set_option backward.isDefEq.respectTransparency false in
 /-- The reference is the canonical true initial column detector, with the original
 algorithm's cutoffs and rank. No source invariance of the approximate score is used. -/
 theorem initialTrueDetector_eq_canonical
@@ -178,9 +177,11 @@ theorem initialTrueDetector_eq_canonical
   have he := stage_columnDetector_eq_canonical HP D id r
     (initialDetectorRequest_admissible HP R ks kt ss st) hD C
   funext y
-  change min 1 (max 0 (columnDetector (stageSource D id r _) (splitTerminal D id r)
-    HP.ϕ HP.ρ HP.J HP.K r.terminal.rate C y)) = _
-  rw [he, max_eq_right columnDetector_nonneg,
+  have hdet : initialTrueDetector HP D R ks kt ss st C y =
+      min 1 (max 0 (columnDetector (stageSource D id r
+        (initialDetectorRequest_admissible HP R ks kt ss st)) (splitTerminal D id r)
+        HP.ϕ HP.ρ HP.J HP.K r.terminal.rate C y)) := rfl
+  rw [hdet, he, max_eq_right columnDetector_nonneg,
     min_eq_right (columnDetector_le_one HP.ϕ_nonneg HP.ϕ_le_one HP.ρ_le_one)]
   rfl
 
@@ -216,17 +217,6 @@ theorem environmentDetector_true
     (stageSource D id r (initialDetectorRequest_admissible HP R ks kt ss st))
     (splitTerminal D id r)) he
 
-private theorem rowNormPow_congr_decidable {Ω V : Type*} [Fintype Ω] [Fintype V]
-    {p : ℕ} {N u : ℝ} {X Y : Ω → V → Prop}
-    {dX₁ dX₂ : ∀ σ x, Decidable (X σ x)} {dY₁ dY₂ : ∀ σ y, Decidable (Y σ y)}
-    (Z : Ω → V → V → ℝ) :
-    @rowNormPow Ω V _ _ p N u X Y dX₁ dY₁ Z = @rowNormPow Ω V _ _ p N u X Y dX₂ dY₂ Z := by
-  unfold rowNormPow
-  congr 1
-  refine expect_congr rfl fun σ _ => sum_congr (by ext x; simp) fun _ _ =>
-    sum_congr (by ext y; simp) fun _ _ => rfl
-
-set_option backward.isDefEq.respectTransparency false in
 /-- The dense input budget is allocated before either completed child is called.
 Accuracy of the actual detector follows from RAW contraction and score stability,
 not from a score/detector error premise. The visible payment is width times the
@@ -278,22 +268,27 @@ theorem initialPilotDetector_allocated
   dsimp only at hs
   change environmentDetector HP D id r hr B = _ at hb
   rw [hb] at he
-  simp only [r, initialDetectorRequest, CorrectionRowTask.Channel.retains,
-    channels, gridChannel, semanticSide_grid, id_eq, ZMod.card] at he
-  change rowNormPow 4 P (rate ks)
-      (X R.source (side P ks) (CopyPadding.identifier D ss)) Yt
-      (fun _ _ y => initialPilotDetector HP D R bin ks kt kt ss st cutoff h C steps y -
-        initialTrueDetector HP D R ks kt ss st C y) ≤ _
-  have hs' : rowNormPow 4 P (rate kt)
-      (fun σ x => frameRetains P 4 (side P kt) (σ R.source) (CopyPadding.identifier D ss x))
-      (fun σ y => frameRetains P 4 (side P kt) (σ R.terminal) (CopyPadding.identifier D st y))
-      (fun σ x y => A σ x y - B σ x y) ≤ ε ^ 4 := by
-    rwa [rowNormPow_congr_decidable (dX₂ := _) (dY₂ := _)]
-  refine le_trans ?_ (he.trans (mul_le_mul_of_nonneg_left hs' (by positivity)))
-  exact (rowNormPow_congr_decidable (dX₂ := _) (dY₂ := _) _).le
+  simp only [ZMod.card] at he
+  have hX1 (σ : Environment P J) (x : ZMod P) :
+      r.source.retains (channels D) σ (id x) ↔
+        X R.source (side P ks) (CopyPadding.identifier D ss) σ x := by
+    simp only [r, initialDetectorRequest, CorrectionRowTask.Channel.retains, channels,
+      gridChannel, semanticSide_grid, X, id_eq]
+  have hX2 (σ : Environment P J) (x : ZMod P) :
+      ({r.source with rate := r.terminal.rate}).retains (channels D) σ (id x) ↔
+        X R.source (side P kt) (CopyPadding.identifier D ss) σ x := by
+    simp only [r, initialDetectorRequest, CorrectionRowTask.Channel.retains, channels,
+      gridChannel, semanticSide_grid, X, id_eq]
+  have hYiff (σ : Environment P J) (y : ZMod P) :
+      r.terminal.retains (channels D) σ (id y) ↔ Yt σ y := by
+    simp only [r, initialDetectorRequest, CorrectionRowTask.Channel.retains, channels,
+      gridChannel, semanticSide_grid, Yt, Y, id_eq]
+  rw [rowNormPow_congr_masks hX1 hYiff, rowNormPow_congr_masks hX2 hYiff] at he
+  exact he.trans (mul_le_mul_of_nonneg_left hs
+    (div_nonneg (mul_nonneg (Nat.cast_nonneg P) (rate_pos kt).le)
+      (mul_nonneg (rate_pos ks).le hπ.le)))
 
 
-set_option backward.isDefEq.respectTransparency false in
 /-- Calibrate the RAW tolerance by the explicit detector payment before making the
 completed calls. The resulting detector has any requested positive fourth-root accuracy. -/
 theorem initialPilotDetector_accuracy

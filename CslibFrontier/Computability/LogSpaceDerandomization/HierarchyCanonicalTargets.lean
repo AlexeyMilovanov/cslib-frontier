@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChannelTransport
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChannelTransport
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySourceSampling
 
 /-!

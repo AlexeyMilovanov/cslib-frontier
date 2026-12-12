@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Preloss
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceFourthMoment
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!

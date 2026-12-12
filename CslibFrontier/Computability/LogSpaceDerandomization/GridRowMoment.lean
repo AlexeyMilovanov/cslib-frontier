@@ -6,7 +6,6 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
 
 /-!
 # Finite row moments on rounded grid channels
@@ -19,13 +18,13 @@ noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
 namespace Matrix.HierarchyParams.H4RankEnvironment
-attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 
 namespace NormalizedMoments
 /-- Exact source payment, including nonempty copy suffixes and D=0: a single frame
 marginal is uniform at every padded identifier; injectivity is not needed for one point. -/
-lemma source_density_sum (D : ZMod P) (s : Fin J) (ks : ℕ) (ss : List (ZMod P)) :
+lemma source_density_sum (D : ZMod P) (s : Fin J) (ks : ℕ) (ss : List (ZMod P))
+    [∀ σ x, Decidable (retainedMask s (side P ks) D ss σ x)] :
     (∑ x : ZMod P, (({σ : Environment P J | retainedMask s (side P ks) D ss σ x} :
       Finset _).dens : ℝ)) = (P : ℝ) * ((side P ks : ℝ) / P) ^ 4 := by
   have hd (x : ZMod P) :
@@ -41,6 +40,7 @@ open NormalizedMoments
 /-- A bounded row pays at most the full width times its source density. The bound applies
 before any walk, with arbitrary dependence of the row on its source mask. -/
 lemma grid_row_moment_le (D : ZMod P) (s : Fin J) (ks : ℕ) (ss : List (ZMod P))
+    [∀ σ x, Decidable (retainedMask s (side P ks) D ss σ x)]
     (H : Horizon P) (hks : ks ≤ H.maxExponent)
     (Y : Environment P J → ZMod P → Prop) [∀ σ y, Decidable (Y σ y)]
     (F : Environment P J → ZMod P → ZMod P → ℝ)

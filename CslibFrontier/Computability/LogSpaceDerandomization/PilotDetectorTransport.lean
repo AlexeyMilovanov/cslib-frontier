@@ -7,7 +7,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowStability
-public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
 # Transporting the actual detector payment to score row moments

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyParams
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

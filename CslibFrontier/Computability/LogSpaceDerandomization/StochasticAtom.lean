@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.ColumnDetector
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Stochastic atoms
@@ -242,19 +239,9 @@ theorem expect_denseAtom_of_retentionChannels {ι : Type*} [Fintype ι] {X : ι 
     (hρη : ∀ r, r ≤ η → ρ r = 1) (hG0 : ∀ w, 0 ≤ G x w) {M : ℝ} (hGM : ∑ w, G x w ≤ M)
     (hK : 2 * (1 + Cpair * M / η) ≤ K) :
     𝔼 s ∈ ({s | Y s y} : Finset κ), denseAtom Y Y k h ρ K a G s x y = k (G x y / a) := by
-  have hcard (T : Finset κ) : ((dens T : ℚ≥0) : ℝ) = #T / Fintype.card κ := by
-    rw [dens_eq_card_div_card]
-    push_cast; rfl
-  have hπ : 0 < π := (mul_pos hcπ ha).trans_le hch.lower
-  have hy := hch.dens_Y y
-  rw [hcard] at hy
-  have hS : ({s | Y s y} : Finset κ).Nonempty := card_pos.mp <| Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, Nat.cast_zero, zero_div] at hy; linarith
-  have hκ : (0 : ℝ) < Fintype.card κ := by exact_mod_cast Fintype.card_pos_iff.mpr ⟨hS.choose⟩
-  refine expect_denseAtom hS hkh hρ0 hρ1 hη hρη ha hG0 hGM hCpair hK fun w hwy => ?_
-  have hp := hch.pair w y hwy
-  rw [hcard, hcard, ← mul_div_assoc, div_le_div_iff_of_pos_right hκ] at hp
-  simpa only [and_comm] using hp
+  have hπ := hch.pi_pos ha hcπ
+  exact expect_denseAtom (hch.nonempty_Y hπ y) hkh hρ0 hρ1 hη hρη ha hG0 hGM hCpair hK
+    fun _ hwy => hch.card_filter_pair_le hπ hwy
 
 end DenseAtom
 

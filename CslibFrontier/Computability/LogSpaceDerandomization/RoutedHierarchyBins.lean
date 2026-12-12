@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTasks
-public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
+public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels -- shake: keep
 public import CslibFrontier.Probability.PairwiseIndependentHash.FrameSubstitution
-import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
@@ -121,7 +120,7 @@ end DenseSamplingLaws
 /-- Affine channels supply the actual dense sampling conditions at distinct rank, usage and
 parent conditioning sides. Only injectivity of the padded identifier is required, not an
 arbitrary equivalence of all-coordinate environments. -/
-noncomputable def DenseSamplingLaws.ofAffine {p H : ℕ} [Fact p.Prime]
+@[expose] noncomputable def DenseSamplingLaws.ofAffine {p H : ℕ} [Fact p.Prime]
     {ident : V → ZMod p} (hident : Function.Injective ident) {a : ℝ}
     (hpa : 1 ≤ p * a) (ha : a ≤ 1) {Lt La : ℕ} (hLt0 : 0 < Lt)
     (hLt : Lt ≤ ⌈p * a⌉₊) (hLa : Lt ≤ La)

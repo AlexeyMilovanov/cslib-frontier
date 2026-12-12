@@ -33,12 +33,9 @@ theorem normalizedRequest_mem_Icc {q : ℕ}
     {CB : ℝ} (hCB : 0 ≤ CB) (hbin : ∀ d, binCutoff d ∈ Set.Icc 0 CB)
     (raw prep : Environment P J → Matrix (ZMod P) (ZMod P) ℝ)
     (σ : Environment P J) (x y : ZMod P) :
-    normalizedRequest D id r binCutoff HP.ρ HP.K raw prep σ x y ∈ Set.Icc 0 (2 * CB) := by
-  unfold normalizedRequest
-  split_ifs
-  · exact DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hCB hbin
-      (fun d => ⟨HP.ρ_nonneg d, HP.ρ_le_one d⟩) _ _ _ _ _
-  · exact ⟨le_rfl, by positivity⟩
+    normalizedRequest D id r binCutoff HP.ρ HP.K raw prep σ x y ∈ Set.Icc 0 (2 * CB) :=
+  normalizedRequest_mem_Icc_of_gate D id r binCutoff HP.ρ HP.K hCB hbin
+    (fun d => ⟨HP.ρ_nonneg d, HP.ρ_le_one d⟩) raw prep σ x y
 
 
 /-- Top-bin cap and fine-bin adjacent ratio are kept separate in the finite scale sum. -/
@@ -206,9 +203,7 @@ theorem estimatedResidualInput_abs_le
   let source := gridChannel R.source ks ss
   let mid := gridChannel R.midpoint km sm
   let terminal := gridChannel R.terminal kt st
-  let neg : HierarchyTask.Request HP.k (Fin J) (ZMod P) :=
-    ⟨HierarchyTask.correctionAtomTask l false (Fin.last HP.k), source,
-      {terminal with rate := rate km}, {terminal with rate := min terminal.rate (rate km)}⟩
+  let neg := HierarchyTask.residualNegativeRequest (k := HP.k) l source terminal (rate km)
   have ratio : HierarchyTask.usageRatio (channels D) terminal neg y =
       gridMass P kt / gridMass P (max kt km) :=
     usageRatio_grid D terminal neg kt (max kt km) rfl (rate_min kt km) y
@@ -337,13 +332,7 @@ theorem estimatedResidualInput_scaled_noise_le_dyadic
         (NormalizedMoments.retainedMask R.terminal (side P kt) D st) input x y) ≤
       (ε * (64 : ℝ)⁻¹ ^ slack) ^ 4 := by
   dsimp only
-  have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
-    have : (0 : ℝ) ≤ J := Nat.cast_nonneg J
-    nlinarith
-  have hr : 0 < walkContraction J :=
-    sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
-  have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity)) (by positivity)
-    hε slack steps hsteps
+  have hp := walkContraction_payment J (by positivity) hε slack steps hsteps
   have hn := mul_le_mul_of_nonneg_left
     (estimatedResidualInput_noise_le HP hK D R H l ks km kt n hks ss sm st kb Kc
       cutoff CB hCB hcut raw prep maximum precision steps) ha

@@ -8889,6 +8889,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.M
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 public import CslibFrontier.DataStructure.Dictionary.SuccinctBucket
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankGrid
 public import CslibFrontier.Crypto.Protocols.LowDensityFPSI
 public import CslibFrontier.Probability.Isolation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
@@ -11325,6 +11326,7 @@ public import CslibFrontier.Computability.WordRAM.CodeSize
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle
 public import CslibFrontier.MachineLearning.InductiveInference.Basic
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankWalk
 public import CslibFrontier.Logics.SecondOrder.Projection
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.Concrete
@@ -15571,6 +15573,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Bas
 public import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRank
 public import CslibFrontier.Crypto.Computational.Commitment.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankPrefix
 public import CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
 public import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.First
@@ -15819,6 +15822,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.PolyTime
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentTelescoping
 public import CslibFrontier.Computability.WangTile.Pointed
+public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDirectCorrection
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
 public import CslibFrontier.Foundations.TermRewriting.Termination

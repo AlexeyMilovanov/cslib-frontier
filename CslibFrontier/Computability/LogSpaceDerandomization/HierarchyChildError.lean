@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySignedMean
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
-import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 
 /-!
 # Absolute errors of actual shared-environment request samples
@@ -184,21 +183,6 @@ theorem incomingChildren_final_range
   have hb := selectedRequest_mem_Icc HP D ident r Kc (raw r) (prep r) (maximum r) σ x y
   exact (abs_of_nonneg hb.1).trans_le hb.2
 
-/-- A normalized request is zero off its own usage channel. Source membership is not
-claimed: arbitrary completed inputs may give nonzero values outside the source domain. -/
-theorem normalizedRequest_zero_off_usage {q : ℕ}
-    (D : ZMod P) (ident : V → ZMod P)
-    (r : HierarchyTask.Request q (Fin J) (ZMod P)) (cutoff gate : ℝ → ℝ) (K : ℕ)
-    (raw prep : Environment P J → Matrix V V ℝ) (σ : Environment P J) (x y : V)
-    (hy : ¬ r.usage.retains (channels D) σ (ident y)) :
-    normalizedRequest D ident r cutoff gate K raw prep σ x y = 0 := by
-  unfold normalizedRequest
-  split_ifs with hr
-  · have ht : ¬ coordinate D r.usage (σ r.terminal.role) (ident y) := by
-      simpa only [coordinate, CorrectionRowTask.Channel.retains, channels, hr.2.1] using hy
-    simp only [DenseRowRecipe.normalized, Equiv.piSplitAt_apply, ht, ↓reduceIte]
-  · rfl
-
 /-- Every actual incoming child is zero off usage, including the literal correction base. -/
 theorem incomingChildren_zero_off_usage {q : ℕ}
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (ident : V → ZMod P)
@@ -258,13 +242,10 @@ theorem incomingChildren_mem_Icc {q : ℕ}
       Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) :=
     ⟨hc.1, hc.2.trans (le_max_left _ _)⟩
   have hd : normalizedRequest D ident r cutoff HP.ρ HP.K (raw r) (prep r) σ x y ∈
-      Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) := by
-    unfold normalizedRequest
-    split_ifs
-    · exact Set.Icc_subset_Icc_right (le_max_right _ _)
-        (DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hCB hcutoff
-          (fun v => ⟨HP.ρ_nonneg v, HP.ρ_le_one v⟩) _ _ _ _ _)
-    · exact hzero
+      Set.Icc 0 (max (2 * HP.Q HP.toHierarchyParams.atomCap) (2 * CB)) :=
+    Set.Icc_subset_Icc_right (le_max_right _ _)
+      (normalizedRequest_mem_Icc_of_gate D ident r cutoff HP.ρ HP.K hCB hcutoff
+        (fun v => ⟨HP.ρ_nonneg v, HP.ρ_le_one v⟩) (raw r) (prep r) σ x y)
   cases ht : r.task with
   | row stage task =>
     cases task <;> simp only [incomingChildren, ht]
@@ -284,11 +265,9 @@ theorem canonicalRequestChild_mem_Icc {q : ℕ}
     ⟨le_rfl, (by positivity : (0 : ℝ) ≤ 2 * CB).trans (le_max_right _ _)⟩
   cases ht : r.task with
   | baseNormalized stage bin =>
-    simp only [canonicalRequestChild, ht, denseChild, normalizedRequest]
-    split_ifs
-    · exact Set.Icc_subset_Icc_right (le_max_right _ _)
-        (DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hCB hcutoff hρ _ _ _ _ _)
-    · exact hzero
+    simp only [canonicalRequestChild, ht, denseChild]
+    exact Set.Icc_subset_Icc_right (le_max_right _ _)
+      (normalizedRequest_mem_Icc_of_gate D ident r cutoff ρ K hCB hcutoff hρ _ _ σ x y)
   | row stage task =>
     cases task <;> simp only [canonicalRequestChild, ht]
     all_goals first
@@ -337,11 +316,8 @@ theorem denseChild_range (D : ZMod P) (ident : V → ZMod P)
     {B : ℝ} (hB : 0 ≤ B) (hcutoff : ∀ v, cutoff v ∈ Set.Icc 0 B)
     (hρ : ∀ v, ρ v ∈ Set.Icc 0 1) (σ : Environment P J) (x y : V) :
     |denseChild D ident r cutoff h ρ K C σ x y| ≤ 2 * B := by
-  have hb : denseChild D ident r cutoff h ρ K C σ x y ∈ Set.Icc 0 (2 * B) := by
-    unfold denseChild normalizedRequest
-    split_ifs
-    · exact DenseRowRecipe.normalized_mem_Icc _ _ _ _ _ _ _ hB hcutoff hρ _ _ _ _ _
-    · exact ⟨le_rfl, by positivity⟩
+  have hb := normalizedRequest_mem_Icc_of_gate D ident r cutoff ρ K hB hcutoff hρ
+    (fun _ => C) (densePreparation D ident r h ρ K C) σ x y
   exact (abs_of_nonneg hb.1).trans_le hb.2
 
 end Matrix.HierarchyParams.H4RankEnvironment

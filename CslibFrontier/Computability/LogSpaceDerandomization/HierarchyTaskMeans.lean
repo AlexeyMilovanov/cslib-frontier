@@ -63,7 +63,7 @@ variable (A : P.CorrectionSampling X Y Xs Z Zt f C i)
 
 /-- Change only the usage channel of an actual correction sampler. Its measured density
 and cross-rate pair bound suffice; true hierarchy channels and all gates stay fixed. -/
-noncomputable def withUsage (U : Ζ → V → Prop) [∀ t v, Decidable (U t v)]
+@[expose] noncomputable def withUsage (U : Ζ → V → Prop) [∀ t v, Decidable (U t v)]
     (π : ℝ) (hπ : 0 < π) (hd : ∀ z, (dens {t | U t z} : ℝ) = π)
     (hp : ∀ z w, w ≠ z →
       (#{t | U t z ∧ Z t w} : ℝ) ≤ A.c * f * #{t | U t z}) :
@@ -79,32 +79,25 @@ variable (U : Ζ → V → Prop) [∀ t v, Decidable (U t v)]
       (#{t | U t z ∧ Z t w} : ℝ) ≤ A.c * f * #{t | U t z})
 
 /-- Usage replacement preserves the I parameter. -/
-theorem withUsage_I : (A.withUsage U π hπ hd hp).I = A.I := by
-  rfl
+theorem withUsage_I : (A.withUsage U π hπ hd hp).I = A.I := rfl
 
 /-- Usage replacement preserves the τ parameter. -/
-theorem withUsage_τ : (A.withUsage U π hπ hd hp).τ = A.τ := by
-  rfl
+theorem withUsage_τ : (A.withUsage U π hπ hd hp).τ = A.τ := rfl
 
 /-- Usage replacement preserves the h parameter. -/
-theorem withUsage_h : (A.withUsage U π hπ hd hp).h = A.h := by
-  rfl
+theorem withUsage_h : (A.withUsage U π hπ hd hp).h = A.h := rfl
 
 /-- Usage replacement preserves the ρ parameter. -/
-theorem withUsage_ρ : (A.withUsage U π hπ hd hp).ρ = A.ρ := by
-  rfl
+theorem withUsage_ρ : (A.withUsage U π hπ hd hp).ρ = A.ρ := rfl
 
 /-- Usage replacement preserves the K parameter. -/
-theorem withUsage_K : (A.withUsage U π hπ hd hp).K = A.K := by
-  rfl
+theorem withUsage_K : (A.withUsage U π hπ hd hp).K = A.K := rfl
 
 /-- Usage replacement preserves the Kc parameter. -/
-theorem withUsage_Kc : (A.withUsage U π hπ hd hp).Kc = A.Kc := by
-  rfl
+theorem withUsage_Kc : (A.withUsage U π hπ hd hp).Kc = A.Kc := rfl
 
 /-- Usage replacement uses the supplied measured density. -/
-theorem withUsage_π : (A.withUsage U π hπ hd hp).π = π := by
-  rfl
+theorem withUsage_π : (A.withUsage U π hπ hd hp).π = π := rfl
 
 end UsageProjections
 

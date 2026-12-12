@@ -6,7 +6,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySourceSampling
 import CslibFrontier.Foundations.Probability.CoordinateFactorization
 import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 

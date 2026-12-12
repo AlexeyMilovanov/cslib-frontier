@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankCutoffs
-public import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
+public import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment -- shake: keep
 
 /-!
 # Lower-child moments for actual hierarchy samples
@@ -28,7 +28,7 @@ namespace Matrix.HierarchyParams.H4RankEnvironment
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
 noncomputable section
-private instance (p : Prop) : Decidable p := Classical.propDecidable p
+attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
 
 /-- Actual lower-child substitution used by the incoming-normalized residual, including
@@ -74,7 +74,6 @@ theorem selectedRequest_row_support {k : ℕ}
     #{y ∈ ({y | r.terminal.retains (channels D) σ (ident y)} : Finset V) |
       correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
         HP.toHierarchyParams.atomCutoff HP.γ HP.K Kc raw prep maximum σ x y ≠ 0} ≤ HP.K := by
-  classical
   by_cases hr : Admissible r
   · simp only [correctionRequest, dite_eq_left hr]
     have h := CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
@@ -100,22 +99,6 @@ theorem selectedRequest_row_support {k : ℕ}
     simp
   · simp [correctionRequest, hr]
 
-/-- Zero extension on the actual usage channel, without a child-moment premise. -/
-theorem correctionRequest_eq_zero_of_not_usage {k : ℕ}
-    (D : ZMod P) (ident : V → ZMod P)
-    (r : HierarchyTask.Request k (Fin J) (ZMod P))
-    (I : ℝ → ℝ → ℝ) (τ ρ Q γ : ℝ → ℝ) (K Kc : ℕ)
-    (raw prep : Environment P J → Matrix V V ℝ) (maximum : Environment P J → V → ℝ)
-    (σ : Environment P J) (x y : V)
-    (hy : ¬ r.usage.retains (channels D) σ (ident y)) :
-    correctionRequest D ident r I τ ρ Q γ K Kc raw prep maximum σ x y = 0 := by
-  unfold correctionRequest
-  split_ifs with hr
-  · have ht : ¬ coordinate D r.usage (σ r.terminal.role) (ident y) := by
-      simpa only [coordinate, CorrectionRowTask.Channel.retains, channels, hr.2.1] using hy
-    simp only [Equiv.piSplitAt_apply, CorrectionRowRecipe.normalized, ht, ↓reduceIte]
-  · rfl
-
 /-- Explicit lower-child moment payment. Importance factors and source normalization
 are part of the expression; no width, prime or horizon is hidden in its constants. -/
 @[expose] noncomputable def incomingMomentBudget {k : ℕ}
@@ -132,6 +115,9 @@ are part of the expression; no width, prime or horizon is hidden in its constant
   let terminal := gridChannel R.terminal kt st
   let requests := HierarchyTask.rawRequests (k := k) l bin .residual
     source mid terminal (rate kb)
+  let neg : HierarchyTask.Request k (Fin J) (ZMod P) :=
+    ⟨HierarchyTask.correctionAtomTask l false (Fin.last k), source,
+      { terminal with rate := rate km }, { terminal with rate := min (rate kt) (rate km) }⟩
   let child := incomingChildren HP D ident Kc binCutoff raw prep maximum
   let ratio := HierarchyTask.usageRatio (fun role b suffix σ v =>
     channels D role b suffix σ (ident v)) terminal
@@ -142,13 +128,7 @@ are part of the expression; no width, prime or horizon is hidden in its constant
   let right := fun σ z y => rate kb * ratio requests.right y *
     (rate km / (dens {τ | mid.retains (channels D) τ (ident y)} : ℝ)) *
       child requests.right σ z y
-  let negative := fun σ x y => rate km * ratio
-    ⟨HierarchyTask.correctionAtomTask l false (Fin.last k), source,
-      {terminal with rate := rate km}, {terminal with rate := min terminal.rate (rate km)}⟩
-        y *
-      child ⟨HierarchyTask.correctionAtomTask l false (Fin.last k), source,
-        {terminal with rate := rate km}, {terminal with rate := min terminal.rate (rate km)}⟩
-          σ x y
+  let negative := fun σ x y => rate km * ratio neg y * child neg σ x y
   64 * (rowNormPow 4 N u XD YD direct +
       (HP.K : ℝ) ^ 3 * (2 * HP.Q HP.toHierarchyParams.atomCap) ^ 4 * Kc *
         (rate km / u) * rowNormPow 4 N (rate km) ZD YD right +
@@ -182,56 +162,39 @@ theorem rawIncomingNormalized_moment {k : ℕ}
   let terminal := gridChannel R.terminal kt st
   let requests := HierarchyTask.rawRequests (k := k + 1) l bin .residual
     source mid terminal (rate kb)
+  let neg := HierarchyTask.residualNegativeRequest (k := k + 1) l source terminal (rate km)
   let child := incomingChildren HP D ident Kc binCutoff raw prep maximum
+  let ch := fun (role : Fin J) b suffix σ v => channels D role b suffix σ (ident v)
+  let ratio := HierarchyTask.usageRatio (k := k + 1) ch terminal
   let XD := fun σ x => source.retains (channels D) σ (ident x)
   let ZD := fun σ x => mid.retains (channels D) σ (ident x)
   let YD := fun σ x => terminal.retains (channels D) σ (ident x)
+  let right := fun σ z y => rate kb * ratio requests.right y *
+    (rate km / (dens {τ | mid.retains (channels D) τ (ident y)} : ℝ)) *
+      child requests.right σ z y
   have hr : Admissible requests.left := ⟨R.source_midpoint, rfl, rfl⟩
   have hrow : ∀ σ x, XD σ x →
       #{z ∈ ({z | ZD σ z} : Finset V) | child requests.left σ x z ≠ 0} ≤ HP.K := fun σ x _ =>
-    selectedRequest_row_support HP hK D ident requests.left Kc (raw requests.left)
-      (prep requests.left) (maximum requests.left) σ x
+    selectedRequest_row_support HP hK D ident requests.left Kc _ _ _ σ x
   have hcol : ∀ σ z, ZD σ z →
       #{x ∈ ({x | XD σ x} : Finset V) | child requests.left σ x z ≠ 0} ≤ Kc := fun σ z _ =>
-    (selectedRequest_col_support HP D ident requests.left hr Kc hKc
-      (raw requests.left) (prep requests.left) (maximum requests.left) σ z).le
+    (selectedRequest_col_support HP D ident requests.left hr Kc hKc _ _ _ σ z).le
   have hbound : ∀ σ x z, |child requests.left σ x z| ≤
       2 * HP.Q HP.toHierarchyParams.atomCap := fun σ x z =>
-    have h := selectedRequest_mem_Icc HP D ident requests.left Kc
-      (raw requests.left) (prep requests.left) (maximum requests.left) σ x z
+    have h := selectedRequest_mem_Icc HP D ident requests.left Kc _ _ _ σ x z
     (abs_of_nonneg h.1).trans_le h.2
   have hz : ∀ σ x z, ¬ ZD σ z → child requests.left σ x z = 0 := fun σ x z h =>
     correctionRequest_eq_zero_of_not_usage D ident requests.left _ _ _ _ _ _ _ _ _ _ σ x z h
   have hprod := rowNormPow_product_le (X := XD) (Z := ZD) (Y := YD)
-    hN hu (rate_pos km) hbound hrow hcol
-    (B := fun σ z y => rate kb *
-      HierarchyTask.usageRatio (fun role b suffix σ v =>
-        channels D role b suffix σ (ident v)) terminal requests.right y *
-      (rate km / (dens {τ | mid.retains (channels D) τ (ident y)} : ℝ)) *
-        child requests.right σ z y)
+    hN hu (rate_pos km) hbound hrow hcol (B := right)
   have heq : rawIncomingNormalized HP D ident R l bin ks km kt kb ss sm st
       (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff Kc binCutoff raw prep maximum =
-      fun σ x y => rate kb *
-        HierarchyTask.usageRatio (fun role b suffix σ v =>
-          channels D role b suffix σ (ident v)) terminal requests.direct y *
-        child requests.direct σ x y +
-        (∑ z ∈ ({z | ZD σ z} : Finset V), child requests.left σ x z *
-          (rate kb * HierarchyTask.usageRatio (fun role b suffix σ v =>
-            channels D role b suffix σ (ident v)) terminal requests.right y *
-            (rate km / (dens {τ | mid.retains (channels D) τ (ident y)} : ℝ)) *
-              child requests.right σ z y)) -
-        rate km * HierarchyTask.usageRatio (fun role b suffix σ v =>
-          channels D role b suffix σ (ident v)) terminal
-          ⟨HierarchyTask.correctionAtomTask l false (Fin.last (k + 1)), source,
-            {terminal with rate := rate km}, {terminal with rate := min terminal.rate (rate km)}⟩
-          y *
-          child ⟨HierarchyTask.correctionAtomTask l false (Fin.last (k + 1)), source,
-            {terminal with rate := rate km}, {terminal with rate := min terminal.rate (rate km)}⟩
-            σ x y := by
+      fun σ x y => rate kb * ratio requests.direct y * child requests.direct σ x y +
+        (∑ z ∈ ({z | ZD σ z} : Finset V), child requests.left σ x z * right σ z y) -
+        rate km * ratio neg y * child neg σ x y := by
     funext σ x y
-    change HierarchyTask.rawSample (fun role b suffix σ v =>
-      channels D role b suffix σ (ident v)) l bin .residual source mid terminal
-        (rate kb) (fun r => child r σ) x y = _
+    change HierarchyTask.rawSample ch l bin .residual source mid terminal (rate kb)
+      (fun r => child r σ) x y = _
     unfold HierarchyTask.rawSample HierarchyTask.rawPositiveSample
       HierarchyTask.rawNegativeSample
     dsimp only
@@ -240,10 +203,12 @@ theorem rawIncomingNormalized_moment {k : ℕ}
     refine sum_congr rfl fun z _ => ?_
     by_cases h : ZD σ z
     · simp only [h, ↓reduceIte]
-      dsimp only [requests, mid, gridChannel, CorrectionRowTask.Channel.retains]
+      dsimp only [right, requests, mid, gridChannel, CorrectionRowTask.Channel.retains]
       ring
     · simp only [h, ↓reduceIte]
-      rw [hz σ x z h, zero_mul, mul_zero]
+      have h0 : child (HierarchyTask.rawRequests l bin .residual source mid terminal (rate kb)).left
+          σ x z = 0 := hz σ x z h
+      rw [h0, zero_mul, mul_zero]
   rw [heq]
   exact (rowNormPow_add_sub_le (mul_pos hN hu).le _ _ _).trans
     (mul_le_mul_of_nonneg_left

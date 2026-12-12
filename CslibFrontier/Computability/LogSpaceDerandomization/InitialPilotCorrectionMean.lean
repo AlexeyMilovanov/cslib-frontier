@@ -6,7 +6,6 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotCorrection
-import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
 
 /-!
 # Canonical mean of the first normalized pilot
@@ -50,7 +49,6 @@ as the computed child. This reference is used only in proofs. -/
     (fun _ => C) prep
     (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))
 
-set_option backward.isDefEq.respectTransparency false in
 /-- The joint conditional mean in parent matrix units is the genuine first pilot
 correction. All rates coincide here; the literal importance factor is therefore
 `rate k`, not one and not the inverse frame density. Incoming margins are derived
@@ -73,9 +71,9 @@ theorem initialTrueNormalized_mean
       gridChannel R.terminal k st, gridChannel R.terminal k st⟩
   have hr : Admissible r := ⟨R.source_terminal, rfl, rfl⟩
   have hh := split_channels D id r hr hD Function.injective_id H hk rfl rfl
-  have hπ : 0 < (((side P k : ℝ) / P)^4) := by linarith [hh.1.lower, rate_pos k]
+  have hπ : 0 < (((side P k : ℝ) / P) ^ 4) := by linarith [hh.1.lower, rate_pos k]
   let A := HP.pilotSampling (splitSource D id r hr) (splitTerminal D id r)
-    hh.1 hh.2 (rate_pos k) hπ hC hC1 (show 0 < HP.k from HP.k_pos)
+    hh.1 hh.2 (rate_pos k) hπ hC hC1 HP.k_pos
   have hm := A.expect_normalizedRecipe (rate_pos k) hC hC1 hCf (Nat.zero_le _)
     (split_source_nonempty D id r hr hD Function.injective_id H hk rfl rfl x) y
   have hdet : columnDetector (splitSource D id r hr) (splitTerminal D id r)
@@ -89,53 +87,54 @@ theorem initialTrueNormalized_mean
       (splitTerminal D id r) (rate k) C (.maximum 1) =
       PilotRowRecipe.maximum 0 (initialTrueDetector HP D R k k ss st C) := by
     rw [PilotTask.value, pilotMax_succ, pilotMax_zero]
-    simp only [pilotInput, pilotCorrection_zero, zero_mul, add_zero]
-    rw [hdet]
+    simp only [pilotInput, pilotCorrection_zero, zero_mul, add_zero, hdet]
     funext z
-    have h0 : 0 ≤ initialTrueDetector HP D R k k ss st C z := by
-      change 0 ≤ min 1 (max 0 _); exact le_min zero_le_one (le_max_left _ _)
-    have h1 : initialTrueDetector HP D R k k ss st C z ≤ 1 := min_le_left _ _
-    simp only [Pi.sup_apply, Pi.zero_apply, PilotRowRecipe.maximum,
-      max_eq_right h0, min_eq_right h1]
+    have hmem := PilotRowRecipe.detector_mem_Icc HP.toHierarchyParams
+      (stageSource D id (initialDetectorRequest HP R k k ss st)
+        (initialDetectorRequest_admissible HP R k k ss st))
+      (splitTerminal D id (initialDetectorRequest HP R k k ss st))
+      (PilotRowRecipe.score HP.toHierarchyParams
+        (splitTerminal D id (initialDetectorRequest HP R k k ss st)) (rate k) C) z
+    simp only [Pi.sup_apply, Pi.zero_apply, PilotRowRecipe.maximum, initialTrueDetector,
+      max_eq_right hmem.1, min_eq_right hmem.2]
   have he (σ : Environment P J) :
       initialTrueNormalized HP D R k k ss st C σ x y =
         A.value (.normalized 0) (terminalSplit r.terminal.role σ) x y := by
     change _ = A.normalizedRecipe
       (PilotTask.value HP.toHierarchyParams (splitSource D id r hr)
         (splitTerminal D id r) (rate k) C (.input 0)) _ _ _ x y
-    simp only [hinput, hmax]
-    rw [show A.preparationRecipe C = CorrectionRowRecipe.preparation
-      (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff (polynomialPrepCutoff4 HP.θ)
-      HP.ρ HP.K HP.incomingCap (rate k)
-      (splitSource D id r hr) (splitTerminal D id r) C from
-        HP.selectedPilot_preparation _ _ hh.1 hh.2 (rate_pos k) hπ hC hC1 HP.k_pos C]
-    rw [show A.normalizedRecipe = _ from funext fun input => funext fun prep =>
-      funext fun maximum => HP.selectedPilot_normalized _ _ hh.1 hh.2 (rate_pos k) hπ
-        hC hC1 HP.k_pos input prep maximum]
-    change _ = CorrectionRowRecipe.normalized _ _ _ _ _ _ _ _ _ _
-      (splitUsage D id r) _ _ _ _ _ _
-    have ht := correctionRequest_eq_split HP D id r hr C
+    simp only [hinput, hmax, A, HP.selectedPilot_preparation, HP.selectedPilot_normalized]
+    refine Eq.trans ?_ (correctionRequest_eq_split HP D id r hr C
       (CorrectionRowRecipe.preparation (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
         (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K HP.incomingCap (rate k)
         (splitSource D id r hr) (splitTerminal D id r) C)
-      (PilotRowRecipe.maximum 0 (initialTrueDetector HP D R k k ss st C)) σ x y
-    refine Eq.trans ?_ ht
+      (PilotRowRecipe.maximum 0 (initialTrueDetector HP D R k k ss st C)) σ x y)
     unfold initialTrueNormalized
     congr 1 with τ : 1
-    simp only [CorrectionRowRecipe.preparation, splitSource, splitTerminal,
-      terminalSplit, Equiv.trans_apply, Equiv.prodComm_apply, Equiv.piSplitAt_apply,
-      r, gridChannel, coordinate, semanticSide_grid, X, Y, id_eq, Prod.swap_prod_mk]
+    dsimp only [CorrectionRowRecipe.preparation]
+    congr 1
+    · ext w
+      rw [mem_filter, mem_filter]
+      simp only [mem_univ, true_and, splitSource, r, gridChannel, coordinate,
+        semanticSide_grid, X, id_eq]
+      rfl
+    · ext w
+      rw [mem_filter, mem_filter]
+      simp only [mem_univ, true_and, splitTerminal, r, gridChannel, coordinate,
+        semanticSide_grid, Y, id_eq]
+      rfl
   have hmean : rowSliceMean (X R.source (side P k) (CopyPadding.identifier D ss))
       (Y R.terminal (side P k) (CopyPadding.identifier D st))
       (initialTrueNormalized HP D R k k ss st C) x y =
       𝔼 p ∈ ({s | splitSource D id r hr s x} : Finset _) ×ˢ
         ({t | splitTerminal D id r t y} : Finset _), A.value (.normalized 0) p x y := by
     unfold rowSliceMean
-    apply expect_equiv (terminalSplit r.terminal.role)
-    · intro σ
-      simp [splitSource, splitTerminal, terminalSplit, Equiv.piSplitAt_apply, r, coordinate,
-        gridChannel, semanticSide_grid, X, Y]
-    · intro σ _; exact he σ
+    refine expect_equiv (terminalSplit r.terminal.role) (fun σ => ?_) fun σ _ => he σ
+    rw [mem_filter, mem_product, mem_filter, mem_filter]
+    simp only [mem_univ, true_and]
+    simp only [splitSource, splitTerminal, r, gridChannel, coordinate, semanticSide_grid, X, Y,
+      id_eq]
+    rfl
   rw [hmean, mul_expect, hm]
   change pilotCorrection _ _ _ C 1 x y = _
   rw [show columnDetector (splitSource D id r hr) (splitTerminal D id r)

@@ -238,7 +238,7 @@ variable (c γ : ℝ → ℝ) (U : Matrix V V ℝ → V → ℝ) (C : Matrix V V
 numbers. Step `i + 1` forms the input `G = C + Ê_i C`, updates the running maximum to
 `M_(i+1) = M_i ⊔ U G`, and sets `Ê_(i+1) x y = c (G x y) * γ (M_(i+1) y)`
 [OpenAI2026LogSpace, (4.10)–(4.13)]. -/
-noncomputable def pilot : ℕ → Matrix V V ℝ × (V → ℝ)
+private noncomputable def pilot : ℕ → Matrix V V ℝ × (V → ℝ)
   | 0 => (0, 0)
   | i + 1 =>
     let G := C + (pilot i).1 * C

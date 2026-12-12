@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySourceSampling
 
@@ -79,7 +79,6 @@ theorem stageDetector_row_moment
   simp [hr.1, Equiv.prodCongr_apply, stageSource, splitTerminal, terminalSplit, coordinate,
     CorrectionRowTask.Channel.retains, channels]
 
-set_option backward.isDefEq.respectTransparency false in
 /-- The fixed-HP score contract and actual stage detector compose without an assumed
 score error. Raw children remain signed and terminal-dependent. The two displayed
 width factors pay parent rows and the raw terminal rank, respectively. Precision
@@ -125,8 +124,14 @@ theorem stageDetector_raw_row_moment
     (mul_pos hN hf).le
     (fun p => A p.1 (p.2 r.terminal.role))
     (fun p => B p.1 (p.2 r.terminal.role))
-  simpa only [score, PilotRowRecipe.score, splitTerminal, coordinate,
-    CorrectionRowTask.Channel.retains, channels] using h
+  have hset (p : Environment P J × Environment P J) :
+      ({w | splitTerminal D ident r (p.2 r.terminal.role) w} : Finset V) =
+        ({w | r.terminal.retains (channels D) p.2 (ident w)} : Finset V) := by
+    ext w
+    rw [mem_filter, mem_filter]
+    simp only [mem_univ, true_and, splitTerminal, coordinate,
+      CorrectionRowTask.Channel.retains, channels]
+  simpa only [score, PilotRowRecipe.score, hset] using h
 
 /-- The actual correction consumes the completed running maximum of two supplied
 children. Both are paid by their ordinary fourth moments on the same original pairs.

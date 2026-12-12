@@ -250,16 +250,20 @@ theorem value_correction_succ (i : ℕ) (x y : V) :
 theorem value_maximum_last : value P X Y f C (.maximum P.k) = P.pilot X Y f C := by
   rw [P.pilot_eq]; rfl
 
+/-- The actual pilot corrections form a correction sequence for `C`. -/
+theorem isCorrectionSeq (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y) :
+    IsCorrectionSeq C (pilotCorrection (P.cutoff f) P.γ
+      (columnDetector X Y P.ϕ P.ρ P.J P.K f) C) :=
+  isCorrectionSeq_pilotCorrection hC (P.cutoff_nonneg hf)
+    (fun t ht => (P.cutoff_le hf t).trans (max_le (sub_le_self t (mul_nonneg P.θ_pos.le hf.le)) ht))
+    P.γ_nonneg P.γ_le_one
+
 /-- Input nonnegativity and row mass follow from the actual pilot, rather than task fields. -/
 theorem value_input_bounds (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     (hC1 : C *ᵥ 1 ≤ 1) (i : ℕ) :
     (∀ x y, 0 ≤ value P X Y f C (.input i) x y) ∧
       ∀ x, ∑ y, value P X Y f C (.input i) x y ≤ (i : ℝ) + 1 := by
-  have hseq := isCorrectionSeq_pilotCorrection
-    (U := columnDetector X Y P.ϕ P.ρ P.J P.K f) hC (P.cutoff_nonneg hf)
-    (fun t ht => (P.cutoff_le hf t).trans (max_le (by
-      have := mul_nonneg P.θ_pos.le hf.le
-      linarith) ht)) P.γ_nonneg P.γ_le_one
+  have hseq := isCorrectionSeq P X Y f C hf hC
   exact ⟨hseq.input_nonneg hC i, fun x => (hseq.sum_input_le hC1 i x).1⟩
 
 end PilotTask

@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
-public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
+import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 
 /-!

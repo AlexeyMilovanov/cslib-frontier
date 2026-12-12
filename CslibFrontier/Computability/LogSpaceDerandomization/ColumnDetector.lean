@@ -13,9 +13,9 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Foundations.Probability.ProductDensity
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -83,6 +83,16 @@ public section
 open Finset
 open scoped BigOperators
 
+private theorem dens_cast {α : Type*} [Fintype α] (s : Finset α) :
+    ((dens s : ℚ≥0) : ℝ) = #s / Fintype.card α := by
+  rw [dens_eq_card_div_card]; push_cast; rfl
+
+private theorem card_pos_of_dens {α : Type*} [Fintype α] {s : Finset α} {π : ℝ} (hπ : 0 < π)
+    (h : (dens s : ℝ) = π) : 0 < Fintype.card α ∧ 0 < #s := by
+  rw [dens_cast] at h
+  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at h; linarith,
+    Nat.pos_of_ne_zero fun hs => by simp [hs] at h; linarith⟩
+
 namespace Cslib.Probability
 
 /-- **Retention channels** `X` and `Y` at rate `f`, with independent uniform seeds `s : ι` and
@@ -117,6 +127,81 @@ theorem RetentionChannels.comp {V W ι κ : Type*} [Fintype ι] [Fintype κ] {X 
     have ht := h.tail (A.map e) (hA.map)
     simpa only [card_map, filter_map, Function.comp_def] using ht
 
+namespace RetentionChannels
+
+variable {V ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → V → Prop} {Y : κ → V → Prop}
+  [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)] {f π cπ Cπ Cpair Cvar : ℝ}
+
+/-- Positive rate and lower constant imply positive retention probability `π`. -/
+theorem pi_pos (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hf : 0 < f) (hcπ : 0 < cπ) :
+    0 < π :=
+  (mul_pos hcπ hf).trans_le hch.lower
+
+/-- Every vertex is retained on `π * |ι|` start draws. -/
+private theorem card_X (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (v : V) :
+    (#({s | X s v} : Finset ι) : ℝ) = π * Fintype.card ι := by
+  have h := hch.dens_X v
+  rw [dens_cast] at h
+  rcases (Fintype.card ι).eq_zero_or_pos with h0 | h0
+  · simp [Nat.eq_zero_of_le_zero (h0 ▸ card_le_univ _), h0]
+  · rw [← h]; field_simp
+
+/-- Positive retention probability supplies a nonempty terminal conditioning slice. -/
+theorem nonempty_Y (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hπ : 0 < π) (y : V) :
+    ({t | Y t y} : Finset κ).Nonempty :=
+  card_pos.mp (card_pos_of_dens hπ (hch.dens_Y y)).2
+
+/-- The terminal pair density bound in raw cardinality form on the slice `{t | Y t y}`. -/
+theorem card_filter_pair_le (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hπ : 0 < π)
+    {w y : V} (hwy : w ≠ y) :
+    (#{t | Y t y ∧ Y t w} : ℝ) ≤ Cpair * f * #{t | Y t y} := by
+  have hκ : (0 : ℝ) < Fintype.card κ := by exact_mod_cast (card_pos_of_dens hπ (hch.dens_Y y)).1
+  have hp := hch.pair w y hwy
+  rw [dens_cast, dens_cast, ← mul_div_assoc, div_le_div_iff_of_pos_right hκ] at hp
+  simpa only [and_comm] using hp
+
+/-- Evaluating the start channel at a coordinate of a uniform finite product preserves
+`RetentionChannels`. -/
+theorem pi_eval_left {R : Type*} [Fintype R] [DecidableEq R] [Nonempty ι]
+    (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (s : R) :
+    RetentionChannels (fun (σ : R → ι) v => X (σ s) v) Y f π cπ Cπ Cpair Cvar where
+  dens_X v := by classical rw [dens_filter_pi_eval s (fun a => X a v)]; exact hch.dens_X v
+  dens_Y := hch.dens_Y
+  lower := hch.lower
+  upper := hch.upper
+  pair := hch.pair
+  tail S hS := by
+    classical
+    rw [dens_filter_pi_eval s (fun a => 2 * (#{v ∈ S | X a v} : ℝ) < #S * π)]
+    exact hch.tail S hS
+
+/-- Evaluating the terminal channel at a coordinate of a uniform finite product preserves
+`RetentionChannels`. -/
+theorem pi_eval_right {T : Type*} [Fintype T] [DecidableEq T] [Nonempty κ]
+    (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (t : T) :
+    RetentionChannels X (fun (τ : T → κ) v => Y (τ t) v) f π cπ Cπ Cpair Cvar where
+  dens_X := hch.dens_X
+  dens_Y v := by classical rw [dens_filter_pi_eval t (fun b => Y b v)]; exact hch.dens_Y v
+  lower := hch.lower
+  upper := hch.upper
+  pair w y hwy := by
+    classical
+    rw [dens_filter_pi_eval t (fun b => Y b w ∧ Y b y),
+      dens_filter_pi_eval t (fun b => Y b y)]
+    exact hch.pair w y hwy
+  tail := hch.tail
+
+/-- Evaluating both channels at coordinates of uniform finite products preserves
+`RetentionChannels`. -/
+theorem pi_eval {R T : Type*} [Fintype R] [DecidableEq R] [Fintype T] [DecidableEq T]
+    [Nonempty ι] [Nonempty κ]
+    (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (s : R) (t : T) :
+    RetentionChannels (fun (σ : R → ι) v => X (σ s) v)
+      (fun (τ : T → κ) v => Y (τ t) v) f π cπ Cπ Cpair Cvar :=
+  (hch.pi_eval_left s).pi_eval_right t
+
+end RetentionChannels
+
 end Cslib.Probability
 
 namespace Matrix
@@ -150,10 +235,6 @@ end Definitions
 
 variable {X : ι → V → Prop} {Y : κ → V → Prop} [∀ s v, Decidable (X s v)]
   [∀ t v, Decidable (Y t v)] {ϕ ρ : ℝ → ℝ} {J K : ℕ} {f : ℝ} {G : Matrix V V ℝ} {y : V}
-
-private theorem dens_cast {α : Type*} [Fintype α] (s : Finset α) :
-    ((dens s : ℚ≥0) : ℝ) = #s / Fintype.card α := by
-  rw [dens_eq_card_div_card]; push_cast; rfl
 
 private theorem columnDetector_eq_sum :
     columnDetector X Y ϕ ρ J K f G y =
@@ -204,44 +285,26 @@ theorem card_filter_rowGate_lt_one_mul_le (T : Finset κ) (x : V) (hf : 0 < f) {
   have hW : (#W : ℝ) * (η * f) ≤ k :=
     (card_filter_mul_le_sum univ _ (fun w => G x w) (fun w _ => hG0 w)
       fun _ _ hw => hw.le).trans hGk
-  have hbadK : ∀ t ∈ T, rowGate ρ K f G {w | Y t w} x < 1 → (K : ℝ) ≤ #{w ∈ W | Y t w} := by
-    intro t _ ht
+  have hsub : {t ∈ T | rowGate ρ K f G {w | Y t w} x < 1} ⊆ {t ∈ T | K ≤ #{w ∈ W | Y t w}} := by
+    intro t ht
+    simp only [mem_filter] at ht ⊢
+    refine ⟨ht.1, ?_⟩
     have hlt : η < kthLargest K {w | Y t w} (fun w => G x w / f) := by grind [rowGate]
-    refine Nat.cast_le.mpr (((lt_kthLargest_iff hK hη.le).mp hlt).trans
-      (card_le_card fun w hw => ?_))
+    refine ((lt_kthLargest_iff hK hη.le).mp hlt).trans (card_le_card fun w hw => ?_)
     simp only [mem_filter, mem_univ, true_and, lt_div_iff₀ hf, W] at hw ⊢
     exact ⟨hw.2, hw.1⟩
-  have hMarkov : (#{t ∈ T | rowGate ρ K f G {w | Y t w} x < 1} : ℝ) * K ≤
-      ∑ t ∈ T, (#{w ∈ W | Y t w} : ℝ) :=
-    card_filter_mul_le_sum T _ _ (fun _ _ => by positivity) hbadK
-  have hswap : ∑ t ∈ T, (#{w ∈ W | Y t w} : ℝ) = ∑ w ∈ W, (#{t ∈ T | Y t w} : ℝ) := by
-    simpa only [natCast_card_filter] using sum_comm
-  have hterm (w : V) (_ : w ∈ W) : (#{t ∈ T | Y t w} : ℝ) ≤ (if y = w then (#T : ℝ) else 0) +
-      c * f * #T := by
-    split_ifs with hwy
-    · exact le_add_of_le_of_nonneg (mod_cast card_filter_le _ _) (by positivity)
-    · simpa only [zero_add] using hpair w (Ne.symm hwy)
-  have hWf : (#W : ℝ) * f ≤ k / η := by
-    rw [le_div_iff₀ hη]; linarith
+  have hWf : (#W : ℝ) * f ≤ k / η := by rw [le_div_iff₀ hη]; linarith
   calc (#{t ∈ T | rowGate ρ K f G {w | Y t w} x < 1} : ℝ) * K
-      ≤ ∑ w ∈ W, ((if y = w then (#T : ℝ) else 0) + c * f * #T) :=
-        hMarkov.trans (hswap ▸ sum_le_sum hterm)
-    _ = (if y ∈ W then (#T : ℝ) else 0) + #W * (c * f * #T) := by
-        rw [sum_add_distrib, sum_ite_eq, sum_const, nsmul_eq_mul]
-    _ ≤ #T + #T * c * (#W * f) := by split_ifs <;> nlinarith [Nat.cast_nonneg (α := ℝ) #T]
-    _ ≤ #T + #T * c * (k / η) := by gcongr
+      ≤ (#{t ∈ T | K ≤ #{w ∈ W | Y t w}} : ℝ) * K :=
+        mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (card_le_card hsub)) (Nat.cast_nonneg _)
+    _ ≤ #T * (1 + c * f * #W) :=
+        card_filter_le_card_filter_mul_le Y T W y (mul_nonneg hc hf.le)
+          (fun w _ hwy => hpair w hwy) K
+    _ = #T * (1 + c * (#W * f)) := by ring
+    _ ≤ #T * (1 + c * (k / η)) := by gcongr
     _ = #T * (1 + c * k / η) := by ring
 
 variable {π cπ Cπ Cpair Cvar : ℝ}
-
-omit [Fintype V] in
-private theorem card_X (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (v : V) :
-    (#({s | X s v} : Finset ι) : ℝ) = π * Fintype.card ι := by
-  have h := hch.dens_X v
-  rw [dens_cast] at h
-  rcases (Fintype.card ι).eq_zero_or_pos with h0 | h0
-  · simp [Nat.eq_zero_of_le_zero (h0 ▸ card_le_univ _), h0]
-  · rw [← h]; field_simp
 
 /-- **Detected columns have many substantial entries** [OpenAI2026LogSpace, Lemma 4.3 (2)]: if
 `ϕ` vanishes through `δ₀` and the detector number of column `y` exceeds `1 / 4`, more than
@@ -272,7 +335,7 @@ theorem lt_card_of_lt_columnDetector (hch : RetentionChannels X Y f π cπ Cπ C
   -- summing over the start seeds counts each substantial entry with its retention probability
   have hsumX : ∑ s, (#{x ∈ A0 | X s x} : ℝ) = #A0 * (π * Fintype.card ι) := by
     rw [sum_congr rfl fun _ _ => natCast_card_filter _ _, sum_comm]
-    simp only [← natCast_card_filter, card_X hch, sum_const, nsmul_eq_mul]
+    simp only [← natCast_card_filter, hch.card_X, sum_const, nsmul_eq_mul]
   have hTr : (0 : ℝ) < #T := Nat.cast_pos.2 <| card_pos.2 <| ne_empty_iff_nonempty.1 fun hT => by
     linarith [show columnDetector X Y ϕ ρ J K f G y = 0 by simp [columnDetector_eq_sum, T, hT]]
   have hιr : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 <| Fintype.card_pos_iff.2 <|
@@ -293,13 +356,6 @@ theorem lt_card_of_lt_columnDetector (hch : RetentionChannels X Y f π cπ Cπ C
   rw [div_lt_iff₀ (by linarith [hπ.trans_le hch.upper])]
   linarith [mul_le_mul_of_nonneg_left hch.upper (Nat.cast_nonneg (α := ℝ) #A0)]
 
-omit [Fintype V] in
-private theorem card_pos_of_dens {α : Type*} [Fintype α] {s : Finset α} {π : ℝ} (hπ : 0 < π)
-    (h : (dens s : ℝ) = π) : 0 < Fintype.card α ∧ 0 < #s := by
-  rw [dens_cast] at h
-  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at h; linarith,
-    Nat.pos_of_ne_zero fun hs => by simp [hs] at h; linarith⟩
-
 /-- **Columns with many large entries are detected** [OpenAI2026LogSpace, Lemma 4.3 (1)]. Let the
 rows of `G ≥ 0` sum to at most `k`, let `ϕ` be one from `δ₁`, let `ρ ≤ 1` be one through `η > 0`,
 let the gate rank satisfy `K ≥ 160 (1 + C_pair k / η)`, and let `c_π R ≥ 4 J` and
@@ -318,56 +374,45 @@ theorem le_columnDetector (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) 
   set T : Finset κ := {t | Y t y}
   set D : ℝ := 1 + Cpair * k / η
   set gate : κ → V → ℝ := fun t x => rowGate ρ K f G {w | Y t w} x
-  have hπ : 0 < π := (mul_pos hcπ hf).trans_le hch.lower
+  have hπ : 0 < π := hch.pi_pos hf hcπ
   have hJr : (0 : ℝ) < J := by exact_mod_cast hJ
   have hnπ : cπ * R < #A * π := by
     linarith [mul_lt_mul_of_pos_left ((div_lt_iff₀ hf).1 hy) hcπ,
       mul_le_mul_of_nonneg_left hch.lower (Nat.cast_nonneg (α := ℝ) #A)]
   have hnπ0 : 0 < (#A : ℝ) * π := by linarith
   have hA : A.Nonempty := card_pos.1 (Nat.cast_pos.1 (pos_of_mul_pos_left hnπ0 hπ.le))
-  obtain ⟨hι, -⟩ := card_pos_of_dens hπ (hch.dens_X y)
-  obtain ⟨hκ, hT⟩ := card_pos_of_dens hπ (hch.dens_Y y)
-  have hκr : (0 : ℝ) < Fintype.card κ := by exact_mod_cast hκ
-  have hιr : (0 : ℝ) < Fintype.card ι := by exact_mod_cast hι
-  have hTr : (0 : ℝ) < #T := by exact_mod_cast hT
+  have hιr : (0 : ℝ) < Fintype.card ι := by exact_mod_cast (card_pos_of_dens hπ (hch.dens_X y)).1
+  have hTr : (0 : ℝ) < #T := by exact_mod_cast (card_pos_of_dens hπ (hch.dens_Y y)).2
   have hk : 0 ≤ k := (sum_nonneg fun w _ => hG0 y w).trans (hGk y)
   have hD : 1 ≤ D := le_add_of_nonneg_right (by positivity)
   have hKpos : 0 < K := by exact_mod_cast (show (0 : ℝ) < K by linarith)
+  have hKr : (0 : ℝ) < K := by exact_mod_cast hKpos
   -- Markov's inequality for the row gates: each row fails its gate on few terminal draws
-  have hgate : ∀ x, (#{t ∈ T | gate t x < 1} : ℝ) * K ≤ #T * D := fun x =>
+  have hgate (x : V) : (#{t ∈ T | gate t x < 1} : ℝ) * K ≤ #T * D :=
     card_filter_rowGate_lt_one_mul_le T x hf hη hρη (hG0 x) (hGk x) hKpos hCpair fun w hwy => by
-      have hp := hch.pair w y hwy
-      rw [dens_cast, dens_cast, ← mul_div_assoc, div_le_div_iff_of_pos_right hκr] at hp
-      simpa only [T, filter_filter, and_comm] using hp
+      simpa only [T, filter_filter] using hch.card_filter_pair_le hπ hwy
   -- the expected number of retained large rows that fail their gate
   set N : ι → ℝ := fun s => #{x ∈ A | X s x}
   set L : ι → κ → ℝ := fun s t => #{x ∈ A | X s x ∧ gate t x < 1}
-  have hL0 : ∀ s t, 0 ≤ L s t := fun _ _ => by positivity
   have hsumL : ∑ s, ∑ t ∈ T, L s t ≤ #A * π * Fintype.card ι * (#T * D / K) := by
-    have heq : ∑ s, ∑ t ∈ T, L s t =
-        ∑ x ∈ A, (#{s | X s x} : ℝ) * #{t ∈ T | gate t x < 1} := by
+    have heq : ∑ s, ∑ t ∈ T, L s t = ∑ x ∈ A, (#{s | X s x} : ℝ) * #{t ∈ T | gate t x < 1} := by
       simp only [L, natCast_card_filter, sum_mul_sum, ite_zero_mul_ite_zero, mul_one]
       exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
     rw [heq]
-    have hKr : (0 : ℝ) < K := by exact_mod_cast hKpos
     calc ∑ x ∈ A, (#{s | X s x} : ℝ) * #{t ∈ T | gate t x < 1}
-        ≤ ∑ _x ∈ A, π * Fintype.card ι * (#T * D / K) := by
-          refine sum_le_sum fun x _ => ?_
-          rw [card_X hch]
-          exact mul_le_mul_of_nonneg_left (by rw [le_div_iff₀ hKr]; exact hgate x)
-            (by positivity)
-      _ = #A * π * Fintype.card ι * (#T * D / K) := by
-          rw [sum_const, nsmul_eq_mul]; ring
+        ≤ ∑ _x ∈ A, π * Fintype.card ι * (#T * D / K) := sum_le_sum fun x _ => by
+          rw [hch.card_X]
+          exact mul_le_mul_of_nonneg_left ((le_div_iff₀ hKr).mpr (hgate x)) (by positivity)
+      _ = #A * π * Fintype.card ι * (#T * D / K) := by rw [sum_const, nsmul_eq_mul]; ring
   -- outside two bad events, at least `J` retained large rows pass their gates
   have hgood (s : ι) (t : κ) (h1 : ¬ 2 * N s < #A * π) (h2 : ¬ #A * π < 4 * L s t) :
       1 ≤ detectorTrial ϕ ρ J K f G {x | X s x} {w | Y t w} y := by
-    push Not at h1 h2
     have hsplit : N s = L s t + #{x ∈ A | X s x ∧ ¬ gate t x < 1} := by
       simp only [N, L, natCast_card_filter, ← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      by_cases hX : X s x <;> by_cases hg : gate t x < 1 <;> simp [hX, hg]
-    have hJle : (J : ℝ) ≤ #{x ∈ A | X s x ∧ ¬ gate t x < 1} := by grind
-    refine (le_kthLargest_iff hJ one_pos).mpr <| Nat.cast_le.mp <| hJle.trans <|
+      exact sum_congr rfl fun x _ => by
+        by_cases hX : X s x <;> by_cases hg : gate t x < 1 <;> simp [hX, hg]
+    refine (le_kthLargest_iff hJ one_pos).mpr <| Nat.cast_le.mp <|
+      (show (J : ℝ) ≤ #{x ∈ A | X s x ∧ ¬ gate t x < 1} by grind).trans <|
       Nat.cast_le.mpr <| card_le_card fun x hx => ?_
     simp only [mem_filter, mem_univ, true_and, A] at hx ⊢
     refine ⟨hx.2.1, ?_⟩
@@ -387,30 +432,26 @@ theorem le_columnDetector (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) 
   have hb2 : ∑ s, ∑ t ∈ T, b2 s t ≤ 4 / (#A * π) * ∑ s, ∑ t ∈ T, L s t := by
     simp only [mul_sum]
     refine sum_le_sum fun s _ => sum_le_sum fun t _ => ?_
-    simp only [b2]
-    split_ifs with h
+    simp only [b2]; split_ifs with h
     · rw [div_mul_eq_mul_div, le_div_iff₀ hnπ0]; linarith
-    · have := hL0 s t; positivity
-  have hvar : Cvar / (#A * π) ≤ 1 / 40 := by
-    rw [div_le_div_iff₀ hnπ0 (by norm_num)]; linarith
+    · positivity
+  have hvar : Cvar / (#A * π) ≤ 1 / 40 := by rw [div_le_div_iff₀ hnπ0 (by norm_num)]; linarith
   have hgatebound : 4 / (#A * π) * (#A * π * Fintype.card ι * (#T * D / K)) ≤
       Fintype.card ι * #T / 40 := by
-    have hKr : (0 : ℝ) < K := mod_cast hKpos
-    have heq : 4 / (#A * π) * (#A * π * Fintype.card ι * (#T * D / K)) =
-        4 * D / K * (Fintype.card ι * #T) := by field_simp
-    rw [heq, div_eq_mul_one_div (Fintype.card ι * (#T : ℝ)) 40, mul_comm _ (1 / 40 : ℝ)]
+    rw [show 4 / (#A * π) * (#A * π * Fintype.card ι * (#T * D / K)) =
+        4 * D / K * (Fintype.card ι * #T) by field_simp,
+      div_eq_mul_one_div (Fintype.card ι * (#T : ℝ)) 40, mul_comm _ (1 / 40 : ℝ)]
     exact mul_le_mul_of_nonneg_right ((div_le_iff₀ hKr).mpr (by linarith)) (mul_pos hιr hTr).le
   rw [columnDetector_eq_sum, le_div_iff₀ (by positivity)]
-  have h4 : 0 ≤ 4 / (#A * π) := by positivity
   calc 19 / 20 * (Fintype.card ι * #T : ℝ)
       ≤ Fintype.card ι * #T - #T * (Cvar / (#A * π) * Fintype.card ι) -
           4 / (#A * π) * (#A * π * Fintype.card ι * (#T * D / K)) := by
         nlinarith [mul_le_mul_of_nonneg_left hvar (by positivity : (0 : ℝ) ≤ #T * Fintype.card ι)]
     _ ≤ Fintype.card ι * #T - #T * ∑ s, b1 s - ∑ s, ∑ t ∈ T, b2 s t := by
-        nlinarith [mul_le_mul_of_nonneg_left hb1 hTr.le, mul_le_mul_of_nonneg_left hsumL h4]
+        nlinarith [mul_le_mul_of_nonneg_left hb1 hTr.le,
+          mul_le_mul_of_nonneg_left hsumL (show 0 ≤ 4 / (#A * π) by positivity)]
     _ = ∑ s, ∑ t ∈ T, (1 - b1 s - b2 s t) := by
-        simp only [sum_sub_distrib, sum_const, nsmul_eq_mul, card_univ, mul_one]
-        rw [← mul_sum]
+        simp only [sum_sub_distrib, sum_const, nsmul_eq_mul, card_univ, mul_one, ← mul_sum]
     _ ≤ _ := sum_le_sum fun s _ => sum_le_sum fun t _ => hpoint s t
 
 end Matrix

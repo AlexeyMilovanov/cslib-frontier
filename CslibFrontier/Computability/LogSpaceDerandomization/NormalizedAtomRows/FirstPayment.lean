@@ -152,11 +152,6 @@ open Finset Cslib Cslib.Probability Cslib.RowCompression
 variable {P J : ℕ} [Fact P.Prime]
 attribute [local instance] Classical.propDecidable
 
-private lemma walkRate_pos (J : ℕ) : (0 : ℝ) < walkContraction J := by
-  rw [sub_pos, div_lt_one (by positivity)]
-  have : (0 : ℝ) ≤ J := Nat.cast_nonneg J
-  nlinarith
-
 /-- Numerical actual first noise at budget i+1, with the inverse rate fourth power intact.
 The width-dependent payment comes from actual child ranges, not a budget hypothesis. -/
 theorem actualFirstSignal_noise_le_payment {q : ℕ} (hq : 0 < q)
@@ -222,7 +217,7 @@ theorem actualFirstSignal_noise_le_dyadic {q : ℕ} (hq : 0 < q)
   have hpay : 0 ≤ firstSignalPayment HP P Kc ks km k kb CB := by
     unfold firstSignalPayment gridMass rate
     positivity
-  have hp := spectralWalkLength_payment (walkRate_pos J) (sub_lt_self _ (by positivity))
+  have hp := spectralWalkLength_payment (walkContraction_pos J) (sub_lt_self _ (by positivity))
     (mul_nonneg (by positivity) hpay) hε (dyadicSlack m i) (steps (i + 1)) hsteps
   have hn := actualFirstSignal_noise_le_payment hq HP hK D R Horizon l bin ks km k kb Lt
     hks hkm ss sm st Kc hKc binCutoff hCB hbin raw prep maximum steps G hG second initial hz i
@@ -305,7 +300,7 @@ theorem actualEstimatedFirstSignal_noise_le_dyadic
         (firstSignalIncrement F kt second) initial 0 i) ≤
       (ε * (64 : ℝ)⁻¹ ^ dyadicSlack m i) ^ 4 := by
   dsimp only
-  have hp := spectralWalkLength_payment (walkRate_pos J) (sub_lt_self _ (by positivity))
+  have hp := spectralWalkLength_payment (walkContraction_pos J) (sub_lt_self _ (by positivity))
     (show 0 ≤ (rate kt)⁻¹ ^ 4 * 32 * (16 * P *
       (estimatedResidualBound HP P km kt n kb CB) ^ 4) from by positivity)
     hε (dyadicSlack m i) (steps (i + 1)) hsteps

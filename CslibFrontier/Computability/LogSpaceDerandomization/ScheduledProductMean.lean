@@ -166,14 +166,11 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
         ((2 * AB) * KB * (C * (2 : ℝ) ^ (-Real.logb 2 c₁ / 2) * payment) ^ 4 +
           (2 * AF) * Kc * (C * payment) ^ 4) := by
   classical
-  dsimp only
-  intro hleft hright
+  intro F F' B B' Xu Zf Ya payment hleft hright
   have hrightUsage := (Cslib.rowNormPow_mono_terminal (p := 4) (by positivity : 0 ≤ N * f)
-    (X := fun σ z => Zt (drawF σ).2 z)
-    (Y := fun σ y => Yt (drawB σ) y) (Y' := fun σ y => Y (drawB σ) y)
+    (X := Zf) (Y := Ya) (Y' := fun σ y => Y (drawB σ) y)
     (fun σ y => hYt (drawB σ) y)
-    (fun σ z y => (denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ) z y) ^ (4⁻¹ : ℝ) -
-      (denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ) z y) ^ (4⁻¹ : ℝ))).trans hright
+    (fun σ z y => (B σ z y) ^ (4⁻¹ : ℝ) - (B' σ z y) ^ (4⁻¹ : ℝ))).trans hright
   have hb := ha.trans_le hab
   have hprod := correctionAtom_denseAtom_rootDistPow_le
     (X := X) (Z := Z) (Zt := Zt) (Y := Y) (Yt := Yt)
@@ -182,13 +179,9 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
     (by decide : 4 ≠ 0) hN hu hf hQ0 hk0 hρF0 hρF1 hτ0 hτ1 hρB0 hρB1
     hg0 hg'0 hg'1 hAF hAB hQbound hkbound hKc hIQ hgF hτclose hYt hKB hkzero hgB hρBclose
   have hmean := Cslib.rootDistPow_conditionalTableMean_mul_le (by decide : 4 ≠ 0) hN hu
-    (X := fun σ x => X (drawF σ).1 x) (Y := fun σ y => Yt (drawB σ) y)
-    (H := fun σ x y => ∑ z ∈ ({z | Zt (drawF σ).2 z} : Finset V),
-      correctionAtom I τ KF Kc f (G σ) X Z Zt Q hF ρF (g σ) (drawF σ) x z *
-        denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ) z y)
-    (H' := fun σ x y => ∑ z ∈ ({z | Zt (drawF σ).2 z} : Finset V),
-      correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ) x z *
-        denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ) z y)
+    (X := Xu) (Y := Ya)
+    (H := fun σ x y => ∑ z ∈ ({z | Zf σ z} : Finset V), F σ x z * B σ z y)
+    (H' := fun σ x y => ∑ z ∈ ({z | Zf σ z} : Finset V), F' σ x z * B' σ z y)
     (c := (b / a) * (f / πf)) (by positivity)
     (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg
       (correctionAtom_nonneg hQ0 hρF0 hτ0 (hg0 σ) (drawF σ) x z)
@@ -208,14 +201,8 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
   refine hmean.trans ((mul_le_mul_of_nonneg_left hprod (by positivity)).trans ?_)
   calc
     _ = (2048 * 16384 : ℝ) * (f / πf) *
-        ((2 * AB) * KB * ((b / a) * rootDistPow 4 N u
-            (fun σ x => X (drawF σ).1 x) (fun σ z => Zt (drawF σ).2 z)
-            (fun σ => correctionAtom I τ KF Kc f (G σ) X Z Zt Q hF ρF (g σ) (drawF σ))
-            (fun σ => correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ))) +
-          (2 * AF) * Kc * ((b / a) * (f / u) * rootDistPow 4 N f
-            (fun σ z => Zt (drawF σ).2 z) (fun σ y => Yt (drawB σ) y)
-            (fun σ => denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ))
-            (fun σ => denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ)))) := by ring
+        ((2 * AB) * KB * ((b / a) * rootDistPow 4 N u Xu Zf F F') +
+          (2 * AF) * Kc * ((b / a) * (f / u) * rootDistPow 4 N f Zf Ya B B')) := by ring
     _ ≤ _ := mul_le_mul_of_nonneg_left
       (add_le_add (mul_le_mul_of_nonneg_left hpayF (by positivity))
         (mul_le_mul_of_nonneg_left hpayB (by positivity))) (by positivity)

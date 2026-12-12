@@ -162,85 +162,6 @@ theorem canonicalRequestChild_final_mean
   exact sourceChild_mean_on_terminal_event HP D ident r hr hD hid H hsH hks
     hs ht hu C hC hC1 hCf (by omega) q x y hsub
 
-/-- Literal one-bin rawSample with the real canonical request family. The negative
-correction occurs once in this call; summing unchanged calls would subtract it repeatedly.
-Every term uses one full environment, shared midpoint and inherited source/terminal event. -/
-theorem canonical_rawSample_mean
-    (hD : D ≠ 0) (hid : Function.Injective ident) (H : Horizon P) (R : RoleProfile J)
-    (l bin ks km kt kb : ℕ) (hsH : ks ≤ H.maxExponent) (hms : km ≤ ks)
-    (hbH : kb ≤ H.maxExponent) (ss sm st : List (ZMod P))
-    (C : Matrix V V ℝ) (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
-    (hCf : ∀ x y, C x y ≤ rate km)
-    (cutoff h ρ : ℝ → ℝ) (K : ℕ)
-    (hkh : ∀ v, cutoff v ≠ 0 → h v = 1)
-    (hρ0 : ∀ v, 0 ≤ ρ v) (hρ1 : ∀ v, ρ v ≤ 1) {η : ℝ}
-    (hη : 0 < η) (hρη : ∀ v, v ≤ η → ρ v = 1)
-    (hK : 2 * (1 + 32 / η) ≤ K) (x y : V) :
-    let source := gridChannel R.source ks ss
-    let mid := gridChannel R.midpoint km sm
-    let terminal := gridChannel R.terminal kt st
-    let B := fun x y => rate kb * cutoff (C x y / rate kb)
-    let E := HP.toHierarchyParams.correctionIter (canonicalChannel ident (rate km))
-      (canonicalChannel ident (rate km)) (rate km) C HP.k
-    (𝔼 σ ∈ ({σ : Environment P J |
-      source.retains (channels D) σ (ident x) ∧
-        terminal.retains (channels D) σ (ident y)} : Finset _),
-      HierarchyTask.rawSample (k := HP.k)
-        (fun role b suffix σ v => channels D role b suffix σ (ident v))
-        l bin .residual source mid terminal (rate kb)
-        (fun r => canonicalRequestChild HP D ident C cutoff h ρ K r σ) x y) =
-      B x y + (∑ z, E x z * B z y) - E x y := by
-  intro source mid terminal B E
-  let req := HierarchyTask.rawRequests (k := HP.k) l bin .residual source mid terminal (rate kb)
-  let neg : HierarchyTask.Request HP.k (Fin J) (ZMod P) :=
-    ⟨HierarchyTask.correctionAtomTask l false (Fin.last HP.k), source,
-      {terminal with rate := rate km}, {terminal with rate := min terminal.rate (rate km)}⟩
-  let S := ({σ : Environment P J | source.retains (channels D) σ (ident x) ∧
-    terminal.retains (channels D) σ (ident y)} : Finset _)
-  let q := fun A => coordinate D terminal A (ident y)
-  have hd : Admissible req.direct := ⟨R.source_terminal, rfl, rfl⟩
-  have hl : Admissible req.left := ⟨R.source_midpoint, rfl, rfl⟩
-  have hr : Admissible req.right := ⟨R.midpoint_terminal, rfl, rfl⟩
-  have hn : Admissible neg := ⟨R.source_terminal, rfl, rfl⟩
-  have hi : HP.k - 1 < HP.k := Nat.sub_lt HP.k_pos (by decide)
-  have hrow (z : V) : ∑ w, C z w ≤ 1 := by simpa [Matrix.mulVec, dotProduct] using hC1 z
-  have hdirect := denseChild_mean_on_terminal_event D ident req.direct hd hD hid H
-    hsH rfl hbH rfl (rate_min kt kb) cutoff h ρ K C q x y
-    (coordinate_min_grid D R.terminal st kt kb · (ident y))
-    hkh hρ0 hρ1 hη hρη (hC x) (hrow x) hK
-  have hnegative := canonicalRequestChild_final_mean HP D ident neg hn hD hid H
-    hsH hms rfl rfl (rate_min kt km) rfl C hC hC1 hCf cutoff h ρ K l rfl q x y
-    (coordinate_min_grid D R.terminal st kt km · (ident y))
-  have hproduct (z : V) := sourceChild_mul_denseChild_mean HP D ident req.left hl
-    req.right hr rfl rfl R.source_terminal R.midpoint_terminal hD hid H
-    hsH hms rfl rfl hbH rfl (rate_min kt kb) C hC hC1 hCf hi
-    cutoff h ρ K q x z y (coordinate_min_grid D R.terminal st kt kb · (ident y))
-    hkh hρ0 hρ1 hη hρη hK
-  simp only [Nat.sub_add_cancel HP.k_pos] at hproduct
-  have leftChild (σ : Environment P J) :
-      canonicalRequestChild HP D ident C cutoff h ρ K req.left σ =
-        sourceChild HP D ident req.left hl C (HP.k - 1) σ :=
-    canonicalRequestChild_final HP D ident req.left hl HP.k_pos C cutoff h ρ K l rfl σ
-  let ratio := fun (r : HierarchyTask.Request HP.k (Fin J) (ZMod P)) =>
-    HierarchyTask.usageRatio
-    (fun role b suffix σ v => channels D role b suffix σ (ident v)) terminal r y
-  change (𝔼 σ ∈ S, (rate kb * ratio req.direct *
-      canonicalRequestChild HP D ident C cutoff h ρ K req.direct σ x y +
-    rate kb * ratio req.right *
-      (mid.rate / (dens {σ : Environment P J | mid.retains (channels D) σ (ident y)} : ℝ)) *
-      (∑ z, canonicalRequestChild HP D ident C cutoff h ρ K req.left σ x z *
-        canonicalRequestChild HP D ident C cutoff h ρ K req.right σ z y) -
-    mid.rate * ratio neg * canonicalRequestChild HP D ident C cutoff h ρ K neg σ x y)) =
-      B x y + (∑ z, E x z * B z y) - E x y
-  rw [expect_sub_distrib, expect_add_distrib]
-  refine congrArg₂ (· - ·) (congrArg₂ (· + ·) hdirect ?_) hnegative
-  simp only [leftChild, mul_sum, expect_sum_comm]
-  refine sum_congr rfl fun z _ => (expect_congr rfl fun σ _ => ?_).trans (hproduct z)
-  dsimp only [ratio, HierarchyTask.usageRatio, req, HierarchyTask.rawRequests,
-    source, mid, terminal, q, gridChannel, CorrectionRowTask.Channel.retains,
-    channels, coordinate]
-  ac_rfl
-
 /-- The actual special-negative request has the final canonical mean. Its rank is km,
 usage is min(parent terminal, km), and no midpoint density is introduced. -/
 theorem canonical_rawNegativeSample_mean
@@ -259,10 +180,8 @@ theorem canonical_rawNegativeSample_mean
         (fun r => canonicalRequestChild HP D ident C cutoff h ρ K r σ) x y) =
     HP.toHierarchyParams.correctionIter (canonicalChannel ident (rate km))
       (canonicalChannel ident (rate km)) (rate km) C HP.k x y := by
-  let neg : HierarchyTask.Request HP.k (Fin J) (ZMod P) :=
-    ⟨HierarchyTask.correctionAtomTask l false (Fin.last HP.k), gridChannel R.source ks ss,
-      gridChannel R.terminal km st,
-      ⟨R.terminal, min (rate kt) (rate km), st⟩⟩
+  let neg := HierarchyTask.residualNegativeRequest (k := HP.k) l
+    (gridChannel R.source ks ss) (gridChannel R.terminal kt st) (rate km)
   have hn : Admissible neg := ⟨R.source_terminal, rfl, rfl⟩
   exact canonicalRequestChild_final_mean HP D ident neg hn hD hid H hsH hms rfl rfl
     (rate_min kt km) rfl C hC hC1 hCf cutoff h ρ K l rfl
@@ -292,13 +211,87 @@ theorem canonical_rawPositiveSample_mean
         (gridChannel R.terminal kt st) (rate kb)
         (fun r => canonicalRequestChild HP D ident C cutoff h ρ K r σ) x y) =
       B x y + ∑ z, E x z * B z y := by
-  have hsigned := canonical_rawSample_mean HP D ident hD hid H R l bin ks km kt kb
-    hsH hms hbH ss sm st C hC hC1 hCf cutoff h ρ K hkh hρ0 hρ1 hη hρη hK x y
-  have hnegative := canonical_rawNegativeSample_mean HP D ident hD hid H R
-    l bin ks km kt kb hsH hms ss sm st C hC hC1 hCf cutoff h ρ K x y
-  dsimp only at hsigned ⊢
-  simp only [HierarchyTask.rawSample, expect_sub_distrib, hnegative] at hsigned
-  linarith only [hsigned]
+  intro B E
+  let source := gridChannel R.source ks ss
+  let mid := gridChannel R.midpoint km sm
+  let terminal := gridChannel R.terminal kt st
+  let req := HierarchyTask.rawRequests (k := HP.k) l bin .residual source mid terminal (rate kb)
+  let S := ({σ : Environment P J | source.retains (channels D) σ (ident x) ∧
+    terminal.retains (channels D) σ (ident y)} : Finset _)
+  let q := fun A => coordinate D terminal A (ident y)
+  have hd : Admissible req.direct := ⟨R.source_terminal, rfl, rfl⟩
+  have hl : Admissible req.left := ⟨R.source_midpoint, rfl, rfl⟩
+  have hr : Admissible req.right := ⟨R.midpoint_terminal, rfl, rfl⟩
+  have hi : HP.k - 1 < HP.k := Nat.sub_lt HP.k_pos (by decide)
+  have hrow (z : V) : ∑ w, C z w ≤ 1 := by simpa [Matrix.mulVec, dotProduct] using hC1 z
+  have hdirect := denseChild_mean_on_terminal_event D ident req.direct hd hD hid H
+    hsH rfl hbH rfl (rate_min kt kb) cutoff h ρ K C q x y
+    (coordinate_min_grid D R.terminal st kt kb · (ident y))
+    hkh hρ0 hρ1 hη hρη (hC x) (hrow x) hK
+  have hproduct (z : V) := sourceChild_mul_denseChild_mean HP D ident req.left hl
+    req.right hr rfl rfl R.source_terminal R.midpoint_terminal hD hid H
+    hsH hms rfl rfl hbH rfl (rate_min kt kb) C hC hC1 hCf hi
+    cutoff h ρ K q x z y (coordinate_min_grid D R.terminal st kt kb · (ident y))
+    hkh hρ0 hρ1 hη hρη hK
+  simp only [Nat.sub_add_cancel HP.k_pos] at hproduct
+  have leftChild (σ : Environment P J) :
+      canonicalRequestChild HP D ident C cutoff h ρ K req.left σ =
+        sourceChild HP D ident req.left hl C (HP.k - 1) σ :=
+    canonicalRequestChild_final HP D ident req.left hl HP.k_pos C cutoff h ρ K l rfl σ
+  let ratio := fun (r : HierarchyTask.Request HP.k (Fin J) (ZMod P)) =>
+    HierarchyTask.usageRatio
+    (fun role b suffix σ v => channels D role b suffix σ (ident v)) terminal r y
+  change (𝔼 σ ∈ S, (rate kb * ratio req.direct *
+      canonicalRequestChild HP D ident C cutoff h ρ K req.direct σ x y +
+    rate kb * ratio req.right *
+      (mid.rate / (dens {σ : Environment P J | mid.retains (channels D) σ (ident y)} : ℝ)) *
+      (∑ z, canonicalRequestChild HP D ident C cutoff h ρ K req.left σ x z *
+        canonicalRequestChild HP D ident C cutoff h ρ K req.right σ z y))) =
+      B x y + ∑ z, E x z * B z y
+  rw [expect_add_distrib]
+  refine congrArg₂ (· + ·) hdirect ?_
+  simp only [leftChild, mul_sum, expect_sum_comm]
+  refine sum_congr rfl fun z _ => (expect_congr rfl fun σ _ => ?_).trans (hproduct z)
+  dsimp only [ratio, HierarchyTask.usageRatio, req, HierarchyTask.rawRequests,
+    source, mid, terminal, q, gridChannel, CorrectionRowTask.Channel.retains,
+    channels, coordinate]
+  ac_rfl
+
+/-- Literal one-bin rawSample with the real canonical request family. The negative
+correction occurs once in this call; summing unchanged calls would subtract it repeatedly.
+Every term uses one full environment, shared midpoint and inherited source/terminal event. -/
+theorem canonical_rawSample_mean
+    (hD : D ≠ 0) (hid : Function.Injective ident) (H : Horizon P) (R : RoleProfile J)
+    (l bin ks km kt kb : ℕ) (hsH : ks ≤ H.maxExponent) (hms : km ≤ ks)
+    (hbH : kb ≤ H.maxExponent) (ss sm st : List (ZMod P))
+    (C : Matrix V V ℝ) (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
+    (hCf : ∀ x y, C x y ≤ rate km)
+    (cutoff h ρ : ℝ → ℝ) (K : ℕ)
+    (hkh : ∀ v, cutoff v ≠ 0 → h v = 1)
+    (hρ0 : ∀ v, 0 ≤ ρ v) (hρ1 : ∀ v, ρ v ≤ 1) {η : ℝ}
+    (hη : 0 < η) (hρη : ∀ v, v ≤ η → ρ v = 1)
+    (hK : 2 * (1 + 32 / η) ≤ K) (x y : V) :
+    let source := gridChannel R.source ks ss
+    let mid := gridChannel R.midpoint km sm
+    let terminal := gridChannel R.terminal kt st
+    let B := fun x y => rate kb * cutoff (C x y / rate kb)
+    let E := HP.toHierarchyParams.correctionIter (canonicalChannel ident (rate km))
+      (canonicalChannel ident (rate km)) (rate km) C HP.k
+    (𝔼 σ ∈ ({σ : Environment P J |
+      source.retains (channels D) σ (ident x) ∧
+        terminal.retains (channels D) σ (ident y)} : Finset _),
+      HierarchyTask.rawSample (k := HP.k)
+        (fun role b suffix σ v => channels D role b suffix σ (ident v))
+        l bin .residual source mid terminal (rate kb)
+        (fun r => canonicalRequestChild HP D ident C cutoff h ρ K r σ) x y) =
+      B x y + (∑ z, E x z * B z y) - E x y := by
+  dsimp only
+  simp only [HierarchyTask.rawSample]
+  rw [expect_sub_distrib,
+    canonical_rawPositiveSample_mean HP D ident hD hid H R l bin ks km kt kb
+      hsH hms hbH ss sm st C hC hC1 hCf cutoff h ρ K hkh hρ0 hρ1 hη hρη hK x y,
+    canonical_rawNegativeSample_mean HP D ident hD hid H R l bin ks km kt kb
+      hsH hms ss sm st C hC hC1 hCf cutoff h ρ K x y]
 
 /-- Actual finite bin decomposition of the canonical signed residual. Positive bin
 samples are summed; the special endpoint correction is subtracted ONCE. The cover and

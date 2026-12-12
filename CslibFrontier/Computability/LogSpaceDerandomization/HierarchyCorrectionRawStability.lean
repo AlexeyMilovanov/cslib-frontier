@@ -7,7 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionStability
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
 import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipeStability
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 
@@ -440,7 +441,6 @@ private lemma children_root_zero {k : ℕ}
   · simp only [sub_self, abs_zero]
 
 
-set_option backward.isDefEq.respectTransparency false in
 /-- A coarser pointwise envelope for integration, on the original full rank rectangle.
 The sharper entry/row/column terms remain in `correctionRequest_children_root_stability`. -/
 theorem correctionRequest_children_root_envelope
@@ -500,7 +500,6 @@ theorem correctionRequest_children_root_envelope
     simp only [U, hu, ↓reduceIte, mul_zero, add_zero]
     positivity
 
-set_option backward.isDefEq.respectTransparency false in
 /-- Integrated original-source/full-terminal root error for all three changing child
 classes. RAW error pays its original row moment with explicit width squared and inverse
 rate to the fourth power. PREP pays its source/usage conditional-row error by Jensen;
@@ -562,9 +561,11 @@ theorem correctionRequest_children_root_moment
       Cm ^ 4 * rowNormPow 4 N u X Y (fun σ _ y => maximum σ y - maximum' σ y) := by
     rw [rowNormPow_mul hCm]
     simp only [rowNormPow, abs_abs]
-  exact (rowNormPow_le_three hNu Z A F G (fun _ _ _ => by dsimp only [A, E]; positivity) hF
-    (fun _ _ _ => by dsimp only [G]; positivity)
-    (henv P J V k D ident r hr hf Kc hKc raw raw' prep prep' maximum maximum')).trans
-    (mul_le_mul_of_nonneg_left (add_le_add (add_le_add ha hb) hg.le) (by norm_num))
+  unfold rootDistPow
+  simpa only [Nat.cast_ofNat] using
+    (rowNormPow_le_three hNu Z A F G (fun _ _ _ => by dsimp only [A, E]; positivity) hF
+      (fun _ _ _ => by dsimp only [G]; positivity)
+      (henv P J V k D ident r hr hf Kc hKc raw raw' prep prep' maximum maximum')).trans
+      (mul_le_mul_of_nonneg_left (add_le_add (add_le_add ha hb) hg.le) (by norm_num))
 
 end Matrix.HierarchyParams.H4RankEnvironment

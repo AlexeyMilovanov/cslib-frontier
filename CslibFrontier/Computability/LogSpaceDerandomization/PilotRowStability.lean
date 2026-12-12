@@ -7,7 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
-public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
+public import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability -- shake: keep
+import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCutoffs
 

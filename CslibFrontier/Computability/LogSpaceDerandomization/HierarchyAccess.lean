@@ -95,6 +95,15 @@ structure RawRequests (k : ℕ) (Role Symbol : Type*) where
     (R : RawRequests k Role Symbol) : List (Request k Role Symbol) :=
   [R.direct, R.left, R.right] ++ R.negative.toList
 
+/-- The special endpoint negative request of a residual raw call: final correction at rate `f`
+on the endpoint role, with usage rate `min endpoint.rate f`. -/
+abbrev residualNegativeRequest {k : ℕ} {Role Symbol : Type*} (l : ℕ)
+    (source endpoint : Channel Role (List Symbol)) (f : ℝ) :
+    Request k Role Symbol :=
+  ⟨correctionAtomTask l false (Fin.last k), source,
+    { endpoint with rate := f },
+    { endpoint with rate := min endpoint.rate f }⟩
+
 /-- Bin and usage are different endpoint channels: their rates are `b` and `min(a,b)`.
 The negative channel has rank rate `f`, independently of `b`. -/
 @[expose] def rawRequests {k : ℕ} {Role Symbol : Type*} (l bin : ℕ) (t : RawTask k)
@@ -154,8 +163,8 @@ theorem rawRequests_rank_lt {k : ℕ} {Role Symbol : Type*} (l bin : ℕ) (t : R
       simp only [rank, RawTask.task]
       omega
   cases t <;>
-    simp only [rawRequests, RawRequests.calls, List.mem_append, List.mem_cons,
-      List.not_mem_nil, or_false, Option.toList_none, Option.toList_some] at hr <;>
+    simp only [rawRequests, RawRequests.calls, List.mem_append,
+      List.mem_cons, List.not_mem_nil, or_false, Option.toList_none, Option.toList_some] at hr <;>
     first
     | (rcases hr with (rfl | rfl | rfl) | rfl <;> first | exact hb | exact hc)
     | (rcases hr with rfl | rfl | rfl <;> first | exact hb | exact hc)

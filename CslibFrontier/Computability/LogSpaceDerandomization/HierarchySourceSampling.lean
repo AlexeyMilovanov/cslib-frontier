@@ -96,12 +96,8 @@ theorem stage_atomCutoff_eq {C : Matrix V V ℝ} {i : ℕ}
     (hCf : ∀ x y, C x y ≤ r.terminal.rate) (hi : i ≤ HP.k) (x y : V) :
     HP.toHierarchyParams.atomCutoff (stageRaw HP D ident r hr C i x y / r.terminal.rate) =
       HP.Q (stageRaw HP D ident r hr C i x y / r.terminal.rate) := by
-  have hb := HP.toHierarchyParams.correctionInput_bounds
-    (X := stageSource D ident r hr) (Y := splitTerminal D ident r) hf hC hC1 hCf i
-  apply HP.toHierarchyParams.atomCutoff_eq (div_nonneg (hb.1 x y) hf.le)
-  apply (div_le_iff₀ hf).mpr
-  exact (hb.2.2 x y).trans (mul_le_mul_of_nonneg_right
-    (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le)
+  exact HP.toHierarchyParams.atomCutoff_correctionInput_div
+    (X := stageSource D ident r hr) (Y := splitTerminal D ident r) hf hC hC1 hCf hi x y
 
 /-- In particular, clipping preserves genuine nonvanishing, rather than defining a new target. -/
 theorem stage_atomCutoff_ne_zero_iff {C : Matrix V V ℝ} {i : ℕ}
@@ -187,39 +183,11 @@ theorem source_request_mean (hD : D ≠ 0) (hid : Function.Injective ident)
           (fun _ => stageMaximum HP D ident r hr C) σ x y) =
       HP.toHierarchyParams.correctionIter (stageSource D ident r hr) (splitTerminal D ident r)
         r.terminal.rate C (i + 1) x y := by
-  have hh := stage_channels D ident r hr hD hid H (hks.trans hsH) ht
-  rw [← ht] at hh
-  have hf : 0 < r.terminal.rate := ht ▸ rate_pos k
-  have hπ : 0 < (((side P k : ℝ)/P)^4) := by linarith [hh.1.lower]
-  have huπ : 0 < (((side P u : ℝ)/P)^4) := by have := (Fact.out : P.Prime).pos; positivity
-  let A := HP.correctionSampling (stageSource D ident r hr) (splitTerminal D ident r)
-    hh.1 hh.2 hf hπ hC hC1 hi
-  let B := A.withSource (splitSource D ident r hr) fun x w hw => by
-    rw [show A.p = 32 * r.terminal.rate from HP.selected_p _ _ hh.1 hh.2 hf hπ hC hC1 hi]
-    exact (source_pair_count D ident r hr hD hid H hsH hs x w hw).trans
+  exact request_mean_of_source HP D ident r hr (stageSource D ident r hr)
+    hD hid H (hks.trans hsH) ht hu (stage_channels D ident r hr hD hid H (hks.trans hsH) ht)
+    (fun a w hw => (source_pair_count D ident r hr hD hid H hsH hs a w hw).trans
       (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-        (ht ▸ rate_antitone hks) (by norm_num)) (by positivity))
-  let T := B.withUsage (splitUsage D ident r) _ huπ (split_usage_density D ident r hu) (by
-    change ∀ z w, w ≠ z → _ ≤ A.c * r.terminal.rate * _
-    rw [show A.c = 32 from HP.selected_c _ _ hh.1 hh.2 hf hπ hC hC1 hi]
-    exact split_usage_pair D ident r hr hD hid H (hks.trans hsH) ht hu)
-  have hm := T.expect_normalizedRecipe hf hC hC1 hCf hi.le
-    (source_nonempty D ident r hr hD hid H hsH hs x) y
-  unfold HierarchyParams.CorrectionSampling.normalizedRecipe
-    HierarchyParams.CorrectionSampling.preparationRecipe at hm
-  rw [channel_density D r.usage u hu, source_expect_split D ident r hr]
-  simp_rw [source_request_eq HP D ident r hr C i, Equiv.apply_symm_apply]
-  simpa only [T, B, HierarchyParams.CorrectionSampling.withUsage_π,
-    HierarchyParams.CorrectionSampling.withUsage_I,
-    HierarchyParams.CorrectionSampling.withUsage_τ,
-    HierarchyParams.CorrectionSampling.withUsage_h,
-    HierarchyParams.CorrectionSampling.withUsage_ρ,
-    HierarchyParams.CorrectionSampling.withUsage_K,
-    HierarchyParams.CorrectionSampling.withUsage_Kc,
-    HierarchyParams.CorrectionSampling.withSource,
-    A, FourthRootHierarchyParams.selected_I, FourthRootHierarchyParams.selected_τ,
-    FourthRootHierarchyParams.selected_h, FourthRootHierarchyParams.selected_ρ,
-    FourthRootHierarchyParams.selected_K, FourthRootHierarchyParams.selected_Kc,
-    stageRaw, stageMaximum] using hm
+        (ht ▸ rate_antitone hks) (by norm_num)) (by positivity)))
+    C hC hC1 hCf hi (source_nonempty D ident r hr hD hid H hsH hs x) y
 
 end Matrix.HierarchyParams.H4RankEnvironment
