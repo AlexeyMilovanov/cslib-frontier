@@ -360,14 +360,13 @@ def GmPopSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : Pr
 /-- Parameter-free precondition for `gmUnlinkTopSlabGenProg` and `gmPopSlabGenProg`. -/
 @[expose]
 def GmPopSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop := fun (dp, (base, b)) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
   DictEnvGen w dp base ∧
-  SlabBijection (dpNMax dp) gm (fun b' => gm (gmQIdx b')) (gm 0) ∧ b < numBuckets (dpNMax dp) ∧
-  1 ≤ gm (gmQIdx b) ∧ 0 < bucketBits (dpNMax dp)
+  GmPopSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b s
 
 @[simp] theorem gmPopSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     GmPopSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      GmPopSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      GmPopSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
@@ -910,15 +909,14 @@ def GmCompactSlabPre (U V w₀ n_max h_space w base p_del : ℕ) (s : Memory.Sta
 @[expose]
 def GmCompactSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
   fun (dp, (base, p_del)) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  let p_last := gm 0 - 1
-  DictEnvGen w dp base ∧ 1 ≤ gm 0 ∧ gm 0 ≤ maxFullSlabs (dpNMax dp) ∧ p_del < gm 0 ∧
-  (p_del < p_last → GmMovedSlabGenPre w (dp, ((base, p_del), p_last)) s)
+  DictEnvGen w dp base ∧
+  GmCompactSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base p_del s
 
 @[simp] theorem gmCompactSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ)
     (s : Memory.State) :
     GmCompactSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      GmCompactSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      GmCompactSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem gmMovedSlabInv_after_relink {U V w₀ n_max h_space base p_del p_last : ℕ}
     {s : Memory.State} (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max)

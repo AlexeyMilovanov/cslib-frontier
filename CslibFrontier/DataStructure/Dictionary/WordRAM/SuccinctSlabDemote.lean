@@ -137,13 +137,13 @@ def DemoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) :
 def DemoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
   fun ((dp, (base, b)), k) s =>
   DictEnvGen w dp base ∧
-  DemoteStepInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b k s ∧
-  0 < bucketBits (dpNMax dp)
+  DemoteStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b k s
 
 @[simp] theorem demoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
     DemoteStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      DemoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s := Iff.rfl
+      DemoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Bounds for the reads and writes of `demoteStepProg`, stated on the results of its reads,
 together with the precondition (apart from `DictEnvGen`) of its `appendTailItemProg` call; shared
@@ -702,12 +702,12 @@ def DemoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : P
 def DemoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
   fun (dp, (base, b)) s =>
   DictEnvGen w dp base ∧
-  DemoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
-  0 < bucketBits (dpNMax dp)
+  DemoteSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b s
 
 @[simp] theorem demoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     DemoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      DemoteSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      DemoteSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem demoteLoopInv_zero {U V w₀ n_max h_space base b : ℕ} {s₀ : Memory.State}
     (hpre : DemoteSlabInv U V w₀ n_max h_space base b s₀) :

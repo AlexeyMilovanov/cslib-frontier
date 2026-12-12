@@ -386,16 +386,13 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffQuot d.1), (dpQuotBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `Quotients[idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeQuotProg (U w n_max h_space : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offQuot h_space) (quotientBits U n_max) w idx val
+/-- Write `val = d.2` to `Quotients[dictArgIdx d]` at `base = dictArgBase d` in `Memory.Prog`. -/
+@[expose] def writeQuotProg (U w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offQuot h_space) (quotientBits U n_max) w (dictArgIdx d) d.2
 
 @[simp] theorem writeQuotGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     writeQuotGenProg (mkDictParams U V w n_max h_space, d) =
-      writeQuotProg U w n_max h_space d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
-  rfl
+      writeQuotProg U w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation reading `Values[dictReadIdx d]` at
 `base = dictReadBase d`. -/
@@ -418,16 +415,13 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffVal d.1), (dpValBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `Values[idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeValProg (U V w n_max h_space : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offVal U w n_max h_space) (valBits V) w idx val
+/-- Write `val = d.2` to `Values[dictArgIdx d]` at `base = dictArgBase d` in `Memory.Prog`. -/
+@[expose] def writeValProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offVal U w n_max h_space) (valBits V) w (dictArgIdx d) d.2
 
 @[simp] theorem writeValGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     writeValGenProg (mkDictParams U V w n_max h_space, d) =
-      writeValProg U V w n_max h_space d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
-  rfl
+      writeValProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation reading `LocalMeta[c, dictReadIdx d]` at
 `base = dictReadBase d`. -/
@@ -451,15 +445,15 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffLMSub c d.1), (dpLmBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `LocalMeta[c, idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeLMProg (U V w n_max h_space c : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offLMSub U V w n_max h_space c) (effBucketPosBits n_max) w idx val
+/-- Write `val = d.2` to `LocalMeta[c, dictArgIdx d]` at `base = dictArgBase d` in
+`Memory.Prog`. -/
+@[expose] def writeLMProg (U V w n_max h_space c : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offLMSub U V w n_max h_space c) (effBucketPosBits n_max) w
+    (dictArgIdx d) d.2
 
 @[simp] theorem writeLMGenProg_mk (U V w n_max h_space : ℕ) (c : Fin 9) (d : (ℕ × ℕ) × ℕ) :
     writeLMGenProg c (mkDictParams U V w n_max h_space, d) =
       writeLMProg U V w n_max h_space c.val d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
   simp [writeLMGenProg, writeLMProg, writePackedGenProg]
 
 /-- Parameter-free `Memory.Prog` operation reading `GlobalMeta[dictReadIdx d]` at
@@ -483,16 +477,14 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffGM d.1), (dpGmBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `GlobalMeta[idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeGMProg (U V w n_max h_space : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offGM U V w n_max h_space) (globalPtrBits n_max) w idx val
+/-- Write `val = d.2` to `GlobalMeta[dictArgIdx d]` at `base = dictArgBase d` in `Memory.Prog`. -/
+@[expose] def writeGMProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offGM U V w n_max h_space) (globalPtrBits n_max) w
+    (dictArgIdx d) d.2
 
 @[simp] theorem writeGMGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     writeGMGenProg (mkDictParams U V w n_max h_space, d) =
-      writeGMProg U V w n_max h_space d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
-  rfl
+      writeGMProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation resolving indexed local slot `j = dictWriteVal d` of
 bucket `b = dictWriteIdx d` at `base = dictWriteBase d`. -/

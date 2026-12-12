@@ -130,13 +130,13 @@ def PromoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) 
 def PromoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
   fun ((dp, (base, b)), k) s =>
   DictEnvGen w dp base ∧
-  PromoteStepInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b k s ∧
-  0 < bucketBits (dpNMax dp)
+  PromoteStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b k s
 
 @[simp] theorem promoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
     PromoteStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      PromoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s := Iff.rfl
+      PromoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Array payload invariant at iteration `k ≤ slabSize n_max` of the slab-promotion loop. -/
 structure PromoteArrInv {α : Type*} (n_max b : ℕ) (gm₀ : ℕ → ℕ) (arr₀ : ℕ → α)
@@ -241,8 +241,7 @@ def PromoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : 
 def PromoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
   fun (dp, (base, b)) s =>
   DictEnvGen w dp base ∧
-  PromoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
-  0 < bucketBits (dpNMax dp)
+  PromoteSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b s
 
 /-- Execute promotion using only readback and individual state equations. Keeping the five
 intermediate states abstract prevents equality checking from evaluating the packed writes or
@@ -498,7 +497,7 @@ theorem realizes_promoteStepGen :
     first
     | with_reducible exact h.1
     | (obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-       obtain ⟨hdict, hinv, hbp⟩ := h
+       obtain ⟨hdict, -, hinv, hbp⟩ := h
        dsimp only [p_U_mk, p_V_mk, p_w_mk, p_nMax_mk, p_hSpace_mk] at hinv hbp
        simp only [p_slabSizeSubOne_mk, p_slabSize_mk, p_gmTailPtrBase_mk, p_tailCap_mk,
          p_nMaxSubOne_mk, p_nMax_mk, readGMGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
@@ -779,7 +778,8 @@ theorem realizes_promoteLoopGen :
 
 @[simp] theorem promoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PromoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      PromoteSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      PromoteSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem promoteLoopInv_zero {U V w₀ n_max h_space base b : ℕ} {s₀ : Memory.State}
     (hpre : PromoteSlabInv U V w₀ n_max h_space base b s₀) :

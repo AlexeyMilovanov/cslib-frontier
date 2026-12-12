@@ -474,16 +474,15 @@ def PushBackSlotPre (U V w₀ n_max h_space w : ℕ) : ((ℕ × ℕ) × ℕ) × 
 /-- Parameter-free precondition for `pushBackSlotGenProg`. -/
 @[expose]
 def PushBackSlotGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.State → Prop :=
-  fun (((dp, (base, b)), q_val), v_val) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
-  totalSlots (dpNMax dp) gm < dpNMax dp ∧ q_val < 2 ^ quotientBits (dpU dp) (dpNMax dp) ∧
-  v_val < 2 ^ valBits (dpV dp)
+  fun (((dp, loc), q_val), v_val) s =>
+  DictEnvGen w dp loc.1 ∧
+  PushBackSlotPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w ((loc, q_val), v_val) s
 
 @[simp] theorem pushBackSlotGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) (s : Memory.State) :
     PushBackSlotGenPre w (((mkDictParams U V w₀ n_max h_space, d1), d2), d3) s ↔
-      PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s := Iff.rfl
+      PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Parameter-free precondition for `pushBackTailWriteGenProg`. -/
 @[expose]
@@ -494,7 +493,8 @@ def PushBackTailWriteGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) ×
 @[simp] theorem pushBackTailWriteGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) (s : Memory.State) :
     PushBackTailWriteGenPre w (((mkDictParams U V w₀ n_max h_space, d1), d2), d3) s ↔
-      (PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s ∧ 0 < bucketBits n_max) := Iff.rfl
+      (PushBackSlotPre U V w₀ n_max h_space w ((d1, d2), d3) s ∧ 0 < bucketBits n_max) :=
+  and_congr_left' (pushBackSlotGenPre_mk U V w₀ n_max h_space w d1 d2 d3 s)
 
 private theorem appendTailItem_lt_n_max {U V w₀ n_max h_space w : ℕ}
     (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max)
@@ -876,14 +876,14 @@ def PopBackSlotPre (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory
 /-- Parameter-free precondition for `popBackSlotGenProg`. -/
 @[expose]
 def PopBackSlotGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
-  fun (dp, (base, b)) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
-  1 ≤ bCount (dpNMax dp) gm b
+  fun (dp, d) s =>
+  DictEnvGen w dp d.1 ∧
+  PopBackSlotPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w d s
 
 @[simp] theorem popBackSlotGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PopBackSlotGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      PopBackSlotPre U V w₀ n_max h_space w d s := Iff.rfl
+      PopBackSlotPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 -- Readback and state equations keep packed writes out of execution normalization.
 theorem popBackSlotProg_execution {U V w n_max h_space base b : ℕ}

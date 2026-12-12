@@ -293,21 +293,14 @@ def InsertNewPre (U V w₀ n_max h_space w : ℕ)
 def InsertNewGenPre (w : ℕ)
     (d : DictParams × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 (nestedCallBase d.2) ∧
-  nestedCallBucket d.2 < numBuckets (dpNMax d.1) ∧
-  insertArgMicro d.2 < numMicroPerBucket (dpNMax d.1) ∧
-  insertArgQuot d.2 < 2 ^ quotientBits (dpU d.1) (dpNMax d.1) ∧
-  insertArgVal d.2 < 2 ^ valBits (dpV d.1) ∧
-  SlotStoreInv (dpNMax d.1)
-    (gmAt (nestedCallBase d.2) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem) ∧
-  lmHead (dpNMax d.1)
-    (lmAt (nestedCallBase d.2) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (nestedCallBucket d.2) (insertArgMicro d.2) ≤ effBucketCap (dpNMax d.1)
+  InsertNewPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem insertNewGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     InsertNewGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      InsertNewPre U V w₀ n_max h_space w d s := Iff.rfl
+      InsertNewPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_insertNewGen :
     Realizes .exact insertNewGenProg
@@ -376,15 +369,15 @@ def InsertBodyPre (U V w₀ n_max h_space w : ℕ)
 @[expose]
 def InsertBodyGenPre (w : ℕ)
     (d : DictParams × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  SearchMicroChainGenPre w (d.1, (insertArgQuery d.2, insertArgMicro d.2)) s ∧
-  insertArgQuot d.2 < 2 ^ quotientBits (dpU d.1) (dpNMax d.1) ∧
-  insertArgVal d.2 < 2 ^ valBits (dpV d.1)
+  DictEnvGen w d.1 (nestedCallBase d.2) ∧
+  InsertBodyPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem insertBodyGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     InsertBodyGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      InsertBodyPre U V w₀ n_max h_space w d s := Iff.rfl
+      InsertBodyPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1.1, h⟩⟩
 
 theorem realizes_insertBodyGen :
     Realizes .exact insertBodyGenProg
@@ -392,16 +385,11 @@ theorem realizes_insertBodyGen :
       (WordEncoding.encode (α := Unit))
       InsertBodyGenPre
       (fun _ _ => 0) := by
-  realize [realizes_searchBucketGen, realizes_writeValGen, realizes_insertNewGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1.1
-    simpDictParamsWith [insertBodyGenPre_mk, InsertBodyPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, searchBucketGenProg_mk,
-      insertNewGenPre_mk, InsertNewPre, insertNewGenProg_mk,
-      nestedCallBase, insertArgQuery, insertArgQuot, insertArgVal, insertArgMicro,
-      searchResFound]
-  )
+  realizeDictWith [insertBodyGenPre_mk, InsertBodyPre,
+    searchMicroChainGenPre_mk, SearchMicroChainPre, searchBucketGenProg_mk,
+    insertNewGenPre_mk, InsertNewPre, insertNewGenProg_mk,
+    nestedCallBase, insertArgQuery, insertArgQuot, insertArgVal, insertArgMicro,
+    searchResFound] using [realizes_searchBucketGen, realizes_writeValGen, realizes_insertNewGen]
   · exact h.1
   · exact fits_const_of_dictEnv h.1.1 (by decide)
   · exact h.1.1

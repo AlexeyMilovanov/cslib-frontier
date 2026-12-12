@@ -302,24 +302,15 @@ def DeleteSwapPre (U V w₀ n_max h_space w : ℕ)
 @[expose]
 def DeleteSwapGenPre (w : ℕ)
     (d : DictParams × DeleteSwapArgs) (s : Memory.State) : Prop :=
-  let gm := gmAt d.2.base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  let lm := lmAt d.2.base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
   DictEnvGen w d.1 d.2.base ∧
-  SlotStoreInv (dpNMax d.1) gm ∧
-  d.2.bucket < numBuckets (dpNMax d.1) ∧
-  d.2.microLast < numMicroPerBucket (dpNMax d.1) ∧
-  1 ≤ bCount (dpNMax d.1) gm d.2.bucket ∧
-  d.2.phys < dpNMax d.1 ∧
-  d.2.lastIdx < dpNMax d.1 ∧
-  ∃ L : ℕ → ℕ → List ℕ,
-    AllChainsValid (dpNMax d.1) lm L ∧
-    (d.2.lastIdx < effBucketCap (dpNMax d.1) → d.2.lastIdx ∈ L d.2.bucket d.2.microLast)
+  DeleteSwapPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem deleteSwapGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : DeleteSwapArgs) (s : Memory.State) :
     DeleteSwapGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      DeleteSwapPre U V w₀ n_max h_space w d s := Iff.rfl
+      DeleteSwapPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- `AllChainsValid` gives the `UnlinkIfIndexedPre` neighbour bounds for an indexed member `j`. -/
 theorem unlinkIfIndexedPre_of_allChainsValid {U V w₀ n_max h_space w base b m j : ℕ}
@@ -514,26 +505,15 @@ def DeleteFoundPre (U V w₀ n_max h_space w : ℕ)
 @[expose]
 def DeleteFoundGenPre (w : ℕ)
     (d : DictParams × DeleteFoundArgs) (s : Memory.State) : Prop :=
-  let gm := gmAt d.2.base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  let lm := lmAt d.2.base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
   DictEnvGen w d.1 d.2.base ∧
-  SlotStoreInv (dpNMax d.1) gm ∧
-  d.2.bucket < numBuckets (dpNMax d.1) ∧
-  d.2.micro < numMicroPerBucket (dpNMax d.1) ∧
-  d.2.microLast < numMicroPerBucket (dpNMax d.1) ∧
-  d.2.idx < bCount (dpNMax d.1) gm d.2.bucket ∧
-  d.2.phys < dpNMax d.1 ∧
-  ∃ L : ℕ → ℕ → List ℕ,
-    AllChainsValid (dpNMax d.1) lm L ∧
-    (d.2.idx < effBucketCap (dpNMax d.1) → d.2.idx ∈ L d.2.bucket d.2.micro) ∧
-    (bCount (dpNMax d.1) gm d.2.bucket - 1 < effBucketCap (dpNMax d.1) →
-      bCount (dpNMax d.1) gm d.2.bucket - 1 ∈ L d.2.bucket d.2.microLast)
+  DeleteFoundPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem deleteFoundGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : DeleteFoundArgs) (s : Memory.State) :
     DeleteFoundGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      DeleteFoundPre U V w₀ n_max h_space w d s := Iff.rfl
+      DeleteFoundPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Subprogram preconditions of `deleteFoundProg` derived from `DeleteFoundPre`:
 `UnlinkIfIndexedPre` on `s`, `gmAt` preservation after unlinking `idx`,
@@ -669,13 +649,14 @@ def DeleteFinishPre (U V w₀ n_max h_space w : ℕ)
 def DeleteFinishGenPre (w : ℕ)
     (d : DictParams × DeleteFinishArgs) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 d.2.base ∧
-  (d.2.found = 1 → DeleteFoundGenPre w (d.1, d.2.toFound) s)
+  DeleteFinishPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem deleteFinishGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : DeleteFinishArgs) (s : Memory.State) :
     DeleteFinishGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      DeleteFinishPre U V w₀ n_max h_space w d s := Iff.rfl
+      DeleteFinishPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_deleteFinishGen :
     Realizes .exact deleteFinishGenProg

@@ -183,27 +183,18 @@ theorem memoryCost_ovfStepProg_le (U V w n_max h_space : ℕ)
   0 < bucketBits n_max
 
 /-- Parameter-free precondition for `ovfStepGenProg`. -/
-@[expose] def OvfStepGenPre (w : ℕ)
-    (x : (DictParams × ((ℕ × ℕ) × ℕ)) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  let dp := ovfGenParams x
-  let base := ovfStepGenBase x
-  let b := ovfStepGenBucket x
-  let j := ovfAccSlotIdx x.2
-  let p_cur := ovfAccSlabPtr x.2
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧
-  b < numBuckets (dpNMax dp) ∧
-  j < bCount (dpNMax dp) gm b ∧
-  SlotStoreInv (dpNMax dp) gm ∧
-  (j < gm (gmQIdx b) * slabSize (dpNMax dp) →
-    p_cur = slabPtrOf (dpNMax dp) gm b (j / slabSize (dpNMax dp))) ∧
-  0 < bucketBits (dpNMax dp)
+@[expose] def OvfStepGenPre (w : ℕ) :
+    (DictParams × ((ℕ × ℕ) × ℕ)) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) → Memory.State → Prop
+  | ((dp, d1), acc), s =>
+    DictEnvGen w dp (dictArgBase d1) ∧
+    OvfStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w (d1, acc) s
 
 @[simp]
 theorem ovfStepGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (x1 : (ℕ × ℕ) × ℕ) (x2 : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     OvfStepGenPre w ((mkDictParams U V w₀ n_max h_space, x1), x2) s ↔
-      OvfStepPre U V w₀ n_max h_space w (x1, x2) s := Iff.rfl
+      OvfStepPre U V w₀ n_max h_space w (x1, x2) s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem clientResult_ovfStepProg {U V w n_max h_space : ℕ}
     {x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)} (s : Memory.State)
@@ -267,11 +258,11 @@ theorem realizes_ovfStepGen :
   all_goals (
     rcases d with ⟨⟨dp, d1⟩, d2⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    have hb_pos : 0 < bucketBits n_max := h.2.2.2.2.2
     simpDictParamsWith [ovfStepGenPre_mk, OvfStepPre, ovfStepGenProg_mk,
       ovfGenParams, ovfStepGenBase, ovfStepGenBucket, ovfStepGenQuot,
       ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccSlabPtr,
       ovfAccFound, ovfAccMatchIdx, ovfAccPhys]
+    have hb_pos : 0 < bucketBits n_max := h.2.2.2.2.2
   )
   · exact ⟨h.1.toGmEnv, hb_pos, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
   · exact h.1
@@ -492,19 +483,15 @@ theorem searchOverflowGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) �
 /-- Parameter-free precondition for `searchOverflowGenProg`. -/
 @[expose] def SearchOverflowGenPre (w : ℕ)
     (d : DictParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  let dp := d.1
-  let base := ovfSearchBase d
-  let b := ovfSearchBucket d
-  DictEnvGen w dp base ∧
-  b < numBuckets (dpNMax dp) ∧
-  SlotStoreInv (dpNMax dp)
-    (gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem)
+  DictEnvGen w d.1 (ovfSearchBase d) ∧
+  SearchOverflowPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem searchOverflowGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     SearchOverflowGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      SearchOverflowPre U V w₀ n_max h_space w d s := Iff.rfl
+      SearchOverflowPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 open Classical in
 theorem searchOverflowProg_spec {U V w₀ n_max h_space w : ℕ}

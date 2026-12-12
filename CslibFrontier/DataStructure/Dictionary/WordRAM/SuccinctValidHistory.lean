@@ -67,7 +67,8 @@ theorem validProg_writeQuot {U V w n_max h_space base idx val : ℕ} {s : Memory
     ValidProg w (dictFrontier U V w n_max h_space base) s
       (writeQuotProg U w n_max h_space ((base, idx), val)) := by
   intro ⟨hwf, hf⟩
-  exact validHistory_writePackedProg hw (quotientBits_le_of_le_pow hU) hidx hwf (by wram_omega [hf])
+  exact validHistory_writePackedProg hw (quotientBits_le_of_le_pow hU) hidx hwf
+    (by dsimp only [dictArgBase]; wram_omega [hf])
 
 theorem validProg_readVal {U V w n_max h_space base idx : ℕ} {s : Memory.State}
     (hw : 0 < w) (hidx : idx < n_max) :
@@ -81,7 +82,8 @@ theorem validProg_writeVal {U V w n_max h_space base idx val : ℕ} {s : Memory.
     ValidProg w (dictFrontier U V w n_max h_space base) s
       (writeValProg U V w n_max h_space ((base, idx), val)) := by
   intro ⟨hwf, hf⟩
-  exact validHistory_writePackedProg hw (Nat.clog_le_of_le_pow hV) hidx hwf (by wram_omega [hf])
+  exact validHistory_writePackedProg hw (Nat.clog_le_of_le_pow hV) hidx hwf
+    (by dsimp only [dictArgBase]; wram_omega [hf])
 
 theorem validProg_readLM {U V w n_max h_space c base idx : ℕ} {s : Memory.State}
     (hw : 0 < w) (hc : c < 9) (hidx : idx < totalMicroBuckets n_max) :
@@ -97,7 +99,7 @@ theorem validProg_writeLM {U V w n_max h_space c base idx val : ℕ} {s : Memory
       (writeLMProg U V w n_max h_space c ((base, idx), val)) := by
   intro ⟨hwf, hf⟩
   exact validHistory_writePackedProg hw (effBucketPosBits_le_of_lt_pow hnU hU) hidx hwf
-    (by stride_omega [hf])
+    (by dsimp only [dictArgBase]; stride_omega [hf])
 
 theorem validProg_readGM {U V w n_max h_space base idx : ℕ} {s : Memory.State}
     (hw : 0 < w) (hidx : idx < globalMetaLen n_max) :
@@ -122,7 +124,7 @@ theorem validProg_writeGM {U V w n_max h_space base idx val : ℕ} {s : Memory.S
       (writeGMProg U V w n_max h_space ((base, idx), val)) := by
   intro ⟨hwf, hf⟩
   exact validHistory_writePackedProg hw (globalPtrBits_le_of_lt_pow hnU hU) hidx hwf
-    (by wram_omega [hf])
+    (by dsimp only [dictArgBase]; wram_omega [hf])
 
 /-! ## Section 2: Slot resolution, tail pool, and slab pool operations -/
 
@@ -485,9 +487,9 @@ theorem validProg_readLMMod4 {U V w n_max h_space c_base base b j : ℕ}
     (hw : 0 < w) (hc : c_base + 3 < 9) {s : Memory.State}
     (hb : b < numBuckets n_max) (hj : j < effBucketCap n_max) :
     ValidProg w (dictFrontier U V w n_max h_space base) s
-      (readLMMod4Prog U V w n_max h_space c_base ((base, b), j)) := by
-  simp only [readLMMod4Prog]
-  simp only [pure_bind]
+      (readLMMod4Prog U V w n_max h_space c_base hc ((base, b), j)) := by
+  simp only [readLMMod4Prog, readLMMod4GenProg, lmReadBase, lmReadBucket, lmReadIdx,
+    p_numMicro_mk, readLMGenProg_mk, pure_bind]
   split_ifs <;> exact validProg_readLM hw (by omega) (lmSlotIdx_lt hb hj)
 
 theorem validProg_writeLMMod4 {U V w n_max h_space c_base base b j v : ℕ}
@@ -495,9 +497,9 @@ theorem validProg_writeLMMod4 {U V w n_max h_space c_base base b j v : ℕ}
     {s : Memory.State}
     (hb : b < numBuckets n_max) (hj : j < effBucketCap n_max) :
     ValidProg w (dictFrontier U V w n_max h_space base) s
-      (writeLMMod4Prog U V w n_max h_space c_base (((base, b), j), v)) := by
-  simp only [writeLMMod4Prog]
-  simp only [pure_bind]
+      (writeLMMod4Prog U V w n_max h_space c_base hc (((base, b), j), v)) := by
+  simp only [writeLMMod4Prog, writeLMMod4GenProg, lmWriteBase, lmWriteBucket, lmWriteIdx,
+    lmWriteVal, p_numMicro_mk, writeLMGenProg_mk, pure_bind]
   split_ifs <;> exact validProg_writeLM hw hnU hU (by omega) (lmSlotIdx_lt hb hj)
 
 theorem validProg_readLMPrev {U V w n_max h_space base b j : ℕ}

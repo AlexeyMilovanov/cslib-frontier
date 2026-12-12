@@ -576,13 +576,15 @@ private theorem fixedCoupled_compWriteLMMod4 {c_base : ℕ} (hc : c_base + 3 < 9
     let s' := (Memory.spec 0).clientState s
       (compWriteLMMod4GenProg c_base hc (((mkCompParams U V w N, metaBase), (b, j)), val))
     let s_fix' := (Memory.spec 0).clientState s_fix
-      (writeLMMod4Prog U V (ghostW w) N (epochHashSpace U (ghostW w) N) c_base (((0, b), j), val))
+      (writeLMMod4Prog U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+        c_base hc (((0, b), j), val))
     CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
     FixedCoupled metaBase itemBase U V w N s_fix' s' := by
   have hidx := lmSlotIdx_lt hb hj
   change CompOpFrame _ _ _ _ _ _ _ _ _ ∧ FixedCoupled _ _ _ _ _ _ _ _
-  dsimp only [compWriteLMMod4GenProg, compLMMod4GenProg, writeLMMod4Prog, cpNumMicro_mk]
-  simp only [pure_bind]
+  dsimp only [compWriteLMMod4GenProg, compLMMod4GenProg, writeLMMod4Prog, writeLMMod4GenProg,
+    lmWriteBase, lmWriteBucket, lmWriteIdx, lmWriteVal, cpNumMicro_mk]
+  simp only [p_numMicro_mk, writeLMGenProg_mk, pure_bind]
   split_ifs
   all_goals
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,

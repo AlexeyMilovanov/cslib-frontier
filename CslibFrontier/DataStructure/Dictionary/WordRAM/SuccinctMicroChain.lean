@@ -114,12 +114,6 @@ theorem numMicroPerBucket_le_totalMicroBuckets (n_max : ℕ) :
   rw [totalMicroBuckets_eq_mul]
   exact Nat.le_mul_of_pos_left _ (numBuckets_pos n_max)
 
-/-- Base address `base` in a `LocalMeta` slot input `((base, b), idx)`. -/
-abbrev lmSlotBase (d : (ℕ × ℕ) × ℕ) : ℕ := d.1.1
-
-/-- Bucket index `b` in a `LocalMeta` slot input `((base, b), idx)`. -/
-abbrev lmSlotBucket (d : (ℕ × ℕ) × ℕ) : ℕ := d.1.2
-
 /-- Base address `base` in a four-field `LocalMeta` entry/query input
 `(((base, b), idx), val)`. -/
 abbrev lmEntryBase (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1
@@ -243,6 +237,7 @@ theorem realizes_writeLMHeadGen :
 
 /-- Parameter-free `Memory.Prog` operation reading
 `lmAt (c_base + j % 4, b * numMicroPerBucket n_max + j / 4)` at `d = (dp, ((base, b), j))`. -/
+@[expose]
 def readLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog ℕ := do
   let idx ← pure (lmReadBucket d * dpNumMicro d.1 + lmReadIdx d / 4)
@@ -258,28 +253,19 @@ def readLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
 
 /-- Read `lmAt (c_base + j % 4, b * numMicroPerBucket n_max + j / 4)` at `d = ((base, b), j)`. -/
 @[expose]
-def readLMMod4Prog (U V w n_max h_space c_base : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let idx ← pure (lmSlotBucket d * numMicroPerBucket n_max + d.2 / 4)
-  let r ← pure (d.2 % 4)
-  if r = 0 then
-    readLMProg U V w n_max h_space c_base (lmSlotBase d, idx)
-  else if r = 1 then
-    readLMProg U V w n_max h_space (c_base + 1) (lmSlotBase d, idx)
-  else if r = 2 then
-    readLMProg U V w n_max h_space (c_base + 2) (lmSlotBase d, idx)
-  else
-    readLMProg U V w n_max h_space (c_base + 3) (lmSlotBase d, idx)
+def readLMMod4Prog (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
+  readLMMod4GenProg c_base hc (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem readLMMod4GenProg_mk (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (ℕ × ℕ) × ℕ) :
     readLMMod4GenProg c_base hc (mkDictParams U V w n_max h_space, d) =
-      readLMMod4Prog U V w n_max h_space c_base d := by
-  simp only [readLMMod4GenProg, readLMMod4Prog, lmReadBase, lmReadBucket, lmReadIdx,
-    lmSlotBase, lmSlotBucket, p_numMicro_mk, readLMGenProg_mk]
+      readLMMod4Prog U V w n_max h_space c_base hc d := rfl
 
 /-- Parameter-free `Memory.Prog` operation writing `val = lmWriteVal d` to
 `lmAt (c_base + j % 4, b * numMicroPerBucket n_max + j / 4)` at
 `d = (dp, (((base, b), j), val))`. -/
+@[expose]
 def writeLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) : Memory.Prog Unit := do
   let idx ← pure (lmWriteBucket d * dpNumMicro d.1 + lmWriteIdx d / 4)
@@ -296,145 +282,136 @@ def writeLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
 /-- Write `val = d.2` to `lmAt (c_base + j % 4, b * numMicroPerBucket n_max + j / 4)` at
 `d = (((base, b), j), val)`. -/
 @[expose]
-def writeLMMod4Prog (U V w n_max h_space c_base : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) :
-    Memory.Prog Unit := do
-  let idx ← pure (lmEntryBucket d * numMicroPerBucket n_max + lmEntryIdx d / 4)
-  let r ← pure (lmEntryIdx d % 4)
-  if r = 0 then
-    writeLMProg U V w n_max h_space c_base ((lmEntryBase d, idx), d.2)
-  else if r = 1 then
-    writeLMProg U V w n_max h_space (c_base + 1) ((lmEntryBase d, idx), d.2)
-  else if r = 2 then
-    writeLMProg U V w n_max h_space (c_base + 2) ((lmEntryBase d, idx), d.2)
-  else
-    writeLMProg U V w n_max h_space (c_base + 3) ((lmEntryBase d, idx), d.2)
+def writeLMMod4Prog (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
+  writeLMMod4GenProg c_base hc (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem writeLMMod4GenProg_mk (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
     (d : ((ℕ × ℕ) × ℕ) × ℕ) :
     writeLMMod4GenProg c_base hc (mkDictParams U V w n_max h_space, d) =
-      writeLMMod4Prog U V w n_max h_space c_base d := by
-  simp only [writeLMMod4GenProg, writeLMMod4Prog, lmWriteBase, lmWriteBucket, lmWriteIdx,
-    lmWriteVal, lmEntryBase, lmEntryBucket, lmEntryIdx, p_numMicro_mk, writeLMGenProg_mk]
+      writeLMMod4Prog U V w n_max h_space c_base hc d := rfl
 
 /-- Parameter-free `Memory.Prog` operation reading `lmPrev n_max lm b j` at
 `d = (dp, ((base, b), j))`. -/
+@[expose]
 def readLMPrevGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog ℕ :=
   readLMMod4GenProg 1 (by decide) d
 
 /-- Read `lmPrev n_max lm b j` at `d = ((base, b), j)`. -/
 @[expose]
 def readLMPrevProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
-  readLMMod4Prog U V w n_max h_space 1 d
+  readLMPrevGenProg (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem readLMPrevGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     readLMPrevGenProg (mkDictParams U V w n_max h_space, d) =
-      readLMPrevProg U V w n_max h_space d :=
-  readLMMod4GenProg_mk U V w n_max h_space 1 (by decide) d
+      readLMPrevProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation writing `val = d.2.2` to `lmPrev n_max lm b j` at
 `d = (dp, (((base, b), j), val))`. -/
+@[expose]
 def writeLMPrevGenProg (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) : Memory.Prog Unit :=
   writeLMMod4GenProg 1 (by decide) d
 
 /-- Write `val = d.2` to `lmPrev n_max lm b j` at `d = (((base, b), j), val)`. -/
 @[expose]
 def writeLMPrevProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
-  writeLMMod4Prog U V w n_max h_space 1 d
+  writeLMPrevGenProg (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem writeLMPrevGenProg_mk (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) :
     writeLMPrevGenProg (mkDictParams U V w n_max h_space, d) =
-      writeLMPrevProg U V w n_max h_space d :=
-  writeLMMod4GenProg_mk U V w n_max h_space 1 (by decide) d
+      writeLMPrevProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation reading `lmNext n_max lm b j` at
 `d = (dp, ((base, b), j))`. -/
+@[expose]
 def readLMNextGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog ℕ :=
   readLMMod4GenProg 5 (by decide) d
 
 /-- Read `lmNext n_max lm b j` at `d = ((base, b), j)`. -/
 @[expose]
 def readLMNextProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
-  readLMMod4Prog U V w n_max h_space 5 d
+  readLMNextGenProg (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem readLMNextGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     readLMNextGenProg (mkDictParams U V w n_max h_space, d) =
-      readLMNextProg U V w n_max h_space d :=
-  readLMMod4GenProg_mk U V w n_max h_space 5 (by decide) d
+      readLMNextProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation writing `val = d.2.2` to `lmNext n_max lm b j` at
 `d = (dp, (((base, b), j), val))`. -/
+@[expose]
 def writeLMNextGenProg (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) : Memory.Prog Unit :=
   writeLMMod4GenProg 5 (by decide) d
 
 /-- Write `val = d.2` to `lmNext n_max lm b j` at `d = (((base, b), j), val)`. -/
 @[expose]
 def writeLMNextProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
-  writeLMMod4Prog U V w n_max h_space 5 d
+  writeLMNextGenProg (mkDictParams U V w n_max h_space, d)
 
 @[simp] theorem writeLMNextGenProg_mk (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) :
     writeLMNextGenProg (mkDictParams U V w n_max h_space, d) =
-      writeLMNextProg U V w n_max h_space d :=
-  writeLMMod4GenProg_mk U V w n_max h_space 5 (by decide) d
+      writeLMNextProg U V w n_max h_space d := rfl
 
-theorem clientState_readLMMod4Prog (U V w n_max h_space c_base : ℕ) (d : (ℕ × ℕ) × ℕ)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (readLMMod4Prog U V w n_max h_space c_base d) = s := by
-  simp only [readLMMod4Prog, pure_bind]
+theorem clientState_readLMMod4Prog (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (readLMMod4Prog U V w n_max h_space c_base hc d) = s := by
+  simp only [readLMMod4Prog, readLMMod4GenProg, pure_bind]
   split_ifs <;> rfl
 
 theorem clientState_readLMPrevProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readLMPrevProg U V w n_max h_space d) = s :=
-  clientState_readLMMod4Prog U V w n_max h_space 1 d s
+  clientState_readLMMod4Prog U V w n_max h_space 1 (by decide) d s
 
 theorem clientState_readLMNextProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readLMNextProg U V w n_max h_space d) = s :=
-  clientState_readLMMod4Prog U V w n_max h_space 5 d s
+  clientState_readLMMod4Prog U V w n_max h_space 5 (by decide) d s
 
 @[simp]
-theorem memoryCost_readLMMod4Prog (U V w n_max h_space c_base : ℕ) (d : (ℕ × ℕ) × ℕ)
-    (s : Memory.State) :
-    memoryCost (readLMMod4Prog U V w n_max h_space c_base d) s = 2 := by
-  simp only [readLMMod4Prog, pure_bind]
+theorem memoryCost_readLMMod4Prog (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (readLMMod4Prog U V w n_max h_space c_base hc d) s = 2 := by
+  simp only [readLMMod4Prog, readLMMod4GenProg, pure_bind]
   split_ifs <;> rfl
 
 @[simp]
 theorem memoryCost_readLMPrevProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readLMPrevProg U V w n_max h_space d) s = 2 :=
-  memoryCost_readLMMod4Prog U V w n_max h_space 1 d s
+  memoryCost_readLMMod4Prog U V w n_max h_space 1 (by decide) d s
 
 @[simp]
 theorem memoryCost_readLMNextProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readLMNextProg U V w n_max h_space d) s = 2 :=
-  memoryCost_readLMMod4Prog U V w n_max h_space 5 d s
+  memoryCost_readLMMod4Prog U V w n_max h_space 5 (by decide) d s
 
 @[simp]
-theorem memoryCost_writeLMMod4Prog (U V w n_max h_space c_base : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ)
-    (s : Memory.State) :
-    memoryCost (writeLMMod4Prog U V w n_max h_space c_base d) s = 4 := by
-  simp only [writeLMMod4Prog, lmEntryBase, lmEntryBucket, lmEntryIdx, pure_bind]
+theorem memoryCost_writeLMMod4Prog (U V w n_max h_space c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (writeLMMod4Prog U V w n_max h_space c_base hc d) s = 4 := by
+  simp only [writeLMMod4Prog, writeLMMod4GenProg, pure_bind]
   split_ifs <;> rfl
 
 @[simp]
 theorem memoryCost_writeLMPrevProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ)
     (s : Memory.State) :
     memoryCost (writeLMPrevProg U V w n_max h_space d) s = 4 :=
-  memoryCost_writeLMMod4Prog U V w n_max h_space 1 d s
+  memoryCost_writeLMMod4Prog U V w n_max h_space 1 (by decide) d s
 
 @[simp]
 theorem memoryCost_writeLMNextProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ)
     (s : Memory.State) :
     memoryCost (writeLMNextProg U V w n_max h_space d) s = 4 :=
-  memoryCost_writeLMMod4Prog U V w n_max h_space 5 d s
+  memoryCost_writeLMMod4Prog U V w n_max h_space 5 (by decide) d s
 
 theorem clientResult_readLMMod4Prog {U V w n_max h_space c_base base b j : ℕ} (s : Memory.State)
     (hc : c_base + 3 < 9) (hb : b < numBuckets n_max) (hj : j < effBucketCap n_max) :
-    (Memory.spec 0).clientResult s (readLMMod4Prog U V w n_max h_space c_base ((base, b), j)) =
+    (Memory.spec 0).clientResult s
+      (readLMMod4Prog U V w n_max h_space c_base hc ((base, b), j)) =
       lmAt base U V w n_max h_space s.mem
         (c_base + j % 4, b * numMicroPerBucket n_max + j / 4) := by
   have hidx := lmSlotIdx_lt hb hj
   rcases (by omega : j % 4 = 0 ∨ j % 4 = 1 ∨ j % 4 = 2 ∨ j % 4 = 3) with h | h | h | h
   all_goals
-    simp only [readLMMod4Prog, pure_bind, h, Nat.reduceEqDiff, ↓reduceIte, Nat.add_zero]
+    simp only [readLMMod4Prog, readLMMod4GenProg, lmReadBase, lmReadBucket, lmReadIdx,
+      p_numMicro_mk, readLMGenProg_mk, pure_bind, h, Nat.reduceEqDiff, ↓reduceIte, Nat.add_zero]
     exact clientResult_readLMProg s (by omega) hidx
 
 theorem clientResult_readLMPrevProg {U V w n_max h_space base b j : ℕ} (s : Memory.State)
@@ -579,7 +556,7 @@ theorem writeLMMod4Prog_effect {U V w n_max h_space c_base base b j val : ℕ}
     (hw : 0 < w) (hc : c_base + 3 < 9) (hb : b < numBuckets n_max) (hj : j < effBucketCap n_max)
     (hval_lt : val < 2 ^ effBucketPosBits n_max) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s
-      (writeLMMod4Prog U V w n_max h_space c_base (((base, b), j), val))
+      (writeLMMod4Prog U V w n_max h_space c_base hc (((base, b), j), val))
     s'.frontier = s.frontier ∧
     (∀ a, ¬(base + offLM U V w n_max h_space ≤ a ∧ a < base + offGM U V w n_max h_space) →
       s'.mem a = s.mem a) ∧
@@ -594,7 +571,8 @@ theorem writeLMMod4Prog_effect {U V w n_max h_space c_base base b j val : ℕ}
     s'.frontier = _ ∧ _
   rcases (by omega : j % 4 = 0 ∨ j % 4 = 1 ∨ j % 4 = 2 ∨ j % 4 = 3) with h | h | h | h
   all_goals
-    simp only [writeLMMod4Prog, lmEntryBase, lmEntryBucket, lmEntryIdx, pure_bind,
+    simp only [writeLMMod4Prog, writeLMMod4GenProg, lmWriteBase, lmWriteBucket, lmWriteIdx,
+      lmWriteVal, p_numMicro_mk, writeLMGenProg_mk, pure_bind,
       h, Nat.reduceEqDiff, ↓reduceIte, Nat.add_zero]
     exact writeLMProg_effect hw (by omega) hidx hval_lt s
 
@@ -1065,26 +1043,21 @@ def LMPrependPre (U V w₀ n_max h_space w : ℕ) (d : ((ℕ × ℕ) × ℕ) × 
   lmEntryIdx d < numMicroPerBucket n_max ∧
   d.2 < effBucketCap n_max ∧
   d.2 < n_max ∧
-  lmHead n_max (lmAt (lmEntryBase d) U V w₀ n_max h_space s.mem)
-    (lmEntryBucket d) (lmEntryIdx d) ≤ effBucketCap n_max
+  lmHead n_max (lmAt (lmEntryBase d) U V w₀ n_max h_space s.mem) (lmEntryBucket d) (lmEntryIdx d) ≤
+    effBucketCap n_max
 
 /-- Parameter-free precondition for `lmPrependGenProg`. -/
 @[expose]
 def LMPrependGenPre (w : ℕ) (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 (lmWriteBase d) ∧
-  lmWriteBucket d < numBuckets (dpNMax d.1) ∧
-  lmWriteIdx d < numMicroPerBucket (dpNMax d.1) ∧
-  lmWriteVal d < effBucketCap (dpNMax d.1) ∧
-  lmWriteVal d < dpNMax d.1 ∧
-  lmHead (dpNMax d.1)
-    (lmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (lmWriteBucket d) (lmWriteIdx d) ≤ effBucketCap (dpNMax d.1)
+  LMPrependPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem lmPrependGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     LMPrependGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      LMPrependPre U V w₀ n_max h_space w d s := Iff.rfl
+      LMPrependPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- The length of any chain satisfying `IsDLChainAux` is at most `effBucketCap n_max`. -/
 theorem IsDLChainAux.length_le {n_max prev_ptr : ℕ} {prev next : ℕ → ℕ} {L : List ℕ}
@@ -1331,21 +1304,14 @@ def LMUnlinkPre (U V w₀ n_max h_space w : ℕ) (d : ((ℕ × ℕ) × ℕ) × �
 @[expose]
 def LMUnlinkGenPre (w : ℕ) (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 (lmWriteBase d) ∧
-  lmWriteBucket d < numBuckets (dpNMax d.1) ∧
-  lmWriteIdx d < numMicroPerBucket (dpNMax d.1) ∧
-  lmWriteVal d < effBucketCap (dpNMax d.1) ∧
-  lmPrev (dpNMax d.1)
-    (lmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (lmWriteBucket d) (lmWriteVal d) ≤ effBucketCap (dpNMax d.1) ∧
-  lmNext (dpNMax d.1)
-    (lmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (lmWriteBucket d) (lmWriteVal d) ≤ effBucketCap (dpNMax d.1)
+  LMUnlinkPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem lmUnlinkGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     LMUnlinkGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      LMUnlinkPre U V w₀ n_max h_space w d s := Iff.rfl
+      LMUnlinkPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_lmUnlinkGen :
     Realizes .exact lmUnlinkGenProg
@@ -1543,11 +1509,6 @@ abbrev microStepGenLoc {β : Type}
 abbrev microStepGenBase {β : Type}
     (x : ((DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) × β) : ℕ := x.1.1.2.1.1
 
-/-- Bucket index `b` in a parameter-free Phase 1 step input
-`(((dp, ((base, b), q_target)), z0), extra)`. -/
-abbrev microStepGenBucket {β : Type}
-    (x : ((DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) × β) : ℕ := x.1.1.2.1.2
-
 /-- Target quotient `q_target` in a parameter-free Phase 1 step input
 `(((dp, ((base, b), q_target)), z0), extra)`. -/
 abbrev microStepGenQuot {β : Type}
@@ -1717,24 +1678,18 @@ def MicroStepPre (U V w₀ n_max h_space w : ℕ)
 
 /-- Parameter-free step precondition for `microStepGenProg`. -/
 @[expose]
-def MicroStepGenPre (w : ℕ)
-    (x : ((DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) × (((ℕ × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  let dp := microLoopCtxParams x
-  DictEnvGen w dp (microStepGenBase x) ∧
-  microStepGenBucket x < numBuckets (dpNMax dp) ∧
-  0 < microStepPtr x ∧
-  microStepPtr x - 1 < effBucketCap (dpNMax dp) ∧
-  microStepPtr x - 1 < bCount (dpNMax dp)
-    (gmAt (microStepGenBase x) (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem)
-    (microStepGenBucket x) ∧
-  SlotStoreInv (dpNMax dp)
-    (gmAt (microStepGenBase x) (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem)
+def MicroStepGenPre (w : ℕ) :
+    ((DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) × (((ℕ × ℕ) × ℕ) × ℕ) → Memory.State → Prop
+  | (((dp, d1), z0), a), s =>
+    DictEnvGen w dp (dictArgBase d1) ∧
+    MicroStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w ((d1, z0), a) s
 
 @[simp]
 theorem microStepGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : (ℕ × ℕ) × ℕ) (z0 : ℕ) (a : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     MicroStepGenPre w (((mkDictParams U V w₀ n_max h_space, d1), z0), a) s ↔
-      MicroStepPre U V w₀ n_max h_space w ((d1, z0), a) s := Iff.rfl
+      MicroStepPre U V w₀ n_max h_space w ((d1, z0), a) s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_microStepGen :
     Realizes .exact microStepGenProg
@@ -1750,7 +1705,7 @@ theorem realizes_microStepGen :
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     simpDictParamsWith [microStepGenPre_mk, MicroStepPre, readLMNextGenProg_mk,
       lmReadBase, lmReadBucket, lmReadIdx, microLoopCtxParams, microStepGenLoc,
-      microStepGenBase, microStepGenBucket, microStepGenQuot, microStepBase, microStepBucket,
+      microStepGenBase, microStepGenQuot, microStepBase, microStepBucket,
       microStepPtr, microStepMatchIdx, microStepPhys]
     try rw [clientState_readLMNextProg]
   )
@@ -2016,30 +1971,14 @@ def SearchMicroChainPre (U V w₀ n_max h_space w : ℕ)
 def SearchMicroChainGenPre (w : ℕ)
     (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 (lmWriteBase d) ∧
-  lmWriteBucket d < numBuckets (dpNMax d.1) ∧
-  lmWriteVal d < numMicroPerBucket (dpNMax d.1) ∧
-  SlotStoreInv (dpNMax d.1)
-    (gmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem) ∧
-  ∃ L : List ℕ,
-    IsDLChain (dpNMax d.1)
-      (lmHead (dpNMax d.1)
-        (lmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-        (lmWriteBucket d) (lmWriteVal d))
-      (lmPrev (dpNMax d.1)
-        (lmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-        (lmWriteBucket d))
-      (lmNext (dpNMax d.1)
-        (lmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-        (lmWriteBucket d)) L ∧
-    ∀ j ∈ L, j < bCount (dpNMax d.1)
-      (gmAt (lmWriteBase d) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-      (lmWriteBucket d)
+  SearchMicroChainPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem searchMicroChainGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     SearchMicroChainGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      SearchMicroChainPre U V w₀ n_max h_space w d s := Iff.rfl
+      SearchMicroChainPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem searchMicroChainProg_spec {U V w₀ n_max h_space w : ℕ}
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State} {L : List ℕ}
@@ -2107,8 +2046,8 @@ theorem realizes_searchMicroChainGen :
       (fun _ _ => 0) := by
   realizeDictWith [searchMicroChainGenPre_mk, SearchMicroChainPre,
     readLMHeadGenProg_mk, microLoopGenProg_mk, whileSafe_microStepGenProg_mk,
-    lmReadBase, lmReadBucket, lmReadIdx, lmWriteLoc, lmWriteVal, lmWriteHeadArg,
-    lmEntryBase, lmEntryBucket, lmEntryIdx, microLoopCtxParams] using
+    lmReadBase, lmReadBucket, lmReadIdx, lmWriteBase, lmWriteLoc, lmWriteVal,
+    lmWriteHeadArg, lmEntryBase, lmEntryBucket, lmEntryIdx, microLoopCtxParams] using
     [realizes_readLMHeadGen, realizes_microLoopGen]
   · exact h.1
   · exact h.2.1
