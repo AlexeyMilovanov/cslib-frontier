@@ -10304,6 +10304,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Communication.MerlinArthur.CorruptionBounds
 public import CslibFrontier.Computability.Complexity.Classes.EXP.PaddedP
 public import CslibFrontier.Probability.LocalitySensitiveHash.NoiseStability
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.ParameterExpansion
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage.Averaging
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteStepRealize
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.DirectSum
