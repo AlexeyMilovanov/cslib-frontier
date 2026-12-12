@@ -284,12 +284,12 @@ register_result "greedy-bst-deque-linear" where
     exists_greedy_dequeCost_fromTree_linear
   ]
   review := .agentReviewed
-  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
-    review) against Zhou2026DynamicallySuboptimal orbitingflea/dynamically-suboptimal \
-    DynamicallySuboptimal/Abstract.lean at commit cec89367d5137bf8334b522171bdb377db2ac8cf \
-    (461 lines, SHA-256 ea818d69; lines 24–66, 160–203, 261–352, 454–459). Verified \
-    Physical.Legal, treeHistory, Greedy.dequeCost, exists_greedy_dequeCost_linear, and \
-    exists_greedy_dequeCost_fromTree_linear."
+  reviewNote := "Initial check by reviewer-t1-1c-shard1 on 2026-12-11 at 6234d7e3c21 (not human \
+    review); delta and push-step deviation from Abstract.dequeGreedyRow (lines 332–337) checked \
+    by rev-ext-15725-d2f246 on 2026-12-12 at 9c2c36dc0c against Zhou2026DynamicallySuboptimal \
+    orbitingflea/dynamically-suboptimal DynamicallySuboptimal/Abstract.lean at commit \
+    cec89367d5137bf8334b522171bdb377db2ac8cf (lines 24–66, 160–203, 261–352, 454–459) and \
+    DynamicallySuboptimal/Deque/Greedy.lean (lines 16–29), with disclosure updated in this PR."
   scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial key \
     set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card), and any \
     Physical.Legal s ops : List (KeyedOp (Fin n)), Greedy.dequeCost s (treeHistory s t) ops ≤ \
@@ -300,4 +300,12 @@ register_result "greedy-bst-deque-linear" where
     no single fixed BST realizes), whereas treeHistory recovers the literal initial-BST model \
     when SearchTree.Ordered t and SearchTree.elements t = Finset.univ (for non-full or non-BST \
     t, Geometry.initialStack fills every rank column from the common floor through its negated \
-    zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil)."
+    zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil). Deviation \
+    from Abstract.dequeGreedyRow at commit cec89367 (lines 332–337, which additionally required \
+    RemainsPresent s ops a d i): Greedy.row retains Physical.Survives only on candidate columns x \
+    and omits it on the accessed key a, leaving the single-step legal-pop rule unchanged given the \
+    same prior history (later pop touches in a run can still differ if an earlier push alters the \
+    history), while preventing legal pushes (where a ∉ before s ops i) from collapsing \
+    Greedy.touches to {a} (a push into an empty state touches only the inserted key in both \
+    versions); the resulting Greedy.dequeCost values on sequences containing pushes can differ \
+    from and are not pointwise ordered relative to Abstract.greedy_deque_linear at commit cec89367."

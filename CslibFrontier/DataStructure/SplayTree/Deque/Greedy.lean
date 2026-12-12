@@ -48,7 +48,9 @@ https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b
 (definitions at lines 24–66, 160–203, and 261–352, theorem `Abstract.greedy_deque_linear` at lines
 454–459; generalized to arbitrary starting trees `T : BinaryTree (Fin s.card)` without `IsBST T`
 or full key coverage, and arbitrary nonpositive initial histories `H`, with computable
-`Greedy.row`/`past`/`touches`/`dequeCost`).
+`Greedy.row`/`past`/`touches`/`dequeCost`, and intentionally omitting `Abstract.dequeGreedyRow`'s
+`RemainsPresent s ops a d i` guard on the accessed key `a` so legal pushes search empty rectangles
+back to surviving columns instead of collapsing `Greedy.touches` to `{a}`).
 
 ## Main definitions
 
@@ -98,23 +100,22 @@ variable {n : ℕ}
     (i : ℕ) (G : History n) (a : Fin n) : Finset (Fin n) :=
   insert a (Finset.univ.filter fun x =>
     ((columnRows G x).filter fun d =>
-      Survives s ops a d i ∧ Survives s ops x d i ∧
-        historyRectangleEmpty G (i + 1) a x d).Nonempty)
+      Survives s ops x d i ∧ historyRectangleEmpty G (i + 1) a x d).Nonempty)
 
 private theorem mem_row {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {i : ℕ}
     {G : History n} {a x : Fin n} :
     x ∈ row s ops i G a ↔ x = a ∨ ∃ d : ℤ,
-      Survives s ops a d i ∧ Survives s ops x d i ∧ historyRectangleEmpty G (i + 1) a x d := by
+      Survives s ops x d i ∧ historyRectangleEmpty G (i + 1) a x d := by
   rw [row, Finset.mem_insert, Finset.mem_filter]
   simp only [Finset.mem_univ, true_and, Finset.Nonempty, Finset.mem_filter, columnRows,
     Finset.mem_image, Prod.exists]
   constructor
-  · rintro (rfl | ⟨d, _, ha, hx, he⟩)
+  · rintro (rfl | ⟨d, _, hx, he⟩)
     · exact .inl rfl
-    · exact .inr ⟨d, ha, hx, he⟩
-  · rintro (rfl | ⟨d, ha, hx, he⟩)
+    · exact .inr ⟨d, hx, he⟩
+  · rintro (rfl | ⟨d, hx, he⟩)
     · exact .inl rfl
-    · exact .inr ⟨d, ⟨x, d, ⟨he.1, rfl⟩, rfl⟩, ha, hx, he⟩
+    · exact .inr ⟨d, ⟨x, d, ⟨he.1, rfl⟩, rfl⟩, hx, he⟩
 
 /-- Accumulated history through the first `i` deque updates starting from `H`. -/
 @[expose] def past (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp (Fin n))) :
@@ -141,7 +142,7 @@ private theorem raw_mem (i : Fin ops.length) : ops[i].key ∈ touches s H ops i 
 private theorem live (i : Fin ops.length) :
     touches s H ops i ⊆ ops[i].live (before s ops i) := by
   intro x hx
-  rcases mem_row.mp hx with rfl | ⟨_, _, surv, _⟩
+  rcases mem_row.mp hx with rfl | ⟨_, surv, _⟩
   · exact Finset.mem_insert_self ..
   · exact Finset.mem_insert_of_mem (surv.2 i le_rfl surv.1)
 
@@ -260,7 +261,7 @@ private theorem compare_heights {n : ℕ} {s : Finset (Fin n)} {ops : List (Keye
     d z ≤ d x ∧ (0 < d x → d z < d x) := by
   let d := fun k => colHeightBelow (Lift.physicalGrid (encMarks L H)) k (Lift.time i)
   change d z ≤ d x ∧ (0 < d x → d z < d x)
-  obtain ⟨b, _, _, hempty⟩ := (mem_row.mp hm).resolve_left hn
+  obtain ⟨b, _, hempty⟩ := (mem_row.mp hm).resolve_left hn
   by_cases hp : 0 < d z
   · obtain ⟨hzm, hzt⟩ := colHeightBelow_mem_of_pos hp
     have hb : d z < b := by

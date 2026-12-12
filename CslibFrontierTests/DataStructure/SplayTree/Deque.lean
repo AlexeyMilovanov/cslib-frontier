@@ -23,8 +23,8 @@ This test module provides concrete computed witnesses verifying:
 * `dequeStep` agreement with `SplayTree.splayMin` and `SplayTree.splayMax` on concrete trees;
 * `Legal` push/pop sequence `dequeCost` and `dequeRotations` (and keyed variants) by `rfl`;
 * concrete `Physical.Legal` and computable `Greedy.dequeCost` through `Greedy.treeHistory` on a
-  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion blocking an empty rectangle via
-  `¬ Physical.Survives`.
+  right-chain BST (`0 → 1 → 2`) with deletion and reinsertion recovering non-singleton push
+  touches despite `¬ Physical.Survives` on the pushed key.
 -/
 
 set_option linter.privateModule false
@@ -134,16 +134,20 @@ example :
     Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
       sampleGreedyOps ⟨1, by decide⟩ = {1, 2} ∧
     Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
-      sampleGreedyOps ⟨2, by decide⟩ = {0} ∧
+      sampleGreedyOps ⟨2, by decide⟩ = {0, 1} ∧
     Greedy.dequeCost sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
-      sampleGreedyOps = 4 := by
+      sampleGreedyOps = 5 := by
   rw [sampleTreeHistory_eq]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 example :
     historyRectangleEmpty (Greedy.past sampleInitSet (initialStack sampleInitTree)
       sampleGreedyOps 2) 3 0 1 2 ∧
-    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 := by
+    Physical.Survives sampleInitSet sampleGreedyOps 1 2 2 ∧
+    ¬ Physical.Survives sampleInitSet sampleGreedyOps 0 2 2 ∧
+    1 ∈ Greedy.touches sampleInitSet (Greedy.treeHistory sampleInitSet sampleInitTree)
+      sampleGreedyOps ⟨2, by decide⟩ := by
+  rw [sampleTreeHistory_eq]
   decide
 
 /-! ### Ordinary-import checks for `Physical.Lift.label` and `height_core` (`#14149`) -/
