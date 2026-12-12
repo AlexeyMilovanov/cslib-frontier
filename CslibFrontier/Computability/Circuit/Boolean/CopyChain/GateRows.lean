@@ -31,6 +31,8 @@ shared supplying-port table for both groups. Inputs and dedicated spare labels a
 * `Cslib.Circuits.Boolean.getD_copyChainGateRows_original`: the original operation and its
   two supplying ports.
 * `Cslib.Circuits.Boolean.getD_copyChainGateRows_copy`: the predecessor and spare for a copy.
+* `Cslib.Circuits.Boolean.copyChainGateRows_supply_spec`: bounded, distinct supplying ports
+  across the occupied rows.
 * `Cslib.Circuits.Boolean.computableInPolyTime_copyChainGateRows`: native row emission for #8457.
 -/
 
@@ -49,6 +51,10 @@ structure CopyChainGateRow where
   /-- Supplying label and port bit for the one input. -/
   inputOne : ℕ × Bool
   deriving DecidableEq
+
+/-- The supplying port for the input selected by `pin`. -/
+@[expose] def CopyChainGateRow.supply (row : CopyChainGateRow) (pin : Bool) : ℕ × Bool :=
+  if pin then row.inputOne else row.inputZero
 
 /-- Encode the silent optional operation, then the two input ports in order. Each port
 contains a binary label followed by its bit. -/
@@ -125,6 +131,95 @@ theorem getD_copyChainGateRows_copy (inputs : ℕ) {gates : List (Op × List ℕ
   have h := (getD_copyChainPortTable (inputs + gates.length) hp' (0, false)).2
   rw [length_copyChainSourcePins] at h
   rw [h.1, h.2]
+
+private def rowSupplyIndex (count row : ℕ) (pin : Bool) : ℕ :=
+  if row < count then 2 * row + pin.toNat
+  else 2 * count + (2 * count * pin.toNat + (row - count))
+
+private theorem rowSupplyIndex_lt {count row : ℕ} (hrow : row < 3 * count) (pin : Bool) :
+    rowSupplyIndex count row pin < 3 * (2 * count) := by
+  cases pin <;> unfold rowSupplyIndex <;> split <;> simp only [Bool.toNat_false,
+    Bool.toNat_true, Nat.mul_zero, Nat.mul_one] <;> omega
+
+private theorem rowSupplyIndex_inj {count row row' : ℕ} {pin pin' : Bool}
+    (hrow : row < 3 * count) (hrow' : row' < 3 * count)
+    (heq : rowSupplyIndex count row pin = rowSupplyIndex count row' pin') :
+    row = row' ∧ pin = pin' := by
+  cases pin <;> cases pin' <;> unfold rowSupplyIndex at heq <;> split at heq <;>
+    split at heq <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.mul_zero,
+      Nat.mul_one] at heq <;> first | exact ⟨by omega, rfl⟩ | omega
+
+private theorem copyChainGateRows_supply_eq (inputs : ℕ) {gates : List (Op × List ℕ)}
+    (row : Fin (copyChainGateRows inputs gates).length) (pin : Bool) :
+    (copyChainGateRows inputs gates)[row.val].supply pin =
+      (copyChainPortTable (copyChainSourcePins gates) (inputs + gates.length)).getD
+        (rowSupplyIndex gates.length row.val pin) (0, false) := by
+  let fallback : CopyChainGateRow := ⟨none, (0, false), (0, false)⟩
+  let ports := copyChainPortTable (copyChainSourcePins gates) (inputs + gates.length)
+  rw [← List.getD_eq_getElem _ fallback row.isLt]
+  change ((rowsOfPorts gates ports).getD row.val fallback).supply pin = _
+  rw [rowsOfPorts]
+  by_cases h : row.val < gates.length
+  · rw [List.getD_append _ _ _ _ (by simpa using h), List.getD_map_range _ _ h,
+      rowSupplyIndex, ite_eq_left h]
+    cases pin <;> rfl
+  · have hp : row.val - gates.length < 2 * gates.length := by
+      have := row.isLt.trans_le (length_copyChainGateRows inputs gates).le
+      omega
+    rw [List.getD_append_right _ _ _ _ (by simpa using Nat.le_of_not_gt h)]
+    simp only [List.length_map, List.length_range]
+    rw [List.getD_map_range _ _ hp, rowSupplyIndex, ite_eq_right h]
+    cases pin <;> simp [CopyChainGateRow.supply, ports]
+
+/-- If all listed source labels are original wires, the occupied rows use each supplying
+port at most once. Every supplying label is among the inputs, gates, copies, and spares.
+The source-pin list uses original label zero for absent arguments. -/
+theorem copyChainGateRows_supply_spec (inputs : ℕ) (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length) :
+    let rows := copyChainGateRows inputs gates
+    let supply := fun p : Fin rows.length × Bool => rows[p.1.val].supply p.2
+    Function.Injective supply ∧ ∀ p, (supply p).1 < inputs + 5 * gates.length := by
+  intro rows supply
+  let qs := copyChainSourcePins gates
+  let ports := copyChainPortTable qs (inputs + gates.length)
+  have hqs : ∀ p < qs.length, qs.getD p 0 < inputs + gates.length := by
+    intro p hp
+    rw [List.getD_eq_getElem _ _ hp]
+    obtain ⟨gate, hg, hpin⟩ := List.mem_flatMap.mp (List.getElem_mem hp)
+    have hzero : 0 < inputs + gates.length :=
+      Nat.add_pos_right inputs (List.length_pos_of_mem hg)
+    have hread (j : ℕ) : gate.2.getD j 0 < inputs + gates.length :=
+      (List.getD_mem_or gate.2 j 0).elim (hargs gate hg _) (fun h => by rwa [h])
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpin
+    rcases hpin with h | h
+    · rw [h]
+      exact hread 0
+    · rw [h]
+      exact hread 1
+  have hlen := length_copyChainGateRows inputs gates
+  have hidx (p : Fin rows.length × Bool) : rowSupplyIndex gates.length p.1.val p.2 <
+      ports.length := by
+    rw [show ports.length = 3 * (2 * gates.length) by
+      simp only [ports, qs, length_copyChainPortTable, length_copyChainSourcePins]]
+    exact rowSupplyIndex_lt (p.1.isLt.trans_le hlen.le) p.2
+  have hget (p : Fin rows.length × Bool) :
+      supply p = ports[rowSupplyIndex gates.length p.1.val p.2]'(hidx p) := by
+    rw [← List.getD_eq_getElem _ (0, false) (hidx p)]
+    exact copyChainGateRows_supply_eq inputs p.1 p.2
+  constructor
+  · intro p q heq
+    rw [hget p, hget q] at heq
+    have hi := List.nodup_iff_injective_getElem.mp (copyChainPortTable_nodup hqs)
+      (a₁ := ⟨_, hidx p⟩) (a₂ := ⟨_, hidx q⟩) heq
+    obtain ⟨hrow, hpin⟩ := rowSupplyIndex_inj (p.1.isLt.trans_le hlen.le)
+      (q.1.isLt.trans_le hlen.le)
+      (congrArg Fin.val hi)
+    exact Prod.ext (Fin.ext hrow) hpin
+  · intro p
+    rw [hget p]
+    have hb := fst_lt_of_mem_copyChainPortTable hqs (List.getElem_mem (hidx p))
+    rw [show qs.length = 2 * gates.length from length_copyChainSourcePins gates] at hb
+    omega
 
 private theorem computableInPolyTime_copyChainSourcePins :
     ComputableInPolyTime copyChainSourcePins (encList encGate) (encList encNat) := by
