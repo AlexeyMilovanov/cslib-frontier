@@ -1907,6 +1907,7 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Watched
 public import CslibFrontier.Computability.Interactive.Basic
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ShirshovTokens
 public import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireEnergyGrid
 public import CslibFrontier.Computability.Distributed.Paxos.Quorums
 public import CslibFrontier.Computability.Communication.RandomizedEquality
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program
