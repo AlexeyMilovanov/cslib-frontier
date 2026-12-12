@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGl
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Theorem58
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.OneWay
 
 /-!
 # Q′ does not imply Q relative to an oracle
@@ -30,6 +32,9 @@ lemma. This module combines the two.
 * `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ`: Theorem 58.
 * `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_prefixSearchProblem`: its
   witness, `S′^O ∈ TFNP^O \ FP^O` relative to an oracle with Q′.
+
+* `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_prefix_separation`: Corollary 83 on the
+  same oracle, with both constant-length prefix selection and a polylogarithmic obstruction.
 
 ## References
 
@@ -67,5 +72,36 @@ theorem exists_oracle_propositionQ'_prefixSearchProblem :
   ⟨limitOracle lemma64, propositionQ'_limitOracle lemma64,
     prefixSearchProblem_mem_TFNPWithOracle (exists_mem_searchSpace_limitOracle lemma64),
     prefixSearchProblem_not_mem_FPSearchWithOracle lemma64⟩
+
+/-- **Corollary 83** [EgidyGlasserPleyer2026, p. 24]. On the oracle from Theorem 58, Q fails and
+Q′ holds, each fixed number of initial solution bits is selectable in polynomial time, and
+the first `solutionLength |x|` bits of a solution of `S′^O` cannot be selected in polynomial time.
+Here `solutionLength n = min(n, ⌈log₂ n⌉²)` is the prefix length used in the paper's construction.
+On the same oracle, `P = NP ∩ coNP` and every honest polynomial-time bijection on words has a
+polynomial-time inverse. All computational classes and algorithms are relative to that oracle. -/
+theorem exists_oracle_prefix_separation :
+    ∃ O : Set (List Bool), ¬ PropositionQ O ∧ PropositionQ' O ∧
+      (∀ k (R : List Bool → List Bool → Prop), R ∈ TFNPWithOracle O encBits →
+        PolyTimeSelectableWithOracle O encBits (fun x u => ∃ w, R x w ∧ w.take k = u)) ∧
+      prefixSearchProblem O ∈ TFNPWithOracle O encBits ∧
+      ¬ PolyTimeSelectableWithOracle O encBits (fun x u =>
+        ∃ w, prefixSearchProblem O x w ∧ w.take (solutionLength x.length) = u) ∧
+      PWithOracle O encBits = NPWithOracle O encBits ∩ coNPWithOracle O encBits ∧
+      (∀ f : List Bool → List Bool, ComputableInPolyTimeWithOracle O f encBits encBits →
+        (∃ q : Polynomial ℕ, ∀ x, x.length ≤ q.eval (f x).length) → Function.Bijective f →
+        ∃ g : List Bool → List Bool, ComputableInPolyTimeWithOracle O g encBits encBits ∧
+          ∀ y, f (g y) = y) := by
+  have hQ := propositionQ'_limitOracle lemma64
+  have hS := prefixSearchProblem_mem_TFNPWithOracle (exists_mem_searchSpace_limitOracle lemma64)
+  refine ⟨limitOracle lemma64, not_propositionQ_limitOracle lemma64, hQ,
+    fun k _ hR => hQ.polyTimeSelectable_take k hR, hS, ?_,
+    PWithOracle_eq_NPWithOracle_inter_coNPWithOracle_of_propositionQ' hQ,
+    fun _ hf hh hb => hQ.exists_inverse_of_bijective hf hh hb⟩
+  rintro ⟨f, hf, hselect⟩
+  apply prefixSearchProblem_not_mem_FPSearchWithOracle lemma64
+  refine (mem_FPSearchWithOracle_iff_polyTimeSelectable hS.1 hS.2).2 ⟨f, hf, fun x => ?_⟩
+  obtain ⟨w, hw, htake⟩ := hselect x
+  rw [← htake, List.take_of_length_le (length_eq_of_prefixSearchProblem hw).le]
+  exact hw
 
 end Cslib.Complexity.EgidyGlasserPleyer

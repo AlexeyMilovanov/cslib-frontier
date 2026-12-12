@@ -40,3 +40,18 @@ register_result "egp-q-prime-without-q-oracle" where
     replaced by Alon's Local-Lemma bound for overlapping parts (ratio 22), which changes only the \
     constants of Definition 65. Gaps in the preliminary report are fixed in the proof (Claims 34, \
     39, 74, rule A1b, and the set Q̂ of the proof of Claim 71); see the module docstrings."
+
+register_result "egp-prefix-separation-oracle" where
+  title := "Constant solution prefixes are easy and polylogarithmic prefixes are hard on one oracle"
+  topic := "structural complexity"
+  sources := [
+    { paper := EgidyGlasserPleyer2026, theorem := "Corollary 83",
+      locator := "arXiv:2612.11447v1, §3, p. 24" }
+  ]
+  theorems := [Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_prefix_separation]
+  review := .recorded
+  scope := "All six clauses hold on the oracle of the formalization of Theorem 58. A fixed-length \
+    prefix is the whole solution when it is shorter than the requested length. The hard witness \
+    is S′^O from Claims 59, 61 and 62, with prefix length l(n) = min(n, ⌈log₂ n⌉²) from \
+    Definition 19. The clause on one-way permutations uses honest bijections of binary words \
+    and polynomial-time inversion relative to the constructed oracle."
