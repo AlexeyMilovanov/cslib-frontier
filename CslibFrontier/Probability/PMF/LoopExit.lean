@@ -12,6 +12,7 @@ public import Cslib.Probability.PMF
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -21,8 +22,9 @@ import CslibFrontier.Probability.PMF.SupportTsum
 Given a guard predicate `cond : α → Prop` and a body transition kernel `μ_body : α → PMF α` on an
 arbitrary state type `α : Type u`, this module builds the absorbing one-step kernel `loopStep`, its
 `K`-step iterate `loopIter`, the active/exit loop invariant `LoopStateInv`, and the limiting exit
-distribution `loopExit` defined pointwise as the monotone supremum of `loopIter` restricted to
-exiting states `{z | ¬cond z}`.
+distribution `loopExit`, defined pointwise as the monotone supremum of `loopIter` restricted to
+exiting states `{z | ¬cond z}` when those limiting masses satisfy `HasSum ... 1`, and falling back
+to `PMF.pure x` otherwise.
 
 Whenever each active iteration preserves `LoopStateInv cond I Q` on its support and exits with
 probability at least `p_exit` (`0 < p_exit`), the limiting exit masses sum to `1`
@@ -36,7 +38,8 @@ guard-preserving state maps (`loopIter_map`, `loopExit_map`).
 * `Cslib.Probability.PMF.loopStep`, `Cslib.Probability.PMF.loopIter`: single-step absorbing kernel
   and `K`-step iterate for a discrete `while` loop.
 * `Cslib.Probability.PMF.LoopStateInv`: combined active/exit state invariant.
-* `Cslib.Probability.PMF.loopExit`: limiting exit distribution of a geometric `while` loop.
+* `Cslib.Probability.PMF.loopExit`: limiting exit distribution of a geometric `while` loop
+  (falling back to `PMF.pure x` when the limiting exit density does not satisfy `HasSum ... 1`).
 
 ## Main results
 
@@ -47,6 +50,12 @@ guard-preserving state maps (`loopIter_map`, `loopExit_map`).
   active step exits with probability at least `p_exit > 0`.
 * `Cslib.Probability.PMF.loopExit_of_holds`, `Cslib.Probability.PMF.loopExit_of_not_holds`,
   `Cslib.Probability.PMF.mem_support_loopExit`: fixed-point unfolding and support characterization.
+* `Cslib.Probability.PMF.loopExit_bellman_le`: finite-horizon Bellman upper bound for a geometric
+  `while` loop under a uniform exit-probability lower bound `p_exit > 0`.
+* `Cslib.Probability.PMF.tsum_loopExit_mul_le`: continuation-weighted lower bound lifted across
+  `loopExit` from one-step active and exit inequalities.
+* `Cslib.Probability.PMF.loopExit_safe_within`: strong-induction horizon safety propagation across
+  a geometric `while` loop.
 * `Cslib.Probability.PMF.loopIter_map`, `Cslib.Probability.PMF.loopExit_map`: pushforward along
   guard-preserving state maps commuting with the body kernel.
 
@@ -218,7 +227,8 @@ theorem hasSum_loopExitDensity {p_exit : ℝ≥0∞}
     rw [← ENNReal.top_mul hne, ← ENNReal.iSup_natCast, ENNReal.iSup_mul]
     exact iSup_le hN
 
-/-- Limiting exit distribution of the stopped Markov kernel from `x` under `μ_body`. -/
+/-- Limiting exit distribution of the stopped Markov kernel from `x` under `μ_body`; falls back to
+`PMF.pure x` when the limiting exit density does not satisfy `HasSum ... 1`. -/
 noncomputable def loopExit (cond : α → Prop) (μ_body : α → PMF α) (x : α) : PMF α :=
   open Classical in
   if h : HasSum (fun y => ⨆ K : ℕ,
@@ -283,6 +293,121 @@ theorem mem_support_loopExit {p_exit : ℝ≥0∞} (hp_pos : 0 < p_exit)
       (fun u hIu hcu _ => hinv u hIu hcu) K hx hx y hK.2 with ⟨hcy, _⟩ | ⟨_, hQy⟩
   · exact absurd hcy hK.1
   · exact ⟨⟨hK.1, hQy⟩, K, hK.2⟩
+
+/-- Finite-horizon Bellman upper bound for a geometric `while` loop: if `F 0 = 0`, each active step
+satisfies `F (n + 1) z ≤ C + ∑' u, μ_body z u * F n u`, and each exiting step satisfying `Q`
+satisfies `F (n + 1) z ≤ D + K_cont z`, then
+`F N x ≤ C / p_exit + D + ∑' y, loopExit cond μ_body x y * K_cont y`. -/
+theorem loopExit_bellman_le {F : ℕ → α → ℝ≥0∞} {K_cont : α → ℝ≥0∞} {C D p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit)
+    (hinv : ∀ z, I z → cond z → ∀ u ∈ (μ_body z).support, LoopStateInv cond I Q u)
+    (hp_exit : ∀ z, I z → cond z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond y})
+    {N : ℕ}
+    (hzero : ∀ z, F 0 z = 0)
+    (hstep : ∀ n < N, ∀ z, I z → cond z → F (n + 1) z ≤ C + ∑' u, μ_body z u * F n u)
+    (hexit : ∀ n < N, ∀ z, ¬cond z → Q z → F (n + 1) z ≤ D + K_cont z)
+    {x : α} (hx : LoopStateInv cond I Q x) :
+    F N x ≤ C / p_exit + D + ∑' y, loopExit cond μ_body x y * K_cont y := by
+  classical
+  set M := C / p_exit
+  have hmain : ∀ n ≤ N, ∀ z, LoopStateInv cond I Q z →
+      F n z ≤ (if cond z then M else 0) + D + ∑' y, loopExit cond μ_body z y * K_cont y := by
+    intro n
+    induction n with
+    | zero =>
+      intro _ z _
+      simp [hzero z]
+    | succ n ih =>
+      intro hn z hz
+      rcases hz with ⟨hcz, hIz⟩ | ⟨hcz, hQz⟩
+      · simp only [hcz, ↓reduceIte]
+        have hih : (∑' u, μ_body z u * F n u) ≤
+            (∑' u, μ_body z u * (if cond u then M else 0)) + D +
+              ∑' y, loopExit cond μ_body z y * K_cont y :=
+          (tsum_mul_mono_support (μ_body z) fun u hu =>
+            ih (Nat.le_of_succ_le hn) u (hinv z hIz hcz u hu)).trans_eq <| by
+            simp_rw [mul_add, tsum_add, tsum_mul_const,
+              loopExit_of_holds hp_pos hinv hp_exit hIz hcz, tsum_bind_mul]
+        have hdrift := loopStep_drift_bound (μ_body z) cond (C := C) hp_pos (hp_exit z hIz hcz)
+        calc F (n + 1) z
+            ≤ C + ∑' u, μ_body z u * F n u := hstep n hn z hIz hcz
+          _ ≤ (C + ∑' u, μ_body z u * (if cond u then M else 0)) + D +
+                ∑' y, loopExit cond μ_body z y * K_cont y :=
+              (add_le_add le_rfl hih).trans_eq (by ac_rfl)
+          _ ≤ M + D + ∑' y, loopExit cond μ_body z y * K_cont y :=
+              add_le_add (add_le_add hdrift le_rfl) le_rfl
+      · simp only [hcz, ↓reduceIte, zero_add, loopExit_of_not_holds hcz, tsum_pure_mul]
+        exact hexit n hn z hcz hQz
+  exact (hmain N le_rfl x hx).trans (add_le_add (add_le_add (by split_ifs <;> simp) le_rfl) le_rfl)
+
+/-- Continuation-weighted lower bound lifted across `loopExit`: if `H_loop` is superharmonic on
+active states and dominates `H_exit` on exiting states satisfying `Q`, then the `loopExit`-weighted
+expectation of `H_exit` is at most `H_loop x`. -/
+theorem tsum_loopExit_mul_le {H_loop H_exit : α → ℝ≥0∞} {p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit)
+    (hinv : ∀ z, I z → cond z → ∀ u ∈ (μ_body z).support, LoopStateInv cond I Q u)
+    (hp_exit : ∀ z, I z → cond z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond y})
+    (hstep : ∀ z, I z → cond z → (∑' u, μ_body z u * H_loop u) ≤ H_loop z)
+    (hexit : ∀ z, ¬cond z → Q z → H_exit z ≤ H_loop z)
+    {x : α} (hx : LoopStateInv cond I Q x) :
+    (∑' y, loopExit cond μ_body x y * H_exit y) ≤ H_loop x := by
+  have hiter_le : ∀ K z, LoopStateInv cond I Q z →
+      (∑' y, loopIter cond μ_body K z y * H_loop y) ≤ H_loop z := by
+    intro K
+    induction K with
+    | zero =>
+      intro z _
+      simp
+    | succ K ih =>
+      intro z hz
+      rcases hz with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
+      · rw [loopIter_succ, loopStep_of_holds hcz, tsum_bind_mul]
+        exact (tsum_mul_mono_support (μ_body z) fun u hu =>
+          ih u (hinv z hIz hcz u hu)).trans (hstep z hIz hcz)
+      · simp [loopIter_of_not_holds hcz]
+  simp_rw [loopExit_apply_of_hasSum (hasSum_loopExitDensity hp_pos hinv hp_exit hx),
+    ENNReal.iSup_mul]
+  rw [ENNReal.tsum_iSup_of_monotone fun y _ _ hK =>
+    mul_le_mul_left (loopIter_indicator_mono cond μ_body x y hK) (H_exit y)]
+  refine iSup_le fun K => (tsum_le_tsum fun y => ?_).trans (hiter_le K x hx)
+  dsimp only
+  by_cases hcy : ¬cond y
+  · by_cases hy : y ∈ (loopIter cond μ_body K x).support
+    · rcases loopIter_support_of_preserves hinv (fun u hIu hcu _ => hinv u hIu hcu) K hx hx y hy
+        with ⟨hc, _⟩ | ⟨_, hQy⟩
+      · exact absurd hc hcy
+      · rw [Set.indicator_of_mem hcy]
+        exact mul_le_mul_right (hexit y hcy hQy) _
+    · simp [Set.indicator_of_mem (show y ∈ {z | ¬cond z} from hcy),
+        (PMF.apply_eq_zero_iff _ _).mpr hy]
+  · simp [Set.indicator_of_notMem, hcy]
+
+/-- Strong-induction horizon safety propagation across a geometric `while` loop, threading exit
+predicate `E` on `(loopExit cond μ_body x).support` through active body steps. -/
+theorem loopExit_safe_within {P : ℕ → α → Prop} {E : α → Prop} {p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit)
+    (hinv : ∀ z, I z → cond z → ∀ u ∈ (μ_body z).support, LoopStateInv cond I Q u)
+    (hp_exit : ∀ z, I z → cond z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond y})
+    {N : ℕ}
+    (hstep : ∀ n ≤ N, ∀ z, I z → cond z →
+      (∀ m < n, ∀ u ∈ (μ_body z).support, P m u) → P n z)
+    (hexit : ∀ n ≤ N, ∀ z, ¬cond z → Q z → E z → P n z)
+    {x : α} (hx : LoopStateInv cond I Q x)
+    (hcont : ∀ y ∈ (loopExit cond μ_body x).support, E y) :
+    ∀ n ≤ N, P n x := by
+  have hmain : ∀ n ≤ N, ∀ z, LoopStateInv cond I Q z →
+      (∀ y ∈ (loopExit cond μ_body z).support, E y) → P n z := by
+    intro n
+    induction n using Nat.strong_induction_on with
+    | _ n ih =>
+      intro hn z hz hcz_cont
+      rcases hz with ⟨hcz, hIz⟩ | ⟨hcz, hQz⟩
+      · refine hstep n hn z hIz hcz fun m hm u hu =>
+          ih m hm (hm.le.trans hn) u (hinv z hIz hcz u hu) fun y hy => hcz_cont y ?_
+        rw [loopExit_of_holds hp_pos hinv hp_exit hIz hcz, PMF.mem_support_bind_iff]
+        exact ⟨u, hu, hy⟩
+      · exact hexit n hn z hcz hQz (hcz_cont z (by simp [loopExit_of_not_holds hcz]))
+  exact fun n hn => hmain n hn x hx hcont
 
 end
 

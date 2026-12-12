@@ -12,13 +12,13 @@ public import CslibFrontier.Computability.CellProbe.Randomized
 public import CslibFrontier.Computability.WordRAM.Subroutine
 public import CslibFrontier.Computability.WordRAM.Word
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Sort
@@ -1624,25 +1624,6 @@ private theorem halted_injective {r : ℕ} :
     Function.Injective fun vy : ℕ × Data r => RandCfg.halted vy.1 vy.2 :=
   fun ⟨_, _⟩ ⟨_, _⟩ h => by cases h; rfl
 
-private theorem tsum_haltedLim_eq_iSup {B : Basis} {r : ℕ} (w : ℕ) (p : Program B r) (x : Data r) :
-    (∑' vy : ℕ × Data r, haltedLim w p x vy) =
-      ⨆ K : ℕ, ∑' vy : ℕ × Data r, evalRand w p K ⟨0, x⟩ (.halted vy.1 vy.2) :=
-  ENNReal.tsum_iSup_of_monotone
-    (f := fun K (vy : ℕ × Data r) => evalRand w p K ⟨0, x⟩ (.halted vy.1 vy.2))
-    fun vy => evalRand_halted_mono w p ⟨0, x⟩ vy.1 vy.2
-
-/-- A weight function of total mass at most `1` that dominates a `PMF` pointwise equals it. -/
-private theorem eq_of_pmf_le {α : Type*} (μ : PMF α) {f : α → ℝ≥0∞} (hle : ∀ a, μ a ≤ f a)
-    (hf : ∑' a, f a ≤ 1) (a : α) : f a = μ a :=
-  le_antisymm (le_of_not_gt fun hlt =>
-    (ENNReal.tsum_lt_tsum μ.tsum_coe_ne_top hle hlt).not_ge (hf.trans_eq μ.tsum_coe.symm)) (hle a)
-
-theorem tsum_haltedLim_le_one {B : Basis} {r : ℕ} (w : ℕ) (p : Program B r) (x : Data r) :
-    (∑' vy : ℕ × Data r, haltedLim w p x vy) ≤ 1 := by
-  rw [tsum_haltedLim_eq_iSup]
-  exact iSup_le fun K => (tsum_comp_le_tsum_of_injective halted_injective _).trans_eq
-    (evalRand w p K ⟨0, x⟩).tsum_coe
-
 /-- Distributional execution contract for a flat `WordRAM.Program B r`: from `⟨0, x⟩`, `p` never
 faults, has expected instruction count at most `T`, and dominates `μ : PMF (ℕ × Data r)` at its
 supremum halting probabilities. Because `∑' vy, μ vy = 1` and `∑' vy, haltedLim w p x vy ≤ 1`,
@@ -1658,9 +1639,23 @@ namespace ExecProgramDist
 
 variable {B : Basis} {r w : ℕ} {p : Program B r} {x : Data r} {μ : PMF (ℕ × Data r)} {T : ℝ≥0∞}
 
+private theorem halted_tight (h : ExecProgramDist w p x μ T) :
+    (⨆ K : ℕ, (evalRand w p K ⟨0, x⟩).toOuterMeasure (RandCfg.haltedSet r)) = 1 ∧
+      ∀ vy : ℕ × Data r, haltedLim w p x vy = μ vy := by
+  simpa only [PMF.toOuterMeasure_apply_singleton, haltedLim] using
+    Probability.PMF.iSup_disjoint_fiber_eq μ
+      (fun K => evalRand w p K ⟨0, x⟩)
+      (fun vy : ℕ × Data r => {.halted vy.1 vy.2}) (RandCfg.haltedSet r)
+      (fun vy => by
+        simpa only [PMF.toOuterMeasure_apply_singleton] using
+          evalRand_halted_mono w p ⟨0, x⟩ vy.1 vy.2)
+      (fun vy => Set.singleton_subset_iff.mpr ⟨vy.1, vy.2, rfl⟩)
+      (fun _ _ hne => Set.disjoint_singleton.mpr (halted_injective.ne hne))
+      (fun vy => by simpa only [PMF.toOuterMeasure_apply_singleton, haltedLim] using h.2.2 vy)
+
 theorem haltedLim_eq (h : ExecProgramDist w p x μ T) (vy : ℕ × Data r) :
     haltedLim w p x vy = μ vy :=
-  eq_of_pmf_le μ h.2.2 (tsum_haltedLim_le_one w p x) vy
+  h.halted_tight.2 vy
 
 theorem evalRand_halted_le (h : ExecProgramDist w p x μ T) (K : ℕ) (vy : ℕ × Data r) :
     evalRand w p K ⟨0, x⟩ (.halted vy.1 vy.2) ≤ μ vy := by
@@ -1668,18 +1663,8 @@ theorem evalRand_halted_le (h : ExecProgramDist w p x μ T) (K : ℕ) (vy : ℕ 
   exact le_iSup (fun k => evalRand w p k ⟨0, x⟩ (.halted vy.1 vy.2)) K
 
 theorem almostSurelyHalts (h : ExecProgramDist w p x μ T) :
-    AlmostSurelyHalts w p ⟨0, x⟩ := by
-  refine ⟨h.2.1, le_antisymm
-    (iSup_le fun _ => Probability.PMF.toOuterMeasure_le_one _ _) ?_⟩
-  calc (1 : ℝ≥0∞) = ∑' vy : ℕ × Data r, haltedLim w p x vy := by
-        simp_rw [h.haltedLim_eq, μ.tsum_coe]
-    _ = _ := tsum_haltedLim_eq_iSup w p x
-    _ ≤ _ := iSup_mono fun K => ?_
-  rw [PMF.toOuterMeasure_apply]
-  refine (tsum_le_tsum fun vy : ℕ × Data r => ?_).trans
-    (tsum_comp_le_tsum_of_injective halted_injective
-      (Set.indicator (RandCfg.haltedSet r) (evalRand w p K ⟨0, x⟩)))
-  exact (Set.indicator_of_mem (s := RandCfg.haltedSet r) ⟨vy.1, vy.2, rfl⟩ _).ge
+    AlmostSurelyHalts w p ⟨0, x⟩ :=
+  ⟨h.2.1, h.halted_tight.1⟩
 
 end ExecProgramDist
 

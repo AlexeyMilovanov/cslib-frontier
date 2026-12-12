@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -541,33 +542,6 @@ structure ExecRProgramDist (w : ℕ) (p : RProgram B r) (out : Fin r) (x : RData
   halted_le : ∀ (adv : RAdv r) (y : RData r),
     μ y ≤ ⨆ t : ℕ, evalRandDemonic w adv p t ⟨0, x⟩ (.halted (y.regs out) y)
 
-/-- The halted part of the configuration law only grows with the clock. -/
-private theorem indicator_haltedSet_evalRandDemonic_mono (w : ℕ) (adv : RAdv r)
-    (p : RProgram B r) (s : RState r) (cfg : RCfg r) :
-    Monotone fun t => Set.indicator (RCfg.haltedSet r) (evalRandDemonic w adv p t s) cfg := by
-  intro t₁ t₂ ht
-  by_cases hmem : cfg ∈ RCfg.haltedSet r
-  · obtain ⟨v, d, rfl⟩ := hmem
-    simpa [Set.indicator_of_mem (RCfg.mem_haltedSet_iff.mpr ⟨v, d, rfl⟩)] using
-      evalRandDemonic_halted_mono w adv p s v d ht
-  · simp [Set.indicator_of_notMem hmem]
-
-/-- The sum of limiting halting probabilities over states is bounded by the total halted mass. -/
-private theorem tsum_iSup_halted_le (w : ℕ) (adv : RAdv r) (p : RProgram B r) (out : Fin r)
-    (x : RData r) :
-    (∑' y : RData r, ⨆ t : ℕ, evalRandDemonic w adv p t ⟨0, x⟩ (.halted (y.regs out) y)) ≤
-      ⨆ t : ℕ, (evalRandDemonic w adv p t ⟨0, x⟩).toOuterMeasure (RCfg.haltedSet r) := by
-  classical
-  let emb : RData r → RCfg r := fun y => .halted (y.regs out) y
-  have hemb : Function.Injective emb := fun _ _ h => by injection h
-  simp_rw [PMF.toOuterMeasure_apply,
-    ← ENNReal.tsum_iSup_of_monotone (indicator_haltedSet_evalRandDemonic_mono w adv p ⟨0, x⟩)]
-  have hmem : ∀ y : RData r, emb y ∈ RCfg.haltedSet r := fun y => ⟨y.regs out, y, rfl⟩
-  exact (tsum_congr fun y => iSup_congr fun t =>
-    (Set.indicator_of_mem (hmem y) _).symm).trans_le
-    (tsum_comp_le_tsum_of_injective hemb fun c =>
-      ⨆ t : ℕ, Set.indicator (RCfg.haltedSet r) (evalRandDemonic w adv p t ⟨0, x⟩) c)
-
 namespace ExecRProgramDist
 
 theorem mono {w L₁ L₂ : ℕ} {p : RProgram B r} {out : Fin r} {x : RData r}
@@ -576,29 +550,37 @@ theorem mono {w L₁ L₂ : ℕ} {p : RProgram B r} {out : Fin r} {x : RData r}
     ExecRProgramDist w p out x μ T₂ L₂ :=
   ⟨h.faultFree, h.peakFrontierLe.mono hL, h.expectedTime_le.trans hT, h.halted_le⟩
 
+private theorem halted_tight {w L_peak : ℕ} {p : RProgram B r} {out : Fin r}
+    {x : RData r} {μ : PMF (RData r)} {T : ℝ≥0∞}
+    (h : ExecRProgramDist w p out x μ T L_peak) (adv : RAdv r) :
+    (⨆ t : ℕ, (evalRandDemonic w adv p t ⟨0, x⟩).toOuterMeasure (RCfg.haltedSet r)) = 1 ∧
+      ∀ y : RData r,
+        (⨆ t : ℕ, evalRandDemonic w adv p t ⟨0, x⟩ (.halted (y.regs out) y)) = μ y := by
+  simpa only [PMF.toOuterMeasure_apply_singleton] using
+    Cslib.Probability.PMF.iSup_disjoint_fiber_eq μ
+      (fun t => evalRandDemonic w adv p t ⟨0, x⟩)
+      (fun y => {.halted (y.regs out) y}) (RCfg.haltedSet r)
+      (fun y => by
+        simpa only [PMF.toOuterMeasure_apply_singleton] using
+          evalRandDemonic_halted_mono w adv p ⟨0, x⟩ (y.regs out) y)
+      (fun y => Set.singleton_subset_iff.mpr ⟨y.regs out, y, rfl⟩)
+      (fun _ _ hne => Set.disjoint_singleton.mpr fun heq => hne (by injection heq))
+      (fun y => by simpa only [PMF.toOuterMeasure_apply_singleton] using h.halted_le adv y)
+
 /-- `ExecRProgramDist` implies `AlmostSurelyHaltsDemonic` and pins the exact limiting halting
 probability of every `y : RData r` to `μ y` under every adaptive adversary `adv : RAdv r`. -/
 theorem iSup_evalRandDemonic_halted_eq {w L_peak : ℕ} {p : RProgram B r} {out : Fin r}
     {x : RData r} {μ : PMF (RData r)} {T : ℝ≥0∞}
     (h : ExecRProgramDist w p out x μ T L_peak) (adv : RAdv r) (y₀ : RData r) :
-    (⨆ t : ℕ, evalRandDemonic w adv p t ⟨0, x⟩ (.halted (y₀.regs out) y₀)) = μ y₀ := by
-  let f : RData r → ℝ≥0∞ := fun y => ⨆ t, evalRandDemonic w adv p t ⟨0, x⟩ (.halted (y.regs out) y)
-  have hsub : ∑' y, (f y - μ y) = 0 := by
-    refine nonpos_iff_eq_zero.mp ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp ?_)
-    rw [← μ.tsum_coe, ← tsum_add, μ.tsum_coe, add_zero,
-      tsum_congr fun y => add_tsub_cancel_of_le (h.halted_le adv y)]
-    exact (tsum_iSup_halted_le w adv p out x).trans
-      (iSup_le fun _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-  exact le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hsub y₀)) (h.halted_le adv y₀)
+    (⨆ t : ℕ, evalRandDemonic w adv p t ⟨0, x⟩ (.halted (y₀.regs out) y₀)) = μ y₀ :=
+  (h.halted_tight adv).2 y₀
 
 /-- Every `ExecRProgramDist` halts almost surely under every adaptive adversary. -/
 theorem almostSurelyHaltsDemonic {w L_peak : ℕ} {p : RProgram B r} {out : Fin r}
     {x : RData r} {μ : PMF (RData r)} {T : ℝ≥0∞}
     (h : ExecRProgramDist w p out x μ T L_peak) :
     AlmostSurelyHaltsDemonic w p ⟨0, x⟩ :=
-  ⟨h.faultFree, fun adv => le_antisymm
-    (iSup_le fun _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-    (μ.tsum_coe ▸ (tsum_le_tsum (h.halted_le adv)).trans (tsum_iSup_halted_le w adv p out x))⟩
+  ⟨h.faultFree, fun adv => (h.halted_tight adv).1⟩
 
 end ExecRProgramDist
 

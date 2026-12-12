@@ -628,25 +628,13 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
   | mono {c : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {P Q : RData r → Prop} :
       RDemonicExec w L_peak c x T₁ P → T₁ ≤ T₂ → (∀ y, P y → Q y) → RDemonicExec w L_peak c x T₂ Q
 
-/-- Every `evalResizable` step leaves the hardware word frontier unchanged. -/
-theorem evalResizable_frontier_eq {w : ℕ} {o : Op B r} {x y : RData r}
-    (he : evalResizable w o x = some y) : y.frontier = x.frontier := by
-  cases o with
-  | const _ _ => exact (put_eq_some_iff.mp he).2 ▸ rfl
-  | copy _ _ => exact (Option.some.inj he).symm ▸ rfl
-  | alu _ _ _ =>
-    obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp he
-    exact (put_eq_some_iff.mp hput).2 ▸ rfl
-  | load _ _ | store _ _ =>
-    exact (Option.some.inj (Option.ite_none_right_eq_some.mp he).2).symm ▸ rfl
-
 /-- Every `RDemonicExec w L_peak c x n P` witnesses at least one reachable post-state `y`
 satisfying `P y` and `y.frontier ≤ L_peak`. -/
 theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} {x : RData r}
     {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) :
     ∃ y, P y ∧ y.frontier ≤ L_peak := by
   induction h with
-  | op hL he hp => exact ⟨_, hp, (evalResizable_frontier_eq he).trans_le hL⟩
+  | op hL he hp => exact ⟨_, hp, (evalResizable_eq_some he).2.2.trans_le hL⟩
   | @grow dst x P hL _ hp =>
     exact ⟨_, hp (fun a => if a < x.frontier then x.mem a else 0)
       ⟨fun _ ha => by simp [ha], fun _ hlo _ => by simp [Nat.not_lt.mpr hlo, fits_zero],
@@ -666,7 +654,7 @@ theorem RDemonicExec.post_frontier_le {w L_peak T : ℕ} {c : RCode B r} {x : RD
     RDemonicExec w L_peak c x T fun y => P y ∧ y.frontier ≤ L_peak := by
   induction h with
   | skip hL hp => exact .skip hL ⟨hp, hL⟩
-  | op hL he hp => exact .op hL he ⟨hp, (evalResizable_frontier_eq he).le.trans hL⟩
+  | op hL he hp => exact .op hL he ⟨hp, (evalResizable_eq_some he).2.2.le.trans hL⟩
   | grow hL hf hp => exact .grow hL hf fun m hm => ⟨hp m hm, hL⟩
   | shrink hL hk hp => exact .shrink hL hk ⟨hp, (Nat.sub_le _ _).trans hL⟩
   | rand hL hf hp => exact .rand hL hf fun v hv => ⟨hp v hv, hL⟩

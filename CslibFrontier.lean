@@ -579,6 +579,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Narrow
 public import CslibFrontier.Computability.Languages.GrammarSystems.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduleCount
+public import CslibFrontier.Probability.PMF.UniformLoopExit
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TailLine
 public import CslibFrontier.GameTheory.Market.UniformFisher
 public import CslibFrontier.Foundations.Probability.InvarianceSums
@@ -9960,7 +9961,6 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Defs
 public import CslibFrontier.Probability.Chernoff
-public import CslibFrontier.Computability.WordRAM.Randomized.UniformLoopExit
 public import CslibFrontier.Foundations.LinearAlgebra.Rank
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
 public import CslibFrontier.Computability.WordRAM.Multiword.Shift

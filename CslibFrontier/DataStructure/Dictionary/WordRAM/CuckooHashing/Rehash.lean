@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Evict
-import CslibFrontier.Computability.WordRAM.Randomized.UniformLoopExit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.UniformLoopExit
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -64,7 +64,6 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.CuckooHashing
 
 open Cslib.DataStructure.Dictionary.CuckooHashing
 open Cslib.WordRAM
-open Cslib.WordRAM.Randomized
 open Cslib.Probability
 open Cslib.Probability.PMF
 open scoped ENNReal
