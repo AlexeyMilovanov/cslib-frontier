@@ -34,6 +34,7 @@ point, is between `1` and `n` at a unit tensor of size `n ≥ 1`. The *wire expo
 ## Main results
 
 * `Cslib.PartyTensor.unit_le_unit`, `Cslib.PartyTensor.antisymmRel_unit_mul`,
+  `Cslib.PartyTensor.push_unit_le_unit`,
   `Cslib.PartyTensor.antisymmRel_push_unit_congr`: unit tensors.
 * `Cslib.PartyTensor.antisymmRel_wire_comm`, `Cslib.PartyTensor.antisymmRel_wire_mul`,
   `Cslib.PartyTensor.wire_self_le_one`, `Cslib.PartyTensor.wire_le_mul_wire`,
@@ -100,40 +101,33 @@ theorem antisymmRel_unit_one : AntisymmRel (· ≤ ·) (unit K J 1) 1 :=
   antisymmRel_of_equiv (fun _ => show Fin 1 ≃ Unit from Equiv.ofUnique _ _) fun x => by
     exact unit_entry_of fun i j => Subsingleton.elim (α := Fin 1) _ _
 
+/-- Pushing the legs of a unit tensor along any map from a nonempty set of parties
+gives a restriction of the unit tensor of the same size. At each target party, multiply
+the factors indexed by its fiber. An empty fiber contributes one. -/
+theorem push_unit_le_unit [Nonempty J] (π : J → I) (r : ℕ) :
+    push π (unit K J r) ≤ unit K I r := by
+  have : Nonempty I := ⟨π (Classical.arbitrary J)⟩
+  obtain ⟨u, hu⟩ := le_unit_iff.mp (le_refl (unit K J r))
+  refine le_unit_iff.mpr ⟨fun k q a => ∏ j : {j : J // π j = q}, u k j.val (a j), fun x => ?_⟩
+  rw [push_entry, hu]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  conv_lhs => rw [← (Equiv.sigmaFiberEquiv π).prod_comp, Fintype.prod_sigma]
+  refine Fintype.prod_congr _ _ fun q => Fintype.prod_congr _ _ fun ⟨j, hj⟩ => ?_
+  subst hj
+  rfl
+
 /-- Several legs of a unit tensor at one party are as good as one leg. -/
 theorem antisymmRel_push_unit {L : Type} [Fintype L] [DecidableEq L] (ρ : L → J)
     (hρ : ρ.Surjective) (n : ℕ) : AntisymmRel (· ≤ ·) (push ρ (unit K L n)) (unit K J n) := by
   classical
   constructor
-  · let w : ∀ q, ({l : L // ρ l = q} → Fin n) → K := fun q a =>
-      if ∀ l l', a l = a l' then 1 else 0
-    refine le_of_map w (fun q a => a ⟨(hρ q).choose, (hρ q).choose_spec⟩) fun x => ?_
-    change ∀ q, {l : L // ρ l = q} → Fin n at x
-    change (unit K L n).entry (fun l => x (ρ l) ⟨l, rfl⟩) =
-      (∏ q, w q (x q)) *
-        (unit K J n).entry fun q => x q ⟨(hρ q).choose, (hρ q).choose_spec⟩
-    have cast : ∀ l q (h' : ρ l = q), x (ρ l) ⟨l, rfl⟩ = x q ⟨l, h'⟩ := by rintro l _ rfl; rfl
-    by_cases h : ∀ l l', x (ρ l) ⟨l, rfl⟩ = x (ρ l') ⟨l', rfl⟩
-    · rw [unit_entry_of h, unit_entry_of, Finset.prod_eq_one, _root_.mul_one]
-      · rintro q -
-        refine ite_eq_left (show ∀ l l', x q l = x q l' from fun l l' => ?_)
-        rw [← cast l.val q l.property, ← cast l'.val q l'.property]
-        exact h _ _
-      · intro q q'
-        rw [← cast _ _ (hρ q).choose_spec, ← cast _ _ (hρ q').choose_spec]
-        exact h _ _
-    · rw [unit_entry_of_not h]
-      by_cases h1 : ∀ q l l', x q l = x q l'
-      · rw [unit_entry_of_not, mul_zero]
-        intro h2
-        refine h fun i j => ?_
-        rw [h1 (ρ i) ⟨i, rfl⟩ ⟨_, (hρ (ρ i)).choose_spec⟩,
-          h1 (ρ j) ⟨j, rfl⟩ ⟨_, (hρ (ρ j)).choose_spec⟩]
-        exact h2 _ _
-      · push Not at h1
-        obtain ⟨q, l, l', hq⟩ := h1
-        rw [Finset.prod_eq_zero (Finset.mem_univ q), zero_mul]
-        exact ite_eq_right (show ¬ ∀ l l', x q l = x q l' from fun h => hq (h l l'))
+  · rcases isEmpty_or_nonempty L with hL | hL
+    · have : IsEmpty J := ⟨fun q => isEmptyElim (hρ q).choose⟩
+      refine le_of_entry_eq (fun q _ => isEmptyElim q) fun x => ?_
+      exact unit_entry_congr (x := fun l : L => x (ρ l) ⟨l, rfl⟩)
+        (y := fun q : J => (isEmptyElim q : Fin n))
+        ⟨fun _ i => isEmptyElim i, fun _ i => isEmptyElim i⟩
+    · exact push_unit_le_unit ρ n
   · refine le_of_entry_eq (fun q a _ => a) fun x => ?_
     refine unit_entry_congr (x := x) (y := fun l => x (ρ l)) ⟨fun h i j => h _ _, fun h i j => ?_⟩
     obtain ⟨i, rfl⟩ := hρ i
