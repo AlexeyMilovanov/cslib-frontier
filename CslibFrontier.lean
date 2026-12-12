@@ -8126,6 +8126,7 @@ public import CslibFrontier.Probability.KLocality.Exposure
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Basic
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
+public import CslibFrontier.Computability.WordRAM.RepeatEach
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
