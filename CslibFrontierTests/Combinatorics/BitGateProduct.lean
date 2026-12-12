@@ -85,4 +85,11 @@ private example :
     flip = [2, 3, 0, 1] ∧ table = [1, 0, 3, 2] ∧ bitGateLoopingColor table 1 3 = true ∧
       bitGateLoopingColor table 3 1 = false := by decide
 
+/-- The higher-bit split of a three-cycle has different input and output gates. The middle
+table swaps the last two indices, preserving the higher bit for all four words. -/
+private example :
+    let split := bitGateSplitTables [1, 2, 0, 3] 1
+    split.before = [2, 3, 0, 1] ∧ split.middle = [0, 1, 3, 2] ∧ split.after = [0, 3, 2, 1] :=
+  by decide
+
 end CslibFrontierTests.Combinatorics.BitGateProduct

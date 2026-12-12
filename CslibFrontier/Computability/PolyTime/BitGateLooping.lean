@@ -12,7 +12,9 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.PermutationTable
@@ -29,7 +31,8 @@ composite from the permutation and flip tables, using a list search for the inve
 Two successive flips stay in one color class. Bounded orbit scans choose the least indexed
 member of the two classes. A word's color records whether its class contains that member.
 
-This is the coloring step of a switch constructor for #8457.
+`bitGateSplitTables` uses the coloring to tabulate the input and output gates and their
+middle permutation. This is the single-target step of a switch constructor for #8457.
 
 ## Main results
 
@@ -40,6 +43,8 @@ This is the coloring step of a switch constructor for #8457.
 * `Cslib.bitGateLoopingColor_ne`: the computed colors differ across both matchings.
 * `Cslib.computableInPolyTime_bitGateLoopingColor`: the bounded table scans take native
   polynomial time in the binary entries and query indices, including malformed inputs.
+* `Cslib.bitGateSplitTables_spec`: the three tables implement the looping split.
+* `Cslib.computableInPolyTime_bitGateSplitTables`: native construction of the three tables.
 
 ## References
 
@@ -109,6 +114,22 @@ default to zero and the inverse search returns the permutation table length on a
 @[expose] def bitGateLoopingTable (perm flip : List ℕ) : List ℕ :=
   (List.range perm.length).map fun j => perm.idxOf (flip.getD (perm.getD (flip.getD j 0) 0) 0)
 
+private theorem idxOf_eq_index_symm {α : Type*} {N : ℕ} (π : Equiv.Perm α)
+    (idx : α ≃ Fin N) (perm : List ℕ) (hlen : perm.length = N)
+    (hperm : ∀ w, perm.getD (idx w).val 0 = (idx (π w)).val) (w : α) :
+    perm.idxOf (idx w).val = (idx (π.symm w)).val := by
+  let word : Fin perm.length ≃ α := (finCongr hlen).trans idx.symm
+  have hget (j : Fin perm.length) : perm[j.val] = (idx (π (word j))).val := by
+    have hindex : (idx (word j)).val = j.val := by
+      simp [word]
+    simpa only [hindex, List.getD_eq_getElem _ _ j.isLt] using hperm (word j)
+  have hnodup : perm.Nodup := List.nodup_iff_injective_getElem.mpr fun j k h =>
+    word.injective (π.injective (idx.injective (Fin.ext ((hget j).symm.trans (h.trans (hget k))))))
+  have hj : (idx (π.symm w)).val < perm.length := hlen.symm ▸ (idx (π.symm w)).isLt
+  have he := hperm (π.symm w)
+  rw [π.apply_symm_apply, List.getD_eq_getElem _ _ hj] at he
+  rw [← he, hnodup.idxOf_getElem _ hj]
+
 /-- If the supplied tables implement the indexed permutation and target-bit flip, the generated
 table implements the flip followed by the pulled-back flip. Its length is the number of words. -/
 theorem bitGateLoopingTable_spec {n N : ℕ} (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
@@ -118,22 +139,11 @@ theorem bitGateLoopingTable_spec {n N : ℕ} (π : Equiv.Perm (Fin n → ZMod 2)
     (bitGateLoopingTable perm flip).length = N ∧
       ∀ w, (bitGateLoopingTable perm flip).getD (idx w).val 0 =
         (idx (π.symm (flipBit i (π (flipBit i w))))).val := by
-  let word : Fin perm.length ≃ (Fin n → ZMod 2) := (finCongr hlen).trans idx.symm
-  have hget (j : Fin perm.length) : perm[j.val] = (idx (π (word j))).val := by
-    have hindex : (idx (word j)).val = j.val := by
-      simp [word]
-    simpa only [hindex, List.getD_eq_getElem _ _ j.isLt] using hperm (word j)
-  have hnodup : perm.Nodup := List.nodup_iff_injective_getElem.mpr fun j k h =>
-    word.injective (π.injective (idx.injective (Fin.ext ((hget j).symm.trans (h.trans (hget k))))))
-  have hinv (w) : perm.idxOf (idx w).val = (idx (π.symm w)).val := by
-    have hj : (idx (π.symm w)).val < perm.length := hlen.symm ▸ (idx (π.symm w)).isLt
-    have he := hperm (π.symm w)
-    rw [π.apply_symm_apply, List.getD_eq_getElem _ _ hj] at he
-    rw [← he, hnodup.idxOf_getElem _ hj]
   unfold bitGateLoopingTable
   refine ⟨by simpa using hlen, fun w => ?_⟩
   rw [List.getD_eq_getElem _ _ (by simp [hlen])]
-  simp only [List.getElem_map, List.getElem_range, hflip, hperm, hinv]
+  simp only [List.getElem_map, List.getElem_range, hflip, hperm,
+    idxOf_eq_index_symm π idx perm hlen hperm]
 
 /-- Building the even-step table is native polynomial-time in the two framed lists of binary
 entries. The map's clock is the permutation table's length, including on malformed tables. -/
@@ -260,5 +270,169 @@ theorem computableInPolyTime_bitGateLoopingColor :
   exact orbitBool_polyTime (by polytime) (by polytime) (by polytime)
     ((ComputableInPolyTime.findWithInput (test := query) hlist hquery).optionGetDWithInput
       (ComputableInPolyTime.const 0))
+
+/-- The three tables in application order for a single-target gate split. -/
+structure BitGateSplitTables where
+  /-- The single-target gate before the middle permutation. -/
+  before : List ℕ
+  /-- The permutation that preserves the target bit. -/
+  middle : List ℕ
+  /-- The single-target gate after the middle permutation. -/
+  after : List ℕ
+
+/-- Three lists of binary word indices, in application order, with the first two lists framed. -/
+enc_structure encBitGateSplitTables : BitGateSplitTables where
+  before : (encList encNat),
+  middle : (encList encNat),
+  after : (encList encNat)
+
+/-- Construct the single-target split tables from a permutation table and a target bit index.
+Each outer gate sets the target bit to the looping color, using the preimage for the output
+gate. The middle table composes the input gate, the permutation, and the output gate. -/
+@[expose] def bitGateSplitTables (perm : List ℕ) (target : ℕ) : BitGateSplitTables :=
+  let flip := bitGateFlipTable perm.length target
+  let orbit := bitGateLoopingTable perm flip
+  let before := (List.range perm.length).map fun j => row flip orbit target j j
+  let after := (List.range perm.length).map fun j =>
+    row flip orbit target j (perm.idxOf j)
+  ⟨before, before.map (fun j => after.getD (perm.getD j 0) 0), after⟩
+where
+  /-- Set the target bit of `word` to the color of `origin`, using the precomputed tables. -/
+  row (flip orbit : List ℕ) (target word origin : ℕ) : ℕ :=
+    if word.testBit target = bitGateLoopingColor orbit origin (flip.getD origin 0) then word
+    else flip.getD word 0
+
+private theorem bitGateSplitRow_polyTime {α : Type} {enc : α ↪ List Bool}
+    {flip orbit : α → List ℕ} {target word origin : α → ℕ}
+    (hf : ComputableInPolyTime flip enc (encList encNat))
+    (ho : ComputableInPolyTime orbit enc (encList encNat))
+    (ht : ComputableInPolyTime target enc encUnary)
+    (hw : ComputableInPolyTime word enc encNat)
+    (hj : ComputableInPolyTime origin enc encNat) :
+    ComputableInPolyTime
+      (fun x => bitGateSplitTables.row (flip x) (orbit x) (target x) (word x) (origin x))
+      enc encNat := by
+  have hc : ComputableInPolyTime
+      (fun x => bitGateLoopingColor (orbit x) (origin x) ((flip x).getD (origin x) 0))
+      enc encBool := computableInPolyTime_bitGateLoopingColor.comp
+    (ho.prod (hj.prod (ComputableInPolyTime.listGetD_binary 0 hf hj)))
+  have hnext := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hf hw
+  polytime [bitGateSplitTables.row]
+
+/-- Valid input tables produce two single-target gates and a middle permutation that keeps
+the target bit and each bit kept by the input permutation. All three tables have the input
+length and represent these maps at every little-endian word index. -/
+theorem bitGateSplitTables_spec {n : ℕ} (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
+    (perm : List ℕ) (hlen : perm.length = 2 ^ n) :
+    let idx := (Equiv.piCongrRight fun _ : Fin n => BitString.bitEquiv.toEquiv).trans
+      (BitString.equivFin n)
+    (∀ w, perm.getD (idx w).val 0 = (idx (π w)).val) →
+      ∃ A B C : (Fin n → ZMod 2) → Fin n → ZMod 2,
+        IsBitGate i A ∧ IsBitGate i C ∧ Function.Bijective B ∧ (∀ w, B w i = w i) ∧
+        (∀ j, (∀ w, π w j = w j) → ∀ w, B w j = w j) ∧ (∀ w, π w = A (B (C w))) ∧
+        let tables := bitGateSplitTables perm i.val
+        tables.before.length = perm.length ∧ tables.middle.length = perm.length ∧
+          tables.after.length = perm.length ∧
+          ∀ w, tables.before.getD (idx w).val 0 = (idx (C w)).val ∧
+            tables.middle.getD (idx w).val 0 = (idx (B w)).val ∧
+            tables.after.getD (idx w).val 0 = (idx (A w)).val := by
+  intro idx hperm
+  let flip := bitGateFlipTable perm.length i.val
+  let orbit := bitGateLoopingTable perm flip
+  have hbound (w) : (idx w).val < perm.length := hlen.symm ▸ (idx w).isLt
+  have hflip (w) : flip.getD (idx w).val 0 = (idx (flipBit i w)).val :=
+    (bitGateFlipTable_spec i perm.length).2 w (hbound w)
+  have horbit := bitGateLoopingTable_spec π i idx perm flip hlen hperm hflip
+  have hcolor := bitGateLoopingColor_ne π i idx orbit horbit.1 horbit.2
+  let c w := BitString.bitEquiv.symm (bitGateLoopingColor orbit (idx w).val (idx (flipBit i w)).val)
+  let C := bitGate i (fun w => w i + c w)
+  let A := bitGate i (fun w => w i + c (π.symm w))
+  let B := fun w => A (π (C w))
+  have hrow (w origin) : bitGateSplitTables.row flip orbit i.val (idx w).val (idx origin).val =
+      (idx (Function.update w i (c origin))).val := by
+    have hbit := BitString.testBit_equivFin (fun j => BitString.bitEquiv (w j)) i
+    have hc : BitString.bitEquiv (c origin) =
+        bitGateLoopingColor orbit (idx origin).val (idx (flipBit i origin)).val :=
+      BitString.bitEquiv.apply_symm_apply _
+    unfold bitGateSplitTables.row
+    rw [show (idx w).val.testBit i.val = BitString.bitEquiv (w i) from hbit, hflip origin, ← hc]
+    by_cases he : c origin = w i
+    · simp [he, Function.update_eq_self]
+    · have hne : BitString.bitEquiv (w i) ≠ BitString.bitEquiv (c origin) :=
+        fun h => he (BitString.bitEquiv.injective h.symm)
+      rw [ite_eq_right hne, hflip, ZMod.eq_add_one_of_ne he]
+      rfl
+  let before := (List.range perm.length).map fun j => bitGateSplitTables.row flip orbit i.val j j
+  let after := (List.range perm.length).map fun j =>
+    bitGateSplitTables.row flip orbit i.val j (perm.idxOf j)
+  have hbefore (w) : before.getD (idx w).val 0 = (idx (C w)).val := by
+    dsimp only [before]
+    rw [List.getD_eq_getElem _ _ (by simpa using hbound w)]
+    simp only [List.getElem_map, List.getElem_range, hrow, C, bitGate_eq_update_self_add]
+  have hafter (w) : after.getD (idx w).val 0 = (idx (A w)).val := by
+    dsimp only [after]
+    rw [List.getD_eq_getElem _ _ (by simpa using hbound w)]
+    simp only [List.getElem_map, List.getElem_range, idxOf_eq_index_symm π idx perm hlen hperm,
+      hrow, A, bitGate_eq_update_self_add]
+  have hsplit := bitGate_split_of_looping_coloring π i c
+    (fun w he => hcolor.1 w (BitString.bitEquiv.symm.injective he))
+    (fun w he => hcolor.2 w (BitString.bitEquiv.symm.injective he))
+  obtain ⟨hA, hC, hB, hkeep, hkept, hcompose⟩ := hsplit
+  refine ⟨A, B, C, hA, hC, hB, hkeep, hkept, hcompose, by simp [bitGateSplitTables],
+    by simp [bitGateSplitTables], by simp [bitGateSplitTables],
+    fun w => ⟨hbefore w, ?_, hafter w⟩⟩
+  change (before.map fun j => after.getD (perm.getD j 0) 0).getD (idx w).val 0 = (idx (B w)).val
+  have hw : (idx w).val < before.length := by simpa [before] using hbound w
+  rw [List.getD_eq_getElem _ _ (by simpa using hw), List.getElem_map,
+    ← List.getD_eq_getElem _ 0 hw, hbefore, hperm, hafter]
+
+/-- The split constructor runs in native polynomial time in the framed list of binary entries
+and the unary target. Row traversals capture the flip and orbit tables, and the middle
+traversal captures the two outer tables. -/
+theorem computableInPolyTime_bitGateSplitTables :
+    ComputableInPolyTime (fun p : List ℕ × ℕ => bitGateSplitTables p.1 p.2)
+      (encProd (encList encNat) encUnary) encBitGateSplitTables := by
+  open ComputableInPolyTime in
+  let encWords := encList encNat
+  let encInput := encProd encWords encUnary
+  let encContext := encProd encInput (encProd encWords encWords)
+  let encRow := encProd encContext encNat
+  have hflip := computableInPolyTime_bitGateFlipTable.comp (encIn := encInput)
+    (g := fun p : List ℕ × ℕ => (p.1.length, p.2)) (by polytime [encInput, encWords])
+  have hperm : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1) encInput encWords :=
+    fst encWords encUnary
+  have hinput := fst encInput encWords
+  have hflipTable := snd encInput encWords
+  have horbit := computableInPolyTime_bitGateLoopingTable.comp ((hperm.comp hinput).prod hflipTable)
+  have hcontext :=
+    (hinput.prod (hflipTable.prod horbit)).comp ((id' (encIn := encInput)).prod hflip)
+  have hindices : ComputableInPolyTime (fun p => List.range p.1.1.length)
+      encContext encWords := range_binary.comp (by polytime [encContext, encInput, encWords])
+  have hf : ComputableInPolyTime (fun p => p.1.2.1) encRow encWords :=
+    by polytime [encRow, encContext, encInput, encWords]
+  have ho : ComputableInPolyTime (fun p => p.1.2.2) encRow encWords :=
+    by polytime [encRow, encContext, encInput, encWords]
+  have ht : ComputableInPolyTime (fun p => p.1.1.2) encRow encUnary :=
+    by polytime [encRow, encContext, encInput, encWords]
+  have hj := snd encContext encNat
+  have hinv : ComputableInPolyTime (fun p => p.1.1.1.idxOf p.2) encRow encNat :=
+    unary_to_binary.comp (idxOfWithInput (by polytime [encRow, encContext, encInput, encWords]) hj)
+  have hbefore := mapWithInput (f := fun p j => bitGateSplitTables.row p.2.1 p.2.2 p.1.2 j j)
+    hindices (bitGateSplitRow_polyTime hf ho ht hj hj)
+  have hafter := mapWithInput
+    (f := fun p j => bitGateSplitTables.row p.2.1 p.2.2 p.1.2 j (p.1.1.idxOf j))
+    hindices (bitGateSplitRow_polyTime hf ho ht hj hinv)
+  let encTables := encProd encWords (encProd encWords encWords)
+  have htables := snd encWords (encProd encWords encWords)
+  have hrowTables := fst encTables encNat
+  have hmiddle : ComputableInPolyTime (fun p => p.2.1.map fun j => p.2.2.getD (p.1.getD j 0) 0)
+      encTables encWords :=
+    mapWithInput (f := fun p j => p.2.2.getD (p.1.getD j 0) 0) htables.fst'
+      (listGetD_binary 0 (htables.snd'.comp hrowTables)
+        (listGetD_binary 0 ((fst encWords (encProd encWords encWords)).comp hrowTables)
+          (snd encTables encNat)))
+  have hpack := encBitGateSplitTables_mk_polyTime htables.fst' hmiddle htables.snd'
+  exact (hpack.comp ((hperm.comp (fst encInput (encProd encWords encWords))).prod
+    (hbefore.prod hafter))).comp hcontext
 
 end Cslib

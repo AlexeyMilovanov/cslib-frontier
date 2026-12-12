@@ -15,6 +15,7 @@ import Mathlib.Tactic.FinCases
 # Case analysis for `ZMod 2`
 
 Elementary case splits on `ZMod 2`: `ZMod.eq_zero_or_one`, `ZMod.eq_one_of_ne_zero`,
+`ZMod.eq_add_one_of_ne`,
 `Cslib.ForMathlib.ZMod.ne_zero_iff_eq_one`, and `ZMod.ne_one_iff_eq_zero`.
 -/
 
@@ -31,6 +32,11 @@ theorem eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
 /-- Any nonzero element of `ZMod 2` equals `1`. -/
 theorem eq_one_of_ne_zero {a : ZMod 2} (h : a ≠ 0) : a = 1 :=
   (eq_zero_or_one a).resolve_left h
+
+/-- Two different elements of `ZMod 2` differ by `1`. -/
+theorem eq_add_one_of_ne {x y : ZMod 2} (h : x ≠ y) : x = y + 1 := by
+  revert x y
+  decide
 
 end ZMod
 

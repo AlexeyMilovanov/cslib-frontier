@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Tactic.LinearCombination
 
@@ -45,6 +44,7 @@ the wrapped de Bruijn graph, and routing every permutation remain open under #84
 
 * `Cslib.bitGate_bitGate`: a gate whose control ignores its target bit is an involution.
 * `Cslib.exists_looping_coloring`: the looping two-coloring, from Hall's theorem.
+* `Cslib.bitGate_split_of_looping_coloring`: the split obtained from a specified coloring.
 * `Cslib.exists_bitGate_split`: every permutation of words is a gate on bit `i`, then a bijection
   that keeps bit `i` and every bit the permutation keeps, then a gate on bit `i`.
 
@@ -78,11 +78,6 @@ def bitGate (i : Fin n) (h : (Fin n → ZMod 2) → ZMod 2) (w : Fin n → ZMod 
 /-- `G` is the single-target gate on bit `i` of a control that ignores bit `i`. -/
 def IsBitGate (i : Fin n) (G : (Fin n → ZMod 2) → Fin n → ZMod 2) : Prop :=
   ∃ h : (Fin n → ZMod 2) → ZMod 2, (∀ w, h (flipBit i w) = h w) ∧ G = bitGate i h
-
-/-- Two different elements of `ZMod 2` differ by `1`. -/
-private theorem zmod_two_eq_add_one_of_ne {x y : ZMod 2} (h : x ≠ y) : x = y + 1 := by
-  revert x y
-  decide
 
 @[simp]
 theorem flipBit_apply_self (i : Fin n) (w : Fin n → ZMod 2) : flipBit i w i = w i + 1 :=
@@ -145,7 +140,7 @@ private theorem eq_or_eq_flipBit_of_pairBase_eq {i : Fin n} {u v : Fin n → ZMo
   · left
     rw [hu, h, update_pairBase, hi, Function.update_eq_self]
   · right
-    rw [hu, h, update_pairBase, zmod_two_eq_add_one_of_ne hi]
+    rw [hu, h, update_pairBase, ZMod.eq_add_one_of_ne hi]
     rfl
 
 /-- The pair names are the words with bit `i` equal to `0`. -/
@@ -248,28 +243,36 @@ theorem exists_looping_coloring (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
       · rw [← π.injective (h.trans hπv.symm), hmc, hw]
         exact zero_ne_one
 
-/-- A gate whose control is the target bit plus `k` sets the target bit to `k`. -/
+/-- A gate whose control is the target bit plus `k` replaces that bit with `k w`. -/
+theorem bitGate_eq_update_self_add (i : Fin n) (k : (Fin n → ZMod 2) → ZMod 2)
+    (w : Fin n → ZMod 2) :
+    bitGate i (fun v => v i + k v) w = Function.update w i (k w) := by
+  simp only [bitGate, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+
+/-- The target bit of the gate with control `v i + k v` is `k w`. -/
 theorem bitGate_apply_self_add (i : Fin n) (k : (Fin n → ZMod 2) → ZMod 2)
     (w : Fin n → ZMod 2) : bitGate i (fun v => v i + k v) w i = k w := by
-  rw [bitGate_apply_self, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+  rw [bitGate_eq_update_self_add, Function.update_self]
 
-/-- **The looping split** ([Benes1964]; [DeVosVanRentergem2008]). Every permutation `π` of words
-is a gate on bit `i`, then a bijection that keeps bit `i`, then a gate on bit `i`. The middle
-bijection also keeps every bit that `π` keeps. -/
-theorem exists_bitGate_split (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n) :
-    ∃ A B C : (Fin n → ZMod 2) → Fin n → ZMod 2, IsBitGate i A ∧ IsBitGate i C ∧
+/-- The gates obtained from a supplied looping coloring give the single-target split. The
+middle bijection keeps the target bit and every bit kept by `π`. -/
+theorem bitGate_split_of_looping_coloring (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
+    (c : (Fin n → ZMod 2) → ZMod 2) (hin : ∀ w, c (flipBit i w) ≠ c w)
+    (hout : ∀ w, c (π.symm (flipBit i (π w))) ≠ c w) :
+    let C := bitGate i (fun w => w i + c w)
+    let A := bitGate i (fun y => y i + c (π.symm y))
+    let B := fun w => A (π (C w))
+    IsBitGate i A ∧ IsBitGate i C ∧
       Function.Bijective B ∧ (∀ w, B w i = w i) ∧
       (∀ j, (∀ w, π w j = w j) → ∀ w, B w j = w j) ∧ ∀ w, π w = A (B (C w)) := by
-  obtain ⟨c, hin, hout⟩ := exists_looping_coloring π i
-  -- Controls of the two gates.
   let hC : (Fin n → ZMod 2) → ZMod 2 := fun w => w i + c w
   let hA : (Fin n → ZMod 2) → ZMod 2 := fun y => y i + c (π.symm y)
   have hCinv : ∀ w, hC (flipBit i w) = hC w := fun w => by
-    have h := zmod_two_eq_add_one_of_ne (hin w)
+    have h := ZMod.eq_add_one_of_ne (hin w)
     simp only [hC, flipBit_apply_self, h]
     linear_combination CharTwo.add_self_eq_zero (1 : ZMod 2)
   have hAinv : ∀ y, hA (flipBit i y) = hA y := fun y => by
-    have h := zmod_two_eq_add_one_of_ne (Equiv.apply_symm_apply π y ▸ hout (π.symm y))
+    have h := ZMod.eq_add_one_of_ne (Equiv.apply_symm_apply π y ▸ hout (π.symm y))
     simp only [hA, flipBit_apply_self, h]
     linear_combination CharTwo.add_self_eq_zero (1 : ZMod 2)
   let A := bitGate i hA
@@ -283,7 +286,10 @@ theorem exists_bitGate_split (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n) :
     simp only [B, hAi, Equiv.symm_apply_apply]
     conv_rhs => rw [← hCC w]
     rw [hCi]
-  refine ⟨A, B, C, ⟨hA, hAinv, rfl⟩, ⟨hC, hCinv, rfl⟩, ?_, hBi, ?_, ?_⟩
+  change IsBitGate i A ∧ IsBitGate i C ∧
+    Function.Bijective B ∧ (∀ w, B w i = w i) ∧
+    (∀ j, (∀ w, π w j = w j) → ∀ w, B w j = w j) ∧ ∀ w, π w = A (B (C w))
+  refine ⟨⟨hA, hAinv, rfl⟩, ⟨hC, hCinv, rfl⟩, ?_, hBi, ?_, ?_⟩
   · refine ⟨fun w w' h => ?_, fun y => ⟨C (π.symm (A y)), by simp [B, hCC, hAA]⟩⟩
     have := congrArg A h
     simp only [B, hAA] at this
@@ -295,5 +301,15 @@ theorem exists_bitGate_split (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n) :
     · simp only [B, A, C, bitGate_apply_of_ne hji, hj]
   · intro w
     simp [B, hAA, hCC]
+
+/-- **The looping split** ([Benes1964]; [DeVosVanRentergem2008]). Every permutation `π` of words
+is a gate on bit `i`, then a bijection that keeps bit `i`, then a gate on bit `i`. The middle
+bijection also keeps every bit that `π` keeps. -/
+theorem exists_bitGate_split (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n) :
+    ∃ A B C : (Fin n → ZMod 2) → Fin n → ZMod 2, IsBitGate i A ∧ IsBitGate i C ∧
+      Function.Bijective B ∧ (∀ w, B w i = w i) ∧
+      (∀ j, (∀ w, π w j = w j) → ∀ w, B w j = w j) ∧ ∀ w, π w = A (B (C w)) := by
+  obtain ⟨c, hin, hout⟩ := exists_looping_coloring π i
+  exact ⟨_, _, _, bitGate_split_of_looping_coloring π i c hin hout⟩
 
 end Cslib
