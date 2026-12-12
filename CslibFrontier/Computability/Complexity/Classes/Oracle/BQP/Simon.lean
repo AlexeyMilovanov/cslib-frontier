@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Data.Polynomial.Countable
 
 /-!
 # Simon's relativized quantum advantage (`BPP^B ⊂ BQP^B`)
@@ -202,24 +203,6 @@ private theorem eval_compilePTM_eq {km m N n L : ℕ}
 
 private abbrev BPPCandidate : Type :=
   Σ k m : ℕ, MultiTapePTM k Bool (Fin m) Unit × ℕ × ℕ × Polynomial ℕ
-
-private noncomputable instance instCountablePolynomialNat : Countable (Polynomial ℕ) :=
-  Function.Injective.countable
-    (f := fun p : Polynomial ℕ => List.ofFn fun i : Fin (p.natDegree + 1) => p.coeff i)
-    fun p q h => by
-      have hd : p.natDegree = q.natDegree := by simpa using congrArg List.length h
-      ext j
-      by_cases hj : j < p.natDegree + 1
-      · have h1 := congrArg (fun l : List ℕ => l.getD j 0) h
-        have hg1 : (List.ofFn fun i : Fin (p.natDegree + 1) => p.coeff i).getD j 0 = p.coeff j := by
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hj),
-            Option.getD_some, List.getElem_ofFn]
-        have hg2 : (List.ofFn fun i : Fin (q.natDegree + 1) => q.coeff i).getD j 0 = q.coeff j := by
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; omega),
-            Option.getD_some, List.getElem_ofFn]
-        exact hg1.symm.trans (h1.trans hg2)
-      · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega),
-          Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)]
 
 private abbrev SimonBlock (k : ℕ) : Type :=
   { f : (Fin k → Bool) → Fin k → Bool // ∃ s : Fin k → Bool, QueryComplexity.SimonPromise f s }
