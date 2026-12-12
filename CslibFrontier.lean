@@ -12293,6 +12293,7 @@ public import CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputPrefix
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.CheckInit
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.ResidueDegree
 public import CslibFrontier.Computability.Interactive.Sumcheck.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPath
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
