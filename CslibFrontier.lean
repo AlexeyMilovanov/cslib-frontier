@@ -4248,6 +4248,7 @@ public import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorGrowth
 public import CslibFrontier.Computability.Circuit.ReedMullerDecoding
 public import CslibFrontier.DataStructure.Paging.LRU
+public import CslibFrontier.Computability.WordRAM.ClaimColumns
 public import CslibFrontier.Foundations.Analysis.Calculus.FDeriv.SecondOrder
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernelWitness
 public import CslibFrontier.Algorithms.Lean.SubproductTree
