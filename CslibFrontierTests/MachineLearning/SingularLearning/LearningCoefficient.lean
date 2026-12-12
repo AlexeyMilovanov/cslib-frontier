@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
@@ -19,10 +20,12 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 /-!
 # Tests for the local learning coefficient and regular minima
 
-Boundary witnesses for `LearningCoefficient` and `LearningCoefficient.Regular`:
+Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular` and
+`LearningCoefficient.Submersion`:
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
-* `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`.
+* `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
+* `(x + y) ^ 2` on the plane has coefficient `1 / 2` at `0`, a zero that is not isolated.
 -/
 
 set_option linter.privateModule false
@@ -80,6 +83,12 @@ example : learningCoeff (fun x : ℝ => x ^ 2 + x ^ 3) 0 = ((1 / 2 : ℝ) : ERea
     have hv2 := mul_self_pos.2 hv
     simp
     nlinarith
+
+example : learningCoeff (fun v : EuclideanSpace ℝ (Fin 2) => (v 0 + v 1) ^ 2) 0 =
+    ((1 / 2 : ℝ) : EReal) := by
+  let L : EuclideanSpace ℝ (Fin 2) →L[ℝ] ℝ := EuclideanSpace.proj 0 + EuclideanSpace.proj 1
+  have hL : Function.Surjective L := fun t => ⟨EuclideanSpace.single 0 t, by simp [L]⟩
+  simpa [L] using learningCoeff_norm_sub_sq_of_hasStrictFDerivAt (L.hasStrictFDerivAt (x := 0)) hL
 
 end CslibFrontierTests.LearningCoefficient
 

@@ -13149,6 +13149,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Re
 public import CslibFrontier.Computability.Automata.Tree.InfiniteComplementation
 public import CslibFrontier.Algorithms.Lean.Matroid.PSystem
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
 public import CslibFrontier.Algorithms.Lean.IntervalDP.Clients
 public import CslibFrontier.Foundations.Data.BitString.Support
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.CNF

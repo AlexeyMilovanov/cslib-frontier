@@ -13,7 +13,6 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.Order.LiminfLimsup
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 public import Mathlib.Topology.Semicontinuity.Basic
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 
@@ -61,6 +60,8 @@ the coefficient is `⊤`.
 
 * `Cslib.MachineLearning.lt_volumeExponent_iff`: the exponent exceeds `a` exactly when, for some
   `b > a`, the volume is eventually below `ε ^ b`.
+* `Cslib.MachineLearning.volumeExponent_le_of_sublevelVolume_le`: comparison of the exponents of
+  two functions, possibly on different spaces, by their sublevel volumes.
 * `Cslib.MachineLearning.volumeExponent_anti`: the exponent grows as the ball shrinks.
 * `Cslib.MachineLearning.learningCoeff_le_of_le`: if `K ≤ C K'` near `w` then the coefficient of
   `K` is at most that of `K'`.
@@ -161,36 +162,49 @@ theorem lt_volumeExponent_iff {K : E → ℝ} {w : E} {r a : ℝ} :
     exact (EReal.coe_lt_coe_iff.2 hab).trans_le
       (le_volumeExponent_of_eventually_le (hb.mono fun _ h => h.le))
 
-/-- Comparison of volume exponents: if for small `ε` the part of one ball where `K' ≤ ε` lies in
-the part of another where `K ≤ C ε`, then the exponent of `K` is at most that of `K'`. -/
-theorem volumeExponent_le_of_subset {K K' : E → ℝ} {w w' : E} {r r' C : ℝ} (hC : 0 < C)
-    (h : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
-      Metric.ball w' r' ∩ {x | K' x ≤ ε} ⊆ Metric.ball w r ∩ {x | K x ≤ C * ε}) :
+/-- **Comparison of volume exponents by volume.** If for small `ε` the sublevel volume of `K'` at
+`ε` is at most a finite multiple of that of `K` at `C ε`, then the exponent of `K` is at most that
+of `K'`. The two functions may live on different spaces. -/
+theorem volumeExponent_le_of_sublevelVolume_le {E' : Type*} [PseudoMetricSpace E']
+    [MeasureSpace E'] {K : E → ℝ} {K' : E' → ℝ} {w : E} {w' : E'} {r r' C : ℝ} {D : ℝ≥0∞}
+    (hC : 0 < C) (hD : D ≠ ⊤)
+    (h : ∀ᶠ ε in 𝓝[>] (0 : ℝ), sublevelVolume K' w' r' ε ≤ D * sublevelVolume K w r (C * ε)) :
     volumeExponent K w r ≤ volumeExponent K' w' r' := by
   refine EReal.ge_of_forall_gt_iff_ge.1 fun b hb => ?_
   obtain ⟨a, hba, ha⟩ := EReal.lt_iff_exists_real_btwn.1 hb
   have hba' : b < a := EReal.coe_lt_coe_iff.1 hba
   refine le_volumeExponent_of_eventually_le ?_
-  -- The volume for `K` at `C ε` is below `(C ε) ^ a`, which is eventually below `ε ^ b`.
+  -- The volume for `K` at `C ε` is below `(C ε) ^ a`; `D` times this is eventually below `ε ^ b`.
   have hscale : Tendsto (fun ε : ℝ => C * ε) (𝓝[>] 0) (𝓝[>] 0) := by
     refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
     · have h0 := (tendsto_id (x := 𝓝 (0 : ℝ))).const_mul C
       rw [mul_zero] at h0
       exact h0.mono_left nhdsWithin_le_nhds
     · filter_upwards [self_mem_nhdsWithin] with ε hε using mul_pos hC hε
-  have hpow : ∀ᶠ ε in 𝓝[>] (0 : ℝ), C ^ a * ε ^ (a - b) ≤ 1 := by
+  have hpow : ∀ᶠ ε in 𝓝[>] (0 : ℝ), D.toReal * C ^ a * ε ^ (a - b) ≤ 1 := by
     have hab : 0 < a - b := sub_pos.2 hba'
-    have h0 : Tendsto (fun ε : ℝ => C ^ a * ε ^ (a - b)) (𝓝[>] 0) (𝓝 (C ^ a * 0 ^ (a - b))) :=
-      (((Real.continuousAt_rpow_const 0 (a - b) (Or.inr hab.le)).tendsto).mono_left
-        nhdsWithin_le_nhds).const_mul (C ^ a)
+    have h0 := ((Real.continuousAt_rpow_const 0 (a - b) (Or.inr hab.le)).tendsto.mono_left
+      (nhdsWithin_le_nhds (s := Set.Ioi 0))).const_mul (D.toReal * C ^ a)
     rw [Real.zero_rpow hab.ne', mul_zero] at h0
     exact h0.eventually (Iic_mem_nhds zero_lt_one)
   filter_upwards [h, hscale.eventually (eventually_sublevelVolume_lt_of_lt_volumeExponent ha),
-    hpow, self_mem_nhdsWithin] with ε hsub hvol hp h0
+    hpow, self_mem_nhdsWithin] with ε hle hvol hp h0
   have h0' : (0 : ℝ) < ε := h0
-  refine (sublevelVolume_mono_of_subset hsub).trans (hvol.le.trans
-    (ENNReal.ofReal_le_ofReal ?_))
-  real_log [hp]
+  calc sublevelVolume K' w' r' ε ≤ D * ENNReal.ofReal ((C * ε) ^ a) := hle.trans (by gcongr)
+    _ = ENNReal.ofReal (D.toReal * C ^ a * ε ^ (a - b) * ε ^ b) := by
+      rw [mul_assoc _ (ε ^ (a - b)), ← Real.rpow_add h0', sub_add_cancel, mul_assoc,
+        ← Real.mul_rpow hC.le h0'.le, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+        ENNReal.ofReal_toReal hD]
+    _ ≤ _ := ENNReal.ofReal_le_ofReal (mul_le_of_le_one_left (by positivity) hp)
+
+/-- Comparison of volume exponents: if for small `ε` the part of one ball where `K' ≤ ε` lies in
+the part of another where `K ≤ C ε`, then the exponent of `K` is at most that of `K'`. -/
+theorem volumeExponent_le_of_subset {K K' : E → ℝ} {w w' : E} {r r' C : ℝ} (hC : 0 < C)
+    (h : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
+      Metric.ball w' r' ∩ {x | K' x ≤ ε} ⊆ Metric.ball w r ∩ {x | K x ≤ C * ε}) :
+    volumeExponent K w r ≤ volumeExponent K' w' r' :=
+  volumeExponent_le_of_sublevelVolume_le hC ENNReal.one_ne_top
+    (h.mono fun _ hε => by simpa only [one_mul] using sublevelVolume_mono_of_subset hε)
 
 /-- The exponent of a ball is at most that of any ball it contains. -/
 theorem volumeExponent_le_of_ball_subset (K : E → ℝ) {w w' : E} {r r' : ℝ}
