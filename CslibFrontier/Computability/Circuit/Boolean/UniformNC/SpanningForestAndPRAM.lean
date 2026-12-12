@@ -2431,10 +2431,6 @@ stage `t₁` precedes every active task in stage `t₂` for `t₁ < t₂`. -/
     (x y : ActiveTask sched) : Prop :=
   x.val.fst < y.val.fst
 
-private theorem wellFounded_crewPrec {P M T : ℕ} (sched : Fin T → CREWStage P M) :
-    WellFounded (crewPrec sched) :=
-  InvImage.wf (fun x : ActiveTask sched => x.val.fst.val) wellFounded_lt
-
 private theorem card_activeTask {P M T : ℕ} (sched : Fin T → CREWStage P M) :
     Fintype.card (ActiveTask sched) = crewActiveWork sched := by
   have h1 : Fintype.card (ActiveTask sched) =
@@ -2459,22 +2455,8 @@ private theorem card_activeTask {P M T : ℕ} (sched : Fin T → CREWStage P M) 
   simp only [h3, crewActiveWork, Fin.sum_univ_def]
 
 private theorem span_crewPrec_le {P M T : ℕ} (sched : Fin T → CREWStage P M) :
-    span (crewPrec sched) (fun _ => 1) ≤ (T : ℕ∞) := by
-  obtain ⟨c, hc, heq⟩ := exists_chain_sum_eq_span (wellFounded_crewPrec sched) (fun _ => 1)
-  have hsum : (c.map fun _ => (1 : ℕ)).sum = c.length := by simp
-  have hpw : (c.map fun x => x.val.fst).Pairwise (· < ·) := by
-    have htr : c.Pairwise (Relation.TransGen (crewPrec sched)) :=
-      List.isChain_iff_pairwise.mp (hc.imp fun {_ _} h => Relation.TransGen.single h)
-    rw [List.pairwise_map]
-    refine htr.imp fun {x y} hxy => ?_
-    induction hxy with
-    | single h => exact h
-    | tail _ h ih => exact lt_trans ih h
-  have hnd : (c.map fun x => x.val.fst).Nodup := hpw.imp fun h => ne_of_lt h
-  have hlen : c.length ≤ T := by
-    simpa only [List.length_map, Fintype.card_fin] using hnd.length_le_card
-  rw [← heq, hsum]
-  exact_mod_cast hlen
+    span (crewPrec sched) (fun _ => 1) ≤ (T : ℕ∞) :=
+  span_unit_le_of_rank (fun x : ActiveTask sched => x.val.fst) (fun _ _ h => h)
 
 /-- **Brent greedy makespan bound for `CREW` schedules** ([Brent1974], Lemma 2; [CLRS2009],
 Theorem 27.1): any greedy `p`-processor schedule of the active-task DAG of `sched` completes within
@@ -2497,12 +2479,8 @@ theorem exists_brentSchedule_of_crewSchedule {P M T p : ℕ}
     ∃ s : ActiveTask sched → ℕ,
       IsFeasible p (crewPrec sched) (fun _ => 1) s ∧
       p * makespan (fun _ => 1) s ≤ crewActiveWork sched + (p - 1) * T := by
-  obtain ⟨s, hfeas, hle⟩ := exists_isFeasible_mul_makespan_le p hp (wellFounded_crewPrec sched)
-  rw [card_activeTask] at hle
-  have hbound : ((p * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
-      (crewActiveWork sched : ℕ∞) + ((p - 1 : ℕ) : ℕ∞) * (T : ℕ∞) :=
-    hle.trans (add_le_add_right (mul_le_mul_right (span_crewPrec_le sched) _) _)
-  exact ⟨s, hfeas, by exact_mod_cast hbound⟩
+  simpa only [card_activeTask] using exists_isFeasible_mul_makespan_le_of_rank
+    (prec := crewPrec sched) p hp (fun x : ActiveTask sched => x.val.fst) (fun _ _ h => h)
 
 /-- Shared-memory representation invariant: cells `[0, M)` of `WordRAM.Data 12` hold `w`-bit
 words. -/
