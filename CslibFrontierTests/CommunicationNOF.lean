@@ -9,13 +9,15 @@ import CslibFrontier.Computability.Communication.NOF.ExactlyN
 import CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound
 import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
 import CslibFrontier.Computability.Communication.NOF.Grolmusz
+import CslibFrontier.Computability.Communication.NOF.MatrixMultiplication
 import CslibFrontier.Computability.Communication.NOF.TwoParty
 import CslibFrontier.Probability.PMF
 
 /-!
 Consolidated tests for number-on-forehead (NOF) communication complexity: protocols, cylinder
 intersections, discrepancy, Exactly-N (`N = 0, 1` and Behrend bounds), generalized inner product
-(GIP), and Grolmusz's protocol (including the one-player boundary).
+(GIP), Grolmusz's protocol, and multiparty matrix multiplication (including the one-player
+boundary).
 -/
 
 namespace CommunicationNOFTests
@@ -306,5 +308,47 @@ example : Protocol.ecomplexityFun (gip : (Fin 1 → BitString 1) → Bool) = ⊤
   have h := run_eq_of_card_one p (fun _ _ => false) (fun _ _ => true)
   simp only [NOF.Protocol.run, hp] at h
   exact absurd h (by decide)
+
+/-! ### Multiparty matrix multiplication (`k = 1` vs `k = 2` boundary) -/
+
+/-- With one player (`k = 1`), player `0` sees no inputs, so `nofMatMul (k := 1) 0 0` has
+deterministic complexity `⊤` and no public-coin protocol can achieve error `< 1 / 2`. -/
+example :
+    Protocol.ecomplexityFun (nofMatMul (k := 1) (0 : Fin 1) 0) = ⊤ ∧
+    ∀ {c : ℕ} {γ : ℝ}, 0 ≤ γ →
+      PublicCoin.ecomplexityFun (1 / 2 - γ) (nofMatMul (k := 1) (0 : Fin 1) 0) ≤ c → γ = 0 := by
+  refine ⟨top_le_iff.mp (ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_), fun hγ h => ?_⟩
+  · have h := run_eq_of_card_one p (fun _ _ _ => false) (fun _ _ _ => true)
+    simp only [NOF.Protocol.run, hp, nofMatMul, matProd] at h
+    exact absurd h (by decide)
+  · have hp := PublicCoin.pow_le_of_ecomplexityFun_nofMatMul_le Nat.one_pos (0 : Fin 1) 0 hγ h
+    norm_num at hp
+    linarith
+
+/-- Non-vacuous `k = 2, m = 2` sandwich: player `1` sends the first row of `A 0` (2 bits) and
+player `0` outputs `(A 0 * A 1) 0 0` (1 bit), witnessing `ecomplexityFun ≤ 3` alongside the
+tightened `k ≥ 2` lower bound `1 ≤ c`. -/
+private def nofMatMul2x2Protocol :
+    NOF.Protocol (fun _ : Fin 2 => Matrix (Fin 2) (Fin 2) Bool) Bool :=
+  .speak 1 (fun v => v ⟨0, by decide⟩ 0 0)
+    (.speak 1 (fun v => v ⟨0, by decide⟩ 0 1)
+      (.output false)
+      (.speak 0 (fun v => v ⟨1, by decide⟩ 1 0) (.output false) (.output true)))
+    (.speak 1 (fun v => v ⟨0, by decide⟩ 0 1)
+      (.speak 0 (fun v => v ⟨1, by decide⟩ 0 0) (.output false) (.output true))
+      (.speak 0 (fun v => v ⟨1, by decide⟩ 0 0 != v ⟨1, by decide⟩ 1 0)
+        (.output false) (.output true)))
+
+example :
+    Protocol.ecomplexityFun (nofMatMul (k := 2) (0 : Fin 2) 0) ≤ 3 ∧
+    ∀ c : ℕ, Protocol.ecomplexityFun (nofMatMul (k := 2) (0 : Fin 2) 0) ≤ c → 1 ≤ c := by
+  refine ⟨ViewProtocol.ecomplexityFun_le_iff.mpr ⟨nofMatMul2x2Protocol, funext fun A => ?_,
+      by decide⟩, fun c hc => ?_⟩
+  · simp only [nofMatMul2x2Protocol, ViewProtocol.run, view, nofMatMul, matProd, Fin.tail,
+      Fin.succ_zero_eq_one, Matrix.mul_one, Matrix.mul_apply, Fin.sum_univ_two]
+    cases A 0 0 0 <;> cases A 0 0 1 <;> cases A 1 0 0 <;> cases A 1 1 0 <;> decide
+  · have h := Protocol.le_of_ecomplexityFun_nofMatMul_le (by decide : 2 ≤ 2) (0 : Fin 2) 0 hc
+    norm_num at h
+    omega
 
 end CommunicationNOFGrolmuszTests
