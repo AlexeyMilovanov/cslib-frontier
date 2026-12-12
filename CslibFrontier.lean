@@ -13695,6 +13695,7 @@ public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Coupling
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Rotation
 public import CslibFrontier.Crypto.Computational.CramerShoup
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SpectralCut
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialBasis
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.DeterministicCall.Resource
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
