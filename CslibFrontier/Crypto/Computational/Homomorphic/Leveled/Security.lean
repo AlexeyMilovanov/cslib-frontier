@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 public import CslibFrontier.Crypto.Computational.Basic
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -631,27 +632,16 @@ theorem publicKey_indistinguishable_zero :
 Both adversary stages are uniform strict PPT, with arbitrary polynomial saved state. -/
 theorem indCPA_keyGen :
     Encryption.INDCPA (fun n => keyGen E n (budget n)) (encrypt E) := by
-  let depth := fun n => 2 * budget n
-  have hdepth : ComputableInPolyTime depth encUnary encUnary := by realize_ppt [depth]
-  let zero (bit : Bool) (adversary : Encryption.Adversary) (n : ℕ) : Game :=
-    ProbComp.eval (do
-      let artifact ← E.publicKeyChainHybrid n (depth n) 0
-      publicKeyGame E adversary bit n artifact)
-  have hhop (bit : Bool) : Game.Indistinguishable
-      (fun adversary n => ProbComp.eval
-        (Encryption.game (fun n => keyGen E n (budget n)) (encrypt E) adversary bit n))
-      (zero bit) Encryption.Adversary.IsPPT := by
-    intro adversary hadversary
-    simpa only [eval_game_keyGen] using
-      Scheme.negligible_publicKeyChainHybrid hsecure hkeyGen hencrypt hwidth hdepth
-        (isPPTOn_publicKeyGame hencrypt hadversary bit)
-  have hzero : Game.Indistinguishable (zero false) (zero true) Encryption.Adversary.IsPPT := by
-    intro adversary hadversary
-    have heq (bit : Bool) (n : ℕ) :=
-      eval_zeroLinkAdversary E depth adversary bit n (width n) (hwidth n)
-    simpa only [heq] using hsecure (zeroLinkAdversary E depth adversary)
-      (isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth)
-  exact (hhop false).trans (hzero.trans (hhop true).symm)
+  intro adversary hadversary
+  obtain ⟨c, d, hcapacity, hbound⟩ := Encryption.exists_keyLength_bound hkeyGen
+  have hwidth_le (n : ℕ) : width n ≤ c * (n + 1) ^ d := by
+    obtain ⟨keys, hkeys⟩ := (ProbComp.eval (E.keyGen n)).support_nonempty
+    exact (Nat.le_add_left _ _).trans (hwidth n keys hkeys ▸ hbound n keys hkeys)
+  have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by realize_ppt
+  have hneg := hsecure _ (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity)
+  negligible using fun n =>
+    advantage_game_le_mul_leveledAdversary E budget (fun n => c * (n + 1) ^ d) adversary n
+      (width n) (hwidth n) (hwidth_le n)
 
 /-- The actual depth-budgeted scheme is IND-CPA secure. The decryption circuit family identifies
 the scheme but supplies no security premise; only base security and the stated native hypotheses
