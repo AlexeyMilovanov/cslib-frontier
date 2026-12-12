@@ -27,6 +27,8 @@ respectively. This supplies one slot of the executable fan-out construction for 
 
 * `Cslib.copyChainPredecessor_injective`: distinct copies read distinct supplying ports.
 * `Cslib.eq_source_of_copyChain`: the copy equations propagate the original label value.
+* `Cslib.eq_predecessor_of_copyChain_sources`: assigning the original values satisfies
+  the predecessor equations.
 * `Cslib.computableInPolyTime_copyChainPredecessor`: compute the supplying port from binary
   labels and a unary pin index.
 -/
@@ -87,6 +89,17 @@ theorem eq_source_of_copyChain (qs : List ℕ) (labels : ℕ) (val : ℕ → Boo
     · rename_i q hq
       obtain ⟨hlt, hlabel, _⟩ := List.lastOcc_eq_some hq
       exact (ih q hlt (hlt.trans hp)).trans (congrArg val hlabel)
+
+/-- If each copy has its original source value, it agrees with its predecessor. -/
+theorem eq_predecessor_of_copyChain_sources (qs : List ℕ) (labels : ℕ) (val : ℕ → Bool)
+    (hsource : ∀ p < qs.length, val (labels + p) = val (qs.getD p 0))
+    (p : ℕ) (hp : p < qs.length) : val (labels + p) = val (copyChainPredecessor qs labels p).1 := by
+  unfold copyChainPredecessor
+  split
+  · exact hsource p hp
+  · rename_i q hq
+    obtain ⟨hlt, hlabel, _⟩ := List.lastOcc_eq_some hq
+    rw [hsource p hp, hsource q (hlt.trans hp), hlabel]
 
 open Turing.MultiTapeTM ComputableInPolyTime
 

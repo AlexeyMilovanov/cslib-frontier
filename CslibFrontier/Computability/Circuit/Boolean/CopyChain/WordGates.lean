@@ -32,12 +32,6 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-/-- An original operation uses the De Morgan interpretation. A copy returns the first input. -/
-@[expose] def CopyChainGateRow.eval (row : CopyChainGateRow) (a b : Bool) : Bool :=
-  match row.op with
-  | none => a
-  | some op => interpretation op (fun j => if j.val = 0 then a else b)
-
 /-- Interpret the row at the word's label, when the label lies in the occupied interval. -/
 @[expose] def copyChainWordGate {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
     (inputs : ℕ) (rows : List CopyChainGateRow) (word : Fin w → ZMod 2) :
