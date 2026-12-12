@@ -479,6 +479,7 @@ public import CslibFrontier.Probability.PlantedClique.Recovery
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Computability.Complexity.Reduction.Levin
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Promote
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.OBDDProgram
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredCallback
