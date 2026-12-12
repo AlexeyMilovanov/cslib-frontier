@@ -67,6 +67,7 @@ example :
 
 -- 2. Concrete non-vacuity witness for `exists_sharpAlmostUniversalHashB2_logSq` at
 -- `n = 2 ^ (2 ^ 13)`: `L = 8192`, `LL = 13`, `ℓ = 80659`, and `3 * exp (-ℓ / 20480) < 1`.
+set_option exponentiation.threshold 4160 in
 example (n : ℕ) (hn_eq : n = 2 ^ (2 ^ 13)) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
@@ -90,10 +91,10 @@ example (n : ℕ) (hn_eq : n = 2 ^ (2 ^ 13)) :
   have hlt : 3 * Real.exp (-(ℓ : ℝ) / 20480) < 1 := by
     have h := sharpHash_two_pow_mul_error_lt_one (B := 0) (ℓ := ℓ) (by rw [hℓ]; norm_num)
     simpa only [pow_zero, Nat.cast_one, one_mul] using h
-  have hn : 2 ^ 128 ≤ n := by
+  have hn : 2 ^ 4157 ≤ n := by
     rw [hn_eq]
-    exact Nat.pow_le_pow_right (by decide) (by norm_num)
-  exact ⟨hlt, exists_sharpAlmostUniversalHashB2_logSq hn⟩
+    exact Nat.pow_le_pow_right (by decide) (by decide : 4157 ≤ 2 ^ 13)
+  exact ⟨hlt, (exists_sharpAlmostUniversalHashB2_logSq hn).2⟩
 
 private theorem two_mul_two_pow_sq_sq (k : ℕ) :
     (2 * (2 ^ k) ^ 2) * (2 * (2 ^ k) ^ 2) = 2 ^ (4 * k + 2) := by
@@ -229,5 +230,76 @@ example (sizeD : ℕ)
   have hyes := GapMCSP.slice_yesSet_eq_true_iff.mp htrue
   have hgt := GapMCSP.ofFn_mem_noSet_iff.mp hno
   omega
+
+-- 6. A constant-`true` circuit meets one times the collision factor when `n = 2 ^ 128` or
+-- `n = 2 ^ 4096`, and misses it when `n = 2 ^ 4157`.
+private def constTrueCircuit (n : ℕ) : Circuit (fullSignature 2 Bool) n 1 :=
+  Circuit.oneGate (FullOp.con true) Fin.elim0
+
+private def constTrueProb (n s : ℕ) (hs : 1 ≤ s) : ProbabilisticB2Circuit n s where
+  seed := Unit
+  circuit := fun _ => constTrueCircuit n
+  size_le := fun _ =>
+    (Circuit.size_oneGate (σ := fullSignature 2 Bool) (n := n)
+      (op := FullOp.con true) Fin.elim0).trans_le hs
+
+/-- `3 * exp(-ℓ / 20480) > 1` for every `ℓ ≤ 22499`. The constant-`true` examples use this
+at `n = 2 ^ 128` and `n = 2 ^ 4096`. -/
+private theorem one_lt_factor_of_ell_le {ℓ : ℕ} (hℓ : ℓ ≤ 22499) :
+    1 < 3 * Real.exp (-(ℓ : ℝ) / 20480) := by
+  have hlog : (ℓ : ℝ) / 20480 < Real.log 3 :=
+    (div_le_div_of_nonneg_right (Nat.cast_le.mpr hℓ) (by norm_num)).trans_lt
+      ((by norm_num : (22499 : ℝ) / 20480 < 1.0986122885).trans Real.log_three_gt_d9)
+  rw [neg_div, Real.exp_neg, ← div_eq_mul_inv, lt_div_iff₀ (Real.exp_pos _), one_mul]
+  exact (Real.lt_log_iff_exp_lt (by norm_num)).mp hlog
+
+private theorem clyLogSqOutputLength_le_22499 {n k : ℕ} (hn : n = 2 ^ k)
+    (hk : k = 128 ∨ k = 4096) : clyLogSqOutputLength n ≤ 22499 := by
+  rw [clyLogSqOutputLength, hn]
+  rcases hk with rfl | rfl
+  · rw [Nat.log_pow (by decide : 1 < 2) 128, show (128 : ℕ) = 2 ^ 7 by norm_num,
+      Nat.log_pow (by decide : 1 < 2) 7]
+    norm_num
+  · rw [Nat.log_pow (by decide : 1 < 2) 4096, show (4096 : ℕ) = 2 ^ 12 by norm_num,
+      Nat.log_pow (by decide : 1 < 2) 12]
+    norm_num
+
+private theorem constTrueCircuit_eval {n : ℕ} (x : BitString n) :
+    (constTrueCircuit n).eval fullInterpretation x 0 = true := by
+  rw [constTrueCircuit, Circuit.eval_oneGate (σ := fullSignature 2 Bool) (I := fullInterpretation)
+    (op := FullOp.con true) Fin.elim0 x 0]
+  rfl
+
+example (n k S sizeD : ℕ) (hn : n = 2 ^ k) (hk : k = 128 ∨ k = 4096) (hS : 1 ≤ S)
+    (f : BitString n → Bool) :
+    ∃ P : ProbabilisticB2Circuit n
+        (2 * n + n / (32 * Nat.log 2 (Nat.log 2 n)) + 1 + sizeD),
+      ComputesWithOneSidedError P f
+        ((S : ℝ) * (3 * Real.exp (-(clyLogSqOutputLength n : ℝ) / 20480))) := by
+  have hfac := one_lt_factor_of_ell_le (clyLogSqOutputLength_le_22499 hn hk)
+  have hsize : 1 ≤ 2 * n + n / (32 * Nat.log 2 (Nat.log 2 n)) + 1 + sizeD :=
+    Nat.le_add_right_of_le (Nat.le_add_left 1 _)
+  have hS1 : (1 : ℝ) ≤ S := by exact_mod_cast hS
+  have hε : 1 ≤ (S : ℝ) * (3 * Real.exp (-(clyLogSqOutputLength n : ℝ) / 20480)) := by
+    calc
+      (1 : ℝ) ≤ 3 * Real.exp (-(clyLogSqOutputLength n : ℝ) / 20480) := le_of_lt hfac
+      _ = 1 * (3 * Real.exp (-(clyLogSqOutputLength n : ℝ) / 20480)) := by ring
+      _ ≤ (S : ℝ) * (3 * Real.exp (-(clyLogSqOutputLength n : ℝ) / 20480)) :=
+        mul_le_mul_of_nonneg_right hS1 (mul_nonneg (by norm_num) (Real.exp_nonneg _))
+  refine ⟨constTrueProb n _ hsize, ?_⟩
+  rw [computesWithOneSidedError_iff]
+  refine ⟨fun x _ _ => ?_, fun x _ => (errorProb_le_one _ f x).trans hε⟩
+  dsimp [constTrueProb]
+  exact constTrueCircuit_eval x
+
+set_option exponentiation.threshold 4160 in
+example (n : ℕ) (hn : n = 2 ^ 4157) (x : BitString n) :
+    ¬ errorProb (constTrueProb n 1 (by decide)) (fun _ => false) x ≤
+        3 * Real.exp (-(clyLogSqOutputLength n : ℝ) / 20480) := by
+  rw [(errorProb_eq_one_iff _ _ x).mpr fun _ => by
+    dsimp [constTrueProb]
+    rw [constTrueCircuit_eval]
+    decide]
+  exact not_le_of_gt (clyCollisionFactor_lt_one (by rw [hn]))
 
 end CslibFrontierTests.Computability.MCSP.SharpMagnification
