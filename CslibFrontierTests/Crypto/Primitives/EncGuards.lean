@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that private `enc_structure` encodings across garbling,
--- PMAC0, and symmetric encryption match their former nested `encProd` layouts bit-for-bit.
+-- Narrow `import all` solely to verify private `enc_structure` encodings against `encProd`.
 import all CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import all CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
 import all CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
@@ -18,10 +17,8 @@ import all CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
 /-!
 # Encoding word-preservation tests for symmetric primitives and garbling
 
-Checked `rfl` equalities verifying that private `enc_structure` encodings in
-`Encryption.PlaintextIntegrity`, `Garbling.PointPermute.Efficient`,
-`Garbling.PointPermute.Simulator`, `Garbling.OutputSimulatable`, and
-`PRF.PMAC0.Security` match their former nested `encProd` tuple encodings bit-for-bit.
+Checked `rfl` equalities for private `enc_structure` encodings in symmetric primitives
+and garbling. The PMAC0 guard checks framing for an arbitrary descriptor encoding.
 -/
 
 namespace CslibFrontierTests.Crypto.Primitives.EncGuards
@@ -89,9 +86,8 @@ end Garbling
 section PMAC0
 open Cslib.Crypto.PRF
 
-example (secParam : ℕ) (aux key : List Bool) :
-    encDigestCaller ⟨secParam, aux, key⟩ =
-      encProd encUnary (encProd encBits encBits) (secParam, aux, key) := rfl
+example (α : Type) (enc : α ↪ List Bool) (input : α) (key : List Bool) :
+    encDigestCaller α enc ⟨input, key⟩ = encProd enc encBits (input, key) := rfl
 
 end PMAC0
 
