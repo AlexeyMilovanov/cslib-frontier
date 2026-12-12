@@ -6834,6 +6834,7 @@ public import CslibFrontier.Computability.Distributed.ChandyLamport.Basic
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkLoop
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnSAT
 public import CslibFrontier.Foundations.Quantum.StoquasticHamiltonian
 public import CslibFrontier.Computability.Automata.Weighted.PowerSeries
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
