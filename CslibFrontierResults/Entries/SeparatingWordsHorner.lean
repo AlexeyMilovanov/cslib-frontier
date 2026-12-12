@@ -60,10 +60,11 @@ register_result "horner-separation-linear-bound" where
     Read Tran (2023), arXiv:2309.02766, §3.1, Lemma 2, p. 248 and Definitions 2–3, opening \
     ExistsSeparates, ForallSeparates, hornerDFA, hornerDist, and hornerSepDist. This records \
     source review, not revision approval."
-  scope := "Two equal-length binary words of length n over the exact admissible parameter range \
-    0 ≤ b < m ≤ 2 * n. Universal separation requires distinct end states from every common \
-    start state (Definition 2), where equal lengths cause the initial-state term i * b ^ n to \
-    cancel. The resource is deterministic DFA state count."
+  scope := "Two distinct equal-length binary words of length n over the exact admissible parameter \
+    range 0 ≤ b < m ≤ 2 * n (with hornerDist : ℕ∞ returning ⊤ on equal words). Universal \
+    separation requires distinct end states from every common start state (Definition 2), where \
+    equal lengths cause the initial-state term i * b ^ n to cancel. The resource is deterministic \
+    DFA state count."
 
 register_result "universal-start-separation-alphabet-independence" where
   title := "Alphabet-size independence of universal-start DFA word separation"

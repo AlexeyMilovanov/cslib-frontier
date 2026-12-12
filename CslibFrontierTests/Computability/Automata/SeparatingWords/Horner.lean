@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Automata.SeparatingWords.HornerUpperBound
-import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Tactic.NormNum
 
@@ -37,9 +36,16 @@ example :
       (s := [false, true]) (t := [true, false]) rfl).mpr hex
   have hle : hornerDist [false, true] [true, false] ≤ 2 :=
     hornerDist_le_of_existsSeparates (by decide) (by decide) hex
-  have hge : 2 ≤ hornerDist [false, true] [true, false] :=
-    two_le_hornerDist (by decide)
+  have hge : (2 : ℕ∞) ≤ hornerDist [false, true] [true, false] := two_le_hornerDist
   exact ⟨hfa, le_antisymm hle hge⟩
+
+-- Equal-word boundary witness: no DFA or Horner automaton separates a word from itself, so both
+-- `ENat`-valued distances equal `⊤` rather than `0`.
+example :
+    forallSepDist ([] : List Bool) [] = ⊤ ∧
+      hornerDist [] [] = ⊤ ∧
+      forallSepDist ([()] : List Unit) [()] = ⊤ :=
+  ⟨forallSepDist_self _, hornerDist_self _, forallSepDist_self _⟩
 
 -- Concrete Horner evaluation check (`evalFrom_hornerDFA`): reading `[true, false, true]` (binary
 -- value `5`) in `hornerDFA 2 5` from state `3` yields `(3 * 2^3 + 5) mod 5 = 4`.
@@ -68,8 +74,8 @@ example :
   have hbool_le : maxForallSepDist Bool 1 ≤ 2 :=
     (maxForallSepDist_le_hornerSepDist Bool 1).trans (hornerSepDist_le_two_mul 1)
   have hbool_ge : 2 ≤ maxForallSepDist Bool 1 :=
-    (two_le_forallSepDist (x := [false]) (y := [true]) (by decide)).trans
-      (forallSepDist_le_maxForallSepDist rfl)
+    ENat.natCast_le_natCast.mp (two_le_forallSepDist.trans
+      (forallSepDist_le_maxForallSepDist (x := [false]) (y := [true]) rfl (by decide)))
   exact ⟨hunit, le_antisymm hbool_le hbool_ge⟩
 
 end CslibFrontierTests.Computability.Automata.SeparatingWords.Horner
