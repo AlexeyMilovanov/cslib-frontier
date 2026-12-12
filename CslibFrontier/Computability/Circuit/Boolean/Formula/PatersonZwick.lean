@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.OneStep
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -84,6 +83,14 @@ lower bound breaking the `N ^ (5 / 2)` Subbotovskaya–Andreev ceiling across `2
   constant `C`, `andreev b m` exceeds `√C * N ^ (5 / 2)` in formula leaf size for all sufficiently
   large `b` and all block sizes `2 ^ b / b ≤ m ≤ 2 ^ b`.
 
+## Implementation notes
+
+The semantic potential `formulaPotential f` minimizes `muExt E` over all extended NNF formulas
+computing `f`. Irrelevant coordinates outside `ρ.free` are pruned via `pruneList` (preserving
+cleanliness, semantics, and non-increasing `μ`) before invoking `PatersonZwick.pz_one_step_all`.
+The rational exponent `Γ = 25 / 16` is propagated across steps using the exact `ℕ` polynomial
+inequality `(y + 25) ^ 9 * y ^ 16 ≤ (y + 9) ^ 25` certified by `decide` on dense coefficient lists.
+
 ## References
 
 * [M. S. Paterson and U. Zwick, *Shrinkage of de Morgan Formulae under Restriction*
@@ -148,16 +155,25 @@ private def pruneList : List (Fin n) → ExtFormula n → ExtFormula n
   | [], E => E
   | j :: js, E => pruneList js (cleanRestrict1 j false E)
 
+/-- Specification for iterative pruning of irrelevant coordinates via `pruneList`. -/
+private structure PruneSpec (g : BooleanFunction n) (L : List (Fin n)) (E E' : ExtFormula n) :
+    Prop where
+  /-- The pruned formula is clean. -/
+  clean : IsCleanExt E'
+  /-- The pruned formula still computes `g`. -/
+  eval_eq : ∀ x, E'.eval x = g x
+  /-- Pruning does not increase the weighted-twig potential `muExt`. -/
+  mu_le : muExt E' ≤ muExt E
+  /-- Any variable occurring after pruning lies outside `L` and occurred before. -/
+  occurs : ∀ u, extOccurs u E' = true → u ∉ L ∧ extOccurs u E = true
+
 private theorem pruneList_spec {g : BooleanFunction n} {S : Finset (Fin n)}
     (hdep : DependsOn g S) :
     ∀ (L : List (Fin n)) (E : ExtFormula n),
       (∀ j ∈ L, j ∉ S) →
       IsCleanExt E →
       (∀ x, E.eval x = g x) →
-      IsCleanExt (pruneList L E) ∧
-      (∀ x, (pruneList L E).eval x = g x) ∧
-      muExt (pruneList L E) ≤ muExt E ∧
-      (∀ u, extOccurs u (pruneList L E) = true → u ∉ L ∧ extOccurs u E = true)
+      PruneSpec g L E (pruneList L E)
   | [], E, _, hclean, heval =>
     ⟨hclean, heval, Nat.le_refl _, fun _ hu => ⟨by simp, hu⟩⟩
   | j :: js, E, hdisj, _, heval => by
@@ -171,8 +187,8 @@ private theorem pruneList_spec {g : BooleanFunction n} {S : Finset (Fin n)}
     have hE1_mu : muExt (cleanRestrict1 j false E) ≤ muExt E := muExt_cleanRestrict1_le j false E
     have ih := pruneList_spec hdep js (cleanRestrict1 j false E)
       (fun u hu => hdisj u (List.mem_cons_of_mem j hu)) hE1_clean hE1_eval
-    refine ⟨ih.1, ih.2.1, ih.2.2.1.trans hE1_mu, fun u hu => ?_⟩
-    obtain ⟨hujs, hu1⟩ := ih.2.2.2 u hu
+    refine ⟨ih.clean, ih.eval_eq, ih.mu_le.trans hE1_mu, fun u hu => ?_⟩
+    obtain ⟨hujs, hu1⟩ := ih.occurs u hu
     obtain ⟨huj, huE⟩ := cleanRestrict1_occurs j false E u hu1
     exact ⟨by simp [huj, hujs], huE⟩
 
@@ -185,16 +201,16 @@ private theorem exists_clean_supported_muExt_eq {g : BooleanFunction n} {S : Fin
   let E₁ := cleanExt E₀
   have hE₁_spec := cleanExt_spec E₀
   have hE₁_mu : muExt E₁ ≤ muExt E₀ := muExt_cleanExt_le E₀
-  have hE₁_eval : ∀ x, E₁.eval x = g x := fun x => (hE₁_spec.1.1 x).trans (hE₀_eval x)
+  have hE₁_eval : ∀ x, E₁.eval x = g x := fun x => (hE₁_spec.eval_eq x).trans (hE₀_eval x)
   let E := pruneList Sᶜ.toList E₁
   have hpr := pruneList_spec hdep Sᶜ.toList E₁
     (fun j hj => by simpa only [mem_toList, mem_compl] using hj)
-    hE₁_spec.2 hE₁_eval
-  refine ⟨E, hpr.1, fun u hu => ?_, hpr.2.1, ?_⟩
-  · have hu_not : u ∉ Sᶜ.toList := (hpr.2.2.2 u hu).1
+    hE₁_spec.clean hE₁_eval
+  refine ⟨E, hpr.clean, fun u hu => ?_, hpr.eval_eq, ?_⟩
+  · have hu_not : u ∉ Sᶜ.toList := (hpr.occurs u hu).1
     rw [mem_toList]
     simpa only [mem_toList, mem_compl, not_not] using hu_not
-  · exact le_antisymm (hpr.2.2.1.trans (hE₁_mu.trans_eq hE₀_mu)) (formulaPotential_le hpr.2.1)
+  · exact le_antisymm (hpr.mu_le.trans (hE₁_mu.trans_eq hE₀_mu)) (formulaPotential_le hpr.eval_eq)
 
 /-- Single-step semantic weighted-twig shrinkage over the free coordinates of `ρ`:
 `8 * ∑_{i ∈ ρ.free} (μ(f↾ρ_{i=0}) + μ(f↾ρ_{i=1})) + 25 * μ(f↾ρ) ≤ 16 * |ρ.free| * μ(f↾ρ) + 63`. -/
@@ -316,8 +332,12 @@ private theorem pz_step_poly (y : ℕ) : (y + 25) ^ 9 * y ^ 16 ≤ (y + 9) ^ 25 
   have hle : polyLe (polyShift 16 (polyPow [25, 1] 9)) (polyPow [9, 1] 25) = true := by decide
   have hev := evalPoly_le_of_polyLe y _ _ hle
   rw [evalPoly_polyShift, evalPoly_polyPow, evalPoly_polyPow] at hev
-  have e25 : evalPoly y [25, 1] = y + 25 := by simp only [evalPoly]; omega
-  have e9 : evalPoly y [9, 1] = y + 9 := by simp only [evalPoly]; omega
+  have e25 : evalPoly y [25, 1] = y + 25 := by
+    simp only [evalPoly]
+    omega
+  have e9 : evalPoly y [9, 1] = y + 9 := by
+    simp only [evalPoly]
+    omega
   rw [e25, e9, mul_comm] at hev
   exact hev
 
@@ -415,7 +435,7 @@ private theorem sum_extensions_formulaPotential_sub_pow_sixteen_le (f : BooleanF
         rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
       have hlin : 8 * (s - k) * (25 * S_k) + (16 * t - 25) * (63 * N_t) ≤
           (16 * t - 25) * (25 * S_t) + 8 * (s - k) * (63 * N_k) := by linarith
-      exact (by intro a b c d h; omega : ∀ a b c d : ℕ, a + d ≤ c + b → a - b ≤ c - d) _ _ _ _ hlin
+      omega
     have hpow16 :
         (8 * (s - k) * (25 * S_k - 63 * N_k)) ^ 16 ≤
           ((16 * t - 25) * (25 * S_t - 63 * N_t)) ^ 16 := Nat.pow_le_pow_left hsub_rec 16
@@ -708,9 +728,10 @@ theorem exists_const_mul_pow_five_lt_formulaSize_andreev_sq (C : ℕ) :
   have hexp : 378 * b ≤ 2 ^ b := threeHundredSeventyEight_mul_le_two_pow hb13
   have hm_ge : Nat.log 2 b + 2 ≤ m := by
     have hbb : b * (b + 2) ≤ 2 ^ b := mul_add_two_le_two_pow (by omega)
-    have hdiv : b * (Nat.log 2 b + 2) ≤ 2 ^ b :=
-      (Nat.mul_le_mul_left b (by omega : Nat.log 2 b + 2 ≤ b + 2)).trans hbb
-    exact (Nat.le_div_iff_mul_le (by omega : 0 < b)).2 (by rw [mul_comm]; exact hdiv) |>.trans hmlo
+    have hdiv : (Nat.log 2 b + 2) * b ≤ 2 ^ b := by
+      rw [mul_comm]
+      exact (Nat.mul_le_mul_left b (by omega : Nat.log 2 b + 2 ≤ b + 2)).trans hbb
+    exact ((Nat.le_div_iff_mul_le (by omega : 0 < b)).2 hdiv).trans hmlo
   have hpz := hB₁ b hb1 m hm_ge
   have h2bm : 2 ^ b ≤ 2 * (b * m) := by
     have hmod : 2 ^ b % b < b := Nat.mod_lt (2 ^ b) (by omega)
@@ -726,8 +747,8 @@ theorem exists_const_mul_pow_five_lt_formulaSize_andreev_sq (C : ℕ) :
       _ ≤ (C * (2 ^ b + b * m) ^ 5) ^ 8 := Nat.pow_le_pow_left hle 8
       _ ≤ (C * ((b + 1) * 2 ^ b) ^ 5) ^ 8 := by gcongr
       _ = C ^ 8 * (b + 1) ^ 40 * 2 ^ (40 * b) := by
-          rw [mul_pow, mul_pow, mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, ← mul_assoc,
-            show b * (5 * 8) = 40 * b by omega]
+          have h40 : b * (5 * 8) = 40 * b := by ring
+          rw [mul_pow, mul_pow, mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, ← mul_assoc, h40]
   have hpoly_le : b ^ 41 * (b + 1) ^ 40 * (Nat.log 2 b + 2) ^ 25 ≤ (b + 1) ^ 106 := by
     have h1 : b ^ 41 ≤ (b + 1) ^ 41 := Nat.pow_le_pow_left (by omega) 41
     have h2 : (Nat.log 2 b + 2) ^ 25 ≤ (b + 1) ^ 25 := by
