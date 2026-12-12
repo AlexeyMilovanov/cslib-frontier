@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Pi
 public import Cslib.Computability.Circuit.Basic
 public import Cslib.Computability.Circuit.Complexity
 public import Cslib.Computability.Circuit.Program
@@ -66,7 +67,7 @@ with the tropical `(min, +)` basis over `ℝ` (arbitrary real constants, binary 
 * `Cslib.Circuits.MinPlus.addCost`, `Cslib.Circuits.MinPlus.minCost`
 * `Cslib.Circuits.MinPlus.inputA`, `Cslib.Circuits.MinPlus.inputB`,
   `Cslib.Circuits.MinPlus.mkMatMulInput`, `Cslib.Circuits.MinPlus.minPlusMatMulFn`,
-  `Cslib.Circuits.MinPlus.minPlusMatMulCircuit`
+  `Cslib.Circuits.MinPlus.minSumCircuit`, `Cslib.Circuits.MinPlus.minPlusMatMulCircuit`
 * `Cslib.Circuits.MinPlus.LinearForm`, `Cslib.Circuits.MinPlus.NonemptyForms`,
   `Cslib.Circuits.MinPlus.formsInterpretation`, `Cslib.Circuits.MinPlus.wireForms`,
   `Cslib.Circuits.MinPlus.ConstReaches`
@@ -243,7 +244,7 @@ theorem le_minPlusMatMulFn {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) �
 
 /-- Build a single-output tropical circuit computing `min_{k < r + 1} (x (a k) + x (b k))` with
 exactly `2 * r + 1` gates (`r + 1` addition gates and `r` minimum gates). -/
-private def minSumCircuit {N : ℕ} :
+@[expose] def minSumCircuit {N : ℕ} :
     (r : ℕ) → (Fin (r + 1) → Fin N) → (Fin (r + 1) → Fin N) → Circuit signature N 1
   | 0, a, b =>
       { size := 1
@@ -336,7 +337,7 @@ private theorem minSumCircuit_eval {N : ℕ} (r : ℕ) (a b : Fin (r + 1) → Fi
 /-- Explicit naive `(min, +)` circuit computing `m × p × q` tropical matrix multiplication using
 exactly `m * q * (2 * p - 1)` gates (`m * p * q` addition gates and `m * q * (p - 1)` minimum
 gates). -/
-def minPlusMatMulCircuit (m p q : ℕ) (hp : 0 < p) :
+@[expose] def minPlusMatMulCircuit (m p q : ℕ) (hp : 0 < p) :
     Circuit signature (m * p + p * q) (m * q) :=
   Circuit.pi fun out =>
     let (i, j) := finProdFinEquiv.symm out
@@ -1023,16 +1024,72 @@ private theorem scaleSeq_coeff_eq_one_of_sum_eq_zero {k K : ℕ} (hK : 1 ≤ K)
         · cast_nlinarith
   exact fun i => htop k i (by omega)
 
-/-- Generic positive multi-scale linear-form extraction for any `k` distinct variables `vs`: if wire
+private theorem fin_injective_of_extend_trace_eq {N g k : ℕ} {P : Program signature N g}
+    {w : Wire N g} {vs : Fin k → Fin N}
+    (heq : ∀ (ws : Fin k → ℝ) (M : ℝ),
+      (∀ i, 0 < ws i) → StrictMono ws → (∑ i, ws i) < M →
+      P.trace interpretation (Function.extend vs ws (fun _ => M)) w = ∑ i, ws i) :
+    Function.Injective vs := by
+  classical
+  intro i j hij
+  by_contra hne
+  let v₀ : Fin N := vs i
+  have hex : ∃ a : Fin k, vs a = v₀ := ⟨i, rfl⟩
+  let i₀ : Fin k := Classical.choose hex
+  let r : Fin k := if i = i₀ then j else i
+  have hr_ne : r ≠ i₀ := by
+    by_cases h : i = i₀
+    · simp only [r, h, ite_true]
+      exact fun h' => hne (h.trans h'.symm)
+    · simp [r, h]
+  have hr_eq : vs r = v₀ := by
+    by_cases h : i = i₀ <;> simp [r, h, v₀, hij]
+  let ws₀ : Fin k → ℝ := fun t => (t.val : ℝ) + 1
+  let ws₁ : Fin k → ℝ := fun t => if t = r then (t.val : ℝ) + 3 / 2 else (t.val : ℝ) + 1
+  have hws₀_pos : ∀ t, 0 < ws₀ t := fun t => by dsimp [ws₀]; positivity
+  have hws₁_pos : ∀ t, 0 < ws₁ t := fun t => by dsimp [ws₁]; split_ifs <;> positivity
+  have hws₀_mono : StrictMono ws₀ := fun a b hab => by
+    dsimp [ws₀]; exact_mod_cast Nat.add_lt_add_right hab 1
+  have hws₁_mono : StrictMono ws₁ := fun a b hab => by
+    dsimp [ws₁]
+    have hlt : (a.val : ℝ) + 1 ≤ b.val := by exact_mod_cast Nat.succ_le_of_lt hab
+    split_ifs <;> linarith
+  let M : ℝ := (∑ t : Fin k, ws₁ t) + 1
+  have hM₀ : (∑ t : Fin k, ws₀ t) < M := by
+    have hle : ∀ t, ws₀ t ≤ ws₁ t := fun t => by dsimp [ws₀, ws₁]; split_ifs <;> linarith
+    linarith [Finset.sum_le_sum fun t (_ : t ∈ Finset.univ) => hle t]
+  have hext : Function.extend vs ws₀ (fun _ => M) = Function.extend vs ws₁ (fun _ => M) := by
+    funext v
+    by_cases hv : ∃ a : Fin k, vs a = v
+    · have hch : Classical.choose hv ≠ r := by
+        intro heqr
+        have hv0 : v = v₀ := by rw [← Classical.choose_spec hv, heqr, hr_eq]
+        subst hv0
+        exact hr_ne heqr.symm
+      simp [Function.extend, hv, ws₀, ws₁, hch]
+    · rw [Function.extend_apply' ws₀ _ v hv, Function.extend_apply' ws₁ _ v hv]
+  have h0 := heq ws₀ M hws₀_pos hws₀_mono hM₀
+  have h1 := heq ws₁ M hws₁_pos hws₁_mono (lt_add_one _)
+  rw [hext, h1] at h0
+  have hdiff : ∑ t : Fin k, (ws₁ t - ws₀ t) = 1 / 2 := by
+    have hterm : ∀ t : Fin k, ws₁ t - ws₀ t = if t = r then (1 / 2 : ℝ) else 0 := fun t => by
+      dsimp [ws₁, ws₀]; split_ifs <;> ring
+    simp [hterm]
+  rw [Finset.sum_sub_distrib, h0, sub_self] at hdiff
+  norm_num at hdiff
+
+/-- Generic positive multi-scale linear-form extraction for any `k` variables `vs`: if wire
 `w` evaluates to `∑ i, ws i` on every strictly increasing positive weight vector `ws` extended with
-background `M > ∑ i, ws i`, then the exact zero-offset sum form belongs to `wireForms P w`. -/
+background `M > ∑ i, ws i`, then the exact zero-offset sum form belongs to `wireForms P w` (and
+`vs` is forced to be injective). -/
 theorem mem_wireForms_finSum_of_eval_eq {N g k : ℕ} {P : Program signature N g}
-    {w : Wire N g} {vs : Fin k → Fin N} (hvs : Function.Injective vs)
+    {w : Wire N g} {vs : Fin k → Fin N}
     (heq : ∀ (ws : Fin k → ℝ) (M : ℝ),
       (∀ i, 0 < ws i) → StrictMono ws → (∑ i, ws i) < M →
       P.trace interpretation (Function.extend vs ws (fun _ => M)) w = ∑ i, ws i) :
     ⟨fun v => ∑ i : Fin k, Pi.single (M := fun _ => ℕ) (vs i) 1 v, 0⟩ ∈ wireForms P w := by
   classical
+  have hvs : Function.Injective vs := fin_injective_of_extend_trace_eq heq
   let S := wireForms P w
   have hne : S.Nonempty := wireForms_nonempty P w
   let Kcoeff : ℕ := S.sup LinearForm.weight
@@ -1120,17 +1177,31 @@ theorem mem_wireForms_finSum_of_eval_eq {N g k : ℕ} {P : Program signature N g
     · exact hconst0
   rwa [← hfeq_target]
 
-/-- Positive multi-scale `k = 2` linear-form extraction. -/
+/-- Positive multi-scale `k = 2` linear-form extraction (distinctness `v₁ ≠ v₂` follows from
+`heq`). -/
 theorem mem_wireForms_pairForm_of_eval_eq {N g : ℕ} {P : Program signature N g}
-    {w : Wire N g} {v₁ v₂ : Fin N} (h12 : v₁ ≠ v₂)
+    {w : Wire N g} {v₁ v₂ : Fin N}
     (heq : ∀ (w₁ w₂ M : ℝ), 0 < w₁ → w₁ < w₂ → w₁ + w₂ < M →
       P.trace interpretation (fun v => if v = v₁ then w₁ else if v = v₂ then w₂ else M) w =
         w₁ + w₂) :
     LinearForm.pairForm v₁ v₂ 0 ∈ wireForms P w := by
+  have h12 : v₁ ≠ v₂ := by
+    intro h
+    subst h
+    have h1 := heq 1 2 10 zero_lt_one (by norm_num) (by norm_num)
+    have h2 := heq 1 3 10 zero_lt_one (by norm_num) (by norm_num)
+    have hfun :
+        (fun v => if v = v₁ then (1 : ℝ) else if v = v₁ then 2 else 10) =
+          (fun v => if v = v₁ then (1 : ℝ) else if v = v₁ then 3 else 10) := by
+      funext v
+      by_cases hv : v = v₁ <;> simp [hv]
+    rw [hfun, h2] at h1
+    norm_num at h1
   let vs : Fin 2 → Fin N := ![v₁, v₂]
   have hvs : Function.Injective vs := fun a b hab => by
     fin_cases a <;> fin_cases b <;> simp_all [vs, h12.symm]
-  have h := mem_wireForms_finSum_of_eval_eq (P := P) (w := w) hvs fun ws M hpos hmono hM => by
+  have h := mem_wireForms_finSum_of_eval_eq (P := P) (w := w) (vs := vs)
+      fun ws M hpos hmono hM => by
     have h1 := heq (ws 0) (ws 1) M (hpos 0) (hmono (by decide : (0 : Fin 2) < 1))
       (by simpa [Fin.sum_univ_two] using hM)
     refine Eq.trans ?_ (by simpa [Fin.sum_univ_two] using h1)
@@ -1161,7 +1232,7 @@ theorem mem_wireForms_triple_of_computes {m p q : ℕ} (hp : 0 < p)
   let vA := inputA m p q i k
   let vB := inputB m p q k j
   have hvAB : vA ≠ vB := inputA_ne_inputB i k k j
-  refine mem_wireForms_pairForm_of_eval_eq hvAB fun w₁ w₂ M hw1 _ hwM => ?_
+  refine mem_wireForms_pairForm_of_eval_eq fun w₁ w₂ M hw1 _ hwM => ?_
   let x : Fin (m * p + p * q) → ℝ := fun v => if v = vA then w₁ else if v = vB then w₂ else M
   have h1 := congrFun (hC x) (finProdFinEquiv (i, j))
   change C.program.trace interpretation x (C.outputs (finProdFinEquiv (i, j))) =
