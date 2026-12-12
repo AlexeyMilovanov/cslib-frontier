@@ -8,9 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherBoundMolienAndRichmanChasm
-import Mathlib.Algebra.Field.Rat
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -27,7 +24,7 @@ Exercises:
 3. Molien's Hilbert-series theorem over `ℚ` (`S_3`, `A_4`, `n = 0`, and 2D `C_4` rotation), the
    `K`-valued positive-characteristic Molien trace identity over `ZMod 5`, and concrete `finrank`
    computations for `permRep`, `altRep`, and `cyclicDiagRep`.
-4. Standard-axiom `#guard_msgs` verification for all 36 public declarations in
+4. Standard-axiom `#guard_msgs` verification for the headline public declarations in
    `Cslib.Algebra.InvariantTheory`, plus top-level `assert_not_exists Real` and
    `assert_not_exists Complex`.
 -/
@@ -107,10 +104,8 @@ example :
     exact MvPolynomial.esymm_isSymmetric (Fin 3) ℚ 2 σ
   have hG : (Fintype.card (Equiv.Perm (Fin 3)) : ℚ) ≠ 0 := by
     rw [Fintype.card_perm, Fintype.card_fin]; norm_num [Nat.factorial]
-  have hrey1 := reynoldsOp_mem_and_idempotent_and_mul (permRep ℚ 3) hG (MvPolynomial.X 0) 1
-  have hrey2 := reynoldsOp_mem_and_idempotent_and_mul (permRep ℚ 3) hG
-    (MvPolynomial.esymm (Fin 3) ℚ 2) (MvPolynomial.X 0)
-  exact ⟨he2, hrey1.left, hrey2.right.left he2, hrey2.right.right he2⟩
+  have hrey := reynoldsOp_isReynoldsProjection (permRep ℚ 3) hG
+  exact ⟨he2, hrey.mem_invariant _, hrey.apply_eq_self he2, hrey.mul_left _ he2⟩
 
 example :
     let : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -170,7 +165,8 @@ example :
       richmanInvariant 2 3 ∉ Algebra.adjoin (ZMod 2)
         {f | f ∈ invariantSubalgebra (richmanRep 2 3) ∧ f.totalDegree < 3 * (2 - 1)} := by
   let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  exact richman_modular_noether_chasm 2 (m := 3) (by decide)
+  have hw := richman_modular_noether_chasm 2 (m := 3) (by decide)
+  exact ⟨hw.card_lt_degree, hw.mem_invariant, hw.totalDegree_eq, hw.not_mem_adjoin_lt⟩
 
 example :
     let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
@@ -180,7 +176,8 @@ example :
       richmanInvariant 3 3 ∉ Algebra.adjoin (ZMod 3)
         {f | f ∈ invariantSubalgebra (richmanRep 3 3) ∧ f.totalDegree < 3 * (3 - 1)} := by
   let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  exact richman_modular_noether_chasm 3 (m := 3) (by decide)
+  have hw := richman_modular_noether_chasm 3 (m := 3) (by decide)
+  exact ⟨hw.card_lt_degree, hw.mem_invariant, hw.totalDegree_eq, hw.not_mem_adjoin_lt⟩
 
 example :
     let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
@@ -205,10 +202,10 @@ example :
     polyAct (richmanRep 3 2) (Multiplicative.ofAdd (1 : ZMod 3)) (MvPolynomial.X (2 : Fin 4)) =
       MvPolynomial.X (2 : Fin 4) + MvPolynomial.C (1 : ZMod 3) * MvPolynomial.X (0 : Fin 4) := by
   let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  simpa using polyAct_richmanRep_X 3 (m := 2) (Multiplicative.ofAdd (1 : ZMod 3)) (0 : Fin 2)
+  simpa [richmanX, richmanY] using
+    polyAct_richmanRep_X 3 (m := 2) (Multiplicative.ofAdd (1 : ZMod 3)) (0 : Fin 2)
 
 example :
-    letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     invariantSubalgebra (richmanRep 2 2) ≠ Algebra.adjoin (ZMod 2)
       {f | f ∈ invariantSubalgebra (richmanRep 2 2) ∧ f.totalDegree < 2} :=
   richman_charTwo_two_not_adjoin_lt_two
@@ -290,9 +287,9 @@ example :
     rw [hpoly, Polynomial.coeff_add, Polynomial.coeff_one, Polynomial.coeff_X_pow]
     have hne : k ≠ 6 := by omega
     rw [ite_eq_right hne, add_zero]
-  have huniq :=
-    (molienDenom_mul_molienSeriesCoeff_eq_one_and_unique (D := 4) rot4Mat).right s hs_inv
-  refine ⟨(molienDenom_mul_molienSeriesCoeff_eq_one_and_unique (D := 4) rot4Mat).left, ?_, ?_, ?_⟩
+  have hspec := molienDenom_mul_molienSeriesCoeff_eq_one_and_unique (D := 4) rot4Mat
+  have huniq := hspec.unique s hs_inv
+  refine ⟨hspec.isInverse, ?_, ?_, ?_⟩
   · rw [← huniq 0 (by decide)]; norm_num [s]
   · rw [← huniq 2 (by decide)]; norm_num [s]
   · rw [← huniq 4 (by decide)]; norm_num [s]
@@ -456,7 +453,7 @@ example :
   exact (finrank_homogInvariants_cyclicDiagRep (K := ZMod 5) (m := 4) (ζ := (2 : ZMod 5))
     (by decide) (by decide) ![1, 1] 2).trans (by decide)
 
-/-! ### 4. Standard-Axiom Guards for All 36 Public Declarations -/
+/-! ### 4. Standard-Axiom Guards for Headline Public Declarations -/
 
 /-- info: 'Cslib.Algebra.InvariantTheory.esymmWeight' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
@@ -507,10 +504,10 @@ example :
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Algebra.InvariantTheory.reynoldsOp
 
-/-- info: 'Cslib.Algebra.InvariantTheory.reynoldsOp_mem_and_idempotent_and_mul'
+/-- info: 'Cslib.Algebra.InvariantTheory.reynoldsOp_isReynoldsProjection'
   depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.reynoldsOp_mem_and_idempotent_and_mul
+#print axioms Cslib.Algebra.InvariantTheory.reynoldsOp_isReynoldsProjection
 
 /-- info: 'Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_totalDegree_le_card'
   depends on axioms: [propext, Classical.choice, Quot.sound] -/
