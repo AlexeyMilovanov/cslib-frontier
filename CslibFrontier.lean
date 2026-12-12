@@ -7627,6 +7627,7 @@ public import CslibFrontier.Computability.DecisionTree.PartitionSearch
 public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Program
 public import CslibFrontier.Crypto.Computational.Commitment
+public import CslibFrontier.Foundations.Probability.NoiseHypercontractive
 public import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 public import CslibFrontier.Crypto.Protocols.FAEST.VoleHash
 public import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
