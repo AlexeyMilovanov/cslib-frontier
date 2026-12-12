@@ -10659,6 +10659,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.GramSchmidtOrtho
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.CNFCheck
+public import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 public import CslibFrontier.MachineLearning.StatisticalQuery.Parity
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GavinskyLovett
 public import CslibFrontier.Computability.Automata.MPDA.Emptiness
