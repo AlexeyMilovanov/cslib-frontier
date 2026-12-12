@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
@@ -150,7 +151,8 @@ theorem Protocol.mul_logb_sec_le_of_ecomplexityFun_gip_le {k m c : ℕ} (hk : 2 
     (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ≤ c := by
   have hpub : PublicCoin.ecomplexityFun (1 / 2 - 1 / 2)
       (gip : (Fin k → BitString m) → Bool) ≤ c := by
-    rw [sub_self]; exact (ViewProtocol.PublicCoin.ecomplexity_le_protocol le_rfl).trans h
+    rw [sub_self]
+    exact (ViewProtocol.PublicCoin.ecomplexity_le_protocol le_rfl).trans h
   obtain ⟨μ, hμ, hc⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp hpub
   have hle := PublicCoin.mul_logb_sec_le_add_of_solves_gip hk (by norm_num : (0 : ℝ) < 1 / 2) hμ hc
   have hlog1 : Real.logb 2 (1 / (2 * (1 / 2 : ℝ))) = 0 := by norm_num
@@ -163,14 +165,16 @@ section SimultaneousUpperBound
 private noncomputable def boolPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF Bool :=
   PMF.ofFintype (fun b => cond b (ENNReal.ofReal p) (ENNReal.ofReal (1 - p))) (by
     rw [Fintype.sum_bool, Bool.cond_true, Bool.cond_false,
-      ← ENNReal.ofReal_add hp0 (by linarith)]; simp)
+      ← ENNReal.ofReal_add hp0 (by linarith)]
+    simp)
 
 private theorem sum_boolPMF_signVal (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     ∑ b : Bool, (boolPMF p hp0 hp1 b).toReal * signVal b = 1 - 2 * p := by
   rw [Fintype.sum_bool]
   simp only [boolPMF, PMF.ofFintype_apply, Bool.cond_true, Bool.cond_false,
     ENNReal.toReal_ofReal hp0, ENNReal.toReal_ofReal (by linarith : 0 ≤ 1 - p),
-    signVal_true, signVal_false]; ring
+    signVal_true, signVal_false]
+  ring
 
 private abbrev EvenSubset (k : ℕ) : Type := {S : Finset (Fin k) // Even S.card}
 
@@ -178,48 +182,18 @@ private instance (k : ℕ) : Nonempty (EvenSubset k) := ⟨⟨∅, by simp⟩⟩
 
 private theorem card_evenSubset {k : ℕ} (hk : 1 ≤ k) :
     Fintype.card (EvenSubset k) = 2 ^ (k - 1) := by
-  cases k with
-  | zero => omega
-  | succ k' =>
-    let e : EvenSubset (k' + 1) ≃ (Fin k' → Bool) :=
-      { toFun := fun S i => decide (i.castSucc ∈ S.val)
-        invFun := fun b =>
-          let T : Finset (Fin (k' + 1)) :=
-            (Finset.univ.filter fun i : Fin k' => b i = true).map Fin.castSuccEmb
-          if hT : Even T.card then ⟨T, hT⟩
-          else ⟨insert (Fin.last k') T, by
-            have hnot : Fin.last k' ∉ T := by
-              simp only [T, mem_map, Fin.castSuccEmb_apply, not_exists, not_and]
-              exact fun i _ => Fin.ne_of_lt i.isLt
-            rw [card_insert_of_notMem hnot]; exact (Nat.not_even_iff_odd.mp hT).add_one⟩
-        left_inv := fun ⟨S, hS⟩ => by
-          dsimp only; apply Subtype.ext
-          set T : Finset (Fin (k' + 1)) :=
-            (Finset.univ.filter fun i : Fin k' => decide (i.castSucc ∈ S) = true).map
-              Fin.castSuccEmb
-          have hT_eq : T = S.erase (Fin.last k') := by
-            ext x
-            simp only [T, mem_map, mem_filter, mem_univ, true_and, decide_eq_true_eq,
-              Fin.castSuccEmb_apply, mem_erase]
-            refine ⟨fun ⟨i, hi, hix⟩ => hix ▸ ⟨Fin.ne_of_lt i.isLt, hi⟩, fun ⟨hxne, hxS⟩ => ?_⟩
-            exact ⟨⟨x.val, lt_of_le_of_ne (Nat.lt_succ_iff.mp x.isLt) fun h => hxne (Fin.ext h)⟩,
-              by simpa using hxS, Fin.ext rfl⟩
-          split_ifs with hT
-          · change Even #T at hT
-            by_cases hlast : Fin.last k' ∈ S
-            · exfalso; rw [hT_eq, card_erase_of_mem hlast] at hT
-              have hpos : 1 ≤ S.card := Finset.card_pos.mpr ⟨_, hlast⟩
-              rcases hS with ⟨r, hr⟩; rcases hT with ⟨q, hq⟩; omega
-            · exact hT_eq.trans (erase_eq_of_notMem hlast)
-          · change ¬ Even #T at hT
-            by_cases hlast : Fin.last k' ∈ S
-            · exact (congrArg (insert (Fin.last k')) hT_eq).trans (insert_erase hlast)
-            · exfalso; exact hT ((hT_eq.trans (erase_eq_of_notMem hlast)).symm ▸ hS)
-        right_inv := fun b => funext fun i => by
-          dsimp only; split_ifs
-          · simp
-          · simp [mem_insert, Fin.castSucc_ne_last i] }
-    rw [Fintype.card_congr e, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]; simp
+  let e : EvenSubset k ≃ {x : BitString k // parity k x = false} :=
+    { toFun := fun S => ⟨fun i => decide (i ∈ S.val), by
+        have h := S.prop
+        rw [Nat.even_iff] at h
+        simp [parity, parityOn, h]⟩
+      invFun := fun x => ⟨Finset.univ.filter fun i : Fin k => x.val i = true, by
+        have h := x.prop
+        rw [Nat.even_iff]
+        simpa [parity, parityOn] using h⟩
+      left_inv := fun ⟨S, _⟩ => Subtype.ext (Finset.ext fun i => by simp)
+      right_inv := fun ⟨x, _⟩ => Subtype.ext (funext fun i => by simp) }
+  rw [Fintype.card_congr e, Fintype.card_subtype, card_filter_parity_eq_false hk]
 
 private theorem re_exp_sum_eq_sum_evenSubset (k : ℕ) (Φ : Fin k → ℝ) :
     (Complex.exp (Complex.I * ∑ i : Fin k, (Φ i : ℂ))).re =
@@ -229,7 +203,8 @@ private theorem re_exp_sum_eq_sum_evenSubset (k : ℕ) (Φ : Fin k → ℝ) :
       ∏ i : Fin k, (Complex.I * (Real.sin (Φ i) : ℂ) + (Real.cos (Φ i) : ℂ)) := by
     rw [Finset.mul_sum, Complex.exp_sum]
     exact prod_congr rfl fun i _ => by
-      rw [mul_comm, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin]; ring
+      rw [mul_comm, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin]
+      ring
   rw [hprod, Fintype.prod_add, Complex.re_sum]
   have hterm : ∀ S : Finset (Fin k),
       ((∏ i ∈ S, (Complex.I * (Real.sin (Φ i) : ℂ))) * ∏ i ∈ Sᶜ, (Real.cos (Φ i) : ℂ)).re =
@@ -249,17 +224,22 @@ private theorem re_exp_sum_eq_sum_evenSubset (k : ℕ) (Φ : Fin k → ℝ) :
         (prod_congr rfl fun i hi => by rw [ite_eq_right (Finset.mem_compl.mp hi)])
     rw [hsplit, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero]
     by_cases he : Even S.card
-    · rw [ite_eq_left he]; rcases he with ⟨r, hr⟩
+    · rw [ite_eq_left he]
+      rcases he with ⟨r, hr⟩
       rw [show S.card / 2 = r by omega,
         show Complex.I ^ S.card = (((-1 : ℝ) ^ r : ℝ) : ℂ) by
-          rw [hr, ← two_mul, pow_mul, Complex.I_sq]; simp, Complex.ofReal_re]
-    · rw [ite_eq_right he]; rcases Nat.not_even_iff_odd.mp he with ⟨r, hr⟩
+          rw [hr, ← two_mul, pow_mul, Complex.I_sq]
+          simp, Complex.ofReal_re]
+    · rw [ite_eq_right he]
+      rcases Nat.not_even_iff_odd.mp he with ⟨r, hr⟩
       rw [show (Complex.I ^ S.card).re = 0 by
         rw [show Complex.I ^ S.card = (((-1 : ℝ) ^ r : ℝ) : ℂ) * Complex.I by
-          rw [hr, pow_succ, pow_mul, Complex.I_sq]; simp, Complex.mul_re, Complex.ofReal_re,
-          Complex.ofReal_im, Complex.I_re, Complex.I_im]; ring, zero_mul]
+          rw [hr, pow_succ, pow_mul, Complex.I_sq]
+          simp, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re, Complex.I_im]
+        ring, zero_mul]
   simp_rw [hterm]
-  rw [← Finset.sum_filter]; symm
+  rw [← Finset.sum_filter]
+  symm
   exact Finset.sum_nbij (fun S : EvenSubset k => S.val)
     (fun S _ => mem_filter.mpr ⟨mem_univ _, S.property⟩) (fun _ _ _ _ h => Subtype.ext h)
     (fun S hS => ⟨⟨S, (mem_filter.mp hS).2⟩, mem_univ _, rfl⟩) fun _ _ => rfl
@@ -273,8 +253,10 @@ private noncomputable def gipBias (k m : ℕ) (r : BitString m) (S : EvenSubset 
   if i ∈ S.val then Real.sin (gipPhase k m r i v) else Real.cos (gipPhase k m r i v)
 
 private theorem abs_gipBias_le_one (k m : ℕ) (r : BitString m) (S : EvenSubset k) (i : Fin k)
-    (v : View (fun _ : Fin k => BitString m) i) : |gipBias k m r S i v| ≤ 1 := by
-  dsimp only [gipBias]; split_ifs
+    (v : View (fun _ : Fin k => BitString m) i) :
+    |gipBias k m r S i v| ≤ 1 := by
+  dsimp only [gipBias]
+  split_ifs
   · exact Real.abs_sin_le_one _
   · exact Real.abs_cos_le_one _
 
@@ -293,6 +275,136 @@ private def gipSimProto (k m : ℕ) (S : EvenSubset k)
     Protocol (fun _ : Fin k => BitString m) Bool :=
   ViewProtocol.sendEach k id b fun bits =>
     ViewProtocol.output (decide (Odd (S.val.card / 2)) ^^ ∑ i : Fin k, bits i)
+
+private theorem signVal_gipSimProto_run (k m : ℕ) (S : EvenSubset k)
+    (b : ∀ i : Fin k, View (fun _ : Fin k => BitString m) i → Bool)
+    (x : Fin k → BitString m) :
+    signVal ((gipSimProto k m S b).run x) =
+      (-1 : ℝ) ^ (S.val.card / 2) * ∏ i : Fin k, signVal (b i (view i x)) := by
+  simp only [gipSimProto, ViewProtocol.run_sendEach, id_eq, ViewProtocol.run_output, signVal_xor,
+    signVal_sum]
+  congr 1
+  by_cases ho : Odd (S.val.card / 2)
+  · rw [decide_eq_true ho, signVal_true, ho.neg_one_pow]
+  · rw [decide_eq_false ho, signVal_false, (Nat.not_odd_iff_even.mp ho).neg_one_pow]
+
+/-- Conditional bias of the simultaneous protocol for a fixed shared random string `r` and subset
+`S : EvenSubset k`. -/
+private theorem gipSimProto_step_bias (k m : ℕ) (r : BitString m) (S : EvenSubset k)
+    (x : Fin k → BitString m) :
+    1 - 2 * (((gipBitsPMF k m r S).map (gipSimProto k m S)).toOuterMeasure
+        {q : Protocol (fun _ : Fin k => BitString m) Bool | ¬ gip x = q.run x}).toReal =
+      signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
+        ∏ i : Fin k, gipBias k m r S i (view i x) := by
+  classical
+  rw [show (((gipBitsPMF k m r S).map (gipSimProto k m S)).toOuterMeasure
+        {q : Protocol (fun _ : Fin k => BitString m) Bool | ¬ gip x = q.run x}).toReal =
+      ∑ b, (gipBitsPMF k m r S b).toReal *
+        if gip x = (gipSimProto k m S b).run x then (0 : ℝ) else 1 by
+    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_fintype,
+      ENNReal.toReal_sum fun b _ => ne_top_of_le_ne_top (PMF.apply_ne_top _ b)
+        (Set.indicator_le_self' (fun _ _ => zero_le) b)]
+    exact sum_congr rfl fun b _ => by
+      by_cases h : gip x = (gipSimProto k m S b).run x <;> simp [Set.indicator, h]]
+  conv_lhs =>
+    arg 1
+    rw [← PMF.sum_toReal (gipBitsPMF k m r S)]
+  rw [Finset.mul_sum, ← Finset.sum_sub_distrib,
+    sum_congr rfl fun b _ => (show (gipBitsPMF k m r S b).toReal -
+        2 * ((gipBitsPMF k m r S b).toReal *
+          (if gip x = (gipSimProto k m S b).run x then (0 : ℝ) else 1)) =
+        (gipBitsPMF k m r S b).toReal *
+          (signVal (gip x) * signVal ((gipSimProto k m S b).run x)) by
+      cases gip x <;> cases (gipSimProto k m S b).run x <;> simp <;> ring).trans
+        (by rw [signVal_gipSimProto_run]),
+    show (∑ b, (gipBitsPMF k m r S b).toReal *
+        (signVal (gip x) * ((-1 : ℝ) ^ (S.val.card / 2) * ∏ i, signVal (b i (view i x))))) =
+      signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
+        ∑ b, (gipBitsPMF k m r S b).toReal * ∏ i, signVal (b i (view i x)) by
+      sum_ring]
+  congr 1
+  rw [show ∑ b, (gipBitsPMF k m r S b).toReal * ∏ i : Fin k, signVal (b i (view i x)) =
+      ∏ i : Fin k, ∑ f : View (fun _ : Fin k => BitString m) i → Bool,
+        (gipPlayerPMF k m r S i f).toReal * signVal (f (view i x)) by
+    rw [Fintype.prod_sum]
+    refine sum_congr rfl fun b _ => ?_
+    rw [Finset.prod_mul_distrib]
+    congr 1
+    simp only [gipBitsPMF, PMF.pi_apply, ENNReal.toReal_prod]]
+  refine prod_congr rfl fun i _ => ?_
+  dsimp only [gipPlayerPMF]
+  rw [PMF.sum_pi_mul_eval (fun v => boolPMF ((1 - gipBias k m r S i v) / 2) _ _) (view i x) signVal,
+    sum_boolPMF_signVal]
+  ring
+
+/-- Telescoping exponential identity summing `gipPhase` across all `k` players. -/
+private theorem exp_I_sum_gipPhase (k m : ℕ) (r : BitString m) (x : Fin k → BitString m) :
+    Complex.exp (Complex.I * ∑ i : Fin k, (gipPhase k m r i (view i x) : ℂ)) =
+      (signVal (gip x) : ℂ) * ∏ t : Fin m, Complex.exp (Complex.I *
+        ((-(Real.pi / (2 : ℝ) ^ k) * signVal (r t) *
+          paritySign k (fun j => x j t) : ℝ) : ℂ)) := by
+  rw [show Complex.exp (Complex.I * ∑ i : Fin k, (gipPhase k m r i (view i x) : ℂ)) =
+      ∏ t : Fin m, ∏ i : Fin k, Complex.exp (Complex.I *
+        (((Real.pi * signVal (r t)) *
+          telescopingShare k i (view i fun j => x j t) : ℝ) : ℂ)) by
+    dsimp only [gipPhase]
+    rw [Finset.mul_sum, Complex.exp_sum, Finset.prod_comm]
+    refine prod_congr rfl fun i _ => ?_
+    rw [← Complex.exp_sum]
+    congr 1
+    simp_rw [Complex.ofReal_mul, Complex.ofReal_sum, Finset.mul_sum]
+    exact sum_congr rfl fun t _ => by
+      have harg : (fun j : {j : Fin k // j ≠ i} => view i x j t) =
+          view i (fun j => x j t) := rfl
+      rw [harg]
+      push_cast
+      ring]
+  simp_rw [prod_exp_I_telescopingShare, Finset.prod_mul_distrib]
+  refine congrArg₂ (· * ·) ?_ (prod_congr rfl fun t _ => by
+    congr 1
+    push_cast
+    ring)
+  rw [← phaseProductTensor_pi_eq_signVal_gip]
+  unfold phaseProductTensor
+  refine prod_congr rfl fun t _ => ?_
+  cases r t
+  · simp [signVal_false]
+  · rw [← bitVal_prod]
+    cases (∏ j : Fin k, x j t)
+    · simp [bitVal_false]
+    · simp only [signVal_true, mul_neg, mul_one, bitVal_true, Complex.ofReal_neg, mul_neg,
+        Complex.exp_neg, mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I, inv_neg, inv_one]
+
+/-- Averaging `Re (exp (i * ∑ i, gipPhase ...))` over `r : BitString m` yields
+`signVal (gip x) * cos (π / 2 ^ k) ^ m`. -/
+private theorem expect_re_exp_I_sum_gipPhase (k m : ℕ) (x : Fin k → BitString m) :
+    𝔼 r : BitString m,
+        (Complex.exp (Complex.I * ∑ i : Fin k, (gipPhase k m r i (view i x) : ℂ))).re =
+      signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
+  have havg_c :
+      𝔼 r : BitString m,
+          Complex.exp (Complex.I * ∑ i : Fin k, (gipPhase k m r i (view i x) : ℂ)) =
+        ((signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m : ℝ) : ℂ) := by
+    simp_rw [exp_I_sum_gipPhase]
+    rw [← Finset.mul_expect,
+      ← Fintype.prod_expect (fun (t : Fin m) (b : Bool) =>
+        Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
+          paritySign k (fun j => x j t) : ℝ) : ℂ))),
+      Complex.ofReal_mul, Complex.ofReal_pow]
+    congr 1
+    have hcoord : ∀ t : Fin m,
+        𝔼 b : Bool, Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
+            paritySign k (fun j => x j t) : ℝ) : ℂ)) =
+          (Real.cos (Real.pi / (2 : ℝ) ^ k) : ℂ) := fun t => by
+      rw [Fintype.expect_bool, Complex.ofReal_cos, Complex.cos]
+      rcases paritySign_mem k (fun j => x j t) with h | h <;> rw [h] <;>
+        simp only [signVal_false, signVal_true, mul_one, mul_neg, neg_neg] <;>
+        push_cast <;> congr 1
+      · rw [add_comm]
+        congr 1 <;> congr 1 <;> ring
+      · congr 1 <;> congr 1 <;> ring
+    simp_rw [hcoord, prod_const, card_univ, Fintype.card_fin]
+  rw [← Complex.re_expect, havg_c, Complex.ofReal_re]
 
 /-- **Constructive simultaneous public-coin NOF protocol for `NOF.gip`**: for every `k, m : ℕ`,
 conditioned on a uniformly random shared seed `(r, S)`, each of the `k` parties draws one
@@ -337,158 +449,40 @@ theorem PublicCoin.simultaneousGipProtocol_solves {k : ℕ} (hk : 2 ≤ k) (m : 
       (1 / 2 - (1 / (2 : ℝ) ^ k) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m)
       (fun x b => gip x = b) Set.univ := by
   let X := fun _ : Fin k => BitString m
-  let phase := gipPhase k m
-  let bias := gipBias k m
-  let playerPMF := gipPlayerPMF k m
-  let bitsPMF := gipBitsPMF k m
-  let simProto := gipSimProto k m
-  have hrun_sign : ∀ S b x,
-      signVal ((simProto S b).run x) =
-        (-1 : ℝ) ^ (S.val.card / 2) * ∏ i : Fin k, signVal (b i (view i x)) := fun S b x => by
-    simp only [simProto, gipSimProto, ViewProtocol.run_sendEach, id_eq, ViewProtocol.run_output,
-      signVal_xor, signVal_sum]
-    congr 1
-    by_cases ho : Odd (S.val.card / 2)
-    · rw [decide_eq_true ho, signVal_true, ho.neg_one_pow]
-    · rw [decide_eq_false ho, signVal_false, (Nat.not_odd_iff_even.mp ho).neg_one_pow]
   refine ViewProtocol.PublicCoin.solves_iff.mpr fun x _ => ?_
   let μ := PublicCoin.simultaneousGipProtocol k m
-  have herr_step : ∀ (r : BitString m) (S : EvenSubset k),
-      1 - 2 * (((bitsPMF r S).map (simProto S)).toOuterMeasure
-          {q : Protocol X Bool | ¬ gip x = q.run x}).toReal =
-        signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
-          ∏ i : Fin k, bias r S i (view i x) := fun r S => by
-    classical
-    rw [show (((bitsPMF r S).map (simProto S)).toOuterMeasure
-          {q : Protocol X Bool | ¬ gip x = q.run x}).toReal =
-        ∑ b, (bitsPMF r S b).toReal * if gip x = (simProto S b).run x then (0 : ℝ) else 1 by
-      rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_fintype,
-        ENNReal.toReal_sum fun b _ => ne_top_of_le_ne_top (PMF.apply_ne_top _ b)
-          (Set.indicator_le_self' (fun _ _ => zero_le) b)]
-      exact sum_congr rfl fun b _ => by
-        by_cases h : gip x = (simProto S b).run x
-        · rw [Set.indicator_of_notMem (fun hx => absurd h hx), ite_eq_left h,
-            ENNReal.toReal_zero, mul_zero]
-        · rw [Set.indicator_of_mem h, ite_eq_right h, mul_one]]
-    conv_lhs => arg 1; rw [← PMF.sum_toReal (bitsPMF r S)]
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib,
-      sum_congr rfl fun b _ => (show (bitsPMF r S b).toReal - 2 * ((bitsPMF r S b).toReal *
-          (if gip x = (simProto S b).run x then (0 : ℝ) else 1)) =
-          (bitsPMF r S b).toReal * (signVal (gip x) * signVal ((simProto S b).run x)) by
-        cases gip x <;> cases (simProto S b).run x <;> simp <;> ring).trans (by rw [hrun_sign]),
-      show (∑ b, (bitsPMF r S b).toReal *
-          (signVal (gip x) * ((-1 : ℝ) ^ (S.val.card / 2) * ∏ i, signVal (b i (view i x))))) =
-        signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
-          ∑ b, (bitsPMF r S b).toReal * ∏ i, signVal (b i (view i x)) by
-        sum_ring]
-    congr 1
-    rw [show ∑ b, (bitsPMF r S b).toReal * ∏ i : Fin k, signVal (b i (view i x)) =
-        ∏ i : Fin k, ∑ f : View X i → Bool,
-          (playerPMF r S i f).toReal * signVal (f (view i x)) by
-      rw [Fintype.prod_sum]; refine sum_congr rfl fun b _ => ?_
-      rw [Finset.prod_mul_distrib]; congr 1
-      simp only [bitsPMF, gipBitsPMF, playerPMF, PMF.pi_apply, ENNReal.toReal_prod]]
-    refine prod_congr rfl fun i _ => ?_
-    dsimp only [playerPMF, gipPlayerPMF]
-    rw [PMF.sum_pi_mul_eval (fun v => boolPMF ((1 - gipBias k m r S i v) / 2) _ _)
-        (view i x) signVal, sum_boolPMF_signVal]
-    dsimp only [bias]
-    ring
   have htotal : 1 - 2 * μ.errorProb view (fun x b => gip x = b) x =
       (1 / (2 : ℝ) ^ (k - 1)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
     rw [ViewProtocol.PublicCoin.errorProb_eq]
     change 1 - 2 * (μ.toOuterMeasure {q : Protocol X Bool | ¬ gip x = q.run x}).toReal = _
-    rw [show μ = (PMF.uniformOfFintype (BitString m × EvenSubset k)).bind fun p =>
-        (bitsPMF p.1 p.2).map (simProto p.2) from rfl,
-      PMF.toOuterMeasure_bind_toReal]
+    dsimp only [μ, PublicCoin.simultaneousGipProtocol]
+    rw [PMF.toOuterMeasure_bind_toReal]
     conv_lhs => rw [← PMF.sum_toReal (PMF.uniformOfFintype (BitString m × EvenSubset k))]
     rw [Finset.mul_sum, ← Finset.sum_sub_distrib,
       sum_congr rfl fun p _ => show _ =
           (PMF.uniformOfFintype (BitString m × EvenSubset k) p).toReal *
             (signVal (gip x) * (-1 : ℝ) ^ (p.2.val.card / 2) *
-              ∏ i : Fin k, bias p.1 p.2 i (view i x)) by rw [← herr_step p.1 p.2]; ring,
+              ∏ i : Fin k, gipBias k m p.1 p.2 i (view i x)) by
+        rw [← gipSimProto_step_bias]
+        ring,
       Probability.PMF.sum_uniformOfFintype_toReal_mul, Fintype.expect_prod_type]
     have hinner_S : ∀ r : BitString m,
         𝔼 S : EvenSubset k, signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
-            ∏ i : Fin k, bias r S i (view i x) =
+            ∏ i : Fin k, gipBias k m r S i (view i x) =
           (1 / (2 : ℝ) ^ (k - 1)) * signVal (gip x) *
-            (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re := fun r => by
-      sum_ring [Fintype.expect_eq_sum_div_card, card_evenSubset (by omega : 1 ≤ k),
-        re_exp_sum_eq_sum_evenSubset, Nat.cast_pow, Nat.cast_ofNat, bias, gipBias]
-    simp_rw [hinner_S]; rw [← Finset.mul_expect, mul_assoc]
-    have hre_r :
-        𝔼 r : BitString m,
-            (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re =
-          signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
-      have hcexp : ∀ r : BitString m,
-          Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ)) =
-            (signVal (gip x) : ℂ) * ∏ t : Fin m, Complex.exp (Complex.I *
-              ((-(Real.pi / (2 : ℝ) ^ k) * signVal (r t) *
-                paritySign k (fun j => x j t) : ℝ) : ℂ)) := fun r => by
-        rw [show Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ)) =
-            ∏ t : Fin m, ∏ i : Fin k, Complex.exp (Complex.I *
-              (((Real.pi * signVal (r t)) *
-                telescopingShare k i (view i fun j => x j t) : ℝ) : ℂ)) by
-          dsimp only [phase, gipPhase]; rw [Finset.mul_sum, Complex.exp_sum, Finset.prod_comm]
-          refine prod_congr rfl fun i _ => by
-            rw [← Complex.exp_sum]; congr 1
-            simp_rw [Complex.ofReal_mul, Complex.ofReal_sum, Finset.mul_sum]
-            exact sum_congr rfl fun t _ => by
-              have harg : (fun j : {j : Fin k // j ≠ i} => view i x j t) =
-                  view i (fun j => x j t) := rfl
-              rw [harg]; push_cast; ring]
-        simp_rw [prod_exp_I_telescopingShare, Finset.prod_mul_distrib]
-        refine congrArg₂ (· * ·) ?_ (prod_congr rfl fun t _ => by congr 1; push_cast; ring)
-        unfold gip; rw [signVal_sum, Complex.ofReal_prod]
-        refine prod_congr rfl fun t _ => ?_
-        rw [show ∏ j : Fin k, bitVal ℂ (x j t) = bitVal ℂ (∏ j : Fin k, x j t) by
-          rw [show ∏ j : Fin k, bitVal ℂ (x j t) = ((∏ j : Fin k, bitVal ℝ (x j t) : ℝ) : ℂ) by
-            rw [Complex.ofReal_prod]; exact prod_congr rfl fun j _ => by cases x j t <;> simp,
-            ← bitVal_prod]; cases (∏ j : Fin k, x j t) <;> simp]
-        cases (∏ j : Fin k, x j t)
-        · simp [bitVal_false, signVal_false]
-        · simp only [bitVal_true, mul_one, signVal_true, Complex.ofReal_neg, Complex.ofReal_one]
-          cases r t
-          · simp only [signVal_false, mul_one, mul_comm Complex.I (Real.pi : ℂ),
-              Complex.exp_pi_mul_I]
-          · simp only [signVal_true, mul_neg, mul_one, Complex.ofReal_neg, mul_neg,
-              Complex.exp_neg, mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I,
-              inv_neg, inv_one]
-      have havg_c :
-          𝔼 r : BitString m,
-              Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ)) =
-            ((signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m : ℝ) : ℂ) := by
-        simp_rw [hcexp]
-        rw [← Finset.mul_expect,
-          ← Fintype.prod_expect (fun (t : Fin m) (b : Bool) =>
-            Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
-              paritySign k (fun j => x j t) : ℝ) : ℂ))),
-          Complex.ofReal_mul, Complex.ofReal_pow]
-        congr 1
-        have hcoord : ∀ t : Fin m,
-            𝔼 b : Bool, Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
-                paritySign k (fun j => x j t) : ℝ) : ℂ)) =
-              (Real.cos (Real.pi / (2 : ℝ) ^ k) : ℂ) := fun t => by
-          rw [Fintype.expect_bool, Complex.ofReal_cos, Complex.cos]
-          rcases paritySign_mem k (fun j => x j t) with h | h <;> rw [h] <;>
-            simp only [signVal_false, signVal_true, mul_one, mul_neg, neg_neg] <;>
-            push_cast <;> congr 1
-          · rw [add_comm]; congr 1 <;> congr 1 <;> ring
-          · congr 1 <;> congr 1 <;> ring
-        simp_rw [hcoord, prod_const, card_univ, Fintype.card_fin]
-      rw [show (𝔼 r : BitString m,
-          (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re) =
-          (𝔼 r : BitString m,
-            Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re by
-        simp only [Fintype.expect_eq_sum_div_card, Complex.div_natCast_re, Complex.re_sum],
-        havg_c, Complex.ofReal_re]
-    rw [hre_r, ← mul_assoc, ← mul_assoc, mul_assoc (1 / (2 : ℝ) ^ (k - 1)),
-      signVal_mul_self, mul_one]
+            (Complex.exp (Complex.I * ∑ i : Fin k, (gipPhase k m r i (view i x) : ℂ))).re :=
+      fun r => by
+        sum_ring [Fintype.expect_eq_sum_div_card, card_evenSubset (by omega : 1 ≤ k),
+          re_exp_sum_eq_sum_evenSubset, Nat.cast_pow, Nat.cast_ofNat, gipBias]
+    simp_rw [hinner_S]
+    rw [← Finset.mul_expect, mul_assoc, expect_re_exp_I_sum_gipPhase, ← mul_assoc, ← mul_assoc,
+      mul_assoc (1 / (2 : ℝ) ^ (k - 1)), signVal_mul_self, mul_one]
   have hpow_half : (1 / (2 : ℝ) ^ (k - 1)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m =
       2 * ((1 / (2 : ℝ) ^ k) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m) := by
     have h2k : (2 : ℝ) ^ k = 2 * (2 : ℝ) ^ (k - 1) := by
       rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ k)]
-    rw [h2k]; field_simp
+    rw [h2k]
+    field_simp
   linarith [htotal, hpow_half]
 
 /-- **Existence of simultaneous public-coin NOF protocol for `NOF.gip`**: for every `k ≥ 2` and
