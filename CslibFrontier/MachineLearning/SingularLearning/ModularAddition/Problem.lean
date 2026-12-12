@@ -76,6 +76,10 @@ rests on resolution of singularities; that agreement is not proved in this libra
 * `Cslib.MachineLearning.ModularAddition.exists_isMinOn_exactFitsInBall`: for odd `p` and
   `H ≥ 2 p - 1` the ball contains an exact fit of smallest coefficient, so the statement
   constrains at least one parameter.
+* `Cslib.MachineLearning.ModularAddition.fourierStructureForced_iff_exists_forall_lt`: if the ball
+  contains an exact fit, the statement holds exactly when some exact fit in it has a strictly
+  smaller coefficient than every one with an active neuron not of single-frequency form. This is
+  what a proof has to supply.
 * `Cslib.MachineLearning.ModularAddition.not_fourierStructureForced`: a sufficient test for a
   refutation, by separation: an exact fit with an active neuron not of single-frequency form, an
   upper bound `c` on its coefficient, and the lower bound `c` at the exact fits of
@@ -201,6 +205,39 @@ theorem exists_isMinOn_exactFitsInBall (hp : Odd p) {H : ℕ} (hH : 2 * p - 1 �
   exists_isMinOn_learningCoeff loss (isCompact_exactFitsInBall p H _)
     (exactFitsInBall_fourierRadius_nonempty hp hH)
 
+/-- **What a proof of the statement has to supply.** If the ball of radius `R` contains an exact
+fit, the statement holds for this width and radius exactly when some exact fit `v` in the ball has
+a strictly smaller local learning coefficient than every exact fit in the ball with an active
+neuron that is not of single-frequency form.
+
+This characterizes the definition `FourierStructureForced`; its only content beyond unfolding is
+that a smallest coefficient is attained in the ball. All active neurons of such a `v` have
+single-frequency form: this follows and is not assumed. Its coefficient need not be the smallest in
+the ball, since another fit of single-frequency form may have a smaller one. The hypothesis `hne`
+is needed: at width `0` there is no exact fit, so the statement holds and no `v` exists.
+
+With a number `c` it is enough to have `λ(v) ≤ c` at one exact fit `v` in the ball and `c < λ(w)` at
+every `w` as above. Nothing in this library supplies such bounds. -/
+theorem fourierStructureForced_iff_exists_forall_lt {H : ℕ} {R : ℝ}
+    (hne : (exactFitsInBall p H R).Nonempty) :
+    FourierStructureForced p H R ↔
+      ∃ v ∈ exactFitsInBall p H R, ∀ w ∈ exactFitsInBall p H R,
+        (∃ j, IsActive w j ∧ ¬ IsSingleFrequency w j) →
+          learningCoeff loss v < learningCoeff loss w := by
+  constructor
+  · intro hforced
+    obtain ⟨v, hv, hmin⟩ :=
+      exists_isMinOn_learningCoeff loss (isCompact_exactFitsInBall p H R) hne
+    refine ⟨v, hv, fun w hw ⟨j, hj, hns⟩ => lt_of_not_ge fun hle => hns ?_⟩
+    exact hforced w hw (isMinOn_iff.2 fun u hu => hle.trans (isMinOn_iff.1 hmin u hu)) j hj
+  · rintro ⟨v, hv, hlt⟩ w hw hmin j hj
+    by_contra hns
+    exact (hlt w hw ⟨j, hj, hns⟩).not_ge (isMinOn_iff.1 hmin v hv)
+
+/-- At width `0` the network is zero and the target is not, so there is no exact fit. -/
+private example (R : ℝ) : ¬ (exactFitsInBall p 0 R).Nonempty := fun ⟨_, hw, _⟩ => by
+  simpa [net, target] using hw 0 0 0
+
 /-- **A sufficient test for a refutation, by separation.** To refute the statement for a width
 and a radius it is enough to give an exact fit `w` in the ball with an active neuron that is not
 of single-frequency form, a bound `c` with `λ(w) ≤ c`, and the bound `c ≤ λ(v)` for every exact
@@ -216,13 +253,9 @@ theorem not_fourierStructureForced {H : ℕ} {R : ℝ} {w : Params p (Fin H)} {c
       (∀ i, IsActive v i → IsSingleFrequency v i) → c ≤ learningCoeff loss v) :
     ¬ FourierStructureForced p H R := by
   intro hforced
-  obtain ⟨v, hv, hmin⟩ :=
-    exists_isMinOn_learningCoeff loss (isCompact_exactFitsInBall p H R) ⟨w, hw⟩
-  -- The minimizer `v` has single-frequency form, so `λ(w) ≤ c ≤ λ(v)` and `w` is a minimizer.
-  have hminw : IsMinOn (learningCoeff loss) (exactFitsInBall p H R) w :=
-    isMinOn_iff.2 fun u hu =>
-      (hupper.trans (hlower v hv (hforced v hv hmin))).trans (isMinOn_iff.1 hmin u hu)
-  exact hns (hforced w hw hminw j hj)
+  obtain ⟨v, hv, hlt⟩ := (fourierStructureForced_iff_exists_forall_lt ⟨w, hw⟩).1 hforced
+  refine (hlt w hw ⟨j, hj, hns⟩).not_ge (hupper.trans (hlower v hv fun i hi => ?_))
+  exact not_not.1 fun hn => lt_irrefl _ (hlt v hv ⟨i, hi, hn⟩)
 
 /-- **A refutation by strict separation.** To refute the statement for a width and a radius it is
 enough to give an exact fit `w` in the ball, a bound `c` with `λ(w) ≤ c`, and the bound
