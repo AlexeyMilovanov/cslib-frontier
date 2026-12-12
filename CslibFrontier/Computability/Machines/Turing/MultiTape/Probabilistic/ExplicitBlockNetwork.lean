@@ -66,7 +66,7 @@ networks have `O(t)` edges and maximum degree `O(log t)`.
 * `Turing.MultiTapePTM.sum_contraction_explicitBlockNetwork`: summed over the schedules, the
   contractions are the accepting count.
 * `Turing.MultiTapePTM.admissible_explicitBlockNetwork`: at a clock `t` with `b = O(log t)` and
-  `q * b ≤ 2 t`, the network is rows-first bipartite with `O(t)` edges and degree `O(log t)`.
+  `q * b ≤ 3 t`, the network is rows-first bipartite with `O(t)` edges and degree `O(log t)`.
 * `Turing.MultiTapePTM.numEdges_explicitBlockNetwork`,
   `Turing.MultiTapePTM.length_vertices_explicitBlockNetwork`,
   `Turing.MultiTapePTM.maxDegree_explicitBlockNetwork_le`,
@@ -137,10 +137,13 @@ then the block contents (`Turing.MultiTapePTM.contentsEquiv`). -/
 /-- The number of bits of a letter: `(s + k + 4) * b`, for `s` states and `k` work tapes. -/
 @[expose] def letterBits (k s b : ℕ) : ℕ := (s + k + 4) * b
 
+omit [NeZero b] in
 /-- Every letter number fits in `letterBits k s b` bits. -/
 theorem card_letter_le_two_pow :
     (s + 1) * (b ^ (k + 1) * 3) + 3 ^ b ≤ 2 ^ letterBits k s b := by
-  have hb : 1 ≤ b := Nat.one_le_iff_ne_zero.mpr (NeZero.ne b)
+  rcases eq_or_ne b 0 with rfl | hb0
+  · simp [letterBits]
+  have hb : 1 ≤ b := Nat.one_le_iff_ne_zero.mpr hb0
   have hs : s + 1 ≤ 2 ^ (s * b) :=
     (Nat.lt_two_pow_self).trans_le (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right s hb))
   have hbk : b ^ (k + 1) ≤ 2 ^ ((k + 1) * b) := by
@@ -255,10 +258,10 @@ theorem contraction_explicitBlockNetwork [Fintype State] :
 /-- **The block-counting identity for the explicit networks** (the note's Lemma 2.2, equation
 (2)). Summed over the movement schedules of `q > 0` intervals of `b` bits, the contractions of the
 explicit block-counting networks are the accepting count on `q * b` bits. -/
-theorem sum_contraction_explicitBlockNetwork [Finite State] (hq : 0 < q) :
+theorem sum_contraction_explicitBlockNetwork (hq : 0 < q) :
     ∑ σ : Schedule k q, (machine.explicitBlockNetwork input b σ e).contraction =
       machine.acceptCount input (q * b) := by
-  have := Fintype.ofFinite State
+  let _ : Fintype State := Fintype.ofEquiv (Fin s) e.symm
   simp only [contraction_explicitBlockNetwork]
   exact machine.sum_contraction_blockNetwork input b hq
 
@@ -300,10 +303,10 @@ theorem isRowsFirstBipartite_explicitBlockNetwork :
     (not_lt.mpr (le_explicitVertexEquiv_inr _ _ _ _))
 
 /-- **Admissibility at a clock `t`.** With blocks of `b ≤ 3 ⌊log₂ t⌋` steps and padded time
-`q * b ≤ 2 t`, the explicit network is rows-first bipartite with `O(t)` edges and maximum degree
+`q * b ≤ 3 t`, the explicit network is rows-first bipartite with `O(t)` edges and maximum degree
 `O(log t)`, with the constant `6 (3 k + 1) (s + k + 4)` of the machine. For the counting
 simulation, `b = ⌈log₂ (t + 2)⌉` (`Nat.clog_two_add_two_le_three_mul_log_two`). -/
-theorem admissible_explicitBlockNetwork {t : ℕ} (hb : b ≤ 3 * Nat.log 2 t) (hqb : q * b ≤ 2 * t) :
+theorem admissible_explicitBlockNetwork {t : ℕ} (hb : b ≤ 3 * Nat.log 2 t) (hqb : q * b ≤ 3 * t) :
     (machine.explicitBlockNetwork input b σ e).IsRowsFirstBipartite (q * (3 * k + 2)) ∧
       (machine.explicitBlockNetwork input b σ e).numEdges ≤ 6 * (3 * k + 1) * (s + k + 4) * t ∧
       (machine.explicitBlockNetwork input b σ e).maxDegree ≤
@@ -312,7 +315,7 @@ theorem admissible_explicitBlockNetwork {t : ℕ} (hb : b ≤ 3 * Nat.log 2 t) (
   · rw [numEdges_explicitBlockNetwork, letterBits]
     calc 2 * (q * (3 * k + 1) * ((s + k + 4) * b))
         = 2 * (3 * k + 1) * (s + k + 4) * (q * b) := by ring
-      _ ≤ 2 * (3 * k + 1) * (s + k + 4) * (3 * t) := Nat.mul_le_mul_left _ (by omega)
+      _ ≤ 2 * (3 * k + 1) * (s + k + 4) * (3 * t) := Nat.mul_le_mul_left _ hqb
       _ = 6 * (3 * k + 1) * (s + k + 4) * t := by ring
   · refine (machine.maxDegree_explicitBlockNetwork_le input b σ e).trans ?_
     rw [letterBits]

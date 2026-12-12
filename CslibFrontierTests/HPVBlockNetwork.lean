@@ -163,6 +163,23 @@ example (σ : Schedule 0 1) :
   rw [show Nat.log 2 2 = 1 by decide] at h
   simpa using h
 
+-- Boundary checks: `card_letter_le_two_pow` holds at `b = 0`,
+-- `sum_contraction_explicitBlockNetwork` requires only `e : S ≃ Fin 1` without `[Finite S]`,
+-- and `admissible_explicitBlockNetwork` holds at tight `q * b = 3 * t`
+-- (`t = 2, b = 2, q = 3`, `¬ (6 ≤ 2 * 2)`).
+example {S : Type} (M : MultiTapePTM 0 Bool S) (e : S ≃ Fin 1) (σ : Schedule 0 3) :
+    (1 + 1) * (0 ^ (0 + 1) * 3) + 3 ^ 0 ≤ 2 ^ letterBits 0 1 0 ∧
+    ∑ τ : Schedule 0 1, (M.explicitBlockNetwork [] 2 τ e).contraction = M.acceptCount [] (1 * 2) ∧
+    (emitCoin.explicitBlockNetwork [] 2 σ (Equiv.ofUnique Unit (Fin 1))).numEdges ≤
+      6 * (3 * 0 + 1) * (1 + 0 + 4) * 2 := by
+  have hb : 2 ≤ 3 * Nat.log 2 2 := by
+    simpa [show Nat.clog 2 (2 + 2) = 2 by decide] using
+      Nat.clog_two_add_two_le_three_mul_log_two (le_refl 2)
+  refine ⟨card_letter_le_two_pow (k := 0) (s := 1) (b := 0),
+    M.sum_contraction_explicitBlockNetwork [] 2 e one_pos, ?_⟩
+  exact (emitCoin.admissible_explicitBlockNetwork [] 2 σ (Equiv.ofUnique Unit (Fin 1)) hb
+    (by decide)).2.1
+
 end CslibFrontierTests.HPVExplicitBlockNetwork
 
 /-! The graph of the explicit block-counting networks on numbers: schedule numbers, edge targets
