@@ -3874,6 +3874,7 @@ public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security.Witn
 public import CslibFrontier.Computability.Automata.MPDA.OneHole
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
 public import CslibFrontier.Logics.Propositional.CNF.Tautology
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableLower
 public import CslibFrontier.Computability.Automata.MPDA.ScopeHoles
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.Combinatorics.Expander.Connected

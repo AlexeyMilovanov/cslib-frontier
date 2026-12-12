@@ -540,20 +540,23 @@ theorem embedData_auxRegs_env {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B :
     | omega
     | exact congrArg (B.bank tabBase w Lc Lf).env (Fin.ext (Nat.add_sub_cancel_left 5 u.val))
 
-private theorem subScrReg_inj {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) :
+/-- `subScrReg` is injective on the active scratch indices. -/
+theorem subScrReg_inj {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) :
     Function.Injective (subScrReg r_ds qTab mScr hn) := fun _ _ h =>
   Fin.ext (by
     have hv := congrArg Fin.val h
     simp only [subScr_val] at hv
     omega)
 
-private theorem subScr_ne_left {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n)
+/-- Scratch registers are disjoint from lifted data-structure registers. -/
+theorem subScr_ne_left {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n)
     (k : Fin r_ds) : subScrReg r_ds qTab mScr hn j ≠ Fin.castAdd (subAuxCount qTab mScr) k :=
   Fin.ne_of_val_ne (by
     simp only [subScr_val, Fin.val_castAdd]
     omega)
 
-private theorem subScr_ne_env {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n)
+/-- Scratch registers are disjoint from bank-environment registers. -/
+theorem subScr_ne_env {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n)
     (u : Fin (4 * qTab + 1)) : subScrReg r_ds qTab mScr hn j ≠ subEnvReg r_ds qTab mScr u :=
   Fin.ne_of_val_ne (by
     simp only [subScr_val, subEnv_val]
@@ -594,7 +597,8 @@ structure MixedSubLower (F : MixedOpFamily) (qTab nScr K aMax w₀ : ℕ) where
       y.mem = d.mem ∧ y.regs dst = v ∧
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg
 
-private def compileMixedSubOp {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ} {lc lf : Option ℕ}
+/-- Compile a single `MixedOpFamily` operation against the auxiliary frame layout. -/
+@[expose] def compileMixedSubOp {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ} {lc lf : Option ℕ}
     (hm : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r') :
@@ -647,7 +651,8 @@ private structure MixedBankCtx {F : MixedOpFamily} {qTab nScr K aMax w₀ : ℕ}
   hflf : Fits w Lf
   hfsp : Fits w (tabBase + space')
 
-private theorem subStep_alu_inr_eq {r_ds qTab nScr mScr w tabBase space' Lc Lf : ℕ}
+/-- Frame-register equality after running an emitted custom ALU op and clearing scratch. -/
+theorem subStep_alu_inr_eq {r_ds qTab nScr mScr w tabBase space' Lc Lf : ℕ}
     {B : BankSpec qTab} (hm : nScr ≤ mScr) (x : Data r_ds) (d : Fin r_ds) (v : ℕ)
     {y₁ y₂ : Data (r_ds + subAuxCount qTab mScr)} (hy₁m : y₁.mem = x.mem)
     (hy₁d : y₁.regs (Fin.castAdd _ d) = v)
