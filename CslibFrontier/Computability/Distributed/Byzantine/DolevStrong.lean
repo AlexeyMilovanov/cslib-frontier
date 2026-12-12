@@ -611,11 +611,10 @@ private theorem state_freeze_after_succ (F : Finset P)
 
 private theorem state_dealer_extracted (F : Finset P)
     (adv : ℕ → P → P → List (SignedChain P V)) (input : V) :
-    ∀ r : ℕ, ((dolevStrong P V dealer v₀ t).state F adv input r dealer).extracted = [input] ∧
-      (0 < r → ((dolevStrong P V dealer v₀ t).state F adv input r dealer).toRelay = [])
-  | 0 => ⟨by rw [dolevStrong_state_zero]; simp, fun h => absurd h (Nat.lt_irrefl 0)⟩
+    ∀ r : ℕ, ((dolevStrong P V dealer v₀ t).state F adv input r dealer).extracted = [input]
+  | 0 => by simp [dolevStrong_state_zero]
   | r + 1 => by
-    obtain ⟨hext, hrel⟩ := state_dealer_extracted F adv input r
+    have hext := state_dealer_extracted F adv input r
     rw [dolevStrong_state_succ]
     split_ifs with hr
     · have hno (m : P → List (SignedChain P V)) (st) :
@@ -624,7 +623,7 @@ private theorem state_dealer_extracted (F : Finset P)
         · exact heq
         · exact absurd (List.mem_of_getLast? hd) hnd
       simp [dolevStrongRound, hno, hext]
-    · exact ⟨hext, fun _ => hrel (by omega)⟩
+    · exact hext
 
 /-- Unified invariant on every chain queued in `toRelay` at step `r ≤ t`: `c` is rooted at
 `dealer`, includes `j`, has `Nodup` signers of exact length `r + 1`, carries a value already in
@@ -722,6 +721,24 @@ private theorem toRelay_reaches_all {F : Finset P} {adv : ℕ → P → P → Li
           (r₁ := r + 1) (r₂ := t + 1) (by omega) hx)
       omega
 
+private theorem exists_first_extraction {F : Finset P}
+    {adv : ℕ → P → P → List (SignedChain P V)} {input : V} {p : P} (hpd : p ≠ dealer)
+    {v : V} (hv : v ∈ ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) p).extracted) :
+    ∃ r ≤ t, ∃ src : P, ∃ c₀ ∈ (dolevStrong P V dealer v₀ t).receivedAt F adv input r src p,
+      c₀.value = v ∧ c₀.signers.getLast? = some dealer ∧ c₀.signers.Nodup ∧
+      c₀.signers.length = r + 1 ∧
+      (r < t → ⟨c₀.value, p :: c₀.signers⟩ ∈
+        ((dolevStrong P V dealer v₀ t).state F adv input (r + 1) p).toRelay) := by
+  obtain ⟨r, -, hrt1, hnot_r, hin_r1⟩ := Nat.exists_not_and_succ
+    (P := fun k => v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k p).extracted)
+    (Nat.zero_le _) (by simp [dolevStrong_state_zero, hpd]) hv
+  have hr : r ≤ t := Nat.lt_succ_iff.mp hrt1
+  rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input hr] at hin_r1
+  obtain ⟨src, c₀, hc₀, rfl, hd, -, hnd, hlen, hrel⟩ :=
+    mem_round_extracted dealer t hin_r1 hnot_r
+  refine ⟨r, hr, src, c₀, hc₀, rfl, hd, hnd, hlen, fun hlt => ?_⟩
+  simpa only [dolevStrong_state_succ_of_le dealer v₀ t F adv input hr] using hrel hlt
+
 /-- Mutual propagation: when `F.card ≤ t` and `p ≠ dealer` is correct, any value extracted by `p`
 after round `t + 1` either is also extracted by every correct `q` or `q` has `extracted` of length
 `2`. -/
@@ -733,18 +750,12 @@ private theorem extracted_propagates {F : Finset P} (hF : F.card ≤ t)
     {q : P} (hqF : q ∉ F) :
     v ∈ ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) q).extracted ∨
       ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) q).extracted.length = 2 := by
-  obtain ⟨r, -, hrt1, hnot_r, hin_r1⟩ := Nat.exists_not_and_succ
-    (P := fun k => v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k p).extracted)
-    (Nat.zero_le _) (by simp [dolevStrong_state_zero, hpd]) hv
-  have hr : r ≤ t := by omega
-  rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input hr] at hin_r1
-  obtain ⟨src, c₀, hc₀, rfl, hd, hp0, hnd, hlen, hrel⟩ :=
-    mem_round_extracted dealer t hin_r1 hnot_r
+  obtain ⟨r, hr, src, c₀, hc₀, rfl, -, hnd, hlen, hrel⟩ :=
+    exists_first_extraction dealer v₀ t hpd hv
   by_cases hlt : r < t
   · -- Extracted before the final round: `p` itself cosigns and queues `c₀.value` at `r + 1`.
     exact toRelay_reaches_all dealer v₀ t hunf (Nat.succ_le_of_lt hlt) hpF
-      (c := ⟨c₀.value, p :: c₀.signers⟩)
-      (by simpa only [dolevStrong_state_succ_of_le dealer v₀ t F adv input hr] using hrel hlt) hqF
+      (c := ⟨c₀.value, p :: c₀.signers⟩) (hrel hlt) hqF
   · -- Extracted in the final round `r = t`: `c₀` has `t + 1 > F.card` distinct signers.
     have hrt_eq : r = t := by omega
     subst r
@@ -798,19 +809,15 @@ private theorem validity_dolevStrong_at_succ {F : Finset P} (hd : dealer ∉ F)
     intro v hv
     by_cases hid : i = dealer
     · subst i
-      rwa [(state_dealer_extracted dealer v₀ t F adv input (t + 1)).1, List.mem_singleton] at hv
-    obtain ⟨r, -, hrt1, hnot_r, hin_r1⟩ := Nat.exists_not_and_succ
-      (P := fun k => v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k i).extracted)
-      (Nat.zero_le _) (by simp [dolevStrong_state_zero, hid]) hv
-    rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input (Nat.lt_succ_iff.mp hrt1)] at hin_r1
-    obtain ⟨src, c₀, hc₀, rfl, hd_last, -, -, -, -⟩ :=
-      mem_round_extracted dealer t hin_r1 hnot_r
+      rwa [state_dealer_extracted dealer v₀ t F adv input (t + 1), List.mem_singleton] at hv
+    obtain ⟨r, _, src, c₀, hc₀, rfl, hd_last, -, -, -⟩ :=
+      exists_first_extraction dealer v₀ t hid hv
     obtain ⟨r', -, dst', c', hc', hval, -⟩ :=
       hunf.exists_send_of_mem_signers (wellSigned_dolevStrong dealer v₀ t) r src i c₀ hc₀
         dealer (List.mem_of_getLast? hd_last) hd
     obtain ⟨hr't, hc'_rel, -⟩ := mem_toRelay_of_send dealer v₀ t hc'
     have hv' := (toRelay_props dealer v₀ t F adv input hr't hc'_rel).2.2.2.2.1
-    rw [(state_dealer_extracted dealer v₀ t F adv input r').1, List.mem_singleton] at hv'
+    rw [state_dealer_extracted dealer v₀ t F adv input r', List.mem_singleton] at hv'
     exact hval.symm.trans hv'
   -- And `dealer` queues `⟨input, [dealer]⟩` in round `1` (`r = 0`), so `i` extracts `input`.
   have hreach := toRelay_reaches_all dealer v₀ t hunf (Nat.zero_le t) hd
@@ -925,7 +932,8 @@ theorem dolevStrong_correctMessagesSent_le (F : Finset P)
     simp only [send_self_eq_nil, List.length_nil, Finset.sum_const_zero, zero_add]
     refine (Finset.sum_le_card_nsmul _ _ 2 fun i _ =>
       dolevStrong_sum_send_length_le_two dealer v₀ t F adv input R j i).trans_eq ?_
-    rw [Nat.nsmul_eq_mul, mul_comm]; finset_card
+    rw [Nat.nsmul_eq_mul, mul_comm]
+    finset_card
   · rw [Nat.nsmul_eq_mul, show (Finset.univ \ F).card = Fintype.card P - F.card by finset_card,
       ← Nat.mul_assoc, Nat.mul_comm _ 2]
 

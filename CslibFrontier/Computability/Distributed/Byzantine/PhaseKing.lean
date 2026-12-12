@@ -475,7 +475,15 @@ section TurpinCoan
 
 variable {P V SBool MBool : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
 
-/-- Two-round multivalued-to-binary preprocessing step toward `#7210` (after
+/-- Decode the `perplexed` flag carried by a round-2 `TurpinCoanMsg`, defaulting to `false`. -/
+@[expose] def turpinCoanPerp {V MBool : Type*} : TurpinCoanMsg V MBool → Bool
+  | .perplexed b => b
+  | _ => false
+
+@[simp] theorem turpinCoanPerp_perplexed {V MBool : Type*} (b : Bool) :
+    turpinCoanPerp (.perplexed b : TurpinCoanMsg V MBool) = b := rfl
+
+/-- Two-round multivalued-to-binary reduction preprocessing step toward `#7210` (after
 [Turpin and Coan, §2, p. 74][TurpinCoan1984]; inventory registration remains open under `#7210`
 pending an outside-fleet source check).
 
@@ -508,7 +516,7 @@ multivalued protocol over `V` with fallback `default : V` in two preprocessing r
         perplexed := decide
           (2 * (univ.filter fun j => heard j = s.input).card ≤ Fintype.card P + t) }
     | 1 =>
-      let perp : P → Bool := fun j => match m j with | .perplexed b => b | _ => false
+      let perp : P → Bool := fun j => turpinCoanPerp (m j)
       let alert := decide (Fintype.card P - 2 * t ≤ (univ.filter fun j => perp j = true).card)
       let cand := (uniqueAboveOn (univ.filter fun j => perp j = false) (t + 1) s.heard).getD default
       { s with candidate := cand, binState := πBool.init i alert }
@@ -574,17 +582,16 @@ private theorem turpinCoan_candidate_eq {t : ℕ} {default : V} {πBool : Protoc
     {F : Finset P} (hF : F.card ≤ t) {adv : ℕ → P → P → TurpinCoanMsg V MBool} {x : P → V}
     (hC : t + 1 ≤ ((univ \ F).filter fun j =>
       ((turpinCoan t default πBool).state F adv x 1 j).perplexed = false).card)
-    {c₀ : P} (_hc₀F : c₀ ∉ F)
+    {c₀ : P}
     (hc₀ : ((turpinCoan t default πBool).state F adv x 1 c₀).perplexed = false) (i : P) :
     ((turpinCoan t default πBool).state F adv x 2 i).candidate = x c₀ := by
   let s₁ := (turpinCoan t default πBool).state F adv x 1
-  let raw : P → TurpinCoanMsg V MBool := fun j =>
-    if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed
-  let perp : P → Bool := fun j => match raw j with | .perplexed b => b | _ => false
+  let perp : P → Bool := fun j =>
+    turpinCoanPerp (if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed)
   change (uniqueAboveOn (univ.filter fun j => perp j = false) (t + 1) (s₁ i).heard).getD default =
     x c₀
   have hperp : ∀ j ∉ F, perp j = (s₁ j).perplexed := fun j hj => by
-    simp only [perp, raw, hj, ↓reduceIte]
+    simp only [perp, hj, ↓reduceIte, turpinCoanPerp]
   have huniq : uniqueAboveOn (univ.filter fun j => perp j = false) (t + 1) (s₁ i).heard =
       some (x c₀) := by
     rw [uniqueAboveOn_eq_some_iff (by omega)]
@@ -609,9 +616,7 @@ private def turpinCoanAlert (t : ℕ) (default : V) (πBool : Protocol P SBool M
     (F : Finset P) (adv : ℕ → P → P → TurpinCoanMsg V MBool) (x : P → V) (i : P) : Bool :=
   let s₁ := (turpinCoan t default πBool).state F adv x 1
   let perp : P → Bool := fun j =>
-    match (if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed) with
-    | .perplexed b => b
-    | _ => false
+    turpinCoanPerp (if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed)
   decide (Fintype.card P - 2 * t ≤ (univ.filter fun j => perp j = true).card)
 
 private def turpinCoanAdvBool (t : ℕ) (default : V) (πBool : Protocol P SBool MBool)
@@ -636,8 +641,10 @@ private theorem turpinCoan_state_add_two (t : ℕ) (default : V) (πBool : Proto
     conv_rhs => rw [SyncProtocol.state, ← (ih i).2]
     refine congrArg (πBool.update k i _) (funext fun j => ?_)
     by_cases hj : j ∈ F
-    · simp only [hj, ↓reduceIte, turpinCoanAdvBool]; cases adv (k + 2) j i <;> rfl
-    · simp only [hj, ↓reduceIte, ← (ih j).2]; rfl
+    · simp only [hj, ↓reduceIte, turpinCoanAdvBool]
+      cases adv (k + 2) j i <;> rfl
+    · simp only [hj, ↓reduceIte, ← (ih j).2]
+      rfl
 
 private theorem turpinCoan_decision_add_two (t : ℕ) (default : V) (πBool : Protocol P SBool MBool)
     (F : Finset P) (adv : ℕ → P → P → TurpinCoanMsg V MBool) (x : P → V) (R₀ : ℕ) (i : P) :
@@ -678,14 +685,14 @@ theorem turpinCoan_solvesByzantineAgreement {t R₀ : ℕ} (default : V)
           ((turpinCoan t default πBool).state F adv x 1 q).perplexed = true).card <
           Fintype.card P - 2 * t :=
         lt_of_le_of_lt (card_filter_le_of_eqOn_sdiff (F := F)
-          (fun q hq => by simp only [hq, ↓reduceIte]) true) halert
+          (fun q hq => by simp only [hq, ↓reduceIte, turpinCoanPerp]) true) halert
       have hC : t + 1 ≤ ((univ \ F).filter fun q =>
           ((turpinCoan t default πBool).state F adv x 1 q).perplexed = false).card := by
         finset_card
       obtain ⟨c₀, hc₀mem⟩ := Finset.card_pos.1 ((Nat.succ_pos t).trans_le hC)
       rw [Finset.mem_filter, Finset.mem_sdiff] at hc₀mem
-      rw [turpinCoan_candidate_eq hF hC hc₀mem.1.2 hc₀mem.2 i,
-        turpinCoan_candidate_eq hF hC hc₀mem.1.2 hc₀mem.2 j]
+      rw [turpinCoan_candidate_eq hF hC hc₀mem.2 i,
+        turpinCoan_candidate_eq hF hC hc₀mem.2 j]
   validity F hF adv x v hv i hi := by
     rw [turpinCoan_decision_add_two]
     -- Every correct process receives `v` from all `n - |F| ≥ n - t` correct processes in round 1,
@@ -703,19 +710,19 @@ theorem turpinCoan_solvesByzantineAgreement {t R₀ : ℕ} (default : V)
     -- `alert = false`.
     have halert_false : ∀ q ∉ F, turpinCoanAlert t default πBool F adv x q = false := fun q _ => by
       simp only [turpinCoanAlert, decide_eq_false_iff_not, not_le]
-      have hsub : (univ.filter fun j =>
-          (match (if j ∈ F then adv 1 j q
-            else .perplexed ((turpinCoan t default πBool).state F adv x 1 j).perplexed) with
-            | .perplexed b => b | _ => false) = true) ⊆ F := fun j hj => by
+      have hsub : (univ.filter fun j => turpinCoanPerp (if j ∈ F then adv 1 j q
+            else .perplexed ((turpinCoan t default πBool).state F adv x 1 j).perplexed) = true) ⊆
+          F := fun j hj => by
         by_contra hjF
-        simp [hjF, hcontent j hjF] at hj
+        simp only [Finset.mem_filter, hjF, ↓reduceIte, hcontent j hjF, turpinCoanPerp_perplexed,
+          Bool.false_eq_true, and_false] at hj
       finset_card
     simp only [hBool.validity F hF _ _ false halert_false i hi, Bool.false_eq_true, ↓reduceIte]
     have hC : t + 1 ≤ ((univ \ F).filter fun q =>
         ((turpinCoan t default πBool).state F adv x 1 q).perplexed = false).card := by
       rw [Finset.filter_true_of_mem fun q hq => hcontent q (Finset.mem_sdiff.1 hq).2]
       finset_card
-    exact (turpinCoan_candidate_eq hF hC hi (hcontent i hi) i).trans (hv i hi)
+    exact (turpinCoan_candidate_eq hF hC (hcontent i hi) i).trans (hv i hi)
 
 end TurpinCoan
 

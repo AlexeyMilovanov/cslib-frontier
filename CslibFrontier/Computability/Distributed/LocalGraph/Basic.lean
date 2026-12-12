@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ProperColoring
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Finset.Image
 
 /-!
 # General-Graph Synchronous `LOCAL` Model and Covering-Map Impossibility
@@ -672,7 +671,9 @@ theorem BroadcastProtocol.not_isProperColoring_of_graphCovering {V₁ V₂ I S M
   symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
-instance {V : Type*} (G : SimpleGraph V) [DecidableRel G.Adj] :
+/-- Decidability of adjacency in `bipartiteDoubleCover G`. -/
+instance instDecidableRelBipartiteDoubleCoverAdj {V : Type*} (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
     DecidableRel (bipartiteDoubleCover G).Adj :=
   fun p q => inferInstanceAs (Decidable (p.1 ≠ q.1 ∧ G.Adj p.2 q.2))
 
@@ -702,7 +703,7 @@ theorem graphCovering_bipartiteDoubleCover {V : Type*} (G : SimpleGraph V) :
 
 /-- Lift any `PortNumbering G` to `bipartiteDoubleCover G` so that `Prod.snd` is a `PortCovering`.
 -/
-def PortNumbering.bipartiteDoubleCover {V : Type*} [Fintype V]
+@[expose] def PortNumbering.bipartiteDoubleCover {V : Type*} [Fintype V]
     {G : SimpleGraph V} [DecidableRel G.Adj] (N : PortNumbering G) :
     PortNumbering (LocalGraph.bipartiteDoubleCover G) where
   port := fun ⟨b, u⟩ =>
@@ -955,41 +956,28 @@ private theorem exists_portCovering_k33 (v : Fin 3 ⊕ Fin 3) :
     ∃ φ : Fin 3 ⊕ Fin 3 → Fin 3 ⊕ Fin 3,
       PortCovering k33PortNumbering k33PortNumbering φ ∧ φ (Sum.inl 0) = v := by
   have hsub_fin3 : ∀ c x y : Fin 3, (c - x) - (c - y) = y - x := by decide
-  rcases v with c | c
-  · refine ⟨fun x => match x with | Sum.inl i => Sum.inl (i + c) | Sum.inr j => Sum.inr (j + c),
-      ?_, by simp⟩
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rintro (i | j)
-      · exact ⟨Sum.inl (i - c), by simp⟩
-      · exact ⟨Sum.inr (j - c), by simp⟩
-    · intro x y hxy
-      rcases x with i | j <;> rcases y with i' | j' <;> simp_all
-    · intro x
-      rw [degree_k33, degree_k33]
-    · rintro (i | j) ⟨(i' | j'), hw⟩
-      · exact False.elim (by simp at hw)
-      · dsimp only [k33PortNumbering]
-        exact congrArg Fin.val (add_sub_add_right_eq_sub j' i c)
-      · dsimp only [k33PortNumbering]
-        exact congrArg Fin.val (add_sub_add_right_eq_sub j i' c)
-      · exact False.elim (by simp at hw)
-  · refine ⟨fun x => match x with | Sum.inl i => Sum.inr (c - i) | Sum.inr j => Sum.inl (c - j),
-      ?_, by simp⟩
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rintro (i | j)
-      · exact ⟨Sum.inr (c - i), by simp⟩
-      · exact ⟨Sum.inl (c - j), by simp⟩
-    · intro x y hxy
-      rcases x with i | j <;> rcases y with i' | j' <;> simp_all
-    · intro x
-      rw [degree_k33, degree_k33]
-    · rintro (i | j) ⟨(i' | j'), hw⟩
-      · exact False.elim (by simp at hw)
-      · dsimp only [k33PortNumbering]
-        exact congrArg Fin.val (hsub_fin3 c i j')
-      · dsimp only [k33PortNumbering]
-        exact congrArg Fin.val (hsub_fin3 c i' j)
-      · exact False.elim (by simp at hw)
+  let f : Fin 3 ⊕ Fin 3 → Fin 3 ⊕ Fin 3 → Fin 3 ⊕ Fin 3
+    | .inl c, .inl i => .inl (i + c)
+    | .inl c, .inr j => .inr (j + c)
+    | .inr c, .inl i => .inr (c - i)
+    | .inr c, .inr j => .inl (c - j)
+  refine ⟨f v, ⟨?_, ?_, fun _ => by rw [degree_k33, degree_k33], ?_⟩,
+    by rcases v with c | c <;> simp [f]⟩
+  · intro y
+    rcases v with c | c <;> rcases y with i | j
+    · exact ⟨.inl (i - c), by simp [f]⟩
+    · exact ⟨.inr (j - c), by simp [f]⟩
+    · exact ⟨.inr (c - i), by simp [f]⟩
+    · exact ⟨.inl (c - j), by simp [f]⟩
+  · intro x y hxy
+    rcases v with c | c <;> rcases x with i | j <;> rcases y with i' | j' <;> simp_all [f]
+  · rintro (i | j) ⟨(i' | j'), hw⟩
+    · exact False.elim (by simp at hw)
+    · rcases v with c | c <;> dsimp only [f, k33PortNumbering] <;> exact congrArg Fin.val
+        (by first | exact add_sub_add_right_eq_sub j' i c | exact hsub_fin3 c i j')
+    · rcases v with c | c <;> dsimp only [f, k33PortNumbering] <;> exact congrArg Fin.val
+        (by first | exact add_sub_add_right_eq_sub j i' c | exact hsub_fin3 c i' j)
+    · exact False.elim (by simp at hw)
 
 /-- Step towards `#7505` (not the cited endpoint, after [Angluin][Angluin1980b] and
 [Hirvonen and Suomela][HirvonenSuomela2020], §7.1–7.2): under `k33PortNumbering` and uniform initial

@@ -365,7 +365,6 @@ every process ends the phase with estimate `b`. -/
 theorem phaseStep_lucky_coin {P : Type*} [Fintype P] (t : ℕ) (sched : PhaseSchedule P)
     (st : P → ProcState) :
     ∃ b : Bool, ∀ p : P, (phaseStep t sched (fun _ => b) st p).est = b := by
-  classical
   let prop : P → Option Bool := fun j => stage1Proposal st (sched.q1 j)
   have huniq : ∀ j₁ j₂ b₁ b₂, prop j₁ = some b₁ → prop j₂ = some b₂ → b₁ = b₂ :=
     fun j₁ j₂ _ _ => stage1Proposal_unique st (sched.q1 j₁) (sched.q1 j₂)
@@ -651,16 +650,14 @@ theorem crashRun_eq_run {P : Type*} [Fintype P] [DecidableEq P] {t : ℕ} {cs : 
 private lemma crashRun_decided_origin {P : Type*} [Fintype P] [DecidableEq P] {t : ℕ}
     {cs : CrashSchedule P} (hv : cs.Valid t) {coins : ℕ → P → Bool} {inp : P → Bool}
     {r : ℕ} {p : P} {b : Bool} (hd : (crashRun t cs coins inp r p).decided = some b) :
-    ∃ r₀ < r, p ∉ cs.crashed2 r₀ ∧
-      (run t cs.toSchedule coins inp (r₀ + 1) p).decided = some b := by
+    ∃ r₀, (run t cs.toSchedule coins inp (r₀ + 1) p).decided = some b := by
   induction r with
   | zero => cases hd
   | succ r ih =>
     by_cases hp : p ∈ cs.crashed2 r
     · simp only [crashRun, crashStep, hp, ↓reduceIte] at hd
-      obtain ⟨r₀, hr₀, hnp, hrun⟩ := ih hd
-      exact ⟨r₀, Nat.lt_succ_of_lt hr₀, hnp, hrun⟩
-    · exact ⟨r, Nat.lt_succ_self r, hp, (crashRun_eq_run hv coins inp).2 r p hp ▸ hd⟩
+      exact ih hd
+    · exact ⟨r, (crashRun_eq_run hv coins inp).2 r p hp ▸ hd⟩
 
 /-- **Uniform agreement under dynamic crashes:** even if a process decides in some phase and
 immediately crashes afterward, its decision agrees with the decision of every other process across
@@ -671,8 +668,8 @@ theorem crashRun_agreement {P : Type*} [Fintype P] [DecidableEq P] {t : ℕ} {cs
     (hd₁ : (crashRun t cs coins inp r₁ p₁).decided = some b₁)
     (hd₂ : (crashRun t cs coins inp r₂ p₂).decided = some b₂) :
     b₁ = b₂ := by
-  obtain ⟨k₁, _, _, hrun₁⟩ := crashRun_decided_origin hv hd₁
-  obtain ⟨k₂, _, _, hrun₂⟩ := crashRun_decided_origin hv hd₂
+  obtain ⟨_, hrun₁⟩ := crashRun_decided_origin hv hd₁
+  obtain ⟨_, hrun₂⟩ := crashRun_decided_origin hv hd₂
   exact run_agreement ht (fun k _ => hv.valid_toSchedule k) hrun₁ hrun₂
 
 /-! ### Non-termination under deterministic static coin fallbacks (`Fin 3, t = 1`) -/
