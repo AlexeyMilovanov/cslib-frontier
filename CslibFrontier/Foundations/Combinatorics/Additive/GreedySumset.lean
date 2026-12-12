@@ -10,9 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.Module.ZMod
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
+import Mathlib.Combinatorics.Additive.RuzsaCovering
+import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 /-!
 # Greedy covers in terms of the size of the sumset
@@ -28,12 +33,19 @@ The estimate in terms of the pair sumset and the variable distinguished part
 are original claims. The ambient-dimension cover is due to Ellenberg.
 
 The original result `mixed_pow_le` treats a tricolored sum-free family over two
-prime fields. The two linear maps
-must also avoid collisions between sums agreeing in one coordinate. The sum of
+prime fields. The two linear maps must also avoid collisions between
+sums agreeing in one coordinate. The sum of
 the products of the row and column sizes over marked cells is at most the square
 of the sumset size. Grouping cells by scale therefore allows the two maps to be
 chosen with small joint image. This gives a quantitative bound for mixed primes
 without a subgroup covering theorem.
+
+The original result `dilation_pow_le` works in any abelian group. For a prime
+`p`, compress the kernel of multiplication by `p` and keep the image as labels.
+A section need not be additive. Its correction term is determined by the labels,
+so the shifted slice bound applies. The binary sums-of-dilates argument of Boris
+Bukh then allows the prime estimates to telescope, even for repeated factors.
+Tensor powers remove all rounding losses.
 
 ## Main results
 
@@ -45,9 +57,13 @@ without a subgroup covering theorem.
   the pair sumset size over a product of two prime fields. Its exponent inputs
   can be certified by
   `Cslib.Combinatorics.SliceRankMethod.lowDegMonomialCount_pow_le_of_weight`.
+* `Cslib.GreedySumset.dilation_pow_le` bounds the loss in the first part of a
+  tricolored family under multiplication by any positive integer.
+* `Cslib.GreedySumset.exists_dilation_cover` applies this estimate to two-sided covers.
 
 ## References
 
+* [B. Bukh, *Sums of dilates*, proof of Theorem 3][Bukh2007]
 * [J. S. Ellenberg, *Sumsets as unions of sumsets of subsets*, Theorem 1 and
   Question 7][Ellenberg2017Sumsets]
 -/
@@ -94,26 +110,26 @@ open scoped Classical in
 private noncomputable def hit (k : ℕ) (v w : ι → ZMod p) : Finset (Maps p k ι) :=
   univ.filter fun M => M *ᵥ (v - w) = 0
 
-private theorem isolate {α : Type*} [Fintype α] (z : α → ι → ZMod p)
-    (W : Finset (ι → ZMod p)) (hk : 2 * #W ≤ p ^ k) :
+private theorem isolate_fibers {α : Type*} [Fintype α] (z : α → ι → ZMod p)
+    (W : α → Finset (ι → ZMod p)) (hk : ∀ i, 2 * #(W i) ≤ p ^ k) :
     ∃ (M : Matrix (Fin k) ι (ZMod p)) (S : Finset α), Fintype.card α ≤ 2 * #S ∧
-      ∀ i ∈ S, ∀ w ∈ W, M *ᵥ w = M *ᵥ z i → w = z i := by
+      ∀ i ∈ S, ∀ w ∈ W i, M *ᵥ w = M *ᵥ z i → w = z i := by
   classical
   let R := Maps p k ι
-  let bad (i : α) : Finset R := (W.erase (z i)).biUnion fun w =>
+  let bad (i : α) : Finset R := ((W i).erase (z i)).biUnion fun w =>
     hit k w (z i)
   have hbad (i : α) : 2 * #(bad i) ≤ Fintype.card R := by
     let U (w : ι → ZMod p) := hit k w (z i)
-    have h : #(bad i) * p ^ k ≤ #(W.erase (z i)) * Fintype.card R := by
-      refine (Nat.mul_le_mul_right _ (card_biUnion_le (s := W.erase (z i)) (t := U))).trans ?_
+    have h : #(bad i) * p ^ k ≤ #((W i).erase (z i)) * Fintype.card R := by
+      refine (Nat.mul_le_mul_right _ (card_biUnion_le (s := (W i).erase (z i)) (t := U))).trans ?_
       rw [sum_mul]
       simp only [U, hit]
       rw [sum_congr rfl (fun w hw =>
         zero_count (w - z i) (sub_ne_zero.mpr (mem_erase.mp hw).1) k), sum_const, smul_eq_mul]
     apply Nat.le_of_mul_le_mul_right _ (pow_pos (Fact.out : p.Prime).pos k)
-    have hw := (Nat.mul_le_mul_left 2 (card_le_card (erase_subset (z i) W))).trans hk
+    have hw := (Nat.mul_le_mul_left 2 (card_le_card (erase_subset (z i) (W i)))).trans (hk i)
     calc
-      _ ≤ 2 * #(W.erase (z i)) * Fintype.card R := by
+      _ ≤ 2 * #((W i).erase (z i)) * Fintype.card R := by
         simpa [mul_assoc] using Nat.mul_le_mul_left 2 h
       _ ≤ _ := by simpa [mul_comm] using Nat.mul_le_mul_right (Fintype.card R) hw
   obtain ⟨M, S, hs, hi⟩ := avoid bad hbad
@@ -504,6 +520,420 @@ public theorem mixed_pow_le {J : Type*} [Fintype J]
   rw [mul_right_comm _ B (t + 1), mul_assoc 12 (#W + 1)]
   exact Nat.mul_le_mul_right _ (by nlinarith)
 
+section Torsion
+
+variable {G : Type*} [AddCommGroup G] [DecidableEq G]
+
+-- Recover the first input by subtracting the second output after scaling.
+-- The representative is fixed, so this also recovers the second input.
+private theorem image_product {G : Type*} [AddCommGroup G] [DecidableEq G]
+    (X Y : Finset G) (t : ℕ) :
+    #(X.image (fun x => t • x)) * #Y ≤ #(X + Y) * #(Y.image (fun x => t • x)) := by
+  have hreps (a : G) (ha : a ∈ X.image (fun x => t • x)) : ∃ x ∈ X, t • x = a :=
+    mem_image.mp ha
+  choose! r hr he using hreps
+  rw [← card_product, ← card_product]
+  refine card_le_card_of_injOn (fun a => (r a.1 + a.2, t • a.2)) ?_ ?_
+  · rintro ⟨a, b⟩ h
+    obtain ⟨ha, hb⟩ := mem_product.mp h
+    exact mem_product.mpr ⟨mem_add.mpr ⟨_, hr a ha, _, hb, rfl⟩, mem_image_of_mem _ hb⟩
+  · rintro ⟨a, b⟩ ha ⟨c, d⟩ hc h
+    obtain ⟨h₁, h₂⟩ : r a + b = r c + d ∧ t • b = t • d := Prod.mk.inj h
+    have e := congrArg (fun x => t • x) h₁
+    rw [smul_add, smul_add, he a (mem_product.mp ha).1, he c (mem_product.mp hc).1, h₂] at e
+    obtain rfl := add_right_cancel e
+    exact Prod.ext rfl (add_left_cancel h₁)
+
+-- Applying the image inequality at t to X and p·X controls the drop from
+-- t·X to (tp)·X without asserting small doubling for t·X.
+private theorem telescope {G : Type*} [AddCommGroup G] [DecidableEq G] (X : Finset G)
+    {K N L : ℕ} (hk : 2 ≤ K) (hn : 0 < N)
+    (h : ∀ p b : ℕ, p.Prime → p ∣ N → p < 2 ^ b →
+      #(X + X.image (fun x => p • x)) ≤ K ^ (L * b) * #(X.image (fun x => p • x))) :
+    #X ≤ K ^ (2 * L * Nat.log 2 N) * #(X.image (fun x => N • x)) := by
+  rcases X.eq_empty_or_nonempty with rfl | hx
+  · simp
+  let D (t : ℕ) := X.image (fun x => t • x)
+  have aux (n : ℕ) (hn' : 0 < n) (hd : n ∣ N) :
+      #X ≤ K ^ (2 * L * Nat.log 2 n) * #(D n) := by
+    induction n using Nat.strong_induction_on with
+    | ind n ih =>
+      by_cases h1 : n = 1
+      · simp [D, h1]
+      obtain ⟨p, hp, hpn⟩ := Nat.exists_prime_and_dvd h1
+      let t := n / p
+      have ht : 0 < t := Nat.div_pos (Nat.le_of_dvd hn' hpn) hp.pos
+      have htp : t * p = n := by rw [mul_comm]; exact Nat.mul_div_cancel' hpn
+      have hlt := ih t (Nat.div_lt_self hn' hp.one_lt) ht (dvd_trans ⟨p, htp.symm⟩ hd)
+      have hp' : p < 2 ^ (2 * Nat.log 2 p) := by
+        have := Nat.log_pos (by decide : 1 < 2) hp.two_le
+        exact (Nat.lt_pow_succ_log_self (by decide : 1 < 2) p).trans_le
+          (Nat.pow_le_pow_right (by decide) (by omega))
+      have hstep : #(D t) ≤ K ^ (L * (2 * Nat.log 2 p)) * #(D n) := by
+        have hi := image_product X (D p) t
+        have he : (D p).image (fun x => t • x) = D n := by
+          simp only [D, image_image, Function.comp_def, ← mul_smul, htp]
+        rw [he] at hi
+        refine Nat.le_of_mul_le_mul_right ?_ (card_pos.mpr (hx.image (fun x => p • x)))
+        rw [mul_right_comm]
+        exact hi.trans (Nat.mul_le_mul_right _ (h p _ hp (dvd_trans hpn hd) hp'))
+      have hlog : Nat.log 2 t + Nat.log 2 p ≤ Nat.log 2 n := by
+        refine Nat.le_log_of_pow_le (by decide) ?_
+        rw [pow_add, ← htp]
+        exact Nat.mul_le_mul (Nat.pow_log_le_self _ ht.ne') (Nat.pow_log_le_self _ hp.ne_zero)
+      refine hlt.trans ((Nat.mul_le_mul_left _ hstep).trans ?_)
+      rw [← mul_assoc, ← pow_add]
+      apply Nat.mul_le_mul_right
+      apply Nat.pow_le_pow_right (by omega)
+      simpa only [mul_add, ← mul_assoc, mul_comm L 2] using Nat.mul_le_mul_left (2 * L) hlog
+  exact aux N hn (dvd_refl _)
+
+-- Only the kernel of multiplication by p is a vector space. A choice
+-- of representatives contributes a correction determined by two labels.
+private theorem section_coords.{u} {G : Type u} [AddCommGroup G] (p : ℕ) [Fact p.Prime]
+    (W : Finset G) :
+    ∃ (I : Type u) (_ : Fintype I) (f : G → I → ZMod p) (c : G → G → I → ZMod p),
+      (∀ x y, f (x + y) = f x + f y + c (p • x) (p • y)) ∧
+      ∀ x ∈ W, ∀ y ∈ W, p • x = p • y → f x = f y → x = y := by
+  classical
+  let H : AddSubgroup G := (nsmulAddMonoidHom (α := G) p).ker
+  let m : Module (ZMod p) H := AddCommGroup.zmodModule fun x =>
+    Subtype.ext (show p • (x : G) = 0 from x.property)
+  let e := (@Module.Basis.ofVectorSpace (ZMod p) H _ _ m).repr.toAddEquiv
+  let s := Function.invFun (fun x : G => p • x)
+  have hs (x : G) : p • s (p • x) = p • x :=
+    Function.invFun_eq (f := fun y : G => p • y) ⟨x, rfl⟩
+  let r (x : G) : H := ⟨x - s (p • x), by
+    change p • (x - s (p • x)) = 0
+    rw [smul_sub, hs, sub_self]⟩
+  obtain ⟨S, hS⟩ := test_coords (fun j : W × W => fun i => e (r j.1) i - e (r j.2) i)
+  refine ⟨↥S, inferInstance, fun x i => e (r x) i, fun u v i => e (r (s u + s v)) i, ?_, ?_⟩
+  · intro x y
+    have h : r (x + y) = r x + r y + r (s (p • x) + s (p • y)) := by
+      apply Subtype.ext
+      change x + y - s (p • (x + y)) = (x - s (p • x)) + (y - s (p • y)) +
+        (s (p • x) + s (p • y) - s (p • (s (p • x) + s (p • y))))
+      rw [smul_add, smul_add, hs, hs]
+      abel
+    funext i
+    simp [h]
+  · intro x hx y hy hxy he
+    have eq := hS (⟨x, hx⟩, ⟨y, hy⟩) (fun i => sub_eq_zero.mpr (congrFun he i))
+    have h := congrArg Subtype.val (e.injective
+      (Finsupp.ext fun i => sub_eq_zero.mp (congrFun eq i)))
+    simpa only [r, hxy, sub_left_inj] using h
+
+
+-- For each target only competitors with the same quotient label can collide.
+private theorem compress_kernel {J : Type*} [Fintype J] [Nonempty J]
+    (x y t : J → G) (W : Finset G) (hw : ∀ i j, x i + y j ∈ W)
+    (hd : ∀ i j u, x i + y j = t u ↔ i = j ∧ j = u)
+    (hk : ∀ i, 2 * #{w ∈ W | p • w = p • t i} ≤ p ^ k) :
+    Fintype.card J ≤ 6 * lowDegMonomialCount p k * #(W.image (fun w => p • w)) := by
+  classical
+  obtain ⟨I, inst, f, c, hf, hi⟩ := section_coords p W
+  let L := W.image (fun w => p • w)
+  let V (i : J) := {w ∈ W | p • w = p • t i}
+  obtain ⟨M, S, hs, hm⟩ := isolate_fibers (f ∘ t) (fun i => (V i).image f)
+    (fun i => (Nat.mul_le_mul_left 2 card_image_le).trans (hk i))
+  let e := S.equivFin.symm
+  let j₀ := Classical.arbitrary J
+  let label (i j : J) : L := ⟨_, mem_image_of_mem _ (hw i j)⟩
+  let X (a : L) := a.val - p • y j₀
+  let Y (a : L) := a.val - p • x j₀
+  have hx (i : J) : X (label i j₀) = p • x i := by simp [X, label, smul_add]
+  have hy (i : J) : Y (label j₀ i) = p • y i := by simp [Y, label, smul_add]
+  have ht (i : J) : (label i i).val = p • t i :=
+    congrArg (p • ·) ((hd i i i).mpr ⟨rfl, rfl⟩)
+  have h := card_tricoloredSumFree_shift_le_lowDeg p
+    (fun i => M *ᵥ f (x (e i))) (fun i => M *ᵥ f (y (e i))) (fun i => -(M *ᵥ f (t (e i))))
+    (fun i => label (e i) j₀) (fun i => label j₀ (e i)) (fun i => label (e i) (e i))
+    (fun a b d => X a + Y b = d.val) (fun a b _ => M *ᵥ c (X a) (Y b)) (by
+      intro i j u
+      rw [hx, hy, ht, add_right_comm, add_neg_eq_zero, ← mulVec_add, ← mulVec_add, ← hf,
+        ← smul_add]
+      have hiff := hd (e i) (e j) (e u)
+      simp only [Subtype.val_inj, e.injective.eq_iff] at hiff
+      rw [← hiff]
+      constructor
+      · rintro ⟨h₁, h₂⟩
+        have htmem : t (e u) ∈ W := by
+          rw [← (hd (e u) (e u) (e u)).mpr ⟨rfl, rfl⟩]
+          exact hw _ _
+        exact hi _ (hw _ _) _ htmem h₂ (hm _ (e u).property _ (mem_image_of_mem f
+          (show x (e i) + y (e j) ∈ V (e u) from mem_filter.mpr ⟨hw _ _, h₂⟩)) h₁)
+      · intro he
+        rw [he]
+        exact ⟨rfl, rfl⟩)
+  rw [Fintype.card_coe] at h
+  change Fintype.card J ≤ 6 * lowDegMonomialCount p k * #L
+  linarith only [h, hs]
+
+-- Comparing the image volume to the slice bound cancels both m and R.
+-- The slack K ≥ 12p absorbs the rank constant and the final rounding to a
+-- power of p. It disappears in the tensor argument.
+private theorem kernel_size {m R K b : ℕ} (hm : 0 < m) (hK : 12 * p ≤ K)
+    (hb : p ≤ 2 ^ b) (hmr : m ≤ p ^ k * R)
+    (hv : p ^ k * R ≤ p * (2 * K ^ 4 * m))
+    (hd : m ≤ 6 * lowDegMonomialCount p k * (K ^ 4 * R)) :
+    m ≤ K ^ (126 * b) * R := by
+  have h : 20 ^ k ≤ K ^ 9 * 19 ^ k := by
+    apply Nat.le_of_mul_le_mul_right _ hm
+    calc
+      _ ≤ 6 * (20 ^ k * lowDegMonomialCount p k) * (K ^ 4 * R) := by
+        simpa only [mul_left_comm, mul_assoc, mul_comm] using Nat.mul_le_mul_left (20 ^ k) hd
+      _ ≤ 6 * (19 * p) ^ k * (K ^ 4 * R) := by
+        gcongr
+        exact lowDegMonomialCount_pow_le_all_prime p k
+      _ = (6 * 19 ^ k * K ^ 4) * (p ^ k * R) := by rw [mul_pow]; ring
+      _ ≤ (6 * 19 ^ k * K ^ 4) * (p * (2 * K ^ 4 * m)) := Nat.mul_le_mul_left _ hv
+      _ = 12 * p * (K ^ 8 * 19 ^ k * m) := by ring
+      _ ≤ K * (K ^ 8 * 19 ^ k * m) := Nat.mul_le_mul_right _ hK
+      _ = _ := by ring
+  have hh : 2 ^ k ≤ K ^ 126 := by
+    apply Nat.le_of_mul_le_mul_right _ (by positivity : 0 < (19 ^ k) ^ 14)
+    calc
+      _ = (2 * 19 ^ 14) ^ k := by rw [mul_pow, pow_right_comm 19]
+      _ ≤ (20 ^ 14) ^ k := Nat.pow_le_pow_left (by decide) _
+      _ = (20 ^ k) ^ 14 := pow_right_comm _ _ _
+      _ ≤ (K ^ 9 * 19 ^ k) ^ 14 := Nat.pow_le_pow_left h _
+      _ = _ := by rw [mul_pow, ← pow_mul]
+  refine hmr.trans (Nat.mul_le_mul_right _ ((Nat.pow_le_pow_left hb k).trans ?_))
+  rw [pow_right_comm, pow_mul]
+  exact Nat.pow_le_pow_left hh _
+
+-- A maximum fiber and the label count are both controlled by the triple sumset.
+private theorem prime_step {J : Type*} [Fintype J] [Nonempty J]
+    (x y t : J → G) (X Y : Finset G) (hw : ∀ i j, x i + y j ∈ X + Y)
+    (hd : ∀ i j u, x i + y j = t u ↔ i = j ∧ j = u)
+    (hx : #X = Fintype.card J) {K b : ℕ} (hK : 12 * p ≤ K) (hb : p ≤ 2 ^ b)
+    (hs : #(X + Y + X) ≤ K ^ 4 * #X) :
+    #X ≤ K ^ (126 * b) * #(X.image (fun w => p • w)) := by
+  let W := X + Y
+  let R := #(X.image (fun w => p • w))
+  have hm : 0 < #X := hx.symm ▸ Fintype.card_pos
+  have hr : 0 < R := card_pos.mpr ((card_pos.mp hm).image _)
+  have hK' : 0 < K := (Nat.mul_pos (by decide) (Fact.out : p.Prime).pos).trans_le hK
+  let A := 2 * K ^ 4 * #X
+  let k := Nat.log p (A / R) + 1
+  have ha : #X ≤ A := Nat.le_mul_of_pos_left _ (by positivity)
+  have hl : A < p ^ k * R :=
+    (Nat.div_lt_iff_lt_mul hr).mp (Nat.lt_pow_succ_log_self (Fact.out : p.Prime).one_lt _)
+  refine kernel_size hm hK hb (ha.trans hl.le) ?_ ?_
+  · have hpos : 0 < A / R := Nat.div_pos (card_image_le.trans ha) hr
+    dsimp only [k]
+    rw [pow_succ', mul_assoc]
+    exact Nat.mul_le_mul_left p ((Nat.le_div_iff_mul_le hr).mp (Nat.pow_log_le_self p hpos.ne'))
+  have hL : #(W.image (fun w => p • w)) ≤ K ^ 4 * R := by
+    apply Nat.le_of_mul_le_mul_right _ hm
+    rw [mul_right_comm]
+    exact (image_product W X p).trans (Nat.mul_le_mul_right _ hs)
+  rw [hx]
+  refine le_trans (compress_kernel (p := p) (k := k) x y t W hw hd ?_) (Nat.mul_le_mul_left _ hL)
+  intro i
+  let F := {w ∈ W | p • w = p • t i}
+  have hf : #(F.image (fun w => p • w)) ≤ 1 := by
+    apply card_le_one.mpr
+    intro a ha b hb
+    obtain ⟨v, hv, rfl⟩ := mem_image.mp ha
+    obtain ⟨w, hw, rfl⟩ := mem_image.mp hb
+    exact (mem_filter.mp hv).2.trans (mem_filter.mp hw).2.symm
+  have hsub : X + F ⊆ W + X := by rw [add_comm]; exact add_subset_add (filter_subset _ _) le_rfl
+  have h := (image_product X F p).trans (Nat.mul_le_mul ((card_le_card hsub).trans hs) hf)
+  rw [mul_one] at h
+  apply Nat.le_of_mul_le_mul_right _ hr
+  rw [mul_assoc, mul_comm #F]
+  exact (Nat.mul_le_mul_left 2 h).trans (by rw [← mul_assoc]; exact hl.le)
+
+variable {X Y : Finset G} {K : ℕ}
+private theorem sum_diff_card (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X)
+    (m n : ℕ) : #(m • X - n • X) ≤ K ^ (m + n) * #X := by
+  have hy : Y.Nonempty := card_pos.mp (he ▸ card_pos.mpr hne)
+  have h : (#(Y + X) / #Y : ℚ≥0) ≤ K := by
+    rw [div_le_iff₀ (by positivity), add_comm, ← he]
+    exact_mod_cast hk
+  rw [he]
+  exact_mod_cast (pluennecke_ruzsa_inequality_nsmul_sub_nsmul_add hy X m n).trans
+    (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) h (m + n)) (by positivity))
+
+private theorem triple_sum (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X) :
+    #(X + Y + X) ≤ K ^ 4 * #X := by
+  have h := sum_diff_card hne he hk 1 2
+  rw [one_smul, two_smul] at h
+  apply Nat.le_of_mul_le_mul_left _ (card_pos.mpr hne)
+  rw [add_right_comm]
+  exact (ruzsa_triangle_inequality_add_sub_add (X + X) X Y).trans
+    ((Nat.mul_le_mul h hk).trans_eq (by ring))
+
+private theorem cover_difference (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X) :
+    ∃ C : Finset G, #C ≤ K ^ 5 ∧ (X - X) + (X - X) ⊆ C + (X - X) := by
+  have h := sum_diff_card hne he hk 3 2
+  rw [show (3 : ℕ) = 2 + 1 by rfl, add_smul, one_smul, two_smul] at h
+  have h' : #((X - X) + (X - X) + X) ≤ K ^ 5 * #X := by
+    rwa [sub_add_sub_comm, sub_add_eq_add_sub]
+  obtain ⟨C, _, hc, hcov⟩ := ruzsa_covering_add (K := (K ^ 5 : ℕ)) (A := X - X + (X - X))
+    hne (by exact_mod_cast h')
+  exact ⟨C, by exact_mod_cast hc, hcov⟩
+
+-- A binary digit costs two covering sets, one for the units bit
+-- and one for the doubled part of the dilate.
+-- Binary expansion step in Bukh’s sums-of-dilates argument.
+private theorem dilation_step {B C : Finset G} (hz : 0 ∈ B) (hc : B + B ⊆ C + B) (p : ℕ) :
+    #(B + B.image (fun x => p • x)) ≤
+      #C ^ 2 * #(B + B.image (fun x => (p / 2) • x)) := by
+  let t := p / 2
+  let f : G → G := fun x => t • x
+  have hsub : B + B.image (fun x => p • x) ⊆ (C + C.image f) + (B + B.image f) := by
+    refine add_subset_iff.mpr fun x hx y hy => ?_
+    obtain ⟨z, hz', rfl⟩ := mem_image.mp hy
+    have hbit : (p % 2) • z ∈ B := by
+      rcases Nat.mod_two_eq_zero_or_one p with h | h <;> simp [h, hz, hz']
+    obtain ⟨a, ha, b, hb, h⟩ := mem_add.mp (hc (add_mem_add hx hbit))
+    obtain ⟨c, hc', d, hd, h'⟩ := mem_add.mp (hc (add_mem_add hz' hz'))
+    rw [show x + p • z = a + f c + (b + f d) from by
+      rw [add_add_add_comm a, h, ← show f (c + d) = f c + f d from nsmul_add _ _ _, h']
+      unfold f t
+      rw [← two_smul ℕ z, ← mul_smul, add_assoc, ← add_smul, add_comm (p % 2), Nat.div_add_mod']]
+    exact add_mem_add (add_mem_add ha (mem_image_of_mem f hc'))
+      (add_mem_add hb (mem_image_of_mem f hd))
+  rw [sq]
+  exact (card_le_card hsub).trans
+    (card_add_le.trans (Nat.mul_le_mul_right _
+      (card_add_le.trans (Nat.mul_le_mul_left _ card_image_le))))
+
+private theorem dilation (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X)
+    (p b : ℕ) (hp : p < 2 ^ b) :
+    #(X + X.image (fun x => p • x)) ≤ K ^ (10 * b + 2) * #X := by
+  let B := X - X
+  obtain ⟨C, hc, hcov⟩ := cover_difference hne he hk
+  obtain ⟨s, hs⟩ := hne
+  have hz : 0 ∈ B := sub_self s ▸ sub_mem_sub hs hs
+  have hB : #(B + B.image (fun x => p • x)) ≤ K ^ (10 * b + 2) * #X := by
+    induction b generalizing p with
+    | zero =>
+      have h := sum_diff_card (show X.Nonempty from ⟨_, hs⟩) he hk 1 1
+      rw [show p = 0 by simpa using hp]
+      simpa [image_const (show B.Nonempty from ⟨0, hz⟩), B] using h
+    | succ b ih =>
+      rw [pow_succ] at hp
+      refine (dilation_step hz hcov p).trans ?_
+      exact (Nat.mul_le_mul (Nat.pow_le_pow_left hc 2) (ih (p / 2) (by omega))).trans_eq
+        (by rw [← pow_mul, ← mul_assoc, ← pow_add]; ring_nf)
+  refine le_trans (card_le_card_of_injOn (fun v => v - (s + p • s)) ?_ ?_) hB
+  · intro v hv
+    obtain ⟨x, hx, y, hy, rfl⟩ := mem_add.mp hv
+    obtain ⟨z, hz', rfl⟩ := mem_image.mp hy
+    dsimp only
+    rw [add_sub_add_comm, ← nsmul_sub]
+    exact add_mem_add (sub_mem_sub hx hs) (mem_image_of_mem _ (sub_mem_sub hz' hs))
+  · exact fun _ _ _ _ h => sub_left_inj.mp h
+
+private theorem integer_bound {J : Type*} [Fintype J] [Nonempty J]
+    (x y t : J → G) (W : Finset G) (hw : ∀ i j, x i + y j ∈ W)
+    (hd : ∀ i j u, x i + y j = t u ↔ i = j ∧ j = u)
+    {N K : ℕ} (hn : 0 < N) (hk : 2 ≤ K) (hnk : 12 * N ≤ K) (hm : #W ≤ K * Fintype.card J) :
+    Fintype.card J ≤ K ^ (276 * Nat.log 2 N) * #(univ.image fun i => N • x i) := by
+  classical
+  let X := univ.image x
+  let Y := univ.image y
+  have hx : #X = Fintype.card J := by
+    refine (card_image_of_injective _ ?_).trans card_univ
+    intro i j e
+    exact ((hd i j j).mp (by rw [e]; exact (hd j j j).mpr ⟨rfl, rfl⟩)).1
+  have hy : #Y = Fintype.card J := by
+    refine (card_image_of_injective _ ?_).trans card_univ
+    intro i j e
+    exact ((hd i j i).mp (by rw [← e]; exact (hd i i i).mpr ⟨rfl, rfl⟩)).1
+  have hxy : #(X + Y) ≤ K * #X := by
+    rw [hx]
+    refine (card_le_card ?_).trans hm
+    intro w h
+    obtain ⟨_, ha, _, hb, rfl⟩ := mem_add.mp h
+    obtain ⟨i, _, rfl⟩ := mem_image.mp ha
+    obtain ⟨j, _, rfl⟩ := mem_image.mp hb
+    exact hw i j
+  have hne : X.Nonempty := univ_nonempty.image x
+  have he := hx.trans hy.symm
+  rw [← hx, show (univ.image fun i => N • x i) = X.image (fun w => N • w) from
+    (image_image ..).symm]
+  refine telescope X (L := 138) hk hn fun p b hp hpn hb => ?_
+  have : Fact p.Prime := ⟨hp⟩
+  have h := prime_step (p := p) x y t X Y
+    (fun i j => add_mem_add (mem_image_of_mem _ (mem_univ i)) (mem_image_of_mem _ (mem_univ j)))
+    hd hx ((Nat.mul_le_mul_left 12 (Nat.le_of_dvd hn hpn)).trans hnk) hb.le
+    (triple_sum hne he hxy)
+  refine (dilation hne he hxy p b hb).trans ((Nat.mul_le_mul_left _ h).trans ?_)
+  rw [← mul_assoc, ← pow_add]
+  have hb' : b ≠ 0 := by rintro rfl; have := hp.two_le; simp at hb; omega
+  exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) (by omega))
+
+-- Clear the rounding in the integral expansion factor before taking powers.
+private theorem clear_ratio {n M N L r : ℕ} (hn : 0 < n) (hm : n ≤ M)
+    (h : ∀ K : ℕ, 2 ≤ K → N ≤ K → M ≤ K * n → n ≤ K ^ L * r) :
+    n ^ (L + 1) ≤ (N + 3) ^ L * (M ^ L * r) := by
+  let K := N + 2 + M / n
+  have hl : M ≤ K * n := by
+    have := (Nat.div_lt_iff_lt_mul hn).mp (show M / n < K by unfold K; omega)
+    exact this.le
+  have hu : K * n ≤ (N + 2) * M + M := by
+    unfold K; rw [add_mul]
+    exact Nat.add_le_add (Nat.mul_le_mul_left _ hm) (Nat.div_mul_le_self _ _)
+  have h' := h K ((Nat.le_add_left 2 N).trans (Nat.le_add_right _ _))
+    ((Nat.le_add_right N 2).trans (Nat.le_add_right _ _)) hl
+  rw [pow_succ', mul_comm n, ← mul_assoc, ← mul_pow]
+  refine (Nat.mul_le_mul_left _ h').trans ?_
+  rw [← mul_assoc, ← mul_pow, mul_comm n]
+  exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by nlinarith only [hu]) _)
+
+open scoped Classical in
+private theorem power_box {α : Type*} (A : Finset α) (t : ℕ) :
+    ∃ V : Finset (Fin t → α), #V ≤ #A ^ t ∧ ∀ f, (∀ i, f i ∈ A) → f ∈ V :=
+  ⟨univ.image (fun g : Fin t → A => fun i => (g i).val), card_image_le.trans (by simp),
+    fun _ h => mem_image.mpr ⟨fun i => ⟨_, h i⟩, mem_univ _, rfl⟩⟩
+
+/-- Original bound on the loss of distinct first entries under multiplication by
+a positive integer `N`. For a tricolored sum-free family with `m` triples and
+pair sumset of size `M`, put `L = 276 * Nat.log 2 N`. Then `m^(L+1) ≤ M^L * |N·X|`.
+In particular when `N` annihilates the group the last factor is at most one. -/
+public theorem dilation_pow_le {J : Type*} [Fintype J] (x y z : J → G) (W : Finset G)
+    (hw : ∀ i j, x i + y j ∈ W) (hd : ∀ i j u, x i + y j + z u = 0 ↔ i = j ∧ j = u)
+    (N : ℕ) (hn : 0 < N) :
+    Fintype.card J ^ (276 * Nat.log 2 N + 1) ≤
+      #W ^ (276 * Nat.log 2 N) * #(univ.image fun i => N • x i) := by
+  classical
+  cases isEmpty_or_nonempty J with
+  | inl he => simp
+  | inr he =>
+    let L := 276 * Nat.log 2 N
+    let R := univ.image fun i => N • x i
+    have hm : Fintype.card J ≤ #W := by
+      rw [← card_univ]
+      refine card_le_card_of_injOn (fun i => x i + y i) (fun i _ => hw i i) ?_
+      intro i _ j _ h
+      change x i + y i = x j + y j at h
+      exact ((hd i i j).mp (by rw [h]; exact (hd j j j).mpr ⟨rfl, rfl⟩)).2
+    refine remove_loss (C := 12 * N + 3) (d := L) fun t => ?_
+    rw [pow_right_comm _ _ t, mul_pow (#W ^ _), pow_right_comm #W]
+    refine le_trans (clear_ratio (N := 12 * N) (L := L) (r := #R ^ t)
+      (Nat.pow_pos Fintype.card_pos) (Nat.pow_le_pow_left hm t) ?_) ?_
+    swap
+    · exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.le_mul_of_pos_right _ (by omega)) _)
+    intro K hk hnk hM
+    obtain ⟨V, hv, hV⟩ := power_box W t
+    have h := integer_bound (fun u : Fin t → J => x ∘ u) (fun v => y ∘ v)
+      (fun w i => -z (w i)) V
+      (fun u v => hV _ fun i => hw (u i) (v i)) (by
+        intro u v w
+        simp only [funext_iff, Pi.add_apply, Function.comp_apply, ← add_eq_zero_iff_eq_neg,
+          hd, forall_and]) hn hk hnk (by simpa using hv.trans hM)
+    rw [Fintype.card_fun, Fintype.card_fin] at h
+    refine h.trans (Nat.mul_le_mul_left _ ?_)
+    obtain ⟨U, hu, hU⟩ := power_box R t
+    refine le_trans (card_le_card ?_) hu
+    exact image_subset_iff.mpr fun u _ => hU _ fun i => mem_image_of_mem _ (mem_univ (u i))
+
+end Torsion
+
 variable {m t : ℕ}
 
 private def hist (u : Fin t → Fin m) (i : Fin m) : ℕ := #{a | u a = i}
@@ -543,7 +973,7 @@ private theorem compress [Finite ι] {α : Type*} [Fintype α] (x y z : α → �
     Fintype.card α ≤ 6 * lowDegMonomialCount p k := by
   classical
   let _ := Fintype.ofFinite ι
-  obtain ⟨M, S, hs, hi⟩ := isolate (fun i => -z i) W hk
+  obtain ⟨M, S, hs, hi⟩ := isolate_fibers (fun i => -z i) (fun _ => W) (fun _ => hk)
   let e := S.equivFin.symm
   have h := card_tricoloredSumFree_le_lowDeg p (fun i => M *ᵥ x (e i))
     (fun i => M *ᵥ y (e i)) (fun i => M *ᵥ z (e i)) (by
@@ -583,6 +1013,23 @@ private theorem power_bound [Finite ι] (x y z : Fin m → ι → ZMod p)
   · rintro ⟨rfl, rfl⟩
     exact funext fun a => congrFun (hd (u.val a.1)) a.2
 
+private theorem hist_bound (m t : ℕ) :
+    ∃ S : Finset (Fin t → Fin m), (∀ u ∈ S, ∀ v ∈ S, hist u = hist v) ∧
+      m ^ t ≤ (t + 1) ^ m * #S := by
+  let f (u : Fin t → Fin m) (i : Fin m) : Fin (t + 1) :=
+    ⟨hist u i, Nat.lt_succ_of_le ((card_filter_le _ _).trans (by simp))⟩
+  let F (b) := (univ : Finset (Fin t → Fin m)).filter fun u => f u = b
+  obtain ⟨b, _, hb⟩ := exists_max_image univ (fun b => #(F b)) univ_nonempty
+  refine ⟨F b, ?_, ?_⟩
+  · intro u hu v hv
+    funext i
+    exact congrArg Fin.val (congrFun ((mem_filter.mp hu).2.trans (mem_filter.mp hv).2.symm) i)
+  have h := (univ : Finset (Fin t → Fin m)).card_le_mul_card_image
+    (f := f) #(F b) (fun c _ => hb c (mem_univ _))
+  rw [mul_comm] at h
+  simpa only [card_univ, Fintype.card_fun, Fintype.card_fin] using
+    h.trans (Nat.mul_le_mul_right _ (card_le_univ _))
+
 omit [Fintype ι] in
 /-- In each zero-sum triple at least one occurrence has no solution using an earlier
 occurrence from another part. Bound the length of any such sequence in terms of a
@@ -596,23 +1043,14 @@ public theorem length_bound [Finite ι] (x y z : Fin m → ι → ZMod p)
     (W : Finset (ι → ZMod p)) (hW : ∀ i j, x i + y j ∈ W)
     (t k : ℕ) (hk : 2 * #W ^ t ≤ p ^ k) :
     m ^ t ≤ (t + 1) ^ m * (6 * lowDegMonomialCount p k) := by
-  let f (u : Fin t → Fin m) (i : Fin m) : Fin (t + 1) :=
-    ⟨hist u i, Nat.lt_succ_of_le ((card_filter_le _ _).trans (by simp))⟩
-  have h := (univ : Finset (Fin t → Fin m)).card_le_mul_card_image
-    (f := f) (6 * lowDegMonomialCount p k) (by
-      intro b _
-      apply power_bound x y z hd hg W hW hk
-      intro u hu v hv
-      have he := (mem_filter.mp hu).2.trans (mem_filter.mp hv).2.symm
-      exact funext fun i => congrArg Fin.val (congrFun he i))
-  rw [mul_comm] at h
-  simpa only [card_univ, Fintype.card_fun, Fintype.card_fin] using
-    h.trans (Nat.mul_le_mul_right _ (card_le_univ _))
+  obtain ⟨S, hs, h⟩ := hist_bound m t
+  exact h.trans (Nat.mul_le_mul_left _ (power_bound x y z hd hg W hW hk S hs))
 
 private theorem maximal {G : Type*} [Add G] [DecidableEq G] (A B : Finset G) :
     ∃ (m : ℕ) (x y : Fin m → G), (∀ i, x i ∈ A ∧ y i ∈ B) ∧
       (∀ i j l, x j + y l = x i + y i → i ≤ j ∧ i ≤ l) ∧
-      A + B ⊆ (univ.image x + B) ∪ (A + univ.image y) := by
+      univ.image x ⊆ A ∧ univ.image y ⊆ B ∧
+      A + B = (univ.image x + B) ∪ (A + univ.image y) := by
   classical
   let P (m : ℕ) := ∃ x y : Fin m → G, (∀ i, x i ∈ A ∧ y i ∈ B) ∧
     ∀ i j, (∀ b ∈ B, x j + b = x i + y i → i ≤ j) ∧ (∀ a ∈ A, a + y j = x i + y i → i ≤ j)
@@ -626,8 +1064,11 @@ private theorem maximal {G : Type*} [Add G] [DecidableEq G] (A B : Finset G) :
   let m := Nat.findGreatest P #A
   have hm : P m := Nat.findGreatest_spec (Nat.zero_le _) h₀
   obtain ⟨x, y, hxy, h⟩ := hm
+  have hx : univ.image x ⊆ A := image_subset_iff.mpr fun i _ => (hxy i).1
+  have hy : univ.image y ⊆ B := image_subset_iff.mpr fun i _ => (hxy i).2
   refine ⟨m, x, y, hxy, fun i j l he =>
-    ⟨(h i j).1 _ (hxy l).2 he, (h i l).2 _ (hxy j).1 he⟩, ?_⟩
+    ⟨(h i j).1 _ (hxy l).2 he, (h i l).2 _ (hxy j).1 he⟩, hx, hy,
+    Subset.antisymm ?_ (union_subset (add_subset_add hx Subset.rfl) (add_subset_add Subset.rfl hy))⟩
   intro s hs
   obtain ⟨a, ha, b, hb', rfl⟩ := mem_add.mp hs
   by_contra hn
@@ -652,6 +1093,49 @@ private theorem maximal {G : Type*} [Add G] [DecidableEq G] (A B : Finset G) :
             ⟨_, ha', _, mem_image_of_mem y (mem_univ j), he⟩))).elim
   exact Nat.not_succ_le_self m (Nat.le_findGreatest (hb _ hnew) hnew)
 
+/-- Two-sided greedy cover in any abelian group. The cost depends on how many
+different first representatives remain after multiplication by `N`. In a group
+annihilated by `N` the last factor is at most one. -/
+public theorem exists_dilation_cover {G : Type*} [AddCommGroup G] [DecidableEq G]
+    (A B : Finset G) :
+    ∃ X Y : Finset G, X ⊆ A ∧ Y ⊆ B ∧ A + B = (X + B) ∪ (A + Y) ∧
+      ∀ N : ℕ, 0 < N → max #X #Y ^ (276 * Nat.log 2 N + 1) ≤
+        #(A + B) ^ (276 * Nat.log 2 N) * #(X.image fun a => N • a) := by
+  obtain ⟨m, x, y, hxy, h, hx, hy, hc⟩ := maximal A B
+  refine ⟨_, _, hx, hy, hc, ?_⟩
+  intro N hn
+  let L := 276 * Nat.log 2 N
+  let R := (univ.image x).image fun a => N • a
+  have hm : max #(univ.image x) #(univ.image y) ≤ m :=
+    max_le (by simpa using (card_image_le (f := x) (s := univ)))
+      (by simpa using (card_image_le (f := y) (s := univ)))
+  refine (Nat.pow_le_pow_left hm _).trans ?_
+  refine remove_loss (C := 1) (d := m * (L + 1)) fun t => ?_
+  obtain ⟨S, hs, hb⟩ := hist_bound m t
+  rw [pow_right_comm m, one_mul, pow_mul, mul_pow, pow_right_comm #(A + B)]
+  refine (Nat.pow_le_pow_left hb _).trans ?_
+  rw [mul_pow]
+  refine Nat.mul_le_mul_left _ ?_
+  obtain ⟨V, hv, hV⟩ := power_box (A + B) t
+  rw [← Fintype.card_coe]
+  refine (dilation_pow_le (fun u : S => x ∘ u.val) (fun v => y ∘ v.val)
+    (fun w a => -(x (w.val a) + y (w.val a))) V ?_ ?_ N hn).trans
+    (Nat.mul_le_mul (Nat.pow_le_pow_left hv _) ?_)
+  · exact fun u v => hV _ fun i => add_mem_add (hxy (u.val i)).1 (hxy (v.val i)).2
+  · intro u v w
+    simp only [funext_iff, Pi.add_apply, Function.comp_apply, Pi.zero_apply, add_neg_eq_zero]
+    constructor
+    · intro he
+      obtain ⟨e, f⟩ := layer (hs _ u.property _ v.property) (hs _ u.property _ w.property)
+        (fun i => Or.inr (Or.inr (by rintro a rfl; exact h _ _ _ (he a))))
+      exact ⟨Subtype.ext e, Subtype.ext f⟩
+    · rintro ⟨rfl, rfl⟩ a
+      rfl
+  · obtain ⟨U, hu, hU⟩ := power_box R t
+    refine le_trans (card_le_card ?_) hu
+    exact image_subset_iff.mpr fun u _ => hU _ fun i =>
+      mem_image_of_mem _ (mem_image_of_mem x (mem_univ (u.val i)))
+
 /-- Cover the sumset with at most `m` representatives on each side. The dimension
 parameter in the estimate depends only on the size of the sumset and the power. -/
 public theorem exists_cover (A B : Finset (ι → ZMod p)) :
@@ -659,11 +1143,8 @@ public theorem exists_cover (A B : Finset (ι → ZMod p)) :
       A + B = (X + B) ∪ (A + Y) ∧ #X ≤ m ∧ #Y ≤ m ∧
       ∀ t k : ℕ, 2 * #(A + B) ^ t ≤ p ^ k →
         m ^ t ≤ (t + 1) ^ m * (6 * lowDegMonomialCount p k) := by
-  obtain ⟨m, x, y, hxy, h, hc⟩ := maximal A B
-  have hx : univ.image x ⊆ A := image_subset_iff.mpr fun i _ => (hxy i).1
-  have hy : univ.image y ⊆ B := image_subset_iff.mpr fun i _ => (hxy i).2
-  refine ⟨_, _, m, hx, hy, Subset.antisymm hc (union_subset
-    (add_subset_add hx Subset.rfl) (add_subset_add Subset.rfl hy)), ?_, ?_, ?_⟩
+  obtain ⟨m, x, y, hxy, h, hx, hy, hc⟩ := maximal A B
+  refine ⟨_, _, m, hx, hy, hc, ?_, ?_, ?_⟩
   · simpa using (card_image_le (s := univ) (f := x))
   · simpa using (card_image_le (s := univ) (f := y))
   exact length_bound x y (fun i => -(x i + y i)) (fun i => add_neg_cancel _)
