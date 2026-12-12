@@ -3133,6 +3133,7 @@ public import CslibFrontier.Foundations.RingTheory.PowerSeries.FurstenbergDiagon
 public import CslibFrontier.Foundations.Order.Changes
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronousReduction
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
+public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204.Encoding
 public import CslibFrontier.Computability.WordRAM.ArrayAppend
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.QPrimeWithoutQ
 public import CslibFrontier.Tactic.FailureNote
@@ -7787,6 +7788,7 @@ public import CslibFrontier.Foundations.Data.List.IdxOfInjective
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteSupplier
 public import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 public import CslibFrontier.Foundations.BooleanAnalysis.AaronsonAmbainis.UniversalKonigAntiCorr
+public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204.Expansion
 public import CslibFrontier.Foundations.Data.Array.CommonPrefix
 public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost
 public import CslibFrontier.Computability.Pebbling.BitReversalTradeoff
@@ -13680,6 +13682,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedPowerTime
 public import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
+public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204.Verification
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Model
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
