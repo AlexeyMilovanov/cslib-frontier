@@ -118,6 +118,11 @@ equilibrium `pHat` and speed weights `α`. -/
 noncomputable def tatonnementLyapunov [Fintype G] (α pHat p : G → ℝ) : ℝ :=
   (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g
 
+theorem tatonnementLyapunov_eq [Fintype G] (α pHat p : G → ℝ) :
+    tatonnementLyapunov α pHat p = (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g := by
+  unfold tatonnementLyapunov
+  rfl
+
 /-- **Exact Lyapunov time-derivative along continuous linear tâtonnement**
 ([CodenottiVaradarajan2007], Section 6.1.2, Eq. `(6.1)`, p. 137; Section 6.3.1, p. 143):
 for positive speeds `α g > 0` and Walras's law `hW`,
