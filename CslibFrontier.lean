@@ -8045,6 +8045,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+public import CslibFrontier.Computability.Circuit.Boolean.WordGatePorts
 public import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
 public import CslibFrontier.DataStructure.SplayTree.Geometry.DatedBarrier
 public import CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic

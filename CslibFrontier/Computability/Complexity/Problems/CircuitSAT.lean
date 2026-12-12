@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Computability.Circuit.Boolean.WordGatePorts
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -52,6 +53,8 @@ clause and the conjunction of the finished clauses at fixed offsets from the end
 * `Cslib.Complexity.CircuitSAT.mem_NP`: circuit satisfiability is in `NP`.
 * `Cslib.Complexity.SAT.toCircuit_mem_CircuitSAT_iff`: the circuit of a formula is satisfiable
   exactly when the formula is.
+* `Cslib.Complexity.SAT.exists_wordGatePorts`: the same circuit has an injective word-indexed
+  port assignment on which satisfying valuations characterize satisfiability of the formula.
 * `Cslib.Complexity.SAT.computableInPolyTime_toCircuit`,
   `Cslib.Complexity.SAT.polyTimeReducible_CircuitSAT`: `SAT` reduces to `CircuitSAT` in
   polynomial time.
@@ -321,6 +324,34 @@ theorem toCircuit_mem_CircuitSAT_iff (φ : CNF ℕ) : toCircuit φ ∈ CircuitSA
   refine (CNF.eval_congr fun v hv => ?_).trans hτ
   have hlt := List.idxOf_lt_length_iff.2 hv
   exact (List.getD_ofFn_of_lt _ hlt _).trans (congrArg τ (List.getElem_idxOf hlt))
+
+/-- A CNF formula has a port-assigned Boolean circuit using logarithmically many label bits.
+Its gate equations admit a valuation that sets the designated output to true exactly when the
+formula is satisfiable. The width is chosen from the wire count of `SAT.toCircuit`. -/
+theorem exists_wordGatePorts (φ : CNF ℕ) :
+    let w := Nat.clog 2 (5 * (φ.vars.length + (3 * (circuitSteps φ).length + 3)))
+    ∃ (gate : (Fin w → ZMod 2) → Option (Bool → Bool → Bool))
+      (supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin w → ZMod 2) × ZMod 2))
+      (output : Fin w → ZMod 2),
+      (∃ val : (Fin w → ZMod 2) → Bool, val output = true ∧
+        ∀ g f (hf : gate g = some f), val g =
+          f (val (supply (⟨g, by simp [hf]⟩, 0)).1) (val (supply (⟨g, by simp [hf]⟩, 1)).1)) ↔
+      φ ∈ SAT := by
+  dsimp only
+  have hn : (toCircuit φ).1 = φ.vars.length := rfl
+  have hsize : (toCircuit φ).2.size = 3 * (circuitSteps φ).length + 3 := by
+    rw [← Circuit.length_code_fst, code_toCircuit]
+    exact length_circuitGates φ
+  have hroom := Nat.le_pow_clog Nat.one_lt_two
+    (5 * (φ.vars.length + (3 * (circuitSteps φ).length + 3)))
+  obtain ⟨input, output, gate, supply, h⟩ := (toCircuit φ).2.exists_wordGatePorts interpretation
+    (toCircuit φ).2.fanInAtMost_two (by simpa only [hn, hsize] using hroom)
+  refine ⟨gate, supply, output, ?_⟩
+  rw [← toCircuit_mem_CircuitSAT_iff, mem_CircuitSAT]
+  exact ⟨fun ⟨val, hv⟩ => ⟨val ∘ input, (h _).mp ⟨val, fun _ => rfl, hv⟩⟩,
+    fun ⟨x, hx⟩ =>
+      let ⟨val, _, hv⟩ := (h x).mpr hx
+      ⟨val, hv⟩⟩
 
 /-! ### The reduction is polynomial-time -/
 
