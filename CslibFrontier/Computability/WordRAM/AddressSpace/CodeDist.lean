@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.ClockedDist
 public import CslibFrontier.Probability.PMF.LoopExit
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -329,78 +328,6 @@ private theorem tsum_supExpectedStepsWithin_jump {N pc₁ pc₂ : ℕ} {p : Prog
     _ = 1 + ∑' z, ν z * supExpectedStepsWithin w p N (.next ⟨pc₂, z⟩) := by
         simp_rw [mul_add, tsum_add, mul_one, ν.tsum_coe]
 
-private theorem supExpectedStepsWithin_loop_geometric
-    {I Q : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {T_body : Data ι r → ℝ≥0∞}
-    {B_body p_exit : ℝ≥0∞} {p : Program σ B r} {pc N : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc))
-    (hp_pos : 0 < p_exit)
-    (hB : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q u)
-    (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      p_exit ≤ (μ_body z).toOuterMeasure {u : Data ι r | ¬cond.Holds ⟨u.regs, fun _ => 0⟩})
-    (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ n,
-      supExpectedStepsWithin w p n (.next ⟨pc + 2, z⟩) ≤ T_body z +
-        ∑' u, μ_body z u * supExpectedStepsWithin w p n (.next ⟨pc + 2 + body.size, u⟩))
-    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q x) :
-    supExpectedStepsWithin w p N (.next ⟨pc, x⟩) ≤
-      (B_body + 2) / p_exit + 2 +
-        ∑' z, loopExit (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) μ_body x z *
-          supExpectedStepsWithin w p N (.next ⟨pc + (Code.loop cond body).size, z⟩) := by
-  classical
-  let g : Data ι r → Prop := fun v => cond.Holds ⟨v.regs, fun _ => 0⟩
-  set K_cont : Data ι r → ℝ≥0∞ := fun z =>
-    supExpectedStepsWithin w p N (.next ⟨pc + (Code.loop cond body).size, z⟩)
-  set M := (B_body + 2) / p_exit
-  have hmain : ∀ n ≤ N, ∀ z, LoopStateInv g I Q z →
-      supExpectedStepsWithin w p n (.next ⟨pc, z⟩) ≤
-        (if g z then M else 0) + 2 + ∑' u, loopExit g μ_body z u * K_cont u := fun n => by
-    induction n with
-    | zero => simp
-    | succ n ihn =>
-      intro hn z hz_inv
-      rcases hz_inv with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
-      · simp only [hcz, ↓reduceIte]
-        have h1 := supExpectedStepsWithin_succ_le_of_const (w := w) (n := n) (p := p)
-          fun _ => stepRand_branch_pos hp.head hcz
-        have hbody := (ih_body z hIz hcz n).trans (add_le_add (hB z hIz hcz) le_rfl)
-        have hback :=
-          tsum_supExpectedStepsWithin_jump (w := w) (N := n) (contains_loop_back hp) (μ_body z)
-        have hbind : (∑' u, μ_body z u * ∑' v, loopExit g μ_body u v * K_cont v) =
-            ∑' v, loopExit g μ_body z v * K_cont v := by
-          rw [Cslib.Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hIz hcz,
-            Cslib.Probability.PMF.tsum_bind_mul]
-        have hih : (∑' u, μ_body z u * supExpectedStepsWithin w p n (.next ⟨pc, u⟩)) ≤
-            (∑' u, μ_body z u * (if g u then M else 0)) + 2 +
-              ∑' v, loopExit g μ_body z v * K_cont v :=
-          (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun u hu =>
-            ihn (Nat.le_of_succ_le hn) u (hinv z hIz hcz u hu)).trans_eq <| by
-            simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, (μ_body z).tsum_coe, one_mul, hbind]
-        have hdrift := Cslib.Probability.PMF.loopStep_drift_bound (μ_body z) g (C := B_body + 2)
-          hp_pos (hp_exit z hIz hcz)
-        refine (h1.trans (add_le_add le_rfl (hbody.trans (add_le_add le_rfl
-          (hback.trans (add_le_add le_rfl hih)))))).trans ?_
-        have hre : 1 + (B_body + (1 + ((∑' u, μ_body z u * if g u then M else 0) + 2 +
-            ∑' v, loopExit g μ_body z v * K_cont v))) =
-            (B_body + 2 + ∑' u, μ_body z u * if g u then M else 0) + 2 +
-            ∑' v, loopExit g μ_body z v * K_cont v := by
-          rw [← one_add_one_eq_two]
-          ac_rfl
-        exact hre ▸ add_le_add (add_le_add hdrift le_rfl) le_rfl
-      · simp only [hcz, ↓reduceIte, zero_add]
-        rw [Cslib.Probability.PMF.loopExit_of_not_holds hcz, Cslib.Probability.PMF.tsum_pure_mul]
-        refine ((supExpectedStepsWithin_succ_le_of_const (w := w) (n := n) (p := p)
-          fun _ => stepRand_branch_neg hp.head hcz).trans
-          (add_le_add le_rfl (supExpectedStepsWithin_le_of_const fun _ =>
-            stepRand_jump hp.cons_tail.head))).trans ?_
-        rw [← add_assoc (1 : ℝ≥0∞), one_add_one_eq_two]
-        exact add_le_add le_rfl <| by
-          simpa [K_cont, Cslib.Program.Code.size, Nat.add_assoc] using
-            supExpectedStepsWithin_mono w p
-              (.next ⟨pc + (body.size + 3), z⟩) (Nat.le_of_succ_le hn)
-  exact (hmain N le_rfl x hx_inv).trans
-    (add_le_add (add_le_add (by split_ifs <;> simp) le_rfl) le_rfl)
-
 private theorem supExpectedStepsWithin_iter_step {p : Program σ B r}
     {pc bodyPc bodySize loopSize N : ℕ} {T₁ : ℝ≥0∞} {T₂ : Data ι r → ℝ≥0∞}
     {μ₂ : Data ι r → PMF (Data ι r)}
@@ -467,9 +394,23 @@ theorem supExpectedStepsWithin_assemble (h : CodeExecDist w c x peakBound T μ) 
   | loopUntil_iter hc _ _ ihb ihr =>
     exact supExpectedStepsWithin_iter_step (fun _ => stepRand_branch_neg hp.head hc)
       (contains_loopUntil_back hp) (ihb hp.cons_tail.append_left N) (fun u hu => ihr u hu hp N)
-  | loop_geometric _ _ hp_pos _ hB hinv hp_exit _ hx_inv ih_body =>
-    exact supExpectedStepsWithin_loop_geometric hp hp_pos hB hinv hp_exit
-      (fun z hIz hcz n => ih_body z hIz hcz (contains_loop_body hp) n) hx_inv
+  | @loop_geometric cond _ _ _ _ μ_body _ _ _ _ hp_pos _ hB hinv hp_exit _ hx_inv ih_body =>
+    refine Cslib.Probability.PMF.loopExit_bellman_le
+      (cond := fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩)
+      (F := fun n z => supExpectedStepsWithin w p n (.next ⟨pc, z⟩)) hp_pos hinv hp_exit
+      (fun _ => by simp) (fun n _ z hIz hcz => ?_) (fun n hn z hcz _ =>
+        (((supExpectedStepsWithin_le_of_const fun _ => stepRand_branch_neg hp.head hcz).trans
+          (add_le_add le_rfl (supExpectedStepsWithin_le_of_const fun _ =>
+            stepRand_jump hp.cons_tail.head))).trans_eq
+          (by rw [← add_assoc, one_add_one_eq_two])).trans (add_le_add le_rfl (by
+            simpa only [Cslib.Program.Code.size, Nat.add_assoc] using
+              supExpectedStepsWithin_mono w p _ hn))) hx_inv
+    exact ((supExpectedStepsWithin_succ_le_of_const fun _ =>
+      stepRand_branch_pos hp.head hcz).trans (add_le_add le_rfl
+        (((ih_body z hIz hcz (contains_loop_body hp) n).trans
+          (add_le_add (hB z hIz hcz) le_rfl)).trans (add_le_add le_rfl
+            (tsum_supExpectedStepsWithin_jump (contains_loop_back hp) (μ_body z)))))).trans_eq
+      (by rw [add_left_comm, ← add_assoc (1 : ℝ≥0∞), one_add_one_eq_two, ← add_assoc])
 
 /-- Full-horizon Bellman inequality for `expectedTime` on an assembled `CodeExecDist` subprogram. -/
 theorem expectedTime_assemble (h : CodeExecDist w c x peakBound T μ) {p : Program σ B r} {pc : ℕ}
@@ -479,56 +420,6 @@ theorem expectedTime_assemble (h : CodeExecDist w c x peakBound T μ) {p : Progr
     iSup_le fun N => (h.supExpectedStepsWithin_assemble hp N).trans <|
       add_le_add le_rfl (tsum_le_tsum fun z =>
         mul_le_mul_right (supExpectedStepsWithin_le_expectedTime w p N ⟨pc + c.size, z⟩) _)
-
-private theorem demonicSafeWithin_loop_geometric
-    {I Q : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {p_exit : ℝ≥0∞}
-    {p : Program σ B r} {pc horizon : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc))
-    (hp_pos : 0 < p_exit)
-    (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q u)
-    (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      p_exit ≤ (μ_body z).toOuterMeasure {u : Data ι r | ¬cond.Holds ⟨u.regs, fun _ => 0⟩})
-    (hfr_post : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      ∀ t, (u.addressSpaces t).frontier ≤ peakBound t)
-    (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ k,
-      (∀ u ∈ (μ_body z).support, DemonicSafeWithin w p ⟨pc + 2 + body.size, u⟩ peakBound k) →
-      DemonicSafeWithin w p ⟨pc + 2, z⟩ peakBound k)
-    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q x)
-    (hx_fr : ∀ t, (x.addressSpaces t).frontier ≤ peakBound t)
-    (hcont : ∀ z ∈
-      (loopExit (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) μ_body x).support,
-      DemonicSafeWithin w p ⟨pc + (Code.loop cond body).size, z⟩ peakBound horizon) :
-    DemonicSafeWithin w p ⟨pc, x⟩ peakBound horizon := by
-  let g : Data ι r → Prop := fun v => cond.Holds ⟨v.regs, fun _ => 0⟩
-  have hmain : ∀ n ≤ horizon, ∀ z, LoopStateInv g I Q z →
-      (∀ t, (z.addressSpaces t).frontier ≤ peakBound t) →
-      (∀ v ∈ (loopExit g μ_body z).support,
-        DemonicSafeWithin w p ⟨pc + (Code.loop cond body).size, v⟩ peakBound horizon) →
-      DemonicSafeWithin w p ⟨pc, z⟩ peakBound n := fun n => by
-    induction n using Nat.strong_induction_on with
-    | _ n ihn =>
-      intro hn z hz_inv hz_fr hcont_z
-      rcases hz_inv with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
-      · refine demonicSafeWithin_of_pure hz_fr
-          (fun _ => stepRand_branch_pos hp.head hcz)
-          fun k hk => ih_body z hIz hcz k fun u hu => ?_
-        have hu_fr := hfr_post z hIz hcz u hu
-        refine demonicSafeWithin_of_pure hu_fr
-          (fun _ => stepRand_jump (contains_loop_back hp))
-          fun k' hk' => ihn k' (by omega) (by omega) u (hinv z hIz hcz u hu) hu_fr
-            fun v hv => hcont_z v ?_
-        rw [Cslib.Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hIz hcz,
-          PMF.mem_support_bind_iff]
-        exact ⟨u, hu, hv⟩
-      · refine demonicSafeWithin_of_pure hz_fr
-          (fun _ => stepRand_branch_neg hp.head hcz)
-          fun _ hk => demonicSafeWithin_of_pure hz_fr
-            (fun _ => stepRand_jump hp.cons_tail.head) fun _ hk' => by
-              simpa [Cslib.Program.Code.size, Nat.add_assoc] using
-                (hcont_z z (by simp [Cslib.Probability.PMF.loopExit_of_not_holds hcz])).anti
-                  (by omega)
-  exact hmain horizon le_rfl x hx_inv hx_fr hcont
 
 private theorem demonicSafeWithin_iter_step {p : Program σ B r}
     {pc bodyPc bodySize loopSize horizon : ℕ} {μ₂ : Data ι r → PMF (Data ι r)}
@@ -592,67 +483,26 @@ theorem demonicSafeWithin_assemble (h : CodeExecDist w c x peakBound T μ)
       (fun _ => stepRand_branch_neg hp.head hc) (contains_loopUntil_back hp)
       (fun u hu => (hrest u hu).frontier_le) (fun _ => ihb hp.cons_tail.append_left)
       (fun u hu _ => ihr u hu hp) hcont
-  | loop_geometric _ _ hp_pos hbody _ hinv hp_exit hfr hx_inv ih_body =>
-    exact demonicSafeWithin_loop_geometric hp hp_pos hinv hp_exit
-      (fun z hIz hcz u hu => (hbody z hIz hcz).post_frontier_le u hu)
-      (fun z hIz hcz _ => ih_body z hIz hcz (contains_loop_body hp))
-      hx_inv (hx_inv.elim (fun ⟨hc, hI⟩ => (hbody _ hI hc).frontier_le) (fun ⟨hc, _⟩ => hfr hc))
-      hcont
+  | @loop_geometric cond _ _ _ _ _ _ _ _ _ hp_pos hbody _ hinv hp_exit _ hx_inv ih_body =>
+    refine Cslib.Probability.PMF.loopExit_safe_within
+      (cond := fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) hp_pos hinv hp_exit
+      (fun _ _ z hIz hcz ih =>
+        demonicSafeWithin_of_pure (hbody z hIz hcz).frontier_le
+          (fun _ => stepRand_branch_pos hp.head hcz) fun _ hk =>
+          ih_body z hIz hcz (contains_loop_body hp) fun u hu =>
+            demonicSafeWithin_of_pure ((hbody z hIz hcz).post_frontier_le u hu)
+              (fun _ => stepRand_jump (contains_loop_back hp)) fun k' hk' =>
+              ih k' (by omega) u hu)
+      (fun _ hn z hcz _ hz =>
+        demonicSafeWithin_of_pure hz.frontier_le
+          (fun _ => stepRand_branch_neg hp.head hcz) fun _ _ =>
+          demonicSafeWithin_of_pure hz.frontier_le
+            (fun _ => stepRand_jump hp.cons_tail.head) fun _ _ => by
+              simpa [Cslib.Program.Code.size, Nat.add_assoc] using hz.anti (by omega))
+      hx_inv hcont horizon le_rfl
 
 section HaltedReachCodeDist
 attribute [local irreducible] haltedReach
-
-private theorem le_haltedReach_loop_geometric
-    {I Q : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {p_exit : ℝ≥0∞}
-    {p : Program σ B r} {pc : ℕ} {store : AddressSpaceStore ι}
-    (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc))
-    (hp_pos : 0 < p_exit)
-    (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q u)
-    (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      p_exit ≤ (μ_body z).toOuterMeasure {u : Data ι r | ¬cond.Holds ⟨u.regs, fun _ => 0⟩})
-    (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      (∑' u, μ_body z u * haltedReach w p store (pc + 2 + body.size) u) ≤
-        haltedReach w p store (pc + 2) z)
-    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q x) :
-    (∑' z, loopExit (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) μ_body x z *
-      haltedReach w p store (pc + (Code.loop cond body).size) z) ≤ haltedReach w p store pc x := by
-  let g : Data ι r → Prop := fun v => cond.Holds ⟨v.regs, fun _ => 0⟩
-  set H_loop : Data ι r → ℝ≥0∞ := haltedReach w p store pc
-  set H_exit : Data ι r → ℝ≥0∞ := haltedReach w p store (pc + (Code.loop cond body).size)
-  have hexit_le (z : Data ι r) (hcz : ¬g z) : H_exit z ≤ H_loop z :=
-    LE.le.trans (by
-      simpa only [H_exit, Cslib.Program.Code.size, Nat.add_assoc] using
-        haltedReach_le_of_const fun _ => stepRand_jump hp.cons_tail.head)
-      (haltedReach_le_of_const fun _ => stepRand_branch_neg hp.head hcz)
-  have hiter_le : ∀ K z, LoopStateInv g I Q z →
-      (∑' u, loopIter g μ_body K z u * H_loop u) ≤ H_loop z := fun K => by
-    induction K with
-    | zero => simp
-    | succ K ihK =>
-      intro z hz_inv
-      rcases hz_inv with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
-      · rw [Cslib.Probability.PMF.loopIter_succ, Cslib.Probability.PMF.loopStep_of_holds hcz,
-          Cslib.Probability.PMF.tsum_bind_mul]
-        exact (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun u hu =>
-          ihK u (hinv z hIz hcz u hu)).trans <|
-          (tsum_le_tsum fun u => mul_le_mul_right (haltedReach_le_of_const fun _ =>
-            stepRand_jump (contains_loop_back hp)) _).trans <|
-          (ih_body z hIz hcz).trans <|
-            haltedReach_le_of_const fun _ => stepRand_branch_pos hp.head hcz
-      · rw [Cslib.Probability.PMF.loopIter_of_not_holds hcz, Cslib.Probability.PMF.tsum_pure_mul]
-  simp_rw [Cslib.Probability.PMF.loopExit_apply_of_hasSum
-    (Cslib.Probability.PMF.hasSum_loopExitDensity hp_pos hinv hp_exit hx_inv),
-    ENNReal.iSup_mul]
-  refine (ENNReal.tsum_iSup_of_monotone
-    (f := fun K z => Set.indicator {v : Data ι r | ¬g v} (loopIter g μ_body K x) z * H_exit z)
-    fun z _ _ hK => mul_le_mul_of_nonneg_right
-      (Cslib.Probability.PMF.loopIter_indicator_mono g μ_body x z hK) zero_le).trans_le
-    (iSup_le fun K => (tsum_le_tsum fun z => ?_).trans (hiter_le K x hx_inv))
-  by_cases hcz : ¬g z
-  · rw [Set.indicator_of_mem hcz]
-    exact mul_le_mul_right (hexit_le z hcz) _
-  · simp [Set.indicator_of_notMem, hcz]
 
 private theorem le_haltedReach_iter_step {p : Program σ B r}
     {pc bodyPc bodySize loopSize : ℕ} {store : AddressSpaceStore ι}
@@ -703,9 +553,19 @@ theorem le_haltedReach_assemble (h : CodeExecDist w c x peakBound T μ) {p : Pro
   | loopUntil_iter hc _ _ ihb ihr =>
     exact le_haltedReach_iter_step (fun _ => stepRand_branch_neg hp.head hc)
       (contains_loopUntil_back hp) (ihb hp.cons_tail.append_left) (fun u hu => ihr u hu hp)
-  | loop_geometric _ _ hp_pos _ _ hinv hp_exit _ hx_inv ih_body =>
-    exact le_haltedReach_loop_geometric hp hp_pos hinv hp_exit
-      (fun z hIz hcz => ih_body z hIz hcz (contains_loop_body hp)) hx_inv
+  | @loop_geometric cond _ _ _ _ _ _ _ _ _ hp_pos _ _ hinv hp_exit _ hx_inv ih_body =>
+    exact Cslib.Probability.PMF.tsum_loopExit_mul_le
+      (cond := fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) hp_pos hinv hp_exit
+      (fun z hIz hcz =>
+        (tsum_le_tsum fun u => mul_le_mul_right (haltedReach_le_of_const fun _ =>
+          stepRand_jump (contains_loop_back hp)) _).trans <|
+        (ih_body z hIz hcz (contains_loop_body hp)).trans <|
+          haltedReach_le_of_const fun _ => stepRand_branch_pos hp.head hcz)
+      (fun z hcz _ => LE.le.trans (by
+        simpa only [Cslib.Program.Code.size, Nat.add_assoc] using
+          haltedReach_le_of_const fun _ => stepRand_jump hp.cons_tail.head)
+        (haltedReach_le_of_const fun _ => stepRand_branch_neg hp.head hcz))
+      hx_inv
 
 end HaltedReachCodeDist
 
