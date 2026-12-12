@@ -167,8 +167,8 @@ private theorem not_batchOT_indistinguishableWithin_of_extract {spec : MultiOrac
   rintro ⟨S, hS⟩
   have hid : jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I₀ (S I₀) x₀ D n₀ =
       jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I₀ (S I₀) x₁ D n₀ := by
-    simp only [jointIdealGame, idealJoint, batchOTFunctionality, Functionality.ofDeterministic,
-      pure_bind, hx, hans]
+    simp [jointIdealGame, idealJoint, batchOTFunctionality, Functionality.ofDeterministic,
+      hx, hans]
   have hbad : ε n₀ r₀ + ε n₀ r₀ <
       Game.advantage (jointRealGame proto W I₀ x₀ D n₀)
         (jointRealGame proto W I₀ x₁ D n₀) := by
@@ -226,8 +226,7 @@ theorem not_indistinguishableWithin_rcOfSCProtocol
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) I x)
         (Within I) ε :=
   not_batchOT_indistinguishableWithin_of_extract
-    (funext fun ⟨i, hi⟩ => by fin_cases i <;> [exact rfl; exact absurd hi (by decide)])
-    (funext fun s => by fin_cases s <;> rfl)
+    (rcOfSCInput_restrict_zero _ _) (rcOfSCInput_answer_eq _ _)
     advantage_rcOfSCReal_extractChoice_eq_one Within hD hε
 
 /-- Computable corrupt-receiver distinguisher for `senderBatchOTCombiner` testing whether
