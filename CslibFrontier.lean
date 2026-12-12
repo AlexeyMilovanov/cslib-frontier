@@ -15420,6 +15420,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Graph
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
 public import CslibFrontier.Probability.IID.Event
+public import CslibFrontier.Probability.SmallBias.ShiftMixing
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercube
 public import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
