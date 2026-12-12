@@ -14,7 +14,6 @@ public import CslibFrontier.MachineLearning.Rademacher.GrowthFunction
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
 
 /-!
 # Rademacher bounds for binary classification
@@ -225,11 +224,12 @@ theorem empiricalRademacherComplexity_classification_bound [Finite α] (D : PMF 
     empiricalRademacherComplexity_bitClass_lossClass, sub_zero, one_mul]
   linarith
 
-/-- **Growth-function generalization bound** [MohriRostamizadehTalwalkar2018, Corollary 3.9]: with
-probability at least `1 - δ` over `m > 0` independent examples from `D`, every `h ∈ C` satisfies
+/-- **Growth-function generalization bound** [MohriRostamizadehTalwalkar2018, Corollary 3.9]: for
+a nonempty binary class `C`, with probability at least `1 - δ` over `m > 0` independent examples
+from `D`, every `h ∈ C` satisfies
 `err_D(h) ≤ err_S(h) + √(2 log Π_C(m) / m) + √(log (1 / δ) / (2 m))`. The domain is finite. -/
 theorem growthFunction_classification_bound [Finite α] (D : PMF (α × Bool)) {m : ℕ}
-    (hm : 0 < m) (C : ConceptClass α Bool) {δ : ℝ} (hδ : 0 < δ) :
+    (hm : 0 < m) {C : ConceptClass α Bool} (hC : C.Nonempty) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ h ∈ C, (empiricalMiscount h S : ℝ) / m + √(2 * Real.log (growthFunction C m) / m) +
           √(Real.log (1 / δ) / (2 * m)) < (D.toOuterMeasure {p | h p.1 ≠ p.2}).toReal}).toReal ≤
@@ -238,15 +238,15 @@ theorem growthFunction_classification_bound [Finite α] (D : PMF (α × Bool)) {
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_classification_bound D hm C hδ)
   rintro S ⟨h, hh, hlt⟩
-  exact ⟨h, hh, by linarith [rademacherComplexity_signClass_le (D.map Prod.fst) C m]⟩
+  exact ⟨h, hh, by linarith [rademacherComplexity_signClass_le (D.map Prod.fst) hC hm]⟩
 
 /-- **VC-dimension generalization bound** [MohriRostamizadehTalwalkar2018, Corollary 3.19]: if
-every finite set shattered by `C` has at most `d` points, then for `m ≥ d` and `m > 0`, with
+every finite set shattered by `C` has at most `d` points, then for `0 < d ≤ m`, with
 probability at least `1 - δ` over `m` independent examples from `D`, every `h ∈ C` satisfies
 `err_D(h) ≤ err_S(h) + √(2 d log (e m / d) / m) + √(log (1 / δ) / (2 m))`. The source assumes
-`m ≥ d` implicitly through Corollary 3.18. The domain is finite. -/
+`m ≥ d > 0` implicitly through Corollary 3.18. The domain is finite. -/
 theorem vc_classification_bound [Finite α] (D : PMF (α × Bool)) {C : ConceptClass α Bool}
-    {d : ℕ} (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) {m : ℕ} (hm : 0 < m)
+    {d : ℕ} (hd : 0 < d) (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) {m : ℕ}
     (hdm : d ≤ m) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ h ∈ C, (empiricalMiscount h S : ℝ) / m +
@@ -255,9 +255,9 @@ theorem vc_classification_bound [Finite α] (D : PMF (α × Bool)) {C : ConceptC
       δ := by
   have := Fintype.ofFinite α
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
-    (rademacherComplexity_classification_bound D hm C hδ)
+    (rademacherComplexity_classification_bound D (hd.trans_le hdm) C hδ)
   rintro S ⟨h, hh, hlt⟩
-  exact ⟨h, hh, by linarith [rademacherComplexity_signClass_le_vc (D.map Prod.fst) hC hdm]⟩
+  exact ⟨h, hh, by linarith [rademacherComplexity_signClass_le_vc (D.map Prod.fst) hd hC hdm]⟩
 
 /-! ### Empirical risk minimization -/
 
@@ -334,24 +334,24 @@ theorem PACLearning.IsERM.rademacherComplexity_agnostic_bound [Fintype α] (D : 
   linarith [hmin c hc]
 
 /-- **Agnostic VC bound for empirical risk minimization**: if every finite set shattered by `C`
-has at most `d` points, then for `m ≥ d` and `m > 0`, with probability at least `1 - δ` over `m`
+has at most `d` points, then for `0 < d ≤ m`, with probability at least `1 - δ` over `m`
 independent examples from `D`, an empirical risk minimizer `A` for `C` satisfies
 `err_D(A S) ≤ err_D(c) + √(2 d log (e m / d) / m) + √(2 log (2 / δ) / m)` for every `c ∈ C`, an
 excess error of `O(√((d log (m / d) + log (1 / δ)) / m))`. This combines
 `PACLearning.IsERM.rademacherComplexity_agnostic_bound` with the VC bound on the Rademacher
 complexity [MohriRostamizadehTalwalkar2018, Corollaries 3.8 and 3.18]. The domain is finite. -/
 theorem PACLearning.IsERM.vc_agnostic_bound [Finite α] (D : PMF (α × Bool))
-    {C : ConceptClass α Bool} {d : ℕ} (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
-    {m : ℕ} (hm : 0 < m) (hdm : d ≤ m) {A : Learner α Bool m} (hA : IsERM A C) {δ : ℝ}
-    (hδ : 0 < δ) :
+    {C : ConceptClass α Bool} {d : ℕ} (hd : 0 < d)
+    (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) {m : ℕ} (hdm : d ≤ m)
+    {A : Learner α Bool m} (hA : IsERM A C) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ c ∈ C, (D.toOuterMeasure {p | c p.1 ≠ p.2}).toReal +
         √(2 * (d * Real.log (Real.exp 1 * m / d)) / m) + √(2 * Real.log (2 / δ) / m) <
           (D.toOuterMeasure {p | A S p.1 ≠ p.2}).toReal}).toReal ≤ δ := by
   have := Fintype.ofFinite α
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
-    (hA.rademacherComplexity_agnostic_bound D hm hδ)
+    (hA.rademacherComplexity_agnostic_bound D (hd.trans_le hdm) hδ)
   rintro S ⟨c, hc, hlt⟩
-  exact ⟨c, hc, by linarith [rademacherComplexity_signClass_le_vc (D.map Prod.fst) hC hdm]⟩
+  exact ⟨c, hc, by linarith [rademacherComplexity_signClass_le_vc (D.map Prod.fst) hd hC hdm]⟩
 
 end Cslib.MachineLearning

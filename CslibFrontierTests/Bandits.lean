@@ -11,12 +11,10 @@ import CslibFrontier.MachineLearning.Boosting.Margin
 import CslibFrontier.MachineLearning.OnlineLearning.Bandit
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
-import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 import CslibFrontier.MachineLearning.OnlineLearning.Calibration
 import CslibFrontier.MachineLearning.OnlineLearning.FPL
+import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 import CslibFrontier.MachineLearning.Rademacher.Linear
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -957,7 +955,7 @@ training point achieves signed margin strictly greater than `1 / 12` (stronger t
 error). -/
 theorem stump_all_margins_gt_one_twelfth (i : Fin 3) :
     (1 / 12 : ℝ) < signVal (sample i).2 * normalizedScore sample stumpLearner 45 (sample i).1 := by
-  have hbound := marginCount_normalizedScore_le_exp sample stumpLearner (T := 45)
+  have hbound := marginCount_normalizedScore_le_exp sample (by decide) stumpLearner (T := 45)
     (by norm_num) (γ := 1 / 6) (ρ := 1 / 12) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) fun t _ => isWeakLearner_stumpLearner.rounds_error_le t
   have hexp : exp (-(2 * (1 / 6 : ℝ) * (1 / 6 - 1 / 12) * (45 : ℕ))) = exp (-(5 / 4 : ℝ)) := by

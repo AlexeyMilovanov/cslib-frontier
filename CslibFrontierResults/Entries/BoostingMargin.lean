@@ -92,11 +92,11 @@ register_result "adaboost-uniform-margin-bound" where
     convexHull ℝ H (via Theorem 5.9 + Lemma 7.4, uniform counterpart of Corollary 7.5) and VC \
     margin bounds over convexHull ℝ (signClass C) and AdaBoost's normalizedScore S A T (matching \
     fixed-ρ Corollary 7.6, eq. (7.15), upgraded uniformly via the p. 158 remark / Theorem 5.9 and \
-    sharpening Schapire–Freund–Bartlett–Lee Theorem 2's log²(m/d) to log(e m / d)), on finite \
-    domains α with deterministic weak learners and independent of T. The end-to-end bound \
-    adaBoost_generalization_bound_of_edge combines this with empirical margin decay (Theorem 5 / \
-    Theorem 7.7) for ρ ∈ (0, γ] under εₜ ≤ 1/2 - γ (0 < γ < 1/2). Early stopping on εₜ = 0 \
-    yields margin +1 everywhere on S; vote ties predict false."
+    sharpening Schapire–Freund–Bartlett–Lee Theorem 2's log²(m/d) to log(e m / d)) for \
+    0 < d ≤ m, on finite domains α with deterministic weak learners and independent of T. The \
+    end-to-end bound adaBoost_generalization_bound_of_edge combines this with empirical margin \
+    decay (Theorem 5 / Theorem 7.7) for ρ ∈ (0, γ] under εₜ ≤ 1/2 - γ (0 < γ < 1/2). Early \
+    stopping on εₜ = 0 yields margin +1 everywhere on S; vote ties predict false."
 
 register_result "adaboost-empirical-margin-decay" where
   title := "Exponential decay of AdaBoost's empirical margin distribution"
@@ -112,8 +112,8 @@ register_result "adaboost-empirical-margin-decay" where
     Cslib.MachineLearning.Boosting.marginCount_normalizedScore_le_pow,
     Cslib.MachineLearning.Boosting.marginCount_normalizedScore_le_exp
   ]
-  scope := "Empirical margin distribution bounds for AdaBoost's normalizedScore S A T on finite \
-    labelled samples S : Fin m → α × Bool with deterministic weak learners: product form for all \
-    ρ < 1 assuming εₜ < 1/2, edge form for ρ ∈ [0, 2 γ], and exponential form \
+  scope := "Empirical margin distribution bounds for AdaBoost's normalizedScore S A T on nonempty \
+    finite labelled samples S : Fin m → α × Bool (0 < m) with deterministic weak learners: product \
+    form for all ρ < 1 assuming εₜ < 1/2, edge form for ρ ∈ [0, 2 γ], and exponential form \
     exp(-2 γ (γ - ρ) T) for ρ ∈ [0, γ] (recovering exp(-2 γ² T) at ρ = 0), assuming round errors \
     εₜ ≤ 1/2 - γ with 0 < γ < 1/2. Early stopping on εₜ = 0 yields margin +1 everywhere on S."
