@@ -538,14 +538,13 @@ below `m`, and any control qubit is below `m` and disjoint from the target wires
 @[expose] def WellFormed (m : ℕ) (q : UnitaryOracleQueryCode) : Prop :=
   q.wires.Nodup ∧ (∀ w ∈ q.wires, w < m) ∧ ∀ c, q.ctrl = some c → c < m ∧ c ∉ q.wires
 
-instance (m : ℕ) (q : UnitaryOracleQueryCode) : Decidable (q.WellFormed m) := by
-  unfold WellFormed
-  cases h : q.ctrl with
+instance (m : ℕ) (q : UnitaryOracleQueryCode) : Decidable (q.WellFormed m) :=
+  match h : q.ctrl with
   | none =>
-    exact decidable_of_iff (q.wires.Nodup ∧ ∀ w ∈ q.wires, w < m) (by simp)
+    decidable_of_iff (q.wires.Nodup ∧ ∀ w ∈ q.wires, w < m) (by simp [WellFormed, h])
   | some c =>
-    exact decidable_of_iff (q.wires.Nodup ∧ (∀ w ∈ q.wires, w < m) ∧ c < m ∧ c ∉ q.wires)
-      (by simp)
+    decidable_of_iff (q.wires.Nodup ∧ (∀ w ∈ q.wires, w < m) ∧ c < m ∧ c ∉ q.wires)
+      (by simp [WellFormed, h])
 
 /-- Target wire embedding of a well-formed query. -/
 @[expose] def targetEmb {m : ℕ} {q : UnitaryOracleQueryCode} (hq : q.WellFormed m) :
@@ -1070,9 +1069,44 @@ def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
   computableInPolyTime_description := decohereWitness_computableInPolyTime V
   wellFormed := decohereWitness_wellFormed V
 
+/-- Register width of `V.decohereWitness` equals `width + witnessLength`. -/
+@[simp] theorem width_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).width =
+      (V.description ℓ).width + (V.description ℓ).witnessLength := by
+  unfold decohereWitness
+  rfl
+
 @[simp] theorem witnessLength_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
     (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength := by
   unfold decohereWitness
+  rfl
+
+private theorem countP_copyWitnessCodes {ℓ w m : ℕ} (p : UnitaryOracleGateCode → Bool)
+    (hp : ∀ c, p (.gate c) = false) :
+    (copyWitnessCodes ℓ w m).countP p = 0 := by
+  rw [List.countP_eq_zero]
+  intro g hg
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
+  simp [hp]
+
+/-- `V.decohereWitness` preserves total oracle query count (`queryCount`). -/
+@[simp] theorem queryCount_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).instructions.queryCount =
+      (V.description ℓ).instructions.queryCount := by
+  change (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+      (V.description ℓ).instructions).queryCount = _
+  rw [UnitaryOracleCircuit.queryCount, List.countP_append,
+    countP_copyWitnessCodes _ (fun _ => rfl), zero_add]
+  rfl
+
+/-- `V.decohereWitness` preserves oracle query count at every arity `n` (`queryCountAt n`). -/
+@[simp] theorem queryCountAt_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ n : ℕ) :
+    (V.decohereWitness.description ℓ).instructions.queryCountAt n =
+      (V.description ℓ).instructions.queryCountAt n := by
+  change (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+      (V.description ℓ).instructions).queryCountAt n = _
+  rw [UnitaryOracleCircuit.queryCountAt, List.countP_append,
+    countP_copyWitnessCodes _ (fun _ => rfl), zero_add]
   rfl
 
 /-- Every oracle query instruction in `V.decohereWitness` already occurs in `V`. -/
