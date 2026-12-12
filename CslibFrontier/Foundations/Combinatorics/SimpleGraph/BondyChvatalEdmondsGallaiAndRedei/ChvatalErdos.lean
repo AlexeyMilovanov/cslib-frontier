@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei.BondyChvatal
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.List.Rotate
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.Lemma
 
@@ -290,34 +291,303 @@ private lemma cyc_of_isChain_and_wrap {V : Type u} {G : SimpleGraph V} {L : List
 
 section ChvatalErdos
 
-variable {V : Type u} [Fintype V]
+variable {V : Type u}
+
+/-- A simple cycle of length at least `3` represented as a `Nodup` list with wrap-around edges. -/
+private def IsSimpleCycle (G : SimpleGraph V) (C : List V) : Prop :=
+  C.Nodup ∧ 3 ≤ C.length ∧
+    ∀ i : Fin C.length,
+      G.Adj (C[i.val]'i.isLt)
+        (C[(i.val + 1) % C.length]'(Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)))
+
+private lemma isSimpleCycle_rotate {G : SimpleGraph V} {C : List V} (hC : IsSimpleCycle G C)
+    (r : ℕ) : IsSimpleCycle G (C.rotate r) ∧ (C.rotate r).IsChain G.Adj := by
+  have hlen : (C.rotate r).length = C.length := C.length_rotate r
+  have hadj : ∀ i : Fin (C.rotate r).length,
+      G.Adj ((C.rotate r)[i.val]'i.isLt)
+        ((C.rotate r)[(i.val + 1) % (C.rotate r).length]'(Nat.mod_lt _
+          (Nat.zero_lt_of_lt i.isLt))) := fun i => by
+    rw [List.getElem_rotate, List.getElem_rotate]
+    have h := hC.2.2 ⟨(i.val + r) % C.length, Nat.mod_lt _ (by have := hC.2.1; omega)⟩
+    convert h using 2
+    simp only [hlen, Nat.mod_add_mod]
+    exact congrArg (· % C.length) (by omega)
+  refine ⟨⟨List.nodup_rotate.mpr hC.1, hlen.symm ▸ hC.2.1, hadj⟩,
+    List.isChain_iff_getElem.mpr fun i hi => ?_⟩
+  have h := hadj ⟨i, by omega⟩
+  simpa only [Nat.mod_eq_of_lt hi] using h
+
+/-- Every vertex of a `k`-vertex-connected finite simple graph has degree at least `k`. -/
+private lemma minDegree_ge_of_isVertexConnected [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    {k : ℕ} (hconn : IsVertexConnected G k) (v : V) : k ≤ G.degree v := by
+  classical
+  have hconnF := (isVertexConnected_iff_finset G k).mp hconn
+  by_contra hlt
+  push Not at hlt
+  let S := G.neighborFinset v
+  have hScard : S.card < k := by rwa [SimpleGraph.card_neighborFinset_eq_degree]
+  have hUconn := hconnF.right S hScard
+  have hvU : v ∈ Finset.univ \ S :=
+    Finset.mem_sdiff.mpr ⟨Finset.mem_univ v, by simp [S]⟩
+  have hpos : 0 < ((Finset.univ \ S).erase v).card := by
+    rw [Finset.card_erase_of_mem hvU]
+    have := hconnF.left
+    finset_card [S]
+  obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
+  rw [Finset.mem_erase] at hw
+  obtain ⟨walk⟩ := hUconn ⟨v, hvU⟩ ⟨w, hw.2⟩
+  cases walk with
+  | nil => exact hw.1 rfl
+  | @cons _ z _ hadj _ =>
+    exact (Finset.mem_sdiff.mp z.property).2 ((G.mem_neighborFinset v z.val).mpr hadj)
+
+/-- Splicing a simple path `Q` disjoint from a cycle `C` between two consecutive vertices of `C`
+produces a strictly longer simple cycle of length `C.length + Q.length`. -/
+private lemma exists_longer_cycle_of_consec_attach {G : SimpleGraph V} {C Q : List V}
+    (hC : IsSimpleCycle G C) (hQnd : Q.Nodup) (hQ1 : 1 ≤ Q.length)
+    (hQdisj : ∀ x ∈ Q, x ∉ C) (hQch : Q.IsChain G.Adj)
+    {i : Fin C.length} {h1 h2 : V}
+    (hQne : Q ≠ []) (hQhead : Q.head hQne = h1) (hQlast : Q.getLast hQne = h2)
+    (hadj1 : G.Adj (C[i.val]'i.isLt) h1)
+    (hadj2 : G.Adj (C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by have := hC.2.1; omega))) h2) :
+    ∃ C' : List V, IsSimpleCycle G C' ∧ C'.length = C.length + Q.length := by
+  have h3 := hC.2.1
+  let R := C.rotate (i.val + 1)
+  have hRlen : R.length = C.length := C.length_rotate (i.val + 1)
+  have hRne : R ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have hRhead : R.head hRne = C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by omega)) := by
+    rw [List.head_eq_getElem_zero hRne, List.getElem_rotate]
+    simp only [Nat.zero_add]
+  have hRlast : R.getLast hRne = C[i.val]'i.isLt := by
+    rw [List.getLast_eq_getElem hRne, List.getElem_rotate]
+    congr 1
+    have hilt := i.isLt
+    rw [show R.length - 1 + (i.val + 1) = i.val + C.length by omega,
+      Nat.add_mod_right, Nat.mod_eq_of_lt hilt]
+  let C' := R ++ Q
+  have hC'len : C'.length = C.length + Q.length := by simp [C', hRlen]
+  have hC'nd : C'.Nodup := List.nodup_append.mpr ⟨(isSimpleCycle_rotate hC _).1.1, hQnd,
+    fun a ha b hb hab => hQdisj b hb (hab ▸ List.mem_rotate.mp ha)⟩
+  have hC'ch : C'.IsChain G.Adj := List.isChain_append.mpr ⟨(isSimpleCycle_rotate hC _).2, hQch, by
+    simp only [List.getLast?_eq_some_getLast hRne, List.head?_eq_some_head hQne,
+      Option.mem_some_iff]
+    rintro _ rfl _ rfl
+    rw [hRlast, hQhead]
+    exact hadj1⟩
+  have hC'ne : C' ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have hC'wrap : G.Adj (C'.getLast hC'ne) (C'.head hC'ne) := by
+    rw [List.getLast_append_of_ne_nil hC'ne hQne, List.head_append_of_ne_nil hRne, hQlast, hRhead]
+    exact hadj2.symm
+  exact ⟨C', ⟨hC'nd, by omega, cyc_of_isChain_and_wrap (by omega) hC'ch hC'wrap⟩, hC'len⟩
+
+/-- Splicing a simple path `Q` disjoint from a cycle `C` between two non-consecutive vertices
+`C[i], C[j]` whose cycle successors are adjacent produces a strictly longer simple cycle. -/
+private lemma exists_longer_cycle_of_succ_adj {G : SimpleGraph V} {C Q : List V}
+    (hC : IsSimpleCycle G C) (hQnd : Q.Nodup) (hQ1 : 1 ≤ Q.length)
+    (hQdisj : ∀ x ∈ Q, x ∉ C) (hQch : Q.IsChain G.Adj)
+    {i j : Fin C.length} (hij : i ≠ j)
+    (hne1 : j ≠ ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by have := hC.2.1; omega)⟩)
+    (hne2 : i ≠ ⟨(j.val + 1) % C.length, Nat.mod_lt _ (by have := hC.2.1; omega)⟩)
+    {h1 h2 : V} (hQne : Q ≠ []) (hQhead : Q.head hQne = h1) (hQlast : Q.getLast hQne = h2)
+    (hadj1 : G.Adj (C[i.val]'i.isLt) h1) (hadj2 : G.Adj (C[j.val]'j.isLt) h2)
+    (hchord : G.Adj (C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by have := hC.2.1; omega)))
+      (C[(j.val + 1) % C.length]'(Nat.mod_lt _ (by have := hC.2.1; omega)))) :
+    ∃ C' : List V, IsSimpleCycle G C' ∧ C'.length = C.length + Q.length := by
+  have h3 := hC.2.1
+  have hilt := i.isLt
+  have hjlt := j.isLt
+  let R := C.rotate i.val
+  have ⟨hRcyc, hRch⟩ := isSimpleCycle_rotate hC i.val
+  have hRlen : R.length = C.length := C.length_rotate i.val
+  set d := (j.val + C.length - i.val) % C.length with hd_def
+  have hdlt : d < C.length := Nat.mod_lt _ (by omega)
+  have hd_mod : (d + i.val) % C.length = j.val := by
+    rw [hd_def, Nat.mod_add_mod, show j.val + C.length - i.val + i.val = j.val + C.length by omega,
+      Nat.add_mod_right, Nat.mod_eq_of_lt hjlt]
+  have hd_ne0 : d ≠ 0 := fun h0 => by
+    rw [h0, Nat.zero_add, Nat.mod_eq_of_lt hilt] at hd_mod
+    exact hij (Fin.ext hd_mod)
+  have hd_ne1 : d ≠ 1 := fun h1 => hne1 (Fin.ext (by rw [← hd_mod, h1, Nat.add_comm]))
+  have hd_nelast : d ≠ C.length - 1 := fun hlast => hne2 (Fin.ext (by
+    dsimp only
+    rw [← hd_mod, Nat.mod_add_mod, hlast,
+      show C.length - 1 + i.val + 1 = i.val + C.length by omega,
+      Nat.add_mod_right, Nat.mod_eq_of_lt hilt]))
+  have hd2 : 2 ≤ d := by omega
+  have hd_ub : d + 2 ≤ C.length := by omega
+  let r0 := R[0]'(by omega)
+  let P1 := (R.take (d + 1)).drop 1
+  let P2 := R.drop (d + 1)
+  have hP1len : P1.length = d := by simp [P1, hRlen]; omega
+  have hP2len : P2.length = C.length - (d + 1) := by simp [P2, hRlen]
+  have hRsplit : R = r0 :: (P1 ++ P2) := by
+    have htake : R.take (d + 1) = r0 :: P1 := by
+      have hne' : R.take (d + 1) ≠ [] := List.ne_nil_of_length_pos (by simp [hRlen]; omega)
+      rw [← List.cons_head_tail hne', List.head_eq_getElem_zero hne', List.getElem_take,
+        ← List.drop_one]
+    rw [← List.take_append_drop (d + 1) R, htake, List.cons_append]
+  have hP1ne : P1 ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have hP2ne : P2 ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have hP1rev_ne : P1.reverse ≠ [] := List.reverse_ne_nil_iff.mpr hP1ne
+  have hr0_eq : r0 = C[i.val]'i.isLt := by
+    simp only [r0, R, List.getElem_rotate, Nat.zero_add, Nat.mod_eq_of_lt hilt]
+  have hP1head : P1.head hP1ne = C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by omega)) := by
+    rw [List.head_eq_getElem_zero hP1ne]
+    simp only [P1, R, List.getElem_drop, List.getElem_take, List.getElem_rotate, Nat.add_zero,
+      Nat.add_comm 1 i.val]
+  have hP1last : P1.getLast hP1ne = C[j.val]'j.isLt := by
+    rw [List.getLast_eq_getElem hP1ne]
+    simp only [P1, R, List.getElem_drop, List.getElem_take, List.getElem_rotate]
+    congr 1
+    rwa [show 1 + (P1.length - 1) = d by omega]
+  have hP2head : P2.head hP2ne = C[(j.val + 1) % C.length]'(Nat.mod_lt _ (by omega)) := by
+    rw [List.head_eq_getElem_zero hP2ne]
+    simp only [P2, R, List.getElem_drop, List.getElem_rotate, Nat.add_zero]
+    congr 1
+    rw [show d + 1 + i.val = (d + i.val) + 1 by omega, ← Nat.mod_add_mod, hd_mod]
+  have hP2last : P2.getLast hP2ne = R[C.length - 1]'(by omega) := by
+    rw [List.getLast_eq_getElem hP2ne]
+    simp only [P2, List.getElem_drop, List.length_drop, hRlen]
+    congr 1
+    omega
+  let C' := (r0 :: Q) ++ (P1.reverse ++ P2)
+  have hC'len : C'.length = C.length + Q.length := by
+    simp only [C', List.length_append, List.length_cons, List.length_reverse, hP1len, hP2len]
+    omega
+  have hRperm : (r0 :: (P1.reverse ++ P2)).Perm R :=
+    hRsplit ▸ ((List.reverse_perm P1).append_right P2).cons r0
+  have hRperm_nd : (r0 :: (P1.reverse ++ P2)).Nodup := hRperm.nodup_iff.mpr hRcyc.1
+  have hC'nd : C'.Nodup := by
+    have hdisjQ : ∀ x ∈ Q, x ∉ r0 :: (P1.reverse ++ P2) := fun x hxQ hxR =>
+      hQdisj x hxQ (List.mem_rotate.mp (hRperm.subset hxR))
+    refine List.nodup_append.mpr
+      ⟨List.nodup_cons.mpr ⟨fun hr0Q => hdisjQ r0 hr0Q (List.mem_cons_self ..), hQnd⟩,
+        (List.nodup_cons.mp hRperm_nd).2, fun a ha b hb hab => ?_⟩
+    rcases List.mem_cons.mp ha with rfl | haQ
+    · exact (List.nodup_cons.mp hRperm_nd).1 (hab ▸ hb)
+    · exact hdisjQ a haQ (List.mem_cons_of_mem _ (hab ▸ hb))
+  have hr0Q_ch : (r0 :: Q).IsChain G.Adj := by
+    cases hQ : Q with
+    | nil => exact False.elim (hQne hQ)
+    | cons q0 qt =>
+      have hq0 : q0 = h1 := by simpa [hQ] using hQhead
+      rw [hQ] at hQch
+      exact List.IsChain.cons_cons (hr0_eq ▸ hq0 ▸ hadj1) hQch
+  have hP12_ch : (P1.reverse ++ P2).IsChain G.Adj :=
+    List.isChain_append.mpr
+      ⟨List.isChain_reverse.mpr (((hRch.take _).drop 1).imp fun _ _ h => h.symm), hRch.drop _, by
+        simp only [List.getLast?_eq_some_getLast hP1rev_ne, List.head?_eq_some_head hP2ne,
+          Option.mem_some_iff]
+        rintro _ rfl _ rfl
+        rw [List.getLast_reverse, hP1head, hP2head]
+        exact hchord⟩
+  have hC'ch : C'.IsChain G.Adj :=
+    List.isChain_append.mpr ⟨hr0Q_ch, hP12_ch, by
+      simp only [List.getLast?_eq_some_getLast (List.cons_ne_nil r0 Q),
+        List.head?_eq_some_head (List.append_ne_nil_of_right_ne_nil _ hP2ne), Option.mem_some_iff]
+      rintro _ rfl _ rfl
+      rw [List.getLast_cons hQne, List.head_append_of_ne_nil hP1rev_ne, List.head_reverse, hQlast,
+        hP1last]
+      exact hadj2.symm⟩
+  have hC'ne : C' ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have hC'wrap : G.Adj (C'.getLast hC'ne) (C'.head hC'ne) := by
+    have hne12 : P1.reverse ++ P2 ≠ [] := List.append_ne_nil_of_right_ne_nil _ hP2ne
+    rw [List.getLast_append_of_ne_nil hC'ne hne12, List.getLast_append_of_ne_nil hne12 hP2ne,
+      hP2last]
+    have hwrap := hRcyc.2.2 ⟨C.length - 1, by rw [hRlen]; omega⟩
+    have hmod0 : (C.length - 1 + 1) % R.length = 0 := by
+      rw [hRlen, show C.length - 1 + 1 = C.length by omega, Nat.mod_self]
+    have hhead : C'.head hC'ne = r0 := by
+      rw [List.head_append_of_ne_nil (List.cons_ne_nil r0 Q), List.head_cons]
+    rw [hhead]
+    simpa only [r0, R, hmod0] using hwrap
+  exact ⟨C', ⟨hC'nd, by omega, cyc_of_isChain_and_wrap (by omega) hC'ch hC'wrap⟩, hC'len⟩
+
+/-- In a `k`-vertex-connected graph, any nonempty component `H` of `V \ C` whose attachments `X` on
+a simple cycle `C` contain no consecutive pair must have at least `k` attachments (`k ≤ X.card`). -/
+private lemma card_attachments_ge_of_isVertexConnected [Finite V]
+    {G : SimpleGraph V} {k : ℕ} (hconn : IsVertexConnected G k)
+    {C : List V} (hC : IsSimpleCycle G C)
+    {H : Finset V} {h0 : V} (hh0H : h0 ∈ H) (hHdisj : ∀ v ∈ H, v ∉ C)
+    (hHclosed : ∀ u ∈ H, ∀ w : V, w ∉ C → G.Adj u w → w ∈ H)
+    (X : Finset (Fin C.length))
+    (hX_mem : ∀ i : Fin C.length, i ∈ X ↔ ∃ h ∈ H, G.Adj (C[i.val]'i.isLt) h)
+    (hno_consec : ∀ i : Fin C.length,
+      i ∈ X → ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by have := hC.2.1; omega)⟩ ∉ X) :
+    k ≤ X.card := by
+  classical
+  have : Fintype V := Fintype.ofFinite V
+  have h3 := hC.2.1
+  have hconnF := (isVertexConnected_iff_finset G k).mp hconn
+  let S : Finset V := X.image fun i => C[i.val]'i.isLt
+  have hScard : S.card = X.card :=
+    Finset.card_image_of_injective X (List.nodup_iff_injective_getElem.mp hC.1)
+  have hXlt : X.card < C.length := by
+    let nextC : Fin C.length → Fin C.length :=
+      fun i => ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩
+    have hnext_inj : Function.Injective nextC := fun a b hab =>
+      Fin.ext ((Nat.ModEq.add_right_cancel' 1 (congrArg Fin.val hab)).eq_of_lt_of_lt a.isLt b.isLt)
+    have hsub : X.image nextC ⊆ Finset.univ \ X := by
+      intro y hy
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
+      exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hno_consec x hx⟩
+    finset_card [X, X.image nextC]
+  by_contra hlt
+  push Not at hlt
+  have hU'conn := hconnF.right S (by omega)
+  have hexC' : ∃ i : Fin C.length, i ∉ X := by
+    by_contra hall
+    push Not at hall
+    have hXuniv : X = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
+    rw [hXuniv, Finset.card_univ, Fintype.card_fin] at hXlt
+    omega
+  obtain ⟨ic, hic⟩ := hexC'
+  have hcnotS : C[ic.val]'ic.isLt ∉ S := fun hcS => by
+    obtain ⟨j, hjX, hjEq⟩ := Finset.mem_image.mp hcS
+    exact hic ((List.nodup_iff_injective_getElem.mp hC.1 hjEq) ▸ hjX)
+  have hh0notS : h0 ∉ S := fun hh0S => by
+    obtain ⟨j, _, hjEq⟩ := Finset.mem_image.mp hh0S
+    exact hHdisj h0 hh0H (hjEq ▸ List.getElem_mem j.isLt)
+  obtain ⟨w⟩ := hU'conn ⟨h0, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hh0notS⟩⟩
+    ⟨C[ic.val]'ic.isLt, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hcnotS⟩⟩
+  have hExit : ∀ {a b : {v : V // v ∈ (Finset.univ \ S : Finset V)}}
+      (p : (G.induce ((Finset.univ \ S : Finset V) : Set V)).Walk a b),
+      a.val ∈ H → b.val ∉ H → ∃ u ∈ H, ∃ v ∈ Finset.univ \ S, v ∉ H ∧ G.Adj u v := by
+    intro a b p
+    induction p with
+    | nil => exact fun ha hb => False.elim (hb ha)
+    | @cons x y z hadj q ih =>
+      intro hx hz
+      exact if hy : y.val ∈ H then ih hy hz else ⟨x.val, hx, y.val, y.property, hy, hadj⟩
+  obtain ⟨u, huH, v, hvS, hvnotH, huv⟩ :=
+    hExit w hh0H (fun hcH => hHdisj _ hcH (List.getElem_mem _))
+  by_cases hvC : v ∈ C
+  · obtain ⟨j, hjlt, hjEq⟩ := List.mem_iff_getElem.mp hvC
+    have hjX : ⟨j, hjlt⟩ ∈ X := (hX_mem ⟨j, hjlt⟩).mpr ⟨u, huH, hjEq.symm ▸ huv.symm⟩
+    exact (Finset.mem_sdiff.mp hvS).right (Finset.mem_image.mpr ⟨⟨j, hjlt⟩, hjX, hjEq⟩)
+  · exact hvnotH (hHclosed u huH v hvC huv)
 
 /-- **Chvátal–Erdős Hamiltonian cycle theorem** (Chvátal–Erdős 1972; exact locators not verified
 offline): if `G` is `k`-vertex-connected (`Cslib.ForMathlib.SimpleGraph.IsVertexConnected`) on at
 least `3` vertices and every independent set has size at most `k`, then `G` is Hamiltonian. -/
-theorem chvatal_erdos_isHamiltonian [DecidableEq V]
+theorem chvatal_erdos_isHamiltonian [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) (hcard : 3 ≤ Fintype.card V) {k : ℕ}
     (hconn : IsVertexConnected G k)
     (hind : ∀ I : Finset V, G.IsIndepSet (I : Set V) → I.card ≤ k) :
     G.IsHamiltonian := by
   classical
-  have hconn := (isVertexConnected_iff_finset G k).mp hconn
   have hneV : Nonempty V := Fintype.card_pos_iff.mp (by omega)
-  -- Handle `k = 0` (impossible on nonempty `V`) and `k = 1` (forces `G = ⊤`).
   by_cases hk0 : k = 0
   · exfalso
     obtain ⟨v0⟩ := hneV
-    have h1 := hind {v0} (fun x hx y hy hxy => by
-      simp only [Finset.coe_singleton, Set.mem_singleton_iff] at hx hy
-      exact False.elim (hxy (hx.trans hy.symm)))
+    have h1 := hind {v0} (by simp)
     rw [Finset.card_singleton, hk0] at h1
     omega
   by_cases hk1 : k = 1
   · have htop : G = ⊤ := by
       ext u v
       simp only [SimpleGraph.top_adj]
-      refine ⟨fun h => G.ne_of_adj h, fun huv => ?_⟩
-      by_contra hnot
+      refine ⟨fun h => G.ne_of_adj h, fun huv => by_contra fun hnot => ?_⟩
       have hI : G.IsIndepSet (({u, v} : Finset V) : Set V) := by
         intro x hx y hy hxy
         simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
@@ -330,346 +600,87 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
       have hle := hind {u, v} hI
       rw [Finset.card_pair huv, hk1] at hle
       omega
-    rw [htop]
-    exact SimpleGraph.isHamiltonian_top hcard
-  have hk2 : 2 ≤ k := by omega
-  -- Phase 1: `k`-vertex-connectivity implies minimum degree `≥ k ≥ 2`, giving a longest cycle `C`.
-  have hdeg_ge : ∀ v : V, k ≤ G.degree v := by
-    intro v
-    by_contra hlt
-    push Not at hlt
-    let S := G.neighborFinset v
-    have hScard : S.card < k := by rwa [SimpleGraph.card_neighborFinset_eq_degree]
-    have hUconn := hconn.right S hScard
-    have hvU : v ∈ Finset.univ \ S := by
-      rw [Finset.mem_sdiff, SimpleGraph.mem_neighborFinset]
-      exact ⟨Finset.mem_univ v, G.loopless.irrefl v⟩
-    have hUcard : 2 ≤ (Finset.univ \ S).card := by
-      have hs := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ S)
-      rw [Finset.card_univ] at hs
-      have := hconn.left
-      omega
-    obtain ⟨w, hwU, hwne⟩ : ∃ w ∈ Finset.univ \ S, w ≠ v := by
-      have hpos : 0 < ((Finset.univ \ S).erase v).card := by
-        rw [Finset.card_erase_of_mem hvU]
-        omega
-      obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
-      rw [Finset.mem_erase] at hw
-      exact ⟨w, hw.right, hw.left⟩
-    obtain ⟨walk⟩ := hUconn ⟨v, hvU⟩ ⟨w, hwU⟩
-    cases walk with
-    | nil => exact hwne rfl
-    | @cons _ z _ hadj _ =>
-      have hzU : z.val ∈ Finset.univ \ S := z.property
-      rw [Finset.mem_sdiff, SimpleGraph.mem_neighborFinset] at hzU
-      exact hzU.right hadj
-  let isCyc : List V → Prop := fun C =>
-    C.Nodup ∧ 3 ≤ C.length ∧
-      ∀ i : Fin C.length,
-        G.Adj (C[i.val]'i.isLt)
-          (C[(i.val + 1) % C.length]'(Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)))
-  have hexC : ∃ ℓ : ℕ, (∃ C : List V, isCyc C ∧ C.length = ℓ) ∧
-      ∀ C : List V, isCyc C → C.length ≤ ℓ := by
+    exact htop ▸ SimpleGraph.isHamiltonian_top hcard
+  -- Pick a longest simple cycle `C` using minimum degree `≥ k ≥ 2`.
+  have hexC : ∃ ℓ : ℕ, (∃ C : List V, IsSimpleCycle G C ∧ C.length = ℓ) ∧
+      ∀ C : List V, IsSimpleCycle G C → C.length ≤ ℓ := by
     let S : Finset ℕ := (Finset.range (Fintype.card V + 1)).filter fun ℓ =>
-      ∃ C : List V, isCyc C ∧ C.length = ℓ
+      ∃ C : List V, IsSimpleCycle G C ∧ C.length = ℓ
+    have hlen_le (C : List V) (hnd : C.Nodup) : C.length ≤ Fintype.card V :=
+      (List.toFinset_card_of_nodup hnd).symm.trans_le (Finset.card_le_univ _)
     have hS : S.Nonempty := by
-      obtain ⟨C0, hnd, h3, hadj⟩ :=
-        exists_cycle_of_minDegree_ge_two G (fun v => le_trans hk2 (hdeg_ge v))
-      have hlen : C0.length ≤ Fintype.card V :=
-        (List.toFinset_card_of_nodup hnd).symm.trans_le (Finset.card_le_univ _)
-      exact ⟨C0.length, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega),
-        C0, ⟨hnd, h3, hadj⟩, rfl⟩⟩
-    refine ⟨S.max' hS, (Finset.mem_filter.mp (Finset.max'_mem S hS)).right, fun C hC => ?_⟩
-    have hlen : C.length ≤ Fintype.card V :=
-      (List.toFinset_card_of_nodup hC.left).symm.trans_le (Finset.card_le_univ _)
-    exact Finset.le_max' S C.length
-      (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), C, hC, rfl⟩)
-  obtain ⟨ℓ, ⟨C, ⟨hCnd, hC3, hCadj⟩, hClen⟩, hCmax⟩ := hexC
+      obtain ⟨C0, hnd, h3, hadj⟩ := exists_cycle_of_minDegree_ge_two G
+        (fun v => le_trans (by omega) (minDegree_ge_of_isVertexConnected G hconn v))
+      exact ⟨C0.length, Finset.mem_filter.mpr
+        ⟨Finset.mem_range.mpr (by have := hlen_le C0 hnd; omega), C0, ⟨hnd, h3, hadj⟩, rfl⟩⟩
+    exact ⟨S.max' hS, (Finset.mem_filter.mp (Finset.max'_mem S hS)).2, fun C hC =>
+      Finset.le_max' S C.length (Finset.mem_filter.mpr
+        ⟨Finset.mem_range.mpr (by have := hlen_le C hC.1; omega), C, hC, rfl⟩)⟩
+  obtain ⟨ℓ, ⟨C, hC, hClen⟩, hCmax⟩ := hexC
+  have ⟨hCnd, hC3, hCadj⟩ := hC
   by_cases hfull : ℓ = Fintype.card V
   · rw [isHamiltonian_iff_exists_cycEquiv G hcard]
     have hlenV : C.length = Fintype.card V := hClen.trans hfull
     let fFun : Fin (Fintype.card V) → V := fun i => C[i.val]'(by omega)
-    have hfinj : Function.Injective fFun := by
-      intro a b hab
-      have hinj := List.nodup_iff_injective_getElem.mp hCnd
-      have heq : (⟨a.val, by omega⟩ : Fin C.length) = ⟨b.val, by omega⟩ := hinj hab
-      have hv := congrArg Fin.val heq
-      dsimp only at hv
-      exact Fin.ext hv
-    have hfbij : Function.Bijective fFun :=
-      (Fintype.bijective_iff_injective_and_card fFun).mpr ⟨hfinj, Fintype.card_fin _⟩
-    refine ⟨Equiv.ofBijective fFun hfbij, fun i => ?_⟩
-    have h := hCadj ⟨i.val, by omega⟩
-    dsimp only [Equiv.ofBijective_apply, fFun]
-    convert h using 2
-    simp only [hlenV]
-  · -- Phase 2: assume `C` misses a vertex `h0`; pick the component `H` of `h0` in `V \ C`.
+    have hfinj : Function.Injective fFun := fun a b hab => Fin.ext (hCnd.getElem_inj_iff.mp hab)
+    refine ⟨Equiv.ofBijective fFun ((Fintype.bijective_iff_injective_and_card fFun).mpr
+      ⟨hfinj, Fintype.card_fin _⟩), fun i => ?_⟩
+    simp only [Equiv.ofBijective_apply, fFun]
+    convert hCadj ⟨i.val, by omega⟩ using 2
+    exact congrArg (fun m => (i.val + 1) % m) hlenV.symm
+  · -- Pick a component `H` of `V \ C`, get `|X| ≥ k`, and build an independent set of size
+    -- `|X| + 1`.
     exfalso
-    have hltV : C.toFinset.card < Fintype.card V := by
-      have hle : C.toFinset.card ≤ Fintype.card V := by
-        rw [← Finset.card_univ]
-        exact Finset.card_le_card (Finset.subset_univ _)
-      have hc : C.toFinset.card = ℓ := (List.toFinset_card_of_nodup hCnd).trans hClen
-      omega
     let U : Finset V := Finset.univ \ C.toFinset
     have hUne : U.Nonempty := by
-      rw [← Finset.card_pos]
+      have hc : C.toFinset.card = ℓ := (List.toFinset_card_of_nodup hCnd).trans hClen
       have hs := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ C.toFinset)
       rw [Finset.card_univ] at hs
-      change 0 < (Finset.univ \ C.toFinset).card
-      omega
+      exact Finset.card_pos.mp (by change 0 < (Finset.univ \ C.toFinset).card; omega)
     obtain ⟨h0, hh0U⟩ := hUne
     let H : Finset V :=
       Finset.univ.filter fun v => ∃ hv : v ∈ U, (G.induce (U : Set V)).Reachable ⟨h0, hh0U⟩ ⟨v, hv⟩
     have hh0H : h0 ∈ H :=
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, hh0U, SimpleGraph.Reachable.refl _⟩
-    have hHU : H ⊆ U := fun v hv => (Finset.mem_filter.mp hv).right.fst
-    have hHclosed : ∀ u ∈ H, ∀ w ∈ U, G.Adj u w → w ∈ H := by
-      intro u hu w hw hadj
-      obtain ⟨huU, hr⟩ := (Finset.mem_filter.mp hu).right
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hw,
-        hr.trans (SimpleGraph.Adj.reachable hadj)⟩
-    have hHpath : ∀ h1 ∈ H, ∀ h2 ∈ H,
-        ∃ Q : List V, Q.Nodup ∧ 1 ≤ Q.length ∧ (∀ x ∈ Q, x ∈ H) ∧ Q.IsChain G.Adj ∧
+    have hHdisj (v : V) (hv : v ∈ H) : v ∉ C :=
+      fun hvC => (Finset.mem_sdiff.mp (Finset.mem_filter.mp hv).2.1).2 (List.mem_toFinset.mpr hvC)
+    have hHclosed (u : V) (hu : u ∈ H) (w : V) (hwC : w ∉ C) (hadj : G.Adj u w) : w ∈ H := by
+      obtain ⟨_, hr⟩ := (Finset.mem_filter.mp hu).2
+      have hwU : w ∈ U := Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, by rwa [List.mem_toFinset]⟩
+      exact Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, hwU, hr.trans (SimpleGraph.Adj.reachable hadj)⟩
+    have hHpath (h1 : V) (hh1 : h1 ∈ H) (h2 : V) (hh2 : h2 ∈ H) :
+        ∃ Q : List V, Q.Nodup ∧ 1 ≤ Q.length ∧ (∀ x ∈ Q, x ∉ C) ∧ Q.IsChain G.Adj ∧
           (∀ hne : Q ≠ [], Q.head hne = h1 ∧ Q.getLast hne = h2) := by
-      intro h1 hh1 h2 hh2
-      obtain ⟨hh1U, hr1⟩ := (Finset.mem_filter.mp hh1).right
-      obtain ⟨hh2U, hr2⟩ := (Finset.mem_filter.mp hh2).right
+      obtain ⟨hh1U, hr1⟩ := (Finset.mem_filter.mp hh1).2
+      obtain ⟨hh2U, hr2⟩ := (Finset.mem_filter.mp hh2).2
       obtain ⟨Q, hQnd, hQ1, hQU, hQch, hQend⟩ :=
         exists_simple_path_in_induce G U hh1U hh2U (hr1.symm.trans hr2)
-      refine ⟨Q, hQnd, hQ1, fun x hx => ?_, hQch, hQend⟩
-      have hne : Q ≠ [] := List.ne_nil_of_length_pos (by omega)
-      obtain ⟨j, hjlt, hjx⟩ := List.mem_iff_getElem.mp hx
-      have hreach_j : ∀ t (ht : t < Q.length), (Q[t]'ht) ∈ H := by
-        intro t
-        induction t with
-        | zero =>
-          intro ht
-          have h0eq : Q[0]'ht = h1 := by
-            rw [← List.head_eq_getElem_zero hne]
-            exact (hQend hne).left
-          rw [h0eq]
-          exact hh1
-        | succ t iht =>
-          intro ht
-          exact hHclosed _ (iht (by omega)) _ (hQU _ (List.getElem_mem ht))
-            (hQch.getElem t ht)
-      rw [← hjx]
-      exact hreach_j j hjlt
-    -- Phase 3: cycle rotations `rotC r` and attachment indices `X` of `H` on `C`.
-    let rotC (r : ℕ) : List V :=
-      (List.finRange C.length).map fun i => C[(i.val + r) % C.length]'(Nat.mod_lt _ (by omega))
-    have hrotC_len : ∀ r, (rotC r).length = C.length := fun r => by
-      simp only [rotC, List.length_map, List.length_finRange]
-    have hrotC_get : ∀ r (i : ℕ) (hi : i < C.length),
-        (rotC r)[i]'((hrotC_len r).symm ▸ hi) =
-          C[(i + r) % C.length]'(Nat.mod_lt _ (by omega)) := by
-      intro r i hi
-      simp only [rotC, List.getElem_map, List.getElem_finRange, Fin.val_cast]
-    have hrotC_nd : ∀ r, (rotC r).Nodup := by
-      intro r
-      rw [List.nodup_iff_injective_getElem]
-      intro a b hab
-      dsimp only at hab
-      have ha : a.val < C.length := by
-        rw [← hrotC_len r]
-        exact a.isLt
-      have hb : b.val < C.length := by
-        rw [← hrotC_len r]
-        exact b.isLt
-      have ha_eq : (rotC r)[a.val]'a.isLt = C[(a.val + r) % C.length]'(Nat.mod_lt _ (by omega)) :=
-        hrotC_get r a.val ha
-      have hb_eq : (rotC r)[b.val]'b.isLt = C[(b.val + r) % C.length]'(Nat.mod_lt _ (by omega)) :=
-        hrotC_get r b.val hb
-      rw [ha_eq, hb_eq] at hab
-      have hinj := List.nodup_iff_injective_getElem.mp hCnd
-      have heq := congrArg Fin.val (hinj (a₁ := ⟨(a.val + r) % C.length, Nat.mod_lt _ (by omega)⟩)
-        (a₂ := ⟨(b.val + r) % C.length, Nat.mod_lt _ (by omega)⟩) hab)
-      dsimp only at heq
-      exact Fin.ext ((Nat.ModEq.add_right_cancel' r heq).eq_of_lt_of_lt ha hb)
-    have hrotC_mem : ∀ r x, x ∈ rotC r ↔ x ∈ C := by
-      intro r x
-      simp only [rotC, List.mem_map, List.mem_finRange, true_and]
-      constructor
-      · rintro ⟨i, rfl⟩
-        exact List.getElem_mem _
-      · intro hx
-        obtain ⟨j, hjlt, rfl⟩ := List.mem_iff_getElem.mp hx
-        refine ⟨⟨(j + C.length - r % C.length) % C.length, Nat.mod_lt _ (by omega)⟩, ?_⟩
-        congr 1
-        have hrm := Nat.mod_lt r (by omega : 0 < C.length)
-        calc
-          ((j + C.length - r % C.length) % C.length + r) % C.length
-              = ((j + C.length - r % C.length) % C.length + r % C.length) % C.length := by
-                rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-          _ = (j + C.length - r % C.length + r % C.length) % C.length := by
-                rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-          _ = (j + C.length) % C.length := by
-                congr 1
-                omega
-          _ = j := by rw [Nat.add_mod_right, Nat.mod_eq_of_lt hjlt]
-    have hrotC_adj : ∀ r (i : ℕ) (hi : i < C.length),
-        G.Adj ((rotC r)[i]'((hrotC_len r).symm ▸ hi))
-          ((rotC r)[(i + 1) % C.length]'((hrotC_len r).symm ▸ Nat.mod_lt _ (by omega))) := by
-      intro r i hi
-      rw [hrotC_get r i hi, hrotC_get r ((i + 1) % C.length) (Nat.mod_lt _ (by omega))]
-      have h := hCadj ⟨(i + r) % C.length, Nat.mod_lt _ (by omega)⟩
-      convert h using 2
-      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-      have h2 : ((i + r) % C.length + 1) % C.length = (i + r + 1) % C.length := by
-        rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-      rw [h2]
-      congr 1
-      omega
-    have hrotC_chain : ∀ r, (rotC r).IsChain G.Adj := fun r =>
-      List.isChain_iff_getElem.mpr fun i hi => by
-        rw [hrotC_len] at hi
-        have h := hrotC_adj r i (by omega)
-        have hmod : (i + 1) % C.length = i + 1 := Nat.mod_eq_of_lt hi
-        simpa only [hmod] using h
+      exact ⟨Q, hQnd, hQ1, fun x hx hxC =>
+        (Finset.mem_sdiff.mp (hQU x hx)).2 (List.mem_toFinset.mpr hxC), hQch, hQend⟩
     let X : Finset (Fin C.length) :=
       Finset.univ.filter fun i => ∃ h ∈ H, G.Adj (C[i.val]'i.isLt) h
-    -- Maximality of `C` forbids consecutive attachments on `C` and forces `|X| ≥ k`.
-    have hno_consec : ∀ i : Fin C.length,
-        i ∈ X → ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩ ∉ X := by
-      intro i hi hi1
-      rw [Finset.mem_filter] at hi hi1
-      obtain ⟨h1, hh1, hadj1⟩ := hi.right
-      obtain ⟨h2, hh2, hadj2⟩ := hi1.right
-      obtain ⟨Q, hQnd, hQ1, hQH, hQch, hQend⟩ := hHpath h1 hh1 h2 hh2
+    have hno_consec (i : Fin C.length) (hi : i ∈ X) :
+        ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩ ∉ X := fun hi1 => by
+      obtain ⟨h1, hh1, hadj1⟩ := (Finset.mem_filter.mp hi).2
+      obtain ⟨h2, hh2, hadj2⟩ := (Finset.mem_filter.mp hi1).2
+      obtain ⟨Q, hQnd, hQ1, hQdisj, hQch, hQend⟩ := hHpath h1 hh1 h2 hh2
       have hQne : Q ≠ [] := List.ne_nil_of_length_pos (by omega)
-      let R := rotC (i.val + 1)
-      have hRlen : R.length = C.length := hrotC_len (i.val + 1)
-      have hRne : R ≠ [] := List.ne_nil_of_length_pos (by omega)
-      have hRhead : R.head hRne = C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by omega)) := by
-        rw [List.head_eq_getElem_zero hRne]
-        dsimp only [R]
-        have hget := hrotC_get (i.val + 1) 0 (by omega)
-        convert hget using 1
-        congr 1
-        simp only [Nat.zero_add]
-      have hRlast : R.getLast hRne = C[i.val]'i.isLt := by
-        rw [List.getLast_eq_getElem hRne]
-        dsimp only [R]
-        have hlen' : R.length - 1 < C.length := by omega
-        have hget := hrotC_get (i.val + 1) (R.length - 1) hlen'
-        convert hget using 1
-        congr 1
-        have hilt := i.isLt
-        have hsum : R.length - 1 + (i.val + 1) = i.val + C.length := by omega
-        rw [hsum, Nat.add_mod_right, Nat.mod_eq_of_lt hilt]
-      let C' := R ++ Q
-      have hC'len : C'.length = C.length + Q.length := by
-        simp only [C', List.length_append, hRlen]
-      have hC'nd : C'.Nodup := List.nodup_append.mpr ⟨hrotC_nd _, hQnd, fun a ha b hb hab => by
-        have haC : a ∈ C := (hrotC_mem (i.val + 1) a).mp ha
-        have hbU : b ∈ U := hHU (hQH b hb)
-        rw [Finset.mem_sdiff, List.mem_toFinset] at hbU
-        exact hbU.right (hab ▸ haC)⟩
-      have hC'ch : C'.IsChain G.Adj :=
-        List.isChain_append.mpr ⟨hrotC_chain _, hQch, by
-          simp only [List.getLast?_eq_some_getLast hRne, List.head?_eq_some_head hQne,
-            Option.mem_some_iff]
-          rintro _ rfl _ rfl
-          rw [hRlast, (hQend hQne).left]
-          exact hadj1⟩
-      have hC'ne : C' ≠ [] := List.ne_nil_of_length_pos (by omega)
-      have hC'wrap : G.Adj (C'.getLast hC'ne) (C'.head hC'ne) := by
-        rw [List.getLast_append_of_ne_nil hC'ne hQne, List.head_append_of_ne_nil hRne,
-          (hQend hQne).right, hRhead]
-        exact hadj2.symm
-      have hle := hCmax C' ⟨hC'nd, by omega, cyc_of_isChain_and_wrap (by omega) hC'ch hC'wrap⟩
+      obtain ⟨C', hC', hC'len⟩ := exists_longer_cycle_of_consec_attach hC hQnd hQ1 hQdisj hQch
+        hQne (hQend hQne).1 (hQend hQne).2 hadj1 hadj2
+      have := hCmax C' hC'
       omega
-    have hX_le : k ≤ X.card := by
-      let S : Finset V := X.image fun i => C[i.val]'i.isLt
-      have hScard : S.card = X.card := by
-        refine Finset.card_image_of_injective X fun a b hab => ?_
-        exact List.nodup_iff_injective_getElem.mp hCnd hab
-      have hXlt : X.card < C.length := by
-        let nextC : Fin C.length → Fin C.length :=
-          fun i => ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩
-        have hnext_inj : Function.Injective nextC := fun a b hab =>
-          Fin.ext ((Nat.ModEq.add_right_cancel' 1 (congrArg Fin.val hab)).eq_of_lt_of_lt
-            a.isLt b.isLt)
-        have hsub : X.image nextC ⊆ Finset.univ \ X := by
-          intro y hy
-          rw [Finset.mem_image] at hy
-          obtain ⟨x, hx, rfl⟩ := hy
-          exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hno_consec x hx⟩
-        finset_card [X, X.image nextC]
-      by_contra hlt
-      push Not at hlt
-      have hU'conn := hconn.right S (by omega)
-      have hexC' : ∃ i : Fin C.length, i ∉ X := by
-        by_contra hall
-        push Not at hall
-        have hXuniv : X = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
-        rw [hXuniv, Finset.card_univ, Fintype.card_fin] at hXlt
-        omega
-      obtain ⟨ic, hic⟩ := hexC'
-      have hcnotS : C[ic.val]'ic.isLt ∉ S := by
-        intro hcS
-        rw [Finset.mem_image] at hcS
-        obtain ⟨j, hjX, hjEq⟩ := hcS
-        have heq : j = ic := List.nodup_iff_injective_getElem.mp hCnd hjEq
-        exact hic (heq ▸ hjX)
-      have hh0notS : h0 ∉ S := by
-        intro hh0S
-        rw [Finset.mem_image] at hh0S
-        obtain ⟨j, _, hjEq⟩ := hh0S
-        have hh0C : h0 ∈ C := hjEq ▸ List.getElem_mem j.isLt
-        rw [Finset.mem_sdiff, List.mem_toFinset] at hh0U
-        exact hh0U.right hh0C
-      have hreach := hU'conn ⟨h0, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hh0notS⟩⟩
-        ⟨C[ic.val]'ic.isLt, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hcnotS⟩⟩
-      obtain ⟨w⟩ := hreach
-      have hExit : ∀ {a b : {v : V // v ∈ (Finset.univ \ S : Finset V)}}
-          (p : (G.induce ((Finset.univ \ S : Finset V) : Set V)).Walk a b),
-          a.val ∈ H → b.val ∉ H → ∃ u ∈ H, ∃ v ∈ Finset.univ \ S, v ∉ H ∧ G.Adj u v := by
-        intro a b p
-        induction p with
-        | nil =>
-          intro ha hb
-          exact False.elim (hb ha)
-        | @cons x y z hadj q ih =>
-          intro hx hz
-          by_cases hy : y.val ∈ H
-          · exact ih hy hz
-          · exact ⟨x.val, hx, y.val, y.property, hy, hadj⟩
-      have hcnotH : C[ic.val]'ic.isLt ∉ H := by
-        intro hcH
-        have hcU := hHU hcH
-        rw [Finset.mem_sdiff, List.mem_toFinset] at hcU
-        exact hcU.right (List.getElem_mem ic.isLt)
-      obtain ⟨u, huH, v, hvS, hvnotH, huv⟩ := hExit w hh0H hcnotH
-      by_cases hvC : v ∈ C
-      · obtain ⟨j, hjlt, hjEq⟩ := List.mem_iff_getElem.mp hvC
-        have hjX : ⟨j, hjlt⟩ ∈ X :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, u, huH, hjEq.symm ▸ huv.symm⟩
-        have hvInS : v ∈ S := Finset.mem_image.mpr ⟨⟨j, hjlt⟩, hjX, hjEq⟩
-        exact (Finset.mem_sdiff.mp hvS).right hvInS
-      · have hvU : v ∈ U := by
-          refine Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, ?_⟩
-          rw [List.mem_toFinset]
-          exact hvC
-        exact hvnotH (hHclosed u huH v hvU huv)
-    -- Phase 4: `{h0} ∪ succC '' X` is an independent set of size `|X| + 1 > k`, contradiction.
+    have hX_le : k ≤ X.card := card_attachments_ge_of_isVertexConnected hconn hC hh0H hHdisj
+      hHclosed X (fun i => by simp [X]) hno_consec
     let succC : Fin C.length → V :=
       fun i => C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by omega))
     have hsuccC_inj : Function.Injective succC := fun a b hab =>
-      Fin.ext ((Nat.ModEq.add_right_cancel' 1 (congrArg Fin.val
-        (List.nodup_iff_injective_getElem.mp hCnd
-          (a₁ := ⟨(a.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩)
-          (a₂ := ⟨(b.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩) hab))).eq_of_lt_of_lt
+      Fin.ext ((Nat.ModEq.add_right_cancel' 1 (hCnd.getElem_inj_iff.mp hab)).eq_of_lt_of_lt
         a.isLt b.isLt)
     let I : Finset V := insert h0 (X.image succC)
-    have hh0_not_img : h0 ∉ X.image succC := by
-      intro hmem
-      rw [Finset.mem_image] at hmem
-      obtain ⟨j, _, hjEq⟩ := hmem
-      have hh0C : h0 ∈ C := hjEq ▸ List.getElem_mem _
-      rw [Finset.mem_sdiff, List.mem_toFinset] at hh0U
-      exact hh0U.right hh0C
+    have hh0_not_img : h0 ∉ X.image succC := fun hmem => by
+      obtain ⟨_, _, hjEq⟩ := Finset.mem_image.mp hmem
+      exact hHdisj h0 hh0H (hjEq ▸ List.getElem_mem _)
     have hIcard : I.card = X.card + 1 := by
       rw [Finset.card_insert_of_notMem hh0_not_img, Finset.card_image_of_injective X hsuccC_inj]
     have hIindep : G.IsIndepSet (I : Set V) := by
@@ -678,219 +689,21 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
         at hx hy
       rcases hx with hx0 | ⟨i, hiX, rfl⟩ <;> rcases hy with hy0 | ⟨j, hjX, rfl⟩
       · exact hxy (hx0.trans hy0.symm)
-      · rw [hx0] at hadj
-        exact hno_consec j hjX (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0, hh0H, hadj.symm⟩)
-      · rw [hy0] at hadj
-        exact hno_consec i hiX (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0, hh0H, hadj⟩)
-      · -- An edge between `succC i` and `succC j` splices a path through `H` into a longer cycle.
-        have hij : i ≠ j := fun h => hxy (h ▸ rfl)
-        obtain ⟨h1, hh1, hadj1⟩ := (Finset.mem_filter.mp hiX).right
-        obtain ⟨h2, hh2, hadj2⟩ := (Finset.mem_filter.mp hjX).right
-        obtain ⟨Q, hQnd, hQ1, hQH, hQch, hQend⟩ := hHpath h1 hh1 h2 hh2
+      · exact hno_consec j hjX (Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, h0, hh0H, (hx0 ▸ hadj).symm⟩)
+      · exact hno_consec i hiX (Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, h0, hh0H, hy0 ▸ hadj⟩)
+      · have hij : i ≠ j := fun h => hxy (h ▸ rfl)
+        obtain ⟨h1, hh1, hadj1⟩ := (Finset.mem_filter.mp hiX).2
+        obtain ⟨h2, hh2, hadj2⟩ := (Finset.mem_filter.mp hjX).2
+        obtain ⟨Q, hQnd, hQ1, hQdisj, hQch, hQend⟩ := hHpath h1 hh1 h2 hh2
         have hQne : Q ≠ [] := List.ne_nil_of_length_pos (by omega)
-        set R := rotC i.val with hRdef
-        have hRlen : R.length = C.length := hrotC_len i.val
-        set d := (j.val + C.length - i.val) % C.length with hd_def
-        have hdlt : d < C.length := Nat.mod_lt _ (by omega)
-        have hilt := i.isLt
-        have hjlt := j.isLt
-        have hd_mod : (d + i.val) % C.length = j.val := by
-          rw [hd_def, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-          have hsum : j.val + C.length - i.val + i.val = j.val + C.length := by omega
-          rw [hsum, Nat.add_mod_right, Nat.mod_eq_of_lt hjlt]
-        have hd_ne0 : d ≠ 0 := by
-          intro h0'
-          rw [h0', Nat.zero_add, Nat.mod_eq_of_lt hilt] at hd_mod
-          exact hij (Fin.ext hd_mod)
-        have hd_ne1 : d ≠ 1 := by
-          intro h1'
-          rw [h1'] at hd_mod
-          have hjEq : j = ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩ := by
-            apply Fin.ext
-            rw [← hd_mod]
-            congr 1
-            omega
-          exact hno_consec i hiX (hjEq ▸ hjX)
-        have hd_nelast : d ≠ C.length - 1 := by
-          intro hlast
-          have hiEq : i = ⟨(j.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩ := by
-            apply Fin.ext
-            dsimp only
-            have h1 : (j.val + 1) % C.length = ((d + i.val) % C.length + 1) % C.length := by
-              rw [hd_mod]
-            have h2 : ((d + i.val) % C.length + 1) % C.length = (d + i.val + 1) % C.length := by
-              rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-            rw [h1, h2, hlast]
-            have h3 : C.length - 1 + i.val + 1 = i.val + C.length := by omega
-            rw [h3, Nat.add_mod_right, Nat.mod_eq_of_lt hilt]
-          exact hno_consec j hjX (hiEq ▸ hiX)
-        have hd2 : 2 ≤ d := by omega
-        have hd_ub : d + 2 ≤ C.length := by omega
-        let r0 := R[0]'(by omega)
-        let P1 := (R.take (d + 1)).drop 1
-        let P2 := R.drop (d + 1)
-        have hP1len : P1.length = d := by
-          simp only [P1, List.length_drop, List.length_take, hRlen]
-          omega
-        have hP2len : P2.length = C.length - (d + 1) := by
-          simp only [P2, List.length_drop, hRlen]
-        have hRsplit : R = r0 :: (P1 ++ P2) := by
-          have h1 : R = R.take (d + 1) ++ P2 := (List.take_append_drop (d + 1) R).symm
-          have h2 : R.take (d + 1) = r0 :: P1 := by
-            have hne' : R.take (d + 1) ≠ [] := by
-              refine List.ne_nil_of_length_pos ?_
-              simp only [List.length_take, hRlen]
-              omega
-            have hhead : (R.take (d + 1)).head hne' = r0 := by
-              rw [List.head_eq_getElem_zero hne', List.getElem_take]
-            have htail : (R.take (d + 1)).tail = P1 := by
-              simp only [P1, List.drop_one]
-            rw [← hhead, ← htail, List.cons_head_tail hne']
-          rw [h1, h2, List.cons_append]
-        have hP1ne : P1 ≠ [] := List.ne_nil_of_length_pos (by omega)
-        have hP2ne : P2 ≠ [] := List.ne_nil_of_length_pos (by omega)
-        have hP1rev_ne : P1.reverse ≠ [] := List.reverse_ne_nil_iff.mpr hP1ne
-        have hr0_eq : r0 = C[i.val]'i.isLt := by
-          have hget : (rotC i.val)[0]'((hrotC_len i.val).symm ▸ (by omega : 0 < C.length)) =
-              C[(0 + i.val) % C.length]'(Nat.mod_lt _ (by omega)) :=
-            hrotC_get i.val 0 (by omega)
-          have h1 : r0 = (rotC i.val)[0]'((hrotC_len i.val).symm ▸ (by omega : 0 < C.length)) :=
-            rfl
-          rw [h1, hget]
-          congr 1
-          simp only [Nat.zero_add, Nat.mod_eq_of_lt hilt]
-        have hP1head : P1.head hP1ne = succC i := by
-          rw [List.head_eq_getElem_zero hP1ne]
-          dsimp only [P1, succC]
-          rw [List.getElem_drop, List.getElem_take]
-          have hget := hrotC_get i.val (1 + 0) (by omega)
-          change (rotC i.val)[1 + 0]'((hrotC_len i.val).symm ▸ (by omega : 1 + 0 < C.length)) = _
-          rw [hget]
-          congr 1
-          simp only [Nat.add_comm]
-        have hP1last : P1.getLast hP1ne = C[j.val]'j.isLt := by
-          rw [List.getLast_eq_getElem hP1ne]
-          dsimp only [P1]
-          rw [List.getElem_drop, List.getElem_take]
-          have hidx : 1 + (P1.length - 1) = d := by omega
-          have h1 : R[1 + (P1.length - 1)]'(by omega) =
-              (rotC i.val)[d]'((hrotC_len i.val).symm ▸ hdlt) := by
-            simp only [R, hidx]
-          rw [h1, hrotC_get i.val d hdlt]
-          congr 1
-        have hP2head : P2.head hP2ne = succC j := by
-          rw [List.head_eq_getElem_zero hP2ne]
-          dsimp only [P2, succC]
-          rw [List.getElem_drop]
-          have hget := hrotC_get i.val (d + 1 + 0) (by omega)
-          change (rotC i.val)[d + 1 + 0]'((hrotC_len i.val).symm ▸
-            (by omega : d + 1 + 0 < C.length)) = _
-          rw [hget]
-          congr 1
-          calc
-            (d + 1 + 0 + i.val) % C.length
-                = ((d + i.val) + 1) % C.length := by
-                  congr 1
-                  omega
-            _ = ((d + i.val) % C.length + 1 % C.length) % C.length := Nat.add_mod _ _ _
-            _ = (j.val + 1 % C.length) % C.length := by rw [hd_mod]
-            _ = (j.val % C.length + 1 % C.length) % C.length := by
-                  rw [Nat.mod_eq_of_lt hjlt]
-            _ = (j.val + 1) % C.length := (Nat.add_mod j.val 1 C.length).symm
-        have hP2last : P2.getLast hP2ne = R[C.length - 1]'(by omega) := by
-          rw [List.getLast_eq_getElem hP2ne]
-          dsimp only [P2]
-          rw [List.getElem_drop]
-          congr 1
-          rw [hP2len]
-          omega
-        let C' := (r0 :: Q) ++ (P1.reverse ++ P2)
-        have hC'len : C'.length = C.length + Q.length := by
-          simp only [C', List.length_append, List.length_cons, List.length_reverse, hP1len, hP2len]
-          omega
-        have hRperm_nd : (r0 :: (P1.reverse ++ P2)).Nodup := by
-          have hRnd : R.Nodup := hRdef ▸ hrotC_nd i.val
-          rw [hRsplit] at hRnd
-          rw [List.nodup_cons] at hRnd ⊢
-          rcases hRnd with ⟨hr0_not, hP12_nd⟩
-          rw [List.nodup_append] at hP12_nd ⊢
-          rcases hP12_nd with ⟨hP1_nd, hP2_nd, hdisjP⟩
-          refine ⟨?_, List.nodup_reverse.mpr hP1_nd, hP2_nd,
-            fun a ha b hb => hdisjP a (List.mem_reverse.mp ha) b hb⟩
-          intro hmem
-          rw [List.mem_append, List.mem_reverse] at hmem
-          exact hr0_not (List.mem_append.mpr hmem)
-        have hC'nd : C'.Nodup := by
-          have hdisjQ : ∀ x ∈ Q, x ∉ r0 :: (P1.reverse ++ P2) := by
-            intro x hxQ hxR
-            have hxC : x ∈ C := by
-              rw [← hrotC_mem i.val, ← hRdef, hRsplit]
-              rw [List.mem_cons] at hxR ⊢
-              rcases hxR with rfl | hxR
-              · exact Or.inl rfl
-              · rw [List.mem_append, List.mem_reverse] at hxR
-                exact Or.inr (List.mem_append.mpr hxR)
-            have hxU : x ∈ U := hHU (hQH x hxQ)
-            rw [Finset.mem_sdiff, List.mem_toFinset] at hxU
-            exact hxU.right hxC
-          rw [List.nodup_append]
-          refine ⟨List.nodup_cons.mpr ⟨fun hr0Q => hdisjQ r0 hr0Q (List.mem_cons_self ..), hQnd⟩,
-            (List.nodup_cons.mp hRperm_nd).right, fun a ha b hb hab => ?_⟩
-          rw [List.mem_cons] at ha
-          rcases ha with rfl | haQ
-          · exact (List.nodup_cons.mp hRperm_nd).left (hab ▸ hb)
-          · exact hdisjQ a haQ (List.mem_cons_of_mem _ (hab ▸ hb))
-        have hr0Q_ch : (r0 :: Q).IsChain G.Adj := by
-          cases hQ : Q with
-          | nil => exact False.elim (hQne hQ)
-          | cons q0 qt =>
-            have hq0 : q0 = h1 := by
-              have hhead := (hQend hQne).left
-              simp only [hQ, List.head_cons] at hhead
-              exact hhead
-            rw [hQ] at hQch
-            refine List.IsChain.cons_cons ?_ hQch
-            rw [hr0_eq, hq0]
-            exact hadj1
-        have hP1rev_ch : P1.reverse.IsChain G.Adj :=
-          List.isChain_reverse.mpr ((((hrotC_chain i.val).take _).drop 1).imp fun _ _ h => h.symm)
-        have hP2_ch : P2.IsChain G.Adj := (hrotC_chain i.val).drop _
-        have hP12_ch : (P1.reverse ++ P2).IsChain G.Adj :=
-          List.isChain_append.mpr ⟨hP1rev_ch, hP2_ch, by
-            simp only [List.getLast?_eq_some_getLast hP1rev_ne, List.head?_eq_some_head hP2ne,
-              Option.mem_some_iff]
-            rintro _ rfl _ rfl
-            rw [List.getLast_reverse, hP1head, hP2head]
-            exact hadj⟩
-        have hC'ch : C'.IsChain G.Adj :=
-          List.isChain_append.mpr ⟨hr0Q_ch, hP12_ch, by
-            simp only [List.getLast?_eq_some_getLast (List.cons_ne_nil r0 Q),
-              List.head?_eq_some_head (List.append_ne_nil_of_right_ne_nil _ hP2ne),
-              Option.mem_some_iff]
-            rintro _ rfl _ rfl
-            rw [List.getLast_cons hQne, List.head_append_of_ne_nil hP1rev_ne,
-              List.head_reverse, (hQend hQne).right, hP1last]
-            exact hadj2.symm⟩
-        have hC'ne : C' ≠ [] := List.ne_nil_of_length_pos (by omega)
-        have hC'wrap : G.Adj (C'.getLast hC'ne) (C'.head hC'ne) := by
-          have hlastC' : C'.getLast hC'ne = P2.getLast hP2ne := by
-            have h1 : C'.getLast hC'ne = (P1.reverse ++ P2).getLast
-                (List.append_ne_nil_of_right_ne_nil _ hP2ne) :=
-              List.getLast_append_of_ne_nil hC'ne (List.append_ne_nil_of_right_ne_nil _ hP2ne)
-            have h2 : (P1.reverse ++ P2).getLast (List.append_ne_nil_of_right_ne_nil _ hP2ne) =
-                P2.getLast hP2ne :=
-              List.getLast_append_of_ne_nil (List.append_ne_nil_of_right_ne_nil _ hP2ne) hP2ne
-            exact h1.trans h2
-          have hheadC' : C'.head hC'ne = r0 := rfl
-          rw [hlastC', hheadC', hP2last]
-          have hwrap := hrotC_adj i.val (C.length - 1) (by omega)
-          have hmod0 : (C.length - 1 + 1) % C.length = 0 := by
-            have hsum : C.length - 1 + 1 = C.length := by omega
-            rw [hsum, Nat.mod_self]
-          simpa only [hmod0] using hwrap
-        have hle := hCmax C' ⟨hC'nd, by omega, cyc_of_isChain_and_wrap (by omega) hC'ch hC'wrap⟩
+        obtain ⟨C', hC', hC'len⟩ := exists_longer_cycle_of_succ_adj hC hQnd hQ1 hQdisj hQch hij
+          (fun h => hno_consec i hiX (h ▸ hjX)) (fun h => hno_consec j hjX (h ▸ hiX))
+          hQne (hQend hQne).1 (hQend hQne).2 hadj1 hadj2 hadj
+        have := hCmax C' hC'
         omega
-    have hle := hind I hIindep
+    have := hind I hIindep
     omega
 
 /-- Apex-cone extension of `G` obtained by joining a universal vertex `none` to all of `V`. -/
@@ -919,7 +732,7 @@ private def coneGraph (G : SimpleGraph V) : SimpleGraph (Option V) where
 /-- **Chvátal–Erdős Hamiltonian path theorem** (Chvátal–Erdős 1972; exact locators not verified
 offline): if `G` is `k`-vertex-connected (`Cslib.ForMathlib.SimpleGraph.IsVertexConnected`) and
 every independent set has size at most `k + 1`, then `G` has a Hamiltonian path. -/
-theorem chvatal_erdos_hasHamiltonianPath
+theorem chvatal_erdos_hasHamiltonianPath [Fintype V]
     (G : SimpleGraph V) {k : ℕ}
     (hconn : IsVertexConnected G k)
     (hind : ∀ I : Finset V, G.IsIndepSet (I : Set V) → I.card ≤ k + 1) :
@@ -934,194 +747,119 @@ theorem chvatal_erdos_hasHamiltonianPath
   have h2 : 2 ≤ Fintype.card V := by
     have := Fintype.card_pos_iff.mpr hneV
     omega
-  -- Phase 1: check `(k + 1)`-connectivity and independence bound `≤ k + 1` on `coneGraph G`.
   have hcardCone : 3 ≤ Fintype.card (Option V) := by
     rw [Fintype.card_option]
     omega
+  have hcard_some (S : Finset (Option V)) :
+      (Finset.univ.filter fun v : V => some v ∈ S).card = (S.erase none).card := by
+    rw [show S.erase none = (Finset.univ.filter fun v : V => some v ∈ S).image some by
+        ext x
+        cases x <;> simp,
+      Finset.card_image_of_injective _ (Option.some_injective V)]
   have hconnCone : IsVertexConnected (coneGraph G) (k + 1) := by
     rw [isVertexConnected_iff_finset]
-    refine ⟨?_, fun S hS => ?_⟩
-    · rw [Fintype.card_option]
+    refine ⟨by
+      rw [Fintype.card_option]
       have := hconnF.left
-      omega
+      omega, fun S hS => ?_⟩
     by_cases hnone : (none : Option V) ∈ S
     · let S' : Finset V := Finset.univ.filter fun v : V => some v ∈ S
       have hS'card : S'.card + 1 = S.card := by
-        have hbij : (S.erase none).card = S'.card := by
-          refine Finset.card_bij (fun x hx => Option.get x ?_) ?_ ?_ ?_
-          · exact Option.isSome_iff_ne_none.mpr (Finset.mem_erase.mp hx).left
-          · intro x hx
-            rw [Finset.mem_filter]
-            refine ⟨Finset.mem_univ _, ?_⟩
-            rw [Option.some_get]
-            exact (Finset.mem_erase.mp hx).right
-          · intro x hx y hy hxy
-            have hx' := Option.isSome_iff_ne_none.mpr (Finset.mem_erase.mp hx).left
-            have hy' := Option.isSome_iff_ne_none.mpr (Finset.mem_erase.mp hy).left
-            rw [← Option.some_get hx', ← Option.some_get hy', hxy]
-          · intro v hv
-            rw [Finset.mem_filter] at hv
-            exact ⟨some v, Finset.mem_erase.mpr ⟨Option.some_ne_none v, hv.right⟩, rfl⟩
-        rw [← hbij, Finset.card_erase_add_one hnone]
+        rw [hcard_some S, Finset.card_erase_add_one hnone]
       have hGconn := hconnF.right S' (by omega)
-      refine
-        { preconnected := fun a b => ?_
-          nonempty := ?_ }
-      · have ha : a.val ≠ none := fun h => (Finset.mem_sdiff.mp a.property).right (h ▸ hnone)
-        have hb : b.val ≠ none := fun h => (Finset.mem_sdiff.mp b.property).right (h ▸ hnone)
-        cases ha' : a.val with
-        | none => exact False.elim (ha ha')
-        | some u =>
-          cases hb' : b.val with
-          | none => exact False.elim (hb hb')
-          | some v =>
-            have hu : u ∈ Finset.univ \ S' := by
-              rw [Finset.mem_sdiff, Finset.mem_filter]
-              refine ⟨Finset.mem_univ _, fun h => (Finset.mem_sdiff.mp a.property).right ?_⟩
-              rw [ha']
-              exact h.right
-            have hv : v ∈ Finset.univ \ S' := by
-              rw [Finset.mem_sdiff, Finset.mem_filter]
-              refine ⟨Finset.mem_univ _, fun h => (Finset.mem_sdiff.mp b.property).right ?_⟩
-              rw [hb']
-              exact h.right
-            obtain ⟨w⟩ := hGconn ⟨u, hu⟩ ⟨v, hv⟩
-            let fHom : G.induce ((Finset.univ \ S' : Finset V) : Set V) →g
-                (coneGraph G).induce ((Finset.univ \ S : Finset (Option V)) : Set (Option V)) :=
-              { toFun := fun x => ⟨some x.val, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hs =>
-                  (Finset.mem_sdiff.mp x.property).right
-                    (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hs⟩)⟩⟩
-                map_rel' := fun h => h }
-            have hr := (w.map fHom).reachable
-            have heqa : fHom ⟨u, hu⟩ = a := Subtype.ext ha'.symm
-            have heqb : fHom ⟨v, hv⟩ = b := Subtype.ext hb'.symm
-            rwa [heqa, heqb] at hr
-      · obtain ⟨⟨u, hu⟩⟩ := hGconn.nonempty
-        exact ⟨⟨some u, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hs =>
-          (Finset.mem_sdiff.mp hu).right (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hs⟩)⟩⟩⟩
-    · have hnoneU : (none : Option V) ∈ Finset.univ \ S :=
-        Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hnone⟩
-      let root : {x : Option V // x ∈ (Finset.univ \ S : Finset (Option V))} := ⟨none, hnoneU⟩
-      have hreach_root : ∀ x, ((coneGraph G).induce ((Finset.univ \ S : Finset (Option V)) :
-          Set (Option V))).Reachable root x := by
-        intro x
-        cases hx : x.val with
-        | none =>
-          have hrx : root = x := Subtype.ext hx.symm
-          rw [hrx]
-        | some v =>
-          refine SimpleGraph.Adj.reachable ?_
-          change (coneGraph G).Adj none x.val
-          rw [hx]
-          trivial
-      exact
-        { preconnected := fun a b => (hreach_root a).symm.trans (hreach_root b)
-          nonempty := ⟨root⟩ }
+      let fHom : G.induce ((Finset.univ \ S' : Finset V) : Set V) →g
+          (coneGraph G).induce ((Finset.univ \ S : Finset (Option V)) : Set (Option V)) :=
+        { toFun := fun x => ⟨some x.val, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hs =>
+            (Finset.mem_sdiff.mp x.property).2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hs⟩)⟩⟩
+          map_rel' := id }
+      refine { preconnected := fun a b => ?_, nonempty := ⟨fHom hGconn.nonempty.some⟩ }
+      rcases ha' : a.val with _ | u
+      · exact False.elim ((Finset.mem_sdiff.mp a.property).2 (ha' ▸ hnone))
+      rcases hb' : b.val with _ | v
+      · exact False.elim ((Finset.mem_sdiff.mp b.property).2 (hb' ▸ hnone))
+      have hu : u ∈ Finset.univ \ S' := Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun h =>
+        (Finset.mem_sdiff.mp a.property).2 (ha' ▸ (Finset.mem_filter.mp h).2)⟩
+      have hv : v ∈ Finset.univ \ S' := Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun h =>
+        (Finset.mem_sdiff.mp b.property).2 (hb' ▸ (Finset.mem_filter.mp h).2)⟩
+      obtain ⟨w⟩ := hGconn ⟨u, hu⟩ ⟨v, hv⟩
+      simpa only [show fHom ⟨u, hu⟩ = a from Subtype.ext ha'.symm,
+        show fHom ⟨v, hv⟩ = b from Subtype.ext hb'.symm] using (w.map fHom).reachable
+    · let root : {x : Option V // x ∈ (Finset.univ \ S : Finset (Option V))} :=
+        ⟨none, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hnone⟩⟩
+      have hreach_root (x : {x : Option V // x ∈ (Finset.univ \ S : Finset (Option V))}) :
+          ((coneGraph G).induce ((Finset.univ \ S : Finset (Option V)) : Set (Option V))).Reachable
+            root x := by
+        rcases hx : x.val with _ | v
+        · exact (Subtype.ext hx.symm : root = x) ▸ .refl _
+        · exact SimpleGraph.Adj.reachable (show (coneGraph G).Adj none x.val by
+            rw [hx]
+            trivial)
+      refine { preconnected := fun a b => (hreach_root a).symm.trans (hreach_root b),
+               nonempty := ⟨root⟩ }
   have hindCone : ∀ I : Finset (Option V), (coneGraph G).IsIndepSet (I : Set (Option V)) →
       I.card ≤ k + 1 := by
     intro I hI
     by_cases hnone : (none : Option V) ∈ I
-    · have hsub : I ⊆ {none} := by
-        intro x hx
-        rw [Finset.mem_singleton]
-        by_contra hne
-        cases hx' : x with
-        | none => exact hne hx'
-        | some v =>
-          have hadj : (coneGraph G).Adj none x := by
+    · have hsub : I ⊆ {none} := fun x hx => Finset.mem_singleton.mpr (by_contra fun hne => by
+        rcases hx' : x with _ | v
+        · exact hne hx'
+        · exact hI (Finset.mem_coe.mpr hnone) (Finset.mem_coe.mpr hx) (Ne.symm hne) (by
             rw [hx']
-            trivial
-          exact hI (Finset.mem_coe.mpr hnone) (Finset.mem_coe.mpr hx)
-            (fun h => hne h.symm) hadj
-      have hle := Finset.card_le_card hsub
-      rw [Finset.card_singleton] at hle
+            trivial))
+      have := Finset.card_le_card hsub
+      rw [Finset.card_singleton] at this
       omega
     · let I' : Finset V := Finset.univ.filter fun v : V => some v ∈ I
       have hcardEq : I.card = I'.card := by
-        refine Finset.card_bij (fun x hx => Option.get x ?_) ?_ ?_ ?_
-        · exact Option.isSome_iff_ne_none.mpr (fun h => hnone (h ▸ hx))
-        · intro x hx
-          rw [Finset.mem_filter]
-          refine ⟨Finset.mem_univ _, ?_⟩
-          rw [Option.some_get]
-          exact hx
-        · intro x hx y hy hxy
-          have hx' := Option.isSome_iff_ne_none.mpr (fun h => hnone (h ▸ hx))
-          have hy' := Option.isSome_iff_ne_none.mpr (fun h => hnone (h ▸ hy))
-          rw [← Option.some_get hx', ← Option.some_get hy', hxy]
-        · intro v hv
-          rw [Finset.mem_filter] at hv
-          exact ⟨some v, hv.right, rfl⟩
+        rw [hcard_some I, Finset.erase_eq_of_notMem hnone]
       rw [hcardEq]
       refine hind I' fun u hu v hv huv hadj => ?_
       rw [Finset.mem_coe, Finset.mem_filter] at hu hv
-      exact hI (Finset.mem_coe.mpr hu.right) (Finset.mem_coe.mpr hv.right)
+      exact hI (Finset.mem_coe.mpr hu.2) (Finset.mem_coe.mpr hv.2)
         (fun h => huv (Option.some.inj h)) hadj
-  -- Phase 2: apply `chvatal_erdos_isHamiltonian` to `coneGraph G` and open the cycle at `none`.
+  -- Open the Hamiltonian cycle of `coneGraph G` at `none`.
   have hHam := chvatal_erdos_isHamiltonian (coneGraph G) hcardCone hconnCone hindCone
   rw [isHamiltonian_iff_exists_cycEquiv (coneGraph G) hcardCone] at hHam
-  set N := Fintype.card (Option V) with hN
-  obtain ⟨f, hf⟩ := hHam
+  let N := Fintype.card (Option V)
   have hNeq : N = Fintype.card V + 1 := Fintype.card_option
+  obtain ⟨f, hf⟩ := hHam
   let r := f.symm none
-  have hfr : f r = none := f.apply_symm_apply none
-  have hne_none : ∀ j : Fin (Fintype.card V),
-      f ⟨(r.val + 1 + j.val) % N, Nat.mod_lt _ (by omega)⟩ ≠ none := by
-    intro j heq
-    have hv := congrArg Fin.val (f.injective (heq.trans hfr.symm))
+  have hne_none (j : Fin (Fintype.card V)) :
+      f ⟨(r.val + 1 + j.val) % N, Nat.mod_lt _ (by omega)⟩ ≠ none := fun heq => by
+    have hv := congrArg Fin.val (f.injective (heq.trans (f.apply_symm_apply none).symm))
     dsimp only at hv
-    have hrlt : r.val < N := r.isLt
     have hmod : r.val + (j.val + 1) ≡ r.val + 0 [MOD N] := by
-      have hsum : r.val + (j.val + 1) = r.val + 1 + j.val := by omega
-      simp only [Nat.ModEq, hsum, hv, Nat.add_zero, Nat.mod_eq_of_lt hrlt]
-    have hjlt := j.isLt
-    have h0 : j.val + 1 = 0 :=
-      (hmod.add_left_cancel' r.val).eq_of_lt_of_lt (by omega) (by omega)
+      rw [Nat.ModEq, show r.val + (j.val + 1) = r.val + 1 + j.val by omega, hv, Nat.add_zero,
+        Nat.mod_eq_of_lt r.isLt]
+    have h0 := (hmod.add_left_cancel' r.val).eq_of_lt_of_lt (by omega) (by omega)
     omega
-  let pathElem : Fin (Fintype.card V) → V := fun j =>
+  let pathElem (j : Fin (Fintype.card V)) : V :=
     Option.get (f ⟨(r.val + 1 + j.val) % N, Nat.mod_lt _ (by omega)⟩)
       (Option.isSome_iff_ne_none.mpr (hne_none j))
-  have hsome_path : ∀ j : Fin (Fintype.card V),
-      some (pathElem j) = f ⟨(r.val + 1 + j.val) % N, Nat.mod_lt _ (by omega)⟩ :=
-    fun j => Option.some_get _
   let l : List V := (List.finRange (Fintype.card V)).map pathElem
-  have hlne : l ≠ [] := by
-    refine List.ne_nil_of_length_pos ?_
+  refine ⟨l, List.ne_nil_of_length_pos (by
     simp only [l, List.length_map, List.length_finRange]
-    omega
-  refine ⟨l, hlne, ?_, ?_, ?_⟩
-  · rw [List.nodup_iff_injective_getElem]
-    intro a b hab
-    have ha := a.isLt
-    have hb := b.isLt
-    simp only [l, List.length_map, List.length_finRange] at ha hb
-    dsimp only at hab
-    simp only [l, List.getElem_map, List.getElem_finRange, Fin.cast_mk] at hab
+    omega), ?_, by simp [l], ?_⟩
+  · refine (List.nodup_finRange _).map fun a b hab => ?_
     have hsome : f ⟨(r.val + 1 + a.val) % N, Nat.mod_lt _ (by omega)⟩ =
         f ⟨(r.val + 1 + b.val) % N, Nat.mod_lt _ (by omega)⟩ := by
-      have ha' := hsome_path ⟨a.val, ha⟩
-      have hb' := hsome_path ⟨b.val, hb⟩
-      rw [← ha', ← hb', congrArg some hab]
+      rw [← Option.some_get (Option.isSome_iff_ne_none.mpr (hne_none a)),
+        ← Option.some_get (Option.isSome_iff_ne_none.mpr (hne_none b))]
+      exact congrArg some hab
     have hidx := congrArg Fin.val (f.injective hsome)
-    dsimp only at hidx
     exact Fin.ext ((Nat.ModEq.add_left_cancel' (r.val + 1) hidx).eq_of_lt_of_lt
       (by omega) (by omega))
-  · simp only [l, List.length_map, List.length_finRange]
   · refine List.isChain_iff_getElem.mpr fun i hi => ?_
     simp only [l, List.length_map, List.length_finRange] at hi
     simp only [l, List.getElem_map, List.getElem_finRange, Fin.cast_mk]
-    have hadj : (coneGraph G).Adj (f ⟨(r.val + 1 + i) % N, Nat.mod_lt _ (by omega)⟩)
-        (f ⟨((r.val + 1 + i) % N + 1) % N, Nat.mod_lt _ (by omega)⟩) :=
-      hf ⟨(r.val + 1 + i) % N, Nat.mod_lt _ (by omega)⟩
+    have hadj := hf ⟨(r.val + 1 + i) % N, Nat.mod_lt _ (by omega)⟩
     have hstep : (⟨((r.val + 1 + i) % N + 1) % N, Nat.mod_lt _ (by omega)⟩ : Fin N) =
-        ⟨(r.val + 1 + (i + 1)) % N, Nat.mod_lt _ (by omega)⟩ := by
-      apply Fin.ext
-      dsimp only
-      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
-    rw [hstep] at hadj
-    have h1 := hsome_path ⟨i, by omega⟩
-    have h2 := hsome_path ⟨i + 1, hi⟩
-    rw [← h1, ← h2] at hadj
+        ⟨(r.val + 1 + (i + 1)) % N, Nat.mod_lt _ (by omega)⟩ :=
+      Fin.ext (by
+        dsimp only
+        rw [Nat.mod_add_mod, Nat.add_assoc])
+    rw [hstep, ← Option.some_get (Option.isSome_iff_ne_none.mpr (hne_none ⟨i, by omega⟩)),
+      ← Option.some_get (Option.isSome_iff_ne_none.mpr (hne_none ⟨i + 1, hi⟩))] at hadj
     exact hadj
 
 end ChvatalErdos

@@ -335,6 +335,68 @@ section PetersenTheorem
 
 variable {V : Type u} [Fintype V] [DecidableEq V]
 
+/-- In a `3`-regular finite simple graph, any odd vertex subset `K` disjoint from `A` whose external
+neighbors all lie in `A` sends an odd number of cut edges to `A`. -/
+private lemma odd_cut_card_of_cubic_odd_subset
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hreg : G.IsRegularOfDegree 3)
+    {K A : Finset V} (hdisj : Disjoint K A) (hodd : Odd K.card)
+    (hadjA : ∀ u ∈ K, ∀ w : V, G.Adj u w → w ∉ K → w ∈ A) :
+    Odd (G.edgeFinset.filter fun e => ∃ d ∈ K, ∃ a ∈ A, e = s(d, a)).card := by
+  classical
+  let GK := G.induce (K : Set V)
+  have hdeg_split (x : ↥(K : Set V)) :
+      G.degree x.val = GK.degree x + (A.filter fun a => G.Adj x.val a).card := by
+    rw [← SimpleGraph.card_neighborFinset_eq_degree, ← SimpleGraph.card_neighborFinset_eq_degree,
+      ← Finset.card_filter_add_card_filter_not (s := G.neighborFinset x.val) (p := (· ∈ K))]
+    congr 1
+    · refine Finset.card_bij (fun w hw => ⟨w, (Finset.mem_filter.mp hw).2⟩)
+        (fun w hw => (GK.mem_neighborFinset x ⟨w, (Finset.mem_filter.mp hw).2⟩).mpr
+          ((G.mem_neighborFinset x.val w).mp (Finset.mem_filter.mp hw).1))
+        (fun _ _ _ _ h => congrArg Subtype.val h)
+        (fun y hy => ⟨y.val, Finset.mem_filter.mpr
+          ⟨(G.mem_neighborFinset x.val y.val).mpr ((GK.mem_neighborFinset x y).mp hy),
+            y.property⟩, Subtype.ext rfl⟩)
+    · congr 1
+      ext w
+      simp only [Finset.mem_filter, SimpleGraph.mem_neighborFinset]
+      exact ⟨fun ⟨hadj, hwK⟩ => ⟨hadjA x.val x.property w hadj hwK, hadj⟩,
+        fun ⟨hwA, hadj⟩ => ⟨hadj, fun hwK => Finset.disjoint_left.mp hdisj hwK hwA⟩⟩
+  have hcut_eq : (G.edgeFinset.filter fun e => ∃ d ∈ K, ∃ a ∈ A, e = s(d, a)).card =
+      ∑ x : ↥(K : Set V), (A.filter fun a => G.Adj x.val a).card := by
+    have hbiU : (G.edgeFinset.filter fun e => ∃ d ∈ K, ∃ a ∈ A, e = s(d, a)) =
+        Finset.univ.biUnion fun x : ↥(K : Set V) =>
+          (A.filter fun a => G.Adj x.val a).image fun a => s(x.val, a) := by
+      ext e
+      simp only [Finset.mem_filter, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image]
+      constructor
+      · rintro ⟨heG, d, hdK, a, haA, rfl⟩
+        exact ⟨⟨d, hdK⟩, a, ⟨haA, SimpleGraph.mem_edgeFinset.mp heG⟩, rfl⟩
+      · rintro ⟨x, a, ⟨haA, hadj⟩, rfl⟩
+        exact ⟨SimpleGraph.mem_edgeFinset.mpr hadj, x.val, x.property, a, haA, rfl⟩
+    rw [hbiU, Finset.card_biUnion]
+    · refine Finset.sum_congr rfl fun x _ => Finset.card_image_of_injective _ fun a₁ a₂ h => ?_
+      rcases Sym2.eq_iff.mp h with ⟨_, h⟩ | ⟨rfl, rfl⟩
+      · exact h
+      · rfl
+    · intro x₁ _ x₂ _ hne
+      change Disjoint _ _
+      refine Finset.disjoint_left.mpr fun _ h1 h2 => ?_
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
+      obtain ⟨_, ha₂, heq⟩ := Finset.mem_image.mp h2
+      rcases Sym2.eq_iff.mp heq with ⟨hx, _⟩ | ⟨_, hx⟩
+      · exact hne (Subtype.ext hx.symm)
+      · exact Finset.disjoint_left.mp hdisj x₁.property (hx ▸ (Finset.mem_filter.mp ha₂).1)
+  have htot : 3 * K.card = 2 * GK.edgeFinset.card +
+      (G.edgeFinset.filter fun e => ∃ d ∈ K, ∃ a ∈ A, e = s(d, a)).card := by
+    have h1 : ∑ x : ↥(K : Set V), G.degree x.val = 3 * K.card := by
+      rw [Finset.sum_congr rfl fun x _ => hreg x.val, Finset.sum_const, Finset.card_univ,
+        smul_eq_mul, Nat.mul_comm,
+        Fintype.card_congr (Equiv.subtypeEquivRight fun _ => Finset.mem_coe), Fintype.card_coe]
+    rw [← h1, ← SimpleGraph.sum_degrees_eq_twice_card_edges GK, hcut_eq, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun x _ => hdeg_split x
+  obtain ⟨q, hq⟩ := hodd
+  exact ⟨3 * q + 1 - GK.edgeFinset.card, by omega⟩
+
 /-- **Petersen's `≤ 2`-bridge theorem** (Petersen 1891; exact locators not verified offline):
 every finite `3`-regular simple graph with at most `2` bridges has a perfect matching. -/
 theorem petersen_perfectMatching_of_bridges_le_two
@@ -349,221 +411,104 @@ theorem petersen_perfectMatching_of_bridges_le_two
   have hle_V : 2 * maxMatchingSize G ≤ Fintype.card V := by
     rw [← hM.right, ← matchedFinset_card_eq_two_mul hM.left, ← Finset.card_univ]
     exact Finset.card_le_card (Finset.subset_univ _)
-  have hlt_V : 2 * maxMatchingSize G < Fintype.card V := by omega
-  -- Phase 1: invoke Edmonds–Gallai and use even `|V|` from `3`-regularity (`|comp(D)| ≥ |A| + 2`).
   have ⟨⟨hdisjDA, _, _, huniv, hnoDC⟩, hFC, _, hTB⟩ := edmonds_gallai_decomposition G
   have hevenV : Even (Fintype.card V) := by
     have hsum := SimpleGraph.sum_degrees_eq_twice_card_edges G
-    have h3 : ∑ v : V, G.degree v = 3 * Fintype.card V := by
-      trans ∑ _v : V, 3
-      · exact Finset.sum_congr rfl fun v _ => hreg v
-      · rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.mul_comm]
-    rw [h3] at hsum
+    rw [Finset.sum_congr rfl fun v _ => hreg v, Finset.sum_const, Finset.card_univ, smul_eq_mul,
+      Nat.mul_comm] at hsum
     exact ⟨G.edgeFinset.card - Fintype.card V, by omega⟩
-  set t := (inducedCompFinsets G (gallaiD G)).card with ht_def
-  set aCard := (gallaiA G).card with ha_def
-  have hdiff2 : aCard + 2 ≤ t := by
-    obtain ⟨q, hq⟩ := hevenV
-    omega
-  -- Phase 2: every odd component `K` of `G[D]` sends an odd cut to `A`; `1`-edge cuts are bridges.
+  set t := (inducedCompFinsets G (gallaiD G)).card
+  set aCard := (gallaiA G).card
+  have hdiff2 : aCard + 2 ≤ t := by obtain ⟨q, hq⟩ := hevenV; omega
   let cutE (K : Finset V) : Finset (Sym2 V) :=
     G.edgeFinset.filter fun e => ∃ d ∈ K, ∃ a ∈ gallaiA G, e = s(d, a)
-  have hK_adj_A : ∀ K ∈ inducedCompFinsets G (gallaiD G),
-      ∀ u ∈ K, ∀ w : V, G.Adj u w → w ∉ K → w ∈ gallaiA G := by
-    intro K hK u hu w hadj hwK
+  have hK_adj_A (K : Finset V) (hK : K ∈ inducedCompFinsets G (gallaiD G))
+      (u : V) (hu : u ∈ K) (w : V) (hadj : G.Adj u w) (hwK : w ∉ K) : w ∈ gallaiA G := by
     have hKprops := mem_inducedCompFinsets_props G (gallaiD G) hK
     have hw_u : w ∈ gallaiD G ∪ gallaiA G ∪ gallaiC G := huniv ▸ Finset.mem_univ w
-    rw [Finset.mem_union, Finset.mem_union] at hw_u
-    rcases hw_u with (hwD | hwA) | hwC
-    · exact False.elim (hwK (hKprops.closed u hu w hwD hadj))
-    · exact hwA
+    rcases Finset.mem_union.mp hw_u with hwDA | hwC
+    · rcases Finset.mem_union.mp hwDA with hwD | hwA
+      · exact False.elim (hwK (hKprops.closed u hu w hwD hadj))
+      · exact hwA
     · exact False.elim (hnoDC u (hKprops.subset hu) w hwC hadj)
-  have hcut_odd : ∀ K ∈ inducedCompFinsets G (gallaiD G), Odd (cutE K).card := by
-    intro K hK
-    have hKD := (mem_inducedCompFinsets_props G (gallaiD G) hK).subset
-    let GK := G.induce (K : Set V)
-    have hGK_sum := SimpleGraph.sum_degrees_eq_twice_card_edges GK
-    have hdeg_split : ∀ x : {v : V // v ∈ (K : Set V)},
-        G.degree x.val = GK.degree x + (gallaiA G |>.filter fun a => G.Adj x.val a).card := by
-      intro x
-      rw [← SimpleGraph.card_neighborFinset_eq_degree, ← SimpleGraph.card_neighborFinset_eq_degree]
-      let NK := (G.neighborFinset x.val).filter fun w => w ∈ K
-      let NA := (G.neighborFinset x.val).filter fun w => w ∉ K
-      have hcard_split : NK.card + NA.card = (G.neighborFinset x.val).card :=
-        Finset.card_filter_add_card_filter_not (s := G.neighborFinset x.val) (p := (· ∈ K))
-      have hNK : NK.card = (GK.neighborFinset x).card := by
-        refine Finset.card_bij (fun w hw => ⟨w, (Finset.mem_filter.mp hw).right⟩) ?_ ?_ ?_
-        · intro w hw
-          rw [SimpleGraph.mem_neighborFinset]
-          exact (G.mem_neighborFinset x.val w).mp (Finset.mem_filter.mp hw).left
-        · intro w₁ _ w₂ _ h
-          exact congrArg Subtype.val h
-        · intro y hy
-          rw [SimpleGraph.mem_neighborFinset] at hy
-          exact ⟨y.val, Finset.mem_filter.mpr
-            ⟨(G.mem_neighborFinset x.val y.val).mpr hy, y.property⟩, Subtype.ext rfl⟩
-      have hNA : NA = (gallaiA G).filter fun a => G.Adj x.val a := by
-        ext w
-        simp only [NA, Finset.mem_filter, SimpleGraph.mem_neighborFinset]
-        constructor
-        · rintro ⟨hadj, hwK⟩
-          exact ⟨hK_adj_A K hK x.val x.property w hadj hwK, hadj⟩
-        · rintro ⟨hwA, hadj⟩
-          exact ⟨hadj, fun hwK => Finset.disjoint_left.mp hdisjDA (hKD hwK) hwA⟩
-      rw [← hcard_split, hNK, hNA]
-    have hcut_eq : (cutE K).card =
-        ∑ x : {v : V // v ∈ (K : Set V)}, ((gallaiA G).filter fun a => G.Adj x.val a).card := by
-      have hbiU : cutE K = Finset.univ.biUnion fun x : {v : V // v ∈ (K : Set V)} =>
-          ((gallaiA G).filter fun a => G.Adj x.val a).image fun a => s(x.val, a) := by
-        ext e
-        simp only [cutE, Finset.mem_filter, Finset.mem_biUnion, Finset.mem_univ, true_and,
-          Finset.mem_image]
-        constructor
-        · rintro ⟨heG, d, hdK, a, haA, rfl⟩
-          exact ⟨⟨d, hdK⟩, a, ⟨haA, SimpleGraph.mem_edgeFinset.mp heG⟩, rfl⟩
-        · rintro ⟨x, a, ⟨haA, hadj⟩, rfl⟩
-          exact ⟨SimpleGraph.mem_edgeFinset.mpr hadj, x.val, x.property, a, haA, rfl⟩
-      rw [hbiU, Finset.card_biUnion]
-      · refine Finset.sum_congr rfl fun x _ => Finset.card_image_of_injective _ fun a₁ a₂ h => ?_
-        rw [Sym2.eq_iff] at h
-        rcases h with ⟨_, h⟩ | ⟨rfl, rfl⟩
-        · exact h
-        · rfl
-      · intro x₁ _ x₂ _ hne
-        change Disjoint _ _
-        rw [Finset.disjoint_left]
-        intro e h1 h2
-        rw [Finset.mem_image] at h1 h2
-        obtain ⟨a₁, ha₁, rfl⟩ := h1
-        obtain ⟨a₂, ha₂, heq⟩ := h2
-        rw [Sym2.eq_iff] at heq
-        rcases heq with ⟨hx, _⟩ | ⟨_, hx⟩
-        · exact hne (Subtype.ext hx.symm)
-        · have hx1A : x₁.val ∈ gallaiA G := by
-            rw [← hx]
-            exact (Finset.mem_filter.mp ha₂).left
-          exact Finset.disjoint_left.mp hdisjDA (hKD x₁.property) hx1A
-    have htot_K : 3 * K.card = 2 * GK.edgeFinset.card + (cutE K).card := by
-      have h1 : ∑ x : {v : V // v ∈ (K : Set V)}, G.degree x.val = 3 * K.card := by
-        trans ∑ _x : {v : V // v ∈ (K : Set V)}, 3
-        · exact Finset.sum_congr rfl fun x _ => hreg x.val
-        · rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.mul_comm]
-          simp only [Finset.mem_coe, Fintype.card_coe]
-      rw [← h1, ← hGK_sum, hcut_eq]
-      rw [← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun x _ => hdeg_split x
-    obtain ⟨q, hq⟩ := (hFC K hK).right
-    exact ⟨3 * q + 1 - GK.edgeFinset.card, by omega⟩
-  have hbridge_of_one : ∀ K ∈ inducedCompFinsets G (gallaiD G),
-      ∀ e : Sym2 V, cutE K = {e} → G.IsBridge e := by
-    intro K hK e hcut
-    have he_mem : e ∈ cutE K := hcut ▸ Finset.mem_singleton_self e
-    obtain ⟨_, d, hdK, a, haA, rfl⟩ := Finset.mem_filter.mp he_mem
-    have hKD := (mem_inducedCompFinsets_props G (gallaiD G) hK).subset
-    have ha_notK : a ∉ K := fun haK => Finset.disjoint_left.mp hdisjDA (hKD haK) haA
+  have hcut_odd (K : Finset V) (hK : K ∈ inducedCompFinsets G (gallaiD G)) : Odd (cutE K).card :=
+    odd_cut_card_of_cubic_odd_subset G hreg
+      (Disjoint.mono_left (mem_inducedCompFinsets_props G (gallaiD G) hK).subset hdisjDA)
+      (hFC K hK).right (hK_adj_A K hK)
+  have hbridge_of_one (K : Finset V) (hK : K ∈ inducedCompFinsets G (gallaiD G))
+      (e : Sym2 V) (hcut : cutE K = {e}) : G.IsBridge e := by
+    obtain ⟨_, d, hdK, a, haA, rfl⟩ := Finset.mem_filter.mp (hcut ▸ Finset.mem_singleton_self e)
+    have ha_notK : a ∉ K := fun haK => Finset.disjoint_left.mp hdisjDA
+      ((mem_inducedCompFinsets_props G (gallaiD G) hK).subset haK) haA
     rw [SimpleGraph.isBridge_iff]
     intro hreach
-    refine ha_notK (hreach.imp_of_adj (P := (· ∈ K)) (fun u v hadj huK => ?_) hdK)
-    by_contra hv_notK
+    refine ha_notK (hreach.imp_of_adj (P := (· ∈ K)) (fun u v hadj huK => by_contra fun hvK => ?_)
+      hdK)
     rw [SimpleGraph.deleteEdges_adj] at hadj
-    have hne_e : s(u, v) ≠ s(d, a) := fun h => hadj.right (Set.mem_singleton_iff.mpr h)
-    have hvA : v ∈ gallaiA G := hK_adj_A K hK u huK v hadj.left hv_notK
-    have huv_cut : s(u, v) ∈ cutE K :=
-      Finset.mem_filter.mpr ⟨SimpleGraph.mem_edgeFinset.mpr hadj.left, u, huK, v, hvA, rfl⟩
-    rw [hcut, Finset.mem_singleton] at huv_cut
-    exact hne_e huv_cut
-  have hcutE_disj : ∀ K₁ ∈ inducedCompFinsets G (gallaiD G),
-      ∀ K₂ ∈ inducedCompFinsets G (gallaiD G), K₁ ≠ K₂ → Disjoint (cutE K₁) (cutE K₂) := by
+    exact hadj.2 (Set.mem_singleton_iff.mpr (Finset.mem_singleton.mp (hcut ▸ Finset.mem_filter.mpr
+      ⟨SimpleGraph.mem_edgeFinset.mpr hadj.1, u, huK, v, hK_adj_A K hK u huK v hadj.1 hvK, rfl⟩)))
+  have hcutE_disj : (inducedCompFinsets G (gallaiD G) : Set (Finset V)).PairwiseDisjoint cutE := by
     intro K₁ hK₁ K₂ hK₂ hne
-    rw [Finset.disjoint_left]
-    intro e h1 h2
-    rw [Finset.mem_filter] at h1 h2
-    obtain ⟨d₁, hd₁, a₁, ha₁, rfl⟩ := h1.right
-    obtain ⟨d₂, hd₂, a₂, ha₂, heq⟩ := h2.right
-    rw [Sym2.eq_iff] at heq
-    rcases heq with ⟨hd_eq, _⟩ | ⟨hda, _⟩
+    change Disjoint _ _
+    refine Finset.disjoint_left.mpr fun _ h1 h2 => ?_
+    obtain ⟨d₁, hd₁, _, _, rfl⟩ := (Finset.mem_filter.mp h1).2
+    obtain ⟨d₂, hd₂, a₂, ha₂, heq⟩ := (Finset.mem_filter.mp h2).2
+    rcases Sym2.eq_iff.mp heq with ⟨hd_eq, _⟩ | ⟨hda, _⟩
     · exact Finset.disjoint_left.mp
         (inducedCompFinsets_pairwiseDisjoint G (gallaiD G) K₁ hK₁ K₂ hK₂ hne) hd₁ (hd_eq ▸ hd₂)
     · exact Finset.disjoint_left.mp hdisjDA
         ((mem_inducedCompFinsets_props G (gallaiD G) hK₁).subset hd₁) (hda ▸ ha₂)
-  -- Phase 3: double-count cut edges between `comp(D)` and `A` to derive `3 * t ≤ 3 * |A| + 4`.
   let S₁ := (inducedCompFinsets G (gallaiD G)).filter fun K => (cutE K).card = 1
   have hS1_le : S₁.card ≤ 2 := by
     let B : Finset (Sym2 V) := S₁.biUnion cutE
-    have hB_sub : B ⊆ G.edgeFinset := by
-      intro e he
-      rw [Finset.mem_biUnion] at he
-      obtain ⟨K, _, heK⟩ := he
-      exact (Finset.mem_filter.mp heK).left
-    have hB_br : ∀ e ∈ B, G.IsBridge e := by
-      intro e he
-      rw [Finset.mem_biUnion] at he
-      obtain ⟨K, hKS1, heK⟩ := he
-      rw [Finset.mem_filter] at hKS1
-      have hsing : cutE K = {e} :=
-        Finset.eq_singleton_iff_unique_mem.mpr ⟨heK, fun e' he' =>
-          Finset.card_le_one.mp (le_of_eq hKS1.right) e' he' e heK⟩
-      exact hbridge_of_one K hKS1.left e hsing
     have hB_card : B.card = S₁.card := by
-      rw [Finset.card_biUnion]
-      · trans ∑ _K ∈ S₁, 1
-        · exact Finset.sum_congr rfl fun K hK => (Finset.mem_filter.mp hK).right
-        · rw [Finset.sum_const, smul_eq_mul, mul_one]
-      · exact fun K₁ hK₁ K₂ hK₂ hne =>
-          hcutE_disj K₁ (Finset.mem_filter.mp hK₁).left K₂ (Finset.mem_filter.mp hK₂).left hne
+      rw [Finset.card_biUnion (hcutE_disj.subset (Finset.filter_subset ..)),
+        Finset.sum_congr rfl fun K hK => (Finset.mem_filter.mp hK).2, Finset.sum_const,
+        smul_eq_mul, mul_one]
     rw [← hB_card]
-    exact hbr B hB_sub hB_br
+    refine hbr B (fun _ he => (Finset.mem_filter.mp (Finset.mem_biUnion.mp he).choose_spec.2).1)
+      fun e he => ?_
+    obtain ⟨K, hKS1, heK⟩ := Finset.mem_biUnion.mp he
+    exact hbridge_of_one K (Finset.mem_filter.mp hKS1).1 e
+      (Finset.eq_singleton_iff_unique_mem.mpr ⟨heK, fun e' he' =>
+        Finset.card_le_one.mp (le_of_eq (Finset.mem_filter.mp hKS1).2) e' he' e heK⟩)
   have hsum_lb : 3 * t ≤ (∑ K ∈ inducedCompFinsets G (gallaiD G), (cutE K).card) + 2 * S₁.card := by
     have hpt : ∀ K ∈ inducedCompFinsets G (gallaiD G),
-        3 ≤ (cutE K).card + if K ∈ S₁ then 2 else 0 := by
-      intro K hK
+        3 ≤ (cutE K).card + if K ∈ S₁ then 2 else 0 := fun K hK => by
       obtain ⟨q, hq⟩ := hcut_odd K hK
-      by_cases h1 : K ∈ S₁
-      · simp only [h1, ite_true]
-        omega
-      · simp only [h1, ite_false, Nat.add_zero]
-        have hne1 : (cutE K).card ≠ 1 := fun h => h1 (Finset.mem_filter.mpr ⟨hK, h⟩)
+      split_ifs with h1
+      · omega
+      · have : (cutE K).card ≠ 1 := fun h => h1 (Finset.mem_filter.mpr ⟨hK, h⟩)
         omega
     calc
       3 * t = ∑ _K ∈ inducedCompFinsets G (gallaiD G), 3 := by
             rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
       _ ≤ ∑ K ∈ inducedCompFinsets G (gallaiD G), ((cutE K).card + if K ∈ S₁ then 2 else 0) :=
             Finset.sum_le_sum hpt
-      _ = (∑ K ∈ inducedCompFinsets G (gallaiD G), (cutE K).card) +
-          ∑ K ∈ inducedCompFinsets G (gallaiD G), (if K ∈ S₁ then 2 else 0) :=
-            Finset.sum_add_distrib
       _ = (∑ K ∈ inducedCompFinsets G (gallaiD G), (cutE K).card) + 2 * S₁.card := by
-            congr 1
-            rw [Finset.sum_ite_mem, Finset.inter_eq_right.mpr (Finset.filter_subset ..),
-              Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+            rw [Finset.sum_add_distrib, Finset.sum_ite_mem,
+              Finset.inter_eq_right.mpr (Finset.filter_subset ..), Finset.sum_const, smul_eq_mul,
+              Nat.mul_comm]
   have hsum_ub : ∑ K ∈ inducedCompFinsets G (gallaiD G), (cutE K).card ≤ 3 * aCard := by
-    let allCut := (inducedCompFinsets G (gallaiD G)).biUnion cutE
-    have hall_card : allCut.card = ∑ K ∈ inducedCompFinsets G (gallaiD G), (cutE K).card := by
-      rw [Finset.card_biUnion]
-      exact hcutE_disj
-    rw [← hall_card]
-    have hsub : allCut ⊆ (gallaiA G).biUnion fun a =>
-        (G.neighborFinset a).image fun w => s(a, w) := by
-      intro e he
-      rw [Finset.mem_biUnion] at he ⊢
-      obtain ⟨K, _, heK⟩ := he
+    rw [← Finset.card_biUnion hcutE_disj]
+    have hsub : (inducedCompFinsets G (gallaiD G)).biUnion cutE ⊆
+        (gallaiA G).biUnion fun a => (G.neighborFinset a).image fun w => s(a, w) := fun _ he => by
+      obtain ⟨_, _, heK⟩ := Finset.mem_biUnion.mp he
       obtain ⟨heG, d, _, a, haA, rfl⟩ := Finset.mem_filter.mp heK
-      exact ⟨a, haA, Finset.mem_image.mpr
+      exact Finset.mem_biUnion.mpr ⟨a, haA, Finset.mem_image.mpr
         ⟨d, (G.mem_neighborFinset a d).mpr (SimpleGraph.mem_edgeFinset.mp heG).symm, Sym2.eq_swap⟩⟩
     calc
-      allCut.card
+      ((inducedCompFinsets G (gallaiD G)).biUnion cutE).card
           ≤ ((gallaiA G).biUnion fun a => (G.neighborFinset a).image fun w => s(a, w)).card :=
             Finset.card_le_card hsub
       _ ≤ ∑ a ∈ gallaiA G, ((G.neighborFinset a).image fun w => s(a, w)).card :=
             Finset.card_biUnion_le
       _ ≤ ∑ a ∈ gallaiA G, (G.neighborFinset a).card :=
-            Finset.sum_le_sum fun a _ => Finset.card_image_le
-      _ = ∑ a ∈ gallaiA G, G.degree a :=
-            Finset.sum_congr rfl fun a _ => G.card_neighborFinset_eq_degree (v := a)
+            Finset.sum_le_sum fun _ _ => Finset.card_image_le
       _ = 3 * aCard := by
-            trans ∑ _a ∈ gallaiA G, 3
-            · exact Finset.sum_congr rfl fun a _ => hreg a
-            · rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+            rw [Finset.sum_congr rfl fun a _ =>
+                (G.card_neighborFinset_eq_degree (v := a)).trans (hreg a),
+              Finset.sum_const, smul_eq_mul, Nat.mul_comm]
   omega
 
 /-- **Petersen's theorem** (Petersen 1891): every finite bridgeless `3`-regular simple graph has a
@@ -678,6 +623,271 @@ private lemma sylvesterLobeVert_adj (q : Fin 3) (a c : Fin 5) (hcond : sylvester
     · exact Or.inr (Or.inl h)
     · exact Or.inr (Or.inr h)
 
+/-- The exact bridge set of `sylvesterThreeBridgeCubicGraph` is `{s(0, 1), s(0, 6), s(0, 11)}`. -/
+private lemma sylvesterThreeBridgeCubicGraph_isBridge_iff
+    (hconn : sylvesterThreeBridgeCubicGraph.Connected) (e : Sym2 (Fin 16)) :
+    sylvesterThreeBridgeCubicGraph.IsBridge e ↔
+      e ∈ ({s(0, 1), s(0, 6), s(0, 11)} : Finset (Sym2 (Fin 16))) := by
+  let B : Finset (Sym2 (Fin 16)) := {s(0, 1), s(0, 6), s(0, 11)}
+  induction e using Sym2.ind with
+  | _ u v =>
+    have hbr_spoke (b : Fin 16) (hb : b = 1 ∨ b = 6 ∨ b = 11) :
+        sylvesterThreeBridgeCubicGraph.IsBridge s(0, b) := by
+      rw [SimpleGraph.isBridge_iff]
+      intro hreach
+      let L : Finset (Fin 16) := Finset.univ.filter fun x =>
+        1 ≤ x.val ∧ (x.val - 1) / 5 = (b.val - 1) / 5
+      have h0notL : (0 : Fin 16) ∉ L := fun h => by
+        have := (Finset.mem_filter.mp h).2.1
+        omega
+      have hbL : b ∈ L := Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        by rcases hb with rfl | rfl | rfl <;> decide, rfl⟩
+      refine hreach.imp_of_adj (P := (· ∉ L)) (fun x1 x2 hadj hx1 hx2 => ?_) h0notL hbL
+      rw [SimpleGraph.deleteEdges_adj] at hadj
+      have hx2L := (Finset.mem_filter.mp hx2).2
+      rcases hadj.1 with ⟨hx1_0, hx2_hub⟩ | ⟨hx2_0, _⟩ | ⟨hx1_1, _, hq, _, _⟩
+      · have hmod (z : Fin 16) (hz : z.val = 1 ∨ z.val = 6 ∨ z.val = 11) :
+            z.val = 5 * ((z.val - 1) / 5) + 1 := by
+          rcases hz with h | h | h <;> simp [h]
+        have hbval : b.val = 1 ∨ b.val = 6 ∨ b.val = 11 := by
+          rcases hb with rfl | rfl | rfl <;> simp
+        have hx2_eq : x2 = b := Fin.ext (by rw [hmod x2 hx2_hub, hmod b hbval, hx2L.2])
+        exact hadj.2 (Set.mem_singleton_iff.mpr (by rw [(Fin.ext hx1_0 : x1 = 0), hx2_eq]))
+      · omega
+      · exact hx1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx1_1, hq.trans hx2L.2⟩)
+    have hnot_br_lobe (x y : Fin 16) (hxy : sylvesterThreeBridgeCubicGraph.Adj x y)
+        (hnotB : s(x, y) ∉ B) : ¬ sylvesterThreeBridgeCubicGraph.IsBridge s(x, y) := by
+      intro hbr_xy
+      rw [SimpleGraph.isBridge_iff] at hbr_xy
+      have h0_mem (z : Fin 16) (hz : z.val = 1 ∨ z.val = 6 ∨ z.val = 11) : s(0, z) ∈ B := by
+        rcases hz with h | h | h
+        · rw [(Fin.ext h : z = 1)]
+          simp [B]
+        · rw [(Fin.ext h : z = 6)]
+          simp [B]
+        · rw [(Fin.ext h : z = 11)]
+          simp [B]
+      have hne0 : x ≠ 0 ∧ y ≠ 0 := ⟨fun hx0 => by
+        subst hx0
+        rcases hxy with ⟨_, hz⟩ | ⟨h0, _⟩ | ⟨h1, _⟩
+        · exact hnotB (h0_mem y hz)
+        · omega
+        · omega,
+      fun hy0 => by
+        subst hy0
+        rcases hxy with ⟨h0, _⟩ | ⟨_, hz⟩ | ⟨_, h1, _⟩
+        · omega
+        · exact hnotB (Sym2.eq_swap ▸ h0_mem x hz)
+        · omega⟩
+      rcases hxy with ⟨h0, _⟩ | ⟨h0, _⟩ | ⟨hx1, hy1, hq, hne_xy, hl⟩
+      · exact hne0.1 (Fin.ext h0)
+      · exact hne0.2 (Fin.ext h0)
+      have hxlt := x.isLt
+      have hylt := y.isLt
+      let q : Fin 3 := ⟨(x.val - 1) / 5, by clear hl; omega⟩
+      let a : Fin 5 := ⟨(x.val - 1) % 5, Nat.mod_lt _ (by decide)⟩
+      let c : Fin 5 := ⟨(y.val - 1) % 5, Nat.mod_lt _ (by decide)⟩
+      have hxa : x = sylvesterLobeVert q a := Fin.ext (by
+        clear hl
+        dsimp [sylvesterLobeVert, q, a]
+        omega)
+      have hyc : y = sylvesterLobeVert q c := Fin.ext (by
+        clear hl
+        dsimp [sylvesterLobeVert, q, c]
+        omega)
+      have hne_ac : a ≠ c := fun h => hne_xy (by rw [hxa, hyc, h])
+      have hv_inj : Function.Injective (sylvesterLobeVert q) := fun r1 r2 h => Fin.ext (by
+        clear hl
+        have := congrArg Fin.val h
+        dsimp [sylvesterLobeVert] at this
+        omega)
+      have hstep (r1 r2 : Fin 5)
+          (hadj : sylvesterThreeBridgeCubicGraph.Adj (sylvesterLobeVert q r1)
+            (sylvesterLobeVert q r2)) (hne : s(r1, r2) ≠ s(a, c)) :
+          (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
+            (sylvesterLobeVert q r1) (sylvesterLobeVert q r2) :=
+        SimpleGraph.Adj.reachable (SimpleGraph.deleteEdges_adj.mpr ⟨hadj, fun heq =>
+          hne (Sym2.map.injective hv_inj (by
+            have h := Set.mem_singleton_iff.mp heq
+            rwa [hxa, hyc] at h))⟩)
+      have hbypass (a0 c0 : Fin 5) (hlt : a0.val < c0.val) (hadj0 : sylvesterLobePred a0 c0)
+          (hst : ∀ r1 r2 : Fin 5,
+            sylvesterThreeBridgeCubicGraph.Adj (sylvesterLobeVert q r1) (sylvesterLobeVert q r2) →
+            s(r1, r2) ≠ s(a0, c0) →
+            (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
+              (sylvesterLobeVert q r1) (sylvesterLobeVert q r2)) :
+          (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
+            (sylvesterLobeVert q a0) (sylvesterLobeVert q c0) := by
+        have h01 := sylvesterLobeVert_adj q 0 1 (by decide)
+        have h02 := sylvesterLobeVert_adj q 0 2 (by decide)
+        have h13 := sylvesterLobeVert_adj q 1 3 (by decide)
+        have h14 := sylvesterLobeVert_adj q 1 4 (by decide)
+        have h23 := sylvesterLobeVert_adj q 2 3 (by decide)
+        have h24 := sylvesterLobeVert_adj q 2 4 (by decide)
+        have h34 := sylvesterLobeVert_adj q 3 4 (by decide)
+        have hcases := (by decide : ∀ a0 c0 : Fin 5, a0.val < c0.val → sylvesterLobePred a0 c0 →
+          (a0 = 0 ∧ c0 = 1) ∨ (a0 = 0 ∧ c0 = 2) ∨ (a0 = 1 ∧ c0 = 3) ∨
+          (a0 = 1 ∧ c0 = 4) ∨ (a0 = 2 ∧ c0 = 3) ∨ (a0 = 2 ∧ c0 = 4) ∨ (a0 = 3 ∧ c0 = 4))
+          a0 c0 hlt hadj0
+        rcases hcases with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+          ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · exact ((hst 0 2 h02 (by decide)).trans (hst 2 3 h23 (by decide))).trans
+            (hst 3 1 h13.symm (by decide))
+        · exact ((hst 0 1 h01 (by decide)).trans (hst 1 3 h13 (by decide))).trans
+            (hst 3 2 h23.symm (by decide))
+        · exact (hst 1 4 h14 (by decide)).trans (hst 4 3 h34.symm (by decide))
+        · exact (hst 1 3 h13 (by decide)).trans (hst 3 4 h34 (by decide))
+        · exact (hst 2 4 h24 (by decide)).trans (hst 4 3 h34.symm (by decide))
+        · exact (hst 2 3 h23 (by decide)).trans (hst 3 4 h34 (by decide))
+        · exact (hst 3 1 h13.symm (by decide)).trans (hst 1 4 h14 (by decide))
+      have hadj_ac : sylvesterLobePred a c := by
+        rcases hl with h | h | h
+        · exact Or.inl h
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr ⟨hne_ac, h⟩)
+      have hreach : (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
+          (sylvesterLobeVert q a) (sylvesterLobeVert q c) := by
+        rcases lt_or_gt_of_ne (fun h => hne_ac (Fin.ext h)) with hlt | hgt
+        · exact hbypass a c hlt hadj_ac hstep
+        · refine (hbypass c a hgt ?_ fun r1 r2 hadj hne =>
+            hstep r1 r2 hadj (fun h => hne (h.trans Sym2.eq_swap))).symm
+          rcases hadj_ac with h | h | ⟨hne, ha, hc, hnot⟩
+          · exact Or.inr (Or.inl h)
+          · exact Or.inl h
+          · exact Or.inr (Or.inr ⟨hne.symm, hc, ha, fun hpair =>
+              hnot (hpair.elim (fun ⟨h1, h2⟩ => Or.inr ⟨h2, h1⟩)
+                (fun ⟨h1, h2⟩ => Or.inl ⟨h2, h1⟩))⟩)
+      rw [← hxa, ← hyc] at hreach
+      exact hbr_xy hreach
+    constructor
+    · intro hbr_uv
+      by_contra hnotB
+      by_cases hadj : sylvesterThreeBridgeCubicGraph.Adj u v
+      · exact hnot_br_lobe u v hadj hnotB hbr_uv
+      · have hdelEq : sylvesterThreeBridgeCubicGraph.deleteEdges {s(u, v)} =
+            sylvesterThreeBridgeCubicGraph := by
+          ext x y
+          rw [SimpleGraph.deleteEdges_adj, Set.mem_singleton_iff]
+          refine ⟨fun h => h.1, fun h => ⟨h, fun heq => ?_⟩⟩
+          rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · exact hadj h
+          · exact hadj h.symm
+        rw [SimpleGraph.isBridge_iff, hdelEq] at hbr_uv
+        exact hbr_uv (hconn u v)
+    · intro hmemB
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hmemB
+      rcases hmemB with h | h | h
+      · exact h ▸ hbr_spoke 1 (Or.inl rfl)
+      · exact h ▸ hbr_spoke 6 (Or.inr (Or.inl rfl))
+      · exact h ▸ hbr_spoke 11 (Or.inr (Or.inr rfl))
+
+/-- `sylvesterThreeBridgeCubicGraph` has maximum matching size exactly `7`: an explicit `7`-matching
+meets the Tutte–Berge upper bound from deleting the hub `0` to expose three `5`-vertex lobes. -/
+private lemma sylvesterThreeBridgeCubicGraph_maxMatchingSize :
+    maxMatchingSize sylvesterThreeBridgeCubicGraph = 7 := by
+  let M7 : Finset (Sym2 (Fin 16)) :=
+    {s(0, 1), s(2, 4), s(3, 5), s(6, 7), s(8, 9), s(11, 12), s(13, 14)}
+  have hM7_sub : M7 ⊆ sylvesterThreeBridgeCubicGraph.edgeFinset := fun e he => by
+    simp only [M7, Finset.mem_insert, Finset.mem_singleton] at he
+    rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      exact SimpleGraph.mem_edgeFinset.mpr (by decide)
+  have hM7_disj : ∀ e₁ ∈ M7, ∀ e₂ ∈ M7, e₁ ≠ e₂ → ∀ v : Fin 16, ¬ (v ∈ e₁ ∧ v ∈ e₂) := by
+    let edgeOf : Fin 16 → Sym2 (Fin 16) := fun v =>
+      match v.val with
+      | 0 | 1 => s(0, 1)
+      | 2 | 4 => s(2, 4)
+      | 3 | 5 => s(3, 5)
+      | 6 | 7 => s(6, 7)
+      | 8 | 9 => s(8, 9)
+      | 11 | 12 => s(11, 12)
+      | 13 | 14 => s(13, 14)
+      | _ => s(0, 0)
+    have hedgeOf : ∀ e ∈ M7, ∀ v ∈ e, edgeOf v = e := fun e he v hv => by
+      simp only [M7, Finset.mem_insert, Finset.mem_singleton] at he
+      rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (rcases Sym2.mem_iff.mp hv with rfl | rfl <;> rfl)
+    intro e₁ h1 e₂ h2 hne v ⟨hv1, hv2⟩
+    exact hne ((hedgeOf e₁ h1 v hv1).symm.trans (hedgeOf e₂ h2 v hv2))
+  have hge7 : 7 ≤ maxMatchingSize sylvesterThreeBridgeCubicGraph := by
+    have hM7_card : M7.card = 7 := by decide
+    rw [← hM7_card]
+    exact matching_card_le_max sylvesterThreeBridgeCubicGraph ⟨hM7_sub, hM7_disj⟩
+  have hle7 : maxMatchingSize sylvesterThreeBridgeCubicGraph ≤ 7 := by
+    obtain ⟨M, hM⟩ := exists_isMaxEdgeMatching sylvesterThreeBridgeCubicGraph
+    rw [← hM.right]
+    let L (q : Fin 3) : Finset (Fin 16) :=
+      Finset.univ.filter fun v => 1 ≤ v.val ∧ (v.val - 1) / 5 = q.val
+    have hL_card (q : Fin 3) : (L q).card = 5 := by fin_cases q <;> decide
+    have hL_unm (q : Fin 3) (hno0 : ∀ v ∈ L q, s(0, v) ∉ M) :
+        ∃ u ∈ L q, u ∉ matchedFinset M := by
+      by_contra hall
+      push Not at hall
+      let Mq := M.filter fun e => ∀ w ∈ e, w ∈ L q
+      have hcov : matchedFinset Mq = L q := by
+        ext v
+        simp only [matchedFinset, Finset.mem_filter, Finset.mem_univ, true_and, Mq]
+        refine ⟨fun ⟨_, ⟨_, hall'⟩, hve⟩ => hall' v hve, fun hvL => ?_⟩
+        obtain ⟨e, heM, hve⟩ := (Finset.mem_filter.mp (hall v hvL)).2
+        induction e using Sym2.ind with
+        | _ x y =>
+          have hxy := SimpleGraph.mem_edgeFinset.mp (hM.left.left heM)
+          have ⟨w, hvwM, hvw⟩ : ∃ w : Fin 16, s(v, w) ∈ M ∧
+              sylvesterThreeBridgeCubicGraph.Adj v w := by
+            rcases Sym2.mem_iff.mp hve with rfl | rfl
+            · exact ⟨y, heM, hxy⟩
+            · exact ⟨x, Sym2.eq_swap ▸ heM, hxy.symm⟩
+          have hvL' := (Finset.mem_filter.mp hvL).2
+          have hwL : w ∈ L q := by
+            rcases hvw with ⟨h0, _⟩ | ⟨hw0, _⟩ | ⟨_, hw1, hq_eq, _, _⟩
+            · omega
+            · exact False.elim (hno0 v hvL (by
+                rw [(Fin.ext hw0 : w = 0), Sym2.eq_swap] at hvwM
+                exact hvwM))
+            · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hw1, hq_eq.symm.trans hvL'.2⟩
+          refine ⟨s(v, w), ⟨hvwM, fun z hz => ?_⟩, Sym2.mem_mk_left v w⟩
+          rcases Sym2.mem_iff.mp hz with rfl | rfl
+          · exact hvL
+          · exact hwL
+      have hMq_m : IsEdgeMatching sylvesterThreeBridgeCubicGraph Mq :=
+        edgeMatching_subset hM.left (Finset.filter_subset ..)
+      have h2 := matchedFinset_card_eq_two_mul hMq_m
+      rw [hcov, hL_card q] at h2
+      omega
+    let hit := (Finset.univ : Finset (Fin 3)).filter fun q => ∃ v ∈ L q, s(0, v) ∈ M
+    have hhit_le : hit.card ≤ 1 := Finset.card_le_one.mpr fun q₁ hq₁ q₂ hq₂ => by
+      obtain ⟨v₁, hv₁, hm₁⟩ := (Finset.mem_filter.mp hq₁).2
+      obtain ⟨v₂, hv₂, hm₂⟩ := (Finset.mem_filter.mp hq₂).2
+      have hv_eq : v₁ = v₂ := edgeMatching_eq_of_mk_mem hM.left hm₁ hm₂
+      subst hv_eq
+      exact Fin.ext ((Finset.mem_filter.mp hv₁).2.2.symm.trans (Finset.mem_filter.mp hv₂).2.2)
+    let miss := (Finset.univ : Finset (Fin 3)) \ hit
+    have hmiss_card : 2 ≤ miss.card := by
+      have hs := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ hit)
+      rw [Finset.card_univ, Fintype.card_fin] at hs
+      change 2 ≤ ((Finset.univ : Finset (Fin 3)) \ hit).card
+      omega
+    have hunm_ge2 : 2 ≤ (Finset.univ \ matchedFinset M).card := by
+      have hdisj : (miss : Set (Fin 3)).PairwiseDisjoint fun q => L q \ matchedFinset M := by
+        intro q₁ _ q₂ _ hne
+        change Disjoint _ _
+        refine Finset.disjoint_left.mpr fun v h1 h2 => hne (Fin.ext ?_)
+        exact (Finset.mem_filter.mp (Finset.mem_sdiff.mp h1).1).2.2.symm.trans
+          (Finset.mem_filter.mp (Finset.mem_sdiff.mp h2).1).2.2
+      calc
+        2 ≤ miss.card := hmiss_card
+        _ = ∑ _q ∈ miss, 1 := by rw [Finset.sum_const, smul_eq_mul, mul_one]
+        _ ≤ ∑ q ∈ miss, (L q \ matchedFinset M).card := Finset.sum_le_sum fun q hq => by
+              obtain ⟨u, huL, huM⟩ := hL_unm q fun v hv hm =>
+                (Finset.mem_sdiff.mp hq).2 (Finset.mem_filter.mpr ⟨Finset.mem_univ q, v, hv, hm⟩)
+              exact Finset.card_pos.mpr ⟨u, Finset.mem_sdiff.mpr ⟨huL, huM⟩⟩
+        _ = (miss.biUnion fun q => L q \ matchedFinset M).card := (Finset.card_biUnion hdisj).symm
+        _ ≤ (Finset.univ \ matchedFinset M).card := Finset.card_le_card fun v hv => by
+              obtain ⟨_, _, hvq⟩ := Finset.mem_biUnion.mp hv
+              exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, (Finset.mem_sdiff.mp hvq).2⟩
+    have hMcard := matchedFinset_card_eq_two_mul hM.left
+    finset_card [matchedFinset M]
+  exact le_antisymm hle7 hge7
+
 /-- **Exact `3`-bridge sharpness of Petersen's (1891) theorem:** `sylvesterThreeBridgeCubicGraph`
 is `3`-regular, connected, has exactly `3` bridges, has `maxMatchingSize = 7`, and admits no
 perfect matching. -/
@@ -688,400 +898,37 @@ theorem sylvesterThreeBridgeCubicGraph_no_perfectMatching :
         ∀ e : Sym2 (Fin 16), sylvesterThreeBridgeCubicGraph.IsBridge e ↔ e ∈ B) ∧
       maxMatchingSize sylvesterThreeBridgeCubicGraph = 7 ∧
       ¬ ∃ M, IsPerfEdgeMatching sylvesterThreeBridgeCubicGraph M := by
-  -- Phase 1: `3`-regularity and connectivity via the hub `0` and `sylvesterLobeVert`.
-  have hreg : sylvesterThreeBridgeCubicGraph.IsRegularOfDegree 3 := by
-    intro v
+  have hreg : sylvesterThreeBridgeCubicGraph.IsRegularOfDegree 3 := fun v => by
     fin_cases v <;> decide
   have hconn : sylvesterThreeBridgeCubicGraph.Connected := by
-    have h0 : ∀ v : Fin 16, sylvesterThreeBridgeCubicGraph.Reachable 0 v := by
-      intro v
+    have h0 (v : Fin 16) : sylvesterThreeBridgeCubicGraph.Reachable 0 v := by
       by_cases hv0 : v = 0
       · subst hv0
         exact SimpleGraph.Reachable.refl 0
-      · have hvlt := v.isLt
-        have hvpos : 1 ≤ v.val := Nat.pos_of_ne_zero (fun h => hv0 (Fin.ext h))
-        let q : Fin 3 := ⟨(v.val - 1) / 5, by omega⟩
-        let r : Fin 5 := ⟨(v.val - 1) % 5, Nat.mod_lt _ (by decide)⟩
-        have hveq : v = sylvesterLobeVert q r := by
-          apply Fin.ext
-          dsimp only [sylvesterLobeVert, q, r]
-          omega
-        rw [hveq]
-        have h0_lv0 : sylvesterThreeBridgeCubicGraph.Reachable 0 (sylvesterLobeVert q 0) := by
-          refine SimpleGraph.Adj.reachable (Or.inl ⟨rfl, ?_⟩)
-          dsimp only [sylvesterLobeVert]
-          have hq := q.isLt
-          omega
-        have h01 : sylvesterThreeBridgeCubicGraph.Reachable 0 (sylvesterLobeVert q 1) :=
-          h0_lv0.trans (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 0 1 (by decide)))
-        have hreach_r : ∀ r0 : Fin 5,
-            sylvesterThreeBridgeCubicGraph.Reachable 0 (sylvesterLobeVert q r0) := fun r0 => by
-          fin_cases r0
-          · exact h0_lv0
-          · exact h01
-          · exact h0_lv0.trans
-              (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 0 2 (by decide)))
-          · exact h01.trans (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 1 3 (by decide)))
-          · exact h01.trans (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 1 4 (by decide)))
-        exact hreach_r r
+      have hvlt := v.isLt
+      have hvpos : 1 ≤ v.val := Nat.pos_of_ne_zero fun h => hv0 (Fin.ext h)
+      let q : Fin 3 := ⟨(v.val - 1) / 5, by omega⟩
+      let r : Fin 5 := ⟨(v.val - 1) % 5, Nat.mod_lt _ (by decide)⟩
+      rw [(Fin.ext (by dsimp [sylvesterLobeVert, q, r]; omega) : v = sylvesterLobeVert q r)]
+      have h0_lv0 : sylvesterThreeBridgeCubicGraph.Reachable 0 (sylvesterLobeVert q 0) :=
+        SimpleGraph.Adj.reachable
+          (Or.inl ⟨rfl, by dsimp [sylvesterLobeVert]; have := q.isLt; omega⟩)
+      have h01 :=
+        h0_lv0.trans (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 0 1 (by decide)))
+      have hreach_r : ∀ r0 : Fin 5,
+          sylvesterThreeBridgeCubicGraph.Reachable 0 (sylvesterLobeVert q r0) := fun r0 => by
+        fin_cases r0
+        · exact h0_lv0
+        · exact h01
+        · exact h0_lv0.trans
+            (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 0 2 (by decide)))
+        · exact h01.trans (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 1 3 (by decide)))
+        · exact h01.trans (SimpleGraph.Adj.reachable (sylvesterLobeVert_adj q 1 4 (by decide)))
+      exact hreach_r r
     exact { preconnected := fun u v => (h0 u).symm.trans (h0 v), nonempty := ⟨0⟩ }
-  -- Phase 2: exact bridge set `B = {s(0, 1), s(0, 6), s(0, 11)}`.
-  have hbridges : ∃ B : Finset (Sym2 (Fin 16)), B.card = 3 ∧
-      ∀ e : Sym2 (Fin 16), sylvesterThreeBridgeCubicGraph.IsBridge e ↔ e ∈ B := by
-    let B : Finset (Sym2 (Fin 16)) := {s(0, 1), s(0, 6), s(0, 11)}
-    refine ⟨B, by decide, fun e => ?_⟩
-    induction e using Sym2.ind with
-    | _ u v =>
-      have hbr_spoke : ∀ (b : Fin 16), (b = 1 ∨ b = 6 ∨ b = 11) →
-          sylvesterThreeBridgeCubicGraph.IsBridge s(0, b) := by
-        intro b hb
-        rw [SimpleGraph.isBridge_iff]
-        intro hreach
-        let L : Finset (Fin 16) := Finset.univ.filter fun x =>
-          1 ≤ x.val ∧ (x.val - 1) / 5 = (b.val - 1) / 5
-        have h0notL : (0 : Fin 16) ∉ L := by
-          intro h
-          have h1 := (Finset.mem_filter.mp h).right.left
-          omega
-        have hbL : b ∈ L := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-          rcases hb with rfl | rfl | rfl <;> decide, rfl⟩
-        refine hreach.imp_of_adj (P := (· ∉ L)) (fun x1 x2 hadj hx1 hx2 => ?_) h0notL hbL
-        rw [SimpleGraph.deleteEdges_adj] at hadj
-        have hne_e : s(x1, x2) ≠ s(0, b) := fun h => hadj.right (Set.mem_singleton_iff.mpr h)
-        have hx2L : 1 ≤ x2.val ∧ (x2.val - 1) / 5 = (b.val - 1) / 5 :=
-          (Finset.mem_filter.mp hx2).right
-        rcases hadj.left with ⟨hx1_0, hx2_hub⟩ | ⟨hx2_0, _⟩ | ⟨hx1_1, _, hq, _, _⟩
-        · have hx1_eq : x1 = 0 := Fin.ext hx1_0
-          have hx2_eq : x2 = b := by
-            rcases hb with rfl | rfl | rfl
-            · rcases hx2_hub with h | h | h
-              · exact Fin.ext (by omega)
-              · exact Fin.ext (by omega)
-              · exact Fin.ext (by omega)
-            · rcases hx2_hub with h | h | h
-              · exact Fin.ext (by omega)
-              · exact Fin.ext (by omega)
-              · exact Fin.ext (by omega)
-            · rcases hx2_hub with h | h | h
-              · exact Fin.ext (by omega)
-              · exact Fin.ext (by omega)
-              · exact Fin.ext (by omega)
-          exact hne_e (by rw [hx1_eq, hx2_eq])
-        · omega
-        · exact hx1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx1_1, hq.trans hx2L.right⟩)
-      have hnot_br_lobe : ∀ (x y : Fin 16), sylvesterThreeBridgeCubicGraph.Adj x y →
-          s(x, y) ∉ B → ¬ sylvesterThreeBridgeCubicGraph.IsBridge s(x, y) := by
-        intro x y hxy hnotB hbr_xy
-        rw [SimpleGraph.isBridge_iff] at hbr_xy
-        have hne0 : x ≠ 0 ∧ y ≠ 0 := by
-          refine ⟨fun hx0 => ?_, fun hy0 => ?_⟩
-          · subst hx0
-            rcases hxy with ⟨_, h | h | h⟩ | ⟨h0, _⟩ | ⟨h1, _⟩
-            · apply hnotB
-              have hy1 : y = 1 := Fin.ext h
-              rw [hy1]
-              decide
-            · apply hnotB
-              have hy6 : y = 6 := Fin.ext h
-              rw [hy6]
-              decide
-            · apply hnotB
-              have hy11 : y = 11 := Fin.ext h
-              rw [hy11]
-              decide
-            · omega
-            · omega
-          · subst hy0
-            rcases hxy with ⟨h0, _⟩ | ⟨_, h | h | h⟩ | ⟨_, h1, _⟩
-            · omega
-            · apply hnotB
-              have hx1 : x = 1 := Fin.ext h
-              rw [hx1]
-              decide
-            · apply hnotB
-              have hx6 : x = 6 := Fin.ext h
-              rw [hx6]
-              decide
-            · apply hnotB
-              have hx11 : x = 11 := Fin.ext h
-              rw [hx11]
-              decide
-            · omega
-        have hsame : 1 ≤ x.val ∧ 1 ≤ y.val ∧ (x.val - 1) / 5 = (y.val - 1) / 5 := by
-          rcases hxy with ⟨h0, _⟩ | ⟨h0, _⟩ | ⟨hx1, hy1, hq, _, _⟩
-          · exact False.elim (hne0.left (Fin.ext h0))
-          · exact False.elim (hne0.right (Fin.ext h0))
-          · exact ⟨hx1, hy1, hq⟩
-        have hxlt := x.isLt
-        have hqlt : (x.val - 1) / 5 < 3 := by omega
-        let q : Fin 3 := ⟨(x.val - 1) / 5, hqlt⟩
-        have hv_inj : Function.Injective (sylvesterLobeVert q) := by
-          intro r1 r2 h
-          apply Fin.ext
-          have hv := congrArg Fin.val h
-          dsimp only [sylvesterLobeVert] at hv
-          omega
-        let a : Fin 5 := ⟨(x.val - 1) % 5, Nat.mod_lt _ (by decide)⟩
-        let c : Fin 5 := ⟨(y.val - 1) % 5, Nat.mod_lt _ (by decide)⟩
-        have hxa : x = sylvesterLobeVert q a := by
-          apply Fin.ext
-          dsimp only [sylvesterLobeVert, q, a]
-          omega
-        have hyc : y = sylvesterLobeVert q c := by
-          apply Fin.ext
-          dsimp only [sylvesterLobeVert, q, c]
-          omega
-        have hstep_del : ∀ r1 r2 : Fin 5,
-            sylvesterThreeBridgeCubicGraph.Adj (sylvesterLobeVert q r1) (sylvesterLobeVert q r2) →
-            s(r1, r2) ≠ s(a, c) →
-            (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
-              (sylvesterLobeVert q r1) (sylvesterLobeVert q r2) := by
-          intro r1 r2 hadj hne
-          refine SimpleGraph.Adj.reachable ?_
-          rw [SimpleGraph.deleteEdges_adj, Set.mem_singleton_iff]
-          refine ⟨hadj, fun heq => hne ?_⟩
-          rw [hxa, hyc] at heq
-          exact Sym2.map.injective hv_inj heq
-        have hbypass_gen : ∀ (a0 c0 : Fin 5), sylvesterLobePred a0 c0 →
-            (∀ r1 r2 : Fin 5,
-              sylvesterThreeBridgeCubicGraph.Adj (sylvesterLobeVert q r1)
-                (sylvesterLobeVert q r2) →
-              s(r1, r2) ≠ s(a0, c0) →
-              (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
-                (sylvesterLobeVert q r1) (sylvesterLobeVert q r2)) →
-            (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
-              (sylvesterLobeVert q a0) (sylvesterLobeVert q c0) := by
-          have h01 := sylvesterLobeVert_adj q 0 1 (by decide)
-          have h02 := sylvesterLobeVert_adj q 0 2 (by decide)
-          have h13 := sylvesterLobeVert_adj q 1 3 (by decide)
-          have h14 := sylvesterLobeVert_adj q 1 4 (by decide)
-          have h23 := sylvesterLobeVert_adj q 2 3 (by decide)
-          have h24 := sylvesterLobeVert_adj q 2 4 (by decide)
-          have h34 := sylvesterLobeVert_adj q 3 4 (by decide)
-          have hlt_cases : ∀ a0 c0 : Fin 5, a0.val < c0.val → sylvesterLobePred a0 c0 →
-              (a0 = 0 ∧ c0 = 1) ∨ (a0 = 0 ∧ c0 = 2) ∨ (a0 = 1 ∧ c0 = 3) ∨
-              (a0 = 1 ∧ c0 = 4) ∨ (a0 = 2 ∧ c0 = 3) ∨ (a0 = 2 ∧ c0 = 4) ∨
-              (a0 = 3 ∧ c0 = 4) := by decide
-          have hbypass_lt : ∀ (a0 c0 : Fin 5), a0.val < c0.val → sylvesterLobePred a0 c0 →
-              (∀ r1 r2 : Fin 5,
-                sylvesterThreeBridgeCubicGraph.Adj (sylvesterLobeVert q r1)
-                  (sylvesterLobeVert q r2) →
-                s(r1, r2) ≠ s(a0, c0) →
-                (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
-                  (sylvesterLobeVert q r1) (sylvesterLobeVert q r2)) →
-              (sylvesterThreeBridgeCubicGraph.deleteEdges {s(x, y)}).Reachable
-                (sylvesterLobeVert q a0) (sylvesterLobeVert q c0) := by
-            intro a0 c0 hlt hadj0 hst
-            rcases hlt_cases a0 c0 hlt hadj0 with
-              ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-              ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-            · exact ((hst 0 2 h02 (by decide)).trans (hst 2 3 h23 (by decide))).trans
-                (hst 3 1 h13.symm (by decide))
-            · exact ((hst 0 1 h01 (by decide)).trans (hst 1 3 h13 (by decide))).trans
-                (hst 3 2 h23.symm (by decide))
-            · exact (hst 1 4 h14 (by decide)).trans (hst 4 3 h34.symm (by decide))
-            · exact (hst 1 3 h13 (by decide)).trans (hst 3 4 h34 (by decide))
-            · exact (hst 2 4 h24 (by decide)).trans (hst 4 3 h34.symm (by decide))
-            · exact (hst 2 3 h23 (by decide)).trans (hst 3 4 h34 (by decide))
-            · exact (hst 3 1 h13.symm (by decide)).trans (hst 1 4 h14 (by decide))
-          intro a0 c0 hadj0 hst
-          rcases lt_trichotomy a0.val c0.val with hlt | heq | hgt
-          · exact hbypass_lt a0 c0 hlt hadj0 hst
-          · exfalso
-            obtain rfl : a0 = c0 := Fin.ext heq
-            rcases hadj0 with ⟨h0, h1 | h1⟩ | ⟨h0, h1 | h1⟩ | ⟨hne, _⟩
-            · omega
-            · omega
-            · omega
-            · omega
-            · exact hne rfl
-          · refine (hbypass_lt c0 a0 hgt ?_ fun r1 r2 hadj hne =>
-                hst r1 r2 hadj (fun h => hne (h.trans Sym2.eq_swap))).symm
-            rcases hadj0 with h | h | ⟨hne, ha, hc, hnot⟩
-            · exact Or.inr (Or.inl h)
-            · exact Or.inl h
-            · exact Or.inr (Or.inr ⟨hne.symm, hc, ha, fun hpair =>
-                hnot (hpair.elim (fun ⟨h1, h2⟩ => Or.inr ⟨h2, h1⟩)
-                  (fun ⟨h1, h2⟩ => Or.inl ⟨h2, h1⟩))⟩)
-        have hadj_ac : sylvesterLobePred a c := by
-          rcases hxy with ⟨h0, _⟩ | ⟨h0, _⟩ | ⟨_, _, _, hne_xy, hl⟩
-          · exact False.elim (hne0.left (Fin.ext h0))
-          · exact False.elim (hne0.right (Fin.ext h0))
-          · have hne_ac : a ≠ c := fun h => hne_xy (by rw [hxa, hyc, h])
-            rcases hl with h | h | h
-            · exact Or.inl h
-            · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr ⟨hne_ac, h⟩)
-        have hbypass_ac := hbypass_gen a c hadj_ac hstep_del
-        rw [← hxa, ← hyc] at hbypass_ac
-        exact hbr_xy hbypass_ac
-      constructor
-      · intro hbr_uv
-        by_contra hnotB
-        by_cases hadj : sylvesterThreeBridgeCubicGraph.Adj u v
-        · exact hnot_br_lobe u v hadj hnotB hbr_uv
-        · have hdelEq : sylvesterThreeBridgeCubicGraph.deleteEdges {s(u, v)} =
-              sylvesterThreeBridgeCubicGraph := by
-            ext x y
-            rw [SimpleGraph.deleteEdges_adj, Set.mem_singleton_iff]
-            refine ⟨fun h => h.left, fun h => ⟨h, fun heq => ?_⟩⟩
-            rw [Sym2.eq_iff] at heq
-            rcases heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-            · exact hadj h
-            · exact hadj h.symm
-          rw [SimpleGraph.isBridge_iff, hdelEq] at hbr_uv
-          exact hbr_uv (hconn u v)
-      · intro hmemB
-        simp only [B, Finset.mem_insert, Finset.mem_singleton] at hmemB
-        rcases hmemB with h | h | h
-        · rw [h]
-          exact hbr_spoke 1 (Or.inl rfl)
-        · rw [h]
-          exact hbr_spoke 6 (Or.inr (Or.inl rfl))
-        · rw [h]
-          exact hbr_spoke 11 (Or.inr (Or.inr rfl))
-  -- Phase 3: prove `maxMatchingSize = 7` via an explicit 7-matching and Tutte–Berge on `{0}`.
-  have hnu7 : maxMatchingSize sylvesterThreeBridgeCubicGraph = 7 := by
-    let M7 : Finset (Sym2 (Fin 16)) :=
-      {s(0, 1), s(2, 4), s(3, 5), s(6, 7), s(8, 9), s(11, 12), s(13, 14)}
-    have hM7_sub : M7 ⊆ sylvesterThreeBridgeCubicGraph.edgeFinset := by
-      intro e he
-      simp only [M7, Finset.mem_insert, Finset.mem_singleton] at he
-      rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        exact SimpleGraph.mem_edgeFinset.mpr (by decide)
-    have hM7_disj : ∀ e₁ ∈ M7, ∀ e₂ ∈ M7, e₁ ≠ e₂ → ∀ v : Fin 16, ¬ (v ∈ e₁ ∧ v ∈ e₂) := by
-      let edgeOf : Fin 16 → Sym2 (Fin 16) := fun v =>
-        match v.val with
-        | 0 | 1 => s(0, 1)
-        | 2 | 4 => s(2, 4)
-        | 3 | 5 => s(3, 5)
-        | 6 | 7 => s(6, 7)
-        | 8 | 9 => s(8, 9)
-        | 11 | 12 => s(11, 12)
-        | 13 | 14 => s(13, 14)
-        | _ => s(0, 0)
-      have hedgeOf : ∀ e ∈ M7, ∀ v ∈ e, edgeOf v = e := by
-        intro e he v hv
-        simp only [M7, Finset.mem_insert, Finset.mem_singleton] at he
-        rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          (rcases Sym2.mem_iff.mp hv with rfl | rfl <;> rfl)
-      intro e₁ h1 e₂ h2 hne v ⟨hv1, hv2⟩
-      exact hne ((hedgeOf e₁ h1 v hv1).symm.trans (hedgeOf e₂ h2 v hv2))
-    have hM7_card : M7.card = 7 := by decide
-    have hge7 : 7 ≤ maxMatchingSize sylvesterThreeBridgeCubicGraph := by
-      rw [← hM7_card]
-      exact matching_card_le_max sylvesterThreeBridgeCubicGraph ⟨hM7_sub, hM7_disj⟩
-    have hle7 : maxMatchingSize sylvesterThreeBridgeCubicGraph ≤ 7 := by
-      obtain ⟨M, hM⟩ := exists_isMaxEdgeMatching sylvesterThreeBridgeCubicGraph
-      rw [← hM.right]
-      let L (q : Fin 3) : Finset (Fin 16) :=
-        Finset.univ.filter fun v => 1 ≤ v.val ∧ (v.val - 1) / 5 = q.val
-      have hL_card : ∀ q : Fin 3, (L q).card = 5 := by
-        intro q
-        fin_cases q <;> decide
-      have hL_unm : ∀ q : Fin 3, (∀ v ∈ L q, s(0, v) ∉ M) → ∃ u ∈ L q, u ∉ matchedFinset M := by
-        intro q hno0
-        by_contra hall
-        push Not at hall
-        let Mq := M.filter fun e => ∀ w ∈ e, w ∈ L q
-        have hMq_m : IsEdgeMatching sylvesterThreeBridgeCubicGraph Mq :=
-          edgeMatching_subset hM.left (Finset.filter_subset ..)
-        have hcov : matchedFinset Mq = L q := by
-          ext v
-          simp only [matchedFinset, Finset.mem_filter, Finset.mem_univ, true_and, Mq]
-          constructor
-          · rintro ⟨e, ⟨_, hall'⟩, hve⟩
-            exact hall' v hve
-          · intro hvL
-            have hvM := hall v hvL
-            rw [matchedFinset, Finset.mem_filter] at hvM
-            obtain ⟨e, heM, hve⟩ := hvM.right
-            refine ⟨e, ⟨heM, fun w hwe => ?_⟩, hve⟩
-            induction e using Sym2.ind with
-            | _ x y =>
-              have hxy : sylvesterThreeBridgeCubicGraph.Adj x y :=
-                SimpleGraph.mem_edgeFinset.mp (hM.left.left heM)
-              have hxy_in : x ∈ L q ∧ y ∈ L q := by
-                rcases Sym2.mem_iff.mp hve with hvx | hvy
-                · have hxL : x ∈ L q := hvx ▸ hvL
-                  refine ⟨hxL, ?_⟩
-                  have hxL' := (Finset.mem_filter.mp hxL).right
-                  rcases hxy with ⟨h0, _⟩ | ⟨hy0, _⟩ | ⟨_, hy1, hq_eq, _, _⟩
-                  · omega
-                  · exfalso
-                    refine hno0 x hxL ?_
-                    have hy_eq : y = 0 := Fin.ext hy0
-                    rw [hy_eq, Sym2.eq_swap] at heM
-                    exact heM
-                  · exact Finset.mem_filter.mpr
-                      ⟨Finset.mem_univ _, hy1, hq_eq.symm.trans hxL'.right⟩
-                · have hyL : y ∈ L q := hvy ▸ hvL
-                  refine ⟨?_, hyL⟩
-                  have hyL' := (Finset.mem_filter.mp hyL).right
-                  rcases hxy with ⟨hx0, _⟩ | ⟨h0, _⟩ | ⟨hx1, _, hq_eq, _, _⟩
-                  · exfalso
-                    refine hno0 y hyL ?_
-                    have hx_eq : x = 0 := Fin.ext hx0
-                    rw [hx_eq] at heM
-                    exact heM
-                  · omega
-                  · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx1, hq_eq.trans hyL'.right⟩
-              rcases Sym2.mem_iff.mp hwe with rfl | rfl
-              · exact hxy_in.left
-              · exact hxy_in.right
-        have h2 := matchedFinset_card_eq_two_mul hMq_m
-        rw [hcov, hL_card q] at h2
-        omega
-      let hit := (Finset.univ : Finset (Fin 3)).filter fun q => ∃ v ∈ L q, s(0, v) ∈ M
-      have hhit_le : hit.card ≤ 1 := by
-        rw [Finset.card_le_one]
-        intro q₁ hq₁ q₂ hq₂
-        obtain ⟨v₁, hv₁, hm₁⟩ := (Finset.mem_filter.mp hq₁).right
-        obtain ⟨v₂, hv₂, hm₂⟩ := (Finset.mem_filter.mp hq₂).right
-        have hv_eq : v₁ = v₂ := edgeMatching_eq_of_mk_mem hM.left hm₁ hm₂
-        subst hv_eq
-        exact Fin.ext
-          ((Finset.mem_filter.mp hv₁).right.right.symm.trans (Finset.mem_filter.mp hv₂).right.right)
-      let miss := (Finset.univ : Finset (Fin 3)) \ hit
-      have hmiss_card : 2 ≤ miss.card := by
-        have hs := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ hit)
-        rw [Finset.card_univ, Fintype.card_fin] at hs
-        change 2 ≤ ((Finset.univ : Finset (Fin 3)) \ hit).card
-        omega
-      have hunm_ge2 : 2 ≤ (Finset.univ \ matchedFinset M).card := by
-        have hsub :
-            miss.biUnion (fun q => L q \ matchedFinset M) ⊆ Finset.univ \ matchedFinset M := by
-          intro v hv
-          rw [Finset.mem_biUnion] at hv
-          obtain ⟨q, _, hvq⟩ := hv
-          exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, (Finset.mem_sdiff.mp hvq).right⟩
-        have hcard_biU : (miss.biUnion fun q => L q \ matchedFinset M).card =
-            ∑ q ∈ miss, (L q \ matchedFinset M).card := by
-          rw [Finset.card_biUnion]
-          intro q₁ _ q₂ _ hne
-          change Disjoint _ _
-          rw [Finset.disjoint_left]
-          intro v h1 h2
-          rw [Finset.mem_sdiff, Finset.mem_filter] at h1 h2
-          rcases h1 with ⟨⟨_, _, hq1⟩, _⟩
-          rcases h2 with ⟨⟨_, _, hq2⟩, _⟩
-          exact hne (Fin.ext (hq1.symm.trans hq2))
-        have hge_each : ∀ q ∈ miss, 1 ≤ (L q \ matchedFinset M).card := by
-          intro q hq
-          have hno0 : ∀ v ∈ L q, s(0, v) ∉ M := fun v hv hm =>
-            (Finset.mem_sdiff.mp hq).right (Finset.mem_filter.mpr ⟨Finset.mem_univ q, v, hv, hm⟩)
-          obtain ⟨u, huL, huM⟩ := hL_unm q hno0
-          exact Finset.card_pos.mpr ⟨u, Finset.mem_sdiff.mpr ⟨huL, huM⟩⟩
-        calc
-          2 ≤ miss.card := hmiss_card
-          _ = ∑ _q ∈ miss, 1 := by rw [Finset.sum_const, smul_eq_mul, mul_one]
-          _ ≤ ∑ q ∈ miss, (L q \ matchedFinset M).card := Finset.sum_le_sum hge_each
-          _ = (miss.biUnion fun q => L q \ matchedFinset M).card := hcard_biU.symm
-          _ ≤ (Finset.univ \ matchedFinset M).card := Finset.card_le_card hsub
-      have hMcard : (matchedFinset M).card = 2 * M.card := matchedFinset_card_eq_two_mul hM.left
-      finset_card [matchedFinset M]
-    exact le_antisymm hle7 hge7
-  refine ⟨hreg, hconn, hbridges, hnu7, ?_⟩
+  have hnu7 := sylvesterThreeBridgeCubicGraph_maxMatchingSize
+  refine ⟨hreg, hconn, ⟨{s(0, 1), s(0, 6), s(0, 11)}, by decide,
+    sylvesterThreeBridgeCubicGraph_isBridge_iff hconn⟩, hnu7, ?_⟩
   rintro ⟨M, hM⟩
   have h2 := (isPerfEdgeMatching_iff_two_mul_card hM.left).mp hM
   rw [Fintype.card_fin] at h2

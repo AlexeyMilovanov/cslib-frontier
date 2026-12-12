@@ -160,6 +160,185 @@ private lemma cyclicShiftPerm_apply {n : ℕ} (hn : 3 ≤ n) (k i : Fin n) :
   simp only [Fin.val_add]
   rw [Nat.add_mod i.val, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
 
+/-- Break a cyclic bijection of `addSingleEdge G u v` at an index `k` whose step is not in `G` to
+obtain a spanning path in `G` from `u` to `v`. -/
+private lemma spanningPath_of_cycEquiv_addSingleEdge {V : Type u} [Fintype V]
+    {G : SimpleGraph V} {u v : V} (hcard : 3 ≤ Fintype.card V)
+    (f : Fin (Fintype.card V) ≃ V)
+    (hf : ∀ i : Fin (Fintype.card V),
+      (addSingleEdge G u v).Adj (f i)
+        (f ⟨(i.val + 1) % Fintype.card V, Nat.mod_lt _ (by omega)⟩))
+    {k : Fin (Fintype.card V)}
+    (hk : ¬ G.Adj (f k) (f ⟨(k.val + 1) % Fintype.card V, Nat.mod_lt _ (by omega)⟩)) :
+    ∃ g : Fin (Fintype.card V) ≃ V,
+      g ⟨0, by omega⟩ = u ∧ g ⟨Fintype.card V - 1, by omega⟩ = v ∧
+      ∀ i : Fin (Fintype.card V - 1), G.Adj (g ⟨i.val, by omega⟩) (g ⟨i.val + 1, by omega⟩) := by
+  let n := Fintype.card V
+  have hk_new := (hf k).resolve_left hk
+  have hother : ∀ j : Fin n, j ≠ k →
+      G.Adj (f j) (f ⟨(j.val + 1) % n, Nat.mod_lt _ (by omega)⟩) := by
+    intro j hjk
+    rcases hf j with h | ⟨_, hpair⟩
+    · exact h
+    · exfalso
+      have hno2 (h1 : j.val = (k.val + 1) % n) (h2 : (j.val + 1) % n = k.val) : False := by
+        have h20 : 2 + k.val ≡ 0 + k.val [MOD n] := by
+          rw [h1, Nat.mod_add_mod] at h2
+          rw [Nat.ModEq, Nat.zero_add, Nat.mod_eq_of_lt k.isLt,
+            show 2 + k.val = k.val + 1 + 1 by omega]
+          exact h2
+        have h2eq0 := (h20.add_right_cancel' k.val).eq_of_lt_of_lt (by omega) (by omega)
+        omega
+      rcases hk_new.right with ⟨hku, hkv⟩ | ⟨hkv, hku⟩ <;>
+        rcases hpair with ⟨hju, hjv⟩ | ⟨hjv, hju⟩
+      · exact hjk (f.injective (hju.trans hku.symm))
+      · exact hno2 (congrArg Fin.val (f.injective (hjv.trans hkv.symm)))
+          (congrArg Fin.val (f.injective (hju.trans hku.symm)))
+      · exact hno2 (congrArg Fin.val (f.injective (hju.trans hku.symm)))
+          (congrArg Fin.val (f.injective (hjv.trans hkv.symm)))
+      · exact hjk (f.injective (hjv.trans hkv.symm))
+  let rot : Equiv.Perm (Fin n) := cyclicShiftPerm hcard k
+  let g0 : Fin n ≃ V := rot.trans f
+  have hg0_step : ∀ i : Fin (n - 1), G.Adj (g0 ⟨i.val, by omega⟩) (g0 ⟨i.val + 1, by omega⟩) := by
+    intro i
+    have hne : rot ⟨i.val, by omega⟩ ≠ k := fun heq => by
+      have hv : (i.val + k.val + 1) % n = k.val := by
+        rw [← cyclicShiftPerm_apply hcard k ⟨i.val, by omega⟩]
+        exact congrArg Fin.val heq
+      have hmod : i.val + 1 + k.val ≡ 0 + k.val [MOD n] := by
+        rw [Nat.ModEq, Nat.zero_add, Nat.mod_eq_of_lt k.isLt, Nat.add_right_comm]
+        exact hv
+      have h0 := (hmod.add_right_cancel' k.val).eq_of_lt_of_lt (by omega) (by omega)
+      omega
+    have hnext : rot ⟨i.val + 1, by omega⟩ =
+        ⟨((rot ⟨i.val, by omega⟩).val + 1) % n, Nat.mod_lt _ (by omega)⟩ := by
+      apply Fin.ext
+      dsimp only
+      rw [cyclicShiftPerm_apply hcard, cyclicShiftPerm_apply hcard, Nat.mod_add_mod]
+      exact congrArg (· % n) (by dsimp only; omega)
+    change G.Adj (f (rot ⟨i.val, by omega⟩)) (f (rot ⟨i.val + 1, by omega⟩))
+    rw [hnext]
+    exact hother _ hne
+  have hg0_zero : g0 ⟨0, by omega⟩ = f ⟨(k.val + 1) % Fintype.card V, Nat.mod_lt _ (by omega)⟩ := by
+    change f (rot ⟨0, by omega⟩) = _
+    refine congrArg f (Fin.ext ?_)
+    rw [cyclicShiftPerm_apply hcard]
+    simp only [Nat.zero_add]
+  have hg0_last : g0 ⟨n - 1, by omega⟩ = f k := by
+    change f (rot ⟨n - 1, by omega⟩) = _
+    refine congrArg f (Fin.ext ?_)
+    rw [cyclicShiftPerm_apply hcard, show n - 1 + k.val + 1 = k.val + n by omega,
+      Nat.add_mod_right, Nat.mod_eq_of_lt k.isLt]
+  rcases hk_new.right with ⟨hku, hkv⟩ | ⟨hkv, hku⟩
+  · refine ⟨Fin.revPerm.trans g0, ?_, ?_, fun i => ?_⟩
+    · change g0 (Fin.rev ⟨0, by omega⟩) = u
+      rw [show Fin.rev (⟨0, by omega⟩ : Fin n) = ⟨n - 1, by omega⟩ from Fin.ext (by simp),
+        hg0_last, hku]
+    · change g0 (Fin.rev ⟨n - 1, by omega⟩) = v
+      rw [show Fin.rev (⟨n - 1, by omega⟩ : Fin n) = ⟨0, by omega⟩ from
+        Fin.ext (by simp only [Fin.val_rev]; omega), hg0_zero, hkv]
+    · change G.Adj (g0 (Fin.rev ⟨i.val, by omega⟩)) (g0 (Fin.rev ⟨i.val + 1, by omega⟩))
+      have hstep := hg0_step ⟨n - 2 - i.val, by omega⟩
+      have h1 : (⟨n - 2 - i.val, by omega⟩ : Fin n) = Fin.rev ⟨i.val + 1, by omega⟩ :=
+        Fin.ext (by simp only [Fin.val_rev]; omega)
+      have h2 : (⟨n - 2 - i.val + 1, by omega⟩ : Fin n) = Fin.rev ⟨i.val, by omega⟩ :=
+        Fin.ext (by simp only [Fin.val_rev]; omega)
+      rw [h1, h2] at hstep
+      exact hstep.symm
+  · exact ⟨g0, hg0_zero.trans hku, hg0_last.trans hkv, hg0_step⟩
+
+/-- **Ore's 2-opt path-closing lemma**: a spanning path `g` from `u` to `v` whose endpoints satisfy
+`Fintype.card V ≤ G.degree u + G.degree v` closes into a cyclic Hamiltonian bijection via a suffix
+reversal at a crossover index. -/
+private lemma exists_cycEquiv_of_spanningPath {V : Type u} [Fintype V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] (hcard : 3 ≤ Fintype.card V)
+    {u v : V} (hdeg : Fintype.card V ≤ G.degree u + G.degree v)
+    (g : Fin (Fintype.card V) ≃ V)
+    (hgu : g ⟨0, by omega⟩ = u) (hgv : g ⟨Fintype.card V - 1, by omega⟩ = v)
+    (hg_step : ∀ i : Fin (Fintype.card V - 1),
+      G.Adj (g ⟨i.val, by omega⟩) (g ⟨i.val + 1, by omega⟩)) :
+    ∃ f : Fin (Fintype.card V) ≃ V,
+      ∀ i : Fin (Fintype.card V),
+        G.Adj (f i) (f ⟨(i.val + 1) % Fintype.card V, Nat.mod_lt _ (by omega)⟩) := by
+  let n := Fintype.card V
+  let A : Finset (Fin (n - 1)) :=
+    Finset.univ.filter fun i => G.Adj u (g ⟨i.val + 1, by omega⟩)
+  let B : Finset (Fin (n - 1)) :=
+    Finset.univ.filter fun i => G.Adj v (g ⟨i.val, by omega⟩)
+  have hdeg_card (x : V) (idx₀ : Fin n) (φ : Fin (n - 1) → Fin n)
+      (hgx : g idx₀ = x) (hφ_inj : Function.Injective φ)
+      (hφ_surj : ∀ j : Fin n, j ≠ idx₀ → ∃ i : Fin (n - 1), φ i = j) :
+      (Finset.univ.filter fun i : Fin (n - 1) => G.Adj x (g (φ i))).card = G.degree x := by
+    rw [← SimpleGraph.card_neighborFinset_eq_degree]
+    refine Finset.card_bij (fun i _ => g (φ i))
+      (fun i hi => (G.mem_neighborFinset x _).mpr (Finset.mem_filter.mp hi).right)
+      (fun _ _ _ _ h => hφ_inj (g.injective h)) fun w hw => ?_
+    rw [SimpleGraph.mem_neighborFinset] at hw
+    have hwne : g.symm w ≠ idx₀ := fun h0 =>
+      G.loopless.irrefl x ((by rw [← g.apply_symm_apply w, h0, hgx] : w = x) ▸ hw)
+    obtain ⟨i, hi⟩ := hφ_surj (g.symm w) hwne
+    exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rwa [hi, g.apply_symm_apply]⟩,
+      by rw [hi, g.apply_symm_apply]⟩
+  have hAcard : A.card = G.degree u := by
+    refine hdeg_card u ⟨0, by omega⟩ (fun i => ⟨i.val + 1, by omega⟩) hgu ?_ ?_
+    · intro _ _ h
+      have hv := congrArg Fin.val h
+      dsimp only at hv
+      exact Fin.ext (by omega)
+    · intro j hj
+      have hpos : 0 < j.val := Nat.pos_of_ne_zero (fun h0 => hj (Fin.ext h0))
+      exact ⟨⟨j.val - 1, by omega⟩, Fin.ext (by dsimp only; omega)⟩
+  have hBcard : B.card = G.degree v := by
+    refine hdeg_card v ⟨n - 1, by omega⟩ (fun i => ⟨i.val, by omega⟩) hgv
+      (fun _ _ h => Fin.ext (by simpa only using congrArg Fin.val h)) fun j hj => ?_
+    have hne : j.val ≠ n - 1 := fun h => hj (Fin.ext h)
+    exact ⟨⟨j.val, by omega⟩, Fin.ext rfl⟩
+  have hinter : (A ∩ B).Nonempty := by finset_card [A, B]
+  obtain ⟨i, hi⟩ := hinter
+  rw [Finset.mem_inter, Finset.mem_filter, Finset.mem_filter] at hi
+  have hiA : G.Adj u (g ⟨i.val + 1, by omega⟩) := hi.left.right
+  have hiB : G.Adj v (g ⟨i.val, by omega⟩) := hi.right.right
+  let σFun : Fin n → Fin n := fun j =>
+    if j.val ≤ i.val then j else ⟨n - 1 - (j.val - (i.val + 1)), by omega⟩
+  have hσ_invol : Function.Involutive σFun := fun j => by
+    dsimp only [σFun]
+    split_ifs with h1 h2
+    · rfl
+    · dsimp only at h2
+      omega
+    · exact Fin.ext (by dsimp only; omega)
+  refine ⟨hσ_invol.toPerm.trans g, fun j => ?_⟩
+  simp only [Equiv.trans_apply, Function.Involutive.coe_toPerm, σFun]
+  have hjlt := j.isLt
+  have hilt := i.isLt
+  by_cases hlt : j.val < i.val
+  · have hmod : (j.val + 1) % Fintype.card V = j.val + 1 := Nat.mod_eq_of_lt (by omega)
+    simp only [hmod, show j.val ≤ i.val by omega, show j.val + 1 ≤ i.val by omega, ↓reduceIte]
+    exact hg_step ⟨j.val, by omega⟩
+  · by_cases heqi : j.val = i.val
+    · have hmod : (j.val + 1) % Fintype.card V = i.val + 1 := by
+        rw [heqi, Nat.mod_eq_of_lt (by omega)]
+      simp only [hmod, show j.val ≤ i.val by omega, show ¬ i.val + 1 ≤ i.val by omega, ↓reduceIte]
+      have hj_eq : j = ⟨i.val, by omega⟩ := Fin.ext heqi
+      rw [show (⟨n - 1 - (i.val + 1 - (i.val + 1)), by omega⟩ : Fin n) = ⟨n - 1, by omega⟩ from
+          Fin.ext (by dsimp only; omega), hgv, congrArg g hj_eq]
+      exact hiB.symm
+    · by_cases hlast : j.val = n - 1
+      · have hmod : (j.val + 1) % Fintype.card V = 0 := by
+          rw [show j.val + 1 = Fintype.card V by omega, Nat.mod_self]
+        simp only [hmod, show ¬ j.val ≤ i.val by omega, Nat.zero_le, ↓reduceIte]
+        rw [show (⟨n - 1 - (j.val - (i.val + 1)), by omega⟩ : Fin n) = ⟨i.val + 1, by omega⟩ from
+            Fin.ext (by dsimp only; omega), hgu]
+        exact hiA.symm
+      · have hmod : (j.val + 1) % Fintype.card V = j.val + 1 := Nat.mod_eq_of_lt (by omega)
+        simp only [hmod, show ¬ j.val ≤ i.val by omega, show ¬ j.val + 1 ≤ i.val by omega,
+          ↓reduceIte]
+        set t := n - 1 - (j.val + 1 - (i.val + 1))
+        have hstep := hg_step ⟨t, by omega⟩
+        rw [show (⟨t + 1, by omega⟩ : Fin n) = ⟨n - 1 - (j.val - (i.val + 1)), by omega⟩ from
+          Fin.ext (by dsimp only; omega)] at hstep
+        exact hstep.symm
+
 /-- **Ore–Bondy–Chvátal edge-addition invariance** (Ore 1960; Bondy–Chvátal 1976; exact locators not
 verified offline): for `3 ≤ Fintype.card V` and distinct `u, v` with
 `Fintype.card V ≤ G.degree u + G.degree v`, `G` is Hamiltonian iff `addSingleEdge G u v` is
@@ -168,262 +347,24 @@ theorem isHamiltonian_iff_addSingleEdge {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hcard : 3 ≤ Fintype.card V)
     {u v : V} (huv : u ≠ v) (hdeg : Fintype.card V ≤ G.degree u + G.degree v) :
     G.IsHamiltonian ↔ (addSingleEdge G u v).IsHamiltonian := by
+  have _ := huv
   refine ⟨SimpleGraph.IsHamiltonian.mono (le_addSingleEdge G u v), fun hH => ?_⟩
   by_cases hadjuv : G.Adj u v
-  · -- Degenerate case: `{u, v}` is already an edge of `G`.
-    have hEq : addSingleEdge G u v = G := by
+  · have hEq : addSingleEdge G u v = G := by
       ext x y
       simp only [addSingleEdge]
-      constructor
-      · rintro (h | ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩)
-        · exact h
-        · exact hadjuv
-        · exact hadjuv.symm
-      · exact Or.inl
+      exact ⟨fun h => h.elim id fun ⟨_, h⟩ => h.elim (fun ⟨hx, hy⟩ => hx ▸ hy ▸ hadjuv)
+        (fun ⟨hx, hy⟩ => hx ▸ hy ▸ hadjuv.symm), Or.inl⟩
     rwa [hEq] at hH
-  · set n := Fintype.card V with hn
-    rw [isHamiltonian_iff_exists_cycEquiv _ hcard] at hH ⊢
+  · rw [isHamiltonian_iff_exists_cycEquiv _ hcard] at hH ⊢
     obtain ⟨f, hf⟩ := hH
-    by_cases hall : ∀ i : Fin n, G.Adj (f i) (f ⟨(i.val + 1) % n, Nat.mod_lt _ (by omega)⟩)
+    by_cases hall : ∀ i : Fin (Fintype.card V),
+        G.Adj (f i) (f ⟨(i.val + 1) % Fintype.card V, Nat.mod_lt _ (by omega)⟩)
     · exact ⟨f, hall⟩
     push Not at hall
     obtain ⟨k, hk⟩ := hall
-    have hk_new := (hf k).resolve_left hk
-    -- Phase 1: break the cycle at `{u, v}` to obtain a spanning path in `G` from `u` to `v`.
-    have hg_ex : ∃ g : Fin n ≃ V, g ⟨0, by omega⟩ = u ∧ g ⟨n - 1, by omega⟩ = v ∧
-        ∀ i : Fin (n - 1), G.Adj (g ⟨i.val, by omega⟩) (g ⟨i.val + 1, by omega⟩) := by
-      have hother : ∀ j : Fin n, j ≠ k →
-          G.Adj (f j) (f ⟨(j.val + 1) % n, Nat.mod_lt _ (by omega)⟩) := by
-        intro j hjk
-        rcases hf j with h | ⟨_, hpair⟩
-        · exact h
-        · exfalso
-          have hno2 : j = ⟨(k.val + 1) % n, Nat.mod_lt _ (by omega)⟩ →
-              ⟨(j.val + 1) % n, Nat.mod_lt _ (by omega)⟩ = k → False := by
-            intro h1' h2'
-            have hv1 : j.val = (k.val + 1) % n := congrArg Fin.val h1'
-            have hv2 : (j.val + 1) % n = k.val := congrArg Fin.val h2'
-            have h20 : 2 + k.val ≡ 0 + k.val [MOD n] := by
-              rw [hv1, Nat.mod_add_mod] at hv2
-              rw [Nat.ModEq, Nat.zero_add, Nat.mod_eq_of_lt k.isLt]
-              have hsum : 2 + k.val = k.val + 1 + 1 := by omega
-              rw [hsum]
-              exact hv2
-            have h2eq0 : 2 = 0 :=
-              (h20.add_right_cancel' k.val).eq_of_lt_of_lt (by omega) (by omega)
-            omega
-          rcases hk_new.right with ⟨hku, hkv⟩ | ⟨hkv, hku⟩ <;>
-            rcases hpair with ⟨hju, hjv⟩ | ⟨hjv, hju⟩
-          · exact hjk (f.injective (hju.trans hku.symm))
-          · exact hno2 (f.injective (hjv.trans hkv.symm)) (f.injective (hju.trans hku.symm))
-          · exact hno2 (f.injective (hju.trans hku.symm)) (f.injective (hjv.trans hkv.symm))
-          · exact hjk (f.injective (hjv.trans hkv.symm))
-      let rot : Equiv.Perm (Fin n) := cyclicShiftPerm hcard k
-      let g0 : Fin n ≃ V := rot.trans f
-      have hg0_step : ∀ i : Fin (n - 1),
-          G.Adj (g0 ⟨i.val, by omega⟩) (g0 ⟨i.val + 1, by omega⟩) := by
-        intro i
-        have hne : rot ⟨i.val, by omega⟩ ≠ k := by
-          intro heq
-          have hv : (i.val + k.val + 1) % n = k.val := by
-            rw [← cyclicShiftPerm_apply hcard k ⟨i.val, by omega⟩]
-            exact congrArg Fin.val heq
-          have hmod : i.val + 1 + k.val ≡ 0 + k.val [MOD n] := by
-            rw [Nat.ModEq, Nat.zero_add, Nat.mod_eq_of_lt k.isLt, Nat.add_right_comm]
-            exact hv
-          have hi := i.isLt
-          have h0 : i.val + 1 = 0 :=
-            (hmod.add_right_cancel' k.val).eq_of_lt_of_lt (by omega) (by omega)
-          omega
-        have hnext : rot ⟨i.val + 1, by omega⟩ =
-            ⟨((rot ⟨i.val, by omega⟩).val + 1) % n, Nat.mod_lt _ (by omega)⟩ := by
-          apply Fin.ext
-          dsimp only
-          rw [cyclicShiftPerm_apply hcard, cyclicShiftPerm_apply hcard]
-          symm
-          rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-          congr 1
-          dsimp only
-          omega
-        change G.Adj (f (rot ⟨i.val, by omega⟩)) (f (rot ⟨i.val + 1, by omega⟩))
-        rw [hnext]
-        exact hother _ hne
-      have hg0_zero : g0 ⟨0, by omega⟩ = f ⟨(k.val + 1) % n, Nat.mod_lt _ (by omega)⟩ := by
-        change f (rot ⟨0, by omega⟩) = _
-        congr 1
-        apply Fin.ext
-        rw [cyclicShiftPerm_apply hcard]
-        simp only [Nat.zero_add]
-      have hg0_last : g0 ⟨n - 1, by omega⟩ = f k := by
-        change f (rot ⟨n - 1, by omega⟩) = _
-        congr 1
-        apply Fin.ext
-        rw [cyclicShiftPerm_apply hcard]
-        have hklt := k.isLt
-        have hsum : n - 1 + k.val + 1 = k.val + n := by omega
-        rw [hsum, Nat.add_mod_right, Nat.mod_eq_of_lt hklt]
-      rcases hk_new.right with ⟨hku, hkv⟩ | ⟨hkv, hku⟩
-      · refine ⟨Fin.revPerm.trans g0, ?_, ?_, fun i => ?_⟩
-        · change g0 (Fin.rev ⟨0, by omega⟩) = u
-          have h0 : Fin.rev (⟨0, by omega⟩ : Fin n) = ⟨n - 1, by omega⟩ := by
-            apply Fin.ext
-            rw [Fin.val_rev]
-          rw [h0, hg0_last, hku]
-        · change g0 (Fin.rev ⟨n - 1, by omega⟩) = v
-          have h0 : Fin.rev (⟨n - 1, by omega⟩ : Fin n) = ⟨0, by omega⟩ := by
-            apply Fin.ext
-            rw [Fin.val_rev]
-            dsimp only
-            omega
-          rw [h0, hg0_zero, hkv]
-        · change G.Adj (g0 (Fin.rev ⟨i.val, by omega⟩)) (g0 (Fin.rev ⟨i.val + 1, by omega⟩))
-          have hi := i.isLt
-          have hstep := hg0_step ⟨n - 2 - i.val, by omega⟩
-          have h1 : (⟨n - 2 - i.val, by omega⟩ : Fin n) = Fin.rev ⟨i.val + 1, by omega⟩ := by
-            apply Fin.ext
-            rw [Fin.val_rev]
-            dsimp only
-            omega
-          have h2 : (⟨n - 2 - i.val + 1, by omega⟩ : Fin n) = Fin.rev ⟨i.val, by omega⟩ := by
-            apply Fin.ext
-            rw [Fin.val_rev]
-            dsimp only
-            omega
-          rw [h1, h2] at hstep
-          exact hstep.symm
-      · exact ⟨g0, hg0_zero.trans hku, hg0_last.trans hkv, hg0_step⟩
-    obtain ⟨g, hgu, hgv, hg_step⟩ := hg_ex
-    -- Phase 2: apply pigeonhole to `G.degree u + G.degree v ≥ n` to find a crossover index `i`.
-    let A : Finset (Fin (n - 1)) :=
-      Finset.univ.filter fun i => G.Adj u (g ⟨i.val + 1, by omega⟩)
-    let B : Finset (Fin (n - 1)) :=
-      Finset.univ.filter fun i => G.Adj v (g ⟨i.val, by omega⟩)
-    have hdeg_card : ∀ (x : V) (idx₀ : Fin n) (φ : Fin (n - 1) → Fin n),
-        g idx₀ = x → Function.Injective φ →
-        (∀ j : Fin n, j ≠ idx₀ → ∃ i : Fin (n - 1), φ i = j) →
-        (Finset.univ.filter fun i : Fin (n - 1) => G.Adj x (g (φ i))).card = G.degree x := by
-      intro x idx₀ φ hgx hφ_inj hφ_surj
-      rw [← SimpleGraph.card_neighborFinset_eq_degree]
-      refine Finset.card_bij (fun i _ => g (φ i)) ?_ ?_ ?_
-      · intro i hi
-        exact (G.mem_neighborFinset x _).mpr (Finset.mem_filter.mp hi).right
-      · intro _ _ _ _ h
-        exact hφ_inj (g.injective h)
-      · intro w hw
-        rw [SimpleGraph.mem_neighborFinset] at hw
-        have hwne : g.symm w ≠ idx₀ := by
-          intro h0
-          have hwx : w = x := by rw [← g.apply_symm_apply w, h0, hgx]
-          exact G.loopless.irrefl x (hwx ▸ hw)
-        obtain ⟨i, hi⟩ := hφ_surj (g.symm w) hwne
-        refine ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, ?_⟩
-        · rw [hi, g.apply_symm_apply]
-          exact hw
-        · rw [hi, g.apply_symm_apply]
-    have hAcard : A.card = G.degree u := by
-      refine hdeg_card u ⟨0, by omega⟩ (fun i => ⟨i.val + 1, by omega⟩) hgu ?_ ?_
-      · intro a b h
-        have hval := congrArg Fin.val h
-        dsimp only at hval
-        exact Fin.ext (by omega)
-      · intro j hj
-        have hpos : 0 < j.val := Nat.pos_of_ne_zero (fun h0 => hj (Fin.ext h0))
-        have hjlt := j.isLt
-        refine ⟨⟨j.val - 1, by omega⟩, Fin.ext ?_⟩
-        dsimp only
-        omega
-    have hBcard : B.card = G.degree v := by
-      refine hdeg_card v ⟨n - 1, by omega⟩ (fun i => ⟨i.val, by omega⟩) hgv ?_ ?_
-      · intro _ _ h
-        exact Fin.ext (by simpa only using congrArg Fin.val h)
-      · intro j hj
-        have hjlt := j.isLt
-        have hne : j.val ≠ n - 1 := fun h => hj (Fin.ext h)
-        exact ⟨⟨j.val, by omega⟩, Fin.ext rfl⟩
-    have hinter : (A ∩ B).Nonempty := by
-      finset_card [A, B]
-    obtain ⟨i, hi⟩ := hinter
-    rw [Finset.mem_inter, Finset.mem_filter, Finset.mem_filter] at hi
-    have hiA : G.Adj u (g ⟨i.val + 1, by omega⟩) := hi.left.right
-    have hiB : G.Adj v (g ⟨i.val, by omega⟩) := hi.right.right
-    -- Phase 3: reverse the suffix `[i + 1, n - 1]` of `g` to close a Hamiltonian cycle in `G`.
-    let σFun : Fin n → Fin n := fun j =>
-      if hj : j.val ≤ i.val then j else ⟨n - 1 - (j.val - (i.val + 1)), by omega⟩
-    have hσ_invol : Function.Involutive σFun := by
-      intro j
-      dsimp only [σFun]
-      by_cases h1 : j.val ≤ i.val
-      · simp only [h1, ↓reduceDIte]
-      · have hjlt := j.isLt
-        have hilt := i.isLt
-        have h2 : ¬ (n - 1 - (j.val - (i.val + 1)) ≤ i.val) := by omega
-        simp only [h1, h2, ↓reduceDIte]
-        apply Fin.ext
-        dsimp only
-        omega
-    let σ : Equiv.Perm (Fin n) := hσ_invol.toPerm
-    refine ⟨σ.trans g, fun j => ?_⟩
-    simp only [Equiv.trans_apply, σ, Function.Involutive.coe_toPerm, σFun, ← hn]
-    have hjlt := j.isLt
-    have hilt := i.isLt
-    by_cases hlt : j.val < i.val
-    · have hmod : (j.val + 1) % n = j.val + 1 := Nat.mod_eq_of_lt (by omega)
-      have h1 : j.val ≤ i.val := by omega
-      have h2 : (j.val + 1) % n ≤ i.val := by omega
-      simp only [h1, h2, ↓reduceDIte]
-      have hj1 : (⟨(j.val + 1) % n, Nat.mod_lt _ (by omega)⟩ : Fin n) =
-          ⟨j.val + 1, by omega⟩ := Fin.ext hmod
-      rw [hj1]
-      exact hg_step ⟨j.val, by omega⟩
-    · by_cases heqi : j.val = i.val
-      · have hmod : (j.val + 1) % n = i.val + 1 := by
-          rw [heqi, Nat.mod_eq_of_lt (by omega)]
-        have h1 : j.val ≤ i.val := by omega
-        have h2 : ¬ ((j.val + 1) % n ≤ i.val) := by omega
-        simp only [h1, h2, ↓reduceDIte]
-        have hj0 : j = ⟨i.val, by omega⟩ := Fin.ext heqi
-        have hj1 : (⟨n - 1 - ((j.val + 1) % n - (i.val + 1)), by omega⟩ : Fin n) =
-            ⟨n - 1, by omega⟩ := by
-          apply Fin.ext
-          dsimp only
-          omega
-        have hlhs : g j = g ⟨i.val, by omega⟩ := congrArg g hj0
-        have hrhs : g ⟨n - 1 - ((j.val + 1) % n - (i.val + 1)), by omega⟩ = v := by
-          rw [hj1, hgv]
-        rw [hlhs, hrhs]
-        exact hiB.symm
-      · by_cases hlast : j.val = n - 1
-        · have hmod : (j.val + 1) % n = 0 := by
-            have hsum : j.val + 1 = n := by omega
-            rw [hsum, Nat.mod_self]
-          have h1 : ¬ (j.val ≤ i.val) := by omega
-          have h2 : (j.val + 1) % n ≤ i.val := by omega
-          simp only [h1, h2, ↓reduceDIte]
-          have hj0 : (⟨n - 1 - (j.val - (i.val + 1)), by omega⟩ : Fin n) =
-              ⟨i.val + 1, by omega⟩ := by
-            apply Fin.ext
-            dsimp only
-            omega
-          have hj1 : (⟨(j.val + 1) % n, Nat.mod_lt _ (by omega)⟩ : Fin n) =
-              ⟨0, by omega⟩ := Fin.ext hmod
-          rw [hj0, hj1, hgu]
-          exact hiA.symm
-        · have hmod : (j.val + 1) % n = j.val + 1 := Nat.mod_eq_of_lt (by omega)
-          have h1 : ¬ (j.val ≤ i.val) := by omega
-          have h2 : ¬ ((j.val + 1) % n ≤ i.val) := by omega
-          simp only [h1, h2, ↓reduceDIte]
-          set t := n - 1 - ((j.val + 1) % n - (i.val + 1)) with ht
-          have htlt : t < n - 1 := by omega
-          have hstep := hg_step ⟨t, htlt⟩
-          have hidx1 : (⟨t, by omega⟩ : Fin n) =
-              ⟨n - 1 - ((j.val + 1) % n - (i.val + 1)), by omega⟩ := Fin.ext rfl
-          have hidx2 : (⟨t + 1, by omega⟩ : Fin n) =
-              ⟨n - 1 - (j.val - (i.val + 1)), by omega⟩ := by
-            apply Fin.ext
-            dsimp only
-            omega
-          rw [hidx1, hidx2] at hstep
-          exact hstep.symm
+    obtain ⟨g, hgu, hgv, hg_step⟩ := spanningPath_of_cycEquiv_addSingleEdge hcard f hf hk
+    exact exists_cycEquiv_of_spanningPath hcard hdeg g hgu hgv hg_step
 
 /-! ### Bondy–Chvátal closure, Ore's theorem, and Dirac's theorem -/
 

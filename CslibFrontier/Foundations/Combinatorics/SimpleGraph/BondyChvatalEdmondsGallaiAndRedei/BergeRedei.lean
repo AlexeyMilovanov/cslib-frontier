@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fintype.Perm
 
 import CslibFrontier.Foundations.Data.Finset.Involution
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Lemma
@@ -118,6 +117,9 @@ private def bergeBlockSwap (n a b : ℕ) (hab : a + b ≤ n) : Equiv.Perm (Fin n
   left_inv := bergeBlockSwapFun_invol n a b hab
   right_inv := bergeBlockSwapFun_invol n b a (by omega)
 
+private lemma bergeBlockSwap_apply (n a b : ℕ) (hab : a + b ≤ n) (j : Fin n) :
+    bergeBlockSwap n a b hab j = bergeBlockSwapFun n a b hab j := rfl
+
 private def bergeFirstBreak (n : ℕ) (S : Finset (Fin (n - 1))) : ℕ :=
   if h : (Finset.univ \ S).Nonempty then ((Finset.univ \ S).min' h).val else n - 1
 
@@ -142,51 +144,44 @@ private def bergePhi (n : ℕ) (x : Finset (Fin (n - 1)) × Equiv.Perm (Fin n)) 
     (S', (bergeBlockSwap n a b (by omega)).trans x.snd)
   else x
 
-/-- **Berge's digraph-complement parity theorem** (Berge 1973; exact locators not verified
-offline): the number of directed Hamiltonian paths of `D` has the same parity as that of its
-complement `fun u v => u ≠ v ∧ ¬ D u v`. -/
-theorem digraph_hamPath_card_mod_two_eq_compl {n : ℕ}
+/-- Proper-subset expansion of `IsDigraphHamPath D` over `ZMod 2` in terms of the complement
+digraph `E u v := u ≠ v ∧ ¬ D u v`. -/
+private lemma hamPath_zmod2_expansion {n : ℕ}
     (D : Fin n → Fin n → Prop) [DecidableRel D] :
-    (Finset.univ.filter (IsDigraphHamPath D)).card % 2 =
-      (Finset.univ.filter (IsDigraphHamPath (fun u v => u ≠ v ∧ ¬ D u v))).card % 2 := by
-  let E : Fin n → Fin n → Prop := fun u v => u ≠ v ∧ ¬ D u v
-  suffices hZ : ((Finset.univ.filter (IsDigraphHamPath D)).card : ZMod 2) =
-      ((Finset.univ.filter (IsDigraphHamPath E)).card : ZMod 2) by
-    have hv := congrArg ZMod.val hZ
-    simpa only [ZMod.val_natCast] using hv
-  -- Phase 1: expand `1_Ham(D)` over `ZMod 2` into `1_Ham(E)` plus proper-subset pairs `Ω`.
-  have hD_ind : ∀ p : Equiv.Perm (Fin n),
+    let E : Fin n → Fin n → Prop := fun u v => u ≠ v ∧ ¬ D u v
+    ((Finset.univ.filter (IsDigraphHamPath D)).card : ZMod 2) =
+      ((Finset.univ.filter (IsDigraphHamPath E)).card : ZMod 2) +
+        ((Finset.univ.filter fun x : Finset (Fin (n - 1)) × Equiv.Perm (Fin n) =>
+          x.fst ≠ Finset.univ ∧
+            ∀ i ∈ x.fst, E (x.snd ⟨i.val, by omega⟩) (x.snd ⟨i.val + 1, by omega⟩)).card :
+          ZMod 2) := by
+  intro E
+  have hD_ind (p : Equiv.Perm (Fin n)) :
       (if IsDigraphHamPath D p then (1 : ZMod 2) else 0) =
         ∏ i : Fin (n - 1),
           (1 + if E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) then (1 : ZMod 2) else 0) := by
-    intro p
     have hstep : ∀ i : Fin (n - 1),
         (1 + if E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) then (1 : ZMod 2) else 0) =
           if D (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) then (1 : ZMod 2) else 0 := by
       intro i
-      have hne : p ⟨i.val, by omega⟩ ≠ p ⟨i.val + 1, by omega⟩ := by
-        intro h
+      have hne : p ⟨i.val, by omega⟩ ≠ p ⟨i.val + 1, by omega⟩ := fun h => by
         have hv := congrArg Fin.val (p.injective h)
         dsimp only at hv
         omega
       by_cases hD : D (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩)
-      · have hnotE : ¬ E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) := fun h => h.right hD
-        simp only [hD, hnotE, ite_true, ite_false, add_zero]
+      · simp [E, hD]
       · have hE : E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) := ⟨hne, hD⟩
-        simp only [hD, hE, ite_true, ite_false]
+        simp only [hD, hE, ↓reduceIte]
         decide
     simp only [hstep]
     by_cases hP : IsDigraphHamPath D p
     · simp only [hP, ↓reduceIte]
-      symm
-      refine Finset.prod_eq_one fun i _ => ?_
-      simp only [hP i, ↓reduceIte]
+      exact (Finset.prod_eq_one fun i _ => by simp only [hP i, ↓reduceIte]).symm
     · simp only [hP, ↓reduceIte]
       unfold IsDigraphHamPath at hP
       push Not at hP
       obtain ⟨i, hi⟩ := hP
-      symm
-      exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp only [hi, ↓reduceIte])
+      exact (Finset.prod_eq_zero (Finset.mem_univ i) (by simp only [hi, ↓reduceIte])).symm
   have hprod_S : ∀ (p : Equiv.Perm (Fin n)) (S : Finset (Fin (n - 1))),
       (∏ i ∈ S, if E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) then (1 : ZMod 2) else 0) =
         if ∀ i ∈ S, E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) then (1 : ZMod 2) else 0 := by
@@ -200,378 +195,252 @@ theorem digraph_hamPath_card_mod_two_eq_compl {n : ℕ}
     Finset.univ.filter fun x =>
       x.fst ≠ Finset.univ ∧
         ∀ i ∈ x.fst, E (x.snd ⟨i.val, by omega⟩) (x.snd ⟨i.val + 1, by omega⟩)
-  have hsum_eq : ((Finset.univ.filter (IsDigraphHamPath D)).card : ZMod 2) =
-      ((Finset.univ.filter (IsDigraphHamPath E)).card : ZMod 2) + (Ω.card : ZMod 2) := by
-    have h1 : ((Finset.univ.filter (IsDigraphHamPath D)).card : ZMod 2) =
-        ∑ p : Equiv.Perm (Fin n), if IsDigraphHamPath D p then (1 : ZMod 2) else 0 := by
-      rw [Finset.sum_boole]
-    rw [h1]
-    simp_rw [hD_ind, Finset.prod_one_add, hprod_S]
-    rw [Finset.sum_comm]
-    have hpow : (Finset.univ : Finset (Fin (n - 1))).powerset = Finset.univ := by
-      ext S
-      simp only [Finset.mem_powerset, Finset.subset_univ, Finset.mem_univ]
-    rw [hpow]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (Finset.univ : Finset (Fin (n - 1))))]
-    congr 1
-    · rw [Finset.sum_boole]
-      have hEq : (Finset.univ.filter fun p : Equiv.Perm (Fin n) =>
-          ∀ i ∈ (Finset.univ : Finset (Fin (n - 1))),
-            E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩)) =
-          Finset.univ.filter (IsDigraphHamPath E) := by
-        ext p
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, true_imp_iff, IsDigraphHamPath]
-      rw [hEq]
-    · have hcardΩ : (Ω.card : ZMod 2) = ∑ x ∈ Ω, (1 : ZMod 2) := by
-        rw [Finset.sum_const, nsmul_eq_mul, mul_one]
-      rw [hcardΩ]
-      have hΩ_eq : Ω = ((Finset.univ.erase (Finset.univ : Finset (Fin (n - 1)))).biUnion fun S =>
+  rw [← Finset.sum_boole]
+  simp_rw [hD_ind, Finset.prod_one_add, hprod_S]
+  rw [Finset.sum_comm, show (Finset.univ : Finset (Fin (n - 1))).powerset = Finset.univ by
+      ext S; simp,
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ (Finset.univ : Finset (Fin (n - 1))))]
+  congr 1
+  · rw [Finset.sum_boole]
+    congr 2
+    ext p
+    simp [IsDigraphHamPath]
+  · have hΩcard : (Ω.card : ZMod 2) = ∑ _x ∈ Ω, (1 : ZMod 2) := by simp
+    rw [hΩcard, show Ω =
+        (Finset.univ.erase (Finset.univ : Finset (Fin (n - 1)))).biUnion fun S =>
           (Finset.univ.filter fun p : Equiv.Perm (Fin n) =>
-            ∀ i ∈ S, E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩)).image fun p => (S, p)) := by
-        ext ⟨S, p⟩
-        simp [Ω]
-      rw [hΩ_eq, Finset.sum_biUnion]
-      · refine Finset.sum_congr rfl fun S _ => ?_
-        rw [Finset.sum_image, Finset.sum_boole, Finset.sum_const, nsmul_eq_mul, mul_one]
-        intro p₁ _ p₂ _ h
-        exact (Prod.mk.inj h).right
-      · intro S₁ _ S₂ _ hne
-        change Disjoint _ _
-        rw [Finset.disjoint_left]
-        intro x hx1 hx2
-        rw [Finset.mem_image] at hx1 hx2
-        obtain ⟨p₁, _, rfl⟩ := hx1
-        obtain ⟨p₂, _, heq⟩ := hx2
-        exact hne (Prod.mk.inj heq).left.symm
-  rw [hsum_eq]
-  suffices hΩeven : Even Ω.card by
-    obtain ⟨k, hk⟩ := hΩeven
-    have hk2 : (Ω.card : ZMod 2) = 0 := by
-      rw [hk, Nat.cast_add]
-      have hdouble : ∀ x : ZMod 2, x + x = 0 := by decide
-      exact hdouble _
-    rw [hk2, add_zero]
-  by_cases hn2 : n < 2
-  · have hΩempty : Ω = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      intro ⟨S, p⟩ hx
-      rw [Finset.mem_filter] at hx
-      apply hx.right.left
-      ext i
-      have := i.isLt
+            ∀ i ∈ S, E (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩)).image fun p => (S, p) by
+        ext ⟨S, p⟩; simp [Ω],
+      Finset.sum_biUnion]
+    · refine Finset.sum_congr rfl fun S _ => ?_
+      rw [Finset.sum_image (fun _ _ _ _ h => (Prod.mk.inj h).right), Finset.sum_boole,
+        Finset.sum_const, nsmul_eq_mul, mul_one]
+    · intro S₁ _ S₂ _ hne
+      change Disjoint _ _
+      rw [Finset.disjoint_left]
+      rintro _ hx1 hx2
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hx1
+      obtain ⟨_, _, heq⟩ := Finset.mem_image.mp hx2
+      exact hne (Prod.mk.inj heq).left.symm
+
+/-- Specification of the first two missing indices (`bergeFirstBreak`, `bergeSecondBreak`) of a
+proper subset `S ⊂ Fin (n - 1)`. -/
+private lemma bergeBreaks_spec {n : ℕ} {S : Finset (Fin (n - 1))} (hSne : S ≠ Finset.univ) :
+    bergeFirstBreak n S < bergeSecondBreak n S ∧ bergeSecondBreak n S ≤ n - 1 ∧
+    (∀ i : Fin (n - 1), i.val < bergeFirstBreak n S → i ∈ S) ∧
+    (∀ h : bergeFirstBreak n S < n - 1, (⟨bergeFirstBreak n S, h⟩ : Fin (n - 1)) ∉ S) ∧
+    (∀ i : Fin (n - 1), bergeFirstBreak n S < i.val → i.val < bergeSecondBreak n S → i ∈ S) ∧
+    (∀ h : bergeSecondBreak n S < n - 1, (⟨bergeSecondBreak n S, h⟩ : Fin (n - 1)) ∉ S) := by
+  have hne : (Finset.univ \ S).Nonempty := by
+    by_contra hempty
+    rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hempty
+    exact hSne (Finset.eq_univ_iff_forall.mpr fun i => hempty (Finset.mem_univ i))
+  let r0 := (Finset.univ \ S).min' hne
+  have hr_eq : bergeFirstBreak n S = r0.val := by
+    simp only [bergeFirstBreak, hne, ↓reduceDIte, r0]
+  have hr0_notS : r0 ∉ S := (Finset.mem_sdiff.mp (Finset.min'_mem _ hne)).right
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [bergeSecondBreak, hne, ↓reduceDIte, hr_eq]
+    split_ifs with h2
+    · have hmem := Finset.mem_erase.mp (Finset.min'_mem _ h2)
+      have hle : r0.val ≤ (((Finset.univ \ S).erase r0).min' h2).val :=
+        Finset.min'_le _ _ hmem.right
+      have hne' : (((Finset.univ \ S).erase r0).min' h2).val ≠ r0.val :=
+        fun heq => hmem.left (Fin.ext heq)
+      exact lt_of_le_of_ne hle hne'.symm
+    · exact r0.isLt
+  · simp only [bergeSecondBreak, hne, ↓reduceDIte]
+    split_ifs with h2
+    · exact le_of_lt (((Finset.univ \ S).erase r0).min' h2).isLt
+    · exact le_rfl
+  · intro i hi
+    rw [hr_eq] at hi
+    by_contra hiS
+    have hle : r0.val ≤ i.val := Finset.min'_le _ i (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hiS⟩)
+    omega
+  · intro h
+    rw [show (⟨bergeFirstBreak n S, h⟩ : Fin (n - 1)) = r0 from Fin.ext hr_eq]
+    exact hr0_notS
+  · intro i hi1 hi2
+    rw [hr_eq] at hi1
+    simp only [bergeSecondBreak, hne, ↓reduceDIte] at hi2
+    by_contra hiS
+    have hi_er : i ∈ (Finset.univ \ S).erase r0 :=
+      Finset.mem_erase.mpr ⟨fun h => by rw [h] at hi1; omega,
+        Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hiS⟩⟩
+    have h2 : ((Finset.univ \ S).erase r0).Nonempty := ⟨i, hi_er⟩
+    have hi2' : i.val < (((Finset.univ \ S).erase r0).min' h2).val := by
+      simpa only [r0, h2, ↓reduceDIte] using hi2
+    have hle : (((Finset.univ \ S).erase r0).min' h2).val ≤ i.val := Finset.min'_le _ i hi_er
+    omega
+  · intro h
+    simp only [bergeSecondBreak, hne, ↓reduceDIte] at h ⊢
+    split_ifs with h2
+    · have hmem := Finset.mem_erase.mp (Finset.min'_mem _ h2)
+      exact (Finset.mem_sdiff.mp hmem.right).right
+    · simp only [h2, ↓reduceDIte] at h
       omega
+
+/-- Uniqueness characterization of `(bergeFirstBreak n S, bergeSecondBreak n S)`. -/
+private lemma bergeBreaks_eq_of {n : ℕ} {S : Finset (Fin (n - 1))} {r s : ℕ}
+    (hrs : r < s) (hsn : s ≤ n - 1)
+    (h1 : ∀ i : Fin (n - 1), i.val < r → i ∈ S)
+    (h2 : (⟨r, by omega⟩ : Fin (n - 1)) ∉ S)
+    (h3 : ∀ i : Fin (n - 1), r < i.val → i.val < s → i ∈ S)
+    (h4 : ∀ h : s < n - 1, (⟨s, h⟩ : Fin (n - 1)) ∉ S) :
+    S ≠ Finset.univ ∧ bergeFirstBreak n S = r ∧ bergeSecondBreak n S = s := by
+  have hSne : S ≠ Finset.univ := fun heq => h2 (heq ▸ Finset.mem_univ _)
+  obtain ⟨hrs', hsn', h1', h2', h3', h4'⟩ := bergeBreaks_spec hSne
+  have hr : bergeFirstBreak n S = r := by
+    by_contra hne
+    rcases lt_or_gt_of_ne hne with hlt | hgt
+    · exact h2' (by omega) (h1 ⟨bergeFirstBreak n S, by omega⟩ hlt)
+    · exact h2 (h1' ⟨r, by omega⟩ hgt)
+  have hs : bergeSecondBreak n S = s := by
+    by_contra hne
+    rcases lt_or_gt_of_ne hne with hlt | hgt
+    · exact h4' (by omega) (h3 ⟨bergeSecondBreak n S, by omega⟩ (by dsimp only; omega) hlt)
+    · exact h4 (by omega) (h3' ⟨s, by omega⟩ (by dsimp only; omega) hgt)
+  exact ⟨hSne, hr, hs⟩
+
+/-- `bergePhi n` is a fixed-point-free involution on the proper-subset configuration finset `Ω`,
+establishing `Even Ω.card`. -/
+private lemma even_card_bergeOmega {n : ℕ} (E : Fin n → Fin n → Prop) [DecidableRel E] :
+    Even (Finset.univ.filter fun x : Finset (Fin (n - 1)) × Equiv.Perm (Fin n) =>
+      x.fst ≠ Finset.univ ∧
+        ∀ i ∈ x.fst, E (x.snd ⟨i.val, by omega⟩) (x.snd ⟨i.val + 1, by omega⟩)).card := by
+  let Ω : Finset (Finset (Fin (n - 1)) × Equiv.Perm (Fin n)) :=
+    Finset.univ.filter fun x =>
+      x.fst ≠ Finset.univ ∧
+        ∀ i ∈ x.fst, E (x.snd ⟨i.val, by omega⟩) (x.snd ⟨i.val + 1, by omega⟩)
+  change Even Ω.card
+  by_cases hn2 : n < 2
+  · have hΩempty : Ω = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun ⟨S, p⟩ hx =>
+      (Finset.mem_filter.mp hx).right.left (Finset.eq_univ_iff_forall.mpr fun i => by
+        have := i.isLt; omega)
     rw [hΩempty, Finset.card_empty]
     exact ⟨0, rfl⟩
-  -- Phase 2: analyze the first two breaks `r < s` of a proper subset `S` and verify `bergePhi`.
-  have hbreaks : ∀ S : Finset (Fin (n - 1)), S ≠ Finset.univ →
-      (Finset.univ \ S).Nonempty ∧
-      bergeFirstBreak n S < bergeSecondBreak n S ∧ bergeSecondBreak n S ≤ n - 1 ∧
-      (∀ i : Fin (n - 1), i.val < bergeFirstBreak n S → i ∈ S) ∧
-      (∀ h : bergeFirstBreak n S < n - 1, (⟨bergeFirstBreak n S, h⟩ : Fin (n - 1)) ∉ S) ∧
-      (∀ i : Fin (n - 1), bergeFirstBreak n S < i.val → i.val < bergeSecondBreak n S → i ∈ S) ∧
-      (∀ h : bergeSecondBreak n S < n - 1, (⟨bergeSecondBreak n S, h⟩ : Fin (n - 1)) ∉ S) := by
-    intro S hSne
-    have hne : (Finset.univ \ S).Nonempty := by
-      by_contra hempty
-      rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hempty
-      exact hSne (Finset.eq_univ_iff_forall.mpr fun i => hempty (Finset.mem_univ i))
-    set r0 := (Finset.univ \ S).min' hne with hr0_def
-    have hr_eq : bergeFirstBreak n S = r0.val := by
-      simp only [bergeFirstBreak, hne, ↓reduceDIte, hr0_def]
-    have hr0_notS : r0 ∉ S := (Finset.mem_sdiff.mp (Finset.min'_mem _ hne)).right
-    have hr0_min : ∀ i : Fin (n - 1), i.val < r0.val → i ∈ S := by
-      intro i hi
-      by_contra hiS
-      have hle := Finset.min'_le _ i (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hiS⟩)
-      have hval : r0.val ≤ i.val := hle
-      omega
-    refine ⟨hne, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [bergeSecondBreak, hne, ↓reduceDIte, hr_eq]
-      split_ifs with h2
-      · have hmem := Finset.min'_mem _ h2
-        rw [Finset.mem_erase] at hmem
-        have hle : r0 ≤ ((Finset.univ \ S).erase r0).min' h2 :=
-          Finset.min'_le _ _ hmem.right
-        have hne' : ((Finset.univ \ S).erase r0).min' h2 ≠ r0 := hmem.left
-        have hval_le : r0.val ≤ (((Finset.univ \ S).erase r0).min' h2).val := hle
-        have hval_ne : (((Finset.univ \ S).erase r0).min' h2).val ≠ r0.val :=
-          fun heq => hne' (Fin.ext heq)
-        change r0.val < (((Finset.univ \ S).erase r0).min' h2).val
-        omega
-      · exact r0.isLt
-    · simp only [bergeSecondBreak, hne, ↓reduceDIte]
-      split_ifs with h2
-      · exact le_of_lt (((Finset.univ \ S).erase r0).min' h2).isLt
-      · exact le_rfl
-    · intro i hi
-      rw [hr_eq] at hi
-      exact hr0_min i hi
-    · intro h
-      have hreq : (⟨bergeFirstBreak n S, h⟩ : Fin (n - 1)) = r0 := Fin.ext hr_eq
-      rw [hreq]
-      exact hr0_notS
-    · intro i hi1 hi2
-      rw [hr_eq] at hi1
-      simp only [bergeSecondBreak, hne, ↓reduceDIte] at hi2
-      by_contra hiS
-      have hne_ir : i ≠ r0 := by
-        intro h
-        rw [h] at hi1
-        omega
-      have hi_er : i ∈ (Finset.univ \ S).erase r0 :=
-        Finset.mem_erase.mpr ⟨hne_ir, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hiS⟩⟩
-      have h2 : ((Finset.univ \ S).erase r0).Nonempty := ⟨i, hi_er⟩
-      have hi2' : i.val < (((Finset.univ \ S).erase r0).min' h2).val := by
-        simpa only [← hr0_def, h2, ↓reduceDIte] using hi2
-      have hle : (((Finset.univ \ S).erase r0).min' h2).val ≤ i.val := Finset.min'_le _ i hi_er
-      omega
-    · intro h
-      simp only [bergeSecondBreak, hne, ↓reduceDIte] at h ⊢
-      split_ifs at h with h2
-      · have hmem := Finset.mem_erase.mp (Finset.min'_mem _ h2)
-        have hnotS := (Finset.mem_sdiff.mp hmem.right).right
-        have heq : (⟨if h2 : ((Finset.univ \ S).erase r0).Nonempty then
-            (((Finset.univ \ S).erase r0).min' h2).val else n - 1, by
-            split_ifs with h2'
-            · exact (((Finset.univ \ S).erase r0).min' h2').isLt
-            · omega⟩ : Fin (n - 1)) =
-            ((Finset.univ \ S).erase r0).min' h2 := by
-          apply Fin.ext
-          dsimp only
-          split_ifs with h2'
-          · rfl
-          · exact False.elim (h2' h2)
-        rw [heq]
-        exact hnotS
-      · omega
-  have hS'_breaks : ∀ S : Finset (Fin (n - 1)), S ≠ Finset.univ →
+  have hS'_breaks (S : Finset (Fin (n - 1))) (hSne : S ≠ Finset.univ) :
       let r := bergeFirstBreak n S
       let s := bergeSecondBreak n S
       let b := s - r
       let S' : Finset (Fin (n - 1)) :=
         Finset.univ.filter fun i : Fin (n - 1) => i.val ≠ b - 1 ∧ (i.val < s ∨ i ∈ S)
       S' ≠ Finset.univ ∧ bergeFirstBreak n S' = b - 1 ∧ bergeSecondBreak n S' = s := by
-    intro S hSne
-    obtain ⟨hne, hrs, hsn, hlt_r, hr_not, hbtwn, hs_not⟩ := hbreaks S hSne
-    dsimp only
-    set r := bergeFirstBreak n S
-    set s := bergeSecondBreak n S
-    set b := s - r
-    let S' : Finset (Fin (n - 1)) :=
-      Finset.univ.filter fun i : Fin (n - 1) => i.val ≠ b - 1 ∧ (i.val < s ∨ i ∈ S)
-    have hb1_lt : b - 1 < n - 1 := by omega
-    have hb1_notS' : (⟨b - 1, hb1_lt⟩ : Fin (n - 1)) ∉ S' := by
-      intro hmem
-      rw [Finset.mem_filter] at hmem
-      exact hmem.right.left rfl
-    have hS'ne : S' ≠ Finset.univ := fun heq => hb1_notS' (heq ▸ Finset.mem_univ _)
-    have hne' : (Finset.univ \ S').Nonempty :=
-      ⟨⟨b - 1, hb1_lt⟩, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hb1_notS'⟩⟩
-    have hr' : bergeFirstBreak n S' = b - 1 := by
-      simp only [bergeFirstBreak, hne', ↓reduceDIte]
-      have hle : ((Finset.univ \ S').min' hne').val ≤ b - 1 :=
-        Finset.min'_le (Finset.univ \ S') ⟨b - 1, hb1_lt⟩
-          (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hb1_notS'⟩)
-      have hge : b - 1 ≤ ((Finset.univ \ S').min' hne').val := by
-        by_contra hlt
-        have hmem := Finset.min'_mem _ hne'
-        rw [Finset.mem_sdiff] at hmem
-        exact hmem.right (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, Or.inl (by omega)⟩)
-      omega
-    have hs' : bergeSecondBreak n S' = s := by
-      simp only [bergeSecondBreak, hne', ↓reduceDIte]
-      have hmin_eq : (Finset.univ \ S').min' hne' = ⟨b - 1, hb1_lt⟩ := by
-        apply Fin.ext
-        dsimp only
-        rw [← hr']
-        simp only [bergeFirstBreak, hne', ↓reduceDIte]
-      by_cases hslt : s < n - 1
-      · have hs_notS' : (⟨s, hslt⟩ : Fin (n - 1)) ∉ S' := by
-          intro hmem
-          rw [Finset.mem_filter] at hmem
-          rcases hmem.right.right with hlt' | hS'
-          · dsimp only at hlt'
-            omega
-          · exact hs_not hslt hS'
-        have hs_in : (⟨s, hslt⟩ : Fin (n - 1)) ∈ (Finset.univ \ S').erase
-            ((Finset.univ \ S').min' hne') := by
-          rw [Finset.mem_erase, hmin_eq]
-          refine ⟨?_, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hs_notS'⟩⟩
-          intro h
-          have hv := congrArg Fin.val h
-          dsimp only at hv
-          omega
-        have h2 : ((Finset.univ \ S').erase ((Finset.univ \ S').min' hne')).Nonempty :=
-          ⟨⟨s, hslt⟩, hs_in⟩
-        simp only [h2, ↓reduceDIte]
-        have hle : (((Finset.univ \ S').erase ((Finset.univ \ S').min' hne')).min' h2).val ≤ s :=
-          Finset.min'_le ((Finset.univ \ S').erase ((Finset.univ \ S').min' hne')) ⟨s, hslt⟩ hs_in
-        have hge : s ≤ (((Finset.univ \ S').erase ((Finset.univ \ S').min' hne')).min' h2).val := by
-          by_contra hlt
-          have hmem := Finset.min'_mem _ h2
-          rw [Finset.mem_erase, Finset.mem_sdiff] at hmem
-          have hne_b : (((Finset.univ \ S').erase ((Finset.univ \ S').min' hne')).min' h2).val ≠
-              b - 1 := fun heq =>
-            hmem.left (Fin.ext (heq.trans (congrArg Fin.val hmin_eq).symm))
-          exact hmem.right.right (Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, hne_b, Or.inl (by omega)⟩)
-        omega
-      · have hs_eq : s = n - 1 := by omega
-        have hnot2 : ¬ ((Finset.univ \ S').erase ((Finset.univ \ S').min' hne')).Nonempty := by
-          rintro ⟨i, hi⟩
-          rw [Finset.mem_erase, hmin_eq, Finset.mem_sdiff] at hi
-          have hne_b : i.val ≠ b - 1 := fun heq => hi.left (Fin.ext heq)
-          have hilt := i.isLt
-          exact hi.right.right (Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, hne_b, Or.inl (by omega)⟩)
-        simp only [hnot2, ↓reduceDIte]
-        exact hs_eq.symm
-    exact ⟨hS'ne, hr', hs'⟩
-  have hphi_eq : ∀ S : Finset (Fin (n - 1)), ∀ p : Equiv.Perm (Fin n), S ≠ Finset.univ →
-      let r := bergeFirstBreak n S
-      let s := bergeSecondBreak n S
-      let a := r + 1
-      let b := s - r
-      let S' : Finset (Fin (n - 1)) :=
-        Finset.univ.filter fun i : Fin (n - 1) => i.val ≠ b - 1 ∧ (i.val < s ∨ i ∈ S)
-      ∀ hab : a + b ≤ n, bergePhi n (S, p) = (S', (bergeBlockSwap n a b hab).trans p) := by
-    intro S p hSne
-    obtain ⟨_, hrs, hsn, _, _, _, _⟩ := hbreaks S hSne
-    dsimp only
-    intro hab
-    unfold bergePhi
-    dsimp only
-    split_ifs with hcond'
-    · rfl
-    · exact False.elim (hcond' ⟨hrs, hsn⟩)
-  -- Phase 3: show `bergePhi n` is a fixed-point-free involution on `Ω`.
+    obtain ⟨hrs, hsn, _, _, _, hs_not⟩ := bergeBreaks_spec hSne
+    refine bergeBreaks_eq_of (by omega) hsn
+      (fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, Or.inl (by omega)⟩)
+      (fun hm => (Finset.mem_filter.mp hm).right.left rfl)
+      (fun i hi1 hi2 => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, Or.inl hi2⟩)
+      (fun h hm => (Finset.mem_filter.mp hm).right.right.elim (by dsimp only; omega) (hs_not h))
+  have hphi_eq (S : Finset (Fin (n - 1))) (p : Equiv.Perm (Fin n)) (hSne : S ≠ Finset.univ)
+      (r s a b : ℕ) (hr : bergeFirstBreak n S = r) (hs : bergeSecondBreak n S = s)
+      (ha : a = r + 1) (hb : b = s - r) (hab : a + b ≤ n) :
+      bergePhi n (S, p) =
+        (Finset.univ.filter (fun i : Fin (n - 1) => i.val ≠ b - 1 ∧ (i.val < s ∨ i ∈ S)),
+          (bergeBlockSwap n a b hab).trans p) := by
+    subst hr hs ha hb
+    obtain ⟨hrs, hsn, _, _, _, _⟩ := bergeBreaks_spec hSne
+    simp only [bergePhi, hrs, hsn, and_self, ↓reduceDIte]
   refine Finset.even_card_of_involution (bergePhi n) ?_ ?_ ?_
-  · intro ⟨S, p⟩ hx
-    rw [Finset.mem_filter] at hx
-    obtain ⟨hSne, hpE⟩ := hx.right
-    obtain ⟨_, hrs, hsn, hlt_r, _, hbtwn, hs_not⟩ := hbreaks S hSne
-    set r := bergeFirstBreak n S with hr_def
-    set s := bergeSecondBreak n S with hs_def
-    set a := r + 1 with ha_def
-    set b := s - r with hb_def
-    rw [hphi_eq S p hSne (by omega)]
-    rw [Finset.mem_filter]
-    have ⟨hS'ne, _, _⟩ := hS'_breaks S hSne
-    refine ⟨Finset.mem_univ _, hS'ne, fun i hi => ?_⟩
-    rw [Finset.mem_filter] at hi
-    obtain ⟨hne_b, hior⟩ := hi.right
+  · rintro ⟨S, p⟩ hx
+    obtain ⟨hSne, hpE⟩ := (Finset.mem_filter.mp hx).right
+    dsimp only at hSne hpE
+    obtain ⟨hrs, hsn, hlt_r, _, hbtwn, hs_not⟩ := bergeBreaks_spec hSne
+    generalize hr : bergeFirstBreak n S = r at hrs hlt_r hbtwn
+    generalize hs : bergeSecondBreak n S = s at hrs hsn hbtwn hs_not
+    let a := r + 1
+    let b := s - r
+    rw [hphi_eq S p hSne r s a b hr hs rfl rfl (by omega), Finset.mem_filter]
+    refine ⟨Finset.mem_univ _, by
+      have hbr := (hS'_breaks S hSne).left
+      simpa only [hr, hs] using hbr, fun i hi => ?_⟩
+    obtain ⟨hne_b, hior⟩ := (Finset.mem_filter.mp hi).right
     have hilt := i.isLt
-    simp only [Equiv.trans_apply, bergeBlockSwap, bergeBlockSwapFun, Equiv.coe_fn_mk,
-      ← hr_def, ← hs_def, ← ha_def, ← hb_def]
+    simp only [Equiv.trans_apply, bergeBlockSwap_apply]
+    dsimp only [bergeBlockSwapFun]
     by_cases h1 : i.val < b - 1
-    · have h1a : i.val < b := by omega
-      have h1b : i.val + 1 < b := by omega
-      simp only [h1a, h1b, ↓reduceDIte]
-      have hia_in : (⟨i.val + a, by omega⟩ : Fin (n - 1)) ∈ S := by
-        refine hbtwn ⟨i.val + a, by omega⟩ ?_ ?_
-        · dsimp only
-          omega
-        · dsimp only
-          omega
-      have hE := hpE ⟨i.val + a, by omega⟩ hia_in
+    · simp only [show i.val < b by omega, show i.val + 1 < b by omega, ↓reduceDIte]
+      have hE := hpE ⟨i.val + a, by omega⟩ (hbtwn ⟨i.val + a, by omega⟩ (by dsimp only; omega)
+        (by dsimp only; omega))
       convert hE using 2
-      apply Fin.ext
-      dsimp only
-      omega
+      exact Fin.ext (by dsimp only; omega)
     · by_cases h2 : i.val < s
-      · have h2a : ¬ (i.val < b) := by omega
-        have h2b : i.val < a + b := by omega
-        have h2c : ¬ (i.val + 1 < b) := by omega
-        have h2d : i.val + 1 < a + b := by omega
-        simp only [h2a, h2b, h2c, h2d, ↓reduceDIte]
-        have hib_in : (⟨i.val - b, by omega⟩ : Fin (n - 1)) ∈ S := by
-          refine hlt_r ⟨i.val - b, by omega⟩ ?_
-          dsimp only
-          omega
-        have hE := hpE ⟨i.val - b, by omega⟩ hib_in
+      · simp only [show ¬ i.val < b by omega, show i.val < a + b by omega,
+          show ¬ i.val + 1 < b by omega, show i.val + 1 < a + b by omega, ↓reduceDIte]
+        have hE := hpE ⟨i.val - b, by omega⟩ (hlt_r ⟨i.val - b, by omega⟩ (by dsimp only; omega))
         convert hE using 2
-        apply Fin.ext
-        dsimp only
-        omega
+        exact Fin.ext (by dsimp only; omega)
       · have hiS : i ∈ S := hior.resolve_left h2
-        have hne_s : i.val ≠ s := by
-          intro heq
-          refine hs_not (by omega) ?_
-          have his : (⟨s, by omega⟩ : Fin (n - 1)) = i := Fin.ext heq.symm
-          rw [his]
-          exact hiS
-        have h3a : ¬ (i.val < b) := by omega
-        have h3b : ¬ (i.val < a + b) := by omega
-        have h3c : ¬ (i.val + 1 < b) := by omega
-        have h3d : ¬ (i.val + 1 < a + b) := by omega
-        simp only [h3a, h3b, h3c, h3d, ↓reduceDIte]
+        have hne_s : i.val ≠ s := fun heq =>
+          hs_not (by omega) ((Fin.ext heq.symm : (⟨s, by omega⟩ : Fin (n - 1)) = i) ▸ hiS)
+        simp only [show ¬ i.val < b by omega, show ¬ i.val < a + b by omega,
+          show ¬ i.val + 1 < b by omega, show ¬ i.val + 1 < a + b by omega, ↓reduceDIte]
         exact hpE i hiS
-  · intro ⟨S, p⟩ hx
-    rw [Finset.mem_filter] at hx
-    obtain ⟨hSne, _⟩ := hx.right
-    obtain ⟨_, hrs, hsn, hlt_r, hr_not, hbtwn, _⟩ := hbreaks S hSne
-    set r := bergeFirstBreak n S
-    set s := bergeSecondBreak n S
-    set a := r + 1
-    set b := s - r
+  · rintro ⟨S, p⟩ hx
+    obtain ⟨hSne, _⟩ := (Finset.mem_filter.mp hx).right
+    dsimp only at hSne
+    obtain ⟨hrs, hsn, hlt_r, hr_not, hbtwn, _⟩ := bergeBreaks_spec hSne
+    obtain ⟨hS'ne, hr', hs'⟩ := hS'_breaks S hSne
+    generalize hr : bergeFirstBreak n S = r at hrs hlt_r hr_not hbtwn hS'ne hr' hs'
+    generalize hs : bergeSecondBreak n S = s at hrs hsn hbtwn hS'ne hr' hs'
+    let a := r + 1
+    let b := s - r
     let S' : Finset (Fin (n - 1)) :=
       Finset.univ.filter fun i : Fin (n - 1) => i.val ≠ b - 1 ∧ (i.val < s ∨ i ∈ S)
-    have ⟨hS'ne, hr', hs'⟩ := hS'_breaks S hSne
-    have ha' : bergeFirstBreak n S' + 1 = b := by
-      rw [hr']
-      omega
-    have hb' : bergeSecondBreak n S' - bergeFirstBreak n S' = a := by
-      rw [hr', hs']
-      omega
-    rw [hphi_eq S p hSne (by omega)]
-    rw [hphi_eq S' ((bergeBlockSwap n a b (by omega)).trans p) hS'ne (by omega)]
+    rw [hphi_eq S p hSne r s a b hr hs rfl rfl (by omega),
+      hphi_eq S' ((bergeBlockSwap n a b (by omega)).trans p) hS'ne (b - 1) s b a hr' hs'
+        (by omega) (by omega) (by omega)]
     ext1
     · ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      have hs'' : bergeSecondBreak n S' = s := hs'
-      have hb'' : bergeSecondBreak n S' - bergeFirstBreak n S' - 1 = r := by omega
-      rw [hb'', hs'']
-      simp only [S', Finset.mem_filter, Finset.mem_univ, true_and]
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, S']
       constructor
-      · rintro ⟨hner, hlt | ⟨_, hlt' | hiS⟩⟩
-        · by_cases hi_r : i.val < r
-          · exact hlt_r i hi_r
-          · exact hbtwn i (by omega) hlt
-        · by_cases hi_r : i.val < r
-          · exact hlt_r i hi_r
-          · exact hbtwn i (by omega) hlt'
+      · rintro ⟨hner, hlt | ⟨_, hlt | hiS⟩⟩
+        · exact if h : i.val < r then hlt_r i h else hbtwn i (by omega) hlt
+        · exact if h : i.val < r then hlt_r i h else hbtwn i (by omega) hlt
         · exact hiS
       · intro hiS
-        have hner : i.val ≠ r := by
-          intro heq
-          refine hr_not (by omega) ?_
-          have hir : (⟨r, by omega⟩ : Fin (n - 1)) = i := Fin.ext heq.symm
-          rw [hir]
-          exact hiS
-        by_cases hilt : i.val < s
-        · exact ⟨hner, Or.inl hilt⟩
-        · exact ⟨hner, Or.inr ⟨by omega, Or.inr hiS⟩⟩
-    · ext j
-      simp only [Equiv.trans_apply]
-      congr 1
-      have hswap : bergeBlockSwap n (bergeFirstBreak n S' + 1)
-          (bergeSecondBreak n S' - bergeFirstBreak n S') (by omega) j =
-          (bergeBlockSwap n a b (by omega)).symm j := by
-        simp only [bergeBlockSwap, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk, ha', hb']
-      rw [hswap, Equiv.apply_symm_apply]
-  · intro ⟨S, p⟩ hx heq
-    rw [Finset.mem_filter] at hx
-    obtain ⟨hSne, _⟩ := hx.right
-    obtain ⟨_, hrs, hsn, _, _, _, _⟩ := hbreaks S hSne
-    rw [hphi_eq S p hSne (by omega)] at heq
-    have hpEq := (Prod.mk.inj heq).right
-    have h0 := Equiv.congr_fun hpEq ⟨0, by omega⟩
-    simp only [Equiv.trans_apply, bergeBlockSwap, bergeBlockSwapFun, Equiv.coe_fn_mk] at h0
-    have hbpos : 0 < bergeSecondBreak n S - bergeFirstBreak n S := by omega
-    simp only [hbpos, ↓reduceDIte] at h0
+        have hner : i.val ≠ r := fun heq =>
+          hr_not (by omega) ((Fin.ext heq.symm : (⟨r, by omega⟩ : Fin (n - 1)) = i) ▸ hiS)
+        exact ⟨by omega, if h : i.val < s then Or.inl h else Or.inr ⟨by omega, Or.inr hiS⟩⟩
+    · apply Equiv.ext
+      intro j
+      simp only [Equiv.trans_apply, bergeBlockSwap_apply]
+      exact congrArg p (bergeBlockSwapFun_invol n b a (by omega) j)
+  · rintro ⟨S, p⟩ hx heq
+    obtain ⟨hSne, _⟩ := (Finset.mem_filter.mp hx).right
+    dsimp only at hSne
+    obtain ⟨hrs, hsn, _, _, _, _⟩ := bergeBreaks_spec hSne
+    generalize hr : bergeFirstBreak n S = r at hrs
+    generalize hs : bergeSecondBreak n S = s at hrs hsn
+    rw [hphi_eq S p hSne r s (r + 1) (s - r) hr hs rfl rfl (by omega)] at heq
+    have h0 := Equiv.congr_fun (Prod.mk.inj heq).right ⟨0, by omega⟩
+    simp only [Equiv.trans_apply, bergeBlockSwap_apply, bergeBlockSwapFun,
+      show 0 < s - r by omega, ↓reduceDIte] at h0
     have hinj := congrArg Fin.val (p.injective h0)
     dsimp only at hinj
     omega
+
+/-- **Berge's digraph-complement parity theorem** (Berge 1973; exact locators not verified
+offline): the number of directed Hamiltonian paths of `D` has the same parity as that of its
+complement `fun u v => u ≠ v ∧ ¬ D u v`. -/
+theorem digraph_hamPath_card_mod_two_eq_compl {n : ℕ}
+    (D : Fin n → Fin n → Prop) [DecidableRel D] :
+    (Finset.univ.filter (IsDigraphHamPath D)).card % 2 =
+      (Finset.univ.filter (IsDigraphHamPath (fun u v => u ≠ v ∧ ¬ D u v))).card % 2 := by
+  let E : Fin n → Fin n → Prop := fun u v => u ≠ v ∧ ¬ D u v
+  suffices hZ : ((Finset.univ.filter (IsDigraphHamPath D)).card : ZMod 2) =
+      ((Finset.univ.filter (IsDigraphHamPath E)).card : ZMod 2) by
+    simpa only [ZMod.val_natCast] using congrArg ZMod.val hZ
+  rw [hamPath_zmod2_expansion D]
+  obtain ⟨k, hk⟩ := even_card_bergeOmega E
+  have hk2 : ((Finset.univ.filter fun x : Finset (Fin (n - 1)) × Equiv.Perm (Fin n) =>
+      x.fst ≠ Finset.univ ∧
+        ∀ i ∈ x.fst, E (x.snd ⟨i.val, by omega⟩) (x.snd ⟨i.val + 1, by omega⟩)).card :
+        ZMod 2) = 0 := by
+    rw [hk, Nat.cast_add]
+    exact (by decide : ∀ x : ZMod 2, x + x = 0) _
+  rw [hk2, add_zero]
 
 /-! ### Arc-flip parity invariance and Rédei's odd-path theorem -/
 
@@ -587,7 +456,39 @@ private instance instDecidableRelFlipArc {n : ℕ} (T : Fin n → Fin n → Prop
     unfold flipArc
     infer_instance
 
-private lemma tour_flip_parity {n : ℕ} (hn : 1 ≤ n)
+/-- Reversing every arc of a digraph preserves its number of directed Hamiltonian paths via
+`p ↦ Fin.revPerm.trans p`. -/
+private lemma card_hamPath_rev {n : ℕ} (R : Fin n → Fin n → Prop) [DecidableRel R] :
+    (Finset.univ.filter (IsDigraphHamPath fun u v => R v u)).card =
+      (Finset.univ.filter (IsDigraphHamPath R)).card := by
+  have hrev_invol (p : Equiv.Perm (Fin n)) : Fin.revPerm.trans (Fin.revPerm.trans p) = p := by
+    ext i
+    simp [Fin.rev_rev]
+  have hrev_step : ∀ (p : Equiv.Perm (Fin n)) (i : Fin (n - 1)),
+      (Fin.revPerm.trans p) ⟨i.val, Nat.lt_of_lt_of_le i.isLt (Nat.sub_le n 1)⟩ =
+        p ⟨(n - 2 - i.val) + 1, by have := i.isLt; omega⟩ ∧
+      (Fin.revPerm.trans p) ⟨i.val + 1, Nat.add_lt_of_lt_sub i.isLt⟩ =
+        p ⟨n - 2 - i.val, by have := i.isLt; omega⟩ := by
+    intro p i
+    have hi := i.isLt
+    simp only [Equiv.trans_apply, Fin.revPerm_apply]
+    exact ⟨congrArg p (Fin.ext (by simp only [Fin.val_rev]; omega)),
+      congrArg p (Fin.ext (by simp only [Fin.val_rev]; omega))⟩
+  refine Finset.card_bij (fun p _ => Fin.revPerm.trans p)
+    (fun p hp => Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩)
+    (fun p₁ _ p₂ _ h => by
+      have h' := congrArg (Fin.revPerm.trans ·) h
+      rwa [hrev_invol, hrev_invol] at h')
+    (fun q hq => ⟨Fin.revPerm.trans q, Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩,
+      hrev_invol q⟩)
+  · have hpair := hrev_step p i
+    rw [hpair.1, hpair.2]
+    exact (Finset.mem_filter.mp hp).2 ⟨n - 2 - i.val, by have := i.isLt; omega⟩
+  · have hpair := hrev_step q i
+    rw [hpair.1, hpair.2]
+    exact (Finset.mem_filter.mp hq).2 ⟨n - 2 - i.val, by have := i.isLt; omega⟩
+
+private lemma tour_flip_parity {n : ℕ}
     (T : Fin n → Fin n → Prop) [DecidableRel T] (hT : IsTournament T)
     {a b : Fin n} (hab : T a b) :
     (Finset.univ.filter (IsDigraphHamPath T)).card % 2 =
@@ -596,277 +497,81 @@ private lemma tour_flip_parity {n : ℕ} (hn : 1 ≤ n)
   have hnotba : ¬ T b a := (hT.complete a b hne).mp hab
   let D : Fin n → Fin n → Prop := fun u v => T u v ∧ ¬ (u = a ∧ v = b)
   let E : Fin n → Fin n → Prop := fun u v => u ≠ v ∧ ¬ D u v
-  let revP : Equiv.Perm (Fin n) := Fin.revPerm
-  have hrev_invol : ∀ p : Equiv.Perm (Fin n), revP.trans (revP.trans p) = p := fun p => by
-    ext i
-    simp only [Equiv.trans_apply, revP, Fin.revPerm_apply, Fin.rev_rev]
-  have hrev_inj : Function.Injective (fun p : Equiv.Perm (Fin n) => revP.trans p) :=
-    fun p₁ p₂ h => by
-      have h' := congrArg (fun q => revP.trans q) h
-      rwa [hrev_invol, hrev_invol] at h'
-  -- Partition `HamPath(E)` into paths avoiding `{a→b, b→a}`, using `a→b`, and using `b→a`.
-  let usesArc (x y : Fin n) (p : Equiv.Perm (Fin n)) : Prop :=
-    ∃ i : Fin (n - 1), p ⟨i.val, by omega⟩ = x ∧ p ⟨i.val + 1, by omega⟩ = y
-  have : DecidablePred (usesArc a b) := fun _ => inferInstanceAs (Decidable (∃ _, _))
-  have : DecidablePred (usesArc b a) := fun _ => inferInstanceAs (Decidable (∃ _, _))
-  let HE := Finset.univ.filter (IsDigraphHamPath E)
-  let HE0 := HE.filter fun p => ¬ usesArc a b p ∧ ¬ usesArc b a p
-  let HEab := HE.filter (usesArc a b)
-  let HEba := HE.filter (usesArc b a)
-  have hnot_both : ∀ p : Equiv.Perm (Fin n), ¬ (usesArc a b p ∧ usesArc b a p) := by
-    rintro p ⟨⟨i, hi1, hi2⟩, ⟨j, hj1, hj2⟩⟩
-    have h1 := congrArg Fin.val (p.injective (hi1.trans hj2.symm))
-    have h2 := congrArg Fin.val (p.injective (hi2.trans hj1.symm))
+  let Eop : Fin n → Fin n → Prop := fun u v => E v u
+  have hT_and_T' (u v : Fin n) : (T u v ∧ flipArc T a b u v) ↔ D u v := by
+    dsimp only [flipArc, D]
+    split_ifs with h1 h2
+    · simp [h1]
+    · rcases h2 with ⟨rfl, rfl⟩
+      simp [hnotba]
+    · simp [h1]
+  have hEop_iff (u v : Fin n) : Eop u v ↔ T u v ∨ flipArc T a b u v := by
+    dsimp only [Eop, E, D, flipArc]
+    by_cases huv : u = v
+    · subst huv
+      simp only [ne_eq, not_true_eq_false, false_and, hT.irrefl, false_or, false_iff]
+      split_ifs with h1 h2
+      · exact not_false
+      · exact False.elim (hne (h2.2.symm.trans h2.1))
+      · exact not_false
+    · split_ifs with h1 h2
+      · rcases h1 with ⟨rfl, rfl⟩
+        simp [hne.symm, hnotba, hab]
+      · rcases h2 with ⟨rfl, rfl⟩
+        simp [hne]
+      · have h3 : ¬ (v = a ∧ u = b) := fun ⟨hv, hu⟩ => h2 ⟨hu, hv⟩
+        simp only [eq_true (Ne.symm huv), h3, not_false_eq_true, true_and, and_true, or_self]
+        exact (hT.complete u v huv).symm
+  have hunion : Finset.univ.filter (IsDigraphHamPath Eop) =
+      Finset.univ.filter (IsDigraphHamPath T) ∪
+        Finset.univ.filter (IsDigraphHamPath (flipArc T a b)) := by
+    ext p
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union]
+    refine ⟨fun hp => ?_, fun hp => hp.elim
+      (fun h i => (hEop_iff _ _).mpr (Or.inl (h i)))
+      (fun h i => (hEop_iff _ _).mpr (Or.inr (h i)))⟩
+    by_contra hboth
+    push Not at hboth
+    unfold IsDigraphHamPath at hboth
+    push Not at hboth
+    obtain ⟨⟨i, hi⟩, ⟨j, hj⟩⟩ := hboth
+    have hi' : flipArc T a b (p ⟨i.val, by omega⟩) (p ⟨i.val + 1, by omega⟩) :=
+      ((hEop_iff _ _).mp (hp i)).resolve_left hi
+    have hj' : T (p ⟨j.val, by omega⟩) (p ⟨j.val + 1, by omega⟩) :=
+      ((hEop_iff _ _).mp (hp j)).resolve_right hj
+    have hba : p ⟨i.val, by omega⟩ = b ∧ p ⟨i.val + 1, by omega⟩ = a := by
+      dsimp only [flipArc] at hi'
+      by_cases h1 : p ⟨i.val, by omega⟩ = a ∧ p ⟨i.val + 1, by omega⟩ = b
+      · simp only [eq_true h1, ↓reduceIte] at hi'
+      · by_cases h2 : p ⟨i.val, by omega⟩ = b ∧ p ⟨i.val + 1, by omega⟩ = a
+        · exact h2
+        · simp only [eq_false h1, eq_false h2, ↓reduceIte] at hi'
+          exact False.elim (hi hi')
+    have hab' : p ⟨j.val, by omega⟩ = a ∧ p ⟨j.val + 1, by omega⟩ = b := by
+      dsimp only [flipArc] at hj
+      by_cases h1 : p ⟨j.val, by omega⟩ = a ∧ p ⟨j.val + 1, by omega⟩ = b
+      · exact h1
+      · by_cases h2 : p ⟨j.val, by omega⟩ = b ∧ p ⟨j.val + 1, by omega⟩ = a
+        · simp only [eq_false h1, eq_true h2, ↓reduceIte, not_true_eq_false] at hj
+        · simp only [eq_false h1, eq_false h2, ↓reduceIte] at hj
+          exact False.elim (hj hj')
+    have h1 := congrArg Fin.val (p.injective (hba.1.trans hab'.2.symm))
+    have h2 := congrArg Fin.val (p.injective (hba.2.trans hab'.1.symm))
     dsimp only at h1 h2
     omega
-  have hHE_eq : HE = HE0 ∪ HEab ∪ HEba := by
+  have hinter : Finset.univ.filter (IsDigraphHamPath T) ∩
+      Finset.univ.filter (IsDigraphHamPath (flipArc T a b)) =
+      Finset.univ.filter (IsDigraphHamPath D) := by
     ext p
-    simp only [Finset.mem_union, HE0, HEab, HEba, Finset.mem_filter]
-    constructor
-    · intro hp
-      by_cases hab' : usesArc a b p
-      · exact Or.inl (Or.inr ⟨hp, hab'⟩)
-      · by_cases hba' : usesArc b a p
-        · exact Or.inr ⟨hp, hba'⟩
-        · exact Or.inl (Or.inl ⟨hp, hab', hba'⟩)
-    · rintro ((⟨hp, _⟩ | ⟨hp, _⟩) | ⟨hp, _⟩) <;> exact hp
-  have hdisj1 : Disjoint HE0 HEab := by
-    rw [Finset.disjoint_left]
-    intro p h1 h2
-    rw [Finset.mem_filter] at h1 h2
-    exact h1.right.left h2.right
-  have hdisj2 : Disjoint (HE0 ∪ HEab) HEba := by
-    rw [Finset.disjoint_left]
-    intro p h1 h2
-    rw [Finset.mem_filter] at h2
-    rw [Finset.mem_union] at h1
-    rcases h1 with h1 | h1
-    · rw [Finset.mem_filter] at h1
-      exact h1.right.right h2.right
-    · rw [Finset.mem_filter] at h1
-      exact hnot_both p ⟨h1.right, h2.right⟩
-  have hHE_card : HE.card = HE0.card + HEab.card + HEba.card := by
-    rw [hHE_eq, Finset.card_union_of_disjoint hdisj2, Finset.card_union_of_disjoint hdisj1]
-  have hE_iff : ∀ u v : Fin n, u ≠ v →
-      (E u v ↔ (u = a ∧ v = b) ∨ (u = b ∧ v = a) ∨ D v u) := by
-    intro u v huv
-    dsimp only [E, D]
-    by_cases h1 : u = a ∧ v = b
-    · constructor
-      · intro _
-        exact Or.inl h1
-      · intro _
-        exact ⟨huv, fun h => h.right h1⟩
-    · by_cases h2 : u = b ∧ v = a
-      · rcases h2 with ⟨hu, hv⟩
-        subst hu
-        subst hv
-        constructor
-        · intro _
-          exact Or.inr (Or.inl ⟨rfl, rfl⟩)
-        · intro _
-          exact ⟨huv, fun h => hnotba h.left⟩
-      · have h3 : ¬ (v = a ∧ u = b) := fun ⟨hv, hu⟩ => h2 ⟨hu, hv⟩
-        have hcomp := hT.complete u v huv
-        constructor
-        · intro ⟨_, hnotD⟩
-          have hnotT : ¬ T u v := fun hTuv => hnotD ⟨hTuv, h1⟩
-          refine Or.inr (Or.inr ⟨?_, h3⟩)
-          by_contra hnotTvu
-          exact hnotT (hcomp.mpr hnotTvu)
-        · rintro (h | h | ⟨hTvu, _⟩)
-          · exact False.elim (h1 h)
-          · exact False.elim (h2 h)
-          · refine ⟨huv, fun ⟨hTuv, _⟩ => (hcomp.mp hTuv) hTvu⟩
-  -- Path reversal `revP.trans` maps `i ↔ n - 2 - i`.
-  have hrev_step : ∀ (p : Equiv.Perm (Fin n)) (i : Fin (n - 1)),
-      (revP.trans p) ⟨i.val, by omega⟩ = p ⟨(n - 2 - i.val) + 1, by omega⟩ ∧
-      (revP.trans p) ⟨i.val + 1, by omega⟩ = p ⟨n - 2 - i.val, by omega⟩ := by
-    intro p i
-    have hi := i.isLt
-    simp only [Equiv.trans_apply, revP, Fin.revPerm_apply]
-    constructor
-    · congr 1
-      apply Fin.ext
-      rw [Fin.val_rev]
-      dsimp only
-      omega
-    · congr 1
-      apply Fin.ext
-      rw [Fin.val_rev]
-      dsimp only
-      omega
-  have hrev_E : ∀ (p : Equiv.Perm (Fin n)), IsDigraphHamPath E p → ∀ i : Fin (n - 1),
-      let j : Fin (n - 1) := ⟨n - 2 - i.val, by omega⟩
-      (p ⟨j.val, by omega⟩ = a ∧ p ⟨j.val + 1, by omega⟩ = b) ∨
-      (p ⟨j.val, by omega⟩ = b ∧ p ⟨j.val + 1, by omega⟩ = a) ∨
-      D ((revP.trans p) ⟨i.val, by omega⟩) ((revP.trans p) ⟨i.val + 1, by omega⟩) := by
-    intro p hp i j
-    have hEj := hp j
-    have hne_p : p ⟨j.val, by omega⟩ ≠ p ⟨j.val + 1, by omega⟩ := by
-      intro h
-      have hv := congrArg Fin.val (p.injective h)
-      dsimp only at hv
-      omega
-    rw [hE_iff _ _ hne_p] at hEj
-    have hpair := hrev_step p i
-    rwa [hpair.left, hpair.right]
-  have hrev_uses : ∀ (p : Equiv.Perm (Fin n)) (x y : Fin n),
-      usesArc x y p → usesArc y x (revP.trans p) := by
-    rintro p x y ⟨j, hj1, hj2⟩
-    have hjlt := j.isLt
-    have hpair := hrev_step p ⟨n - 2 - j.val, by omega⟩
-    refine ⟨⟨n - 2 - j.val, by omega⟩, ?_, ?_⟩
-    · rw [hpair.left]
-      convert hj2 using 2
-      apply Fin.ext
-      dsimp only
-      omega
-    · rw [hpair.right]
-      convert hj1 using 2
-      apply Fin.ext
-      dsimp only
-      omega
-  have hT_iff : ∀ u v : Fin n, T u v ↔ (u = a ∧ v = b) ∨ D u v := by
-    intro u v
-    dsimp only [D]
-    by_cases h : u = a ∧ v = b
-    · rcases h with ⟨rfl, rfl⟩
-      simp [hab]
-    · simp [h]
-  have hT'_iff : ∀ u v : Fin n, flipArc T a b u v ↔ (u = b ∧ v = a) ∨ D u v := by
-    intro u v
-    dsimp only [flipArc, D]
-    by_cases h1 : u = a ∧ v = b
-    · rcases h1 with ⟨rfl, rfl⟩
-      simp [hne]
-    · by_cases h2 : u = b ∧ v = a
-      · rcases h2 with ⟨rfl, rfl⟩
-        simp [hne.symm]
-      · simp [h1, h2]
-  have hE_rev : ∀ (q : Equiv.Perm (Fin n)) (i : Fin (n - 1)),
-      E ((revP.trans q) ⟨i.val, by omega⟩) ((revP.trans q) ⟨i.val + 1, by omega⟩) ↔
-      let j := n - 2 - i.val
-      (q ⟨j + 1, by omega⟩ = a ∧ q ⟨j, by omega⟩ = b) ∨
-      (q ⟨j + 1, by omega⟩ = b ∧ q ⟨j, by omega⟩ = a) ∨
-      D (q ⟨j, by omega⟩) (q ⟨j + 1, by omega⟩) := by
-    intro q i
-    have hpair := hrev_step q i
-    rw [hpair.left, hpair.right]
-    have hne_q : q ⟨(n - 2 - i.val) + 1, by omega⟩ ≠ q ⟨n - 2 - i.val, by omega⟩ := by
-      intro h
-      have hv := congrArg Fin.val (q.injective h)
-      dsimp only at hv
-      omega
-    exact hE_iff _ _ hne_q
-  -- Bijection 1: `HE0 ↔ HamPath(D)` via path reversal.
-  have hcard0 : HE0.card = (Finset.univ.filter (IsDigraphHamPath D)).card := by
-    refine Finset.card_bij (fun p _ => revP.trans p) ?_ (fun _ _ _ _ h => hrev_inj h) ?_
-    · intro p hp
-      rw [Finset.mem_filter, Finset.mem_filter] at hp
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
-      rcases hrev_E p hp.left.right i with ⟨ha, hb⟩ | ⟨hb, ha⟩ | hD
-      · exact False.elim (hp.right.left ⟨⟨n - 2 - i.val, by omega⟩, ha, hb⟩)
-      · exact False.elim (hp.right.right ⟨⟨n - 2 - i.val, by omega⟩, hb, ha⟩)
-      · exact hD
-    · intro q hq
-      rw [Finset.mem_filter] at hq
-      refine ⟨revP.trans q, ?_, hrev_invol q⟩
-      rw [Finset.mem_filter, Finset.mem_filter]
-      refine ⟨⟨Finset.mem_univ _, fun i => (hE_rev q i).mpr (Or.inr (Or.inr
-        (hq.right ⟨n - 2 - i.val, by omega⟩)))⟩, ?_, ?_⟩
-      · intro huse
-        obtain ⟨j, hj1, hj2⟩ := hrev_uses _ a b huse
-        rw [hrev_invol] at hj1 hj2
-        have hDj := hq.right j
-        rw [hj1, hj2] at hDj
-        exact hnotba hDj.left
-      · intro huse
-        obtain ⟨j, hj1, hj2⟩ := hrev_uses _ b a huse
-        rw [hrev_invol] at hj1 hj2
-        have hDj := hq.right j
-        rw [hj1, hj2] at hDj
-        exact hDj.right ⟨rfl, rfl⟩
-  -- Bijections 2 & 3: `HE.filter (usesArc y x) ↔ HamPath(R) \ HamPath(D)` via path reversal.
-  have hcard_added : ∀ (R : Fin n → Fin n → Prop) [DecidableRel R] (x y : Fin n)
-      [DecidablePred (usesArc y x)],
-      ((x = a ∧ y = b) ∨ (x = b ∧ y = a)) →
-      (∀ u v : Fin n, R u v ↔ (u = x ∧ v = y) ∨ D u v) →
-      ¬ D x y →
-      (HE.filter (usesArc y x)).card =
-        ((Finset.univ.filter (IsDigraphHamPath R)) \
-          (Finset.univ.filter (IsDigraphHamPath D))).card := by
-    intro R _ x y _ hxy hR_iff hnotD_xy
-    refine Finset.card_bij (fun p _ => revP.trans p) ?_ (fun _ _ _ _ h => hrev_inj h) ?_
-    · intro p hp
-      rw [Finset.mem_filter, Finset.mem_filter] at hp
-      rw [Finset.mem_sdiff, Finset.mem_filter, Finset.mem_filter]
-      refine ⟨⟨Finset.mem_univ _, fun i => ?_⟩, ?_⟩
-      · have hpair := hrev_step p i
-        rcases hrev_E p hp.left.right i with ⟨ha, hb⟩ | ⟨hb, ha⟩ | hD
-        · rcases hxy with ⟨hxa, hyb⟩ | ⟨hxb, hya⟩
-          · exact False.elim
-              (hnot_both p ⟨⟨⟨n - 2 - i.val, by omega⟩, ha, hb⟩, hxa ▸ hyb ▸ hp.right⟩)
-          · exact (hR_iff _ _).mpr
-              (Or.inl ⟨(hpair.left.trans hb).trans hxb.symm, (hpair.right.trans ha).trans hya.symm⟩)
-        · rcases hxy with ⟨hxa, hyb⟩ | ⟨hxb, hya⟩
-          · exact (hR_iff _ _).mpr
-              (Or.inl ⟨(hpair.left.trans ha).trans hxa.symm, (hpair.right.trans hb).trans hyb.symm⟩)
-          · exact False.elim
-              (hnot_both p ⟨hxb ▸ hya ▸ hp.right, ⟨⟨n - 2 - i.val, by omega⟩, hb, ha⟩⟩)
-        · exact (hR_iff _ _).mpr (Or.inr hD)
-      · rintro ⟨_, hD⟩
-        obtain ⟨j, hj1, hj2⟩ := hrev_uses p y x hp.right
-        have hDj := hD j
-        rw [hj1, hj2] at hDj
-        exact hnotD_xy hDj
-    · intro q hq
-      rw [Finset.mem_sdiff, Finset.mem_filter, Finset.mem_filter] at hq
-      have hqR := hq.left.right
-      have hqnotD : ¬ IsDigraphHamPath D q := fun h => hq.right ⟨Finset.mem_univ _, h⟩
-      unfold IsDigraphHamPath at hqnotD
-      push Not at hqnotD
-      obtain ⟨j0, hj0⟩ := hqnotD
-      have hj0_xy : q ⟨j0.val, by omega⟩ = x ∧ q ⟨j0.val + 1, by omega⟩ = y :=
-        ((hR_iff _ _).mp (hqR j0)).resolve_right hj0
-      refine ⟨revP.trans q, ?_, hrev_invol q⟩
-      rw [Finset.mem_filter, Finset.mem_filter]
-      refine ⟨⟨Finset.mem_univ _, fun i => (hE_rev q i).mpr ?_⟩, hrev_uses q x y ⟨j0, hj0_xy⟩⟩
-      rcases (hR_iff _ _).mp (hqR ⟨n - 2 - i.val, by omega⟩) with ⟨hx, hy⟩ | hD
-      · rcases hxy with ⟨hxa, hyb⟩ | ⟨hxb, hya⟩
-        · exact Or.inr (Or.inl ⟨hy.trans hyb, hx.trans hxa⟩)
-        · exact Or.inl ⟨hy.trans hya, hx.trans hxb⟩
-      · exact Or.inr (Or.inr hD)
-  have hcard_ba : HEba.card =
-      ((Finset.univ.filter (IsDigraphHamPath T)) \
-        (Finset.univ.filter (IsDigraphHamPath D))).card :=
-    hcard_added T a b (Or.inl ⟨rfl, rfl⟩) hT_iff (fun h => h.right ⟨rfl, rfl⟩)
-  have hcard_ab : HEab.card =
-      ((Finset.univ.filter (IsDigraphHamPath (flipArc T a b))) \
-        (Finset.univ.filter (IsDigraphHamPath D))).card :=
-    hcard_added (flipArc T a b) b a (Or.inr ⟨rfl, rfl⟩) hT'_iff (fun h => hnotba h.left)
-  have hsubT :
-      Finset.univ.filter (IsDigraphHamPath D) ⊆ Finset.univ.filter (IsDigraphHamPath T) :=
-    fun _ hp => Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, fun i => (hT_iff _ _).mpr (Or.inr ((Finset.mem_filter.mp hp).right i))⟩
-  have hsubT' : Finset.univ.filter (IsDigraphHamPath D) ⊆
-      Finset.univ.filter (IsDigraphHamPath (flipArc T a b)) :=
-    fun _ hp => Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, fun i => (hT'_iff _ _).mpr (Or.inr ((Finset.mem_filter.mp hp).right i))⟩
-  have hsT : ((Finset.univ.filter (IsDigraphHamPath T)) \
-      (Finset.univ.filter (IsDigraphHamPath D))).card +
-      (Finset.univ.filter (IsDigraphHamPath D)).card =
-      (Finset.univ.filter (IsDigraphHamPath T)).card := by
-    finset_card [Finset.univ.filter (IsDigraphHamPath T), Finset.univ.filter (IsDigraphHamPath D)]
-  have hsT' : ((Finset.univ.filter (IsDigraphHamPath (flipArc T a b))) \
-      (Finset.univ.filter (IsDigraphHamPath D))).card +
-      (Finset.univ.filter (IsDigraphHamPath D)).card =
-      (Finset.univ.filter (IsDigraphHamPath (flipArc T a b))).card := by
-    finset_card [Finset.univ.filter (IsDigraphHamPath (flipArc T a b)),
-      Finset.univ.filter (IsDigraphHamPath D)]
-  have hberge := digraph_hamPath_card_mod_two_eq_compl D
-  change (Finset.univ.filter (IsDigraphHamPath D)).card % 2 = HE.card % 2 at hberge
-  rw [hHE_card, hcard0, hcard_ab, hcard_ba] at hberge
+    simp only [Finset.mem_inter, Finset.mem_filter, Finset.mem_univ, true_and, IsDigraphHamPath]
+    exact ⟨fun ⟨h1, h2⟩ i => (hT_and_T' _ _).mp ⟨h1 i, h2 i⟩,
+      fun h => ⟨fun i => ((hT_and_T' _ _).mpr (h i)).1, fun i => ((hT_and_T' _ _).mpr (h i)).2⟩⟩
+  have hinc := Finset.card_union_add_card_inter (Finset.univ.filter (IsDigraphHamPath T))
+    (Finset.univ.filter (IsDigraphHamPath (flipArc T a b)))
+  rw [← hunion, hinter, card_hamPath_rev E] at hinc
+  have hberge : (Finset.univ.filter (IsDigraphHamPath D)).card % 2 =
+      (Finset.univ.filter (IsDigraphHamPath E)).card % 2 :=
+    digraph_hamPath_card_mod_two_eq_compl D
   omega
 
 /-- **Rédei's odd-Hamiltonian-path theorem on `Fin n`** (Rédei 1934; exact locators not verified
@@ -904,48 +609,32 @@ theorem redei_odd_tournament_hamPaths_fin {n : ℕ} (hn : 1 ≤ n)
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
       constructor
       · intro hp
-        have hstep : ∀ i : Fin (n - 1), (p ⟨i.val, by omega⟩).val < (p ⟨i.val + 1, by omega⟩).val :=
-          fun i => hlt_of_T _ _ (hp i)
-        have hge : ∀ k (hk : k < n), k ≤ (p ⟨k, hk⟩).val := by
-          intro k
+        have hmono : StrictMono p := fun a b hab => by
+          have hstep : ∀ d : ℕ, ∀ k : ℕ, (hk : k + d + 1 < n) →
+              p ⟨k, by omega⟩ < p ⟨k + d + 1, hk⟩ := fun d => by
+            induction d with
+            | zero => intro k hk; exact hlt_of_T _ _ (hp ⟨k, by omega⟩)
+            | succ d ih =>
+              intro k hk
+              exact (ih k (by omega)).trans (hlt_of_T _ _ (hp ⟨k + d + 1, by omega⟩))
+          have := hstep (b.val - a.val - 1) a.val (by omega)
+          simpa only [show a.val + (b.val - a.val - 1) + 1 = b.val by omega, Fin.eta] using this
+        have hle_id (q : Equiv.Perm (Fin n)) (hq : StrictMono q) : ∀ k (hk : k < n),
+            k ≤ (q ⟨k, hk⟩).val := fun k => by
           induction k with
-          | zero =>
-            intro _
-            exact Nat.zero_le _
+          | zero => intro _; exact Nat.zero_le _
           | succ k ih =>
             intro hk
-            have h1 := ih (by omega)
-            have h2 := hstep ⟨k, by omega⟩
-            dsimp only at h2
+            have := hq (show (⟨k, by omega⟩ : Fin n) < ⟨k + 1, hk⟩ from Nat.lt_succ_self k)
+            have := ih (by omega)
             omega
-        have hle : ∀ d (hd : d < n), (p ⟨n - 1 - d, by omega⟩).val ≤ n - 1 - d := by
-          intro d
-          induction d with
-          | zero =>
-            intro _
-            have hlt := (p ⟨n - 1 - 0, by omega⟩).isLt
-            omega
-          | succ d ih =>
-            intro hd
-            have h1 := ih (by omega)
-            have h2 := hstep ⟨n - 1 - (d + 1), by omega⟩
-            dsimp only at h2
-            have hidx : (⟨n - 1 - (d + 1) + 1, by omega⟩ : Fin n) = ⟨n - 1 - d, by omega⟩ := by
-              apply Fin.ext
-              dsimp only
-              omega
-            rw [hidx] at h2
-            omega
+        have hsymm_mono : StrictMono p.symm := fun a b hab => by
+          by_contra hle
+          exact not_lt_of_ge (hmono.monotone (le_of_not_gt hle)) (by simpa using hab)
         ext i
-        simp only [Equiv.Perm.one_apply]
-        have h1 := hge i.val i.isLt
-        have h2 := hle (n - 1 - i.val) (by omega)
-        have hidx : (⟨n - 1 - (n - 1 - i.val), by omega⟩ : Fin n) = i := by
-          apply Fin.ext
-          dsimp only
-          omega
-        rw [hidx] at h2
-        have h1' : i.val ≤ (p i).val := h1
+        have h1 := hle_id p hmono i.val i.isLt
+        have h2 := hle_id p.symm hsymm_mono (p i).val (p i).isLt
+        simp only [Fin.eta, Equiv.symm_apply_apply, Equiv.Perm.one_apply] at h1 h2 ⊢
         omega
       · rintro rfl i
         refine htrans ⟨i.val, by omega⟩ ⟨i.val + 1, by omega⟩ ?_
@@ -964,24 +653,21 @@ theorem redei_odd_tournament_hamPaths_fin {n : ℕ} (hn : 1 ≤ n)
     have hT' : IsTournament T' := by
       refine ⟨fun v => ?_, fun u v huv => ?_⟩
       · dsimp only [T', flipArc]
-        have h1 : ¬ (v = j0 ∧ v = i0) := fun h => ne_of_lt hij_lt (h.right.symm.trans h.left)
-        have h2 : ¬ (v = i0 ∧ v = j0) := fun h => ne_of_lt hij_lt (h.left.symm.trans h.right)
-        simp only [h1, h2, ite_false]
-        exact hT.irrefl v
+        split_ifs with h1 h2
+        · exact not_false
+        · exact False.elim (ne_of_lt hij_lt (h2.1.symm.trans h2.2))
+        · exact hT.irrefl v
       · dsimp only [T', flipArc]
+        have hne : i0 ≠ j0 := ne_of_lt hij_lt
         by_cases h1 : u = j0 ∧ v = i0
-        · rcases h1 with ⟨hu, hv⟩
-          rw [hu, hv]
-          have h2 : ¬ (i0 = j0 ∧ j0 = i0) := fun h => ne_of_lt hij_lt h.left
-          simp only [h2, and_self, ite_true, ite_false, not_true_eq_false]
+        · rcases h1 with ⟨rfl, rfl⟩
+          simp [hne]
         · by_cases h2 : u = i0 ∧ v = j0
-          · rcases h2 with ⟨hu, hv⟩
-            rw [hu, hv]
-            have h3 : ¬ (i0 = j0 ∧ j0 = i0) := fun h => ne_of_lt hij_lt h.left
-            simp only [h3, and_self, ite_true, ite_false, not_false_eq_true]
-          · have h3 : ¬ (v = j0 ∧ u = i0) := fun h => h2 ⟨h.right, h.left⟩
-            have h4 : ¬ (v = i0 ∧ u = j0) := fun h => h1 ⟨h.right, h.left⟩
-            simp only [h1, h2, h3, h4, ite_false]
+          · rcases h2 with ⟨rfl, rfl⟩
+            simp [hne]
+          · simp only [eq_false h1, eq_false h2,
+              eq_false (fun h : v = j0 ∧ u = i0 => h2 ⟨h.2, h.1⟩),
+              eq_false (fun h : v = i0 ∧ u = j0 => h1 ⟨h.2, h.1⟩), ↓reduceIte]
             exact hT.complete u v huv
     have hinv_eq : ((Finset.univ ×ˢ Finset.univ).filter fun x : Fin n × Fin n =>
         x.fst < x.snd ∧ T' x.snd x.fst) =
@@ -989,28 +675,15 @@ theorem redei_odd_tournament_hamPaths_fin {n : ℕ} (hn : 1 ≤ n)
           x.fst < x.snd ∧ T x.snd x.fst).erase (i0, j0) := by
       ext ⟨u, v⟩
       rw [Finset.mem_erase, ne_eq, Prod.mk.injEq]
-      simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_univ, and_self, true_and]
-      dsimp only [T', flipArc]
-      by_cases huv : u = i0 ∧ v = j0
-      · rcases huv with ⟨hu, hv⟩
-        rw [hu, hv]
-        simp only [and_self, not_true_eq_false, false_and, ite_true, and_false]
-      · have hnot1 : ¬ (v = j0 ∧ u = i0) := fun h => huv ⟨h.right, h.left⟩
-        constructor
-        · rintro ⟨hlt, hT'vu⟩
-          have hnot2' : ¬ (v = i0 ∧ u = j0) := by
-            rintro ⟨hv, hu⟩
-            rw [hv, hu] at hlt
-            exact lt_asymm hij_lt hlt
-          simp only [hnot1, hnot2', ite_false] at hT'vu
-          exact ⟨huv, hlt, hT'vu⟩
-        · rintro ⟨_, hlt, hTvu⟩
-          have hnot2' : ¬ (v = i0 ∧ u = j0) := by
-            rintro ⟨hv, hu⟩
-            rw [hv, hu] at hlt
-            exact lt_asymm hij_lt hlt
-          simp only [hnot1, hnot2', ite_false]
-          exact ⟨hlt, hTvu⟩
+      simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_univ, and_self, true_and,
+        T', flipArc]
+      split_ifs with h1 h2
+      · rcases h1 with ⟨rfl, rfl⟩
+        simp
+      · rcases h2 with ⟨rfl, rfl⟩
+        simp [lt_asymm hij_lt]
+      · refine ⟨fun ⟨hlt, hTvu⟩ => ⟨fun ⟨hu, hv⟩ => h1 ⟨hv, hu⟩, hlt, hTvu⟩,
+          fun ⟨_, hlt, hTvu⟩ => ⟨hlt, hTvu⟩⟩
     have hcard' : ((Finset.univ ×ˢ Finset.univ).filter fun x : Fin n × Fin n =>
         x.fst < x.snd ∧ T' x.snd x.fst).card = m := by
       rw [hinv_eq]
@@ -1018,14 +691,12 @@ theorem redei_odd_tournament_hamPaths_fin {n : ℕ} (hn : 1 ≤ n)
           x.fst < x.snd ∧ T x.snd x.fst :=
         Finset.mem_filter.mpr
           ⟨Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩, hij_lt, hTji⟩
-      have h1 := Finset.card_erase_add_one hmem0
+      have := Finset.card_erase_add_one hmem0
       omega
     have hodd' := ih T' hT' hcard'
-    have hpar := tour_flip_parity hn T hT hTji
-    have hodd_T' : (Finset.univ.filter (IsDigraphHamPath T')).card % 2 = 1 :=
-      Nat.odd_iff.mp hodd'
-    rw [Nat.odd_iff]
-    exact hpar.trans hodd_T'
+    have hpar := tour_flip_parity T hT hTji
+    rw [Nat.odd_iff] at hodd' ⊢
+    exact hpar.trans hodd'
 
 /-- **Rédei's odd-Hamiltonian-path theorem on arbitrary finite types** (Rédei 1934; exact locators
 not verified offline): every tournament on a nonempty finite type has a directed Hamiltonian path,
