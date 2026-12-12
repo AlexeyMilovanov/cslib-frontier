@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 public import CslibFrontier.Languages.Probabilistic.Transcript
-import CslibFrontier.Languages.Probabilistic.UntilBad
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -70,10 +69,8 @@ private theorem replaceAnswer_map (distribution : Query → PMF Value)
   classical
   rcases eq_or_ne q target with rfl | hq
   · simp [replaceAnswer, answer]
-  · simp only [replaceAnswer, hq, ↓reduceIte, answer, Function.update_of_ne hq]
-    cases cache q
-    · simp only [PMF.map_comp, Function.comp_def, Function.update_comm hq]
-    · simp
+  · simp only [replaceAnswer, hq, ↓reduceIte]
+    exact (answer_update_of_ne distribution hq value cache).symm
 
 private theorem replaceAnswer_run (distribution : Query → PMF Value)
     (target : Query) (value : Value) (program : OracleComp (fun _ : Query => Value) α)

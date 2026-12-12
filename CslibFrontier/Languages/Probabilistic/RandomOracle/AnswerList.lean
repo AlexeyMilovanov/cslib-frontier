@@ -32,6 +32,8 @@ step executes.
   cache.
 * `Cslib.RandomOracle.answerList_bind_answer`: commute a trailing `RandomOracle.answer` step before
   `answerList`.
+* `Cslib.RandomOracle.answer_update_of_ne`: updating an unrelated cache key commutes with
+  `RandomOracle.answer`.
 * `Cslib.RandomOracle.answerList_cons_of_some`, `Cslib.RandomOracle.answerList_cons_of_mem`,
   `Cslib.RandomOracle.mem_support_answerList`: cache-hit elimination, idempotence on cached
   elements, and support invariance/coverage of `answerList`.
@@ -186,6 +188,20 @@ theorem mem_support_answerList [DecidableEq Query]
           · rw [hqy, hkeep y v (Function.update_self y (some v) cache)]
             rfl
           · exact hdom q hq'⟩
+
+/-- Updating an unrelated cache entry commutes with `RandomOracle.answer`. -/
+theorem answer_update_of_ne [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q)) {q target : Query} (hne : q ≠ target)
+    (w : Response target) (cache : Cache Response) :
+    answer distribution q (Function.update cache target (some w)) =
+      (answer distribution q cache).map fun (v, c') =>
+        (v, Function.update c' target (some w)) := by
+  cases hlk : cache q with
+  | some v => simp [answer, Function.update_of_ne hne, hlk]
+  | none =>
+    simp only [answer, Function.update_of_ne hne, hlk, PMF.map_comp, Function.comp_def]
+    congr 1 with v : 1
+    rw [Function.update_comm hne]
 
 end Cslib.RandomOracle
 

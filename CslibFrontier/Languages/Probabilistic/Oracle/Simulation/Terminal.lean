@@ -17,7 +17,9 @@ import CslibFrontier.Probability.PMF.Support
 An observation preserved by every step after a state condition becomes true is already known
 at the end of any run from that state (`Cslib.ProbOracleComp.map_runWith_of_frozen`).
 When two oracles agree up to the point at which they record such an observation, they give
-it the same distribution (`Cslib.ProbOracleComp.runWith_map_eq_of_terminal`).
+it the same distribution (`Cslib.ProbOracleComp.runWith_map_eq_of_terminal`). Once a monotone
+Boolean bad flag becomes `true`, masking a Boolean output with `!bad` gives `PMF.pure false`
+(`Cslib.ProbOracleComp.map_runWith_eq_pure_false_of_bad`).
 -/
 
 public section
@@ -72,5 +74,18 @@ theorem runWith_map_eq_of_terminal {Query State Result α : Type}
       exact congrArg _ (funext fun (a, t) => ih a t)
     | some r =>
       exact (settled first firstStable _ s r hs).trans (settled second secondStable _ s r hs).symm
+
+/-- Once a monotone `bad` flag is `true`, masking a Boolean `ProbOracleComp` output with `!bad`
+yields `PMF.pure false`. -/
+theorem map_runWith_eq_pure_false_of_bad {Q : Type} {spec : Q → Type} {T : Type}
+    (step : (q : Q) → StateT T PMF (spec q)) (bad : T → Bool)
+    (habs : ∀ q t, bad t = true → ∀ a t', (a, t') ∈ (step q t).support → bad t' = true)
+    (prog : ProbOracleComp spec Bool) (t : T) (ht : bad t = true) :
+    (ProbOracleComp.runWith step prog t).map (fun x => x.1 && !bad x.2) = PMF.pure false := by
+  rw [Probability.PMF.map_eq_pure_iff]
+  intro ⟨res, t'⟩ hmem
+  have ht' := ProbOracleComp.runWith_invariant step (fun s => bad s = true) habs prog t ht
+    res t' hmem
+  simp [ht']
 
 end Cslib.ProbOracleComp
