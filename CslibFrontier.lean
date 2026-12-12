@@ -703,6 +703,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nat
 public import CslibFrontier.Computability.Circuit.LinearSolve
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction.Concrete
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplFill
+public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.LocalToGlobal.GreedyBianchi
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Normalize
 public import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
@@ -4917,6 +4918,7 @@ public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCounting
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentEuler
+public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.LocalToGlobal.LinkCounting
 public import CslibFrontier.Foundations.Quantum.Orthogonalization
 public import CslibFrontier.Logics.Propositional.CNF.ExactDistinct
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
@@ -14703,6 +14705,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalFaces
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.DataStructure.PrefixSums.Spec
+public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.LocalToGlobal.CosystolicExpansion
 public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitLowerBoundBudget
 public import CslibFrontier.Crypto.Protocols.FRI.JohnsonSoundness
