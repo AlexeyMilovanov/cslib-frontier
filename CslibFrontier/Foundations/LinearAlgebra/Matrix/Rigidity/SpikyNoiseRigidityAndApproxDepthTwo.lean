@@ -985,7 +985,7 @@ theorem cauchyAddOne_spikyApproxRigidity_ge {K : Type*} [RCLike K] {N r : ℕ} (
           (Sbad.card : ℝ) := by
       by_contra hlt
       obtain ⟨I, J, hI, hJ, hdisj⟩ :=
-        Cslib.exists_disjoint_product_of_card_lt Sbad hn_bound (not_le.mp hlt)
+        Cslib.exists_disjoint_product_of_card_lt Sbad hr1 hn_bound (not_le.mp hlt)
       exact hno_disj I J hI hJ hdisj
     simp only [Fintype.card_fin, Real.logb] at hge
     refine le_trans ?_ hge

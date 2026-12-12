@@ -523,7 +523,7 @@ theorem galoisCauchySquare_rigidity_lb (p e : ℕ) [Fact p.Prime] (he : 2 ≤ e)
   · exact (Nat.mul_le_mul_left e (hA₀.mul_ceil_div_le_rigidity r)).trans (hC_lb r)
   · have hr_pos : (0 : ℝ) < (r : ℝ) := by exact_mod_cast hr1
     have he_ne : (e : ℝ) ≠ 0 := by exact_mod_cast he0
-    have hbase := hA₀.le_rigidity_of_le_two_pow (r := r)
+    have hbase := hA₀.le_rigidity_of_le_two_pow (r := r) hr1
       (by simpa only [Fintype.card_fin] using hM2)
       (by simpa only [Fintype.card_fin] using h2r)
     simp only [Fintype.card_fin, Real.logb] at hbase

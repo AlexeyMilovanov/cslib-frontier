@@ -12,9 +12,6 @@ import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Random
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.NormNum.Prime
 
 /-! # Matrix rigidity, Valiant's criterion, KST/Cauchy lower bounds, and random/upper bounds -/
@@ -183,7 +180,7 @@ example (S : Finset (Fin 7 × Fin 7))
 -- Every `5` cells of a `4 × 4` grid miss some `2 × 2` rectangle.
 example (S : Finset (Fin 4 × Fin 4)) (hS : #S ≤ 5) :
     ∃ I J : Finset (Fin 4), #I = 2 ∧ #J = 2 ∧ Disjoint (I ×ˢ J) S := by
-  refine Cslib.exists_disjoint_product_of_card_lt S (r := 1) (by simp) ?_
+  refine Cslib.exists_disjoint_product_of_card_lt S (r := 1) le_rfl (by simp) ?_
   have hL : Real.logb 2 4 = 2 := by
     rw [show (4 : ℝ) = 2 ^ (2 : ℝ) by norm_num, Real.logb_rpow (by norm_num) (by norm_num)]
   have hS' : (#S : ℝ) ≤ 5 := by exact_mod_cast hS
@@ -203,7 +200,7 @@ noncomputable def cauchyRect : Matrix (Fin 4) (Fin 8) ℚ :=
 example : 6 ≤ cauchyRect.rigidity 2 := by
   have hA : cauchyRect.IsTotallyRegular :=
     (isTotallyRegular_cauchyNat 8).submatrix (Fin.castLE_injective _) Function.injective_id
-  have h := hA.le_rigidity (r := 2) (by simp)
+  have h := hA.le_rigidity (r := 2) (by decide) (by simp)
   have hL : Real.logb 2 4 = 2 := by
     rw [show (4 : ℝ) = 2 ^ (2 : ℝ) by norm_num, Real.logb_rpow (by norm_num) (by norm_num)]
   simp only [Fintype.card_fin] at h
@@ -220,7 +217,8 @@ theorem three_le_logb : (3 : ℝ) ≤ Real.logb 2 (64 / 6) := by
 -- The explicit `64 × 64` Cauchy matrix over `ℚ` needs at least `438` changes to reach rank `≤ 6`:
 -- `64 ^ 2 / 28 · log₂ (64 / 6) ≥ 4096 · 3 / 28 > 438`.
 example : 438 ≤ (cauchyNat ℚ 64).rigidity 6 := by
-  have h := le_rigidity_cauchyNat (F := ℚ) (N := 64) (r := 6) (by norm_num) (by norm_num)
+  have h := le_rigidity_cauchyNat (F := ℚ) (N := 64) (r := 6) (by decide) (by norm_num)
+    (by norm_num)
   have h3 := three_le_logb
   push_cast at h
   have : (438 : ℝ) ≤ (cauchyNat ℚ 64).rigidity 6 := by nlinarith
@@ -230,8 +228,8 @@ instance : Fact (Nat.Prime 131) := ⟨by norm_num⟩
 
 -- The same bound over the prime field `ZMod 131`, where `131 ≥ 2 · 64`.
 example : 438 ≤ (cauchyNat (ZMod 131) 64).rigidity 6 := by
-  have h := le_rigidity_cauchyNat_zmod (q := 131) (N := 64) (r := 6) (by norm_num) (by norm_num)
-    (by norm_num)
+  have h := le_rigidity_cauchyNat_zmod (q := 131) (N := 64) (r := 6) (by norm_num) (by decide)
+    (by norm_num) (by norm_num)
   have h3 := three_le_logb
   push_cast at h
   have : (438 : ℝ) ≤ (cauchyNat (ZMod 131) 64).rigidity 6 := by nlinarith

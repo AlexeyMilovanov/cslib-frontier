@@ -23,8 +23,8 @@ A matrix is *totally regular* when all of its square submatrices are nonsingular
 explicit rigidity lower bound of Friedman [Friedman1993] and Shokrollahi, Spielman and Stemann
 [ShokrollahiSpielmanStemann1997], in the form of [Lokam2009], Theorem 2.5: an `n × n` totally
 regular matrix needs at least `n ^ 2 / (4 (r + 1)) · log₂ (n / r)` changes to bring its rank down
-to at most `r`. [Lokam2009] proves this for `log² n ≤ r ≤ n / 2`; here it is proved for
-`n ≤ 2 ^ r` and `2 r ≤ n` (`Matrix.IsTotallyRegular.le_rigidity_of_le_two_pow`), a wider range
+to at most `r`. [Lokam2009] proves this for `log² n ≤ r ≤ n / 2`; here it is proved for `1 ≤ r`,
+`n ≤ 2 ^ r`, and `2 r ≤ n` (`Matrix.IsTotallyRegular.le_rigidity_of_le_two_pow`), a wider range
 (see below).
 
 The proof follows [Lokam2009], §2.2 (pp. 15–17). If few entries are changed, then by the
@@ -34,8 +34,8 @@ submatrix of the original totally regular matrix, so it is nonsingular and the c
 rank at least `r + 1`.
 
 The general statement is for `m × n` matrices (`Matrix.IsTotallyRegular.le_rigidity`):
-`n (m - r) / (2 (r + 1)) · log₂ (n / r)` changes are needed whenever `n ≤ r 2 ^ (r + 1)` (for
-`r ≥ m` the bound is `0`). [Lokam2009] states Lemma 2.4 and Theorem 2.5 for square matrices and
+`n (m - r) / (2 (r + 1)) · log₂ (n / r)` changes are needed whenever `1 ≤ r` and `n ≤ r 2 ^ (r + 1)`
+(for `r ≥ m` the bound is `0`). [Lokam2009] states Lemma 2.4 and Theorem 2.5 for square matrices and
 `log² n ≤ r`, with the square of the logarithm. The same proof works under the weaker hypotheses
 used here: with logarithms to base `2`, `log² n ≤ r` implies `log₂ n ≤ r`, that is `n ≤ 2 ^ r`,
 which implies `n ≤ r 2 ^ (r + 1)` for `r ≥ 1`. The range is genuinely wider (`n = 64`, `r = 6`
@@ -88,20 +88,18 @@ private theorem two_rpow_neg_le_one_sub {w : ℝ} (hw0 : 0 ≤ w) (hw1 : w ≤ 1
 `s < N / (2 (r + 1)) · log₂ (n / r)` of them be marked, where `n ≤ r 2 ^ (r + 1)`. Then `s < N`
 and `r N ^ (r + 1) < n (N - s) ^ (r + 1)`: with `w = log₂ (n / r) / (2 (r + 1)) ∈ (0, 1 / 2]`,
 `N - s > N (1 - w)` and `(1 - w) ^ (r + 1) ≥ 2 ^ (-log₂ (n / r)) = r / n`. -/
-private theorem lt_and_mul_pow_lt {n r N s : ℕ} (hn : n ≤ r * 2 ^ (r + 1))
+private theorem lt_and_mul_pow_lt {n r N s : ℕ} (hr0 : 1 ≤ r) (hn : n ≤ r * 2 ^ (r + 1))
     (hs : (s : ℝ) < N / (2 * (r + 1)) * Real.logb 2 (n / r)) :
     s < N ∧ (r : ℝ) * N ^ (r + 1) < n * (N - s) ^ (r + 1) := by
   set L := Real.logb 2 (n / r) with hLdef
   set w := L / (2 * (r + 1)) with hwdef
   have hr1 : (0 : ℝ) < 2 * (r + 1) := by positivity
   have hsw : (s : ℝ) < N * w := hs.trans_eq (by rw [hwdef]; ring)
-  -- The bound is positive, so `r ≥ 1`, `n > r` and `0 < w ≤ 1 / 2`.
+  -- The bound is positive, so `n > r` and `0 < w ≤ 1 / 2`.
   have hw : 0 < w :=
     pos_of_mul_pos_right (lt_of_le_of_lt (Nat.cast_nonneg s) hsw) (Nat.cast_nonneg N)
   have hL : 0 < L := (div_pos_iff_of_pos_right hr1).1 hw
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · simp [hLdef] at hL
-  have hrpos : (0 : ℝ) < r := by exact_mod_cast hr
+  have hrpos : (0 : ℝ) < r := by exact_mod_cast hr0
   have hnr : (0 : ℝ) < n / r := lt_of_le_of_ne (by positivity) fun h => by
     rw [hLdef, ← h, Real.logb_zero] at hL
     exact lt_irrefl _ hL
@@ -133,7 +131,7 @@ marked, where `n ≤ r 2 ^ (r + 1)`, then some `(r + 1) × (r + 1)` rectangle co
 position (for `r ≥ m` the bound is `0`, so there is nothing to prove). [Lokam2009] states the
 square case `m = n` under `log² n ≤ r`; with base-`2` logarithms this implies
 `n ≤ 2 ^ r ≤ r 2 ^ (r + 1)` for `r ≥ 1`, so the hypothesis here is weaker. -/
-theorem exists_disjoint_product_of_card_lt (S : Finset (α × β)) {r : ℕ}
+theorem exists_disjoint_product_of_card_lt (S : Finset (α × β)) {r : ℕ} (hr0 : 1 ≤ r)
     (hn : Fintype.card β ≤ r * 2 ^ (r + 1))
     (hS : (#S : ℝ) < Fintype.card β * (Fintype.card α - r : ℕ) / (2 * (r + 1)) *
       Real.logb 2 (Fintype.card β / r)) :
@@ -162,7 +160,7 @@ theorem exists_disjoint_product_of_card_lt (S : Finset (α × β)) {r : ℕ}
   generalize hN : (m - r) * n = N at hK hS
   have hNcast : ((m - r : ℕ) : ℝ) * n = N := by exact_mod_cast hN
   rw [hNcast] at hS
-  obtain ⟨hSN, hlt⟩ := lt_and_mul_pow_lt hn hS
+  obtain ⟨hSN, hlt⟩ := lt_and_mul_pow_lt hr0 hn hS
   rw [← Nat.cast_sub hSN.le] at hlt
   cast_linarith
 
@@ -173,14 +171,14 @@ namespace Matrix
 variable {m n K : Type*} [Fintype m] [Fintype n] [Field K]
 
 /-- **Rigidity of totally regular matrices** ([Lokam2009], Theorem 2.5, after [Friedman1993] and
-[ShokrollahiSpielmanStemann1997]), for `m × n` matrices. If `A` is totally regular and
+[ShokrollahiSpielmanStemann1997]), for `m × n` matrices and `1 ≤ r`. If `A` is totally regular and
 `|n| ≤ r 2 ^ (r + 1)`, then bringing the rank of `A` down to at most `r` needs at least
 `|n| (|m| - r) / (2 (r + 1)) · log₂ (|n| / r)` changes: with fewer changes, some
 `(r + 1) × (r + 1)` submatrix is unchanged (`Cslib.exists_disjoint_product_of_card_lt`), and it is
 nonsingular. [Lokam2009] states the square case for `log² n ≤ r ≤ n / 2`, which implies the
 hypothesis here for `r ≥ 1`. -/
 theorem IsTotallyRegular.le_rigidity {A : Matrix m n K} (hA : A.IsTotallyRegular) {r : ℕ}
-    (hn : Fintype.card n ≤ r * 2 ^ (r + 1)) :
+    (hr0 : 1 ≤ r) (hn : Fintype.card n ≤ r * 2 ^ (r + 1)) :
     (Fintype.card n * (Fintype.card m - r : ℕ) / (2 * (r + 1)) *
       Real.logb 2 (Fintype.card n / r) : ℝ) ≤ A.rigidity r := by
   classical
@@ -191,7 +189,7 @@ theorem IsTotallyRegular.le_rigidity {A : Matrix m n K} (hA : A.IsTotallyRegular
       Real.logb 2 (Fintype.card n / r) := by
     rw [hSdef, ← diffCount_eq_card_filter, hAB]
     exact not_le.1 hlt
-  obtain ⟨I, J, hI, hJ, hdisj⟩ := Cslib.exists_disjoint_product_of_card_lt S hn hS
+  obtain ⟨I, J, hI, hJ, hdisj⟩ := Cslib.exists_disjoint_product_of_card_lt S hr0 hn hS
   -- `A` and `B` agree on `I × J`.
   have hagree : ∀ i ∈ I, ∀ j ∈ J, A i j = B i j := fun i hi j hj =>
     by_contra fun hne =>
@@ -214,17 +212,16 @@ theorem IsTotallyRegular.le_rigidity {A : Matrix m n K} (hA : A.IsTotallyRegular
 
 /-- **Rigidity of totally regular matrices** ([Lokam2009], Theorem 2.5). An `n × n` totally
 regular matrix needs at least `n ^ 2 / (4 (r + 1)) · log₂ (n / r)` changes to bring its rank down
-to at most `r`, for `n ≤ 2 ^ r` and `2 r ≤ n`. [Lokam2009] states this for `log² n ≤ r ≤ n / 2`;
-with base-`2` logarithms `log² n ≤ r` implies `n ≤ 2 ^ r`, so the range here is wider. -/
+to at most `r`, for `1 ≤ r`, `n ≤ 2 ^ r`, and `2 r ≤ n`. [Lokam2009] states this for
+`log² n ≤ r ≤ n / 2`; with base-`2` logarithms `log² n ≤ r` implies `n ≤ 2 ^ r`, so the range
+here is wider. -/
 theorem IsTotallyRegular.le_rigidity_of_le_two_pow {A : Matrix n n K} (hA : A.IsTotallyRegular)
-    {r : ℕ} (hn : Fintype.card n ≤ 2 ^ r) (hr : 2 * r ≤ Fintype.card n) :
+    {r : ℕ} (hr0 : 1 ≤ r) (hn : Fintype.card n ≤ 2 ^ r) (hr : 2 * r ≤ Fintype.card n) :
     (Fintype.card n ^ 2 / (4 * (r + 1)) * Real.logb 2 (Fintype.card n / r) : ℝ) ≤
       A.rigidity r := by
   set N := Fintype.card n with hN
-  rcases Nat.eq_zero_or_pos r with rfl | hr0
-  · simp
   have hrN : r < N := by omega
-  refine le_trans ?_ (hA.le_rigidity (hn.trans ?_))
+  refine le_trans ?_ (hA.le_rigidity hr0 (hn.trans ?_))
   · -- `N / 2 ≤ N - r` and `log₂ (N / r) ≥ 1`.
     have hrpos : (0 : ℝ) < r := by exact_mod_cast hr0
     have hL : 0 ≤ Real.logb 2 (N / r) :=
@@ -237,38 +234,38 @@ theorem IsTotallyRegular.le_rigidity_of_le_two_pow {A : Matrix n n K} (hA : A.Is
           rw [show (4 : ℝ) * (r + 1) = 2 * (2 * (r + 1)) by ring, ← div_div]; ring
       _ ≤ N * (N - r : ℕ) / (2 * (r + 1)) * Real.logb 2 (N / r) := by gcongr
   · calc 2 ^ r = 1 * 2 ^ r := (one_mul _).symm
-      _ ≤ r * 2 ^ (r + 1) := by gcongr <;> omega
+      _ ≤ r * 2 ^ (r + 1) := by gcongr; exact Nat.le_succ r
 
 variable {F : Type*} [Field F]
 
 /-- **Rigidity of Cauchy matrices** ([Lokam2009], Theorem 2.5). The `n × n` Cauchy matrix
 `1 / (x i - y j)`, with distinct `x i`, distinct `y j` and `x i ≠ y j`, needs at least
-`n ^ 2 / (4 (r + 1)) · log₂ (n / r)` changes to bring its rank down to at most `r`, for
-`n ≤ 2 ^ r` and `2 r ≤ n` (a wider range than the `log² n ≤ r ≤ n / 2` of [Lokam2009]).
-[Lokam2009] writes the Cauchy matrix as `1 / (x i + y j)`, which is
-`cauchy x (-y)`. -/
+`n ^ 2 / (4 (r + 1)) · log₂ (n / r)` changes to bring its rank down to at most `r`, for `1 ≤ r`,
+`n ≤ 2 ^ r`, and `2 r ≤ n` (a wider range than the `log² n ≤ r ≤ n / 2` of [Lokam2009]).
+[Lokam2009] writes the Cauchy matrix as `1 / (x i + y j)`, which is `cauchy x (-y)`. -/
 theorem le_rigidity_cauchy {x y : n → F} (hx : Function.Injective x)
-    (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j) {r : ℕ} (hn : Fintype.card n ≤ 2 ^ r)
-    (hr : 2 * r ≤ Fintype.card n) :
+    (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j) {r : ℕ} (hr0 : 1 ≤ r)
+    (hn : Fintype.card n ≤ 2 ^ r) (hr : 2 * r ≤ Fintype.card n) :
     (Fintype.card n ^ 2 / (4 * (r + 1)) * Real.logb 2 (Fintype.card n / r) : ℝ) ≤
       (cauchy x y).rigidity r :=
-  (isTotallyRegular_cauchy hx hy hxy).le_rigidity_of_le_two_pow hn hr
+  (isTotallyRegular_cauchy hx hy hxy).le_rigidity_of_le_two_pow hr0 hn hr
 
 /-- The explicit Cauchy matrices `1 / (i - (N + j))` over a field of characteristic zero need at
 least `N ^ 2 / (4 (r + 1)) · log₂ (N / r)` changes to bring their rank down to at most `r`, for
-`N ≤ 2 ^ r` and `2 r ≤ N`. -/
-theorem le_rigidity_cauchyNat [CharZero F] {N r : ℕ} (hN : N ≤ 2 ^ r) (hr : 2 * r ≤ N) :
+`1 ≤ r`, `N ≤ 2 ^ r`, and `2 r ≤ N`. -/
+theorem le_rigidity_cauchyNat [CharZero F] {N r : ℕ} (hr0 : 1 ≤ r) (hN : N ≤ 2 ^ r)
+    (hr : 2 * r ≤ N) :
     (N ^ 2 / (4 * (r + 1)) * Real.logb 2 (N / r) : ℝ) ≤ (cauchyNat F N).rigidity r := by
-  simpa using (isTotallyRegular_cauchyNat (F := F) N).le_rigidity_of_le_two_pow
+  simpa using (isTotallyRegular_cauchyNat (F := F) N).le_rigidity_of_le_two_pow hr0
     (by simpa using hN) (by simpa using hr)
 
 /-- The explicit Cauchy matrices `1 / (i - (N + j))` over `ZMod q`, for a prime `q ≥ 2 N`, need at
 least `N ^ 2 / (4 (r + 1)) · log₂ (N / r)` changes to bring their rank down to at most `r`, for
-`N ≤ 2 ^ r` and `2 r ≤ N`. -/
+`1 ≤ r`, `N ≤ 2 ^ r`, and `2 r ≤ N`. -/
 theorem le_rigidity_cauchyNat_zmod {q : ℕ} [Fact q.Prime] {N r : ℕ} (hq : 2 * N ≤ q)
-    (hN : N ≤ 2 ^ r) (hr : 2 * r ≤ N) :
+    (hr0 : 1 ≤ r) (hN : N ≤ 2 ^ r) (hr : 2 * r ≤ N) :
     (N ^ 2 / (4 * (r + 1)) * Real.logb 2 (N / r) : ℝ) ≤ (cauchyNat (ZMod q) N).rigidity r := by
-  simpa using (isTotallyRegular_cauchyNat_zmod hq).le_rigidity_of_le_two_pow
+  simpa using (isTotallyRegular_cauchyNat_zmod hq).le_rigidity_of_le_two_pow hr0
     (by simpa using hN) (by simpa using hr)
 
 end Matrix

@@ -13,12 +13,6 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Diagonal
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Matrix rigidity
@@ -79,20 +73,22 @@ namespace Matrix
 
 variable {m n K α : Type*}
 
-/-- The number of entries where the matrices `A` and `B` differ.
-
-This counts differing positions with `Set.ncard`, which returns `0` on infinite sets.
-`Matrix.rigidity` and the rigidity results below are therefore meant for finite `m` and `n`,
-where `diffCount` equals the true Hamming distance on `m × n`; each result assumes as much
-finiteness (`[Finite _]` or `[Fintype _]`) as its proof needs. -/
-noncomputable def diffCount (A B : Matrix m n α) : ℕ :=
+/-- The number of entries where two finite matrices `A` and `B` differ (the Hamming distance on
+`m × n`). Finiteness of `m` and `n` excludes the `Set.ncard = 0` junk value on infinite sets. -/
+-- Finiteness restricts the public domain; `Set.ncard` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def diffCount [Finite m] [Finite n] (A B : Matrix m n α) : ℕ :=
   {p : m × n | A p.1 p.2 ≠ B p.1 p.2}.ncard
 
-theorem diffCount_comm (A B : Matrix m n α) : diffCount A B = diffCount B A := by
+theorem diffCount_comm [Finite m] [Finite n] (A B : Matrix m n α) :
+    diffCount A B = diffCount B A := by
   simp only [diffCount, ne_comm]
 
-@[simp] theorem diffCount_self (A : Matrix m n α) : diffCount A A = 0 := by
+@[simp] theorem diffCount_self [Finite m] [Finite n] (A : Matrix m n α) :
+    diffCount A A = 0 := by
   simp [diffCount]
+
+section FintypeCols
 
 variable [Fintype n]
 
@@ -116,36 +112,28 @@ theorem diffCount_eq_sum [Fintype m] [DecidableEq α] (A B : Matrix m n α) :
   rw [diffCount_eq_card_filter, Finset.card_filter, Fintype.sum_prod_type]
   simp [Finset.card_filter]
 
+end FintypeCols
+
 variable [Field K]
 
-/-- **Matrix rigidity** ([Lokam2009], Definition 2.1): the least number of entries of `A` that must
-be changed to make its rank at most `r`. -/
--- Finiteness restricts the public domain; `sInf` and `ncard` themselves do not require it.
-@[nolint unusedArguments]
-noncomputable def rigidity [Finite m] (A : Matrix m n K) (r : ℕ) : ℕ :=
+section FiniteMatrix
+
+variable [Finite m] [Finite n]
+
+/-- **Matrix rigidity** ([Lokam2009], Definition 2.1): the least number of entries of a finite
+matrix `A` that must be changed to make its rank at most `r`. -/
+noncomputable def rigidity (A : Matrix m n K) (r : ℕ) : ℕ :=
   sInf (diffCount A '' {B | B.rank ≤ r})
 
-omit [Fintype n] in
 private theorem nonempty_rigiditySet (A : Matrix m n K) (r : ℕ) :
     (diffCount A '' {B : Matrix m n K | B.rank ≤ r}).Nonempty :=
   ⟨_, 0, by simp, rfl⟩
 
-omit [Fintype n] in
 /-- A matrix `B` of rank at most `r` that differs from `A` in `diffCount A B` entries bounds the
 rigidity of `A`. -/
-theorem rigidity_le [Finite m] {A B : Matrix m n K} {r : ℕ} (hB : B.rank ≤ r) :
+theorem rigidity_le {A B : Matrix m n K} {r : ℕ} (hB : B.rank ≤ r) :
     A.rigidity r ≤ diffCount A B :=
   Nat.sInf_le ⟨B, hB, rfl⟩
-
-/-- Rigidity is at most the number of entries. -/
-theorem rigidity_le_card [Fintype m] (A : Matrix m n K) (r : ℕ) :
-    A.rigidity r ≤ Fintype.card m * Fintype.card n :=
-  (rigidity_le (B := 0) (by simp)).trans (diffCount_le_card _ _)
-
-section FiniteRows
-
-omit [Fintype n]
-variable [Finite m]
 
 /-- Some matrix of rank at most `r` differs from `A` in exactly `A.rigidity r` entries. -/
 theorem exists_rigidity_eq (A : Matrix m n K) (r : ℕ) :
@@ -165,8 +153,6 @@ theorem le_rigidity_iff {A : Matrix m n K} {r s : ℕ} :
 theorem rigidity_antitone (A : Matrix m n K) : Antitone A.rigidity := fun r _ hr =>
   let ⟨_, hB, hAB⟩ := exists_rigidity_eq A r
   hAB ▸ rigidity_le (hB.trans hr)
-
-variable [Finite n]
 
 /-- At target rank zero, the rigidity is the number of nonzero entries. -/
 theorem rigidity_zero (A : Matrix m n K) : A.rigidity 0 = diffCount A 0 :=
@@ -240,7 +226,14 @@ private theorem exists_submatrix_mul_eq_one_of_le_rank {A : Matrix m n K} {r : �
       (hli'.comp e₂ e₂.injective).rank_matrix
   exact ⟨a ∘ e₁, b ∘ e₂, M', ha.comp he₁, hb.comp e₂.injective, hMM', mul_eq_one_comm.mp hMM'⟩
 
-end FiniteRows
+end FiniteMatrix
+
+variable [Fintype n]
+
+/-- Rigidity is at most the number of entries. -/
+theorem rigidity_le_card [Fintype m] (A : Matrix m n K) (r : ℕ) :
+    A.rigidity r ≤ Fintype.card m * Fintype.card n :=
+  (rigidity_le (B := 0) (by simp)).trans (diffCount_le_card _ _)
 
 /-- **Upper bound on matrix rigidity** ([Valiant1977]; [Lokam2009], §2.1, p. 11, for square
 matrices). Every `m × n` matrix over a field has rigidity at most `(|m| - r) (|n| - r)` at target
