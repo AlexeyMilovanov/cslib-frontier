@@ -33,6 +33,27 @@ open Cslib.Complexity
 example : encWithAdvice (fun n => List.replicate n true) [] = [false] := rfl
 example : encWithAdvice (fun _ => [false, true]) [true] = [true, true, false, false, true] := rfl
 
+example (J α β : ℕ → ℕ) : adviceTimeDiagonal J α β [] = false := by simp
+
+example : AdviceTime.decodePaddedDesc [false, false, true, true, false] = [true, false] := rfl
+
+example :
+    AdviceTime.universalAccepts ([1], true) = true ∧
+      AdviceTime.universalAccepts ([0], true) = false ∧
+      AdviceTime.universalAccepts ([1], false) = false :=
+  ⟨rfl, rfl, rfl⟩
+
+example :
+    Cslib.BitString.enumList 2 = [[false, false], [true, false], [false, true], [true, true]] :=
+  rfl
+
+example :
+    adviceTimeDiagonal (fun _ => 0) (fun _ => 0) (fun _ => 0) [true, false] = false :=
+  adviceTimeDiagonal_eq_false_of_lt (by decide)
+
+example :
+    AdviceTime.candEval [true] [false] 1 0 [false, true, false] = false := rfl
+
 end CslibFrontierTests.AdviceTime
 
 namespace CslibFrontierTests.LinearNondeterministicTime

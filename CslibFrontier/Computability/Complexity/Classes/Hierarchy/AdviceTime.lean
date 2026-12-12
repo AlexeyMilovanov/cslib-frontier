@@ -14,11 +14,12 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Problems.MissingString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
+public import CslibFrontier.Foundations.Data.BitString.Counter
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import Mathlib.Order.Filter.AtTopBot.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
-import CslibFrontier.Foundations.Data.BitString.Counter
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
@@ -358,7 +359,7 @@ private def encodePaddedDesc (β : ℕ) (d : List Bool) : List Bool :=
   List.replicate (β - d.length) false ++ [true] ++ d
 
 /-- Decode a padded description by dropping all leading `false`s and the single delimiter `true`. -/
-private def decodePaddedDesc (bs : List Bool) : List Bool :=
+@[expose] def decodePaddedDesc (bs : List Bool) : List Bool :=
   (bs.dropWhile (! ·)).tail
 
 private theorem length_encodePaddedDesc {β : ℕ} {d : List Bool} (hd : d.length ≤ β) :
@@ -679,6 +680,14 @@ private def allBitStringsStep (L : List (List Bool)) : List (List Bool) :=
 private def allBitStrings (w : ℕ) : List (List Bool) :=
   allBitStringsStep^[w] [[]]
 
+private theorem allBitStrings_eq_enumList (w : ℕ) :
+    allBitStrings w = Cslib.BitString.enumList w := by
+  induction w with
+  | zero => rfl
+  | succ w ih =>
+    rw [allBitStrings, Function.iterate_succ_apply', ← allBitStrings, ih]
+    rfl
+
 private theorem length_allBitStringsStep (L : List (List Bool)) :
     (allBitStringsStep L).length = 2 * L.length := by
   induction L with
@@ -935,18 +944,13 @@ private def encCandKey : CandKey ↪ List Bool :=
   encProd (encProd encBits encBits) (encProd encUnary encNat)
 
 /-- Acceptance test on a `universal` run result. -/
-private def universalAccepts (r : List ℕ × Bool) : Bool :=
+@[expose] def universalAccepts (r : List ℕ × Bool) : Bool :=
   r.2 && decide (r.1 = [eBit true])
 
-/-- Evaluate candidate `u` (length `ra + β + 1`) on input `g ++ s` with advice `g ++ u.take ra`
-(input-first pair `(g ++ s, g ++ u.take ra)`), decoded machine description
-`decodeDesc (decodePaddedDesc (u.drop ra))`, and clock `J`. -/
-private def candEval (q : CandKey × List Bool) : Bool :=
-  let g := q.1.1.1
-  let s := q.1.1.2
-  let ra := q.1.2.1
-  let J := q.1.2.2
-  let u := q.2
+/-- Evaluate candidate `u` on input `g ++ s` with `ra`-bit advice tail `u.take ra` (forming
+advice `g ++ u.take ra` and input-first pair `(g ++ s, g ++ u.take ra)`), decoded machine
+description `decodeDesc (decodePaddedDesc (u.drop ra))`, and clock `J`. -/
+@[expose] def candEval (g s : List Bool) (ra J : ℕ) (u : List Bool) : Bool :=
   let adv := g ++ u.take ra
   let d := decodeDesc (decodePaddedDesc (u.drop ra))
   let pairBits := encProd encBits encBits (g ++ s, adv)
@@ -1058,7 +1062,9 @@ private theorem exists_computableInO_candInput :
     omega
 
 private theorem exists_computableInO_candEval :
-    ∃ D : ℕ, ComputableInO candEval (encProd encCandKey encBits) encBool
+    ∃ D : ℕ, ComputableInO (fun q : CandKey × List Bool =>
+        candEval q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
+      (encProd encCandKey encBits) encBool
       (fun q => q.1.1.1.length + q.1.1.2.length + q.1.2.1 + q.2.length +
         ((q.2.drop q.1.2.1).length + 1) ^ D *
           ((q.1.2.2 + 1) * (Nat.log 2 (q.1.2.2 + 1) + 1)))
@@ -1142,7 +1148,9 @@ private theorem exists_computableInO_candEval :
     have hbig : (64 * (ce + 4) ^ 6 + 64) * (R + 1) =
         64 * ((ce + 4) ^ 6 * R) + 64 * (ce + 4) ^ 6 + 64 * R + 64 := by ring
     omega
-  exact ⟨D, (hacc.of_enc_eq (g := candEval) fun _ => rfl).mono (64 * (ce + 4) ^ 6 + 64) hbd hbd⟩
+  exact ⟨D, (hacc.of_enc_eq (g := fun q : CandKey × List Bool =>
+      candEval q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2) fun _ => rfl).mono
+    (64 * (ce + 4) ^ 6 + 64) hbd hbd⟩
 
 /-- Pass 2 minority-bit vote over a tagged list `List (Bool × List Bool)`. -/
 private def minorityBit (tagged : List (Bool × List Bool)) : Bool :=
@@ -1351,19 +1359,20 @@ private enc_structure encRoundState : RoundState where
 /-- One dyadic greedy minority-bit round. -/
 private def dyadicRoundStep (st : RoundState) : RoundState :=
   let params := st.params
-  let key : CandKey := ((params.1.1, st.pos), params.2)
-  let tagged := st.active.map fun u => (candEval (key, u), u)
+  let tagged := st.active.map fun u => (candEval params.1.1 st.pos params.2.1 params.2.2 u, u)
   let chosenBit := minorityBit tagged
   let nextActive := filterMatched (chosenBit, tagged)
   let nextAns := if decide (st.pos = params.1.2) then chosenBit else st.answer
   ⟨params, Cslib.BitString.increment st.pos, nextActive, nextAns⟩
 
 private theorem dyadicRoundStep_snd_eq_greedyMinorityStep (st : RoundState) :
-    let key : CandKey := ((st.params.1.1, st.pos), st.params.2)
-    (minorityBit (st.active.map fun u => (candEval (key, u), u)),
+    (minorityBit (st.active.map fun u =>
+        (candEval st.params.1.1 st.pos st.params.2.1 st.params.2.2 u, u)),
       (dyadicRoundStep st).active) =
-    greedyMinorityStep (fun u => candEval (key, u)) st.active := by
-  set f : List Bool → Bool := fun u => candEval (((st.params.1.1, st.pos), st.params.2), u)
+    greedyMinorityStep (fun u => candEval st.params.1.1 st.pos st.params.2.1 st.params.2.2 u)
+      st.active := by
+  set f : List Bool → Bool := fun u =>
+    candEval st.params.1.1 st.pos st.params.2.1 st.params.2.2 u
   change (minorityBit (st.active.map fun u => (f u, u)), (dyadicRoundStep st).active) =
     greedyMinorityStep f st.active
   dsimp only [dyadicRoundStep, filterMatched, greedyMinorityStep]
@@ -1429,8 +1438,8 @@ private theorem dyadicRoundStep_iterate_active_length_le (st : RoundState) (k : 
     dsimp only at hstep
     rw [hstep]
     have h1 := greedyMinorityStep_length_le_div_two
-      (fun u => candEval ((( (dyadicRoundStep^[k] st).params.1.1, (dyadicRoundStep^[k] st).pos),
-        (dyadicRoundStep^[k] st).params.2), u))
+      (fun u => candEval (dyadicRoundStep^[k] st).params.1.1 (dyadicRoundStep^[k] st).pos
+        (dyadicRoundStep^[k] st).params.2.1 (dyadicRoundStep^[k] st).params.2.2 u)
       (dyadicRoundStep^[k] st).active
     have h2 : (dyadicRoundStep^[k] st).active.length / 2 ≤ (st.active.length / 2 ^ k) / 2 :=
       Nat.div_le_div_right ih
@@ -1460,7 +1469,7 @@ private theorem dyadicRoundStep_iterate_eq_greedyMinorityRun
     (params : BlockParams) (s₀ : List Bool) (active : List (List Bool)) (ans : Bool) (m : ℕ) :
     let bits : List (List Bool → Bool) :=
       (List.range m).map fun i u =>
-        candEval (((params.1.1, Cslib.BitString.increment^[i] s₀), params.2), u)
+        candEval params.1.1 (Cslib.BitString.increment^[i] s₀) params.2.1 params.2.2 u
     (dyadicRoundStep^[m] ⟨params, s₀, active, ans⟩).active =
       (greedyMinorityRun bits active).2 ∧
     ∀ j, j < m →
@@ -1470,14 +1479,14 @@ private theorem dyadicRoundStep_iterate_eq_greedyMinorityRun
   induction m generalizing s₀ active ans with
   | zero => exact ⟨rfl, fun _ hj _ => absurd hj (Nat.not_lt_zero _)⟩
   | succ m ih =>
-    let bit0 : List Bool → Bool := fun u => candEval (((params.1.1, s₀), params.2), u)
+    let bit0 : List Bool → Bool := fun u => candEval params.1.1 s₀ params.2.1 params.2.2 u
     let bitsRest : List (List Bool → Bool) :=
       (List.range m).map fun i u =>
-        candEval (((params.1.1, Cslib.BitString.increment^[i] (Cslib.BitString.increment s₀)),
-          params.2), u)
+        candEval params.1.1 (Cslib.BitString.increment^[i] (Cslib.BitString.increment s₀))
+          params.2.1 params.2.2 u
     have hbits_eq :
         ((List.range (m + 1)).map fun i u =>
-          candEval (((params.1.1, Cslib.BitString.increment^[i] s₀), params.2), u)) =
+          candEval params.1.1 (Cslib.BitString.increment^[i] s₀) params.2.1 params.2.2 u) =
         bit0 :: bitsRest := by
       rw [List.range_succ_eq_map, List.map_cons, List.map_map]
       refine congrArg (bit0 :: ·) (List.map_congr_left fun i _ => ?_)
@@ -1485,7 +1494,7 @@ private theorem dyadicRoundStep_iterate_eq_greedyMinorityRun
       simp [Function.iterate_succ_apply]
     have hstep := dyadicRoundStep_snd_eq_greedyMinorityStep ⟨params, s₀, active, ans⟩
     have hbit0_eq :
-        minorityBit (active.map fun u => (candEval (((params.1.1, s₀), params.2), u), u)) =
+        minorityBit (active.map fun u => (candEval params.1.1 s₀ params.2.1 params.2.2 u, u)) =
         (greedyMinorityStep bit0 active).1 := congrArg Prod.fst hstep
     have hact1_eq : (dyadicRoundStep ⟨params, s₀, active, ans⟩).active =
         (greedyMinorityStep bit0 active).2 := congrArg Prod.snd hstep
@@ -1572,7 +1581,7 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
     let ra := st.params.2.1; let J := st.params.2.2
     let s := st.pos; let act := st.active
     let key : CandKey := ((g, s), st.params.2)
-    let tagged := act.map fun a => (candEval (key, a), a)
+    let tagged := act.map fun a => (candEval g s ra J a, a)
     let Y := (J + 1) * (Nat.log 2 (J + 1) + 1)
     let U := g.length + s.length + ra +
       (Nat.log 2 (act.length + 1) + listMax List.length act + 1) ^ D +
@@ -1595,7 +1604,7 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
   dsimp only
   set D := max Dc (max Dm Df) + 2
   set key : CandKey := ((g, s), (ra, J))
-  set tagged := act.map fun a => (candEval (key, a), a)
+  set tagged := act.map fun a => (candEval g s ra J a, a)
   set Y := (J + 1) * (Nat.log 2 (J + 1) + 1)
   set W := Nat.log 2 (act.length + 1) + listMax List.length act + 1
   set B := listMax (fun u => (u.drop ra).length) act + 1
@@ -1724,9 +1733,9 @@ private theorem exists_computableInO_dyadicRoundStep :
     have hsub6 : st.pos.length ≤ (encRoundState st).length := encRoundState_pos_length_le st
     have hpair_f : (encProd encBool (encList (encProd encBool encBits))
         (minorityBit (st.active.map fun a =>
-            (candEval (((st.params.1.1, st.pos), st.params.2), a), a)),
+            (candEval st.params.1.1 st.pos st.params.2.1 st.params.2.2 a, a)),
           st.active.map fun a =>
-            (candEval (((st.params.1.1, st.pos), st.params.2), a), a))).length ≤
+            (candEval st.params.1.1 st.pos st.params.2.1 st.params.2.2 a, a))).length ≤
         16 * ((st.active.length + 1) * U) + 4 := by enc_len
     have hpair_ka : (encProd encCandKey (encList encBits) (((st.params.1.1, st.pos), st.params.2),
         st.active)).length ≤ 96 * ((st.active.length + 1) * U) + (encRoundState st).length + 1 := by
@@ -1891,6 +1900,79 @@ def adviceTimeDiagonal (J α β : ℕ → ℕ) (x : List Bool) : Bool :=
     (dyadicRoundStep^[2 ^ r] init).answer
   else
     false
+
+/-- Below the dyadic-block length threshold `dyadicBlockExp (α x.length) (β x.length)`,
+`adviceTimeDiagonal J α β x` evaluates to `false`. -/
+theorem adviceTimeDiagonal_eq_false_of_lt {J α β : ℕ → ℕ} {x : List Bool}
+    (h : x.length < dyadicBlockExp (α x.length) (β x.length)) :
+    adviceTimeDiagonal J α β x = false := by
+  unfold adviceTimeDiagonal
+  simp only [decide_eq_true_eq, Nat.not_le.mpr h, ↓reduceIte]
+
+/-- On the empty input `[]`, `adviceTimeDiagonal J α β []` evaluates to `false` since
+`dyadicBlockExp (α 0) (β 0) ≥ 2`. -/
+@[simp] theorem adviceTimeDiagonal_nil (J α β : ℕ → ℕ) :
+    adviceTimeDiagonal J α β [] = false := by
+  have h2 : 2 ≤ dyadicBlockExp (α 0) (β 0) := by
+    unfold dyadicBlockExp
+    omega
+  exact adviceTimeDiagonal_eq_false_of_lt (by simp; omega)
+
+/-- `adviceTimeDiagonal J α β x` depends on `J`, `α`, and `β` only at `x.length`. -/
+theorem adviceTimeDiagonal_congr {J J' α α' β β' : ℕ → ℕ} {x : List Bool}
+    (hJ : J x.length = J' x.length) (hα : α x.length = α' x.length)
+    (hβ : β x.length = β' x.length) :
+    adviceTimeDiagonal J α β x = adviceTimeDiagonal J' α' β' x := by
+  unfold adviceTimeDiagonal
+  simp only [hJ, hα, hβ]
+
+/-- Active-branch defining equation for `adviceTimeDiagonal`: when
+`r := dyadicBlockExp (α x.length) (β x.length) ≤ x.length`, `adviceTimeDiagonal J α β x` equals
+bit `Cslib.BitString.lsbValue (x.drop (x.length - r))` of `greedyMinorityRun` over all
+length-`(r + α x.length + β x.length + 1)` candidate bitstrings simulated for `J x.length` steps of
+the universal Turing machine. -/
+theorem adviceTimeDiagonal_eq_of_le {J α β : ℕ → ℕ} {x : List Bool}
+    (h : dyadicBlockExp (α x.length) (β x.length) ≤ x.length) :
+    adviceTimeDiagonal J α β x =
+      (greedyMinorityRun
+        ((List.range (2 ^ dyadicBlockExp (α x.length) (β x.length))).map fun i u =>
+          AdviceTime.candEval
+            (x.take (x.length - dyadicBlockExp (α x.length) (β x.length)))
+            (Cslib.BitString.increment^[i]
+              (List.replicate (dyadicBlockExp (α x.length) (β x.length)) false))
+            (dyadicBlockExp (α x.length) (β x.length) + α x.length) (J x.length) u)
+        (Cslib.BitString.enumList
+          (dyadicBlockExp (α x.length) (β x.length) +
+            α x.length + β x.length + 1))).1.getD
+        (Cslib.BitString.lsbValue
+          (x.drop (x.length - dyadicBlockExp (α x.length) (β x.length)))) false := by
+  set n := x.length
+  set a := α n
+  set b := β n
+  set r := dyadicBlockExp a b
+  set posBits := x.drop (n - r)
+  set j := Cslib.BitString.lsbValue posBits
+  have hpos_len : posBits.length = r := by
+    simp only [posBits, List.length_drop]; omega
+  have hj_lt : j < 2 ^ r := by
+    simpa only [hpos_len] using Cslib.BitString.lsbValue_lt posBits
+  have huniq : ∀ i < 2 ^ r,
+      Cslib.BitString.increment^[i] (List.replicate r false) = posBits ↔ i = j := by
+    intro i hi
+    constructor
+    · intro heq
+      have hi_v := (Cslib.BitString.iterate_increment r i hi).1
+      rw [heq] at hi_v
+      exact hi_v.symm
+    · rintro rfl
+      simpa only [j, hpos_len] using Cslib.BitString.iterate_increment_lsbValue posBits
+  unfold adviceTimeDiagonal
+  simp only [n, a, b, r, decide_eq_true h, ↓reduceIte]
+  rw [← allBitStrings_eq_enumList]
+  exact (dyadicRoundStep_iterate_eq_greedyMinorityRun
+    ((x.take (n - r), posBits), (r + a, J n))
+    (List.replicate r false) (allBitStrings (r + a + b + 1)) false (2 ^ r)).2
+    j hj_lt huniq
 
 private def diagInitState (J α β : ℕ → ℕ) (x : List Bool) : RoundState :=
   let n := x.length
@@ -2509,7 +2591,7 @@ theorem adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice {J α β t : �
     (mem_allBitStrings_iff (r + a + b + 1) uM).mpr huM_len
   let bits : List (List Bool → Bool) :=
     (List.range (2 ^ r)).map fun i u =>
-      candEval (((g, Cslib.BitString.increment^[i] (List.replicate r false)), (r + a, J n)), u)
+      candEval g (Cslib.BitString.increment^[i] (List.replicate r false)) (r + a) (J n) u
   have hlt : (allBitStrings (r + a + b + 1)).length < 2 ^ bits.length := by
     rw [length_allBitStrings]
     simp only [bits, List.length_map, List.length_range]
@@ -2529,25 +2611,15 @@ theorem adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice {J α β t : �
   have hx_len : x.length = n := by simp only [x, List.length_append, hg_len, hsj_len]; omega
   have hx_take : x.take (n - r) = g := by simp [x, hg_len]
   have hx_drop : x.drop (n - r) = s_j := by simp [x, hg_len]
-  have huniq : ∀ i < 2 ^ r,
-      Cslib.BitString.increment^[i] (List.replicate r false) = s_j ↔ i = j := by
-    intro i hi
-    constructor
-    · intro heq
-      have h1 := Cslib.BitString.iterate_increment r i hi
-      have h2 := Cslib.BitString.iterate_increment r j hj_lt
-      rw [heq] at h1
-      exact h1.1.symm.trans h2.1
-    · rintro rfl; rfl
   have hdiag_x : adviceTimeDiagonal J α β x =
       (greedyMinorityRun bits (allBitStrings (r + a + b + 1))).1.getD j false := by
-    unfold adviceTimeDiagonal
-    simp only [hx_len, hrn', decide_true, ↓reduceIte, hx_take, hx_drop, a, b, r]
-    exact (dyadicRoundStep_iterate_eq_greedyMinorityRun
-      ((g, s_j), (r + a, J n)) (List.replicate r false) (allBitStrings (r + a + b + 1)) false
-      (2 ^ r)).2 j hj_lt huniq
+    have heq :=
+      adviceTimeDiagonal_eq_of_le (J := J) (α := α) (β := β) (by rw [hx_len]; exact hrn')
+    rw [hx_len, hx_take, hx_drop, (Cslib.BitString.iterate_increment r j hj_lt).1,
+      ← allBitStrings_eq_enumList] at heq
+    exact heq
   have hcand_uM : bits[j] uM = gB x := by
-    have hget : bits[j] uM = candEval (((g, s_j), (r + a, J n)), uM) := by simp [bits, s_j]
+    have hget : bits[j] uM = candEval g s_j (r + a) (J n) uM := by simp [bits, s_j]
     rw [hget]
     unfold candEval
     have htake_uM : uM.take (r + a) = advTail := by simp [uM, hadvTail_len]
