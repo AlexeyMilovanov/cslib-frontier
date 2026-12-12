@@ -99,7 +99,7 @@ not from the source; they are original here.
   Searching*][BoyerBrassardHoyerTapp1998]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Quantum
 
@@ -216,7 +216,7 @@ noncomputable def randomGroverInit (N m : ℕ) : State N (Unit × Fin m) :=
 theorem slice_randomGroverInit (m : ℕ) (j : Fin m) :
     slice j (randomGroverInit N m) = (((Real.sqrt m)⁻¹ : ℝ) : ℂ) • uniform N := by
   ext ⟨i, b, u⟩
-  simp only [slice_apply, randomGroverInit, uniform, PiLp.smul_apply, smul_eq_mul]
+  simp only [slice_apply, randomGroverInit, uniform_apply, PiLp.smul_apply, smul_eq_mul]
   split_ifs <;> push_cast <;> ring
 
 theorem norm_randomGroverInit (hN : 0 < N) {m : ℕ} (hm : 0 < m) : ‖randomGroverInit N m‖ = 1 := by
@@ -315,7 +315,7 @@ theorem randomGrover_search (hN : 0 < N) :
 /-! ### Deciding `OR_N` with error `1/3` -/
 
 /-- The range of iteration counts for deciding `OR_N`: `m = 4 (⌊√N⌋ + 1)`, so that `16 N ≤ m²`. -/
-def orRange (N : ℕ) : ℕ := 4 * (Nat.sqrt N + 1)
+@[expose] def orRange (N : ℕ) : ℕ := 4 * (Nat.sqrt N + 1)
 
 /-- One stage for `OR_N`: `randomGrover` with range `orRange N` for `orRange N - 1` queries, then
 a check of the measured index, which writes its queried bit into the control bit. It makes
@@ -340,6 +340,11 @@ noncomputable def orSearchInit (N : ℕ) :
 def orAccept (N : ℕ) : Finset (Fin N × Bool ×
     ((Unit × Fin (orRange N)) × QueryBasis N (Unit × Fin (orRange N)))) :=
   univ.filter fun (_, b, _, q) => b = true ∨ q.ctrl = true
+
+@[simp] theorem mem_orAccept (N : ℕ) (i : Fin N) (b : Bool) (w : Unit × Fin (orRange N))
+    (q : QueryBasis N (Unit × Fin (orRange N))) :
+    (i, b, w, q) ∈ orAccept N ↔ b = true ∨ q.ctrl = true := by
+  simp [orAccept]
 
 private theorem orRange_pos (N : ℕ) : 0 < orRange N := Nat.mul_pos (by decide) (Nat.succ_pos _)
 

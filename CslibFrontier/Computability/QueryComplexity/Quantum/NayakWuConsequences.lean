@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
+public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 

@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary
-public import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 public import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!

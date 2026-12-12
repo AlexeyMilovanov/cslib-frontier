@@ -494,7 +494,8 @@ private theorem norm_sq_sum_indProd_eq {n T : ℕ}
     (indProd (e u.1).1 (e u.2).1 f * (starRingEnd ℂ) (indProd (e u.1).2 (e u.2).2 f))
   ring
 
-private theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
+/-- Measuring a `T`-query value-query algorithm yields a degree-`2 * T` indicator-product map. -/
+theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
     (step : Fin n → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState (Fin n) V W →ₗᵢ[ℂ] ValueState (Fin n) V W)
     (ψ₀ : ValueState (Fin n) V W) (T : ℕ) (S : Finset (Fin n × V × W)) :

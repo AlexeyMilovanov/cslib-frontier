@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdversary
 public import CslibFrontier.Computability.QueryComplexity.SpectralSensitivity
-public import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+-- Re-exported for callers proving overlap bounds (`norm_inner_le_two_mul_sqrt_*`).
+public import CslibFrontier.Foundations.Quantum.Measurement.Overlap -- shake: keep
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm

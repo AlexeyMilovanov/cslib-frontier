@@ -51,6 +51,12 @@ noncomputable def bitQueryAlg (T : ℕ) (π : ℕ → Equiv.Perm (Fin N × Bool 
   (if t = T then post else hadCtrl).comp
     ((permute (π t)).toLinearIsometry.comp (if t = 0 then prep else hadCtrl))
 
+theorem bitQueryAlg_apply (T : ℕ) (π : ℕ → Equiv.Perm (Fin N × Bool × W))
+    (prep post : State N W →ₗᵢ[ℂ] State N W) (t : ℕ) :
+    bitQueryAlg T π prep post t =
+      (if t = T then post else hadCtrl).comp
+        ((permute (π t)).toLinearIsometry.comp (if t = 0 then prep else hadCtrl)) := by rfl
+
 /-- The basis permutation computed by `Cslib.Quantum.bitQueryAlg` after `t` bit queries to `x`:
 `π_t ∘ B_x ∘ π_{t-1} ∘ ⋯ ∘ B_x ∘ π_0` with the bit oracle `B_x` (`Cslib.Quantum.bitFlip`). -/
 @[expose] def bitQueryPerm (π : ℕ → Equiv.Perm (Fin N × Bool × W)) (x : Fin N → Bool) :

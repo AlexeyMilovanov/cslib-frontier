@@ -80,7 +80,7 @@ These constructions are standard; their formulation in this query model is origi
   independent copies.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Quantum
 
@@ -103,7 +103,7 @@ variable {N : ℕ} {W G : Type*}
 
 /-- Equivalence between `QueryBasis N W` and the raw basis tuple `Fin N × Bool × W` of
 `State N W`. -/
-def QueryBasis.equiv {N : ℕ} {W : Type*} : QueryBasis N W ≃ Fin N × Bool × W where
+@[expose] def QueryBasis.equiv {N : ℕ} {W : Type*} : QueryBasis N W ≃ Fin N × Bool × W where
   toFun q := (q.index, q.ctrl, q.work)
   invFun | (i, b, w) => ⟨i, b, w⟩
   left_inv | ⟨_, _, _⟩ => rfl
@@ -124,16 +124,16 @@ def slice (g : G) (ψ : State N (W × G)) : State N W :=
   WithLp.toLp 2 fun (i, b, w) => ψ.ofLp (i, b, w, g)
 
 @[simp] theorem slice_apply (g : G) (ψ : State N (W × G)) (i : Fin N) (b : Bool) (w : W) :
-    (slice g ψ).ofLp (i, b, w) = ψ.ofLp (i, b, w, g) := rfl
+    (slice g ψ).ofLp (i, b, w) = ψ.ofLp (i, b, w, g) := by rfl
 
 @[simp] theorem slice_add (g : G) (ψ φ : State N (W × G)) :
-    slice g (ψ + φ) = slice g ψ + slice g φ := rfl
+    slice g (ψ + φ) = slice g ψ + slice g φ := by rfl
 
 @[simp] theorem slice_smul (g : G) (c : ℂ) (ψ : State N (W × G)) :
-    slice g (c • ψ) = c • slice g ψ := rfl
+    slice g (c • ψ) = c • slice g ψ := by rfl
 
 @[simp] theorem slice_phaseOracle (x : Fin N → Bool) (g : G) (ψ : State N (W × G)) :
-    slice g (phaseOracle x ψ) = phaseOracle x (slice g ψ) := rfl
+    slice g (phaseOracle x ψ) = phaseOracle x (slice g ψ) := by rfl
 
 /-- The basis states of `Fin N × Bool × (W × G)`, sorted by the value of the register `G`. -/
 private def splitEquiv : Fin N × Bool × (W × G) ≃ G × (Fin N × Bool × W) where
@@ -176,8 +176,12 @@ noncomputable def controlled (V : G → State N W →ₗᵢ[ℂ] State N W) :
       exact sum_congr rfl fun g _ => by rw [← (V g).norm_map (slice g ψ)]; rfl
     exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h
 
+@[simp] theorem controlled_apply (V : G → State N W →ₗᵢ[ℂ] State N W)
+    (ψ : State N (W × G)) (i : Fin N) (b : Bool) (w : W) (g : G) :
+    (controlled V ψ).ofLp (i, b, w, g) = (V g (slice g ψ)).ofLp (i, b, w) := by rfl
+
 @[simp] theorem slice_controlled (V : G → State N W →ₗᵢ[ℂ] State N W) (g : G)
-    (ψ : State N (W × G)) : slice g (controlled V ψ) = V g (slice g ψ) := rfl
+    (ψ : State N (W × G)) : slice g (controlled V ψ) = V g (slice g ψ) := by rfl
 
 /-- **Classically controlled algorithms run slice by slice**: if the isometry after `s` queries
 applies `V g s` to the slice at `g`, then the slice at `g` of the state after `t` queries is the
@@ -210,7 +214,7 @@ theorem regProb_eq_sum_slice (ψ : State N (W × G)) (i : Fin N) :
 @[simp] theorem controlled_id :
     controlled (fun _ : G => (LinearIsometry.id : State N W →ₗᵢ[ℂ] State N W)) =
       LinearIsometry.id :=
-  LinearIsometry.ext fun _ => rfl
+  LinearIsometry.ext fun _ => by rfl
 
 end Control
 
@@ -237,10 +241,10 @@ noncomputable def permute (e : Equiv.Perm (Fin N × Bool × W)) : State N W ≃�
   LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ e
 
 @[simp] theorem permute_apply (e : Equiv.Perm (Fin N × Bool × W)) (ψ : State N W)
-    (p : Fin N × Bool × W) : (permute e ψ).ofLp p = ψ.ofLp (e.symm p) := rfl
+    (p : Fin N × Bool × W) : (permute e ψ).ofLp p = ψ.ofLp (e.symm p) := by rfl
 
 theorem permute_mul (a b : Equiv.Perm (Fin N × Bool × W)) (ψ : State N W) :
-    permute (a * b) ψ = permute a (permute b ψ) := rfl
+    permute (a * b) ψ = permute a (permute b ψ) := by rfl
 
 theorem permute_ket [DecidableEq W] (e : Equiv.Perm (Fin N × Bool × W)) (q : Fin N × Bool × W) :
     permute e (ket q) = ket (e q) := by
@@ -259,10 +263,10 @@ def bitFlip (x : Fin N → Bool) : Equiv.Perm (Fin N × Bool × W) where
 
 omit [Fintype W] in
 @[simp] theorem bitFlip_apply (x : Fin N → Bool) (i : Fin N) (b : Bool) (w : W) :
-    bitFlip x (i, b, w) = (i, b ^^ x i, w) := rfl
+    bitFlip x (i, b, w) = (i, b ^^ x i, w) := by rfl
 
 omit [Fintype W] in
-@[simp] theorem bitFlip_symm (x : Fin N → Bool) : (bitFlip (W := W) x).symm = bitFlip x := rfl
+@[simp] theorem bitFlip_symm (x : Fin N → Bool) : (bitFlip (W := W) x).symm = bitFlip x := by rfl
 
 /-- The flip `|i, b, w⟩ ↦ |i, ¬b, w⟩` of the control bit. -/
 noncomputable def flipCtrl : State N W ≃ₗᵢ[ℂ] State N W :=
@@ -273,7 +277,7 @@ noncomputable def flipCtrl : State N W ≃ₗᵢ[ℂ] State N W :=
       right_inv := fun ⟨_, _, _⟩ => by simp }
 
 @[simp] theorem flipCtrl_apply (ψ : State N W) (i : Fin N) (b : Bool) (w : W) :
-    (flipCtrl ψ).ofLp (i, b, w) = ψ.ofLp (i, !b, w) := rfl
+    (flipCtrl ψ).ofLp (i, b, w) = ψ.ofLp (i, !b, w) := by rfl
 
 /-- Flipping the control bit does not change the probability of any query index. -/
 theorem regProb_flipCtrl (ψ : State N W) (i : Fin N) : regProb (flipCtrl ψ) i = regProb ψ i := by
@@ -294,6 +298,10 @@ noncomputable def park (k : ℕ) (U : ℕ → State N W →ₗᵢ[ℂ] State N W
     ℕ → State N W →ₗᵢ[ℂ] State N W := fun t =>
   if t < k then U t
   else if t = k then flipCtrl.toLinearIsometry.comp (U k) else LinearIsometry.id
+
+theorem park_apply (k : ℕ) (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (t : ℕ) :
+    park k U t = if t < k then U t
+      else if t = k then flipCtrl.toLinearIsometry.comp (U k) else LinearIsometry.id := by rfl
 
 /-- **A parked algorithm keeps its state**: if the state of `U` after `k` queries has control bit
 `1`, then after `t ≥ k` queries the parked algorithm is in that state with the control bit
@@ -370,7 +378,7 @@ noncomputable def hadCtrl : State N W →ₗᵢ[ℂ] State N W where
 
 theorem hadCtrl_apply (ψ : State N W) (i : Fin N) (b : Bool) (w : W) :
     (hadCtrl ψ).ofLp (i, b, w) = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
-      (ψ.ofLp (i, false, w) + (if b then -1 else 1) * ψ.ofLp (i, true, w)) :=
+      (ψ.ofLp (i, false, w) + (if b then -1 else 1) * ψ.ofLp (i, true, w)) := by
   rfl
 
 /-- **Hadamard gates around a query give the bit oracle**: a Hadamard gate on the control bit, a
@@ -406,6 +414,9 @@ the measured index `i` into the control bit. -/
 noncomputable def check (T : ℕ) (U : ℕ → State N W →ₗᵢ[ℂ] State N W) :
     ℕ → State N W →ₗᵢ[ℂ] State N W := fun t =>
   if t < T then U t else if t = T then hadCtrl.comp (U T) else hadCtrl
+
+theorem check_apply (T : ℕ) (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (t : ℕ) :
+    check T U t = if t < T then U t else if t = T then hadCtrl.comp (U T) else hadCtrl := by rfl
 
 /-- **The state after a check**: if the state of `U` after `T` queries has control bit `0`, then
 after the check the control bit holds the queried bit `x_i` of the query index `i`. -/
@@ -445,6 +456,13 @@ def swapCopy : Equiv.Perm (Fin N × Bool × (W × QueryBasis N W)) where
   left_inv | ⟨_, _, _, ⟨_, _, _⟩⟩ => rfl
   right_inv | ⟨_, _, _, ⟨_, _, _⟩⟩ => rfl
 
+omit [Fintype W] in
+@[simp] theorem swapCopy_apply (i : Fin N) (b : Bool) (w : W) (q : QueryBasis N W) :
+    swapCopy (i, b, w, q) = (q.index, q.ctrl, q.work, ⟨i, b, w⟩) := by rfl
+
+omit [Fintype W] in
+@[simp] theorem swapCopy_symm : (swapCopy (N := N) (W := W)).symm = swapCopy := by rfl
+
 /-- The algorithm `U` with `T` queries **run twice**, on two copies of its registers: the second
 copy waits in the workspace while the first run makes its `T` queries; then the copies are
 exchanged, and the second run makes `T` more queries while the outcome of the first waits in the
@@ -456,9 +474,20 @@ noncomputable def twice (T : ℕ) (U : ℕ → State N W →ₗᵢ[ℂ] State N 
     ((permute swapCopy).toLinearIsometry.comp (controlled fun _ => U T))
   else controlled fun _ => U (t - T)
 
+theorem twice_apply (T : ℕ) (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (t : ℕ) :
+    twice T U t = if t < T then controlled fun _ => U t
+      else if t = T then (controlled fun _ => U 0).comp
+        ((permute swapCopy).toLinearIsometry.comp (controlled fun _ => U T))
+      else controlled fun _ => U (t - T) := by rfl
+
 /-- The initial state of `twice`: two copies of `ψ₀`. -/
 noncomputable def twiceInit (ψ₀ : State N W) : State N (W × QueryBasis N W) :=
   WithLp.toLp 2 fun (i, b, w, q) => ψ₀.ofLp (i, b, w) * ψ₀.ofLp (QueryBasis.equiv q)
+
+omit [Fintype W] in
+@[simp] theorem twiceInit_apply (ψ₀ : State N W) (i : Fin N) (b : Bool) (w : W)
+    (q : QueryBasis N W) :
+    (twiceInit ψ₀).ofLp (i, b, w, q) = ψ₀.ofLp (i, b, w) * ψ₀.ofLp (QueryBasis.equiv q) := by rfl
 
 omit [Fintype W] in
 private theorem slice_twiceInit (ψ₀ : State N W) (g : QueryBasis N W) :
@@ -468,12 +497,11 @@ private theorem slice_twiceInit (ψ₀ : State N W) (g : QueryBasis N W) :
 
 /-- Two copies of a unit state form a unit state. -/
 theorem norm_twiceInit {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) : ‖twiceInit ψ₀‖ = 1 := by
-  have h : ‖twiceInit ψ₀‖ ^ 2 = 1 := by
-    rw [norm_sq_eq_sum_slice]
-    simp only [slice_twiceInit, norm_smul, hψ₀, mul_one]
-    rw [Fintype.sum_equiv QueryBasis.equiv _ (fun p => ‖ψ₀.ofLp p‖ ^ 2) fun _ => rfl,
-      ← EuclideanSpace.norm_sq_eq, hψ₀, one_pow]
-  nlinarith [norm_nonneg (twiceInit ψ₀)]
+  refine (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp ?_
+  rw [one_pow, norm_sq_eq_sum_slice]
+  simp only [slice_twiceInit, norm_smul, hψ₀, mul_one]
+  rw [Fintype.sum_equiv QueryBasis.equiv _ (fun p => ‖ψ₀.ofLp p‖ ^ 2) fun _ => rfl,
+    ← EuclideanSpace.norm_sq_eq, hψ₀, one_pow]
 
 /-- **Running twice gives two independent copies**: after `T + T` queries, the state of `twice` is
 the product of two copies of the state of `U` after `T` queries. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQueryUpdate
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -71,6 +72,39 @@ noncomputable def state (step : D → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] Eucli
     projOutcomes (fun x => read b x = m) (p.state step ψ H b)
   | .service (history := _) (labels := _) (eqLabel := _) p run _ _, H, (b, r) =>
     if evalPure H (run b) = r then p.state step ψ H b else 0
+
+omit [DecidableEq ι] in
+@[simp] theorem state_start (ψ : ValueState ι V W) (H : ι → D) (u : Unit) :
+    (start : MeasuredPrefix ι D V W Unit).state step ψ H u = ψ := by rfl
+
+omit [DecidableEq ι] in
+@[simp] theorem state_localGate {B} [Fintype B] (p : MeasuredPrefix ι D V W B)
+    (g : B → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
+    (ψ : ValueState ι V W) (H : ι → D) (b : B) :
+    (localGate p g).state step ψ H b = g b (p.state step ψ H b) := by rfl
+
+omit [DecidableEq ι] in
+@[simp] theorem state_coherent {B} [Fintype B] (p : MeasuredPrefix ι D V W B)
+    (enabled : B → Bool) (gate : B → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
+    (ψ : ValueState ι V W) (H : ι → D) (b : B) :
+    (coherent p enabled gate).state step ψ H b =
+      gate b (if enabled b then valueOracle step H (p.state step ψ H b) else
+        p.state step ψ H b) := by rfl
+
+omit [DecidableEq ι] in
+@[simp] theorem state_measure {B M} [Fintype B] [Fintype M] [DecidableEq M]
+    (p : MeasuredPrefix ι D V W B) (read : B → ι × V × W → M)
+    (ψ : ValueState ι V W) (H : ι → D) (b : B) (m : M) :
+    (measure p read).state step ψ H (b, m) =
+      projOutcomes (fun x => read b x = m) (p.state step ψ H b) := by rfl
+
+omit [DecidableEq ι] in
+@[simp] theorem state_service {B R} [Fintype B] [Fintype R] [DecidableEq R]
+    (p : MeasuredPrefix ι D V W B) (run : B → OracleComp (fun _ : ι => D) R)
+    (K : ℕ) (budget : ∀ b, (run b).IsQueryBounded K)
+    (ψ : ValueState ι V W) (H : ι → D) (b : B) (r : R) :
+    (service p run K budget).state step ψ H (b, r) =
+      if evalPure H (run b) = r then p.state step ψ H b else 0 := by rfl
 
 /-- The sum of the per-call disturbance factors. A coherent call contributes two and a
 classical service inspecting at most K table entries contributes `√(2K)`. Local gates and
@@ -142,6 +176,11 @@ noncomputable def outcomeIsometry {B} [Fintype B] (p : MeasuredPrefix ι D V W B
     change ‖(WithLp.toLp 2 fun (b, x) => (p.state step ψ H b).ofLp x :
       EuclideanSpace ℂ (B × (ι × V × W)))‖ ^ 2 = ‖ψ‖ ^ 2
     simpa only [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type] using p.sum_sq_state step ψ H
+
+omit [DecidableEq ι] in
+@[simp] theorem outcomeIsometry_apply {B} [Fintype B] (p : MeasuredPrefix ι D V W B)
+    (H : ι → D) (ψ : ValueState ι V W) (b : B) (x : ι × V × W) :
+    (p.outcomeIsometry step H ψ).ofLp (b, x) = (p.state step ψ H b).ofLp x := by rfl
 
 omit [DecidableEq ι] in
 /-- Disturbance costs are nonnegative. -/

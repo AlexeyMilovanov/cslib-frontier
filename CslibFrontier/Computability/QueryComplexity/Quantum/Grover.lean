@@ -68,7 +68,7 @@ marked item.
   Searching*][BoyerBrassardHoyerTapp1998]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Quantum
 
@@ -85,6 +85,10 @@ abbrev groverControl (p : Fin N × Bool × Unit) : Bool := p.2.1
 /-- The uniform superposition `|s⟩ = N^{-1/2} ∑_i |i, 1⟩` with control bit `1`. -/
 noncomputable def uniform (N : ℕ) : State N Unit :=
   WithLp.toLp 2 fun p => if groverControl p then ((Real.sqrt N)⁻¹ : ℝ) else 0
+
+@[simp] theorem uniform_apply (N : ℕ) (p : Fin N × Bool × Unit) :
+    (uniform N).ofLp p = if groverControl p then (((Real.sqrt N)⁻¹ : ℝ) : ℂ) else 0 := by
+  rfl
 
 theorem norm_uniform (hN : 0 < N) : ‖uniform N‖ = 1 := by
   have h : ‖uniform N‖ ^ 2 = 1 := by
@@ -133,7 +137,7 @@ noncomputable def grover (N : ℕ) : ℕ → State N Unit →ₗᵢ[ℂ] State N
   | _ + 1 => (diffusion N).toLinearIsometry
 
 /-- The Grover angle `θ = arcsin(1 / √N)`. -/
-noncomputable def groverAngle (N : ℕ) : ℝ := Real.arcsin (Real.sqrt N)⁻¹
+@[expose] noncomputable def groverAngle (N : ℕ) : ℝ := Real.arcsin (Real.sqrt N)⁻¹
 
 /-- The sine of the Grover angle: `sin θ = 1 / √N` for `N ≥ 2`. -/
 private theorem sin_groverAngle (hN : 2 ≤ N) : Real.sin (groverAngle N) = (Real.sqrt N)⁻¹ :=
@@ -142,7 +146,7 @@ private theorem sin_groverAngle (hN : 2 ≤ N) : Real.sin (groverAngle N) = (Rea
       (Real.one_le_sqrt.mpr (by exact_mod_cast (by omega : 1 ≤ N))))
 
 /-- The angle `θ ∈ [0, π / 2]` with `sin² θ = t / N`. -/
-noncomputable def searchAngle (N t : ℕ) : ℝ := Real.arcsin (Real.sqrt (t / N))
+@[expose] noncomputable def searchAngle (N t : ℕ) : ℝ := Real.arcsin (Real.sqrt (t / N))
 
 theorem sin_searchAngle {t : ℕ} (ht : t ≤ N) :
     Real.sin (searchAngle N t) = Real.sqrt (t / N) :=
@@ -254,8 +258,6 @@ theorem run_grover_of_weight (hN : 0 < N) (x : Fin N → Bool) (k : ℕ) (p : Fi
       field_simp
       rw [← hsN2]
       linear_combination (2 * S * sN ^ 2) * hrel
-
-variable [DecidableEq (Fin N)]
 
 /-- **The state of Grover's algorithm after `k` queries** on the input marking `z`: with control
 bit `1`, amplitude `sin((2k + 1) θ)` on `z` and `cos((2k + 1) θ) / √(N - 1)` elsewhere; with

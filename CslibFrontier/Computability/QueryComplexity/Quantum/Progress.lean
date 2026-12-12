@@ -113,6 +113,11 @@ noncomputable def weightedProgress (U : ℕ → State N W →ₗᵢ[ℂ] State N
     (R : Finset (BitString N × BitString N)) (γ : BitString N × BitString N → ℝ) (t : ℕ) : ℝ :=
   ∑ p ∈ R, γ p * ‖inner ℂ (run U ψ₀ p.1 t) (run U ψ₀ p.2 t)‖
 
+theorem weightedProgress_eq (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (ψ₀ : State N W)
+    (R : Finset (BitString N × BitString N)) (γ : BitString N × BitString N → ℝ) (t : ℕ) :
+    weightedProgress U ψ₀ R γ t =
+      ∑ p ∈ R, γ p * ‖inner ℂ (run U ψ₀ p.1 t) (run U ψ₀ p.2 t)‖ := by rfl
+
 private theorem weightedProgress_eq_valueWeightedProgress
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (ψ₀ : State N W)
     (R : Finset (BitString N × BitString N)) (γ : BitString N × BitString N → ℝ) (t : ℕ) :

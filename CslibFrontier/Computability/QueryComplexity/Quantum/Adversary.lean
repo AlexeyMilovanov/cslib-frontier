@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Midrijanis
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Polynomial
 public import CslibFrontier.Computability.QueryComplexity.SpectralSensitivity
+import CslibFrontier.Computability.QueryComplexity.Midrijanis
 import CslibFrontier.Computability.QueryComplexity.Quantum.Progress
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
