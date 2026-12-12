@@ -326,8 +326,6 @@
   "CslibFrontier/GameTheory/Reputation/RepeatedPD.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Reputation/SequentialPeerPrediction.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Reputation/Sybilproof.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/GameTheory/ResourceAllocation/DivisibleVCG.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/GameTheory/ResourceAllocation/SSVCG.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Security/CensorshipResistance.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Security/SystemReliability.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Strategic/Dominance.lean": ["import:Mathlib.Tactic.Positivity"],

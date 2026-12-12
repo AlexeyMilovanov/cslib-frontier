@@ -8,14 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -106,13 +100,17 @@ mechanism `D_c(p, θ) = θ * p ^ (-1 / c)` ([Johari2007], Exercise 21.1(b), Eq. 
 noncomputable def powerElasticityModifiedUtility (c C : ℝ) (u : ℝ → ℝ) (x : ℝ) : ℝ :=
   ∫ z in (0 : ℝ)..x, ((1 - z / C) / (1 + (c - 1) * (z / C))) * derivWithin u (Ici 0) z
 
+private theorem one_le_elasticityDenom {c C z : ℝ} (hc : 1 ≤ c) (hC : 0 < C) (hz : 0 ≤ z) :
+    1 ≤ 1 + (c - 1) * (z / C) := by
+  have : 0 ≤ (c - 1) * (z / C) := mul_nonneg (by linarith) (div_nonneg hz hC.le)
+  linarith
+
 private theorem continuousOn_powerElasticityIntegrand {c C : ℝ} {u : ℝ → ℝ}
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) :
     ContinuousOn
       (fun z => ((1 - z / C) / (1 + (c - 1) * (z / C))) * derivWithin u (Ici 0) z) (Ici 0) := by
-  have hden : ∀ z ∈ Ici (0 : ℝ), 1 + (c - 1) * (z / C) ≠ 0 := fun z hz => by
-    have : 0 ≤ (c - 1) * (z / C) := mul_nonneg (by linarith) (div_nonneg (mem_Ici.mp hz) hC.le)
-    linarith
+  have hden : ∀ z ∈ Ici (0 : ℝ), 1 + (c - 1) * (z / C) ≠ 0 :=
+    fun z hz => (zero_lt_one.trans_le (one_le_elasticityDenom hc hC hz)).ne'
   have hwt : ContinuousOn (fun z : ℝ => (1 - z / C) / (1 + (c - 1) * (z / C))) (Ici 0) :=
     (continuousOn_const.sub (continuousOn_id.div_const C)).div
       (continuousOn_const.add (continuousOn_const.mul (continuousOn_id.div_const C))) hden
@@ -169,12 +167,10 @@ theorem powerElasticityModifiedUtility_strictConcaveOn {c C : ℝ} {u : ℝ → 
     have hux : 0 < derivWithin u (Ici 0) x := hu.derivWithin_pos hx.1.le
     have huy : derivWithin u (Ici 0) y ≤ derivWithin u (Ici 0) x :=
       hu.derivWithin_antitoneOn hx.1.le hy.1.le hxy.le
-    have hdx_pos : 0 < 1 + (c - 1) * (x / C) := by
-      have : 0 ≤ (c - 1) * (x / C) := mul_nonneg (by linarith) (div_nonneg hx.1.le hC.le)
-      linarith
-    have hdy_pos : 0 < 1 + (c - 1) * (y / C) := by
-      have : 0 ≤ (c - 1) * (y / C) := mul_nonneg (by linarith) (div_nonneg hy.1.le hC.le)
-      linarith
+    have hdx_pos : 0 < 1 + (c - 1) * (x / C) :=
+      zero_lt_one.trans_le (one_le_elasticityDenom hc hC hx.1.le)
+    have hdy_pos : 0 < 1 + (c - 1) * (y / C) :=
+      zero_lt_one.trans_le (one_le_elasticityDenom hc hC hy.1.le)
     have hwy_pos : 0 < (1 - y / C) / (1 + (c - 1) * (y / C)) :=
       div_pos (sub_pos.mpr ((div_lt_one hC).mpr hy.2)) hdy_pos
     have hw_lt : (1 - y / C) / (1 + (c - 1) * (y / C)) <
@@ -203,9 +199,8 @@ theorem powerElasticityModifiedUtility_strictMonoOn {c C : ℝ} {u : ℝ → ℝ
   rw [interior_Icc] at hx
   rw [((hasDerivWithinAt_powerElasticityModifiedUtility hc hC hu hx.1.le).hasDerivAt
     (Ici_mem_nhds hx.1)).deriv]
-  have hden : 0 < 1 + (c - 1) * (x / C) := by
-    have : 0 ≤ (c - 1) * (x / C) := mul_nonneg (by linarith) (div_nonneg hx.1.le hC.le)
-    linarith
+  have hden : 0 < 1 + (c - 1) * (x / C) :=
+    zero_lt_one.trans_le (one_le_elasticityDenom hc hC hx.1.le)
   exact mul_pos (div_pos (sub_pos.mpr ((div_lt_one hC).mpr hx.2)) hden) (hu.derivWithin_pos hx.1.le)
 
 /-- At `c = 1`, `powerElasticityModifiedUtility` coincides on `[0, C]` with Kelly's
@@ -279,10 +274,8 @@ theorem IsMarketNashEquilibrium.variational_inequality_powerElasticity
     G.isFeasibleAllocation_allocation hC.le hθ0
   set lam := μ ^ c
   have hlam_pos : 0 < lam := Real.rpow_pos_of_pos hμ_pos c
-  have hden_pos : ∀ i, 0 < 1 + (c - 1) * (G.allocation θ i / C) := fun i => by
-    have : 0 ≤ (c - 1) * (G.allocation θ i / C) :=
-      mul_nonneg (by linarith) (div_nonneg (hd_feas.1 i) hC.le)
-    linarith
+  have hden_pos : ∀ i, 0 < 1 + (c - 1) * (G.allocation θ i / C) :=
+    fun i => zero_lt_one.trans_le (one_le_elasticityDenom hc hC (hd_feas.1 i))
   have hderiv_eq : ∀ i,
       derivWithin (powerElasticityModifiedUtility c C (G.utility i)) (Ici 0) (G.allocation θ i) =
         ((1 - G.allocation θ i / C) / (1 + (c - 1) * (G.allocation θ i / C))) *
@@ -423,7 +416,8 @@ theorem powerElasticityBeta_eq_elasticityEfficiencyBound {c : ℝ} (hc : 1 ≤ c
   set dStar := 1 / (s + 1)
   have hdStar_mem : dStar ∈ Icc (0 : ℝ) 1 := by
     refine ⟨by positivity, ?_⟩
-    rw [div_le_one (by positivity)]; linarith
+    rw [div_le_one (by positivity)]
+    linarith
   have hval : dStar + ((1 - dStar) / (1 + (c - 1) * dStar)) * (1 - dStar) =
       elasticityEfficiencyBound c := by
     rw [elasticityEfficiencyBound_def]
@@ -466,13 +460,11 @@ theorem powerElasticityBeta_le_efficiencyRatio {c : ℝ} (hc : 1 ≤ c) :
           (dOpt r - d r) := fun r => by
     rcases eq_or_lt_of_le (hdOpt.1.1 r) with hr0 | hr_pos
     · rw [← hr0, zero_sub, derivWithin_powerElasticityModifiedUtility hc hC (hU r) (hd_feas.1 r)]
-      have hdC_nn : 0 ≤ d r / G.capacity := div_nonneg (hd_feas.1 r) hC.le
-      have hden_ge : 1 ≤ 1 + (c - 1) * (d r / G.capacity) := by
-        have : 0 ≤ (c - 1) * (d r / G.capacity) := mul_nonneg (by linarith) hdC_nn
-        linarith
+      have hden_ge : 1 ≤ 1 + (c - 1) * (d r / G.capacity) :=
+        one_le_elasticityDenom hc hC (hd_feas.1 r)
       have hwt_le : (1 - d r / G.capacity) / (1 + (c - 1) * (d r / G.capacity)) ≤ 1 := by
         rw [div_le_one (by linarith)]
-        nlinarith
+        linarith [div_nonneg (hd_feas.1 r) hC.le]
       have htan := (hU r).le_add_derivWithin (hd_feas.1 r) le_rfl
       have hdu_pos : 0 < derivWithin (G.utility r) (Ici 0) (d r) :=
         (hU r).derivWithin_pos (hd_feas.1 r)
@@ -517,7 +509,8 @@ theorem exists_powerElasticity_nash_welfare_ratio_lt {c δ : ℝ} (hc : 1 ≤ c)
       G.welfare (marketAllocation (powerElasticityMechanism c) G.capacity θ) / G.welfare d <
         elasticityEfficiencyBound c + δ := by
   have hlt : efficiencyRatio (powerElasticityMechanism c) < elasticityEfficiencyBound c + δ := by
-    rw [efficiencyRatio_powerElasticity hc]; linarith
+    rw [efficiencyRatio_powerElasticity hc]
+    linarith
   exact (isRegularMarketClearing_powerElasticity hc).exists_nash_welfare_ratio_lt hlt
 
 end Cslib.GameTheory
