@@ -11617,6 +11617,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorCertificate
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.OracleLog
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyLifting
+public import CslibFrontier.Foundations.Geometry.CAT0.HomGrid
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Postpone
 public import CslibFrontier.Logics.SecondOrder.LeastFixedPoint
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Hardness
