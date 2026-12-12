@@ -322,11 +322,17 @@ theorem eq_zero_of_mem_support_fastCutHighProbLaw {n : ℕ} (hn : 2 ≤ n)
     (mem_support_minRuns (by have := fastCutTrials_pos n; omega) hv)
 
 /-- The existing independent-trial schedule misses the minimum cut with probability at most
-`1 / (2 n)`. The bound is for the recursive specification's answer law. -/
+`1 / (2 n)` (and with probability `0` when `minCut W = 0`). The bound is for the recursive
+specification's answer law. -/
 theorem fastCutHighProbLaw_failure_le {n : ℕ} (hn : 2 ≤ n)
-    {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W) (hmin : 0 < minCut W) :
+    {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W) :
     (fastCutHighProbLaw n ⟨n, W⟩).toOuterMeasure {v | (v : ℕ∞) ≠ minCut W} ≤
       (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
+  rcases eq_zero_or_pos (minCut W) with hzero | hmin
+  · refine le_of_eq_of_le ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
+      (Set.disjoint_left.mpr fun v hv hne => hne ?_)) zero_le
+    rw [eq_zero_of_mem_support_fastCutHighProbLaw hn hW hzero hv, hzero]
+    rfl
   have hcard : 2 ≤ Fintype.card (Fin n) := by
     rw [Fintype.card_fin]
     exact hn
@@ -342,7 +348,7 @@ theorem fastCutHighProbLaw_failure_le {n : ℕ} (hn : 2 ≤ n)
   exact (minRuns_ne_le
     (fun _ hv => ENat.natCast_le_natCast.mp
       (hCmin.trans_le (minCut_le_of_mem_support_fastCutLaw hn (isContractionOf_id hW) hv)))
-    hmiss (fastCutTrials n)).trans (fastCutHighProb_failure_le n)
+    hmiss (fastCutTrials n)).trans (fastCutHighProb_failure_le (by omega))
 
 /-- Updating a previously valid least answer cannot increase a trial's failure probability.
 The first trial ignores the initial least-answer word. This is a law of the specification. -/

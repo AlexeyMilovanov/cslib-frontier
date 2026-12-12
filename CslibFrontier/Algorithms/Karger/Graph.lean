@@ -9,15 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction
-public import CslibFrontier.Probability.PMF.Event
 public import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Order.Ring.Nat
-import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
 import CslibFrontier.Foundations.Data.Finset.CardFilter
-import CslibFrontier.Foundations.Data.Nat.Choose
 
 /-!
 # Supervertex contractions and Karger's survival bounds
@@ -437,18 +432,21 @@ theorem highProbTrials_pos {n : ℕ} (hn : 2 ≤ n) :
     omega
   nlinarith
 
-/-- Amplification by `Nat.log 2 n + 2` independent repetitions: if one round fails with
-probability at most `1 / 2`, all rounds fail with probability at most `1 / (2 * n)`. -/
-theorem pow_log_two_add_two_le_inv_two_mul {p : ℝ≥0∞} (hp : p ≤ 1 / 2) (n : ℕ) :
+/-- Amplification by `Nat.log 2 n + 2` independent repetitions for `1 ≤ n`: if one round fails
+with probability at most `1 / 2`, all rounds fail with probability at most `1 / (2 * n)`. -/
+theorem pow_log_two_add_two_le_inv_two_mul {p : ℝ≥0∞} (hp : p ≤ 1 / 2) {n : ℕ} (hn : 1 ≤ n) :
     p ^ (Nat.log 2 n + 2) ≤ (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
-  refine (pow_le_pow_left' hp _).trans ?_
-  rw [ENNReal.div_pow, one_pow]
-  apply ENNReal.div_le_div_left
-  have hlt : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by omega) n
-  have hle : 2 * n ≤ 2 ^ (Nat.log 2 n + 2) := by
-    rw [pow_succ']
-    omega
-  exact_mod_cast hle
+  rw [ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr (by omega)))
+    (Or.inl (ENNReal.natCast_ne_top _))]
+  have hle : ((2 * n : ℕ) : ℝ≥0∞) ≤ (2 : ℝ≥0∞) ^ (Nat.log 2 n + 2) := by
+    exact_mod_cast
+      (Nat.mul_le_mul_left 2 (Nat.lt_pow_succ_log_self one_lt_two n).le).trans_eq
+        (pow_succ' 2 _).symm
+  calc p ^ (Nat.log 2 n + 2) * ((2 * n : ℕ) : ℝ≥0∞)
+      ≤ ((1 : ℝ≥0∞) / 2) ^ (Nat.log 2 n + 2) * (2 : ℝ≥0∞) ^ (Nat.log 2 n + 2) :=
+        mul_le_mul' (pow_le_pow_left' hp _) hle
+    _ = 1 := by
+        rw [← mul_pow, one_div, ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top, one_pow]
 
 /-- Elementary failure probability bound for `highProbTrials n` independent contractions:
 `(1 - 2 / (n * (n - 1))) ^ ((n * (n - 1) / 2) * (Nat.log 2 n + 2)) ≤ 1 / (2 * n)`. -/
@@ -456,13 +454,6 @@ theorem highProb_failure_le {n : ℕ} (hn : 2 ≤ n) :
     ((1 : ℝ≥0∞) - (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ^ highProbTrials n ≤
       (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
   rw [highProbTrials, pow_mul]
-  exact pow_log_two_add_two_le_inv_two_mul (one_sub_two_div_pow_pairs_le_half hn) n
-
-theorem highProb_failure_le_inv_n {n : ℕ} (hn : 2 ≤ n) :
-    ((1 : ℝ≥0∞) - (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ^ highProbTrials n ≤
-      (1 : ℝ≥0∞) / (n : ℝ≥0∞) := by
-  refine (highProb_failure_le hn).trans ?_
-  apply ENNReal.div_le_div_left
-  exact_mod_cast (by omega : n ≤ 2 * n)
+  exact pow_log_two_add_two_le_inv_two_mul (one_sub_two_div_pow_pairs_le_half hn) (by omega)
 
 end Cslib.Algorithms.Karger

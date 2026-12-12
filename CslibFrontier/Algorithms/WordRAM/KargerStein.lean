@@ -2022,17 +2022,15 @@ theorem fastCutHighProbCode_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
         Modifies (Finset.Ico (2 + n * n) (2 + 27 * (n * n)))
           (Data.init (r := 24) (n :: flattenMatrix W)).mem z.1.mem ∧
         ∃ C : Finset (Fin n), IsNonTrivialCut C ∧ z.1.regs bestVal = cutWeight W C) ∧
-      (0 < minCut W →
-        m.eval.toOuterMeasure {z | (z.1.regs bestVal : ℕ∞) ≠ minCut W} ≤
-          (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
+      m.eval.toOuterMeasure {z | (z.1.regs bestVal : ℕ∞) ≠ minCut W} ≤
+        (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ := (fastCutHighProbCode_law hn hW hw htot).withSupport
   have hbound := fastCutHighProbTime_bound hn
   exact ⟨m, hm, hq, fun z hz => let ⟨⟨hmod, hv⟩, ht⟩ := hsup z hz
     ⟨(Nat.add_le_add_right ht 1).trans hbound, hmod,
-      Lean.Karger.exists_cut_of_mem_support_fastCutHighProbLaw hn hW hv⟩,
-    fun hmin => by
-      have hprob := Lean.Karger.fastCutHighProbLaw_failure_le hn hW hmin
-      rwa [← hlaw, ProbComp.eval_map, PMF.toOuterMeasure_map_apply] at hprob⟩
+      Lean.Karger.exists_cut_of_mem_support_fastCutHighProbLaw hn hW hv⟩, by
+    have hprob := Lean.Karger.fastCutHighProbLaw_failure_le hn hW
+    rwa [← hlaw, ProbComp.eval_map, PMF.toOuterMeasure_map_apply] at hprob⟩
 
 /-- **Amplified `O(n ^ 2 log ^ 3 n)` high-probability Karger–Stein (`fastCutHighProbProgram`,
 the minimum-cut-value part of `[KargerStein1996]`, Section 4, Theorem 4.4; paraphrase).**
@@ -2068,13 +2066,7 @@ theorem fastCutHighProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     program_of_law (fastCutHighProbCode_law hn hW hw htot) (fastCutHighProbTime_bound hn)
       (inputFits_fastCut hn hw htot) fun _ hv =>
         Lean.Karger.exists_cut_of_mem_support_fastCutHighProbLaw hn hW hv
-  refine ⟨hhalt, hcalls, hpost, ?_⟩
-  rcases eq_zero_or_pos (minCut W) with hzero | hmin
-  · refine (hmiss.trans_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
-      (Set.disjoint_left.mpr fun v hv hne => hne ?_))).trans zero_le
-    rw [Lean.Karger.eq_zero_of_mem_support_fastCutHighProbLaw hn hW hzero hv, hzero]
-    rfl
-  · exact hmiss.trans (Lean.Karger.fastCutHighProbLaw_failure_le hn hW hmin)
+  exact ⟨hhalt, hcalls, hpost, hmiss.trans (Lean.Karger.fastCutHighProbLaw_failure_le hn hW)⟩
 
 end FastCutHighProb
 
