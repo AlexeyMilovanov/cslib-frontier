@@ -985,8 +985,8 @@ example :
   simpa only [hcard, Nat.cast_ofNat, hmass, ENNReal.toReal_one, Real.log_one, sub_zero] using hbound
 
 /-- With Bob's noisy-message tag fixed to his question, the prior-question trace
-estimate retains the density-matrix and `partialTraceLeft` supported-branch characterization
-for the three-dimensional states of the winning law. -/
+and anchor comparisons retain the density-matrix and `partialTraceLeft` supported-branch
+characterization for the three-dimensional states of the winning law. -/
 example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
     (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
     let C : Finset (Fin 2) := {0}
@@ -997,6 +997,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
       let Q := T.filter W hW
       let P := Q.map (aliceTranscriptProjection C e)
       let w := (half : ℝ) ^ 2 / 2
+      let K := w * (2 * Real.log 4) + 8 * ((1 + w) * Real.sqrt (Real.log 4 / 2))
       ∃ ρ : _ → Matrix (Fin 3) (Fin 3) ℂ,
         (∀ z, IsDensityMatrix (ρ z)) ∧
         (∀ t a b x, ((t, a, b), x) ∈ P.support →
@@ -1007,8 +1008,10 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
         sumConditionalTraceNormSq P ρ ≤ 2 * Real.log 4 ∧
         w * ((half : ℝ) / 4 *
           taggedPairConditionalTraceNormSq C acceptingGame half Q Prod.fst
-            (Sum.inr ∘ Prod.snd) e ρ) ≤
-          w * (2 * Real.log 4) + 8 * ((1 + w) * Real.sqrt (Real.log 4 / 2)) := by
+            (Sum.inr ∘ Prod.snd) e ρ) ≤ K ∧
+        w * ((half : ℝ) / 4) * ((half : ℝ) *
+          taggedPairAnchorTraceNormSq C acceptingGame half Q Prod.fst
+            (Sum.inr ∘ Prod.snd) none e ρ) ≤ (2 * (half : ℝ) + 2) * K := by
   dsimp only
   let C : Finset (Fin 2) := {0}
   let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
@@ -1021,6 +1024,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   let Q := T.filter W hW
   let P := Q.map (aliceTranscriptProjection C e)
   let w := (half : ℝ) ^ 2 / 2
+  let K := w * (2 * Real.log 4) + 8 * ((1 + w) * Real.sqrt (Real.log 4 / 2))
   have hw : 0 ≤ w := by dsimp only [w]; positivity
   obtain ⟨ρ, hρ, hblock, hwin⟩ := exists_bob_sum_conditionalTraceNormSq_le_after_wins
     acceptingGame half C S e hW
@@ -1037,7 +1041,17 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   simp only [C, hcard', Nat.cast_ofNat, hmass, ENNReal.toReal_one, div_one,
     Real.log_one, Nat.cast_one, one_mul, zero_div, Real.sqrt_zero,
     mul_zero, zero_add] at hprior
-  refine ⟨hW, ρ, hρ, hblock, hwin', ?_⟩
   have htag := rightTaggedPairConditionalTraceNormSq_le C acceptingGame half Q e ρ
-  exact (mul_le_mul_of_nonneg_left htag hw).trans
-    (hprior.trans (add_le_add_left (mul_le_mul_of_nonneg_left hwin' hw) _))
+  let d := taggedPairConditionalTraceNormSq C acceptingGame half Q Prod.fst
+    (Sum.inr ∘ Prod.snd) e ρ
+  have hd : w * ((half : ℝ) / 4 * d) ≤ K :=
+    (mul_le_mul_of_nonneg_left htag hw).trans
+      (hprior.trans (add_le_add_left (mul_le_mul_of_nonneg_left hwin' hw) _))
+  refine ⟨hW, ρ, hρ, hblock, hwin', hd, ?_⟩
+  have hanchor := rightTaggedPairAnchorTraceNormSq_le C acceptingGame half Q e ρ
+  have hα : 0 ≤ (half : ℝ) := half.property.1
+  calc
+    _ ≤ (w * ((half : ℝ) / 4)) * ((2 * (half : ℝ) + 2) * d) :=
+      mul_le_mul_of_nonneg_left hanchor (mul_nonneg hw (by positivity))
+    _ = (2 * (half : ℝ) + 2) * (w * ((half : ℝ) / 4 * d)) := by ring
+    _ ≤ _ := mul_le_mul_of_nonneg_left hd (by positivity)
