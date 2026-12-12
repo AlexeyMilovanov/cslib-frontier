@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sigmoid
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.Taylor
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -42,6 +43,9 @@ with the envelope `ψ(t) = (1 + t²) e^{-|t|/2}` (`Real.transportCost_le`). The 
 
 ## Main results
 
+* `Real.transportCost_neg_le_exp`, `Real.softplusEntropy_div_le_exp` and
+  `Real.transportCost_second_le_exp` give explicit decay estimates for one transport
+  slot in the proof of [OpenAI2026HamiltonianPermanent, Theorem 11.2].
 * `Real.transportCost_le`: the second-order expansion in the distance.
 * `Real.softplusEntropy_le_envelope`, `Real.softplusEntropy_le_one`,
   `Real.quarter_le_softplusEntropy`: bounds on the entropy.
@@ -241,7 +245,7 @@ theorem quarter_le_softplusEntropy {t : ℝ} (ht : |t| ≤ 1) : 1 / 4 ≤ softpl
 /-! ### The second-order expansion -/
 
 /-- The derivative of the transport cost in the distance: `softplus (t / r) - (t / r) σ(t / r)`. -/
-private theorem hasDerivAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
+theorem hasDerivAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
     HasDerivAt (fun r => transportCost r t) (softplusEntropy (t / r)) r := by
   have hdiv : HasDerivAt (fun r => t / r) (-t / r ^ 2) r := by
     have := (hasDerivAt_inv hr).const_mul t
@@ -254,7 +258,7 @@ private theorem hasDerivAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
   ring
 
 /-- The second derivative of the transport cost in the distance. -/
-private theorem hasDerivAt_softplusEntropy_div (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
+theorem hasDerivAt_softplusEntropy_div (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
     HasDerivAt (fun r => softplusEntropy (t / r))
       (t ^ 2 / r ^ 3 * (sigmoid (t / r) * (1 - sigmoid (t / r)))) r := by
   have hdiv : HasDerivAt (fun r => t / r) (-t / r ^ 2) r := by
@@ -293,6 +297,58 @@ private theorem second_deriv_le {t r : ℝ} (hr : 1 / 2 ≤ r) (hr2 : r ≤ 2) :
         rw [logisticEnvelope]
         have := exp_pos (-|t| / 2)
         nlinarith
+
+/-! ### Uniform decay for a single transport slot
+
+In the proof of [OpenAI2026HamiltonianPermanent, Theorem 11.2], a slot with bias of
+magnitude `z` contributes `transportCost r (-z)`. The two derivative estimates below
+also hold for positive bias by symmetry. -/
+
+/-- Bound the cost on the negative half-line uniformly over positive distances at most two. -/
+theorem transportCost_neg_le_exp {z r : ℝ} (hz : 0 ≤ z) (hr : 0 < r) (hr2 : r ≤ 2) :
+    transportCost r (-z) ≤ 2 * exp (-z / 4) := by
+  have h : z / 4 ≤ z / r := div_le_div_of_nonneg_left hz hr (by linarith)
+  unfold transportCost
+  refine mul_le_mul hr2 ((softplus_le_exp _).trans (exp_le_exp.mpr ?_))
+    (softplus_pos _).le (by norm_num)
+  simpa only [neg_div] using neg_le_neg h
+
+/-- Uniform decay of the first derivative in the distance. -/
+theorem softplusEntropy_div_le_exp {t r : ℝ} (hr : 0 < r) (hr2 : r ≤ 2) :
+    softplusEntropy (t / r) ≤ 2 * exp (-|t| / 4) := by
+  have ht : softplusEntropy (t / r) = softplusEntropy |t / r| := by
+    rcases le_total 0 (t / r) with h | h
+    · rw [abs_of_nonneg h]
+    · rw [abs_of_nonpos h, softplusEntropy_neg]
+  rw [ht, abs_div, abs_of_pos hr]
+  have hu : |t| / 2 ≤ |t| / r := div_le_div_of_nonneg_left (abs_nonneg t) hr hr2
+  set u := |t| / r
+  calc
+    _ ≤ (1 + u) * exp (-u) := softplusEntropy_le_of_nonneg (by positivity)
+    _ ≤ (2 * exp (u / 2)) * exp (-u) := by
+      gcongr
+      linarith [add_one_le_exp (u / 2)]
+    _ ≤ 2 * exp (-|t| / 4) := by
+      rw [mul_assoc, ← exp_add]
+      gcongr
+      linarith
+
+/-- The quadratic factor in the logistic envelope costs a factor of 32 at half the decay rate. -/
+theorem logisticEnvelope_le_exp (t : ℝ) : logisticEnvelope t ≤ 32 * exp (-|t| / 4) := by
+  set u := |t|
+  have hu : 0 ≤ u := abs_nonneg t
+  have hq := quadratic_le_exp_of_nonneg (by positivity : 0 ≤ u / 4)
+  have h1 : 1 + u ^ 2 ≤ 32 * exp (u / 4) := by nlinarith
+  rw [logisticEnvelope, ← sq_abs t]
+  real_log [h1]
+
+/-- Uniform decay of the second derivative in the distance. -/
+theorem transportCost_second_le_exp {t r : ℝ} (hr : 1 / 2 ≤ r) (hr2 : r ≤ 2) :
+    t ^ 2 / r ^ 3 * (sigmoid (t / r) * (1 - sigmoid (t / r))) ≤ 256 * exp (-|t| / 4) := by
+  refine (second_deriv_le hr hr2).trans ?_
+  calc
+    _ ≤ 8 * (32 * exp (-|t| / 4)) := by gcongr; exact logisticEnvelope_le_exp t
+    _ = _ := by ring
 
 /-- The transport cost is smooth in the distance away from zero. -/
 private theorem contDiffAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :

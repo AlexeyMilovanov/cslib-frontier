@@ -87,15 +87,6 @@ private theorem sum_midpointGrid_eq (p : ℕ) {M : ℝ} (hM : 0 ≤ M) (f : ℝ 
       ring
     rw [hg, abs_of_nonneg (hpos j)]
 
-/-- `ψ(t) ≤ 64 e^{-|t|/4}`. -/
-theorem logisticEnvelope_le_exp (t : ℝ) : logisticEnvelope t ≤ 64 * exp (-|t| / 4) := by
-  set u := |t|
-  have hu : 0 ≤ u := abs_nonneg t
-  have hq := quadratic_le_exp_of_nonneg (by positivity : 0 ≤ u / 4)
-  have h1 : 1 + u ^ 2 ≤ 64 * exp (u / 4) := by nlinarith
-  rw [logisticEnvelope, ← sq_abs t]
-  real_log [h1]
-
 /-- `1 / (1 - e^{-x}) ≤ 1 + 1 / x` for `x > 0`. -/
 private theorem inv_one_sub_exp_neg_le {x : ℝ} (hx : 0 < x) : (1 - exp (-x))⁻¹ ≤ 1 + 1 / x := by
   have hlt : exp (-x) < 1 := exp_lt_one_iff.mpr (by linarith)
@@ -142,8 +133,8 @@ theorem expect_logisticEnvelope_le {p : ℕ} (hp : 0 < p) {M : ℝ} (hM : 0 < M)
   calc ∑ ℓ : Fin (2 * p), logisticEnvelope (midpointGrid (2 * p) M ℓ)
       ≤ ∑ ℓ : Fin (2 * p), 64 * exp (-(1 / 4 * |midpointGrid (2 * p) M ℓ|)) := by
         gcongr with ℓ
-        refine (logisticEnvelope_le_exp _).trans (le_of_eq ?_)
-        congr 2; ring
+        refine (logisticEnvelope_le_exp _).trans ?_
+        gcongr <;> linarith
     _ = 64 * ∑ ℓ : Fin (2 * p), exp (-(1 / 4 * |midpointGrid (2 * p) M ℓ|)) := by
         rw [mul_sum]
     _ ≤ 64 * (2 + 2 * p / (1 / 4 * M)) := by gcongr
