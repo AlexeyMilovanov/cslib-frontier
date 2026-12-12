@@ -6600,6 +6600,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJacobianAndBMS
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Iteration
 public import CslibFrontier.Foundations.Geometry.Polyhedra
+public import CslibFrontier.Computability.WordRAM.RadixFieldScan
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.FunctionalPigeonhole
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData4
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolation
