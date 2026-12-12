@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.Evolutionary.Basic
+import CslibFrontier.GameTheory.Evolutionary.CournotImitation
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -24,6 +25,10 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Evolutionary.Basic` exerci
   `![1 / 3, 1 / 3, 1 / 3]` and no ESS.
 * Model boundaries: asymmetric game (`G.B ≠ G.Aᵀ`) where `IsESS` holds while `¬ IsNash`,
   empty strategy set (`Empty`, no ESS), and singleton strategy set (`Fin 1`, unique ESS).
+* Vega-Redondo (1997) Cournot imitation (`CslibFrontier.GameTheory.Evolutionary.CournotImitation`):
+  linear duopoly (`linDuopoly`, `n = 2`, `q^W = 3 ≠ 2 = q^CN`), relative-profit advantage,
+  non-absorbing non-monomorphic dynamics, `mutCount = 1`, almost-sure absorption, and unique
+  stochastic stability of `(3, 3)`.
 -/
 
 set_option linter.privateModule false
@@ -143,5 +148,156 @@ example (G : BimatrixGame (Fin 1) (Fin 1)) : G.IsESS (fun _ => 1) := by
   ext i
   fin_cases i
   simpa using ht.sum_eq_one
+
+section CournotImitation
+
+open CournotOligopoly Cslib.Probability.MarkovChain Cslib.Probability.PMF Filter
+open scoped Topology unitInterval
+
+private noncomputable def duopolyGrid : Finset ℝ := {0, 1, 2, 3, 4}
+
+private theorem duopolyGrid_nonempty : duopolyGrid.Nonempty := ⟨0, by simp [duopolyGrid]⟩
+
+private theorem duopolyGrid_nonneg : ∀ q ∈ duopolyGrid, 0 ≤ q := by
+  intro q hq
+  simp only [duopolyGrid, Finset.mem_insert, Finset.mem_singleton] at hq
+  rcases hq with rfl | rfl | rfl | rfl | rfl <;> norm_num
+
+private noncomputable def linDuopoly : CournotOligopoly :=
+  linearCournot 2 le_rfl duopolyGrid duopolyGrid_nonempty duopolyGrid_nonneg 8 1 2 one_pos
+
+private theorem three_mem_duopolyGrid : (3 : ℝ) ∈ duopolyGrid := by simp [duopolyGrid]
+
+private theorem two_mem_duopolyGrid : (2 : ℝ) ∈ duopolyGrid := by simp [duopolyGrid]
+
+private theorem four_mem_duopolyGrid : (4 : ℝ) ∈ duopolyGrid := by simp [duopolyGrid]
+
+private theorem linDuopoly_isWalrasian : linDuopoly.IsWalrasianOutput 3 := by
+  have hmem : ((8 : ℝ) - 2) / (1 * ((2 : ℕ) : ℝ)) ∈ duopolyGrid := by
+    rw [show ((8 : ℝ) - 2) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num]
+    exact three_mem_duopolyGrid
+  have hW := isWalrasianOutput_linearCournot (n := 2) le_rfl duopolyGrid_nonempty
+    duopolyGrid_nonneg (a := 8) (b := 1) (c := 2) one_pos hmem
+  rw [show ((8 : ℝ) - 2) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] at hW
+  exact hW
+
+private theorem linDuopoly_isCournotNash : linDuopoly.IsSymmetricCournotNash 2 := by
+  have hmem : ((8 : ℝ) - 2) / (1 * (((2 : ℕ) : ℝ) + 1)) ∈ duopolyGrid := by
+    rw [show ((8 : ℝ) - 2) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num]
+    exact two_mem_duopolyGrid
+  have hCN := isSymmetricCournotNash_linearCournot (n := 2) le_rfl duopolyGrid_nonempty
+    duopolyGrid_nonneg (a := 8) (b := 1) (c := 2) one_pos hmem
+  rw [show ((8 : ℝ) - 2) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num] at hCN
+  exact hCN
+
+private theorem linDuopoly_s23_relProfit :
+    let q3 : linDuopoly.Output := ⟨3, three_mem_duopolyGrid⟩
+    let q2 : linDuopoly.Output := ⟨2, two_mem_duopolyGrid⟩
+    let s23 : linDuopoly.State := ![q3, q2]
+    linDuopoly.profit s23 (1 : Fin 2) < linDuopoly.profit s23 (0 : Fin 2) := by
+  intro q3 q2 s23
+  refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian (q := 2)
+    (by norm_num) ?_ (i₀ := (0 : Fin 2)) (j₀ := (1 : Fin 2)) rfl rfl
+  intro i
+  change Fin 2 at i
+  fin_cases i
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+/-- In `linDuopoly` (`P(Q) = 8 - Q`, `C(q) = 2 q`, `Γ = {0, 1, 2, 3, 4}`), `q^W = 3` is Walrasian,
+`q^CN = 2` is symmetric Cournot–Nash, `q^CN < q^W`, and at `(3, 4)` the Walrasian firm earns
+strictly higher profit than its competitor. -/
+example :
+    let q3 : linDuopoly.Output := ⟨3, three_mem_duopolyGrid⟩
+    let q4 : linDuopoly.Output := ⟨4, four_mem_duopolyGrid⟩
+    let s43 : linDuopoly.State := ![q3, q4]
+    linDuopoly.IsWalrasianOutput 3 ∧
+      linDuopoly.IsSymmetricCournotNash 2 ∧
+      (2 : ℝ) < 3 ∧
+      linDuopoly.profit s43 (1 : Fin 2) < linDuopoly.profit s43 (0 : Fin 2) := by
+  intro q3 q4 s43
+  have hsep : (2 : ℝ) < 3 := by
+    calc (2 : ℝ) = ((8 : ℝ) - 2) / (1 * (((2 : ℕ) : ℝ) + 1)) := by norm_num
+      _ < ((8 : ℝ) - 2) / (1 * ((2 : ℕ) : ℝ)) :=
+          walrasian_ne_cournotNash_linear (n := 2) (by decide) (a := 8) (b := 1) (c := 2)
+            (by norm_num) one_pos
+      _ = 3 := by norm_num
+  refine ⟨linDuopoly_isWalrasian, linDuopoly_isCournotNash, hsep, ?_⟩
+  refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian (q := 4)
+    (by norm_num) ?_ (i₀ := (0 : Fin 2)) (j₀ := (1 : Fin 2)) rfl rfl
+  intro i
+  change Fin 2 at i
+  fin_cases i
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+/-- Non-monomorphic dynamics and Vega-Redondo selection in `linDuopoly`: `(3, 2)` is not
+absorbing, transitions in one unperturbed step to `(3, 3)` with positive probability, yields
+`mutCount (3, 3) (3, 2) = 1`, converges to monomorphic states with probability `1`, and `(3, 3)` is
+the unique stochastically stable state under the unique family of stationary distributions. -/
+example :
+    let q3 : linDuopoly.Output := ⟨3, three_mem_duopolyGrid⟩
+    let q2 : linDuopoly.Output := ⟨2, two_mem_duopolyGrid⟩
+    let w : linDuopoly.State := linDuopoly.monomorphic q3
+    let c : linDuopoly.State := linDuopoly.monomorphic q2
+    let s23 : linDuopoly.State := ![q3, q2]
+    (linDuopoly.unperturbedChain (1 / 2) (by norm_num) (by norm_num) s23 ≠ PMF.pure s23) ∧
+      (linDuopoly.unperturbedChain (1 / 2) (by norm_num) (by norm_num) s23 w ≠ 0) ∧
+      linDuopoly.mutCount w s23 = 1 ∧
+      Tendsto (fun t : ℕ =>
+        ((linDuopoly.unperturbedChain (1 / 2) (by norm_num) (by norm_num) ^ t) s23).toOuterMeasure
+          {s' | linDuopoly.IsMonomorphic s'}) atTop (𝓝 1) ∧
+      (∃ π : ℝ → PMF linDuopoly.State,
+        (∀ ε ∈ Set.Ioo 0 1,
+          (linDuopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) ε).IsStationary (π ε) ∧
+          ∀ μ : PMF linDuopoly.State,
+            (linDuopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) ε).IsStationary μ →
+              μ = π ε) ∧
+        Tendsto (fun ε => (π ε w).toReal) (𝓝[>] 0) (𝓝 1) ∧
+        IsStochasticallyStable π w ∧
+        ¬ IsStochasticallyStable π c) := by
+  classical
+  intro q3 q2 w c s23
+  refine ⟨?_, ?_, ?_,
+    linDuopoly.tendsto_unperturbedChain_monomorphic (1 / 2) (by norm_num) (by norm_num) s23, ?_⟩
+  · intro h
+    rw [linDuopoly.unperturbedChain_eq_pure_iff] at h
+    rcases h with ⟨q, hq⟩
+    have h0 : (3 : ℝ) = (q : ℝ) := congrArg (fun f => (f (0 : Fin 2) : ℝ)) hq
+    have h1 : (2 : ℝ) = (q : ℝ) := congrArg (fun f => (f (1 : Fin 2) : ℝ)) hq
+    linarith
+  · rw [linDuopoly.unperturbedChain_apply_ne_zero_iff]
+    obtain ⟨j, hj⟩ := linDuopoly.bestFirms_nonempty s23
+    have hj0 : j = (0 : Fin 2) := by
+      change Fin 2 at j
+      fin_cases j
+      · rfl
+      · have hlt : linDuopoly.profit s23 (1 : Fin 2) < linDuopoly.profit s23 (0 : Fin 2) :=
+          linDuopoly_s23_relProfit
+        have hj_max : linDuopoly.profit s23 (1 : Fin 2) = linDuopoly.maxProfit s23 :=
+          (linDuopoly.mem_bestFirms_iff s23 (1 : Fin 2)).1 hj
+        have h0_le : linDuopoly.profit s23 (0 : Fin 2) ≤ linDuopoly.maxProfit s23 :=
+          linDuopoly.profit_le_maxProfit s23 (0 : Fin 2)
+        linarith
+    intro i
+    exact Or.inr ⟨(0 : Fin 2), hj0 ▸ hj, rfl⟩
+  · rw [linDuopoly.mutCount_monomorphic]
+    change (Finset.univ.filter fun i : Fin 2 => s23 i ≠ q3).card = 1
+    have hfilt : (Finset.univ.filter fun i : Fin 2 => s23 i ≠ q3) = {(1 : Fin 2)} := by
+      ext i
+      fin_cases i
+      · simp [s23]
+      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, ne_eq]
+        refine ⟨fun _ => rfl, fun _ h => ?_⟩
+        have hv : (2 : ℝ) = 3 := congrArg Subtype.val h
+        norm_num at hv
+    rw [hfilt, Finset.card_singleton]
+  · obtain ⟨π, hstat, htend, hiff⟩ := linDuopoly.exists_unique_stationary_vegaRedondo
+      linDuopoly_isWalrasian (1 / 2) (by norm_num) (by norm_num)
+    refine ⟨π, hstat, htend, (hiff w).2 rfl, fun hc => ?_⟩
+    have h0 : (2 : ℝ) = 3 := congrArg (fun f => (f (0 : Fin 2) : ℝ)) ((hiff c).1 hc)
+    norm_num at h0
+
+end CournotImitation
 
 end CslibFrontierTests.GameTheory.Evolutionary

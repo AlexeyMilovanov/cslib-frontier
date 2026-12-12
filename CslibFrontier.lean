@@ -1676,6 +1676,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.KickProbeC
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 public import CslibFrontier.Computability.Complexity.Reduction.EncTuring
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
+public import CslibFrontier.GameTheory.Evolutionary.CournotImitation
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Computability.PropertyTesting.Boolean.SharpLinearityAndGroupBLR
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
@@ -12207,6 +12208,7 @@ public import CslibFrontier.Probability.BitString.Chaining
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 public import CslibFrontier.Computability.Communication.RandomizedEquality.PrivateCoin
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Completeness
+public import CslibFrontier.Probability.MarkovChain.StochasticStability
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 public import CslibFrontier.Probability.LampChart.Coding
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
