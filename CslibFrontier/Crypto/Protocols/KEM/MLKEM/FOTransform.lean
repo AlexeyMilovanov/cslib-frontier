@@ -46,8 +46,11 @@ combining with `CslibFrontier.Crypto.Computational.SIS.MLKEM.Security` (`cpaAdva
 All three theorems below are **concrete per-instance advantage-bound lemmas** (not asymptotic
 security theorems): there is no running-time bound on `mlkemToFoAdversary` or the composed
 Module-LWE reductions (`mlkemToFoAdversary` is `noncomputable` and pre-samples full `M × Hk` and
-`Z × CT` tables inside its `Coins` type; polynomial-time word-level simulation and asymptotic
-security are addressed in downstream modules / #5204).
+`Z × CT` tables inside its `Coins` type; the certified polynomial-time word-level reduction
+`mlkemToFoWordAdversary` (`isOraclePPT_mlkemToFoWordAdversary`) lives in
+`CslibFrontier.Crypto.Protocols.KEM.MLKEM.FunctionOracle`, and the asymptotic theorem
+`mlkem_rom_indcca2_of_indCPA` linking it to `mlkemToFoAdversary` lives in
+`CslibFrontier.Crypto.Protocols.KEM.MLKEM.Security`).
 
 * **ROM model**: single-challenge classical random-oracle model with independent random oracles
   `(G, J)`, query bounds `(qG, qJ)` on `(G, J)`, unbounded challenge-punctured decapsulation

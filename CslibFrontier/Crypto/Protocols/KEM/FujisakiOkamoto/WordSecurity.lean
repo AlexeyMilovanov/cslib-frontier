@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -106,13 +105,13 @@ theorem INDCPA.romINDCCA {P : WordPKE} {keyLen : ℕ → ℕ} (hcpa : P.INDCPA)
     P.ROMINDCCA keyLen := by
   intro A hA
   obtain ⟨B, q, hq, hqueries, hbridge⟩ := hP.exists_typedAdversary hkeyLen hA
-  have hcpa' := hcpa (P.romCpaReductionWord keyLen A)
+  have hcpa' := hcpa (P.romFilterCpaReductionWord keyLen (fun _ _ _ _ => true) A)
     (hP.isPPT_romCpaReductionWord hkeyLen hA)
   negligible using fun n => by
     obtain ⟨hgame, hadv, -, -⟩ := hbridge hfit n
     simpa only [Scheme.indCcaRomAdvantage, Experiment.advantage, ← hgame, finiteScheme_pke,
-      ← hadv, Fintype.card_pi, Fintype.card_bool, Finset.prod_const, Finset.card_univ,
-      Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+      ← hadv, romCpaReductionWord, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
+      Finset.card_univ, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
       (P.finiteScheme keyLen n).indCcaRomAdvantage_le (B n) (fun ω => (hqueries n ω).1)
       (by simp [ProbComp.eval_uniform]) (hδ n)
 
