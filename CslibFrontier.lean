@@ -6628,6 +6628,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Probability
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Universal
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.CHSH
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.LearningParams
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
