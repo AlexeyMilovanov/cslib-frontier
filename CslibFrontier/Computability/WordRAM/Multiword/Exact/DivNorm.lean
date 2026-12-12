@@ -629,7 +629,7 @@ theorem exec_divNormCode {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (hkn : k 
     rw [value_congr hs₅_v', hs₃v'_val]
     exact divNorm_top_lt hk hkn hkm hs_pos x s₅ hu hv_eq htop_ne hs₅u_val
   wram_call (exec_divLoop hw hk v' prodLo prodHi (dmQHat m n) (dmFlag m n) (dmOne m n) uBuf
-    (q.take count) (by simp [uBuf, Schoolbook.registers, count]; omega)
+    (q.take count) (by simp [uBuf, Schoolbook.registers]; omega)
     (by simp [q, Schoolbook.registers, count]; omega)
     (by simp [v', dmVBuf, Schoolbook.registers, hkn])
     (by simp [prodLo, dmProd, Schoolbook.registers]; omega) (divNorm_loop_isDigit hkn)

@@ -774,3 +774,203 @@ example : ∃ y, ExecWithin 8 (ArrayCopySum.program.rename bank) input y 20 ∧
 end CslibFrontierTests.WordRAMProcedureContracts
 
 end WordRAMProcedureContractsSection
+
+/-! ## WordRAMCallHardening -/
+
+section WordRAMCallHardeningSection
+
+namespace CslibFrontierTests.WordRAMCallHardening
+
+open Cslib.WordRAM Cslib.WordRAM.Block
+
+private abbrev r0 : Fin 2 := 0
+private def bank24 (i : Fin 2) : Fin 4 := ⟨i.val + 1, by omega⟩
+private abbrev view24 (x : Data 4) : Data 2 := x.comap bank24
+private abbrev updMem (x : Data 4) (mb : ℕ → ℕ) : Data 4 := { x with mem := mb }
+private abbrev reg0 (x : Data 4) : ℕ := (x.comap bank24).regs r0
+private abbrev reg0Eq (x : Data 4) (n : ℕ) : Prop := x.regs 0 = n
+private abbrev MyWP (w : ℕ) (c : Code .standard 4) (x : Data 4) (Q : Data 4 → ℕ → Prop) : Prop :=
+  WP w c x Q
+
+private def noop2 : Code .standard 2 := .op (.copy r0 r0)
+private def noop4 : Code .standard 4 := .op (.copy 0 0)
+
+private theorem noop2_spec {w : ℕ} (x : Data 2) :
+    ∃ y, ExecWithin w noop2 x y 1 ∧ y.regs r0 = x.regs r0 ∧ y.mem = x.mem := by
+  wram_exec [noop2]
+  wram_simp
+
+private theorem noop4_arith_spec {w : ℕ} (x : Data 4) (n m : ℕ)
+    (hn : n < 10) (hm : m ≤ 20) :
+    ∃ y, ExecWithin w noop4 x y 1 ∧ y.regs 0 = x.regs 0 ∧ y.mem = x.mem ∧ n < 10 ∧ m ≤ 20 := by
+  wram_exec [noop4]
+  exact ⟨rfl, rfl, hn, hm⟩
+
+private theorem noop4_mem_spec {w : ℕ} (x : Data 4) (a : ℕ) (l : List ℕ)
+    (hl : HoldsList a l x.mem) :
+    ∃ y, ExecWithin w noop4 x y 1 ∧ HoldsList a l y.mem := by
+  wram_exec [noop4]
+  exact hl
+
+private theorem noop2_mem_spec {w : ℕ} (y : Data 2) (a : ℕ) (l : List ℕ)
+    (hl : HoldsList a l y.mem) :
+    ∃ z, ExecWithin w noop2 y z 1 ∧ HoldsList a l z.mem := by
+  wram_exec [noop2]
+  exact hl
+
+private theorem noop4_prop_spec {w : ℕ} (x : Data 4) {P : Prop} (hp : P) :
+    ∃ y, ExecWithin w noop4 x y 1 ∧ P := by
+  wram_exec [noop4]
+  exact hp
+
+private theorem noop4_two_reg_spec {w : ℕ} (x : Data 4) (a b : ℕ)
+    (h0 : x.regs 0 = a + 1) (h1 : x.regs 1 = b) :
+    ∃ y, ExecWithin w noop4 x y 1 ∧ y.regs 0 = a + 1 ∧ y.regs 1 = b := by
+  wram_exec [noop4]
+  exact ⟨h0, h1⟩
+
+private structure PropBox where
+  prop : Prop
+
+/-- `simpComapScoped` normalizes `Data.comap` in newly introduced hyps, older hyps (including
+through reducible `abbrev` wrappers), and `WP` postconditions / `{ y with mem := mb }` updates,
+without breaking dependent `Prop` hypotheses in context. -/
+example {w : ℕ} (x : Data 4) (mb : ℕ → ℕ)
+    (hk : (view24 x).regs r0 < 10) (_hdep : hk = hk)
+    (hold : (view24 x).regs r0 = 7) :
+    WP w (.seq (noop2.rename bank24) noop4) x
+      (fun y t => t ≤ 2 ∧ ({ y with mem := mb }).regs 1 = 7 ∧ (view24 y).mem = y.mem) := by
+  wram_call noop2_spec renamed with y ⟨⟨hy0, _hym⟩, _⟩
+  -- `hold` (old hyp through reducible `view24`) and `hy0` (new hyp) are both normalized.
+  have h1 : x.regs (bank24 r0) = 7 := hold
+  have hy1 : y.regs (bank24 r0) = 7 := hy0.trans h1
+  wram_exec [noop4]
+  exact ⟨by wram_simp; exact hy1, trivial⟩
+
+/-- `simpComapScoped` also simplifies non-`WP` continuation targets containing `Data.comap` and
+`{ y with mem := mb }` constructor projections. -/
+example {w : ℕ} (x : Data 4) (mb : ℕ → ℕ) (hold : (view24 x).regs r0 = 7) :
+    WP w (noop2.rename bank24) x
+      (fun y _ => ({ y with mem := mb }).regs 1 = 7 ∧ (view24 y).mem = x.mem) := by
+  wram_call noop2_spec renamed with y ⟨⟨hy0, hym⟩, _⟩
+  exact ⟨hy0.trans hold, hym⟩
+
+/-- `withSeqPeelHinted` hits deep `.seq` hints (`d = 2`) and also falls back cleanly to sequential
+peeling when the contract's head identifier does not match the goal's program head (e.g. a local
+opaque alias or a `WP` behind a reducible `abbrev`). -/
+example {w : ℕ} (x : Data 4) (n m : ℕ) (hn : n < 10) (hm : m ≤ 20) :
+    MyWP w (.seq (.seq noop4 noop4) noop4) x (fun _ t => t ≤ 3) := by
+  -- Hinted depth hit (`d = 2`) through reducible `MyWP`:
+  wram_call (noop4_arith_spec _ n m) with y ⟨_, _, _, _⟩
+  -- Hinted depth miss (`id aliasSpec` hides the contract head from `peekContractShape`) falls back:
+  have aliasSpec : ∀ s : Data 4, ∃ y, ExecWithin w noop4 s y 1 ∧ y.mem = s.mem :=
+    fun s => by wram_exec [noop4]; rfl
+  wram_call (id aliasSpec) with z _
+  wram_exec [noop4]
+  omega
+
+/-- `tryMetaOmega` discharges side premises needing a `Data.regs` equality bridge (`x.regs 0 = n`,
+`x.regs 0 < 10` ⊢ `n < 10`), a non-dependent arithmetic implication (`a < b → m ≤ 20`), and a
+constructor-projection hypothesis (`PropBox.prop { prop := ... }`) in `closeByAssumeOrHint`. -/
+example {w : ℕ} (x : Data 4) (a b n m : ℕ)
+    (hreg : x.regs 0 = n) (hrlt : x.regs 0 < 10)
+    (hab : a < b) (himp : a < b → m ≤ 20) :
+    WP w noop4 x (fun _ t => t ≤ 1 ∧ n < 10 ∧ m ≤ 20) := by
+  wram_call (noop4_arith_spec x n m) with y ⟨_, _, hn', hm'⟩
+  exact ⟨le_rfl, hn', hm'⟩
+
+example {w : ℕ} (x : Data 4) (n m : ℕ)
+    (hproj : ({ prop := n < 10 } : PropBox).prop) (hm : m ≤ 20) :
+    WP w noop4 x (fun _ t => t ≤ 1 ∧ n < 10 ∧ m ≤ 20) := by
+  wram_call (noop4_arith_spec x n m) with y ⟨_, _, hn', hm'⟩
+  exact ⟨le_rfl, hn', hm'⟩
+
+/-- `rewriteMemTarget` reduces `{ x with mem := mb }.mem` (`Data.mk`) when discharging memory
+premises of `wram_call`. -/
+example {w : ℕ} (x : Data 4) (mb : ℕ → ℕ) (a : ℕ) (l : List ℕ) (hl : HoldsList a l mb) :
+    WP w noop4 { x with mem := mb } (fun y t => t ≤ 1 ∧ HoldsList a l y.mem) := by
+  wram_call (noop4_mem_spec _ a l) with y hy
+  exact ⟨le_rfl, hy⟩
+
+/-- `rewriteMemTarget` transports `y.mem = x.mem` across distinct register counts (`Data 2` vs
+`Data 4`) without building an ill-typed `Data.mem` application. -/
+example {w : ℕ} (y : Data 2) (x : Data 4) (a : ℕ) (l : List ℕ)
+    (hmem : y.mem = x.mem) (hl : HoldsList a l x.mem) :
+    WP w noop2 y (fun z t => t ≤ 1 ∧ HoldsList a l z.mem) := by
+  wram_call (noop2_mem_spec y a l) with z hz
+  exact ⟨le_rfl, hz⟩
+
+/-- `mkLazyCallSimp` builds user-hint `Simp.Context` outside speculative `saveState`/`restore`
+blocks so `(by omega)` auxiliary theorems survive a backtracked Phase-1 `runSimp` call and
+discharge a subsequent premise without `(kernel) unknown constant`. -/
+example {w : ℕ} (x : Data 4) (a b k : ℕ)
+    (hx0 : x.regs 0 = k) (hk : k = a + 1)
+    (hx1 : x.regs 1 = a) (hab : a ≤ b) (hba : b ≤ a) :
+    WP w noop4 x (fun y t => t ≤ 1 ∧ y.regs 0 = a + 1 ∧ y.regs 1 = b) := by
+  wram_call (noop4_two_reg_spec x a b) [show a = b by omega] with y ⟨hy0, hy1⟩
+  exact ⟨le_rfl, hy0, hy1⟩
+
+/-- `simpComapScoped` exits cleanly when `rintro` closes an empty/`False` postcondition. -/
+example {w : ℕ} (x : Data 4) (h : ∃ y, ExecWithin w noop4 x y 1 ∧ False) :
+    WP w noop4 x (fun _ _ => False) := by
+  wram_call h with y ⟨⟩
+
+/-- `hasComapOrCtorProj` detects parameterized constructor `abbrev`s (`updMem`) and non-`Prop`
+reducible `abbrev`s wrapping `Data.comap` (`reg0`) in both hypotheses and `WP` postconditions. -/
+example {w : ℕ} (x : Data 4) (mb : ℕ → ℕ) (hold : reg0 x = 7) :
+    WP w (.seq (noop2.rename bank24) noop4) x
+      (fun y t => t ≤ 2 ∧ (updMem y mb).regs 1 = 7 ∧ reg0 y = 7) := by
+  wram_call noop2_spec renamed with y ⟨⟨hy0, _hym⟩, _⟩
+  guard_hyp hold :ₛ x.regs (bank24 r0) = 7
+  have hy1 : y.regs (bank24 r0) = 7 := hy0.trans hold
+  wram_exec [noop4]
+  exact ⟨by wram_simp; exact hy1, hy1⟩
+
+/-- `tryMetaOmega` preserves completeness on negated/implication/reducible register equalities,
+`Bool` facts, `False` goals after `intros`, and contradictory register equalities on non-arithmetic
+targets. -/
+example {w : ℕ} (x : Data 4) (n : ℕ)
+    (hneg : ¬(x.regs 0 = n)) (h5 : x.regs 0 = 5) :
+    WP w noop4 x (fun _ _ => n ≠ 5) := by
+  wram_call (noop4_prop_spec x (P := n ≠ 5)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (a b n : ℕ)
+    (hab : a < b) (himp : a < b → x.regs 0 = n) (hrlt : x.regs 0 < 10) :
+    WP w noop4 x (fun _ _ => n < 10) := by
+  wram_call (noop4_prop_spec x (P := n < 10)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (n : ℕ) (hreg : reg0Eq x n) (hrlt : x.regs 0 < 10) :
+    WP w noop4 x (fun _ _ => n < 10) := by
+  wram_call (noop4_prop_spec x (P := n < 10)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (a : { n : ℕ // n < 10 }) :
+    WP w noop4 x (fun _ _ => a.val < 10) := by
+  wram_call (noop4_prop_spec x (P := a.val < 10)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (h : ∃ k : ℕ, k < 5 ∧ 5 < k) (P : Prop) :
+    WP w noop4 x (fun _ _ => P) := by
+  wram_call (noop4_prop_spec x (P := P)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (b : Bool) (h : b.toNat = 0) :
+    WP w noop4 x (fun _ _ => b.toNat < 1) := by
+  wram_call (noop4_prop_spec x (P := b.toNat < 1)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (a b : ℕ) (hba : b ≤ a) :
+    WP w noop4 x (fun _ _ => a < b → ∀ _ : ℕ, False) := by
+  wram_call (noop4_prop_spec x (P := a < b → ∀ _ : ℕ, False)) with _ hp
+  exact hp
+
+example {w : ℕ} (x : Data 4) (P : Prop) (h1 : x.regs 0 = 5) (h2 : x.regs 0 = 6) :
+    WP w noop4 x (fun _ _ => P) := by
+  wram_call (noop4_prop_spec x (P := P)) with _ hp
+  exact hp
+
+end CslibFrontierTests.WordRAMCallHardening
+
+end WordRAMCallHardeningSection
