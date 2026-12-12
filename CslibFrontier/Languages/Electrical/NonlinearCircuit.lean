@@ -43,7 +43,7 @@ The descriptor-system solution concept for the dynamics of such circuits, and it
 uniqueness theory, are not part of this module.
 -/
 
-@[expose] public section
+public section
 
 open Cslib.Electrical.Device
 
@@ -66,15 +66,16 @@ structure NonlinearBranch where
 namespace NonlinearBranch
 
 /-- The controlling voltages of a nonlinear branch at the potentials `φ`. -/
-noncomputable def voltages {n : ℕ} (b : NonlinearBranch) (φ : Fin n → ℝ) : Fin b.arity → ℝ :=
+@[expose] noncomputable def voltages {n : ℕ} (b : NonlinearBranch) (φ : Fin n → ℝ) :
+    Fin b.arity → ℝ :=
   fun j => potential φ (b.ctrl j).1 - potential φ (b.ctrl j).2
 
 /-- The current of a nonlinear branch at the potentials `φ`. -/
-noncomputable def current {n : ℕ} (b : NonlinearBranch) (φ : Fin n → ℝ) : ℝ :=
+@[expose] noncomputable def current {n : ℕ} (b : NonlinearBranch) (φ : Fin n → ℝ) : ℝ :=
   b.law (b.voltages φ)
 
 /-- `1` if the branch leaves node `k`, `-1` if it enters it, `0` otherwise. -/
-def incidence (b : NonlinearBranch) (k : ℕ) : ℚ :=
+@[expose] def incidence (b : NonlinearBranch) (k : ℕ) : ℚ :=
   (if b.pos = k then 1 else 0) - (if b.neg = k then 1 else 0)
 
 end NonlinearBranch
@@ -87,10 +88,10 @@ inductive Polarity where
   | nmos
   /-- A p-channel device. -/
   | pmos
-  deriving DecidableEq, Inhabited
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- ngspice's `type`: `1` for NMOS, `-1` for PMOS. -/
-def Polarity.sign : Polarity → ℚ
+@[expose] def Polarity.sign : Polarity → ℚ
   | .nmos => 1
   | .pmos => -1
 
@@ -103,12 +104,12 @@ inductive Device where
   /-- A level-1 MOSFET with drain, gate, source and bulk nodes, polarity, `β = KP · M · W / L`,
   `LAMBDA`, `VTO` and the bulk-junction saturation current `IS · M`. -/
   | mos1 (d g s b : ℕ) (pol : Polarity) (beta lambda vto is : ℚ)
-  deriving DecidableEq, Inhabited
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- **The nonlinear branches of a device**, with ngspice's laws at the nominal temperature and
 the default `GMIN`. For a p-channel MOSFET every law is evaluated at the negated voltages and its
 current negated, as ngspice does with `type = -1`; the threshold is `type · VTO`. -/
-noncomputable def Device.branches : Device → List NonlinearBranch
+@[expose] noncomputable def Device.branches : Device → List NonlinearBranch
   | .diode a c is n =>
     [⟨a, c, 1, fun _ => (a, c), fun v => diodeCurrent is (n * vtNominal) gminDefault (v 0)⟩]
   | .mos1 d g s b pol beta lambda vto is =>
@@ -131,7 +132,7 @@ structure NonlinearNetlist where
 /-- The DC law of a linear element, for its branch voltage `v`, its current `i`, the node
 potentials `φ` and the input `w`: a capacitor is open (`i = 0`), an inductor is a short
 (`v = 0`), and every other element obeys its law. -/
-def Element.DCLaw {n m : ℕ} (v i : ℝ) (φ : Fin n → ℝ) (w : Fin m → ℝ) : Element → Prop
+@[expose] def Element.DCLaw {n m : ℕ} (v i : ℝ) (φ : Fin n → ℝ) (w : Fin m → ℝ) : Element → Prop
   | .resistor R => v = R * i
   | .capacitor _ => i = 0
   | .inductor _ => v = 0

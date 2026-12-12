@@ -113,7 +113,7 @@ the lemmas about them that serve only `parseHier_eq_parse` are private.
   §13.8.3 (pp. 462–463).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Text
 
@@ -129,16 +129,16 @@ inductive HLine where
   | subckt (name : List Char) (ports : List (List Char))
   /-- `.ends [name]`. -/
   | ends (name : Option (List Char))
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- Whether `w` contains no `.`. -/
-def isDotFree (w : List Char) : Bool := !w.contains '.'
+@[expose] def isDotFree (w : List Char) : Bool := !w.contains '.'
 
 /-- Whether `w` starts with `x` or `X`, the letter of a subcircuit call. -/
-def isInstWord (w : List Char) : Bool := w.head?.map Char.toLower == some 'x'
+@[expose] def isInstWord (w : List Char) : Bool := w.head?.map Char.toLower == some 'x'
 
 /-- A subcircuit call, after its name. -/
-def instLine (name : List Char) (ws : List (List Char)) : Except String HLine :=
+@[expose] def instLine (name : List Char) (ws : List (List Char)) : Except String HLine :=
   match ws.getLast? with
   | some sub =>
     if isName name && !ws.dropLast.isEmpty && ws.dropLast.all isNodeName && isName sub then
@@ -147,7 +147,7 @@ def instLine (name : List Char) (ws : List (List Char)) : Except String HLine :=
   | none => .error ("malformed subcircuit call: " ++ String.ofList name)
 
 /-- A `.subckt` line, after `.subckt`. -/
-def subcktLine : List (List Char) → Except String HLine
+@[expose] def subcktLine : List (List Char) → Except String HLine
   | name :: ports =>
     if isName name && !ports.isEmpty && ports.all (fun p => isNodeName p && p != ['0']) then
       .ok (.subckt name ports)
@@ -155,7 +155,7 @@ def subcktLine : List (List Char) → Except String HLine
   | [] => .error "malformed .subckt"
 
 /-- A `.ends` line, after `.ends`. -/
-def endsLine : List (List Char) → Except String HLine
+@[expose] def endsLine : List (List Char) → Except String HLine
   | [] => .ok (.ends none)
   | [n] => .ok (.ends (some n))
   | _ => .error "malformed .ends"
@@ -163,7 +163,7 @@ def endsLine : List (List Char) → Except String HLine
 /-- A line of a hierarchical text other than a blank, comment or `.end` line, with first word
 `w` and further words `ws`: as `Cslib.Electrical.Text.cardOf` reads it, and also `.subckt`,
 `.ends` and subcircuit calls. -/
-def hcardOf (w : List Char) (ws : List (List Char)) : Except String HLine :=
+@[expose] def hcardOf (w : List Char) (ws : List (List Char)) : Except String HLine :=
   if lower w == ".probe".toList then (probeCard ws).map .card
   else if lower w == ".subckt".toList then subcktLine ws
   else if lower w == ".ends".toList then endsLine ws
@@ -173,10 +173,10 @@ def hcardOf (w : List Char) (ws : List (List Char)) : Except String HLine :=
 
 /-- The lines after the title, up to the `.end` line, as `Cslib.Electrical.Text.cards` reads
 them (`Cslib.Electrical.Text.readCards`), and also `.subckt`, `.ends` and subcircuit calls. -/
-def hcards : List (List Char) → Except String (List HLine) := readCards hcardOf
+@[expose] def hcards : List (List Char) → Except String (List HLine) := readCards hcardOf
 
 /-- Whether a word is `gnd`, in any case. -/
-def isGnd (w : List Char) : Bool := lower w == "gnd".toList
+@[expose] def isGnd (w : List Char) : Bool := lower w == "gnd".toList
 
 /-- **The ground `gnd`**: a node `gnd`, in any case, is replaced by `0`, as ngspice does by
 default (ngspice treats `gnd` as the ground, §2.1.3.5 of [Vogt2026]). Only node positions are
@@ -185,7 +185,7 @@ subcircuit call (all words after the name but the last, the subcircuit), and the
 `.probe v` line. A value, a subcircuit name or a `.probe i` element named `gnd` is left as it
 is. A line with a word `gnd` after its first is rebuilt from its words, separated by single
 spaces; other lines, directives other than `.probe` and comment lines are unchanged. -/
-def mapGnd (l : List Char) : List Char :=
+@[expose] def mapGnd (l : List Char) : List Char :=
   match words l with
   | w :: ws =>
     if (w.head? != some '.' || lower w == ".probe".toList) && w.head? != some '*' && ws.any isGnd
@@ -204,7 +204,7 @@ def mapGnd (l : List Char) : List Char :=
 
 /-- Whether a line is one of the lines this reader adds to the flat format: `.subckt`, `.ends`,
 `.include`, a subcircuit call, or a line that names the ground `gnd` after its first word. -/
-def isHierLine (l : List Char) : Bool :=
+@[expose] def isHierLine (l : List Char) : Bool :=
   match words l with
   | w :: ws => lower w == ".subckt".toList || lower w == ".ends".toList ||
       lower w == ".include".toList || isInstWord w || ws.any isGnd
@@ -213,17 +213,17 @@ def isHierLine (l : List Char) : Bool :=
 /-! ### Included files -/
 
 /-- A file name, without surrounding double quotes. -/
-def unquote (w : List Char) : List Char :=
+@[expose] def unquote (w : List Char) : List Char :=
   match w with
   | '"' :: r@(_ :: _) => if r.getLast? == some '"' then r.dropLast else w
   | _ => w
 
 /-- Whether a line is a `.end` line. -/
-def isEndLine (l : List Char) : Bool := (words l).head?.map lower == some ".end".toList
+@[expose] def isEndLine (l : List Char) : Bool := (words l).head?.map lower == some ".end".toList
 
 /-- One level of include expansion, with `rec` expanding the lines of an included file in the
 list of files without it; `all` holds the names of all files, for the messages. -/
-def includeWith (rec : List (List Char × String) → List (List Char) →
+@[expose] def includeWith (rec : List (List Char × String) → List (List Char) →
       Except String (List (List Char)))
     (all : List (List Char)) (files : List (List Char × String)) :
     List (List Char) → Except String (List (List Char))
@@ -251,7 +251,7 @@ def includeWith (rec : List (List Char × String) → List (List Char) →
     | [] => (includeWith rec all files ls).map (l :: ·)
 
 /-- Include expansion, with `n` levels of nesting. -/
-def expandIncludes (all : List (List Char)) :
+@[expose] def expandIncludes (all : List (List Char)) :
     ℕ → List (List Char × String) → List (List Char) → Except String (List (List Char))
   | 0 => includeWith (fun _ _ => .error "includes nested too deeply") all
   | n + 1 => includeWith (expandIncludes all n) all
@@ -265,7 +265,7 @@ inductive HItem where
   | card (c : Card)
   /-- A subcircuit call `Xname nodes… sub`. -/
   | inst (name : List Char) (nodes : List (List Char)) (sub : List Char)
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- A subcircuit definition. -/
 structure Subckt where
@@ -275,7 +275,7 @@ structure Subckt where
   ports : List (List Char)
   /-- The element lines and subcircuit calls of the definition. -/
   body : List HItem
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- A hierarchical netlist: its definitions and its top level. -/
 structure Deck where
@@ -283,11 +283,12 @@ structure Deck where
   defs : List Subckt
   /-- The top level. -/
   top : List HItem
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- Grouping lines into definitions and the top level; `cur` is the open definition (its name,
 ports and lines so far, in reverse). -/
-def group : Option (List Char × List (List Char) × List HItem) → List HLine → Except String Deck
+@[expose] def group :
+    Option (List Char × List (List Char) × List HItem) → List HLine → Except String Deck
   | none, [] => .ok ⟨[], []⟩
   | some (n, _, _), [] => .error ("missing .ends for " ++ String.ofList n)
   | none, .card c :: ls => (group none ls).map fun d => { d with top := .card c :: d.top }
@@ -306,27 +307,27 @@ def group : Option (List Char × List (List Char) × List HItem) → List HLine 
     else .error ".ends name does not match .subckt"
 
 /-- The node names of element lines and subcircuit calls. -/
-def itemNodes (is : List HItem) : List (List Char) :=
+@[expose] def itemNodes (is : List HItem) : List (List Char) :=
   is.flatMap fun
     | .card (.element _ ns _ _) => ns
     | .inst _ ns _ => ns
     | _ => []
 
 /-- The names of element lines and subcircuit calls. -/
-def itemNames (is : List HItem) : List (List Char) :=
+@[expose] def itemNames (is : List HItem) : List (List Char) :=
   is.flatMap fun
     | .card (.element n _ _ _) => [n]
     | .inst n _ _ => [n]
     | _ => []
 
 /-- Whether an item is a subcircuit call. -/
-def HItem.isInst : HItem → Bool
+@[expose] def HItem.isInst : HItem → Bool
   | .inst .. => true
   | _ => false
 
 /-- The checks of a definition: no `.` in its names, no two node names or two element names
 that differ only in case, and distinct ports. -/
-def checkSubckt (S : Subckt) : Except String Unit :=
+@[expose] def checkSubckt (S : Subckt) : Except String Unit :=
   let msg := fun m => Except.error (m ++ " in .subckt " ++ String.ofList S.name)
   if !(S.ports ++ itemNodes S.body ++ itemNames S.body).all isDotFree then msg "`.` in a name"
   else if !(S.ports.map lower).Nodup then msg "duplicate ports"
@@ -336,7 +337,7 @@ def checkSubckt (S : Subckt) : Except String Unit :=
   else .ok ()
 
 /-- The checks of all definitions; the first error wins. -/
-def checkSubckts : List Subckt → Except String Unit
+@[expose] def checkSubckts : List Subckt → Except String Unit
   | [] => .ok ()
   | S :: Ss =>
     match checkSubckt S with
@@ -346,7 +347,7 @@ def checkSubckts : List Subckt → Except String Unit
 /-- The checks of a deck: subcircuit names distinct up to case, every definition checked, and,
 if the top level has a subcircuit call, no `.` in its node, element and instance names and no
 two instance names that differ only in case. -/
-def checkDeck (d : Deck) : Except String Unit :=
+@[expose] def checkDeck (d : Deck) : Except String Unit :=
   if !((d.defs.map (lower ·.name))).Nodup then .error "duplicate subcircuit names" else
   match checkSubckts d.defs with
   | .error e => .error e
@@ -372,35 +373,35 @@ structure Env where
   actual : List (List Char)
 
 /-- The top level: no prefix, no ports. -/
-def Env.top : Env := ⟨[], [], []⟩
+@[expose] def Env.top : Env := ⟨[], [], []⟩
 
 /-- The renaming of a node: the ground stays the ground, a port becomes its actual node, and any
 other node `n` becomes `pre ++ n`. -/
-def Env.node (e : Env) (n : List Char) : List Char :=
+@[expose] def Env.node (e : Env) (n : List Char) : List Char :=
   if n = ['0'] then ['0'] else if n ∈ e.ports then e.actual.getD (e.ports.idxOf n) []
   else e.pre ++ n
 
 /-- **The qualified name of an element** with the prefix `pre`: the type letter, a dot, the
 prefix and the name, `R1 ↦ R.Xsub1.R1`; a name already qualified (its second letter is a dot)
 gets the prefix after its type letter, `R.Xsub2.R21 ↦ R.Xsub1.Xsub2.R21`. -/
-def qualify (pre name : List Char) : List Char :=
+@[expose] def qualify (pre name : List Char) : List Char :=
   if pre = [] then name else
   match name with
   | [] => []
   | c :: r => c :: '.' :: (pre ++ if r.head? = some '.' then r.tail else c :: r)
 
 /-- The renaming of a card: element names qualified, nodes renamed; probes unchanged. -/
-def Env.card (e : Env) : Card → Card
+@[expose] def Env.card (e : Env) : Card → Card
   | .element n ns v ac => .element (qualify e.pre n) (ns.map e.node) v ac
   | c => c
 
 /-- The renaming for the instance `x` of `S` with the actual nodes `ns` (renamed by `e`). -/
-def Env.enter (e : Env) (x : List Char) (ns : List (List Char)) (S : Subckt) : Env :=
+@[expose] def Env.enter (e : Env) (x : List Char) (ns : List (List Char)) (S : Subckt) : Env :=
   ⟨e.pre ++ x ++ ['.'], S.ports, ns.map e.node⟩
 
 /-- One level of flattening, with `rec` flattening the body of an instance in the definitions
 without it; `all` holds the (lower-case) names of all definitions, for the messages. -/
-def expandWith (rec : List Subckt → Env → List HItem → Except String (List Card))
+@[expose] def expandWith (rec : List Subckt → Env → List HItem → Except String (List Card))
     (all : List (List Char)) (D : List Subckt) (e : Env) :
     List HItem → Except String (List Card)
   | [] => .ok []
@@ -422,13 +423,13 @@ def expandWith (rec : List Subckt → Env → List HItem → Except String (List
 
 /-- **Flattening** with `n` levels of nesting: the cards of the items `is` in the definitions
 `D`, renamed by `e`. -/
-def expand (all : List (List Char)) : ℕ → List Subckt → Env → List HItem →
+@[expose] def expand (all : List (List Char)) : ℕ → List Subckt → Env → List HItem →
     Except String (List Card)
   | 0 => expandWith (fun _ _ _ => .error "subcircuits nested too deeply") all
   | n + 1 => expandWith (expand all n) all
 
 /-- The flat cards of the lines of a hierarchical text after include expansion. -/
-def flattenLines (ls : List (List Char)) : Except String (List Card) :=
+@[expose] def flattenLines (ls : List (List Char)) : Except String (List Card) :=
   match hcards (ls.map mapGnd) with
   | .error e => .error e
   | .ok hs =>
@@ -440,14 +441,16 @@ def flattenLines (ls : List (List Char)) : Except String (List Card) :=
       | .ok _ => expand (d.defs.map (lower ·.name)) (d.defs.length + 1) d.defs Env.top d.top
 
 /-- The flat cards of a hierarchical text, with the files `files` for `.include`. -/
-def flatCards (files : List (List Char × String)) (s : String) : Except String (List Card) :=
+@[expose] def flatCards (files : List (List Char × String)) (s : String) :
+    Except String (List Card) :=
   match expandIncludes (files.map (·.1)) files.length files (lines s.toList).tail with
   | .error e => .error e
   | .ok ls => flattenLines ls
 
 /-- **The hierarchical reader**: the netlist described by a text with subcircuits, with the
 files `files` (names and texts) for `.include`, or the reason it is rejected. -/
-def parseHier (files : List (List Char × String)) (s : String) : Except String ParsedNetlist :=
+@[expose] def parseHier (files : List (List Char × String)) (s : String) :
+    Except String ParsedNetlist :=
   match flatCards files s with
   | .ok cs => resolve cs
   | .error e => .error e

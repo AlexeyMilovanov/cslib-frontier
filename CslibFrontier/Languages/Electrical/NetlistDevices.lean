@@ -81,7 +81,7 @@ default `27 °C`, which is also the parameters' nominal temperature) and the sim
   (p. 159), §7.6.2.5 (pp. 163–164), §11.1.5 (p. 320).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Text
 
@@ -95,7 +95,7 @@ inductive ModelKind where
   | diode (is n : ℚ)
   /-- A level-1 MOSFET model `NMOS` or `PMOS` with `VTO`, `KP`, `LAMBDA` and `IS`. -/
   | mos1 (pol : Polarity) (vto kp lambda is : ℚ)
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- A `.model` card. -/
 structure ModelCard where
@@ -103,7 +103,7 @@ structure ModelCard where
   name : List Char
   /-- The model. -/
   kind : ModelKind
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- A device line, with node and model names not yet resolved and every instance parameter
 resolved (given or default). -/
@@ -112,57 +112,58 @@ inductive DeviceCard where
   | diode (name a c model : List Char) (area mult : ℚ)
   /-- `Mname d g s b model w=… l=… m=…`. -/
   | mos1 (name d g s b model : List Char) (w l mult : ℚ)
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- The name of a device. -/
-def DeviceCard.name : DeviceCard → List Char
+@[expose] def DeviceCard.name : DeviceCard → List Char
   | .diode n .. | .mos1 n .. => n
 
 /-- The nodes of a device, in the order of its line. -/
-def DeviceCard.nodes : DeviceCard → List (List Char)
+@[expose] def DeviceCard.nodes : DeviceCard → List (List Char)
   | .diode _ a c .. => [a, c]
   | .mos1 _ d g s b .. => [d, g, s, b]
 
 /-- The model name of a device. -/
-def DeviceCard.model : DeviceCard → List Char
+@[expose] def DeviceCard.model : DeviceCard → List Char
   | .diode _ _ _ m .. | .mos1 _ _ _ _ _ m .. => m
 
 /-- Whether a model's parameters are supported: `N > 0`, `IS ≥ 0`, `KP ≥ 0`. -/
-def ModelKind.valid : ModelKind → Bool
+@[expose] def ModelKind.valid : ModelKind → Bool
   | .diode is n => 0 ≤ is && 0 < n
   | .mos1 _ _ kp _ is => 0 ≤ kp && 0 ≤ is
 
 /-- Whether a device's instance parameters are supported: all positive. -/
-def DeviceCard.valid : DeviceCard → Bool
+@[expose] def DeviceCard.valid : DeviceCard → Bool
   | .diode _ _ _ _ area mult => 0 < area && 0 < mult
   | .mos1 _ _ _ _ _ _ w l mult => 0 < w && 0 < l && 0 < mult
 
 /-! ### Reading cards -/
 
 /-- A parameter word `key=value`: the key in lower case and the value. -/
-def param? (w : List Char) : Option (List Char × ℚ) :=
+@[expose] def param? (w : List Char) : Option (List Char × ℚ) :=
   match w.span (· != '=') with
   | (k, '=' :: v) => if isName k then (value? v).map fun q => (lower k, q) else none
   | _ => none
 
 /-- The parameters of a list of words. -/
-def params (ws : List (List Char)) : Except String (List (List Char × ℚ)) :=
+@[expose] def params (ws : List (List Char)) : Except String (List (List Char × ℚ)) :=
   ws.mapM fun w => match param? w with
     | some p => .ok p
     | none => .error ("malformed parameter: " ++ String.ofList w)
 
 /-- Rejects keys outside `allowed` and repeated keys. -/
-def checkKeys (allowed : List (List Char)) (kv : List (List Char × ℚ)) : Except String Unit :=
+@[expose] def checkKeys (allowed : List (List Char)) (kv : List (List Char × ℚ)) :
+    Except String Unit :=
   match kv.find? (fun p => !allowed.contains p.1) with
   | some p => .error ("unsupported parameter: " ++ String.ofList p.1)
   | none => if (kv.map (·.1)).Nodup then .ok () else .error "repeated parameter"
 
 /-- The value of key `k`, or the default `d`. -/
-def lookupParam (kv : List (List Char × ℚ)) (k : List Char) (d : ℚ) : ℚ :=
+@[expose] def lookupParam (kv : List (List Char × ℚ)) (k : List Char) (d : ℚ) : ℚ :=
   ((kv.find? (·.1 == k)).map (·.2)).getD d
 
 /-- The parameter words before a closing `)`, which is removed with any word left empty. -/
-def closeParams (ws : List (List Char)) : Except String (List (List Char)) :=
+@[expose] def closeParams (ws : List (List Char)) : Except String (List (List Char)) :=
   match ws.getLast? with
   | some w =>
     if w.getLast? == some ')' then .ok ((ws.dropLast ++ [w.dropLast]).filter (!·.isEmpty))
@@ -170,7 +171,7 @@ def closeParams (ws : List (List Char)) : Except String (List (List Char)) :=
   | none => .error "malformed .model: missing `)`"
 
 /-- The type word and the parameter words of a `.model` card, without parentheses. -/
-def modelWords (t : List Char) (ps : List (List Char)) :
+@[expose] def modelWords (t : List Char) (ps : List (List Char)) :
     Except String (List Char × List (List Char)) :=
   match t.span (· != '(') with
   | (ty, '(' :: r) => (closeParams (r :: ps)).map fun ws => (ty, ws)
@@ -180,7 +181,7 @@ def modelWords (t : List Char) (ps : List (List Char)) :
     | _ => .ok (t, ps)
 
 /-- The model of a type word (lower case) and its parameters. -/
-def modelKind (ty : List Char) (kv : List (List Char × ℚ)) : Except String ModelKind :=
+@[expose] def modelKind (ty : List Char) (kv : List (List Char × ℚ)) : Except String ModelKind :=
   if ty = "d".toList then
     (checkKeys ["is".toList, "n".toList] kv).map fun _ =>
       .diode (lookupParam kv "is".toList (1 / 10 ^ 14)) (lookupParam kv "n".toList 1)
@@ -196,7 +197,7 @@ def modelKind (ty : List Char) (kv : List (List Char × ℚ)) : Except String Mo
   else .error ("unsupported model type: " ++ String.ofList ty)
 
 /-- A `.model` card, after `.model`. -/
-def modelCard : List (List Char) → Except String ModelCard
+@[expose] def modelCard : List (List Char) → Except String ModelCard
   | name :: t :: ps =>
     if !isName name then .error "malformed model name" else
     match modelWords t ps with
@@ -211,7 +212,7 @@ def modelCard : List (List Char) → Except String ModelCard
   | _ => .error "malformed .model"
 
 /-- A device line, after its name. -/
-def deviceCard (name : List Char) (ws : List (List Char)) : Except String DeviceCard :=
+@[expose] def deviceCard (name : List Char) (ws : List (List Char)) : Except String DeviceCard :=
   if !isName name then .error "malformed name" else
   let finish := fun (c : DeviceCard) =>
     if c.valid then Except.ok c
@@ -244,22 +245,22 @@ def deviceCard (name : List Char) (ws : List (List Char)) : Except String Device
 
 /-- Whether a word starts a model or device line: `.model`, or a name starting with `D` or
 `M`. -/
-def isDevWord (w : List Char) : Bool :=
+@[expose] def isDevWord (w : List Char) : Bool :=
   lower w == ".model".toList || (w.headD ' ').toLower == 'd' || (w.headD ' ').toLower == 'm'
 
 /-- Whether a line is a model or device line. -/
-def isDevLine (l : List Char) : Bool :=
+@[expose] def isDevLine (l : List Char) : Bool :=
   match words l with
   | w :: _ => isDevWord w
   | [] => false
 
 /-- Whether a line starts with the word `w` (in either case). -/
-def startsWith (w : List Char) (l : List Char) : Bool :=
+@[expose] def startsWith (w : List Char) (l : List Char) : Bool :=
   (words l).head?.map lower == some w
 
 /-- **Separating the model and device lines** of the lines before `.end`, outside `.subckt`
 definitions (`sub` says whether a definition is open), from the other lines. -/
-def splitDev : Bool → List (List Char) → List (List Char) × List (List Char)
+@[expose] def splitDev : Bool → List (List Char) → List (List Char) × List (List Char)
   | _, [] => ([], [])
   | sub, l :: ls =>
     if isEndLine l then ([], l :: ls) else
@@ -268,14 +269,14 @@ def splitDev : Bool → List (List Char) → List (List Char) × List (List Char
     if !sub && isDevLine l then (l :: r.1, r.2) else (r.1, l :: r.2)
 
 /-- A model card or a device line. -/
-def devCard (l : List Char) : Except String (ModelCard ⊕ DeviceCard) :=
+@[expose] def devCard (l : List Char) : Except String (ModelCard ⊕ DeviceCard) :=
   match words l with
   | w :: ws =>
     if lower w = ".model".toList then (modelCard ws).map .inl else (deviceCard w ws).map .inr
   | [] => .error "empty line"
 
 /-- The model cards and device lines of a list of lines, in order. -/
-def devCards : List (List Char) → Except String (List ModelCard × List DeviceCard)
+@[expose] def devCards : List (List Char) → Except String (List ModelCard × List DeviceCard)
   | [] => .ok ([], [])
   | l :: ls =>
     match devCard l, devCards ls with
@@ -295,14 +296,14 @@ structure ParsedDeviceNetlist where
   models : List ModelCard
   /-- The device lines, in order. -/
   devices : List DeviceCard
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- The model named `m` (up to case). -/
-def findModel (ms : List ModelCard) (m : List Char) : Option ModelKind :=
+@[expose] def findModel (ms : List ModelCard) (m : List Char) : Option ModelKind :=
   (ms.find? fun c => lower c.name == lower m).map (·.kind)
 
 /-- Whether a device refers to a model of its kind. -/
-def DeviceCard.modelOk (ms : List ModelCard) (d : DeviceCard) : Bool :=
+@[expose] def DeviceCard.modelOk (ms : List ModelCard) (d : DeviceCard) : Bool :=
   match d, findModel ms d.model with
   | .diode .., some (.diode ..) => true
   | .mos1 .., some (.mos1 ..) => true
@@ -312,7 +313,7 @@ def DeviceCard.modelOk (ms : List ModelCard) (d : DeviceCard) : Bool :=
 distinct up to case from each other and from the linear elements' names; no node of a device
 that differs only in case from another node; and every device's model present and of its
 kind. (The linear netlist's own names are checked by `resolve`.) -/
-def checkDevices (L : ParsedNetlist) (ms : List ModelCard) (ds : List DeviceCard) :
+@[expose] def checkDevices (L : ParsedNetlist) (ms : List ModelCard) (ds : List DeviceCard) :
     Except String Unit :=
   let dn := (ds.flatMap (·.nodes)).filter (· != ['0'])
   if !(ms.map (lower ·.name)).Nodup then .error "duplicate model names" else
@@ -326,7 +327,7 @@ def checkDevices (L : ParsedNetlist) (ms : List ModelCard) (ds : List DeviceCard
   | none => .ok ()
 
 /-- The netlist with devices from a linear reading and the model and device lines. -/
-def readDevices (L : Except String ParsedNetlist) (dl : List (List Char)) :
+@[expose] def readDevices (L : Except String ParsedNetlist) (dl : List (List Char)) :
     Except String ParsedDeviceNetlist :=
   match L, devCards dl with
   | .error e, _ => .error e
@@ -337,7 +338,7 @@ def readDevices (L : Except String ParsedNetlist) (dl : List (List Char)) :
     | .ok _ => .ok ⟨L, ms, ds⟩
 
 /-- **The reader of flat netlists with devices.** -/
-def parseDevices (s : String) : Except String ParsedDeviceNetlist :=
+@[expose] def parseDevices (s : String) : Except String ParsedDeviceNetlist :=
   let p := splitDev false (lines s.toList).tail
   readDevices (match cards p.2 with
     | .ok cs => resolve cs
@@ -345,7 +346,7 @@ def parseDevices (s : String) : Except String ParsedDeviceNetlist :=
 
 /-- The ground `gnd` in the node positions of a device line is replaced by `0`, as
 `Cslib.Electrical.Text.mapGnd` does for the other lines. -/
-def mapDevGnd (l : List Char) : List Char :=
+@[expose] def mapDevGnd (l : List Char) : List Char :=
   match words l with
   | w :: ws =>
     let n := if (w.headD ' ').toLower = 'd' then 2
@@ -357,7 +358,7 @@ def mapDevGnd (l : List Char) : List Char :=
   | [] => l
 
 /-- **The hierarchical reader with devices**, with the files `files` for `.include`. -/
-def parseHierDevices (files : List (List Char × String)) (s : String) :
+@[expose] def parseHierDevices (files : List (List Char × String)) (s : String) :
     Except String ParsedDeviceNetlist :=
   match expandIncludes (files.map (·.1)) files.length files (lines s.toList).tail with
   | .error e => .error e
@@ -375,13 +376,13 @@ variable (P : ParsedDeviceNetlist)
 
 /-- The node names: those of the linear netlist, then the nodes that only devices name, in
 order of first appearance. -/
-def nodeNames : List (List Char) :=
+@[expose] def nodeNames : List (List Char) :=
   P.linear.nodeNames ++ ((P.devices.flatMap (·.nodes)).filter fun n =>
     n != ['0'] && !P.linear.nodeNames.contains n).eraseDups
 
 /-- The device of a device line, with the node numbers of `names` and its model's parameters:
 `IS · AREA · M` for a diode, `β = KP · M · W / L` and `IS · M` for a MOSFET. -/
-def toDevice (names : List (List Char)) (ms : List ModelCard) : DeviceCard → Device
+@[expose] def toDevice (names : List (List Char)) (ms : List ModelCard) : DeviceCard → Device
   | .diode _ a c m area mult =>
     match findModel ms m with
     | some (.diode is n) => .diode (nodeIndex names a) (nodeIndex names c) (is * area * mult) n
@@ -394,11 +395,11 @@ def toDevice (names : List (List Char)) (ms : List ModelCard) : DeviceCard → D
     | _ => default
 
 /-- The devices of the netlist. -/
-def devicesOf : List Device := P.devices.map (toDevice P.nodeNames P.models)
+@[expose] def devicesOf : List Device := P.devices.map (toDevice P.nodeNames P.models)
 
 /-- **The circuit described by the text**: the linear netlist over all nodes, and the nonlinear
 branches of the devices with ngspice's laws. -/
-noncomputable def circuit : NonlinearNetlist where
+@[expose] noncomputable def circuit : NonlinearNetlist where
   linear := { P.linear.netlist with nodes := P.nodeNames.length }
   nonlinear := P.devicesOf.flatMap Device.branches
 
@@ -407,15 +408,15 @@ end ParsedDeviceNetlist
 /-! ### Printing -/
 
 /-- The word `key=value`. -/
-def paramWord (k : List Char) (q : ℚ) : List Char := k ++ '=' :: printValue q
+@[expose] def paramWord (k : List Char) (q : ℚ) : List Char := k ++ '=' :: printValue q
 
 /-- The type word of a MOSFET model. -/
-def Polarity.word : Polarity → List Char
+@[expose] def Polarity.word : Polarity → List Char
   | .nmos => "nmos".toList
   | .pmos => "pmos".toList
 
 /-- The words of a model card. -/
-def modelCardWords (c : ModelCard) : List (List Char) :=
+@[expose] def modelCardWords (c : ModelCard) : List (List Char) :=
   ".model".toList :: c.name :: match c.kind with
     | .diode is n => ["d".toList, paramWord "is".toList is, paramWord "n".toList n]
     | .mos1 pol vto kp lambda is =>
@@ -424,7 +425,7 @@ def modelCardWords (c : ModelCard) : List (List Char) :=
         paramWord "is".toList is]
 
 /-- The words of a device line. -/
-def deviceCardWords : DeviceCard → List (List Char)
+@[expose] def deviceCardWords : DeviceCard → List (List Char)
   | .diode name a c m area mult =>
     [name, a, c, m, paramWord "area".toList area, paramWord "m".toList mult]
   | .mos1 name d g s b m w l mult =>
@@ -433,20 +434,20 @@ def deviceCardWords : DeviceCard → List (List Char)
 
 /-- **The printer**: the title, the model cards, the device lines, then the linear netlist's
 lines as `print` writes them, and `.end`. -/
-def printDevices (P : ParsedDeviceNetlist) : String :=
+@[expose] def printDevices (P : ParsedDeviceNetlist) : String :=
   String.ofList (line [".title".toList, "netlist".toList] ++
     (P.models.map modelCardWords ++ P.devices.map deviceCardWords).flatMap line ++
     ((toCards P.linear).flatMap (fun c => line (cardWords c)) ++ line [".end".toList]))
 
 /-- Whether a model card is printable: a well-formed name, decimal and supported values. -/
-def ModelCard.printable (c : ModelCard) : Bool :=
+@[expose] def ModelCard.printable (c : ModelCard) : Bool :=
   isName c.name && c.kind.valid && match c.kind with
     | .diode is n => isDecimal is && isDecimal n
     | .mos1 _ vto kp lambda is => isDecimal vto && isDecimal kp && isDecimal lambda && isDecimal is
 
 /-- Whether a device line is printable: a well-formed name starting with its letter, well-formed
 nodes and model name, decimal and supported values. -/
-def DeviceCard.printable (d : DeviceCard) : Bool :=
+@[expose] def DeviceCard.printable (d : DeviceCard) : Bool :=
   isName d.name && d.nodes.all isNodeName && isName d.model && d.valid && match d with
     | .diode name _ _ _ area mult =>
       (name.headD ' ').toLower == 'd' && isDecimal area && isDecimal mult
@@ -455,7 +456,7 @@ def DeviceCard.printable (d : DeviceCard) : Bool :=
 
 /-- **The printable normal form**: a printable linear netlist, printable cards, and the checks
 of `checkDevices`. -/
-def ParsedDeviceNetlist.isPrintable (P : ParsedDeviceNetlist) : Bool :=
+@[expose] def ParsedDeviceNetlist.isPrintable (P : ParsedDeviceNetlist) : Bool :=
   P.linear.isPrintable && P.models.all ModelCard.printable && P.devices.all DeviceCard.printable &&
     (checkDevices P.linear P.models P.devices).toBool
 
@@ -716,7 +717,7 @@ private theorem devCards_printed {ms : List ModelCard} {ds : List DeviceCard}
 
 /-- A line that is neither `.end`, `.subckt` nor `.ends`, and is (`dev = true`) or is not a
 model or device line. -/
-def PlainLine (dev : Bool) (l : List Char) : Prop :=
+@[expose] def PlainLine (dev : Bool) (l : List Char) : Prop :=
   isEndLine l = false ∧ startsWith ".subckt".toList l = false ∧
     startsWith ".ends".toList l = false ∧ isDevLine l = dev
 

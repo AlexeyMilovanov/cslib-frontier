@@ -40,20 +40,20 @@ below read printed lines back, up to the cards of a printed netlist text
 * `Cslib.Electrical.Text.readCards_print`: the framing reads back printed card lines.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Text
 
 /-! ### Lines and words -/
 
 /-- Whether `c` separates words: a space, a tab or a carriage return. -/
-def isBlank (c : Char) : Bool := c == ' ' || c == '\t' || c == '\r'
+@[expose] def isBlank (c : Char) : Bool := c == ' ' || c == '\t' || c == '\r'
 
 /-- The pieces of `cs` between the characters satisfying `p` (with empty pieces): core's
 `List.splitOnP` (`Cslib.Electrical.Text.splitBy_eq_splitOnP`), defined here by structural
 recursion because the bodies of `List.splitOnP` and `List.splitOnPTR` are not exposed to
 modules, so that the kernel can evaluate a reader in a module that imports this one. -/
-def splitBy (p : Char → Bool) : List Char → List (List Char)
+@[expose] def splitBy (p : Char → Bool) : List Char → List (List Char)
   | [] => [[]]
   | c :: cs =>
     let r := splitBy p cs
@@ -71,23 +71,23 @@ theorem splitBy_eq_splitOnP (p : Char → Bool) : ∀ cs : List Char, splitBy p 
       | cons a r => rfl
 
 /-- The lines of a text. -/
-def lines (cs : List Char) : List (List Char) := splitBy (· == '\n') cs
+@[expose] def lines (cs : List Char) : List (List Char) := splitBy (· == '\n') cs
 
 /-- The words of a line. -/
-def words (l : List Char) : List (List Char) := (splitBy isBlank l).filter (!·.isEmpty)
+@[expose] def words (l : List Char) : List (List Char) := (splitBy isBlank l).filter (!·.isEmpty)
 
 /-- The lower-case form of a word. -/
-def lower (w : List Char) : List Char := w.map Char.toLower
+@[expose] def lower (w : List Char) : List Char := w.map Char.toLower
 
 /-! ### Names -/
 
 /-- Whether `c` may occur in a name. -/
-def isNameChar (c : Char) : Bool :=
+@[expose] def isNameChar (c : Char) : Bool :=
   c.isAlphanum || c == '_' || c == '-' || c == '/' || c == '+' || c == '.' || c == '#'
 
 /-- Whether `w` is a well-formed name: nonempty, of name characters, without `//` (which ngspice
 reads as the start of an end-of-line comment). -/
-def isName (w : List Char) : Bool :=
+@[expose] def isName (w : List Char) : Bool :=
   !w.isEmpty && w.all isNameChar && !decide (List.IsInfix ['/', '/'] w)
 
 /-! ### The framing -/
@@ -96,7 +96,7 @@ def isName (w : List Char) : Bool :=
 line, which must be present, alone on its line and followed by blank lines only. Blank lines and
 comment lines, whose first word starts with `*`, are skipped; every other line, with first word
 `w` and further words `ws`, is read by `card w ws`. -/
-def readCards {α : Type} (card : List Char → List (List Char) → Except String α) :
+@[expose] def readCards {α : Type} (card : List Char → List (List Char) → Except String α) :
     List (List Char) → Except String (List α)
   | [] => .error "missing .end"
   | l :: ls =>
@@ -147,7 +147,7 @@ The text operations above read back what `line` writes: the words of a line of w
 title line, a line per row of words and `.end` (`Cslib.Electrical.Text.lines_netlistText`). -/
 
 /-- A line of words: the words separated by spaces and ended by a line break. -/
-def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
+@[expose] def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
 
 /-- A character of words joined by spaces is a space or a character of one of the words. -/
 theorem mem_intercalate {c : Char} :
@@ -164,7 +164,7 @@ theorem mem_intercalate {c : Char} :
       · exact .inr ⟨v, List.mem_cons_of_mem _ hv, hcv⟩
 
 /-- A word that a line can be printed from: nonempty, without blanks or line breaks. -/
-def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
+@[expose] def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
 
 private theorem splitOnP_intercalate :
     ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →

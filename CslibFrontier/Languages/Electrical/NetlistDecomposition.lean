@@ -123,7 +123,7 @@ separate matter.
   `Cslib.Electrical.Text.Decomposition.terminal_range_of_check`.
 -/
 
-@[expose] public section
+public section
 
 open Finset
 
@@ -161,14 +161,14 @@ that the kernel can evaluate `validate` in importing modules. -/
 namespace validate
 
 /-- The text of a natural number. -/
-def numName (k : ℕ) : String := String.ofList (Nat.toDecimal k)
+@[expose] def numName (k : ℕ) : String := String.ofList (Nat.toDecimal k)
 
 /-- The name of global node `g` of `N`. -/
-def nodeName (N : ParsedNetlist) (g : ℕ) : String :=
+@[expose] def nodeName (N : ParsedNetlist) (g : ℕ) : String :=
   if g = 0 then "0" else String.ofList (N.nodeNames.getD (g - 1) [])
 
 /-- The name of the branch of `N` at position `j`. -/
-def branchName (N : ParsedNetlist) (j : ℕ) : String :=
+@[expose] def branchName (N : ParsedNetlist) (j : ℕ) : String :=
   String.ofList (N.branchNames.getD j [])
 
 /-- A part with its node, input and branch maps as trees (`List.IndexTree`), which the checks
@@ -184,21 +184,21 @@ structure Indexed where
   branches : List.IndexTree ℕ
 
 /-- The part with the trees of its maps. -/
-def Indexed.ofPart (P : DecompositionPart) : Indexed :=
+@[expose] def Indexed.ofPart (P : DecompositionPart) : Indexed :=
   ⟨P, .ofList P.nodeMap, .ofList P.inputMap, .ofList P.branchMap⟩
 
 /-- `Cslib.Electrical.Part.node`, read from the tree of the node map. -/
-def Indexed.node (x : Indexed) (k : ℕ) : ℕ :=
+@[expose] def Indexed.node (x : Indexed) (k : ℕ) : ℕ :=
   if k ≠ 0 ∧ k ≤ x.part.netlist.nodes then (x.nodes.get? (k - 1)).getD 0 else 0
 
 /-- `Cslib.Electrical.Part.input`, read from the tree of the input map. -/
-def Indexed.input (x : Indexed) (o : Option ℕ) : Option ℕ :=
+@[expose] def Indexed.input (x : Indexed) (o : Option ℕ) : Option ℕ :=
   o.bind fun k => if k < x.part.netlist.inputs then x.inputs.get? k else none
 
 /-- `Cslib.Electrical.Probe.check` on the part's netlist, with the bound on a current probe's branch
 read from the tree of the branch map, in a logarithmic number of steps: the branch map has one
 entry per branch of a checked part. -/
-def Indexed.probeCheck (x : Indexed) : Probe → Bool
+@[expose] def Indexed.probeCheck (x : Indexed) : Probe → Bool
   | .voltage a b => a ≤ x.part.netlist.nodes && b ≤ x.part.netlist.nodes
   | .current l => (x.branches.get? l).isSome
 
@@ -222,7 +222,7 @@ private theorem Indexed.probeCheck_ofPart {P : DecompositionPart}
       Bool.eq_iff_iff, isSome_getElem?, decide_eq_true_eq, h]
 
 /-- The shape and renaming checks of the part at position `p`, or the first failure. -/
-def checkPart (N : ParsedNetlist) (P : DecompositionPart) (p : ℕ) : Option String :=
+@[expose] def checkPart (N : ParsedNetlist) (P : DecompositionPart) (p : ℕ) : Option String :=
   let msg := fun s => some ("part " ++ numName p ++ ": " ++ s)
   if P.nodeMap.length ≠ P.netlist.nodes then msg "node map of the wrong length"
   else if P.inputMap.length ≠ P.netlist.inputs then msg "input map of the wrong length"
@@ -240,12 +240,12 @@ def checkPart (N : ParsedNetlist) (P : DecompositionPart) (p : ℕ) : Option Str
   else none
 
 /-- The checks of the parts from position `p` on, or the first failure. -/
-def checkParts (N : ParsedNetlist) : ℕ → List DecompositionPart → Option String
+@[expose] def checkParts (N : ParsedNetlist) : ℕ → List DecompositionPart → Option String
   | _, [] => none
   | p, P :: Ps => (checkPart N P p).or (checkParts N (p + 1) Ps)
 
 /-- The renamed branches of the parts, each with its global position. -/
-def branchEntries (D : Decomposition) : List (ℕ × Branch) :=
+@[expose] def branchEntries (D : Decomposition) : List (ℕ × Branch) :=
   D.parts.flatMap fun P =>
     let x := Indexed.ofPart P
     P.branchMap.zip (P.netlist.branches.map (Branch.rename x.node x.input))
@@ -257,7 +257,8 @@ private theorem branchEntries_eq (D : Decomposition) : branchEntries D =
 
 /-- Comparing the renamed branches, sorted by global position, with the branches of `N` from
 position `j` on. -/
-def scanBranches (N : ParsedNetlist) : ℕ → List (ℕ × Branch) → List Branch → Option String
+@[expose] def scanBranches (N : ParsedNetlist) :
+    ℕ → List (ℕ × Branch) → List Branch → Option String
   | _, [], [] => none
   | j, [], _ :: _ => some ("missing branch " ++ branchName N j)
   | j, e :: es, bs =>
@@ -270,7 +271,7 @@ def scanBranches (N : ParsedNetlist) : ℕ → List (ℕ × Branch) → List Bra
         else some ("renamed branch differs from the netlist: " ++ branchName N j)
 
 /-- The partition check. -/
-def checkBranches (N : ParsedNetlist) (D : Decomposition) : Option String :=
+@[expose] def checkBranches (N : ParsedNetlist) (D : Decomposition) : Option String :=
   scanBranches N 0 (List.sortBy (fun a b => decide (a.1 ≤ b.1)) (branchEntries D))
     N.netlist.branches
 
@@ -285,12 +286,12 @@ structure NodeUse where
   node : ℕ
   /-- Whether the local node is a terminal of the part. -/
   terminal : Bool
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- The uses of the global nodes `gs` by the local nodes `k, k + 1, …` of the part at position
 `p`, with the part's terminals `ts` in increasing order: the terminals below `k` are dropped as
 `k` grows, so the flags cost one pass over `ts`. -/
-def usesFrom (p : ℕ) : List ℕ → ℕ → List ℕ → List NodeUse
+@[expose] def usesFrom (p : ℕ) : List ℕ → ℕ → List ℕ → List NodeUse
   | _, _, [] => []
   | ts, k, g :: gs =>
     let ts' := ts.dropWhile fun t => decide (t < k)
@@ -298,13 +299,13 @@ def usesFrom (p : ℕ) : List ℕ → ℕ → List ℕ → List NodeUse
 
 /-- The uses of global nodes by the local nodes `1, …, nodes` of the parts, read along the node
 maps. -/
-def nodeUses (D : Decomposition) : List NodeUse :=
+@[expose] def nodeUses (D : Decomposition) : List NodeUse :=
   D.parts.zipIdx.flatMap fun x =>
     usesFrom x.2 (List.sortBy (fun a b => decide (a ≤ b)) x.1.terminals) 1 x.1.nodeMap
 
 /-- The scan of the node uses sorted by global node: neighbours are in order, and neighbours with
 the same global node are terminals. -/
-def scanPorts (N : ParsedNetlist) : List NodeUse → Option String
+@[expose] def scanPorts (N : ParsedNetlist) : List NodeUse → Option String
   | a :: b :: l =>
     if b.global < a.global then some "node uses out of order"
     else if a.global = b.global then
@@ -321,17 +322,17 @@ def scanPorts (N : ParsedNetlist) : List NodeUse → Option String
   | _ => none
 
 /-- The port check. -/
-def checkPorts (N : ParsedNetlist) (D : Decomposition) : Option String :=
+@[expose] def checkPorts (N : ParsedNetlist) (D : Decomposition) : Option String :=
   scanPorts N (List.sortBy (fun a b => decide (a.global ≤ b.global)) (nodeUses D))
 
 /-- The probe of a part renamed into global names: its nodes by the node map, its branch by the
 branch map. -/
-def renameProbe (x : Indexed) : Probe → Probe
+@[expose] def renameProbe (x : Indexed) : Probe → Probe
   | .voltage a b => .voltage (x.node a) (x.node b)
   | .current l => .current ((x.branches.get? l).getD 0)
 
 /-- The probe check, from probe `j` on, with the parts in a tree. -/
-def scanProbes (parts : List.IndexTree Indexed) : ℕ → List ProbeAssignment →
+@[expose] def scanProbes (parts : List.IndexTree Indexed) : ℕ → List ProbeAssignment →
     List Probe → Option String
   | _, [], [] => none
   | j, a :: as, q :: qs =>
@@ -349,26 +350,26 @@ open validate in
 /-- **The decomposition checker, with messages**: `none` if `D` is accepted for `N`, and otherwise
 the first failure, checking the parts' shapes and renamings, the partition of the branches, the
 ports and the probes in this order. -/
-def validate (N : ParsedNetlist) (D : Decomposition) : Option String :=
+@[expose] def validate (N : ParsedNetlist) (D : Decomposition) : Option String :=
   (checkParts N 0 D.parts).or <| (checkBranches N D).or <| (checkPorts N D).or <|
     scanProbes (.ofList (D.parts.map Indexed.ofPart)) 0 D.probes N.probes
 
 /-- **The decomposition checker**: whether `validate` accepts `D` for `N`. -/
-def check (N : ParsedNetlist) (D : Decomposition) : Bool := (validate N D).isNone
+@[expose] def check (N : ParsedNetlist) (D : Decomposition) : Bool := (validate N D).isNone
 
 /-! ### Restrictions of global trajectories to the parts -/
 
 /-- The part at position `p`. -/
-def part (D : Decomposition) (p : Fin D.parts.length) : Part := (D.parts.get p).toPart
+@[expose] def part (D : Decomposition) (p : Fin D.parts.length) : Part := (D.parts.get p).toPart
 
 /-- The potentials of part `p`: the global potentials `Φ` at the images of its nodes. -/
-noncomputable def restrictPot (D : Decomposition) {n : ℕ} (Φ : ℝ → Fin n → ℝ)
+@[expose] noncomputable def restrictPot (D : Decomposition) {n : ℕ} (Φ : ℝ → Fin n → ℝ)
     (p : Fin D.parts.length) (t : ℝ) (k : Fin (D.part p).netlist.nodes) : ℝ :=
   potential (Φ t) ((D.part p).node ((k : ℕ) + 1))
 
 /-- The branch currents of part `p`: the global currents `I` at the positions given by its branch
 map (`0` beyond the global branches, which a checked decomposition excludes). -/
-noncomputable def restrictCur (D : Decomposition) {nb : ℕ} (I : ℝ → Fin nb → ℝ)
+@[expose] noncomputable def restrictCur (D : Decomposition) {nb : ℕ} (I : ℝ → Fin nb → ℝ)
     (p : Fin D.parts.length) (t : ℝ) (l : Fin (D.part p).netlist.branches.length) : ℝ :=
   if h : (D.parts.get p).branchMap.getD l 0 < nb then I t ⟨_, h⟩ else 0
 

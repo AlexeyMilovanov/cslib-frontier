@@ -118,28 +118,32 @@ The lines, words and names, and the framing (title, comment lines, `.end`), are 
   March 31st, 2026; the sections cited above were read in that version.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Text
 
 /-! ### Values -/
 
 /-- The decimal digits at the front of `cs`, and the rest. -/
-def digits : List Char → List Char × List Char
-  | c :: cs => if c.isDigit then ((c :: (digits cs).1), (digits cs).2) else ([], c :: cs)
+@[expose] def digits : List Char → List Char × List Char
+  | c :: cs =>
+    if c.isDigit then
+      let (ds, rest) := digits cs
+      (c :: ds, rest)
+    else ([], c :: cs)
   | [] => ([], [])
 
 /-- The value of decimal digits. -/
-def digitsVal (ds : List Char) : ℕ := ds.foldl Nat.digitStep 0
+@[expose] def digitsVal (ds : List Char) : ℕ := ds.foldl Nat.digitStep 0
 
 /-- An optional sign: `true` for `-`. -/
-def sign : List Char → Bool × List Char
+@[expose] def sign : List Char → Bool × List Char
   | '-' :: cs => (true, cs)
   | '+' :: cs => (false, cs)
   | cs => (false, cs)
 
 /-- The power of ten of a scale suffix (lower case). -/
-def suffixExp : List Char → Option ℤ
+@[expose] def suffixExp : List Char → Option ℤ
   | [] => some 0
   | ['t'] => some 12
   | ['g'] => some 9
@@ -154,7 +158,7 @@ def suffixExp : List Char → Option ℤ
 
 /-- The optional exponent `e[sign]digits` at the front of `cs`, and the rest. A trailing `e`
 without digits is left in the rest, where no suffix accepts it. -/
-def exponent (cs : List Char) : ℤ × List Char :=
+@[expose] def exponent (cs : List Char) : ℤ × List Char :=
   match cs with
   | c :: cs' =>
     if c == 'e' || c == 'E' then
@@ -166,7 +170,7 @@ def exponent (cs : List Char) : ℤ × List Char :=
 
 /-- The optional fractional part `.digits` at the front of `cs`, and the rest. A `.` without
 digits is left in the rest, where no suffix accepts it. -/
-def fraction : List Char → List Char × List Char
+@[expose] def fraction : List Char → List Char × List Char
   | '.' :: cs => match digits cs with
     | ([], _) => ([], '.' :: cs)
     | r => r
@@ -174,7 +178,7 @@ def fraction : List Char → List Char × List Char
 
 /-- **A value**: `[sign] digits [. digits] [e [sign] digits] [suffix]`, exactly, with at least
 one digit before and (if there is a `.`) after the dot. -/
-def value? (w : List Char) : Option ℚ :=
+@[expose] def value? (w : List Char) : Option ℚ :=
   let (neg, w) := sign w
   let (ip, w) := digits w
   let (fp, w) := fraction w
@@ -188,7 +192,7 @@ def value? (w : List Char) : Option ℚ :=
 
 /-- Whether `c` may occur in a number: a digit, a sign, `.` or an exponent letter. The readers
 of Touchstone and IBIS values take the longest prefix of such characters as the number. -/
-def isNumChar (c : Char) : Bool :=
+@[expose] def isNumChar (c : Char) : Bool :=
   c.isDigit || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E'
 
 /-! ### Cards -/
@@ -202,22 +206,22 @@ inductive Card where
   | probeV (p q : List Char)
   /-- `.probe i name`. -/
   | probeI (name : List Char)
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- Whether `w` is a well-formed node name: a name other than `gnd`. -/
-def isNodeName (w : List Char) : Bool := isName w && lower w != "gnd".toList
+@[expose] def isNodeName (w : List Char) : Bool := isName w && lower w != "gnd".toList
 
 /-- The number of nodes of an element with first letter `c` (lower case): `2` for `R`, `C`, `L`,
 `V`, `I`, `4` for `G`, `E`, and `0` (unsupported) otherwise. -/
-def arity (c : Char) : ℕ :=
+@[expose] def arity (c : Char) : ℕ :=
   if c == 'r' || c == 'c' || c == 'l' || c == 'v' || c == 'i' then 2
   else if c == 'g' || c == 'e' then 4 else 0
 
 /-- Whether the element with first letter `c` (lower case) is an independent source. -/
-def isSource (c : Char) : Bool := c == 'v' || c == 'i'
+@[expose] def isSource (c : Char) : Bool := c == 'v' || c == 'i'
 
 /-- The value of a source, `[[dc] value]` (`0` if omitted), and the rest. -/
-def sourceValue : List (List Char) → Except String (ℚ × List (List Char))
+@[expose] def sourceValue : List (List Char) → Except String (ℚ × List (List Char))
   | [] => .ok (0, [])
   | w :: ws =>
     if lower w == "dc".toList then
@@ -231,7 +235,7 @@ def sourceValue : List (List Char) → Except String (ℚ × List (List Char))
       | none => .ok (0, w :: ws)
 
 /-- The value and input flag of a source: `[[dc] value] [ac [1]]`. -/
-def sourceSpec (ws : List (List Char)) : Except String (ℚ × Bool) :=
+@[expose] def sourceSpec (ws : List (List Char)) : Except String (ℚ × Bool) :=
   match sourceValue ws with
   | .error e => .error e
   | .ok (v, ws) =>
@@ -244,7 +248,7 @@ def sourceSpec (ws : List (List Char)) : Except String (ℚ × Bool) :=
   | _ => .error "malformed source"
 
 /-- An element line. -/
-def elementCard (name : List Char) (ws : List (List Char)) : Except String Card :=
+@[expose] def elementCard (name : List Char) (ws : List (List Char)) : Except String Card :=
   match name with
   | [] => .error "empty name"
   | c :: _ =>
@@ -266,7 +270,7 @@ def elementCard (name : List Char) (ws : List (List Char)) : Except String Card 
       | _ => .error "malformed element"
 
 /-- A probe line, after `.probe`. -/
-def probeCard : List (List Char) → Except String Card
+@[expose] def probeCard : List (List Char) → Except String Card
   | [k, p] => if lower k == ['v'] && isNodeName p then .ok (.probeV p ['0'])
       else if lower k == ['i'] && isName p then .ok (.probeI p) else .error "malformed probe"
   | [k, p, q] => if lower k == ['v'] && isNodeName p && isNodeName q then .ok (.probeV p q)
@@ -275,14 +279,14 @@ def probeCard : List (List Char) → Except String Card
 
 /-- The card of a line other than a blank, comment or `.end` line, with first word `w` and
 further words `ws`: a `.probe` line or an element line. -/
-def cardOf (w : List Char) (ws : List (List Char)) : Except String Card :=
+@[expose] def cardOf (w : List Char) (ws : List (List Char)) : Except String Card :=
   if lower w == ".probe".toList then probeCard ws
   else if w.head? == some '.' then .error ("unsupported directive: " ++ String.ofList w)
   else elementCard w ws
 
 /-- The cards of the lines after the title, up to the `.end` line, which must be present, alone
 on its line and followed by blank lines only (`Cslib.Electrical.Text.readCards`). -/
-def cards : List (List Char) → Except String (List Card) := readCards cardOf
+@[expose] def cards : List (List Char) → Except String (List Card) := readCards cardOf
 
 /-! ### Resolving names -/
 
@@ -297,21 +301,21 @@ structure ParsedNetlist where
   nodeNames : List (List Char)
   /-- The names of the branches, in order. -/
   branchNames : List (List Char)
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- The node names of the element cards, in order of appearance, without the ground. -/
-def nodeRefs (cs : List Card) : List (List Char) :=
+@[expose] def nodeRefs (cs : List Card) : List (List Char) :=
   cs.flatMap fun
     | .element _ nodes _ _ => nodes.filter (· != ['0'])
     | _ => []
 
 /-- The number of node `w` in the table `names` (`0` for the ground). -/
-def nodeIndex (names : List (List Char)) (w : List Char) : ℕ :=
+@[expose] def nodeIndex (names : List (List Char)) (w : List Char) : ℕ :=
   if w = ['0'] then 0 else names.idxOf w + 1
 
 /-- The element of an element card, with the nodes numbered by `names` and input port `k` if it
 is an input port. -/
-def toBranch (names : List (List Char)) (k : ℕ) : Card → Branch
+@[expose] def toBranch (names : List (List Char)) (k : ℕ) : Card → Branch
   | .element name nodes v ac =>
     let n := fun i => nodeIndex names (nodes.getD i [])
     let input := if ac then some k else none
@@ -326,22 +330,22 @@ def toBranch (names : List (List Char)) (k : ℕ) : Card → Branch
   | _ => default
 
 /-- The branches of the element cards, numbering the input ports in order. -/
-def branchesOf (names : List (List Char)) : ℕ → List Card → List Branch
+@[expose] def branchesOf (names : List (List Char)) : ℕ → List Card → List Branch
   | _, [] => []
   | k, (c@(.element _ _ _ ac)) :: cs =>
     toBranch names k c :: branchesOf names (if ac then k + 1 else k) cs
   | k, _ :: cs => branchesOf names k cs
 
 /-- The number of input ports among the cards. -/
-def inputCount (cs : List Card) : ℕ :=
+@[expose] def inputCount (cs : List Card) : ℕ :=
   (cs.filter fun | .element _ _ _ ac => ac | _ => false).length
 
 /-- The names of the element cards. -/
-def elementNames (cs : List Card) : List (List Char) :=
+@[expose] def elementNames (cs : List Card) : List (List Char) :=
   cs.filterMap fun | .element name _ _ _ => some name | _ => none
 
 /-- The probe of a probe card. -/
-def toProbe (names enames : List (List Char)) : Card → Except String Probe
+@[expose] def toProbe (names enames : List (List Char)) : Card → Except String Probe
   | .probeV p q =>
     if (p = ['0'] ∨ p ∈ names) ∧ (q = ['0'] ∨ q ∈ names) then
       .ok (.voltage (nodeIndex names p) (nodeIndex names q))
@@ -351,16 +355,17 @@ def toProbe (names enames : List (List Char)) : Card → Except String Probe
   | _ => .error "not a probe"
 
 /-- Whether a card is a probe card. -/
-def isProbeCard : Card → Bool
+@[expose] def isProbeCard : Card → Bool
   | .element .. => false
   | _ => true
 
 /-- The probes of the probe cards. -/
-def probesOf (names enames : List (List Char)) (cs : List Card) : Except String (List Probe) :=
+@[expose] def probesOf (names enames : List (List Char)) (cs : List Card) :
+    Except String (List Probe) :=
   (cs.filter isProbeCard).mapM (toProbe names enames)
 
 /-- **Resolving the names of the cards.** -/
-def resolve (cs : List Card) : Except String ParsedNetlist :=
+@[expose] def resolve (cs : List Card) : Except String ParsedNetlist :=
   let names := (nodeRefs cs).eraseDups
   let enames := elementNames cs
   if !(names.map lower).Nodup then .error "node names that differ only in case" else
@@ -374,7 +379,7 @@ def resolve (cs : List Card) : Except String ParsedNetlist :=
 
 /-- **The reader**: the netlist described by a text, or the reason it is rejected. The first line
 is the title and is skipped. -/
-def parse (s : String) : Except String ParsedNetlist :=
+@[expose] def parse (s : String) : Except String ParsedNetlist :=
   match cards (lines s.toList).tail with
   | .ok cs => resolve cs
   | .error e => .error e

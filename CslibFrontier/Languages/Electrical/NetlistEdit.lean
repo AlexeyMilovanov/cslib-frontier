@@ -59,7 +59,7 @@ certificate against it.
   certificate: it has no certified stable realization.
 -/
 
-@[expose] public section
+public section
 
 open Set Filter Topology Cslib.LinearAlgebra
 
@@ -68,40 +68,40 @@ namespace Cslib.Electrical.Text
 /-! ### Cards by name -/
 
 /-- The element name of a card, and `none` for a probe line. -/
-def Card.elementName? : Card → Option (List Char)
+@[expose] def Card.elementName? : Card → Option (List Char)
   | .element name .. => some name
   | _ => none
 
 /-- Whether a card is the element line named `n`. -/
-def Card.isNamed (n : List Char) (c : Card) : Bool := c.elementName? == some n
+@[expose] def Card.isNamed (n : List Char) (c : Card) : Bool := c.elementName? == some n
 
 /-- The node names of a card: the nodes of an element line, the two nodes of a voltage probe. -/
-def Card.nodeWords : Card → List (List Char)
+@[expose] def Card.nodeWords : Card → List (List Char)
   | .element _ nodes .. => nodes
   | .probeV p q => [p, q]
   | .probeI _ => []
 
 /-- The node name `w` with `b` renamed to `a`. -/
-def renameWord (b a w : List Char) : List Char := if w = b then a else w
+@[expose] def renameWord (b a w : List Char) : List Char := if w = b then a else w
 
 /-- The card with the node `b` renamed to `a`, on an element line or a voltage probe. -/
-def Card.renameNode (b a : List Char) : Card → Card
+@[expose] def Card.renameNode (b a : List Char) : Card → Card
   | .element name nodes v ac => .element name (nodes.map (renameWord b a)) v ac
   | .probeV p q => .probeV (renameWord b a p) (renameWord b a q)
   | .probeI n => .probeI n
 
 /-- **Merging the nodes `a` and `b`**: `b` is renamed to `a` on every line, unless `b` is the
 ground `0`, in which case `a` is renamed to `0`. -/
-def mergeNodes (a b : List Char) (cs : List Card) : List Card :=
+@[expose] def mergeNodes (a b : List Char) (cs : List Card) : List Card :=
   if b = ['0'] then cs.map (Card.renameNode a ['0']) else cs.map (Card.renameNode b a)
 
 /-- The two terminals of an element line. -/
-def Card.terminals : Card → Option (List Char × List Char)
+@[expose] def Card.terminals : Card → Option (List Char × List Char)
   | .element _ (p :: q :: _) _ _ => some (p, q)
   | _ => none
 
 /-- An element line with its value changed to `v`. -/
-def Card.setValue (v : ℚ) : Card → Card
+@[expose] def Card.setValue (v : ℚ) : Card → Card
   | .element name nodes _ ac => .element name nodes v ac
   | c => c
 
@@ -120,21 +120,21 @@ inductive Edit where
   /-- Remove the element lines `stage` and merge the node `output` into `input`: the stage is
   bypassed by a wire from its input to its output. -/
   | bypass (stage : List (List Char)) (input output : List Char)
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 namespace Edit
 
 /-- The element names that an edit refers to. -/
-def names : Edit → List (List Char)
+@[expose] def names : Edit → List (List Char)
   | .open n | .short n | .replace n _ | .setValue n _ => [n]
   | .bypass st _ _ => st
 
 /-- Whether every element name that the edit refers to names an element line of `cs`. -/
-def Names (e : Edit) (cs : List Card) : Bool :=
+@[expose] def Names (e : Edit) (cs : List Card) : Bool :=
   e.names.all fun n => cs.any (·.isNamed n)
 
 /-- **Applying an edit** to the lines of a netlist. -/
-def apply : Edit → List Card → List Card
+@[expose] def apply : Edit → List Card → List Card
   | .open n, cs => cs.filter (!·.isNamed n)
   | .short n, cs =>
     match (cs.find? (·.isNamed n)).bind Card.terminals with
@@ -145,7 +145,7 @@ def apply : Edit → List Card → List Card
   | .bypass st i o, cs => mergeNodes i o (cs.filter fun d => !st.any (d.isNamed ·))
 
 /-- **The edited text** of a netlist `P`: the printed lines of `P` with the edit applied. -/
-def text (e : Edit) (P : ParsedNetlist) : String :=
+@[expose] def text (e : Edit) (P : ParsedNetlist) : String :=
   String.ofList (printCards (e.apply (toCards P)))
 
 /-! ### Opening and shorting -/
@@ -185,7 +185,7 @@ theorem mergeNodes_nodeWords {a b : List Char} {cs : List Card} {d : Card}
 
 /-- `Card.Printable` as a Boolean: well-formed names and nodes, a supported element letter with
 its number of nodes, an input port only on a source, and a decimal value. -/
-def Card.isPrintable : Card → Bool
+@[expose] def Card.isPrintable : Card → Bool
   | .element [] .. => false
   | .element (c :: rest) nodes v ac =>
     isName (c :: rest) && arity c.toLower == nodes.length && nodes.length != 0 &&
@@ -210,7 +210,7 @@ theorem Card.printable_of_isPrintable {c : Card} (h : c.isPrintable = true) : c.
 
 /-- **Cards in the form of `toCards`**: printable, with all element lines before all probe
 lines. -/
-def cardsOk (cs : List Card) : Bool :=
+@[expose] def cardsOk (cs : List Card) : Bool :=
   cs.all Card.isPrintable && (cs.dropWhile (!isProbeCard ·)).all isProbeCard
 
 /-! ### The reader is faithful on printed cards -/

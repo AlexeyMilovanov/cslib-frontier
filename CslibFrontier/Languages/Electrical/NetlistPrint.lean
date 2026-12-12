@@ -52,7 +52,7 @@ every probe refers to an existing node or branch.
   from the acceptance of a certificate against its printed text.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Text
 
@@ -66,7 +66,7 @@ has a prime factor other than `2` and `5`); see `decExp_dvd`, `decExp_le` and
 dividing `n ≠ 0` it makes at most `Nat.log2 e + 2` steps, each with at most two remainders, one
 product and one division of natural numbers (each with its own bit cost) and an update of the
 exponent. -/
-def decExp (d : ℕ) : Option ℕ :=
+@[expose] def decExp (d : ℕ) : Option ℕ :=
   match Nat.maxPowDvdDiv 2 d with
   | (a, m) =>
     match Nat.maxPowDvdDiv 5 m with
@@ -74,7 +74,7 @@ def decExp (d : ℕ) : Option ℕ :=
 
 /-- **The text of a value** whose denominator divides a power of ten: the integer `q 10ᵏ`
 followed by `e-k`, or just the integer for an integer `q`. -/
-def printValue (q : ℚ) : List Char :=
+@[expose] def printValue (q : ℚ) : List Char :=
   if q.den = 1 then Int.toDecimal q.num else
     match decExp q.den with
     | some k => Int.toDecimal (q.num * ((10 ^ k / q.den : ℕ) : ℤ)) ++ ['e', '-'] ++
@@ -82,7 +82,7 @@ def printValue (q : ℚ) : List Char :=
     | none => []
 
 /-- The words of a card. -/
-def cardWords : Card → List (List Char)
+@[expose] def cardWords : Card → List (List Char)
   | .element name nodes v ac => name :: nodes ++
       (if isSource (name.headD 'x').toLower then [['d', 'c']] else []) ++
       printValue v :: if ac then [['a', 'c']] else []
@@ -90,66 +90,66 @@ def cardWords : Card → List (List Char)
   | .probeI n => [".probe".toList, ['i'], n]
 
 /-- The name of node `k`. -/
-def nodeName (names : List (List Char)) (k : ℕ) : List Char :=
+@[expose] def nodeName (names : List (List Char)) (k : ℕ) : List Char :=
   if k = 0 then ['0'] else names.getD (k - 1) []
 
 /-- The value of an element. -/
-def elemValue : Element → ℚ
+@[expose] def elemValue : Element → ℚ
   | .resistor v | .capacitor v | .inductor v | .voltageSource v _ | .currentSource v _
   | .vccs v _ _ | .vcvs v _ _ => v
 
 /-- The input port of an element. -/
-def elemInput : Element → Option ℕ
+@[expose] def elemInput : Element → Option ℕ
   | .voltageSource _ input | .currentSource _ input => input
   | _ => none
 
 /-- The nodes of a branch: its terminals, then the control nodes of a controlled source. -/
-def branchNodes (br : Branch) : List ℕ :=
+@[expose] def branchNodes (br : Branch) : List ℕ :=
   br.pos :: br.neg :: match br.elem with
     | .vccs _ cp cn | .vcvs _ cp cn => [cp, cn]
     | _ => []
 
 /-- The element card of a branch with name `name`. -/
-def branchCard (names : List (List Char)) (name : List Char) (br : Branch) : Card :=
+@[expose] def branchCard (names : List (List Char)) (name : List Char) (br : Branch) : Card :=
   .element name ((branchNodes br).map (nodeName names)) (elemValue br.elem)
     (elemInput br.elem).isSome
 
 /-- The card of a probe. -/
-def probeCardOf (P : ParsedNetlist) : Probe → Card
+@[expose] def probeCardOf (P : ParsedNetlist) : Probe → Card
   | .voltage p q => .probeV (nodeName P.nodeNames p) (nodeName P.nodeNames q)
   | .current b => .probeI (P.branchNames.getD b [])
 
 /-- The cards of a netlist: its branches, then its probes. -/
-def toCards (P : ParsedNetlist) : List Card :=
+@[expose] def toCards (P : ParsedNetlist) : List Card :=
   List.zipWith (branchCard P.nodeNames) P.branchNames P.netlist.branches ++
     P.probes.map (probeCardOf P)
 
 /-- The text of a list of cards: a title line, a line per card, and `.end`. -/
-def printCards (cs : List Card) : List Char :=
+@[expose] def printCards (cs : List Card) : List Char :=
   line [".title".toList, "netlist".toList] ++ cs.flatMap (fun c => line (cardWords c)) ++
     line [".end".toList]
 
 /-- **The printer.** -/
-def print (P : ParsedNetlist) : String := String.ofList (printCards (toCards P))
+@[expose] def print (P : ParsedNetlist) : String := String.ofList (printCards (toCards P))
 
 /-! ### The normal form -/
 
 /-- The letter of an element. -/
-def elemLetter : Element → Char
+@[expose] def elemLetter : Element → Char
   | .resistor _ => 'r' | .capacitor _ => 'c' | .inductor _ => 'l'
   | .voltageSource _ _ => 'v' | .currentSource _ _ => 'i' | .vccs _ _ _ => 'g'
   | .vcvs _ _ _ => 'e'
 
 /-- Whether a value has a decimal expansion that `printValue` writes. -/
-def isDecimal (q : ℚ) : Bool := q.den == 1 || (decExp q.den).isSome
+@[expose] def isDecimal (q : ℚ) : Bool := q.den == 1 || (decExp q.den).isSome
 
 /-- The nonzero node numbers of the branches, in order. -/
-def nodeRefIdx (c : Netlist) : List ℕ :=
+@[expose] def nodeRefIdx (c : Netlist) : List ℕ :=
   c.branches.flatMap fun br => (branchNodes br).filter (· != 0)
 
 /-- **The printable normal form**, the form the reader is designed to produce (that every parse
 has it is not proved); see the module documentation. -/
-def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
+@[expose] def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
   P.netlist.nodes == P.nodeNames.length &&
     P.nodeNames.all (fun w => isNodeName w && w != ['0']) && (P.nodeNames.map lower).Nodup &&
     (nodeRefIdx P.netlist).eraseDups == List.range' 1 P.nodeNames.length &&
@@ -351,7 +351,7 @@ theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printVal
 /-- Whether the printer writes a card in a form that the reader reads back: well-formed names
 and nodes, a supported element letter with its number of nodes, an input port only on a
 source, and a decimal value. -/
-def Card.Printable : Card → Prop
+@[expose] def Card.Printable : Card → Prop
   | .element name nodes v ac => ∃ c rest, name = c :: rest ∧ isName name = true ∧
       arity c.toLower = nodes.length ∧ nodes.length ≠ 0 ∧ (∀ n ∈ nodes, isNodeName n = true) ∧
       isDecimal v = true ∧ (ac = true → isSource c.toLower = true)
