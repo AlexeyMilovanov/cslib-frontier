@@ -39,7 +39,7 @@ variable {L : FirstOrder.Language} {v : Vocabulary L} {γ : Type} {encIn : γ �
 theorem computableInPolyTime_table (r : Σ n, L.Relations n)
     {a : γ → EncodedStructure} (ha : ComputableInPolyTime a encIn encStructure) :
     ComputableInPolyTime (fun x => v.table (a x) r) encIn encBits :=
-  listGetDWithInput ((snd encUnary (encList encBits)).comp ha) (const (v.index r)) []
+  listGetDWithInput (encStructure_tables_polyTime ha) (const (v.index r)) []
 
 /-- Checking well-formedness is polynomial-time. -/
 @[fun_prop]

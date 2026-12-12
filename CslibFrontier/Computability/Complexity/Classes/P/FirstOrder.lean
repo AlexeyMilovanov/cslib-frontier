@@ -94,7 +94,7 @@ private theorem relBit_poly {k : ℕ} (r : (Ordered.language L).Relations k)
   | inl r =>
     exact bitsGetDWithInput
       (v.computableInPolyTime_table ⟨_, r⟩ ha)
-      (computableInPolyTime_valuesIndex ha.fst' hxs) false
+      (computableInPolyTime_valuesIndex (encStructure_card_polyTime ha) hxs) false
   | inr r =>
     cases r with
     | le => exact unary_le' (hxs 0) (hxs 1)
@@ -114,18 +114,19 @@ private theorem foEval_poly {α : Type w} {k : ℕ}
     intro γ enc a σ xs ha hσ hxs
     have hv (z) : ComputableInPolyTime (fun y => Sum.elim (σ y) (xs y) z) enc encUnary :=
       z.casesOn hσ hxs
-    exact beq (computableInPolyTime_termValue s ha.fst' hv)
-      (computableInPolyTime_termValue t ha.fst' hv)
+    exact beq (computableInPolyTime_termValue s (encStructure_card_polyTime ha) hv)
+      (computableInPolyTime_termValue t (encStructure_card_polyTime ha) hv)
   | rel r ts =>
     intro γ enc a σ xs ha hσ hxs
     exact relBit_poly v r ha fun j =>
-      computableInPolyTime_termValue (ts j) ha.fst' fun z => z.casesOn hσ hxs
+      computableInPolyTime_termValue (ts j) (encStructure_card_polyTime ha)
+        fun z => z.casesOn hσ hxs
   | imp φ ψ ihφ ihψ =>
     intro γ enc a σ xs ha hσ hxs
     exact bool_or.comp ((bool_not.comp (ihφ ha hσ hxs)).prod (ihψ ha hσ hxs))
   | @all k φ ih =>
     intro γ enc a σ xs ha hσ hxs
-    apply allWithInput (range.comp ha.fst')
+    apply allWithInput (range.comp (encStructure_card_polyTime ha))
     apply ih (ha.comp (fst enc encUnary)) (fun x => (hσ x).comp (fst enc encUnary))
     intro j
     refine Fin.lastCases ?_ (fun i => ?_) j
@@ -148,8 +149,8 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
   | rel r ts =>
     intro γ enc a tables σ ha ht hσ
     exact bitsGetDWithInput ((listGetD []).comp (ht.prod (const (relIndex r))))
-      (computableInPolyTime_valuesIndex ha.fst'
-        (fun j => computableInPolyTime_termValue (ts j) ha.fst' hσ)) false
+      (computableInPolyTime_valuesIndex (encStructure_card_polyTime ha)
+        (fun j => computableInPolyTime_termValue (ts j) (encStructure_card_polyTime ha) hσ)) false
   | neg φ ih =>
     intro γ enc a tables σ ha ht hσ
     exact bool_not.comp (ih ha ht hσ)
@@ -158,14 +159,14 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
     exact bool_and.comp ((ihφ ha ht hσ).prod (ihψ ha ht hσ))
   | ex φ ih =>
     intro γ enc a tables σ ha ht hσ
-    exact anyWithInput (range.comp ha.fst') <|
+    exact anyWithInput (range.comp (encStructure_card_polyTime ha)) <|
       ih (ha.comp (fst enc encUnary)) (ht.comp (fst enc encUnary)) fun z =>
         z.casesOn (snd enc encUnary) fun x => (hσ x).comp (fst enc encUnary)
   | @op Γ α k body ts ih =>
     intro γ enc a tables σ ha ht hσ
     let tableStep (x : γ) (table : List Bool) :=
-      tableOf (a x).1 k (fun xs => eval v (body 0) (a x) (table :: tables x) (Sum.elim (σ x) xs))
-    have hcount : ComputableInPolyTime (fun x => (a x).1 ^ k) enc encUnary := by polytime
+      tableOf (a x).card k (fun xs => eval v (body 0) (a x) (table :: tables x) (Sum.elim (σ x) xs))
+    have hcount : ComputableInPolyTime (fun x => (a x).card ^ k) enc encUnary := by polytime
     have hstep : ComputableInPolyTime
         (fun p : γ × List Bool => tableStep p.1 p.2) (encProd enc encBits) encBits := by
       apply mapToBitsWithInput (by polytime)
@@ -176,12 +177,12 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
         polytime
       | inr j => polytime
     have hiter : ComputableInPolyTime
-        (fun x => (tableStep x)^[(a x).1 ^ k] []) enc encBits :=
+        (fun x => (tableStep x)^[(a x).card ^ k] []) enc encBits :=
       iterateWithInput_of_bounded_growth hcount (const []) hstep
         ⟨hcount.polyBounded, fun x state => by simp [tableStep, encBits]⟩
     exact bitsGetDWithInput hiter
-      (computableInPolyTime_valuesIndex ha.fst'
-        (fun j => computableInPolyTime_termValue (ts j) ha.fst' hσ)) false
+      (computableInPolyTime_valuesIndex (encStructure_card_polyTime ha)
+        (fun j => computableInPolyTime_termValue (ts j) (encStructure_card_polyTime ha) hσ)) false
 
 /-- Every fixed raw formula's bounded evaluator has a native polynomial-time implementation.
 The free variables may be any fixed family of polynomial-time numerical inputs. Formation is
@@ -199,7 +200,7 @@ theorem computableInPolyTime_eval {Γ : List ℕ} {α : Type w}
 /-- Decide a fixed sentence, rejecting malformed relation tables and universes smaller than two. -/
 @[expose] def modelChecker (φ : RawFormula (Ordered.language L) [] Empty)
     (a : EncodedStructure) : Bool :=
-  v.checkShape a && (decide (2 ≤ a.1) && eval v φ a [] Empty.elim)
+  v.checkShape a && (decide (2 ≤ a.card) && eval v φ a [] Empty.elim)
 
 /-- The complete decision procedure, including its input checks, is native polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_modelChecker
@@ -225,14 +226,14 @@ theorem LFPDefinable.encodedLanguage_mem_P {L : Language} [L.IsRelational]
   refine ⟨modelChecker v φ.val, computableInPolyTime_modelChecker v φ.val, fun a => ?_⟩
   simp only [Query.encodedLanguage, Set.mem_ofPred_eq, modelChecker, Bool.and_eq_true,
     Vocabulary.checkShape_eq_true_iff, decide_eq_true_eq]
-  have hrels : relations [] a.1 [] = ScopedEnv.empty := by
+  have hrels : relations [] a.card [] = ScopedEnv.empty := by
     ext k r
     exact nomatch r
-  have hempty : (fun x : Empty => (Empty.elim x : Fin a.1).val) = Empty.elim :=
+  have hempty : (fun x : Empty => (Empty.elim x : Fin a.card).val) = Empty.elim :=
     Subsingleton.elim _ _
   refine and_congr_right fun _ => ?_
-  by_cases hn : 2 ≤ a.1
-  · have heval := eval_eq_true_iff v hn φ.val φ.property [] (Empty.elim : Empty → Fin a.1)
+  by_cases hn : 2 ≤ a.card
+  · have heval := eval_eq_true_iff v hn φ.val φ.property [] (Empty.elim : Empty → Fin a.card)
     rw [hrels, hempty] at heval
     simp [hn, (hφ (decoded v a hn)).trans heval.symm]
   · simp [hn]

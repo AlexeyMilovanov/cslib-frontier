@@ -43,8 +43,8 @@ theorem exists_tm_of_encodedLanguage_mem_P {L : Language} [L.IsRelational] (v : 
     {K : Query L} (hK : K.encodedLanguage v ∈ P encStructure) :
     ∃ (m : ℕ) (State : Type) (_ : Fintype State) (tm : MultiTapeTM m Bool State),
       ∀ tags : ℕ, ∃ k : ℕ, 1 ≤ k ∧ (∀ i : Fin v.count, v.arity i ≤ k) ∧
-        (∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.1 →
-          (encStructure a).length + 1 < a.1 ^ k ∧ tags ≤ a.1 ^ k) ∧
+        (∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.card →
+          (encStructure a).length + 1 < a.card ^ k ∧ tags ≤ a.card ^ k) ∧
         ∀ M : Structure L, M ∈ K ↔
           (tm.runFrom (tm.initCfg (encStructure (encode v M))) (M.size ^ k - 1)).Halted ∧
           (tm.runFrom (tm.initCfg (encStructure (encode v M))) (M.size ^ k - 1)).output =

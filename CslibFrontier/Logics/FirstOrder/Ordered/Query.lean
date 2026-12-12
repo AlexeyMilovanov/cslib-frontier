@@ -93,13 +93,13 @@ structure. -/
 
 /-- Decode a source-only input with a universe of size at least two. -/
 @[expose] def decoded {L : Language} [L.IsRelational] (v : Vocabulary L) (a : EncodedStructure)
-    (hn : 2 ≤ a.1) : Structure L := ⟨a.1, hn, v.decode a⟩
+    (hn : 2 ≤ a.card) : Structure L := ⟨a.card, hn, v.decode a⟩
 
 /-- The language of an ordered query. Only original relation tables occur in the input;
 malformed shapes and universes of size zero or one are rejected. -/
 @[expose] def Query.encodedLanguage {L : Language} [L.IsRelational]
     (K : Query L) (v : Vocabulary L) : Set EncodedStructure :=
-  {a | v.WellFormed a ∧ ∃ hn : 2 ≤ a.1, decoded v a hn ∈ K}
+  {a | v.WellFormed a ∧ ∃ hn : 2 ≤ a.card, decoded v a hn ∈ K}
 
 /-- Malformed source tables are rejected independently of the query. -/
 theorem Query.not_mem_encodedLanguage_of_not_wellFormed {L : Language} [L.IsRelational]
@@ -108,7 +108,7 @@ theorem Query.not_mem_encodedLanguage_of_not_wellFormed {L : Language} [L.IsRela
 
 /-- Universes of size zero or one are rejected independently of the query. -/
 theorem Query.not_mem_encodedLanguage_of_lt_two {L : Language} [L.IsRelational]
-    (K : Query L) (v : Vocabulary L) {a : EncodedStructure} (ha : a.1 < 2) :
+    (K : Query L) (v : Vocabulary L) {a : EncodedStructure} (ha : a.card < 2) :
     a ∉ K.encodedLanguage v := fun h => (Nat.not_le_of_gt ha) h.2.choose
 
 /-- The canonical source-only encoding of an ordered structure. -/

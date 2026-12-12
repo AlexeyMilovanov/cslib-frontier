@@ -76,8 +76,8 @@ structure FormulaCompiler {L : Language.{u, v}} [L.IsRelational] (v : Vocabulary
   /-- The atomic handlers, for free variables in registers `fv` and bound variables from `base`. -/
   atomic : ∀ {α : Type}, (α → ℕ) → ℕ → AtomicCompiler Ls α
   /-- The handlers realize the expanded structure on well-formed admissible inputs. -/
-  atomic_correct : ∀ {a : EncodedStructure}, v.WellFormed a → ∀ (hn : minCard ≤ a.1) {α : Type}
-    (fv : α → ℕ) (base : ℕ) (val : α → Fin a.1),
+  atomic_correct : ∀ {a : EncodedStructure}, v.WellFormed a → ∀ (hn : minCard ≤ a.card) {α : Type}
+    (fv : α → ℕ) (base : ℕ) (val : α → Fin a.card),
     letI := expand hn (v.decode a)
     (atomic fv base).Correct (encStructure a) fv base val
 
@@ -97,32 +97,33 @@ variable {L : Language.{u, v}} [L.IsRelational] {v : Vocabulary L} {Ls : Languag
 `C`, numbering its elements by the ranks of their tuple indices under `e`. Malformed inputs and
 cardinalities below `C.minCard` map to a fixed malformed structure encoding. -/
 noncomputable def encodedMapWith (a : EncodedStructure) : EncodedStructure :=
-  if h : v.WellFormed a ∧ C.minCard ≤ a.1 then
+  if h : v.WellFormed a ∧ C.minCard ≤ a.card then
     letI := C.expand h.2 (v.decode a)
-    v'.encode (I.Model (Fin a.1)) (rankEquiv I e a.1)
-  else (0, List.replicate (v'.count + 1) [])
+    v'.encode (I.Model (Fin a.card)) (rankEquiv I e a.card)
+  else ⟨0, List.replicate (v'.count + 1) []⟩
 
 variable {a : EncodedStructure}
 
-theorem encodedMapWith_of_admissible (ha : v.WellFormed a) (hn : C.minCard ≤ a.1) :
+theorem encodedMapWith_of_admissible (ha : v.WellFormed a) (hn : C.minCard ≤ a.card) :
     I.encodedMapWith C v' e a = (letI := C.expand hn (v.decode a);
-      v'.encode (I.Model (Fin a.1)) (rankEquiv I e a.1)) :=
+      v'.encode (I.Model (Fin a.card)) (rankEquiv I e a.card)) :=
   dite_eq_left ⟨ha, hn⟩
 
-theorem encodedMapWith_of_not_admissible (ha : ¬(v.WellFormed a ∧ C.minCard ≤ a.1)) :
-    I.encodedMapWith C v' e a = (0, List.replicate (v'.count + 1) []) :=
+theorem encodedMapWith_of_not_admissible (ha : ¬(v.WellFormed a ∧ C.minCard ≤ a.card)) :
+    I.encodedMapWith C v' e a = ⟨0, List.replicate (v'.count + 1) []⟩ :=
   dite_eq_right ha
 
 /-- The output cardinality is the number of domain tuples. -/
-theorem card_encodedMapWith (ha : v.WellFormed a) (hn : C.minCard ≤ a.1) :
-    (I.encodedMapWith C v' e a).1 = (letI := C.expand hn (v.decode a); modelCard I e a.1) := by
+theorem card_encodedMapWith (ha : v.WellFormed a) (hn : C.minCard ≤ a.card) :
+    (I.encodedMapWith C v' e a).card =
+      (letI := C.expand hn (v.decode a); modelCard I e a.card) := by
   rw [I.encodedMapWith_of_admissible C v' e ha hn]
   rfl
 
 /-- Shape validity of the output is exactly admissibility of the input. -/
 @[simp] theorem wellFormed_encodedMapWith_iff :
-    v'.WellFormed (I.encodedMapWith C v' e a) ↔ v.WellFormed a ∧ C.minCard ≤ a.1 := by
-  by_cases h : v.WellFormed a ∧ C.minCard ≤ a.1
+    v'.WellFormed (I.encodedMapWith C v' e a) ↔ v.WellFormed a ∧ C.minCard ≤ a.card := by
+  by_cases h : v.WellFormed a ∧ C.minCard ≤ a.card
   · rw [I.encodedMapWith_of_admissible C v' e h.1 h.2]
     let _ := C.expand h.2 (v.decode a)
     exact iff_of_true (Vocabulary.wellFormed_encode _ _) h
@@ -979,14 +980,14 @@ private theorem codeAt_program :
 
 open Transducer Vocabulary.ModelChecker.Writer Expr in
 private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.WellFormed a)
-    (hn : C.minCard ≤ a.1) {B : ℕ}
-    (hpow : ∀ k ≤ exponent v v' d, a.1 ^ k ≤ B) (hnB : a.1 ≤ B) (hNB : a.1 ^ d ≤ B)
+    (hn : C.minCard ≤ a.card) {B : ℕ}
+    (hpow : ∀ k ≤ exponent v v' d, a.card ^ k ≤ B) (hnB : a.card ≤ B) (hNB : a.card ^ d ≤ B)
     (rs : List ℕ)
     (hshapeRun : (program v C v' d e I).Reaches (encStructure a)
       ((program v C v' d e I).Running B) ⟨0, List.replicate (program v C v' d e I).registers 0⟩
       ⟨guardLabel v, rs⟩)
     (hlen : rs.length = (program v C v' d e I).registers)
-    (h0 : rs.getD 0 0 = a.1) (hB : ∀ r ∈ rs, r ≤ B) :
+    (h0 : rs.getD 0 0 = a.card) (hB : ∀ r ∈ rs, r ≤ B) :
     ∃ (c' : Config) (o₁ o₂ : List Bool),
       (program v C v' d e I).ReachesOut (encStructure a) ((program v C v' d e I).Active B)
         ⟨0, List.replicate (program v C v' d e I).registers 0⟩ c' o₁ ∧
@@ -1006,10 +1007,10 @@ private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.Wel
   obtain ⟨rs₁, hscanRun, hlen₁, h0₁, h3₁, hB₁⟩ := reachesOut_scanCode (C.atomic_correct ha hn)
     hscan hnB hNB rs h0 (by rw [hlen]; exact hlenD) hB
   change P.ReachesOut _ _ _ ⟨tablesStart v d I, rs₁⟩ _ at hscanRun
-  have hTB (j : Fin v'.count) : modelCard I e a.1 ^ (v'.symbol j).1 ≤ B := by
-    calc modelCard I e a.1 ^ (v'.symbol j).1 ≤ (a.1 ^ d) ^ (v'.symbol j).1 :=
+  have hTB (j : Fin v'.count) : modelCard I e a.card ^ (v'.symbol j).1 ≤ B := by
+    calc modelCard I e a.card ^ (v'.symbol j).1 ≤ (a.card ^ d) ^ (v'.symbol j).1 :=
           Nat.pow_le_pow_left modelCard_le_pow _
-      _ = a.1 ^ (d * (v'.symbol j).1) := (pow_mul _ _ _).symm
+      _ = a.card ^ (d * (v'.symbol j).1) := (pow_mul _ _ _).symm
       _ ≤ B := hpow _ (by
           have hmul : d * (v'.symbol j).1 ≤ d * (maxArity v' + 1) :=
             Nat.mul_le_mul_left d ((arity_le_maxArity j).trans (Nat.le_succ _))
@@ -1034,13 +1035,13 @@ theorem computableInLogSpace_encodedMapWith :
   let P := program v C v' d e I
   refine P.computableInLogSpace_of_reachesOut (exponent v v' d) fun a => ?_
   let B := ((encStructure a).length + 1) ^ exponent v v' d
-  have hpow (k : ℕ) (hk : k ≤ exponent v v' d) : a.1 ^ k ≤ B :=
+  have hpow (k : ℕ) (hk : k ≤ exponent v v' d) : a.card ^ k ≤ B :=
     (Nat.pow_le_pow_left ((card_le_length_encStructure a).trans (Nat.le_succ _)) k).trans
       (Nat.pow_le_pow_right (Nat.succ_pos _) hk)
   have hE : v.maxArity ≤ exponent v v' d := by unfold exponent; omega
   have hwB : (encStructure a).length ≤ B :=
     (length_le_pow_maxArity v a).trans (Nat.pow_le_pow_right (Nat.succ_pos _) hE)
-  have hnB : a.1 ≤ B := (card_le_length_encStructure a).trans hwB
+  have hnB : a.card ≤ B := (card_le_length_encStructure a).trans hwB
   have hdE : d ≤ exponent v v' d := by
     have := Nat.le_mul_of_pos_right d (show 0 < maxArity v' + 1 by omega)
     unfold exponent; omega
@@ -1052,14 +1053,14 @@ theorem computableInLogSpace_encodedMapWith :
     (fun i => (pow_arityAt_le v a i).trans (Nat.pow_le_pow_right (Nat.succ_pos _) hE))
     hwB (List.replicate P.registers 0) (by simp) (by simp only [List.length_replicate]; omega)
     (by simp)
-  by_cases h : v.WellFormed a ∧ C.minCard ≤ a.1
+  by_cases h : v.WellFormed a ∧ C.minCard ≤ a.card
   · rw [ite_eq_left h.1] at hshapeRun
     exact reachesOut_program_admissible I C v' e a h.1 h.2 hpow hnB (hpow d hdE) rs hshapeRun
       (by rw [hlen, List.length_replicate]) (h0 h.1) hB
   · have hrej : P.Reaches (encStructure a) (P.Running B)
         ⟨0, List.replicate P.registers 0⟩ ⟨haltLabel v v' d I + 1, rs⟩ := by
       by_cases ha : v.WellFormed a
-      · have hn : ¬ C.minCard ≤ a.1 := fun hn => h ⟨ha, hn⟩
+      · have hn : ¬ C.minCard ≤ a.card := fun hn => h ⟨ha, hn⟩
         rw [ite_eq_left ha] at hshapeRun
         exact hshapeRun.trans (by cp_step [h0 ha])
       · rwa [ite_eq_right ha] at hshapeRun

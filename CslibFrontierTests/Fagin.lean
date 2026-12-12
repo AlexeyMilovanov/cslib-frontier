@@ -66,22 +66,22 @@ def nullaryVocabulary : Vocabulary nullaryLanguage where
 /-! ### Well-formedness -/
 
 /-- The edge: two vertices, adjacent both ways, no loops. -/
-def edge : EncodedStructure := (2, [ [false, true, true, false] ])
+def edge : EncodedStructure := ⟨2, [ [false, true, true, false] ]⟩
 
 /-- Well-formedness and shape checks on `edge`, the empty graph, malformed inputs, and nullary
 relations. -/
 example :
     graphVocabulary.WellFormed edge ∧
     graphVocabulary.checkShape edge = true ∧
-    graphVocabulary.WellFormed (0, [ [] ]) ∧
-    ¬ graphVocabulary.WellFormed (2, []) ∧
-    ¬ graphVocabulary.WellFormed (2, [ [false, true, true, false], [] ]) ∧
-    ¬ graphVocabulary.WellFormed (2, [ [false, true, true] ]) ∧
-    ¬ graphVocabulary.WellFormed (0, []) ∧
-    nullaryVocabulary.WellFormed (0, [ [true] ]) ∧
-    nullaryVocabulary.WellFormed (3, [ [false] ]) ∧
-    ¬ nullaryVocabulary.WellFormed (0, [ [] ]) ∧
-    ¬ nullaryVocabulary.WellFormed (3, [ [false, false] ]) := by
+    graphVocabulary.WellFormed ⟨0, [ [] ]⟩ ∧
+    ¬ graphVocabulary.WellFormed ⟨2, []⟩ ∧
+    ¬ graphVocabulary.WellFormed ⟨2, [ [false, true, true, false], [] ]⟩ ∧
+    ¬ graphVocabulary.WellFormed ⟨2, [ [false, true, true] ]⟩ ∧
+    ¬ graphVocabulary.WellFormed ⟨0, []⟩ ∧
+    nullaryVocabulary.WellFormed ⟨0, [ [true] ]⟩ ∧
+    nullaryVocabulary.WellFormed ⟨3, [ [false] ]⟩ ∧
+    ¬ nullaryVocabulary.WellFormed ⟨0, [ [] ]⟩ ∧
+    ¬ nullaryVocabulary.WellFormed ⟨3, [ [false, false] ]⟩ := by
   decide +kernel
 
 /-! ### Decoding -/
@@ -89,9 +89,9 @@ example :
 /-- The nullary relation holds in the decoded structure exactly when its bit is set, and malformed
 inputs are never in a query language. -/
 example (K : Set (Bundled Language.graph.Structure)) :
-    (nullaryVocabulary.decode (0, [ [true] ])).RelMap nullarySymbol ![] ∧
-    ¬ (nullaryVocabulary.decode (3, [ [false] ])).RelMap nullarySymbol ![] ∧
-    (2, [ [false, true, true] ]) ∉ graphVocabulary.queryLanguage K :=
+    (nullaryVocabulary.decode ⟨0, [ [true] ]⟩).RelMap nullarySymbol ![] ∧
+    ¬ (nullaryVocabulary.decode ⟨3, [ [false] ]⟩).RelMap nullarySymbol ![] ∧
+    ⟨2, [ [false, true, true] ]⟩ ∉ graphVocabulary.queryLanguage K :=
   ⟨by rw [Vocabulary.relMap_decode]; decide +kernel,
     by rw [Vocabulary.relMap_decode]; decide +kernel,
     fun h => absurd h.1 (by decide +kernel)⟩
@@ -112,7 +112,8 @@ theorem relMap_top_structure (x : Fin 2 → Fin 2) :
 /-- The encoding of the complete graph on two vertices, numbered by itself, is the edge. -/
 example : @Vocabulary.encode _ graphVocabulary (Fin 2) (⊤ : SimpleGraph (Fin 2)).structure 2
     (Equiv.refl _) = edge := by
-  refine Prod.ext rfl (List.ext_getElem (by simp [Vocabulary.encode, edge]) fun i hi hi' => ?_)
+  refine EncodedStructure.ext rfl
+    (List.ext_getElem (by simp [Vocabulary.encode, edge]) fun i hi hi' => ?_)
   obtain rfl : i = 0 := by simpa [edge] using hi'
   simp only [Vocabulary.encode, List.getElem_ofFn, Vocabulary.relTable, graphVocabulary_symbol,
     Equiv.refl_symm, Equiv.coe_refl, Function.id_comp]
@@ -179,11 +180,11 @@ example :
 
 /-- It rejects the malformed input with a short table, whatever the certificate. -/
 example :
-    allMarkedLayout.verifier graphVocabulary ((2, [ [true] ]), List.replicate 14 true) = false := by
+    allMarkedLayout.verifier graphVocabulary (⟨2, [ [true] ]⟩, List.replicate 14 true) = false := by
   decide
 
 /-- The accepted certificates read as relations satisfying the first-order part. -/
-example : (letI := graphVocabulary.decode edge; allMarked.Realize (Fin edge.1)) :=
+example : (letI := graphVocabulary.decode edge; allMarked.Realize (Fin edge.card)) :=
   (allMarkedLayout.realize_iff_exists_certificate (v := graphVocabulary)
     (card_le_length_encStructure edge)
     (by decide +kernel)).2 ⟨List.replicate 14 true, by decide +kernel, by decide +kernel⟩
@@ -191,8 +192,8 @@ example : (letI := graphVocabulary.decode edge; allMarked.Realize (Fin edge.1)) 
 /-- The sentence holds in the empty structure, whose encoded length is two, with a certificate of
 two unused bits. -/
 example : ∃ w : List Bool,
-    w.length = allMarkedLayout.polynomial.eval (encStructure (0, [ [] ])).length ∧
-      allMarkedLayout.verifier graphVocabulary ((0, [ [] ]), w) = true :=
+    w.length = allMarkedLayout.polynomial.eval (encStructure ⟨0, [ [] ]⟩).length ∧
+      allMarkedLayout.verifier graphVocabulary (⟨0, [ [] ]⟩, w) = true :=
   ⟨List.replicate 2 false, by rw [Sentence.Layout.eval_polynomial]; decide, by decide +kernel⟩
 
 /-! ### Membership in NP -/
@@ -260,18 +261,18 @@ private def certificate : List Bool :=
   (List.range 100).map fun j => decide (j = 25 ∨ j = 51 ∨ j = 75)
 
 /-- The certificate has exactly the layout's prescribed length. -/
-example : (encStructure (2, [])).length = 5 ∧
-    certificate.length = mixedLayout.polynomial.eval (encStructure (2, [])).length := by
+example : (encStructure ⟨2, []⟩).length = 5 ∧
+    certificate.length = mixedLayout.polynomial.eval (encStructure ⟨2, []⟩).length := by
   rw [Sentence.Layout.eval_polynomial]
   decide +kernel
 
 /-- Concrete materialization retains relation order and each declared arity. -/
-example : mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate) =
-    (2, [ [true, false], [false, true, false, false], [true] ]) := by
+example : mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate) =
+    ⟨2, [ [true, false], [false, true, false, false], [true] ]⟩ := by
   decide +kernel
 
 example : expandedVocabulary.WellFormed
-    (mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate)) := by
+    (mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate)) := by
   rw [Sentence.Layout.wellFormed_witnessInput_iff]
   decide +kernel
 
@@ -279,53 +280,53 @@ example : expandedVocabulary.WellFormed
 whereas `(0, 1)` is false. -/
 example :
     (expandedVocabulary.decode
-      (mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate))).RelMap
+      (mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate))).RelMap
       (Sum.inr ⟨1, rfl⟩) ![(1 : Fin 2), (0 : Fin 2)] ∧
     ¬ (expandedVocabulary.decode
-      (mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate))).RelMap
+      (mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate))).RelMap
       (Sum.inr ⟨1, rfl⟩) ![(0 : Fin 2), (1 : Fin 2)] := by
   change _ = true ∧ ¬ _ = true
   decide +kernel
 
 /-- The nullary relation is a single truth value, independent of any argument. -/
 example : (expandedVocabulary.decode
-    (mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate))).RelMap
+    (mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate))).RelMap
       (Sum.inr ⟨2, rfl⟩) ![] := by
   change _ = true
   decide +kernel
 
 /-- Reordering the variable enumeration reorders tables while retaining their relation meanings. -/
-example : mixedLayout.witnessInput (Equiv.swap (0 : Fin 3) 2) ((2, []), certificate) =
-    (2, [ [true], [false, true, false, false], [true, false] ]) := by
+example : mixedLayout.witnessInput (Equiv.swap (0 : Fin 3) 2) (⟨2, []⟩, certificate) =
+    ⟨2, [ [true], [false, true, false, false], [true, false] ]⟩ := by
   decide +kernel
 
 /-- Changing every bit of the unused block has no effect on the materialized relations. -/
 example : mixedLayout.witnessInput (Equiv.refl _)
-    ((2, []), List.replicate 25 true ++ certificate.drop 25) =
-    mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate) := by
+    (⟨2, []⟩, List.replicate 25 true ++ certificate.drop 25) =
+    mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate) := by
   decide +kernel
 
 /-- A short word supplies false for absent positions, even though the tables retain full size. -/
 example : mixedLayout.witnessInput (Equiv.refl _)
-    ((2, []), List.replicate 25 false ++ [true]) =
-    (2, [ [true, false], [false, false, false, false], [false] ]) := by
+    (⟨2, []⟩, List.replicate 25 false ++ [true]) =
+    ⟨2, [ [true, false], [false, false, false, false], [false] ]⟩ := by
   decide +kernel
 
 /-- Additional bits outside all queried positions are ignored by the total materializer. -/
-example : mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate ++ [true, true]) =
-    mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate) := by
+example : mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate ++ [true, true]) =
+    mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate) := by
   decide +kernel
 
 /-- In an empty universe, positive-arity tables are empty but a nullary table still has one bit.
 The materializer itself is independent of the ordered query's separate `n ≥ 2` restriction. -/
-example : mixedLayout.witnessInput (Equiv.refl _) ((0, []), [false, false, false, true]) =
-    (0, [ [], [], [true] ]) := by
+example : mixedLayout.witnessInput (Equiv.refl _) (⟨0, []⟩, [false, false, false, true]) =
+    ⟨0, [ [], [], [true] ]⟩ := by
   decide +kernel
 
 /-- Existing source relations stay in front of the guessed tables. A missing certificate has
 all-false witness relations. -/
 example : mixedLayout.witnessInput (Equiv.refl _) (edge, []) =
-    (2, [ [false, true, true, false], [false, false], [false, false, false, false], [false] ]) := by
+    ⟨2, [ [false, true, true, false], [false, false], [false, false, false, false], [false] ]⟩ := by
   decide +kernel
 
 private abbrev graphExpandedVocabulary := graphVocabulary.sum mixedVocabulary
@@ -341,25 +342,25 @@ example :
 
 /-- Appending witnesses cannot repair missing source tables, for any certificate. -/
 example (w : List Bool) : ¬ graphExpandedVocabulary.WellFormed
-    (mixedLayout.witnessInput (Equiv.refl _) ((2, []), w)) := by
+    (mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, w)) := by
   rw [Sentence.Layout.wellFormed_witnessInput_iff]
   decide +kernel
 
 /-- Extra source tables remain invalid. -/
 example (w : List Bool) : ¬ graphExpandedVocabulary.WellFormed
-    (mixedLayout.witnessInput (Equiv.refl _) ((2, [ [false, true, true, false], [] ]), w)) := by
+    (mixedLayout.witnessInput (Equiv.refl _) (⟨2, [ [false, true, true, false], [] ]⟩, w)) := by
   rw [Sentence.Layout.wellFormed_witnessInput_iff]
   decide +kernel
 
 /-- A source relation with the wrong number of entries remains invalid. -/
 example (w : List Bool) : ¬ graphExpandedVocabulary.WellFormed
-    (mixedLayout.witnessInput (Equiv.refl _) ((2, [ [false, true, true] ]), w)) := by
+    (mixedLayout.witnessInput (Equiv.refl _) (⟨2, [ [false, true, true] ]⟩, w)) := by
   rw [Sentence.Layout.wellFormed_witnessInput_iff]
   decide +kernel
 
 /-- Exact lengths include the frame around each materialized table. -/
 example :
-    (encStructure (mixedLayout.witnessInput (Equiv.refl _) ((2, []), certificate))).length = 22 ∧
+    (encStructure (mixedLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, certificate))).length = 22 ∧
     (encStructure (mixedLayout.witnessInput (Equiv.refl _) (edge, []))).length = 31 := by
   decide +kernel
 
@@ -375,7 +376,7 @@ private def noWitnessLayout : noWitness.Layout where
 
 /-- The empty family neither reads the certificate nor adds relation tables. -/
 example : noWitnessLayout.witnessInput (Equiv.refl _) (edge, [true, false]) = edge ∧
-    noWitnessLayout.witnessInput (Equiv.refl _) ((2, []), [true]) = (2, []) ∧
+    noWitnessLayout.witnessInput (Equiv.refl _) (⟨2, []⟩, [true]) = ⟨2, []⟩ ∧
     noWitnessLayout.polynomial.eval 14 = 0 := by
   rw [Sentence.Layout.eval_polynomial]
   decide +kernel
@@ -416,35 +417,35 @@ example : strictVerifier encStructure allMarkedLayout.polynomial
 /-! ### Small-domain and nullary-relation boundaries -/
 
 /-- `cardEqSentence Language.graph 0` holds on `Fin 0` and fails on `Fin 1`. -/
-example : (letI := graphVocabulary.decode (0, [ [] ]);
+example : (letI := graphVocabulary.decode ⟨0, [ [] ]⟩;
     (Fin 0) ⊨ FO.cardEqSentence Language.graph 0) :=
-  letI := graphVocabulary.decode (0, [ [] ])
+  letI := graphVocabulary.decode ⟨0, [ [] ]⟩
   (FO.realize_cardEqSentence 0).2 (by simp)
 
-example : ¬ (letI := graphVocabulary.decode (1, [ [false] ]);
+example : ¬ (letI := graphVocabulary.decode ⟨1, [ [false] ]⟩;
     (Fin 1) ⊨ FO.cardEqSentence Language.graph 0) := by
-  let _ := graphVocabulary.decode (1, [ [false] ])
+  let _ := graphVocabulary.decode ⟨1, [ [false] ]⟩
   rw [FO.realize_cardEqSentence]
   simp
 
 /-- On the empty domain `Fin 0`, `nullarySymbolSentence` and `truthTableSentence` distinguish the
-two nullary structures `(0, [[true]])` and `(0, [[false]])`. -/
-example : (letI := nullaryVocabulary.decode (0, [ [true] ]);
+two nullary structures `⟨0, [[true]]⟩` and `⟨0, [[false]]⟩`. -/
+example : (letI := nullaryVocabulary.decode ⟨0, [ [true] ]⟩;
     (Fin 0) ⊨ FO.truthTableSentence nullaryVocabulary.nullarySymbolSentence
       fun s => s ⟨0, by decide⟩ = true) := by
   classical
-  let _ := nullaryVocabulary.decode (0, [ [true] ])
+  let _ := nullaryVocabulary.decode ⟨0, [ [true] ]⟩
   rw [FO.realize_truthTableSentence, decide_eq_true_eq]
-  exact (Vocabulary.relMap_decode (v := nullaryVocabulary) (a := (0, [ [true] ]))
+  exact (Vocabulary.relMap_decode (v := nullaryVocabulary) (a := ⟨0, [ [true] ]⟩)
     nullarySymbol _).2 (by decide +kernel)
 
-example : ¬ (letI := nullaryVocabulary.decode (0, [ [false] ]);
+example : ¬ (letI := nullaryVocabulary.decode ⟨0, [ [false] ]⟩;
     (Fin 0) ⊨ FO.truthTableSentence nullaryVocabulary.nullarySymbolSentence
       fun s => s ⟨0, by decide⟩ = true) := by
   classical
-  let _ := nullaryVocabulary.decode (0, [ [false] ])
+  let _ := nullaryVocabulary.decode ⟨0, [ [false] ]⟩
   rw [FO.realize_truthTableSentence, decide_eq_true_eq]
-  exact mt (Vocabulary.relMap_decode (v := nullaryVocabulary) (a := (0, [ [false] ]))
+  exact mt (Vocabulary.relMap_decode (v := nullaryVocabulary) (a := ⟨0, [ [false] ]⟩)
     nullarySymbol _).1 (by decide +kernel)
 
 /-! ### Guessed strict linear orders on arbitrary domains -/
@@ -490,7 +491,7 @@ theorem colorable_definable_of_mem_NP (n : ℕ) :
 
 /-- The triangle: three vertices, all distinct pairs adjacent. -/
 def triangle : EncodedStructure :=
-  (3, [ [false, true, true, true, false, true, true, true, false] ])
+  ⟨3, [ [false, true, true, true, false, true, true, true, false] ]⟩
 
 /-- **Semantic test of the `Definable` statement**: any existential second-order sentence
 characterizing 2-colorability, such as the one whose existence `Definable.of_queryLanguage_mem_NP`
@@ -501,14 +502,14 @@ example :
     ∃ Φ : ESO.Sentence Language.graph,
       (∀ (M : Bundled.{0} Language.graph.Structure) [Finite M],
         (∃ f : M → Fin 2, ∀ x y, RelMap adj ![x, y] → f x ≠ f y) ↔ Φ.Realize M) ∧
-      (letI := graphVocabulary.decode edge; Φ.Realize (Fin edge.1)) ∧
-      ¬ (letI := graphVocabulary.decode triangle; Φ.Realize (Fin triangle.1)) := by
+      (letI := graphVocabulary.decode edge; Φ.Realize (Fin edge.card)) ∧
+      ¬ (letI := graphVocabulary.decode triangle; Φ.Realize (Fin triangle.card)) := by
   obtain ⟨Φ, hΦ⟩ := colorable_definable_of_mem_NP 2
   refine ⟨Φ, fun M _ => hΦ M, ?_, ?_⟩
   · let _ := graphVocabulary.decode edge
-    exact (hΦ ⟨Fin edge.1, inferInstance⟩).1 ⟨id, fun x y h => (relMap_decode_edge x y).1 h⟩
+    exact (hΦ ⟨Fin edge.card, inferInstance⟩).1 ⟨id, fun x y h => (relMap_decode_edge x y).1 h⟩
   · let _ := graphVocabulary.decode triangle
-    rw [← hΦ ⟨Fin triangle.1, inferInstance⟩]
+    rw [← hΦ ⟨Fin triangle.card, inferInstance⟩]
     rintro ⟨f, hf⟩
     have h01 : f (0 : Fin 3) ≠ f (1 : Fin 3) :=
       hf (0 : Fin 3) (1 : Fin 3)

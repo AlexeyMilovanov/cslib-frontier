@@ -76,14 +76,14 @@ private def nested : (language L).Sentence :=
     Relations.boundedFormula₂ (L := language L) (Sum.inr NumericRelation.le)
       (.var (.inr 1)) (max L)).ex.all
 
-private def input3 : EncodedStructure := (3, [ [false, false, true] ])
-private def input2 : EncodedStructure := (2, [ [false, false] ])
+private def input3 : EncodedStructure := ⟨3, [ [false, false, true] ]⟩
+private def input2 : EncodedStructure := ⟨2, [ [false, false] ]⟩
 
-private lemma realize_mixed {a : EncodedStructure} [Fact (2 ≤ a.1)] :
-    (letI := vocabulary.decode a; Fin a.1 ⊨ mixed) ↔
-      ∀ x : Fin a.1,
+private lemma realize_mixed {a : EncodedStructure} [Fact (2 ≤ a.card)] :
+    (letI := vocabulary.decode a; Fin a.card ⊨ mixed) ↔
+      ∀ x : Fin a.card,
         ((vocabulary.table a ⟨1, Relation.mark⟩).getD (tupleIndex ![x]) false = true ↔
-          x.val.testBit 1 = true) ∧ (0 : ℕ) ≤ x.val ∧ x.val ≤ a.1 - 1 := by
+          x.val.testBit 1 = true) ∧ (0 : ℕ) ≤ x.val ∧ x.val ≤ a.card - 1 := by
   simp only [mixed, Sentence.Realize, Formula.Realize, BoundedFormula.realize_all,
     BoundedFormula.realize_inf, BoundedFormula.realize_iff, and_assoc]
   rfl
@@ -92,32 +92,32 @@ private lemma realize_mixed {a : EncodedStructure} [Fact (2 ≤ a.1)] :
 example :
     input3 ∈ queryLanguage vocabulary mixed ∧
     input2 ∈ queryLanguage vocabulary mixed ∧
-    (3, [ [false, true, true] ]) ∉ queryLanguage vocabulary mixed ∧
+    ⟨3, [ [false, true, true] ]⟩ ∉ queryLanguage vocabulary mixed ∧
     input3 ∈ queryLanguage vocabulary markedMax ∧
     input2 ∈ queryLanguage vocabulary sizeTwo ∧
     input3 ∈ queryLanguage vocabulary nested ∧
-    (9, [List.replicate 9 false]) ∉ queryLanguage vocabulary highBit ∧
-    (0, [ [] ]) ∉ queryLanguage vocabulary mixed ∧
-    (1, [ [false] ]) ∉ queryLanguage vocabulary mixed ∧
-    (3, []) ∉ queryLanguage vocabulary nested ∧
-    (3, [ [false] ]) ∉ queryLanguage vocabulary nested := by
+    ⟨9, [List.replicate 9 false]⟩ ∉ queryLanguage vocabulary highBit ∧
+    ⟨0, [ [] ]⟩ ∉ queryLanguage vocabulary mixed ∧
+    ⟨1, [ [false] ]⟩ ∉ queryLanguage vocabulary mixed ∧
+    ⟨3, []⟩ ∉ queryLanguage vocabulary nested ∧
+    ⟨3, [ [false] ]⟩ ∉ queryLanguage vocabulary nested := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_,
     notMem_queryLanguage_of_lt_two vocabulary (by decide) mixed,
     notMem_queryLanguage_of_lt_two vocabulary (by decide) mixed,
     fun h => absurd h.1 (by decide),
     fun h => absurd h.1 (by decide)⟩
-  · let _ : Fact (2 ≤ input3.1) := ⟨by decide⟩
+  · let _ : Fact (2 ≤ input3.card) := ⟨by decide⟩
     refine ⟨by decide, by decide, ?_⟩
     rw [realize_mixed (a := input3)]
     intro x; fin_cases x <;> decide
-  · let _ : Fact (2 ≤ input2.1) := ⟨by decide⟩
+  · let _ : Fact (2 ≤ input2.card) := ⟨by decide⟩
     refine ⟨by decide, by decide, ?_⟩
     rw [realize_mixed (a := input2)]
     intro x; fin_cases x <;> decide
   · rintro ⟨_, hn, h⟩
     let _ : Fact (2 ≤ (3 : ℕ)) := ⟨hn⟩
     have h₁ := (realize_mixed.mp h) (1 : Fin 3)
-    exact (by decide : ¬((vocabulary.table (3, [ [false, true, true] ]) ⟨1, Relation.mark⟩).getD
+    exact (by decide : ¬((vocabulary.table ⟨3, [ [false, true, true] ]⟩ ⟨1, Relation.mark⟩).getD
       (tupleIndex ![(1 : Fin 3)]) false = true ↔ (1 : ℕ).testBit 1 = true)) h₁.1
   · refine ⟨by decide, by decide, ?_⟩
     change (vocabulary.table input3 ⟨1, Relation.mark⟩).getD (tupleIndex ![(2 : Fin 3)]) false =
@@ -149,7 +149,7 @@ private def backwardEdge : (language Language.graph).Sentence :=
     (max Language.graph) (zero Language.graph)
 
 private def directedEdge : EncodedStructure :=
-  (3, [ [false, false, false, false, false, false, true, false, false] ])
+  ⟨3, [ [false, false, false, false, false, false, true, false, false] ]⟩
 
 /-- Table-index orientation (`(0, max)` at slot `6` vs `(max, 0)` at slot `2`), framed table
 position `20`, and counter-program `Expr.bit`/`Expr.sub` evaluation. -/
@@ -227,9 +227,9 @@ private def nullaryInterp : FullTupleInterpretation L nullaryLanguage 1 where
 private def emptyTargetInterp : FullTupleInterpretation L Language.empty 1 where
   rel {_} R := R.elim
 
-private def input3P : EncodedStructure := (3, [ [false, true, false] ])
-private def input3Empty : EncodedStructure := (3, [ [false, false, false] ])
-private def input2P : EncodedStructure := (2, [ [false, true] ])
+private def input3P : EncodedStructure := ⟨3, [ [false, true, false] ]⟩
+private def input3Empty : EncodedStructure := ⟨3, [ [false, false, false] ]⟩
+private def input2P : EncodedStructure := ⟨2, [ [false, true] ]⟩
 
 private def targetSent : (language Language.graph).Sentence :=
   ((Relations.boundedFormula₂ (L := language Language.graph) (.inl adj)
@@ -237,19 +237,19 @@ private def targetSent : (language Language.graph).Sentence :=
     (Relations.boundedFormula₂ (L := language Language.graph) (.inr NumericRelation.bit)
       (max Language.graph) (.var (.inr 0)))).ex
 
-private theorem realize_advInterp {a : EncodedStructure} [Fact (2 ≤ a.1)]
-    (v : Fin 2 × Fin 2 → Fin a.1) :
+private theorem realize_advInterp {a : EncodedStructure} [Fact (2 ≤ a.card)]
+    (v : Fin 2 × Fin 2 → Fin a.card) :
     (letI := vocabulary.decode a; (advInterp.rel adj).Realize v) ↔
-      ((v (0, 1) = ⟨0, by have : 2 ≤ a.1 := Fact.out; lia⟩ ∧
-        v (1, 0) = ⟨0, by have : 2 ≤ a.1 := Fact.out; lia⟩) ∧
-        v (1, 1) = ⟨1, by have : 2 ≤ a.1 := Fact.out; lia⟩) ∧
-      ∃ z : Fin a.1,
+      ((v (0, 1) = ⟨0, by have : 2 ≤ a.card := Fact.out; lia⟩ ∧
+        v (1, 0) = ⟨0, by have : 2 ≤ a.card := Fact.out; lia⟩) ∧
+        v (1, 1) = ⟨1, by have : 2 ≤ a.card := Fact.out; lia⟩) ∧
+      ∃ z : Fin a.card,
         (((((vocabulary.table a ⟨1, Relation.mark⟩).getD (tupleIndex ![z]) false = true ∧
           z = v (0, 0)) ∧
           z.val.testBit 0 = true) ∧
           v (1, 1) ≤ z) ∧
-          v (0, 1) = ⟨0, by have : 2 ≤ a.1 := Fact.out; lia⟩) ∧
-          v (1, 0) = ⟨0, by have : 2 ≤ a.1 := Fact.out; lia⟩ := by
+          v (0, 1) = ⟨0, by have : 2 ≤ a.card := Fact.out; lia⟩) ∧
+          v (1, 0) = ⟨0, by have : 2 ≤ a.card := Fact.out; lia⟩ := by
   let _ := vocabulary.decode a
   simp only [advInterp, Formula.Realize, BoundedFormula.realize_inf, BoundedFormula.realize_ex,
     BoundedFormula.realize_bdEqual]
@@ -262,7 +262,7 @@ private theorem table_advInterp_input3P (x0 x1 : Fin 9) :
       x0 = 3 ∧ x1 = 1 := by
   refine (advInterp.table_encodedMap vocabulary graphVocabulary
     (a := input3P) (by decide) (by decide) adj ![x0, x1]).trans ?_
-  let _ : Fact (2 ≤ input3P.1) := ⟨by decide⟩
+  let _ : Fact (2 ≤ input3P.card) := ⟨by decide⟩
   rw [realize_advInterp (a := input3P)]
   revert x0 x1
   decide
@@ -274,7 +274,7 @@ private theorem table_nonCancelling_input3P (x0 x1 : Fin 9) :
       x0 = 3 ∧ x1 = 2 := by
   refine (nonCancellingInterp.table_encodedMap vocabulary
     graphVocabulary (a := input3P) (by decide) (by decide) adj ![x0, x1]).trans ?_
-  let _ : Fact (2 ≤ input3P.1) := ⟨by decide⟩
+  let _ : Fact (2 ≤ input3P.card) := ⟨by decide⟩
   let _ := vocabulary.decode input3P
   fin_cases x0 <;> fin_cases x1 <;>
     simp only [nonCancellingInterp, Formula.Realize, BoundedFormula.realize_inf,
@@ -284,7 +284,7 @@ private theorem table_nonCancelling_input3P (x0 x1 : Fin 9) :
 /-- Output cardinality `9`, framed length `182`, and slot orientation guards (`12` vs `28` and
 `21` vs `29, 55, 15`). -/
 example :
-    (advInterp.encodedMap vocabulary graphVocabulary input3P).1 = 9 ∧
+    (advInterp.encodedMap vocabulary graphVocabulary input3P).card = 9 ∧
     (encStructure (advInterp.encodedMap vocabulary graphVocabulary input3P)).length = 182 ∧
     (graphVocabulary.table
       (advInterp.encodedMap vocabulary graphVocabulary input3P) ⟨2, adj⟩).getD 12 false = true ∧
@@ -352,10 +352,10 @@ example : input3P ∈ Ordered.queryLanguage vocabulary (advInterp.onSentence tar
   have hwf : graphVocabulary.WellFormed
       (advInterp.encodedMap vocabulary graphVocabulary input3P) :=
     (advInterp.wellFormed_encodedMap_iff vocabulary graphVocabulary).mpr ⟨by decide, by decide⟩
-  have hcard : (advInterp.encodedMap vocabulary graphVocabulary input3P).1 = 9 :=
+  have hcard : (advInterp.encodedMap vocabulary graphVocabulary input3P).card = 9 :=
     advInterp.card_encodedMap vocabulary graphVocabulary (by decide) (by decide)
   refine ⟨hwf, by lia, ?_⟩
-  let _ : Fact (2 ≤ (advInterp.encodedMap vocabulary graphVocabulary input3P).1) := ⟨by lia⟩
+  let _ : Fact (2 ≤ (advInterp.encodedMap vocabulary graphVocabulary input3P).card) := ⟨by lia⟩
   let _ := graphVocabulary.decode (advInterp.encodedMap vocabulary graphVocabulary input3P)
   simp only [targetSent, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
     BoundedFormula.realize_inf]
@@ -367,30 +367,30 @@ example : input3P ∈ Ordered.queryLanguage vocabulary (advInterp.onSentence tar
       exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩
     change (graphVocabulary.table
         (advInterp.encodedMap vocabulary graphVocabulary input3P)
-        ⟨2, adj⟩).getD (3 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 *
-        (1 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 * 0)) false = true
+        ⟨2, adj⟩).getD (3 + (advInterp.encodedMap vocabulary graphVocabulary input3P).card *
+        (1 + (advInterp.encodedMap vocabulary graphVocabulary input3P).card * 0)) false = true
     simpa [hcard] using hrel
-  · change ((advInterp.encodedMap vocabulary graphVocabulary input3P).1 - 1).testBit 3 = true
+  · change ((advInterp.encodedMap vocabulary graphVocabulary input3P).card - 1).testBit 3 = true
     rw [hcard]
     decide
 
 /-- Pulled-back sentence rejects `input3Empty`. -/
 example : input3Empty ∉ Ordered.queryLanguage vocabulary (advInterp.onSentence targetSent) := by
   rintro ⟨_, _, hsat⟩
-  let _ : Fact (2 ≤ input3Empty.1) := ⟨by decide⟩
+  let _ : Fact (2 ≤ input3Empty.card) := ⟨by decide⟩
   let _ := vocabulary.decode input3Empty
-  change Fin input3Empty.1 ⊨ advInterp.onSentence targetSent at hsat
+  change Fin input3Empty.card ⊨ advInterp.onSentence targetSent at hsat
   rw [advInterp.realize_onSentence (by decide) targetSent] at hsat
-  let _ := advInterp.inputStructure (n := input3Empty.1)
-  let _ : Fact (2 ≤ input3Empty.1 ^ 2) := ⟨by decide⟩
-  change Fin (input3Empty.1 ^ 2) ⊨ targetSent at hsat
+  let _ := advInterp.inputStructure (n := input3Empty.card)
+  let _ : Fact (2 ≤ input3Empty.card ^ 2) := ⟨by decide⟩
+  change Fin (input3Empty.card ^ 2) ⊨ targetSent at hsat
   simp only [targetSent, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
     BoundedFormula.realize_inf] at hsat
   obtain ⟨u, hu, -⟩ := hsat
   have hu' : (letI := vocabulary.decode input3Empty;
       (advInterp.rel adj).Realize
         (fun p : Fin 2 × Fin 2 =>
-          (lexEquiv (n := input3Empty.1) (k := 2)).symm (![u, (1 : Fin 9)] p.1) p.2)) := hu
+          (lexEquiv (n := input3Empty.card) (k := 2)).symm (![u, (1 : Fin 9)] p.1) p.2)) := hu
   clear hu
   rw [realize_advInterp (a := input3Empty)] at hu'
   revert u hu'
@@ -403,24 +403,24 @@ private def markedInterp : DomainInterpretation L L 1 where
 
 /-- Size-`2` boundary, dimension-`1` identity, nullary/empty targets, small-domain `markedInterp`,
 and malformed-input rejection. -/
-example (x0 : Fin 3) (x : Fin 0 → Fin (input3P.1 ^ 1)) :
-    (advInterp.encodedMap vocabulary graphVocabulary input2P).1 = 4 ∧
+example (x0 : Fin 3) (x : Fin 0 → Fin (input3P.card ^ 1)) :
+    (advInterp.encodedMap vocabulary graphVocabulary input2P).card = 4 ∧
     ((vocabulary.table (idInterp.encodedMap vocabulary vocabulary input3P)
       ⟨1, Relation.mark⟩).getD (tupleIndex ![x0]) false = true ↔ x0 = 1) ∧
     (nullaryVocabulary.table (nullaryInterp.encodedMap vocabulary nullaryVocabulary input3P)
       ⟨0, ()⟩).getD (tupleIndex x) false = true ∧
-    emptyTargetInterp.encodedMap vocabulary emptyVocabulary input3P = (3, []) ∧
+    emptyTargetInterp.encodedMap vocabulary emptyVocabulary input3P = ⟨3, []⟩ ∧
     ¬emptyVocabulary.WellFormed
-      (emptyTargetInterp.encodedMap vocabulary emptyVocabulary (0, [ [] ])) ∧
+      (emptyTargetInterp.encodedMap vocabulary emptyVocabulary ⟨0, [ [] ]⟩) ∧
     ¬emptyVocabulary.WellFormed
-      (emptyTargetInterp.encodedMap vocabulary emptyVocabulary (1, [ [false] ])) ∧
-    ¬graphVocabulary.WellFormed (advInterp.encodedMap vocabulary graphVocabulary (3, [])) ∧
+      (emptyTargetInterp.encodedMap vocabulary emptyVocabulary ⟨1, [ [false] ]⟩) ∧
+    ¬graphVocabulary.WellFormed (advInterp.encodedMap vocabulary graphVocabulary ⟨3, []⟩) ∧
     ¬graphVocabulary.WellFormed
-      (advInterp.encodedMap vocabulary graphVocabulary (3, [ [false, true, false], [] ])) ∧
+      (advInterp.encodedMap vocabulary graphVocabulary ⟨3, [ [false, true, false], [] ]⟩) ∧
     ¬graphVocabulary.WellFormed
-      (advInterp.encodedMap vocabulary graphVocabulary (3, [ [false] ])) ∧
+      (advInterp.encodedMap vocabulary graphVocabulary ⟨3, [ [false] ]⟩) ∧
     vocabulary.WellFormed (markedInterp.encodedMap vocabulary vocabulary input3P) ∧
-    ¬vocabulary.WellFormed (markedInterp.encodedMap vocabulary vocabulary (1, [ [true] ])) := by
+    ¬vocabulary.WellFormed (markedInterp.encodedMap vocabulary vocabulary ⟨1, [ [true] ]⟩) := by
   refine ⟨advInterp.card_encodedMap vocabulary graphVocabulary (by decide) (by decide),
     ?_, ?_,
     by

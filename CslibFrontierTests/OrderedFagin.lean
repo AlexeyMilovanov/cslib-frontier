@@ -23,6 +23,12 @@ namespace CslibFrontierTests.OrderedFagin
 open FirstOrder Language Structure Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered
 open Cslib.Complexity Turing.MultiTapeTM
 
+/-- `encStructure` preserves the exact bitstring of the former tuple encoding
+`encProd encUnary (encList encBits)`. -/
+example (a : EncodedStructure) :
+    encStructure a = encProd encUnary (encList encBits) (a.card, a.tables) :=
+  rfl
+
 private def mkOrderedGraph (n : ℕ) (hn : 2 ≤ n) (edge : Fin n → Fin n → Bool) :
     Ordered.Structure Language.graph where
   size := n
@@ -102,7 +108,7 @@ private def colorLayout : coloring.Layout where
   degree := 1
   arity_le _ := le_rfl
 
-private def colorInput : EncodedStructure := (2, [ [false, false, true, false] ])
+private def colorInput : EncodedStructure := ⟨2, [ [false, false, true, false] ]⟩
 private def colorCertificate : List Bool := true :: List.replicate 13 false
 
 /-- Existential coloring accepts `oneEdge true` and rejects `loop`. -/
@@ -220,11 +226,11 @@ example :
       bitQuery.encodedLanguage emptyVocabulary ∧
     encode emptyVocabulary (emptyInput 2 (by decide)) ∉
       bitQuery.encodedLanguage emptyVocabulary ∧
-    (2, []) ∉ always.encodedLanguage graphVocabulary ∧
-    (2, [ [false, false, false, false], [] ]) ∉ always.encodedLanguage graphVocabulary ∧
-    (2, [ [false] ]) ∉ always.encodedLanguage graphVocabulary ∧
-    (0, [ [] ]) ∉ always.encodedLanguage graphVocabulary ∧
-    (1, [ [false] ]) ∉ always.encodedLanguage graphVocabulary := by
+    ⟨2, []⟩ ∉ always.encodedLanguage graphVocabulary ∧
+    ⟨2, [ [false, false, false, false], [] ]⟩ ∉ always.encodedLanguage graphVocabulary ∧
+    ⟨2, [ [false] ]⟩ ∉ always.encodedLanguage graphVocabulary ∧
+    ⟨0, [ [] ]⟩ ∉ always.encodedLanguage graphVocabulary ∧
+    ⟨1, [ [false] ]⟩ ∉ always.encodedLanguage graphVocabulary := by
   refine ⟨?_, ?_,
     Query.not_mem_encodedLanguage_of_not_wellFormed _ _ (by decide),
     Query.not_mem_encodedLanguage_of_not_wellFormed _ _ (by decide),

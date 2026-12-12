@@ -130,13 +130,13 @@ theorem eval_tupleExpr {l n : ℕ} (vars : Fin l → ℕ) {regs : List ℕ} (h0 
   eval_tupleExprWith _ h0 x hx
 
 private theorem eval_startExpr {a : EncodedStructure} (ha : v.WellFormed a) {regs : List ℕ}
-    (h0 : regs.getD 0 0 = a.1) {i : ℕ} (hi : i ≤ v.count) :
+    (h0 : regs.getD 0 0 = a.card) {i : ℕ} (hi : i ≤ v.count) :
     (startExpr v i).eval regs = tableStart a i := by
   simp only [startExpr, eval_add, eval_mul, eval_const, eval_reg, h0, eval_sum, List.map_ofFn,
     tableStart]
   congr 1
-  have hl : (a.2.take i).map (fun t => 2 * t.length + 1) =
-      List.ofFn (fun j : Fin i => 2 * a.1 ^ arityAt v j + 1) := by
+  have hl : (a.tables.take i).map (fun t => 2 * t.length + 1) =
+      List.ofFn (fun j : Fin i => 2 * a.card ^ arityAt v j + 1) := by
     refine List.ext_getElem
       (by simp only [List.length_map, List.length_take, List.length_ofFn, ha.1]; omega)
       fun j h₁ h₂ => ?_
@@ -150,8 +150,8 @@ private theorem eval_startExpr {a : EncodedStructure} (ha : v.WellFormed a) {reg
   simp only [Function.comp_def, lenExpr, eval_add, eval_mul, eval_const, eval_pow, eval_reg, h0]
 
 theorem eval_bitExprWith {a : EncodedStructure} (ha : v.WellFormed a) {regs : List ℕ}
-    (h0 : regs.getD 0 0 = a.1) {i : ℕ} (hi : i ≤ v.count) {l : ℕ}
-    (values : Fin l → Expr) (x : Fin l → Fin a.1)
+    (h0 : regs.getD 0 0 = a.card) {i : ℕ} (hi : i ≤ v.count) {l : ℕ}
+    (values : Fin l → Expr) (x : Fin l → Fin a.card)
     (hx : ∀ m, (values m).eval regs = x m) :
     (bitExprWith v i values).eval regs = tableStart a i + 2 * tupleIndex x + 1 := by
   simp only [bitExprWith, eval_add, eval_mul, eval_const, eval_startExpr ha h0 hi,
@@ -203,21 +203,21 @@ theorem length_shapeCode (b T F : ℕ) : (shapeCode v b T F).length = 4 + 6 * v.
 
 /-- The table at position `i` exists and has `n ^ k` bits, for the arity `k` of the symbol. -/
 def TableOk (a : EncodedStructure) (i : ℕ) : Prop :=
-  ∃ h : i < a.2.length, a.2[i].length = a.1 ^ arityAt v i
+  ∃ h : i < a.tables.length, a.tables[i].length = a.card ^ arityAt v i
 
 instance (a : EncodedStructure) (i : ℕ) : Decidable (TableOk v a i) :=
-  inferInstanceAs (Decidable (∃ h : i < a.2.length, a.2[i].length = a.1 ^ arityAt v i))
+  inferInstanceAs (Decidable (∃ h : i < a.tables.length, a.tables[i].length = a.card ^ arityAt v i))
 
 variable {v}
 
 private theorem wellFormed_iff_tableOk {a : EncodedStructure} :
-    v.WellFormed a ↔ (∀ i < v.count, TableOk v a i) ∧ a.2.length = v.count := by
+    v.WellFormed a ↔ (∀ i < v.count, TableOk v a i) ∧ a.tables.length = v.count := by
   constructor
   · rintro ⟨hlen, htab⟩
     refine ⟨fun i hi => ⟨by omega, ?_⟩, hlen⟩
     have hai : arityAt v i = v.arity ⟨i, hi⟩ := by simp [arityAt, hi]
     have := htab ⟨i, hi⟩
-    have hi' : i < a.2.length := by omega
+    have hi' : i < a.tables.length := by omega
     rwa [List.getD_eq_getElem _ _ hi', ← hai] at this
   · rintro ⟨hok, hlen⟩
     refine ⟨hlen, fun i => ?_⟩
@@ -227,28 +227,28 @@ private theorem wellFormed_iff_tableOk {a : EncodedStructure} :
 
 variable {P : CounterProgram} {a : EncodedStructure} {B : ℕ}
 
-private theorem eval_lenExpr {regs : List ℕ} (h0 : regs.getD 0 0 = a.1) (i : ℕ) :
-    (lenExpr v i).eval regs = a.1 ^ arityAt v i := by
+private theorem eval_lenExpr {regs : List ℕ} (h0 : regs.getD 0 0 = a.card) (i : ℕ) :
+    (lenExpr v i).eval regs = a.card ^ arityAt v i := by
   simp only [lenExpr, eval_pow, eval_reg, h0]
 
 /-- Counting the markers of the unary cardinality. -/
 private theorem reaches_count {b F : ℕ}
     (h₀ : P.instr b = .read (mul (const 2) (reg 0)) (b + 1) (b + 2) F)
-    (h₁ : P.instr (b + 1) = .assign 0 (add (reg 0) (const 1)) b) (hnB : a.1 ≤ B) :
-    ∀ e (regs : List ℕ), a.1 - regs.getD 0 0 = e → regs.getD 0 0 ≤ a.1 → 0 < regs.length →
+    (h₁ : P.instr (b + 1) = .assign 0 (add (reg 0) (const 1)) b) (hnB : a.card ≤ B) :
+    ∀ e (regs : List ℕ), a.card - regs.getD 0 0 = e → regs.getD 0 0 ≤ a.card → 0 < regs.length →
       (∀ r ∈ regs, r ≤ B) →
       ∃ regs', P.Reaches (encStructure a) (P.Running B) ⟨b, regs⟩ ⟨b + 2, regs'⟩ ∧
-        regs'.length = regs.length ∧ regs'.getD 0 0 = a.1 ∧ ∀ r ∈ regs', r ≤ B := by
+        regs'.length = regs.length ∧ regs'.getD 0 0 = a.card ∧ ∀ r ∈ regs', r ≤ B := by
   intro e
   induction e with
   | zero =>
     intro regs he hle _ hB
-    have hk : regs.getD 0 0 = a.1 := by omega
+    have hk : regs.getD 0 0 = a.card := by omega
     refine ⟨regs, ?_, rfl, hk, hB⟩
     cp_step [hk, getElem?_encStructure_two_mul_card]
   | succ e ih =>
     intro regs he hle hlen hB
-    have hlt : regs.getD 0 0 < a.1 := by omega
+    have hlt : regs.getD 0 0 < a.card := by omega
     obtain ⟨regs', hreach, hlen', h0', hB'⟩ := ih (regs.set 0 (regs.getD 0 0 + 1))
       (by rw [List.getD_set_self hlen]; omega) (by rw [List.getD_set_self hlen]; omega)
       (by simpa using hlen) (List.forall_mem_set_of_forall_mem hB (by omega))
@@ -258,14 +258,14 @@ private theorem reaches_count {b F : ℕ}
 
 /-- The markers of a table, counted up to `n ^ k`. -/
 private theorem reaches_markers {c i F : ℕ} (hP : P.CodeAt c (tableCode v c i F))
-    (hi : i < a.2.length) (hLB : a.1 ^ arityAt v i ≤ B) :
-    ∀ e j (regs : List ℕ), a.1 ^ arityAt v i - j = e → j ≤ a.1 ^ arityAt v i →
-      j ≤ a.2[i].length → regs.getD 0 0 = a.1 → regs.getD 1 0 = tableStart a i →
+    (hi : i < a.tables.length) (hLB : a.card ^ arityAt v i ≤ B) :
+    ∀ e j (regs : List ℕ), a.card ^ arityAt v i - j = e → j ≤ a.card ^ arityAt v i →
+      j ≤ a.tables[i].length → regs.getD 0 0 = a.card → regs.getD 1 0 = tableStart a i →
       regs.getD 2 0 = j → 3 ≤ regs.length → (∀ r ∈ regs, r ≤ B) →
       ∃ regs', P.Reaches (encStructure a) (P.Running B) ⟨c + 1, regs⟩
-        ⟨if a.1 ^ arityAt v i ≤ a.2[i].length then c + 3 else F, regs'⟩ ∧
-        regs'.length = regs.length ∧ regs'.getD 0 0 = a.1 ∧ regs'.getD 1 0 = tableStart a i ∧
-        (a.1 ^ arityAt v i ≤ a.2[i].length → regs'.getD 2 0 = a.1 ^ arityAt v i) ∧
+        ⟨if a.card ^ arityAt v i ≤ a.tables[i].length then c + 3 else F, regs'⟩ ∧
+        regs'.length = regs.length ∧ regs'.getD 0 0 = a.card ∧ regs'.getD 1 0 = tableStart a i ∧
+        (a.card ^ arityAt v i ≤ a.tables[i].length → regs'.getD 2 0 = a.card ^ arityAt v i) ∧
         ∀ r ∈ regs', r ≤ B := by
   simp only [tableCode, codeAt_cons] at hP
   obtain ⟨-, h₁, h₂, -, h₄, -, -⟩ := hP
@@ -273,12 +273,12 @@ private theorem reaches_markers {c i F : ℕ} (hP : P.CodeAt c (tableCode v c i 
   induction e with
   | zero =>
     intro j regs he hjL hjt h0 h1 h2 hlen hB
-    have hj : j = a.1 ^ arityAt v i := by omega
+    have hj : j = a.card ^ arityAt v i := by omega
     refine ⟨regs, ?_, rfl, h0, h1, fun _ => h2.trans hj, hB⟩
     cp_step [eval_lenExpr h0, h2, hj]
   | succ e ih =>
     intro j regs he hjL hjt h0 h1 h2 hlen hB
-    have hjL' : j < a.1 ^ arityAt v i := by omega
+    have hjL' : j < a.card ^ arityAt v i := by omega
     rcases lt_or_eq_of_le hjt with hjt' | hjt'
     · obtain ⟨regs', hreach, hlen', h0', h1', h2', hB'⟩ :=
         ih (j + 1) (regs.set 2 (j + 1)) (by omega) (by omega) (by omega)
@@ -298,26 +298,26 @@ cardinality in register `0` and the position of the table in register `1`, the p
 register `1` past the table and goes to `c + 6` if the table exists and has `n ^ k` bits, and goes
 to `F` otherwise. -/
 private theorem reaches_tableCode {c i F : ℕ} (hP : P.CodeAt c (tableCode v c i F))
-    (hi : i ≤ a.2.length) (hLB : a.1 ^ arityAt v i ≤ B) (hwB : (encStructure a).length ≤ B)
-    (regs : List ℕ) (h0 : regs.getD 0 0 = a.1) (h1 : regs.getD 1 0 = tableStart a i)
+    (hi : i ≤ a.tables.length) (hLB : a.card ^ arityAt v i ≤ B) (hwB : (encStructure a).length ≤ B)
+    (regs : List ℕ) (h0 : regs.getD 0 0 = a.card) (h1 : regs.getD 1 0 = tableStart a i)
     (hlen : 3 ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
     ∃ regs', P.Reaches (encStructure a) (P.Running B) ⟨c, regs⟩
       ⟨if TableOk v a i then c + 6 else F, regs'⟩ ∧ regs'.length = regs.length ∧
-      regs'.getD 0 0 = a.1 ∧ (TableOk v a i → regs'.getD 1 0 = tableStart a (i + 1)) ∧
+      regs'.getD 0 0 = a.card ∧ (TableOk v a i → regs'.getD 1 0 = tableStart a (i + 1)) ∧
       ∀ r ∈ regs', r ≤ B := by
   have hP' := hP
   simp only [tableCode, codeAt_cons] at hP'
   obtain ⟨h₀, h₁, h₂, h₃, -, h₅, -⟩ := hP'
   have hB₀ : ∀ r ∈ regs.set 2 0, r ≤ B := List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)
-  have h0' : (regs.set 2 0).getD 0 0 = a.1 := by rw [List.getD_set_ne (by omega), h0]
+  have h0' : (regs.set 2 0).getD 0 0 = a.card := by rw [List.getD_set_ne (by omega), h0]
   have h1' : (regs.set 2 0).getD 1 0 = tableStart a i := by rw [List.getD_set_ne (by omega), h1]
   have h2' : (regs.set 2 0).getD 2 0 = 0 := List.getD_set_self (by omega)
   rcases lt_or_eq_of_le hi with hi | hi
   · -- the table exists
     obtain ⟨regs₁, hreach₁, hlen₁, h0₁, h1₁, h2₁, hB₁⟩ :=
-      reaches_markers hP hi hLB (a.1 ^ arityAt v i - 0) 0 (regs.set 2 0) rfl (Nat.zero_le _)
+      reaches_markers hP hi hLB (a.card ^ arityAt v i - 0) 0 (regs.set 2 0) rfl (Nat.zero_le _)
         (Nat.zero_le _) h0' h1' h2' (by simpa using hlen) hB₀
-    by_cases hLt : a.1 ^ arityAt v i ≤ a.2[i].length
+    by_cases hLt : a.card ^ arityAt v i ≤ a.tables[i].length
     · have hreach₁' : P.Reaches (encStructure a) (P.Running B) ⟨c + 1, regs.set 2 0⟩
           ⟨c + 3, regs₁⟩ := by simpa [hLt] using hreach₁
       rcases lt_or_eq_of_le hLt with hlt | heq
@@ -329,9 +329,9 @@ private theorem reaches_tableCode {c i F : ℕ} (hP : P.CodeAt c (tableCode v c 
         cp_step [eval_lenExpr h0₁, h1₁, getElem?_encStructure_tableStart_two_mul hi hlt]
       · -- exactly `n ^ k` bits
         have hok : TableOk v a i := ⟨hi, heq.symm⟩
-        have hnext : tableStart a i + 2 * a.1 ^ arityAt v i + 1 = tableStart a (i + 1) := by
+        have hnext : tableStart a i + 2 * a.card ^ arityAt v i + 1 = tableStart a (i + 1) := by
           rw [tableStart_succ hi, heq]
-        refine ⟨regs₁.set 1 (tableStart a i + 2 * a.1 ^ arityAt v i + 1), ?_,
+        refine ⟨regs₁.set 1 (tableStart a i + 2 * a.card ^ arityAt v i + 1), ?_,
           by simp [hlen₁], by rw [List.getD_set_ne (by omega), h0₁], fun _ => ?_,
           List.forall_mem_set_of_forall_mem hB₁ ?_⟩
         · simp only [hok, ↓reduceIte]
@@ -355,22 +355,22 @@ private theorem reaches_tableCode {c i F : ℕ} (hP : P.CodeAt c (tableCode v c 
     refine ⟨regs.set 2 0, ?_, by simp, h0', fun h => absurd h hok, hB₀⟩
     simp only [hok, ↓reduceIte]
     cp_step
-    by_cases hL0 : 0 < a.1 ^ arityAt v i
+    by_cases hL0 : 0 < a.card ^ arityAt v i
     · cp_step [eval_lenExpr h0', h2', hL0]
       cp_step [h1', h2', hend]
     · cp_step [eval_lenExpr h0', h2', hL0]
-      cp_step [eval_lenExpr h0', h1', show a.1 ^ arityAt v i = 0 by omega, hend]
+      cp_step [eval_lenExpr h0', h1', show a.card ^ arityAt v i = 0 by omega, hend]
 
 /-- **Checking the tables**, from the table at position `m` on. -/
 private theorem reaches_tables {b F : ℕ}
     (hP : P.CodeAt (b + 3) ((List.range v.count).flatMap fun i => tableCode v (b + 3 + 6 * i) i F))
-    (hLB : ∀ i, a.1 ^ arityAt v i ≤ B) (hwB : (encStructure a).length ≤ B) :
+    (hLB : ∀ i, a.card ^ arityAt v i ≤ B) (hwB : (encStructure a).length ≤ B) :
     ∀ e m (regs : List ℕ), v.count - m = e → m ≤ v.count → (∀ i < m, TableOk v a i) →
-      regs.getD 0 0 = a.1 → regs.getD 1 0 = tableStart a m → 3 ≤ regs.length →
+      regs.getD 0 0 = a.card → regs.getD 1 0 = tableStart a m → 3 ≤ regs.length →
       (∀ r ∈ regs, r ≤ B) →
       ∃ regs', P.Reaches (encStructure a) (P.Running B) ⟨b + 3 + 6 * m, regs⟩
         ⟨if ∀ i < v.count, TableOk v a i then b + 3 + 6 * v.count else F, regs'⟩ ∧
-        regs'.length = regs.length ∧ regs'.getD 0 0 = a.1 ∧
+        regs'.length = regs.length ∧ regs'.getD 0 0 = a.card ∧
         ((∀ i < v.count, TableOk v a i) → regs'.getD 1 0 = tableStart a v.count) ∧
         ∀ r ∈ regs', r ≤ B := by
   intro e
@@ -384,7 +384,7 @@ private theorem reaches_tables {b F : ℕ}
   | succ e ih =>
     intro m regs he hm hok h0 h1 hlen hB
     have hmc : m < v.count := by omega
-    have hma : m ≤ a.2.length := by
+    have hma : m ≤ a.tables.length := by
       rcases Nat.eq_zero_or_pos m with h | h
       · omega
       · obtain ⟨h', -⟩ := hok (m - 1) (by omega)
@@ -413,11 +413,11 @@ with register `0` holding `0`, the program goes to `T` with the cardinality in r
 input is well formed, and to `F` otherwise. The registers stay below `B` if `B` bounds the length
 of the input and the sizes `n ^ k` of the tables. -/
 theorem reaches_shapeCode {b T F : ℕ} (hP : P.CodeAt b (shapeCode v b T F))
-    (hLB : ∀ i, a.1 ^ arityAt v i ≤ B) (hwB : (encStructure a).length ≤ B) (regs : List ℕ)
+    (hLB : ∀ i, a.card ^ arityAt v i ≤ B) (hwB : (encStructure a).length ≤ B) (regs : List ℕ)
     (h0 : regs.getD 0 0 = 0) (hlen : 3 ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
     ∃ regs', P.Reaches (encStructure a) (P.Running B) ⟨b, regs⟩
       ⟨if v.WellFormed a then T else F, regs'⟩ ∧ regs'.length = regs.length ∧
-      (v.WellFormed a → regs'.getD 0 0 = a.1) ∧ ∀ r ∈ regs', r ≤ B := by
+      (v.WellFormed a → regs'.getD 0 0 = a.card) ∧ ∀ r ∈ regs', r ≤ B := by
   rw [shapeCode, codeAt_append, codeAt_append, List.length_append, length_tables] at hP
   obtain ⟨⟨h₃, htab⟩, hend⟩ := hP
   simp only [codeAt_cons, List.length_cons, List.length_nil] at h₃ htab hend
@@ -426,16 +426,16 @@ theorem reaches_shapeCode {b T F : ℕ} (hP : P.CodeAt b (shapeCode v b T F))
   rw [show b + (0 + 1 + 1 + 1) = b + 3 by omega] at htab
   rw [show b + (0 + 1 + 1 + 1 + 6 * v.count) = b + 3 + 6 * v.count by omega] at hend
   replace hend := hend.1
-  have hnB : a.1 ≤ B := (card_le_length_encStructure a).trans hwB
+  have hnB : a.card ≤ B := (card_le_length_encStructure a).trans hwB
   -- the cardinality
   obtain ⟨regs₁, hreach₁, hlen₁, h0₁, hB₁⟩ :=
-    reaches_count h₀ h₁ hnB (a.1 - regs.getD 0 0) regs rfl (by omega) (by omega) hB
-  have hstart : 2 * a.1 + 1 = tableStart a 0 := by simp [tableStart]
-  have hB₁' : ∀ r ∈ regs₁.set 1 (2 * a.1 + 1), r ≤ B :=
+    reaches_count h₀ h₁ hnB (a.card - regs.getD 0 0) regs rfl (by omega) (by omega) hB
+  have hstart : 2 * a.card + 1 = tableStart a 0 := by simp [tableStart]
+  have hB₁' : ∀ r ∈ regs₁.set 1 (2 * a.card + 1), r ≤ B :=
     List.forall_mem_set_of_forall_mem hB₁ ((two_mul_card_add_one_le_length a).trans hwB)
   -- the tables
   obtain ⟨regs₂, hreach₂, hlen₂, h0₂, h1₂, hB₂⟩ :=
-    reaches_tables htab hLB hwB (v.count - 0) 0 (regs₁.set 1 (2 * a.1 + 1)) rfl
+    reaches_tables htab hLB hwB (v.count - 0) 0 (regs₁.set 1 (2 * a.card + 1)) rfl
       (Nat.zero_le _) (fun _ h => absurd h (by omega))
       (by rw [List.getD_set_ne (by omega), h0₁])
       (by rw [List.getD_set_self (by omega), hstart]) (by simp only [List.length_set]; omega) hB₁'
@@ -446,7 +446,7 @@ theorem reaches_shapeCode {b T F : ℕ} (hP : P.CodeAt b (shapeCode v b T F))
     simpa using hreach₂
   by_cases hall : ∀ i < v.count, TableOk v a i
   · -- the end of the input
-    have hca : v.count ≤ a.2.length := by
+    have hca : v.count ≤ a.tables.length := by
       rcases Nat.eq_zero_or_pos v.count with h | h
       · omega
       · obtain ⟨h', -⟩ := hall (v.count - 1) (by omega)
@@ -476,8 +476,8 @@ theorem reaches_shapeCode {b T F : ℕ} (hP : P.CodeAt b (shapeCode v b T F))
 variable (v)
 
 theorem pow_arityAt_le (a : EncodedStructure) (i : ℕ) :
-    a.1 ^ arityAt v i ≤ ((encStructure a).length + 1) ^ v.maxArity := by
-  have h₁ : a.1 ≤ (encStructure a).length + 1 :=
+    a.card ^ arityAt v i ≤ ((encStructure a).length + 1) ^ v.maxArity := by
+  have h₁ : a.card ≤ (encStructure a).length + 1 :=
     (card_le_length_encStructure a).trans (Nat.le_succ _)
   have h₂ : arityAt v i ≤ v.maxArity := by
     unfold arityAt
@@ -541,27 +541,27 @@ variable {v}
 `R` for computed values `x` branches to `T` exactly when `R` holds at `x` in the decoded structure.
 This is the relation case of both the order-free and the ordered atomic compilers. -/
 theorem reaches_read_bitExprWith {a : EncodedStructure} (ha : v.WellFormed a) {r : ℕ}
-    (R : L.Relations r) {values : Fin r → Expr} {x : Fin r → Fin a.1} {P : CounterProgram}
-    {b T F B : ℕ} {regs : List ℕ} (h0 : regs.getD 0 0 = a.1) (hB : ∀ y ∈ regs, y ≤ B)
+    (R : L.Relations r) {values : Fin r → Expr} {x : Fin r → Fin a.card} {P : CounterProgram}
+    {b T F B : ℕ} {regs : List ℕ} (h0 : regs.getD 0 0 = a.card) (hB : ∀ y ∈ regs, y ≤ B)
     (hinstr : P.instr b = .read (bitExprWith v (v.index ⟨_, R⟩) values) T F F)
     (hx : ∀ m, (values m).eval regs = x m) :
     ∃ res : Bool, (res = true ↔ (letI := v.decode a; RelMap R x)) ∧
       P.Reaches (encStructure a) (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs⟩ := by
-  have hi : v.index ⟨_, R⟩ < a.2.length := ha.1 ▸ v.index_lt _
-  have htab : v.table a ⟨_, R⟩ = a.2[v.index ⟨_, R⟩] := List.getD_eq_getElem _ _ hi
-  have hj : tupleIndex x < a.2[v.index ⟨_, R⟩].length := by
+  have hi : v.index ⟨_, R⟩ < a.tables.length := ha.1 ▸ v.index_lt _
+  have htab : v.table a ⟨_, R⟩ = a.tables[v.index ⟨_, R⟩] := List.getD_eq_getElem _ _ hi
+  have hj : tupleIndex x < a.tables[v.index ⟨_, R⟩].length := by
     rw [← htab, ha.length_table]
     exact tupleIndex_lt x
-  refine ⟨a.2[v.index ⟨_, R⟩][tupleIndex x], ?_, Reaches.read hinstr hB ?_⟩
+  refine ⟨a.tables[v.index ⟨_, R⟩][tupleIndex x], ?_, Reaches.read hinstr hB ?_⟩
   · simp only [relMap_decode, htab]
     rw [List.getD_eq_getElem _ _ hj]
   · rw [eval_bitExprWith ha h0 (v.index_lt ⟨_, R⟩).le values x hx,
       getElem?_encStructure_tableStart_two_mul_add_one hi hj]
-    cases a.2[v.index ⟨_, R⟩][tupleIndex x] <;> exact Reaches.refl _
+    cases a.tables[v.index ⟨_, R⟩][tupleIndex x] <;> exact Reaches.refl _
 
 /-- The order-free handlers implement their actual table/variable semantics. -/
 theorem atomicCompiler_correct {a : EncodedStructure} (ha : v.WellFormed a)
-    {α : Type*} (fv : α → ℕ) (base : ℕ) (val : α → Fin a.1) :
+    {α : Type*} (fv : α → ℕ) (base : ℕ) (val : α → Fin a.card) :
     let _ := v.decode a
     (atomicCompiler v fv base).Correct (encStructure a) fv base val := by
   let _ := v.decode a
@@ -577,11 +577,11 @@ free variables in the registers `fv` below `base` and the values `xs` of the bou
 registers from `base` on, the program goes to `T` if `φ` holds under `val` and `xs` and to `F`
 otherwise, keeping the registers below `base + k` and the bound `B` of the registers. -/
 theorem reaches_formulaCode {P : CounterProgram} {a : EncodedStructure} (ha : v.WellFormed a)
-    {B : ℕ} (hnB : a.1 ≤ B) {α : Type*} (fv : α → ℕ) (base : ℕ) (hbase : 0 < base)
-    (hfv : ∀ x, fv x < base) (val : α → Fin a.1) :
-    ∀ {k : ℕ} (φ : L.BoundedFormula α k) (b T F : ℕ) (regs : List ℕ) (xs : Fin k → Fin a.1),
+    {B : ℕ} (hnB : a.card ≤ B) {α : Type*} (fv : α → ℕ) (base : ℕ) (hbase : 0 < base)
+    (hfv : ∀ x, fv x < base) (val : α → Fin a.card) :
+    ∀ {k : ℕ} (φ : L.BoundedFormula α k) (b T F : ℕ) (regs : List ℕ) (xs : Fin k → Fin a.card),
       P.CodeAt b (formulaCode v fv base φ b T F) → base + boundDepth φ ≤ regs.length →
-      regs.getD 0 0 = a.1 → (∀ r ∈ regs, r ≤ B) → (∀ x, regs.getD (fv x) 0 = val x) →
+      regs.getD 0 0 = a.card → (∀ r ∈ regs, r ≤ B) → (∀ x, regs.getD (fv x) 0 = val x) →
       (∀ i : Fin k, regs.getD (base + i) 0 = xs i) →
       ∃ (res : Bool) (regs' : List ℕ),
         (res = true ↔ (letI := v.decode a; φ.Realize val xs)) ∧
@@ -674,7 +674,7 @@ theorem FO.Definable.queryLanguage_mem_L {L : Language.{u, v}} [L.IsRelational]
   obtain ⟨φ, hφ⟩ := hK
   have : v.queryLanguage K = v.queryLanguage {M | M ⊨ φ} := by
     ext a
-    have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
+    have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.card))
     simp only [Vocabulary.mem_queryLanguage]
     exact and_congr_right fun _ => hφ (v.decoded a)
   exact this ▸ v.queryLanguage_mem_L φ

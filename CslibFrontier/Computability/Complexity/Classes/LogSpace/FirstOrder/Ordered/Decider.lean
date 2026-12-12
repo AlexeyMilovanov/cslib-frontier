@@ -53,15 +53,15 @@ variable {L : Language.{u, v}} (v : Vocabulary L)
 arity `d`, dominates `1`, the cardinality `n`, `n ^ k`, `N` and the size of every input table. -/
 theorem decider_bounds (a : EncodedStructure) (k : ℕ) :
     1 ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) ∧
-    a.1 ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) ∧
-    a.1 ^ k ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) ∧
+    a.card ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) ∧
+    a.card ^ k ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) ∧
     (encStructure a).length ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) ∧
-    ∀ i, a.1 ^ arityAt v i ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) := by
+    ∀ i, a.card ^ arityAt v i ≤ ((encStructure a).length + 1) ^ (v.maxArity + k) := by
   have hm0 : v.maxArity ≠ 0 := by simp [Vocabulary.maxArity]
   have hN : 1 ≤ (encStructure a).length + 1 := Nat.le_add_left 1 _
   have hmono : ((encStructure a).length + 1) ^ v.maxArity ≤
       ((encStructure a).length + 1) ^ (v.maxArity + k) := Nat.pow_le_pow_right hN (by omega)
-  have hn : a.1 ≤ (encStructure a).length + 1 :=
+  have hn : a.card ≤ (encStructure a).length + 1 :=
     (card_le_length_encStructure a).trans (Nat.le_succ _)
   refine ⟨Nat.one_le_pow _ _ hN, ?_, ?_, (length_le_pow_maxArity v a).trans hmono,
     fun i => (pow_arityAt_le v a i).trans hmono⟩
@@ -121,10 +121,10 @@ members of `S` and otherwise to `F`, with every register at most `(N + 1) ^ (d +
 `blockDecider v C c s` decides `S` in logarithmic space. -/
 theorem mem_L_of_decidingBlock {S : Set EncodedStructure} {C : ℕ → ℕ → ℕ → List Instr}
     {c s k : ℕ} (hC : ∀ b T F, (C b T F).length = c)
-    (hS : ∀ a ∈ S, v.WellFormed a ∧ 2 ≤ a.1)
-    (hblock : ∀ (a : EncodedStructure), v.WellFormed a → 2 ≤ a.1 → ∀ (P : CounterProgram)
+    (hS : ∀ a ∈ S, v.WellFormed a ∧ 2 ≤ a.card)
+    (hblock : ∀ (a : EncodedStructure), v.WellFormed a → 2 ≤ a.card → ∀ (P : CounterProgram)
       (b T F : ℕ) (regs : List ℕ), P.CodeAt b (C b T F) → regs.length = 3 + s →
-      regs.getD 0 0 = a.1 → (∀ r ∈ regs, r ≤ ((encStructure a).length + 1) ^ (v.maxArity + k)) →
+      regs.getD 0 0 = a.card → (∀ r ∈ regs, r ≤ ((encStructure a).length + 1) ^ (v.maxArity + k)) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ a ∈ S) ∧
         P.Reaches (encStructure a) (P.Running (((encStructure a).length + 1) ^ (v.maxArity + k)))
           ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
@@ -142,9 +142,9 @@ theorem mem_L_of_decidingBlock {S : Set EncodedStructure} {C : ℕ → ℕ → �
     have hreachGuard : (blockDecider v C c s).Reaches (encStructure a)
         ((blockDecider v C c s).Running (((encStructure a).length + 1) ^ (v.maxArity + k)))
         ⟨4 + 6 * v.count, regs₁⟩
-        ⟨if a.1 < 2 then 6 + 6 * v.count + c else 5 + 6 * v.count, regs₁⟩ := by
+        ⟨if a.card < 2 then 6 + 6 * v.count + c else 5 + 6 * v.count, regs₁⟩ := by
       cp_step [h0₁ hwf]
-    by_cases hn : 2 ≤ a.1
+    by_cases hn : 2 ≤ a.card
     · rw [ite_eq_right (Nat.not_lt.mpr hn)] at hreachGuard
       obtain ⟨res, regs₂, hres, hreach₂, hB₂⟩ := hblock a hwf hn _ _ _ _ regs₁ hcomp
         (by rw [hlen₁, List.length_replicate]) (h0₁ hwf) hB₁

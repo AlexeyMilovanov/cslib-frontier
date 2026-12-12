@@ -121,7 +121,7 @@ theorem flatMap_range_pair_append_false (N : ℕ) (f : Fin N → Bool) :
 
 variable {L' : Language} (v' : Vocabulary L')
 
-/-- The code emitting `encStructure (0, [[], …, []])`, a malformed input with one table too many,
+/-- The code emitting `encStructure ⟨0, [[], …, []]⟩`, a malformed input with one table too many,
 then halting; placed at `b`. -/
 def rejectCode (b : ℕ) : List Instr :=
   List.ofFn (fun i : Fin (v'.count + 2) => .emit false (b + i + 1)) ++ [.halt List.nil]
@@ -153,7 +153,7 @@ theorem reachesOut_rejectCode {b : ℕ} (hP : P.CodeAt b (rejectCode v' b)) (reg
 variable {v'} in
 /-- The fixed malformed target has one empty table too many. -/
 theorem encStructure_reject :
-    encStructure ((0, List.replicate (v'.count + 1) []) : EncodedStructure) =
+    encStructure (⟨0, List.replicate (v'.count + 1) []⟩ : EncodedStructure) =
       List.replicate (v'.count + 2) false := by
   rw [encStructure_eq, List.flatMap_replicate]
   simp [Cslib.Encoding.delimit, List.replicate_succ]

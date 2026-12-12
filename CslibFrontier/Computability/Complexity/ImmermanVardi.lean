@@ -61,13 +61,13 @@ theorem LFPDefinable.of_encodedLanguage_mem_P {L : Language} [L.IsRelational]
   classical
   obtain ⟨m, State, _, tm, htm⟩ := exists_tm_of_encodedLanguage_mem_P v hK
   obtain ⟨k, hk, har, hb, hdec⟩ := htm (Fintype.card (ImmermanVardi.Tableau.Tag m State))
-  let A := {a : EncodedStructure // v.WellFormed a ∧ 2 ≤ a.1}
-  let size (a : A) := a.val.1 ^ k
+  let A := {a : EncodedStructure // v.WellFormed a ∧ 2 ≤ a.card}
+  let size (a : A) := a.val.card ^ k
   let inst (a : A) : v.powerLanguage.Structure (Fin (size a)) :=
     v.powerStructure a.val (size a)
   let instSize (a : A) : Fact (2 ≤ size a) := by
-    let _ : Fact (2 ≤ a.val.1) := ⟨a.property.2⟩
-    exact ⟨FullTupleInterpretation.two_le_pow (n := a.val.1) hk⟩
+    let _ : Fact (2 ≤ a.val.card) := ⟨a.property.2⟩
+    exact ⟨FullTupleInterpretation.two_le_pow (n := a.val.card) hk⟩
   have hbA (a : A) := hb a.val a.property.1 a.property.2
   obtain ⟨ψ, hψ⟩ := ImmermanVardi.Tableau.exists_acceptance_sentence
     (L := v.powerLanguage) (size := size) tm (fun a => encStructure a.val) v.inputSymbol

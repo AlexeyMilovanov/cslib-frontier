@@ -65,30 +65,32 @@ theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
       (Ψ.realize_mapGuards _ (fun φ env => FO.Ordered.realize_inputFormula φ env)).symm
   have hLarge : K.encodedLanguage v ∈ P encStructure := hLFP.encodedLanguage_mem_P v
   let Ssmall : Set EncodedStructure :=
-    {a | v.WellFormed a ∧ a.1 < 2 ∧ Ψ.Realize (v.decoded a)}
+    {a | v.WellFormed a ∧ a.card < 2 ∧ Ψ.Realize (v.decoded a)}
   have hSsmall_fin : Ssmall.Finite := by
     let encodeSmall (a : EncodedStructure) : Fin 2 × (Fin v.count → Option Bool) :=
-      (if h : a.1 < 2 then ⟨a.1, h⟩ else 0, fun i => (a.2.getD i.val []).head?)
+      (if h : a.card < 2 then ⟨a.card, h⟩ else 0, fun i => (a.tables.getD i.val []).head?)
     refine Set.Finite.of_finite_image (f := encodeSmall) (Set.toFinite _) ?_
     intro a ha b hb hab
-    have ha1 : a.1 < 2 := ha.2.1
-    have hb1 : b.1 < 2 := hb.2.1
-    have hfst : a.1 = b.1 := by
+    have ha1 : a.card < 2 := ha.2.1
+    have hb1 : b.card < 2 := hb.2.1
+    have hfst : a.card = b.card := by
       have h := congrArg Prod.fst hab
       simp only [encodeSmall, ha1, hb1, ↓reduceDIte, Fin.mk.injEq] at h
       exact h
-    have hsnd : ∀ i : Fin v.count, (a.2.getD i.val []).head? = (b.2.getD i.val []).head? := fun i =>
+    have hsnd : ∀ i : Fin v.count,
+        (a.tables.getD i.val []).head? = (b.tables.getD i.val []).head? := fun i =>
       congrFun (congrArg Prod.snd hab) i
-    refine Prod.ext hfst (List.ext_getElem (ha.1.1.trans hb.1.1.symm) fun idx hia hib => ?_)
+    refine EncodedStructure.ext hfst
+      (List.ext_getElem (ha.1.1.trans hb.1.1.symm) fun idx hia hib => ?_)
     have hi : idx < v.count := ha.1.1 ▸ hia
-    have hlen : ∀ (c : EncodedStructure) (hc : c ∈ Ssmall) (hic : idx < c.2.length),
-        c.2[idx].length ≤ 1 := fun c hc hic => by
+    have hlen : ∀ (c : EncodedStructure) (hc : c ∈ Ssmall) (hic : idx < c.tables.length),
+        c.tables[idx].length ≤ 1 := fun c hc hic => by
       have h := hc.1.2 ⟨idx, hi⟩
       rw [List.getD_eq_getElem _ _ hic] at h
       rw [h]
-      have hc1 : c.1 ≤ 1 := Nat.lt_succ_iff.mp hc.2.1
+      have hc1 : c.card ≤ 1 := Nat.lt_succ_iff.mp hc.2.1
       exact (Nat.pow_le_pow_left hc1 _).trans (by simp)
-    have hhead : a.2[idx].head? = b.2[idx].head? := by
+    have hhead : a.tables[idx].head? = b.tables[idx].head? := by
       have h := hsnd ⟨idx, hi⟩
       rwa [List.getD_eq_getElem _ _ hia, List.getD_eq_getElem _ _ hib] at h
     have htoList : ∀ l : List Bool, l.length ≤ 1 → l = l.head?.toList := fun l hl => by
@@ -98,7 +100,7 @@ theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
         cases xs with
         | nil => rfl
         | cons _ _ => simp at hl
-    rw [htoList a.2[idx] (hlen a ha hia), htoList b.2[idx] (hlen b hb hib), hhead]
+    rw [htoList a.tables[idx] (hlen a ha hia), htoList b.tables[idx] (hlen b hb hib), hhead]
   have hSmall : Ssmall ∈ P encStructure := hSsmall_fin.mem_P
   have hEq : v.queryLanguage {M : Bundled.{0} L.Structure | Ψ.Realize M} =
       Ssmall ∪ K.encodedLanguage v := by
@@ -107,7 +109,7 @@ theorem hornSentence_queryLanguage_mem_P {L : Language.{0, 0}} [L.IsRelational]
       FO.Ordered.Query.encodedLanguage, Ssmall, K]
     constructor
     · rintro ⟨hwf, hreal⟩
-      rcases lt_or_ge a.1 2 with hlt | hge
+      rcases lt_or_ge a.card 2 with hlt | hge
       · exact Or.inl ⟨hwf, hlt, hreal⟩
       · exact Or.inr ⟨hwf, hge, hreal⟩
     · rintro (⟨hwf, _, hreal⟩ | ⟨hwf, _, hreal⟩) <;> exact ⟨hwf, hreal⟩

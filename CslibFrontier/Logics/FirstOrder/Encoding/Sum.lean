@@ -80,7 +80,7 @@ variable {L : Language.{u, v}} {L' : Language.{u', v'}}
 number of tables. -/
 theorem table_sum_inl (v : Vocabulary L) (w : Vocabulary L') (n : ℕ)
     (xs ys : List (List Bool)) (hlen : xs.length = v.count) (r : Σ k, L.Relations k) :
-    (v.sum w).table (n, xs ++ ys) ⟨r.1, Sum.inl r.2⟩ = v.table (n, xs) r := by
+    (v.sum w).table ⟨n, xs ++ ys⟩ ⟨r.1, Sum.inl r.2⟩ = v.table ⟨n, xs⟩ r := by
   simp only [table, index_sum_inl]
   exact List.getD_append xs ys [] _ (hlen ▸ v.index_lt r)
 
@@ -88,13 +88,13 @@ theorem table_sum_inl (v : Vocabulary L) (w : Vocabulary L') (n : ℕ)
 number of tables. -/
 theorem table_sum_inr (v : Vocabulary L) (w : Vocabulary L') (n : ℕ)
     (xs ys : List (List Bool)) (hlen : xs.length = v.count) (r : Σ k, L'.Relations k) :
-    (v.sum w).table (n, xs ++ ys) ⟨r.1, Sum.inr r.2⟩ = w.table (n, ys) r := by
+    (v.sum w).table ⟨n, xs ++ ys⟩ ⟨r.1, Sum.inr r.2⟩ = w.table ⟨n, ys⟩ r := by
   simp only [table, index_sum_inr]
   rw [List.getD_append_right _ _ _ _ (by omega), hlen, Nat.add_sub_cancel_left]
 
 private theorem wellFormed_sum_iff_of_left_length (v : Vocabulary L) (w : Vocabulary L')
     (n : ℕ) (xs ys : List (List Bool)) (hx : xs.length = v.count) :
-    (v.sum w).WellFormed (n, xs ++ ys) ↔ v.WellFormed (n, xs) ∧ w.WellFormed (n, ys) := by
+    (v.sum w).WellFormed ⟨n, xs ++ ys⟩ ↔ v.WellFormed ⟨n, xs⟩ ∧ w.WellFormed ⟨n, ys⟩ := by
   refine ⟨fun ⟨hlen, htables⟩ =>
       ⟨⟨hx, fun i => ?_⟩, ⟨by simpa [hx] using hlen, fun i => ?_⟩⟩,
     fun ⟨⟨_, hxs⟩, ⟨hy, hys⟩⟩ =>
@@ -115,15 +115,15 @@ of both inputs. In particular a malformed left input cannot be repaired by appen
 tables. -/
 theorem wellFormed_sum_iff (v : Vocabulary L) (w : Vocabulary L') (n : ℕ)
     (xs ys : List (List Bool)) (hy : ys.length = w.count) :
-    (v.sum w).WellFormed (n, xs ++ ys) ↔ v.WellFormed (n, xs) ∧ w.WellFormed (n, ys) := by
+    (v.sum w).WellFormed ⟨n, xs ++ ys⟩ ↔ v.WellFormed ⟨n, xs⟩ ∧ w.WellFormed ⟨n, ys⟩ := by
   refine ⟨fun h => (wellFormed_sum_iff_of_left_length v w n xs ys
     (by simpa [hy] using h.1)).1 h,
     fun h => (wellFormed_sum_iff_of_left_length v w n xs ys h.1.1).2 h⟩
 
 /-- Concatenating well-formed relation tables gives a well-formed sum-language input. -/
 theorem WellFormed.sum {v : Vocabulary L} {w : Vocabulary L'} {n : ℕ}
-    {xs ys : List (List Bool)} (hx : v.WellFormed (n, xs)) (hy : w.WellFormed (n, ys)) :
-    (v.sum w).WellFormed (n, xs ++ ys) :=
+    {xs ys : List (List Bool)} (hx : v.WellFormed ⟨n, xs⟩) (hy : w.WellFormed ⟨n, ys⟩) :
+    (v.sum w).WellFormed ⟨n, xs ++ ys⟩ :=
   (wellFormed_sum_iff v w n xs ys hy.1).2 ⟨hx, hy⟩
 
 end Cslib.Logic.Vocabulary

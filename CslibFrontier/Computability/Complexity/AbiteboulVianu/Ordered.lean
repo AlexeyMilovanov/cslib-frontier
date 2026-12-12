@@ -335,8 +335,8 @@ private theorem exists_tm_of_encodedLanguage_mem_PSPACE {L : Language} [L.IsRela
     (v : Vocabulary L) {K : Query L} (hK : K.encodedLanguage v ∈ PSPACE encStructure) :
     ∃ (m : ℕ) (State : Type) (_ : Fintype State) (tm : MultiTapeTM m Bool State),
       ∀ tags : ℕ, ∃ k : ℕ, 1 ≤ k ∧ (∀ i : Fin v.count, v.arity i ≤ k) ∧
-        (∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.1 →
-          SpaceBoundedRun tm (encStructure a) (a.1 ^ k) tags) ∧
+        (∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.card →
+          SpaceBoundedRun tm (encStructure a) (a.card ^ k) tags) ∧
         ∀ M : Structure L, ∀ T : ℕ,
           (tm.runFrom (tm.initCfg (encStructure (encode v M))) T).Halted →
           (M ∈ K ↔ (tm.runFrom (tm.initCfg (encStructure (encode v M))) T).output = [true]) := by
@@ -345,12 +345,12 @@ private theorem exists_tm_of_encodedLanguage_mem_PSPACE {L : Language} [L.IsRela
   obtain ⟨k, hk, har, hpow⟩ := v.exists_pow_bound (fun n => n + 1 + s n + tags + 2) (by fun_prop)
   refine ⟨k, hk, har, fun a ha h2 => ?_, fun M T hT => ?_⟩
   · let w := encStructure a
-    have hb : w.length + 1 + s w.length + tags + 2 < a.1 ^ k := hpow a ha h2
+    have hb : w.length + 1 + s w.length + tags + 2 < a.card ^ k := hpow a ha h2
     obtain ⟨⟨u, hu, -⟩, -, hsp⟩ := htm a
     refine ⟨by dsimp only [w] at hb; omega, by omega, fun j i => ?_, ⟨u, hu⟩⟩
     have hpos : |(tm.runFrom (tm.initCfg w) j).workTapePos i| < (s w.length : ℤ) :=
       abs_workTapePos_lt_of_runsInSpace tm hsp j i
-    change |(tm.runFrom (tm.initCfg w) j).workTapePos i| + 1 < (a.1 ^ k : ℕ)
+    change |(tm.runFrom (tm.initCfg w) j).workTapePos i| + 1 < (a.card ^ k : ℕ)
     omega
   · let a := encode v M
     obtain ⟨⟨u, hu, hout⟩, -⟩ := htm a
@@ -729,8 +729,8 @@ theorem PFPDefinable.of_encodedLanguage_mem_PSPACE {L : Language} [L.IsRelationa
   classical
   obtain ⟨m, State, _, tm, htm⟩ := exists_tm_of_encodedLanguage_mem_PSPACE v hK
   obtain ⟨k, hk, har, hb, hdec⟩ := htm (Fintype.card (Tag m State) + 1)
-  let A := {a : EncodedStructure // v.WellFormed a ∧ 2 ≤ a.1}
-  let size (a : A) := a.val.1 ^ k
+  let A := {a : EncodedStructure // v.WellFormed a ∧ 2 ≤ a.card}
+  let size (a : A) := a.val.card ^ k
   let inst (a : A) : v.powerLanguage.Structure (Fin (size a)) :=
     v.powerStructure a.val (size a)
   let _ (a : A) : v.powerLanguage.Structure (Fin (size a)) := inst a
@@ -770,7 +770,9 @@ private theorem P_eq_PSPACE_encStructure_of_bits (hEq : P encBits = PSPACE encBi
     P encStructure = PSPACE encStructure := by
   refine Set.Subset.antisymm P_subset_PSPACE fun A hA => ?_
   obtain ⟨f, hf, hAf⟩ := hA
-  let D : Decoder encStructure := Decoder.pair Decoder.unary (Decoder.list Decoder.bits)
+  let D : Decoder encStructure :=
+    (Decoder.pair Decoder.unary (Decoder.list Decoder.bits)).map
+      (fun p => ⟨p.1, p.2⟩) (fun a => (a.card, a.tables)) (fun _ => rfl) (fun _ => rfl)
   have hg_ps : ComputableInPolySpace (fun w : List Bool => f (D.decode w)) encBits encBool :=
     hf.comp (ComputableInPolySpace.of_polyTime D.computableInPolyTime)
   have hmem_ps : {w : List Bool | f (D.decode w) = true} ∈ PSPACE encBits :=
@@ -830,7 +832,7 @@ private noncomputable def bitVocab : Vocabulary bitLang where
           | succ r => exact PEmpty.elim rel }
 
 private theorem bitVocab_wellFormed_iff (a : EncodedStructure) :
-    bitVocab.WellFormed a ↔ a.2.length = 1 ∧ (a.2.getD 0 []).length = a.1 := by
+    bitVocab.WellFormed a ↔ a.tables.length = 1 ∧ (a.tables.getD 0 []).length = a.card := by
   have har0 : bitVocab.arity ⟨0, Nat.zero_lt_one⟩ = 1 := rfl
   constructor
   · rintro ⟨hlen, h0⟩
@@ -851,29 +853,29 @@ private noncomputable def bitQuery (A : Set (List Bool)) : Query bitLang :=
     ∈ A}
 
 private theorem bitQuery_word_eq {a : EncodedStructure} (hwf : bitVocab.WellFormed a)
-    (hn : 2 ≤ a.1) :
+    (hn : 2 ≤ a.card) :
     List.ofFn (fun i : Fin (decoded bitVocab a hn).size =>
         @decide (Structure.RelMap (L := bitLang) (M := decoded bitVocab a hn) (n := 1)
           (() : bitLang.Relations 1) ![i]) (Classical.propDecidable _)) =
-      a.2.getD 0 [] := by
-  have hlen0 : (a.2.getD 0 []).length = a.1 := ((bitVocab_wellFormed_iff a).mp hwf).2
+      a.tables.getD 0 [] := by
+  have hlen0 : (a.tables.getD 0 []).length = a.card := ((bitVocab_wellFormed_iff a).mp hwf).2
   refine List.ext_getElem (by rw [List.length_ofFn]; exact hlen0.symm) fun j hj₁ hj₂ => ?_
   rw [List.getElem_ofFn]
-  have hj : j < a.1 := by rw [List.length_ofFn] at hj₁; exact hj₁
+  have hj : j < a.card := by rw [List.length_ofFn] at hj₁; exact hj₁
   have hrel : Structure.RelMap (L := bitLang) (M := decoded bitVocab a hn) (n := 1)
-      (() : bitLang.Relations 1) ![⟨j, hj⟩] ↔ (a.2.getD 0 [])[j] = true := by
-    change (bitVocab.table a ⟨1, ()⟩).getD (tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.1)) false =
+      (() : bitLang.Relations 1) ![⟨j, hj⟩] ↔ (a.tables.getD 0 [])[j] = true := by
+    change (bitVocab.table a ⟨1, ()⟩).getD (tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.card)) false =
       true ↔ _
-    have ht : bitVocab.table a ⟨1, ()⟩ = a.2.getD 0 [] := rfl
-    have hi : tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.1) = j := by
+    have ht : bitVocab.table a ⟨1, ()⟩ = a.tables.getD 0 [] := rfl
+    have hi : tupleIndex (![⟨j, hj⟩] : Fin 1 → Fin a.card) = j := by
       simp [tupleIndex]
     rw [ht, hi, List.getD_eq_getElem _ _ hj₂]
-  cases h : (a.2.getD 0 [])[j] <;>
+  cases h : (a.tables.getD 0 [])[j] <;>
     simp only [hrel, h, decide_true, decide_false, Bool.false_eq_true]
 
 private theorem mem_encodedLanguage_bitQuery (A : Set (List Bool)) (a : EncodedStructure) :
     a ∈ (bitQuery A).encodedLanguage bitVocab ↔
-      bitVocab.WellFormed a ∧ 2 ≤ a.1 ∧ a.2.getD 0 [] ∈ A := by
+      bitVocab.WellFormed a ∧ 2 ≤ a.card ∧ a.tables.getD 0 [] ∈ A := by
   simp only [Query.encodedLanguage, Set.mem_ofPred_eq, bitQuery]
   refine and_congr_right fun hwf => ?_
   constructor
@@ -886,17 +888,17 @@ private theorem encodedLanguage_bitQuery_mem_PSPACE {A : Set (List Bool)}
     (hA : A ∈ PSPACE encBits) :
     (bitQuery A).encodedLanguage bitVocab ∈ PSPACE encStructure := by
   obtain ⟨f, hf, hAf⟩ := hA
-  have htab : ComputableInPolyTime (fun a : EncodedStructure => a.2.getD 0 [])
+  have htab : ComputableInPolyTime (fun a : EncodedStructure => a.tables.getD 0 [])
       encStructure encBits := by polytime
   have _ := bitVocab.computableInPolyTime_checkShape
   have hguard : ComputableInPolySpace
-      (fun a : EncodedStructure => bitVocab.checkShape a && decide (2 ≤ a.1))
+      (fun a : EncodedStructure => bitVocab.checkShape a && decide (2 ≤ a.card))
       encStructure encBool :=
     ComputableInPolySpace.of_polyTime (by polytime)
-  have hf' : ComputableInPolySpace (fun a : EncodedStructure => f (a.2.getD 0 []))
+  have hf' : ComputableInPolySpace (fun a : EncodedStructure => f (a.tables.getD 0 []))
       encStructure encBool :=
     hf.comp (ComputableInPolySpace.of_polyTime htab)
-  refine ⟨fun a => (bitVocab.checkShape a && decide (2 ≤ a.1)) && f (a.2.getD 0 []),
+  refine ⟨fun a => (bitVocab.checkShape a && decide (2 ≤ a.card)) && f (a.tables.getD 0 []),
     (ComputableInPolySpace.of_polyTime ComputableInPolyTime.bool_and).comp (hguard.prod hf'),
     fun a => ?_⟩
   rw [mem_encodedLanguage_bitQuery]
@@ -914,7 +916,7 @@ private theorem mem_P_of_encodedLanguage_bitQuery_mem_P {A : Set (List Bool)}
     if w == [] then c0
     else if w == [false] then c1
     else if w == [true] then c2
-    else g (w.length, [w])
+    else g ⟨w.length, [w]⟩
   have hdec_pt : ComputableInPolyTime dec encBits encBool := by polytime [dec]
   refine ⟨dec, hdec_pt, fun w => ?_⟩
   match w with
@@ -922,9 +924,9 @@ private theorem mem_P_of_encodedLanguage_bitQuery_mem_P {A : Set (List Bool)}
   | [false] => simp [dec, c1]
   | [true] => simp [dec, c2]
   | a :: b :: t =>
-    have hdec_eq : dec (a :: b :: t) = g ((a :: b :: t).length, [a :: b :: t]) := by
+    have hdec_eq : dec (a :: b :: t) = g ⟨(a :: b :: t).length, [a :: b :: t]⟩ := by
       simp [dec]
-    rw [hdec_eq, ← hAg ((a :: b :: t).length, [a :: b :: t]), mem_encodedLanguage_bitQuery,
+    rw [hdec_eq, ← hAg ⟨(a :: b :: t).length, [a :: b :: t]⟩, mem_encodedLanguage_bitQuery,
       bitVocab_wellFormed_iff]
     simp
 

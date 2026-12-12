@@ -197,8 +197,8 @@ variable [L.IsRelational] (v : Vocabulary L)
 /-- The expansion of the decoded structure by the relations read from a certificate. -/
 @[instance_reducible]
 def expansion (a : EncodedStructure) (N : ℕ) (w : List Bool) :
-    (L.sum (varLanguage Φ.arity)).Structure (Fin a.1) :=
-  @sumStructure _ _ _ (v.decode a) (varLanguage.structure (ℓ.certRel a.1 N w))
+    (L.sum (varLanguage Φ.arity)).Structure (Fin a.card) :=
+  @sumStructure _ _ _ (v.decode a) (varLanguage.structure (ℓ.certRel a.card N w))
 
 /-- The position of a variable in the environment: bound variables are numbered, and a sentence
 has no free variables. -/
@@ -227,14 +227,14 @@ def relBit (a : EncodedStructure) (N : ℕ) (w : List Bool) {l : ℕ}
   | .inr r => w.getD (ℓ.position N r.val idx) false
 
 /-- The evaluator of the first-order part on an input `a` of encoded length `N`, a certificate
-`w`, and an environment of bound variables: quantifiers range over the `a.1` elements. -/
+`w`, and an environment of bound variables: quantifiers range over the `a.card` elements. -/
 def eval (a : EncodedStructure) (N : ℕ) (w : List Bool) :
     ∀ {k : ℕ}, (L.sum (varLanguage Φ.arity)).BoundedFormula Empty k → List ℕ → Bool
   | _, .falsum, _ => false
   | _, .equal t₁ t₂, σ => termValue σ t₁ == termValue σ t₂
-  | _, .rel R ts, σ => ℓ.relBit v a N w R (termsIndex a.1 σ ts)
+  | _, .rel R ts, σ => ℓ.relBit v a N w R (termsIndex a.card σ ts)
   | _, .imp φ ψ, σ => !eval a N w φ σ || eval a N w ψ σ
-  | _, .all φ, σ => (List.range a.1).all fun x => eval a N w φ (σ ++ [x])
+  | _, .all φ, σ => (List.range a.card).all fun x => eval a N w φ (σ ++ [x])
 
 /-- The verifier: the input is well formed and the first-order part holds in the expansion of the
 decoded structure by the certificate relations. -/
@@ -247,19 +247,19 @@ section Correctness
 
 variable {v} {a : EncodedStructure} {N : ℕ} {w : List Bool}
 
-private theorem termValue_ofFn {k : ℕ} (xs : Fin k → Fin a.1)
+private theorem termValue_ofFn {k : ℕ} (xs : Fin k → Fin a.card)
     (t : (L.sum (varLanguage Φ.arity)).Term (Empty ⊕ Fin k)) :
     termValue (Φ := Φ) (List.ofFn fun j => (xs j : ℕ)) t =
-      Fin.val (Sum.elim (default : Empty → Fin a.1) xs (FO.termVar t)) := by
+      Fin.val (Sum.elim (default : Empty → Fin a.card) xs (FO.termVar t)) := by
   unfold termValue
   rcases FO.termVar t with e | i
   · exact e.elim
   · simp [varPos]
 
-private theorem termsIndex_ofFn {k : ℕ} (xs : Fin k → Fin a.1) :
+private theorem termsIndex_ofFn {k : ℕ} (xs : Fin k → Fin a.card) :
     ∀ {l : ℕ} (ts : Fin l → (L.sum (varLanguage Φ.arity)).Term (Empty ⊕ Fin k)),
-      termsIndex (Φ := Φ) a.1 (List.ofFn fun j => (xs j : ℕ)) ts =
-        tupleIndex fun j => Sum.elim (default : Empty → Fin a.1) xs (FO.termVar (ts j))
+      termsIndex (Φ := Φ) a.card (List.ofFn fun j => (xs j : ℕ)) ts =
+        tupleIndex fun j => Sum.elim (default : Empty → Fin a.card) xs (FO.termVar (ts j))
   | 0, _ => by simp [termsIndex, tupleIndex_apply]
   | l + 1, ts => by
     rw [termsIndex, termsIndex_ofFn xs, termValue_ofFn, tupleIndex_apply, tupleIndex_apply,
@@ -270,15 +270,15 @@ private theorem termsIndex_ofFn {k : ℕ} (xs : Fin k → Fin a.1) :
     ring
 
 theorem relBit_eq_true_iff {l : ℕ} (R : (L.sum (varLanguage Φ.arity)).Relations l)
-    (y : Fin l → Fin a.1) :
+    (y : Fin l → Fin a.card) :
     ℓ.relBit v a N w R (tupleIndex y) = true ↔ (ℓ.expansion v a N w).RelMap R y := by
   rcases R with r | r
   · exact Iff.rfl
-  · change _ ↔ y ∘ Fin.cast r.property ∈ ℓ.certRel a.1 N w r.val
+  · change _ ↔ y ∘ Fin.cast r.property ∈ ℓ.certRel a.card N w r.val
     simp only [certRel, Set.mem_ofPred_eq, relBit, tupleIndex_comp_cast]
 
-private theorem ofFn_val_snoc {k : ℕ} (xs : Fin k → Fin a.1) (x : Fin a.1) :
-    (List.ofFn fun j => ((Fin.snoc xs x : Fin (k + 1) → Fin a.1) j : ℕ)) =
+private theorem ofFn_val_snoc {k : ℕ} (xs : Fin k → Fin a.card) (x : Fin a.card) :
+    (List.ofFn fun j => ((Fin.snoc xs x : Fin (k + 1) → Fin a.card) j : ℕ)) =
       (List.ofFn fun j => (xs j : ℕ)) ++ [(x : ℕ)] := by
   rw [List.ofFn_succ', List.concat_eq_append]
   simp
@@ -286,7 +286,7 @@ private theorem ofFn_val_snoc {k : ℕ} (xs : Fin k → Fin a.1) (x : Fin a.1) :
 /-- **The evaluator decides truth** of the first-order part in the expansion of the decoded
 structure by the certificate relations. -/
 theorem eval_eq_true_iff :
-    ∀ {k : ℕ} (φ : (L.sum (varLanguage Φ.arity)).BoundedFormula Empty k) (xs : Fin k → Fin a.1),
+    ∀ {k : ℕ} (φ : (L.sum (varLanguage Φ.arity)).BoundedFormula Empty k) (xs : Fin k → Fin a.card),
       ℓ.eval v a N w φ (List.ofFn fun j => (xs j : ℕ)) = true ↔
         (letI := ℓ.expansion v a N w; φ.Realize default xs)
   | _, .falsum, _ => by simp [eval, BoundedFormula.Realize]
@@ -321,19 +321,19 @@ theorem eval_eq_true_iff :
 evaluator accepts. -/
 theorem eval_matrix_eq_true_iff :
     ℓ.eval v a N w Φ.matrix [] = true ↔
-      (letI := ℓ.expansion v a N w; Fin a.1 ⊨ Φ.matrix) := by
+      (letI := ℓ.expansion v a N w; Fin a.card ⊨ Φ.matrix) := by
   have := ℓ.eval_eq_true_iff (v := v) (a := a) (N := N) (w := w) Φ.matrix default
   rwa [List.ofFn_zero] at this
 
 /-- **A decoded structure satisfies the sentence exactly when some certificate is accepted**, for
 certificate lengths computed from any positive `N` at least the cardinality. -/
-theorem realize_iff_exists_certificate (hn : a.1 ≤ N) (hN : 0 < N) :
-    (letI := v.decode a; Φ.Realize (Fin a.1)) ↔
+theorem realize_iff_exists_certificate (hn : a.card ≤ N) (hN : 0 < N) :
+    (letI := v.decode a; Φ.Realize (Fin a.card)) ↔
       ∃ w : List Bool, w.length = ℓ.blocks * N ^ ℓ.degree ∧ ℓ.eval v a N w Φ.matrix [] = true := by
   let _ := v.decode a
   constructor
   · rintro ⟨R, hR⟩
-    refine ⟨ℓ.certificate a.1 N R, ℓ.length_certificate a.1 N R, ?_⟩
+    refine ⟨ℓ.certificate a.card N R, ℓ.length_certificate a.card N R, ?_⟩
     rw [eval_matrix_eq_true_iff]
     have hw := ℓ.certRel_certificate hn hN R
     revert hR
@@ -341,16 +341,16 @@ theorem realize_iff_exists_certificate (hn : a.1 ≤ N) (hN : 0 < N) :
     rw [hw]
     exact id
   · rintro ⟨w, -, hw⟩
-    exact ⟨ℓ.certRel a.1 N w, (eval_matrix_eq_true_iff ℓ).1 hw⟩
+    exact ⟨ℓ.certRel a.card N w, (eval_matrix_eq_true_iff ℓ).1 hw⟩
 
 /-- The verifier accepts an input with some certificate of the prescribed length exactly when the
 input is well formed and its decoded structure satisfies the sentence. -/
 theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
     (∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧
         ℓ.verifier v (a, w) = true) ↔
-      v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.1)) := by
+      v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.card)) := by
   have hN : 0 < (encStructure a).length := by
-    simp only [encStructure, length_encProd]; omega
+    simp only [encStructure_apply, encStructureFields, length_encProd]; omega
   rw [realize_iff_exists_certificate ℓ (card_le_length_encStructure a) hN]
   simp only [verifier, Bool.and_eq_true, v.checkShape_eq_true_iff, eval_polynomial]
   constructor
@@ -367,7 +367,7 @@ theorem isVerifier {K : Set (Bundled.{0} L.Structure)}
       ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ (ℓ.verifier v)
       (a, w) = true := by
   intro a
-  have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
+  have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.card))
   rw [exists_verifier_eq_true_iff, Vocabulary.mem_queryLanguage, hK (v.decoded a)]
   rfl
 

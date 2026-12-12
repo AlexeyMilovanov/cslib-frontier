@@ -51,12 +51,12 @@ private theorem constant_mem_MaxSNP0 {L : Language} [L.IsRelational] (v : Vocabu
     MaxSNP0 (constantProblem v) := by
   refine ⟨trueMatrix L, rfl, rfl, ?_, ?_⟩
   · intro a tables
-    change tables = [] ↔ (trueMatrix L).solutionVocabulary.WellFormed (a.val.1, tables)
+    change tables = [] ↔ (trueMatrix L).solutionVocabulary.WellFormed ⟨a.val.card, tables⟩
     simp [Vocabulary.WellFormed, trueMatrix, ESO.varLanguage.vocabulary]
   · intro a tables _
     change 1 = (trueMatrix L).score v a.val tables
     let _ := v.decode a.val
-    let _ := (trueMatrix L).solutionVocabulary.decode (a.val.1, tables)
+    let _ := (trueMatrix L).solutionVocabulary.decode ⟨a.val.card, tables⟩
     rw [MaxNPFormula.score]
     symm
     apply Nat.card_eq_one_iff_unique.mpr
@@ -119,7 +119,7 @@ private theorem list_count_true_eq_card (l : List Bool) (n : ℕ) (hl : l.length
 
 private theorem unarySol_wellFormed_iff (n : ℕ) (tables : List (List Bool)) :
     (ESO.varLanguage.vocabulary (fun _ : Fin 1 => 1) (Equiv.refl (Fin 1))).WellFormed
-      (n, tables) ↔ tables.length = 1 ∧ (tables.getD 0 []).length = n := by
+      ⟨n, tables⟩ ↔ tables.length = 1 ∧ (tables.getD 0 []).length = n := by
   constructor
   · rintro ⟨hlen, htab⟩
     refine ⟨hlen, ?_⟩
@@ -134,37 +134,38 @@ private theorem unarySol_wellFormed_iff (n : ℕ) (tables : List (List Bool)) :
 
 private theorem score_intersectUnary (a : {a : EncodedStructure // unaryVocab.WellFormed a})
     (tables : List (List Bool))
-    (ht : intersectUnaryFormula.solutionVocabulary.WellFormed (a.val.1, tables)) :
+    (ht : intersectUnaryFormula.solutionVocabulary.WellFormed ⟨a.val.card, tables⟩) :
     intersectUnaryFormula.score unaryVocab a.val tables =
-      ((a.val.2.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).count true := by
-  have hp : (a.val.2.getD 0 []).length = a.val.1 := by
+      ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).count true := by
+  have hp : (a.val.tables.getD 0 []).length = a.val.card := by
     simpa [Vocabulary.arity] using a.property.2 0
-  have hs : (tables.getD 0 []).length = a.val.1 :=
-    ((unarySol_wellFormed_iff a.val.1 tables).mp ht).2
-  have hlen : ((a.val.2.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).length = a.val.1 := by
+  have hs : (tables.getD 0 []).length = a.val.card :=
+    ((unarySol_wellFormed_iff a.val.card tables).mp ht).2
+  have hlen :
+      ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).length = a.val.card := by
     simp only [List.length_zipWith, hp, hs, min_self]
-  rw [list_count_true_eq_card _ a.val.1 hlen, MaxNPFormula.score]
+  rw [list_count_true_eq_card _ a.val.card hlen, MaxNPFormula.score]
   let _ := unaryVocab.decode a.val
-  let _ := intersectUnaryFormula.solutionVocabulary.decode (a.val.1, tables)
-  have hrel (x : Fin 1 → Fin a.val.1) :
-      (∃ y : Fin 0 → Fin a.val.1, intersectUnaryFormula.matrix.Realize (Sum.elim x y)) ↔
-        ((a.val.2.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).getD (x 0) false = true := by
+  let _ := intersectUnaryFormula.solutionVocabulary.decode ⟨a.val.card, tables⟩
+  have hrel (x : Fin 1 → Fin a.val.card) :
+      (∃ y : Fin 0 → Fin a.val.card, intersectUnaryFormula.matrix.Realize (Sum.elim x y)) ↔
+        ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).getD (x 0) false = true := by
     have hidx : tupleIndex (fun _ : Fin 1 => x 0) = (x 0 : ℕ) := by
       simp [tupleIndex_apply]
-    have hzip : ((a.val.2.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).getD (x 0) false =
-        ((a.val.2.getD 0 []).getD (x 0) false && (tables.getD 0 []).getD (x 0) false) := by
-      have hi1 : (x 0 : ℕ) < (a.val.2.getD 0 []).length := by omega
+    have hzip : ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).getD (x 0) false =
+        ((a.val.tables.getD 0 []).getD (x 0) false && (tables.getD 0 []).getD (x 0) false) := by
+      have hi1 : (x 0 : ℕ) < (a.val.tables.getD 0 []).length := by omega
       have hi2 : (x 0 : ℕ) < (tables.getD 0 []).length := by omega
       have hi3 : (x 0 : ℕ) <
-          ((a.val.2.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).length := by omega
+          ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).length := by omega
       rw [List.getD_eq_getElem _ _ hi3, List.getD_eq_getElem _ _ hi1,
         List.getD_eq_getElem _ _ hi2, List.getElem_zipWith]
-    have hmat (y : Fin 0 → Fin a.val.1) :
+    have hmat (y : Fin 0 → Fin a.val.card) :
         intersectUnaryFormula.matrix.Realize (Sum.elim x y) ↔
-          ((a.val.2.getD 0 []).getD (x 0) false = true ∧
+          ((a.val.tables.getD 0 []).getD (x 0) false = true ∧
             (tables.getD 0 []).getD (x 0) false = true) := by
       rw [Formula.Realize, BoundedFormula.realize_inf]
-      change ((a.val.2.getD 0 []).getD (tupleIndex fun _ : Fin 1 => x 0) false = true ∧
+      change ((a.val.tables.getD 0 []).getD (tupleIndex fun _ : Fin 1 => x 0) false = true ∧
           (tables.getD 0 []).getD (tupleIndex fun _ : Fin 1 => x 0) false = true) ↔ _
       rw [hidx]
     rw [hzip, Bool.and_eq_true]
@@ -178,40 +179,41 @@ private theorem score_intersectUnary (a : {a : EncodedStructure // unaryVocab.We
 /-- Native NPO problem counting elements common to an input unary relation and a selected
 unary relation table. -/
 private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab where
-  Feasible a tables := intersectUnaryFormula.solutionVocabulary.WellFormed (a.val.1, tables)
-  exists_feasible a := ⟨[List.replicate a.val.1 false],
-    (unarySol_wellFormed_iff a.val.1 _).mpr ⟨rfl, by simp⟩⟩
+  Feasible a tables := intersectUnaryFormula.solutionVocabulary.WellFormed ⟨a.val.card, tables⟩
+  exists_feasible a := ⟨[List.replicate a.val.card false],
+    (unarySol_wellFormed_iff a.val.card _).mpr ⟨rfl, by simp⟩⟩
   feasible_mem_P := by
-    refine mem_P.mpr ⟨fun p => intersectUnaryFormula.solutionVocabulary.checkShape (p.1.val.1, p.2),
+    refine mem_P.mpr ⟨fun p =>
+        intersectUnaryFormula.solutionVocabulary.checkShape ⟨p.1.val.card, p.2⟩,
       ?_, fun p => (Vocabulary.checkShape_eq_true_iff _ _).symm⟩
     have hval : ComputableInPolyTime
         (fun a : {a : EncodedStructure // unaryVocab.WellFormed a} => a.val)
         (MaxNPFormula.encInput unaryVocab) encStructure :=
       ComputableInPolyTime.of_eq fun _ => rfl
     have hfst : ComputableInPolyTime
-        (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) => p.1.val.1)
+        (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
+          p.1.val.card)
         (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encUnary :=
-      (ComputableInPolyTime.fst encUnary (encList encBits)).comp
-        (hval.comp (ComputableInPolyTime.fst _ _))
+      encStructure_card_polyTime (hval.comp (ComputableInPolyTime.fst _ _))
     exact Vocabulary.computableInPolyTime_checkShape.comp
-      (hfst.prod (ComputableInPolyTime.snd _ _))
+      (encStructure_mk_polyTime hfst (ComputableInPolyTime.snd _ _))
   solution_length_bound := by
     refine ⟨Polynomial.C 2 * Polynomial.X + Polynomial.C 4, fun a tables h => ?_⟩
-    obtain ⟨hlen, htab⟩ := (unarySol_wellFormed_iff a.val.1 tables).mp h
+    obtain ⟨hlen, htab⟩ := (unarySol_wellFormed_iff a.val.card tables).mp h
     cases tables with
     | nil => cases hlen
     | cons t ts =>
       cases ts with
       | cons _ _ => cases hlen
       | nil =>
-        have ht : t.length = a.val.1 := by simpa using htab
-        have ha : a.val.1 ≤ (MaxNPFormula.encInput unaryVocab a).length :=
+        have ht : t.length = a.val.card := by simpa using htab
+        have ha : a.val.card ≤ (MaxNPFormula.encInput unaryVocab a).length :=
           card_le_length_encStructure a.val
         have hts : (encList encBits [t]).length ≤ 2 * t.length + 4 := by
           enc_len
         simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
         omega
-  value p := ((p.1.val.2.getD 0 []).zipWith (· && ·) (p.2.getD 0 [])).count true
+  value p := ((p.1.val.tables.getD 0 []).zipWith (· && ·) (p.2.getD 0 [])).count true
   computableInPolyTime_value := by
     have hval : ComputableInPolyTime
         (fun a : {a : EncodedStructure // unaryVocab.WellFormed a} => a.val)
@@ -219,11 +221,10 @@ private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab 
       ComputableInPolyTime.of_eq fun _ => rfl
     have hin : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
-          p.1.val.2.getD 0 [])
+          p.1.val.tables.getD 0 [])
         (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
       ComputableInPolyTime.listGetDWithInput
-        ((ComputableInPolyTime.snd encUnary (encList encBits)).comp
-          (hval.comp (ComputableInPolyTime.fst _ _)))
+        (encStructure_tables_polyTime (hval.comp (ComputableInPolyTime.fst _ _)))
         (ComputableInPolyTime.const 0) []
     have hsol : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
@@ -233,7 +234,7 @@ private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab 
         (ComputableInPolyTime.const 0) []
     have hzip : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
-          (p.1.val.2.getD 0 []).zipWith (· && ·) (p.2.getD 0 []))
+          (p.1.val.tables.getD 0 []).zipWith (· && ·) (p.2.getD 0 []))
         (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
       (ComputableInPolyTime.bitsZipWith (· && ·)).comp (hin.prod hsol)
     have hcnt := ComputableInPolyTime.bitsCountWithInput hzip (ComputableInPolyTime.const true)
@@ -249,7 +250,7 @@ example : MaxNP intersectUnaryProblem ∧ MaxSNP intersectUnaryProblem :=
     MaxSNP.of_lReduction (LReduction.refl _) intersectUnary_mem_MaxSNP0.maxSNP⟩
 
 /-- A 3-element input structure with `P = {0, 2}`. -/
-private abbrev sampleUnary : EncodedStructure := (3, [ [true, false, true] ])
+private abbrev sampleUnary : EncodedStructure := ⟨3, [ [true, false, true] ]⟩
 
 private theorem sampleUnary_wellFormed : unaryVocab.WellFormed sampleUnary := by
   refine ⟨rfl, fun i => ?_⟩
@@ -260,16 +261,17 @@ private abbrev sampleUnaryTableOne : List (List Bool) := [ [true, true, false] ]
 private abbrev sampleUnaryTableTwo : List (List Bool) := [ [true, false, true] ]
 
 example :
-    intersectUnaryFormula.solutionVocabulary.WellFormed (sampleUnary.1, sampleUnaryTableOne) ∧
-    intersectUnaryFormula.solutionVocabulary.WellFormed (sampleUnary.1, sampleUnaryTableTwo) ∧
+    intersectUnaryFormula.solutionVocabulary.WellFormed ⟨sampleUnary.card, sampleUnaryTableOne⟩ ∧
+    intersectUnaryFormula.solutionVocabulary.WellFormed ⟨sampleUnary.card, sampleUnaryTableTwo⟩ ∧
     intersectUnaryFormula.score unaryVocab sampleUnary sampleUnaryTableOne = 1 ∧
     intersectUnaryFormula.score unaryVocab sampleUnary sampleUnaryTableTwo = 2 ∧
-    intersectUnaryFormula.score unaryVocab sampleUnary sampleUnaryTableTwo ≤ sampleUnary.1 ^ 1 := by
+    intersectUnaryFormula.score unaryVocab sampleUnary sampleUnaryTableTwo ≤
+      sampleUnary.card ^ 1 := by
   have h1 : intersectUnaryFormula.solutionVocabulary.WellFormed
-      (sampleUnary.1, sampleUnaryTableOne) :=
+      ⟨sampleUnary.card, sampleUnaryTableOne⟩ :=
     (unarySol_wellFormed_iff _ _).mpr ⟨rfl, rfl⟩
   have h2 : intersectUnaryFormula.solutionVocabulary.WellFormed
-      (sampleUnary.1, sampleUnaryTableTwo) :=
+      ⟨sampleUnary.card, sampleUnaryTableTwo⟩ :=
     (unarySol_wellFormed_iff _ _).mpr ⟨rfl, rfl⟩
   have hs1 : intersectUnaryFormula.score unaryVocab sampleUnary sampleUnaryTableOne = 1 := by
     rw [score_intersectUnary ⟨sampleUnary, sampleUnary_wellFormed⟩ sampleUnaryTableOne h1]
@@ -321,7 +323,7 @@ private abbrev hasEdgeToSelectedFormula : MaxNPFormula digraphLang where
 /-- A 3-vertex directed graph with edges `0 → 1` (index 3), `0 → 2` (index 6), and
 `1 → 2` (index 7) under `tupleIndex`. -/
 private abbrev sampleDigraph : EncodedStructure :=
-  (3, [ [false, false, false, true, false, false, true, true, false] ])
+  ⟨3, [ [false, false, false, true, false, false, true, true, false] ]⟩
 
 private abbrev targetSetOne : List (List Bool) := [ [false, true, false] ]
 private abbrev targetSetTwo : List (List Bool) := [ [false, true, true] ]
@@ -330,30 +332,31 @@ private theorem score_hasEdgeToSelected (tables : List (List Bool)) :
     hasEdgeToSelectedFormula.score digraphVocab sampleDigraph tables =
       (Finset.univ.filter fun x : Fin 3 =>
         ∃ y : Fin 3,
-          (sampleDigraph.2.getD 0 []).getD ((x : ℕ) + (y : ℕ) * 3) false = true ∧
+          (sampleDigraph.tables.getD 0 []).getD ((x : ℕ) + (y : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y : ℕ) false = true).card := by
   rw [MaxNPFormula.score]
   let _ := digraphVocab.decode sampleDigraph
-  let _ := hasEdgeToSelectedFormula.solutionVocabulary.decode (sampleDigraph.1, tables)
+  let _ := hasEdgeToSelectedFormula.solutionVocabulary.decode ⟨sampleDigraph.card, tables⟩
   have hiff (x : Fin 1 → Fin 3) :
       (∃ y : Fin 1 → Fin 3, hasEdgeToSelectedFormula.matrix.Realize (Sum.elim x y)) ↔
         ∃ y : Fin 3,
-          (sampleDigraph.2.getD 0 []).getD ((x 0 : ℕ) + (y : ℕ) * 3) false = true ∧
+          (sampleDigraph.tables.getD 0 []).getD ((x 0 : ℕ) + (y : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y : ℕ) false = true := by
     have htuple (u v : Fin 3) : tupleIndex ![u, v] = (u : ℕ) + (v : ℕ) * 3 := by
       simp [tupleIndex_apply, Fin.sum_univ_two]
     have hmat (y : Fin 1 → Fin 3) :
         hasEdgeToSelectedFormula.matrix.Realize (Sum.elim x y) ↔
-          (sampleDigraph.2.getD 0 []).getD ((x 0 : ℕ) + (y 0 : ℕ) * 3) false = true ∧
+          (sampleDigraph.tables.getD 0 []).getD ((x 0 : ℕ) + (y 0 : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y 0 : ℕ) false = true := by
       rw [Formula.Realize, BoundedFormula.realize_inf]
       have harg1 : tupleIndex (fun _ : Fin 1 => y 0) = (y 0 : ℕ) := by
         simp [tupleIndex_apply]
-      change ((sampleDigraph.2.getD 0 []).getD (tupleIndex _) false = true ∧
+      change ((sampleDigraph.tables.getD 0 []).getD (tupleIndex _) false = true ∧
         (tables.getD 0 []).getD (tupleIndex fun _ : Fin 1 => y 0) false = true) ↔ _
       rw [harg1, ← htuple (x 0) (y 0)]
       exact and_congr_left fun _ =>
-        iff_of_eq (congrArg (fun f => (sampleDigraph.2.getD 0 []).getD (tupleIndex f) false = true)
+        iff_of_eq (congrArg
+          (fun f => (sampleDigraph.tables.getD 0 []).getD (tupleIndex f) false = true)
           (funext fun i => by fin_cases i <;> rfl))
     exact ⟨fun ⟨y, hy⟩ => ⟨y 0, (hmat y).mp hy⟩,
       fun ⟨y, hy⟩ => ⟨fun _ => y, (hmat (fun _ => y)).mpr hy⟩⟩
@@ -362,7 +365,7 @@ private theorem score_hasEdgeToSelected (tables : List (List Bool)) :
         ∃ y : Fin 1 → Fin 3, hasEdgeToSelectedFormula.matrix.Realize (Sum.elim x y)} =
       Nat.card {x : Fin 3 //
         ∃ y : Fin 3,
-          (sampleDigraph.2.getD 0 []).getD ((x : ℕ) + (y : ℕ) * 3) false = true ∧
+          (sampleDigraph.tables.getD 0 []).getD ((x : ℕ) + (y : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y : ℕ) false = true} :=
     Nat.card_congr
       { toFun := fun x => ⟨x.val 0, (hiff x.val).mp x.property⟩
@@ -376,8 +379,8 @@ while `S = {1, 2}` yields score 2 (vertex 0 has two witnesses `1, 2` and is coun
 vertex 1 has witness `2`, and vertex 2 has none). -/
 example :
     digraphVocab.WellFormed sampleDigraph ∧
-    hasEdgeToSelectedFormula.solutionVocabulary.WellFormed (sampleDigraph.1, targetSetOne) ∧
-    hasEdgeToSelectedFormula.solutionVocabulary.WellFormed (sampleDigraph.1, targetSetTwo) ∧
+    hasEdgeToSelectedFormula.solutionVocabulary.WellFormed ⟨sampleDigraph.card, targetSetOne⟩ ∧
+    hasEdgeToSelectedFormula.solutionVocabulary.WellFormed ⟨sampleDigraph.card, targetSetTwo⟩ ∧
     hasEdgeToSelectedFormula.score digraphVocab sampleDigraph targetSetOne = 1 ∧
     hasEdgeToSelectedFormula.score digraphVocab sampleDigraph targetSetTwo = 2 := by
   refine ⟨?_, (unarySol_wellFormed_iff _ _).mpr ⟨rfl, rfl⟩,

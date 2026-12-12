@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosu
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.TruthTableClosure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Relation.Transport
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -111,22 +112,22 @@ private theorem computableInLogSpace_listAll_const {γ β : Type} {encIn : γ �
 private theorem wellFormed_mem_L {L : Language} (v : Vocabulary L) :
     {a : EncodedStructure | v.WellFormed a} ∈ Complexity.L encStructure := by
   refine ⟨v.checkShape, ?_, fun a => (v.checkShape_eq_true_iff a).symm⟩
-  have hlen : ComputableInLogSpace (fun a : EncodedStructure => a.2.length)
+  have hlen : ComputableInLogSpace (fun a : EncodedStructure => a.tables.length)
       encStructure encUnary :=
-    ComputableInLogSpace.listLength.comp (ComputableInLogSpace.snd _ _)
+    ComputableInLogSpace.listLength.comp (encStructure_tables_logSpace .id)
   unfold Vocabulary.checkShape
   refine ComputableInLogSpace.bool_and ?_ ?_
   · exact (show ComputableInLogSpace
-        (fun a : EncodedStructure => decide (a.2.length = v.count)) encStructure encBool
+        (fun a : EncodedStructure => decide (a.tables.length = v.count)) encStructure encBool
       by logspace).congr_fun fun a => Bool.eq_iff_iff.mpr (by simp)
   · refine computableInLogSpace_listAll_const (List.finRange v.count) fun i _ => ?_
     exact (show ComputableInLogSpace
-        (fun a : EncodedStructure => decide ((a.2.getD i.val []).length = a.1 ^ v.arity i))
+        (fun a : EncodedStructure => decide ((a.tables.getD i.val []).length = a.card ^ v.arity i))
         encStructure encBool by logspace).congr_fun fun a => Bool.eq_iff_iff.mpr (by simp)
 
 private theorem card_ge_two_mem_NL :
-    {p : EncodedStructure × List ℕ | 2 ≤ p.1.1} ∈ NL encEnv :=
-  L_subset_NL ⟨fun p => decide (2 ≤ p.1.1), by logspace, fun _ => by simp⟩
+    {p : EncodedStructure × List ℕ | 2 ≤ p.1.card} ∈ NL encEnv :=
+  L_subset_NL ⟨fun p => decide (2 ≤ p.1.card), by logspace, fun _ => by simp⟩
 
 /-! ### Terms, tuple indices, and base-`n` digit prepending -/
 
@@ -147,16 +148,16 @@ private theorem sumElim_envVal {n : ℕ} (hn : 2 ≤ n) (env : List ℕ) {α : T
 private def evalTerm {L : Language} [L.IsRelational] {α : Type*} (fv : α → ℕ)
     (t : (language L).Term α) (p : EncodedStructure × List ℕ) : ℕ :=
   match t with
-  | .var x => p.2.getD (fv x) 0 % p.1.1
+  | .var x => p.2.getD (fv x) 0 % p.1.card
   | .func (.inl f) _ => isEmptyElim f
   | .func (.inr .zero) _ => 0
   | .func (.inr .one) _ => 1
-  | .func (.inr .max) _ => p.1.1 - 1
+  | .func (.inr .max) _ => p.1.card - 1
 
 private theorem evalTerm_eq_realize {L : Language} [L.IsRelational] {α : Type*} (fv : α → ℕ)
-    (t : (language L).Term α) {p : EncodedStructure × List ℕ} [Fact (2 ≤ p.1.1)]
-    [L.Structure (Fin p.1.1)] :
-    evalTerm fv t p = (t.realize fun x => envVal Fact.out p.2 (fv x) : Fin p.1.1).val := by
+    (t : (language L).Term α) {p : EncodedStructure × List ℕ} [Fact (2 ≤ p.1.card)]
+    [L.Structure (Fin p.1.card)] :
+    evalTerm fv t p = (t.realize fun x => envVal Fact.out p.2 (fv x) : Fin p.1.card).val := by
   cases t with
   | var x => rfl
   | func f _ =>
@@ -170,7 +171,7 @@ private theorem computableInLogSpace_evalTerm {L : Language} [L.IsRelational] {�
     ComputableInLogSpace (evalTerm fv t) encEnv encUnary := by
   cases t with
   | var x =>
-    change ComputableInLogSpace (fun p : EncodedStructure × List ℕ => p.2.getD (fv x) 0 % p.1.1)
+    change ComputableInLogSpace (fun p : EncodedStructure × List ℕ => p.2.getD (fv x) 0 % p.1.card)
       encEnv encUnary
     logspace
   | func f _ =>
@@ -180,19 +181,20 @@ private theorem computableInLogSpace_evalTerm {L : Language} [L.IsRelational] {�
       | zero => exact ComputableInLogSpace.const 0
       | one => exact ComputableInLogSpace.const 1
       | max =>
-        change ComputableInLogSpace (fun p : EncodedStructure × List ℕ => p.1.1 - 1) encEnv encUnary
+        change ComputableInLogSpace (fun p : EncodedStructure × List ℕ => p.1.card - 1)
+          encEnv encUnary
         logspace
 
 private def evalTupleIndex {L : Language} [L.IsRelational] {α : Type*} (fv : α → ℕ) {k : ℕ}
     (ts : Fin k → (language L).Term α) (p : EncodedStructure × List ℕ) : ℕ :=
-  ∑ i : Fin k, evalTerm fv (ts i) p * p.1.1 ^ (i : ℕ)
+  ∑ i : Fin k, evalTerm fv (ts i) p * p.1.card ^ (i : ℕ)
 
 private theorem evalTupleIndex_eq {L : Language} [L.IsRelational] {α : Type*} (fv : α → ℕ) {k : ℕ}
-    (ts : Fin k → (language L).Term α) {p : EncodedStructure × List ℕ} [Fact (2 ≤ p.1.1)]
-    [L.Structure (Fin p.1.1)] :
+    (ts : Fin k → (language L).Term α) {p : EncodedStructure × List ℕ} [Fact (2 ≤ p.1.card)]
+    [L.Structure (Fin p.1.card)] :
     evalTupleIndex fv ts p =
       tupleIndex
-        (fun i : Fin k => (ts i).realize fun x => envVal (Fact.out : 2 ≤ p.1.1) p.2 (fv x)) := by
+        (fun i : Fin k => (ts i).realize fun x => envVal (Fact.out : 2 ≤ p.1.card) p.2 (fv x)) := by
   simp only [evalTupleIndex, tupleIndex_apply]
   exact Finset.sum_congr rfl fun i _ => by rw [evalTerm_eq_realize]
 
@@ -206,11 +208,11 @@ private theorem computableInLogSpace_evalTupleIndex {L : Language} [L.IsRelation
   | k + 1, ts => by
     have ih := computableInLogSpace_evalTupleIndex fv (fun i : Fin k => ts i.castSucc)
     have hlast : ComputableInLogSpace
-        (fun p : EncodedStructure × List ℕ => evalTerm fv (ts (Fin.last k)) p * p.1.1 ^ k)
+        (fun p : EncodedStructure × List ℕ => evalTerm fv (ts (Fin.last k)) p * p.1.card ^ k)
         encEnv encUnary := by logspace
     refine (ih.unaryAdd hlast).congr_fun fun p => ?_
     simpa only [evalTupleIndex, Fin.val_castSucc, Fin.val_last] using
-      Fin.sum_univ_castSucc fun i : Fin (k + 1) => evalTerm fv (ts i) p * p.1.1 ^ (i : ℕ)
+      Fin.sum_univ_castSucc fun i : Fin (k + 1) => evalTerm fv (ts i) p * p.1.card ^ (i : ℕ)
 
 private def prependDigits (n : ℕ) : ℕ → ℕ → List ℕ → List ℕ
   | 0, _, env => env
@@ -280,20 +282,20 @@ private theorem envVal_prependPair {n k : ℕ} (hn : 2 ≤ n) (xs ys : Fin k →
 private def foSatSet {L : Language} [L.IsRelational] (v : Vocabulary L) {α : Type*} {m : ℕ}
     (φ : (language L).BoundedFormula α m) (fv : α ⊕ Fin m → ℕ) :
     Set (EncodedStructure × List ℕ) :=
-  {p | ∃ hn : 2 ≤ p.1.1,
-    letI : Fact (2 ≤ p.1.1) := ⟨hn⟩
+  {p | ∃ hn : 2 ≤ p.1.card,
+    letI : Fact (2 ≤ p.1.card) := ⟨hn⟩
     letI := v.decode p.1
     φ.Realize (fun x => envVal hn p.2 (fv (.inl x))) (fun i => envVal hn p.2 (fv (.inr i)))}
 
 private theorem foSatSet_of_logSpace {L : Language} [L.IsRelational] (v : Vocabulary L)
     {α : Type*} {m : ℕ} {φ : (language L).BoundedFormula α m} {fv : α ⊕ Fin m → ℕ}
     {b : EncodedStructure × List ℕ → Bool} (hb : ComputableInLogSpace b encEnv encBool)
-    (hiff : ∀ (p : EncodedStructure × List ℕ) (_ : Fact (2 ≤ p.1.1)),
+    (hiff : ∀ (p : EncodedStructure × List ℕ) (_ : Fact (2 ≤ p.1.card)),
       letI := v.decode p.1
-      φ.Realize (fun x => envVal (Fact.out : 2 ≤ p.1.1) p.2 (fv (.inl x)))
-        (fun i => envVal (Fact.out : 2 ≤ p.1.1) p.2 (fv (.inr i))) ↔ b p = true) :
+      φ.Realize (fun x => envVal (Fact.out : 2 ≤ p.1.card) p.2 (fv (.inl x)))
+        (fun i => envVal (Fact.out : 2 ≤ p.1.card) p.2 (fv (.inr i))) ↔ b p = true) :
     foSatSet v φ fv ∈ NL encEnv :=
-  L_subset_NL ⟨fun p => decide (2 ≤ p.1.1) && b p, by logspace, fun p => by
+  L_subset_NL ⟨fun p => decide (2 ≤ p.1.card) && b p, by logspace, fun p => by
     simp only [foSatSet, Set.mem_ofPred_eq, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨fun ⟨hn, h⟩ => ⟨hn, (hiff p ⟨hn⟩).mp h⟩,
       fun ⟨hn, h⟩ => ⟨hn, (hiff p ⟨hn⟩).mpr h⟩⟩⟩
@@ -311,7 +313,7 @@ private theorem foSatSet_mem_NL {L : Language} [L.IsRelational] (v : Vocabulary 
           evalTerm_eq_realize fv t₂, Fin.ext_iff]
   | _, .rel (.inl r) ts, fv =>
     foSatSet_of_logSpace v
-      (b := fun p => (p.1.2.getD (v.index ⟨_, r⟩) []).getD (evalTupleIndex fv ts p) false)
+      (b := fun p => (p.1.tables.getD (v.index ⟨_, r⟩) []).getD (evalTupleIndex fv ts p) false)
       (by logspace) fun p _ => by
         let _ := v.decode p.1
         simp only [BoundedFormula.Realize, sumElim_envVal, evalTupleIndex_eq fv ts]
@@ -332,7 +334,7 @@ private theorem foSatSet_mem_NL {L : Language} [L.IsRelational] (v : Vocabulary 
         rfl
   | _, .imp φ ψ, fv => by
     have heq : foSatSet v (φ.imp ψ) fv =
-        {p | 2 ≤ p.1.1} ∩ ((foSatSet v φ fv)ᶜ ∪ foSatSet v ψ fv) := by
+        {p | 2 ≤ p.1.card} ∩ ((foSatSet v φ fv)ᶜ ∪ foSatSet v ψ fv) := by
       ext p
       simp only [foSatSet, Set.mem_inter_iff, Set.mem_union, Set.mem_compl_iff, Set.mem_ofPred_eq,
         BoundedFormula.realize_imp, not_exists]
@@ -346,13 +348,14 @@ private theorem foSatSet_mem_NL {L : Language} [L.IsRelational] (v : Vocabulary 
     let fv' : α ⊕ Fin (m + 1) → ℕ :=
       Sum.elim (fun x => fv (.inl x) + 1) (Fin.lastCases 0 fun j => fv (.inr j) + 1)
     have hctt : LogSpaceCTTReducible encEnv encEnv
-        {p | ∀ x < p.1.1, (p.1, x :: p.2) ∈ foSatSet v φ fv'} (foSatSet v φ fv') :=
-      ⟨fun p => p.1.1, fun q => (q.1.1, q.2 :: q.1.2), ⟨by logspace, by logspace⟩, fun _ => Iff.rfl⟩
+        {p | ∀ x < p.1.card, (p.1, x :: p.2) ∈ foSatSet v φ fv'} (foSatSet v φ fv') :=
+      ⟨fun p => p.1.card, fun q => (q.1.1, q.2 :: q.1.2), ⟨by logspace, by logspace⟩,
+        fun _ => Iff.rfl⟩
     have heq : foSatSet v φ.all fv =
-        {p | 2 ≤ p.1.1} ∩ {p | ∀ x < p.1.1, (p.1, x :: p.2) ∈ foSatSet v φ fv'} := by
+        {p | 2 ≤ p.1.card} ∩ {p | ∀ x < p.1.card, (p.1, x :: p.2) ∈ foSatSet v φ fv'} := by
       ext p
       simp only [foSatSet, Set.mem_inter_iff, Set.mem_ofPred_eq, BoundedFormula.realize_all]
-      have hsnoc (hn : 2 ≤ p.1.1) (y : Fin p.1.1) :
+      have hsnoc (hn : 2 ≤ p.1.card) (y : Fin p.1.card) :
           (fun i : Fin (m + 1) => envVal hn (y.val :: p.2) (fv' (.inr i))) =
             Fin.snoc (fun j => envVal hn p.2 (fv (.inr j))) y :=
         funext fun i => i.lastCases (by simp [fv', envVal_cons_zero hn y.isLt]) fun _ => by
@@ -365,8 +368,8 @@ private theorem foSatSet_mem_NL {L : Language} [L.IsRelational] (v : Vocabulary 
 private def tcSatSet {L : Language} [L.IsRelational] (v : Vocabulary L) {α : Type*}
     (φ : Operator.Formula (language L) TC.shape [] α) (fv : α → ℕ) :
     Set (EncodedStructure × List ℕ) :=
-  {p | ∃ hn : 2 ≤ p.1.1,
-    letI : Fact (2 ≤ p.1.1) := ⟨hn⟩
+  {p | ∃ hn : 2 ≤ p.1.card,
+    letI : Fact (2 ≤ p.1.card) := ⟨hn⟩
     letI := v.decode p.1
     φ.Realize TC.interpretation ScopedEnv.empty fun x => envVal hn p.2 (fv x)}
 
@@ -381,38 +384,40 @@ private theorem tcSatSet_op_mem_NL {L : Language} [L.IsRelational] (v : Vocabula
   let ψ : Operator.Formula (language L) TC.shape [] (α ⊕ Fin (2 * k)) := body ⟨0, Nat.one_pos⟩
   let fv' : α ⊕ Fin (2 * k) → ℕ := Sum.elim (fun x => fv x + 2 * k) Fin.val
   let stepEnc : (EncodedStructure × List ℕ) × ℕ × ℕ → EncodedStructure × List ℕ :=
-    fun q => (q.1.1, prependDigits q.1.1.1 k q.2.1 (prependDigits q.1.1.1 k q.2.2 q.1.2))
+    fun q => (q.1.1, prependDigits q.1.1.card k q.2.1 (prependDigits q.1.1.card k q.2.2 q.1.2))
   let E : Set ((EncodedStructure × List ℕ) × ℕ × ℕ) := stepEnc ⁻¹' tcSatSet v ψ fv'
   have hE : E ∈ NL (encProd encEnv (encProd encUnary encUnary)) :=
     LogSpaceReducible.mem_NL ⟨stepEnc, by logspace [stepEnc], fun _ => Iff.rfl⟩ ih
   have hreach := reflTransGen_mem_NL
-    (N := fun p : EncodedStructure × List ℕ => p.1.1 ^ k)
+    (N := fun p : EncodedStructure × List ℕ => p.1.card ^ k)
     (s := evalTupleIndex fv (TC.left args)) (t := evalTupleIndex fv (TC.right args))
     (by logspace) (by logspace) (by logspace) hE
   have heq : tcSatSet v (Operator.Formula.op k body args) fv =
-      {p | 2 ≤ p.1.1} ∩
-        {p | evalTupleIndex fv (TC.left args) p < p.1.1 ^ k ∧
-          evalTupleIndex fv (TC.right args) p < p.1.1 ^ k ∧
-          Relation.ReflTransGen (fun u w => u < p.1.1 ^ k ∧ w < p.1.1 ^ k ∧ (p, u, w) ∈ E)
+      {p | 2 ≤ p.1.card} ∩
+        {p | evalTupleIndex fv (TC.left args) p < p.1.card ^ k ∧
+          evalTupleIndex fv (TC.right args) p < p.1.card ^ k ∧
+          Relation.ReflTransGen (fun u w => u < p.1.card ^ k ∧ w < p.1.card ^ k ∧ (p, u, w) ∈ E)
             (evalTupleIndex fv (TC.left args) p) (evalTupleIndex fv (TC.right args) p)} := by
     ext p
     simp only [tcSatSet, Set.mem_inter_iff, Set.mem_ofPred_eq]
     rw [← exists_prop]
     refine exists_congr fun hn => ?_
-    let _ : Fact (2 ≤ p.1.1) := ⟨hn⟩
+    let _ : Fact (2 ≤ p.1.card) := ⟨hn⟩
     let _ := v.decode p.1
-    let s₀ : Fin k → Fin p.1.1 := fun i => (TC.left args i).realize fun x => envVal hn p.2 (fv x)
-    let t₀ : Fin k → Fin p.1.1 := fun i => (TC.right args i).realize fun x => envVal hn p.2 (fv x)
+    let s₀ : Fin k → Fin p.1.card :=
+      fun i => (TC.left args i).realize fun x => envVal hn p.2 (fv x)
+    let t₀ : Fin k → Fin p.1.card :=
+      fun i => (TC.right args i).realize fun x => envVal hn p.2 (fv x)
     have hrange : ∀ y, Relation.ReflTransGen
-        (fun u w => u < p.1.1 ^ k ∧ w < p.1.1 ^ k ∧ (p, u, w) ∈ E) (tupleIndex s₀) y →
-        ∃ xs : Fin k → Fin p.1.1, tupleIndex xs = y := fun y hy => by
+        (fun u w => u < p.1.card ^ k ∧ w < p.1.card ^ k ∧ (p, u, w) ∈ E) (tupleIndex s₀) y →
+        ∃ xs : Fin k → Fin p.1.card, tupleIndex xs = y := fun y hy => by
       induction hy with
       | refl => exact ⟨s₀, rfl⟩
       | @tail _ _ _ hcd _ => exact ⟨finFunctionFinEquiv.symm ⟨_, hcd.2.1⟩, tupleIndex_symm _⟩
-    have hedge (xs ys : Fin k → Fin p.1.1) :
+    have hedge (xs ys : Fin k → Fin p.1.card) :
         ψ.Realize TC.interpretation ScopedEnv.empty
             (Sum.elim (fun x => envVal hn p.2 (fv x)) (TC.pair xs ys)) ↔
-          tupleIndex xs < p.1.1 ^ k ∧ tupleIndex ys < p.1.1 ^ k ∧
+          tupleIndex xs < p.1.card ^ k ∧ tupleIndex ys < p.1.card ^ k ∧
             (p, tupleIndex xs, tupleIndex ys) ∈ E := by
       simp only [E, Set.mem_preimage, tcSatSet, Set.mem_ofPred_eq, tupleIndex_lt, true_and,
         stepEnc, fv', envVal_prependPair hn xs ys fv p.2]
@@ -433,7 +438,7 @@ private theorem tcSatSet_mem_NL {L : Language} [L.IsRelational] (v : Vocabulary 
     simp only [tcSatSet, foSatSet, Set.mem_ofPred_eq, Operator.Formula.realize_ofFO,
       Formula.Realize, Sum.elim_inl]
     refine exists_congr fun hn => ?_
-    let _ : Fact (2 ≤ p.1.1) := ⟨hn⟩
+    let _ : Fact (2 ≤ p.1.card) := ⟨hn⟩
     let _ := v.decode p.1
     rw [show (fun i : Fin 0 => envVal hn p.2 (Sum.elim fv Fin.elim0 (Sum.inr i))) = default from
       Subsingleton.elim _ _]
@@ -455,10 +460,10 @@ private theorem tcSatSet_mem_NL {L : Language} [L.IsRelational] (v : Vocabulary 
     let fv' : Option _ → ℕ := fun o => Option.elim o 0 (fun x => fv x + 1)
     have hdtt : LogSpaceDTTReducible encEnv encEnv (tcSatSet v (.ex φ) fv)
         (tcSatSet v φ fv') := by
-      refine ⟨fun p => p.1.1, fun q => (q.1.1, q.2 :: q.1.2), ⟨by logspace, by logspace⟩,
+      refine ⟨fun p => p.1.card, fun q => (q.1.1, q.2 :: q.1.2), ⟨by logspace, by logspace⟩,
         fun p => ?_⟩
       simp only [tcSatSet, Set.mem_ofPred_eq, Operator.Formula.realize_ex]
-      have hval (hn : 2 ≤ p.1.1) (y : Fin p.1.1) :
+      have hval (hn : 2 ≤ p.1.card) (y : Fin p.1.card) :
           (fun o => envVal hn (y.val :: p.2) (fv' o)) =
             fun o => Option.elim o y (fun z => envVal hn p.2 (fv z)) :=
         funext fun o => o.casesOn (envVal_cons_zero hn y.isLt p.2) fun _ => rfl

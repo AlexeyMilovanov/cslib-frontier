@@ -35,7 +35,7 @@ length `p |encStructure a|`. Let `tm` be a deterministic multi-tape Turing machi
 `strictVerifier encStructure p V` within a polynomial time bound `t₀`.
 
 We choose an exponent `k ≥ 1` bounding all relation arities of `v` such that on every well-formed
-input `a` of cardinality `n = a.1 ≥ 2`, the power-domain size `B = n ^ k` exceeds both the framed
+input `a` of cardinality `n = a.card ≥ 2`, the power-domain size `B = n ^ k` exceeds both the framed
 input plus certificate length and `tm`'s time bound (`Cslib.Logic.Vocabulary.exists_pow_bound`
 from `CslibFrontier/Logics/FirstOrder/Encoding/PowerBound.lean`).
 On `Fin B` equipped with `v.powerStructure a B`, we conjoin `v.layoutESOSentence` and
@@ -133,8 +133,8 @@ are considered; no invariance under renumbering is assumed. -/
 theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ NP encStructure) :
     ∃ k : ℕ, 1 ≤ k ∧ (∀ i : Fin v.count, v.arity i ≤ k) ∧
       ∃ Ψ : ESO.Sentence v.powerLanguage, ∀ a : EncodedStructure,
-        v.WellFormed a → 2 ≤ a.1 →
-        (a ∈ K ↔ letI := v.powerStructure a (a.1 ^ k); Ψ.Realize (Fin (a.1 ^ k))) := by
+        v.WellFormed a → 2 ≤ a.card →
+        (a ∈ K ↔ letI := v.powerStructure a (a.card ^ k); Ψ.Realize (Fin (a.card ^ k))) := by
   rcases mem_NP.1 hNP with ⟨p, V, hVpoly, hV⟩
   obtain ⟨t₀, _, ht₀, -, m, State, hfin, tm, htm⟩ :=
     computableInPolyTime_strictVerifier encStructure p hVpoly
@@ -148,7 +148,7 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
     exists_strictVerifier_eq_true_iff hV]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
   · obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
-      (show t₀ _ ≤ a.1 ^ k - 1 by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢)
+      (show t₀ _ ≤ a.card ^ k - 1 by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢)
     simp only [encProd_apply, encBits_apply, hw, encBool_apply] at hhalt hout
     exact ⟨w.length, by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢,
       CookLevin.tableau_satisfiable_iff.2 ⟨w, rfl, hhalt, hout⟩⟩

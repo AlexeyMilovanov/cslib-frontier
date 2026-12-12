@@ -67,21 +67,21 @@ variable {L : Language.{u, v}} [L.IsRelational] (v : Vocabulary L)
 /-- Valid encodings of canonical ordered structures satisfying the fixed sentence. Cardinalities
 zero and one are excluded; the numeric vocabulary is computed rather than encoded. -/
 def queryLanguage (φ : (language L).Sentence) : Set EncodedStructure :=
-  {a | v.WellFormed a ∧ ∃ hn : 2 ≤ a.1,
-    letI : Fact (2 ≤ a.1) := ⟨hn⟩
+  {a | v.WellFormed a ∧ ∃ hn : 2 ≤ a.card,
+    letI : Fact (2 ≤ a.card) := ⟨hn⟩
     letI := v.decode a
-    Fin a.1 ⊨ φ}
+    Fin a.card ⊨ φ}
 
 /-- On an admissible cardinality, query membership is exactly shape validity and canonical
 ordered truth. -/
-theorem mem_queryLanguage {a : EncodedStructure} [Fact (2 ≤ a.1)]
+theorem mem_queryLanguage {a : EncodedStructure} [Fact (2 ≤ a.card)]
     (φ : (language L).Sentence) :
-    a ∈ queryLanguage v φ ↔ v.WellFormed a ∧ (letI := v.decode a; Fin a.1 ⊨ φ) := by
+    a ∈ queryLanguage v φ ↔ v.WellFormed a ∧ (letI := v.decode a; Fin a.card ⊨ φ) := by
   simp only [queryLanguage, Set.mem_ofPred_eq]
   exact and_congr_right fun _ => ⟨fun ⟨_, h⟩ => h, fun h => ⟨Fact.out, h⟩⟩
 
 /-- Universes smaller than the standard ordered convention are rejected. -/
-theorem notMem_queryLanguage_of_lt_two {a : EncodedStructure} (hn : a.1 < 2)
+theorem notMem_queryLanguage_of_lt_two {a : EncodedStructure} (hn : a.card < 2)
     (φ : (language L).Sentence) : a ∉ queryLanguage v φ :=
   fun h => (Nat.not_le_of_gt hn) h.2.choose
 
@@ -135,7 +135,7 @@ variable {v}
 
 /-- The ordered handlers compute their canonical semantics from the original encoded input. -/
 theorem atomicCompiler_correct {a : EncodedStructure} (ha : v.WellFormed a)
-    [Fact (2 ≤ a.1)] {α : Type*} (fv : α → ℕ) (base : ℕ) (val : α → Fin a.1) :
+    [Fact (2 ≤ a.card)] {α : Type*} (fv : α → ℕ) (base : ℕ) (val : α → Fin a.card) :
     letI := v.decode a
     (atomicCompiler v fv base).Correct (encStructure a) fv base val := by
   let _ := v.decode a
@@ -149,10 +149,10 @@ theorem atomicCompiler_correct {a : EncodedStructure} (ha : v.WellFormed a)
     refine ⟨decide (x ≤ y), by simp only [decide_eq_true_eq]; rfl, Reaches.lt hinstr hB ?_⟩
     simp only [ht, ← not_le, ite_not, decide_eq_true_eq]
     exact Reaches.refl _
-  · refine ⟨((ts 0).realize (Sum.elim val xs) : Fin a.1).val.testBit
+  · refine ⟨((ts 0).realize (Sum.elim val xs) : Fin a.card).val.testBit
       ((ts 1).realize (Sum.elim val xs)).val, Iff.rfl, Reaches.lt hinstr hB ?_⟩
     simp only [eval_const, eval_bit, ht]
-    cases ((ts 0).realize (Sum.elim val xs) : Fin a.1).val.testBit
+    cases ((ts 0).realize (Sum.elim val xs) : Fin a.card).val.testBit
       ((ts 1).realize (Sum.elim val xs)).val <;> exact Reaches.refl _
 
 variable (v)
@@ -172,12 +172,12 @@ variable {v}
 /-- Evaluation of every ordered formula, including genuine constants inside quantified atoms. -/
 private theorem reaches_formulaCode {P : CounterProgram} {a : EncodedStructure}
     (ha : v.WellFormed a)
-    [Fact (2 ≤ a.1)] {B : ℕ} (hnB : a.1 ≤ B) {α : Type*} (fv : α → ℕ) (base : ℕ)
-    (hbase : 0 < base) (hfv : ∀ x, fv x < base) (val : α → Fin a.1) :
+    [Fact (2 ≤ a.card)] {B : ℕ} (hnB : a.card ≤ B) {α : Type*} (fv : α → ℕ) (base : ℕ)
+    (hbase : 0 < base) (hfv : ∀ x, fv x < base) (val : α → Fin a.card) :
     ∀ {k : ℕ} (φ : (language L).BoundedFormula α k) (b T F : ℕ)
-      (regs : List ℕ) (xs : Fin k → Fin a.1),
+      (regs : List ℕ) (xs : Fin k → Fin a.card),
       P.CodeAt b (formulaCode v fv base φ b T F) → base + boundDepth φ ≤ regs.length →
-      regs.getD 0 0 = a.1 → (∀ r ∈ regs, r ≤ B) → (∀ x, regs.getD (fv x) 0 = val x) →
+      regs.getD 0 0 = a.card → (∀ r ∈ regs, r ≤ B) → (∀ x, regs.getD (fv x) 0 = val x) →
       (∀ i : Fin k, regs.getD (base + i) 0 = xs i) →
       ∃ (res : Bool) (regs' : List ℕ),
         (res = true ↔ (letI := v.decode a; φ.Realize val xs)) ∧
@@ -199,7 +199,7 @@ theorem queryLanguage_mem_L (φ : (language L).Sentence) :
     (ModelChecker.length_formulaCode v (fun e : Empty => e.elim) 3 φ)
     (fun _ h => ⟨h.1, h.2.choose⟩)
     fun a hwf hn _ b T F regs hP hlen h0 hB => by
-      let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+      let _ : Fact (2 ≤ a.card) := ⟨hn⟩
       obtain ⟨res, regs', hres, hreach, -, -, hB'⟩ :=
         ModelChecker.reaches_formulaCode hwf (decider_bounds v a 0).2.1 (fun e : Empty => e.elim)
           3 (by decide) (fun e => e.elim) default φ b T F regs default hP (by omega) h0 hB

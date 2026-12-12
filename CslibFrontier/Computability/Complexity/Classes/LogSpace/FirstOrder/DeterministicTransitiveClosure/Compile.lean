@@ -116,28 +116,28 @@ variable {v}
 
 section Correct
 
-variable {a : EncodedStructure} [L.Structure (Fin a.1)] [Fact (2 ≤ a.1)]
+variable {a : EncodedStructure} [L.Structure (Fin a.card)] [Fact (2 ≤ a.card)]
   {P : CounterProgram} {B : ℕ}
 
 variable (v a B) in
 /-- The hypotheses of the compiler correctness proof: correct atomic handlers, and a register
 bound `B` dominating `1` and the cardinality. -/
 structure Env : Prop where
-  atomic : ∀ {β : Type} (fv : β → ℕ) (base : ℕ) (val : β → Fin a.1),
+  atomic : ∀ {β : Type} (fv : β → ℕ) (base : ℕ) (val : β → Fin a.card),
     (ModelChecker.atomicCompiler v fv base).Correct (encStructure a) fv base val
   one_le : 1 ≤ B
-  card_le : a.1 ≤ B
+  card_le : a.card ≤ B
 
 variable (v a P B) in
 /-- The compiled code of `φ` is correct: run with the free variables in their registers and
 enough scratch registers, it exits to `T` exactly when `φ` holds and to `F` otherwise, keeping
 the registers below `base` and every register at most `B`. -/
 @[expose] def Correct {Γ : List ℕ} {α : Type} (φ : Formula (language L) TC.shape Γ α) : Prop :=
-  Γ = [] → a.1 ^ TC.width φ ≤ B →
-  ∀ (fv : α → ℕ) (base : ℕ) (val : α → Fin a.1) (ρ : RelEnv Γ (Fin a.1)) (b T F : ℕ)
+  Γ = [] → a.card ^ TC.width φ ≤ B →
+  ∀ (fv : α → ℕ) (base : ℕ) (val : α → Fin a.card) (ρ : RelEnv Γ (Fin a.card)) (b T F : ℕ)
     (regs : List ℕ),
     P.CodeAt b (compile v fv base φ b T F) → 0 < base → (∀ x, fv x < base) →
-    base + scratch φ ≤ regs.length → regs.getD 0 0 = a.1 →
+    base + scratch φ ≤ regs.length → regs.getD 0 0 = a.card →
     (∀ x, regs.getD (fv x) 0 = val x) → (∀ r ∈ regs, r ≤ B) →
     ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.Realize DTC.interpretation ρ val) ∧
       P.Reaches (encStructure a) (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
@@ -163,9 +163,9 @@ theorem correct_neg {Γ : List ℕ} {α : Type} {φ : Formula (language L) TC.sh
 theorem correct_conj {Γ : List ℕ} {α : Type} {φ ψ : Formula (language L) TC.shape Γ α}
     (ihφ : Correct v a P B φ) (ihψ : Correct v a P B ψ) : Correct v a P B (φ.conj ψ) := by
   intro hΓ hW fv base val ρ b T F regs hP hbase hfv hd h0 hv hregs
-  have hn : 0 < a.1 := by have := (Fact.out : 2 ≤ a.1); omega
-  have hWφ : a.1 ^ TC.width φ ≤ B := (Nat.pow_le_pow_right hn (le_max_left _ _)).trans hW
-  have hWψ : a.1 ^ TC.width ψ ≤ B := (Nat.pow_le_pow_right hn (le_max_right _ _)).trans hW
+  have hn : 0 < a.card := by have := (Fact.out : 2 ≤ a.card); omega
+  have hWφ : a.card ^ TC.width φ ≤ B := (Nat.pow_le_pow_right hn (le_max_left _ _)).trans hW
+  have hWψ : a.card ^ TC.width ψ ≤ B := (Nat.pow_le_pow_right hn (le_max_right _ _)).trans hW
   have hdφ : base + scratch φ ≤ regs.length := (Nat.add_le_add_left (le_max_left _ _) _).trans hd
   have hdψ : base + scratch ψ ≤ regs.length :=
     (Nat.add_le_add_left (le_max_right _ _) _).trans hd
@@ -197,9 +197,9 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
     simpa only [compile, codeAt_append, codeAt_cons, List.length_append, List.length_cons,
       List.length_nil, length_compile, Nat.zero_add, ← Nat.add_assoc] using hP
   -- the loop over values of the quantified variable, with `m` values checked
-  have key : ∀ e m (regs₁ : List ℕ), a.1 - m = e → m ≤ a.1 → Kept B base regs regs₁ →
+  have key : ∀ e m (regs₁ : List ℕ), a.card - m = e → m ≤ a.card → Kept B base regs regs₁ →
       regs₁.getD base 0 = m →
-      (∀ x : Fin a.1, (x : ℕ) < m → ¬ φ.Realize DTC.interpretation ρ (Option.elim · x val)) →
+      (∀ x : Fin a.card, (x : ℕ) < m → ¬ φ.Realize DTC.interpretation ρ (Option.elim · x val)) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.ex.Realize DTC.interpretation ρ val) ∧
         P.Reaches (encStructure a) (P.Running B) ⟨b + 1, regs₁⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B base regs regs' := by
@@ -214,7 +214,7 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
       cp_step [hx, (hk.getD_eq 0 hbase).trans h0]
     | succ e ih' =>
       intro m regs₁ he hm hk hx hall
-      have hmn : m < a.1 := by omega
+      have hmn : m < a.card := by omega
       have hr₁ : P.Reaches (encStructure a) (P.Running B) ⟨b + 1, regs₁⟩ ⟨b + 2, regs₁⟩ := by
         have := hk.bounded
         cp_step [hx, (hk.getD_eq 0 hbase).trans h0]
@@ -255,13 +255,13 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
     (ih : Correct v a P B (body ⟨0, Nat.one_pos⟩)) :
     Correct v a P B (Formula.op k body args) := by
   intro hΓ hW fv base val ρ b T F regs hP hbase hfv hd h0 hv hregs
-  have hn : 0 < a.1 := by have := (Fact.out : 2 ≤ a.1); omega
-  have hNB : a.1 ^ k ≤ B := (Nat.pow_le_pow_right hn (le_max_left _ _)).trans hW
-  have hWb : a.1 ^ TC.width (body ⟨0, Nat.one_pos⟩) ≤ B :=
+  have hn : 0 < a.card := by have := (Fact.out : 2 ≤ a.card); omega
+  have hNB : a.card ^ k ≤ B := (Nat.pow_le_pow_right hn (le_max_left _ _)).trans hW
+  have hWb : a.card ^ TC.width (body ⟨0, Nat.one_pos⟩) ≤ B :=
     (Nat.pow_le_pow_right hn (le_max_right _ _)).trans hW
   simp only [scratch] at hd
   -- the edge relation and endpoint evaluation
-  let E : (Fin k → Fin a.1) → (Fin k → Fin a.1) → Prop := fun us ys =>
+  let E : (Fin k → Fin a.card) → (Fin k → Fin a.card) → Prop := fun us ys =>
     (body ⟨0, Nat.one_pos⟩).Realize DTC.interpretation (ScopedEnv.empty.append ρ)
       (Sum.elim val (TC.pair us ys))
   have hterm : ∀ (t : (language L).Term α) (regs' : List ℕ),
@@ -276,7 +276,7 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
     (b + 2 * k + 9 + len (body ⟨0, Nat.one_pos⟩))
   have hcl : code.length = len (body ⟨0, Nat.one_pos⟩) := length_compile ..
   obtain ⟨-, -, -, -, -, -, -, -, hbodyP, -⟩ := dtcCode_parts hP
-  have hbody : ∀ regs₁ (us ys : Fin k → Fin a.1), Kept B base regs regs₁ →
+  have hbody : ∀ regs₁ (us ys : Fin k → Fin a.card), Kept B base regs regs₁ →
       (∀ i : Fin k, regs₁.getD (base + i) 0 = us i) →
       (∀ i : Fin k, regs₁.getD (base + k + i) 0 = ys i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ E us ys) ∧

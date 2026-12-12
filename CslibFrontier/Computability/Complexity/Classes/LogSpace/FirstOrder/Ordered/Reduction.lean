@@ -80,7 +80,7 @@ def formulaCompiler : FormulaCompiler v (language L) where
     inferInstance
   atomic := atomicCompiler v
   atomic_correct {a} ha hn _ fv base val :=
-    letI : Fact (2 ≤ a.1) := ⟨hn⟩
+    letI : Fact (2 ≤ a.card) := ⟨hn⟩
     atomicCompiler_correct ha fv base val
 
 end ModelChecker
@@ -96,28 +96,28 @@ theorem encodedMap_eq_encodedMapWith :
     I.encodedMap v v' =
       I.toFOInterpretation.encodedMapWith (ModelChecker.formulaCompiler v) v' Fin.revPerm := by
   funext a
-  by_cases h : v.WellFormed a ∧ 2 ≤ a.1
+  by_cases h : v.WellFormed a ∧ 2 ≤ a.card
   · obtain ⟨ha, hn⟩ := h
     rw [I.encodedMap_of_admissible v v' ha hn,
       I.toFOInterpretation.encodedMapWith_of_admissible _ v' _ ha hn]
     let M := decoded v a hn
     let J := I.toFOInterpretation
     let _ := (ModelChecker.formulaCompiler v).expand hn (v.decode a)
-    let g : Fin (modelCard J Fin.revPerm a.1) → Fin k → Fin M.size :=
-      fun i => ((rankEquiv J Fin.revPerm a.1).symm i).val
-    have hrank (i) : J.domainRank Fin.revPerm a.1 (lexRank (g i)) = i := by
-      have hi := congrArg Fin.val ((rankEquiv J Fin.revPerm a.1).apply_symm_apply i)
+    let g : Fin (modelCard J Fin.revPerm a.card) → Fin k → Fin M.size :=
+      fun i => ((rankEquiv J Fin.revPerm a.card).symm i).val
+    have hrank (i) : J.domainRank Fin.revPerm a.card (lexRank (g i)) = i := by
+      have hi := congrArg Fin.val ((rankEquiv J Fin.revPerm a.card).apply_symm_apply i)
       rw [rankEquiv_apply_val] at hi
       exact hi
     obtain ⟨hc, hu⟩ := I.unrank_eq_of_strictMono (M := M) g
-      (fun i => ((rankEquiv J Fin.revPerm a.1).symm i).property)
-      (fun x hx => ⟨rankEquiv J Fin.revPerm a.1 (Interpretation.Model.mk x hx), by
+      (fun i => ((rankEquiv J Fin.revPerm a.card).symm i).property)
+      (fun x hx => ⟨rankEquiv J Fin.revPerm a.card (Interpretation.Model.mk x hx), by
         simp only [g, Equiv.symm_apply_apply]
         rfl⟩)
       (fun i j hij => by
         change lexRank (g i) < lexRank (g j)
         by_contra hle
-        have hmono := domainRank_mono (I := J) (e := Fin.revPerm) (n := a.1) (not_lt.mp hle)
+        have hmono := domainRank_mono (I := J) (e := Fin.revPerm) (n := a.card) (not_lt.mp hle)
         rw [hrank, hrank] at hmono
         have := Fin.lt_def.mp hij
         omega)
@@ -218,15 +218,15 @@ and only if the source belongs to the pulled-back ordered query language. -/
 theorem mem_queryLanguage_encodedMap_iff (hk : 0 < k) (φ : (language L').Sentence)
     {a : EncodedStructure} :
     I.encodedMap v v' a ∈ queryLanguage v' φ ↔ a ∈ queryLanguage v (I.onSentence φ) := by
-  by_cases h : v.WellFormed a ∧ 2 ≤ a.1
+  by_cases h : v.WellFormed a ∧ 2 ≤ a.card
   · obtain ⟨ha, hn⟩ := h
-    let : Fact (2 ≤ a.1) := ⟨hn⟩
-    let : Fact (2 ≤ (I.encodedMap v v' a).1) := ⟨I.two_le_card_encodedMap v v' hk ha hn⟩
+    let : Fact (2 ≤ a.card) := ⟨hn⟩
+    let : Fact (2 ≤ (I.encodedMap v v' a).card) := ⟨I.two_le_card_encodedMap v v' hk ha hn⟩
     rw [mem_queryLanguage, mem_queryLanguage, I.wellFormed_encodedMap_iff]
     let _ := v.decode a
-    let _ := I.modelStructure hk (n := a.1)
-    let _ := I.inputStructure (n := a.1)
-    let _ : Fact (2 ≤ a.1 ^ k) := ⟨two_le_pow (n := a.1) hk⟩
+    let _ := I.modelStructure hk (n := a.card)
+    let _ := I.inputStructure (n := a.card)
+    let _ : Fact (2 ≤ a.card ^ k) := ⟨two_le_pow (n := a.card) hk⟩
     let _ := v'.decode (I.encodedMap v v' a)
     rw [I.realize_onSentence hk φ, ← StrongHomClass.realize_sentence (I.modelEquiv hk) φ,
       StrongHomClass.realize_sentence (I.encodedModelEquiv v v' hk ha) φ]

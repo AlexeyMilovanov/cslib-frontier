@@ -21,7 +21,7 @@ cardinality. The transducer checks the input shape, counts domain tuples to emit
 cardinality, and emits each relation table by repeatedly reconstructing the tuples of the
 requested ranks. Neither the output structure nor its tables are stored.
 
-Inputs `(n, tables)` with invalid table shapes map to a fixed malformed target instance.
+Inputs `⟨n, tables⟩` with invalid table shapes map to a fixed malformed target instance.
 Raw bit strings outside the image of `encStructure` are outside the encoded-input contract.
 Empty structures, empty domains,
 nullary relations, and zero-dimensional interpretations are included. Isomorphism closure of
@@ -120,7 +120,7 @@ theorem Reduces.logSpaceReducible (h : Reduces K K') (hK' : IsoClosed K') :
   let e := Fintype.equivFin ι
   refine ⟨I.encodedMap v v' e, I.computableInLogSpace_encodedMap v v' e, fun a => ?_⟩
   rw [I.mem_queryLanguage_encodedMap_iff v v' e hK', Vocabulary.mem_queryLanguage]
-  have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
+  have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.card))
   exact and_congr_right fun _ => hI (v.decoded a)
 
 /-- Query languages in `L` are closed under order-free first-order interpretation reductions

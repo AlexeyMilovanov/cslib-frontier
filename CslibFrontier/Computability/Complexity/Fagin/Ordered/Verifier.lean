@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered
 public import CslibFrontier.Computability.Complexity.Fagin.Witness
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Ordered existential second-order queries are in NP
@@ -100,15 +99,15 @@ in the certificate expansion. The shape check also rejects malformed original in
 theorem mem_queryLanguage_witnessInput (a : EncodedStructure) (w : List Bool) :
     ℓ.witnessInput e (a, w) ∈
         FO.Ordered.queryLanguage (v.sum (varLanguage.vocabulary Φ.arity e)) Φ.orderedMatrix ↔
-      v.WellFormed a ∧ ∃ hn : 2 ≤ a.1,
-        letI : Fact (2 ≤ a.1) := ⟨hn⟩
+      v.WellFormed a ∧ ∃ hn : 2 ≤ a.card,
+        letI : Fact (2 ≤ a.card) := ⟨hn⟩
         letI := v.decode a
-        letI := varLanguage.structure (ℓ.certRel a.1 (encStructure a).length w)
-        Fin a.1 ⊨ Φ.matrix := by
+        letI := varLanguage.structure (ℓ.certRel a.card (encStructure a).length w)
+        Fin a.card ⊨ Φ.matrix := by
   simp only [FO.Ordered.queryLanguage, Set.mem_ofPred_eq,
     wellFormed_witnessInput_iff, witnessInput_card]
   refine and_congr_right fun ha => exists_congr fun hn => ?_
-  let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+  let _ : Fact (2 ≤ a.card) := ⟨hn⟩
   let _ := v.decode a
   exact decode_witnessInput ℓ e v a w ha ▸ Φ.realize_orderedMatrix _
 
@@ -123,10 +122,10 @@ theorem exists_witnessInput_mem_queryLanguage_iff (a : EncodedStructure) :
   constructor
   · rintro ⟨w, _, hw⟩
     obtain ⟨ha, hn, hmatrix⟩ := (ℓ.mem_queryLanguage_witnessInput e v a w).1 hw
-    exact ⟨ha, hn, ℓ.certRel a.1 (encStructure a).length w, hmatrix⟩
+    exact ⟨ha, hn, ℓ.certRel a.card (encStructure a).length w, hmatrix⟩
   · rintro ⟨ha, hn, R, hR⟩
     have hN : 0 < (encStructure a).length := by
-      enc_len [encStructure]
+      simp only [encStructure_apply, encStructureFields, length_encProd]; omega
     obtain ⟨w, hw, hrel⟩ := ℓ.exists_certificate (card_le_length_encStructure a) hN R
     exact ⟨w, hw, (ℓ.mem_queryLanguage_witnessInput e v a w).2 ⟨ha, hn, hrel ▸ hR⟩⟩
 

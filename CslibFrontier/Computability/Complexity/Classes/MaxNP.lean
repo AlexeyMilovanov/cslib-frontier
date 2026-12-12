@@ -49,7 +49,7 @@ for the problem being described; compiling a formula into such a certificate is 
 Only definitions and their basic closure properties are provided; approximability and
 completeness results for these classes are not proved here.
 
-* `Cslib.Complexity.MaxNPFormula.score_le_pow`: the score is at most `a.1 ^ φ.counted`.
+* `Cslib.Complexity.MaxNPFormula.score_le_pow`: the score is at most `a.card ^ φ.counted`.
 * `Cslib.Complexity.MaxSNP0.maxNP`, `Cslib.Complexity.MaxSNP0.maxSNP`: the generating class is
   contained in MAX NP and in MAX SNP.
 * `Cslib.Complexity.MaxSNP.of_lReduction`: MAX SNP is closed under L-reduction to its members.
@@ -99,21 +99,21 @@ abbrev solutionVocabulary (φ : MaxNPFormula L) : Vocabulary (ESO.varLanguage φ
 noncomputable def score (φ : MaxNPFormula L) (v : Vocabulary L) (a : EncodedStructure)
     (tables : List (List Bool)) : ℕ :=
   letI := v.decode a
-  letI := φ.solutionVocabulary.decode (a.1, tables)
-  Nat.card {x : Fin φ.counted → Fin a.1 //
-    ∃ y : Fin φ.witnesses → Fin a.1, φ.matrix.Realize (Sum.elim x y)}
+  letI := φ.solutionVocabulary.decode ⟨a.card, tables⟩
+  Nat.card {x : Fin φ.counted → Fin a.card //
+    ∃ y : Fin φ.witnesses → Fin a.card, φ.matrix.Realize (Sum.elim x y)}
 
 /-- The score never exceeds the total number of counted tuples on the domain. -/
 theorem score_le_pow (φ : MaxNPFormula L) (v : Vocabulary L) (a : EncodedStructure)
-    (tables : List (List Bool)) : φ.score v a tables ≤ a.1 ^ φ.counted := by
-  have hcard : Nat.card (Fin φ.counted → Fin a.1) = a.1 ^ φ.counted := by simp
+    (tables : List (List Bool)) : φ.score v a tables ≤ a.card ^ φ.counted := by
+  have hcard : Nat.card (Fin φ.counted → Fin a.card) = a.card ^ φ.counted := by simp
   rw [score, ← hcard]
   exact Nat.card_le_card_of_injective Subtype.val Subtype.val_injective
 
 /-- The formula describes the feasible solution tables and their objective values. -/
 def Describes (φ : MaxNPFormula L) {v : Vocabulary L} (A : OptimizationProblem v) : Prop :=
   A.goal = .maximize ∧
-    (∀ a tables, A.Feasible a tables ↔ φ.solutionVocabulary.WellFormed (a.val.1, tables)) ∧
+    (∀ a tables, A.Feasible a tables ↔ φ.solutionVocabulary.WellFormed ⟨a.val.card, tables⟩) ∧
     ∀ a tables, A.Feasible a tables → A.value (a, tables) = φ.score v a.val tables
 
 end MaxNPFormula

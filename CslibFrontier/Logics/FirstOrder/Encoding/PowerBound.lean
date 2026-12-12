@@ -26,7 +26,7 @@ running time and its configurations.
 * `Cslib.Logic.Vocabulary.length_encStructure_le_pow`: the encoding of a well-formed input of
   cardinality `n ≥ 1` has length at most `(v.count + 1) * (2 * n ^ v.maxArity + 1)`.
 * `Cslib.Logic.Vocabulary.exists_pow_bound`: for a polynomially bounded `g`, a tuple width
-  `k ≥ 1` bounding all arities of `v` with `g (encStructure a).length < a.1 ^ k` on every
+  `k ≥ 1` bounding all arities of `v` with `g (encStructure a).length < a.card ^ k` on every
   well-formed input of cardinality at least two.
 -/
 
@@ -38,16 +38,17 @@ open Turing.MultiTapeTM
 
 variable {L : FirstOrder.Language} (v : Vocabulary L)
 
-/-- For a well-formed input `a` with `1 ≤ a.1`, the `m`-th prefix of `encStructure a` has length at
-most `(m + 1) * (2 * a.1 ^ v.maxArity + 1)`. -/
+/-- For a well-formed input `a` with `1 ≤ a.card`, the `m`-th prefix of `encStructure a` has length
+at most `(m + 1) * (2 * a.card ^ v.maxArity + 1)`. -/
 private theorem length_encStructurePrefix_le_pow {a : EncodedStructure} (ha : v.WellFormed a)
-    (ha1 : 1 ≤ a.1) (m : ℕ) (hm : m ≤ v.count) :
-    (v.encStructurePrefix a m).length ≤ (m + 1) * (2 * a.1 ^ v.maxArity + 1) := by
+    (ha1 : 1 ≤ a.card) (m : ℕ) (hm : m ≤ v.count) :
+    (v.encStructurePrefix a m).length ≤ (m + 1) * (2 * a.card ^ v.maxArity + 1) := by
   induction m with
   | zero =>
     rw [v.encStructurePrefix_zero, Nat.zero_add, Nat.one_mul, length_delimit, encUnary_apply,
       List.length_replicate]
-    have : a.1 ≤ a.1 ^ v.maxArity := by simpa using Nat.pow_le_pow_right ha1 v.one_le_maxArity
+    have : a.card ≤ a.card ^ v.maxArity := by
+      simpa using Nat.pow_le_pow_right ha1 v.one_le_maxArity
     omega
   | succ m ih =>
     let idx : Fin v.count := ⟨m, by omega⟩
@@ -57,22 +58,24 @@ private theorem length_encStructurePrefix_le_pow {a : EncodedStructure} (ha : v.
     rw [List.length_append, length_delimit,
       Vocabulary.WellFormed.length_table v ha (v.symbol idx)] at hsucc
     change (v.encStructurePrefix a (m + 1)).length =
-      (v.encStructurePrefix a m).length + (2 * a.1 ^ v.arity idx + 1) at hsucc
+      (v.encStructurePrefix a m).length + (2 * a.card ^ v.arity idx + 1) at hsucc
     rw [hsucc, Nat.add_mul, Nat.one_mul]; omega
 
-/-- For a well-formed input `a` with `1 ≤ a.1`, `(encStructure a).length` is bounded by
-`(v.count + 1) * (2 * a.1 ^ v.maxArity + 1)`. -/
-theorem length_encStructure_le_pow {a : EncodedStructure} (ha : v.WellFormed a) (ha1 : 1 ≤ a.1) :
-    (encStructure a).length ≤ (v.count + 1) * (2 * a.1 ^ v.maxArity + 1) := by
+/-- For a well-formed input `a` with `1 ≤ a.card`, `(encStructure a).length` is bounded by
+`(v.count + 1) * (2 * a.card ^ v.maxArity + 1)`. -/
+theorem length_encStructure_le_pow {a : EncodedStructure} (ha : v.WellFormed a)
+    (ha1 : 1 ≤ a.card) :
+    (encStructure a).length ≤ (v.count + 1) * (2 * a.card ^ v.maxArity + 1) := by
   rw [← v.encStructurePrefix_count ha]
   exact v.length_encStructurePrefix_le_pow ha ha1 v.count le_rfl
 
 /-- A polynomial bound in the encoding length is below a single power of the cardinality: for a
 polynomially bounded `g` there is an exponent `k ≥ 1` bounding all relation arities of `v` such
-that `g (encStructure a).length < a.1 ^ k` for every well-formed input `a` with `a.1 ≥ 2`. -/
+that `g (encStructure a).length < a.card ^ k` for every well-formed input `a` with `a.card ≥ 2`. -/
 theorem exists_pow_bound (g : ℕ → ℕ) (hg : PolynomiallyBounded g) :
     ∃ k : ℕ, 1 ≤ k ∧ (∀ i : Fin v.count, v.arity i ≤ k) ∧
-      ∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.1 → g (encStructure a).length < a.1 ^ k := by
+      ∀ a : EncodedStructure, v.WellFormed a → 2 ≤ a.card →
+        g (encStructure a).length < a.card ^ k := by
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hg
   let F : ℕ → ℕ := fun n => c * ((v.count + 1) * (2 * n ^ v.maxArity + 1) + 1) ^ d
   have hF : PolynomiallyBounded F := by
@@ -82,15 +85,15 @@ theorem exists_pow_bound (g : ℕ → ℕ) (hg : PolynomiallyBounded g) :
   refine ⟨max v.maxArity (C + 2 * D), v.one_le_maxArity.trans (le_max_left _ _),
     fun i => (v.arity_le_maxArity i).trans (le_max_left _ _), fun a ha h2 => ?_⟩
   have hlen := v.length_encStructure_le_pow ha (by omega)
-  have hn : a.1 + 1 ≤ a.1 ^ 2 := by nlinarith
+  have hn : a.card + 1 ≤ a.card ^ 2 := by nlinarith
   calc g (encStructure a).length
       ≤ c * ((encStructure a).length + 1) ^ d := hcd _
-    _ ≤ F a.1 := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-    _ ≤ C * (a.1 + 1) ^ D := hCD a.1
-    _ < a.1 ^ C * a.1 ^ (2 * D) :=
+    _ ≤ F a.card := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
+    _ ≤ C * (a.card + 1) ^ D := hCD a.card
+    _ < a.card ^ C * a.card ^ (2 * D) :=
       Nat.mul_lt_mul_of_lt_of_le (C.lt_two_pow_self.trans_le (Nat.pow_le_pow_left h2 C))
         (by rw [pow_mul]; exact Nat.pow_le_pow_left hn D) (Nat.pos_of_ne_zero (by positivity))
-    _ = a.1 ^ (C + 2 * D) := (pow_add _ _ _).symm
-    _ ≤ a.1 ^ max v.maxArity (C + 2 * D) := Nat.pow_le_pow_right (by omega) (le_max_right _ _)
+    _ = a.card ^ (C + 2 * D) := (pow_add _ _ _).symm
+    _ ≤ a.card ^ max v.maxArity (C + 2 * D) := Nat.pow_le_pow_right (by omega) (le_max_right _ _)
 
 end Cslib.Logic.Vocabulary

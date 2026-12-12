@@ -102,17 +102,18 @@ def powerInTable (i : Fin v.count) : v.powerLanguage.Relations 1 := .inr (.inl i
 def powerTableBit (i : Fin v.count) : v.powerLanguage.Relations 1 := .inr (.inr i)
 
 /-- The canonical `v.powerLanguage`-structure on `Fin B` induced by an `EncodedStructure` `a`:
-`powerLt` is `<` on `Fin B`, `powerIsElem` is `< a.1`, `powerInTable i` is `< a.1 ^ v.arity i`,
-and `powerTableBit i` holds of `m` when `m < a.1 ^ v.arity i` and bit `m` of the `i`-th table of
+`powerLt` is `<` on `Fin B`, `powerIsElem` is `< a.card`, `powerInTable i` is
+`< a.card ^ v.arity i`,
+and `powerTableBit i` holds of `m` when `m < a.card ^ v.arity i` and bit `m` of the `i`-th table of
 `a` is `true`. -/
 @[instance_reducible]
 def powerStructure (a : EncodedStructure) (B : ℕ) : v.powerLanguage.Structure (Fin B) where
   funMap f := isEmptyElim f
   RelMap {m} r x := match m, r with
-    | 1, .inl () => (x 0 : ℕ) < a.1
-    | 1, .inr (.inl i) => (x 0 : ℕ) < a.1 ^ v.arity i
+    | 1, .inl () => (x 0 : ℕ) < a.card
+    | 1, .inr (.inl i) => (x 0 : ℕ) < a.card ^ v.arity i
     | 1, .inr (.inr i) =>
-      (x 0 : ℕ) < a.1 ^ v.arity i ∧ (v.table a (v.symbol i)).getD (x 0 : ℕ) false = true
+      (x 0 : ℕ) < a.card ^ v.arity i ∧ (v.table a (v.symbol i)).getD (x 0 : ℕ) false = true
     | 2, () => x 0 < x 1
 
 private theorem relMap_powerLt (a : EncodedStructure) (B : ℕ) (x : Fin 2 → Fin B) :
@@ -120,18 +121,18 @@ private theorem relMap_powerLt (a : EncodedStructure) (B : ℕ) (x : Fin 2 → F
   Iff.rfl
 
 private theorem relMap_powerIsElem (a : EncodedStructure) (B : ℕ) (x : Fin 1 → Fin B) :
-    (v.powerStructure a B).RelMap v.powerIsElem x ↔ (x 0 : ℕ) < a.1 :=
+    (v.powerStructure a B).RelMap v.powerIsElem x ↔ (x 0 : ℕ) < a.card :=
   Iff.rfl
 
 theorem relMap_powerInTable (a : EncodedStructure) (B : ℕ) (i : Fin v.count)
     (x : Fin 1 → Fin B) :
-    (v.powerStructure a B).RelMap (v.powerInTable i) x ↔ (x 0 : ℕ) < a.1 ^ v.arity i :=
+    (v.powerStructure a B).RelMap (v.powerInTable i) x ↔ (x 0 : ℕ) < a.card ^ v.arity i :=
   Iff.rfl
 
 private theorem relMap_powerTableBit (a : EncodedStructure) (B : ℕ) (i : Fin v.count)
     (x : Fin 1 → Fin B) :
     (v.powerStructure a B).RelMap (v.powerTableBit i) x ↔
-      (x 0 : ℕ) < a.1 ^ v.arity i ∧ (v.table a (v.symbol i)).getD (x 0 : ℕ) false = true :=
+      (x 0 : ℕ) < a.card ^ v.arity i ∧ (v.table a (v.symbol i)).getD (x 0 : ℕ) false = true :=
   Iff.rfl
 
 /-! ### The first-order interpretation of `v.powerLanguage` on `k`-tuples -/

@@ -136,7 +136,7 @@ private def vocabulary : Vocabulary L where
       left_inv := by intro i; fin_cases i <;> rfl
       right_inv := by rintro ⟨_, r⟩; cases r <;> rfl }
 
-private def input : EncodedStructure := (2, [ [true], [false, true] ])
+private def input : EncodedStructure := ⟨2, [ [true], [false, true] ]⟩
 
 private theorem wellFormed : vocabulary.WellFormed input := by decide +kernel
 

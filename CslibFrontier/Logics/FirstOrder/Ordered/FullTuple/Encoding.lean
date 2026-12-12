@@ -95,28 +95,28 @@ variable {L L' : Language} [L.IsRelational] [L'.IsRelational] {k : ℕ}
 /-- Encode the interpreted input relations on the canonical rank universe. Invalid shapes or
 sizes below two produce one empty table too many, outside every target query language. -/
 @[expose] noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
-  if h : v.WellFormed a ∧ 2 ≤ a.1 then
-    letI : Fact (2 ≤ a.1) := ⟨h.2⟩
+  if h : v.WellFormed a ∧ 2 ≤ a.card then
+    letI : Fact (2 ≤ a.card) := ⟨h.2⟩
     letI := v.decode a
-    letI := I.inputStructure (n := a.1)
-    v'.encode (Fin (a.1 ^ k)) (Equiv.refl _)
-  else (0, List.replicate (v'.count + 1) [])
+    letI := I.inputStructure (n := a.card)
+    v'.encode (Fin (a.card ^ k)) (Equiv.refl _)
+  else ⟨0, List.replicate (v'.count + 1) []⟩
 
 variable {a : EncodedStructure}
 
 /-- On a well-formed encoding of size at least two, `encodedMap` encodes `I.inputStructure` on
-`Fin (a.1 ^ k)`. -/
-theorem encodedMap_of_admissible (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
+`Fin (a.card ^ k)`. -/
+theorem encodedMap_of_admissible (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
     I.encodedMap v v' a =
-      (letI : Fact (2 ≤ a.1) := ⟨hn⟩;
+      (letI : Fact (2 ≤ a.card) := ⟨hn⟩;
        letI := v.decode a;
-       letI := I.inputStructure (n := a.1);
-       v'.encode (Fin (a.1 ^ k)) (Equiv.refl _)) :=
+       letI := I.inputStructure (n := a.card);
+       v'.encode (Fin (a.card ^ k)) (Equiv.refl _)) :=
   dite_eq_left ⟨ha, hn⟩
 
-/-- On an inadmissible encoding, `encodedMap` returns `(0, List.replicate (v'.count + 1) [])`. -/
-theorem encodedMap_of_not_admissible (ha : ¬(v.WellFormed a ∧ 2 ≤ a.1)) :
-    I.encodedMap v v' a = (0, List.replicate (v'.count + 1) []) :=
+/-- On an inadmissible encoding, `encodedMap` returns `⟨0, List.replicate (v'.count + 1) []⟩`. -/
+theorem encodedMap_of_not_admissible (ha : ¬(v.WellFormed a ∧ 2 ≤ a.card)) :
+    I.encodedMap v v' a = ⟨0, List.replicate (v'.count + 1) []⟩ :=
   dite_eq_right ha
 
 /-- **The encoded maps agree**: the full-tuple encoded map is that of the embedded interpretation,
@@ -124,13 +124,13 @@ for every dimension and every input. -/
 theorem encodedMap_toDomainInterpretation {I : FullTupleInterpretation L L' k} (v : Vocabulary L)
     (v' : Vocabulary L') : I.toDomainInterpretation.encodedMap v v' = I.encodedMap v v' := by
   funext a
-  by_cases h : v.WellFormed a ∧ 2 ≤ a.1
+  by_cases h : v.WellFormed a ∧ 2 ≤ a.card
   · rw [DomainInterpretation.encodedMap_of_admissible _ v v' h.1 h.2,
       I.encodedMap_of_admissible v v' h.1 h.2]
-    let _ : Fact (2 ≤ a.1) := ⟨h.2⟩
+    let _ : Fact (2 ≤ a.card) := ⟨h.2⟩
     let _ := v.decode a
     let _ := I.toDomainInterpretation.inputStructure (decoded v a h.2)
-    let _ := I.inputStructure (n := a.1)
+    let _ := I.inputStructure (n := a.card)
     refine v'.encode_congr _ _ (card_toDomainInterpretation (decoded v a h.2)) fun R x => ?_
     change (I.rel R).Realize
       (fun p => I.toDomainInterpretation.unrank (decoded v a h.2) (x p.1) p.2) ↔ _
@@ -140,42 +140,42 @@ theorem encodedMap_toDomainInterpretation {I : FullTupleInterpretation L L' k} (
       I.encodedMap_of_not_admissible v v' h]
 
 /-- The canonical rank universe has exactly one element per source tuple. -/
-theorem card_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
-    (I.encodedMap v v' a).1 = a.1 ^ k := by
+theorem card_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
+    (I.encodedMap v v' a).card = a.card ^ k := by
   rw [I.encodedMap_of_admissible v v' ha hn]
   rfl
 
 /-- Shape validity of the result is exactly source admissibility. Positive dimension is only
 needed when asking for canonical target numerics, not for this shape statement. -/
 @[simp] theorem wellFormed_encodedMap_iff :
-    v'.WellFormed (I.encodedMap v v' a) ↔ v.WellFormed a ∧ 2 ≤ a.1 := by
+    v'.WellFormed (I.encodedMap v v' a) ↔ v.WellFormed a ∧ 2 ≤ a.card := by
   rw [← I.encodedMap_toDomainInterpretation, DomainInterpretation.wellFormed_encodedMap_iff]
 
 /-- A positive-dimensional admissible source produces an admissible target cardinality. -/
-theorem two_le_card_encodedMap (hk : 0 < k) (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
-    2 ≤ (I.encodedMap v v' a).1 := by
+theorem two_le_card_encodedMap (hk : 0 < k) (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
+    2 ≤ (I.encodedMap v v' a).card := by
   rw [I.card_encodedMap v v' ha hn]
   exact hn.trans (Nat.le_pow hk)
 
 /-- The bit at the existing table index of the target arguments is the defining formula on
 their inverse lexicographic ranks. Numeric predicates are not serialized as extra tables. -/
-theorem table_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) {r : ℕ}
-    (R : L'.Relations r) (x : Fin r → Fin (a.1 ^ k)) :
+theorem table_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.card) {r : ℕ}
+    (R : L'.Relations r) (x : Fin r → Fin (a.card ^ k)) :
     (v'.table (I.encodedMap v v' a) ⟨r, R⟩).getD (tupleIndex x) false = true ↔
-      letI : Fact (2 ≤ a.1) := ⟨hn⟩
+      letI : Fact (2 ≤ a.card) := ⟨hn⟩
       letI := v.decode a
       (I.rel R).Realize (fun p => lexEquiv.symm (x p.1) p.2) := by
   rw [I.encodedMap_of_admissible v v' ha hn]
-  let : Fact (2 ≤ a.1) := ⟨hn⟩
+  let : Fact (2 ≤ a.card) := ⟨hn⟩
   let := v.decode a
-  let := I.inputStructure (n := a.1)
+  let := I.inputStructure (n := a.card)
   rw [Vocabulary.table_encode, Vocabulary.getD_relTable_eq_true_iff]
   rfl
 
 /-- The output length includes its unary cardinality and every framed relation table. -/
-theorem length_encStructure_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
+theorem length_encStructure_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
     (encStructure (I.encodedMap v v' a)).length =
-      2 * a.1 ^ k + 1 + ∑ j : Fin v'.count, (2 * (a.1 ^ k) ^ v'.arity j + 1) := by
+      2 * a.card ^ k + 1 + ∑ j : Fin v'.count, (2 * (a.card ^ k) ^ v'.arity j + 1) := by
   rw [← I.encodedMap_toDomainInterpretation,
     DomainInterpretation.length_encStructure_encodedMap _ v v' ha hn, card_toDomainInterpretation]
   rfl
@@ -184,20 +184,20 @@ theorem length_encStructure_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
 structure. Its underlying numbering is the exact lexicographic rank, not an arbitrary input
 relation isomorphism. -/
 noncomputable def encodedModelEquiv (hk : 0 < k) (ha : v.WellFormed a)
-    [Fact (2 ≤ a.1)] :
+    [Fact (2 ≤ a.card)] :
     letI := v.decode a
-    letI := I.modelStructure hk (n := a.1)
+    letI := I.modelStructure hk (n := a.card)
     letI := v'.decode (I.encodedMap v v' a)
-    letI : Fact (2 ≤ (I.encodedMap v v' a).1) :=
+    letI : Fact (2 ≤ (I.encodedMap v v' a).card) :=
       ⟨I.two_le_card_encodedMap v v' hk ha Fact.out⟩
-    I.toInterpretation.Model (Fin a.1) ≃[language L'] Fin (I.encodedMap v v' a).1 :=
+    I.toInterpretation.Model (Fin a.card) ≃[language L'] Fin (I.encodedMap v v' a).card :=
   letI := v.decode a
-  letI := I.modelStructure hk (n := a.1)
+  letI := I.modelStructure hk (n := a.card)
   letI := v'.decode (I.encodedMap v v' a)
-  letI : Fact (2 ≤ (I.encodedMap v v' a).1) :=
+  letI : Fact (2 ≤ (I.encodedMap v v' a).card) :=
     ⟨I.two_le_card_encodedMap v v' hk ha Fact.out⟩
-  letI := I.inputStructure (n := a.1)
-  letI : Fact (2 ≤ a.1 ^ k) := ⟨two_le_pow (n := a.1) hk⟩
+  letI := I.inputStructure (n := a.card)
+  letI : Fact (2 ≤ a.card ^ k) := ⟨two_le_pow (n := a.card) hk⟩
   let hcard := I.card_encodedMap v v' ha Fact.out
   (finCongrEquiv hcard.symm fun {r} R x => by
     change (v'.table (I.encodedMap v v' a) ⟨r, R⟩).getD
@@ -206,11 +206,11 @@ noncomputable def encodedModelEquiv (hk : 0 < k) (ha : v.WellFormed a)
       simp only [tupleIndex_apply, Function.comp_apply, finCongr_apply, Fin.val_cast]
       rw [hcard]
     rw [hi, I.table_encodedMap v v' ha Fact.out]
-    rfl).comp (I.modelEquiv hk (n := a.1))
+    rfl).comp (I.modelEquiv hk (n := a.card))
 
 /-- Every element retains its exact natural-number rank in the decoded target. -/
 theorem encodedModelEquiv_apply_val (hk : 0 < k) (ha : v.WellFormed a)
-    [Fact (2 ≤ a.1)] (x : letI := v.decode a; I.toInterpretation.Model (Fin a.1)) :
+    [Fact (2 ≤ a.card)] (x : letI := v.decode a; I.toInterpretation.Model (Fin a.card)) :
     ((I.encodedModelEquiv v v' hk ha) x).val = lexRank x.val := by
   simp only [encodedModelEquiv, Language.Equiv.comp_apply, modelEquiv_apply]
   rfl

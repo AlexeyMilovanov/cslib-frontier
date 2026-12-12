@@ -57,12 +57,12 @@ variable {L : Language.{u, v}} [L.IsRelational]
   ModelChecker.termExpr fv 0 (t.relabel (Sum.inl : α → α ⊕ Fin 0))
 
 /-- A term compiled by `termE` computes its value, given correct atomic handlers. -/
-theorem eval_termE_of_atomic {v : Vocabulary L} {a : EncodedStructure} [L.Structure (Fin a.1)]
-    [Fact (2 ≤ a.1)] {w : List Bool} {α : Type} {fv : α → ℕ} {val : α → Fin a.1}
+theorem eval_termE_of_atomic {v : Vocabulary L} {a : EncodedStructure} [L.Structure (Fin a.card)]
+    [Fact (2 ≤ a.card)] {w : List Bool} {α : Type} {fv : α → ℕ} {val : α → Fin a.card}
     (hC : (ModelChecker.atomicCompiler v fv 0).Correct w fv 0 val) {regs : List ℕ}
-    (h0 : regs.getD 0 0 = a.1) (hv : ∀ x, regs.getD (fv x) 0 = val x)
-    (t : (language L).Term α) : (termE fv t).eval regs = ((t.realize val : Fin a.1) : ℕ) := by
-  have := hC.term regs (Fin.elim0 : Fin 0 → Fin a.1) h0 hv (fun i => i.elim0) (t.relabel Sum.inl)
+    (h0 : regs.getD 0 0 = a.card) (hv : ∀ x, regs.getD (fv x) 0 = val x)
+    (t : (language L).Term α) : (termE fv t).eval regs = ((t.realize val : Fin a.card) : ℕ) := by
+  have := hC.term regs (Fin.elim0 : Fin 0 → Fin a.card) h0 hv (fun i => i.elim0) (t.relabel Sum.inl)
   rwa [Term.realize_relabel] at this
 
 /-- The test of the closure loop: positive exactly when the current tuple differs from the

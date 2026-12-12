@@ -69,7 +69,7 @@ theorem encodedLanguage_mem_L {φ : Formula (language L) TC.shape [] Empty} {K :
   mem_L_of_decidingBlock v (k := TC.width φ) (s := scratch φ)
     (length_compile v (fun e : Empty => e.elim) 3 φ) (fun _ h => ⟨h.1, h.2.1⟩)
     fun a hwf hn _ b T F regs hP hlen h0 hB => by
-      let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+      let _ : Fact (2 ≤ a.card) := ⟨hn⟩
       let _ := v.decode a
       obtain ⟨hB1, hnB, hwidth, -, -⟩ := decider_bounds v a (TC.width φ)
       have hE : Env v a (((encStructure a).length + 1) ^ (v.maxArity + TC.width φ)) :=

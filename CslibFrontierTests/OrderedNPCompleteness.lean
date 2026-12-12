@@ -154,16 +154,16 @@ private def unsatUnitCNF : PL.CNF ℕ :=
 /-- Concrete `cnfToOrdered` layouts on `[]`, `[[]]`, sparse satisfiable CNF, unit contradiction,
 size-1 rejection, and bidirectional polytime round-trip. -/
 example :
-    cnfToOrdered ([] : PL.CNF ℕ) = (2, [ [true, false, false, true], [true, false, false, true] ]) ∧
+    cnfToOrdered ([] : PL.CNF ℕ) = ⟨2, [ [true, false, false, true], [true, false, false, true] ]⟩ ∧
     cnfToOrdered ([] : PL.CNF ℕ) ∈ Ordered.SAT.encodedLanguage FO.cnf.vocabulary ∧
     cnfToOrdered ([ [] ] : PL.CNF ℕ) =
-      (2, [ [false, false, false, true], [false, false, false, true] ]) ∧
+      ⟨2, [ [false, false, false, true], [false, false, false, true] ]⟩ ∧
     cnfToOrdered ([ [] ] : PL.CNF ℕ) ∉ Ordered.SAT.encodedLanguage FO.cnf.vocabulary ∧
     cnfToOrderedSize satSparseCNF = 4 ∧
     cnfToOrdered satSparseCNF ∈ Ordered.SAT.encodedLanguage FO.cnf.vocabulary ∧
     cnfToOrderedSize unsatUnitCNF = 3 ∧
     cnfToOrdered unsatUnitCNF ∉ Ordered.SAT.encodedLanguage FO.cnf.vocabulary ∧
-    ((1, [ [true], [true] ]) : EncodedStructure) ∉ Ordered.SAT.encodedLanguage FO.cnf.vocabulary ∧
+    (⟨1, [ [true], [true] ]⟩ : EncodedStructure) ∉ Ordered.SAT.encodedLanguage FO.cnf.vocabulary ∧
     (∃ (f : PL.CNF ℕ → EncodedStructure) (g : EncodedStructure → PL.CNF ℕ),
       ComputableInPolyTime f encCNF encStructure ∧
       ComputableInPolyTime g encStructure encCNF ∧

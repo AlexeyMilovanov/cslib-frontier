@@ -13,7 +13,7 @@ public import CslibFrontier.Logics.FirstOrder.Interpretation.Rank
 # Encoding order-free interpreted structures
 
 An interpretation maps a well-formed structure instance to its interpreted structure, numbered
-by increasing tuple-index rank. An instance `(n, tables)` with invalid table shapes maps to a
+by increasing tuple-index rank. An instance `⟨n, tables⟩` with invalid table shapes maps to a
 fixed malformed target instance, outside every target query language. This is a map between
 parsed instances; no claim about decoding arbitrary bit strings is made.
 
@@ -51,22 +51,22 @@ empty interpreted domains, nullary relations, and interpretations of dimension z
 noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
   if v.WellFormed a then
     letI := v.decode a
-    v'.encode (I.Model (Fin a.1)) (rankEquiv I e a.1)
-  else (0, List.replicate (v'.count + 1) [])
+    v'.encode (I.Model (Fin a.card)) (rankEquiv I e a.card)
+  else ⟨0, List.replicate (v'.count + 1) []⟩
 
 variable {a : EncodedStructure}
 
-/-- On a well-formed input `a`, `I.encodedMap v v' e a` encodes `I.Model (Fin a.1)` along
-`rankEquiv I e a.1`. -/
+/-- On a well-formed input `a`, `I.encodedMap v v' e a` encodes `I.Model (Fin a.card)` along
+`rankEquiv I e a.card`. -/
 theorem encodedMap_of_wellFormed (ha : v.WellFormed a) :
     I.encodedMap v v' e a = (letI := v.decode a;
-      v'.encode (I.Model (Fin a.1)) (rankEquiv I e a.1)) :=
+      v'.encode (I.Model (Fin a.card)) (rankEquiv I e a.card)) :=
   ite_eq_left ha
 
-/-- On a malformed input `a`, `I.encodedMap v v' e a` returns the fixed malformed pair
-`(0, List.replicate (v'.count + 1) [])`. -/
+/-- On a malformed input `a`, `I.encodedMap v v' e a` returns the fixed malformed input
+`⟨0, List.replicate (v'.count + 1) []⟩`. -/
 theorem encodedMap_of_not_wellFormed (ha : ¬ v.WellFormed a) :
-    I.encodedMap v v' e a = (0, List.replicate (v'.count + 1) []) :=
+    I.encodedMap v v' e a = ⟨0, List.replicate (v'.count + 1) []⟩ :=
   ite_eq_right ha
 
 /-- A malformed source input `a` maps to a malformed target output `I.encodedMap v v' e a`. -/
@@ -94,7 +94,7 @@ theorem mem_queryLanguage_encodedMap_iff {K' : Set (Bundled.{0} L'.Structure)}
     (hK' : IsoClosed K') :
     I.encodedMap v v' e a ∈ v'.queryLanguage K' ↔
       v.WellFormed a ∧ (letI := v.decode a;
-        Bundled.of (c := L'.Structure) (I.Model (Fin a.1)) ∈ K') := by
+        Bundled.of (c := L'.Structure) (I.Model (Fin a.card)) ∈ K') := by
   by_cases ha : v.WellFormed a
   · rw [I.encodedMap_of_wellFormed v v' e ha]
     let _ := v.decode a

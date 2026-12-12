@@ -394,7 +394,7 @@ order (`c + v * n`). -/
 /-- Explicit polynomial-time translation of a propositional CNF formula `φ : PL.CNF ℕ` into a
 canonically ordered `FO.cnf` structure encoding. -/
 @[expose] def cnfToOrdered (φ : PL.CNF ℕ) : EncodedStructure :=
-  (cnfToOrderedSize φ, [cnfToOrderedTable true φ, cnfToOrderedTable false φ])
+  ⟨cnfToOrderedSize φ, [cnfToOrderedTable true φ, cnfToOrderedTable false φ]⟩
 
 section CnfToOrderedProofs
 

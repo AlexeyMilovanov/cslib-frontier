@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Logics.SecondOrder.Monadic
 import CslibFrontier.Computability.Complexity.Problems.UCONN
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.CycleSwap
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Tactic.FirstOrder.Simp
 import CslibFrontier.Tactic.LogSpace
 
@@ -162,24 +162,24 @@ private theorem foDefinable_nonemptySimpleGraphs : FO.Definable NonemptySimpleGr
     · exact h2
 
 private theorem graphVocabulary_table_adj (a : EncodedStructure) :
-    graphVocabulary.table a ⟨2, Language.adj⟩ = a.2.headD [] := by
-  change a.2.getD 0 [] = a.2.headD []
-  cases a.2 <;> rfl
+    graphVocabulary.table a ⟨2, Language.adj⟩ = a.tables.headD [] := by
+  change a.tables.getD 0 [] = a.tables.headD []
+  cases a.tables <;> rfl
 
 private theorem tupleIndex_pair {n : ℕ} (u v : Fin n) : tupleIndex ![u, v] = v.val * n + u.val := by
   simp [tupleIndex_apply, Fin.sum_univ_two, Nat.add_comm]
 
 private def mkUGraphOfSimpleGraph (a : EncodedStructure)
     (hs : graphVocabulary.decoded a ⊨ Theory.simpleGraph) : UGraphInstance :=
-  let tab := a.2.headD []
-  let adj : Fin a.1 → Fin a.1 → Bool := fun u v => tab.getD (u.val * a.1 + v.val) false
-  letI : Language.graph.Structure (Fin a.1) := graphVocabulary.decode a
-  have : Fin a.1 ⊨ Theory.simpleGraph := hs
-  let Gs : SimpleGraph (Fin a.1) := Language.simpleGraphOfStructure (Fin a.1)
-  have hrel (u v : Fin a.1) : Gs.Adj u v ↔ adj v u = true := by
+  let tab := a.tables.headD []
+  let adj : Fin a.card → Fin a.card → Bool := fun u v => tab.getD (u.val * a.card + v.val) false
+  letI : Language.graph.Structure (Fin a.card) := graphVocabulary.decode a
+  have : Fin a.card ⊨ Theory.simpleGraph := hs
+  let Gs : SimpleGraph (Fin a.card) := Language.simpleGraphOfStructure (Fin a.card)
+  have hrel (u v : Fin a.card) : Gs.Adj u v ↔ adj v u = true := by
     change (graphVocabulary.decode a).RelMap Language.adj ![u, v] ↔ adj v u = true
     rw [Vocabulary.relMap_decode, graphVocabulary_table_adj, tupleIndex_pair]
-  have hsymm : ∀ u v : Fin a.1, adj u v = adj v u := fun u v => by
+  have hsymm : ∀ u v : Fin a.card, adj u v = adj v u := fun u v => by
     have h1 : adj u v = true ↔ adj v u = true := by
       rw [← hrel v u, ← hrel u v, Gs.adj_comm]
     cases hu : adj u v <;> cases hv : adj v u
@@ -187,45 +187,47 @@ private def mkUGraphOfSimpleGraph (a : EncodedStructure)
     · exact absurd (h1.mpr hv) (by simp [hu])
     · exact absurd (h1.mp hu) (by simp [hv])
     · rfl
-  have hloop : ∀ u : Fin a.1, adj u u = false := fun u =>
+  have hloop : ∀ u : Fin a.card, adj u u = false := fun u =>
     Bool.eq_false_iff.mpr fun huu => Gs.loopless.irrefl u ((hrel u u).mpr huu)
-  ⟨a.1, adj, hsymm, hloop⟩
+  ⟨a.card, adj, hsymm, hloop⟩
 
 private theorem encUGraph_mkUGraphOfSimpleGraph {a : EncodedStructure}
     (hwf : graphVocabulary.WellFormed a) (hs : graphVocabulary.decoded a ⊨ Theory.simpleGraph)
-    (hpos : 0 < a.1) :
+    (hpos : 0 < a.card) :
     encUGraph (mkUGraphOfSimpleGraph a hs) =
-      (List.replicate a.1 true ++ [false]) ++ a.2.headD [] := by
+      (List.replicate a.card true ++ [false]) ++ a.tables.headD [] := by
   simp only [mkUGraphOfSimpleGraph, encUGraph_apply, UGraphInstance.encode, DigraphInstance.encode,
     UGraphInstance.toDigraph]
-  have htab_len : (a.2.headD []).length = a.1 * a.1 := by
+  have htab_len : (a.tables.headD []).length = a.card * a.card := by
     have h0 := hwf.2 ⟨0, by simp [graphVocabulary]⟩
-    have hget : a.2.getD 0 [] = a.2.headD [] := by cases a.2 <;> rfl
+    have hget : a.tables.getD 0 [] = a.tables.headD [] := by cases a.tables <;> rfl
     rw [hget] at h0
-    change (a.2.headD []).length = a.1 ^ 2 at h0
+    change (a.tables.headD []).length = a.card ^ 2 at h0
     rwa [sq] at h0
   have hmat :
-      adjacencyMatrix (fun u v : Fin a.1 => (a.2.headD []).getD (u.val * a.1 + v.val) false) =
-        a.2.headD [] := by
+      adjacencyMatrix
+        (fun u v : Fin a.card => (a.tables.headD []).getD (u.val * a.card + v.val) false) =
+        a.tables.headD [] := by
     refine List.ext_getElem (by rw [length_adjacencyMatrix, htab_len]) fun idx hi1 hi2 => ?_
-    have hlt_sq : idx < a.1 * a.1 := by rwa [htab_len] at hi2
-    let u : Fin a.1 := ⟨idx / a.1, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-    let v : Fin a.1 := ⟨idx % a.1, Nat.mod_lt _ hpos⟩
-    have huv : u.val * a.1 + v.val = idx := by
+    have hlt_sq : idx < a.card * a.card := by rwa [htab_len] at hi2
+    let u : Fin a.card := ⟨idx / a.card, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
+    let v : Fin a.card := ⟨idx % a.card, Nat.mod_lt _ hpos⟩
+    have huv : u.val * a.card + v.val = idx := by
       dsimp only [u, v]
       rw [Nat.mul_comm]
-      exact Nat.div_add_mod idx a.1
+      exact Nat.div_add_mod idx a.card
     have h1 := getD_adjacencyMatrix
-      (fun u v : Fin a.1 => (a.2.headD []).getD (u.val * a.1 + v.val) false) u v
+      (fun u v : Fin a.card => (a.tables.headD []).getD (u.val * a.card + v.val) false) u v
     rwa [huv, List.getD_eq_getElem _ _ hi1, List.getD_eq_getElem _ _ hi2] at h1
   rw [hmat, List.append_assoc, List.singleton_append]
 
 private theorem decode_eq_mkUGraphOfSimpleGraph_structure {a : EncodedStructure}
     (hs : graphVocabulary.decoded a ⊨ Theory.simpleGraph) :
     graphVocabulary.decode a = (mkUGraphOfSimpleGraph a hs).graph.structure := by
-  let _ : Language.graph.Structure (Fin a.1) := graphVocabulary.decode a
-  have _ : Fin a.1 ⊨ Theory.simpleGraph := hs
-  have hstr : (Language.simpleGraphOfStructure (Fin a.1)).structure = graphVocabulary.decode a :=
+  let _ : Language.graph.Structure (Fin a.card) := graphVocabulary.decode a
+  have _ : Fin a.card ⊨ Theory.simpleGraph := hs
+  have hstr : (Language.simpleGraphOfStructure (Fin a.card)).structure =
+      graphVocabulary.decode a :=
     Language.structure_simpleGraphOfStructure
   rw [← hstr]
   congr 1
@@ -240,13 +242,13 @@ private theorem computableInLogSpace_toUGraph {dec : EncodedStructure → Bool}
     (hdec_log : ComputableInLogSpace dec encStructure encBool)
     {toUGraph : EncodedStructure → UGraphInstance}
     (henc : ∀ a, encUGraph (toUGraph a) =
-      if dec a then (List.replicate a.1 true ++ [false]) ++ a.2.headD []
+      if dec a then (List.replicate a.card true ++ [false]) ++ a.tables.headD []
       else encUGraph emptyTwoUGraph) :
     ComputableInLogSpace toUGraph encStructure encUGraph :=
   ComputableInLogSpace.congr
     (by logspace : ComputableInLogSpace
       (fun a : EncodedStructure =>
-        if dec a then (List.replicate a.1 true ++ [false]) ++ a.2.headD []
+        if dec a then (List.replicate a.card true ++ [false]) ++ a.tables.headD []
         else encUGraph emptyTwoUGraph) encStructure encBits) henc
 
 /-- **The query language of `ConnectedSimpleGraphs` is in deterministic logarithmic space `L`**
@@ -259,7 +261,7 @@ theorem queryLanguage_connectedSimpleGraphs_mem_L :
     foDefinable_nonemptySimpleGraphs.queryLanguage_mem_L graphVocabulary
   have hwf_of_dec {a : EncodedStructure} (hd : dec a = true) :
       graphVocabulary.WellFormed a ∧
-        (graphVocabulary.decoded a ⊨ Theory.simpleGraph) ∧ 0 < a.1 := by
+        (graphVocabulary.decoded a ⊨ Theory.simpleGraph) ∧ 0 < a.card := by
     obtain ⟨hwf, hs, ⟨v0⟩⟩ := (hdec_iff a).2 hd
     exact ⟨hwf, hs, Fin.pos v0⟩
   let toUGraph : EncodedStructure → UGraphInstance := fun a =>
@@ -286,7 +288,7 @@ theorem queryLanguage_connectedSimpleGraphs_mem_L :
         · rintro ⟨-, G', hEq, hconn⟩
           have hGG' : G.graph = G' := by
             ext u v
-            exact iff_of_eq (congrArg (fun (s : Language.graph.Structure (Fin a.1)) =>
+            exact iff_of_eq (congrArg (fun (s : Language.graph.Structure (Fin a.card)) =>
               s.RelMap Language.adj ![u, v]) (hG_str.symm.trans hEq))
           rwa [hGG']
         · exact fun hconn => ⟨hwf, G.graph, hG_str, hconn⟩
@@ -295,7 +297,7 @@ theorem queryLanguage_connectedSimpleGraphs_mem_L :
     · have hnot : a ∉ graphVocabulary.queryLanguage ConnectedSimpleGraphs := by
         rintro ⟨hwf, G, hEq, hconn⟩
         have hmod : graphVocabulary.decoded a ⊨ Theory.simpleGraph := by
-          change @Theory.Model Language.graph (Fin a.1)
+          change @Theory.Model Language.graph (Fin a.card)
             (graphVocabulary.decode a) Theory.simpleGraph
           rw [show graphVocabulary.decode a = G.structure from hEq]
           exact Language.simpleGraph_model G

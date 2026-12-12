@@ -53,16 +53,16 @@ variable {L L' : Language} [L.IsRelational] [L'.IsRelational]
 /-- Decode a source-only encoding as a canonically ordered structure, when it is well formed and
 has at least two elements. -/
 def decode? (v : Vocabulary L) (a : EncodedStructure) : Option (Structure L) :=
-  if h : v.WellFormed a ∧ 2 ≤ a.1 then some (decoded v a h.2) else none
+  if h : v.WellFormed a ∧ 2 ≤ a.card then some (decoded v a h.2) else none
 
 /-- A well-formed encoding of size at least two decodes to `some (decoded v a hn)`. -/
 theorem decode?_of_admissible (v : Vocabulary L) {a : EncodedStructure} (ha : v.WellFormed a)
-    (hn : 2 ≤ a.1) : decode? v a = some (decoded v a hn) :=
+    (hn : 2 ≤ a.card) : decode? v a = some (decoded v a hn) :=
   dite_eq_left ⟨ha, hn⟩
 
 /-- An encoding that is not well formed or has size below two decodes to `none`. -/
 theorem decode?_of_not_admissible (v : Vocabulary L) {a : EncodedStructure}
-    (ha : ¬(v.WellFormed a ∧ 2 ≤ a.1)) : decode? v a = none :=
+    (ha : ¬(v.WellFormed a ∧ 2 ≤ a.card)) : decode? v a = none :=
   dite_eq_right ha
 
 /-- Canonical encodings decode to their structures. -/
@@ -73,8 +73,8 @@ theorem decode?_of_not_admissible (v : Vocabulary L) {a : EncodedStructure}
 
 /-- `decode? v a = some M` iff `a` is well formed of size at least two and decodes to `M`. -/
 theorem decode?_eq_some_iff (v : Vocabulary L) {a : EncodedStructure} {M : Structure L} :
-    decode? v a = some M ↔ ∃ (_ : v.WellFormed a) (hn : 2 ≤ a.1), decoded v a hn = M := by
-  by_cases h : v.WellFormed a ∧ 2 ≤ a.1
+    decode? v a = some M ↔ ∃ (_ : v.WellFormed a) (hn : 2 ≤ a.card), decoded v a hn = M := by
+  by_cases h : v.WellFormed a ∧ 2 ≤ a.card
   · rw [decode?_of_admissible v h.1 h.2, Option.some_inj]
     exact ⟨fun hM => ⟨h.1, h.2, hM⟩, fun ⟨_, _, hM⟩ => hM⟩
   · rw [decode?_of_not_admissible v h]
@@ -98,38 +98,38 @@ variable {k : ℕ} (I : DomainInterpretation L L' k) (v : Vocabulary L) (v' : Vo
 /-- Encode the target input relations on the ranks of the domain tuples. Invalid shapes or sizes
 below two produce one empty table too many, outside every target query language. -/
 noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
-  if h : v.WellFormed a ∧ 2 ≤ a.1 then
+  if h : v.WellFormed a ∧ 2 ≤ a.card then
     letI := I.inputStructure (decoded v a h.2)
     v'.encode (Fin (I.card (decoded v a h.2))) (Equiv.refl _)
-  else (0, List.replicate (v'.count + 1) [])
+  else ⟨0, List.replicate (v'.count + 1) []⟩
 
 variable {a : EncodedStructure}
 
 /-- On a well-formed encoding of size at least two, `encodedMap` encodes the target input
 structure on the domain ranks. -/
-theorem encodedMap_of_admissible (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
+theorem encodedMap_of_admissible (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
     I.encodedMap v v' a =
       (letI := I.inputStructure (decoded v a hn)
        v'.encode (Fin (I.card (decoded v a hn))) (Equiv.refl _)) :=
   dite_eq_left ⟨ha, hn⟩
 
 /-- On an inadmissible encoding, `encodedMap` returns the fixed malformed encoding
-`(0, List.replicate (v'.count + 1) [])`. -/
-theorem encodedMap_of_not_admissible (ha : ¬(v.WellFormed a ∧ 2 ≤ a.1)) :
-    I.encodedMap v v' a = (0, List.replicate (v'.count + 1) []) :=
+`⟨0, List.replicate (v'.count + 1) []⟩`. -/
+theorem encodedMap_of_not_admissible (ha : ¬(v.WellFormed a ∧ 2 ≤ a.card)) :
+    I.encodedMap v v' a = ⟨0, List.replicate (v'.count + 1) []⟩ :=
   dite_eq_right ha
 
 /-- The encoded image has one element per domain tuple. -/
-theorem card_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
-    (I.encodedMap v v' a).1 = I.card (decoded v a hn) := by
+theorem card_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
+    (I.encodedMap v v' a).card = I.card (decoded v a hn) := by
   rw [I.encodedMap_of_admissible v v' ha hn]
   rfl
 
 /-- Shape validity of the result is exactly source admissibility, whatever the number of domain
 tuples. -/
 @[simp] theorem wellFormed_encodedMap_iff :
-    v'.WellFormed (I.encodedMap v v' a) ↔ v.WellFormed a ∧ 2 ≤ a.1 := by
-  by_cases h : v.WellFormed a ∧ 2 ≤ a.1
+    v'.WellFormed (I.encodedMap v v' a) ↔ v.WellFormed a ∧ 2 ≤ a.card := by
+  by_cases h : v.WellFormed a ∧ 2 ≤ a.card
   · rw [I.encodedMap_of_admissible v v' h.1 h.2]
     let := I.inputStructure (decoded v a h.2)
     exact iff_of_true (Vocabulary.wellFormed_encode _ _) h
@@ -141,7 +141,7 @@ tuples. -/
 
 /-- The bit at the table index of some target ranks is the defining formula on the domain tuples
 of these ranks. Numeric predicates are not serialized as extra tables. -/
-theorem table_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) {r : ℕ}
+theorem table_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.card) {r : ℕ}
     (R : L'.Relations r) (x : Fin r → Fin (I.card (decoded v a hn))) :
     (v'.table (I.encodedMap v v' a) ⟨r, R⟩).getD (tupleIndex x) false = true ↔
       (I.rel R).Realize (fun p => I.unrank (decoded v a hn) (x p.1) p.2) := by
@@ -151,7 +151,7 @@ theorem table_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) {r : ℕ}
   rfl
 
 /-- The output length includes its unary cardinality and every framed relation table. -/
-theorem length_encStructure_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
+theorem length_encStructure_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
     (encStructure (I.encodedMap v v' a)).length =
       2 * I.card (decoded v a hn) + 1 +
         ∑ j : Fin v'.count, (2 * I.card (decoded v a hn) ^ v'.arity j + 1) := by
@@ -160,7 +160,7 @@ theorem length_encStructure_encodedMap (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
     Vocabulary.arity, List.sum_ofFn]
 
 /-- For an admissible interpretation, the encoded image is the canonical encoding of the image. -/
-theorem encodedMap_eq_encode (hI : I.Admissible) (ha : v.WellFormed a) (hn : 2 ≤ a.1) :
+theorem encodedMap_eq_encode (hI : I.Admissible) (ha : v.WellFormed a) (hn : 2 ≤ a.card) :
     I.encodedMap v v' a = encode v' (I.map hI (decoded v a hn)) :=
   I.encodedMap_of_admissible v v' ha hn
 
@@ -168,7 +168,7 @@ theorem encodedMap_eq_encode (hI : I.Admissible) (ha : v.WellFormed a) (hn : 2 �
 undecodable targets. -/
 theorem decode?_encodedMap (hI : I.Admissible) (a : EncodedStructure) :
     decode? v' (I.encodedMap v v' a) = (decode? v a).map (I.map hI) := by
-  by_cases h : v.WellFormed a ∧ 2 ≤ a.1
+  by_cases h : v.WellFormed a ∧ 2 ≤ a.card
   · rw [I.encodedMap_eq_encode v v' hI h.1 h.2, decode?_encode, decode?_of_admissible v h.1 h.2,
       Option.map_some]
   · rw [decode?_of_not_admissible v h, Option.map_none, decode?_of_not_admissible v']

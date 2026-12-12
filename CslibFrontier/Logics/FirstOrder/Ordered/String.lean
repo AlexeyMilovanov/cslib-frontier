@@ -95,7 +95,7 @@ instance : Finite (Σ n, stringLanguage.Relations n) :=
       right_inv := fun ⟨_, .bit1⟩ => rfl }
 
 /-- View `w` directly as an `EncodedStructure`: universe `w.length` and single unary table `w`. -/
-@[expose] def encodeString (w : List Bool) : EncodedStructure := (w.length, [w])
+@[expose] def encodeString (w : List Bool) : EncodedStructure := ⟨w.length, [w]⟩
 
 /-- Direct encodings are well formed for `stringVocabulary`. -/
 theorem wellFormed_encodeString (w : List Bool) :
@@ -122,7 +122,7 @@ theorem wellFormed_encodeString (w : List Bool) :
   Iff.rfl
 
 /-- `S` in `decode (encodeString w)` reads the `(x 0)`-th bit, for any `w` including short ones. -/
-theorem relMap_decode_encodeString (w : List Bool) (x : Fin 1 → Fin (encodeString w).1) :
+theorem relMap_decode_encodeString (w : List Bool) (x : Fin 1 → Fin (encodeString w).card) :
     (stringVocabulary.decode (encodeString w)).RelMap stringBit1 x ↔
       w[(x 0).val]'(x 0).isLt = true := by
   change w.getD (tupleIndex x) false = true ↔ _
@@ -158,17 +158,17 @@ theorem getElem_toString_eq_true_iff {M : Structure stringLanguage} (i : Fin M.s
   exact relMap_stringBit1_ofString hw _
 
 theorem toString_decoded {a : EncodedStructure} (ha : stringVocabulary.WellFormed a)
-    (hn : 2 ≤ a.1) : toString (decoded stringVocabulary a hn) = a.2.headD [] := by
-  have ht : (a.2.getD 0 []).length = a.1 := (ha.2 ⟨0, by decide⟩).trans (pow_one a.1)
-  have hhd : a.2.headD [] = a.2.getD 0 [] := by
-    cases a.2 <;> rfl
+    (hn : 2 ≤ a.card) : toString (decoded stringVocabulary a hn) = a.tables.headD [] := by
+  have ht : (a.tables.getD 0 []).length = a.card := (ha.2 ⟨0, by decide⟩).trans (pow_one a.card)
+  have hhd : a.tables.headD [] = a.tables.getD 0 [] := by
+    cases a.tables <;> rfl
   rw [hhd]
   refine List.ext_getElem (by rw [length_toString, ht]; rfl) fun i hi hi' =>
     Bool.eq_iff_iff.mpr ?_
   simp only [toString, List.getElem_ofFn, decide_eq_true_eq]
-  have hia : i < a.1 := ht ▸ hi'
-  change (a.2.getD 0 []).getD (tupleIndex ![(⟨i, hia⟩ : Fin a.1)]) false = true ↔ _
-  have hti : tupleIndex ![(⟨i, hia⟩ : Fin a.1)] = i := by simp [tupleIndex_apply]
+  have hia : i < a.card := ht ▸ hi'
+  change (a.tables.getD 0 []).getD (tupleIndex ![(⟨i, hia⟩ : Fin a.card)]) false = true ↔ _
+  have hti : tupleIndex ![(⟨i, hia⟩ : Fin a.card)] = i := by simp [tupleIndex_apply]
   rw [hti, List.getD_eq_getElem _ _ hi']
 
 /-- View a language of bit strings as an ordered query over `stringLanguage` (ignoring `< 2`). -/
@@ -267,8 +267,9 @@ noncomputable def evalTotal (w : List Bool) : List Bool :=
 /-- `evalTotal w` is the head table of `encodedMap (encodeString w)`. -/
 theorem evalTotal_eq_headD (w : List Bool) :
     I.evalTotal w = (I.toDomainInterpretation.encodedMap stringVocabulary stringVocabulary
-      (encodeString w)).2.headD [] := by
-  have hhd (a : EncodedStructure) : a.2.headD [] = stringVocabulary.table a ⟨1, stringBit1⟩ := by
+      (encodeString w)).tables.headD [] := by
+  have hhd (a : EncodedStructure) :
+      a.tables.headD [] = stringVocabulary.table a ⟨1, stringBit1⟩ := by
     rcases a with ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
   rw [hhd]
   by_cases hw : 2 ≤ w.length

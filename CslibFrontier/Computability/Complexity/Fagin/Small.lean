@@ -89,11 +89,11 @@ def constTupleSentence (i : Fin v.count) : L.Sentence :=
 
 /-- The `EncodedStructure` of cardinality `0` whose nullary tables are given by `s`. -/
 def encodeOfZero (s : Fin v.count → Bool) : EncodedStructure :=
-  (0, List.ofFn fun i : Fin v.count => if (v.symbol i).1 = 0 then [s i] else [])
+  ⟨0, List.ofFn fun i : Fin v.count => if (v.symbol i).1 = 0 then [s i] else []⟩
 
 /-- The `EncodedStructure` of cardinality `1` whose singleton tables are given by `s`. -/
 def encodeOfOne (s : Fin v.count → Bool) : EncodedStructure :=
-  (1, List.ofFn fun i : Fin v.count => [s i])
+  ⟨1, List.ofFn fun i : Fin v.count => [s i]⟩
 
 open scoped Classical in
 private theorem relTable_eq_of_equiv_fin_zero {N : Type} [L.Structure N] (e : N ≃ Fin 0)
@@ -110,7 +110,8 @@ private theorem relTable_eq_of_equiv_fin_zero {N : Type} [L.Structure N] (e : N 
 open scoped Classical in
 private theorem encode_eq_encodeOfZero {N : Type} [L.Structure N] (e : N ≃ Fin 0) :
     v.encode N e = v.encodeOfZero (fun i => decide (N ⊨ v.nullarySymbolSentence i)) :=
-  Prod.ext rfl (congrArg List.ofFn (funext fun i => relTable_eq_of_equiv_fin_zero e (v.symbol i)))
+  EncodedStructure.ext rfl
+    (congrArg List.ofFn (funext fun i => relTable_eq_of_equiv_fin_zero e (v.symbol i)))
 
 open scoped Classical in
 private theorem relTable_eq_of_equiv_fin_one {N : Type} [L.Structure N] (e : N ≃ Fin 1)
@@ -133,7 +134,8 @@ private theorem relTable_eq_of_equiv_fin_one {N : Type} [L.Structure N] (e : N �
 open scoped Classical in
 private theorem encode_eq_encodeOfOne {N : Type} [L.Structure N] (e : N ≃ Fin 1) :
     v.encode N e = v.encodeOfOne (fun i => decide (N ⊨ v.constTupleSentence i)) :=
-  Prod.ext rfl (congrArg List.ofFn (funext fun i => relTable_eq_of_equiv_fin_one e (v.symbol i)))
+  EncodedStructure.ext rfl
+    (congrArg List.ofFn (funext fun i => relTable_eq_of_equiv_fin_one e (v.symbol i)))
 
 end Vocabulary
 

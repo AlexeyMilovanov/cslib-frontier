@@ -22,7 +22,7 @@ On the canonical power structure `(Fin B, v.powerStructure a B)` for a well-form
 the input tape word `u = delimit (encStructure a)` and its length `u.length` as unary predicates on
 `Fin B`.
 
-Because `encStructure a = delimit (encUnary a.1) ++ (a.2.flatMap delimit)` and
+Because `encStructure a = delimit (encUnary a.card) ++ (a.tables.flatMap delimit)` and
 `u = delimit (encStructure a)`, every stage of the binary encoding is an application of
 `Cslib.Encoding.delimit` at some starting offset `base`. We therefore axiomatize a single
 stride-2 framing step (`FO.frameChunkSentence`) in first-order logic using the linear order
@@ -332,7 +332,7 @@ noncomputable def layoutInRaw : v.layoutMatrixLanguage.Formula (Fin 1) :=
 
 /-- The first-order matrix of `v.layoutESOSentence`:
 1. `base_0` holds solely of `0`,
-2. chunk `0` frames `encUnary a.1` (`inDom = powerIsElem`, `inBit = ⊤`) from `base_0` to `base_1`
+2. chunk `0` frames `encUnary a.card` (`inDom = powerIsElem`, `inBit = ⊤`) from `base_0` to `base_1`
    into `rawBit`,
 3. for each `i : Fin v.count`, chunk `i + 1` frames table `i` (`inDom = powerInTable i`,
    `inBit = powerTableBit i`) from `base_{i + 1}` to `base_{i + 2}` into `rawBit`, and
@@ -360,7 +360,7 @@ noncomputable def layoutESOSentence : ESO.Sentence (v.powerLanguage.sum inputVar
 
 private theorem length_delimit_encUnary_lt {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
     (hB : (delimit (encStructure a)).length < B) :
-    0 + (delimit (encUnary a.1)).length < B := by
+    0 + (delimit (encUnary a.card)).length < B := by
   have h1 := v.length_encStructurePrefix_le a (Nat.zero_le v.count)
   have h2 := length_delimit (encStructure a)
   rw [v.encStructurePrefix_zero, v.encStructurePrefix_count ha] at h1
@@ -381,7 +381,7 @@ private theorem realize_layoutIsElem_iff (a : EncodedStructure) (B : ℕ)
     (letI := v.powerStructure a B;
       letI := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in;
       letI := ESO.varLanguage.structure (arity := layoutArity v.count) R;
-      (FO.rel₁ v.layoutIsElem (0 : Fin 1)).Realize ![j]) ↔ (j : ℕ) < (encUnary a.1).length := by
+      (FO.rel₁ v.layoutIsElem (0 : Fin 1)).Realize ![j]) ↔ (j : ℕ) < (encUnary a.card).length := by
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
@@ -390,12 +390,12 @@ private theorem realize_layoutIsElem_iff (a : EncodedStructure) (B : ℕ)
 private theorem realize_top_iff_getElem?_encUnary (a : EncodedStructure) (B : ℕ)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
     (R : ∀ i : LayoutVar v.count, Set (Fin (layoutArity v.count i) → Fin B))
-    (j : Fin B) (hj : (j : ℕ) < (encUnary a.1).length) :
+    (j : Fin B) (hj : (j : ℕ) < (encUnary a.card).length) :
     (letI := v.powerStructure a B;
       letI := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in;
       letI := ESO.varLanguage.structure (arity := layoutArity v.count) R;
       (⊤ : v.layoutMatrixLanguage.Formula (Fin 1)).Realize ![j]) ↔
-      (encUnary a.1)[(j : ℕ)]? = some true := by
+      (encUnary a.card)[(j : ℕ)]? = some true := by
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
@@ -430,7 +430,7 @@ private theorem realize_layoutTableBit_iff {a : EncodedStructure} (ha : v.WellFo
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
   rw [FO.realize_rel₁]
-  change ((j : ℕ) < a.1 ^ (v.symbol idx).1 ∧
+  change ((j : ℕ) < a.card ^ (v.symbol idx).1 ∧
     (v.table a (v.symbol idx)).getD (j : ℕ) false = true) ↔ _
   rw [← Vocabulary.WellFormed.length_table v ha (v.symbol idx), and_iff_right hj,
     List.getD_eq_getElem _ _ hj, List.getElem?_eq_getElem hj, Option.some.injEq]
@@ -529,10 +529,10 @@ private def canonicalLayoutR (a : EncodedStructure) (B : ℕ) :
   | .inl (.inr ()) => {x : Fin 1 → Fin B | (encStructure a)[(x 0 : ℕ)]? = some true}
   | .inr (.inl m) =>
     if h : (m : ℕ) = 0 then
-      {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ a.1 ∧ (x 1 : ℕ) = 2 * (x 0 : ℕ)}
+      {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ a.card ∧ (x 1 : ℕ) = 2 * (x 0 : ℕ)}
     else
       let idx : Fin v.count := ⟨(m : ℕ) - 1, by omega⟩
-      {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ a.1 ^ v.arity idx ∧
+      {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ a.card ^ v.arity idx ∧
         (x 1 : ℕ) = (v.encStructurePrefix a idx.val).length + 2 * (x 0 : ℕ)}
   | .inr (.inr ()) =>
     {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ (encStructure a).length ∧ (x 1 : ℕ) = 2 * (x 0 : ℕ)}
@@ -566,7 +566,7 @@ private theorem realize_layoutMatrix_complete {a : EncodedStructure} (ha : v.Wel
   · refine FO.realize_frameChunkSentence_of_canonical hlt (v.length_delimit_encUnary_lt ha hB)
       (v.realize_layoutIsElem_iff a B I_in R) (v.realize_top_iff_getElem?_encUnary a B I_in R)
       hbase0 (fun z => by rw [hbase_char]; simp [v.encStructurePrefix_zero])
-      (fun j p => by change ((j : ℕ) ≤ a.1 ∧ (p : ℕ) = 2 * (j : ℕ)) ↔ _; simp)
+      (fun j p => by change ((j : ℕ) ≤ a.card ∧ (p : ℕ) = 2 * (j : ℕ)) ↔ _; simp)
       (fun p _ hp => by
         rw [Nat.zero_add, ← v.encStructurePrefix_zero a] at hp
         simpa [v.encStructurePrefix_zero] using hraw_prefix 0 p hp)

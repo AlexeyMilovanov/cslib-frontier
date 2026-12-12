@@ -241,14 +241,14 @@ example :
       PFP.pfp nonMonoBody (fun _ => Ordered.one Language.empty)
     nonMonoAtOne.wellFormed LFP.policy = false ∧
       nonMonoAtOne.wellFormed PFP.policy = true ∧
-      PFP.ModelChecker.modelChecker emptyVocab (.ofFO ⊤) (1, []) = false ∧
-      PFP.ModelChecker.modelChecker emptyVocab (.ofFO ⊤) (2, [ [true] ]) = false ∧
-      PFP.ModelChecker.modelChecker emptyVocab oscFormula (2, []) = false ∧
+      PFP.ModelChecker.modelChecker emptyVocab (.ofFO ⊤) ⟨1, []⟩ = false ∧
+      PFP.ModelChecker.modelChecker emptyVocab (.ofFO ⊤) ⟨2, [ [true] ]⟩ = false ∧
+      PFP.ModelChecker.modelChecker emptyVocab oscFormula ⟨2, []⟩ = false ∧
       PFP.ModelChecker.modelChecker emptyVocab
-        (PFP.pfp nonMonoBody (fun _ => Ordered.zero Language.empty)) (2, []) = false ∧
-      PFP.ModelChecker.modelChecker emptyVocab nonMonoAtOne (2, []) = true ∧
-      (letI := emptyVocab.decode (2, [])
-       letI : Fact (2 ≤ (2, ([] : List (List Bool))).1) := ⟨le_rfl⟩
+        (PFP.pfp nonMonoBody (fun _ => Ordered.zero Language.empty)) ⟨2, []⟩ = false ∧
+      PFP.ModelChecker.modelChecker emptyVocab nonMonoAtOne ⟨2, []⟩ = true ∧
+      (letI := emptyVocab.decode ⟨2, []⟩
+       letI : Fact (2 ≤ (⟨2, []⟩ : EncodedStructure).card) := ⟨le_rfl⟩
        nonMonoAtOne.Realize (M := Fin 2) PFP.interpretation ScopedEnv.empty Empty.elim) ∧
       Ordered.Query.encodedLanguage
         ({M | nonMonoAtOne.Realize (M := M) PFP.interpretation ScopedEnv.empty Empty.elim} :
@@ -261,7 +261,7 @@ example :
       (K := {M | nonMonoAtOne.Realize (M := M) PFP.interpretation ScopedEnv.empty Empty.elim})
       ⟨nonMonoAtOne, fun _ => Iff.rfl⟩,
     PFP.ModelChecker.computableInPolySpace_modelChecker emptyVocab nonMonoAtOne⟩
-  have heval := PFP.ModelChecker.eval_eq_true_iff emptyVocab (a := (2, [])) le_rfl
+  have heval := PFP.ModelChecker.eval_eq_true_iff emptyVocab (a := ⟨2, []⟩) le_rfl
     nonMonoAtOne [] Empty.elim
   have hrels : @LFP.ModelChecker.relations [] 2 [] = ScopedEnv.empty := by ext k r; exact nomatch r
   have hempty : (fun x : Empty => (Empty.elim x : Fin 2).val) = Empty.elim := Subsingleton.elim _ _

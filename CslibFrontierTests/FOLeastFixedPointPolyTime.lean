@@ -16,16 +16,16 @@ private def vocabulary : Vocabulary Language.empty where
 
 private def truth : LFP.RawFormula L [] Empty := .ofFO ⊤
 
-example : LFP.ModelChecker.modelChecker vocabulary truth (2, []) = true := by decide
-example : LFP.ModelChecker.modelChecker vocabulary truth (0, []) = false := by decide
-example : LFP.ModelChecker.modelChecker vocabulary truth (1, []) = false := by decide
-example : LFP.ModelChecker.modelChecker vocabulary truth (2, [ [true] ]) = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary truth ⟨2, []⟩ = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary truth ⟨0, []⟩ = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary truth ⟨1, []⟩ = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary truth ⟨2, [ [true] ]⟩ = false := by decide
 
 -- Every relation is a fixed point of the identity operator; its least fixed point is empty.
 private def identity : LFP.RawFormula L [] Empty :=
   LFP.lfp (.rel .here ![.var (.inr 0)]) ![Ordered.zero Language.empty]
 
-example : LFP.ModelChecker.modelChecker vocabulary identity (2, []) = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary identity ⟨2, []⟩ = false := by decide
 
 -- The second disjunct becomes true only after the first stage inserts zero.
 private def grow : LFP.RawFormula L [1] (Empty ⊕ Fin 1) :=
@@ -40,9 +40,9 @@ private def reachesMax : LFP.RawFormula L [] Empty :=
   LFP.lfp grow ![Ordered.max Language.empty]
 
 example : reachesOne.wellFormed LFP.policy = true := by decide
-example : LFP.ModelChecker.modelChecker vocabulary reachesOne (2, []) = true := by decide
-example : LFP.ModelChecker.modelChecker vocabulary reachesMax (2, []) = true := by decide
-example : LFP.ModelChecker.modelChecker vocabulary reachesMax (3, []) = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary reachesOne ⟨2, []⟩ = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary reachesMax ⟨2, []⟩ = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary reachesMax ⟨3, []⟩ = false := by decide
 
 -- The inner binder reads the outer approximation through `there here`.
 private def nested : LFP.RawFormula L [] Empty :=
@@ -54,36 +54,36 @@ private def nested : LFP.RawFormula L [] Empty :=
     ![Ordered.one Language.empty]
 
 example : nested.wellFormed LFP.policy = true := by decide
-example : LFP.ModelChecker.modelChecker vocabulary nested (2, []) = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary nested ⟨2, []⟩ = true := by decide
 
 private def parameter : LFP.RawFormula L [] Bool :=
   LFP.lfp (.ofFO ((Term.var (.inr 0)).equal (.var (.inl false)))) ![.var true]
 
-example : LFP.ModelChecker.eval vocabulary parameter (2, []) []
+example : LFP.ModelChecker.eval vocabulary parameter ⟨2, []⟩ []
     (fun b => if b then 1 else 0) = false := by decide
-example : LFP.ModelChecker.eval vocabulary parameter (2, []) [] (fun _ => 0) = true := by decide
+example : LFP.ModelChecker.eval vocabulary parameter ⟨2, []⟩ [] (fun _ => 0) = true := by decide
 
 -- The table of a nullary relation still has one bit when the domain is empty.
 private def nullary : LFP.RawFormula L [] Empty := LFP.lfp (.ofFO ⊤) Fin.elim0
 
-example : LFP.ModelChecker.eval vocabulary nullary (0, []) [] Empty.elim = true := by decide
+example : LFP.ModelChecker.eval vocabulary nullary ⟨0, []⟩ [] Empty.elim = true := by decide
 
 private def numeric : LFP.RawFormula L [] Empty :=
   .ofFO (Ordered.bit Language.empty (Ordered.max Language.empty) (Ordered.one Language.empty))
 
-example : LFP.ModelChecker.modelChecker vocabulary numeric (2, []) = false := by decide
-example : LFP.ModelChecker.modelChecker vocabulary numeric (3, []) = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary numeric ⟨2, []⟩ = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary numeric ⟨3, []⟩ = true := by decide
 
 private def quantified : LFP.RawFormula L [] Empty :=
   .ex (.ofFO (Ordered.bit Language.empty (.var none) (Ordered.one Language.empty)))
 
-example : LFP.ModelChecker.modelChecker vocabulary quantified (2, []) = false := by decide
-example : LFP.ModelChecker.modelChecker vocabulary quantified (3, []) = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary quantified ⟨2, []⟩ = false := by decide
+example : LFP.ModelChecker.modelChecker vocabulary quantified ⟨3, []⟩ = true := by decide
 
 private def bounded : LFP.RawFormula L [] Empty :=
   .ofFO (.all (.rel (.inr .le) ![.var (.inr 0), Ordered.max Language.empty]))
 
-example : LFP.ModelChecker.modelChecker vocabulary bounded (2, []) = true := by decide
+example : LFP.ModelChecker.modelChecker vocabulary bounded ⟨2, []⟩ = true := by decide
 
 private def graphVocabulary : Vocabulary Language.graph where
   count := 1
@@ -103,9 +103,9 @@ private def backwardEdge : LFP.RawFormula (Ordered.language Language.graph) [] E
 
 -- The first coordinate is the least significant truth-table digit.
 example : LFP.ModelChecker.modelChecker graphVocabulary forwardEdge
-    (2, [ [false, false, true, false] ]) = true := by decide
+    ⟨2, [ [false, false, true, false] ]⟩ = true := by decide
 example : LFP.ModelChecker.modelChecker graphVocabulary backwardEdge
-    (2, [ [false, false, true, false] ]) = false := by decide
+    ⟨2, [ [false, false, true, false] ]⟩ = false := by decide
 
 -- The native machine certificate is discoverable by the usual automation.
 example : Turing.MultiTapeTM.ComputableInPolyTime

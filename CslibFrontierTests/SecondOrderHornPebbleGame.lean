@@ -484,24 +484,24 @@ example :
 `noSelfLoopProg.toHornSentence` accepts the empty graph (`n = 0`) and the loopless 1-vertex graph
 (`n = 1`), and rejects the 1-vertex self-loop graph (`n = 1`). -/
 example :
-    ((0, [ [] ]) : EncodedStructure) ∈ graphVocabulary.queryLanguage
+    (⟨0, [ [] ]⟩ : EncodedStructure) ∈ graphVocabulary.queryLanguage
         {M : Bundled.{0} Language.graph.Structure | noSelfLoopProg.toHornSentence.Realize M} ∧
-      ((1, [ [false] ]) : EncodedStructure) ∈ graphVocabulary.queryLanguage
+      (⟨1, [ [false] ]⟩ : EncodedStructure) ∈ graphVocabulary.queryLanguage
         {M : Bundled.{0} Language.graph.Structure | noSelfLoopProg.toHornSentence.Realize M} ∧
-      ((1, [ [true] ]) : EncodedStructure) ∉ graphVocabulary.queryLanguage
+      (⟨1, [ [true] ]⟩ : EncodedStructure) ∉ graphVocabulary.queryLanguage
         {M : Bundled.{0} Language.graph.Structure | noSelfLoopProg.toHornSentence.Realize M} := by
   have hidx : tupleIndex (![0, 0] : Fin 2 → Fin 1) = 0 :=
     Nat.lt_one_iff.mp (tupleIndex_lt (![0, 0] : Fin 2 → Fin 1))
   refine ⟨?_, ?_, ?_⟩
   · rw [Vocabulary.mem_queryLanguage]
     refine ⟨⟨rfl, fun i => by fin_cases i; rfl⟩, ?_⟩
-    let _ : Language.graph.Structure (Fin 0) := graphVocabulary.decode (0, [ [] ])
+    let _ : Language.graph.Structure (Fin 0) := graphVocabulary.decode ⟨0, [ [] ]⟩
     change noSelfLoopProg.toHornSentence.Realize (Fin 0)
     rw [noSelfLoopProg.realize_toHornSentence, noSelfLoopProg_realizeSNP_iff]
     exact fun x => Fin.elim0 x
   · rw [Vocabulary.mem_queryLanguage]
     refine ⟨⟨rfl, fun i => by fin_cases i; rfl⟩, ?_⟩
-    let _ : Language.graph.Structure (Fin 1) := graphVocabulary.decode (1, [ [false] ])
+    let _ : Language.graph.Structure (Fin 1) := graphVocabulary.decode ⟨1, [ [false] ]⟩
     change noSelfLoopProg.toHornSentence.Realize (Fin 1)
     rw [noSelfLoopProg.realize_toHornSentence, noSelfLoopProg_realizeSNP_iff]
     intro x hrel
@@ -512,7 +512,7 @@ example :
     cases hrel
   · rw [Vocabulary.mem_queryLanguage]
     rintro ⟨_, hreal⟩
-    let _ : Language.graph.Structure (Fin 1) := graphVocabulary.decode (1, [ [true] ])
+    let _ : Language.graph.Structure (Fin 1) := graphVocabulary.decode ⟨1, [ [true] ]⟩
     change noSelfLoopProg.toHornSentence.Realize (Fin 1) at hreal
     rw [noSelfLoopProg.realize_toHornSentence, noSelfLoopProg_realizeSNP_iff] at hreal
     apply hreal 0

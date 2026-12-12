@@ -115,20 +115,22 @@ example :
 
 theorem realize_hasLoop (a : EncodedStructure) :
     graphVocabulary.decoded a ⊨ hasLoop ↔
-      ∃ x : Fin a.1, (graphVocabulary.table a ⟨2, adj⟩).getD (tupleIndex ![x, x]) false = true := by
+      ∃ x : Fin a.card,
+        (graphVocabulary.table a ⟨2, adj⟩).getD (tupleIndex ![x, x]) false = true := by
   simp only [hasLoop, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
     BoundedFormula.realize_rel₂]
   rfl
 
 theorem realize_allLoops (a : EncodedStructure) :
     graphVocabulary.decoded a ⊨ allLoops ↔
-      ∀ x : Fin a.1, (graphVocabulary.table a ⟨2, adj⟩).getD (tupleIndex ![x, x]) false = true := by
+      ∀ x : Fin a.card,
+        (graphVocabulary.table a ⟨2, adj⟩).getD (tupleIndex ![x, x]) false = true := by
   simp only [allLoops, Sentence.Realize, Formula.Realize, BoundedFormula.realize_all,
     BoundedFormula.realize_rel₂]
   rfl
 
 /-- A vertex with a loop is in. -/
-example : ((1, [ [true] ]) : EncodedStructure) ∈
+example : (⟨1, [ [true] ]⟩ : EncodedStructure) ∈
     graphVocabulary.queryLanguage {M | M ⊨ hasLoop} := by
   refine ⟨by decide +kernel, (realize_hasLoop _).mpr ⟨0, ?_⟩⟩
   decide +kernel
@@ -143,9 +145,9 @@ example : edge ∉ graphVocabulary.queryLanguage {M | M ⊨ hasLoop} := by
 /-- **The empty structure** and malformed inputs: every vertex of the empty graph has a loop
 vacuously and none has one, while malformed inputs are rejected. -/
 example :
-    ((0, [ [] ]) : EncodedStructure) ∈ graphVocabulary.queryLanguage {M | M ⊨ allLoops} ∧
-    ((0, [ [] ]) : EncodedStructure) ∉ graphVocabulary.queryLanguage {M | M ⊨ hasLoop} ∧
-    ((0, []) : EncodedStructure) ∉ graphVocabulary.queryLanguage {M | M ⊨ allLoops} :=
+    (⟨0, [ [] ]⟩ : EncodedStructure) ∈ graphVocabulary.queryLanguage {M | M ⊨ allLoops} ∧
+    (⟨0, [ [] ]⟩ : EncodedStructure) ∉ graphVocabulary.queryLanguage {M | M ⊨ hasLoop} ∧
+    (⟨0, []⟩ : EncodedStructure) ∉ graphVocabulary.queryLanguage {M | M ⊨ allLoops} :=
   ⟨⟨by decide +kernel, (realize_allLoops _).mpr fun x => x.elim0⟩,
     fun ⟨_, h⟩ => let ⟨x, _⟩ := (realize_hasLoop _).mp h; x.elim0,
     fun h => absurd h.1 (by decide +kernel)⟩
@@ -258,20 +260,20 @@ noncomputable def loopProgram : CounterProgram where
 
 /-- **The free-variable case of the compiler**: on a vertex with a loop, with `x = 0` in register
 `1`, the compiled code goes to the accepting label. -/
-example : ∃ regs, loopProgram.Reaches (encStructure ((1, [ [true] ]) : EncodedStructure))
+example : ∃ regs, loopProgram.Reaches (encStructure (⟨1, [ [true] ]⟩ : EncodedStructure))
     (loopProgram.Running 1) ⟨0, [1, 0]⟩ ⟨1, regs⟩ := by
   obtain ⟨res, regs, hres, hreach, -⟩ :=
     Vocabulary.ModelChecker.reaches_formulaCode (v := graphVocabulary) (P := loopProgram)
-      (a := ((1, [ [true] ]) : EncodedStructure)) (B := 1)
+      (a := (⟨1, [ [true] ]⟩ : EncodedStructure)) (B := 1)
       (by decide +kernel) (le_refl 1) (fun _ : Unit => 1) 2 (by norm_num) (fun _ => by norm_num)
       (fun _ => 0) loopAt 0 1 2 [1, 0] default
       (codeAt_of_code_eq (pre := []) (post := [.accept, .reject]) rfl)
       (le_of_eq rfl) rfl (by simp) (fun _ => rfl) (fun i => i.elim0)
   have hres' : res = true := by
     rw [hres]
-    let _ := graphVocabulary.decode ((1, [ [true] ]) : EncodedStructure)
+    let _ := graphVocabulary.decode (⟨1, [ [true] ]⟩ : EncodedStructure)
     change RelMap adj ![(0 : Fin 1), 0]
-    exact (Vocabulary.relMap_decode (v := graphVocabulary) ((1, [ [true] ]) : EncodedStructure) adj
+    exact (Vocabulary.relMap_decode (v := graphVocabulary) (⟨1, [ [true] ]⟩ : EncodedStructure) adj
       ![0, 0]).mpr (by decide +kernel)
   subst hres'
   exact ⟨regs, hreach⟩
@@ -309,13 +311,13 @@ example : Turing.MultiTapeTM.ComputableInLogSpace
 /-- The domain filter can discard every element of a nonempty input. The nullary relation's
 one-bit table survives. -/
 example : emptyDomain.encodedMap graphVocabulary nullaryVocabulary (Equiv.refl _) edge =
-    (0, [ [true] ]) := by
+    ⟨0, [ [true] ]⟩ := by
   classical
   have ha : graphVocabulary.WellFormed edge := by decide +kernel
   rw [encodedMap_of_wellFormed _ _ _ _ ha]
   let _ := graphVocabulary.decode edge
-  apply Prod.ext
-  · change modelCard emptyDomain (Equiv.refl _) edge.1 = 0
+  apply EncodedStructure.ext
+  · change modelCard emptyDomain (Equiv.refl _) edge.card = 0
     rw [modelCard, domainRank, Nat.count_eq_card_filter_range]
     apply Finset.card_eq_zero.mpr
     apply Finset.filter_eq_empty_iff.mpr
@@ -332,12 +334,12 @@ example : emptyDomain.encodedMap graphVocabulary nullaryVocabulary (Equiv.refl _
 /-- A dimension-zero interpretation produces one element even on the empty input universe;
 the false nullary relation is encoded by a one-bit false table. -/
 example : zeroDimension.encodedMap graphVocabulary nullaryVocabulary (Equiv.refl _)
-    (0, [ [] ]) = (1, [ [false] ]) := by
+    ⟨0, [ [] ]⟩ = ⟨1, [ [false] ]⟩ := by
   classical
-  have ha : graphVocabulary.WellFormed (0, [ [] ]) := by decide +kernel
+  have ha : graphVocabulary.WellFormed ⟨0, [ [] ]⟩ := by decide +kernel
   rw [encodedMap_of_wellFormed _ _ _ _ ha]
-  let _ := graphVocabulary.decode (0, [ [] ])
-  apply Prod.ext
+  let _ := graphVocabulary.decode ⟨0, [ [] ]⟩
+  apply EncodedStructure.ext
   · change modelCard zeroDimension (Equiv.refl _) 0 = 1
     simp only [modelCard, domainRank, pow_zero, Nat.count_one]
     have h : zeroDimension.InDomain (Equiv.refl _) 0 0 :=
@@ -352,8 +354,8 @@ example : zeroDimension.encodedMap graphVocabulary nullaryVocabulary (Equiv.refl
 
 /-- A malformed input cannot accidentally become a valid target instance. -/
 example : ¬ nullaryVocabulary.WellFormed
-    (zeroDimension.encodedMap graphVocabulary nullaryVocabulary (Equiv.refl _) (0, [])) := by
-  have ha : ¬ graphVocabulary.WellFormed (0, []) := by decide +kernel
+    (zeroDimension.encodedMap graphVocabulary nullaryVocabulary (Equiv.refl _) ⟨0, []⟩) := by
+  have ha : ¬ graphVocabulary.WellFormed ⟨0, []⟩ := by decide +kernel
   rw [encodedMap_of_not_wellFormed _ _ _ _ ha]
   simp [Vocabulary.WellFormed]
 
@@ -451,11 +453,11 @@ private theorem distinctPairs_rel (t : Fin 2 → distinctPairs.Model (Fin 2)) :
 /-- This executes the public encoded map with a restricted domain of dimension two, ranks
 skipping both diagonal tuples, and a positive-arity relation on two output elements. -/
 example : distinctPairs.encodedMap graphVocabulary graphVocabulary (Equiv.refl _) edge =
-    (2, [ [true, false, false, true] ]) := by
+    ⟨2, [ [true, false, false, true] ]⟩ := by
   classical
   have ha : graphVocabulary.WellFormed edge := by decide +kernel
   rw [encodedMap_of_wellFormed _ _ _ _ ha]
-  apply Prod.ext
+  apply EncodedStructure.ext
   · exact distinctPairs_card
   · simp only [Vocabulary.encode, graphVocabulary_count, List.ofFn_succ, List.ofFn_zero]
     congr 1

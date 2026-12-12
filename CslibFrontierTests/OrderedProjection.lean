@@ -161,7 +161,7 @@ example (a : EncodedStructure) :
   · have := h ⟨2, le_refl _, ⟨fun _ => isEmptyElim ‹_›, fun _ _ => False⟩⟩
     rw [card_onlyMax] at this
     lia
-  · by_cases h : graphVocabulary.WellFormed a ∧ 2 ≤ a.1
+  · by_cases h : graphVocabulary.WellFormed a ∧ 2 ≤ a.card
     · refine decode?_of_not_admissible _ fun h' => ?_
       have := h'.2
       rw [onlyMax.card_encodedMap _ _ h.1 h.2, card_onlyMax] at this

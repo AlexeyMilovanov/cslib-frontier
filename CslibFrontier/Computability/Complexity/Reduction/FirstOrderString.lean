@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Dia
 import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -74,15 +75,14 @@ halts on all inputs (outputting `I(w)` for `|w| ≥ 2` and `[]` for `|w| < 2`). 
 theorem StringQuery.computableInLogSpace_evalTotal {k : ℕ} (I : StringQuery k) :
     ComputableInLogSpace I.evalTotal encBits encBits := by
   have henc : ComputableInLogSpace encodeString encBits encStructure := by
-    unfold encodeString encStructure
+    unfold encodeString
     fun_prop
-  have htab : ComputableInLogSpace (fun a : EncodedStructure => a.2.headD [])
+  have htab : ComputableInLogSpace (fun a : EncodedStructure => a.tables.headD [])
       encStructure encBits := by
-    unfold encStructure
     fun_prop
   have heq : I.evalTotal = fun w =>
       (I.toDomainInterpretation.encodedMap stringVocabulary stringVocabulary
-        (encodeString w)).2.headD [] := funext I.evalTotal_eq_headD
+        (encodeString w)).tables.headD [] := funext I.evalTotal_eq_headD
   rw [heq]
   exact htab.comp ((I.toDomainInterpretation.computableInLogSpace_encodedMap _ _).comp henc)
 
@@ -152,15 +152,13 @@ private theorem isDecidable_encodedLanguage_toStringQuery {D : Set (List Bool)}
     (hD : IsDecidable D encBits) :
     IsDecidable ((toStringQuery D).encodedLanguage stringVocabulary) encStructure := by
   obtain ⟨f, hf, hfD⟩ := hD.exists_isComputable
-  have hhd : ComputableInPolyTime (fun a : EncodedStructure => a.2.headD [])
+  have hhd : ComputableInPolyTime (fun a : EncodedStructure => a.tables.headD [])
       encStructure encBits := by
-    unfold encStructure
     fun_prop
   have hok : ComputableInPolyTime
-      (fun a : EncodedStructure => stringVocabulary.checkShape a && decide (2 ≤ a.1))
+      (fun a : EncodedStructure => stringVocabulary.checkShape a && decide (2 ≤ a.card))
       encStructure encBool := by
     have : ComputableInPolyTime stringVocabulary.checkShape encStructure encBool := by fun_prop
-    unfold encStructure at *
     polytime
   have hfalse : IsComputable (fun _ : EncodedStructure => false) encStructure encBool :=
     (ComputableInPolyTime.const (encIn := encStructure) (encOut := encBool) false).isComputable
@@ -168,11 +166,11 @@ private theorem isDecidable_encodedLanguage_toStringQuery {D : Set (List Bool)}
     (hf.comp hhd.isComputable) hfalse, fun a => ?_⟩
   simp only [Query.encodedLanguage, Set.mem_ofPred_eq, Function.comp_apply,
     ← stringVocabulary.checkShape_eq_true_iff]
-  by_cases hc : stringVocabulary.checkShape a = true ∧ 2 ≤ a.1
+  by_cases hc : stringVocabulary.checkShape a = true ∧ 2 ≤ a.card
   · simp only [hc.1, hc.2, decide_true, Bool.and_self, ↓reduceIte, true_and, exists_true_left]
     change toString (decoded stringVocabulary a hc.2) ∈ D ↔ _
     rw [toString_decoded ((stringVocabulary.checkShape_eq_true_iff a).mp hc.1) hc.2, hfD]
-  · have : (stringVocabulary.checkShape a && decide (2 ≤ a.1)) = false := by
+  · have : (stringVocabulary.checkShape a && decide (2 ≤ a.card)) = false := by
       rw [Bool.and_eq_false_iff, decide_eq_false_iff_not]
       by_cases hs : stringVocabulary.checkShape a = true
       · exact Or.inr fun h => hc ⟨hs, h⟩
@@ -190,14 +188,16 @@ theorem exists_isDecidable_not_reduces_query {L' : Language} [L'.IsRelational]
     (hK' : IsDecidable (K'.encodedLanguage v') encStructure) :
     ∃ K : Query stringLanguage,
       IsDecidable (K.encodedLanguage stringVocabulary) encStructure ∧ ¬Reduces K K' := by
-  let dec : Decoder encStructure := Decoder.pair Decoder.unary (Decoder.list Decoder.bits)
+  let dec : Decoder encStructure :=
+    (Decoder.pair Decoder.unary (Decoder.list Decoder.bits)).map
+      (fun p => ⟨p.1, p.2⟩) (fun a => (a.card, a.tables)) (fun _ => rfl) (fun _ => rfl)
   have hcb : IsDecidable (dec.decode ⁻¹' K'.encodedLanguage v') encBits :=
     hK'.of_mappingReducible ⟨dec.decode, dec.computableInPolyTime.isComputable, fun _ => Iff.rfl⟩
   obtain ⟨D, hD, hcof⟩ :=
     (recursivelyPresentable_polyTimeReducible_le hcb).exists_isDecidable_forall_exists_not_iff
   refine ⟨toStringQuery D, isDecidable_encodedLanguage_toStringQuery hD, fun hred => ?_⟩
   have henc : ComputableInPolyTime encodeString encBits encStructure := by
-    unfold encodeString encStructure
+    unfold encodeString
     fun_prop
   have hid : PolyTimeReducible encStructure encBits (K'.encodedLanguage v')
       (dec.decode ⁻¹' K'.encodedLanguage v') :=

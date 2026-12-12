@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Reduction
 public import CslibFrontier.Logics.FirstOrder.Tuple
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Binary encodings of finite relational structures
@@ -30,7 +32,7 @@ and the tables as raw bit strings, framed as a pair and a list
 (`Cslib.Logic.encStructure`), so that the input has polynomial length in the number of
 tuples and polynomial-time programs can read its components.
 
-Conversely, every input `(n, tables)` decodes to an `L`-structure on `Fin n`
+Conversely, every input `⟨n, tables⟩` decodes to an `L`-structure on `Fin n`
 (`Cslib.Logic.Vocabulary.decode`), a missing table entry reading as false. The input is **well
 formed** (`Cslib.Logic.Vocabulary.WellFormed`) when it has exactly one table of the right length
 per symbol; the well-formed inputs are exactly the encodings of their decoded structures
@@ -94,22 +96,23 @@ structure Vocabulary (L : Language.{u, v}) where
   symbol : Fin count ≃ Σ n, L.Relations n
 
 /-- An input over finite structures: a cardinality and a list of truth tables. -/
-abbrev EncodedStructure : Type := ℕ × List (List Bool)
-
-/-- The universe cardinality of an encoded finite structure. -/
-abbrev EncodedStructure.card (a : EncodedStructure) : ℕ := a.1
-
-/-- The relation truth tables of an encoded finite structure. -/
-abbrev EncodedStructure.tables (a : EncodedStructure) : List (List Bool) := a.2
+@[ext]
+structure EncodedStructure where
+  /-- The universe cardinality of an encoded finite structure. -/
+  card : ℕ
+  /-- The relation truth tables of an encoded finite structure. -/
+  tables : List (List Bool)
+  deriving DecidableEq, Inhabited
 
 /-- The binary encoding of inputs: the cardinality in unary, then the framed list of raw truth
 tables. -/
-abbrev encStructure : EncodedStructure ↪ List Bool :=
-  encProd encUnary (encList encBits)
+enc_structure encStructure : EncodedStructure where
+  card : encUnary,
+  tables : (encList encBits)
 
 /-- The cardinality is at most the length of the encoded input. -/
-theorem card_le_length_encStructure (a : EncodedStructure) : a.1 ≤ (encStructure a).length := by
-  enc_len [encStructure]
+theorem card_le_length_encStructure (a : EncodedStructure) : a.card ≤ (encStructure a).length := by
+  simpa only [encUnary_apply, List.length_replicate] using encStructure_card_length_le a
 
 namespace Vocabulary
 
@@ -140,37 +143,37 @@ theorem arity_le_maxArity (i : Fin v.count) : v.arity i ≤ v.maxArity :=
 
 /-- The truth table of a relation symbol in an input, empty if the input has none. -/
 def table (a : EncodedStructure) (r : Σ n, L.Relations n) : List Bool :=
-  a.2.getD (v.index r) []
+  a.tables.getD (v.index r) []
 
 /-! ### Decoding -/
 
 /-- The structure decoded from an input: a relation holds of a tuple when its table has `true` at
 the index of the tuple; a missing entry reads as false. -/
 @[instance_reducible]
-def decode [L.IsRelational] (a : EncodedStructure) : L.Structure (Fin a.1) where
+def decode [L.IsRelational] (a : EncodedStructure) : L.Structure (Fin a.card) where
   funMap f := isEmptyElim f
   RelMap r x := (v.table a ⟨_, r⟩).getD (tupleIndex x) false = true
 
 /-- In the decoded structure `v.decode a`, relation `r` holds on `x` iff its truth table has
 `true` at `tupleIndex x`. -/
 theorem relMap_decode [L.IsRelational] (a : EncodedStructure) {n : ℕ} (r : L.Relations n)
-    (x : Fin n → Fin a.1) :
+    (x : Fin n → Fin a.card) :
     (v.decode a).RelMap r x ↔ (v.table a ⟨_, r⟩).getD (tupleIndex x) false = true :=
   Iff.rfl
 
 /-- The decoded structure, bundled. -/
 def decoded [L.IsRelational] (a : EncodedStructure) : Bundled.{0} L.Structure :=
-  ⟨Fin a.1, v.decode a⟩
+  ⟨Fin a.card, v.decode a⟩
 
 /-- An input is **well formed** when it has exactly one table per relation symbol, of length the
 number of tuples of the arity of the symbol. -/
 def WellFormed (a : EncodedStructure) : Prop :=
-  a.2.length = v.count ∧ ∀ i : Fin v.count, (a.2.getD i []).length = a.1 ^ v.arity i
+  a.tables.length = v.count ∧ ∀ i : Fin v.count, (a.tables.getD i []).length = a.card ^ v.arity i
 
 /-- The program checking that an input is well formed. -/
 def checkShape (a : EncodedStructure) : Bool :=
-  (a.2.length == v.count) && (List.finRange v.count).all fun i =>
-    (a.2.getD i []).length == a.1 ^ v.arity i
+  (a.tables.length == v.count) && (List.finRange v.count).all fun i =>
+    (a.tables.getD i []).length == a.card ^ v.arity i
 
 /-- `v.checkShape a` returns `true` if and only if `v.WellFormed a` holds. -/
 theorem checkShape_eq_true_iff (a : EncodedStructure) : v.checkShape a = true ↔ v.WellFormed a := by
@@ -181,9 +184,9 @@ instance (a : EncodedStructure) : Decidable (v.WellFormed a) :=
   decidable_of_iff _ (v.checkShape_eq_true_iff a)
 
 /-- In a well-formed input `a`, the table for a relation symbol `r` of arity `r.1` has length
-`a.1 ^ r.1`. -/
+`a.card ^ r.1`. -/
 theorem WellFormed.length_table {a : EncodedStructure} (h : v.WellFormed a)
-    (r : Σ n, L.Relations n) : (v.table a r).length = a.1 ^ r.1 := by
+    (r : Σ n, L.Relations n) : (v.table a r).length = a.card ^ r.1 := by
   have := h.2 (v.symbol.symm r)
   simpa [table, index, arity] using this
 
@@ -199,7 +202,7 @@ noncomputable def relTable (M : Type) [L.Structure M] {n : ℕ} (e : M ≃ Fin n
 /-- The encoding of a finite structure along a numbering of its elements: the cardinality and
 the truth tables of the relation symbols, in the order of the vocabulary. -/
 noncomputable def encode (M : Type) [L.Structure M] {n : ℕ} (e : M ≃ Fin n) : EncodedStructure :=
-  (n, List.ofFn fun i : Fin v.count => relTable M e (v.symbol i))
+  ⟨n, List.ofFn fun i : Fin v.count => relTable M e (v.symbol i)⟩
 
 variable {v}
 
@@ -257,7 +260,7 @@ theorem relMap_decode_encode [L.IsRelational] (M : Type) [L.Structure M] {n : �
 
 /-- **Decoding an encoding** of `M` along `e` gives a structure isomorphic to `M`, by `e`. -/
 def decodeEncodeEquiv [L.IsRelational] (M : Type) [L.Structure M] {n : ℕ} (e : M ≃ Fin n) :
-    letI := v.decode (v.encode M e); M ≃[L] Fin (v.encode M e).1 :=
+    letI := v.decode (v.encode M e); M ≃[L] Fin (v.encode M e).card :=
   letI := v.decode (v.encode M e)
   { toEquiv := e
     map_fun' := fun f => isEmptyElim f
@@ -267,23 +270,23 @@ def decodeEncodeEquiv [L.IsRelational] (M : Type) [L.Structure M] {n : ℕ} (e :
 /-- An input is well formed exactly when it is the encoding of its decoded structure, numbered
 by itself. -/
 theorem wellFormed_iff [L.IsRelational] (a : EncodedStructure) :
-    v.WellFormed a ↔ @encode L v (Fin a.1) (v.decode a) a.1 (Equiv.refl _) = a := by
+    v.WellFormed a ↔ @encode L v (Fin a.card) (v.decode a) a.card (Equiv.refl _) = a := by
   constructor
   · rintro ⟨hlen, htab⟩
-    refine Prod.ext rfl (List.ext_getElem (by simp [encode, hlen]) fun i hi hi' => ?_)
+    refine EncodedStructure.ext rfl (List.ext_getElem (by simp [encode, hlen]) fun i hi hi' => ?_)
     have hi₀ : i < v.count := by simpa [encode] using hi
     have htab' := htab ⟨i, hi₀⟩
     rw [List.getD_eq_getElem _ _ hi'] at htab'
     simp only [encode, List.getElem_ofFn]
     refine List.ext_getElem (by simp [length_relTable, htab', arity]) fun j hj hj' => ?_
     simp only [relTable, List.getElem_ofFn]
-    rw [show a.2[i][j] = decide (a.2[i][j] = true) from Bool.decide_eq_true.symm,
+    rw [show a.tables[i][j] = decide (a.tables[i][j] = true) from Bool.decide_eq_true.symm,
       decide_eq_decide, relMap_decode, table, index, Sigma.eta, Equiv.symm_apply_apply,
       List.getD_eq_getElem _ _ hi']
     simp only [Equiv.refl_symm, Equiv.coe_refl, Function.id_comp, tupleIndex_symm,
       List.getD_eq_getElem _ _ hj']
   · intro h
-    have := @wellFormed_encode L v (Fin a.1) (v.decode a) a.1 (Equiv.refl _)
+    have := @wellFormed_encode L v (Fin a.card) (v.decode a) a.card (Equiv.refl _)
     rwa [h] at this
 
 /-! ### Query languages -/
