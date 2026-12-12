@@ -78,6 +78,7 @@ private noncomputable def idealShortPair {s : Level} (matrix : Option (PublicMat
 
 /-- Run the given game when Algorithm 33 succeeds on fresh 481-byte rows for both short
 vectors. This reproduces secret expansion's finite rejection cap in the pair test. -/
+@[expose]
 noncomputable def withSecretExpansionSuccess (s : Level) (g : Game) : Game :=
   (PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)).bind fun x =>
     (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).bind fun y =>
