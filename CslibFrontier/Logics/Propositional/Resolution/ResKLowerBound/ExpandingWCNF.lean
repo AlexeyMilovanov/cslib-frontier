@@ -298,7 +298,7 @@ private lemma card_wcnf_pos_real (hwn : w ≤ n) (m : ℕ) :
   rw [Fintype.card_fun, Fintype.card_fin]
   exact_mod_cast pow_pos hcardW_pos m
 
-private lemma card_sat_wcnf_lt_half (hw : 8 ≤ w) (hwn : w ≤ n)
+private lemma card_sat_wcnf_lt_half (hw : 3 ≤ w) (hwn : w ≤ n)
     [DecidablePred fun Φ : WCNF n w (2 ^ w * n) => (toCNF Φ).Satisfiable] :
     ((Finset.univ.filter fun Φ : WCNF n w (2 ^ w * n) => (toCNF Φ).Satisfiable).card : ℝ) /
       (Fintype.card (WCNF n w (2 ^ w * n)) : ℝ) < 1 / 2 := by
@@ -451,7 +451,7 @@ private lemma badExp_prod_eq {n w s t u : ℕ} (ht_pos : 1 ≤ t) (hs1 : 1 ≤ s
         rw [hc1, hc2]
         ring
 
-private lemma badExp_term_bound_le {s : ℕ} (hw : 8 ≤ w) (hs1 : 1 ≤ s)
+private lemma badExp_term_bound_le {s : ℕ} (hw : 3 ≤ w) (hs1 : 1 ≤ s)
     (hsr : s ≤ n / expandDenom w) :
     ((2 ^ w * n).choose s : ℝ) * (n.choose (badExpVarCap w s) : ℝ) *
       ((badExpVarCap w s : ℝ) / (n : ℝ)) ^ (w * s) ≤ (1 / 4 : ℝ) ^ s := by
@@ -524,7 +524,7 @@ private lemma badExp_term_bound_le {s : ℕ} (hw : 8 ≤ w) (hs1 : 1 ≤ s)
         field_simp
         ring
 
-private lemma card_badExp_at_size_le {s : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
+private lemma card_badExp_at_size_le {s : ℕ} (hw : 3 ≤ w) (hwn : w ≤ n)
     (hs1 : 1 ≤ s) (hsr : s ≤ n / expandDenom w)
     [DecidablePred fun Φ : WCNF n w (2 ^ w * n) => FailsExpansionAt Φ s] :
     ((Finset.univ.filter fun Φ : WCNF n w (2 ^ w * n) => FailsExpansionAt Φ s).card : ℝ) /
@@ -600,9 +600,9 @@ private lemma sum_one_fourth_pow_lt_half (r : ℕ) :
 end Counting
 
 /-- **Existence of an unsatisfiable expanding `w`-CNF** with `m = 2 ^ w * n` clauses:
-for `w ≥ 8` and `w ≤ n`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is unsatisfiable
+for `w ≥ 3` and `w ≤ n`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is unsatisfiable
 and satisfies `2 * |vars(I)| > (2 * w - 3) * |I|` for all `1 ≤ |I| ≤ n / expandDenom w`. -/
-theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n) :
+theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 3 ≤ w) (hwn : w ≤ n) :
     ∃ Φ : Fin (2 ^ w * n) → WClause n w,
       ¬ (toCNF Φ).Satisfiable ∧
       ∀ I : Finset (Fin (2 ^ w * n)), 1 ≤ I.card → I.card ≤ n / expandDenom w →
@@ -704,10 +704,10 @@ theorem restrictProb_clause_damaged_le {n w m M q : ℕ} (hM : 1 ≤ M)
     _ = (m : ℝ) * (2 : ℝ) ^ w / (M : ℝ) ^ q := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_div_assoc]
 
-/-- When an expanding `w`-CNF (`w ≥ 8`) is hit by a restriction `ρ` that fixes fewer than `w / 4`
+/-- When an expanding `w`-CNF (`w ≥ 6`) is hit by a restriction `ρ` that fixes at most `w / 4`
 variables in every clause, the restricted CNF still requires resolution width `> r / 2`. -/
 theorem not_refutableInWidth_restrictBy_of_goodRestrict {n w m r : ℕ}
-    (hw : 8 ≤ w) (hr : 2 ≤ r) (Φ : Fin m → WClause n w)
+    (hw : 6 ≤ w) (hr : 2 ≤ r) (Φ : Fin m → WClause n w)
     (hexp : ∀ I : Finset (Fin m), 1 ≤ I.card → I.card ≤ r →
       (2 * w - 3) * I.card < 2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card)
     (ρ : PartialAssignment (Fin n))
@@ -772,9 +772,9 @@ theorem not_refutableInWidth_restrictBy_of_goodRestrict {n w m r : ℕ}
         (List.length_filter_le _ _).trans (WClause.length_toClause _).le
     -- Combine expansion, restriction loss, and incidence double-counting.
     have hinc := CNF.two_mul_card_configVars_le hcw
-    have hw4 : 4 * (w / 4) ≤ w := Nat.mul_div_le w 4
-    zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4 hw
-    nlinarith
+    have hw4 : (2 * (w / 4) + 4) * I.card ≤ w * I.card := Nat.mul_le_mul_right _ (by omega)
+    zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4
+    linarith
   intro hwidth
   have hlb := CNF.width_lower_of_isBoundaryExpander (by omega) Nat.one_pos hexp_ψ hwidth
   omega

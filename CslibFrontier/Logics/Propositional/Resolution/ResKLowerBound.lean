@@ -122,7 +122,7 @@ whenever small `1 / M` random restrictions damage `Φ` with probability `< 1 / 2
 every `k`-DNF to decision-tree depth `sbiHeight M k b` with `max w (3 * sbiHeight M k b) ≤ r / 2`,
 every `Res(k)` refutation of `toCNF Φ` has at least `2 ^ (b - 1)` lines. -/
 theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
-    (hw : 8 ≤ w) (hr : 2 ≤ r) (hM : 1 ≤ M) (hb : 1 ≤ b)
+    (hw : 6 ≤ w) (hM : 1 ≤ M) (hb : 1 ≤ b)
     (Φ : Fin m → WClause n w)
     (hexp : ∀ I : Finset (Fin m), 1 ≤ I.card → I.card ≤ r →
       (2 * w - 3) * I.card < 2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card)
@@ -130,6 +130,9 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
     (hdepth : max w (3 * sbiHeight M k b) ≤ r / 2)
     (href : ResK.RefutableInSize k (toCNF Φ) s) :
     2 ^ (b - 1) ≤ s := by
+  have hr : 2 ≤ r := by
+    have := (le_max_left w _).trans hdepth
+    omega
   by_contra hlt_s
   push Not at hlt_s
   obtain ⟨ls, hpf, hbot, hlen⟩ := href
@@ -147,16 +150,9 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
     have h2 : ∑ idx : Fin ls.length,
         restrictProb M (fun ω =>
           ¬ HasShallowTree (ls[idx]) (decodeRestrict M ω) (sbiHeight M k b)) ≤
-        ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b := by
-      refine Finset.sum_le_sum fun idx _ => ?_
-      obtain ⟨hnorm_spec, hnorm_eval⟩ := normalizeDNF_spec (hpf.termWidth_le ls[idx]
-        (List.getElem_mem idx.isLt))
-      have htree_iff (ω : Fin n → Fin (2 * M)) :
-          HasShallowTree ls[idx] (decodeRestrict M ω) (sbiHeight M k b) ↔
-            HasShallowTree (normalizeDNF ls[idx]) (decodeRestrict M ω) (sbiHeight M k b) :=
-        hasShallowTree_iff_of_eval_eq (fun σ => (hnorm_eval σ).symm) _ _
-      exact (restrictProb_mono fun ω hbad => mt (htree_iff ω).mpr hbad).trans
-        (sbiSwitching_prob_le hM k b (normalizeDNF ls[idx]) fun t ht => (hnorm_spec t ht).2)
+        ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b :=
+      Finset.sum_le_sum fun idx _ =>
+        sbiSwitching_prob_le hM k b ls[idx] (hpf.termWidth_le ls[idx] (List.getElem_mem idx.isLt))
     have h2s : 2 * ls.length < 2 ^ b := by
       have hpow : 2 ^ b = 2 * 2 ^ (b - 1) := by
         conv_lhs => rw [← Nat.sub_add_cancel hb, pow_succ']
@@ -265,7 +261,7 @@ private lemma sbi_damage_bound_lt_half {w E n t : ℕ} (hE : 1 ≤ E) (hw4 : w /
 private lemma sbi_depth_bound_le {k w E n t : ℕ} (hk : 1 ≤ k) (hw : 1 ≤ w)
     (hE_eq : E = 4 * (k * (k + 1))) (ht3 : 3 ≤ t) (htE_le_n : t ^ E ≤ n)
     (ht_dep : 2 * expandDenom w * (w + 3 * ((k + 1) ^ k * 2 ^ (k * (k + 1) / 2)) + 2) ≤ t) :
-    2 ≤ n / expandDenom w ∧ max w (3 * sbiHeight (t ^ 2) k t) ≤ (n / expandDenom w) / 2 := by
+    max w (3 * sbiHeight (t ^ 2) k t) ≤ (n / expandDenom w) / 2 := by
   let A := k * (k + 1)
   let D := expandDenom w
   let Ch := (k + 1) ^ k * 2 ^ (A / 2)
@@ -313,16 +309,11 @@ private lemma sbi_depth_bound_le {k w E n t : ℕ} (hk : 1 ≤ k) (hw : 1 ≤ w)
       _ ≤ t ^ (3 * A - 1) * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_le_t3A
       _ = t ^ E := by rw [← pow_add, ← hexp_split]
       _ ≤ n := htE_le_n
-  -- Convert the product bound into the two `Nat.div` inequalities.
-  refine ⟨?_, ?_⟩
-  · have h2D : 2 * D ≤ n :=
-      (Nat.le_mul_of_pos_right (2 * D) (by omega : 0 < max w (3 * sbiHeight (t ^ 2) k t) + 2)).trans
-        hdep_nat
-    exact (Nat.le_div_iff_mul_le hD_pos).mpr (by linarith)
-  · have h1 : 2 * max w (3 * sbiHeight (t ^ 2) k t) ≤ n / D := by
-      rw [Nat.le_div_iff_mul_le hD_pos]
-      nlinarith
-    exact (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
+  -- Convert the product bound into the `Nat.div` inequality.
+  have h1 : 2 * max w (3 * sbiHeight (t ^ 2) k t) ≤ n / D := by
+    rw [Nat.le_div_iff_mul_le hD_pos]
+    nlinarith
+  exact (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
 
 section AsymptoticBounds
 
@@ -380,15 +371,15 @@ theorem exists_unsat_wcnf_resK_size_ge (hk : 1 ≤ k) :
     have ht_le_tE : t ≤ t ^ E := Nat.le_self_pow (by omega : E ≠ 0) t
     have : w ≤ 2 * D * (w + 3 * Ch + 2) := by nlinarith
     omega
-  obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 8 ≤ w) hwn
+  obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 3 ≤ w) hwn
   refine ⟨toCNF Φ, hunsat, by simp [toCNF, w], fun c hc => ?_, fun s href => ?_⟩
   · simp only [toCNF, List.mem_map, List.mem_finRange, true_and] at hc
     obtain ⟨i, rfl⟩ := hc
     exact (List.toFinset_card_le _).trans (WClause.length_toClause _).le
   · have hdmg := sbi_damage_bound_lt_half (by omega) hw4 (by omega) ht_dmg hn_lt_t1E
-    obtain ⟨hr_ge, hdepth⟩ := sbi_depth_bound_le hk (by omega) hE_eq ht3 htE_le_n ht_dep
+    have hdepth := sbi_depth_bound_le hk (by omega) hE_eq ht3 htE_le_n ht_dep
     have hs_nat : 2 ^ (t - 1) ≤ s :=
-      sbi_resK_size_lower_bound_of_expanding (by omega) hr_ge (by nlinarith : 1 ≤ t ^ 2)
+      sbi_resK_size_lower_bound_of_expanding (by omega) (by nlinarith : 1 ≤ t ^ 2)
         (by omega) Φ hexp hdmg hdepth href
     have hexp_le : x / 2 ≤ ((t - 1 : ℕ) : ℝ) := by
       have hnat : t + 1 ≤ 2 * (t - 1) := by omega

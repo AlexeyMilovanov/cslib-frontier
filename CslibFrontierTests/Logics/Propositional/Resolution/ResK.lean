@@ -395,11 +395,13 @@ theorem witness_normalizeDNF :
   exact (SBI.normalizeDNF_spec (k := 2) (by decide)).2
 
 /-- Concrete strictly-positive-LHS application of `sbiSwitching_prob_le` at `M = 2, k = 1, b = 1`
-on the 5-variable OR 1-DNF over `Fin 5` (`sbiHeight 2 1 1 = 4`, so the all-free restriction has
+on a 5-variable OR 1-DNF over `Fin 5` with a duplicated literal in term 0 (`t.length = 2 > 1`
+while `DNF.termWidth F = 1 ≤ 1`; `sbiHeight 2 1 1 = 4`, so the all-free restriction has
 decision-tree depth `5 > 4` and strictly positive probability). -/
 theorem witness_sbiSwitching :
     let F : DNF (Fin 5) :=
-      [[((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)], [(4, true)]]
+      [[((0 : Fin 5), true), ((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)],
+        [(4, true)]]
     0 < SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
         ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ∧
     SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
