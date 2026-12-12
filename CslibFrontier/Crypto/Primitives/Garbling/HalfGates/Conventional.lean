@@ -63,9 +63,8 @@ namespace ConventionalCircuit
 @[expose] def IsXorAnd (f : ConventionalCircuit) : Prop :=
   ∀ g, f.G g = xor ∨ f.G g = and
 
-instance (f : ConventionalCircuit) : Decidable f.IsXorAnd := by
-  unfold IsXorAnd
-  infer_instance
+instance (f : ConventionalCircuit) : Decidable f.IsXorAnd :=
+  inferInstanceAs (Decidable (∀ g, f.G g = xor ∨ f.G g = and))
 
 end ConventionalCircuit
 
@@ -135,7 +134,8 @@ private theorem isSome_ofCode (f : XorAndCircuit) :
       (gateCode f.circuit, ConventionalCircuit.outputCode f.circuit) :
       Option (Circuit signature f.circuit.n f.circuit.m)).isSome := by
   have h := Circuit.isSome_ofCode_iff.mp (by
-    rw [← ConventionalCircuit.code_toCircuit f.val, Circuit.ofCode_code]; rfl :
+    rw [← ConventionalCircuit.code_toCircuit f.val, Circuit.ofCode_code]
+    rfl :
     (Circuit.ofCode f.circuit.n f.circuit.m
       (ConventionalCircuit.gateCode f.circuit, ConventionalCircuit.outputCode f.circuit) :
       Option (Circuit (fullSignature 2 Bool) f.circuit.n f.circuit.m)).isSome)

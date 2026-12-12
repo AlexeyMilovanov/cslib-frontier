@@ -210,7 +210,7 @@ def zeroLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K �
     (Z : Fin n → K × Bool) : Wire n C.size → K × Bool :=
   (fun W => evalStep C H tw (garbleTable C H tw Δ W) Z W)^[n + C.size] 0
 
-theorem isLocal_garble (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
+private theorem isLocal_garble (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
     (Z : Fin n → K × Bool) :
     IsLocal fun W => evalStep C H tw (garbleTable C H tw Δ W) Z W :=
   isLocal_evalStep C H tw _ Z fun A B p hl hr => by simp only [garbleTable, hl, hr]
@@ -271,14 +271,14 @@ section Correctness
 variable (hK : ∀ k : K, k + k = 0)
 include hK
 
-theorem add_self_label (a : K × Bool) : a + a = 0 :=
+private theorem add_self_label (a : K × Bool) : a + a = 0 :=
   Prod.ext (hK a.1) (BooleanRing.add_self a.2)
 
 theorem add_add_cancel_label (a b : K × Bool) : a + (a + b) = b := by
   rw [← add_assoc, add_self_label hK, zero_add]
 
 omit hK in
-theorem snd_add_offset (a : K × Bool) (R : K) : (a + CCR.offset R).2 = !a.2 := by
+private theorem snd_add_offset (a : K × Bool) (R : K) : (a + CCR.offset R).2 = !a.2 := by
   obtain ⟨k, c⟩ := a
   cases c <;> rfl
 

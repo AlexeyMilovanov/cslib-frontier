@@ -150,14 +150,19 @@ bits. -/
   input := encode G.encoding x
   decoding := G.decoding
 
-private theorem bool_add_add_self (a b : Bool) : a + b + a = b := by revert a b; decide
+private theorem bool_add_add_self (a b : Bool) : a + b + a = b := by
+  revert a b
+  decide
 
-private theorem bool_add_add_cancel (a b : Bool) : a + (b + a) = b := by revert a b; decide
+private theorem bool_add_add_cancel (a b : Bool) : a + (b + a) = b := by
+  revert a b
+  decide
 
 private theorem bool_false_add (b : Bool) : false + b = b := by cases b <;> rfl
 
 private theorem bool_add_eq_true_of_ne {a b : Bool} (h : a ≠ b) : a + b = true := by
-  revert a b; decide
+  revert a b
+  decide
 
 /-- The colour flips of a row against a labelling: slot `k` flips when the row's colour differs
 from the colour of the label of its argument. -/
@@ -587,7 +592,9 @@ private theorem reductionTable_active {τ : Circuit.Topology n m s} {free : Fin 
     (O : GarbledSlot τ free → K × Bool) :
     reductionTable H tw A O r = A (.gate r.gate) + ∑ k, H (A (τ.wires r.gate k)).1 (tw ⟨r, k⟩) :=
   congrArg (A (.gate r.gate) + ·) (Finset.sum_congr rfl fun k _ =>
-    ite_eq_right (by rw [flipped_eq_false_of_eq h k]; exact Bool.false_ne_true))
+    ite_eq_right (by
+      rw [flipped_eq_false_of_eq h k]
+      exact Bool.false_ne_true))
 
 /-- The oracle shift that moves each row with a flipped slot by `c`: on the query of the first
 flipped slot of a row it is that row's shift. -/

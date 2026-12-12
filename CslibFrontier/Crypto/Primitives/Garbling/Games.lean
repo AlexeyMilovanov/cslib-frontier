@@ -129,9 +129,11 @@ def prvIndValid (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query
     G.ev pair.msg₀.fn pair.msg₀.input = G.ev pair.msg₁.fn pair.msg₁.input
 
 instance [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query Fn)) :
-    Decidable (prvIndValid G Φ pair) := by
-  unfold prvIndValid
-  infer_instance
+    Decidable (prvIndValid G Φ pair) :=
+  inferInstanceAs (Decidable (Φ.phi pair.msg₀.fn = Φ.phi pair.msg₁.fn ∧
+    pair.msg₀.input.length = G.inLen pair.msg₀.fn ∧
+    pair.msg₁.input.length = G.inLen pair.msg₀.fn ∧
+    G.ev pair.msg₀.fn pair.msg₀.input = G.ev pair.msg₁.fn pair.msg₁.input))
 
 /-- Experiment `b` of the game `PrvInd`, [BellareHoangRogaway2012], Section 3.4: on a valid pair,
 hand the adversary the real view of the query selected by `b`; otherwise hand it `⊥`. -/
@@ -198,9 +200,10 @@ def obvIndValid (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query
     pair.msg₁.input.length = G.inLen pair.msg₀.fn
 
 instance [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query Fn)) :
-    Decidable (obvIndValid G Φ pair) := by
-  unfold obvIndValid
-  infer_instance
+    Decidable (obvIndValid G Φ pair) :=
+  inferInstanceAs (Decidable (Φ.phi pair.msg₀.fn = Φ.phi pair.msg₁.fn ∧
+    pair.msg₀.input.length = G.inLen pair.msg₀.fn ∧
+    pair.msg₁.input.length = G.inLen pair.msg₀.fn))
 
 /-- Experiment `b` of the game `ObvInd`, [BellareHoangRogaway2012], Section 3.5: on a valid pair,
 hand the adversary the real view `(F, X)` of the query selected by `b`, withholding `d`;

@@ -108,7 +108,8 @@ theorem slotTweak_injective (k : ℕ) (f : ValidCircuit) (hk : 8 * f.val.q ≤ 2
     have : g.val < f.val.q := size_toCircuit f ▸ g.isLt
     have := rowIndex_lt_four (arity_topology_toCircuit f g) ρ
     have : a.val < 2 := a.isLt.trans_eq (arity_topology_toCircuit f g)
-    dsimp only; omega
+    dsimp only
+    omega
   rintro ⟨⟨g, ρ⟩, a⟩ ⟨⟨g', ρ'⟩, a'⟩ h
   have h' := congrArg List.ofFn h
   simp only [slotTweak, ofFn_ofList_tweak] at h'
@@ -128,7 +129,9 @@ theorem slotTweak_injective (k : ℕ) (f : ValidCircuit) (hk : 8 * f.val.q ≤ 2
 /-- The position of each wire's label and each row's filler label among the simulator's coins. -/
 private def simIndex (τ : Circuit.Topology n m s) (hτ : ∀ g, τ.arity g = 2) :
     Wire n s ⊕ Row τ → Fin (n + s + s * 4)
-  | .inl w => ⟨w.toNat, by have := w.toNat_lt; omega⟩
+  | .inl w => ⟨w.toNat, by
+      have := w.toNat_lt
+      omega⟩
   | .inr r => ⟨n + s + 4 * r.1 + rowIndex r.2, by
       have := rowIndex_lt_four (hτ r.1) r.2
       have := r.1.isLt
@@ -139,8 +142,10 @@ private theorem simIndex_bijective (τ : Circuit.Topology n m s) (hτ : ∀ g, �
   refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
   · rintro (w | ⟨g, ρ⟩) (w' | ⟨g', ρ'⟩) h <;> simp only [simIndex, Fin.mk.injEq] at h
     · exact congrArg Sum.inl (Wire.toNat_injective h)
-    · have := w.toNat_lt; omega
-    · have := w'.toNat_lt; omega
+    · have := w.toNat_lt
+      omega
+    · have := w'.toNat_lt
+      omega
     · have := rowIndex_lt_four (hτ g) ρ
       have := rowIndex_lt_four (hτ g') ρ'
       obtain rfl : g = g' := Fin.ext (by omega)
@@ -210,6 +215,13 @@ theorem rowIndex_testBit_of_eq_two {r i : ℕ} (hr : r = 2) (hi : i < 4) :
     rowIndex (fun a : Fin r => i.testBit (r - 1 - a)) = i :=
   hr ▸ rowIndex_testBit hi
 
+/-- Colour tuples of an arity-`2` gate are equivalent to `Fin 4` via `rowIndex`. -/
+@[expose] def rowIndexEquiv {r : ℕ} (hr : r = 2) : (Fin r → Bool) ≃ Fin 4 where
+  toFun c := ⟨rowIndex c, rowIndex_lt_four hr c⟩
+  invFun i a := i.val.testBit (r - 1 - a)
+  left_inv c := testBit_rowIndex_of_eq_two hr c
+  right_inv i := Fin.ext (rowIndex_testBit_of_eq_two hr i.isLt)
+
 /-- Row `i < 4` of a binary gate has the colours `colours` exactly when `i` is their number. -/
 private theorem testBit_eq_iff_of_eq_two {r i : ℕ} (hr : r = 2) (hi : i < 4)
     (colours : Fin r → Bool) :
@@ -225,12 +237,8 @@ private theorem labelBits_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.v
           (rowOf _ g i)) =
       simRow family k f.val.topo coins (g.cast (size_toCircuit f)) i := by
   have harity := arity_topology_toCircuit f g
-  have hw₀ : ((toCircuit f).topology.wires g ⟨0, by omega⟩).toNat =
-      f.val.A (g.cast (size_toCircuit f)) - 1 := by
-    rw [toNat_wires_toCircuit]; rfl
-  have hw₁ : ((toCircuit f).topology.wires g ⟨1, by omega⟩).toNat =
-      f.val.B (g.cast (size_toCircuit f)) - 1 := by
-    rw [toNat_wires_toCircuit]; rfl
+  have hw₀ := toNat_wires_toCircuit_zero f g (by omega)
+  have hw₁ := toNat_wires_toCircuit_one f g (by omega)
   simp only [simulateWith, rowOf, simFillerRows, slotTweak, rowIndex_testBit_of_eq_two harity hi,
     testBit_eq_iff_of_eq_two harity hi, rowIndex_of_eq_two harity]
   rw [← Fin.sum_congr' _ harity.symm, Fin.sum_univ_two]
@@ -263,7 +271,8 @@ theorem simViewWord_eq (k : ℕ) (f : ValidCircuit) (y coins : List Bool) :
     congr 2
     · simp only [topo, size_toCircuit]
     · simp only [topo]
-      rw [List.ofFn_congr (size_toCircuit f)]; rfl
+      rw [List.ofFn_congr (size_toCircuit f)]
+      rfl
   · simp only [simulateWith, simWireLabels, labelBits_labelOfWord (length_simLabel _ _ _),
       Wire.toNat_input, topo]
   · apply List.ext_getElem (by simp [topo])

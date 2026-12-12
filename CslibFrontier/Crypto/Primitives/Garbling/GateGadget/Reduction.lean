@@ -379,8 +379,10 @@ private theorem isCostBounded_iterate_reductionStep (d : GateLoopData) (t : BitS
       · have hgate : (mkGateIn G d st.labels).gate = c := by
           simp [mkGateIn, hlen st hst]
         have hq := (R.isCostBounded_iterate_slotRequest (mkGateIn G d st.labels) t R.numQuery
-          (by change R.numQuery * (mkGateIn G d st.labels).gate + R.numQuery ≤ 2 ^ d.param
-              rw [hgate]; omega)).1
+          (by
+            change R.numQuery * (mkGateIn G d st.labels).gate + R.numQuery ≤ 2 ^ d.param
+            rw [hgate]
+            omega)).1
         rw [hgate] at hq
         exact hq.bind_pure.mono (by simp [mkGateIn])
     · rw [hmul]
@@ -587,11 +589,16 @@ private theorem run_reductionStep
   let ls := labelsUpTo E g.val
   let d : GateLoopData := ⟨k, f.val.n, f.val.gateList, f.val.wires x f.val.q, coins⟩
   have hlen : ls.length = f.val.n + g.val := by
-    simp only [ls, labelsUpTo, List.length_take, List.length_ofFn]; omega
+    simp only [ls, labelsUpTo, List.length_take, List.length_ofFn]
+    omega
   have hnext : nextGate d ls = (f.val.A g, f.val.B g, truthTable (f.val.G g)) := by
     rw [nextGate, hlen, Nat.add_sub_cancel_left, gateList_getD]
-  have hl : leftArg d ls = (leftW g).toNat := by simp only [leftArg, hnext, hlen, hlg]; omega
-  have hr : rightArg d ls = (rightW g).toNat := by simp only [rightArg, hnext, hlen, hrg]; omega
+  have hl : leftArg d ls = (leftW g).toNat := by
+    simp only [leftArg, hnext, hlen, hlg]
+    omega
+  have hr : rightArg d ls = (rightW g).toNat := by
+    simp only [rightArg, hnext, hlen, hrg]
+    omega
   have hla : ls.getD (leftW g).toNat [] = labelBits (E (leftW g)) :=
     (PointPermute.getD_take_labels E (by omega) (by omega)).trans (by rw [Wire.ofNat_toNat])
   have hlb : ls.getD (rightW g).toNat [] = labelBits (E (rightW g)) :=

@@ -121,124 +121,44 @@ noncomputable def simWord (k : ℕ) (y : List Bool) (t : XorTopology) : ProbComp
 
 /-! ### The simulator's coins -/
 
-private theorem nonXorRank_succ (free : List Bool) {g : ℕ} (hg : g < free.length) :
-    nonXorRank free (g + 1) = nonXorRank free g + (!free[g]).toNat := by
-  simp only [nonXorRank]
-  rw [List.take_add_one, List.count_append, List.getElem?_eq_getElem hg]
-  cases free[g] <;> simp
-
-private theorem nonXorRank_mono (free : List Bool) {g g' : ℕ} (h : g ≤ g') :
-    nonXorRank free g ≤ nonXorRank free g' :=
-  (List.take_sublist_take_left h).count_le _
-
-/-- A non-XOR gate strictly increases `nonXorRank`. -/
-private theorem nonXorRank_lt (free : List Bool) {g g' : ℕ} (hg : g < free.length)
-    (hf : free[g] = false) (h : g < g') : nonXorRank free g < nonXorRank free g' := by
-  have hsucc := nonXorRank_succ free hg
-  rw [hf] at hsucc
-  have := nonXorRank_mono free (show g + 1 ≤ g' from h)
-  simp only [Bool.not_false, Bool.toNat_true] at hsucc
-  omega
-
-private theorem nonXorRank_phiXor_q (f : ValidCircuit) :
-    nonXorRank (phiXor.phi f).free f.val.q =
-      Fintype.card {g : Fin f.val.q // isXorGate f.val g = false} := by
-  have hmap : (List.ofFn fun g : Fin f.val.q => isXorGate f.val g).count false =
-      (List.ofFn fun g : Fin f.val.q => !(isXorGate f.val g)).count true := by
-    simp only [List.count_eq_countP, List.ofFn_eq_map, List.countP_map, Function.comp_def]
-    congr 1
-  rw [nonXorRank, phiXor, List.take_of_length_le (by simp), hmap, BitString.count_true_ofFn,
-    BitString.weight_eq_card_subtype]
-  refine Fintype.card_congr (Equiv.subtypeEquivRight fun g => ?_)
-  simp
-
-private theorem freeCircuit_eq_false_iff (f : ValidCircuit) (g : Fin (toCircuit f).size) :
-    freeCircuit f g = false ↔ isXorGate f.val (g.cast (size_toCircuit f)) = false :=
-  Iff.rfl
-
-private theorem card_garbledRow_toCircuit (f : ValidCircuit) :
-    Fintype.card (GarbledRow (toCircuit f).topology (freeCircuit f)) =
-      4 * nonXorRank (phiXor.phi f).free f.val.q := by
-  let e : GarbledRow (toCircuit f).topology (freeCircuit f) ≃
-      {g : Fin f.val.q // isXorGate f.val g = false} × (Fin 2 → Bool) :=
-    ⟨fun r =>
-      ⟨⟨r.1.val.cast (size_toCircuit f), (freeCircuit_eq_false_iff f r.1.val).mp r.1.property⟩,
-        fun a => r.2 (Fin.cast (arity_topology_toCircuit f r.1.val).symm a)⟩,
-      fun p => ⟨⟨p.1.val.cast (size_toCircuit f).symm,
-        (freeCircuit_eq_false_iff f (p.1.val.cast (size_toCircuit f).symm)).mpr p.1.property⟩,
-        fun a => p.2 (Fin.cast (arity_topology_toCircuit f _) a)⟩,
-      fun ⟨⟨g, hg⟩, c⟩ => by
-        refine Sigma.ext (Subtype.ext (Fin.ext rfl)) ?_
-        apply heq_of_eqRec_eq ?_ (funext fun a => by congr)
-        simp,
-      fun ⟨⟨g, hg⟩, c⟩ => by
-        refine Prod.ext (Subtype.ext (Fin.ext rfl)) ?_
-        funext a
-        congr⟩
-  rw [Fintype.card_congr e, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_bool, nonXorRank_phiXor_q, mul_comm]
-  rfl
-
 private noncomputable def rowCoinIndex (f : ValidCircuit)
     (r : GarbledRow (toCircuit f).topology (freeCircuit f)) : ℕ :=
   f.val.n + f.val.q + 4 * nonXorRank (phiXor.phi f).free r.gate + PointPermute.rowIndex r.2
 
-/-- The non-XOR rank strictly increases past the gate of a garbled row. -/
-private theorem nonXorRank_gate_lt (f : ValidCircuit)
-    (r : GarbledRow (toCircuit f).topology (freeCircuit f)) {j : ℕ} (hj : (r.gate : ℕ) < j) :
-    nonXorRank (phiXor.phi f).free r.gate < nonXorRank (phiXor.phi f).free j := by
-  have hq : (r.gate : ℕ) < f.val.q := r.gate.isLt.trans_eq (size_toCircuit f)
-  have hfree : (phiXor.phi f).free[(r.gate : ℕ)]'(by simp [phiXor, hq]) = false := by
-    simpa [phiXor] using (show isXorGate f.val ⟨r.gate, hq⟩ = false from r.1.property)
-  exact nonXorRank_lt (phiXor.phi f).free (by simp [phiXor, hq]) hfree hj
-
-private theorem rowCoinIndex_lt (f : ValidCircuit)
-    (r : GarbledRow (toCircuit f).topology (freeCircuit f)) :
-    rowCoinIndex f r < f.val.n + f.val.q + 4 * nonXorRank (phiXor.phi f).free f.val.q := by
-  have hrank := nonXorRank_gate_lt f r (r.gate.isLt.trans_eq (size_toCircuit f))
-  have hrow := PointPermute.rowIndex_lt_four (arity_topology_toCircuit f r.gate) r.2
-  simp only [rowCoinIndex]
-  omega
-
 private noncomputable def simFillerRows (k : ℕ) (f : ValidCircuit) (coins : List Bool)
     (r : GarbledRow (toCircuit f).topology (freeCircuit f)) : BitString (k + 1) × Bool :=
   labelOfWord k (PointPermute.simLabel k coins (rowCoinIndex f r))
-
-private noncomputable def simIndex (f : ValidCircuit) :
-    Wire f.val.n (toCircuit f).size ⊕ GarbledRow (toCircuit f).topology (freeCircuit f) →
-      Fin (f.val.n + f.val.q + 4 * nonXorRank (phiXor.phi f).free f.val.q)
-  | .inl w => ⟨w.toNat, by have hwt := w.toNat_lt; have hsz := size_toCircuit f; omega⟩
-  | .inr r => ⟨rowCoinIndex f r, rowCoinIndex_lt f r⟩
-
-private theorem simIndex_bijective (f : ValidCircuit) : Function.Bijective (simIndex f) := by
-  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
-  · rintro (w | ⟨⟨g, hg⟩, c⟩) (w' | ⟨⟨g', hg'⟩, c'⟩) h <;>
-      simp only [simIndex, Fin.mk.injEq, rowCoinIndex, GarbledRow.gate] at h
-    · exact congrArg Sum.inl (Wire.toNat_injective h)
-    · have := w.toNat_lt; have := size_toCircuit f; omega
-    · have := w'.toNat_lt; have := size_toCircuit f; omega
-    · have := PointPermute.rowIndex_lt_four (arity_topology_toCircuit f g) c
-      have := PointPermute.rowIndex_lt_four (arity_topology_toCircuit f g') c'
-      have hgg : g = g' := by
-        rcases lt_trichotomy (g : ℕ) g' with hlt | heq | hgt
-        · exact absurd (show nonXorRank (phiXor.phi f).free g < nonXorRank (phiXor.phi f).free g'
-            from nonXorRank_gate_lt f ⟨⟨g, hg⟩, c⟩ hlt) (by omega)
-        · exact Fin.ext heq
-        · exact absurd (show nonXorRank (phiXor.phi f).free g' < nonXorRank (phiXor.phi f).free g
-            from nonXorRank_gate_lt f ⟨⟨g', hg'⟩, c'⟩ hgt) (by omega)
-      subst hgg
-      obtain rfl := PointPermute.rowIndex_injective_of_eq_two (arity_topology_toCircuit f g)
-        (show PointPermute.rowIndex c = PointPermute.rowIndex c' by omega)
-      rfl
-  · rw [Fintype.card_sum, Wire.card, Fintype.card_fin, card_garbledRow_toCircuit, size_toCircuit]
 
 private theorem uniformList_map_simCoins (k : ℕ) (f : ValidCircuit) :
     (BitString.uniformList (simCoinLen k (phiXor.phi f))).map
         (fun coins => ((simBaseLabels k coins : Wire f.val.n (toCircuit f).size → _),
           simFillerRows k f coins)) =
       PMF.uniformOfFintype ((Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) ×
-        (GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)) :=
-  uniformList_map_labelOfWord_prod (Equiv.ofBijective _ (simIndex_bijective f)) k
+        (GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)) := by
+  let flags := (phiXor.phi f).free
+  have hlen : flags.length = f.val.q := by simp [flags, phiXor]
+  let eW := (Wire.equivFin f.val.n (toCircuit f).size).trans
+    (finCongr (congrArg (f.val.n + ·) (size_toCircuit f)))
+  let eG := PointPermute.subtypeFinFlagsEquiv flags (fun g => freeCircuit f g = false) false
+    ((size_toCircuit f).trans hlen.symm)
+    (fun g => by
+      simp only [flags, phiXor, List.getElem_ofFn]
+      exact Eq.to_iff (congrArg (fun x => isXorGate f.val x = false) (Fin.ext rfl)))
+  let eR : GarbledRow (toCircuit f).topology (freeCircuit f) ≃
+      {g : Fin flags.length // flags[g] = false} × Fin 4 :=
+    ⟨fun r => (eG r.fst, PointPermute.rowIndexEquiv (arity_topology_toCircuit f r.fst.val) r.snd),
+      fun p => ⟨eG.symm p.fst,
+        (PointPermute.rowIndexEquiv (arity_topology_toCircuit f (eG.symm p.fst).val)).symm p.snd⟩,
+      fun r => Sigma.ext rfl (heq_of_eq
+        ((PointPermute.rowIndexEquiv (arity_topology_toCircuit f r.fst.val)).left_inv r.snd)),
+      fun p => Prod.ext rfl
+        ((PointPermute.rowIndexEquiv (arity_topology_toCircuit f (eG.symm p.fst).val)).right_inv
+          p.snd)⟩
+  rw [show simCoinLen k (phiXor.phi f) =
+      (f.val.n + f.val.q + 4 * flags.count false) * (k + 2) from
+    congrArg (fun c => (f.val.n + f.val.q + 4 * c) * (k + 2))
+      (congrArg (List.count false) (List.take_of_length_le (Nat.le_of_eq hlen)))]
+  exact PointPermute.uniformList_map_rankedCoins flags false (f.val.n + f.val.q) 4 k eW eR
 
 /-! ### The simulated view is the typed simulator's -/
 
@@ -318,7 +238,10 @@ private theorem encodeGate_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.
   have hfree_eq : (List.ofFn fun g' => isXorGate f.val g').getD
       (g.cast (size_toCircuit f) : Fin f.val.q).val false = freeCircuit f g := by
     simp only [freeCircuit, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.val_cast,
-      show (g : ℕ) < f.val.q from by have := g.isLt; have := size_toCircuit f; omega,
+      show (g : ℕ) < f.val.q from by
+        have := g.isLt
+        have := size_toCircuit f
+        omega,
       dite_true, Option.getD_some]
     rfl
   simp only [hfree_eq]
@@ -343,8 +266,10 @@ private theorem simViewWord_eq (k : ℕ) (f : ValidCircuit) (y coins : List Bool
   refine ⟨?_, ?_, ?_⟩
   · simp only [encodeFn, encodeGate_simulateWith]
     congr 2
-    · rw [size_toCircuit]; rfl
-    · rw [List.ofFn_congr (size_toCircuit f)]; rfl
+    · rw [size_toCircuit]
+      rfl
+    · rw [List.ofFn_congr (size_toCircuit f)]
+      rfl
   · simp only [simulateWith, propagate_input (toCircuit f).isOrdered_topology, simBaseLabels,
       labelBits_labelOfWord (BitString.length_listRow _ _ _)]
     rfl
@@ -497,7 +422,8 @@ private theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     (fun _ _ _ => by simp)
     (fun _ _ _ _ ha _ => by
       split
-      · rw [List.length_zipWith]; omega
+      · rw [List.length_zipWith]
+        omega
       · simp)
     (fun x g => ⟨((t x).A g, (t x).B g), by simp [Topo.gateList], rfl, rfl, fun _ _ => rfl⟩)
 

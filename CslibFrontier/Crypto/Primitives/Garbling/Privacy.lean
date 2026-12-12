@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Product
@@ -179,8 +178,8 @@ some wire numbered below `j`. -/
   ∃ k, r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat < j
 
 instance {τ : Circuit.Topology n m s} (a : Wire n s → Bool) (j : ℕ) (r : Row τ) :
-    Decidable (IsHidden a j r) := by
-  unfold IsHidden; infer_instance
+    Decidable (IsHidden a j r) :=
+  inferInstanceAs (Decidable (∃ k, r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat < j))
 
 /-- Argument slot `k` of row `r` is a target of step `j` when it reads the inactive colour, for
 the active colours `a`, of wire `j`. -/
@@ -189,8 +188,8 @@ the active colours `a`, of wire `j`. -/
   r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat = j
 
 instance {τ : Circuit.Topology n m s} (a : Wire n s → Bool) (j : ℕ) (r : Row τ)
-    (k : Fin (τ.arity r.1)) : Decidable (IsTarget a j r k) := by
-  unfold IsTarget; infer_instance
+    (k : Fin (τ.arity r.1)) : Decidable (IsTarget a j r k) :=
+  inferInstanceAs (Decidable (r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat = j))
 
 /-- Hybrid view `j` with oracle `O`: rows hidden below wire `j` are taken from `R`; in the other
 rows, the mask term of each target slot of step `j` is the oracle's answer. -/
@@ -449,8 +448,10 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     refine Prod.ext (funext fun ⟨w, c⟩ => ?_) hperm
     subst hperm
     by_cases hc : c = C.program.trace I x w + perm₁ w
-    · subst hc; exact congrArg Prod.fst (congr_fun hA w)
-    · rw [Bool.eq_not_of_ne hc]; exact congr_fun hB w
+    · subst hc
+      exact congrArg Prod.fst (congr_fun hA w)
+    · rw [Bool.eq_not_of_ne hc]
+      exact congr_fun hB w
   · simp only [Fintype.card_prod, Fintype.card_pi, Fintype.card_bool, Finset.prod_const,
       Finset.card_univ, mul_pow]
     rw [show Fintype.card (Wire n C.size) * 2 =

@@ -200,6 +200,23 @@ theorem bodyWith_eq_ofFn {n q cap : ℕ} {A B : ℕ → ℕ} {row : ℕ → ℕ 
         (List.ofFn fun i : Fin 4 => row' g i).flatten).flatten := by
   simp only [bodyWith, List.map_range_eq_ofFn, hA, hB, hrow]
 
+/-- Precompose a 5-argument per-gate slot certificate `hct` with capped argument wires
+`min (cap x) (A x g) - 1` and `min (cap x) (B x g) - 1`. -/
+theorem cappedGateSlot_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {cap : γ → ℕ} {A B : γ → ℕ → ℕ} {ct : γ → ℕ → ℕ → ℕ → ℕ → List Bool}
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hA : ComputableInPolyTime (fun p : γ × ℕ => A p.1 p.2) (encProd encIn encUnary) encNat)
+    (hB : ComputableInPolyTime (fun p : γ × ℕ => B p.1 p.2) (encProd encIn encUnary) encNat)
+    (hct : ComputableInPolyTime (fun (x, g, a, b, i) => ct x g a b i)
+      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits) :
+    ComputableInPolyTime (fun p : (γ × ℕ) × ℕ =>
+      ct p.1.1 p.1.2 (min (cap p.1.1) (A p.1.1 p.1.2) - 1)
+        (min (cap p.1.1) (B p.1.1 p.1.2) - 1) p.2)
+      (encProd (encProd encIn encUnary) encUnary) encBits :=
+  hct.comp (g := fun p : (γ × ℕ) × ℕ =>
+    (p.1.1, p.1.2, min (cap p.1.1) (A p.1.1 p.1.2) - 1,
+      min (cap p.1.1) (B p.1.1 p.1.2) - 1, p.2)) (by realize_ppt)
+
 /-- **The body of a garbled function is computed in polynomial time** from gate data: `n`, `q` and
 the cap in unary, the argument wire numbers in binary, and rows computed in polynomial time on the
 gate, its capped argument wires and the row number in unary. -/
@@ -213,13 +230,7 @@ theorem bodyWith_polyTime {γ : Type} {encIn : γ ↪ List Bool} {n q cap : γ �
       (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits) :
     ComputableInPolyTime (fun x => bodyWith (n x) (q x) (cap x) (A x) (B x) (row x)) encIn
       encBits := by
-  have _ : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ =>
-      row p.1.1 p.1.2 (min (cap p.1.1) (A p.1.1 p.1.2) - 1)
-        (min (cap p.1.1) (B p.1.1 p.1.2) - 1) p.2)
-      (encProd (encProd encIn encUnary) encUnary) encBits :=
-    hrow.comp (g := fun p : (γ × ℕ) × ℕ =>
-      (p.1.1, p.1.2, min (cap p.1.1) (A p.1.1 p.1.2) - 1,
-        min (cap p.1.1) (B p.1.1 p.1.2) - 1, p.2)) (by realize_ppt)
+  have _ := cappedGateSlot_polyTime hcap hA hB hrow
   realize_ppt [bodyWith]
 
 /-! ### Garbling -/
@@ -239,8 +250,10 @@ private theorem keyOf_min (k wires : ℕ) (coins : List Bool) (v : ℕ) (c : Boo
     have hbeyond (u : ℕ) (hu : coins.length ≤ u) : keyOf k wires coins u c =
         List.replicate (k + 1) false := by
       simp only [keyOf, BitString.listRow]
-      rw [List.drop_eq_nil_of_le (by simp; split <;> nlinarith), List.nil_append,
-        List.take_of_length_le (by simp)]
+      rw [List.drop_eq_nil_of_le
+          ((Nat.le_of_eq List.length_drop).trans
+            ((Nat.sub_le _ _).trans (hu.trans (by split <;> nlinarith)))),
+        List.nil_append, List.take_of_length_le (by simp)]
     rw [hbeyond _ le_rfl, hbeyond _ h]
   · rw [min_eq_right h]
 

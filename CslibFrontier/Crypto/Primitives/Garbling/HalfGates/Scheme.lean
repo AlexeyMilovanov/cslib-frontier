@@ -210,7 +210,7 @@ theorem ofFn_slotTweak {n m : ℕ} (C : Circuit signature n m) (k : ℕ) (g : Fi
   BitString.ofFn_ofList (length_tweakWord k g s)
 
 /-- The generator half on words is `genCt`. -/
-theorem labelBits_genCt (k g : ℕ) {t : BitString k} (ht : List.ofFn t = tweakWord k g false)
+private theorem labelBits_genCt (k g : ℕ) {t : BitString k} (ht : List.ofFn t = tweakWord k g false)
     (Δ a b : BitString (k + 1) × Bool) :
     labelBits (genCt (CCR.atLevel hash k) Δ t a b) =
       genWord hash k g (labelBits Δ) (labelBits a) (labelBits b) := by
@@ -218,7 +218,7 @@ theorem labelBits_genCt (k g : ℕ) {t : BitString k} (ht : List.ofFn t = tweakW
     labelBits_bitOffset, colourWord_labelBits]
 
 /-- The evaluator half on words is `evCt`. -/
-theorem labelBits_evCt (k g : ℕ) {t : BitString k} (ht : List.ofFn t = tweakWord k g true)
+private theorem labelBits_evCt (k g : ℕ) {t : BitString k} (ht : List.ofFn t = tweakWord k g true)
     (Δ a b : BitString (k + 1) × Bool) :
     labelBits (evCt (CCR.atLevel hash k) Δ t a b) =
       evWord hash k g (labelBits Δ) (labelBits a) (labelBits b) := by
@@ -233,7 +233,7 @@ theorem labelBits_andEval (k g : ℕ) {t t' : BitString k} (ht : List.ofFn t = t
     labelBits_bitOffset, colourWord_labelBits]
 
 /-- An input zero label read from the coins, as a word, is `inputWord`. -/
-theorem labelBits_inputLabels {n : ℕ} (k : ℕ) (coins : List Bool) (i : Fin n) :
+private theorem labelBits_inputLabels {n : ℕ} (k : ℕ) (coins : List Bool) (i : Fin n) :
     labelBits (inputLabels k coins i) = inputWord k coins i :=
   labelBits_labelOfWord (length_inputWord _ _ _)
 
@@ -242,14 +242,18 @@ private theorem left_toCircuit (f : XorAndCircuit) (g : Fin (toCircuit f).size) 
       have := toNat_left_lt (toCircuit f) g
       have := toNat_left_toCircuit f g
       omega) :=
-  Wire.toNat_injective (by simp only [Wire.toNat_ofNat]; exact toNat_left_toCircuit f g)
+  Wire.toNat_injective (by
+    simp only [Wire.toNat_ofNat]
+    exact toNat_left_toCircuit f g)
 
 private theorem right_toCircuit (f : XorAndCircuit) (g : Fin (toCircuit f).size) :
     right (toCircuit f) g = Wire.ofNat (f.circuit.B (g.cast (size_toCircuit f)) - 1) (by
       have := toNat_right_lt (toCircuit f) g
       have := toNat_right_toCircuit f g
       omega) :=
-  Wire.toNat_injective (by simp only [Wire.toNat_ofNat]; exact toNat_right_toCircuit f g)
+  Wire.toNat_injective (by
+    simp only [Wire.toNat_ofNat]
+    exact toNat_right_toCircuit f g)
 
 private theorem zeroWords_q (k : ℕ) (f : XorAndCircuit) (coins : List Bool) :
     (gadget hash).zeroWords k f.circuit coins f.circuit.q =
@@ -266,12 +270,14 @@ private theorem zeroWords_q (k : ℕ) (f : XorAndCircuit) (coins : List Bool) :
       have := f.isValid.one_le_A g
       have := f.isValid.A_lt_B g
       have := f.isValid.B_lt_gate g
-      simp only [ConventionalCircuit.topo] at *; omega)
+      simp only [ConventionalCircuit.topo] at *
+      omega)
     (fun g => by
       have := f.isValid.one_le_A g
       have := f.isValid.A_lt_B g
       have := f.isValid.B_lt_gate g
-      simp only [ConventionalCircuit.topo] at *; omega)
+      simp only [ConventionalCircuit.topo] at *
+      omega)
     (inputWord k coins) _ W
     (fun i => by
       rw [← congrFun hW (.input i)]
@@ -361,11 +367,13 @@ theorem gb_eq_encodeGarbled (k : ℕ) (f : XorAndCircuit) (coins : List Bool) :
   · simp only [WordGadget.fnWord, encodeFn, encodeGate_garbleTable]
     congr 2
     · rw [hsize]
-    · rw [List.ofFn_congr hsize]; rfl
+    · rw [List.ofFn_congr hsize]
+      rfl
   · simp only [encInfoWord, labelBits_add, labelBits_inputLabels,
       labelBits_bitOffset, labelBits_offset]
   · simp only [WordGadget.decInfoWord, zeroWords_q]
-    congr 1; funext o
+    congr 1
+    funext o
     have hm : f.circuit.m ≤ f.circuit.q := f.isValid.m_le_q
     have hout : (Wire.ofNat (f.circuit.n + f.circuit.q - f.circuit.m + o) (by omega) :
         Wire f.circuit.n (toCircuit f).size) = (toCircuit f).outputs o :=

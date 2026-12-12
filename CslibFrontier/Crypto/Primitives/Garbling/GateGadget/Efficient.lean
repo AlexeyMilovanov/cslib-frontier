@@ -234,13 +234,7 @@ theorem taggedBody_polyTime {γ : Type} {encIn : γ ↪ List Bool} (numCt : ℕ)
       (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits) :
     ComputableInPolyTime (fun x => taggedBody numCt freeTag (n x) (q x) (cap x) (A x) (B x)
       (isFree x) (ct x)) encIn encBits := by
-  have _ : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ =>
-      ct p.1.1 p.1.2 (min (cap p.1.1) (A p.1.1 p.1.2) - 1)
-        (min (cap p.1.1) (B p.1.1 p.1.2) - 1) p.2)
-      (encProd (encProd encIn encUnary) encUnary) encBits :=
-    hct.comp (g := fun p : (γ × ℕ) × ℕ =>
-      (p.1.1, p.1.2, min (cap p.1.1) (A p.1.1 p.1.2) - 1,
-        min (cap p.1.1) (B p.1.1 p.1.2) - 1, p.2)) (by realize_ppt)
+  have _ := PointPermute.cappedGateSlot_polyTime hcap hA hB hct
   realize_ppt [taggedBody]
 
 /-! ### `WordGadget` efficiency -/

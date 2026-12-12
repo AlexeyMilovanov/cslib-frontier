@@ -119,44 +119,11 @@ words of its input labels in order, and its decoding bits. -/
 
 /-! ### The simulator's coins -/
 
-/-- One more gate adds its AND bit to `andRank`. -/
-private theorem andRank_succ (f : ConventionalCircuit) (g : Fin f.q) :
-    andRank f (g + 1) = andRank f g + (f.G g true true).toNat := by
-  simp only [andRank]
-  rw [List.take_add_one, List.count_append, List.getElem?_ofFn]
-  simp only [g.isLt, dite_true, Option.toList_some]
-  cases f.G g true true <;> simp
-
-private theorem andRank_mono (f : ConventionalCircuit) {g g' : ℕ} (h : g ≤ g') :
-    andRank f g ≤ andRank f g' :=
-  (List.take_sublist_take_left h).count_le _
-
-/-- An AND gate comes before every later gate in `andRank`. -/
-private theorem andRank_lt (f : ConventionalCircuit) (g : Fin f.q) {g' : ℕ}
-    (hg : f.G g true true = true) (h : (g : ℕ) < g') : andRank f g < andRank f g' := by
-  have := andRank_mono f (show (g : ℕ) + 1 ≤ g' from h)
-  rw [andRank_succ, hg, Bool.toNat_true] at this
-  omega
-
-/-- `andRank` of all gates counts the AND gates. -/
-private theorem andRank_q (f : ConventionalCircuit) :
-    andRank f f.q = Fintype.card {g : Fin f.q // f.G g true true = true} := by
-  rw [andRank, List.take_of_length_le (by simp), BitString.count_true_ofFn,
-    BitString.weight_eq_card_subtype]
-
 /-- A slot of `toCircuit f` is an AND gate of `f`. -/
 private theorem op_toCircuit_eq_and_iff (f : XorAndCircuit) (g : Fin (toCircuit f).size) :
     op (toCircuit f) g = .and ↔ f.circuit.G (g.cast (size_toCircuit f)) true true = true := by
   rw [op_toCircuit, opOf]
   cases f.circuit.G (g.cast (size_toCircuit f)) true true <;> simp
-
-/-- The ciphertext slots of `toCircuit f` are two per AND gate of `f`. -/
-private theorem card_slot_toCircuit (f : XorAndCircuit) :
-    Fintype.card (Slot (toCircuit f)) = 2 * andRank f.circuit f.circuit.q := by
-  rw [Fintype.card_prod, Fintype.card_bool, andRank_q, mul_comm,
-    Fintype.card_congr (Equiv.subtypeEquiv (p := fun g => op (toCircuit f) g = .and)
-      (q := fun g : Fin f.circuit.q => f.circuit.G g true true = true)
-      (finCongr (size_toCircuit f)) (op_toCircuit_eq_and_iff f))]
 
 /-- The position of the label of a slot among the simulator's coins. -/
 private noncomputable def slotIndex (f : XorAndCircuit) (p : Slot (toCircuit f)) : ℕ :=
@@ -173,56 +140,33 @@ private noncomputable def simTable (k : ℕ) (f : XorAndCircuit) (coins : List B
     BitString (k + 1) × Bool :=
   labelOfWord k (BitString.listRow (k + 2) (slotIndex f p) coins)
 
-private theorem slotIndex_lt (f : XorAndCircuit) (p : Slot (toCircuit f)) :
-    slotIndex f p < f.circuit.n + 2 * andRank f.circuit f.circuit.q := by
-  have hg := (op_toCircuit_eq_and_iff f p.gate).mp p.1.property
-  have hlt := andRank_lt f.circuit (p.gate.cast (size_toCircuit f)) hg
-    (show (p.gate.cast (size_toCircuit f) : ℕ) < f.circuit.q from Fin.isLt _)
-  have hs := Bool.toNat_le p.2
-  simp only [Fin.val_cast] at hlt
-  simp only [slotIndex]
-  omega
-
-/-- The position of each input label and each slot's label among the simulator's coins. -/
-private noncomputable def simIndex (f : XorAndCircuit) :
-    Fin f.circuit.n ⊕ Slot (toCircuit f) → Fin (f.circuit.n + 2 * andRank f.circuit f.circuit.q)
-  | .inl i => ⟨i, by omega⟩
-  | .inr p => ⟨slotIndex f p, slotIndex_lt f p⟩
-
-private theorem simIndex_bijective (f : XorAndCircuit) : Function.Bijective (simIndex f) := by
-  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
-  · rintro (i | ⟨⟨g, hg⟩, s⟩) (i' | ⟨⟨g', hg'⟩, s'⟩) h <;>
-      simp only [simIndex, Fin.mk.injEq, slotIndex, Slot.gate] at h
-    · exact congrArg Sum.inl (Fin.ext h)
-    · omega
-    · omega
-    · have hs := Bool.toNat_le s
-      have hs' := Bool.toNat_le s'
-      have hrank : andRank f.circuit g = andRank f.circuit g' := by omega
-      have hss : s.toNat = s'.toNat := by omega
-      have hgg : g = g' := by
-        have key {a b : Fin (toCircuit f).size} (ha : op (toCircuit f) a = .and)
-            (hab : (a : ℕ) < b) : andRank f.circuit a < andRank f.circuit b := by
-          simpa only [Fin.val_cast] using andRank_lt f.circuit (a.cast (size_toCircuit f))
-            ((op_toCircuit_eq_and_iff f a).mp ha) hab
-        rcases lt_trichotomy (g : ℕ) g' with hlt | heq | hgt
-        · exact absurd hrank (key hg hlt).ne
-        · exact Fin.ext heq
-        · exact absurd hrank (key hg' hgt).ne'
-      subst hgg
-      have : s = s' := by cases s <;> cases s' <;> simp_all
-      subst this
-      rfl
-  · rw [Fintype.card_sum, Fintype.card_fin, card_slot_toCircuit, Fintype.card_fin]
-
 /-- **The simulator's coins are uniform labels.** The input labels and the table read from
 uniform coins are uniform and independent. -/
 private theorem uniformList_map_simCoins (k : ℕ) (f : XorAndCircuit) :
     (BitString.uniformList (simCoinLen k f.circuit)).map
         (fun coins => ((simInputLabels k coins : Fin f.circuit.n → _), simTable k f coins)) =
       PMF.uniformOfFintype ((Fin f.circuit.n → BitString (k + 1) × Bool) ×
-        (Slot (toCircuit f) → BitString (k + 1) × Bool)) :=
-  uniformList_map_labelOfWord_prod (Equiv.ofBijective _ (simIndex_bijective f)) k
+        (Slot (toCircuit f) → BitString (k + 1) × Bool)) := by
+  let flags : List Bool := List.ofFn fun g : Fin f.circuit.q => f.circuit.G g true true
+  have hlen : flags.length = f.circuit.q := List.length_ofFn
+  let eG := PointPermute.subtypeFinFlagsEquiv flags _ true ((size_toCircuit f).trans hlen.symm)
+    fun g => (op_toCircuit_eq_and_iff f g).trans (by
+      simp only [flags, List.getElem_ofFn]
+      exact Eq.to_iff (congrArg (fun x => f.circuit.G x true true = true) (Fin.ext rfl)))
+  let eB : Bool ≃ Fin 2 :=
+    ⟨fun s => ⟨s.toNat, Bool.toNat_lt s⟩, fun i => decide (i.val = 1),
+      fun s => by cases s <;> rfl, fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl⟩
+  let eR : Slot (toCircuit f) ≃ {g : Fin flags.length // flags[g] = true} × Fin 2 :=
+    eG.prodCongr eB
+  have hcoins :
+      simCoinLen k f.circuit = (f.circuit.n + 2 * flags.count true) * (k + 2) := by
+    have htake :
+        (List.ofFn fun g : Fin f.circuit.q => f.circuit.G g true true).take f.circuit.q = flags :=
+      List.take_of_length_le (Nat.le_of_eq List.length_ofFn)
+    simp only [simCoinLen, andRank, htake]
+  rw [hcoins]
+  exact PointPermute.uniformList_map_rankedCoins flags true f.circuit.n 2 k
+    (Equiv.refl (Fin f.circuit.n)) eR
 
 /-! ### The simulated view is the typed simulator's -/
 
@@ -362,7 +306,9 @@ private theorem simFn_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
   rw [ConventionalCircuit.length_gateList, PointPermute.bodyWith_eq_ofFn f.A f.B
     (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i)
     (fun g => by rw [gateList_getD]) (fun g => by rw [gateList_getD])
-    (fun g i => by rw [gateList_getD, ← andRank_eq_gateList]; rfl)]
+    (fun g i => by
+      rw [gateList_getD, ← andRank_eq_gateList]
+      rfl)]
   congr 2
   refine congrArg List.flatten (congrArg List.ofFn (funext fun g => ?_))
   simp only [simGateWord, simRow, List.ofFn_succ, List.ofFn_zero, List.flatten_cons,
