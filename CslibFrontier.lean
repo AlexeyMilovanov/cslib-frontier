@@ -1637,6 +1637,7 @@ public import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
 public import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Greedy
+public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.RomLazyWrapper
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime
 public import CslibFrontier.Crypto.Computational.Falcon.BerExp
 public import CslibFrontier.GameTheory.Evolutionary.Basic
