@@ -46,10 +46,12 @@ The underlying layers are transitively re-exported via `public import`:
   `compJointOracle` into `compJointPhaseOracle`.
 * `Cslib.Crypto.QROM.decompAll_emptyOracleKet`: `decompAll` maps the empty database to the uniform
   superposition over all oracles `H : ι → Y`.
-* `Cslib.Crypto.QROM.stdJointRun_eq_decompAll_compJointRun` and
-  `Cslib.Crypto.QROM.measureProb_stdJointRun_eq_expect`: exact unitary equivalence between the
-  standard QROM and Zhandry's compressed standard oracle.
-* `Cslib.Crypto.QROM.compJointRun_support_card_le`: after `t` queries, every populated database has
+* `Cslib.Crypto.QROM.measureProb_eq_expect_of_embedding`,
+  `Cslib.Crypto.QROM.stdJointRun_eq_decompAll_compJointRun`, and
+  `Cslib.Crypto.QROM.measureProb_stdJointRun_eq_expect`: generic embedding expectation identity and
+  exact unitary equivalence between the standard QROM and Zhandry's compressed standard oracle.
+* `Cslib.Crypto.QROM.compJointOracle_ofLp_eq_zero_of_update`,
+  `Cslib.Crypto.QROM.compJointRun_support_card_le`: locality vanishing and database-size invariant
   `|dbSupport D| ≤ t`.
 * `Cslib.Crypto.QROM.compJointOracle_transition_norm_le` and
   `Cslib.Crypto.QROM.norm_projDB_compJointRun_le`: Global Multi-Slot Stability Lemma and iterative
@@ -91,12 +93,6 @@ private theorem update_piSplitAt_symm_eq [DecidableEq ι] (x : ι)
   · subst h
     simp only [Function.update_self, piSplitAt_symm_apply_self]
   · simp only [Function.update_of_ne h, Equiv.piSplitAt_symm_apply, h, ↓reduceDIte]
-
-private theorem norm_projOutcomes_le {α : Type*} [Fintype α] (p : α → Prop) [DecidablePred p]
-    (φ : EuclideanSpace ℂ α) : ‖projOutcomes p φ‖ ≤ ‖φ‖ := by
-  refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [norm_projOutcomes_sq, ← measureProb_univ]
-  exact measureProb_le_measureProb_univ _ _
 
 private theorem liftResp_fourier_stdJointOracle_apply [Fintype ι] [DecidableEq ι] [Fintype Y]
     [Fintype W] [AddCommGroup Y] (R : QromRange Y) (φ : JointState ι Y W)
@@ -231,15 +227,8 @@ noncomputable def emptyOracleKet [Fintype ι] [DecidableEq Y] (init : ValueState
 
 private theorem norm_emptyOracleKet [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y]
     [Fintype W] (init : ValueState ι Y W) :
-    ‖emptyOracleKet init‖ = ‖init‖ := by
-  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
-    Fintype.sum_prod_type (f := fun p : (ι × Y × W) × OracleDB ι Y => _)]
-  refine sum_congr rfl fun a _ => ?_
-  rw [sum_eq_single (fun _ : ι => (none : Option Y))
-    (fun D _ hD => by simp only [emptyOracleKet, hD, ↓reduceIte, norm_zero, zero_pow two_ne_zero])
-    (fun h' => absurd (mem_univ _) h')]
-  simp only [emptyOracleKet, ↓reduceIte]
+    ‖emptyOracleKet init‖ = ‖init‖ :=
+  norm_fixedSndKet init (fun _ => none)
 
 private theorem decompList_emptyOracleKet [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y]
     [Fintype W] [Nonempty Y] (init : ValueState ι Y W) (l : List ι) (hnd : l.Nodup) :
@@ -402,6 +391,37 @@ private theorem stdJointRun_apply_eq [Fintype ι] [DecidableEq ι] [Fintype Y] [
       rw [hvec, map_zero]
       simp only [h, ↓reduceDIte, WithLp.ofLp_zero, Pi.zero_apply]
 
+/-- Generic Born-probability to uniform-expectation identity for a purified state supported on the
+image of an injective embedding `emb : Ω → β` with uniform squared-amplitude factor `|Ω|⁻¹`. -/
+theorem measureProb_eq_expect_of_embedding {α β Ω : Type*} [Fintype α] [Fintype β] [Fintype Ω]
+    (ψ : EuclideanSpace ℂ (α × β)) (emb : Ω → β) (hinj : Function.Injective emb)
+    (run : Ω → EuclideanSpace ℂ α) (E : α → Ω → Prop)
+    [DecidablePred fun p : α × β => ∃ ω : Ω, p.2 = emb ω ∧ E p.1 ω]
+    [∀ ω, DecidablePred fun a => E a ω]
+    (hamp : ∀ ω a, ‖ψ.ofLp (a, emb ω)‖ ^ 2 = (Fintype.card Ω : ℝ)⁻¹ * ‖(run ω).ofLp a‖ ^ 2) :
+    measureProb ψ (univ.filter fun p : α × β => ∃ ω : Ω, p.2 = emb ω ∧ E p.1 ω) =
+      𝔼 ω : Ω, measureProb (run ω) (univ.filter fun a => E a ω) := by
+  classical
+  rw [measureProb, sum_filter, Fintype.sum_prod_type_right (f := fun p : α × β => _),
+    ← sum_filter_add_sum_filter_not univ (fun b : β => ∃ ω : Ω, b = emb ω),
+    sum_eq_zero (s := univ.filter (fun b : β => ¬ ∃ ω : Ω, b = emb ω))
+      (fun b hb => sum_eq_zero fun a _ =>
+        ite_eq_right_iff.mpr fun ⟨ω, h1, _⟩ => ((mem_filter.mp hb).2 ⟨ω, h1⟩).elim),
+    add_zero,
+    show univ.filter (fun b : β => ∃ ω : Ω, b = emb ω) = univ.image emb by
+      ext b
+      simp only [mem_filter, mem_univ, true_and, mem_image, eq_comm],
+    sum_image (fun _ _ _ _ h => hinj h), Finset.expect_univ, NNRat.smul_def, NNRat.cast_inv,
+    NNRat.cast_natCast, mul_sum]
+  refine sum_congr rfl fun ω _ => ?_
+  rw [measureProb, sum_filter, mul_sum]
+  refine sum_congr rfl fun a _ => ?_
+  have hiff : (∃ ω' : Ω, emb ω = emb ω' ∧ E a ω') ↔ E a ω :=
+    ⟨fun ⟨_, hω', hE⟩ => hinj hω' ▸ hE, fun hE => ⟨ω, rfl, hE⟩⟩
+  by_cases hE : E a ω
+  · simp only [hiff, hE, ↓reduceIte, hamp ω a]
+  · simp only [hiff, hE, ↓reduceIte, mul_zero]
+
 open Classical in
 /-- **Exact Standard-QROM Marginal Identity**:
 For any event `E : (ι × Y × W) → (ι → Y) → Prop` on the adversary's final state and oracle table,
@@ -412,47 +432,27 @@ theorem measureProb_stdJointRun_eq_expect [Fintype ι] [DecidableEq ι] [Fintype
     measureProb (stdJointRun A t)
       (univ.filter fun p : (ι × Y × W) × OracleDB ι Y =>
         ∃ H : ι → Y, p.2 = Option.some ∘ H ∧ E p.1 H) =
-      𝔼 H : ι → Y, measureProb (A.runAt addStep H t) (univ.filter fun a => E a H) := by
-  have hcard : (Fintype.card (ι → Y) : ℝ) = (Fintype.card Y : ℝ) ^ Fintype.card ι := by
-    rw [Fintype.card_fun, Nat.cast_pow]
-  have hinj : Function.Injective (fun H : ι → Y => (Option.some ∘ H : OracleDB ι Y)) :=
-    fun _ _ hH => funext fun x => Option.some.inj (congrFun hH x)
-  rw [measureProb, sum_filter,
-    Fintype.sum_prod_type_right (f := fun p : (ι × Y × W) × OracleDB ι Y => _),
-    ← sum_filter_add_sum_filter_not univ (fun D : OracleDB ι Y => ∃ H : ι → Y, D = Option.some ∘ H),
-    sum_eq_zero (s := univ.filter (fun D : OracleDB ι Y => ¬ ∃ H : ι → Y, D = Option.some ∘ H))
-      (fun D hD => sum_eq_zero fun a _ =>
-        ite_eq_right_iff.mpr fun ⟨H, h1, _⟩ => ((mem_filter.mp hD).2 ⟨H, h1⟩).elim),
-    add_zero,
-    show univ.filter (fun D : OracleDB ι Y => ∃ H : ι → Y, D = Option.some ∘ H) =
-        univ.image (fun H : ι → Y => (Option.some ∘ H : OracleDB ι Y)) by
-      ext D
-      simp only [mem_filter, mem_univ, true_and, mem_image, eq_comm],
-    sum_image (fun _ _ _ _ h => hinj h), Finset.expect_univ, NNRat.smul_def, NNRat.cast_inv,
-    NNRat.cast_natCast, mul_sum]
-  refine sum_congr rfl fun H _ => ?_
-  rw [measureProb, sum_filter, mul_sum]
-  refine sum_congr rfl fun a _ => ?_
-  have hiff : (∃ H' : ι → Y, (Option.some ∘ H : OracleDB ι Y) = Option.some ∘ H' ∧ E a H') ↔
-      E a H := ⟨fun ⟨_, hH', hE⟩ => hinj hH' ▸ hE, fun hE => ⟨H, rfl, hE⟩⟩
-  by_cases hE : E a H
-  · have hpos_pow : (0 : ℝ) ≤ (Fintype.card Y : ℝ) ^ Fintype.card ι := by positivity
-    simp only [hiff, hE, ↓reduceIte, stdJointRun_apply_eq A t a (Option.some ∘ H),
-      Function.comp_apply, Option.isSome_some, implies_true, ↓reduceDIte, Option.get_some,
-      norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow,
-      Real.sq_sqrt hpos_pow, hcard]
-  · simp only [hiff, hE, ↓reduceIte, mul_zero]
+      𝔼 H : ι → Y, measureProb (A.runAt addStep H t) (univ.filter fun a => E a H) :=
+  measureProb_eq_expect_of_embedding (stdJointRun A t)
+    (fun H : ι → Y => (Option.some ∘ H : OracleDB ι Y))
+    (fun _ _ hH => funext fun x => Option.some.inj (congrFun hH x))
+    (fun H => A.runAt addStep H t) E fun H a => by
+      have hcard : (Fintype.card (ι → Y) : ℝ) = (Fintype.card Y : ℝ) ^ Fintype.card ι := by
+        rw [Fintype.card_fun, Nat.cast_pow]
+      have hpos : (0 : ℝ) ≤ (Fintype.card Y : ℝ) ^ Fintype.card ι := by positivity
+      simp only [stdJointRun_apply_eq A t a (Option.some ∘ H), Function.comp_apply,
+        Option.isSome_some, implies_true, ↓reduceDIte, Option.get_some, norm_mul, mul_pow,
+        Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt hpos, hcard]
 
-private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [Fintype Y]
-    [DecidableEq Y] [Fintype W] [AddCommGroup Y] (ψ : JointState ι Y W) (t : ℕ)
-    (hψ : ∀ a D, (dbSupport D).card > t → ψ.ofLp (a, D) = 0)
-    (x : ι) (y : Y) (w : W) (D : OracleDB ι Y) (hcard : (dbSupport D).card > t + 1) :
+/-- Locality vanishing for `compJointOracle`: if `ψ` vanishes on every database update at slot `x`
+and every query-response register value `y'`, then `compJointOracle ψ` vanishes at `((x, y, w), D)`.
+-/
+theorem compJointOracle_ofLp_eq_zero_of_update [Fintype ι] [DecidableEq ι] [Fintype Y]
+    [DecidableEq Y] [Fintype W] [AddCommGroup Y] (ψ : JointState ι Y W)
+    (x : ι) (y : Y) (w : W) (D : OracleDB ι Y)
+    (h0 : ∀ (d : Option Y) (y' : Y), ψ.ofLp ((x, y', w), Function.update D x d) = 0) :
     (compJointOracle ψ).ofLp ((x, y, w), D) = 0 := by
   rw [compJointOracle_apply_eq_local, decompSlot_apply]
-  have hD_big (d : Option Y) : (dbSupport (Function.update D x d)).card > t := by
-    have hle := card_dbSupport_update_le (Function.update D x d) x (D x)
-    rw [Function.update_idem, Function.update_eq_self] at hle
-    omega
   have hslice_zero :
       (WithLp.toLp 2 fun d : Option Y =>
         (stdJointOracle (decompSlot x ψ)).ofLp ((x, y, w), Function.update D x d)) = 0 := by
@@ -464,7 +464,7 @@ private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [F
         ext d'
         change ψ.ofLp ((x, y', w), Function.update (Function.update D x d) x d') = 0
         rw [Function.update_idem]
-        exact hψ (x, y', w) (Function.update D x d') (hD_big d')
+        exact h0 d' y'
       rw [hv, map_zero]
       rfl
     cases d with
@@ -476,6 +476,14 @@ private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [F
       exact hinner (y - h)
   rw [hslice_zero, map_zero]
   rfl
+
+private theorem compJointOracle_support_card_le [Fintype ι] [DecidableEq ι] [Fintype Y]
+    [DecidableEq Y] [Fintype W] [AddCommGroup Y] (ψ : JointState ι Y W) (t : ℕ)
+    (hψ : ∀ a D, (dbSupport D).card > t → ψ.ofLp (a, D) = 0)
+    (x : ι) (y : Y) (w : W) (D : OracleDB ι Y) (hcard : (dbSupport D).card > t + 1) :
+    (compJointOracle ψ).ofLp ((x, y, w), D) = 0 :=
+  compJointOracle_ofLp_eq_zero_of_update ψ x y w D fun d y' =>
+    hψ (x, y', w) (Function.update D x d) (card_dbSupport_update_gt x d hcard)
 
 /-- **Database-Size Invariant (`compJointRun_support_card_le`)**:
 After `t` compressed-oracle queries, every basis state `(a, D)` with nonzero amplitude in
@@ -510,26 +518,6 @@ theorem compJointRun_support_card_le [Fintype ι] [DecidableEq ι] [Fintype Y] [
 @[expose] noncomputable def projDB (Bad : OracleDB ι Y → Prop) [DecidablePred Bad] :
     JointState ι Y W →ₗ[ℂ] JointState ι Y W :=
   projOutcomes fun p : (ι × Y × W) × OracleDB ι Y => Bad p.2
-
-private theorem projDB_liftAdv_comm [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
-    (Bad : OracleDB ι Y → Prop) [DecidablePred Bad]
-    (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) (φ : JointState ι Y W) :
-    projDB Bad (liftAdv U φ) = liftAdv U (projDB Bad φ) := by
-  ext ⟨a, D⟩
-  rw [projDB, projOutcomes_apply, liftAdv_apply, liftAdv_apply]
-  by_cases hBad : Bad D
-  · simp only [hBad, ↓reduceIte]
-    refine congrArg (fun v => (U v).ofLp a) ?_
-    ext a'
-    simp only [projOutcomes_apply, hBad, ↓reduceIte]
-  · simp only [hBad, ↓reduceIte]
-    have hvec :
-        (WithLp.toLp 2 fun a' =>
-          (projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => Bad p.2) φ).ofLp (a', D)) = 0 := by
-      ext a'
-      simp only [projOutcomes_apply, hBad, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
-    rw [hvec, map_zero]
-    rfl
 
 private theorem compJointPhaseOracle_fiber_le [Fintype ι] [DecidableEq ι] [Fintype Y]
     [DecidableEq Y] [Fintype W] [AddCommGroup Y]
@@ -615,7 +603,8 @@ theorem compJointOracle_transition_norm_le [Fintype ι] [DecidableEq ι] [Fintyp
     obtain ⟨Uresp, hUresp⟩ := liftResp_eq_liftAdv_exists (ι := ι) (W := W) R.fourierEquiv
     have hnorm_lhs :
         ‖projDB Bad (compJointOracle ψ)‖ = ‖projDB Bad (compJointPhaseOracle R ψF)‖ := by
-      rw [← (liftResp R.fourierEquiv).norm_map, hUresp, ← projDB_liftAdv_comm, ← hUresp,
+      rw [← (liftResp R.fourierEquiv).norm_map, hUresp, projDB, liftAdv,
+        ← projOutcomes_snd_liftLeftIso_comm, ← liftAdv, ← hUresp,
         liftResp_fourier_compJointOracle]
     have hvanish (D : OracleDB ι Y) (hD : ∀ a, ψ.ofLp (a, D) = 0) : ∀ a, ψF.ofLp (a, D) = 0 :=
       fun ⟨x, u, w⟩ => by
@@ -664,45 +653,34 @@ theorem norm_projDB_compJointRun_le [Fintype ι] [DecidableEq ι] [Fintype Y] [D
       (∑ t ∈ range q, Real.sqrt (6 * B t / (Fintype.card Y : ℝ))) * ‖A.init‖ := by
   induction q with
   | zero =>
-    rw [compJointRun, projDB_liftAdv_comm, LinearIsometry.norm_map, sum_range_zero, zero_mul]
-    have h0 : projDB Bad (emptyOracleKet A.init) = 0 := by
+    rw [compJointRun, projDB, liftAdv, projOutcomes_snd_liftLeftIso_comm, LinearIsometry.norm_map,
+      sum_range_zero, zero_mul]
+    have h0 : projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => Bad p.2)
+        (emptyOracleKet A.init) = 0 := by
       ext ⟨a, D⟩
-      rw [projDB, projOutcomes_apply]
+      rw [projOutcomes_apply]
       by_cases hD : D = fun _ => none
       · subst hD
         simp only [hinit_notBad, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
       · simp only [emptyOracleKet, hD, ↓reduceIte, ite_self, WithLp.ofLp_zero, Pi.zero_apply]
     rw [h0, norm_zero]
   | succ q ih =>
-    rw [compJointRun, projDB_liftAdv_comm, LinearIsometry.norm_map, sum_range_succ, add_mul]
-    let φ := compJointRun A q
-    have hsplit : φ = projDB Bad φ + projOutcomes (fun p => ¬ Bad p.2) φ :=
-      (projOutcomes_add_projOutcomes_not (fun p : (ι × Y × W) × OracleDB ι Y => Bad p.2) φ).symm
-    conv_lhs =>
-      rw [show compJointOracle φ =
-          compJointOracle (projDB Bad φ) +
-            compJointOracle (projOutcomes (fun p => ¬ Bad p.2) φ) by
-        conv_lhs =>
-          rw [hsplit]
-          exact map_add ..]
-    rw [map_add]
-    have hterm1 : ‖projDB Bad (compJointOracle (projDB Bad φ))‖ ≤ ‖projDB Bad φ‖ :=
-      (norm_projOutcomes_le _ _).trans_eq (compJointOracle.norm_map _)
-    have hterm2 :
-        ‖projDB Bad (compJointOracle (projOutcomes (fun p => ¬ Bad p.2) φ))‖ ≤
-          Real.sqrt (6 * B q / (Fintype.card Y : ℝ)) * ‖A.init‖ := by
-      have htr := compJointOracle_transition_norm_le R Bad q (B q) (hstable q)
-        (projOutcomes (fun p => ¬ Bad p.2) φ)
-        (fun a D hBad => by simp only [projOutcomes_apply, hBad, not_true_eq_false, ↓reduceIte])
-        (fun a D hc => by
-          simp only [projOutcomes_apply]
-          split_ifs
-          · rfl
-          · exact compJointRun_support_card_le A q a D hc)
-      have hnorm_le : ‖projOutcomes (fun p => ¬ Bad p.2) φ‖ ≤ ‖A.init‖ :=
-        (norm_projOutcomes_le _ _).trans_eq (norm_compJointRun A q)
-      exact htr.trans (mul_le_mul_of_nonneg_left hnorm_le (Real.sqrt_nonneg _))
-    exact (norm_add_le _ _).trans (add_le_add (hterm1.trans ih) hterm2)
+    rw [compJointRun, projDB, liftAdv, projOutcomes_snd_liftLeftIso_comm, LinearIsometry.norm_map,
+      sum_range_succ, add_mul]
+    have htr := compJointOracle_transition_norm_le R Bad q (B q) (hstable q)
+      (projOutcomes (fun p => ¬ Bad p.2) (compJointRun A q))
+      (fun a D hBad => by simp only [projOutcomes_apply, hBad, not_true_eq_false, ↓reduceIte])
+      (fun a D hc => by
+        simp only [projOutcomes_apply]
+        split_ifs
+        · rfl
+        · exact compJointRun_support_card_le A q a D hc)
+    have hstep := norm_projOutcomes_iso_step_le (fun p : (ι × Y × W) × OracleDB ι Y => Bad p.2)
+      compJointOracle.toLinearIsometry (compJointRun A q) (Real.sqrt_nonneg _)
+      (by simpa only [projDB, LinearIsometryEquiv.coe_toLinearIsometry] using htr)
+    rw [norm_compJointRun, LinearIsometryEquiv.coe_toLinearIsometry] at hstep
+    rw [projDB] at ih
+    linarith
 
 end MultiSlotOracle
 

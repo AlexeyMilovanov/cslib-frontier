@@ -6807,6 +6807,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
+public import CslibFrontier.Crypto.Quantum.QROM.TwoChannelStability
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Foundations.RepresentationTheory.SchurMackeyBrauer.BurnsideBrauer
 public import CslibFrontier.Foundations.Data.List.FlatMapRange
@@ -13391,6 +13392,7 @@ public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Evalu
 public import CslibFrontier.Probability.Uniform.Translate
 public import CslibFrontier.Computability.Circuit.Arithmetic.Power
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Reference
+public import CslibFrontier.Crypto.Quantum.QROM.TwoChannel
 public import CslibFrontier.Computability.Circuit.Prefix.Basic
 public import CslibFrontier.Crypto.Primitives.SLHDSA.Hypertree.Verify
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM.Malicious

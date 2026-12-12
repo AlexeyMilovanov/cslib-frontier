@@ -27,15 +27,17 @@ defines the joint operators `liftAdv`, `stdJointOracle`, `compJointOracle`, `lif
 * `Cslib.Crypto.QROM.JointState`: joint adversary and purified-oracle Hilbert space.
 * `Cslib.Crypto.QROM.decompSlot`, `Cslib.Crypto.QROM.decompList`, `Cslib.Crypto.QROM.decompAll`,
   `Cslib.Crypto.QROM.decompRest`: slot-lifted and full-database decompression unitaries.
-* `Cslib.Crypto.QROM.liftAdv`, `Cslib.Crypto.QROM.stdJointOracle`,
-  `Cslib.Crypto.QROM.compJointOracle`, `Cslib.Crypto.QROM.liftResp`,
-  `Cslib.Crypto.QROM.compJointPhaseOracle`: lifted adversary/response operators and the purified
-  standard, compressed, and Fourier-basis phase oracles.
+* `Cslib.Crypto.QROM.liftLeftIso`, `Cslib.Crypto.QROM.liftAdv`,
+  `Cslib.Crypto.QROM.stdJointOracle`, `Cslib.Crypto.QROM.compJointOracle`,
+  `Cslib.Crypto.QROM.liftResp`, `Cslib.Crypto.QROM.compJointPhaseOracle`: lifted adversary/response
+  operators and the purified standard, compressed, and Fourier-basis phase oracles.
 
 ## Main results
 
-* `Cslib.Crypto.QROM.card_dbSupport_update_le`: updating one slot grows `|dbSupport D|` by at most
-  `1`.
+* `Cslib.Crypto.QROM.card_dbSupport_update_le`, `Cslib.Crypto.QROM.card_dbSupport_update_gt`:
+  updating one slot changes `|dbSupport D|` by at most `1`.
+* `Cslib.Crypto.QROM.projOutcomes_snd_liftLeftIso_comm`, `Cslib.Crypto.QROM.norm_fixedSndKet`:
+  second-register projection commutation with `liftLeftIso` and fixed-register product ket norms.
 * `Cslib.Crypto.QROM.decompAll_involutive`,
   `Cslib.Crypto.QROM.decompAll_eq_decompRest_comp_decompSlot`: involutivity and single-slot
   factorization of `decompAll`.
@@ -90,6 +92,14 @@ theorem card_dbSupport_update_le [DecidableEq ι] (D : OracleDB ι Y) (x : ι) (
     · rw [Function.update_of_ne hxj] at hj
       exact mem_insert_of_mem (mem_filter.mpr ⟨mem_univ _, hj.2⟩)
   exact (card_le_card hsub).trans (card_insert_le _ _)
+
+/-- Updating a single database slot lowers `|dbSupport D|` by at most `1`. -/
+theorem card_dbSupport_update_gt [DecidableEq ι] {D : OracleDB ι Y} {t : ℕ}
+    (x : ι) (d : Option Y) (h : (dbSupport D).card > t + 1) :
+    (dbSupport (Function.update D x d)).card > t := by
+  have hle := card_dbSupport_update_le (Function.update D x d) x (D x)
+  rw [Function.update_idem, Function.update_eq_self] at hle
+  omega
 
 end MultiSlotDB
 
@@ -525,45 +535,97 @@ end MultiSlotDecomp
 
 /-! ### Purified standard oracle, compressed oracle, and lifted register operators -/
 
-section MultiSlotLiftAdvResp
+section ProductLift
 
-variable {ι Y W : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
+variable {α β : Type*} [Fintype α] [Fintype β]
 
-/-- Lift an adversary isometry `U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W` to `JointState`
-(acting as identity on the oracle database register `D`). -/
-noncomputable def liftAdv (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) :
-    JointState ι Y W →ₗᵢ[ℂ] JointState ι Y W where
-  toFun ψ := WithLp.toLp 2 fun (a, D) =>
-    (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', D))).ofLp a
+/-- Lift a linear isometry `U` on the left register `α` to `EuclideanSpace ℂ (α × β)` (acting as
+the identity on the right register `β`). -/
+noncomputable def liftLeftIso (U : EuclideanSpace ℂ α →ₗᵢ[ℂ] EuclideanSpace ℂ α) :
+    EuclideanSpace ℂ (α × β) →ₗᵢ[ℂ] EuclideanSpace ℂ (α × β) where
+  toFun ψ := WithLp.toLp 2 fun (a, b) =>
+    (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', b))).ofLp a
   map_add' ψ₁ ψ₂ := by
-    ext ⟨a, D⟩
-    have hadd : (WithLp.toLp 2 fun a' => (ψ₁ + ψ₂).ofLp (a', D)) =
-        (WithLp.toLp 2 fun a' => ψ₁.ofLp (a', D)) + (WithLp.toLp 2 fun a' => ψ₂.ofLp (a', D)) :=
+    ext ⟨a, b⟩
+    have hadd : (WithLp.toLp 2 fun a' => (ψ₁ + ψ₂).ofLp (a', b)) =
+        (WithLp.toLp 2 fun a' => ψ₁.ofLp (a', b)) + (WithLp.toLp 2 fun a' => ψ₂.ofLp (a', b)) :=
       rfl
     change (U _).ofLp a = _
     rw [hadd, map_add]
     rfl
   map_smul' c ψ := by
-    ext ⟨a, D⟩
-    have hsmul : (WithLp.toLp 2 fun a' => (c • ψ).ofLp (a', D)) =
-        c • (WithLp.toLp 2 fun a' => ψ.ofLp (a', D)) :=
+    ext ⟨a, b⟩
+    have hsmul : (WithLp.toLp 2 fun a' => (c • ψ).ofLp (a', b)) =
+        c • (WithLp.toLp 2 fun a' => ψ.ofLp (a', b)) :=
       rfl
     change (U _).ofLp a = _
     rw [hsmul, map_smul]
     rfl
   norm_map' ψ := by
     have hsq :
-        ‖(WithLp.toLp 2 fun p : (ι × Y × W) × OracleDB ι Y =>
+        ‖(WithLp.toLp 2 fun p : α × β =>
             (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', p.2))).ofLp p.1 :
-          JointState ι Y W)‖ ^ 2 = ‖ψ‖ ^ 2 := by
+          EuclideanSpace ℂ (α × β))‖ ^ 2 = ‖ψ‖ ^ 2 := by
       rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
-        Fintype.sum_prod_type_right (f := fun p : (ι × Y × W) × OracleDB ι Y => _),
-        Fintype.sum_prod_type_right (f := fun p : (ι × Y × W) × OracleDB ι Y => _)]
-      refine sum_congr rfl fun D _ => ?_
-      have h := congrArg (· ^ 2) (U.norm_map (WithLp.toLp 2 fun a' => ψ.ofLp (a', D)))
+        Fintype.sum_prod_type_right (f := fun p : α × β => _),
+        Fintype.sum_prod_type_right (f := fun p : α × β => _)]
+      refine sum_congr rfl fun b _ => ?_
+      have h := congrArg (· ^ 2) (U.norm_map (WithLp.toLp 2 fun a' => ψ.ofLp (a', b)))
       rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq] at h
       exact h
     exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp hsq
+
+/-- Coordinate evaluation of `liftLeftIso U ψ`. -/
+@[simp] theorem liftLeftIso_apply (U : EuclideanSpace ℂ α →ₗᵢ[ℂ] EuclideanSpace ℂ α)
+    (ψ : EuclideanSpace ℂ (α × β)) (a : α) (b : β) :
+    (liftLeftIso U ψ).ofLp (a, b) = (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', b))).ofLp a := by
+  rfl
+
+/-- Projecting on the right register `β` commutes with lifting a left-register isometry. -/
+theorem projOutcomes_snd_liftLeftIso_comm (P : β → Prop) [DecidablePred P]
+    (U : EuclideanSpace ℂ α →ₗᵢ[ℂ] EuclideanSpace ℂ α) (ψ : EuclideanSpace ℂ (α × β)) :
+    projOutcomes (fun p : α × β => P p.2) (liftLeftIso U ψ) =
+      liftLeftIso U (projOutcomes (fun p : α × β => P p.2) ψ) := by
+  ext ⟨a, b⟩
+  rw [projOutcomes_apply, liftLeftIso_apply, liftLeftIso_apply]
+  by_cases hP : P b
+  · simp only [hP, ↓reduceIte]
+    refine congrArg (fun v => (U v).ofLp a) ?_
+    ext a'
+    simp only [projOutcomes_apply, hP, ↓reduceIte]
+  · simp only [hP, ↓reduceIte]
+    have hvec : (WithLp.toLp 2 fun a' =>
+        (projOutcomes (fun p : α × β => P p.2) ψ).ofLp (a', b)) = 0 := by
+      ext a'
+      simp only [projOutcomes_apply, hP, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
+    rw [hvec, map_zero]
+    rfl
+
+/-- Norm of a product state `|init⟩ ⊗ |b₀⟩` supported on a single right-register basis state `b₀`
+equals `‖init‖`. -/
+theorem norm_fixedSndKet [DecidableEq β] (init : EuclideanSpace ℂ α) (b₀ : β) :
+    ‖(WithLp.toLp 2 fun p : α × β => if p.2 = b₀ then init.ofLp p.1 else 0 :
+      EuclideanSpace ℂ (α × β))‖ = ‖init‖ := by
+  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
+  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
+    Fintype.sum_prod_type (f := fun p : α × β => _)]
+  refine sum_congr rfl fun a _ => ?_
+  rw [sum_eq_single b₀
+    (fun b _ hb => by simp only [hb, ↓reduceIte, norm_zero, zero_pow two_ne_zero])
+    (fun h' => absurd (mem_univ _) h')]
+  simp only [↓reduceIte]
+
+end ProductLift
+
+section MultiSlotLiftAdvResp
+
+variable {ι Y W : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
+
+/-- Lift an adversary isometry `U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W` to `JointState`
+(acting as identity on the oracle database register `D`). -/
+@[expose] noncomputable def liftAdv (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) :
+    JointState ι Y W →ₗᵢ[ℂ] JointState ι Y W :=
+  liftLeftIso U
 
 /-- Coordinate evaluation of `liftAdv U ψ`. -/
 @[simp] theorem liftAdv_apply (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W)
