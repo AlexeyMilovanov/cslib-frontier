@@ -52,27 +52,27 @@ example (T selected : ℕ) (v : ℕ × Bool) (k : Fin T → Bool) :
   RotationMap.powRotWithInput_eq rotate selected (graph selected) id (fun _ _ => rfl) T v k
 
 example : RotationMap.killedPowRotWithInput rotate 4 2
-    (4, (4, false), ![false, false, true, false], ![1, 1, 1, 0]) =
-    ((4, true), ![false, true, true, false], ![1, 1, 1, 0]) := by
+    (4, (4, false), ⟨![false, false, true, false], ![1, 1, 1, 0]⟩) =
+    ((4, true), ⟨![false, true, true, false], ![1, 1, 1, 0]⟩) := by
   have hkill : killTime (![1, 1, 1, 0] : Fin 4 → Fin 2) = 3 :=
     (killTime_eq_iff _ (by decide)).mpr (by decide)
-  rw [RotationMap.killedPowRotWithInput_of_killTime rotate _ (by decide) hkill]
+  rw [RotationMap.killedPowRotWithInput_of_killTime rotate _ _ _ (by decide) hkill]
   decide
 
 example : RotationMap.killedPowRotWithInput rotate 3 2
-    (4, (4, false), ![false, false, true], ![0, 1, 1]) =
-    ((4, false), ![false, false, true], ![0, 1, 1]) := by
+    (4, (4, false), ⟨![false, false, true], ![0, 1, 1]⟩) =
+    ((4, false), ⟨![false, false, true], ![0, 1, 1]⟩) := by
   have hkill : killTime (![0, 1, 1] : Fin 3 → Fin 2) = 0 :=
     (killTime_eq_iff _ (by decide)).mpr (by decide)
-  rw [RotationMap.killedPowRotWithInput_of_killTime rotate _ (by decide) hkill]
+  rw [RotationMap.killedPowRotWithInput_of_killTime rotate _ _ _ (by decide) hkill]
   decide
 
 example : RotationMap.killedPowRotWithInput rotate 2 1
-    (4, (4, false), ![true, false], ![0, 0]) =
-    ((4, false), ![true, false], ![0, 0]) := by
+    (4, (4, false), ⟨![true, false], ![0, 0]⟩) =
+    ((4, false), ⟨![true, false], ![0, 0]⟩) := by
   have hkill : killTime (![0, 0] : Fin 2 → Fin 1) = 0 :=
     (killTime_eq_iff _ (by decide)).mpr (by decide)
-  rw [RotationMap.killedPowRotWithInput_of_killTime rotate _ (by decide) hkill]
+  rw [RotationMap.killedPowRotWithInput_of_killTime rotate _ _ _ (by decide) hkill]
   decide
 
 example : RotationMap.walkAtWithInput rotate (4, (4, false), ![true, false, true]) 10 =
@@ -83,13 +83,13 @@ example : RotationMap.walkAtWithInput rotate (4, (4, false), ![true, false, true
 #guard_msgs in
 #eval
   let p := RotationMap.killedPowRotWithInput rotate 4 2
-      (4, (4, false), ![false, false, true, false], ![1, 1, 1, 0])
-  (p.1, List.ofFn p.2.1, List.ofFn p.2.2)
+      (4, (4, false), ⟨![false, false, true, false], ![1, 1, 1, 0]⟩)
+  (p.1, List.ofFn p.2.labels, List.ofFn p.2.signals)
 
 example (T q selected : ℕ) [NeZero q] (v : ℕ × Bool) (k : Fin T → Bool)
     (c : Fin T → Fin q) :
-    RotationMap.killedPowRotWithInput rotate T q (selected, v, k, c) =
-      ((graph selected).killedPow T q).rot (v, k, c) :=
+    RotationMap.killedPowRotWithInput rotate T q (selected, v, ⟨k, c⟩) =
+      ((graph selected).killedPow T q).rot (v, ⟨k, c⟩) :=
   RotationMap.killedPowRotWithInput_eq rotate selected (graph selected) id
     (fun _ _ => rfl) T q v k c
 
@@ -109,16 +109,16 @@ example : ComputableInPolyTime
 
 example : ComputableInPolyTime (RotationMap.killedPowRotWithInput rotate 3 2)
     (encProd encUnary (encProd (encProd encUnary encBool)
-      (encProd (encPi encBool) (encPi (encFinEnum (Fin 2))))))
+      (encKilledLabel encBool (encFinEnum (Fin 2)))))
     (encProd (encProd encUnary encBool)
-      (encProd (encPi encBool) (encPi (encFinEnum (Fin 2))))) := by
+      (encKilledLabel encBool (encFinEnum (Fin 2)))) := by
   have := polytime_rotation
   fun_prop
 
 example (signal : Fin 2 ↪ List Bool) : ComputableInPolyTime
     (fun n : ℕ => RotationMap.killedPowRotWithInput rotate 3 2
-      (n, (n, false), ![false, false, true], ![1, 1, 0]))
-    encUnary (encProd (encProd encUnary encBool) (encProd (encPi encBool) (encPi signal))) := by
+      (n, (n, false), ⟨![false, false, true], ![1, 1, 0]⟩))
+    encUnary (encProd (encProd encUnary encBool) (encKilledLabel encBool signal)) := by
   have := polytime_rotation
   fun_prop
 

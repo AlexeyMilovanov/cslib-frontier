@@ -42,7 +42,7 @@ variable {P V W D α : Type*}
 
 /-- Runtime graph input, a killed walk, and its two endpoint opinions. -/
 abbrev PowerInput (P W D α : Type*) (T q : ℕ) :=
-  P × (KilledDart W D T q ×
+  P × ((W × KilledLabel D T q) ×
     ((WalkLabels D T → α) × (WalkLabels D T → α)))
 
 /-- Check every used step. Unused steps accept, and each endpoint opinion is read at the exact
@@ -50,14 +50,14 @@ forward or reverse prefix specified by the mathematical powered constraint. -/
 def powerRelationWithInput (rotate : P × (W × D) → W × D)
     (rel : P × ((W × D) × (α × α)) → Bool) (T q : ℕ) [NeZero q] :
     PowerInput P W D α T q → Bool
-  | (input, dart, a, b) =>
-    let returned := killedPowRotWithInput rotate T q (input, dart)
+  | (input, (v, lbl), a, b) =>
+    let returned := killedPowRotWithInput rotate T q (input, v, lbl)
     (List.finRange T).all fun i =>
-      if i.val < killTime dart.signals then
-        rel (input, (walkAtWithInput rotate (input, dart.vertex, dart.labels) i.val, dart.labels i),
-          a (.take i.val i.isLt.le dart.labels),
-          b (.take (killTime dart.signals - (i.val + 1))
-            ((Nat.sub_le _ _).trans (killTime_le _)) returned.labels))
+      if i.val < killTime lbl.signals then
+        rel (input, (walkAtWithInput rotate (input, v, lbl.labels) i.val, lbl.labels i),
+          a (.take i.val i.isLt.le lbl.labels),
+          b (.take (killTime lbl.signals - (i.val + 1))
+            ((Nat.sub_le _ _).trans (killTime_le _)) returned.2.labels))
       else true
 
 /-- Valid encoded trajectories and original constraints give exactly the mathematical powered
@@ -70,8 +70,8 @@ theorem powerRelationWithInput_eq_true
     (hrel : ∀ v d a b, rel (input, (encode v, d), a, b) = true ↔ R.rel (v, d) a b)
     (T q : ℕ) [NeZero q] (v : V) (k : Fin T → D) (c : Fin T → Fin q)
     (a b : WalkLabels D T → α) :
-    powerRelationWithInput rotate rel T q (input, (encode v, k, c), a, b) = true ↔
-      (R.power T q).rel (v, k, c) a b := by
+    powerRelationWithInput rotate rel T q (input, (encode v, ⟨k, c⟩), a, b) = true ↔
+      (R.power T q).rel (v, ⟨k, c⟩) a b := by
   simp only [powerRelationWithInput, killedPowRotWithInput_eq rotate input R.graph encode hrotate,
     List.all_eq_true, List.mem_finRange, forall_const,
     walkAtWithInput_eq rotate input R.graph encode hrotate]

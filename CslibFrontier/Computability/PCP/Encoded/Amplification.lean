@@ -51,6 +51,10 @@ open Turing.MultiTapeTM Cslib.PCP.HadamardTester
 
 attribute [local instance] HadamardTester.Rand.finEnum SelectedComposeSlot.finEnum
 
+instance {D : Type} {T q : ℕ} [FinEnum D] : FinEnum (KilledLabel D T q) :=
+  FinEnum.ofEquiv ((Fin T → D) × (Fin T → Fin q))
+    ⟨fun x => (x.labels, x.signals), fun p => ⟨p.1, p.2⟩, fun _ => rfl, fun _ => rfl⟩
+
 variable {C α D : Type} [FinEnum α] [FinEnum D]
 
 /-- A normalized amplification round: power the preprocessed graph along every killed walk, then

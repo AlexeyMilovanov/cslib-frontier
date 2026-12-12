@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Walk
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Tactic.PolyTime
 
@@ -340,5 +341,14 @@ example :
       PMF.pure (⟨[1, 0], 1, false⟩, ()) := by
   simp only [MIP.SumcheckProof.run_verifyRounds]
   exact ⟨rfl, rfl⟩
+
+/-! ### Killed-walk edge-label encoding layout -/
+
+-- `encKilledLabel` reproduces the pre-migration right-nested `encProd` tuple layout verbatim.
+example {V D : Type} {T q : ℕ} (vertex : V ↪ List Bool) (label : D ↪ List Bool)
+    (signal : Fin q ↪ List Bool) (v : V) (lbl : KilledLabel D T q) :
+    encProd vertex (encKilledLabel label signal) (v, lbl) =
+      encProd vertex (encProd (encPi label) (encPi signal)) (v, lbl.labels, lbl.signals) :=
+  rfl
 
 end CslibFrontierTests.PCPComplexity

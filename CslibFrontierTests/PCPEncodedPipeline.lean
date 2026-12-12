@@ -168,7 +168,11 @@ example (g : Graph Bool) :
       131941395333120 * g.edges.length := by
   have hfactor : Graph.amplifyEdgeFactor Unit Unit 1 2 = 131941395333120 := by
     have hbool : Nat.card Bool = 2 := Fintype.card_eq_nat_card.symm.trans Fintype.card_bool
-    simp only [Graph.amplifyEdgeFactor, Graph.PowerLabel, Nat.card_prod, Nat.card_fun,
+    have hpower : Nat.card (Graph.PowerLabel Unit 1 2) = 8 := by
+      rw [← Fintype.card_eq_nat_card, RegularConstraintGraph.card_label_power,
+        ConstraintGraph.card_label_preprocess, Fintype.card_unique]
+      norm_num
+    simp only [Graph.amplifyEdgeFactor, hpower, Nat.card_prod, Nat.card_fun,
       Nat.card_fin, ConstraintGraph.PreprocessLabel, Nat.card_sum, Nat.card_unique, hbool,
       Graph.PowerAlphabet]
     norm_num

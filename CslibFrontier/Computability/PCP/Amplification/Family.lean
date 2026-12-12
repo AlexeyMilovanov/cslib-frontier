@@ -61,7 +61,7 @@ namespace Amplification
 
 /-- The darts after powering, for a preprocessing family with label type `D`. -/
 abbrev Dart (D E : Type*) (T q : ℕ) : Type _ :=
-  (E × Bool) × (Fin T → PreprocessLabel D) × (Fin T → Fin q)
+  (E × Bool) × KilledLabel (PreprocessLabel D) T q
 
 /-- The vertices after composition. -/
 abbrev Vertex (D E α : Type*) (T q : ℕ) : Type _ :=
@@ -170,8 +170,8 @@ omit [DecidableEq D] in
 theorem card_dart :
     Fintype.card (Dart D E T q) =
       2 * ((2 * Fintype.card D + 2) * q) ^ T * Fintype.card E := by
-  simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_fun, card_label_preprocess,
-    Fintype.card_fin, mul_pow]
+  simp only [Fintype.card_prod, Fintype.card_bool, RegularConstraintGraph.card_label_power,
+    card_label_preprocess, mul_pow]
   ring
 
 /-- Each input edge gives a fixed number of output vertices. -/
