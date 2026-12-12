@@ -2080,6 +2080,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Sta
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Nonnegative
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Binding
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Instance
+public import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.Basic
 public import CslibFrontier.Computability.Complexity.Problems.QUADEQ.Gap
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational.ExtensionProbability
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.SplitIntervals
@@ -5532,6 +5533,7 @@ public import CslibFrontier.Foundations.Data.ZMod.Basic
 public import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 public import CslibFrontier.Computability.Program.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.PH
+public import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.Cook
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
@@ -5604,6 +5606,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalan
 public import CslibFrontier.Foundations.Data.Finset.Lowest
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPrivacy
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftUOVBridge
+public import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.UpperBound
 public import CslibFrontier.Crypto.Computational.DiscreteLog.PohligHellman
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Algorithms.Lean.MaxFlow.LevelGraph
@@ -12552,6 +12555,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Oversample
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layout
+public import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.DetPdaCompiler
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.Layout
