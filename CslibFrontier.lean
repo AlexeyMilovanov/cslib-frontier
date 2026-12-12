@@ -8232,6 +8232,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Units
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Efficient
+public import CslibFrontier.Foundations.Geometry.CAT0.StageFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount.PolyTime
 public import CslibFrontier.Foundations.Data.Code.ReedMullerBoosting
 public import CslibFrontier.Computability.Communication.RealProtocol.SliceCircuit
