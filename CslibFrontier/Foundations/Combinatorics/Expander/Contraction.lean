@@ -335,7 +335,7 @@ theorem isPartialInv_finSlots (hcap : m ≤ k * n) :
     exact congrArg some (Fin.ext (congrArg (fun j : Fin (k * n) => j.val) he.symm))
 
 /-- If there are at least `n` original vertices, every new vertex has a representative. -/
-private theorem finSlotEncode_fst_surjective (hcap : m ≤ k * n) (hsize : n ≤ m) :
+theorem finSlotEncode_fst_surjective (hcap : m ≤ k * n) (hsize : n ≤ m) :
     Function.Surjective (fun v => (finSlotEncode hcap v).1) := fun w =>
   ⟨⟨w.val, w.isLt.trans_le hsize⟩, Fin.ext (Nat.mod_eq_of_lt w.isLt)⟩
 
