@@ -63,15 +63,15 @@ structure CoreFastInv (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
   locState_inactive : ∀ b loc, ¬(b < numBucketsWhp n_max ∧ loc < fs.bktCount b) →
     fs.locState b loc = 0
   active_item : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
-    let kv := fs.keyValAt c U n_max θ.1 b loc
+    let kv := fs.keyValAt c U n_max θ.bkt b loc
     kv < U ∧
-    feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) kv = b ∧
+    feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) kv = b ∧
     keyQuotient (bWhp n_max) kv = fs.quotArr (fs.physSlot n_max b loc) ∧
     fs.valArr (fs.physSlot n_max b loc) < V
   quot_inj : ∀ b < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b, ∀ l₂ < fs.bktCount b,
     fs.quotArr (fs.physSlot n_max b l₁) = fs.quotArr (fs.physSlot n_max b l₂) → l₁ = l₂
   dict_map : ∀ u : Fin U,
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let q := keyQuotient (bWhp n_max) u.val
     (dict u = none ↔ ∀ loc < fs.bktCount b, fs.quotArr (fs.physSlot n_max b loc) ≠ q) ∧
     (∀ v, dict u = some v ↔
@@ -218,7 +218,7 @@ scans the next `16` slots). -/
 theorem CoreFastInv.injOn_keyValAt {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
     {b : ℕ} (hb : b < numBucketsWhp n_max) :
-    Set.InjOn (fs.keyValAt c U n_max θ.1 b) (Set.Iio (fs.bktCount b)) := by
+    Set.InjOn (fs.keyValAt c U n_max θ.bkt b) (Set.Iio (fs.bktCount b)) := by
   intro i hi j hj heq
   exact hc.quot_inj b hb i hi j hj ((hc.active_item b hb i hi).2.2.1.symm.trans
     (heq ▸ (hc.active_item b hb j hj).2.2.1))

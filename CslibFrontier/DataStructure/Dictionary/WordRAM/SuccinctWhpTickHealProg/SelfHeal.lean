@@ -198,7 +198,7 @@ private theorem csrToFastPart1_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
     (hgood : GoodSeedOnState c U n_max θ dict)
     (hsalts_mem : ∀ b < numBucketsWhp n_max,
@@ -415,7 +415,7 @@ private theorem realizes_csrToFastPart1 :
     d.1 = mkWhpParams c U V w₀ n_max ∧
     SeedWhpMemRep d.2 c U w₀ n_max θ s.mem ∧
     CsrMemRep d.2 c U V w₀ n_max csr s.mem ∧
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) ∧
     GoodSeedOnState c U n_max θ dict ∧
     (∀ b < numBucketsWhp n_max,
@@ -469,7 +469,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
     (hgood : GoodSeedOnState c U n_max θ dict)
     (hsalts_mem : ∀ b < numBucketsWhp n_max,
@@ -600,7 +600,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     d.1 = mkWhpParams c U V w₀ n_max ∧
     SeedWhpMemRep d.2 c U w₀ n_max θ s.mem ∧
     CsrMemRep d.2 c U V w₀ n_max csr s.mem ∧
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
 
 /-- `Realizes .exact` certificate for `trySelfHealGenProg`. -/
@@ -636,7 +636,7 @@ theorem trySelfHealGenProg_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) :
     let prog := trySelfHealGenProg (mkWhpParams c U V w n_max, base)
     let s' := (Memory.spec 0).clientState s prog

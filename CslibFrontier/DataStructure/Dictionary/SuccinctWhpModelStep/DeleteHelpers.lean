@@ -43,16 +43,16 @@ open scoped BigOperators
 private theorem keyHashes_of_quotient_match {c U n_max loc : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {u : Fin U}
     (hq : fs.quotArr (fs.physSlot n_max
-      (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) loc) =
+      (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) loc) =
         keyQuotient (bWhp n_max) u.val) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
-    fs.rKeyAt c U n_max θ b loc = fpReducedKey c U n_max θ.2 u ∧
-      ∀ salt, fs.fpAt c U n_max θ salt b loc = fpOfSalt c U n_max θ.2 salt u := by
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
+    fs.rKeyAt c U n_max θ b loc = fpReducedKey c U n_max θ.fp u ∧
+      ∀ salt, fs.fpAt c U n_max θ salt b loc = fpOfSalt c U n_max θ.fp salt u := by
   intro b
-  have hkey : fs.keyValAt c U n_max θ.1 b loc = u.val := by
+  have hkey : fs.keyValAt c U n_max θ.bkt b loc = u.val := by
     dsimp only [FastState.keyValAt, b]
     rw [hq]
-    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   refine ⟨?_, fun salt => ?_⟩
   · simp [FastState.rKeyAt, hkey, u.isLt]
   · simp [FastState.fpAt, fpOfSalt, hkey, u.isLt]
@@ -417,7 +417,7 @@ private theorem sliceIdx_ne_of_ne_bucket {fs : FastState} {b b' r : ℕ}
 with `fpOfSalt` rewritten to `fs.fpAt` via `hq_del`. -/
 theorem fastDeleteRemove_slices {c U n_max b loc_del : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {u : Fin U}
-    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b)
+    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b)
     (hq_del : fs.quotArr (fs.physSlot n_max b loc_del) = keyQuotient (bWhp n_max) u.val)
     (hroles : fs.liveRole b < 3 ∧ fs.overmarsRole b < 3 ∧ fs.liveRole b ≠ fs.overmarsRole b) :
     let fs1 := fastDeleteRemove c U n_max θ fs u b loc_del
@@ -558,7 +558,7 @@ structure FastDeleteFrame (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
     fs'.buf ep =
       let tr1 :=
         if fs.locState b loc_del = 2 + ep then
-          bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) (fpReducedKey c U n_max θ.2 u)
+          bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) (fpReducedKey c U n_max θ.fp u)
         else fs.buf ep
       if loc_del < loc_last then
         if fs.locState b loc_last = 2 + ep then
@@ -577,8 +577,8 @@ private theorem FastDeleteFrame.keyValAt_orig {c U V n_max b loc_del loc_last b'
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {u : Fin U}
     (hf : FastDeleteFrame c U V n_max θ fs fs' u b loc_del loc_last)
     (hb' : b' < numBucketsWhp n_max) (hl : l < fs'.bktCount b') :
-    fs'.keyValAt c U n_max θ.1 b' l =
-      fs.keyValAt c U n_max θ.1 b' (deleteOrig b loc_del loc_last b' l) := by
+    fs'.keyValAt c U n_max θ.bkt b' l =
+      fs.keyValAt c U n_max θ.bkt b' (deleteOrig b loc_del loc_last b' l) := by
   dsimp only [FastState.keyValAt, FastState.physSlot]
   rw [hf.backPtr]
   exact congrArg _ (hf.orig b' hb' l hl).2.1
@@ -902,7 +902,7 @@ relocating `(b, loc_last)` via `deleteOrig` (which is the identity when `loc_del
 private theorem dict_map_after_delete {c U V n_max b loc_del loc_last : ℕ}
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {dict : State U} {u : Fin U}
     (hc : CoreFastInv c U V n_max θ fs dict)
-    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b)
+    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b)
     (hcnt : fs.bktCount b = loc_last + 1) (hld_lt : loc_del < loc_last + 1)
     (hq_del : fs.quotArr (fs.physSlot n_max b loc_del) = keyQuotient (bWhp n_max) u.val)
     (hframe : FastDeleteFrame c U V n_max θ fs fs' u b loc_del loc_last) :
@@ -910,7 +910,7 @@ private theorem dict_map_after_delete {c U V n_max b loc_del loc_last : ℕ}
       fs'.quotArr (fs'.physSlot n_max b' l₁) = fs'.quotArr (fs'.physSlot n_max b' l₂) →
       l₁ = l₂) ∧
     (∀ u' : Fin U,
-      let b' := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u'.val
+      let b' := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u'.val
       let q' := keyQuotient (bWhp n_max) u'.val
       ((Function.update dict u none) u' = none ↔
         ∀ loc < fs'.bktCount b', fs'.quotArr (fs'.physSlot n_max b' loc) ≠ q') ∧
@@ -927,7 +927,7 @@ private theorem dict_map_after_delete {c U V n_max b loc_del loc_last : ℕ}
       hc.quot_inj b' hb' _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hl₁))
         _ (deleteOrig_lt hcnt (hframe.bktCount ▸ hl₂)) heq
   · dsimp only
-    set b' := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u'.val
+    set b' := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u'.val
     set q' := keyQuotient (bWhp n_max) u'.val
     have hb' : b' < numBucketsWhp n_max := feistelBucket_lt _ _ _
     have hsome : ∀ v, (Function.update dict u none) u' = some v ↔
@@ -1070,7 +1070,7 @@ private theorem buf_valid_after_delete {c U V n_max b loc_del loc_last ep : ℕ}
     (hc : CoreFastInv c U V n_max θ fs dict)
     (hb : b < numBucketsWhp n_max) (hcnt : fs.bktCount b = loc_last + 1)
     (hld_lt : loc_del < loc_last + 1)
-    (hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u)
+    (hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.fp u)
     (hep : ep = 0 ∨ ep = 1)
     (hbuf0 :
       (fs.buf ep).itemAlloc ≤ 2 * sMaxWhp c n_max ∧
@@ -1092,12 +1092,12 @@ private theorem buf_valid_after_delete {c U V n_max b loc_del loc_last ep : ℕ}
   rw [hframe.buf_ep hep]
   dsimp only
   obtain ⟨_, _, m0, hv0, hrel0⟩ := hbuf0
-  have hrk_u_lt : fpReducedKey c U n_max θ.2 u < 2 ^ (cTabWhp c * bCharWhp n_max) :=
+  have hrk_u_lt : fpReducedKey c U n_max θ.fp u < 2 ^ (cTabWhp c * bCharWhp n_max) :=
     hrk_del ▸ rKeyAt_lt θ fs b loc_del
   have hrk_l_lt : fs.rKeyAt c U n_max θ b loc_last < 2 ^ (cTabWhp c * bCharWhp n_max) :=
     rKeyAt_lt θ fs b loc_last
   set tr1 := if fs.locState b loc_del = 2 + ep then
-      bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) (fpReducedKey c U n_max θ.2 u)
+      bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) (fpReducedKey c U n_max θ.fp u)
     else fs.buf ep
   let m1 := if fs.locState b loc_del = 2 + ep then
       Function.update m0 (fs.rKeyAt c U n_max θ b loc_del) none else m0
@@ -1168,7 +1168,7 @@ private theorem bufOld_valid_after_delete {c U V n_max b loc_del loc_last : ℕ}
     (hc : CoreFastInv c U V n_max θ fs dict)
     (hb : b < numBucketsWhp n_max) (hcnt : fs.bktCount b = loc_last + 1)
     (hld_lt : loc_del < loc_last + 1)
-    (hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u)
+    (hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.fp u)
     (hframe : FastDeleteFrame c U V n_max θ fs fs' u b loc_del loc_last) :
     (if fs'.rebStage ≤ 3 then
       (fs'.buf fs'.oldEp).itemAlloc ≤ 2 * sMaxWhp c n_max ∧
@@ -1232,7 +1232,7 @@ and `loc_del < loc_last`), unified via `FastDeleteFrame`: establishes `CoreFastI
 theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
     {θ : SeedWhp c U n_max} {fs fs' : FastState} {dict : State U} {u : Fin U}
     (hv : ValidFastState c U V n_max θ fs dict)
-    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b)
+    (hb_eq : feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b)
     (hcnt : fs.bktCount b = loc_last + 1) (hld_lt : loc_del < fs.bktCount b)
     (hq_del : fs.quotArr (fs.physSlot n_max b loc_del) = keyQuotient (bWhp n_max) u.val)
     (hframe : FastDeleteFrame c U V n_max θ fs fs' u b loc_del loc_last)
@@ -1290,7 +1290,7 @@ theorem fastDelete_afterDel_of_slices {c U V n_max b loc_del loc_last : ℕ}
     simp only [FastState.physSlot, hframe.backPtr]
   have hcnt'_other {b' : ℕ} (hbb : b' ≠ b) : fs'.bktCount b' = fs.bktCount b' :=
     hframe.bktCount ▸ Function.update_of_ne hbb _ _
-  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u :=
+  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.fp u :=
     (hb_eq ▸ keyHashes_of_quotient_match (θ := θ) (hb_eq.symm ▸ hq_del)).1
   have hother_loc {b' loc} (hb' : b' < numBucketsWhp n_max) (hbb : b' ≠ b)
       (hloc : loc < fs.bktCount b') :=

@@ -332,7 +332,7 @@ theorem realizes_insReadFpLiveGen :
     fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u_val) henv hseed (s := s)
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
     dsimp only [FastState.liveSliceIdx]; omega
-  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.2
+  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.fp
   simp only [hcp_eq, hrs_st, hrs_res, hmh_st, hmh_res, hfp_st, hfp_res]
   exact ⟨⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hlr⟩, trivial,
     ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩,
@@ -348,7 +348,7 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
     (hins : fs.liveInsCount b ≤ 8 * (slabScale n_max) ^ 12)
     (hv_sl : ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) lm) :
     let prog := insReadFpLiveGenProg ((mkWhpParams c U V w n_max, base), (b, u.val))
-    let fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+    let fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
     let lIdx := fs.liveSliceIdx b
     let hasCol := (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
       (fs.slices lIdx) fp).isSome
@@ -359,9 +359,9 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
   have hth := henv.2.2.2.1
   have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
     simp [mkWhpParams, Nat.not_lt.mpr hth]
-  set fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+  set fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
   have hfp_eq : (if hs : fs.bktSalt b < sMaxWhp c n_max then
-      if hu : u.val < U then fpHash c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ ⟨u.val, hu⟩ else 0
+      if hu : u.val < U then fpHash c U n_max θ.fp ⟨fs.bktSalt b, hs⟩ ⟨u.val, hu⟩ else 0
      else 0) = fp := by simp [fp, fpOfSalt, u.isLt]
   obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readLiveSaltIdxGenProg_spec henv hb hrep (s := s)
   obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ :=
@@ -369,7 +369,7 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
   obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=
     fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u.val) henv hseed (s := s)
   rw [hfp_eq] at hfp_res
-  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := hfp_eq ▸ fpOfSaltOpt_lt c U n_max _ _ θ.2
+  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := hfp_eq ▸ fpOfSaltOpt_lt c U n_max _ _ θ.fp
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
     dsimp only [FastState.liveSliceIdx]; omega
   obtain ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ :=

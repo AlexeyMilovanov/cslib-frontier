@@ -55,7 +55,7 @@ theorem ValidFastState.fastInsert_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)
   have hv_lt : v < V := hvalid.2
   have hv_max : v < max V 1 := hv_lt.trans_le (le_max_left V 1)
   have hfl := hv.fastFindLoc_spec u
-  set h1 := bktHash c U n_max θ.1
+  set h1 := bktHash c U n_max θ.bkt
   set b := feistelBucket (bWhp n_max) h1 u.val
   set q_val := keyQuotient (bWhp n_max) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
@@ -120,8 +120,8 @@ theorem ValidFastState.fastInsert_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)
       (hv.dict_map u).1.mp hfl
     set X := fs.bktCount b
     set cf := capFrontWhp n_max
-    set rKey := fpReducedKey c U n_max θ.2 u
-    set fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+    set rKey := fpReducedKey c U n_max θ.fp u
+    set fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
     set lIdx := fs.liveSliceIdx b
     set hasFpCollision :=
       (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)

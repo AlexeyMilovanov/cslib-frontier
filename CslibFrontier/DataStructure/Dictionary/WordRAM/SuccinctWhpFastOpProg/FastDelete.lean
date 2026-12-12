@@ -216,11 +216,11 @@ private theorem fastDeleteHitGenProg_fastStep {c U V w n_max base loc_del : ℕ}
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : FastMemRep base c U V w n_max fs s.mem)
     (hv : ValidFastState c U V n_max θ fs dict)
-    (hld : loc_del < fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val))
+    (hld : loc_del < fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val))
     (hq_del : fs.quotArr (fs.physSlot n_max
-      (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) loc_del) =
+      (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) loc_del) =
       keyQuotient (bWhp n_max) u.val) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let loc_last := fs.bktCount b - 1
     let rebActiveB : Bool :=
       decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
@@ -241,7 +241,7 @@ private theorem fastDeleteHitGenProg_fastStep {c U V w n_max base loc_del : ℕ}
   have hth := henv.2.2.2.1
   have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
     simp [mkWhpParams, Nat.not_lt.mpr hth]
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   set loc_last := fs.bktCount b - 1
   have hcnt : fs.bktCount b = loc_last + 1 := by omega
@@ -316,7 +316,7 @@ private theorem realizes_fastDeleteBodyGen :
           FastMemRep base c U V w₀ n_max fs s.mem ∧
           ValidFastState c U V n_max θ fs dict ∧
           u_val < U ∧
-          bq = (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val,
+          bq = (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val,
                 keyQuotient (bWhp n_max) u_val))
       (fun _ _ => 0) := by
   unfold fastDeleteBodyGenProg
@@ -330,7 +330,7 @@ private theorem realizes_fastDeleteBodyGen :
   all_goals try exact henv.fits_const (by decide)
   all_goals (
     rcases Prod.mk.inj hbq with ⟨rfl, rfl⟩
-    have hb : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val < numBucketsWhp n_max :=
+    have hb : feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val < numBucketsWhp n_max :=
       feistelBucket_lt _ _ _)
   all_goals try exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv⟩
   all_goals try (
@@ -357,7 +357,7 @@ private theorem fastDeleteBodyGenProg_fastStep {c U V w n_max base : ℕ}
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : FastMemRep base c U V w n_max fs s.mem)
     (hv : ValidFastState c U V n_max θ fs dict) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let q_val := keyQuotient (bWhp n_max) u.val
     let fsAfterDel : FastState :=
       match fastFindLoc c U n_max θ fs u with
@@ -380,7 +380,7 @@ private theorem fastDeleteBodyGenProg_fastStep {c U V w n_max base : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ fsAfterDel s s' ∧
     OvermarsBucketStepBounds U n_max b fsAfterDel := by
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   set q_val := keyQuotient (bWhp n_max) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   obtain ⟨hfl_st, hfl_res, hfl_mc, hfl_vp⟩ :=
@@ -466,7 +466,7 @@ theorem fastDeleteGenProg_fastStep {c U V w n_max base : ℕ}
     feistelSplitRtProg_spec (u_val := u.val) henv hseed (s := s)
   obtain ⟨hdb_mc, hdb_vp, hdb_step, hdb_bnds⟩ :=
     fastDeleteBodyGenProg_fastStep u henv hseed hrep hv (s := s)
-  set bq := (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val,
+  set bq := (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val,
              keyQuotient (bWhp n_max) u.val)
   set s1 := (Memory.spec 0).clientState s
     (fastDeleteBodyGenProg (((mkWhpParams c U V w n_max, base), bq), u.val))

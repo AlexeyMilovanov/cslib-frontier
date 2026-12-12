@@ -42,20 +42,20 @@ theorem CleanWindowFast.step {c U V n_max : ℕ} (hnU : n_max ≤ U) {θ : SeedW
     (hdom_sub : (Dictionary.dom dict : Set (Fin U)) ⊆ (W_keys : Set (Fin U)))
     (hdom_nxt : (Dictionary.dom (Dynamic.step dict op).1 : Set (Fin U)) ⊆ (W_keys : Set (Fin U)))
     (hop_ins : ∀ u v, op = .insert u v → u ∈ W_ins ∧ u ∈ W_keys)
-    (hinj_rkey : Set.InjOn (fpReducedKey c U n_max θ.2) (W_keys : Set (Fin U)))
-    (hbal_nxt : BalancedBuckets U n_max (bktHash c U n_max θ.1)
+    (hinj_rkey : Set.InjOn (fpReducedKey c U n_max θ.fp) (W_keys : Set (Fin U)))
+    (hbal_nxt : BalancedBuckets U n_max (bktHash c U n_max θ.bkt)
       (Dictionary.dom (Dynamic.step dict op).1))
     (hsalt_all : ∀ b : Fin (numBucketsWhp n_max),
       ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max θ.2 salt)
+        Set.InjOn (fpHash c U n_max θ.fp salt)
           (W_keys.filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U)))
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U)))
     (hbad_def : ∀ x ∈ W_ins,
       (∃ y ∈ W_keys.filter (fun w =>
-        feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) w.val =
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) x.val),
+        feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) w.val =
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) x.val),
         x ≠ y ∧ ∃ salt : Fin (sMaxWhp c n_max),
-          fpHash c U n_max θ.2 salt x = fpHash c U n_max θ.2 salt y) →
+          fpHash c U n_max θ.fp salt x = fpHash c U n_max θ.fp salt y) →
       x ∈ BadIns)
     (hbad_lt : #BadIns < 2 * sMaxWhp c n_max) :
     ∃ fs' res,
@@ -80,7 +80,7 @@ theorem CleanWindowFast.step {c U V n_max : ℕ} (hnU : n_max ≤ U) {θ : SeedW
     rcases hbuf_or with hbeq | hia0
     · rw [hbeq, hia1]
       exact hcw.buf_alloc.trans_eq (congrArg card (filter_congr fun x _ => by
-        rw [hev1 _ (fpReducedKey_lt c U n_max θ.2 x)]))
+        rw [hev1 _ (fpReducedKey_lt c U n_max θ.fp x)]))
     · exact hia0 ▸ Nat.zero_le _
   | insert u v =>
     obtain ⟨hu_ins, hu_W⟩ := hop_ins u v rfl
@@ -127,20 +127,20 @@ private theorem HasBurnInBudget.step {c U V n_max : ℕ} (hnU : n_max ≤ U)
     (hdom_nxt : (Dictionary.dom (Dynamic.step dict op).1 : Set (Fin U)) ⊆ (W_keys : Set (Fin U)))
     (hop_ins : ∀ u v, op = .insert u v → u ∈ W_ins ∧ u ∈ W_keys)
     (hgood_nxt : GoodSeedOnState c U n_max θ (Dynamic.step dict op).1)
-    (hinj_rkey : Set.InjOn (fpReducedKey c U n_max θ.2) (W_keys : Set (Fin U)))
-    (hbal_nxt : BalancedBuckets U n_max (bktHash c U n_max θ.1)
+    (hinj_rkey : Set.InjOn (fpReducedKey c U n_max θ.fp) (W_keys : Set (Fin U)))
+    (hbal_nxt : BalancedBuckets U n_max (bktHash c U n_max θ.bkt)
       (Dictionary.dom (Dynamic.step dict op).1))
     (hsalt_all : ∀ bk : Fin (numBucketsWhp n_max),
       ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max θ.2 salt)
+        Set.InjOn (fpHash c U n_max θ.fp salt)
           (W_keys.filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = bk.val) : Set (Fin U)))
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = bk.val) : Set (Fin U)))
     (hbad_def : ∀ x ∈ W_ins,
       (∃ y ∈ W_keys.filter (fun w =>
-        feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) w.val =
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) x.val),
+        feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) w.val =
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) x.val),
         x ≠ y ∧ ∃ salt : Fin (sMaxWhp c n_max),
-          fpHash c U n_max θ.2 salt x = fpHash c U n_max θ.2 salt y) →
+          fpHash c U n_max θ.fp salt x = fpHash c U n_max θ.fp salt y) →
       x ∈ BadIns)
     (hbad_lt : #BadIns < 2 * sMaxWhp c n_max) :
     HasBurnInBudget c U V n_max θ W_keys BadIns
@@ -154,14 +154,14 @@ private theorem HasBurnInBudget.step {c U V n_max : ℕ} (hnU : n_max ≤ U)
     | fallback csr0 =>
       obtain ⟨hth, hcsr0, hqv0⟩ := hv
       dsimp only [whpStepPure]
-      obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr0 hqv0 hval
+      obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr0 hqv0 hval
       exact Or.inl (trySelfHeal_clean hth hcsr1 hqv1 hgood_nxt)
     | fast fs =>
       change qEpochWhp n_max - fs.epochClock ≤ b at hrem
       dsimp only [whpStepPure]
       rcases hf : fastStepPure c U n_max θ fs op with _ | ⟨fs', res⟩
       · obtain ⟨hcsr0, hqv0⟩ := hv.fastToCsr_spec
-        obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr0 hqv0 hval
+        obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr0 hqv0 hval
         exact Or.inl (trySelfHeal_clean hv.hth hcsr1 hqv1 hgood_nxt)
       · dsimp only
         have hv' := (hv.fastStepPure_spec hnU hval hf).1
@@ -221,10 +221,10 @@ theorem HasBurnInBudget.run {c U V n_max : ℕ} (hnU : n_max ≤ U)
     (hbad_def : ∀ x ∈ opInsKeys (windowSuffix U n_max ops),
       (∃ y ∈ (Dictionary.dom (windowStartState U n_max ops) ∪
           opInsKeys (windowSuffix U n_max ops)).filter (fun w =>
-        feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) w.val =
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) x.val),
+        feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) w.val =
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) x.val),
         x ≠ y ∧ ∃ salt : Fin (sMaxWhp c n_max),
-          fpHash c U n_max θ.2 salt x = fpHash c U n_max θ.2 salt y) →
+          fpHash c U n_max θ.fp salt x = fpHash c U n_max θ.fp salt y) →
       x ∈ BadIns)
     (hbad_lt : #BadIns < 2 * sMaxWhp c n_max) :
     ∀ (l : List (Dynamic.Op U)) {st : WhpDictState} {dict : State U} {b : ℕ},

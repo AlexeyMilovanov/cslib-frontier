@@ -256,15 +256,15 @@ theorem FastState.oldEp_or {fs : FastState} (h : fs.curEp = 0 ∨ fs.curEp = 1) 
 /-- Reduced key `fpReducedKey θ₂` at `(b, loc)` (or `0` if out of range). -/
 @[expose] def FastState.rKeyAt (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (b loc : ℕ) : ℕ :=
-  let kv := fs.keyValAt c U n_max θ.1 b loc
-  if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0
+  let kv := fs.keyValAt c U n_max θ.bkt b loc
+  if h : kv < U then fpReducedKey c U n_max θ.fp ⟨kv, h⟩ else 0
 
 /-- Salted fingerprint `fpHash θ₂ salt` at `(b, loc)` (or `0` if out of range). -/
 @[expose] def FastState.fpAt (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (salt b loc : ℕ) : ℕ :=
   if hs : salt < sMaxWhp c n_max then
-    let kv := fs.keyValAt c U n_max θ.1 b loc
-    if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+    let kv := fs.keyValAt c U n_max θ.bkt b loc
+    if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
   else 0
 
 /-- Salted fingerprint of key `u : Fin U` at `salt` (`0` if `salt ≥ sMaxWhp`). -/
@@ -287,14 +287,14 @@ theorem fpOfSalt_lt {c U n_max : ℕ} (θ₂ : FpSeed c U n_max) (salt : ℕ) (u
 /-- The fingerprint at any bucket coordinate fits the fingerprint lane. -/
 theorem fpAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
     (salt b loc : ℕ) : fs.fpAt c U n_max θ salt b loc < 2 ^ fpBitsWhp n_max :=
-  fpOfSaltOpt_lt c U n_max salt (fs.keyValAt c U n_max θ.1 b loc) θ.2
+  fpOfSaltOpt_lt c U n_max salt (fs.keyValAt c U n_max θ.bkt b loc) θ.fp
 
 /-- The reduced key at a bucket coordinate fits the buffer trie. -/
 theorem rKeyAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
     (b loc : ℕ) : fs.rKeyAt c U n_max θ b loc < 2 ^ (cTabWhp c * bCharWhp n_max) := by
   dsimp only [FastState.rKeyAt]
   split_ifs with h
-  · exact fpReducedKey_lt c U n_max θ.2 ⟨_, h⟩
+  · exact fpReducedKey_lt c U n_max θ.fp ⟨_, h⟩
   · exact Nat.two_pow_pos _
 
 /-- Whether an active coordinate with tag `st = locState b loc` currently resides in `liveSlice[b]`:
@@ -314,10 +314,10 @@ Stage `2` (`rebStage = 2 ∧ rebDoneB = 1`) or during Stage `3` (`rebStage = 3`)
 every seed `θ`. -/
 @[expose] def fastFindLoc (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (u : Fin U) : Option ℕ :=
-  let h1 := bktHash c U n_max θ.1
+  let h1 := bktHash c U n_max θ.bkt
   let b := feistelBucket (bWhp n_max) h1 u.val
   let q_val := keyQuotient (bWhp n_max) u.val
-  let rKey := fpReducedKey c U n_max θ.2 u
+  let rKey := fpReducedKey c U n_max θ.fp u
   let c1 :=
     match bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey with
     | some (b', loc) => if fs.matchesKey n_max b q_val b' loc then some loc else none
@@ -334,7 +334,7 @@ every seed `θ`. -/
     match c2 with
     | some loc => some loc
     | none =>
-      let fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+      let fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
       match btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
           (fs.slices (fs.liveSliceIdx b)) fp with
       | some loc => if fs.matchesKey n_max b q_val b loc then some loc else none
@@ -343,7 +343,7 @@ every seed `θ`. -/
 /-- Fast-mode value query for `u : Fin U`. -/
 @[expose] def fastQuery (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (u : Fin U) : Option ℕ :=
-  let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   match fastFindLoc c U n_max θ fs u with
   | some loc => some (fs.valArr (fs.physSlot n_max b loc))
   | none => none
@@ -642,8 +642,8 @@ slice. -/
 @[expose] def fastDeleteRemove (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (u : Fin U) (b loc_del : ℕ) : FastState :=
   let st_del := fs.locState b loc_del
-  let rKey_u := fpReducedKey c U n_max θ.2 u
-  let fp_live_u := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+  let rKey_u := fpReducedKey c U n_max θ.fp u
+  let fp_live_u := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
   let buf1 :=
     if st_del = 2 then
       Function.update fs.buf 0 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 0) rKey_u)
@@ -656,7 +656,7 @@ slice. -/
     decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
       fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
       fs.rebCollision = 0)
-  let fp_cand := fpOfSalt c U n_max θ.2 fs.rebCandSalt u
+  let fp_cand := fpOfSalt c U n_max θ.fp fs.rebCandSalt u
   { fs with
     buf := buf1
     slices := fastDeleteRebuildSlice n_max b loc_del st_del fp_cand fs rebActiveB overmars }
@@ -783,7 +783,7 @@ slot at `loc_last`. -/
 maintain dense coordinates `0 .. bktCount b - 1`, followed by `overmarsStep` on bucket `b`. -/
 @[expose] def fastDelete (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (u : Fin U) : FastState :=
-  let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   let fsAfterDel : FastState :=
     match fastFindLoc c U n_max θ fs u with
     | none => fs
@@ -848,7 +848,7 @@ maintain dense coordinates `0 .. bktCount b - 1`, followed by `overmarsStep` on 
 Stage-1 `rKey` collision, or epoch collision-buffer cap guard fires. -/
 @[expose] def fastInsert (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (u : Fin U) (v : ℕ) : Option FastState :=
-  let h1 := bktHash c U n_max θ.1
+  let h1 := bktHash c U n_max θ.bkt
   let b := feistelBucket (bWhp n_max) h1 u.val
   let q_val := keyQuotient (bWhp n_max) u.val
   match fastFindLoc c U n_max θ fs u with
@@ -862,13 +862,13 @@ Stage-1 `rKey` collision, or epoch collision-buffer cap guard fires. -/
     if totalLocalCoordsWhp n_max ≤ X ∨ (cf ≤ X ∧ fs.poolFreeTop = 0) then
       none
     else
-      let rKey := fpReducedKey c U n_max θ.2 u
+      let rKey := fpReducedKey c U n_max θ.fp u
       if (bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey).isSome ∨
           (fs.rebStage ≤ 3 ∧
             (bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) rKey).isSome) then
         none
       else
-        let fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+        let fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
         let lIdx := fs.liveSliceIdx b
         let hasFpCollision :=
           (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
@@ -962,10 +962,10 @@ coordinate `(b, loc)`. -/
     let prev := buildBucketSlice c U n_max θ quotArr backPtr b salt loc
     let cf := capFrontWhp n_max
     let p := if loc < cf then b * cf + loc else numBucketsWhp n_max * cf + backPtr b (loc - cf)
-    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b (quotArr p)
+    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b (quotArr p)
     let fp :=
       if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
       else 0
     btreeInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max) prev fp loc
 
@@ -1075,10 +1075,10 @@ collision-free `salts`. -/
     | some (fs', res) => (.fast fs', res)
     | none =>
       let csr0 := fastToCsr n_max fs
-      let (csr1, res) := csrStepOp c U n_max θ.1 csr0 op
+      let (csr1, res) := csrStepOp c U n_max θ.bkt csr0 op
       (trySelfHeal c U n_max θ csr1, res)
   | .fallback csr0 =>
-    let (csr1, res) := csrStepOp c U n_max θ.1 csr0 op
+    let (csr1, res) := csrStepOp c U n_max θ.bkt csr0 op
     (trySelfHeal c U n_max θ csr1, res)
 
 /-- Execute a sequence of operations sequentially from pure state `st`. -/
@@ -1219,15 +1219,15 @@ structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
   locState_inactive : ∀ b loc, ¬(b < numBucketsWhp n_max ∧ loc < fs.bktCount b) →
     fs.locState b loc = 0
   active_item : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
-    let kv := fs.keyValAt c U n_max θ.1 b loc
+    let kv := fs.keyValAt c U n_max θ.bkt b loc
     kv < U ∧
-    feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) kv = b ∧
+    feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) kv = b ∧
     keyQuotient (bWhp n_max) kv = fs.quotArr (fs.physSlot n_max b loc) ∧
     fs.valArr (fs.physSlot n_max b loc) < V
   quot_inj : ∀ b < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b, ∀ l₂ < fs.bktCount b,
     fs.quotArr (fs.physSlot n_max b l₁) = fs.quotArr (fs.physSlot n_max b l₂) → l₁ = l₂
   dict_map : ∀ u : Fin U,
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let q := keyQuotient (bWhp n_max) u.val
     (dict u = none ↔ ∀ loc < fs.bktCount b, fs.quotArr (fs.physSlot n_max b loc) ≠ q) ∧
     (∀ v, dict u = some v ↔
@@ -1302,7 +1302,7 @@ structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
   | .fast fs => ValidFastState c U V n_max θ fs dict
   | .fallback csr =>
     whpThreshold c ≤ n_max ∧
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
 
 theorem validFastState_empty {c U V n_max : ℕ} (hth : whpThreshold c ≤ n_max)
@@ -1385,20 +1385,20 @@ theorem ValidFastState.liveInsCount_le {c U V n_max : ℕ} {θ : SeedWhp c U n_m
 * If `fastFindLoc` returns `none`, then `dict u = none`. -/
 theorem ValidFastState.fastFindLoc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hv : ValidFastState c U V n_max θ fs dict) (u : Fin U) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let q := keyQuotient (bWhp n_max) u.val
     match fastFindLoc c U n_max θ fs u with
     | some loc => loc < fs.bktCount b ∧ fs.quotArr (fs.physSlot n_max b loc) = q
     | none => dict u = none := by
-  set h1 := bktHash c U n_max θ.1
+  set h1 := bktHash c U n_max θ.bkt
   set b := feistelBucket (bWhp n_max) h1 u.val
   set q := keyQuotient (bWhp n_max) u.val
-  set rKey := fpReducedKey c U n_max θ.2 u with hrk_def
-  set fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u with hfp_def
+  set rKey := fpReducedKey c U n_max θ.fp u with hrk_def
+  set fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u with hfp_def
   have hb_lt : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) h1 u.val
-  have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.2 u
+  have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.fp u
   have hs_lt : fs.bktSalt b < sMaxWhp c n_max := hv.bktSalt_lt b hb_lt
-  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := fpOfSalt_lt θ.2 _ u
+  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := fpOfSalt_lt θ.fp _ u
   obtain ⟨_, _, curMap, hcurV, hcurRel⟩ := hv.bufCur_valid
   obtain ⟨liveMap, hliveV, hliveRel⟩ := hv.live_valid b hb_lt
   have hcur_eq := hcurV.lookup_eq hrk_lt
@@ -1409,7 +1409,7 @@ theorem ValidFastState.fastFindLoc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_
     intro b' loc
     simp [FastState.matchesKey, Bool.and_eq_true, beq_iff_eq, and_assoc]
   have key_from_quotient (loc : ℕ) (hquot : fs.quotArr (fs.physSlot n_max b loc) = q) :
-      fs.keyValAt c U n_max θ.1 b loc = u.val := by
+      fs.keyValAt c U n_max θ.bkt b loc = u.val := by
     rw [FastState.keyValAt, hquot]
     exact feistelReconstruct_feistelBucket (bWhp n_max) h1 u.val
   let checked (entry : Option (ℕ × ℕ)) : Option ℕ := match entry with
@@ -1662,7 +1662,7 @@ bounds. -/
 theorem ValidFastState.fastToCsr_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hv : ValidFastState c U V n_max θ fs dict) :
     let csr := fastToCsr n_max fs
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) := by
   obtain ⟨hfb0, hfb_adj, hfb_sum, -⟩ := buildFbStart_spec (numBucketsWhp n_max) fs.bktCount
   set fb := buildFbStart (numBucketsWhp n_max) fs.bktCount with hfb_def
@@ -1784,9 +1784,9 @@ private theorem buildBucketSlice_spec {c U n_max : ℕ} (hth : whpThreshold c �
     let fpFn : ℕ → ℕ := fun loc =>
       let cf := capFrontWhp n_max
       let p := if loc < cf then b * cf + loc else numBucketsWhp n_max * cf + backPtr b (loc - cf)
-      let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b (quotArr p)
+      let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b (quotArr p)
       if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
       else 0
     (∀ l₁ < X, ∀ l₂ < X, fpFn l₁ = fpFn l₂ → l₁ = l₂) →
     ∀ k ≤ X,
@@ -1801,7 +1801,7 @@ private theorem buildBucketSlice_spec {c U n_max : ℕ} (hth : whpThreshold c �
   | succ k ih =>
     obtain ⟨m, hvm, hrel⟩ := ih (Nat.le_of_succ_le hk)
     have hk_ins : k ≤ 8 * (slabScale n_max) ^ 12 := by omega
-    have hfp_lt : fpFn k < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt _ θ.2
+    have hfp_lt : fpFn k < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt _ θ.fp
     have hk_val : k < 2 ^ valLaneBitsWhp n_max := by
       rw [two_pow_valLaneBitsWhp]; omega
     have hins := hvm.insert_spec hth hk_ins hfp_lt hk_val
@@ -1828,7 +1828,7 @@ bucket load fits within `totalLocalCoordsWhp n_max`, and total backyard occupanc
 theorem csrToFast_bounds_of_good {c U V n_max : ℕ}
     (hth : whpThreshold c ≤ n_max)
     {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U}
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hgood : GoodSeedOnState c U n_max θ dict) :
     let M := numBucketsWhp n_max
     let cf := capFrontWhp n_max
@@ -1846,7 +1846,7 @@ theorem csrToFast_bounds_of_good {c U V n_max : ℕ}
     fun b => csr.fbStart (b.val + 1) - csr.fbStart b.val
   have hsum_X : ∑ b : Fin (numBucketsWhp n_max), X_fin b = csr.fbStart (numBucketsWhp n_max) := by
     rw [← hcard_dom, card_eq_sum_card_fiberwise (t := univ)
-      (f := fun u => (⟨_, feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u.val⟩ :
+      (f := fun u => (⟨_, feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.bkt) u.val⟩ :
         Fin (numBucketsWhp n_max))) fun _ _ => mem_univ _]
     exact Fintype.sum_congr _ _ fun b => by simp [X_fin, ← hcard_b b, Fin.ext_iff]
   obtain ⟨hback_lt_cb, _, hpool_le⟩ := sum_sub_capFront_le_poolSize hth X_fin
@@ -1910,7 +1910,7 @@ produces a clean `.fast` state (`Buf[0] = emptyBufTrie`, `Buf[1] = emptyBufTrie`
 `rebStage = 5`). -/
 theorem trySelfHeal_spec {c U V n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     {θ : SeedWhp c U n_max} {csr : CsrState} {dict : State U}
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) :
     let st' := trySelfHeal c U n_max θ csr
     ValidWhpState c U V n_max θ st' dict ∧
@@ -1989,13 +1989,13 @@ theorem trySelfHeal_spec {c U V n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     intro b hb
     obtain ⟨hs_b, hinj_b⟩ := hsalts ⟨b, hb⟩
     have hkey : ∀ l < fs.bktCount b, ∃ u ∈ (Dictionary.dom dict).filter
-        (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b),
-        fs.fpAt c U n_max θ (salts b) b l = fpHash c U n_max θ.2 ⟨salts b, hs_b⟩ u ∧
+        (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b),
+        fs.fpAt c U n_max θ (salts b) b l = fpHash c U n_max θ.fp ⟨salts b, hs_b⟩ u ∧
         keyQuotient (bWhp n_max) u.val = csr.qArr (csr.fbStart b + l) := fun l hl => by
       have hp := hvalid_i b hb (csr.fbStart b + l) (by omega) (by rw [hcnt b hb] at hl; omega)
-      let u : Fin U := ⟨feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b
+      let u : Fin U := ⟨feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b
         (csr.qArr (csr.fbStart b + l)), hp.1⟩
-      have hkv : fs.keyValAt c U n_max θ.1 b l = u.val := by
+      have hkv : fs.keyValAt c U n_max θ.bkt b l = u.val := by
         rw [FastState.keyValAt, (hqv_at b hb l hl).1]
       refine ⟨u, mem_filter.mpr ⟨Dictionary.mem_dom_iff.mpr ⟨_, ((hmap u).2 _).mpr
         ⟨csr.fbStart b + l, by rw [hp.2.1]; omega,

@@ -52,9 +52,9 @@ private theorem tickStage1Fin_props {c U n_max : ℕ} {θ : SeedWhp c U n_max}
     (hd_lt : ∀ j < s.dirtyCount, s.dirtyBuckets j < numBucketsWhp n_max)
     (hsalt_all : ∀ b : Fin (numBucketsWhp n_max),
       ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max θ.2 salt)
+        Set.InjOn (fpHash c U n_max θ.fp salt)
           (W_keys.filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U))) :
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U))) :
     let f := epochTickStage1Finish s
     f.epochClock = s.epochClock ∧
     f.buf f.curEp = s.buf s.curEp ∧
@@ -90,9 +90,9 @@ private theorem tickStage1_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     (hpre : ValidEpochStagePreTick c U n_max θ fs)
     (hsalt_all : ∀ b : Fin (numBucketsWhp n_max),
       ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max θ.2 salt)
+        Set.InjOn (fpHash c U n_max θ.fp salt)
           (W_keys.filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U))) :
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U))) :
     let fs1 := epochTickStage1 fs
     fs1.epochClock = fs.epochClock ∧
     fs1.buf fs1.curEp = fs.buf fs.curEp ∧
@@ -137,9 +137,9 @@ private theorem tickStage2_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     (hdom_sub : (Dictionary.dom dict : Set (Fin U)) ⊆ (W_keys : Set (Fin U)))
     (hsalt_all : ∀ b : Fin (numBucketsWhp n_max),
       ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max θ.2 salt)
+        Set.InjOn (fpHash c U n_max θ.fp salt)
           (W_keys.filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U)))
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U)))
     (hsalt_cur : SaltBoundAt c U n_max θ W_keys fs) :
     let fs1 := epochTickStage2 c U n_max θ fs
     fs1.epochClock = fs.epochClock ∧
@@ -315,9 +315,9 @@ theorem epochTick_some_of_work_bound {c U V n_max : ℕ} {θ : SeedWhp c U n_max
     (hdom_sub : (Dictionary.dom dict : Set (Fin U)) ⊆ (W_keys : Set (Fin U)))
     (hsalt_all : ∀ b : Fin (numBucketsWhp n_max),
       ∃ salt : Fin (sMaxWhp c n_max),
-        Set.InjOn (fpHash c U n_max θ.2 salt)
+        Set.InjOn (fpHash c U n_max θ.fp salt)
           (W_keys.filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U)))
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U)))
     (hsalt_cur : SaltBoundAt c U n_max θ W_keys fs)
     (hwork : fs.epochClock + stageWorkRemaining c n_max fs + 1 ≤ qEpochWhp n_max) :
     ∃ fs',

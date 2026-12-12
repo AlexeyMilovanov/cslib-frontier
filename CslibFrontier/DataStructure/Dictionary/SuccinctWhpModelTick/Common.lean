@@ -141,7 +141,7 @@ theorem core_and_om_of_inLiveTree_eq {c U V n_max : ℕ} {θ : SeedWhp c U n_max
     hfields
   have hphys : fs'.physSlot n_max = fs.physSlot n_max := by
     funext b loc; dsimp only [FastState.physSlot]; rw [hbp]
-  have hkv : fs'.keyValAt c U n_max θ.1 = fs.keyValAt c U n_max θ.1 :=
+  have hkv : fs'.keyValAt c U n_max θ.bkt = fs.keyValAt c U n_max θ.bkt :=
     keyValAt_eq_of_fields hq hbp
   have hrk : fs'.rKeyAt c U n_max θ = fs.rKeyAt c U n_max θ :=
     rKeyAt_eq_of_fields hq hbp

@@ -86,16 +86,16 @@ theorem isFastStepHit_of_goodSeedOnWindow {c U V n_max : ℕ}
   set W_keys := Dictionary.dom s_start ∪ W_ins
   let BadIns : Finset (Fin U) := W_ins.filter fun u =>
     ∃ v ∈ W_keys.filter (fun w =>
-      feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) w.val =
-        feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val),
+      feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) w.val =
+        feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val),
       u ≠ v ∧ ∃ salt : Fin (sMaxWhp c n_max),
-        fpHash c U n_max θ.2 salt u = fpHash c U n_max θ.2 salt v
+        fpHash c U n_max θ.fp salt u = fpHash c U n_max θ.fp salt v
   have hbad_def : ∀ x ∈ W_ins,
       (∃ y ∈ W_keys.filter (fun w =>
-        feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) w.val =
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) x.val),
+        feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) w.val =
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) x.val),
         x ≠ y ∧ ∃ salt : Fin (sMaxWhp c n_max),
-          fpHash c U n_max θ.2 salt x = fpHash c U n_max θ.2 salt y) →
+          fpHash c U n_max θ.fp salt x = fpHash c U n_max θ.fp salt y) →
       x ∈ BadIns := fun _ hx hex => mem_filter.mpr ⟨hx, hex⟩
   have hbad_lt : #BadIns < 2 * sMaxWhp c n_max := hg.2.2.2.2
   obtain ⟨hv_prev, hv_op_singleton⟩ :=

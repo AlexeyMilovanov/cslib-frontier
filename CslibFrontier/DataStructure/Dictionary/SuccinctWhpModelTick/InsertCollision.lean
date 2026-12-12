@@ -48,13 +48,13 @@ theorem fastInsertFresh_collision_spec {c U V n_max : ℕ}
     (hbase : FastInsertFreshBase c U V n_max θ fs dict u v hasFpCollision)
     (hg3 : ¬(hasFpCollision ∧
       !bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp)
-        (fpReducedKey c U n_max θ.2 u) ∧
+        (fpReducedKey c U n_max θ.fp u) ∧
       2 * sMaxWhp c n_max ≤ (fs.buf fs.curEp).itemAlloc))
     (hfp_coll : hasFpCollision = true) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     CoreFastInv c U V n_max θ fsIns (Function.update dict u (some v)) ∧
     (∀ b' < numBucketsWhp n_max, b' ≠ b → OvermarsBucketInv c U n_max θ fsIns b') ∧
@@ -65,13 +65,13 @@ theorem fastInsertFresh_collision_spec {c U V n_max : ℕ}
   have hspec := hbase.spec_of_live_cur hv
   obtain ⟨-, hfp_pres, hrk_pres, -, hrk_new, hno_rk_cur⟩ := hbase
   dsimp only at *
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   set X := fs.bktCount b
-  set rKey := fpReducedKey c U n_max θ.2 u
-  have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.2 u
+  set rKey := fpReducedKey c U n_max θ.fp u
+  have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.fp u
   set fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v rKey
-    (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) (fs.liveSliceIdx b) true
+    (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u) (fs.liveSliceIdx b) true
     (fastInsertAlloc n_max b X fs)
   have hls_pres : ∀ b' < numBucketsWhp n_max, ∀ l' < fs.bktCount b',
       fsIns.locState b' l' = fs.locState b' l' := fun _ _ _ => fastInsertFresh_locState_of_lt

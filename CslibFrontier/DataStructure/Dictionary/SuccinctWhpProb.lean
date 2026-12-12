@@ -25,11 +25,11 @@ import Mathlib.Tactic.Ring
 /-!
 # High-Probability Seed Events and Tail Bounds for the WHP Succinct Dictionary
 
-This module defines the static hash-seed pair `SeedWhp c U n_max = BktSeed × FpSeed` (combining two
-independent universe-reduced salted general-`q` double-tabulation seeds from
-`BitPackedDoubleTabulation`), the concrete per-state and trailing-window deterministic seed
-conditions (`GoodSeedOnState` and `GoodSeedOnWindow`), and proves the per-operation failure
-probability bound:
+This module defines the static hash-seed structure `SeedWhp c U n_max` (combining two
+independent universe-reduced salted general-`q` double-tabulation seeds `bkt : BktSeed` and
+`fp : FpSeed` from `BitPackedDoubleTabulation`), the concrete per-state and trailing-window
+deterministic seed conditions (`GoodSeedOnState` and `GoodSeedOnWindow`), and proves the
+per-operation failure probability bound:
 
 For every exponent `c ≥ 1`, every capacity `whpThreshold c ≤ n_max`, every key universe `n_max ≤ U`,
 and every admissible oblivious operation prefix `ops : List (Dynamic.Op U)`,
@@ -38,8 +38,8 @@ and every admissible oblivious operation prefix `ops : List (Dynamic.Op U)`,
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.BktSeed`, `FpSeed`, `SeedWhp`, `seedLawWhp`:
-  combined static seed type and uniform distribution.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.BktSeed`, `FpSeed`, `SeedWhp`, `SeedWhp.equivProd`,
+  `seedLawWhp`: combined static seed structure, product equivalence, and uniform distribution.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.bktHash`, `fpReducedKey`, `fpHash`:
   pure Feistel-bucket hash, Stage-1 reduced key, and Stage-2 salted fingerprint hash.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.BalancedBuckets`, `GoodSeedOnState`,
@@ -102,9 +102,32 @@ abbrev FpSeed (c U n_max : ℕ) : Type :=
   BitPackedDoubleTabulation.Seed (w0Whp U) (cTabWhp c) (dTabWhp c)
     (bCharWhp n_max) (fpBitsWhp n_max)
 
-/-- Combined static seed pair `(θ_bkt, θ_fp)` sampled once during `initSetup`. -/
-abbrev SeedWhp (c U n_max : ℕ) : Type :=
-  BktSeed c U n_max × FpSeed c U n_max
+/-- Combined static seed structure sampled once during `initSetup`, pairing the Feistel bucket
+hash seed `bkt` with the salted fingerprint and buffer-trie hash seed `fp`. -/
+@[ext]
+structure SeedWhp (c U n_max : ℕ) where
+  /-- Static bucket hash seed (`M_out = bWhp n_max`). -/
+  bkt : BktSeed c U n_max
+  /-- Static fingerprint and buffer-trie hash seed (`M_out = fpBitsWhp n_max`). -/
+  fp : FpSeed c U n_max
+
+/-- Equivalence between `SeedWhp` and the product `BktSeed × FpSeed`. -/
+@[expose] def SeedWhp.equivProd {c U n_max : ℕ} :
+    SeedWhp c U n_max ≃ BktSeed c U n_max × FpSeed c U n_max where
+  toFun θ := (θ.bkt, θ.fp)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance {c U n_max : ℕ} : DecidableEq (SeedWhp c U n_max) := fun a b =>
+  decidable_of_iff (a.bkt = b.bkt ∧ a.fp = b.fp)
+    ⟨fun ⟨hb, hf⟩ => SeedWhp.ext hb hf, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+instance {c U n_max : ℕ} : Fintype (SeedWhp c U n_max) :=
+  Fintype.ofEquiv _ SeedWhp.equivProd.symm
+
+instance {c U n_max : ℕ} : Nonempty (SeedWhp c U n_max) :=
+  ⟨⟨⟨0, fun _ _ _ => 0, fun _ _ => 0⟩, ⟨0, fun _ _ _ => 0, fun _ _ => 0⟩⟩⟩
 
 /-- Uniform probability distribution over `SeedWhp c U n_max`. -/
 noncomputable abbrev seedLawWhp (c U n_max : ℕ) : PMF (SeedWhp c U n_max) :=
@@ -295,13 +318,13 @@ self-healing from `fallbackMode` to `fastMode`:
 2. `feistelBucket` satisfies `BalancedBuckets` on `dom s`;
 3. Every bucket `b` of `dom s` admits at least one collision-free salt `< sMaxWhp c n_max`. -/
 @[expose] def GoodSeedOnState (c U n_max : ℕ) (θ : SeedWhp c U n_max) (s : State U) : Prop :=
-  Set.InjOn (fpReducedKey c U n_max θ.2) (Dictionary.dom s : Set (Fin U)) ∧
-  BalancedBuckets U n_max (bktHash c U n_max θ.1) (Dictionary.dom s) ∧
+  Set.InjOn (fpReducedKey c U n_max θ.fp) (Dictionary.dom s : Set (Fin U)) ∧
+  BalancedBuckets U n_max (bktHash c U n_max θ.bkt) (Dictionary.dom s) ∧
   ∀ b : Fin (numBucketsWhp n_max),
     ∃ salt : Fin (sMaxWhp c n_max),
-      Set.InjOn (fpHash c U n_max θ.2 salt)
+      Set.InjOn (fpHash c U n_max θ.fp salt)
         ((Dictionary.dom s).filter (fun u =>
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U))
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) : Set (Fin U))
 
 /-- Trailing-window good-seed event for operation history `ops`:
 1. Stage-1 `fpReducedKey` is injective on `W_keys = dom s_start ∪ opInsKeys suf`;
@@ -316,19 +339,19 @@ self-healing from `fallbackMode` to `fastMode`:
   let suf := windowSuffix U n_max ops
   let W_ins := opInsKeys suf
   let W_keys := Dictionary.dom s_start ∪ W_ins
-  let h1 := bktHash c U n_max θ.1
-  Set.InjOn (fpReducedKey c U n_max θ.2) (W_keys : Set (Fin U)) ∧
+  let h1 := bktHash c U n_max θ.bkt
+  Set.InjOn (fpReducedKey c U n_max θ.fp) (W_keys : Set (Fin U)) ∧
   (∀ s ∈ stateSeq s_start suf, BalancedBuckets U n_max h1 (Dictionary.dom s)) ∧
   BalancedBuckets U n_max h1 W_ins ∧
   (∀ b : Fin (numBucketsWhp n_max),
     ∃ salt : Fin (sMaxWhp c n_max),
-      Set.InjOn (fpHash c U n_max θ.2 salt)
+      Set.InjOn (fpHash c U n_max θ.fp salt)
         (W_keys.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) : Set (Fin U))) ∧
   #(W_ins.filter fun u =>
       ∃ v ∈ W_keys.filter (fun w =>
         feistelBucket (bWhp n_max) h1 w.val = feistelBucket (bWhp n_max) h1 u.val),
         u ≠ v ∧ ∃ salt : Fin (sMaxWhp c n_max),
-          fpHash c U n_max θ.2 salt u = fpHash c U n_max θ.2 salt v) <
+          fpHash c U n_max θ.fp salt u = fpHash c U n_max θ.fp salt v) <
     2 * sMaxWhp c n_max
 
 /-- `GoodSeedOnWindow` implies `GoodSeedOnState` on every state along the trailing window (including
@@ -993,7 +1016,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
   -- Stage 2: given stage 1, the fingerprint seed has collision-free salts and few colliders.
   have hfp_cond : ∀ θ₁ : BktSeed c U n_max, G₁ θ₁ →
       (PMF.uniformOfFintype (FpSeed c U n_max)).toOuterMeasure
-        {θ₂ | ¬ GoodSeedOnWindow c U n_max ops (θ₁, θ₂)} ≤ (ε + ε) + (ε + ε) := by
+        {θ₂ | ¬ GoodSeedOnWindow c U n_max ops ⟨θ₁, θ₂⟩} ≤ (ε + ε) + (ε + ε) := by
     intro θ₁ hG₁
     have hbal_seq : ∀ s ∈ stateSeq s_start suf,
         BalancedBuckets U n_max (bktHash c U n_max θ₁) (Dictionary.dom s) :=
@@ -1002,7 +1025,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     have hbkt_6L12 := card_union_bucket_le_of_balanced hth hdom_start hW_ins_n
       (hbal_seq _ (self_mem_stateSeq _ _)) hbal_ins
     refine toOuterMeasure_seed_le_of_goodTop hth (hW_keys_2n.trans (by omega))
-      (fun θ₂ => ¬ GoodSeedOnWindow c U n_max ops (θ₁, θ₂)) fun α T₁ hp => ?_
+      (fun θ₂ => ¬ GoodSeedOnWindow c U n_max ops ⟨θ₁, θ₂⟩) fun α T₁ hp => ?_
     refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans <|
       (MeasureTheory.measure_union_le _ _).trans <| add_le_add
         (toOuterMeasure_not_salt_inj_bot_le hth _ W_keys hbkt_6L12 hp)
@@ -1014,7 +1037,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     by_contra h
     simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le, not_not] at h
     exact hT₂ ⟨fun u₁ hu₁ u₂ hu₂ heq => hp.1 hu₁ hu₂ (Fin.ext heq), hbal_seq, hbal_ins, h.1, h.2⟩
-  refine (toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) G₁
+  refine (toOuterMeasure_uniformOfFintype_cond_le SeedWhp.equivProd G₁
     (fun θ => ¬ GoodSeedOnWindow c U n_max ops θ) hbkt_bad hfp_cond).trans ?_
   rw [show ∀ x : ℝ≥0∞, x + x + (x + x) + (x + x + (x + x)) = 8 * x from fun x => by ring, hε,
     ← mul_assoc]

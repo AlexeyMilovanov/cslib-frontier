@@ -38,13 +38,13 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp.ModelStepAux
 theorem fastDelete_afterDel_last_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hv : ValidFastState c U V n_max θ fs dict)
     (u : Fin U) {loc_del : ℕ}
-    (hld_lt : loc_del < fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val))
+    (hld_lt : loc_del < fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val))
     (hq_del : fs.quotArr
-      (fs.physSlot n_max (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) loc_del) =
+      (fs.physSlot n_max (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) loc_del) =
       keyQuotient (bWhp n_max) u.val)
     (hnot_lt : ¬(loc_del <
-      fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) - 1)) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+      fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) - 1)) :
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let loc_last := fs.bktCount b - 1
     let fs1 := fastDeleteRemove c U n_max θ fs u b loc_del
     let fsA := fastDeleteShrink n_max b loc_last fs1

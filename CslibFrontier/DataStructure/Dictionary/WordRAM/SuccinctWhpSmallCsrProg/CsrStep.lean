@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.Realize
 
 This module builds the parameter-free CSR fallback operation dispatcher `csrStepOpGenProg`
 certified over `Basis.exact` (via `realize`, `WordEncoding.Map`, and the loops in
-`SuccinctWhpSmallCsrProg.CsrLoops`), executing `csrStepOp c U n_max θ.1 csr op` (`csrQuery`,
+`SuccinctWhpSmallCsrProg.CsrLoops`), executing `csrStepOp c U n_max θ.bkt csr op` (`csrQuery`,
 `csrInsert`, and `csrDelete`) fault-free for every seed `θ : SeedWhp c U n_max` while preserving
 `CsrMemRep` and `SeedWhpMemRep` and leaving memory outside
 `[base, base + largeSpaceWhp c U V w n_max)` untouched.
@@ -229,7 +229,7 @@ private structure CsrSplitSpec (c U V w n_max base u_val : ℕ) (θ : SeedWhp c 
   result_eq : (Memory.spec 0).clientResult s
     (csrSplitAndBoundsProg ((mkWhpParams c U V w n_max, base), u_val)) =
       (mkCsrRt c U V w n_max base,
-        (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val,
+        (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val,
           keyQuotient (bWhp n_max) u_val))
   validProg : ValidProg w (base + largeSpaceWhp c U V w n_max) s
     (csrSplitAndBoundsProg ((mkWhpParams c U V w n_max, base), u_val))
@@ -250,7 +250,7 @@ private theorem csrSplitAndBoundsProg_spec (henv : WhpLargeEnv c U V w n_max w b
   have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (csrSplitAndBoundsProg ((mkWhpParams c U V w n_max, base), u_val)) s
       (mkCsrRt c U V w n_max base,
-        (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val,
+        (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val,
           keyQuotient (bWhp n_max) u_val))
       (memoryCost (mkHashRtGenProg (mkWhpParams c U V w n_max, base)) s +
         (0 + (memoryCost (feistelSplitRtProg (mkHashRt c U w n_max base, u_val)) s + 0))) := by
@@ -301,7 +301,7 @@ private theorem csrPrefixGenProg_invariant (henv : WhpLargeEnv c U V w n_max w b
   obtain ⟨hsb_st, hsb_res, hsb_vp⟩ :=
     csrSplitAndBoundsProg_spec (V := V) (u_val := u_val) henv hseed (s := s)
   set M := numBucketsWhp n_max
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
   have hb_lt : b < M := feistelBucket_lt _ _ u_val
   have hread (i : ℕ) (hi : i ≤ M) := CostBoundedStep.readPackedGen (s := s) hw
     (Nat.lt_succ_of_le hi) (hseg.base_fbStart_le base) rfl
@@ -337,7 +337,7 @@ private theorem csrPrefixGenProg_invariant (henv : WhpLargeEnv c U V w n_max w b
 /-- Expected `CsrPrefixOut` record when `csr` is represented in memory. -/
 private def expectedCsrPrefixOut (c U V w n_max base u_val : ℕ) (θ : SeedWhp c U n_max)
     (csr : CsrState) : CsrPrefixOut :=
-  let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+  let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
   let q_val := keyQuotient (bWhp n_max) u_val
   let lo := csr.fbStart b
   let hi := csr.fbStart (b + 1)
@@ -365,7 +365,7 @@ private theorem csrPrefixGenProg_spec {csr : CsrState} {dict : Dictionary.State 
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict) :
+    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict) :
     CsrPrefixSpec c U V w n_max base u_val θ csr s := by
   have ⟨_, hw, _, _, _, _, _, _⟩ := henv
   have ⟨_, hfb_rep, hqv_rep⟩ := hrep
@@ -374,7 +374,7 @@ private theorem csrPrefixGenProg_spec {csr : CsrState} {dict : Dictionary.State 
   obtain ⟨hsb_st, hsb_res, hsb_vp⟩ :=
     csrSplitAndBoundsProg_spec (V := V) (u_val := u_val) henv hseed (s := s)
   set M := numBucketsWhp n_max
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
   have hb_lt : b < M := feistelBucket_lt _ _ u_val
   have hlo_hi : csr.fbStart b ≤ csr.fbStart (b + 1) := hadj b hb_lt
   have hhi_N : csr.fbStart (b + 1) ≤ csr.fbStart M :=
@@ -558,7 +558,7 @@ theorem realizes_csrStepOpGen :
 /-! ## Section 3: CSR Operation Specification and Refinement Proof -/
 
 /-- Postcondition of executing a CSR fallback operation `Memory.Prog` from memory state `s`:
-both `SeedWhpMemRep` and `CsrMemRep` (for `csrStepOp c U n_max θ.1 csr op`) are preserved, the
+both `SeedWhpMemRep` and `CsrMemRep` (for `csrStepOp c U n_max θ.bkt csr op`) are preserved, the
 allocation frontier is preserved, the return word encodes the pure `Option ℕ` result, all accesses
 stay valid below `base + largeSpaceWhp c U V w n_max`, and caller memory outside
 `[base, base + largeSpaceWhp c U V w n_max)` is untouched. -/
@@ -568,13 +568,13 @@ structure CsrStepOpSpec {c U n_max : ℕ} (V w base : ℕ) (θ : SeedWhp c U n_m
   /-- Hash-family seed representation is preserved. -/
   seedRep : SeedWhpMemRep base c U w n_max θ ((Memory.spec 0).clientState s prog).mem
   /-- Final memory represents the updated CSR state. -/
-  csrRep : CsrMemRep base c U V w n_max (csrStepOp c U n_max θ.1 csr op).1
+  csrRep : CsrMemRep base c U V w n_max (csrStepOp c U n_max θ.bkt csr op).1
     ((Memory.spec 0).clientState s prog).mem
   /-- Allocation frontier is preserved. -/
   frontier_eq : ((Memory.spec 0).clientState s prog).frontier = s.frontier
   /-- Return value matches `encodeOptRes` of the pure operation result. -/
   result_eq : (Memory.spec 0).clientResult s prog =
-    encodeOptRes (csrStepOp c U n_max θ.1 csr op).2
+    encodeOptRes (csrStepOp c U n_max θ.bkt csr op).2
   /-- Every memory access is valid within `[0, base + largeSpaceWhp c U V w n_max)`. -/
   validProg : ValidProg w (base + largeSpaceWhp c U V w n_max) s prog
   /-- Memory outside `[base, base + largeSpaceWhp c U V w n_max)` is unchanged. -/
@@ -588,10 +588,10 @@ private theorem CsrStepOpSpec.of_run {c U V w n_max base : ℕ} {θ : SeedWhp c 
     {r : ℕ × ℕ} {C : ℕ}
     (h : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s prog s' r C)
     (hseed : SeedWhpMemRep base c U w n_max θ s'.mem)
-    (hrep : CsrMemRep base c U V w n_max (csrStepOp c U n_max θ.1 csr op).1 s'.mem)
+    (hrep : CsrMemRep base c U V w n_max (csrStepOp c U n_max θ.bkt csr op).1 s'.mem)
     (hfr : s'.frontier = s.frontier)
     (hout : ∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → s'.mem a = s.mem a)
-    (hres : r = encodeOptRes (csrStepOp c U n_max θ.1 csr op).2) :
+    (hres : r = encodeOptRes (csrStepOp c U n_max θ.bkt csr op).2) :
     CsrStepOpSpec V w base θ csr op s prog :=
   ⟨h.clientState_eq ▸ hseed, h.clientState_eq ▸ hrep, h.clientState_eq ▸ hfr,
     h.clientResult_eq.trans hres, h.validProg, fun a ha => h.clientState_eq ▸ hout a ha⟩
@@ -685,7 +685,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (op : Dynamic.Op U) (hvalid : Dynamic.valid V n_max dict op) :
     CsrStepOpSpec V w base θ csr op s
       (csrStepOpGenProg (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1),
@@ -696,7 +696,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   have hseg := csrSegBounds c U V w n_max
   have ⟨_, hval_le, _, hhash_le, _, hqv_le, _⟩ := hseg
   set M := numBucketsWhp n_max
-  set h1 := bktHash c U n_max θ.1
+  set h1 := bktHash c U n_max θ.bkt
   set crt := mkCsrRt c U V w n_max base
   have hmono := fbStart_mono_of_adj hadj
   -- Shared prefix: split `u.val` into `(b, q_val)`, load `(lo, hi, N)`, and scan `[lo, hi)`.
@@ -749,7 +749,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       have hadj_spec := csrAdjust_after_qv henv hseed hrep hmono hb_lt.le false
         (fun h => by cases h) (fun _ => hN_lt) (s_mid := s_wv) hsu.frontier_eq hqv_wv
         fun a ha => (csrQVWrite_outside hw hhi_lt ha).trans (hsu.frame a ha)
-      have hcsr_eq : (csrStepOp c U n_max θ.1 csr (.insert u v)).1 =
+      have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.insert u v)).1 =
           ⟨csrAdjustStarts b false (M - b) csr.fbStart,
            Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).1 hi q_val,
            Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).2 hi v⟩ := by
@@ -769,7 +769,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
           base + offValWhp c U w n_max + packedWords n_max (valBits V) w ≤ a) →
           writePacked (base + offValWhp c U w n_max) (valBits V) w s.mem (f1 - 1) v a = s.mem a :=
         fun a ha => writePacked_outside hw _ hidx _ (by omega)
-      have hcsr_eq : (csrStepOp c U n_max θ.1 csr (.insert u v)).1 =
+      have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.insert u v)).1 =
           { csr with vArr := Function.update csr.vArr (f1 - 1) v } := by
         unfold csrStepOp csrInsert
         simp [h1, b, q_val, hi, f1, hf0]
@@ -780,7 +780,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
         rfl (fun a ha => hout a (by omega)) rfl
   -- Delete branch: shift down `(quot, val)` from `f1 - 1` and decrement subsequent starts.
   · by_cases hf0 : f1 = 0
-    · have hcsr_eq : (csrStepOp c U n_max θ.1 csr (.delete u)).1 = csr := by
+    · have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.delete u)).1 = csr := by
         unfold csrStepOp csrDelete
         simp [h1, b, q_val, hi, f1, hf0]
       exact CsrStepOpSpec.of_run (hpre.bind (.if_pos rfl (.if_pos hf0 (.pure s _)))) hseed
@@ -795,7 +795,7 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       simp only [Bool.false_eq_true, ↓reduceIte] at hsd_qv
       have hadj_spec := csrAdjust_after_qv henv hseed hrep hmono hb_lt.le true
         (fun _ => hN_le) (fun h => by cases h) hsd.frontier_eq hsd_qv hsd.frame
-      have hcsr_eq : (csrStepOp c U n_max θ.1 csr (.delete u)).1 =
+      have hcsr_eq : (csrStepOp c U n_max θ.bkt csr (.delete u)).1 =
           ⟨csrAdjustStarts b true (M - b) csr.fbStart,
            (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).1,
            (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).2⟩ := by

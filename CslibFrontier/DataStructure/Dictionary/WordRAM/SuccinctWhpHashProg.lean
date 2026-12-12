@@ -223,7 +223,7 @@ private theorem hashRt_segments_le {c U V w n_max base : ℕ} :
 
 /-! ## Section 3: Certified `bktHash`, Feistel Split/Reconstruct, `fpReducedKey`, `fpOfSalt` -/
 
-/-- Compute `bktHash c U n_max θ.1 q` (`d = (hrt, q)`, works for any `q : ℕ`). -/
+/-- Compute `bktHash c U n_max θ.bkt q` (`d = (hrt, q)`, works for any `q : ℕ`). -/
 @[irreducible] private def bktHashRtProg (d : HashRt × ℕ) : Memory.Prog ℕ := do
   let hrt := d.1
   let q ← pure d.2
@@ -269,7 +269,7 @@ private theorem realizes_bktHashRt :
     rw [congrArg hrHpBkt heq_hrt]
     dsimp only [hrHpBkt, mkHashRt, offHashBkt, hpMaskM_mk] at henv1 ⊢
     refine ⟨henv1, ?_, by simp [hpPowB_mk], le_maskM_shiftLeft_of_lt (by rwa [← hU_eq])⟩
-    exact (hseed.1.1 : s.mem (hrt.2.1.1 + offHashBkt) = _) ▸ Nat.le_sub_one_of_lt θ.1.alpha.isLt
+    exact (hseed.1.1 : s.mem (hrt.2.1.1 + offHashBkt) = _) ▸ Nat.le_sub_one_of_lt θ.bkt.alpha.isLt
 
 private theorem bktHashRtProg_spec {c U V w n_max base q : ℕ} {θ : SeedWhp c U n_max}
     {s : Memory.State}
@@ -277,7 +277,7 @@ private theorem bktHashRtProg_spec {c U V w n_max base q : ℕ} {θ : SeedWhp c 
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem) :
     let prog := bktHashRtProg (mkHashRt c U w n_max base, q)
     (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = bktHash c U n_max θ.1 q ∧
+    (Memory.spec 0).clientResult s prog = bktHash c U n_max θ.bkt q ∧
     memoryCost prog s ≤ hashEvalCostWhp c ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
@@ -333,7 +333,7 @@ theorem feistelSplitRtProg_spec {c U V w n_max base u_val : ℕ} {θ : SeedWhp c
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem) :
     let prog := feistelSplitRtProg (mkHashRt c U w n_max base, u_val)
     let q := keyQuotient (bWhp n_max) u_val
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog = (b, q) ∧
     memoryCost prog s ≤ hashEvalCostWhp c ∧
@@ -410,7 +410,7 @@ private theorem feistelReconstructRtProg_spec {c U V w n_max base b q : ℕ} {θ
     let prog := feistelReconstructRtProg ((mkHashRt c U w n_max base, b), q)
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
-      feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b q ∧
+      feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b q ∧
     memoryCost prog s ≤ hashEvalCostWhp c ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   obtain ⟨hst, hres, hmc, hvp⟩ := bktHashRtProg_spec (q := q) henv hseed (s := s)
@@ -427,7 +427,7 @@ private theorem feistelReconstructRtProg_spec {c U V w n_max base b q : ℕ} {θ
   dsimp only [mkHashRt, hrMaskBkt, hrBBits, feistelReconstruct, numBucketsWhp]
   rw [Nat.shiftLeft_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
 
-/-- Compute `if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0` (`d = (hrt, kv)`). -/
+/-- Compute `if h : kv < U then fpReducedKey c U n_max θ.fp ⟨kv, h⟩ else 0` (`d = (hrt, kv)`). -/
 @[irreducible] def fpReducedKeyOptRtProg (d : HashRt × ℕ) : Memory.Prog ℕ := do
   let hrt := d.1
   let kv ← pure d.2
@@ -465,7 +465,7 @@ theorem realizes_fpReducedKeyOptRt :
   · rw [hOff_eq, congrArg hrHpFp heq_hrt]
     obtain ⟨_, _, _, _, _, hU_fits, _, _⟩ := henv
     exact stage1RedPre_mk (w0Whp_pos U) (w0Whp_le_w hw (Nat.le_of_lt hU_fits))
-      (hseed.2.1 ▸ θ.2.alpha.isLt) ((by rwa [← hU_eq] : kv < U).trans_le (le_two_pow_w0Whp U))
+      (hseed.2.1 ▸ θ.fp.alpha.isLt) ((by rwa [← hU_eq] : kv < U).trans_le (le_two_pow_w0Whp U))
 
 theorem fpReducedKeyOptRtProg_spec {c U V w n_max base kv : ℕ} {θ : SeedWhp c U n_max}
     {s : Memory.State}
@@ -474,7 +474,7 @@ theorem fpReducedKeyOptRtProg_spec {c U V w n_max base kv : ℕ} {θ : SeedWhp c
     let prog := fpReducedKeyOptRtProg (mkHashRt c U w n_max base, kv)
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
-      (if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0) ∧
+      (if h : kv < U then fpReducedKey c U n_max θ.fp ⟨kv, h⟩ else 0) ∧
     memoryCost prog s ≤ 1 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hh_lt := (hashRt_segments_le (c := c) (U := U) (V := V) (w := w) (n_max := n_max)
@@ -488,7 +488,7 @@ theorem fpReducedKeyOptRtProg_spec {c U V w n_max base kv : ℕ} {θ : SeedWhp c
     exact ⟨hst, hres, hmc.le, hvp⟩
   · exact ⟨rfl, rfl, Nat.zero_le 1, validProg_pure 0⟩
 
-/-- Compute `if hs : salt < sMaxWhp then if hu : kv < U then fpHash θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+/-- Compute `if hs : salt < sMaxWhp then if hu : kv < U then fpHash θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
 else 0` (`d = ((hrt, salt), kv)`). -/
 @[irreducible] def fpOfSaltOptRtProg : (HashRt × ℕ) × ℕ → Memory.Prog ℕ
   | ((hrt, salt_in), kv_in) => do
@@ -537,7 +537,7 @@ theorem realizes_fpOfSaltOptRt :
   · dsimp only [BitPackedDoubleTabulation.EvalGenPre]
     rw [hOff_eq, congrArg hrHpFp heq_hrt]
     dsimp only [hrHpFp, mkHashRt, hpMaskM_mk, hpPowB_mk]
-    exact ⟨henv2, hseed.2.1 ▸ Nat.le_sub_one_of_lt θ.2.alpha.isLt,
+    exact ⟨henv2, hseed.2.1 ▸ Nat.le_sub_one_of_lt θ.fp.alpha.isLt,
       (by rwa [← hS_eq] : salt < sMaxWhp c n_max).trans_le (sMaxWhp_le_pow_bChar hth),
       le_maskM_shiftLeft_of_lt (by rwa [← hU_eq])⟩
 
@@ -549,7 +549,7 @@ theorem fpOfSaltOptRtProg_spec {c U V w n_max base salt kv : ℕ} {θ : SeedWhp 
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
       (if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
        else 0) ∧
     memoryCost prog s ≤ hashEvalCostWhp c ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
@@ -595,15 +595,15 @@ theorem rKeyOfQuotRtProg_spec {c U V w n_max base b q : ℕ} {θ : SeedWhp c U n
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem) :
     let prog := rKeyOfQuotRtProg ((mkHashRt c U w n_max base, b), q)
-    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b q
+    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b q
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
-      (if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0) ∧
+      (if h : kv < U then fpReducedKey c U n_max θ.fp ⟨kv, h⟩ else 0) ∧
     memoryCost prog s ≤ hashEvalCostWhp c + 1 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   obtain ⟨hst1, hres1, hmc1, hvp1⟩ :=
     feistelReconstructRtProg_spec (b := b) (q := q) henv hseed (s := s)
-  set kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b q
+  set kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b q
   obtain ⟨hst2, hres2, hmc2, hvp2⟩ :=
     fpReducedKeyOptRtProg_spec (kv := kv) henv hseed (s := s)
   dsimp only
@@ -651,17 +651,17 @@ theorem fpOfQuotRtProg_spec {c U V w n_max base salt b q : ℕ} {θ : SeedWhp c 
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem) :
     let prog := fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), q)
-    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b q
+    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b q
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog =
       (if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
        else 0) ∧
     memoryCost prog s ≤ 2 * hashEvalCostWhp c ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   obtain ⟨hst1, hres1, hmc1, hvp1⟩ :=
     feistelReconstructRtProg_spec (b := b) (q := q) henv hseed (s := s)
-  set kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b q
+  set kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b q
   obtain ⟨hst2, hres2, hmc2, hvp2⟩ :=
     fpOfSaltOptRtProg_spec (salt := salt) (kv := kv) henv hseed (s := s)
   dsimp only

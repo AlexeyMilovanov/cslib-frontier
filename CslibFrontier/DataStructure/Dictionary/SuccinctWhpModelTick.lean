@@ -108,12 +108,12 @@ theorem whpStepPure_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)
     | none =>
       dsimp only
       obtain ⟨hcsr0, hqv0⟩ := hv.fastToCsr_spec
-      obtain ⟨hcsr1, hres1, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr0 hqv0 hvalid
+      obtain ⟨hcsr1, hres1, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr0 hqv0 hvalid
       exact ⟨(trySelfHeal_spec hv.hth hcsr1 hqv1).1, hres1⟩
   | fallback csr0 =>
     obtain ⟨hth, hcsr0, hqv0⟩ := hv
     dsimp only [whpStepPure]
-    obtain ⟨hcsr1, hres1, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr0 hqv0 hvalid
+    obtain ⟨hcsr1, hres1, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr0 hqv0 hvalid
     exact ⟨(trySelfHeal_spec hth hcsr1 hqv1).1, hres1⟩
 
 /-- Multi-step sequence refinement from any `ValidWhpState`. -/

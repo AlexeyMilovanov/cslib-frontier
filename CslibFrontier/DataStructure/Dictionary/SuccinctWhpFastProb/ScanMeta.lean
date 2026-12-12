@@ -33,11 +33,11 @@ yields a key `u : Fin U` in `Dictionary.dom dict` with bucket `b` and quotient
 theorem CoreFastInv.mem_dom_of_loc {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
     {b loc : ℕ} (hb : b < numBucketsWhp n_max) (hloc : loc < fs.bktCount b) :
-    let u : Fin U := ⟨fs.keyValAt c U n_max θ.1 b loc, (hc.active_item b hb loc hloc).1⟩
+    let u : Fin U := ⟨fs.keyValAt c U n_max θ.bkt b loc, (hc.active_item b hb loc hloc).1⟩
     u ∈ Dictionary.dom dict ∧
-    feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b := by
+    feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b := by
   obtain ⟨hkv_lt, hfb, hq_eq, _⟩ := hc.active_item b hb loc hloc
-  let u : Fin U := ⟨fs.keyValAt c U n_max θ.1 b loc, hkv_lt⟩
+  let u : Fin U := ⟨fs.keyValAt c U n_max θ.bkt b loc, hkv_lt⟩
   refine ⟨Dictionary.mem_dom_iff.mpr ⟨fs.valArr (fs.physSlot n_max b loc), ?_⟩, hfb⟩
   exact ((hc.dict_map u).2 _).mpr ⟨loc, hfb.symm ▸ hloc, hfb.symm ▸ hq_eq.symm, hfb.symm ▸ rfl⟩
 
@@ -46,13 +46,13 @@ theorem CoreFastInv.injOn_fpAt_of_injOn_fpHash {c U V n_max : ℕ} {θ : SeedWhp
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
     {W : Finset (Fin U)} (hdom : (Dictionary.dom dict : Set (Fin U)) ⊆ W)
     {b : ℕ} (hb : b < numBucketsWhp n_max) {salt : Fin (sMaxWhp c n_max)}
-    (hinj : Set.InjOn (fpHash c U n_max θ.2 salt) (W.filter
-      (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b) : Set (Fin U))) :
+    (hinj : Set.InjOn (fpHash c U n_max θ.fp salt) (W.filter
+      (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b) : Set (Fin U))) :
     Set.InjOn (fs.fpAt c U n_max θ salt b) (Set.Iio (fs.bktCount b)) := by
   let key (i : ℕ) (hi : i < fs.bktCount b) : Fin U :=
-    ⟨fs.keyValAt c U n_max θ.1 b i, (hc.active_item b hb i hi).1⟩
+    ⟨fs.keyValAt c U n_max θ.bkt b i, (hc.active_item b hb i hi).1⟩
   have hmem (i : ℕ) (hi : i < fs.bktCount b) :
-      key i hi ∈ W.filter (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b) :=
+      key i hi ∈ W.filter (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) ·.val = b) :=
     (hc.mem_dom_of_loc hb hi).elim fun hm hfb => mem_filter.mpr ⟨hdom hm, hfb⟩
   intro i hi j hj heq
   apply hc.injOn_keyValAt hb hi hj
@@ -68,12 +68,12 @@ theorem CoreFastInv.bktCount_eq_card_filter {c U V n_max : ℕ} {θ : SeedWhp c 
     {b : ℕ} (hb : b < numBucketsWhp n_max) :
     fs.bktCount b =
       #((Dictionary.dom dict).filter
-        fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b) := by
+        fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b) := by
   classical
   let S := (Dictionary.dom dict).filter
-    fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b
+    fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b
   let toKey : (loc : Fin (fs.bktCount b)) → Fin U :=
-    fun loc => ⟨fs.keyValAt c U n_max θ.1 b loc.val, (hc.active_item b hb loc.val loc.isLt).1⟩
+    fun loc => ⟨fs.keyValAt c U n_max θ.bkt b loc.val, (hc.active_item b hb loc.val loc.isLt).1⟩
   have hmem (loc : Fin (fs.bktCount b)) : toKey loc ∈ S :=
     mem_filter.mpr (hc.mem_dom_of_loc hb loc.isLt)
   have hinj : Function.Injective toKey := fun l₁ l₂ heq =>
@@ -87,7 +87,7 @@ theorem CoreFastInv.bktCount_eq_card_filter {c U V n_max : ℕ} {θ : SeedWhp c 
     refine ⟨⟨loc, hloc⟩, Fin.ext ?_⟩
     dsimp only [toKey, FastState.keyValAt]
     rw [hq_loc, ← hfb]
-    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   exact (by simp : fs.bktCount b = #(univ : Finset (Fin (fs.bktCount b)))).trans
     (Finset.card_bij (fun loc _ => toKey loc) (fun loc _ => hmem loc)
       (fun _ _ _ _ h => hinj h) fun u hu => (hsurj u hu).elim fun loc hl => ⟨loc, mem_univ loc, hl⟩)

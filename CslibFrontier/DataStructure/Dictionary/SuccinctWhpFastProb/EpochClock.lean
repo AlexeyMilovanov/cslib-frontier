@@ -209,7 +209,7 @@ theorem fastInsert_epochClock {c U n_max : ℕ} {θ : SeedWhp c U n_max}
 theorem trySelfHeal_clean {c U V n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     {θ : SeedWhp c U n_max} {W_keys BadIns : Finset (Fin U)}
     {csr : CsrState} {dict : State U}
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
     (hgood : GoodSeedOnState c U n_max θ dict) :
     ∃ fs', trySelfHeal c U n_max θ csr = .fast fs' ∧

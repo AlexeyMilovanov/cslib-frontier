@@ -124,8 +124,8 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
     (hb : b < numBucketsWhp n_max)
     (hld : loc_del < fs.bktCount b) :
     let st_del := fs.locState b loc_del
-    let rKey_u := fpReducedKey c U n_max θ.2 u
-    let fp_live_u := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+    let rKey_u := fpReducedKey c U n_max θ.fp u
+    let fp_live_u := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
     let buf1 :=
       if st_del = 2 then
         Function.update fs.buf 0 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 0) rKey_u)
@@ -151,10 +151,10 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
   set cp := mkWhpCoreParams c U V w n_max
   obtain ⟨hb0, hb1, _, _, hr_lt, hne_lo, hne_lr, hne_or, ⟨hlic_le, lm, hv_l⟩, hom_fn, hreb_fn⟩ :=
     validFastState_delete_bounds hv hb
-  have hfp_lt := fpOfSalt_lt θ.2 (fs.bktSalt b) u
+  have hfp_lt := fpOfSalt_lt θ.fp (fs.bktSalt b) u
   set st_del := fs.locState b loc_del
-  set rKey_u := fpReducedKey c U n_max θ.2 u
-  set fp_live_u := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+  set rKey_u := fpReducedKey c U n_max θ.fp u
+  set fp_live_u := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
   obtain ⟨hmc1, hvp1, hst1⟩ := delRemBufGenProg_fastStep henv
     (fun h2 => (hb0 loc_del hld h2).2.2) (fun h3 => (hb1 loc_del hld h3).2.2)
     hseed hrep (st_del := st_del) (rKey_u := rKey_u) (s := s)
@@ -245,7 +245,7 @@ theorem realizes_fastDeleteRemoveGen :
     dsimp only [u] at hri_st hri_res
     rw [hcp_eq, hri_st, hri_res] at *)
   all_goals try exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, rfl,
-    fpOfSalt_lt θ.2 (fs.bktSalt b) u⟩
+    fpOfSalt_lt θ.fp (fs.bktSalt b) u⟩
   obtain ⟨_, _, hst_core, hce_o, hr_lt_o, hreb_fn_o⟩ :=
     delRemCoreGenProg_fastStep u henv hseed hrep hv hb hld (s := s)
   exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hst_core.2.1, hst_core.2.2.1,

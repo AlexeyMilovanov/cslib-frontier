@@ -154,7 +154,7 @@ private theorem realizes_insAfterRKeyGen :
     insReadFpLiveGenProg_spec ⟨u_val, hu⟩ henv hseed hrep hb hlr_lt hlic hv_live (s := s)
   set hasFpCollision :=
     (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-      (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) ⟨u_val, hu⟩)).isSome
+      (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) ⟨u_val, hu⟩)).isSome
   obtain ⟨hck_st, _, _, _⟩ :=
     insCheckFpCapOptGenProg_spec hasFpCollision henv hv.curEp_or hv_cur hrep (rKey := rKey)
       (s := s)
@@ -164,7 +164,7 @@ private theorem realizes_insAfterRKeyGen :
     exact ⟨c, U, V, w, n_max, fs, curMap, henv, rfl, hrep, hv.curEp_or, hv_cur⟩
   · simp only [hcp_eq, hrf_st, hrf_res, hck_st]
     exact ⟨fun _ => ⟨c, U, V, w, n_max, θ, fs, dict, hasFpCollision, henv, rfl, hseed, hrep, hv,
-        hb, rfl, hX_tl, hpos_fn, hq_lt, hv_v, rfl, rfl, fpOfSalt_lt θ.2 _ ⟨u_val, hu⟩⟩,
+        hb, rfl, hX_tl, hpos_fn, hq_lt, hv_v, rfl, rfl, fpOfSalt_lt θ.fp _ ⟨u_val, hu⟩⟩,
       fun _ => Nat.two_pow_pos w⟩
 
 /-- Evaluate `fpReducedKeyOpt` from `(wp, base, u_val)`. -/
@@ -206,7 +206,7 @@ private theorem insEvalRKeyGenProg_spec {c U V w n_max base : ℕ}
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem) :
     let prog := insEvalRKeyGenProg ((mkWhpParams c U V w n_max, base), u.val)
     (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = fpReducedKey c U n_max θ.2 u ∧
+    (Memory.spec 0).clientResult s prog = fpReducedKey c U n_max θ.fp u ∧
     memoryCost prog s ≤ 1 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
@@ -277,7 +277,7 @@ private theorem realizes_insAfterCapGen :
   obtain ⟨her_st, her_res, _, _⟩ := insEvalRKeyGenProg_spec ⟨u_val, hu⟩ henv hseed (s := s)
   obtain ⟨hcg_st, _, _, _⟩ :=
     insCheckRKeyGuardsGenProg_spec henv hv.curEp_or hv_cur (validFastState_bufOld_exists hv) hrep
-      (rKey := fpReducedKey c U n_max θ.2 ⟨u_val, hu⟩) (s := s)
+      (rKey := fpReducedKey c U n_max θ.fp ⟨u_val, hu⟩) (s := s)
   refine ⟨henv.fits_const (by decide), ?_, ?_, ?_⟩
   · exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
   · simp only [hcp_eq, her_st]
@@ -363,8 +363,8 @@ private theorem fastInsertMissGenProg_spec {c U V w n_max base b q_val v_val : �
     let s' := (Memory.spec 0).clientState s prog
     let X := fs.bktCount b
     let cf := capFrontWhp n_max
-    let rKey := fpReducedKey c U n_max θ.2 u
-    let fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+    let rKey := fpReducedKey c U n_max θ.fp u
+    let fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
     let lIdx := fs.liveSliceIdx b
     let hasFpCollision :=
       (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
@@ -397,8 +397,8 @@ private theorem fastInsertMissGenProg_spec {c U V w n_max base b q_val v_val : �
   rw [fastInsertMissGenProg.eq_1]
   set X := fs.bktCount b
   set cf := capFrontWhp n_max
-  set rKey := fpReducedKey c U n_max θ.2 u
-  set fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+  set rKey := fpReducedKey c U n_max θ.fp u
+  set fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
   set lIdx := fs.liveSliceIdx b
   set hasFpCollision :=
     (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
@@ -454,7 +454,7 @@ private theorem fastInsertMissGenProg_spec {c U V w n_max base b q_val v_val : �
       · simp only [ite_eq_right hbad3, ↓reduceIte, Option.elim_some]
         obtain ⟨hcm_res, hcm_mc, hcm_vp, hcm_step⟩ :=
           insCommitFreshGenProg_spec hasFpCollision henv hseed hrep hv hb (by omega)
-            (fun _ => by omega) hq_lt hv_v (fpOfSalt_lt θ.2 _ u) (rKey := rKey) (s := s)
+            (fun _ => by omega) hq_lt hv_v (fpOfSalt_lt θ.fp _ u) (rKey := rKey) (s := s)
         exact ⟨by dsimp only [X, rKey, fp, lIdx, hasFpCollision] at hcm_mc ⊢; omega,
           hcm_vp, hcm_res, hcm_step⟩
 
@@ -482,7 +482,7 @@ private theorem realizes_fastInsertBodyGen :
           ValidFastState c U V n_max θ fs dict ∧
           u_val < U ∧
           v_val < V ∧
-          bq = (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val,
+          bq = (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val,
                 keyQuotient (bWhp n_max) u_val))
       (fun _ _ => 0) := by
   let D := (((WhpParams × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ
@@ -500,7 +500,7 @@ private theorem realizes_fastInsertBodyGen :
   obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hu, hv_v, hbq⟩ := h
   obtain rfl := henv.2.2.1
   rcases Prod.mk.inj hbq with ⟨rfl, rfl⟩
-  have hb : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val < numBucketsWhp n_max :=
+  have hb : feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u_val < numBucketsWhp n_max :=
     feistelBucket_lt _ _ _
   obtain ⟨hfl_st, hfl_res, _, _⟩ :=
     fastFindLocBqGenProg_spec henv hseed hrep hv ⟨u_val, hu⟩ (s := s)
@@ -584,7 +584,7 @@ theorem fastInsertGenProg_spec {c U V w n_max base : ℕ}
       FastStateStep base c U V w n_max θ fs' s s'
     | none =>
       (Memory.spec 0).clientResult s prog = 0 ∧ s' = s := by
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   set q_val := keyQuotient (bWhp n_max) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)

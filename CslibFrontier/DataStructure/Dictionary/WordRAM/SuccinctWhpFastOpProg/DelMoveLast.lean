@@ -146,8 +146,8 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
   have hst_lt : st_last < 4 := by
     have := (hv.locState_active b hb loc_last hll_b).2
     dsimp [st_last, fs1, fastDeleteRemove]; omega
-  have hrk_u_lt : fpReducedKey c U n_max θ.2 u < 2 ^ (cTabWhp c * bCharWhp n_max) :=
-    fpReducedKey_lt c U n_max θ.2 u
+  have hrk_u_lt : fpReducedKey c U n_max θ.fp u < 2 ^ (cTabWhp c * bCharWhp n_max) :=
+    fpReducedKey_lt c U n_max θ.fp u
   refine ⟨hll_tl,
     fun k hk => (hv.backPtr_valid b hb k (by omega)).1,
     fun i _ => (hv.qv_global i).1,
@@ -175,7 +175,7 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
       fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_lr, ite_update_apply_of_ne hne_lo, ite_update_apply_self]
     split_ifs
-    exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (fpOfSalt_lt θ.2 _ u)⟩, ⟨lm, hv_l⟩]
+    exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (fpOfSalt_lt θ.fp _ u)⟩, ⟨lm, hv_l⟩]
   · -- `overmarsSlice` in `fs1`
     obtain ⟨hins_om, om, hv_om⟩ := hom_fn ha1
     refine ⟨hins_om, ?_⟩
@@ -185,7 +185,7 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
       fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_or, ite_update_apply_self, ite_update_apply_of_ne hne_lo.symm]
     split_ifs
-    exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (fpOfSalt_lt θ.2 _ u)⟩, ⟨om, hv_om⟩]
+    exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (fpOfSalt_lt θ.fp _ u)⟩, ⟨om, hv_om⟩]
   · -- `rebSlice` in `fs1`
     obtain ⟨hins_r, rm, hv_r⟩ := hreb_fn hrbt
     refine ⟨(of_decide_eq_true hrbt).2.2.2.1, hins_r, ?_⟩
@@ -195,7 +195,7 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     rw [ite_update_apply_self, ite_update_apply_of_ne hne_or.symm,
       ite_update_apply_of_ne hne_lr.symm]
     split_ifs
-    exacts [⟨_, hv_r.delete_spec hv.hth hins_r.le (fpOfSalt_lt θ.2 _ u)⟩, ⟨rm, hv_r⟩]
+    exacts [⟨_, hv_r.delete_spec hv.hth hins_r.le (fpOfSalt_lt θ.fp _ u)⟩, ⟨rm, hv_r⟩]
 
 private theorem reb_valid_after_moveSlices {c n_max b loc_del loc_last fp : ℕ}
     {fs1 : FastState} (buf' : ℕ → BufTrie) {P : Prop}

@@ -48,7 +48,7 @@ private theorem fastDeleteRemove_rebSliceIdx (c U n_max : ℕ) (θ : SeedWhp c U
           decide (loc_del < s.rebScanCursor ∧
             (s.locState b loc_del = 1 ∨ s.locState b loc_del = 2 + s.oldEp))) = true then
         btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (s.slices (s.rebSliceIdx b)) (fpOfSalt c U n_max θ.2 s.rebCandSalt u)
+          (s.slices (s.rebSliceIdx b)) (fpOfSalt c U n_max θ.fp s.rebCandSalt u)
       else s.slices (s.rebSliceIdx b) := by
   have hne : s.rebSliceIdx b ≠ s.liveSliceIdx b ∧ s.rebSliceIdx b ≠ s.overmarsSliceIdx b := by
     dsimp [FastState.rebSliceIdx, FastState.liveSliceIdx, FastState.overmarsSliceIdx,
@@ -60,19 +60,19 @@ private theorem fastDeleteRemove_rebSliceIdx (c U n_max : ℕ) (θ : SeedWhp c U
 private theorem fastDelete_rKey_ne {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
     {u : Fin U} {b loc_del : ℕ} (hb : b < numBucketsWhp n_max) (hloc_del : loc_del < fs.bktCount b)
-    (hb_eq : b = feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val)
+    (hb_eq : b = feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val)
     (hst_cur : fs.locState b loc_del = 2 + fs.curEp)
     (hfl_sp : fs.quotArr (fs.physSlot n_max b loc_del) = keyQuotient (bWhp n_max) u.val)
     {m : ℕ → Option (ℕ × ℕ)}
     (hrel : BufMapRel (numBucketsWhp n_max) (2 + fs.curEp) fs.bktCount fs.locState
       (fs.rKeyAt c U n_max θ) m)
     {rk b' l' : ℕ} (hne : l' ≠ loc_del) (hm : m rk = some (b', l')) :
-    rk ≠ fpReducedKey c U n_max θ.2 u := by
+    rk ≠ fpReducedKey c U n_max θ.fp u := by
   intro heq; subst heq
   obtain ⟨hb', hl', hst', hrk'⟩ := (hrel.2 _ b' l').mp hm
-  have hkv_del : fs.keyValAt c U n_max θ.1 b loc_del = u.val := by
+  have hkv_del : fs.keyValAt c U n_max θ.bkt b loc_del = u.val := by
     rw [FastState.keyValAt, hfl_sp, hb_eq, feistelReconstruct_feistelBucket]
-  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.2 u := by
+  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = fpReducedKey c U n_max θ.fp u := by
     simp [FastState.rKeyAt, hkv_del, u.isLt]
   rcases hc.curEp_or with hcep | hcep <;>
     exact hne (hc.rKey_buf_inj b' hb' l' hl' b hb loc_del hloc_del
@@ -100,7 +100,7 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     stageWorkRemaining c n_max fs' ≤ stageWorkRemaining c n_max fs ∧
     SaltBoundAt c U n_max θ W_keys fs' := by
   have hc := hv.toCore
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) _ u.val
   dsimp only [fastDelete]
   cases hfl : fastFindLoc c U n_max θ fs u with
@@ -134,11 +134,11 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     -- Buffer preservation across `fs1` and `fs2`:
     have hbuf1_at (ep : ℕ) (hep : ep = 0 ∨ ep = 1) : fs1.buf ep =
         if fs.locState b loc_del = 2 + ep then
-          bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) (fpReducedKey c U n_max θ.2 u)
+          bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf ep) (fpReducedKey c U n_max θ.fp u)
         else fs.buf ep := by
       dsimp only [fs1, fastDeleteRemove]
       exact buf_update23_apply fs.buf
-        (fun t => bufDelete (cTabWhp c) (bCharWhp n_max) t (fpReducedKey c U n_max θ.2 u))
+        (fun t => bufDelete (cTabWhp c) (bCharWhp n_max) t (fpReducedKey c U n_max θ.fp u))
         _ _ hep
     have hbuf2_at (ep : ℕ) (hep : ep = 0 ∨ ep = 1) (hlt : loc_del < loc_last) : fs2.buf ep =
         if fs1.locState b loc_last = 2 + ep then
@@ -161,7 +161,7 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) k) := by
       rw [hbuf1_at fs.curEp hc.curEp_or]
       split_ifs with hst_cur
-      · obtain ⟨hv_d, _, hia_d, _, _⟩ := hv_c.delete_spec (fpReducedKey_lt c U n_max θ.2 u)
+      · obtain ⟨hv_d, _, hia_d, _, _⟩ := hv_c.delete_spec (fpReducedKey_lt c U n_max θ.fp u)
         exact ⟨⟨_, hv_d, fun rk b' l' hne hm => by
           rwa [Function.update_of_ne
             (fastDelete_rKey_ne hc hb hloc_del rfl hst_cur hfl_sp.2 hrel_c hne hm)]⟩,
@@ -193,9 +193,9 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     have hcand3 : (fs3.rebCandSalt = fs.rebCandSalt ∧ fs3.rebScanCursor = fs.rebScanCursor) ∨
         (fs.rebStage = 2 ∧ fs3.rebScanCursor = 0 ∧ fs3.rebCandSalt = fs.rebCandSalt + 1 ∧
           ∃ s_opt : Fin (sMaxWhp c n_max),
-            Set.InjOn (fpHash c U n_max θ.2 s_opt)
+            Set.InjOn (fpHash c U n_max θ.fp s_opt)
               (W_keys.filter (fun w =>
-                feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) w.val =
+                feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) w.val =
                   fs.dirtyBuckets fs.dirtyIdx) : Set (Fin U)) ∧
             fs.rebCandSalt + 1 ≤ s_opt.val) := by
       dsimp only [fs3, fastDeleteShrink, fs2]
@@ -230,7 +230,7 @@ theorem fastDelete_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
           dsimp only [fs1] at hlk
           rw [fastDeleteRemove_rebSliceIdx _ _ _ _ _ _ _ _ (hc.roles_valid b hb)] at hlk
           split_ifs at hlk
-          · rw [(hvr0.delete_spec hc.hth hins_le8 (fpOfSalt_lt θ.2 fs.rebCandSalt u)).lookup_eq
+          · rw [(hvr0.delete_spec hc.hth hins_le8 (fpOfSalt_lt θ.fp fs.rebCandSalt u)).lookup_eq
               hc.hth hins_le8 hfp_cl_lt, Function.update_apply] at hlk
             split_ifs at hlk
             exact hlk

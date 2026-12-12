@@ -351,7 +351,7 @@ private theorem realizes_buildBktSliceStep :
     exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed, hrq_lt⟩
   · simp only [hcs_r, clientResult_pure_whp, hq_eq, hqb_eq, hrq_st, hfp_st]
     exact ⟨c, U, V, w, n_max, loc, sl, mapFn, henv, rfl, by omega, by omega, hrep, hv,
-      hfp_res.symm ▸ fpOfSaltOpt_lt c U n_max salt _ θ.2,
+      hfp_res.symm ▸ fpOfSaltOpt_lt c U n_max salt _ θ.fp,
       (two_pow_valLaneBitsWhp n_max).symm ▸ by omega⟩
 
 /-- Inner loop inserting local coordinates into live slice `3 * b`. -/
@@ -420,7 +420,7 @@ private theorem buildBktSliceLoop_safe_and_frame {c U V w n_max base b salt : �
         (by
           dsimp only [fpv]
           rw [hfp_res]
-          exact fpOfSaltOpt_lt c U n_max salt _ θ.2)
+          exact fpOfSaltOpt_lt c U n_max salt _ θ.fp)
         ((two_pow_valLaneBitsWhp n_max).symm ▸ by omega)
       have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) t
           (buildBktSliceStepProg ((((cp, base), (rt, hrt)), (b, salt)), l))
@@ -538,12 +538,12 @@ private theorem buildBktSliceLoop_spec {c U V w n_max base b salt cnt : ℕ}
         else numBucketsWhp n_max * capFrontWhp n_max + backPtr b (l - capFrontWhp n_max)
       obtain ⟨hfp_st, hfp_res, _, hfp_vp⟩ := fpOfQuotRtProg_spec (salt := salt) (b := b)
         (q := qArr p_loc) henv hseed_s (s := t)
-      set kv_loc := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b (qArr p_loc)
+      set kv_loc := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) b (qArr p_loc)
       set fp_loc :=
         if hs : salt < sMaxWhp c n_max then
-          if hu : kv_loc < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv_loc, hu⟩ else 0
+          if hu : kv_loc < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv_loc, hu⟩ else 0
         else 0
-      have hfp_lt : fp_loc < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt kv_loc θ.2
+      have hfp_lt : fp_loc < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt kv_loc θ.fp
       have hl_val : l < 2 ^ valLaneBitsWhp n_max := by rw [two_pow_valLaneBitsWhp]; omega
       obtain ⟨hfr_bi, _, hvp_bi, hrep_bi, hv_bi, hoth_bi, hbm_bi, hout_bi⟩ :=
         btreeInsertGenProg_spec (sIdx := 3 * b) (insCount := l) (q := fp_loc) (val := l)

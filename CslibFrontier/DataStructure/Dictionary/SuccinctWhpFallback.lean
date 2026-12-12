@@ -1158,15 +1158,15 @@ private theorem findSaltInRange_props (fpAt : ℕ → ℕ → ℕ) (lo len sMax 
     Bool × (ℕ → ℕ) :=
   let M := numBucketsWhp n_max
   let N := csr.fbStart M
-  let h1 := bktHash c U n_max θ.1
+  let h1 := bktHash c U n_max θ.bkt
   let keyValAt : ℕ → ℕ := fun i =>
     let b := csrBucketOfIdx csr.fbStart i M
     feistelReconstruct (bWhp n_max) h1 b (csr.qArr i)
   let rKeyAt : ℕ → ℕ := fun i =>
-    if h : keyValAt i < U then fpReducedKey c U n_max θ.2 ⟨keyValAt i, h⟩ else 0
+    if h : keyValAt i < U then fpReducedKey c U n_max θ.fp ⟨keyValAt i, h⟩ else 0
   let fpAt : ℕ → ℕ → ℕ := fun s i =>
     if hs : s < sMaxWhp c n_max then
-      if hu : keyValAt i < U then fpHash c U n_max θ.2 ⟨s, hs⟩ ⟨keyValAt i, hu⟩ else 0
+      if hu : keyValAt i < U then fpHash c U n_max θ.fp ⟨s, hs⟩ ⟨keyValAt i, hu⟩ else 0
     else 0
   let okBal := checkAllBalancedCsr M (deltaWhp n_max) N csr.fbStart M
   let okInj := checkPairwiseDistinctOn rKeyAt N
@@ -1220,21 +1220,22 @@ GoodSeedOnState c U n_max θ dict`, and when `true`, `(checkGoodSeedOnState ...)
 collision-free salt `< sMaxWhp c n_max` for every bucket `b`. -/
 theorem checkGoodSeedOnState_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {csr : CsrState} {dict : State U}
-    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict) :
+    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict) :
     let (ok, salts) := checkGoodSeedOnState c U n_max θ csr
     (ok = true ↔ GoodSeedOnState c U n_max θ dict) ∧
     (ok = true → ∀ b : Fin (numBucketsWhp n_max),
       ∃ hs : salts b.val < sMaxWhp c n_max,
-        Set.InjOn (fpHash c U n_max θ.2 ⟨salts b.val, hs⟩)
+        Set.InjOn (fpHash c U n_max θ.fp ⟨salts b.val, hs⟩)
           ((Dictionary.dom dict).filter (fun u =>
-            feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U))) := by
+            feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val = b.val) :
+              Set (Fin U))) := by
   obtain ⟨hcard_b, hcard_dom⟩ := hv.bucket_and_dom_card
   have hfb0 := hv.1
   have hadj := hv.2.1
   dsimp only [checkGoodSeedOnState]
   set M := numBucketsWhp n_max
   set N := csr.fbStart M
-  set h1 := bktHash c U n_max θ.1
+  set h1 := bktHash c U n_max θ.bkt
   have hM_pos : 0 < M := by dsimp only [M, numBucketsWhp]; positivity
   have hmono := fbStart_mono_of_adj hadj
   let bktDom (b : Fin M) : Finset (Fin U) :=
@@ -1243,7 +1244,7 @@ theorem checkGoodSeedOnState_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     feistelReconstruct (bWhp n_max) h1 (csrBucketOfIdx csr.fbStart i M) (csr.qArr i)
   set fpAt : ℕ → ℕ → ℕ := fun s i =>
     if hs : s < sMaxWhp c n_max then
-      if hu : keyValAt i < U then fpHash c U n_max θ.2 ⟨s, hs⟩ ⟨keyValAt i, hu⟩ else 0
+      if hu : keyValAt i < U then fpHash c U n_max θ.fp ⟨s, hs⟩ ⟨keyValAt i, hu⟩ else 0
     else 0
   set salt1Of : ℕ → ℕ := fun b =>
     findSaltInRange fpAt (csr.fbStart b) (csr.fbStart (b + 1) - csr.fbStart b) (sMaxWhp c n_max)
@@ -1279,8 +1280,8 @@ theorem checkGoodSeedOnState_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     exact forall₂_congr fun b hb => by
       rw [checkBalancedBucketNat_eq_true_iff hM_pos, BalancedBucketAt, hcard_b ⟨b, hb⟩, hcard_dom]
   have hinj_iff : checkPairwiseDistinctOn
-        (fun i => if h : keyValAt i < U then fpReducedKey c U n_max θ.2 ⟨keyValAt i, h⟩ else 0) N
-        = true ↔ Set.InjOn (fpReducedKey c U n_max θ.2) (Dictionary.dom dict : Set (Fin U)) := by
+        (fun i => if h : keyValAt i < U then fpReducedKey c U n_max θ.fp ⟨keyValAt i, h⟩ else 0) N
+        = true ↔ Set.InjOn (fpReducedKey c U n_max θ.fp) (Dictionary.dom dict : Set (Fin U)) := by
     rw [checkPairwiseDistinctOn_iff]
     exact injOn_iff_pairwise_of_bij _
       (fun i hi => let ⟨hu, _, hm⟩ := hkv_mem i hi; ⟨hu, hm⟩) hkv_inj
@@ -1289,7 +1290,7 @@ theorem checkGoodSeedOnState_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       (∀ t₁ < csr.fbStart (b.val + 1) - csr.fbStart b.val,
        ∀ t₂ < csr.fbStart (b.val + 1) - csr.fbStart b.val,
         fpAt s.val (csr.fbStart b.val + t₁) = fpAt s.val (csr.fbStart b.val + t₂) → t₁ = t₂) ↔
-      Set.InjOn (fpHash c U n_max θ.2 s) (bktDom b : Set (Fin U)) := by
+      Set.InjOn (fpHash c U n_max θ.fp s) (bktDom b : Set (Fin U)) := by
     set lo := csr.fbStart b.val
     have hle := hadj b.val b.isLt
     have hhi_N : csr.fbStart (b.val + 1) ≤ N := hmono (b.val + 1) M b.isLt le_rfl
@@ -1309,7 +1310,7 @@ theorem checkGoodSeedOnState_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       exact ⟨i - lo, by omega, by rwa [Nat.add_sub_of_le hlo]⟩
   have hsalt_of_nz (b : Fin M) (hnz : salt1Of b.val ≠ 0) :
       ∃ hs : salt1Of b.val - 1 < sMaxWhp c n_max,
-        Set.InjOn (fpHash c U n_max θ.2 ⟨salt1Of b.val - 1, hs⟩) (bktDom b : Set (Fin U)) := by
+        Set.InjOn (fpHash c U n_max θ.fp ⟨salt1Of b.val - 1, hs⟩) (bktDom b : Set (Fin U)) := by
     obtain ⟨hs_lt, hpair⟩ := (findSaltInRange_props fpAt (csr.fbStart b.val)
       (csr.fbStart (b.val + 1) - csr.fbStart b.val) (sMaxWhp c n_max)).2 hnz
     exact ⟨hs_lt, (hsalt_b_iff b ⟨salt1Of b.val - 1, hs_lt⟩).mp hpair⟩

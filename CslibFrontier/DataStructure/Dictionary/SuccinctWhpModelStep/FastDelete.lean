@@ -44,7 +44,7 @@ theorem ValidFastState.fastDelete_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
     ValidEpochStagePreTick c U n_max θ fs' ∧
     fs'.epochClock = fs.epochClock := by
   have hfl := hv.fastFindLoc_spec u
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   dsimp only [fastDelete, Dynamic.step]
   cases hfind : fastFindLoc c U n_max θ fs u with

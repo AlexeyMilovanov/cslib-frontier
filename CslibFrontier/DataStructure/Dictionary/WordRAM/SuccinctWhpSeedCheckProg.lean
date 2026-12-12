@@ -1028,12 +1028,12 @@ private theorem csrRKeyAtProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U 
     let qMem := fun idx => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w
       s.mem idx
     ∀ i < n_max,
-    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
       (csrBucketOfIdx fbMem i (numBucketsWhp n_max)) (qMem i)
     CsrRKeyAtPre w (ch, i) s ∧
     (Memory.spec 0).clientState s (csrRKeyAtProg (ch, i)) = s ∧
     (Memory.spec 0).clientResult s (csrRKeyAtProg (ch, i)) =
-      (if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0) ∧
+      (if h : kv < U then fpReducedKey c U n_max θ.fp ⟨kv, h⟩ else 0) ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s (csrRKeyAtProg (ch, i)) := by
   intro ch fbMem qMem i hi
   obtain ⟨hrk_st, hrk_res, _, hrk_vp⟩ := rKeyOfQuotRtProg_spec
@@ -1143,13 +1143,13 @@ private theorem csrFpAtProg_spec {c U V w n_max base salt lo len : ℕ} {θ : Se
       s.mem b
     let qMem := fun k => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem k
     ∀ t < len,
-    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+    let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
       (csrBucketOfIdx fbMem (lo + t) (numBucketsWhp n_max)) (qMem (lo + t))
     CsrFpAtPre w (cfg, t) s ∧
     (Memory.spec 0).clientState s (csrFpAtProg (cfg, t)) = s ∧
     (Memory.spec 0).clientResult s (csrFpAtProg (cfg, t)) =
       (if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
        else 0) ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s (csrFpAtProg (cfg, t)) := by
   intro cfg fbMem qMem t ht
@@ -1268,10 +1268,10 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
       s.mem b
     let qMem := fun k => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem k
     let fpMem : ℕ → ℕ → ℕ := fun salt idx =>
-      let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+      let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
         (csrBucketOfIdx fbMem idx (numBucketsWhp n_max)) (qMem idx)
       if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
       else 0
     let prog := forRangeFoldProg findSaltBodyProg ((crt, hrt), (lo, len)) (sMaxWhp c n_max) 0
     forRangeFoldSafe findSaltBodyProg FindSaltBodyPre w ((crt, hrt), (lo, len))
@@ -1553,10 +1553,10 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
       s₀.mem k
     let qMem := fun k => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s₀.mem k
     let fpMem : ℕ → ℕ → ℕ := fun salt idx =>
-      let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+      let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
         (csrBucketOfIdx fbMem idx M) (qMem idx)
       if hs : salt < sMaxWhp c n_max then
-        if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+        if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
       else 0
     let salt1Of : ℕ → ℕ := fun b =>
       findSaltInRange fpMem (fbMem b) (fbMem (b + 1) - fbMem b) (sMaxWhp c n_max)
@@ -1626,10 +1626,10 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
              s.mem b
            let q_s := fun k => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w
              s.mem k
-           let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+           let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
              (csrBucketOfIdx fb_s idx M) (q_s idx)
            if hs : salt < sMaxWhp c n_max then
-             if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+             if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
            else 0) = fpMem salt idx := by
         intro salt idx hidx
         dsimp only [fpMem]
@@ -1853,7 +1853,7 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict) :
+    (hv : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict) :
     let prog := checkGoodSeedOnStateGenProg (mkWhpParams c U V w n_max, base)
     let s' := (Memory.spec 0).clientState s prog
     let res := checkGoodSeedOnState c U n_max θ csr
@@ -1910,10 +1910,10 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
   rw [hbal_congr M le_rfl] at hbl_res
   -- Loop 2: `rKeyAt` injectivity fold
   let keyValAt : ℕ → ℕ := fun i =>
-    feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) (csrBucketOfIdx csr.fbStart i M)
+    feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt) (csrBucketOfIdx csr.fbStart i M)
       (csr.qArr i)
   let rKeyAt : ℕ → ℕ := fun i =>
-    if h : keyValAt i < U then fpReducedKey c U n_max θ.2 ⟨keyValAt i, h⟩ else 0
+    if h : keyValAt i < U then fpReducedKey c U n_max θ.fp ⟨keyValAt i, h⟩ else 0
   have hrk : ∀ i < N, CsrRKeyAtPre w ((crt, hrt), i) s ∧
       (Memory.spec 0).clientState s (csrRKeyAtProg ((crt, hrt), i)) = s ∧
       (Memory.spec 0).clientResult s (csrRKeyAtProg ((crt, hrt), i)) = rKeyAt i ∧
@@ -1938,25 +1938,25 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
   -- Identify `salt1Of` on `fbMem, qMem` with `checkGoodSeedOnState`'s `salt1Of`
   let fpAt : ℕ → ℕ → ℕ := fun salt i =>
     if hs : salt < sMaxWhp c n_max then
-      if hu : keyValAt i < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨keyValAt i, hu⟩ else 0
+      if hu : keyValAt i < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨keyValAt i, hu⟩ else 0
     else 0
   let salt1Pure : ℕ → ℕ := fun b =>
     findSaltInRange fpAt (csr.fbStart b) (csr.fbStart (b + 1) - csr.fbStart b) (sMaxWhp c n_max)
   have hfp_pt : ∀ salt idx, idx < n_max →
-      (let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+      (let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
          (csrBucketOfIdx fbMem idx M) (qMem idx)
        if hs : salt < sMaxWhp c n_max then
-         if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+         if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
        else 0) = fpAt salt idx := by
     intro salt idx hidx
     dsimp only [fpAt, keyValAt]
     rw [csrBucketOfIdx_congr hfb_eq, hq_eq idx hidx]
   have hsalt1_eq : ∀ b < M,
       findSaltInRange (fun salt idx =>
-        let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+        let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
           (csrBucketOfIdx fbMem idx M) (qMem idx)
         if hs : salt < sMaxWhp c n_max then
-          if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+          if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
         else 0) (fbMem b) (fbMem (b + 1) - fbMem b) (sMaxWhp c n_max) = salt1Pure b := by
     intro b hb
     rw [hfb_eq b hb.le, hfb_eq (b + 1) hb]
@@ -1967,10 +1967,10 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
   have hall_congr : ∀ k ≤ M,
       allSaltsFoundRec (fun b =>
         findSaltInRange (fun salt idx =>
-          let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1)
+          let kv := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.bkt)
             (csrBucketOfIdx fbMem idx M) (qMem idx)
           if hs : salt < sMaxWhp c n_max then
-            if hu : kv < U then fpHash c U n_max θ.2 ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+            if hu : kv < U then fpHash c U n_max θ.fp ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
           else 0) (fbMem b) (fbMem (b + 1) - fbMem b) (sMaxWhp c n_max)) k =
       (Nat.rec true (fun b prev => prev && (salt1Pure b != 0)) k) := by
     intro k hk

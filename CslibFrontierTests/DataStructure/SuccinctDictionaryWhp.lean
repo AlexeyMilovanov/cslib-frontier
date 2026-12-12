@@ -41,6 +41,10 @@ across both parameter regimes (`< whpThreshold c` and `≥ whpThreshold c`):
      `evalRand` correctness postcondition across empty-dictionary `.query` (`none`) and post-insert
      `.query` (`some 100`) from states agreeing outside `input`, and the compiled operation program
      is distinct from `[.halt outReg]`.
+5. **`SeedWhp` structure behavioral checks**:
+   - Distinguishes concrete `SeedWhp` values varying `bkt` and `fp` independently, evaluates
+     `fpReducedKey` via `decide`, and checks `Fintype.card` via `SeedWhp.equivProd` across the
+     strict `module` boundary.
 -/
 
 @[expose] public section
@@ -750,6 +754,31 @@ theorem subroutineCode_program_ne_halt (c U V w n_max : ℕ) :
     simp only [Code.length_program, List.length_singleton] at hlen
     omega
   exact ⟨ne_halt _ hop, ne_halt _ hinit⟩
+
+/-! ## 6. `SeedWhp` Structure Behavioral Checks -/
+
+/-- Concrete `SeedWhp 1 (2 ^ 32) 16` values varying `bkt` and `fp` independently, checking pairwise
+distinctness and executable `fpReducedKey` evaluation across the strict `module` boundary. -/
+example :
+    let bkt0 : BktSeed 1 (2 ^ 32) 16 := ⟨0, fun _ _ _ => 0, fun _ _ => 0⟩
+    let bkt1 : BktSeed 1 (2 ^ 32) 16 := ⟨1, fun _ _ _ => 0, fun _ _ => 0⟩
+    let fp0 : FpSeed 1 (2 ^ 32) 16 := ⟨0, fun _ _ _ => 0, fun _ _ => 0⟩
+    let fp1 : FpSeed 1 (2 ^ 32) 16 := ⟨1, fun _ _ _ => 0, fun _ _ => 0⟩
+    let s0 : SeedWhp 1 (2 ^ 32) 16 := ⟨bkt0, fp0⟩
+    let sBkt : SeedWhp 1 (2 ^ 32) 16 := ⟨bkt1, fp0⟩
+    let sFp : SeedWhp 1 (2 ^ 32) 16 := ⟨bkt0, fp1⟩
+    s0 ≠ sBkt ∧ s0 ≠ sFp ∧ sBkt ≠ sFp ∧
+      fpReducedKey 1 (2 ^ 32) 16 s0.fp ⟨1, by decide⟩ = 1 ∧
+      fpReducedKey 1 (2 ^ 32) 16 sFp.fp ⟨1, by decide⟩ = 3 :=
+  ⟨fun h => absurd (congrArg (fun s => s.bkt.alpha) h) (by decide),
+   fun h => absurd (congrArg (fun s => s.fp.alpha) h) (by decide),
+   fun h => absurd (congrArg (fun s => s.bkt.alpha) h) (by decide),
+   by decide, by decide⟩
+
+example (c U n_max : ℕ) :
+    Fintype.card (SeedWhp c U n_max) =
+      Fintype.card (BktSeed c U n_max) * Fintype.card (FpSeed c U n_max) :=
+  (Fintype.card_congr SeedWhp.equivProd).trans (Fintype.card_prod _ _)
 
 end CslibFrontierTests.DataStructure.SuccinctDictionaryWhp
 

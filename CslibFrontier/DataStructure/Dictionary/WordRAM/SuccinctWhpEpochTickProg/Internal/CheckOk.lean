@@ -107,7 +107,7 @@ theorem epochTickWillSucceed_fastDelete {c U V n_max : ℕ} {θ : SeedWhp c U n_
     dsimp only
     have hspec := hv.fastFindLoc_spec u
     rw [hfl] at hspec
-    set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
     set fs1 := fastDeleteRemove c U n_max θ fs u b loc_del
     set fs2 := if loc_del < fs.bktCount b - 1 then

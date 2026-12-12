@@ -116,20 +116,20 @@ sub-epoch union bucket, and fewer than `2 * sMaxWhp c N` colliding keys in every
 batch. -/
 @[expose] def GoodEpochSeeds {c U N : ℕ} (win : EpochWindowSpec U N)
     (seeds : SeedWhp c U N) : Prop :=
-  GoodBktSeed win seeds.1 ∧
-  Set.InjOn (fpReducedKey c U N seeds.2) (win.allKeys : Set (Fin U)) ∧
+  GoodBktSeed win seeds.bkt ∧
+  Set.InjOn (fpReducedKey c U N seeds.fp) (win.allKeys : Set (Fin U)) ∧
   (∀ e : Fin win.numSubs, ∀ b < numBucketsWhp N,
     ∃ s : Fin (sMaxWhp c N), ∀ u ∈ win.subUnions e, ∀ v ∈ win.subUnions e,
-      feistelBucket (bWhp N) (bktHash c U N seeds.1) u.val = b →
-      feistelBucket (bWhp N) (bktHash c U N seeds.1) v.val = b → u ≠ v →
-        fpHash c U N seeds.2 s u ≠ fpHash c U N seeds.2 s v) ∧
+      feistelBucket (bWhp N) (bktHash c U N seeds.bkt) u.val = b →
+      feistelBucket (bWhp N) (bktHash c U N seeds.bkt) v.val = b → u ≠ v →
+        fpHash c U N seeds.fp s u ≠ fpHash c U N seeds.fp s v) ∧
   (∀ e : Fin win.numSubs,
     #((win.subBatches e).filter fun u =>
       ∃ v ∈ (win.subUnions e).filter (fun v' =>
-        feistelBucket (bWhp N) (bktHash c U N seeds.1) v'.val =
-          feistelBucket (bWhp N) (bktHash c U N seeds.1) u.val),
+        feistelBucket (bWhp N) (bktHash c U N seeds.bkt) v'.val =
+          feistelBucket (bWhp N) (bktHash c U N seeds.bkt) u.val),
         u ≠ v ∧ ∃ s : Fin (sMaxWhp c N),
-          fpHash c U N seeds.2 s u = fpHash c U N seeds.2 s v) < 2 * sMaxWhp c N)
+          fpHash c U N seeds.fp s u = fpHash c U N seeds.fp s v) < 2 * sMaxWhp c N)
 
 attribute [local irreducible] bCharWhp bWhp fpBitsWhp slabScale
 
@@ -233,7 +233,7 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
       exact h2
   have hfp_le : ∀ θ_bkt : BktSeed c U N, GoodBktSeed win θ_bkt →
       (PMF.uniformOfFintype (FpSeed c U N)).toOuterMeasure
-        {θ_fp | ¬GoodEpochSeeds win (θ_bkt, θ_fp)} ≤ (ε + ε) + (ε + ε) := by
+        {θ_fp | ¬GoodEpochSeeds win ⟨θ_bkt, θ_fp⟩} ≤ (ε + ε) + (ε + ε) := by
     intro θ_bkt hbkt
     have hcap8 : ∀ e : Fin win.numSubs, ∀ b : Fin (numBucketsWhp N),
         #((win.subUnions e).filter fun u =>
@@ -247,7 +247,7 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
       omega
     have hM := numBucketsWhp_le hN_pos
     refine toOuterMeasure_seed_le_of_goodTop (M_out := fpBitsWhp N) hth win.card_allKeys_le
-      (fun θ_fp => ¬GoodEpochSeeds win (θ_bkt, θ_fp)) fun α T₁ hgood => ?_
+      (fun θ_fp => ¬GoodEpochSeeds win ⟨θ_bkt, θ_fp⟩) fun α T₁ hgood => ?_
     refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans <|
       (MeasureTheory.measure_union_le _ _).trans <| add_le_add
         (by
@@ -282,7 +282,7 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
         hne (hs (mem_filter.mpr ⟨hu, hub⟩) (mem_filter.mpr ⟨hv, hvb⟩) heq)⟩
     exact hT₂ ⟨hbkt, hinj, hs_ok, h.2⟩
   refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_cond_le
-    (Equiv.refl _) (GoodBktSeed win) (fun s => ¬GoodEpochSeeds win s) hbkt_le hfp_le).trans_eq ?_
+    SeedWhp.equivProd (GoodBktSeed win) (fun s => ¬GoodEpochSeeds win s) hbkt_le hfp_le).trans_eq ?_
   rw [show ∀ x : ℝ≥0∞, x + x + (x + x) + (x + x + (x + x)) = 8 * x from fun x => by ring, hε,
     ← mul_assoc]
   congr 1

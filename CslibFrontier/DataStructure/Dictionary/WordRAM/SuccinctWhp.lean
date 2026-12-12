@@ -949,7 +949,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
     let ext₂ (mem : ℕ → ℕ) : FpSeed c U n_max :=
       BitPackedDoubleTabulation.extractSeed (base + offHashFp c w n_max) w (w0Whp U)
         (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) mem
-    let extPair (y : Data rWhp) : SeedWhp c U n_max := (ext₁ y.mem, ext₂ y.mem)
+    let extPair (y : Data rWhp) : SeedWhp c U n_max := ⟨ext₁ y.mem, ext₂ y.mem⟩
     have hex₁₂ : ExecRand w
         (.seq
           (.seq (setResampleBaseCode offHashBkt) (resampleBktCode c U w n_max))
@@ -970,7 +970,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
       (∀ a, base + offQuotWhp c w n_max ≤ a →
         a < base + largeSpaceWhp c U V w n_max → y₂.mem a = 0)
     have hy₂_pair : ∀ z₁ ∈ m₁.support, ∀ z₂ ∈ (m₂_of z₁.1).support,
-        extPair z₂.1 = (ext₁ z₁.1.mem, ext₂ z₂.1.mem) ∧ hasInv z₂.1 ∧
+        extPair z₂.1 = ⟨ext₁ z₁.1.mem, ext₂ z₂.1.mem⟩ ∧ hasInv z₂.1 ∧
         (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → z₂.1.mem a = x₁.mem a) ∧
         z₁.2 + z₂.2 =
           2 + BitPackedDoubleTabulation.resampleSteps w (cTabWhp c) (dTabWhp c)
@@ -986,7 +986,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
         (fun a _ ha2 => hmem₂ a (Or.inl (by wram_omega)))
       have hext₁ := BitPackedDoubleTabulation.extractSeed_eq_of_seedRep hsr₁₂
       rw [← hext₁] at hsr₁₂
-      refine ⟨Prod.ext hext₁ rfl, ⟨hb₂, hbase₂.trans (hbase₁.trans hbase),
+      refine ⟨SeedWhp.ext hext₁ rfl, ⟨hb₂, hbase₂.trans (hbase₁.trans hbase),
         hfr₂.trans (hfr₁.trans hfr), ⟨hsr₁₂, hsr₂⟩, fun a ha1 ha2 => ?_, fun a ha1 ha2 => ?_⟩,
         fun a ha => ?_, by omega⟩
       · rw [hmem₂ a (Or.inl (by wram_omega)), hmem₁ a (Or.inl (by wram_omega))]
@@ -1049,18 +1049,19 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
             PMF.uniformOfFintype _ := by
           rw [resampleStage, ProbComp.eval_map, PMF.map_comp]
           exact BitPackedDoubleTabulation.map_extractSeed_eval_resampleComp hw hbc_le hM _
-        dsimp only [ν₀, m₁₂]
-        rw [PMF.map_comp, Function.comp_def, ProbComp.eval_bind]
-        refine (Cslib.Probability.PMF.map_bind_pair_eq_of_fixed_second _ _ _
-          (fun z₁ : Data rWhp × ℕ => ext₁ z₁.1.mem) (PMF.uniformOfFintype (FpSeed c U n_max))
-          ?_).trans ?_
-        · intro z₁ hz₁
-          rw [ProbComp.support_eval] at hz₁
-          rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
-          rw [← hunif hfp_le z₁.1, PMF.map_comp]
-          exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
-            (hy₂_pair z₁ hz₁ z₂ (ProbComp.support_eval _ ▸ hz₂)).1
-        · rw [hunif hb_le x₁, PMF.uniformOfFintype_prod]
+        rw [PMF.map_comp,
+          show (Prod.fst ∘ fun z₁₂ : Data rWhp × ℕ => (extPair z₁₂.1, (detOut z₁₂.1).1)) =
+              SeedWhp.equivProd.symm ∘ fun z₁₂ => (ext₁ z₁₂.1.mem, ext₂ z₁₂.1.mem) from rfl,
+          ← PMF.map_comp, ProbComp.eval_bind,
+          Cslib.Probability.PMF.map_bind_pair_eq_of_fixed_second _ _ _
+            (fun z₁ : Data rWhp × ℕ => ext₁ z₁.1.mem) (PMF.uniformOfFintype (FpSeed c U n_max)) ?_,
+          hunif hb_le x₁, PMF.uniformOfFintype_prod,
+          PMF.uniformOfFintype_map_equiv SeedWhp.equivProd.symm]
+        intro z₁ hz₁
+        rw [ProbComp.support_eval] at hz₁
+        rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp, ← hunif hfp_le z₁.1, PMF.map_comp]
+        exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
+          congrArg SeedWhp.equivProd (hy₂_pair z₁ hz₁ z₂ (ProbComp.support_eval _ ▸ hz₂)).1
       exact fun θ => by rw [hmap_fst, one_mul]
     refine ⟨m₀, ν₀, hex_all, hqb, htime, hsnd, hfst, fun p hp => ?_⟩
     obtain ⟨z₁₂, hz₁₂, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp

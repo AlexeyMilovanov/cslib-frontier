@@ -71,7 +71,7 @@ private def FallbackAndHealPre (w : ℕ)
     d.1.1.1 = mkWhpParams c U V w₀ n_max ∧
     SeedWhpMemRep d.1.1.2 c U w₀ n_max θ s.mem ∧
     CsrMemRep d.1.1.2 c U V w₀ n_max csr s.mem ∧
-    ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
+    ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) ∧
     Dynamic.valid V n_max dict op ∧
     encodeOpWhp op = (d.1.2, d.2)
@@ -96,9 +96,9 @@ private theorem realizes_fallbackAndHealGen :
        have hop1 : (encodeOpWhp op).1 = opTag := congrArg Prod.fst hop_enc
        have hop2 : (encodeOpWhp op).2 = uv := congrArg Prod.snd hop_enc
        have hcsr_step := csrStepOpGenProg_spec henv hseed hrep hcsr op hval_op (s := s)
-       obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr hqv hval_op
+       obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr hqv hval_op
        rw [← hop1, ← hop2]
-       exact ⟨c, U, V, w, n_max, θ, (csrStepOp c U n_max θ.1 csr op).1,
+       exact ⟨c, U, V, w, n_max, θ, (csrStepOp c U n_max θ.bkt csr op).1,
          (Dynamic.step dict op).1, henv, rfl, hcsr_step.seedRep, hcsr_step.csrRep, hcsr1, hqv1⟩)
   )
 
@@ -108,13 +108,13 @@ private theorem fallbackAndHealGenProg_spec {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
     (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.bkt) csr dict)
     (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
     {op : Dynamic.Op U} (hval_op : Dynamic.valid V n_max dict op) :
     let enc := encodeOpWhp op
     let prog := fallbackAndHealGenProg (((mkWhpParams c U V w n_max, base), enc.1), enc.2)
     let s' := (Memory.spec 0).clientState s prog
-    let pureOut := csrStepOp c U n_max θ.1 csr op
+    let pureOut := csrStepOp c U n_max θ.bkt csr op
     WhpMemRep base c U V w n_max θ (trySelfHeal c U n_max θ pureOut.1) s'.mem ∧
     (Memory.spec 0).clientResult s prog = encodeOptRes pureOut.2 ∧
     s'.frontier = s.frontier ∧
@@ -123,7 +123,7 @@ private theorem fallbackAndHealGenProg_spec {c U V w n_max base : ℕ}
   have hnU := henv.2.2.2.2.1
   obtain ⟨hseed1, hrep1, hfr1, hres1, hvp1, hout1⟩ :=
     csrStepOpGenProg_spec henv hseed hrep hcsr op hval_op (s := s)
-  obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.1 hcsr hqv hval_op
+  obtain ⟨hcsr1, _, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr hqv hval_op
   set s1 := (Memory.spec 0).clientState s
     (csrStepOpGenProg (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1),
       (encodeOpWhp op).2))
@@ -133,7 +133,7 @@ private theorem fallbackAndHealGenProg_spec {c U V w n_max base : ℕ}
       (fallbackAndHealGenProg
         (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2))
       ((Memory.spec 0).clientState s1 (trySelfHealGenProg (mkWhpParams c U V w n_max, base)))
-      (encodeOptRes (csrStepOp c U n_max θ.1 csr op).2) := by
+      (encodeOptRes (csrStepOp c U n_max θ.bkt csr op).2) := by
     unfold fallbackAndHealGenProg
     exact StepSpec.bind ⟨rfl, hres1, hvp1⟩ (StepSpec.bind ⟨rfl, rfl, hsh_vp⟩ (StepSpec.pure _ _))
   dsimp only
@@ -355,7 +355,7 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
         (fallbackAndHealGenProg
           (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2))
       have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog s_fh
-          (encodeOptRes (csrStepOp c U n_max θ.1 (fastToCsr n_max fs) op).2) := by
+          (encodeOptRes (csrStepOp c U n_max θ.bkt (fastToCsr n_max fs) op).2) := by
         simp only [prog, whpStepPureGenProg, pure_bind, Prod.mk.eta, hwp1]
         refine (StepSpec.read hbase_lt).bind ?_
         simp only [hm1, Nat.one_ne_zero, ↓reduceIte, hsp_eq]
@@ -381,7 +381,7 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
       (fallbackAndHealGenProg
         (((mkWhpParams c U V w n_max, base), (encodeOpWhp op).1), (encodeOpWhp op).2))
     have hstep : StepSpec w (base + whpSpace c U V w n_max) s prog s_fh
-        (encodeOptRes (csrStepOp c U n_max θ.1 csr op).2) := by
+        (encodeOptRes (csrStepOp c U n_max θ.bkt csr op).2) := by
       simp only [prog, whpStepPureGenProg, pure_bind]
       refine (StepSpec.read hbase_lt).bind ?_
       simp only [hm2, Nat.reduceEqDiff, ↓reduceIte, hsp_eq]

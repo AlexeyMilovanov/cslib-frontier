@@ -135,9 +135,9 @@ theorem stageWorkRemaining_le_max {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     (fs : FastState) : Prop :=
   fs.rebStage = 2 → fs.dirtyIdx < fs.dirtyCount →
     ∃ s_opt : Fin (sMaxWhp c n_max),
-      Set.InjOn (fpHash c U n_max θ.2 s_opt)
+      Set.InjOn (fpHash c U n_max θ.fp s_opt)
         (W_keys.filter (fun u =>
-          feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val =
+          feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val =
             fs.dirtyBuckets fs.dirtyIdx) : Set (Fin U)) ∧
       fs.rebCandSalt ≤ s_opt.val
 
@@ -158,7 +158,7 @@ structure CleanWindowFast (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
     (fs.buf fs.curEp).itemAlloc ≤
       #(BadIns.filter fun u =>
         bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp)
-          (fpReducedKey c U n_max θ.2 u))
+          (fpReducedKey c U n_max θ.fp u))
   work_le : fs.epochClock + stageWorkRemaining c n_max fs + 1 ≤ qEpochWhp n_max
   salt_bound : SaltBoundAt c U n_max θ W_keys fs
 
