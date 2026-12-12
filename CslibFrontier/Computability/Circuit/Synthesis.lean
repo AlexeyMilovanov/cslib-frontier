@@ -30,6 +30,7 @@ ordinary `Synthesis` certificates; they do not search for a cheaper construction
 ## Main results
 
 * `Cslib.Circuits.Synthesis.circuit`: applying a circuit costs its number of gates.
+* `Cslib.Circuits.Synthesis.encodeProgram`: simulate a program by encoding each wire.
 * `Cslib.Circuits.Synthesis.extend`: append a construction fed by the wires built so far.
 * `Cslib.Circuits.Synthesis.Builder.finish`: select outputs within a requested gate budget.
 
@@ -69,6 +70,53 @@ theorem Synthesis.circuit {s : Set ((Fin n → U) → U)} {m p : ℕ} (c : Circu
 namespace Synthesis
 
 variable {s : Set ((Fin n → U) → U)}
+
+/-- If each coordinate of a gate output can be synthesized from its input coordinates
+at cost `cost`, a program of `g` gates costs at most `g * (b * cost)` gates in the target
+interpretation. All wire coordinates remain available, including shared intermediates. -/
+theorem encodeProgram {τ : Signature} {E : Type*} {b cost L g : ℕ}
+    (J : Interpretation τ E) (enc : E → Fin b → U)
+    (gate : ∀ {t : Set ((Fin n → U) → U)} (op : τ.Op)
+      (args : Fin (τ.Arity op) → (Fin n → U) → E),
+      (∀ i j, (fun x => enc (args i x) j) ∈ t) → ∀ j,
+      Synthesis I t {fun x => enc (J op (fun a => args a x)) j} cost)
+    (c : Program τ L g) (φ : Fin L → (Fin n → U) → E)
+    (hφ : ∀ i j, (fun x => enc (φ i x) j) ∈ s) :
+    Synthesis I s
+      (Set.range fun wj : Wire L g × Fin b =>
+        fun x => enc (c.trace J (fun i => φ i x) wj.1) wj.2)
+      (g * (b * cost)) := by
+  induction c with
+  | empty =>
+    rw [Nat.zero_mul]
+    apply of_subset
+    rintro _ ⟨⟨w, j⟩, rfl⟩
+    cases w with
+    | input i => exact hφ i j
+    | gate i => exact i.elim0
+  | @gate g c line ih =>
+    let T : Set ((Fin n → U) → U) :=
+      Set.range fun wj : Wire L g × Fin b =>
+        fun x => enc (c.trace J (fun i => φ i x) wj.1) wj.2
+    have hnew : Synthesis I (s ∪ T)
+        (Set.range fun j => fun x => enc (line.eval J (fun i => φ i x)
+          (c.eval J fun i => φ i x)) j) (b * cost) := by
+      simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul] using
+        Synthesis.family (I := I) (s := s ∪ T)
+          (fun j x => enc (line.eval J (fun i => φ i x)
+            (c.eval J fun i => φ i x)) j) (fun _ => cost)
+          (fun j => gate line.op
+            (fun a x => c.trace J (fun i => φ i x) (line.wires a))
+            (fun a j' => Set.mem_union_right s (⟨(line.wires a, j'), rfl⟩ : _ ∈ T)) j)
+    refine (ih.comp hnew).mono Set.Subset.rfl ?_ (by rw [Nat.succ_mul g])
+    rintro _ ⟨⟨wire, j⟩, rfl⟩
+    induction wire using Wire.lastCases with
+    | last =>
+      exact Set.mem_union_right _ ⟨j, funext fun x => by
+        simp only [Program.trace_gateWire, Program.gateFunction_gate_last]⟩
+    | castSucc wire =>
+      exact Set.mem_union_left _ ⟨(wire, j), funext fun x => by
+        simp only [Program.trace_gate_castSucc]⟩
 
 /-- Append a construction whose inputs are among the targets built so far, keeping those targets
 available. This is the certificate behind `Builder.add`. The new family `u` is explicit, so a

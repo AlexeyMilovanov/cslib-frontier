@@ -11842,6 +11842,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Logics.SecondOrder.Horn.GuardElimination
 public import CslibFrontier.Crypto.Protocols.NovaFolding
 public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
+public import CslibFrontier.Computability.Circuit.Arithmetic.BasisCircuit
 public import CslibFrontier.DataStructure.SearchTree.Basic
 public import CslibFrontier.Crypto.Protocols.PKE.NaorYung.Word
 public import CslibFrontier.GameTheory.Bimatrix.ZeroSum

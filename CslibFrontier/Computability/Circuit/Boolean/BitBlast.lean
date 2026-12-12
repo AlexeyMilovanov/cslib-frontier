@@ -107,37 +107,8 @@ theorem bitBlast_program (enc : F → BitString w)
       (Set.range fun wj : Wire N g × Fin w =>
         bitsOf enc (fun x => p.trace fullInterpretation (fun i => φ i x) wj.1) wj.2)
       (g * bitBlastCost w) := by
-  induction p with
-  | empty =>
-    rw [zero_mul]
-    refine of_subset ?_
-    rintro _ ⟨⟨wire, j⟩, rfl⟩
-    cases wire with
-    | input i => exact hφ i j
-    | gate j' => exact j'.elim0
-  | @gate g p line ih =>
-    let T : Set (BooleanFunction n) := Set.range fun wj : Wire N g × Fin w =>
-      bitsOf enc (fun x => p.trace fullInterpretation (fun i => φ i x) wj.1) wj.2
-    have hnew : Synthesis interpretation (s ∪ T)
-        (Set.range fun j => bitsOf enc (fun x => line.eval fullInterpretation (fun i => φ i x)
-          (p.eval fullInterpretation fun i => φ i x)) j) (bitBlastCost w) := by
-      have := family (I := interpretation) (s := s ∪ T)
-        (fun j => bitsOf enc (fun x => line.eval fullInterpretation (fun i => φ i x)
-          (p.eval fullInterpretation fun i => φ i x)) j)
-        (fun _ => 2 ^ (2 * w) * (4 * w + 2) + 1)
-        (fun j => bitBlast_gateBit enc decode hdecode line.op
-          (fun a x => p.trace fullInterpretation (fun i => φ i x) (line.wires a))
-          (fun a j' => Set.mem_union_right s (⟨(line.wires a, j'), rfl⟩ : _ ∈ T)) j)
-      simpa [bitBlastCost, Finset.sum_const, Finset.card_univ, Fintype.card_fin] using this
-    refine (ih.comp hnew).mono Set.Subset.rfl ?_ (by rw [Nat.succ_mul])
-    rintro _ ⟨⟨wire, j⟩, rfl⟩
-    induction wire using Wire.lastCases with
-    | last =>
-      exact Set.mem_union_right _ ⟨j, funext fun x => by
-        simp only [bitsOf, Program.trace_gateWire, Program.gateFunction_gate_last]⟩
-    | castSucc wire =>
-      exact Set.mem_union_left _ ⟨(wire, j), funext fun x => by
-        simp only [bitsOf, Program.trace_gate_castSucc]⟩
+  exact encodeProgram (I := interpretation) fullInterpretation enc
+    (cost := 2 ^ (2 * w) * (4 * w + 2) + 1) (bitBlast_gateBit enc decode hdecode) p φ hφ
 
 /-- **Bit-blasting a circuit.** If the bits of the functions `φ i` feeding the inputs of a circuit
 over the full binary basis of `F` are available, then the bits of all its outputs can be made
