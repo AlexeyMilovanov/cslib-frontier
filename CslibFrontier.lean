@@ -4239,6 +4239,7 @@ public import CslibFrontier.Probability.Fooling.DecisionTree.Separation
 public import CslibFrontier.Foundations.Combinatorics.HypergraphMultiCut
 public import CslibFrontier.Computability.Circuit.Tropical.Recession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EndpointIncidence
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedReplay
 public import CslibFrontier.Foundations.Data.BitString.Positions
 public import CslibFrontier.Computability.Complexity.Classes.P.Closure
 public import CslibFrontier.Logics.FirstOrder.Operator.Basic
