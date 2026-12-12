@@ -57,12 +57,12 @@ theorem length_parse_mul_log_le (x : List α) :
       x.length + 2 * (parse x).length :=
   DistinctParsing.mul_log_le_of_forall_mul_le fun hk m => mul_length_parse_le hk x m
 
-/-- The number `c` of LZ78 phrases of an input of length `n` over an alphabet of size `k ≥ 2`
+/-- The number `c` of LZ78 phrases of an input of length `n ≥ 2` over an alphabet of size `k ≥ 2`
 satisfies `c * (log_k n - log_k log_k n - 4) ≤ n` ([CoverThomas2006], §13.5). -/
-theorem length_parse_mul_logb_sub_le (hα : 2 ≤ Fintype.card α) (x : List α) :
+theorem length_parse_mul_logb_sub_le (hα : 2 ≤ Fintype.card α) (x : List α) (hn : 2 ≤ x.length) :
     ((parse x).length : ℝ) * (Real.logb (Fintype.card α) x.length -
       Real.logb (Fintype.card α) (Real.logb (Fintype.card α) x.length) - 4) ≤ x.length :=
-  DistinctParsing.mul_logb_sub_le_of_forall_mul_le hα fun m => mul_length_parse_le hα x m
+  DistinctParsing.mul_logb_sub_le_of_forall_mul_le hα hn fun m => mul_length_parse_le hα x m
 
 /-- **The number of LZ78 phrases** ([CoverThomas2006], §13.5, there for binary inputs; here for
 an alphabet of size `k ≥ 2`): `c(n) ≤ n / ((1 - ε_n) log_k n)`, where `ε_n → 0`

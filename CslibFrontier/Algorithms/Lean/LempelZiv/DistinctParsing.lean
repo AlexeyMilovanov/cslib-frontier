@@ -160,15 +160,11 @@ theorem mul_log_le_of_forall_mul_le {k c n : ℕ}
   · simp
   linarith [hc hk (Nat.log k c), Nat.pow_log_le_self k hpos.ne']
 
-private theorem logb_natCast_nonneg {k : ℝ} (hk : 1 < k) (n : ℕ) : 0 ≤ Real.logb k n := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · exact Real.logb_nonneg hk (by exact_mod_cast hn)
-
-/-- **Cover–Thomas form.** If `m * c ≤ n + 2 * k ^ m` for every `m`, with `k ≥ 2`, then
-`c * (log_k n - log_k log_k n - 4) ≤ n`. The proof takes `m = ⌊log_k n - log_k log_k n⌋ - 2`, so
-that `4 (log_k n) k ^ m ≤ n`, following [CoverThomas2006], §13.5. -/
-theorem mul_logb_sub_le_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k)
+/-- **Cover–Thomas form.** If `m * c ≤ n + 2 * k ^ m` for every `m`, with `k ≥ 2` and `n ≥ 2`,
+then `c * (log_k n - log_k log_k n - 4) ≤ n`. The proof takes
+`m = ⌊log_k n - log_k log_k n⌋ - 2`, so that `4 (log_k n) k ^ m ≤ n`, following
+[CoverThomas2006], §13.5. -/
+theorem mul_logb_sub_le_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k) (hn : 2 ≤ n)
     (hc : ∀ m : ℕ, m * c ≤ n + 2 * k ^ m) :
     (c : ℝ) * (Real.logb k n - Real.logb k (Real.logb k n) - 4) ≤ n := by
   have hk1 : (1 : ℝ) < k := mod_cast hk
@@ -178,19 +174,14 @@ theorem mul_logb_sub_le_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k)
   set t := L - Real.logb k L - 4 with ht
   rcases le_or_gt t 0 with ht0 | ht0
   · nlinarith [c.cast_nonneg (α := ℝ), n.cast_nonneg (α := ℝ)]
-  have hL0 : 0 ≤ L := logb_natCast_nonneg hk1 n
-  have hLpos : 0 < L := by grind [Real.logb_zero, sub_zero, zero_sub]
-  have hn1 : (1 : ℝ) < n := by_contra fun h => by
-    rcases Nat.eq_zero_or_pos n with rfl | h0
-    · simp [L] at hLpos
-    · linarith [Real.logb_nonpos hk1 (mod_cast h0.le) (not_lt.1 h)]
+  have hLpos : 0 < L := Real.logb_pos hk1 (by exact_mod_cast hn)
   have hlogn : Real.log n = L * Real.log k := by rw [hL, Real.logb, div_mul_cancel₀ _ hlogk.ne']
   -- In the remaining case `log_k n ≥ 1`: otherwise `-log_k log_k n < 3`, so `t < 0`.
   have hL1 : 1 ≤ L := by_contra fun hlt => by
     have hlog2 : (1 : ℝ) / 2 ≤ Real.log 2 := by
       linarith [Real.one_sub_inv_le_log_of_pos (x := 2) (by norm_num)]
     have hlogn2 : Real.log 2 ≤ Real.log n :=
-      Real.log_le_log (by norm_num) (mod_cast (show (2 : ℕ) ≤ n from mod_cast hn1))
+      Real.log_le_log (by norm_num) (by exact_mod_cast hn)
     have hneg : -Real.log L ≤ 1 / L - 1 := by
       simpa [Real.log_inv, one_div] using Real.log_le_sub_one_of_pos (inv_pos.2 hLpos)
     have h1L : 1 / L < 3 * Real.log k := (div_lt_iff₀ hLpos).2 (by linarith)
@@ -228,29 +219,18 @@ theorem epsilon_def (k n : ℕ) :
     epsilon k n = min 1 ((Real.logb k (Real.logb k n) + 4) / Real.logb k n) := by
   rfl
 
-/-- `(1 - ε_n) log_k n` is at most `log_k n - log_k log_k n - 4` whenever the latter is relevant:
-precisely, `c * ((1 - ε_n) log_k n) ≤ n` follows from the Cover–Thomas form. -/
-private theorem mul_one_sub_epsilon_le {k c n : ℕ} (hk : 2 ≤ k)
-    (h : (c : ℝ) * (Real.logb k n - Real.logb k (Real.logb k n) - 4) ≤ n) :
-    (c : ℝ) * ((1 - epsilon k n) * Real.logb k n) ≤ n := by
-  rw [epsilon_def]
-  set L := Real.logb k n
-  have hL0 : 0 ≤ L := logb_natCast_nonneg (mod_cast hk) n
-  rcases hL0.lt_or_eq with hLpos | hL
-  · rcases le_total ((Real.logb k L + 4) / L) 1 with hr | hr
-    · rwa [min_eq_right hr, sub_mul, one_mul, div_mul_cancel₀ _ hLpos.ne', sub_add_eq_sub_sub]
-    · simp [min_eq_left hr]
-  · simp [← hL]
-
 /-- **Cover–Thomas distinct-parsing bound, arithmetic form.** If `m * c ≤ n + 2 * k ^ m` for
-every `m` and `ε_n < 1`, then `c ≤ n / ((1 - ε_n) log_k n)`. -/
+every `m`, with `k ≥ 2`, `n ≥ 2`, and `ε_n < 1`, then `c ≤ n / ((1 - ε_n) log_k n)`. -/
 theorem le_div_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k)
     (hc : ∀ m : ℕ, m * c ≤ n + 2 * k ^ m) (hε : epsilon k n < 1) (hn : 2 ≤ n) :
     (c : ℝ) ≤ n / ((1 - epsilon k n) * Real.logb k n) := by
   have hk1 : (1 : ℝ) < k := by exact_mod_cast hk
   have hLpos : 0 < Real.logb k n := Real.logb_pos hk1 (by exact_mod_cast hn)
   rw [le_div_iff₀ (mul_pos (by linarith) hLpos)]
-  exact mul_one_sub_epsilon_le hk (mul_logb_sub_le_of_forall_mul_le hk hc)
+  rw [epsilon_def] at hε ⊢
+  rw [min_eq_right ((min_lt_iff.mp hε).resolve_left (lt_irrefl 1)).le, sub_mul, one_mul,
+    div_mul_cancel₀ _ hLpos.ne', sub_add_eq_sub_sub]
+  exact mul_logb_sub_le_of_forall_mul_le hk hn hc
 
 /-- The slack `ε_n` tends to `0`. -/
 theorem tendsto_epsilon {k : ℕ} (hk : 2 ≤ k) :
@@ -273,14 +253,14 @@ theorem length_mul_log_le_of_nodup [Fintype α] {ws : List (List α)} (hws : ws.
   mul_log_le_of_forall_mul_le fun hk m => mul_length_le_of_nodup hk hws m
 
 /-- **Distinct-parsing bound, Cover–Thomas form** ([CoverThomas2006], §13.5, for any
-alphabet size `k ≥ 2`). A list of `c` pairwise distinct words of total length `n` satisfies
+alphabet size `k ≥ 2`). A list of `c` pairwise distinct words of total length `n ≥ 2` satisfies
 `c * (log_k n - log_k log_k n - 4) ≤ n`. -/
 theorem length_mul_logb_sub_le_of_nodup [Fintype α] (hα : 2 ≤ Fintype.card α)
-    {ws : List (List α)} (hws : ws.Nodup) :
+    {ws : List (List α)} (hws : ws.Nodup) (hn : 2 ≤ ws.flatten.length) :
     (ws.length : ℝ) * (Real.logb (Fintype.card α) ws.flatten.length -
       Real.logb (Fintype.card α) (Real.logb (Fintype.card α) ws.flatten.length) - 4) ≤
       ws.flatten.length :=
-  mul_logb_sub_le_of_forall_mul_le hα fun m => mul_length_le_of_nodup hα hws m
+  mul_logb_sub_le_of_forall_mul_le hα hn fun m => mul_length_le_of_nodup hα hws m
 
 /-- **Distinct-parsing bound** ([CoverThomas2006], §13.5, for any alphabet size `k ≥ 2`).
 A distinct parsing of a word of length `n ≥ 2` into `c` phrases has
