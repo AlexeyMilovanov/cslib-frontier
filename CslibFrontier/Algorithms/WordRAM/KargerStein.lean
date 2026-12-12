@@ -56,8 +56,7 @@ endpoints on `n :: flattenMatrix W`:
    `fastCutHighProbTime n = 2600 * n ^ 2 * (Nat.log 2 n + 15) * (Nat.log 2 n + 2) ^ 2`
    (`O(n ^ 2 log ^ 3 n)`) steps and `fastCutTrials n * (6 * n ^ 2)` `rand` calls with a genuine
    non-trivial cut weight `≥ minCut W`, and misses `minCut W` with probability at most
-   `1 / (2 * n)` whenever `0 < minCut W` (and unconditionally at most `1 / n` in
-   `fastCutHighProbProgram_failure_le_inv_n`, without `2 ≤ n` or `0 < minCut W`).
+   `1 / (2 * n)` for all `2 ≤ n` (including disconnected multigraphs with `minCut W = 0`).
 
 The probability argument is proved once for the oracle client
 `Cslib.Algorithms.Lean.Karger.fastCut`. Native segments observe exactly that client's answer law
@@ -88,11 +87,11 @@ for that bridge; the native recursive and amplification stages consume laws dire
   `O(n ^ 2)` `rand`-call bound, pathwise non-trivial cut realization, `Modifies` frame, and
   `1 / (Nat.log 2 n + 15)` success probability lower bound for `fastCutProgram`
   (`[KargerStein1996]`, Section 4, Figure 6 and Lemmas 4.1–4.3; paraphrase).
-* `Cslib.Algorithms.WordRAM.Karger.fastCutHighProbProgram_spec`,
-  `Cslib.Algorithms.WordRAM.Karger.fastCutHighProbProgram_failure_le_inv_n`: worst-case
+* `Cslib.Algorithms.WordRAM.Karger.fastCutHighProbProgram_spec`: worst-case
   `O(n ^ 2 log ^ 3 n)` step bound, pathwise non-trivial cut realization, `Modifies` frame, and
-  `1 / (2 * n)` (unconditional `1 / n`) failure probability upper bound for `fastCutHighProbProgram`
-  (the minimum-cut-value part of `[KargerStein1996]`, Section 4, Theorem 4.4; paraphrase).
+  `1 / (2 * n)` failure probability upper bound for `fastCutHighProbProgram` (for all `2 ≤ n`,
+  including `minCut W = 0`; the minimum-cut-value part of `[KargerStein1996]`, Section 4,
+  Theorem 4.4; paraphrase).
 
 ## References
 
@@ -2043,8 +2042,8 @@ At word size `w ≥ logWidth 4 n` when `2 ≤ n` and `totalDoubledWeight W < 2 ^
 2. executes at most `fastCutTrials n * (6 * (n * n))` `rand` calls;
 3. on every supported branch, outputs `cutWeight W C ≥ minCut W` for a genuine non-trivial cut `C`
    of `W` while modifying memory only in `[2 + n * n, 2 + 27 * (n * n))`;
-4. when `0 < minCut W` (excluded only for proof convenience), misses `minCut W` with probability at
-   most `1 / (2 * n)`. -/
+4. misses `minCut W` with probability at most `1 / (2 * n)` (with probability `0` when
+   `minCut W = 0`, since every recursive trial outputs `0`). -/
 theorem fastCutHighProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (hn : 2 ≤ n) (hW : IsMultigraph W)
     (hw : logWidth 4 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
@@ -2061,32 +2060,21 @@ theorem fastCutHighProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
         minCut W ≤ cutWeight W C ∧
         Modifies (Finset.Ico (2 + n * n) (2 + 27 * (n * n)))
           (Data.init (r := 24) input).mem y.mem) ∧
-    (0 < minCut W →
-      (evalRand w fastCutHighProbProgram (fastCutHighProbTime n) (.init input)).toOuterMeasure
-          {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-        (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
+    (evalRand w fastCutHighProbProgram (fastCutHighProbTime n) (.init input)).toOuterMeasure
+        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
+      (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, -, hmiss⟩ :=
     program_of_law (fastCutHighProbCode_law hn hW hw htot) (fastCutHighProbTime_bound hn)
       (inputFits_fastCut hn hw htot) fun _ hv =>
         Lean.Karger.exists_cut_of_mem_support_fastCutHighProbLaw hn hW hv
-  exact ⟨hhalt, hcalls, hpost, fun hmin =>
-    hmiss.trans (Lean.Karger.fastCutHighProbLaw_failure_le hn hW hmin)⟩
-
-/-- `fastCutHighProbProgram` misses `minCut W` with probability at most `1 / n`, unconditionally
-without `2 ≤ n` or `0 < minCut W`: for `n < 2` the bound `1 / n` is at least `1`, and for `2 ≤ n`
-with `minCut W = 0` every recursive trial outputs `0`. -/
-theorem fastCutHighProbProgram_failure_le_inv_n {n w : ℕ} {W : Fin n → Fin n → ℕ}
-    (hW : IsMultigraph W)
-    (hw : logWidth 4 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
-    (evalRand w fastCutHighProbProgram (fastCutHighProbTime n)
-        (.init (n :: flattenMatrix W))).toOuterMeasure
-        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-      (1 : ℝ≥0∞) / (n : ℝ≥0∞) :=
-  program_failure_le_inv_n fun hn =>
-    ⟨_, _, _, _, fastCutHighProbCode_law hn hW hw htot, fastCutHighProbTime_bound hn,
-      Lean.Karger.fastCutHighProbLaw_failure_le hn hW,
-      Lean.Karger.eq_zero_of_mem_support_fastCutHighProbLaw hn hW⟩
+  refine ⟨hhalt, hcalls, hpost, ?_⟩
+  rcases eq_zero_or_pos (minCut W) with hzero | hmin
+  · refine (hmiss.trans_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
+      (Set.disjoint_left.mpr fun v hv hne => hne ?_))).trans zero_le
+    rw [Lean.Karger.eq_zero_of_mem_support_fastCutHighProbLaw hn hW hzero hv, hzero]
+    rfl
+  · exact hmiss.trans (Lean.Karger.fastCutHighProbLaw_failure_le hn hW hmin)
 
 end FastCutHighProb
 

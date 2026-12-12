@@ -40,9 +40,9 @@ three complete machine-level endpoints built on the workspace-relocatable subrou
    runs on `n :: flattenMatrix W`, computes `highProbTrials n = (n * (n - 1) / 2) * (⌊log₂ n⌋ + 2)`
    in registers using shifts and multiplication (without `.div` or `.mod`), halts within
    `33 * n ^ 4 * (Nat.log 2 n + 2)` steps with a genuine non-trivial cut weight `≥ minCut W`, and
-   misses `minCut W` with probability at most `1 / (2 * n)` whenever `0 < minCut W` (and
-   unconditionally at most `1 / n` in `highProbProgram_failure_le_inv_n`), via an elementary
-   Bernoulli power bound without `Real.exp`.
+   misses `minCut W` with probability at most `1 / (2 * n)` (for all `2 ≤ n`, including
+   disconnected multigraphs with `minCut W = 0`), via an elementary Bernoulli power bound without
+   `Real.exp`.
 
 No probability is proved on machine states. Each program simulates a client of
 `Cslib.Algorithms.Lean.Karger`: the word it outputs has the law of the answer of
@@ -86,11 +86,10 @@ specification's (`Cslib.Algorithms.Lean.Karger.two_div_le_toOuterMeasure_karger`
   - the concrete trial count `highProbTrials n = (n * (n - 1) / 2) * (Nat.log 2 n + 2)` and the
     `1 / (2 * n)` failure bound in `highProbProgram_spec` are our own parameter choice instantiating
     the `O(n ^ 2 log n)` amplification of `[Karger1993]`, Section 2, Corollary 2.1;
-  - the hypothesis `0 < minCut W` in the `spec` probability clauses (`singleProgram_spec`,
-    `amplifiedProgram_spec`, `highProbProgram_spec`) is retained there for the per-trial survival
-    ratio, whereas `highProbProgram_failure_le_inv_n` holds unconditionally without `2 ≤ n` or
-    `0 < minCut W` (when `minCut W = 0` and `2 ≤ n`, contraction preserves zero minimum cut so
-    every run outputs `0`).
+  - the hypothesis `0 < minCut W` in `singleProgram_spec` and `amplifiedProgram_spec` is retained
+    there for the per-trial survival ratio, whereas `highProbProgram_spec` holds for all `2 ≤ n`
+    without `0 < minCut W` (when `minCut W = 0`, contraction preserves zero minimum cut so every
+    run outputs `0` with miss probability `0 ≤ 1 / (2 * n)`).
 
 ## Main definitions
 
@@ -121,11 +120,10 @@ specification's (`Cslib.Algorithms.Lean.Karger.two_div_le_toOuterMeasure_karger`
 * `Cslib.Algorithms.WordRAM.Karger.amplifiedProgram_spec`: worst-case `O(R * n ^ 2)` step bound,
   `R * (n - 2)` `rand`-call bound, pathwise non-trivial cut realization, `Modifies` frame, and
   `(1 - 2 / (n * (n - 1))) ^ R` failure probability upper bound for `amplifiedProgram`.
-* `Cslib.Algorithms.WordRAM.Karger.highProbProgram_spec`,
-  `Cslib.Algorithms.WordRAM.Karger.highProbProgram_failure_le_inv_n`: worst-case
+* `Cslib.Algorithms.WordRAM.Karger.highProbProgram_spec`: worst-case
   `33 * n ^ 4 * (Nat.log 2 n + 2)` step bound, pathwise non-trivial cut realization, `Modifies`
-  frame, and `1 / (2 * n)` (unconditional `1 / n`) failure probability upper bound for
-  `highProbProgram`.
+  frame, and `1 / (2 * n)` failure probability upper bound for `highProbProgram` (for all `2 ≤ n`,
+  including `minCut W = 0`).
 
 ## References
 
@@ -886,8 +884,8 @@ At word size `w ≥ logWidth 3 n` when `2 ≤ n` and `totalDoubledWeight W < 2 ^
 2. executes at most `highProbTrials n * (n - 2)` `rand` calls;
 3. on every supported branch, outputs `cutWeight W C ≥ minCut W` for a genuine non-trivial cut `C`
    of `W` while modifying memory only in `[2 + n * n, 2 + 2 * (n * n) + n)`;
-4. when `0 < minCut W` (excluded only for proof convenience; `S = 0` contraction still halts
-   fault-free with a valid cut weight), misses `minCut W` with probability at most `1 / (2 * n)`. -/
+4. misses `minCut W` with probability at most `1 / (2 * n)` (with probability `0` when
+   `minCut W = 0`, since every contraction trial outputs `0`). -/
 theorem highProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (hn : 2 ≤ n) (hW : IsMultigraph W)
     (hw : logWidth 3 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
@@ -903,33 +901,25 @@ theorem highProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
         minCut W ≤ cutWeight W C ∧
         Modifies (Finset.Ico (2 + n * n) (2 + 2 * (n * n) + n))
           (Data.init (r := 22) input).mem y.mem) ∧
-    (0 < minCut W →
-      (evalRand w highProbProgram (highProbTime n) (.init input)).toOuterMeasure
-          {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-        (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
+    (evalRand w highProbProgram (highProbTime n) (.init input)).toOuterMeasure
+        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
+      (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, -, hmiss⟩ :=
     program_of_law (highProbCode_law hn hW hw htot) (highProbTime_bound hn)
       (inputFits_single hn hw htot) fun _ hv =>
         Lean.Karger.exists_cut_of_mem_support_answerLaw hn hW
           (Lean.Karger.mem_support_minRuns (Nat.one_le_iff_ne_zero.mp (highProbTrials_pos hn)) hv)
-  exact ⟨hhalt, hcalls, hpost, fun hmin =>
-    (hmiss.trans (Lean.Karger.minRuns_ne_minCut_le hn hW hmin _)).trans (highProb_failure_le hn)⟩
-
-/-- `highProbProgram` misses `minCut W` with probability at most `1 / n`, unconditionally without
-`2 ≤ n` or `0 < minCut W`: for `n < 2` the bound `1 / n` is at least `1`, and for `2 ≤ n` with
-`minCut W = 0` every contraction trial outputs `0`. -/
-theorem highProbProgram_failure_le_inv_n {n w : ℕ} {W : Fin n → Fin n → ℕ}
-    (hW : IsMultigraph W)
-    (hw : logWidth 3 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
-    (evalRand w highProbProgram (highProbTime n) (.init (n :: flattenMatrix W))).toOuterMeasure
-        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-      (1 : ℝ≥0∞) / (n : ℝ≥0∞) :=
-  program_failure_le_inv_n fun hn =>
-    ⟨_, _, _, _, highProbCode_law hn hW hw htot, highProbTime_bound hn,
-      fun hpos => (Lean.Karger.minRuns_ne_minCut_le hn hW hpos _).trans (highProb_failure_le hn),
-      fun hzero _ hv => Lean.Karger.eq_zero_of_mem_support_answerLaw hn hW hzero
-        (Lean.Karger.mem_support_minRuns (Nat.one_le_iff_ne_zero.mp (highProbTrials_pos hn)) hv)⟩
+  refine ⟨hhalt, hcalls, hpost, ?_⟩
+  rcases eq_zero_or_pos (minCut W) with hzero | hmin
+  · refine (hmiss.trans_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
+      (Set.disjoint_left.mpr fun v hv hne => hne ?_))).trans zero_le
+    rw [Lean.Karger.eq_zero_of_mem_support_answerLaw hn hW hzero
+      (Lean.Karger.mem_support_minRuns (Nat.one_le_iff_ne_zero.mp (highProbTrials_pos hn)) hv),
+      hzero]
+    rfl
+  · exact (hmiss.trans (Lean.Karger.minRuns_ne_minCut_le hn hW hmin _)).trans
+      (highProb_failure_le hn)
 
 end HighProb
 

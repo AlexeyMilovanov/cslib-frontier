@@ -26,8 +26,6 @@ of the best cut weight after each trial.
 
 * `Cslib.Algorithms.WordRAM.Karger.program_of_law`: compiled halt, call, cut and probability
   contracts from the existing `ExecRandLaw`.
-* `Cslib.Algorithms.WordRAM.Karger.program_failure_le_inv_n`: unconditional `1 / n` failure
-  probability bound for compiled amplified minimum-cut programs.
 * `Cslib.Algorithms.WordRAM.Karger.minUpdate_exec`: the running-minimum update on any registers,
   with its register frame.
 * `Cslib.Algorithms.WordRAM.Karger.minRunsLoop_law`: an amplification loop whose trials fold
@@ -43,21 +41,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.Karger
 
-open scoped ENNReal
 open Cslib.WeightedCut Cslib.WordRAM
-
-private theorem evalRand_miss_le_of_law {r R T T' w : ℕ} {c : Code .standard r} {out : Fin r}
-    {input : List ℕ} {P : Data r → Prop} {μ : PMF ℕ}
-    (h : ExecRandLaw w c (.init input) P T R (fun y => y.regs out) μ) (hT : T + 1 ≤ T') (m : ℕ∞) :
-    (evalRand w (c.program out) T' (.init input)).toOuterMeasure
-        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ m} ≤
-      μ.toOuterMeasure {v | (v : ℕ∞) ≠ m} := by
-  obtain ⟨-, -, hpost, hlaw⟩ :=
-    h.program out hT (fun | .halted v _ => v | _ => 0) fun _ _ => rfl
-  rw [← hlaw, PMF.toOuterMeasure_map_apply]
-  refine PMF.toOuterMeasure_mono _ fun cfg ⟨hne, hcfg⟩ hv => ?_
-  obtain ⟨y, rfl, -⟩ := hpost cfg (by rwa [support_evalRand] at hcfg)
-  exact hne (y.regs out) y rfl hv
 
 /-- A compiled program whose output word has the law `μ`, supported on the weights of non-trivial
 cuts of `W`, halts on every path with such a weight, and outputs `minCut W` with at least the
@@ -82,7 +66,7 @@ theorem program_of_law {r R T T' n w : ℕ} {c : Code .standard r} {out : Fin r}
       μ.toOuterMeasure {v | (v : ℕ∞) ≠ minCut W} := by
   obtain ⟨hhalt, hcalls, hpost, hlaw⟩ :=
     h.program out hT (fun | .halted v _ => v | _ => 0) fun _ _ => rfl
-  refine ⟨hhalt, hcalls, fun cfg hcfg => ?_, ?_, evalRand_miss_le_of_law h hT (minCut W)⟩
+  refine ⟨hhalt, hcalls, fun cfg hcfg => ?_, ?_, ?_⟩
   · obtain ⟨y, rfl, hmod⟩ := hpost cfg hcfg
     obtain ⟨C, hC, hv⟩ := hμ (y.regs out) <| by
       rw [← hlaw, PMF.mem_support_map_iff]
@@ -93,37 +77,10 @@ theorem program_of_law {r R T T' n w : ℕ} {c : Code .standard r} {out : Fin r}
     refine PMF.toOuterMeasure_mono _ fun cfg ⟨hv, hcfg⟩ => ?_
     obtain ⟨y, rfl, -⟩ := hpost cfg (by rwa [support_evalRand] at hcfg)
     exact ⟨y.regs out, y, rfl, hv⟩
-
-/-- Unconditional `1 / n` failure-probability bound for a compiled minimum-cut program `c.program
-out`: for `n < 2` the right-hand side `1 / n` is at least `1`; for `2 ≤ n`, the program's miss
-probability is bounded by `μ.toOuterMeasure {v | (v : ℕ∞) ≠ minCut W}`, which is `0` when
-`minCut W = 0` and `μ` is supported on `{0}`, and at most `1 / (2 * n) ≤ 1 / n` when
-`0 < minCut W`. -/
-theorem program_failure_le_inv_n {r T' n w : ℕ} {c : Code .standard r} {out : Fin r}
-    {input : List ℕ} {W : Fin n → Fin n → ℕ}
-    (hlaw : 2 ≤ n → ∃ R T P μ,
-      ExecRandLaw w c (.init input) P T R (fun y => y.regs out) μ ∧
-      T + 1 ≤ T' ∧
-      (0 < minCut W →
-        μ.toOuterMeasure {v | (v : ℕ∞) ≠ minCut W} ≤ (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) ∧
-      (minCut W = 0 → ∀ v ∈ μ.support, v = 0)) :
-    (evalRand w (c.program out) T' (.init input)).toOuterMeasure
-        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-      (1 : ℝ≥0∞) / (n : ℝ≥0∞) := by
-  by_cases hn : n < 2
-  · refine (Cslib.Probability.PMF.toOuterMeasure_le_one _ _).trans ?_
-    rw [one_div, ENNReal.one_le_inv]
-    exact_mod_cast (by omega : n ≤ 1)
-  obtain ⟨R, T, P, μ, h, hT, hpos, hzero⟩ := hlaw (by omega)
-  have hmiss := evalRand_miss_le_of_law h hT (minCut W)
-  rcases eq_zero_or_pos (minCut W) with hmin0 | hmin_pos
-  · refine (hmiss.trans_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
-      (Set.disjoint_left.mpr fun v hv hne => hne ?_))).trans zero_le
-    rw [hzero hmin0 v hv, hmin0]
-    rfl
-  · refine (hmiss.trans (hpos hmin_pos)).trans ?_
-    apply ENNReal.div_le_div_left
-    exact_mod_cast (by omega : n ≤ 2 * n)
+  · rw [← hlaw, PMF.toOuterMeasure_map_apply]
+    refine PMF.toOuterMeasure_mono _ fun cfg ⟨hne, hcfg⟩ hv => ?_
+    obtain ⟨y, rfl, -⟩ := hpost cfg (by rwa [support_evalRand] at hcfg)
+    exact hne (y.regs out) y rfl hv
 
 /-- The running-minimum update shared by the amplification loops, on any registers: on the first
 trial (`trial` equal to the zero register) it records `val` in `best`, and afterwards the smaller

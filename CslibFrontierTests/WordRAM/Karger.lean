@@ -45,10 +45,10 @@ Concrete non-vacuity and behavioral tests for `Cslib.Algorithms.WordRAM.Karger`:
    `minCut = 2` achieved strictly by the 2-vertex cut `{0, 1}` rather than any singleton degree
    `11`): exercises relocatable `contractDownTo_spec` at non-trivial workspace offset and row stride
    (`wb = 20, db = 50, str = 5, k = 4, t = 3`), `amplifiedProgram_spec` (`R = 6`), and
-   `highProbProgram_spec` / `highProbProgram_failure_le_inv_n`.
-3. Disconnected and zero-weight multigraphs (`minCut = 0`, `totalDoubledWeight = 0`, and `n = 1`):
+   `highProbProgram_spec`.
+3. Disconnected and zero-weight multigraphs (`minCut = 0`, `totalDoubledWeight = 0`):
    verifies fault-free halting along the deterministic `totS = 0` contraction branch and the
-   unconditional `highProbProgram_failure_le_inv_n` bound without `2 ≤ n` or `0 < minCut W`.
+   `1 / (2 * n)` failure bound of `highProbProgram_spec` on `minCut W = 0` (`n ≥ 2`).
 -/
 
 
@@ -219,18 +219,14 @@ theorem highProbProgram_barbell :
     RandHaltsWithin 16 highProbProgram (.init input) (highProbTime 4) ∧
     (evalRand 16 highProbProgram (highProbTime 4) (.init input)).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 8 ∧
-    (evalRand 16 highProbProgram (highProbTime 4) (.init input)).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 4 := by
+      (1 : ℝ≥0∞) / 8 := by
   intro input
   have hw : logWidth 3 4 ≤ 16 := by decide
   have htot : Fits 16 (totalDoubledWeight barbellW) := by decide
   obtain ⟨hHalts, -, -, hFail⟩ :=
     highProbProgram_spec (by decide : 2 ≤ 4) isMultigraph_barbellW hw htot
-  have hInv := highProbProgram_failure_le_inv_n isMultigraph_barbellW hw htot
-  rw [halted_ne_of_eq (k := 2) minCut_barbellW] at hFail hInv
-  exact ⟨hHalts, by simpa using hFail (by rw [minCut_barbellW]; simp), by simpa using hInv⟩
+  rw [halted_ne_of_eq (k := 2) minCut_barbellW] at hFail
+  exact ⟨hHalts, by simpa using hFail⟩
 
 /-! ## 3. Disconnected and zero-weight multigraphs (`minCut = 0`, deterministic `totS = 0` path) -/
 
@@ -274,21 +270,15 @@ theorem singleProgram_disconnected_and_zero :
   have hcw0 : cutWeight zero3W C = 0 := by simp [cutWeight, zero3W]
   exact ⟨y, hcw0 ▸ hcfg_eq⟩
 
-theorem highProbProgram_disconnected_and_singleton :
+theorem highProbProgram_disconnected :
     (evalRand 16 highProbProgram (highProbTime 3)
         (.init (3 :: flattenMatrix disconnectedW))).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 0 y} ≤
-      (1 : ℝ≥0∞) / 3 ∧
-    (evalRand 16 highProbProgram (highProbTime 1)
-        (.init (1 :: flattenMatrix (fun _ _ : Fin 1 => 0)))).toOuterMeasure
-        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut (fun _ _ : Fin 1 => 0)} ≤
-      (1 : ℝ≥0∞) / 1 := by
-  have hdisc := highProbProgram_failure_le_inv_n (w := 16) isMultigraph_disconnectedW
-    (by decide) (by decide)
-  have h1 := highProbProgram_failure_le_inv_n (w := 16) (W := fun _ _ : Fin 1 => 0)
-    ⟨fun _ _ => rfl, fun _ => rfl⟩ (by decide) (by decide)
+      (1 : ℝ≥0∞) / 6 := by
+  obtain ⟨-, -, -, hdisc⟩ := highProbProgram_spec (w := 16) (by decide : 2 ≤ 3)
+    isMultigraph_disconnectedW (by decide) (by decide)
   rw [halted_ne_of_eq (k := 0) minCut_disconnectedW] at hdisc
-  exact ⟨by simpa using hdisc, by simpa using h1⟩
+  simpa using hdisc
 
 end CslibFrontierTests.WordRAMKargerMinCut
 
@@ -308,11 +298,11 @@ and `Cslib.Algorithms.WordRAM.Karger` (`KargerStein.lean`):
    `fastCutDepth` on `6, 8, 16`).
 2. Weighted 8-vertex imbalanced barbell (`barbell8W`, two `K_4` cliques of edge weight `10` joined
    by two unit-weight bridge edges `(0, 7)` and `(3, 4)`, `minCut = 2` strictly below every
-   singleton degree `≥ 30`): exercises recursive branching (`8 → 6 → 2`) in `fastCutProgram_spec`,
-   `fastCutHighProbProgram_spec`, and `fastCutHighProbProgram_failure_le_inv_n` at `w = 16`.
+   singleton degree `≥ 30`): exercises recursive branching (`8 → 6 → 2`) in `fastCutProgram_spec`
+   and `fastCutHighProbProgram_spec` at `w = 16`.
 3. Disconnected and zero-weight 8-vertex multigraphs (`minCut = 0`): verifies fault-free halting
    across the recursive frame stack along the deterministic `totS = 0` contraction branch and the
-   unconditional `fastCutHighProbProgram_failure_le_inv_n` bound on `disconnected8W`.
+   `1 / (2 * n)` failure bound of `fastCutHighProbProgram_spec` on `disconnected8W`.
 -/
 
 
@@ -569,21 +559,14 @@ theorem fastCutHighProbProgram_barbell8 :
     (evalRand 16 fastCutHighProbProgram (fastCutHighProbTime 8)
         (.init (8 :: flattenMatrix barbell8W))).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 16 ∧
-    (evalRand 16 fastCutHighProbProgram (fastCutHighProbTime 8)
-        (.init (8 :: flattenMatrix barbell8W))).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 8 := by
+      (1 : ℝ≥0∞) / 16 := by
   have hw : logWidth 4 8 ≤ 16 := by decide
   have htot : Fits 16 (totalDoubledWeight barbell8W) := totalDoubledWeight_barbell8W_lt
   have hspec := fastCutHighProbProgram_spec (by decide : 2 ≤ 8) isMultigraph_barbell8W hw htot
-  have hpos : 0 < minCut barbell8W := by rw [minCut_barbell8W]; simp
-  have hFail := hspec.2.2.2 hpos
-  have hInv := fastCutHighProbProgram_failure_le_inv_n isMultigraph_barbell8W hw htot
+  have hFail := hspec.2.2.2
   rw [halted_ne_of_eq (k := 2) minCut_barbell8W, show (2 * 8 : ℕ) = 16 by decide,
     Nat.cast_ofNat] at hFail
-  rw [halted_ne_of_eq (k := 2) minCut_barbell8W, Nat.cast_ofNat] at hInv
-  exact ⟨hspec.1, hFail, hInv⟩
+  exact ⟨hspec.1, hFail⟩
 
 /-! ## 3. Disconnected and zero-weight 8-vertex multigraphs (`minCut = 0`) -/
 
@@ -647,10 +630,11 @@ theorem fastCutHighProbProgram_disconnected8 :
     (evalRand 16 fastCutHighProbProgram (fastCutHighProbTime 8)
         (.init (8 :: flattenMatrix disconnected8W))).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 0 y} ≤
-      (1 : ℝ≥0∞) / 8 := by
-  have h := fastCutHighProbProgram_failure_le_inv_n isMultigraph_disconnected8W
-    (by decide : logWidth 4 8 ≤ 16) fits_totalDoubledWeight_disconnected8W
-  rwa [halted_ne_of_eq (k := 0) minCut_disconnected8W, Nat.cast_ofNat] at h
+      (1 : ℝ≥0∞) / 16 := by
+  have h := (fastCutHighProbProgram_spec (by decide : 2 ≤ 8) isMultigraph_disconnected8W
+    (by decide : logWidth 4 8 ≤ 16) fits_totalDoubledWeight_disconnected8W).2.2.2
+  rwa [halted_ne_of_eq (k := 0) minCut_disconnected8W, show (2 * 8 : ℕ) = 16 by decide,
+    Nat.cast_ofNat] at h
 
 /-- Empty 8-vertex multigraph (`totalDoubledWeight = 0`), exercising the `totS = 0` deterministic
 contraction branch across the recursive `FastCut` frame stack. -/
