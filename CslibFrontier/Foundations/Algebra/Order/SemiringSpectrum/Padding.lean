@@ -353,15 +353,6 @@ private theorem Padding.extension_iff_real (hp : Padding pad) (f : S →+* ℝ) 
           rw [one_mul, he, inv_mul_cancel_left₀ h.ne'])
         rwa [map_one, le_inv_mul_iff₀ h, mul_one] at hl
 
-/-- A monotone real character of a semiring with nonnegative elements, as a character to
-`ℝ≥0`. -/
-private def toNNReal (g : T →+* ℝ) (hg : Monotone g) : T →+* ℝ≥0 where
-  toFun x := ⟨g x, by simpa using hg (hzero x)⟩
-  map_zero' := NNReal.eq g.map_zero
-  map_one' := NNReal.eq g.map_one
-  map_add' x y := NNReal.eq (g.map_add x y)
-  map_mul' x y := NNReal.eq (g.map_mul x y)
-
 include hzero hunit hbound in
 /-- **The price extension test** [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16,
 the ordinary case in exponentiated form].
@@ -389,7 +380,8 @@ theorem Padding.extension_iff (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Mon
     exact ⟨NNReal.toRealHom.comp g, fun a b h => NNReal.coe_le_coe.2 (hg h),
       fun s => congrArg NNReal.toReal (he s), fun i => NNReal.coe_le_coe.2 (hu i)⟩
   · rintro ⟨g, hg, he, hu⟩
-    exact ⟨toNNReal hzero g hg, fun a b h => hg h, fun s => NNReal.eq (he s), hu⟩
+    exact ⟨toNNReal g fun x => by simpa using hg (hzero x), fun a b h => hg h,
+      fun s => NNReal.eq (he s), hu⟩
 
 include hzero hunit hbound in
 /-- Every monotone `f : S →+* ℝ≥0` extends along a padding: some monotone `g : T →+* ℝ≥0` has

@@ -11,8 +11,8 @@ public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.State
 public import Mathlib.Topology.Instances.NNReal.Lemmas
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Catalyst
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Character
+import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.RingTheory.Congruence.Defs
 import Mathlib.Topology.Order.Compact
 
@@ -122,17 +122,6 @@ theorem exists_sq_gap_of_not_extends {S : Type*} (hbound : ∀ a : T, ∃ n : �
     sq_pos_of_ne_zero (sub_ne_zero.mpr fun heq => hne (NNReal.eq heq))⟩
 
 end Points
-
-/-- If `x ^ r ≤ C * y ^ r` for every `r`, then `x ≤ y`. -/
-theorem le_of_forall_pow_le_mul_pow {x y : ℝ≥0} {C : ℕ} (h : ∀ r : ℕ, x ^ r ≤ C * y ^ r) :
-    x ≤ y := by
-  rcases eq_or_ne y 0 with rfl | hy
-  · simpa using h 1
-  by_contra! hxy
-  have hy' : 0 < y := pos_iff_ne_zero.mpr hy
-  obtain ⟨r, hr⟩ := pow_unbounded_of_one_lt (C : ℝ≥0) ((one_lt_div hy').mpr hxy)
-  rw [div_pow, lt_div_iff₀ (pow_pos hy' _)] at hr
-  exact hr.not_ge (h r)
 
 section Comparison
 
@@ -333,7 +322,7 @@ theorem exists_extension {S T : Type*} [CommSemiring S] [CommSemiring T] [Partia
     fun g hm => by
       simpa only [map_add, map_one, add_lt_add_iff_right, RingHom.comp_apply] using
         hg (g.comp i) (hgap g hm)
-  have hxy : f (x + 1) ≤ f (y + 1) := le_of_forall_pow_le_mul_pow (C := C) fun r => by
+  have hxy : f (x + 1) ≤ f (y + 1) := le_of_forall_pow_le_mul_pow (C := (C : ℝ≥0)) fun r => by
     simpa using h ((x + 1) ^ r) (C * (y + 1) ^ r) (by simpa using hC r)
   exact hf.not_ge (by simpa using hxy)
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension
+import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 
 /-!
 # Asymptotic comparison by the spectrum

@@ -43,6 +43,15 @@ namespace Cslib.SemiringSpectrum
 open Set
 open scoped NNReal
 
+/-- A semiring homomorphism to `ℝ` with nonnegative values, as a homomorphism to `ℝ≥0`. -/
+@[expose] def toNNReal {R : Type*} [NonAssocSemiring R] (g : R →+* ℝ) (hg : ∀ x, 0 ≤ g x) :
+    R →+* ℝ≥0 where
+  toFun x := ⟨g x, hg x⟩
+  map_zero' := NNReal.eq g.map_zero
+  map_one' := NNReal.eq g.map_one
+  map_add' x y := NNReal.eq (g.map_add x y)
+  map_mul' x y := NNReal.eq (g.map_mul x y)
+
 variable {S : Type*} [CommSemiring S] [PartialOrder S] [PosMulMono S]
 
 /-- Normalized multiplication by `z` maps states to states when `f z > 0`. -/
@@ -57,15 +66,6 @@ private theorem IsState.normalize {T : S} {k : ℕ} {f : S → ℝ} (hf : IsStat
   detect s := by
     rw [mul_left_comm, ← mul_div_assoc]
     exact div_le_div_of_nonneg_right (hf.detect (z * s)) hz.le
-
-/-- A semiring homomorphism to `ℝ` that is monotone takes nonnegative values on a semiring whose
-elements are nonnegative. -/
-private def toNNReal (g : S →+* ℝ) (hg : Monotone g) (hzero : ∀ x : S, 0 ≤ x) : S →+* ℝ≥0 where
-  toFun x := ⟨g x, by simpa using hg (hzero x)⟩
-  map_zero' := NNReal.eq g.map_zero
-  map_one' := NNReal.eq g.map_one
-  map_add' x y := NNReal.eq (g.map_add x y)
-  map_mul' x y := NNReal.eq (g.map_mul x y)
 
 /-- **Characters from states.** In a partially ordered commutative semiring in which
 multiplication by an element is monotone, every element is nonnegative and below a natural
@@ -84,7 +84,8 @@ theorem exists_nnreal_character_of_nonempty_stateSet (T : S) (k : ℕ) (hzero : 
     (fun z hz => ⟨1, one_pos, fun f hf => hone hf hz⟩)
     fun z hz f hf => hf.normalize hzero (one_pos.trans_le (hone hf hz))
   let g : S →+* ℝ := ⟨⟨⟨f, hf.map_one⟩, hmul⟩, hf.map_zero, hf.map_add⟩
-  refine ⟨toNNReal g hf.monotone hzero, fun x y h => hf.monotone h, ?_⟩
+  have hg (x : S) : 0 ≤ g x := hf.map_zero ▸ hf.monotone (hzero x)
+  refine ⟨toNNReal g hg, fun x y h => hf.monotone h, ?_⟩
   change (k : ℝ) ≤ f T
   simpa [hf.map_one] using hf.detect 1
 
