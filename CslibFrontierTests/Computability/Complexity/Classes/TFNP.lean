@@ -181,8 +181,12 @@ private theorem label_vecBoth : dim0Inst.label vecBoth = 1 := by
 
 -- Concrete valid solution (`vecNeg ≼ vecBoth`, labels `-1` and `1`).
 example : OctahedralTucker dim0Inst [false, false, true, false, true, true, true, false] := by
-  rw [OctahedralTucker_iff]
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  refine
+    { length_eq := rfl
+      fst_ne_zero := ?_
+      snd_ne_zero := ?_
+      fst_le_snd := ?_
+      label_add_eq_zero := ?_ }
   · intro h
     have h1 := congrFun h 1
     change decodeSignVec 2 [false, false, true, false] 1 = none at h1
@@ -214,15 +218,14 @@ example :
       ¬ OctahedralTucker dim0Inst [true, true, false, false, false, false, true, false] ∧
       ¬ OctahedralTucker dim0Inst [] := by
   refine ⟨?_, ?_, ?_⟩
-  · rw [OctahedralTucker_iff]
-    rintro ⟨_, _, _, _, hsum⟩
+  · intro h
+    have hsum := h.label_add_eq_zero
     change dim0Inst.label (decodeSignVec 2 [true, true, false, false]) +
       dim0Inst.label (decodeSignVec 2 [true, true, true, false]) = 0 at hsum
     rw [decode_vecPos, decode_vecBoth, label_vecPos, label_vecBoth] at hsum
     exact absurd hsum (by decide)
-  · rw [OctahedralTucker_iff]
-    rintro ⟨_, _, _, hsub, _⟩
-    have h0 := hsub 0 (by
+  · intro h
+    have h0 := h.fst_le_snd 0 (by
       change decodeSignVec 2 [true, true, false, false] 0 ≠ none
       rw [decode_vecPos]
       decide)
@@ -230,8 +233,7 @@ example :
       decodeSignVec 2 [false, false, true, false] 0 at h0
     rw [decode_vecPos, decode_vecNeg] at h0
     cases h0
-  · rw [OctahedralTucker_iff]
-    rintro ⟨hlen, _⟩
-    exact absurd hlen (by decide)
+  · intro h
+    exact absurd h.length_eq (by decide)
 
 end CslibFrontierTests.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker
