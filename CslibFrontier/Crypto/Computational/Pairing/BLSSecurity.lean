@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -80,53 +75,72 @@ open scoped ENNReal NNReal
 
 namespace DecodablePairingGroupFamily
 
-/-! ### Internal word-level structures for Coron's banked reduction -/
+/-! ### Shared word-level structures for Coron's banked reduction -/
 
-/-- A single banked `(c, ρ)` sample encoded cleanly as a pair of a coin bit and a scalar word. -/
-private structure BLSBankSample where
+/-- A single banked `(c, ρ)` sample encoded as a coin bit and scalar natural number. -/
+structure BLSBankSample where
+  /-- Coron biased coin (`true` embeds the challenge `v₀`, `false` embeds `ρ • g₀`). -/
   coin : Bool
+  /-- Sampled exponent reduced modulo the group order. -/
   exponent : ℕ
   deriving DecidableEq
 
-private enc_structure encBLSBankSample : BLSBankSample where
+/-- Canonical framed encoding of `BLSBankSample`. -/
+enc_structure encBLSBankSample : BLSBankSample where
   coin : encBool,
   exponent : encNat
 
-/-- Cached random-oracle table entry pairing a message/query word with its banked sample. -/
-private structure BLSBankEntry where
+/-- Cached random-oracle table entry pairing a query word with its banked Coron sample. -/
+structure BLSBankEntry where
+  /-- Queried message word. -/
   query : List Bool
+  /-- Banked Coron coin bit for `query`. -/
   coin : Bool
+  /-- Banked Coron exponent for `query`. -/
   exponent : ℕ
   deriving DecidableEq
 
-private enc_structure encBLSBankEntry : BLSBankEntry where
+/-- Canonical framed encoding of `BLSBankEntry`. -/
+enc_structure encBLSBankEntry : BLSBankEntry where
   query : encBits,
   coin : encBool,
   exponent : encNat
 
 /-- State threaded through word-level Coron execution: query cache, signing-abort flag, and the
 unconsumed tail of the presampled coin-and-exponent bank. -/
-private structure BLSBankState where
+structure BLSBankState where
+  /-- Memoized query table. -/
   table : List BLSBankEntry
+  /-- Whether a signing query encountered a `coin = true` entry. -/
   aborted : Bool
+  /-- Remaining presampled `(coin, exponent)` bank. -/
   remaining : List BLSBankSample
 
-private enc_structure encBLSBankState : BLSBankState where
+/-- Canonical framed encoding of `BLSBankState`. -/
+enc_structure encBLSBankState : BLSBankState where
   table : (encList encBLSBankEntry),
   aborted : encBool,
   remaining : (encList encBLSBankSample)
 
 /-- Complete input passed into `runState` during word-level Coron simulation. -/
-private structure BLSBankCaller (P : PairingGroupFamily) where
+structure BLSBankCaller (P : PairingGroupFamily) where
+  /-- Security parameter, encoded in unary. -/
   secParam : ℕ
+  /-- Pairing group description. -/
   groupParameters : P.G₀.Desc
+  /-- Encoded `u₀ = α • g₀ ∈ G₀`. -/
   leftZeroWord : List Bool
+  /-- Encoded `u₁ = α • g₁ ∈ G₁`. -/
   leftOneWord : List Bool
+  /-- Encoded `v₀ = β • g₀ ∈ G₀`. -/
   rightZeroWord : List Bool
+  /-- Forger's presampled coin tape. -/
   forgerCoins : List Bool
+  /-- Presampled Coron bank of `(coin, exponent)` pairs. -/
   bank : List BLSBankSample
 
-private enc_structure encBLSBankCaller (P : PairingGroupFamily) : BLSBankCaller P where
+/-- Canonical framed encoding of `BLSBankCaller`. -/
+enc_structure encBLSBankCaller (P : PairingGroupFamily) : BLSBankCaller P where
   secParam : encUnary,
   groupParameters : (P.G₀.encDesc),
   leftZeroWord : encBits,
@@ -142,7 +156,9 @@ private def coronSampleWord (P : PairingGroupFamily) (d : P.G₀.Desc) (v₀Word
   let masked := P.G₀.smul (d, s.exponent, P.G₀.encode d (P.G₀.generator d))
   if s.coin then P.G₀.add (d, v₀Word, masked) else masked
 
-private def blsBankLookupEntry (table : List BLSBankEntry) (q : List Bool) : Option BLSBankEntry :=
+/-- Look up the first cached `BLSBankEntry` for query word `q`. -/
+@[expose] def blsBankLookupEntry (table : List BLSBankEntry) (q : List Bool) :
+    Option BLSBankEntry :=
   table.find? (fun e => q == e.query)
 
 private def blsBankReplyWord (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -152,7 +168,8 @@ private def blsBankReplyWord (P : PairingGroupFamily) (d : P.G₀.Desc)
   else if sample.coin then P.G₀.encode d 0
   else P.G₀.smul (d, sample.exponent, leftZeroWord)
 
-private def blsBankWordStep (P : PairingGroupFamily) (caller : BLSBankCaller P)
+/-- One word-level step of Coron's banked signing/hash oracle. -/
+def blsBankWordStep (P : PairingGroupFamily) (caller : BLSBankCaller P)
     (request : Bool × List Bool) (st : BLSBankState) : List Bool × BLSBankState :=
   let found := blsBankLookupEntry st.table request.2
   let sample : BLSBankSample :=
@@ -163,10 +180,6 @@ private def blsBankWordStep (P : PairingGroupFamily) (caller : BLSBankCaller P)
   let reply := blsBankReplyWord P caller.groupParameters caller.leftZeroWord caller.rightZeroWord
     request.1 sample
   (reply, ⟨table', aborted', st.remaining.tail⟩)
-
-private def blsBankWordHandler (P : PairingGroupFamily) (caller : BLSBankCaller P) :
-    (q : Bool × List Bool) → StateT BLSBankState Id (RawWordSpec q) :=
-  fun q st => blsBankWordStep P caller q st
 
 private def blsBankWordFinish (P : DecodablePairingGroupFamily)
     (caller : BLSBankCaller P.toPairingGroupFamily)
@@ -184,6 +197,17 @@ private def blsBankWordFinish (P : DecodablePairingGroupFamily)
     else P.G₀.encode d 0
 
 /-! ### Explicit strict-PPT banked co-CDH reduction -/
+
+/-- Run a guarded saved-coin native machine `machine` against `blsBankWordStep`, returning the raw
+output word and final banked state. -/
+@[expose] noncomputable def blsBankReplayRaw (P : PairingGroupFamily) {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+    (caller : BLSBankCaller P) : ProbComp (List Bool × BLSBankState) :=
+  let replayProg : FunctionOracleComp Bool (List Bool) :=
+    savedRawWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+      c e keyC keyD (caller.secParam, caller.leftOneWord, caller.forgerCoins)
+  (replayProg.runState (fun req st => pure (blsBankWordStep P caller req st))).run
+    ⟨[], false, caller.bank⟩
 
 private noncomputable def blsBankReplay (P : PairingGroupFamily) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -248,18 +272,24 @@ private theorem computableInPolyTime_blsBankWordFinish (P : DecodablePairingGrou
       encBits := by
   realize_ppt [blsBankWordFinish, blsBankLookupEntry]
 
-private theorem length_encList_tail_le {α : Type} (enc : α ↪ List Bool) (l : List α) :
-    (encList enc l.tail).length ≤ (encList enc l).length := by
-  cases l with
-  | nil => exact le_rfl
-  | cons _ _ => simp [encList_cons]
+/-- The encoded length of `remaining.headD ⟨false, 0⟩` is bounded by the encoded list length plus
+the default sample length. -/
+theorem length_encBLSBankSample_headD_le (remaining : List BLSBankSample) :
+    (encBLSBankSample (remaining.headD ⟨false, 0⟩)).length ≤
+      (encList encBLSBankSample remaining).length + (encBLSBankSample ⟨false, 0⟩).length := by
+  cases remaining with
+  | nil => exact Nat.le_add_left _ _
+  | cons _ _ =>
+    exact (length_le_encList_of_mem encBLSBankSample List.mem_cons_self).trans
+      (Nat.le_add_right _ _)
 
-private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
+/-- Running a guarded saved-coin native machine against `blsBankWordStep` is uniform strict PPT. -/
+theorem isPPTOn_blsBankReplayRaw (P : PairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn (encBLSBankCaller P) (encProd (encProd encBits encBits) encBLSBankState)
-      (blsBankReplay P machine c e keyC keyD) := by
-  unfold blsBankReplay
+    IsPPTOn (encBLSBankCaller P) (encProd encBits encBLSBankState)
+      (blsBankReplayRaw P machine c e keyC keyD) := by
+  unfold blsBankReplayRaw
   obtain ⟨cR, dR, hlenR⟩ := (computableInPolyTime_blsBankReplyWord P).polyBounded_length.exists_le
   let bankMax (caller : BLSBankCaller P) : ℕ :=
     (encList encBLSBankSample caller.bank).length + (encBLSBankSample ⟨false, 0⟩).length
@@ -270,79 +300,65 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
     max (cR * (argLen caller + 1) ^ dR) (8 * req.length + 4 * bankMax caller + 64)
   let invariant (caller : BLSBankCaller P) (st : BLSBankState) : Prop :=
     (∀ entry ∈ st.table, (encBLSBankSample ⟨entry.coin, entry.exponent⟩).length ≤ bankMax caller) ∧
-      ∀ s ∈ st.remaining, (encBLSBankSample s).length ≤ bankMax caller
-  refine IsOraclePPTOn.isPPTOn_runState (isOraclePPTOn_savedWordReplay machine c e keyC keyD)
-    (prepare := fun caller : BLSBankCaller P =>
-      (caller.secParam, caller.leftOneWord, caller.forgerCoins))
+      (encList encBLSBankSample st.remaining).length ≤
+        (encList encBLSBankSample caller.bank).length
+  refine IsOraclePPTOn.isPPTOn_runState (isOraclePPTOn_savedRawWordReplay machine c e keyC keyD)
+    (prepare := fun c : BLSBankCaller P => (c.secParam, c.leftOneWord, c.forgerCoins))
     (by realize_ppt [encReplayInput]) (computableInPolyTime_blsBankWordStep P).isPPTOn
-    (by realize_ppt) invariant
-    (fun caller => ⟨fun _ h => (by cases h), fun s hs =>
-      (length_le_encList_of_mem encBLSBankSample hs).trans (Nat.le_add_right _ _)⟩)
+    (by realize_ppt) invariant (fun _ => ⟨fun _ h => (by cases h), le_rfl⟩)
     (resources := resources) (by realize_ppt [resources, argLen, bankMax]) ?_
   intro caller request state hinv result hres
   obtain rfl : result = blsBankWordStep P caller request state := by
     simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hres
   dsimp only [blsBankWordStep]
   set found := blsBankLookupEntry state.table request.2
-  set sample : BLSBankSample :=
-    (found.map fun e => ⟨e.coin, e.exponent⟩).getD (state.remaining.headD ⟨false, 0⟩)
+  set sample := (found.map fun e => BLSBankSample.mk e.coin e.exponent).getD
+    (state.remaining.headD ⟨false, 0⟩)
+  have hbool (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   have hsampleLen : (encBLSBankSample sample).length ≤ bankMax caller := by
     cases hf : found with
-    | some entry =>
-      simpa only [sample, hf, Option.map_some, Option.getD_some] using
-        hinv.1 entry (List.mem_of_find?_eq_some hf)
+    | some entry => simpa [sample, hf] using hinv.1 entry (List.mem_of_find?_eq_some hf)
     | none =>
-      simp only [sample, hf, Option.map_none, Option.getD_none]
-      cases hrem : state.remaining with
-      | nil => exact Nat.le_add_left _ _
-      | cons hd tl => exact hinv.2 hd (hrem ▸ List.mem_cons_self)
-  have hinv' :
-      invariant caller
-        ⟨if found.isSome then state.table
-          else ⟨request.2, sample.coin, sample.exponent⟩ :: state.table,
-          state.aborted || (!request.1 && sample.coin), state.remaining.tail⟩ := by
-    refine ⟨fun entry hentry => ?_, fun s hs => hinv.2 s (List.mem_of_mem_tail hs)⟩
-    cases hf : found with
-    | some _ => exact hinv.1 entry (by simpa [hf] using hentry)
-    | none =>
-      simp only [hf, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.mem_cons] at hentry
-      exact hentry.elim (fun h => h ▸ hsampleLen) (hinv.1 entry)
-  have hreplyLen :
-      (blsBankReplyWord P caller.groupParameters caller.leftZeroWord caller.rightZeroWord
-        request.1 sample).length ≤ resources caller request.2 := by
+      simpa only [sample, hf, Option.map_none, Option.getD_none] using
+        (length_encBLSBankSample_headD_le state.remaining).trans (Nat.add_le_add_right hinv.2 _)
+  have hreply : (blsBankReplyWord P caller.groupParameters caller.leftZeroWord
+      caller.rightZeroWord request.1 sample).length ≤ resources caller request.2 := by
+    have _ := hbool request.1
     refine (hlenR (caller.groupParameters, caller.leftZeroWord, caller.rightZeroWord,
       request.1, sample)).trans ((Nat.mul_le_mul_left cR (Nat.pow_le_pow_left ?_ dR)).trans
       (le_max_left _ _))
-    have hbool : (encBool request.1).length = 1 := by cases request.1 <;> rfl
-    dsimp only [argLen]
-    enc_len
-  have hstateLen :
-      (encBLSBankState
-        ⟨if found.isSome then state.table
-          else ⟨request.2, sample.coin, sample.exponent⟩ :: state.table,
-          state.aborted || (!request.1 && sample.coin), state.remaining.tail⟩).length ≤
-        (encBLSBankState state).length + resources caller request.2 := by
-    have htail := length_encList_tail_le encBLSBankSample state.remaining
-    have habEq : (encBool (state.aborted || (!request.1 && sample.coin))).length =
-        (encBool state.aborted).length := by
-      cases state.aborted <;> cases request.1 <;> cases sample.coin <;> rfl
-    cases hf : found with
-    | some _ =>
-      simp only [Option.isSome_some, ↓reduceIte]
-      refine (?_ : _ ≤ (encBLSBankState state).length).trans (Nat.le_add_right _ _)
-      enc_len [encBLSBankState_apply]
-    | none =>
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-      have hEntry :
-          (encBLSBankEntry ⟨request.2, sample.coin, sample.exponent⟩).length ≤
-            2 * request.2.length + bankMax caller + 8 := by
-        enc_len [encBLSBankSample_apply, encBLSBankEntry_apply, encBLSBankEntryFields]
-          at hsampleLen ⊢
-      refine (?_ : _ ≤ (encBLSBankState state).length +
+    enc_len [argLen]
+  have htail := length_encList_sublist encBLSBankSample state.remaining.tail_sublist
+  have _ : (encBool (state.aborted || (!request.1 && sample.coin))).length =
+      (encBool state.aborted).length := (hbool _).trans (hbool _).symm
+  cases hf : found with
+  | some entry =>
+    simp only [Option.isSome_some, ↓reduceIte]
+    exact ⟨⟨hinv.1, htail.trans hinv.2⟩, hreply,
+      (by enc_len [encBLSBankState_apply] : _ ≤ (encBLSBankState state).length).trans
+        (Nat.le_add_right _ _)⟩
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    have _ : (encBLSBankEntry ⟨request.2, sample.coin, sample.exponent⟩).length ≤
+        2 * request.2.length + bankMax caller + 8 := by
+      enc_len [encBLSBankSample_apply, encBLSBankEntry_apply, encBLSBankEntryFields] at hsampleLen ⊢
+    exact ⟨⟨fun entry he => (List.mem_cons.mp he).elim (fun h => h ▸ hsampleLen) (hinv.1 entry),
+        htail.trans hinv.2⟩, hreply,
+      (by enc_len [encBLSBankState_apply] : _ ≤ (encBLSBankState state).length +
           (8 * request.2.length + 4 * bankMax caller + 64)).trans
-        (Nat.add_le_add_left (le_max_right _ _) _)
-      enc_len [encBLSBankState_apply]
-  exact ⟨hinv', hreplyLen, hstateLen⟩
+        (Nat.add_le_add_left (le_max_right _ _) _)⟩
+
+private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
+    IsPPTOn (encBLSBankCaller P) (encProd (encProd encBits encBits) encBLSBankState)
+      (blsBankReplay P machine c e keyC keyD) := by
+  have hraw := (isPPTOn_blsBankReplayRaw P machine c e keyC keyD).map
+    (f := fun r : List Bool × BLSBankState => ((Decoder.bits.pair Decoder.bits).decode r.1, r.2))
+    (by realize_ppt)
+  refine hraw.congr fun caller => ?_
+  simp only [blsBankReplay, blsBankReplayRaw, savedWordReplay, ProbOracleComp.runState,
+    OracleComp.interpret_map, StateT.run_map, ProbComp.eval_map]
 
 attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_groupParameters_polyTime
@@ -384,6 +400,80 @@ theorem isPPT_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
 
 /-! ### Bridging native word forgers to typed BLS and banked co-CDH -/
 
+/-- Route a word-signing/typed-hash forger program to a typed-signing/typed-hash program by
+encoding typed signing replies into `G₀` words. -/
+@[expose] def blsEncodeSignRoute (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    (q : List Bool ⊕ List Bool) →
+      OracleComp (ForgerSpec (List Bool) (List Bool) (P.G₀.Carrier d) (P.G₀.Carrier d))
+        (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d) q) :=
+  OracleComp.sumHandler
+    (fun msg => P.G₀.encode d <$> OracleComp.query (Sum.inl msg))
+    (fun q => OracleComp.query (Sum.inr q))
+
+/-- `blsEncodeSignRoute` preserves both signing-query and hash-query cost bounds. -/
+theorem callBounded_blsEncodeSignRoute {α : Type} (P : PairingGroupFamily) (d : P.G₀.Desc)
+    {prog : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) α}
+    {Qs Qro : ℕ}
+    (hs : prog.IsCostBounded signingCost Qs) (hh : prog.IsCostBounded hashCost Qro) :
+    (OracleComp.interpret (blsEncodeSignRoute P d) prog).IsCostBounded signingCost Qs ∧
+      (OracleComp.interpret (blsEncodeSignRoute P d) prog).IsCostBounded hashCost Qro := by
+  have hroute (cost : List Bool ⊕ List Bool → ℕ) (q : List Bool ⊕ List Bool) :
+      OracleComp.IsCostBounded cost (blsEncodeSignRoute P d q) (cost q) := by
+    cases q
+    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
+    · exact .query _
+  exact ⟨.interpret (hroute _) hs, .interpret (hroute _) hh⟩
+
+/-- Running a word-signing/typed-hash program against `blsNativeROMScheme` under `encScalar d α`
+equals routing signing replies via `blsEncodeSignRoute` and running against `blsTypedROMScheme`. -/
+theorem interpret_handler_blsNative_eq_typed {α : Type} (P : DecodablePairingGroupFamily)
+    (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (αs : ZMod (P.G₀.order d))
+    (prog : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) α)
+    (state : List (List Bool × P.G₀.Carrier d) × List (List Bool)) :
+    (OracleComp.interpret
+        (handler (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d αs)) prog).run state =
+      (OracleComp.interpret (handler (P.toPairingGroupFamily.blsTypedROMScheme d) αs)
+        (OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d) prog)).run state := by
+  have hsk : (Turing.MultiTapeTM.ofBits (P.G₁.toFamily.encScalar d αs) : ZMod (P.G₀.order d)) =
+      αs :=
+    (congrArg Nat.cast (Turing.MultiTapeTM.Decoder.nat.decode_enc αs.val)).trans
+      (ZMod.natCast_zmod_val αs)
+  induction prog using OracleComp.induction generalizing state with
+  | pure a => rfl
+  | query_bind q cont ih =>
+    rw [PFunctor.FreeM.bind_eq_bind]
+    cases q with
+    | inl m =>
+      simp only [interp_norm, blsEncodeSignRoute, OracleComp.sumHandler, handler,
+        blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme, PMF.bind_const, pmf_norm]
+      dsimp only [StateT.run]
+      simp only [pmf_norm]
+      refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
+      simpa only [StateT.run, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme,
+        blsEncodeSignRoute, hsk, P.G₀.smul_encode] using
+          ih (P.G₀.encode d (αs • r.1)) (r.2, m :: state.2)
+    | inr x =>
+      simp only [interp_norm, blsEncodeSignRoute, OracleComp.sumHandler, handler, pmf_norm]
+      dsimp only [StateT.run]
+      simp only [pmf_norm]
+      exact PMF.bind_congr_on_support _ _ _ fun r _ => by
+        simpa only [StateT.run, blsEncodeSignRoute] using ih r.1 (r.2, state.2)
+
+/-- Any group-description schedule with polynomially bounded encoding lengths induces a uniform
+polynomial upper bound on encoded `G₁` public-key lengths. -/
+theorem exists_keyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
+    ∃ keyC keyD : ℕ, ∀ n (u : P.G₁.Carrier (description n)),
+      (P.G₁.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD := by
+  obtain ⟨c₁, k₁, hlen₁⟩ := P.G₁.toFamily.exists_length_encode_le
+  obtain ⟨c₂, k₂, hlen₂⟩ := polynomiallyBounded_iff_le.mp hdescription
+  obtain ⟨keyC, keyD, hkeyBound⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n => c₁ * (c₂ * (n + 1) ^ k₂ + 1) ^ k₁ by fun_prop)
+  exact ⟨keyC, keyD, fun n u =>
+    (hlen₁ (description n) u).trans
+      ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ (hlen₂ n)) k₁)).trans
+        (hkeyBound n))⟩
+
 private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
     Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool) (P.G₀.Carrier d) where
@@ -391,72 +481,16 @@ private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
   coins := A.coins
   forge u s :=
     Prod.map id (fun sigWord => (P.decode₀ d sigWord).getD 0) <$>
-      OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun msg => P.G₀.encode d <$>
-            OracleComp.query (spec := ForgerSpec (List Bool) (List Bool)
-              (P.G₀.Carrier d) (P.G₀.Carrier d)) (Sum.inl msg))
-          (fun q => OracleComp.query (spec := ForgerSpec (List Bool) (List Bool)
-              (P.G₀.Carrier d) (P.G₀.Carrier d)) (Sum.inr q)))
+      OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
         (A.forge (P.G₁.encode d u) s)
 
 private theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)} {Qs Qro : ℕ}
-    (hA : A.CallBounded Qs Qro) : (blsDecodedForger P d A).CallBounded Qs Qro := by
-  intro u s
-  let route : (q : List Bool ⊕ List Bool) →
-      OracleComp (ForgerSpec (List Bool) (List Bool) (P.G₀.Carrier d) (P.G₀.Carrier d))
-        (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d) q) :=
-    OracleComp.sumHandler
-      (fun msg => P.G₀.encode d <$> OracleComp.query (Sum.inl msg))
-      (fun q => OracleComp.query (Sum.inr q))
-  have hroute (cost : List Bool ⊕ List Bool → ℕ) (q : List Bool ⊕ List Bool) :
-      OracleComp.IsCostBounded cost (route q) (cost q) := by
-    cases q
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
-    · exact .query _
-  exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (.interpret (hroute _) (hA _ s).1),
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (.interpret (hroute _) (hA _ s).2)⟩
-
-private theorem interpret_handler_blsNative_eq_decoded (P : DecodablePairingGroupFamily)
-    (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
-    (α : ZMod (P.G₀.order d))
-    (prog : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d))
-      (List Bool × List Bool))
-    (state : List (List Bool × P.G₀.Carrier d) × List (List Bool)) :
-    (OracleComp.interpret
-        (handler (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α)) prog).run state =
-      ((OracleComp.interpret (handler (P.toPairingGroupFamily.blsTypedROMScheme d) α)
-        (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun msg => P.G₀.encode d <$>
-              OracleComp.query (spec := ForgerSpec (List Bool) (List Bool)
-                (P.G₀.Carrier d) (P.G₀.Carrier d)) (Sum.inl msg))
-            (fun q => OracleComp.query (spec := ForgerSpec (List Bool) (List Bool)
-                (P.G₀.Carrier d) (P.G₀.Carrier d)) (Sum.inr q)))
-          prog)).run state) := by
-  have hsk : (Turing.MultiTapeTM.ofBits (P.G₁.toFamily.encScalar d α) : ZMod (P.G₀.order d)) =
-      α :=
-    (congrArg Nat.cast (Turing.MultiTapeTM.Decoder.nat.decode_enc α.val)).trans
-      (ZMod.natCast_zmod_val α)
-  induction prog using OracleComp.induction generalizing state with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    cases q with
-    | inl m =>
-      simp only [interp_norm, handler, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme,
-        PMF.bind_const, pmf_norm]
-      dsimp only [StateT.run]
-      simp only [pmf_norm]
-      refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-      simpa only [StateT.run, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme, hsk,
-        P.G₀.smul_encode] using ih (P.G₀.encode d (α • r.1)) (r.2, m :: state.2)
-    | inr x =>
-      simp only [interp_norm, handler, pmf_norm]
-      dsimp only [StateT.run]
-      simp only [pmf_norm]
-      exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r.1 (r.2, state.2)
+    (hA : A.CallBounded Qs Qro) : (blsDecodedForger P d A).CallBounded Qs Qro := fun u s => by
+  have ⟨hs, hh⟩ := callBounded_blsEncodeSignRoute P.toPairingGroupFamily d
+    (hA (P.G₁.encode d u) s).1 (hA (P.G₁.encode d u) s).2
+  exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr hs,
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr hh⟩
 
 private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
@@ -489,7 +523,7 @@ private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
       PMF.bind_apply_mono_on_support _ _ fun s _ => ?_
     have hhand : handler idealScheme = handler (P.blsNativeROMScheme n d) := rfl
     dsimp only
-    rw [hhand, interpret_handler_blsNative_eq_decoded]
+    rw [hhand, interpret_handler_blsNative_eq_typed]
     simp only [OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map, PMF.bind_map]
     refine PMF.bind_apply_mono_on_support _ _ fun forged _ => ?_
     dsimp only [idealScheme, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme]
@@ -522,10 +556,11 @@ private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
         push_cast
         exact add_le_add (mod_cast hideal_le) le_rfl
 
-private theorem blsBankLookupEntry_map_eq (q : ℕ) (key : List Bool)
+/-- Word-level banked table lookup matches typed table lookup modulo `q`. -/
+theorem blsBankLookupEntry_map_eq (q : ℕ) (key : List Bool)
     (tabW : List BLSBankEntry) (tabT : List (List Bool × ((Bool × ZMod q) × ℕ)))
     (htab : tabW.map (fun e => (e.query, (e.coin, (e.exponent : ZMod q)))) =
-      tabT.map (fun e => (e.1, e.2.1))) :
+      tabT.map (Prod.map id Prod.fst)) :
     ((blsBankLookupEntry tabW key).map fun e => (e.coin, (e.exponent : ZMod q))) =
       (tabT.lookup key).map Prod.fst := by
   induction tabW generalizing tabT with
@@ -537,22 +572,25 @@ private theorem blsBankLookupEntry_map_eq (q : ℕ) (key : List Bool)
     cases tabT with
     | nil => cases htab
     | cons hdT tlT =>
-      simp only [List.map_cons, List.cons.injEq] at htab
+      rcases hdT with ⟨qT, vT, iT⟩
+      simp only [List.map_cons, Prod.map, id_eq, List.cons.injEq] at htab
       obtain ⟨hhd, htl⟩ := htab
       obtain ⟨hqhd, hvalhd⟩ := Prod.mk.inj hhd
       dsimp only [blsBankLookupEntry]
       rw [List.find?_cons, List.lookup_cons_eq_ite]
       by_cases heq : key = hdW.query
       · simp [heq, hqhd, hvalhd]
-      · have hne' : key ≠ hdT.1 := fun h => heq (h.trans hqhd.symm)
+      · have hne' : key ≠ qT := fun h => heq (h.trans hqhd.symm)
         simpa [blsBankLookupEntry, beq_false_of_ne heq, hne', beq_iff_eq] using ihW tlT htl
 
-private theorem blsBankSelectSample_eq (q : ℕ) (key : List Bool)
+/-- Selecting the next Coron sample from a word-level banked state matches the typed banked state
+modulo `q`. -/
+theorem blsBankSelectSample_eq (q : ℕ) (key : List Bool)
     (samples : List BLSBankSample) (stW : BLSBankState)
     (tabT : List (List Bool × ((Bool × ZMod q) × ℕ))) (count : ℕ)
     (hrem : stW.remaining = samples.drop count)
     (htab : stW.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod q)))) =
-      tabT.map (fun e => (e.1, e.2.1))) :
+      tabT.map (Prod.map id Prod.fst)) :
     let sW : BLSBankSample :=
       ((blsBankLookupEntry stW.table key).map fun e => ⟨e.coin, e.exponent⟩).getD
         (stW.remaining.headD ⟨false, 0⟩)
@@ -569,39 +607,39 @@ private theorem blsBankSelectSample_eq (q : ℕ) (key : List Bool)
   cases hfW : blsBankLookupEntry stW.table key <;> cases hfT : tabT.lookup key <;>
     simp_all
 
-private theorem blsWordBankStep_eq_blsBankedReductionStep
+/-- Exact deterministic simulation between `blsBankWordStep` and
+`PairingGroupFamily.blsBankedReductionStep` for any raw function-oracle program `prog`. -/
+theorem blsWordBankStep_eq_blsBankedReductionStep {α : Type}
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d)
     (forgerCoins : List Bool) (n : ℕ)
     (samples : List BLSBankSample)
-    (prog : OracleComp RawWordSpec (List Bool × List Bool))
+    (prog : OracleComp RawWordSpec α)
     (tabW : List BLSBankEntry) (tabT : List (List Bool × ((Bool × ZMod (P.G₀.order d)) × ℕ)))
     (aborted : Bool) (count : ℕ)
     (htab : tabW.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
-      tabT.map (fun e => (e.1, e.2.1))) :
+      tabT.map (Prod.map id Prod.fst)) :
     let caller : BLSBankCaller P.toPairingGroupFamily :=
       ⟨n, d, P.G₀.encode d u₀, P.G₁.encode d u₁, P.G₀.encode d v₀, forgerCoins, samples⟩
     let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
     let samplesT : List (Bool × ZMod (P.G₀.order d)) :=
       samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
-    let wRun := (OracleComp.interpret (blsBankWordHandler P.toPairingGroupFamily caller)
-      prog).run ⟨tabW, aborted, samples.drop count⟩
-    let tRun := (OracleComp.interpret
-      (P.toPairingGroupFamily.blsBankedReductionStep d u₀ v₀ samplesT)
+    ∃ wVal wState tTab tAborted tCount,
+      (OracleComp.interpret (m := StateT BLSBankState Id)
+        (blsBankWordStep P.toPairingGroupFamily caller) prog).run
+        ⟨tabW, aborted, samples.drop count⟩ = (wVal, wState) ∧
       (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun msg => P.G₀.encode d <$> OracleComp.query (Sum.inl msg))
-          (fun q => OracleComp.query (Sum.inr q)))
-        (OracleComp.interpret (fun request => wordQuery digestEnc request.1 request.2)
-          prog))).run (tabT, aborted, count)
-    wRun.1 = tRun.1 ∧
-      wRun.2.aborted = tRun.2.2.1 ∧
-      wRun.2.remaining = samples.drop tRun.2.2.2 ∧
-      wRun.2.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
-        tRun.2.1.map (fun e => (e.1, e.2.1)) := by
+        (P.toPairingGroupFamily.blsBankedReductionStep d u₀ v₀ samplesT)
+        (OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
+          (OracleComp.interpret (fun request => wordQuery digestEnc request.1 request.2)
+            prog))).run (tabT, aborted, count) = (wVal, (tTab, tAborted, tCount)) ∧
+      wState.aborted = tAborted ∧
+      wState.remaining = samples.drop tCount ∧
+      wState.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
+        tTab.map (Prod.map id Prod.fst) := by
   induction prog using OracleComp.induction generalizing tabW tabT aborted count with
   | pure a =>
-    exact ⟨rfl, rfl, rfl, htab⟩
+    exact ⟨a, ⟨tabW, aborted, samples.drop count⟩, tabT, aborted, count, rfl, rfl, rfl, rfl, htab⟩
   | query_bind q cont ih =>
     rcases q with ⟨op, word⟩
     let stW : BLSBankState := ⟨tabW, aborted, samples.drop count⟩
@@ -623,8 +661,8 @@ private theorem blsWordBankStep_eq_blsBankedReductionStep
     have htab_cons :
         ((⟨word, sW.coin, sW.exponent⟩ :: tabW).map
           fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
-          ((word, (sT, count)) :: tabT).map fun e => (e.1, e.2.1) := by
-      simp only [List.map_cons, htab, hs]
+          ((word, (sT, count)) :: tabT).map (Prod.map id Prod.fst) := by
+      simp only [List.map_cons, Prod.map, id_eq, htab, hs]
     have hstepW :
         blsBankWordStep P.toPairingGroupFamily
           ⟨n, d, P.G₀.encode d u₀, P.G₁.encode d u₁, P.G₀.encode d v₀, forgerCoins, samples⟩
@@ -644,9 +682,8 @@ private theorem blsWordBankStep_eq_blsBankedReductionStep
         rw [hc]
         cases sT.1 <;> simp only [Bool.false_eq_true, ↓reduceIte, P.G₀.smul_encode, hre]
       simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_map,
-        wordQuery, StateT.run_bind, StateT.run_map]
-      dsimp only [blsBankWordHandler, StateT.run, Functor.map, Id.run,
-        PairingGroupFamily.blsBankedReductionStep]
+        wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, StateT.run_bind, StateT.run_map]
+      dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
       rw [hstepW, hrep, hisSome, hid, hid]
       cases hfl : tabT.lookup word with
       | some entry =>
@@ -670,9 +707,8 @@ private theorem blsWordBankStep_eq_blsBankedReductionStep
         cases sT.1 <;>
           simp only [Bool.false_eq_true, ↓reduceIte, P.G₀.smul_encode, P.G₀.add_encode, hre]
       simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_map,
-        wordQuery, StateT.run_bind, StateT.run_map]
-      dsimp only [blsBankWordHandler, StateT.run, Functor.map, Id.run,
-        PairingGroupFamily.blsBankedReductionStep]
+        wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, StateT.run_bind, StateT.run_map]
+      dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
       rw [hstepW, hrep, hisSome, hid, hid]
       cases hfl : tabT.lookup word with
       | some entry =>
@@ -691,21 +727,19 @@ private theorem blsWordBankFinish_eq
     (forgerCoins : List Bool) (n : ℕ)
     (samples : List BLSBankSample)
     (msig : List Bool × List Bool) (stW : BLSBankState)
-    (stT : List (List Bool × ((Bool × ZMod (P.G₀.order d)) × ℕ)) × Bool × ℕ)
-    (hab : stW.aborted = stT.2.1)
-    (hrem : stW.remaining = samples.drop stT.2.2)
+    (tabT : List (List Bool × ((Bool × ZMod (P.G₀.order d)) × ℕ))) (abortedT : Bool) (countT : ℕ)
+    (hab : stW.aborted = abortedT)
+    (hrem : stW.remaining = samples.drop countT)
     (htab : stW.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
-      stT.1.map (fun e => (e.1, e.2.1))) :
+      tabT.map (Prod.map id Prod.fst)) :
     let caller : BLSBankCaller P.toPairingGroupFamily :=
       ⟨n, d, P.G₀.encode d u₀, P.G₁.encode d u₁, P.G₀.encode d v₀, forgerCoins, samples⟩
     let samplesT : List (Bool × ZMod (P.G₀.order d)) :=
       samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
     (P.decode₀ d (blsBankWordFinish P caller msig stW)).getD 0 =
       P.toPairingGroupFamily.blsBankedReductionFinish d u₀ samplesT
-        (msig.1, (P.decode₀ d msig.2).getD 0) stT := by
+        (msig.1, (P.decode₀ d msig.2).getD 0) (tabT, abortedT, countT) := by
   intro caller samplesT
-  rcases stT with ⟨tabT, abortedT, countT⟩
-  dsimp only at hab hrem htab
   cases abortedT with
   | true =>
     simp [blsBankWordFinish, PairingGroupFamily.blsBankedReductionFinish, caller, hab,
@@ -757,8 +791,8 @@ private theorem coCdhExperiment_blsBanked_det
     let prog :=
       savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
         c e keyC keyD (n, P.G₁.encode d (α • P.G₁.generator d), s)
-    let wRun := (OracleComp.interpret (blsBankWordHandler P.toPairingGroupFamily caller)
-      prog).run ⟨[], false, samplesW⟩
+    let wRun := (OracleComp.interpret (m := StateT BLSBankState Id)
+      (blsBankWordStep P.toPairingGroupFamily caller) prog).run ⟨[], false, samplesW⟩
     let tRun := (OracleComp.interpret
       (P.toPairingGroupFamily.blsBankedReductionStep d (α • P.G₀.generator d)
         (β • P.G₀.generator d) samplesT)
@@ -774,25 +808,17 @@ private theorem coCdhExperiment_blsBanked_det
   have hstep := P.blsWordBankStep_eq_blsBankedReductionStep d (α • P.G₀.generator d)
     (α • P.G₁.generator d) (β • P.G₀.generator d) s n samplesW prog [] [] false 0 rfl
   simp only [List.drop_zero, hsamplesT] at hstep
-  obtain ⟨h1, h2, h3, h4⟩ := hstep
-  have ht : tRun = (Prod.map id (fun sigWord => (P.decode₀ d sigWord).getD 0) wRun.1,
-      (OracleComp.interpret
-        (P.toPairingGroupFamily.blsBankedReductionStep d (α • P.G₀.generator d)
-          (β • P.G₀.generator d) samplesT)
-        (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun msg => P.G₀.encode d <$> OracleComp.query (Sum.inl msg))
-            (fun q => OracleComp.query (Sum.inr q)))
-          (OracleComp.interpret (fun request => wordQuery digestEnc request.1 request.2)
-            prog))).run ([], false, 0) |>.2) := by
+  obtain ⟨wVal, wState, tTab, tAborted, tCount, hw, htRaw, h2, h3, h4⟩ := hstep
+  have ht : tRun = (Prod.map id (fun sigWord => (P.decode₀ d sigWord).getD 0) wVal,
+      (tTab, tAborted, tCount)) := by
     dsimp only [tRun, A, blsDecodedForger, savedCoinForger]
     rw [savedWordReplay_eq_interpret, OracleComp.interpret_map, StateT.run_map]
     dsimp only [Functor.map, Id.run]
-    exact Prod.ext
-      (congrArg (Prod.map id fun sigWord => (P.decode₀ d sigWord).getD 0) h1.symm) rfl
-  rw [ht]
+    exact congrArg (Prod.map (Prod.map id fun sigWord => (P.decode₀ d sigWord).getD 0) id) htRaw
+  have hw' : wRun = (wVal, wState) := hw
+  rw [hw', ht]
   have hfin := P.blsWordBankFinish_eq d (α • P.G₀.generator d) (α • P.G₁.generator d)
-    (β • P.G₀.generator d) s n samplesW wRun.1 wRun.2 _ h2 h3 h4
+    (β • P.G₀.generator d) s n samplesW wVal wState tTab tAborted tCount h2 h3 h4
   simpa only [hsamplesT, Prod.map, id_eq] using hfin
 
 private noncomputable def blsBankedOutcome (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -936,10 +962,8 @@ theorem CoCDH.eufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
       (fun n => ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩)
       (fun n => P.blsNativeROMScheme n (description n)) := by
   refine ROMSignature.EUFCMA.of_negligible fun program hprogram => ?_
-  obtain ⟨c₁, k₁, hlen₁⟩ := P.G₁.toFamily.exists_length_encode_le
-  obtain ⟨c₂, k₂, hlen₂⟩ := polynomiallyBounded_iff_le.mp hdescription
-  obtain ⟨keyC, keyD, hkeyBound⟩ := polynomiallyBounded_iff_le.mp
-    (show PolynomiallyBounded fun n => c₁ * (c₂ * (n + 1) ^ k₂ + 1) ^ k₁ by fun_prop)
+  obtain ⟨keyC, keyD, hkeyBound⟩ :=
+    exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescription
   have hgen : ∀ n keys,
       keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
         keys.1.length ≤ keyC * (n + 1) ^ keyD := by
@@ -947,9 +971,7 @@ theorem CoCDH.eufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
     rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
     dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
     obtain ⟨α, _, rfl⟩ := hkeys
-    exact (hlen₁ (description n) (α • P.G₁.generator (description n))).trans
-      ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ (hlen₂ n)) k₁)).trans
-        (hkeyBound n))
+    exact hkeyBound n (α • P.G₁.generator (description n))
   obtain ⟨k, Control, hfinite, machine, c, e, -, hgame⟩ :=
     exists_eufCmaGame_savedCoinForger
       (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n))

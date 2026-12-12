@@ -9,14 +9,13 @@ module
 
 import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
 import CslibFrontier.Crypto.Computational.BonehFranklinIBE
-import CslibFrontier.Crypto.Computational.Pairing.BDN
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
-import CslibFrontier.Crypto.Computational.Pairing.BGLS
 import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
+import CslibFrontier.Crypto.Computational.Pairing.BGLS.Security
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontierTests.Crypto.Pairing
@@ -1092,6 +1091,209 @@ example :
 end CslibFrontierTests.Crypto.BGLSDistinct
 
 end BGLSDistinctSection
+
+/-! ## BGLSWordSecurity -/
+
+section BGLSWordSecuritySection
+
+namespace CslibFrontierTests.Crypto.BGLSWordSecurity
+
+open Cslib Cslib.Crypto Cslib.Crypto.BGLS Cslib.Crypto.Protocols Cslib.OracleComp Cslib.Probability
+open _root_.Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped ENNReal NNReal
+
+/-- Concrete adaptive word-level KOSK adversary querying the signing oracle and returning a
+candidate `WordKoskForgery` across the `module` boundary. -/
+private def sampleKoskWordForger (_ : ℕ) (pk : List Bool) :
+    FunctionOracleComp Bool WordKoskForgery := do
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
+  return ⟨[pk], [[false]], [none], sig⟩
+
+/-- Concrete adaptive word-level distinct-message adversary querying the signing oracle and
+returning a candidate `WordForgery` across the `module` boundary. -/
+private def sampleDistinctWordForger (_ : ℕ) (pk : List Bool) :
+    FunctionOracleComp Bool WordForgery := do
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
+  return ⟨[pk], [[false]], sig⟩
+
+private theorem isOraclePPT_sampleKoskWordForger :
+    IsOraclePPT encWordKoskForgery sampleKoskWordForger := by
+  unfold IsOraclePPT sampleKoskWordForger
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  · realize_ppt
+
+private theorem isOraclePPT_sampleDistinctWordForger :
+    IsOraclePPT encWordForgery sampleDistinctWordForger := by
+  unfold IsOraclePPT sampleDistinctWordForger
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  · realize_ppt
+
+/-- Both concrete adaptive word adversaries satisfy `IsOraclePPT` across the `module` boundary,
+and `wordKoskToSingleForger` preserves `IsOraclePPT` on `sampleKoskWordForger`. -/
+example :
+    IsOraclePPT encWordKoskForgery sampleKoskWordForger ∧
+      IsOraclePPT encWordForgery sampleDistinctWordForger ∧
+      IsOraclePPT (encProd encBits encBits)
+        (wordKoskToSingleForger primeDecodablePairing (fun _ => d7) (fun _ => 4)
+          sampleKoskWordForger) :=
+  ⟨isOraclePPT_sampleKoskWordForger, isOraclePPT_sampleDistinctWordForger,
+    isOraclePPT_wordKoskToSingleForger primeDecodablePairing
+      (ComputableInPolyTime.const d7) (ComputableInPolyTime.const 4)
+      isOraclePPT_sampleKoskWordForger⟩
+
+/-- External `module`-boundary instantiation of both asymptotic BGLS steps
+`CoCDH.wordKoskEufCma_bgls` and `CoCDH.wordDistinctEufCma_bgls` over an arbitrary
+`BiDecodablePairingGroupFamily` and computable homomorphism `ψ : G₁ →ₗ[ZMod q] G₀`, applied to
+the non-constant adaptive input-reading `IsOraclePPT` forgers. -/
+example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    [∀ n, Fintype (P.G₀.Carrier (description n))]
+    (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
+    (hψ : ∀ d, ψ d (P.G₁.generator d) = P.G₀.generator d)
+    (ψEncoded : P.G₀.Desc × List Bool → List Bool)
+    (hψEncoded : ∀ d (u : P.G₁.Carrier d),
+      ψEncoded (d, P.G₁.encode d u) = P.G₀.encode d (ψ d u))
+    (hψPoly : ComputableInPolyTime ψEncoded (encProd P.G₀.encDesc encBits) encBits)
+    (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
+    (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
+    Negligible (fun n => Game.succProbability (wordKoskGame
+        P.toDecodablePairingGroupFamily n (description n) (sampleKoskWordForger n))) ∧
+      Negligible (fun n => Game.succProbability (wordDistinctGame
+        P n (description n) (sampleDistinctWordForger n))) := by
+  have hKosk := CoCDH.wordKoskEufCma_bgls P.toDecodablePairingGroupFamily hCoCDH hdesc
+  have hDist := CoCDH.wordDistinctEufCma_bgls P ψ hψ ψEncoded hψEncoded hψPoly hCoCDH hdescription
+  exact ⟨Game.Indistinguishable.negligible_succProbability hKosk
+      sampleKoskWordForger isOraclePPT_sampleKoskWordForger,
+    Game.Indistinguishable.negligible_succProbability hDist
+      sampleDistinctWordForger isOraclePPT_sampleDistinctWordForger⟩
+
+/-- External `module`-boundary check for `decWordKoskForgery` and `decWordForgery`: round-trip on
+valid forgeries and total fallback on the malformed empty word `[]`. -/
+example :
+    let fK : WordKoskForgery :=
+      ⟨[[true], [false]], [[true], [false, true]], [none, some 3], [true]⟩
+    let fD : WordForgery := ⟨[[true], [false]], [[true], [false, true]], [true]⟩
+    decWordKoskForgery.decode (encWordKoskForgery fK) = fK ∧
+      decWordKoskForgery.decode [] = ⟨[], [], [], []⟩ ∧
+      decWordForgery.decode (encWordForgery fD) = fD ∧
+      decWordForgery.decode [] = ⟨[], [], []⟩ := by
+  refine ⟨decWordKoskForgery.decode_enc _, ?_, decWordForgery.decode_enc _, ?_⟩
+  · simp [decWordKoskForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
+  · simp [decWordForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
+
+/-- `wordAggregateVerify` accepts an honest encoded 2-signer aggregate signature and rejects
+mismatched key/hash lengths across the `module` boundary. -/
+example (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (α β : ZMod (P.G₀.order d)) (h₁ h₂ : P.G₀.Carrier d) :
+    wordAggregateVerify P d
+        [P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (β • P.G₁.generator d)]
+        [h₁, h₂] (P.G₀.encode d (α • h₁ + β • h₂)) = true ∧
+      wordAggregateVerify P d [P.G₁.encode d (α • P.G₁.generator d)] [h₁, h₂]
+        (P.G₀.encode d (α • h₁)) = false := by
+  refine ⟨?_, by simp [wordAggregateVerify]⟩
+  have he : P.isElem₀ (d, P.G₀.encode d (α • h₁ + β • h₂)) = true :=
+    P.toDecodableG₀.isElem_encode d _
+  simp only [wordAggregateVerify, he, P.pairEncoded_encode, P.GT.add_encode, List.length_cons,
+    List.length_nil, List.zipWith_cons_cons, List.zipWith_nil_right, List.foldl_cons,
+    List.foldl_nil, zero_add, decide_true, Bool.true_and, map_add, map_smul, LinearMap.add_apply,
+    LinearMap.smul_apply, beq_self_eq_true]
+
+/-- `wordKoskCertified` and `wordKoskAdmissible` check challenge-key freshness and co-signer
+secret-key certification across the `module` boundary. -/
+example (P : PairingGroupFamily) (d : P.G₀.Desc) (pk : List Bool) (sk : ℕ) :
+    let pk' := P.G₁.smul (d, sk, P.G₁.encode d (P.G₁.generator d))
+    wordKoskCertified P d pk (pk, none) = true ∧
+      wordKoskCertified P d pk (pk', some sk) = true ∧
+      wordKoskAdmissible P d pk [pk, pk'] [[false], [true]] [none, some sk] [[true]] = true ∧
+      wordKoskAdmissible P d pk [pk, pk'] [[true], [false]] [none, some sk]
+        [[true], [false]] = false := by
+  intro pk'
+  by_cases heq : pk' = pk <;> simp [wordKoskCertified, wordKoskAdmissible, heq, pk']
+
+/-- Both native word games unfold across the `module` boundary and reject empty outputs with
+probability `0`; `wordDistinctGame` also rejects duplicate messages and non-canonical `G₁` keys
+(`Nat.bits 8` modulo `7`) with probability `0`. -/
+example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
+    wordKoskGame P.toDecodablePairingGroupFamily n d (fun _ => pure ⟨[], [], [], []⟩) true = 0 ∧
+      wordDistinctGame P n d (fun _ => pure ⟨[], [], []⟩) true = 0 ∧
+      wordDistinctGame P n d (fun pk => pure ⟨[pk, pk], [[false], [false]], P.G₀.encode d 0⟩)
+        true = 0 ∧
+      wordDistinctGame biDecodablePrimePairing n d7
+        (fun pk => pure ⟨[pk, Nat.bits 8], [[false], [true]],
+          biDecodablePrimePairing.G₀.encode d7 0⟩) true = 0 := by
+  have hbad : biDecodablePrimePairing.isElem₁ (d7, Nat.bits 8) = false := by
+    decide
+  simp [wordKoskGame, wordDistinctGame, ROMSignature.routeWordProgram, hashAll, wordKoskAdmissible,
+    AggregateSignature.asigFresh, ProbOracleComp.runWith_pure, interp_norm, pmf_norm, hbad]
+
+/-- Positive-acceptance non-vacuity check: outputting `sig = encode 0` on `pk` and fresh message
+`[]` wins both `wordKoskGame` and `wordDistinctGame` with probability at least `(order d)⁻¹ > 0`
+whenever `H([]) = 0`. -/
+example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
+    (P.G₀.order d : ℝ≥0)⁻¹ ≤
+        Game.succProbability (wordKoskGame P.toDecodablePairingGroupFamily n d
+          (fun pk => pure ⟨[pk], [[]], [none], P.G₀.encode d 0⟩)) ∧
+      (P.G₀.order d : ℝ≥0)⁻¹ ≤
+        Game.succProbability (wordDistinctGame P n d
+          (fun pk => pure ⟨[pk], [[]], P.G₀.encode d 0⟩)) := by
+  have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
+    rw [← Nat.card_eq_fintype_card]
+    exact P.G₀.card_carrier d
+  have hne : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
+  have hver0 (u : P.G₁.Carrier d) :
+      wordAggregateVerify P.toDecodablePairingGroupFamily d [P.G₁.encode d u] [0]
+        (P.G₀.encode d 0) = true := by
+    have he : P.isElem₀ (d, P.G₀.encode d 0) = true :=
+      P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
+    simp [wordAggregateVerify, he, P.pairEncoded_encode, P.GT.add_encode]
+  have hstep (acc : List Bool → List (P.G₀.Carrier d) → Bool)
+      (hacc : ∀ u : P.G₁.Carrier d, acc (P.G₁.encode d u) [0] = true) :
+      (P.G₀.order d : ℝ≥0)⁻¹ ≤
+        Game.succProbability (do
+          let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
+          let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
+            (hashAll P.toPairingGroupFamily d [[]])).run []
+          return acc pk hs.1) := by
+    have hge : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
+        (do
+          let (pk, _) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
+          let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
+            (hashAll P.toPairingGroupFamily d [[]])).run []
+          return acc pk hs.1) true := by
+      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      refine PMF.le_bind_apply_on_support _ fun k hk => ?_
+      rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hk
+      obtain ⟨α, -, rfl⟩ := hk
+      simp only [hashAll, List.mapM_cons, List.mapM_nil, interp_norm, StateT.run_bind,
+        StateT.run_pure, ROMSignature.oracle, pmf_norm]
+      dsimp only [StateT.run]
+      simp only [Cslib.memoize, List.lookup_nil, pmf_norm, PMF.bind_apply]
+      refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
+      simp only [hacc, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply,
+        PMF.pure_apply, hcard, ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
+    rw [Game.succProbability]
+    exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+  refine ⟨?_, ?_⟩
+  · simpa only [wordKoskGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
+      interp_norm, pmf_norm] using
+      hstep (fun pk hs => wordKoskAdmissible P.toPairingGroupFamily d pk [pk] [[]] [none] [] &&
+        wordAggregateVerify P.toDecodablePairingGroupFamily d [pk] hs (P.G₀.encode d 0))
+        fun u => by simp [wordKoskAdmissible, wordKoskCertified, hver0 u]
+  · simpa only [wordDistinctGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
+      interp_norm, pmf_norm] using
+      hstep (fun pk hs => decide ([[]] : List (List Bool)).Nodup &&
+        AggregateSignature.asigFresh pk [pk] [[]] [] && [pk].all (fun pk' => P.isElem₁ (d, pk')) &&
+        wordAggregateVerify P.toDecodablePairingGroupFamily d [pk] hs (P.G₀.encode d 0))
+        fun u => by
+          have he₁ : P.isElem₁ (d, P.G₁.encode d u) = true := P.G₁Dec.isElem_encode d u
+          simp [AggregateSignature.asigFresh, he₁, hver0 u]
+
+end CslibFrontierTests.Crypto.BGLSWordSecurity
+
+end BGLSWordSecuritySection
 
 /-! ## BBGHIBE -/
 

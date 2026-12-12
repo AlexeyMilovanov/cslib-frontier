@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.SuppCases
 
@@ -34,10 +33,12 @@ arbitrary (asymmetric, Type-3) bilinear map `e : G₀ →ₗ[F] G₁ →ₗ[F] G
    single-signer typed BLS (`PairingGroupFamily.blsTypedROMScheme`) and a `2.72 * (Qs + 1)` co-CDH
    bound over arbitrary asymmetric pairings (no homomorphism `ψ : G₁ → G₀`).
 
-This module does **not** prove an asymptotic word-level aggregate EUF-CMA theorem:
-`koskToSingleForger` is an uncertified fixed-group typed ROM reduction without a word-level
-`IsOraclePPT` certificate, and distinct-message security without KOSK is not included here.
-Word-level efficiency certification and asymptotic security remain open in #5293 and #5739.
+This module is a fixed-group typed ROM step: `koskToSingleForger` is certified at the word level
+by `wordKoskToSingleForger` (`isOraclePPT_wordKoskToSingleForger`) and yields the asymptotic
+generalized KOSK EUF-CMA theorem `CoCDH.wordKoskEufCma_bgls` in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`. Distinct-message security without KOSK
+lives in `CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct` and
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`.
 
 ## Main definitions
 
@@ -462,11 +463,12 @@ call `.inl m` while forwarding hash calls `.inr q` unchanged. -/
       OracleComp.query (spec := ROMSignature.ForgerSpec (List Bool) (List Bool) (P.G₀.Carrier d)
         (P.G₀.Carrier d)) (Sum.inr q)
 
-/-- Uncertified fixed-group typed ROM zero-loss KOSK-to-BLS reduction (exposed to match
+/-- Fixed-group typed ROM zero-loss KOSK-to-BLS reduction (exposed to match
 `PairingGroupFamily.blsBankedReduction`): logs `(m, σ_m)` pairs from the signing oracle, hashes all
 forged messages (when `ms.length ≤ N`), and strips both certified non-challenge entries and logged
-repeated challenge entries. Word-level `IsOraclePPT` certification is tracked in #5293 and
-#5739. -/
+repeated challenge entries. Word-level `IsOraclePPT` certification (`wordKoskToSingleForger`) and
+asymptotic security (`CoCDH.wordKoskEufCma_bgls`) live in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`. -/
 @[expose] def koskToSingleForger (N : ℕ) (A : KoskForger P d) :
     ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
       (P.G₀.Carrier d) where
@@ -619,8 +621,10 @@ private theorem support_handler_logSign [Fintype (P.G₀.Carrier d)] (α : ZMod 
 
 /-- **Intermediate fixed-group typed ROM step (zero-loss generalized KOSK reduction to
 single-signer BLS)** (after [BonehGentryLynnShacham2003]): not an asymptotic word-level security
-theorem (`koskToSingleForger` lacks a word-level `IsOraclePPT` certificate; tracked in #5293 and
-#5739). Works over any asymmetric pairing group family (no homomorphism `ψ`). -/
+theorem (word-level `IsOraclePPT` certification via `wordKoskToSingleForger` and asymptotic
+security `CoCDH.wordKoskEufCma_bgls` live in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`). Works over any asymmetric pairing
+group family (no homomorphism `ψ`). -/
 theorem succProbability_koskGame_le_single [Fintype (P.G₀.Carrier d)]
     (N : ℕ) (A : KoskForger P d) :
     Game.succProbability (koskGame P d N A) ≤
@@ -684,10 +688,12 @@ theorem succProbability_koskGame_le_single [Fintype (P.G₀.Carrier d)]
       omega
 
 /-- **Intermediate fixed-group typed ROM step (generalized KOSK aggregate security from co-CDH)**
-(after [BonehGentryLynnShacham2003]): not an asymptotic word-level security theorem
-(`koskToSingleForger` lacks a word-level `IsOraclePPT` certificate; tracked in #5293 and #5739).
-Allows arbitrary repeated occurrences of `pk*` on already-signed messages alongside a unique fresh
-`(pk*, m*)`, combining `succProbability_koskGame_le_single` with
+(after [BonehGentryLynnShacham2003]): not an asymptotic word-level security theorem (word-level
+`IsOraclePPT` certification via `wordKoskToSingleForger` and asymptotic security
+`CoCDH.wordKoskEufCma_bgls` live in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`). Allows arbitrary repeated occurrences
+of `pk*` on already-signed messages alongside a unique fresh `(pk*, m*)`, combining
+`succProbability_koskGame_le_single` with
 `PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le` ([BonehShoup2023], Theorem
 15.1, eq. (15.9), p. 629) for a `2.72 * (Qs + 1)` Coron factor over any asymmetric pairing. -/
 theorem succProbability_koskGame_le_coCdh [Fintype (P.G₀.Carrier d)]

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -30,10 +31,10 @@ messages (`ms.Nodup`) has forging probability `Game.succProbability (distinctGam
 `2.72 * (Qs + N)` times the co-CDH success probability of the explicit banked Coron co-CDH
 reduction `bankedReduction`.
 
-This module does **not** prove an asymptotic word-level aggregate EUF-CMA theorem:
-`bankedReduction` is an uncertified fixed-group typed ROM reduction without a word-level `IsPPT`
-certificate. Word-level efficiency certification and asymptotic security remain open in #5293 and
-#5739.
+This module is a fixed-group typed ROM step: `bankedReduction` is certified at the word level by
+`bglsDistinctBankedCoCDHAdversary` (`isPPT_bglsDistinctBankedCoCDHAdversary`) and yields the
+asymptotic distinct-message EUF-CMA theorem `CoCDH.wordDistinctEufCma_bgls` in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`.
 
 ## Main definitions
 
@@ -46,6 +47,7 @@ certificate. Word-level efficiency certification and asymptotic security remain 
 ## Main results
 
 * `Cslib.Crypto.BGLS.succProbability_distinctGame_le_of_banked`,
+  `Cslib.Crypto.BGLS.succProbability_distinctGame_le_of_expLaw`,
   `Cslib.Crypto.BGLS.succProbability_distinctGame_le_coCdh`: intermediate fixed-group typed ROM
   Coron co-CDH bounds for distinct-message BGLS (no KOSK, assuming `ψ : G₁ →ₗ[ZMod q] G₀` with
   `ψ g₁ = g₀`).
@@ -132,19 +134,21 @@ if un-aborted and `out.pks.length = out.ms.length ≤ N`, look up the Coron samp
         (fun e pk => if e.1 then e.2 • u₀ else e.2 • ψ pk) entries out.pks).sum
     else 0
 
-/-- Uncertified fixed-group typed ROM banked Coron co-CDH reduction for distinct-message BGLS
+/-- Fixed-group typed ROM banked Coron co-CDH reduction for distinct-message BGLS
 (exposed to match `PairingGroupFamily.blsBankedReduction`): samples `K` i.i.d. coins `cs ~ coin`
-and scalars `rhos ~ Unif(ZMod q)`, runs `A` under `PairingGroupFamily.blsBankedReductionStep`,
-and extracts `(α * β) • g₀` via `bankedReductionFinish`. Word-level `IsPPT` certification is
-tracked in #5293 and #5739. -/
+and scalars `rhos ~ expLaw` (defaulting to exact uniform on `ZMod q`), runs `A` under
+`PairingGroupFamily.blsBankedReductionStep`, and extracts `(α * β) • g₀` via
+`bankedReductionFinish`. Word-level strict-PPT certification and asymptotic security live in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`. -/
 @[expose] noncomputable def bankedReduction
     (ψ : P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d) (N : ℕ)
     (A : Forger P d) (K : ℕ) (coin : PMF Bool)
-    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d) :
+    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d)
+    (expLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
     PMF (P.G₀.Carrier d) :=
   A.coins.bind fun s =>
     (PMF.iid coin K).bind fun cs =>
-      (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) K).map fun rhos =>
+      (PMF.iid expLaw K).map fun rhos =>
         let samples := List.ofFn fun i : Fin K => (cs i, rhos i)
         let res := (OracleComp.interpret (P.blsBankedReductionStep d u₀ v₀ samples)
           (A.forge u₁ s)).run ([], false, 0)
@@ -592,11 +596,13 @@ private theorem distinct_pointwise_extract
 
 /-- **Intermediate fixed-group typed ROM step (distinct-message BGLS to co-CDH, arbitrary coin)**
 (after [BonehGentryLynnShacham2003]; [BonehShoup2023], Section 15.5.2): not an asymptotic
-word-level security theorem (`bankedReduction` lacks a word-level `IsPPT` certificate; tracked in
-#5293 and #5739). For any bound `N`, call-bounded aggregate forger `A` (`Qs` signing calls, `Qro`
-hash calls), `ZMod q`-linear pairing homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` with `ψ g₁ = g₀`, and
-coin with `(coin true).toReal = a⁻¹` and `Qs + N ≤ a`, the distinct-message forging probability is
-at most `2.72 * a` times the co-CDH success probability of `bankedReduction`. -/
+word-level security theorem (word-level `IsPPT` certification via `bglsDistinctBankedCoCDHAdversary`
+and asymptotic security `CoCDH.wordDistinctEufCma_bgls` live in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`). For any bound `N`, call-bounded
+aggregate forger `A` (`Qs` signing calls, `Qro` hash calls), `ZMod q`-linear pairing homomorphism
+`ψ : G₁ →ₗ[ZMod q] G₀` with `ψ g₁ = g₀`, and coin with `(coin true).toReal = a⁻¹` and
+`Qs + N ≤ a`, the distinct-message forging probability is at most `2.72 * a` times the co-CDH
+success probability of `bankedReduction`. -/
 theorem succProbability_distinctGame_le_of_banked [Fintype (P.G₀.Carrier d)]
     (ψ : P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
     (hψ : ψ (P.G₁.generator d) = P.G₀.generator d) {N : ℕ} (A : Forger P d)
@@ -637,11 +643,13 @@ theorem succProbability_distinctGame_le_of_banked [Fintype (P.G₀.Carrier d)]
 
 /-- **Intermediate fixed-group typed ROM step (distinct-message BGLS to co-CDH, no KOSK)**
 (after [BonehGentryLynnShacham2003]; [BonehShoup2023], Section 15.5.2): not an asymptotic
-word-level security theorem (`bankedReduction` lacks a word-level `IsPPT` certificate; tracked in
-#5293 and #5739). For any nonzero `N`, pairing homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` with
-`ψ g₁ = g₀`, and call-bounded aggregate forger `A` (`Qs` signing queries, `Qro` hash queries),
-`Game.succProbability (distinctGame P d N A)` is at most `2.72 * (Qs + N)` times the co-CDH success
-probability of `bankedReduction` with coin probability `1 / (Qs + N)`. -/
+word-level security theorem (word-level `IsPPT` certification via `bglsDistinctBankedCoCDHAdversary`
+and asymptotic security `CoCDH.wordDistinctEufCma_bgls` live in
+`CslibFrontier.Crypto.Computational.Pairing.BGLS.Security`). For any nonzero `N`, pairing
+homomorphism `ψ : G₁ →ₗ[ZMod q] G₀` with `ψ g₁ = g₀`, and call-bounded aggregate forger `A` (`Qs`
+signing queries, `Qro` hash queries), `Game.succProbability (distinctGame P d N A)` is at most
+`2.72 * (Qs + N)` times the co-CDH success probability of `bankedReduction` with coin probability
+`1 / (Qs + N)`. -/
 theorem succProbability_distinctGame_le_coCdh [Fintype (P.G₀.Carrier d)]
     (ψ : P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
     (hψ : ψ (P.G₁.generator d) = P.G₀.generator d) {N : ℕ} [NeZero N] (A : Forger P d)
@@ -662,6 +670,50 @@ theorem succProbability_distinctGame_le_coCdh [Fintype (P.G₀.Carrier d)]
     fun _ _ h => Fin.ext (of_decide_eq_true h)]
   rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     Nat.cast_add]
+
+/-- Helper generalizing the exponent law of `succProbability_distinctGame_le_of_banked` to any
+`expLaw` within statistical distance `δ` of uniform on `ZMod (P.G₀.order d)`: incurs
+`(Qs + Qro + N) * δ` additional loss inside the `2.72 * a` factor (library infrastructure, not a
+source inequality). -/
+theorem succProbability_distinctGame_le_of_expLaw [Fintype (P.G₀.Carrier d)]
+    (ψ : P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
+    (hψ : ψ (P.G₁.generator d) = P.G₀.generator d) {N : ℕ} (A : Forger P d)
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) (coin : PMF Bool) {a : ℝ}
+    (hcoin : (coin true).toReal = a⁻¹) (ha : (Qs + N : ℝ) ≤ a)
+    (expLaw : PMF (ZMod (P.G₀.order d))) {δ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))) expLaw δ) :
+    (Game.succProbability (distinctGame P d N A) : ℝ) ≤
+      2.72 * a * (Game.succProbability (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← bankedReduction P d ψ N A (Qs + Qro + N) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d) expLaw
+        return decide (z = (α * β) • P.G₀.generator d)) +
+        ((Qs + Qro + N : ℕ) : ℝ) * (δ : ℝ)) := by
+  have ha_nonneg : 0 ≤ a := le_trans (by positivity) ha
+  have hdist : CloseTo
+      (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← bankedReduction P d ψ N A (Qs + Qro + N) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
+        return decide (z = (α * β) • P.G₀.generator d))
+      (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← bankedReduction P d ψ N A (Qs + Qro + N) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d) expLaw
+        return decide (z = (α * β) • P.G₀.generator d))
+      (((Qs + Qro + N : ℕ) * δ : ℝ≥0)) := by
+    simp only [bankedReduction, pmf_norm]
+    peel_binds
+    simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using
+      (hexp.iid (Qs + Qro + N)).bind_left _
+  have hgap := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hdist))
+  rw [NNReal.coe_mul, NNReal.coe_natCast] at hgap
+  exact (succProbability_distinctGame_le_of_banked P d ψ hψ A hA coin hcoin ha).trans
+    (mul_le_mul_of_nonneg_left hgap (by positivity))
 
 end DistinctMessage
 
