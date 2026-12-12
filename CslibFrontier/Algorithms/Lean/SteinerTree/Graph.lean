@@ -284,7 +284,7 @@ theorem sum_expandEdges_le (P : ∀ u v : V, G.Walk u v) (T : List (V × V)) :
 
 omit [DecidableEq V] in
 /-- An edge set connects the vertices that its list of representative pairs connects. -/
-private theorem eqvGen_of_reachable {F : Finset (Sym2 V)} {a b : V}
+theorem eqvGen_of_reachable {F : Finset (Sym2 V)} {a b : V}
     (h : (fromEdgeSet (↑F : Set (Sym2 V))).Reachable a b) :
     Relation.EqvGen (fun x y => (x, y) ∈ F.toList.map Quot.out) a b := by
   obtain ⟨p⟩ := h

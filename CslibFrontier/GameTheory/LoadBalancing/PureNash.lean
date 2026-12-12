@@ -16,7 +16,6 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Order.WellFounded
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Existence, convergence, and price of stability of pure Nash equilibria
@@ -185,9 +184,11 @@ theorem hasFIP_of_pos {ι M : Type*} [Fintype ι] [DecidableEq ι] [Finite M] [D
   have hlt' : U.load (Function.update A i b) b < U.load A (A i) := by
     simpa [toCostGame] using hlt
   have hla : U.load (Function.update A i b) (A i) < U.load A (A i) := by
-    rw [U.load_update_self_of_ne A i hne]; linarith [hpos i (A i)]
+    rw [U.load_update_self_of_ne A i hne]
+    linarith [hpos i (A i)]
   have hlb : U.load A b < U.load A (A i) := by
-    rw [U.load_update_of_ne A i hne] at hlt'; linarith [hpos i b]
+    rw [U.load_update_of_ne A i hne] at hlt'
+    linarith [hpos i b]
   exact lexDesc_of_two_below hla hlt' hlb fun j h1 h2 => U.load_update_other A i h1 h2
 
 /-- **Pure Nash existence and `PoS = 1` for positive unrelated machines**: better-response dynamics
@@ -258,9 +259,11 @@ theorem hasFIP [Finite M] (G : LoadBalancingGame ι M) : G.toCostGame.HasFIP := 
       rw [hload, Function.update_of_ne hki]
   · left
     have hla : G.load (Function.update A i b) (A i) < G.load A (A i) := by
-      rw [G.load_update_self_of_ne A i hne]; linarith [div_pos hwpos (G.speed_pos (A i))]
+      rw [G.load_update_self_of_ne A i hne]
+      linarith [div_pos hwpos (G.speed_pos (A i))]
     have hlb : G.load A b < G.load A (A i) := by
-      rw [G.load_update_of_ne A i hne] at hlt'; linarith [div_pos hwpos (G.speed_pos b)]
+      rw [G.load_update_of_ne A i hne] at hlt'
+      linarith [div_pos hwpos (G.speed_pos b)]
     exact lexDesc_of_two_below hla hlt' hlb fun j h1 h2 => G.load_update_other A i h1 h2
 
 /-- **Existence of pure Nash equilibria** ([Vocking2007], §20.1.1, Proposition 20.3, pp. 519–520):
@@ -317,13 +320,16 @@ private theorem isSatisfied_after_bestResponse {G : LoadBalancingGame ι M} (hId
     simpa only [hId b, hId k, div_one, add_le_add_iff_right] using hmin k
   have hlt_a : G.load A b + G.weight i < G.load A (A i) := by
     obtain ⟨k, hk⟩ := not_forall.mp hunsat
-    rw [not_le, hId k, div_one] at hk; linarith [hmin_load k]
+    rw [not_le, hId k, div_one] at hk
+    linarith [hmin_load k]
   have hne : b ≠ A i := fun h => by linarith [h ▸ hlt_a, G.weight_nonneg i]
   have hload_ge (k : M) : G.load A b ≤ G.load (Function.update A i b) k := by
     rcases eq_or_ne k b with rfl | hkb
-    · rw [G.load_update_of_ne A i hne, hId k, div_one]; linarith [G.weight_nonneg i]
+    · rw [G.load_update_of_ne A i hne, hId k, div_one]
+      linarith [G.weight_nonneg i]
     · rcases eq_or_ne k (A i) with rfl | hka
-      · rw [G.load_update_self_of_ne A i hne, hId (A i), div_one]; linarith
+      · rw [G.load_update_self_of_ne A i hne, hId (A i), div_one]
+        linarith
       · exact (G.load_update_other A i hka hkb).symm ▸ hmin_load k
   refine ⟨fun k => ?_, fun j hj hwij k => ?_⟩
   · rw [Function.update_self, G.load_update_of_ne A i hne, hId b, hId k, div_one]
@@ -331,10 +337,12 @@ private theorem isSatisfied_after_bestResponse {G : LoadBalancingGame ι M} (hId
   have hji : j ≠ i := fun h => hunsat (h ▸ hj)
   rw [Function.update_of_ne hji, hId k, div_one]
   by_cases hjb : A j = b
-  · rw [hjb, G.load_update_of_ne A i hne, hId b, div_one]; linarith [hload_ge k]
+  · rw [hjb, G.load_update_of_ne A i hne, hId b, div_one]
+    linarith [hload_ge k]
   · have hle_prev : G.load (Function.update A i b) (A j) ≤ G.load A (A j) := by
       by_cases hja : A j = A i
-      · rw [hja, G.load_update_self_of_ne A i hne, hId (A i), div_one]; linarith [G.weight_nonneg i]
+      · rw [hja, G.load_update_self_of_ne A i hne, hId (A i), div_one]
+        linarith [G.weight_nonneg i]
       · rw [G.load_update_other A i hja hjb]
     have hjb_sat : G.load A (A j) ≤ G.load A b + G.weight j := by
       simpa only [hId b, div_one] using hj b
@@ -530,24 +538,25 @@ theorem exists_isRelatedLPT [Finite M] [Nonempty M] (G : LoadBalancingGame (Fin 
       simpa only [Fin.val_castSucc, A, Fin.snoc_castSucc, hpre i.val i.isLt.le, G', Fin.init]
         using hA' i k
 
+/-- Reindex the jobs of `G` along a permutation `e` of `Fin n`. -/
+private def permuteJobs (G : LoadBalancingGame (Fin n) M) (e : Equiv.Perm (Fin n)) :
+    LoadBalancingGame (Fin n) M where
+  weight := G.weight ∘ e
+  speed := G.speed
+  weight_nonneg i := G.weight_nonneg (e i)
+  speed_pos := G.speed_pos
+
 private theorem isPureNash_comp_symm (G : LoadBalancingGame (Fin n) M)
     (e : Equiv.Perm (Fin n)) {As : Fin n → M}
-    (hNE : ({ weight := G.weight ∘ e
-              speed := G.speed
-              weight_nonneg := fun i => G.weight_nonneg (e i)
-              speed_pos := G.speed_pos } : LoadBalancingGame (Fin n) M).toCostGame.IsPureNash As) :
+    (hNE : (G.permuteJobs e).toCostGame.IsPureNash As) :
     G.toCostGame.IsPureNash (As ∘ e.symm) := by
-  let Gs : LoadBalancingGame (Fin n) M :=
-    { weight := G.weight ∘ e
-      speed := G.speed
-      weight_nonneg := fun i => G.weight_nonneg (e i)
-      speed_pos := G.speed_pos }
-  have hload_eq (j : M) : G.load (As ∘ e.symm) j = Gs.load As j := by
-    rw [G.load_eq_sum_div, Gs.load_eq_sum_div]
-    exact congrArg (· / G.speed j) (sum_equiv e.symm (fun _ => by simp) (fun _ _ => by simp [Gs]))
+  have hload_eq (j : M) : G.load (As ∘ e.symm) j = (G.permuteJobs e).load As j := by
+    rw [G.load_eq_sum_div, (G.permuteJobs e).load_eq_sum_div]
+    exact congrArg (· / G.speed j)
+      (sum_equiv e.symm (fun _ => by simp) (fun _ _ => by simp [permuteJobs]))
   exact (G.isPureNash_iff _).mpr fun i k _ => by
-    simpa only [hload_eq, Gs, Function.comp_apply, Equiv.apply_symm_apply] using
-      Gs.isPureNash_load_le hNE (e.symm i) k
+    simpa only [hload_eq, permuteJobs, Function.comp_apply, Equiv.apply_symm_apply] using
+      (G.permuteJobs e).isPureNash_load_le hNE (e.symm i) k
 
 /-- **LPT algorithm produces a pure Nash equilibrium for any weight vector on uniformly related
 machines** ([FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002]; [Vocking2007]): sorting jobs
@@ -563,16 +572,11 @@ theorem exists_isPureNash_of_lptOrder [Finite M] [Nonempty M] (G : LoadBalancing
           speed_pos := G.speed_pos }
       Gs.IsRelatedLPT (A ∘ e) ∧ G.toCostGame.IsPureNash A := by
   let e := Cslib.Algorithms.Lean.Scheduling.lptOrder G.weight
-  let Gs : LoadBalancingGame (Fin n) M :=
-    { weight := G.weight ∘ e
-      speed := G.speed
-      weight_nonneg := fun i => G.weight_nonneg (e i)
-      speed_pos := G.speed_pos }
-  obtain ⟨As, hAs⟩ := Gs.exists_isRelatedLPT
+  obtain ⟨As, hAs⟩ := (G.permuteJobs e).exists_isRelatedLPT
   refine ⟨As ∘ e.symm, ?_,
     G.isPureNash_comp_symm e
       (hAs.isPureNash (Cslib.Algorithms.Lean.Scheduling.antitone_comp_lptOrder G.weight))⟩
-  simpa only [Gs, e, Function.comp_def, Equiv.symm_apply_apply] using hAs
+  simpa only [permuteJobs, e, Function.comp_def, Equiv.symm_apply_apply] using hAs
 
 /-- On identical machines (`Fin n` jobs, `Fin m` machines), `LoadBalancingGame.prefixLoad` agrees
 with `Cslib.Algorithms.Lean.Scheduling.prefixLoad`. -/
@@ -600,15 +604,10 @@ theorem IsIdentical.isPureNash_lptSchedule {m : ℕ} [NeZero m]
     G.toCostGame.IsPureNash (Cslib.Algorithms.Lean.Scheduling.lptSchedule G.weight) := by
   rw [Cslib.Algorithms.Lean.Scheduling.lptSchedule_def]
   let e := Cslib.Algorithms.Lean.Scheduling.lptOrder G.weight
-  let Gs : LoadBalancingGame (Fin n) (Fin m) :=
-    { weight := G.weight ∘ e
-      speed := G.speed
-      weight_nonneg := fun i => G.weight_nonneg (e i)
-      speed_pos := G.speed_pos }
-  have hLPT : Gs.IsRelatedLPT
-      (Cslib.Algorithms.Lean.Scheduling.listSchedule (m := m) Gs.weight) :=
-    (IsIdentical.isRelatedLPT_iff_isListSchedule (G := Gs) hId _).mpr
-      (Cslib.Algorithms.Lean.Scheduling.isListSchedule_listSchedule Gs.weight)
+  have hLPT : (G.permuteJobs e).IsRelatedLPT
+      (Cslib.Algorithms.Lean.Scheduling.listSchedule (m := m) (G.permuteJobs e).weight) :=
+    (IsIdentical.isRelatedLPT_iff_isListSchedule (G := G.permuteJobs e) hId _).mpr
+      (Cslib.Algorithms.Lean.Scheduling.isListSchedule_listSchedule (G.permuteJobs e).weight)
   exact G.isPureNash_comp_symm e
     (hLPT.isPureNash (Cslib.Algorithms.Lean.Scheduling.antitone_comp_lptOrder G.weight))
 

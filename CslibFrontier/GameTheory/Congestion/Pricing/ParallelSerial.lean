@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
 
 /-!
 # Price competition in parallel-serial networks
@@ -186,11 +185,12 @@ theorem serialPathPrice_updateSerialPrice_self_eq_sub [DecidableEq Path]
 
 /-- Strict quadratic best-response inequality for linear-demand pricing: if `c > 0`, `p > 0`,
 `0 ≤ p'`, `p' ≠ p`, `0 ≤ x`, and `0 < x → x ≤ c * (2 * p - p')`, then `p' * x < p * (c * p)`. -/
-theorem mul_lt_mul_of_linear_demand_bound {c p p' x : ℝ} (hc : 0 < c) (hp : 0 < p)
+private theorem mul_lt_mul_of_linear_demand_bound {c p p' x : ℝ} (hc : 0 < c) (hp : 0 < p)
     (hp' : 0 ≤ p') (hne : p' ≠ p) (hx : 0 ≤ x) (hbound : 0 < x → x ≤ c * (2 * p - p')) :
     p' * x < p * (c * p) := by
   rcases hx.eq_or_lt with hzero | hpos
-  · rw [← hzero, mul_zero]; positivity
+  · rw [← hzero, mul_zero]
+    positivity
   · nlinarith [mul_le_mul_of_nonneg_left (hbound hpos) hp',
       mul_pos hc (sq_pos_of_ne_zero (sub_ne_zero.mpr hne))]
 
@@ -285,7 +285,8 @@ private theorem serial_link_markup_ge_of_bestResponse [DecidableEq Path]
             serialPathLatency latency m u + serialPathPrice (updateSerialPrice p i j (p' i)) m =
               effLat m u + p' m := by
           rcases eq_or_ne m i with rfl | hmi
-          · simp only [serialPathPrice_updateSerialPrice_self, effLat, ↓reduceIte, restP]; ring
+          · simp only [serialPathPrice_updateSerialPrice_self, effLat, ↓reduceIte, restP]
+            ring
           · simp [serialPathPrice_updateSerialPrice_of_ne p hmi, hp'comp m hmi, effLat, effPrice,
               hmi]
         simpa only [IsPricedWardrop, hcost_upd] using hw'
@@ -406,6 +407,49 @@ theorem serial_strict_oligopoly_efficiency_ge_half [DecidableEq Path]
   rw [div_le_div_iff₀ two_pos hpos]
   linarith [serial_strict_oligopoly_surplus_half h hstrong hopt.1]
 
+/-- Shared strict full-demand equilibrium verifier for two-path parallel-serial networks where
+path `0` has zero path latency, path `1` has affine path latency `b + u / c` (`c > 0`), uniform
+effective cost `cStar ≤ 1`, and every link satisfies `c * p i j = x i`. -/
+theorem isStrongSerialOligopolyEquilibrium_twoPath_affine
+    {SerialLink : Fin 2 → Type*} [∀ i, Fintype (SerialLink i)] [∀ i, DecidableEq (SerialLink i)]
+    {latency : (i : Fin 2) → SerialLink i → ℝ → ℝ}
+    {p : (i : Fin 2) → SerialLink i → ℝ} {x : Fin 2 → ℝ} {b c cStar : ℝ}
+    (hc : 0 < c) (hlat0 : ∀ u, serialPathLatency latency 0 u = 0)
+    (hlat1 : ∀ u, serialPathLatency latency 1 u = b + u / c)
+    (hp : ∀ i j, 0 < p i j) (hx0 : 0 ≤ x 0) (hx1 : 0 ≤ x 1) (hsum : x 0 + x 1 = 1)
+    (heff0 : serialPathPrice p 0 = cStar) (heff1 : b + x 1 / c + serialPathPrice p 1 = cStar)
+    (hcStar : cStar ≤ 1) (hpf : ∀ i j, c * p i j = x i) :
+    IsStrongSerialOligopolyEquilibrium 1 1 latency p x := by
+  have hsum_fin : ∑ i : Fin 2, x i = 1 := by simpa [Fin.sum_univ_two] using hsum
+  have hw : IsPricedWardrop 1 1 (serialPathLatency latency) (serialPathPrice p) x :=
+    isPricedWardrop_of_effectiveCost_eq (K := cStar)
+      ⟨fun i => by rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> assumption, hsum_fin.le⟩
+      (fun k => by
+        rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl
+        · rw [hlat0, heff0, zero_add]
+        · rw [hlat1, heff1])
+      hcStar (fun _ => hsum_fin)
+  refine ⟨⟨fun i j => (hp i j).le, hw, fun i j p' x' hp' hne hw' => ?_⟩, hsum_fin⟩
+  rw [← hpf i j]
+  refine mul_lt_mul_of_linear_demand_bound hc (hp i j) hp' hne (hw'.1.1 i) fun hxi_pos => ?_
+  have hdiv_pf : x i / c = p i j := (div_eq_iff hc.ne').mpr ((hpf i j).symm.trans (mul_comm _ _))
+  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+  · have hward := hw'.2.1 0 1 hxi_pos
+    rw [hlat0, zero_add, serialPathPrice_updateSerialPrice_self_eq_sub, heff0, hlat1,
+      serialPathPrice_updateSerialPrice_of_ne _ (by decide)] at hward
+    have hsum_le : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
+    have hdiv_le : x' 1 / c ≤ (1 - x' 0) / c := div_le_div_of_nonneg_right (by linarith) hc.le
+    have hx1_div : x 1 / c = 1 / c - x 0 / c := by
+      rw [show x 1 = 1 - x 0 by linarith, sub_div]
+    have hx'1_div : (1 - x' 0) / c = 1 / c - x' 0 / c := sub_div 1 (x' 0) c
+    have hbound : x' 0 / c ≤ 2 * p 0 j - p' := by linarith
+    exact (div_le_iff₀ hc).mp hbound |>.trans_eq (mul_comm _ _)
+  · have hward := hw'.2.1 1 0 hxi_pos
+    rw [hlat0, zero_add, serialPathPrice_updateSerialPrice_of_ne p (show (0 : Fin 2) ≠ 1 by decide),
+      heff0, hlat1, serialPathPrice_updateSerialPrice_self_eq_sub] at hward
+    have hbound : x' 1 / c ≤ 2 * p 1 j - p' := by linarith
+    exact (div_le_iff₀ hc).mp hbound |>.trans_eq (mul_comm _ _)
+
 end HalfBound
 
 section TightnessFamily
@@ -424,8 +468,10 @@ surplus is `1 - ((n + 2) / (n + 4)) ^ 2 / 2 → 1 / 2` while optimal social surp
 abbrev SerialTightnessLink (n : ℕ) (i : Fin 2) : Type :=
   Fin (if i = 0 then n + 2 else 1)
 
-instance (n : ℕ) (i : Fin 2) : Nonempty (SerialTightnessLink n i) := by
-  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> exact inferInstance
+instance (n : ℕ) (i : Fin 2) : Nonempty (SerialTightnessLink n i) :=
+  match i with
+  | ⟨0, _⟩ => ⟨⟨0, Nat.succ_pos _⟩⟩
+  | ⟨1, _⟩ => ⟨⟨0, Nat.zero_lt_one⟩⟩
 
 /-- Latency functions of the parallel-serial tightness family: `0` on path `0` and `u / 2` on path
 `1` ([Acemoglu and Ozdaglar, Example 4, p. 1185][AcemogluOzdaglar2007JSAC]). -/
@@ -455,15 +501,14 @@ instance (n : ℕ) (i : Fin 2) : Nonempty (SerialTightnessLink n i) := by
 theorem serialTightness_smoothConvex (n : ℕ) :
     SmoothConvexSerialLatencies (serialTightnessLatency n) (serialTightnessLatencyDeriv n) := by
   intro i
-  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-  · exact ⟨fun _ => rfl, fun _ _ _ _ _ _ => le_rfl,
-      fun _ => ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ _ => by simp [serialTightnessLatency]⟩,
-      fun _ x _ => hasDerivAt_const x 0⟩
-  · refine ⟨fun _ => by simp [serialTightnessLatency],
-      fun _ _ _ _ _ hab => div_le_div_of_nonneg_right hab zero_le_two,
-      fun _ => ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ _ => ?_⟩,
-      fun _ x _ => (hasDerivAt_id x).div_const 2⟩
-    simp only [serialTightnessLatency, one_ne_zero, ↓reduceIte, smul_eq_mul]; linarith
+  let a : SerialTightnessLink n i → ℝ := fun _ => if i = 0 then 0 else 1 / 2
+  have hlat : serialTightnessLatency n i = fun j u => a j * u := by
+    funext j u
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+      simp [serialTightnessLatency, a, div_eq_inv_mul]
+  rw [hlat]
+  exact SmoothConvexLatencies.linear fun _ => by
+    by_cases hi : i = 0 <;> simp only [a, hi, ↓reduceIte] <;> positivity
 
 private theorem serialTightness_pathLatency_zero (n : ℕ) (u : ℝ) :
     serialPathLatency (serialTightnessLatency n) 0 u = 0 := by
@@ -490,94 +535,36 @@ theorem serialTightness_isStrongSerialOligopolyEquilibrium (n : ℕ) :
     IsStrongSerialOligopolyEquilibrium 1 1 (serialTightnessLatency n)
       (serialTightnessPrice n) (serialTightnessFlow n) := by
   have hn4 : (0 : ℝ) < (n : ℝ) + 4 := by positivity
-  have hsum : ∑ i : Fin 2, serialTightnessFlow n i = 1 := by
-    simp only [Fin.sum_univ_two, serialTightnessFlow, ↓reduceIte, one_ne_zero]
-    field_simp
-    ring
-  have heff0 : serialPathLatency (serialTightnessLatency n) 0 (serialTightnessFlow n 0) +
-      serialPathPrice (serialTightnessPrice n) 0 = ((n : ℝ) + 2) / ((n : ℝ) + 4) := by
-    rw [serialTightness_pathLatency_zero, serialTightness_pathPrice_zero, zero_add]
-  have heff1 : serialPathLatency (serialTightnessLatency n) 1 (serialTightnessFlow n 1) +
-      serialPathPrice (serialTightnessPrice n) 1 = ((n : ℝ) + 2) / ((n : ℝ) + 4) := by
-    rw [serialTightness_pathLatency_one, serialTightness_pathPrice_one]
-    simp only [serialTightnessFlow, one_ne_zero, ↓reduceIte]
-    field_simp
-    ring
-  have hc_lt_one : ((n : ℝ) + 2) / ((n : ℝ) + 4) < 1 := (div_lt_one hn4).mpr (by linarith)
-  have hw : IsPricedWardrop 1 1 (serialPathLatency (serialTightnessLatency n))
-      (serialPathPrice (serialTightnessPrice n)) (serialTightnessFlow n) :=
-    isPricedWardrop_of_effectiveCost_eq
-      ⟨fun i => by
-        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-          simp only [serialTightnessFlow, ↓reduceIte, one_ne_zero] <;> positivity,
-        hsum.le⟩
-      (fun k => by rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl <;> assumption)
-      hc_lt_one.le (fun _ => hsum)
-  refine ⟨⟨fun i _ => ?_, hw, fun i j p' x' hp' hne hw' => ?_⟩, hsum⟩
-  · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-      simp only [serialTightnessPrice, ↓reduceIte, one_ne_zero] <;> positivity
-  · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · -- Deviation by a link j on path 0:
-      have htwice : 2 * serialTightnessPrice n 0 j = 2 / ((n : ℝ) + 4) := mul_one_div 2 _
-      rw [serialTightnessFlow, ite_eq_left rfl, ← htwice]
-      refine mul_lt_mul_of_linear_demand_bound (by norm_num)
-        (by simp only [serialTightnessPrice, ↓reduceIte]; positivity) hp' hne
-        (hw'.1.1 0) fun hx0_pos => ?_
-      have hcost0 : serialPathLatency (serialTightnessLatency n) 0 (x' 0) +
-          serialPathPrice (updateSerialPrice (serialTightnessPrice n) 0 j p') 0 =
-          p' + ((n : ℝ) + 1) / ((n : ℝ) + 4) := by
-        rw [serialTightness_pathLatency_zero, serialPathPrice_updateSerialPrice_self_eq_sub,
-          serialTightness_pathPrice_zero, zero_add]
-        simp only [serialTightnessPrice, ↓reduceIte]; ring
-      have hcost1 : serialPathLatency (serialTightnessLatency n) 1 (x' 1) +
-          serialPathPrice (updateSerialPrice (serialTightnessPrice n) 0 j p') 1 =
-          x' 1 / 2 + ((n : ℝ) + 2) / (2 * ((n : ℝ) + 4)) := by
-        rw [serialTightness_pathLatency_one,
-          serialPathPrice_updateSerialPrice_of_ne _ (by decide), serialTightness_pathPrice_one]
-      have hsum_le : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
-      have hid : 1 + 2 * (((n : ℝ) + 2) / (2 * ((n : ℝ) + 4))) -
-          2 * (((n : ℝ) + 1) / ((n : ℝ) + 4)) = 2 * (2 / ((n : ℝ) + 4)) := by field_simp; ring
-      linarith [hcost0 ▸ hcost1 ▸ hw'.2.1 0 1 hx0_pos, hsum_le, hid, htwice]
-    · -- Deviation by the unique link j on path 1:
-      have htwice : 2 * serialTightnessPrice n 1 j = ((n : ℝ) + 2) / ((n : ℝ) + 4) := by
-        simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte]
+  refine isStrongSerialOligopolyEquilibrium_twoPath_affine (b := 0) (c := 2)
+    (cStar := ((n : ℝ) + 2) / ((n : ℝ) + 4)) two_pos (serialTightness_pathLatency_zero n)
+    (fun u => by rw [serialTightness_pathLatency_one, zero_add])
+    (fun i _ => by
+      rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+        simp only [serialTightnessPrice, ↓reduceIte, one_ne_zero] <;> positivity)
+    (by simp only [serialTightnessFlow, ↓reduceIte]; positivity)
+    (by simp only [serialTightnessFlow, one_ne_zero, ↓reduceIte]; positivity)
+    (by
+      simp only [serialTightnessFlow, ↓reduceIte, one_ne_zero]
+      field_simp
+      ring)
+    (serialTightness_pathPrice_zero n)
+    (by
+      rw [zero_add, serialTightness_pathPrice_one]
+      simp only [serialTightnessFlow, one_ne_zero, ↓reduceIte]
+      field_simp
+      ring)
+    ((div_le_one hn4).mpr (by linarith)) fun i _ => by
+      rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+        simp only [serialTightnessPrice, serialTightnessFlow, ↓reduceIte, one_ne_zero] <;>
         field_simp
-      rw [serialTightnessFlow, ite_eq_right one_ne_zero, ← htwice]
-      refine mul_lt_mul_of_linear_demand_bound (by norm_num)
-        (by simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte]; positivity) hp'
-        hne (hw'.1.1 1) fun hx1_pos => ?_
-      have hcost0 : serialPathLatency (serialTightnessLatency n) 0 (x' 0) +
-          serialPathPrice (updateSerialPrice (serialTightnessPrice n) 1 j p') 0 =
-          ((n : ℝ) + 2) / ((n : ℝ) + 4) := by
-        rw [serialTightness_pathLatency_zero,
-          serialPathPrice_updateSerialPrice_of_ne _ (by decide), serialTightness_pathPrice_zero,
-          zero_add]
-      have hcost1 : serialPathLatency (serialTightnessLatency n) 1 (x' 1) +
-          serialPathPrice (updateSerialPrice (serialTightnessPrice n) 1 j p') 1 =
-          x' 1 / 2 + p' := by
-        rw [serialTightness_pathLatency_one, serialPathPrice_updateSerialPrice_self_eq_sub,
-          serialTightness_pathPrice_one]
-        simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte, sub_self, add_zero]
-      linarith [hcost0 ▸ hcost1 ▸ hw'.2.1 1 0 hx1_pos, htwice]
 
 /-- `serialTightnessOptFlow` (`(1, 0)`) is a social optimum with social surplus `1`. -/
 theorem serialTightness_isSocialOptimum (n : ℕ) :
     IsSocialOptimum 1 1 (serialPathLatency (serialTightnessLatency n)) serialTightnessOptFlow ∧
       socialSurplus 1 (serialPathLatency (serialTightnessLatency n))
-        serialTightnessOptFlow = 1 := by
-  have hval : socialSurplus 1 (serialPathLatency (serialTightnessLatency n))
-      serialTightnessOptFlow = 1 := by
-    simp only [socialSurplus, Fin.sum_univ_two, serialTightnessOptFlow, ↓reduceIte, one_ne_zero,
-      serialTightness_pathLatency_zero, serialTightness_pathLatency_one]
-    ring
-  refine ⟨⟨⟨fun i => ?_, ?_⟩, fun y hy => ?_⟩, hval⟩
-  · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> simp [serialTightnessOptFlow]
-  · simp [serialTightnessOptFlow]
-  rw [hval]
-  simp only [socialSurplus, Fin.sum_univ_two, serialTightness_pathLatency_zero,
-    serialTightness_pathLatency_one]
-  have hysum : y 0 + y 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hy.2
-  nlinarith [hy.1 0, hy.1 1, sq_nonneg (y 1)]
+        serialTightnessOptFlow = 1 :=
+  isSocialOptimum_unit_zero (0 : Fin 2) (serialTightness_pathLatency_zero n 1) fun i _ hu =>
+    (serialTightness_smoothConvex n).toPath.latency_nonneg i hu
 
 /-- Exact equilibrium social surplus `1 - ((n + 2) / (n + 4)) ^ 2 / 2` of the tightness family. -/
 theorem serialTightness_socialSurplus (n : ℕ) :

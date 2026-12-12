@@ -34,7 +34,8 @@ This file proves four facts about parametric interval integrals and primitives
   `MeasureTheory.lintegral_comp_eq_lintegral_meas_le_mul` is the nonnegative `lintegral` relative;
   here `g` is a signed integrable function and the integrals are Bochner integrals.
 * **Fundamental theorem of calculus on `[0, ∞)`.** If `u` is continuous on `[0, ∞)`, then
-  `t ↦ ∫ z in 0..t, u z` has derivative `u x` within `[0, ∞)` at every `x ≥ 0`.
+  `t ↦ ∫ z in 0..t, u z` has derivative `u x` within `[0, ∞)` at every `x ≥ 0`, and the clamped
+  primitive `u ↦ ∫ t in 0..u, f (max 0 t)` has two-sided derivative `f (max 0 w)` everywhere.
 
 ## Main results
 
@@ -47,6 +48,8 @@ This file proves four facts about parametric interval integrals and primitives
   formula on `[a, b]`.
 * `MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn`: FTC on `[0, ∞)` for a continuous
   integrand.
+* `MeasureTheory.hasDerivAt_integral_comp_max_zero`: antiderivative of `t ↦ f (max 0 t)` for a
+  function continuous on `[0, ∞)`.
 -/
 
 open Set
@@ -177,5 +180,13 @@ theorem hasDerivWithinAt_integral_Ici_of_continuousOn {u : ℝ → ℝ} {x : ℝ
   exact hd.mono_of_mem_nhdsWithin <|
     Filter.inter_mem self_mem_nhdsWithin
       (mem_nhdsWithin_of_mem_nhds (Iic_mem_nhds (lt_add_one x)))
+
+/-- Antiderivative of `fun t => f (max 0 t)` for a function `f` continuous on `[0, ∞)`. -/
+theorem hasDerivAt_integral_comp_max_zero {f : ℝ → ℝ} (hf : ContinuousOn f (Ici 0)) (w : ℝ) :
+    HasDerivAt (fun u => ∫ t in (0 : ℝ)..u, f (max 0 t)) (f (max 0 w)) w := by
+  have hcont : Continuous (fun t : ℝ => f (max 0 t)) :=
+    hf.comp_continuous (continuous_const.max continuous_id) fun t => le_max_left 0 t
+  exact intervalIntegral.integral_hasDerivAt_right (hcont.intervalIntegrable 0 w)
+    hcont.aestronglyMeasurable.stronglyMeasurableAtFilter hcont.continuousAt
 
 end MeasureTheory

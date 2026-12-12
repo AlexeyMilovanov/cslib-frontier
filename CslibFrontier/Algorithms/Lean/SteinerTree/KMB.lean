@@ -13,7 +13,6 @@ import CslibFrontier.Algorithms.Lean.Euler.Circuit
 import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 import Mathlib.Data.List.TakeWhile
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Kou–Markowsky–Berman leaf bound and non-terminal leaf pruning for Steiner tree
@@ -107,15 +106,6 @@ variable {α : Type*}
 /-- The cost of an open walk along its consecutive pairs. -/
 private def pathCost (δ : α → α → ℕ) (w : List α) : ℕ :=
   (w.consecutivePairs.map fun e => δ e.1 e.2).sum
-
-private theorem consecutivePairs_map {β : Type*} (f : α → β) :
-    ∀ l : List α, (l.map f).consecutivePairs = l.consecutivePairs.map fun e => (f e.1, f e.2)
-  | [] => rfl
-  | [_] => rfl
-  | a :: b :: l => by
-    rw [List.map_cons, List.map_cons, List.consecutivePairs_cons_cons,
-      List.consecutivePairs_cons_cons, List.map_cons, ← consecutivePairs_map f (b :: l),
-      List.map_cons]
 
 private theorem pathCost_cons_le_of_sublist (δ : α → α → ℕ)
     (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {l₁ l₂ : List α} (h : l₁.Sublist l₂) (a : α) :
@@ -916,7 +906,7 @@ theorem leafCount_mul_edgeCost_steinerMST_le {δ : α → α → ℕ} (hsymm : �
     exact Fin.ext ((List.Nodup.getElem_inj_iff hR).mp hji) ▸ hj
   have hpath_eq :
       (q.consecutivePairs.map fun e => terminalCost δ R e.1 e.2).sum = pathCost δ p := by
-    rw [← hqp, pathCost, consecutivePairs_map, List.map_map]
+    rw [← hqp, pathCost, List.consecutivePairs_map, List.map_map]
     rfl
   have hmst : totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) ≤ pathCost δ w :=
     calc totalWeight (kruskalEdges (completeEdges (terminalCost δ R)))

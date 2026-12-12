@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.Basic
+public import Mathlib.Data.Fintype.Fin
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.GameTheory.Strategic.Stability
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -16,7 +17,6 @@ import Mathlib.Basic.Finite.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

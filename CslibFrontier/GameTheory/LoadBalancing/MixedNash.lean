@@ -17,7 +17,6 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -100,10 +99,43 @@ theorem sum_speed_mul_expectedLoad (G : LoadBalancingGame ι M) {p : ι → M �
   simp_rw [mul_left_comm (G.speed _) (p i _), mul_div_cancel₀ _ (G.speed_pos _).ne',
     ← sum_mul, hp i, one_mul]
 
+omit [DecidableEq ι] [Fintype M] [DecidableEq M] in
+/-- Expected loads are nonnegative whenever strategy weights on machine `j` are nonnegative. -/
+theorem expectedLoad_nonneg (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
+    (j : M) (hp : ∀ i, 0 ≤ p i j) : 0 ≤ G.expectedLoad p j :=
+  sum_nonneg fun i _ =>
+    mul_nonneg (hp i) (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)
+
 /-- Point-mass mixed profiles recover the deterministic makespan. -/
 theorem expectedMakespan_single [Nonempty M] (G : LoadBalancingGame ι M) (A : ι → M) :
     G.expectedMakespan (fun i => Pi.single (A i) 1) = G.makespan A := by
   simp [expectedMakespan, productWeight_single]
+
+/-- A uniform lower bound on `makespan A` yields the same lower bound on `expectedMakespan p`. -/
+theorem le_expectedMakespan_of_forall [Nonempty M] (G : LoadBalancingGame ι M)
+    {p : ι → M → ℝ} (hp : ∀ i, IsMixedStrategy (p i)) {c : ℝ}
+    (hc : ∀ A : ι → M, c ≤ G.makespan A) :
+    c ≤ G.expectedMakespan p := by
+  calc c = ∑ A : ι → M, productWeight p A * c := by
+        rw [← sum_mul, sum_productWeight fun i => (hp i).sum_eq_one, one_mul]
+    _ ≤ G.expectedMakespan p :=
+        sum_le_sum fun A _ =>
+          mul_le_mul_of_nonneg_left (hc A) (productWeight_nonneg (fun i => (hp i).nonneg) A)
+
+omit [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M] in
+/-- Markov-style expectation lower bound from a tail event `P`: if `w a ≥ 0`, `f a ≥ 0`,
+`P a → c ≤ f a`, and `q ≤ ∑ a, if P a then w a else 0`, then `c * q ≤ ∑ a, w a * f a`. -/
+theorem mul_le_sum_mul_of_tail_le {α : Type*} [Fintype α] {P : α → Prop} [DecidablePred P]
+    {w f : α → ℝ} {c q : ℝ} (hc : 0 ≤ c) (hw : ∀ a, 0 ≤ w a) (hf : ∀ a, 0 ≤ f a)
+    (hP : ∀ a, P a → c ≤ f a) (htail : q ≤ ∑ a, if P a then w a else 0) :
+    c * q ≤ ∑ a, w a * f a := by
+  calc c * q ≤ c * ∑ a, if P a then w a else 0 := mul_le_mul_of_nonneg_left htail hc
+    _ = ∑ a, c * if P a then w a else 0 := mul_sum _ _ _
+    _ ≤ ∑ a, w a * f a := sum_le_sum fun a _ => by
+        split_ifs with ha
+        · exact mul_comm c (w a) ▸ mul_le_mul_of_nonneg_left (hP a ha) (hw a)
+        · rw [mul_zero]
+          exact mul_nonneg (hw a) (hf a)
 
 /-- When `optMakespan = 0`, every job has weight `0`, so every profile has zero expected makespan.
 -/
@@ -164,6 +196,19 @@ theorem isMixedNash_iff (G : LoadBalancingGame ι M) (p : ι → M → ℝ) :
       _ = G.toCostGame.deviationCost p i k := by rw [← sum_mul, hp1 i, one_mul]
 
 section TotallyMixedUniqueness
+
+/-- On identical machines (`[Nonempty M]`), the uniform mixed strategy `1 / |M|` is a totally
+mixed Nash equilibrium. -/
+theorem IsIdentical.isTotallyMixedNash_uniform [Nonempty M] {G : LoadBalancingGame ι M}
+    (hId : G.IsIdentical) :
+    G.toCostGame.IsTotallyMixedNash (fun _ (_ : M) => 1 / (Fintype.card M : ℝ)) := by
+  have hm_pos : (0 : ℝ) < (Fintype.card M : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  have hp1 : ∀ _ : ι, ∑ _ : M, (1 / (Fintype.card M : ℝ)) = 1 := fun _ => by
+    rw [sum_const, card_univ, nsmul_eq_mul, one_div, mul_inv_cancel₀ hm_pos.ne']
+  refine G.toCostGame.isTotallyMixedNash_iff.mpr
+    ⟨fun _ _ => one_div_pos.mpr hm_pos, hp1, fun i a b => ?_⟩
+  rw [G.deviationCost_toCostGame hp1 i a, G.deviationCost_toCostGame hp1 i b]
+  simp [expectedLoad, hId a, hId b]
 
 /-- **Uniqueness of totally mixed Nash equilibria** ([MavronicolasSpirakis2001]; [Vocking2007],
 Exercise 20.5, p. 542): if every job has strictly positive weight and `|ι| ≠ 1`, then a uniformly
@@ -238,7 +283,8 @@ private theorem isTotallyMixedNash_twoUnitRelated_profile {s : ℝ} (hs : 0 < s)
   have hp1 : ∀ k, ∑ m, p k m = 1 := fun k => by
     simp only [Fin.sum_univ_two, p, Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val_fin_one]
-    field_simp [hpos_sp.ne']; ring
+    field_simp [hpos_sp.ne']
+    ring
   refine G.toCostGame.isTotallyMixedNash_iff.mpr ⟨fun _ j => ?_, hp1, fun i a b => ?_⟩
   · fin_cases j <;> exact div_pos (by linarith) hpos_sp
   · rw [G.deviationCost_toCostGame hp1 i a, G.deviationCost_toCostGame hp1 i b]
@@ -268,7 +314,8 @@ theorem exists_isTotallyMixedNash_twoUnitRelated_iff {s : ℝ} (hs : 0 < s) :
     simp only [G.deviationCost_toCostGame fun k => (hp.1.1 k).sum_eq_one] at h
     simp only [expectedLoad, Fin.sum_univ_two, G, twoUnitRelated, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val_fin_one, div_one, mul_one] at h
-    rw [h]; ring
+    rw [h]
+    ring
   have hp0_eq : p 0 0 * (s + 1) = 2 - s := by
     have h0' := congrArg (s * ·) (hdev 0)
     have h1' := congrArg (s * ·) (hdev 1)
@@ -384,11 +431,13 @@ two unit-weight jobs on two identical machines. -/
 @[expose] noncomputable def kpTwoUnitUniform : Fin 2 → Fin 2 → ℝ :=
   fun _ _ => 1 / 2
 
-theorem isMixedNash_kpTwoUnitUniform : kpTwoUnit.toCostGame.IsMixedNash kpTwoUnitUniform :=
-  (kpTwoUnit.isMixedNash_iff kpTwoUnitUniform).mpr
-    ⟨fun _ => isMixedStrategy_iff.mpr ⟨fun _ => by norm_num [kpTwoUnitUniform],
-        by simp [kpTwoUnitUniform]⟩,
-      fun _ _ _ _ => by simp [expectedLoad, kpTwoUnit, identical, kpTwoUnitUniform]⟩
+theorem isMixedNash_kpTwoUnitUniform : kpTwoUnit.toCostGame.IsMixedNash kpTwoUnitUniform := by
+  have h : kpTwoUnitUniform = fun _ _ => (1 : ℝ) / Fintype.card (Fin 2) := by
+    ext
+    simp [kpTwoUnitUniform]
+  rw [h]
+  exact (isIdentical_identical (ι := Fin 2) (M := Fin 2) (fun _ => 1)
+    (fun _ => zero_le_one)).isTotallyMixedNash_uniform.1
 
 theorem optMakespan_kpTwoUnit : kpTwoUnit.optMakespan = 1 := by
   refine le_antisymm ((kpTwoUnit.optMakespan_le id).trans ((kpTwoUnit.makespan_le_iff id).mpr
@@ -404,7 +453,8 @@ theorem expectedMakespan_kpTwoUnitUniform :
     kpTwoUnit.expectedMakespan kpTwoUnitUniform = (3 / 2 : ℝ) * kpTwoUnit.optMakespan := by
   rw [optMakespan_kpTwoUnit, mul_one, expectedMakespan]
   have hprod (A : Fin 2 → Fin 2) : productWeight kpTwoUnitUniform A = 1 / 4 := by
-    simp only [productWeight_def, Fin.prod_univ_two, kpTwoUnitUniform]; norm_num
+    simp only [productWeight_def, Fin.prod_univ_two, kpTwoUnitUniform]
+    norm_num
   have hms : ∀ A : Fin 2 → Fin 2, kpTwoUnit.makespan A = if A 0 = A 1 then 2 else 1 := fun A => by
     have hl : ∀ j : Fin 2, kpTwoUnit.load A j =
         (if A 0 = j then (1 : ℝ) else 0) + (if A 1 = j then 1 else 0) := fun j => by
@@ -416,10 +466,12 @@ theorem expectedMakespan_kpTwoUnitUniform :
         (try split_ifs) <;> norm_num
     · split_ifs with h
       · calc (2 : ℝ) = kpTwoUnit.load A (A 0) := by
-              rw [hl (A 0), ite_eq_left rfl, ite_eq_left h.symm]; norm_num
+              rw [hl (A 0), ite_eq_left rfl, ite_eq_left h.symm]
+              norm_num
           _ ≤ kpTwoUnit.makespan A := kpTwoUnit.load_le_makespan A (A 0)
       · calc (1 : ℝ) ≤ kpTwoUnit.load A (A 0) := by
-              rw [hl (A 0), ite_eq_left rfl, ite_eq_right (Ne.symm h)]; norm_num
+              rw [hl (A 0), ite_eq_left rfl, ite_eq_right (Ne.symm h)]
+              norm_num
           _ ≤ kpTwoUnit.makespan A := kpTwoUnit.load_le_makespan A (A 0)
   simp_rw [hprod, hms, ← mul_sum]
   rw [← (finTwoArrowEquiv (Fin 2)).symm.sum_comp, Fintype.sum_prod_type]

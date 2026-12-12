@@ -27,6 +27,8 @@ lower bounds (such as Czumaj–Vöcking related-machine and balls-into-bins pric
 * `Cslib.ForMathlib.Real.one_lt_log_of_three_le`: `1 < log x` for `x ≥ 3`.
 * `Real.add_mul_log_two_le`: `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for `x ≥ 2`, `d ≥ 0`.
 * `Real.add_one_mul_log_add_one_le`: `(x + 1) * log (x + 1) ≤ 3 * x * log x` for `x ≥ 2`.
+* `Real.log_le_half_of_pos`: `log x ≤ x / 2` for `x > 0`.
+* `Real.exp_one_lt_log_of_sixteen_le`: `exp 1 < log x ∧ 1 < log (log x)` for `x ≥ 16`.
 * `Real.inv_mul_log_div_log_log_le`: if `2 ≤ x`, `0 < c`, `exp x < y`, and
   `log y ≤ c * x * log x`, then `0 < log (log y)` and `(1 / c) * (log y / log (log y)) ≤ x`.
 -/
@@ -80,12 +82,31 @@ theorem add_one_mul_log_add_one_le {x : ℝ} (hx : 2 ≤ x) :
   have hlogx_nn : 0 ≤ log x := (log_pos (by linarith)).le
   have hlog1 : log (x + 1) ≤ 2 * log x := by
     calc log (x + 1) ≤ log (x ^ 2) := log_le_log (by linarith) (by nlinarith)
-      _ = 2 * log x := by rw [log_pow]; norm_num
+      _ = 2 * log x := by
+          rw [log_pow]
+          norm_num
   calc (x + 1) * log (x + 1) ≤ (x + 1) * (2 * log x) :=
         mul_le_mul_of_nonneg_left hlog1 (by linarith)
     _ ≤ ((3 / 2 : ℝ) * x) * (2 * log x) :=
         mul_le_mul_of_nonneg_right (by linarith) (by linarith)
     _ = 3 * x * log x := by ring
+
+/-- `log x ≤ x / 2` for `x > 0`, since `log (x / e) ≤ x / e - 1` and `2 < e`. -/
+theorem log_le_half_of_pos {x : ℝ} (hx : 0 < x) : log x ≤ x / 2 := by
+  have h1 := log_le_sub_one_of_pos (div_pos hx (exp_pos 1))
+  rw [log_div hx.ne' (exp_pos 1).ne', log_exp] at h1
+  have he2 : (2 : ℝ) < exp 1 := by linarith [exp_one_gt_d9]
+  linarith [div_le_div_of_nonneg_left hx.le (by norm_num : (0 : ℝ) < 2) he2.le]
+
+/-- `exp 1 < log x` and `1 < log (log x)` for `x ≥ 16`. -/
+theorem exp_one_lt_log_of_sixteen_le {x : ℝ} (hx : 16 ≤ x) :
+    exp 1 < log x ∧ 1 < log (log x) := by
+  have hlog16 : exp 1 < log (16 : ℝ) := by
+    have h16 : (16 : ℝ) = 2 ^ 4 := by norm_num
+    rw [h16, log_pow, Nat.cast_ofNat]
+    linarith [log_two_gt_d9, exp_one_lt_d9]
+  have hlogx : exp 1 < log x := hlog16.trans_le (log_le_log (by norm_num) hx)
+  exact ⟨hlogx, (lt_log_iff_exp_lt ((exp_pos 1).trans hlogx)).mpr hlogx⟩
 
 /-- Logarithmic inversion for `x * log x` growth: if `2 ≤ x`, `0 < c`, `exp x < y`, and
 `log y ≤ c * x * log x`, then `0 < log (log y)` and `(1 / c) * (log y / log (log y)) ≤ x`. -/

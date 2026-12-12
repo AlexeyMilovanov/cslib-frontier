@@ -413,9 +413,8 @@ theorem mem_segment_mirrorPoint_iff (a b : Point) (p : ℝ × ℝ) :
 /-- Reflection maps every listed segment without changing its index. -/
 theorem consecutivePairs_mirrorRoute (r : Route) :
     (mirrorRoute r).consecutivePairs =
-      r.consecutivePairs.map (fun e => (mirrorPoint e.1, mirrorPoint e.2)) := by
-  simp only [mirrorRoute, List.consecutivePairs, ← List.map_tail, List.zip_map]
-  rfl
+      r.consecutivePairs.map (fun e => (mirrorPoint e.1, mirrorPoint e.2)) :=
+  List.consecutivePairs_map mirrorPoint r
 
 /-- Reflection maps the entire continuous route support. -/
 theorem support_mirrorRoute (r : Route) : support (mirrorRoute r) = mirrorReal '' support r := by

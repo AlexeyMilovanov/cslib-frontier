@@ -34,9 +34,11 @@ This module formalizes the classical balls-into-bins lower bound on the expected
 `m` balls thrown independently and uniformly into `m` bins ([Vocking2007], §20.4.1,
 Proposition 20.11, p. 530) and applies it to obtain the `Ω(log m / log log m)` lower bound on the
 mixed Nash price of anarchy for `m` identical machines ([KoutsoupiasPapadimitriou1999];
-[CzumajVocking2002]; [Vocking2007], §20.4.1, Theorem 20.12, p. 530). The full two-sided general
-`(n, m)` version of Proposition 20.11 lives in
-`CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins`.
+[CzumajVocking2002]; [Vocking2007], §20.4.1, Theorem 20.12, p. 530). It also hosts the shared
+`(n, m)` balls-into-bins model (`unitBallsGame`, `uniformBallsProfile`, and
+`exactBinLoadProb_eq_descFactorial_mul`) re-exported by
+`CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins`, where the full two-sided general
+`(n, m)` version of Proposition 20.11 lives.
 
 ## Proof overview
 
@@ -97,26 +99,68 @@ namespace Cslib.GameTheory.LoadBalancingGame
 
 open Finset
 
-/-- `m` unit-weight jobs on `m` identical machines (balls-into-bins instance; [Vocking2007],
-§20.4.1, p. 530). -/
-def unitIdenticalGame (m : ℕ) : LoadBalancingGame (Fin m) (Fin m) :=
+/-- `n` unit-weight jobs on `m` identical machines (general `(n, m)` balls-into-bins instance;
+[Vocking2007], §20.4.1, Proposition 20.11, p. 530). -/
+def unitBallsGame (n m : ℕ) : LoadBalancingGame (Fin n) (Fin m) :=
   LoadBalancingGame.identical (fun _ => 1) (fun _ => zero_le_one)
 
-@[simp] theorem unitIdenticalGame_weight (m : ℕ) (i : Fin m) :
-    (unitIdenticalGame m).weight i = 1 := by
-  simp [unitIdenticalGame, identical]
+@[simp] theorem unitBallsGame_weight (n m : ℕ) (i : Fin n) :
+    (unitBallsGame n m).weight i = 1 := by
+  simp [unitBallsGame, identical]
 
-@[simp] theorem unitIdenticalGame_speed (m : ℕ) (j : Fin m) :
-    (unitIdenticalGame m).speed j = 1 := by
-  simp [unitIdenticalGame, identical]
+@[simp] theorem unitBallsGame_speed (n m : ℕ) (j : Fin m) :
+    (unitBallsGame n m).speed j = 1 := by
+  simp [unitBallsGame, identical]
 
-/-- The uniform mixed strategy profile `p i j = 1 / m` on `m` identical machines. -/
-noncomputable def uniformMixedProfile (m : ℕ) : Fin m → Fin m → ℝ :=
+theorem isIdentical_unitBallsGame (n m : ℕ) : (unitBallsGame n m).IsIdentical :=
+  unitBallsGame_speed n m
+
+/-- The uniform mixed strategy profile `p i j = 1 / m` for `n` jobs on `m` machines. -/
+noncomputable def uniformBallsProfile (n m : ℕ) : Fin n → Fin m → ℝ :=
   fun _ _ => 1 / (m : ℝ)
 
+@[simp] theorem uniformBallsProfile_apply (n m : ℕ) (i : Fin n) (j : Fin m) :
+    uniformBallsProfile n m i j = 1 / (m : ℝ) := by
+  simp [uniformBallsProfile]
+
+theorem isMixedStrategy_uniformBallsProfile (n m : ℕ) [NeZero m] (i : Fin n) :
+    IsMixedStrategy (uniformBallsProfile n m i) := by
+  have hp : uniformBallsProfile n m = fun _ _ => (1 : ℝ) / Fintype.card (Fin m) := by
+    ext
+    simp [uniformBallsProfile]
+  rw [hp]
+  exact (isIdentical_unitBallsGame n m).isTotallyMixedNash_uniform.1.1 i
+
+theorem productWeight_uniformBallsProfile (n m : ℕ) (A : Fin n → Fin m) :
+    productWeight (uniformBallsProfile n m) A = (1 / (m : ℝ)) ^ n := by
+  rw [productWeight_def]
+  simp only [uniformBallsProfile, prod_const, card_univ, Fintype.card_fin]
+
+theorem load_unitBallsGame_eq_card (n m : ℕ) (A : Fin n → Fin m) (j : Fin m) :
+    (unitBallsGame n m).load A j = (#(univ.filter fun i : Fin n => A i = j) : ℝ) := by
+  rw [LoadBalancingGame.load_eq_sum_div]
+  simp only [unitBallsGame, identical, div_one, sum_const, nsmul_eq_mul, mul_one]
+
+/-- `m` unit-weight jobs on `m` identical machines (balls-into-bins instance; [Vocking2007],
+§20.4.1, p. 530). -/
+@[expose] def unitIdenticalGame (m : ℕ) : LoadBalancingGame (Fin m) (Fin m) :=
+  unitBallsGame m m
+
+@[simp] theorem unitIdenticalGame_weight (m : ℕ) (i : Fin m) :
+    (unitIdenticalGame m).weight i = 1 :=
+  unitBallsGame_weight m m i
+
+@[simp] theorem unitIdenticalGame_speed (m : ℕ) (j : Fin m) :
+    (unitIdenticalGame m).speed j = 1 :=
+  unitBallsGame_speed m m j
+
+/-- The uniform mixed strategy profile `p i j = 1 / m` on `m` identical machines. -/
+@[expose] noncomputable def uniformMixedProfile (m : ℕ) : Fin m → Fin m → ℝ :=
+  uniformBallsProfile m m
+
 @[simp] theorem uniformMixedProfile_apply (m : ℕ) (i j : Fin m) :
-    uniformMixedProfile m i j = 1 / (m : ℝ) := by
-  simp [uniformMixedProfile]
+    uniformMixedProfile m i j = 1 / (m : ℝ) :=
+  uniformBallsProfile_apply m m i j
 
 theorem isIdentical_unitIdenticalGame (m : ℕ) : (unitIdenticalGame m).IsIdentical :=
   unitIdenticalGame_speed m
@@ -128,26 +172,23 @@ theorem optMakespan_unitIdenticalGame (m : ℕ) [NeZero m] :
   · refine ((unitIdenticalGame m).optMakespan_le id).trans
       (((unitIdenticalGame m).makespan_le_iff id).mpr fun j => ?_)
     rw [LoadBalancingGame.load_eq_sum_div]
-    simp only [unitIdenticalGame, identical, div_one, id_eq]
+    simp only [unitIdenticalGame_weight, unitIdenticalGame_speed, div_one, id_eq]
     have hfilt : (univ.filter fun i : Fin m => i = j) = {j} := by
-      ext i; simp
+      ext i
+      simp
     rw [hfilt, sum_singleton]
   · have h := (isIdentical_unitIdenticalGame m).weight_le_optMakespan (0 : Fin m)
-    simpa only [unitIdenticalGame, identical] using h
+    simpa only [unitIdenticalGame_weight] using h
 
 /-- For `m ≥ 1`, the uniform mixed profile `1 / m` is a totally mixed Nash equilibrium of
 `unitIdenticalGame m`. -/
 theorem isTotallyMixedNash_uniformMixedProfile (m : ℕ) [NeZero m] :
     (unitIdenticalGame m).toCostGame.IsTotallyMixedNash (uniformMixedProfile m) := by
-  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (NeZero.pos m)
-  rw [CostGame.isTotallyMixedNash_iff]
-  have hp1 : ∀ k : Fin m, ∑ j : Fin m, uniformMixedProfile m k j = 1 := fun _ => by
-    simp only [uniformMixedProfile, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  refine ⟨fun _ _ => by simp only [uniformMixedProfile]; positivity, hp1, fun i a b => ?_⟩
-  rw [(unitIdenticalGame m).deviationCost_toCostGame hp1 i a,
-    (unitIdenticalGame m).deviationCost_toCostGame hp1 i b]
-  simp [expectedLoad, unitIdenticalGame, identical, uniformMixedProfile]
+  have hp : uniformMixedProfile m = fun _ _ => (1 : ℝ) / Fintype.card (Fin m) := by
+    ext
+    simp [uniformMixedProfile, uniformBallsProfile]
+  rw [hp]
+  exact (isIdentical_unitIdenticalGame m).isTotallyMixedNash_uniform
 
 /-- For `m ≥ 1`, the uniform mixed profile `1 / m` is a mixed Nash equilibrium of
 `unitIdenticalGame m`. -/
@@ -155,78 +196,68 @@ theorem isMixedNash_uniformMixedProfile (m : ℕ) [NeZero m] :
     (unitIdenticalGame m).toCostGame.IsMixedNash (uniformMixedProfile m) :=
   (isTotallyMixedNash_uniformMixedProfile m).1
 
-private theorem productWeight_uniformMixedProfile (m : ℕ) (A : Fin m → Fin m) :
-    productWeight (uniformMixedProfile m) A = (1 / (m : ℝ)) ^ m := by
-  rw [productWeight_def]
-  simp only [uniformMixedProfile, prod_const, card_univ, Fintype.card_fin]
-
 theorem load_unitIdenticalGame_eq_card (m : ℕ) (A : Fin m → Fin m) (j : Fin m) :
-    (unitIdenticalGame m).load A j = (#(univ.filter fun i : Fin m => A i = j) : ℝ) := by
-  rw [LoadBalancingGame.load_eq_sum_div]
-  simp only [unitIdenticalGame, identical, div_one, sum_const, nsmul_eq_mul, mul_one]
+    (unitIdenticalGame m).load A j = (#(univ.filter fun i : Fin m => A i = j) : ℝ) :=
+  load_unitBallsGame_eq_card m m A j
 
-/-- Exact count of assignments `Fin n → Fin B` sending exactly `d` balls to bin `j`. -/
-private theorem card_filter_binLoad_eq (n B d : ℕ) (j : Fin B) :
-    #(univ.filter fun A : Fin n → Fin B => #(univ.filter fun i : Fin n => A i = j) = d) =
-      n.choose d * (B - 1) ^ (n - d) := by
+/-- Equivalence between functions `α → β` whose `b₀`-fiber equals `S` and arbitrary functions
+`{a : α // a ∉ S} → {b : β // b ≠ b₀}`. -/
+private def fiberEquiv {α β : Type*} [Fintype α] [DecidableEq α] [DecidableEq β]
+    (b₀ : β) (S : Finset α) :
+    {f : α → β // (univ.filter fun a => f a = b₀) = S} ≃
+      ({a : α // a ∉ S} → {b : β // b ≠ b₀}) where
+  toFun := fun ⟨f, hf⟩ ⟨a, ha⟩ =>
+    ⟨f a, fun h => ha (hf ▸ mem_filter.mpr ⟨mem_univ a, h⟩)⟩
+  invFun := fun g =>
+    ⟨fun a => if ha : a ∈ S then b₀ else (g ⟨a, ha⟩).val, by
+      ext a
+      simp only [mem_filter, mem_univ, true_and]
+      by_cases ha : a ∈ S
+      · simp [ha]
+      · simp only [ha, ↓reduceDIte, iff_false]
+        exact (g ⟨a, ha⟩).property⟩
+  left_inv := fun ⟨f, hf⟩ => by
+    apply Subtype.ext
+    funext a
+    dsimp only
+    by_cases ha : a ∈ S
+    · rw [dite_eq_left ha]
+      rw [← hf] at ha
+      exact (mem_filter.mp ha).2.symm
+    · rw [dite_eq_right ha]
+  right_inv := fun g => by
+    funext ⟨a, ha⟩
+    apply Subtype.ext
+    simp only [dite_eq_right ha]
+
+/-- Exact count of functions `α → β` whose fiber over `b₀ : β` has cardinality `d`. -/
+private theorem card_filter_fiber_eq {α β : Type*} [Fintype α] [DecidableEq α]
+    [Fintype β] [DecidableEq β] (d : ℕ) (b₀ : β) :
+    #(univ.filter fun f : α → β => #(univ.filter fun a : α => f a = b₀) = d) =
+      (Fintype.card α).choose d * (Fintype.card β - 1) ^ (Fintype.card α - d) := by
   classical
-  let fibre (S : Finset (Fin n)) : Finset (Fin n → Fin B) :=
-    univ.filter fun A => (univ.filter fun i => A i = j) = S
+  let fibre (S : Finset α) : Finset (α → β) :=
+    univ.filter fun f => (univ.filter fun a => f a = b₀) = S
   have hpart :
-      (univ.filter fun A : Fin n → Fin B => #(univ.filter fun i : Fin n => A i = j) = d) =
+      (univ.filter fun f : α → β => #(univ.filter fun a : α => f a = b₀) = d) =
         (univ.powersetCard d).biUnion fibre := by
-    ext A
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ,
-      fibre]
-    exact ⟨fun h => ⟨_, h, rfl⟩, fun ⟨S, hSd, hAS⟩ => hAS ▸ hSd⟩
-  have hdisj :
-      Set.PairwiseDisjoint
-        ((univ.powersetCard d : Finset (Finset (Fin n))) : Set (Finset (Fin n))) fibre := by
-    intro S₁ _ S₂ _ hne
-    exact Finset.disjoint_left.2 fun A h1 h2 =>
+    ext f
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ, fibre]
+    exact ⟨fun h => ⟨_, h, rfl⟩, fun ⟨S, hSd, hfS⟩ => hfS ▸ hSd⟩
+  have hdisj : Set.PairwiseDisjoint
+      ((univ.powersetCard d : Finset (Finset α)) : Set (Finset α)) fibre :=
+    fun _ _ _ _ hne => Finset.disjoint_left.2 fun _ h1 h2 =>
       hne ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2)
   rw [hpart, card_biUnion hdisj]
-  have hfib_card : ∀ S ∈ univ.powersetCard d, #(fibre S) = (B - 1) ^ (n - d) := by
+  have hfib : ∀ S ∈ univ.powersetCard d,
+      #(fibre S) = (Fintype.card β - 1) ^ (Fintype.card α - d) := by
     intro S hS
-    have hSd : #S = d := (mem_powersetCard.mp hS).2
-    let e : {A : Fin n → Fin B // A ∈ fibre S} ≃
-        ({i : Fin n // i ∉ S} → {x : Fin B // x ≠ j}) :=
-      { toFun := fun ⟨A, hA⟩ ⟨i, hi⟩ =>
-          ⟨A i, fun hij => hi <| by
-            have hA' : (univ.filter fun r => A r = j) = S := (mem_filter.mp hA).2
-            rw [← hA']
-            exact mem_filter.mpr ⟨mem_univ i, hij⟩⟩
-        invFun := fun f =>
-          ⟨fun i => if hi : i ∈ S then j else (f ⟨i, hi⟩).val, by
-            simp only [fibre, mem_filter, mem_univ, true_and]
-            ext i
-            simp only [mem_filter, mem_univ, true_and]
-            by_cases hi : i ∈ S
-            · simp [hi]
-            · simp only [hi, ↓reduceDIte, iff_false]
-              exact (f ⟨i, hi⟩).property⟩
-        left_inv := fun ⟨A, hA⟩ => by
-          apply Subtype.ext
-          funext i
-          dsimp only
-          have hA' : (univ.filter fun r => A r = j) = S := (mem_filter.mp hA).2
-          by_cases hi : i ∈ S
-          · rw [dite_eq_left hi]
-            rw [← hA'] at hi
-            exact (mem_filter.mp hi).2.symm
-          · rw [dite_eq_right hi]
-        right_inv := fun f => by
-          funext ⟨i, hi⟩
-          apply Subtype.ext
-          dsimp only
-          simp only [dite_eq_right hi] }
-    have hcard_dom : Fintype.card {i : Fin n // i ∉ S} = n - d := by
-      rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_coe, hSd]
-    have hcard_cod : Fintype.card {x : Fin B // x ≠ j} = B - 1 := by
-      rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_subtype_eq]
-    rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_fun, hcard_dom, hcard_cod]
-  rw [sum_congr rfl hfib_card, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
-    smul_eq_mul]
+    let e' : {f : α → β // f ∈ fibre S} ≃ ({a : α // a ∉ S} → {b : β // b ≠ b₀}) :=
+      (Equiv.subtypeEquivRight fun f => by simp [fibre]).trans (fiberEquiv b₀ S)
+    rw [← Fintype.card_coe, Fintype.card_congr e', Fintype.card_fun,
+      Fintype.card_subtype_compl, Fintype.card_subtype_eq,
+      Fintype.card_subtype_compl, Fintype.card_coe, (mem_powersetCard.mp hS).2]
+  rw [sum_congr rfl hfib, sum_const, card_powersetCard, card_univ, smul_eq_mul]
 
 /-- Exact count of assignments `Fin n → Fin B` sending `d` balls to `j₁` and `d` balls to `j₂`
 (`j₁ ≠ j₂`). -/
@@ -236,137 +267,62 @@ private theorem card_filter_binLoad_pair_eq (n B d : ℕ) {j₁ j₂ : Fin B} (h
         #(univ.filter fun i : Fin n => A i = j₂) = d) =
       n.choose d * (n - d).choose d * (B - 2) ^ (n - 2 * d) := by
   classical
-  let pairs : Finset (Finset (Fin n) × Finset (Fin n)) :=
-    (univ.powersetCard d).biUnion fun S₁ =>
-      ((univ \ S₁).powersetCard d).image fun S₂ => (S₁, S₂)
-  let fibre (P : Finset (Fin n) × Finset (Fin n)) : Finset (Fin n → Fin B) :=
+  let fibre (S₁ : Finset (Fin n)) : Finset (Fin n → Fin B) :=
     univ.filter fun A =>
-      (univ.filter fun i => A i = j₁) = P.1 ∧ (univ.filter fun i => A i = j₂) = P.2
+      (univ.filter fun i => A i = j₁) = S₁ ∧ #(univ.filter fun i => A i = j₂) = d
   have hpart :
       (univ.filter fun A : Fin n → Fin B =>
           #(univ.filter fun i : Fin n => A i = j₁) = d ∧
           #(univ.filter fun i : Fin n => A i = j₂) = d) =
-        pairs.biUnion fibre := by
+        (univ.powersetCard d).biUnion fibre := by
     ext A
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, pairs, mem_image, mem_powersetCard,
-      subset_univ, fibre]
-    constructor
-    · rintro ⟨h1, h2⟩
-      refine ⟨(univ.filter fun i => A i = j₁, univ.filter fun i => A i = j₂), ?_, rfl, rfl⟩
-      refine ⟨_, h1, _, ⟨?_, h2⟩, rfl⟩
-      intro i hi
-      simp only [mem_sdiff, mem_univ, true_and, mem_filter] at hi ⊢
-      intro h1i
-      exact hne (h1i.symm.trans hi)
-    · rintro ⟨⟨S₁, S₂⟩, ⟨S₁', hS₁', S₂', ⟨_, hS₂'⟩, hpair⟩, hA1, hA2⟩
-      rw [hA1, hA2, ← congrArg Prod.fst hpair, ← congrArg Prod.snd hpair]
-      exact ⟨hS₁', hS₂'⟩
-  have hdisj : Set.PairwiseDisjoint (pairs : Set (Finset (Fin n) × Finset (Fin n))) fibre := by
-    intro P₁ _ P₂ _ hPne
-    refine Finset.disjoint_left.2 fun A h1 h2 => hPne ?_
-    simp only [fibre, mem_filter, mem_univ, true_and] at h1 h2
-    exact Prod.ext (h1.1.symm.trans h2.1) (h1.2.symm.trans h2.2)
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ, fibre]
+    exact ⟨fun ⟨h1, h2⟩ => ⟨_, h1, rfl, h2⟩, fun ⟨S₁, hS₁, hA1, hA2⟩ => ⟨hA1 ▸ hS₁, hA2⟩⟩
+  have hdisj : Set.PairwiseDisjoint
+      ((univ.powersetCard d : Finset (Finset (Fin n))) : Set (Finset (Fin n))) fibre :=
+    fun _ _ _ _ hS => Finset.disjoint_left.2 fun _ h1 h2 =>
+      hS ((mem_filter.mp h1).2.1.symm.trans (mem_filter.mp h2).2.1)
   rw [hpart, card_biUnion hdisj]
-  have hfib_card : ∀ P ∈ pairs, #(fibre P) = (B - 2) ^ (n - 2 * d) := by
-    intro ⟨S₁, S₂⟩ hP
-    simp only [pairs, mem_biUnion, mem_powersetCard, subset_univ, true_and, mem_image,
-      Prod.mk.injEq] at hP
-    obtain ⟨S₁', hS₁', S₂', ⟨hsub, hS₂'⟩, rfl, rfl⟩ := hP
-    have hdisjS : Disjoint S₁' S₂' :=
-      Finset.disjoint_left.2 fun i hi1 hi2 => (mem_sdiff.mp (hsub hi2)).2 hi1
-    let e : {A : Fin n → Fin B // A ∈ fibre (S₁', S₂')} ≃
-        ({i : Fin n // i ∉ S₁' ∪ S₂'} → {x : Fin B // x ≠ j₁ ∧ x ≠ j₂}) :=
-      { toFun := fun ⟨A, hA⟩ ⟨i, hi⟩ =>
-          ⟨A i, by
-            obtain ⟨hA1, hA2⟩ := (mem_filter.mp hA).2
-            dsimp only at hA1 hA2
-            rw [mem_union, not_or] at hi
-            refine ⟨fun h1 => hi.1 ?_, fun h2 => hi.2 ?_⟩
-            · rw [← hA1]; exact mem_filter.mpr ⟨mem_univ i, h1⟩
-            · rw [← hA2]; exact mem_filter.mpr ⟨mem_univ i, h2⟩⟩
-        invFun := fun f =>
-          ⟨fun i =>
-            if h1 : i ∈ S₁' then j₁
-            else if h2 : i ∈ S₂' then j₂
-            else (f ⟨i, by simp [mem_union, h1, h2]⟩).val, by
-            simp only [fibre, mem_filter, mem_univ, true_and]
-            constructor
-            · ext i
-              simp only [mem_filter, mem_univ, true_and]
-              by_cases h1 : i ∈ S₁'
-              · simp [h1]
-              · by_cases h2 : i ∈ S₂'
-                · simp [h1, h2, hne.symm]
-                · simp only [h1, h2, ↓reduceDIte, iff_false]
-                  exact (f ⟨i, by simp [mem_union, h1, h2]⟩).property.1
-            · ext i
-              simp only [mem_filter, mem_univ, true_and]
-              by_cases h1 : i ∈ S₁'
-              · have hnot2 : i ∉ S₂' := Finset.disjoint_left.mp hdisjS h1
-                simp [h1, hnot2, hne]
-              · by_cases h2 : i ∈ S₂'
-                · simp [h1, h2]
-                · simp only [h1, h2, ↓reduceDIte, iff_false]
-                  exact (f ⟨i, by simp [mem_union, h1, h2]⟩).property.2⟩
-        left_inv := fun ⟨A, hA⟩ => by
-          apply Subtype.ext
-          funext i
-          dsimp only
-          obtain ⟨hA1, hA2⟩ := (mem_filter.mp hA).2
-          dsimp only at hA1 hA2
-          by_cases h1 : i ∈ S₁'
-          · rw [dite_eq_left h1]
-            rw [← hA1] at h1
-            exact (mem_filter.mp h1).2.symm
-          · rw [dite_eq_right h1]
-            by_cases h2 : i ∈ S₂'
-            · rw [dite_eq_left h2]
-              rw [← hA2] at h2
-              exact (mem_filter.mp h2).2.symm
-            · rw [dite_eq_right h2]
-        right_inv := fun f => by
-          funext ⟨i, hi⟩
-          apply Subtype.ext
-          dsimp only
-          have hnot : i ∉ S₁' ∧ i ∉ S₂' := by simpa [mem_union] using hi
-          simp only [dite_eq_right hnot.1, dite_eq_right hnot.2] }
-    have hcard_union : #(S₁' ∪ S₂') = 2 * d := by
-      rw [card_union_of_disjoint hdisjS, hS₁', hS₂']
-      ring
-    have hcard_dom : Fintype.card {i : Fin n // i ∉ S₁' ∪ S₂'} = n - 2 * d := by
-      rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_coe, hcard_union]
-    have hcard_cod : Fintype.card {x : Fin B // x ≠ j₁ ∧ x ≠ j₂} = B - 2 := by
-      have heq : (univ.filter fun x : Fin B => x ≠ j₁ ∧ x ≠ j₂) = univ \ {j₁, j₂} := by
-        ext x
-        simp [mem_sdiff, mem_insert, mem_singleton, not_or]
-      rw [Fintype.card_subtype, heq, card_sdiff_of_subset (subset_univ _), card_univ,
-        Fintype.card_fin, card_pair hne]
-    calc #(fibre (S₁', S₂'))
-        = Fintype.card ({i : Fin n // i ∉ S₁' ∪ S₂'} → {x : Fin B // x ≠ j₁ ∧ x ≠ j₂}) := by
-          rw [← Fintype.card_coe, Fintype.card_congr e]
-      _ = (B - 2) ^ (n - 2 * d) := by
-          rw [Fintype.card_fun, hcard_dom, hcard_cod]
-  have hcard_pairs : #pairs = n.choose d * (n - d).choose d := by
-    have hdisjP :
-        Set.PairwiseDisjoint
-          ((univ.powersetCard d : Finset (Finset (Fin n))) : Set (Finset (Fin n)))
-          (fun S₁ => ((univ \ S₁).powersetCard d).image fun S₂ => (S₁, S₂)) := by
-      intro S₁ _ S₁' _ hneS
-      refine Finset.disjoint_left.2 fun P h1 h2 => ?_
-      obtain ⟨_, _, rfl⟩ := mem_image.mp h1
-      obtain ⟨_, _, hEq⟩ := mem_image.mp h2
-      exact hneS (congrArg Prod.fst hEq).symm
-    dsimp only [pairs]
-    rw [card_biUnion hdisjP]
-    have hinner : ∀ S₁ ∈ (univ : Finset (Fin n)).powersetCard d,
-        #(((univ \ S₁).powersetCard d).image fun S₂ => (S₁, S₂)) = (n - d).choose d := by
-      intro S₁ hS₁
-      rw [card_image_of_injective _ (fun _ _ h => congrArg Prod.snd h), card_powersetCard,
-        card_sdiff_of_subset (subset_univ S₁), card_univ, Fintype.card_fin,
-        (mem_powersetCard.mp hS₁).2]
-    rw [sum_congr rfl hinner, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
-      smul_eq_mul]
-  rw [sum_congr rfl hfib_card, sum_const, smul_eq_mul, hcard_pairs]
+  have hfib : ∀ S₁ ∈ univ.powersetCard d,
+      #(fibre S₁) = (n - d).choose d * (B - 2) ^ (n - 2 * d) := by
+    intro S₁ hS₁
+    let b₂ : {x : Fin B // x ≠ j₁} := ⟨j₂, hne.symm⟩
+    have hcard_eq (A : Fin n → Fin B) (hA : (univ.filter fun i => A i = j₁) = S₁) :
+        #(univ.filter fun u : {i : Fin n // i ∉ S₁} => fiberEquiv j₁ S₁ ⟨A, hA⟩ u = b₂) =
+          #(univ.filter fun i : Fin n => A i = j₂) := by
+      refine Finset.card_bij (fun u _ => u.val) ?_ (fun _ _ _ _ h => Subtype.ext h) ?_
+      · intro u hu
+        exact mem_filter.mpr ⟨mem_univ u.val, congrArg Subtype.val (mem_filter.mp hu).2⟩
+      · intro i hi
+        have hi2 : A i = j₂ := (mem_filter.mp hi).2
+        have hiNot : i ∉ S₁ := fun hS =>
+          hne ((mem_filter.mp (hA.symm ▸ hS)).2.symm.trans hi2)
+        exact ⟨⟨i, hiNot⟩, mem_filter.mpr ⟨mem_univ _, Subtype.ext hi2⟩, rfl⟩
+    let eS : {A : Fin n → Fin B // A ∈ fibre S₁} ≃
+        {g : {i : Fin n // i ∉ S₁} → {x : Fin B // x ≠ j₁} //
+          #(univ.filter fun u => g u = b₂) = d} :=
+      { toFun := fun ⟨A, hA⟩ =>
+          ⟨fiberEquiv j₁ S₁ ⟨A, (mem_filter.mp hA).2.1⟩,
+            (hcard_eq A (mem_filter.mp hA).2.1).trans (mem_filter.mp hA).2.2⟩
+        invFun := fun ⟨g, hg⟩ =>
+          ⟨((fiberEquiv j₁ S₁).symm g).val, mem_filter.mpr ⟨mem_univ _,
+            ((fiberEquiv j₁ S₁).symm g).property, by
+              have h := hcard_eq ((fiberEquiv j₁ S₁).symm g).val
+                ((fiberEquiv j₁ S₁).symm g).property
+              rw [Equiv.apply_symm_apply] at h
+              exact h.symm.trans hg⟩⟩
+        left_inv := fun ⟨A, hA⟩ => Subtype.ext <| by
+          have h := congrArg Subtype.val
+            ((fiberEquiv j₁ S₁).symm_apply_apply ⟨A, (mem_filter.mp hA).2.1⟩)
+          exact h
+        right_inv := fun ⟨g, _⟩ => Subtype.ext <| (fiberEquiv j₁ S₁).apply_symm_apply g }
+    rw [← Fintype.card_coe, Fintype.card_congr eS, Fintype.card_subtype,
+      card_filter_fiber_eq d b₂, Fintype.card_subtype_compl, Fintype.card_fin,
+      Fintype.card_coe, (mem_powersetCard.mp hS₁).2, Fintype.card_subtype_compl,
+      Fintype.card_fin, Fintype.card_subtype_eq]
+    rw [show B - 1 - 1 = B - 2 by omega, show n - d - d = n - 2 * d by omega]
+  rw [sum_congr rfl hfib, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
+    smul_eq_mul, mul_assoc]
 
 /-- Negative correlation of exact-load events for two distinct bins when `n` balls are thrown
 uniformly into `B ≥ 2` bins, with `2 * n ≤ d * B` and `2 * d ≤ n`:
@@ -472,6 +428,26 @@ theorem half_pow_le_descFactorial_div_pow {n d : ℕ} (hn : 1 ≤ n) (h2d : 2 * 
   rw [div_le_div_iff₀ (by norm_num) hn_pos, Nat.cast_sub (by omega : i ≤ n)]
   cast_linarith only [show 2 * i ≤ n by omega]
 
+/-- Rewrite the exact single-bin occupancy probability `C(n, d) * (B - 1)^(n - d) / B^n`
+in terms of `(n)_d / n^d`, mean load `n / B`, and `((B - 1) / B)^(n - d)`. -/
+theorem exactBinLoadProb_eq_descFactorial_mul {n B d : ℕ} (hB : 1 ≤ B) (hd : d ≤ n) :
+    ((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n =
+      ((n.descFactorial d : ℝ) / (n : ℝ) ^ d) *
+        (((n : ℝ) / (B : ℝ)) ^ d / (d.factorial : ℝ)) *
+        (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by
+  rcases eq_or_ne n 0 with rfl | hn
+  · obtain rfl : d = 0 := Nat.le_zero.mp hd
+    simp
+  · have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
+    have hB_pos : (0 : ℝ) < (B : ℝ) := Nat.cast_pos.mpr hB
+    have hchoose_eq : (n.choose d : ℝ) = (n.descFactorial d : ℝ) / (d.factorial : ℝ) := by
+      rw [eq_div_iff (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)), mul_comm]
+      exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
+    have hB_split : (B : ℝ) ^ n = (B : ℝ) ^ d * (B : ℝ) ^ (n - d) := by
+      rw [← pow_add, Nat.add_sub_of_le hd]
+    rw [hchoose_eq, hB_split, div_pow, div_pow]
+    field_simp [hB_pos.ne', hn_pos.ne', Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)]
+
 /-- Lower bound on `B * p_d` for `n = a * B` balls thrown uniformly into `B ≥ 2` bins: whenever
 `1 ≤ a`, `2 * a ≤ d`, `2 * d ≤ n`, and `3 ^ a * 2 ^ d * d! ≤ B * a ^ d`, the expected number of
 bins receiving exact load `d` is at least `1`. -/
@@ -481,7 +457,9 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
     1 ≤ (B : ℝ) * (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n) := by
   have hB_pos : (0 : ℝ) < (B : ℝ) := by exact_mod_cast (by omega : 0 < B)
   have ha_pos : (0 : ℝ) < (a : ℝ) := by exact_mod_cast (by omega : 0 < a)
-  have hn_pos_nat : 0 < n := by rw [hn]; exact Nat.mul_pos (by omega) (by omega)
+  have hn_pos_nat : 0 < n := by
+    rw [hn]
+    exact Nat.mul_pos (by omega) (by omega)
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos_nat
   -- `((B - 1) / B)^(n - d) ≥ ((B - 1) / B)^(a * (B - 1)) = ((1 - B⁻¹)^(B - 1))^a ≥ (1 / 3)^a`.
   have hpow_ge : (1 / 3 : ℝ) ^ a ≤ (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by
@@ -515,23 +493,12 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
         ≤ ((1 - (B : ℝ)⁻¹) ^ (B - 1)) ^ a := pow_le_pow_left₀ (by norm_num) hstep a
       _ = (1 - (B : ℝ)⁻¹) ^ (a * (B - 1)) := by rw [← pow_mul, mul_comm]
       _ ≤ (1 - (B : ℝ)⁻¹) ^ (n - d) := hmono
-  -- `(n)_d / n^d ≥ (1 / 2)^d`, since `i < d ≤ n / 2`.
   have hdesc_ge : (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d :=
     half_pow_le_descFactorial_div_pow hn_pos_nat h2d
-  have hchoose_eq : (n.choose d : ℝ) = (n.descFactorial d : ℝ) / (d.factorial : ℝ) := by
-    rw [eq_div_iff (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)), mul_comm]
-    exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
-  have hB_split : (B : ℝ) ^ n = (B : ℝ) ^ d * (B : ℝ) ^ (n - d) := by
-    rw [← pow_add, Nat.add_sub_of_le (by omega : d ≤ n)]
-  have hn_cast : (n : ℝ) = (a : ℝ) * (B : ℝ) := by exact_mod_cast hn
-  have hrew :
-      ((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n =
-        ((n.descFactorial d : ℝ) / (n : ℝ) ^ d) * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
-          (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by
-    rw [hchoose_eq, hB_split, div_pow, hn_cast, mul_pow]
-    field_simp [hB_pos.ne', ha_pos.ne', Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)]
-  rw [hrew]
-  have hfac_pos : (0 : ℝ) < (d.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos d)
+  have hn_div : (n : ℝ) / (B : ℝ) = (a : ℝ) := by
+    have hn_cast : (n : ℝ) = (a : ℝ) * (B : ℝ) := by exact_mod_cast hn
+    rw [hn_cast, mul_div_cancel_right₀ _ hB_pos.ne']
+  rw [exactBinLoadProb_eq_descFactorial_mul (by omega) (by omega), hn_div]
   have hcond_r : (3 : ℝ) ^ a * (2 : ℝ) ^ d * (d.factorial : ℝ) ≤ (B : ℝ) * (a : ℝ) ^ d := by
     exact_mod_cast hcond
   have hprod_ge :
@@ -547,7 +514,8 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
     (one_le_div (by positivity)).mpr hcond_r
   calc (1 : ℝ) ≤ (B : ℝ) * ((1 / 2 : ℝ) ^ d * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
           (1 / 3 : ℝ) ^ a) := by
-        rw [hsimp]; exact hge1
+        rw [hsimp]
+        exact hge1
     _ ≤ (B : ℝ) * (((n.descFactorial d : ℝ) / (n : ℝ) ^ d) * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
           (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d)) :=
         mul_le_mul_of_nonneg_left hprod_ge hB_pos.le
@@ -576,7 +544,7 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
     ((n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d)) / (B : ℝ) ^ n
   have hbin : ∀ j : Fin B, ∑ A : Fin n → Fin B, w * ind A j = p := fun j => by
     simp only [ind, mul_ite, mul_one, mul_zero, ← sum_filter, sum_const, nsmul_eq_mul,
-      card_filter_binLoad_eq]
+      card_filter_fiber_eq, Fintype.card_fin]
     simp only [w, p, one_div_pow, Nat.cast_mul, Nat.cast_pow]
     ring
   have hEY : ∑ A : Fin n → Fin B, w * Y A = (B : ℝ) * p := by
@@ -608,7 +576,9 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
     simp only [hpair, sum_add_distrib, sum_ite_eq, mem_univ, ↓reduceIte]
     sum_ring [Fintype.card_fin]
   have hY_nn : ∀ A, 0 ≤ Y A := fun A =>
-    sum_nonneg fun j _ => by simp only [ind]; split_ifs <;> norm_num
+    sum_nonneg fun j _ => by
+      simp only [ind]
+      split_ifs <;> norm_num
   have hEY_good : ∑ A ∈ good, w * Y A = ∑ A : Fin n → Fin B, w * Y A := by
     refine sum_subset (subset_univ good) fun A _ hA => ?_
     simp only [good, mem_filter, mem_univ, true_and, not_lt] at hA
@@ -699,7 +669,7 @@ theorem ballsIntoBins_tail_ge_half {m k : ℕ} [NeZero m] (hk : 2 ≤ k)
   have hmul := ballsIntoBins_mul_tail_ge_half (n := m) (a := 1) (B := m) (d := k)
     (one_mul m).symm le_rfl hm2 (by omega) h2k (by simpa using hm)
   refine hmul.trans (sum_le_sum fun A _ => ?_)
-  rw [productWeight_uniformMixedProfile]
+  rw [uniformMixedProfile, productWeight_uniformBallsProfile]
   split_ifs with h1 h2
   · exact le_rfl
   · exfalso
@@ -716,49 +686,21 @@ then `expectedMakespan ≥ k / 2`. -/
 theorem ballsIntoBins_expectedMakespan_ge_half_of_factorial {m k : ℕ} [NeZero m] (hk : 2 ≤ k)
     (hm : 3 * 2 ^ k * k.factorial ≤ m) :
     (k : ℝ) / 2 ≤ (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := by
-  have htail := ballsIntoBins_tail_ge_half (m := m) hk hm
-  have hpt : ∀ A : Fin m → Fin m,
-      (k : ℝ) * (if (k : ℝ) ≤ (unitIdenticalGame m).makespan A then
-          productWeight (uniformMixedProfile m) A else 0) ≤
-        productWeight (uniformMixedProfile m) A * (unitIdenticalGame m).makespan A := fun A => by
-    have hw_nn : 0 ≤ productWeight (uniformMixedProfile m) A := by
-      rw [productWeight_uniformMixedProfile]; positivity
-    split_ifs with h
-    · nlinarith
-    · rw [mul_zero]
-      exact mul_nonneg hw_nn ((unitIdenticalGame m).makespan_nonneg A)
-  calc (k : ℝ) / 2 = (k : ℝ) * (1 / 2 : ℝ) := by ring
-    _ ≤ (k : ℝ) * ∑ A : Fin m → Fin m,
-          if (k : ℝ) ≤ (unitIdenticalGame m).makespan A then
-            productWeight (uniformMixedProfile m) A else 0 :=
-        mul_le_mul_of_nonneg_left htail (Nat.cast_nonneg k)
-    _ = ∑ A : Fin m → Fin m, (k : ℝ) *
-          (if (k : ℝ) ≤ (unitIdenticalGame m).makespan A then
-            productWeight (uniformMixedProfile m) A else 0) := mul_sum _ _ _
-    _ ≤ ∑ A : Fin m → Fin m,
-          productWeight (uniformMixedProfile m) A * (unitIdenticalGame m).makespan A :=
-        sum_le_sum fun A _ => hpt A
-    _ = (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := rfl
+  have h := mul_le_sum_mul_of_tail_le (Nat.cast_nonneg k)
+    (productWeight_nonneg fun i => (isMixedStrategy_uniformBallsProfile m m i).nonneg)
+    (fun A => (unitIdenticalGame m).makespan_nonneg A)
+    (fun _ hA => hA) (ballsIntoBins_tail_ge_half (m := m) hk hm)
+  rw [LoadBalancingGame.expectedMakespan, uniformMixedProfile]
+  linarith
 
 /-- On `m ≥ 1` identical machines with `m` unit jobs, the uniform profile has expected makespan at
 least `1`. -/
 theorem one_le_expectedMakespan_unitIdenticalGame (m : ℕ) [NeZero m] :
-    1 ≤ (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := by
-  have hp1 : ∀ i : Fin m, ∑ j : Fin m, uniformMixedProfile m i j = 1 := fun _ => by
-    have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (NeZero.pos m)
-    simp only [uniformMixedProfile, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  have hms1 : ∀ A : Fin m → Fin m, 1 ≤ (unitIdenticalGame m).makespan A := fun A => by
-    have h := (unitIdenticalGame m).optMakespan_le A
-    rwa [optMakespan_unitIdenticalGame] at h
-  calc (1 : ℝ) = ∑ A : Fin m → Fin m, productWeight (uniformMixedProfile m) A * 1 := by
-        simp [sum_productWeight hp1]
-    _ ≤ ∑ A : Fin m → Fin m,
-          productWeight (uniformMixedProfile m) A * (unitIdenticalGame m).makespan A := by
-        refine sum_le_sum fun A _ => mul_le_mul_of_nonneg_left (hms1 A) ?_
-        rw [productWeight_uniformMixedProfile]
-        positivity
-    _ = (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := rfl
+    1 ≤ (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) :=
+  (unitIdenticalGame m).le_expectedMakespan_of_forall
+    (isMixedStrategy_uniformBallsProfile m m) fun A => by
+      have h := (unitIdenticalGame m).optMakespan_le A
+      rwa [optMakespan_unitIdenticalGame] at h
 
 /-- **Balls-into-bins & identical-machine mixed PoA lower bound** ([KoutsoupiasPapadimitriou1999];
 [CzumajVocking2002]; [Vocking2007], §20.4.1, Proposition 20.11 and Theorem 20.12, p. 530): for
@@ -773,11 +715,14 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
   · -- Large `m ≥ 24`: choose `k ≥ 2` with `3 * 2^k * k! ≤ m < 3 * 2^(k+1) * (k+1)!`.
     let f : ℕ → ℕ := fun k => 3 * 2 ^ k * k.factorial
     have hf_ge (k : ℕ) : k ≤ f k :=
-      Nat.lt_two_pow_self.le.trans
-        (by dsimp only [f]; nlinarith [k.factorial_pos, Nat.one_le_two_pow (n := k)])
+      Nat.lt_two_pow_self.le.trans (by
+        dsimp only [f]
+        nlinarith [k.factorial_pos, Nat.one_le_two_pow (n := k)])
     obtain ⟨k, hk2, hfk_le, hm_lt_next⟩ :=
       (Filter.tendsto_atTop_mono hf_ge Filter.tendsto_id).exists_le_lt_succ
-        (show f 2 ≤ m by norm_num [f, Nat.factorial]; omega)
+        (show f 2 ≤ m by
+          norm_num [f, Nat.factorial]
+          omega)
     have hk_real : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk2
     have hexp1 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
     have hexp_lt_m : Real.exp (k : ℝ) < (m : ℝ) := by

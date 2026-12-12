@@ -34,6 +34,13 @@ namespace List
 @[simp] theorem consecutivePairs_singleton {α : Type*} (a : α) :
     List.consecutivePairs [a] = [] := rfl
 
+/-- Mapping a function over a list maps both endpoints of every consecutive pair. -/
+theorem consecutivePairs_map {α β : Type*} (f : α → β) (l : List α) :
+    (l.map f).consecutivePairs = l.consecutivePairs.map fun e => (f e.1, f e.2) := by
+  unfold List.consecutivePairs
+  rw [← List.map_tail, List.zip_map_left, List.zip_map_right, List.map_map]
+  rfl
+
 theorem length_consecutivePairs {α : Type*} (l : List α) :
     l.consecutivePairs.length = l.length - 1 := by
   simp only [consecutivePairs, length_zip, length_tail, Nat.min_eq_right (Nat.sub_le _ _)]

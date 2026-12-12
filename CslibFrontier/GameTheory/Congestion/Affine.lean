@@ -16,7 +16,6 @@ import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # The price of anarchy of congestion games with affine latencies
@@ -103,17 +102,12 @@ Example 2.5). -/
 theorem isSmooth_of_hasAffineLatencies (h : C.HasAffineLatencies) :
     C.toCostGame.IsSmooth (5 / 3) (1 / 3) := by
   have := Fintype.ofFinite E
+  have hmono := h.monotone_latency
   obtain ⟨a, b, ha, hb, hl⟩ := h
   intro s s'
   calc ∑ i, C.toCostGame.cost i (Function.update s i (s' i))
-      ≤ ∑ i, ∑ e ∈ C.resources i (s' i), C.latency e (C.load s e + 1) :=
-        Finset.sum_le_sum fun i _ => by
-          rw [toCostGame_cost, Function.update_self]
-          refine Finset.sum_le_sum fun e _ => ?_
-          rw [hl, hl]
-          cast_nlinarith [C.load_update_le s i (s' i) e, ha e]
-    _ = ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
-        C.sum_sum_resources_eq_sum_load_mul s' _
+      ≤ ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
+        C.sum_cost_update_le hmono s s'
     _ ≤ ∑ e, (5 / 3 * ((C.load s' e : ℝ) * C.latency e (C.load s' e))
           + 1 / 3 * ((C.load s e : ℝ) * C.latency e (C.load s e))) := by
         refine Finset.sum_le_sum fun e _ => ?_
@@ -199,7 +193,12 @@ theorem exists_socialCost_eq_five_halves_mul :
         C.toCostGame.socialCost s = 5 / 2 * C.toCostGame.socialCost s' :=
   ⟨tightGame, fun _ => false, fun _ => true,
     ⟨fun _ => 1, fun _ => 0, fun _ => zero_le_one, fun _ => le_rfl, fun _ _ => by simp [tightGame]⟩,
-    tightGame_isPureNash, by rw [tightGame_socialCost_true]; norm_num,
-    by rw [tightGame_socialCost_false, tightGame_socialCost_true]; norm_num⟩
+    tightGame_isPureNash,
+    by
+      rw [tightGame_socialCost_true]
+      norm_num,
+    by
+      rw [tightGame_socialCost_false, tightGame_socialCost_true]
+      norm_num⟩
 
 end Cslib.GameTheory.CongestionGame

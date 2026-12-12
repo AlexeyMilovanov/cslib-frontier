@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Tactic.FinCases
@@ -61,9 +62,8 @@ theorem mem_segment_translate_iff (v a b : Point) (p : ℝ × ℝ) :
 
 private theorem consecutivePairs_translate (v : Point) (r : Route) :
     (translate v r).consecutivePairs =
-      r.consecutivePairs.map (fun e => (e.1 + v, e.2 + v)) := by
-  simp only [translate, List.consecutivePairs, ← List.map_tail, List.zip_map]
-  rfl
+      r.consecutivePairs.map (fun e => (e.1 + v, e.2 + v)) :=
+  List.consecutivePairs_map (· + v) r
 
 /-- Membership in a translated support is precisely translated membership. -/
 theorem mem_support_translate_iff (v : Point) (r : Route) (p : ℝ × ℝ) :

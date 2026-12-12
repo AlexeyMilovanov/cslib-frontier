@@ -441,12 +441,8 @@ private theorem isSmooth_of_latency_bound {lam μ : ℝ}
   have := Fintype.ofFinite E
   intro s s'
   calc ∑ i, C.toCostGame.cost i (Function.update s i (s' i))
-      ≤ ∑ i, ∑ e ∈ C.resources i (s' i), C.latency e (C.load s e + 1) := by
-        refine sum_le_sum fun i _ => ?_
-        rw [toCostGame_cost, Function.update_self]
-        exact sum_le_sum fun e _ => hmono e (C.load_update_le s i (s' i) e)
-    _ = ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
-        C.sum_sum_resources_eq_sum_load_mul s' fun e => C.latency e (C.load s e + 1)
+      ≤ ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
+        C.sum_cost_update_le hmono s s'
     _ ≤ ∑ e, (lam * ((C.load s' e : ℝ) * C.latency e (C.load s' e)) +
           μ * ((C.load s e : ℝ) * C.latency e (C.load s e))) :=
         sum_le_sum fun e _ => he e (C.load s' e) (C.load s e)

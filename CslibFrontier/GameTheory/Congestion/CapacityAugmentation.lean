@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.Basic
-public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
 public import CslibFrontier.GameTheory.Congestion.MarginalCostPricing
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
@@ -190,7 +189,9 @@ theorem pigouBound_concaveLatencies :
         have ht_quad : t * (1 - t) ≤ 1 / 4 := by nlinarith [sq_nonneg (t - 1 / 2)]
         calc x * (c r - c x)
             ≤ x * (c r - t * c r) := mul_le_mul_of_nonneg_left (by linarith) hx
-          _ = t * (1 - t) * (r * c r) := by rw [hx_eq]; ring
+          _ = t * (1 - t) * (r * c r) := by
+                rw [hx_eq]
+                ring
           _ ≤ 1 / 4 * (r * c r) := mul_le_mul_of_nonneg_right ht_quad hcr0
   · refine le_of_eq_of_le ?_
       (pigouRatio_le_pigouBound id_mem_concaveLatencies zero_le_one (by norm_num : (0 : ℝ) ≤ 1 / 2))
@@ -205,7 +206,9 @@ theorem NonatomicCongestionGame.IsWardrop.cost_le_four_thirds_of_mem_concaveLate
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : G.IsFeasible g) :
     G.cost f ≤ 4 / 3 * G.cost g := by
   have h := hf.cost_le_toReal_pigouBound_mul (C := concaveLatencies)
-    (by rw [pigouBound_concaveLatencies]; exact ENNReal.ofReal_ne_top) hG
+    (by
+      rw [pigouBound_concaveLatencies]
+      exact ENNReal.ofReal_ne_top) hG
     (fun e => (hG e).1) (fun e => (hG e).2.1) hg
   rwa [pigouBound_concaveLatencies, ENNReal.toReal_ofReal (by norm_num)] at h
 
@@ -217,16 +220,18 @@ private theorem tendsto_polynomialPigouBound_mul_log_div :
     Tendsto (fun p : ℝ => (1 - p * (p + 1) ^ (-(p + 1) / p))⁻¹ * (Real.log p / p))
       atTop (𝓝 1) := by
   set u : ℝ → ℝ := fun p => Real.log (p + 1) / p
+  have h1p : Tendsto (fun p : ℝ => 1 + p⁻¹) atTop (𝓝 1) := by
+    simpa only [add_zero] using (tendsto_const_nhds (x := (1 : ℝ))).add tendsto_inv_atTop_zero
+  have hinv_log : Tendsto (fun p : ℝ => (Real.log p)⁻¹) atTop (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp Real.tendsto_log_atTop
   have hu_zero : Tendsto u atTop (𝓝 0) := by
     have hlog_div : Tendsto (fun x : ℝ => Real.log x / x) atTop (𝓝 0) := by
       simpa only [pow_one, one_mul, add_zero] using
         Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero
     have h1 : Tendsto (fun p : ℝ => Real.log (p + 1) / (p + 1)) atTop (𝓝 0) :=
       hlog_div.comp (tendsto_atTop_add_const_right atTop 1 tendsto_id)
-    have h2 : Tendsto (fun p : ℝ => 1 + p⁻¹) atTop (𝓝 (1 + 0)) :=
-      tendsto_const_nhds.add tendsto_inv_atTop_zero
-    have hprod := h1.mul h2
-    rw [zero_mul] at hprod
+    have hprod : Tendsto (fun p : ℝ => Real.log (p + 1) / (p + 1) * (1 + p⁻¹)) atTop (𝓝 0) := by
+      simpa only [zero_mul] using h1.mul h1p
     refine hprod.congr' ?_
     filter_upwards [eventually_ge_atTop (1 : ℝ)] with p hp
     dsimp only [u]
@@ -249,13 +254,9 @@ private theorem tendsto_polynomialPigouBound_mul_log_div :
     filter_upwards [eventually_ge_atTop (2 : ℝ)] with p _
     simp only [Function.comp_apply, slope_def_field, ψ, neg_zero, Real.exp_zero, sub_self, sub_zero]
   have hlog_ratio : Tendsto (fun p : ℝ => Real.log (p + 1) / Real.log p) atTop (𝓝 1) := by
-    have h1p : Tendsto (fun p : ℝ => 1 + p⁻¹) atTop (𝓝 1) := by
-      simpa only [add_zero] using (tendsto_const_nhds (x := (1 : ℝ))).add tendsto_inv_atTop_zero
     have hlog1p : Tendsto (fun p : ℝ => Real.log (1 + p⁻¹)) atTop (𝓝 0) := by
       simpa only [Function.comp_def, Real.log_one] using
         (Real.continuousAt_log one_ne_zero).tendsto.comp h1p
-    have hinv_log : Tendsto (fun p : ℝ => (Real.log p)⁻¹) atTop (𝓝 0) :=
-      tendsto_inv_atTop_zero.comp Real.tendsto_log_atTop
     have hsum : Tendsto (fun p : ℝ => 1 + Real.log (1 + p⁻¹) * (Real.log p)⁻¹) atTop (𝓝 1) := by
       simpa only [mul_zero, add_zero] using
         (tendsto_const_nhds (x := (1 : ℝ))).add (hlog1p.mul hinv_log)
@@ -270,15 +271,11 @@ private theorem tendsto_polynomialPigouBound_mul_log_div :
   have hrem : Tendsto (fun p : ℝ => (1 + p⁻¹)⁻¹ * (Real.log p)⁻¹ * Real.exp (-u p))
       atTop (𝓝 0) := by
     have h1 : Tendsto (fun p : ℝ => (1 + p⁻¹)⁻¹) atTop (𝓝 1) := by
-      have h1p : Tendsto (fun p : ℝ => 1 + p⁻¹) atTop (𝓝 1) := by
-        simpa only [add_zero] using (tendsto_const_nhds (x := (1 : ℝ))).add tendsto_inv_atTop_zero
       simpa only [inv_one] using h1p.inv₀ one_ne_zero
-    have h2 : Tendsto (fun p : ℝ => (Real.log p)⁻¹) atTop (𝓝 0) :=
-      tendsto_inv_atTop_zero.comp Real.tendsto_log_atTop
     have h3 : Tendsto (fun p : ℝ => Real.exp (-u p)) atTop (𝓝 1) := by
       simpa only [Function.comp_def, neg_zero, Real.exp_zero] using
         Real.continuous_exp.continuousAt.tendsto.comp hu_zero.neg
-    simpa only [mul_zero, zero_mul] using (h1.mul h2).mul h3
+    simpa only [mul_zero, zero_mul] using (h1.mul hinv_log).mul h3
   have hF : Tendsto
       (fun p : ℝ => (1 - p * (p + 1) ^ (-(p + 1) / p)) * (p / Real.log p)) atTop (𝓝 1) := by
     have hmain : Tendsto
@@ -471,7 +468,9 @@ theorem IsWardrop.cost_le_of_scaleRate_two [DecidableEq K] [Finite E]
     (hm : ∀ e, MonotoneOn (G.latency e) (Ici 0))
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : (G.scaleRate 2).IsFeasible g) :
     G.cost f ≤ G.cost g := by
-  have hg' : (G.scaleRate (1 + 1)).IsFeasible g := by norm_num; exact hg
+  have hg' : (G.scaleRate (1 + 1)).IsFeasible g := by
+    norm_num
+    exact hg
   have h := hf.cost_le_inv_mul_of_scaleRate h0 hm zero_lt_one hg'
   linarith
 
@@ -529,7 +528,9 @@ theorem IsWardrop.speedup_two_cost_le [DecidableEq K] [Finite E]
     (hm : ∀ e, MonotoneOn (G.latency e) (Ici 0))
     {f_tilde g : P → ℝ} (hf : (G.speedup 2).IsWardrop f_tilde) (hg : G.IsFeasible g) :
     (G.speedup 2).cost f_tilde ≤ G.cost g := by
-  have hf' : (G.speedup (1 + 1)).IsWardrop f_tilde := by norm_num; exact hf
+  have hf' : (G.speedup (1 + 1)).IsWardrop f_tilde := by
+    norm_num
+    exact hf
   have h := hf'.speedup_cost_le h0 hm zero_lt_one hg
   norm_num at h ⊢
   exact h
@@ -561,7 +562,9 @@ theorem exists_pigouNetwork_pow_scaleRate_cost_lt {δ ε : ℝ} (hδ : 0 < δ) (
   · rw [pigouNetwork_cost]
     simp only [Matrix.cons_val_zero, Matrix.cons_val_one, one_pow, mul_one]
     have hpow : t * t ^ d ≤ t ^ d := mul_le_of_le_one_left (pow_nonneg ht_pos.le d) ht_lt_one.le
-    have hsub : 1 + δ - t = δ + η := by dsimp only [t]; ring
+    have hsub : 1 + δ - t = δ + η := by
+      dsimp only [t]
+      ring
     rw [hsub]
     linarith
 
@@ -588,7 +591,9 @@ theorem HasAffineLatencies.cost_le_of_scaleRate [DecidableEq K] [Finite E]
     ring
   rw [hrhs, le_inv_mul_iff₀ h1δ] at hvi
   have hcost_f_nonneg : 0 ≤ G.cost f :=
-    G.cost_nonneg (fun e x hx => by rw [hl]; nlinarith [ha e, hb e]) hf.1.1
+    G.cost_nonneg (fun e x hx => by
+      rw [hl]
+      nlinarith [ha e, hb e]) hf.1.1
   have hcost_f_eq : G.cost f = ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow f e := by
     rw [G.cost_eq_sum_edgeFlow]
     exact Finset.sum_congr rfl fun e _ => mul_comm _ _
@@ -632,7 +637,8 @@ theorem affine_scaleRate_bound_iff {δ : ℝ} (hδ0 : 0 ≤ δ) :
     refine ⟨fun p => ?_, fun _ => ?_⟩
     · fin_cases p
       · simp [g]
-      · simp [g]; linarith
+      · simp [g]
+        linarith
     · simp [G, scaleRate_commodity, scaleRate_rate, pigouNetwork, g, Fin.sum_univ_two]
       ring
   have hg_opt : (G.scaleRate (1 + δ)).IsOptimal g := by
@@ -796,7 +802,9 @@ theorem cost_extend [Finite E] (f₁ : P₁ → ℝ) :
     G.cost (Function.extend ι f₁ 0) = (G.restrictPaths ι).cost f₁ := by
   have := Fintype.ofFinite E
   rw [G.cost_eq_sum_edgeFlow, (G.restrictPaths ι).cost_eq_sum_edgeFlow]
-  exact Finset.sum_congr rfl fun e _ => by rw [G.edgeFlow_extend ι f₁ e]; rfl
+  exact Finset.sum_congr rfl fun e _ => by
+    rw [G.edgeFlow_extend ι f₁ e]
+    rfl
 
 /-- **General bound on Braess's paradox** ([Roughgarden2007Routing], Remark 18.22): if `G` has
 nonnegative nondecreasing latencies in `C` with `pigouBound C ≠ ⊤`, then any Wardrop equilibrium
@@ -1006,7 +1014,8 @@ theorem braessAugmented_isWardrop_iff {f : Fin 3 → ℝ} :
     fin_cases i
     · exact h0_eq
     · exact h1_eq
-    · change f 2 = 1; linarith
+    · change f 2 = 1
+      linarith
   · rintro rfl
     refine ⟨⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩, fun p q _ _ => ?_⟩
     · simp [braessAugmented, Fin.sum_univ_three]

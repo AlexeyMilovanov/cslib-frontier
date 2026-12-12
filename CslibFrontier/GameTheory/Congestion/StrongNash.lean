@@ -184,7 +184,8 @@ omit [DecidableEq ι] in
 /-- The potential of the grand coalition is Rosenthal's potential. -/
 private theorem coalitionPotential_univ [Fintype E] (t : ∀ i, S i) :
     C.coalitionPotential Finset.univ t = C.rosenthalPotential t := by
-  rw [coalitionPotential, rosenthalPotential_def]; rfl
+  rw [coalitionPotential, rosenthalPotential_def]
+  rfl
 
 /-- **Positive externalities** ([Roughgarden2013CS364A], Lecture #15, (7)): with latencies
 nonincreasing on loads `≥ 1`, a member `i ∈ A` pays at most as much at `A.piecewise t s` as at `t`
@@ -481,30 +482,27 @@ theorem noStrongNashCost_nonneg : ∀ e, 0 ≤ noStrongNashCost e := by
   fin_cases e <;> norm_num [noStrongNashCost]
 
 /-- Explicit player costs in `noStrongNashGame` across all four strategy profiles. -/
-private theorem noStrongNashGame_cost (s : Fin 2 → Bool) :
-    noStrongNashGame.toCostGame.cost 0 s =
-      (match s 0, s 1 with
-        | false, false => 5
-        | false, true => 7 / 2
-        | true, false => 11 / 2
-        | true, true => 4) ∧
-    noStrongNashGame.toCostGame.cost 1 s =
-      (match s 0, s 1 with
-        | false, false => 5
-        | false, true => 11 / 2
-        | true, false => 7 / 2
-        | true, true => 4) := by
+private theorem noStrongNashGame_cost (i : Fin 2) (s : Fin 2 → Bool) :
+    noStrongNashGame.toCostGame.cost i s =
+      match i, s 0, s 1 with
+      | 0, false, false => 5
+      | 0, false, true => 7 / 2
+      | 0, true, false => 11 / 2
+      | 0, true, true => 4
+      | 1, false, false => 5
+      | 1, false, true => 11 / 2
+      | 1, true, false => 7 / 2
+      | 1, true, true => 4 := by
   have hs : s = ![s 0, s 1] := by
-    ext i; fin_cases i <;> rfl
+    ext j
+    fin_cases j <;> rfl
   rw [hs]
   generalize s 0 = a
   generalize s 1 = b
-  cases a <;> cases b <;>
-    constructor <;>
+  fin_cases i <;> cases a <;> cases b <;>
     · simp only [noStrongNashGame, toCostGame_cost, fairCostSharing_resources,
         fairCostSharing_latency, noStrongNashResources, load, noStrongNashCost,
-        Finset.sum_insert, Finset.sum_singleton, Finset.mem_insert, Finset.mem_singleton,
-        Fin.reduceEq, or_self, not_false_eq_true, Finset.card_filter, Fin.sum_univ_two,
+        Finset.mem_insert, Finset.mem_singleton, Finset.card_filter, Fin.sum_univ_two,
         Matrix.cons_val_zero, Matrix.cons_val_one]
       norm_num
 
@@ -513,55 +511,31 @@ Figure 4, p. 10): `(false, false)` (each player taking its two-arc path through 
 is the unique pure Nash equilibrium of `noStrongNashGame`. -/
 theorem isPureNash_noStrongNashGame_iff (s : Fin 2 → Bool) :
     noStrongNashGame.toCostGame.IsPureNash s ↔ s = fun _ => false := by
-  have hcost_upd0 : ∀ (a b c : Bool), s 0 = a → s 1 = b →
-      noStrongNashGame.toCostGame.cost 0 (Function.update s 0 c) =
-        match c, b with
-        | false, false => 5 | false, true => 7 / 2 | true, false => 11 / 2 | true, true => 4 := by
-    intro a b c _ hb
-    have h := (noStrongNashGame_cost (Function.update s 0 c)).1
-    have hu0 : Function.update s 0 c 0 = c := by simp
-    have hu1 : Function.update s 0 c 1 = b := by simp [hb]
-    rwa [hu0, hu1] at h
-  have hcost_upd1 : ∀ (a b c : Bool), s 0 = a → s 1 = b →
-      noStrongNashGame.toCostGame.cost 1 (Function.update s 1 c) =
-        match a, c with
-        | false, false => 5 | false, true => 11 / 2 | true, false => 7 / 2 | true, true => 4 := by
-    intro a b c ha _
-    have h := (noStrongNashGame_cost (Function.update s 1 c)).2
-    have hu0 : Function.update s 1 c 0 = a := by simp [ha]
-    have hu1 : Function.update s 1 c 1 = c := by simp
-    rwa [hu0, hu1] at h
   constructor
   · intro hs
     have h0 : s 0 = false ∧ s 1 = false := by
       cases ha : s 0 <;> cases hb : s 1
       · exact ⟨rfl, rfl⟩
       · have hdev := hs 1 false
-        have h1 := (noStrongNashGame_cost s).2
-        have h2 := hcost_upd1 false true false ha hb
-        rw [ha, hb] at h1; dsimp only at h1 h2; linarith
+        simp only [noStrongNashGame_cost, Function.update_apply, ha, hb,
+          Fin.reduceEq, ↓reduceIte] at hdev
+        norm_num at hdev
       · have hdev := hs 0 false
-        have h1 := (noStrongNashGame_cost s).1
-        have h2 := hcost_upd0 true false false ha hb
-        rw [ha, hb] at h1; dsimp only at h1 h2; linarith
+        simp only [noStrongNashGame_cost, Function.update_apply, ha, hb,
+          Fin.reduceEq, ↓reduceIte] at hdev
+        norm_num at hdev
       · have hdev := hs 0 false
-        have h1 := (noStrongNashGame_cost s).1
-        have h2 := hcost_upd0 true true false ha hb
-        rw [ha, hb] at h1; dsimp only at h1 h2; linarith
+        simp only [noStrongNashGame_cost, Function.update_apply, ha, hb,
+          Fin.reduceEq, ↓reduceIte] at hdev
+        norm_num at hdev
     ext i
     fin_cases i
     · exact h0.1
     · exact h0.2
   · rintro rfl i a
-    cases a
-    · rw [Function.update_eq_self]
-    · have h1 := noStrongNashGame_cost (fun _ => false)
-      dsimp only at h1
-      match i with
-      | 0 =>
-        have h2 := hcost_upd0 false false true rfl rfl; dsimp only at h2; linarith [h1.1, h2]
-      | 1 =>
-        have h2 := hcost_upd1 false false true rfl rfl; dsimp only at h2; linarith [h1.2, h2]
+    fin_cases i <;> cases a <;>
+      simp only [noStrongNashGame_cost, Function.update_apply] <;>
+      norm_num
 
 /-- **Non-existence of strong equilibria in fair cost-sharing games** ([Roughgarden2013CS364A],
 Lecture #15, Section 4, Figure 4, p. 10): `noStrongNashGame` admits no strong equilibrium
@@ -574,16 +548,7 @@ theorem not_isStrongEquilibrium_noStrongNashGame (s : Fin 2 → Bool) :
   subst hff
   refine hs Finset.univ (fun _ => true) ⟨⟨0, Finset.mem_univ 0⟩, fun i _ => ?_⟩
   rw [Finset.piecewise_univ]
-  have h1 := noStrongNashGame_cost (fun _ => false)
-  have h2 := noStrongNashGame_cost (fun _ => true)
-  dsimp only at h1 h2
-  fin_cases i
-  · change noStrongNashGame.toCostGame.cost 0 (fun _ => true) <
-      noStrongNashGame.toCostGame.cost 0 (fun _ => false)
-    linarith [h1.1, h2.1]
-  · change noStrongNashGame.toCostGame.cost 1 (fun _ => true) <
-      noStrongNashGame.toCostGame.cost 1 (fun _ => false)
-    linarith [h1.2, h2.2]
+  fin_cases i <;> simp only [noStrongNashGame_cost] <;> norm_num
 
 /-- **Non-existence of strong Nash equilibria in fair cost-sharing games**
 ([Roughgarden2013CS364A], Lecture #15, Section 4, Figure 4, p. 10): `noStrongNashGame` admits no
@@ -594,10 +559,22 @@ theorem not_isStrongNash_noStrongNashGame (s : Fin 2 → Bool) :
 
 /-! ### Existence of strong equilibria on asymmetric parallel links (singleton resources) -/
 
-/-- Number of players in `U` choosing resource `e` under `link` and profile `u`. -/
-private def subSingletonLoad {ι : Type*} {S : ι → Type*} {E : Type*} [DecidableEq E]
-    (link : ∀ i, S i → E) (U : Finset ι) (u : ∀ i, S i) (e : E) : ℕ :=
-  (U.filter fun j => link j (u j) = e).card
+/-- When every player in `S₁ ⊆ U` uses `e*`, removing `S₁` from `U` preserves the coalition load on
+every other link `e ≠ e*`. -/
+private theorem coalitionLoad_singleton_sdiff {ι : Type*} {S : ι → Type*} {E : Type*}
+    [DecidableEq ι] [DecidableEq E] (link : ∀ i, S i → E) (c : E → ℝ)
+    {U S₁ : Finset ι} {e_star e : E} (hene : e ≠ e_star) (u : ∀ i, S i)
+    (huS₁ : ∀ j ∈ S₁, link j (u j) = e_star) :
+    (fairCostSharing (fun i a => {link i a}) c).coalitionLoad U u e =
+      (fairCostSharing (fun i a => {link i a}) c).coalitionLoad (U \ S₁) u e := by
+  unfold coalitionLoad
+  refine congrArg Finset.card (Finset.ext fun j => ?_)
+  simp only [Finset.mem_filter, Finset.mem_sdiff, fairCostSharing_resources, Finset.mem_singleton]
+  constructor
+  · rintro ⟨hjU, rfl⟩
+    exact ⟨⟨hjU, fun hjS₁ => hene (huS₁ j hjS₁)⟩, rfl⟩
+  · rintro ⟨⟨hjU, _⟩, hje⟩
+    exact ⟨hjU, hje⟩
 
 /-- Greedy minimum-average-cost peeling step on a subset `U` of players: iteratively assigning all
 remaining players that can use a link `e*` minimizing `c e / |avail U e|` yields a profile `s`
@@ -606,69 +583,46 @@ private theorem exists_peeled_singleton_strongEquilibrium
     {ι : Type*} {S : ι → Type*} {E : Type*}
     [DecidableEq ι] [DecidableEq E] [Finite E] [∀ i, Nonempty (S i)]
     (link : ∀ i, S i → E) {c : E → ℝ} (hc : ∀ e, 0 ≤ c e) (U : Finset ι) :
+    let G := fairCostSharing (fun i a => {link i a}) c
     ∃ s : ∀ i, S i, ∀ A : Finset ι, A.Nonempty → A ⊆ U → ∀ u : ∀ i, S i,
       (∀ j ∈ U \ A, u j = s j) →
-      ∃ i ∈ A, c (link i (s i)) / (subSingletonLoad link U s (link i (s i)) : ℝ) ≤
-        c (link i (u i)) / (subSingletonLoad link U u (link i (u i)) : ℝ) := by
+      ∃ i ∈ A, c (link i (s i)) / (G.coalitionLoad U s (link i (s i)) : ℝ) ≤
+        c (link i (u i)) / (G.coalitionLoad U u (link i (u i)) : ℝ) := by
+  intro G
   have := Fintype.ofFinite E
   classical
   induction U using Finset.strongInduction with
   | H U ih =>
     rcases U.eq_empty_or_nonempty with rfl | ⟨i₀, hi₀⟩
-    · refine ⟨fun i => Classical.arbitrary (S i), fun A ⟨a, ha⟩ hAU => ?_⟩
-      exact absurd (hAU ha) (Finset.notMem_empty a)
+    · exact ⟨fun i => Classical.arbitrary (S i), fun A ⟨a, ha⟩ hAU =>
+        absurd (hAU ha) (Finset.notMem_empty a)⟩
     · let avail : E → Finset ι := fun e => U.filter fun i => ∃ a : S i, link i a = e
       let active : Finset E := Finset.univ.filter fun e => (avail e).Nonempty
-      have hactive_ne : active.Nonempty := by
-        let a₀ : S i₀ := Classical.arbitrary (S i₀)
-        exact ⟨link i₀ a₀, Finset.mem_filter.2 ⟨Finset.mem_univ _, ⟨i₀, Finset.mem_filter.2
-          ⟨hi₀, ⟨a₀, rfl⟩⟩⟩⟩⟩
+      have hactive_ne : active.Nonempty :=
+        ⟨link i₀ (Classical.arbitrary (S i₀)), Finset.mem_filter.2 ⟨Finset.mem_univ _,
+          ⟨i₀, Finset.mem_filter.2 ⟨hi₀, ⟨Classical.arbitrary (S i₀), rfl⟩⟩⟩⟩⟩
       obtain ⟨e_star, he_star_mem, he_star_min⟩ :=
         active.exists_min_image (fun e => c e / ((avail e).card : ℝ)) hactive_ne
       set S₁ : Finset ι := avail e_star
       have hS₁_ne : S₁.Nonempty := (Finset.mem_filter.1 he_star_mem).2
       have hS₁_sub : S₁ ⊆ U := Finset.filter_subset _ U
       set U' : Finset ι := U \ S₁
-      have hU'_ssub : U' ⊂ U := Finset.sdiff_ssubset hS₁_sub hS₁_ne
-      obtain ⟨s', hs'⟩ := ih U' hU'_ssub
+      obtain ⟨s', hs'⟩ := ih U' (Finset.sdiff_ssubset hS₁_sub hS₁_ne)
       let s : ∀ i, S i := fun i =>
         if hi : i ∈ S₁ then Classical.choose (Finset.mem_filter.1 hi).2 else s' i
-      have hs_S₁ : ∀ i ∈ S₁, link i (s i) = e_star := by
-        intro i hi
+      have hs_S₁ : ∀ i ∈ S₁, link i (s i) = e_star := fun i hi => by
         simp only [s, hi, ↓reduceDIte]
         exact Classical.choose_spec (Finset.mem_filter.1 hi).2
-      have hs_U' : ∀ i ∈ U', s i = s' i := by
-        intro i hi
-        have hnot : i ∉ S₁ := (Finset.mem_sdiff.1 hi).2
-        simp only [s, hnot, ↓reduceDIte]
-      have hno_U'_e_star : ∀ i ∈ U', ∀ a : S i, link i a ≠ e_star := by
-        intro i hi a heq
-        have hiU : i ∈ U := (Finset.mem_sdiff.1 hi).1
-        have hnot : i ∉ S₁ := (Finset.mem_sdiff.1 hi).2
-        exact hnot (Finset.mem_filter.2 ⟨hiU, ⟨a, heq⟩⟩)
-      have hload_S₁ : subSingletonLoad link U s e_star = S₁.card := by
-        unfold subSingletonLoad
+      have hs_U' : ∀ i ∈ U', s i = s' i := fun i hi => by
+        simp only [s, (Finset.mem_sdiff.1 hi).2, ↓reduceDIte]
+      have hno_U'_e_star : ∀ i ∈ U', ∀ a : S i, link i a ≠ e_star := fun i hi a heq =>
+        (Finset.mem_sdiff.1 hi).2 (Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 hi).1, ⟨a, heq⟩⟩)
+      have hload_S₁ : G.coalitionLoad U s e_star = S₁.card := by
         refine congrArg Finset.card (Finset.ext fun j => ?_)
-        simp only [Finset.mem_filter]
-        constructor
-        · rintro ⟨hjU, hje⟩
-          by_contra hjnot
-          exact hno_U'_e_star j (Finset.mem_sdiff.2 ⟨hjU, hjnot⟩) (s j) hje
-        · intro hjS₁
-          exact ⟨hS₁_sub hjS₁, hs_S₁ j hjS₁⟩
-      have hload_U'_eq : ∀ e ≠ e_star, ∀ u : ∀ i, S i,
-          (∀ j ∈ S₁, link j (u j) = e_star) →
-          subSingletonLoad link U u e = subSingletonLoad link U' u e := by
-        intro e hene u huS₁
-        unfold subSingletonLoad
-        refine congrArg Finset.card (Finset.ext fun j => ?_)
-        simp only [Finset.mem_filter, U', Finset.mem_sdiff]
-        constructor
-        · rintro ⟨hjU, hje⟩
-          refine ⟨⟨hjU, fun hjS₁ => hene ?_⟩, hje⟩
-          rw [← hje, huS₁ j hjS₁]
-        · rintro ⟨⟨hjU, _⟩, hje⟩
-          exact ⟨hjU, hje⟩
+        simp only [Finset.mem_filter, G, fairCostSharing_resources, Finset.mem_singleton]
+        refine ⟨fun ⟨hjU, hje⟩ => by_contra fun hjnot =>
+            hno_U'_e_star j (Finset.mem_sdiff.2 ⟨hjU, hjnot⟩) (s j) hje.symm,
+          fun hjS₁ => ⟨hS₁_sub hjS₁, (hs_S₁ j hjS₁).symm⟩⟩
       refine ⟨s, fun A hAne hAU u hu => ?_⟩
       by_cases hinter : (A ∩ S₁).Nonempty
       · obtain ⟨i, hi⟩ := hinter
@@ -676,46 +630,40 @@ private theorem exists_peeled_singleton_strongEquilibrium
         set e := link i (u i)
         have he_active : e ∈ active :=
           Finset.mem_filter.2 ⟨Finset.mem_univ e, ⟨i, Finset.mem_filter.2 ⟨hAU hiA, ⟨u i, rfl⟩⟩⟩⟩
-        have hload_pos : 0 < subSingletonLoad link U u e :=
-          Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨hAU hiA, rfl⟩⟩
-        have hload_le : subSingletonLoad link U u e ≤ (avail e).card := by
-          refine Finset.card_le_card fun j hj => ?_
-          obtain ⟨hjU, hje⟩ := Finset.mem_filter.1 hj
-          exact Finset.mem_filter.2 ⟨hjU, ⟨u j, hje⟩⟩
+        have hload_pos : 0 < G.coalitionLoad U u e :=
+          Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨hAU hiA, by simp [G, e]⟩⟩
+        have hload_le : G.coalitionLoad U u e ≤ (avail e).card :=
+          Finset.card_le_card fun j hj => by
+            obtain ⟨hjU, hje⟩ := Finset.mem_filter.1 hj
+            simp only [G, fairCostSharing_resources, Finset.mem_singleton] at hje
+            exact Finset.mem_filter.2 ⟨hjU, ⟨u j, hje.symm⟩⟩
         refine ⟨i, hiA, ?_⟩
         rw [hs_S₁ i hiS₁, hload_S₁]
         calc c e_star / (S₁.card : ℝ)
             ≤ c e / ((avail e).card : ℝ) := he_star_min e he_active
-          _ ≤ c e / (subSingletonLoad link U u e : ℝ) :=
+          _ ≤ c e / (G.coalitionLoad U u e : ℝ) :=
               div_le_div_of_nonneg_left (hc e) (by exact_mod_cast hload_pos)
                 (by exact_mod_cast hload_le)
       · rw [Finset.not_nonempty_iff_eq_empty] at hinter
-        have hAU' : A ⊆ U' := by
-          intro j hjA
-          refine Finset.mem_sdiff.2 ⟨hAU hjA, fun hjS₁ => ?_⟩
-          exact Finset.notMem_empty j (hinter ▸ Finset.mem_inter.2 ⟨hjA, hjS₁⟩)
-        have hu' : ∀ j ∈ U' \ A, u j = s' j := by
-          intro j hj
+        have hdisj : ∀ j, j ∈ A → j ∉ S₁ := fun j hjA hjS₁ =>
+          Finset.notMem_empty j (hinter ▸ Finset.mem_inter.2 ⟨hjA, hjS₁⟩)
+        have hAU' : A ⊆ U' := fun j hjA => Finset.mem_sdiff.2 ⟨hAU hjA, hdisj j hjA⟩
+        have hu' : ∀ j ∈ U' \ A, u j = s' j := fun j hj => by
           obtain ⟨hjU', hjnotA⟩ := Finset.mem_sdiff.1 hj
           rw [hu j (Finset.mem_sdiff.2 ⟨(Finset.mem_sdiff.1 hjU').1, hjnotA⟩), hs_U' j hjU']
         obtain ⟨i, hiA, hle⟩ := hs' A hAne hAU' u hu'
         have hiU' : i ∈ U' := hAU' hiA
-        have hS₁_u : ∀ j ∈ S₁, link j (u j) = e_star := by
-          intro j hjS₁
-          have hjnotA : j ∉ A := fun hjA =>
-            Finset.notMem_empty j (hinter ▸ Finset.mem_inter.2 ⟨hjA, hjS₁⟩)
-          rw [hu j (Finset.mem_sdiff.2 ⟨hS₁_sub hjS₁, hjnotA⟩)]
+        have hS₁_u : ∀ j ∈ S₁, link j (u j) = e_star := fun j hjS₁ => by
+          rw [hu j (Finset.mem_sdiff.2 ⟨hS₁_sub hjS₁, fun hjA => hdisj j hjA hjS₁⟩)]
           exact hs_S₁ j hjS₁
-        have hls : link i (s i) ≠ e_star := hno_U'_e_star i hiU' (s i)
-        have hlu : link i (u i) ≠ e_star := hno_U'_e_star i hiU' (u i)
-        have hload_s_U : subSingletonLoad link U s (link i (s i)) =
-            subSingletonLoad link U' s' (link i (s' i)) := by
-          rw [hload_U'_eq (link i (s i)) hls s hs_S₁, hs_U' i hiU']
-          unfold subSingletonLoad
+        have hload_s_U : G.coalitionLoad U s (link i (s i)) =
+            G.coalitionLoad U' s' (link i (s' i)) := by
+          rw [coalitionLoad_singleton_sdiff link c (hno_U'_e_star i hiU' (s i)) s hs_S₁,
+            hs_U' i hiU']
           exact congrArg Finset.card (Finset.filter_congr fun j hj => by rw [hs_U' j hj])
-        have hload_u_U : subSingletonLoad link U u (link i (u i)) =
-            subSingletonLoad link U' u (link i (u i)) :=
-          hload_U'_eq (link i (u i)) hlu u hS₁_u
+        have hload_u_U : G.coalitionLoad U u (link i (u i)) =
+            G.coalitionLoad U' u (link i (u i)) :=
+          coalitionLoad_singleton_sdiff link c (hno_U'_e_star i hiU' (u i)) u hS₁_u
         refine ⟨i, hiA, ?_⟩
         rw [hload_s_U, hload_u_U, hs_U' i hiU']
         exact hle
@@ -740,13 +688,11 @@ theorem exists_isStrongEquilibrium_fairCostSharing_singleton
   obtain ⟨i, hiA, hle⟩ := hs A hA (Finset.subset_univ A) (A.piecewise t s) hu
   have hcost_eq : ∀ (u : ∀ j, S j) (j : ι),
       (fairCostSharing (fun k a => {link k a}) c).toCostGame.cost j u =
-        c (link j (u j)) / (subSingletonLoad link Finset.univ u (link j (u j)) : ℝ) := by
-    intro u j
+        c (link j (u j)) /
+          ((fairCostSharing (fun k a => {link k a}) c).coalitionLoad Finset.univ u
+            (link j (u j)) : ℝ) := fun u j => by
     rw [toCostGame_cost, fairCostSharing_resources, Finset.sum_singleton, fairCostSharing_latency]
-    congr 2
-    unfold load subSingletonLoad
-    refine congrArg Finset.card (Finset.filter_congr fun k _ => ?_)
-    simp [fairCostSharing_resources, eq_comm]
+    rfl
   exact ⟨i, hiA, by rwa [hcost_eq s i, hcost_eq (A.piecewise t s) i]⟩
 
 /-! ### Asymmetric parallel links separating `IsStrongEquilibrium` from `IsStrongNash` -/
@@ -774,22 +720,24 @@ theorem parallelNoStrongNashGame_def :
   rw [parallelNoStrongNashGame]
 
 /-- Player costs in `parallelNoStrongNashGame` depend only on player `1`'s choice `s 1`. -/
-private theorem parallelNoStrongNashGame_cost (s : Fin 3 → Bool) :
-    parallelNoStrongNashGame.toCostGame.cost 0 s = (if s 1 then 2 else 1) ∧
-    parallelNoStrongNashGame.toCostGame.cost 1 s = 1 ∧
-    parallelNoStrongNashGame.toCostGame.cost 2 s = (if s 1 then 1 else 2) := by
+private theorem parallelNoStrongNashGame_cost (i : Fin 3) (s : Fin 3 → Bool) :
+    parallelNoStrongNashGame.toCostGame.cost i s =
+      match i with
+      | 0 => if s 1 then 2 else 1
+      | 1 => 1
+      | 2 => if s 1 then 1 else 2 := by
   have hs : s = ![s 0, s 1, s 2] := by
-    ext i; fin_cases i <;> rfl
+    ext j
+    fin_cases j <;> rfl
   rw [hs]
   generalize s 0 = a
   generalize s 1 = b
   generalize s 2 = c
-  cases a <;> cases b <;> cases c <;>
-    refine ⟨?_, ?_, ?_⟩ <;>
+  fin_cases i <;> cases a <;> cases b <;> cases c <;>
     · simp only [parallelNoStrongNashGame, toCostGame_cost, fairCostSharing_resources,
         fairCostSharing_latency, parallelNoStrongNashLink, load, Finset.sum_singleton,
         Finset.card_filter, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val, Finset.mem_singleton]
+        Finset.mem_singleton]
       norm_num
 
 /-- **No strong Nash equilibrium exists in `parallelNoStrongNashGame`**: whichever link player `1`
@@ -798,51 +746,20 @@ link, keeping player `1`'s cost at `1` while dropping the other player's cost fr
 theorem not_isStrongNash_parallelNoStrongNashGame (s : Fin 3 → Bool) :
     ¬ parallelNoStrongNashGame.toCostGame.IsStrongNash s := by
   intro hs
-  cases h1 : s 1
-  · refine hs {1, 2} (fun _ => true) ⟨fun i hi => ?_, 2, by decide, ?_⟩
-    · have hp1 : ({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s 1 = true := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := parallelNoStrongNashGame_cost s
-      have hc2 :=
-        parallelNoStrongNashGame_cost (({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s)
-      fin_cases i
-      · exact absurd hi (by decide)
-      · change parallelNoStrongNashGame.toCostGame.cost 1 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 1 s
-        exact le_of_eq (hc2.2.1.trans hc1.2.1.symm)
-      · change parallelNoStrongNashGame.toCostGame.cost 2 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 2 s
-        simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-        linarith [hc1.2.2, hc2.2.2]
-    · have hp1 : ({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s 1 = true := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := (parallelNoStrongNashGame_cost s).2.2
-      have hc2 :=
-        (parallelNoStrongNashGame_cost (({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s)).2.2
-      simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-      linarith
-  · refine hs {0, 1} (fun _ => false) ⟨fun i hi => ?_, 0, by decide, ?_⟩
-    · have hp1 : ({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s 1 = false := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := parallelNoStrongNashGame_cost s
-      have hc2 :=
-        parallelNoStrongNashGame_cost (({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s)
-      fin_cases i
-      · change parallelNoStrongNashGame.toCostGame.cost 0 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 0 s
-        simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-        linarith [hc1.1, hc2.1]
-      · change parallelNoStrongNashGame.toCostGame.cost 1 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 1 s
-        exact le_of_eq (hc2.2.1.trans hc1.2.1.symm)
-      · exact absurd hi (by decide)
-    · have hp1 : ({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s 1 = false := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := (parallelNoStrongNashGame_cost s).1
-      have hc2 :=
-        (parallelNoStrongNashGame_cost (({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s)).1
-      simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-      linarith
+  let A : Finset (Fin 3) := if s 1 then {0, 1} else {1, 2}
+  let j : Fin 3 := if s 1 then 0 else 2
+  have hjA : j ∈ A := by
+    cases h1 : s 1 <;> simp [A, j, h1]
+  have h1A : (1 : Fin 3) ∈ A := by
+    cases h1 : s 1 <;> simp [A, h1]
+  have hp1 : A.piecewise (fun _ => !s 1) s 1 = !s 1 :=
+    Finset.piecewise_eq_of_mem _ _ _ h1A
+  refine hs A (fun _ => !s 1) ⟨fun i hi => ?_, j, hjA, ?_⟩
+  · simp only [parallelNoStrongNashGame_cost, hp1]
+    cases h1 : s 1 <;> simp only [A, h1, Bool.false_eq_true, ↓reduceIte] at hi <;>
+      fin_cases i <;> simp at hi ⊢
+  · simp only [parallelNoStrongNashGame_cost, hp1]
+    cases h1 : s 1 <;> simp [j, h1]
 
 /-- Every profile of `parallelNoStrongNashGame` is a strong equilibrium (`IsStrongEquilibrium`):
 player `1` always pays `1` (and can never strictly gain), and without player `1` switching,
@@ -852,21 +769,10 @@ theorem isStrongEquilibrium_parallelNoStrongNashGame (s : Fin 3 → Bool) :
   rw [CostGame.isStrongEquilibrium_iff]
   intro A hA t
   by_cases h1 : (1 : Fin 3) ∈ A
-  · refine ⟨1, h1, ?_⟩
-    linarith [(parallelNoStrongNashGame_cost s).2.1,
-      (parallelNoStrongNashGame_cost (A.piecewise t s)).2.1]
+  · exact ⟨1, h1, by simp [parallelNoStrongNashGame_cost]⟩
   · obtain ⟨i, hiA⟩ := hA
     have hp1 : A.piecewise t s 1 = s 1 := Finset.piecewise_eq_of_notMem _ _ _ h1
-    have hc1 := parallelNoStrongNashGame_cost s
-    have hc2 := parallelNoStrongNashGame_cost (A.piecewise t s)
     refine ⟨i, hiA, ?_⟩
-    fin_cases i
-    · change parallelNoStrongNashGame.toCostGame.cost 0 s ≤
-        parallelNoStrongNashGame.toCostGame.cost 0 (A.piecewise t s)
-      rw [hc1.1, hc2.1, hp1]
-    · exact absurd hiA h1
-    · change parallelNoStrongNashGame.toCostGame.cost 2 s ≤
-        parallelNoStrongNashGame.toCostGame.cost 2 (A.piecewise t s)
-      rw [hc1.2.2, hc2.2.2, hp1]
+    fin_cases i <;> simp [parallelNoStrongNashGame_cost, hp1]
 
 end Cslib.GameTheory.CongestionGame

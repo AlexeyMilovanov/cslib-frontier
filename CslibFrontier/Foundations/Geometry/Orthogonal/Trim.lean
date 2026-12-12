@@ -15,7 +15,6 @@ import Mathlib.Analysis.Convex.Basic
 import Mathlib.Data.List.Nodup
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Fixed-distance cutting of dilated incidence routes
@@ -270,9 +269,8 @@ theorem mem_segment_nsmul_iff {k : ℕ} (hk : k ≠ 0) (a b : Point) (p : ℝ ×
 /-- Dilation maps the consecutive segments in their unchanged order. -/
 theorem consecutivePairs_dilateRoute (k : ℕ) (r : Route) :
     (dilateRoute k r).consecutivePairs =
-      r.consecutivePairs.map (fun e => (k • e.1, k • e.2)) := by
-  simp only [dilateRoute, List.consecutivePairs, ← List.map_tail, List.zip_map]
-  rfl
+      r.consecutivePairs.map (fun e => (k • e.1, k • e.2)) :=
+  List.consecutivePairs_map (k • ·) r
 
 /-- Dilation leaves the number of listed segments unchanged. -/
 theorem consecutivePairs_length_dilateRoute (k : ℕ) (r : Route) :
