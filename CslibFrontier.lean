@@ -8525,6 +8525,7 @@ public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartJacobian
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Active
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CurveValuation
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Defs
 public import CslibFrontier.Foundations.Relation.Transport
 public import CslibFrontier.Algorithms.WordRAM.Yates
