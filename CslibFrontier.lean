@@ -16104,6 +16104,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.PrimalChannels
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayout
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.StepanovCoarse
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardTable
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Replicated
