@@ -44,13 +44,13 @@ example :
   have hint := windowedInverter_spec (n := 3) (t₁ := 1) (t₂ := 3) (by decide) (by decide)
   refine ⟨one_le_deMorgan_notCost_of_inverts_const (n := 1) le_rfl false
       (Circuit.oneGate (σ := DeMorgan.signature) .not id) (fun i => by fin_cases i; rfl),
-    hfull.1.trans (by decide), by rw [hfull.2.2.2.2]; decide, hsl.1, ?_,
-    hint.1.trans (by decide), ?_⟩
+    hfull.notCost_eq.trans (by decide), by rw [hfull.computes]; decide, hsl.1, ?_,
+    hint.notCost_eq.trans (by decide), ?_⟩
   · funext i
     rw [hsl.2 ![false, false] (by decide) i]
     match i with | ⟨0, _⟩ | ⟨1, _⟩ => rfl
   · funext i
-    rw [hint.2.2.2.2 ![true, false, false] (by decide) (by decide) i]
+    rw [hint.eval_inv ![true, false, false] (by decide) (by decide) i]
     match i with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => rfl
 
 /-! ### `fischerCompile` and `compileBand` on a 4-NOT 3-bit parity circuit -/
@@ -82,9 +82,10 @@ example :
     (by decide) (by decide) parity3
   have h4 := compileBand_spec (n := 3) true false (t₁ := 1) (t₂ := 3)
     (by decide) (by decide) parity3
-  refine ⟨by decide, hf.1, hf.2.2.2.2, h1.1.trans (by decide), h4.1.trans (by decide),
-    by rw [h4.2.2.2.2, bandEval_of_weight_lt _ _ _ (by decide)],
-    by rw [h4.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]; decide,
-    by rw [h4.2.2.2.2, bandEval_of_le_weight _ _ (by decide) _ (by decide)]⟩
+  refine ⟨by decide, hf.notCost_eq, hf.computes, h1.notCost_eq.trans (by decide),
+    h4.notCost_eq.trans (by decide),
+    by rw [h4.eval_eq, bandEval_of_weight_lt _ _ _ (by decide)],
+    by rw [h4.eval_eq, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]; decide,
+    by rw [h4.eval_eq, bandEval_of_le_weight _ _ (by decide) _ (by decide)]⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.MarkovFischer

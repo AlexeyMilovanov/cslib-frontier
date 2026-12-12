@@ -13,78 +13,76 @@ public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Inversion.Markov
-import CslibFrontier.Computability.Circuit.Parallel
-import CslibFrontier.Computability.Circuit.Pi
-import CslibFrontier.Computability.Circuit.Replication
-import CslibFrontier.Computability.Circuit.ReplicationDepth
+import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Batcher
+import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.BinaryWeight
+import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Primitives
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
-import CslibFrontier.Foundations.Data.Nat.RecursionTree
 import CslibFrontier.Tactic.FinIndex
-import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Windowed truncated Markov–Fischer inverters
 
-Over the canonical De Morgan basis with constants (`Cslib.Circuits.Boolean.signature`, where
-`Boolean.binaryCost` and `Boolean.nonconstantCost` treat constants as free and `Circuit.size` counts
-all gates), this module constructs explicit multi-output circuits inverting all `n` input bits on
-any Hamming-weight window `[t₁, t₂)` (`0 ≤ t₁ < t₂ ≤ n + 1`, width `w = t₂ - t₁`):
+Assembles the four-stage windowed truncated Markov–Fischer inverter over the canonical De Morgan
+basis with constants (`Cslib.Circuits.Boolean.signature`) from its internal stage submodules
+(`Primitives`, `Batcher`, `BinaryWeight`), together with exact Markov pigeonhole sharpness and
+classical special cases:
 
-* **Windowed inverter** (`windowedInverter`, `windowedInverterBundle`): exact
-  `notCost = Nat.clog 2 w`, `O(n log² n)` binary gates (`≤ (5 * P * p ^ 2 + 3 * P * p) / 2 + 6 * P +
-  (w - 1) * (k + 3)` for `p = Nat.clog 2 n`, `P = 2 ^ p`, `k = Nat.clog 2 w`), at most two shared
-  constant gates, and `O(log² n)` depth (`≤ p ^ 2 + 2 * p + k * (k + 7) / 2 + 1`).
-* **Monotone Batcher odd–even merge:** The internal single-bit sorting network uses the `0`-`NOT`
-  monotone comparator `(a ∨ b, a ∧ b)` [Batcher1968]. It cannot reuse
-  `Cslib.Circuits.Boolean.bitonicSortCircuit` (`Sorting.lean`), because `CompareSwap.lean`
-  implements general multi-bit record comparisons via non-monotone `Formula.lexLt` with `NOT`
-  gates.
-* **Exact pigeonhole sharpness** (`clog_le_notCost_of_invertsOn`): every `Circuit Boolean.signature
-  n n` inverting all inputs of weight in `[t₁, t₂)` uses at least `Nat.clog 2 (t₂ - t₁)` `NOT`
-  gates [Markov1958].
-* **Special cases & constant-free boundary:** `berkowitz_slice_inverter` recovers single-slice
-  `0`-`NOT` inversion (`w = 1`) over `Boolean.signature` with constants [Berkowitz1982];
-  `one_le_deMorgan_notCost_of_inverts_const` records that in the genuinely constant-free basis
-  `Boolean.DeMorgan.signature`, inverting `0^n` or `1^n` requires at least `1` `NOT` gate.
-  `markovFischer_inverter` recovers the full `[0, n + 1)` inverter with exact `Nat.clog 2 (n + 1)`
-  `NOT` gates [Markov1958]; its `O(n log² n)` binary-gate size and `O(log² n)` depth come from
-  this formalization's monotone Batcher-network construction [Batcher1968] (improving on
-  [Fischer1975]'s quadratic-size inverter and matching the `O(n log² n)`-size, `O(log² n)`-depth
-  Batcher-based construction of Tanaka–Nishino, whose journal version [BealsNishinoTanaka1998]
-  further achieves `O(n log n)` size and `O(log n)` depth via AKS sorting networks).
+1. **Stage 1 (`WindowedInverter.Batcher.sortLevels`)**: pads the `n`-bit input with `false` to
+   `P = 2 ^ Nat.clog 2 n` and computes all `p + 1` descending Batcher-sorted levels (`0` `NOT`s).
+2. **Stages 2 & 3 (`WindowedInverter.BinaryWeight.binaryWeightInverter`)**: slices the root sorted
+   array on `[t₁, t₂)` (width `w = t₂ - t₁`) and computes the indicator `[weight x ≤ t₁]` and the
+   descending complement unary vector using exactly `Nat.clog 2 w` `NOT` gates.
+3. **Stage 4 (`WindowedInverter.Batcher.topDownInvert`)**: propagates the complement vector
+   top-down through the Batcher levels to invert every coordinate `i < n` whenever
+   `t₁ ≤ weight x < t₂` (`0` `NOT`s).
 
 ## Main definitions
 
+* `Cslib.Circuits.Boolean.MarkovFischer.windowedInverterBinaryBound`,
+  `windowedInverterDepthBound`: closed-form `O(n log² n)` binary-gate and `O(log² n)` depth bounds.
 * `Cslib.Circuits.Boolean.MarkovFischer.windowedInverterBundle`: shared circuit outputting the `n`
-  inverted coordinates, weight indicators `[weight x ≤ t₁]` and `[weight x ≤ t₂ - 2]`, and the
-  descending sorted input array of length `2 ^ Nat.clog 2 n`.
+  inverted bits, both boundary weight indicators, and the descending sorted root array.
 * `Cslib.Circuits.Boolean.MarkovFischer.windowedInverter`: the `n`-output windowed truncated
-  Markov–Fischer inverter `INV_{n, [t₁, t₂)}`.
+  inverter `INV_{n, [t₁, t₂)}`, shortcutting boundary slices `(0, 1)` and `(n, n + 1)` to a single
+  constant gate.
+* `Cslib.Circuits.Boolean.MarkovFischer.WindowedInverterBundleSpec`, `WindowedInverterSpec`,
+  `MarkovFischerInverterSpec`: structured specifications with named fields for all cost, depth,
+  and evaluation guarantees.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.MarkovFischer.windowedInverterBundle_spec`: full correctness, indicator
-  and sorted-array semantics, exact `notCost`, `binaryCost`, `size`, and `depth` bounds.
+* `Cslib.Circuits.Boolean.MarkovFischer.windowedInverterBundle_spec`: full specification of
+  `windowedInverterBundle` (exact `notCost`, `O(n log² n)` binary cost, exact size, `O(log² n)`
+  depth, pointwise inversion, weight indicators, and descending sorted root array).
 * `Cslib.Circuits.Boolean.MarkovFischer.windowedInverter_spec`: full specification of
-  `windowedInverter` (exact `notCost`, `O(n log² n)` binary cost, `size ≤ binaryCost + notCost + 2`,
-  `O(log² n)` depth, and pointwise inversion on `[t₁, t₂)`).
-* `Cslib.Circuits.Boolean.MarkovFischer.clog_le_notCost_of_invertsOn`: exact Markov pigeonhole
-  sharpness lower bound `Nat.clog 2 (t₂ - t₁) ≤ c.program.cost notCost`.
-* `Cslib.Circuits.Boolean.MarkovFischer.berkowitz_slice_inverter`: single-slice `w = 1` recovery
-  with `0` `NOT` gates over `Boolean.signature` (with constants).
-* `Cslib.Circuits.Boolean.MarkovFischer.one_le_deMorgan_notCost_of_inverts_const`: over the
-  constant-free basis `Boolean.DeMorgan.signature`, inverting `0^n` or `1^n` requires `≥ 1` `NOT`.
-* `Cslib.Circuits.Boolean.MarkovFischer.markovFischer_inverter`: full `[0, n + 1)` inverter with
-  exact `Nat.clog 2 (n + 1)` `NOT` gates [Markov1958], plus `O(n log² n)` size and `O(log² n)`
-  depth from this formalization's Batcher-network construction [Batcher1968] (improving on
-  [Fischer1975]'s quadratic-size inverter; cf. [BealsNishinoTanaka1998] for `O(n log n)` size and
-  `O(log n)` depth via AKS sorting networks).
+  `windowedInverter`.
+* `Cslib.Circuits.Boolean.MarkovFischer.clog_le_notCost_of_chain_drop`,
+  `clog_le_notCost_of_invertsOn`: exact `⌈log₂(t₂ - t₁)⌉` Markov pigeonhole negation lower bounds
+  [Markov1958].
+* `Cslib.Circuits.Boolean.MarkovFischer.berkowitz_slice_inverter`: `0`-`NOT` single-slice
+  inversion over `Boolean.signature` (with constants) [Berkowitz1982].
+* `Cslib.Circuits.Boolean.MarkovFischer.one_le_deMorgan_notCost_of_inverts_const`: `≥ 1` `NOT`
+  gate is required over constant-free `Boolean.DeMorgan.signature` to invert `0^n` or `1^n`.
+* `Cslib.Circuits.Boolean.MarkovFischer.markovFischer_inverter`: full `[0, n + 1)` inverter
+  achieving `MarkovFischerInverterSpec` [Fischer1975], [Batcher1968], [BealsNishinoTanaka1998].
+
+## Implementation notes
+
+* Internal stage gadgets in `Primitives`, `Batcher`, and `BinaryWeight` are imported privately so
+  this module keeps the exact public import surface of the original monolith and defines all six
+  result-registry theorems in one module.
+* The inter-stage wiring functions (`bundlePadWiring`, `bundleFeed2Wiring`, `bundleFeedDownWiring`)
+  are factored out as private definitions so `bundleWithWidth` and its stage-correctness proofs
+  share the exact same index maps without repeating `Fin.addCases` expressions. The closed-form
+  bounds `windowedInverterBinaryBound` and `windowedInverterDepthBound` are `@[expose] abbrev`s so
+  callers receive definitionally transparent formulas without `let` bindings inside theorem
+  statements.
+* `clog_le_notCost_of_chain_drop` bridges directly to `decrease_lt_two_pow_negationCost` in
+  `CslibFrontier.Computability.Circuit.Boolean.Inversion.Markov` by converting any `Fin w`-indexed
+  chain into a `List` via `List.ofFn`, avoiding duplicate pigeonhole arguments.
 
 ## References
 
@@ -101,1829 +99,78 @@ public section
 
 namespace Cslib.Circuits.Boolean.MarkovFischer
 
-open Cslib.BitString Finset
+open Cslib.BitString Finset WindowedInverter
 
-/-! ### Primitive gates and depth helpers -/
+/-! ### Closed-form resource bounds -/
 
-private def constGate (b : Bool) : Circuit signature 0 1 :=
-  ⟨Program.empty.gate ⟨.const b, Fin.elim0⟩, fun _ => .gate 0⟩
+/-- Binary-gate upper bound for the Batcher-based windowed inverter on `n` inputs and
+Hamming-weight window width `w`:
+`(5 * P * p ^ 2 + 3 * P * p) / 2 + 6 * P + (w - 1) * (k + 3)`,
+where `p = Nat.clog 2 n`, `P = 2 ^ p`, and `k = Nat.clog 2 w`. -/
+abbrev windowedInverterBinaryBound (n w : ℕ) : ℕ :=
+  (5 * 2 ^ Nat.clog 2 n * (Nat.clog 2 n) ^ 2 + 3 * 2 ^ Nat.clog 2 n * Nat.clog 2 n) / 2 +
+    6 * 2 ^ Nat.clog 2 n + (w - 1) * (Nat.clog 2 w + 3)
 
-private def notGate : Circuit signature 1 1 :=
-  ⟨Program.empty.gate ⟨.not, ![.input 0]⟩, fun _ => .gate 0⟩
+/-- Depth upper bound for the Batcher-based windowed inverter on `n` inputs and Hamming-weight
+window width `w`: `p ^ 2 + 2 * p + k * (k + 7) / 2 + 1`, where `p = Nat.clog 2 n` and
+`k = Nat.clog 2 w`. -/
+abbrev windowedInverterDepthBound (n w : ℕ) : ℕ :=
+  (Nat.clog 2 n) ^ 2 + 2 * Nat.clog 2 n + Nat.clog 2 w * (Nat.clog 2 w + 7) / 2 + 1
 
-private def andGate : Circuit signature 2 1 :=
-  ⟨Program.empty.gate ⟨.and, ![.input 0, .input 1]⟩, fun _ => .gate 0⟩
+/-! ### Inter-stage wirings and shared inverter bundle -/
 
-private def orGate : Circuit signature 2 1 :=
-  ⟨Program.empty.gate ⟨.or, ![.input 0, .input 1]⟩, fun _ => .gate 0⟩
-
-private def maxMin : Circuit signature 2 2 :=
-  let p1 : Program signature 2 1 := Program.empty.gate ⟨.or, ![.input 0, .input 1]⟩
-  let p2 : Program signature 2 2 := p1.gate ⟨.and, ![.input 0, .input 1]⟩
-  ⟨p2, ![.gate 0, .gate 1]⟩
-
-private theorem eval_constGate (b : Bool) (x : BitString 0) :
-    (constGate b).eval interpretation x 0 = b := rfl
-
-private theorem eval_notGate (x : BitString 1) :
-    notGate.eval interpretation x 0 = !(x 0) := rfl
-
-private theorem eval_andGate (x : BitString 2) :
-    andGate.eval interpretation x 0 = (x 0 && x 1) := rfl
-
-private theorem eval_orGate (x : BitString 2) :
-    orGate.eval interpretation x 0 = (x 0 || x 1) := rfl
-
-private theorem eval_maxMin (x : BitString 2) :
-    maxMin.eval interpretation x 0 = (x 0 || x 1) ∧
-    maxMin.eval interpretation x 1 = (x 0 && x 1) := ⟨rfl, rfl⟩
-
-private theorem cost_constGate (b : Bool) (cost : Op → ℕ) :
-    (constGate b).program.cost cost = cost (.const b) := by
-  simp only [constGate, Program.cost_gate, Program.cost_empty, Nat.zero_add]
-
-private theorem cost_notGate (cost : Op → ℕ) :
-    notGate.program.cost cost = cost .not := by
-  simp only [notGate, Program.cost_gate, Program.cost_empty, Nat.zero_add]
-
-private theorem cost_andGate (cost : Op → ℕ) :
-    andGate.program.cost cost = cost .and := by
-  simp only [andGate, Program.cost_gate, Program.cost_empty, Nat.zero_add]
-
-private theorem cost_orGate (cost : Op → ℕ) :
-    orGate.program.cost cost = cost .or := by
-  simp only [orGate, Program.cost_gate, Program.cost_empty, Nat.zero_add]
-
-private theorem cost_maxMin (cost : Op → ℕ) :
-    maxMin.program.cost cost = cost .or + cost .and := by
-  simp only [maxMin, Program.cost_gate, Program.cost_empty, Nat.zero_add]
-
-private theorem depth_constGate (b : Bool) : (constGate b).depth = 1 := rfl
-private theorem depth_notGate : notGate.depth = 1 := rfl
-private theorem depth_andGate : andGate.depth = 1 := rfl
-private theorem depth_orGate : orGate.depth = 1 := rfl
-private theorem depth_maxMin : maxMin.depth = 1 := rfl
-
-private theorem cost_wiring_replicate_wiring {n m r a b : ℕ}
-    (sOut : Fin b → Fin (r * m)) (c : Circuit signature n m) (sIn : Fin (r * n) → Fin a)
-    (f : Op → ℕ) :
-    ((Circuit.wiring signature sOut).comp
-      ((c.replicate r).comp (Circuit.wiring signature sIn))).program.cost f =
-      r * c.program.cost f := by
-  erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_comp,
-    Circuit.cost_program_replicate, Circuit.cost_program_wiring]
-  rw [Nat.zero_add, Nat.add_zero]
-
-private theorem depth_wiring_replicate_wiring_le {n m r a b : ℕ}
-    (sOut : Fin b → Fin (r * m)) (c : Circuit signature n m) (sIn : Fin (r * n) → Fin a) :
-    ((Circuit.wiring signature sOut).comp
-      ((c.replicate r).comp (Circuit.wiring signature sIn))).depth ≤ c.depth := by
-  circuit_bound
-
-private def constPair (n : ℕ) : Circuit signature n (n + 2) :=
-  (Circuit.id signature n).append
-    (((constGate false).comp (Circuit.wiring signature Fin.elim0)).append
-      ((constGate true).comp (Circuit.wiring signature Fin.elim0)))
-
-private theorem size_constPair (n : ℕ) : (constPair n).size = 2 := by
-  simp [constPair, constGate]
-
-private theorem cost_constPair (n : ℕ) (cost : Op → ℕ) :
-    (constPair n).program.cost cost = cost (.const false) + cost (.const true) := by
-  simp only [constPair, Circuit.cost_program_append, Circuit.cost_program_comp, Circuit.id,
-    Circuit.cost_program_wiring, cost_constGate, Nat.zero_add]
-
-private theorem depth_constPair_le (n : ℕ) : (constPair n).depth ≤ 1 := by
-  circuit_bound [constPair, Circuit.id, depth_constGate]
-
-private theorem eval_constPair_left (n : ℕ) (x : BitString n) (i : Fin n) :
-    (constPair n).eval interpretation x (Fin.castAdd 2 i) = x i := by
-  simp [constPair, Circuit.id]
-
-private theorem eval_constPair_false (n : ℕ) (x : BitString n) :
-    (constPair n).eval interpretation x ⟨n, by omega⟩ = false := by
-  have h : (⟨n, by omega⟩ : Fin (n + 2)) = Fin.natAdd n (Fin.castAdd 1 (0 : Fin 1)) :=
-    Fin.ext (by simp)
-  rw [h]; simp only [constPair, Circuit.eval_append, Fin.append_right, Fin.append_left,
-    Circuit.eval_comp, eval_constGate]
-
-private theorem eval_constPair_true (n : ℕ) (x : BitString n) :
-    (constPair n).eval interpretation x ⟨n + 1, by omega⟩ = true := by
-  have h : (⟨n + 1, by omega⟩ : Fin (n + 2)) = Fin.natAdd n (Fin.natAdd 1 (0 : Fin 1)) :=
-    Fin.ext (by simp)
-  rw [h]; simp only [constPair, Circuit.eval_append, Fin.append_right,
-    Circuit.eval_comp, eval_constGate]
-
-/-! ### Balanced nonempty OR tree and Kogge–Stone prefix-OR -/
-
-private def orTree : (m : ℕ) → Circuit signature (m + 1) 1
-  | 0 => Circuit.id signature 1
-  | m + 1 =>
-      let left := (m + 2) / 2
-      let right := m + 2 - left
-      let cL := (orTree (left - 1)).comp
-        (Circuit.wiring signature fun i : Fin (left - 1 + 1) => ⟨i.val, by omega⟩)
-      let cR := (orTree (right - 1)).comp
-        (Circuit.wiring signature fun i : Fin (right - 1 + 1) => ⟨left + i.val, by omega⟩)
-      orGate.comp (cL.append cR)
-termination_by m => m
-decreasing_by all_goals omega
-
-private theorem clog_half_le {m : ℕ} (hm : 2 ≤ m) :
-    Nat.clog 2 ((m + 1) / 2) + 1 ≤ Nat.clog 2 m := by
-  have hk : 1 ≤ Nat.clog 2 m := by nat_log
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := by nat_log
-  have h2 : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hk]
-  have hhalf : (m + 1) / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by omega
-  have hc : Nat.clog 2 ((m + 1) / 2) ≤ Nat.clog 2 m - 1 := by nat_log
-  omega
-
-private theorem orTree_spec (m : ℕ) :
-    (orTree m).size = m ∧
-    (orTree m).program.cost binaryCost = m ∧
-    (orTree m).program.cost notCost = 0 ∧
-    (orTree m).depth ≤ Nat.clog 2 (m + 1) ∧
-    ∀ x : BitString (m + 1),
-      (orTree m).eval interpretation x 0 = decide (∃ i : Fin (m + 1), x i = true) := by
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-    cases m with
-    | zero =>
-      refine ⟨by simp [orTree, Circuit.id],
-        by rw [orTree, Circuit.id]; exact Circuit.cost_program_wiring _ _,
-        by rw [orTree, Circuit.id]; exact Circuit.cost_program_wiring _ _,
-        by simp [orTree, Circuit.id], fun x => ?_⟩
-      simp only [orTree, Circuit.id, Circuit.eval_wiring, Function.comp_id]
-      cases hx : x 0 <;> simp [Fin.exists_fin_one, hx]
-    | succ m =>
-      set left := (m + 2) / 2
-      set right := m + 2 - left
-      have hleft_ge : 1 ≤ left := by omega
-      have hright_ge : 1 ≤ right := by omega
-      have hlr : left + right = m + 2 := by omega
-      have hL_lt : left - 1 < m + 1 := by omega
-      have hR_lt : right - 1 < m + 1 := by omega
-      obtain ⟨hsL, hbL, hnL, hdL, heL⟩ := ih (left - 1) hL_lt
-      obtain ⟨hsR, hbR, hnR, hdR, heR⟩ := ih (right - 1) hR_lt
-      rw [orTree]
-      have hlr_eq : (m + 2) / 2 = left := rfl
-      have hrr_eq : m + 2 - left = right := rfl
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring]
-        have ho : orGate.size = 1 := rfl
-        rw [ho, hlr_eq, hrr_eq, hsL, hsR]; omega
-      · erw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_comp,
-          Circuit.cost_program_comp, Circuit.cost_program_wiring]
-        rw [cost_orGate, binaryCost_or, hlr_eq, hrr_eq, hbL, hbR]
-        omega
-      · erw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_comp,
-          Circuit.cost_program_comp, Circuit.cost_program_wiring, hnL, hnR]
-      · have hL : (orTree (left - 1)).depth ≤ Nat.clog 2 ((m + 2 + 1) / 2) :=
-          hdL.trans (Nat.clog_mono_right 2 (show left - 1 + 1 ≤ (m + 2 + 1) / 2 by
-            dsimp only [left] at hleft_ge ⊢; omega))
-        have hR : (orTree (right - 1)).depth ≤ Nat.clog 2 ((m + 2 + 1) / 2) :=
-          hdR.trans (Nat.clog_mono_right 2 (show right - 1 + 1 ≤ (m + 2 + 1) / 2 by
-            dsimp only [right, left] at hright_ge ⊢; omega))
-        have hc := clog_half_le (m := m + 2) (by omega)
-        circuit_bound [depth_orGate, hlr_eq, hrr_eq]
-      · intro x
-        simp only [Circuit.eval_comp, eval_orGate, Circuit.eval_append]
-        have hf0 : (0 : Fin (1 + 1)) = Fin.castAdd 1 (0 : Fin 1) := rfl
-        have hf1 : (1 : Fin (1 + 1)) = Fin.natAdd 1 (0 : Fin 1) := rfl
-        rw [hf0, Fin.append_left, hf1, Fin.append_right,
-          Circuit.eval_wiring, heL, Circuit.eval_wiring, heR]
-        apply Bool.eq_iff_iff.2
-        simp only [Bool.or_eq_true, decide_eq_true_eq]
-        constructor
-        · rintro (⟨i, hi⟩ | ⟨i, hi⟩)
-          · exact ⟨⟨i.val, by omega⟩, hi⟩
-          · exact ⟨⟨left + i.val, by omega⟩, hi⟩
-        · rintro ⟨i, hi⟩
-          by_cases hlt : i.val < left
-          · exact Or.inl ⟨⟨i.val, by omega⟩, hi⟩
-          · exact Or.inr ⟨⟨i.val - left, by omega⟩, by
-              change x ⟨(m + 2) / 2 + (i.val - left), _⟩ = true
-              have heq : (⟨(m + 2) / 2 + (i.val - left), by omega⟩ : Fin (m + 2)) = i :=
-                Fin.ext (by
-                  dsimp only
-                  rw [hlr_eq]
-                  exact Nat.add_sub_cancel' (Nat.le_of_not_lt hlt))
-              rwa [heq]⟩
-
-private theorem cost_dite {n m : ℕ} {p : Prop} [inst : Decidable p]
-    (c₁ : p → Circuit signature n m) (c₂ : ¬p → Circuit signature n m) (f : Op → ℕ) :
-    (if h : p then c₁ h else c₂ h).program.cost f =
-      if h : p then (c₁ h).program.cost f else (c₂ h).program.cost f := by
-  cases inst <;> rfl
-
-private theorem cost_ite {n m : ℕ} (p : Prop) [inst : Decidable p]
-    (c₁ c₂ : Circuit signature n m) (f : Op → ℕ) :
-    (if p then c₁ else c₂).program.cost f =
-      if p then c₁.program.cost f else c₂.program.cost f := by
-  cases inst <;> rfl
-
-private def ksStep (m d : ℕ) : Circuit signature m m :=
-  Circuit.pi fun i : Fin m =>
-    if h : d ≤ i.val then
-      orGate.comp (Circuit.wiring signature ![⟨i.val - d, by omega⟩, i])
-    else
-      Circuit.wiring signature fun _ => i
-
-private theorem ksStep_spec (m d : ℕ) :
-    (ksStep m d).size = (ksStep m d).program.cost binaryCost ∧
-    (ksStep m d).program.cost binaryCost ≤ m ∧
-    (ksStep m d).program.cost notCost = 0 ∧
-    (ksStep m d).depth ≤ 1 ∧
-    ∀ (x : BitString m) (i : Fin m),
-      (ksStep m d).eval interpretation x i =
-        if h : d ≤ i.val then x ⟨i.val - d, by omega⟩ || x i else x i := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · refine (Circuit.size_pi _).trans ((Finset.sum_congr rfl fun i _ => ?_).trans
-      (Circuit.cost_program_pi _ _).symm)
-    rw [cost_dite]
-    split_ifs
-    · simp only [Circuit.size_comp, Circuit.size_wiring, Nat.zero_add]
-      erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, cost_orGate, binaryCost_or]
-      rfl
-    · simp only [Circuit.size_wiring]
-      erw [Circuit.cost_program_wiring]
-  · rw [ksStep, Circuit.cost_program_pi]
-    calc (∑ i : Fin m, _) ≤ ∑ _i : Fin m, 1 := Finset.sum_le_sum fun i _ => by
-          rw [cost_dite]
-          split_ifs
-          · erw [Circuit.cost_program_comp, Circuit.cost_program_wiring]
-            rw [cost_orGate, binaryCost_or]
-          · erw [Circuit.cost_program_wiring]
-            exact Nat.zero_le 1
-      _ = m := by simp
-  · rw [ksStep, Circuit.cost_program_pi]
-    exact Finset.sum_eq_zero fun i _ => by
-      rw [cost_dite]
-      split_ifs
-      · erw [Circuit.cost_program_comp, Circuit.cost_program_wiring]
-        rfl
-      · exact Circuit.cost_program_wiring _ _
-  · circuit_bound [ksStep, depth_orGate]
-  · intro x i
-    rw [ksStep, Circuit.eval_pi]
-    by_cases h : d ≤ i.val
-    · simp only [h, ↓reduceDIte, Circuit.eval_comp, eval_orGate, Circuit.eval_wiring,
-        Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
-    · simp only [h, ↓reduceDIte, Circuit.eval_wiring, Function.comp_apply]
-
-private def ksLoop (m : ℕ) : ℕ → Circuit signature m m
-  | 0 => Circuit.id signature m
-  | r + 1 => (ksStep m (2 ^ r)).comp (ksLoop m r)
-
-private theorem ksLoop_spec (m r : ℕ) :
-    (ksLoop m r).size = (ksLoop m r).program.cost binaryCost ∧
-    (ksLoop m r).program.cost binaryCost ≤ m * r ∧
-    (ksLoop m r).program.cost notCost = 0 ∧
-    (ksLoop m r).depth ≤ r ∧
-    ∀ (x : BitString m) (i : Fin m),
-      (ksLoop m r).eval interpretation x i =
-        decide (∃ j : Fin m, j.val ≤ i.val ∧ i.val < j.val + 2 ^ r ∧ x j = true) := by
-  induction r with
-  | zero =>
-    refine ⟨by simp [ksLoop, Circuit.id], by simp [ksLoop, Circuit.id],
-      by simp [ksLoop, Circuit.id], by simp [ksLoop, Circuit.id], fun x i => ?_⟩
-    simp only [ksLoop, Circuit.id, Circuit.eval_wiring, Function.comp_id, pow_zero]
-    apply Bool.eq_iff_iff.2
-    simp only [decide_eq_true_eq]
-    constructor
-    · intro h
-      exact ⟨i, le_rfl, by omega, h⟩
-    · rintro ⟨j, h1, h2, hj⟩
-      have : j = i := Fin.ext (by omega)
-      rwa [← this]
-  | succ r ih =>
-    obtain ⟨hs, hb, hn, hd, he⟩ := ih
-    obtain ⟨hsS, hbS, hnS, hdS, heS⟩ := ksStep_spec m (2 ^ r)
-    rw [ksLoop]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · exact (Circuit.size_comp _ _).trans
-        ((congrArg₂ (· + ·) hs hsS).trans (Circuit.cost_program_comp _ _ _).symm)
-    · rw [Circuit.cost_program_comp, Nat.mul_succ]
-      omega
-    · rw [Circuit.cost_program_comp, hn, hnS]
-    · circuit_bound
-    · intro x i
-      rw [Circuit.eval_comp, heS]
-      apply Bool.eq_iff_iff.2
-      by_cases hle : 2 ^ r ≤ i.val
-      · simp only [hle, ↓reduceDIte, he, Bool.or_eq_true, decide_eq_true_eq, pow_succ]
-        constructor
-        · rintro (⟨j, hj1, hj2, hxj⟩ | ⟨j, hj1, hj2, hxj⟩) <;> exact ⟨j, by omega, by omega, hxj⟩
-        · rintro ⟨j, hj1, hj2, hxj⟩
-          by_cases hmid : j.val ≤ i.val - 2 ^ r
-          · exact Or.inl ⟨j, hmid, by omega, hxj⟩
-          · exact Or.inr ⟨j, hj1, by omega, hxj⟩
-      · simp only [hle, ↓reduceDIte, he, decide_eq_true_eq, pow_succ]
-        exact ⟨fun ⟨j, h1, _, hx⟩ => ⟨j, h1, by omega, hx⟩,
-          fun ⟨j, h1, _, hx⟩ => ⟨j, h1, by omega, hx⟩⟩
-
-private def prefixOrKS (m : ℕ) : Circuit signature m m :=
-  ksLoop m (Nat.clog 2 m)
-
-private theorem prefixOrKS_spec (m : ℕ) :
-    (prefixOrKS m).size = (prefixOrKS m).program.cost binaryCost ∧
-    (prefixOrKS m).program.cost binaryCost ≤ m * Nat.clog 2 m ∧
-    (prefixOrKS m).program.cost notCost = 0 ∧
-    (prefixOrKS m).depth ≤ Nat.clog 2 m ∧
-    ∀ (x : BitString m) (i : Fin m),
-      (prefixOrKS m).eval interpretation x i =
-        decide (∃ j : Fin m, j.val ≤ i.val ∧ x j = true) := by
-  obtain ⟨hs, hb, hn, hd, he⟩ := ksLoop_spec m (Nat.clog 2 m)
-  refine ⟨hs, hb, hn, hd, fun x i => ?_⟩
-  rw [prefixOrKS, he]
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog (by decide) m
-  apply Bool.eq_iff_iff.2
-  simp only [decide_eq_true_eq]
-  exact ⟨fun ⟨j, h1, _, hx⟩ => ⟨j, h1, hx⟩, fun ⟨j, h1, hx⟩ => ⟨j, h1, by omega, hx⟩⟩
-
-/-! ### Monotone descending Batcher odd–even merge and top-down inversion -/
-
-private def IsDesc {m : ℕ} (x : BitString m) (wt : ℕ) : Prop :=
-  ∀ i : Fin m, x i = decide (i.val < wt)
-
-private def oeMergeLayer (m : ℕ) (hm : 2 ≤ m) : Circuit signature (m + m) (2 * m) :=
-  let pairs : Circuit signature (m + m) ((m - 1) * 2) :=
-    (maxMin.replicate (m - 1)).comp (Circuit.wiring signature fun idx : Fin ((m - 1) * 2) =>
-      let ab := finProdFinEquiv.symm idx
-      if ab.2.val = 0 then ⟨m + ab.1.val, by omega⟩
-      else ⟨ab.1.val + 1, by omega⟩)
-  let ends : Circuit signature (m + m) 2 :=
-    Circuit.wiring signature ![⟨0, by omega⟩, ⟨m + (m - 1), by omega⟩]
-  (Circuit.wiring signature fun j : Fin (2 * m) =>
-    if hj0 : j.val = 0 then Fin.castAdd ((m - 1) * 2) 0
-    else if hjl : j.val = 2 * m - 1 then Fin.castAdd ((m - 1) * 2) 1
-    else
-      let i : Fin (m - 1) := ⟨(j.val - 1) / 2, by have := j.isLt; omega⟩
-      let b : Fin 2 := ⟨(j.val - 1) % 2, by omega⟩
-      Fin.natAdd 2 (finProdFinEquiv (i, b))).comp (ends.append pairs)
-
-private theorem oeMergeLayer_spec (m : ℕ) (hm : 2 ≤ m) :
-    (oeMergeLayer m hm).size = 2 * (m - 1) ∧
-    (oeMergeLayer m hm).program.cost binaryCost = 2 * (m - 1) ∧
-    (oeMergeLayer m hm).program.cost notCost = 0 ∧
-    (oeMergeLayer m hm).depth ≤ 1 ∧
-    ∀ (ev od : BitString m) (E O : ℕ),
-      IsDesc ev E → IsDesc od O → E ≤ m → O ≤ E → E ≤ O + 2 →
-      IsDesc ((oeMergeLayer m hm).eval interpretation (Fin.append ev od)) (E + O) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp [oeMergeLayer, maxMin, Nat.mul_comm]
-  · unfold oeMergeLayer
-    erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_append,
-      Circuit.cost_program_wiring, Circuit.cost_program_comp, Circuit.cost_program_replicate,
-      Circuit.cost_program_wiring]
-    rw [cost_maxMin, binaryCost_or, binaryCost_and]; ring
-  · unfold oeMergeLayer
-    erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_append,
-      Circuit.cost_program_wiring, Circuit.cost_program_comp, Circuit.cost_program_replicate,
-      Circuit.cost_program_wiring]
-    simp
-  · circuit_bound [oeMergeLayer, depth_maxMin]
-  · intro ev od E O hE hO hEm hOE hEO j
-    have hL (k : Fin m) : Fin.append ev od ⟨k.val, by omega⟩ = ev k :=
-      Fin.append_left ev od k
-    have hR (k : Fin m) : Fin.append ev od ⟨m + k.val, by omega⟩ = od k :=
-      Fin.append_right ev od k
-    simp only [oeMergeLayer, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
-      Function.comp_apply]
-    split_ifs with h0 hlast
-    · rw [Fin.append_left]
-      have h0e : Fin.append ev od ⟨0, by omega⟩ = ev ⟨0, by omega⟩ := hL ⟨0, by omega⟩
-      change Fin.append ev od ⟨0, by omega⟩ = _
-      rw [h0e, hE]
-      apply Bool.eq_iff_iff.2; simp only [decide_eq_true_eq]; omega
-    · rw [Fin.append_left]
-      have hre : Fin.append ev od ⟨m + (m - 1), by omega⟩ = od ⟨m - 1, by omega⟩ :=
-        hR ⟨m - 1, by omega⟩
-      change Fin.append ev od ⟨m + (m - 1), by omega⟩ = _
-      rw [hre, hO]
-      apply Bool.eq_iff_iff.2; simp only [decide_eq_true_eq]; omega
-    · rw [Fin.append_right, Circuit.eval_replicate_apply]
-      set i : Fin (m - 1) := ⟨(j.val - 1) / 2, by have := j.isLt; omega⟩
-      have hinp0 : BitString.block
-          (Fin.append ev od ∘ fun idx : Fin ((m - 1) * 2) =>
-            if (finProdFinEquiv.symm idx).2.val = 0 then
-              ⟨m + (finProdFinEquiv.symm idx).1.val, by omega⟩
-            else ⟨(finProdFinEquiv.symm idx).1.val + 1, by omega⟩) i 0 =
-          od ⟨i.val, by omega⟩ := by
-        simp only [BitString.block_apply, Function.comp_apply, Equiv.symm_apply_apply,
-          Fin.val_zero, ↓reduceIte]
-        exact hR ⟨i.val, by omega⟩
-      have hinp1 : BitString.block
-          (Fin.append ev od ∘ fun idx : Fin ((m - 1) * 2) =>
-            if (finProdFinEquiv.symm idx).2.val = 0 then
-              ⟨m + (finProdFinEquiv.symm idx).1.val, by omega⟩
-            else ⟨(finProdFinEquiv.symm idx).1.val + 1, by omega⟩) i 1 =
-          ev ⟨i.val + 1, by omega⟩ := by
-        simp only [BitString.block_apply, Function.comp_apply, Equiv.symm_apply_apply,
-          Fin.val_one, one_ne_zero, ↓reduceIte]
-        exact hL ⟨i.val + 1, by omega⟩
-      have hival : i.val = (j.val - 1) / 2 := rfl
-      rcases Nat.mod_two_eq_zero_or_one (j.val - 1) with hpar | hpar
-      · have hb : (⟨(j.val - 1) % 2, by omega⟩ : Fin 2) = 0 := Fin.ext hpar
-        rw [hb, (eval_maxMin _).1, hinp0, hinp1, hO, hE]
-        apply Bool.eq_iff_iff.2
-        simp only [Bool.or_eq_true, decide_eq_true_eq]
-        omega
-      · have hb : (⟨(j.val - 1) % 2, by omega⟩ : Fin 2) = 1 := Fin.ext hpar
-        rw [hb, (eval_maxMin _).2, hinp0, hinp1, hO, hE]
-        apply Bool.eq_iff_iff.2
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        omega
-
-/-- Monotone descending Batcher odd–even merge of two sorted arrays of length `2 ^ q` [Batcher1968].
-Uses zero `NOT` gates and zero constant gates. -/
-private def oeMerge : (q : ℕ) → Circuit signature (2 ^ q + 2 ^ q) (2 ^ (q + 1))
-  | 0 => maxMin
-  | q + 1 =>
-      let m := 2 ^ (q + 1)
-      let hm : 2 ≤ m := by
-        have : 1 ≤ 2 ^ q := Nat.one_le_pow _ _ (by decide)
-        dsimp [m]; rw [pow_succ]; omega
-      let split : Circuit signature (m + m) ((2 ^ q + 2 ^ q) + (2 ^ q + 2 ^ q)) :=
-        Circuit.wiring signature (Fin.addCases
-          (Fin.addCases
-            (fun i => ⟨2 * i.val, by dsimp [m]; rw [pow_succ]; omega⟩)
-            (fun i => ⟨m + 2 * i.val, by dsimp [m]; rw [pow_succ]; omega⟩))
-          (Fin.addCases
-            (fun i => ⟨2 * i.val + 1, by dsimp [m]; rw [pow_succ]; omega⟩)
-            (fun i => ⟨m + (2 * i.val + 1), by dsimp [m]; rw [pow_succ]; omega⟩)))
-      (Circuit.wiring signature (Fin.cast (by dsimp [m]; rw [pow_succ, Nat.mul_comm]))).comp
-        ((oeMergeLayer m hm).comp (((oeMerge q).parallel (oeMerge q)).comp split))
-
-private theorem isDesc_stride {q : ℕ} {a : BitString (2 ^ (q + 1))} {u : ℕ} (ha : IsDesc a u)
-    (r : ℕ) (hr : r ≤ 1) :
-    IsDesc (fun i : Fin (2 ^ q) => a ⟨2 * i.val + r, by rw [pow_succ]; omega⟩)
-      ((u + (1 - r)) / 2) := fun i => by
-  dsimp only
-  rw [ha]
-  exact decide_eq_decide.2 (by dsimp only; omega)
-
-private theorem oeMerge_stride_append {q : ℕ} (a b : BitString (2 ^ (q + 1))) (r : ℕ)
-    (hr : r ≤ 1) :
-    have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
-    Fin.append a b ∘
-      Fin.addCases
-        (fun i : Fin (2 ^ q) => (⟨2 * i.val + r, by omega⟩ : Fin (2 ^ (q + 1) + 2 ^ (q + 1))))
-        (fun i : Fin (2 ^ q) =>
-          (⟨2 ^ (q + 1) + (2 * i.val + r), by omega⟩ : Fin (2 ^ (q + 1) + 2 ^ (q + 1)))) =
-      Fin.append (fun i : Fin (2 ^ q) => a ⟨2 * i.val + r, by omega⟩)
-        (fun i : Fin (2 ^ q) => b ⟨2 * i.val + r, by omega⟩) := by
-  funext i
-  cases i using Fin.addCases with
-  | left i =>
-    simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left]
-    exact Fin.append_left a b ⟨2 * i.val + r, by
-      have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
-      omega⟩
-  | right i =>
-    simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right]
-    exact Fin.append_right a b ⟨2 * i.val + r, by
-      have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
-      omega⟩
-
-private def oeMergeSplit (q : ℕ) :
-    Fin (2 ^ q + 2 ^ q + (2 ^ q + 2 ^ q)) → Fin (2 ^ (q + 1) + 2 ^ (q + 1)) :=
-  let m := 2 ^ (q + 1)
-  have hm : m = 2 * 2 ^ q := by dsimp only [m]; rw [pow_succ, Nat.mul_comm]
+private def bundlePadWiring (n : ℕ) :
+    Fin (2 + 2 ^ Nat.clog 2 n) → Fin (n + 2) :=
   Fin.addCases
-    (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val, by omega⟩ : Fin (m + m)))
-      (fun i => ⟨m + 2 * i.val, by omega⟩))
-    (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val + 1, by omega⟩ : Fin (m + m)))
-      (fun i => ⟨m + (2 * i.val + 1), by omega⟩))
+    (fun b : Fin 2 => Fin.natAdd n b)
+    (fun i : Fin (2 ^ Nat.clog 2 n) =>
+      if h : i.val < n then Fin.castAdd 2 ⟨i.val, h⟩
+      else Fin.natAdd n 0)
 
-private theorem oeMerge_split_half {q : ℕ} (a b : BitString (2 ^ (q + 1))) (isOdd : Bool) :
-    (Fin.append a b ∘ oeMergeSplit q) ∘
-      (if isOdd then Fin.natAdd (2 ^ q + 2 ^ q) else Fin.castAdd (2 ^ q + 2 ^ q)) =
-    Fin.append
-      (fun i : Fin (2 ^ q) =>
-        a ⟨2 * i.val + isOdd.toNat, by
-          have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
-          cases isOdd <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩)
-      (fun i : Fin (2 ^ q) =>
-        b ⟨2 * i.val + isOdd.toNat, by
-          have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
-          cases isOdd <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩) :=
-  funext fun i => by
-    cases isOdd
-    · simpa only [oeMergeSplit, Function.comp_apply, Bool.false_eq_true, ↓reduceIte,
-        Fin.addCases_left, Bool.toNat_false, Nat.add_zero] using
-        congrFun (oeMerge_stride_append a b 0 (by omega)) i
-    · simpa only [oeMergeSplit, Function.comp_apply, ↓reduceIte, Fin.addCases_right,
-        Bool.toNat_true] using congrFun (oeMerge_stride_append a b 1 le_rfl) i
-
-private theorem oeMerge_spec (q : ℕ) :
-    (oeMerge q).size = 2 * (q * 2 ^ q + 1) ∧
-    (oeMerge q).program.cost binaryCost = 2 * (q * 2 ^ q + 1) ∧
-    (oeMerge q).program.cost notCost = 0 ∧
-    (oeMerge q).depth ≤ q + 1 ∧
-    ∀ (a b : BitString (2 ^ q)) (u v : ℕ),
-      u ≤ 2 ^ q → v ≤ 2 ^ q → IsDesc a u → IsDesc b v →
-      IsDesc ((oeMerge q).eval interpretation (Fin.append a b)) (u + v) := by
-  induction q with
-  | zero =>
-    refine ⟨rfl, rfl, rfl, by rw [oeMerge, depth_maxMin], fun a b u v hu hv ha hb j => ?_⟩
-    simp only [pow_zero] at hu hv
-    have h0 : Fin.append a b (0 : Fin 2) = a 0 := rfl
-    have h1 : Fin.append a b (1 : Fin 2) = b 0 := rfl
-    fin_cases j
-    · change maxMin.eval interpretation (Fin.append a b) 0 = decide (0 < u + v)
-      rw [(eval_maxMin _).1, h0, h1, ha 0, hb 0]
-      exact Bool.eq_iff_iff.2 (by
-        simp only [Bool.or_eq_true, decide_eq_true_eq, Fin.val_zero]
-        omega)
-    · change maxMin.eval interpretation (Fin.append a b) 1 = decide (1 < u + v)
-      rw [(eval_maxMin _).2, h0, h1, ha 0, hb 0]
-      exact Bool.eq_iff_iff.2 (by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Fin.val_zero]
-        omega)
-  | succ q ih =>
-    obtain ⟨hs, hb, hn, hd, he⟩ := ih
-    set m := 2 ^ (q + 1)
-    have hm : 2 ≤ m := by
-      have : 1 ≤ 2 ^ q := Nat.one_le_pow _ _ (by decide)
-      dsimp [m]
-      rw [pow_succ]
-      omega
-    obtain ⟨hsL, hbL, hnL, hdL, heL⟩ := oeMergeLayer_spec m hm
-    have hm2 : m = 2 * 2 ^ q := by
-      dsimp [m]
-      rw [pow_succ, Nat.mul_comm]
-    have hsum_size : 2 * (m - 1) + (2 * (q * 2 ^ q + 1) + 2 * (q * 2 ^ q + 1)) =
-        2 * ((q + 1) * m + 1) := by
-      have h1 : 2 * (m - 1) + 2 = 2 * m := by omega
-      have h2 : 2 * (q * 2 ^ q) = q * m := by
-        rw [hm2]
-        ring
-      linarith
-    have hcost (f : Op → ℕ) : (oeMerge (q + 1)).program.cost f =
-        ((oeMerge q).program.cost f + (oeMerge q).program.cost f) +
-          (oeMergeLayer m hm).program.cost f := by
-      rw [oeMerge]
-      erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_comp,
-        Circuit.cost_program_comp, Circuit.cost_program_parallel, Circuit.cost_program_wiring]
-      rw [Nat.zero_add, Nat.add_zero]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · simp only [oeMerge, Circuit.size_comp, Circuit.size_wiring, Circuit.size_parallel, hs,
-        Nat.zero_add, Nat.add_zero]
-      change _ + (oeMergeLayer m _).size = 2 * ((q + 1) * m + 1)
-      rw [hsL]
-      linarith
-    · rw [hcost, hbL, hb]
-      change _ = 2 * ((q + 1) * m + 1)
-      linarith
-    · rw [hcost, hnL, hn]
-    · circuit_bound [oeMerge, Circuit.parallel]
-    · intro a b u v hu hv ha hb j
-      simp only [oeMerge, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_parallel,
-        Function.comp_apply]
-      change (oeMergeLayer m _).eval interpretation (Fin.append
-        ((oeMerge q).eval interpretation ((Fin.append a b ∘ oeMergeSplit q) ∘ Fin.castAdd _))
-        ((oeMerge q).eval interpretation ((Fin.append a b ∘ oeMergeSplit q) ∘ Fin.natAdd _))) _ = _
-      rw [show (Fin.append a b ∘ oeMergeSplit q) ∘ Fin.castAdd _ = _ from
-            oeMerge_split_half a b false,
-          show (Fin.append a b ∘ oeMergeSplit q) ∘ Fin.natAdd _ = _ from
-            oeMerge_split_half a b true]
-      have hres := heL _ _ ((u + 1) / 2 + (v + 1) / 2) (u / 2 + v / 2)
-        (he _ _ _ _ (by omega) (by omega)
-          (isDesc_stride ha 0 (by omega)) (isDesc_stride hb 0 (by omega)))
-        (he _ _ _ _ (by omega) (by omega)
-          (isDesc_stride ha 1 le_rfl) (isDesc_stride hb 1 le_rfl))
-        (by omega) (by omega) (by omega)
-        (Fin.cast (by rw [pow_succ, Nat.mul_comm]) j)
-      have hsum : (u + 1) / 2 + (v + 1) / 2 + (u / 2 + v / 2) = u + v := by omega
-      simpa only [hsum, Fin.val_cast, Bool.toNat_false, Bool.toNat_true] using hres
-
-private theorem pow_split {q ℓ : ℕ} (h : ℓ < q) :
-    2 ^ (q - 1 - ℓ) * 2 ^ (ℓ + 1) = 2 ^ q := by
-  rw [← pow_add]; congr 1; omega
-
-private theorem pow_split_sum {q ℓ : ℕ} (h : ℓ < q) :
-    2 ^ (q - 1 - ℓ) * (2 ^ ℓ + 2 ^ ℓ) = 2 ^ q := by
-  rw [← Nat.two_mul, Nat.mul_comm 2, ← pow_succ]
-  exact pow_split h
-
-private def blockWeight {q : ℕ} (x : BitString (2 ^ q)) (ℓ b : ℕ) : ℕ :=
-  #{k : Fin (2 ^ ℓ) | if h : b * 2 ^ ℓ + k.val < 2 ^ q then x ⟨b * 2 ^ ℓ + k.val, h⟩ else false}
-
-private theorem blockWeight_le {q : ℕ} (x : BitString (2 ^ q)) (ℓ b : ℕ) :
-    blockWeight x ℓ b ≤ 2 ^ ℓ :=
-  (Finset.card_filter_le _ _).trans (by simp)
-
-private theorem blockWeight_zero {q : ℕ} (x : BitString (2 ^ q)) (b : Fin (2 ^ q)) :
-    blockWeight x 0 b.val = (x b).toNat := by
-  unfold blockWeight
-  cases hxb : x b <;> simp [hxb]
-
-private theorem blockWeight_full {q : ℕ} (x : BitString (2 ^ q)) :
-    blockWeight x q 0 = weight x := by
-  unfold blockWeight weight
-  congr 1; ext k; simp
-
-private theorem blockWeight_succ {q ℓ : ℕ} (h : ℓ < q) (x : BitString (2 ^ q))
-    (b : ℕ) (hb : b < 2 ^ (q - 1 - ℓ)) :
-    blockWeight x (ℓ + 1) b = blockWeight x ℓ (2 * b) + blockWeight x ℓ (2 * b + 1) := by
-  have hps := pow_split h
-  have htot : (b + 1) * 2 ^ (ℓ + 1) ≤ 2 ^ q := by
-    calc (b + 1) * 2 ^ (ℓ + 1) ≤ 2 ^ (q - 1 - ℓ) * 2 ^ (ℓ + 1) :=
-          Nat.mul_le_mul_right _ hb
-      _ = 2 ^ q := hps
-  have h1 : ∀ k : Fin (2 ^ (ℓ + 1)), b * 2 ^ (ℓ + 1) + k.val < 2 ^ q := fun k => by
-    have : b * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) = (b + 1) * 2 ^ (ℓ + 1) := by ring
-    omega
-  have h2 : ∀ k : Fin (2 ^ ℓ), (2 * b) * 2 ^ ℓ + k.val < 2 ^ q := fun k => by
-    have : (2 * b) * 2 ^ ℓ = b * 2 ^ (ℓ + 1) := by rw [pow_succ]; ring
-    have : 2 ^ ℓ ≤ 2 ^ (ℓ + 1) := Nat.pow_le_pow_right (by decide) (Nat.le_succ ℓ)
-    have : b * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) = (b + 1) * 2 ^ (ℓ + 1) := by ring
-    omega
-  have h3 : ∀ k : Fin (2 ^ ℓ), (2 * b + 1) * 2 ^ ℓ + k.val < 2 ^ q := fun k => by
-    have : (2 * b + 1) * 2 ^ ℓ + 2 ^ ℓ = (b + 1) * 2 ^ (ℓ + 1) := by rw [pow_succ]; ring
-    omega
-  unfold blockWeight
-  rw [Finset.card_filter, Finset.card_filter, Finset.card_filter]
-  let e : Fin (2 ^ ℓ + 2 ^ ℓ) ≃ Fin (2 ^ (ℓ + 1)) :=
-    finCongr (by rw [pow_succ, Nat.mul_two])
-  rw [← Equiv.sum_comp e, Fin.sum_univ_add]
-  congr 1
-  · refine Finset.sum_congr rfl fun k _ => ?_
-    have hi : b * 2 ^ (ℓ + 1) + k.val = (2 * b) * 2 ^ ℓ + k.val := by rw [pow_succ]; ring
-    have hk : b * 2 ^ (ℓ + 1) + k.val < 2 ^ q := hi ▸ h2 k
-    simp only [e, finCongr_apply, Fin.val_cast, Fin.val_castAdd, hk, h2, ↓reduceDIte]
-    have hf : (⟨b * 2 ^ (ℓ + 1) + k.val, hk⟩ : Fin (2 ^ q)) = ⟨(2 * b) * 2 ^ ℓ + k.val, h2 k⟩ :=
-      Fin.ext hi
-    rw [hf]
-  · refine Finset.sum_congr rfl fun k _ => ?_
-    have hi : b * 2 ^ (ℓ + 1) + (2 ^ ℓ + k.val) = (2 * b + 1) * 2 ^ ℓ + k.val := by
-      rw [pow_succ]; ring
-    have hk : b * 2 ^ (ℓ + 1) + (2 ^ ℓ + k.val) < 2 ^ q := hi ▸ h3 k
-    simp only [e, finCongr_apply, Fin.val_cast, Fin.val_natAdd, hk, h3, ↓reduceDIte]
-    have hf : (⟨b * 2 ^ (ℓ + 1) + (2 ^ ℓ + k.val), hk⟩ : Fin (2 ^ q)) =
-        ⟨(2 * b + 1) * 2 ^ ℓ + k.val, h3 k⟩ := Fin.ext hi
-    rw [hf]
-
-private def LevelSorted {q : ℕ} (x y : BitString (2 ^ q)) (ℓ : ℕ) : Prop :=
-  ∀ (b : ℕ) (k : Fin (2 ^ ℓ)) (h : b * 2 ^ ℓ + k.val < 2 ^ q),
-    y ⟨b * 2 ^ ℓ + k.val, h⟩ = decide (k.val < blockWeight x ℓ b)
-
-private def sortStep (q ℓ : ℕ) (h : ℓ < q) : Circuit signature (2 ^ q) (2 ^ q) :=
-  (Circuit.wiring signature (Fin.cast (pow_split h).symm)).comp
-    (((oeMerge ℓ).replicate (2 ^ (q - 1 - ℓ))).comp
-      (Circuit.wiring signature (Fin.cast (pow_split_sum h))))
-
-private theorem sortStep_spec {q ℓ : ℕ} (h : ℓ < q) :
-    (sortStep q ℓ h).size = ℓ * 2 ^ q + 2 ^ (q - ℓ) ∧
-    (sortStep q ℓ h).program.cost binaryCost = ℓ * 2 ^ q + 2 ^ (q - ℓ) ∧
-    (sortStep q ℓ h).program.cost notCost = 0 ∧
-    (sortStep q ℓ h).depth ≤ ℓ + 1 ∧
-    ∀ x y : BitString (2 ^ q),
-      LevelSorted x y ℓ → LevelSorted x ((sortStep q ℓ h).eval interpretation y) (ℓ + 1) := by
-  obtain ⟨hs, hb, hn, hd, he⟩ := oeMerge_spec ℓ
-  have hmul : 2 ^ (q - 1 - ℓ) * (2 * (ℓ * 2 ^ ℓ + 1)) = ℓ * 2 ^ q + 2 ^ (q - ℓ) := by
-    have hps := pow_split h
-    have h1 : 2 ^ (q - 1 - ℓ) * 2 = 2 ^ (q - ℓ) := by
-      rw [← pow_succ]
-      congr 1
-      omega
-    calc 2 ^ (q - 1 - ℓ) * (2 * (ℓ * 2 ^ ℓ + 1))
-        = ℓ * (2 ^ (q - 1 - ℓ) * 2 ^ (ℓ + 1)) + 2 ^ (q - 1 - ℓ) * 2 := by
-            rw [pow_succ]
-            ring
-      _ = ℓ * 2 ^ q + 2 ^ (q - ℓ) := by rw [hps, h1]
-  refine ⟨by simp [sortStep, hs, hmul],
-    by rw [sortStep, cost_wiring_replicate_wiring, hb, hmul],
-    by rw [sortStep, cost_wiring_replicate_wiring, hn, Nat.mul_zero],
-    (depth_wiring_replicate_wiring_le _ _ _).trans hd, ?_⟩
-  intro x y hy b k hbk
-  have hps := pow_split h
-  have hb_lt : b < 2 ^ (q - 1 - ℓ) := by
-    by_contra hge
-    have := Nat.mul_le_mul_right (2 ^ (ℓ + 1)) (show 2 ^ (q - 1 - ℓ) ≤ b by omega)
-    omega
-  have hidx : Fin.cast (pow_split h).symm ⟨b * 2 ^ (ℓ + 1) + k.val, hbk⟩ =
-      finProdFinEquiv (⟨b, hb_lt⟩, k) := by
-    apply Fin.ext
-    simp only [Fin.val_cast, finProdFinEquiv, Equiv.coe_fn_mk]
-    ring
-  simp only [sortStep, Circuit.eval_comp, Circuit.eval_wiring, Function.comp_apply, hidx,
-    Circuit.eval_replicate_apply]
-  have htot : (b + 1) * 2 ^ (ℓ + 1) ≤ 2 ^ q := (Nat.mul_le_mul_right _ hb_lt).trans_eq hps
-  have h2pow : 2 ^ (ℓ + 1) = 2 * 2 ^ ℓ := by rw [pow_succ, Nat.mul_comm]
-  let aL : BitString (2 ^ ℓ) := fun i => y ⟨(2 * b) * 2 ^ ℓ + i.val, by nlinarith [i.isLt]⟩
-  let aR : BitString (2 ^ ℓ) := fun i => y ⟨(2 * b + 1) * 2 ^ ℓ + i.val, by nlinarith [i.isLt]⟩
-  have hblk : BitString.block (y ∘ Fin.cast (pow_split_sum h)) ⟨b, hb_lt⟩ =
-      Fin.append aL aR := by
-    funext i
-    cases i using Fin.addCases with
-    | left i =>
-      simp only [BitString.block_apply, Function.comp_apply, Fin.append_left, aL]
-      congr 1
-      apply Fin.ext
-      simp only [Fin.val_cast, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_castAdd]
-      ring
-    | right i =>
-      simp only [BitString.block_apply, Function.comp_apply, Fin.append_right, aR]
-      congr 1
-      apply Fin.ext
-      simp only [Fin.val_cast, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_natAdd]
-      ring
-  rw [hblk, he aL aR (blockWeight x ℓ (2 * b)) (blockWeight x ℓ (2 * b + 1))
-    (blockWeight_le x ℓ (2 * b)) (blockWeight_le x ℓ (2 * b + 1))
-    (fun i => hy (2 * b) i _) (fun i => hy (2 * b + 1) i _) k,
-    blockWeight_succ h x b hb_lt]
-
-/-- Outputs all `m + 1` sorted levels `0, …, m` concatenated (`(m + 1) * 2 ^ q` wires). -/
-private def sortLevels (q : ℕ) : (m : ℕ) → m ≤ q → Circuit signature (2 ^ q) ((m + 1) * 2 ^ q)
-  | 0, _ => Circuit.wiring signature (Fin.cast (Nat.one_mul (2 ^ q)))
-  | m + 1, hm =>
-      let prev := sortLevels q m (by omega)
-      let takeLast : Circuit signature ((m + 1) * 2 ^ q) (2 ^ q) :=
-        Circuit.wiring signature fun i : Fin (2 ^ q) =>
-          ⟨m * 2 ^ q + i.val, by rw [Nat.succ_mul]; omega⟩
-      let extend : Circuit signature ((m + 1) * 2 ^ q) ((m + 1) * 2 ^ q + 2 ^ q) :=
-        (Circuit.id signature ((m + 1) * 2 ^ q)).append
-          ((sortStep q m (by omega)).comp takeLast)
-      (Circuit.wiring signature (Fin.cast (Nat.succ_mul (m + 1) (2 ^ q)))).comp (extend.comp prev)
-
-private theorem sortLevels_spec (q m : ℕ) (hm : m ≤ q) :
-    (sortLevels q m hm).size =
-      ∑ ℓ ∈ Finset.range m, (ℓ * 2 ^ q + 2 ^ (q - ℓ)) ∧
-    (sortLevels q m hm).program.cost binaryCost =
-      ∑ ℓ ∈ Finset.range m, (ℓ * 2 ^ q + 2 ^ (q - ℓ)) ∧
-    (sortLevels q m hm).program.cost notCost = 0 ∧
-    (sortLevels q m hm).depth ≤ ∑ ℓ ∈ Finset.range m, (ℓ + 1) ∧
-    ∀ (x : BitString (2 ^ q)) (ℓ : ℕ) (hℓ : ℓ ≤ m),
-      LevelSorted x (fun i : Fin (2 ^ q) =>
-        (sortLevels q m hm).eval interpretation x ⟨ℓ * 2 ^ q + i.val, by
-          have : (ℓ + 1) * 2 ^ q ≤ (m + 1) * 2 ^ q := Nat.mul_le_mul_right _ (by omega)
-          rw [Nat.succ_mul] at this; omega⟩) ℓ := by
-  induction m with
-  | zero =>
-    refine ⟨by simp [sortLevels], by simp [sortLevels], by simp [sortLevels],
-      by simp [sortLevels], fun x ℓ hℓ b k hbk => ?_⟩
-    obtain rfl : ℓ = 0 := by omega
-    obtain rfl : k = 0 := Fin.ext (by have hk := k.isLt; simp only [pow_zero] at hk; omega)
-    simp only [sortLevels, Circuit.eval_wiring, Function.comp_apply, Fin.val_zero, Nat.zero_mul,
-      Nat.zero_add, Nat.add_zero]
-    have hb : b < 2 ^ q := by simpa using hbk
-    rw [blockWeight_zero x ⟨b, hb⟩]
-    cases hx : x ⟨b, hb⟩ <;> simp [hx]
-  | succ m ih =>
-    obtain ⟨hs, hb, hn, hd, he⟩ := ih (by omega)
-    obtain ⟨hsS, hbS, hnS, hdS, heS⟩ := sortStep_spec (q := q) (ℓ := m) (by omega)
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · simp only [sortLevels, Circuit.size_comp, Circuit.size_wiring, Circuit.size_append,
-        Circuit.id, hs, hsS, Finset.sum_range_succ, Nat.zero_add, Nat.add_zero]
-    · simp only [sortLevels, Circuit.cost_program_comp, Circuit.cost_program_wiring,
-        Circuit.cost_program_append, Circuit.id, hb, hbS, Finset.sum_range_succ,
-        Nat.zero_add, Nat.add_zero]
-    · simp only [sortLevels, Circuit.cost_program_comp, Circuit.cost_program_wiring,
-        Circuit.cost_program_append, Circuit.id, hn, hnS, Nat.zero_add]
-    · rw [Finset.sum_range_succ]
-      circuit_bound [sortLevels, Circuit.id]
-    · intro x ℓ hℓ
-      by_cases hlt : ℓ ≤ m
-      · have hprev := he x ℓ hlt
-        intro b k hbk
-        have hidx : ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val) < (m + 1) * 2 ^ q := by
-          have hm1 := Nat.mul_le_mul_right (2 ^ q) (show ℓ + 1 ≤ m + 1 by omega)
-          rw [Nat.succ_mul] at hm1; omega
-        have hidx2 : ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val) < (m + 1 + 1) * 2 ^ q := by
-          rw [Nat.succ_mul]; omega
-        have heq : (sortLevels q (m + 1) hm).eval interpretation x
-            ⟨ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val), hidx2⟩ =
-            (sortLevels q m (by omega)).eval interpretation x
-              ⟨ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val), hidx⟩ := by
-          simp only [sortLevels, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
-            Circuit.id, Function.comp_apply]
-          have hc : Fin.cast (Nat.succ_mul (m + 1) (2 ^ q))
-              ⟨ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val), hidx2⟩ =
-              Fin.castAdd (2 ^ q) ⟨ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val), hidx⟩ := Fin.ext rfl
-          rw [hc, Fin.append_left]
-          rfl
-        dsimp only
-        rw [heq]; exact hprev b k hbk
-      · obtain rfl : ℓ = m + 1 := by omega
-        have hstep := heS x _ (he x m le_rfl)
-        intro b k hbk
-        have hidxm : (m + 1) * 2 ^ q + (b * 2 ^ (m + 1) + k.val) < (m + 1 + 1) * 2 ^ q := by
-          rw [Nat.succ_mul (m + 1)]; exact Nat.add_lt_add_left hbk _
-        have heq : (sortLevels q (m + 1) hm).eval interpretation x
-            ⟨(m + 1) * 2 ^ q + (b * 2 ^ (m + 1) + k.val), hidxm⟩ =
-            (sortStep q m (by omega)).eval interpretation
-              (fun i : Fin (2 ^ q) => (sortLevels q m (by omega)).eval interpretation x
-                ⟨m * 2 ^ q + i.val, by rw [Nat.succ_mul]; omega⟩)
-              ⟨b * 2 ^ (m + 1) + k.val, hbk⟩ := by
-          simp only [sortLevels, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
-            Function.comp_apply]
-          have hc : Fin.cast (Nat.succ_mul (m + 1) (2 ^ q))
-              ⟨(m + 1) * 2 ^ q + (b * 2 ^ (m + 1) + k.val), hidxm⟩ =
-              Fin.natAdd ((m + 1) * 2 ^ q) ⟨b * 2 ^ (m + 1) + k.val, hbk⟩ := Fin.ext rfl
-          rw [hc, Fin.append_right]
-          rfl
-        dsimp only
-        rw [heq]; exact hstep b k hbk
-
-private def downStepCell (ℓ : ℕ) :
-    Circuit signature (1 + (2 ^ ℓ + 2 ^ ℓ) + 2 ^ (ℓ + 1)) (2 ^ ℓ + 2 ^ ℓ) :=
-  let h := 2 ^ ℓ
-  let mergeFrom (isRight : Bool) :
-      Circuit signature (1 + (h + h) + 2 ^ (ℓ + 1)) h :=
-    let feed : Circuit signature (1 + (h + h) + 2 ^ (ℓ + 1)) (2 ^ (ℓ + 1) + 2 ^ (ℓ + 1)) :=
-      Circuit.wiring signature (Fin.addCases
-        (fun i : Fin (2 ^ (ℓ + 1)) =>
-          if hi : i.val < h then
-            if isRight then ⟨1 + h + i.val, by omega⟩ else ⟨1 + i.val, by omega⟩
-          else ⟨0, by omega⟩)
-        (fun i : Fin (2 ^ (ℓ + 1)) => ⟨1 + (h + h) + i.val, by omega⟩))
-    (Circuit.wiring signature fun i : Fin h =>
-      ⟨h + i.val, by rw [pow_succ, pow_succ]; omega⟩).comp ((oeMerge (ℓ + 1)).comp feed)
-  (mergeFrom true).append (mergeFrom false)
-
-private theorem downStepCell_spec (ℓ : ℕ) :
-    (downStepCell ℓ).size = 4 * ((ℓ + 1) * 2 ^ (ℓ + 1) + 1) ∧
-    (downStepCell ℓ).program.cost binaryCost = 4 * ((ℓ + 1) * 2 ^ (ℓ + 1) + 1) ∧
-    (downStepCell ℓ).program.cost notCost = 0 ∧
-    (downStepCell ℓ).depth ≤ ℓ + 2 ∧
-    ∀ (inp : BitString (1 + (2 ^ ℓ + 2 ^ ℓ) + 2 ^ (ℓ + 1))) (a b : ℕ),
-      inp 0 = false → a ≤ 2 ^ ℓ → b ≤ 2 ^ ℓ →
-      (∀ i : Fin (2 ^ ℓ), inp ⟨1 + i.val, by omega⟩ = decide (i.val < a)) →
-      (∀ i : Fin (2 ^ ℓ), inp ⟨1 + 2 ^ ℓ + i.val, by omega⟩ = decide (i.val < b)) →
-      (∀ i : Fin (2 ^ (ℓ + 1)),
-        inp ⟨1 + (2 ^ ℓ + 2 ^ ℓ) + i.val, by omega⟩ = decide (i.val < 2 ^ (ℓ + 1) - (a + b))) →
-      (∀ i : Fin (2 ^ ℓ),
-        (downStepCell ℓ).eval interpretation inp (Fin.castAdd (2 ^ ℓ) i) =
-          decide (i.val < 2 ^ ℓ - a)) ∧
-      (∀ i : Fin (2 ^ ℓ),
-        (downStepCell ℓ).eval interpretation inp (Fin.natAdd (2 ^ ℓ) i) =
-          decide (i.val < 2 ^ ℓ - b)) := by
-  obtain ⟨hs, hb, hn, hd, he⟩ := oeMerge_spec (ℓ + 1)
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp only [downStepCell, Circuit.size_append, Circuit.size_comp, Circuit.size_wiring, hs,
-      Nat.zero_add, Nat.add_zero]
-    omega
-  · simp only [downStepCell, Circuit.cost_program_append, Circuit.cost_program_comp,
-      Circuit.cost_program_wiring, hb, Nat.zero_add, Nat.add_zero]
-    omega
-  · simp only [downStepCell, Circuit.cost_program_append, Circuit.cost_program_comp,
-      Circuit.cost_program_wiring, hn, Nat.zero_add]
-  · circuit_bound [downStepCell]
-  · intro inp a b hz ha hb hL hR hZ
-    have h2 : 2 ^ (ℓ + 1) = 2 ^ ℓ + 2 ^ ℓ := by rw [pow_succ, Nat.mul_two]
-    have hbranch (isRight : Bool) (w : ℕ) (hw : w ≤ 2 ^ ℓ)
-        (hW : ∀ i : Fin (2 ^ ℓ),
-          inp (if isRight then ⟨1 + 2 ^ ℓ + i.val, by omega⟩ else ⟨1 + i.val, by omega⟩) =
-            decide (i.val < w))
-        (i : Fin (2 ^ ℓ)) :
-        ((oeMerge (ℓ + 1)).eval interpretation
-          (inp ∘ Fin.addCases
-            (fun k : Fin (2 ^ (ℓ + 1)) =>
-              if hk : k.val < 2 ^ ℓ then
-                if isRight then ⟨1 + 2 ^ ℓ + k.val, by omega⟩ else ⟨1 + k.val, by omega⟩
-              else ⟨0, by omega⟩)
-            (fun k : Fin (2 ^ (ℓ + 1)) => ⟨1 + (2 ^ ℓ + 2 ^ ℓ) + k.val, by omega⟩)))
-          ⟨2 ^ ℓ + i.val, by rw [pow_succ, pow_succ]; omega⟩ =
-          decide (i.val < 2 ^ ℓ - (a + b - w)) := by
-      let pad : BitString (2 ^ (ℓ + 1)) := fun k =>
-        if hk : k.val < 2 ^ ℓ then
-          inp (if isRight then ⟨1 + 2 ^ ℓ + k.val, by omega⟩ else ⟨1 + k.val, by omega⟩)
-        else inp 0
-      let zVec : BitString (2 ^ (ℓ + 1)) := fun k => inp ⟨1 + (2 ^ ℓ + 2 ^ ℓ) + k.val, by omega⟩
-      have hfeed : inp ∘ Fin.addCases
-          (fun k : Fin (2 ^ (ℓ + 1)) =>
-            if hk : k.val < 2 ^ ℓ then
-              if isRight then ⟨1 + 2 ^ ℓ + k.val, by omega⟩ else ⟨1 + k.val, by omega⟩
-            else ⟨0, by omega⟩)
-          (fun k : Fin (2 ^ (ℓ + 1)) => ⟨1 + (2 ^ ℓ + 2 ^ ℓ) + k.val, by omega⟩) =
-          Fin.append pad zVec := by
-        funext k
-        cases k using Fin.addCases with
-        | left k =>
-          simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left, pad]
-          split_ifs <;> rfl
-        | right k =>
-          simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right, zVec]
-      have hpad : IsDesc pad w := fun k => by
-        dsimp only [pad]
-        by_cases hk : k.val < 2 ^ ℓ
-        · simp only [hk, ↓reduceDIte]
-          exact hW ⟨k.val, hk⟩
-        · simp only [hk, ↓reduceDIte, hz]
-          exact Bool.eq_iff_iff.2 (by
-            simp only [Bool.false_eq_true, decide_eq_true_eq, false_iff, not_lt]
-            omega)
-      rw [hfeed, he pad zVec w (2 ^ (ℓ + 1) - (a + b)) (by omega) (Nat.sub_le _ _) hpad hZ]
-      exact decide_eq_decide.2 (by dsimp only; omega)
-    constructor
-    · intro i
-      simp only [downStepCell, Circuit.eval_append, Fin.append_left, Circuit.eval_comp,
-        Circuit.eval_wiring, Function.comp_apply]
-      simpa [Nat.add_sub_cancel] using hbranch true b hb hR i
-    · intro i
-      simp only [downStepCell, Circuit.eval_append, Fin.append_right, Circuit.eval_comp,
-        Circuit.eval_wiring, Function.comp_apply]
-      simpa [Nat.add_sub_cancel_left] using hbranch false a ha hL i
-
-private def CompSorted {q : ℕ} (x z : BitString (2 ^ q)) (ℓ : ℕ) : Prop :=
-  ∀ (b : ℕ) (k : Fin (2 ^ ℓ)) (h : b * 2 ^ ℓ + k.val < 2 ^ q),
-    z ⟨b * 2 ^ ℓ + k.val, h⟩ = decide (k.val < 2 ^ ℓ - blockWeight x ℓ b)
-
-private def downStep (q ℓ : ℕ) (h : ℓ < q) :
-    Circuit signature (1 + 2 ^ q + 2 ^ q) (2 ^ q) :=
-  let r := 2 ^ (q - 1 - ℓ)
-  let hps := pow_split h
-  let wCell := 1 + (2 ^ ℓ + 2 ^ ℓ) + 2 ^ (ℓ + 1)
-  let gather : Circuit signature (1 + 2 ^ q + 2 ^ q) (r * wCell) :=
-    Circuit.wiring signature fun idx : Fin (r * wCell) =>
-      let ab := finProdFinEquiv.symm idx
-      let b := ab.1.val
-      let pos := ab.2.val
-      if hpos0 : pos = 0 then ⟨0, by omega⟩
-      else if hposl : pos < 1 + (2 ^ ℓ + 2 ^ ℓ) then
-        ⟨1 + b * 2 ^ (ℓ + 1) + (pos - 1), by
-          have : (b + 1) * 2 ^ (ℓ + 1) ≤ 2 ^ q := (Nat.mul_le_mul_right _ ab.1.isLt).trans_eq hps
-          have : 2 ^ (ℓ + 1) = 2 ^ ℓ + 2 ^ ℓ := by rw [pow_succ, Nat.mul_two]
-          have : b * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) = (b + 1) * 2 ^ (ℓ + 1) := by ring
+private def bundleFeed2Wiring (n t₁ w : ℕ) :
+    Fin (1 + (w - 1)) → Fin (2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) :=
+  Fin.addCases
+    (fun _ => ⟨1, by omega⟩)
+    (fun d : Fin (w - 1) =>
+      if h : t₁ + d.val < 2 ^ Nat.clog 2 n then
+        ⟨2 + Nat.clog 2 n * 2 ^ Nat.clog 2 n + (t₁ + d.val), by
+          rw [Nat.succ_mul]
           omega⟩
-      else
-        ⟨1 + 2 ^ q + b * 2 ^ (ℓ + 1) + (pos - (1 + (2 ^ ℓ + 2 ^ ℓ))), by
-          have : (b + 1) * 2 ^ (ℓ + 1) ≤ 2 ^ q := (Nat.mul_le_mul_right _ ab.1.isLt).trans_eq hps
-          have : b * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) = (b + 1) * 2 ^ (ℓ + 1) := by ring
-          have : pos < wCell := ab.2.isLt
-          dsimp [wCell] at this
-          omega⟩
-  (Circuit.wiring signature (Fin.cast (pow_split_sum h).symm)).comp
-    (((downStepCell ℓ).replicate r).comp gather)
+      else ⟨0, by omega⟩)
 
-private theorem downStep_cell_index {q ℓ : ℕ} (h : ℓ < q) (inp : BitString (1 + 2 ^ q + 2 ^ q))
-    {p : ℕ} (hp : p < 2 ^ (q - 1 - ℓ)) (pos : Fin (2 ^ ℓ + 2 ^ ℓ)) :
-    let h2 : 2 ^ (ℓ + 1) = 2 ^ ℓ + 2 ^ ℓ := by rw [pow_succ, Nat.mul_two]
-    let hp_le : p * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) ≤ 2 ^ q := by
-      have hp1 := (Nat.mul_le_mul_right (2 ^ (ℓ + 1)) hp).trans_eq (pow_split h)
-      rwa [Nat.succ_mul] at hp1
-    let cellInp : BitString (1 + (2 ^ ℓ + 2 ^ ℓ) + 2 ^ (ℓ + 1)) := fun j =>
-      if hj0 : j.val = 0 then inp ⟨0, by omega⟩
-      else if hjl : j.val < 1 + (2 ^ ℓ + 2 ^ ℓ) then
-        inp ⟨1 + p * 2 ^ (ℓ + 1) + (j.val - 1), by omega⟩
-      else
-        inp ⟨1 + 2 ^ q + p * 2 ^ (ℓ + 1) + (j.val - (1 + (2 ^ ℓ + 2 ^ ℓ))),
-          by have := j.isLt; omega⟩
-    (downStep q ℓ h).eval interpretation inp ⟨p * (2 ^ ℓ + 2 ^ ℓ) + pos.val, by
-      have := pos.isLt
-      have : p * (2 ^ ℓ + 2 ^ ℓ) = p * 2 ^ (ℓ + 1) := by rw [h2]
-      omega⟩ = (downStepCell ℓ).eval interpretation cellInp pos := by
-  have h2 : 2 ^ (ℓ + 1) = 2 ^ ℓ + 2 ^ ℓ := by rw [pow_succ, Nat.mul_two]
-  have hp_le : p * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) ≤ 2 ^ q := by
-    have hp1 := (Nat.mul_le_mul_right (2 ^ (ℓ + 1)) hp).trans_eq (pow_split h)
-    rwa [Nat.succ_mul] at hp1
-  have hpos_lt : p * (2 ^ ℓ + 2 ^ ℓ) + pos.val < 2 ^ q := by
-    have := pos.isLt
-    have : p * (2 ^ ℓ + 2 ^ ℓ) = p * 2 ^ (ℓ + 1) := by rw [h2]
-    omega
-  have hc : Fin.cast (pow_split_sum h).symm ⟨p * (2 ^ ℓ + 2 ^ ℓ) + pos.val, hpos_lt⟩ =
-      finProdFinEquiv (⟨p, hp⟩, pos) := by
-    apply Fin.ext
-    simp only [Fin.val_cast, finProdFinEquiv, Equiv.coe_fn_mk]
-    ring
-  simp only [downStep, Circuit.eval_comp, Circuit.eval_wiring, Function.comp_apply, hc,
-    Circuit.eval_replicate_apply]
-  congr 1
-  funext j
-  simp only [BitString.block_apply, Function.comp_apply, Equiv.symm_apply_apply]
-  split_ifs <;> rfl
-
-private theorem downStep_eval {q ℓ : ℕ} (h : ℓ < q) (x lvl z : BitString (2 ^ q))
-    (hlvl : LevelSorted x lvl ℓ) (hz : CompSorted x z (ℓ + 1)) :
-    CompSorted x ((downStep q ℓ h).eval interpretation
-      (Fin.append (Fin.append (fun _ => false) lvl) z)) ℓ := by
-  obtain ⟨_, _, _, _, he⟩ := downStepCell_spec ℓ
-  intro b k hbk
-  have hps := pow_split h
-  have h2 : 2 ^ (ℓ + 1) = 2 ^ ℓ + 2 ^ ℓ := by rw [pow_succ, Nat.mul_two]
-  set p := b / 2
-  have hp : p < 2 ^ (q - 1 - ℓ) := by
-    by_contra hge
-    have h1 := Nat.mul_le_mul_right (2 ^ (ℓ + 1)) (show 2 ^ (q - 1 - ℓ) ≤ p by omega)
-    have h2' : p * 2 ^ (ℓ + 1) ≤ b * 2 ^ ℓ :=
-      calc p * 2 ^ (ℓ + 1) = (2 * p) * 2 ^ ℓ := by rw [h2]; ring
-        _ ≤ b * 2 ^ ℓ := Nat.mul_le_mul_right _ (by omega)
-    omega
-  have hp_le : p * 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) ≤ 2 ^ q := by
-    have hp1 := (Nat.mul_le_mul_right (2 ^ (ℓ + 1)) hp).trans_eq hps
-    rwa [Nat.succ_mul] at hp1
-  let inp : BitString (1 + 2 ^ q + 2 ^ q) := Fin.append (Fin.append (fun _ => false) lvl) z
-  let cellInp : BitString (1 + (2 ^ ℓ + 2 ^ ℓ) + 2 ^ (ℓ + 1)) := fun j =>
-    if hj0 : j.val = 0 then inp ⟨0, by omega⟩
-    else if hjl : j.val < 1 + (2 ^ ℓ + 2 ^ ℓ) then
-      inp ⟨1 + p * 2 ^ (ℓ + 1) + (j.val - 1), by omega⟩
-    else
-      inp ⟨1 + 2 ^ q + p * 2 ^ (ℓ + 1) + (j.val - (1 + (2 ^ ℓ + 2 ^ ℓ))), by have := j.isLt; omega⟩
-  have hlvl_side (r : ℕ) (hr : r ≤ 1) (i : Fin (2 ^ ℓ)) :
-      cellInp ⟨1 + r * 2 ^ ℓ + i.val, by
-        have := i.isLt
-        have : r * 2 ^ ℓ ≤ 2 ^ ℓ := by
-          rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hr with rfl | rfl <;> simp
-        omega⟩ = decide (i.val < blockWeight x ℓ (2 * p + r)) := by
-    have hi_lt := i.isLt
-    have hr2 : r * 2 ^ ℓ ≤ 2 ^ ℓ := by
-      rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hr with rfl | rfl <;> simp
-    have hlt : (2 * p + r) * 2 ^ ℓ + i.val < 2 ^ q := by
-      have : (2 * p + r) * 2 ^ ℓ = p * 2 ^ (ℓ + 1) + r * 2 ^ ℓ := by rw [h2]; ring
-      omega
-    dsimp only [cellInp]
-    simp only [show ¬(1 + r * 2 ^ ℓ + i.val = 0) by omega,
-      show 1 + r * 2 ^ ℓ + i.val < 1 + (2 ^ ℓ + 2 ^ ℓ) by omega, ↓reduceDIte]
-    have hi : (⟨1 + p * 2 ^ (ℓ + 1) + (1 + r * 2 ^ ℓ + i.val - 1), by omega⟩ :
-        Fin (1 + 2 ^ q + 2 ^ q)) =
-        Fin.castAdd (2 ^ q) (Fin.natAdd 1 ⟨(2 * p + r) * 2 ^ ℓ + i.val, hlt⟩) := by
-      apply Fin.ext
-      simp only [Fin.val_castAdd, Fin.val_natAdd, h2]
-      rw [show 1 + r * 2 ^ ℓ + i.val - 1 = r * 2 ^ ℓ + i.val by omega]
-      ring
-    rw [hi]
-    dsimp only [inp]
-    rw [Fin.append_left, Fin.append_right]
-    exact hlvl (2 * p + r) i hlt
-  have hspec := he cellInp (blockWeight x ℓ (2 * p)) (blockWeight x ℓ (2 * p + 1))
-    (by
-      simp only [cellInp, Fin.val_zero, ↓reduceDIte]
-      have h0 : (⟨0, by omega⟩ : Fin (1 + 2 ^ q + 2 ^ q)) =
-          Fin.castAdd (2 ^ q) (Fin.castAdd (2 ^ q) 0) := Fin.ext rfl
-      rw [h0]
-      simp only [inp, Fin.append_left])
-    (blockWeight_le x ℓ _) (blockWeight_le x ℓ _)
-    (fun i => by simpa using hlvl_side 0 (by omega) i)
-    (fun i => by simpa using hlvl_side 1 le_rfl i)
-    (fun i => by
-      simp only [cellInp, show ¬(1 + (2 ^ ℓ + 2 ^ ℓ) + i.val = 0) by omega, ↓reduceDIte,
-        show ¬(1 + (2 ^ ℓ + 2 ^ ℓ) + i.val < 1 + (2 ^ ℓ + 2 ^ ℓ)) by omega,
-        Nat.add_sub_cancel_left]
-      have hlt3 : p * 2 ^ (ℓ + 1) + i.val < 2 ^ q := by omega
-      have hi : (⟨1 + 2 ^ q + p * 2 ^ (ℓ + 1) + i.val, by omega⟩ : Fin (1 + 2 ^ q + 2 ^ q)) =
-          Fin.natAdd (1 + 2 ^ q) ⟨p * 2 ^ (ℓ + 1) + i.val, hlt3⟩ := by
-        apply Fin.ext
-        simp only [Fin.val_natAdd]
-        omega
-      rw [hi]
-      dsimp only [inp]
-      rw [Fin.append_right, hz p i hlt3, blockWeight_succ h x p hp])
-  let pos : Fin (2 ^ ℓ + 2 ^ ℓ) := if b % 2 = 0 then Fin.castAdd (2 ^ ℓ) k else Fin.natAdd (2 ^ ℓ) k
-  have hval : b * 2 ^ ℓ + k.val = p * (2 ^ ℓ + 2 ^ ℓ) + pos.val := by
-    dsimp only [pos]
-    split_ifs <;> simp only [Fin.val_castAdd, Fin.val_natAdd]
-    · rw [show b = 2 * p by omega]
-      ring
-    · rw [show b = 2 * p + 1 by omega]
-      ring
-  have hfin : (⟨b * 2 ^ ℓ + k.val, hbk⟩ : Fin (2 ^ q)) =
-      ⟨p * (2 ^ ℓ + 2 ^ ℓ) + pos.val, hval ▸ hbk⟩ := Fin.ext hval
-  rw [hfin, downStep_cell_index h inp hp pos]
-  dsimp only [pos]
-  split_ifs with hpar
-  · rw [show b = 2 * p by omega]
-    exact hspec.1 k
-  · rw [show b = 2 * p + 1 by omega]
-    exact hspec.2 k
-
-private theorem downStep_spec {q ℓ : ℕ} (h : ℓ < q) :
-    (downStep q ℓ h).size = 4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ) ∧
-    (downStep q ℓ h).program.cost binaryCost = 4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ) ∧
-    (downStep q ℓ h).program.cost notCost = 0 ∧
-    (downStep q ℓ h).depth ≤ ℓ + 2 ∧
-    ∀ (x lvl z : BitString (2 ^ q)),
-      LevelSorted x lvl ℓ → CompSorted x z (ℓ + 1) →
-      CompSorted x ((downStep q ℓ h).eval interpretation
-        (Fin.append (Fin.append (fun _ => false) lvl) z)) ℓ := by
-  obtain ⟨hs, hb, hn, hd, _⟩ := downStepCell_spec ℓ
-  have hmul : 2 ^ (q - 1 - ℓ) * (4 * ((ℓ + 1) * 2 ^ (ℓ + 1) + 1)) =
-      4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ) := by
-    have hps := pow_split h
-    have h1 : 2 ^ (q - 1 - ℓ) * 2 = 2 ^ (q - ℓ) := by
-      rw [← pow_succ]
-      congr 1
-      omega
-    calc 2 ^ (q - 1 - ℓ) * (4 * ((ℓ + 1) * 2 ^ (ℓ + 1) + 1))
-        = 4 * (ℓ + 1) * (2 ^ (q - 1 - ℓ) * 2 ^ (ℓ + 1)) + 2 * (2 ^ (q - 1 - ℓ) * 2) := by ring
-      _ = 4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ) := by rw [hps, h1]
-  exact ⟨by simp [downStep, hs, hmul],
-    by rw [downStep, cost_wiring_replicate_wiring, hb, hmul],
-    by rw [downStep, cost_wiring_replicate_wiring, hn, Nat.mul_zero],
-    (depth_wiring_replicate_wiring_le _ _ _).trans hd,
-    downStep_eval h⟩
-
-/-- Top-down single-slice inversion reading `(zero, levels_{0..m-1}, z_m)` and outputting `z_0`. -/
-private def topDownInvert (q : ℕ) : (m : ℕ) → m ≤ q →
-    Circuit signature (1 + m * 2 ^ q + 2 ^ q) (2 ^ q)
-  | 0, _ => Circuit.wiring signature fun i => Fin.natAdd (1 + 0 * 2 ^ q) i
-  | m + 1, hm =>
-      let keep : Circuit signature (1 + (m + 1) * 2 ^ q + 2 ^ q) (1 + m * 2 ^ q) :=
-        Circuit.wiring signature fun i : Fin (1 + m * 2 ^ q) =>
-          ⟨i.val, lt_of_lt_of_le i.isLt (by
-            rw [Nat.succ_mul]
-            exact (Nat.add_le_add_left (Nat.le_add_right _ _) 1).trans (Nat.le_add_right _ _))⟩
-      let feedStep : Circuit signature (1 + (m + 1) * 2 ^ q + 2 ^ q) (1 + 2 ^ q + 2 ^ q) :=
-        Circuit.wiring signature (Fin.addCases
-          (Fin.addCases
-            (fun _ => ⟨0, by positivity⟩)
-            (fun i => ⟨1 + m * 2 ^ q + i.val, by have := i.isLt; rw [Nat.succ_mul]; omega⟩))
-          (fun i => ⟨1 + (m + 1) * 2 ^ q + i.val, by have := i.isLt; omega⟩))
-      (topDownInvert q m (by omega)).comp
-        (keep.append ((downStep q m (by omega)).comp feedStep))
-
-private theorem topDownInvert_spec (q m : ℕ) (hm : m ≤ q) :
-    (topDownInvert q m hm).size =
-      ∑ ℓ ∈ Finset.range m, (4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ)) ∧
-    (topDownInvert q m hm).program.cost binaryCost =
-      ∑ ℓ ∈ Finset.range m, (4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ)) ∧
-    (topDownInvert q m hm).program.cost notCost = 0 ∧
-    (topDownInvert q m hm).depth ≤ ∑ ℓ ∈ Finset.range m, (ℓ + 2) ∧
-    ∀ (x : BitString (2 ^ q)) (inp : BitString (1 + m * 2 ^ q + 2 ^ q)),
-      inp ⟨0, by positivity⟩ = false →
-      (∀ (ℓ : ℕ) (hℓ : ℓ < m),
-        LevelSorted x (fun i : Fin (2 ^ q) => inp ⟨1 + ℓ * 2 ^ q + i.val, by
-          have := Nat.mul_le_mul_right (2 ^ q) hℓ
-          rw [Nat.succ_mul] at this; omega⟩) ℓ) →
-      CompSorted x (fun i : Fin (2 ^ q) => inp ⟨1 + m * 2 ^ q + i.val, by omega⟩) m →
-      CompSorted x ((topDownInvert q m hm).eval interpretation inp) 0 := by
-  induction m with
-  | zero =>
-    refine ⟨by simp [topDownInvert], by simp [topDownInvert], by simp [topDownInvert],
-      by simp [topDownInvert], fun x inp _ _ hz => hz⟩
-  | succ m ih =>
-    obtain ⟨hs, hb, hn, hd, he⟩ := ih (by omega)
-    obtain ⟨hsS, hbS, hnS, hdS, heS⟩ := downStep_spec (q := q) (ℓ := m) (by omega)
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · simp only [topDownInvert, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
-        hs, hsS, Finset.sum_range_succ, Nat.zero_add]
-      omega
-    · simp only [topDownInvert, Circuit.cost_program_comp, Circuit.cost_program_append,
-        Circuit.cost_program_wiring, hb, hbS, Finset.sum_range_succ, Nat.zero_add]
-      omega
-    · simp only [topDownInvert, Circuit.cost_program_comp, Circuit.cost_program_append,
-        Circuit.cost_program_wiring, hn, hnS, Nat.zero_add]
-    · rw [Finset.sum_range_succ]
-      circuit_bound [topDownInvert]
-    · intro x inp hz hlvls hzm
-      simp only [topDownInvert, Circuit.eval_comp]
-      apply he x
-      · simp only [Circuit.eval_append]
-        have : (⟨0, by positivity⟩ : Fin (1 + m * 2 ^ q + 2 ^ q)) =
-            Fin.castAdd (2 ^ q) ⟨0, by positivity⟩ := Fin.ext rfl
-        rw [this, Fin.append_left]; exact hz
-      · intro ℓ hℓ b k hbk
-        have hlt : 1 + ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val) < 1 + m * 2 ^ q := by
-          have := Nat.mul_le_mul_right (2 ^ q) hℓ; rw [Nat.succ_mul] at this; omega
-        have : (⟨1 + ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val), _⟩ : Fin (1 + m * 2 ^ q + 2 ^ q)) =
-            Fin.castAdd (2 ^ q) ⟨1 + ℓ * 2 ^ q + (b * 2 ^ ℓ + k.val), hlt⟩ := Fin.ext rfl
-        simp only [Circuit.eval_append, this, Fin.append_left, Circuit.eval_wiring,
-          Function.comp_apply]
-        exact hlvls ℓ (by omega) b k hbk
-      · have hfeed : inp ∘ Fin.addCases
-            (Fin.addCases (fun _ : Fin 1 => (⟨0, by positivity⟩ : Fin _))
-              (fun i : Fin (2 ^ q) => ⟨1 + m * 2 ^ q + i.val, by rw [Nat.succ_mul]; omega⟩))
-            (fun i : Fin (2 ^ q) => ⟨1 + (m + 1) * 2 ^ q + i.val, by omega⟩) =
-            Fin.append (Fin.append (fun _ => false)
-              (fun i : Fin (2 ^ q) => inp ⟨1 + m * 2 ^ q + i.val, by rw [Nat.succ_mul]; omega⟩))
-              (fun i : Fin (2 ^ q) => inp ⟨1 + (m + 1) * 2 ^ q + i.val, by omega⟩) := by
-          funext i
-          cases i using Fin.addCases with
-          | left i =>
-            cases i using Fin.addCases with
-            | left _ =>
-              simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left]
-              exact hz
-            | right _ =>
-              simp only [Function.comp_apply, Fin.addCases_left, Fin.addCases_right,
-                Fin.append_left, Fin.append_right]
-          | right _ =>
-            simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right]
-        intro b k hbk
-        have : (⟨1 + m * 2 ^ q + (b * 2 ^ m + k.val), _⟩ : Fin (1 + m * 2 ^ q + 2 ^ q)) =
-            Fin.natAdd (1 + m * 2 ^ q) ⟨b * 2 ^ m + k.val, hbk⟩ := Fin.ext rfl
-        simp only [Circuit.eval_append, this, Fin.append_right, Circuit.eval_comp,
-          Circuit.eval_wiring, hfeed]
-        exact heS x _ _ (hlvls m (Nat.lt_succ_self m)) hzm b k hbk
-
-/-! ### Arithmetic bounds for the Batcher stage -/
-
-private theorem sum_pow_sub_le (q : ℕ) :
-    ∑ ℓ ∈ Finset.range q, 2 ^ (q - ℓ) ≤ 2 * 2 ^ q := by
-  suffices h : ∑ ℓ ∈ Finset.range q, 2 ^ (q - ℓ) + 2 = 2 * 2 ^ q by omega
-  induction q with
-  | zero => simp
-  | succ q ih =>
-    rw [Finset.sum_range_succ]
-    have hs : ∑ ℓ ∈ Finset.range q, 2 ^ (q + 1 - ℓ) =
-        2 * ∑ ℓ ∈ Finset.range q, 2 ^ (q - ℓ) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun ℓ hℓ => ?_
-      rw [Finset.mem_range] at hℓ
-      rw [show q + 1 - ℓ = (q - ℓ) + 1 by omega, pow_succ, Nat.mul_comm]
-    rw [hs, show q + 1 - q = 1 by omega, pow_one, pow_succ]
-    omega
-
-private theorem batcher_size_sum_le (q : ℕ) :
-    (∑ ℓ ∈ Finset.range q, (ℓ * 2 ^ q + 2 ^ (q - ℓ))) +
-      (∑ ℓ ∈ Finset.range q, (4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ))) ≤
-    (5 * 2 ^ q * q ^ 2 + 3 * 2 ^ q * q) / 2 + 6 * 2 ^ q := by
-  simp_rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum]
-  have h1 : (∑ ℓ ∈ Finset.range q, ℓ) * 2 = q * (q - 1) := Finset.sum_range_id_mul_two q
-  have h2 : (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 = (q + 1) * q := by
-    simpa only [Finset.sum_range_succ', Nat.add_zero, Nat.add_sub_cancel] using
-      Finset.sum_range_id_mul_two (q + 1)
-  have h3 := sum_pow_sub_le q
-  have hlin : 2 * ((∑ ℓ ∈ Finset.range q, ℓ) * 2 ^ q +
-      4 * (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 ^ q) ≤
-      5 * 2 ^ q * q ^ 2 + 3 * 2 ^ q * q := by
-    have ha : 2 * ((∑ ℓ ∈ Finset.range q, ℓ) * 2 ^ q) = q * (q - 1) * 2 ^ q := by
-      calc _ = ((∑ ℓ ∈ Finset.range q, ℓ) * 2) * 2 ^ q := by ring
-        _ = q * (q - 1) * 2 ^ q := by rw [h1]
-    have hb : 2 * (4 * (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 ^ q) = 4 * ((q + 1) * q) * 2 ^ q := by
-      calc _ = 4 * ((∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2) * 2 ^ q := by ring
-        _ = 4 * ((q + 1) * q) * 2 ^ q := by rw [h2]
-    rw [Nat.mul_add, ha, hb]
-    cases q with
-    | zero => simp
-    | succ q =>
-      simp only [Nat.add_sub_cancel]
-      exact le_of_eq (by ring)
-  omega
-
-private theorem batcher_depth_sum_le (q : ℕ) :
-    (∑ ℓ ∈ Finset.range q, (ℓ + 1)) + (∑ ℓ ∈ Finset.range q, (ℓ + 2)) = q ^ 2 + 2 * q := by
-  induction q with
-  | zero => simp
-  | succ q ih =>
-    rw [Finset.sum_range_succ, Finset.sum_range_succ]
-    linarith
-
-/-! ### Stage 2 & 3: exact `⌈log₂ w⌉`-`NOT` binary weight inverter -/
-
-private def isSubmask (a b : ℕ) : Prop := a &&& b = a
-
-private instance (a b : ℕ) : Decidable (isSubmask a b) :=
-  inferInstanceAs (Decidable (a &&& b = a))
-
-private theorem isSubmask_iff {a b : ℕ} :
-    isSubmask a b ↔ ∀ i : ℕ, a.testBit i = true → b.testBit i = true := by
-  unfold isSubmask
-  constructor
-  · intro h i hi
-    have := congrArg (fun x => x.testBit i) h
-    rw [Nat.testBit_and, hi, Bool.true_and] at this
-    exact this
-  · intro h
-    refine Nat.eq_of_testBit_eq fun i => ?_
-    rw [Nat.testBit_and]
-    cases ha : a.testBit i with
-    | false => rfl
-    | true => simp [h i ha]
-
-private theorem isSubmask_refl (a : ℕ) : isSubmask a a :=
-  Nat.and_self a
-
-private theorem isSubmask_le {a b : ℕ} (h : isSubmask a b) : a ≤ b :=
-  h ▸ Nat.and_le_right
-
-private theorem isSubmask_zero_iff (a : ℕ) : isSubmask a 0 ↔ a = 0 := by
-  simp [isSubmask, eq_comm]
-
-private theorem isSubmask_step_even (u j m : ℕ) :
-    isSubmask (u / 2 ^ j) (2 * m) ↔ isSubmask (u / 2 ^ (j + 1)) m ∧ u.testBit j = false := by
-  rw [isSubmask_iff, isSubmask_iff]
-  have hd : (u / 2 ^ j) / 2 = u / 2 ^ (j + 1) := by
-    rw [Nat.div_div_eq_div_mul, ← pow_succ]
-  constructor
-  · intro h
-    refine ⟨fun i hi => ?_, ?_⟩
-    · have := h (i + 1) (by rw [Nat.testBit_succ, hd]; exact hi)
-      rw [Nat.testBit_succ, Nat.mul_div_cancel_left _ (by decide)] at this
-      exact this
-    · cases hj : u.testBit j with
-      | false => rfl
-      | true =>
-        have h0 : (u / 2 ^ j).testBit 0 = true := by
-          rw [Nat.testBit_div_two_pow, Nat.zero_add]; exact hj
-        have := h 0 h0
-        simp [Nat.testBit_zero] at this
-  · rintro ⟨hsub, hj⟩ i hi
-    cases i with
-    | zero =>
-      rw [Nat.testBit_div_two_pow, Nat.zero_add] at hi
-      rw [hj] at hi; cases hi
-    | succ i =>
-      rw [Nat.testBit_succ, Nat.mul_div_cancel_left _ (by decide)]
-      exact hsub i (by rwa [Nat.testBit_succ, hd] at hi)
-
-private theorem isSubmask_step_odd (u j m : ℕ) :
-    isSubmask (u / 2 ^ j) (2 * m + 1) ↔ isSubmask (u / 2 ^ (j + 1)) m := by
-  rw [isSubmask_iff, isSubmask_iff]
-  have hd : (u / 2 ^ j) / 2 = u / 2 ^ (j + 1) := by
-    rw [Nat.div_div_eq_div_mul, ← pow_succ]
-  constructor
-  · intro h i hi
-    have := h (i + 1) (by rw [Nat.testBit_succ, hd]; exact hi)
-    rwa [Nat.testBit_succ, show (2 * m + 1) / 2 = m by omega] at this
-  · intro h i hi
-    cases i with
-    | zero => simp [Nat.testBit_zero]
-    | succ i =>
-      rw [Nat.testBit_succ, show (2 * m + 1) / 2 = m by omega]
-      exact h i (by rwa [Nat.testBit_succ, hd] at hi)
-
-private def aLen (w r : ℕ) : ℕ := (w - 1) / 2 ^ r + 1
-
-private def tLen (w j : ℕ) : ℕ := ((w - 1) + 2 ^ j) / 2 ^ (j + 1)
-
-private theorem tLen_pos {w j : ℕ} (hj : j < Nat.clog 2 w) : 1 ≤ tLen w j := by
-  have hlt : 2 ^ j < w := Nat.pow_lt_of_lt_clog hj
-  unfold tLen
-  rw [pow_succ, Nat.mul_two]
-  exact Nat.div_pos (by omega) (by positivity)
-
-private theorem lt_tLen_iff {w j m : ℕ} :
-    m < tLen w j ↔ m * 2 ^ (j + 1) + 2 ^ j ≤ w - 1 := by
-  unfold tLen
-  have hp : 0 < 2 ^ (j + 1) := by positivity
-  rw [Nat.lt_iff_add_one_le, Nat.le_div_iff_mul_le hp]
-  have : 2 ^ (j + 1) = 2 * 2 ^ j := by rw [pow_succ, Nat.mul_comm]
-  constructor <;> intro h <;> nlinarith
-
-private theorem tLen_le_aLen (w j : ℕ) : tLen w j ≤ aLen w (j + 1) := by
-  unfold tLen aLen
-  have h : (w - 1) + 2 ^ j < (w - 1) + 2 ^ (j + 1) := by
-    have : 0 < 2 ^ j := by positivity
-    rw [pow_succ, Nat.mul_two]; omega
-  calc ((w - 1) + 2 ^ j) / 2 ^ (j + 1)
-      ≤ ((w - 1) + 2 ^ (j + 1)) / 2 ^ (j + 1) := Nat.div_le_div_right h.le
-    _ = (w - 1) / 2 ^ (j + 1) + 1 := Nat.add_div_right _ (by positivity)
-
-private theorem sum_tLen (k m : ℕ) (hm : m < 2 ^ k) :
-    ∑ j ∈ Finset.range k, (m + 2 ^ j) / 2 ^ (j + 1) = m := by
-  induction k generalizing m with
-  | zero =>
-    simp only [pow_zero, Nat.lt_one_iff] at hm
-    simp only [hm, Finset.range_zero, Finset.sum_empty]
-  | succ k ih =>
-    rw [Finset.sum_range_succ']
-    have hshift : ∑ j ∈ Finset.range k, (m + 2 ^ (j + 1)) / 2 ^ (j + 1 + 1) =
-        ∑ j ∈ Finset.range k, (m / 2 + 2 ^ j) / 2 ^ (j + 1) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [show 2 ^ (j + 1 + 1) = 2 ^ (j + 1) * 2 by rw [pow_succ],
-        ← Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul,
-        Nat.mul_comm (2 ^ (j + 1)) 2, ← Nat.div_div_eq_div_mul]
-      congr 1
-      rw [pow_succ, Nat.mul_comm (2 ^ j) 2]
-      omega
-    rw [hshift, ih (m / 2) (by rw [pow_succ] at hm; omega), pow_zero, pow_one]
-    omega
-
-private def stage2Bit (w j : ℕ) (hj : j < Nat.clog 2 w) :
-    Circuit signature ((w - 1) + aLen w (j + 1)) 1 :=
-  let t := tLen w j
-  have ht : 1 ≤ t := tLen_pos hj
-  have hta : t ≤ aLen w (j + 1) := tLen_le_aLen w j
-  let terms : Circuit signature ((w - 1) + aLen w (j + 1)) t :=
-    Circuit.pi fun m : Fin t =>
-      andGate.comp (Circuit.wiring signature
-        ![⟨(w - 1) + m.val, by omega⟩,
-          ⟨m.val * 2 ^ (j + 1) + 2 ^ j - 1, by
-            have h1 := lt_tLen_iff.1 m.isLt
-            have : 1 ≤ 2 ^ j := Nat.one_le_pow _ _ (by decide)
-            omega⟩])
-  ((orTree (t - 1)).comp (Circuit.wiring signature (Fin.cast (by omega)))).comp terms
-
-private theorem clog_tLen_le {w j : ℕ} (hj : j < Nat.clog 2 w) :
-    Nat.clog 2 (tLen w j) ≤ Nat.clog 2 w - j - 1 := by
-  refine (Nat.clog_le_iff_le_pow (by decide)).2 ?_
-  unfold tLen
-  rw [Nat.div_le_iff_le_mul_add_pred (by positivity)]
-  have : w ≤ 2 ^ (j + 1) * 2 ^ (Nat.clog 2 w - j - 1) := by nat_log
-  have : 2 ^ j < 2 ^ (j + 1) := by nat_log
-  omega
-
-private theorem stage2Bit_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :
-    (stage2Bit w j hj).program.cost notCost = 0 ∧
-    (stage2Bit w j hj).program.cost binaryCost = 2 * tLen w j - 1 ∧
-    (stage2Bit w j hj).size = 2 * tLen w j - 1 ∧
-    (stage2Bit w j hj).depth ≤ Nat.clog 2 w - j ∧
-    ∀ (g : BitString (w - 1)) (a : BitString (aLen w (j + 1))) (u : ℕ),
-      u < w →
-      (∀ ℓ : Fin (w - 1), g ℓ = decide (ℓ.val + 1 ≤ u)) →
-      (∀ m : Fin (aLen w (j + 1)), a m = decide (isSubmask (u / 2 ^ (j + 1)) m.val)) →
-      (stage2Bit w j hj).eval interpretation (Fin.append g a) 0 = u.testBit j := by
-  have ht : 1 ≤ tLen w j := tLen_pos hj
-  obtain ⟨hsO, hbO, hnO, hdO, heO⟩ := orTree_spec (tLen w j - 1)
-  have hcost (f : Op → ℕ) : (stage2Bit w j hj).program.cost f =
-      tLen w j * f .and + (orTree (tLen w j - 1)).program.cost f := by
-    unfold stage2Bit
-    erw [Circuit.cost_program_comp, Circuit.cost_program_comp, Circuit.cost_program_wiring,
-      Circuit.cost_program_pi]
-    rw [Nat.zero_add]
-    congr 1
-    trans ∑ _m : Fin (tLen w j), f .and
-    · refine Finset.sum_congr rfl fun _ _ => ?_
-      erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, cost_andGate]
-      rw [Nat.zero_add]
-    · simp
-  refine ⟨by rw [hcost, notCost_and, Nat.mul_zero, Nat.zero_add, hnO],
-    by rw [hcost, binaryCost_and, Nat.mul_one, hbO]; omega,
-    by
-      have has : andGate.size = 1 := rfl
-      simp only [stage2Bit, Circuit.size_comp, Circuit.size_wiring, Circuit.size_pi, hsO, has,
-        Nat.zero_add, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-      omega, ?_, ?_⟩
-  · have htc := clog_tLen_le hj
-    have hdO' : (orTree (tLen w j - 1)).depth ≤ Nat.clog 2 (tLen w j) := by
-      simpa only [Nat.sub_add_cancel ht] using hdO
-    circuit_bound [stage2Bit, depth_andGate]
-  · intro g a u hu hg ha
-    simp only [stage2Bit, Circuit.eval_comp, Circuit.eval_wiring, heO]
-    apply Bool.eq_iff_iff.2
-    simp only [decide_eq_true_eq]
-    have h1 : 1 ≤ 2 ^ j := Nat.one_le_pow _ _ (by decide)
-    have hta := tLen_le_aLen w j
-    have hterm (m : Fin (tLen w j)) :
-        (andGate.comp (Circuit.wiring signature
-          ![(⟨w - 1 + m.val, by omega⟩ : Fin ((w - 1) + aLen w (j + 1))),
-            ⟨m.val * 2 ^ (j + 1) + 2 ^ j - 1, by
-              have := lt_tLen_iff.1 m.isLt
-              omega⟩])).eval interpretation (Fin.append g a) 0 = true ↔
-          isSubmask (u / 2 ^ (j + 1)) m.val ∧ m.val * 2 ^ (j + 1) + 2 ^ j ≤ u := by
-      have hm_lt : m.val * 2 ^ (j + 1) + 2 ^ j - 1 < w - 1 := by
-        have := lt_tLen_iff.1 m.isLt
-        omega
-      simp only [Circuit.eval_comp, eval_andGate, Circuit.eval_wiring, Function.comp_apply,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, Bool.and_eq_true]
-      change Fin.append g a (Fin.natAdd (w - 1) ⟨m.val, by omega⟩) = true ∧
-        Fin.append g a (Fin.castAdd (aLen w (j + 1)) ⟨m.val * 2 ^ (j + 1) + 2 ^ j - 1, hm_lt⟩) =
-          true ↔ _
-      rw [Fin.append_right, Fin.append_left, ha, hg, decide_eq_true_eq, decide_eq_true_eq]
-      exact and_congr_right fun _ => by dsimp only; omega
-    constructor
-    · rintro ⟨idx, hidx⟩
-      set m : Fin (tLen w j) := Fin.cast (by omega) idx
-      simp only [Function.comp_apply, Circuit.eval_pi] at hidx
-      obtain ⟨hsub, hge_m⟩ := (hterm m).1 hidx
-      have hmul := Nat.mul_le_mul_right (2 ^ (j + 1)) (isSubmask_le hsub)
-      have hrem : u = (u / 2 ^ (j + 1)) * 2 ^ (j + 1) + u % 2 ^ (j + 1) :=
-        (Nat.div_add_mod' u (2 ^ (j + 1))).symm
-      have hlt : u % 2 ^ (j + 1) < 2 ^ (j + 1) := Nat.mod_lt u (by positivity)
-      rw [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.one_and_eq_mod_two, bne_iff_ne, ne_eq]
-      have hstep : u / 2 ^ j = 2 * (u / 2 ^ (j + 1)) + 1 := by
-        have hp : 2 ^ (j + 1) = 2 ^ j * 2 := pow_succ 2 j
-        exact Nat.div_eq_of_lt_le (by nlinarith) (by nlinarith)
-      omega
-    · intro hbit
-      set mv := u / 2 ^ (j + 1)
-      have hmod : (u / 2 ^ j) % 2 = 1 := by
-        simpa only [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.one_and_eq_mod_two,
-          bne_iff_ne, ne_eq, Nat.mod_two_ne_zero] using hbit
-      have hge : mv * 2 ^ (j + 1) + 2 ^ j ≤ u := by
-        have hd : u / 2 ^ j = 2 * mv + 1 := by
-          have : (u / 2 ^ j) / 2 = mv := by
-            dsimp [mv]
-            rw [Nat.div_div_eq_div_mul, ← pow_succ]
-          omega
-        have hdm := Nat.div_mul_le_self u (2 ^ j)
-        rw [hd] at hdm
-        rw [pow_succ]
-        nlinarith
-      have hmlt : mv < tLen w j := lt_tLen_iff.2 (by omega)
-      refine ⟨⟨mv, by omega⟩, ?_⟩
-      simp only [Function.comp_apply, Circuit.eval_pi]
-      exact (hterm ⟨mv, hmlt⟩).2 ⟨isSubmask_refl _, hge⟩
-
-private def stage2Round (w j : ℕ) (hj : j < Nat.clog 2 w) :
-    Circuit signature ((w - 1) + aLen w (j + 1)) (aLen w j) :=
-  let vj : Circuit signature ((w - 1) + aLen w (j + 1)) 1 := notGate.comp (stage2Bit w j hj)
-  let withV : Circuit signature ((w - 1) + aLen w (j + 1)) (aLen w (j + 1) + 1) :=
-    (Circuit.wiring signature fun i : Fin (aLen w (j + 1)) =>
-      ⟨(w - 1) + i.val, by omega⟩).append vj
-  let update : Circuit signature (aLen w (j + 1) + 1) (aLen w j) :=
-    Circuit.pi fun i : Fin (aLen w j) =>
-      have hi : i.val / 2 < aLen w (j + 1) := by
-        have hlt := i.isLt
-        dsimp [aLen] at hlt ⊢
-        rw [show (w - 1) / 2 ^ (j + 1) = ((w - 1) / 2 ^ j) / 2 by
-          rw [pow_succ, ← Nat.div_div_eq_div_mul]]
-        omega
-      if i.val % 2 = 0 then
-        andGate.comp (Circuit.wiring signature ![⟨i.val / 2, by omega⟩, ⟨aLen w (j + 1), by omega⟩])
-      else
-        Circuit.wiring signature fun _ => ⟨i.val / 2, by omega⟩
-  update.comp withV
-
-private theorem card_even_lt (m : ℕ) :
-    #{i : Fin m | i.val % 2 = 0} = (m + 1) / 2 := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Finset.card_filter, Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    rw [← Finset.card_filter, ih]
-    by_cases h : m % 2 = 0 <;> simp [h] <;> omega
-
-private theorem stage2Round_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :
-    let k := Nat.clog 2 w
-    (stage2Round w j hj).program.cost notCost = 1 ∧
-    (stage2Round w j hj).program.cost binaryCost =
-      2 * tLen w j + (w - 1) / 2 ^ (j + 1) ∧
-    (stage2Round w j hj).size =
-      2 * tLen w j + (w - 1) / 2 ^ (j + 1) + 1 ∧
-    (stage2Round w j hj).depth ≤ k - j + 2 ∧
-    ∀ (g : BitString (w - 1)) (a : BitString (aLen w (j + 1))) (u : ℕ),
-      u < w →
-      (∀ ℓ : Fin (w - 1), g ℓ = decide (ℓ.val + 1 ≤ u)) →
-      (∀ m : Fin (aLen w (j + 1)), a m = decide (isSubmask (u / 2 ^ (j + 1)) m.val)) →
-      ∀ i : Fin (aLen w j),
-        (stage2Round w j hj).eval interpretation (Fin.append g a) i =
-          decide (isSubmask (u / 2 ^ j) i.val) := by
-  have ht : 1 ≤ tLen w j := tLen_pos hj
-  obtain ⟨hnB, hbB, hsB, hdB, heB⟩ := stage2Bit_spec hj
-  have hdiv_step : (w - 1) / 2 ^ (j + 1) = ((w - 1) / 2 ^ j) / 2 := by
-    rw [pow_succ, ← Nat.div_div_eq_div_mul]
-  have hupd_count : (aLen w j + 1) / 2 = aLen w (j + 1) := by
-    dsimp [aLen]
-    omega
-  have hcost (f : Op → ℕ) : (stage2Round w j hj).program.cost f =
-      (stage2Bit w j hj).program.cost f + f .not + aLen w (j + 1) * f .and := by
-    unfold stage2Round
-    erw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_wiring,
-      Circuit.cost_program_comp, cost_notGate, Circuit.cost_program_pi]
-    rw [Nat.zero_add]
-    congr 1
-    trans ∑ i : Fin (aLen w j), if i.val % 2 = 0 then f .and else 0
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      rw [cost_ite]
-      split_ifs
-      · erw [Circuit.cost_program_comp, Circuit.cost_program_wiring, cost_andGate]
-        rw [Nat.zero_add]
-      · exact Circuit.cost_program_wiring _ _
-    · rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, card_even_lt, hupd_count]
-  refine ⟨by rw [hcost, hnB, notCost_not, notCost_and]; omega,
-    by rw [hcost, hbB, binaryCost_not, binaryCost_and]; dsimp only [aLen]; omega,
-    by
-      have hsz : (stage2Round w j hj).size = (stage2Round w j hj).program.cost (fun _ => 1) := by
-        simp
-      have hszB : (stage2Bit w j hj).size = (stage2Bit w j hj).program.cost (fun _ => 1) := by
-        simp
-      rw [hsz, hcost, ← hszB, hsB]
-      dsimp only [aLen]
-      omega, ?_, ?_⟩
-  · circuit_bound [stage2Round, depth_andGate, depth_notGate]
-  · intro g a u hu hg ha i
-    simp only [stage2Round, Circuit.eval_comp, Circuit.eval_pi]
-    have hi : i.val / 2 < aLen w (j + 1) := by
-      have hlt := i.isLt
-      dsimp [aLen] at hlt ⊢
-      omega
-    have hleft : (⟨i.val / 2, by omega⟩ : Fin (aLen w (j + 1) + 1)) =
-        Fin.castAdd 1 ⟨i.val / 2, hi⟩ := Fin.ext rfl
-    have hga : (⟨w - 1 + i.val / 2, by omega⟩ : Fin ((w - 1) + aLen w (j + 1))) =
-        Fin.natAdd (w - 1) ⟨i.val / 2, hi⟩ := Fin.ext rfl
-    split_ifs with hpar
-    · have hright : (⟨aLen w (j + 1), by omega⟩ : Fin (aLen w (j + 1) + 1)) =
-          Fin.natAdd (aLen w (j + 1)) 0 := Fin.ext rfl
-      rw [Circuit.eval_comp, eval_andGate, Circuit.eval_wiring, Function.comp_apply,
-        Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-        Circuit.eval_append, hleft, Fin.append_left, hright, Fin.append_right,
-        Circuit.eval_comp, eval_notGate, Circuit.eval_wiring, Function.comp_apply, hga,
-        Fin.append_right, ha, heB g a u hu hg ha]
-      have hsub : isSubmask (u / 2 ^ j) i.val ↔
-          isSubmask (u / 2 ^ (j + 1)) (i.val / 2) ∧ u.testBit j = false := by
-        conv_lhs => rw [show i.val = 2 * (i.val / 2) by omega]
-        exact isSubmask_step_even u j (i.val / 2)
-      apply Bool.eq_iff_iff.2
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
-      exact hsub.symm
-    · rw [Circuit.eval_wiring, Function.comp_apply, Circuit.eval_append, hleft, Fin.append_left,
-        Circuit.eval_wiring, Function.comp_apply, hga, Fin.append_right, ha]
-      have hsub : isSubmask (u / 2 ^ j) i.val ↔ isSubmask (u / 2 ^ (j + 1)) (i.val / 2) := by
-        conv_lhs => rw [show i.val = 2 * (i.val / 2) + 1 by omega]
-        exact isSubmask_step_odd u j (i.val / 2)
-      exact (decide_eq_decide.2 hsub).symm
-
-private def stage2Loop (w : ℕ) : (r : ℕ) → r ≤ Nat.clog 2 w →
-    Circuit signature ((w - 1) + aLen w r) (aLen w 0)
-  | 0, _ => Circuit.wiring signature fun i => Fin.natAdd (w - 1) i
-  | j + 1, hj =>
-      let keepG : Circuit signature ((w - 1) + aLen w (j + 1)) (w - 1) :=
-        Circuit.wiring signature (Fin.castAdd (aLen w (j + 1)))
-      (stage2Loop w j (by omega)).comp (keepG.append (stage2Round w j (by omega)))
-
-private theorem stage2Loop_spec (w r : ℕ) (hr : r ≤ Nat.clog 2 w) :
-    let k := Nat.clog 2 w
-    (stage2Loop w r hr).program.cost notCost = r ∧
-    (stage2Loop w r hr).program.cost binaryCost =
-      ∑ j ∈ Finset.range r, (2 * tLen w j + (w - 1) / 2 ^ (j + 1)) ∧
-    (stage2Loop w r hr).size =
-      (∑ j ∈ Finset.range r, (2 * tLen w j + (w - 1) / 2 ^ (j + 1))) + r ∧
-    (stage2Loop w r hr).depth ≤ ∑ j ∈ Finset.range r, (k - j + 2) ∧
-    ∀ (g : BitString (w - 1)) (a : BitString (aLen w r)) (u : ℕ),
-      u < w →
-      (∀ ℓ : Fin (w - 1), g ℓ = decide (ℓ.val + 1 ≤ u)) →
-      (∀ m : Fin (aLen w r), a m = decide (isSubmask (u / 2 ^ r) m.val)) →
-      ∀ i : Fin (aLen w 0),
-        (stage2Loop w r hr).eval interpretation (Fin.append g a) i =
-          decide (isSubmask u i.val) := by
-  induction r with
-  | zero =>
-    refine ⟨by simp [stage2Loop], by simp [stage2Loop], by simp [stage2Loop],
-      by simp [stage2Loop], fun g a u _ _ ha i => ?_⟩
-    simp only [stage2Loop, Circuit.eval_wiring, Function.comp_apply, Fin.append_right, ha,
-      pow_zero, Nat.div_one]
-  | succ j ih =>
-    obtain ⟨hn, hb, hs, hd, he⟩ := ih (by omega)
-    obtain ⟨hnR, hbR, hsR, hdR, heR⟩ := stage2Round_spec (w := w) (j := j) (by omega)
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · simp only [stage2Loop, Circuit.cost_program_comp, Circuit.cost_program_append,
-        Circuit.cost_program_wiring, hn, hnR, Nat.zero_add]
-      omega
-    · simp only [stage2Loop, Circuit.cost_program_comp, Circuit.cost_program_append,
-        Circuit.cost_program_wiring, hb, hbR, Finset.sum_range_succ, Nat.zero_add]
-      omega
-    · simp only [stage2Loop, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
-        hs, hsR, Finset.sum_range_succ, Nat.zero_add]
-      omega
-    · rw [Finset.sum_range_succ]
-      circuit_bound [stage2Loop]
-    · intro g a u hu hg ha i
-      simp only [stage2Loop, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring]
-      have hg' : Fin.append g a ∘ Fin.castAdd (aLen w (j + 1)) = g := Fin.append_comp_castAdd g a
-      rw [hg']
-      exact he g _ u hu hg (heR g a u hu hg ha) i
-
-private theorem sum_stage2_depth_le (k : ℕ) :
-    (∑ j ∈ Finset.range k, (k - j + 2)) + k ≤ k * (k + 7) / 2 := by
-  have h : 2 * ((∑ j ∈ Finset.range k, (k - j + 2)) + k) = k * (k + 7) := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [Finset.sum_range_succ']
-      have hs : ∑ j ∈ Finset.range k, (k + 1 - (j + 1) + 2) =
-          ∑ j ∈ Finset.range k, (k - j + 2) :=
-        Finset.sum_congr rfl fun j _ => by omega
-      rw [hs, Nat.sub_zero]
-      linarith
-  omega
-
-/-- Stage 2 + 3 binary weight inverter (`1 ≤ w`): takes `(one, g_0, …, g_{w-2})` and outputs
-`(a0, zDesc)` where `a0 = [u = 0]` and `zDesc[idx] = [idx < (w - 1) - u]`, using exactly
-`Nat.clog 2 w` `NOT` gates and zero constants. -/
-private def binaryWeightInverter (w : ℕ) :
-    Circuit signature (1 + (w - 1)) (1 + (w - 1)) :=
-  let k := Nat.clog 2 w
-  let init : Circuit signature (1 + (w - 1)) ((w - 1) + aLen w k) :=
-    Circuit.wiring signature (Fin.addCases
-      (fun i => Fin.natAdd 1 i)
-      (fun _ => 0))
-  let s2 : Circuit signature (1 + (w - 1)) (aLen w 0) :=
-    (stage2Loop w k le_rfl).comp init
-  let pref : Circuit signature (aLen w 0) (w - 1) :=
-    (prefixOrKS (w - 1)).comp (Circuit.wiring signature fun i : Fin (w - 1) =>
-      ⟨i.val, by dsimp [aLen]; omega⟩)
-  let out : Circuit signature (aLen w 0) (1 + (w - 1)) :=
-    (Circuit.wiring signature fun _ : Fin 1 =>
-      (⟨0, by dsimp [aLen]; omega⟩ : Fin (aLen w 0))).append
-      ((Circuit.wiring signature fun i : Fin (w - 1) =>
-        ⟨w - 1 - 1 - i.val, by omega⟩).comp pref)
-  out.comp s2
-
-private theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
-    let k := Nat.clog 2 w
-    (binaryWeightInverter w).program.cost notCost = k ∧
-    (binaryWeightInverter w).program.cost binaryCost ≤ (w - 1) * (k + 3) ∧
-    (binaryWeightInverter w).size =
-      (binaryWeightInverter w).program.cost binaryCost + k ∧
-    (binaryWeightInverter w).depth ≤ k * (k + 7) / 2 ∧
-    ∀ (g : BitString (w - 1)) (u : ℕ), u < w →
-      (∀ ℓ : Fin (w - 1), g ℓ = decide (ℓ.val + 1 ≤ u)) →
-      let y := (binaryWeightInverter w).eval interpretation (Fin.append (fun _ => true) g)
-      y (Fin.castAdd (w - 1) 0) = decide (u = 0) ∧
-      ∀ idx : Fin (w - 1), y (Fin.natAdd 1 idx) = decide (idx.val < (w - 1) - u) := by
-  set k := Nat.clog 2 w
-  obtain ⟨hn2, hb2, hs2, hd2, he2⟩ := stage2Loop_spec w k le_rfl
-  obtain ⟨hks_eq, hbP, hnP, hdP, heP⟩ := prefixOrKS_spec (w - 1)
-  have hpow : w ≤ 2 ^ k := Nat.le_pow_clog (by decide) w
-  have haLenK : aLen w k = 1 := by
-    dsimp [aLen]
-    rw [Nat.div_eq_of_lt (by omega)]
-  have hbin2_le : ∑ j ∈ Finset.range k, (2 * tLen w j + (w - 1) / 2 ^ (j + 1)) ≤ 3 * (w - 1) := by
-    rw [Finset.sum_add_distrib, ← Finset.mul_sum]
-    simp only [tLen]
-    rw [sum_tLen k (w - 1) (by omega)]
-    have hdiv : ∑ j ∈ Finset.range k, (w - 1) / 2 ^ (j + 1) ≤ w - 1 := by
-      have hshift : ∑ j ∈ Finset.range k, (w - 1) / 2 ^ (j + 1) =
-          ∑ j ∈ Finset.range k, ((w - 1) / 2) / 2 ^ j :=
-        Finset.sum_congr rfl fun j _ => by rw [pow_succ', ← Nat.div_div_eq_div_mul]
-      rw [hshift]
-      exact (Nat.sum_div_two_pow_le ((w - 1) / 2) k).trans (by omega)
-    omega
-  have hclogP : Nat.clog 2 (w - 1) ≤ k := Nat.clog_mono_right 2 (Nat.sub_le w 1)
-  have hcost (f : Op → ℕ) : (binaryWeightInverter w).program.cost f =
-      (stage2Loop w k le_rfl).program.cost f + (prefixOrKS (w - 1)).program.cost f := by
-    unfold binaryWeightInverter
-    erw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_wiring,
-      Circuit.cost_program_comp, Circuit.cost_program_wiring, Circuit.cost_program_comp,
-      Circuit.cost_program_wiring, Circuit.cost_program_comp, Circuit.cost_program_wiring]
-    simp only [Nat.zero_add, Nat.add_zero]
-    rfl
-  refine ⟨by rw [hcost, hn2, hnP, Nat.add_zero], ?_, ?_, ?_, ?_⟩
-  · rw [hcost, hb2]
-    have hP : (prefixOrKS (w - 1)).program.cost binaryCost ≤ (w - 1) * k :=
-      hbP.trans (Nat.mul_le_mul_left _ hclogP)
-    nlinarith
-  · have hszL : (binaryWeightInverter w).size =
-        (stage2Loop w k le_rfl).size + (prefixOrKS (w - 1)).size := by
-      unfold binaryWeightInverter
-      simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
-        Nat.zero_add, Nat.add_zero]
-      rfl
-    exact hszL.trans ((congrArg₂ (· + ·) hs2 hks_eq).trans (by rw [hcost, hb2]; omega))
-  · have := sum_stage2_depth_le k
-    circuit_bound [binaryWeightInverter]
-  · intro g u hu hg
-    have hinit : Fin.append (fun _ : Fin 1 => true) g ∘
-        Fin.addCases (fun i : Fin (w - 1) => Fin.natAdd 1 i)
-          (fun _ : Fin (aLen w k) => (0 : Fin (1 + (w - 1)))) =
-        Fin.append g (fun _ => true) := by
-      funext i
-      cases i using Fin.addCases with
-      | left i =>
-        simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left, Fin.append_right]
-      | right i =>
-        simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right]
-        exact Fin.append_left (fun _ : Fin 1 => true) g (0 : Fin 1)
-    have htriv : ∀ m : Fin (aLen w k), true = decide (isSubmask (u / 2 ^ k) m.val) := fun m => by
-      have hm0 : m.val = 0 := by omega
-      have hu0 : u / 2 ^ k = 0 := Nat.div_eq_of_lt (by omega)
-      simp [hm0, hu0, isSubmask_zero_iff]
-    constructor
-    · simp only [binaryWeightInverter, Circuit.eval_comp, Circuit.eval_append, Fin.append_left,
-        Circuit.eval_wiring, Function.comp_apply]
-      erw [hinit, he2 g (fun _ => true) u hu hg htriv]
-      simp only [isSubmask_zero_iff]
-    · intro idx
-      simp only [binaryWeightInverter, Circuit.eval_comp, Circuit.eval_append, Fin.append_right,
-        Circuit.eval_wiring, Function.comp_apply, heP]
-      apply Bool.eq_iff_iff.2
-      simp only [decide_eq_true_eq]
-      constructor
-      · rintro ⟨j, hj, hsub⟩
-        erw [hinit, he2 g (fun _ => true) u hu hg htriv] at hsub
-        rw [decide_eq_true_eq] at hsub
-        dsimp only at hj hsub
-        have := isSubmask_le hsub
-        have := idx.isLt
-        omega
-      · intro hlt
-        refine ⟨⟨u, by omega⟩, by change u ≤ w - 1 - 1 - idx.val; omega, ?_⟩
-        erw [hinit, he2 g (fun _ => true) u hu hg htriv]
-        rw [decide_eq_true_eq]
-        exact isSubmask_refl _
-
-/-! ### Windowed truncated Markov–Fischer inverter -/
+private def bundleFeedDownWiring (n t₂ w : ℕ) :
+    Fin (1 + Nat.clog 2 n * 2 ^ Nat.clog 2 n + 2 ^ Nat.clog 2 n) →
+      Fin ((2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) + (1 + (w - 1))) :=
+  Fin.addCases
+    (Fin.addCases
+      (fun _ => ⟨0, by positivity⟩)
+      (fun i : Fin (Nat.clog 2 n * 2 ^ Nat.clog 2 n) =>
+        ⟨2 + i.val, lt_of_lt_of_le (Nat.add_lt_add_left i.isLt 2)
+          (Nat.le_trans (Nat.add_le_add_left
+            (Nat.mul_le_mul_right (2 ^ Nat.clog 2 n) (Nat.le_succ (Nat.clog 2 n))) 2)
+            (Nat.le_add_right _ _))⟩))
+    (fun i : Fin (2 ^ Nat.clog 2 n) =>
+      if i.val < 2 ^ Nat.clog 2 n + 1 - t₂ then ⟨1, by omega⟩
+      else if h : i.val - (2 ^ Nat.clog 2 n + 1 - t₂) < w - 1 then
+        ⟨(2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) + 1 +
+          (i.val - (2 ^ Nat.clog 2 n + 1 - t₂)), by omega⟩
+      else ⟨0, by positivity⟩)
 
 private def bundleWithWidth (n t₁ t₂ w : ℕ) :
     Circuit signature n (n + 2 + 2 ^ Nat.clog 2 n) :=
   let p := Nat.clog 2 n
   let P := 2 ^ p
   let pad : Circuit signature (n + 2) (2 + P) :=
-    Circuit.wiring signature (Fin.addCases
-      (fun b : Fin 2 => Fin.natAdd n b)
-      (fun i : Fin P =>
-        if h : i.val < n then Fin.castAdd 2 ⟨i.val, h⟩
-        else Fin.natAdd n 0))
+    Circuit.wiring signature (bundlePadWiring n)
   let s1 : Circuit signature (2 + P) (2 + (p + 1) * P) :=
     (Circuit.id signature 2).parallel (sortLevels p p le_rfl)
   let feed2 : Circuit signature (2 + (p + 1) * P) (1 + (w - 1)) :=
-    Circuit.wiring signature (Fin.addCases
-      (fun _ => ⟨1, by omega⟩)
-      (fun d : Fin (w - 1) =>
-        if h : t₁ + d.val < P then
-          ⟨2 + p * P + (t₁ + d.val), by rw [Nat.succ_mul]; omega⟩
-        else ⟨0, by omega⟩))
+    Circuit.wiring signature (bundleFeed2Wiring n t₁ w)
   let s2 : Circuit signature (2 + (p + 1) * P) ((2 + (p + 1) * P) + (1 + (w - 1))) :=
     (Circuit.id signature (2 + (p + 1) * P)).append ((binaryWeightInverter w).comp feed2)
   let feedDown :
       Circuit signature ((2 + (p + 1) * P) + (1 + (w - 1))) (1 + p * P + P) :=
-    Circuit.wiring signature (Fin.addCases
-      (Fin.addCases
-        (fun _ => ⟨0, by positivity⟩)
-        (fun i : Fin (p * P) =>
-          ⟨2 + i.val, lt_of_lt_of_le (Nat.add_lt_add_left i.isLt 2)
-            (Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_right P (Nat.le_succ p)) 2)
-              (Nat.le_add_right _ _))⟩))
-      (fun i : Fin P =>
-        if i.val < P + 1 - t₂ then ⟨1, by omega⟩
-        else if h : i.val - (P + 1 - t₂) < w - 1 then
-          ⟨(2 + (p + 1) * P) + 1 + (i.val - (P + 1 - t₂)), by omega⟩
-        else ⟨0, by positivity⟩))
+    Circuit.wiring signature (bundleFeedDownWiring n t₂ w)
   let keepMeta :
       Circuit signature ((2 + (p + 1) * P) + (1 + (w - 1))) (2 + P) :=
     Circuit.wiring signature (Fin.addCases
@@ -1932,7 +179,11 @@ private def bundleWithWidth (n t₁ t₂ w : ℕ) :
         else if h : 0 < w - 1 then ⟨2 + (p + 1) * P + 1, by omega⟩
         else ⟨0, by positivity⟩)
       (fun i : Fin P =>
-        ⟨2 + p * P + i.val, by have := i.isLt; dsimp only [P] at this ⊢; rw [Nat.succ_mul]; omega⟩))
+        ⟨2 + p * P + i.val, by
+          have := i.isLt
+          dsimp only [P] at this ⊢
+          rw [Nat.succ_mul]
+          omega⟩))
   let s3 : Circuit signature ((2 + (p + 1) * P) + (1 + (w - 1))) (P + (2 + P)) :=
     ((topDownInvert p p le_rfl).comp feedDown).append keepMeta
   let proj : Circuit signature (P + (2 + P)) (n + 2 + P) :=
@@ -1954,39 +205,73 @@ def windowedInverterBundle (n t₁ t₂ : ℕ) :
     Circuit signature n (n + 2 + 2 ^ Nat.clog 2 n) :=
   bundleWithWidth n t₁ t₂ (max 1 (t₂ - t₁))
 
-private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
-    (x : BitString n) :
-    let p := Nat.clog 2 n
-    let P := 2 ^ p
-    let w := t₂ - t₁
-    let xPad : BitString P := zeroExtend (d' := P) x
-    let lvls := (sortLevels p p le_rfl).eval interpretation xPad
-    let u := min (w - 1) (weight x - t₁)
-    let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
-    ((constPair n).eval interpretation x ∘
-        Fin.addCases (fun b : Fin 2 => Fin.natAdd n b)
-          (fun j : Fin P => if h : j.val < n then Fin.castAdd 2 ⟨j.val, h⟩
-            else Fin.natAdd n 0) = Fin.append ![false, true] xPad) ∧
-    (((Circuit.id signature 2).parallel (sortLevels p p le_rfl)).eval interpretation
-        (Fin.append ![false, true] xPad) = Fin.append ![false, true] lvls) ∧
-    ((Fin.append ![false, true] lvls) ∘
-        Fin.addCases (fun _ : Fin 1 => (⟨1, by omega⟩ : Fin (2 + (p + 1) * 2 ^ p)))
-          (fun d : Fin (w - 1) =>
-            if h : t₁ + d.val < P then
-              ⟨2 + p * 2 ^ p + (t₁ + d.val), by dsimp only [P] at h; rw [Nat.succ_mul]; omega⟩
-            else ⟨0, by omega⟩) = Fin.append (fun _ => true) gVec) ∧
-    weight xPad = weight x ∧
-    (∀ j : Fin P,
-      lvls ⟨p * 2 ^ p + j.val, by
+/-- Specification of a shared windowed inverter bundle circuit on `n` inputs and Hamming-weight
+window `[t₁, t₂)`. -/
+structure WindowedInverterBundleSpec (n t₁ t₂ : ℕ)
+    (c : Circuit signature n (n + 2 + 2 ^ Nat.clog 2 n)) : Prop where
+  /-- Exact negation count `⌈log₂(t₂ - t₁)⌉`. -/
+  notCost_eq : c.program.cost notCost = Nat.clog 2 (t₂ - t₁)
+  /-- `O(n log² n)` binary-gate upper bound. -/
+  binaryCost_le : c.program.cost binaryCost ≤ windowedInverterBinaryBound n (t₂ - t₁)
+  /-- Exact gate count: binary gates plus `NOT` gates plus the two shared constants. -/
+  size_eq : c.size = c.program.cost binaryCost + Nat.clog 2 (t₂ - t₁) + 2
+  /-- `O(log² n)` circuit depth bound. -/
+  depth_le : c.depth ≤ windowedInverterDepthBound n (t₂ - t₁)
+  /-- Wires `0, …, n - 1` invert every input of Hamming weight in `[t₁, t₂)`. -/
+  eval_inv : ∀ x : BitString n, t₁ ≤ weight x → weight x < t₂ →
+    ∀ i : Fin n, c.eval interpretation x
+      ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_trans (Nat.le_add_right n 2)
+        (Nat.le_add_right _ _))⟩ = !(x i)
+  /-- Wire `n` indicates `weight x ≤ t₁` whenever `2 ≤ t₂ - t₁`. -/
+  eval_le_lower : 2 ≤ t₂ - t₁ → ∀ x : BitString n,
+    c.eval interpretation x
+      ⟨n, lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide)) (Nat.le_add_right _ _)⟩ =
+      decide (weight x ≤ t₁)
+  /-- Wire `n + 1` indicates `weight x ≤ t₂ - 2` whenever `2 ≤ t₂ - t₁`. -/
+  eval_le_upper : 2 ≤ t₂ - t₁ → ∀ x : BitString n,
+    c.eval interpretation x
+      ⟨n + 1, lt_of_lt_of_le (Nat.lt_succ_self (n + 1)) (Nat.le_add_right _ _)⟩ =
+      decide (weight x ≤ t₂ - 2)
+  /-- Wires `n + 2, …, n + 2 + 2 ^ ⌈log₂ n⌉ - 1` hold the descending sorted bits of `x`. -/
+  eval_sorted : ∀ (x : BitString n) (i : Fin (2 ^ Nat.clog 2 n)),
+    c.eval interpretation x ⟨n + 2 + i.val, Nat.add_lt_add_left i.isLt (n + 2)⟩ =
+      decide (i.val < weight x)
+
+section BundleCorrectness
+
+variable {n t₁ t₂ : ℕ}
+
+private structure BundleStage1Eval (n t₁ t₂ : ℕ) (x : BitString n) : Prop where
+  pad_eval : (constPair n).eval interpretation x ∘ bundlePadWiring n =
+    Fin.append ![false, true] (zeroExtend (d' := 2 ^ Nat.clog 2 n) x)
+  s1_eval : ((Circuit.id signature 2).parallel
+      (sortLevels (Nat.clog 2 n) (Nat.clog 2 n) le_rfl)).eval interpretation
+      (Fin.append ![false, true] (zeroExtend (d' := 2 ^ Nat.clog 2 n) x)) =
+    Fin.append ![false, true]
+      ((sortLevels (Nat.clog 2 n) (Nat.clog 2 n) le_rfl).eval interpretation
+        (zeroExtend (d' := 2 ^ Nat.clog 2 n) x))
+  feed2_eval : (Fin.append ![false, true]
+      ((sortLevels (Nat.clog 2 n) (Nat.clog 2 n) le_rfl).eval interpretation
+        (zeroExtend (d' := 2 ^ Nat.clog 2 n) x))) ∘
+      bundleFeed2Wiring n t₁ (t₂ - t₁) =
+    Fin.append (fun _ => true)
+      (fun d : Fin (t₂ - t₁ - 1) => decide (d.val + 1 ≤ min (t₂ - t₁ - 1) (weight x - t₁)))
+  weight_pad : weight (zeroExtend (d' := 2 ^ Nat.clog 2 n) x) = weight x
+  root_sorted : ∀ j : Fin (2 ^ Nat.clog 2 n),
+    (sortLevels (Nat.clog 2 n) (Nat.clog 2 n) le_rfl).eval interpretation
+      (zeroExtend (d' := 2 ^ Nat.clog 2 n) x)
+      ⟨Nat.clog 2 n * 2 ^ Nat.clog 2 n + j.val, by
         have := j.isLt
-        dsimp only [P] at this
         rw [Nat.succ_mul]
-        omega⟩ = decide (j.val < weight x)) := by
+        omega⟩ = decide (j.val < weight x)
+
+private theorem bundle_stage1_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
+    (x : BitString n) : BundleStage1Eval n t₁ t₂ x := by
   set p := Nat.clog 2 n
   set P := 2 ^ p
   set w := t₂ - t₁
   have hnP : n ≤ P := Nat.le_pow_clog (by decide) n
-  obtain ⟨_, _, _, _, heS⟩ := sortLevels_spec p p le_rfl
+  have hS := sortLevels_spec p p le_rfl
   let xPad : BitString P := zeroExtend (d' := P) x
   have hwt : weight xPad = weight x := weight_zeroExtend hnP x
   let lvls := (sortLevels p p le_rfl).eval interpretation xPad
@@ -1996,31 +281,39 @@ private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht
         dsimp only [P] at this
         rw [Nat.succ_mul]
         omega⟩ = decide (j.val < weight x) := fun j => by
-    have h := heS xPad p le_rfl 0 j (by simp)
+    have h := hS.eval_levelSorted xPad p le_rfl 0 j (by simp)
     simp only [Nat.zero_mul, Nat.zero_add, blockWeight_full, hwt] at h
     exact h
   let u := min (w - 1) (weight x - t₁)
   let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
-  refine ⟨?_, by simp [Circuit.id], ?_, hwt, hsRoot⟩
-  · funext j
+  refine
+    { pad_eval := ?_
+      s1_eval := by simp [Circuit.id]
+      feed2_eval := ?_
+      weight_pad := hwt
+      root_sorted := hsRoot }
+  · -- Padding wiring produces `(![false, true], zeroExtend x)`
+    funext j
     cases j using Fin.addCases with
     | left b =>
-      simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left]
+      simp only [bundlePadWiring, Function.comp_apply, Fin.addCases_left, Fin.append_left]
       fin_cases b
       · exact eval_constPair_false n x
       · exact eval_constPair_true n x
     | right j =>
-      simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right, zeroExtend]
+      simp only [bundlePadWiring, Function.comp_apply, Fin.addCases_right, Fin.append_right,
+        zeroExtend]
       split_ifs with hjn
       · exact eval_constPair_left n x ⟨j.val, hjn⟩
       · exact eval_constPair_false n x
-  · funext j
+  · -- Window slice wiring extracts `(true, gVec)` from the root sorted array
+    funext j
     cases j using Fin.addCases with
     | left _ =>
-      simp only [Function.comp_apply, Fin.addCases_left, Fin.append_left]
+      simp only [bundleFeed2Wiring, Function.comp_apply, Fin.addCases_left, Fin.append_left]
       exact Fin.append_left ![false, true] lvls 1
     | right d =>
-      simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right]
+      simp only [bundleFeed2Wiring, Function.comp_apply, Fin.addCases_right, Fin.append_right]
       have hlt : t₁ + d.val < P := by
         have := d.isLt
         omega
@@ -2029,7 +322,9 @@ private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht
           rw [Nat.succ_mul]
           omega⟩ = gVec d := by
         rw [hsRoot ⟨t₁ + d.val, hlt⟩]
-        exact decide_eq_decide.2 (by dsimp only [u]; omega)
+        refine decide_eq_decide.2 ?_
+        dsimp only [u]
+        omega
       have hlt' : t₁ + d.val < 2 ^ Nat.clog 2 n := hlt
       simp only [hlt', ↓reduceDIte]
       have hidx : (⟨2 + p * 2 ^ p + (t₁ + d.val), by
@@ -2046,69 +341,75 @@ private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht
       rw [hidx, Fin.append_right]
       exact hmatch
 
-private theorem bundle_downInp_top_comp {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
+private def bundleDownInp (n t₁ t₂ : ℕ) (x : BitString n) :
+    BitString (1 + Nat.clog 2 n * 2 ^ Nat.clog 2 n + 2 ^ Nat.clog 2 n) :=
+  let p := Nat.clog 2 n
+  let w := t₂ - t₁
+  let xPad : BitString (2 ^ p) := zeroExtend (d' := 2 ^ p) x
+  let lvls := (sortLevels p p le_rfl).eval interpretation xPad
+  let u := min (w - 1) (weight x - t₁)
+  let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
+  let bOut := (binaryWeightInverter w).eval interpretation (Fin.append (fun _ => true) gVec)
+  Fin.append (Fin.append ![false, true] lvls) bOut ∘ bundleFeedDownWiring n t₂ w
+
+private theorem bundle_downInp_top_comp (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
     (x : BitString n) (hlo : t₁ ≤ weight x) (hhi : weight x < t₂) :
-    let p := Nat.clog 2 n
-    let w := t₂ - t₁
-    let xPad : BitString (2 ^ p) := zeroExtend (d' := 2 ^ p) x
-    let lvls := (sortLevels p p le_rfl).eval interpretation xPad
-    let u := min (w - 1) (weight x - t₁)
-    let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
-    let bOut := (binaryWeightInverter w).eval interpretation (Fin.append (fun _ => true) gVec)
-    let downInp : BitString (1 + p * 2 ^ p + 2 ^ p) :=
-      Fin.append (Fin.append ![false, true] lvls) bOut ∘
-        Fin.addCases
-          (Fin.addCases (fun _ => ⟨0, by positivity⟩)
-            (fun j : Fin (p * 2 ^ p) => ⟨2 + j.val, by
-              have := j.isLt
-              have : p * 2 ^ p ≤ (p + 1) * 2 ^ p := Nat.mul_le_mul_right _ (Nat.le_succ p)
-              omega⟩))
-          (fun j : Fin (2 ^ p) =>
-            if j.val < 2 ^ p + 1 - t₂ then ⟨1, by omega⟩
-            else if h : j.val - (2 ^ p + 1 - t₂) < w - 1 then
-              ⟨(2 + (p + 1) * 2 ^ p) + 1 + (j.val - (2 ^ p + 1 - t₂)), by omega⟩
-            else ⟨0, by positivity⟩)
-    CompSorted xPad (fun j => downInp ⟨1 + p * 2 ^ p + j.val, by have := j.isLt; omega⟩) p := by
-  intro p w xPad lvls u gVec bOut downInp b k hbk
-  have hnP : n ≤ 2 ^ p := Nat.le_pow_clog (by decide) n
-  obtain ⟨_, _, _, _, heB⟩ := binaryWeightInverter_spec w (by omega)
-  obtain ⟨_, _, _, hwt, _⟩ := bundle_stage1_eval ht₁ ht₂ x
+    CompSorted (zeroExtend (d' := 2 ^ Nat.clog 2 n) x)
+      (fun j => bundleDownInp n t₁ t₂ x
+        ⟨1 + Nat.clog 2 n * 2 ^ Nat.clog 2 n + j.val, by omega⟩)
+      (Nat.clog 2 n) := by
+  intro b k hbk
+  set w := t₂ - t₁
+  have hnP : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
+  have hB := binaryWeightInverter_spec w (by omega)
+  have hS1 := bundle_stage1_eval ht₁ ht₂ x
+  have hk_lt := k.isLt
   obtain rfl : b = 0 := by
     by_contra hne
-    have : 1 * 2 ^ p ≤ b * 2 ^ p := Nat.mul_le_mul_right (2 ^ p) (by omega)
+    have : 1 * 2 ^ Nat.clog 2 n ≤ b * 2 ^ Nat.clog 2 n :=
+      Nat.mul_le_mul_right (2 ^ Nat.clog 2 n) (by omega)
     omega
-  dsimp only [downInp, Function.comp_apply]
-  have hk1 : (⟨1 + p * 2 ^ p + (0 * 2 ^ p + k.val), by omega⟩ :
-      Fin (1 + p * 2 ^ p + 2 ^ p)) = Fin.natAdd (1 + p * 2 ^ p) k := by
+  dsimp only [bundleDownInp, bundleFeedDownWiring, Function.comp_apply]
+  have hk1 : (⟨1 + Nat.clog 2 n * 2 ^ Nat.clog 2 n + (0 * 2 ^ Nat.clog 2 n + k.val), by omega⟩ :
+      Fin (1 + Nat.clog 2 n * 2 ^ Nat.clog 2 n + 2 ^ Nat.clog 2 n)) =
+      Fin.natAdd (1 + Nat.clog 2 n * 2 ^ Nat.clog 2 n) k := by
     apply Fin.ext
     simp only [Fin.val_natAdd, Nat.zero_mul, Nat.zero_add]
-  rw [hk1, Fin.addCases_right, blockWeight_full, hwt]
+  rw [hk1, Fin.addCases_right, blockWeight_full, hS1.weight_pad]
   split_ifs with h1 h2
-  · have hfi : (⟨1, by omega⟩ : Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-        Fin.castAdd (1 + (w - 1)) (Fin.castAdd ((p + 1) * 2 ^ p) 1) := Fin.ext rfl
+  · -- Prefix region `k < P + 1 - t₂` is always `true`
+    have hfi : (⟨1, by omega⟩ : Fin ((2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) + (1 + (w - 1)))) =
+        Fin.castAdd (1 + (w - 1)) (Fin.castAdd ((Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) 1) :=
+      Fin.ext rfl
     rw [hfi, Fin.append_left, Fin.append_left]
     exact Bool.eq_iff_iff.2 (by
       simp only [Matrix.cons_val_one, Matrix.cons_val_fin_one, decide_eq_true_eq, true_iff]
       omega)
-  · have hfi : (⟨2 + (p + 1) * 2 ^ p + 1 + (k.val - (2 ^ p + 1 - t₂)), by omega⟩ :
-        Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-        Fin.natAdd (2 + (p + 1) * 2 ^ p)
-          (Fin.natAdd 1 ⟨k.val - (2 ^ p + 1 - t₂), h2⟩) := by
+  · -- Active window region reads the complement unary output of `binaryWeightInverter`
+    have hfi : (⟨2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n + 1 +
+          (k.val - (2 ^ Nat.clog 2 n + 1 - t₂)), by omega⟩ :
+        Fin ((2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) + (1 + (w - 1)))) =
+        Fin.natAdd (2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n)
+          (Fin.natAdd 1 ⟨k.val - (2 ^ Nat.clog 2 n + 1 - t₂), h2⟩) := by
       apply Fin.ext
       simp only [Fin.val_natAdd]
       omega
     rw [hfi, Fin.append_right]
-    dsimp only [bOut]
-    rw [(heB gVec u (by omega) (fun _ => rfl)).2]
-    exact decide_eq_decide.2 (by dsimp only [u]; omega)
-  · have hfi : (⟨0, by positivity⟩ : Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-        Fin.castAdd (1 + (w - 1)) (Fin.castAdd ((p + 1) * 2 ^ p) 0) := Fin.ext rfl
+    rw [hB.eval_comp _ (min (w - 1) (weight x - t₁)) (by omega) (fun _ => rfl)]
+    refine decide_eq_decide.2 ?_
+    dsimp only
+    omega
+  · -- Suffix region `k ≥ P - t₁` is always `false`
+    have hfi : (⟨0, by positivity⟩ :
+        Fin ((2 + (Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) + (1 + (w - 1)))) =
+        Fin.castAdd (1 + (w - 1)) (Fin.castAdd ((Nat.clog 2 n + 1) * 2 ^ Nat.clog 2 n) 0) :=
+      Fin.ext rfl
     rw [hfi, Fin.append_left, Fin.append_left]
     exact Bool.eq_iff_iff.2 (by
       simp only [Matrix.cons_val_zero, Bool.false_eq_true, decide_eq_true_eq, false_iff]
       omega)
 
-private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
+private theorem bundle_inv_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
     (x : BitString n) (hlo : t₁ ≤ weight x) (hhi : weight x < t₂) (i : Fin n) :
     (windowedInverterBundle n t₁ t₂).eval interpretation x
       ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_trans (Nat.le_add_right n 2)
@@ -2118,27 +419,14 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
   set w := t₂ - t₁
   have hw_eq : max 1 (t₂ - t₁) = w := Nat.max_eq_right (by omega)
   have hnP : n ≤ P := Nat.le_pow_clog (by decide) n
-  obtain ⟨_, _, _, _, heS⟩ := sortLevels_spec p p le_rfl
-  obtain ⟨_, _, _, _, heD⟩ := topDownInvert_spec p p le_rfl
-  obtain ⟨hPadEval, hS1, hFeed2, _, _⟩ := bundle_stage1_eval ht₁ ht₂ x
+  have hS := sortLevels_spec p p le_rfl
+  have hD := topDownInvert_spec p p le_rfl
+  have hS1 := bundle_stage1_eval ht₁ ht₂ x
   let xPad : BitString P := zeroExtend (d' := P) x
-  let lvls := (sortLevels p p le_rfl).eval interpretation xPad
-  let u := min (w - 1) (weight x - t₁)
-  let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
-  let bOut := (binaryWeightInverter w).eval interpretation (Fin.append (fun _ => true) gVec)
-  let downInp : BitString (1 + p * 2 ^ p + 2 ^ p) :=
-    Fin.append (Fin.append ![false, true] lvls) bOut ∘
-      Fin.addCases
-        (Fin.addCases (fun _ => ⟨0, by positivity⟩)
-          (fun j : Fin (p * 2 ^ p) => ⟨2 + j.val, by have := j.isLt; rw [Nat.succ_mul]; omega⟩))
-        (fun j : Fin (2 ^ p) =>
-          if j.val < 2 ^ p + 1 - t₂ then ⟨1, by omega⟩
-          else if h : j.val - (2 ^ p + 1 - t₂) < w - 1 then
-            ⟨(2 + (p + 1) * 2 ^ p) + 1 + (j.val - (2 ^ p + 1 - t₂)), by omega⟩
-          else ⟨0, by positivity⟩)
-  have hDown := heD xPad downInp
+  -- Propagate `CompSorted` from root level `p` down to single-bit level `0`
+  have hDown := hD.eval_compSorted xPad (bundleDownInp n t₁ t₂ x)
     (by
-      dsimp only [downInp, Function.comp_apply]
+      dsimp only [bundleDownInp, bundleFeedDownWiring, Function.comp_apply]
       have h0 : (⟨0, by positivity⟩ : Fin (1 + p * 2 ^ p + 2 ^ p)) =
           Fin.castAdd (2 ^ p) (Fin.castAdd (p * 2 ^ p) 0) := Fin.ext rfl
       have h0' : (⟨0, by positivity⟩ : Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
@@ -2146,7 +434,7 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
       rw [h0, Fin.addCases_left, Fin.addCases_left, h0', Fin.append_left, Fin.append_left]
       rfl)
     (fun ℓ hℓ b k hbk => by
-      dsimp only [downInp, Function.comp_apply]
+      dsimp only [bundleDownInp, bundleFeedDownWiring, Function.comp_apply]
       have hltp : ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val) < p * 2 ^ p := by
         have := Nat.mul_le_mul_right (2 ^ p) hℓ
         rw [Nat.succ_mul] at this
@@ -2155,13 +443,15 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
           Fin (1 + p * 2 ^ p + 2 ^ p)) =
           Fin.castAdd (2 ^ p) (Fin.natAdd 1 ⟨ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val), hltp⟩) := by
         fin_index
-      have h2 : (⟨2 + (ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val)), by rw [Nat.succ_mul]; omega⟩ :
+      have h2 : (⟨2 + (ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val)), by
+            rw [Nat.succ_mul]
+            omega⟩ :
           Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
           Fin.castAdd (1 + (w - 1)) (Fin.natAdd 2 ⟨ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val), by
             rw [Nat.succ_mul]
             omega⟩) := Fin.ext rfl
       rw [hi1, Fin.addCases_left, Fin.addCases_right, h2, Fin.append_left, Fin.append_right]
-      exact heS xPad ℓ (Nat.le_of_lt hℓ) b k hbk)
+      exact hS.eval_levelSorted xPad ℓ (Nat.le_of_lt hℓ) b k hbk)
     (bundle_downInp_top_comp ht₁ ht₂ x hlo hhi)
     i.val 0 (by simpa only [pow_zero, Nat.mul_one, Fin.val_zero, Nat.add_zero] using
       lt_of_lt_of_le i.isLt hnP)
@@ -2173,102 +463,88 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
   have hres : (windowedInverterBundle n t₁ t₂).eval interpretation x
       ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_trans (Nat.le_add_right n 2)
         (Nat.le_add_right _ _))⟩ =
-      (topDownInvert p p le_rfl).eval interpretation downInp
+      (topDownInvert p p le_rfl).eval interpretation (bundleDownInp n t₁ t₂ x)
         ⟨i.val, lt_of_lt_of_le i.isLt hnP⟩ := by
     rw [windowedInverterBundle, hw_eq]
     simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
       Circuit.eval_wiring]
-    erw [hPadEval, hS1, hFeed2]
+    erw [hS1.pad_eval, hS1.s1_eval, hS1.feed2_eval]
     have hidx : (⟨i.val, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.castAdd 2 i) := Fin.ext rfl
     rw [hidx, Function.comp_apply, Fin.addCases_left, Fin.addCases_left, Fin.append_left]
     rfl
   rw [hres, hDown]
   cases x i <;> decide
 
-private theorem bundle_ind_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
+private theorem bundle_ind_lower_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
     (hw2 : 2 ≤ t₂ - t₁) (x : BitString n) :
     (windowedInverterBundle n t₁ t₂).eval interpretation x
       ⟨n, lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide)) (Nat.le_add_right _ _)⟩ =
-        decide (weight x ≤ t₁) ∧
-    (windowedInverterBundle n t₁ t₂).eval interpretation x
-      ⟨n + 1, lt_of_lt_of_le (Nat.lt_succ_self (n + 1)) (Nat.le_add_right _ _)⟩ =
-        decide (weight x ≤ t₂ - 2) := by
+      decide (weight x ≤ t₁) := by
   set p := Nat.clog 2 n
   set P := 2 ^ p
   set w := t₂ - t₁
   have hw_eq : max 1 (t₂ - t₁) = w := Nat.max_eq_right (by omega)
-  obtain ⟨_, _, _, _, heB⟩ := binaryWeightInverter_spec w (by omega)
-  let u := min (w - 1) (weight x - t₁)
-  let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
-  obtain ⟨hPadEval, hS1, hFeed2, _, _⟩ := bundle_stage1_eval ht₁ ht₂ x
-  have hbe := heB gVec u (by omega) (fun _ => rfl)
-  constructor
-  · rw [windowedInverterBundle, hw_eq]
-    simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-      Circuit.eval_wiring]
-    erw [hPadEval, hS1, hFeed2]
-    have h1 : (⟨n, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.natAdd n 0) := Fin.ext rfl
-    have h3 : (⟨2 + (p + 1) * 2 ^ p, by omega⟩ :
-        Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-        Fin.natAdd (2 + (p + 1) * 2 ^ p) (Fin.castAdd (w - 1) 0) := Fin.ext rfl
-    rw [h1, Function.comp_apply, Fin.addCases_left, Fin.addCases_right, Fin.append_right,
-      Function.comp_apply, Fin.addCases_left, Fin.val_zero]
-    simp only [↓reduceIte]
-    erw [h3, Fin.append_right, hbe.1]
-    exact decide_eq_decide.2 (by dsimp only [u]; omega)
-  · rw [windowedInverterBundle, hw_eq]
-    simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-      Circuit.eval_wiring]
-    erw [hPadEval, hS1, hFeed2]
-    have h1 : (⟨n + 1, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.natAdd n 1) := Fin.ext rfl
-    have h3 : (⟨2 + (p + 1) * 2 ^ p + 1, by omega⟩ :
-        Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-        Fin.natAdd (2 + (p + 1) * 2 ^ p) (Fin.natAdd 1 ⟨0, by omega⟩) := by
-      apply Fin.ext
-      simp only [Fin.val_natAdd]
-    rw [h1, Function.comp_apply, Fin.addCases_left, Fin.addCases_right, Fin.append_right,
-      Function.comp_apply, Fin.addCases_left, Fin.val_one]
-    have hwp : 0 < w - 1 := by omega
-    simp only [one_ne_zero, ↓reduceIte, hwp, ↓reduceDIte]
-    erw [h3, Fin.append_right, hbe.2 ⟨0, hwp⟩]
-    exact decide_eq_decide.2 (by dsimp only [u]; omega)
+  have hB := binaryWeightInverter_spec w (by omega)
+  have hS1 := bundle_stage1_eval ht₁ ht₂ x
+  rw [windowedInverterBundle, hw_eq]
+  simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
+    Circuit.eval_wiring]
+  erw [hS1.pad_eval, hS1.s1_eval, hS1.feed2_eval]
+  have h1 : (⟨n, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.natAdd n 0) := Fin.ext rfl
+  have h3 : (⟨2 + (p + 1) * 2 ^ p, by omega⟩ :
+      Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
+      Fin.natAdd (2 + (p + 1) * 2 ^ p) (Fin.castAdd (w - 1) 0) := Fin.ext rfl
+  rw [h1, Function.comp_apply, Fin.addCases_left, Fin.addCases_right, Fin.append_right,
+    Function.comp_apply, Fin.addCases_left, Fin.val_zero]
+  simp only [↓reduceIte]
+  erw [h3, Fin.append_right, hB.eval_zero _ (min (w - 1) (weight x - t₁)) (by omega) (fun _ => rfl)]
+  exact decide_eq_decide.2 (by omega)
+
+private theorem bundle_ind_upper_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
+    (hw2 : 2 ≤ t₂ - t₁) (x : BitString n) :
+    (windowedInverterBundle n t₁ t₂).eval interpretation x
+      ⟨n + 1, lt_of_lt_of_le (Nat.lt_succ_self (n + 1)) (Nat.le_add_right _ _)⟩ =
+      decide (weight x ≤ t₂ - 2) := by
+  set p := Nat.clog 2 n
+  set P := 2 ^ p
+  set w := t₂ - t₁
+  have hw_eq : max 1 (t₂ - t₁) = w := Nat.max_eq_right (by omega)
+  have hB := binaryWeightInverter_spec w (by omega)
+  have hS1 := bundle_stage1_eval ht₁ ht₂ x
+  rw [windowedInverterBundle, hw_eq]
+  simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
+    Circuit.eval_wiring]
+  erw [hS1.pad_eval, hS1.s1_eval, hS1.feed2_eval]
+  have h1 : (⟨n + 1, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.natAdd n 1) := Fin.ext rfl
+  have h3 : (⟨2 + (p + 1) * 2 ^ p + 1, by omega⟩ :
+      Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
+      Fin.natAdd (2 + (p + 1) * 2 ^ p) (Fin.natAdd 1 ⟨0, by omega⟩) := by
+    apply Fin.ext
+    simp only [Fin.val_natAdd]
+  rw [h1, Function.comp_apply, Fin.addCases_left, Fin.addCases_right, Fin.append_right,
+    Function.comp_apply, Fin.addCases_left, Fin.val_one]
+  have hwp : 0 < w - 1 := by omega
+  simp only [one_ne_zero, ↓reduceIte, hwp, ↓reduceDIte]
+  erw [h3, Fin.append_right,
+    hB.eval_comp _ (min (w - 1) (weight x - t₁)) (by omega) (fun _ => rfl) ⟨0, hwp⟩]
+  refine decide_eq_decide.2 ?_
+  dsimp only
+  omega
 
 /-- Full specification of `windowedInverterBundle`: exact `Nat.clog 2 (t₂ - t₁)` `NOT` gates,
 `O(n log² n)` binary gates, at most two shared constant gates, `O(log² n)` depth, pointwise
 inversion on `[t₁, t₂)`, global weight indicators, and descending sorted root array. -/
-theorem windowedInverterBundle_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1) :
-    let w := t₂ - t₁
-    let k := Nat.clog 2 w
-    let p := Nat.clog 2 n
-    let P := 2 ^ p
-    let c := windowedInverterBundle n t₁ t₂
-    c.program.cost notCost = k ∧
-    c.program.cost binaryCost ≤
-      (5 * P * p ^ 2 + 3 * P * p) / 2 + 6 * P + (w - 1) * (k + 3) ∧
-    c.size = c.program.cost binaryCost + k + 2 ∧
-    c.depth ≤ p ^ 2 + 2 * p + k * (k + 7) / 2 + 1 ∧
-    (∀ x : BitString n, t₁ ≤ weight x → weight x < t₂ →
-      ∀ i : Fin n, c.eval interpretation x
-        ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_trans (Nat.le_add_right n 2)
-          (Nat.le_add_right _ _))⟩ = !(x i)) ∧
-    (2 ≤ w → ∀ x : BitString n,
-      c.eval interpretation x
-        ⟨n, lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide)) (Nat.le_add_right _ _)⟩ =
-          decide (weight x ≤ t₁) ∧
-      c.eval interpretation x
-        ⟨n + 1, lt_of_lt_of_le (Nat.lt_succ_self (n + 1)) (Nat.le_add_right _ _)⟩ =
-          decide (weight x ≤ t₂ - 2)) ∧
-    (∀ (x : BitString n) (i : Fin P),
-      c.eval interpretation x ⟨n + 2 + i.val, Nat.add_lt_add_left i.isLt (n + 2)⟩ =
-        decide (i.val < weight x)) := by
+theorem windowedInverterBundle_spec (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1) :
+    WindowedInverterBundleSpec n t₁ t₂ (windowedInverterBundle n t₁ t₂) := by
   set p := Nat.clog 2 n
   set P := 2 ^ p
   set w := t₂ - t₁
   set k := Nat.clog 2 w
   have hw_eq : max 1 (t₂ - t₁) = w := Nat.max_eq_right (by omega)
   obtain ⟨hsS, hbS, hnS, hdS, _⟩ := sortLevels_spec p p le_rfl
-  obtain ⟨hnB, hbB, hsB, hdB, _⟩ := binaryWeightInverter_spec w (by omega)
+  obtain ⟨hnB, hbB, hsB, hdB, _, _⟩ := binaryWeightInverter_spec w (by omega)
   obtain ⟨hsD, hbD, hnD, hdD, _⟩ := topDownInvert_spec p p le_rfl
+  -- Decompose additive gate costs and total size across the four stages
   have cost_bundle (f : Op → ℕ) :
       (windowedInverterBundle n t₁ t₂).program.cost f =
         f (.const false) + f (.const true) +
@@ -2276,54 +552,63 @@ theorem windowedInverterBundle_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (h
           (binaryWeightInverter w).program.cost f +
           (topDownInvert p p le_rfl).program.cost f := by
     rw [windowedInverterBundle, hw_eq]
-    unfold bundleWithWidth
-    simp only [Circuit.cost_program_comp, Circuit.cost_program_append,
-      Circuit.cost_program_parallel, Circuit.cost_program_wiring, Circuit.id, cost_constPair,
-      Nat.zero_add, Nat.add_zero]
+    simp only [bundleWithWidth, Circuit.id, circuit_simps, Circuit.cost_program_parallel]
+    simp only [cost_constPair, Nat.zero_add, Nat.add_zero]
     rfl
   have size_bundle :
       (windowedInverterBundle n t₁ t₂).size =
         2 + (sortLevels p p le_rfl).size + (binaryWeightInverter w).size +
           (topDownInvert p p le_rfl).size := by
     rw [windowedInverterBundle, hw_eq]
-    unfold bundleWithWidth
-    simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_parallel,
-      Circuit.size_wiring, Circuit.id, size_constPair, Nat.zero_add, Nat.add_zero]
+    simp only [bundleWithWidth, Circuit.id, circuit_simps, Circuit.size_parallel,
+      size_constPair, Nat.zero_add, Nat.add_zero]
     rfl
-  refine ⟨?_, ?_, ?_, ?_, fun x hlo hhi i => bundle_inv_eval ht₁ ht₂ x hlo hhi i,
-    fun hw2 x => bundle_ind_eval ht₁ ht₂ hw2 x, ?_⟩
-  · rw [cost_bundle notCost, notCost_const, notCost_const, hnS, hnB, hnD]
-    simp only [Nat.zero_add, Nat.add_zero]
-  · rw [cost_bundle binaryCost, binaryCost_const, binaryCost_const, hbS, hbD]
-    have hsum := batcher_size_sum_le p
-    change 0 + 0 + _ + _ + _ ≤
-      (5 * 2 ^ p * p ^ 2 + 3 * 2 ^ p * p) / 2 + 6 * 2 ^ p + (w - 1) * (k + 3)
-    linarith [hsum, hbB]
-  · exact size_bundle.trans (by
-      rw [cost_bundle binaryCost, binaryCost_const, binaryCost_const, hbS, hbD, hsS, hsD]
-      linarith [hsB])
-  · rw [windowedInverterBundle, hw_eq]
-    have := depth_constPair_le n
-    have := batcher_depth_sum_le p
-    circuit_bound [bundleWithWidth, Circuit.parallel, Circuit.id]
-  · intro x i
-    obtain ⟨hPadEval, hS1, _, _, hsRoot⟩ := bundle_stage1_eval ht₁ ht₂ x
-    rw [windowedInverterBundle, hw_eq]
-    simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-      Circuit.eval_wiring]
-    erw [hPadEval, hS1]
-    have h1 : (⟨n + 2 + i.val, _⟩ : Fin (n + 2 + P)) = Fin.natAdd (n + 2) i := Fin.ext rfl
-    have hi2 : p * 2 ^ p + i.val < (p + 1) * 2 ^ p := by
-      have hi : i.val < 2 ^ p := i.isLt
-      rw [Nat.succ_mul]
-      omega
-    have h3 : (⟨2 + p * 2 ^ p + i.val, by omega⟩ :
-        Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-        Fin.castAdd (1 + (w - 1)) (Fin.natAdd 2 ⟨p * 2 ^ p + i.val, hi2⟩) := by
-      fin_index
-    rw [h1, Function.comp_apply, Fin.addCases_right, Fin.append_right, Function.comp_apply,
-      Fin.addCases_right, h3, Fin.append_left, Function.comp_id, Fin.append_right]
-    exact hsRoot i
+  refine
+    { notCost_eq := by
+        rw [cost_bundle notCost, notCost_const, notCost_const, hnS, hnB, hnD]
+        simp only [Nat.zero_add, Nat.add_zero]
+        rfl
+      binaryCost_le := by
+        rw [cost_bundle binaryCost, binaryCost_const, binaryCost_const, hbS, hbD]
+        have hsum := batcher_size_sum_le p
+        change 0 + 0 + _ + _ + _ ≤
+          (5 * 2 ^ p * p ^ 2 + 3 * 2 ^ p * p) / 2 + 6 * 2 ^ p + (w - 1) * (k + 3)
+        linarith [hsum, hbB]
+      size_eq := size_bundle.trans (by
+        rw [cost_bundle binaryCost, binaryCost_const, binaryCost_const, hbS, hbD, hsS, hsD]
+        linarith [hsB])
+      depth_le := by
+        rw [windowedInverterBundle, hw_eq]
+        have := depth_constPair_le n
+        have := batcher_depth_sum_le p
+        circuit_bound [bundleWithWidth, Circuit.parallel, Circuit.id]
+      eval_inv := fun x hlo hhi i => bundle_inv_eval ht₁ ht₂ x hlo hhi i
+      eval_le_lower := fun hw2 x => bundle_ind_lower_eval ht₁ ht₂ hw2 x
+      eval_le_upper := fun hw2 x => bundle_ind_upper_eval ht₁ ht₂ hw2 x
+      eval_sorted := ?_ }
+  -- Sorted root array passes directly from Stage 1 through `keepMeta` and `proj`
+  intro x i
+  have hS1 := bundle_stage1_eval ht₁ ht₂ x
+  rw [windowedInverterBundle, hw_eq]
+  simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
+    Circuit.eval_wiring]
+  erw [hS1.pad_eval, hS1.s1_eval]
+  have h1 : (⟨n + 2 + i.val, _⟩ : Fin (n + 2 + P)) = Fin.natAdd (n + 2) i := Fin.ext rfl
+  have hi2 : p * 2 ^ p + i.val < (p + 1) * 2 ^ p := by
+    have hi : i.val < 2 ^ p := i.isLt
+    rw [Nat.succ_mul]
+    omega
+  have h3 : (⟨2 + p * 2 ^ p + i.val, by omega⟩ :
+      Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
+      Fin.castAdd (1 + (w - 1)) (Fin.natAdd 2 ⟨p * 2 ^ p + i.val, hi2⟩) := by
+    fin_index
+  rw [h1, Function.comp_apply, Fin.addCases_right, Fin.append_right, Function.comp_apply,
+    Fin.addCases_right, h3, Fin.append_left, Function.comp_id, Fin.append_right]
+  exact hS1.root_sorted i
+
+end BundleCorrectness
+
+/-! ### Truncated `n`-output windowed inverter -/
 
 /-- Explicit `n`-output windowed truncated Markov–Fischer inverter `INV_{n, [t₁, t₂)}` over
 `Boolean.signature` (with constants), shortcutting the boundary slices `(0, 1)` and `(n, n + 1)`
@@ -2341,44 +626,66 @@ def windowedInverter (n t₁ t₂ : ℕ) : Circuit signature n n :=
     (windowedInverterBundle n t₁ t₂).comapOutputs fun i =>
       ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_trans (Nat.le_add_right n 2) (Nat.le_add_right _ _))⟩
 
+/-- Specification of an `n`-output windowed truncated inverter `c` on Hamming-weight window
+`[t₁, t₂)`. -/
+structure WindowedInverterSpec (n t₁ t₂ : ℕ) (c : Circuit signature n n) : Prop where
+  /-- Exact negation count `⌈log₂(t₂ - t₁)⌉`. -/
+  notCost_eq : c.program.cost notCost = Nat.clog 2 (t₂ - t₁)
+  /-- `O(n log² n)` binary-gate upper bound. -/
+  binaryCost_le : c.program.cost binaryCost ≤ windowedInverterBinaryBound n (t₂ - t₁)
+  /-- Total gate count is bounded by binary gates plus `NOT` gates plus at most two constants. -/
+  size_le : c.size ≤ c.program.cost binaryCost + Nat.clog 2 (t₂ - t₁) + 2
+  /-- `O(log² n)` circuit depth bound. -/
+  depth_le : c.depth ≤ windowedInverterDepthBound n (t₂ - t₁)
+  /-- Pointwise inversion on all inputs with Hamming weight in `[t₁, t₂)`. -/
+  eval_inv : ∀ x : BitString n, t₁ ≤ weight x → weight x < t₂ →
+    ∀ i : Fin n, c.eval interpretation x i = !(x i)
+
 /-- Full specification of `windowedInverter`: exact `Nat.clog 2 (t₂ - t₁)` `NOT` gates,
 `O(n log² n)` binary gates, `size ≤ binaryCost + notCost + 2`, `O(log² n)` depth, and pointwise
 inversion on `{x : BitString n | t₁ ≤ weight x ∧ weight x < t₂}`. -/
 theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1) :
-    let w := t₂ - t₁
-    let k := Nat.clog 2 w
-    let p := Nat.clog 2 n
-    let P := 2 ^ p
-    let c := windowedInverter n t₁ t₂
-    c.program.cost notCost = k ∧
-    c.program.cost binaryCost ≤
-      (5 * P * p ^ 2 + 3 * P * p) / 2 + 6 * P + (w - 1) * (k + 3) ∧
-    c.size ≤ c.program.cost binaryCost + k + 2 ∧
-    c.depth ≤ p ^ 2 + 2 * p + k * (k + 7) / 2 + 1 ∧
-    ∀ x : BitString n, t₁ ≤ weight x → weight x < t₂ →
-      ∀ i : Fin n, c.eval interpretation x i = !(x i) := by
+    WindowedInverterSpec n t₁ t₂ (windowedInverter n t₁ t₂) := by
   unfold windowedInverter
   split_ifs with hn h0 h1
-  · subst hn
+  · -- Degenerate `n = 0` case
+    subst hn
     have hw : t₂ - t₁ = 1 := by omega
-    refine ⟨by simp [hw], by simp, by simp, by simp, fun _ _ _ i => i.elim0⟩
-  · rcases h0 with ⟨hw, rfl⟩
-    refine ⟨by simp [hw, cost_constGate], by simp [cost_constGate],
-      by simp [constGate],
-      by circuit_bound [depth_constGate],
-      fun x _ hhi i => ?_⟩
+    exact
+      { notCost_eq := by simp only [hw, Circuit.id, circuit_simps, Nat.clog_one_right]
+        binaryCost_le := by simp only [Circuit.id, circuit_simps, Nat.zero_le]
+        size_le := by simp [Circuit.id]
+        depth_le := by simp [Circuit.id]
+        eval_inv := fun _ _ _ i => i.elim0 }
+  · -- Boundary slice `[0, 1)`: constant-`true` output
+    rcases h0 with ⟨hw, rfl⟩
+    refine
+      { notCost_eq := by
+          simp only [hw, circuit_simps, cost_constGate, notCost_const, Nat.add_zero,
+            Nat.clog_one_right]
+        binaryCost_le := by
+          simp only [circuit_simps, cost_constGate, binaryCost_const, Nat.add_zero, Nat.zero_le]
+        size_le := by simp [circuit_simps]
+        depth_le := by circuit_bound [depth_constGate]
+        eval_inv := fun x _ hhi i => ?_ }
     have hx0 : weight x = 0 := by omega
     have hxi : x i = false := by
       by_contra h
       have ht : x i = true := by cases hx : x i <;> simp_all
       have : 0 < weight x := Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, ht⟩⟩
       omega
-    simp [eval_constGate, hxi]
-  · rcases h1 with ⟨hw, rfl⟩
-    refine ⟨by simp [hw, cost_constGate], by simp [cost_constGate],
-      by simp [constGate],
-      by circuit_bound [depth_constGate],
-      fun x hlo _ i => ?_⟩
+    simp [hxi]
+  · -- Boundary slice `[n, n + 1)`: constant-`false` output
+    rcases h1 with ⟨hw, rfl⟩
+    refine
+      { notCost_eq := by
+          simp only [hw, circuit_simps, cost_constGate, notCost_const, Nat.add_zero,
+            Nat.clog_one_right]
+        binaryCost_le := by
+          simp only [circuit_simps, cost_constGate, binaryCost_const, Nat.add_zero, Nat.zero_le]
+        size_le := by simp [circuit_simps]
+        depth_le := by circuit_bound [depth_constGate]
+        eval_inv := fun x hlo _ i => ?_ }
     have hxn : weight x = t₁ := le_antisymm (weight_le_length x) hlo
     have hxi : x i = true := by
       by_contra h
@@ -2387,16 +694,28 @@ theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ :
       rw [Fintype.card_fin, hxn, Nat.sub_self, Finset.card_eq_zero] at hcard
       exact (Finset.eq_empty_iff_forall_notMem.1 hcard) i
         (Finset.mem_filter.2 ⟨Finset.mem_univ _, hf⟩)
-    simp [eval_constGate, hxi]
-  · obtain ⟨hnot, hbin, hsz, hd, hev, _, _⟩ := windowedInverterBundle_spec ht₁ ht₂
-    refine ⟨hnot, hbin, by simpa only [Circuit.comapOutputs_size, Circuit.comapOutputs_program]
-        using hsz.le, ?_, fun x hlo hhi i => hev x hlo hhi i⟩
-    refine ((Circuit.depth_le_iff _).2 fun i => ?_).trans hd
-    exact (windowedInverterBundle n t₁ t₂).outputDepths_le_depth ⟨i.val, by omega⟩
+    simp [hxi]
+  · -- General interior/multi-slice case: project the first `n` wires of `windowedInverterBundle`
+    have hB := windowedInverterBundle_spec (n := n) ht₁ ht₂
+    refine
+      { notCost_eq := hB.notCost_eq
+        binaryCost_le := hB.binaryCost_le
+        size_le := by
+          simpa only [Circuit.comapOutputs_size, Circuit.comapOutputs_program] using hB.size_eq.le
+        depth_le := by
+          refine ((Circuit.depth_le_iff _).2 fun i => ?_).trans hB.depth_le
+          exact (windowedInverterBundle n t₁ t₂).outputDepths_le_depth
+            ⟨i.val, lt_of_lt_of_le i.isLt
+              (Nat.le_trans (Nat.le_add_right n 2) (Nat.le_add_right _ _))⟩
+        eval_inv := fun x hlo hhi i => hB.eval_inv x hlo hhi i }
 
-/-! ### Exact Markov pigeonhole sharpness and classical corollaries -/
+/-! ### Markov pigeonhole lower bounds -/
 
-private theorem isChain_ofFn_le {n : ℕ} :
+section ChainLowerBound
+
+variable {n m : ℕ}
+
+private theorem isChain_ofFn_le :
     ∀ {w : ℕ} (chain : Fin w → BitString n),
       (∀ a b : Fin w, a.val < b.val → ∀ i : Fin n, chain a i = true → chain b i = true) →
       (List.ofFn chain).IsChain (· ≤ ·)
@@ -2415,7 +734,7 @@ private theorem isChain_ofFn_le {n : ℕ} :
       exact isChain_ofFn_le (fun j => chain j.succ)
         (fun a b hab => hmono a.succ b.succ (Nat.succ_lt_succ hab))
 
-private theorem chainDecrease_ofFn_eq {n m : ℕ} (target : BitString n → BitString m) :
+private theorem chainDecrease_ofFn_eq (target : BitString n → BitString m) :
     ∀ {w : ℕ} (chain : Fin w → BitString n),
       (∀ a b : Fin w, a.val < b.val → ∃ j : Fin m, target (chain a) j = true ∧
         target (chain b) j = false) →
@@ -2441,7 +760,7 @@ private theorem chainDecrease_ofFn_eq {n m : ℕ} (target : BitString n → BitS
 /-- **Markov pigeonhole lower bound along a monotone chain** [Markov1958]: if every strictly ordered
 pair `a < b` on a pointwise-increasing `w`-element chain drops from `true` to `false` on some output
 coordinate of `c`, then `Nat.clog 2 w ≤ c.program.cost notCost`. -/
-theorem clog_le_notCost_of_chain_drop {n m w : ℕ} (c : Circuit signature n m)
+theorem clog_le_notCost_of_chain_drop {w : ℕ} (c : Circuit signature n m)
     (chain : Fin w → BitString n)
     (hmono : ∀ a b : Fin w, a.val < b.val → ∀ i : Fin n, chain a i = true → chain b i = true)
     (hdrop : ∀ a b : Fin w, a.val < b.val →
@@ -2455,6 +774,8 @@ theorem clog_le_notCost_of_chain_drop {n m w : ℕ} (c : Circuit signature n m)
     exact (chainDecrease_le_decrease (c.eval interpretation) (isChain_ofFn_le chain hmono)).trans_lt
       (decrease_lt_two_pow_negationCost c)
   exact (Nat.clog_le_iff_le_pow (by decide)).2 (by omega)
+
+end ChainLowerBound
 
 /-- **Markov pigeonhole sharpness** [Markov1958]: every canonical `Circuit Boolean.signature n n`
 inverting all coordinates on `{x : BitString n | t₁ ≤ weight x ∧ weight x < t₂}` uses at least
@@ -2476,15 +797,17 @@ theorem clog_le_notCost_of_invertsOn {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (
       rw [hinv (chain b) (by omega) (by omega)]
       simp [chain, hab]
 
+/-! ### Classical special cases and constant-free boundary -/
+
 /-- **Berkowitz (1982) single-slice recovery** [Berkowitz1982]: over `Boolean.signature` (with
 constants), `windowedInverter n t₁ (t₁ + 1)` inverts all inputs of a fixed Hamming weight `t₁ ≤ n`
 and uses `0` `NOT` gates. -/
 theorem berkowitz_slice_inverter {n t₁ : ℕ} (ht₁ : t₁ ≤ n) :
-    let c := windowedInverter n t₁ (t₁ + 1)
-    c.program.cost notCost = 0 ∧
-    ∀ x : BitString n, weight x = t₁ → ∀ i : Fin n, c.eval interpretation x i = !(x i) := by
+    (windowedInverter n t₁ (t₁ + 1)).program.cost notCost = 0 ∧
+    ∀ x : BitString n, weight x = t₁ →
+      ∀ i : Fin n, (windowedInverter n t₁ (t₁ + 1)).eval interpretation x i = !(x i) := by
   have h := windowedInverter_spec (n := n) (t₁ := t₁) (t₂ := t₁ + 1) (by omega) (by omega)
-  refine ⟨by simpa using h.1, fun x hx i => h.2.2.2.2 x (by omega) (by omega) i⟩
+  refine ⟨by simpa using h.notCost_eq, fun x hx i => h.eval_inv x (by omega) (by omega) i⟩
 
 /-- **Constant-free boundary caveat:** over the strictly constant-free De Morgan basis
 `Boolean.DeMorgan.signature` (`{∧, ∨, ¬}` with no constants), every `0`-`NOT` program maps any
@@ -2496,6 +819,7 @@ theorem one_le_deMorgan_notCost_of_inverts_const {n : ℕ} (hn : 1 ≤ n) (b : B
     1 ≤ c.program.cost (notCost ∘ DeMorgan.toBoolean) := by
   by_contra hlt
   have h0 : c.program.cost (notCost ∘ DeMorgan.toBoolean) = 0 := by omega
+  -- Every wire of a `0`-`NOT` constant-free De Morgan program preserves constant `b`
   have hconst : ∀ {g : ℕ} (p : Program DeMorgan.signature n g),
       p.cost (notCost ∘ DeMorgan.toBoolean) = 0 →
       ∀ w : Wire n g, p.trace DeMorgan.interpretation (fun _ => b) w = b := by
@@ -2519,17 +843,31 @@ theorem one_le_deMorgan_notCost_of_inverts_const {n : ℕ} (hn : 1 ≤ n) (b : B
           cases op with
           | not =>
             change q.cost (notCost ∘ DeMorgan.toBoolean) + notCost .not = 0 at hp
-            rw [notCost_not] at hp; omega
+            rw [notCost_not] at hp
+            omega
           | and =>
-            simp only [Program.trace_gate_last, DeMorgan.interpretation,
-              ih (by omega) (ws 0), ih (by omega) (ws 1), Bool.and_self]
+            have hq : q.cost (notCost ∘ DeMorgan.toBoolean) = 0 := by omega
+            simp only [Program.trace_gate_last, DeMorgan.interpretation, ih hq, Bool.and_self]
           | or =>
-            simp only [Program.trace_gate_last, DeMorgan.interpretation,
-              ih (by omega) (ws 0), ih (by omega) (ws 1), Bool.or_self]
+            have hq : q.cost (notCost ∘ DeMorgan.toBoolean) = 0 := by omega
+            simp only [Program.trace_gate_last, DeMorgan.interpretation, ih hq, Bool.or_self]
   have h := hconst c.program h0 (c.outputs ⟨0, hn⟩)
   change c.eval DeMorgan.interpretation (fun _ => b) ⟨0, hn⟩ = b at h
   rw [hinv ⟨0, hn⟩] at h
   cases b <;> cases h
+
+/-- Specification of a full `n`-bit negation-limited inverter `c` over `Boolean.signature`. -/
+structure MarkovFischerInverterSpec (n : ℕ) (c : Circuit signature n n) : Prop where
+  /-- Exact optimal negation count `⌈log₂(n + 1)⌉` [Markov1958]. -/
+  notCost_eq : c.program.cost notCost = Nat.clog 2 (n + 1)
+  /-- `O(n log² n)` binary-gate upper bound from the Batcher-network construction [Batcher1968]. -/
+  binaryCost_le : c.program.cost binaryCost ≤ windowedInverterBinaryBound n (n + 1)
+  /-- Total gate count bounded by binary gates plus `NOT` gates plus at most two constants. -/
+  size_le : c.size ≤ c.program.cost binaryCost + Nat.clog 2 (n + 1) + 2
+  /-- `O(log² n)` circuit depth bound. -/
+  depth_le : c.depth ≤ windowedInverterDepthBound n (n + 1)
+  /-- Semantic inversion on every `n`-bit input. -/
+  computes : c.Computes interpretation (fun x i => !(x i))
 
 /-- **Full negation-limited inverter** (`windowedInverter n 0 (n + 1)`): inverts every `n`-bit
 string using exactly `Nat.clog 2 (n + 1)` `NOT` gates (achieving the optimal bound of
@@ -2540,18 +878,14 @@ Batcher-based construction of Tanaka–Nishino (STOC 1994); the journal version
 [BealsNishinoTanaka1998] further achieves `O(n log n)` size and `O(log n)` depth via AKS sorting
 networks. -/
 theorem markovFischer_inverter (n : ℕ) :
-    let k := Nat.clog 2 (n + 1)
-    let p := Nat.clog 2 n
-    let P := 2 ^ p
-    let c := windowedInverter n 0 (n + 1)
-    c.program.cost notCost = k ∧
-    c.program.cost binaryCost ≤ (5 * P * p ^ 2 + 3 * P * p) / 2 + 6 * P + n * (k + 3) ∧
-    c.size ≤ c.program.cost binaryCost + k + 2 ∧
-    c.depth ≤ p ^ 2 + 2 * p + k * (k + 7) / 2 + 1 ∧
-    c.Computes interpretation (fun x i => !(x i)) := by
+    MarkovFischerInverterSpec n (windowedInverter n 0 (n + 1)) := by
   have h := windowedInverter_spec (n := n) (t₁ := 0) (t₂ := n + 1) (by omega) le_rfl
-  refine ⟨by simpa using h.1, by simpa using h.2.1, by simpa using h.2.2.1,
-    by simpa using h.2.2.2.1, fun x => funext fun i =>
-      h.2.2.2.2 x (Nat.zero_le _) (Nat.lt_succ_of_le (weight_le_length x)) i⟩
+  exact
+    { notCost_eq := by simpa using h.notCost_eq
+      binaryCost_le := by simpa using h.binaryCost_le
+      size_le := by simpa using h.size_le
+      depth_le := by simpa using h.depth_le
+      computes := fun x => funext fun i =>
+        h.eval_inv x (Nat.zero_le _) (Nat.lt_succ_of_le (weight_le_length x)) i }
 
 end Cslib.Circuits.Boolean.MarkovFischer
