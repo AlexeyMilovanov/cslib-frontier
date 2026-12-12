@@ -6856,6 +6856,7 @@ public import CslibFrontier.Crypto.Protocols.FROST.Concrete
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.DiscreteClinching
 public import CslibFrontier.Computability.Complexity.Problems.UDistance
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.FiniteBound
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueRecovery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Complement
 public import CslibFrontier.Foundations.Data.Matrix.Binary
@@ -13239,6 +13240,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningFore
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifierDegree
 public import CslibFrontier.Computability.PolyTime.CSP.Vars
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.QueryTree
 public import CslibFrontier.GameTheory.Strategic.Stability
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
@@ -15684,6 +15686,7 @@ public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT.Approx
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.MatrixSpectral
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.PermOracleCircuit
 public import CslibFrontier.Foundations.BooleanAnalysis.CoveringProduct
 public import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible
@@ -15745,6 +15748,7 @@ public import CslibFrontier.Foundations.Data.List.FilterPos
 public import CslibFrontier.Computability.Circuit.Boolean.DuplicateFlags
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0WindowEncoding
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.Tradeoff
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.ConcatenationTensor
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Counting
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
