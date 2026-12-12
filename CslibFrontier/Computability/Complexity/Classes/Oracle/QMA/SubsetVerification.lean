@@ -100,27 +100,14 @@ def subsetPreimageVerifier : UniformUnitaryOracleVerifierFamily where
   computableInPolyTime_description := computableInPolyTime_preimageVerifierDesc
   wellFormed := preimageVerifierDesc_wellFormed
 
-private theorem countP_map_gate_eq_zero (p : UnitaryOracleGateCode → Bool)
-    (hp : ∀ c, p (.gate c) = false) (l : List GateCode) :
-    (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩).countP p = 0 := by
-  rw [List.countP_eq_zero]
-  intro g hg
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
-  exact Bool.eq_false_iff.mp (hp _)
-
 private theorem mem_preimageVerifierDesc_query {ℓ : ℕ} {q : UnitaryOracleQueryCode}
     (hq : UnitaryOracleGateCode.query q ∈ (subsetPreimageVerifier.description ℓ).instructions) :
     q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := by
   change UnitaryOracleGateCode.query q ∈ (preimageVerifierDesc ℓ).instructions at hq
-  have hnot_gate : ∀ l : List GateCode,
-      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) :=
-    fun l h => by
-      obtain ⟨_, _, heq⟩ := List.mem_map.mp h
-      cases heq
   unfold preimageVerifierDesc at hq
   split_ifs at hq with h0 hlt
   · cases hq
-  · exact absurd hq (hnot_gate _)
+  · exact absurd hq (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
   · dsimp only at hq
     unfold preimageVerifierInstructions at hq
     simp only [List.mem_append] at hq
@@ -129,18 +116,18 @@ private theorem mem_preimageVerifierDesc_query {ℓ : ℕ} {q : UnitaryOracleQue
       unfold copyInstructions at h
       simp only [List.mem_append] at h
       rcases h with (h | h) | h
-      · exact absurd h (hnot_gate _)
+      · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
       · have hqeq := List.mem_singleton.mp h
         cases hqeq
         simp [copyWitnessWires]
-      · exact absurd h (hnot_gate _)
+      · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
     rcases hq with ((((h | h) | h) | h) | h) | h
-    · exact absurd h (hnot_gate _)
+    · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
     · exact hcopy 0 h
     · exact hcopy 1 h
     · exact hcopy 2 h
     · exact hcopy 3 h
-    · exact absurd h (hnot_gate _)
+    · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
 
 /-- `subsetPreimageVerifier` is strictly forward-only (`inv = false` on every query). -/
 theorem subsetPreimageVerifier_isForwardOnly : subsetPreimageVerifier.IsForwardOnly :=
@@ -180,7 +167,8 @@ theorem subsetPreimageVerifier_queryCount (ℓ : ℕ) :
     (subsetPreimageVerifier.description ℓ).instructions.queryCount = if ℓ < 6 then 0 else 4 := by
   change (preimageVerifierDesc ℓ).instructions.queryCount = _
   unfold preimageVerifierDesc
-  have h0a := countP_map_gate_eq_zero UnitaryOracleGateCode.isQuery (fun _ => rfl)
+  have h0a := UnitaryOracleCircuit.countP_map_gateCode_eq_zero
+    UnitaryOracleGateCode.isQuery (fun _ => rfl)
   by_cases h0 : ℓ = 0
   · subst h0
     rfl

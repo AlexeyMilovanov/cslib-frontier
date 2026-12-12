@@ -11,12 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -651,6 +646,24 @@ theorem toCircuit_map_gateCode (m : ℕ) (U : UnitaryOracle) (codes : List GateC
     rw [List.map_map]; rfl]
   rw [toCircuit_map_gate, Circuit.ofPhaseCodes_map]
 
+/-- Any instruction predicate rejecting elementary `.gate` instructions counts `0` over a circuit
+mapped from elementary `GateCode`s. -/
+theorem countP_map_gateCode_eq_zero (p : UnitaryOracleGateCode → Bool)
+    (hp : ∀ c, p (.gate c) = false) (codes : List GateCode) :
+    (codes.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩).countP p = 0 := by
+  rw [List.countP_eq_zero]
+  intro g hg
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
+  exact Bool.eq_false_iff.mp (hp _)
+
+/-- No oracle query instruction appears in a circuit mapped from elementary `GateCode`s. -/
+theorem query_not_mem_map_gateCode (q : UnitaryOracleQueryCode) (codes : List GateCode) :
+    UnitaryOracleGateCode.query q ∉
+      codes.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩ := by
+  intro h
+  obtain ⟨_, _, heq⟩ := List.mem_map.mp h
+  cases heq
+
 theorem queryCountAt_le_length (n : ℕ) (codes : UnitaryOracleCircuit) :
     queryCountAt n codes ≤ codes.length :=
   List.countP_le_length
@@ -1115,8 +1128,7 @@ theorem mem_instructions_decohereWitness_query {V : UniformUnitaryOracleVerifier
     (hq : UnitaryOracleGateCode.query q ∈ (V.decohereWitness.description ℓ).instructions) :
     UnitaryOracleGateCode.query q ∈ (V.description ℓ).instructions := by
   rcases List.mem_append.mp hq with h | h
-  · obtain ⟨_, _, hc⟩ := List.mem_map.mp h
-    cases hc
+  · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
   · exact h
 
 /-- `V.decohereWitness` has the same maximum query arity as `V`. -/
