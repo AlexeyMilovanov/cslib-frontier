@@ -34,6 +34,8 @@ tree.
 
 * `Cslib.BiMonotoneComparison.exists_rectangle`, `Cslib.SeparableComparison.exists_rectangle`:
   the finite quantile alternative.
+* `Cslib.DecisionTree.exists_weighted_leaf_rectangle`: the common-leaf bound for real weights
+  of positive total on each side.
 * `Cslib.DecisionTree.exists_leaf_rectangle_biMonotone`,
   `Cslib.DecisionTree.exists_leaf_rectangle`: a rectangle reaches one leaf, with side losses
   bounded by the number of leaves.
@@ -195,17 +197,87 @@ namespace DecisionTree
 
 variable {X Y β : Type*}
 
-/-- Clearing denominators: if `(c / d) * n ≤ m` and `m ≤ k * c` for positive `c, d`, then
-`n ≤ k * d`. -/
-private theorem le_mul_of_div_mul_le {n m k c d : ℕ} (hc : 0 < c) (hd : 0 < d)
-    (h : (c : ℝ) / d * n ≤ m) (hk : m ≤ k * c) : n ≤ k * d := by
-  have hcR : (0 : ℝ) < c := Nat.cast_pos.mpr hc
-  have hdR : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have hcn : (c : ℝ) * n ≤ c * (k * d) := calc
-    (c : ℝ) * n ≤ m * d := (div_le_iff₀ hdR).mp (by rwa [div_mul_eq_mul_div] at h)
-    _ ≤ (k * c : ℕ) * d := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hk) hdR.le
-    _ = c * (k * d) := by push_cast; ring
-  exact_mod_cast le_of_mul_le_mul_left hcn hcR
+/-- Retain the target mass on each side for one of the two branches. For a fixed row, test
+whether enough columns answer false. Among the rows that pass, a maximum left score works
+for all of them. Among the others, a minimum left score works for the true branch. -/
+private theorem split_mass (q : BiMonotoneComparison X Y)
+    (A : Finset X) (B : Finset Y) (μ : X → ℝ) (ν : Y → ℝ)
+    {a b c d : ℝ} (ha : 0 < a) (hc : 0 < c)
+    (hA : a + c ≤ ∑ x ∈ A, μ x) (hB : b + d ≤ ∑ y ∈ B, ν y) :
+    ∃ (s : Bool) (U : Finset X) (V : Finset Y), U ⊆ A ∧ V ⊆ B ∧
+      (if s then c else a) ≤ ∑ x ∈ U, μ x ∧ (if s then d else b) ≤ ∑ y ∈ V, ν y ∧
+      ∀ x ∈ U, ∀ y ∈ V, q.eval x y = s := by
+  classical
+  let low (x : X) (y : Y) := q.eval x y = false
+  let good (x : X) := b ≤ ∑ y ∈ B with low x y, ν y
+  by_cases h : a ≤ ∑ x ∈ A with good x, μ x
+  · obtain ⟨x₀, hx₀, hmax⟩ := (A.filter good).exists_max_image q.left
+      (Finset.nonempty_of_sum_ne_zero (ha.trans_le h).ne')
+    refine ⟨false, _, B.filter (low x₀), Finset.filter_subset _ _, Finset.filter_subset _ _,
+      h, (Finset.mem_filter.mp hx₀).2, ?_⟩
+    intro x hx y hy
+    have h₀ : q.eval x₀ y = false := (Finset.mem_filter.mp hy).2
+    exact le_antisymm ((q.monotone_left _ (hmax x hx)).trans_eq h₀) (Bool.false_le _)
+  · have h' : c ≤ ∑ x ∈ A with ¬good x, μ x := by
+      rw [← A.sum_filter_add_sum_filter_not good μ] at hA
+      exact le_of_add_le_add_left ((add_le_add_left (not_le.mp h).le _).trans hA)
+    obtain ⟨x₀, hx₀, hmin⟩ := (A.filter fun x => ¬good x).exists_min_image q.left
+      (Finset.nonempty_of_sum_ne_zero (hc.trans_le h').ne')
+    refine ⟨true, _, B.filter (fun y => ¬low x₀ y), Finset.filter_subset _ _,
+      Finset.filter_subset _ _, h', ?_, ?_⟩
+    · have h₀ : ¬good x₀ := (Finset.mem_filter.mp hx₀).2
+      rw [← B.sum_filter_add_sum_filter_not (low x₀) ν] at hB
+      exact le_of_add_le_add_left ((add_le_add_left (not_le.mp h₀).le _).trans hB)
+    · intro x hx y hy
+      have h₀ : q.eval x₀ y = true := by
+        simpa only [low, Bool.not_eq_false] using (Finset.mem_filter.mp hy).2
+      exact le_antisymm (Bool.le_true _) (h₀.symm.trans_le (q.monotone_left _ (hmin x hx)))
+
+/-- Weighted common-leaf rectangle for a bi-monotone comparison tree. Each side retains at
+least a `1 / leafCount` fraction of its original mass. Only the two totals need be positive,
+so even signed weights are allowed. For probability weights this gives the product-distribution
+bound discussed after Corollary 2.3 of [ThresholdCircuitRepresentations2026]. -/
+theorem exists_weighted_leaf_rectangle (t : DecisionTree (BiMonotoneComparison X Y) β)
+    (A : Finset X) (B : Finset Y) (μ : X → ℝ) (ν : Y → ℝ)
+    (hA : 0 < ∑ x ∈ A, μ x) (hB : 0 < ∑ y ∈ B, ν y) :
+    ∃ (U : Finset X) (V : Finset Y) (p : List Bool), U ⊆ A ∧ V ⊆ B ∧
+      (∑ x ∈ A, μ x) / t.leafCount ≤ ∑ x ∈ U, μ x ∧
+      (∑ y ∈ B, ν y) / t.leafCount ≤ ∑ y ∈ V, ν y ∧
+      ∀ x ∈ U, ∀ y ∈ V, t.path (fun q => q.eval x y) = p := by
+  -- Keep a fixed target for each side. A subtree must retain one target per leaf.
+  have hL : (0 : ℝ) < t.leafCount := Nat.cast_pos.mpr t.leafCount_pos
+  suffices ∀ a b : ℝ, 0 < a → 0 < b →
+      t.leafCount * a ≤ ∑ x ∈ A, μ x → t.leafCount * b ≤ ∑ y ∈ B, ν y →
+      ∃ (U : Finset X) (V : Finset Y) (p : List Bool), U ⊆ A ∧ V ⊆ B ∧
+        a ≤ ∑ x ∈ U, μ x ∧ b ≤ ∑ y ∈ V, ν y ∧
+        ∀ x ∈ U, ∀ y ∈ V, t.path (fun q => q.eval x y) = p from
+    this _ _ (div_pos hA hL) (div_pos hB hL)
+      (mul_div_cancel₀ _ hL.ne').le (mul_div_cancel₀ _ hL.ne').le
+  clear hA hB hL
+  intro a b ha hb
+  induction t generalizing A B with
+  | leaf z =>
+    simp only [leafCount, Nat.cast_one, one_mul]
+    exact fun hA hB => ⟨A, B, [], Finset.Subset.refl _, Finset.Subset.refl _, hA, hB,
+      fun _ _ _ _ => rfl⟩
+  | node q l r ihl ihr =>
+    simp only [leafCount, Nat.cast_add, add_mul]
+    intro hA hB
+    obtain ⟨s, U, V, hU, hV, hu, hv, hq⟩ := split_mass q A B μ ν
+      (mul_pos (Nat.cast_pos.mpr l.leafCount_pos) ha)
+      (mul_pos (Nat.cast_pos.mpr r.leafCount_pos) ha) hA hB
+    obtain ⟨U', V', p, hU', hV', hu', hv', hp⟩ :=
+      (show ∃ (S : Finset X) (T : Finset Y) (p : List Bool), S ⊆ U ∧ T ⊆ V ∧
+          a ≤ ∑ x ∈ S, μ x ∧ b ≤ ∑ y ∈ T, ν y ∧
+          ∀ x ∈ S, ∀ y ∈ T, (if s then r else l).path (fun q => q.eval x y) = p from by
+        cases s
+        · exact ihl _ _ hu hv
+        · exact ihr _ _ hu hv)
+    refine ⟨U', V', s :: p, hU'.trans hU, hV'.trans hV, hu', hv', ?_⟩
+    intro x hx y hy
+    have h := hp x hx y hy
+    rw [path, hq x (hU' hx) y (hV' hy)]
+    cases s <;> exact congrArg (List.cons _) h
 
 /-- A nonempty product domain contains a rectangle reaching one leaf of a bi-monotone comparison
 tree, with at most the leaf count lost from each side. The natural-number inequalities are the
@@ -215,44 +287,14 @@ theorem exists_leaf_rectangle_biMonotone (t : DecisionTree (BiMonotoneComparison
     ∃ (A' : Finset X) (B' : Finset Y) (p : List Bool), A' ⊆ A ∧ B' ⊆ B ∧
       A'.Nonempty ∧ B'.Nonempty ∧ A.card ≤ A'.card * t.leafCount ∧ B.card ≤ B'.card * t.leafCount ∧
       ∀ x ∈ A', ∀ y ∈ B', t.path (fun q => q.eval x y) = p := by
-  classical
-  induction t generalizing A B with
-  | leaf b => exact ⟨A, B, [], fun _ h => h, fun _ h => h, hA, hB,
-      by simp [leafCount], by simp [leafCount], fun _ _ _ _ => rfl⟩
-  | node q left right ihl ihr =>
-    have hl : (0 : ℝ) < left.leafCount := Nat.cast_pos.mpr left.leafCount_pos
-    have hr : (0 : ℝ) < right.leafCount := Nat.cast_pos.mpr right.leafCount_pos
-    have ht : (0 : ℝ) < left.leafCount + right.leafCount := add_pos hl hr
-    let a : ℝ := left.leafCount / (left.leafCount + right.leafCount)
-    have ha : 0 < a := div_pos hl ht
-    have ha₁ : a < 1 := (div_lt_one ht).mpr (lt_add_of_pos_right _ hr)
-    obtain ⟨b, A₀, B₀, hA₀, hB₀, hA₀ne, hB₀ne, hAc, hBc, hquery⟩ :=
-      q.exists_rectangle A B hA hB ha.le ha₁.le
-    have htot : 0 < left.leafCount + right.leafCount := Nat.add_pos_left left.leafCount_pos _
-    cases b with
-    | false =>
-      obtain ⟨A', B', p, hA', hB', hA'ne, hB'ne, hAl, hBl, hp⟩ := ihl A₀ B₀ hA₀ne hB₀ne
-      exact ⟨A', B', false :: p, hA'.trans hA₀, hB'.trans hB₀, hA'ne, hB'ne,
-        le_mul_of_div_mul_le left.leafCount_pos htot
-          (by simpa only [Bool.false_eq_true, ↓reduceIte, a, leafCount, Nat.cast_add] using hAc)
-          hAl,
-        le_mul_of_div_mul_le left.leafCount_pos htot
-          (by simpa only [Bool.false_eq_true, ↓reduceIte, a, leafCount, Nat.cast_add] using hBc)
-          hBl,
-        fun x hx y hy => by
-          simp only [path, hquery x (hA' hx) y (hB' hy), Bool.cond_false, hp x hx y hy]⟩
-    | true =>
-      have heq : 1 - a = right.leafCount / (left.leafCount + right.leafCount : ℝ) :=
-        (eq_div_iff ht.ne').mpr <| by
-          dsimp only [a]; rw [sub_mul, one_mul, div_mul_cancel₀ _ ht.ne']; ring
-      obtain ⟨A', B', p, hA', hB', hA'ne, hB'ne, hAr, hBr, hp⟩ := ihr A₀ B₀ hA₀ne hB₀ne
-      exact ⟨A', B', true :: p, hA'.trans hA₀, hB'.trans hB₀, hA'ne, hB'ne,
-        le_mul_of_div_mul_le right.leafCount_pos htot
-          (by simpa only [↓reduceIte, heq, leafCount, Nat.cast_add] using hAc) hAr,
-        le_mul_of_div_mul_le right.leafCount_pos htot
-          (by simpa only [↓reduceIte, heq, leafCount, Nat.cast_add] using hBc) hBr,
-        fun x hx y hy => by
-          simp only [path, hquery x (hA' hx) y (hB' hy), Bool.cond_true, hp x hx y hy]⟩
+  obtain ⟨U, V, p, hU, hV, hu, hv, hp⟩ := t.exists_weighted_leaf_rectangle A B
+    (fun _ => 1) (fun _ => 1) (by simpa using hA.card_pos) (by simpa using hB.card_pos)
+  have hL : (0 : ℝ) < t.leafCount := Nat.cast_pos.mpr t.leafCount_pos
+  simp only [Finset.sum_const, nsmul_eq_mul, mul_one, div_le_iff₀ hL] at hu hv
+  have h₁ : A.card ≤ U.card * t.leafCount := by exact_mod_cast hu
+  have h₂ : B.card ≤ V.card * t.leafCount := by exact_mod_cast hv
+  exact ⟨U, V, p, hU, hV, Finset.card_pos.mp (Nat.pos_of_mul_pos_right (hA.card_pos.trans_le h₁)),
+    Finset.card_pos.mp (Nat.pos_of_mul_pos_right (hB.card_pos.trans_le h₂)), h₁, h₂, hp⟩
 
 /-- A bound on monochromatic rectangle area forces a squared lower bound on the leaf count of a
 bi-monotone comparison tree. This is the division-free form of `L ≥ √(|A| |B| / R)`. -/
