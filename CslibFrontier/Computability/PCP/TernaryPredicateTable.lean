@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -41,41 +40,31 @@ namespace Cslib.PCP
 
 open BinaryField Turing.MultiTapeTM ComputableInPolyTime
 
-private def tupleOfProduct : (ℕ × ℕ × ℕ) ≃ (Fin 3 → ℕ) :=
-  (Equiv.prodCongr (Equiv.refl ℕ) (finTwoArrowEquiv ℕ).symm).trans
-    (Fin.consEquiv fun _ : Fin 3 => ℕ)
-
 /-- List the rejecting triples of indices below `count`, in lexicographic order. -/
-def rejectingTernaryTuples (count : ℕ) (accepts : (Fin 3 → ℕ) → Bool) : List (Fin 3 → ℕ) :=
+@[expose] def rejectingTernaryTuples (count : ℕ) (accepts : (Fin 3 → ℕ) → Bool) :
+    List (Fin 3 → ℕ) :=
   let r := List.range count
-  ((r.product (r.product r)).map tupleOfProduct).filter fun t => !(accepts t)
+  ((r.product (r.product r)).map fun (a, b, c) => ![a, b, c]).filter fun t => !(accepts t)
 
 /-- A triple occurs in the table exactly when all its indices are valid and its predicate
 returns false. -/
 theorem mem_rejectingTernaryTuples (count : ℕ) (accepts : (Fin 3 → ℕ) → Bool) (t : Fin 3 → ℕ) :
     t ∈ rejectingTernaryTuples count accepts ↔ (∀ i, t i < count) ∧ accepts t = false := by
-  simp only [rejectingTernaryTuples, List.mem_filter, Bool.not_eq_true_eq_eq_false]
-  refine and_congr_left fun _ => ?_
-  have hmem := List.mem_map_of_injective tupleOfProduct.injective
-    (a := tupleOfProduct.symm t)
-    (l := (List.range count).product ((List.range count).product (List.range count)))
-  rw [Equiv.apply_symm_apply] at hmem
-  rw [hmem]
-  change (t 0, t 1, t 2) ∈ (List.range count).product ((List.range count).product
-    (List.range count)) ↔ _
-  simp only [List.pair_mem_product, List.mem_range]
-  rw [Fin.forall_fin_succ, Fin.forall_fin_two]
-  rfl
+  simp only [rejectingTernaryTuples, List.mem_filter, List.mem_map, Bool.not_eq_true_eq_eq_false]
+  refine and_congr_left fun _ => ⟨?_, fun h => ⟨(t 0, t 1, t 2), ?_, ?_⟩⟩
+  · rintro ⟨⟨a, b, c⟩, hmem, rfl⟩ i
+    simp only [List.pair_mem_product, List.mem_range] at hmem
+    fin_cases i <;> tauto
+  · simp only [List.pair_mem_product, List.mem_range]
+    exact ⟨h 0, h 1, h 2⟩
+  · ext i
+    fin_cases i <;> rfl
 
 /-- The table includes each rejecting triple once. -/
 theorem nodup_rejectingTernaryTuples (count : ℕ) (accepts : (Fin 3 → ℕ) → Bool) :
     (rejectingTernaryTuples count accepts).Nodup :=
-  ((List.nodup_range.product (List.nodup_range.product List.nodup_range)).map
-    tupleOfProduct.injective).filter _
-
-private theorem polyTime_tupleOfProduct : ComputableInPolyTime tupleOfProduct
-    (encProd encUnary (encProd encUnary encUnary)) (encPi encUnary) :=
-  pi fun i => by fin_cases i <;> polytime [tupleOfProduct]
+  ((List.nodup_range.product (List.nodup_range.product List.nodup_range)).map fun _ _ h =>
+    Prod.ext (congrFun h 0) (Prod.ext (congrFun h 1) (congrFun h 2))).filter _
 
 /-- Tabulation runs in polynomial time given the unary alphabet size and a polynomial-time
 predicate on triples of unary indices. -/
@@ -87,8 +76,13 @@ theorem computableInPolyTime_rejectingTernaryTuples {I : Type} {enc : I ↪ List
       (encProd enc (encPi encUnary)) encBool) :
     ComputableInPolyTime (fun a => rejectingTernaryTuples (count a) (accepts a)) enc
       (encList (encPi encUnary)) := by
-  have _ := polyTime_tupleOfProduct
-  polytime [rejectingTernaryTuples, List.product]
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => (![p.1, p.2.1, p.2.2] : Fin 3 → ℕ))
+      (encProd encUnary (encProd encUnary encUnary)) (encPi encUnary) :=
+    pi fun i => by fin_cases i <;> polytime
+  unfold rejectingTernaryTuples
+  rw [show (fun (a, b, c) => (![a, b, c] : Fin 3 → ℕ)) =
+      (fun p : ℕ × ℕ × ℕ => ![p.1, p.2.1, p.2.2]) from funext fun ⟨a, b, c⟩ => rfl]
+  polytime [List.product]
 
 /-- Compiling a tabulated predicate yields zero on accepted tuples and one on rejected tuples
 of decoded alphabet symbols. -/

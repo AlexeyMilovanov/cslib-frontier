@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import Mathlib.Data.Finset.Preimage
 
 /-!
 # Randomized additive Reed–Solomon oracle verification
@@ -48,23 +47,19 @@ field-value queries. -/
 theorem isQueryBounded_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     (reedSolomonRandomOracleCheck bases L).IsQueryBounded 64 := by
-  unfold reedSolomonRandomOracleCheck
-  change IsCostBounded _ _ (0 + 64)
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun path => ?_
-  exact path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
+  change IsCostBounded _ (reedSolomonRandomOracleCheck bases L) (0 + 64)
+  exact (ProbOracleComp.IsQueryBounded.sample _).bind fun path =>
+    path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
 
 /-- Charge private sampling requests by index and give external queries zero cost. -/
 theorem isCostBounded_reedSolomonRandomOracleCheck_coins (cost : ℕ → ℕ)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     IsCostBounded (Sum.elim cost (fun _ => 0)) (reedSolomonRandomOracleCheck bases L)
       (reedSolomonTapeBudget (finrank (ZMod 2) L) * cost 1) := by
-  unfold reedSolomonRandomOracleCheck
-  rw [ProbOracleComp.sample_eq_liftLeft]
+  rw [reedSolomonRandomOracleCheck, ProbOracleComp.sample_eq_liftLeft]
   change IsCostBounded _ _ (_ + 0)
-  refine IsCostBounded.bind ?_ ?_
-  · exact (AdditiveReedSolomonPath.isCostBounded_sampler cost bases L).liftLeft fun _ => le_rfl
-  · intro path
-    exact IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) path.queryPlan.oracleCheck
+  exact ((AdditiveReedSolomonPath.isCostBounded_sampler cost bases L).liftLeft
+    fun _ => le_rfl).bind fun path => .liftRight_of_cost_inr_eq_zero (fun _ => rfl) _
 
 /-- The verifier's private sampling requests are binary. External field-value queries
 are unrestricted by this predicate. -/
@@ -72,14 +67,13 @@ theorem queriesSatisfy_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     QueriesSatisfy (Sum.elim (· = 1) (fun _ => True)) (reedSolomonRandomOracleCheck bases L) := by
   classical
-  let cost (q : ℕ) := if q = 1 then 0 else 1
-  have hzero : cost 1 = 0 := by simp [cost]
-  have h := isCostBounded_reedSolomonRandomOracleCheck_coins cost bases L
-  rw [hzero, Nat.mul_zero] at h
-  refine h.of_le fun q => ?_
-  cases q with
-  | inl q => by_cases hq : q = 1 <;> simp [cost, hq]
-  | inr q => simp
+  have h := isCostBounded_reedSolomonRandomOracleCheck_coins (fun q => if q = 1 then 0 else 1)
+    bases L
+  rw [ite_eq_left rfl, Nat.mul_zero] at h
+  exact h.of_le fun q => by
+    cases q with
+    | inl q => by_cases hq : q = 1 <;> simp [hq]
+    | inr _ => simp
 
 /-- The total number of fair-bit draws and external field-value queries is bounded
 on every execution. -/
@@ -87,11 +81,9 @@ theorem isQueryBounded_reedSolomonRandomOracleCheck_total (bases : ReedSolomonBa
     (L : Submodule (ZMod 2) F) :
     OracleComp.IsQueryBounded (reedSolomonRandomOracleCheck bases L)
       (reedSolomonTapeBudget (finrank (ZMod 2) L) + 64) := by
-  unfold reedSolomonRandomOracleCheck
-  rw [ProbOracleComp.sample_eq_liftLeft]
-  refine ((AdditiveReedSolomonPath.isQueryBounded_sampler bases L).liftLeft
-    (fun _ => le_rfl)).bind fun path => ?_
-  exact path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
+  simpa only [Nat.mul_one] using
+    ((isCostBounded_reedSolomonRandomOracleCheck_coins (fun _ => 1) bases L).add
+      (isQueryBounded_reedSolomonRandomOracleCheck bases L)).of_le fun q => by cases q <;> simp
 
 /-- The proof-size step of [BenSassonSudan2008], Proposition 6.9. At input dimension
 `k`, the verifier accesses at most `64 * 2 ^ (k + 4 * clog₂ (k - 5))` proof

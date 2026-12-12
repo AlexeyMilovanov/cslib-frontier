@@ -218,7 +218,7 @@ theorem computableInPolyTime_wrappedDeBruijnAffineInput {I : Type} {enc : I ↪ 
 /-- Prepare the wrapped coloring verifier input from an explicit alphabet, a unary-bound
 clock order, and a Boolean local predicate. The field is sized using the alphabet cardinality
 as the individual degree bound, and the supplied subcheck tape widths are carried through. -/
-def wrappedDeBruijnCompiledAffineInput (clockTail : List Bool) (k order : ℕ)
+@[expose] def wrappedDeBruijnCompiledAffineInput (clockTail : List Bool) (k order : ℕ)
     (alphabet : List (List Bool)) (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool)
     (labelingWidth quotientWidth : ℕ) : BinaryAffineVerifierInput :=
   let input :=
@@ -342,6 +342,19 @@ private theorem taggedVertex_mem_enumList (clockTail : List Bool) {k : ℕ} (i :
   rw [BitString.mem_enumList]
   simp [length_wrappedDeBruijnVertexWord, Nat.add_assoc]
 
+local macro "compiledAffineArgs" input:term:arg q:term:arg f:term:arg word:term:arg : term =>
+  `(fun j =>
+    let point := AdjoinRoot.mk $q (polyOfBits $word)
+    let labels := (BinaryAffineVerifierInput.slots $input).map fun slot =>
+      $f (AdjoinRoot.mk $q (polyOfBits
+        (AffineLabelSlot.address slot (BinaryAffineVerifierInput.modulusTail $input) $word)))
+    (labels ++ [point]).getD j 0)
+
+local macro "compiledAffineEval"
+    input:term:arg q:term:arg B:term:arg f:term:arg word:term:arg : term =>
+  `(MvPolynomial.eval (compiledAffineArgs $input $q $f $word)
+    (polynomialOfTerms $B (BinaryAffineVerifierInput.terms $input)))
+
 /-- With a labeling interpreted as a field function, the compiler's equation at a packed
 original vertex is its local rejection bit, provided the three colors are in the decoded
 alphabet. The equation at the translated vertex vanishes exactly for an alphabet symbol.
@@ -365,12 +378,7 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_vertex {clockTail : List Bool}
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     let neighbors := ![vertex, wrappedDeBruijnSuccessor 0 vertex, wrappedDeBruijnSuccessor 1 vertex]
     ∀ f : AdjoinRoot q → AdjoinRoot q,
-      let args (tag : Bool) (j : ℕ) :=
-        let word := packed ++ [tag]
-        let point := AdjoinRoot.mk q (polyOfBits word)
-        let labels := input.slots.map fun slot =>
-          f (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
-        (labels ++ [point]).getD j 0
+      let args (tag : Bool) := compiledAffineArgs input q f (packed ++ [tag])
       let evaluate (tag : Bool) := MvPolynomial.eval (args tag) (polynomialOfTerms B input.terms)
       ((evaluate true = 0 ↔ f (embed vertex) ∈ alphabet.map (fieldOfBits B))) ∧
       ((Function.Injective fun j : Fin alphabet.length => fieldOfBits B (alphabet.getD j [])) →
@@ -475,12 +483,7 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     Function.Injective symbol →
       ∀ f : AdjoinRoot q → AdjoinRoot q,
-        let evaluate (word : List Bool) :=
-          let point := AdjoinRoot.mk q (polyOfBits word)
-          let labels := input.slots.map fun slot =>
-            f (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
-          MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
-            (polynomialOfTerms B input.terms)
+        let evaluate (word : List Bool) := compiledAffineEval input q B f word
         (∀ word ∈ input.roots, evaluate word = 0) ↔
           ∃ color : V → Fin alphabet.length,
             ∀ v, f (embed v) = symbol (color v) ∧ I.Valid color v := by
@@ -580,12 +583,7 @@ theorem exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff {clockTail : Li
         accepts v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
           (fun j => (colors j).val) = true⟩
     let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
-      ∀ word ∈ input.roots,
-        let point := AdjoinRoot.mk q (polyOfBits word)
-        let labels := input.slots.map fun slot =>
-          f (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
-        MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
-          (polynomialOfTerms B input.terms) = 0
+      ∀ word ∈ input.roots, compiledAffineEval input q B f word = 0
     Function.Injective symbol →
       ((∃ witness : (AdjoinRoot q)[X], witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
         I.Satisfiable) := by
@@ -690,12 +688,7 @@ theorem exists_wrappedDeBruijnCNFCompiledAffineInput_polynomial_iff {clockTail :
     let B := modulusBasis input.modulusTail
     let V := WrappedDeBruijnVertex k (orderOf g)
     let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
-      ∀ word ∈ input.roots,
-        let point := AdjoinRoot.mk q (polyOfBits word)
-        let labels := input.slots.map fun slot =>
-          f (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
-        MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
-          (polynomialOfTerms B input.terms) = 0
+      ∀ word ∈ input.roots, compiledAffineEval input q B f word = 0
     (∃ witness : (AdjoinRoot q)[X], witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
       (wrappedDeBruijnCNFOfClauses cls).Satisfiable := by
   intro alphabet accepts input q hq B V vanishes

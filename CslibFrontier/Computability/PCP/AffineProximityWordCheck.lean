@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineProximityCheck
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
-public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 
 /-!
 # Word requests for the affine proximity verifier

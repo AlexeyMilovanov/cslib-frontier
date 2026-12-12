@@ -14,9 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantita
 import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Last
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.List.GetD
 
 /-!
@@ -105,12 +103,9 @@ theorem degreeOf_wrappedDeBruijnConstraintTerms_le (clockTail modulusTail : List
         j ≤ if j < 18 then alphabet.length else 0 := by
     simp only [constraintSlices, List.getD_map_of_lt _ _ [] [] i.isLt]
     by_cases htag : (roots.getD i []).getLastD false = true
-    · rw [ite_eq_left htag, polynomialOfTerms_alphabetMembershipTerms]
-      refine (MvPolynomial.degreeOf_toMvPolynomial_le _ 1 j).trans ?_
-      by_cases hj : j = 1
-      · subst j
-        simp [Lagrange.natDegree_nodal]
-      · simp [hj]
+    · rw [ite_eq_left htag]
+      exact (degreeOf_alphabetMembershipTerms_le modulusTail alphabet 1 j).trans
+        (by split_ifs <;> omega)
     · rw [ite_eq_right htag]
       exact (degreeOf_wrappedDeBruijnVertexTerms_le clockTail modulusTail order alphabet _ _
         j).trans (by split_ifs <;> omega)

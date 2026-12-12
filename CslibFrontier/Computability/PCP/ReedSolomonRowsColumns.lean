@@ -17,8 +17,6 @@ import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Reed–Solomon rows and columns extending a word
@@ -60,12 +58,11 @@ private theorem degree_eval_C_lt_of_coeff_degree_lt (Q : F[X][Y]) (y : F) {d : �
   have := hcoeff i
   compute_degree!
 
-open Classical in
 /-- Transfer a bivariate fit on the common columns `A` to the enlarged row `B`, using a
 low-degree fit `p` on `B`. Two distinct row polynomials disagree on at least three quarters of
 `A`, and `B` has at most twice as many points. This is a row estimate for the extension step
 in [BenSassonSudan2008], §6.4, Step 2. -/
-theorem hammingDist_evalEval_row_le_of_row_fit (A B : Finset F) {d : ℕ}
+theorem hammingDist_evalEval_row_le_of_row_fit [DecidableEq F] (A B : Finset F) {d : ℕ}
     (hcore : 4 * d ≤ A.card) (hrow : B.card ≤ 2 * A.card)
     (f : F → F) (p : F[X]) (Q : F[X][Y]) (y : F)
     (hp : p.degree < d) (hQ : ∀ i, (Q.coeff i).degree < d) :

@@ -19,9 +19,6 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.List.Lookup
-import Mathlib.Data.Finset.Sort
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.Data.Nat.Log
 import Mathlib.Data.Set.Finite.List
 
 /-!

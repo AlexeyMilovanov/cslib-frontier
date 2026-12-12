@@ -49,7 +49,8 @@ open Probability Turing.MultiTapeTM
 
 /-- Enumerate terminal evaluation-point words by taking every binary combination of the
 first six vectors. The dimension-six cap is the stopping rule for a Reed–Solomon leaf. -/
-def reedSolomonLeafPointWords (width : ℕ) (vectors : List (List Bool)) : List (List Bool) :=
+@[expose] def reedSolomonLeafPointWords (width : ℕ)
+    (vectors : List (List Bool)) : List (List Bool) :=
   (BitString.enumList (min vectors.length 6)).map fun mask =>
     BitString.listXorSelected width mask (vectors.take 6)
 

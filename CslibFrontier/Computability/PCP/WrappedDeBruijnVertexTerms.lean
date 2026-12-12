@@ -44,7 +44,7 @@ open BinaryField Polynomial Turing.MultiTapeTM ComputableInPolyTime
 /-- Compile a predicate on alphabet indices at a packed original vertex. The callback receives
 the recovered layer, the raw payload, and the vertex and successor colors in that order.
 A missing layer produces the empty term list. -/
-def wrappedDeBruijnVertexTerms (clockTail modulusTail : List Bool) (order : ℕ)
+@[expose] def wrappedDeBruijnVertexTerms (clockTail modulusTail : List Bool) (order : ℕ)
     (alphabet : List (List Bool)) (packed : List Bool)
     (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool) : List PolynomialTerm :=
   (wrappedDeBruijnLayerIndex? clockTail order packed).elim [] fun layer =>

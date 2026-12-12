@@ -36,6 +36,8 @@ assembly with the address selectors remain open under #8457.
   indexed nodal polynomial and retains each symbol's multiplicity.
 * `Cslib.PCP.eval_polynomialOfTerms_alphabetMembershipTerms`: the compiled polynomial
   vanishes exactly on symbols in the decoded alphabet.
+* `Cslib.PCP.degreeOf_alphabetMembershipTerms_le`: the compiled polynomial has degree at
+  most the alphabet length in the chosen slot and zero in every other slot.
 * `Cslib.PCP.polynomialOfTerms_alphabetMembershipTerms_of_nodup`: for distinct decoded symbols,
   the compiler gives the monic nodal polynomial of their finite set in the chosen slot.
 * `Cslib.PCP.degreeOf_alphabetMembershipTerms_of_nodup`: the same distinctness condition gives
@@ -79,11 +81,27 @@ theorem eval_polynomialOfTerms_alphabetMembershipTerms (tail : List Bool)
     ← ofCoeffList_nodalWords tail alphabet]
   exact eval_nodalWords_eq_zero_iff tail alphabet (x index)
 
-open Classical in
+/-- The compiled polynomial has degree at most the alphabet length in the chosen slot and
+degree zero in every other slot. -/
+theorem degreeOf_alphabetMembershipTerms_le (tail : List Bool)
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))
+    (index j : ℕ) :
+    (polynomialOfTerms (modulusBasis tail)
+      (alphabetMembershipTerms tail alphabet index)).degreeOf j ≤
+      if j = index then alphabet.length else 0 := by
+  rw [polynomialOfTerms_alphabetMembershipTerms]
+  refine (MvPolynomial.degreeOf_toMvPolynomial_le _ index j).trans ?_
+  split_ifs with hj
+  · subst j
+    simp [Lagrange.natDegree_nodal]
+  · simp
+
 /-- With distinct decoded symbols, the compiled polynomial is the monic nodal polynomial of
 their finite set placed in the chosen variable. -/
 theorem polynomialOfTerms_alphabetMembershipTerms_of_nodup (tail : List Bool)
-    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool)) (index : ℕ) :
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))]
+    [DecidableEq (AdjoinRoot (polyOfBits (tail ++ [true])))]
+    (alphabet : List (List Bool)) (index : ℕ) :
     let decoded := alphabet.map (fieldOfBits (modulusBasis tail))
     decoded.Nodup →
       polynomialOfTerms (modulusBasis tail) (alphabetMembershipTerms tail alphabet index) =
@@ -98,12 +116,12 @@ theorem polynomialOfTerms_alphabetMembershipTerms_of_nodup (tail : List Bool)
   have hi : i.val < alphabet.length := i.isLt.trans_eq hlen
   simp only [List.getD_eq_getElem _ _ hi, decoded, List.getElem_map, id_eq]
 
-open Classical in
 /-- The number of distinct alphabet symbols bounds the degree when every decoded symbol occurs
 once. All variables other than the chosen slot have degree zero. -/
 theorem degreeOf_alphabetMembershipTerms_of_nodup (tail : List Bool)
-    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))
-    (index j : ℕ) :
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))]
+    [DecidableEq (AdjoinRoot (polyOfBits (tail ++ [true])))]
+    (alphabet : List (List Bool)) (index j : ℕ) :
     let decoded := alphabet.map (fieldOfBits (modulusBasis tail))
     decoded.Nodup →
       (polynomialOfTerms (modulusBasis tail) (alphabetMembershipTerms tail alphabet index)).degreeOf
