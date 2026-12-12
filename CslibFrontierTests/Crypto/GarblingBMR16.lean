@@ -126,30 +126,51 @@ example (b : Bool) : ccrAdvantage toyH (pure b : CCRAdversary (Fin 2) μ ℓ) = 
 
 /-- An adversary asking a query with multiplier `a = 0`. -/
 def zeroQuery : CCRAdversary (Fin 2) μ ℓ := do
-  let _ ← ProbOracleComp.query (spec := ccrSpec (Fin 2) μ ℓ) (0, ⟨0, 0, 0, 0, 0⟩)
+  let _ ← ProbOracleComp.query (spec := ccrSpec (Fin 2) μ ℓ)
+    (0, { source := 0, target := 0, label := 0, a := 0, b := 0 })
   pure true
 
 -- It is not legal.
 example : ¬ zeroQuery.IsLegal := fun h =>
-  (h [.inr (0, ⟨0, 0, 0, 0, 0⟩)] true ⟨0, [], rfl, rfl, rfl⟩).1 (0, ⟨0, 0, 0, 0, 0⟩) (by simp) rfl
+  (h [.inr (0, { source := 0, target := 0, label := 0, a := 0, b := 0 })] true
+    ⟨0, [], rfl, rfl, rfl⟩).1
+    (0, { source := 0, target := 0, label := 0, a := 0, b := 0 }) (by simp) rfl
 
 /-- An adversary that asks two queries differing only in `b` when two private coins differ. -/
 def twoCoins : CCRAdversary (Fin 2) μ ℓ := do
   let r₁ ← ProbOracleComp.sample (ProbComp.unifFin 1)
   let r₂ ← ProbOracleComp.sample (ProbComp.unifFin 1)
   if r₁ = r₂ then pure true else do
-    let _ ← ProbOracleComp.query (spec := ccrSpec (Fin 2) μ ℓ) (0, ⟨0, 0, 0, 1, 0⟩)
-    let _ ← ProbOracleComp.query (spec := ccrSpec (Fin 2) μ ℓ) (0, ⟨0, 0, 0, 1, 1⟩)
+    let _ ← ProbOracleComp.query (spec := ccrSpec (Fin 2) μ ℓ)
+      (0, { source := 0, target := 0, label := 0, a := 1, b := 0 })
+    let _ ← ProbOracleComp.query (spec := ccrSpec (Fin 2) μ ℓ)
+      (0, { source := 0, target := 0, label := 0, a := 1, b := 1 })
     pure true
 
 -- It is not legal: along the run whose coins differ, two calls with the same coin request get
 -- different replies.
 example : ¬ twoCoins.IsLegal := by
   intro h
-  have hrun : IsRun twoCoins [.inl 1, .inl 1, .inr (0, ⟨0, 0, 0, 1, 0⟩), .inr (0, ⟨0, 0, 0, 1, 1⟩)]
-      true := ⟨0, _, rfl, 1, _, rfl, 0, _, rfl, 0, _, rfl, rfl, rfl⟩
-  have heq := (h _ _ hrun).2 (0, ⟨0, 0, 0, 1, 0⟩) (by simp) (0, ⟨0, 0, 0, 1, 1⟩) (by simp) rfl
+  let q₀ : Fin 2 × CCRInput μ ℓ := (0, { source := 0, target := 0, label := 0, a := 1, b := 0 })
+  let q₁ : Fin 2 × CCRInput μ ℓ := (0, { source := 0, target := 0, label := 0, a := 1, b := 1 })
+  have hrun : IsRun twoCoins [.inl 1, .inl 1, .inr q₀, .inr q₁] true :=
+    ⟨0, _, rfl, 1, _, rfl, 0, _, rfl, 0, _, rfl, rfl, rfl⟩
+  have heq := (h _ _ hrun).2 q₀ (by simp) q₁ (by simp) rfl
   revert heq
+  decide
+
+-- Computable `DecidableEq` on `CCRInput μ ℓ` across strict `module` opacity (modular equality and
+-- distinguishing changes to each of the five fields), plus computable `Fintype.card` on
+-- `μ = ![2, 3]` with `![1, 0]` (`(2^2 * 2 + 3^1 * 3) * (2 + 3) = 85`).
+example :
+    let q : CCRInput μ ℓ := { source := 0, target := 1, label := (fun _ => 1, 0), a := 1, b := 2 }
+    q = { source := 0, target := 1, label := (fun _ => 3, 2), a := 3, b := 5 } ∧
+      q ≠ { source := 1, target := 1, label := (fun _ => 1, 0), a := 1, b := 2 } ∧
+      q ≠ { source := 0, target := 0, label := (fun _ => 1, 0), a := 1, b := 0 } ∧
+      q ≠ { q with label := (fun _ => 0, 0) } ∧
+      q ≠ { q with a := 0 } ∧
+      q ≠ { q with b := 1 } ∧
+      Fintype.card (CCRInput μ ![1, 0]) = 85 := by
   decide
 
 /-! ### A legal adversary with advantage `1 / 2` against the zero hash
@@ -161,7 +182,8 @@ The real oracle answers `(g, X, a, b)` with `H(g, X + a Δ_i) + b Δ_j`. For the
 def zeroH : MixedModulusHash (Fin 2) μ ℓ := fun _ _ _ _ => 0
 
 /-- The query `(g, X, a, b) = (0, 0, 1, 0)` from sort `0` to sort `0`. -/
-private abbrev colourQuery : Fin 2 × CCRInput μ ℓ := (0, ⟨0, 0, 0, 1, 0⟩)
+private abbrev colourQuery : Fin 2 × CCRInput μ ℓ :=
+  (0, { source := 0, target := 0, label := 0, a := 1, b := 0 })
 
 /-- Ask `colourQuery` once and accept when the colour of the reply is `0`. -/
 def colourTest : CCRAdversary (Fin 2) μ ℓ := do
@@ -171,12 +193,15 @@ def colourTest : CCRAdversary (Fin 2) μ ℓ := do
 /-- One query with `a = 1` is legal. -/
 private theorem colourTest_isLegal : colourTest.IsLegal := by
   rintro requests b ⟨r, rest, rfl, rfl, -⟩
-  exact ⟨by decide, by simp⟩
+  refine ⟨?_, by simp⟩
+  simp only [List.filterMap_cons, Sum.getRight?_inr, List.filterMap_nil, List.mem_singleton,
+    forall_eq]
+  decide
 
 /-- Against the zero hash the real reply is `0`, so `colourTest` always accepts. -/
 private theorem ccrRealGame_zeroH_colourTest :
     ccrRealGame zeroH colourTest = PMF.pure true := by
-  simp only [ccrRealGame, ccrOracle, zeroH, CCRInput.b, zero_add, colourTest, Fin.isValue,
+  simp only [ccrRealGame, ccrOracle, zeroH, zero_add, colourTest, Fin.isValue,
     bind_pure_comp, OracleComp.interpret_map, ProbOracleComp.interpret_query, zero_smul, map_pure,
     Prod.snd_zero, decide_true, ProbComp.eval_map, ProbComp.eval_uniform]
   exact PMF.map_const _ _
@@ -335,7 +360,9 @@ private theorem exists_isRun_queryRows {T : Type} (H : MixedModulusHash T μ ℓ
     {i j : Fin 2} (W : Label μ ℓ i) (v : ZMod (μ i)) (φ : Projection μ i j)
     (xs : List (ZMod (μ i))) :
     ∃ requests u, IsRun (queryRows H t W v φ xs) requests u ∧
-      ∀ x ∈ xs, x ≠ v → Sum.inr (t, ⟨i, j, W, x - v, φ x - φ v⟩) ∈ requests := by
+      ∀ x ∈ xs, x ≠ v →
+        Sum.inr (t, { source := i, target := j, label := W, a := x - v, b := φ x - φ v }) ∈
+          requests := by
   induction xs with
   | nil => exact ⟨[], 0, ⟨rfl, rfl⟩, fun _ hx => absurd hx (by simp)⟩
   | cons x xs ih =>
@@ -348,7 +375,8 @@ private theorem exists_isRun_queryRows {T : Type} (H : MixedModulusHash T μ ℓ
       · rcases List.mem_cons.mp hy with rfl | hy
         · exact absurd rfl hyne
         · exact hmem y hy hyne
-    · let q : T × CCRInput μ ℓ := (t, ⟨i, j, W, x - v, φ x - φ v⟩)
+    · let q : T × CCRInput μ ℓ :=
+        (t, { source := i, target := j, label := W, a := x - v, b := φ x - φ v })
       refine ⟨Sum.inr q :: r_tail, Function.update u x 0, ?_, fun y hy hyne => ?_⟩
       · simp only [queryRows, hxv, ↓reduceIte]
         refine ⟨(0 : Label μ ℓ j), r_tail, rfl, ?_⟩
@@ -364,8 +392,12 @@ theorem proj3To2C_reduction_isRun_same_tweak :
     ∃ (requests : List (ℕ ⊕ (Fin 2 × CCRInput μ ℓ))) (b : Bool) (W : Label μ ℓ 1),
       IsRun (reduction toyH tw proj3To2C (Env.cons (0 : ZMod (μ 1)) PUnit.unit) fun _ => pure false)
         requests b ∧
-      (tw 0, ⟨1, 0, W, (1 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈ requests.filterMap Sum.getRight? ∧
-      (tw 0, ⟨1, 0, W, (2 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈ requests.filterMap Sum.getRight? := by
+      (tw 0,
+        { source := 1, target := 0, label := W, a := (1 : ZMod (μ 1)), b := (1 : ZMod (μ 0)) }) ∈
+        requests.filterMap Sum.getRight? ∧
+      (tw 0,
+        { source := 1, target := 0, label := W, a := (2 : ZMod (μ 1)), b := (1 : ZMod (μ 0)) }) ∈
+        requests.filterMap Sum.getRight? := by
   let x₀ : Env (Residue μ) [1] := Env.cons (0 : ZMod (μ 1)) PUnit.unit
   let φ : Projection μ 1 0 := fun x : ZMod 3 => if x = 0 then (0 : ZMod 2) else 1
   obtain ⟨r₁, A, h₁⟩ := exists_isRun_sample (T := Fin 2) (ProbComp.uniform (Env (Label μ ℓ) [1]))
@@ -380,22 +412,22 @@ theorem proj3To2C_reduction_isRun_same_tweak :
     simpa only [List.append_nil] using
       isRun_bind (k := fun _ => ProbOracleComp.sample (pure false : ProbComp Bool))
         hN (isRun_pure false)
-  have hq1 : (1 - x₀.get .here, φ 1 - φ (x₀.get .here)) = ((1 : ZMod (μ 1)), (1 : ZMod (μ 0))) :=
-    by decide
-  have hq2 : (2 - x₀.get .here, φ 2 - φ (x₀.get .here)) = ((2 : ZMod (μ 1)), (1 : ZMod (μ 0))) :=
-    by decide
-  have h1 : (tw 0, ⟨1, 0, A.get .here, (1 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈
+  have h1 : (tw 0,
+      { source := 1, target := 0, label := A.get .here,
+        a := (1 : ZMod (μ 1)), b := (1 : ZMod (μ 0)) }) ∈
       (r₁ ++ r_q).filterMap Sum.getRight? := by
     refine List.mem_filterMap.mpr ⟨Sum.inr _, List.mem_append_right r₁ ?_, rfl⟩
     have hm1 := hmem 1 (Finset.mem_toList.mpr (Finset.mem_univ 1)) (by decide)
-    rw [hq1] at hm1
-    exact hm1
-  have h2 : (tw 0, ⟨1, 0, A.get .here, (2 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈
+    simpa only [show 1 - x₀.get .here = (1 : ZMod (μ 1)) by decide,
+      show φ 1 - φ (x₀.get .here) = (1 : ZMod (μ 0)) by decide] using hm1
+  have h2 : (tw 0,
+      { source := 1, target := 0, label := A.get .here,
+        a := (2 : ZMod (μ 1)), b := (1 : ZMod (μ 0)) }) ∈
       (r₁ ++ r_q).filterMap Sum.getRight? := by
     refine List.mem_filterMap.mpr ⟨Sum.inr _, List.mem_append_right r₁ ?_, rfl⟩
     have hm2 := hmem 2 (Finset.mem_toList.mpr (Finset.mem_univ 2)) (by decide)
-    rw [hq2] at hm2
-    exact hm2
+    simpa only [show 2 - x₀.get .here = (2 : ZMod (μ 1)) by decide,
+      show φ 2 - φ (x₀.get .here) = (1 : ZMod (μ 0)) by decide] using hm2
   exact ⟨r₁ ++ r_q, false, A.get .here, h_red, h1, h2⟩
 
 /-- Instantiation of `evalGarbledWord_garbleViewFromCoins` and
