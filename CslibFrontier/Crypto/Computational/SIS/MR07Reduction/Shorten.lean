@@ -27,7 +27,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Int.Table
@@ -66,12 +65,9 @@ attribute [local irreducible] encRat encIntBin encNat encUnary IntTable.enc RatT
 
 private theorem foldl_max_le_nat (l : List ℕ) (f : ℕ → ℕ) (a B : ℕ) (ha : a ≤ B)
     (hf : ∀ x ∈ l, f x ≤ B) :
-    l.foldl (fun acc j => max acc (f j)) a ≤ B := by
-  induction l generalizing a with
-  | nil => exact ha
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    exact ih _ (max_le ha (hf x List.mem_cons_self)) fun y hy => hf y (List.mem_cons_of_mem x hy)
+    l.foldl (fun acc j => max acc (f j)) a ≤ B :=
+  List.foldlRecOn (motive := fun acc => acc ≤ B) l (fun acc j => max acc (f j)) ha
+    fun _ hacc x hx => max_le hacc (hf x hx)
 
 /-! ### 1. Row-major `IntTable` column helpers and `RowTable.ofMatrix` bridge -/
 
@@ -132,7 +128,9 @@ theorem intTableColSqNorm_le_max (T : IntTable) {j : ℕ} (hj : j < T.numCols) :
         intTableColSqNorm T x ≤ l.foldl (fun acc k => max acc (intTableColSqNorm T k)) a := by
     intro l
     induction l with
-    | nil => intro a; simp
+    | nil =>
+      intro a
+      simp
     | cons y ys ih =>
       intro a
       simp only [List.foldl_cons]
@@ -153,21 +151,11 @@ theorem intTableMaxColSqNorm_le (T : IntTable) {B : ℕ}
 /-- For any nonempty-column table `T`, `intTableMaxSqNormIdx T < T.numCols`. -/
 theorem intTableMaxSqNormIdx_lt (T : IntTable) (hpos : 0 < T.numCols) :
     intTableMaxSqNormIdx T < T.numCols := by
-  have hfold : ∀ (l : List ℕ) (a : ℕ), a < T.numCols → (∀ x ∈ l, x < T.numCols) →
-      l.foldl
-        (fun best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best) a <
-        T.numCols := by
-    intro l
-    induction l with
-    | nil => intro a ha _; exact ha
-    | cons x xs ih =>
-      intro a ha hall
-      simp only [List.foldl_cons]
-      refine ih _ ?_ fun y hy => hall y (List.mem_cons_of_mem x hy)
-      split_ifs
-      · exact hall x List.mem_cons_self
-      · exact ha
-  exact hfold (List.range T.numCols) 0 hpos fun x hx => List.mem_range.mp hx
+  refine List.foldlRecOn (motive := fun best => best < T.numCols) _ _ hpos
+    fun best hbest j hj => ?_
+  split_ifs
+  · exact List.mem_range.mp hj
+  · exact hbest
 
 @[local fun_prop]
 private theorem computableInPolyTime_intTableEntry :
@@ -219,8 +207,10 @@ private theorem natAbs_entry_lt_two_pow_enc (T : IntTable) (i j : ℕ) :
       rw [length_encIntBin] at hlen_z
       have hsize : T.rows[i][j].natAbs.size ≤ L := by omega
       exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hsize)
-    · rw [List.getD_eq_default _ _ (by omega)]; simp
-  · rw [List.getD_eq_default T.rows [] (by omega), List.getD_nil]; simp
+    · rw [List.getD_eq_default _ _ (by omega)]
+      simp
+  · rw [List.getD_eq_default T.rows [] (by omega), List.getD_nil]
+    simp
 
 private theorem intTableColSqNorm_le_numRows_mul_two_pow (T : IntTable) (j : ℕ) :
     intTableColSqNorm T j ≤ T.numRows * 2 ^ (2 * (IntTable.enc T).length) := by
@@ -246,7 +236,9 @@ private theorem intTableColSqNorm_lt_two_pow (T : IntTable) (j : ℕ) :
   have hmul : T.numRows * 2 ^ (2 * L) < 2 ^ (L + 1) * 2 ^ (2 * L) :=
     Nat.mul_lt_mul_of_pos_right hnr_lt (Nat.two_pow_pos _)
   have hpow : 2 ^ (L + 1) * 2 ^ (2 * L) = 2 ^ (3 * L + 1) := by
-    rw [← pow_add]; congr 1; omega
+    rw [← pow_add]
+    congr 1
+    omega
   exact h1.trans_lt (hpow ▸ hmul)
 
 private theorem computableInPolyTime_intTableColsFoldl {β : Type} {encB : β ↪ List Bool}
@@ -281,18 +273,10 @@ theorem computableInPolyTime_intTableMaxColSqNorm :
     (fun T acc j => max acc (intTableColSqNorm T j))
     (fun T => 3 * (IntTable.enc T).length + 1) hstep
     (PolyBounded.of_forall_le 3 1 fun T => by simp) fun T i _ => ?_
-  have hlt_fold : ∀ (l : List ℕ) (a : ℕ), a < 2 ^ (3 * (IntTable.enc T).length + 1) →
-      l.foldl (fun acc j => max acc (intTableColSqNorm T j)) a <
-        2 ^ (3 * (IntTable.enc T).length + 1) := by
-    intro l
-    induction l with
-    | nil => intro a ha; exact ha
-    | cons x xs ih =>
-      intro a ha
-      simp only [List.foldl_cons]
-      exact ih _ (max_lt ha (intTableColSqNorm_lt_two_pow T x))
-  exact length_encNat_le_of_lt_two_pow
-    (hlt_fold ((List.range T.numCols).take i) 0 (Nat.pow_pos (by decide : 0 < 2)))
+  refine length_encNat_le_of_lt_two_pow <|
+    List.foldlRecOn (motive := fun acc => acc < 2 ^ (3 * (IntTable.enc T).length + 1)) _ _
+      (Nat.pow_pos (by decide : 0 < 2)) fun _ hacc x _ =>
+      max_lt hacc (intTableColSqNorm_lt_two_pow T x)
 
 /-- Polynomial-time certificate for `intTableMaxSqNormIdx`. -/
 @[local fun_prop]
@@ -307,26 +291,17 @@ theorem computableInPolyTime_intTableMaxSqNormIdx :
     (fun T best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best)
     (fun T => (IntTable.enc T).length) hstep
     (PolyBounded.of_forall_le 1 1 fun T => by simp) fun T i _ => ?_
-  have hle_fold : ∀ (l : List ℕ) (a : ℕ), a ≤ T.numCols → (∀ x ∈ l, x ≤ T.numCols) →
-      l.foldl
-        (fun best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best)
-        a ≤ T.numCols := by
-    intro l
-    induction l with
-    | nil => intro a ha _; exact ha
-    | cons x xs ih =>
-      intro a ha hall
-      simp only [List.foldl_cons]
-      refine ih _ ?_ fun y hy => hall y (List.mem_cons_of_mem x hy)
-      split_ifs
-      · exact hall x List.mem_cons_self
-      · exact ha
   have hres_le : ((List.range T.numCols).take i).foldl
       (fun best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best) 0 ≤
-      T.numCols :=
-    hle_fold _ 0 (Nat.zero_le _) fun x hx => (List.mem_range.mp (List.mem_of_mem_take hx)).le
+      T.numCols := by
+    refine List.foldlRecOn (motive := fun best => best ≤ T.numCols) _ _
+      (Nat.zero_le _) fun _ hbest x hx => ?_
+    split_ifs
+    · exact (List.mem_range.mp (List.mem_of_mem_take hx)).le
+    · exact hbest
   have hnc_le : T.numCols ≤ (IntTable.enc T).length := by
-    have hL := length_intTableEnc_eq T; omega
+    have hL := length_intTableEnc_eq T
+    omega
   simpa [encUnary_apply] using hres_le.trans hnc_le
 
 /-- Exact cast equality between `intTableColSqNorm T j` and `MR07Shorten.sqNormRat`. -/
@@ -365,7 +340,9 @@ theorem intTableMaxSqNormIdx_eq_maxSqNormIndex {m : ℕ} (T : IntTable)
         init).val := by
     intro l
     induction l with
-    | nil => intro init; rfl
+    | nil =>
+      intro init
+      rfl
     | cons j rest ih =>
       intro init
       simp only [List.map_cons, List.foldl_cons]
@@ -429,10 +406,14 @@ private theorem sqNormRatList_eq_sqNormRat (n : ℕ) (v : List ℚ) :
     have hcast : ((v[k.val].num * Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) = (D : ℚ) * v[k.val] :=
       cast_clearRow_mem (List.getElem_mem hk)
     rw [show (v[k.val].num : ℚ) * ((Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) =
-        ((v[k.val].num * Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) by push_cast; rfl, hcast]
+        ((v[k.val].num * Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) by
+      push_cast
+      rfl, hcast]
     change ((D : ℚ) * v[k.val] * ((D : ℚ) * v[k.val])) / ((D : ℚ) * (D : ℚ)) = v[k.val] ^ 2
     field_simp [hDQ]
-  · have hlen : (v.map fun q => q.num * Int.ofNat (D / q.den)).length ≤ k.val := by simp; omega
+  · have hlen : (v.map fun q => q.num * Int.ofNat (D / q.den)).length ≤ k.val := by
+      simp only [List.length_map]
+      omega
     rw [List.getD_eq_default _ _ hlen, List.getD_eq_default _ _ (by omega)]
     simp
 
@@ -467,7 +448,8 @@ private theorem omitColAsRatRows_eq_omitRowTable {m : ℕ} (T : IntTable)
   cases T with
   | mk numRows numCols rows =>
     dsimp only at hr hc
-    subst hr; subst hc
+    subst hr
+    subst hc
     dsimp only [omitColAsRatRows, MR07Shorten.omitRowTable]
     have hm : m + 1 - 1 = m := by omega
     rw [hm]
@@ -486,7 +468,9 @@ private theorem omitColAsRatRows_eq_omitRowTable {m : ℕ} (T : IntTable)
           · rw [ite_eq_left hlt,
               Fin.succAbove_of_castSucc_lt _ _ (by simpa [Fin.lt_def] using hlt)]
             rfl
-          · rw [ite_eq_right hlt, Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def]; omega)]
+          · rw [ite_eq_right hlt,
+              Fin.succAbove_of_le_castSucc iStar ⟨a, by simpa using ha2⟩
+                (Fin.le_def.mpr (Nat.le_of_not_lt hlt))]
             rfl
         exact congrArg (fun j => ((RowTable.mk (m + 1) (m + 1) rows).entry k j : ℚ)) hsucc.symm
 
@@ -537,7 +521,8 @@ private theorem ratOrthoTargetIntTable_getD_eq {m : ℕ} (T : IntTable)
   cases T with
   | mk nr nc rows =>
     dsimp only at hr hc
-    subst hr; subst hc
+    subst hr
+    subst hc
     let T' : IntTable := ⟨m + 1, m + 1, rows⟩
     let S : Fin (m + 1) → Fin (m + 1) → ℚ := fun j i => (T'.entry i.val j.val : ℚ)
     have hiStar : intTableMaxSqNormIdx T' = (MR07Shorten.maxSqNormIndex S).val :=
@@ -574,14 +559,16 @@ theorem ratOrthoTargetIntTable_spec {m : ℕ} (T : IntTable)
   let TMat : Matrix (Fin (m + 1)) (Fin (m + 1)) ℤ := Matrix.of fun i j => T.entry i.val j.val
   let S : Fin (m + 1) → Fin (m + 1) → ℚ := fun j i => (T.entry i.val j.val : ℚ)
   have hcol_eq : (fun j => MR07Shorten.toEuclidean (S j)) = intCol TMat := by
-    funext j; ext i
+    funext j
+    ext i
     simp [MR07Shorten.toEuclidean, intCol, TMat, S]
   have hcol_pt : ∀ j, MR07Shorten.toEuclidean (S j) = intCol TMat j :=
     fun j => congrFun hcol_eq j
   have ht_eq :
       MR07Shorten.toEuclidean (fun k : Fin (m + 1) => (ratOrthoTargetIntTable T).getD k.val 0) =
       MR07Shorten.toEuclidean (MR07Shorten.ratOrthoTarget S) := by
-    congr 1; funext k
+    congr 1
+    funext k
     exact ratOrthoTargetIntTable_getD_eq T hr hc k
   have hspec := MR07Shorten.ratOrthoTarget_spec S (hcol_eq.symm ▸ hli)
   have hmax := MR07Shorten.norm_maxSqNormIndex_eq_pi_norm S
@@ -750,26 +737,33 @@ theorem linearIndependent_intCol_iff_det_ne_zero {n : ℕ} (M : Matrix (Fin n) (
       (∑ j : Fin n, c j • intCol M j = 0) ↔ MR *ᵥ c = 0 := by
     intro c
     constructor
-    · intro h; ext i; rw [← hcoord_sum c i, h]; rfl
-    · intro h; ext i
+    · intro h
+      ext i
+      rw [← hcoord_sum c i, h]
+      rfl
+    · intro h
+      ext i
       change (∑ j : Fin n, c j • intCol M j).ofLp i = 0
-      rw [hcoord_sum c i, h]; rfl
+      rw [hcoord_sum c i, h]
+      rfl
   rw [Fintype.linearIndependent_iff]
   constructor
   · intro hli hdet0
-    have hR0 : MR.det = 0 := by rw [hdetR, hdet0, Int.cast_zero]
+    have hR0 : MR.det = 0 := by
+      rw [hdetR, hdet0, Int.cast_zero]
     obtain ⟨c, hc_ne, hmul⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hR0
     exact hc_ne (funext (hli c ((hsum_eq c).mpr hmul)))
   · intro hdet c hc
     have hmul : MR *ᵥ c = 0 := (hsum_eq c).mp hc
-    have hunit : IsUnit MR.det :=
-      isUnit_iff_ne_zero.mpr (by rw [hdetR]; exact Int.cast_ne_zero.mpr hdet)
+    have hunit : IsUnit MR.det := isUnit_iff_ne_zero.mpr <| by
+      rw [hdetR]
+      exact Int.cast_ne_zero.mpr hdet
     have hc0 : c = 0 := by
       calc c = (1 : Matrix (Fin n) (Fin n) ℝ) *ᵥ c := (Matrix.one_mulVec c).symm
         _ = (MR⁻¹ * MR) *ᵥ c := by rw [Matrix.nonsing_inv_mul MR hunit]
         _ = MR⁻¹ *ᵥ (MR *ᵥ c) := (Matrix.mulVec_mulVec _ _ _).symm
         _ = 0 := by rw [hmul, Matrix.mulVec_zero]
-    intro j; exact congrFun hc0 j
+    exact fun j => congrFun hc0 j
 
 private theorem vecSqNormNat_cast_eq_norm_sq (n : ℕ) (u : List ℤ) :
     ((vecSqNormNat n u : ℕ) : ℝ) =
@@ -808,22 +802,26 @@ theorem guardedUpdateIntTable_eq_shortenGuardedStep {n : ℕ}
   let uE : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 fun i => (u.getD i.val 0 : ℝ)
   let iCast : Fin (Module.finrank ℤ (intLattice B)) := Fin.cast (finrank_intLattice hB).symm iStar
   have hcand_col : intCol candMat = Function.update (intCol TMat) iStar uE := by
-    funext j; ext i
+    funext j
+    ext i
     have hi : i.val < T.numRows := hr.symm ▸ i.isLt
     have hj : j.val < T.numCols := hc.symm ▸ j.isLt
     have hent : candMat i j = if j = iStar then u.getD i.val 0 else TMat i j := by
       have h1 := replaceColIntTable_entry (T := T) (iStar := iStar.val) (u := u) hi hj
       simpa [candMat, TMat, cand, Fin.ext_iff] using h1
     by_cases hji : j = iStar
-    · subst hji; simp [intCol, uE, hent]
+    · subst hji
+      simp [intCol, uE, hent]
     · simp [intCol, hent, hji]
   have hcand_cast : intColCast B candMat hB = Function.update (intColCast B TMat hB) iCast uE := by
     funext k
     simp only [intColCast, Function.comp_apply, hcand_col]
     by_cases hk : k = iCast
-    · subst hk; simp [iCast]
-    · have hk' : Fin.cast (finrank_intLattice hB) k ≠ iStar := fun h =>
-        hk (by ext; simpa [iCast, Fin.ext_iff] using h)
+    · subst hk
+      simp [iCast]
+    · have hk' : Fin.cast (finrank_intLattice hB) k ≠ iStar := fun h => hk <| by
+        ext
+        simpa [iCast, Fin.ext_iff] using h
       simp [Function.update_of_ne hk, Function.update_of_ne hk']
   have hdet_eq : Cslib.Circuits.Rational.detRows cand.rows = candMat.det :=
     Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry candMat
@@ -849,26 +847,21 @@ theorem guardedUpdateIntTable_eq_shortenGuardedStep {n : ℕ}
   dsimp only [guardedUpdateIntTable, MR07Shorten.shortenGuardedStep]
   rw [houter]
   simp only [↓reduceIte]
+  have hcond_iff :
+      (decide (vecSqNormNat n u < intTableColSqNorm T iStar.val) &&
+        !decide (Cslib.Circuits.Rational.detRows cand.rows = 0)) = true ↔
+      uE ∈ intLattice B ∧ ‖uE‖ < ‖intColCast B TMat hB iCast‖ ∧
+        LinearIndependent ℝ (Function.update (intColCast B TMat hB) iCast uE) := by
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
+    exact ⟨fun h => ⟨hu_mem, hnorm_iff.mp h.1, hli_iff.mpr h.2⟩,
+      fun ⟨_, h1, h2⟩ => ⟨hnorm_iff.mpr h1, hli_iff.mp h2⟩⟩
+  dsimp only [TMat, uE, iCast] at hcond_iff
   by_cases hcond : (decide (vecSqNormNat n u < intTableColSqNorm T iStar.val) &&
       !decide (Cslib.Circuits.Rational.detRows cand.rows = 0)) = true
-  · have hcond' : uE ∈ intLattice B ∧ ‖uE‖ < ‖intColCast B TMat hB iCast‖ ∧
-        LinearIndependent ℝ (Function.update (intColCast B TMat hB) iCast uE) := by
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-        decide_eq_false_iff_not] at hcond
-      exact ⟨hu_mem, hnorm_iff.mp hcond.1, hli_iff.mpr hcond.2⟩
-    dsimp only [TMat, uE, iCast] at hcond'
-    simp only [cand, hcond, ↓reduceIte]
-    rw [ite_eq_left hcond']
+  · simp only [cand, hcond, ↓reduceIte, ite_eq_left (hcond_iff.mp hcond)]
     exact hcand_cast
-  · have hcond' : ¬ (uE ∈ intLattice B ∧ ‖uE‖ < ‖intColCast B TMat hB iCast‖ ∧
-        LinearIndependent ℝ (Function.update (intColCast B TMat hB) iCast uE)) := by
-      rintro ⟨_, hlt, hli⟩
-      apply hcond
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
-      exact ⟨hnorm_iff.mpr hlt, hli_iff.mp hli⟩
-    dsimp only [TMat, uE, iCast] at hcond'
-    simp only [cand, hcond, Bool.false_eq_true, ↓reduceIte]
-    rw [ite_eq_right hcond']
+  · simp only [cand, hcond, Bool.false_eq_true, ↓reduceIte,
+      ite_eq_right (fun h => hcond (hcond_iff.mpr h))]
 
 /-! ### 4. Cubic `IntTable.enc` encoding-length bound for `IsPPTOn.iterateWith_spec` -/
 
@@ -883,10 +876,7 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
   set L := (IntTable.enc B₀).length
   have hBenc : L =
       2 * n + 1 + (2 * n + 1 + (encList (encList encIntBin) B₀.rows).length) := by
-    dsimp only [L]
-    rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
-      encUnary_apply, List.length_replicate]
-    dsimp only; rw [hBr, hBc]
+    simpa only [L, hBr, hBc] using length_intTableEnc_eq B₀
   have hn_le : n ≤ L := by omega
   have hmaxB : intTableMaxColSqNorm B₀ ≤ n * 2 ^ (2 * L) :=
     intTableMaxColSqNorm_le B₀ fun j _ =>
@@ -895,8 +885,8 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
     intro row hrow x hx
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hrow
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    have hi' : i < T.numRows := by rw [← hTwf.1]; exact hi
-    have hj' : j < T.numCols := by rw [← hTwf.2 _ hrow]; exact hj
+    have hi' : i < T.numRows := hTwf.1.symm ▸ hi
+    have hj' : j < T.numCols := (hTwf.2 _ hrow).symm ▸ hj
     have heq : T.entry i j = (T.rows[i])[j] := by
       unfold RowTable.entry
       rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
@@ -906,37 +896,31 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
     have hsq_bound : ((T.rows[i])[j]).natAbs ^ 2 < 2 ^ (4 * L) := by
       have h1 : ((T.rows[i])[j]).natAbs ^ 2 ≤ n * 2 ^ (2 * L) :=
         hsq_le.trans ((hnorm j (hTc ▸ hj')).trans hmaxB)
-      have hn_lt : n < 2 ^ L := lt_of_le_of_lt hn_le Nat.lt_two_pow_self
       have h2 : n * 2 ^ (2 * L) < 2 ^ L * 2 ^ (2 * L) :=
-        Nat.mul_lt_mul_of_pos_right hn_lt (Nat.two_pow_pos _)
+        Nat.mul_lt_mul_of_pos_right (lt_of_le_of_lt hn_le Nat.lt_two_pow_self) (Nat.two_pow_pos _)
       have h3 : 2 ^ L * 2 ^ (2 * L) ≤ 2 ^ (4 * L) := by
         rw [← pow_add]
         exact Nat.pow_le_pow_right (by decide) (by omega)
       exact lt_of_le_of_lt h1 (lt_of_lt_of_le h2 h3)
-    have habs_lt : ((T.rows[i])[j]).natAbs < 2 ^ (2 * L) := by
-      by_contra hge
-      push Not at hge
-      have hsq : (2 ^ (2 * L)) ^ 2 ≤ ((T.rows[i])[j]).natAbs ^ 2 := Nat.pow_le_pow_left hge 2
-      have hpow : (2 ^ (2 * L)) ^ 2 = 2 ^ (4 * L) := by rw [← pow_mul]; congr 1; omega
-      omega
+    have habs_lt : ((T.rows[i])[j]).natAbs < 2 ^ (2 * L) :=
+      (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mp <| by
+        simpa only [← pow_mul, mul_comm (2 * L) 2, show 2 * (2 * L) = 4 * L by omega] using
+          hsq_bound
     rw [length_encIntBin]
     have hsize : ((T.rows[i])[j]).natAbs.size ≤ 2 * L := Nat.size_le.mpr habs_lt
     omega
   have hrow_enc : ∀ row ∈ T.rows, (encList encIntBin row).length ≤ n * (4 * L + 5) := by
     intro row hrow
-    have hlen_row : row.length = n := (hTwf.2 row hrow).trans hTc
     have h := length_encList_le encIntBin row (b := 2 * L + 2) (hentry_enc row hrow)
-    rw [hlen_row] at h
-    exact h.trans (by ring_nf; exact le_rfl)
+    rw [(hTwf.2 row hrow).trans hTc] at h
+    exact h.trans_eq (by ring)
   have hrows_T : (encList (encList encIntBin) T.rows).length ≤ n * (2 * (n * (4 * L + 5)) + 1) := by
     have h := length_encList_le (encList encIntBin) T.rows (b := n * (4 * L + 5)) hrow_enc
     rw [hTwf.1, hTr] at h
     exact h
   have hTenc : (IntTable.enc T).length =
       2 * n + 1 + (2 * n + 1 + (encList (encList encIntBin) T.rows).length) := by
-    rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
-      encUnary_apply, List.length_replicate]
-    dsimp only; rw [hTr, hTc]
+    simpa only [hTr, hTc] using length_intTableEnc_eq T
   have hcubic : n * (2 * (n * (4 * L + 5)) + 1) ≤ L * (2 * (L * (4 * L + 5)) + 1) :=
     Nat.mul_le_mul hn_le
       (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hn_le)) 1)

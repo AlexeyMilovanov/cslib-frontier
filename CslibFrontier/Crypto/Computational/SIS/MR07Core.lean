@@ -18,8 +18,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.MomentsDiscrete
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
@@ -31,7 +29,6 @@ import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.LinearAlgebra.FreeModule.Finite.CardQuotient
-import Mathlib.MeasureTheory.Constructions.Pi
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -125,7 +122,7 @@ private noncomputable abbrev gridVec {n : ℕ} (q : ℕ) (u : Fin n → ℤ) :
   ((q : ℝ)⁻¹ : ℝ) • toVecℤ u
 
 /-- The real cast of an integer matrix with nonzero determinant has unit determinant. -/
-theorem isUnit_matR_det {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
+private theorem isUnit_matR_det {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     IsUnit (matR B).det := by
   refine isUnit_iff_ne_zero.mpr ?_
   rw [show (matR B).det = (B.det : ℝ) by simpa [matR] using ((Int.castRingHom ℝ).map_det B).symm]
@@ -189,7 +186,8 @@ private noncomputable def intColBasis {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
       map_smul' := fun _ _ => Matrix.mulVec_smul _ _ _
       invFun := fun v => WithLp.toLp 2 (matR B *ᵥ v)
       left_inv := fun x => by
-        ext i; change (matR B *ᵥ ((matR B)⁻¹ *ᵥ WithLp.ofLp x)) i = x i
+        ext i
+        change (matR B *ᵥ ((matR B)⁻¹ *ᵥ WithLp.ofLp x)) i = x i
         rw [Matrix.mulVec_mulVec, matR_mul_inv hB, Matrix.one_mulVec]
       right_inv := fun v => by
         change (matR B)⁻¹ *ᵥ (matR B *ᵥ v) = v
@@ -198,25 +196,35 @@ private noncomputable def intColBasis {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
 private theorem intLattice_eq_span_basis {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :
     intLattice B = Submodule.span ℤ (Set.range (intColBasis B hB)) := by
   have hcoe : ⇑(intColBasis B hB) = intCol B := by
-    ext j i; simp [intColBasis, intCol, matR]
+    ext j i
+    simp [intColBasis, intCol, matR]
   rw [intLattice, hcoe]
+
+private theorem intLattice_le_span_basisFun {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
+    (intLattice B : Set (EuclideanSpace ℝ (Fin n))) ⊆
+      (Submodule.span ℤ (Set.range (EuclideanSpace.basisFun (Fin n) ℝ).toBasis) :
+        Set (EuclideanSpace ℝ (Fin n))) := by
+  refine SetLike.coe_subset_coe.mpr (Submodule.span_le.mpr ?_)
+  rintro _ ⟨j, rfl⟩
+  let b := (EuclideanSpace.basisFun (Fin n) ℝ).toBasis
+  have heq : intCol B j = ∑ i : Fin n, B i j • b i := by
+    ext i
+    simp [intCol, b, EuclideanSpace.basisFun_apply, Pi.single_apply]
+  rw [SetLike.mem_coe, heq]
+  exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
 
 /-- Every integer lattice `intLattice B` is discrete in `EuclideanSpace ℝ (Fin n)`. -/
 instance discreteTopology_intLattice {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
-    DiscreteTopology (intLattice B) := by
-  let b := (EuclideanSpace.basisFun (Fin n) ℝ).toBasis
-  refine DiscreteTopology.of_subset (inferInstance : DiscreteTopology (Submodule.span ℤ
-    (Set.range b))) (Submodule.span_le.mpr ?_)
-  rintro _ ⟨j, rfl⟩
-  have heq : intCol B j = ∑ i : Fin n, B i j • b i := by
-    ext i; simp [intCol, b, EuclideanSpace.basisFun_apply, Pi.single_apply]
-  rw [SetLike.mem_coe, heq]
-  exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
+    DiscreteTopology (intLattice B) :=
+  DiscreteTopology.of_subset
+    (inferInstance : DiscreteTopology
+      (Submodule.span ℤ (Set.range (EuclideanSpace.basisFun (Fin n) ℝ).toBasis)))
+    (intLattice_le_span_basisFun B)
 
 /-- Full-rank integer lattices are full-rank `ℤ`-lattices in `EuclideanSpace ℝ (Fin n)`. -/
 theorem isZLattice_intLattice {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     IsZLattice ℝ (intLattice B) :=
-  ⟨by rw [intLattice_eq_span_basis B hB]; exact IsZLattice.span_top⟩
+  ⟨(intLattice_eq_span_basis B hB).symm ▸ IsZLattice.span_top⟩
 
 /-- Rank of a full-rank integer lattice equals the ambient dimension `n`. -/
 theorem finrank_intLattice {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
@@ -245,21 +253,26 @@ private noncomputable def gridBasis (n q : ℕ) (hq : 0 < q) :
 
 private theorem gridLattice_eq_span_basis {n q : ℕ} (hq : 0 < q) :
     gridLattice n q = Submodule.span ℤ (Set.range (gridBasis n q hq)) := by
-  unfold gridLattice gridBasis; congr 1; ext x; simp [Basis.unitsSMul_apply]
+  unfold gridLattice gridBasis
+  congr 1
+  ext x
+  simp [Basis.unitsSMul_apply]
+
+private theorem gridLattice_zero_eq_bot (n : ℕ) : gridLattice n 0 = ⊥ :=
+  Submodule.span_eq_bot.mpr fun _ ⟨_, hj⟩ => by simpa using hj.symm
 
 /-- The fine grid `G_q = (1 / q) ℤⁿ` is discrete for every `q : ℕ`. -/
-instance discreteTopology_gridLattice (n q : ℕ) : DiscreteTopology (gridLattice n q) := by
-  rcases q.eq_zero_or_pos with rfl | hq
-  · have hbot : gridLattice n 0 = ⊥ :=
-      Submodule.span_eq_bot.mpr fun _ ⟨_, hj⟩ => by simpa using hj.symm
-    have : Subsingleton (gridLattice n 0) := by rw [hbot]; infer_instance
-    infer_instance
-  · rw [gridLattice_eq_span_basis hq]; infer_instance
+instance discreteTopology_gridLattice (n q : ℕ) : DiscreteTopology (gridLattice n q) :=
+  q.eq_zero_or_pos.elim
+    (fun hq0 => hq0 ▸ (gridLattice_zero_eq_bot n).symm ▸
+      (inferInstance : DiscreteTopology (⊥ : Submodule ℤ (EuclideanSpace ℝ (Fin n)))))
+    (fun hq => (gridLattice_eq_span_basis hq).symm ▸
+      (inferInstance : DiscreteTopology (Submodule.span ℤ (Set.range (gridBasis n q hq)))))
 
 /-- The fine grid `G_q = (1 / q) ℤⁿ` is a full-rank `ℤ`-lattice for `q > 0`. -/
 theorem isZLattice_gridLattice {n q : ℕ} (hq : 0 < q) :
     IsZLattice ℝ (gridLattice n q) :=
-  ⟨by rw [gridLattice_eq_span_basis hq]; exact IsZLattice.span_top⟩
+  ⟨(gridLattice_eq_span_basis hq).symm ▸ IsZLattice.span_top⟩
 
 /-- Characterization of membership in `intLattice B`. -/
 theorem mem_intLattice_iff {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (x : EuclideanSpace ℝ (Fin n)) :
@@ -267,7 +280,8 @@ theorem mem_intLattice_iff {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (x : Eucli
   rw [intLattice, Submodule.mem_span_range_iff_exists_fun]
   exact exists_congr fun k => by
     rw [eq_comm, show WithLp.toLp 2 (fun i => ((B *ᵥ k) i : ℝ)) = ∑ j : Fin n, k j • intCol B j by
-      ext i; simp [intCol, Matrix.mulVec, dotProduct, mul_comm]]
+      ext i
+      simp [intCol, Matrix.mulVec, dotProduct, mul_comm]]
 
 /-- Characterization of membership in `gridLattice n q`. -/
 theorem mem_gridLattice_iff {n q : ℕ} (x : EuclideanSpace ℝ (Fin n)) :
@@ -277,10 +291,11 @@ theorem mem_gridLattice_iff {n q : ℕ} (x : EuclideanSpace ℝ (Fin n)) :
   exact exists_congr fun u => by
     rw [eq_comm, show ((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 (fun i => (u i : ℝ)) =
       ∑ j : Fin n, u j • (((q : ℝ)⁻¹ : ℝ) • EuclideanSpace.basisFun (Fin n) ℝ j) by
-      ext i; simp [EuclideanSpace.basisFun_apply, Pi.single_apply, mul_comm]]
+      ext i
+      simp [EuclideanSpace.basisFun_apply, Pi.single_apply, mul_comm]]
 
 /-- Every integer lattice is contained in the fine grid `G_q` for `q > 0`. -/
-theorem intLattice_le_gridLattice {n q : ℕ} (hq : 0 < q) (B : Matrix (Fin n) (Fin n) ℤ) :
+private theorem intLattice_le_gridLattice {n q : ℕ} (hq : 0 < q) (B : Matrix (Fin n) (Fin n) ℤ) :
     intLattice B ≤ gridLattice n q := by
   intro x hx
   obtain ⟨k, rfl⟩ := (mem_intLattice_iff B x).1 hx
@@ -317,7 +332,8 @@ theorem gaussianMass_dual_gridLattice_le {n : ℕ} {B : Matrix (Fin n) (Fin n) �
 
 private theorem modParallelepiped_zero {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
     modParallelepiped B 0 = 0 := by
-  ext i; simp [modParallelepiped, Matrix.mulVec, dotProduct]
+  ext i
+  simp [modParallelepiped, Matrix.mulVec, dotProduct]
 
 private theorem inv_mulVec_modParallelepiped {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
     (x : EuclideanSpace ℝ (Fin n)) :
@@ -351,7 +367,8 @@ private theorem modParallelepiped_add_mem {n : ℕ} {B : Matrix (Fin n) (Fin n) 
   unfold modParallelepiped
   dsimp only
   rw [hinv]
-  congr 2; funext k
+  congr 2
+  funext k
   simp [Int.floor_add_intCast]
 
 /-- Reducing modulo the fundamental parallelepiped `P(B)` is idempotent for `B.det ≠ 0`. -/
@@ -365,16 +382,19 @@ theorem modParallelepiped_idemp {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB :
     ((matR B)⁻¹ *ᵥ WithLp.ofLp (modParallelepiped B x)) k -
       (Int.floor (((matR B)⁻¹ *ᵥ WithLp.ofLp (modParallelepiped B x)) k) : ℝ)) = _
   rw [h]
-  congr 2; funext k
+  congr 2
+  funext k
   change Int.fract _ - (Int.floor (Int.fract _) : ℝ) = _
   rw [Int.floor_fract, Int.cast_zero, sub_zero, Int.fract]
 
 private theorem modParallelepiped_eq_iff_sub_mem {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (x y : EuclideanSpace ℝ (Fin n)) :
     modParallelepiped B x = modParallelepiped B y ↔ x - y ∈ intLattice B := by
-  refine ⟨fun h => ?_, fun h => by rw [show x = y + (x - y) by abel,
-    modParallelepiped_add_mem hB h]⟩
-  rw [show x - y = (x - modParallelepiped B x) - (y - modParallelepiped B y) by rw [h]; abel]
+  refine ⟨fun h => ?_, fun h => by
+    rw [show x = y + (x - y) by abel, modParallelepiped_add_mem hB h]⟩
+  rw [show x - y = (x - modParallelepiped B x) - (y - modParallelepiped B y) by
+    rw [h]
+    abel]
   exact Submodule.sub_mem _ (sub_modParallelepiped_mem hB x) (sub_modParallelepiped_mem hB y)
 
 /-- Reducing modulo `P(B)` preserves membership in any superlattice `L ≥ intLattice B`. -/
@@ -418,24 +438,33 @@ private theorem GridRep.ext_toVec {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} {q 
     {c₁ c₂ : GridRep B q} (h : c₁.toVec = c₂.toVec) : c₁ = c₂ :=
   Subtype.ext (gridVec_injective hq h)
 
-/-- `GridRep B q` is always nonempty (`0` is a representative). -/
-instance {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (q : ℕ) : Nonempty (GridRep B q) := by
+private theorem gridRep_zero_mem {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (q : ℕ) :
+    (∀ i, |(0 : Fin n → ℤ) i| ≤ (q : ℤ) * ∑ j : Fin n, |B i j|) ∧
+      modParallelepiped B (((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 fun i : Fin n =>
+        (((0 : Fin n → ℤ) i : ℤ) : ℝ)) =
+        ((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 fun i : Fin n => (((0 : Fin n → ℤ) i : ℤ) : ℝ) := by
   have hz : (((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 fun i : Fin n => (((0 : Fin n → ℤ) i : ℤ) : ℝ)) =
-      0 := by ext i; simp
-  exact ⟨⟨0, fun i => by
-    simpa only [Pi.zero_apply, abs_zero] using
-      mul_nonneg (Nat.cast_nonneg q) (Finset.sum_nonneg fun _ _ => abs_nonneg _),
-    by rw [hz, modParallelepiped_zero]⟩⟩
+      0 := by
+    ext i
+    simp
+  refine ⟨fun _ => ?_, ?_⟩
+  · simpa only [Pi.zero_apply, abs_zero] using
+      mul_nonneg (Nat.cast_nonneg q) (Finset.sum_nonneg fun _ _ => abs_nonneg _)
+  · rw [hz, modParallelepiped_zero]
+
+/-- `GridRep B q` is always nonempty (`0` is a representative). -/
+instance {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (q : ℕ) : Nonempty (GridRep B q) :=
+  ⟨⟨0, gridRep_zero_mem B q⟩⟩
 
 /-- `GridRep B q` is finite (explicit coordinate box). -/
 noncomputable instance {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (q : ℕ) :
-    Fintype (GridRep B q) := by
+    Fintype (GridRep B q) :=
   let M : Fin n → ℤ := fun i => (q : ℤ) * ∑ j : Fin n, |B i j|
-  have : Finite (GridRep B q) := Finite.of_injective
+  letI : Finite (GridRep B q) := Finite.of_injective
     (fun c : GridRep B q => (fun i => ⟨c.val i, Finset.mem_Icc.mpr (abs_le.mp (c.property.1 i))⟩ :
       ∀ i : Fin n, { x : ℤ // x ∈ Finset.Icc (-M i) (M i) }))
     fun _ _ h => Subtype.ext (funext fun i => congrArg Subtype.val (congrFun h i))
-  exact Fintype.ofFinite (GridRep B q)
+  Fintype.ofFinite (GridRep B q)
 
 /-- Construct the `GridRep B q` element representing `modParallelepiped B x` for `x ∈ G_q`. -/
 private noncomputable def mkGridRep {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
@@ -468,10 +497,13 @@ private theorem mem_range_scaleMat_iff {n q : ℕ} (hq : 0 < q) (B : Matrix (Fin
     u ∈ LinearMap.range (scaleMat q B).mulVecLin ↔ gridVec q u ∈ intLattice B := by
   rw [mem_intLattice_iff]
   have hmul (k : Fin n → ℤ) : (scaleMat q B).mulVecLin k = fun i => (q : ℤ) * (B *ᵥ k) i := by
-    change ((q : ℤ) • B) *ᵥ k = _; rw [Matrix.smul_mulVec]; rfl
+    change ((q : ℤ) • B) *ᵥ k = _
+    rw [Matrix.smul_mulVec]
+    rfl
   refine ⟨fun ⟨k, hk⟩ => ⟨k, by rw [← hk, hmul, gridVec_mul_nat hq]⟩,
     fun ⟨k, hk⟩ => ⟨k, gridVec_injective hq ?_⟩⟩
-  rw [hmul, gridVec_mul_nat hq]; exact hk.symm
+  rw [hmul, gridVec_mul_nat hq]
+  exact hk.symm
 
 /-- `GridRep B q` is in bijection with `(Fin n → ℤ) ⧸ range ((scaleMat q B).mulVecLin)`. -/
 private noncomputable def gridRepEquivQuot {n q : ℕ} (hq : 0 < q)
@@ -481,7 +513,9 @@ private noncomputable def gridRepEquivQuot {n q : ℕ} (hq : 0 < q)
     ⟨fun c₁ c₂ h => by
       rw [Submodule.Quotient.eq, mem_range_scaleMat_iff hq B] at h
       have hsub : c₁.toVec - c₂.toVec ∈ intLattice B := by
-        convert h using 1; ext i; simp [GridRep.toVec, sub_eq_add_neg, mul_add]
+        convert h using 1
+        ext i
+        simp [GridRep.toVec, sub_eq_add_neg, mul_add]
       exact GridRep.ext_toVec hq <| by
         rw [← c₁.modParallelepiped_toVec, ← c₂.modParallelepiped_toVec]
         exact (modParallelepiped_eq_iff_sub_mem hB _ _).2 hsub,
@@ -491,7 +525,8 @@ private noncomputable def gridRepEquivQuot {n q : ℕ} (hq : 0 < q)
       change Submodule.Quotient.mk c.val = Submodule.Quotient.mk u
       rw [Submodule.Quotient.eq, mem_range_scaleMat_iff hq B]
       have hc : gridVec q (c.val - u) = c.toVec - gridVec q u := by
-        ext i; simp [GridRep.toVec, sub_eq_add_neg, mul_add]
+        ext i
+        simp [GridRep.toVec, sub_eq_add_neg, mul_add]
       rw [hc, ← modParallelepiped_eq_iff_sub_mem hB, c.modParallelepiped_toVec, mkGridRep_toVec]⟩
 
 private theorem mulVec_int_injective {n : ℕ} {M : Matrix (Fin n) (Fin n) ℤ} (hM : M.det ≠ 0) :
@@ -523,7 +558,8 @@ theorem card_gridRep {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 
   have hMdet : (scaleMat q B).det = (q : ℤ) ^ n * B.det := by
     rw [scaleMat, Matrix.det_smul, Fintype.card_fin]
   have hMne : (scaleMat q B).det ≠ 0 := by
-    rw [hMdet]; exact mul_ne_zero (pow_ne_zero n (Int.natCast_ne_zero.mpr hq.ne')) hB
+    rw [hMdet]
+    exact mul_ne_zero (pow_ne_zero n (Int.natCast_ne_zero.mpr hq.ne')) hB
   rw [← Nat.card_eq_fintype_card, Nat.card_congr (gridRepEquivQuot hq B hB),
     card_quot_range_mulVecLin _ hMne, hMdet, Int.natAbs_mul, Int.natAbs_pow, Int.natAbs_natCast]
 
@@ -536,7 +572,8 @@ private noncomputable def gridSplit {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (
   let c := mkGridRep B hB q hq (-r.val) (Submodule.neg_mem _ r.property)
   have hy : r.val + c.toVec ∈ intLattice B := by
     rw [show r.val + c.toVec = -(-r.val - modParallelepiped B (-r.val)) by
-      rw [← mkGridRep_toVec B hB q hq (-r.val) (Submodule.neg_mem _ r.property)]; abel]
+      rw [← mkGridRep_toVec B hB q hq (-r.val) (Submodule.neg_mem _ r.property)]
+      abel]
     exact Submodule.neg_mem _ (sub_modParallelepiped_mem hB (-r.val))
   (c, ⟨r.val + c.toVec, hy⟩)
 
@@ -558,11 +595,13 @@ private theorem gridSplit_bijective {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (
         Submodule.sub_mem _ (intLattice_le_gridLattice hq B y.property) c.mem_gridLattice⟩
     have hc : (gridSplit B hB q hq r).1 = c := GridRep.ext_toVec hq <| by
       rw [gridSplit_fst_toVec, show -r.val = c.toVec + -(y : EuclideanSpace ℝ (Fin n)) by
-        simp [r]; abel, modParallelepiped_add_mem hB (Submodule.neg_mem _ y.property),
-        c.modParallelepiped_toVec]
-    exact ⟨r, Prod.ext hc (Subtype.ext (by
-      change r.val + (gridSplit B hB q hq r).1.toVec = y.val
-      rw [hc]; simp [r]))⟩
+        simp only [r]
+        abel]
+      rw [modParallelepiped_add_mem hB (Submodule.neg_mem _ y.property), c.modParallelepiped_toVec]
+    refine ⟨r, Prod.ext hc (Subtype.ext ?_)⟩
+    change r.val + (gridSplit B hB q hq r).1.toVec = y.val
+    rw [hc]
+    simp [r]
 
 /-- Ideal discrete-grid sampler `S_q(B, t, s)` (finite MR07 Lemma 5.7, p. 20). -/
 noncomputable def idealGridSample {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
@@ -580,10 +619,12 @@ theorem idealGridSample_eq_map {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : 
     idealGridSample B hB q hq s hs t =
       (ZLattice.discreteGaussian (gridLattice n q) s hs t).map f := by
   unfold idealGridSample
-  congr 1; funext r
+  congr 1
+  funext r
   have h1 := GridRep.ext_toVec hq ((gridSplit_fst_toVec B hB q hq r).trans (hf_fst r).symm)
-  exact Prod.ext h1 (Subtype.ext (by
-    change r.val + (gridSplit B hB q hq r).1.toVec = _; rw [hf_snd, h1]))
+  refine Prod.ext h1 (Subtype.ext ?_)
+  change r.val + (gridSplit B hB q hq r).1.toVec = _
+  rw [hf_snd, h1]
 
 private theorem idealGridSample_apply {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     (q : ℕ) (hq : 0 < q) (s : ℝ) (hs : 0 < s) (t : EuclideanSpace ℝ (Fin n))
@@ -604,7 +645,9 @@ private theorem idealGridSample_apply {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
     hbij.1 (hr'.trans hr.symm)]
   rw [ZLattice.discreteGaussian_apply,
     show (r : EuclideanSpace ℝ (Fin n)) - t = (y : EuclideanSpace ℝ (Fin n)) - (t + c.toVec) by
-      simp [r]; abel, ← ENNReal.ofReal_div_of_pos (gaussianMass_pos _ s hs t)]
+      simp only [r]
+      abel,
+    ← ENNReal.ofReal_div_of_pos (gaussianMass_pos _ s hs t)]
 
 /-- Marginal of `idealGridSample` on `GridRep B q` has exact mass proportional to
 `gaussianMass (intLattice B) s (t + c.toVec)`. -/
@@ -644,7 +687,8 @@ theorem idealGridSample_eq_bind_discreteGaussian {n : ℕ} (B : Matrix (Fin n) (
   have hMc := gaussianMass_pos (intLattice B) s hs (t + c.toVec)
   have hMq := gaussianMass_pos (gridLattice n q) s hs t
   rw [← ENNReal.ofReal_mul (div_nonneg hMc.le hMq.le)]
-  congr 1; field_simp [hMc.ne', hMq.ne']
+  congr 1
+  field_simp [hMc.ne', hMq.ne']
 
 /-- Pure real bound underlying `closeTo_uniform_of_mem_Icc`: if `a x ∈ [1 - ε, 1 + ε]` with mean
 `A`, then `∑ x with A ≤ a x, (a x - A) ≤ |α| * ε / 2`. -/
@@ -667,16 +711,18 @@ private theorem sum_pos_dev_le {α : Type} [Fintype α] [Nonempty α]
   set sNeg := Finset.univ.filter fun x => ¬ A ≤ a x
   set T : ℝ := ∑ x ∈ sPos, (a x - A)
   have hcard : (sPos.card : ℝ) + (sNeg.card : ℝ) = N := by
-    have hc := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset α))
-      (fun x => A ≤ a x)
-    dsimp only [N]; exact_mod_cast hc.trans Finset.card_univ
-  have hsum_zero : ∑ x : α, (a x - A) = 0 := by
-    rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      show N * A = ∑ y : α, a y from mul_div_cancel₀ _ hNpos.ne', sub_self]
+    dsimp only [N]
+    exact_mod_cast (Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset α))
+      (fun x => A ≤ a x)).trans Finset.card_univ
   have hT_neg : T = ∑ x ∈ sNeg, (A - a x) := by
-    have hs := Finset.sum_filter_add_sum_filter_not Finset.univ (fun x => A ≤ a x) (· |> (a · - A))
-    have : ∑ x ∈ sNeg, (A - a x) = -∑ x ∈ sNeg, (a x - A) := by
-      rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun _ _ => by ring
+    have hsum_zero : ∑ x : α, (a x - A) = 0 := by
+      rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+        mul_div_cancel₀ _ hNpos.ne', sub_self]
+    have hs := Finset.sum_filter_add_sum_filter_not
+      Finset.univ (fun x => A ≤ a x) (fun x => a x - A)
+    have hneg : ∑ x ∈ sNeg, (A - a x) = -∑ x ∈ sNeg, (a x - A) := by
+      rw [← Finset.sum_neg_distrib]
+      exact Finset.sum_congr rfl fun _ _ => by ring
     linarith
   have hT1 : T ≤ (sPos.card : ℝ) * (1 + ε - A) := by
     simpa only [nsmul_eq_mul] using Finset.sum_le_card_nsmul sPos (fun x => a x - A) (1 + ε - A)
@@ -686,8 +732,7 @@ private theorem sum_pos_dev_le {α : Type} [Fintype α] [Nonempty α]
     simpa only [nsmul_eq_mul] using Finset.sum_le_card_nsmul sNeg (fun x => A - a x) (A - (1 - ε))
       fun x _ => by linarith [(ha x).1]
   rcases hε0.eq_or_lt with rfl | hεpos
-  · have hA1 : A = 1 := by linarith
-    simpa [hA1] using hT1
+  · simpa [show A = 1 by linarith] using hT1
   · have h1 := mul_le_mul_of_nonneg_right hT1 (by linarith : 0 ≤ A - (1 - ε))
     have h2 := mul_le_mul_of_nonneg_right hT2 (by linarith : 0 ≤ 1 + ε - A)
     have hcomb : 2 * ε * T ≤ N * (ε ^ 2 - (A - 1) ^ 2) := by nlinarith
@@ -716,11 +761,11 @@ private theorem closeTo_uniform_of_mem_Icc {α : Type} [Fintype α] [Nonempty α
     rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top p x),
       ← ENNReal.ofReal_toReal (PMF.apply_ne_top (PMF.uniformOfFintype α) x),
       ← ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, hp x, PMF.uniformOfFintype_apply,
-      ENNReal.toReal_inv, ENNReal.toReal_natCast]
-    have hdiff : a x / S - N⁻¹ = (a x - A) / S := by
-      have hSN : S = N * A := (mul_div_cancel₀ S hNpos.ne').symm
-      field_simp [hSpos.ne', hNpos.ne']; linarith
-    rw [hdiff]
+      ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      show a x / S - N⁻¹ = (a x - A) / S by
+        have hSN : S = N * A := (mul_div_cancel₀ S hNpos.ne').symm
+        field_simp [hSpos.ne', hNpos.ne']
+        linarith]
     split_ifs with h
     · rfl
     · rw [ENNReal.ofReal_of_nonpos (div_nonpos_of_nonpos_of_nonneg (by linarith) hSpos.le),
@@ -732,8 +777,7 @@ private theorem closeTo_uniform_of_mem_Icc {α : Type} [Fintype α] [Nonempty α
     · rfl]
   refine ENNReal.ofReal_le_ofReal ?_
   rw [← Finset.sum_filter, ← Finset.sum_div, div_le_div_iff₀ hSpos (by positivity)]
-  have := sum_pos_dev_le hε0 ha
-  nlinarith [hS_lo, show 0 ≤ 1 - ε by linarith]
+  nlinarith [sum_pos_dev_le hε0 ha, hS_lo, show 0 ≤ 1 - ε by linarith]
 
 /-- Marginal closeness of `c` to uniform on `GridRep B q` (finite MR07 Lemma 5.7, p. 20). -/
 theorem idealGridSample_fst_closeTo_uniform
@@ -826,11 +870,14 @@ def SublatticeQuot.zero {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) : Sublattic
      simpa only [Pi.zero_apply, abs_zero] using Finset.sum_nonneg fun _ _ => abs_nonneg _,
    by
      have hz : WithLp.toLp 2 (fun i : Fin n => (((0 : Fin n → ℤ) i : ℤ) : ℝ)) = 0 := by
-       ext i; simp
-     rw [hz]; exact (intLattice B).zero_mem,
+       ext i
+       simp
+     rw [hz]
+     exact (intLattice B).zero_mem,
    by
      have hz : WithLp.toLp 2 (fun i : Fin n => (((0 : Fin n → ℤ) i : ℤ) : ℝ)) = 0 := by
-       ext i; simp
+       ext i
+       simp
      rw [hz, modParallelepiped_zero]⟩
 
 /-- The coordinate vector of `SublatticeQuot.zero B S` is `0`. -/
@@ -844,14 +891,14 @@ instance {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) : Nonempty (SublatticeQuot
 
 /-- `SublatticeQuot B S` is finite via the explicit coordinate box `[-∑_j |S i j|, ∑_j |S i j|]`. -/
 noncomputable instance {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) :
-    Fintype (SublatticeQuot B S) := by
+    Fintype (SublatticeQuot B S) :=
   let M : Fin n → ℤ := fun i => ∑ j : Fin n, |S i j|
-  have : Finite (SublatticeQuot B S) := Finite.of_injective
+  letI : Finite (SublatticeQuot B S) := Finite.of_injective
     (fun v : SublatticeQuot B S =>
       (fun i => ⟨v.val i, Finset.mem_Icc.mpr (abs_le.mp (v.property.1 i))⟩ :
         ∀ i : Fin n, { x : ℤ // x ∈ Finset.Icc (-M i) (M i) }))
     fun _ _ h => Subtype.ext (funext fun i => congrArg Subtype.val (congrFun h i))
-  exact Fintype.ofFinite (SublatticeQuot B S)
+  Fintype.ofFinite (SublatticeQuot B S)
 
 instance {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) : DecidableEq (SublatticeQuot B S) :=
   inferInstanceAs (DecidableEq (Subtype _))
@@ -872,8 +919,8 @@ private noncomputable def mkSublatticeQuot {n : ℕ} (B S : Matrix (Fin n) (Fin 
       rw [hm] at h1
       exact_mod_cast (by simpa [Int.cast_abs, Int.cast_sum] using h1 :
         (|(B *ᵥ m) i| : ℝ) ≤ (∑ j : Fin n, |S i j| : ℤ)),
-    by rw [← hm]; exact hw,
-    by rw [← hm]; exact modParallelepiped_idemp hS _⟩
+    hm ▸ hw,
+    hm ▸ modParallelepiped_idemp hS _⟩
 
 private theorem mkSublatticeQuot_toVec {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ)
     (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B) (k : Fin n → ℤ) :
@@ -895,16 +942,22 @@ private theorem sublatticeQuotCoord_mk {n : ℕ} (B S : Matrix (Fin n) (Fin n) �
       (sublatticeQuotCoord (mkSublatticeQuot B S hS hSB k)) = Submodule.Quotient.mk k := by
   set v := mkSublatticeQuot B S hS hSB k
   have hdiff : toVecℤ (B *ᵥ k) - v.toVec ∈ intLattice S := by
-    rw [mkSublatticeQuot_toVec]; exact sub_modParallelepiped_mem hS _
+    rw [mkSublatticeQuot_toVec]
+    exact sub_modParallelepiped_mem hS _
   obtain ⟨m, hm⟩ := (mem_intLattice_iff S _).1 hdiff
   rw [Submodule.Quotient.eq]
   refine ⟨-m, (mulVec_int_injective hB ?_).symm⟩
   change B *ᵥ (sublatticeQuotCoord v - k) = B *ᵥ (sublatticeMat B S hSB *ᵥ (-m))
   rw [Matrix.mulVec_mulVec, mul_sublatticeMat, Matrix.mulVec_neg, Matrix.mulVec_sub]
-  have hvi : toVecℤ (B *ᵥ k - B *ᵥ sublatticeQuotCoord v) = toVecℤ (S *ᵥ m) := by
-    convert hm using 1; ext i; simp [sublatticeQuotCoord_spec v]
-  have hz := toVecℤ_injective hvi
-  funext i; have := congrFun hz i; simp only [Pi.sub_apply, Pi.neg_apply] at this ⊢; omega
+  have hz := toVecℤ_injective
+    (show toVecℤ (B *ᵥ k - B *ᵥ sublatticeQuotCoord v) = toVecℤ (S *ᵥ m) by
+      convert hm using 1
+      ext i
+      simp [sublatticeQuotCoord_spec v])
+  funext i
+  have hi := congrFun hz i
+  simp only [Pi.sub_apply, Pi.neg_apply] at hi ⊢
+  omega
 
 private noncomputable def sublatticeQuotEquivQuot {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ)
     (hB : B.det ≠ 0) (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B) :
@@ -975,7 +1028,9 @@ theorem map_quotientHom_uniform_eq_uniform_sublatticeQuot
     {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) (hS : S.det ≠ 0)
     (hSB : intLattice S ≤ intLattice B) :
     letI : NeZero (S.det / B.det).natAbs :=
-      ⟨by rw [← card_sublatticeQuot hB hS hSB]; exact Fintype.card_ne_zero⟩
+      ⟨by
+        rw [← card_sublatticeQuot hB hS hSB]
+        exact Fintype.card_ne_zero⟩
     (PMF.uniformOfFintype (Fin n → ZMod (S.det / B.det).natAbs)).map
         (quotientHom B S hS hSB) =
       PMF.uniformOfFintype (SublatticeQuot B S) := by
@@ -984,7 +1039,9 @@ theorem map_quotientHom_uniform_eq_uniform_sublatticeQuot
   have hD : (S.det / B.det).natAbs = U.det.natAbs :=
     congrArg Int.natAbs (det_sublatticeMat hB hSB).symm
   have : NeZero (S.det / B.det).natAbs :=
-    ⟨by rw [← card_sublatticeQuot hB hS hSB]; exact Fintype.card_ne_zero⟩
+    ⟨by
+      rw [← card_sublatticeQuot hB hS hSB]
+      exact Fintype.card_ne_zero⟩
   have hsub (u v : Fin n → ℤ)
       (h : ∀ j, (u j : ZMod (S.det / B.det).natAbs) = (v j : ZMod (S.det / B.det).natAbs)) :
       u - v ∈ LinearMap.range U.mulVecLin :=
@@ -995,14 +1052,20 @@ theorem map_quotientHom_uniform_eq_uniform_sublatticeQuot
     { toFun := fun x => Submodule.Quotient.mk fun j => ((x j).val : ℤ)
       map_zero' := by
         change Submodule.Quotient.mk (fun _ : Fin n => (((0 : ZMod _).val : ℤ))) = 0
-        simp only [ZMod.val_zero, Nat.cast_zero]; exact Submodule.Quotient.mk_zero _
+        simp only [ZMod.val_zero, Nat.cast_zero]
+        exact Submodule.Quotient.mk_zero _
       map_add' := fun x y => by
         rw [← Submodule.Quotient.mk_add, Submodule.Quotient.eq]
-        exact hsub _ _ fun j => by push_cast; simp }
+        exact hsub _ _ fun j => by
+          push_cast
+          simp }
   have hsurj : Function.Surjective φ := fun qk => Quotient.inductionOn qk fun k =>
     ⟨fun j => (k j : ZMod _), by
       change Submodule.Quotient.mk (fun j => (((k j : ZMod _).val : ℤ))) = Submodule.Quotient.mk k
-      rw [Submodule.Quotient.eq]; exact hsub _ _ fun j => by push_cast; simp⟩
+      rw [Submodule.Quotient.eq]
+      exact hsub _ _ fun j => by
+        push_cast
+        simp⟩
   have hcomp : quotientHom B S hS hSB = e.symm ∘ φ := funext fun x =>
     e.injective <| by
       rw [Function.comp_apply, Equiv.apply_symm_apply]
@@ -1024,14 +1087,18 @@ private theorem gridRepToZMod_val {n : ℕ} {S : Matrix (Fin n) (Fin n) ℤ} (hS
     conv_lhs => rw [← w.modParallelepiped_toVec]
     exact congrFun (inv_mulVec_modParallelepiped hS w.toVec) k
   set m : ℤ := Int.floor ((q : ℝ) * ((matR S)⁻¹ *ᵥ WithLp.ofLp w.toVec) k)
-  have hm0 : 0 ≤ m := Int.floor_nonneg.mpr (by rw [hξ]; positivity)
+  have hm0 : 0 ≤ m := Int.floor_nonneg.mpr <| by
+    rw [hξ]
+    positivity
   have hm1 : m < (q : ℤ) := Int.floor_lt.2 <| by
-    rw [hξ]; simpa using mul_lt_mul_of_pos_left
+    rw [hξ]
+    simpa using mul_lt_mul_of_pos_left
       (Int.fract_lt_one (((matR S)⁻¹ *ᵥ WithLp.ofLp w.toVec) k)) (Nat.cast_pos.mpr hq)
   change ((m : ZMod q).val : ℤ) = m
   have hlt : m.toNat < q := by omega
-  rw [show (m : ZMod q) = ((m.toNat : ℕ) : ZMod q) by rw [← Int.cast_natCast,
-    Int.toNat_of_nonneg hm0], ZMod.val_natCast_of_lt hlt, Int.toNat_of_nonneg hm0]
+  rw [show (m : ZMod q) = ((m.toNat : ℕ) : ZMod q) by
+    rw [← Int.cast_natCast, Int.toNat_of_nonneg hm0], ZMod.val_natCast_of_lt hlt,
+    Int.toNat_of_nonneg hm0]
 
 /-- Single-column combining map `(v, c) ↦ (w, a)` where `w = (v + c) mod P(S)` and
 `a = ⌊q S⁻¹ w⌋ mod q` (MR07 Lemma 5.8, p. 21). -/
@@ -1071,7 +1138,8 @@ theorem combineColumn_snd_val {n : ℕ} {B S : Matrix (Fin n) (Fin n) ℤ}
     (((combineColumn B S q v c).2 k).val : ℤ) =
       Int.floor ((q : ℝ) * (((S.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ
         WithLp.ofLp (combineColumn B S q v c).1.toVec) k)) := by
-  rw [combineColumn_snd_eq hS hq]; exact gridRepToZMod_val hS hq _ k
+  rw [combineColumn_snd_eq hS hq]
+  exact gridRepToZMod_val hS hq _ k
 
 /-- Query matrix `A ∈ ZMod q^{n×m}` produced by the combining procedure from `(V, C)`. -/
 @[expose] noncomputable def combineMatrix {n m : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) (q : ℕ)
@@ -1101,7 +1169,9 @@ theorem combineOutput_mem_intLattice {n m : ℕ} (B S : Matrix (Fin n) (Fin n) �
     (hSB ((mem_intLattice_iff S _).2 ⟨_, rfl⟩))
   rw [show (C j).toVec - (combineColumn B S q (V j) (C j)).1.toVec =
     ((V j).toVec + (C j).toVec - modParallelepiped S ((V j).toVec + (C j).toVec)) -
-      (V j).toVec by rw [combineColumn_fst_toVec hS hq]; abel]
+      (V j).toVec by
+    rw [combineColumn_fst_toVec hS hq]
+    abel]
   exact Submodule.sub_mem _ (hSB (sub_modParallelepiped_mem hS _)) (V j).mem_intLattice
 
 private theorem combineColumn_fst_bijective {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ)
@@ -1140,7 +1210,9 @@ private noncomputable def zmodShiftVec {n q : ℕ} (S : Matrix (Fin n) (Fin n) �
 private theorem zmodShiftVec_add_neg_mem {n q : ℕ} [NeZero q] (S : Matrix (Fin n) (Fin n) ℤ)
     (b : Fin n → ZMod q) : zmodShiftVec S b + zmodShiftVec S (-b) ∈ intLattice S := by
   have hdvd (k : Fin n) : (q : ℤ) ∣ (((b k).val : ℤ) + (((-b) k).val : ℤ)) :=
-    (ZMod.intCast_zmod_eq_zero_iff_dvd _ q).1 (by push_cast; simp)
+    (ZMod.intCast_zmod_eq_zero_iff_dvd _ q).1 (by
+      push_cast
+      simp)
   refine (mem_intLattice_iff S _).2
     ⟨fun k => (((b k).val : ℤ) + (((-b) k).val : ℤ)) / (q : ℤ), ?_⟩
   have hq0 : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.pos q).ne'
@@ -1162,7 +1234,10 @@ private theorem inv_mulVec_zmodShiftVec {n q : ℕ} (S : Matrix (Fin n) (Fin n) 
     (matR S)⁻¹ *ᵥ WithLp.ofLp (zmodShiftVec S b) = fun j => ((b j).val : ℝ) / q := by
   have : WithLp.ofLp (zmodShiftVec S b) = matR S *ᵥ fun j => ((b j).val : ℝ) / q := by
     change (q : ℝ)⁻¹ • WithLp.ofLp (toVecℤ (S *ᵥ _)) = _
-    rw [ofLp_toVecℤ_mulVec, ← Matrix.mulVec_smul]; congr 1; funext j; simp [div_eq_inv_mul]
+    rw [ofLp_toVecℤ_mulVec, ← Matrix.mulVec_smul]
+    congr 1
+    funext j
+    simp [div_eq_inv_mul]
   rw [this, Matrix.mulVec_mulVec, matR_inv_mul hS, Matrix.one_mulVec]
 
 private theorem map_gridRepToZMod_uniform {n q : ℕ} [NeZero q] (S : Matrix (Fin n) (Fin n) ℤ)
@@ -1193,14 +1268,18 @@ private theorem map_gridRepToZMod_uniform {n q : ℕ} [NeZero q] (S : Matrix (Fi
       funext j
       change Int.fract (((matR S)⁻¹ *ᵥ (WithLp.ofLp w.toVec + WithLp.ofLp (zmodShiftVec S b))) j)
         = _
-      rw [Matrix.mulVec_add, inv_mulVec_zmodShiftVec S hS b]; rfl
+      rw [Matrix.mulVec_add, inv_mulVec_zmodShiftVec S hS b]
+      rfl
     simp only [gridRepToZMod, Pi.add_apply, hto, Int.fract]
     set ξ := ((matR S)⁻¹ *ᵥ WithLp.ofLp w.toVec) k
     set m := Int.floor (ξ + ((b k).val : ℝ) / q)
     rw [show (q : ℝ) * (ξ + ((b k).val : ℝ) / q - (m : ℝ)) =
-      (q : ℝ) * ξ + ((b k).val : ℤ) - ((q : ℤ) * m : ℤ) by push_cast; field_simp [hq0],
+      (q : ℝ) * ξ + ((b k).val : ℤ) - ((q : ℤ) * m : ℤ) by
+        push_cast
+        field_simp [hq0],
       Int.floor_sub_intCast, Int.floor_add_intCast]
-    push_cast; simp
+    push_cast
+    simp
   exact Cslib.Probability.PMF.uniformOfFintype_map_of_shift fun c =>
     ⟨⟨shift c, shift (-c), hinv c, fun w => by simpa [neg_neg] using hinv (-c) w⟩, hmap c⟩
 
@@ -1259,19 +1338,18 @@ private theorem combineOutput_sub_eq_fract
       simpa [A_int, combineMatrix, Matrix.mulVec, dotProduct, ZMod.natCast_zmod_val] using
         congrFun hker k
     have hA_eq (j : Fin m) : (A_int k j : ℝ) = (Int.floor (u j k) : ℝ) := by
-      dsimp only [A_int, u]; rw [combineColumn_snd_eq hS hq]
-      exact_mod_cast gridRepToZMod_val hS hq (W j) k
+      simpa [A_int, u, combineColumn_snd_eq hS hq] using
+        congrArg (Int.cast : ℤ → ℝ) (gridRepToZMod_val hS hq (W j) k)
     have hcast : (q : ℝ) * (((A_int *ᵥ z) k / (q : ℤ) : ℤ) : ℝ) = ((A_int *ᵥ z) k : ℝ) := by
       exact_mod_cast Int.mul_ediv_cancel' hdvd
     rw [inv_mul_eq_div, eq_div_iff hq0, mul_comm, hcast]
     simp [Matrix.mulVec, dotProduct, hA_eq, mul_comm]
   have hW_eq (j : Fin m) : (W j).toVec = ∑ k : Fin n, ((q : ℝ)⁻¹ * u j k) • intCol S k := by
-    have hinv : WithLp.ofLp (W j).toVec = matR S *ᵥ ((matR S)⁻¹ *ᵥ WithLp.ofLp (W j).toVec) := by
+    have heq := congrArg (WithLp.toLp 2) <| show WithLp.ofLp (W j).toVec =
+        matR S *ᵥ ((matR S)⁻¹ *ᵥ WithLp.ofLp (W j).toVec) by
       rw [Matrix.mulVec_mulVec, matR_mul_inv hS, Matrix.one_mulVec]
-    have heq := congrArg (WithLp.toLp 2) hinv
     rw [matR_mulVec_eq_sum_intCol] at heq
-    exact heq.trans (Finset.sum_congr rfl fun k _ => by
-      dsimp only [u]; rw [inv_mul_cancel_left₀ hq0])
+    exact heq.trans (Finset.sum_congr rfl fun k _ => by simp only [u, inv_mul_cancel_left₀ hq0])
   have hS_eq : toVecℤ (S *ᵥ fun k => (A_int *ᵥ z) k / (q : ℤ)) =
       ∑ k : Fin n, ((q : ℝ)⁻¹ * ∑ j : Fin m, (z j : ℝ) * (Int.floor (u j k) : ℝ)) •
         intCol S k := by
@@ -1281,8 +1359,8 @@ private theorem combineOutput_sub_eq_fract
     simp_rw [hdiv]
   have hlhs : combineOutput B S q V C z - ∑ j : Fin m, z j • (C j).toVec =
       toVecℤ (S *ᵥ fun k => (A_int *ᵥ z) k / (q : ℤ)) - ∑ j : Fin m, (z j : ℝ) • (W j).toVec := by
-    unfold combineOutput; dsimp only
-    simp_rw [smul_sub, Finset.sum_sub_distrib, ← Int.cast_smul_eq_zsmul ℝ]; abel
+    simp only [combineOutput, smul_sub, Finset.sum_sub_distrib, ← Int.cast_smul_eq_zsmul ℝ]
+    abel
   rw [hlhs, hS_eq]
   simp_rw [hW_eq, Finset.smul_sum, smul_smul]
   rw [Finset.sum_comm, ← Finset.sum_sub_distrib]
@@ -1324,7 +1402,9 @@ theorem combineOutput_mem_intLattice_and_norm_sub_le
               exact mul_le_of_le_one_right (abs_nonneg _) (Int.fract_lt_one _).le).trans
               (sum_abs_le_sqrt_mul_norm z)
         exact mul_le_mul hcoeff (norm_le_pi_norm (intCol S) k) (norm_nonneg _) (by positivity)
-    _ = Real.sqrt m * n * ‖intCol S‖ * ‖toVecℤ z‖ := by simp; ring
+    _ = Real.sqrt m * n * ‖intCol S‖ * ‖toVecℤ z‖ := by
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      ring
 
 /-! ### Part 4: Finite Single-Call `IncGDD` Reduction Step (Finite MR07 Theorem 5.9 Step) -/
 
@@ -1354,11 +1434,14 @@ private theorem exists_guess_of_isEll2Solution {n m q : ℕ} {A : Matrix (Fin n)
     {β : ℝ} {z : Fin m → ℤ} (hz : SIS.IsEll2Solution A β z) :
     ∃ g : Fin m × Bool × Fin (Nat.floor β), z g.1 = guessAlpha g.2.1 g.2.2 := by
   obtain ⟨j, hj⟩ : ∃ j : Fin m, z j ≠ 0 := by
-    by_contra h; push Not at h; exact hz.1 (funext h)
+    by_contra h
+    push Not at h
+    exact hz.1 (funext h)
   have hnat_pos : 1 ≤ (z j).natAbs := Int.natAbs_pos.mpr hj
   have hnat_le : (z j).natAbs ≤ Nat.floor β := by
     have h := hz.isSolution.2.1 j
-    rw [Int.abs_eq_natAbs] at h; exact_mod_cast h
+    rw [Int.abs_eq_natAbs] at h
+    exact_mod_cast h
   refine ⟨(j, decide (0 < z j), ⟨(z j).natAbs - 1, by omega⟩), ?_⟩
   by_cases hpos : 0 < z j <;> simp [guessAlpha, hpos] <;> omega
 
@@ -1432,7 +1515,8 @@ private theorem mr07_variance_const_le {m : ℕ} {ε : ℝ} (hε0 : 0 ≤ ε)
     nlinarith [le_max_right (1 : ℝ) (Real.sqrt m)]
   have hm_sq : (m : ℝ) * ε ^ 2 ≤ 1 / 160000 := by
     have := pow_le_pow_left₀ (by positivity) hmul 2
-    rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg m)] at this; linarith
+    rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg m)] at this
+    linarith
   have hterm1 : 1 / (2 * Real.pi) ≤ 1 / 6.28 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith [Real.pi_gt_d2])
   have hterm2 : ε / (1 - ε) ≤ 1 / 399 := (div_le_iff₀ (by linarith)).2 (by linarith)
@@ -1502,13 +1586,16 @@ private theorem integral_norm_sum_smul_sq_discreteGaussian_le
       ZLattice.norm_tsum_discreteGaussian_smul_sub_sq_le (intLattice B) s hs (centers i) ε hε1 hdual
   have hs2_n : s ^ 2 * n * β ^ 2 = 4 * r ^ 2 := by
     have hn' : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    dsimp only [s]; rw [div_pow, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
-    field_simp [hn', (show β ≠ 0 by linarith)]; ring
+    dsimp only [s]
+    rw [div_pow, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
+    field_simp [hn', (show β ≠ 0 by linarith)]
+    ring
   have hfactor : (1 / (2 * Real.pi) + ε / (1 - ε)) * s ^ 2 * n +
       (ε / (1 - ε)) ^ 2 * s ^ 2 * n * Fintype.card (Fin m) ≤ 1 / 6 * (s ^ 2 * n) := by
     have := mul_le_mul_of_nonneg_right (mr07_variance_const_le (m := m) hε0 hε)
       (by positivity : 0 ≤ s ^ 2 * n)
-    simp only [Fintype.card_fin]; linarith
+    simp only [Fintype.card_fin]
+    linarith
   have hsum_z_sq : ∑ i : Fin m, (z i : ℝ) ^ 2 ≤ β ^ 2 :=
     norm_sq_toVecℤ z ▸ pow_le_pow_left₀ (norm_nonneg _) hz_norm 2
   refine (ProbabilityTheory.integral_norm_sum_smul_sq_le_of_iIndepFun hind hL2 hsq hmean
@@ -1548,11 +1635,13 @@ private theorem cond_gaussian_sum_le_prob_ge_one_third
     ((memLp_two_iff_integrable_sq_norm hMem.aestronglyMeasurable).1 hMem) (r ^ 2)).trans hE
   have hbad_le : (P.toMeasure {Y | r ^ 2 ≤ ‖∑ i : Fin m, (z i : ℝ) •
       ((Y i : EuclideanSpace ℝ (Fin n)) - centers i)‖ ^ 2}).toReal ≤ 2 / 3 := by
-    rw [measureReal_def] at hbad; nlinarith [sq_pos_of_pos hr]
+    rw [measureReal_def] at hbad
+    nlinarith [sq_pos_of_pos hr]
   have hadd := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl P S_good
   have hcompl : (P.toOuterMeasure S_goodᶜ).toReal ≤ 2 / 3 := by
     have : IsProbabilityMeasure P.toMeasure := by
-      rw [toMeasure_piFin]; infer_instance
+      rw [toMeasure_piFin]
+      infer_instance
     have hmeas : MeasurableSet S_goodᶜ := (Set.to_countable S_good).measurableSet.compl
     rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply P hmeas]
     exact (ENNReal.toReal_mono (measure_ne_top P.toMeasure _)
@@ -1608,20 +1697,26 @@ private theorem combineOutput_sub_sum_isSolution
         ∑ i : Fin m, z i • (C i).toVec := by
     simp_rw [smul_sub, smul_add, Finset.sum_sub_distrib, Finset.sum_add_distrib]
     rw [sum_smul_guessTarget_eq_neg t gu z hzg]
-    simp_rw [Int.cast_smul_eq_zsmul]; abel
+    simp_rw [Int.cast_smul_eq_zsmul]
+    abel
   have hcomb_le : ‖combineOutput B S q V C z - ∑ i : Fin m, z i • (C i).toVec‖ ≤
       ‖intColCast B S hB‖ / g := by
     rw [norm_intColCast]
     have h1 := (combineOutput_mem_intLattice_and_norm_sub_le hq_pos B S hS hSB V C z hsis.2.2).2
     have h2 : Real.sqrt m * n * ‖intCol S‖ * ‖toVecℤ z‖ / q ≤
-        Real.sqrt m * n * ‖intCol S‖ * β / q := by gcongr; exact hsis.2.1
+        Real.sqrt m * n * ‖intCol S‖ * β / q := by
+      gcongr
+      exact hsis.2.1
     refine h1.trans (h2.trans ?_)
     rw [div_le_div_iff₀ (Nat.cast_pos.mpr hq_pos) hg]
     nlinarith [mul_le_mul_of_nonneg_right hq (norm_nonneg (intCol S))]
   calc ‖(combineOutput B S q V C z - ∑ i : Fin m, z i • (Y i : EuclideanSpace ℝ (Fin n))) - t‖
       = ‖(combineOutput B S q V C z - ∑ i : Fin m, z i • (C i).toVec) -
           ∑ i : Fin m, (z i : ℝ) • ((Y i : EuclideanSpace ℝ (Fin n)) -
-            (guessTarget t gu i + (C i).toVec))‖ := by rw [hsum_eq]; congr 1; abel
+            (guessTarget t gu i + (C i).toVec))‖ := by
+        rw [hsum_eq]
+        congr 1
+        abel
     _ ≤ ‖combineOutput B S q V C z - ∑ i : Fin m, z i • (C i).toVec‖ +
           ‖∑ i : Fin m, (z i : ℝ) • ((Y i : EuclideanSpace ℝ (Fin n)) -
             (guessTarget t gu i + (C i).toVec))‖ := norm_sub_le _ _
@@ -1701,7 +1796,9 @@ private theorem idealJoint_good_prob_ge
   let E_AZ : Set (Guess × Matrix (Fin n) (Fin m) (ZMod q) × (Fin m → ℤ)) :=
     {x | SIS.IsEll2Solution x.2.1 β x.2.2 ∧ x.2.2 x.1.1 = guessAlpha x.1.2.1 x.1.2.2}
   have hcard : (Fintype.card Guess : ℝ) = 2 * (Nat.floor β : ℝ) * m := by
-    simp only [Guess, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]; push_cast; ring
+    simp only [Guess, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]
+    push_cast
+    ring
   have hge := Cslib.Probability.PMF.toOuterMeasure_bind_ge_mul pAZ
     (fun p => (PMF.uniformOfFintype Guess).map fun gu => (gu, p.1, p.2))
     {p | SIS.IsEll2Solution p.1 β p.2} E_AZ (s₁ := (sisEll2Advantage q β F : ℝ))
