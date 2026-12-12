@@ -9,18 +9,22 @@ module
 
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Tests and nonvacuity witness for Weak Boneh–Boyen `WeakCMA` security
 
-Private tests for `CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH` and
-`CslibFrontier.Crypto.Computational.BonehBoyenSig.Security`:
+Private tests for `CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH`,
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.Security`, and ordinary-import exposure
+for `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`:
 
 * `inputReadingForger`, `inputReadingForger_isPPT`, and `qsdhAdversary_inputReadingForger_isPPT`:
   checked non-trivial input-reading `WeakForger.IsPPT` witness and `qsdhAdversary` reduction
   efficiency instantiation (`#11067`).
 * `not_qsdhHard_const`: nonvacuity of `Cslib.Crypto.BonehBoyenSig.QSDHHard` against fixed group
   descriptors.
+* Ordinary-import exposure checks for `PrimeOrderGroupFamily.polyMulLinear` and
+  `PrimeOrderGroupFamily.evalPowers` (`#14393`).
 -/
 
 set_option linter.privateModule false
@@ -97,7 +101,24 @@ private theorem not_qsdhHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
   simp only [hprob] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
 
-/-! ### External-module exposure witnesses (`#14373`, `#14392`) -/
+/-! ### External-module exposure witnesses (`#14373`, `#14392`, `#14393`) -/
+
+private example :
+    PrimeOrderGroupFamily.polyMulLinear 5 2 [] = [0] ∧
+      PrimeOrderGroupFamily.polyMulLinear 5 2 [1, 3] = [2, 2, 3] := by
+  decide
+
+open CslibFrontierTests.Crypto.PrimeFieldGroups in
+private example :
+    let d5 : PrimeDesc := ⟨5, by decide⟩
+    let pWords := [primeFields.encode d5 (2 : ZMod 5)]
+    primeFields.evalPowers 0 d5 [] pWords = primeFields.encode d5 0 ∧
+      primeFields.evalPowers 1 d5 [2] pWords = [] := by
+  refine ⟨rfl, ?_⟩
+  unfold PrimeOrderGroupFamily.evalPowers
+  rw [List.zip_cons_cons, List.foldl_cons, List.zip_nil_left, List.foldl_nil,
+    PrimeOrderGroupFamily.smul_encode, PrimeOrderGroupFamily.add_encode]
+  decide
 
 private example :
     polyProd 2 1 [0, 1] =

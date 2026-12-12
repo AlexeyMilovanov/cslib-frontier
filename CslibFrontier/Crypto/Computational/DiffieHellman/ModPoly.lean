@@ -39,7 +39,8 @@ from encoded generator power tables (`evalPowers`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_polyMulLinear`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear`: uniform
   polynomial-time certificates for `polyMulLinear` and iterated products.
-* `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_eq_encode`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.length_evalPowers_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_eq_encode`,
   `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_ofFn`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_evalPowers`: algebraic correctness and
   clamped polynomial-time evaluation in `F`.
@@ -53,6 +54,7 @@ open Turing.MultiTapeTM
 
 /-- Multiply a little-endian modulo-`q` coefficient list `p` by `(X + c)`, returning `[]` when
 `q = 0`. -/
+@[expose]
 def polyMulLinear (q c : ℕ) (p : List ℕ) : List ℕ :=
   if q = 0 then []
   else ((0 :: p).zip ((p.map fun a => c * a % q) ++ [0])).map fun ab => (ab.1 + ab.2) % q
@@ -205,6 +207,7 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
 
 /-- Evaluate a little-endian polynomial `coeffs` in `F.Carrier d` from a table `powersWords` of
 encoded generator powers `[g₀, x • g₀, …]`, clamping intermediate lengths above `cap`. -/
+@[expose]
 def evalPowers (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
     (coeffs : List ℕ) (powersWords : List (List Bool)) : List Bool :=
   (coeffs.zip powersWords).foldl
@@ -268,6 +271,32 @@ theorem evalPowers_ofFn (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
   refine F.evalPowers_eq_encode cap d hcap coeffs _ x g (by simpa using hlen) fun i hi => ?_
   simp [List.getElem_ofFn]
 
+/-- Evaluating `F.evalPowers cap d [] powersWords` returns `F.encode d 0` without requiring an
+encoding cap hypothesis `hcap`. -/
+@[simp]
+theorem evalPowers_nil (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (powersWords : List (List Bool)) :
+    F.evalPowers cap d [] powersWords = F.encode d 0 := rfl
+
+private lemma length_evalPowersStep_le (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (acc : List Bool) (cw : ℕ × List Bool) :
+    (let next := F.add (d, acc, F.smul (d, cw.1, cw.2))
+     if next.length ≤ cap then next else []).length ≤ max (F.encode d 0).length cap := by
+  dsimp only
+  split_ifs with h
+  · exact h.trans (le_max_right _ _)
+  · simp
+
+/-- Output word length of `F.evalPowers cap d coeffs powersWords` is clamped to at most
+`max (F.encode d 0).length cap`. -/
+theorem length_evalPowers_le (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+    (coeffs : List ℕ) (powersWords : List (List Bool)) :
+    (F.evalPowers cap d coeffs powersWords).length ≤ max (F.encode d 0).length cap := by
+  unfold evalPowers
+  exact (coeffs.zip powersWords).foldlRecOn
+    (motive := fun acc => acc.length ≤ max (F.encode d 0).length cap)
+    _ (le_max_left _ _) fun acc _ cw _ => length_evalPowersStep_le F cap d acc cw
+
 /-- Clamped `F.evalPowers` is computable in polynomial time on arbitrary encoded inputs. -/
 @[fun_prop]
 theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
@@ -294,11 +323,7 @@ theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
     (by realize_ppt) (by realize_ppt) hzero (by realize_ppt)
     (fun a acc => acc.length ≤ max (F.encode (d a) 0).length (cap a))
     (fun _ => le_max_left _ _)
-    (fun _ _ _ _ _ => by
-      dsimp only
-      split_ifs with h
-      · exact h.trans (le_max_right _ _)
-      · simp)
+    (fun a acc cw _ _ => length_evalPowersStep_le F (cap a) (d a) acc cw)
     (size := fun a => max (F.encode (d a) 0).length (cap a)) (by growth_poly)
     (fun _ acc h => h)
 
