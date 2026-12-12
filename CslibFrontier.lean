@@ -4598,6 +4598,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction.RSA
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotBase
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreePartition.Basic
 public import CslibFrontier.Foundations.Algebra.PoincareBirkhoffWittAndGrassmannPlucker
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.GreeneKleitman
@@ -10707,6 +10708,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.DeterministicTime
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Query
 public import CslibFrontier.Crypto.Protocols.FNPPSI
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Blakley
 public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
@@ -11393,6 +11395,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMa
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.WordTarget
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Basic
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzParameters
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Foundations.Data.List.SelectDistinct

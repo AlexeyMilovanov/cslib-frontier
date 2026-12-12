@@ -106,8 +106,8 @@ theorem test_fr_trace :
     (Memory.spec 64).clientResult sFR (nibbleSizeGenProg (testFRP, 0x123)) = 3 := by
   have hinit := framedTriple_initFRTablesGen testFRP testState0 testState0_wf testFRP_valid
   set sFR := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-  have hvFR : testFRP.Valid sFR.frontier := hinit.post.1.symm ▸ testFRP_valid
-  have hrep := hinit.post.2.2
+  have hvFR : testFRP.Valid sFR.frontier := hinit.post.frontier_eq.symm ▸ testFRP_valid
+  have hrep := hinit.post.rep
   have hp := framedTriple_lookupPopcount hvFR hrep (by decide : 11 < testFRP.powB)
   have hs := framedTriple_lookupSelect1 hvFR hrep (by decide : 11 < testFRP.powB) (k := 2)
     (by decide)
@@ -125,7 +125,7 @@ theorem test_fr_trace :
   have hfk0 : findKickPure 4 3 2 0 = 0 := by decide
   have hfk1 : findKickPure 4 3 2 1 = 4 := by decide
   have hns : nibbleSize 0x123 = 3 := by decide
-  refine ⟨hrep, hinit.post.1, ?_, ?_, hp.post.2.trans hpop, hs.post.2.trans hsel,
+  refine ⟨hrep, hinit.post.frontier_eq, ?_, ?_, hp.post.2.trans hpop, hs.post.2.trans hsel,
     hf.post.2.trans hfz, hk0.post.2.trans hfk0, hk1.post.2.trans hfk1,
     hn0.post.2, hn3.post.2.trans hns⟩
   · exact (hinit.modifies.mem_eq_of_not_mem (a := 0) (by decide) (by
@@ -183,13 +183,13 @@ theorem native_lookupFirstZeroSlice :
   obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
     runNativeBounded (appendWords frTablesParamsWords (WordEncoding.encode (α := ℕ × ℕ)))
       realizesBounded_lookupFirstZeroSlice
-  have hq := framedTriple_lookupFirstZeroSlice (hinit.post.1.symm ▸ testFRP_valid)
+  have hq := framedTriple_lookupFirstZeroSlice (hinit.post.frontier_eq.symm ▸ testFRP_valid)
     htr.1 (by decide : 4 ≤ testFRP.b) (x := 11)
   have hq_st : (Memory.spec 64).clientState sFR (lookupFirstZeroSliceProg (testFRP, (11, 4))) =
       sFR := hq.post.1
   obtain ⟨x, y, hx, hsrc, hxs, hex, hys, hout⟩ := hrun 64 (testFRP, (11, 4)) sFR
-    (fun i => by fin_cases i <;> decide) hinit.post.2.1
-    ⟨rfl, hinit.post.1.symm ▸ testFRP_valid, by decide⟩ hq.validHistory
+    (fun i => by fin_cases i <;> decide) hinit.post.wellFormed
+    ⟨rfl, hinit.post.frontier_eq.symm ▸ testFRP_valid, by decide⟩ hq.validHistory
   have hout0 : y.regs (res 0) = 2 := (hout 0).trans (by
     change (Memory.spec 64).clientResult sFR (lookupFirstZeroSliceProg (testFRP, (11, 4))) = 2
     exact htr.2.2.2.2.2.2.1)
@@ -221,13 +221,13 @@ theorem native_nibbleSizeGen :
   obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
     runNativeBounded (appendWords frTablesParamsWords (WordEncoding.encode (α := ℕ)))
       realizesBounded_nibbleSizeGen
-  have hq := framedTriple_nibbleSizeGen (hinit.post.1.symm ▸ testFRP_valid)
+  have hq := framedTriple_nibbleSizeGen (hinit.post.frontier_eq.symm ▸ testFRP_valid)
     htr.1 (v := 0x12) (by decide : 0x12 < 2 ^ (4 * testFRP.b))
   have hq_st : (Memory.spec 64).clientState sFR (nibbleSizeGenProg (testFRP, 0x12)) = sFR :=
     hq.post.1
   obtain ⟨x, y, hx, hsrc, hxs, hex, hys, hout⟩ := hrun 64 (testFRP, 0x12) sFR
-    (fun i => by fin_cases i <;> decide) hinit.post.2.1
-    ⟨rfl, hinit.post.1.symm ▸ testFRP_valid⟩ hq.validHistory
+    (fun i => by fin_cases i <;> decide) hinit.post.wellFormed
+    ⟨rfl, hinit.post.frontier_eq.symm ▸ testFRP_valid⟩ hq.validHistory
   have hout0 : y.regs (res 0) = 2 := (hout 0).trans (by
     change (Memory.spec 64).clientResult sFR (nibbleSizeGenProg (testFRP, 0x12)) = 2
     exact hq.post.2.trans (by decide))

@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Set
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Find
-import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 public import CslibFrontierTests.DataStructure.WordRAM.RadixFreeTree
 
 /-!
@@ -125,7 +124,7 @@ private theorem test_tree_state0_valid :
   have hs59 : s0.mem 59 = 999 := (hinit.modifies.mem_eq_of_not_mem (a := 59) (by decide) (by
     simp [FRTablesParams.allRegion, FRTablesParams.popRegion, FRTablesParams.selRegion,
       FRTablesParams.kickRegion, packedWords, testFRP])).trans rfl
-  exact ⟨hval.1, hmem0, hinit.post.2.2, hinit.post.1, hinit.post.2.1, hs0, hs59⟩
+  exact ⟨hval.1, hmem0, hinit.post.rep, hinit.post.frontier_eq, hinit.post.wellFormed, hs0, hs59⟩
 
 private theorem set_step_props {s : Memory.State} (hwf : Memory.WellFormed 64 s)
     (hfr : s.frontier = 60) (hrep : FRTablesRep testFRP s.mem)
