@@ -16004,6 +16004,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Foundations.Data.BitString.HalfSplit
 public import CslibFrontier.Computability.DecisionTree.Switching
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCornerSwap
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyRowMasks
 public import CslibFrontier.Foundations.Algebra.BooleanCubePolarization
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierLevelL1
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.GateAndIntersection

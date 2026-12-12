@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 public import Mathlib.NumberTheory.Real.GoldenRatio
 import CslibFrontier.Tactic.LinarithCast
 
@@ -88,7 +89,7 @@ open Matrix
 namespace AvisChvatal
 
 open KleeMinty (flipped pair isX var Basic pair_castAdd pair_natAdd isX_castAdd pair_var
-  not_basic_var_not exists_lowest_zero)
+  not_basic_var_not)
 
 section BitCombinatorics
 
@@ -599,7 +600,7 @@ theorem blandStep_dict (hα : 0 < α) (hβ : 2 * α < β) {N : ℕ} (hN : N < 2 
       exact ⟨hs_ent, blandLeaving_dict hα hβ hp_bit0⟩
     · rw [hnext]
       exact pivot_dict_toggle hp_bit0
-  · obtain ⟨j0, hj0, hj_bit, hlow⟩ := exists_lowest_zero hN
+  · obtain ⟨j0, hj0, hj_bit, hlow⟩ := Nat.exists_lowest_zero hN
     let j : Fin n := ⟨j0, hj0⟩
     have hj_bit1 : N.testBit (j0 + 1) = true := by
       by_contra hcon
@@ -661,7 +662,7 @@ theorem objConst_dict_lt_nextBit (hα : 0 < α) (hβ : 2 * α < β) {N : ℕ}
     rw [hnext, dict_objConst, dict_objConst, zVal_toggle_top hp0 p.isLt]
     have hcp : 0 < cost α n N p := (cost_pos_iff (K := K) (α := α) hα hN2 p).mpr hp0
     exact lt_add_of_pos_right _ (mul_pos hcp (rowConst_pos (K := K) hα hβ N p))
-  · obtain ⟨j0, hj0, hj_bit, hlow⟩ := exists_lowest_zero hN
+  · obtain ⟨j0, hj0, hj_bit, hlow⟩ := Nat.exists_lowest_zero hN
     rw [nextBit_eq_succ_of_not_exists ex, ← toggle_of_lowest_zero hj_bit hlow,
       dict_objConst, dict_objConst, zVal_toggle_top hj_bit hj0]
     have hcj : 0 < cost α n N j0 := (cost_pos_iff (K := K) (α := α) hα hN2 ⟨j0, hj0⟩).mpr hj_bit

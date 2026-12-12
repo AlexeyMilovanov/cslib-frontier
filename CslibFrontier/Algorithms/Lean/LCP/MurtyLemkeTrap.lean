@@ -726,7 +726,7 @@ private theorem bardRule_murty {K : Type*} [Field K] [LinearOrder K] [IsStrictOr
       bardRule (upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) (grayBasis n N)) =
         some j := by
   have hNlt : N < 2 ^ n := lt_of_lt_of_le hN (Nat.sub_le _ _)
-  obtain ⟨j, hj_lt, hj0, hlow⟩ := Simplex.KleeMinty.exists_lowest_zero hN
+  obtain ⟨j, hj_lt, hj0, hlow⟩ := Nat.exists_lowest_zero hN
   refine ⟨⟨j, hj_lt⟩, hj0, hlow, ?_⟩
   rw [bardRule, Simplex.minOpt_eq_some_iff]
   refine ⟨Finset.mem_filter.mpr
@@ -743,7 +743,7 @@ private theorem mostNegativeRule_murty {K : Type*} [Field K] [LinearOrder K]
         (grayBasis n N)) = some j := by
   have hα_pos : (0 : K) < α := zero_lt_one.trans_le hα
   have hNlt : N < 2 ^ n := lt_of_lt_of_le hN (Nat.sub_le _ _)
-  obtain ⟨j, hj_lt, hj0, hlow⟩ := Simplex.KleeMinty.exists_lowest_zero hN
+  obtain ⟨j, hj_lt, hj0, hlow⟩ := Nat.exists_lowest_zero hN
   set jF : Fin n := ⟨j, hj_lt⟩
   refine ⟨jF, hj0, hlow, ?_⟩
   set x := upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) (grayBasis n N)
@@ -1413,7 +1413,7 @@ theorem lemkeCone_nonneg_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictOrde
   constructor
   · intro hall
     refine ⟨fun hNlt => ?_, fun hNpos => ?_⟩
-    · obtain ⟨j, hj_lt, hj0, hlow⟩ := Simplex.KleeMinty.exists_lowest_zero hNlt
+    · obtain ⟨j, hj_lt, hj0, hlow⟩ := Nat.exists_lowest_zero hNlt
       have hj := (hcoord ⟨j, hj_lt⟩).mp (hall ⟨j, hj_lt⟩)
       simp only [hj0, Bool.false_eq_true, ↓reduceIte, odd_coeff_eq_add_one hj0 hlow] at hj
       exact (div_le_iff₀' (Nat.cast_pos.mpr (Nat.succ_pos N))).mpr hj
@@ -1453,7 +1453,7 @@ theorem lemkeCone_nonneg_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictOrde
       have hNlt : N < 2 ^ n - 1 := by
         have hne := ne_two_pow_sub_one_of_testBit_false i.isLt hbi
         omega
-      obtain ⟨j, _, hj0, hlow⟩ := Simplex.KleeMinty.exists_lowest_zero hNlt
+      obtain ⟨j, _, hj0, hlow⟩ := Nat.exists_lowest_zero hNlt
       have hpos : (0 : K) < ((N + 1 : ℕ) : K) := Nat.cast_pos.mpr (Nat.succ_pos N)
       have ht_ge : (2 : K) ^ (n - 1) ≤ ((N + 1 : ℕ) : K) * t := (div_le_iff₀' hpos).mp (hlo hNlt)
       have ht_nonneg : 0 ≤ t :=
@@ -2041,7 +2041,7 @@ private theorem lemkeDict_feasible_and_step {K : Type*} [Field K] [LinearOrder K
           (by norm_cast; omega), fun _ => le_refl _⟩ i
   refine ⟨hfeas, ?_, ?_⟩
   · intro hk_lt_top
-    obtain ⟨j, hj_lt, hj0, hjlow⟩ := Simplex.KleeMinty.exists_lowest_zero hk_lt_top
+    obtain ⟨j, hj_lt, hj0, hjlow⟩ := Nat.exists_lowest_zero hk_lt_top
     set jF : Fin n := ⟨j, hj_lt⟩
     set vj := lemkePairVar jF (Simplex.KleeMinty.flipped k j)
     have hjr : jF ≠ r := fun h => by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Bitwise
+import Mathlib.Data.Nat.Find
 
 /-!
 # Bits of successors, predecessors and packed fields
@@ -163,5 +164,27 @@ theorem testBit_add_one_of_lowest {N j : ℕ} (hj : N.testBit j = false)
       exact Bool.false_ne_true ht,
      fun h i hi => hlow i (Nat.lt_of_lt_of_le hi h)⟩
   simp only [testBit_add_one_eq_ite_forall, hiff]
+
+/-- A number below `2 ^ n - 1` has a zero bit below `n`; the lowest one. -/
+theorem exists_lowest_zero {N n : ℕ} (hN : N < 2 ^ n - 1) :
+    ∃ j < n, N.testBit j = false ∧ ∀ l < j, N.testBit l = true := by
+  have hex : ∃ j, j < n ∧ N.testBit j = false := by
+    by_contra h
+    push Not at h
+    have hmod : N % 2 ^ n = 2 ^ n - 1 := Nat.eq_of_testBit_eq fun i => by
+      rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]
+      by_cases hi : i < n <;> simp [hi, h]
+    exact absurd (Nat.mod_le N (2 ^ n)) (by omega)
+  classical
+  exact ⟨Nat.find hex, (Nat.find_spec hex).1, (Nat.find_spec hex).2, fun l hl =>
+    Bool.eq_true_of_not_eq_false fun h => Nat.find_min hex hl ⟨hl.trans (Nat.find_spec hex).1, h⟩⟩
+
+/-- At the first zero bit, incrementing flips the suffix up to and including that bit. -/
+theorem xor_succ_of_lowest_zero {N j : ℕ} (hj : N.testBit j = false)
+    (hlow : ∀ l < j, N.testBit l = true) : N ^^^ (N + 1) = 2 ^ (j + 1) - 1 := by
+  apply eq_of_testBit_eq
+  intro l
+  rw [testBit_xor, testBit_add_one_of_lowest hj hlow, testBit_two_pow_sub_one]
+  by_cases hl : l ≤ j <;> cases h : N.testBit l <;> simp [hl, show (l < j + 1) ↔ l ≤ j by omega]
 
 end Nat

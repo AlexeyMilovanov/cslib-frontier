@@ -161,20 +161,6 @@ instance (N : ℕ) : DecidablePred (Basic (n := n) N) :=
 
 /-! ### Bits, signs, and variable pairs -/
 
-/-- A number below `2 ^ n - 1` has a zero bit below `n`; the lowest one. -/
-theorem exists_lowest_zero {N : ℕ} (hN : N < 2 ^ n - 1) :
-    ∃ j < n, N.testBit j = false ∧ ∀ l < j, N.testBit l = true := by
-  have hex : ∃ j, j < n ∧ N.testBit j = false := by
-    by_contra h
-    push Not at h
-    have hmod : N % 2 ^ n = 2 ^ n - 1 := Nat.eq_of_testBit_eq fun i => by
-      rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]
-      by_cases hi : i < n <;> simp [hi, h]
-    exact absurd (Nat.mod_le N (2 ^ n)) (by omega)
-  classical
-  exact ⟨Nat.find hex, (Nat.find_spec hex).1, (Nat.find_spec hex).2, fun l hl =>
-    Bool.eq_true_of_not_eq_false fun h => Nat.find_min hex hl ⟨hl.trans (Nat.find_spec hex).1, h⟩⟩
-
 /-- Sign of bit `k + 1` of `N`: negates `bitSign N k` iff pair `k` is flipped. -/
 theorem bitSign_succ (N k : ℕ) :
     (bitSign N (k + 1) : K) = if flipped N k then -bitSign N k else bitSign N k := by
@@ -262,8 +248,7 @@ theorem toggle_lt_two_pow {N m j : ℕ} (hN : N < 2 ^ m) (hj : j < m) :
 
 theorem toggle_of_lowest_zero {N j : ℕ} (hj : N.testBit j = false)
     (hlow : ∀ l < j, N.testBit l = true) : toggle N j = N + 1 :=
-  Nat.eq_of_testBit_eq fun l => by
-    rw [testBit_toggle, Nat.testBit_add_one_of_lowest hj hlow]
+  by rw [toggle, ← Nat.xor_succ_of_lowest_zero hj hlow, ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
 
 section Field
 
@@ -843,7 +828,7 @@ theorem blandLeaving_dict {N : ℕ} {j : Fin n} (hj : N.testBit j = false) :
 theorem dantzigStep_dict {N : ℕ} (hN : N < 2 ^ n - 1) :
     ∃ r s, (dict n N : Dictionary (Fin (n + n)) K).dantzigStep = .pivot r s ∧
       (dict n N : Dictionary (Fin (n + n)) K).pivot r s = dict n (N + 1) := by
-  obtain ⟨j, hjn, hj, hlow⟩ := exists_lowest_zero hN
+  obtain ⟨j, hjn, hj, hlow⟩ := Nat.exists_lowest_zero hN
   refine ⟨var ⟨j, hjn⟩ (flipped N j), var ⟨j, hjn⟩ (!flipped N j), ?_,
     pivot_dict (j := ⟨j, hjn⟩) hj hlow⟩
   rw [Dictionary.dantzigStep_eq_pivot_iff]
@@ -882,7 +867,7 @@ theorem dantzigRun_dict {N : ℕ} (hN : N ≤ 2 ^ n - 1) (f : ℕ) :
 
 theorem objConst_dict_lt {N : ℕ} (hN : N < 2 ^ n - 1) :
     (dict n N : Dictionary (Fin (n + n)) K).objConst < (dict n (N + 1)).objConst := by
-  obtain ⟨j, hjn, hj, hlow⟩ := exists_lowest_zero hN
+  obtain ⟨j, hjn, hj, hlow⟩ := Nat.exists_lowest_zero hN
   rw [← AvisChvatal.toggle_of_lowest_zero hj hlow, dict, dict, AvisChvatal.dict_objConst,
     AvisChvatal.dict_objConst, AvisChvatal.zVal_toggle_top hj hjn]
   have hc : 0 < AvisChvatal.cost (10 : K) n N j :=
