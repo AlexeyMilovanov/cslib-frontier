@@ -7,8 +7,7 @@ Authors: Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Combinatorics.BitGateProduct
-import CslibFrontier.Computability.PolyTime.BitGateLooping
+import CslibFrontier.Computability.PolyTime.BitGateSchedule
 import Mathlib.Data.Fin.VecNotation
 
 /-! Checked clients for single-target bit gates, products of bit gates, and V-shaped
@@ -91,5 +90,13 @@ private example :
     let split := bitGateSplitTables [1, 2, 0, 3] 1
     split.before = [2, 3, 0, 1] ∧ split.middle = [0, 1, 3, 2] ∧ split.after = [0, 3, 2, 1] :=
   by decide
+
+/-- The three-cycle uses the middle table directly at the final target. The first
+and last tables differ, and following the schedule recovers all four images. -/
+private example :
+    let rows := bitGateVShapeTables [1, 2, 0, 3] [1, 0]
+    rows = [[2, 3, 0, 1], [0, 1, 3, 2], [0, 3, 2, 1]] ∧
+      (List.range 4).map (fun j => rows.foldl (fun i table => table.getD i 0) j) =
+        [1, 2, 0, 3] := by decide
 
 end CslibFrontierTests.Combinatorics.BitGateProduct
