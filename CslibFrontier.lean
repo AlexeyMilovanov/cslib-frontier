@@ -9697,6 +9697,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Linearity
 public import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSingletonMooreAndFriendship.MooreBoundsAndStronglyRegular
 public import CslibFrontier.Foundations.Combinatorics.Additive.DyadicTransversals
+public import CslibFrontier.Computability.Circuit.Arithmetic.PowerInputBits
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.JordanCanonicalForm
