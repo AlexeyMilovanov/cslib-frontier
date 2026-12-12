@@ -515,6 +515,18 @@ theorem mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {p q : MvPolynomial σ 
     rw [← mul_right_comm]
     exact (totalDegree_mul _ _).trans (Nat.add_le_add (heD r hr) (totalDegree_le_of_mem_cone hq))
 
+/-- Every finite product of members of `cone I E (d i)` lies in `cone I E (∑ i ∈ s, d i)`. -/
+theorem prod_mem_cone [IsOrderedRing R] {α : Type*} (s : Finset α) (d : α → ℕ)
+    {f : α → MvPolynomial σ R} (hf : ∀ i ∈ s, f i ∈ cone I E (d i)) :
+    ∏ i ∈ s, f i ∈ cone I E (∑ i ∈ s, d i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using one_mem_cone
+  | @insert a s ha ih =>
+    rw [Finset.prod_insert ha, Finset.sum_insert ha]
+    exact mul_mem_cone (hf a (Finset.mem_insert_self a s))
+      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
+
 /-- If every monomial `m` in `p.support` admits a two-sided cone bound
 `C M₀ ± monomial m 1 ∈ cone I E d`, then `p` is bounded above in `cone I E d` by some nonnegative
 constant `C M`. -/
