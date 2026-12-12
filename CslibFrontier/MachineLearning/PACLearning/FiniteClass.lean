@@ -38,12 +38,13 @@ measurable. This holds when every `h ∈ H` is measurable and equality on `β` i
   some `h ∈ H` with error above `ε` agreeing with every example, for any distribution.
 - `IsConsistent.measure_pi_lt_error_le_card_mul_pow`: the union bound `|H| (1 - ε) ^ m` for a
   consistent learner of a finite class.
-- `natCast_mul_one_sub_ofReal_pow_le`: `n (1 - ε) ^ m ≤ δ` once `log n + log (1 / δ) ≤ ε m`.
+- `natCast_mul_one_sub_ofReal_pow_le`: `n (1 - ε) ^ m ≤ δ` for `0 < n` once
+  `log n + log (1 / δ) ≤ ε m`.
 - `IsConsistent.measure_pi_lt_error_le_of_log_card_add_log_inv_le`: the Occam sample-size form.
-- `isPACLearnerFor_realizableDistributions_of_log_card_add_log_inv_le`: finite classes are
+- `isPACLearnerFor_realizableDistributions_of_log_card_add_log_inv_le`: nonempty finite classes are
   `(ε, δ)`-PAC learnable from `m` examples whenever `log |H| + log (1 / δ) ≤ ε m`.
 - `sampleComplexity_realizableDistributions_le_of_finite`: the realizable sample complexity of a
-  finite class is at most `⌈(log |H| + log (1 / δ)) / ε⌉`.
+  nonempty finite class is at most `⌈(log |H| + log (1 / δ)) / ε⌉`.
 
 ## References
 
@@ -121,11 +122,9 @@ theorem IsConsistent.measure_pi_lt_error_le_card_mul_pow {H : Finset (α → β)
   filter_upwards [hA.ae_mem_versionSpace hD] with S ⟨hAH, hAS⟩ hlt
   exact ⟨A S, Finset.mem_coe.1 hAH, hlt, hAS⟩
 
-/-- `n exp (-(ε m)) ≤ δ` once `log n + log (1 / δ) ≤ ε m`. -/
-private theorem natCast_mul_exp_neg_le {n m : ℕ} {ε δ : ℝ} (hδ : 0 < δ)
+/-- `n exp (-(ε m)) ≤ δ` for `0 < n` once `log n + log (1 / δ) ≤ ε m`. -/
+private theorem natCast_mul_exp_neg_le {n m : ℕ} {ε δ : ℝ} (hn : 0 < n) (hδ : 0 < δ)
     (hm : Real.log n + Real.log δ⁻¹ ≤ ε * m) : n * Real.exp (-(ε * m)) ≤ δ := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simpa using hδ.le
   rw [Real.log_inv] at hm
   calc (n : ℝ) * Real.exp (-(ε * m)) = Real.exp (Real.log n + -(ε * m)) := by
         rw [Real.exp_add, Real.exp_log (mod_cast hn)]
@@ -144,9 +143,9 @@ private theorem one_sub_ofReal_pow_le (ε : ℝ) (hε : 0 ≤ ε) (m : ℕ) :
         congr 2
         ring
 
-/-- **The Occam sample size.** `n (1 - ε) ^ m ≤ δ` once `log n + log (1 / δ) ≤ ε m`. -/
-theorem natCast_mul_one_sub_ofReal_pow_le {n m : ℕ} {ε δ : ℝ} (hε : 0 ≤ ε) (hδ : 0 < δ)
-    (hm : Real.log n + Real.log δ⁻¹ ≤ ε * m) :
+/-- **The Occam sample size.** `n (1 - ε) ^ m ≤ δ` for `0 < n` once `log n + log (1 / δ) ≤ ε m`. -/
+theorem natCast_mul_one_sub_ofReal_pow_le {n m : ℕ} {ε δ : ℝ} (hn : 0 < n) (hε : 0 ≤ ε)
+    (hδ : 0 < δ) (hm : Real.log n + Real.log δ⁻¹ ≤ ε * m) :
     (n : ℝ≥0∞) * (1 - ENNReal.ofReal ε) ^ m ≤ ENNReal.ofReal δ :=
   calc (n : ℝ≥0∞) * (1 - ENNReal.ofReal ε) ^ m
       ≤ ENNReal.ofReal n * ENNReal.ofReal (Real.exp (-(ε * m))) := by
@@ -154,7 +153,7 @@ theorem natCast_mul_one_sub_ofReal_pow_le {n m : ℕ} {ε δ : ℝ} (hε : 0 ≤
         gcongr
         exact one_sub_ofReal_pow_le ε hε m
     _ = ENNReal.ofReal (n * Real.exp (-(ε * m))) := (ENNReal.ofReal_mul (Nat.cast_nonneg _)).symm
-    _ ≤ ENNReal.ofReal δ := ENNReal.ofReal_le_ofReal (natCast_mul_exp_neg_le hδ hm)
+    _ ≤ ENNReal.ofReal δ := ENNReal.ofReal_le_ofReal (natCast_mul_exp_neg_le hn hδ hm)
 
 /-- **Occam bound for finite classes** [ShalevShwartzBenDavid2014, Corollary 2.3]. If `D` is
 realizable by the finite class `H`, `A` is consistent with `H`, and
@@ -168,44 +167,36 @@ theorem IsConsistent.measure_pi_lt_error_le_of_log_card_add_log_inv_le {H : Fins
     Measure.pi (fun _ : Fin m => D) {S | ENNReal.ofReal ε < error D (A S)} ≤
       ENNReal.ofReal δ :=
   (hA.measure_pi_lt_error_le_card_mul_pow hH hD _).trans
-    (natCast_mul_one_sub_ofReal_pow_le hε hδ hm)
+    (natCast_mul_one_sub_ofReal_pow_le
+      (Finset.card_pos.2 (hD.elim fun h ⟨hh, _⟩ => ⟨h, hh⟩)) hε hδ hm)
 
 /-- **Finite classes are PAC learnable in the realizable setting**
-[ShalevShwartzBenDavid2014, Corollary 2.3]: a finite class `H` is `(ε, δ)`-PAC learnable
+[ShalevShwartzBenDavid2014, Corollary 2.3]: a nonempty finite class `H` is `(ε, δ)`-PAC learnable
 from `m` examples over the distributions realizable by `H` whenever
-`log |H| + log (1 / δ) ≤ ε m`. If `H` is nonempty the learner is any consistent learner, which
-exists by `exists_isConsistent`. If `H` is empty no distribution is realizable, and the
-hypothesis forces `m ≥ 1` because `log 0 = 0 < log (1 / δ)`; any learner that returns the label of
-its first example works. -/
+`log |H| + log (1 / δ) ≤ ε m`, witnessed by any consistent learner (`exists_isConsistent`). -/
 theorem isPACLearnerFor_realizableDistributions_of_log_card_add_log_inv_le
-    {H : Finset (α → β)} (hH : ∀ h ∈ H, MeasurableSet {p : α × β | h p.1 ≠ p.2})
+    {H : Finset (α → β)} (hne : H.Nonempty)
+    (hH : ∀ h ∈ H, MeasurableSet {p : α × β | h p.1 ≠ p.2})
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1}
     (hm : Real.log H.card + Real.log (δ.val : ℝ)⁻¹ ≤ ε.val * m) :
     IsPACLearnerFor m ε δ (H : Set (α → β)) (realizableDistributions (H : Set (α → β))) := by
-  rcases H.eq_empty_or_nonempty with rfl | hne
-  · have hδ : 0 < Real.log (δ.val : ℝ)⁻¹ :=
-      Real.log_pos ((one_lt_inv₀ (mod_cast δ.property.1)).2 (mod_cast δ.property.2))
-    have hm0 : 0 < m := Nat.pos_of_ne_zero fun h => by
-      subst h
-      simp only [Finset.card_empty, Nat.cast_zero, Real.log_zero] at hm; linarith
-    simpa only [Finset.coe_empty] using
-      isPACLearnerFor_realizableDistributions_empty (fun S _ => (S ⟨0, hm0⟩).2) ε δ
   obtain ⟨A, hA⟩ := exists_isConsistent (m := m) (C := (H : Set (α → β))) (mod_cast hne)
   refine ⟨A, fun D _ hD => ?_⟩
   simpa only [ENNReal.ofReal_coe_nnreal, IsRealizableBy.optimalError_eq_zero hD, zero_add] using
     hA.measure_pi_lt_error_le_of_log_card_add_log_inv_le hH hD ε.val.coe_nonneg
       (mod_cast δ.property.1) hm
 
-/-- The realizable sample complexity of a finite class `H` is at most
+/-- The realizable sample complexity of a nonempty finite class `H` is at most
 `⌈(log |H| + log (1 / δ)) / ε⌉` [ShalevShwartzBenDavid2014, Corollary 2.3]. -/
 theorem sampleComplexity_realizableDistributions_le_of_finite
-    {H : Finset (α → β)} (hH : ∀ h ∈ H, MeasurableSet {p : α × β | h p.1 ≠ p.2})
+    {H : Finset (α → β)} (hne : H.Nonempty)
+    (hH : ∀ h ∈ H, MeasurableSet {p : α × β | h p.1 ≠ p.2})
     (ε δ : Set.Ioo (0 : ℝ≥0) 1) :
     sampleComplexity IsPACLearnerFor (H : Set (α → β)) ε δ
         (realizableDistributions (H : Set (α → β))) ≤
       ⌈(Real.log H.card + Real.log (δ.val : ℝ)⁻¹) / ε.val⌉₊ := by
   refine Nat.sInf_le
-    (isPACLearnerFor_realizableDistributions_of_log_card_add_log_inv_le hH ?_)
+    (isPACLearnerFor_realizableDistributions_of_log_card_add_log_inv_le hne hH ?_)
   have hε : (0 : ℝ) < ε.val := by exact_mod_cast ε.property.1
   rw [mul_comm, ← div_le_iff₀ hε]
   exact Nat.le_ceil _

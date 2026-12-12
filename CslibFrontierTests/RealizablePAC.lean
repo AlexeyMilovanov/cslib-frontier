@@ -95,10 +95,19 @@ theorem measurableSet_misclassified_constants :
 theorem isPACLearnerFor_constants_three : IsPACLearnerFor 3 half half
     (constants : Set (Bool → Bool)) (realizableDistributions (constants : Set (Bool → Bool))) := by
   refine isPACLearnerFor_realizableDistributions_of_log_card_add_log_inv_le
-    measurableSet_misclassified_constants ?_
+    ⟨fun _ => false, const_mem_constants false⟩ measurableSet_misclassified_constants ?_
   simp only [card_constants, half, Nat.cast_ofNat, NNReal.coe_div, NNReal.coe_one,
     NNReal.coe_ofNat, inv_div, div_one]
   linarith [Real.log_two_lt_d9]
+
+/-- Boundary witness for the `H.Nonempty` hypothesis: with `α = Unit`, `β = Empty`, `H = ∅`, and
+`m = 0`, no learner exists (`Learner Unit Empty 0` is empty), so empty classes cannot in general be
+learned from zero examples even though `Real.log 0 = -∞` mathematically. -/
+example :
+    ¬ IsPACLearnerFor 0 half half (∅ : Set (Unit → Empty))
+      (realizableDistributions (∅ : Set (Unit → Empty))) := by
+  rintro ⟨A, -⟩
+  exact (A (fun i => i.elim0) ()).elim
 
 /-- Zero examples do not suffice: the hypothesis output on the empty sample is wrong with
 probability one under a point mass labeled by the opposite constant. -/
@@ -138,6 +147,7 @@ example : 1 ≤ sampleComplexity IsPACLearnerFor (constants : Set (Bool → Bool
     unfold sampleComplexity at h0
     rwa [h0] at hmem
   · refine (sampleComplexity_realizableDistributions_le_of_finite
+      ⟨fun _ => false, const_mem_constants false⟩
       measurableSet_misclassified_constants half half).trans ?_
     refine Nat.ceil_le.2 ?_
     simp only [card_constants, half, Nat.cast_ofNat, NNReal.coe_div, NNReal.coe_one,
@@ -281,8 +291,10 @@ example (μ : Measure ℕ) [IsProbabilityMeasure μ] {ε δ : ℝ} (hε : 0 < ε
 example : IsPACLearnable thresholds (realizableDistributions thresholds) :=
   isPACLearnable_realizableDistributions_of_hasFiniteVCDim hasFiniteVCDim_thresholds
 
-/-- The empty class realizes no distribution, so zero examples learn it and its realizable sample
-complexity is `0`; this is why the VC and Occam corollaries need no nonemptiness hypothesis. -/
+/-- For an inhabited label type (`Bool`), the empty class realizes no distribution, so zero
+examples learn it and its realizable sample complexity is `0`; this is why the binary VC
+corollaries need no nonemptiness hypothesis (unlike the general-`β` Occam corollaries, which
+require `H.Nonempty`). -/
 example : sampleComplexity IsPACLearnerFor (∅ : ConceptClass ℕ Bool) half half
     (realizableDistributions ∅) = 0 :=
   Nat.eq_zero_of_le_zero

@@ -125,7 +125,7 @@ theorem labelInversion_lt_uniformError_le_of_log_card_add_log_inv_le [Fintype κ
       (labelInversion F I K).toOuterMeasure {p | ∃ i, F p.2 (p.1 i).1 ≠ (p.1 i).2} +
         ENNReal.ofReal δ :=
   (labelInversion_lt_uniformError_le F I K hε).trans
-    (add_le_add le_rfl (natCast_mul_one_sub_ofReal_pow_le hε hδ hm))
+    (add_le_add le_rfl (natCast_mul_one_sub_ofReal_pow_le (Fintype.card_pos_iff.2 ⟨K⟩) hε hδ hm))
 
 /-- **Learning a random key by inversion.** For a key drawn from a prior `μ`, the hypothesis
 returned through the inverter has uniform error above `ε` with probability at most the probability
