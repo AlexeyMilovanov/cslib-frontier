@@ -399,4 +399,37 @@ private example :
       [2, 0, 0, 1] := by
   decide
 
+/-- A piece of a column, consisting of a straight lane or two crossing lanes. -/
+inductive ColumnPiece (A : Type*) where
+  /-- A straight lane. -/
+  | straight (lane : A)
+  /-- Cross two lanes in bottom-to-top order. -/
+  | crossing (lower upper : A)
+
+/-- The lane order on entry to a piece. -/
+@[expose] def ColumnPiece.before : ColumnPiece A → List A
+  | .straight lane => [lane]
+  | .crossing lower upper => [lower, upper]
+
+/-- Partition a column into straight lanes and the indicated pairs of crossing lanes. -/
+@[expose] def columnPieces : List Nat → List A → List (ColumnPiece A)
+  | 0 :: ks, a :: b :: tail =>
+    .crossing a b :: columnPieces (ks.map (· - 2)) tail
+  | (k + 1) :: ks, a :: tail =>
+    .straight a :: columnPieces (k :: ks.map (· - 1)) tail
+  | _, xs => xs.map ColumnPiece.straight
+
+/-- The pieces occupy the lanes of the incoming column in order. -/
+theorem columnPieces_before (ks : List Nat) (xs : List A) :
+    (columnPieces ks xs).flatMap ColumnPiece.before = xs := by
+  match ks, xs with
+  | 0 :: ks, a :: b :: tail =>
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.before, List.cons_append,
+      List.nil_append, columnPieces_before _ tail]
+  | (k + 1) :: ks, a :: tail =>
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.before, List.cons_append,
+      List.nil_append, columnPieces_before _ tail]
+  | [], _ | 0 :: _, [] | 0 :: _, [_] | (_ + 1) :: _, [] =>
+    simp [columnPieces, ColumnPiece.before, List.flatMap_map]
+
 end Cslib.Complexity.Plesnik.Layout

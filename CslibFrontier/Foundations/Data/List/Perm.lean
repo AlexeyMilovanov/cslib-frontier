@@ -23,6 +23,7 @@ forest in the order in which a linked list visits their roots.
 * `List.Perm.exists_perm_map_eq`: the lifted permutation.
 * `List.flatMap_filter_key_perm`: gathering a list into buckets indexed by distinct keys
   preserves all entries and their multiplicities.
+* `List.nodup_map_inl_append_map_inr`: sum tags separate the two sides of an append.
 -/
 
 public section
@@ -62,5 +63,12 @@ theorem flatMap_filter_key_perm {α κ : Type*} [DecidableEq κ] {keys : List κ
       by_cases ha : a ∈ xs
       · simp [hcover a ha]
       · simp [count_eq_zero.mpr ha]
+
+/-- Tagging the sides of an append by the two sum injections separates their entries. -/
+theorem nodup_map_inl_append_map_inr {α β : Type*} (xs : List α) (ys : List β) :
+    (xs.map Sum.inl ++ ys.map Sum.inr).Nodup ↔ xs.Nodup ∧ ys.Nodup := by
+  unfold List.Nodup
+  rw [List.pairwise_append, List.pairwise_map, List.pairwise_map]
+  simp
 
 end List

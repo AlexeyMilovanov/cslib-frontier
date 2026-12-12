@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 public import Mathlib.Data.List.Cycle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -296,7 +295,7 @@ theorem mem_HamCycle_iff {G : Graph} :
 namespace Graph
 
 /-- A cycle through a vertex can be rotated to start at it. -/
-private theorem exists_rotated_cons {q : List ℕ} {s : ℕ} (hs : s ∈ q) :
+theorem exists_rotated_cons {q : List ℕ} {s : ℕ} (hs : s ∈ q) :
     ∃ rest : List ℕ, (q : Cycle ℕ) = (s :: rest : List ℕ) ∧ (s :: rest).Nodup = q.Nodup ∧
       ∀ v, v ∈ s :: rest ↔ v ∈ q := by
   have hlt : q.idxOf s < q.length := List.idxOf_lt_length_iff.2 hs
