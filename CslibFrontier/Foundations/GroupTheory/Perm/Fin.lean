@@ -24,7 +24,8 @@ The values of `finRotate n` and of its inverse are the successor and the predece
 ## Main results
 
 * `Equiv.Perm.sameCycle_finRotate`: all points lie on the same cycle of `finRotate n`.
-* `val_finRotate`, `val_finRotate_symm`: `finRotate n` and its inverse in values.
+* `val_finRotate`, `val_finRotate_eq_mod`, `val_finRotate_symm`: `finRotate n` and its inverse
+  in values.
 -/
 
 public section
@@ -35,6 +36,13 @@ theorem val_finRotate {n : ℕ} (i : Fin n) :
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero i.pos.ne'
   rw [coe_finRotate]
   split_ifs with h₁ h₂ h₂ <;> simp_all [Fin.ext_iff]
+
+/-- The successor of `finRotate`, in values, as a remainder. -/
+theorem val_finRotate_eq_mod {n : ℕ} (i : Fin n) : (finRotate n i : ℕ) = ((i : ℕ) + 1) % n := by
+  rw [val_finRotate]
+  split_ifs with h
+  · rw [h, Nat.mod_self]
+  · exact (Nat.mod_eq_of_lt (by have := i.isLt; omega)).symm
 
 /-- The predecessor of `finRotate`, in values. -/
 theorem val_finRotate_symm {n : ℕ} (i : Fin n) :

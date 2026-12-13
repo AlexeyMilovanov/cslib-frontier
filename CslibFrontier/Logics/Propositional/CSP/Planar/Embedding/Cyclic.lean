@@ -100,13 +100,6 @@ private theorem window_coordinates (M N : ℕ) (shift : ℕ → ℕ) :
   have hb : (2 * (M + j.val) + b.toNat) % 2 = b.toNat := by omega
   rw [ite_eq_left hw, hd, hb]
 
-private theorem rotate_mod (n : ℕ) (j : Fin n) :
-    (j.val + 1) % n = (finRotate n j).val := by
-  rw [val_finRotate]
-  split_ifs with h
-  · rw [h, Nat.mod_self]
-  · exact Nat.mod_eq_of_lt (by have := j.isLt; omega)
-
 private theorem unrotate_mod (n : ℕ) (j : Fin n) :
     (j.val + n - 1) % n = ((finRotate n).symm j).val := by
   rw [val_finRotate_symm]
@@ -270,7 +263,8 @@ theorem Witness.rotateOfFn_certificate {F : CSP Rel V} {n : ℕ} {v : Fin n → 
     (w.rotateOfFn hn).certificate =
       rotateBoundaryCertificate F.occurrences.length n w.certificate := by
   unfold Witness.rotateOfFn rotateBoundaryCertificate
-  exact reindexOfFn_boundary_certificate w hn _ _ (rotate_mod n) (unrotate_mod n)
+  exact reindexOfFn_boundary_certificate w hn _ _ (fun j => (val_finRotate_eq_mod j).symm)
+    (unrotate_mod n)
 
 /-- The existing static RIGHT constructor emits the complete raw table.
 Only its original witness and boundary-distinctness premise are needed; short tables retain
@@ -281,7 +275,8 @@ theorem Witness.unrotateOfFn_certificate {F : CSP Rel V} {n : ℕ} {v : Fin n �
       rotateBoundaryCertificateRight F.occurrences.length n w.certificate := by
   unfold Witness.unrotateOfFn
   rw [rotateBoundaryCertificateRight_eq_reindex_mod]
-  exact reindexOfFn_boundary_certificate w hn _ _ (unrotate_mod n) (rotate_mod n)
+  exact reindexOfFn_boundary_certificate w hn _ _ (unrotate_mod n)
+    (fun j => (val_finRotate_eq_mod j).symm)
 
 
 end
