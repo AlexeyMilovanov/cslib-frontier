@@ -66,8 +66,9 @@ live in `CslibFrontier.Crypto.Protocols.PIR.Computational.Family`.
   `Encryption.INDCPAOn` (and `Encryption.WordINDCPA`) implies adaptive chosen-index computational
   privacy for any scheme whose server query matches `pkCiphertextQuery` on a polynomial-time (or
   fixed finite-domain) valid index encoding.
-* `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsChosenIndexPrivate.isCompPrivate`:
-  adaptive chosen-index privacy implies static pairwise query privacy.
+* `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsChosenIndexPrivate.isCompPrivate`,
+  `SingleServerCPIR.isChosenIndexPrivate_of_isCompPrivate_of_finite`: equivalence between adaptive
+  chosen-index privacy and static pairwise query privacy on finite index types.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.isCorrect_iff_forall_mem_support`:
   support characterization of perfect correctness.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCorrect.comap`,
@@ -105,7 +106,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped BigOperators ENNReal NNReal
 
 /-! ### 1. Single-Server Computational PIR Interface -/
 
@@ -572,6 +573,86 @@ theorem SingleServerCPIR.IsChosenIndexPrivate.isCompPrivate {ι β : Type}
       realize_ppt
   simpa only [A, SingleServerCPIR.chosenIndexGame, distinguishingGame_eq_bind,
     Bool.false_eq_true, ↓reduceIte, pmf_norm] using h A hA
+
+private theorem isPPT_pairCondDistinguisher {ι : Type} [Finite ι] [DecidableEq ι]
+    {encIdx : ι ↪ List Bool} {A : ChosenIndexAdversary ι} (hA : A.IsPPT encIdx) (p : ι × ι) :
+    IsPPT encBool (fun κ q => do
+      let ((i₀, i₁), st) ← A.choose κ
+      if i₀ = p.1 ∧ i₁ = p.2 then A.guess κ st q else pure false) := by
+  have : Fintype ι := Fintype.ofFinite ι
+  rcases hA with ⟨hchoose, hguess⟩
+  unfold Encryption.encChoiceOut at hchoose
+  unfold Encryption.encGuessInput at hguess
+  have _ : ComputableInPolyTime
+      (fun x : (ℕ × List Bool) × ((ι × ι) × List Bool) => decide (x.2.1.1 = p.1 ∧ x.2.1.2 = p.2))
+      (encProd (encProd encUnary encBits) (encProd (encProd encIdx encIdx) encBits)) encBool :=
+    ComputableInPolyTime.finite_cases
+      (tag := fun x : (ℕ × List Bool) × ((ι × ι) × List Bool) => x.2.1)
+      (tagEncoding := encProd encIdx encIdx)
+      (branch := fun q _ => decide (q.1 = p.1 ∧ q.2 = p.2))
+      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
+      fun _ => ComputableInPolyTime.const _
+  realize_ppt
+
+/-- On any finite index type `ι`, static pairwise `SingleServerCPIR.IsCompPrivate` implies
+adaptive `SingleServerCPIR.IsChosenIndexPrivate` for every index encoding `encIdx`. -/
+theorem SingleServerCPIR.isChosenIndexPrivate_of_isCompPrivate_of_finite {ι β : Type} [Finite ι]
+    {P : SingleServerCPIR ι β} (encIdx : ι ↪ List Bool) (hPriv : P.IsCompPrivate) :
+    P.IsChosenIndexPrivate encIdx := by
+  classical
+  have : Fintype ι := Fintype.ofFinite ι
+  intro A hA
+  let Dpair (p : ι × ι) : Crypto.Distinguisher := fun κ q => do
+    let ((i₀, i₁), st) ← A.choose κ
+    if i₀ = p.1 ∧ i₁ = p.2 then A.guess κ st q else pure false
+  have hsum_succ (bit : Bool) (κ : ℕ) :
+      (Game.succProbability (ProbComp.eval (P.chosenIndexGame A bit κ)) : ℝ) =
+        ∑ p : ι × ι, (Game.succProbability (distinguishingGame
+          (ProbComp.eval (P.serverQuery κ (if bit then p.2 else p.1))) (Dpair p κ)) : ℝ) := by
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal,
+      SingleServerCPIR.chosenIndexGame_eq, distinguishingGame_eq_bind, Dpair, pmf_norm]
+    rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+    congr 1
+    have hterm (p : ι × ι) :
+        ((ProbComp.eval (P.serverQuery κ (if bit then p.2 else p.1))).bind fun q =>
+          (ProbComp.eval (A.choose κ)).bind fun c =>
+            ProbComp.eval (if c.1.1 = p.1 ∧ c.1.2 = p.2 then A.guess κ c.2 q else pure false)
+          ) true =
+        ((ProbComp.eval (A.choose κ)).bind fun c =>
+          if c.1 = p then (ProbComp.eval (P.serverQuery κ (if bit then c.1.2 else c.1.1))).bind
+            fun q => ProbComp.eval (A.guess κ c.2 q)
+          else PMF.pure false) true := by
+      rw [PMF.bind_comm]
+      refine congrArg (· true) (congrArg (PMF.bind _) (funext fun x => ?_))
+      rcases x with ⟨⟨i₀, i₁⟩, st⟩
+      by_cases hp : (i₀, i₁) = p
+      · subst hp
+        simp
+      · have hne : ¬ (i₀ = p.1 ∧ i₁ = p.2) := fun ⟨h1, h2⟩ => hp (Prod.ext h1 h2)
+        simp [hp, hne, PMF.bind_const]
+    rw [Finset.sum_congr rfl fun p _ => hterm p]
+    simp only [PMF.bind_apply]
+    rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+    refine tsum_congr fun c => ?_
+    rw [← Finset.mul_sum, Finset.sum_eq_single_of_mem c.1 (Finset.mem_univ _) fun b _ hb => by
+      simp [Ne.symm hb]]
+    simp
+  have hle (κ : ℕ) :
+      Game.advantage (ProbComp.eval (P.chosenIndexGame A false κ))
+          (ProbComp.eval (P.chosenIndexGame A true κ)) ≤
+        ∑ p : ι × ι,
+          Game.advantage
+            (distinguishingGame (ProbComp.eval (P.serverQuery κ p.1)) (Dpair p κ))
+            (distinguishingGame (ProbComp.eval (P.serverQuery κ p.2)) (Dpair p κ)) := by
+    rw [← NNReal.coe_le_coe, Game.coe_advantage, hsum_succ false κ, hsum_succ true κ,
+      ← Finset.sum_sub_distrib, NNReal.coe_sum]
+    exact (Finset.abs_sum_le_sum_abs _ _).trans_eq
+      (Finset.sum_congr rfl fun p _ => (Game.coe_advantage _ _).symm)
+  exact negligible_of_le (by
+    rw [show (fun κ => ∑ p : ι × ι, _) = ∑ p : ι × ι, (fun κ => Game.advantage _ _) from
+      (Finset.sum_fn _ _).symm]
+    exact Negligible.sum Finset.univ fun p _ =>
+      hPriv p.1 p.2 (Dpair p) (isPPT_pairCondDistinguisher hA p)) hle
 
 /-! ### 3. Indicator-Vector Helpers -/
 

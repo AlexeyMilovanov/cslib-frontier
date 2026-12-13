@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -63,6 +64,8 @@ distributional bridges to `DecisionLWE`, and uniform strict polynomial-time cert
 * `Cslib.Crypto.LWE.eval_keyGen_publicMatrix`, `Cslib.Crypto.LWE.eval_keyGen_publicWord`,
   `Cslib.Crypto.LWE.eval_keyGenSerialized_publicWord`: exact match with `LWE.publicMatrixLaw`
   and `LWE.realEnsemble`.
+* `Cslib.Crypto.LWE.map_toBinary_rowVec_uniform`, `Cslib.Crypto.LWE.map_ofRowWord_uniformList`:
+  bit-word bijection between uniform `ZMod (2 ^ w)` row vectors and `BitString.uniformList`.
 * `Cslib.Crypto.LWE.isPPTOn_sampleKeyInputsSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_publicMatrixSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_secretSerialized`,
@@ -370,6 +373,47 @@ theorem secretProductResidue_eq_dotProduct {r : ℕ} (n w : ℕ) (row : Fin r)
     (serializeSecret secret).length = n * w := by
   simpa only [serializeSecret, Nat.one_mul] using
     Cslib.Matrix.length_toBinary (fun _ : Fin 1 => secret)
+
+private def rowVecBitsEquiv (m w : ℕ) : (Fin m → ZMod (2 ^ w)) ≃ (Fin (m * w) → Bool) where
+  toFun v k := (serializeSecret v)[k.val]'(by simp)
+  invFun b := decodeSecret m w (List.ofFn b)
+  left_inv v := by
+    have h : List.ofFn (fun k : Fin (m * w) => (serializeSecret v)[k.val]'(by simp)) =
+        serializeSecret v :=
+      List.ext_getElem (by simp) fun i _ _ => by simp
+    dsimp only
+    rw [h, decode_serializeSecret]
+  right_inv b := by
+    have hlen : (List.ofFn b).length = 1 * m * w := by simp
+    have hmat : (fun _ : Fin 1 => decodeSecret m w (List.ofFn b)) =
+        Cslib.Matrix.ofBinary 1 m w (List.ofFn b) := by
+      ext i j
+      rw [Fin.eq_zero i]
+      rfl
+    have h : serializeSecret (decodeSecret m w (List.ofFn b)) = List.ofFn b := by
+      rw [serializeSecret, hmat, Cslib.Matrix.toBinary_ofBinary hlen]
+    funext k
+    simp [h]
+
+/-- Serializing a uniform `m`-dimensional vector over `ZMod (2 ^ w)` produces
+`BitString.uniformList (m * w)`. -/
+theorem map_toBinary_rowVec_uniform (m w : ℕ) :
+    (PMF.uniformOfFintype (Fin m → ZMod (2 ^ w))).map serializeSecret =
+      BitString.uniformList (m * w) := by
+  have hfun : (serializeSecret : (Fin m → ZMod (2 ^ w)) → List Bool) =
+      List.ofFn ∘ rowVecBitsEquiv m w := by
+    funext v
+    exact (List.ext_getElem (by simp) fun i _ _ => by simp [rowVecBitsEquiv]).symm
+  rw [hfun, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (rowVecBitsEquiv m w)]
+  rfl
+
+/-- Decoding a uniform bit word of length `m * w` produces the uniform `m`-dimensional vector over
+`ZMod (2 ^ w)`. -/
+theorem map_ofRowWord_uniformList (m w : ℕ) :
+    (BitString.uniformList (m * w)).map (decodeSecret m w) =
+      PMF.uniformOfFintype (Fin m → ZMod (2 ^ w)) := by
+  rw [← map_toBinary_rowVec_uniform m w, PMF.map_comp]
+  simp only [Function.comp_def, decode_serializeSecret, ← Function.id_def, PMF.map_id]
 
 /-- Compute the leading entry `B * secret + error` of a public row in binary arithmetic. -/
 def publicRowHead (n w : ℕ) (inputs : SerializedKeyInputs) (i : ℕ) : ℕ :=

@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -450,16 +449,6 @@ private theorem isPPTOn_reinspireServerQuerySamp (F : ReInsPIReFamily) (Q : ℕ)
     simp only [sampler, reinspireQuerySamp, ProbComp.eval_map, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
 
-private theorem closeTo_sampleModNat_prec (q prec : ℕ) [NeZero q] :
-    CloseTo (PMF.uniformOfFintype (ZMod q))
-      ((ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q)).map (Nat.cast : ℕ → ZMod q))
-      ((1 : ℝ≥0∞) / 2 ^ prec) := by
-  refine (closeTo_uniform_sampleModNat (q.size + prec) q).mono ?_
-  have hqle : (q : ℝ≥0∞) ≤ 2 ^ q.size := by exact_mod_cast (Nat.lt_size_self q).le
-  calc (q : ℝ≥0∞) / 2 ^ (q.size + prec) ≤ 2 ^ q.size / 2 ^ (q.size + prec) := by gcongr
-    _ = 1 * 2 ^ q.size / (2 ^ prec * 2 ^ q.size) := by rw [one_mul, pow_add, mul_comm]
-    _ = 1 / 2 ^ prec := ENNReal.mul_div_mul_right _ _ (by positivity) (by finiteness)
-
 private theorem closeTo_uniform_polyMod (d q prec : ℕ) [NeZero q] :
     CloseTo (PMF.uniformOfFintype (Negacyclic (ZMod q) d))
       ((PMF.pi fun _ : Fin d =>
@@ -470,7 +459,7 @@ private theorem closeTo_uniform_polyMod (d q prec : ℕ) [NeZero q] :
       PMF.uniformOfFintype (Negacyclic (ZMod q) d) :=
     PMF.uniformOfFintype_map_equiv (Negacyclic.coeffsEquiv (R := ZMod q) (n := d)).symm
   simpa only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype, hu] using
-    ((closeTo_sampleModNat_prec q prec).iid d).map Negacyclic.ofCoeffs
+    ((closeTo_uniform_sampleModNat_residue q prec).iid d).map Negacyclic.ofCoeffs
 
 private noncomputable def sampleCbdZMod (q η : ℕ) : ProbComp (ZMod q) :=
   (Int.cast : ℤ → ZMod q) <$> ProbComp.sampleCenteredBinomial η
@@ -644,7 +633,7 @@ private theorem closeTo_sampleQueriesWord (F : ReInsPIReFamily) [∀ κ, NeZero 
       buildQueriesWord_eq s a e (msg κ)))
   rw [hL, hR]
   exact CloseTo.bind_left (by simpa only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype] using
-    ((closeTo_sampleModNat_prec (F.q κ) κ).iid (F.d κ)).iid Q) _
+    ((closeTo_uniform_sampleModNat_residue (F.q κ) κ).iid (F.d κ)).iid Q) _
 
 private theorem closeTo_reinspireServerQuerySamp_clientView (F : ReInsPIReFamily)
     [∀ κ, NeZero (F.q κ)] (Q : ℕ) (msg : (κ : ℕ) → Fin Q → ZMod (F.q κ)) (κ : ℕ) :

@@ -49,16 +49,21 @@ theorem/section locators or `register_result` entries are claimed.
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.HintlessPIRParams`: parameter bundle with
   `q`, `d`, `numBlocks`, and `rlweScale`.
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.HintlessQuery`, `HintlessAnswer`,
-  `hintBlockPoly`, `hintlessQuery`, `hintlessAnswer`, `hintlessDecodeHint`, `hintlessDecode`:
-  deterministic HintlessPIR protocol algorithms using `ZMod.modulusSwitch`.
-* `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.serializeHintlessQueryFixed`,
-  `serializeHintlessAnswerFixed`, `hintlessUploadBits`, `hintlessDownloadBits`,
-  `hintlessOnlineCommBits`: fixed-width online serialization and exact bit-length formulas.
+  `hintBlockPoly`, `hintlessQuery`, `hintlessAnswerOfHint`, `hintlessAnswer`, `hintlessDecodeHint`,
+  `hintlessDecode`: deterministic HintlessPIR protocol algorithms using `ZMod.modulusSwitch`.
+* `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.serializeRLWECtVecFixed`,
+  `serializeHintlessQueryFixed`, `serializeHintlessAnswerFixed`, `deserializeRLWECtVecFixed`,
+  `deserializeHintlessQueryFixed`, `deserializeHintlessAnswerFixed`, `hintlessUploadBits`,
+  `hintlessDownloadBits`, `hintlessOnlineCommBits`: fixed-width online serialization, total
+  deserialization, and exact bit-length formulas.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.hintlessDecodeHint_eq`,
   `hintlessPIR_correct`: exact homomorphic hint-secret recovery and full database entry recovery.
+* `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.deserializeRLWECtVecFixed_serialize`,
+  `deserializeHintlessQueryFixed_serialize`, `deserializeHintlessAnswerFixed_serialize`: exact
+  fixed-width serialization round-trips under `[NeZero P.Q]`.
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.hintlessPIR_comm_bits`,
   `hintlessOnlineCommBits_le`, `hintlessPIR_beats_itpir`: exact online wire lengths, sublinear
   parameter-regime bound, and separation against single-server IT-PIR (`IndexedScheme`).
@@ -228,6 +233,18 @@ theorem sum_hintBlockPoly_mul_cast_eq (P : HintlessPIRParams)
           ((P.rlweScale : ZMod P.Q) * (s_int k : ZMod P.Q)) +
         castPoly (e_rlwe k) }
 
+/-- Deterministic HintlessPIR server answer generator taking a precomputed SimplePIR hint
+`H = simplePIRHint D A` directly: evaluates `ans = D *ᵥ q_vec` and the packed homomorphic
+hint-secret products `ct_H b = ∑_{k < n} H_block b k * ct_s k` over `R_Q`. -/
+@[expose] def hintlessAnswerOfHint (P : HintlessPIRParams)
+    (D : Fin P.r × Fin P.c → Fin (2 ^ P.B))
+    (H : _root_.Matrix (Fin P.r) (Fin P.n) (ZMod P.q))
+    (query : HintlessQuery P) : HintlessAnswer P where
+  ans := simplePIROnlineAnswer D query.qVec
+  ctH b :=
+    { mask := ∑ k : Fin P.n, ((query.ctS k).mulConst (castPoly (hintBlockPoly P H b k))).mask
+      body := ∑ k : Fin P.n, ((query.ctS k).mulConst (castPoly (hintBlockPoly P H b k))).body }
+
 /-- Deterministic HintlessPIR server answer generator: keeps `H = simplePIRHint D A` on the server
 (no offline client hint), evaluates the SimplePIR answer `ans = D *ᵥ q_vec`, and homomorphically
 computes the packed hint-secret products `ct_H b = ∑_{k < n} H_block b k * ct_s k` over `R_Q`. -/
@@ -235,11 +252,7 @@ computes the packed hint-secret products `ct_H b = ∑_{k < n} H_block b k * ct_
     (D : Fin P.r × Fin P.c → Fin (2 ^ P.B))
     (A : _root_.Matrix (Fin P.c) (Fin P.n) (ZMod P.q))
     (query : HintlessQuery P) : HintlessAnswer P :=
-  let H := simplePIRHint D A
-  { ans := simplePIROnlineAnswer D query.qVec
-    ctH := fun b =>
-      { mask := ∑ k : Fin P.n, ((query.ctS k).mulConst (castPoly (hintBlockPoly P H b k))).mask
-        body := ∑ k : Fin P.n, ((query.ctS k).mulConst (castPoly (hintBlockPoly P H b k))).body } }
+  hintlessAnswerOfHint P D (simplePIRHint D A) query
 
 /-- Decrypt block `i / d` at slot `i % d` of the RLWE hint-product ciphertexts `ctH` via
 `ZMod.modulusSwitch P.q` to recover `(H *ᵥ s) i : ZMod P.q`. -/
@@ -294,7 +307,8 @@ private theorem phase_hintlessAnswer_ctH_coeffs (P : HintlessPIRParams)
         ∑ k : Fin P.n,
           (((hintlessQuery P A s s_int e j s_rlwe a_rlwe e_rlwe).ctS k).mulConst
             (castPoly (hintBlockPoly P H b k))).phase s_rlwe := by
-      simp only [hintlessAnswer, Ciphertext.phase, Finset.sum_mul, Finset.sum_sub_distrib]
+      simp only [hintlessAnswer, hintlessAnswerOfHint, Ciphertext.phase, Finset.sum_mul,
+        Finset.sum_sub_distrib]
       rfl
     rw [hph]
     refine Finset.sum_congr rfl fun k _ => ?_
@@ -432,6 +446,120 @@ theorem length_serializeRLWECtVecFixed {k d Q : ℕ} (cts : Fin k → Ciphertext
 `r * w + 2 * numBlocks * d * Q.size`. -/
 @[expose] def hintlessDownloadBits (P : HintlessPIRParams) : ℕ :=
   P.r * P.w + 2 * P.numBlocks * P.d * P.Q.size
+
+private def rlweCtVecToMatrix {k d Q : ℕ} (cts : Fin k → Ciphertext d Q) :
+    _root_.Matrix (Fin k) (Fin (d + d)) (ZMod (2 ^ Q.size)) :=
+  fun r col =>
+    if h : col.val < d then
+      (((cts r).mask.coeffs ⟨col.val, h⟩).val : ZMod (2 ^ Q.size))
+    else
+      (((cts r).body.coeffs ⟨col.val - d, by omega⟩).val : ZMod (2 ^ Q.size))
+
+private theorem serializeRLWECtVecFixed_eq_toBinary {k d Q : ℕ} [NeZero Q]
+    (cts : Fin k → Ciphertext d Q) :
+    serializeRLWECtVecFixed cts = Cslib.Matrix.toBinary (rlweCtVecToMatrix cts) := by
+  have hQ : Q < 2 ^ Q.size := Nat.size_le.mp le_rfl
+  have hval (x : ZMod Q) : ((x.val : ZMod (2 ^ Q.size)).val) = x.val :=
+    ZMod.val_natCast_of_lt ((ZMod.val_lt x).trans hQ)
+  have hflat : ∀ {n : ℕ} (g : Fin n → List Bool),
+      (List.finRange n).flatMap g = (List.ofFn g).flatten := fun g => by
+    rw [List.flatMap_def, ← List.ofFn_eq_map]
+  simp only [serializeRLWECtVecFixed, Cslib.Matrix.toBinary_eq, hflat]
+  refine congrArg List.flatten (congrArg List.ofFn (funext fun r => ?_))
+  rw [List.ofFn_add, List.flatten_append]
+  congr 1
+  · refine congrArg List.flatten (congrArg List.ofFn (funext fun t => ?_))
+    rw [Cslib.BitString.lowBits_eq_ofFn]
+    simp only [rlweCtVecToMatrix, Fin.val_castLE, t.isLt, ↓reduceDIte, hval]
+  · refine congrArg List.flatten (congrArg List.ofFn (funext fun t => ?_))
+    rw [Cslib.BitString.lowBits_eq_ofFn]
+    have hge : ¬ (d + t.val < d) := by omega
+    have hsub : d + t.val - d = t.val := by omega
+    simp only [rlweCtVecToMatrix, Fin.val_natAdd, hge, ↓reduceDIte, hsub, Fin.eta, hval]
+
+/-- Total fixed-width binary deserializer for `k` RLWE ciphertexts over `Negacyclic (ZMod Q) d`,
+matching `serializeRLWECtVecFixed`. -/
+@[expose] def deserializeRLWECtVecFixed (k d Q : ℕ) (word : List Bool) :
+    Fin k → Ciphertext d Q :=
+  fun r =>
+    { mask := Negacyclic.ofCoeffs fun t : Fin d =>
+        (Cslib.Matrix.binaryEntry (d + d) Q.size word r.val t.val : ZMod Q)
+      body := Negacyclic.ofCoeffs fun t : Fin d =>
+        (Cslib.Matrix.binaryEntry (d + d) Q.size word r.val (d + t.val) : ZMod Q) }
+
+/-- Exact round-trip for fixed-width RLWE ciphertext-vector serialization under `[NeZero Q]`. -/
+@[simp] theorem deserializeRLWECtVecFixed_serialize {k d Q : ℕ} [NeZero Q]
+    (cts : Fin k → Ciphertext d Q) :
+    deserializeRLWECtVecFixed k d Q (serializeRLWECtVecFixed cts) = cts := by
+  have hQ : Q < 2 ^ Q.size := Nat.size_le.mp le_rfl
+  rw [serializeRLWECtVecFixed_eq_toBinary]
+  have hcoord (r : Fin k) (c : Fin (d + d)) :
+      (Cslib.Matrix.binaryEntry (d + d) Q.size
+        (Cslib.Matrix.toBinary (rlweCtVecToMatrix cts)) r.val c.val : ZMod Q) =
+        ((rlweCtVecToMatrix cts r c).val : ZMod Q) := by
+    have hlt := Cslib.Matrix.binaryEntry_lt (d + d) Q.size
+      (Cslib.Matrix.toBinary (rlweCtVecToMatrix cts)) r.val c.val
+    have hbin := congrArg ZMod.val (Cslib.Matrix.binaryEntry_toBinary (rlweCtVecToMatrix cts) r c)
+    rw [ZMod.val_natCast_of_lt hlt] at hbin
+    rw [hbin]
+  funext r
+  refine Ciphertext.ext (Negacyclic.ext (funext fun t => ?_)) (Negacyclic.ext (funext fun t => ?_))
+  · have hc := hcoord r ⟨t.val, by omega⟩
+    simp only [rlweCtVecToMatrix, t.isLt, ↓reduceDIte,
+      ZMod.val_natCast_of_lt ((ZMod.val_lt _).trans hQ), ZMod.natCast_zmod_val] at hc
+    simpa only [deserializeRLWECtVecFixed, Negacyclic.coeffs_ofCoeffs] using hc
+  · have hc := hcoord r ⟨d + t.val, by omega⟩
+    have hge : ¬ (d + t.val < d) := by omega
+    have hsub : d + t.val - d = t.val := by omega
+    simp only [rlweCtVecToMatrix, hge, ↓reduceDIte, hsub, Fin.eta,
+      ZMod.val_natCast_of_lt ((ZMod.val_lt _).trans hQ), ZMod.natCast_zmod_val] at hc
+    simpa only [deserializeRLWECtVecFixed, Negacyclic.coeffs_ofCoeffs] using hc
+
+private theorem rowVec_ofBinary_take_drop {k w : ℕ} (v : Fin k → ZMod (2 ^ w)) (rest : List Bool) :
+    Cslib.Matrix.ofBinary 1 k w
+        ((Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => v) ++ rest).take (k * w)) 0 =
+        v ∧
+      (Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => v) ++ rest).drop (k * w) =
+        rest := by
+  have hlen : (Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => v)).length = k * w := by
+    simpa only [Nat.one_mul] using
+      Cslib.Matrix.length_toBinary (_root_.Matrix.of fun _ : Fin 1 => v)
+  refine ⟨?_, List.drop_left' hlen⟩
+  rw [List.take_left' hlen]
+  exact congrArg (fun M => M 0)
+    (Cslib.Matrix.ofBinary_toBinary (_root_.Matrix.of fun _ : Fin 1 => v))
+
+/-- Total fixed-width binary deserializer for a `HintlessQuery P`, matching
+`serializeHintlessQueryFixed`. -/
+@[expose] def deserializeHintlessQueryFixed (P : HintlessPIRParams) (word : List Bool) :
+    HintlessQuery P where
+  qVec := Cslib.Matrix.ofBinary 1 P.c P.w (word.take (P.c * P.w)) 0
+  ctS := deserializeRLWECtVecFixed P.n P.d P.Q (word.drop (P.c * P.w))
+
+/-- Exact round-trip for fixed-width HintlessPIR query serialization under `[NeZero P.Q]`. -/
+@[simp] theorem deserializeHintlessQueryFixed_serialize {P : HintlessPIRParams} [NeZero P.Q]
+    (q : HintlessQuery P) :
+    deserializeHintlessQueryFixed P (serializeHintlessQueryFixed q) = q := by
+  rcases q with ⟨qVec, ctS⟩
+  have h := rowVec_ofBinary_take_drop qVec (serializeRLWECtVecFixed ctS)
+  simp only [deserializeHintlessQueryFixed, serializeHintlessQueryFixed, h.1, h.2,
+    deserializeRLWECtVecFixed_serialize]
+
+/-- Total fixed-width binary deserializer for a `HintlessAnswer P`, matching
+`serializeHintlessAnswerFixed`. -/
+@[expose] def deserializeHintlessAnswerFixed (P : HintlessPIRParams) (word : List Bool) :
+    HintlessAnswer P where
+  ans := Cslib.Matrix.ofBinary 1 P.r P.w (word.take (P.r * P.w)) 0
+  ctH := deserializeRLWECtVecFixed P.numBlocks P.d P.Q (word.drop (P.r * P.w))
+
+/-- Exact round-trip for fixed-width HintlessPIR answer serialization under `[NeZero P.Q]`. -/
+@[simp] theorem deserializeHintlessAnswerFixed_serialize {P : HintlessPIRParams} [NeZero P.Q]
+    (a : HintlessAnswer P) :
+    deserializeHintlessAnswerFixed P (serializeHintlessAnswerFixed a) = a := by
+  rcases a with ⟨ans, ctH⟩
+  have h := rowVec_ofBinary_take_drop ans (serializeRLWECtVecFixed ctH)
+  simp only [deserializeHintlessAnswerFixed, serializeHintlessAnswerFixed, h.1, h.2,
+    deserializeRLWECtVecFixed_serialize]
 
 /-- Exact unframed total HintlessPIR online communication in bits. -/
 @[expose] def hintlessOnlineCommBits (P : HintlessPIRParams) : ℕ :=
