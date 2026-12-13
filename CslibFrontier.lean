@@ -474,6 +474,7 @@ public import CslibFrontier.Computability.Circuit.Rectifier.NormGraph
 public import CslibFrontier.Foundations.NumberTheory.PrimeCollisionWindow
 public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedHierarchyBins
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
 public import CslibFrontier.Computability.Languages.Picture.Basic
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Groups
 public import CslibFrontier.Algorithms.Lean.LubyMIS
