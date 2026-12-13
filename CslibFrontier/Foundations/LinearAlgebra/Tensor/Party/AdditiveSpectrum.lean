@@ -171,16 +171,9 @@ theorem isAdditive : F.toSpectralPoint.IsAdditive := fun s t => by
 @[simp] theorem coe_ofIsAdditive_apply (F : SpectralPoint K I) (hF : F.IsAdditive)
     (t : PartyTensor K I) : (ofIsAdditive F hF t : ℝ) = F t := rfl
 
-omit [Nonempty I] in
-private theorem spectralPoint_ext {F G : SpectralPoint K I} (h : ∀ t, F t = G t) : F = G := by
-  obtain ⟨⟨f, _⟩, _⟩ := F
-  obtain ⟨⟨g, _⟩, _⟩ := G
-  obtain rfl : f = g := funext h
-  rfl
-
 theorem toSpectralPoint_ofIsAdditive (F : SpectralPoint K I) (hF : F.IsAdditive) :
     (ofIsAdditive F hF).toSpectralPoint = F :=
-  spectralPoint_ext fun _ => rfl
+  SpectralPoint.ext fun _ => rfl
 
 /-- The additive points are the spectral points that add on block direct sums. -/
 def equivIsAdditive :

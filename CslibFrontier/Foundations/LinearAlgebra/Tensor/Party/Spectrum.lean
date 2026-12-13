@@ -233,6 +233,22 @@ value of its push-forward, in which the leg `j` is held by `π j`. -/
 
 @[simp] theorem pull_apply (π : J → I) (t : PartyTensor K J) : F.pull π t = F (push π t) := rfl
 
+@[ext] theorem ext {F G : SpectralPoint K I} (h : ∀ t, F t = G t) : F = G := by
+  obtain ⟨⟨f, _⟩, _⟩ := F
+  obtain ⟨⟨g, _⟩, _⟩ := G
+  obtain rfl : f = g := funext h
+  rfl
+
+/-- Pulling a spectral point back along two placements agrees with pulling it back along
+their composite. -/
+theorem pull_comp {L : Type} [Fintype L] [DecidableEq L] (f : J → I) (g : L → J) :
+    (F.pull f).pull g = F.pull (f ∘ g) :=
+  ext fun T => F.congr (antisymmRel_push_push f g T)
+
+/-- The identity placement leaves a spectral point unchanged. -/
+@[simp] theorem pull_id : F.pull id = F :=
+  ext (fun T => F.congr (antisymmRel_push_id T))
+
 open Classical in
 /-- The *support point*: `1` at every tensor with a nonzero entry and `0` at the zero tensor (the
 first example after Definition A.1). -/

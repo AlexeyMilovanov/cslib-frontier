@@ -5208,6 +5208,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTreeInsert
 public import CslibFrontier.Computability.WordRAM.FourRussians.AlgoCorollaries
 public import CslibFrontier.Computability.MCSP.SuperTwoN
 public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierOrder
 public import CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdversary
 public import CslibFrontier.Computability.Languages.LSystem.Growth
 public import CslibFrontier.Probability.Distinguishing.LinearSystem
