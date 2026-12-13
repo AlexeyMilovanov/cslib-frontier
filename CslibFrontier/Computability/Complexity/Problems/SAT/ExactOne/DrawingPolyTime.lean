@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -432,16 +433,11 @@ private theorem positiveVariablePoint :
     (ComputableInPolyTime.snd encRawVariable encPoint)).comp ht
   have hi := ComputableInPolyTime.idxOfWithInput hk
     (ComputableInPolyTime.snd encInput encRawVariable)
-  have eqIdx (xs : List (CNF.PositiveExactOneCompile.Variable ℕ))
-      (v : CNF.PositiveExactOneCompile.Variable ℕ) :
-      @List.idxOf _ instBEqOfDecidableEq v xs = xs.idxOf v := by
-    induction xs with
-    | nil => rfl
-    | cons a xs ih => simp only [List.idxOf_cons, beq_iff_eq, ih]
   have hd := (ComputableInPolyTime.dropUnary (encA := encPoint)).comp (hp.prod hi)
   have h := (ComputableInPolyTime.headD (encA := encPoint) (0, 0)).comp hd
   simpa only [Function.comp_def, ExactOne.positiveVariablePoint, List.headD_eq_head?_getD,
-    List.head?_drop, List.getD_eq_getElem?_getD, eqIdx] using h
+    List.head?_drop, List.getD_eq_getElem?_getD,
+    List.idxOf_beq_congr instBEqOfDecidableEq inferInstance] using h
 
 private theorem rawVariables :
     ComputableInPolyTime

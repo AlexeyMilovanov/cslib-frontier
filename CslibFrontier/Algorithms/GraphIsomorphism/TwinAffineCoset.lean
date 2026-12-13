@@ -30,7 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -3262,13 +3262,6 @@ private theorem jointWL1_iter_bounds (x : GraphIsomorphismInstance) (r : ℕ) :
     · obtain ⟨s, _, rfl⟩ := List.mem_map.1 hc
       exact (List.idxOf_le_length).trans (by simp)
 
-private theorem idxOf_instBEq {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α] (a : α) :
-    ∀ l : List α, @List.idxOf α instBEqOfDecidableEq a l = l.idxOf a
-  | [] => rfl
-  | x :: xs => by
-    simp only [List.idxOf_cons]
-    by_cases h : x = a <;> simp [h, idxOf_instBEq a xs]
-
 private def jointWL1StepPair (x : GraphIsomorphismInstance) (p : List ℕ × List ℕ) :
     List ℕ × List ℕ :=
   let st := jointWL1Step x ⟨p.1, p.2⟩
@@ -3377,7 +3370,7 @@ private theorem computableInPolyTime_jointWL1Final_pair :
             (let n := q.1.1.first.distinctVertices.length
              (List.range n).map (wl1Sig q.1.1.first n q.1.2.1) ++
                (List.range n).map (wl1Sig q.1.1.second n q.1.2.2)).idxOf q.2) :=
-        funext fun q => idxOf_instBEq q.2 _
+        funext fun q => List.idxOf_beq_congr instBEqOfDecidableEq inferInstance q.2 _
       rwa [heq] at hidx0
     exact (mapWithInput hsigsG hidx).prod (mapWithInput hsigsH hidx)
   have hiter : ComputableInPolyTime

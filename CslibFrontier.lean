@@ -3150,6 +3150,7 @@ public import CslibFrontier.Crypto.Computational.GPVIBE
 public import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Concrete
 public import CslibFrontier.Computability.Automata.SeparatingWords.HornerUpperBound
+public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Steps
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
@@ -9402,6 +9403,7 @@ public import CslibFrontier.Crypto.Protocols.LowDensityFPSI
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
 public import CslibFrontier.Probability.Isolation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.Reduction
 public import CslibFrontier.Computability.WordRAM.WordStack

@@ -12,10 +12,11 @@ public import CslibFrontier.Init
 /-!
 # Association-list lookup and `List.find?` under lawful `BEq`
 
-Provides congruence lemmas `List.lookup_beq_congr` and `List.contains_beq_congr` for swapping
-between equivalent lawful `BEq` instances (such as `List.instBEq`, `instBEqProd`, and
-`instBEqOfDecidableEq`), together with `List.find?_of_mem_map`, `List.find?_eq_some_of_nodup_map`,
-and `List.pairLookup_mem` for extracting witnesses from `List.find?`-based lookups.
+Provides congruence lemmas `List.lookup_beq_congr`, `List.contains_beq_congr`, and
+`List.idxOf_beq_congr` for swapping between equivalent lawful `BEq` instances (such as
+`List.instBEq`, `instBEqProd`, and `instBEqOfDecidableEq`), together with `List.find?_of_mem_map`,
+`List.find?_eq_some_of_nodup_map`, and `List.pairLookup_mem` for extracting witnesses from
+`List.find?`-based lookups.
 -/
 
 public section
@@ -41,6 +42,19 @@ theorem contains_beq_congr {α : Type*} (inst₁ : BEq α) [hL₁ : @LawfulBEq �
     @List.contains α inst₁ l x = @List.contains α inst₂ l x :=
   Bool.eq_iff_iff.mpr ((@List.contains_iff_mem α inst₁ _ _ _).trans
     (@List.contains_iff_mem α inst₂ _ _ _).symm)
+
+/-- Finding an element's index via `List.idxOf` does not depend on which lawful `BEq` instance is
+used. -/
+theorem idxOf_beq_congr {α : Type*} (inst₁ : BEq α) [hL₁ : @LawfulBEq α inst₁]
+    (inst₂ : BEq α) [hL₂ : @LawfulBEq α inst₂] (x : α) (l : List α) :
+    @List.idxOf α inst₁ x l = @List.idxOf α inst₂ x l := by
+  induction l with
+  | nil => rfl
+  | cons hd tl ih =>
+    have hbeq : @BEq.beq α inst₁ hd x = @BEq.beq α inst₂ hd x :=
+      Bool.eq_iff_iff.mpr
+        ((@beq_iff_eq α inst₁ hL₁ hd x).trans (@beq_iff_eq α inst₂ hL₂ hd x).symm)
+    simp only [List.idxOf_cons, hbeq, ih]
 
 /-- If `b` occurs in `l.map f`, then `l.find? (fun x => f x == b)` returns an element `y ∈ l`
 with `f y = b`. -/
