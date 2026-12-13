@@ -73,24 +73,11 @@ theorem one_le_minimum_mul_successiveMinimum_dual
   obtain ⟨v, hvL, hv0, hvnorm⟩ := exists_norm_eq_minimum (ne_bot L)
   obtain ⟨w, hw_li, hwD, hwnorm⟩ :=
     exists_linearIndependent_norm_le_successiveMinimum D (le_refl (finrank ℝ E))
-  have : Nonempty (Fin (finrank ℝ E)) := ⟨⟨0, Module.finrank_pos⟩⟩
-  let b := basisOfLinearIndependentOfCardEqFinrank hw_li (Fintype.card_fin _)
-  obtain ⟨i, hi⟩ : ∃ i, ⟪w i, v⟫ ≠ 0 := by
-    by_contra! hall
-    refine hv0 ((inner_self_eq_zero (𝕜 := ℝ)).mp ?_)
-    nth_rw 1 [← b.sum_repr v]
-    simp only [sum_inner, real_inner_smul_left, b, coe_basisOfLinearIndependentOfCardEqFinrank,
-      hall, mul_zero, Finset.sum_const_zero]
-  obtain ⟨k, hk⟩ := Submodule.mem_one.mp (hwD i v hvL)
-  have hinner : ⟪w i, v⟫ = (k : ℝ) := by
-    simpa only [innerₗ_apply_apply, algebraMap_int_eq, eq_intCast] using hk.symm
-  have hk0 : k ≠ 0 := fun h0 ↦ hi (by rw [hinner, h0, Int.cast_zero])
-  have h1le : (1 : ℝ) ≤ |⟪w i, v⟫| := by
-    rw [hinner, ← Int.cast_abs]
-    exact_mod_cast Int.one_le_abs hk0
+  have hspan : Submodule.span ℝ (Set.range w) = ⊤ :=
+    Submodule.eq_top_of_finrank_eq (by rw [finrank_span_eq_card hw_li, Fintype.card_fin])
+  obtain ⟨i, hi⟩ := exists_one_le_mul_of_dual hspan hwD hvL hv0
   calc
-    (1 : ℝ) ≤ |⟪w i, v⟫| := h1le
-    _ ≤ ‖w i‖ * ‖v‖ := abs_real_inner_le_norm (w i) v
+    (1 : ℝ) ≤ ‖w i‖ * ‖v‖ := hi
     _ = ‖v‖ * ‖w i‖ := mul_comm _ _
     _ ≤ minimum L * successiveMinimum D (finrank ℝ E) := by
       rw [hvnorm]

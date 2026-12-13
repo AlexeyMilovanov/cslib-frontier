@@ -28,6 +28,8 @@ full-rank `ℤ`-lattice structure, covolumes, and explicit matrix dual bases.
 
 * `ZLattice.innerₗ_nondegenerate`: the real inner product bilinear form is nondegenerate.
 * `ZLattice.ne_bot`: a full-rank `ℤ`-lattice in a nontrivial real normed space is nonzero.
+* `ZLattice.exists_one_le_mul_of_dual`: every nonzero `x ∈ L` satisfies `1 ≤ ‖w i‖ * ‖x‖` for some
+  member of any spanning family `w` in `L*`.
 * `ZLattice.discreteTopology_dualSubmodule`: the inner-product dual of a full-rank discrete
   lattice is discrete.
 * `ZLattice.isZLattice_dualSubmodule`: the inner-product dual of a full-rank discrete lattice
@@ -71,6 +73,24 @@ theorem innerₗ_nondegenerate {E : Type*} [NormedAddCommGroup E] [InnerProductS
 theorem ne_bot {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [Nontrivial E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L] : L ≠ ⊥ := fun hbot ↦
   top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+
+/-- Any nonzero vector `x ∈ L` has nonzero integer inner product with at least one vector of a
+spanning family `w` in `L*`, so `1 ≤ ‖w i‖ * ‖x‖` for some `i`. -/
+theorem exists_one_le_mul_of_dual {E ι : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {L : Submodule ℤ E} {w : ι → E} (hspan : Submodule.span ℝ (Set.range w) = ⊤)
+    (hmem : ∀ i, w i ∈ LinearMap.BilinForm.dualSubmodule (innerₗ E) L)
+    {x : E} (hx : x ∈ L) (h0 : x ≠ 0) :
+    ∃ i, 1 ≤ ‖w i‖ * ‖x‖ := by
+  by_contra! hshort
+  have horth (i : ι) : w i ∈ (ℝ ∙ x)ᗮ := by
+    obtain ⟨m, hm⟩ := Submodule.mem_one.mp (hmem i x hx)
+    change (m : ℝ) = ⟪w i, x⟫ at hm
+    have hlt : |(m : ℝ)| < 1 := hm ▸ (abs_real_inner_le_norm (w i) x).trans_lt (hshort i)
+    have hm0 : m = 0 := Int.abs_lt_one_iff.mp (by exact_mod_cast hlt)
+    rw [Submodule.mem_orthogonal_singleton_iff_inner_left, ← hm, hm0, Int.cast_zero]
+  have hself : x ∈ (ℝ ∙ x)ᗮ :=
+    Submodule.span_le.mpr (Set.range_subset_iff.mpr horth) (hspan ▸ Submodule.mem_top)
+  exact h0 (inner_self_eq_zero.mp (hself x (Submodule.mem_span_singleton_self x)))
 
 end Basic
 
