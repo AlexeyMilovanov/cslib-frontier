@@ -2728,6 +2728,7 @@ public import CslibFrontier.Foundations.Combinatorics.IteratedThinning
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSingletonMooreAndFriendship.StronglyRegularRationality
 public import CslibFrontier.Computability.WordRAM.PrefixFrame
 public import CslibFrontier.Foundations.Algebra.Polynomial.InterlacingFamilies
+public import CslibFrontier.Probability.MarkovChain.ObservableEntropy
 public import CslibFrontier.Foundations.Quantum.LiebRobinson
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
