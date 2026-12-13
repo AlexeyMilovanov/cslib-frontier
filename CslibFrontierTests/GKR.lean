@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Interactive.GKR.Verifier
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
+meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
@@ -33,6 +34,8 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   `exists_time_uniformVerifier_of_succinct`, `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
   and `verifierWithLineCheck_of_lt_minModulus`).
 * Unbounded-depth Boolean-word GKR family (`GKRDepthTime`).
+* Bit-local configuration transition matrices, factored multilinear extensions, and polynomial-time
+  modular evaluation (`StepMatrix`, `ConfigEncoding`, `ConfigMachine`, `ConfigEval`).
 -/
 
 set_option linter.privateModule false
@@ -662,5 +665,141 @@ example :
     exact hcomplete _ (depthPrime_range _).1 (hmin _) (true_first_correct _ suffix)
 
 end DepthTime
+
+/-! ### 4. Bit-local configuration matrices and factored multilinear extensions -/
+
+section ConfigMatrix
+
+open Cslib.Interactive.GKR.ConfigEncoding Cslib.Interactive.GKR.ConfigMachine
+  Cslib.Interactive.GKR.ConfigEval
+
+/-- Negation of one bit: its square returns to the start and its cube does not. -/
+example : (stepMatrix ℤ (fun b : Bool => !b) ^ 2) true true = 1 ∧
+    (stepMatrix ℤ (fun b : Bool => !b) ^ 3) true true = 0 := by
+  simp [stepMatrix_pow_apply]
+
+/-- A counter that saturates at `3` reaches this fixed point within four steps from every
+start. -/
+example (a : Fin 4) :
+    (stepMatrix ℚ (fun i : Fin 4 => if i = 3 then 3 else i + 1) ^ 4) a 3 = 1 := by
+  rw [stepMatrix_pow_apply_eq_one_iff]
+  revert a
+  decide
+
+-- Computable modular factor evaluators on non-Boolean coordinates.
+#guard eqFactorMod 7 2 3 == 1
+#guard fieldLitProdMod 7 2 0 1 [2, 3] == 3
+#guard fieldPairProdMod 7 2 0 1 2 [2, 3] [4, 5] == 4
+#guard tapeCellsFactorMod 7 2 0 0 1 2 [2, 3, 4, 5] [4, 5, 6, 1] == 3
+
+/-- A local rule on two bits that flips bit `0` and preserves bit `1`: the factored sum-of-products
+matches the multilinear extension at non-Boolean points over `ZMod 11`. -/
+example :
+    let r : LocalRule (Fin 2) Bool :=
+      { support := fun _ => {0}
+        guard := fun b _ => b
+        update := fun b _ => !b }
+    let u : Fin 2 → ZMod 11 := ![2, 3]
+    let v : Fin 2 → ZMod 11 := ![5, 7]
+    MvPolynomial.eval (Sum.elim u v)
+      (matrixExtension (stepMatrix (ZMod 11) (fun a : Fin 2 → Bool => fun i =>
+        if i = 0 then !a 0 else a i))) =
+      ∑ L : Bool, ∏ j : Fin 2, r.factor L u v j := by
+  intro r u v
+  exact r.eval_matrixExtension_stepMatrix (view := fun a => a 0)
+    (fun a L => by simp [r, LocalRule.Matches])
+    (fun a => by funext i; fin_cases i <;> simp [r, LocalRule.apply]) u v
+
+/-- A deterministic machine that immediately emits `b` and halts. -/
+private def constHaltTM (b : Bool) : Turing.MultiTapeTM 0 Bool Unit :=
+  Turing.MultiTapeTM.ofTr () fun _ _ _ =>
+    { inputTape := .zero
+      workTapes := Fin.elim0
+      output := some b
+      state := none }
+
+private theorem constHaltTM_runsInSpace (b : Bool) (w : List Bool) :
+    (constHaltTM b).toMultiTapeNTM.RunsInSpace w 0 := by
+  intro p
+  simp [Turing.MultiTapeNTM.ComputationPath.space, Turing.MultiTapeNTM.RunPath.space]
+
+private theorem constHaltTM_accepts_iff (b : Bool) (w : List Bool) :
+    (constHaltTM b).toMultiTapeNTM.Accepts w ↔ b = true := by
+  rw [Turing.MultiTapeNTM.accepts_iff_reflTransGen_viewStep]
+  let a : Turing.Action 0 Bool Unit := ⟨.zero, Fin.elim0, some b, none⟩
+  let v₀ := (constHaltTM b).toMultiTapeNTM.initView w
+  let v₁ := (v₀.step a).summarizeOutput
+  have hv₀₁ : (constHaltTM b).toMultiTapeNTM.ViewStep v₀ v₁ := by
+    refine ⟨a, ?_, rfl⟩
+    simp [v₀, constHaltTM, Turing.MultiTapeTM.ofTr,
+      Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, a]
+  have hreach : ∀ {v}, Relation.ReflTransGen (constHaltTM b).toMultiTapeNTM.ViewStep v₀ v →
+      v = v₀ ∨ v = v₁ := by
+    intro v hv
+    induction hv with
+    | refl => exact .inl rfl
+    | @tail x y _ hxy ih =>
+      rcases ih with rfl | rfl
+      · rcases hxy with ⟨a', ha', rfl⟩
+        have ha : a' = a := by
+          simpa [v₀, constHaltTM, Turing.MultiTapeTM.ofTr,
+            Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, a] using ha'.symm
+        exact .inr (by simp [v₁, ha])
+      · have hy : y = v₁ := by
+          simpa [Turing.MultiTapeNTM.ViewStep, v₁, Turing.FiniteCfg.summarizeOutput,
+            Turing.FiniteCfg.step, a] using hxy
+        exact .inr hy
+  constructor
+  · rintro ⟨v, hv, hst, hout⟩
+    rcases hreach hv with rfl | rfl
+    · simp [v₀, Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, constHaltTM] at hst
+    · cases b <;> simp [v₁, v₀, Turing.FiniteCfg.summarizeOutput, Turing.FiniteCfg.step,
+        Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, Turing.MultiTapeNTM.outputClass,
+        Turing.OutputSummary.ofList, Turing.OutputSummary.toList, a] at hout ⊢
+  · rintro rfl
+    refine ⟨v₁, Relation.ReflTransGen.single hv₀₁, rfl, ?_⟩
+    simp [v₁, v₀, Turing.FiniteCfg.summarizeOutput, Turing.FiniteCfg.step,
+      Turing.MultiTapeNTM.initView, Turing.FiniteCfg.init, Turing.MultiTapeNTM.outputClass,
+      Turing.OutputSummary.ofList, Turing.OutputSummary.toList, a]
+
+/-- Accepting and rejecting witnesses for the bit-local transition matrix, zero-modulus sentinel,
+algebraic MLE agreement over `ZMod 7`, and native polynomial-time evaluation certificate. -/
+example :
+    (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+        (bin := inputPosBits 0) (localNext (constHaltTM true) [])) ^
+        2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM true))) (encodeFin acceptFields) = 1 ∧
+    (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+        (bin := inputPosBits 0) (localNext (constHaltTM false) [])) ^
+        2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM false))) (encodeFin acceptFields) = 0 ∧
+    evalConfigMLEMod (constHaltTM true) ⟨[], 0, 0, [2, 3], [4, 5]⟩ = 0 ∧
+    ComputableInPolyTime (evalConfigMLEMod (constHaltTM true)) encConfigMLEQuery encNat ∧
+    ((evalConfigMLEMod (constHaltTM true) ⟨[], 0, 7, [2, 3], [4, 5]⟩ : ℕ) : ZMod 7) =
+      MvPolynomial.eval
+        (Fin.append (vecOfList 7 (configBits 0 Unit 0 0) [2, 3])
+          (vecOfList 7 (configBits 0 Unit 0 0) [4, 5]))
+        (multilinearExtension (MatrixPower.table
+          (stepMatrix (ZMod 7) (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+            (bin := inputPosBits 0) (localNext (constHaltTM true) []))))) := by
+  have hacc := (stepMatrix_pow_apply_eq_one_iff_accepts_fin_of_runsInSpace (R := ℚ)
+    (constHaltTM_runsInSpace true [])).mpr ((constHaltTM_accepts_iff true []).mpr rfl)
+  have hrej : (stepMatrix ℚ (bitStepFin (k := 0) (b := windowBits 0) (bq := stateBits Unit)
+      (bin := inputPosBits 0) (localNext (constHaltTM false) [])) ^
+      2 ^ configBits 0 Unit 0 0)
+      (encodeFin (startFields (constHaltTM false))) (encodeFin acceptFields) = 0 := by
+    have hne := mt (stepMatrix_pow_apply_eq_one_iff_accepts_fin_of_runsInSpace (R := ℚ)
+      (constHaltTM_runsInSpace false [])).mp
+      (by simp [constHaltTM_accepts_iff])
+    simp only [List.length_nil] at hne
+    rw [stepMatrix_pow_apply] at hne ⊢
+    split_ifs at hne ⊢
+    · exact absurd rfl hne
+    · rfl
+  exact ⟨hacc, hrej, evalConfigMLEMod_zero_modulus (constHaltTM true) _ rfl,
+    computableInPolyTime_evalConfigMLEMod (constHaltTM true),
+    natCast_evalConfigMLEMod (constHaltTM true) ⟨[], 0, 7, [2, 3], [4, 5]⟩⟩
+
+end ConfigMatrix
 
 end CslibFrontierTests.GKR

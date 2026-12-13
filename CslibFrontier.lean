@@ -8848,6 +8848,7 @@ public import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 public import CslibFrontier.Probability.IID.Marked
 public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Blocks
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Cycle
+public import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time.Verifier
 public import CslibFrontier.Foundations.RepresentationTheory.SchurMackeyBrauer.SchurFirst
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Alpha
@@ -10663,6 +10664,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Malicious
 public import CslibFrontier.GameTheory.Graphical.NashProp
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit.Safety
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
+public import CslibFrontier.Computability.Interactive.GKR.ConfigEncoding
 public import CslibFrontier.Algorithms.ShortestPaths.NegativeTriangle
 public import CslibFrontier.GameTheory.Network.InfluenceModels
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
@@ -12793,6 +12795,7 @@ public import CslibFrontier.Computability.PointerMachine.Renaming
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
 public import CslibFrontier.Computability.Circuit.Boolean.CarryChain
 public import CslibFrontier.Crypto.Computational.CollisionResistant.BruteForce
+public import CslibFrontier.Computability.Interactive.GKR.StepMatrix
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Knapsack
 public import CslibFrontier.Probability.OptimalStopping.MatroidProphet
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
@@ -17087,6 +17090,7 @@ public import CslibFrontier.Foundations.Data.Rat.ClearDenom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Basic
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagAssignment
 public import CslibFrontier.MachineLearning.Replicable.Basic
+public import CslibFrontier.Computability.Interactive.GKR.ConfigMachine
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Traceback
 public import CslibFrontier.Foundations.Data.Code.LTCodes.Coupling
 public import CslibFrontier.Computability.WordRAM.Procedure.Syntax
