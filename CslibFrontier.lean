@@ -11937,6 +11937,7 @@ public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceTruthTable
 public import CslibFrontier.Computability.Circuit.Linear.BinaryXorComplexity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetTransport
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.ExteriorPair
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceBoundedTruthTable
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
