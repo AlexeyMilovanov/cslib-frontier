@@ -5555,6 +5555,7 @@ public import CslibFrontier.GameTheory.PredictionMarket.OrderMatching
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Expr
 public import CslibFrontier.Computability.PCP.Power.WithInput
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
+public import CslibFrontier.Foundations.Combinatorics.Additive.MixedTriangleRemoval
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase3Loop
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Controlled
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
