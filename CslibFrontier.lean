@@ -1611,6 +1611,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.D
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.Basic
 public import CslibFrontier.Crypto.Computational.BBGHIBE
 public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
+public import CslibFrontier.Probability.PMF.WithoutReplacement
 public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 public import CslibFrontier.DataStructure.Stack.Native
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
@@ -3045,6 +3046,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Prop
 public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Boundary
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Optimality
+public import CslibFrontier.Probability.PMF.MedianOfMeans
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PagedSlabPool.Ops
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Substitution
@@ -4914,6 +4916,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.StreamStep
 public import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 public import CslibFrontier.Languages.Probabilistic.Selection
+public import CslibFrontier.Probability.PMF.TriangularDiscrimination
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.NonuniformSeparation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
@@ -6796,6 +6799,7 @@ public import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction
+public import CslibFrontier.Probability.PMF.Anticoncentration
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete
 public import CslibFrontier.Crypto.Computational.OneWay.MCSP
 public import CslibFrontier.GameTheory.Security.Interdependent

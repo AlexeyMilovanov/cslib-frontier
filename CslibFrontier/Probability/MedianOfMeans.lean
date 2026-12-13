@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
 
 module
@@ -20,10 +20,10 @@ import Mathlib.Tactic.Positivity
 # The median-of-means estimator
 
 Given an estimator `g : Ω → ℝ` under a finite distribution `p : PMF Ω`, the **median-of-means**
-estimator `Cslib.Probability.medianOfMeans g ω` draws `2 r` independent groups of `k` independent
-samples `ω i l` (`Cslib.Probability.medianOfMeansPMF p r k`), averages each group, and reports the
-median of the `2 r` averages. Each group average has `k` times smaller variance
-(`Cslib.Probability.PMF.variance_iid_expect`, specialized to uniform averages as
+estimator `Cslib.Probability.medianOfMeans g ω` takes `m` independent groups of `k` samples
+`ω i l`, averages each group, and reports the median of the `m` averages. Specializing to `2 r`
+groups (`Cslib.Probability.medianOfMeansPMF p r k`), each group average has `k` times smaller
+variance (`Cslib.Probability.PMF.variance_iid_expect`, specialized to uniform averages as
 `Cslib.Probability.expect_expect_sub_sq`), so by Chebyshev's inequality at most a third of the
 groups miss the mean by more than `ε` once `3 * PMF.variance p g ≤ k * ε ^ 2`; the median trick
 (`Cslib.Probability.pmf_iid_abs_median_sub_gt_le`) then gives failure probability at most
@@ -34,7 +34,7 @@ moment estimators of Alon, Matias and Szegedy [AlonMatiasSzegedy1999, Theorem 2.
 
 ## Main definitions
 
-* `Cslib.Probability.medianOfMeans`: the median of `2 r` averages of `k` samples.
+* `Cslib.Probability.medianOfMeans`: the median of `m` averages of `k` samples.
 * `Cslib.Probability.medianOfMeansPMF`: joint `PMF` of `2 r` independent groups of `k` i.i.d.
   samples.
 
@@ -62,11 +62,17 @@ namespace Cslib.Probability
 open Finset Fintype
 open scoped BigOperators
 
-/-- The **median-of-means** estimate from `2 r` groups of `k` samples of `g`: the median of the
-`2 r` group averages. -/
-@[expose] noncomputable def medianOfMeans {Ω : Type*} {r k : ℕ} (g : Ω → ℝ)
-    (ω : Fin (2 * r) → Fin k → Ω) : ℝ :=
+/-- The **median-of-means** estimate from `m` groups of `k` samples of `g`: the median of the
+`m` group averages. -/
+@[expose] noncomputable def medianOfMeans {Ω : Type*} {m k : ℕ} (g : Ω → ℝ)
+    (ω : Fin m → Fin k → Ω) : ℝ :=
   median fun i => 𝔼 l, g (ω i l)
+
+@[simp]
+theorem medianOfMeans_singleton_batch {Ω : Type*} {m : ℕ} (g : Ω → ℝ)
+    (ω : Fin m → Fin 1 → Ω) :
+    medianOfMeans g ω = median fun i => g (ω i 0) := by
+  simp [medianOfMeans]
 
 /-- Joint sampling distribution of `2 r` independent groups, each consisting of `K` i.i.d. draws
 from `p`, matching the sample space of `medianOfMeans`. -/

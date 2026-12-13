@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger, Karn Seth, Davide Paglieri. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth, Davide Paglieri
+Authors: Samuel Schlesinger, Karn Seth, Davide Paglieri, Edward Lockhart
 -/
 
 module
@@ -46,6 +46,8 @@ uniform averages `𝔼` (`expect_uniformOfFintype`, `variance_uniformOfFintype`)
   Popoviciu `[0, 1]` bound, and shift invariance of variance.
 * `Cslib.Probability.PMF.expect_uniformOfFintype`, `.variance_uniformOfFintype`: identification
   with uniform averages `𝔼`.
+* `Cslib.Probability.PMF.toOuterMeasure_abs_sub_expect_ge_le`: Chebyshev's inequality in terms of
+  `PMF.expect` and `PMF.variance`.
 * `Cslib.Probability.PMF.expect_iid_expect`, `.variance_iid_expect`,
   `.iid_expect_abs_sub_gt_le`: unbiasedness, `1 / K` variance scaling, and Chebyshev tail bound
   for i.i.d. batch means.
@@ -142,6 +144,15 @@ theorem variance_iid_expect (p : PMF α) {K : ℕ} (hK : 0 < K) (g : α → ℝ)
     ← Finset.sum_div, iid_eq_pi, sum_pi_mul_sum_sq]
   field_simp
   ring
+
+/-- **Chebyshev's inequality** for a finite `PMF` in terms of `PMF.expect` and `PMF.variance`:
+for `0 < ε`, `Pr_p[|f - E_p[f]| ≥ ε] ≤ Var_p[f] / ε²`. -/
+theorem toOuterMeasure_abs_sub_expect_ge_le (p : PMF α) (f : α → ℝ) {ε : ℝ} (hε : 0 < ε) :
+    (p.toOuterMeasure {a | ε ≤ |f a - expect p f|}).toReal ≤ variance p f / ε ^ 2 := by
+  classical
+  rw [toOuterMeasure_toReal_eq_sum_ite]
+  exact sum_mul_ite_le_sum_mul_sq_div p f (expect p f) hε
+    (fun a => ε ≤ |f a - expect p f|) fun _ ha => ha
 
 /-- Chebyshev's inequality for the empirical mean of `K > 0` i.i.d. draws from `p`. -/
 theorem iid_expect_abs_sub_gt_le (p : PMF α) {K : ℕ} (hK : 0 < K) (g : α → ℝ) {t : ℝ}
