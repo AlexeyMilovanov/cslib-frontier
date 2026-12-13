@@ -3828,6 +3828,7 @@ public import CslibFrontier.Probability.Product.Split
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntryPolyTime
 public import CslibFrontier.Algorithms.Lean.Huffman.Basic
 public import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageHypersurface
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 public import CslibFrontier.Computability.WordRAM.NondetTuring
 public import CslibFrontier.Foundations.Data.List.FoldrForall
