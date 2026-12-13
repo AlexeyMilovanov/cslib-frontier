@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.SigmaProtocol.DualKeyEqualPlaintexts
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Guessing
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater.Concrete
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
@@ -521,6 +522,12 @@ Concrete runs in RSA-style unit groups `(ZMod N)ˣ`, by `decide`:
    challenge vectors `(1, 0)` and `(0, 0)` differ only at position `0` and yield a square root
    of `y 0` alone, while `(1, 0)` and `(0, 1)` differ at both positions and yield a square root
    of `y 0 * y 1`.
+5. **Concrete game bounds (`GuillouQuisquater.Concrete`)**: non-vacuous soundness, HVZK, and
+   sharpness checks for `succWithin_ffsSoundGame` (at `k = 2` in `(ZMod 15)ˣ`, the `k = 3` vacuity
+   boundary in `(ZMod 15)ˣ`, and `k = 3` in `Multiplicative (Fin 3 → ZMod 2)`),
+   `succWithin_gqSoundGame`, `indistinguishableWithin_gqHVZK`,
+   `inv_card_le_succProbability_gqGuessProver`, and
+   `succProbability_gqZeroExpCheatingProver_eq_one`.
 -/
 
 section
@@ -616,6 +623,165 @@ example :
         (Finset.univ, u 21 8) ∧
       u 21 8 ^ 2 = u 21 4 * u 21 16 := by
   decide +kernel
+
+/-! ### Concrete soundness, HVZK, and sharpness bounds -/
+
+section ConcreteGames
+
+open Cslib Cslib.Crypto
+open scoped NNReal
+
+/-- Non-vacuous `succWithin_ffsSoundGame` witness at `k = 2` in the 2-prime RSA unit group
+`(ZMod 15)ˣ` with `y = ![2, 7]`: every nonempty subset product (`2`, `7`, and `2 * 7 = 14`) is a
+non-square, so `succWithin_ffsSoundGame` gives error at most `1 / 4 < 1`. -/
+example :
+    Game.SuccWithin ((feigeFiatShamir (ZMod 15)ˣ 2).soundGame ![u 15 2, u 15 7])
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 2) ∧
+      ((2 : ℝ≥0)⁻¹ ^ 2 : ℝ≥0) < 1 := by
+  have hy : (![u 15 2, u 15 7] : Fin 2 → (ZMod 15)ˣ) ∉
+      Interactive.language (fun (y : Fin 2 → (ZMod 15)ˣ) (w : Finset (Fin 2) × (ZMod 15)ˣ) =>
+        w.fst.Nonempty ∧ w.snd ^ 2 = ∏ i ∈ w.fst, y i) := by
+    have h0 : ∀ g : (ZMod 15)ˣ, g ^ 2 ≠ u 15 2 := by decide
+    have h1 : ∀ g : (ZMod 15)ˣ, g ^ 2 ≠ u 15 7 := by decide
+    have h01 : ∀ g : (ZMod 15)ˣ, g ^ 2 ≠ u 15 2 * u 15 7 := by decide
+    rintro ⟨⟨S, g⟩, hS, hg⟩
+    by_cases h0m : (0 : Fin 2) ∈ S <;> by_cases h1m : (1 : Fin 2) ∈ S
+    · have hEq : S = {0, 1} := by
+        ext i
+        fin_cases i <;> simp [h0m, h1m]
+      rw [hEq, Finset.prod_pair (by decide : (0 : Fin 2) ≠ 1)] at hg
+      exact h01 g hg
+    · have hEq : S = {0} := by
+        ext i
+        fin_cases i <;> simp [h0m, h1m]
+      rw [hEq, Finset.prod_singleton] at hg
+      exact h0 g hg
+    · have hEq : S = {1} := by
+        ext i
+        fin_cases i <;> simp [h0m, h1m]
+      rw [hEq, Finset.prod_singleton] at hg
+      exact h1 g hg
+    · obtain ⟨i, hi⟩ := hS
+      fin_cases i <;> contradiction
+  exact ⟨succWithin_ffsSoundGame (Within := fun _ (_ : Unit) _ => True) hy, by norm_num⟩
+
+/-- Boundary witness for the `k ≤ dim_{𝔽₂}(G / G²)` ceiling in `(ZMod 15)ˣ`: since
+`dim_{𝔽₂}((ZMod 15)ˣ / ((ZMod 15)ˣ)²) = 2`, at `k = 3` every statement `y : Fin 3 → (ZMod 15)ˣ`
+has a nonempty subset product that is a square, making `succWithin_ffsSoundGame` vacuous. -/
+example (y : Fin 3 → (ZMod 15)ˣ) :
+    y ∈ Interactive.language (fun (y : Fin 3 → (ZMod 15)ˣ) (w : Finset (Fin 3) × (ZMod 15)ˣ) =>
+      w.fst.Nonempty ∧ w.snd ^ 2 = ∏ i ∈ w.fst, y i) := by
+  let coset : (ZMod 15)ˣ → Bool × Bool := fun g =>
+    (decide (g.val.val % 3 = 1), decide (g.val.val % 5 = 1 ∨ g.val.val % 5 = 4))
+  have hsq : ∀ a : (ZMod 15)ˣ, coset a = (true, true) → ∃ g : (ZMod 15)ˣ, g ^ 2 = a := by decide
+  have hmul : ∀ a b : (ZMod 15)ˣ,
+      coset (a * b) = ((coset a).1 == (coset b).1, (coset a).2 == (coset b).2) := by decide
+  have htrich : ∀ p q r : Bool × Bool,
+      p = (true, true) ∨ q = (true, true) ∨ r = (true, true) ∨
+        (p.1 == q.1, p.2 == q.2) = (true, true) ∨
+        (p.1 == r.1, p.2 == r.2) = (true, true) ∨
+        (q.1 == r.1, q.2 == r.2) = (true, true) ∨
+        ((p.1 == q.1) == r.1, (p.2 == q.2) == r.2) = (true, true) := by decide
+  rcases htrich (coset (y 0)) (coset (y 1)) (coset (y 2)) with
+    h | h | h | h | h | h | h
+  · obtain ⟨g, hg⟩ := hsq _ h
+    exact ⟨({0}, g), Finset.singleton_nonempty 0, hg.trans (Finset.prod_singleton y 0).symm⟩
+  · obtain ⟨g, hg⟩ := hsq _ h
+    exact ⟨({1}, g), Finset.singleton_nonempty 1, hg.trans (Finset.prod_singleton y 1).symm⟩
+  · obtain ⟨g, hg⟩ := hsq _ h
+    exact ⟨({2}, g), Finset.singleton_nonempty 2, hg.trans (Finset.prod_singleton y 2).symm⟩
+  · obtain ⟨g, hg⟩ := hsq (y 0 * y 1) ((hmul _ _).trans h)
+    exact ⟨({0, 1}, g), Finset.insert_nonempty 0 {1},
+      hg.trans (Finset.prod_pair (by decide : (0 : Fin 3) ≠ 1)).symm⟩
+  · obtain ⟨g, hg⟩ := hsq (y 0 * y 2) ((hmul _ _).trans h)
+    exact ⟨({0, 2}, g), Finset.insert_nonempty 0 {2},
+      hg.trans (Finset.prod_pair (by decide : (0 : Fin 3) ≠ 2)).symm⟩
+  · obtain ⟨g, hg⟩ := hsq (y 1 * y 2) ((hmul _ _).trans h)
+    exact ⟨({1, 2}, g), Finset.insert_nonempty 1 {2},
+      hg.trans (Finset.prod_pair (by decide : (1 : Fin 3) ≠ 2)).symm⟩
+  · have h012 : coset (y 0 * y 1 * y 2) = (true, true) := by
+      rw [hmul, hmul]
+      exact h
+    obtain ⟨g, hg⟩ := hsq _ h012
+    exact ⟨(Finset.univ, g), ⟨0, Finset.mem_univ 0⟩, hg.trans (Fin.prod_univ_three y).symm⟩
+
+/-- Non-vacuous `succWithin_ffsSoundGame` witness at `k = 3` in `Multiplicative (Fin 3 → ZMod 2)`
+(where `dim_{𝔽₂}(G / G²) = 3`) using the three standard basis vectors: every nonempty subset
+product is nonzero while every square is `1`, giving error at most `1 / 8 < 1`. -/
+example :
+    let y : Fin 3 → Multiplicative (Fin 3 → ZMod 2) :=
+      fun i => Multiplicative.ofAdd (fun j => if j = i then (1 : ZMod 2) else 0)
+    Game.SuccWithin ((feigeFiatShamir (Multiplicative (Fin 3 → ZMod 2)) 3).soundGame y)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 3) ∧
+      ((2 : ℝ≥0)⁻¹ ^ 3 : ℝ≥0) < 1 := by
+  intro y
+  have hy : y ∉ Interactive.language
+      (fun (y : Fin 3 → Multiplicative (Fin 3 → ZMod 2))
+        (w : Finset (Fin 3) × Multiplicative (Fin 3 → ZMod 2)) =>
+        w.fst.Nonempty ∧ w.snd ^ 2 = ∏ i ∈ w.fst, y i) := by
+    rintro ⟨⟨S, g⟩, ⟨i, hi⟩, hg⟩
+    have hcoord := congrFun (congrArg Multiplicative.toAdd hg) i
+    simp only [y, sq, toAdd_mul, toAdd_prod, toAdd_ofAdd, Pi.add_apply, Finset.sum_apply] at hcoord
+    rw [Finset.sum_eq_single_of_mem i hi (fun j _ hji => ite_eq_right (Ne.symm hji)),
+      ite_eq_left rfl] at hcoord
+    have hzero : Multiplicative.toAdd g i + Multiplicative.toAdd g i = 0 := by
+      generalize Multiplicative.toAdd g i = a
+      fin_cases a <;> rfl
+    rw [hzero] at hcoord
+    exact (by decide : (0 : ZMod 2) ≠ 1) hcoord
+  exact ⟨succWithin_ffsSoundGame (Within := fun _ (_ : Unit) _ => True) hy, by norm_num⟩
+
+/-- Non-vacuous `succWithin_gqSoundGame` and `inv_card_le_succProbability_gqGuessProver` witnesses
+for `e = 3` and challenges `Fin 3` in `(ZMod 7)ˣ` at the non-cube `y = 2`: every prover succeeds
+with probability at most `1 / 3 < 1`, and `gqGuessProver` attains `1 / 3` (ruling out any bound
+strictly below `1 / 3`). -/
+example :
+    Game.SuccWithin ((guillouQuisquater (ZMod 7)ˣ 3 (finVal 3)).soundGame (u 7 2))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (Fintype.card (Fin 3) : ℝ≥0)⁻¹) ∧
+      (Fintype.card (Fin 3) : ℝ≥0)⁻¹ ≤
+        Game.succProbability ((guillouQuisquater (ZMod 7)ˣ 3 (finVal 3)).soundGame (u 7 2)
+          (gqGuessProver (ZMod 7)ˣ 3 (finVal 3) (u 7 2) 0) 0) ∧
+      ¬ Game.SuccWithin ((guillouQuisquater (ZMod 7)ˣ 3 (finVal 3)).soundGame (u 7 2))
+          (fun _ (_ : Unit) _ => True) (fun _ _ => (4 : ℝ≥0)⁻¹) ∧
+      ((Fintype.card (Fin 3) : ℝ≥0)⁻¹ : ℝ≥0) < 1 := by
+  have hcop : ∀ c c' : Fin 3, c ≠ c' → Int.gcd 3 ((finVal 3 c : ℤ) - finVal 3 c') = 1 := by
+    decide
+  have hy : u 7 2 ∉ Interactive.language (fun (y : (ZMod 7)ˣ) (x : (ZMod 7)ˣ) => x ^ 3 = y) := by
+    rintro ⟨x, hx⟩
+    exact (show ∀ x : (ZMod 7)ˣ, x ^ 3 ≠ u 7 2 by decide) x hx
+  have hguess := inv_card_le_succProbability_gqGuessProver (ZMod 7)ˣ 3 (finVal 3) (u 7 2) 0 0
+  refine ⟨succWithin_gqSoundGame (Within := fun _ (_ : Unit) _ => True) hcop hy, hguess,
+    Game.SuccWithin.not_of_lt 0 () (gqGuessProver (ZMod 7)ˣ 3 (finVal 3) (u 7 2) 0) trivial ?_,
+    by simp only [Fintype.card_fin, Nat.cast_ofNat]; norm_num⟩
+  exact lt_of_lt_of_le (by simp only [Fintype.card_fin, Nat.cast_ofNat]; norm_num) hguess
+
+/-- Non-vacuous `indistinguishableWithin_gqHVZK` witness for `e = 3` in `(ZMod 7)ˣ` on the valid
+pair `(x, y) = (3, 6)` with `3 ^ 3 = 6`. -/
+example :
+    Game.IndistinguishableWithin
+      (fun D n => gqHVZKGame (ZMod 7)ˣ 3 (finVal 3) (u 7 3) (u 7 6) D false n)
+      (fun D n => gqHVZKGame (ZMod 7)ˣ 3 (finVal 3) (u 7 3) (u 7 6) D true n)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  indistinguishableWithin_gqHVZK (ZMod 7)ˣ 3 (finVal 3) (by decide)
+
+/-- Non-vacuous `succProbability_gqZeroExpCheatingProver_eq_one` witness on the non-cube `y = 2`
+in `(ZMod 7)ˣ` with collapsed challenge map `ι _ = 0`: the constant cheating prover is accepted
+with probability `1`, ruling out any soundness bound strictly below `1`. -/
+example :
+    Game.succProbability
+        ((guillouQuisquater (ZMod 7)ˣ 3 (fun _ : Fin 3 => 0)).soundGame (u 7 2)
+          (gqZeroExpCheatingProver (ZMod 7)ˣ 3 (fun _ : Fin 3 => 0)) 0) = 1 ∧
+      ¬ Game.SuccWithin
+          ((guillouQuisquater (ZMod 7)ˣ 3 (fun _ : Fin 3 => 0)).soundGame (u 7 2))
+          (fun _ (_ : Unit) _ => True) (fun _ _ => (3 : ℝ≥0)⁻¹) := by
+  have hone := succProbability_gqZeroExpCheatingProver_eq_one
+    (ZMod 7)ˣ 3 (fun _ : Fin 3 => 0) (fun _ => rfl) (u 7 2) 0
+  refine ⟨hone, Game.SuccWithin.not_of_lt 0 ()
+    (gqZeroExpCheatingProver (ZMod 7)ˣ 3 (fun _ : Fin 3 => 0)) trivial ?_⟩
+  rw [hone]
+  norm_num
+
+end ConcreteGames
 
 end CslibFrontierTests.Crypto.SigmaGuillouQuisquater
 

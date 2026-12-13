@@ -35,9 +35,17 @@ collapsed-challenge prover accepts with probability `1`.
   satisfying `Nat.Coprime e (Nat.totient N)`. In that setup every unit in `(ZMod N)ˣ` has a unique
   `e`-th root, so every statement is in the language and false-statement soundness bounds yield no
   direct-attack bound.
-* For Feige–Fiat–Shamir (`succWithin_ffsSoundGame`), the soundness hypothesis excludes a square
+* For Feige–Fiat–Shamir (`succWithin_ffsSoundGame`), the soundness hypothesis `hy` excludes a square
   root of **every nonempty subset product** `∏ i ∈ S, y i` (`S.Nonempty`), which is strictly
-  stronger than excluding square roots of individual coordinates `y i`. Moreover,
+  stronger than excluding square roots of individual coordinates `y i`. Equivalently, the cosets
+  `[y 0], ..., [y (k - 1)]` must be `𝔽₂`-linearly independent in the elementary abelian 2-group
+  `G / G²`, so `hy` is satisfiable if and only if `k ≤ dim_{𝔽₂}(G / G²)`. Consequently, the
+  false-statement bound is **vacuous** for every `k ≥ 2` in every cyclic group `G` (for instance
+  `(ZMod p)ˣ`, where `dim_{𝔽₂}(G / G²) ≤ 1`) and for every `k ≥ 3` in every 2-prime RSA unit group
+  `(ZMod (p * q))ˣ` (`dim_{𝔽₂}(G / G²) ≤ 2`, equal to `2` for distinct odd primes `p, q`, so
+  non-vacuous false-statement error never drops below `1 / 4`). In the 2-prime RSA setting of
+  Feige–Fiat–Shamir, Section 3, security therefore relies on computational proof-of-knowledge (and
+  repeated rounds) rather than statistical false-statement soundness. Moreover,
   `feigeFiatShamir G k` is a single-round unsigned algebraic specialization (`k`-bit challenge
   vector) of the signed repeated protocol in Feige–Fiat–Shamir, Section 3.
 * `gqZeroExpCheatingProver` witnesses a probability-`1` break in the **collapsed-challenge** case
@@ -272,7 +280,15 @@ variable {G : Type} [CommGroup G] [Fintype G] [DecidableEq G] {k : ℕ}
 
 /-- Concrete `(2 : ℝ≥0)⁻¹ ^ k` soundness bound for `feigeFiatShamir G k` over
 `SigmaProtocol.soundGame` whenever `y` is not in the subset-product square language of
-`feigeFiatShamir_specialSoundness`. -/
+`feigeFiatShamir_specialSoundness`.
+
+The hypothesis `hy` requires that no nonempty subset product `∏ i ∈ S, y i` lies in `G²`,
+equivalently that the cosets `[y 0], ..., [y (k - 1)]` are `𝔽₂`-linearly independent in `G / G²`.
+Thus `hy` is satisfiable if and only if `k ≤ dim_{𝔽₂}(G / G²)`: it is vacuous for every `k ≥ 2`
+in any cyclic group `G` (such as `(ZMod p)ˣ`) and for every `k ≥ 3` in any 2-prime RSA unit group
+`(ZMod (p * q))ˣ` (where `dim_{𝔽₂}(G / G²) ≤ 2`, so non-vacuous false-statement error cannot drop
+below `1 / 4`, and Feige–Fiat–Shamir, Section 3 relies on computational proof-of-knowledge rather
+than statistical false-statement soundness). -/
 theorem succWithin_ffsSoundGame {Resource : Type*}
     {Within : ℕ → Resource → (ℕ → ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty)
