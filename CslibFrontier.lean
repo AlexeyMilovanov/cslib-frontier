@@ -6441,6 +6441,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Network
 public import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallback
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Contract
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
+public import CslibFrontier.Languages.Electrical.NetlistDecomposition.Facts
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeGap
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.FinalTables
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
@@ -13478,6 +13479,7 @@ public import CslibFrontier.Computability.SymbolicDynamics.SoficFactors
 public import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
+public import CslibFrontier.Languages.Electrical.NetlistDecomposition.Check
 public import CslibFrontier.Computability.Circuit.Boolean.Barrington
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Path
 public import CslibFrontier.Crypto.Primitives.PRG.NextBit
