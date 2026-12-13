@@ -19,8 +19,10 @@ import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability
 import CslibFrontier.Crypto.Computational.Paillier.Security
+import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
 import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
 import CslibFrontierTests.Crypto.IdentityBased
+import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -1105,3 +1107,156 @@ example :
 end CslibFrontierTests.Crypto.ChoiceOutEnc
 
 end ChoiceOutEncSection
+
+/-! ## WatersIBE -/
+
+section WatersIBESection
+
+namespace CslibFrontierTests.Crypto.WatersIBE
+
+open Cslib Cslib.Crypto Cslib.Crypto.PairingGroupFamily Cslib.Crypto.WatersIBE
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open Turing.MultiTapeTM
+
+private abbrev idLen2 : ℕ → ℕ := fun n => n + 2
+
+private abbrev isElem7 : PrimeDesc × List Bool → Bool
+  | (p, bits) => (ofBits bits < p.val) && (bits == (ofBits bits).bits)
+
+-- Concrete ZMod 7 setup scalars: a = 2, b = 3, zHead = 4, zTail = [1, 5],
+-- ident = [true, false] (watersScalarHash = 5), identWrong = [false, true] (hash = 2).
+private def skGood7 : List Bool :=
+  packSK (primePairing.G₀.encode d7 4) (primePairing.G₀.encode d7 1)
+
+-- r = 2 on wrong identity [false, true]: d1 = (2*3 + 2*2) mod 7 = 3, d2 = 2.
+private def skWrong7 : List Bool :=
+  packSK (primePairing.G₀.encode d7 3) (primePairing.G₀.encode d7 2)
+
+-- Encryption with t = 2: a*b*t mod 7 = 5, c1 = 2, c2 = (2*5) mod 7 = 3.
+-- false -> c0 = 5; true -> c0 = 6; bad plaintext 2 -> c0 = 0.
+private def ctFalse7 : List Bool :=
+  packCT (primePairing.GT.encode d7 5) (primePairing.G₁.encode d7 2)
+    (primePairing.G₁.encode d7 3)
+
+private def ctTrue7 : List Bool :=
+  packCT (primePairing.GT.encode d7 6) (primePairing.G₁.encode d7 2)
+    (primePairing.G₁.encode d7 3)
+
+private def ctBadMsg7 : List Bool :=
+  packCT (primePairing.GT.encode d7 0) (primePairing.G₁.encode d7 2)
+    (primePairing.G₁.encode d7 3)
+
+private def ctWord7 : List Bool := true :: Encoding.encList encBits [ctFalse7, ctTrue7]
+
+private theorem watersDecryptEncoded_mod7 (d1 d2 c0 c1 c2 : ZMod 7) :
+    watersDecryptEncoded primePairing (fun _ => d7) 0
+      (packSK (primePairing.G₀.encode d7 d1) (primePairing.G₀.encode d7 d2))
+      (packCT (primePairing.GT.encode d7 c0) (primePairing.G₁.encode d7 c1)
+        (primePairing.G₁.encode d7 c2)) =
+      some (primePairing.GT.encode d7 (c0 - d1 * c1 + d2 * c2)) := by
+  have h := watersDecryptEncoded_encode primePairing (fun _ => d7) 0 ⟨d1, d2⟩ ⟨c0, c1, c2⟩
+  dsimp only [TypedSK.encode, TypedCiphertext.encode, typedDecrypt, Option.map_some] at h
+  rw [h]
+  simp only [bilinearOfSmulGenerator_apply]
+
+private theorem skGood7_ne_nil : skGood7.isEmpty = false :=
+  List.isEmpty_eq_false_iff.mpr (packSK_ne_nil _ _)
+
+private theorem skWrong7_ne_nil : skWrong7.isEmpty = false :=
+  List.isEmpty_eq_false_iff.mpr (packSK_ne_nil _ _)
+
+private theorem bit7_good_false :
+    watersDecryptBit primePairing (fun _ => d7) 0 skGood7 ctFalse7 = some false := by
+  rw [watersDecryptBit, skGood7, ctFalse7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem bit7_good_true :
+    watersDecryptBit primePairing (fun _ => d7) 0 skGood7 ctTrue7 = some true := by
+  rw [watersDecryptBit, skGood7, ctTrue7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem bit7_wrong_false :
+    watersDecryptBit primePairing (fun _ => d7) 0 skWrong7 ctFalse7 = none := by
+  rw [watersDecryptBit, skWrong7, ctFalse7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem bit7_bad_msg :
+    watersDecryptBit primePairing (fun _ => d7) 0 skGood7 ctBadMsg7 = none := by
+  rw [watersDecryptBit, skGood7, ctBadMsg7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+private theorem frames_encBits (l : List (List Bool)) :
+    frames (Encoding.encList encBits l) = l := by
+  rw [frames_encList]
+  exact List.map_id l
+
+example :
+    watersDecryptEncoded primePairing (fun _ => d7) 0
+      (TypedSK.encode (P := primePairing) (d := d7) ⟨4, 1⟩)
+      (TypedCiphertext.encode (P := primePairing) (d := d7) ⟨5, 2, 3⟩) =
+      some (primePairing.GT.encode d7 0) := by
+  rw [watersDecryptEncoded_encode, typedDecrypt]
+  simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply,
+    Option.map_some]
+  congr 2
+
+example : watersDecryptBit primePairing (fun _ => d7) 0 skWrong7 ctTrue7 = none := by
+  rw [watersDecryptBit, skWrong7, ctTrue7, watersDecryptEncoded_mod7]
+  simp only [bitToGTWord]
+  decide
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7 ctWord7 = some [false, true] := by
+  simp only [watersDecryptWord, ctWord7, skGood7_ne_nil, Bool.false_eq_true, ↓reduceIte,
+    frames_encBits, List.all_cons, List.all_nil, List.map_cons, List.map_nil, bit7_good_false,
+    bit7_good_true, Option.isSome_some, Option.getD_some, Bool.and_self]
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skWrong7 ctWord7 = none := by
+  simp only [watersDecryptWord, ctWord7, skWrong7_ne_nil, Bool.false_eq_true, ↓reduceIte,
+    frames_encBits, List.all_cons, bit7_wrong_false, Option.isSome_none, Bool.false_and]
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7
+    (false :: Encoding.encList encBits [ctFalse7, ctTrue7]) = none := by
+  decide
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 [] ctWord7 = none := by
+  decide
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7
+    (true :: Encoding.encList encBits [ctFalse7, []]) = none := by
+  have hnil : watersDecryptBit primePairing (fun _ => d7) 0 skGood7 [] = none := by
+    simp [watersDecryptBit, watersDecryptEncoded_eq_none_of_isEmpty]
+  simp only [watersDecryptWord, skGood7_ne_nil, Bool.false_eq_true, ↓reduceIte, frames_encBits,
+    List.all_cons, List.all_nil, bit7_good_false, hnil, Option.isSome_some, Option.isSome_none,
+    Bool.and_false, Bool.and_true]
+
+example : watersDecryptWord primePairing (fun _ => d7) 0 skGood7
+    (true :: Encoding.encList encBits [ctFalse7, ctBadMsg7]) = none := by
+  simp only [watersDecryptWord, skGood7_ne_nil, Bool.false_eq_true, ↓reduceIte, frames_encBits,
+    List.all_cons, List.all_nil, bit7_good_false, bit7_bad_msg, Option.isSome_some,
+    Option.isSome_none, Bool.and_false, Bool.and_true]
+
+example : watersValidWord idLen2 0 [] ([true], [false]) ([true], [false]) = false := by
+  decide
+
+example : watersValidWord idLen2 0 [] ([true, false], [false])
+    ([true, false], [false, true]) = false := by
+  decide
+
+example : watersValidEncoded primePairing (fun _ => d7) idLen2 isElem7 0 []
+    ([true, false], Nat.bits 7) ([true, false], Nat.bits 1) = false := by
+  decide
+
+example : watersKeyGen primePairing (fun _ => d7) idLen2 0 [] [true] = pure [] := by
+  simp [watersKeyGen]
+
+example : watersEncryptWord primePairing (fun _ => d7) idLen2 0 [] [true] [false, true] =
+    pure [] := by
+  simp [watersEncryptWord]
+
+end CslibFrontierTests.Crypto.WatersIBE
+
+end WatersIBESection
