@@ -816,6 +816,16 @@ example :
   rw [advantage_randBitRootLeakDistinguisher (q := 7)]
   norm_num
 
+/-- Empty-party (`m = 0`) boundary for `maskedSquareOpeningRealGame` (outside the `[NeZero m]`
+domain of `indistinguishableWithin_maskedSquareOpening`), unfolding `maskedSquareOpeningRealGame`
+through the exposed `sampleSquareShares` definition. -/
+example :
+    maskedSquareOpeningRealGame 7 0 Fin.elim0 (fun d => pure (decide (d = 0))) 0 =
+      PMF.pure true := by
+  simp [maskedSquareOpeningRealGame, sampleSquareShares, localMaskedSquareOpening,
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure,
+    Function.comp_def, PMF.bind_const]
+
 end CslibFrontierTests.Crypto.ConcreteMpcCombinerDaBitSquaring
 
 end ConcreteMpcCombinerDaBitSquaringSection

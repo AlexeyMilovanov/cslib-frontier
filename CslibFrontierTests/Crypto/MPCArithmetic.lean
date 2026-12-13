@@ -150,6 +150,30 @@ example (p m : ℕ) [NeZero p] (I : Finset (Fin m)) (u : Fin m → Unit)
   refine ⟨rfl, rfl, ?_, rfl⟩
   rw [beaverSquareProtocol, evalWith_oracleBroadcastProtocol]
 
+/-- Non-field `[CommRing]` (`ZMod 8`) additive-share support check for `sharedSquareFunctionality`
+and full-coalition `I = Finset.univ` boundary check for `beaverSquareSim`. -/
+example :
+    (![(5 : ZMod 8), 3, 0] ∈
+      (ProbComp.eval (sharedSquareFunctionality 3 (R := ZMod 8) ![2, 4, 2])).support) ∧
+    (∀ v ∈ (ProbComp.eval
+        (beaverSquareSim 7 3 Finset.univ (fun i => sampleInput7 i.val) (fun _ => 0))).support,
+      (∀ i, (v i).input = sampleInput7 i.val) ∧
+      (let t : Fin 3 → SquareShare (ZMod 7) :=
+         fun j => (v ⟨j, Finset.mem_univ j⟩).received.1 j rfl
+       let d := ∑ j : Fin 3, localMaskedSquareOpening (sampleInput7 j) (t j)
+       ∀ i : Fin 3, beaverSquareShare i d (t i) = 0)) := by
+  refine ⟨?_, ?_⟩
+  · rw [sharedSquareFunctionality, ProbComp.mem_support_sampleAdditiveShares_iff]
+    decide
+  · intro v hv
+    simp only [beaverSquareSim, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
+    obtain ⟨rI, _, msgsCompl, _, rfl⟩ := hv
+    refine ⟨fun _ => rfl, fun i => ?_⟩
+    dsimp only [oracleBroadcastView, Round.receivedOracleRefl]
+    simp only [localMaskedSquareOpening, beaverSquareShare, Finset.mem_univ, ↓reduceDIte]
+    ring
+
 /-! ### 2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`) -/
 
 private def params3 : Params (ZMod 7) (Fin 3) where
