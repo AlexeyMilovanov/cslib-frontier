@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.FAEST.VoleHash
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow64
+public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow256
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -27,8 +28,9 @@ non-vacuity witnesses (`0 < collisionProb ≤ RHS < 1`) (intermediate step towar
 ## Main definitions
 
 * `Cslib.Crypto.FAEST.faest128sEnc1`, `Cslib.Crypto.FAEST.faest128sEnc2`,
-  `Cslib.Crypto.FAEST.faest128sEmb`, `Cslib.Crypto.FAEST.faest128sTrunc`: concrete
-  `BinaryField 128` / `BinaryField 64` / `BitString 16` homomorphisms for `faest128sVoleHashParams`.
+  `Cslib.Crypto.FAEST.faest128sEmb`, `Cslib.Crypto.FAEST.faest128sTrunc`,
+  `Cslib.Crypto.FAEST.faest256sEnc1`: concrete `BinaryField 128` / `BinaryField 64` /
+  `BinaryField 256` / `BitString 16` homomorphisms for FAEST polynomial hashing.
 
 ## Main results
 
@@ -36,16 +38,19 @@ non-vacuity witnesses (`0 < collisionProb ≤ RHS < 1`) (intermediate step towar
   universality achieving the tight bound `2 ^ (-144) + 2 ^ (-179)`.
 * `Cslib.Crypto.FAEST.faest128s_zkHash_isUniversalHash`: concrete FAEST-128s `zkHashEvalKeyed`
   universality achieving `(n - 1)^2 / 2^192 + 2^(-128)`.
-* `Cslib.Crypto.FAEST.val_equivFin_coeffPolyHash_64_snoc`: bitwise Horner step (`reduceGf64Code ∘
-  clmul` + XOR) for FAEST-128s's secondary `BinaryField 64` polynomial hash branch.
+* `Cslib.Crypto.FAEST.val_equivFin_coeffPolyHash_64_snoc`,
+  `Cslib.Crypto.FAEST.val_equivFin_coeffPolyHash_256_snoc`: bitwise Horner steps
+  (`reduceGf64Code ∘ clmul` and `reduceGf256Code ∘ clmul` plus XOR) for FAEST's `BinaryField 64`
+  and `BinaryField 256` polynomial hash branches.
 
 ## References
 
 * [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
 * `CslibFrontier/Crypto/Protocols/FAEST/VoleHash.lean`,
   `CslibFrontier/Foundations/FieldTheory/Finite/BinaryField.lean`,
-  `CslibFrontier/Foundations/FieldTheory/Finite/GF2Pow64.lean`, and
-  `CslibFrontier/Foundations/FieldTheory/Finite/GF2Pow128.lean`.
+  `CslibFrontier/Foundations/FieldTheory/Finite/GF2Pow64.lean`,
+  `CslibFrontier/Foundations/FieldTheory/Finite/GF2Pow128.lean`, and
+  `CslibFrontier/Foundations/FieldTheory/Finite/GF2Pow256.lean`.
 -/
 
 public section
@@ -62,6 +67,10 @@ open scoped ENNReal
 /-- Explicit additive equivalence `BitString 64 ≃+ BinaryField 64`. -/
 @[expose] noncomputable def faest128sEnc2 : BitString 64 ≃+ BinaryField 64 :=
   (BinaryField.equivBits (w := 64) (by decide)).symm
+
+/-- Explicit additive equivalence `BitString 256 ≃+ BinaryField 256`. -/
+@[expose] noncomputable def faest256sEnc1 : BitString 256 ≃+ BinaryField 256 :=
+  (BinaryField.equivBits (w := 256) (by decide)).symm
 
 /-- Injective `𝔽₂`-linear zero-extension embedding `BinaryField 64 →+ BinaryField 128` used by
 FAEST-128s `voleHash` and `zkHashEvalKeyed`. -/
@@ -144,6 +153,26 @@ theorem faest128s_zkHash_isUniversalHash (n : ℕ) :
   rw [hmul, h128] at hbase
   exact hbase
 
+private theorem val_equivFin_coeffPolyHash_snoc_of_mul {w : ℕ} (hw : w ≠ 0) (red : ℕ → ℕ)
+    (hmul : ∀ x y : BinaryField w,
+      (BinaryField.equivFin hw (x * y)).val =
+        red (clmul (BinaryField.equivFin hw x).val (BinaryField.equivFin hw y).val))
+    (k : BinaryField w) {m : ℕ} (x : Fin m → BinaryField w) (a : BitString w) :
+    (BinaryField.equivFin hw
+      (coeffPolyHash k (Fin.snoc x ((BinaryField.equivBits hw).symm a)))).val =
+      red (clmul (BinaryField.equivFin hw (coeffPolyHash k x)).val
+        (BinaryField.equivFin hw k).val) ^^^
+        (BitString.equivFin w a).val := by
+  have hstep : coeffPolyHash k (Fin.snoc x ((BinaryField.equivBits hw).symm a)) =
+      coeffPolyHash k x * k + (BinaryField.equivBits hw).symm a := by
+    simp only [coeffPolyHash, Fin.foldl_succ_last, Fin.snoc_castSucc, Fin.snoc_last]
+  have hval : (BinaryField.equivFin hw ((BinaryField.equivBits hw).symm a)).val =
+      (BitString.equivFin w a).val := by
+    change (BitString.equivFin w
+      ((BinaryField.equivBits hw) ((BinaryField.equivBits hw).symm a))).val = _
+    rw [AddEquiv.apply_symm_apply]
+  rw [hstep, BinaryField.val_equivFin_add, hmul, hval]
+
 /-- One Horner block step of FAEST-128s's secondary `BinaryField 64` polynomial hash
 (`coeffPolyHash` with `faest128sEnc2`) in `BinaryField.equivFin` coordinates is carryless
 multiplication (`Cslib.clmul`) and two-pass bitwise reduction modulo `X^64 + X^4 + X^3 + X + 1`
@@ -155,16 +184,24 @@ theorem val_equivFin_coeffPolyHash_64_snoc (k : BinaryField 64) {m : ℕ}
       GF2Pow64.reduceGf64Code
         (clmul (BinaryField.equivFin (by decide) (coeffPolyHash k x)).val
           (BinaryField.equivFin (by decide) k).val) ^^^
-        (BitString.equivFin 64 a).val := by
-  have hstep : coeffPolyHash k (Fin.snoc x (faest128sEnc2 a)) =
-      coeffPolyHash k x * k + faest128sEnc2 a := by
-    simp only [coeffPolyHash, Fin.foldl_succ_last, Fin.snoc_castSucc, Fin.snoc_last]
-  have hval : (BinaryField.equivFin (by decide) (faest128sEnc2 a)).val =
-      (BitString.equivFin 64 a).val := by
-    change (BitString.equivFin 64
-      ((BinaryField.equivBits (w := 64) (by decide)) (faest128sEnc2 a))).val = _
-    rw [faest128sEnc2, AddEquiv.apply_symm_apply]
-  rw [hstep, BinaryField.val_equivFin_add, GF2Pow64.val_equivFin_mul_64, hval]
+        (BitString.equivFin 64 a).val :=
+  val_equivFin_coeffPolyHash_snoc_of_mul (by decide) GF2Pow64.reduceGf64Code
+    GF2Pow64.val_equivFin_mul_64 k x a
+
+/-- One Horner block step of FAEST-256s's primary `BinaryField 256` polynomial hash
+(`coeffPolyHash` with `faest256sEnc1`) in `BinaryField.equivFin` coordinates is carryless
+multiplication (`Cslib.clmul`) and two-pass bitwise reduction modulo `X^256 + X^10 + X^5 + X^2 + 1`
+(`Cslib.GF2Pow256.reduceGf256Code`), followed by XOR with the `256`-bit block. -/
+theorem val_equivFin_coeffPolyHash_256_snoc (k : BinaryField 256) {m : ℕ}
+    (x : Fin m → BinaryField 256) (a : BitString 256) :
+    (BinaryField.equivFin (by decide)
+      (coeffPolyHash k (Fin.snoc x (faest256sEnc1 a)))).val =
+      GF2Pow256.reduceGf256Code
+        (clmul (BinaryField.equivFin (by decide) (coeffPolyHash k x)).val
+          (BinaryField.equivFin (by decide) k).val) ^^^
+        (BitString.equivFin 256 a).val :=
+  val_equivFin_coeffPolyHash_snoc_of_mul (by decide) GF2Pow256.reduceGf256Code
+    GF2Pow256.val_equivFin_mul_256 k x a
 
 -- Small `ZMod 2` single-block (`1 / 4`) and two-block separation witnesses.
 private example :
