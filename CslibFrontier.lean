@@ -14929,6 +14929,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Horn
 public import CslibFrontier.Foundations.Data.Code.LTCodes.Bounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaHierarchy.BrentBalance
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Translate
+public import CslibFrontier.Computability.Circuit.Arithmetic.ProjectedModularEvaluation
 public import CslibFrontier.Computability.Communication.NIH.Hellinger
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityLowerBound
 public import CslibFrontier.Probability.ProductConditioning
