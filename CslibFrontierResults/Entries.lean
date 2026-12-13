@@ -17,6 +17,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
@@ -12101,6 +12102,25 @@ register_result "anchored-averaged-local-unitary-alignment" where
     averaged step prior to good-coordinate extraction, normalization-weight comparison, \
     and repetition decay. Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832."
+
+register_result "anchored-good-local-alignment-coordinates" where
+  title := "Common good coordinates for the three anchored local alignments"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_coordinates
+  ]
+  scope := "For positive anchor rate, threshold and number of unchecked coordinates, choose \
+    the three unitary families and one set of coordinates satisfying all three mean vector \
+    error bounds. The uniform probability of the complement is bounded explicitly by the \
+    summed squared alignment bound divided by the coordinate count, squared threshold and \
+    alignment scale, with the fixed-tag and sampled-tag coefficients accounted for. The \
+    normalization-weight comparisons and the repeated-game strategy are subsequent steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
