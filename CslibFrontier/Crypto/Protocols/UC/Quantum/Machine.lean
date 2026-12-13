@@ -1028,20 +1028,6 @@ private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V
     OracleComp.IsQueryBounded (wireMap (L := L) (Q := Q) f q) 1 := by
   rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _
 
-/-- A substitution whose handlers make at most one call each keeps a program's call budget, private
-samples included (`OracleComp.IsQueryBounded`, the count of `Machine.IsBounded`): a private sample
-stays one call. -/
-theorem isQueryBounded_simulate_withSamples {ι ι' β : Type} {spec : ι → Type}
-    {spec' : ι' → Type} {h : (q : ι) → ProbOracleComp spec' (spec q)}
-    (hh : ∀ q, OracleComp.IsQueryBounded (h q) 1) {p : ProbOracleComp spec β} {m : ℕ}
-    (hp : OracleComp.IsQueryBounded p m) :
-    OracleComp.IsQueryBounded (ProbOracleComp.simulate h p) m := by
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
-  rcases q with k | q
-  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query (spec := unifSpec) k)
-  · exact hh q
-
 /-- A classical program, its calls made by `liftC`, makes as many calls as the program, private
 samples included. -/
 theorem isQueryBounded_simulate_liftC_iff {ι V β : Type} {L Q : ι → Type} [∀ i, IsEmpty (L i)]
@@ -1089,7 +1075,8 @@ theorem IsBounded.host {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [host_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
       (Nat.le_succ t)
 
 /-- A program with at most `m` calls, run against a hosted machine with budget `t`, makes at most
@@ -1117,7 +1104,8 @@ theorem IsBounded.below {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded 
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [below_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
       (Nat.le_succ t)
 
 /-- **The budget of a composition**, as `Machine.IsBounded.comp`: a machine with at most `u` calls

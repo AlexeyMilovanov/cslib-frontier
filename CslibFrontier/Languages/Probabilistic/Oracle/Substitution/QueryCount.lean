@@ -23,6 +23,7 @@ satisfy `p'`.
 ## Main results
 
 * `Cslib.ProbOracleComp.isCostBounded_simulate`: substitution preserves cost budgets.
+* `Cslib.ProbOracleComp.isQueryBounded_simulate_withSamples`: count private samples as well.
 * `Cslib.ProbOracleComp.IsQueryBounded.simulate`: one-query handlers preserve query budgets.
 * `Cslib.ProbOracleComp.queriesSatisfy_simulate`: handler query predicates propagate through
   substitution.
@@ -55,6 +56,22 @@ theorem isCostBounded_simulate {coinCost : ℕ → ℕ} {cost : Query → ℕ} {
     rw [sample_eq_liftLeft, ProbComp.unifFin, liftLeft_query]
     exact IsCostBounded.query (cost := Sum.elim coinCost cost') (.inl k)
   | inr q => exact hhandler q
+
+/-- One-call handlers preserve a budget that also charges each private sample one call. -/
+theorem isQueryBounded_simulate_withSamples
+    {handler : (q : Query) → ProbOracleComp spec' (spec q)}
+    (hh : ∀ q, OracleComp.IsQueryBounded (handler q) 1)
+    {p : ProbOracleComp spec α} {n : ℕ} (hp : OracleComp.IsQueryBounded p n) :
+    OracleComp.IsQueryBounded (simulate handler p) n := by
+  have h₁ : Sum.elim (fun _ : ℕ => 1) (fun _ : Query => 1) = fun _ => (1 : ℕ) := by
+    funext q
+    cases q <;> rfl
+  have h₂ : Sum.elim (fun _ : ℕ => 1) (fun _ : Query' => 1) = fun _ => (1 : ℕ) := by
+    funext q
+    cases q <;> rfl
+  simpa only [h₂] using isCostBounded_simulate (coinCost := fun _ => 1) (cost := fun _ => 1)
+    (cost' := fun _ => 1) (handler := handler) (program := p) (n := n)
+    (fun q => by rw [h₂]; exact hh q) (by rw [h₁]; exact hp)
 
 /-- A substituted program makes at most `n` queries when the original program does and each
 handler program makes at most one. -/

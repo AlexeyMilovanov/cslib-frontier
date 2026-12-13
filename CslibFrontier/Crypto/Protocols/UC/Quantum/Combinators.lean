@@ -332,7 +332,7 @@ end QMachine
 
 Every private sample and every port call contributes to the budget. A forwarded call costs one
 call, and replacing each import by a single call preserves the bound
-(`isQueryBounded_simulate_withSamples`). -/
+(`ProbOracleComp.isQueryBounded_simulate_withSamples`). -/
 
 section Budgets
 
@@ -351,7 +351,8 @@ private theorem isQueryBounded_simulate_run_map {ι ι' σ α β : Type} {spec :
     {f : α → β} {s : σ} {m : ℕ} (hx : OracleComp.IsQueryBounded (x.run s) m) :
     OracleComp.IsQueryBounded (ProbOracleComp.simulate h ((f <$> x).run s)) m := by
   rw [StateT.run_map, ProbOracleComp.simulate_map]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_simulate_withSamples hh hx)
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.isQueryBounded_simulate_withSamples hh hx)
 
 namespace QMachine
 
@@ -365,7 +366,8 @@ theorem isBounded_liftRight (LL : ιL → Type) (L : ιL → Type) {M : QMachine
     exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
   | inr q =>
     rw [liftRight_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (fun q => by
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+       (fun q => by
       rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _)
       (h.2 q s)).mono (Nat.le_succ t)
 
@@ -407,7 +409,8 @@ theorem QMachine.isBounded_hybridWrap
   refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
   rcases q with p | q | q
   · dsimp only [QMachine.hybridWrap]
-    exact (isQueryBounded_simulate_withSamples hsub (h.2 (.inl p) s)).mono (Nat.le_succ t)
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      hsub (h.2 (.inl p) s)).mono (Nat.le_succ t)
   · dsimp only [QMachine.hybridWrap]
     exact (isQueryBounded_simulate_run_map hsub (h.2 (.inr q) s)).mono (Nat.le_succ t)
   · exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (Nat.le_add_left 1 t)

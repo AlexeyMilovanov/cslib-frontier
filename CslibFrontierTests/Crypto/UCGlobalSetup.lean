@@ -7,6 +7,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.PortView
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
@@ -262,5 +263,21 @@ example :
 example (g : Polynomial ℕ) :
     ¬ GRealizesWithin coinSetup coinReaderProto indepCoinFunc g (fun _ _ _ => (1 / 4 : ℝ≥0)) :=
   not_gRealizesWithin_coinSetup g (fun _ _ _ => (1 / 4 : ℝ≥0)) 0 (by norm_num)
+
+-- A noninjective global view may collapse the two Boolean requests. The private
+-- sample and the adaptive call on the other port still reach their original targets.
+open GlobalPort in
+example :
+    rename (B := netSpec Unit Bool) (netSpec Bool Bool) (fun _ : Bool => ())
+      (do
+        let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+        let c ← ProbOracleComp.query (Sum.inl b)
+        ProbOracleComp.query (Sum.inr c)) =
+      (do
+        let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+        let _ ← ProbOracleComp.query (spec := netSpec Bool Bool ⊕ₒ netSpec Unit Bool) (Sum.inl b)
+        ProbOracleComp.query (Sum.inr ())) := by
+  simp only [rename, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    ProbOracleComp.simulate_query, onRight]
 
 end CslibFrontierTests.Crypto.UCGlobalSetup
