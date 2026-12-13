@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -52,9 +52,12 @@ resulting `μ.bind` acceptance-probability difference and `Game.advantage` by `Q
   `Cslib.Crypto.Game.bind_runStatelessOracle_comm`,
   `Cslib.Crypto.Game.advantage_runStatelessOracle_le_of_support`: structural and mixture laws for
   `runStatelessOracle`.
-* `Cslib.Crypto.Game.runStatelessOracle_bind_le`,
+* `Cslib.Crypto.Game.run_bind_le_of_stateless`,
+  `Cslib.Crypto.Game.advantage_run_bind_le_of_stateless`,
+  `Cslib.Crypto.Game.runStatelessOracle_bind_le`,
   `Cslib.Crypto.Game.advantage_runStatelessOracle_bind_le`: stateless-oracle until-bad bounds with a
-  secret-dependent continuation and a secret-independent clean oracle.
+  secret-dependent continuation and a secret-independent clean oracle (for arbitrary
+  `ProbOracleComp` and specialized to `FunctionOracleComp Unit`).
 * `Cslib.Crypto.Game.runStatelessOracle_le_runFinderOracle`: stateless-oracle until-bad bound into
   a witness-finding game (`runFinderOracle`).
 * `Cslib.Crypto.Game.advantage_uniform_bind_of_eq_of_ne`: single-exceptional-point advantage bound
@@ -150,6 +153,119 @@ theorem runStatelessOracle_query_inr {α : Type} (o : List Bool → List Bool)
     OracleComp.sumHandler, StateT.run_bind]
   rfl
 
+/-- **General stateless oracle until-bad bound**: if `prog : ProbOracleComp (fun _ : Query => R) α`
+makes at most `Q` oracle queries, `o₁ τ req` agrees with `o₂ req` whenever `isBad τ req = false`,
+and for every `req` the `μ`-probability of `isBad τ req = true` is at most `δ`, then replacing
+`o₁ τ` by `o₂` (with continuation `next τ`) changes the probability of each outcome `b : Bool` by
+at most `Q * δ`. -/
+theorem run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
+    (o₁ : T → Query → R) (o₂ : Query → R)
+    (isBad : T → Query → Bool) (next : T → α → Game)
+    {Q : ℕ} {δ : ℝ≥0∞}
+    {prog : ProbOracleComp (fun _ : Query => R) α} (hq : prog.IsQueryBounded Q)
+    (hagree : ∀ τ req, isBad τ req = false → o₁ τ req = o₂ req)
+    (hbad : ∀ req, (∑' τ, μ τ * if isBad τ req then (1 : ℝ≥0∞) else 0) ≤ δ)
+    (b : Bool) :
+    ((μ.bind fun τ => (ProbComp.eval (prog.run fun req => pure (o₁ τ req))).bind (next τ)) b ≤
+      (μ.bind fun τ => (ProbComp.eval (prog.run fun req => pure (o₂ req))).bind (next τ)) b +
+        (Q : ℝ≥0∞) * δ) ∧
+    ((μ.bind fun τ => (ProbComp.eval (prog.run fun req => pure (o₂ req))).bind (next τ)) b ≤
+      (μ.bind fun τ => (ProbComp.eval (prog.run fun req => pure (o₁ τ req))).bind (next τ)) b +
+        (Q : ℝ≥0∞) * δ) := by
+  induction hq with
+  | pure a Q =>
+    simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
+    exact ⟨le_self_add, le_self_add⟩
+  | liftBind q k Q _ ih =>
+    rcases q with m | req
+    · simp only [Sum.elim_inl, Nat.add_zero]
+      have hinl (o : T → Query → R) :
+          (μ.bind fun τ =>
+            (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= k)
+              fun req => pure (o τ req))).bind (next τ)) =
+          (PMF.uniformOfFintype (Fin (m + 1))).bind
+            (fun x => μ.bind fun τ =>
+              (ProbComp.eval (ProbOracleComp.run (k x)
+                fun req => pure (o τ req))).bind (next τ)) := by
+        have hstep (τ : T) :
+            (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= k)
+              fun req => pure (o τ req))).bind (next τ) =
+            (PMF.uniformOfFintype (Fin (m + 1))).bind
+              (fun x => (ProbComp.eval (ProbOracleComp.run (k x)
+                fun req => pure (o τ req))).bind (next τ)) := by
+          simp [ProbOracleComp.run, OracleComp.sumHandler, ProbComp.eval_bind, PMF.bind_bind]
+        simp_rw [hstep]
+        exact PMF.bind_comm μ (PMF.uniformOfFintype (Fin (m + 1))) _
+      rw [hinl o₁, hinl (fun _ => o₂)]
+      exact ⟨PMF.bind_apply_le_add_const_on_support _ _ fun x _ => (ih x).1,
+        PMF.bind_apply_le_add_const_on_support _ _ fun x _ => (ih x).2⟩
+    · simp only [Sum.elim_inr]
+      have hinr (o : Query → R) (τ : T) :
+          (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr req) >>= k)
+            fun q => pure (o q))).bind (next τ) =
+          (ProbComp.eval (ProbOracleComp.run (k (o req)) fun q => pure (o q))).bind (next τ) := by
+        simp [ProbOracleComp.run, OracleComp.sumHandler]
+      simp_rw [fun τ => hinr (o₁ τ) τ, fun τ => hinr o₂ τ]
+      have hstep (f g : T → Game)
+          (hfg : ∀ τ, isBad τ req = false → f τ = g τ) :
+          (μ.bind f) b ≤ (μ.bind g) b + δ := by
+        simp only [PMF.bind_apply]
+        calc ∑' τ, μ τ * f τ b
+            ≤ ∑' τ, (μ τ * g τ b + μ τ * if isBad τ req then 1 else 0) := by
+              refine tsum_le_tsum fun τ => ?_
+              cases hb : isBad τ req
+              · simp [hfg τ hb]
+              · simp only [↓reduceIte, mul_one]
+                exact le_add_of_le_right (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _))
+          _ = (∑' τ, μ τ * g τ b) + ∑' τ, μ τ * if isBad τ req then 1 else 0 := tsum_add
+          _ ≤ (∑' τ, μ τ * g τ b) + δ := add_le_add le_rfl (hbad req)
+      let run (τ : T) (x : R) :=
+        (ProbComp.eval (ProbOracleComp.run (k x) fun q => pure (o₁ τ q))).bind (next τ)
+      have hstep1 := hstep (fun τ => run τ (o₁ τ req)) (fun τ => run τ (o₂ req))
+        fun τ hb => congrArg (run τ) (hagree τ req hb)
+      have hstep2 := hstep (fun τ => run τ (o₂ req)) (fun τ => run τ (o₁ τ req))
+        fun τ hb => congrArg (run τ) (hagree τ req hb).symm
+      have hcast : ((Q + 1 : ℕ) : ℝ≥0∞) * δ = (Q : ℝ≥0∞) * δ + δ := by
+        rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+      rw [hcast]
+      exact ⟨(hstep1.trans (add_le_add (ih (o₂ req)).1 le_rfl)).trans_eq (add_assoc _ _ _),
+        ((ih (o₂ req)).2.trans (add_le_add hstep2 le_rfl)).trans_eq (by ac_rfl)⟩
+
+/-- `Game.advantage` corollary of `run_bind_le_of_stateless` when `δ = (q : ℝ≥0∞)⁻¹`. -/
+theorem advantage_run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
+    (o₁ : T → Query → R) (o₂ : Query → R)
+    (isBad : T → Query → Bool) (next : T → α → Game)
+    {Q q : ℕ} [NeZero q]
+    {prog : ProbOracleComp (fun _ : Query => R) α} (hq : prog.IsQueryBounded Q)
+    (hagree : ∀ τ req, isBad τ req = false → o₁ τ req = o₂ req)
+    (hbad : ∀ req, (∑' τ, μ τ * if isBad τ req then (1 : ℝ≥0∞) else 0) ≤ (q : ℝ≥0∞)⁻¹) :
+    Game.advantage
+      (μ.bind fun τ => (ProbComp.eval (prog.run fun req => pure (o₁ τ req))).bind (next τ))
+      (μ.bind fun τ => (ProbComp.eval (prog.run fun req => pure (o₂ req))).bind (next τ)) ≤
+      (Q : ℝ≥0) / (q : ℝ≥0) := by
+  have h := run_bind_le_of_stateless μ o₁ o₂ isBad next hq hagree hbad true
+  have hne : (Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.natCast_ne_top Q)
+      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (NeZero.ne q)))
+  have hadv := Game.advantage_le_of_apply_le hne h.1 h.2
+  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    ← div_eq_mul_inv] at hadv
+  exact NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_div, NNReal.coe_natCast] using hadv)
+
+private theorem runStatelessOracle_eq_run {α : Type} (o : List Bool → List Bool)
+    (prog : FunctionOracleComp Unit α) (next : α → Game) :
+    runStatelessOracle o prog next =
+      (ProbComp.eval (prog.run fun req => pure (o req.2))).bind next := by
+  unfold runStatelessOracle
+  have hhandler :
+      (fun (req : Unit × List Bool) (s : Unit) =>
+        (pure (o req.2, s) : ProbComp (List Bool × Unit))) =
+      fun req => StateT.lift (pure (o req.2)) := by
+    funext req s
+    simp [StateT.lift]
+  rw [hhandler, ProbOracleComp.runState_lift, ProbComp.eval_map, PMF.bind_map]
+  rfl
+
 /-- **Stateless oracle until-bad bound**: if `prog` makes at most `Q` oracle queries, `o₁ τ req`
 agrees with `o₂ req` whenever `isBad τ req = false`, and for every `req` the `μ`-probability of
 `isBad τ req = true` is at most `δ`, then replacing `o₁ τ` by `o₂` (with continuation `next τ`)
@@ -166,49 +282,10 @@ theorem runStatelessOracle_bind_le {T α : Type} (μ : PMF T)
       (μ.bind fun τ => runStatelessOracle o₂ prog (next τ)) b + (Q : ℝ≥0∞) * δ) ∧
     ((μ.bind fun τ => runStatelessOracle o₂ prog (next τ)) b ≤
       (μ.bind fun τ => runStatelessOracle (o₁ τ) prog (next τ)) b + (Q : ℝ≥0∞) * δ) := by
-  induction hq with
-  | pure a Q =>
-    simp only [runStatelessOracle_pure]
-    exact ⟨le_self_add, le_self_add⟩
-  | liftBind q k Q _ ih =>
-    rcases q with m | req
-    · simp only [Sum.elim_inl, Nat.add_zero]
-      have hinl (o : T → List Bool → List Bool) :
-          (μ.bind fun τ =>
-            runStatelessOracle (o τ) (OracleComp.query (Sum.inl m) >>= k) (next τ)) =
-          (PMF.uniformOfFintype (Fin (m + 1))).bind
-            (fun x => μ.bind fun τ => runStatelessOracle (o τ) (k x) (next τ)) := by
-        simp_rw [fun τ => runStatelessOracle_query_inl (o τ) m k (next τ)]
-        exact PMF.bind_comm μ (PMF.uniformOfFintype (Fin (m + 1))) _
-      rw [hinl o₁, hinl (fun _ => o₂)]
-      exact ⟨PMF.bind_apply_le_add_const_on_support _ _ fun x _ => (ih x).1,
-        PMF.bind_apply_le_add_const_on_support _ _ fun x _ => (ih x).2⟩
-    · simp only [Sum.elim_inr]
-      simp_rw [fun τ => runStatelessOracle_query_inr (o₁ τ) req k (next τ),
-        fun τ => runStatelessOracle_query_inr o₂ req k (next τ)]
-      have hstep (f g : T → Game)
-          (hfg : ∀ τ, isBad τ req.2 = false → f τ = g τ) :
-          (μ.bind f) b ≤ (μ.bind g) b + δ := by
-        simp only [PMF.bind_apply]
-        calc ∑' τ, μ τ * f τ b
-            ≤ ∑' τ, (μ τ * g τ b + μ τ * if isBad τ req.2 then 1 else 0) := by
-              refine tsum_le_tsum fun τ => ?_
-              cases hb : isBad τ req.2
-              · simp [hfg τ hb]
-              · simp only [↓reduceIte, mul_one]
-                exact le_add_of_le_right (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _))
-          _ = (∑' τ, μ τ * g τ b) + ∑' τ, μ τ * if isBad τ req.2 then 1 else 0 := tsum_add
-          _ ≤ (∑' τ, μ τ * g τ b) + δ := add_le_add le_rfl (hbad req.2)
-      let run (τ : T) (x : List Bool) := runStatelessOracle (o₁ τ) (k x) (next τ)
-      have hstep1 := hstep (fun τ => run τ (o₁ τ req.2)) (fun τ => run τ (o₂ req.2))
-        fun τ hb => congrArg (run τ) (hagree τ req.2 hb)
-      have hstep2 := hstep (fun τ => run τ (o₂ req.2)) (fun τ => run τ (o₁ τ req.2))
-        fun τ hb => congrArg (run τ) (hagree τ req.2 hb).symm
-      have hcast : ((Q + 1 : ℕ) : ℝ≥0∞) * δ = (Q : ℝ≥0∞) * δ + δ := by
-        rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-      rw [hcast]
-      exact ⟨(hstep1.trans (add_le_add (ih (o₂ req.2)).1 le_rfl)).trans_eq (add_assoc _ _ _),
-        ((ih (o₂ req.2)).2.trans (add_le_add hstep2 le_rfl)).trans_eq (by ac_rfl)⟩
+  simp_rw [runStatelessOracle_eq_run]
+  exact run_bind_le_of_stateless (Query := Unit × List Bool) (R := List Bool) μ
+    (fun τ req => o₁ τ req.2) (fun req => o₂ req.2)
+    (fun τ req => isBad τ req.2) next hq (fun τ req => hagree τ req.2) (fun req => hbad req.2) b
 
 /-- `Game.advantage` corollary of `runStatelessOracle_bind_le` when `δ = (q : ℝ≥0∞)⁻¹`. -/
 theorem advantage_runStatelessOracle_bind_le {T α : Type} (μ : PMF T)
@@ -222,14 +299,10 @@ theorem advantage_runStatelessOracle_bind_le {T α : Type} (μ : PMF T)
       (μ.bind fun τ => runStatelessOracle (o₁ τ) prog (next τ))
       (μ.bind fun τ => runStatelessOracle o₂ prog (next τ)) ≤
       (Q : ℝ≥0) / (q : ℝ≥0) := by
-  have h := runStatelessOracle_bind_le μ o₁ o₂ isBad next hq hagree hbad true
-  have hne : (Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top Q)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (NeZero.ne q)))
-  have hadv := Game.advantage_le_of_apply_le hne h.1 h.2
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ← div_eq_mul_inv] at hadv
-  exact NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_div, NNReal.coe_natCast] using hadv)
+  simp_rw [runStatelessOracle_eq_run]
+  exact advantage_run_bind_le_of_stateless (Query := Unit × List Bool) (R := List Bool) μ
+    (fun τ req => o₁ τ req.2) (fun req => o₂ req.2)
+    (fun τ req => isBad τ req.2) next hq (fun τ req => hagree τ req.2) (fun req => hbad req.2)
 
 /-- An independent outer `PMF.bind` commutes with `runStatelessOracle`. -/
 theorem bind_runStatelessOracle_comm {α β : Type} (μ : PMF β)
