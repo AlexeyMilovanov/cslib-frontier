@@ -8106,6 +8106,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 public import CslibFrontier.Computability.Complexity.HigherType.FunctionOracleMachine
 public import CslibFrontier.Computability.Circuit.Monotone.Tardos.Invariant
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
 public import CslibFrontier.Probability.KWiseIndependent.Moments
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.IncidenceRoute
