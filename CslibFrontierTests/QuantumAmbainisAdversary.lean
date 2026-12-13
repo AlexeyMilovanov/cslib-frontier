@@ -99,7 +99,7 @@ theorem readBit_weight_zero (y : BitString 1) (hy : weight y = 0) :
 -- `readBit` tells weight `1` from weight `0` on one bit with error `0`.
 example :
     (1 - 2 * √((0 : ℝ) * (1 - 0))) * √((1 : ℕ) * ((1 : ℕ) + 1 - (1 : ℕ))) ≤ 2 * (1 : ℕ) :=
-  one_sub_mul_sqrt_le_two_mul_of_weight readBit norm_ψ₀ 1 accept (k := 1) (ε := 0)
+  one_sub_mul_sqrt_le_two_mul_of_weight readBit norm_ψ₀ 1 accept (k := 1) le_rfl le_rfl (ε := 0)
     readBit_weight_one (fun y hy => readBit_weight_zero y (by omega)) (by norm_num)
 
 -- `readBit` computes `MAJ_1`, the threshold function `Th^1_1`, exactly.
@@ -114,7 +114,7 @@ example (N : ℕ) (hN : 0 < N) :
     (1 - 2 * √((1 / 3 : ℝ) * (1 - 1 / 3))) * √((1 : ℕ) * (N + 1 - (1 : ℕ))) ≤
       2 * (orRange N + orRange N : ℕ) :=
   one_sub_mul_sqrt_le_two_mul_of_threshold (orSearch N) (norm_orSearchInit hN) _ (orAccept N)
-    (abs_measureProb_run_orSearch_sub_le hN) (by norm_num)
+    le_rfl hN (abs_measureProb_run_orSearch_sub_le hN) (by norm_num)
 
 /-! ### Tribes and the `AND` of `OR`s -/
 

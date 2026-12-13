@@ -27,10 +27,10 @@ behind them.
   `(1 - 2√(ε(1-ε))) N ≤ 2T` (`Cslib.Quantum.one_sub_mul_card_le_two_mul_of_parity`), and
   `N ≤ 36 T` at error `1/3` (`Cslib.Quantum.card_le_thirty_six_mul_of_parity`). This is
   bounded-error. The exact bound `N ≤ 2T` is `Cslib.Quantum.card_le_two_mul_of_parity`.
-* **Weight `k` against weight `k - 1`.** An input of weight `k` has `k` neighbors of weight
-  `k - 1`, and an input of weight `k - 1` has `N - k + 1` neighbors of weight `k`. So an algorithm
-  that tells the two layers apart with error `ε ≤ 1/2`, and need not be correct on any other input,
-  has `(1 - 2√(ε(1-ε))) √(k (N + 1 - k)) ≤ 2T`
+* **Weight `k` against weight `k - 1`.** For `1 ≤ k ≤ N`, an input of weight `k` has `k`
+  neighbors of weight `k - 1`, and an input of weight `k - 1` has `N - k + 1` neighbors of weight
+  `k`. So an algorithm that tells the two layers apart with error `ε ≤ 1/2`, and need not be
+  correct on any other input, has `(1 - 2√(ε(1-ε))) √(k (N + 1 - k)) ≤ 2T`
   (`Cslib.Quantum.one_sub_mul_sqrt_le_two_mul_of_weight`). The same holds for the threshold
   function `Th^N_k` (`Cslib.Quantum.one_sub_mul_sqrt_le_two_mul_of_threshold`).
 * **Majority.** For `k = ⌈N/2⌉`, `k (N + 1 - k) ≥ N² / 4`, so computing `MAJ_N` with error
@@ -123,25 +123,19 @@ theorem card_le_thirty_six_mul_of_parity (U : ℕ → State N W →ₗᵢ[ℂ] S
     (one_sub_mul_card_le_two_mul_of_parity U hψ₀ T S h (by norm_num))
     (by push_cast; ring)
 
-/-- **Telling weight `k` from weight `k - 1`** [Ambainis2002], §5.3: if a `T`-query algorithm with
-a unit initial state accepts every input of weight `k`, by an outcome in `S`, with probability at
-least `1 - ε` and every input of weight `k - 1` with probability at most `ε ≤ 1/2`, then
-`(1 - 2√(ε(1-ε))) √(k (N + 1 - k)) ≤ 2T`. The algorithm is constrained on no other input. -/
+/-- **Telling weight `k` from weight `k - 1`** [Ambainis2002], §5.3: for `1 ≤ k ≤ N`, if a
+`T`-query algorithm with a unit initial state accepts every input of weight `k`, by an outcome in
+`S`, with probability at least `1 - ε` and every input of weight `k - 1` with probability at most
+`ε ≤ 1/2`, then `(1 - 2√(ε(1-ε))) √(k (N + 1 - k)) ≤ 2T`. The algorithm is constrained on no other
+input. -/
 theorem one_sub_mul_sqrt_le_two_mul_of_weight (U : ℕ → State N W →ₗᵢ[ℂ] State N W)
-    {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (S : Finset (Fin N × Bool × W)) {k : ℕ} {ε : ℝ}
+    {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (S : Finset (Fin N × Bool × W)) {k : ℕ}
+    (hk0 : 1 ≤ k) (hkN : k ≤ N) {ε : ℝ}
     (h₁ : ∀ x : BitString N, weight x = k → 1 - ε ≤ measureProb (run U ψ₀ x T) S)
     (h₂ : ∀ y : BitString N, weight y + 1 = k → measureProb (run U ψ₀ y T) S ≤ ε)
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * √(k * (N + 1 - k)) ≤ 2 * T := by
   classical
-  rcases Nat.eq_zero_or_pos k with rfl | hk0
-  · simp
-  rcases le_or_gt k N with hkN | hkN
-  swap
-  · rw [Real.sqrt_eq_zero'.2
-        (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg k) (by cast_linarith)),
-      mul_zero]
-    positivity
   set A := weightLayer N k
   set B := weightLayer N (k - 1)
   have hm : ∀ x ∈ A, k ≤ #{i | update x i (!x i) ∈ B} := fun x hx => by
@@ -173,15 +167,17 @@ theorem one_sub_mul_sqrt_le_two_mul_of_weight (U : ℕ → State N W →ₗᵢ[�
     ring
   rwa [hcast] at this
 
-/-- **Threshold functions** [Ambainis2002], §5.3: if a `T`-query algorithm with a unit initial
-state accepts every input `x`, by an outcome in `S`, with probability within `ε ≤ 1/2` of
-`Th^N_k(x)`, then `(1 - 2√(ε(1-ε))) √(k (N + 1 - k)) ≤ 2T`. -/
+/-- **Threshold functions** [Ambainis2002], §5.3: for `1 ≤ k ≤ N`, if a `T`-query algorithm with a
+unit initial state accepts every input `x`, by an outcome in `S`, with probability within `ε ≤ 1/2`
+of `Th^N_k(x)`, then `(1 - 2√(ε(1-ε))) √(k (N + 1 - k)) ≤ 2T`. -/
 theorem one_sub_mul_sqrt_le_two_mul_of_threshold (U : ℕ → State N W →ₗᵢ[ℂ] State N W)
-    {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (S : Finset (Fin N × Bool × W)) {k : ℕ} {ε : ℝ}
+    {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (S : Finset (Fin N × Bool × W)) {k : ℕ}
+    (hk0 : 1 ≤ k) (hkN : k ≤ N) {ε : ℝ}
     (h : ∀ x, |measureProb (run U ψ₀ x T) S - bitVal ℝ (threshold N k x)| ≤ ε)
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * √(k * (N + 1 - k)) ≤ 2 * T := by
-  refine one_sub_mul_sqrt_le_two_mul_of_weight U hψ₀ T S (fun x hx => ?_) (fun y hy => ?_) hε
+  refine one_sub_mul_sqrt_le_two_mul_of_weight U hψ₀ T S hk0 hkN (fun x hx => ?_)
+    (fun y hy => ?_) hε
   · have := (abs_le.1 (h x)).1
     rw [threshold_apply, decide_eq_true hx.ge, bitVal_true] at this
     linarith
@@ -196,7 +192,10 @@ theorem one_sub_mul_card_le_four_mul_of_majority (U : ℕ → State N W →ₗ�
     {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (S : Finset (Fin N × Bool × W)) {ε : ℝ}
     (h : ∀ x, |measureProb (run U ψ₀ x T) S - bitVal ℝ (majority N x)| ≤ ε) (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * N ≤ 4 * T := by
-  have hth := one_sub_mul_sqrt_le_two_mul_of_threshold U hψ₀ T S (k := (N + 1) / 2) h hε
+  rcases Nat.eq_zero_or_pos N with rfl | hN
+  · simp
+  have hth := one_sub_mul_sqrt_le_two_mul_of_threshold U hψ₀ T S (k := (N + 1) / 2)
+    (by omega) (by omega) h hε
   have hc := one_sub_two_mul_sqrt_nonneg ε
   -- `N / 2 ≤ √(k (N + 1 - k))` for `k = ⌈N / 2⌉`
   have hsq : (N : ℝ) / 2 ≤ √(((N + 1) / 2 : ℕ) * (N + 1 - ((N + 1) / 2 : ℕ))) := by
