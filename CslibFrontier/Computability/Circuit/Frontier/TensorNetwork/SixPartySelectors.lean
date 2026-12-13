@@ -34,7 +34,9 @@ incident fields and `evalEntry` evaluates the result.
 `headers_agree_iff` expresses the connectivity argument. `SelectorField.equivBits`
 and `sliceFields` identify the literal strings, and `targetSlices_injective` gives
 the capacity condition for recovering the input. `evalEntry_eq_monomial` groups
-factors by label, with total degree given by `sum_exponent`.
+factors by label, with total degree given by `sum_exponent`. The labels can also
+index a shared table. Then `prod_evalEntry_eq_monomial` adds the exponents across
+a family of local checks, each with its own copy count.
 
 ## References
 
@@ -248,9 +250,8 @@ def localEntry {N u s : ℕ} (width : Fin N → Supply → ℕ) (target : Demand
   else none
 
 /-- A checked local entry evaluates to its scalar monomial. Rejection evaluates to zero. -/
-def evalEntry {R : Type*} [CommMonoid R] [Zero R] {N u : ℕ} {width : Fin N → Supply → ℕ}
-    {target : Demand → ℕ} (scalar : EntryIndex width target → R)
-    (labels : Option (Fin u → EntryIndex width target)) : R :=
+def evalEntry {R α : Type*} [CommMonoid R] [Zero R] {u : ℕ}
+    (scalar : α → R) (labels : Option (Fin u → α)) : R :=
   labels.elim 0 (fun indices => ∏ i, scalar (indices i))
 
 section
@@ -346,41 +347,58 @@ theorem ValidPacked.unique {E : Type*} [Nonempty E] {width : Fin N → E → ℕ
   exact Subtype.ext (by simpa only [decode_encodeSelectors, Option.some.injEq] using he)
 
 /-- A rejected local assignment contributes zero to the contraction. -/
-theorem evalEntry_of_rejected {R : Type*} [CommMonoid R] [Zero R]
-    {width : Fin N → Supply → ℕ} {target : Demand → ℕ} (scalar : EntryIndex width target → R)
-    {labels : Option (Fin u → EntryIndex width target)} (h : ¬ labels.isSome) :
+theorem evalEntry_of_rejected {R α : Type*} [CommMonoid R] [Zero R]
+    (scalar : α → R) {labels : Option (Fin u → α)} (h : ¬ labels.isSome) :
     evalEntry scalar labels = 0 := by
   cases labels <;> simp_all [evalEntry]
 
 end
 
 /-- The exponent of a scalar is the number of its occurrences in the checked entry. -/
-def exponent {N u : ℕ} {width : Fin N → Supply → ℕ} {target : Demand → ℕ}
-    (labels : Fin u → EntryIndex width target) (scalar : EntryIndex width target) : ℕ :=
+def exponent {α : Type*} [DecidableEq α] {u : ℕ} (labels : Fin u → α) (scalar : α) : ℕ :=
   (Finset.univ.filter fun i => labels i = scalar).card
 
 /-- No scalar exponent in a successful entry exceeds the number of copies. -/
-theorem exponent_le {N u : ℕ} {width : Fin N → Supply → ℕ} {target : Demand → ℕ}
-    (labels : Fin u → EntryIndex width target) (scalar : EntryIndex width target) :
+theorem exponent_le {α : Type*} [DecidableEq α] {u : ℕ} (labels : Fin u → α) (scalar : α) :
     exponent labels scalar ≤ u := by
   exact (Finset.card_filter_le ..).trans_eq (by rw [Finset.card_univ, Fintype.card_fin])
 
 /-- The product of the selected entries is exactly the monomial represented by its
 exponent vector. This holds even when some prime-field scalars specialize to zero. -/
-theorem evalEntry_eq_monomial {R : Type*} [CommMonoid R] [Zero R] {N u : ℕ}
-    {width : Fin N → Supply → ℕ} {target : Demand → ℕ}
-    (scalar : EntryIndex width target → R) (labels : Fin u → EntryIndex width target) :
+theorem evalEntry_eq_monomial {R α : Type*} [CommMonoid R] [Zero R] [Fintype α] [DecidableEq α]
+    {u : ℕ} (scalar : α → R) (labels : Fin u → α) :
     evalEntry scalar (some labels) = ∏ k, scalar k ^ exponent labels k := by
   change (∏ i, scalar (labels i)) = _
   simpa only [Finset.prod_const, exponent] using
     (Finset.prod_fiberwise' Finset.univ labels scalar).symm
 
 /-- The total degree of an admitted selector entry is the number of selected copies. -/
-theorem sum_exponent {N u : ℕ} {width : Fin N → Supply → ℕ} {target : Demand → ℕ}
-    (labels : Fin u → EntryIndex width target) : (∑ k, exponent labels k) = u := by
+theorem sum_exponent {α : Type*} [Fintype α] [DecidableEq α] {u : ℕ}
+    (labels : Fin u → α) : (∑ k, exponent labels k) = u := by
   have h := Fintype.sum_fiberwise labels (fun _ => (1 : ℕ))
   simpa only [exponent, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
     Fintype.card_subtype, Fintype.card_fin] using h
+
+/-- When several local checks use the same scalar table, their product is a single monomial.
+A rejected check kills the product. Repeated labels contribute their full multiplicities,
+including repetitions across checks of different lengths. -/
+theorem prod_evalEntry_eq_monomial {R α M : Type*} [CommMonoidWithZero R] [Fintype α]
+    [DecidableEq α] [Fintype M] {u : M → ℕ} (scalar : α → R)
+    (labels : (m : M) → Option (Fin (u m) → α)) :
+    (∏ m, evalEntry scalar (labels m)) =
+      if ∀ m, (labels m).isSome then
+        ∏ k, scalar k ^ ∑ m, (labels m).elim 0 (fun l => exponent l k)
+      else 0 := by
+  classical
+  split_ifs with h
+  · simp_rw [← Finset.prod_pow_eq_pow_sum]
+    rw [Finset.prod_comm]
+    refine Finset.prod_congr rfl fun m _ => ?_
+    cases he : labels m with
+    | none => simpa [he] using h m
+    | some l => exact evalEntry_eq_monomial scalar l
+  · obtain ⟨m, hm⟩ := not_forall.mp h
+    exact Finset.prod_eq_zero (Finset.mem_univ m) (evalEntry_of_rejected scalar hm)
 
 end Cslib.Circuits.Frontier.SixPartyLayout
 
