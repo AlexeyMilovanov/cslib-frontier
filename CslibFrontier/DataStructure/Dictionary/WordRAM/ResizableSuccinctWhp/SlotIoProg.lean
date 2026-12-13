@@ -40,7 +40,8 @@ append and pop-back).
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoLayout.congr_of_outside`,
-  `SlotIoLayout.partner_congr_of_outside`, `SlotIoLayout.StateInvWithSlack.len_le_nCap`.
+  `SlotIoLayout.partner_congr_of_outside`, `SlotIoLayout.partner_trans`,
+  `SlotIoLayout.StateInvWithSlack.len_le_nCap`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoRead`,
   `rwConfined_slotIoReadProg`, `slotIoReadProg_framedTriple`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoWrite`,
@@ -369,6 +370,21 @@ theorem SlotIoLayout.partner_congr_of_outside {L : SlotIoLayout} {len slack : �
   have hp_nz : L.partner.usePaged ≠ 0 := hnz
   rw [ite_eq_right hp_nz, ite_eq_right hp_nz, SlotIoLayout.partner_pgL, hu_eq]
   exact arenaPairAt_congr hw (fun a ha => hown_pg a (Or.inr ha)) hp_lt
+
+/-- Compose two partner-preservation witnesses along `m₀ → m₁ → m₂` when `L.usePaged ≠ 0`. -/
+theorem SlotIoLayout.partner_trans {L : SlotIoLayout} {m₀ m₁ m₂ : ℕ → ℕ}
+    (h1 : extractPageUnperm L.pgL m₁ = extractPageUnperm L.pgL m₀ ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₁ idx = slotIoPairAt L.partner m₀ idx)
+    (h2 : extractPageUnperm L.pgL m₂ = extractPageUnperm L.pgL m₁ ∧
+      ∀ idx < (extractPagePair L.pgL m₁).virtLen L.partner.side,
+        slotIoPairAt L.partner m₂ idx = slotIoPairAt L.partner m₁ idx) :
+    extractPageUnperm L.pgL m₂ = extractPageUnperm L.pgL m₀ ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₂ idx = slotIoPairAt L.partner m₀ idx :=
+  ⟨h2.1.trans h1.1, fun idx hi =>
+    (h2.2 idx ((congrArg (fun u => u.st.virtLen L.partner.side) h1.1).symm ▸ hi)).trans
+      (h1.2 idx hi)⟩
 
 /-! ## Section 2: `slotIoReadProg` and `slotIoWriteProg` -/
 
@@ -921,12 +937,7 @@ theorem slotIoSwapProg_framedTriple {L : SlotIoLayout} {s : Memory.State}
         · subst hi1
           rw [ite_eq_left rfl, PhysSwap.apply_p₁]
         · rw [ite_eq_right hi1, PhysSwap.apply_of_ne _ _ hi1 hi2]
-    · obtain ⟨hu1, hp1_eq⟩ := hpart1 hnz
-      obtain ⟨hu2, hp2_eq⟩ := hpart2 hnz
-      have hvl1 : (extractPagePair L.pgL t₁.mem).virtLen L.partner.side =
-          (extractPagePair L.pgL s.mem).virtLen L.partner.side :=
-        congrArg (fun u => u.st.virtLen L.partner.side) hu1
-      exact ⟨hu2.trans hu1, fun idx hidx => (hp2_eq idx (hvl1.symm ▸ hidx)).trans (hp1_eq idx hidx)⟩
+    · exact L.partner_trans (hpart1 hnz) (hpart2 hnz)
 
 /-! ## Section 4: `slotIoAppendProg` and `slotIoPopBackProg` -/
 

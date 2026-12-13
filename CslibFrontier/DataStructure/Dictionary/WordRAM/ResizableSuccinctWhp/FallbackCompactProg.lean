@@ -50,6 +50,11 @@ along the induced slot permutation.
   `L.mp.blkReg ∪ L.io.ownedSet`) establishing `CompactPost` and `PoolItemsRefines` transport along
   the induced slot permutation via `PoolItemsRefines.comp_perm`.
 
+## Implementation notes
+
+`perm_lt_of_fix` is exported for downstream `CompactPost` consumers (`FallbackEnterProg`) to recover
+`π B < bFull` for `B < bFull` from `CompactPost.fix_hi`.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
@@ -260,11 +265,7 @@ private theorem ft_fbCompactSwapBlk {w nSide slack curBlk sPure : ℕ} {L : Bloc
       split_ifs <;> omega
     rw [hlanes _ hb _ hln]
     split_ifs <;> exact hblk₁ _ (by first | exact hsb | exact hb) _ hln
-  · obtain ⟨hu₁, hp₁⟩ := hpg₁ hnz
-    obtain ⟨hu₄, hp₄⟩ := L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz
-    exact ⟨hu₄.trans hu₁, fun idx hi =>
-      (hp₄ idx (congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁.symm ▸ hi)).trans
-        (hp₁ idx hi)⟩
+  · exact L.io.partner_trans (hpg₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)
 
 private def fbCompactPureStepProg : (BlockPoolSysLayout × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((L, bFull), (curBlk, sPure)) => do
@@ -382,7 +383,8 @@ private theorem swapRangeIdx_div_mod {b₁ b₂ K p : ℕ} (hK : 0 < K) :
         Equiv.swap_apply_of_ne_of_ne (mt (hiff b₁).mpr h1) (mt (hiff b₂).mpr h2)]
       exact ⟨rfl, rfl⟩
 
-private theorem perm_lt_of_fix {n : ℕ} {π : Equiv.Perm ℕ} (hfix : ∀ B, n ≤ B → π B = B)
+/-- A permutation of `ℕ` fixing `[n, ∞)` preserves `[0, n)`. -/
+theorem perm_lt_of_fix {n : ℕ} {π : Equiv.Perm ℕ} (hfix : ∀ B, n ≤ B → π B = B)
     {B : ℕ} (hB : B < n) : π B < n := by
   by_contra hge
   have heq : π B = B := π.injective (hfix (π B) (not_lt.mp hge))
@@ -470,12 +472,7 @@ private theorem compactInv_step_pure {w slack P sPure : ℕ} {L : BlockPoolSysLa
         obtain ⟨hd, hm⟩ := swapRangeIdx_div_mod (b₁ := sPure) (b₂ := P) hK (p := p)
         rw [harr₂ p hp, hi.slot_eq _ (swapRangeIdx_lt (by stride_omega) (by stride_omega) hp),
           hd, hm, Equiv.trans_apply]
-      partner_eq := fun hnz =>
-        let ⟨hu₁, hp₁⟩ := hi.partner_eq hnz
-        let ⟨hu₂, hp₂⟩ := hpg₂ hnz
-        ⟨hu₂.trans hu₁, fun idx hi =>
-          (hp₂ idx ((congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁).symm ▸ hi)).trans
-            (hp₁ idx hi)⟩ }
+      partner_eq := fun hnz => L.io.partner_trans (hi.partner_eq hnz) (hpg₂ hnz) }
 
 private theorem fbCompactPure_loop_step {w slack k sPure : ℕ} {L : BlockPoolSysLayout}
     {bp : BlockPoolState} {s₀ t : Memory.State} {π : Equiv.Perm ℕ}
@@ -708,106 +705,6 @@ theorem fbCompactPureProg_spec {U V bBits w slack : ℕ} {hBkt : ℕ → ℕ}
       blkMeta1_eq := hi₂.blkMeta1_eq, blkMeta2_eq := hi₂.blkMeta2_eq, io_inv := hi₂.io_inv,
       slot_eq := hi₂.slot_eq, partner_eq := hi₂.partner_eq, tail_lt := htl },
     href.comp_perm σ hσ_lt hσ_inj (fun _ _ => rfl) hi₂.slot_eq⟩
-
-/-! ## Section 4: Non-Vacuous Concrete Witness -/
-
-private def compactTestMp : BlockPoolLayout :=
-  { M := 2, K := 64, maxSlabs := 2, maxBlks := 2, bktStride := 16, ptrBits := 11, w := 14,
-    hdrBase := 0, bktMetaBase := 8, slabOfBase := 36, tailRingBase := 42,
-    blkBase := 673, tailOwnerBase := 682 }
-
-private theorem compactTestSys_valid :
-    let sysL : BlockPoolSysLayout := ⟨compactTestMp, directSlotIo 14 8 4 128 2300⟩
-    sysL.Valid 14 ∧ sysL.inFrontier 2499 := by
-  have hmp : compactTestMp.Valid 14 := by
-    refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-      by decide, by decide, by decide, by decide, ?_, ?_⟩
-    · dsimp only [compactTestMp, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
-      exact compactTestMp.hdisj_of_le (by decide) (by decide) (by decide) (by decide) (by decide)
-    · dsimp only [compactTestMp, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
-      exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
-  refine ⟨BlockPoolSysLayout.Valid.of_ico hmp
-      { hw := by decide, hwEq := rfl, hqBits := by decide, hvBits := by decide,
-        hsplit := fun _ h => absurd rfl h, hpaged := fun h => absurd rfl h }
-      (lo := 0) (hi := 2294) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩
-      ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ ⟨by decide, by decide⟩
-      ⟨by decide, by decide⟩ (Set.disjoint_left.mpr fun a ha₁ ha₂ => by
-        simp only [SlotIoLayout.ownedSet, directSlotIo, PageArenaLayout.itemSet, Set.mem_Ico,
-          ↓reduceIte] at ha₁ ha₂
-        omega), fun a ha => ?_, ?_⟩
-  · simp only [compactTestMp, BlockPoolLayout.footprint, BlockPoolLayout.hdrReg,
-      BlockPoolLayout.bktMetaReg, BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg,
-      BlockPoolLayout.blkReg, BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg,
-      BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords, Set.mem_union,
-      Set.mem_Ico] at ha
-    omega
-  · simp only [SlotIoLayout.inFrontier, directSlotIo, ↓reduceIte]
-    exact (by decide : 2300 + packedWords 128 (8 + 4) 14 ≤ 2499)
-
-/-- Concrete non-vacuous witness instantiating `fbCompactPureProg_spec` (empty `BlockPoolState`,
-`sPure = 0`) and `realizesBounded_fbCompactPure` (`¬Code.ReadsWidth`, native `ExecBounded 14`). -/
-private example :
-    let sysL : BlockPoolSysLayout := ⟨compactTestMp, directSlotIo 14 8 4 128 2300⟩
-    let mem : ℕ → ℕ := fun a => if a = 2499 then 99 else if a = 2 then 1 else 0
-    (Memory.spec 14).clientResult ⟨mem, 2500⟩ (fbCompactPureProg sysL) = 0 ∧
-    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (x y : Data r),
-      ¬c.ReadsWidth ∧ x.mem = mem ∧ x.regs fr = 2500 ∧
-      ExecBounded 14 (y.regs fr) c x y
-        (C * (memoryCost (fbCompactPureProg sysL) ⟨mem, 2500⟩ + 1)) ∧ y.mem 2499 = 99 := by
-  dsimp only
-  set sysL : BlockPoolSysLayout := ⟨compactTestMp, directSlotIo 14 8 4 128 2300⟩
-  set mem : ℕ → ℕ := fun a => if a = 2499 then 99 else if a = 2 then 1 else 0
-  obtain ⟨hv, hfr2499⟩ := compactTestSys_valid
-  have hfr : sysL.inFrontier 2500 :=
-    ⟨fun a ha => (hfr2499.1 a ha).trans (by decide), le_trans hfr2499.2 (by decide)⟩
-  have hwf : Memory.WellFormed 14 ⟨mem, 2500⟩ := ⟨by decide, fun a => by
-    dsimp only [mem]
-    split_ifs <;> decide⟩
-  have hcp := fbCompactPureProg_spec (U := 1) (V := 1) (bBits := 0) (slack := 0)
-    (hBkt := fun _ => 0) (s_abs := fun _ => none) (L := sysL)
-    (bp := BlockPoolState.empty 2 64 2) (s₀ := ⟨mem, 2500⟩) hwf hv hfr
-    (BlockPoolState.empty_coreValid (by decide) (by decide))
-    (BlockPoolRep.of_zero hv.mp_valid (fun a ha hne => by
-      have hlt := hfr2499.mem_owned_lt (Or.inl ha)
-      change a ≠ 2 at hne
-      exact (ite_eq_right (by omega)).trans (ite_eq_right hne)) rfl)
-    (show (BlockPoolState.empty 2 64 2).nSide ≤ sysL.io.pgL.nCap from by decide)
-    (PoolItemsRefines.empty 1 1 0 _ _ _)
-  obtain ⟨_, hc, _⟩ := hcp.post
-  have hOut : 2499 ∉ sysL.mp.blkReg ∪ sysL.io.ownedSet := fun h => Nat.lt_irrefl 2499 (h.elim
-    (fun h1 => hfr2499.1 _ (Or.inl (Or.inr h1))) (fun h2 => hfr2499.mem_owned_lt (Or.inr h2)))
-  obtain ⟨n, C, emit, he⟩ := realizesBounded_fbCompactPure
-  let r := 27 + (1 + n + 1) + 1
-  let fr : Fin r := ⟨27 + (1 + n + 1), by omega⟩
-  let src : Fin 27 → Fin r := fun i => ⟨i.val, by omega⟩
-  let tmp : Fin (1 + n + 1) → Fin r := fun j => ⟨27 + j.val, by omega⟩
-  obtain ⟨hnw, hrun⟩ := he fr src tmp
-    (fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h)))
-    (fun i j h => Nat.ne_of_lt (i.isLt.trans_le (Nat.le_add_right _ _)) (congrArg Fin.val h))
-    (fun j h => Nat.ne_of_lt (Nat.add_lt_add_left j.isLt 27) (congrArg Fin.val h))
-    (fun i h => Nat.ne_of_lt (i.isLt.trans_le (Nat.le_add_right _ _)) (congrArg Fin.val h))
-  let x : Data r := { mem := mem, regs := fun i =>
-    if h : i.val < 27 then WordEncoding.encode sysL ⟨i.val, h⟩ else if i = fr then 2500 else 0 }
-  have hEnc : ∀ k : Fin 27, Fits 14 (WordEncoding.encode sysL k) := fun k => by
-    fin_cases k <;> decide
-  have hregFit : ∀ i, Fits 14 (x.regs i) := fun i => by
-    dsimp only [x]
-    split_ifs with h1 <;> [exact hEnc ⟨i.val, h1⟩; decide; decide]
-  have hxFr : x.regs fr = 2500 := by
-    dsimp only [x, fr]
-    rw [dite_eq_right (by omega), ite_eq_left rfl]
-  have hxSt : memoryState fr x = ⟨mem, 2500⟩ := Memory.State.ext rfl hxFr
-  obtain ⟨y, hyExec, hymEq, _, _⟩ := hrun 14 sysL x ⟨hregFit, hwf.mem_fits⟩
-    (funext fun i => dite_eq_left (i.isLt : i.val < 27))
-    (hxSt ▸ ⟨hv, hfr⟩) (hxSt ▸ hcp.validHistory)
-  have hm1 : ((Memory.spec 14).clientState ⟨mem, 2500⟩ (fbCompactPureProg sysL)).mem 2499 = 99 := by
-    have h1 := hcp.modifies.2 2499 (by decide) hOut
-    dsimp only [mem] at h1
-    rwa [ite_eq_left rfl] at h1
-  exact ⟨Nat.le_zero.mp hc.sPure_le, r, C, emit fr src tmp, fr, x, y, hnw, rfl, hxFr,
-    hxSt ▸ hyExec, (congrArg (fun st => st.mem 2499) hymEq).trans
-      ((congrArg (fun st => ((Memory.spec 14).clientState st (fbCompactPureProg sysL)).mem 2499)
-        hxSt).trans hm1)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 

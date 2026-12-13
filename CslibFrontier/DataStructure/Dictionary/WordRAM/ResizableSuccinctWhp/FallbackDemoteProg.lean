@@ -542,11 +542,8 @@ private theorem fbDemoteSwap_wrBlk {L : BlockPoolSysLayout} {w nSide slack blk l
       hs₂, extractFallback_writeOwnerBlk hv.mp_valid hblk hbL, hfb₁]
   refine Memory.FramedTriple.pure ⟨rfl, hwf₃,
     (congrArg Memory.State.frontier hs₃).trans ((congrArg Memory.State.frontier hs₂).trans hfr₁),
-    hfb₃, hio₃, fun p hp => (harr₃ p hp).trans (harr₁ p hp), fun hnz => ?_⟩
-  obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-  obtain ⟨hu₃, hp₃⟩ := L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz
-  exact ⟨hu₃.trans hu₁, fun idx hi =>
-    (hp₃ idx (congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁.symm ▸ hi)).trans (hp₁ idx hi)⟩
+    hfb₃, hio₃, fun p hp => (harr₃ p hp).trans (harr₁ p hp), fun hnz =>
+      L.io.partner_trans (hpart₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)⟩
 
 private theorem fbDemoteSwapProg_spec {L : BlockPoolSysLayout} {w nSide slack blk lastBlk fb0 : ℕ}
     {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : L.Valid w)
@@ -954,11 +951,8 @@ theorem fbDemoteBlkProg_framed {L : BlockPoolSysLayout} {w slack blk : ℕ} {s�
   refine ⟨hr₂, hwf₂, hfr₂.trans hfr₁, hns₂.trans ((congrArg FallbackState.nSide hfb₁).trans rfl),
     hfb₂, hobF, hlo₂, hhiF, hio₂, fun p hp => (harr₂ p hp).trans (harr₁ p hp),
     fun p hp => demote_owner_eq (fb := fb) (fb' := extractFallback L.mp s₂.mem)
-      hv.mp_valid.K_pos rfl rfl hblk rfl hfb₂ hobF hlo₂ hhiF hp, fun hnz => ?_⟩
-  obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-  obtain ⟨hu₂, hp₂⟩ := L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz
-  exact ⟨hu₂.trans hu₁, fun idx hi =>
-    (hp₂ idx (congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁.symm ▸ hi)).trans (hp₁ idx hi)⟩
+      hv.mp_valid.K_pos rfl rfl hblk rfl hfb₂ hobF hlo₂ hhiF hp, fun hnz =>
+      L.io.partner_trans (hpart₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)⟩
 
 /-- `Memory.FramedTriple` specification for `fbDemoteBlkProg` preserving `FallbackState.ValidWith`
 and `PoolItemsRefines` (upper-bound cost `7 * tailLen + 86 * L.mp.K + 15`, frame `L.OwnsAddr`). -/

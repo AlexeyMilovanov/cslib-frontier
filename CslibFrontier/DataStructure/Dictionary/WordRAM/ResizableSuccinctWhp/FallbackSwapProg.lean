@@ -356,9 +356,7 @@ theorem fbSwapRangeProg_spec {args : FbSwapRangeArgs} {w nSide slack : ℕ}
         rw [harr₁ p hp, PhysSwap.apply_eq_swap, harrt _ hsw_lt, ← PhysSwap.apply_eq_swap
           ⟨b₁ + cur, b₂ + cur⟩ (fun q => slotIoPairAt L.io s₀.mem (swapRangeIdx b₁ b₂ cur q)) p]
         exact swapRangeIdx_step (by omega) p
-      · exact ⟨(hpart₁ hnz).1.trans (hpartt hnz).1, fun idx hi =>
-          ((hpart₁ hnz).2 idx ((congrArg (fun u => u.st.virtLen L.io.partner.side)
-            (hpartt hnz).1).symm ▸ hi)).trans ((hpartt hnz).2 idx hi)⟩)
+      · exact L.io.partner_trans (hpartt hnz) (hpart₁ hnz))
     fun _ _ h _ => h.2).2.call (c₂ := 0) Set.Subset.rfl
       fun _ _ h _ => Memory.FramedTriple.pure ⟨rfl, h⟩
 
@@ -884,11 +882,8 @@ private theorem fbSwapTailSlots_wrTail {L : BlockPoolSysLayout} {w nSide slack f
     rw [hs₃, extractFallback_writeOwnerTail hv.mp_valid ht₂ hb₁,
       hs₂, extractFallback_writeOwnerTail hv.mp_valid ht₁ hb₂, hfb₁, update_swap_eq_physSwap]
   refine ⟨hr, hwf₃, (show s₃.frontier = s₁.frontier by rw [hs₃, hs₂]).trans hfr₁, hfb₃, hio₃,
-    fun p hp => (harr₃ p hp).trans (harr₁ p hp), fun hnz => ?_⟩
-  obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-  obtain ⟨hu₃, hp₃⟩ := SlotIoLayout.partner_congr_of_outside hwIo hio₁ hio_eq hnz
-  have hvl := congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁
-  exact ⟨hu₃.trans hu₁, fun idx hi => (hp₃ idx (hvl.symm ▸ hi)).trans (hp₁ idx hi)⟩
+    fun p hp => (harr₃ p hp).trans (harr₁ p hp), fun hnz =>
+      L.io.partner_trans (hpart₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hio_eq hnz)⟩
 
 /-- `Memory.FramedTriple` specification for `fbSwapTailSlotsProg` (upper-bound cost `92`, modifies
 at most `args.sysL.mp.tailOwnerReg ∪ args.sysL.io.ownedSet`). -/

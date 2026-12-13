@@ -807,10 +807,8 @@ private theorem undoTopSwap_active {U V bBits w slack : ℕ} {hBkt : ℕ → ℕ
           BlockPoolState.actCur, ite_eq_right (fun h : (0 : ℕ) = 1 ∧ _ => Nat.zero_ne_one h.1),
           hrep.K_eq, heff, hmod]
         rfl) (fun p hp => (harr₂ p hp).trans (harr₁ p hp)),
-    fun hnz => ⟨(L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz).1.trans (hpg₁ hnz).1,
-      fun idx hi => ((L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz).2 idx
-        (congrArg (fun u => u.st.virtLen L.io.partner.side) (hpg₁ hnz).1.symm ▸ hi)).trans
-          ((hpg₁ hnz).2 idx hi)⟩⟩
+    fun hnz => L.io.partner_trans (hpg₁ hnz)
+      (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)⟩
 
 /-- `Memory.FramedTriple` specification for `fbUndoTopSwapProg` (upper-bound cost `1` when
 `bp.topSwapAct = 0` and `81 * bp.topSwapCur + 6` when `bp.topSwapAct = 1`, frame `L.OwnsAddr`). -/

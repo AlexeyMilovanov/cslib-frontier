@@ -11072,6 +11072,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardCore.Holenstein
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Decrypt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 public import CslibFrontier.DataStructure.Online.Randomized
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackEnterProg
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 public import CslibFrontier.Logics.Propositional.CNF.Moser.Compression
 public import CslibFrontier.Crypto.Negligible

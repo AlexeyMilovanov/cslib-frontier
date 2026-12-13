@@ -413,11 +413,8 @@ private theorem paged_preserve_trans {L : BlockPoolSysLayout} {s₀ s₁ s₂ : 
     L.io.usePaged ≠ 0 →
       extractPageUnperm L.io.pgL s₂.mem = extractPageUnperm L.io.pgL s₀.mem ∧
       ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₀.mem idx := by
-  intro hnz
-  exact ⟨(h2 hnz).1.trans (h1 hnz).1, fun idx hidx =>
-    ((h2 hnz).2 idx (congrArg (fun u => u.st.virtLen L.io.partner.side)
-      (h1 hnz).1 ▸ hidx)).trans ((h1 hnz).2 idx hidx)⟩
+        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₀.mem idx :=
+  fun hnz => L.io.partner_trans (h1 hnz) (h2 hnz)
 
 private theorem call_eq_le {w c c₁ c₂ : ℕ} {α β : Type} {s : Memory.State}
     {S S₁ : Set ℕ} {Q : α → Memory.State → Prop} {p : Memory.Prog β} (k : β → Memory.Prog α)

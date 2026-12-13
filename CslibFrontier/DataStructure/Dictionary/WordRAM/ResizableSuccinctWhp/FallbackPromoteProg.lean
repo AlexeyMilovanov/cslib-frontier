@@ -243,11 +243,7 @@ private theorem partInv_step {U V bBits slack maxT count w k dst : ℕ} {hBkt : 
     rw [harr₁ p (hp.trans_le (hbase ▸ hi.fb_eq ▸ hi.nSide_eq ▸ hi.valid.blocks_le)),
       (PhysSwap.mk (args.fbBase + k) (args.fbBase + src)).apply_of_ne _ (p := p) (hne k) (hne src)]
     exact hi.low_eq p hp
-  · obtain ⟨hu₀, hp₀⟩ := hi.partner_eq hnz
-    obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-    exact ⟨hu₁.trans hu₀, fun idx hidx =>
-      (hp₁ idx (congrArg (fun u => u.st.virtLen args.sysL.io.partner.side) hu₀.symm ▸ hidx)).trans
-        (hp₀ idx hidx)⟩
+  · exact args.sysL.io.partner_trans (hi.partner_eq hnz) (hpart₁ hnz)
 
 private def fbPartHeavyProg : FbPartArgs × ℕ → Memory.Prog Unit
   | (args, count) => do
@@ -780,11 +776,7 @@ private theorem promote_finalize {U V bBits w slack maxT bStar : ℕ} {hBkt : �
     have hK₁ : (extractFallback L.mp s₁.mem).K = L.mp.K := rfl
     refine ⟨(harrF p hlt).trans (hlowP p hp), (howF p hlt).trans ?_⟩
     simp only [FallbackState.owner, hfbP, hobP, hK₁, show fb.K = L.mp.K from rfl, ite_eq_left hp]
-  · obtain ⟨huP, hpP⟩ := hpartP hnz
-    obtain ⟨huF, hpF⟩ := L.io.partner_congr_of_outside hwIo hioP hioEq hnz
-    exact ⟨huF.trans huP, fun idx hidx =>
-      (hpF idx (congrArg (fun u => u.st.virtLen L.io.partner.side) huP.symm ▸ hidx)).trans
-        (hpP idx hidx)⟩
+  · exact L.io.partner_trans (hpartP hnz) (L.io.partner_congr_of_outside hwIo hioP hioEq hnz)
 
 /-- `Memory.FramedTriple` specification for `fbPromoteOneBlockProg` (frame `L.OwnsAddr`). -/
 theorem fbPromoteOneBlockProg_spec {U V bBits w slack maxT : ℕ} {hBkt : ℕ → ℕ}
