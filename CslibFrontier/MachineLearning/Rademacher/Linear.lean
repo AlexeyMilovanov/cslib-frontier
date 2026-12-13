@@ -87,19 +87,19 @@ theorem abs_le_of_mem_linearPredictors {φ : Z → E} {B R : ℝ} (hφ : ∀ z, 
   exact (abs_real_inner_le_norm w (φ z)).trans
     (mul_le_mul hw (hφ z) (norm_nonneg _) ((norm_nonneg w).trans hw))
 
-/-- **Rademacher complexity of bounded-norm linear predictors**, trace form: for `B ≥ 0`, the
-empirical Rademacher complexity of `linearPredictors φ B` on `S` is at most
+/-- **Rademacher complexity of bounded-norm linear predictors**, trace form: for `B ≥ 0` and
+`0 < m`, the empirical Rademacher complexity of `linearPredictors φ B` on `S` is at most
 `B √(∑ i, ‖φ (S i)‖²) / m`. This is the intermediate bound in the proof of
 [MohriRostamizadehTalwalkar2018, Theorem 5.10]. -/
 theorem empiricalRademacherComplexity_linearPredictors_le_sqrt (φ : Z → E) {B : ℝ}
-    (hB : 0 ≤ B) {m : ℕ} (S : Fin m → Z) :
+    (hB : 0 ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z) :
     empiricalRademacherComplexity (linearPredictors φ B) S ≤
       B * √(∑ i, ‖φ (S i)‖ ^ 2) / m := by
   classical
   have hne : Nonempty (linearPredictors φ B) :=
     ⟨⟨fun z => ⟪0, φ z⟫, mem_linearPredictors.2 ⟨0, by simpa using hB, rfl⟩⟩⟩
   rw [empiricalRademacherComplexity_def, rademacherAverage_eq_expect_ciSup_sum_div]
-  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg m)
+  refine div_le_div_of_nonneg_right ?_ (Nat.cast_pos.2 hm).le
   calc 𝔼 σ : Fin m → Bool, ⨆ h : linearPredictors φ B, ∑ i, (h : Z → ℝ) (S i) * signVal (σ i)
       ≤ 𝔼 σ : Fin m → Bool, B * ‖∑ i, signVal (σ i) • φ (S i)‖ := by
         refine Finset.expect_le_expect fun σ _ => ciSup_le fun h => ?_
@@ -120,14 +120,12 @@ theorem empiricalRademacherComplexity_linearPredictors_le_sqrt (φ : Z → E) {B
 
 /-- **Rademacher complexity of bounded-norm linear predictors**
 [MohriRostamizadehTalwalkar2018, Theorem 5.10] [ShalevShwartzBenDavid2014, Lemma 26.10]: for
-`B ≥ 0` and a sample whose features have norm at most `R`, the empirical Rademacher complexity of
-`linearPredictors φ B` is at most `B R / √m`. -/
+`B ≥ 0`, `0 < m`, and a sample whose features have norm at most `R`, the empirical Rademacher
+complexity of `linearPredictors φ B` is at most `B R / √m`. -/
 theorem empiricalRademacherComplexity_linearPredictors_le (φ : Z → E) {B R : ℝ}
-    (hB : 0 ≤ B) {m : ℕ} (S : Fin m → Z) (hS : ∀ i, ‖φ (S i)‖ ≤ R) :
+    (hB : 0 ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z) (hS : ∀ i, ‖φ (S i)‖ ≤ R) :
     empiricalRademacherComplexity (linearPredictors φ B) S ≤ B * R / √m := by
-  refine (empiricalRademacherComplexity_linearPredictors_le_sqrt φ hB S).trans ?_
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
+  refine (empiricalRademacherComplexity_linearPredictors_le_sqrt φ hB hm S).trans ?_
   have hR : 0 ≤ R := (norm_nonneg _).trans (hS ⟨0, hm⟩)
   have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
   have hsum : √(∑ i, ‖φ (S i)‖ ^ 2) ≤ √m * R := by
@@ -145,12 +143,12 @@ theorem empiricalRademacherComplexity_linearPredictors_le (φ : Z → E) {B R : 
         ring
 
 /-- The Rademacher complexity of `linearPredictors φ B` on a finite domain whose features have norm
-at most `R` is at most `B R / √m`. -/
+at most `R` is at most `B R / √m` for `0 < m`. -/
 theorem rademacherComplexity_linearPredictors_le [Fintype Z] (D : PMF Z) (φ : Z → E) {B R : ℝ}
-    (hB : 0 ≤ B) (hφ : ∀ z, ‖φ z‖ ≤ R) (m : ℕ) :
+    (hB : 0 ≤ B) (hφ : ∀ z, ‖φ z‖ ≤ R) {m : ℕ} (hm : 0 < m) :
     rademacherComplexity D (linearPredictors φ B) m ≤ B * R / √m :=
   rademacherComplexity_le D fun S =>
-    empiricalRademacherComplexity_linearPredictors_le φ hB S fun i => hφ (S i)
+    empiricalRademacherComplexity_linearPredictors_le φ hB hm S fun i => hφ (S i)
 
 /-- **Margin bound for linear classifiers** [MohriRostamizadehTalwalkar2018, Corollary 5.11,
 (5.44)]: on a finite domain with features `φ` of norm at most `R`, for `B ≥ 0`, margin `ρ > 0`
@@ -165,7 +163,7 @@ theorem linearPredictors_margin_bound [Finite Z] (D : PMF (Z × Bool)) {m : ℕ}
         2 * B * R / (ρ * √m) + √(Real.log (1 / δ) / (2 * m)) <
           (D.toOuterMeasure {p | signVal p.2 * ⟪w, φ p.1⟫ ≤ 0}).toReal}).toReal ≤ δ := by
   have := Fintype.ofFinite Z
-  have hR := rademacherComplexity_linearPredictors_le (D.map Prod.fst) φ hB hφ m
+  have hR := rademacherComplexity_linearPredictors_le (D.map Prod.fst) φ hB hφ hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_margin_bound D hm (H := linearPredictors φ B)
       (fun h hh z => abs_le_of_mem_linearPredictors hφ hh z) hρ hδ)
@@ -203,7 +201,7 @@ theorem linearPredictors_empirical_margin_bound [Finite Z] (D : PMF (Z × Bool))
     calc 2 / ρ * empiricalRademacherComplexity (linearPredictors φ B) (fun i => (S i).1)
         ≤ 2 / ρ * (B * √(∑ i, ‖φ (S i).1‖ ^ 2) / m) :=
           mul_le_mul_of_nonneg_left
-            (empiricalRademacherComplexity_linearPredictors_le_sqrt φ hB _) (by positivity)
+            (empiricalRademacherComplexity_linearPredictors_le_sqrt φ hB hm _) (by positivity)
       _ = 2 * B * √(∑ i, ‖φ (S i).1‖ ^ 2) / (ρ * m) := by ring
   exact lt_of_le_of_lt (by linarith) hlt
 

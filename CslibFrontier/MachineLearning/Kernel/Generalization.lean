@@ -208,33 +208,34 @@ variable {X : Type*} (H : Type*) [NormedAddCommGroup H] [InnerProductSpace ℝ H
 
 /-- **Kernel Rademacher complexity, trace form** [MohriRostamizadehTalwalkar2018, Theorem 6.12;
 BartlettMendelson2002, Lemma 22 (Rademacher analogue, without their factor-2 complexity
-convention)]: for `B ≥ 0` and any sample `S : Fin m → X`, the empirical Rademacher complexity of
-`rkhsBall H B` is at most `B √(∑ i, scalarKernel H (S i) (S i)) / m`. -/
-theorem empiricalRademacherComplexity_rkhsBall_le_sqrt {B : ℝ} (hB : 0 ≤ B) {m : ℕ}
+convention)]: for `B ≥ 0` and any nonempty sample `S : Fin m → X` (`0 < m`), the empirical
+Rademacher complexity of `rkhsBall H B` is at most `B √(∑ i, scalarKernel H (S i) (S i)) / m`. -/
+theorem empiricalRademacherComplexity_rkhsBall_le_sqrt {B : ℝ} (hB : 0 ≤ B) {m : ℕ} (hm : 0 < m)
     (S : Fin m → X) :
     empiricalRademacherComplexity (rkhsBall H B) S ≤
       B * √(∑ i, scalarKernel H (S i) (S i)) / m := by
   rw [rkhsBall_eq_linearPredictors]
   simpa only [norm_feature_sq] using
-    empiricalRademacherComplexity_linearPredictors_le_sqrt (feature H) hB S
+    empiricalRademacherComplexity_linearPredictors_le_sqrt (feature H) hB hm S
 
 /-- **Kernel Rademacher complexity, uniform diagonal form** [MohriRostamizadehTalwalkar2018,
-Theorem 6.12]: for `B ≥ 0`, `r ≥ 0`, and a sample `S` with `scalarKernel H (S i) (S i) ≤ r²`,
-the empirical Rademacher complexity of `rkhsBall H B` is at most `B r / √m`. -/
+Theorem 6.12]: for `B ≥ 0`, `r ≥ 0`, `0 < m`, and a sample `S` with
+`scalarKernel H (S i) (S i) ≤ r²`, the empirical Rademacher complexity of `rkhsBall H B` is at most
+`B r / √m`. -/
 theorem empiricalRademacherComplexity_rkhsBall_le {B r : ℝ} (hB : 0 ≤ B) (hr : 0 ≤ r) {m : ℕ}
-    (S : Fin m → X) (hS : ∀ i, scalarKernel H (S i) (S i) ≤ r ^ 2) :
+    (hm : 0 < m) (S : Fin m → X) (hS : ∀ i, scalarKernel H (S i) (S i) ≤ r ^ 2) :
     empiricalRademacherComplexity (rkhsBall H B) S ≤ B * r / √m := by
   rw [rkhsBall_eq_linearPredictors]
-  exact empiricalRademacherComplexity_linearPredictors_le (feature H) hB S fun i =>
+  exact empiricalRademacherComplexity_linearPredictors_le (feature H) hB hm S fun i =>
     (norm_feature_le_iff H (S i) hr).2 (hS i)
 
 /-- Population Rademacher complexity of `rkhsBall H B` on a finite domain with diagonal bound
-`scalarKernel H x x ≤ r²` (`0 ≤ r`). -/
+`scalarKernel H x x ≤ r²` (`0 ≤ r`, `0 < m`). -/
 theorem rademacherComplexity_rkhsBall_le [Fintype X] (D : PMF X) {B r : ℝ} (hB : 0 ≤ B)
-    (hr : 0 ≤ r) (hK : ∀ x, scalarKernel H x x ≤ r ^ 2) (m : ℕ) :
+    (hr : 0 ≤ r) (hK : ∀ x, scalarKernel H x x ≤ r ^ 2) {m : ℕ} (hm : 0 < m) :
     rademacherComplexity D (rkhsBall H B) m ≤ B * r / √m :=
   rademacherComplexity_le D fun S =>
-    empiricalRademacherComplexity_rkhsBall_le H hB hr S fun i => hK (S i)
+    empiricalRademacherComplexity_rkhsBall_le H hB hr hm S fun i => hK (S i)
 
 /-- **Margin generalization bound for kernel classifiers** [MohriRostamizadehTalwalkar2018,
 Corollary 6.13]: on a finite domain `X` with `scalarKernel H x x ≤ r²` (`0 ≤ r`), for `B ≥ 0`,
@@ -288,7 +289,7 @@ theorem rkhsBall_uniform_margin_bound [Finite X] (D : PMF (X × Bool)) {m : ℕ}
   have hH : ∀ h ∈ rkhsBall H B, ∀ x, |h x| ≤ B * r := fun h hh x => by
     rw [rkhsBall_eq_linearPredictors] at hh
     exact abs_le_of_mem_linearPredictors hfeat hh x
-  have hR := rademacherComplexity_rkhsBall_le H (D.map Prod.fst) hB hr hK m
+  have hR := rademacherComplexity_rkhsBall_le H (D.map Prod.fst) hB hr hK hm
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
     (uniform_rademacherComplexity_margin_bound D hm hH hr₀ hδ)
   rintro S ⟨f, hf, ρ, hρ, hlt⟩
@@ -355,11 +356,11 @@ section ClassicalBounds
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-- **Gaussian RBF Rademacher complexity bound**: on any real inner product space `E`, for any
-nonzero bandwidth `σ ≠ 0` and radius `B ≥ 0`, the empirical Rademacher complexity of the
-norm-`B` Gaussian RBF kernel class on any sample `S : Fin m → E` is at most `B / √m`,
+nonzero bandwidth `σ ≠ 0`, radius `B ≥ 0`, and nonempty sample `S : Fin m → E` (`0 < m`), the
+empirical Rademacher complexity of the norm-`B` Gaussian RBF kernel class is at most `B / √m`,
 independent of the dimension of `E` and the norms of the sample points. -/
 theorem empiricalRademacherComplexity_gaussianKernel_le {σ : ℝ} (hσ : σ ≠ 0) {B : ℝ} (hB : 0 ≤ B)
-    {m : ℕ} (S : Fin m → E) :
+    {m : ℕ} (hm : 0 < m) (S : Fin m → E) :
     empiricalRademacherComplexity
       (kernelPredictors (gaussianKernel (E := E) σ) (posSemidef_gaussianKernel hσ) B) S ≤
       B / √m := by
@@ -367,7 +368,7 @@ theorem empiricalRademacherComplexity_gaussianKernel_le {σ : ℝ} (hσ : σ ≠
   rw [kernelPredictors_eq_rkhsBall]
   simpa only [mul_one] using
     empiricalRademacherComplexity_rkhsBall_le (ScalarRKHS (gaussianKernel (E := E) σ)) hB
-      zero_le_one S fun i => by simp
+      zero_le_one hm S fun i => by simp
 
 /-- **Gaussian RBF margin generalization bound** on any finite input domain `X` embedded into a
 real inner product space `E` via `ι : X → E`: for `σ ≠ 0`, `B ≥ 0`, margin `ρ > 0`, `m > 0`, and
@@ -395,17 +396,17 @@ theorem gaussianKernel_submatrix_margin_bound {X : Type*} [Finite X] (ι : X →
   exact ⟨f, hf, hlt⟩
 
 /-- **Polynomial kernel Rademacher complexity bound**: for `c ≥ 0`, degree `d : ℕ`, `B ≥ 0`, and
-any sample `S : Fin m → E` with `‖S i‖ ≤ R`, the empirical Rademacher complexity of the norm-`B`
-polynomial kernel class is at most `B √((R² + c) ^ d) / √m`. -/
+any nonempty sample `S : Fin m → E` (`0 < m`) with `‖S i‖ ≤ R`, the empirical Rademacher
+complexity of the norm-`B` polynomial kernel class is at most `B √((R² + c) ^ d) / √m`. -/
 theorem empiricalRademacherComplexity_polyKernel_le {c : ℝ} (hc : 0 ≤ c) (d : ℕ) {B R : ℝ}
-    (hB : 0 ≤ B) {m : ℕ} (S : Fin m → E) (hS : ∀ i, ‖S i‖ ≤ R) :
+    (hB : 0 ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → E) (hS : ∀ i, ‖S i‖ ≤ R) :
     empiricalRademacherComplexity
       (kernelPredictors (polyKernel (E := E) c d) (posSemidef_polyKernel hc d) B) S ≤
       B * √((R ^ 2 + c) ^ d) / √m := by
   have : Fact (polyKernel (E := E) c d).PosSemidef := ⟨posSemidef_polyKernel hc d⟩
   rw [kernelPredictors_eq_rkhsBall]
   refine empiricalRademacherComplexity_rkhsBall_le (ScalarRKHS (polyKernel (E := E) c d)) hB
-    (Real.sqrt_nonneg _) S fun i => ?_
+    (Real.sqrt_nonneg _) hm S fun i => ?_
   rw [scalarKernel_scalarRKHS, polyKernel_apply, real_inner_self_eq_norm_sq,
     Real.sq_sqrt (by positivity)]
   gcongr

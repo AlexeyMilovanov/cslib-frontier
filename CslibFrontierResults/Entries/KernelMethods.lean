@@ -123,6 +123,7 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
     all real Hilbert-space feature maps realizing the same kernel \
     (linearPredictors_eq_rkhsBall_of_inner_eq), trace and diagonal-bounded empirical and \
     expected Rademacher complexity bounds R̂_S(rkhsBall H B) ≤ B √(∑ K(S i, S i)) / m ≤ B r / √m \
+    for positive sample sizes m > 0 \
     (using the factor-1 Rademacher convention of Mohri Theorem 6.12 rather than the factor-2 \
     convention of Bartlett–Mendelson Lemma 22), and fixed-margin, data-dependent trace, and \
     uniform-in-margin generalization bounds on finite PMF sample domains X (with \
