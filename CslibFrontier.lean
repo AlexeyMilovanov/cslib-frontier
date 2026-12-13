@@ -9521,6 +9521,7 @@ public import CslibFrontier.Probability.PMF.LoopExit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
 public import CslibFrontier.Crypto.Protocols.MPC.AllToAll
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Kernel
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamirNIZK
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.PrimePower
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimLoop
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.LengthStrengthened
@@ -12082,6 +12083,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.KS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyBounds
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.PoleBlowupAndNewton
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ThomSign
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.AbortErase
 public import CslibFrontier.Computability.Circuit.Arithmetic.Hessian
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
 public import CslibFrontier.Crypto.Protocols.PKE.NaorYung
@@ -13462,6 +13464,7 @@ public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Residue
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.MultiRoundNIZK
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedOccurrence
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Basic
 public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate
