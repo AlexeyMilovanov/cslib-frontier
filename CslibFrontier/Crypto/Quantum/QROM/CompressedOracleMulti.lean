@@ -39,8 +39,9 @@ defines the joint operators `liftAdv`, `stdJointOracle`, `compJointOracle`, `lif
 * `Cslib.Crypto.QROM.projOutcomes_snd_liftLeftIso_comm`, `Cslib.Crypto.QROM.norm_fixedSndKet`:
   second-register projection commutation with `liftLeftIso` and fixed-register product ket norms.
 * `Cslib.Crypto.QROM.decompAll_involutive`,
-  `Cslib.Crypto.QROM.decompAll_eq_decompRest_comp_decompSlot`: involutivity and single-slot
-  factorization of `decompAll`.
+  `Cslib.Crypto.QROM.decompAll_eq_decompRest_comp_decompSlot`,
+  `Cslib.Crypto.QROM.decompAll_comm_projAdv`: involutivity, single-slot factorization, and
+  adversary-register projection commutation of `decompAll`.
 * `Cslib.Crypto.QROM.norm_mismatch_decompAll_le`: Zhandry's multi-slot Recording Lemma
   `‖P_{D (slotOf a) ≠ some (valOf a)} (decompAll φ)‖ ≤ √(2 / |Y|) * ‖φ‖`.
 * `Cslib.Crypto.QROM.liftAdv_decompAll_comm`, `Cslib.Crypto.QROM.liftResp_decompAll_comm`:
@@ -400,6 +401,23 @@ theorem decompAll_eq_of_eq_on_adv {ψ₁ ψ₂ : JointState ι Y W} {a : ι × Y
     (heq : ∀ D, ψ₁.ofLp (a, D) = ψ₂.ofLp (a, D)) (D : OracleDB ι Y) :
     (decompAll ψ₁).ofLp (a, D) = (decompAll ψ₂).ofLp (a, D) :=
   decompList_eq_of_eq_on_adv _ heq D
+
+/-- `decompAll` commutes with projecting purely on the adversary register `a`. -/
+theorem decompAll_comm_projAdv (P : ι × Y × W → Prop) [DecidablePred P] (ψ : JointState ι Y W) :
+    projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) (decompAll ψ) =
+      decompAll (projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) ψ) := by
+  ext ⟨a, D⟩
+  rw [projOutcomes_apply]
+  by_cases hP : P a
+  · simp only [hP, ↓reduceIte]
+    exact decompAll_eq_of_eq_on_adv (fun _ => by simp only [projOutcomes_apply, hP, ↓reduceIte]) D
+  · simp only [hP, ↓reduceIte]
+    rw [show (decompAll (projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) ψ)).ofLp
+        (a, D) = (decompAll (0 : JointState ι Y W)).ofLp (a, D) from
+      decompAll_eq_of_eq_on_adv (fun _ => by
+        simp only [projOutcomes_apply, hP, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]) D,
+      map_zero]
+    rfl
 
 private theorem decompList_comm_projSlot {l : List ι} {x : ι} (hx : x ∉ l)
     (q : (ι × Y × W) → Option Y → Prop)

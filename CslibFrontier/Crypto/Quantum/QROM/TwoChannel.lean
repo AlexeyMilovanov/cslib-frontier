@@ -544,26 +544,22 @@ private theorem decompChan1_comm_projAdv (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W 
     (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) (decompChan1 φ) =
       decompChan1 (projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) φ) := by
-  ext ⟨⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩, ⟨D₁, D₂⟩⟩
-  simp only [projOutcomes_apply, decompChan1, LinearIsometryEquiv.trans_apply,
-    LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply,
-    Equiv.piCongrLeft'_apply, Equiv.symm_symm]
-  by_cases hP : P ((x₁, y₁), (x₂, y₂), w)
-  · rw [ite_eq_left_iff.mpr fun hn => absurd hP hn]
-    refine decompAll_eq_of_eq_on_adv (fun D₁' => ?_) D₁
+  let P' : ι₁ × Y₁ × ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂) → Prop :=
+    fun ⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, _⟩⟩ => P ((x₁, y₁), (x₂, y₂), w)
+  have hsplit (ξ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
+      LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv
+          (projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) ξ) =
+        projOutcomes (fun p : (ι₁ × Y₁ × ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂)) × OracleDB ι₁ Y₁ =>
+            P' p.1)
+          (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv ξ) := by
+    ext ⟨⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, D₂⟩⟩, D₁⟩
     simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
-      projOutcomes_apply]
-    exact (ite_eq_left_iff.mpr fun hn => absurd hP hn).symm
-  · rw [ite_eq_right_iff.mpr fun hc => absurd hc hP]
-    have h0 : (decompAll (0 : JointState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂))).ofLp
-        ((x₁, y₁, ((x₂, y₂, w), D₂)), D₁) = 0 := by
-      rw [map_zero]
-      rfl
-    rw [← h0]
-    refine decompAll_eq_of_eq_on_adv (fun D₁' => ?_) D₁
-    simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
-      projOutcomes_apply, WithLp.ofLp_zero, Pi.zero_apply]
-    exact (ite_eq_right_iff.mpr fun hc => absurd hc hP).symm
+      projOutcomes_apply, P', chan1Equiv]
+    rfl
+  apply (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).injective
+  simp only [hsplit, decompChan1, LinearIsometryEquiv.trans_apply,
+    LinearIsometryEquiv.apply_symm_apply]
+  exact decompAll_comm_projAdv P' _
 
 /-- `decompBoth` commutes with projecting purely on the adversary register `a`. -/
 theorem decompBoth_comm_projAdv (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Prop) [DecidablePred P]

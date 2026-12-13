@@ -47,9 +47,12 @@ The underlying layers are transitively re-exported via `public import`:
 * `Cslib.Crypto.QROM.decompAll_emptyOracleKet`: `decompAll` maps the empty database to the uniform
   superposition over all oracles `H : ι → Y`.
 * `Cslib.Crypto.QROM.measureProb_eq_expect_of_embedding`,
-  `Cslib.Crypto.QROM.stdJointRun_eq_decompAll_compJointRun`, and
-  `Cslib.Crypto.QROM.measureProb_stdJointRun_eq_expect`: generic embedding expectation identity and
-  exact unitary equivalence between the standard QROM and Zhandry's compressed standard oracle.
+  `Cslib.Crypto.QROM.stdJointRun_eq_decompAll_compJointRun`,
+  `Cslib.Crypto.QROM.stdJointRun_apply_eq`,
+  `Cslib.Crypto.QROM.measureProb_stdJointRun_eq_expect`, and
+  `Cslib.Crypto.QROM.measureProb_compJointRun_adv_eq_expect`: generic embedding expectation
+  identity, coordinate formula, and exact unitary/marginal equivalence between the standard QROM
+  and Zhandry's compressed standard oracle.
 * `Cslib.Crypto.QROM.compJointOracle_ofLp_eq_zero_of_update`,
   `Cslib.Crypto.QROM.compJointRun_support_card_le`: locality vanishing and database-size invariant
   `|dbSupport D| ≤ t`.
@@ -339,7 +342,8 @@ theorem stdJointRun_eq_decompAll_compJointRun [Fintype ι] [DecidableEq ι] [Fin
     rw [stdJointRun, compJointRun, ih, compJointOracle_eq, ← liftAdv_decompAll_comm,
       decompAll_involutive]
 
-private theorem stdJointRun_apply_eq [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
+/-- Coordinate amplitude formula for `stdJointRun A k` at basis state `(a, D)`. -/
+theorem stdJointRun_apply_eq [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
     [AddCommGroup Y] (A : QuantumOracleAlg ι Y W) (k : ℕ) (a : ι × Y × W) (D : OracleDB ι Y) :
     (stdJointRun A k).ofLp (a, D) =
       if h : ∀ x : ι, (D x).isSome then
@@ -443,6 +447,41 @@ theorem measureProb_stdJointRun_eq_expect [Fintype ι] [DecidableEq ι] [Fintype
       simp only [stdJointRun_apply_eq A t a (Option.some ∘ H), Function.comp_apply,
         Option.isSome_some, implies_true, ↓reduceDIte, Option.get_some, norm_mul, mul_pow,
         Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt hpos, hcard]
+
+/-- **Exact Single-Channel Adversary-Register Marginal Identity**: Born probability of any
+adversary-register predicate `P` in `compJointRun A t` equals the uniform expectation over random
+oracles `H : ι → Y`. -/
+theorem measureProb_compJointRun_adv_eq_expect
+    [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y] [Fintype W] [AddCommGroup Y]
+    (A : QuantumOracleAlg ι Y W) (t : ℕ) (P : ι × Y × W → Prop) [DecidablePred P] :
+    measureProb (compJointRun A t) (univ.filter fun p => P p.1) =
+      𝔼 H : ι → Y, measureProb (A.runAt addStep H t) (univ.filter P) := by
+  classical
+  have hcomp_std :
+      measureProb (compJointRun A t) (univ.filter fun p => P p.1) =
+        measureProb (stdJointRun A t) (univ.filter fun p => P p.1) := by
+    rw [← norm_projOutcomes_sq, ← norm_projOutcomes_sq, stdJointRun_eq_decompAll_compJointRun,
+      decompAll_comm_projAdv P, decompAll.norm_map]
+  have hstd_eq :
+      measureProb (stdJointRun A t) (univ.filter fun p => P p.1) =
+        measureProb (stdJointRun A t)
+          (univ.filter fun p : (ι × Y × W) × OracleDB ι Y =>
+            ∃ H : ι → Y, p.2 = Option.some ∘ H ∧ P p.1) := by
+    rw [measureProb, measureProb, sum_filter, sum_filter]
+    refine sum_congr rfl fun ⟨a, D⟩ _ => ?_
+    by_cases hfull : ∀ x : ι, (D x).isSome
+    · have hiff : (∃ H : ι → Y, D = Option.some ∘ H ∧ P a) ↔ P a :=
+        ⟨fun ⟨_, _, hP⟩ => hP, fun hP =>
+          ⟨fun x => (D x).get (hfull x), funext fun x => (Option.some_get (hfull x)).symm, hP⟩⟩
+      simp only [hiff]
+    · have h0 : (stdJointRun A t).ofLp (a, D) = 0 := by
+        simp only [stdJointRun_apply_eq, hfull, ↓reduceDIte]
+      simp only [h0, norm_zero, zero_pow two_ne_zero, ite_self]
+  rw [hcomp_std, hstd_eq]
+  have h := measureProb_stdJointRun_eq_expect A t (fun a _ => P a)
+  refine (congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter])).trans
+    (h.trans (expect_congr rfl fun _ _ =>
+      congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter])))
 
 /-- Locality vanishing for `compJointOracle`: if `ψ` vanishes on every database update at slot `x`
 and every query-response register value `y'`, then `compJointOracle ψ` vanishes at `((x, y, w), D)`.

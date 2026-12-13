@@ -30,6 +30,7 @@ parallel query rounds, or quantum advice).
   structure and execution.
 * `Cslib.Crypto.QROM.setQueryProj`, `Cslib.Crypto.QROM.complQueryProj`: orthogonal projections onto
   query indices inside and outside a subset `S : Finset ι`.
+* `Cslib.Crypto.QROM.pushState`: zero-padded basis pushforward along an injection `f : α → β`.
 
 ## Main results
 
@@ -38,6 +39,9 @@ parallel query rounds, or quantum advice).
   `Cslib.Crypto.QROM.valueOracle_complQueryProj_eq`,
   `Cslib.Crypto.QROM.norm_valueOracle_sub_le_of_agree_compl`: Parseval identities, complement
   invariance, and sharp one-step oracle disturbance `‖O_G ψ - O_H ψ‖ ≤ 2 * ‖P_S ψ‖`.
+* `Cslib.Crypto.QROM.piLpCongrLeft_pushState`, `Cslib.Crypto.QROM.measureProb_pushState`,
+  `Cslib.Crypto.QROM.norm_pushState`: permutation transport, Born-probability preservation, and
+  norm preservation for `pushState`.
 
 ## References
 
@@ -200,5 +204,70 @@ theorem norm_valueOracle_sub_le_of_agree_compl
       rw [(valueOracle step G).norm_map, (valueOracle step H).norm_map, two_mul]
 
 end SubsetProjections
+
+/-! ### Basis-embedding state pushforward -/
+
+section PushState
+
+/-- Zero-padded basis pushforward of a quantum state `ψ : EuclideanSpace ℂ α` along `f : α → β`. -/
+@[expose] noncomputable def pushState {α β : Type*} (f : α → β) (ψ : EuclideanSpace ℂ α) :
+    EuclideanSpace ℂ β :=
+  WithLp.toLp 2 (Function.extend f ψ.ofLp 0)
+
+/-- Coordinate evaluation of `pushState f ψ` on the image of an injection `f`. -/
+theorem pushState_apply_eq {α β : Type*} {f : α → β} (hf : Function.Injective f)
+    (ψ : EuclideanSpace ℂ α) (a : α) :
+    (pushState f ψ).ofLp (f a) = ψ.ofLp a :=
+  hf.extend_apply ψ.ofLp 0 a
+
+/-- Coordinate evaluation of `pushState f ψ` outside the image of `f`. -/
+theorem pushState_apply_of_not_mem {α β : Type*} {f : α → β}
+    (ψ : EuclideanSpace ℂ α) {b : β} (hb : ∀ a, f a ≠ b) :
+    (pushState f ψ).ofLp b = 0 :=
+  Function.extend_apply' ψ.ofLp (0 : β → ℂ) b (fun ⟨a, ha⟩ => hb a ha)
+
+/-- Permuting coordinates via `piLpCongrLeft` composes with `pushState`. -/
+theorem piLpCongrLeft_pushState {α β γ : Type*} [Fintype β] [Fintype γ]
+    (φ : β ≃ γ) {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) :
+    LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ φ (pushState f ψ) = pushState (φ ∘ f) ψ := by
+  ext c
+  simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
+  by_cases hc : ∃ a, φ (f a) = c
+  · obtain ⟨a, rfl⟩ := hc
+    rw [Equiv.symm_apply_apply, pushState_apply_eq hf]
+    exact (pushState_apply_eq (φ.injective.comp hf) ψ a).symm
+  · rw [pushState_apply_of_not_mem _ (fun a h => hc ⟨a, by rw [h, Equiv.apply_symm_apply]⟩),
+      pushState_apply_of_not_mem (f := φ ∘ f) _ (fun a h => hc ⟨a, h⟩)]
+
+/-- Born probability under an injective `pushState f` equals the pullback Born probability
+on `α`. -/
+theorem measureProb_pushState {α β : Type*} [Fintype α] [Fintype β]
+    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α)
+    (P : β → Prop) [DecidablePred P] :
+    measureProb (pushState f ψ) (univ.filter P) =
+      measureProb ψ (univ.filter fun a => P (f a)) := by
+  let : DecidableEq β := Classical.decEq β
+  let : DecidablePred (fun b : β => ∃ a, f a = b) := Classical.decPred _
+  rw [measureProb, measureProb, sum_filter, sum_filter,
+    ← sum_filter_add_sum_filter_not univ (fun b => ∃ a, f a = b)]
+  have hzero : ∑ b ∈ univ.filter (fun b => ¬ ∃ a, f a = b),
+      (if P b then ‖(pushState f ψ).ofLp b‖ ^ 2 else 0) = 0 :=
+    sum_eq_zero fun b hb => by
+      rw [pushState_apply_of_not_mem ψ (fun a ha => (mem_filter.mp hb).2 ⟨a, ha⟩),
+        norm_zero, zero_pow two_ne_zero, ite_self]
+  have himg : univ.filter (fun b => ∃ a, f a = b) = univ.image f := by
+    ext b
+    simp only [mem_filter, mem_univ, true_and, mem_image]
+  rw [hzero, add_zero, himg, sum_image (fun _ _ _ _ h => hf h)]
+  exact sum_congr rfl fun a _ => by rw [pushState_apply_eq hf]
+
+/-- Injecting a state via `pushState` preserves its norm. -/
+theorem norm_pushState {α β : Type*} [Fintype α] [Fintype β]
+    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) :
+    ‖pushState f ψ‖ = ‖ψ‖ := by
+  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
+  simpa only [filter_true, measureProb_univ] using measureProb_pushState hf ψ (fun _ => True)
+
+end PushState
 
 end Cslib.Crypto.QROM
