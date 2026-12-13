@@ -11050,6 +11050,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.LogS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 public import CslibFrontier.DataStructure.FusionTree.Multiplier
 public import CslibFrontier.Crypto.Computational.Paillier.Finite
+public import CslibFrontier.Computability.WordRAM.ScratchInput.BitFrame
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 public import CslibFrontier.Foundations.Data.BitString.InitialTests
 public import CslibFrontier.Logics.RealArithmetic.FormulaTokenDecoding
