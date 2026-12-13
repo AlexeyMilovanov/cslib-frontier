@@ -11,11 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -1273,21 +1268,6 @@ private theorem sum_jobs_le_makespanLB_mul_speedBefore_of_large_cost {M J : Type
       exact div_le_div_of_nonneg_left hjStar_pos.le (hv i) hvi)
   exact sum_jobs_le_makespanLB_mul_speedBefore_of_strict_slowest hp hP_eq hv hv_lt hjobLB hT0_lt
 
-private theorem hasIntegrableTail_of_antitone_of_eventually_zero {M : Type*} [DecidableEq M]
-    {q : (M → ℝ) → M → ℝ} (hanti : IsAntitoneWork q)
-    (hzero : ∀ c ∈ posCosts, ∀ i : M, ∃ C : ℝ, ∀ x : ℝ, C < x → q (Function.update c i x) i = 0) :
-    HasIntegrableTail q := by
-  intro c hc i a ha
-  obtain ⟨C, hC⟩ := hzero c hc i
-  have haB : a ≤ max a C := le_max_left a C
-  have hIoc : IntegrableOn (fun x => q (Function.update c i x) i)
-      (Set.Ioc a (max a C)) volume :=
-    ((hanti c hc i).mono fun _ ht =>
-      ha.trans_le (Set.uIcc_of_le haB ▸ ht).1).intervalIntegrable.1
-  exact Set.Ioc_union_Ioi_eq_Ioi haB ▸ hIoc.union
-    ((integrableOn_zero (μ := volume) (s := Set.Ioi (max a C))).congr_fun
-      (fun x hx => (hC x ((le_max_right a C).trans_lt hx)).symm) measurableSet_Ioi)
-
 /-- With at least two machines (`[Nontrivial M]`), `fracWork w` assigns zero load to machine `i`
 whenever `c i` is sufficiently large. -/
 theorem fracWork_eq_zero_of_large_cost {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivial M]
@@ -1781,11 +1761,14 @@ theorem coupledRoundMechanism_isDSIC {M J : Type*} [Fintype M] [LinearOrder M] [
     (coupledRoundMechanism (M := M) (J := J) w).IsDSIC :=
   archerTardosMechanism_isDSIC (fracWork_isAntitoneWork hw) (fracWork_hasIntegrableTail hw)
 
-/-- **Theorem 12.8 (individual rationality)** ([Lavi2007], §12.2.1, pp. 307–308). -/
-theorem coupledRoundMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+/-- **Theorem 12.8 (individual rationality)** ([Lavi2007], §12.2.1, pp. 307–308): for `m ≥ 2`
+related machines and nonnegative job weights, `coupledRoundMechanism w` is individually
+rational. -/
+theorem coupledRoundMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivial M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     (coupledRoundMechanism (M := M) (J := J) w).IsIR :=
-  archerTardosMechanism_isIR fun _ hc i => fracWork_nonneg hw hc i
+  archerTardosMechanism_isIR (fun _ hc i => fracWork_nonneg hw hc i)
+    (fracWork_hasIntegrableTail hw)
 
 /-! ### Exercise 12.3: Natural Deterministic Greedy Rounding of Definition 12.4 -/
 
@@ -3221,11 +3204,13 @@ theorem aasMechanism_isDSIC {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivia
     (aasMechanism (M := M) (J := J) w).IsDSIC :=
   archerTardosMechanism_isDSIC (aasWork_isAntitoneWork hw) (aasWork_hasIntegrableTail hw)
 
-/-- **Theorem 12.11 (individual rationality)** ([Lavi2007], §12.2.1, p. 309). -/
-theorem aasMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nonempty M]
+/-- **Theorem 12.11 (individual rationality)** ([Lavi2007], §12.2.1, p. 309): for `m ≥ 2`
+related machines and nonnegative job weights, `aasMechanism w` is individually rational. -/
+theorem aasMechanism_isIR {M J : Type*} [Fintype M] [LinearOrder M] [Nontrivial M]
     [Fintype J] [LinearOrder J] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     (aasMechanism (M := M) (J := J) w).IsIR :=
-  archerTardosMechanism_isIR fun c _ i => work_nonneg hw (aasAlloc w c) i
+  archerTardosMechanism_isIR (fun c _ i => work_nonneg hw (aasAlloc w c) i)
+    (aasWork_hasIntegrableTail hw)
 
 end AndelmanAzarSorani
 

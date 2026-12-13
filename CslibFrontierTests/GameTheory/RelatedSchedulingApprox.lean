@@ -256,22 +256,49 @@ theorem boundary_zero_job_and_equal_speeds :
     coupledRoundMechanism_isDSIC hw,
     aasMechanism_isDSIC hw⟩
 
+private theorem not_hasIntegrableTail_fin1_of_eq_pos {q : (Fin 1 → ℝ) → Fin 1 → ℝ} {v : ℝ}
+    (hv : v ≠ 0) (hq : ∀ c : Fin 1 → ℝ, c ∈ posCosts → q c 0 = v) :
+    ¬ HasIntegrableTail q := fun hint => by
+  have hc : (![2] : Fin 1 → ℝ) ∈ posCosts := fun i => by fin_cases i; norm_num
+  have hconst : IntegrableOn (fun _ : ℝ => v) (Set.Ioi (2 : ℝ)) volume :=
+    (hint ![2] hc 0 2 zero_lt_two).congr_fun
+      (fun x hx => hq _ (update_mem_posCosts hc 0 (zero_lt_two.trans hx))) measurableSet_Ioi
+  exact ((integrableOn_const_iff eNorm_ne_top).mp hconst).elim
+    (fun h0 => hv (eNorm_eq_zero.mp h0)) (fun hlt => lt_irrefl _ (Real.volume_Ioi ▸ hlt))
+
 /-- Single-machine boundary (`Fin 1`): both `coupledRoundAlloc` and `aasAlloc` satisfy their
-makespan bounds and IR without `[Nontrivial M]`. -/
+makespan bounds without `[Nontrivial M]`, whereas `HasIntegrableTail` fails for `aasWork`,
+`fracWork`, and `lexOptAlloc` because the sole machine receives all job weight `9` for every
+positive cost, showing why `[Nontrivial M]` is necessary for Archer–Tardos DSIC and IR. -/
 theorem boundary_single_machine :
+    letI : LinearOrder (Fin 3 → Fin 1) :=
+      LinearOrder.lift' (Fintype.equivFin (Fin 3 → Fin 1))
+        (Fintype.equivFin (Fin 3 → Fin 1)).injective
     let w : Fin 3 → ℝ := ![5, 3, 1]
     let c : Fin 1 → ℝ := ![2]
     relatedMakespan w c (coupledRoundAlloc w c 0) ≤ 2 * makespanLBOf w c ∧
       relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c ∧
-      (coupledRoundMechanism (M := Fin 1) (J := Fin 3) w).IsIR ∧
-      (aasMechanism (M := Fin 1) (J := Fin 3) w).IsIR := by
+      ¬ HasIntegrableTail (aasWork (M := Fin 1) (J := Fin 3) w) ∧
+      ¬ HasIntegrableTail (fracWork (M := Fin 1) (J := Fin 3) w) ∧
+      ¬ HasIntegrableTail (fun c' : Fin 1 → ℝ => work w (lexOptAlloc w c')) := by
+  let : LinearOrder (Fin 3 → Fin 1) :=
+    LinearOrder.lift' (Fintype.equivFin (Fin 3 → Fin 1))
+      (Fintype.equivFin (Fin 3 → Fin 1)).injective
   intro w c
   have hw : ∀ j : Fin 3, 0 ≤ w j := fun j => by fin_cases j <;> norm_num [w]
   have hc : c ∈ posCosts := fun i => by fin_cases i; norm_num [c]
+  have hwork (a : Fin 3 → Fin 1) : work w a 0 = 9 := by
+    rw [work, Finset.filter_true_of_mem fun j _ => Subsingleton.elim (a j) 0, Fin.sum_univ_three]
+    norm_num [w]
+  have hfrac : ∀ c' : Fin 1 → ℝ, c' ∈ posCosts → fracWork w c' 0 = 9 := fun c' hc' => by
+    rw [← integral_work_coupledRoundAlloc hw hc' 0]
+    simp_rw [hwork, setIntegral_const, Measure.real, Real.volume_Icc]
+    norm_num
   exact ⟨relatedMakespan_coupledRoundAlloc_le hw hc le_rfl zero_le_one,
     relatedMakespan_aasAlloc_le hw hc,
-    coupledRoundMechanism_isIR hw,
-    aasMechanism_isIR hw⟩
+    not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) fun c' _ => hwork (aasAlloc w c'),
+    not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) hfrac,
+    not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) fun c' _ => hwork (lexOptAlloc w c')⟩
 
 /-! ### 4. External-Module Unfolding & Computation Tests -/
 
