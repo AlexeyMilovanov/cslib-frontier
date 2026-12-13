@@ -462,6 +462,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.FingerprintRo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Finite
 public import CslibFrontier.Foundations.Data.BitString.CyclicShift
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
+public import CslibFrontier.Foundations.Probability.Gaussian.DistanceAndSubspace
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.RowBandwidth
 public import CslibFrontier.Probability.MarkovChain.HittingTime

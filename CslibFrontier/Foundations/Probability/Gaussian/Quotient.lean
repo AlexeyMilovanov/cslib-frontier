@@ -158,21 +158,6 @@ theorem tvDist_gaussian_quotient_le (s : ℝ) (hs : 0 < s) {F : Set E}
     (integrable_toReal_of_lintegral_ne_top hf.aemeasurable (by rw [hlin]; simp))).abs
     (integrable_const _) hbound).trans_eq (by simp)
 
-/-- Shifting the center of the continuous Gaussian density is pushing forward by translation. -/
-private theorem map_add_gaussianWeight_withDensity (s : ℝ) (c : E) :
-    Measure.map (fun x : E ↦ x + c)
-      (volume.withDensity
-        (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) =
-    volume.withDensity
-      (fun x : E ↦ ENNReal.ofReal (gaussianWeight s (x - c) / s ^ finrank ℝ E)) := by
-  ext A hA
-  rw [Measure.map_apply (measurable_add_const c) hA,
-    withDensity_apply _ ((measurable_add_const c) hA), withDensity_apply _ hA,
-    ← lintegral_indicator ((measurable_add_const c) hA), ← lintegral_sub_right_eq_self _ c,
-    ← lintegral_indicator hA]
-  congr 1 with y
-  by_cases hy : y ∈ A <;> simp [hy]
-
 /-- Dual-mass form of [MicciancioRegev2007], Lemma 4.1 (p. 12 of the December 27, 2005 author
 version): for any width `s > 0` and arbitrary center `c : E`, the full-L1 distance
 (`tvDist = 2 * Δ ∈ [0, 2]`) between the shifted continuous Gaussian `D_{s, c}` modulo `L` and

@@ -18,6 +18,8 @@ public import Mathlib.MeasureTheory.Measure.WithDensity
 * `ProbabilityTheory.integral_gaussianWeight`: the integral of the weight is `s ^ dim`.
 * `ProbabilityTheory.isProbabilityMeasure_gaussianWeight`: dividing by this factor gives an
   actual probability measure through the existing `Measure.withDensity` construction.
+* `ProbabilityTheory.map_add_gaussianWeight_withDensity`: pushing the normalized continuous
+  Gaussian forward by translation shifts its center.
 
 ## References
 
@@ -61,5 +63,21 @@ theorem isProbabilityMeasure_gaussianWeight (s : ℝ) (hs : 0 < s) :
       ((integrable_gaussianWeight_real s hs).div_const _) (Filter.Eventually.of_forall
         (fun x ↦ div_nonneg (gaussianWeight_pos s x).le (pow_pos hs _).le)),
     integral_div, integral_gaussianWeight s hs, div_self (pow_pos hs _).ne', ENNReal.ofReal_one]
+
+/-- Shifting the center of the normalized continuous Gaussian density is pushing forward by
+translation. -/
+theorem map_add_gaussianWeight_withDensity (s : ℝ) (c : E) :
+    Measure.map (fun x : E ↦ x + c)
+      (volume.withDensity
+        (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) =
+    volume.withDensity
+      (fun x : E ↦ ENNReal.ofReal (gaussianWeight s (x - c) / s ^ finrank ℝ E)) := by
+  ext A hA
+  rw [Measure.map_apply (measurable_add_const c) hA,
+    withDensity_apply _ ((measurable_add_const c) hA), withDensity_apply _ hA,
+    ← lintegral_indicator ((measurable_add_const c) hA), ← lintegral_sub_right_eq_self _ c,
+    ← lintegral_indicator hA]
+  congr 1 with y
+  by_cases hy : y ∈ A <;> simp [hy]
 
 end ProbabilityTheory
