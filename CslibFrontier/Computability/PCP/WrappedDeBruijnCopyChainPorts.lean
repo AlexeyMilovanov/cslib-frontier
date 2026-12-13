@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
+import CslibFrontier.Computability.PolyTime.PermutationTable
 
 /-!
 # Executable port pairs for wrapped de Bruijn routing
@@ -17,11 +18,15 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 `wrappedDeBruijnCopyChainPairs` lists the input and supplying output endpoints
 of each occupied copy-chain pin as little-endian indices. Each pair specifies a
 route from a gate's input port to the output port supplying that argument.
+`wrappedDeBruijnCopyChainTable` completes these pairs to a permutation table on
+all routing words.
 
 ## Main results
 
 * `Cslib.PCP.wrappedDeBruijnCopyChainPairs_spec`: the bounded, injective endpoint
   lists match the ports of the word-indexed copy-chain circuit.
+* `Cslib.PCP.wrappedDeBruijnCopyChainTable_spec`: the completed table routes each
+  occupied pin to its supplying port.
 -/
 
 public section
@@ -141,6 +146,46 @@ theorem wrappedDeBruijnCopyChainPairs_spec {width : ℕ} (inputs : ℕ)
     exact ⟨(pinIndex rows.length).symm a, by
       simp only [Equiv.apply_symm_apply, ha]
       rfl⟩
+
+/-- Complete the occupied port matching to a table on all width-`width + 2` words. -/
+def wrappedDeBruijnCopyChainTable (width inputs : ℕ) (rows : List CopyChainGateRow) : List ℕ :=
+  PermutationTable.complete (2 ^ (width + 2)) (wrappedDeBruijnCopyChainPairs width inputs rows)
+
+/-- The completed table implements a word permutation that sends each occupied
+gate's input port to the recorded supplier's output port. -/
+theorem wrappedDeBruijnCopyChainTable_spec {width : ℕ} (inputs : ℕ)
+    (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hroom : inputs + 5 * gates.length ≤ 2 ^ width) :
+    let rows := copyChainGateRows inputs gates
+    let table := wrappedDeBruijnCopyChainTable width inputs rows
+    let gate := copyChainWordGate (wordIndex width) inputs rows
+    let supply := copyChainWordSupply (wordIndex width) inputs gates hargs hroom
+    let index := wordIndex (width + 2)
+    ∃ π : Equiv.Perm (Fin (width + 2) → ZMod 2), table.length = 2 ^ (width + 2) ∧
+      (∀ w, table.getD (index w).val 0 = (index (π w)).val) ∧
+      ∀ (g : Fin width → ZMod 2) (hg : (gate g).isSome) (b : ZMod 2),
+        π (wrappedDeBruijnGateInputWord width (g, b)) =
+          wrappedDeBruijnGateOutputWord width (supply (⟨g, hg⟩, b)) := by
+  intro rows table gate supply index
+  let pairs := wrappedDeBruijnCopyChainPairs width inputs rows
+  obtain ⟨hs, ht, hbounds, hmem⟩ := wrappedDeBruijnCopyChainPairs_spec inputs gates hargs hroom
+  obtain ⟨σ, hlen, hlookup, hfixed⟩ :=
+    PermutationTable.complete_spec (2 ^ (width + 2)) pairs hs ht hbounds
+  refine ⟨(index.trans σ).trans index.symm, hlen, ?_, ?_⟩
+  · intro w
+    change table.getD (index w).val 0 = (index (index.symm (σ (index w)))).val
+    rw [Equiv.apply_symm_apply]
+    exact hlookup (index w)
+  · intro g hg b
+    let src := wrappedDeBruijnGateInputWord width (g, b)
+    let dst := wrappedDeBruijnGateOutputWord width (supply (⟨g, hg⟩, b))
+    let p := ((index src).val, (index dst).val)
+    have hp : p ∈ pairs := (hmem p).mpr ⟨g, hg, b, rfl⟩
+    apply index.injective
+    change index (index.symm (σ (index src))) = index dst
+    rw [Equiv.apply_symm_apply]
+    exact Fin.ext ((hlookup (index src)).symm.trans (hfixed p hp))
 
 /-- Two width-two rows use the low input-port bit and the high output-port bit.
 The pins of each row stay adjacent in the endpoint list. -/
