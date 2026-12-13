@@ -14259,6 +14259,7 @@ public import CslibFrontier.Logics.Propositional.Pigeonhole.Extension
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Rank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.Machine
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TourSplit
