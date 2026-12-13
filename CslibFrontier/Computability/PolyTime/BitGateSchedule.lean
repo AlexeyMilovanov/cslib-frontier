@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.BitGateLooping
 public import CslibFrontier.Foundations.Combinatorics.BitGateProduct
 public import Mathlib.Data.List.Forall2
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -36,6 +37,8 @@ descending cycles of all coordinates.
   explicit input table and unary target indices.
 * `Cslib.bitGateDownTables_spec`: the padded tables follow the descending schedule
   and realize the same permutation.
+* `Cslib.computableInPolyTime_bitGateDownTables`: native polynomial time for
+  generating the descending schedule and padding its V-shaped split.
 -/
 
 public section
@@ -358,5 +361,135 @@ theorem computableInPolyTime_bitGateVShapeTables :
     simpa [initial] using
       (GateScheduleState.finish_fold (t :: ts) (initial (perm, t :: ts))
         (List.cons_ne_nil t ts)).symm
+
+/-- The unconsumed V-shaped targets and tables, followed by the reversed output. -/
+private structure GatePaddingState where
+  targets : List ℕ
+  rows : List (List ℕ)
+  outputRev : List (List ℕ)
+
+private abbrev encGateRow := encList encNat
+
+private enc_structure encGatePaddingState : GatePaddingState where
+  targets : (encList encUnary),
+  rows : (encList encGateRow),
+  outputRev : (encList encGateRow)
+
+/-- Fill the next slot, consuming the next gate only when its target matches. -/
+private def GatePaddingState.push (identity : List ℕ) (state : GatePaddingState)
+    (target : ℕ) : GatePaddingState :=
+  if state.targets.head? == some target && !state.rows.isEmpty then
+    ⟨state.targets.tail, state.rows.tail, state.rows.headD [] :: state.outputRev⟩
+  else
+    ⟨state.targets, state.rows, identity :: state.outputRev⟩
+
+private theorem GatePaddingState.reverse_fold (identity schedule : List ℕ)
+    (state : GatePaddingState) :
+    (schedule.foldl (GatePaddingState.push identity) state).outputRev.reverse =
+      state.outputRev.reverse ++ padBitGateTables identity schedule state.targets state.rows := by
+  induction schedule generalizing state with
+  | nil => simp [padBitGateTables]
+  | cons target schedule ih =>
+    rw [List.foldl_cons, ih]
+    rcases state with ⟨_ | ⟨t, ts⟩, _ | ⟨row, rows⟩, output⟩
+    · simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+    · simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+    · simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+    · by_cases ht : target = t
+      · subst t
+        simp [GatePaddingState.push, padBitGateTables, List.append_assoc]
+      · simp [GatePaddingState.push, padBitGateTables, ht, Ne.symm ht, List.append_assoc]
+
+private theorem GatePaddingState.push_size (identity : List ℕ) (state : GatePaddingState)
+    (target : ℕ) :
+    (encGatePaddingState (state.push identity target)).length ≤
+      (encGatePaddingState state).length + (2 * (encGateRow identity).length + 1) := by
+  rcases state with ⟨targets, _ | ⟨row, rows⟩, output⟩
+  · simp only [GatePaddingState.push, List.isEmpty_nil, Bool.not_true, Bool.and_false,
+      Bool.false_eq_true, ↓reduceIte]
+    enc_len [encGatePaddingState_apply, encGatePaddingStateFields]
+  · have htail := length_encList_sublist encUnary (List.tail_sublist targets)
+    by_cases ht : (targets.head? == some target) = true
+    · simp only [GatePaddingState.push, List.isEmpty_cons, Bool.not_false, Bool.and_true, ht,
+        ↓reduceIte, List.tail_cons, List.headD_cons]
+      enc_len [encGatePaddingState_apply, encGatePaddingStateFields]
+    · simp only [GatePaddingState.push, List.isEmpty_cons, Bool.not_false, Bool.and_true, ht,
+        Bool.false_eq_true, ↓reduceIte]
+      enc_len [encGatePaddingState_apply, encGatePaddingStateFields]
+
+private theorem padBitGateTables_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {identity schedule targets : γ → List ℕ} {rows : γ → List (List ℕ)}
+    (hid : ComputableInPolyTime identity enc encGateRow)
+    (hs : ComputableInPolyTime schedule enc (encList encUnary))
+    (ht : ComputableInPolyTime targets enc (encList encUnary))
+    (hr : ComputableInPolyTime rows enc (encList encGateRow)) :
+    ComputableInPolyTime (fun x => padBitGateTables (identity x) (schedule x) (targets x) (rows x))
+      enc (encList encGateRow) := by
+  let init (x : γ) : GatePaddingState := ⟨targets x, rows x, []⟩
+  have hinit : ComputableInPolyTime init enc encGatePaddingState := by polytime [init]
+  let stepEnc := encProd (encProd encGateRow encGatePaddingState) encUnary
+  have hstep : ComputableInPolyTime
+      (fun p : (List ℕ × GatePaddingState) × ℕ => p.1.2.push p.1.1 p.2)
+      stepEnc encGatePaddingState := by
+    have htargets : ComputableInPolyTime (fun p => p.1.2.targets) stepEnc (encList encUnary) := by
+      polytime [stepEnc]
+    have hrows : ComputableInPolyTime (fun p => p.1.2.rows) stepEnc (encList encGateRow) := by
+      polytime [stepEnc]
+    have htarget := ComputableInPolyTime.snd (encProd encGateRow encGatePaddingState) encUnary
+    have hmatch := ComputableInPolyTime.beq
+      ((ComputableInPolyTime.head? encUnary).comp htargets)
+      ((ComputableInPolyTime.optionSome encUnary).comp htarget)
+    have hremaining := ComputableInPolyTime.bool_not.comp
+      ((ComputableInPolyTime.listIsEmpty' encGateRow).comp hrows)
+    have hhead := (ComputableInPolyTime.headD (encA := encGateRow) []).comp hrows
+    unfold GatePaddingState.push
+    exact (ComputableInPolyTime.bool_and' hmatch hremaining).ite (by polytime [stepEnc])
+      (by polytime [stepEnc])
+  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
+    (step := GatePaddingState.push) hid hs hinit hstep
+    (((PolyBounded.const 2).mul hid.polyBounded_length).add (.const 1))
+    (fun x state target _ => state.push_size (identity x) target)
+  have hreverse : ComputableInPolyTime (fun state : GatePaddingState => state.outputRev.reverse)
+      encGatePaddingState (encList encGateRow) := by polytime
+  exact (hreverse.comp hfold).of_enc_eq fun x => by
+    rw [Function.comp_apply, GatePaddingState.reverse_fold]
+    rfl
+
+private theorem vShape_eq_append_reverse_dropLast {α : Type*} (targets : List α) :
+    vShape targets = targets ++ targets.dropLast.reverse := by
+  induction targets with
+  | nil => rfl
+  | cons t ts ih =>
+    cases ts with
+    | nil => rfl
+    | cons s ts =>
+      rw [vShape, ih, List.dropLast_cons_cons, List.reverse_cons]
+      simp [List.append_assoc]
+
+/-- The descending gate schedule is native polynomial-time in the unary word
+width and framed binary permutation table. Each padding step either transfers
+an existing gate row to the output or copies the fixed identity row. -/
+theorem computableInPolyTime_bitGateDownTables :
+    ComputableInPolyTime (fun p : ℕ × List ℕ => bitGateDownTables p.1 p.2)
+      (encProd encUnary (encList encNat)) (encList (encList encNat)) := by
+  let e := encProd encUnary encGateRow
+  let descending (p : ℕ × List ℕ) := (List.range p.1).reverse
+  let shape (p : ℕ × List ℕ) := descending p ++ (descending p).dropLast.reverse
+  have hw := ComputableInPolyTime.fst encUnary encGateRow
+  have hp := ComputableInPolyTime.snd encUnary encGateRow
+  have hdesc : ComputableInPolyTime descending e (encList encUnary) :=
+    (ComputableInPolyTime.listReverse encUnary).comp (ComputableInPolyTime.range.comp hw)
+  have hshape : ComputableInPolyTime shape e (encList encUnary) := by
+    simp only [shape, List.dropLast_eq_take]
+    polytime
+  have hs := (ComputableInPolyTime.flatten encUnary).comp
+    (ComputableInPolyTime.replicate hw hdesc)
+  have hid := ComputableInPolyTime.range_binary.comp
+    ((ComputableInPolyTime.length_list encNat).comp hp)
+  have hrows := computableInPolyTime_bitGateVShapeTables.comp (hp.prod hdesc)
+  refine (padBitGateTables_polyTime hid hs hshape hrows).of_enc_eq fun p => ?_
+  congr 1
+  simp [bitGateDownTables, downSchedule, descending, shape, vShape_eq_append_reverse_dropLast,
+    List.dropLast_eq_take, List.map_coe_finRange_eq_range]
 
 end Cslib
