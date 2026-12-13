@@ -15004,6 +15004,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Measure.WeakConvergenceMom
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.UpperBound
 public import CslibFrontier.DataStructure.CountMin.LinearHash
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.OperatorEmbedding
+public import CslibFrontier.Computability.Complexity.FineGrained.NumericPartitionSH
 public import CslibFrontier.Foundations.Geometry.SeparatedStarObstacles
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete

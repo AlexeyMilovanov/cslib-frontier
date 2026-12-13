@@ -31,6 +31,7 @@ encoded-length factors as the deterministic bound.
 
 ## Main results
 
+* `Cslib.Complexity.SolvesWithErrorInPowerExpTime.mono_measure`: enlarge the instance parameter.
 * `Cslib.Complexity.solvesWithErrorInPowerExpTime_deterministic_iff`: at zero error, the
   bound for a language agrees with deterministic decidability.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_promiseReduction`: transfer the power
@@ -78,6 +79,18 @@ theorem SolvesWithErrorInPowerExpTime.mono_error {Q : PromiseProblem α} {E₁ E
     SolvesWithErrorInPowerExpTime Q enc E₂ μ p := by
   obtain ⟨C, e, h⟩ := h
   exact ⟨C, e, h.mono_error hE⟩
+
+/-- At a nonnegative power, enlarging the instance parameter only relaxes the time bound. -/
+theorem SolvesWithErrorInPowerExpTime.mono_measure {Q : PromiseProblem α} {E : ErrorModel}
+    {ν : α → ℕ} (h : SolvesWithErrorInPowerExpTime Q enc E μ p)
+    (hμ : ∀ a, μ a ≤ ν a) (hp : 0 ≤ p) :
+    SolvesWithErrorInPowerExpTime Q enc E ν p := by
+  obtain ⟨C, e, h⟩ := h
+  refine ⟨C, e, h.mono 1 (fun a => ?_) (fun _ => by positivity)⟩
+  have hbase : (μ a + 1 : ℝ) ≤ (ν a + 1 : ℝ) := by exact_mod_cast Nat.add_le_add_right (hμ a) 1
+  exact (two_rpow_mul_pow_le_two_rpow_mul_pow
+    (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow (by positivity) hbase hp)
+      (Nat.cast_nonneg C)) le_rfl).trans (by simp)
 
 private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool}
     {q : ℝ} (hpq : p ≤ q) {ℓ : α → ℕ} {V : α × List Bool → β}

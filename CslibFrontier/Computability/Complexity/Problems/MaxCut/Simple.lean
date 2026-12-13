@@ -282,6 +282,12 @@ theorem endpoints_mem_subdivide (E : List (ℕ × ℕ)) :
     ∀ e ∈ (subdivide E).edges, e.1 ∈ (subdivide E).vertices ∧ e.2 ∈ (subdivide E).vertices :=
   fun e he => ⟨List.mem_flatMap.2 ⟨e, he, by simp⟩, List.mem_flatMap.2 ⟨e, he, by simp⟩⟩
 
+/-- Every edge of the subdivided graph contributes two entries to its vertex list. -/
+theorem length_vertices_subdivide (E : List (ℕ × ℕ)) :
+    (subdivide E).vertices.length = 2 * (subdivide E).edges.length := by
+  rw [Nat.mul_comm]
+  exact List.length_flatMap_of_forall_length_eq fun _ _ => rfl
+
 private theorem crossCount_subdivide (E : List (ℕ × ℕ)) (side : ℕ → Bool) :
     crossCount (subdivide E).edges side =
       ((List.range E.length).map fun k => crossCount (pathEdges (E.getD k (0, 0)) k) side).sum :=
@@ -518,7 +524,7 @@ end SimpleMaxCut
 
 /-- **The reduction from `NAEEUThreeSAT` to `SimpleMaxCut`**, on formulas of three-literal
 clauses: the subdivided multigraph of the formula, with bound `17 * φ.length`. -/
-def toSimpleMaxCut (φ : CNF ℕ) : SimpleMaxCutInstance :=
+@[expose] def toSimpleMaxCut (φ : CNF ℕ) : SimpleMaxCutInstance :=
   ⟨SimpleMaxCut.subdivide (SimpleMaxCut.formulaEdges φ), 17 * φ.length⟩
 
 open SimpleMaxCut in

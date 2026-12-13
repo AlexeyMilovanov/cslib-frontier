@@ -41,6 +41,8 @@ leaf counts after plurality amplification.
   the randomized exact counting equivalences in formula size and variable count.
 * `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_of_reduction`: exponent transfer
   to bounded-error promise solvers under randomized SH.
+* `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_of_linear_reduction`: transfer for
+  polynomial-time reductions with linear target parameter.
 
 ## References
 
@@ -114,10 +116,7 @@ theorem rSH_iff_WeakRKETH {k : ℕ} (hk : 3 ≤ k) : rSH ↔ WeakRKETH k := by
   rw [rSH_iff_KSAT hk]
   constructor
   · intro h p hp hp₁ hsolver
-    apply h p hp hp₁
-    simpa only [one_mul] using hsolver.of_polyTime_promiseReduction (A := ofSet (KSAT k)) (r := id)
-      ComputableInPolyTime.id' (fun _ ha => ha) (fun _ ha => ha)
-      (K := 0) numVars_le_formulaSize zero_le_one hp.le
+    exact h p hp hp₁ (hsolver.mono_measure (fun _ => Nat.le_add_right _ _) hp.le)
   · intro h p hp hp₁ hsolver
     obtain ⟨q, hq, hq₁, hqsolver⟩ :=
       hsolver.KSAT_numVars_of_size ((by decide : 2 ≤ 3).trans hk) hp hp₁
@@ -146,6 +145,53 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_of_reduction (hSH : rSH)
   exact (rSH_iff_KSAT (k := 3) le_rfl).mp hSH (max q ((b + η) * p))
     (lt_max_of_lt_right (mul_pos (add_pos hb hη) hp)) (max_lt hq hηp)
     (h.of_promiseReduction (A := ofSet ThreeSAT) hf hyes hno (K := K) hK hp.le)
+
+/-- Linear-size polynomial-time reductions from width-three satisfiability transfer randomized SH
+with the same power threshold. On formulas of greater width the reduction can use the image of a
+fixed unsatisfiable width-three formula. -/
+theorem rSH.not_solvesWithErrorInPowerExpTime_of_linear_reduction (hSH : rSH)
+    {β : Type} {enc : β ↪ List Bool} {B : Set β} {μ : β → ℕ} {f : CNF ℕ → β} {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) (hf : ComputableInPolyTime f encCNF enc)
+    (hmem : ∀ φ, (∀ c ∈ φ, c.length ≤ 3) → (φ ∈ SAT ↔ f φ ∈ B)) {K : ℕ}
+    (hsize : ∀ φ, (∀ c ∈ φ, c.length ≤ 3) → μ (f φ) ≤ K * φ.length + K) :
+    ¬SolvesWithErrorInPowerExpTime (ofSet B) enc ErrorModel.bounded μ p := by
+  intro hsolver
+  let reduce (φ : CNF ℕ) : β :=
+    if φ.all (fun c => decide (c.length ≤ 3)) then f φ else f [[]]
+  have hcomp : ComputableInPolyTime reduce encCNF enc :=
+    ComputableInPolyTime.ite' (computableInPolyTime_all_length_le 3)
+      hf (ComputableInPolyTime.const _)
+  have hiff (φ : CNF ℕ) : φ ∈ KSAT 3 ↔ reduce φ ∈ B := by
+    dsimp only [reduce]
+    split_ifs with hw
+    · have hw' : ∀ c ∈ φ, c.length ≤ 3 := by simpa using hw
+      exact ⟨fun h => (hmem φ hw').mp h.2, fun h => ⟨hw', (hmem φ hw').mpr h⟩⟩
+    · have hnot : ¬ ∀ c ∈ φ, c.length ≤ 3 := by simpa using hw
+      exact ⟨fun h => (hnot h.1).elim, fun h => by
+        obtain ⟨σ, hσ⟩ := (hmem [[]] (by simp)).mpr h
+        exact (Bool.false_ne_true hσ).elim⟩
+  have hbound (φ : CNF ℕ) :
+      (μ (reduce φ) + 1 : ℝ) ≤
+        (↑(2 * K) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
+    rw [Real.rpow_one]
+    have hsub : μ (reduce φ) ≤ 2 * K * (φ.numVars + φ.length + 1) := by
+      dsimp only [reduce]
+      split_ifs with hw
+      · have h := hsize φ (by simpa using hw)
+        have h1 : K * φ.length + K = K * (φ.length + 1) := by rw [Nat.mul_add, Nat.mul_one]
+        exact h.trans (h1 ▸ Nat.mul_le_mul (by omega) (by omega))
+      · have h := hsize [[]] (by simp)
+        simp only [List.length_singleton, mul_one] at h
+        have h1 : K + K = 2 * K * 1 := by omega
+        exact h.trans (h1 ▸ Nat.mul_le_mul_left _ (by omega))
+    have hnat : μ (reduce φ) + 1 ≤ (2 * K + 1) * (φ.numVars + φ.length + 1) := by
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
+    exact_mod_cast hnat
+  apply (rSH_iff_KSAT (k := 3) le_rfl).mp hSH p hp hp1
+  simpa only [one_mul] using hsolver.of_polyTime_promiseReduction (A := ofSet (KSAT 3)) hcomp
+    (fun φ hφ => (hiff φ).mp hφ) (fun φ hφ => mt (hiff φ).mpr hφ)
+    (K := 2 * K) hbound zero_le_one hp.le
 
 /-- The randomized counting Satisfiability Hypothesis [MITHardnessGroup2026SH, v2, §7, p. 10].
 It rules out bounded-error exact counting with a fixed power saving for unrestricted CNF.
