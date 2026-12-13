@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Data.Finset.Piecewise
 
 /-!
-# Resampling a coordinate and even powers of averages
+# Resampling coordinates and averaging over finite sets
 
 Two facts about uniform averages used by Cauchy–Schwarz arguments that double a sample.
 An average raised to the power `2 ^ m` is at most the average of the `2 ^ m`-th powers
@@ -22,6 +22,7 @@ An average raised to the power `2 ^ m` is at most the average of the `2 ^ m`-th 
 
 ## Main results
 
+* `Finset.expect_powersetCard_sdiff` averages a block disjoint from a uniform block.
 * `Finset.pow_two_pow_expect_le_expect_pow_two_pow`: `(𝔼 f) ^ (2 ^ m) ≤ 𝔼 f ^ (2 ^ m)`.
 * `Fintype.expect_expect_piecewise` resamples an entire block of coordinates.
 * `Fintype.expect_expect_update_pi`: `𝔼 s, 𝔼 a, F (update s i a) = 𝔼 s, F s`.
@@ -52,6 +53,44 @@ theorem pow_two_pow_expect_le_expect_pow_two_pow (s : Finset ι) (f : ι → R) 
     rw [hpow, expect_congr rfl fun i _ => hpow (f i)]
     exact (pow_le_pow_left₀ (sq_nonneg _) (sq_expect_le_expect_sq s f) _).trans
       (ih fun i => f i ^ 2)
+
+/-! ### Double counting of disjoint blocks -/
+
+private theorem choose_mul_choose_comm (n j k : ℕ) :
+    n.choose j * (n - j).choose k = n.choose k * (n - k).choose j := by
+  have h1 := Nat.choose_mul (n := n) (Nat.le_add_right j k)
+  have h2 := Nat.choose_mul (n := n) (Nat.le_add_left k j)
+  rw [Nat.add_sub_cancel_left] at h1
+  rw [Nat.add_sub_cancel, ← Nat.choose_symm_add] at h2
+  exact h1.symm.trans h2
+
+
+/-- **Double counting**: a uniform `k`-block disjoint from a uniform `j`-block of `T` is a uniform
+`k`-block of `T`. -/
+theorem expect_powersetCard_sdiff {M : Type*} [AddCommMonoid M] [Module ℚ≥0 M]
+    [DecidableEq ι] (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
+    (f : Finset ι → M) :
+    𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S = 𝔼 S ∈ T.powersetCard k, f S := by
+  have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
+      ((T \ J).powersetCard b).card = (T.card - a).choose b := by
+    obtain ⟨hsub, hsize⟩ := Finset.mem_powersetCard.1 hJ
+    rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hsub, hsize]
+  have hswap : ∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f S =
+      ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S := by
+    refine Finset.sum_comm' fun J S => ?_
+    simp only [Finset.mem_powersetCard, Finset.subset_sdiff, disjoint_comm (a := S), and_assoc,
+      and_left_comm, and_comm]
+  have h2 : ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S =
+      (T.card - k).choose j • ∑ S ∈ T.powersetCard k, f S := by
+    rw [Finset.smul_sum]
+    exact Finset.sum_congr rfl fun S hS => by rw [Finset.sum_const, hcard S hS]
+  have hn : ((T.card - k).choose j : ℚ≥0) ≠ 0 := by
+    exact_mod_cast (Nat.choose_pos (by omega : j ≤ T.card - k)).ne'
+  simp only [Finset.expect]
+  rw [Finset.card_powersetCard, Finset.card_powersetCard,
+    Finset.sum_congr rfl fun J hJ => by rw [hcard J hJ], ← Finset.smul_sum, smul_smul,
+    ← mul_inv, ← Nat.cast_mul, choose_mul_choose_comm, Nat.cast_mul, hswap, h2,
+    ← Nat.cast_smul_eq_nsmul ℚ≥0, smul_smul, mul_inv, mul_assoc, inv_mul_cancel₀ hn, mul_one]
 
 end Finset
 

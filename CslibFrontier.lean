@@ -12892,6 +12892,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Probability.Divergence.FisherMixture
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SharpAlmanWilliamsAndKroneckerDFT
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Dual
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLawBlocks
 public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
 public import CslibFrontier.Algorithms.IntegerPower.Approximation
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.SignParameters

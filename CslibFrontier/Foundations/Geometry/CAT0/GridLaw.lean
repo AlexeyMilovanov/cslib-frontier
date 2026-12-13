@@ -168,50 +168,6 @@ theorem card_act_avgStep [Nonempty A] (L : GridLaw M ι A) (j : ℕ)
   change (L.act ω \ J).card = _
   rw [Finset.card_sdiff_of_subset hsub, hcard]
 
-/-! ### Double counting of disjoint blocks -/
-
-private theorem choose_mul_choose_comm (n j k : ℕ) :
-    n.choose j * (n - j).choose k = n.choose k * (n - k).choose j := by
-  have h1 := Nat.choose_mul (n := n) (Nat.le_add_right j k)
-  have h2 := Nat.choose_mul (n := n) (Nat.le_add_left k j)
-  rw [Nat.add_sub_cancel_left] at h1
-  rw [Nat.add_sub_cancel, ← Nat.choose_symm_add] at h2
-  exact h1.symm.trans h2
-
-omit [Fintype ι] [Fintype A] in
-/-- **Double counting**: a uniform `k`-block disjoint from a uniform `j`-block of `T` is a uniform
-`k`-block of `T`. -/
-private theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
-    (f : Finset ι → ℝ) :
-    𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S = 𝔼 S ∈ T.powersetCard k, f S := by
-  have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
-      ((T \ J).powersetCard b).card = (T.card - a).choose b := by
-    obtain ⟨hsub, hsize⟩ := Finset.mem_powersetCard.1 hJ
-    rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hsub, hsize]
-  have hswap : ∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f S =
-      ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S := by
-    refine Finset.sum_comm' fun J S => ?_
-    simp only [Finset.mem_powersetCard, Finset.subset_sdiff, disjoint_comm (a := S), and_assoc,
-      and_left_comm, and_comm]
-  have hL : 𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S =
-      (∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f S) /
-        ((T.card.choose j : ℝ) * (T.card - j).choose k) := by
-    rw [Finset.expect_eq_sum_div_card, Finset.card_powersetCard]
-    rw [Finset.sum_congr rfl fun J hJ => by
-      rw [Finset.expect_eq_sum_div_card, hcard J hJ]]
-    rw [← Finset.sum_div, div_div, mul_comm]
-  rw [hL, hswap, Finset.expect_eq_sum_div_card, Finset.card_powersetCard]
-  have h2 : ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S =
-      (T.card - k).choose j * ∑ S ∈ T.powersetCard k, f S := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun S hS => by
-      rw [Finset.sum_const, hcard S hS, nsmul_eq_mul]
-  have hc : (T.card.choose j : ℝ) * (T.card - j).choose k =
-      T.card.choose k * (T.card - k).choose j := by
-    exact_mod_cast choose_mul_choose_comm T.card j k
-  rw [h2, hc, mul_comm (T.card.choose k : ℝ)]
-  exact mul_div_mul_left _ _ (by exact_mod_cast (Nat.choose_pos (by omega)).ne')
-
 /-! ### Averaging decreases the pair variances -/
 
 /-- Averaging the pointwise midpoint inequality (6.1) bounds the pair variance. -/
@@ -253,7 +209,8 @@ theorem V_avgStep_le [Nonempty A] (L : GridLaw M ι A) (j k : ℕ)
   rw [mul_div_assoc, ← mul_sub]
   refine mul_le_mul_of_nonneg_left ?_ (L.p_nonneg ω)
   -- Draw the two disjoint blocks in the same order on both sides.
-  rw [← expect_powersetCard_sdiff (L.act ω) (hjk ω) (fun S => pv (L.g ω) S), Finset.expect_div,
+  rw [← Finset.expect_powersetCard_sdiff (L.act ω) (hjk ω) (fun S => pv (L.g ω) S),
+    Finset.expect_div,
     ← Finset.expect_sub_distrib]
   -- View the outer average as an average over the subtype of valid blocks.
   rw [Finset.expect_eq_sum_div_card ((L.act ω).powersetCard j), ← Finset.sum_coe_sort,
