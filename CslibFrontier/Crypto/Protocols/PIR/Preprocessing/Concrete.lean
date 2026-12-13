@@ -36,12 +36,15 @@ to table samplers (`pianoWithTables`) for `Cslib.Crypto.Protocols.PIR.Preprocess
   `indistinguishableWithin_ofSeed_closeTo` and `indistinguishableWithin_pianoWithTables_of_closeTo`
   carry no encoded Turing-machine or Word-RAM running-time certificates on arbitrary `Within`
   predicates. `adaptiveServerToSeedDistinguisher` is a `noncomputable` `PMF` kernel capturing the
-  exact information-theoretic experiment; converting it into a computable `ProbComp` program with an
-  efficiency witness for PRF assumptions remains open (#6041).
-* **No computational PRF packaging, failure analysis, or table correctness:** asymptotic
-  `PseudorandomFunction` key-schedule packaging for `pianoWithTables` (cf. [ZhouParkZhengShi2024],
-  Theorems 3.2 and C.1), unification with `Piano.lean`, Piano's Theorem 3.3 failure-rate bound,
-  and correctness transport for `pianoWithTables` remain outside this module (#6041).
+  exact information-theoretic experiment; the computable word-level `IsPPT` PRF reduction
+  (`pianoPrivacyDistinguisher`), an honest-answer word-channel computational privacy step toward
+  Theorems 3.2 and C.1 (`pianoPRF_adaptivePrivate`), and `pianoWithTables` correctness
+  transport (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`) are proved in
+  `CslibFrontier/Crypto/Protocols/PIR/Preprocessing/PianoPRF.lean`.
+* **Remaining open items:** computational privacy Theorems 3.2 and C.1 with a malicious-answer
+  channel, PRF-instantiated correctness failure transfer (Theorem 3.3), the
+  Appendix A compacted-query `O(√n)` server algorithm, and Theorem 3.4 compressed client storage
+  remain outside this module (#6041).
 
 ## Main definitions
 
@@ -236,9 +239,11 @@ structure PianoTable (M₁ M₂ : ℕ) (Chunk Offset : Type) : Type where
 
 /-- Variant of `pianoIdealScheme` whose preprocessing tables `(primarySets, replOffsets,
 backupSets)` are drawn from an arbitrary table distribution `tableDist` (such as a PRF-keyed
-expansion). Only adaptive privacy is proved here;
-`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` does not apply to `pianoWithTables`
-directly and remains open alongside `Piano.lean` unification under `#6041`. -/
+expansion). Information-theoretic adaptive privacy is proved below; availability-conditioned
+correctness (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`), the uniform PRF instantiation
+(`pianoPRFScheme`), and an honest-answer word-channel computational privacy step toward
+Theorems 3.2 and C.1 (`pianoPRF_adaptivePrivate`) are proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`. -/
 @[expose] noncomputable def pianoWithTables (M₁ M₂ : ℕ) (Chunk Offset : Type) [Fintype Chunk]
     [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
     (tableDist : ProbComp (PianoTable M₁ M₂ Chunk Offset)) :

@@ -59,9 +59,10 @@ In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
 ## Scope
 
 * All bounds here hold in the ideal-random-set model (`pianoIdealScheme`, truly uniform hint
-  tables). PRF-instantiated computational privacy (Theorems 3.2 and C.1), PRF-instantiated
-  Theorem 3.3, the Appendix A server algorithm, and Theorem 3.4 client storage / runtime bounds
-  remain tracked under #6041.
+  tables). PRF-instantiated computational privacy (Theorems 3.2 and C.1; an honest-answer
+  word-channel step is proved in `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`),
+  PRF-instantiated Theorem 3.3, the Appendix A server algorithm, and Theorem 3.4 client storage /
+  runtime bounds remain tracked under #6041.
 
 ## References
 

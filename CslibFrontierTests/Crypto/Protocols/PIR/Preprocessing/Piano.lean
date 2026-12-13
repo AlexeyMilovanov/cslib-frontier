@@ -7,16 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.PRF.Invertible
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability
-import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure
+import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Probability.ProbabilityMassFunction.Monad
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -26,8 +23,9 @@ import Mathlib.Tactic.NormNum
 Consolidated concrete witnesses, boundary checks, and choice-free axiom audits:
 1. Generic preprocessing PIR non-vacuity (`downloadScheme`) and Piano `2 × 2` execution,
    all-`true` parity regression, primary-hint miss, `M₂ = 0` backup-exhaustion, ideal-random-set
-   probabilistic failure-rate witnesses (`PianoFailure`), and adaptive Lemma C.2 / without-
-   replacement random-permutation Theorem C.3 witnesses (`PianoAvailability`).
+   probabilistic failure-rate witnesses (`PianoFailure`), adaptive Lemma C.2 / without-replacement
+   random-permutation Theorem C.3 witnesses (`PianoAvailability`), and PRF table instantiation,
+   correctness transport, and word-channel computational privacy step witnesses (`PianoPRF`).
 2. Invertible PRF negative boundary (`emptyInverseIPRF`) and Plinko `c = 4, w = 2` regular-hint,
    backup-promotion, cache-hit, and post-promotion database update execution.
 3. Wang–Ren Relocation multi-step chain trace (`1 → 3 → 2`), `history.Nodup` violation
@@ -376,6 +374,108 @@ example :
   linarith [exp_neg_two_lt_quarter]
 
 end PianoAvailability
+
+section PianoPRF
+
+open Cslib.Crypto Cslib.Crypto.Protocols.PIR.Preprocessing.Piano Cslib.Probability
+  Turing.MultiTapeTM
+
+private def prfTestDB : Fin 2 × BitString 1 → Bool
+  | (0, δ) => δ 0
+  | (1, δ) => !δ 0
+
+private def prfTestWord : List Bool :=
+  [false, false, true, true, true, false, false, true, false, true, true, false]
+
+private theorem pianoTableBlocks_222_le (n : ℕ) :
+    pianoTableBlocks 2 2 2 ≤ 2 ^ (n + 4) := by
+  have h16 : 16 ≤ 2 ^ (n + 4) := by
+    calc 16 = 2 ^ 4 := by norm_num
+      _ ≤ 2 ^ (n + 4) := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_left 4 n)
+  simpa [pianoTableBlocks] using h16
+
+/-- Concrete `pianoTableBlocks`, wire round-trip `decodePianoQuery_encodePianoQuery`, and
+availability-conditioned `pianoPRFScheme` correctness witness on a non-constant `2 × 2` database. -/
+example (family : List Bool → List Bool → List Bool) :
+    pianoTableBlocks 2 2 1 = 10 ∧
+      decodePianoQuery 2 2 (encodePianoQuery (c := 2) (ℓ := 2) (1, ![true, false])) =
+        some (1, ![true, false]) ∧
+      let tbl := decodePianoWord 2 1 2 1 prfTestWord
+      let h := streamPreprocess prfTestDB tbl.primarySets tbl.replOffsets tbl.backupSets
+      (pianoPRFScheme family (fun _ => 2) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun n => n + 4)
+        (pianoCoordPoints (fun _ => 2) (fun _ => 2) (fun _ => 1) (fun n => n + 4)
+          (fun n => (by decide : pianoTableBlocks 2 2 1 ≤ 16).trans
+            (by simpa [pianoTableBlocks] using pianoTableBlocks_222_le n))) 0).IsCorrectFrom
+        prfTestDB h [(0, ![false]), (1, ![true])] := by
+  refine ⟨rfl, decodePianoQuery_encodePianoQuery _, ?_⟩
+  dsimp only
+  have hval := HintTable.valid_streamPreprocess prfTestDB
+    (decodePianoWord 2 1 2 1 prfTestWord).primarySets
+    (decodePianoWord 2 1 2 1 prfTestWord).replOffsets
+    (decodePianoWord 2 1 2 1 prfTestWord).backupSets
+  have hcan : (streamPreprocess prfTestDB
+      (decodePianoWord 2 1 2 1 prfTestWord).primarySets
+      (decodePianoWord 2 1 2 1 prfTestWord).replOffsets
+      (decodePianoWord 2 1 2 1 prfTestWord).backupSets).CanAnswerSeq prfTestDB
+      [(0, ![false]), (1, ![true])] := by
+    refine ⟨⟨⟨0, ?_⟩, by decide⟩, ⟨⟨1, ?_⟩, by decide⟩, trivial⟩
+    · decide
+    · decide
+  exact (isCorrectFrom_pianoPRFScheme_of_canAnswerSeq family (fun _ => 2) (fun _ => 1)
+    (fun _ => 2) (fun _ => 1) (fun n => n + 4) _ 0 hval hcan).1
+
+/-- Adaptive, input-reading, two-query oracle adversary used to witness non-vacuity of
+`isPPT_pianoPrivacyDistinguisher` and `pianoPRF_adaptivePrivate_canonical`: its first query depends
+on `n`, and its second query's offset bit depends on the oracle's first reply. -/
+private noncomputable def twoQueryPianoServer : OracleDistinguisher :=
+  fun n _ => do
+    let r₁ ← List.take 1 <$> ProbOracleComp.query ((), [n == 0, false])
+    let r₂ ← List.take 1 <$> ProbOracleComp.query ((), [r₁.headD false, false, true])
+    pure (r₂.headD false)
+
+private theorem isOraclePPT_twoQueryPianoServer : IsOraclePPT encBool twoQueryPianoServer := by
+  unfold twoQueryPianoServer
+  have h1 : IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun p : ℕ × List Bool => List.take 1 <$> ProbOracleComp.query ((), [p.1 == 0, false])) :=
+    IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
+  have h2 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
+      (fun p : (ℕ × List Bool) × List Bool =>
+        List.take 1 <$> ProbOracleComp.query ((), [p.2.headD false, false, true])) :=
+    IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
+  have h2m : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
+      (fun p : (ℕ × List Bool) × List Bool => do
+        let r₂ ← List.take 1 <$> ProbOracleComp.query ((), [p.2.headD false, false, true])
+        pure (r₂.headD false)) := by
+    have hm := h2.map (f := fun r₂ : List Bool => r₂.headD false) (output := encBool)
+      (by realize_ppt)
+    simpa only [bind_pure_comp] using hm
+  exact (h1.bind_with (second := fun _ r₁ => do
+      let r₂ ← List.take 1 <$> ProbOracleComp.query ((), [r₁.headD false, false, true])
+      pure (r₂.headD false)) h2m).isOraclePPT
+
+/-- Non-vacuity witness for `isPPT_pianoPrivacyDistinguisher`,
+`computableInPolyTime_pianoCoordPoints`, and `pianoPRF_adaptivePrivate_canonical` instantiated on
+the adaptive `twoQueryPianoServer`. -/
+example (family : List Bool → List Bool → List Bool)
+    (hfamily : PseudorandomFunctionOver (fun n => n + 4) (fun _ => 2) family)
+    (db : ℕ → Fin 2 × BitString 2 → Bool) :
+    IsPPT encBool (pianoPrivacyDistinguisher (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun _ => 2)
+      twoQueryPianoServer) ∧
+      Negligible fun n =>
+        Game.advantage
+          (pianoPRFAdaptiveGame family (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun _ => 2)
+            (fun n => n + 4)
+            (pianoCoordPoints (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun n => n + 4)
+              pianoTableBlocks_222_le)
+            db twoQueryPianoServer n)
+          (pianoSimAdaptiveGame (fun _ => 2) (fun _ => 2) twoQueryPianoServer n) := by
+  have hc : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by realize_ppt
+  have hin : ComputableInPolyTime (fun n : ℕ => n + 4) encUnary encUnary := by realize_ppt
+  refine ⟨isPPT_pianoPrivacyDistinguisher hc hc hc hc isOraclePPT_twoQueryPianoServer, ?_⟩
+  exact pianoPRF_adaptivePrivate_canonical hfamily hc hc hc hin pianoTableBlocks_222_le db
+    twoQueryPianoServer isOraclePPT_twoQueryPianoServer
+
+end PianoPRF
 
 /-! ### 2. Invertible PRF negative boundary and Plinko `c = 4, w = 2` execution -/
 

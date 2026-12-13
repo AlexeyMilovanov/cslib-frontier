@@ -72,8 +72,9 @@ In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
   random-permutation hybrid (Theorem C.3) are proved in
   `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability`.
 * PRF/PRP-instantiated Theorem 3.3, the computational PRF privacy reduction of Theorems 3.2 and
-  C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds
-  remain open (#6041).
+  C.1 (an honest-answer word-channel step toward it is proved in
+  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`), pipelining, the Appendix A server
+  algorithm, and Theorem 3.4 storage and runtime bounds remain open (#6041).
 
 ## References
 

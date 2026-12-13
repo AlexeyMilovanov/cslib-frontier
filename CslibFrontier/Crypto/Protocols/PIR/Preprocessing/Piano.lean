@@ -23,8 +23,10 @@ availability-conditioned correctness, and ideal-random-set `Preprocessing.Scheme
 Appendix C). The ideal-random-set probabilistic failure-rate bounds are formalized in
 `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure` (with-replacement) and
 `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability` (adaptive miss probability and
-without-replacement random-permutation hybrid); the computational PRF privacy reduction of Theorems
-3.2 and C.1 and PRF-instantiated Theorem 3.3 remain open (#6041).
+without-replacement random-permutation hybrid), and the uniform computational PRF instantiation and
+an honest-answer word-channel computational privacy step toward Theorems 3.2 and C.1 are formalized
+in `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`; Theorems 3.2 and C.1 themselves,
+PRF-instantiated Theorem 3.3, the Appendix A server algorithm, and Theorem 3.4 remain open (#6041).
 
 A database `db : Chunk × Offset → Bool` of size `n` is partitioned into `|Chunk| = √n` chunks of
 `|Offset| = √n` elements each. A *chunked set* `S : Chunk → Offset` selects one offset in each
@@ -138,9 +140,10 @@ chunk.
 
 ## What is not proved
 
-* Pseudorandom sets and the computational PRF reduction of Theorems 3.2 and C.1 are open (#6041):
-  privacy here is exact information-theoretic privacy for `pianoIdealScheme` in the ideal-random-set
-  model.
+* Computational privacy of the PRF-instantiated scheme (Theorems 3.2 and C.1) is open (#6041); an
+  honest-answer word-channel step toward it is formalized in
+  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`. Privacy in this module is exact
+  information-theoretic privacy for `pianoIdealScheme` in the ideal-random-set model.
 * The ideal-random-set failure-rate bounds over `M₁` and `M₂` are proved in
   `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure` (with-replacement) and
   `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability` (without-replacement distinct
@@ -749,8 +752,10 @@ exhausted). Both availability-conditioned multi-query correctness
 (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`) and adaptive multi-query perfect
 privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) are proved for this same `Scheme`, and its
 ideal-random-set failure-probability bound over `M₁` and `M₂` is proved in
-`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`; PRF-instantiated Theorem 3.3 and
-the computational PRF privacy reduction of Theorems 3.2 and C.1 remain open (#6041). -/
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`; the computational PRF
+instantiation and an honest-answer word-channel privacy step toward Theorems 3.2 and C.1 are proved
+in `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`, while Theorems 3.2 and C.1 and
+PRF-instantiated Theorem 3.3 remain open (#6041). -/
 
 /-- Retained per-query client state for `pianoIdealScheme` between `query`, `reconstruct`, and
 `refresh`. -/
@@ -790,8 +795,10 @@ Both availability-conditioned multi-query correctness
 (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`) and adaptive multi-query perfect
 privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) hold for this single scheme, and its
 ideal-random-set failure-probability bound over `M₁` and `M₂` is proved in
-`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`. PRF-instantiated Theorem 3.3 and
-the PRF privacy reduction of Theorems 3.2 and C.1 remain open (#6041). -/
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`. The computational PRF instantiation
+and an honest-answer word-channel privacy step toward Theorems 3.2 and C.1 are proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`, while Theorems 3.2 and C.1 and
+PRF-instantiated Theorem 3.3 remain open (#6041). -/
 @[expose] noncomputable def pianoIdealScheme (M₁ M₂ : ℕ) (Chunk Offset : Type) [Fintype Chunk]
     [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset] :
     Scheme (Chunk × Offset) (HintTable M₁ M₂ Chunk Offset)
@@ -1054,7 +1061,7 @@ private theorem runProjectedAdaptive_congr {St : Type}
 /-- Peeling unused replacement and backup entries `(x.1, idx)` from uniform tables, combining them
 with `replaceInChunk`, and applying `pianoStepSets x` produces an independent uniform server query
 `q` and refreshed primary table `T'`. -/
-private theorem uniform_bind_pianoStepSets_entry {ε : Type*}
+theorem uniform_bind_pianoStepSets_entry {ε : Type*}
     (x : Chunk × Offset) (idx : Fin M₂)
     (K : (Fin M₁ → Chunk → Offset) × (Chunk → Offset) →
       (Chunk → Fin M₂ → Offset) → (Chunk → Fin M₂ → Chunk → Offset) → PMF ε)
@@ -1152,10 +1159,11 @@ theorem eval_realAdaptiveWithPrimarySets_pianoIdealScheme {St : Type}
 /-- Ideal-random-set multi-query adaptive perfect privacy step for `pianoIdealScheme` (after
 [Zhou, Park, Zheng and Shi, Definition 3.1 & Theorem C.1 `Real*`][ZhouParkZhengShi2024]); this is
 **not** computational privacy of the PRF-instantiated scheme (Theorems 3.2 and C.1 remain open,
-#6041). Because `pianoIdealScheme` uses truly random primary, replacement, and backup sets and
-falls back to a fresh uniform dummy query once `used x.1 ≥ M₂`, it is perfectly private with
-simulator `ProbComp.uniform (Chunk → Offset)` against every adaptive malicious server `adv` over
-any number of queries `k`. -/
+#6041; `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF` proves an honest-answer
+word-channel step). Because `pianoIdealScheme` uses truly random primary, replacement, and
+backup sets and falls back to a fresh uniform dummy query once `used x.1 ≥ M₂`, it is perfectly
+private with simulator `ProbComp.uniform (Chunk → Offset)` against every adaptive malicious server
+`adv` over any number of queries `k`. -/
 theorem isPerfectlyPrivateWith_pianoIdealScheme :
     (pianoIdealScheme M₁ M₂ Chunk Offset).IsPerfectlyPrivateWith
       (ProbComp.uniform (Chunk → Offset)) := by
