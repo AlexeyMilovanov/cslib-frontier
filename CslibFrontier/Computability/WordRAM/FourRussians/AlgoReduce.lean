@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -36,7 +37,8 @@ build instructions (constants depending on the family and `ε`).
   `Cslib.WordRAM.FourRussians.elimMixed_execCodeDist_of_lowering`,
   `Cslib.WordRAM.FourRussians.elimMixed_execCodeDist`: `n`-free deterministic, randomized, and
   distributional Layout-B reductions over `MixedOpFamily`.
-* `Cslib.WordRAM.FourRussians.paramsPrefix_init_execWithin`,
+* `Cslib.WordRAM.FourRussians.liftParamsReg_width_post`,
+  `Cslib.WordRAM.FourRussians.paramsPrefix_init_execWithin`,
   `Cslib.WordRAM.FourRussians.elimMixed_computesInTime`,
   `Cslib.WordRAM.FourRussians.elimMixed_uniformComputableInTime`,
   `Cslib.WordRAM.FourRussians.elimMixed_uniformDecidableInTime`,
@@ -975,6 +977,45 @@ private theorem liftParamsReg_inj (r rAux : ℕ) :
     Function.Injective (liftParamsReg r rAux) :=
   Fin.castLE_injective (by omega)
 
+/-- Post-state invariants after lifting `y0 : Data (r + 4)` along `liftParamsReg r rAux` over
+`.init input` and writing the machine word width `w` into register `r + 3`. -/
+theorem liftParamsReg_width_post {r rAux w Lc Lf M : ℕ} {input : List ℕ}
+    {y0 : Data (r + 4)}
+    (hbd1 : (y0.extend (liftParamsReg r rAux) (.init input)).Bounded w)
+    (hp_mem : y0.mem = (Data.init input : Data (r + 4)).mem)
+    (hp_regs : ∀ i : Fin r, y0.regs (Fin.castAdd 4 i) = 0)
+    (hp_lc : y0.regs ⟨r, by omega⟩ = Lc) (hp_lf : y0.regs ⟨r + 1, by omega⟩ = Lf)
+    (hp_m : y0.regs ⟨r + 2, by omega⟩ = M) :
+    let d := (y0.extend (liftParamsReg r rAux) (.init input)).set ⟨r + 3, by omega⟩ w
+    d.Bounded w ∧
+    (∀ i : Fin r, d.regs (Fin.castAdd (4 + rAux) i) = 0) ∧
+    d.regs ⟨r, by omega⟩ = Lc ∧ d.regs ⟨r + 1, by omega⟩ = Lf ∧
+    d.regs ⟨r + 2, by omega⟩ = M ∧ d.regs ⟨r + 3, by omega⟩ = w ∧
+    d.mem = (Data.init input : Data r).mem := by
+  let d1 := y0.extend (liftParamsReg r rAux) (.init input)
+  let d := d1.set ⟨r + 3, by omega⟩ w
+  have hinj := liftParamsReg_inj r rAux
+  have hex_lt : ∀ i : Fin (r + 4), i.val ≠ r + 3 →
+      d.regs (liftParamsReg r rAux i) = y0.regs i := fun i hne => by
+    have hne' : liftParamsReg r rAux i ≠ ⟨r + 3, by omega⟩ :=
+      ne_of_apply_ne Fin.val (by
+        simp only [liftParamsReg, Fin.val_castLE]
+        omega)
+    rw [Data.set_regs, Function.update_of_ne hne']
+    exact hinj.extend_apply y0.regs (Data.init input : Data (r + (4 + rAux))).regs i
+  refine ⟨⟨fun reg => by
+      by_cases hr : reg = ⟨r + 3, by omega⟩
+      · subst hr
+        simp only [Data.set_regs, Function.update_self, fits_iff, Nat.lt_two_pow_self]
+      · simp only [Data.set_regs, Function.update_of_ne hr, hbd1.1 reg], hbd1.2⟩,
+    fun i => (hex_lt (Fin.castAdd 4 i) (by
+      dsimp only [Fin.val_castAdd]
+      omega)).trans (hp_regs i),
+    (hex_lt ⟨r, by omega⟩ (show r ≠ r + 3 by omega)).trans hp_lc,
+    (hex_lt ⟨r + 1, by omega⟩ (show r + 1 ≠ r + 3 by omega)).trans hp_lf,
+    (hex_lt ⟨r + 2, by omega⟩ (show r + 2 ≠ r + 3 by omega)).trans hp_m,
+    by simp only [Data.set_regs, Function.update_self], hp_mem⟩
+
 private theorem paramsPrefix_execWithin {r rAux : ℕ}
     (paramsCode : Code .standard (r + 4)) {w : ℕ} {input : List ℕ}
     {y0 : Data (r + 4)} {Tp Lc Lf M : ℕ}
@@ -993,42 +1034,21 @@ private theorem paramsPrefix_execWithin {r rAux : ℕ}
       d.regs ⟨r, by omega⟩ = Lc ∧ d.regs ⟨r + 1, by omega⟩ = Lf ∧
       d.regs ⟨r + 2, by omega⟩ = M ∧ d.regs ⟨r + 3, by omega⟩ = w ∧
       d.mem = (Data.init input : Data r).mem := by
-  have hinj : Function.Injective (liftParamsReg r rAux) := liftParamsReg_inj r rAux
   have hcom : ((Data.init input : Data (r + (4 + rAux))).comap (liftParamsReg r rAux)) =
       (.init input : Data (r + 4)) := by
     refine Data.ext (funext fun _ => rfl) rfl
   have hp' : ExecWithin w (paramsCode.rename (liftParamsReg r rAux)) (.init input)
       (y0.extend (liftParamsReg r rAux) (.init input)) Tp := by
-    simpa only [hcom] using hp.rename (f := liftParamsReg r rAux) hinj
+    simpa only [hcom] using hp.rename (f := liftParamsReg r rAux) (liftParamsReg_inj r rAux)
   let d1 := y0.extend (liftParamsReg r rAux) (.init input)
-  have hbd0 : (Data.init input : Data (r + (4 + rAux))).Bounded w := Data.Bounded.init hfit
-  have hbd1 : d1.Bounded w := hp'.bounded hbd0
   have hw_step : ExecWithin (B := .standard) w (.op (.alu .width ⟨r + 3, by omega⟩ Fin.elim0))
       d1 (d1.set ⟨r + 3, by omega⟩ w) 1 := by
     refine ⟨1, le_rfl, .op ?_⟩
     simp only [Op.eval, StandardOp.eval, Bind.bind, Option.bind, Data.put, fits_iff,
       Nat.lt_two_pow_self, ↓reduceIte]
-  let d := d1.set ⟨r + 3, by omega⟩ w
-  have hex_lt : ∀ i : Fin (r + 4), i.val ≠ r + 3 →
-      d.regs (liftParamsReg r rAux i) = y0.regs i := fun i hne => by
-    have hne' : liftParamsReg r rAux i ≠ ⟨r + 3, by omega⟩ :=
-      ne_of_apply_ne Fin.val (by
-        simp only [liftParamsReg, Fin.val_castLE]
-        omega)
-    rw [Data.set_regs, Function.update_of_ne hne']
-    exact hinj.extend_apply y0.regs (Data.init input : Data (r + (4 + rAux))).regs i
-  refine ⟨d, hp'.seq hw_step, ⟨fun reg => by
-      by_cases hr : reg = ⟨r + 3, by omega⟩
-      · subst hr
-        simp only [d, Data.set_regs, Function.update_self, fits_iff, Nat.lt_two_pow_self]
-      · simp only [d, Data.set_regs, Function.update_of_ne hr, hbd1.1 reg], hbd1.2⟩,
-    fun i => (hex_lt (Fin.castAdd 4 i) (by
-      dsimp only [Fin.val_castAdd]
-      omega)).trans (hp_regs i),
-    (hex_lt ⟨r, by omega⟩ (show r ≠ r + 3 by omega)).trans hp_lc,
-    (hex_lt ⟨r + 1, by omega⟩ (show r + 1 ≠ r + 3 by omega)).trans hp_lf,
-    (hex_lt ⟨r + 2, by omega⟩ (show r + 2 ≠ r + 3 by omega)).trans hp_m,
-    by simp only [d, Data.set_regs, Function.update_self], hp_mem⟩
+  exact ⟨_, hp'.seq hw_step,
+    liftParamsReg_width_post (hp'.bounded (Data.Bounded.init hfit)) hp_mem hp_regs hp_lc hp_lf
+      hp_m⟩
 
 /-- Parameter-prefix initialization supplying memory agreement below `M` and zeroing above
 `M` when `input.length + 1 ≤ M`. -/
@@ -1053,11 +1073,8 @@ theorem paramsPrefix_init_execWithin {r rAux : ℕ}
       (∀ addr, M ≤ addr → (Data.init input : Data r).mem addr = 0) := by
   obtain ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, hdmem⟩ :=
     paramsPrefix_execWithin (rAux := rAux) paramsCode hfit hp hp_mem hp_regs hp_lc hp_lf hp_m
-  have hge_init : ∀ addr, M ≤ addr → (Data.init input : Data r).mem addr = 0 := fun addr haddr => by
-    rcases addr with _ | k
-    · omega
-    · have hnone : input[k]? = none := List.getElem?_eq_none (by omega)
-      simp only [Data.init_mem_succ, List.getD_eq_getElem?_getD, hnone, Option.getD_none]
+  have hge_init : ∀ addr, M ≤ addr → (Data.init input : Data r).mem addr = 0 :=
+    fun _ haddr => Data.init_mem_of_length_lt (by omega)
   exact ⟨d, hd, hdbd, hdr, hdlc, hdlf, hdm, hdw, fun addr _ => by rw [hdmem],
     fun addr ha => hdmem ▸ hge_init addr ha, hge_init⟩
 
