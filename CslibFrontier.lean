@@ -10551,6 +10551,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearReduction
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
+public import CslibFrontier.Crypto.Protocols.Spartan.Spark
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Envelope
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Exchange
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.ItemPriceImpossibility
