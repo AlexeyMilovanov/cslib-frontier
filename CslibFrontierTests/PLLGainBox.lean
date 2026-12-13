@@ -7,9 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests: gain bands of the charge-pump PLL over its loop-gain box)
 
--- `CslibFrontierTests.MarginCertificate` has no public section: this reads its open loop `pll`.
-import all CslibFrontierTests.MarginCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.ParamGainCertificate
+public import CslibFrontierTests.MarginCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.ParamGainCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # The PLL's jitter peaking and reference attenuation for every loop gain of the box
@@ -55,8 +54,6 @@ subdivision is needed. Kernel times (`decide +kernel`, one thread, Lean profiler
 `pll_loop_ge_check` 0.20 s; about 1.9 s for the file.
 -/
 
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.PLLGainBox
 
 open Set Complex Polynomial Cslib.LinearAlgebra Cslib.RealRoot
@@ -65,10 +62,10 @@ open CslibFrontierTests.MarginCertificate
 /-! ### The closed loop over the box -/
 
 /-- The numerator `n (s) = g (1 + s T2)` of the open loop `pll`. -/
-def nL : List ℚ := [78125000000000000000000 / 320354503, 15000000000000 / 1421]
+@[expose] public def nL : List ℚ := [78125000000000000000000 / 320354503, 15000000000000 / 1421]
 
 /-- The characteristic polynomial `χ (s) = s³ + s² / T1` of the open loop `pll`. -/
-def χL : List ℚ := [0, 0, 3284375000000 / 19613541, 1]
+@[expose] public def χL : List ℚ := [0, 0, 3284375000000 / 19613541, 1]
 
 /-- The coefficient lists are those that the resolvent of `pll` computes. -/
 theorem pll_coeffs :
@@ -78,7 +75,7 @@ theorem pll_coeffs :
 
 /-- **The jitter transfer of Banerjee's loop at the loop gain `κ K₀`**:
 `H_κ (s) = κ n (s) / (χ (s) + κ n (s))`. -/
-def pllClosed : ParamTF := ⟨[[], nL], [χL, nL]⟩
+@[expose] public def pllClosed : ParamTF := ⟨[[], nL], [χL, nL]⟩
 
 /-- **The open loop at the loop gain `κ K₀`**, `κ L₀ (s) = κ n (s) / χ (s)`. -/
 def pllOpen : ParamTF := ⟨[[], nL], [χL]⟩
@@ -105,7 +102,7 @@ private theorem aeval_χL_ne_zero {ω : ℝ} (hω : ω ≠ 0) :
 
 /-- **`pllClosed` is the closed loop of `pll`**: at every `ω ≠ 0` (where `L₀` has no pole),
 `H_κ (i ω) = κ L₀ (i ω) / (1 + κ L₀ (i ω))`. -/
-theorem pllClosed_eval (κ : ℝ) {ω : ℝ} (hω : ω ≠ 0) :
+public theorem pllClosed_eval (κ : ℝ) {ω : ℝ} (hω : ω ≠ 0) :
     pllClosed.eval κ ((ω : ℂ) * I) =
       (κ : ℂ) * pll.toSystem.transferFunction ((ω : ℂ) * I) 0 0 /
         (1 + (κ : ℂ) * pll.toSystem.transferFunction ((ω : ℂ) * I) 0 0) := by

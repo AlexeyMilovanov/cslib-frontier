@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests of the phase-margin checks)
 
-import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # Tests for kernel-checked phase sectors, crossover bands and phase margins
@@ -39,8 +39,6 @@ statements come from the public soundness theorems.
   at `6.5 kHz`. The loop is written by hand from these formulas; reading it from netlist text is
   #9894 milestone 1.
 -/
-
-set_option linter.privateModule false
 
 namespace CslibFrontierTests.MarginCertificate
 
@@ -150,7 +148,7 @@ example : ∃ ω : ℝ, 29 / 10 ≤ ω ∧ ω ≤ 31 / 10 ∧ ‖lead.toSystem.t
 `N = 39200`, `C1 = 0.145 nF`, `C2 = 0.906 nF` and `R2 = 47.776 kΩ`; phase in cycles and time in
 seconds, so `ω` is in rad/s. In controllable canonical form,
 `L₀ (s) = g (1 + s T2) / (s³ + s² / T1)` with `g = KPD KVCO / (N (C1 + C2) T1)`. -/
-def pll : RatLTI 3 1 1 :=
+@[expose] public def pll : RatLTI 3 1 1 :=
   let KPD : ℚ := 1 / 1000
   let KVCO : ℚ := 60000000
   let N : ℚ := 39200
