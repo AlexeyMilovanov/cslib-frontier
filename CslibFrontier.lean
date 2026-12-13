@@ -16751,6 +16751,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.OrDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing
 public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound.HardSchedule
 public import CslibFrontier.Foundations.Data.List.Perm
+public import CslibFrontier.Computability.WordRAM.LayoutExpressionRow
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 public import CslibFrontier.Computability.Communication.DirectProduct.ProtocolBounds
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
