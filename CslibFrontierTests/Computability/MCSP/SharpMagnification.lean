@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkHash
+import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -16,8 +17,7 @@ import Mathlib.Tactic.NormNum
 # Concrete Non-Vacuity Witnesses for CLY22 Sharp Hardness Magnification
 
 Verifies concrete admitted parameter regimes with collision / union-bound error strictly less than
-`1` for the four CLY22 hash and magnification headlines in `HighGirthDetector.lean` and
-`ExpanderWalkHash.lean`:
+`1` for the fixed-length CLY22 steps, including the polylogarithmic-seed threshold:
 
 1. `exists_moderateHashB2` (`HighGirthDetector.lean`) at `n = 210, m = 42, b = 60, d = 10, g = 3,
    r = 10`: output length `m + b = 102 < 210 = n` and collision bound `1 / 201 + exp (-10 / 7) < 1`.
@@ -301,5 +301,47 @@ example (n : ℕ) (hn : n = 2 ^ 4157) (x : BitString n) :
     rw [constTrueCircuit_eval]
     decide]
   exact not_le_of_gt (clyCollisionFactor_lt_one (by rw [hn]))
+
+-- At the lower endpoint the output is shorter and even a union over two collisions
+-- has error below one. This checks the numerical premise, without assuming hardness.
+example (n : ℕ) (hn : n = 2 ^ 32768) :
+    let L := Nat.log 2 n
+    let LL := Nat.log 2 L
+    let ℓ : ℕ := L ^ 2 / (1280 * LL)
+    ℓ = 55924 ∧ ℓ < n ∧ 2 * (5 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
+      ∃ H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
+        ⟨5 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩,
+        @Fintype.card H.seed H.fintype ≤ 2 ^ (4 * L ^ 7) := by
+  intro L LL ℓ
+  have hL : L = 32768 := by
+    unfold L
+    rw [hn, Nat.log_pow (by decide : 1 < 2)]
+  have hLL : LL = 15 := by
+    unfold LL
+    rw [hL]
+    decide
+  have hout : ℓ = 55924 := by
+    unfold ℓ
+    rw [hL, hLL]
+    decide
+  refine ⟨hout, ?_, ?_, (exists_polylogSharpHashB2_logSq (n := n) hL.ge).2⟩
+  · have hpos : n ≠ 0 := by
+      intro hzero
+      unfold L at hL
+      simp [hzero] at hL
+    rw [hout]
+    exact (show 55924 < 2 ^ 16 by decide).trans_le
+      ((Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 16 ≤ L)).trans
+        (Nat.pow_log_le_self _ hpos))
+  · rw [hout, neg_div, Real.exp_neg, ← mul_assoc, ← div_eq_mul_inv,
+      div_lt_one (Real.exp_pos _)]
+    have he : 10 < Real.exp (5 / 2) := by
+      rw [show (5 / 2 : ℝ) = (1 + 1 / 4) + (1 + 1 / 4) by norm_num,
+        Real.exp_add, Real.exp_add]
+      have h : 3.2 < Real.exp 1 * Real.exp (1 / 4) := by
+        nlinarith only [Real.exp_one_gt_d9, Real.add_one_le_exp (1 / 4)]
+      nlinarith only [h]
+    norm_num
+    exact he.trans_le (Real.exp_le_exp.mpr (by norm_num))
 
 end CslibFrontierTests.Computability.MCSP.SharpMagnification

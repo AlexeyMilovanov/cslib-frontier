@@ -31,10 +31,9 @@ open Finset
 
 namespace Finset
 
-open Classical in
 /-- Counting permutations of `Fin n` whose image on a `k`-element subset `S_x` satisfies `P`. -/
 theorem perm_image_card_eq_subset_card_mul {n k : ℕ} (S_x : Finset (Fin n)) (hSx : S_x.card = k)
-    (P : Finset (Fin n) → Prop) :
+    (P : Finset (Fin n) → Prop) [DecidablePred P] :
     (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n))).card =
       (Finset.univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U).card *
         (k.factorial * (n - k).factorial) := by

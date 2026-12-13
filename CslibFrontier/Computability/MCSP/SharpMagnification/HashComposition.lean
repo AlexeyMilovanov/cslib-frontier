@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.MCSP.SharpMagnification
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
 
 /-!
 # Linear Multi-Parity `B₂` Synthesis and Hash Composition (CLY22)
@@ -271,6 +270,20 @@ def AlmostUniversalHashB2.comp {n m₁ m₂ s₁ s₂ : ℕ} {ε₁ ε₂ : ℝ�
       Nat.cast_pos.mpr Fintype.card_pos
     rw [div_le_iff₀ hcard, Fintype.card_prod]
     cast_linarith [comp_collision_card_le H₁ H₂ hxy]
+
+/-- The seed type of a weakened family has the same cardinality as the original. -/
+theorem AlmostUniversalHashB2.card_seed_weaken {n m size₁ size₂ : ℕ} {ε₁ ε₂ : ℝ≥0}
+    (H : AlmostUniversalHashB2 n m size₁ ε₁) (hsize : size₁ ≤ size₂) (hε : ε₁ ≤ ε₂) :
+    Fintype.card (H.weaken hsize hε).seed = Fintype.card H.seed := by
+  unfold AlmostUniversalHashB2.weaken
+  rfl
+
+/-- The seed cardinality of a composition is the product of the seed cardinalities. -/
+theorem AlmostUniversalHashB2.card_seed_comp {n m₁ m₂ s₁ s₂ : ℕ} {ε₁ ε₂ : ℝ≥0}
+    (H₂ : AlmostUniversalHashB2 m₁ m₂ s₂ ε₂) (H₁ : AlmostUniversalHashB2 n m₁ s₁ ε₁) :
+    Fintype.card (H₂.comp H₁).seed = Fintype.card H₁.seed * Fintype.card H₂.seed := by
+  unfold AlmostUniversalHashB2.comp
+  exact Fintype.card_prod _ _
 
 end HashComposition
 

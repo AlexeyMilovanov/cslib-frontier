@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Logic.Embedding.Basic
 import Mathlib.Tactic.FieldSimp
@@ -55,6 +56,8 @@ functions, and coordinatewise random-permutation Markov kernels:
 
 ## Main results
 
+* `Cslib.Probability.uniformPerm_map_embedding_eq_uniform`: a uniform permutation sends a
+  fixed injection to a uniform injection.
 * `Cslib.Probability.isStationary_permTupleKernel`,
   `Cslib.Probability.dist_permTupleKernel_composePermDist_le`: stationarity of uniform embeddings
   and `(1 / 2) * (2 * δ) ^ t` contraction.
@@ -108,6 +111,27 @@ theorem isStationary_permTupleKernel {T α : Type*} [Fintype T] [Fintype α]
   refine (congrArg ρ.bind (funext fun π => ?_)).trans (PMF.bind_const ρ _)
   exact (PMF.bind_pure_comp (⇑((Equiv.refl T).embeddingCongr π)) _).trans
     (PMF.uniformOfFintype_map_equiv _)
+
+/-- Applying a uniform permutation to a fixed injection gives a uniform injection.
+All rows of this kernel coincide by transitivity, so stationarity identifies their law. -/
+theorem uniformPerm_map_embedding_eq_uniform {T α : Type*} [Fintype T] [Fintype α]
+    [DecidableEq α] (x : T ↪ α) :
+    let _ : Nonempty (T ↪ α) := ⟨x⟩
+    (PMF.uniformOfFintype (Equiv.Perm α)).map (fun π => x.trans π.toEmbedding) =
+      PMF.uniformOfFintype (T ↪ α) := by
+  intro inst
+  let ρ := PMF.uniformOfFintype (Equiv.Perm α)
+  have heq (y : T ↪ α) : permTupleKernel ρ y = permTupleKernel ρ x := by
+    obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair x y x.injective y.injective
+    simp only [permTupleKernel_eq, ρ]
+    relabel_uniform (Equiv.mulRight σ) with π
+    ext i
+    simp [hσ]
+  have hs := isStationary_permTupleKernel (T := T) ρ
+  change (PMF.uniformOfFintype (T ↪ α)).bind (permTupleKernel ρ) = _ at hs
+  rw [show permTupleKernel (T := T) ρ = fun _ => permTupleKernel ρ x from funext heq,
+    PMF.bind_const] at hs
+  exact hs
 
 /-- Left-to-right composition `π₀.trans (π₁.trans ⋯)` of `t` independent random permutations. -/
 noncomputable def composePermDist {α : Type*} :

@@ -13,9 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Girth
 import CslibFrontier.Foundations.Combinatorics.Subsets.PermImageCount
-import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.Finset.Prod
+import CslibFrontier.Foundations.Probability.ProductDensity
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -321,6 +319,10 @@ section EulerianDoubleCounting
 vertex touches an even number of edges in `T`. -/
 def IsEulerianEdgeSet {m n : ℕ} (edges : Fin n → Sym2 (Fin m)) (T : Finset (Fin n)) : Prop :=
   ∀ v : Fin m, Even (T.filter fun e => v ∈ edges e).card
+
+instance {m n : ℕ} (edges : Fin n → Sym2 (Fin m)) (T : Finset (Fin n)) :
+    Decidable (IsEulerianEdgeSet edges T) :=
+  inferInstanceAs (Decidable (∀ v : Fin m, Even (T.filter fun e => v ∈ edges e).card))
 
 open Classical in
 theorem isEulerian_symmDiff {m n : ℕ} {edges : Fin n → Sym2 (Fin m)} {A B : Finset (Fin n)}
@@ -766,6 +768,7 @@ end ModuloGroupSampling
 
 section ModerateHash
 
+/-- Equality of parity outputs and sampled coordinates tests the XOR difference. -/
 private theorem append_parity_coord_eq_iff {n m b : ℕ} (rows : Fin m → Finset (Fin n))
     (w : Fin b → Fin n) (x y : BitString n) :
     (Fin.append (fun v => parityOn (rows v) x) (fun j => x (w j)) =
@@ -795,51 +798,32 @@ private theorem append_parity_coord_eq_iff {n m b : ℕ} (rows : Fin m → Finse
       have hj : x (w j) + y (w j) = false := h2 j
       cases hxj : x (w j) <;> cases hyj : y (w j) <;> simp_all
 
-open Classical in
-private theorem moderateHash_coll_iff {n m b : ℕ}
-    (edgeMap : Fin n → Sym2 (Fin m))
-    (detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n))
-    (detCircuit : Equiv.Perm (Fin n) → Circuit (fullSignature 2 Bool) n m)
-    (hdet : ∀ σ, (detCircuit σ).Computes fullInterpretation
-      (fun x v => parityOn (detRows σ v) x))
-    (hrows_iff : ∀ σ v i, i ∈ detRows σ v ↔ v ∈ edgeMap (σ i))
-    (x y : BitString n) (σ : Equiv.Perm (Fin n)) (w : GroupSampleSeed n b) :
-    ((b2CircuitAppendCoords (detCircuit σ) (fun j => (w j).val)).eval fullInterpretation x =
-      (b2CircuitAppendCoords (detCircuit σ) (fun j => (w j).val)).eval fullInterpretation y) ↔
-    (IsEulerianEdgeSet edgeMap ((Finset.univ.filter fun i => (x + y) i = true).image
-        (σ : Fin n → Fin n)) ∧
-      ∀ j : Fin b, (x + y) (w j).val = false) := by
-  let z := x + y
-  let S_x : Finset (Fin n) := Finset.univ.filter fun i => z i = true
-  rw [eval_b2CircuitAppendCoords, eval_b2CircuitAppendCoords, hdet σ x, hdet σ y,
+/-- For any injective input labelling, a collision of the incidence detector with
+appended coordinates means the labelled difference is Eulerian and misses the samples. -/
+private theorem incidence_coll_iff {n m b k : ℕ} (edgeMap : Fin k → Sym2 (Fin m))
+    {label : Fin n → Fin k} (hinj : Function.Injective label)
+    {rows : Fin m → Finset (Fin n)} {C : Circuit (fullSignature 2 Bool) n m}
+    (hdet : C.Computes fullInterpretation (fun x v => parityOn (rows v) x))
+    (hrows : ∀ v i, i ∈ rows v ↔ v ∈ edgeMap (label i))
+    (x y : BitString n) (w : Fin b → Fin n) :
+    (b2CircuitAppendCoords C w).eval fullInterpretation x =
+        (b2CircuitAppendCoords C w).eval fullInterpretation y ↔
+      IsEulerianEdgeSet edgeMap ((univ.filter fun i => (x + y) i = true).image label) ∧
+        ∀ j, (x + y) (w j) = false := by
+  rw [eval_b2CircuitAppendCoords, eval_b2CircuitAppendCoords, hdet x, hdet y,
     append_parity_coord_eq_iff]
-  refine and_congr ?_ Iff.rfl
-  refine forall_congr' fun v => ?_
-  have hbij : ((S_x.image (σ : Fin n → Fin n)).filter fun e => v ∈ edgeMap e).card =
-      #{i ∈ detRows σ v | z i = true} := by
-    refine Finset.card_bij (fun e _ => σ.symm e) ?_ ?_ ?_
-    · intro e he
-      rcases mem_filter.mp he with ⟨he_img, hv_mem⟩
-      rcases mem_image.mp he_img with ⟨i, hi_Sx, rfl⟩
-      simp only [Equiv.symm_apply_apply]
-      exact mem_filter.mpr ⟨(hrows_iff σ v i).mpr hv_mem, (mem_filter.mp hi_Sx).2⟩
-    · intro e₁ _ e₂ _ h
-      exact σ.symm.injective h
-    · intro i hi
-      rcases mem_filter.mp hi with ⟨hi_det, hi_z⟩
-      refine ⟨σ i, mem_filter.mpr ⟨mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ _, hi_z⟩),
-        (hrows_iff σ v i).mp hi_det⟩, Equiv.symm_apply_apply σ i⟩
-  have hpar_iff : parityOn (detRows σ v) z = false ↔ Even #{i ∈ detRows σ v | z i = true} := by
-    simp only [parityOn, decide_eq_false_iff_not, Nat.even_iff]
-    have hlt := Nat.mod_lt #{i ∈ detRows σ v | z i = true} (by decide : 0 < 2)
-    constructor <;> intro <;> omega
-  rw [hpar_iff, ← hbij]
+  refine and_congr (forall_congr' fun v => ?_) Iff.rfl
+  rw [filter_image, card_image_of_injective _ hinj, parityOn, decide_eq_false_iff_not,
+    ← Nat.odd_iff, Nat.not_odd_iff_even]
+  refine iff_of_eq (congrArg Even (congrArg Finset.card ?_))
+  ext i
+  simp [hrows, and_comm]
 
-open Classical in
-private theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
+/-- Probability that a uniform permutation sends a nonempty support to an Eulerian set. -/
+theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     (hcyc : (g : ℕ∞) ≤ G.egirth) {edgeMap : Fin n → Sym2 (Fin m)}
     (hinj : Function.Injective edgeMap)
-    (hmem : ∀ e, edgeMap e ∈ G.edgeSet) (hg : 3 ≤ g) {S_x : Finset (Fin n)}
+    (hmem : ∀ e, edgeMap e ∈ G.edgeSet) {S_x : Finset (Fin n)}
     (hSx_ne : S_x.Nonempty) (hkr : S_x.card ≤ r) :
     ((Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
         IsEulerianEdgeSet edgeMap (S_x.image (σ : Fin n → Fin n))).card : ℝ) /
@@ -849,6 +833,11 @@ private theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     IsEulerianEdgeSet edgeMap (S_x.image (σ : Fin n → Fin n))
   let k := S_x.card
   have hS_pos : (0 : ℝ) < Fintype.card (Equiv.Perm (Fin n)) := Nat.cast_pos.mpr Fintype.card_pos
+  by_cases hg : 3 ≤ g
+  case neg =>
+    rw [show (g - 1) / 2 = 0 by omega, Nat.choose_zero_right, Nat.cast_one, div_one,
+      div_le_iff₀ hS_pos, one_mul]
+    exact_mod_cast D_set.card_le_univ
   by_cases hkg : k < g
   · have hD_empty : D_set = ∅ := by
       rw [eq_empty_iff_forall_notMem]
@@ -890,118 +879,93 @@ private theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     rw [div_le_div_iff₀ hS_pos (by exact_mod_cast hchoose_r_pos), one_mul]
     exact_mod_cast hnat
 
-open Classical in
-private theorem exists_highGirth_detCircuit {n m : ℕ} (hn : 1 ≤ n) {G : SimpleGraph (Fin m)}
-    (hcard : G.edgeFinset.card = n) :
-    ∃ (edgeMap : Fin n → Sym2 (Fin m)) (detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n))
-      (detCircuit : Equiv.Perm (Fin n) → Circuit (fullSignature 2 Bool) n m),
+/-- The incidence parity detector costs at most two gates per input, also when a
+seed labels the inputs by a subset of the graph edges. -/
+private theorem exists_incidence_detCircuit {n m k : ℕ} {ι : Type}
+    (hn : 1 ≤ n) {G : SimpleGraph (Fin m)}
+    [DecidableRel G.Adj] (hcard : G.edgeFinset.card = k) (label : ι → Fin n → Fin k) :
+    ∃ (edgeMap : Fin k → Sym2 (Fin m)) (detRows : ι → Fin m → Finset (Fin n))
+      (detCircuit : ι → Circuit (fullSignature 2 Bool) n m),
       Function.Injective edgeMap ∧ (∀ e, edgeMap e ∈ G.edgeSet) ∧
-      (∀ σ v i, i ∈ detRows σ v ↔ v ∈ edgeMap (σ i)) ∧
+      (∀ σ v i, i ∈ detRows σ v ↔ v ∈ edgeMap (label σ i)) ∧
       (∀ σ, (detCircuit σ).Computes fullInterpretation (fun x v => parityOn (detRows σ v) x) ∧
         (detCircuit σ).size ≤ 2 * n) := by
-  let edgeEquiv : Fin n ≃ G.edgeFinset :=
-    Fintype.equivOfCardEq (by rw [Fintype.card_fin, Fintype.card_coe]; exact hcard.symm)
-  let edgeMap : Fin n → Sym2 (Fin m) := fun e => (edgeEquiv e).val
+  classical
+  let edgeEquiv : Fin k ≃ G.edgeFinset :=
+    Fintype.equivOfCardEq (by
+      rw [Fintype.card_fin, Fintype.card_coe]
+      exact hcard.symm)
+  let edgeMap : Fin k → Sym2 (Fin m) := fun e => (edgeEquiv e).val
   have hinj : Function.Injective edgeMap := fun e₁ e₂ h => edgeEquiv.injective (Subtype.ext h)
   have hmem : ∀ e, edgeMap e ∈ G.edgeSet := fun e =>
     SimpleGraph.mem_edgeFinset.mp (edgeEquiv e).prop
-  let detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n) := fun σ v =>
-    Finset.univ.filter fun i => v ∈ edgeMap (σ i)
-  have hrow_sum : ∀ σ : Equiv.Perm (Fin n), ∑ v : Fin m, (detRows σ v).card = 2 * n := by
+  let detRows : ι → Fin m → Finset (Fin n) := fun σ v =>
+    Finset.univ.filter fun i => v ∈ edgeMap (label σ i)
+  have hrow_sum : ∀ σ : ι, ∑ v : Fin m, (detRows σ v).card = 2 * n := by
     intro σ
     simp only [detRows, Finset.card_filter]
     rw [Finset.sum_comm]
-    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (σ i) then 1 else 0) = 2 := by
+    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (label σ i) then 1 else 0) = 2 := by
       intro i
       rw [← Finset.card_filter]
-      have hGe := hmem (σ i)
-      rcases heq : edgeMap (σ i) with ⟨a, b⟩
+      have hGe := hmem (label σ i)
+      rcases heq : edgeMap (label σ i) with ⟨a, b⟩
       rw [heq] at hGe
       have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
-        ext v; simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
+        ext v
+        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
       rw [hpair, card_pair (G.ne_of_adj hGe)]
     simp [hpt, Nat.mul_comm]
-  have hrow_ne : ∀ σ : Equiv.Perm (Fin n), ∃ v : Fin m, (detRows σ v).Nonempty := by
+  have hrow_ne : ∀ σ : ι, ∃ v : Fin m, (detRows σ v).Nonempty := by
     intro σ
     let i₀ : Fin n := ⟨0, hn⟩
-    rcases heq : edgeMap (σ i₀) with ⟨a, b⟩
-    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by rw [heq]; exact Sym2.mem_mk_left _ _⟩⟩
-  have detExists : ∀ σ : Equiv.Perm (Fin n),
+    rcases heq : edgeMap (label σ i₀) with ⟨a, b⟩
+    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
+  have detExists : ∀ σ : ι,
       ∃ c : Circuit (fullSignature 2 Bool) n m,
         c.Computes fullInterpretation (fun x v => parityOn (detRows σ v) x) ∧ c.size ≤ 2 * n :=
     fun σ => exists_b2Circuit_multiParity_le_of_sum_le (detRows σ) (hrow_ne σ) (hrow_sum σ).le
   refine ⟨edgeMap, detRows, fun σ => Classical.choose (detExists σ), hinj, hmem,
     fun σ v i => by simp [detRows], fun σ => Classical.choose_spec (detExists σ)⟩
 
-private theorem card_div_prod_le_of_mul {A B : Type*} [Fintype A] [Fintype B]
-    [Nonempty A] [Nonempty B] (s : Finset (A × B)) (n : ℕ) (h : s.card ≤ n * Fintype.card B) :
-    (s.card : ℝ) / (Fintype.card (A × B) : ℝ) ≤ (n : ℝ) / (Fintype.card A : ℝ) := by
-  have hA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
-  have hB : (0 : ℝ) < Fintype.card B := Nat.cast_pos.mpr Fintype.card_pos
-  rw [Fintype.card_prod]
-  push_cast
-  rw [div_le_div_iff₀ (mul_pos hA hB) hA]
-  cast_nlinarith [h]
-
-private theorem card_div_prod_le_of_mul_left {A B : Type*} [Fintype A] [Fintype B]
-    [Nonempty A] [Nonempty B] (s : Finset (A × B)) (n : ℕ) (h : s.card ≤ Fintype.card A * n) :
-    (s.card : ℝ) / (Fintype.card (A × B) : ℝ) ≤ (n : ℝ) / (Fintype.card B : ℝ) := by
-  have hA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
-  have hB : (0 : ℝ) < Fintype.card B := Nat.cast_pos.mpr Fintype.card_pos
-  rw [Fintype.card_prod]
-  push_cast
-  rw [div_le_div_iff₀ (mul_pos hA hB) hB]
-  cast_nlinarith [h]
-
-open Classical in
-private theorem moderateHash_coll_div_le {n m b g r : ℕ} (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
-    (hg : 3 ≤ g) {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
-    (edgeMap : Fin n → Sym2 (Fin m)) (hinj : Function.Injective edgeMap)
-    (hmem : ∀ e, edgeMap e ∈ G.edgeSet)
-    (detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n))
-    (detCircuit : Equiv.Perm (Fin n) → Circuit (fullSignature 2 Bool) n m)
-    (hdet : ∀ σ, (detCircuit σ).Computes fullInterpretation (fun x v => parityOn (detRows σ v) x))
-    (hrows : ∀ σ v i, i ∈ detRows σ v ↔ v ∈ edgeMap (σ i))
-    {x y : BitString n} (hxy : x ≠ y) :
-    haveI : ∀ j : Fin b, Nonempty {i : Fin n // i ∈ modGroup n b j} := fun j =>
-      let ⟨v, hv⟩ := modGroup_nonempty hbn j; ⟨⟨v, hv⟩⟩
-    ((Finset.univ.filter fun s : Equiv.Perm (Fin n) × GroupSampleSeed n b =>
-        (b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)).eval fullInterpretation x =
-          (b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)).eval
-            fullInterpretation y).card : ℝ) /
-        (Fintype.card (Equiv.Perm (Fin n) × GroupSampleSeed n b) : ℝ) ≤
-      1 / (((n - r + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) +
-        Real.exp (-(b * r : ℝ) / (2 * n)) := by
-  have _inst : ∀ j : Fin b, Nonempty {i : Fin n // i ∈ modGroup n b j} := fun j =>
-    let ⟨v, hv⟩ := modGroup_nonempty hbn j; ⟨⟨v, hv⟩⟩
-  let z : BitString n := x + y
-  let S_x : Finset (Fin n) := Finset.univ.filter fun i => z i = true
-  let collSet := Finset.univ.filter fun s : Equiv.Perm (Fin n) × GroupSampleSeed n b =>
-    (b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)).eval fullInterpretation x =
-      (b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)).eval fullInterpretation y
-  change (collSet.card : ℝ) / _ ≤ _
-  by_cases hkr : S_x.card ≤ r
-  · let D_set := Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-      IsEulerianEdgeSet edgeMap (S_x.image (σ : Fin n → Fin n))
-    have hcard_le : collSet.card ≤ D_set.card * Fintype.card (GroupSampleSeed n b) := by
-      have hsub : collSet ⊆ D_set ×ˢ (Finset.univ : Finset (GroupSampleSeed n b)) := fun s hs =>
-        mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ _,
-          ((moderateHash_coll_iff edgeMap detRows detCircuit hdet hrows x y s.1 s.2).mp
-            (mem_filter.mp hs).2).1⟩, mem_univ _⟩
-      simpa only [card_product, card_univ] using card_le_card hsub
-    exact (card_div_prod_le_of_mul collSet D_set.card hcard_le).trans
-      ((perm_eulerian_prob_le hcyc hinj hmem hg (xorSupport_nonempty hxy) hkr).trans
-        (le_add_of_nonneg_right (Real.exp_nonneg _)))
-  · let W_set := Finset.univ.filter fun w : GroupSampleSeed n b => ∀ j, z (w j).val = false
-    have hcard_le : collSet.card ≤ Fintype.card (Equiv.Perm (Fin n)) * W_set.card := by
-      have hsub : collSet ⊆ (Finset.univ : Finset (Equiv.Perm (Fin n))) ×ˢ W_set := fun s hs =>
-        mem_product.mpr ⟨mem_univ _, mem_filter.mpr ⟨mem_univ _,
-          ((moderateHash_coll_iff edgeMap detRows detCircuit hdet hrows x y s.1 s.2).mp
-            (mem_filter.mp hs).2).2⟩⟩
-      simpa only [card_product, card_univ] using card_le_card hsub
-    exact (card_div_prod_le_of_mul_left collSet W_set.card hcard_le).trans
-      ((groupSample_miss_prob_le hb hbn hn (le_of_not_ge hkr)).trans
-        (le_add_of_nonneg_left (by positivity)))
+/-- Combine an incidence detector for small supports with independent coordinate
+sampling for large supports. The two seed cardinalities multiply and the same error
+budget suffices for both regimes. -/
+theorem exists_incidenceHashB2 {n k m b r : ℕ} {ι κ : Type}
+    [Fintype ι] [Nonempty ι] [Fintype κ] [Nonempty κ]
+    (hn : 1 ≤ n) {G : SimpleGraph (Fin m)} [DecidableRel G.Adj]
+    (hcard : G.edgeFinset.card = k) (label : ι → Fin n → Fin k)
+    (hinj : ∀ i, Function.Injective (label i)) (sample : κ → Fin b → Fin n) (ε : ℝ≥0)
+    (hsmall : ∀ (edges : Fin k → Sym2 (Fin m)), Function.Injective edges →
+      (∀ e, edges e ∈ G.edgeSet) → ∀ S : Finset (Fin n), S.Nonempty → #S ≤ r →
+        (#{i | IsEulerianEdgeSet edges (S.image (label i))} : ℝ) / Fintype.card ι ≤ ε)
+    (hlarge : ∀ z : BitString n, r < weight z →
+      (#{w | ∀ j, z (sample w j) = false} : ℝ) / Fintype.card κ ≤ ε) :
+    ∃ H : AlmostUniversalHashB2 n (m + b) (2 * n) ε,
+      @Fintype.card H.seed H.fintype = Fintype.card ι * Fintype.card κ := by
+  obtain ⟨edges, rows, C, he, hm, hrows, hC⟩ := exists_incidence_detCircuit hn hcard label
+  refine ⟨{
+    seed := ι × κ
+    circuit := fun s => b2CircuitAppendCoords (C s.1) (sample s.2)
+    size_le := fun s => (size_b2CircuitAppendCoords _ _).symm ▸ (hC s.1).2
+    universal := IsUniversalHash.of_card_div_le fun x y hxy => ?_ }, Fintype.card_prod _ _⟩
+  let S := univ.filter fun i => (x + y) i = true
+  let D := fun i => IsEulerianEdgeSet edges (S.image (label i))
+  let W := fun w => ∀ j, (x + y) (sample w j) = false
+  have heq : (univ.filter fun s : ι × κ =>
+      (b2CircuitAppendCoords (C s.1) (sample s.2)).eval fullInterpretation x =
+        (b2CircuitAppendCoords (C s.1) (sample s.2)).eval fullInterpretation y) =
+      univ.filter fun s : ι × κ => D s.1 ∧ W s.2 := by
+    refine filter_congr fun s _ => ?_
+    exact incidence_coll_iff edges (hinj s.1) (hC s.1).1 (hrows s.1) x y (sample s.2)
+  rw [← nnratCast_dens, heq, dens_filter_fst_and_snd D W]
+  by_cases hr : #S ≤ r
+  · refine (NNRat.cast_le.mpr (mul_le_of_le_one_right (by positivity) dens_le_one)).trans ?_
+    rw [nnratCast_dens]
+    exact hsmall edges he hm S (xorSupport_nonempty hxy) hr
+  · refine (NNRat.cast_le.mpr (mul_le_of_le_one_left (by positivity) dens_le_one)).trans ?_
+    rw [nnratCast_dens]
+    exact hlarge (x + y) (lt_of_not_ge hr)
 
 open Classical in
 /-- CLY22 Theorem 3.4: explicit moderate-shrinkage linear `B₂` almost-universal hash family of
@@ -1017,17 +981,18 @@ theorem exists_moderateHashB2 {n m b d g r : ℕ}
       ⟨1 / (((n - r + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) +
         Real.exp (-(b * r : ℝ) / (2 * n)), by positivity⟩) := by
   obtain ⟨G, hcard, _, hcyc⟩ := exists_highGirth_simpleGraph hg hball hEdm
-  obtain ⟨edgeMap, detRows, detCircuit, hinj, hmem, hrows, hdet_spec⟩ :=
-    exists_highGirth_detCircuit hn hcard
   have _inst : ∀ j : Fin b, Nonempty {i : Fin n // i ∈ modGroup n b j} := fun j =>
-    let ⟨x, hx⟩ := modGroup_nonempty hbn j; ⟨⟨x, hx⟩⟩
-  refine ⟨{
-    seed := Equiv.Perm (Fin n) × GroupSampleSeed n b
-    circuit := fun s => b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)
-    size_le := fun s => (size_b2CircuitAppendCoords _ _).symm ▸ (hdet_spec s.1).2
-    universal := IsUniversalHash.of_card_div_le fun x y hxy =>
-      moderateHash_coll_div_le hn hb hbn hg hcyc edgeMap hinj hmem detRows detCircuit
-        (fun σ => (hdet_spec σ).1) hrows hxy }⟩
+    (modGroup_nonempty hbn j).to_subtype
+  obtain ⟨H, _⟩ := exists_incidenceHashB2 (r := r) hn hcard
+    (fun σ : Equiv.Perm (Fin n) => ⇑σ) (fun σ => σ.injective)
+    (fun (w : GroupSampleSeed n b) j => (w j).val)
+    ⟨1 / (((n - r + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) +
+      Real.exp (-(b * r : ℝ) / (2 * n)), by positivity⟩
+    (fun _ hi he _ hne hr => (perm_eulerian_prob_le hcyc hi he hne hr).trans
+      (le_add_of_nonneg_right (Real.exp_nonneg _)))
+    (fun _ hr => (groupSample_miss_prob_le hb hbn hn hr.le).trans
+      (le_add_of_nonneg_left (by positivity)))
+  exact ⟨H⟩
 
 end ModerateHash
 

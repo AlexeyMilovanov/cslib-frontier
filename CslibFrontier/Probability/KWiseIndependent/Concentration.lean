@@ -65,6 +65,8 @@ the base (`m * (m ^ 2 * max (∑ x ∈ S, v x) 1 / a ^ 2) ^ m`).
   `2 * (3 * m * μ / a ^ 2) ^ m` for `2m`-wise independent `[0, 1]` sums.
 * `Cslib.Probability.dens_abs_sum_sub_expect_le_two_pow`: exponential `2 * (1 / 2) ^ m`
   specialization when `6 * m * μ ≤ a ^ 2` and `a ≤ μ`.
+* `Cslib.Probability.IsKWiseIndependentHash.dens_miss_target_set_le`: an exponential miss bound
+  for sampling a target set with a limited-independence hash family.
 * `Cslib.Probability.dens_abs_sum_restrict_sub_expect_le`: `2m`-th moment tail bound for sums of
   `[0, 1]`-valued functions of pairwise disjoint hash restrictions `(B b).restrict (h θ)` of size
   at most `K` under `(2 * m * K)`-wise independence.
@@ -211,6 +213,36 @@ theorem dens_abs_sum_sub_expect_le_two_pow {ι X Y : Type*} [Fintype ι] [Fintyp
     rw [div_le_iff₀ (pow_pos ha 2)]
     linarith
   exact (dens_abs_sum_sub_expect_le hm hh R g hg hmean hmμ ha).trans (by gcongr)
+
+/-- A `2m`-wise independent hash family misses a target on all points of `R` with
+probability at most `2 / 2^m` when the expected hit count is at least `6m`. -/
+theorem IsKWiseIndependentHash.dens_miss_target_set_le {ι X Y : Type*}
+    [Fintype ι] [Fintype Y] [DecidableEq Y] [Nonempty Y]
+    {m : ℕ} {h : ι → X → Y} (hh : IsKWiseIndependentHash (2 * m) h)
+    (R : Finset X) (T : Finset Y) (hsize : 6 * m * Fintype.card Y ≤ #R * #T) :
+    (dens {i | ∀ x ∈ R, h i x ∉ T} : ℝ) ≤ 2 * ((1 : ℝ) / 2) ^ m := by
+  by_cases hm : 1 ≤ m
+  case neg =>
+    rw [show m = 0 by omega, pow_zero, mul_one]
+    exact le_trans (by exact_mod_cast dens_le_one : _ ≤ (1 : ℝ)) (by norm_num)
+  let g := fun (_ : X) (y : Y) => if y ∈ T then (1 : ℝ) else 0
+  let μ : ℝ := ∑ x ∈ R, 𝔼 y, g x y
+  have hμ : 6 * (m : ℝ) ≤ μ := by
+    simp only [μ, g, Fintype.expect_boole_mem, sum_const, nsmul_eq_mul, nnratCast_dens]
+    rw [mul_div_assoc', le_div_iff₀ (by positivity)]
+    exact_mod_cast hsize
+  have hp : 0 < μ := lt_of_lt_of_le (by positivity) hμ
+  have ht := dens_abs_sum_sub_expect_le_two_pow hm hh R g
+    (fun _ _ y => by
+      unfold g
+      split <;> norm_num)
+    (μ := μ) le_rfl hp le_rfl (by nlinarith)
+  refine le_trans (NNRat.cast_le.mpr (dens_le_dens ?_)) ht
+  intro i hi
+  refine mem_filter.mpr ⟨mem_univ _, ?_⟩
+  have hz : ∑ x ∈ R, g x (h i x) = 0 :=
+    sum_eq_zero fun x hx => ite_eq_right ((mem_filter.mp hi).2 x hx)
+  rw [sum_sub_distrib, hz, zero_sub, abs_neg, abs_of_pos hp]
 
 /-- `2m`-th moment concentration for sums of `[0, 1]`-valued functions of pairwise disjoint hash
 restrictions `(B b).restrict (h θ)` of size `≤ K` under `(2 * m * K)`-wise independence. -/
