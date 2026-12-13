@@ -48,7 +48,7 @@ enc_structure encArgs : Args where
 @[expose] def decision : Option (View k Q b) → Option Bool
   | none => none
   | some v =>
-    if v.1.state.isNone then some (decide (v.1.track = OutputSummary.accept)) else none
+    if v.control.state.isNone then some (decide (v.control.track = OutputSummary.accept)) else none
 
 /-- Classify the stored root using its control header and two output-summary bits only. -/
 @[expose] def classify (k : ℕ) (e : Q ≃ Fin s) (a : Args) : Option Bool :=

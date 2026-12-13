@@ -397,7 +397,7 @@ theorem toView_payload (e : Q ≃ Fin s) (b : ℕ) [NeZero b]
     ext
     simp only [trackOffset, Fin.val_succ, Fin.val_castAdd, Fin.val_natAdd]
     omega
-  apply Prod.ext
+  apply View.ext
   · apply BlockControl.ext
     · change state e (readNat (List.ofFn bits) 1 (s + 1).size) = _
       rw [hstate]

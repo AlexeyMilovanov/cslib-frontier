@@ -96,8 +96,39 @@ noncomputable def controlEquiv : Unit ≃ Fin 1 := Fintype.equivFin Unit
 
 /-- The window contains blanks, written zeros and written ones. -/
 def view : View 1 Unit 2 :=
-  (⟨some (), fun _ => 1, .accept⟩, fun _ port residue =>
-    if port = 0 then none else if residue = 0 then some false else some true)
+  ⟨⟨some (), fun _ => 1, .accept⟩, fun _ port residue =>
+    if port = 0 then none else if residue = 0 then some false else some true⟩
+
+private def unitEquiv : Unit ≃ Fin 1 :=
+  { toFun := fun _ => 0, invFun := fun _ => (),
+    left_inv := fun _ => rfl, right_inv := fun i => (Fin.eq_zero i).symm }
+
+-- Executable round-trip of `View` through `Encoding.encode`/`decode` and `acceptingView`.
+example :
+    (Encoding.decode unitEquiv (Encoding.encode unitEquiv (some view))).map
+      (fun v => (v.control.state, v.control.track)) = some (some (), .accept) ∧
+    (Encoding.decode unitEquiv (Encoding.encode unitEquiv (some view))).map
+      (fun v => ((v.control.offsets none).val, (v.control.offsets (some 0)).val)) =
+      some (1, 1) ∧
+    (Encoding.decode unitEquiv (Encoding.encode unitEquiv (some view))).map
+      (fun v => [v.window 0 0 0, v.window 0 1 0, v.window 0 2 1]) =
+      some [none, some false, some true] := by
+  decide
+
+example :
+    (Encoding.decode (k := 1) (b := 2) unitEquiv
+      (Encoding.encode unitEquiv none)).isNone = true := by
+  decide
+
+example :
+    acceptingView view = false ∧
+      acceptingView
+        { view with control := { view.control with state := (none : Option Unit) } } = true ∧
+      acceptingView
+        { view with
+          control := { view.control with state := (none : Option Unit), track := .other } } =
+        false := by
+  decide
 
 example : Encoding.width 1 1 2 = 21 := by
   rw [Encoding.width_eq]

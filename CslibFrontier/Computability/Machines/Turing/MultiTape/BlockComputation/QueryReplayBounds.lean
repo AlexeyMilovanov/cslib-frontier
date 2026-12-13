@@ -75,14 +75,14 @@ theorem length_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     omega
   have hin : state.inputPos ≤ state.inputLength + 1 := by
     rw [hrep.inputLength, hrep.inputPos]
-    have hp := (M.runFrom (embedCfg (input := w) b J v.1 v.2) u).inputPos.isLt
+    have hp := (M.runFrom (embedCfg (input := w) b J v.control v.window) u).inputPos.isLt
     omega
   have hheads (h : Fin k) : state.heads h ≤ 3 * state.width := by
     have hdist := abs_le.mp
-      (M.workTapePos_runFrom_abs_sub_le (embedCfg (input := w) b J v.1 v.2) u h)
-    rw [hrep.heads h, hstart.heads h] at hdist
-    have hr := ZMod.val_lt (v.1.offsets (some h))
-    rw [show (loadView w.length b J v).heads h = b + (v.1.offsets (some h)).val from rfl] at hdist
+      (M.workTapePos_runFrom_abs_sub_le (embedCfg (input := w) b J v.control v.window) u h)
+    have h0 : (loadView w.length b J v).heads h = b + (v.control.offsets (some h)).val := rfl
+    rw [hrep.heads h, hstart.heads h, h0] at hdist
+    have hr := ZMod.val_lt (v.control.offsets (some h))
     rw [hwidth]
     dsimp only [state]
     omega

@@ -83,11 +83,11 @@ theorem toView_combine (b : ℕ) [NeZero b] (ports : PortMap k) (previous : RawR
     (providers : ProviderValues k Q) (hprevious : Load.CanonicalWindows b previous)
     (hproviders : ∀ h d, Load.CanonicalWindows b (providers h d)) :
     RawResult.toView b (combine ⟨b, ports, previous, providers⟩) =
-      ((RawResult.toView b previous).1, fun h d r =>
+      ⟨(RawResult.toView b previous).control, fun h d r =>
         match ports h d with
         | none => none
-        | some p => (RawResult.toView b (providers h d)).2 h p r) := by
-  apply Prod.ext
+        | some p => (RawResult.toView b (providers h d)).window h p r⟩ := by
+  apply View.ext
   · rfl
   · funext h d r
     have hr := ZMod.val_lt r
@@ -140,10 +140,10 @@ theorem toView_combine_enteringWindow {q : ℕ} (machine : MultiTapePTM k Bool Q
     (providers : ProviderValues k Q) (hprevious : Load.CanonicalWindows b previous)
     (hproviders : ∀ h d, Load.CanonicalWindows b (providers h d)) :
     RawResult.toView b (combine ⟨b, portMap σ i, previous, providers⟩) =
-      ((RawResult.toView b previous).1,
-        enteringWindow machine b σ i (fun h d => some (RawResult.toView b (providers h d)))) := by
+      ⟨(RawResult.toView b previous).control,
+        enteringWindow machine b σ i (fun h d => some (RawResult.toView b (providers h d)))⟩ := by
   rw [toView_combine b (portMap σ i) previous providers hprevious hproviders]
-  apply Prod.ext
+  apply View.ext
   · rfl
   · funext h d r
     cases ht : lastBefore (InWindow σ h (portBlock σ i h d)) i <;>

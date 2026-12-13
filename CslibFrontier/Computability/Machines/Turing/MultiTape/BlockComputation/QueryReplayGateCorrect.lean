@@ -71,21 +71,21 @@ theorem finish_runFrom_load (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : Li
     (raw : RawResult k Q) (hcanonical : Load.CanonicalWindows b raw)
     (J : Option (Fin k) → ℤ) (hinput : J none = (positive : ℤ) - negative) :
     let view := raw.toView b
-    let c := M.runFrom (embedCfg (input := w) b J view.1 view.2) b
+    let c := M.runFrom (embedCfg (input := w) b J view.control view.window) b
     (machine M e).finish ((machine M e).runFrom w
       ⟨⟨positive, negative, expected⟩, Load.load ⟨w.length, b, ⟨positive, negative⟩, raw⟩⟩ b) =
       List.ofFn (Encoding.encode e
         (if ∀ head, c.blockIndex b head = J head + (expected head : ℤ)
-        then some (c.blockControl b, c.windowContents b J) else none)) := by
+        then some ⟨c.blockControl b, c.windowContents b J⟩ else none)) := by
   dsimp only
   rw [runFrom_eq, Load.load_eq_loadView w.length b positive negative raw hcanonical J hinput]
   let view := raw.toView b
   let q := (QueryReplay.machine M).runFrom w (loadView w.length b J view) b
-  let c := M.runFrom (embedCfg (input := w) b J view.1 view.2) b
+  let c := M.runFrom (embedCfg (input := w) b J view.control view.window) b
   have hwidth : q.width = b := width_runFrom M w _ b
   have hmotion := Motion.valid_iff positive negative expected q c J hwidth hinput
     (runFrom_loadView_represents (w := w) M b J view le_rfl)
-  have hview : (rawResult q).toView b = (c.blockControl b, c.windowContents b J) :=
+  have hview : (rawResult q).toView b = ⟨c.blockControl b, c.windowContents b J⟩ :=
     (toView_rawResult q b hwidth).trans (result_runFrom_loadView (w := w) M b J view)
   have hvalid : Encoding.NativeEncode.valid ⟨b, true, rawResult q⟩ = true :=
     List.all_eq_true.mpr fun _ hflag => by
@@ -97,7 +97,7 @@ theorem finish_runFrom_load (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : Li
     ⟨q.width, Motion.valid ⟨positive, negative, expected, q⟩, rawResult q⟩ =
       List.ofFn (Encoding.encode e (if ∀ head,
         c.blockIndex b head = J head + (expected head : ℤ)
-        then some (c.blockControl b, c.windowContents b J) else none))
+        then some ⟨c.blockControl b, c.windowContents b J⟩ else none))
   rw [hwidth]
   by_cases hm : ∀ head, c.blockIndex b head = J head + (expected head : ℤ)
   · have hc : Motion.valid ⟨positive, negative, expected, q⟩ = true := hmotion.mpr hm

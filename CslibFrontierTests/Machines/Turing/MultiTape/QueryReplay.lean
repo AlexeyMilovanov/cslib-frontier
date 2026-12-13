@@ -138,11 +138,11 @@ example : (rawResult { state 1 with width := 4, heads := fun _ => 9 }).2.1 (some
 example : (rawResult { state 0 with width := 0 }).2.1 none = 0 := rfl
 
 example : (loadView (k := 0) (Q := Unit) 3 1 (fun _ => -100)
-    (⟨some (), fun _ => 0, .empty⟩, Fin.elim0)).inputPos = 0 := by decide
+    ⟨⟨some (), fun _ => 0, .empty⟩, Fin.elim0⟩).inputPos = 0 := by decide
 
 private def view : View 1 Unit 2 :=
-  (⟨some (), fun _ => 1, .empty⟩, fun _ port residue =>
-    if port = 0 then none else some (residue = 0))
+  ⟨⟨some (), fun _ => 1, .empty⟩, fun _ port residue =>
+    if port = 0 then none else some (residue = 0)⟩
 
 private def origin : Option (Fin 1) → ℤ := fun _ => -1
 

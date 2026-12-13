@@ -100,8 +100,8 @@ theorem finish_prepareWords_of_parses {q : ℕ} (M : MultiTapeTM k Bool Q) (e : 
   have hcanonical : Load.CanonicalWindows b raw :=
     Providers.canonical_combine b (Providers.portMap schedule i) previous providers hp hps
   have hview : raw.toView b =
-      ((previous.toView b).1, enteringWindow (MultiTapePTM.ofDeterministic M) b schedule i
-        (fun h δ => some ((providers h δ).toView b))) :=
+      ⟨(previous.toView b).control, enteringWindow (MultiTapePTM.ofDeterministic M) b schedule i
+        (fun h δ => some ((providers h δ).toView b))⟩ :=
     Providers.toView_combine_enteringWindow (MultiTapePTM.ofDeterministic M) b schedule i
       previous providers hp hps
   rcases horigin : ScheduleRead.origin k 0 (σ, i) with ⟨positive, negative⟩
