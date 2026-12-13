@@ -11062,6 +11062,7 @@ public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.StateT
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Deletion
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolArthur
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.UnitaryPacking
+public import CslibFrontier.Logics.Propositional.Frege.Basis.Connectives
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.CSP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleRead
 public import CslibFrontier.Probability.MinEntropy.LeftoverHash
@@ -11145,6 +11146,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoinStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.CmpU
 public import CslibFrontier.Probability.MartonTransportation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Scan
+public import CslibFrontier.Logics.Propositional.Frege.Basis.Context
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.ProbeParity
 public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
