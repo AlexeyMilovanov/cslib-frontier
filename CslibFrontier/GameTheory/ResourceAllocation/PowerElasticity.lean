@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
@@ -263,46 +264,21 @@ theorem IsMarketNashEquilibrium.variational_inequality_powerElasticity
     hreg.marketAllocation_eq_kellyAllocation hcard hC hθ0 hne.exists_ne_zero
   rw [hd_eq]
   set C := G.capacity
-  set μ := (∑ j, θ j) / C
-  have hW_pos : 0 < ∑ j, θ j := by
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-    linarith [hθ0 i₀, herase i₀]
-  have hμ_pos : 0 < μ := div_pos hW_pos hC
-  have hsum_d : ∑ i, G.allocation θ i = C := G.sum_allocation_eq_capacity hW_pos.ne'
+  have hW_pos : 0 < ∑ j, θ j := (herase (Classical.arbitrary ι)).trans_le
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) fun j _ _ => hθ0 j)
   have hd_feas : G.IsFeasibleAllocation (G.allocation θ) :=
     G.isFeasibleAllocation_allocation hC.le hθ0
-  set lam := μ ^ c
-  have hlam_pos : 0 < lam := Real.rpow_pos_of_pos hμ_pos c
   have hden_pos : ∀ i, 0 < 1 + (c - 1) * (G.allocation θ i / C) :=
     fun i => zero_lt_one.trans_le (one_le_elasticityDenom hc hC (hd_feas.1 i))
-  have hderiv_eq : ∀ i,
-      derivWithin (powerElasticityModifiedUtility c C (G.utility i)) (Ici 0) (G.allocation θ i) =
-        ((1 - G.allocation θ i / C) / (1 + (c - 1) * (G.allocation θ i / C))) *
-          derivWithin (G.utility i) (Ici 0) (G.allocation θ i) :=
-    fun i => derivWithin_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i)
-  have hkkt_le : ∀ i,
-      derivWithin (powerElasticityModifiedUtility c C (G.utility i)) (Ici 0)
-        (G.allocation θ i) ≤ lam := fun i => by
-    rw [hderiv_eq i, div_mul_eq_mul_div, div_le_iff₀ (hden_pos i)]
+  refine KellyGame.simplex_variational_of_kkt
+    (Real.rpow_nonneg (div_pos hW_pos hC).le c) (G.sum_allocation_eq_capacity hW_pos.ne')
+    (fun i => ?_) (fun i hdi => ?_) hx
+  · rw [derivWithin_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i), div_mul_eq_mul_div,
+      div_le_iff₀ (hden_pos i)]
     linarith [hle i]
-  have hkkt_eq : ∀ i, 0 < G.allocation θ i →
-      derivWithin (powerElasticityModifiedUtility c C (G.utility i)) (Ici 0)
-        (G.allocation θ i) = lam := fun i hdi => by
-    rw [hderiv_eq i, div_mul_eq_mul_div, div_eq_iff (hden_pos i).ne']
+  · rw [derivWithin_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i), div_mul_eq_mul_div,
+      div_eq_iff (hden_pos i).ne']
     linarith [heq i hdi]
-  calc ∑ i, derivWithin (powerElasticityModifiedUtility c C (G.utility i)) (Ici 0)
-        (G.allocation θ i) * (x i - G.allocation θ i)
-      ≤ ∑ i, lam * (x i - G.allocation θ i) := Finset.sum_le_sum fun i _ => by
-        rcases eq_or_lt_of_le (hd_feas.1 i) with hi0 | hi_pos
-        · have hle_i := hkkt_le i
-          rw [← hi0] at hle_i ⊢
-          rw [sub_zero]
-          exact mul_le_mul_of_nonneg_right hle_i (hx.1 i)
-        · rw [hkkt_eq i hi_pos]
-    _ = lam * (∑ i, x i - ∑ i, G.allocation θ i) := by
-        rw [← Finset.mul_sum, Finset.sum_sub_distrib]
-    _ ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hlam_pos.le (by linarith [hx.2])
 
 /-- **Unique `GAME` optimality of the Nash allocation** ([Johari2007], Exercise 21.1(b), p. 567):
 for `c ≥ 1`, `2 ≤ Fintype.card ι`, positive capacity, and admissible utilities, the allocation
@@ -319,6 +295,9 @@ theorem IsMarketNashEquilibrium.isPowerElasticityGameOptimum_unique
   have hreg := isRegularMarketClearing_powerElasticity hc
   have hd_feas : G.IsFeasibleAllocation d :=
     hreg.smooth.isFeasibleAllocation_marketAllocation hcard hC hne.nonneg hne.exists_ne_zero
+  have hstrict : ∀ i, StrictConcaveOn ℝ (Icc 0 G.capacity)
+      (powerElasticityModifiedUtility c G.capacity (G.utility i)) :=
+    fun i => powerElasticityModifiedUtility_strictConcaveOn hc hC (hU i)
   have hd_opt : IsPowerElasticityGameOptimum c G d := by
     refine ⟨hd_feas, fun x hx => ?_⟩
     have hvi := hne.variational_inequality_powerElasticity hc hcard hC hU hx
@@ -327,49 +306,17 @@ theorem IsMarketNashEquilibrium.isPowerElasticityGameOptimum_unique
           powerElasticityModifiedUtility c G.capacity (G.utility i) (d i) +
             derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility i)) (Ici 0) (d i) *
               (x i - d i) := fun i => by
-      have hsc := powerElasticityModifiedUtility_strictConcaveOn hc hC (hU i)
       have hhd := (hasDerivWithinAt_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i)).mono
         (Icc_subset_Ici_self : Icc 0 G.capacity ⊆ Ici 0)
       rw [← derivWithin_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i)] at hhd
-      exact hsc.concaveOn.le_add_mul_of_hasDerivWithinAt
+      exact (hstrict i).concaveOn.le_add_mul_of_hasDerivWithinAt
         ⟨hd_feas.1 i, G.isFeasibleAllocation_le_capacity hd_feas i⟩
         ⟨hx.1 i, G.isFeasibleAllocation_le_capacity hx i⟩ hhd
     have hsum := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => htan i
     rw [Finset.sum_add_distrib] at hsum
     linarith
-  refine ⟨hd_opt, fun d' hd' => ?_⟩
-  by_contra hne_d
-  obtain ⟨i₀, hi₀⟩ : ∃ i, d' i ≠ d i := by
-    by_contra! hall
-    exact hne_d (funext hall)
-  set m : ι → ℝ := fun i => (1 / 2 : ℝ) * d' i + (1 / 2 : ℝ) * d i
-  have hm_feas : G.IsFeasibleAllocation m := by
-    refine ⟨fun i => by dsimp only [m]; linarith [hd'.1.1 i, hd_feas.1 i], ?_⟩
-    calc ∑ i, m i = (1 / 2 : ℝ) * ∑ i, d' i + (1 / 2 : ℝ) * ∑ i, d i := by
-          simp only [m, Finset.sum_add_distrib, ← Finset.mul_sum]
-      _ ≤ (1 / 2 : ℝ) * G.capacity + (1 / 2 : ℝ) * G.capacity := by linarith [hd'.1.2, hd_feas.2]
-      _ = G.capacity := by ring
-  have hle_i : ∀ i,
-      (1 / 2 : ℝ) * powerElasticityModifiedUtility c G.capacity (G.utility i) (d' i) +
-        (1 / 2 : ℝ) * powerElasticityModifiedUtility c G.capacity (G.utility i) (d i) ≤
-      powerElasticityModifiedUtility c G.capacity (G.utility i) (m i) := fun i => by
-    have hc_i := (powerElasticityModifiedUtility_strictConcaveOn hc hC (hU i)).concaveOn.2
-      ⟨hd'.1.1 i, G.isFeasibleAllocation_le_capacity hd'.1 i⟩
-      ⟨hd_feas.1 i, G.isFeasibleAllocation_le_capacity hd_feas i⟩
-      (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
-    simpa only [m, smul_eq_mul] using hc_i
-  have hlt_i0 :
-      (1 / 2 : ℝ) * powerElasticityModifiedUtility c G.capacity (G.utility i₀) (d' i₀) +
-        (1 / 2 : ℝ) * powerElasticityModifiedUtility c G.capacity (G.utility i₀) (d i₀) <
-      powerElasticityModifiedUtility c G.capacity (G.utility i₀) (m i₀) := by
-    have hsc_i0 := (powerElasticityModifiedUtility_strictConcaveOn hc hC (hU i₀)).2
-      ⟨hd'.1.1 i₀, G.isFeasibleAllocation_le_capacity hd'.1 i₀⟩
-      ⟨hd_feas.1 i₀, G.isFeasibleAllocation_le_capacity hd_feas i₀⟩ hi₀
-      (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num)
-    simpa only [m, smul_eq_mul] using hsc_i0
-  have hsum_lt := Finset.sum_lt_sum (fun i _ => hle_i i) ⟨i₀, Finset.mem_univ i₀, hlt_i0⟩
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum] at hsum_lt
-  linarith [hd_opt.2 m hm_feas, hd'.2 d hd_feas]
+  exact ⟨hd_opt, fun d' hd' =>
+    KellyGame.simplex_maximizer_unique_of_strictConcaveOn hstrict hd'.1 hd_feas hd'.2 hd_opt.2⟩
 
 /-! ### Variational efficiency constant `β(D_c)` (Exercise 21.2(a, b, c)) -/
 

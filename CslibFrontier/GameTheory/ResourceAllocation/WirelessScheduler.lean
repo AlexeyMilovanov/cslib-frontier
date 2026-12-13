@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
-import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Compactness.Compact
 
 /-!
 # Wireless Max-Weight trajectory existence, Cesàro optimality, and approximate scheduling
@@ -146,26 +142,6 @@ Max-Weight schedule at link prices `p`. -/
     (p : L → ℝ) : S → ℝ :=
   Pi.single (W.maxWeightSchedule p) 1
 
-theorem isScheduleDist_single [Fintype S] [DecidableEq S] (s : S) :
-    IsScheduleDist (Pi.single s (1 : ℝ) : S → ℝ) := by
-  refine ⟨fun s' => ?_, ?_⟩
-  · by_cases h : s' = s <;> simp [h]
-  · simp
-
-theorem scheduledCapacity_single [Fintype S] [DecidableEq L] [DecidableEq S] (s : S) (l : L) :
-    W.scheduledCapacity (Pi.single s (1 : ℝ)) l = if l ∈ W.schedule s then W.capacity l else 0 := by
-  classical
-  unfold scheduledCapacity
-  by_cases hl : l ∈ W.schedule s
-  · rw [ite_eq_left hl, Finset.sum_eq_single s]
-    · simp
-    · intro s' _ hne; simp [Pi.single_eq_of_ne hne]
-    · intro hnot; exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ s, hl⟩) hnot
-  · rw [ite_eq_right hl]
-    refine Finset.sum_eq_zero fun s' hs' => ?_
-    have hne : s' ≠ s := fun heq => hl (heq ▸ (Finset.mem_filter.mp hs').2)
-    simp [Pi.single_eq_of_ne hne]
-
 theorem maxWeightCornerDist_isScheduleDist [Fintype S] [DecidableEq S] [Nonempty S] (p : L → ℝ) :
     IsScheduleDist (W.maxWeightCornerDist p) :=
   isScheduleDist_single (W.maxWeightSchedule p)
@@ -224,12 +200,7 @@ theorem IsWirelessDualTrajectory.eqOn_of_myopic [Fintype R] [Fintype L] [Fintype
             ∑ l, p₁ s l * W.scheduledCapacity (f₁ s) l) +
           (∑ l, p₂ s l * W.scheduledCapacity (f₁ s) l -
             ∑ l, p₂ s l * W.scheduledCapacity (f₂ s) l) := by
-        have hload : ∑ r, (W.routePrice (p₁ s) r - W.routePrice (p₂ s) r) * (x₁ s r - x₂ s r) =
-            ∑ l, (p₁ s l - p₂ s l) * (W.linkLoad (x₁ s) l - W.linkLoad (x₂ s) l) := by
-          simpa only [W.toNetworkUtilityModel.routePrice_sub, W.toNetworkUtilityModel.linkLoad_sub]
-            using W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad
-              (fun l => p₁ s l - p₂ s l) (fun r => x₁ s r - x₂ s r)
-        rw [hload]
+        rw [W.toNetworkUtilityModel.sum_routePrice_sub_mul_eq_sum_price_sub_mul_linkLoad]
         sum_ring
       rw [hsplit]
       have hrate : ∑ r, (W.routePrice (p₁ s) r - W.routePrice (p₂ s) r) * (x₁ s r - x₂ s r) ≤ 0 :=
@@ -291,24 +262,9 @@ theorem exists_isWirelessDualTrajectory_of_myopic [Fintype R] [Fintype L] [Finty
       |g p l - ((0 : L → ℝ) l + W.scheduledCapacityLinearMap f l)| ≤ B := by
     intro p _ f hf l
     simp only [Pi.zero_apply, zero_add, scheduledCapacityLinearMap_apply]
-    have hload_nn : 0 ≤ g p l := Finset.sum_nonneg fun r _ =>
-      (clampedMyopicRate_spec (hU r) (hX0 r) (W.routePrice p r)).1.1
-    have hload_le : g p l ≤ ∑ r : R, X r := by
-      calc g p l
-          ≤ ∑ r ∈ Finset.univ.filter (fun r => l ∈ W.route r), X r :=
-            Finset.sum_le_sum fun r _ =>
-              (clampedMyopicRate_spec (hU r) (hX0 r) (W.routePrice p r)).1.2
-        _ ≤ ∑ r : R, X r :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun r _ _ => hX0 r
-    have hsvc_nn : 0 ≤ W.scheduledCapacity f l := W.scheduledCapacity_nonneg hcap hf l
-    have hsvc_le : W.scheduledCapacity f l ≤ ∑ l' : L, W.capacity l' :=
-      (W.scheduledCapacity_le_capacity hcap hf l).trans
-        (Finset.single_le_sum (fun l' _ => hcap l') (Finset.mem_univ l))
-    have hsum_r_nn : 0 ≤ ∑ r : R, X r := Finset.sum_nonneg fun r _ => hX0 r
-    have hsum_l_nn : 0 ≤ ∑ l' : L, W.capacity l' := Finset.sum_nonneg fun l' _ => hcap l'
-    dsimp only [B]
-    rw [abs_le]
-    exact ⟨by linarith, by linarith⟩
+    exact W.toNetworkUtilityModel.abs_linkLoad_sub_le hcap
+      (fun r => (clampedMyopicRate_spec (hU r) (hX0 r) (W.routePrice p r)).1)
+      ⟨W.scheduledCapacity_nonneg hcap hf l, W.scheduledCapacity_le_capacity hcap hf l⟩
   obtain ⟨f, p, hp0_eq, hp_nn, hf_prop, hp_traj, diag, hdiag_mono, hp_unif⟩ :=
     exists_projDrift_trajectory_of_compactSelection isCompact_isScheduleDist convex_isScheduleDist
       hB0 hg_cont (fun p _ => W.maxWeightCornerDist_isScheduleDist p)
@@ -325,20 +281,8 @@ theorem exists_isWirelessDualTrajectory_of_myopic [Fintype R] [Fintype L] [Finty
       hp_traj l t ht
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r := fun t _ r =>
     (clampedMyopicRate_spec (hU r) (hX0 r) (W.routePrice (p t) r)).1.1
-  have hq_ge : ∀ t ∈ Ici (0 : ℝ), ∀ r, derivWithin (W.utility r) (Ici 0) (X r) ≤
-      W.routePrice (p t) r := by
-    intro t ht r
-    have hq0 : derivWithin (W.utility r) (Ici 0) (X r) ≤ W.routePrice (p 0) r := by
-      rw [hp0_eq]
-      exact ((hU r).derivWithin_antitoneOn (hx₀0 r) (hX0 r) (le_max_left _ _)).trans (hx₀_le r)
-    refine W.toNetworkUtilityModel.routePrice_ge_of_barrier hp_traj'
-      (fun s hs l => W.scheduledCapacity_le_capacity hcap (hf_prop s hs).1 l) hx0 hq0 ?_ t ht
-    intro s _ hlt l hl
-    have hx_eq : x s r = X r := clampedMyopicRate_eq_cap_of_lt (hU r) (hX0 r) hlt
-    have hcap_le : W.capacity l ≤ ∑ l' ∈ W.route r, W.capacity l' :=
-      Finset.single_le_sum (fun l' _ => hcap l') hl
-    rw [hx_eq]
-    exact lt_of_lt_of_le (by linarith) (le_max_right _ _)
+  have hq_ge := W.toNetworkUtilityModel.routePrice_ge_of_clampedMyopic hcap hU hx₀0 hx₀_le hp0_eq
+    hp_traj' (fun s hs l => W.scheduledCapacity_le_capacity hcap (hf_prop s hs).1 l)
   exact ⟨x, f, p, hp0_eq, ⟨hp_nn, hp_traj'⟩,
     fun t ht => (hf_prop t ht).1, fun t ht f' hf' => (hf_prop t ht).2 f' hf', hx0,
     fun t ht r => (clampedMyopicRate_myopic_of_ge (hU r) (hX0 r) (hq_ge t ht r)).1,
@@ -381,23 +325,18 @@ theorem cesaroSchedule_isScheduleDist [Fintype S] {f : ℝ → S → ℝ} {T : �
     (hf_dist : ∀ t ∈ Icc (0 : ℝ) T, IsScheduleDist (f t))
     (hf_int : ∀ s, IntervalIntegrable (fun t => f t s) volume 0 T) :
     IsScheduleDist (cesaroSchedule f T) := by
-  refine ⟨fun s => ?_, ?_⟩
-  · refine mul_nonneg (div_nonneg zero_le_one hT.le) ?_
-    exact intervalIntegral.integral_nonneg hT.le fun t ht => (hf_dist t ht).1 s
-  · simp only [cesaroSchedule, ← Finset.mul_sum]
-    rw [← intervalIntegral.integral_finsetSum fun s _ => hf_int s]
-    have hsum_int : IntervalIntegrable (fun t => ∑ s, f t s) volume 0 T := by
-      have hfun : (fun t => ∑ s, f t s) = ∑ s : S, fun t => f t s := by
-        ext t; simp only [Finset.sum_apply]
-      rw [hfun]
-      exact IntervalIntegrable.sum Finset.univ fun s _ => hf_int s
-    have hle : ∫ t in (0 : ℝ)..T, ∑ s, f t s ≤ ∫ _t in (0 : ℝ)..T, (1 : ℝ) :=
-      intervalIntegral.integral_mono_on hT.le hsum_int intervalIntegrable_const
-        fun t ht => (hf_dist t ht).2
-    rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_one] at hle
-    have hmul := mul_le_mul_of_nonneg_left hle (div_nonneg zero_le_one hT.le)
-    have hinv : (1 / T) * T = 1 := by field_simp [hT.ne']
-    linarith
+  refine ⟨fun s => mul_nonneg (div_nonneg zero_le_one hT.le)
+    (intervalIntegral.integral_nonneg hT.le fun t ht => (hf_dist t ht).1 s), ?_⟩
+  simp only [cesaroSchedule, ← Finset.mul_sum]
+  rw [← intervalIntegral.integral_finsetSum fun s _ => hf_int s]
+  have hle : ∫ t in (0 : ℝ)..T, ∑ s, f t s ≤ ∫ _t in (0 : ℝ)..T, (1 : ℝ) :=
+    intervalIntegral.integral_mono_on hT.le
+      (by simpa only [Finset.sum_fn] using IntervalIntegrable.sum Finset.univ fun s _ => hf_int s)
+      intervalIntegrable_const fun t ht => (hf_dist t ht).2
+  rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_one] at hle
+  have hmul := mul_le_mul_of_nonneg_left hle (div_nonneg zero_le_one hT.le)
+  have hinv : (1 / T) * T = 1 := by field_simp [hT.ne']
+  linarith
 
 /-- Continuous-time Cesàro average of a function tending to `c` tends to `c`. -/
 private theorem tendsto_cesaro_integral {φ : ℝ → ℝ} {c : ℝ}
@@ -432,8 +371,7 @@ private theorem tendsto_cesaro_integral {φ : ℝ → ℝ} {c : ℝ}
     have h1 := intervalIntegral.norm_integral_le_of_norm_le_const (C := ε / 2)
       (a := M₀) (b := T) (f := fun t => φ t - c) fun t ht => by
         rw [uIoc_of_le hT_gt.le] at ht
-        have hmt : M ≤ t := hM_le.trans ht.1.le
-        have hlt := hM t hmt
+        have hlt := hM t (hM_le.trans ht.1.le)
         rw [Real.dist_eq] at hlt
         simpa only [Real.norm_eq_abs] using hlt.le
     rwa [abs_of_nonneg (sub_nonneg.mpr hT_gt.le)] at h1
@@ -480,30 +418,21 @@ theorem IsWirelessDualTrajectory.isWirelessOptimum_of_cesaro_cluster [Fintype R]
       W.IsWirelessOptimum xStar fLim := by
     intro Tn fLim hTn hflim
     have hTn_pos : ∀ᶠ n in atTop, 0 < Tn n := hTn.eventually (Ioi_mem_atTop 0)
-    have hfLim_dist : IsScheduleDist fLim := by
-      have hmem : ∀ᶠ n in atTop, cesaroSchedule f (Tn n) ∈ {q : S → ℝ | IsScheduleDist q} :=
-        hTn_pos.mono fun n hn =>
-          cesaroSchedule_isScheduleDist hn (fun t ht => hf_dist t ht.1)
-            fun s => hf_int s (Tn n) hn.le
-      exact isCompact_isScheduleDist.isClosed.mem_of_tendsto hflim hmem
-    have hcap_le : ∀ l, W.linkLoad xStar l ≤ W.scheduledCapacity fLim l := by
-      intro l
+    have hfLim_dist : IsScheduleDist fLim :=
+      isCompact_isScheduleDist.isClosed.mem_of_tendsto hflim <|
+        hTn_pos.mono fun n hn => cesaroSchedule_isScheduleDist hn
+          (fun t ht => hf_dist t ht.1) fun s => hf_int s (Tn n) hn.le
+    have hcap_le : ∀ l, W.linkLoad xStar l ≤ W.scheduledCapacity fLim l := fun l => by
       have hload_lim : Tendsto (fun t => W.linkLoad (x t) l) atTop (𝓝 (W.linkLoad xStar l)) :=
         tendsto_finsetSum _ fun r _ => (tendsto_pi_nhds.mp hxlim r)
       have hload_int : ∀ T ∈ Ici (0 : ℝ), IntervalIntegrable (fun t => W.linkLoad (x t) l)
           volume 0 T := fun T hT => by
-        have hfun : (fun t => W.linkLoad (x t) l) =
-            ∑ r ∈ Finset.univ.filter (fun r => l ∈ W.route r), fun t => x t r := by
-          ext t; simp [NetworkUtilityModel.linkLoad]
-        rw [hfun]
-        exact IntervalIntegrable.sum _ fun r _ => hx_int r T hT
-      have hces_load : Tendsto (fun n => (1 / Tn n) * ∫ t in (0 : ℝ)..(Tn n), W.linkLoad (x t) l)
-          atTop (𝓝 (W.linkLoad xStar l)) :=
-        (tendsto_cesaro_integral hload_lim hload_int).comp hTn
+        simpa only [Finset.sum_fn, NetworkUtilityModel.linkLoad] using
+          IntervalIntegrable.sum _ fun r _ => hx_int r T hT
+      have hces_load := (tendsto_cesaro_integral hload_lim hload_int).comp hTn
       have hces_svc : Tendsto (fun n => W.scheduledCapacity (cesaroSchedule f (Tn n)) l)
           atTop (𝓝 (W.scheduledCapacity fLim l)) :=
-        tendsto_finsetSum _ fun s _ =>
-          ((tendsto_pi_nhds.mp hflim s).mul tendsto_const_nhds)
+        tendsto_finsetSum _ fun s _ => ((tendsto_pi_nhds.mp hflim s).mul tendsto_const_nhds)
       have hbound_zero : Tendsto (fun n => P / Tn n) atTop (𝓝 0) := by
         simpa only [div_eq_mul_inv, Function.comp_def, mul_zero] using
           (tendsto_const_nhds (x := P)).mul (tendsto_inv_atTop_zero.comp hTn)
@@ -513,20 +442,14 @@ theorem IsWirelessDualTrajectory.isWirelessOptimum_of_cesaro_cluster [Fintype R]
         filter_upwards [hTn_pos] with n hn
         have hsvc_int : IntervalIntegrable (fun t => W.scheduledCapacity (f t) l)
             volume 0 (Tn n) := by
-          have hfun : (fun t => W.scheduledCapacity (f t) l) =
-              ∑ s ∈ Finset.univ.filter (fun s => l ∈ W.schedule s),
-                fun t => f t s * W.capacity l := by
-            ext t; simp [scheduledCapacity]
-          rw [hfun]
-          exact IntervalIntegrable.sum _ fun s _ => (hf_int s (Tn n) hn.le).mul_const _
+          simpa only [Finset.sum_fn, scheduledCapacity] using IntervalIntegrable.sum _ fun s _ =>
+            (hf_int s (Tn n) hn.le).mul_const _
         have hdiff_le : ∫ t in (0 : ℝ)..(Tn n), (W.linkLoad (x t) l - W.scheduledCapacity (f t) l) ≤
             p (Tn n) l - p 0 l := by
           have h1 := (htraj.2 l (Tn n) hn.le).2
-          have h2 : ∫ t in (0 : ℝ)..(Tn n), (W.linkLoad (x t) l - W.scheduledCapacity (f t) l) ≤
-              ∫ t in (0 : ℝ)..(Tn n),
-                projDrift (W.linkLoad (x t) l - W.scheduledCapacity (f t) l) (p t l) :=
-            intervalIntegral.integral_mono_on hn.le ((hload_int (Tn n) hn.le).sub hsvc_int)
-              (htraj.2 l (Tn n) hn.le).1 fun _ _ => le_projDrift _ _
+          have h2 := intervalIntegral.integral_mono_on hn.le
+            ((hload_int (Tn n) hn.le).sub hsvc_int) (htraj.2 l (Tn n) hn.le).1
+            fun _ _ => le_projDrift _ _
           linarith
         have hsvc_eq : (1 / Tn n) * ∫ t in (0 : ℝ)..(Tn n), W.scheduledCapacity (f t) l =
             W.scheduledCapacity (cesaroSchedule f (Tn n)) l := by
@@ -540,14 +463,12 @@ theorem IsWirelessDualTrajectory.isWirelessOptimum_of_cesaro_cluster [Fintype R]
         have hmul := mul_le_mul_of_nonneg_left hdiff_le (div_nonneg zero_le_one hn.le)
         rw [mul_sub, hsvc_eq] at hmul
         have hp_le : (1 / Tn n) * (p (Tn n) l - p 0 l) ≤ P / Tn n := by
-          have hp0_nn : 0 ≤ p 0 l := htraj.1 0 le_rfl l
-          have hpT_le : p (Tn n) l ≤ P := hp_bdd (Tn n) hn.le l
-          have h1 : p (Tn n) l - p 0 l ≤ P := by linarith
-          have h2 := mul_le_mul_of_nonneg_left h1 (div_nonneg zero_le_one hn.le)
-          simpa only [one_div, inv_mul_eq_div] using h2
+          have h1 : p (Tn n) l - p 0 l ≤ P := by
+            linarith [htraj.1 0 le_rfl l, hp_bdd (Tn n) hn.le l]
+          simpa only [one_div, inv_mul_eq_div] using
+            mul_le_mul_of_nonneg_left h1 (div_nonneg zero_le_one hn.le)
         linarith
-      have hlim_sub := le_of_tendsto_of_tendsto (hces_load.sub hces_svc) hbound_zero hineq
-      linarith
+      linarith [le_of_tendsto_of_tendsto (hces_load.sub hces_svc) hbound_zero hineq]
     exact ⟨⟨hopt.1.1, hfLim_dist, hcap_le⟩, hopt.2⟩
   refine ⟨hcluster, ?_⟩
   let seqT : ℕ → ℝ := fun n => (n : ℝ) + 1
@@ -655,27 +576,39 @@ private theorem sum_wirelessDualDrift_sq_le [Fintype R] [Fintype L] [DecidableEq
     (hcap : ∀ l, 0 ≤ W.capacity l) {x X : R → ℝ} (hx : ∀ r, x r ∈ Icc (0 : ℝ) (X r)) (s : S) :
     ∑ l, (W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0) ^ 2 ≤
       (Fintype.card L : ℝ) * ((∑ r : R, X r) + ∑ l : L, W.capacity l) ^ 2 := by
-  have hX0 : ∀ r, 0 ≤ X r := fun r => (hx r).1.trans (hx r).2
   set B : ℝ := (∑ r : R, X r) + ∑ l : L, W.capacity l
   calc ∑ l, (W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0) ^ 2
-      ≤ ∑ _l : L, B ^ 2 := by
-        refine Finset.sum_le_sum fun l _ => ?_
-        have hload_nn : 0 ≤ W.linkLoad x l := Finset.sum_nonneg fun r _ => (hx r).1
-        have hload_le : W.linkLoad x l ≤ ∑ r : R, X r :=
-          (Finset.sum_le_sum fun r _ => (hx r).2).trans
-            (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun r _ _ => hX0 r)
-        have hsvc_nn : 0 ≤ if l ∈ W.schedule s then W.capacity l else 0 := by
-          split_ifs <;> [exact hcap l; exact le_rfl]
-        have hsvc_le : (if l ∈ W.schedule s then W.capacity l else 0) ≤
-            ∑ l' : L, W.capacity l' :=
-          (by split_ifs <;> [exact le_rfl; exact hcap l] : _ ≤ W.capacity l).trans
-            (Finset.single_le_sum (fun l' _ => hcap l') (Finset.mem_univ l))
-        have hsum_r_nn : 0 ≤ ∑ r : R, X r := Finset.sum_nonneg fun r _ => hX0 r
-        have hsum_l_nn : 0 ≤ ∑ l' : L, W.capacity l' := Finset.sum_nonneg fun l' _ => hcap l'
-        have habs : |W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0| ≤ B := by
-          dsimp only [B]; rw [abs_le]; exact ⟨by linarith, by linarith⟩
+      ≤ ∑ _l : L, B ^ 2 := Finset.sum_le_sum fun l _ => by
+        have hsvc : 0 ≤ (if l ∈ W.schedule s then W.capacity l else 0) ∧
+            (if l ∈ W.schedule s then W.capacity l else 0) ≤ W.capacity l := by
+          split_ifs
+          · exact ⟨hcap l, le_rfl⟩
+          · exact ⟨le_rfl, hcap l⟩
+        have habs := W.toNetworkUtilityModel.abs_linkLoad_sub_le hcap hx hsvc
         exact sq_le_sq' (abs_le.mp habs).1 (abs_le.mp habs).2
     _ = (Fintype.card L : ℝ) * B ^ 2 := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+
+/-- One-step quadratic Lyapunov expansion for `W.wirelessDualStep` relative to any nonnegative
+target price vector `q` under bounded rates `rate p r ∈ [0, X r]`. -/
+private theorem sum_sq_wirelessDualStep_sub_le [Fintype R] [Fintype L] [DecidableEq L]
+    (hcap : ∀ l, 0 ≤ W.capacity l) (sched : (L → ℝ) → S) {rate : (L → ℝ) → R → ℝ}
+    (α : ℝ) {p q : L → ℝ} (hq : ∀ l, 0 ≤ q l) {X : R → ℝ}
+    (hrate : ∀ r, rate p r ∈ Icc (0 : ℝ) (X r)) :
+    let d (l : L) : ℝ := W.linkLoad (rate p) l -
+      if l ∈ W.schedule (sched p) then W.capacity l else 0
+    let B : ℝ := (∑ r : R, X r) + ∑ l : L, W.capacity l
+    ∑ l, (W.wirelessDualStep sched rate α p l - q l) ^ 2 ≤
+      (∑ l, (p l - q l) ^ 2) + 2 * α * (∑ l, (p l - q l) * d l) +
+        α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) := by
+  intro d B
+  have h1 : ∑ l, (W.wirelessDualStep sched rate α p l - q l) ^ 2 ≤
+      ∑ l, ((p l - q l) ^ 2 + 2 * (p l - q l) * (α * d l) + (α * d l) ^ 2) :=
+    Finset.sum_le_sum fun l _ => sq_max_zero_sub_le (hq l)
+  rw [show (∑ l, ((p l - q l) ^ 2 + 2 * (p l - q l) * (α * d l) + (α * d l) ^ 2)) =
+      (∑ l, (p l - q l) ^ 2) + 2 * α * (∑ l, (p l - q l) * d l) + α ^ 2 * (∑ l, d l ^ 2) by
+    sum_ring] at h1
+  linarith [mul_le_mul_of_nonneg_left (W.sum_wirelessDualDrift_sq_le hcap hrate (sched p))
+    (sq_nonneg α)]
 
 /-- **Discrete-time single-schedule `γ`-approximate Max-Weight drift-plus-penalty welfare bound**
 ([OzdaglarSrikant2007], §22.1, p. 578): running `W.wirelessDualIter` with any `γ`-approximate
@@ -707,75 +640,50 @@ theorem wirelessDualIter_welfare_sub_le [Fintype R] [Fintype L] [Fintype S]
   have hp_nn : ∀ k l, 0 ≤ p k l := W.wirelessDualIter_nonneg sched rate α hp₀
   have hrate_mem : ∀ k r, rate (p k) r ∈ Icc (0 : ℝ) (X r) := fun k r =>
     (clampedMyopicRate_spec (hU r) (hX0 r) (W.routePrice (p k) r)).1
-  have hdrift_sq : ∀ k, ∑ l, (W.linkLoad (rate (p k)) l -
-      if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) ^ 2 ≤
-      (Fintype.card L : ℝ) * B ^ 2 := fun k =>
-    W.sum_wirelessDualDrift_sq_le hcap (hrate_mem k) (sched (p k))
-  -- One-slot drift-plus-penalty inequality:
   have hslot : ∀ k, α * (W.welfare xStar - W.welfare (rate (p k))) ≤
       (1 / 2) * (∑ l, p k l ^ 2) - (1 / 2) * (∑ l, p (k + 1) l ^ 2) +
-      α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2 := by
-    intro k
+      α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2 := fun k => by
+    let d (l : L) : ℝ := W.linkLoad (rate (p k)) l -
+      if l ∈ W.schedule (sched (p k)) then W.capacity l else 0
     have hw_sub : W.welfare xStar - W.welfare (rate (p k)) ≤
         ∑ l, p k l * (W.linkLoad xStar l - W.linkLoad (rate (p k)) l) := by
-      have h1 : W.welfare xStar - W.welfare (rate (p k)) =
-          ∑ r, (W.utility r (xStar r) - W.utility r (rate (p k) r)) := by
-        simp only [NetworkUtilityModel.welfare, Finset.sum_sub_distrib]
-      rw [h1]
-      calc ∑ r, (W.utility r (xStar r) - W.utility r (rate (p k) r))
-          ≤ ∑ r, W.routePrice (p k) r * (xStar r - rate (p k) r) :=
-            Finset.sum_le_sum fun r _ =>
-              utility_sub_clampedMyopicRate_le (hU r) (hX0 r) (hxStar r)
+      calc W.welfare xStar - W.welfare (rate (p k))
+          = ∑ r, (W.utility r (xStar r) - W.utility r (rate (p k) r)) := by
+              simp only [NetworkUtilityModel.welfare, Finset.sum_sub_distrib]
+        _ ≤ ∑ r, W.routePrice (p k) r * (xStar r - rate (p k) r) :=
+              Finset.sum_le_sum fun r _ =>
+                utility_sub_clampedMyopicRate_le (hU r) (hX0 r) (hxStar r)
         _ = ∑ l, p k l * (W.linkLoad xStar l - W.linkLoad (rate (p k)) l) := by
-            simpa only [W.toNetworkUtilityModel.linkLoad_sub] using
-              W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad
-                (p k) (fun r => xStar r - rate (p k) r)
+              simpa only [W.toNetworkUtilityModel.linkLoad_sub] using
+                W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad
+                  (p k) (fun r => xStar r - rate (p k) r)
     have hsched_cmp : ∑ l, p k l * W.linkLoad xStar l ≤
         ∑ l, p k l * (if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) := by
       have h1 : ∑ l, p k l * W.linkLoad xStar l ≤
           γ * ∑ l, p k l * W.scheduledCapacity fStar l := by
         rw [Finset.mul_sum]
         refine Finset.sum_le_sum fun l _ => ?_
-        have := mul_le_mul_of_nonneg_left (hfeas l) (hp_nn k l)
-        linarith
+        linarith [mul_le_mul_of_nonneg_left (hfeas l) (hp_nn k l)]
       have h2 := hsched.le_scheduledCapacity_single hcap (hp_nn k) hfStar
-      have h3 : ∑ l, p k l * W.scheduledCapacity (Pi.single (sched (p k)) 1) l =
-          ∑ l, p k l * (if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) :=
-        Finset.sum_congr rfl fun l _ => by rw [W.scheduledCapacity_single]
+      simp_rw [W.scheduledCapacity_single] at h2
       linarith
-    let d (l : L) : ℝ := W.linkLoad (rate (p k)) l -
-      if l ∈ W.schedule (sched (p k)) then W.capacity l else 0
     have hpot : ∑ l, p (k + 1) l ^ 2 ≤ (∑ l, p k l ^ 2) +
         2 * α * (∑ l, p k l * d l) + α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) := by
-      have hsum_step : ∑ l, p (k + 1) l ^ 2 ≤
-          ∑ l, (p k l ^ 2 + 2 * p k l * (α * d l) + (α * d l) ^ 2) :=
-        Finset.sum_le_sum fun l _ => by
-          simpa only [p, wirelessDualIter, wirelessDualStep, sub_zero] using
-            sq_max_zero_sub_le (p := p k l) (q := (0 : ℝ)) (δ := α * d l) le_rfl
-      rw [show (∑ l, (p k l ^ 2 + 2 * p k l * (α * d l) + (α * d l) ^ 2)) =
-          (∑ l, p k l ^ 2) + 2 * α * (∑ l, p k l * d l) + α ^ 2 * (∑ l, d l ^ 2) by
-        sum_ring] at hsum_step
-      have hsq_b := mul_le_mul_of_nonneg_left (hdrift_sq k) (sq_nonneg α)
-      linarith
-    have hcombine : ∑ l, p k l * (W.linkLoad xStar l - W.linkLoad (rate (p k)) l) ≤
-        -(∑ l, p k l * d l) := by
-      have heq : (∑ l, p k l * (W.linkLoad xStar l - W.linkLoad (rate (p k)) l)) +
-          (∑ l, p k l * d l) =
-          (∑ l, p k l * W.linkLoad xStar l) -
-            ∑ l, p k l * (if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) := by
-        sum_ring [d]
-      linarith
-    have hmul := mul_le_mul_of_nonneg_left (hw_sub.trans hcombine) hα.le
+      simpa only [Pi.zero_apply, sub_zero, p, wirelessDualIter] using
+        W.sum_sq_wirelessDualStep_sub_le hcap sched α (q := 0) (fun _ => le_rfl) (hrate_mem k)
+    have heq : (∑ l, p k l * (W.linkLoad xStar l - W.linkLoad (rate (p k)) l)) +
+        (∑ l, p k l * d l) =
+        (∑ l, p k l * W.linkLoad xStar l) -
+          ∑ l, p k l * (if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) := by
+      sum_ring [d]
+    have hmul := mul_le_mul_of_nonneg_left (by linarith :
+      W.welfare xStar - W.welfare (rate (p k)) ≤ -(∑ l, p k l * d l)) hα.le
     linarith
-  -- Sum over `k = 0, ..., K - 1` and apply Jensen's inequality for concave `W.utility r`.
   have hsum_slot := Finset.sum_le_sum fun k (_ : k ∈ Finset.range K) => hslot k
-  have htele : ∑ k ∈ Finset.range K,
-      ((1 / 2 : ℝ) * (∑ l, p k l ^ 2) - (1 / 2) * (∑ l, p (k + 1) l ^ 2)) =
-      (1 / 2) * (∑ l, p₀ l ^ 2) - (1 / 2) * (∑ l, p K l ^ 2) := by
-    have h1 := Finset.sum_range_sub' (fun k => (1 / 2 : ℝ) * ∑ l, p k l ^ 2) K
-    exact h1
-  rw [← Finset.mul_sum, Finset.sum_add_distrib, htele, Finset.sum_const, Finset.card_range,
-    nsmul_eq_mul] at hsum_slot
+  rw [← Finset.mul_sum, Finset.sum_add_distrib,
+    Finset.sum_range_sub' (fun k => (1 / 2 : ℝ) * ∑ l, p k l ^ 2) K,
+    Finset.sum_const, Finset.card_range, nsmul_eq_mul, Finset.sum_sub_distrib,
+    Finset.sum_const, Finset.card_range, nsmul_eq_mul] at hsum_slot
   have hpK_nn : 0 ≤ ∑ l, p K l ^ 2 := Finset.sum_nonneg fun l _ => sq_nonneg _
   have hjensen : (1 / (K : ℝ)) * ∑ k ∈ Finset.range K, W.welfare (rate (p k)) ≤
       W.welfare (empiricalAvgRate (fun k => rate (p k)) K) := by
@@ -784,30 +692,23 @@ theorem wirelessDualIter_welfare_sub_le [Fintype R] [Fintype L] [Fintype S]
     refine Finset.sum_le_sum fun r _ => ?_
     have hsum_w : ∑ _k ∈ Finset.range K, (1 / (K : ℝ)) = 1 := by
       rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, one_div, mul_inv_cancel₀ hKr.ne']
-    have hj := (hU r).concaveOn.le_map_sum (t := Finset.range K)
-      (w := fun _ => (1 / (K : ℝ))) (p := fun k => rate (p k) r)
+    simpa only [smul_eq_mul, ← Finset.mul_sum] using (hU r).concaveOn.le_map_sum
+      (t := Finset.range K) (w := fun _ => (1 / (K : ℝ))) (p := fun k => rate (p k) r)
       (fun _ _ => div_nonneg zero_le_one hKr.le) hsum_w (fun k _ => (hrate_mem k r).1)
-    simpa only [smul_eq_mul, ← Finset.mul_sum] using hj
-  have hsum_w_eq : ∑ k ∈ Finset.range K, (W.welfare xStar - W.welfare (rate (p k))) =
-      (K : ℝ) * W.welfare xStar - ∑ k ∈ Finset.range K, W.welfare (rate (p k)) := by
-    rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  rw [hsum_w_eq] at hsum_slot
-  have hdiv_step : W.welfare xStar - (1 / (K : ℝ)) * ∑ k ∈ Finset.range K, W.welfare (rate (p k)) ≤
-      (∑ l, p₀ l ^ 2) / (2 * α * (K : ℝ)) + α * ((Fintype.card L : ℝ) * B ^ 2) / 2 := by
-    have hαK : 0 < α * (K : ℝ) := mul_pos hα hKr
-    have h1 : α * ((K : ℝ) * W.welfare xStar - ∑ k ∈ Finset.range K, W.welfare (rate (p k))) ≤
-        (1 / 2) * (∑ l, p₀ l ^ 2) + (K : ℝ) * (α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2) := by
-      linarith
-    have h2 := mul_le_mul_of_nonneg_left h1 (inv_nonneg.mpr hαK.le)
-    have hlhs : (α * (K : ℝ))⁻¹ *
-        (α * ((K : ℝ) * W.welfare xStar - ∑ k ∈ Finset.range K, W.welfare (rate (p k)))) =
-        W.welfare xStar - (1 / (K : ℝ)) * ∑ k ∈ Finset.range K, W.welfare (rate (p k)) := by
-      field_simp [hα.ne', hKr.ne']
-    have hrhs : (α * (K : ℝ))⁻¹ *
-        ((1 / 2) * (∑ l, p₀ l ^ 2) + (K : ℝ) * (α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2)) =
-        (∑ l, p₀ l ^ 2) / (2 * α * (K : ℝ)) + α * ((Fintype.card L : ℝ) * B ^ 2) / 2 := by
-      field_simp [hα.ne', hKr.ne']
+  have hp0_eq : p 0 = p₀ := rfl
+  rw [hp0_eq] at hsum_slot
+  have h1 : α * ((K : ℝ) * W.welfare xStar - ∑ k ∈ Finset.range K, W.welfare (rate (p k))) ≤
+      (1 / 2) * (∑ l, p₀ l ^ 2) + (K : ℝ) * (α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2) := by
     linarith
+  have h2 := mul_le_mul_of_nonneg_left h1 (inv_nonneg.mpr (mul_pos hα hKr).le)
+  have hlhs : (α * (K : ℝ))⁻¹ *
+      (α * ((K : ℝ) * W.welfare xStar - ∑ k ∈ Finset.range K, W.welfare (rate (p k)))) =
+      W.welfare xStar - (1 / (K : ℝ)) * ∑ k ∈ Finset.range K, W.welfare (rate (p k)) := by
+    field_simp [hα.ne', hKr.ne']
+  have hrhs : (α * (K : ℝ))⁻¹ *
+      ((1 / 2) * (∑ l, p₀ l ^ 2) + (K : ℝ) * (α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2)) =
+      (∑ l, p₀ l ^ 2) / (2 * α * (K : ℝ)) + α * ((Fintype.card L : ℝ) * B ^ 2) / 2 := by
+    field_simp [hα.ne', hKr.ne']
   linarith
 
 /-- **Empirical capacity-violation bound for discrete-time single-schedule wireless dual control**:
@@ -827,9 +728,8 @@ theorem wirelessDualIter_load_sub_scheduledCapacity_le [Fintype R] [Fintype S]
   have hstep : ∀ k, α * (W.linkLoad (rate (p k)) l -
       if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) ≤ p (k + 1) l - p k l := fun k => by
     have hmax : p k l + α * (W.linkLoad (rate (p k)) l -
-        if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) ≤ p (k + 1) l := by
-      dsimp only [p, wirelessDualIter, wirelessDualStep]
-      exact le_max_right 0 _
+        if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) ≤ p (k + 1) l :=
+      le_max_right 0 _
     linarith
   have hsum := Finset.sum_le_sum fun k (_ : k ∈ Finset.range K) => hstep k
   rw [Finset.sum_range_sub (fun k => p k l) K, ← Finset.mul_sum, Finset.sum_sub_distrib] at hsum
@@ -844,20 +744,12 @@ theorem wirelessDualIter_load_sub_scheduledCapacity_le [Fintype R] [Fintype S]
         (if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) =
         ∑ s ∈ Finset.univ.filter (fun s => l ∈ W.schedule s),
           (if sched (p k) = s then (1 : ℝ) else 0) * W.capacity l := fun k _ => by
-      by_cases hl : l ∈ W.schedule (sched (p k))
-      · rw [ite_eq_left hl, Finset.sum_eq_single (sched (p k))]
-        · simp
-        · intro s _ hne; simp [Ne.symm hne]
-        · intro hnot
-          exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ (sched (p k)), hl⟩) hnot
-      · rw [ite_eq_right hl]
-        refine (Finset.sum_eq_zero fun s hs => ?_).symm
-        have hne : sched (p k) ≠ s := fun heq => hl (heq ▸ (Finset.mem_filter.mp hs).2)
-        simp [hne]
+      rw [← W.scheduledCapacity_single (sched (p k)) l]
+      refine Finset.sum_congr rfl fun s _ => ?_
+      simp [Pi.single_apply, eq_comm]
     rw [Finset.sum_congr rfl h1]
     sum_ring
-  have hαK : 0 < α * (K : ℝ) := mul_pos hα hKr
-  rw [le_div_iff₀ hαK]
+  rw [le_div_iff₀ (mul_pos hα hKr)]
   have hlhs : (W.linkLoad (empiricalAvgRate (fun k => rate (p k)) K) l -
       W.scheduledCapacity (empiricalScheduleDist (fun k => sched (p k)) K) l) * (α * (K : ℝ)) =
       α * ((∑ k ∈ Finset.range K, W.linkLoad (rate (p k)) l) -
@@ -895,15 +787,11 @@ theorem wirelessDualIter_lyapunov_le [Fintype R] [Fintype L] [Fintype S]
   have hrate_mem : ∀ k r, rate (p k) r ∈ Icc (0 : ℝ) (X r) := fun k r =>
     (clampedMyopicRate_spec (hU r) (hX0 r) (W.routePrice (p k) r)).1
   have hstep_lyap : ∀ k, lyapunov pStar (p (k + 1)) - lyapunov pStar (p k) ≤
-      α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2 := by
-    intro k
+      α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) / 2 := fun k => by
     have hdrift_nonpos : ∑ l, (p k l - pStar l) *
         (W.linkLoad (rate (p k)) l -
           if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) ≤ 0 := by
-      have hsched_eq : ∀ l, (if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) =
-          W.scheduledCapacity (Pi.single (sched (p k)) 1) l := fun l =>
-        (W.scheduledCapacity_single (sched (p k)) l).symm
-      simp_rw [hsched_eq]
+      simp_rw [← W.scheduledCapacity_single (sched (p k))]
       have hsplit : ∑ l, (p k l - pStar l) *
             (W.linkLoad (rate (p k)) l - W.scheduledCapacity (Pi.single (sched (p k)) 1) l) =
           (∑ r, (W.routePrice (p k) r - W.routePrice pStar r) * (rate (p k) r - xStar r)) +
@@ -912,64 +800,34 @@ theorem wirelessDualIter_lyapunov_le [Fintype R] [Fintype L] [Fintype S]
             ∑ l, p k l * W.scheduledCapacity (Pi.single (sched (p k)) 1) l) +
           (∑ l, pStar l * W.scheduledCapacity (Pi.single (sched (p k)) 1) l -
             ∑ l, pStar l * W.scheduledCapacity fStar l) := by
-        have hload : ∑ r, (W.routePrice (p k) r - W.routePrice pStar r) * (rate (p k) r - xStar r) =
-            ∑ l, (p k l - pStar l) * (W.linkLoad (rate (p k)) l - W.linkLoad xStar l) := by
-          simpa only [W.toNetworkUtilityModel.routePrice_sub, W.toNetworkUtilityModel.linkLoad_sub]
-            using W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad
-              (fun l => p k l - pStar l) (fun r => rate (p k) r - xStar r)
-        rw [hload]
+        rw [W.toNetworkUtilityModel.sum_routePrice_sub_mul_eq_sum_price_sub_mul_linkLoad]
         sum_ring
       rw [hsplit]
       have hrate_np : ∑ r, (W.routePrice (p k) r - W.routePrice pStar r) *
-          (rate (p k) r - xStar r) ≤ 0 := by
-        refine Finset.sum_nonpos fun r _ => ?_
+          (rate (p k) r - xStar r) ≤ 0 := Finset.sum_nonpos fun r _ => by
         have h1 := utility_sub_clampedMyopicRate_le (hU r) (q := W.routePrice (p k) r) (hX0 r)
           ⟨hkkt.feasible.1 r, hxStar_le r⟩
-        have h2 : W.utility r (rate (p k) r) - W.utility r (xStar r) ≤
-            W.routePrice pStar r * (rate (p k) r - xStar r) := by
-          have htan := (hU r).concaveOn.le_add_mul_of_hasDerivWithinAt
-            (hkkt.feasible.1 r) (hrate_mem k r).1 ((hU r).hasDerivWithinAt (hkkt.feasible.1 r))
-          have hprod : (derivWithin (W.utility r) (Ici 0) (xStar r) - W.routePrice pStar r) *
-              (rate (p k) r - xStar r) ≤ 0 := by
-            rcases eq_or_lt_of_le (hkkt.feasible.1 r) with hx0 | hxpos
-            · rw [← hx0, sub_zero]
-              exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hkkt.deriv_le r))
-                (hrate_mem k r).1
-            · rw [hkkt.deriv_eq_of_pos r hxpos, sub_self, zero_mul]
-          linarith
+        have h2 : W.utility r (rate (p k) r) - W.routePrice pStar r * rate (p k) r ≤
+            W.utility r (xStar r) - W.routePrice pStar r * xStar r :=
+          NetworkUtilityModel.IsKKT.priceTaking_optimal
+            (M := { W.toNetworkUtilityModel with capacity := W.scheduledCapacity fStar })
+            ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.price_nonneg, hkkt.comp_slack,
+              hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩
+            (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn) r (hrate_mem k r).1
         nlinarith
       have hcs_np : ∑ l, (p k l - pStar l) * (W.linkLoad xStar l - W.scheduledCapacity fStar l) ≤
-          0 := by
-        refine Finset.sum_nonpos fun l _ => ?_
-        have h1 := mul_nonpos_of_nonneg_of_nonpos (hp_nn k l) (sub_nonpos.mpr (hkkt.feasible.2.2 l))
-        linarith [hkkt.comp_slack l]
+          0 := Finset.sum_nonpos fun l _ => by
+        linarith [mul_nonpos_of_nonneg_of_nonpos (hp_nn k l) (sub_nonpos.mpr (hkkt.feasible.2.2 l)),
+          hkkt.comp_slack l]
       have hsched1 := hsched.le_scheduledCapacity_single hcap (hp_nn k) hkkt.feasible.2.1
       rw [one_mul] at hsched1
       have hsched2 := hkkt.schedule_opt (Pi.single (sched (p k)) 1) (isScheduleDist_single _)
       linarith
-    have hsq_b : ∑ l, (W.linkLoad (rate (p k)) l -
-        if l ∈ W.schedule (sched (p k)) then W.capacity l else 0) ^ 2 ≤
-        (Fintype.card L : ℝ) * B ^ 2 :=
-      W.sum_wirelessDualDrift_sq_le hcap (hrate_mem k) (sched (p k))
-    let d (l : L) : ℝ := W.linkLoad (rate (p k)) l -
-      if l ∈ W.schedule (sched (p k)) then W.capacity l else 0
-    have hsum_sq : ∑ l, (p (k + 1) l - pStar l) ^ 2 ≤
-        (∑ l, (p k l - pStar l) ^ 2) +
-        2 * α * (∑ l, (p k l - pStar l) * d l) + α ^ 2 * ((Fintype.card L : ℝ) * B ^ 2) := by
-      have h1 : ∑ l, (p (k + 1) l - pStar l) ^ 2 ≤
-          ∑ l, ((p k l - pStar l) ^ 2 +
-            2 * (p k l - pStar l) * (α * d l) + (α * d l) ^ 2) :=
-        Finset.sum_le_sum fun l _ => by
-          dsimp only [p, wirelessDualIter, wirelessDualStep]
-          exact sq_max_zero_sub_le (hkkt.price_nonneg l)
-      rw [show (∑ l, ((p k l - pStar l) ^ 2 + 2 * (p k l - pStar l) * (α * d l) + (α * d l) ^ 2)) =
-          (∑ l, (p k l - pStar l) ^ 2) + 2 * α * (∑ l, (p k l - pStar l) * d l) +
-          α ^ 2 * (∑ l, d l ^ 2) by sum_ring] at h1
-      linarith [mul_le_mul_of_nonneg_left hsq_b (sq_nonneg α)]
-    have hmul_np : 2 * α * (∑ l, (p k l - pStar l) * (W.linkLoad (rate (p k)) l -
-        if l ∈ W.schedule (sched (p k)) then W.capacity l else 0)) ≤ 0 :=
-      mul_nonpos_of_nonneg_of_nonpos (by positivity) hdrift_nonpos
+    have hsum_sq := W.sum_sq_wirelessDualStep_sub_le hcap sched α hkkt.price_nonneg (hrate_mem k)
+    have hmul_np := mul_nonpos_of_nonneg_of_nonpos (by positivity : (0 : ℝ) ≤ 2 * α) hdrift_nonpos
     unfold lyapunov
+    change (1 / 2 : ℝ) * ∑ l, (W.wirelessDualStep sched rate α (p k) l - pStar l) ^ 2 -
+        (1 / 2 : ℝ) * ∑ l, (p k l - pStar l) ^ 2 ≤ _
     linarith
   have hsum := Finset.sum_le_sum fun k (_ : k ∈ Finset.range K) => hstep_lyap k
   rw [Finset.sum_range_sub (fun k => lyapunov pStar (p k)) K, Finset.sum_const, Finset.card_range,
@@ -1039,7 +897,9 @@ private theorem foldl_greedy_dominated {L : Type*} [DecidableEq L]
         if 0 < weight a ∧ ∀ b ∈ s, a ≠ b ∧ ¬ conflict a b then insert a s else s) acc,
         (y = x ∨ conflict y x) ∧ weight x ≤ weight y := by
   induction order generalizing acc with
-  | nil => intro _ hx; simp at hx
+  | nil =>
+    intro _ hx
+    simp at hx
   | cons a rest ih =>
     rw [List.pairwise_cons] at hord
     intro x hx hwx
