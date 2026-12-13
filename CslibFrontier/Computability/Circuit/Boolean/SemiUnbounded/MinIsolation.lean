@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.Foundations.Data.Code.JustesenFamily
 
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -42,9 +41,9 @@ receive weight `0` (`seededGateWeight`). In normal form:
   polynomially bounded in `N` for logarithmic AND-depth
   (`generatedGateWeight_polynomial_of_log_depth`).
 
-This establishes the nonuniform combinatorial isolation step of #7920; uniform logspace weight
-evaluation, auxiliary pushdown automata, and the uniform `LogCFL = UAuxPDA(log n, poly)`
-endpoint remain open in #7920.
+This establishes the nonuniform combinatorial isolation step of #7920. The uniform
+`LogCFL = UAuxPDA(log n, poly)` endpoint is proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`.
 
 ## Main definitions
 

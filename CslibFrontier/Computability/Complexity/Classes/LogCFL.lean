@@ -30,10 +30,11 @@ logarithmic-space, polynomial-time specializations:
   `Cslib.Complexity.USPACE`.
 * `Cslib.Complexity.coUAuxPDA`: complements of problems in `UAuxPDA`.
 
-This is original library development for cslib-frontier #7920 (Work Package 3); the equivalence
-between Sudborough's `AuxPDA(log n, poly)` characterization and logspace reducibility to
-context-free languages, as well as the uniform equality `LogCFL = UAuxPDA = coUAuxPDA`, remain
-tracked in #7920.
+This is original library development for cslib-frontier #7920 (Work Package 3). The uniform
+equality `LogCFL = UAuxPDA = coUAuxPDA` is proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`. The equivalence between
+Sudborough's `AuxPDA(log n, poly)` characterization and logspace reducibility to context-free
+languages remains tracked in #7920.
 
 ## Main definitions
 

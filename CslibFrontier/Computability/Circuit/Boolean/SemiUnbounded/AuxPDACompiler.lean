@@ -45,9 +45,8 @@ The compiled circuit:
   compiled circuit's `orChild` relation whenever `M.Tr` is decidable.
 
 This is original formalization for Work Package 4 of cslib-frontier #7920 (not a registered cited
-result). Native `ComputableInSpace` multi-tape Turing-machine witnesses for the gate-query
-callback, unambiguous double-counting scans (`WeightCheck`/`WeightEval`), and the uniform
-`LogCFL = UAuxPDA = coUAuxPDA` endpoint remain tracked in #7920.
+result). The uniform `LogCFL = UAuxPDA = coUAuxPDA` endpoint built on this compiler is proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`.
 
 ## Main definitions
 

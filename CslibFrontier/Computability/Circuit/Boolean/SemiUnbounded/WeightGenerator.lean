@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -49,9 +48,9 @@ Two entry points are provided:
   logarithmic seed length `ℓ = O(log N)`, and polynomial weights `ρ < 6 ^ (K + ℓ) = poly(N)`
   whenever `K = O(log N)` (`generatedGateWeight_certified`).
 
-This is original library development for #7920 (not a registered cited result); AuxPDA models,
-uniform circuit interfaces, unambiguous proof-tree scans, and `LogCFL = UAuxPDA(log n, poly)`
-remain tracked in #7920.
+This is original library development for #7920 (not a registered cited result). The uniform
+`LogCFL = UAuxPDA(log n, poly)` endpoint is proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`.
 
 ## Main definitions
 
