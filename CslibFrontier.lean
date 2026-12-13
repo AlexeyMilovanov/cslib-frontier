@@ -10405,6 +10405,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteFie
 public import CslibFrontier.Foundations.Data.MvPolynomial.InitialMonomial
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Time
 public import CslibFrontier.Computability.Streaming.Frequency
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.RationalImageFiltration
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Couplings
 public import CslibFrontier.Algorithms.LinearAlgebra.FreeResponseCertificate
 public import CslibFrontier.Algorithms.Lean.TrimmedYates
