@@ -72,5 +72,5 @@ register_result "mash-period" where
     next-state map, with M' = M / gcd(F, M); this is the period of the whole state, \
     accumulators and registers. The source tabulates orders 1 to 4 for a fraction in lowest \
     terms (period_eq spells those out); the theorem covers every order and every F. The output \
-    has the same period (output_add_period) but its minimal period may be smaller and is not \
-    determined here."
+    has the same period (output_add_period); by runOutput_add_eq_iff it has no smaller positive \
+    period from cycle k on, which the theorems listed here do not state themselves."

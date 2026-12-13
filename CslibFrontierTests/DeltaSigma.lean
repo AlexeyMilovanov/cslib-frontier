@@ -25,8 +25,9 @@ Kernel-checked clients of `CslibFrontier.Languages.Electrical.DeltaSigma`.
   (pp. 76 and 170), from `MASH.minimalPeriod_reset`; the outputs have no smaller period. Orders
   5, 6 and 8, where the general theorem goes beyond Banerjee's table. For Hosseini and Kennedy's
   Fig. 3 (p. 2629), the state period from zero seeds and the accumulator return period from an
-  odd first seed, which equal its output sequence lengths (the output periods themselves are
-  not proved), and a seed that lengthens the period of a zero numerator (Banerjee, p. 171).
+  odd first seed, which equal its output sequence lengths, and for the latter the output
+  period itself (`MASH.runOutput_add_eq_iff_of_odd_seed`), and a seed that lengthens the
+  period of a zero numerator (Banerjee, p. 171).
 * **Odd seeds** at orders 2, 4 and 5, accumulator return periods against the rows of Hosseini
   and Kennedy's Table I (p. 2629), at order 1, which is not a row of the table, and at order 8,
   beyond it, where the parity of the input splits the period again.
@@ -128,15 +129,23 @@ example : (List.range' 5 4).map (fun k => MASH.period k 10) = [200, 200, 200, 40
 output sequence length 4096 from zero seeds and 32768 with the first seed at `1`. Here the
 minimal period of the state from zero seeds is 4096 (`MASH.minimalPeriod_reset`), and with the
 first seed at `1` the accumulators return exactly at the multiples of `2^15 = 32768`
-(`MASH.map_acc_runState_eq_iff_of_odd`). These are the state and accumulator periods; the
-minimal periods of the outputs are not proved. -/
+(`MASH.map_acc_runState_eq_iff_of_odd`), and the output is periodic with the same minimal period
+from cycle 3 on: its sequence length is 32768 (`MASH.runOutput_add_eq_iff_of_odd_seed`). -/
 example : Function.minimalPeriod (fun s => (MASH.step (2 ^ 14) 8 s).2) (MASH.reset 3) = 4096 ∧
-    ∀ t, (runState (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map
-        MASH.Stage.acc = [1, 0, 0] ↔ 2 ^ 15 ∣ t := by
+    (∀ t, (runState (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map
+        MASH.Stage.acc = [1, 0, 0] ↔ 2 ^ 15 ∣ t) ∧
+    ∀ t, (∀ m, 3 ≤ m → runOutput (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩]
+        (m + t) = runOutput (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] m) ↔
+      2 ^ 15 ∣ t := by
   refine ⟨?_, fun t => MASH.map_acc_runState_eq_iff_of_odd 8 (by norm_num) (by norm_num)
-    (by norm_num) (by decide) t⟩
-  rw [MASH.minimalPeriod_reset (by norm_num) 8 (by norm_num)]
-  decide +kernel
+    (by norm_num) (by decide) t, fun t => ?_⟩
+  · rw [MASH.minimalPeriod_reset (by norm_num) 8 (by norm_num)]
+    decide +kernel
+  have h := MASH.runOutput_add_eq_iff_of_odd_seed (n := 14) (F := 8) (u := ⟨1, 0⟩)
+    (ss := [⟨0, 0⟩, ⟨0, 0⟩]) (by simp) (by norm_num) (by decide) t
+  rw [show 14 + Nat.log 2 (if Odd 8 then [(⟨0, 0⟩ : MASH.Stage), ⟨0, 0⟩].length + 1
+    else [(⟨0, 0⟩ : MASH.Stage), ⟨0, 0⟩].length) = 15 by decide +kernel] at h
+  exact h
 
 /-- A seed can lengthen the period beyond that of the reset state: with numerator `0` the reset
 state is fixed, but the seed `1` in the first stage of a third-order MASH with `M = 10` gives
