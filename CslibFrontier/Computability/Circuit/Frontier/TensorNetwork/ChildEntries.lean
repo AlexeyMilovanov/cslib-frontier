@@ -208,7 +208,7 @@ of `q` against `g`, an interpolation value mapping to `ζ`, and the dense expone
 Then along a ring map `ψ` from `A_p`, at the packet's precision, to `R`, the descriptor's entry at
 the bits on its ports is the child's entry. -/
 theorem map_val_entry_child_inr [DecidableEq V] {T : Type} {ev : T → List Bool → List ℕ}
-    (β : P × Fin (2 ^ (i + 1)) × Fin p → ℕ) (g : G)
+    (β : CauchyMode P (2 ^ (i + 1)) p → ℕ) (g : G)
     (q : P)
     (cs : List ({e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti
         hti').group (N.src e) = g} ⊕
@@ -219,7 +219,7 @@ theorem map_val_entry_child_inr [DecidableEq V] {T : Type} {ev : T → List Bool
     (ha : c.a = a) (hL : c.L = 2 ^ a) (hi : c.i = i) (htiles : c.tiles = 2 ^ (i + 1))
     (ht' : c.t = t) (hnb : c.nb = p) (he₁ : c.e₁ = decide ((sym q).1 = g))
     (he₂ : c.e₂ = decide ((sym q).2 = g)) (hdiffer : c.differ = decide ((sym q).1 ≠ (sym q).2))
-    (hβ : ∀ Z : Fin (2 ^ (i + 1)) × Fin p, βd.getD (finProdFinEquiv Z) 0 = β (q, Z))
+    (hβ : ∀ Z : Fin (2 ^ (i + 1)) × Fin p, βd.getD (finProdFinEquiv Z) 0 = β ⟨q, Z.1, Z.2⟩)
     (y : {e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group
         (N.src e) = g} ⊕
       {e // (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').group

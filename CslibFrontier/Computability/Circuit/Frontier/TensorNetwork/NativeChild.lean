@@ -212,32 +212,37 @@ and renumbered ports, then one packet vertex per packet. -/
 
 /-! ### The modes of a node -/
 
-/-- The packet-major numbering of the modes `(q, y, b)`: `q · T p + y · p + b`. -/
-@[expose] def modeEquiv (P T p : ℕ) : Fin P × Fin T × Fin p ≃ Fin (P * (T * p)) :=
-  (Equiv.prodCongr (Equiv.refl _) finProdFinEquiv).trans finProdFinEquiv
+/-- The packet-major numbering of the modes `⟨q, y, b⟩`: `q · T p + y · p + b`. -/
+@[expose] def modeEquiv (P T p : ℕ) :
+    TensorNetwork.CauchyMode (Fin P) T p ≃ Fin (P * (T * p)) :=
+  (Equiv.mk
+      (fun Z : TensorNetwork.CauchyMode (Fin P) T p => (Z.packet, Z.tile, Z.deg))
+      (fun ⟨q, y, b⟩ => (⟨q, y, b⟩ : TensorNetwork.CauchyMode (Fin P) T p))
+      (fun _ => rfl) (fun ⟨_, _, _⟩ => rfl)).trans <|
+    (Equiv.prodCongr (Equiv.refl _) finProdFinEquiv).trans finProdFinEquiv
 
 /-- **The modes of a node, packet-major.** -/
-@[expose] def modeList (P T p : ℕ) : List (Fin P × Fin T × Fin p) :=
+@[expose] def modeList (P T p : ℕ) : List (TensorNetwork.CauchyMode (Fin P) T p) :=
   List.ofFn (modeEquiv P T p).symm
 
 /-- **The weights of the modes, packet-major**: the mode `(q, y, b)` has weight `b + 1`. -/
 @[expose] def modeWeights (P T p : ℕ) : List ℕ :=
   (List.range (P * (T * p))).map fun j => j % p + 1
 
-theorem modeEquiv_apply_val {P T p : ℕ} (Z : Fin P × Fin T × Fin p) :
-    (modeEquiv P T p Z : ℕ) = let (q, y, b) := Z; (q : ℕ) * (T * p) + (y * p + b) := by
-  rcases Z with ⟨q, y, b⟩
-  simp only [modeEquiv, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.coe_refl, Prod.map,
-    id_eq, finProdFinEquiv_apply_val]
+theorem modeEquiv_apply_val {P T p : ℕ} (Z : TensorNetwork.CauchyMode (Fin P) T p) :
+    (modeEquiv P T p Z : ℕ) = (Z.packet : ℕ) * (T * p) + (Z.tile * p + Z.deg) := by
+  simp only [modeEquiv, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.prodCongr_apply,
+    Equiv.coe_refl, Prod.map, id_eq, finProdFinEquiv_apply_val]
   ring
 
 theorem nodup_modeList (P T p : ℕ) : (modeList P T p).Nodup :=
   List.nodup_ofFn.mpr (modeEquiv P T p).symm.injective
 
-theorem mem_modeList {P T p : ℕ} (Z : Fin P × Fin T × Fin p) : Z ∈ modeList P T p :=
+theorem mem_modeList {P T p : ℕ} (Z : TensorNetwork.CauchyMode (Fin P) T p) :
+    Z ∈ modeList P T p :=
   List.mem_ofFn.mpr ⟨modeEquiv P T p Z, by simp⟩
 
-theorem idxOf_modeList {P T p : ℕ} (Z : Fin P × Fin T × Fin p) :
+theorem idxOf_modeList {P T p : ℕ} (Z : TensorNetwork.CauchyMode (Fin P) T p) :
     (modeList P T p).idxOf Z = modeEquiv P T p Z := by
   have h : (modeList P T p)[(modeEquiv P T p Z : ℕ)]'(by simp [modeList]) = Z := by
     simp [modeList]
@@ -245,29 +250,30 @@ theorem idxOf_modeList {P T p : ℕ} (Z : Fin P × Fin T × Fin p) :
     (by simp [modeList])
   rwa [h] at this
 
-/-- The last coordinate of a mode is its number modulo `p`. -/
-theorem val_modeEquiv_symm_snd_snd {P T p : ℕ} (j : Fin (P * (T * p))) :
-    (let (_, _, b) := (modeEquiv P T p).symm j; (b : ℕ)) = j % p := by
-  obtain ⟨⟨q, y, b⟩, hZ⟩ : ∃ Z, (modeEquiv P T p).symm j = Z := ⟨_, rfl⟩
-  have hj : (j : ℕ) = q * (T * p) + (y * p + b) := by
+/-- The degree coordinate of a mode is its number modulo `p`. -/
+theorem val_modeEquiv_symm_deg {P T p : ℕ} (j : Fin (P * (T * p))) :
+    (((modeEquiv P T p).symm j).deg : ℕ) = j % p := by
+  obtain ⟨Z, hZ⟩ : ∃ Z, (modeEquiv P T p).symm j = Z := ⟨_, rfl⟩
+  have hj : (j : ℕ) = (Z.packet : ℕ) * (T * p) + (Z.tile * p + Z.deg) := by
     rw [← Equiv.apply_symm_apply (modeEquiv P T p) j, hZ, modeEquiv_apply_val]
-  rw [hZ, hj, show (q : ℕ) * (T * p) + (y * p + b) = b + p * (q * T + y) by ring,
-    Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt b.isLt]
+  rw [hZ, hj, show (Z.packet : ℕ) * (T * p) + (Z.tile * p + Z.deg) =
+      Z.deg + p * (Z.packet * T + Z.tile) by ring,
+    Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt Z.deg.isLt]
 
 /-- The weights listed along the modes are `modeWeights`. -/
 theorem map_modeList_weight (P T p : ℕ) :
-    (modeList P T p).map (fun (_, _, b) => (b : ℕ) + 1) = modeWeights P T p := by
+    (modeList P T p).map (fun Z => (Z.deg : ℕ) + 1) = modeWeights P T p := by
   apply List.ext_getElem (by simp [modeList, modeWeights])
   intro j h₁ h₂
   simp only [modeList, List.getElem_map, List.getElem_ofFn, modeWeights, List.getElem_range]
-  have h := val_modeEquiv_symm_snd_snd (P := P) (T := T) (p := p) ⟨j, by simpa [modeList] using h₁⟩
+  have h := val_modeEquiv_symm_deg (P := P) (T := T) (p := p) ⟨j, by simpa [modeList] using h₁⟩
   simpa only [Fin.val_mk] using congrArg (· + 1) h
 
 /-- **The slice of a packet** reads the mode tuple of `β`: entry `b + p y` of the slice of `q` is
-the exponent of the mode `(q, y, b)`. -/
+the exponent of the mode `⟨q, y, b⟩`. -/
 theorem getD_betaSlice {P i pt : ℕ} (β : List ℕ) (q : Fin P) (Z : Fin (2 ^ (i + 1)) × Fin pt) :
     (betaSlice i pt β q).getD (finProdFinEquiv Z) 0 =
-      BudgetTuples.ofList (modeList P (2 ^ (i + 1)) pt) β (q, Z) := by
+      BudgetTuples.ofList (modeList P (2 ^ (i + 1)) pt) β ⟨q, Z.1, Z.2⟩ := by
   have hZ : (finProdFinEquiv Z : ℕ) < 2 ^ (i + 1) * pt := (finProdFinEquiv Z).isLt
   rw [BudgetTuples.ofList, idxOf_modeList, modeEquiv_apply_val, betaSlice,
     List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hZ, List.getElem?_drop,

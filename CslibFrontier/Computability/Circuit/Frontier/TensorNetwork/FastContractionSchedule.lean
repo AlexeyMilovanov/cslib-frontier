@@ -224,11 +224,19 @@ theorem length_budgetTuples_modeWeights (P T p : ℕ) :
     (BudgetTuples.budgetTuples (modeWeights P T p) p).length =
       Finset.card (TensorNetwork.modeBudget (modeWeight (Fin P) (Fin T) p) p) := by
   have h := BudgetTuples.sum_filter_weight_lt_eq (nodup_modeList P T p) mem_modeList
-    (w := modeWeight (Fin P) (Fin T) p) (fun _ => Nat.succ_pos _) p
-    (S := ℕ) (fun _ => 1)
+    (w := fun Z : TensorNetwork.CauchyMode (Fin P) T p => (Z.deg : ℕ) + 1)
+    (fun _ => Nat.succ_pos _) p (S := ℕ) (fun _ => 1)
   rw [map_modeList_weight] at h
   simp only [Finset.sum_const, smul_eq_mul, mul_one, List.map_const', List.sum_replicate] at h
-  rw [TensorNetwork.modeBudget, h]
+  rw [← h]
+  let e : TensorNetwork.CauchyMode (Fin P) T p ≃ Fin P × Fin T × Fin p :=
+    ⟨fun Z => (Z.packet, Z.tile, Z.deg), fun ⟨q, y, b⟩ => ⟨q, y, b⟩, fun _ => rfl,
+      fun ⟨_, _, _⟩ => rfl⟩
+  refine Finset.card_equiv (e.arrowCongr (Equiv.refl ℕ)) fun β => ?_
+  simp only [TensorNetwork.modeBudget, Finset.mem_filter, Fintype.mem_piFinset, Finset.mem_range,
+    Equiv.arrowCongr_apply, Equiv.coe_refl, Function.comp_apply, id_eq]
+  exact and_congr ⟨fun h Z => h (e.symm Z), fun h Z => h (e Z)⟩
+    (iff_of_eq (congrArg (· < p) (Fintype.sum_equiv e _ _ fun _ => rfl)))
 
 /-- **The length of the cursor's list**: at most `T n B r` for `T` nodes, `n` points, at most `B`
 tuples at each node and `r` groups. -/

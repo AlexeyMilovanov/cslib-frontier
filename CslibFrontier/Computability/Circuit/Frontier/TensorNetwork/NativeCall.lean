@@ -110,10 +110,10 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
   -- Modulo `2 ^ {p_t}` the values are the right side of (D.16).
   have hv : ∀ t (ht : t ∈ recoveryNodes a) (hq : 0 < taperMult u h t) (k : Fin ζl.length),
       Ideal.Quotient.mk (nodeIdeal (RingO hirr) (Fintype.card (Fin D.numEdges)) a h p t) (v t k) =
-        ∑ β ∈ TensorNetwork.modeBudget (fun Z : Fin (parentPacking hD a).numPackets ×
-            Fin (2 ^ (padicValInt 2 t + 1)) ×
-            Fin (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t)) =>
-              (Z.2.2 : ℕ) + 1)
+        ∑ β ∈ TensorNetwork.modeBudget (fun Z : TensorNetwork.CauchyMode
+            (Fin (parentPacking hD a).numPackets) (2 ^ (padicValInt 2 t + 1))
+            (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t)) =>
+              (Z.deg : ℕ) + 1)
             (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t)),
           ∏ g, ((parentSplitting hirr hD ev a p u h hua ht hq (ζl.getD k [])).child β
             g).contraction := by

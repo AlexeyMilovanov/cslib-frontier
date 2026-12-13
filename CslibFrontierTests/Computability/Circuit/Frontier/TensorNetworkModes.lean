@@ -154,16 +154,25 @@ private def cauchySym (_ : Unit) : Bool × Bool := (false, true)
 private noncomputable abbrev κ := Rat.padicIntegerToZModPow 2 2
 
 example :
-    (modeBudget (fun Z : Unit × Fin (2 ^ (0 + 1)) × Fin 2 => (Z.2.2 : ℕ) + 1) 2).card = 3 ∧
+    Fintype.card (CauchyMode (Fin 2) 4 3) = 24 ∧
+    (⟨(0 : Fin 2), 1, 2⟩ : CauchyMode (Fin 2) 4 3) ≠ ⟨1, 1, 2⟩ ∧
+    (⟨(0 : Fin 2), 1, 2⟩ : CauchyMode (Fin 2) 4 3) ≠ ⟨0, 2, 2⟩ ∧
+    (⟨(0 : Fin 2), 1, 2⟩ : CauchyMode (Fin 2) 4 3) ≠ ⟨0, 1, 0⟩ ∧
+    Finset.card (Finset.univ.filter fun Z : CauchyMode (Fin 2) 4 3 =>
+      Z.packet = 1 ∧ Z.deg = 0) = 4 := by
+  decide
+
+example :
+    (modeBudget (fun Z : CauchyMode Unit (2 ^ (0 + 1)) 2 => (Z.deg : ℕ) + 1) 2).card = 3 ∧
     cauchyModeForm (ZMod (2 ^ 2)) 0 (fun _ : Fin 2 => ()) cauchySlot cauchySym (p := 2)
-      ((), 1, 0) 1 = 1 ∧
+      ⟨(), 1, 0⟩ 1 = 1 ∧
     cauchyModeForm (ZMod (2 ^ 2)) 0 (fun _ : Fin 2 => ()) cauchySlot cauchySym (p := 2)
-      ((), 0, 0) 1 = 0 := by
+      ⟨(), 0, 0⟩ 1 = 0 := by
   decide
 
 example (ζ : ZMod (2 ^ 2)) :
     cauchyModeCoeff κ ζ 1 0 1 (fun _ : Fin 2 => ()) cauchySlot cauchySym (p := 2) 0
-      ((), 1, 0) = 0 := by
+      ⟨(), 1, 0⟩ = 0 := by
   simp [cauchyModeCoeff, cauchySlot]
 
 example : listCoeff (R := ℤ) ({()} : Finset Unit)
