@@ -4540,6 +4540,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protoc
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 public import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 public import CslibFrontier.Computability.PCP.PoweringBound
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyCover
 public import CslibFrontier.GameTheory.Strategic.IrrationalNash
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Deficiency47
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.RecoveryCapacity
