@@ -16,12 +16,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Foundations.Data.List.IsSortedLT
 public import Mathlib.Data.Finset.Sort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-!
 # The Frankl–Wilson graph is strongly explicit
@@ -51,6 +49,11 @@ both predicates run in time polylogarithmic in `N`.
 
 ## Main definitions
 
+* `Cslib.ExplicitRamsey.SubsetLabelQuery`, `Cslib.ExplicitRamsey.SubsetAdjQuery`,
+  `Cslib.ExplicitRamsey.FranklWilsonAdjQuery`: query records for vertex-label recognition and
+  adjacency, together with their binary-natural encodings
+  `Cslib.ExplicitRamsey.encSubsetLabelQuery`, `Cslib.ExplicitRamsey.encSubsetAdjQuery` and
+  `Cslib.ExplicitRamsey.encFranklWilsonAdjQuery`.
 * `Cslib.ExplicitRamsey.subsetLabel`: the name of a `d`-subset of `Fin n`.
 * `Cslib.ExplicitRamsey.isSubsetLabel`, `Cslib.ExplicitRamsey.subsetAdj`: recognition and
   Frankl–Wilson adjacency on names, for general `n`, `d` and `p`.
@@ -80,40 +83,87 @@ open Finset SimpleGraph Turing.MultiTapeTM
 
 namespace Cslib.ExplicitRamsey
 
-/-- Target subset size `q.2.1` in an `(n, d, l)` label query. -/
-abbrev labelSize (q : ℕ × ℕ × List ℕ) : ℕ := q.2.1
+/-- A query asking whether `entries` names a `size`-subset of `Fin bound`. -/
+@[ext]
+structure SubsetLabelQuery : Type where
+  /-- Strict upper bound `n` on entries, giving the ground set `Fin n`. -/
+  bound : ℕ
+  /-- Target subset size `d`. -/
+  size : ℕ
+  /-- Candidate vertex label `l`. -/
+  entries : List ℕ
 
-/-- Candidate entry list `q.2.2` in an `(n, d, l)` label query. -/
-abbrev labelEntries (q : ℕ × ℕ × List ℕ) : List ℕ := q.2.2
+/-- Binary-natural encoding of `SubsetLabelQuery`: `bound`, `size` and `entries`, in that order,
+with `bound` and `size` framed. -/
+enc_structure encSubsetLabelQuery : SubsetLabelQuery where
+  bound : encNat,
+  size : encNat,
+  entries : (encList encNat)
 
 /-- Recognizes names of `d`-subsets of `Fin n`: strictly increasing lists of length `d` with
-entries below `n`. The input is `(n, d, l)`. -/
-@[expose] def isSubsetLabel (q : ℕ × ℕ × List ℕ) : Bool :=
-  decide ((labelEntries q).length = labelSize q) && (labelEntries q).isSortedLT &&
-    (labelEntries q).all fun x => decide (x < q.1)
+entries below `n`. -/
+@[expose] def isSubsetLabel (q : SubsetLabelQuery) : Bool :=
+  decide (q.entries.length = q.size) && q.entries.isSortedLT &&
+    q.entries.all fun x => decide (x < q.bound)
 
-/-- Residue target `q.2.1` in a `(p, d, a, b)` Frankl–Wilson adjacency query. -/
-abbrev adjResidue (q : ℕ × ℕ × List ℕ × List ℕ) : ℕ := q.2.1
+/-- A query asking whether vertex labels `first` and `second` are adjacent in the Frankl–Wilson
+graph with modulus `modulus` and excluded intersection residue `residue`. -/
+@[ext]
+structure SubsetAdjQuery : Type where
+  /-- Modulus `p` for the intersection-size congruence. -/
+  modulus : ℕ
+  /-- Excluded intersection residue `d` modulo `modulus`. -/
+  residue : ℕ
+  /-- First vertex label `a`. -/
+  first : List ℕ
+  /-- Second vertex label `b`. -/
+  second : List ℕ
 
-/-- First vertex label `q.2.2.1` in a `(p, d, a, b)` Frankl–Wilson adjacency query. -/
-abbrev adjFirst (q : ℕ × ℕ × List ℕ × List ℕ) : List ℕ := q.2.2.1
-
-/-- Second vertex label `q.2.2.2` in a `(p, d, a, b)` Frankl–Wilson adjacency query. -/
-abbrev adjSecond (q : ℕ × ℕ × List ℕ × List ℕ) : List ℕ := q.2.2.2
+/-- Binary-natural encoding of `SubsetAdjQuery`: `modulus`, `residue`, `first` and `second`, in
+that order, with the first three fields framed. -/
+enc_structure encSubsetAdjQuery : SubsetAdjQuery where
+  modulus : encNat,
+  residue : encNat,
+  first : (encList encNat),
+  second : (encList encNat)
 
 /-- Frankl–Wilson adjacency on names: whether the number of entries of the first name occurring in
-the second is not congruent to `d` mod `p`. The input is `(p, d, a, b)`. -/
-@[expose] def subsetAdj (q : ℕ × ℕ × List ℕ × List ℕ) : Bool :=
-  ((adjFirst q).filter fun x => decide (x ∈ adjSecond q)).length % q.1 != adjResidue q % q.1
+the second is not congruent to `residue` mod `modulus`. -/
+@[expose] def subsetAdj (q : SubsetAdjQuery) : Bool :=
+  (q.first.filter fun x => decide (x ∈ q.second)).length % q.modulus != q.residue % q.modulus
+
+/-- A query asking whether vertex labels `first` and `second` are adjacent in the Frankl–Wilson
+graph for `prime`. -/
+@[ext]
+structure FranklWilsonAdjQuery : Type where
+  /-- Prime parameter `p` of the Frankl–Wilson graph. -/
+  prime : ℕ
+  /-- First vertex label `a`. -/
+  first : List ℕ
+  /-- Second vertex label `b`. -/
+  second : List ℕ
+
+@[expose] section
+
+deriving instance DecidableEq for SubsetLabelQuery, SubsetAdjQuery, FranklWilsonAdjQuery
+
+end
+
+/-- Binary-natural encoding of `FranklWilsonAdjQuery`: `prime`, `first` and `second`, in that
+order, with `prime` and `first` framed. -/
+enc_structure encFranklWilsonAdjQuery : FranklWilsonAdjQuery where
+  prime : encNat,
+  first : (encList encNat),
+  second : (encList encNat)
 
 /-- Recognizes names of vertices of the Frankl–Wilson graph for the prime `p`: the
 `(p² - 1)`-subsets of `Fin (p ^ 3)`. The input is `(p, l)`. -/
 @[expose] def franklWilsonIsLabel (q : ℕ × List ℕ) : Bool :=
-  isSubsetLabel (q.1 ^ 3, q.1 ^ 2 - 1, q.2)
+  isSubsetLabel { bound := q.1 ^ 3, size := q.1 ^ 2 - 1, entries := q.2 }
 
-/-- Adjacency on names in the Frankl–Wilson graph for the prime `p`. The input is `(p, a, b)`. -/
-@[expose] def franklWilsonAdj (q : ℕ × List ℕ × List ℕ) : Bool :=
-  subsetAdj (q.1, q.1 ^ 2 - 1, q.2)
+/-- Adjacency on names in the Frankl–Wilson graph for the prime `p`. -/
+@[expose] def franklWilsonAdj (q : FranklWilsonAdjQuery) : Bool :=
+  subsetAdj { modulus := q.prime, residue := q.prime ^ 2 - 1, first := q.first, second := q.second }
 
 /-- The name of a `d`-subset of `Fin n`: its elements in increasing order. -/
 def subsetLabel {n d : ℕ} (s : {s : Finset (Fin n) // #s = d}) : List ℕ :=
@@ -139,10 +189,11 @@ theorem subsetLabel_injective {n d : ℕ} : Function.Injective (subsetLabel (n :
 /-- The names of the `d`-subsets of `Fin n` are exactly the lists accepted by `isSubsetLabel`, the
 strictly increasing lists of length `d` with entries below `n`. -/
 theorem range_subsetLabel (n d : ℕ) :
-    Set.range (subsetLabel (n := n) (d := d)) = {l | isSubsetLabel (n, d, l) = true} := by
+    Set.range (subsetLabel (n := n) (d := d)) =
+      {l | isSubsetLabel { bound := n, size := d, entries := l } = true} := by
   ext l
-  simp only [Set.mem_range, Set.mem_ofPred_eq, isSubsetLabel, labelSize, labelEntries,
-    Bool.and_eq_true, decide_eq_true_eq, List.isSortedLT_iff, List.all_eq_true]
+  simp only [Set.mem_range, Set.mem_ofPred_eq, isSubsetLabel, Bool.and_eq_true, decide_eq_true_eq,
+    List.isSortedLT_iff, List.all_eq_true]
   constructor
   · rintro ⟨s, rfl⟩
     refine ⟨⟨?_, sortedLT_subsetLabel s⟩, fun x hx => ?_⟩
@@ -178,47 +229,44 @@ private theorem card_inter_eq_length {n d : ℕ} (s t : {s : Finset (Fin n) // #
 /-- Adjacency in the Frankl–Wilson graph on the `d`-subsets of `Fin n` is `subsetAdj` on names. -/
 theorem franklWilsonGraph_adj_iff_subsetAdj {n p d : ℕ} (s t : {s : Finset (Fin n) // #s = d}) :
     (franklWilsonGraph (Fin n) p d).Adj s t ↔
-      subsetAdj (p, d, subsetLabel s, subsetLabel t) = true := by
+      subsetAdj { modulus := p, residue := d, first := subsetLabel s, second := subsetLabel t } =
+        true := by
   rw [franklWilsonGraph_adj, card_inter_eq_length, subsetAdj, bne_iff_ne]
 
 /-- Adjacency in the Frankl–Wilson graph for the prime `p` is `franklWilsonAdj` on names. -/
 theorem franklWilsonGraph_adj_iff_franklWilsonAdj {p : ℕ}
     (s t : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1}) :
     (franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1)).Adj s t ↔
-      franklWilsonAdj (p, subsetLabel s, subsetLabel t) = true :=
+      franklWilsonAdj { prime := p, first := subsetLabel s, second := subsetLabel t } = true :=
   franklWilsonGraph_adj_iff_subsetAdj s t
 
 /-- Names are recognized in polynomial time in the binary lengths of `n`, `d` and the name. -/
 theorem computableInPolyTime_isSubsetLabel :
-    ComputableInPolyTime isSubsetLabel (encProd encNat (encProd encNat (encList encNat)))
-      encBool := by
+    ComputableInPolyTime isSubsetLabel encSubsetLabelQuery encBool := by
   unfold isSubsetLabel List.isSortedLT
   fun_prop
 
 /-- Adjacency on names is polynomial time in the binary lengths of `p`, `d` and the two names. -/
 theorem computableInPolyTime_subsetAdj :
-    ComputableInPolyTime subsetAdj
-      (encProd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))) encBool := by
+    ComputableInPolyTime subsetAdj encSubsetAdjQuery encBool := by
   unfold subsetAdj
-  let enc := encProd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))
-  have hleft : ComputableInPolyTime (fun q : ℕ × ℕ × List ℕ × List ℕ =>
-        (q.2.2.1.filter fun x => decide (x ∈ q.2.2.2)).length % q.1)
-      enc encNat := ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
-  have hright : ComputableInPolyTime (fun q : ℕ × ℕ × List ℕ × List ℕ => q.2.1 % q.1) enc encNat :=
-    ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
+  have hleft := ComputableInPolyTime.binary_mod' (input := encSubsetAdjQuery)
+    (left := fun q => (q.first.filter fun x => decide (x ∈ q.second)).length)
+    (right := SubsetAdjQuery.modulus) (by fun_prop) (by fun_prop)
+  have hright := ComputableInPolyTime.binary_mod' (input := encSubsetAdjQuery)
+    (left := SubsetAdjQuery.residue) (right := SubsetAdjQuery.modulus) (by fun_prop) (by fun_prop)
   fun_prop
 
 /-- Names of vertices of the Frankl–Wilson graph are recognized in polynomial time, uniformly in
 the prime `p`. -/
 theorem computableInPolyTime_franklWilsonIsLabel :
     ComputableInPolyTime franklWilsonIsLabel (encProd encNat (encList encNat)) encBool := by
-  unfold franklWilsonIsLabel isSubsetLabel List.isSortedLT
-  fun_prop
+  unfold franklWilsonIsLabel
+  exact computableInPolyTime_isSubsetLabel.comp (by fun_prop)
 
 /-- Adjacency in the Frankl–Wilson graph is polynomial time on names, uniformly in the prime `p`. -/
 theorem computableInPolyTime_franklWilsonAdj :
-    ComputableInPolyTime franklWilsonAdj
-      (encProd encNat (encProd (encList encNat) (encList encNat))) encBool := by
+    ComputableInPolyTime franklWilsonAdj encFranklWilsonAdjQuery encBool := by
   unfold franklWilsonAdj
   exact computableInPolyTime_subsetAdj.comp (by fun_prop)
 
