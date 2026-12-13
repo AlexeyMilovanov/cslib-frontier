@@ -11364,6 +11364,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.GoldreichLevin
 public import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
 public import CslibFrontier.Foundations.Quantum.Algebra.Braiding
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.LazyDiagonal
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
