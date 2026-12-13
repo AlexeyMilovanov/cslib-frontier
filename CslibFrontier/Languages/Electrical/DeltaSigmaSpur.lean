@@ -36,9 +36,17 @@ offsets only; line amplitudes, and what the loop does with them, are outside thi
   every order `k`, `0 < M`, constant input `F`, start cycle `n₀` and window of `L` periods,
   the transform of the output vanishes at the bins that are not multiples of `L`: lines only
   at offsets `f_PFD · j / P`.
-
-Banerjee's Table 21.2 (p. 171), which gives `P / M` by order and by the factors 2 and 3 of the
-denominator, follows from this and `MASH.period_eq`; #10441 tracks it.
+* `MASH.dft_output_eq_zero_period`: from the reset state, for every order `k` and any constant
+  input `F`, a window of `L` unreduced periods `MASH.period k M` vanishes off the multiples of `L`
+  (since `MASH.period k (M / gcd F M) ∣ MASH.period k M`; `0 < M` follows from `[NeZero N]`).
+* `MASH.dft_output_eq_zero_table`: a containment step after Banerjee's Table 21.2 (p. 171;
+  non-vanishing of lines on the grid remains open in #10441). From the reset state, for every
+  order `k ≤ 4` and any constant input `F`, the lines can only lie on the multiples of
+  `f_PFD / (M · x)` with `x` the table's sub-fractional denominator: `1` at orders 0 and 1; `2`
+  at order 2 for even `M`; `2`, `3` or `6` at order 3 and `4`, `3` or `12` at order 4 as `M` has
+  the factor 2, 3 or both; and `1` (no sub-fractional spurs) when `M` has neither factor. For
+  `F / M` in lowest terms this grid is the table's; for other `F` it is a valid coarser grid.
+  The table gives the first sub-fractional offset as the fraction `1 / x` of `f_PFD / M`.
 
 That the sub-fractional lines do occur is a property of a particular output: by
 `ZMod.add_eq_iff_dft_eq_zero`, a window of one period has a nonzero line at a bin off the
@@ -76,6 +84,48 @@ theorem dft_output_eq_zero {M : ℕ} (hM : 0 < M) (F : ℕ) {k : ℕ} {N L : ℕ
   exact dft_window_eq_zero
     (z := fun n ↦ ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + n) : ℤ) : ℂ))
     (fun n ↦ by simp only [← add_assoc, output_add_period hM F hk (n₀ + n)]) hN j hj
+
+/-- **Coarser spur grid for every order `k`.** From the reset state, for every order `k`, constant
+input `F` and window of `N = L · MASH.period k M` consecutive outputs starting at cycle `n₀`, the
+discrete Fourier transform vanishes at every bin `j` not divisible by `L`. Because
+`MASH.period k (M / gcd F M) ∣ MASH.period k M`, the unreduced modulus `M` yields a valid
+spur-support containment grid for all `k` and `F` without requiring `F / M` in lowest terms
+(`0 < M` follows from `[NeZero N]` and `hN`). -/
+theorem dft_output_eq_zero_period {M F k N L : ℕ} [NeZero N]
+    (hN : N = L * period k M) (n₀ : ℕ) (j : ZMod N) (hj : ¬ L ∣ j.val) :
+    𝓕 (fun i : ZMod N ↦
+      ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + i.val) : ℤ) : ℂ)) j = 0 := by
+  have hM : 0 < M := Nat.pos_of_ne_zero fun h => NeZero.ne N (by simp [hN, period, h])
+  obtain ⟨q, hq⟩ : period k (M / Nat.gcd F M) ∣ period k M :=
+    Nat.mul_dvd_mul (Nat.div_dvd_of_dvd (Nat.gcd_dvd_right F M))
+      (Nat.gcd_dvd_gcd_of_dvd_right _
+        (pow_dvd_pow_of_dvd (Nat.div_dvd_of_dvd (Nat.gcd_dvd_right F M)) k))
+  refine dft_output_eq_zero hM F (L := L * q) ?_ n₀ j fun h => hj ((dvd_mul_right L q).trans h)
+  rw [hN, hq]
+  ring
+
+/-- A containment step after Banerjee's Table 21.2 ([Banerjee2017], p. 171; not the full table
+claim, as non-vanishing of lines on the grid is not decided here and remains tracked in #10441).
+For every order `k ≤ 4`, any fraction `F / M` and the run from the reset state, let `x` be the
+table's entry: the product of `2` (order 2 or 3) or `4` (order 4) if `M` is even, and of `3`
+(order 3 or 4) if `3 ∣ M`. The transform of a window of `N = L · M · x` consecutive outputs
+vanishes at every bin that is not a multiple of `L`: the lines can only lie on the multiples of
+`f_PFD / (M · x)`. For `x = 1` (orders 0 and 1, order 2 with `M` odd, and every order with `M`
+prime to 6) there are no sub-fractional spurs: only the multiples of `f_PFD / M`. For `F / M` in
+lowest terms this grid is the table's; for other `F` it is still a valid, coarser-than-needed grid
+(`MASH.dft_output_eq_zero_period`). The book reports the table from simulation and proves it in
+its appendix through the repeat lengths (Table 21.7, pp. 179–181); here the containment step
+follows from `MASH.dft_output_eq_zero_period` and `MASH.period_eq`. -/
+theorem dft_output_eq_zero_table {M F k : ℕ} (hk4 : k ≤ 4) {N L : ℕ} [NeZero N]
+    (hN : N = L * (M * ((if 2 ∣ M then (if k = 4 then 4 else if 2 ≤ k then 2 else 1) else 1) *
+      (if 3 ∣ M ∧ 3 ≤ k then 3 else 1))))
+    (n₀ : ℕ) (j : ZMod N) (hj : ¬ L ∣ j.val) :
+    𝓕 (fun i : ZMod N ↦
+      ((runOutput (step M) (fun _ ↦ F) (reset k) (n₀ + i.val) : ℤ) : ℂ)) j = 0 := by
+  refine dft_output_eq_zero_period (L := L) ?_ n₀ j hj
+  rcases Nat.eq_zero_or_pos k with rfl | hk1
+  · simpa [period] using hN
+  · rw [hN, ← mul_assoc M, ← period_eq hk1 hk4]
 
 /-- p. 170, `3/10` at third order (a repeat length of 20, not 10): the window of the first 20
 outputs, one period, has a nonzero line at an odd bin, an odd multiple of `f_PFD / 20`, because
