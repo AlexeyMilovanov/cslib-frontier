@@ -4683,6 +4683,7 @@ public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Trees
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
+public import CslibFrontier.Computability.Complexity.Problems.XorChoice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.OutputLatch
 public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
@@ -8883,6 +8884,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtom
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Completeness
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
+public import CslibFrontier.Computability.Complexity.Problems.RegularXor
 public import CslibFrontier.Foundations.GroupTheory.SL2FpPrincipalSeries
 public import CslibFrontier.Computability.WordRAM.Oracle.Codec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
