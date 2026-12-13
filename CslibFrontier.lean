@@ -2187,6 +2187,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.CircuitEvaluati
 public import CslibFrontier.Computability.Communication.OneOutRectangle
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Defs
 public import CslibFrontier.Computability.Languages.RightLinearGrammar
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionRank
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.GroupTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Adapter
 public import CslibFrontier.Foundations.Data.Nat.WeightedIndex
@@ -16388,6 +16389,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
 public import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorLoop
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.ConnectedSetCount
 public import CslibFrontier.Foundations.GroupTheory.Calibration.Affine
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
