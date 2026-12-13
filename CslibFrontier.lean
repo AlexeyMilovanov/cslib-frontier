@@ -10595,6 +10595,7 @@ public import CslibFrontier.Probability.MutualInformation.KLBridge
 public import CslibFrontier.Logics.Propositional.CNF.Simplification
 public import CslibFrontier.Foundations.Data.MvPolynomial.ShiftJacobian
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
+public import CslibFrontier.Computability.WordRAM.RegisterReduceRand.Flat
 public import CslibFrontier.MachineLearning.InductiveInference.Patterns
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.Syzygy
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability.Experiment
@@ -15010,6 +15011,7 @@ public import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk.CoinDe
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IrregularMooreBound
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
+public import CslibFrontier.Computability.WordRAM.RegisterReduceRand.Structured
 public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Bounds
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Reduction
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda

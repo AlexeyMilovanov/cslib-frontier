@@ -85,6 +85,18 @@ This reduction is original library engineering formalizing textbook register spi
 
 public section
 
+namespace Cslib.WordRAM
+
+/-- Data operations satisfy `Op.BoundedAccess (2 ^ w)` whenever all register values fit in `w`
+bits. -/
+theorem Op.BoundedAccess.of_bounded {B : Basis} {r w : ℕ} {o : Op B r}
+    {x : Data r} (hx : x.Bounded w) : o.BoundedAccess (2 ^ w) x := by
+  cases o with
+  | const | copy | alu => trivial
+  | load _ addr | store addr _ => exact hx.1 addr
+
+end Cslib.WordRAM
+
 namespace Cslib.WordRAM.RegisterReduce
 
 open Cslib.WordRAM
@@ -1448,6 +1460,20 @@ theorem compileProgramAt_runs (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth
       fun o hop => hb u m o (Nat.lt_succ_self m) hpre hop
     exact ⟨n1 + d, by simp only [dilation] at hn1 hd ⊢; omega, hr1.trans hr2⟩
 
+private theorem step_eq_halt_iff {w v : ℕ} {p : Program B r} {t : State r} :
+    step w p t = .halt v ↔ ∃ i, p[t.pc]? = some (.halt i) ∧ t.data.regs i = v := by
+  refine ⟨fun hhalt => ?_, fun ⟨i, hpc, hr⟩ => hr ▸ step_halt hpc⟩
+  rcases hpc : p[t.pc]? with _ | instr
+  · simp [step, hpc] at hhalt
+  cases instr with
+  | op o =>
+    simp only [step, hpc] at hhalt
+    cases ho : o.eval w t.data <;> simp [ho] at hhalt
+  | jump | branch | rand => simp [step, hpc] at hhalt
+  | halt i =>
+    simp only [step, hpc, Outcome.halt.injEq] at hhalt
+    exact ⟨i, rfl, hhalt⟩
+
 /-- Standalone flat-program reduction from `State.init input` on an `L`-bounded execution
 (certifies step bound and output preservation given source-headroom `hlay`). -/
 theorem reduceProgram_executes (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth : Bool}
@@ -1463,27 +1489,22 @@ theorem reduceProgram_executes (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidt
   have hinit := reduceProgram_init_runs φ subWidth
     (hlay.base_add_fits.of_le (Nat.le_add_right _ _)) p
   obtain ⟨n1, hn1, hbody⟩ := compileProgramAt_runs φ hArity hw hlay (door := 0) hprog hrun hb
-  rcases hpc : p[t.pc]? with _ | instr
-  · simp [step, hpc] at hhalt
-  cases instr with
-  | op o =>
-    simp only [step, hpc] at hhalt
-    cases ho : o.eval w t.data <;> simp [ho] at hhalt
-  | jump | branch | rand => simp [step, hpc] at hhalt
-  | halt i =>
-    simp only [step, hpc, Outcome.halt.injEq] at hhalt
-    subst hhalt
-    have hc := contains_emitInstr φ subWidth 0 r initBaseSteps p hprog hpc
-    have hld := (loadReg_r0_execBoundedExact φ hlay t.data i (door := 0) (v0 := 0)
-      (v1 := 0)).toExec.runs hc.append_left
-    have htail := hc.append_right
-    rw [size_loadReg] at hld
-    rw [Code.length_assemble, size_loadReg] at htail
-    rw [State.init, show programOffset φ subWidth 0 r initBaseSteps p 0 = initBaseSteps by
-      simp [programOffset]] at hbody
-    refine ⟨initBaseSteps + n1 + 3 + 1, by simp only [dilation, initBaseSteps] at hn1 ⊢; omega,
-      ⟨_, initBaseSteps + n1 + 3, (hinit.trans hbody).trans hld, ?_, rfl⟩⟩
-    simp [step, htail.head, embWith]
+  obtain ⟨i, hpc, hreg⟩ := step_eq_halt_iff.mp hhalt
+  subst hreg
+  have hc := contains_emitInstr φ subWidth 0 r initBaseSteps p hprog hpc
+  have hld := (loadReg_r0_execBoundedExact φ hlay t.data i (door := 0) (v0 := 0)
+    (v1 := 0)).toExec.runs hc.append_left
+  have htail := hc.append_right
+  rw [size_loadReg] at hld
+  rw [Code.length_assemble, size_loadReg] at htail
+  rw [State.init, show programOffset φ subWidth 0 r initBaseSteps p 0 = initBaseSteps by
+    simp [programOffset]] at hbody
+  have hsteps : initBaseSteps + n1 + 3 + 1 ≤ dilation * (m + 1) + initBaseSteps := by
+    simp only [dilation, initBaseSteps] at hn1 ⊢
+    omega
+  refine ⟨initBaseSteps + n1 + 3 + 1, hsteps,
+    ⟨_, initBaseSteps + n1 + 3, (hinit.trans hbody).trans hld, ?_, rfl⟩⟩
+  simp [step, htail.head, embWith]
 
 /-- No-headroom standalone flat-program corollary under contiguous `S`-word memory
 (`S * w ≤ 2 ^ w`) and `2 * r < 2 ^ w` (`2 ≤ w` follows from the halting register index in `he` and
@@ -1497,17 +1518,10 @@ theorem reduceProgram_executes_of_bitSpace (hArity : ∀ f : B.Op, B.Arity f ≤
       Executes w (reduceProgram φ false p) (.init input) v n' := by
   have hw2 : 2 ≤ w := by
     obtain ⟨t, _, _, hhalt, _⟩ := he
-    rcases hpc : p[t.pc]? with _ | instr
-    · simp [step, hpc] at hhalt
-    cases instr with
-    | op o =>
-      simp only [step, hpc] at hhalt
-      cases ho : o.eval w t.data <;> simp [ho] at hhalt
-    | jump | branch | rand => simp [step, hpc] at hhalt
-    | halt i =>
-      have := i.isLt
-      match w, hrw with
-      | 0, _ | 1, _ | _ + 2, _ => omega
+    obtain ⟨i, _, _⟩ := step_eq_halt_iff.mp hhalt
+    have := i.isLt
+    match w, hrw with
+    | 0, _ | 1, _ | _ + 2, _ => omega
   exact reduceProgram_executes φ hArity (subWidth := false) (fun hc => by cases hc)
     (FitsLayout.of_bitSpace (Nat.zero_add r).le hin hSw hw2 hrw) he hb
 
@@ -1518,13 +1532,10 @@ theorem reduceProgram_executes_succ_width (hArity : ∀ f : B.Op, B.Arity f ≤ 
     {input : List ℕ} (hfit : InputFits w input) {p : Program B r}
     (he : Executes w p (.init input) v n) :
     ∃ n' ≤ dilation * n + initBaseSteps,
-      Executes (w + 1) (reduceProgram φ true p) (.init input) v n' := by
-  refine reduceProgram_executes φ hArity (subWidth := true) (fun _ => hw)
-    (FitsLayout.of_succWidth (Nat.zero_add r).le hfit.1 hrw) he fun u m o _ hru hop => ?_
-  have hub := Runs.bounded hru (Data.Bounded.init hfit)
-  cases o with
-  | const | copy | alu => trivial
-  | load _ addr | store addr _ => exact hub.1 addr
+      Executes (w + 1) (reduceProgram φ true p) (.init input) v n' :=
+  reduceProgram_executes φ hArity (subWidth := true) (fun _ => hw)
+    (FitsLayout.of_succWidth (Nat.zero_add r).le hfit.1 hrw) he fun _ _ _ _ hru _ =>
+      Op.BoundedAccess.of_bounded (Runs.bounded hru (Data.Bounded.init hfit))
 
 end Compile
 
