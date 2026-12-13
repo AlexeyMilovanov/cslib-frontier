@@ -66,7 +66,7 @@ namespace CslibFrontierTests.CountingPowerSearch
 
 open Cslib Cslib.Logic.PL Cslib.Logic.PL.ClauseSet.Sparsification
 open Cslib.Complexity Cslib.Complexity.CountingSparsify
-open Cslib.Complexity.SubexponentialSAT (interpolationScale)
+open Cslib.Complexity.SubexponentialSAT (sharpCountingExponent)
 open Turing.MultiTapeTM
 
 /-- The same seeded machine rejects an out-of-range literal and satisfies the shared-seed
@@ -343,7 +343,7 @@ private def leafSize (x : Input) : ℕ :=
   2 * ((encProd encUnit encUnary) (x.1, x.2.1)).length + 1 + nodeSize x
 
 private noncomputable def expAllowance (A n : ℕ) : ℕ :=
-  (Finset.range (n + 1)).sup fun m => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale m)⌉₊
+  (Finset.range (n + 1)).sup fun m => ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent m)⌉₊
 
 /-- A native width-two counter with a padded, superpolynomial workspace allowance yields exact
 counts on the empty CNF with zero or three declared variables and satisfies the time envelope
@@ -380,9 +380,9 @@ theorem powerBudget_counts_with_superpolynomial_allowance :
       exact Nat.add_le_add_left hlen _
     have hvars : ψ.numVars ≤ x.2.1 := by
       simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub
-    have htime : ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale ψ.numVars)⌉₊ ≤
+    have htime : ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent ψ.numVars)⌉₊ ≤
         expAllowance A x.2.1 :=
-      Finset.le_sup (f := fun m => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale m)⌉₊)
+      Finset.le_sup (f := fun m => ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent m)⌉₊)
         (Finset.mem_range.mpr (Nat.lt_succ_of_le hvars))
     refine ⟨?_, le_trans ?_ (Nat.le_add_right _ _)⟩
     · exact Nat.add_le_add (Nat.pow_le_pow_left (Nat.succ_le_succ hlen') a)

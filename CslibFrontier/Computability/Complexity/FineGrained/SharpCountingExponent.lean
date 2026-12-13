@@ -37,6 +37,7 @@ The declared-variable linear-density lift and one machine that meets both halves
 
 * `Cslib.Complexity.SubexponentialSAT.sharpCountingExponent_le_mul_log_log_div_sqrt`
 * `Cslib.Complexity.SubexponentialSAT.sharpCountingExponent_le_interpolationScale`
+* `Cslib.Complexity.SubexponentialSAT.two_pow_mul_sharpCountingExponent_le_interpolationScale`
 * `Cslib.Complexity.SubexponentialSAT.one_le_sharpCountingExponent`
 * `Cslib.Complexity.SubexponentialSAT.div_mul_clog_le_sharpCountingExponent`
 * `Cslib.Complexity.SubexponentialSAT.exists_clogPow_le_sharpCountingExponent`
@@ -138,6 +139,14 @@ theorem sharpCountingExponent_le_interpolationScale (n : ℕ) :
   rw [div_le_div_iff_of_pos_right hsqrt, pow_two]
   exact mul_le_mul_of_nonneg_left
     (le_mul_of_one_le_right (log_log_add_sixteen_pos n).le hll) (Nat.cast_nonneg _)
+
+/-- For any natural coefficient `A`, `2 ^ (A * sharpCountingExponent n)` is at most
+`2 ^ (A * interpolationScale n)`. -/
+theorem two_pow_mul_sharpCountingExponent_le_interpolationScale (A n : ℕ) :
+    (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent n) ≤
+      (2 : ℝ) ^ ((A : ℝ) * interpolationScale n) :=
+  Real.rpow_le_rpow_of_exponent_le one_le_two
+    (mul_le_mul_of_nonneg_left (sharpCountingExponent_le_interpolationScale n) (Nat.cast_nonneg A))
 
 /-- For `n ≥ 16`, the exponent is at least `1`. The comparison `n + 16 ≤ 2 ^ n` holds from
 `n ≥ 5`; this proof uses `n + 16 ≤ 2 * n`. -/

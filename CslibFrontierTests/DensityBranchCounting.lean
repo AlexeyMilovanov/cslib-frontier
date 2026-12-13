@@ -10,7 +10,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.DensityBranchCounting
 
 namespace CslibFrontierTests.DensityBranchCounting
 
-open Cslib.Logic.PL Cslib.Complexity.DensityBranchCounting
+open Cslib.Logic.PL Cslib.Complexity Cslib.Complexity.DensityBranchCounting Turing.MultiTapeTM
 
 -- `λ = ⌈log₂ n⌉` and `ν = ⌈log₂ λ⌉`: `ν = 0` below three variables, then `1, 2, 3, …`.
 example : threshold 2 = 0 ∧ threshold 3 = 3 ∧ threshold 4 = 4 ∧ threshold 16 = 32 ∧
@@ -26,5 +26,22 @@ example : sparse.length ≤ threshold sparse.numVars := by decide
 def dense : CNF ℕ := [[(0, true), (1, true)], [(0, false), (1, true)], [(0, true), (1, false)]]
 
 example : threshold dense.numVars < dense.length := by decide
+
+/-- Checked witness for `DensityBranchCounting.exists_modelCounter 2` exercising both branches
+(`sparse` at the threshold and `dense` above it), plus the empty formula and its
+`sharpCountingExponent` time bound at `numVars = 0`. -/
+example :
+    ∃ (count T S : CNF ℕ → ℕ) (e : ℕ),
+      ComputableInO count encCNF encNat T S ∧
+      count [] = 1 ∧ count sparse = 2 ∧ count dense = 1 ∧
+      T [] ≤ ((encCNF ([] : CNF ℕ)).length + 1) ^ e := by
+  obtain ⟨count, T, S, A, e, _, hcount, hcomp, _, hsharp, _, _⟩ := exists_modelCounter 2
+  refine ⟨count, T, S, e, hcomp, ?_, ?_, ?_, ?_⟩
+  · exact hcount [] (by decide)
+  · rw [hcount sparse (by decide)]
+    decide
+  · rw [hcount dense (by decide)]
+    decide
+  · simpa [CNF.numVars, CNF.vars, SubexponentialSAT.sharpCountingExponent_zero] using hsharp []
 
 end CslibFrontierTests.DensityBranchCounting

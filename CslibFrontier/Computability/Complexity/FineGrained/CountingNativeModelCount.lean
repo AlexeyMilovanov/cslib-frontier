@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger, Abdulrahman Diaa
 -/
 
 module
@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.LinarithCast
 
 For every fixed clause width `k`, one native machine computes the number of satisfying
 assignments `CNF.modelCount φ` of every formula `φ` with clauses of at most `k` literals. It
-runs in time `2 ^ (A * interpolationScale n)` times a polynomial in the encoding length, where
+runs in time `2 ^ (A * sharpCountingExponent n)` times a polynomial in the encoding length, where
 `n = φ.numVars`, and in space polynomial in the encoding length.
 
 This restates `CountingNativeEndpoint.exists_declaredCounter` on the plain formula: the machine
@@ -33,24 +33,28 @@ resource bounds are folded into `ComputableInO`.
 More generally:
 * `CountingNativeEndpoint.exists_counter_of_polyTime_toDeclared` composes
   `CountingNativeEndpoint.exists_declaredCounter` with any polynomial-time reduction
-  `g : α → ℕ × CNF ℕ` and polynomial-time validity guard `valid : α → Bool`.
+  `g : α → ℕ × CNF ℕ` and polynomial-time validity guard `valid : α → Bool` (weakening the
+  exponent to `interpolationScale` via `sharpCountingExponent_le_interpolationScale` for
+  existing CSP and local-map callers).
 * `CountingNativeEndpoint.exists_shiftedCounter_of_polyTime_toCNF` composes
   `CountingNativeEndpoint.exists_modelCounter` with any polynomial-time CNF compilation
   `φ : α → CNF ℕ`, unary binary-power shift `shift : α → ℕ`, validity guard `valid : α → Bool`,
   and linear variable-count bound `(φ x).numVars ≤ C * μ x + D`, multiplying `(φ x).modelCount`
-  by `2 ^ shift x` in binary while rescaling the subexponential rate to `μ x`.
+  by `2 ^ shift x` in binary while rescaling the subexponential rate to `interpolationScale (μ x)`.
 
 ## Main results
 
 * `CountingNativeEndpoint.exists_counter_of_polyTime_toDeclared`: compose the declared `k`-CNF
   counter with any polynomial-time reduction and validity guard.
-* `CountingNativeEndpoint.exists_modelCounter`: the bounded-width model counter.
+* `CountingNativeEndpoint.exists_modelCounter`: the bounded-width model counter at
+  `sharpCountingExponent`.
 * `CountingNativeEndpoint.exists_shiftedCounter_of_polyTime_toCNF`: compose the bounded-width
   model counter with a `2 ^ shift` factor and a linear `numVars ≤ C * μ + D` rescaling.
 
 ## References
 
-* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Proposition 6.4.
+* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Theorem 1.1 and
+  Appendix D.3 (`main_full_version.tex`, lines 73–85, at `7ef5c0cc5c`).
 -/
 
 namespace Cslib.Complexity.CountingNativeEndpoint
@@ -108,6 +112,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
     have hX1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((A : ℝ) * interpolationScale (g x).numVars) :=
       Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
+    have hsharp := two_pow_mul_sharpCountingExponent_le_interpolationScale A (g x).numVars
     have hW : (((encProd encUnary encCNF (g' x)).length : ℝ) + 1) ^ e₀ ≤
         ((p : ℝ) + 1) ^ e₀ * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
       exact_mod_cast (hpow x e₀).trans
@@ -116,7 +121,8 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
     have hZ : (0 : ℝ) ≤ (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by positivity
     dsimp only [T]
     cast_nlinarith [hP_le x (dv + dg + 1 + q * e₀) (Nat.le_add_right _ _), hT₀ (g' x),
-      mul_le_mul_of_nonneg_left hW (mul_nonneg (Nat.cast_nonneg c₀) (zero_le_one.trans hX1)),
+      mul_le_mul_of_nonneg_left
+        (mul_le_mul hsharp hW (by positivity) (zero_le_one.trans hX1)) (Nat.cast_nonneg c₀),
       mul_le_mul_of_nonneg_right hX1 hZ]
   · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
     have hS₀x := (hS₀ (g' x)).trans (Nat.mul_le_mul_left a₀ ((hpow x b₀).trans
@@ -132,15 +138,15 @@ private theorem computableInPolyTime_declareDense :
   exact (by fun_prop : ComputableInPolyTime (fun ψ : CNF ℕ => (ψ.numVars, ψ)) encCNF
     (encProd encUnary encCNF)).comp SAT.computableInPolyTime_denseRelabel
 
-/-- **Subexponential bounded-width model counting.** For each width `k`, one machine computes
-`φ.modelCount` on every formula `φ` whose clauses have at most `k` literals, in time
-`2 ^ (A * interpolationScale φ.numVars)` times a polynomial in the encoding length, and in
-polynomial space. -/
+/-- **Subexponential bounded-width model counting (Theorem 1.1, arbitrary density).** For each
+width `k`, one machine computes `φ.modelCount` on every formula `φ` whose clauses have at most `k`
+literals, in time `2 ^ (A * sharpCountingExponent φ.numVars)` times a polynomial in the encoding
+length, and in polynomial space. -/
 public theorem exists_modelCounter (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
       ComputableInO count encCNF encNat
-        (fun φ => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)⌉₊ *
+        (fun φ => ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
   obtain ⟨count, T, S, A, c, e, a, b, hcount, hspec, hT, hS⟩ := exists_declaredCounter k
@@ -159,7 +165,7 @@ public theorem exists_modelCounter (k : ℕ) :
     have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
     have hpow := Nat.add_one_pow_le_of_le_mul_pow hY1 (hp φ)
   · -- time
-    set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars) with hX
+    set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars) with hX
     set N := ⌈X⌉₊
     have hXN : X ≤ N := Nat.le_ceil X
     have hN1 : 1 ≤ N := Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
@@ -257,10 +263,14 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
       · simp [fCNF, hvx, CNF.numVars, CNF.vars]
     have hle (k : ℕ) (hk : k ≤ e) : Y ^ k ≤ N * Y ^ e :=
       (Nat.pow_le_pow_right hY1 hk).trans (Nat.le_mul_of_pos_left _ hN1)
-    have hsub_T := Nat.mul_le_mul (hK_bound hnum_le) ((hφ_pow e₀).trans (Nat.mul_le_mul_left _
-      (Nat.pow_le_pow_right hY1 ((Nat.le_add_left _ B₁).trans (Nat.le_add_right _ (B₁ * d₃))))))
+    have hsub_T := Nat.mul_le_mul
+      ((Nat.ceil_le_ceil
+        (two_pow_mul_sharpCountingExponent_le_interpolationScale A₀ (fCNF x).numVars)).trans
+          (hK_bound hnum_le))
+      ((hφ_pow e₀).trans (Nat.mul_le_mul_left _
+        (Nat.pow_le_pow_right hY1 ((Nat.le_add_left _ B₁).trans (Nat.le_add_right _ (B₁ * d₃))))))
     have hd₃ := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle _ (by dsimp only [e]; omega)))
-    change Y ^ d₂ + (Y ^ d₁ + ⌈(2 : ℝ) ^ ((A₀ : ℝ) * interpolationScale (fCNF x).numVars)⌉₊ *
+    change Y ^ d₂ + (Y ^ d₁ + ⌈(2 : ℝ) ^ ((A₀ : ℝ) * sharpCountingExponent (fCNF x).numVars)⌉₊ *
       ((encCNF (fCNF x)).length + 1) ^ e₀) +
       ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
       C_bound * (N * Y ^ e + 1)

@@ -1,26 +1,24 @@
 /-
-Copyright (c) 2026 OpenAI, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Samuel Schlesinger, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI, Samuel Schlesinger
+Authors: OpenAI, Samuel Schlesinger, Abdulrahman Diaa
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsificationUniform
-import CslibFrontier.Computability.Complexity.FineGrained.CountingParameterBounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingEndpoint
-import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter
-import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness
+public import CslibFrontier.Computability.Complexity.FineGrained.SharpCountingExponent
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
+import CslibFrontier.Computability.Complexity.FineGrained.Theorem11BoundedDensity
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
-public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 
 /-!
 # Native declared-variable counting and the ETH/SETH consequences
@@ -28,152 +26,167 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 For every fixed clause-width bound `k`, this module constructs one native counter on the full
 external input `(N, φ)`, encoded by `encProd encUnary encCNF`. It returns the number of satisfying
 assignments on `Finset.range N` when `validDeclaredInput k N φ` holds, and zero otherwise.
-The contract covers every input, including small and zero declared sizes.
+The contract covers every input, including small (`N < 20`) and zero declared sizes.
 
-Time is bounded by `c * (2 ^ (A * interpolationScale N) * (L + 1) ^ e) + c`, and independent
-workspace by `a * (L + 1) ^ b`, where `L` is the original external encoded input length. The
-counter, both natural-valued resource functions, and all natural constants are fixed before the
-input is supplied. No leaf, branch, schedule, certificate, or semantic hypothesis remains.
+Time is bounded by `c * (2 ^ (A * sharpCountingExponent N) * (L + 1) ^ e) + c`, and independent
+workspace by `a * (L + 1) ^ b`, where `L` is the original external encoded input length and
+`sharpCountingExponent N = N * log (log (N + 16)) / √(log (N + 16))` is the Appendix D.3
+arbitrary-density exponent of Theorem 1.1 in [OpenAI2026ETH]. The counter, both natural-valued
+resource functions, and all natural constants are fixed before the input is supplied.
 
-The proof combines uniform counting sparsification with Anton Kovsharov's concrete bounded-
-incidence branch evaluator, its native resource certificates and exactness theorem, and the
-normalized sparse leaf interface. The selected validity guard avoids charging invalid-support
-inputs for their occurring-support search clock. The downstream bridge charges dense relabeling
-in the original CNF encoding and derives subexponential-time `k`-SAT, zero SAT exponents, `¬ETH`,
-and `¬SETH`.
-
-The quantitative bound is the interpolation-scale conclusion of Sections 3–6 and Appendices A–B
-of [OpenAI2026ETH]. It does not assert the sharper Appendix D runtime from Theorem 1.1.
+The declared counter wraps `Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`,
+guarding invalid inputs in polynomial time and padding small declared sizes `N < 20` up to
+`max 20 N` before shifting off the `20 - N` dummy variables. The downstream bridge charges dense
+relabeling in the original CNF encoding and derives subexponential-time `k`-SAT, zero SAT
+exponents, `¬ETH`, and `¬SETH` directly from this Theorem 1.1 counter.
 
 ## Main results
 
-* `CountingNativeEndpoint.exists_declaredCounter`: exact guarded declared counting with fixed
-  native witnesses and independent time and polynomial workspace on every input.
+* `CountingNativeEndpoint.exists_declaredCounter`: exact guarded declared counting at
+  `sharpCountingExponent` with fixed native witnesses and independent time and polynomial
+  workspace on every input.
 * `CountingNativeEndpoint.decidableInSubexpTime_KSAT`: subexponential-time `k`-SAT for every `k`.
 * `CountingNativeEndpoint.satExponent_eq_zero`, `CountingNativeEndpoint.not_ETH`, and
   `CountingNativeEndpoint.not_SETH`: the fine-grained complexity consequences.
 
 ## References
 
-* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Sections 3–6 and
-  Appendices A–B, through the imported counting and leaf interfaces.
+* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Theorem 1.1 and
+  Appendix D.3 (`main_full_version.tex`, lines 30–39, 45–53, and 70–85;
+  `quantitative-reduction.tex`, lines 363–369, at `7ef5c0cc5c`).
 -/
 
-/-! ## Parameters and original input charges -/
+/-! ## All-input padding of the Theorem 1.1 declared counter -/
 
 namespace Cslib.Complexity.CountingNativeEndpointPrep
 
-open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification
+open Cslib.Logic.PL Turing.MultiTapeTM SubexponentialSAT
 open Cslib.Logic.PL.CNF (validDeclaredInput validDeclaredInput_eq_true_iff)
-open Cslib.Logic.PL.ClauseSet.Sparsification Turing.MultiTapeTM
-open CountingSparsify SubexponentialSAT SubexponentialSAT.ReplacementParams
-open SubexponentialSAT.SparseCountingScale Filter
 
-private def width (k : ℕ) : ℕ := max 2 k
-private def divisor (n : ℕ) : ℕ := BranchedSparseCNFCounter.leafSearchDivisor n
-private def thresholdBase (k n : ℕ) : ℕ := BranchedSparseCNFCounter.leafThresholdBase k n
-private def depthCoeff (k n : ℕ) : ℕ := countingDepthCoeff (width k) (thresholdBase k n)
+private abbrev Input := ℕ × CNF ℕ
+private abbrev encInput := encProd encUnary encCNF
 
-private theorem two_le_width (k : ℕ) : 2 ≤ width k := le_max_left _ _
-private theorem le_width (k : ℕ) : k ≤ width k := le_max_right _ _
-private theorem one_le_divisor (n : ℕ) : 1 ≤ divisor n := le_max_left _ _
-private theorem two_le_thresholdBase (k n : ℕ) : 2 ≤ thresholdBase k n :=
-  two_le_countingThresholdBase _ _
+/-- Pad the declared variable count to at least `20` so Theorem 1.1's `20 ≤ n` threshold holds. -/
+private def padDeclared (x : Input) : Input := (max 20 x.1, x.2)
 
-private theorem computableInPolyTime_divisor :
-    ComputableInPolyTime divisor encUnary encNat := by
-  have hid : ComputableInPolyTime id encUnary encUnary := by
-    polytime
-  have hgroups : ComputableInPolyTime numGroups encUnary encNat :=
-    ParameterCheck.computableInPolyTime_numGroups.comp
-      (ComputableInPolyTime.unary_to_binary.comp hid)
-  unfold divisor BranchedSparseCNFCounter.leafSearchDivisor
-  exact ComputableInPolyTime.binary_max' (by fun_prop) hgroups
+/-- Number of dummy declared variables added by `padDeclared`. -/
+private def padShift (x : Input) : ℕ := 20 - x.1
 
-private theorem computableInPolyTime_thresholdBase (k : ℕ) :
-    ComputableInPolyTime (thresholdBase k) encUnary encNat :=
-  (computableInPolyTime_countingThresholdBase (width k)).comp computableInPolyTime_divisor
+private theorem computableInPolyTime_padDeclared :
+    ComputableInPolyTime padDeclared encInput encInput := by
+  polytime [padDeclared]
 
-private theorem computableInPolyTime_thresholdCompare (k : ℕ) :
-    ComputableInPolyTime
-      (fun (n, j, count) => decide (countingThreshold (thresholdBase k n) j ≤ count))
-      (encProd encUnary (encProd encUnary encUnary)) encBool :=
-  computableInPolyTime_countingThreshold_le_binary.comp
-    (((computableInPolyTime_thresholdBase k).comp (by polytime)).prod (by polytime))
+private theorem computableInPolyTime_padShift :
+    ComputableInPolyTime padShift encInput encNat := by
+  polytime [padShift]
 
-private theorem treeBound (k n : ℕ) :
-    CountingTreeBound (thresholdBase k n) (width k) (divisor n) (depthCoeff k n)
-      ((by decide : 1 ≤ 2).trans (two_le_thresholdBase k n))
-      ((by decide : 1 ≤ 2).trans (two_le_width k)) :=
-  countingTreeBound_countingThresholdBase _ (one_le_divisor n)
+private theorem padDeclared_valid {k : ℕ} {x : Input}
+    (hv : validDeclaredInput k x.1 x.2 = true) :
+    validDeclaredInput k (max 20 x.1) x.2 = true := by
+  obtain ⟨hw, hsub⟩ := validDeclaredInput_eq_true_iff.mp hv
+  exact validDeclaredInput_eq_true_iff.mpr
+    ⟨hw, hsub.trans (Finset.range_mono (le_max_right 20 x.1))⟩
 
-private theorem polyBounded_depthCoeff_full (k : ℕ) :
-    PolyBounded (fun x : (ℕ × CNF ℕ) => ((encProd encUnary encCNF) x).length)
-      (fun x => depthCoeff k x.1) := by
-  have hN : PolyBounded (fun x : (ℕ × CNF ℕ) => ((encProd encUnary encCNF) x).length)
-      (fun x => x.1) := by growth_poly
-  simpa [depthCoeff, thresholdBase, divisor, width, BranchedSparseCNFCounter.leafThresholdBase,
-    BranchedSparseCNFCounter.leafSearchDivisor] using
-    (polyBounded_countingDepthCoeff_numGroups (two_le_width k) hN)
+private theorem padDeclared_shiftRight_eq {x : Input}
+    (hsub : x.2.vars.toFinset ⊆ Finset.range x.1) :
+    x.2.modelCountOn (Finset.range (max 20 x.1)) >>> padShift x =
+      x.2.modelCountOn (Finset.range x.1) := by
+  have hnum : x.2.numVars ≤ x.1 := by
+    simpa [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub
+  have hexp : max 20 x.1 - x.2.numVars = (x.1 - x.2.numVars) + padShift x := by
+    dsimp only [padShift]
+    omega
+  rw [Nat.shiftRight_eq_div_pow,
+    x.2.modelCountOn_eq_mul_modelCount _ (hsub.trans (Finset.range_mono (le_max_right 20 x.1))),
+    x.2.modelCountOn_eq_mul_modelCount _ hsub, Finset.card_range, Finset.card_range, hexp,
+    Nat.pow_add, show 2 ^ (x.1 - x.2.numVars) * 2 ^ padShift x * x.2.modelCount =
+      2 ^ (x.1 - x.2.numVars) * x.2.modelCount * 2 ^ padShift x by ring]
+  exact Nat.mul_div_cancel _ (Nat.two_pow_pos _)
+
+private theorem fst_le_encInput (x : Input) : x.1 ≤ (encInput x).length := by
+  enc_len [encInput]
+
+private theorem padSize_le (x : Input) :
+    (padDeclared x).1 + (padDeclared x).2.length + 1 ≤ 21 * ((encInput x).length + 1) := by
+  have h1 := fst_le_encInput x
+  have h2 : x.2.length ≤ (encInput x).length :=
+    (length_le_length_encList _ x.2).trans (length_le_encProd_right encUnary encCNF x)
+  dsimp only [padDeclared]
+  omega
+
+private theorem shiftPair_len_le {x : Input} {m : ℕ} (hm : m ≤ 2 ^ max 20 x.1) :
+    (encProd encNat encNat (m, padShift x)).length + 1 ≤ 50 * ((encInput x).length + 1) := by
+  have hmLen : (encNat m).length ≤ max 20 x.1 + 1 := length_encNat_le_of_le_two_pow hm
+  have hshLen : (encNat (padShift x)).length ≤ 6 :=
+    length_encNat_le_of_le_two_pow (show padShift x ≤ 2 ^ 5 by dsimp only [padShift]; omega)
+  have hx1 := fst_le_encInput x
+  rw [length_encProd]
+  dsimp only
+  omega
+
+private theorem two_pow_sharp_pad_le (C n : ℕ) :
+    (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent (max 20 n)) ≤
+      (⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) *
+        (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent n) := by
+  have hM1 : (1 : ℝ) ≤ (⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) := by
+    exact_mod_cast Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
+  have hXn : (1 : ℝ) ≤ (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent n) :=
+    Real.one_le_rpow one_le_two (mul_nonneg (Nat.cast_nonneg C) (sharpCountingExponent_nonneg n))
+  rcases le_or_gt 20 n with hn | hn
+  · rw [max_eq_right hn]
+    exact le_mul_of_one_le_left (by positivity) hM1
+  · rw [max_eq_left hn.le]
+    exact (Nat.le_ceil _).trans (le_mul_of_one_le_right (Nat.cast_nonneg _) hXn)
+
+private theorem padOverhead_le (dV dP dSh dSr D : ℕ) {m : ℕ} {x : Input}
+    (hm : m ≤ 2 ^ max 20 x.1) (hdV : dV ≤ D) (hdP : dP ≤ D) (hdSh : dSh ≤ D) (hdSr : dSr ≤ D) :
+    let Y := (encInput x).length + 1
+    Y ^ dV + Y ^ dP + Y ^ dSh + ((encProd encNat encNat (m, padShift x)).length + 1) ^ dSr ≤
+      (3 + 50 ^ dSr) * Y ^ D := by
+  intro Y
+  have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
+  have hsr : ((encProd encNat encNat (m, padShift x)).length + 1) ^ dSr ≤ 50 ^ dSr * Y ^ D :=
+    ((Nat.pow_le_pow_left (shiftPair_len_le hm) dSr).trans_eq (Nat.mul_pow 50 Y dSr)).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 hdSr))
+  have h1 := Nat.pow_le_pow_right hY1 hdV
+  have h2 := Nat.pow_le_pow_right hY1 hdP
+  have h3 := Nat.pow_le_pow_right hY1 hdSh
+  nlinarith
+
+private theorem invalid_branch_le (dV D K : ℕ) {x : Input} (hdV : dV ≤ D) (hD : 1 ≤ D)
+    (hK : 2 ≤ K) :
+    ((encInput x).length + 1) ^ dV + (encInput x).length ≤ K * ((encInput x).length + 1) ^ D := by
+  set Y := (encInput x).length + 1
+  have h1 : Y ^ dV ≤ Y ^ D := Nat.pow_le_pow_right (Nat.le_add_left 1 _) hdV
+  have h2 : (encInput x).length ≤ Y ^ D :=
+    (Nat.le_succ _).trans (Nat.le_self_pow (by omega) Y)
+  exact (show Y ^ dV + (encInput x).length ≤ 2 * Y ^ D by omega).trans (Nat.mul_le_mul_right _ hK)
+
+private theorem padTval_le {C e E Tval : ℕ} {x : Input} (he : e ≤ E)
+    (hTval : (Tval : ℝ) ≤ (((padDeclared x).1 + (padDeclared x).2.length + 1 : ℕ) : ℝ) ^ e *
+      (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent (padDeclared x).1)) :
+    (Tval : ℝ) ≤ (21 : ℝ) ^ e * (⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) *
+      ((2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1) * (((encInput x).length : ℝ) + 1) ^ E) := by
+  have hsz : (((padDeclared x).1 + (padDeclared x).2.length + 1 : ℕ) : ℝ) ^ e ≤
+      (21 : ℝ) ^ e * (((encInput x).length : ℝ) + 1) ^ e := by
+    rw [← mul_pow]
+    exact pow_le_pow_left₀ (by positivity) (by exact_mod_cast padSize_le x) e
+  have h1 := hTval.trans
+    (mul_le_mul hsz (two_pow_sharp_pad_le C x.1) (by positivity) (by positivity))
+  have hYe : (((encInput x).length : ℝ) + 1) ^ e ≤ (((encInput x).length : ℝ) + 1) ^ E :=
+    pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) he
+  calc (Tval : ℝ) ≤ (21 : ℝ) ^ e * (⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊ : ℝ) *
+          ((2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1) *
+            (((encInput x).length : ℝ) + 1) ^ e) := by linarith
+    _ ≤ _ := by gcongr
 
 end Cslib.Complexity.CountingNativeEndpointPrep
-
-/-! ## All-input clamped round estimate -/
-
-namespace Cslib.Complexity.SubexponentialSAT
-
-open Filter ReplacementParams
-
-/-- One fixed natural coefficient bounds the clamped round count, including its extra terminal
-step, for every `N` and `v ≤ N`. No lower bound on `N` or `numGroups N` is assumed. -/
-private theorem exists_clamped_rounds_le_interpolationScale :
-    ∃ C : ℕ, 0 < C ∧ ∀ N v : ℕ, v ≤ N →
-      ((2 ^ (v / max 1 (numGroups N) + 2) + 1 : ℕ) : ℝ) ≤
-        (C : ℝ) * (2 : ℝ) ^ ((16 : ℝ) * interpolationScale N) := by
-  obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
-    (SparseCountingScale.eventually_two_le_numGroups.and
-      SparseCountingScale.eventually_div_numGroups_le)
-  let C : ℕ := 2 ^ (N₀ + 2) + 5
-  refine ⟨C, by dsimp [C]; positivity, fun N v hv => ?_⟩
-  have hscale : (1 : ℝ) ≤ (2 : ℝ) ^ ((16 : ℝ) * interpolationScale N) :=
-    Real.one_le_rpow one_le_two (mul_nonneg (by norm_num) (interpolationScale_nonneg N))
-  by_cases hN : N < N₀
-  · have hexp : v / max 1 (numGroups N) + 2 ≤ N₀ + 2 :=
-      Nat.add_le_add_right ((Nat.div_le_self _ _).trans (hv.trans hN.le)) 2
-    have hrounds : 2 ^ (v / max 1 (numGroups N) + 2) + 1 ≤ C := by
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hexp
-      dsimp [C]
-      omega
-    exact (Nat.cast_le.mpr hrounds).trans
-      (le_mul_of_one_le_right (Nat.cast_nonneg C) hscale)
-  · obtain ⟨hgroups, hdiv⟩ := hN₀ N (Nat.le_of_not_lt hN)
-    have hclamp : max 1 (numGroups N) = numGroups N := max_eq_right (by omega)
-    have hexp : ((v / max 1 (numGroups N) : ℕ) : ℝ) ≤ 16 * interpolationScale N := by
-      calc
-        ((v / max 1 (numGroups N) : ℕ) : ℝ) ≤ (v : ℝ) / (max 1 (numGroups N) : ℕ) :=
-          Nat.cast_div_le
-        _ ≤ (N : ℝ) / (numGroups N : ℝ) := by
-          rw [hclamp]
-          exact div_le_div_of_nonneg_right (Nat.cast_le.mpr hv) (Nat.cast_nonneg _)
-        _ ≤ (16 : ℝ) * interpolationScale N := hdiv
-    have htwo : (2 : ℝ) ^ (v / max 1 (numGroups N)) ≤
-        (2 : ℝ) ^ ((16 : ℝ) * interpolationScale N) := by
-      rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le one_le_two hexp
-    have hrounds : ((2 ^ (v / max 1 (numGroups N) + 2) + 1 : ℕ) : ℝ) ≤
-        5 * (2 : ℝ) ^ ((16 : ℝ) * interpolationScale N) := by
-      rw [Nat.pow_add]
-      cast_nlinarith
-    have hC : (5 : ℝ) ≤ C := Nat.cast_le.mpr (Nat.le_add_left 5 _)
-    exact hrounds.trans (mul_le_mul_of_nonneg_right hC (by positivity))
-
-end Cslib.Complexity.SubexponentialSAT
 
 /-! ## Dense counting and SAT consequences -/
 
 namespace Cslib.Complexity.CountingNativeEndpointConsequencesPrep
 
-open Cslib.Logic.PL Turing.MultiTapeTM CountingSparsify SubexponentialSAT
+open Cslib.Logic.PL Turing.MultiTapeTM SubexponentialSAT
 open Cslib.Logic.PL.CNF (validDeclaredInput validDeclaredInput_eq_true_iff)
 
 private abbrev Input := ℕ × CNF ℕ
@@ -198,11 +211,11 @@ private theorem dense_spec {k : ℕ} {count : Input → ℕ}
   have hv := validDeclaredInput_eq_true_iff.mpr ⟨hw, hdense.subset⟩
   simpa only [declareInput, hv, ↓reduceIte] using hspec (declareInput ψ)
 
-/-- Construct the common allowance needed by the existing dense-counting bridge only after
-charging preparation and transferring the independent workspace bound to `encCNF`. -/
+/-- Construct the common allowance needed by the dense-counting bridge after charging
+preparation and transferring the independent workspace bound to `encCNF`. -/
 private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Input → ℕ}
     (hcount : ComputableInO count encInput encNat T S) {A c e a b : ℕ}
-    (hT : ∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
+    (hT : ∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.1) *
       (((encInput x).length : ℝ) + 1) ^ e) + c)
     (hS : ∀ x, S x ≤ a * ((encInput x).length + 1) ^ b) :
     ∃ t : CNF ℕ → ℕ, ∃ C E : ℕ,
@@ -226,9 +239,11 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
     omega
   · let Y : ℝ := (encCNF φ).length + 1
     let X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)
-    have hY : 1 ≤ Y := by dsimp [Y]; exact le_add_of_nonneg_left (Nat.cast_nonneg _)
+    have hY : 1 ≤ Y := le_add_of_nonneg_left (Nat.cast_nonneg _)
     have hX : 1 ≤ X :=
       Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
+    have hsharp : (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars) ≤ X :=
+      two_pow_mul_sharpCountingExponent_le_interpolationScale A _
     have hYq : Y ^ q ≤ Y ^ (q + e) := pow_le_pow_right₀ hY (by omega)
     have hYe : Y ^ e ≤ Y ^ (q + e) := pow_le_pow_right₀ hY (by omega)
     have hYP : Y ^ (q + e) ≤ X * Y ^ (q + e) :=
@@ -241,8 +256,7 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
       exact_mod_cast length_declareInput φ
     have hpower : (((encInput (declareInput φ)).length : ℝ) + 1) ^ e ≤
         (3 : ℝ) ^ e * Y ^ (q + e) := by
-      calc
-        _ ≤ (3 * Y) ^ e := pow_le_pow_left₀ (by positivity) hlen e
+      calc _ ≤ (3 * Y) ^ e := pow_le_pow_left₀ (by positivity) hlen e
         _ = 3 ^ e * Y ^ e := mul_pow _ _ _
         _ ≤ _ := mul_le_mul_of_nonneg_left hYe (by positivity)
     have hPfinal : (P φ : ℝ) ≤ p * (X * Y ^ (q + e)) :=
@@ -250,11 +264,9 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
     have hTfinal : (T (declareInput φ) : ℝ) ≤
         (c : ℝ) * 3 ^ e * (X * Y ^ (q + e)) + c := by
       have hT' := hT (declareInput φ)
-      change (T (declareInput φ) : ℝ) ≤
-        c * (X * (((encInput (declareInput φ)).length : ℝ) + 1) ^ e) + c at hT'
-      refine hT'.trans ?_
       have hmul := mul_le_mul_of_nonneg_left
-        (mul_le_mul_of_nonneg_left hpower (by positivity : 0 ≤ X)) (Nat.cast_nonneg c)
+        (mul_le_mul hsharp hpower (by positivity) (by positivity)) (Nat.cast_nonneg c)
+      dsimp only [declareInput] at hT' hmul ⊢
       nlinarith
     change ((P φ + T (declareInput φ) : ℕ) : ℝ) ≤ C * (X * Y ^ (q + e)) + C
     dsimp only [C]
@@ -265,7 +277,7 @@ private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S
     (hcount : ComputableInO count encInput encNat T S)
     (hspec : ∀ x, count x = if validDeclaredInput k x.1 x.2 then
       x.2.modelCountOn (Finset.range x.1) else 0) {A c e a b : ℕ}
-    (hT : ∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
+    (hT : ∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.1) *
       (((encInput x).length : ℝ) + 1) ^ e) + c)
     (hS : ∀ x, S x ≤ a * ((encInput x).length + 1) ^ b) :
     DecidableInSubexpTime (KSAT k) encCNF CNF.numVars := by
@@ -275,187 +287,89 @@ private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S
 
 end Cslib.Complexity.CountingNativeEndpointConsequencesPrep
 
-/-! ## Uniform search and normalized leaf assembly -/
-
-namespace Cslib.Complexity.CountingNativeEndpointPrep
-
-open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.Logic.PL.CNF.Sparsification
-open Cslib.Logic.PL.ClauseSet.Sparsification Turing.MultiTapeTM Cslib.GenericRAM
-open CountingSparsify SubexponentialSAT SubexponentialSAT.SparsePolyCounter
-open BranchedSparseCNFCounter
-open Sparsify (rounds)
-
-/-- Generic declared join; its leaf premises are discharged by the frozen #1337 interface below. -/
-private theorem exists_declared_contract_of_leaf (k : ℕ) (g : (ℕ × CNF ℕ) → ℕ)
-    {t s : (ℕ × CNF ℕ) → ℕ} (hg : ComputableInO g (encProd encUnary encCNF) encNat t s)
-    (hcorrect : ∀ n ψ, (∀ cl ∈ ψ, cl.length ≤ k) →
-      ψ.vars.toFinset ⊆ Finset.range n → g (n, ψ) = ψ.modelCount)
-    (hcap : ∀ x : (ℕ × CNF ℕ), g x ≤ 2 ^ x.2.numVars)
-    (hspace : PolyBounded (fun x : (ℕ × CNF ℕ) => ((encProd encUnary encCNF) x).length) s)
-    (Cₜ dₜ Aₜ : ℕ)
-    (htime : ∀ x : (ℕ × CNF ℕ), x.2.length ≤ leafOccBound k x.1 * x.1 + 1 →
-      (t x : ℝ) ≤ Cₜ * ((((encProd encUnary encCNF) x).length : ℝ) + 1) ^ dₜ *
-        (2 : ℝ) ^ ((Aₜ : ℝ) * interpolationScale x.1)) :
-    ∃ (count : (ℕ × CNF ℕ) → ℕ) (T S : (ℕ × CNF ℕ) → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
-      (∀ x, count x = if validDeclaredInput k x.1 x.2 then
-        x.2.modelCountOn (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        ((((encProd encUnary encCNF) x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * (((encProd encUnary encCNF) x).length + 1) ^ b) := by
-  obtain ⟨Cq, _, hq⟩ := exists_clamped_rounds_le_interpolationScale
-  refine exists_declaredCounterOfSchedule k divisor (thresholdBase k) (depthCoeff k) (width k)
-    interpolationScale computableInPolyTime_divisor (computableInPolyTime_thresholdCompare k)
-    ((by decide : 1 ≤ 2).trans (two_le_width k)) (two_le_thresholdBase k) (le_width k)
-    (treeBound k) (polyBounded_depthCoeff_full k) (fun n => interpolationScale_nonneg n)
-    hg (fun n ψ hw hsub _ => hcorrect n ψ hw hsub) hcap hspace Cₜ dₜ Aₜ 16 Cq
-    (fun x hlen => htime x (by
-      rw [← show leafOccBound k x.1 = occBound (width k) (thresholdBase k x.1) by
-        rw [leafOccBound_eq_occBound, width, thresholdBase]] at hlen
-      exact hlen))
-    (fun x hx => by
-      have h := hq x.1 x.2.numVars (schedule_numVars_le hx)
-      simp only [rounds, CNF.length_distinctVars, divisor, leafSearchDivisor] at h ⊢
-      rw [Nat.cast_ofNat]
-      exact h)
-
-/-- The accepted full declared-count telescope, conditional privately only on the remaining
-concrete branch evaluator obligations. No leaf, prefix, clock or final-guard premise remains. -/
-private theorem exists_declared_contract (k N₀_branch : ℕ) {branchEval : BranchEvalInput → ℕ}
-    (cBranch : NativeCertificate branchEval encBranchEvalInput encNat)
-    (hbranch : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
-      branchEval (prepareBranchEvalInput (n', eqs')) = HeavyBranchFold.rootCount n' eqs')
-    (hs_br : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space)
-    (hbr_time : BranchPolylogTimeBound N₀_branch cBranch) :
-    ∃ (count : (ℕ × CNF ℕ) → ℕ) (T S : (ℕ × CNF ℕ) → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
-      (∀ x, count x = if validDeclaredInput k x.1 x.2 then
-        x.2.modelCountOn (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        ((((encProd encUnary encCNF) x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * (((encProd encUnary encCNF) x).length + 1) ^ b) := by
-  have hbound : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
-      branchEval (prepareBranchEvalInput (n', eqs')) ≤ 2 ^ n' := by
-    intro n' eqs' hf
-    rw [hbranch n' eqs' hf]
-    exact HeavyBranchFold.rootCount_le_two_pow n' eqs'
-  obtain ⟨N₀_leaf, N₀_top, Cₜ, dₜ, Aₜ, _, ht⟩ :=
-    exists_branchedSparseCNF_time_bound k N₀_branch cBranch hbound hs_br hbr_time
-  let leaf := branchedSparseCNFLeafCounter k N₀_leaf N₀_top N₀_branch branchEval
-  let cg := branchedSparseCNFLeafCertificate k N₀_leaf N₀_top N₀_branch cBranch hbound
-  let pad (x : (ℕ × CNF ℕ)) : (Unit × ℕ) × CNF ℕ := (((), x.1), x.2)
-  have hpad : ComputableInPolyTime pad (encProd encUnary encCNF) encLeafInput := by
-    unfold pad
-    polytime
-  obtain ⟨dPad, _, hdeg⟩ := hpad.exists_degree
-  have hg := cg.computes.comp hdeg.inO
-  have hspace : PolyBounded (fun x : (ℕ × CNF ℕ) => ((encProd encUnary encCNF) x).length)
-      (fun x => (((encProd encUnary encCNF) x).length + 1) ^ dPad + cg.space (pad x)) := by
-    have hleafSpace := polyBounded_branchedSparseCNFLeafCertificate_space k N₀_leaf N₀_top
-      N₀_branch cBranch hbound hs_br
-    have hlen : ∀ x, (encLeafInput (pad x)).length =
-        ((encProd encUnary encCNF) x).length + 2 := by
-      intro x
-      enc_len [pad, encUnit_apply, encLeafInput]
-    growth_poly
-  let dBig := max dPad dₜ
-  let Cbig := Cₜ * 3 ^ dₜ + 1
-  have htime : ∀ x : (ℕ × CNF ℕ), x.2.length ≤ leafOccBound k x.1 * x.1 + 1 →
-      (((((encProd encUnary encCNF) x).length + 1) ^ dPad + cg.time (pad x) : ℕ) : ℝ) ≤
-        (Cbig : ℝ) * ((((encProd encUnary encCNF) x).length : ℝ) + 1) ^ dBig *
-          (2 : ℝ) ^ ((Aₜ : ℝ) * interpolationScale x.1) := by
-    intro x hx
-    have hleaf := (ht (pad x) (by simpa [pad] using hx)).2
-    have hlen : (encLeafInput (pad x)).length =
-        ((encProd encUnary encCNF) x).length + 2 := by
-      enc_len [pad, encUnit_apply, encLeafInput]
-    set Y : ℝ := (2 : ℝ) ^ ((Aₜ : ℝ) * interpolationScale x.1)
-    set L : ℝ := (((encProd encUnary encCNF) x).length : ℝ) + 1
-    have hL1 : (1 : ℝ) ≤ L := by
-      dsimp [L]
-      exact le_add_of_nonneg_left (Nat.cast_nonneg _)
-    have hY : (1 : ℝ) ≤ Y :=
-      Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg _) (interpolationScale_nonneg _))
-    have h3 : ((encLeafInput (pad x)).length + 1 : ℝ) ≤ 3 * L := by
-      rw [hlen, Nat.cast_add, Nat.cast_ofNat]
-      dsimp [L]
-      linarith
-    have hreal : (cg.time (pad x) : ℝ) ≤ (Cₜ : ℝ) * (3 : ℝ) ^ dₜ * L ^ dₜ * Y := by
-      refine hleaf.trans (mul_le_mul_of_nonneg_right ?_ (by positivity))
-      calc (Cₜ : ℝ) * ((encLeafInput (pad x)).length + 1) ^ dₜ
-          ≤ (Cₜ : ℝ) * (3 * L) ^ dₜ :=
-            mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) h3 _) (Nat.cast_nonneg _)
-        _ = (Cₜ : ℝ) * (3 : ℝ) ^ dₜ * L ^ dₜ := by rw [mul_pow, ← mul_assoc]
-    have hpadR : (((((encProd encUnary encCNF) x).length + 1) ^ dPad : ℕ) : ℝ) ≤
-        L ^ dBig * Y := by
-      rw [Nat.cast_pow, Nat.cast_add, Nat.cast_one]
-      exact (pow_le_pow_right₀ hL1 (Nat.le_max_left _ _)).trans
-        (le_mul_of_one_le_right (pow_nonneg (by linarith : (0 : ℝ) ≤ L) _) hY)
-    rw [Nat.cast_add]
-    refine (poly_add_rpow_le (L := L) (Y := Y) (C' := (Cₜ : ℝ) * (3 : ℝ) ^ dₜ)
-        (d := dBig) (e := dₜ) hL1 (by positivity) (by positivity) (Nat.le_max_right _ _)
-        hpadR hreal).trans ?_
-    simp [Cbig, Y, mul_assoc, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  exact exists_declared_contract_of_leaf k (fun x => leaf (pad x)) hg
-    (fun n ψ hw hsub => branchedSparseCNFLeafCounter_eq_modelCount hbranch () n ψ hw hsub)
-    (fun x => branchedSparseCNFLeafCounter_le_two_pow_numVars k N₀_leaf N₀_top N₀_branch
-      branchEval (pad x))
-    hspace Cbig dBig Aₜ htime
-
-end Cslib.Complexity.CountingNativeEndpointPrep
-
-/-! ## Concrete bounded-incidence resources -/
-
-namespace Cslib.Complexity.CountingNativeEndpointPrep
-
-open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.GenericRAM Turing.MultiTapeTM
-open CountingSparsify SubexponentialSAT SubexponentialSAT.SparsePolyCounter
-
-/-- Specialize the reviewed declared-count contract to the published native bounded-incidence
-resources. Its local exactness premise is discharged by the public endpoint below. No restriction
-is added to the external inputs or to the global polynomial workspace bound. -/
-private theorem exists_declared_contract_of_boundedIncidence (k N₀_branch : ℕ)
-    (hbranch : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
-      evalBoundedIncidenceBranch (prepareBranchEvalInput (n', eqs')) =
-        HeavyBranchFold.rootCount n' eqs') :
-    ∃ (count : (ℕ × CNF ℕ) → ℕ) (T S : (ℕ × CNF ℕ) → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
-      (∀ x, count x = if validDeclaredInput k x.1 x.2 then
-        x.2.modelCountOn (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        ((((encProd encUnary encCNF) x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * (((encProd encUnary encCNF) x).length + 1) ^ b) :=
-  exists_declared_contract k N₀_branch boundedIncidenceBranchCertificate hbranch
-    polyBounded_boundedIncidenceBranchCertificate_space
-    (branchPolylogTimeBound_boundedIncidenceBranchCertificate N₀_branch)
-
-end Cslib.Complexity.CountingNativeEndpointPrep
-
 /-! ## Unconditional native endpoint -/
 
 namespace Cslib.Complexity.CountingNativeEndpoint
 
 open Cslib.Logic.PL Cslib.Logic.PL.CNF Turing.MultiTapeTM
-open SubexponentialSAT SubexponentialSAT.SparsePolyCounter
+open SubexponentialSAT CountingNativeEndpointPrep
 
 /-- For each fixed width bound, one native counter computes the exact guarded declared-variable
 model count on every unary-size/CNF input. Both resource functions and all constants are fixed
-before the input; time uses the interpolation scale and workspace is polynomial in the original
-external encoded input length. -/
+before the input; time uses the Theorem 1.1 arbitrary-density exponent `sharpCountingExponent`
+and workspace is polynomial in the original external encoded input length. -/
 public theorem exists_declaredCounter (k : ℕ) :
     ∃ (count : ℕ × CNF ℕ → ℕ) (T S : ℕ × CNF ℕ → ℕ) (A c e a b : ℕ),
       ComputableInO count (encProd encUnary encCNF) encNat T S ∧
       (∀ x, count x = if validDeclaredInput k x.1 x.2 then
         x.2.modelCountOn (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
+      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.1) *
         (((encProd encUnary encCNF x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * ((encProd encUnary encCNF x).length + 1) ^ b) :=
-  CountingNativeEndpointPrep.exists_declared_contract_of_boundedIncidence k 0
-    (fun _ _ hfeas => evalBoundedIncidenceBranch_eq_rootCount hfeas)
+      (∀ x, S x ≤ a * ((encProd encUnary encCNF x).length + 1) ^ b) := by
+  obtain ⟨count11, T11, S11, C, e, a, b, hcomp11, hspec11, hT11, -, hS11⟩ :=
+    Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity k
+  obtain ⟨dV, _, hV⟩ := (computableInPolyTime_validDeclaredInput (P := ℕ) (encP := encUnary) k
+    (ComputableInPolyTime.id' (encIn := encUnary))).exists_degree
+  obtain ⟨dP, _, hP⟩ := computableInPolyTime_padDeclared.exists_degree
+  obtain ⟨dSh, _, hSh⟩ := computableInPolyTime_padShift.exists_degree
+  obtain ⟨dSr, _, hSr⟩ := ComputableInPolyTime.binary_shiftRight.exists_degree
+  have hite := hV.inO.ite (hSr.inO.comp ((hcomp11.comp hP.inO).prod hSh.inO))
+    (ComputableInO.const (encIn := encInput) 0)
+  let E := max (max (max (max dV dP) dSh) (max dSr e)) 1
+  let B := max (max (max (max dV dP) dSh) (max dSr b)) 1
+  let M := ⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊
+  have hm {x : Input} (hv : validDeclaredInput k x.1 x.2 = true) :
+      count11 (padDeclared x) ≤ 2 ^ max 20 x.1 := by
+    rw [hspec11, padDeclared, ite_eq_left (padDeclared_valid hv)]
+    simpa [Finset.card_range] using x.2.modelCountOn_le_two_pow_card (Finset.range (max 20 x.1))
+  have hK {n : ℕ} : 2 ≤ 3 + 50 ^ dSr + n :=
+    (show 2 ≤ 3 by decide).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  refine ⟨_, _, _, C, 3 + 50 ^ dSr + 21 ^ e * M, E, 3 + 50 ^ dSr + a * 21 ^ b, B,
+    hite, fun x => ?_, fun x => ?_, fun x => ?_⟩
+  · by_cases hv : validDeclaredInput k x.1 x.2 = true
+    · simp only [Function.comp_apply, hv, ↓reduceIte, hspec11, padDeclared, padDeclared_valid hv]
+      exact padDeclared_shiftRight_eq (validDeclaredInput_eq_true_iff.mp hv).2
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  · set X : ℝ := (2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent x.1)
+    have hX1 : (1 : ℝ) ≤ X := Real.one_le_rpow one_le_two
+      (mul_nonneg (Nat.cast_nonneg C) (sharpCountingExponent_nonneg _))
+    by_cases hv : validDeclaredInput k x.1 x.2 = true
+    · simp only [hv, ↓reduceIte, Function.comp_apply]
+      have hov := Nat.cast_le (α := ℝ).mpr
+        (padOverhead_le dV dP dSh dSr E (hm hv) (by omega) (by omega) (by omega) (by omega))
+      have hovX := mul_le_mul_of_nonneg_left
+        (le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ (((encInput x).length : ℝ) + 1) ^ E) hX1)
+        (Nat.cast_nonneg (α := ℝ) (3 + 50 ^ dSr))
+      have hTv := padTval_le (E := E) (by omega)
+        (hT11 (padDeclared x) (le_max_left 20 x.1) (padDeclared_valid hv))
+      have hc0 : (0 : ℝ) ≤ ((3 + 50 ^ dSr + 21 ^ e * M : ℕ) : ℝ) := Nat.cast_nonneg _
+      push_cast [encInput, M, X] at hov hovX hTv hc0 ⊢
+      linarith
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+      have hinv := Nat.cast_le (α := ℝ).mpr
+        (invalid_branch_le (x := x) dV E (3 + 50 ^ dSr + 21 ^ e * M) (by omega) (by omega) hK)
+      have hX := mul_le_mul_of_nonneg_left
+        (le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ (((encInput x).length : ℝ) + 1) ^ E) hX1)
+        (Nat.cast_nonneg (α := ℝ) (3 + 50 ^ dSr + 21 ^ e * M))
+      push_cast [encInput, X] at hinv hX ⊢
+      exact (hinv.trans hX).trans (le_add_of_nonneg_right (by positivity))
+  · by_cases hv : validDeclaredInput k x.1 x.2 = true
+    · simp only [hv, ↓reduceIte, Function.comp_apply]
+      have hov := padOverhead_le dV dP dSh dSr B (hm hv) (by omega) (by omega) (by omega) (by omega)
+      have hS11' : S11 (padDeclared x) ≤ a * 21 ^ b * ((encInput x).length + 1) ^ B :=
+        ((hS11 _ (padDeclared_valid hv)).trans (Nat.mul_le_mul_left a
+          (Nat.pow_le_pow_left (padSize_le x) b))).trans <| by
+            rw [Nat.mul_pow, ← Nat.mul_assoc]
+            exact Nat.mul_le_mul_left (a * 21 ^ b)
+              (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (show b ≤ B by omega))
+      dsimp only [encInput] at hov hS11' ⊢
+      nlinarith
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+      exact invalid_branch_le (x := x) dV B (3 + 50 ^ dSr + a * 21 ^ b) (by omega) (by omega) hK
 
 /-- Every fixed-width `k`-SAT problem is decidable in subexponential time in its number of
 occurring variables, with the CNF encoded in the native model. Arbitrary variable labels are
-handled by the existing dense-relabeling bridge. -/
+handled by dense relabeling, backed by the Theorem 1.1 counter. -/
 public theorem decidableInSubexpTime_KSAT (k : ℕ) :
     DecidableInSubexpTime (KSAT k) encCNF CNF.numVars := by
   obtain ⟨count, T, S, A, c, e, a, b, hc, hspec, hT, hS⟩ := exists_declaredCounter k
@@ -465,12 +379,36 @@ public theorem decidableInSubexpTime_KSAT (k : ℕ) :
 public theorem satExponent_eq_zero (k : ℕ) : satExponent k = 0 :=
   satExponent_eq_zero_of_decidableInSubexpTime (decidableInSubexpTime_KSAT k)
 
-/-- The native counting construction refutes the Exponential Time Hypothesis. -/
+/-- The Theorem 1.1 native counting construction refutes the Exponential Time Hypothesis. -/
 public theorem not_ETH : ¬ETH :=
   not_not_intro (decidableInSubexpTime_KSAT 3)
 
-/-- The native counting construction refutes the Strong Exponential Time Hypothesis. -/
+/-- The Theorem 1.1 native counting construction refutes the Strong Exponential Time Hypothesis. -/
 public theorem not_SETH : ¬SETH :=
   not_SETH_of_forall_decidableInSubexpTime decidableInSubexpTime_KSAT
+
+/-- Concrete small-size (`n < 20`), valid, invalid-support, and wide-clause witnesses for
+`exists_declaredCounter 2`, exercising the padding and validity guard. -/
+private example :
+    ∃ count T S, ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+      count (0, []) = 1 ∧ count (3, []) = 8 ∧ count (3, [[]]) = 0 ∧
+      count (3, [[(3, true)]]) = 0 ∧
+      count (3, [[(0, true), (1, true), (2, true)]]) = 0 ∧
+      ∃ c e, (T (0, []) : ℝ) ≤
+        c * (((encProd encUnary encCNF (0, [])).length : ℝ) + 1) ^ e + c := by
+  obtain ⟨count, T, S, _, c, e, _, _, hcomp, hspec, hT, _⟩ := exists_declaredCounter 2
+  refine ⟨count, T, S, hcomp, ?_, ?_, ?_, ?_, ?_, c, e, ?_⟩
+  · have hv : validDeclaredInput 2 0 ([] : CNF ℕ) = true := by decide
+    simp [hspec, hv, modelCountOn_nil]
+  · have hv : validDeclaredInput 2 3 ([] : CNF ℕ) = true := by decide
+    simp [hspec, hv, modelCountOn_nil, Finset.card_range]
+  · have hv : validDeclaredInput 2 3 ([[]] : CNF ℕ) = true := by decide
+    simp [hspec, hv, modelCountOn_eq_zero_of_nil_mem (by simp : [] ∈ ([[]] : CNF ℕ))]
+  · have hv : validDeclaredInput 2 3 ([[(3, true)]] : CNF ℕ) = false := by decide
+    simp [hspec, hv]
+  · have hv : validDeclaredInput 2 3 ([[(0, true), (1, true), (2, true)]] : CNF ℕ) = false := by
+      decide
+    simp [hspec, hv]
+  · simpa [sharpCountingExponent_zero] using hT (0, [])
 
 end Cslib.Complexity.CountingNativeEndpoint

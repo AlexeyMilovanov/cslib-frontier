@@ -9237,7 +9237,7 @@ OpenAI.
 Manuscript dated 17 October 2026, revised 25 October 2026.
 Source revision `7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a`.
 [PDF](https://github.com/openai/math/blob/7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026/paper.pdf); [primary TeX](https://github.com/openai/math/blob/7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026/build/main_full_version.tex).
-The interpolation-route statement, metadata and label were checked in freshly retrieved TeX on 2026-11-02; full proof and PDF pagination were not independently audited.
+The interpolation-route statement, metadata and label were checked in freshly retrieved TeX on 2026-11-02; Theorem 1.1 (`main_full_version.tex`, lines 30–39, 45–53, and 70–85) and the Appendix D.3 branch rule (`quantitative-reduction.tex`, lines 363–369) were checked against the same pinned TeX revision on 2026-12-13; full proof and PDF pagination were not independently audited.
 
 <a id="ore1951"></a>
 ## ore1951

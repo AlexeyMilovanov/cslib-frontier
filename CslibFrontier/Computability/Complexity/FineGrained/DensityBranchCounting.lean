@@ -1,19 +1,18 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Abdulrahman Diaa
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.FineGrained.CountingScale
+public import CslibFrontier.Computability.Complexity.FineGrained.SharpCountingExponent
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Computability.Complexity.FineGrained.ContractionCounting
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
-import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
@@ -22,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
-# One model counter with the fixed-density bound of Theorem 1.1 and the interpolation-scale bound
+# One model counter with both Theorem 1.1 bounds on plain CNF formulas
 
 For every fixed clause width `k`, one machine computes the number of satisfying assignments
 `CNF.modelCount φ` of every formula `φ` whose clauses have at most `k` literals, in polynomial
@@ -30,28 +29,24 @@ space, with a single time function `T` that satisfies three bounds at once
 (`DensityBranchCounting.exists_modelCounter`). Write `n` for the number of variables, `m` for
 the number of clauses, `L` for the encoding length and `ν = ⌈log₂ ⌈log₂ n⌉⌉`.
 
-* On every formula, `T` is `2 ^ O_k(ρ(n))` times a polynomial in `L`, where `ρ` is the
-  interpolation scale `n (log log n)² / √log n` of Section 6.4 of [OpenAI2026ETH].
+* On every formula, `T` is `2 ^ O_k(sharpCountingExponent n)` times a polynomial in `L`, where
+  `sharpCountingExponent n = n log (log (n + 16)) / √log (n + 16)` is the arbitrary-density
+  exponent of Theorem 1.1 and Appendix D.3 of [OpenAI2026ETH].
 * On formulas with `m ≤ n ν`, it is `2 ^ O_k(n ν / √log n)` times a polynomial.
 * For each density `D`, on formulas with `m ≤ D n` it is `2 ^ O_{k,D}(n / √log n)` times a
   polynomial. Only the constant in the exponent depends on `D`; the machine, `T` and the degree
   of the polynomial do not.
 
 The machine is the single algorithm in the last paragraph of Appendix D.3 of [OpenAI2026ETH]
-(p. 57): it tests `m ≤ n ν` (`DensityBranchCounting.threshold`), runs the tensor-contraction
-counter `ContractionCounting.exists_modelCounter` when the test passes, and otherwise runs a dense
-counter. In the paper the dense branch is the parity-query proof of the arbitrary-density bound
-(p. 57), with exponent `O_k(n log log n / √log n)`. It evaluates its queries by Lemma D.2
-(pp. 54–56), which applies Theorem D.1 with truncation order `ℓ = n + 1`. That parity-query
-implementation is not formalized in this module, so the dense branch here is the Section 6.4
-counter `CountingNativeEndpoint.exists_modelCounter`, and the bound on every formula stays at
-the interpolation scale `ρ(n)`. The combined declared-variable statement of Theorem 1.1
-(both arbitrary- and bounded-density bounds) is
-`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`; the arbitrary-density arm of
-that statement is `ArbitraryDensityCounter.exists_arbitraryDensityCounter`.
+(`quantitative-reduction.tex`, lines 363–369, at `7ef5c0cc5c`): it tests `m ≤ n ν`
+(`DensityBranchCounting.threshold`), runs the tensor-contraction counter
+`ContractionCounting.exists_modelCounter` when the test passes, and otherwise runs the
+arbitrary-density counter `CountingNativeEndpoint.exists_modelCounter` backed by
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`.
 
 As in the two counters it combines, `n` is the number of variables occurring in `φ`
-(`CNF.numVars`); the paper counts declared variables, with `n ≥ 20`.
+(`CNF.numVars`); the declared-variable statement of Theorem 1.1 is
+`Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`.
 
 ## Main definitions
 
@@ -63,8 +58,9 @@ As in the two counters it combines, `n` is the number of variables occurring in 
 
 ## References
 
-* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Theorem 1.1 (p. 2) and
-  the last paragraph of Appendix D.3 (p. 57).
+* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Theorem 1.1
+  (`main_full_version.tex`, lines 73–85) and the last paragraph of Appendix D.3
+  (`quantitative-reduction.tex`, lines 363–369, at `7ef5c0cc5c`).
 -/
 
 public section
@@ -95,11 +91,12 @@ private theorem sqrt_log_le {n : ℕ} (hn : 1 ≤ n) : Nat.sqrt (Nat.log 2 (n + 
   have := Nat.lt_two_pow_self (n := n)
   rw [Nat.pow_succ]; omega
 
-/-- Below `16384` variables the threshold is at most `65536`. -/
-private theorem threshold_le_of_lt {n : ℕ} (hn : n < 16384) : threshold n ≤ 65536 := by
-  have h14 : Nat.clog 2 n ≤ 14 := Nat.clog_le_of_le_pow (by omega)
-  have h4 : Nat.clog 2 (Nat.clog 2 n) ≤ 4 := Nat.clog_le_of_le_pow (by omega)
-  dsimp only [threshold]; nlinarith
+/-- Below `16` variables the threshold is at most `32`. -/
+private theorem threshold_le_of_lt {n : ℕ} (hn : n < 16) : threshold n ≤ 32 := by
+  have h4 : Nat.clog 2 n ≤ 4 := Nat.clog_le_of_le_pow (by omega)
+  have h2 : Nat.clog 2 (Nat.clog 2 n) ≤ 2 := Nat.clog_le_of_le_pow (by omega)
+  dsimp only [threshold]
+  nlinarith
 
 /-- Above `2 ^ 2 ^ D` variables the threshold is at least `D n`. -/
 private theorem mul_le_threshold {D n : ℕ} (hn : 2 ^ 2 ^ D ≤ n) : D * n ≤ threshold n := by
@@ -108,70 +105,48 @@ private theorem mul_le_threshold {D n : ℕ} (hn : 2 ^ 2 ^ D ≤ n) : D * n ≤ 
       Nat.clog_mono_right 2 (Nat.clog_mono_right 2 hn)
   simpa only [threshold, Nat.mul_comm] using Nat.mul_le_mul_left n h2
 
-/-- **The contraction exponent at the threshold is at most the interpolation scale**, up to the
-factor `32`, from `16384` variables on: `n ν / √⌊log₂ (n + 2)⌋ ≤ 32 ρ(n)`. -/
-private theorem threshold_div_le_interpolationScale {n : ℕ} (hn : 16384 ≤ n) :
-    (threshold n : ℝ) / Nat.sqrt (Nat.log 2 (n + 2)) ≤ 32 * interpolationScale n := by
-  have hmain := ReplacementParams.mul_iter_clog_sq_div_sqrt_clog_le_interpolationScale hn
-  set lam := Nat.clog 2 n
-  set nu := Nat.clog 2 lam
-  set q := Nat.sqrt (Nat.log 2 (n + 2))
-  have hlam : 14 ≤ lam := Nat.clog_pow 2 14 one_lt_two ▸ Nat.clog_mono_right 2 hn
-  have hq : 1 ≤ q := one_le_sqrt_log n
-  -- `λ ≤ ⌊log₂ (n + 2)⌋ + 1 < (q + 1) ^ 2 + 1 ≤ (2 q) ^ 2 + 1`
-  have hlamq : lam ≤ (2 * q) ^ 2 := by
-    have h1 : lam ≤ Nat.log 2 (n + 2) + 1 := Nat.clog_le_of_le_pow
-      (by have := Nat.lt_pow_succ_log_self (b := 2) one_lt_two (n + 2); omega)
-    have h2 : Nat.log 2 (n + 2) < (q + 1) ^ 2 := Nat.lt_succ_sqrt' _
-    nlinarith
-  have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  have hlamR : (0 : ℝ) < Real.sqrt lam :=
-    Real.sqrt_pos.mpr (Nat.cast_pos.mpr (by omega))
-  have hsqrt : Real.sqrt lam ≤ 2 * q := Real.sqrt_le_iff.mpr
-    ⟨by positivity, by exact_mod_cast hlamq⟩
-  have hnuR : (nu : ℝ) ≤ (nu : ℝ) ^ 2 := by
-    exact_mod_cast Nat.le_self_pow two_ne_zero nu
-  have hstep : (threshold n : ℝ) / q ≤ 2 * ((n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt lam) := by
-    have hmul : 2 * ((n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt lam) * q =
-        (n : ℝ) * (nu : ℝ) ^ 2 * (2 * q) / Real.sqrt lam := by ring
-    rw [div_le_iff₀ hqR, hmul, le_div_iff₀ hlamR]
-    calc (threshold n : ℝ) * Real.sqrt lam = (n : ℝ) * nu * Real.sqrt lam := by
-          simp only [threshold, Nat.cast_mul, nu, lam]
-      _ ≤ (n : ℝ) * nu * (2 * q) := mul_le_mul_of_nonneg_left hsqrt (by positivity)
-      _ ≤ (n : ℝ) * (nu : ℝ) ^ 2 * (2 * q) := by gcongr
-  linarith
+/-- **The contraction exponent at the threshold is at most the arbitrary-density exponent**, up to
+the factor `16`, from `16` variables on: `n ν / √⌊log₂ (n + 2)⌋ ≤ 16 · sharpCountingExponent n`. -/
+private theorem threshold_div_le_sharpCountingExponent {n : ℕ} (hn : 16 ≤ n) :
+    (threshold n : ℝ) / Nat.sqrt (Nat.log 2 (n + 2)) ≤ 16 * sharpCountingExponent n := by
+  have hsqrt_pos : (0 : ℝ) < Nat.sqrt (Nat.log 2 n) :=
+    Nat.cast_pos.mpr (Nat.sqrt_pos.mpr (Nat.log_pos one_lt_two (by omega)))
+  have hmono : (Nat.sqrt (Nat.log 2 n) : ℝ) ≤ Nat.sqrt (Nat.log 2 (n + 2)) := by
+    exact_mod_cast Nat.sqrt_le_sqrt (Nat.log_mono_right (Nat.le_add_right n 2))
+  exact (div_le_div_of_nonneg_left (Nat.cast_nonneg _) hsqrt_pos hmono).trans
+    (div_mul_clog_le_sharpCountingExponent hn)
 
 /-- The length of a formula's encoding is at least its number of clauses. -/
 private theorem length_le_length_encCNF (φ : CNF ℕ) : φ.length ≤ (encCNF φ).length :=
   length_le_length_encList _ φ
 
 /-- `2 ^ (A m / √⌊log₂ (n + 2)⌋)` on formulas with at most `threshold n` clauses is at most
-`2 ^ O(ρ(n))` times a polynomial in the encoding length: the contraction branch obeys the
-interpolation-scale bound. -/
+`2 ^ O(sharpCountingExponent n)` times a polynomial in the encoding length: the contraction branch
+obeys the Theorem 1.1 arbitrary-density bound. -/
 private theorem two_pow_le_of_le_threshold (A₁ : ℕ) {φ : CNF ℕ}
     (hφ : φ.length ≤ threshold φ.numVars) :
     2 ^ (A₁ * φ.length / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) ≤
-      ⌈(2 : ℝ) ^ (((32 * A₁ : ℕ) : ℝ) * interpolationScale φ.numVars)⌉₊ *
-        ((encCNF φ).length + 1) ^ (65536 * A₁) := by
+      ⌈(2 : ℝ) ^ (((16 * A₁ : ℕ) : ℝ) * sharpCountingExponent φ.numVars)⌉₊ *
+        ((encCNF φ).length + 1) ^ (32 * A₁) := by
   set E := A₁ * φ.length / Nat.sqrt (Nat.log 2 (φ.numVars + 2))
-  set X := (2 : ℝ) ^ (((32 * A₁ : ℕ) : ℝ) * interpolationScale φ.numVars)
+  set X := (2 : ℝ) ^ (((16 * A₁ : ℕ) : ℝ) * sharpCountingExponent φ.numVars)
   set Y := (encCNF φ).length + 1
   have hX : 1 ≤ ⌈X⌉₊ := Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
   have hY : 1 ≤ Y := Nat.le_add_left 1 _
-  rcases Nat.lt_or_ge φ.numVars 16384 with hn | hn
+  rcases Nat.lt_or_ge φ.numVars 16 with hn | hn
   · -- few variables: the exponent is bounded, and charged to the encoding length
-    have hE : E ≤ 65536 * A₁ :=
+    have hE : E ≤ 32 * A₁ :=
       (Nat.div_le_self _ _).trans (by have := threshold_le_of_lt hn; nlinarith)
     calc 2 ^ E ≤ Y ^ E := by
           rcases Nat.eq_zero_or_pos φ.length with h0 | h0
           · simp [E, h0]
           · exact Nat.pow_le_pow_left
               (Nat.succ_le_succ (h0.trans_le (length_le_length_encCNF φ))) E
-      _ ≤ Y ^ (65536 * A₁) := Nat.pow_le_pow_right hY hE
-      _ ≤ ⌈X⌉₊ * Y ^ (65536 * A₁) := Nat.le_mul_of_pos_left _ hX
-  · -- many variables: the exponent is at most `32 ρ(n)`
-    have hscale := threshold_div_le_interpolationScale hn
-    have hER : (E : ℝ) ≤ ((32 * A₁ : ℕ) : ℝ) * interpolationScale φ.numVars := by
+      _ ≤ Y ^ (32 * A₁) := Nat.pow_le_pow_right hY hE
+      _ ≤ ⌈X⌉₊ * Y ^ (32 * A₁) := Nat.le_mul_of_pos_left _ hX
+  · -- many variables: the exponent is at most `16 · sharpCountingExponent n`
+    have hscale := threshold_div_le_sharpCountingExponent hn
+    have hER : (E : ℝ) ≤ ((16 * A₁ : ℕ) : ℝ) * sharpCountingExponent φ.numVars := by
       refine Nat.cast_div_le.trans ?_
       have hq : (0 : ℝ) < Nat.sqrt (Nat.log 2 (φ.numVars + 2)) :=
         Nat.cast_pos.mpr (one_le_sqrt_log _)
@@ -181,15 +156,15 @@ private theorem two_pow_le_of_le_threshold (A₁ : ℕ) {φ : CNF ℕ}
             rw [Nat.cast_mul, mul_div_assoc]
             exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hm hq.le)
               (Nat.cast_nonneg _)
-        _ ≤ A₁ * (32 * interpolationScale φ.numVars) := by gcongr
-        _ = ((32 * A₁ : ℕ) : ℝ) * interpolationScale φ.numVars := by push_cast; ring
+        _ ≤ A₁ * (16 * sharpCountingExponent φ.numVars) := by gcongr
+        _ = ((16 * A₁ : ℕ) : ℝ) * sharpCountingExponent φ.numVars := by push_cast; ring
     have h2E : ((2 ^ E : ℕ) : ℝ) ≤ ⌈X⌉₊ := by
       calc ((2 ^ E : ℕ) : ℝ) = (2 : ℝ) ^ (E : ℝ) := by
             simp only [Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
         _ ≤ X := Real.rpow_le_rpow_of_exponent_le (by norm_num) hER
         _ ≤ ⌈X⌉₊ := Nat.le_ceil X
     calc 2 ^ E ≤ ⌈X⌉₊ := by exact_mod_cast h2E
-      _ ≤ ⌈X⌉₊ * Y ^ (65536 * A₁) := Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hY)
+      _ ≤ ⌈X⌉₊ * Y ^ (32 * A₁) := Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hY)
 
 /-! ### The counter -/
 
@@ -218,12 +193,12 @@ private theorem exists_contractionCounter (k : ℕ) :
   · exact (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos A)).trans
       (Nat.mul_le_mul_left _ (Nat.le_succ _))
 
-/-- **One model counter with the fixed-density bound of Theorem 1.1 and the interpolation-scale
-bound.** For each clause width `k`, one machine computes `φ.modelCount` on every formula `φ`
-whose clauses have at most `k` literals, in polynomial space, and its time function `T`
-satisfies, for `n` variables, `m` clauses and encoding length `L`:
+/-- **One model counter with both Theorem 1.1 bounds on plain CNF formulas.** For each clause
+width `k`, one machine computes `φ.modelCount` on every formula `φ` whose clauses have at most `k`
+literals, in polynomial space, and its time function `T` satisfies, for `n` variables, `m` clauses
+and encoding length `L`:
 
-* on every formula, `T φ ≤ ⌈2 ^ (A ρ(n))⌉ (L + 1) ^ e`, where `ρ = interpolationScale`;
+* on every formula, `T φ ≤ ⌈2 ^ (A · sharpCountingExponent n)⌉ (L + 1) ^ e`;
 * when `m ≤ threshold n = n ⌈log₂ ⌈log₂ n⌉⌉`,
   `T φ ≤ 2 ^ (A · threshold n / √⌊log₂ (n + 2)⌋) (L + 1) ^ e`;
 * for each density bound `D`, when `m ≤ D n`, `T φ ≤ 2 ^ (A' n / √⌊log₂ (n + 2)⌋) (L + 1) ^ e`
@@ -236,7 +211,7 @@ theorem exists_modelCounter (k : ℕ) :
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
       ComputableInO count encCNF encNat T S ∧
       (∀ φ, S φ = ((encCNF φ).length + 1) ^ b) ∧
-      (∀ φ, T φ ≤ ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)⌉₊ *
+      (∀ φ, T φ ≤ ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ *
         ((encCNF φ).length + 1) ^ e) ∧
       (∀ φ : CNF ℕ, φ.length ≤ threshold φ.numVars →
         T φ ≤ 2 ^ (A * threshold φ.numVars / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *
@@ -249,13 +224,13 @@ theorem exists_modelCounter (k : ℕ) :
   obtain ⟨d, _, hd⟩ := computableInPolyTime_guard.exists_degree
   -- `e₀` is the polynomial degree of `T`; `e` absorbs the contraction branch on few variables
   set e₀ := d + e₁ + e₂ with he₀
-  set A := 32 * A₁ + A₂ with hA
-  set e := e₀ + 65536 * A₁ with he
+  set A := 16 * A₁ + A₂ with hA
+  set e := e₀ + 32 * A₁ with he
   set b := d + b₁ + b₂ with hb
   set q : CNF ℕ → ℕ := fun φ => Nat.sqrt (Nat.log 2 (φ.numVars + 2)) with hq
   set Y : CNF ℕ → ℕ := fun φ => (encCNF φ).length + 1 with hY
   set T : CNF ℕ → ℕ := fun φ => if guard φ then 2 ^ (A₁ * φ.length / q φ) * Y φ ^ e₀
-    else ⌈(2 : ℝ) ^ ((A₂ : ℝ) * interpolationScale φ.numVars)⌉₊ * Y φ ^ e₀ with hT
+    else ⌈(2 : ℝ) ^ ((A₂ : ℝ) * sharpCountingExponent φ.numVars)⌉₊ * Y φ ^ e₀ with hT
   have hY1 (φ : CNF ℕ) : 1 ≤ Y φ := Nat.le_add_left 1 _
   have hYe (φ : CNF ℕ) : Y φ ^ e₀ ≤ Y φ ^ e := Nat.pow_le_pow_right (hY1 φ) (by omega)
   have hT1 (φ : CNF ℕ) : Y φ ^ e₀ ≤ T φ := by
@@ -271,7 +246,7 @@ theorem exists_modelCounter (k : ℕ) :
   · -- time: the test and either branch are within `T`
     have hd' : Y φ ^ d ≤ T φ := (Nat.pow_le_pow_right (hY1 φ) (by omega)).trans (hT1 φ)
     have hbr : (if guard φ then 2 ^ (A₁ * φ.length / q φ) * Y φ ^ e₁
-        else ⌈(2 : ℝ) ^ ((A₂ : ℝ) * interpolationScale φ.numVars)⌉₊ * Y φ ^ e₂) ≤ T φ := by
+        else ⌈(2 : ℝ) ^ ((A₂ : ℝ) * sharpCountingExponent φ.numVars)⌉₊ * Y φ ^ e₂) ≤ T φ := by
       simp only [T]
       split <;> exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (hY1 φ) (by omega))
     exact (Nat.add_le_add hd' hbr).trans (by omega)
@@ -279,21 +254,22 @@ theorem exists_modelCounter (k : ℕ) :
     refine (Nat.add_le_add (b := Y φ ^ b) (d := Y φ ^ b)
       (Nat.pow_le_pow_right (hY1 φ) (by omega)) ?_).trans (by omega)
     split <;> exact Nat.pow_le_pow_right (hY1 φ) (by omega)
-  · -- every formula: the interpolation scale
-    have hceil {c : ℕ} (hc : c ≤ A) : ⌈(2 : ℝ) ^ ((c : ℝ) * interpolationScale φ.numVars)⌉₊ ≤
-        ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)⌉₊ :=
+  · -- every formula: the Theorem 1.1 arbitrary-density exponent
+    have hceil {c : ℕ} (hc : c ≤ A) : ⌈(2 : ℝ) ^ ((c : ℝ) * sharpCountingExponent φ.numVars)⌉₊ ≤
+        ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ :=
       Nat.ceil_le_ceil (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-        (mul_le_mul_of_nonneg_right (by exact_mod_cast hc) (interpolationScale_nonneg _)))
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hc) (sharpCountingExponent_nonneg _)))
     simp only [T]
     split
     · next hg =>
       have h := two_pow_le_of_le_threshold A₁ (of_decide_eq_true hg)
       calc 2 ^ (A₁ * φ.length / q φ) * Y φ ^ e₀
-          ≤ ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)⌉₊ * Y φ ^ (65536 * A₁) *
+          ≤ ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ * Y φ ^ (32 * A₁) *
               Y φ ^ e₀ :=
             Nat.mul_le_mul_right _ (h.trans (Nat.mul_le_mul_right _ (hceil (by omega))))
-        _ = ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)⌉₊ * Y φ ^ e := by
-            rw [he, pow_add]; ring
+        _ = ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ * Y φ ^ e := by
+            rw [he, pow_add]
+            ring
     · exact Nat.mul_le_mul (hceil (by omega)) (hYe φ)
   · -- at most `threshold n` clauses: the contraction branch
     simp only [T, guard, decide_eq_true hφ, ↓reduceIte]
@@ -301,7 +277,7 @@ theorem exists_modelCounter (k : ℕ) :
       (Nat.div_le_div_right (Nat.mul_le_mul (by omega) hφ))) (hYe φ)
   · -- fixed density: few variables fall back on a constant
     set K := (Finset.range (2 ^ 2 ^ D)).sup
-      fun n => ⌈(2 : ℝ) ^ ((A₂ : ℝ) * interpolationScale n)⌉₊ with hK
+      fun n => ⌈(2 : ℝ) ^ ((A₂ : ℝ) * sharpCountingExponent n)⌉₊ with hK
     refine ⟨A₁ * D + K, fun φ hφ => ?_⟩
     simp only [T]
     split
@@ -315,14 +291,15 @@ theorem exists_modelCounter (k : ℕ) :
         not_le.mp fun hbig => hgt.not_ge (hφ.trans (mul_le_threshold hbig))
       have hn : 1 ≤ φ.numVars :=
         Nat.pos_of_ne_zero fun h0 => by simp_all [threshold]
-      have hK' := Finset.le_sup (f := fun n => ⌈(2 : ℝ) ^ ((A₂ : ℝ) * interpolationScale n)⌉₊)
+      have hK' := Finset.le_sup
+        (f := fun n => ⌈(2 : ℝ) ^ ((A₂ : ℝ) * sharpCountingExponent n)⌉₊)
         (Finset.mem_range.mpr hsmall)
       have hexp : K ≤ (A₁ * D + K) * φ.numVars / q φ := by
         calc K ≤ A₁ * D + K := Nat.le_add_left _ _
           _ = (A₁ * D + K) * φ.numVars / φ.numVars := (Nat.mul_div_cancel _ hn).symm
           _ ≤ (A₁ * D + K) * φ.numVars / q φ :=
               Nat.div_le_div_left (sqrt_log_le hn) (one_le_sqrt_log _)
-      calc ⌈(2 : ℝ) ^ ((A₂ : ℝ) * interpolationScale φ.numVars)⌉₊ * Y φ ^ e₀
+      calc ⌈(2 : ℝ) ^ ((A₂ : ℝ) * sharpCountingExponent φ.numVars)⌉₊ * Y φ ^ e₀
           ≤ 2 ^ ((A₁ * D + K) * φ.numVars / q φ) * Y φ ^ e :=
             Nat.mul_le_mul (hK'.trans ((Nat.lt_two_pow_self).le.trans
               (Nat.pow_le_pow_right (by norm_num) hexp))) (hYe φ)

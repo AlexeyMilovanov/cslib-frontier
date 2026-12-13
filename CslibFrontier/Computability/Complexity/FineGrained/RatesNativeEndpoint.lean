@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.GapETH
 public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
-public import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
-import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -31,9 +29,10 @@ and reduction hierarchy without importing `CountingNativeEndpoint`. Mirroring ho
 those interfaces:
 
 1. **Single-machine `2 ^ o(n)` counting and decision:** because `exists_declaredCounter` adapts its
-   branching divisor dynamically with the declared variable count (`interpolationScale =o[atTop]
-   id`), a *single* native multi-tape machine solves `SharpDeclaredKSAT k`, `SharpKSAT k`, and
-   `KSAT k` in time `2 ^ o(n) · poly(L)` for each fixed clause width `k`.
+   branching divisor dynamically with the declared variable count (`sharpCountingExponent n ≤
+   interpolationScale n` and `interpolationScale =o[atTop] id`), a *single* native multi-tape
+   machine solves `SharpDeclaredKSAT k`, `SharpKSAT k`, and `KSAT k` in time `2 ^ o(n) · poly(L)`
+   for each fixed clause width `k`.
 2. **Vanishing exponents and refuted hypotheses:** `sharpSatExponent k = 0`, `rpSatExponent k = 0`,
    `rSatExponent k = 0`, and `gapSatExponent` / `rGapSatExponent` vanish on every
    perfect-completeness specification `GapKSATSpec.perfect k s`, yielding `¬SharpETH`,
@@ -61,8 +60,8 @@ those interfaces:
 
 ## References
 
-* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Sections 3–6 and
-  Appendices A–B, through the imported counting interfaces.
+* [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Theorem 1.1 and
+  Appendix D.3, through the imported counting interfaces.
 -/
 
 public section
@@ -98,20 +97,23 @@ theorem SharpDeclaredKSAT_of_not_valid {k : ℕ} {x : DeclaredCNF}
     SharpDeclaredKSAT k x = 0 := by
   simp only [SharpDeclaredKSAT, h, Bool.false_eq_true, ↓reduceIte]
 
-/-- Package a `ComputableInO` runtime bounded by `C * (2 ^ (A * interpolationScale (μ x)) *
+/-- Package a `ComputableInO` runtime bounded by `C * (2 ^ (A * sharpCountingExponent (μ x)) *
 (|encA x| + 1) ^ d) + C` into `ComputableInSingleSubexpTime`. -/
-private theorem computableInSingleSubexpTime_of_interpolationScale {α β : Type}
+private theorem computableInSingleSubexpTime_of_sharpCountingExponent {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f : α → β} {μ : α → ℕ}
     {T S : α → ℕ} (A d C : ℕ)
     (hO : ComputableInO f encA encB T S)
     (hT : ∀ x, (T x : ℝ) ≤
-      C * ((2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.interpolationScale (μ x)) *
+      C * ((2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.sharpCountingExponent (μ x)) *
         (((encA x).length : ℝ) + 1) ^ d) + C) :
     ComputableInSingleSubexpTime f encA encB μ :=
   ⟨fun n => (A : ℝ) * SubexponentialSAT.interpolationScale n, d,
     fun n => mul_nonneg (Nat.cast_nonneg A) (SubexponentialSAT.interpolationScale_nonneg n),
     SubexponentialSAT.isLittleO_interpolationScale.const_mul_left (A : ℝ),
-    (ComputableInTimeO.of_computableInO hO fun _ => le_rfl).mono C hT fun _ => by positivity⟩
+    (ComputableInTimeO.of_computableInO hO fun _ => le_rfl).mono C (fun x =>
+      (hT x).trans (by
+        have hr := SubexponentialSAT.two_pow_mul_sharpCountingExponent_le_interpolationScale A (μ x)
+        gcongr)) fun _ => by positivity⟩
 
 /-- **Unconditional single-machine declared model counting.** For each fixed width `k`, one native
 multi-tape machine computes `SharpDeclaredKSAT k` in time `2 ^ o(numVars) · poly(L)`. -/
@@ -128,14 +130,14 @@ theorem computableInSingleSubexpTime_SharpDeclaredKSAT (k : ℕ) :
   obtain ⟨p, q, hp⟩ := htoPair.polyBounded_length.exists_le
   have hcompO := (hcountO.comp hdg.inO).of_enc_eq (g := SharpDeclaredKSAT k) fun x =>
     congrArg encNat (hspec (x.numVars, x.formula)).symm
-  refine computableInSingleSubexpTime_of_interpolationScale A (dg + q * e)
+  refine computableInSingleSubexpTime_of_sharpCountingExponent A (dg + q * e)
     (1 + c * (p + 1) ^ e) hcompO fun x => ?_
   set L : ℕ := (encDeclaredCNF x).length
-  set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars)
+  set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.numVars)
   set M : ℝ := X * ((L : ℝ) + 1) ^ (dg + q * e)
   have hLR1 : (1 : ℝ) ≤ (L : ℝ) + 1 := by exact_mod_cast Nat.le_add_left 1 L
   have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num)
-    (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
+    (mul_nonneg (Nat.cast_nonneg A) (sharpCountingExponent_nonneg _))
   have hdg_le : ((L : ℝ) + 1) ^ dg ≤ M :=
     (pow_le_pow_right₀ hLR1 (Nat.le_add_right _ _)).trans
       (le_mul_of_one_le_left (by positivity) hX1)
@@ -169,10 +171,10 @@ theorem computableInSingleSubexpTime_SharpKSAT (k : ℕ) :
   open SubexponentialSAT in
   obtain ⟨count, A, e, _, hspec, hcountO⟩ := CountingNativeEndpoint.exists_modelCounter k
   have hraw : ComputableInSingleSubexpTime count encCNF encNat CNF.numVars := by
-    refine computableInSingleSubexpTime_of_interpolationScale A e 2 hcountO fun φ => ?_
-    set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars)
+    refine computableInSingleSubexpTime_of_sharpCountingExponent A e 2 hcountO fun φ => ?_
+    set X : ℝ := (2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)
     have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num)
-      (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
+      (mul_nonneg (Nat.cast_nonneg A) (sharpCountingExponent_nonneg _))
     have hceil : (⌈X⌉₊ : ℝ) ≤ 2 * X := by
       linarith [(Nat.ceil_lt_add_one (by positivity : 0 ≤ X)).le]
     calc ((⌈X⌉₊ * ((encCNF φ).length + 1) ^ e : ℕ) : ℝ)

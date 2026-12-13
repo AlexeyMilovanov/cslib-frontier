@@ -15,7 +15,5 @@ Review Lance Fortnow's [expository rewrites](https://github.com/fortnow/AI-Paper
 Prove each against cslib-frontier's definitions from the cited manuscript's exact statement with its version pinned, labelling unrefereed results; a source formalization is a reference, not evidence.
 The openai/math formalizations are Apache 2.0, as is cslib-frontier, so adaptation with attribution is permitted; the rewrites state no license and are only read and credited.
 
-- **The sharper Theorem 1.1 bound** ([#1538](https://github.com/cslib-community/cslib-frontier/issues/1538)): A `#k`-SAT model counter running in time `2^{O_k(n log log n / √log n)}` at arbitrary density, by recursive tensor contraction.
-  Both bounds of Theorem 1.1 are proved for one declared-variable machine by `Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity`, which combines the clause-network contraction at truncation `ℓ = 1` with the arbitrary-density counter `ArbitraryDensityCounter.exists_arbitraryDensityCounter` built from the Lemma D.2 construction.
 - **Exact optimization:** Native extraction of an optimizing MAX-SAT assignment in contraction time measured by literal occurrences plus clauses.
 - **Large weights:** Signed or rational weight interfaces for exact contraction of tensor tables whose bit lengths are polynomial in the structural size, applied natively to weighted-CSP partition functions.

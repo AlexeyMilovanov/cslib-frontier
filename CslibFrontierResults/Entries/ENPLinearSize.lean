@@ -33,8 +33,8 @@ register_result "enp-not-in-size-linear" where
     The manuscript defines SIZE(O(n)) as nonuniform circuits with O(n) bounded-fan-in AND, OR \
     and NOT gates, which is the same class up to the constant. The statement has no hypotheses; \
     its proof uses CountingNativeEndpoint.decidableInSubexpTime_KSAT, proved in the library from \
-    the interpolation-scale counting bound of Sections 3–6 and Appendices A–B of the manuscript \
-    (not the sharper Appendix D runtime of its Theorem 1.1), which has not been peer reviewed. \
+    the Theorem 1.1 counting bound of Appendix D of the manuscript (which has not been peer \
+    reviewed). \
     The proof decodes the multi-tape tableau directly (Williams sketches a single-tape \
     tableau)."
 
