@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
-public import CslibFrontier.Foundations.Quantum.Algebra.CommutatorTransfer
+public import CslibFrontier.Foundations.Quantum.Algebra.PrefixCommutator
+import CslibFrontier.Foundations.Quantum.Algebra.CommutatorTransfer
 import CslibFrontier.Foundations.Quantum.Algebra.CStar
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Point commutation from diagonal lines
@@ -60,7 +60,7 @@ private theorem diagonal_eval_copy_le (S : CommutingStrategy Q Q Ans Ans A)
       Measurement.agreement S.state (decodedPoint S.alice u) (evaluatedDiagonal S.bob L u) := by
     apply acceptScoreAtDegrees_le_decodedAgreement
     intro a b h
-    obtain ⟨g, z, rfl, rfl, hu, he⟩ := exists_agree_of_acceptsAtDegrees_point_diagonal
+    obtain ⟨g, z, rfl, rfl, hu, he⟩ := exists_agree_of_acceptsWithDiagonalCap_point_diagonal
       d D L u a b h
     simp only [decodePoint_inl, lineValue, dite_eq_left hu, he]
   exact Measurement.sum_norm_sub_sq_le_of_agreement S.state (decodedPoint S.alice u)
@@ -74,8 +74,7 @@ private theorem expect_translate_base {ι : Type*} [Fintype ι]
     (𝔼 u : Point F (n + 1), 𝔼 v, f (u + shift v) v) =
       𝔼 u : Point F (n + 1), 𝔼 v, f u v := by
   rw [expect_comm univ univ, expect_comm (f := f) univ univ]
-  refine expect_congr rfl fun v _ => ?_
-  exact Fintype.expect_equiv (Equiv.addRight (shift v)) _ _ (fun _ => rfl)
+  exact expect_congr rfl fun v _ => Fintype.expect_equiv (Equiv.addRight (shift v)) _ _ fun _ => rfl
 
 /-- The average squared commutator defect of the decoded point measurements is controlled
 by the diagonal branch's rejection probability. The two points differ by a uniform

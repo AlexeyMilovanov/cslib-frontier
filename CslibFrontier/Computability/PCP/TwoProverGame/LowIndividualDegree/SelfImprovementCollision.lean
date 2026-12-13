@@ -7,10 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointVariance
-import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialEvaluationCollision
-import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
+public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 
 /-!
@@ -42,22 +39,22 @@ variable {F A : Type*} {m d : ℕ} [Field F] [Fintype F] [DecidableEq F]
 evaluate to the same point value is bounded by the weighted point variance
 and the Schwartz–Zippel error. -/
 theorem average_polynomialCollision_sandwich_le (φ : AlgState A)
-    (L : Point F m → Measurement F A)
+    (L : (Fin m → F) → Measurement F A)
     (U T : Measurement (BoundedPolynomial F m d) A)
     (hUT : ∀ h g, Commute (U.effect h) (T.effect g)) :
-    (𝔼 u : Point F m, ∑ g, ∑ h with h ≠ g ∧ eval u h.val = eval u g.val,
+    (𝔼 u : Fin m → F, ∑ g, ∑ h with h ≠ g ∧ eval u h.val = eval u g.val,
       let X := (L u).effect (eval u g.val)
       (φ (X * (U.effect h * T.effect g) * X)).re) ≤
       2 * √(weightedPointVariance φ L T) + (m : ℝ) * d / Fintype.card F := by
   classical
-  let f (u : Point F m) (g : BoundedPolynomial F m d) := eval u g.val
-  let X (u : Point F m) (g : BoundedPolynomial F m d) := (L u).effect (f u g)
-  let C (u : Point F m) (g : BoundedPolynomial F m d) :=
+  let f (u : Fin m → F) (g : BoundedPolynomial F m d) := eval u g.val
+  let X (u : Fin m → F) (g : BoundedPolynomial F m d) := (L u).effect (f u g)
+  let C (u : Fin m → F) (g : BoundedPolynomial F m d) :=
     ∑ h with h ≠ g ∧ f u h = f u g, U.effect h
-  let J (u v : Point F m) := ∑ g, (φ (X v g * (C u g * T.effect g) * X v g)).re
-  let W (v : Point F m) (g h : BoundedPolynomial F m d) :=
+  let J (u v : Fin m → F) := ∑ g, (φ (X v g * (C u g * T.effect g) * X v g)).re
+  let W (v : Fin m → F) (g h : BoundedPolynomial F m d) :=
     (φ (X v g * (U.effect h * T.effect g) * X v g)).re
-  let e (u v : Point F m) := ∑ g, let D := X v g - X u g
+  let e (u v : Fin m → F) := ∑ g, let D := X v g - X u g
     (φ (star D * T.effect g * D)).re
   let k : ℝ := (m : ℝ) * d / Fintype.card F
   have hC (u g) : C u g ∈ Set.Icc (0 : A) 1 := by
@@ -84,7 +81,7 @@ theorem average_polynomialCollision_sandwich_le (φ : AlgState A)
       Measurement.successfulEffect, Measurement.sandwichBy_effect_some] using
       φ.re_apply_le_one (T.sandwichBy (L v) (f v)).successfulEffect_mem_Icc.2
   have hk0 : 0 ≤ k := by positivity
-  have hfixed (v) : (𝔼 u : Point F m, J u v) ≤ k := by
+  have hfixed (v) : (𝔼 u : Fin m → F, J u v) ≤ k := by
     simp only [hJ, sum_filter, expect_sum_comm]
     calc
       _ ≤ ∑ g, ∑ h, k * W v g h := by
@@ -92,7 +89,7 @@ theorem average_polynomialCollision_sandwich_le (φ : AlgState A)
         by_cases hne : h = g
         · simpa [hne] using mul_nonneg hk0 (hW v g h)
         · calc
-            _ = (𝔼 u : Point F m, if f u h = f u g then (1 : ℝ) else 0) * W v g h := by
+            _ = (𝔼 u : Fin m → F, if f u h = f u g then (1 : ℝ) else 0) * W v g h := by
               rw [expect_mul]
               refine expect_congr rfl fun u _ => ?_
               by_cases he : f u h = f u g <;> simp [hne, he]
@@ -100,19 +97,16 @@ theorem average_polynomialCollision_sandwich_le (φ : AlgState A)
               (expect_evaluation_collision_le g h (Ne.symm hne)) (hW v g h)
       _ ≤ _ := by
         simpa only [← mul_sum, mul_one] using mul_le_mul_of_nonneg_left (htotal v) hk0
-  have havg : (𝔼 u : Point F m, 𝔼 v : Point F m, J u v) ≤ k := by
+  have havg : (𝔼 u : Fin m → F, 𝔼 v : Fin m → F, J u v) ≤ k := by
     rw [expect_comm]
     simpa only [Fintype.expect_const] using
-      (expect_le_expect (s := (univ : Finset (Point F m))) fun v _ => hfixed v)
-  have hvar : (𝔼 u : Point F m, 𝔼 v : Point F m, √(e u v)) ≤ √(weightedPointVariance φ L T) := by
-    simpa only [Fintype.expect_prod_type, weightedPointVariance] using
-      Fintype.expect_sqrt_le_sqrt_expect (fun z : Point F m × Point F m => e z.1 z.2)
-        (fun z => sum_nonneg fun g _ => φ.re_apply_nonneg
-          (star_left_conjugate_nonneg (T.nonneg g) (X z.2 g - X z.1 g)))
-  have h := expect_le_expect (s := (univ : Finset (Point F m))) fun u _ =>
-    expect_le_expect (s := (univ : Finset (Point F m))) fun v _ => hstep u v
+      (expect_le_expect (s := (univ : Finset (Fin m → F))) fun v _ => hfixed v)
+  have hvar : (𝔼 u : Fin m → F, 𝔼 v : Fin m → F, √(e u v)) ≤ √(weightedPointVariance φ L T) :=
+    expect_sqrt_le_sqrt_weightedPointVariance φ L T
+  have h := expect_le_expect (s := (univ : Finset (Fin m → F))) fun u _ =>
+    expect_le_expect (s := (univ : Finset (Fin m → F))) fun v _ => hstep u v
   simp only [Fintype.expect_const, expect_add_distrib, ← mul_expect] at h
-  change (𝔼 u : Point F m, ∑ g, ∑ h with h ≠ g ∧ f u h = f u g, W u g h) ≤ _
+  change (𝔼 u : Fin m → F, ∑ g, ∑ h with h ≠ g ∧ f u h = f u g, W u g h) ≤ _
   simp_rw [← hJ]
   linarith only [h, havg, hvar, show k = (m : ℝ) * d / Fintype.card F from rfl]
 

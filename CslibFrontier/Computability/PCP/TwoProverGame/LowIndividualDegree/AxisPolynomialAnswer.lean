@@ -40,6 +40,12 @@ def axisOrigin (u : Point F (n + 1)) (i : Fin (n + 1)) : Point F (n + 1) :=
   update u i 0
 
 omit [Fintype F] [DecidableEq F] in
+/-- Evaluating `axisOrigin` expands to `Function.update u i 0`. -/
+theorem axisOrigin_eq (u : Point F (n + 1)) (i : Fin (n + 1)) :
+    axisOrigin u i = update u i 0 := by
+  rw [axisOrigin]
+
+omit [Fintype F] [DecidableEq F] in
 theorem update_eq_axisAffine (u : Point F (n + 1)) (i : Fin (n + 1)) (t : F) :
     update u i t = axisOrigin u i + t • Pi.single i (1 : F) := by
   ext j

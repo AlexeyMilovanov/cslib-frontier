@@ -7,9 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
+public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.BoundedPolynomial
+import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceRestriction
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPasting
+import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPasting
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.Quantum.Algebra.CStar

@@ -8,14 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointVariance
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialPointEffect
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
-public import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 
 /-!
 # The sandwiched polynomial submeasurement
@@ -127,11 +123,7 @@ theorem abs_sandwichedPolynomial_score_sub_le (φ : AlgState A)
   refine (expect_le_expect fun u _ => expect_le_expect fun v _ => hp u v).trans ?_
   have hcopy := Fintype.expect_sqrt_le_sqrt_expect (fun v : Point F m => copyDefect φ (R v) (L v))
     (fun v => sum_nonneg fun b _ => sq_nonneg _)
-  have hvar : (𝔼 u : Point F m, 𝔼 v : Point F m, √(e u v)) ≤ √(weightedPointVariance φ L T) := by
-    simpa only [Fintype.expect_prod_type, weightedPointVariance] using
-      Fintype.expect_sqrt_le_sqrt_expect (fun z : Point F m × Point F m => e z.1 z.2)
-        (fun z => sum_nonneg fun g _ =>
-          φ.re_apply_nonneg (star_left_conjugate_nonneg (T.nonneg g) (V z.1 z.2 g)))
+  have hvar := expect_sqrt_le_sqrt_weightedPointVariance φ L T
   simp only [expect_add_distrib, ← mul_expect, Fintype.expect_const]
   gcongr
 
@@ -158,10 +150,8 @@ theorem abs_successfulMass_sandwichedPolynomial_sub_majorant_le (φ : AlgState A
   let Lg (u : Point F m) (g : BoundedPolynomial F m d) := (L u).effect (eval u g.val)
   have hmean : (𝔼 u : Point F m, ∑ g, (φ (T.effect g * Rg u g)).re) = (φ Z).re := by
     rw [expect_sum_comm]
-    have he (g : BoundedPolynomial F m d) : (𝔼 u : Point F m, (φ (T.effect g * Rg u g)).re) =
-        (φ (T.effect g * averagePolynomialPointEffect R g)).re := by
-      rw [averagePolynomialPointEffect_eq, mul_smul_comm, mul_sum, AlgState.re_apply_uniformAverage]
-    simp only [he, ← hslack, ← Complex.re_sum, ← map_sum, ← sum_mul, T.sum_effect, one_mul]
+    simp_rw [Rg, expect_re_mul_effect_eq_averagePolynomialPointEffect,
+      ← hslack, ← Complex.re_sum, ← map_sum, ← sum_mul, T.sum_effect, one_mul]
   have hp (u : Point F m) :
       |(∑ g, (φ (Rg u g * T.effect g * Rg u g)).re) -
           ∑ g, (φ (T.effect g * Rg u g)).re| ≤ 3 * √(copyDefect φ (R u) (L u)) := by
@@ -214,13 +204,10 @@ theorem successfulMass_sandwichedPolynomial_lower_bound (φ : AlgState A)
     simp only [Fintype.sum_option, add_mul, map_add, Complex.add_re, one_mul,
       sum_mul, map_sum, Complex.re_sum] at he
     linarith only [he, hnone]
-  have hmean (g : BoundedPolynomial F m d) :
-      (𝔼 u : Point F m, (φ (G.effect (some g) * (R u).effect (eval u g.val))).re) =
-        (φ (G.effect (some g) * averagePolynomialPointEffect R g)).re := by
-    rw [averagePolynomialPointEffect_eq, mul_smul_comm, mul_sum, AlgState.re_apply_uniformAverage]
   have hscore : (𝔼 u : Point F m, ∑ g,
       (φ (G.effect (some g) * (R u).effect (eval u g.val))).re) ≤ (φ Z).re := by
-    simp only [expect_sum_comm, hmean]
+    rw [expect_sum_comm]
+    simp_rw [expect_re_mul_effect_eq_averagePolynomialPointEffect]
     refine (sum_le_sum fun g _ => ?_).trans hsum
     exact φ.re_apply_mono (by
       simpa only [mul_sub, sub_nonneg] using ((hGZ (some g)).sub_right
@@ -236,9 +223,8 @@ theorem successfulMismatch_evaluate_eq_sum (φ : AlgState A)
     successfulMismatch φ (evaluatePolynomialMeasurement P u) Q =
       ∑ g, (φ (P.effect (some g) * (1 - Q.effect (eval u g.val)))).re := by
   unfold successfulMismatch
-  simp only [evaluatePolynomialMeasurement_effect_some, sum_mul, map_sum, Complex.re_sum]
-  conv_rhs => rw [← sum_fiberwise univ (fun g : BoundedPolynomial F m d => eval u g.val)]
-  exact sum_congr rfl fun b _ => sum_congr rfl fun g hg => by rw [(mem_filter.mp hg).2]
+  simpa only [one_mul] using
+    sum_re_mul_evaluatePolynomialMeasurement_some φ P u (fun _ => 1) (fun b => 1 - Q.effect b)
 
 /-- The successful outcomes of the sandwiched polynomial measurement disagree with
 the projective point answers by at most the copy and variance error budget. -/

@@ -12,7 +12,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # Last-coordinate slices of the low individual degree test
@@ -57,6 +56,11 @@ theorem appendPoint_apply (x : F) (u : Point F m) :
 /-- Append the fixed coordinate to every point on a geometric line. -/
 def appendLine (x : F) (L : Finset (Point F m)) : Finset (Point F (m + 1)) :=
   L.map (appendPoint x)
+
+/-- Expanding `appendLine` maps every point of `L` via `appendPoint x`. -/
+theorem appendLine_eq (x : F) (L : Finset (Point F m)) :
+    appendLine x L = L.map (appendPoint x) := by
+  rw [appendLine]
 
 /-- Include a question in the larger game through a fixed last coordinate. -/
 @[expose] def appendQuestion (x : F) : Question F m → Question F (m + 1)
@@ -196,6 +200,15 @@ omit [Field F] [Fintype F] [DecidableEq F] in
     ((appendLineEquiv x L u).val) = appendPoint x u.val := by
   rfl
 
+omit [Field F] [Fintype F] [DecidableEq F] in
+@[simp] theorem appendLineEquiv_symm_val (x : F) (L : Finset (Point F m)) (u : appendLine x L) :
+    ((appendLineEquiv x L).symm u).val = Fin.init u.val := by
+  have h : (appendLineEquiv x L ((appendLineEquiv x L).symm u)).val = u.val :=
+    congrArg Subtype.val ((appendLineEquiv x L).apply_symm_apply u)
+  rw [appendLineEquiv_val] at h
+  ext i
+  exact (appendPoint_apply_castSucc x _ i).symm.trans (congrFun h i.castSucc)
+
 private theorem line_polynomial_of_eq {L : Finset (Point F m)} {f : L → F} {d : ℕ}
     {u v : Point F m} (h : LineHasDegree f d) (hL : linePoints u v = L) :
     ∃ p : Polynomial F, p.natDegree ≤ d ∧
@@ -205,7 +218,7 @@ private theorem line_polynomial_of_eq {L : Finset (Point F m)} {f : L → F} {d 
 
 /-- Appending a constant coordinate preserves the degree of the line answer in both
 directions. In particular, the degree bound is the same before and after transport. -/
-theorem lineHasDegree_append_iff (x : F) (u v : Point F m) (d : ℕ)
+private theorem lineHasDegree_append_iff (x : F) (u v : Point F m) (d : ℕ)
     (f : linePoints u v → F) :
     LineHasDegree (f ∘ (appendLineEquiv x (linePoints u v)).symm) d ↔
       LineHasDegree f d := by
@@ -230,7 +243,15 @@ noncomputable def appendLineAnswer (x : F) (answer : Σ L : Finset (Point F m), 
     Σ L : Finset (Point F (m + 1)), L → F :=
   ⟨appendLine x answer.1, answer.2 ∘ (appendLineEquiv x answer.1).symm⟩
 
-private theorem lineHasDegree_append (x : F) (L : Finset (Point F m)) (d : ℕ)
+omit [Field F] [Fintype F] [DecidableEq F] in
+/-- Expanding `appendLineAnswer` transports the domain and values via `appendLineEquiv`. -/
+theorem appendLineAnswer_eq (x : F) (answer : Σ L : Finset (Point F m), L → F) :
+    appendLineAnswer x answer =
+      ⟨appendLine x answer.1, answer.2 ∘ (appendLineEquiv x answer.1).symm⟩ := by
+  rw [appendLineAnswer]
+
+/-- Appending a constant coordinate to an arbitrary line preserves the line degree bound. -/
+theorem lineHasDegree_append (x : F) (L : Finset (Point F m)) (d : ℕ)
     (f : L → F) :
     LineHasDegree (f ∘ (appendLineEquiv x L).symm) d ↔ LineHasDegree f d := by
   refine ⟨fun h => ?_, fun h => ?_⟩
@@ -272,7 +293,8 @@ theorem lineAgrees_appendLineAnswer_iff (x : F) (L : Finset (Point F m)) (w : Po
     exact ⟨(e ⟨w, hw⟩).property, by simpa only [hsub, e.symm_apply_apply] using heval⟩
 
 omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem appendLineAnswer_injective (x : F) :
+/-- Transporting line answers into a fixed coordinate slice is injective. -/
+theorem appendLineAnswer_injective (x : F) :
     Function.Injective (appendLineAnswer (m := m) x) := by
   rintro ⟨L, f⟩ ⟨K, g⟩ h
   obtain rfl : L = K := Finset.map_injective (appendPoint x) (congrArg Sigma.fst h)
@@ -301,6 +323,12 @@ omit [Fintype F] [DecidableEq F] in
 /-- Line answers remain line answers under restriction. -/
 theorem restrictAnswer_inr_exists (x : F) (a : Σ L : Finset (Point F (m + 1)), L → F) :
     ∃ b, restrictAnswer (m := m) x (.inr a) = .inr b := ⟨_, rfl⟩
+
+omit [Fintype F] [DecidableEq F] in
+@[simp] theorem restrictAnswer_inr_appendLineAnswer (x : F)
+    (a : Σ L : Finset (Point F m), L → F) :
+    restrictAnswer (m := m) x (.inr (appendLineAnswer x a)) = .inr a := by
+  rw [restrictAnswer, Function.leftInverse_invFun (appendLineAnswer_injective x) a]
 
 private theorem restrictAnswer_lineAgrees (x : F) (L : Finset (Point F m)) (u : Point F m)
     (d : ℕ) (g : Σ K : Finset (Point F (m + 1)), K → F) (a : F)

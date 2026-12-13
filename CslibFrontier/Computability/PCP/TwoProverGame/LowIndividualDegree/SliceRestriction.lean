@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.RestrictedStrategy
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
-import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import CslibFrontier.Probability.PMF.UniformBridge
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Restriction to a coordinate slice
@@ -122,7 +119,6 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq
 
 private noncomputable def restrictAnswerPOVM
     (M : POVM (Answer F (m + 1)) ι) (t : F) : POVM (Answer F m) ι :=
-  open scoped Classical in
   (M.toMeasurement.map (restrictAnswer t)).toPOVM
 
 /-- Restrict a finite tensor strategy while retaining its local spaces and shared state. -/
@@ -134,6 +130,26 @@ noncomputable def restrictSliceTensor
   norm_state := S.norm_state
   alice q := restrictAnswerPOVM (S.alice (appendQuestion t q)) t
   bob q := restrictAnswerPOVM (S.bob (appendQuestion t q)) t
+
+/-- Alice's restricted slice effects map the lifted POVM outcomes under answer restriction. -/
+theorem restrictSliceTensor_alice_effect
+    (S : QuantumStrategy (Question F (m + 1)) (Question F (m + 1))
+      (Answer F (m + 1)) (Answer F (m + 1)) ι κ) (t : F)
+    (q : Question F m) (a : Answer F m) :
+    ((restrictSliceTensor S t).alice q).effect a =
+      ((S.alice (appendQuestion t q)).toMeasurement.map (restrictAnswer t)).effect a := by
+  unfold restrictSliceTensor restrictAnswerPOVM
+  rw [Measurement.toPOVM_effect]
+
+/-- Bob's restricted slice effects map the lifted POVM outcomes under answer restriction. -/
+theorem restrictSliceTensor_bob_effect
+    (S : QuantumStrategy (Question F (m + 1)) (Question F (m + 1))
+      (Answer F (m + 1)) (Answer F (m + 1)) ι κ) (t : F)
+    (q : Question F m) (a : Answer F m) :
+    ((restrictSliceTensor S t).bob q).effect a =
+      ((S.bob (appendQuestion t q)).toMeasurement.map (restrictAnswer t)).effect a := by
+  unfold restrictSliceTensor restrictAnswerPOVM
+  rw [Measurement.toPOVM_effect]
 
 @[simp] theorem restrictSliceTensor_state
     (S : QuantumStrategy (Question F (m + 1)) (Question F (m + 1))
@@ -157,13 +173,23 @@ theorem restrictSliceTensor_bob_eq_alice
     (restrictSliceTensor S t).bob = (restrictSliceTensor S t).alice := by
   simp [restrictSliceTensor, h]
 
-/-- The restricted strategy uses projective measurements when the original does. -/
+/-- The restricted strategy uses projective measurements for Alice when the original does. -/
 theorem restrictSliceTensor_alice_isProjective
     (S : QuantumStrategy (Question F (m + 1)) (Question F (m + 1))
       (Answer F (m + 1)) (Answer F (m + 1)) ι κ) (t : F)
     (h : ∀ q, ((S.alice q).toMeasurement).IsProjective) (q : Question F m) :
     (((restrictSliceTensor S t).alice q).toMeasurement).IsProjective := by
-  classical
+  unfold restrictSliceTensor restrictAnswerPOVM
+  intro a
+  simpa only [POVM.toMeasurement_effect, Measurement.toPOVM_effect] using
+    ((h (appendQuestion t q)).map (restrictAnswer t)) a
+
+/-- The restricted strategy uses projective measurements for Bob when the original does. -/
+theorem restrictSliceTensor_bob_isProjective
+    (S : QuantumStrategy (Question F (m + 1)) (Question F (m + 1))
+      (Answer F (m + 1)) (Answer F (m + 1)) ι κ) (t : F)
+    (h : ∀ q, ((S.bob q).toMeasurement).IsProjective) (q : Question F m) :
+    (((restrictSliceTensor S t).bob q).toMeasurement).IsProjective := by
   unfold restrictSliceTensor restrictAnswerPOVM
   intro a
   simpa only [POVM.toMeasurement_effect, Measurement.toPOVM_effect] using
@@ -174,7 +200,6 @@ theorem restrictSliceTensor_toCommuting
     (S : QuantumStrategy (Question F (m + 1)) (Question F (m + 1))
       (Answer F (m + 1)) (Answer F (m + 1)) ι κ) (t : F) :
     (restrictSliceTensor S t).toCommuting = restrictStrategy t S.toCommuting := by
-  classical
   refine CommutingStrategy.ext (by simp [restrictStrategy_state, QuantumStrategy.toCommuting,
       restrictSliceTensor])
     (funext fun q => Measurement.ext fun a => ?_) (funext fun q => Measurement.ext fun a => ?_)

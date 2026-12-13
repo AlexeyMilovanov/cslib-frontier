@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceCommutativity
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialEvaluationCollision
 import CslibFrontier.Foundations.Quantum.Algebra.OutcomeCommutator
 
 /-!

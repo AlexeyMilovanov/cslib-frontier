@@ -76,7 +76,7 @@ dimension-dependent bound. The sampling parameter can be any `k` between
 `400 * (n + 1) * d` and the field cardinality, with `k > 0`. -/
 private theorem exists_polynomial_POVM_of_symmetric_in_range
     {n d k : ℕ} (D : ℕ) (hk : 0 < k) (hsize : 400 * (n + 1) * d ≤ k)
-    (hfield : k ≤ Fintype.card F)
+    (hfield : k ≤ Fintype.card F) (hd₀ : d ≠ 0)
     (S : QuantumStrategy (Question F (n + 1)) (Question F (n + 1))
       (Answer F (n + 1)) (Answer F (n + 1)) ι ι)
     (hM : S.bob = S.alice) (hψ : ∀ a b, S.state.ofLp (a, b) = S.state.ofLp (b, a))
@@ -94,18 +94,8 @@ private theorem exists_polynomial_POVM_of_symmetric_in_range
             (decodedPoint C.alice u).effect (MvPolynomial.eval u g.val))).re := by
   classical
   intro C ε δ γ r
-  obtain ⟨hε, hδ, hγ⟩ := losses_mem_Icc C d D
   have hq : (0 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.card_pos (α := F)
-  by_cases hd₀ : d = 0
-  · subst d
-    obtain ⟨G, hG⟩ := exists_degree_zero_polynomial_POVM S (fun u => hP (.point u))
-      (fun u => hM ▸ hP (.point u))
-    have hbase := baseError_le_dimensionInductionError
-      (m := (n + 1 : ℝ)) (by linarith [Nat.cast_nonneg (α := ℝ) n]) hk hε hδ hγ.1
-      (div_nonneg (Nat.cast_nonneg 0) hq.le)
-    exact ⟨G, (sub_le_sub_left hbase 1).trans hG⟩
   -- The positive-degree induction retains the sampling length and the diagonal cutoff.
-  clear hε hδ hγ
   induction n with
   | zero =>
     obtain ⟨G, hG⟩ := exists_one_coordinate_polynomial_POVM S hM hψ d
@@ -294,7 +284,7 @@ theorem exists_polynomial_POVM_of_symmetric
     (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 400 hk)
   by_cases hfield : K ≤ Fintype.card F
   · obtain ⟨G, hG⟩ := exists_polynomial_POVM_of_symmetric_in_range D
-      (hpos.trans_le hkK) (le_max_right _ _) hfield S hM hψ hP
+      (hpos.trans_le hkK) (le_max_right _ _) hfield hd S hM hψ hP
     apply exists_complete_of_matchingMass S G
     exact (sub_le_sub_left
       (dimensionInductionError_pad (show 0 ≤ m by linarith) hε.1 hδ.1 hγ.1 hr hkK hK) 1).trans hG

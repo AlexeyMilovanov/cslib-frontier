@@ -111,6 +111,11 @@ theorem pairCommutatorDefect_eq_zero (φ : AlgState A) (E : Measurement β A)
     copyDefect φ M M = 0 := by
   simp [copyDefect, AlgState.norm_zero]
 
+/-- The copy defect is symmetric in its two measurements. -/
+theorem copyDefect_comm (φ : AlgState A) (M R : Measurement α A) :
+    copyDefect φ M R = copyDefect φ R M :=
+  sum_congr rfl fun _ _ => congrArg (· ^ 2) (φ.norm_sub_comm _ _)
+
 private theorem transcriptCommutatorDefect_succ_le {k : ℕ} (φ : AlgState A)
     (E : Measurement β A) (hE : E.IsProjective) (M : Fin (k + 1) → Measurement α A)
     (hM : ∀ i, (M i).IsProjective) (R : Measurement α A) (hR : R.IsProjective)

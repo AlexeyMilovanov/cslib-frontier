@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementConsistency
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPointVariance
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
+public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
+import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPointVariance
 
 /-!
 # Self-improvement bounds from the verifier
@@ -41,6 +41,37 @@ variable {F A : Type*} {n : ℕ} [Field F] [Fintype F] [DecidableEq F]
 local notation "Q" => Question F (n + 1)
 local notation "Ans" => Answer F (n + 1)
 
+private theorem decodedPoint_commute (S : CommutingStrategy Q Q Ans Ans A)
+    (u v : Point F (n + 1)) (a b : F) :
+    Commute ((decodedPoint S.bob u).effect a) ((decodedPoint S.alice v).effect b) :=
+  (Measurement.commute_map_map _ _ (S.commute (.point v) (.point u)) decodePoint decodePoint
+    b a).symm
+
+private theorem decodedPoint_commute_bob {d : ℕ} (S : CommutingStrategy Q Q Ans Ans A)
+    (T : Measurement (BoundedPolynomial F (n + 1) d) A)
+    (hT : ∀ q g b, Commute (T.effect g) ((S.bob q).effect b))
+    (u : Point F (n + 1)) (g : BoundedPolynomial F (n + 1) d) (b : F) :
+    Commute ((decodedPoint S.bob u).effect b) (T.effect g) :=
+  (Measurement.commute_map_right (S.bob (.point u)) decodePoint _ (hT (.point u) g) b).symm
+
+private theorem weightedPointVariance_decodedPoint_le (S : CommutingStrategy Q Q Ans Ans A)
+    (d : ℕ) (T : Measurement (BoundedPolynomial F (n + 1) d) A)
+    (haxis : ∀ L, (S.bob (.axis L)).IsProjective)
+    (hT : ∀ q g b, Commute (T.effect g) ((S.bob q).effect b)) :
+    weightedPointVariance S.state (decodedPoint S.bob) T ≤
+      (n + 1 : ℝ) * (6 * (2 * (1 - (branchGame (F := F) n d .consistency).commutingWinProb S) +
+        4 * (1 - (branchGame (F := F) n d .axis).commutingWinProb S) +
+        (d : ℝ) / Fintype.card F)) :=
+  weightedPointVariance_le_verifier S d T haxis fun u i g f =>
+    Measurement.commute_map_right _ _ _ (hT (.axis (coordinateLine u i)) g) f
+
+private theorem copyDefect_decodedPoint_le (S : CommutingStrategy Q Q Ans Ans A) (d : ℕ) :
+    (𝔼 u : Point F (n + 1),
+      Measurement.copyDefect S.state (decodedPoint S.alice u) (decodedPoint S.bob u)) ≤
+      2 * (1 - (branchGame (F := F) n d .consistency).commutingWinProb S) :=
+  (expect_congr rfl fun _ _ => Measurement.copyDefect_comm S.state _ _).trans_le
+    (decodedPoint_stateDist_le S d)
+
 /-- Two steps of nonprojective self-improvement. The verifier scores control
 disagreement on success and the gap between agreement and the state value of
 the dual majorant. The polynomial measurement commutes with Bob's effects. -/
@@ -65,18 +96,12 @@ theorem sandwichedPolynomial_point_bounds_of_verifier (S : CommutingStrategy Q Q
   classical
   intro L R H δ ε ξ
   have hL (u : Point F (n + 1)) : (L u).IsProjective := (hpoint u).map _
-  have hLR (u v : Point F (n + 1)) (a b : F) : Commute ((L u).effect a) ((R v).effect b) :=
-    (Measurement.commute_map_map _ _ (S.commute (.point v) (.point u)) decodePoint decodePoint
-      b a).symm
-  have hLT (u : Point F (n + 1)) g (b : F) : Commute ((L u).effect b) (T.effect g) :=
-    (Measurement.commute_map_right (S.bob (.point u)) decodePoint _ (hT (.point u) g) b).symm
+  have hLR := decodedPoint_commute S
+  have hLT := decodedPoint_commute_bob S T hT
   have hvar : weightedPointVariance S.state L T ≤ ξ :=
-    weightedPointVariance_le_verifier S d T haxis fun u i g f =>
-      Measurement.commute_map_right _ _ _ (hT (.axis (coordinateLine u i)) g) f
-  have hcopy : (𝔼 u : Point F (n + 1), Measurement.copyDefect S.state (R u) (L u)) ≤ 2 * δ := by
-    simpa only [Measurement.copyDefect, R, L,
-      S.state.norm_sub_comm ((decodedPoint S.alice _).effect _) ((decodedPoint S.bob _).effect _)]
-      using decodedPoint_stateDist_le S d
+    weightedPointVariance_decodedPoint_le S d T haxis hT
+  have hcopy : (𝔼 u : Point F (n + 1), Measurement.copyDefect S.state (R u) (L u)) ≤ 2 * δ :=
+    copyDefect_decodedPoint_le S d
   exact ⟨(average_successfulMismatch_sandwichedPolynomial_le S.state L R T hL hLR hLT).trans
       (by gcongr),
     (majorant_sub_sandwichedPolynomial_agreement_le S.state L R T hL hLR hLT Z hslack).trans
@@ -117,28 +142,20 @@ theorem successfulMass_sub_sandwichedAgreement_le_of_verifier
   intro P H δ ε ξ
   let L := decodedPoint S.bob
   let R := decodedPoint S.alice
-  have hLR (u v : Point F (n + 1)) (a b : F) : Commute ((L u).effect a) ((R v).effect b) :=
-    (Measurement.commute_map_map _ _ (S.commute (.point v) (.point u)) decodePoint decodePoint
-      b a).symm
-  have hLT (u : Point F (n + 1)) g (a : F) : Commute ((L u).effect a) (T.effect g) :=
-    (Measurement.commute_map_right (S.bob (.point u)) decodePoint _ (hT (.point u) g) a).symm
   have hUR g (u : Point F (n + 1)) (b : F) : Commute (U.effect g) ((R u).effect b) :=
     Measurement.commute_map_right (S.alice (.point u)) decodePoint _ (hU (.point u) g) b
   have hLZ (u : Point F (n + 1)) (a : F) : Commute ((L u).effect a) Z :=
     (Measurement.commute_map_right (S.bob (.point u)) decodePoint Z
       (fun b => (hZ (.point u) b).symm) a).symm
   have hvarL : weightedPointVariance S.state L T ≤ ξ S :=
-    weightedPointVariance_le_verifier S d T hLaxis fun u i g f =>
-      Measurement.commute_map_right _ _ _ (hT (.axis (coordinateLine u i)) g) f
+    weightedPointVariance_decodedPoint_le S d T hLaxis hT
   have hvarR : weightedPointVariance S.state R U ≤ ξ S.swap :=
-    weightedPointVariance_le_verifier S.swap d U hRaxis fun u i g f =>
-      Measurement.commute_map_right _ _ _ (hU (.axis (coordinateLine u i)) g) f
-  have hcopy : (𝔼 u : Point F (n + 1), Measurement.copyDefect S.state (R u) (L u)) ≤ 2 * δ S := by
-    simpa only [Measurement.copyDefect, R, L,
-      S.state.norm_sub_comm ((decodedPoint S.alice _).effect _) ((decodedPoint S.bob _).effect _)]
-      using decodedPoint_stateDist_le S d
+    weightedPointVariance_decodedPoint_le S.swap d U hRaxis hU
+  have hcopy : (𝔼 u : Point F (n + 1), Measurement.copyDefect S.state (R u) (L u)) ≤ 2 * δ S :=
+    copyDefect_decodedPoint_le S d
   have h := successfulMass_sub_sandwichedAgreement_le S.state L R U T Z
-    (fun u => (hLpoint u).map _) (fun u => (hRpoint u).map _) hLR hLT hUR hUT hLZ hUZ hle hslack
+    (fun u => (hLpoint u).map _) (fun u => (hRpoint u).map _) (decodedPoint_commute S)
+    (decodedPoint_commute_bob S T hT) hUR hUT hLZ hUZ hle hslack
   simp only [Nat.cast_succ] at h
   exact h.trans (by gcongr)
 

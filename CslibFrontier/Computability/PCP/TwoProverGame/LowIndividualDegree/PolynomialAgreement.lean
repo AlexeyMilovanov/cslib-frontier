@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Unsymmetrize
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialEvaluationCollision
 import CslibFrontier.Foundations.Quantum.Algebra.CompletionConsistency
 import CslibFrontier.Foundations.Quantum.Algebra.RelabelAgreement
 

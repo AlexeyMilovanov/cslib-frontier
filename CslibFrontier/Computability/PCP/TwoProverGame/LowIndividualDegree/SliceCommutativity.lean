@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceBoundedness
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Quantum.Algebra.GatedAgreement
 
 /-!
 # Commutation of evaluated slice effects
@@ -35,7 +36,7 @@ variable {F A : Type*} {m d : ℕ} [Fintype F]
   [CStarAlgebra A] [PartialOrder A] [StarOrderedRing A]
 
 private theorem abs_mean_le_sqrt {X : Type*} [Fintype X]
-    (f : X → ℝ) (defect : X → ℝ) (hdefect : ∀ x, 0 ≤ defect x)
+    (f defect : X → ℝ) (hdefect : ∀ x, 0 ≤ defect x)
     (h : ∀ x, |f x| ≤ √(defect x)) {ε : ℝ} (hε : (𝔼 x, defect x) ≤ ε) :
     |𝔼 x, f x| ≤ √ε :=
   ((abs_expect_le _ _).trans (expect_le_expect fun x _ => h x)).trans
@@ -239,10 +240,8 @@ theorem evaluatedSlice_successfulPairDefect_le_atDegrees
       (Option.map fun g => eval (Fin.init v) g.val) a b
   have hξ : (𝔼 w, Measurement.successfulCopyDefect S.state (P w) (R w)) ≤ ξ := by
     refine (expect_le_expect fun w _ => Measurement.successfulCopyDefect_map_le S.state (M _)
-      (N _) (hM _) (hN _) (fun a b => hMN _ _ (some a) (some b))
-      (fun g => eval (Fin.init w) g.val)).trans ?_
-    rw [← Fintype.expect_fin_snoc]
-    simpa only [Fin.snoc_last, Fintype.expect_const] using hcopy
+      (N _) (hM _) (hN _) (fun a b => hMN _ _ (some a) (some b)) _).trans ?_
+    simpa only [← Fintype.expect_fin_snoc, Fin.snoc_last, Fintype.expect_const] using hcopy
   let Q (u : Point F (m + 1)) := decodedPoint S.alice u
   let p (u : Point F (m + 1)) (a : F) := (P u).effect (some a)
   let b (u : Point F (m + 1)) (a : F) := (Q u).effect a
@@ -274,8 +273,7 @@ theorem evaluatedSlice_successfulPairDefect_le_atDegrees
   have hdefect₀ (u : Point F (m + 1)) : 0 ≤ defect u :=
     sum_nonneg fun _ _ => sq_nonneg _
   have hdefect : (𝔼 u, defect u) ≤ 2 * η := by
-    have he (u : Point F (m + 1)) :
-        defect u = 2 * Measurement.successfulMismatch S.state (P u) (Q u) := by
+    have he (u) : defect u = 2 * Measurement.successfulMismatch S.state (P u) (Q u) := by
       simpa only [defect, p, G, b, P, evaluatePolynomialMeasurement_successfulEffect] using
         evaluatedSlice_gated_stateDist_eq S.state (M (u (Fin.last m))) (Q u)
           (hM _) (hQ u) (fun g a => hMP _ _ g a) (Fin.init u)
@@ -292,11 +290,12 @@ theorem evaluatedSlice_successfulPairDefect_le_atDegrees
         ∑ a : F, ∑ c : F, (S.state (g z.1 z.2 a c)).re| ≤ √(defect (w z))) :
       |score f - score g| ≤ √(2 * η) := by
     rw [hscore]
-    exact abs_mean_le_sqrt _ _ (fun z => hdefect₀ (w z))
+    exact abs_mean_le_sqrt _ (fun z => defect (w z)) (fun z => hdefect₀ (w z))
       (fun z => by simpa only [sum_sub_distrib] using h z) (hw ▸ hdefect)
   -- Replace each slice effect by its gated point effect, charging the omitted failure terms.
   have h01 : |s0 - s1| ≤ √(2 * η) := hrep _ _ Prod.snd (Fintype.expect_comp_snd defect)
-    fun z => abs_sum_sandwich_replace_le S.state (P z.1) (P z.2) (hP z.1) (fun c => G z.2 * b z.2 c)
+    fun z => abs_sum_sandwich_replace_le S.state (P z.1) (P z.2) (hP z.1)
+      (fun c => G z.2 * b z.2 c)
   have h12 : |s1 - s2| ≤ √ζ := by
     let loss (u v : Point F (m + 1)) :=
       ∑ a : F, ∑ c : F, (S.state (p u a * p v c * p u a * (P v).effect none * b v c)).re
@@ -304,10 +303,7 @@ theorem evaluatedSlice_successfulPairDefect_le_atDegrees
       simp only [s2, s1, score, loss, Measurement.effect_none_eq_one_sub_successfulEffect,
         mul_sub, sub_mul, mul_one, map_sub, Complex.sub_re, sum_sub_distrib, expect_sub_distrib,
         mul_assoc, G]
-    rw [abs_sub_comm, he]
-    simp only [Fintype.expect_eq_expect_snoc (loss _)]
-    have hfixed (u : Point F (m + 1)) :
-        |𝔼 x : F, 𝔼 v : Point F m, loss u (Fin.snoc v x)| ≤ √ζ :=
+    have hfixed (u : Point F (m + 1)) : |𝔼 x : F, 𝔼 v : Point F m, loss u (Fin.snoc v x)| ≤ √ζ :=
       abs_mean_le_sqrt _ (fun x => (S.state ((M x).effect none * Z x)).re)
         (fun x => S.state.re_apply_nonneg ((hMZ x x none).mul_nonneg ((M x).nonneg none) (hZ x)))
         (fun x => by
@@ -317,21 +313,22 @@ theorem evaluatedSlice_successfulPairDefect_le_atDegrees
               (fun v => Q (Fin.snoc v x)) (Z x) (hZ x) (hbound x)
               (fun a v c => hMP x (Fin.snoc v x) a c) (fun a v c => hPQ u (Fin.snoc v x) a c)
               (fun a => hMZ x x a) (hPZ u x)) hfail
-    exact (abs_expect_le _ _).trans
+    rw [abs_sub_comm, he]
+    simpa only [Fintype.expect_eq_expect_snoc (loss _)] using (abs_expect_le _ _).trans
       ((expect_le_expect fun u _ => hfixed u).trans_eq (Fintype.expect_const _))
   have h23 : |s2 - s3| ≤ √(2 * η) := hrep _ _ Prod.fst (Fintype.expect_comp_fst defect)
     fun z => abs_sum_matching_replace_le
       S.state (P z.1) (P z.2) (hP z.1) (Q z.1) (Q z.2) (hPQ z.1 z.2) (hPQ z.2 z.2)
   have h34 : |s3 - s4| ≤ √δ := by
     rw [hscore]
-    refine abs_mean_le_sqrt _ (fun z => Measurement.pairCommutatorDefect S.state (Q z.1) (Q z.2))
+    exact abs_mean_le_sqrt _ (fun z => Measurement.pairCommutatorDefect S.state (Q z.1) (Q z.2))
       (fun z => sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _)
       (fun z => by
         simpa only [sum_sub_distrib] using (abs_sub_comm _ _).trans_le
           (Measurement.abs_sum_mul_pointOrder_sub_le S.state (P z.1) (P z.2)
-            (hP z.1) (hP z.2) (Q z.1) (Q z.2) (G z.1) (P z.1).successfulEffect_mem_Icc)) ?_
-    simpa only [Fintype.expect_prod_type] using
-      decodedPoint_pairCommutatorDefect_le_atDegrees S hPoint hLine degree D
+            (hP z.1) (hP z.2) (Q z.1) (Q z.2) (G z.1) (P z.1).successfulEffect_mem_Icc))
+      (by simpa only [Fintype.expect_prod_type] using
+        decodedPoint_pairCommutatorDefect_le_atDegrees S hPoint hLine degree D)
   have h45 : |s4 - s5| ≤ √δ + √ζ := by
     rw [abs_sub_comm, hscore, Fintype.expect_prod_type]
     have he (u v : Point F (m + 1)) (a c : F) :
@@ -353,14 +350,14 @@ theorem evaluatedSlice_successfulPairDefect_le_atDegrees
     rw [hscore]
     refine (abs_expect_le _ _).trans ((expect_le_expect
       (g := fun z => 2 * √(Measurement.successfulCopyDefect S.state (P z.2) (R z.2)))
-      fun z _ => ?_).trans ?_)
-    · simpa only [sum_sub_distrib] using abs_sum_sandwich_copy_le
-        S.state (P z.1) (P z.2) (R z.2) (hP z.2) (hPR z.1 z.2) (hPR z.2 z.2)
-    · rw [Fintype.expect_comp_snd
-          (fun w => 2 * √(Measurement.successfulCopyDefect S.state (P w) (R w))), ← mul_expect]
-      exact mul_le_mul_of_nonneg_left
-        ((Fintype.expect_sqrt_le_sqrt_expect _ (fun z => sum_nonneg fun _ _ => sq_nonneg _)).trans
-          (Real.sqrt_le_sqrt hξ)) (by norm_num)
+      fun z _ => by
+        simpa only [sum_sub_distrib] using abs_sum_sandwich_copy_le
+          S.state (P z.1) (P z.2) (R z.2) (hP z.2) (hPR z.1 z.2) (hPR z.2 z.2)).trans ?_)
+    rw [Fintype.expect_comp_snd
+      (fun w => 2 * √(Measurement.successfulCopyDefect S.state (P w) (R w))), ← mul_expect]
+    exact mul_le_mul_of_nonneg_left
+      ((Fintype.expect_sqrt_le_sqrt_expect _ (fun z => sum_nonneg fun _ _ => sq_nonneg _)).trans
+        (Real.sqrt_le_sqrt hξ)) (by norm_num)
   rw [mean_successfulPairDefect_eq S.state P hP]
   change 2 * (s8 - s0) ≤ 2 * (4 * √(2 * η) + 2 * √δ + 2 * √ζ + 2 * √ξ)
   linarith [neg_abs_le (s0 - s1), neg_abs_le (s1 - s2), neg_abs_le (s2 - s3),

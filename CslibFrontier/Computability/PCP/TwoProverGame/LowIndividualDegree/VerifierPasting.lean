@@ -91,7 +91,6 @@ theorem average_pastedLineMismatch_le_of_verifier (k : ℕ) [Nonempty (Fin k ↪
           4 * (1 - (branchGame (F := F) n d .consistency).commutingWinProb S))) +
         k * ((k - 1 : ℕ) : ℝ) * √(162 * χ + 176 * ζ) := by
   classical
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
   let T := decodedSliceLineStrategy S M hComm
   have h (u : Point F n) (t : F) := successfulMismatch_pasteSlices_eq_expect k T hM
     PolynomialFunction.value u t
@@ -141,19 +140,21 @@ noncomputable def completedPaste (k : ℕ) [Nonempty (Fin k ↪ F)]
   open scoped Classical in
   (pasteSlices k M hM).map (fun q => q.getD fallback)
 
-open scoped Classical in
 /-- Completion maps the pasted failure outcome to the fallback. -/
 theorem completedPaste_eq_map (k : ℕ) [Nonempty (Fin k ↪ F)]
+    [DecidableEq (BoundedPolynomial F (n + 1) d)]
     (M : F → Measurement (Option (BoundedPolynomial F n d)) A)
     (hM : ∀ t, (M t).IsProjective) (fallback : BoundedPolynomial F (n + 1) d) :
     completedPaste k M hM fallback = (pasteSlices k M hM).map (fun q => q.getD fallback) := by
+  refine Measurement.ext fun p => ?_
   unfold completedPaste
-  rfl
+  simp only [Measurement.map_effect]
+  congr 2
 
-open scoped Classical in
 /-- The fallback outcome receives the original failure effect in addition to its
 successful pasted effect. -/
 theorem completedPaste_effect (k : ℕ) [Nonempty (Fin k ↪ F)]
+    [DecidableEq (BoundedPolynomial F (n + 1) d)]
     (M : F → Measurement (Option (BoundedPolynomial F n d)) A)
     (hM : ∀ t, (M t).IsProjective) (fallback p : BoundedPolynomial F (n + 1) d) :
     (completedPaste k M hM fallback).effect p =

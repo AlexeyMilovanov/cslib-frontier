@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PastingConsistency
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialBinomial
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Probability.IID.Distinct
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Local agreement of incompatible slice transcripts
@@ -210,13 +208,12 @@ theorem average_enoughSlices_le (φ : AlgState A)
 
 omit [Fintype F] in
 private theorem pasteSlices_success_prob_eq_expect [Finite F] (k : ℕ) [Nonempty (Fin k ↪ F)]
+    [Fintype (Fin k ↪ F)]
     (φ : AlgState A) (M : F → Measurement (Option (BoundedPolynomial F m d)) A)
     (hM : ∀ t, (M t).IsProjective) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (φ (pasteSlices k M hM).successfulEffect).re =
       𝔼 x : Fin k ↪ F, (((pasteProjectiveSlices x M hM).distribution φ).toOuterMeasure
         {q | q.isSome}).toReal := by
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
   have h (N : Measurement (Option (BoundedPolynomial F (m + 1) d)) A) :
       (φ N.successfulEffect).re = 1 - (φ (N.effect none)).re := by
     rw [N.effect_none_eq_one_sub_successfulEffect, map_sub, Complex.sub_re, φ.map_one,

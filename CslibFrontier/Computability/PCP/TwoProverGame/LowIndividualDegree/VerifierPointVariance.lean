@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisCollision
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointVariance
+public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 import CslibFrontier.Foundations.Probability.InnerProductResampling
 import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 

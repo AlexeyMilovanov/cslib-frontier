@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
 import CslibFrontier.Foundations.Quantum.Algebra.CompletionConsistency
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import CslibFrontier.Foundations.Quantum.Algebra.TensorState
 import CslibFrontier.Foundations.Quantum.Orthogonalization
@@ -118,17 +117,9 @@ private theorem boundedness_le_evaluatedGap
   have hscore (u : Point F (n + 1)) :
       (∑ b, (φ ((A u).effect b * (evaluatePolynomialMeasurement P u).effect (some b))).re) =
         ∑ g : Poly, (φ ((A u).effect (MvPolynomial.eval u g.val) * P.effect (some g))).re := by
-    simp only [evaluatePolynomialMeasurement_effect_some, mul_sum, map_sum, Complex.re_sum]
-    rw [← sum_fiberwise univ (fun g : Poly => MvPolynomial.eval u g.val)
-      (fun g => (φ ((A u).effect (MvPolynomial.eval u g.val) * P.effect (some g))).re)]
-    exact sum_congr rfl fun b _ => sum_congr rfl fun g hg => by rw [(mem_filter.mp hg).2]
-  have hmean (g : Poly) :
-      (𝔼 u : Point F (n + 1), (φ ((A u).effect (MvPolynomial.eval u g.val) *
-        P.effect (some g))).re) =
-        (φ (averagePolynomialPointEffect A g * P.effect (some g))).re := by
-    rw [averagePolynomialPointEffect_eq, smul_mul_assoc, sum_mul,
-      AlgState.re_apply_uniformAverage]
-  simp_rw [hscore, expect_sum_comm, hmean]
+    simpa only [mul_one] using
+      sum_re_mul_evaluatePolynomialMeasurement_some φ P u (A u).effect (fun _ => 1)
+  simp_rw [hscore, expect_sum_comm, expect_re_effect_mul_eq_averagePolynomialPointEffect]
   have hle : (∑ g : Poly, (φ (averagePolynomialPointEffect A g * P.effect (some g))).re) ≤
       (φ (Z * P.successfulEffect)).re := by
     rw [Measurement.successfulEffect, mul_sum, map_sum, Complex.re_sum]
@@ -169,11 +160,11 @@ private theorem exists_roundedSymmetricSelfImprovement
   intro C δ ε ζ s t
   obtain ⟨H, Z, hZ, hmajor, hmass, hpoint, hgap, hstrong⟩ :=
     exists_symmetricSelfImprovement S G η hM hψ hprojective hinput
+  let HL := QuantumStrategy.leftMeasurement (κ := ι) H
+  let HR := QuantumStrategy.rightMeasurement (ι := ι) H
   obtain ⟨P, hP, hcomplete, hdistL, hdistR⟩ :=
     exists_projective_approx_of_symmetric_successfulGap S.state S.norm_state hψ H ζ hstrong
   let A := decodedPoint C.alice
-  let HL := QuantumStrategy.leftMeasurement (κ := ι) H
-  let HR := QuantumStrategy.rightMeasurement (ι := ι) H
   let PL := QuantumStrategy.leftMeasurement (κ := ι) P
   let PR := QuantumStrategy.rightMeasurement (ι := ι) P
   have haL : (∑ a, C.state.norm (HL.effect a - PL.effect a) ^ 2) ≤ 18 * ζ :=
@@ -211,44 +202,35 @@ private theorem exists_roundedSymmetricSelfImprovement
       (Measurement.abs_agreement_sub_right_le C.state ((A u).map some)
         (evaluatePolynomialMeasurement HR u) (evaluatePolynomialMeasurement PR u)).trans
         (Real.sqrt_le_sqrt (hcoarse u))
-  have hbad (N : Measurement (Option Poly) (Matrix (ι × ι) (ι × ι) ℂ))
-      (hc : ∀ a u b, Commute ((A u).effect b) (N.effect a)) (u : Point F (n + 1)) :
-      Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement N u) (A u) =
-        (C.state N.successfulEffect).re -
-          ∑ b, (C.state ((A u).effect b *
-            (evaluatePolynomialMeasurement N u).effect (some b))).re := by
-    have hd (b : F) : Commute ((A u).effect b)
-        ((evaluatePolynomialMeasurement N u).effect (some b)) := by
-      rw [evaluatePolynomialMeasurement_effect_some]
-      exact Commute.sum_right _ _ _ fun a _ => hc _ _ _
-    unfold Measurement.successfulMismatch
-    simp only [mul_sub, mul_one, map_sub, Complex.sub_re, sum_sub_distrib, ← (hd _).eq,
-      ← Complex.re_sum, ← map_sum]
-    change (C.state (evaluatePolynomialMeasurement N u).successfulEffect).re - _ = _
-    rw [evaluatePolynomialMeasurement_successfulEffect]
   have hA (N : POVM (Option Poly) ι) (a : Option Poly) (u : Point F (n + 1)) (b : F) :
       Commute ((A u).effect b) ((QuantumStrategy.rightMeasurement (ι := ι) N).effect a) :=
     (Measurement.commute_map_right (C.alice (.point u)) decodePoint _ (fun c =>
       (commute_kroneckerOne_oneKronecker ((S.alice (.point u)).effect c) (N.effect a)).symm) b).symm
   have hmatch : 1 - (2 * ζ + 2 * s) ≤ Measurement.agreement C.state PL PR := by
-    have h1 := (Measurement.abs_agreement_sub_right_le C.state HL HR PR).trans
-      (Real.sqrt_le_sqrt haR)
-    have h2 := (Measurement.abs_agreement_sub_right_le C.state PR HL PL).trans
-      (Real.sqrt_le_sqrt haL)
-    have hsw (N : POVM (Option Poly) ι) :
-        Measurement.agreement C.state PR (QuantumStrategy.leftMeasurement (κ := ι) N) =
-          Measurement.agreement C.state (QuantumStrategy.leftMeasurement (κ := ι) N) PR :=
-      sum_congr rfl fun a _ => congrArg (fun X => (C.state X).re) (hcomm N P a a).symm.eq
-    rw [hsw H, hsw P] at h2
-    change 1 - 2 * ζ ≤ Measurement.agreement C.state HL HR at hcomplete
-    linarith only [(abs_le.mp h1).2, (abs_le.mp h2).2, hcomplete]
+    have hagree := Measurement.one_sub_agreement_le_of_close C.state HL HR PL PR hcomplete haL haR
+    linarith only [hagree]
   refine ⟨P, Z, hP, hZ, hmajor, ?_, ?_, ?_, ?_⟩
   · linarith only [hmass, (abs_le.mp hmL).2]
   · have hpt (u : Point F (n + 1)) :
         Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement PR u) (A u) ≤
           Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement HR u) (A u) +
             (s + t) := by
-      rw [hbad PR (hA P), hbad HR (hA H)]
+      have hbad (N : Measurement (Option Poly) (Matrix (ι × ι) (ι × ι) ℂ))
+          (hc : ∀ a b, Commute ((A u).effect b) (N.effect a)) :
+          Measurement.successfulMismatch C.state (evaluatePolynomialMeasurement N u) (A u) =
+            (C.state N.successfulEffect).re - ∑ b,
+              (C.state ((A u).effect b *
+                (evaluatePolynomialMeasurement N u).effect (some b))).re := by
+        have hd (b : F) :
+            Commute ((A u).effect b) ((evaluatePolynomialMeasurement N u).effect (some b)) := by
+          rw [evaluatePolynomialMeasurement_effect_some]
+          exact Commute.sum_right _ _ _ fun a _ => hc a b
+        unfold Measurement.successfulMismatch
+        simp only [mul_sub, mul_one, map_sub, Complex.sub_re, sum_sub_distrib, ← (hd _).eq,
+          ← Complex.re_sum, ← map_sum]
+        change (C.state (evaluatePolynomialMeasurement N u).successfulEffect).re - _ = _
+        rw [evaluatePolynomialMeasurement_successfulEffect]
+      rw [hbad PR (fun a b => hA P a u b), hbad HR (fun a b => hA H a u b)]
       linarith only [(abs_le.mp hmR).1, (abs_le.mp (hscore u)).2]
     have he := expect_le_expect (s := univ) fun u _ => hpt u
     rw [Finset.expect_add_distrib, Fintype.expect_const] at he
@@ -279,56 +261,49 @@ private theorem projective_budget (m ε δ r : ℝ) (hm : 1 ≤ m)
     ζ + s ≤ κ ∧ ζ + s + t ≤ κ ∧ ζ + t ≤ κ ∧ 4 * ζ + 4 * s ≤ κ := by
   intro ζ s t κ
   let v := max ε (max δ r)
-  let x := √v
-  let y := √x
-  let u := √y
+  let u := v ^ (1 / 32 : ℝ)
   have hv : 0 ≤ v := hε.1.trans (le_max_left _ _)
   have hv1 : v ≤ 1 := max_le hε.2 (max_le hδ.2 hr.2)
-  have hx : 0 ≤ x := Real.sqrt_nonneg _
-  have hy : 0 ≤ y := Real.sqrt_nonneg _
-  have hu : 0 ≤ u := Real.sqrt_nonneg _
-  have hx1 : x ≤ 1 := Real.sqrt_le_one.mpr hv1
-  have hy1 : y ≤ 1 := Real.sqrt_le_one.mpr hx1
-  have hxy : x ≤ y := Real.le_sqrt_of_sq_le (by nlinarith only [mul_nonneg hx (sub_nonneg.mpr hx1)])
-  have hyu : y ≤ u := Real.le_sqrt_of_sq_le (by nlinarith only [mul_nonneg hy (sub_nonneg.mpr hy1)])
+  have hu : 0 ≤ u := Real.rpow_nonneg hv _
+  have hu1 : u ≤ 1 := Real.rpow_le_one hv hv1 (by norm_num)
+  have hv_pow : √v = u ^ 16 := by
+    rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast u 16, ← Real.rpow_mul hv]
+    norm_num
+  have hpow {a b : ℕ} (h : a ≤ b) : u ^ b ≤ u ^ a := pow_le_pow_of_le_one hu hu1 h
   have hm₀ : 0 ≤ m := zero_le_one.trans hm
-  have hζ : ζ ≤ 300 * m * x := by
+  have hζ : ζ ≤ 300 * m * u ^ 16 := by
+    rw [← hv_pow]
     nlinarith only [Real.sqrt_le_sqrt (le_max_left ε (max δ r)),
       Real.sqrt_le_sqrt ((le_max_left δ r).trans (le_max_right ε _)),
       Real.sqrt_le_sqrt ((le_max_right δ r).trans (le_max_right ε _)), hm₀]
-  have hs : s ≤ 74 * m * y := by
+  have hs : s ≤ 74 * m * u ^ 8 := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
-    rw [mul_pow, mul_pow, Real.sq_sqrt hx]
-    nlinarith only [hζ, mul_nonneg hm₀ hx, mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg hm₀ hx)]
-  have ht : t ≤ 72 * m * u := by
+    rw [mul_pow, mul_pow, ← pow_mul, show 8 * 2 = 16 from rfl]
+    nlinarith only [hζ, mul_nonneg hm₀ (pow_nonneg hu 16),
+      mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg hm₀ (pow_nonneg hu 16))]
+  have ht : t ≤ 72 * m * u ^ 4 := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
-    rw [mul_pow, mul_pow, Real.sq_sqrt hy]
-    nlinarith only [hζ, hs, mul_le_mul_of_nonneg_left hxy hm₀, mul_nonneg hm₀ hy,
-      mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg hm₀ hy)]
-  have hpow : u ≤ v ^ (1 / 32 : ℝ) := by
-    change √(√(√v)) ≤ _
-    simp only [Real.sqrt_eq_rpow, ← Real.rpow_mul hv]
-    exact Real.rpow_le_rpow_of_exponent_ge' hv hv1 (by norm_num) (by norm_num)
-  have hsum : v ^ (1 / 32 : ℝ) ≤
-      ε ^ (1 / 32 : ℝ) + δ ^ (1 / 32 : ℝ) + r ^ (1 / 32 : ℝ) := by
-    dsimp only [v]
-    rw [Real.rpow_max hε.1 (hr.1.trans (le_max_right δ r)) (by norm_num),
-      Real.rpow_max hδ.1 hr.1 (by norm_num)]
-    have he : 0 ≤ ε ^ (1 / 32 : ℝ) := Real.rpow_nonneg hε.1 _
-    have hd : 0 ≤ δ ^ (1 / 32 : ℝ) := Real.rpow_nonneg hδ.1 _
-    have hrr : 0 ≤ r ^ (1 / 32 : ℝ) := Real.rpow_nonneg hr.1 _
-    exact max_le (by linarith) (max_le (by linarith) (by linarith))
-  have hκ : 3000 * (m * u) ≤ κ := by
-    change _ ≤ 3000 * m * _
-    rw [← mul_assoc]
-    exact mul_le_mul_of_nonneg_left (hpow.trans hsum) (by positivity)
-  have hxmu := mul_le_mul_of_nonneg_left (hxy.trans hyu) hm₀
-  have hymu := mul_le_mul_of_nonneg_left hyu hm₀
+    rw [mul_pow, mul_pow, ← pow_mul, show 4 * 2 = 8 from rfl]
+    nlinarith only [hζ, hs, mul_le_mul_of_nonneg_left (hpow (by norm_num : 8 ≤ 16)) hm₀,
+      mul_nonneg hm₀ (pow_nonneg hu 8),
+      mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg hm₀ (pow_nonneg hu 8))]
+  have hsum : u ≤ ε ^ (1 / 32 : ℝ) + δ ^ (1 / 32 : ℝ) + r ^ (1 / 32 : ℝ) := by
+    have hnn (x : ℝ) (hx : 0 ≤ x) := Real.rpow_nonneg hx (1 / 32 : ℝ)
+    rcases max_choice ε (max δ r) with h1 | h1
+    · simpa only [u, v, h1] using by linarith only [hnn δ hδ.1, hnn r hr.1]
+    · rcases max_choice δ r with h2 | h2 <;>
+        simpa only [u, v, h1, h2] using by linarith only [hnn ε hε.1, hnn δ hδ.1, hnn r hr.1]
+  have hκ : 3000 * m * u ≤ κ := mul_le_mul_of_nonneg_left hsum (by positivity)
   have hmu := mul_nonneg hm₀ hu
-  exact ⟨by linarith only [hζ, hs, hκ, hxmu, hymu, hmu],
-    by linarith only [hζ, hs, ht, hκ, hxmu, hymu, hmu],
-    by linarith only [hζ, ht, hκ, hxmu, hmu],
-    by linarith only [hζ, hs, hκ, hxmu, hymu, hmu]⟩
+  have hle (j : ℕ) (hj : 1 ≤ j) : m * u ^ j ≤ m * u :=
+    (mul_le_mul_of_nonneg_left (hpow hj) hm₀).trans_eq (by rw [pow_one])
+  have h16 := hle 16 (by norm_num)
+  have h8 := hle 8 (by norm_num)
+  have h4 := hle 4 (by norm_num)
+  exact ⟨by linarith only [hζ, hs, hκ, h16, h8, hmu],
+    by linarith only [hζ, hs, ht, hκ, h16, h8, h4, hmu],
+    by linarith only [hζ, ht, hκ, h16, h4, hmu],
+    by linarith only [hζ, hs, hκ, h16, h8, hmu]⟩
 
 /-- Projective self-improvement for the symmetric low individual degree test
 [JNVWY2020LowIndividualDegree, Theorem 9.4]. The failure outcome completes
@@ -367,7 +342,7 @@ theorem exists_projectiveSymmetricSelfImprovement
   have hδ : δ ∈ Set.Icc (0 : ℝ) 1 :=
     ⟨sub_nonneg.mpr (TwoProverGame.commutingWinProb_le_one _ _),
       sub_le_self _ (TwoProverGame.commutingWinProb_nonneg _ _)⟩
-  have hr : 0 ≤ r := by dsimp [r]; positivity
+  have hr : 0 ≤ r := div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
   have hm : 1 ≤ (n + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg n)
   by_cases hr1 : r ≤ 1
   · obtain ⟨P, Z, hP, hZ, hmajor, hmass, hpoint, hgap, hcopy⟩ :=
@@ -380,28 +355,25 @@ theorem exists_projectiveSymmetricSelfImprovement
     have hP : P.toMeasurement.IsProjective := by
       rintro (_ | _) <;> simp [P, POVM.const, POVM.toMeasurement_effect]
     have hκ : 1 ≤ κ := by
-      have hpow : 1 ≤ r ^ (1 / 32 : ℝ) := Real.one_le_rpow (le_of_not_ge hr1) (by norm_num)
-      have hsum : 1 ≤ ε ^ (1 / 32 : ℝ) + δ ^ (1 / 32 : ℝ) + r ^ (1 / 32 : ℝ) := by
-        linarith only [hpow, Real.rpow_nonneg hε.1 (1 / 32 : ℝ), Real.rpow_nonneg hδ.1 (1 / 32 : ℝ)]
-      calc (1 : ℝ) ≤ 3000 * (n + 1 : ℝ) * 1 := by linarith only [hm]
-        _ ≤ κ := mul_le_mul_of_nonneg_left hsum (by positivity)
+      refine (show (1 : ℝ) ≤ 3000 * (n + 1 : ℝ) by linarith only [hm]).trans
+        (le_mul_of_one_le_right (by positivity) ?_)
+      linarith only [Real.one_le_rpow (le_of_not_ge hr1) (by norm_num : (0 : ℝ) ≤ 1 / 32),
+        Real.rpow_nonneg hε.1 (1 / 32 : ℝ), Real.rpow_nonneg hδ.1 (1 / 32 : ℝ)]
     have hscore : (𝔼 u : Point F (n + 1), ∑ g : Poly,
         (C.state ((QuantumStrategy.rightMeasurement G).effect (some g) *
           (decodedPoint C.alice u).effect (MvPolynomial.eval u g.val))).re) ≤ 1 := by
-      rw [← Fintype.expect_const (ι := Point F (n + 1)) (1 : ℝ)]
-      refine expect_le_expect (s := univ) fun u _ => ?_
+      refine (expect_le_expect (s := univ) fun u _ => ?_).trans_eq (Fintype.expect_const _)
       let G' := QuantumStrategy.rightMeasurement (ι := ι) G
       let A := decodedPoint C.alice u
       calc
-        _ ≤ ∑ g : Poly, (C.state (G'.effect (some g))).re := by
-          refine sum_le_sum fun g _ => C.state.re_apply_mono ?_
-          have hc : Commute (G'.effect (some g)) (A.effect (MvPolynomial.eval u g.val)) :=
-            Measurement.commute_map_right (C.alice (.point u)) decodePoint _ (fun a =>
+        _ ≤ ∑ g : Poly, (C.state (G'.effect (some g))).re :=
+          sum_le_sum fun g _ => C.state.re_apply_mono <| by
+            have hc := Measurement.commute_map_right (C.alice (.point u)) decodePoint _ (fun a =>
               (commute_kroneckerOne_oneKronecker ((S.alice (.point u)).effect a)
-                (G.effect (some g))).symm) _
-          have h := ((Commute.one_right _).sub_right hc).mul_nonneg (G'.nonneg _)
-            (sub_nonneg.mpr (A.effect_le_one _))
-          simpa only [mul_sub, mul_one, sub_nonneg] using h
+                (G.effect (some g))).symm) (MvPolynomial.eval u g.val)
+            simpa only [mul_sub, mul_one, sub_nonneg] using
+              ((Commute.one_right _).sub_right hc).mul_nonneg (G'.nonneg _)
+                (sub_nonneg.mpr (A.effect_le_one _))
         _ ≤ ∑ a : Option Poly, (C.state (G'.effect a)).re := by
           rw [Fintype.sum_option]
           exact le_add_of_nonneg_left (C.state.re_apply_nonneg (G'.nonneg none))

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSandwich
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementCollision
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
+import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 
 /-!
 # Strong self-consistency of sandwiched polynomial measurements
@@ -70,21 +70,14 @@ private theorem average_majorant_mul_le (φ : AlgState A)
     change |J R u v - J L u v| ≤ √(copyDefect φ (R v) (L v)) at hc
     linarith only [(abs_le.mp hv).2, (abs_le.mp hc).2]
   have hmean (u : Point F m) : (𝔼 v : Point F m, J R u v) = (φ (D u * Z)).re := by
-    have he (g : BoundedPolynomial F m d) :
-        (𝔼 v : Point F m, (φ (W u g * (R v).effect (f v g))).re) =
-          (φ (W u g * averagePolynomialPointEffect R g)).re := by
-      rw [averagePolynomialPointEffect_eq, mul_smul_comm, mul_sum, AlgState.re_apply_uniformAverage]
     change (𝔼 v : Point F m, ∑ g, (φ (W u g * (R v).effect (f v g))).re) = _
     rw [expect_sum_comm]
-    simp only [he]
+    dsimp only [f]
+    simp_rw [expect_re_mul_effect_eq_averagePolynomialPointEffect]
     simp only [W, mul_assoc, ← hslack, ← Complex.re_sum, ← map_sum, ← mul_sum, ← sum_mul,
       T.sum_effect, one_mul]
-  have hvar : (𝔼 u : Point F m, 𝔼 v : Point F m, √(e u v)) ≤ √(weightedPointVariance φ L T) := by
-    simpa only [Fintype.expect_prod_type, weightedPointVariance] using
-      Fintype.expect_sqrt_le_sqrt_expect (fun z : Point F m × Point F m => e z.1 z.2)
-        (fun z => sum_nonneg fun g _ => φ.re_apply_nonneg
-          (star_left_conjugate_nonneg (T.nonneg g)
-            ((L z.2).effect (f z.2 g) - (L z.1).effect (f z.1 g))))
+  have hvar : (𝔼 u : Point F m, 𝔼 v : Point F m, √(e u v)) ≤ √(weightedPointVariance φ L T) :=
+    expect_sqrt_le_sqrt_weightedPointVariance φ L T
   have hcopy := Fintype.expect_sqrt_le_sqrt_expect (fun v : Point F m => copyDefect φ (R v) (L v))
     (fun v => sum_nonneg fun a _ => sq_nonneg _)
   have h := expect_le_expect (s := (univ : Finset (Point F m))) fun u _ =>
@@ -189,24 +182,19 @@ theorem successfulMass_sub_sandwichedAgreement_le
       (commute_averagePolynomialPointEffect R g _ (fun v b => hSR u v g b))
     simpa only [mul_sub, sub_nonneg] using
       hc.mul_nonneg ((H u).nonneg (some g)) (sub_nonneg.mpr (hle g))
-  have hmean (u g) : (φ (S u g * averagePolynomialPointEffect R g)).re =
-      𝔼 v : Point F m, (φ (S u g * (R v).effect (f v g))).re := by
-    rw [averagePolynomialPointEffect_eq, mul_smul_comm, mul_sum, AlgState.re_apply_uniformAverage]
   have heq (v : Point F m) :
-      (∑ g, (φ (P.effect (some g) * (R v).effect (f v g))).re) =
+      (∑ g, (φ (P.effect (some g) * (R v).effect (eval v g.val))).re) =
         (φ P.successfulEffect).re - successfulMismatch φ (evaluatePolynomialMeasurement P v) (R v)
       := by
     rw [successfulMismatch_evaluate_eq_sum]
     simp only [mul_sub, mul_one, map_sub, Complex.sub_re, sum_sub_distrib,
-      ← Complex.re_sum, ← map_sum, successfulEffect, sub_sub_cancel, f]
-  simp only [hmean, ← expect_sum_comm] at hmaj
+      ← Complex.re_sum, ← map_sum, successfulEffect, sub_sub_cancel]
+  simp_rw [← expect_re_mul_effect_eq_averagePolynomialPointEffect, ← expect_sum_comm] at hmaj
   rw [expect_comm] at hmaj
   simp only [← hP, heq, expect_sub_distrib, Fintype.expect_const] at hmaj
   have hmis := average_successfulMismatch_sandwichedPolynomial_le φ R L U hR
     (fun u v a b => (hLR v u b a).symm) (fun u g b => (hUR g u b).symm)
-  have hsym (u : Point F m) : copyDefect φ (L u) (R u) = copyDefect φ (R u) (L u) :=
-    sum_congr rfl fun _ _ => congrArg (· ^ 2) (φ.norm_sub_comm _ _)
-  simp only [hsym] at hmis
+  simp_rw [copyDefect_comm φ (L _) (R _)] at hmis
   linarith only [(abs_le.mp ht).1, htransport, hcollision, hmaj, hmis]
 
 end Cslib.PCP.LowIndividualDegree

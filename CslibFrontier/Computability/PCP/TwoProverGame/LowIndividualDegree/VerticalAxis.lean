@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
 public import Mathlib.Data.Fin.Tuple.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # The vertical axis test and decoded polynomial measurements
@@ -37,6 +36,11 @@ variable {F A : Type*} {n : ℕ} [Field F] [Fintype F] [DecidableEq F]
 def verticalLine (u : Point F n) : Finset (Point F (n + 1)) :=
   linePoints (Fin.snoc u 0) (Pi.single (Fin.last n) 1)
 
+/-- Expanding `verticalLine` gives the affine line through `Fin.snoc u 0` along the last axis. -/
+theorem verticalLine_eq (u : Point F n) :
+    verticalLine u = linePoints (Fin.snoc u 0) (Pi.single (Fin.last n) 1) := by
+  rw [verticalLine]
+
 omit [Fintype F] [DecidableEq F] in
 theorem snoc_eq_vertical_affine (u : Point F n) (t : F) :
     Fin.snoc u t = Fin.snoc u 0 + t • Pi.single (Fin.last n) (1 : F) :=
@@ -50,6 +54,12 @@ theorem linePoints_snoc_vertical (u : Point F n) (t : F) :
 noncomputable def decodeVertical (d : ℕ) (u : Point F n) (a : Answer F (n + 1)) :
     PolynomialFunction F d :=
   decodeAffinePolynomial d (Fin.snoc u 0) (Pi.single (Fin.last n) 1) a
+
+/-- Expanding `decodeVertical` yields affine decoding along the last coordinate. -/
+theorem decodeVertical_eq (d : ℕ) (u : Point F n) (a : Answer F (n + 1)) :
+    decodeVertical d u a =
+      decodeAffinePolynomial d (Fin.snoc u 0) (Pi.single (Fin.last n) 1) a := by
+  rw [decodeVertical]
 
 theorem decodeVertical_agrees {d : ℕ} (u : Point F n) (t : F) {a b : Answer F (n + 1)}
     (h : accepts d (.axis (verticalLine u)) (.point (Fin.snoc u t)) a b) :
@@ -216,10 +226,9 @@ theorem successfulMismatch_vertical_abs_sub_le (S : CommutingStrategy Q Q Ans An
       ((decodedVertical S.bob d u).map (fun f => f.value t)).effect a) ^ 2
   have herr (u : Point F n) (t : F) : 0 ≤ err u t := sum_nonneg fun _ _ => sq_nonneg _
   have hj : (𝔼 u : Point F n, 𝔼 t : F, √(err u t)) ≤ √(𝔼 u : Point F n, 𝔼 t : F, err u t) := by
-    simpa only [mul_one, one_pow, Fintype.expect_const, Real.sqrt_one,
-      Real.sq_sqrt (herr _ _), Fintype.expect_prod_type] using
-      Real.expect_mul_le_sqrt_mul_sqrt (univ : Finset (Point F n × F))
-        (fun p => √(err p.1 p.2)) (fun _ => 1)
+    simpa only [Fintype.expect_prod_type] using
+      Fintype.expect_sqrt_le_sqrt_expect
+        (fun p : Point F n × F => err p.1 p.2) fun p => herr p.1 p.2
   have transfer {Q₁ Q₂ : Point F n → F → Measurement F A}
       (h : ∀ u t, (∑ a, S.state.norm ((Q₁ u t).effect a - (Q₂ u t).effect a) ^ 2) = err u t) :
       (𝔼 u : Point F n, 𝔼 t : F, Measurement.successfulMismatch S.state (P u t) (Q₂ u t)) ≤

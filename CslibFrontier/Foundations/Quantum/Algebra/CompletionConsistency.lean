@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
 
 /-!
 # Consistency after completing a submeasurement
@@ -27,9 +26,11 @@ defect to which measurement orthogonalization applies.
   consistency on the completed alphabet.
 * `Cslib.Quantum.Measurement.agreement_le_sum_effect_sq_of_equal` controls
   two-sided agreement by the local squared effects.
-* `Cslib.Quantum.Measurement.agreement_le_agreement_map` and
-  `Cslib.Quantum.Measurement.abs_agreement_sub_right_le` transfer agreement
-  through shared relabeling and a change of measurement.
+* `Cslib.Quantum.Measurement.agreement_le_agreement_map`,
+  `Cslib.Quantum.Measurement.abs_agreement_sub_left_le`,
+  `Cslib.Quantum.Measurement.abs_agreement_sub_right_le`, and
+  `Cslib.Quantum.Measurement.one_sub_agreement_le_of_close` transfer agreement
+  through shared relabeling and changes of measurement.
 -/
 
 public section
@@ -109,6 +110,22 @@ theorem abs_agreement_sub_right_le (φ : AlgState A) (P Q R : Measurement α A) 
       simpa only [Real.sqrt_one, one_mul] using
         mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt hP) (Real.sqrt_nonneg _)
 
+/-- Replacing the left measurement changes its agreement with a fixed measurement by
+at most the square root of the state-dependent squared distance. -/
+theorem abs_agreement_sub_left_le (φ : AlgState A) (P Q R : Measurement α A) :
+    |agreement φ P R - agreement φ Q R| ≤
+      √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) := by
+  have hR : (∑ a, φ.norm (R.effect a) ^ 2) ≤ 1 := by
+    have h (a : α) := (R.nonneg a).isSelfAdjoint.star_eq
+    simpa only [AlgState.norm_sq, h] using sum_re_effect_sq_le_one φ R
+  calc
+    _ = |∑ a, (φ (star (P.effect a - Q.effect a) * R.effect a)).re| := by
+      simp only [agreement, (P.nonneg _).isSelfAdjoint.star_eq,
+        (Q.nonneg _).isSelfAdjoint.star_eq, star_sub, sub_mul, map_sub,
+        Complex.sub_re, sum_sub_distrib]
+    _ ≤ √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) :=
+      φ.abs_sum_re_star_mul_le_of_normalized_right (fun a => P.effect a - Q.effect a) R.effect hR
+
 /-- Changing the right measurement increases the mean disagreement by at most
 the square root of the mean squared state distance. -/
 theorem expect_one_sub_agreement_le_of_distance {X : Type*} [Fintype X]
@@ -162,5 +179,16 @@ theorem sum_norm_sub_sq_map_le_of_agreement {β : Type*} [Fintype β] [Decidable
   have htri := sum_norm_sub_sq_triangle φ (R.map f) (L.map f) (P.map f)
   simp only [fun b => φ.norm_sub_comm ((R.map f).effect b) ((L.map f).effect b)] at htri
   linarith only [hR, hP, htri]
+
+/-- Two measurements close to an agreeing pair of measurements still agree up to the
+square-root distance bounds. -/
+theorem one_sub_agreement_le_of_close (φ : AlgState A) (L R PL PR : Measurement α A)
+    {δ ρL ρR : ℝ} (hLR : 1 - δ ≤ agreement φ L R)
+    (hdistL : (∑ a, φ.norm (L.effect a - PL.effect a) ^ 2) ≤ ρL)
+    (hdistR : (∑ a, φ.norm (R.effect a - PR.effect a) ^ 2) ≤ ρR) :
+    1 - agreement φ PL PR ≤ δ + √ρL + √ρR := by
+  have hright := (abs_agreement_sub_right_le φ L R PR).trans (Real.sqrt_le_sqrt hdistR)
+  have hleft := (abs_agreement_sub_left_le φ L PL PR).trans (Real.sqrt_le_sqrt hdistL)
+  linarith only [hLR, (abs_le.mp hright).2, (abs_le.mp hleft).2]
 
 end Cslib.Quantum.Measurement

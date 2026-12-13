@@ -10,15 +10,11 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Pasting
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
-public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
-public import CslibFrontier.Probability.PMF.Event
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Probability.IID.Distinct
-import Mathlib.Algebra.Order.BigOperators.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Pasted polynomial agreement with vertical lines
@@ -100,17 +96,16 @@ theorem pastedLineMismatch_le [Fintype ι] (x : ι ↪ F) (u : Fin m → F) (t :
 slices and a uniform vertical coordinate. Each slice's mismatch can be estimated using
 independent draws, at a total cost of one birthday bound. -/
 theorem average_pastedLineMismatch_le [Fintype F] (k : ℕ) [Nonempty (Fin k ↪ F)]
+    [inst : Fintype (Fin k ↪ F)]
     (lineValue : β → F → F)
     (hline : ∀ b, ∃ f : Polynomial F, f.natDegree ≤ d ∧ ∀ t, f.eval t = lineValue b t)
     (law : (Fin m → F) → (Fin k → F) → PMF ((Fin k → Option (BoundedPolynomial F m d)) × β)) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (𝔼 u : Fin m → F, 𝔼 x : Fin k ↪ F, 𝔼 t : F,
       (((law u x).map (Prod.map (pasteOutcome x) id)).toOuterMeasure
         (pastedLineMismatch (d := d) u t lineValue)).toReal) ≤
     (k.choose 2 : ℝ) / Fintype.card F + ∑ i : Fin k, 𝔼 u : Fin m → F, 𝔼 x : Fin k → F,
       ((law u x).toOuterMeasure (sliceLineMismatch u x lineValue i)).toReal := by
   classical
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
   let sliceProb (u : Fin m → F) (x : Fin k → F) (i : Fin k) :=
     ((law u x).toOuterMeasure (sliceLineMismatch u x lineValue i)).toReal
   let score (u : Fin m → F) (x : Fin k → F) := min 1 (∑ i, sliceProb u x i)
@@ -120,9 +115,12 @@ theorem average_pastedLineMismatch_le [Fintype F] (k : ℕ) [Nonempty (Fin k ↪
         Finset.expect_le univ_nonempty fun t _ => le_min (toOuterMeasure_toReal_le_one _ _)
           (pastedLineMismatch_le x u t lineValue hline (law u x))
     _ ≤ 𝔼 u, ((𝔼 x, score u x) + (k.choose 2 : ℝ) / Fintype.card F) :=
-      Finset.expect_le_expect fun u _ => expect_embedding_le_expect_add k (score u)
-        (fun _ => le_min zero_le_one (sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
-        fun _ => min_le_left _ _
+      Finset.expect_le_expect fun u _ => le_of_eq_of_le
+        (congrArg (fun I => 𝔼 x ∈ @univ (Fin k ↪ F) I, score u x)
+          (Subsingleton.elim inst (Fintype.ofFinite _)))
+        (expect_embedding_le_expect_add k (score u)
+          (fun _ => le_min zero_le_one (sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
+          fun _ => min_le_left _ _)
     _ ≤ 𝔼 u, ((𝔼 x, ∑ i, sliceProb u x i) + (k.choose 2 : ℝ) / Fintype.card F) :=
       Finset.expect_le_expect fun _ _ =>
         add_le_add_left (Finset.expect_le_expect fun _ _ => min_le_right _ _) _
@@ -148,16 +146,6 @@ variable {A : Type*} [Finite F] [Fintype β] [Ring A] [PartialOrder A] [StarRing
   bob := B
   commute := hComm
 
-/-- The joint experiment in which Alice measures the slices in sequence and Bob answers
-a vertical-line question. Tuple repetitions are allowed here, so the same strategy
-defines the laws for both distinct and independent tuples. -/
-noncomputable def transcriptLineStrategy (k : ℕ) (φ : AlgState A)
-    (M : F → Measurement (Option (BoundedPolynomial F m d)) A)
-    (hM : ∀ t, (M t).IsProjective) (B : (Fin m → F) → Measurement β A)
-    (hComm : ∀ t u a b, Commute ((M t).effect a) ((B u).effect b)) :
-    CommutingStrategy (Fin k → F) (Fin m → F) (Fin k → Option (BoundedPolynomial F m d)) β A :=
-  (sliceLineStrategy φ M B hComm).sequential k hM
-
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
   [StarModule ℂ A] [SelfAdjointDecompose A]
 
@@ -168,6 +156,16 @@ noncomputable def isolatedSliceMismatch
     (lineValue : β → F → F) (u : Fin m → F) (t : F) : ℝ :=
   ((S.answers t u).toOuterMeasure
     {ab | ∃ q, ab.1 = some q ∧ eval u q.val ≠ lineValue ab.2 t}).toReal
+
+omit [StarModule ℂ A] [SelfAdjointDecompose A] in
+/-- Expanding `isolatedSliceMismatch` gives the outer measure of slice-line disagreement events. -/
+theorem isolatedSliceMismatch_eq
+    (S : CommutingStrategy F (Fin m → F) (Option (BoundedPolynomial F m d)) β A)
+    (lineValue : β → F → F) (u : Fin m → F) (t : F) :
+    isolatedSliceMismatch S lineValue u t =
+      ((S.answers t u).toOuterMeasure
+        {ab | ∃ q, ab.1 = some q ∧ eval u q.val ≠ lineValue ab.2 t}).toReal := by
+  rw [isolatedSliceMismatch]
 
 private theorem exists_successful_ne {α γ : Type*} (f : α → γ) (a : Option α) (z : γ) :
     (∃ q, a = some q ∧ f q ≠ z) ↔ (∃ v, a.map f = some v ∧ v ≠ z) := by
@@ -245,10 +243,10 @@ theorem average_sequentialSliceLineMismatch_le [Fintype F]
 the commutator defects of the sequential measurements. The birthday term accounts
 for the use of distinct slice locations in the pasted readout. -/
 theorem average_sequential_pastedLineMismatch_le [Fintype F] (k : ℕ) [Nonempty (Fin k ↪ F)]
+    [Fintype (Fin k ↪ F)]
     (S : CommutingStrategy F (Fin m → F) (Option (BoundedPolynomial F m d)) β A)
     (hM : ∀ t, (S.alice t).IsProjective) (lineValue : β → F → F)
     (hline : ∀ b, ∃ f : Polynomial F, f.natDegree ≤ d ∧ ∀ t, f.eval t = lineValue b t) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (𝔼 u : Fin m → F, 𝔼 x : Fin k ↪ F, 𝔼 t : F,
       ((((S.sequential k hM).answers x u).map (Prod.map (pasteOutcome x) id)).toOuterMeasure
         (pastedLineMismatch (d := d) u t lineValue)).toReal) ≤
@@ -266,6 +264,7 @@ theorem average_sequential_pastedLineMismatch_le [Fintype F] (k : ℕ) [Nonempty
 /-- Vertical-line mismatch for the pasted measurement in terms of the isolated mismatch,
 pairwise commutators and strong self-consistency of the slice measurements. -/
 theorem average_pastedLineMismatch_le_of_pairwise [Fintype F] (k : ℕ) [Nonempty (Fin k ↪ F)]
+    [Fintype (Fin k ↪ F)]
     (S : CommutingStrategy F (Fin m → F) (Option (BoundedPolynomial F m d)) β A)
     (hM : ∀ t, (S.alice t).IsProjective)
     (R : F → Measurement (Option (BoundedPolynomial F m d)) A)
@@ -277,7 +276,6 @@ theorem average_pastedLineMismatch_le_of_pairwise [Fintype F] (k : ℕ) [Nonempt
     (hpair : (𝔼 x : F, 𝔼 y : F, Measurement.pairCommutatorDefect S.state (S.alice x) (S.alice y))
       ≤ χ)
     (hcopy : (𝔼 x : F, Measurement.copyDefect S.state (S.alice x) (R x)) ≤ ζ) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (𝔼 u : Fin m → F, 𝔼 x : Fin k ↪ F, 𝔼 t : F,
       ((((S.sequential k hM).answers x u).map (Prod.map (pasteOutcome x) id)).toOuterMeasure
         (pastedLineMismatch (d := d) u t lineValue)).toReal) ≤
@@ -300,11 +298,10 @@ variable {A : Type*} [CStarAlgebra A] [PartialOrder A] [StarOrderedRing A] [Fint
 /-- Averaging the pasted measurement over distinct slice tuples averages its successful
 vertical-line mismatch with the same sampling law. -/
 theorem successfulMismatch_pasteSlices_eq_expect [Fintype F] [DecidableEq F] (k : ℕ)
-    [Nonempty (Fin k ↪ F)]
+    [Nonempty (Fin k ↪ F)] [inst : Fintype (Fin k ↪ F)]
     (T : CommutingStrategy F (Fin m → F) (Option (BoundedPolynomial F m d)) β A)
     (hM : ∀ t, (T.alice t).IsProjective) (lineValue : β → F → F)
     (u : Fin m → F) (t : F) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     Measurement.successfulMismatch T.state
       (evaluatePolynomialMeasurement (pasteSlices k T.alice hM) (Fin.snoc u t))
       ((T.bob u).map (fun b => lineValue b t)) =
@@ -312,7 +309,7 @@ theorem successfulMismatch_pasteSlices_eq_expect [Fintype F] [DecidableEq F] (k 
           ((((T.sequential k hM).answers x u).map (Prod.map (pasteOutcome x) id)).toOuterMeasure
             (pastedLineMismatch (d := d) u t lineValue)).toReal := by
   classical
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
+  obtain rfl := Subsingleton.elim inst (Fintype.ofFinite (Fin k ↪ F))
   simp only [pastedLineMismatch_eq_successfulMismatch, Fintype.expect_eq_sum_div_card,
     evaluatePolynomialMeasurement, pasteSlices, Measurement.map_mixture,
     Measurement.successfulMismatch_mixture_left, uniformOfFintype_apply, ENNReal.toReal_inv,
@@ -321,7 +318,7 @@ theorem successfulMismatch_pasteSlices_eq_expect [Fintype F] [DecidableEq F] (k 
 /-- The pasted vertical-line estimate needs commutator and copy bounds only on successful
 slice outcomes. The failure outcome is controlled by projectivity and completion. -/
 theorem average_pastedLineMismatch_le_of_successful [Fintype F] (k : ℕ)
-    [Nonempty (Fin k ↪ F)]
+    [Nonempty (Fin k ↪ F)] [Fintype (Fin k ↪ F)]
     (S : CommutingStrategy F (Fin m → F) (Option (BoundedPolynomial F m d)) β A)
     (hM : ∀ t, (S.alice t).IsProjective)
     (R : F → Measurement (Option (BoundedPolynomial F m d)) A)
@@ -333,7 +330,6 @@ theorem average_pastedLineMismatch_le_of_successful [Fintype F] (k : ℕ)
     (hpair : (𝔼 x : F, 𝔼 y : F, Measurement.successfulPairDefect S.state
       (S.alice x) (S.alice y)) ≤ χ)
     (hcopy : (𝔼 x : F, Measurement.successfulCopyDefect S.state (S.alice x) (R x)) ≤ ζ) :
-    letI : Fintype (Fin k ↪ F) := Fintype.ofFinite _
     (𝔼 u : Fin m → F, 𝔼 x : Fin k ↪ F, 𝔼 t : F,
       ((((S.sequential k hM).answers x u).map (Prod.map (pasteOutcome x) id)).toOuterMeasure
         (pastedLineMismatch (d := d) u t lineValue)).toReal) ≤

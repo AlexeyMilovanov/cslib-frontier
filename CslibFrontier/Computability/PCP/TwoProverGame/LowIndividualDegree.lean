@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
-public import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
+public import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.NatDegree
@@ -134,7 +135,7 @@ theorem exists_legal_of_accepts_axis_point (d : ℕ) (L : Finset (Point F m)) (u
   exact ⟨_, _, rfl, rfl, h⟩
 
 /-- Accepted diagonal and point answers agree at the queried point. -/
-theorem exists_agree_of_acceptsAtDegrees_point_diagonal (d D : ℕ) (L : Finset (Point F m))
+theorem exists_agree_of_acceptsWithDiagonalCap_point_diagonal (d D : ℕ) (L : Finset (Point F m))
     (u : Point F m) (a b : Answer F m)
     (h : acceptsWithDiagonalCap d D (.point u) (.diagonal L) a b) :
     ∃ g z, a = .inl z ∧ b = .inr g ∧ ∃ hu : u ∈ g.1, g.2 ⟨u, hu⟩ = z := by
@@ -145,7 +146,7 @@ theorem exists_agree_of_acceptsAtDegrees_point_diagonal (d D : ℕ) (L : Finset 
 theorem exists_agree_of_accepts_point_diagonal (d : ℕ) (L : Finset (Point F m))
     (u : Point F m) (a b : Answer F m) (h : accepts d (.point u) (.diagonal L) a b) :
     ∃ g z, a = .inl z ∧ b = .inr g ∧ ∃ hu : u ∈ g.1, g.2 ⟨u, hu⟩ = z :=
-  exists_agree_of_acceptsAtDegrees_point_diagonal d (m * d) L u a b h
+  exists_agree_of_acceptsWithDiagonalCap_point_diagonal d (m * d) L u a b h
 
 theorem accepts_point_axis_iff (d : ℕ) (L : Finset (Point F m)) (u : Point F m)
     (a b : Answer F m) :
@@ -199,6 +200,21 @@ def prefixDirectionEquiv (i : Fin m) :
     · change (if h : j.val < i.val + 1 then v.val ⟨j.val, by omega⟩ else 0) = v.val j
       rw [dite_eq_right hj, v.property j (by omega)]
 
+omit [Fintype F] [DecidableEq F] in
+/-- Evaluating `prefixDirectionEquiv` returns the zero-padded vector. -/
+@[simp] theorem prefixDirectionEquiv_apply (i : Fin m) (v : Fin (i.val + 1) → F) :
+    (prefixDirectionEquiv i v).val = prefixDirection i v := by
+  rw [prefixDirectionEquiv]
+  rfl
+
+omit [Fintype F] [DecidableEq F] in
+/-- Evaluating the inverse of `prefixDirectionEquiv` projects onto the prefix coordinates. -/
+@[simp] theorem prefixDirectionEquiv_symm_apply (i : Fin m)
+    (v : {v : Point F m // ∀ j : Fin m, i.val < j.val → v j = 0}) (j : Fin (i.val + 1)) :
+    (prefixDirectionEquiv i).symm v j = v.val ⟨j.val, by omega⟩ := by
+  rw [prefixDirectionEquiv]
+  rfl
+
 /-- Diagonal branch, with a uniform point, uniform prefix length and uniform direction within
 that prefix. Zero directions occur with the sampling probability specified in Figure 2. -/
 @[expose] noncomputable def diagonalQuestions (n : ℕ) :
@@ -228,10 +244,7 @@ inductive Branch where
   | axis
   | consistency
   | diagonal
-  deriving DecidableEq
-
-instance : Fintype Branch :=
-  ⟨{.axis, .consistency, .diagonal}, fun b => by cases b <;> simp⟩
+  deriving DecidableEq, Fintype
 
 instance : Nonempty Branch := ⟨.axis⟩
 
@@ -291,12 +304,27 @@ noncomputable def game (n d : ℕ) :
   questions := (uniformOfFintype Branch).bind (branchQuestions n)
   accepts := accepts d
 
+/-- The question distribution of the full game mixes the three branches uniformly. -/
+theorem game_questions (n d : ℕ) :
+    (game (F := F) n d).questions = (uniformOfFintype Branch).bind (branchQuestions n) := by
+  rw [game]
+
+/-- The acceptance predicate of the full game is `accepts d`. -/
+theorem game_accepts (n d : ℕ) :
+    (game (F := F) n d).accepts = accepts d := by
+  rw [game]
+
 private theorem average_branches (f : Branch → ℝ) :
     ∑ b, ((uniformOfFintype Branch) b).toReal * f b =
       (f .axis + f .consistency + f .diagonal) / 3 := by
-  have hc : Fintype.card Branch = 3 := by decide
+  have huniv : (univ : Finset Branch) = {.axis, .consistency, .diagonal} := by
+    ext b
+    cases b <;> simp
+  have hc : Fintype.card Branch = 3 := by
+    rw [Fintype.card, huniv]
+    decide
   simp only [Cslib.Probability.PMF.uniformOfFintype_apply, hc, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, show (univ : Finset Branch) = {.axis, .consistency, .diagonal} from rfl]
+    ENNReal.toReal_natCast, huniv]
   norm_num [Finset.sum_insert, Finset.sum_singleton]
   ring
 
@@ -344,6 +372,16 @@ omit [Fintype F] [DecidableEq F] in
 /-- The honest point answer is the polynomial's value at that point. -/
 theorem honest_point (P : MvPolynomial (Fin m) F) (u : Point F m) :
     honest P (.point u) = .inl (MvPolynomial.eval u P) := by rw [honest]
+
+omit [Fintype F] [DecidableEq F] in
+/-- The honest axis answer restricts the polynomial to the queried line. -/
+theorem honest_axis (P : MvPolynomial (Fin m) F) (L : Finset (Point F m)) :
+    honest P (.axis L) = .inr ⟨L, fun u => MvPolynomial.eval u.val P⟩ := by rw [honest]
+
+omit [Fintype F] [DecidableEq F] in
+/-- The honest diagonal answer restricts the polynomial to the queried line. -/
+theorem honest_diagonal (P : MvPolynomial (Fin m) F) (L : Finset (Point F m)) :
+    honest P (.diagonal L) = .inr ⟨L, fun u => MvPolynomial.eval u.val P⟩ := by rw [honest]
 
 private theorem honest_lineAgrees (P : MvPolynomial (Fin m) F) (u v : Point F m) (d : ℕ)
     (hd : (P.restrictAffineLine u v).natDegree ≤ d) :
