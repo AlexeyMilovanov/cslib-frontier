@@ -2094,6 +2094,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Copy
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Dichotomy
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Median
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyFreeInput
 public import CslibFrontier.Computability.Complexity.Classes.MIP.CorrectionProbability
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.CartanDieudonne
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.CenteredBinomial
