@@ -69,7 +69,7 @@ theorem mixingTime_glauberColoring_edge {ε : ℝ} (hε : 0 < ε) :
         (uniformOfFinset _ properColorings_edge_nonempty) ε ≤
       (⌈4 * (Real.log 2 - Real.log ε)⌉₊ : ℕ) := by
   have h := mixingTime_glauberColoring_le (⊤ : SimpleGraph (Fin 2)) (q := 3)
-    (by rw [maxDegree_edge]; decide) properColorings_edge_nonempty hε
+    (by rw [maxDegree_edge]; decide) hε
   simp only [maxDegree_edge, Fintype.card_fin] at h
   convert h using 4
   norm_num
