@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
-public import CslibFrontier.Foundations.Data.BitString.Weight
+public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.Base
+public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.KthSmallest
 import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
-import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 
 /-!
 # Lower bounds of Nayak and Wu for approximate counting, median, and selection
@@ -55,9 +54,19 @@ state (`measureProb ... (univ.filter ...)`, connected to `Cslib.Quantum.measureO
   corresponding `T + 1` bound for index-returning algorithms.
 
 Notice the `T + 1` shift for index-returning algorithms: at `n = 3` and `δ = 1 / 3`, returning a
-uniformly random index `i : Fin 3` in `0` queries already yields an exact median `x_i` with
-probability at least `2 / 3` on every `0/1` input, whereas outputting the value `x_i` itself cannot
-avoid at least one query.
+uniformly random index `i : Fin 3` in `0` queries already yields an exact median with probability at
+least `2 / 3` on every `0/1` input, whereas outputting the value `x_i` itself cannot avoid at least
+one query.
+
+## Module layout
+
+* `CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.Base`: problem
+  predicates, scaling helpers, and the Boolean-simulation adversary bridge.
+* `CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.KthSmallest`: Theorem 1.5
+  (`Δ`-approximate `k`-th smallest lower bounds).
+* `CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences`: re-exports `Base` and
+  `KthSmallest` and proves Theorem 1.11 (approximate counting) and Corollary 1.6 (approximate
+  median).
 
 ## Main definitions
 
@@ -90,97 +99,6 @@ namespace Cslib.Quantum
 
 open Finset BitString
 
-/-! ### Problem definitions -/
-
-section ProblemDefs
-
-variable {ι α : Type*} [Fintype ι] [LinearOrder α]
-
-/-- `y` is a **`δ`-approximate median** of `X : ι → α` ([NayakWu1999], Problem 1) when fewer
-than `(1 + δ) |ι| / 2` entries are strictly smaller than `y` and fewer than `(1 + δ) |ι| / 2`
-entries are strictly larger than `y`. -/
-@[expose] def IsApproxMedian (X : ι → α) (δ : ℝ) (y : α) : Prop :=
-  (#{i | X i < y} : ℝ) < (1 + δ) * Fintype.card ι / 2 ∧
-    (#{i | y < X i} : ℝ) < (1 + δ) * Fintype.card ι / 2
-
-/-- Monotonicity of `IsApproxMedian` in the tolerance `δ`. -/
-theorem IsApproxMedian.mono {X : ι → α} {δ₁ δ₂ : ℝ} {y : α} (h : δ₁ ≤ δ₂)
-    (hm : IsApproxMedian X δ₁ y) : IsApproxMedian X δ₂ y := by
-  have hle : (1 + δ₁) * Fintype.card ι / 2 ≤ (1 + δ₂) * Fintype.card ι / 2 := by gcongr
-  exact ⟨hm.1.trans_le hle, hm.2.trans_le hle⟩
-
-/-- `y` is a **`j`-th smallest element** (`1`-indexed) of `X : ι → α`: at most `j - 1` entries are
-strictly less than `y`, and at least `j` entries are at most `y`. -/
-@[expose] def IsKthSmallest (X : ι → α) (j : ℕ) (y : α) : Prop :=
-  #{i | X i < y} < j ∧ j ≤ #{i | X i ≤ y}
-
-/-- `y` is a **`Δ`-approximate `k`-th smallest element** of `X : ι → α` ([NayakWu1999],
-Problem 2): `y` is a `j`-th smallest element of `X` for some `1 ≤ j ≤ |ι|` with
-`k - Δ < j < k + Δ`. -/
-@[expose] def IsApproxKthSmallest (X : ι → α) (k : ℕ) (Δ : ℝ) (y : α) : Prop :=
-  ∃ j : ℕ, 1 ≤ j ∧ j ≤ Fintype.card ι ∧ (k : ℝ) - Δ < j ∧ (j : ℝ) < k + Δ ∧
-    IsKthSmallest X j y
-
-/-- Relaxed `Δ`-approximate `k`-th smallest condition not requiring `y` to appear in `X`: `y`
-still lies between the minimum and maximum of `X` and satisfies the rank bounds implied by
-`IsApproxKthSmallest`. -/
-@[expose] def IsApproxKthSmallestRelaxed (X : ι → α) (k : ℕ) (Δ : ℝ) (y : α) : Prop :=
-  #{i | X i < y} < Fintype.card ι ∧ #{i | y < X i} < Fintype.card ι ∧
-    (#{i | X i < y} : ℝ) + 1 < k + Δ ∧ (#{i | y < X i} : ℝ) < Fintype.card ι - k + Δ
-
-/-- Every `Δ`-approximate `k`-th smallest element satisfies the relaxed rank condition. -/
-theorem IsApproxKthSmallest.relaxed {X : ι → α} {k : ℕ} {Δ : ℝ} {y : α}
-    (h : IsApproxKthSmallest X k Δ y) : IsApproxKthSmallestRelaxed X k Δ y := by
-  obtain ⟨j, hj1, hjn, hkd, hjk, hlt, hle⟩ := h
-  have hpart : #{i | y < X i} + #{i | X i ≤ y} = Fintype.card ι := by
-    simpa only [not_lt, card_univ] using
-      card_filter_add_card_filter_not (s := univ) (fun i => y < X i)
-  have hj_lo : (#{i | X i < y} : ℝ) + 1 ≤ j := mod_cast Nat.succ_le_of_lt hlt
-  have hj_hi : (#{i | y < X i} : ℝ) + j ≤ Fintype.card ι := mod_cast (by omega)
-  exact ⟨lt_of_lt_of_le hlt hjn, by omega, by linarith, by linarith⟩
-
-/-- Converts an `ENNReal` lower bound on `(measureOut ψ hψ out).toOuterMeasure {b | P b}` into a
-`measureProb` lower bound on `univ.filter fun y => P (out y)`. -/
-theorem le_measureProb_of_le_measureOut {γ β : Type*} [Fintype γ] (ψ : EuclideanSpace ℂ γ)
-    (hψ : ‖ψ‖ = 1) (out : γ → β) (P : β → Prop) {p : ℝ}
-    (hp : ENNReal.ofReal p ≤ (measureOut ψ hψ out).toOuterMeasure {b | P b}) :
-    p ≤ (open Classical in measureProb ψ (univ.filter fun y => P (out y))) := by
-  classical
-  rw [measureOut_toOuterMeasure_apply] at hp
-  exact (ENNReal.ofReal_le_ofReal_iff (measureProb_nonneg _ _)).mp hp
-
-end ProblemDefs
-
-/-! ### Algebraic and error-1/3 helpers -/
-
-section Helpers
-
-private theorem le_eighteen_mul_of_one_sub_mul_le {X B : ℝ} (hX : 0 ≤ X)
-    (h : (1 - 2 * √((1 / 3 : ℝ) * (1 - 1 / 3))) * X ≤ B) : X ≤ 18 * B := by
-  have hle : (1 / 18 : ℝ) * X ≤ (1 - 2 * √((1 / 3 : ℝ) * (1 - 1 / 3))) * X :=
-    mul_le_mul_of_nonneg_right one_eighteenth_le_one_sub_two_mul_sqrt hX
-  linarith
-
-/-- Division-free scaling from an integer gap `d ≤ 4 * Δ` to a real gap `Δ > 0`. -/
-private theorem approx_scale_le {F n m Δ d B : ℝ}
-    (hF : 0 ≤ F) (hn : 0 ≤ n) (hΔ : 0 < Δ) (hd : 0 < d) (hd_le : d ≤ 4 * Δ)
-    (hcore : F * (√(n * d) + √m) ≤ B * d) :
-    F * (√(n / Δ) + √m / Δ) ≤ 4 * B := by
-  have hdiv : d / Δ ≤ 4 := (div_le_iff₀ hΔ).2 (by linarith)
-  have h1 : d * √(n / Δ) ≤ 2 * √(n * d) :=
-    calc d * √(n / Δ) = √(d ^ 2 * (n / Δ)) := by
-          rw [Real.sqrt_mul (sq_nonneg d), Real.sqrt_sq hd.le]
-      _ ≤ √(2 ^ 2 * (n * d)) := Real.sqrt_le_sqrt (by
-          have heq : d ^ 2 * (n / Δ) = n * d * (d / Δ) := by ring
-          linarith [heq, mul_le_mul_of_nonneg_left hdiv (mul_nonneg hn hd.le)])
-      _ = 2 * √(n * d) := by rw [Real.sqrt_mul (sq_nonneg 2), Real.sqrt_sq two_pos.le]
-  have h2 : d * (√m / Δ) ≤ √m * 4 := by
-    rw [mul_div_left_comm]; exact mul_le_mul_of_nonneg_left hdiv (Real.sqrt_nonneg m)
-  refine le_of_mul_le_mul_left ?_ hd
-  nlinarith [Real.sqrt_nonneg (n * d)]
-
-end Helpers
-
 /-! ### Theorem 1.11: Δ-approximate counting -/
 
 section ApproxCount
@@ -202,15 +120,11 @@ private theorem approxCount_disjoint_step {n : ℕ} {W : Type*} [Fintype W]
   · set S' : Finset (Fin n × Bool × W) := univ.filter fun p => |out p - k'| < Δ
     have hdisj : S ⊆ S'ᶜ := fun p hp => mem_compl.mpr fun hp' => by
       have htri : |(t : ℝ) - k'| ≤ |out p - t| + |out p - k'| :=
-        calc
-          |(t : ℝ) - k'| = |(-(out p - t)) + (out p - k')| := by ring_nf
-          _ ≤ |-(out p - t)| + |out p - k'| := abs_add_le _ _
-          _ = |out p - t| + |out p - k'| := by rw [abs_neg]
+        abs_sub_comm (out p) (t : ℝ) ▸ abs_sub_le (t : ℝ) (out p) k'
       linarith [(mem_filter.mp hp).2, (mem_filter.mp hp').2]
     have hmono := measureProb_mono (run U ψ₀ y T) hdisj
-    have hy' : 1 - ε ≤ measureProb (run U ψ₀ y T) S' := by simpa [S', hy] using h y
     rw [measureProb_compl, norm_run, hψ₀, one_pow] at hmono
-    linarith
+    linarith [(by simpa [S', hy] using h y : 1 - ε ≤ measureProb (run U ψ₀ y T) S')]
 
 /-- **Core step of Theorem 1.11** ([NayakWu1999]): for `0 < Δ` and `d = ⌈2Δ⌉₊` with either
 `t + d ≤ n` or `d ≤ t`, any `T`-query algorithm approximating `weight x` within `< Δ` with error
@@ -290,450 +204,6 @@ theorem approxCount_lower_bound {n : ℕ} {W : Type*} [Fintype W]
 
 end ApproxCount
 
-/-! ### Shared Boolean-simulation adversary bridge -/
-
-section TwoValueSimBridge
-
-private def embedSeq {ι α : Type*} {n : ℕ} (e : ι ≃ Fin n) (a₀ a₁ : α)
-    (b : BitString n) : ι → α :=
-  fun i => if b (e i) then a₁ else a₀
-
-private theorem card_filter_embedSeq_lt {ι α : Type*} [Fintype ι] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (_ha : a₀ < a₁) (b : BitString n) (y : α)
-    (hy : a₀ < y) :
-    n - weight b ≤ #{i : ι | embedSeq e a₀ a₁ b i < y} := by
-  have hnot := weight_not b
-  simp only [Fintype.card_fin] at hnot
-  have hcard : #{i : ι | b (e i) = false} = n - weight b := by
-    rw [← hnot, weight]
-    exact card_equiv e fun i => by cases hb : b (e i) <;> simp [hb]
-  exact hcard ▸ card_le_card fun i hi =>
-    mem_filter.mpr ⟨mem_univ i, by simp [embedSeq, (mem_filter.mp hi).2, hy]⟩
-
-private theorem card_filter_embedSeq_gt {ι α : Type*} [Fintype ι] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (ha : a₀ < a₁) (b : BitString n) (y : α)
-    (hy : y ≤ a₀) :
-    weight b ≤ #{i : ι | y < embedSeq e a₀ a₁ b i} := by
-  rw [weight]
-  calc
-    _ = #{i : ι | b (e i) = true} := (card_equiv e fun _ => by simp).symm
-    _ ≤ _ := card_le_card fun i hi => mem_filter.mpr ⟨mem_univ i,
-      by simp [embedSeq, (mem_filter.mp hi).2, lt_of_le_of_lt hy ha]⟩
-
-private theorem measureProb_le_of_sep {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (P : (ι → α) → α → Prop) {a₀ : α} {ε : ℝ} {X : ι → α}
-    (hgood : 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (out p)))) :
-    ((∀ y, P X y → y ≤ a₀) →
-      1 - ε ≤ measureProb (runValue step U ψ₀ X T) (univ.filter fun p => out p ≤ a₀)) ∧
-    ((∀ y, P X y → a₀ < y) →
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => out p ≤ a₀) ≤ ε) := by
-  classical
-  refine ⟨fun hle => hgood.trans (measureProb_mono _ fun p hp => ?_), fun hgt => ?_⟩
-  · exact mem_filter.mpr ⟨mem_univ p, hle _ (mem_filter.mp hp).2⟩
-  · have hsub : univ.filter (fun p => out p ≤ a₀) ⊆ (univ.filter fun p => P X (out p))ᶜ :=
-      fun p hp => mem_compl.mpr fun hp' =>
-        (mem_filter.mp hp).2.not_gt (hgt _ (mem_filter.mp hp').2)
-    have hmono := measureProb_mono (runValue step U ψ₀ X T) hsub
-    rw [measureProb_compl, norm_runValue, hψ₀, one_pow] at hmono
-    linarith
-
-private theorem measureProb_sim_sep {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [LinearOrder α] {n : ℕ} (e : ι ≃ Fin n)
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (P : (ι → α) → α → Prop) {a₀ a₁ : α} {ε : ℝ}
-    (Vsim : ℕ → State n (V × W) →ₗᵢ[ℂ] State n (V × W)) (φ₀ : State n (V × W)) (T_bool : ℕ)
-    (hsim : ∀ (b : BitString n) (S : Finset (ι × V × W)),
-      measureProb (run Vsim φ₀ b T_bool) (S.map (embedOutcome e)) =
-        measureProb (runValue step U ψ₀ (embedSeq e a₀ a₁ b) T) S)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (out p))))
-    {t₁ t₂ : ℕ}
-    (h1 : ∀ b : BitString n, weight b = t₁ → ∀ y, P (embedSeq e a₀ a₁ b) y → y ≤ a₀)
-    (h2 : ∀ b : BitString n, weight b = t₂ → ∀ y, P (embedSeq e a₀ a₁ b) y → a₀ < y) :
-    (∀ b : BitString n, weight b = t₁ → 1 - ε ≤
-      measureProb (run Vsim φ₀ b T_bool) ((univ.filter fun p => out p ≤ a₀).map (embedOutcome e))) ∧
-    (∀ b : BitString n, weight b = t₂ →
-      measureProb (run Vsim φ₀ b T_bool) ((univ.filter fun p => out p ≤ a₀).map (embedOutcome e)) ≤
-        ε) := by
-  have hX (b : BitString n) (i : ι) : embedSeq e a₀ a₁ b i = a₀ ∨ embedSeq e a₀ a₁ b i = a₁ := by
-    by_cases hbi : b (e i) <;> simp [embedSeq, hbi]
-  exact ⟨fun b hb => ((measureProb_le_of_sep step U hψ₀ T out P (hgood _ (hX b))).1
-      (h1 b hb)).trans_eq (hsim b _).symm,
-    fun b hb => (hsim b _).trans_le
-      ((measureProb_le_of_sep step U hψ₀ T out P (hgood _ (hX b))).2 (h2 b hb))⟩
-
-private theorem le_of_card_embedSeq_lt {ι α : Type*} [Fintype ι] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (ha : a₀ < a₁) (b : BitString n) {y : α}
-    (hlt : (#{i : ι | embedSeq e a₀ a₁ b i < y} : ℝ) < (n : ℝ) - weight b) :
-    y ≤ a₀ :=
-  le_of_not_gt fun hnot => by
-    have hcard : ((n - weight b : ℕ) : ℝ) ≤ #{i : ι | embedSeq e a₀ a₁ b i < y} :=
-      mod_cast card_filter_embedSeq_lt e ha b y hnot
-    linarith [Nat.cast_sub (R := ℝ) (weight_le_length b)]
-
-private theorem lt_of_card_lt_embedSeq {ι α : Type*} [Fintype ι] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (ha : a₀ < a₁) (b : BitString n) {y : α}
-    (hlt : (#{i : ι | y < embedSeq e a₀ a₁ b i} : ℝ) < weight b) :
-    a₀ < y :=
-  lt_of_not_ge fun hnot =>
-    (hlt.trans_le (mod_cast card_filter_embedSeq_gt e ha b y hnot)).false
-
-private theorem index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (v₀ : V) (read : V → α) (a₀ a₁ : α)
-    (hread₀ : (open Classical in
-      measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀)) = 1)
-    (hread₁ : (open Classical in
-      measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁)) = 1)
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop) {ε L C : ℝ}
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T) (univ.filter fun p => P X (X (idx p)))))
-    (htwo : ∀ (U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι))
-      {ψ₀' : ValueState ι V (Bool × V × W × ι)}, ‖ψ₀'‖ = 1 →
-      ∀ out' : ι × V × Bool × V × W × ι → α,
-        (∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-          measureProb (runValue step U' ψ₀' X (T + 1))
-            (univ.filter fun q => P X (out' q)))) →
-        L ≤ C * ((T + 1 : ℕ) : ℝ)) :
-    L ≤ C * ((T : ℝ) + 1) := by
-  classical
-  obtain ⟨U', ψ₀', out', hnorm, hsim⟩ := exists_sim_index_to_value step v₀ read U ψ₀ T idx
-  simpa only [Nat.cast_add, Nat.cast_one] using htwo U' (hnorm.trans hψ₀) out' fun X hX =>
-    (hgood X hX).trans_eq
-      (hsim X (fun i => by rcases hX i with hi | hi <;> simpa [hi] using ‹_›) (P X)).symm
-
-private theorem perm_index_to_value_bound_of_twoValues {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W]
-    (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) (P : (ι → α) → α → Prop) {ε L C : ℝ}
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue (permStep π) U ψ₀ X T) (univ.filter fun p => P X (X (idx p)))))
-    (htwo : ∀ (U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι))
-      {ψ₀' : ValueState ι V (Bool × V × W × ι)}, ‖ψ₀'‖ = 1 →
-      ∀ out' : ι × V × Bool × V × W × ι → α,
-        (∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-          measureProb (runValue (permStep π) U' ψ₀' X (T + 1))
-            (univ.filter fun q => P X (out' q)))) →
-        L ≤ C * ((T + 1 : ℕ) : ℝ)) :
-    L ≤ C * ((T : ℝ) + 1) := by
-  classical
-  obtain ⟨U', ψ₀', out', hnorm, hsim⟩ := exists_sim_index_to_value_perm π v₀ a₀ a₁ hne U ψ₀ T idx
-  simpa only [Nat.cast_add, Nat.cast_one] using htwo U' (hnorm.trans hψ₀) out' fun X hX =>
-    (hgood X hX).trans_eq (hsim X hX (P X)).symm
-
-end TwoValueSimBridge
-
-/-! ### Theorem 1.5: Δ-approximate `k`-th smallest element -/
-
-section KthSmallest
-
-private theorem kthSmallest_le_of_weight_le {ι α : Type*} [Fintype ι] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) (hn : Fintype.card ι = n) {a₀ a₁ : α} (ha : a₀ < a₁)
-    {k : ℕ} (_hk : k ≤ n) {Δ : ℝ} (b : BitString n)
-    (hw : weight b = 0 ∨ (weight b : ℝ) + Δ ≤ n - k)
-    {y : α} (hy : IsApproxKthSmallestRelaxed (embedSeq e a₀ a₁ b) k Δ y) :
-    y ≤ a₀ := by
-  refine le_of_card_embedSeq_lt e ha b ?_
-  rcases hw with hw0 | hwle
-  · rw [hw0, Nat.cast_zero, sub_zero]
-    exact_mod_cast hn ▸ hy.1
-  · linarith [hy.2.2.1]
-
-private theorem kthSmallest_gt_of_weight_ge {ι α : Type*} [Fintype ι] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) (hn : Fintype.card ι = n) {a₀ a₁ : α} (ha : a₀ < a₁)
-    {k : ℕ} {Δ : ℝ} (b : BitString n)
-    (hw : weight b = n ∨ (n : ℝ) - k + Δ ≤ weight b)
-    {y : α} (hy : IsApproxKthSmallestRelaxed (embedSeq e a₀ a₁ b) k Δ y) :
-    a₀ < y := by
-  refine lt_of_card_lt_embedSeq e ha b ?_
-  rcases hw with hwn | hwge
-  · rw [hwn]
-    exact_mod_cast hn ▸ hy.2.1
-  · linarith [hn ▸ hy.2.2.2]
-
-private theorem one_sub_mul_kthSmallest_le_of_sim {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    {n : ℕ} (e : ι ≃ Fin n) (hn : Fintype.card ι = n)
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) {a₀ a₁ : α} (ha : a₀ < a₁) {k : ℕ} {Δ ε : ℝ}
-    (_hk1 : 1 ≤ k) (hkn : k ≤ n) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
-    (Vsim : ℕ → State n (V × W) →ₗᵢ[ℂ] State n (V × W)) (φ₀ : State n (V × W)) (T_bool : ℕ)
-    (hφ₀ : ‖φ₀‖ = 1)
-    (hsim : ∀ (b : BitString n) (S : Finset (ι × V × W)),
-      measureProb (run Vsim φ₀ b T_bool) (S.map (embedOutcome e)) =
-        measureProb (runValue step U ψ₀ (embedSeq e a₀ a₁ b) T) S)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
-    (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) * (√(n / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ 16 * T_bool := by
-  set c₁ := n - k
-  have hc₁ : c₁ ≤ n := Nat.sub_le n k
-  have hcsub : (c₁ : ℝ) = n - k := Nat.cast_sub hkn
-  have hΔ_pos : 0 < Δ := by linarith only [hΔ_lo]
-  have hc₁_mul : ((c₁ : ℝ) * (n - c₁)) = (k : ℝ) * (n - k) := by rw [hcsub]; ring
-  have hpair : ∀ (t₁ t₂ : ℕ), t₁ ≠ t₂ → t₁ ≤ n → t₂ ≤ n → min t₁ t₂ ≤ c₁ → c₁ ≤ max t₁ t₂ →
-      (t₁ = 0 ∨ (t₁ : ℝ) + Δ ≤ n - k) → (t₂ = n ∨ (n : ℝ) - k + Δ ≤ t₂) →
-      |(t₁ : ℝ) - t₂| ≤ 4 * Δ →
-      (1 - 2 * √(ε * (1 - ε))) * (√(n / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ 16 * T_bool := by
-    intro t₁ t₂ hne ht₁ ht₂ hmin hmax hsep₁ hsep₂ hgap
-    have hsep := measureProb_sim_sep e step U hψ₀ T out
-      (fun X y => IsApproxKthSmallestRelaxed X k Δ y) Vsim φ₀ T_bool hsim hgood
-      (fun b hb y hy => kthSmallest_le_of_weight_le e hn ha hkn b (by rwa [hb]) hy)
-      (fun b hb y hy => kthSmallest_gt_of_weight_ge e hn ha b (by rwa [hb]) hy)
-    have hcore := one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight Vsim hφ₀ T_bool
-      ((univ.filter fun p => out p ≤ a₀).map (embedOutcome e)) hne ht₁ ht₂
-      hsep.1 hsep.2 hε hmin hmax
-    have hd_pos : 0 < |(t₁ : ℝ) - t₂| := abs_pos.mpr (sub_ne_zero.mpr (by exact_mod_cast hne))
-    have hsc := approx_scale_le (one_sub_two_mul_sqrt_nonneg ε) (Nat.cast_nonneg n) hΔ_pos
-      hd_pos hgap hcore
-    rw [hc₁_mul] at hsc; exact hsc.trans_eq (by ring)
-  set d₁ := Nat.ceil Δ
-  have hd₁_pos : 1 ≤ d₁ := Nat.ceil_pos.mpr hΔ_pos
-  have hd₁_ge : Δ ≤ d₁ := Nat.le_ceil Δ
-  have hd₁_lt : (d₁ : ℝ) < Δ + 1 := Nat.ceil_lt_add_one hΔ_pos.le
-  set d₂ := Nat.ceil (2 * Δ)
-  have hd₂_pos : 1 ≤ d₂ := Nat.ceil_pos.mpr (by linarith only [hΔ_pos])
-  have hd₂_ge : 2 * Δ ≤ d₂ := Nat.le_ceil (2 * Δ)
-  have hd₂_lt : (d₂ : ℝ) < 2 * Δ + 1 := Nat.ceil_lt_add_one (by linarith only [hΔ_pos])
-  have hd₂_le_4 : (d₂ : ℝ) ≤ 4 * Δ := by linarith only [hd₂_lt, hΔ_lo]
-  have hd₂_le_n : d₂ ≤ n := mod_cast (by linarith only [hd₂_le_4, hΔ_hi] : (d₂ : ℝ) ≤ n)
-  by_cases hhi : c₁ + d₁ ≤ n
-  · by_cases hlo : d₁ ≤ c₁
-    · refine hpair (c₁ - d₁) (c₁ + d₁) (by omega) (by omega) (by omega)
-        (by rw [min_eq_left (by omega)]; omega) (by rw [max_eq_right (by omega)]; omega)
-        (Or.inr ?_) (Or.inr ?_) ?_
-      · rw [Nat.cast_sub hlo, hcsub]; linarith only [hd₁_ge]
-      · push_cast; rw [hcsub]; linarith only [hd₁_ge]
-      · push_cast
-        rw [Nat.cast_sub hlo, abs_of_nonpos (by linarith only [Nat.cast_nonneg (α := ℝ) d₁])]
-        linarith only [hd₁_lt, hΔ_lo]
-    · have hc₁_lt : c₁ < d₁ := by omega
-      have hc₁_lt_R : (c₁ : ℝ) < Δ := Nat.lt_ceil.mp hc₁_lt
-      have hc₁_le_d₂ : c₁ ≤ d₂ :=
-        mod_cast (by linarith only [hc₁_lt_R, hd₂_ge, hΔ_pos] : (c₁ : ℝ) ≤ d₂)
-      refine hpair 0 d₂ (by omega) (Nat.zero_le n) hd₂_le_n
-        (by rw [min_eq_left (Nat.zero_le d₂)]; exact Nat.zero_le c₁)
-        (by rw [max_eq_right (Nat.zero_le d₂)]; exact hc₁_le_d₂)
-        (Or.inl rfl) (Or.inr (by linarith only [hcsub, hc₁_lt_R, hd₂_ge])) ?_
-      simpa only [Nat.cast_zero, zero_sub, abs_neg,
-        abs_of_nonneg (Nat.cast_nonneg (α := ℝ) d₂)] using hd₂_le_4
-  · have hkd₁ : k < d₁ := by dsimp only [c₁] at hhi; omega
-    have hk_lt_R : (k : ℝ) < Δ := Nat.lt_ceil.mp hkd₁
-    have hk_le_d₂ : k ≤ d₂ := mod_cast (by linarith only [hk_lt_R, hd₂_ge, hΔ_pos] : (k : ℝ) ≤ d₂)
-    refine hpair (n - d₂) n (by omega) (Nat.sub_le n d₂) le_rfl
-      (by rw [min_eq_left (Nat.sub_le n d₂)]; omega)
-      (by rw [max_eq_right (Nat.sub_le n d₂)]; exact hc₁)
-      (Or.inr (by rw [Nat.cast_sub hd₂_le_n]; linarith only [hk_lt_R, hd₂_ge])) (Or.inl rfl) ?_
-    rw [Nat.cast_sub hd₂_le_n, abs_of_nonpos (by linarith only [Nat.cast_nonneg (α := ℝ) d₂])]
-    linarith only [hd₂_le_4]
-
-/-- **Theorem 1.5 (arbitrary unitary oracle, two-valued domain)** ([NayakWu1999]): any `T`-query
-value-query algorithm outputting an element satisfying `IsApproxKthSmallestRelaxed` on all
-`{a₀, a₁}`-valued inputs (`a₀ < a₁`) with failure probability `ε ≤ 1 / 2` satisfies
-`(1 - 2√(ε(1-ε))) (√(|ι| / Δ) + √(k (|ι| - k)) / Δ) ≤ 32 T`. -/
-theorem one_sub_mul_kthSmallest_twoValues_le {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (a₀ a₁ : α) (ha : a₀ < a₁) {k : ℕ} {Δ ε : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
-    (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) *
-        (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      32 * T := by
-  let e := Fintype.equivFin ι
-  obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_value e step a₀ a₁ U ψ₀ T
-  have hbound := one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hk1 hkn hΔ_lo
-    hΔ_hi Vsim φ₀ (2 * T) (hφ₀.trans hψ₀) hsim hgood hε
-  push_cast at hbound; exact hbound.trans_eq (by ring)
-
-/-- **Theorem 1.5 (arbitrary unitary oracle)** ([NayakWu1999]): over any nontrivial linear order
-`α`, a `T`-query value-query algorithm approximating the `k`-th smallest element within `< Δ`
-(`1 ≤ k ≤ |ι|`, `1 ≤ Δ`, `4 * Δ ≤ |ι|`) with failure probability `ε ≤ 1 / 2` satisfies
-`(1 - 2√(ε(1-ε))) (√(|ι| / Δ) + √(k (|ι| - k)) / Δ) ≤ 32 T`. -/
-theorem one_sub_mul_kthSmallest_le {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α] [Nontrivial α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) {k : ℕ} {Δ ε : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
-    (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) *
-        (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      32 * T := by
-  obtain ⟨a₀, a₁, ha⟩ := exists_pair_lt α
-  exact one_sub_mul_kthSmallest_twoValues_le step U hψ₀ T out a₀ a₁ ha hk1 hkn hΔ_lo hΔ_hi
-    (fun X _ => hgood X) hε
-
-/-- **Theorem 1.5 (involutive-difference oracle)** ([NayakWu1999]): when the relative step
-`(step a₀).symm.trans (step a₁)` is an involution (for instance an XOR oracle), each value query
-costs one phase query, tightening the constant from `32` to `16`. -/
-theorem one_sub_mul_kthSmallest_le_of_involution {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (a₀ a₁ : α) (ha : a₀ < a₁)
-    (hR : ∀ φ, ((step a₀).symm.trans (step a₁)) (((step a₀).symm.trans (step a₁)) φ) = φ)
-    {k : ℕ} {Δ ε : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))))
-    (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) *
-        (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      16 * T := by
-  let e := Fintype.equivFin ι
-  obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_involution e step a₀ a₁ hR U ψ₀ T
-  exact one_sub_mul_kthSmallest_le_of_sim e rfl step U hψ₀ T out ha hk1 hkn hΔ_lo hΔ_hi Vsim φ₀ T
-    (hφ₀.trans hψ₀) hsim hgood hε
-
-private theorem measureProb_isApproxKthSmallestRelaxed_ge {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) (ψ₀ : ValueState ι V W) (T : ℕ)
-    (out : ι × V × W → α) (X : ι → α) {k : ℕ} {Δ ε : ℝ}
-    (h : 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallest X k Δ (out p)))) :
-    1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (out p))) := by
-  classical
-  exact h.trans (measureProb_mono _ fun p hp =>
-    mem_filter.mpr ⟨mem_univ p, (mem_filter.mp hp).2.relaxed⟩)
-
-private theorem kthSmallest_one_third_of_le {n k : ℕ} {Δ B : ℝ} (hkn : k ≤ n) (hΔ : 0 ≤ Δ)
-    (h : (1 - 2 * √((1 / 3 : ℝ) * (1 - 1 / 3))) *
-        (√((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ B) :
-    √((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ ≤ 18 * B := by
-  have : 0 ≤ (k : ℝ) * (n - k) :=
-    mul_nonneg (Nat.cast_nonneg k) (sub_nonneg.mpr (Nat.cast_le.mpr hkn))
-  exact le_eighteen_mul_of_one_sub_mul_le (by positivity) h
-
-/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 ([NayakWu1999]) for `IsApproxKthSmallest`:
-`√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 576 T`. -/
-theorem kthSmallest_lower_bound {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α] [Nontrivial α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) {k : ℕ} {Δ : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, 1 - (1 / 3 : ℝ) ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallest X k Δ (out p)))) :
-    √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 576 * T := by
-  have hcore := one_sub_mul_kthSmallest_le step U hψ₀ T out hk1 hkn hΔ_lo hΔ_hi
-    (fun X => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T out X (hgood X)) (by norm_num)
-  exact (kthSmallest_one_third_of_le hkn (by linarith only [hΔ_lo]) hcore).trans_eq (by ring)
-
-/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 ([NayakWu1999]) for involutive-difference
-oracles: `√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 288 T`. -/
-theorem kthSmallest_involution_lower_bound {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (out : ι × V × W → α) (a₀ a₁ : α) (ha : a₀ < a₁)
-    (hR : ∀ φ, ((step a₀).symm.trans (step a₁)) (((step a₀).symm.trans (step a₁)) φ) = φ)
-    {k : ℕ} {Δ : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - (1 / 3 : ℝ) ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallest X k Δ (out p)))) :
-    √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 288 * T := by
-  have hcore := one_sub_mul_kthSmallest_le_of_involution step U hψ₀ T out a₀ a₁ ha hR hk1 hkn hΔ_lo
-    hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T out X (hgood X hX))
-    (by norm_num)
-  exact (kthSmallest_one_third_of_le hkn (by linarith only [hΔ_lo]) hcore).trans_eq (by ring)
-
-/-- **Theorem 1.5 (index-returning value-query algorithm)** ([NayakWu1999]): a `T`-query
-algorithm returning an index `idx p : ι` whose value `X (idx p)` approximates the `k`-th smallest
-element is simulated in `T + 1` queries via `Cslib.Quantum.exists_sim_index_to_value`, giving
-`(1 - 2√(ε(1-ε))) (√(|ι| / Δ) + √(k (|ι| - k)) / Δ) ≤ 32 (T + 1)`. -/
-theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (v₀ : V) (read : V → α) (a₀ a₁ : α) (ha : a₀ < a₁)
-    (hread₀ : (open Classical in
-      measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀)) = 1)
-    (hread₁ : (open Classical in
-      measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁)) = 1)
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ ε : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (X (idx p)))))
-    (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) *
-        (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      32 * ((T : ℝ) + 1) := by
-  exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
-    (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
-    fun U' _ hnorm' out' hgood' =>
-      one_sub_mul_kthSmallest_twoValues_le step U' hnorm' (T + 1) out' a₀ a₁ ha hk1 hkn
-        hΔ_lo hΔ_hi hgood' hε
-
-/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 for index-returning algorithms:
-`√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 576 (T + 1)`. -/
-theorem kthSmallest_index_lower_bound {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (v₀ : V) (read : V → α) (a₀ a₁ : α) (ha : a₀ < a₁)
-    (hread₀ : (open Classical in
-      measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀)) = 1)
-    (hread₁ : (open Classical in
-      measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁)) = 1)
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - (1 / 3 : ℝ) ≤ (open Classical in
-      measureProb (runValue step U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallest X k Δ (X (idx p))))) :
-    √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 576 * ((T : ℝ) + 1) := by
-  exact (kthSmallest_one_third_of_le hkn (by linarith only [hΔ_lo])
-    (one_sub_mul_kthSmallest_index_le step v₀ read a₀ a₁ ha hread₀ hread₁ U hψ₀ T idx
-      hk1 hkn hΔ_lo hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T
-        (fun p => X (idx p)) X (hgood X hX)) (by norm_num))).trans_eq (by ring)
-
-/-- Specialization of `one_sub_mul_kthSmallest_index_le` to permutation oracles `permStep π`. -/
-theorem one_sub_mul_kthSmallest_perm_index_le {ι V W α : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
-    (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (ha : a₀ < a₁) (hne : π a₀ v₀ ≠ π a₁ v₀)
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
-    (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ ε : ℝ}
-    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
-    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
-      measureProb (runValue (permStep π) U ψ₀ X T)
-        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (X (idx p)))))
-    (hε : 2 * ε ≤ 1) :
-    (1 - 2 * √(ε * (1 - ε))) *
-        (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
-      32 * ((T : ℝ) + 1) := by
-  exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
-    (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
-    fun U' _ hnorm' out' hgood' =>
-      one_sub_mul_kthSmallest_twoValues_le (permStep π) U' hnorm' (T + 1) out' a₀ a₁ ha hk1 hkn
-        hΔ_lo hΔ_hi hgood' hε
-
-end KthSmallest
-
 /-! ### Corollary 1.6: δ-approximate median -/
 
 section Median
@@ -754,54 +224,56 @@ private theorem one_sub_mul_median_le_of_sim {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T) (univ.filter fun p => IsApproxMedian X δ (out p))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) n ≤ 12 * T_bool := by
+  classical
   have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn1
   have hδn₀ : 0 < δ * n := mul_pos hδ₀ hn_pos
   have hδn₁ : δ * n < n := by simpa only [one_mul] using mul_lt_mul_of_pos_right hδ₁ hn_pos
+  have hsub : (1 - δ) * n = n - δ * n := by ring
+  have hadd : (1 + δ) * n = n + δ * n := by ring
   set t₁ := Nat.floor ((1 - δ) * n / 2)
   set t₂ := Nat.ceil ((1 + δ) * n / 2)
-  have ht₁_nonneg : 0 ≤ (1 - δ) * n / 2 := by rw [sub_mul, one_mul]; linarith only [hδn₁]
-  have ht₁_le : (t₁ : ℝ) ≤ (1 - δ) * n / 2 := Nat.floor_le ht₁_nonneg
+  have ht₁_le : (t₁ : ℝ) ≤ (1 - δ) * n / 2 := Nat.floor_le (by linarith only [hsub, hδn₁])
   have ht₁_lt : (1 - δ) * n / 2 < t₁ + 1 := Nat.lt_floor_add_one _
   have ht₂_ge : (1 + δ) * n / 2 ≤ t₂ := Nat.le_ceil _
   have ht₂_lt : (t₂ : ℝ) < (1 + δ) * n / 2 + 1 :=
-    Nat.ceil_lt_add_one (by rw [add_mul, one_mul]; linarith only [hn_pos, hδn₀])
+    Nat.ceil_lt_add_one (by linarith only [hadd, hn_pos, hδn₀])
   have h2t₁ : 2 * t₁ ≤ n := by exact_mod_cast (by nlinarith only [ht₁_le, hδn₀] : (2 * t₁ : ℝ) ≤ n)
   have hn_le_2t₂ : n ≤ 2 * t₂ := mod_cast (by nlinarith only [ht₂_ge, hδn₀] : (n : ℝ) ≤ 2 * t₂)
-  have ht₂_le_n : t₂ ≤ n := Nat.ceil_le.mpr (by rw [add_mul, one_mul]; linarith only [hδn₁])
+  have ht₂_le_n : t₂ ≤ n := Nat.ceil_le.mpr (by linarith only [hadd, hδn₁])
   have ht₁_le_n : t₁ ≤ n := by omega
   have ht₁_lt_t₂ : t₁ < t₂ := mod_cast (by nlinarith only [ht₁_le, ht₂_ge, hδn₀] : (t₁ : ℝ) < t₂)
   have hsep := measureProb_sim_sep (t₁ := t₁) (t₂ := t₂) e step U hψ₀ T out
     (fun X y => IsApproxMedian X δ y) Vsim φ₀ T_bool hsim hgood
-    (fun b hb _ hm => le_of_card_embedSeq_lt e ha b (by
-      have h := hm.1; rw [hn, add_mul, one_mul] at h
-      rw [sub_mul, one_mul] at ht₁_le; rw [hb]; linarith only [h, ht₁_le]))
+    (fun b hb _ hm => le_of_card_embedSeq_lt e a₀ a₁ b (by
+      have h := hn ▸ hm.1
+      rw [hb]
+      linarith only [h, hadd, hsub, ht₁_le]))
     (fun b hb _ hm => lt_of_card_lt_embedSeq e ha b (by
-      have h := hm.2; rw [hn, add_mul, one_mul] at h
-      rw [add_mul, one_mul] at ht₂_ge; rw [hb]; linarith only [h, ht₂_ge]))
+      have h := hn ▸ hm.2
+      rw [hb]
+      linarith only [h, hadd, ht₂_ge]))
   have hcard := one_sub_mul_card_le_four_mul_mul_abs_sub_of_weight Vsim hφ₀ T_bool
     ((univ.filter fun p => out p ≤ a₀).map (embedOutcome e)) ht₁_lt_t₂.ne
-    (by rw [min_eq_left ht₁_lt_t₂.le]; exact h2t₁)
-    (by rw [max_eq_right ht₁_lt_t₂.le]; exact hn_le_2t₂)
+    (le_trans (Nat.mul_le_mul_left 2 (min_le_left t₁ t₂)) h2t₁)
+    (le_trans hn_le_2t₂ (Nat.mul_le_mul_left 2 (le_max_right t₁ t₂)))
     ht₁_le_n ht₂_le_n hsep.1 hsep.2 hε
   rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr (Nat.cast_le.mpr ht₁_lt_t₂.le))] at hcard
   have hfac := one_sub_two_mul_sqrt_nonneg ε
-  have hdiff : (t₂ : ℝ) - t₁ < δ * n + 2 := by
-    rw [sub_mul, one_mul] at ht₁_lt; rw [add_mul, one_mul] at ht₂_lt; linarith only [ht₁_lt, ht₂_lt]
+  have hdiff : (t₂ : ℝ) - t₁ < δ * n + 2 := by linarith only [hsub, hadd, ht₁_lt, ht₂_lt]
   have hT : (0 : ℝ) ≤ T_bool := Nat.cast_nonneg _
   by_cases hbig : 2 ≤ δ * n
-  · have hinv : (1 - 2 * √(ε * (1 - ε))) * (1 / δ) ≤ 8 * T_bool := by
-      have h2δn : (t₂ : ℝ) - t₁ ≤ 2 * δ * n := by linarith
-      rw [mul_one_div, div_le_iff₀ hδ₀]
-      exact le_of_mul_le_mul_right (by linarith [mul_le_mul_of_nonneg_left h2δn hT]) hn_pos
-    calc _ ≤ (1 - 2 * √(ε * (1 - ε))) * (1 / δ) := mul_le_mul_of_nonneg_left (min_le_left _ _) hfac
-      _ ≤ 12 * T_bool := by linarith
-  · have hlt4 : (t₂ - t₁ : ℕ) < 4 := mod_cast (by
-      rw [Nat.cast_sub ht₁_lt_t₂.le]; linarith only [hdiff, hbig] : ((t₂ - t₁ : ℕ) : ℝ) < 4)
-    have hle3 : (t₂ : ℝ) - t₁ ≤ 3 := by
+  · refine (mul_le_mul_of_nonneg_left (min_le_left _ _) hfac).trans ?_
+    rw [mul_one_div, div_le_iff₀ hδ₀]
+    exact le_of_mul_le_mul_right (by nlinarith) hn_pos
+  · have hle3 : (t₂ : ℝ) - t₁ ≤ 3 := by
+      have hlt4 : t₂ - t₁ < 4 := Nat.lt_of_not_ge fun h4 => by
+        have : (4 : ℝ) ≤ ((t₂ - t₁ : ℕ) : ℝ) := mod_cast h4
+        rw [Nat.cast_sub ht₁_lt_t₂.le] at this
+        linarith only [this, hdiff, hbig]
       rw [← Nat.cast_sub ht₁_lt_t₂.le]
       exact_mod_cast Nat.le_of_lt_succ hlt4
-    calc _ ≤ (1 - 2 * √(ε * (1 - ε))) * n := mul_le_mul_of_nonneg_left (min_le_right _ _) hfac
-      _ ≤ 12 * T_bool := by linarith [mul_le_mul_of_nonneg_left hle3 hT]
+    exact (mul_le_mul_of_nonneg_left (min_le_right _ _) hfac).trans
+      (by nlinarith [mul_le_mul_of_nonneg_left hle3 hT])
 
 /-- **Corollary 1.6 (arbitrary unitary oracle, two-valued domain)** ([NayakWu1999]): any
 `T`-query value-query algorithm computing a `δ`-approximate median (`0 < δ < 1`, `1 ≤ |ι|`) on
@@ -821,7 +293,8 @@ theorem one_sub_mul_median_twoValues_le {ι V W α : Type*}
   obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_value e step a₀ a₁ U ψ₀ T
   have hbound := one_sub_mul_median_le_of_sim e rfl hn1 step U hψ₀ T out ha hδ₀ hδ₁ Vsim φ₀
     (2 * T) (hφ₀.trans hψ₀) hsim hgood hε
-  push_cast at hbound; exact hbound.trans_eq (by ring)
+  push_cast at hbound
+  exact hbound.trans_eq (by ring)
 
 /-- **Corollary 1.6 (arbitrary unitary oracle)** ([NayakWu1999]): over any nontrivial linear order
 `α`, a `T`-query value-query algorithm computing a `δ`-approximate median (`0 < δ < 1`, `1 ≤ |ι|`)
@@ -884,7 +357,8 @@ theorem median_inv_delta_lower_bound {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T) (univ.filter fun p => IsApproxMedian X δ (out p)))) :
     1 / δ ≤ 432 * T := by
   rcases Nat.eq_zero_or_pos (Fintype.card ι) with h0 | hn1
-  · simp only [h0, Nat.cast_zero, mul_zero] at hδn; linarith
+  · simp only [h0, Nat.cast_zero, mul_zero] at hδn
+    linarith
   simpa only [min_eq_left ((div_le_iff₀' hδ₀).2 hδn)] using
     median_lower_bound step U hψ₀ T out hn1 hδ₀ hδ₁ hgood
 
@@ -923,7 +397,9 @@ theorem one_sub_mul_median_index_le {ι V W α : Type*}
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
-  exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁ hread₀ hread₁ U hψ₀ T idx
+  classical
+  exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁
+    hread₀ hread₁ U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>
       one_sub_mul_median_twoValues_le step U' hnorm' (T + 1) out' a₀ a₁ ha hn1 hδ₀ hδ₁ hgood' hε
@@ -961,6 +437,7 @@ theorem one_sub_mul_median_perm_index_le {ι V W α : Type*}
         (univ.filter fun p => IsApproxMedian X δ (X (idx p)))))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * min (1 / δ) (Fintype.card ι) ≤ 24 * ((T : ℝ) + 1) := by
+  classical
   exact perm_index_to_value_bound_of_twoValues π v₀ a₀ a₁ hne U hψ₀ T idx
     (fun X y => IsApproxMedian X δ y) hgood
     fun U' _ hnorm' out' hgood' =>

@@ -6701,6 +6701,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.InputFromTape
 public import CslibFrontier.Crypto.Protocols.Commitment.World
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.IndirectStorageLowerBounds
+public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.KthSmallest
 public import CslibFrontier.Computability.Complexity.Classes.BPP.PHCollapse
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.ExtractMin
 public import CslibFrontier.Foundations.Data.Code.AsymptoticallyGood
@@ -7755,6 +7756,7 @@ public import CslibFrontier.DataStructure.Paging.Marking
 public import CslibFrontier.Foundations.Computability.KleeneTree
 public import CslibFrontier.Crypto.Computational.TCRSignature.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.OperatorScalingDecision
+public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.Base
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.SettleLow
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Character
