@@ -6,13 +6,16 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SpernerHardness
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
+import CslibFrontier.Foundations.Combinatorics.Sperner.Simplex
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.IntervalCases
 
 /-!
-# Tests for Sperner's lemma (2D grid, Kuhn hypergrid) and `2D-SPERNER`
+# Tests for Sperner's lemma (2D grid, Kuhn hypergrid, simplex) and `2D-SPERNER`
 
 Boundary witnesses, `encSperner2D` wire-layout guard, door paths, boundary-condition
-counterexamples, and Kuhn triangulation panchromatic counts across dimensions `0` to `3`.
+counterexamples, Kuhn/Freudenthal triangulation counts across dimensions `0` to `3`, and
+classical simplex Sperner checks in barycentric coordinates.
 -/
 
 namespace CslibFrontierTests.Sperner
@@ -107,5 +110,89 @@ example : IsHypergridSperner ![2, 2] cg ∧ ¬IsValidColoring ![2, 2] cg ∧
     revert this; decide
 
 end KuhnHypergrid
+
+section SimplexSperner
+
+open Cslib.Sperner
+
+private def cSimplex0 (_v : Fin 1 → ℕ) : Fin 1 := 0
+
+private lemma cSimplex0_isSperner : Simplex.IsSpernerColoring 0 2 cSimplex0 := by
+  intro v hsum
+  change ∑ i : Fin 1, v i = 2 at hsum
+  rw [Fin.sum_univ_one] at hsum
+  dsimp only [cSimplex0]
+  omega
+
+private def cSimplex2 (v : Fin 3 → ℕ) : Fin 3 :=
+  if v 0 ≠ 0 then 0 else if v 1 ≠ 0 then 1 else 2
+
+private lemma cSimplex2_isSperner : Simplex.IsSpernerColoring 2 2 cSimplex2 := by
+  intro v hsum
+  change ∑ i : Fin 3, v i = 2 at hsum
+  rw [Fin.sum_univ_three] at hsum
+  dsimp only [cSimplex2]
+  split_ifs <;> omega
+
+private def σSimplex2 : Simplex.KuhnSimplex 2 2 :=
+  ⟨![0, 0], Equiv.swap 0 1,
+    fun a b _ => by fin_cases a <;> fin_cases b <;> decide,
+    fun j => by fin_cases j <;> decide,
+    fun j hj _ => by
+      obtain rfl : j = 0 := by omega
+      have h1 : (⟨0 + 1, hj⟩ : Fin 2) = 1 := rfl
+      have h0 : (⟨0, Nat.lt_of_succ_lt hj⟩ : Fin 2) = 0 := rfl
+      rw [h1, h0]
+      decide⟩
+
+private lemma σSimplex2_vertex (k : Fin 3) :
+    σSimplex2.vertex k = ![![0, 0, 2], ![0, 1, 1], ![1, 0, 1]] k := by
+  rw [Simplex.KuhnSimplex.vertex_eq]
+  ext i
+  fin_cases i
+  · change Simplex.cumToBary 2 (σSimplex2.cumVertex k) 0 = _
+    rw [Simplex.cumToBary_zero, Simplex.KuhnSimplex.cumVertex_apply]
+    fin_cases k <;> decide
+  · change Simplex.cumToBary 2 (σSimplex2.cumVertex k) (0 : Fin 1).succ.castSucc = _
+    rw [Simplex.cumToBary_succ_castSucc, Simplex.KuhnSimplex.cumVertex_apply,
+      Simplex.KuhnSimplex.cumVertex_apply]
+    fin_cases k <;> decide
+  · change Simplex.cumToBary 2 (σSimplex2.cumVertex k) (Fin.last 2) = _
+    rw [Simplex.cumToBary_last, Simplex.KuhnSimplex.cumVertex_apply]
+    fin_cases k <;> decide
+
+-- Concrete simplex checks: rainbow witness, `vertex_diff_le_one`, parity, and boundary sharpness.
+example :
+    σSimplex2.IsRainbow cSimplex2 ∧
+    σSimplex2.vertex 0 2 = 2 ∧ σSimplex2.vertex 1 1 = 1 ∧ σSimplex2.vertex 2 0 = 1 ∧
+    |((σSimplex2.vertex 0 2 : ℤ) - (σSimplex2.vertex 2 2 : ℤ))| ≤ 1 := by
+  have hcol : ∀ k : Fin 3, cSimplex2 (σSimplex2.vertex k) = ![2, 1, 0] k := fun k => by
+    rw [σSimplex2_vertex]
+    fin_cases k <;> decide
+  refine ⟨?_, ?_, ?_, ?_, σSimplex2.vertex_diff_le_one 0 2 2⟩
+  · simp only [Simplex.KuhnSimplex.IsRainbow, hcol]
+    decide
+  · simp only [σSimplex2_vertex]; decide
+  · simp only [σSimplex2_vertex]; decide
+  · simp only [σSimplex2_vertex]; decide
+
+example :
+    Odd ((Simplex.allKuhnSimplices 0 2).filter (Simplex.KuhnSimplex.IsRainbow cSimplex0)).card ∧
+    Odd ((Simplex.allKuhnSimplices 2 2).filter (Simplex.KuhnSimplex.IsRainbow cSimplex2)).card ∧
+    (∃ σ : Simplex.KuhnSimplex 2 2, σ.IsRainbow cSimplex2) :=
+  ⟨Simplex.odd_card_isRainbow 0 cSimplex0 cSimplex0_isSperner,
+    Simplex.odd_card_isRainbow 2 cSimplex2 cSimplex2_isSperner,
+    Simplex.exists_isRainbow 2 cSimplex2 cSimplex2_isSperner⟩
+
+-- Non-Sperner counterexample and automatic `1 ≤ N` enforcement (`N = 0` admits no Sperner
+-- coloring, so `IsSpernerColoring d N c` implies `0 < N` via `IsSpernerColoring.pos`).
+example (d : ℕ) (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) :
+    ¬Simplex.IsSpernerColoring d 0 c :=
+  fun h => Nat.lt_irrefl 0 h.pos
+
+example : ¬Simplex.IsSpernerColoring 1 2 (fun _ => 0) :=
+  fun h => absurd (h ![0, 2] (by decide)) (by decide)
+
+end SimplexSperner
 
 end CslibFrontierTests.Sperner
