@@ -39,6 +39,28 @@ inductive Source where
   | .literal b => b
   | .bit address index => (mem address).testBit index
 
+/-- Installing the first bit preserves the remaining source values when they avoid its cell. -/
+theorem installPrefix_cons (mem : ℕ → ℕ) (base : ℕ) (pin : Source) (pins : List Source)
+    (hread : ∀ a i, Source.bit a i ∈ pins → a ≠ base) :
+    let next := Function.update mem base (pin.value mem).toNat
+    ScratchInput.installPrefix next ((pins.map (Bool.toNat ∘ Source.value next)).getD · 0)
+        (base + 1) pins.length =
+      ScratchInput.installPrefix mem
+        (((pin :: pins).map (Bool.toNat ∘ Source.value mem)).getD · 0)
+        base (pin :: pins).length := by
+  intro next
+  have words : pins.map (Bool.toNat ∘ Source.value next) =
+      pins.map (Bool.toNat ∘ Source.value mem) := by
+    apply List.map_congr_left
+    intro p hp
+    cases p with
+    | literal b => rfl
+    | bit a i => simp [Source.value, next, Function.update_of_ne (hread a i hp)]
+  rw [words]
+  simpa only [next, List.length_map, List.map_cons, List.length_cons, Function.comp_apply] using
+    ScratchInput.installPrefix_cons mem base (pin.value mem).toNat
+      (pins.map (Bool.toNat ∘ Source.value mem))
+
 private def addr : Fin 4 := 0
 private def value : Fin 4 := 1
 private def divisor : Fin 4 := 2
@@ -49,14 +71,6 @@ private def write (dst : ℕ) : Source → Code .exact 4
   | .bit word ix =>
     ram_exact[ addr ← #word; value ← *addr; divisor ← #ix; value ← value >>> divisor;
       divisor ← #2; value ← value % divisor; cursor ← #dst; *cursor ← value ]
-
-private theorem bitWord_eq (n j : ℕ) : (n >>> j) % 2 = (n.testBit j).toNat := by
-  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.shiftRight_eq_div_pow]
-  have hm := Nat.mod_lt (n / 2 ^ j) (by decide : 0 < 2)
-  by_cases h : n / 2 ^ j % 2 = 1
-  · simp [h]
-  · have hzero : n / 2 ^ j % 2 = 0 := by omega
-    simp [hzero]
 
 private theorem exec_write {w dst : ℕ} (pin : Source) (x : Data 4) (hone : Fits w 1)
     (hdst : Fits w dst)
@@ -81,7 +95,7 @@ private theorem exec_write {w dst : ℕ} (pin : Source) (x : Data 4) (hone : Fit
     refine ⟨y, ?_, ?_⟩
     · wram_exec [write, y, loaded, shifted, bit, ha, hi, hv, hs, hb, htwo, hdst]
     · change Function.update x.mem dst ((x.mem a >>> i) % 2) = _
-      rw [bitWord_eq]
+      rw [Nat.shiftRight_eq_div_pow, ← Nat.toNat_testBit]
       rfl
 
 /-- Native code for writing the frame at a fixed destination. -/
@@ -126,21 +140,10 @@ theorem exec {w base : ℕ} (pins : List Source) (x : Data 4)
     have hdst' : Fits w (base + 1 + pins.length) := by
       simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hdst
     obtain ⟨z, hz, hzMem⟩ := ih y hdst' hStep
-    have hWords : pins.map (Bool.toNat ∘ Source.value y.mem) =
-        pins.map (Bool.toNat ∘ Source.value x.mem) := by
-      apply List.map_congr_left
-      intro p hp
-      cases p with
-      | literal b => rfl
-      | bit a i =>
-        simp only [Function.comp_apply, Source.value, hyMem,
-          Function.update_of_ne (hread a i (List.mem_cons_of_mem _ hp)).1.ne]
-    rw [hWords, hyMem] at hzMem
-    refine ⟨z, (hy.seq hz).mono (by simp; omega), ?_⟩
-    have hCons := ScratchInput.installPrefix_cons x.mem base (pin.value x.mem).toNat
-      (pins.map (Bool.toNat ∘ Source.value x.mem))
-    rw [List.length_map] at hCons
-    exact hzMem.trans hCons
+    rw [hyMem] at hzMem
+    refine ⟨z, (hy.seq hz).mono (by simp; omega), hzMem.trans ?_⟩
+    exact installPrefix_cons x.mem base pin pins fun a i h =>
+      (hread a i (List.mem_cons_of_mem _ h)).1.ne
 
 end Cslib.WordRAM.BitFrame
 
