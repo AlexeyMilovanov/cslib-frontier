@@ -9238,6 +9238,7 @@ public import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approx
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sublist
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Pivot
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshGridCopies
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxAccel
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matching
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.BoundaryPartition
