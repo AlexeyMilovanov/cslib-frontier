@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
 
@@ -94,6 +95,9 @@ This module eliminates both sources of per-proof boilerplate:
   residual-budget coupling for `ProbOracleComp.runWith` (without `¬good` absorption).
 * `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: zero-measure invariant
   discharge for `ProbOracleComp.runWith`.
+* `Cslib.ProbOracleComp.runWith_bad_const`, `Cslib.ProbOracleComp.runWith_bisim_bind`:
+  absorbing-bad-state and cross-state bisimulation-until-bad continuation identities under
+  `ProbOracleComp.runWith`.
 * `Cslib.ProbOracleComp.IsCostBounded.measure_runWith_le`: lifting state measures across
   private uniform sampling.
 
@@ -625,5 +629,112 @@ theorem IsCostBounded.measure_runWith_le {cost : Query → ℕ} {program : ProbO
     have heq : st' = st := Cslib.Probability.PMF.snd_eq_of_mem_support_lift (z := (res, st')) hx
     simp [heq]
   | inr q => exact hstep q st res st' hx
+
+private theorem runWith_sumInl_bind (h : (q : Query) → StateT State PMF (spec q))
+    (m : ℕ) (cont : Fin (m + 1) → ProbOracleComp spec α) (s : State) (k : α × State → PMF β) :
+    (runWith h (OracleComp.query (Sum.inl m) >>= cont) s).bind k =
+      (ProbComp.unifOracle m).bind fun a => (runWith h (cont a) s).bind k := by
+  rw [runWith_bind]
+  simp only [runWith_eq_run_interpret, OracleComp.run_interpret_query, StateT.lift,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+
+private theorem runWith_sumInr_bind (h : (q : Query) → StateT State PMF (spec q))
+    (req : Query) (cont : spec req → ProbOracleComp spec α) (s : State)
+    (k : α × State → PMF β) :
+    (runWith h (OracleComp.query (Sum.inr req) >>= cont) s).bind k =
+      (h req s).bind fun x => (runWith h (cont x.1) x.2).bind k := by
+  rw [runWith_bind, show OracleComp.query (Sum.inr req) = ProbOracleComp.query req from rfl,
+    runWith_query, PMF.bind_bind]
+
+/-- If `bad : State → Bool` is preserved by `h` and `k` is constant `err` on bad final states,
+then any query-bounded computation starting in a bad state has postprocessed distribution `err`. -/
+theorem runWith_bad_const (h : (q : Query) → StateT State PMF (spec q))
+    (bad : State → Bool)
+    (hpres : ∀ req s, bad s = true → ∀ x ∈ (h req s).support, bad x.2 = true)
+    {k : α × State → PMF β} {err : PMF β}
+    (hk : ∀ a s', bad s' = true → k (a, s') = err) :
+    ∀ {program : ProbOracleComp spec α} {rem : ℕ}, program.IsQueryBounded rem →
+      ∀ {s : State}, bad s = true → (runWith h program s).bind k = err := by
+  intro program rem hbound
+  induction hbound with
+  | pure a m =>
+    intro s hs
+    simp only [runWith_pure, PMF.pure_bind]
+    exact hk a s hs
+  | liftBind q cont rem _ ih =>
+    intro s hs
+    rcases q with m | req
+    · rw [runWith_sumInl_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun a _ => ih a hs).trans (PMF.bind_const _ _)
+    · rw [runWith_sumInr_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun x hx => ih x.1 (hpres req s hs x hx)).trans
+        (PMF.bind_const _ _)
+
+/-- **Cross-state bisimulation until bad for `ProbOracleComp.runWith`**: if two stateful handlers
+`h₁, h₂` maintain a step-monotone relation `R rem s₁ s₂` coupling good transitions (and matching
+absorbing Boolean bad flags `bad₁, bad₂`), and postprocessing maps all bad outcomes to `err` and
+agrees on good related outcomes, then
+`(runWith h₁ program s₁).bind k₁ = (runWith h₂ program s₂).bind k₂`. -/
+theorem runWith_bisim_bind {σ₁ σ₂ : Type}
+    (h₁ : (q : Query) → σ₁ → PMF (spec q × σ₁))
+    (h₂ : (q : Query) → σ₂ → PMF (spec q × σ₂))
+    (R : ℕ → σ₁ → σ₂ → Prop)
+    (hmono : ∀ r s₁ s₂, R (r + 1) s₁ s₂ → R r s₁ s₂)
+    (bad₁ : σ₁ → Bool) (bad₂ : σ₂ → Bool)
+    (hbad_eq : ∀ rem s₁ s₂, R rem s₁ s₂ → bad₁ s₁ = bad₂ s₂)
+    (hbad₁_pres : ∀ req s₁, bad₁ s₁ = true → ∀ x ∈ (h₁ req s₁).support, bad₁ x.2 = true)
+    (hbad₂_pres : ∀ req s₂, bad₂ s₂ = true → ∀ x ∈ (h₂ req s₂).support, bad₂ x.2 = true)
+    (hstep : ∀ rem req s₁ s₂, R (rem + 1) s₁ s₂ → bad₁ s₁ = false → bad₂ s₂ = false →
+      ∃ (μ : PMF ((spec req × σ₁) × (spec req × σ₂))),
+        PMF.map Prod.fst μ = h₁ req s₁ ∧
+        PMF.map Prod.snd μ = h₂ req s₂ ∧
+        ∀ a₁ s₁' a₂ s₂', ((a₁, s₁'), (a₂, s₂')) ∈ μ.support →
+          R rem s₁' s₂' ∧ (bad₁ s₁' = false → a₁ = a₂))
+    {k₁ : α × σ₁ → PMF β} {k₂ : α × σ₂ → PMF β} {err : PMF β}
+    (hk₁_bad : ∀ a s₁', bad₁ s₁' = true → k₁ (a, s₁') = err)
+    (hk₂_bad : ∀ a s₂', bad₂ s₂' = true → k₂ (a, s₂') = err)
+    (hk_eq : ∀ a s₁' s₂', R 0 s₁' s₂' → bad₁ s₁' = false → bad₂ s₂' = false →
+      k₁ (a, s₁') = k₂ (a, s₂')) :
+    ∀ {program : ProbOracleComp spec α} {rem : ℕ}, program.IsQueryBounded rem →
+      ∀ {s₁ : σ₁} {s₂ : σ₂}, R rem s₁ s₂ →
+        (runWith h₁ program s₁).bind k₁ = (runWith h₂ program s₂).bind k₂ := by
+  have hmono_le : ∀ r r' s₁ s₂, r ≤ r' → R r' s₁ s₂ → R r s₁ s₂ := fun r r' s₁ s₂ hle hr => by
+    induction hle with
+    | refl => exact hr
+    | step _ ih => exact ih (hmono _ _ _ hr)
+  intro program rem hbound
+  induction hbound with
+  | pure a m =>
+    intro s₁ s₂ hs
+    have h0 := hmono_le 0 m s₁ s₂ (Nat.zero_le m) hs
+    simp only [runWith_pure, PMF.pure_bind]
+    cases hb1 : bad₁ s₁
+    · exact hk_eq a s₁ s₂ h0 hb1 (by rw [← hbad_eq 0 s₁ s₂ h0, hb1])
+    · rw [hk₁_bad a s₁ hb1, hk₂_bad a s₂ (by rw [← hbad_eq 0 s₁ s₂ h0, hb1])]
+  | liftBind q cont rem hsub ih =>
+    intro s₁ s₂ hs
+    rcases q with m | req
+    · rw [runWith_sumInl_bind, runWith_sumInl_bind]
+      exact PMF.bind_congr_on_support _ _ _ fun a _ => ih a hs
+    · cases hb1 : bad₁ s₁
+      · have hb2 : bad₂ s₂ = false := by rw [← hbad_eq (rem + 1) s₁ s₂ hs, hb1]
+        rcases hstep rem req s₁ s₂ hs hb1 hb2 with ⟨μ, hμ1, hμ2, hμR⟩
+        rw [runWith_sumInr_bind, runWith_sumInr_bind, ← hμ1, ← hμ2, PMF.bind_map, PMF.bind_map]
+        refine PMF.bind_congr_on_support μ _ _ fun x hx => ?_
+        rcases x with ⟨⟨a₁, s₁'⟩, ⟨a₂, s₂'⟩⟩
+        rcases hμR a₁ s₁' a₂ s₂' hx with ⟨hR, hans⟩
+        simp only [Function.comp_def]
+        cases hbx : bad₁ s₁'
+        · rw [hans hbx]
+          exact ih a₂ hR
+        · have hbx2 : bad₂ s₂' = true := by rw [← hbad_eq rem s₁' s₂' hR, hbx]
+          rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad (hsub a₁) hbx,
+            runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad (hsub a₂) hbx2]
+      · have hb2 : bad₂ s₂ = true := by rw [← hbad_eq (rem + 1) s₁ s₂ hs, hb1]
+        have hbd : IsQueryBounded (OracleComp.query (Sum.inr req) >>= cont) (rem + 1) :=
+          @OracleComp.IsCostBounded.liftBind _ _ _ (Sum.elim (fun _ => 0) (fun _ => 1))
+            (Sum.inr req) cont rem hsub
+        rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad hbd hb1,
+          runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad hbd hb2]
 
 end Cslib.ProbOracleComp

@@ -13,10 +13,8 @@ public import Mathlib.Data.Nat.Totient
 public import Mathlib.Data.ZMod.Units
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.GroupTheory.OrderOfElement
 
 /-!
 # Practical threshold RSA signatures via denominator clearing
@@ -104,6 +102,8 @@ shares from Protocol 1, Section 4, p. 10) over any commutative group `G` and con
   `Cslib.Crypto.Protocols.ThresholdRSA.combineSingleDelta_pow_e`,
   `Cslib.Crypto.Protocols.ThresholdRSA.combineShoup_pow_e`: threshold combination identities and
   `e`-th power cancellation.
+* `Cslib.Crypto.Protocols.ThresholdRSA.partialSigShoup_zmod_eq_of_modEq`: reducing an integer
+  share modulo `m` leaves `partialSigShoup n x share` unchanged when `x ^ (2 * m) = 1`.
 * `Cslib.Crypto.Protocols.ThresholdRSA.extractSig_pow_e`,
   `Cslib.Crypto.Protocols.ThresholdRSA.extractSig_eq_pow_secret`: Bézout `e`-th root extraction
   and equality with `x ^ d` under `∀ y, y ^ (e * d) = y`.
@@ -154,7 +154,8 @@ theorem lagrangeDenom_ne_zero (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
   have hval : j.val ≠ i.val := fun h => hne (Fin.ext h)
   omega
 
-private theorem prod_dvd_factorial_of_injOn {α : Type*} {s : Finset α} {m : ℕ} (g : α → ℕ)
+/-- The product of distinct positive integers bounded by `m` divides `m!`. -/
+theorem prod_dvd_factorial_of_injOn {α : Type*} {s : Finset α} {m : ℕ} (g : α → ℕ)
     (hinj : Set.InjOn g s) (hmem : ∀ j ∈ s, g j ∈ Finset.Icc 1 m) :
     (∏ j ∈ s, g j) ∣ Nat.factorial m := by
   have hprod : (∏ j ∈ s, g j) = ∏ k ∈ s.image g, k :=
@@ -481,5 +482,24 @@ theorem thresholdRSA_singleDelta_zmodUnits {N n e d : ℕ}
     combineSingleDelta_pow_e (ZMod.pow_totient x) hx hf hsec
   exact ⟨extractSig_pow_e hw he, extractSig_eq_pow_secret hw he
     (fun y => pow_mul_eq_self_of_pow_eq_one hed (ZMod.pow_totient y))⟩
+
+/-- When `x ^ (2 * m) = 1` (e.g. `m = N.totient` or safe-prime `m = p' * q'`), reducing an integer
+share modulo `m` leaves `partialSigShoup n x share` unchanged. -/
+theorem partialSigShoup_zmod_eq_of_modEq {G : Type*} [CommGroup G] {n m : ℕ} {x : G}
+    (hx2m : x ^ (2 * m) = 1) {s s' : ℤ} (hs : s ≡ s' [ZMOD m]) :
+    partialSigShoup n x s = partialSigShoup n x s' := by
+  have hmod : 2 * (Nat.factorial n : ℤ) * s ≡
+      2 * (Nat.factorial n : ℤ) * s' [ZMOD ((2 * m : ℕ) : ℤ)] := by
+    rw [Int.modEq_iff_dvd] at hs ⊢
+    rcases hs with ⟨k, hk⟩
+    refine ⟨(Nat.factorial n : ℤ) * k, ?_⟩
+    push_cast
+    calc
+      (2 * (Nat.factorial n : ℤ) * s') - (2 * (Nat.factorial n : ℤ) * s)
+          = 2 * (Nat.factorial n : ℤ) * (s' - s) := by ring
+      _ = 2 * (Nat.factorial n : ℤ) * ((m : ℤ) * k) := by rw [hk]
+      _ = 2 * (m : ℤ) * ((Nat.factorial n : ℤ) * k) := by ring
+  exact zpow_eq_zpow_iff_modEq.mpr
+    (hmod.of_dvd (Int.natCast_dvd_natCast.mpr (orderOf_dvd_of_pow_eq_one hx2m)))
 
 end Cslib.Crypto.Protocols.ThresholdRSA

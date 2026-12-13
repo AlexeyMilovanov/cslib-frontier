@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.PolyTime.Int.ZPowMod
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Crypto.Computational.StrongRSA
@@ -107,7 +108,6 @@ modulo `N`, preventing trivial zero-factor collisions).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.CatalanoFioreVC.zpowMod`: signed modular exponentiation modulo `N`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.PublicParams`, `encPublicParams`, `derivePublicParams`:
   RSA-group public parameters, their binary encoding, and deterministic generator derivation.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.commitMod`, `openAtMod`, `verifyMod`,
@@ -161,50 +161,7 @@ namespace Cslib.Crypto.Protocols.CatalanoFioreVC
 open Cslib.Crypto Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### Signed modular exponentiation and list exponent products -/
-
-/-- Signed modular exponentiation `x ^ z mod N`: uses `BinaryGcd.modInv x N` when `z < 0`, and
-returns `1` at the degenerate modulus `N = 0`. -/
-@[expose] def zpowMod (N x : ℕ) (z : ℤ) : ℕ :=
-  powMod N (if z < 0 then BinaryGcd.modInv x N else x) z.natAbs
-
-/-- For `0 < N`, `zpowMod N x z < N`. -/
-theorem zpowMod_lt {N : ℕ} (hN : 0 < N) (x : ℕ) (z : ℤ) : zpowMod N x z < N := by
-  rw [zpowMod, powMod_of_ne_zero hN.ne']
-  exact Nat.mod_lt _ hN
-
-/-- A signed modular power of a unit modulo `N` is a unit modulo `N`. -/
-theorem coprime_zpowMod {N x : ℕ} (hx : Nat.Coprime x N) (z : ℤ) :
-    Nat.Coprime (zpowMod N x z) N := by
-  rcases Nat.eq_zero_or_pos N with rfl | hN
-  · simp [zpowMod, powMod]
-  · unfold zpowMod
-    split_ifs
-    · exact coprime_powMod
-        (Nat.coprime_of_mul_modEq_one x
-          (by rw [mul_comm]; exact BinaryGcd.mul_modInv_modEq_one hN hx))
-        _
-    · exact coprime_powMod hx _
-
-/-- For `Nat.Coprime x N`, `zpowMod N x z` casts to `(unitOfCoprime x hx) ^ z` in `ZMod N`. -/
-theorem natCast_zpowMod {N x : ℕ} (hx : Nat.Coprime x N) (z : ℤ) :
-    ((zpowMod N x z : ℕ) : ZMod N) = ((ZMod.unitOfCoprime x hx ^ z : (ZMod N)ˣ) : ZMod N) := by
-  rcases Nat.eq_zero_or_pos N with rfl | hN
-  · have hx1 : x = 1 := (Nat.coprime_zero_right x).mp hx
-    subst hx1
-    have hu1 : ZMod.unitOfCoprime 1 hx = (1 : (ZMod 0)ˣ) :=
-      Units.ext (by simp [ZMod.coe_unitOfCoprime])
-    simp [zpowMod, powMod, hu1]
-  · rw [zpowMod, natCast_powMod hN.ne']
-    split_ifs with hz
-    · have hinv : ((ZMod.unitOfCoprime x hx)⁻¹ : (ZMod N)ˣ) = (BinaryGcd.modInv x N : ZMod N) :=
-        Units.inv_eq_of_mul_eq_one_right (by
-          rw [ZMod.coe_unitOfCoprime, ← Nat.cast_mul, ← Nat.cast_one, ZMod.natCast_eq_natCast_iff]
-          exact BinaryGcd.mul_modInv_modEq_one hN hx)
-      have hzn : z = -(z.natAbs : ℤ) := by omega
-      conv_rhs => rw [hzn, zpow_neg, zpow_natCast, ← inv_pow, Units.val_pow_eq_pow_val, hinv]
-    · have hzn : z = (z.natAbs : ℤ) := by omega
-      conv_rhs => rw [hzn, zpow_natCast, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime]
+/-! ### List exponent products -/
 
 /-- The product of all entries in `es` except index `i`. -/
 @[expose] def prodExceptList (es : List ℕ) (i : ℕ) : ℕ :=
@@ -863,14 +820,6 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 attribute [local fun_prop]
   computableInPolyTime_powMod computableInPolyTime_commonRoot ComputableInPolyTime.binary_modInv'
-
-/-- Signed modular exponentiation `zpowMod` is computable in polynomial time. -/
-@[local fun_prop]
-theorem computableInPolyTime_zpowMod {N x : α → ℕ} {z : α → ℤ}
-    (hN : ComputableInPolyTime N enc encNat) (hx : ComputableInPolyTime x enc encNat)
-    (hz : ComputableInPolyTime z enc encIntBin) :
-    ComputableInPolyTime (fun a => zpowMod (N a) (x a) (z a)) enc encNat := by
-  realize_ppt [zpowMod]
 
 /-- `prodExceptList` is computable in polynomial time for a binary index `i`. -/
 @[local fun_prop]
