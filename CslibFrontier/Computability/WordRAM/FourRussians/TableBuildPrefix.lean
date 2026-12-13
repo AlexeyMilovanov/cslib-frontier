@@ -14,7 +14,6 @@ import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildReloc
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Single-Table Runtime Materialization (`buildPrefixTableCode`)
@@ -298,38 +297,18 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
     rw [Data.set_set, Data.set_set, ← hy4, Data.set_eq_self]
   obtain ⟨z, hz, hzm, hz_pres, hz_zero⟩ :=
     clearRangeCode_execBounded (B := .standard) (w := w) (L := L) 0 (r_p + 3) (by omega) s5
-  have hmem5 : s5.mem = Function.update (Function.update (Function.update y₁.mem scrBase 2)
-      (scrBase + 1) k) (scrBase + 2) xVal := rfl
-  refine ⟨z, (hs0.seq (hs12.seq (hs34.seq ((ExecBounded.const (fits_zero w)).seq hz)))).mono
-      (by omega), fun a ha => ?_, fun a ha => ?_,
+  have hmem5 : z.mem = Function.update (Function.update (Function.update y₁.mem scrBase 2)
+      (scrBase + 1) k) (scrBase + 2) xVal := hzm
+  obtain ⟨hinit, _, hout⟩ := initPairMem_eq (r_p := r_p) hmem5 hzero (by omega)
+  have hk_pow : 2 ^ (cMax * (k + 1)) ≤ 2 ^ (cMax * (kMax + 1)) :=
+    Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ (by omega))
+  exact ⟨z, (hs0.seq (hs12.seq (hs34.seq ((ExecBounded.const (fits_zero w)).seq hz)))).mono
+      (by omega), fun a ha => hinit a (by omega), fun a ha => hout a ha,
     fun i => hz_zero (Fin.castAdd 13 i) (Nat.zero_le _) (by simp),
     (hz_pres (rScrBase r_p) (Or.inr (by simp))).trans (hs5_regs ▸ hy3),
     (hz_pres (rAddr r_p) (Or.inr (by simp))).trans (hs5_regs ▸ hy4), fun j hj =>
     (hz_pres (Fin.natAdd r_p j) (Or.inr (by simp only [Fin.val_natAdd]; omega))).trans
       (hs5_regs ▸ rfl)⟩
-  · rw [hzm, hmem5]
-    rcases a with _ | _ | _ | a'
-    · simp
-    · simp
-    · simp
-    · update_simp
-      have ha_lt : a' + 3 < 2 ^ (cMax * (kMax + 1)) :=
-        ha.trans_le (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ (by omega)))
-      rw [hzero (scrBase + (a' + 3)) (Nat.le_add_right _ _) (by omega)]
-      simp [Data.init]
-  · have h3_le : 3 ≤ 2 ^ (cMax * (kMax + 1)) := by omega
-    update_simp [hzm, hmem5]
-
-private theorem initPair_bounded {r cMax k xVal : ℕ} (hc2 : 2 ≤ cMax) (hx : xVal < 2 ^ k) :
-    (Data.init (r := r) [k, xVal]).Bounded (cMax * (k + 1)) := by
-  refine Data.Bounded.init ⟨?_, fun v hv => ?_⟩
-  · calc 2 < 2 ^ 2 := by decide
-      _ ≤ 2 ^ (cMax * (k + 1)) := Nat.pow_le_pow_right two_pos (by nlinarith)
-  · rcases List.mem_cons.mp hv with rfl | hv'
-    · exact (Nat.lt_two_pow_self : _ < 2 ^ _).trans_le
-        (Nat.pow_le_pow_right two_pos (by nlinarith))
-    · rw [List.mem_singleton.mp hv']
-      exact hx.trans_le (Nat.pow_le_pow_right two_pos (by nlinarith))
 
 private theorem buildPrefixEntry_eval_zIn {r_p scrBase k x : ℕ} {z : Data (r_p + 16)}
     (hz_low : ∀ i : Fin (r_p + 3), z.regs (Fin.castAdd 13 i) = 0)

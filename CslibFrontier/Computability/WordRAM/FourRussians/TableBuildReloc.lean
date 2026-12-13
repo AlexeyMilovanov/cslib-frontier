@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Scratch-Relocated Evaluation
@@ -27,10 +28,13 @@ composing `Cslib.WordRAM.readAt` and `Cslib.WordRAM.writeAt` from
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.relocateEvalCode_not_readsWidth`,
-  `Cslib.WordRAM.FourRussians.relocateEvalCode_execBounded`: width-independence and bounded
-  relocated execution of `relocateEvalCode p` within `3 * ((2 * p.length + 6) * t)` instructions,
-  admitting `p.length ≤ 2 ^ w` (`1 ≤ w`) and slices reaching `scrBase + 2 ^ w₀ ≤ 2 ^ w`.
+* `Cslib.WordRAM.FourRussians.initPair_bounded`,
+  `Cslib.WordRAM.FourRussians.initPairMem_eq`,
+  `Cslib.WordRAM.FourRussians.relocateEvalCode_not_readsWidth`,
+  `Cslib.WordRAM.FourRussians.relocateEvalCode_execBounded`: initial-pair
+  boundedness and memory-slice equality, width-independence, and bounded relocated execution of
+  `relocateEvalCode p` within `3 * ((2 * p.length + 6) * t)` instructions, admitting
+  `p.length ≤ 2 ^ w` (`1 ≤ w`) and slices reaching `scrBase + 2 ^ w₀ ≤ 2 ^ w`.
 -/
 
 public section
@@ -71,6 +75,46 @@ theorem relocateEvalCode_not_readsWidth {r_p : ℕ} {p : Program .standard r_p}
     (hp : ¬p.ReadsWidth) : ¬(relocateEvalCode p).ReadsWidth :=
   expandCode_not_readsWidth (fun _ => relocateEvalOp_not_readsWidth)
     (ofProgramCode_not_readsWidth hp)
+
+/-- The initial Word-RAM state `Data.init [k, xVal]` (zeroed registers and memory input slice
+`[2, k, xVal]`) is word-bounded at width `cMax * (k + 1)` whenever `2 ≤ cMax` and
+`xVal < 2 ^ k`. -/
+theorem initPair_bounded {r cMax k xVal : ℕ} (hc2 : 2 ≤ cMax) (hx : xVal < 2 ^ k) :
+    (Data.init (r := r) [k, xVal]).Bounded (cMax * (k + 1)) := by
+  have h2 : 2 ≤ cMax * (k + 1) := hc2.trans (Nat.le_mul_of_pos_right cMax (Nat.succ_pos k))
+  have hk : k ≤ cMax * (k + 1) :=
+    (Nat.le_add_right k 1).trans (Nat.le_mul_of_pos_left (k + 1) (by omega))
+  refine Data.Bounded.init ⟨(by decide : 2 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos h2),
+    fun v hv => ?_⟩
+  rcases List.mem_cons.mp hv with rfl | hv'
+  · exact Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos hk)
+  · rw [List.mem_singleton.mp hv']
+    exact hx.trans_le (Nat.pow_le_pow_right two_pos hk)
+
+/-- Writing `[2, k, xVal]` at `[scrBase, scrBase + 3)` into zeroed scratch memory `baseMem`
+(zero on `[scrBase, hi)`) produces `Data.init (r := r_p) [k, xVal]` below `hi`, zeros on
+`[scrBase + 3, hi)`, and preserves `baseMem` outside `[scrBase, hi)` when `scrBase + 3 ≤ hi`. -/
+theorem initPairMem_eq {r_p : ℕ} {mem baseMem : ℕ → ℕ} {scrBase k xVal hi : ℕ}
+    (hmem : mem = Function.update (Function.update (Function.update baseMem scrBase 2)
+      (scrBase + 1) k) (scrBase + 2) xVal)
+    (hzero : ∀ a, scrBase ≤ a → a < hi → baseMem a = 0) (hhi : scrBase + 3 ≤ hi) :
+    (∀ a, scrBase + a < hi → mem (scrBase + a) = (Data.init (r := r_p) [k, xVal]).mem a) ∧
+      (∀ a, scrBase + 3 ≤ a → a < hi → mem a = 0) ∧
+      (∀ a, a < scrBase ∨ hi ≤ a → mem a = baseMem a) := by
+  refine ⟨fun a ha => ?_, fun a ha1 ha2 => ?_, fun a ha => ?_⟩
+  · rcases a with _ | _ | _ | a'
+    · simp only [Nat.add_zero, Data.init_mem_zero, List.length_cons, List.length_nil]
+      update_simp [hmem]
+    · simp only [Data.init_mem_succ, List.getD_cons_zero]
+      update_simp [hmem]
+    · simp only [Data.init_mem_succ, List.getD_cons_succ, List.getD_cons_zero]
+      update_simp [hmem]
+    · update_simp [hmem]
+      rw [hzero _ (by omega) ha]
+      simp only [Data.init_mem_succ, List.getD_cons_succ, List.getD_nil]
+  · update_simp [hmem]
+    exact hzero a (by omega) ha2
+  · update_simp [hmem]
 
 private def relocEvalEmb {r_p : ℕ} (scrBase len : ℕ) (baseMem : ℕ → ℕ)
     (u : Data (r_p + 3)) : Data (r_p + 5) :=
