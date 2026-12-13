@@ -14758,6 +14758,7 @@ public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.W
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Clauses
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Certificates
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.RandomOracle
+public import CslibFrontier.Computability.WordRAM.AdditiveExact
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Runtime
 public import CslibFrontier.Foundations.Combinatorics.Expander.NeighborDeletion
 public import CslibFrontier.Foundations.Data.BitString.Basic
