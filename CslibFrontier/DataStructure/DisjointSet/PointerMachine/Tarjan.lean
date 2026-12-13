@@ -322,14 +322,14 @@ theorem disjointSet_worstCase_bound {n : ℕ} (s : State model (layout extra reg
   have hpair (x y : Fin n) :
       let x' : Fin ufs.uf.size := ⟨x.val, ufs.size_eq.symm ▸ x.isLt⟩
       let c₁ := UnionFind.compressWithSteps ufs.uf x'
-      let y' : Fin c₁.1.size :=
+      let y' : Fin c₁.forest.size :=
         ⟨y.val, ((UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq).symm ▸ y.isLt⟩
-      UnionFind.findSteps ufs.uf x' + UnionFind.findSteps c₁.1 y' ≤ 2 * (Nat.log 2 n + 1) := by
+      UnionFind.findSteps ufs.uf x' + UnionFind.findSteps c₁.forest y' ≤ 2 * (Nat.log 2 n + 1) := by
     intro x' c₁ y'
     have h1 := hvalid.findSteps_le_log_add_one x'
     have h2 := (hvalid.compressWithSteps x').findSteps_le_log_add_one y'
     have hlog1 : Nat.log 2 ufs.uf.size = Nat.log 2 n := congrArg (Nat.log 2) ufs.size_eq
-    have hlog2 : Nat.log 2 c₁.1.size = Nat.log 2 n :=
+    have hlog2 : Nat.log 2 c₁.forest.size = Nat.log 2 n :=
       congrArg (Nat.log 2) ((UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq)
     dsimp only [c₁] at hlog2 ⊢
     omega

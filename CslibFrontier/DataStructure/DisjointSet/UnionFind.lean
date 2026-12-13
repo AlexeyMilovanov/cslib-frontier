@@ -52,8 +52,9 @@ a `Batteries.UnionFind` value is shared non-linearly.
 * `ofSize`: initialize a `Batteries.UnionFind` forest of `n` singleton classes.
 * `equivClass`, `ValidRank`: root equivalence-class finsets and the root rank-size invariant
   `2 ^ uf.rank r ≤ (equivClass uf r).card`.
-* `findSteps`, `rankBound`, `findGo`, `compressWithSteps`: computable path-compression step counter
-  and kernel-reducible helpers propositionally equal to `Batteries.UnionFind.find`.
+* `findSteps`, `rankBound`, `findGo`, `CompressResult`, `compressWithSteps`: computable
+  path-compression step counter, named compression result record, and kernel-reducible helpers
+  propositionally equal to `Batteries.UnionFind.find`.
 * `State`, `init`, `step`, `Exec`, `Rep`, `impl`, `run`: concrete disjoint-set state,
   operations, `Cslib.DataStructure.StateTransitionImpl`, and executable client runner, built with
   `Cslib.DataStructure.Execution.ofStep` and `Cslib.DataStructure.Execution.run`.
@@ -572,10 +573,20 @@ theorem ValidRank.findSteps_le_log_add_one {uf : Batteries.UnionFind} (h : Valid
   have hlog := h.rank_le_log (uf.rootD x.val)
   omega
 
+/-- Result of a kernel-reducible path-compressing `find` on a forest of size `m`. -/
+@[ext]
+structure CompressResult (m : ℕ) where
+  /-- Compressed disjoint-set forest after redirecting visited nodes to `root`. -/
+  forest : Batteries.UnionFind
+  /-- Canonical root representative of the queried node. -/
+  root : Fin m
+  /-- Number of nodes inspected during the traversal (`1` at the root plus `1` per parent hop). -/
+  steps : ℕ
+
 /-- Kernel-reducible path-compression `find` returning the updated `Batteries.UnionFind`, the root
 in `Fin uf.size`, and `findSteps uf x`. Propositionally equal to `Batteries.UnionFind.find`. -/
 @[expose] def compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    Batteries.UnionFind × Fin uf.size × ℕ :=
+    CompressResult uf.size :=
   let res := findGo uf (rankBound uf) x
   let uf' : Batteries.UnionFind :=
     { arr := res.1.s
@@ -587,18 +598,12 @@ in `Fin uf.size`, and `findSteps uf x`. Propositionally equal to `Batteries.Unio
         rw [findGo_rankBound_fst uf x] at hi ⊢
         rw [Batteries.UnionFind.rankD_findAux, Batteries.UnionFind.rankD_findAux]
         exact Batteries.UnionFind.lt_rankD_findAux hi }
-  (uf', res.1.root, res.2)
-
-/-- Root element returned by `compressWithSteps` (`c.2.1`). -/
-abbrev compressRoot {m : ℕ} (c : Batteries.UnionFind × Fin m × ℕ) : Fin m := c.2.1
-
-/-- Traversal step count returned by `compressWithSteps` (`c.2.2`). -/
-abbrev compressSteps {m : ℕ} (c : Batteries.UnionFind × Fin m × ℕ) : ℕ := c.2.2
+  { forest := uf', root := res.1.root, steps := res.2 }
 
 /-- The resulting forest from `compressWithSteps` agrees with `Batteries.UnionFind.find`. -/
 @[simp]
-theorem compressWithSteps_fst (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    (compressWithSteps uf x).1 = (uf.find x).1 := by
+theorem compressWithSteps_forest (uf : Batteries.UnionFind) (x : Fin uf.size) :
+    (compressWithSteps uf x).forest = (uf.find x).1 := by
   apply unionFind_ext
   unfold compressWithSteps Batteries.UnionFind.find
   dsimp only
@@ -606,36 +611,38 @@ theorem compressWithSteps_fst (uf : Batteries.UnionFind) (x : Fin uf.size) :
 
 /-- `compressWithSteps` preserves the universe size. -/
 theorem compressWithSteps_size (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    (compressWithSteps uf x).1.size = uf.size := by
+    (compressWithSteps uf x).forest.size = uf.size := by
   simp
 
+/-- The canonical root returned by `compressWithSteps` equals `uf.rootD x.val`. -/
 @[simp]
-private theorem compressWithSteps_root (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    ((compressWithSteps uf x).2.1 : ℕ) = uf.rootD x.val := by
+theorem compressWithSteps_root (uf : Batteries.UnionFind) (x : Fin uf.size) :
+    (compressWithSteps uf x).root.val = uf.rootD x.val := by
   unfold compressWithSteps
   dsimp only
   rw [findGo_rankBound_fst, Batteries.UnionFind.findAux_root,
     Batteries.UnionFind.rootD, dite_eq_left x.isLt]
 
+/-- The traversal step count returned by `compressWithSteps` equals `findSteps uf x`. -/
 @[simp]
-private theorem compressWithSteps_steps (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    (compressWithSteps uf x).2.2 = findSteps uf x := rfl
+theorem compressWithSteps_steps (uf : Batteries.UnionFind) (x : Fin uf.size) :
+    (compressWithSteps uf x).steps = findSteps uf x := rfl
 
-/-- Decomposes `compressWithSteps uf x` into its compressed forest, root `uf.rootD x.1`, and
+/-- Decomposes `compressWithSteps uf x` into its compressed forest, root `uf.rootD x.val`, and
 traversal step count `findSteps uf x`. -/
 theorem compressWithSteps_eq (uf : Batteries.UnionFind) (x : Fin uf.size) :
     compressWithSteps uf x =
-      ((uf.find x).1, ⟨uf.rootD x.val, Batteries.UnionFind.rootD_lt.mpr x.isLt⟩,
-        findSteps uf x) :=
-  Prod.ext (compressWithSteps_fst uf x)
-    (Prod.ext (Fin.ext (compressWithSteps_root uf x)) (compressWithSteps_steps uf x))
+      ⟨(uf.find x).1, ⟨uf.rootD x.val, Batteries.UnionFind.rootD_lt.mpr x.isLt⟩,
+        findSteps uf x⟩ :=
+  CompressResult.ext (compressWithSteps_forest uf x)
+    (Fin.ext (compressWithSteps_root uf x)) (compressWithSteps_steps uf x)
 
 private theorem compressWithSteps_eq_find_of_eq {u v : Batteries.UnionFind} (h : u = v)
     {i : ℕ} (hu : i < u.size) (hv : i < v.size) :
-    (compressWithSteps u ⟨i, hu⟩).1 = (v.find ⟨i, hv⟩).1 ∧
-      ((compressWithSteps u ⟨i, hu⟩).2.1 : ℕ) = ((v.find ⟨i, hv⟩).2.val : ℕ) := by
+    (compressWithSteps u ⟨i, hu⟩).forest = (v.find ⟨i, hv⟩).1 ∧
+      (compressWithSteps u ⟨i, hu⟩).root.val = ((v.find ⟨i, hv⟩).2.val : ℕ) := by
   subst h
-  exact ⟨compressWithSteps_fst _ _,
+  exact ⟨compressWithSteps_forest _ _,
     by rw [compressWithSteps_root, Batteries.UnionFind.find_root_2]⟩
 
 private theorem link_eq_of_eq {u v : Batteries.UnionFind} (h : u = v)
@@ -649,25 +656,26 @@ private theorem link_eq_of_eq {u v : Batteries.UnionFind} (h : u = v)
 
 /-- A compressing `find` preserves the root rank-size invariant. -/
 theorem ValidRank.compressWithSteps {uf : Batteries.UnionFind} (h : ValidRank uf)
-    (x : Fin uf.size) : ValidRank (UnionFind.compressWithSteps uf x).1 := by
-  rw [compressWithSteps_fst]
+    (x : Fin uf.size) : ValidRank (UnionFind.compressWithSteps uf x).forest := by
+  rw [compressWithSteps_forest]
   exact h.find x
 
 /-- A compressing `find` keeps every root of the original forest. -/
 theorem rootD_compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.size) (i : ℕ) :
-    (compressWithSteps uf x).1.rootD i = uf.rootD i := by
-  rw [compressWithSteps_fst, Batteries.UnionFind.find_root_1]
+    (compressWithSteps uf x).forest.rootD i = uf.rootD i := by
+  rw [compressWithSteps_forest, Batteries.UnionFind.find_root_1]
 
 /-- A compressing `find` keeps the equivalence relation of the original forest. -/
 private theorem equiv_compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.size) (a b : ℕ) :
-    (compressWithSteps uf x).1.Equiv a b ↔ uf.Equiv a b := by
-  rw [compressWithSteps_fst, Batteries.UnionFind.equiv_find]
+    (compressWithSteps uf x).forest.Equiv a b ↔ uf.Equiv a b := by
+  rw [compressWithSteps_forest, Batteries.UnionFind.equiv_find]
 
 /-- Comparing the roots returned by two successive compressing finds decides equivalence in the
 original forest. -/
 private theorem compressWithSteps_root_beq_iff (uf : Batteries.UnionFind) (x : Fin uf.size)
-    (y : Fin (compressWithSteps uf x).1.size) :
-    ((compressWithSteps uf x).2.1.val == (compressWithSteps (compressWithSteps uf x).1 y).2.1.val) =
+    (y : Fin (compressWithSteps uf x).forest.size) :
+    ((compressWithSteps uf x).root.val ==
+        (compressWithSteps (compressWithSteps uf x).forest y).root.val) =
       true ↔ uf.Equiv x.val y.val := by
   rw [beq_iff_eq, compressWithSteps_root, compressWithSteps_root, rootD_compressWithSteps]
   rfl
@@ -676,8 +684,8 @@ private theorem compressWithSteps_root_beq_iff (uf : Batteries.UnionFind) (x : F
 `2 * (Nat.log 2 n + 1)` nodes. -/
 private theorem compressWithSteps_steps_add_le {uf : Batteries.UnionFind} {n : ℕ}
     (h : ValidRank uf) (hn : uf.size = n) (x : Fin uf.size)
-    (y : Fin (compressWithSteps uf x).1.size) :
-    (compressWithSteps uf x).2.2 + (compressWithSteps (compressWithSteps uf x).1 y).2.2 ≤
+    (y : Fin (compressWithSteps uf x).forest.size) :
+    (compressWithSteps uf x).steps + (compressWithSteps (compressWithSteps uf x).forest y).steps ≤
       2 * (Nat.log 2 n + 1) := by
   have h₁ := h.findSteps_le_log_add_one x
   have h₂ := (h.compressWithSteps x).findSteps_le_log_add_one y
@@ -711,43 +719,41 @@ count. -/
   | .same x y =>
     let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
     let c₁ := compressWithSteps s.uf x'
-    have hsz₁ : c₁.1.size = n := by exact (compressWithSteps_size s.uf x').trans s.size_eq
-    let y' : Fin c₁.1.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
-    let c₂ := compressWithSteps c₁.1 y'
-    have hsz₂ : c₂.1.size = n := by exact (compressWithSteps_size c₁.1 y').trans hsz₁
-    let r₁ := (compressRoot c₁).val
-    let r₂ := (compressRoot c₂).val
-    ⟨⟨c₂.1, hsz₂, s.numComp⟩, r₁ == r₂, compressSteps c₁ + compressSteps c₂⟩
+    have hsz₁ : c₁.forest.size = n := (compressWithSteps_size s.uf x').trans s.size_eq
+    let y' : Fin c₁.forest.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
+    let c₂ := compressWithSteps c₁.forest y'
+    have hsz₂ : c₂.forest.size = n := (compressWithSteps_size c₁.forest y').trans hsz₁
+    ⟨⟨c₂.forest, hsz₂, s.numComp⟩, c₁.root.val == c₂.root.val, c₁.steps + c₂.steps⟩
   | .union x y =>
     let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
     let c₁ := compressWithSteps s.uf x'
-    have hsz₁ : c₁.1.size = n := by exact (compressWithSteps_size s.uf x').trans s.size_eq
-    let y' : Fin c₁.1.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
-    let c₂ := compressWithSteps c₁.1 y'
-    have hsz₂ : c₂.1.size = n := by exact (compressWithSteps_size c₁.1 y').trans hsz₁
-    let r₁ := (compressRoot c₁).val
-    let r₂ := (compressRoot c₂).val
-    let rx : Fin c₂.1.size := ⟨r₁, by
-      rw [compressWithSteps_size c₁.1 y', compressWithSteps_size s.uf x']
-      exact (compressRoot c₁).isLt⟩
-    let ry : Fin c₂.1.size := ⟨r₂, by
-      rw [compressWithSteps_size c₁.1 y']
-      exact (compressRoot c₂).isLt⟩
-    have hyroot : c₂.1.parent ry.val = ry.val := by
-      have hr : r₂ = c₁.1.rootD y.val := compressWithSteps_root c₁.1 y'
-      have hf : c₂.1.rootD r₂ = c₁.1.rootD r₂ := by
-        change (compressWithSteps c₁.1 y').1.rootD r₂ = c₁.1.rootD r₂
-        rw [compressWithSteps_fst]
-        exact Batteries.UnionFind.find_root_1 c₁.1 y' r₂
-      change c₂.1.parent r₂ = r₂
+    have hsz₁ : c₁.forest.size = n := (compressWithSteps_size s.uf x').trans s.size_eq
+    let y' : Fin c₁.forest.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
+    let c₂ := compressWithSteps c₁.forest y'
+    have hsz₂ : c₂.forest.size = n := (compressWithSteps_size c₁.forest y').trans hsz₁
+    let r₁ := c₁.root.val
+    let r₂ := c₂.root.val
+    let rx : Fin c₂.forest.size := ⟨r₁, by
+      rw [compressWithSteps_size c₁.forest y', compressWithSteps_size s.uf x']
+      exact c₁.root.isLt⟩
+    let ry : Fin c₂.forest.size := ⟨r₂, by
+      rw [compressWithSteps_size c₁.forest y']
+      exact c₂.root.isLt⟩
+    have hyroot : c₂.forest.parent ry.val = ry.val := by
+      have hr : r₂ = c₁.forest.rootD y.val := compressWithSteps_root c₁.forest y'
+      have hf : c₂.forest.rootD r₂ = c₁.forest.rootD r₂ := by
+        change (compressWithSteps c₁.forest y').forest.rootD r₂ = c₁.forest.rootD r₂
+        rw [compressWithSteps_forest]
+        exact Batteries.UnionFind.find_root_1 c₁.forest y' r₂
+      change c₂.forest.parent r₂ = r₂
       rw [← Batteries.UnionFind.rootD_eq_self, hf, hr, Batteries.UnionFind.rootD_rootD]
-    let uf' := c₂.1.link rx ry hyroot
+    let uf' := c₂.forest.link rx ry hyroot
     have hsz' : uf'.size = n := by
-      have hl : uf'.size = c₂.1.size := by simp [uf', Batteries.UnionFind.size]
+      have hl : uf'.size = c₂.forest.size := by simp [uf', Batteries.UnionFind.size]
       exact hl.trans hsz₂
     let merged := r₁ != r₂
     let numComp' := if merged then s.numComp - 1 else s.numComp
-    ⟨⟨uf', hsz', numComp'⟩, merged, compressSteps c₁ + compressSteps c₂ + 1⟩
+    ⟨⟨uf', hsz', numComp'⟩, merged, c₁.steps + c₂.steps + 1⟩
   | .numComponents =>
     ⟨s, s.numComp, 1⟩
 
@@ -796,9 +802,9 @@ private theorem step_correct {n : ℕ} {p : Partition n} {s : State n} (o : Op n
   have hbeq (x y : Fin n) :
       let x' : Fin s.uf.size := ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
       let c₁ := compressWithSteps s.uf x'
-      let y' : Fin c₁.1.size :=
+      let y' : Fin c₁.forest.size :=
         ⟨y.val, ((compressWithSteps_size s.uf x').trans s.size_eq).symm ▸ y.isLt⟩
-      (c₁.2.1.val == (compressWithSteps c₁.1 y').2.1.val) = p.rel x y :=
+      (c₁.root.val == (compressWithSteps c₁.forest y').root.val) = p.rel x y :=
     Bool.eq_iff_iff.mpr ((compressWithSteps_root_beq_iff s.uf _ _).trans (hrel x y).symm)
   cases o with
   | numComponents =>

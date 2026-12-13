@@ -47,8 +47,8 @@ executions:
 
 Coupling lemmas translate `Fin N` indices directly via `⟨v.val, hsz.symm ▸ v.isLt⟩` (avoiding
 statement-level `let` bindings), and `uf_step_union_coupled` reduces `UnionFind.compressWithSteps`
-via `UnionFind.compressWithSteps_eq` to avoid depth-2 tuple projections. The pure-query potential
-drop is discharged via `finset_card`.
+via `UnionFind.compressWithSteps_eq` to simplify its forest and root fields simultaneously. The
+pure-query potential drop is discharged via `finset_card`.
 
 ## References
 
@@ -130,7 +130,7 @@ private theorem uf_compress_coupled {N : ℕ} (uf : Batteries.UnionFind)
     (hpar : ∀ u : Fin N, uf.parent u.val = (F.parent u).val) (v : Fin N) :
     UnionFind.findSteps uf ⟨v.val, hsz.symm ▸ v.isLt⟩ = (rootChain F N v).length ∧
     uf.rootD v.val = (F.parent^[N] v).val ∧
-    ∀ u : Fin N, (UnionFind.compressWithSteps uf ⟨v.val, hsz.symm ▸ v.isLt⟩).1.parent u.val =
+    ∀ u : Fin N, (UnionFind.compressWithSteps uf ⟨v.val, hsz.symm ▸ v.isLt⟩).forest.parent u.val =
       (fullCompressParent F v u).val := by
   let f := max N (uf.rankMax - uf.rank v.val)
   have hit_eq : F.parent^[f] v = F.parent^[N] v :=
@@ -142,7 +142,7 @@ private theorem uf_compress_coupled {N : ℕ} (uf : Batteries.UnionFind)
     rootChain_indep F f N v hfix_f (F.acyclic v)
   obtain ⟨hs, hr, hp⟩ := uf_parent_compress_chain uf F hsz hpar f v (Nat.le_max_right _ _) hfix_f
   exact ⟨hs.trans (congrArg List.length hch_eq), hr.trans (congrArg Fin.val hit_eq), fun u => by
-    rw [UnionFind.compressWithSteps_fst, hp u, hch_eq, hit_eq]
+    rw [UnionFind.compressWithSteps_forest, hp u, hch_eq, hit_eq]
     rfl⟩
 
 private theorem uf_compress_of_root {N : ℕ} (uf : Batteries.UnionFind)
@@ -150,7 +150,7 @@ private theorem uf_compress_of_root {N : ℕ} (uf : Batteries.UnionFind)
     (hpar : ∀ u : Fin N, uf.parent u.val = (F.parent u).val)
     {r : Fin N} (hr : F.parent r = r) :
     uf.rootD r.val = r.val ∧
-    ∀ u : Fin N, (UnionFind.compressWithSteps uf ⟨r.val, hsz.symm ▸ r.isLt⟩).1.parent u.val =
+    ∀ u : Fin N, (UnionFind.compressWithSteps uf ⟨r.val, hsz.symm ▸ r.isLt⟩).forest.parent u.val =
       (F.parent u).val := by
   obtain ⟨_, hrt, hp⟩ := uf_compress_coupled uf F hsz hpar r
   refine ⟨by rw [hrt, Function.iterate_fixed hr N], fun u => ?_⟩
@@ -202,7 +202,7 @@ private theorem uf_step_union_coupled {N : ℕ} (s : UnionFind.State N)
   obtain ⟨hrt₂, hpar₂⟩ := uf_compress_of_root _ F
     ((UnionFind.compressWithSteps_size _ _).trans s.size_eq) hpar₁ hr₂
   have hrt₂' : (s.uf.find ⟨r₁.val, s.size_eq.symm ▸ r₁.isLt⟩).1.rootD r₂.val = r₂.val := by
-    simpa only [UnionFind.compressWithSteps_fst] using hrt₂
+    simpa only [UnionFind.compressWithSteps_forest] using hrt₂
   have hrk_eq : s.uf.rank r₁.val = s.uf.rank r₂.val := by
     rw [hrank_s r₁, hrank_s r₂, hgrk]
   have hne_val : r₁.val ≠ r₂.val := Fin.val_ne_of_ne hne
@@ -210,7 +210,7 @@ private theorem uf_step_union_coupled {N : ℕ} (s : UnionFind.State N)
   · rw [Batteries.UnionFind.parent_link]
     simp only [UnionFind.compressWithSteps_eq, hrt₁, hrt₂', hne_val, UnionFind.find_rank, hrk_eq,
       Nat.lt_irrefl, ↓reduceIte]
-    rw [← UnionFind.compressWithSteps_fst, hpar₂ u]
+    rw [← UnionFind.compressWithSteps_forest, hpar₂ u]
     by_cases hu : u = r₁
     · subst hu
       simp only [↓reduceIte, Function.update_self]
@@ -233,17 +233,17 @@ private theorem uf_step_same_self_coupled {N : ℕ} (s : UnionFind.State N)
     colorCrossings F.col (rootChain F N v) + 2 ≤ (UnionFind.step s (.same v v)).trace := by
   dsimp only [UnionFind.step]
   obtain ⟨hsteps₁, _, hpar₁⟩ := uf_compress_coupled s.uf F s.size_eq hpar_s v
-  have hsz₁ : (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).1.size = N :=
+  have hsz₁ : (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).forest.size = N :=
     (UnionFind.compressWithSteps_size _ _).trans s.size_eq
   let F' : ColoredPointerForest N N := (fullCompressParent_valid F v).toForest
   obtain ⟨_, _, hpar₂⟩ := uf_compress_coupled _ F' hsz₁ hpar₁ v
   refine ⟨fun u => (hpar₂ u).trans (congrArg Fin.val (fullCompressParent_idempotent F v u)),
-    fun u => by simp only [UnionFind.compressWithSteps_fst, UnionFind.find_rank, hrank_s u], ?_⟩
+    fun u => by simp only [UnionFind.compressWithSteps_forest, UnionFind.find_rank, hrank_s u], ?_⟩
   have hcc : colorCrossings F.col (rootChain F N v) + 1 = (rootChain F N v).length := by
     rw [hFcol, colorCrossings_id_nodup (rootChain_nodup F N v),
       max_eq_right (rootChain_length_pos F N v)]
   have hsteps₂ : 0 < UnionFind.findSteps
-      (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).1
+      (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).forest
       ⟨v.val, hsz₁.symm ▸ v.isLt⟩ := UnionFind.findSteps_pos _ _
   change colorCrossings F.col (rootChain F N v) + 2 ≤
     UnionFind.findSteps s.uf _ + UnionFind.findSteps _ _
@@ -435,9 +435,9 @@ private theorem deepSet_find_subset (uf : Batteries.UnionFind) (x : Fin uf.size)
     fun hroot => hp2 (hfix_root _ hroot)⟩
 
 private theorem findSteps_add_deepSet_card (uf : Batteries.UnionFind) (x : Fin uf.size) :
-    UnionFind.findSteps uf x + (deepSet (UnionFind.compressWithSteps uf x).1).card ≤
+    UnionFind.findSteps uf x + (deepSet (UnionFind.compressWithSteps uf x).forest).card ≤
       2 + (deepSet uf).card := by
-  rw [UnionFind.compressWithSteps_fst]
+  rw [UnionFind.compressWithSteps_forest]
   let pref := (ufChain uf (UnionFind.rankBound uf) x).dropLast.dropLast
   have hnd : pref.Nodup :=
     (ufChain_nodup uf (UnionFind.rankBound uf) x).sublist
@@ -481,7 +481,7 @@ theorem runSameList_total_add_deepSet_le {n : ℕ} :
       dsimp only [st, UnionFind.step]
       have h1 := findSteps_add_deepSet_card s.uf ⟨x.val, s.size_eq.symm ▸ x.isLt⟩
       have h2 := findSteps_add_deepSet_card
-        (UnionFind.compressWithSteps s.uf ⟨x.val, s.size_eq.symm ▸ x.isLt⟩).1
+        (UnionFind.compressWithSteps s.uf ⟨x.val, s.size_eq.symm ▸ x.isLt⟩).forest
         ⟨y.val, ((UnionFind.compressWithSteps_size _ _).trans s.size_eq).symm ▸ y.isLt⟩
       change UnionFind.findSteps s.uf _ + UnionFind.findSteps _ _ + _ ≤ _
       omega

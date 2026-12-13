@@ -26,7 +26,7 @@ directly to `UnionFind.step`:
 * `initSetupCode_exec`: initializes `numComponents := n` and `parent[i] := i` in `5 * n + 6`
   instructions (yielding `initTime = 5 * n + 11`, and dirty-memory `initClear` in `13 * n + 21`).
 * `findCode_exec`: two-pass path compression runs in `15 * UnionFind.findSteps uf x + 4`
-  instructions and produces the exact compressed forest `(UnionFind.compressWithSteps uf x).1`.
+  instructions and produces the exact compressed forest `(UnionFind.compressWithSteps uf x).forest`.
 * `linkCode_exec`: union-by-rank linking and component-count update run in at most `18`
   instructions and match `Batteries.UnionFind.link` cell-for-cell.
 * `opCode_exec`: every `DisjointSet.Op n` executes in at most `15 * abstractTrace + 21`
@@ -264,7 +264,7 @@ termination_by uf.rankMax - uf.rank cur.val
 
 /-- Two-pass path-compressing `findCode` executes in `15 * UnionFind.findSteps s.uf x' + 4`
 instructions, storing `s.uf.rootD x.val` in `rRoot`, updating `[b + 1, b + 1 + n)` to match
-`(UnionFind.compressWithSteps s.uf x').1` exactly, and preserving memory outside
+`(UnionFind.compressWithSteps s.uf x').forest` exactly, and preserving memory outside
 `[b + 1, b + 1 + n)`. -/
 theorem findCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {s : UnionFind.State n} {x : Data 17} (elem : Fin n)
@@ -276,7 +276,7 @@ theorem findCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     ∃ y, ExecWithin w findCode x y (15 * UnionFind.findSteps s.uf elem' + 4) ∧
       y.regs rRoot = s.uf.rootD elem.val ∧
       MatchesState b n
-        ⟨c.1, (UnionFind.compressWithSteps_size s.uf elem').trans s.size_eq, s.numComp⟩ y.mem ∧
+        ⟨c.forest, (UnionFind.compressWithSteps_size s.uf elem').trans s.size_eq, s.numComp⟩ y.mem ∧
       Modifies (Block.mk (b + 1) n).footprint x.mem y.mem := by
   intro elem' c
   wram_exec * [findCode]
@@ -291,7 +291,7 @@ theorem findCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       · refine ⟨?_, fun j hj => ?_, fun j hj => ?_⟩
         · wram_simp [hy₂_out b (fun _ _ _ => by omega), hy₁_mem, hm.numComp_eq]
         · dsimp only [c]
-          rw [UnionFind.compressWithSteps_fst]
+          rw [UnionFind.compressWithSteps_forest]
           by_cases hle : s.uf.rank elem'.val ≤ s.uf.rank j
           · exact hy₂_par j hj hle
           · rw [hy₂_out (b + 1 + j) (fun k _ hk heq => by
@@ -301,7 +301,7 @@ theorem findCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
             exact (hm.parent_eq j hj).trans
               (UnionFind.find_parent_of_rank_lt s.uf elem' (Nat.lt_of_not_ge hle)).symm
         · rw [hy₂_out (b + 1 + n + j) (fun k hk _ => by omega), hy₁_mem]
-          simp only [c, UnionFind.compressWithSteps_fst, UnionFind.find_rank]
+          simp only [c, UnionFind.compressWithSteps_forest, UnionFind.find_rank]
           exact hm.rank_eq j hj
       · simp only [Block.mem_footprint, Block.Owns] at ha
         rw [hy₂_out a (fun k hk _ => by omega), hy₁_mem]
@@ -457,36 +457,34 @@ private theorem twoFindsCode_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     (hyreg : d.regs rArgY = yElem.val) (hm : MatchesState b n s d.mem) :
     let x' : Fin s.uf.size := ⟨xElem.val, s.size_eq.symm ▸ xElem.isLt⟩
     let c₁ := UnionFind.compressWithSteps s.uf x'
-    let hsz₁ : c₁.1.size = n := (UnionFind.compressWithSteps_size s.uf x').trans s.size_eq
-    let y' : Fin c₁.1.size := ⟨yElem.val, hsz₁.symm ▸ yElem.isLt⟩
-    let c₂ := UnionFind.compressWithSteps c₁.1 y'
-    let hsz₂ : c₂.1.size = n := (UnionFind.compressWithSteps_size c₁.1 y').trans hsz₁
-    ∃ z, ExecWithin w twoFindsCode d z (15 * (c₁.2.2 + c₂.2.2) + 11) ∧
+    let hsz₁ : c₁.forest.size = n := (UnionFind.compressWithSteps_size s.uf x').trans s.size_eq
+    let y' : Fin c₁.forest.size := ⟨yElem.val, hsz₁.symm ▸ yElem.isLt⟩
+    let c₂ := UnionFind.compressWithSteps c₁.forest y'
+    let hsz₂ : c₂.forest.size = n := (UnionFind.compressWithSteps_size c₁.forest y').trans hsz₁
+    ∃ z, ExecWithin w twoFindsCode d z (15 * (c₁.steps + c₂.steps) + 11) ∧
       z.regs rBase = b ∧ z.regs rLen = n ∧ z.regs rOne = 1 ∧ z.regs rPBase = b + 1 ∧
       z.regs rZero = d.regs rZero ∧ z.regs rTag0 = d.regs rTag0 ∧
-      z.regs rAns = c₁.2.1.val ∧ z.regs rRoot = c₂.2.1.val ∧
-      MatchesState b n ⟨c₂.1, hsz₂, s.numComp⟩ z.mem ∧
+      z.regs rAns = c₁.root.val ∧ z.regs rRoot = c₂.root.val ∧
+      MatchesState b n ⟨c₂.forest, hsz₂, s.numComp⟩ z.mem ∧
       Modifies (Block.mk b (2 * n + 1)).footprint d.mem z.mem := by
   intro x' c₁ hsz₁ y' c₂ hsz₂
   wram_exec * [twoFindsCode]
   wram_call (findCode_exec hfit xElem ..) framed [hpbase, hone, hxreg]
     with v₁ m₁ ⟨hz₁_root, hz₁_m, hz₁_mod⟩
   wram_exec * []
-  wram_call (findCode_exec hfit (s := ⟨c₁.1, hsz₁, s.numComp⟩) yElem ..)
+  wram_call (findCode_exec hfit (s := ⟨c₁.forest, hsz₁, s.numComp⟩) yElem ..)
       framed [hb, hn, hpbase, hone, hyreg, hz₁_m]
     with v₂ m₂ ⟨hz₂_root, hz₂_m, hz₂_mod⟩
   refine ⟨?_, ?_, ?_, hz₂_m, ?_⟩
-  · have hs1 : c₁.2.2 = UnionFind.findSteps s.uf x' :=
-      congrArg (fun p => p.2.2) (UnionFind.compressWithSteps_eq s.uf x')
-    have hs2 : c₂.2.2 = UnionFind.findSteps c₁.1 y' :=
-      congrArg (fun p => p.2.2) (UnionFind.compressWithSteps_eq c₁.1 y')
+  · have hs1 : c₁.steps = UnionFind.findSteps s.uf x' := UnionFind.compressWithSteps_steps s.uf x'
+    have hs2 : c₂.steps = UnionFind.findSteps c₁.forest y' :=
+      UnionFind.compressWithSteps_steps c₁.forest y'
     dsimp only [x', y'] at hs1 hs2 ⊢
     omega
-  · have hr1 : c₁.2.1.val = s.uf.rootD xElem.val :=
-      congrArg (fun p => p.2.1.val) (UnionFind.compressWithSteps_eq s.uf x')
+  · have hr1 : c₁.root.val = s.uf.rootD xElem.val := UnionFind.compressWithSteps_root s.uf x'
     wram_simp [hz₁_root, hr1]
-  · have hr2 : c₂.2.1.val = c₁.1.rootD yElem.val :=
-      congrArg (fun p => p.2.1.val) (UnionFind.compressWithSteps_eq c₁.1 y')
+  · have hr2 : c₂.root.val = c₁.forest.rootD yElem.val :=
+      UnionFind.compressWithSteps_root c₁.forest y'
     exact hz₂_root.trans hr2.symm
   · simpa only [Finset.union_self] using
       (modifies_parent_to_block hz₁_mod).trans (modifies_parent_to_block hz₂_mod)
@@ -509,23 +507,22 @@ private theorem opCode_same_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   have hzz' : z.regs rZero = 0 := hzz.trans (by wram_simp)
   wram_exec * []
   case pos =>
-    refine ⟨by simp only [opCost, UnionFind.step, UnionFind.compressSteps]; omega, ?_,
+    refine ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
       by wram_simp [hzb], by wram_simp [hzn], hz_m, hz_mod⟩
-    have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).2.1.val ==
-        (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).2.1.val) = true := beq_iff_eq.mpr hc
+    have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).root.val ==
+        (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).root.val) = true := beq_iff_eq.mpr hc
     simp only [decodeOp, UnionFind.step, hbeq]; wram_simp
   case neg =>
-    refine ⟨by simp only [opCost, UnionFind.step, UnionFind.compressSteps]; omega, ?_,
+    refine ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
       by wram_simp [hzb], by wram_simp [hzn], hz_m, hz_mod⟩
-    have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).2.1.val ==
-        (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).2.1.val) = false := beq_false_of_ne hc
+    have hbeq : ((UnionFind.compressWithSteps s.uf ⟨xElem.val, _⟩).root.val ==
+        (UnionFind.compressWithSteps _ ⟨yElem.val, _⟩).root.val) = false := beq_false_of_ne hc
     simp only [decodeOp, UnionFind.step, hbeq]; wram_simp
 
 private theorem compressWithSteps_rootD_self {uf : Batteries.UnionFind} (u : Fin uf.size) :
-    (UnionFind.compressWithSteps uf u).1.rootD (UnionFind.compressWithSteps uf u).2.1.val =
-      (UnionFind.compressWithSteps uf u).2.1.val := by
-  rw [UnionFind.rootD_compressWithSteps,
-    congrArg (fun q => q.2.1.val) (UnionFind.compressWithSteps_eq uf u),
+    (UnionFind.compressWithSteps uf u).forest.rootD (UnionFind.compressWithSteps uf u).root.val =
+      (UnionFind.compressWithSteps uf u).root.val := by
+  rw [UnionFind.rootD_compressWithSteps, UnionFind.compressWithSteps_root,
     Batteries.UnionFind.rootD_rootD]
 
 private theorem opCode_union_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
@@ -548,31 +545,29 @@ private theorem opCode_union_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
   wram_exec * [hzt0']
   let x' : Fin s.uf.size := ⟨xElem.val, s.size_eq.symm ▸ xElem.isLt⟩
   let c₁ := UnionFind.compressWithSteps s.uf x'
-  have hsz₁ : c₁.1.size = n := (UnionFind.compressWithSteps_size s.uf x').trans s.size_eq
-  let y' : Fin c₁.1.size := ⟨yElem.val, hsz₁.symm ▸ yElem.isLt⟩
-  let c₂ := UnionFind.compressWithSteps c₁.1 y'
-  have hsz₂ : c₂.1.size = n := (UnionFind.compressWithSteps_size c₁.1 y').trans hsz₁
-  let rx : Fin c₂.1.size := ⟨c₁.2.1.val, by
-    have := UnionFind.compressWithSteps_size s.uf x'; have := c₁.2.1.isLt; have := s.size_eq; omega⟩
-  let ry : Fin c₂.1.size := ⟨c₂.2.1.val, by
-    have := UnionFind.compressWithSteps_size c₁.1 y'; have := c₂.2.1.isLt; omega⟩
-  have hxroot : c₂.1.parent rx.val = rx.val := Batteries.UnionFind.rootD_eq_self.mp
-    ((UnionFind.rootD_compressWithSteps c₁.1 y' _).trans (compressWithSteps_rootD_self x'))
-  have hyroot : c₂.1.parent ry.val = ry.val :=
+  have hsz₁ : c₁.forest.size = n := (UnionFind.compressWithSteps_size s.uf x').trans s.size_eq
+  let y' : Fin c₁.forest.size := ⟨yElem.val, hsz₁.symm ▸ yElem.isLt⟩
+  let c₂ := UnionFind.compressWithSteps c₁.forest y'
+  have hsz₂ : c₂.forest.size = n := (UnionFind.compressWithSteps_size c₁.forest y').trans hsz₁
+  let rx : Fin c₂.forest.size := ⟨c₁.root.val, (s.size_eq.trans hsz₂.symm) ▸ c₁.root.isLt⟩
+  let ry : Fin c₂.forest.size := ⟨c₂.root.val, (hsz₁.trans hsz₂.symm) ▸ c₂.root.isLt⟩
+  have hxroot : c₂.forest.parent rx.val = rx.val := Batteries.UnionFind.rootD_eq_self.mp
+    ((UnionFind.rootD_compressWithSteps c₁.forest y' _).trans (compressWithSteps_rootD_self x'))
+  have hyroot : c₂.forest.parent ry.val = ry.val :=
     Batteries.UnionFind.rootD_eq_self.mp (compressWithSteps_rootD_self y')
-  have hvalid₂ : UnionFind.ValidRank c₂.1 :=
+  have hvalid₂ : UnionFind.ValidRank c₂.forest :=
     (hrep.validRank.compressWithSteps x').compressWithSteps y'
   have hnc_pos : rx.val ≠ ry.val → 1 ≤ s.numComp := fun _ =>
     hrep.numComp_eq ▸ p.numComponents_pos (Nat.pos_of_ne_zero fun h0 => by
       have := xElem.isLt; omega)
   obtain ⟨w', hw', hw'_ans, hw'_m, hw'_mod⟩ :=
-    linkCode_exec hfit (s := ⟨c₂.1, hsz₂, s.numComp⟩) hvalid₂ hxroot hyroot
+    linkCode_exec hfit (s := ⟨c₂.forest, hsz₂, s.numComp⟩) hvalid₂ hxroot hyroot
       (hrep.numComp_eq ▸ p.numComponents_le) hnc_pos hzb hzn hzpb hz1 hz_r1 hz_r2 hz_m
   have hmod_w : Modifies (Block.mk b (2 * n + 1)).footprint x.mem w'.mem := by
     wram_simp at hz_mod
     simpa only [Finset.union_self] using hz_mod.trans hw'_mod
   refine WP.of_execWithin hw'
-    ⟨by simp only [opCost, UnionFind.step, UnionFind.compressSteps]; omega, ?_,
+    ⟨by simp only [opCost, UnionFind.step]; omega, ?_,
     (hw'.regs_eq (by decide)).trans hzb, (hw'.regs_eq (by decide)).trans hzn, hw'_m, hmod_w⟩
   change (if w'.regs rAns = 0 then some false else if w'.regs rAns = 1 then some true else none) =
     some (rx.val != ry.val)

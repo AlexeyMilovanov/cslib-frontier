@@ -89,8 +89,8 @@ namespace Cslib.DataStructure.DisjointSet.UnionFind
 open Cslib.DataStructure Cslib.DataStructure.DisjointSet
 
 private theorem rank_compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.size) (i : ℕ) :
-    (compressWithSteps uf x).1.rank i = uf.rank i := by
-  rw [compressWithSteps_fst, find_rank]
+    (compressWithSteps uf x).forest.rank i = uf.rank i := by
+  rw [compressWithSteps_forest, find_rank]
 
 /-! ### Find-path traversal and path compression characterization -/
 
@@ -264,14 +264,14 @@ private theorem parentD_findAux_eq_findPathGo (uf : Batteries.UnionFind) :
         simp only [List.mem_cons, hi, false_or]
 
 private theorem parent_compressWithSteps (uf : Batteries.UnionFind) (x : Fin uf.size) (i : ℕ) :
-    (compressWithSteps uf x).1.parent i =
+    (compressWithSteps uf x).forest.parent i =
       if i ∈ findPath uf x then uf.rootD x.val else uf.parent i := by
-  rw [compressWithSteps_fst, find_parent_eq_parentD_findAux]
+  rw [compressWithSteps_forest, find_parent_eq_parentD_findAux]
   exact parentD_findAux_eq_findPathGo uf (rankBound uf) x i
     (by rw [rankBound_eq_rankMax]; exact Nat.sub_le _ _)
 
 private theorem parent_compressWithSteps_eq_self_iff (uf : Batteries.UnionFind) (x : Fin uf.size)
-    (i : ℕ) : (compressWithSteps uf x).1.parent i = i ↔ uf.parent i = i := by
+    (i : ℕ) : (compressWithSteps uf x).forest.parent i = i ↔ uf.parent i = i := by
   rw [parent_compressWithSteps]
   split_ifs with hi
   · rw [← findPath_rootD uf x hi, Batteries.UnionFind.rootD_eq_self]
@@ -459,9 +459,9 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
     (hvalid : ValidRank uf) {q d : ℕ} (hd : 1 ≤ d)
     (hbound : Nat.log 2 uf.size + d < Nat.ackermann q d)
     (zs : Bool) (x : Fin uf.size) :
-    findSteps uf x + potentialCore zs q d (compressWithSteps uf x).1 ≤
+    findSteps uf x + potentialCore zs q d (compressWithSteps uf x).forest ≤
       (q + 1) + potentialCore zs q d uf := by
-  set uf' := (compressWithSteps uf x).1
+  set uf' := (compressWithSteps uf x).forest
   let S : Finset ℕ := (findPath uf x).toFinset
   have hS_sub : S ⊆ Finset.range uf.size := fun u hu =>
     Finset.mem_range.mpr (findPath_mem_lt uf x (List.mem_toFinset.mp hu))
@@ -725,24 +725,22 @@ private theorem two_finds_core {n : ℕ} (s : State n) (x y : Fin n)
     (hbound : Nat.log 2 n + d < Nat.ackermann q d) (zs : Bool) :
     let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
     let c₁ := compressWithSteps s.uf x'
-    let y' : Fin c₁.1.size :=
+    let y' : Fin c₁.forest.size :=
       ⟨y.val, by rw [compressWithSteps_size s.uf x', s.size_eq]; exact y.isLt⟩
-    let c₂ := compressWithSteps c₁.1 y'
-    ValidRank c₂.1 ∧ c₂.1.size = n ∧
-      (c₁.2.2 + c₂.2.2) + potentialCore zs q d c₂.1 ≤
+    let c₂ := compressWithSteps c₁.forest y'
+    ValidRank c₂.forest ∧ c₂.forest.size = n ∧
+      (c₁.steps + c₂.steps) + potentialCore zs q d c₂.forest ≤
         (2 * q + 2) + potentialCore zs q d s.uf := by
   intro x' c₁ y' c₂
-  have hvalid₁ : ValidRank c₁.1 := hrank.compressWithSteps x'
-  have hvalid₂ : ValidRank c₂.1 := hvalid₁.compressWithSteps y'
-  have hsz₂ : c₂.1.size = n :=
-    (compressWithSteps_size c₁.1 y').trans ((compressWithSteps_size s.uf x').trans s.size_eq)
+  have hvalid₁ : ValidRank c₁.forest := hrank.compressWithSteps x'
+  have hvalid₂ : ValidRank c₂.forest := hvalid₁.compressWithSteps y'
+  have hsz₂ : c₂.forest.size = n :=
+    (compressWithSteps_size c₁.forest y').trans ((compressWithSteps_size s.uf x').trans s.size_eq)
   have hf1 := findSteps_add_potentialCore_le hrank hd (by rwa [s.size_eq]) zs x'
   have hf2 := findSteps_add_potentialCore_le hvalid₁ hd
     (by rwa [(compressWithSteps_size s.uf x').trans s.size_eq]) zs y'
-  have hs1 : c₁.2.2 = findSteps s.uf x' :=
-    congrArg (fun p => p.2.2) (compressWithSteps_eq s.uf x')
-  have hs2 : c₂.2.2 = findSteps c₁.1 y' :=
-    congrArg (fun p => p.2.2) (compressWithSteps_eq c₁.1 y')
+  have hs1 : c₁.steps = findSteps s.uf x' := compressWithSteps_steps s.uf x'
+  have hs2 : c₂.steps = findSteps c₁.forest y' := compressWithSteps_steps c₁.forest y'
   refine ⟨hvalid₂, hsz₂, ?_⟩
   dsimp only [c₁, c₂] at hf1 hf2 hs1 hs2 ⊢
   omega
@@ -757,24 +755,24 @@ private theorem two_finds_union_step_core {n : ℕ} {s : State n} (x y : Fin n)
   dsimp only
   let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
   set c₁ := compressWithSteps s.uf x'
-  let y' : Fin c₁.1.size :=
+  let y' : Fin c₁.forest.size :=
     ⟨y.val, by rw [compressWithSteps_size s.uf x', s.size_eq]; exact y.isLt⟩
-  set c₂ := compressWithSteps c₁.1 y'
-  let rx : Fin c₂.1.size := ⟨c₁.2.1.val, by
-    rw [compressWithSteps_size c₁.1 y', compressWithSteps_size s.uf x']
-    exact c₁.2.1.isLt⟩
-  let ry : Fin c₂.1.size := ⟨c₂.2.1.val, by rw [compressWithSteps_size c₁.1 y']; exact c₂.2.1.isLt⟩
+  set c₂ := compressWithSteps c₁.forest y'
+  let rx : Fin c₂.forest.size := ⟨c₁.root.val, by
+    rw [compressWithSteps_size c₁.forest y', compressWithSteps_size s.uf x']
+    exact c₁.root.isLt⟩
+  let ry : Fin c₂.forest.size := ⟨c₂.root.val, by
+    rw [compressWithSteps_size c₁.forest y']; exact c₂.root.isLt⟩
   have hc_root {uf : Batteries.UnionFind} (z : Fin uf.size) :
-      (compressWithSteps uf z).1.rootD (compressWithSteps uf z).2.1.val =
-        (compressWithSteps uf z).2.1.val := by
-    rw [rootD_compressWithSteps, congrArg (fun p => (p.2.1 : ℕ)) (compressWithSteps_eq uf z),
-      Batteries.UnionFind.rootD_rootD]
-  have hxroot : c₂.1.parent rx.val = rx.val :=
-    Batteries.UnionFind.rootD_eq_self.mp ((rootD_compressWithSteps c₁.1 y' _).trans (hc_root x'))
-  have hyroot : c₂.1.parent ry.val = ry.val :=
+      (compressWithSteps uf z).forest.rootD (compressWithSteps uf z).root.val =
+        (compressWithSteps uf z).root.val := by
+    rw [rootD_compressWithSteps, compressWithSteps_root, Batteries.UnionFind.rootD_rootD]
+  have hxroot : c₂.forest.parent rx.val = rx.val := Batteries.UnionFind.rootD_eq_self.mp <|
+    (rootD_compressWithSteps c₁.forest y' _).trans (hc_root x')
+  have hyroot : c₂.forest.parent ry.val = ry.val :=
     Batteries.UnionFind.rootD_eq_self.mp (hc_root y')
   have hlink := link_pot_core hvalid₂ hq hd (by rwa [hsz₂]) hxroot hyroot zs
-  change (c₁.2.2 + c₂.2.2 + 1) + potentialCore zs q d (c₂.1.link rx ry _) ≤ _
+  change (c₁.steps + c₂.steps + 1) + potentialCore zs q d (c₂.forest.link rx ry _) ≤ _
   dsimp only [c₁, c₂, x', y'] at hfinds hlink ⊢
   omega
 

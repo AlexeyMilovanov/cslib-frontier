@@ -24,8 +24,8 @@ for the structured pointer-machine union-find programs in
   `Fin.snoc addr s.heap.length`, and leaves all prior heap records and non-`rk1` data registers
   untouched.
 * `findCode` executes two-pass full path compression in at most `9 * UnionFind.findSteps uf x - 3`
-  instructions, matching `(UnionFind.compressWithSteps uf x).1` cell for cell while allocating zero
-  records and preserving all ranks, extra payloads, data registers, and external heap records.
+  instructions, matching `(UnionFind.compressWithSteps uf x).forest` cell for cell while allocating
+  zero records and preserving all ranks, extra payloads, data registers, and external heap records.
 * `disjointSetCode` (`disjointSetCode.program`) dispatches `PMOp.same` (`tagAns = 0`) and
   `PMOp.union` (`tagAns = 1`) in at most `9 * (UnionFind.step ufs op.toOp).trace` structured
   instructions (`≤ 9 * trace + 1` halting instructions), matching `UnionFind.step` identically and
@@ -314,7 +314,7 @@ private theorem compress_step_nodes {n : ℕ} {heap : List (Record model (layout
     {u rootFin : Fin n} (hroot : uf.rootD u.val = rootFin.val) (hpne : uf.parent u.val ≠ u.val)
     (hagree : ∀ j, uf.rank u.val ≤ uf.rank j →
       ufFinal.parent j =
-        (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).1.parent j)
+        (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).forest.parent j)
     (hnodes : ∀ i : Fin n, ∃ rec, heap[addr i]? = some rec ∧
       rec.ptr Field.parent = some (addr ⟨if uf.rank i.val < uf.rank u.val
         then ufFinal.parent i.val else uf.parent i.val, by
@@ -346,7 +346,7 @@ private theorem compress_step_nodes {n : ℕ} {heap : List (Record model (layout
       by simp [hrecU], ?_, hrecU_rk⟩
     simp only [Function.update_self, hr_up, ↓reduceIte]
     congr 2; apply Fin.ext; dsimp only
-    rw [hagree u.val le_rfl, UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq]
+    rw [hagree u.val le_rfl, UnionFind.compressWithSteps_forest, UnionFind.find_parent_eq]
     simp [hroot]
   · obtain ⟨recI, hrecI, hrecI_par, hrecI_rk⟩ := hnodes i
     have hne_addr : addr u ≠ addr i := fun h => hiu (hinj h)
@@ -357,7 +357,7 @@ private theorem compress_step_nodes {n : ℕ} {heap : List (Record model (layout
     · exact (h2 (lt_trans h1 hr_up)).elim
     · have hne : i.val ≠ u.val := fun h => hiu (Fin.ext h.symm)
       have h1' := hagree i.val (not_lt.mp h1)
-      rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq] at h1'
+      rw [UnionFind.compressWithSteps_forest, UnionFind.find_parent_eq] at h1'
       simp only [hne, hpar_u, hpne, ↓reduceIte] at h1'
       rw [UnionFind.find_parent_of_rank_lt uf _ h2] at h1'
       exact h1'.symm
@@ -370,7 +370,7 @@ private theorem compress_exit_rep {n : ℕ} {heap : List (Record model (layout e
     (rootFin : Fin n) (hself : uf.parent rootFin.val = rootFin.val)
     (hagree : ∀ j, uf.rank rootFin.val ≤ uf.rank j →
       ufFinal.parent j =
-        (UnionFind.compressWithSteps uf ⟨rootFin.val, hsz.symm ▸ rootFin.isLt⟩).1.parent j)
+        (UnionFind.compressWithSteps uf ⟨rootFin.val, hsz.symm ▸ rootFin.isLt⟩).forest.parent j)
     (hranks : ∀ i : Fin n, ufFinal.rank i.val = uf.rank i.val)
     (hnodes : ∀ i : Fin n, ∃ rec, heap[addr i]? = some rec ∧
       rec.ptr Field.parent = some (addr ⟨if uf.rank i.val < uf.rank rootFin.val
@@ -391,7 +391,7 @@ private theorem compress_exit_rep {n : ℕ} {heap : List (Record model (layout e
   · simp only [hlt, ↓reduceIte]
   · simp only [hlt, ↓reduceIte]
     have h1 := hagree i.val (not_lt.mp hlt)
-    rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq] at h1
+    rw [UnionFind.compressWithSteps_forest, UnionFind.find_parent_eq] at h1
     by_cases hir : i.val = rootFin.val
     · rw [hir]; simp only [hir, ↓reduceIte] at h1
       rw [h1, Batteries.UnionFind.rootD_eq_self.mpr hself, hself]
@@ -405,7 +405,7 @@ private structure CompressInv {n : ℕ} (s : State model (layout extra regs)) (a
   hk : UnionFind.findSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩ - 1 = k
   hroot : uf.rootD u.val = uf.rootD start.val
   hagree : ∀ j, uf.rank u.val ≤ uf.rank j →
-    ufFinal.parent j = (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).1.parent j
+    ufFinal.parent j = (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).forest.parent j
   hlen : x.heap.length = s.heap.length
   hdata : x.data = s.data
   hkeep : ∀ r, r ≠ cur → r ≠ next → x.ptr r = s.ptr r
@@ -425,7 +425,7 @@ private theorem compressInv_init {n : ℕ} {s : State model (layout extra regs)}
     {addr : Fin n → ℕ} {uf : Batteries.UnionFind} (rep : RepresentsForest s.heap addr uf)
     (start : Fin n) (hcur : s.ptr cur = some (addr start)) :
     let start' : Fin uf.size := ⟨start.val, rep.size_eq.symm ▸ start.isLt⟩
-    ∃ u : Fin n, CompressInv s addr uf (UnionFind.compressWithSteps uf start').1 rep.size_eq
+    ∃ u : Fin n, CompressInv s addr uf (UnionFind.compressWithSteps uf start').forest rep.size_eq
       ((UnionFind.compressWithSteps_size uf start').trans rep.size_eq) start u
       (UnionFind.findSteps uf start' - 1) s := by
   intro start'
@@ -435,30 +435,32 @@ private theorem compressInv_init {n : ℕ} {s : State model (layout extra regs)}
   refine ⟨rec, hrec, ?_, hrk⟩
   rw [hpar]; congr 2; apply Fin.ext; dsimp only
   split_ifs with hlt
-  · rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_of_rank_lt uf start' hlt]
+  · rw [UnionFind.compressWithSteps_forest, UnionFind.find_parent_of_rank_lt uf start' hlt]
   · rfl
 
 private theorem compress_step_agree {n : ℕ} {uf ufFinal : Batteries.UnionFind}
     (hsz : uf.size = n) {u : Fin n} (hpne : uf.parent u.val ≠ u.val)
     (hagree : ∀ j, uf.rank u.val ≤ uf.rank j →
-      ufFinal.parent j = (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).1.parent j)
+      ufFinal.parent j =
+        (UnionFind.compressWithSteps uf ⟨u.val, hsz.symm ▸ u.isLt⟩).forest.parent j)
     {j : ℕ} (hj : uf.rank (uf.parent u.val) ≤ uf.rank j) :
     ufFinal.parent j =
       (UnionFind.compressWithSteps uf
-        ⟨uf.parent u.val, hsz.symm ▸ parent_lt_n hsz u⟩).1.parent j := by
+        ⟨uf.parent u.val, hsz.symm ▸ parent_lt_n hsz u⟩).forest.parent j := by
   have hu_lt : u.val < uf.size := hsz.symm ▸ u.isLt
   have hpar_u : uf.arr[u.val].parent = uf.parent u.val :=
     (Batteries.UnionFind.parentD_eq hu_lt).symm
   have hr_up : uf.rank u.val < uf.rank (uf.parent u.val) := uf.rank_lt hpne
   have hne_j : j ≠ u.val := fun heq => by subst heq; omega
   have h1 := hagree j (le_trans (le_of_lt hr_up) hj)
-  rw [UnionFind.compressWithSteps_fst, UnionFind.find_parent_eq] at h1
+  rw [UnionFind.compressWithSteps_forest, UnionFind.find_parent_eq] at h1
   simp only [hne_j, hpar_u, hpne, ↓reduceIte] at h1
-  rw [h1, UnionFind.compressWithSteps_fst]
+  rw [h1, UnionFind.compressWithSteps_forest]
 
 /-- Pass 2 (`compressLoop dst`): walks from `start` to `dst = addr (rootD start)`, redirecting
-every traversed node's `Field.parent` directly to `dst` to realize `(compressWithSteps uf start').1`
-in at most `5 * (findSteps uf start' - 1) + 1` instructions. -/
+every traversed node's `Field.parent` directly to `dst` to realize
+`(compressWithSteps uf start').forest` in at most `5 * (findSteps uf start' - 1) + 1`
+instructions. -/
 private theorem compressLoop_exec {n : ℕ} (s : State model (layout extra regs))
     (addr : Fin n → ℕ) (uf : Batteries.UnionFind) (rep : RepresentsForest s.heap addr uf)
     (start : Fin n) (dst : Fin (layout extra regs).ptrRegs)
@@ -466,7 +468,7 @@ private theorem compressLoop_exec {n : ℕ} (s : State model (layout extra regs)
     (hcur : s.ptr cur = some (addr start))
     (hdst : s.ptr dst = some (addr ⟨uf.rootD start.val, rootD_lt_n rep.size_eq start⟩)) :
     let start' : Fin uf.size := ⟨start.val, rep.size_eq.symm ▸ start.isLt⟩
-    let ufFinal := (UnionFind.compressWithSteps uf start').1
+    let ufFinal := (UnionFind.compressWithSteps uf start').forest
     ∃ y, ExecWithin (compressLoop (extra := extra) (regs := regs) dst) s y
         (5 * (UnionFind.findSteps uf start' - 1) + 1) ∧
       RepresentsForest y.heap addr ufFinal ∧
@@ -523,7 +525,7 @@ private theorem compressLoop_exec {n : ℕ} (s : State model (layout extra regs)
     obtain rfl : u = rootFin := rep.injective heq
     have hrep' := compress_exit_rep rep.injective rep.size_eq hufFinal_sz rootFin
       (Batteries.UnionFind.parent_rootD uf start.val) hagree
-      (fun i => by dsimp only [ufFinal]; rw [UnionFind.compressWithSteps_fst, UnionFind.find_rank])
+      (fun i => by simp only [ufFinal, UnionFind.compressWithSteps_forest, UnionFind.find_rank])
       hnodes
     dsimp only [start'] at hm ⊢
     exact ⟨by omega, hrep', hlen, hext, hfield, hkeep, hdata⟩
@@ -546,7 +548,7 @@ theorem findCode_exec {n : ℕ} (s : State model (layout extra regs))
       omega⟩
     ∃ y, ExecWithin (findCode (extra := extra) (regs := regs) src dst) s y
         (9 * UnionFind.findSteps uf start' - 3) ∧
-      RepresentsForest y.heap addr (UnionFind.compressWithSteps uf start').1 ∧
+      RepresentsForest y.heap addr (UnionFind.compressWithSteps uf start').forest ∧
       y.ptr dst = some (addr rootFin) ∧
       y.heap.length = s.heap.length ∧
       (∀ a : ℕ, (∀ i : Fin n, addr i ≠ a) → y.heap[a]? = s.heap[a]?) ∧
@@ -594,17 +596,17 @@ private theorem findPair_exec {n : ℕ} (s : State model (layout extra regs))
     (x y : Fin n) (hx : s.ptr argX = some (addr x)) (hy : s.ptr argY = some (addr y)) :
     let x' : Fin ufs.uf.size := ⟨x.val, ufs.size_eq.symm ▸ x.isLt⟩
     let c₁ := UnionFind.compressWithSteps ufs.uf x'
-    let hsz₁ : c₁.1.size = n := (UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq
-    let y' : Fin c₁.1.size := ⟨y.val, hsz₁.symm ▸ y.isLt⟩
-    let c₂ := UnionFind.compressWithSteps c₁.1 y'
+    let hsz₁ : c₁.forest.size = n := (UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq
+    let y' : Fin c₁.forest.size := ⟨y.val, hsz₁.symm ▸ y.isLt⟩
+    let c₂ := UnionFind.compressWithSteps c₁.forest y'
     ∃ s₁ s₂,
       ExecWithin (findCode (extra := extra) (regs := regs) argX root1) s s₁
         (9 * UnionFind.findSteps ufs.uf x' - 3) ∧
       ExecWithin (findCode (extra := extra) (regs := regs) argY root2) s₁ s₂
-        (9 * UnionFind.findSteps c₁.1 y' - 3) ∧
-      RepresentsForest s₂.heap addr c₂.1 ∧
+        (9 * UnionFind.findSteps c₁.forest y' - 3) ∧
+      RepresentsForest s₂.heap addr c₂.forest ∧
       s₂.ptr root1 = some (addr ⟨ufs.uf.rootD x.val, rootD_lt_n ufs.size_eq x⟩) ∧
-      s₂.ptr root2 = some (addr ⟨c₁.1.rootD y.val, rootD_lt_n hsz₁ y⟩) ∧
+      s₂.ptr root2 = some (addr ⟨c₁.forest.rootD y.val, rootD_lt_n hsz₁ y⟩) ∧
       s₂.heap.length = s.heap.length ∧
       (∀ a : ℕ, (∀ i : Fin n, addr i ≠ a) → s₂.heap[a]? = s.heap[a]?) ∧
       (∀ (a : ℕ) (f : Fin (layout extra regs).dataFields),
@@ -620,7 +622,7 @@ private theorem findPair_exec {n : ℕ} (s : State model (layout extra regs))
     (hkeep₁ argY (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp))).trans hy
   obtain ⟨s₂, he₂, hrep₂, hr2₂, hlen₂, hext₂, hfield₂, hkeep₂, hdata₂⟩ :=
-    findCode_exec s₁ addr c₁.1 hrep₁ y argY root2
+    findCode_exec s₁ addr c₁.forest hrep₁ y argY root2
       (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp)) hy₁
@@ -644,22 +646,18 @@ theorem sameCode_exec {n : ℕ} (s : State model (layout extra regs))
         (UnionFind.step ufs (.same x y)).answer := by
   let x' : Fin ufs.uf.size := ⟨x.val, ufs.size_eq.symm ▸ x.isLt⟩
   let c₁ := UnionFind.compressWithSteps ufs.uf x'
-  have hsz₁ : c₁.1.size = n := (UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq
-  let y' : Fin c₁.1.size := ⟨y.val, hsz₁.symm ▸ y.isLt⟩
-  let c₂ := UnionFind.compressWithSteps c₁.1 y'
+  have hsz₁ : c₁.forest.size = n := (UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq
+  let y' : Fin c₁.forest.size := ⟨y.val, hsz₁.symm ▸ y.isLt⟩
+  let c₂ := UnionFind.compressWithSteps c₁.forest y'
   have hpos₁ := UnionFind.findSteps_pos ufs.uf x'
-  have hpos₂ := UnionFind.findSteps_pos c₁.1 y'
+  have hpos₂ := UnionFind.findSteps_pos c₁.forest y'
   have htrace : (UnionFind.step ufs (.same x y)).trace =
-      UnionFind.findSteps ufs.uf x' + UnionFind.findSteps c₁.1 y' := rfl
+      UnionFind.findSteps ufs.uf x' + UnionFind.findSteps c₁.forest y' := rfl
   obtain ⟨s₁, s₂, ⟨m₁, hm₁, he₁⟩, ⟨m₂, hm₂, he₂⟩, hrep₂, hr1₂, hr2₂, hlen, hext, hfield, hdata⟩ :=
     findPair_exec s addr ufs rep x y hx hy
-  have hr₁_val : c₁.2.1.val = ufs.uf.rootD x.val :=
-    congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq ufs.uf x')
-  have hr₂_val : c₂.2.1.val = c₁.1.rootD y.val :=
-    congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq c₁.1 y')
-  have hroots_iff : s₂.ptr root1 = s₂.ptr root2 ↔ (c₁.2.1.val == c₂.2.1.val) = true := by
+  have hroots_iff : s₂.ptr root1 = s₂.ptr root2 ↔ (c₁.root.val == c₂.root.val) = true := by
     rw [hr1₂, hr2₂, Option.some.injEq, rep.injective.eq_iff, Fin.ext_iff, beq_iff_eq,
-      hr₁_val, hr₂_val]
+      UnionFind.compressWithSteps_root ufs.uf x', UnionFind.compressWithSteps_root c₁.forest y']
   have htail : ∃ t, ExecWithin (pm[
       tagAns := WordRAM.Natural.Operation.zero tagAns tagAns;
       if root1 = root2 then [
@@ -868,34 +866,32 @@ theorem unionCode_exec {n : ℕ} (s : State model (layout extra regs))
         (UnionFind.step ufs (.union x y)).answer := by
   let x' : Fin ufs.uf.size := ⟨x.val, ufs.size_eq.symm ▸ x.isLt⟩
   let c₁ := UnionFind.compressWithSteps ufs.uf x'
-  have hsz₁ : c₁.1.size = n := (UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq
-  let y' : Fin c₁.1.size := ⟨y.val, hsz₁.symm ▸ y.isLt⟩
-  let c₂ := UnionFind.compressWithSteps c₁.1 y'
+  have hsz₁ : c₁.forest.size = n := (UnionFind.compressWithSteps_size ufs.uf x').trans ufs.size_eq
+  let y' : Fin c₁.forest.size := ⟨y.val, hsz₁.symm ▸ y.isLt⟩
+  let c₂ := UnionFind.compressWithSteps c₁.forest y'
   have hpos₁ := UnionFind.findSteps_pos ufs.uf x'
-  have hpos₂ := UnionFind.findSteps_pos c₁.1 y'
+  have hpos₂ := UnionFind.findSteps_pos c₁.forest y'
   have htrace : (UnionFind.step ufs (.union x y)).trace =
-      UnionFind.findSteps ufs.uf x' + UnionFind.findSteps c₁.1 y' + 1 := rfl
+      UnionFind.findSteps ufs.uf x' + UnionFind.findSteps c₁.forest y' + 1 := rfl
   obtain ⟨s₁, s₂, ⟨m₁, hm₁, he₁⟩, ⟨m₂, hm₂, he₂⟩, hrep₂, hr1₂, hr2₂, hlen, hext, hfield, hdata⟩ :=
     findPair_exec s addr ufs rep x y hx hy
   let rxFin : Fin n := ⟨ufs.uf.rootD x.val, rootD_lt_n ufs.size_eq x⟩
-  let ryFin : Fin n := ⟨c₁.1.rootD y.val, rootD_lt_n hsz₁ y⟩
-  have hry_root : c₂.1.parent ryFin.val = ryFin.val := by
+  let ryFin : Fin n := ⟨c₁.forest.rootD y.val, rootD_lt_n hsz₁ y⟩
+  have hry_root : c₂.forest.parent ryFin.val = ryFin.val := by
     rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps]
     exact Batteries.UnionFind.rootD_rootD
   obtain ⟨t, ⟨m₃, hm₃, he₃⟩, hres₃⟩ :=
-    linkCode_exec s₂ addr c₂.1 hrep₂ rxFin ryFin hry_root hr1₂ hr2₂
-  have hrx_eq : c₁.2.1.val = rxFin.val :=
-    congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq ufs.uf x')
-  have hry_eq : c₂.2.1.val = ryFin.val :=
-    congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq c₁.1 y')
+    linkCode_exec s₂ addr c₂.forest hrep₂ rxFin ryFin hry_root hr1₂ hr2₂
+  have hrx_eq : c₁.root.val = rxFin.val := UnionFind.compressWithSteps_root ufs.uf x'
+  have hry_eq : c₂.root.val = ryFin.val := UnionFind.compressWithSteps_root c₁.forest y'
   have huf_eq : (UnionFind.step ufs (.union x y)).state.uf =
-      c₂.1.link ⟨rxFin.val, hrep₂.size_eq.symm ▸ rxFin.isLt⟩
+      c₂.forest.link ⟨rxFin.val, hrep₂.size_eq.symm ▸ rxFin.isLt⟩
         ⟨ryFin.val, hrep₂.size_eq.symm ▸ ryFin.isLt⟩ hry_root := by
     unfold UnionFind.step; dsimp only; congr 1
     · exact Fin.ext hrx_eq
     · exact Fin.ext hry_eq
   have hans_eq : (UnionFind.step ufs (.union x y)).answer = (rxFin.val != ryFin.val) := by
-    change (c₁.2.1.val != c₂.2.1.val) = (rxFin.val != ryFin.val)
+    change (c₁.root.val != c₂.root.val) = (rxFin.val != ryFin.val)
     rw [hrx_eq, hry_eq]
   dsimp only [x', y', c₁] at hpos₁ hpos₂ htrace hm₁ hm₂ ⊢
   exact ⟨t, ⟨m₁ + (m₂ + m₃), by omega, .seq he₁ (.seq he₂ he₃)⟩,

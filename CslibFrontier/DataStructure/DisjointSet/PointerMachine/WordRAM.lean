@@ -629,19 +629,19 @@ private theorem safeExec_findPair {w n : ℕ} {s1 : State model (layout extra re
     (hfit : Fits (scalars (layout extra regs)).encode w s1) :
     let x' : Fin uf.size := ⟨x.val, rep.size_eq.symm ▸ x.isLt⟩
     let c₁ := UnionFind.compressWithSteps uf x'
-    let y' : Fin c₁.1.size :=
+    let y' : Fin c₁.forest.size :=
       ⟨y.val, ((UnionFind.compressWithSteps_size uf x').trans rep.size_eq).symm ▸ y.isLt⟩
     let rxFin : Fin n := ⟨uf.rootD x.val, by
       have : uf.rootD x.val < uf.size := Batteries.UnionFind.rootD_lt.mpr x'.isLt
       have := rep.size_eq; omega⟩
-    let ryFin : Fin n := ⟨c₁.1.rootD y.val, by
-      have : c₁.1.rootD y.val < c₁.1.size := Batteries.UnionFind.rootD_lt.mpr y'.isLt
-      have : c₁.1.size = n := (UnionFind.compressWithSteps_size uf x').trans rep.size_eq
+    let ryFin : Fin n := ⟨c₁.forest.rootD y.val, by
+      have : c₁.forest.rootD y.val < c₁.forest.size := Batteries.UnionFind.rootD_lt.mpr y'.isLt
+      have : c₁.forest.size = n := (UnionFind.compressWithSteps_size uf x').trans rep.size_eq
       omega⟩
     ∃ sf1 sf2 m1 m2,
       SafeExec (Fits (scalars (layout extra regs)).encode w) (findCode argX root1) s1 sf1 m1 ∧
       SafeExec (Fits (scalars (layout extra regs)).encode w) (findCode argY root2) sf1 sf2 m2 ∧
-      RepresentsForest sf2.heap addr (UnionFind.compressWithSteps c₁.1 y').1 ∧
+      RepresentsForest sf2.heap addr (UnionFind.compressWithSteps c₁.forest y').forest ∧
       sf2.ptr root1 = some (addr rxFin) ∧ sf2.ptr root2 = some (addr ryFin) := by
   intro x' c₁ y' rxFin ryFin
   obtain ⟨sf1, ⟨mf1, _, hef1⟩, hrepf1, hr1, _, _, _, hkeep1, _⟩ :=
@@ -654,7 +654,7 @@ private theorem safeExec_findPair {w n : ℕ} {s1 : State model (layout extra re
     (hkeep1 argY (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp))).trans hy
   obtain ⟨sf2, ⟨mf2, _, hef2⟩, hrepf2, hr2, _, _, _, hkeep2, _⟩ :=
-    findCode_exec sf1 addr c₁.1 hrepf1 y argY root2
+    findCode_exec sf1 addr c₁.forest hrepf1 y argY root2
       (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (Fin.ne_of_val_ne (by simp)) hy1
@@ -707,15 +707,15 @@ private theorem safeExec_disjointSetCode {w n : ℕ} {s : State model (layout ex
         (by simpa [s1, PMOp.argY] using hy) hrk.end_holds
     let x' : Fin ufs.uf.size := ⟨x.val, rep.size_eq.symm ▸ x.isLt⟩
     let c₁ := UnionFind.compressWithSteps ufs.uf x'
-    let y' : Fin c₁.1.size :=
+    let y' : Fin c₁.forest.size :=
       ⟨y.val, ((UnionFind.compressWithSteps_size ufs.uf x').trans rep.size_eq).symm ▸ y.isLt⟩
     have hvalid2 := (hvalid.compressWithSteps x').compressWithSteps y'
-    have hrx : (UnionFind.compressWithSteps c₁.1 y').1.parent (ufs.uf.rootD x.val) =
+    have hrx : (UnionFind.compressWithSteps c₁.forest y').forest.parent (ufs.uf.rootD x.val) =
         ufs.uf.rootD x.val := by
       rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps,
         UnionFind.rootD_compressWithSteps]; exact Batteries.UnionFind.rootD_rootD
-    have hry : (UnionFind.compressWithSteps c₁.1 y').1.parent (c₁.1.rootD y.val) =
-        c₁.1.rootD y.val := by
+    have hry : (UnionFind.compressWithSteps c₁.forest y').forest.parent (c₁.forest.rootD y.val) =
+        c₁.forest.rootD y.val := by
       rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps]
       exact Batteries.UnionFind.rootD_rootD
     obtain ⟨t, m, hlink⟩ := safeExec_linkCode hrepf2 hvalid2 hrx hry hr1 hr2 hsf2.end_holds
@@ -839,8 +839,7 @@ private theorem validRank_step {n : ℕ} {ufs : UnionFind.State n} (h : UnionFin
     dsimp only [PMOp.toOp, UnionFind.step]
     refine ((h.compressWithSteps _).compressWithSteps _).link ?_ _
     rw [← Batteries.UnionFind.rootD_eq_self, UnionFind.rootD_compressWithSteps,
-      UnionFind.rootD_compressWithSteps,
-      congrArg (fun p => (p.2.1 : ℕ)) (UnionFind.compressWithSteps_eq ufs.uf _)]
+      UnionFind.rootD_compressWithSteps, UnionFind.compressWithSteps_root ufs.uf _]
     exact Batteries.UnionFind.rootD_rootD
 
 /-- **Multi-operation persistent-memory compiled standard word-RAM correctness**: executing

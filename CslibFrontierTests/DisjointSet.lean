@@ -71,6 +71,21 @@ example :
       Nat.log 2 stateFourChain.uf.size + 1 = 3 :=
   ⟨validRank_stateFourChain, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+-- Executable `CompressResult` check across the `module` boundary: compressing leaf `0` in
+-- `stateFourChain` (`0 -> 1 -> 3`) returns root `3`, inspects `3` nodes, redirects `0` to `3` in
+-- `.forest`, and lowers a repeat compression's `.steps` to `2` (while the root `3` takes `1` step).
+example :
+    let c₁ : CompressResult stateFourChain.uf.size :=
+      compressWithSteps stateFourChain.uf ⟨0, by decide⟩
+    let c₂ : CompressResult c₁.forest.size := compressWithSteps c₁.forest ⟨0, by decide⟩
+    let cRoot : CompressResult stateFourChain.uf.size :=
+      compressWithSteps stateFourChain.uf ⟨3, by decide⟩
+    c₁.root = ⟨3, by decide⟩ ∧ c₁.steps = 3 ∧ c₁.forest.parent 0 = 3 ∧
+      c₁.forest.parent 1 = 3 ∧ c₁.forest.rank 3 = 2 ∧ c₁.forest.size = 4 ∧
+      c₂.root = ⟨3, by decide⟩ ∧ c₂.steps = 2 ∧ c₂.forest.parent 0 = 3 ∧
+      cRoot.root = ⟨3, by decide⟩ ∧ cRoot.steps = 1 := by
+  decide
+
 -- Querying `same 0 3` twice in succession compresses `0 -> 1 -> 3` to `0 -> 3`:
 -- the first query inspects 3 + 1 = 4 nodes, and the second inspects 2 + 1 = 3 nodes.
 private def querySameTwice : (spec 4).Client (Bool × Bool × Bool) := do
