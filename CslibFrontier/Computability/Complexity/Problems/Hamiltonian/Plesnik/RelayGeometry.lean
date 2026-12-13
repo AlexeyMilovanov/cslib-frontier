@@ -359,11 +359,6 @@ at a relay enter the gap from opposite sides. -/
 @[expose] def relayArm (j lane : ℕ) (upper east : Bool) : Route :=
   [relayWall j lane upper east, relayPoint j lane upper]
 
-private theorem pair_valid {a b : Point} (h : AxisAligned a b) :
-    IsOrthogonal [a, b] ∧ IsSimple [a, b] :=
-  ⟨by simpa [IsOrthogonal, List.consecutivePairs] using h,
-    isSimple_of_segmentContactCheck (by simp [h.2]) (by simp [List.consecutivePairs])⟩
-
 /-- An arm is a simple horizontal route from a wall port to its relay vertex. -/
 theorem relayArm_valid (j lane : ℕ) (upper east : Bool) :
     IsOrthogonal (relayArm j lane upper east) ∧ IsSimple (relayArm j lane upper east) := by
@@ -551,26 +546,10 @@ theorem relayTurn_endpoints (j lanes : ℕ) (down : Bool) :
       (relayTurn j lanes down).getLast? = some (relayPoint (j + 1) lane !down) := by
   simp [relayTurn, turnLane]
 
-private theorem turn_path_valid {a b y z : ℤ} (hab : a < b) (hyz : y ≠ z) :
-    let r : Route := [(a, y), (a, z), (b, z), (b, y)]
-    IsOrthogonal r ∧ IsSimple r := by
-  have hne := ne_of_lt hab
-  dsimp only
-  refine ⟨?_, isSimple_of_segmentContactCheck ?_ ?_⟩
-  · simp [IsOrthogonal, List.consecutivePairs, AxisAligned, hne, hyz, Ne.symm hyz]
-  · simp [hne, hyz, Ne.symm hyz]
-  · simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons,
-      List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false]
-    rintro _ (rfl | rfl | rfl) _ (rfl | rfl | rfl) h <;> try exact (h rfl).elim
-    all_goals
-      rcases lt_or_gt_of_ne hyz with hord | hord <;>
-      simp [segmentContactCheck, consecutiveContact, hne, hyz, Ne.symm hne, Ne.symm hyz,
-        hab, hord, le_of_lt]
-
 /-- The route connecting neighboring relay gaps is simple and orthogonal. -/
 theorem relayTurn_valid (j lanes : ℕ) (down : Bool) :
     IsOrthogonal (relayTurn j lanes down) ∧ IsSimple (relayTurn j lanes down) := by
-  apply turn_path_valid
+  apply threeSides_valid
   · change 47 * (j : ℤ) + 46 < 47 * ((j + 1 : ℕ) : ℤ) + 46
     omega
   · cases down
@@ -925,7 +904,7 @@ The crossbar passes above the three lanes of that clause. -/
 /-- The transfer to the first relay column is simple and orthogonal. -/
 theorem clauseTurn_valid (last : ℕ) :
     IsOrthogonal (clauseTurn last) ∧ IsSimple (clauseTurn last) := by
-  apply turn_path_valid
+  apply threeSides_valid
   · norm_num
   · omega
 

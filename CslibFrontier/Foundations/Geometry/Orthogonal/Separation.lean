@@ -145,6 +145,29 @@ theorem isSimple_of_segmentContactCheck {r : Route} (hnodup : r.Nodup)
     exact ⟨Or.inl hpq, Or.inr (hpq.trans (congrArg realPoint hba.symm))⟩
   · exact False.elim (List.not_mem_nil hq)
 
+/-- Two distinct axis-aligned points form a simple orthogonal route. -/
+theorem pair_valid {a b : Point} (h : AxisAligned a b) :
+    IsOrthogonal [a, b] ∧ IsSimple [a, b] :=
+  ⟨by simpa [IsOrthogonal, List.consecutivePairs] using h,
+    isSimple_of_segmentContactCheck (by simp [h.2]) (by simp [List.consecutivePairs])⟩
+
+/-- The three sides of a nondegenerate rectangle form a simple orthogonal route. -/
+theorem threeSides_valid {a b y z : ℤ} (hab : a < b) (hyz : y ≠ z) :
+    let r : Route := [(a, y), (a, z), (b, z), (b, y)]
+    IsOrthogonal r ∧ IsSimple r := by
+  have hne := ne_of_lt hab
+  dsimp only
+  refine ⟨?_, isSimple_of_segmentContactCheck ?_ ?_⟩
+  · simp [IsOrthogonal, List.consecutivePairs, AxisAligned, hne, hyz, Ne.symm hyz]
+  · simp [hne, hyz, Ne.symm hyz]
+  · simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons,
+      List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false]
+    rintro _ (rfl | rfl | rfl) _ (rfl | rfl | rfl) h <;> try exact (h rfl).elim
+    all_goals
+      rcases lt_or_gt_of_ne hyz with hord | hord <;>
+      simp [segmentContactCheck, consecutiveContact, hne, hyz, Ne.symm hne, Ne.symm hyz,
+        hab, hord, le_of_lt]
+
 /-- Consecutive segments of a route, with one degenerate segment for a singleton. -/
 def segmentPieces (r : Route) : List (Point × Point) :=
   match r with
