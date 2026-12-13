@@ -214,6 +214,15 @@ theorem price_mul (z : I → X) {s t : PartyTensor K I} {y : ∀ p, s.Index p}
   have hright := (P.point z).toUpperFunctional.pos_of_entry_ne_zero ht
   rw [price, price, price, (P.point z).map_mul s t, Real.log_mul hleft.ne' hright.ne', mul_add]
 
+/-- Prices add on products of families of nonzero tensors. -/
+theorem price_prod {κ : Type} [Fintype κ] [DecidableEq κ] (z : I → X)
+    (b : κ → PartyTensor K I) (hb : ∀ k, ∃ y, (b k).entry y ≠ 0) :
+    P.price z (prod b) = ∑ k, P.price z (b k) := by
+  rw [price, (P.point z).map_prod, Real.log_prod fun k _ => ?_, mul_sum]
+  · rfl
+  · obtain ⟨y, hy⟩ := hb k
+    exact ((P.point z).toUpperFunctional.pos_of_entry_ne_zero hy).ne'
+
 /-- Mutually restricting tensors have the same price. -/
 theorem price_congr (z : I → X) {s t : PartyTensor K I} (h : AntisymmRel (· ≤ ·) s t) :
     P.price z s = P.price z t := by

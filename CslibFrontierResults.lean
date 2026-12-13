@@ -187,6 +187,7 @@ import CslibFrontierResults.Entries.IngletonConeFour
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
 import CslibFrontierResults.Entries.PolynomialFoolingHSG
+import CslibFrontierResults.Entries.WeightedSum
 import CslibFrontierResults.Entries.ConstantDepthAllFields
 import CslibFrontierResults.Entries.BrzozowskiDerivatives
 import CslibFrontierResults.Entries.LowDegreePartition

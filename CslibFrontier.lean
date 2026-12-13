@@ -8843,6 +8843,7 @@ public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulati
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle
 public import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation
 public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.WeightedSum
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Preprocessing
 public import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 public import CslibFrontier.Crypto.Computational.Control
