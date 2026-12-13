@@ -38,6 +38,8 @@ length of its output.
   exponential time bound and a power bound on the target parameter.
 * `Cslib.Complexity.DecidableInPowerExpTime.of_polyTime_reduction`: the polynomial-time
   reduction specialization.
+* `Cslib.Complexity.DecidableInPowerExpTime.of_polyTime_linear_reduction`: polynomial-time
+  many-one reduction transfer with linear parameter blowup.
 -/
 
 public section
@@ -227,5 +229,18 @@ theorem DecidableInPowerExpTime.of_polyTime_reduction {f : α → β} {b p : ℝ
   obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hf
   rw [← max_eq_right (mul_nonneg hb hp)]
   exact h.of_reduction ⟨0, e, by simpa [ComputableInExpTime] using he⟩ hmem hsize hp
+
+/-- Along a polynomial-time many-one reduction with linear parameter bound
+`μB (f a) ≤ K * μA a + K`, a target solver at power `p ≥ 0` gives a source solver at the same
+power `p`. -/
+theorem DecidableInPowerExpTime.of_polyTime_linear_reduction {f : α → β} {p : ℝ}
+    (hf : ComputableInPolyTime f encA encB) (hmem : ∀ a, a ∈ A ↔ f a ∈ B) {K : ℕ}
+    (hsize : ∀ a, μB (f a) ≤ K * μA a + K) (hp : 0 ≤ p)
+    (h : DecidableInPowerExpTime B encB μB p) :
+    DecidableInPowerExpTime A encA μA p := by
+  simpa only [one_mul] using h.of_polyTime_reduction hf hmem (K := K) (b := 1) (fun a => by
+    rw [Real.rpow_one]
+    exact_mod_cast (show μB (f a) + 1 ≤ (K + 1) * (μA a + 1) by nlinarith [hsize a]))
+    zero_le_one hp
 
 end Cslib.Complexity

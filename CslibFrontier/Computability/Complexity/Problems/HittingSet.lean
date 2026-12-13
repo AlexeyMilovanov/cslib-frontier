@@ -237,6 +237,24 @@ theorem computableInPolyTime_toHittingSet :
   simp_rw [← Graph.length_distinctVertices]
   fun_prop
 
+/-- The hitting-set reduction preserves the ground size and emits at most one two-element subset
+per listed edge, or a single empty subset when the target exceeds the distinct vertex count. -/
+theorem length_toHittingSet_le (x : VertexCoverInstance) :
+    (toHittingSet x).system.ground.length + (toHittingSet x).system.sets.length +
+      ((toHittingSet x).system.sets.map List.length).sum ≤
+      x.graph.vertices.length + 3 * x.graph.edges.length + 1 := by
+  simp only [toHittingSet]
+  split_ifs
+  · have hE := length_properEdges_le x.graph
+    have hsum : (((properEdges x.graph).map fun e => [e.1, e.2]).map List.length).sum =
+        2 * (properEdges x.graph).length := by
+      simp only [List.map_map, Function.comp_def, List.length_cons, List.length_nil, Nat.zero_add,
+        Nat.reduceAdd, List.map_const', List.sum_replicate, smul_eq_mul]
+      ring
+    simp only [List.length_map, hsum]
+    omega
+  · simp
+
 end VertexCover
 
 /-- `VertexCover` reduces to `HittingSet` in polynomial time via `VertexCover.toHittingSet`. -/

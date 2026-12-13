@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
+public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.Complexity.Problems.Clique
 public import CslibFrontier.Computability.Complexity.Problems.Coloring
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Sparse
@@ -43,8 +43,10 @@ also bounds in the number of declared vertices. The reductions used are
   Sipser's construction `Cslib.Complexity.SAT.toDirHamPath` gives every row a pair of nodes for
   each clause, so it has up to `Θ(m ^ 2)` vertices and arcs.
 
-The graph measures are the lengths of the vertex and edge lists. The transfer uses
-`Cslib.Complexity.SH.not_decidableInPowerExpTime_of_linear_reduction`.
+The graph measures are the lengths of the vertex and edge lists. The transfers use
+`Cslib.Complexity.SH.not_decidableInPowerExpTime_of_linear_reduction` and
+`Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_of_linear_reduction` (with randomized
+`rSH` base bounds for Vertex Cover and Hamiltonian Cycle).
 The ETH-based analyses of these reductions are described in [CyganEtAl2015, Chapter 14]
 and [LokshtanovMarxSaurabh2011].
 
@@ -63,7 +65,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL Turing.MultiTapeTM
+open Cslib.Logic.PL PromiseProblem Turing.MultiTapeTM
 
 /-! ### Satisfiability Hypothesis lower bounds -/
 
@@ -185,6 +187,35 @@ theorem SH.not_decidableInPowerExpTime_HamPath (h : SH) {p : ℝ}
       have := SAT.length_sparseDiamondGraph_le hφ
       simp only [Function.comp_apply, DirHamPath.toHamPath, SAT.toSparseDirHamPath,
         Graph.length_split_fst, Graph.length_split_snd]
+      omega
+
+/-! ### Randomized Satisfiability Hypothesis lower bounds -/
+
+/-- Under randomized SH, Vertex Cover has no bounded-error solver with a fixed power saving below
+one in the exponent, measured in the number of declared vertices plus edges. -/
+theorem rSH.not_solvesWithErrorInPowerExpTime_VertexCover (h : rSH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) :
+    ¬SolvesWithErrorInPowerExpTime (ofSet VertexCover) encVertexCoverInstance ErrorModel.bounded
+      (fun x => x.graph.vertices.length + x.graph.edges.length) p :=
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
+    (IndependentSet.computableInPolyTime_toVertexCover.comp
+      SAT.computableInPolyTime_toSparseIndependentSet)
+    (fun φ _ => ((IndependentSet.toVertexCover_mem_iff _).trans
+      (SAT.toSparseIndependentSet_mem_iff φ)).symm) (K := 24) fun φ hφ => by
+      have := SAT.length_toSparseIndependentSet_le hφ
+      simp only [Function.comp_apply, IndependentSet.toVertexCover] at this ⊢
+      omega
+
+/-- Under randomized SH, Hamiltonian Cycle has no bounded-error solver with a fixed power saving
+below one in the exponent, measured in the number of declared vertices plus edges. -/
+theorem rSH.not_solvesWithErrorInPowerExpTime_HamCycle (h : rSH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) :
+    ¬SolvesWithErrorInPowerExpTime (ofSet HamCycle) encGraph ErrorModel.bounded
+      (fun G => G.vertices.length + G.edges.length) p :=
+  h.not_solvesWithErrorInPowerExpTime_of_linear_reduction hp hp1
+    SAT.computableInPolyTime_toSparseHamCycle
+    (fun φ _ => (SAT.toSparseHamCycle_mem_iff φ).symm) (K := 350) fun φ hφ => by
+      have := SAT.length_toSparseHamCycle_le hφ
       omega
 
 end Cslib.Complexity

@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.Diameter
 import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
+import CslibFrontier.Computability.Complexity.FineGrained.KarpGraphSH
 import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -563,3 +564,31 @@ example (h : ¬DecidableInSubexpTime ThreeSAT encCNF List.length) : 0 < satExpon
 
 end CslibFrontierTests.FineGrained.Sparsification
 end Section_Sparsification
+
+/-! ## Tests: Karp graph, set, and TSP lower bounds under SH and rSH -/
+namespace Section_KarpGraphSH
+namespace CslibFrontierTests.FineGrained.KarpGraphSH
+
+open Cslib.Complexity Cslib.Complexity.PromiseProblem Turing.MultiTapeTM
+
+/-! ### Non-vacuity of refuted power-exponential predicates -/
+
+/-- The empty `TSP` language is decidable in power-exponential time at `p = 1 / 2`. -/
+private theorem empty_TSP_decidableInPowerExpTime :
+    DecidableInPowerExpTime (∅ : Set TSPInstance) encTSP (fun x => x.dist.length) (1 / 2) := by
+  refine ⟨1, 1, DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun x => ?_⟩
+  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 : ℕ) * (x.dist.length + 1 : ℝ) ^ (1 / 2 : ℝ)) :=
+    Real.one_le_rpow (by norm_num) (by positivity)
+  have h2 : ((encTSP x).length : ℝ) ≤ ((encTSP x).length + 1 : ℝ) ^ (1 : ℕ) := by
+    simp only [pow_one, le_add_iff_nonneg_right, zero_le_one]
+  exact h2.trans (le_mul_of_one_le_left (by positivity) h1)
+
+/-- The empty `TSP` language also admits a bounded-error solver at `p = 1 / 2`. -/
+example :
+    SolvesWithErrorInPowerExpTime (ofSet (∅ : Set TSPInstance)) encTSP ErrorModel.bounded
+      (fun x => x.dist.length) (1 / 2) :=
+  (solvesWithErrorInPowerExpTime_deterministic_iff.mpr empty_TSP_decidableInPowerExpTime).mono_error
+    (ErrorModel.deterministic_le ErrorModel.bounded)
+
+end CslibFrontierTests.FineGrained.KarpGraphSH
+end Section_KarpGraphSH

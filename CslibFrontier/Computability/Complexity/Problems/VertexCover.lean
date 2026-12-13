@@ -241,6 +241,10 @@ theorem mem_properEdges {G : Graph} {e : ℕ × ℕ} :
     e ∈ properEdges G ↔ e ∈ G.edges ∧ e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices ∧ e.1 ≠ e.2 := by
   simp only [properEdges, List.mem_filter, mem_declaredEdges, decide_eq_true_eq, and_assoc]
 
+/-- `G` has at most as many proper edges as listed edges. -/
+theorem length_properEdges_le (G : Graph) : (properEdges G).length ≤ G.edges.length :=
+  (List.length_filter_le _ _).trans (List.length_filter_le _ _)
+
 /-- Covering the listed proper edges is equivalent to covering adjacency on declared vertices. -/
 theorem covers_properEdges_iff {G : Graph} {P : ℕ → Prop} :
     (∀ e ∈ properEdges G, P e.1 ∨ P e.2) ↔

@@ -2951,6 +2951,7 @@ public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step
 public import CslibFrontier.Crypto.Protocols.Threshold.Signature
 public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering
+public import CslibFrontier.Computability.Complexity.FineGrained.KarpGraphSH
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Trees
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei.MatchingCore
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.HeapStatement
