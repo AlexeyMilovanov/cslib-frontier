@@ -416,6 +416,7 @@ import CslibFrontierResults.Entries.SzemerediTrotter
 import CslibFrontierResults.Entries.EhrenfeuchtTestSet
 import CslibFrontierResults.Entries.InvertingOntoFunctionsSAT
 import CslibFrontierResults.Entries.InvertingOntoFunctionsMachines
+import CslibFrontierResults.Entries.DollarPad
 import CslibFrontierResults.Entries.PermOBDDAndAffineSubspaceMCSP
 import CslibFrontierResults.Entries.MarkovMixingLowerBounds
 import CslibFrontierResults.Entries.FredmanMinPlus
