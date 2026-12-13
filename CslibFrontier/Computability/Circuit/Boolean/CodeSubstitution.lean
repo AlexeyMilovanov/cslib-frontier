@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Hardwiring a prefix of a Boolean circuit code
@@ -32,6 +31,8 @@ polynomial time, with `n` in binary and all wire numbers in binary.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.computableInPolyTime_substituteCircuit` builds general input substitutions
+  from a unary output count and polynomial-time access to binary wire numbers.
 * `Cslib.Circuits.Boolean.code_prefixCircuit`: the raw and typed constructions agree.
 * `Cslib.Circuits.Boolean.eval_prefixCircuit`: hardwiring preserves evaluation.
 * `Cslib.Circuits.Boolean.computableInPolyTime_prefixCode`: constructor efficiency.
@@ -67,7 +68,8 @@ def prefixInputs (r : List Bool) (n : ℕ) : Fin (r.length + n) → Fin n ⊕ Bo
 def prefixCircuit {n m : ℕ} (r : List Bool) (c : Circuit signature (r.length + n) m) :
     Circuit signature n m := c.comp (substituteCircuit (prefixInputs r n))
 
-private theorem toNat_outputs_substituteCircuit {n N : ℕ}
+/-- The numbered output wire of a variable-or-constant substitution. -/
+theorem toNat_outputs_substituteCircuit {n N : ℕ}
     (ρ : Fin N → Fin n ⊕ Bool) (i : Fin N) :
     ((substituteCircuit ρ).outputs i).toNat =
       (ρ i).elim Fin.val (fun b => n + if b then 1 else 0) := by
@@ -83,6 +85,19 @@ private theorem toNat_outputs_substituteCircuit {n N : ℕ}
         Function.comp_apply, h, Sum.elim_inr, Program.appendedWire_input, Circuit.append]
       rw [Fin.append_right]
       rfl
+
+open Turing.MultiTapeTM in
+/-- Emit a substitution circuit from its unary output count and binary output wire references. -/
+theorem computableInPolyTime_substituteCircuit {α : Type} {enc : α ↪ List Bool} {n m : α → ℕ}
+    {ρ : (x : α) → Fin (m x) → Fin (n x) ⊕ Bool}
+    (hm : ComputableInPolyTime m enc encUnary)
+    (hw : ComputableInPolyTime
+      (fun q : Σ x, Fin (m x) => ((substituteCircuit (ρ q.1)).outputs q.2).toNat)
+      (Circuit.encWithFinUnary enc m) encNat) :
+    ComputableInPolyTime (fun x => (substituteCircuit (ρ x)).code) enc encCode :=
+  (ComputableInPolyTime.const (encOut := encList encGate)
+    [(Op.const false, []), (Op.const true, [])]).prod
+    (Circuit.computableInPolyTime_ofFn_unary hm hw)
 
 private theorem prefixFeed_toNat (r : List Bool) (n : ℕ) (i : Fin (r.length + n)) :
     ((substituteCircuit (prefixInputs r n)).outputs i).toNat = prefixWire r n i.val := by
