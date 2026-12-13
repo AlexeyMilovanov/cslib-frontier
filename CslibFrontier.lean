@@ -10393,6 +10393,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 public import CslibFrontier.Crypto.Computational.MLDSA.RejNTTExhaustion
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Planarize
+public import CslibFrontier.Foundations.Geometry.CAT0.FlatTable
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd
 public import CslibFrontier.Foundations.Combinatorics.BudgetTuples
