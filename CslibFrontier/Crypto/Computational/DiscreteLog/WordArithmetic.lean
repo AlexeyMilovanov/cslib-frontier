@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman
@@ -25,6 +26,11 @@ with `ZMod q` correctness lemmas and uniform `ComputableInPolyTime` certificates
 * `Cslib.Crypto.PrimeOrderGroupFamily.invModNat`: modular inverse modulo prime `q` via Fermat's
   little theorem `(x % q) ^ (q - 2) % q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.negModNat`: modular negation `(q - a % q) % q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.subModNat`: modular subtraction `(a % q + q - b % q) % q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.vecSubMod`, `vecMulMod`: entrywise modular subtraction and
+  multiplication of natural-number lists.
+* `Cslib.Crypto.PrimeOrderGroupFamily.powVecWord`: modular geometric power vector
+  `[c ^ 0 mod q, ..., c ^ (len - 1) mod q]`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dotProductNat`: modular dot product `∑ a_i * b_i % q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.groupMsmWord`: multi-scalar multiplication over encoded
   group elements and natural-number scalars.
@@ -74,6 +80,64 @@ theorem negModNat_cast {q : ℕ} [NeZero q] (a : ZMod q) :
     rw [negModNat_natCast, ZMod.natCast_zmod_val]
   have hv := congrArg ZMod.val hcast
   rwa [ZMod.val_natCast_of_lt (show negModNat q a.val < q from Nat.mod_lt _ (NeZero.pos q))] at hv
+
+/-- Modular subtraction on natural numbers reduced modulo `q`. -/
+@[expose] def subModNat (q a b : ℕ) : ℕ :=
+  (a % q + q - b % q) % q
+
+/-- On canonical `ZMod q` representatives, `subModNat` computes `(a - b).val`. -/
+theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
+    subModNat q a.val b.val = (a - b).val := by
+  have hcast : ((subModNat q a.val b.val : ℕ) : ZMod q) = a - b := by
+    rw [subModNat, ZMod.natCast_add_sub_mod_eq_sub, ZMod.natCast_mod, ZMod.natCast_zmod_val,
+      ZMod.natCast_zmod_val]
+  have hv := congrArg ZMod.val hcast
+  exact (ZMod.val_natCast_of_lt
+    (show subModNat q a.val b.val < q from Nat.mod_lt _ (NeZero.pos q))).symm.trans hv
+
+/-- Entrywise modular subtraction of natural-number lists. -/
+@[expose] def vecSubMod (q : ℕ) (u v : List ℕ) : List ℕ :=
+  (u.zip v).map fun p => subModNat q p.1 p.2
+
+/-- `vecSubMod` matches pointwise subtraction on `Fin n → ZMod q`. -/
+theorem vecSubMod_ofFn {q n : ℕ} [NeZero q] (u v : Fin n → ZMod q) :
+    vecSubMod q (List.ofFn fun i => (u i).val) (List.ofFn fun i => (v i).val) =
+      List.ofFn fun i => (u i - v i).val := by
+  refine List.ext_getElem (by simp [vecSubMod]) fun i _ hi => ?_
+  simp only [List.length_ofFn] at hi
+  simp [vecSubMod, subModNat_cast]
+
+/-- Entrywise modular multiplication of natural-number lists. -/
+def vecMulMod (q : ℕ) (u v : List ℕ) : List ℕ :=
+  (u.zip v).map fun p => (p.1 * p.2) % q
+
+/-- `vecMulMod` matches pointwise multiplication on `Fin n → ZMod q`. -/
+theorem vecMulMod_ofFn {q n : ℕ} (u v : Fin n → ZMod q) :
+    vecMulMod q (List.ofFn fun i => (u i).val) (List.ofFn fun i => (v i).val) =
+      List.ofFn fun i => (u i * v i).val := by
+  refine List.ext_getElem (by simp [vecMulMod]) fun i _ hi => ?_
+  simp only [List.length_ofFn] at hi
+  simp [vecMulMod, ZMod.val_mul]
+
+/-- Geometric power vector `[c ^ 0 mod q, c ^ 1 mod q, ..., c ^ (len - 1) mod q]`; at `q = 0`
+every entry is `1` (matching `powMod 0 c i = 1`). -/
+def powVecWord (q len c : ℕ) : List ℕ :=
+  (List.range len).map fun i => powMod q c i
+
+/-- For nonzero `q`, `powVecWord q len c` encodes `(c : ZMod q) ^ i`. -/
+theorem powVecWord_ofFn {q : ℕ} [NeZero q] (len c : ℕ) :
+    powVecWord q len c = List.ofFn fun i : Fin len => ((c : ZMod q) ^ (i : ℕ)).val := by
+  refine List.ext_getElem (by simp [powVecWord]) fun i hi _ => ?_
+  have hcast := natCast_powMod (NeZero.ne q) c i
+  have hv := congrArg ZMod.val hcast
+  have hlt : powMod q c i < q := by
+    rw [powMod_of_ne_zero (NeZero.ne q)]
+    exact Nat.mod_lt _ (NeZero.pos q)
+  rw [ZMod.val_natCast_of_lt hlt] at hv
+  simpa only [powVecWord, List.getElem_map, List.getElem_range, List.getElem_ofFn] using hv
+
+/-- Concrete evaluation of `powVecWord` modulo `7`. -/
+private example : powVecWord 7 3 3 = [1, 3, 2] := rfl
 
 /-- Modular dot product `∑ a_i * b_i % q` on natural-number lists. -/
 @[expose] def dotProductNat (q : ℕ) (a b : List ℕ) : ℕ :=
@@ -139,6 +203,44 @@ theorem computableInPolyTime_negModNat {α : Type} {enc : α ↪ List Bool}
     (ha : ComputableInPolyTime a enc encNat) :
     ComputableInPolyTime (fun x => negModNat (q x) (a x)) enc encNat := by
   realize_ppt [negModNat]
+
+/-- `subModNat` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_subModNat {α : Type} {enc : α ↪ List Bool}
+    {q a b : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
+    (ha : ComputableInPolyTime a enc encNat) (hb : ComputableInPolyTime b enc encNat) :
+    ComputableInPolyTime (fun x => subModNat (q x) (a x) (b x)) enc encNat := by
+  realize_ppt [subModNat]
+
+/-- `vecSubMod` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_vecSubMod {α : Type} {enc : α ↪ List Bool}
+    {q : α → ℕ} {u v : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
+    (hu : ComputableInPolyTime u enc (encList encNat))
+    (hv : ComputableInPolyTime v enc (encList encNat)) :
+    ComputableInPolyTime (fun a => vecSubMod (q a) (u a) (v a)) enc (encList encNat) := by
+  realize_ppt [vecSubMod]
+
+/-- `vecMulMod` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_vecMulMod {α : Type} {enc : α ↪ List Bool}
+    {q : α → ℕ} {u v : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
+    (hu : ComputableInPolyTime u enc (encList encNat))
+    (hv : ComputableInPolyTime v enc (encList encNat)) :
+    ComputableInPolyTime (fun a => vecMulMod (q a) (u a) (v a)) enc (encList encNat) := by
+  realize_ppt [vecMulMod]
+
+/-- `powVecWord` is uniformly computable in polynomial time (with `len` in unary). -/
+@[fun_prop]
+theorem computableInPolyTime_powVecWord {α : Type} {enc : α ↪ List Bool}
+    {q len c : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
+    (hlen : ComputableInPolyTime len enc encUnary)
+    (hc : ComputableInPolyTime c enc encNat) :
+    ComputableInPolyTime (fun a => powVecWord (q a) (len a) (c a)) enc (encList encNat) :=
+  ComputableInPolyTime.mapWith (encP := encProd encNat encNat) (encA := encNat) (encB := encNat)
+    (f := fun p => powMod p.1.1 p.1.2 p.2)
+    (computableInPolyTime_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt))
+    (hq.prod hc) (ComputableInPolyTime.range_binary.comp hlen)
 
 /-- `dotProductNat` is uniformly computable in polynomial time. -/
 @[fun_prop]

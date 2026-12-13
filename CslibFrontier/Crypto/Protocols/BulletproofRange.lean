@@ -966,7 +966,7 @@ def Tree.extract [DecidableEq F] (pp : Params G k) (V : G)
 
 /-- Lift a relation among the inner-product generators `(gVec, h', w • u)` to one among
 `(gVec, hVec, u)`. -/
-private def liftIpaGens (pp : Params G k) {y w : Fˣ} (rel : DLRelation (pp.ipaGens y w)) :
+@[expose] def liftIpaGens (pp : Params G k) {y w : Fˣ} (rel : DLRelation (pp.ipaGens y w)) :
     DLRelation (⟨pp.gVec, pp.hVec, pp.u⟩ : IPAGens F G (2 ^ k)) where
   coeffs := ⟨rel.coeffs.a, fun i => rel.coeffs.b i * (y⁻¹ : Fˣ).val ^ (i : ℕ), rel.coeffs.z * w⟩
   nontrivial := by
@@ -980,13 +980,14 @@ private def liftIpaGens (pp : Params G k) {y w : Fˣ} (rel : DLRelation (pp.ipaG
 
 /-- The difference of inner-product openings `v₀`, `v₁` of `P + (wᵢ t̂) • u` at scaling challenges
 `w₀`, `w₁`, as coefficients on `(gVec, hVec, u)`. -/
-private def splitDisc (y w₀ w₁ : Fˣ) (tHat : F) (v₀ v₁ : IPAWitness F (2 ^ k)) :
+@[expose] def splitDisc (y w₀ w₁ : Fˣ) (tHat : F) (v₀ v₁ : IPAWitness F (2 ^ k)) :
     IPABasisDecomp F (2 ^ k) :=
   ⟨v₀.a - v₁.a,
     (fun i => v₀.b i * (y⁻¹ : Fˣ).val ^ (i : ℕ)) - fun i => v₁.b i * (y⁻¹ : Fˣ).val ^ (i : ℕ),
     (w₀ : F) * (v₀.a ⬝ᵥ v₀.b - tHat) - (w₁ : F) * (v₁.a ⬝ᵥ v₁.b - tHat)⟩
 
-private theorem ipaBasisCommit_splitDisc (pp : Params G k) {P : G} {y w₀ w₁ : Fˣ} {tHat : F}
+/-- The scaling-challenge discrepancy `splitDisc` commits to `0` under `(gVec, hVec, u)`. -/
+theorem ipaBasisCommit_splitDisc (pp : Params G k) {P : G} {y w₀ w₁ : Fˣ} {tHat : F}
     {v₀ v₁ : IPAWitness F (2 ^ k)}
     (h₀ : ipaCommit (pp.ipaGens y w₀) v₀ = P + ((w₀ : F) * tHat) • pp.u)
     (h₁ : ipaCommit (pp.ipaGens y w₁) v₁ = P + ((w₁ : F) * tHat) • pp.u) :
@@ -997,7 +998,9 @@ private theorem ipaBasisCommit_splitDisc (pp : Params G k) {P : G} {y w₀ w₁ 
   simp only [← Fintype.linearCombination_apply, map_sub] at h₀ h₁ ⊢
   linear_combination (norm := module) h₀ - h₁
 
-private theorem opensVec_of_splitDisc (pp : Params G k) {P : G} {y w₀ w₁ : Fˣ} {tHat : F}
+/-- When `splitDisc` vanishes for distinct scaling challenges `w₀ ≠ w₁`, `v₀` opens `P` with inner
+product `t̂`. -/
+theorem opensVec_of_splitDisc (pp : Params G k) {P : G} {y w₀ w₁ : Fˣ} {tHat : F}
     (hw : w₀ ≠ w₁) {v₀ v₁ : IPAWitness F (2 ^ k)}
     (h₀ : ipaCommit (pp.ipaGens y w₀) v₀ = P + ((w₀ : F) * tHat) • pp.u)
     (hδ : splitDisc y w₀ w₁ tHat v₀ v₁ = ⟨0, 0, 0⟩) : pp.OpensVec P y tHat v₀ := by

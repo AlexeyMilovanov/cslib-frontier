@@ -2844,6 +2844,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.RandomOracleModel.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardInduction
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Tarjan
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
+public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.LeafExtract
 public import CslibFrontier.Foundations.Quantum.Measurement.Classical
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.LowerTail
@@ -5533,6 +5534,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
+public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.Basic
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Concrete
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Time
