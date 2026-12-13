@@ -13679,6 +13679,7 @@ public import CslibFrontier.Languages.Electrical.NetlistDecomposition.Check
 public import CslibFrontier.Computability.Circuit.Boolean.Barrington
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Path
 public import CslibFrontier.Crypto.Primitives.PRG.NextBit
+public import CslibFrontier.Computability.Communication.FactorizationNorm.Approx
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Batch
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalProg
@@ -13690,6 +13691,7 @@ public import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWey
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage34
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
+public import CslibFrontier.Computability.Communication.FactorizationNorm.Duality
 public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Code
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Game
