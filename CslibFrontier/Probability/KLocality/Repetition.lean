@@ -10,8 +10,7 @@ module
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Probability.KLocality
 public import Mathlib.Combinatorics.HalesJewett
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Probability.KLocality.Energy
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Probability.KLocality.Exposure
 
 /-!
@@ -52,20 +51,17 @@ theorem isKLocal_uniform_power (h : IsKLocal k (uniformOfFinset S hs))
     (A : Finset (J × ι → Bool)) (hA : A.Nonempty)
     (ha : ∀ x, x ∈ A ↔ ∀ j, (fun i => x (j, i)) ∈ S) :
     IsKLocal k (uniformOfFinset A hA) := by
-  classical
-  let := Fintype.ofFinite J
-  obtain ⟨E, hd, hn, he, _⟩ := h.exists_support_energy
-  let f (j : J) (x : J × ι → Bool) := E (fun i => x (j, i))
-  have hf (j) : f j ∈ lowDegree ℝ (J × ι) k :=
-    comp_mem_lowDegree (φ := fun x i => x (j, i)) (fun i => bitVal_mem_lowDegree (j, i)) hd
-  apply isKLocal_uniformOfFinset_of_energy A hA
-    (sum_mem_lowDegree Finset.univ (fun j _ => hf j))
-  · intro x
-    rw [Finset.sum_apply]
-    exact Finset.sum_nonneg fun j _ => hn _
-  intro x
-  rw [Finset.sum_apply, Finset.sum_eq_zero_iff_of_nonneg (fun j _ => hn _), ha]
-  simp only [he, mem_support_uniformOfFinset_iff, Finset.mem_univ, forall_const]
+  let block (j : J) (x : J × ι → Bool) (i : ι) := x (j, i)
+  have he : (A : Set (J × ι → Bool)) = ⋂ j, block j ⁻¹' (S : Set (ι → Bool)) := by
+    ext x
+    rw [Set.mem_iInter]
+    exact ha x
+  rw [isKLocal_uniformOfFinset_iff hA, he]
+  apply hasSupportEnergy_iInter
+  intro j
+  rw [← Nat.mul_one k]
+  exact ((isKLocal_uniformOfFinset_iff hs).mp h).preimage (block j)
+    fun i => bitVal_mem_lowDegree (j, i)
 
 private theorem local_of_supported_line {l : ℕ} {q : PMF (((J × ι) ⊕ Fin l) → Bool)}
     (hq : IsKLocal k q)
@@ -73,23 +69,25 @@ private theorem local_of_supported_line {l : ℕ} {q : PMF (((J × ι) ⊕ Fin l
     (L : Line (↥S) J) (y : BitString l)
     (hin : ∀ a, Sum.elim (fun ji : J × ι => (L a ji.1).val ji.2) y ∈ q.support) :
     IsKLocal k (uniformOfFinset S hs) := by
-  classical
-  obtain ⟨E, hd, hn, he, _⟩ := hq.exists_support_energy
   let D := L.map Subtype.val
   let φ (x : ι → Bool) := Sum.elim (fun ji : J × ι => D x ji.1 ji.2) y
-  apply isKLocal_uniformOfFinset_of_energy S hs (E := fun x => E (φ x)) _ (fun x => hn _)
-  · intro x
-    rw [he]
+  have he : (S : Set (ι → Bool)) = φ ⁻¹' q.support := by
+    ext x
     constructor
-    · intro h
-      obtain ⟨j, hj⟩ := D.proper
-      simpa only [φ, Sum.elim_inl, D.apply_none x j hj] using hout _ h j
+    · intro hx
+      have hD : D x = Subtype.val ∘ L ⟨x, hx⟩ := L.map_apply Subtype.val ⟨x, hx⟩
+      change φ x ∈ q.support
+      unfold φ
+      rw [hD]
+      exact hin _
     intro hx
-    have hD : D x = Subtype.val ∘ L ⟨x, hx⟩ := L.map_apply Subtype.val ⟨x, hx⟩
-    unfold φ
-    rw [hD]
-    exact hin _
-  apply comp_mem_lowDegree (φ := φ) _ hd
+    obtain ⟨j, hj⟩ := D.proper
+    change x ∈ S
+    simpa only [φ, Sum.elim_inl, D.apply_none x j hj] using hout (φ x) hx j
+  obtain ⟨E, hd, hn, hz, _⟩ := hq.exists_support_energy
+  have h : HasSupportEnergy k q.support := ⟨E, hd, hn, hz⟩
+  rw [isKLocal_uniformOfFinset_iff hs, he, ← Nat.mul_one k]
+  refine h.preimage φ ?_
   rintro (⟨j, i⟩ | i)
   · cases hj : D.idxFun j with
     | none =>
