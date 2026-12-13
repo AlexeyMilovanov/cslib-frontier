@@ -171,6 +171,14 @@ theorem logOneAdd_pow_of_val_mod_eq_one {p : ℕ} (hp : 1 < p) {a : ZMod (p ^ 2)
 /-- Okamoto–Uchiyama modulus `n = p ^ 2 * q`. -/
 abbrev modulus (p q : ℕ) : ℕ := p ^ 2 * q
 
+/-- Whenever `p` and `q` are positive, `modulus p q = p ^ 2 * q` is positive. -/
+theorem modulus_pos {p q : ℕ} (hp : 0 < p) (hq : 0 < q) : 0 < modulus p q :=
+  mul_pos (pow_pos hp 2) hq
+
+/-- Whenever `p` and `q` are nonzero, `modulus p q = p ^ 2 * q` is nonzero. -/
+instance instNeZeroModulus (p q : ℕ) [NeZero p] [NeZero q] : NeZero (modulus p q) :=
+  ⟨Nat.mul_ne_zero (pow_ne_zero 2 (NeZero.ne p)) (NeZero.ne q)⟩
+
 /-- Canonical ring homomorphism reducing `ZMod (p ^ 2 * q)` modulo `p ^ 2`. -/
 @[expose] def reducePSq (p q : ℕ) : ZMod (modulus p q) →+* ZMod (p ^ 2) :=
   ZMod.castHom (dvd_mul_right (p ^ 2) q) (ZMod (p ^ 2))

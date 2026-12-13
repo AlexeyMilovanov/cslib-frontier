@@ -11143,6 +11143,7 @@ public import CslibFrontier.Crypto.Computational.RLWE.BFV
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.ListOracle
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Residue
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Replay
+public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verifier
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal.GaussF2
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
@@ -13399,6 +13400,7 @@ public import CslibFrontier.Computability.Automata.MPDA.Basic
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestIntervals
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting.Fingerprinting
 public import CslibFrontier.Computability.Communication.Lifting.Simulation
+public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.KeyGen
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk
 public import CslibFrontier.Tactic.RealizeRand
 public import CslibFrontier.Foundations.NumberTheory.CornacchiaPellPowersHurwitzAndJacobiFourSquares.HurwitzQuaternions

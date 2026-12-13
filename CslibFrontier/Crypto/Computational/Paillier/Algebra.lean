@@ -210,6 +210,27 @@ theorem coe_unitsEquiv_ofAdd (N : ℕ) [NeZero N] (hcop : N.Coprime N.totient) (
       (1 + N) ^ a.val * ((b : ZMod N).val : ZMod (N ^ 2)) ^ N :=
   coe_coprod_ofAdd N a b
 
+/-- Every prime `p` is coprime to `φ(p) = p - 1`. -/
+theorem prime_coprime_totient {p : ℕ} (hp : p.Prime) : p.Coprime p.totient := by
+  rw [Nat.totient_prime hp]
+  exact (Nat.coprime_self_sub_right hp.pos).mpr (Nat.coprime_one_right p)
+
+/-- Raising `unitsEquiv p _ (a, b)` to the `(p - 1)`-th power kills the `(ZMod p)ˣ` factor and
+negates the order-`p` additive component. -/
+theorem unitsEquiv_pow_prime_sub_one {p : ℕ} [NeZero p] (hp : p.Prime)
+    (a : Multiplicative (ZMod p)) (b : (ZMod p)ˣ) :
+    (unitsEquiv p (prime_coprime_totient hp) (a, b)) ^ (p - 1) =
+      oneAddPowHom p (Multiplicative.ofAdd (-Multiplicative.toAdd a)) := by
+  have hb : b ^ (p - 1) = 1 := by
+    rw [← Nat.totient_prime hp, ZMod.pow_totient]
+  have ha : (p - 1 : ℕ) • Multiplicative.toAdd a = -Multiplicative.toAdd a := by
+    rw [nsmul_eq_mul, Nat.cast_sub hp.pos, CharP.cast_eq_zero, Nat.cast_one, zero_sub,
+      neg_one_mul]
+  change (oneAddPowHom p a * powSelfHom p b) ^ (p - 1) = _
+  rw [mul_pow, ← map_pow, ← map_pow, hb, map_one, mul_one]
+  exact congrArg (oneAddPowHom p)
+    (Multiplicative.toAdd.injective (by simp [toAdd_pow, ha]))
+
 /-! ### The decryption identity -/
 
 /-- **Decryption identity** ([KatzLindell2020], Construction 15.11): for `r` coprime to `N`,
