@@ -12,12 +12,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.Pairing.SOK
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
+import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.BLSSignature
+import CslibFrontierTests.Crypto.Pairing
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
@@ -249,6 +252,76 @@ example :
       zeroPairing7.decrypt (zeroPairing7.extractKey 2 1)
         (zeroPairing7.encrypt (zeroPairing7.mpk 2) 4 3 5) = 5 := by
   decide
+
+/-! ### 3. Word-level `Scheme` / `Security` Checks on `primePairing` -/
+
+open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.Pairing
+
+/-- Concrete word-level `skExtract` on `ZMod 7` (`(2 + 3)⁻¹ * 3 = 2`), zero identity-sum boundary
+(`skExtract` returns `0` when `4 + 3 ≡ 0`), and `skDecrypt`/`skEncryptWord` round-trip (`m = 5`). -/
+example :
+    skExtract primePairing ⟨d7, 3, 2⟩ 3 = (2 : ℕ).bits ∧
+      skExtract primePairing ⟨d7, 3, 4⟩ 3 = (0 : ℕ).bits ∧
+      let pk := (skKeyGenPair primePairing d7 3 2).1
+      let skWord := skExtract primePairing ⟨d7, 3, 2⟩ 3
+      let ct := skEncryptWord primePairing pk 3 4 (primePairing.GT.encode d7 (5 : ZMod 7))
+      skDecrypt primePairing pk skWord ct = primePairing.GT.encode d7 (5 : ZMod 7) := by
+  have hex := skExtract_eq_encode primePairing ⟨d7, 3, 2⟩ 3
+  have h1 : (3 : ZMod 7) * ((2 : ZMod 7) + 3) = 1 := by decide
+  have hc : ((2 : ZMod 7) + 3) ≠ 0 := by decide
+  have hinv : ((2 : ZMod 7) + 3)⁻¹ = 3 := by
+    rw [← one_mul ((2 : ZMod 7) + 3)⁻¹, ← h1, mul_assoc, mul_inv_cancel₀ hc, mul_one]
+  refine ⟨?_, by decide, ?_⟩
+  · rw [hex]
+    change PrimeFieldGroups.primeFields.encode d7
+      (((2 : ZMod 7) + 3)⁻¹ * 3 • (1 : ZMod 7)) = (2 : ℕ).bits
+    rw [smul_eq_mul, mul_one, mul_comm, hinv]
+    decide
+  · have hpk : (skKeyGenPair primePairing d7 3 2).1 =
+        { desc := d7,
+          g₁Word := primePairing.G₀.encode d7 ((3 : ZMod d7.val) • primePairing.G₀.generator d7),
+          pkWord :=
+            primePairing.G₁.encode d7 ((2 : ZMod d7.val) • primePairing.G₁.generator d7) } := by
+      unfold skKeyGenPair
+      rw [primePairing.G₀.smul_encode, primePairing.G₁.smul_encode]
+      simp only [Nat.cast_ofNat]
+    have hdec := skDecrypt_skEncryptWord primePairing d7 3 2 3 4 (5 : ZMod 7) hc
+    simp only [Nat.cast_ofNat] at hdec hex
+    dsimp only
+    rw [hpk, hex]
+    exact hdec
+
+/-- Non-trivial input-reading `SelectiveIBEAdversaryOf ℕ Bool` witness querying channel `false`
+in both `choose` and `guess`. -/
+private def inputReadingSelectiveAdv : SelectiveIBEAdversaryOf ℕ Bool where
+  target n := pure (true :: encUnary n, false :: encUnary n)
+  choose _ st₀ mpk := do
+    let reply ← List.take 16 <$> ProbOracleComp.query
+      (spec := fun _ : Bool × List Bool => List Bool) (false, st₀)
+    return { msg₀ := mpk.length, msg₁ := mpk.length + reply.length + 1, state := reply }
+  guess _ st₁ ct := do
+    let reply ← List.take 16 <$> ProbOracleComp.query
+      (spec := fun _ : Bool × List Bool => List Bool) (false, ct)
+    return decide (reply = st₁)
+
+/-- `inputReadingSelectiveAdv` satisfies `SelectiveIBEAdversaryOf.IsPPT encNat`, and its
+`QDBDHI` reduction `qdbdhiAdversary` is uniform strict-PPT. -/
+example : inputReadingSelectiveAdv.IsPPT encNat ∧
+    ∀ (P : PairingGroupFamily) (bit : Bool),
+      (qdbdhiAdversary P (fun n => n + 1) bit inputReadingSelectiveAdv).IsPPT := by
+  have hA : inputReadingSelectiveAdv.IsPPT encNat := by
+    refine ⟨?_, ?_, ?_⟩
+    · dsimp only [inputReadingSelectiveAdv]
+      have _ : ComputableInPolyTime (fun n : ℕ => encUnary n) encUnary encBits :=
+        ComputableInPolyTime.of_eq fun _ => rfl
+      realize_ppt
+    · dsimp only [inputReadingSelectiveAdv]
+      realize_ppt
+    · dsimp only [inputReadingSelectiveAdv, Encryption.encGuessInput]
+      realize_ppt
+  exact ⟨hA, fun P bit =>
+    isPPT_qdbdhiAdversary P (fun n => n + 1) (by realize_ppt) bit inputReadingSelectiveAdv hA⟩
 
 end CslibFrontierTests.Crypto.SakaiKasaharaIBE
 
