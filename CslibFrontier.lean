@@ -1761,6 +1761,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.KickProbeC
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 public import CslibFrontier.Computability.Complexity.Reduction.EncTuring
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security
 public import CslibFrontier.GameTheory.Evolutionary.CournotImitation
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Computability.PropertyTesting.Boolean.SharpLinearityAndGroupBLR
@@ -15520,6 +15521,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.Graph.Inequality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 public import CslibFrontier.Foundations.Probability.FinDist
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick
+public import CslibFrontier.Crypto.Protocols.DHPSI.Scheme
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DiscreteLog
 public import CslibFrontier.Computability.MCSP.PartialHardness.Soundness
