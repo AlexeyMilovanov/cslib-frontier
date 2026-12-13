@@ -20,9 +20,9 @@ import CslibFrontier.Tactic.SuppCases
 # Flat-program and adaptive-adversary resizable randomized word-size lifting
 
 This original module builds on `CslibFrontier.Computability.WordRAM.WordSize.Randomized` to export
-flat-program expected-time lifting for fixed-memory `Code` (via `RCode.ofCode` to support
-`Code.loopUntil`) and the bidirectional randomized compiler
-`Cslib.WordRAM.WordSize.compileRCodeRand`
+flat-program expected-time lifting for fixed-memory `Code` (supporting full `ExecCodeDistBounded`,
+including `Code.loopUntil` and unbounded `loop_geometric` retry loops) and the bidirectional
+randomized compiler `Cslib.WordRAM.WordSize.compileRCodeRand`
 for resizable `RCode` programs against adaptive adversaries.
 
 * **Flat fixed-memory lifting (`compileCodeRand_program`):** extracts fault-freedom, almost-sure

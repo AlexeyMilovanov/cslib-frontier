@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
@@ -56,8 +57,9 @@ guard-preserving state maps (`loopIter_map`, `loopExit_map`).
   `loopExit` from one-step active and exit inequalities.
 * `Cslib.Probability.PMF.loopExit_safe_within`: strong-induction horizon safety propagation across
   a geometric `while` loop.
-* `Cslib.Probability.PMF.loopIter_map`, `Cslib.Probability.PMF.loopExit_map`: pushforward along
-  guard-preserving state maps commuting with the body kernel.
+* `Cslib.Probability.PMF.loopIter_map`, `Cslib.Probability.PMF.loopExit_map`,
+  `Cslib.Probability.PMF.loopExit_map_inv`: pushforward along guard-preserving state maps
+  commuting with the body kernel (unconditionally or under a `LoopStateInv` invariant).
 
 ## References
 
@@ -411,27 +413,49 @@ theorem loopExit_safe_within {P : ℕ → α → Prop} {E : α → Prop} {p_exit
 
 end
 
+private theorem loopIter_map_inv {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop}
+    {I Q : α → Prop} {g : α → β} {μ_body : α → PMF α} {μ_body' : β → PMF β}
+    (hinv : ∀ u, I u → cond u → ∀ v ∈ (μ_body u).support, LoopStateInv cond I Q v)
+    (hcond : ∀ u, LoopStateInv cond I Q u → (cond' (g u) ↔ cond u))
+    (hμ : ∀ u, I u → cond u → μ_body' (g u) = (μ_body u).map g)
+    (K : ℕ) {u : α} (hu : LoopStateInv cond I Q u) :
+    loopIter cond' μ_body' K (g u) = (loopIter cond μ_body K u).map g := by
+  induction K generalizing u with
+  | zero => simp [loopIter, PMF.pure_map]
+  | succ K ih =>
+    rcases hu with ⟨hcu, hIu⟩ | ⟨hcu, hQu⟩
+    · rw [loopIter_succ, loopStep_of_holds ((hcond u (Or.inl ⟨hcu, hIu⟩)).mpr hcu),
+        hμ u hIu hcu, loopIter_succ, loopStep_of_holds hcu, PMF.bind_map, PMF.map_bind]
+      exact bind_congr_on_support _ _ _ fun v hv => ih (hinv u hIu hcu v hv)
+    · rw [loopIter_succ, loopStep_of_not_holds (mt (hcond u (Or.inr ⟨hcu, hQu⟩)).mp hcu),
+        loopIter_succ, loopStep_of_not_holds hcu, PMF.pure_bind, PMF.pure_bind,
+        ih (Or.inr ⟨hcu, hQu⟩)]
+
 /-- Pushing `loopIter` forward along a state map `g` that preserves the loop guard and commutes
 with the body transition kernel on active states. -/
 theorem loopIter_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop} {g : α → β}
     (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
     (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (K : ℕ) (u : α) :
-    loopIter cond' μ_body' K (g u) = (loopIter cond μ_body K u).map g := by
-  induction K generalizing u with
-  | zero => simp [loopIter, PMF.pure_map]
-  | succ K ih =>
-    by_cases hc : cond u
-    · rw [loopIter_succ, loopStep_of_holds ((hcond u).mpr hc), hμ u hc,
-        loopIter_succ, loopStep_of_holds hc, PMF.bind_map, PMF.map_bind]
-      exact congrArg ((μ_body u).bind ·) (funext ih)
-    · rw [loopIter_succ, loopStep_of_not_holds (mt (hcond u).mp hc),
-        loopIter_succ, loopStep_of_not_holds hc, PMF.pure_bind, PMF.pure_bind, ih]
+    loopIter cond' μ_body' K (g u) = (loopIter cond μ_body K u).map g :=
+  loopIter_map_inv (I := fun _ => True) (Q := fun _ => True)
+    (fun _ _ _ v _ => by
+      by_cases hv : cond v
+      · exact Or.inl ⟨hv, trivial⟩
+      · exact Or.inr ⟨hv, trivial⟩)
+    (fun v _ => hcond v) (fun v _ hc => hμ v hc) K
+    (by
+      by_cases hu : cond u
+      · exact Or.inl ⟨hu, trivial⟩
+      · exact Or.inr ⟨hu, trivial⟩)
 
-/-- Pushing `loopExit` forward along a state map `g` that preserves the loop guard and commutes
-with the body transition kernel on active states. -/
-theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop} {g : α → β}
-    (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
-    (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (a : α) :
+/-- Pushing `loopExit` forward along a (possibly non-injective) state map `g` that preserves the
+loop guard and commutes with the body transition kernel on states satisfying `LoopStateInv`. -/
+theorem loopExit_map_inv {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop}
+    {I Q : α → Prop} {g : α → β} {μ_body : α → PMF α} {μ_body' : β → PMF β}
+    (hinv : ∀ u, I u → cond u → ∀ v ∈ (μ_body u).support, LoopStateInv cond I Q v)
+    (hcond : ∀ u, LoopStateInv cond I Q u → (cond' (g u) ↔ cond u))
+    (hμ : ∀ u, I u → cond u → μ_body' (g u) = (μ_body u).map g)
+    {a : α} (ha : LoopStateInv cond I Q a) :
     loopExit cond' μ_body' (g a) = (loopExit cond μ_body a).map g := by
   classical
   let d : α → ℝ≥0∞ := fun y => ⨆ K : ℕ, Set.indicator {z | ¬cond z} (loopIter cond μ_body K a) y
@@ -449,20 +473,26 @@ theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : �
         · exact loopIter_indicator_mono cond μ_body a y hK
         · exact le_rfl)]
     refine iSup_congr fun K => ?_
-    rw [loopIter_map hcond hμ K a]
+    have hsupK : ∀ y ∈ (loopIter cond μ_body K a).support, LoopStateInv cond I Q y :=
+      loopIter_support_of_preserves hinv (fun u hIu hcu _ => hinv u hIu hcu) K ha ha
+    rw [loopIter_map_inv hinv hcond hμ K ha]
     by_cases hy' : ¬cond' y'
     · rw [Set.indicator_of_mem hy', PMF.map_apply]
       refine tsum_congr fun y => ?_
       split_ifs with heq
       · subst heq
-        rw [Set.indicator_of_mem (mt (hcond y).mpr hy')]
+        by_cases hys : y ∈ (loopIter cond μ_body K a).support
+        · rw [Set.indicator_of_mem (mt (hcond y (hsupK y hys)).mpr hy')]
+        · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hys]
       · rfl
     · rw [Set.indicator_of_notMem hy']
       symm
       refine tsum_eq_zero_iff.mpr fun y => ?_
       split_ifs with heq
       · subst heq
-        exact Set.indicator_of_notMem (fun hnc => hy' (mt (hcond y).mp hnc)) _
+        by_cases hys : y ∈ (loopIter cond μ_body K a).support
+        · exact Set.indicator_of_notMem (fun hnc => hy' (mt (hcond y (hsupK y hys)).mp hnc)) _
+        · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hys]
       · rfl
   have hsum : HasSum d' 1 ↔ HasSum d 1 := by
     simp_rw [CompleteLattice.summable.hasSum_iff, hd']
@@ -481,5 +511,22 @@ theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : �
       unfold loopExit
       exact dite_eq_right fun h1 => absurd h1 h
     rw [heq', heq, PMF.pure_map]
+
+/-- Pushing `loopExit` forward along a state map `g` that preserves the loop guard and commutes
+with the body transition kernel on active states. -/
+theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop} {g : α → β}
+    (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
+    (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (a : α) :
+    loopExit cond' μ_body' (g a) = (loopExit cond μ_body a).map g :=
+  loopExit_map_inv (I := fun _ => True) (Q := fun _ => True)
+    (fun _ _ _ v _ => by
+      by_cases hv : cond v
+      · exact Or.inl ⟨hv, trivial⟩
+      · exact Or.inr ⟨hv, trivial⟩)
+    (fun v _ => hcond v) (fun v _ hc => hμ v hc)
+    (by
+      by_cases ha : cond a
+      · exact Or.inl ⟨ha, trivial⟩
+      · exact Or.inr ⟨ha, trivial⟩)
 
 end Cslib.Probability.PMF

@@ -499,14 +499,6 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
       ((randMultiStepFactor C a maxBits : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) -
         (6 * D + 5 : ℕ)) := by
   let D := 3 * oversampleCap C a
-  set F := randMultiStepFactor C a maxBits
-  set sC := 6 * D + 5
-  have hFcond : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) := by
-    exact_mod_cast randMultiStepFactor_ge_cond C a maxBits
-  have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 :=
-    hFcond.trans (by
-      rw [← one_add_one_eq_two, mul_add, mul_one]
-      exact le_self_add)
   refine fun {p pc} hp => rSim_mono (rSim_loop_geometric hp_pos
     (cond' := (Cond.eq (Fin.castAdd 1 (multiCondReg r D))
       (Fin.castAdd 1 (multiOneReg r D))).rename f)
@@ -525,13 +517,8 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
         (fun y hy => (hpost z hi hc y hy).trans hSo) (ihb z hi hc u hub hur))
       (add_le_add (mul_le_mul_right (hB z hi hc) _) le_rfl)
       fun y hy v ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4, hpost z hi hc y hy⟩)
-    hx ⟨hxb, hr, hsy, fun _ _ => rfl, hfr0⟩) ?_ (fun _ _ _ h => h) hp
-  refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
-  rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
-  calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
-      = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
-    _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
-        add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2
+    hx ⟨hxb, hr, hsy, fun _ _ => rfl, hfr0⟩)
+    (randMulti_loopGeometric_cost_le C a maxBits B_body p_exit) (fun _ _ _ h => h) hp
 
 private theorem rMulti_of_demonic {isExact : Bool} {C a r base S_out w₁ w₂ maxBits k n : ℕ}
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)

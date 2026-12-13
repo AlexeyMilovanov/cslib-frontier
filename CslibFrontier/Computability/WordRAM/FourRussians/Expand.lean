@@ -934,6 +934,11 @@ theorem expandCode_execCodeDistBy_inv {B B' : Basis} {r r' w K : ℕ}
     exact bind_dist_step emb emb_inj Inv K (mul_add_two_le hK _) (fun h1 h2 hc' =>
       hc'.congr_dist h1 h2) (fun _ _ hb => .loop_iter ((hcond _ _).mpr hc) hc₁ hb) hInv₁
       fun y hy => ih₂ y hy hCode
+  | @loopUntil_iter _ _ _ μ₁ μ₂ _ T₂ hc _ _ ih₁ ih₂ =>
+    obtain ⟨hc₁, hInv₁⟩ := ih₁ hCode hinv
+    exact bind_dist_step emb emb_inj Inv K (mul_add_two_le hK _) (fun h1 h2 hc' =>
+      hc'.congr_dist h1 h2) (fun _ _ hb => .loopUntil_iter (mt (hcond _ _).mp hc) hc₁ hb) hInv₁
+      fun y hy => ih₂ y hy hCode
   | loop_geometric I Q hp_pos hp_top _ hB hinv_l hp_exit hx ih_body =>
     exact expandCode_loop_geometric_inv emb emb_inj Inv hK hcond hp_pos hp_top
       (fun z hz hc hiz => ih_body z hz hc hCode hiz) hB hinv_l hp_exit hx hinv

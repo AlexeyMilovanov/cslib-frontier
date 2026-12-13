@@ -74,6 +74,13 @@ theorem loop_iter {μb : PMF (Data r)} {μl : Data r → PMF (Data r)} {Tb : ℝ
     ExecCodeDistBounded w L (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y) :=
   ExecCodeDistBy.loop_iter hc hb hl
 
+/-- Alias for `ExecCodeDistBy.loopUntil_iter` specialized to `ExecCodeDistBounded w L`. -/
+theorem loopUntil_iter {μb : PMF (Data r)} {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞}
+    {Tl : Data r → ℝ≥0∞} (hc : ¬cond.Holds x) (hb : ExecCodeDistBounded w L body x μb Tb)
+    (hl : ∀ y ∈ μb.support, ExecCodeDistBounded w L (.loopUntil cond body) y (μl y) (Tl y)) :
+    ExecCodeDistBounded w L (.loopUntil cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y) :=
+  ExecCodeDistBy.loopUntil_iter hc hb hl
+
 /-- Alias for `ExecCodeDistBy.loop_geometric` specialized to `ExecCodeDistBounded w L`. -/
 theorem loop_geometric (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)}
     {T_body : Data r → ℝ≥0∞} {B_body p_exit : ℝ≥0∞}
@@ -120,6 +127,14 @@ theorem loop_exit (hc : ¬cond.Holds x) :
     ExecCodeDistBounded w L (.loop cond body) x (PMF.pure x) 2 := by
   simpa using of_execBounded (ExecBounded.loop_exit hc)
 
+/-- Exiting an until-loop immediately when `cond.Holds x` takes `1` step at any address bound `L`.
+-/
+theorem loopUntil_exit (hc : cond.Holds x) :
+    ExecCodeDistBounded w L (.loopUntil cond body) x (PMF.pure x) 1 := by
+  simpa [ProbComp.expect_pure, map_pure, ProbComp.eval_pure] using
+    of_execRandBounded (ExecRandBounded.loopUntil_exit (B := B) (w := w) (L := L) (body := body)
+      hc)
+
 /-- Sequencing with a uniform continuation expected-step bound `B₂`. -/
 theorem seq_const {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0∞} {B₂ : ℝ≥0∞}
     (h₁ : ExecCodeDistBounded w L c₁ x μ₁ T₁)
@@ -155,7 +170,7 @@ theorem mem_eq_of_ge (h : ExecCodeDistBounded w L c x μ T) :
     supp_cases hy with ⟨z, hz, rfl⟩
     exact execRandBounded_mem_tail hm z hz a ha
   | mono _ _ ih | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ =>
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
     intro z hz a ha
     supp_cases hz with ⟨y, hy, hzy⟩
     exact (ih₂ y hy z hzy a ha).trans (ih₁ y hy a ha)
@@ -198,16 +213,23 @@ theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'
   | branch_pos hc _ ih => subst hx₀; exact branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
   | branch_neg hc _ ih =>
     subst hx₀; exact branch_neg (mt (Cond.holds_rename _ _).1 hc) (ih rfl)
-  | @loop_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl =>
+  | @loop_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl
+  | @loopUntil_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl =>
     subst hx₀
-    refine (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
-      (Tl := fun y' => Tl (y'.comap f)) fun y' hy' => by
+    first
+      | refine (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
+          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist stepBind (le_of_eq ?_)
+      | refine (loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
+          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist stepBind (le_of_eq ?_)
+    · intro y' hy'
       supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-      simpa only [Code.rename, Code.loop, Cslib.Program.Code.map, Data.comap_extend hf,
-        Data.extend_extend hf] using
-        ihl y₁ hy₁ (Data.comap_extend hf y₁ x)).congr_dist stepBind (le_of_eq ?_)
-    rw [Cslib.Probability.PMF.tsum_map_mul]
-    simp [Data.comap_extend hf]
+      simpa only [Code.rename, Code.loop, Code.loopUntil, Cslib.Program.Code.map,
+        Data.comap_extend hf, Data.extend_extend hf] using
+        ihl y₁ hy₁ (Data.comap_extend hf y₁ x)
+    · rw [Cslib.Probability.PMF.tsum_map_mul]
+      simp [Data.comap_extend hf]
   | loop_geometric _ _ hp hpt _ hB hinv hpx hx ihb =>
     subst hx₀
     simpa only [Code.rename, Code.loop, Cslib.Program.Code.map, Data.extend_comap hf x] using
@@ -294,6 +316,11 @@ theorem of_inv (Inv : Data r → Prop)
   | loop_iter hc _ _ ih1 ih2 =>
     obtain ⟨h1, hi1⟩ := ih1 hx
     refine ⟨.loop_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
+    obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
+    exact (ih2 y hy (hi1 y hy)).2 z hzy
+  | loopUntil_iter hc _ _ ih1 ih2 =>
+    obtain ⟨h1, hi1⟩ := ih1 hx
+    refine ⟨.loopUntil_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
     obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
     exact (ih2 y hy (hi1 y hy)).2 z hzy
   | @loop_geometric t _ I Q μ_body _ _ _ a hp hpt _ hB hinv hpx ha ihb =>

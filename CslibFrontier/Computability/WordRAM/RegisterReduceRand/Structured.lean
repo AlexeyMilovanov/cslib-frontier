@@ -497,21 +497,32 @@ private theorem distBounded_branch_lift {subWidth : Bool} {w base off slots door
       _ ≤ (dilation : ℝ≥0∞) * T0 + (dilation : ℝ≥0∞) * cost := add_le_add_right hcost _
       _ = _ := by ring)
 
+private abbrev mkLoopCode {n : ℕ} (isU : Bool) (t : Cond n) (b : Code B n) : Code B n :=
+  if isU then .loopUntil t b else .loop t b
+
 private theorem distBounded_wrapLoop {subWidth : Bool} {w base off slots door L : ℕ}
-    (hlay : FitsLayout r (targetWidth subWidth w) base off slots L)
-    {t : Cond r} {lc : Code B 3} {x : Data r} {μ : PMF (Data r)} {T T' : ℝ≥0∞}
-    (he : ExecCodeDistBounded (targetWidth subWidth w) (targetBound base slots L) lc
+    (hlay : FitsLayout r (targetWidth subWidth w) base off slots L) (isU : Bool)
+    {t : Cond r} {b : Code B r} {x : Data r} {μ : PMF (Data r)} {T T' : ℝ≥0∞}
+    (he : ExecCodeDistBounded (targetWidth subWidth w) (targetBound base slots L)
+      (mkLoopCode isU (condOp t) (compiledLoopBody φ off t (compileCode φ subWidth off slots b)))
       (embCond base off slots door t x) (μ.map (embCond base off slots door t)) T')
     (hle : T' + 8 ≤ (dilation : ℝ≥0∞) * T) :
     ExecCodeDistBounded (targetWidth subWidth w) (targetBound base slots L)
-      (.seq (loadCond φ off t) (.seq lc clearScratch)) (emb base off slots door x)
-      (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) :=
-  (ExecCodeDistBounded.seq_pure (.of_execBoundedExact (loadCond_execBoundedExact φ hlay t x))
+      (compileCode φ subWidth off slots (mkLoopCode isU t b)) (emb base off slots door x)
+      (μ.map (emb base off slots door)) ((dilation : ℝ≥0∞) * T) ∧
+    ∀ u t' b', mkLoopCode isU t b = mkLoopCode u t' b' → ∃ T'', T'' + 8 ≤ (dilation : ℝ≥0∞) * T ∧
+      ExecCodeDistBounded (targetWidth subWidth w) (targetBound base slots L)
+        (mkLoopCode u (condOp t') (compiledLoopBody φ off t' (compileCode φ subWidth off slots b')))
+        (embCond base off slots door t' x) (μ.map (embCond base off slots door t')) T'' := by
+  have hwrap := (ExecCodeDistBounded.seq_pure
+    (.of_execBoundedExact (loadCond_execBoundedExact φ hlay t x))
     (distBounded_post_det (A := embCond base off slots door t)
       (fun y => decode_embWith hlay.off_add_le y) he
       (fun y => clearScratch_execBoundedExact y))).congr_dist rfl (by
     calc _ = T' + 8 := by push_cast; ring
       _ ≤ _ := hle)
+  exact ⟨by cases isU <;> exact hwrap, fun u _ _ hc => by
+    cases isU <;> cases u <;> cases hc <;> exact ⟨_, hle, he⟩⟩
 
 private theorem distBounded_eval_map {α β : Type} {m : ProbComp (α × ℕ)} {q : ProbComp (β × ℕ)}
     {A : α → β} (hf : Prod.fst <$> q = (A ∘ Prod.fst) <$> m) :
@@ -535,27 +546,30 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
   let L' := targetBound base slots L
   let E := emb (r := r) base off slots door
   let EC (t : Cond r) := embCond (r := r) base off slots door t
+  let stepLoop (isU : Bool) (t : Cond r) (b : Code B r) :=
+    mkLoopCode isU (condOp t) (compiledLoopBody φ off t (compileCode φ subWidth off slots b))
   suffices H : ∀ {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T : ℝ≥0∞},
       ExecCodeDistBounded w L c x μ T →
       ExecCodeDistBounded w' L' (compileCode φ subWidth off slots c) (E x) (μ.map E)
         ((dilation : ℝ≥0∞) * T) ∧
-      ∀ t b, c = .loop t b → ∃ T', T' + 8 ≤ (dilation : ℝ≥0∞) * T ∧
-        ExecCodeDistBounded w' L'
-          (.loop (condOp t) (compiledLoopBody φ off t
-            (compileCode φ subWidth off slots b))) (EC t x) (μ.map (EC t)) T' from (H h).1
+      ∀ isU t b, c = mkLoopCode isU t b → ∃ T', T' + 8 ≤ (dilation : ℝ≥0∞) * T ∧
+        ExecCodeDistBounded w' L' (stepLoop isU t b) (EC t x) (μ.map (EC t)) T' from (H h).1
   intro c x μ T h
   induction h with
   | @of_execRand _ _ m hmb =>
-    obtain ⟨⟨m', hm', hfst, hexp⟩, hmloop, _⟩ :=
+    obtain ⟨⟨m', hm', hfst, hexp⟩, hmloop, hmuntil⟩ :=
       compileCode_execRandBounded_full φ hArity hw hlay (door := door) hmb
     refine ⟨(ExecCodeDistBounded.of_execRandBounded hm').congr_dist
-      (distBounded_eval_map hfst) hexp, fun t b hc => by
-        obtain ⟨ml', hml', hfl, hel⟩ := hmloop t b hc
-        exact ⟨_, hel, (distBounded_eval_map hfl) ▸ .of_execRandBounded hml'⟩⟩
+      (distBounded_eval_map hfst) hexp, fun isU t b hc => by
+        cases isU
+        · obtain ⟨ml', hml', hfl, hel⟩ := hmloop t b hc
+          exact ⟨_, hel, (distBounded_eval_map hfl) ▸ .of_execRandBounded hml'⟩
+        · obtain ⟨ml', hml', hfl, hel⟩ := hmuntil t b hc
+          exact ⟨_, hel, (distBounded_eval_map hfl) ▸ .of_execRandBounded hml'⟩⟩
   | mono _ hle ih =>
-    exact ⟨ih.1.mono (mul_le_mul_right hle _), fun t b hc => by
-      obtain ⟨T', hT', hd'⟩ := ih.2 t b hc
-      exact ⟨T', hT'.trans (mul_le_mul_right hle _), hd'⟩⟩
+    exact ⟨ih.1.mono (mul_le_mul_right hle _), fun isU t b hc =>
+      let ⟨T', hT', hd'⟩ := ih.2 isU t b hc
+      ⟨T', hT'.trans (mul_le_mul_right hle _), hd'⟩⟩
   | @seq _ _ _ μ₁ μ₂ _ T₂ _ _ ih1 ih2 =>
     have hE := emb_injective (r := r) (base := base) (off := off) (slots := slots) (door := door)
       hlay.off_add_le
@@ -565,27 +579,23 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
       obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
       dsimp only [E]
       rw [hE.extend_apply, hE.extend_apply]
-      exact (ih2 y hy).1).congr_dist hm (by rw [ht, mul_add]), by simp⟩
+      exact (ih2 y hy).1).congr_dist hm (by rw [ht, mul_add]),
+      fun u _ _ hc => by cases u <;> cases hc⟩
   | @branch_pos t p q a μ0 T0 ht _ ih =>
     exact ⟨distBounded_branch_lift φ hlay t (compileCode φ subWidth off slots p)
       (compileCode φ subWidth off slots q) _ a μ0 T0 (by norm_num [dilation]) ih.1
-      (.branch_pos ((condOp_holds base off slots door t a).mpr ht)), by simp⟩
+      (.branch_pos ((condOp_holds base off slots door t a).mpr ht)),
+      fun u _ _ hc => by cases u <;> cases hc⟩
   | @branch_neg t p q a μ0 T0 ht _ ih =>
     exact ⟨distBounded_branch_lift φ hlay t (compileCode φ subWidth off slots p)
       (compileCode φ subWidth off slots q) _ a μ0 T0 (by norm_num [dilation]) ih.1
-      (.branch_neg (mt (condOp_holds base off slots door t a).mp ht)), by simp⟩
-  | @loop_iter t b a μb μl Tb Tl ht _ _ ihb ihl =>
+      (.branch_neg (mt (condOp_holds base off slots door t a).mp ht)),
+      fun u _ _ hc => by cases u <;> cases hc⟩
+  | @loop_iter t b a μb μl Tb Tl ht _ _ ihb ihl
+  | @loopUntil_iter t b a μb μl Tb Tl ht _ _ ihb ihl =>
     have hEC : Function.Injective (EC t) := embWith_injective hlay.off_add_le _ _
     let Tl' := Function.extend (EC t) (fun y => (dilation : ℝ≥0∞) * Tl y) (fun _ => 0)
     obtain ⟨hm, ht_sum⟩ := distBounded_extend hEC μb μl Tl
-    have hinner := (ExecCodeDistBounded.loop_iter (Tl := Tl')
-      ((condOp_holds base off slots door t a).mpr ht)
-      (distBounded_loopBody φ hlay t _ ihb.1) fun z hz => by
-        obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
-        obtain ⟨Ty, hTy, hdy⟩ := (ihl y hy).2 t b rfl
-        dsimp only [Tl', EC]
-        rw [hEC.extend_apply, hEC.extend_apply]
-        exact hdy.mono (le_trans le_self_add hTy)).congr_dist hm le_rfl
     have hbd : (dilation : ℝ≥0∞) * Tb + 8 + 2 + ∑' z, (PMF.map (EC t) μb) z * Tl' z + 8 ≤
         (dilation : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y) := by
       dsimp only [Tl']
@@ -594,9 +604,26 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
         (dilation : ℝ≥0∞) * (Tb + ∑' y, μb y * Tl y) + 18 by ring]
       have h18 : (18 : ℝ≥0∞) ≤ (dilation : ℝ≥0∞) * 2 := by norm_num [dilation]
       exact (add_le_add le_rfl h18).trans_eq (by ring)
-    exact ⟨distBounded_wrapLoop φ hlay hinner hbd, fun _ _ hc => by
-      cases hc
-      exact ⟨_, hbd, hinner⟩⟩
+    have hcont (isU : Bool)
+        (hsrc : ∀ y ∈ μb.support, ∃ Ty, Ty + 8 ≤ (dilation : ℝ≥0∞) * Tl y ∧
+          ExecCodeDistBounded w' L' (stepLoop isU t b) (EC t y) ((μl y).map (EC t)) Ty) :
+        ∀ z ∈ (PMF.map (EC t) μb).support, ExecCodeDistBounded w' L' (stepLoop isU t b)
+          z (Function.extend (EC t) (fun y => (μl y).map (EC t)) PMF.pure z) (Tl' z) := by
+      intro z hz
+      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
+      obtain ⟨Ty, hTy, hdy⟩ := hsrc y hy
+      dsimp only [Tl', EC]
+      rw [hEC.extend_apply, hEC.extend_apply]
+      exact hdy.mono (le_trans le_self_add hTy)
+    first
+      | exact distBounded_wrapLoop φ hlay false ((ExecCodeDistBounded.loop_iter (Tl := Tl')
+          ((condOp_holds base off slots door t a).mpr ht)
+          (distBounded_loopBody φ hlay t _ ihb.1)
+          (hcont false fun y hy => (ihl y hy).2 false t b rfl)).congr_dist hm le_rfl) hbd
+      | exact distBounded_wrapLoop φ hlay true ((ExecCodeDistBounded.loopUntil_iter (Tl := Tl')
+          (mt (condOp_holds base off slots door t a).mp ht)
+          (distBounded_loopBody φ hlay t _ ihb.1)
+          (hcont true fun y hy => (ihl y hy).2 true t b rfl)).congr_dist hm le_rfl) hbd
   | @loop_geometric t b _ _ _ _ B_body p_exit _ hp hpt _ hB hinv hpx ha ihb =>
     have hinner := ExecCodeDist.loop_geometric_map (leaf' := ExecRandBounded w' L')
       (embWith_injective hlay.off_add_le _ _) (condOp_holds base off slots door t)
@@ -607,9 +634,7 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
         (dilation : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) := by
       rw [mul_add, ← mul_div_assoc, mul_add, add_assoc _ 8 2, add_assoc _ 2 8]
       gcongr <;> norm_num [dilation]
-    exact ⟨distBounded_wrapLoop φ hlay hinner hbd, fun _ _ hc => by
-      cases hc
-      exact ⟨_, hbd, hinner⟩⟩
+    exact distBounded_wrapLoop φ hlay false hinner hbd
 
 /-- Lift a compositional distributional execution `ExecCodeDist` preserved by `Inv` to `Code B 3`
 with expected-time dilation at most `dilation = 14`. For same-width bounds with `L < 2 ^ w` or to

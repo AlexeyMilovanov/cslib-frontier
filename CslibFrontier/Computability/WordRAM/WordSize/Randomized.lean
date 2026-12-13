@@ -41,13 +41,13 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
   (strictly below `R / M ^ a` when `1 ≤ R`, `0 < M`, and `M ≤ 2 ^ w₂`), and finite worst-case
   zero-retry execution for arbitrary `a` (including `a = 0`) whenever every executed source draw
   has dyadic cardinality `b + 1 = 2 ^ t`.
-* **Fixed-memory `loopUntil` handling:** `compileCodeRand_execRCodeDist`,
-  `compileCodeRand_firstTry_halted_le`, and `compileCodeRand_execRandBounded_two_pow` lift full
-  `ExecRandBounded` derivations including `Code.loopUntil`. `compileCodeRand_execCodeDistBounded`
-  targets `ExecCodeDistBounded` at tight frontier `base + packedWords S w₁ w₂` and guards
-  `IsLoopUntilFree c` by `w₂ < w₁ →` (supporting full `Code` in the growing regime `w₁ ≤ w₂`;
-  shrinking-regime `loopUntil` lifting is tracked on `#13297`). `compileCodeRand_execCodeDist`
-  delegates to it for compatibility.
+* **Fixed-memory `loopUntil` and retry-loop handling:** `compileCodeRand_execCodeDistBounded`,
+  `compileCodeRand_execRCodeDist`, `compileCodeRand_execCodeDist`, and `compileCodeRand_program`
+  lift full `ExecCodeDistBounded` derivations (including `Code.loopUntil` and unbounded
+  `loop_geometric` retry loops) across both growing (`w₁ ≤ w₂`) and shrinking
+  (`w₂ < w₁ ≤ C * w₂`) regimes. `compileCodeRand_firstTry_halted_le` and
+  `compileCodeRand_execRandBounded_two_pow` lift full finite-depth `ExecRandBounded` derivations
+  including `Code.loopUntil`.
 
 ## Main definitions
 
@@ -58,7 +58,6 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
   `Cslib.WordRAM.WordSize.randBidirOverhead`: width-uniform step bounds and dispatch overhead.
 * `Cslib.WordRAM.WordSize.decodeMultiData`, `Cslib.WordRAM.WordSize.bidirHaltedFiber`: logical
   state decoder and disjoint fixed-memory halting fibers.
-* `Cslib.WordRAM.WordSize.IsLoopUntilFree`: structural predicate excluding `Code.loopUntil`.
 * `Cslib.WordRAM.WordSize.MultiLoopSynced`: synchronization invariant matching source `cond.Holds`
   to the compiled multi-limb condition registers at loop headers.
 * `Cslib.WordRAM.WordSize.multiRandCode`: scratch-embedded multi-limb oversampling gadget.

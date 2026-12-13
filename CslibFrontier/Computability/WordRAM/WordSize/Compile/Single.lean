@@ -404,7 +404,8 @@ def compileCodeSingle (isExact : Bool) {r : ℕ} :
     Code (wordBasis isExact) r → Code .exact (singleRegs r) :=
   compileCodeSingleWithRand isExact fun d s => .rand (singleReg r d) (singleReg r s)
 
-private theorem cond_holds_single {r base S w₁ w₂ : ℕ} {src : Data r} {tgt : Data (singleRegs r)}
+/-- Condition truth is preserved across `singleReg` renaming under `SingleRel`. -/
+theorem cond_holds_single {r base S w₁ w₂ : ℕ} {src : Data r} {tgt : Data (singleRegs r)}
     (hrel : SingleRel r base S w₁ w₂ src tgt) (t : Cond r) :
     (t.rename (singleReg r)).Holds tgt ↔ t.Holds src := by
   cases t <;> simp [Cond.rename, Cond.Holds, hrel.reg_eq]
