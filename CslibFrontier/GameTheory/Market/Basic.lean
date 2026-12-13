@@ -12,11 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.Normed.Group.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Topology.Instances.Real.Lemmas
 
 /-!
@@ -185,6 +181,11 @@ theorem expenditure_sum {ι : Type*} (p : G → ℝ) (s : Finset ι) (x : ι →
 theorem expenditure_mono {p b₁ b₂ : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hb : ∀ g, b₁ g ≤ b₂ g) :
     expenditure p b₁ ≤ expenditure p b₂ :=
   Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hb g) (hp g)
+
+/-- For nonnegative bundles, expenditure is monotone in prices. -/
+theorem expenditure_mono_left {p₁ p₂ b : G → ℝ} (hp : ∀ g, p₁ g ≤ p₂ g) (hb : ∀ g, 0 ≤ b g) :
+    expenditure p₁ b ≤ expenditure p₂ b :=
+  Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hp g) (hb g)
 
 /-- At nonnegative prices, bundles whose aggregate is at most `b` cost at most `b` in total. -/
 theorem sum_expenditure_le {ι : Type*} {p b : G → ℝ} {s : Finset ι} {x : ι → G → ℝ}
@@ -396,11 +397,9 @@ theorem mem_demandSet_linearUtility_iff {v p : G → ℝ} {m : ℝ} {b : G → �
   · obtain rfl | hgg' := eq_or_ne g' g
     · exact le_rfl
     · let b' : G → ℝ := Function.update (Function.update b g 0) g' (b g' + p g * b g / p g')
-      have hb'_nn (k : G) : 0 ≤ b' k := by
-        simp only [b', Function.update_apply]
-        split_ifs
-        exacts [add_nonneg (hb.1.1 _) (div_nonneg (mul_nonneg (hp g).le hbg.le) (hp g').le),
-          le_rfl, hb.1.1 k]
+      have hb'_nn : ∀ k, 0 ≤ b' k := le_update_iff.2
+        ⟨add_nonneg (hb.1.1 g') (div_nonneg (mul_nonneg (hp g).le hbg.le) (hp g').le),
+          fun j _ => le_update_iff.2 ⟨le_rfl, fun k _ => hb.1.1 k⟩ j⟩
       have hb'_exp : expenditure p b' = expenditure p b := by
         simp [← sub_eq_zero, b', expenditure, ← Finset.sum_sub_distrib, ← mul_sub,
           sum_mul_update_two_sub p b hgg', mul_div_cancel₀ _ (hp g').ne']
