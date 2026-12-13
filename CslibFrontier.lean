@@ -15443,6 +15443,7 @@ public import CslibFrontier.Computability.Languages.D0L.Decidable
 public import CslibFrontier.Logics.FirstOrder.Ordered.Encoding
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.ExplicitTower
+public import CslibFrontier.Foundations.Geometry.FiniteHilbertCoordinates
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Concrete
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Positive
