@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.DualLPN
 public import CslibFrontier.Crypto.Protocols.MPC.DPF
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -24,7 +23,7 @@ import CslibFrontier.Tactic.SuppCases
 
 A *pseudorandom correlation generator* (PCG) for subfield VOLE over `𝔽₂ ⊆ (𝔽₂)^κ` stretches two
 short correlated seeds into a long VOLE correlation `w = u · Δ + v` with `u ∈ (𝔽₂)^M` and
-`Δ ∈ (𝔽₂)^κ`, by local computation only. This module formalizes the construction of
+`Δ ∈ (𝔽₂)^κ`, by local computation only. This module formalizes the typed core of
 [BoyleCouteauGilboaIshaiKohlScholl2019] (CRYPTO 2019, §5.1, Fig. 3; and the derived silent random
 OT of §5.2, Fig. 4), built on the GGM-tree DPF of `CslibFrontier/Crypto/Protocols/MPC/DPF.lean`
 (`treeDPF`) and the regular dual-LPN assumption of
@@ -39,12 +38,9 @@ OT of §5.2, Fig. 4), built on the GGM-tree DPF of `CslibFrontier/Crypto/Protoco
   `v = H · Eval(senderKey)`; the receiver outputs `w = H · Eval(receiverKey)`. Exact
   `VOLECorrelation.Valid` holds by DPF correctness (`pcgExpand_valid_of_mem_support_withDelta`,
   `pcgExpand_valid_of_mem_support`).
-* **Asymptotic security steps:** Under a length-doubling PRG, the sender's seed
-  (`pcgSenderView`) is computationally indistinguishable from uniform bits
-  (`pcgSenderView_indistinguishable`), and under the PRG together with `C.DualLPN`, the receiver's
-  DPF keys together with `u` (`pcgReceiverView`) are indistinguishable from uniform bits
-  (`pcgReceiverView_indistinguishable`), using `treeDPF_word_indistinguishable_of_sampler` and
-  `ComputationallyIndistinguishable.replicate_bind`.
+* **Word-level PCG security:** See `CslibFrontier/Crypto/Protocols/VOLE/PCG/SubfieldVOLE.lean` for
+  the word-level PPT `subfieldVOLEPCG` with uniform random `Δ` and Definition 12 `PCG.Secure` for
+  both corrupted parties (`subfieldVOLEPCG_secure`).
 * **Silent random OT (`silentROTSender`, `silentROTReceiver`):** From any subfield VOLE correlation,
   `silentROT_correct` shows the receiver recovers the pad selected by its choice bit, and
   `silentROT_idealVOLE_sender_indistinguishable` reduces sender privacy on ideal uniform subfield
@@ -52,14 +48,9 @@ OT of §5.2, Fig. 4), built on the GGM-tree DPF of `CslibFrontier/Crypto/Protoco
 
 ## Scope
 
-The security results here are intermediate steps (`#5293`, `#13167`), not the full cited theorems of
-[BoyleCouteauGilboaIshaiKohlScholl2019]:
+The silent-OT security result here is an intermediate step (`#5293`, `#13167`), not the full cited
+Theorem 26 of [BoyleCouteauGilboaIshaiKohlScholl2019]:
 
-* `pcgReceiverView_indistinguishable` and `pcgSenderView_indistinguishable` treat `Δ` as a fixed
-  deterministic polynomial-time family of length `n` rather than a uniformly sampled key revealed to
-  the distinguisher, use a fixed efficient `RegularCode` (`RegularCode.DualLPN` with regular
-  weight-`t` noise of Remark 9 rather than `HW_t` of Theorem 24), and argue key pseudorandomness
-  without defining or instantiating reverse-sampleable PCGs (Definition 12).
 * `silentROT_idealVOLE_sender_indistinguishable` reduces from the ideal uniform subfield VOLE
   distribution to one-bit `CorrelationRobust hash` ([IshaiKilianNissimPetrank2003], Definition 1)
   rather than `λ`-bit `𝔽₂`-correlation robustness (Definition 25, Theorem 26), and does not compose
@@ -72,8 +63,9 @@ The security results here are intermediate steps (`#5293`, `#13167`), not the fu
 * `Cslib.Crypto.Protocols.VOLE.pcgBlockGen`, `Cslib.Crypto.Protocols.VOLE.pcgGenWithDelta`,
   `Cslib.Crypto.Protocols.VOLE.pcgGen`, `Cslib.Crypto.Protocols.VOLE.pcgExpand`: seed generation
   and local VOLE expansion.
-* `Cslib.Crypto.Protocols.VOLE.pcgReceiverView`, `Cslib.Crypto.Protocols.VOLE.pcgSenderView`:
-  asymptotic party view distributions on bit words.
+* `Cslib.Crypto.Protocols.VOLE.pcgCode`, `Cslib.Crypto.Protocols.VOLE.pcgReceiverKeyWord`,
+  `Cslib.Crypto.Protocols.VOLE.pcgSenderSeedWord`: code and word-encoding bridges shared with
+  `SubfieldVOLE.lean`.
 * `Cslib.Crypto.Protocols.VOLE.silentROTSender`, `Cslib.Crypto.Protocols.VOLE.silentROTReceiver`,
   `Cslib.Crypto.Protocols.VOLE.silentROTUnchosen`,
   `Cslib.Crypto.Protocols.VOLE.silentROTOfIdealVOLEView`,
@@ -85,9 +77,8 @@ The security results here are intermediate steps (`#5293`, `#13167`), not the fu
 * `Cslib.Crypto.Protocols.VOLE.pcgExpand_valid_of_mem_support_withDelta`,
   `Cslib.Crypto.Protocols.VOLE.pcgExpand_valid_of_mem_support`,
   `Cslib.Crypto.Protocols.VOLE.pcgExpand_subfield`: exact VOLE validity and subfield property.
-* `Cslib.Crypto.Protocols.VOLE.pcgReceiverView_indistinguishable`,
-  `Cslib.Crypto.Protocols.VOLE.pcgSenderView_indistinguishable`: computational indistinguishability
-  of the receiver and sender views from uniform bits.
+* `Cslib.Crypto.Protocols.VOLE.eval_replicate_append_split`: splitting replicated independent
+  concatenated draws into independent prefix and suffix lists.
 * `Cslib.Crypto.Protocols.VOLE.silentROT_correct`,
   `Cslib.Crypto.Protocols.VOLE.silentROT_idealVOLE_sender_indistinguishable`: silent random OT
   correctness and ideal-VOLE sender privacy under correlation robustness.
@@ -239,7 +230,7 @@ theorem pcgExpand_subfield
 
 section Words
 
-variable (generator : List Bool → List Bool) (C : RegularCode) (delta : ℕ → List Bool)
+variable (C : RegularCode)
 
 /-- The code `C` at parameter `n` as bits: the `m`-th bit of the column of block `j` at offset
 `x`. -/
@@ -256,64 +247,9 @@ variable (generator : List Bool → List Bool) (C : RegularCode) (delta : ℕ �
   (List.ofFn fun j =>
     encodeDPFTreeKey (s.blocks j).senderKey ++ List.ofFn (s.blocks j).point).flatten
 
-/-- The seeds at parameter `n`: DPF seed length `n`, the PRG `wordPRG generator n`, the global key
-`delta n` and the blocks of the code `C`. -/
-@[expose] noncomputable def pcgSeedsAt (n : ℕ) :
-    ProbComp (PCGSeeds n (C.blockDepth n) (C.blocks n)) :=
-  pcgGenWithDelta (wordPRG generator n) (C.blocks n) (BitString.ofList n (delta n))
-
-/-- The receiver's seed together with the sender's output `u = e · H`, as a word. -/
-@[expose] noncomputable def pcgReceiverView (n : ℕ) : PMF (List Bool) :=
-  (ProbComp.eval (pcgSeedsAt generator C delta n)).map fun s =>
-    pcgReceiverKeyWord s ++ List.ofFn (pcgSenderBits (pcgCode C n) s)
-
-/-- The sender's seed, as a word. -/
-@[expose] noncomputable def pcgSenderView (n : ℕ) : PMF (List Bool) :=
-  (ProbComp.eval (pcgSeedsAt generator C delta n)).map pcgSenderSeedWord
-
-/-- One block as a word: party `b`'s key word followed by a uniform offset. -/
-private noncomputable def pcgUnit (b : Bool) (n : ℕ) : ProbComp (List Bool) :=
-  treeDPFSampledKeyWord generator b (fun n => BitString.sampleList (C.blockDepth n))
-    (fun _ r => r) (fun n _ => delta n) (fun _ r => r) n
-
-private theorem eval_pcgUnit (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (b : Bool)
-    (n : ℕ) (hdelta : (delta n).length = n) :
-    ProbComp.eval (pcgUnit generator C delta b n) =
-      (ProbComp.eval (pcgBlockGen (d := C.blockDepth n) (wordPRG generator n)
-        (BitString.ofList n (delta n)))).map fun blk =>
-          let k := if b then blk.receiverKey else blk.senderKey
-          encodeDPFTreeKey k ++ List.ofFn blk.point := by
-  simp only [pcgUnit, treeDPFSampledKeyWord, pcgBlockGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform, PMF.bind_map,
-    PMF.map_bind]
-  refine congrArg _ (funext fun x => ?_)
-  rw [Function.comp_apply, eval_treeDPFKeyWord generator hlen b (fun _ => List.ofFn x)
-    (fun _ => delta n) n (C.blockDepth n) (List.length_ofFn) hdelta, BitString.ofList_ofFn]
-  simp only [eval_treeDPFKeyProg, PMF.map_comp, PMF.bind_map, Function.comp_def, PMF.pure_map]
-
-private noncomputable def pcgIdealUnit (C : RegularCode) (n : ℕ) : ProbComp (List Bool) := do
-  let r ← BitString.sampleList (C.blockDepth n)
-  let key ← BitString.sampleList (n + C.blockDepth n * (n + 2) + n)
-  return key ++ r
-
-private theorem eval_replicate_pcgUnit (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
-    (b : Bool) (n : ℕ) (hdelta : (delta n).length = n) :
-    ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgUnit generator C delta b n)) =
-      (ProbComp.eval (pcgSeedsAt generator C delta n)).map fun s =>
-        List.ofFn fun j =>
-          encodeDPFTreeKey (if b then (s.blocks j).receiverKey else (s.blocks j).senderKey) ++
-            List.ofFn (s.blocks j).point := by
-  rw [pcgSeedsAt, pcgGenWithDelta, ProbComp.eval_bind]
-  simp only [ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  rw [ProbComp.eval_replicate_map (eval_pcgUnit generator C delta hlen b n hdelta) (C.blocks n),
-    ← OracleComp.map_ofFn_replicateFin, ProbComp.eval_map, PMF.map_comp]
-  change _ = (ProbComp.eval (OracleComp.replicateFin (C.blocks n)
-    (pcgBlockGen (wordPRG generator n) (BitString.ofList n (delta n))))).map _
-  congr 1
-  funext blks
-  simp [Function.comp_def, List.map_ofFn]
-
-private theorem eval_replicate_split (S₁ S₂ : ProbComp (List Bool)) (L : ℕ)
+/-- Splitting `t` independent draws of `k ++ r` (where every supported `k` has fixed length `L`)
+into the list of `L`-bit prefixes and the list of suffixes yields independent replicated lists. -/
+theorem eval_replicate_append_split (S₁ S₂ : ProbComp (List Bool)) (L : ℕ)
     (hL : ∀ k ∈ (ProbComp.eval S₂).support, k.length = L) :
     ∀ t : ℕ,
       (ProbComp.eval (OracleComp.replicate t (do
@@ -324,208 +260,31 @@ private theorem eval_replicate_split (S₁ S₂ : ProbComp (List Bool)) (L : ℕ
         (ProbComp.eval (OracleComp.replicate t S₁)).map fun rs => (ks, rs)
   | 0 => by simp
   | t + 1 => by
-    have ih := eval_replicate_split S₁ S₂ L hL t
+    have ih := eval_replicate_append_split S₁ S₂ L hL t
     simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-    rw [PMF.bind_comm (ProbComp.eval S₁)]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-    have hk_len : k.length = L := hL k hk
-    rw [PMF.bind_map]
-    dsimp only [Function.comp_def]
-    rw [PMF.bind_comm (ProbComp.eval (OracleComp.replicate t S₂))]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-    trans ((ProbComp.eval (OracleComp.replicate t (do
-        let r ← S₁
-        let k ← S₂
-        return k ++ r))).map (fun bs => (bs.map (·.take L), bs.map (·.drop L)))).map
-          (fun p => (k :: p.1, x :: p.2))
-    · rw [PMF.map_comp, PMF.map_comp]
-      congr 1
-      funext rest
-      simp [List.take_left' hk_len, List.drop_left' hk_len]
-    · rw [ih]
-      simp [PMF.map, Function.comp_def]
-
-private noncomputable def pcgReceiverProcess (C : RegularCode) (n : ℕ)
-    (blocks : List (List Bool)) : ProbComp (List Bool) :=
-  let L := n + C.blockDepth n * (n + 2) + n
-  return (blocks.map (·.take L)).flatten ++ C.syndrome n (blocks.map (·.drop L))
-
-private theorem isPPTOn_pcgReceiverProcess {C : RegularCode} (hC : C.IsEfficient) :
-    IsPPTOn (encProd encUnary (encList encBits)) encBits
-      (fun p => pcgReceiverProcess C p.1 p.2) := by
-  have _ := hC.blockDepth
-  have _ := hC.syndrome
-  realize_ppt [pcgReceiverProcess]
-
-private theorem eval_pcgReceiverProcess_real (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
-    (n : ℕ) (hdelta : (delta n).length = n) :
-    ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgUnit generator C delta true n) >>=
-        pcgReceiverProcess C n) =
-      pcgReceiverView generator C delta n := by
-  rw [ProbComp.eval_bind, eval_replicate_pcgUnit generator C delta hlen true n hdelta, PMF.bind_map]
-  simp only [pcgReceiverProcess, ProbComp.eval_pure, pcgReceiverView, PMF.map, Function.comp_def,
-    ↓reduceIte]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun s _ => ?_
-  have hk (j : Fin (C.blocks n)) := length_encodeDPFTreeKey (s.blocks j).receiverKey
-  simp only [List.map_ofFn, Function.comp_def, C.syndrome_ofFn, pcgReceiverKeyWord]
-  refine congrArg PMF.pure (congrArg₂ (· ++ ·) ?_ ?_)
-  · exact congrArg List.flatten (congrArg List.ofFn (funext fun j => List.take_left' (hk j)))
-  · refine congrArg List.ofFn (funext fun m => Finset.sum_congr rfl fun j _ => ?_)
-    rw [List.drop_left' (hk j)]
-    rfl
-
-private theorem eval_pcgReceiverProcess_ideal (C : RegularCode) (n : ℕ) :
-    ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgIdealUnit C n) >>=
-        pcgReceiverProcess C n) =
-      (ProbComp.eval (C.syndromeSample n)).bind fun syn => ProbComp.eval (do
-        let keys ← OracleComp.replicate (C.blocks n)
-          (BitString.sampleList (n + C.blockDepth n * (n + 2) + n))
-        return keys.flatten ++ syn) := by
-  set L := n + C.blockDepth n * (n + 2) + n
-  have hsplit := eval_replicate_split (BitString.sampleList (C.blockDepth n))
-    (BitString.sampleList L) L (fun _ hk => BitString.length_of_mem_support_uniformList
-      (by simpa only [BitString.eval_sampleList] using hk)) (C.blocks n)
-  have hproc : ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgIdealUnit C n) >>=
-      pcgReceiverProcess C n) =
-      ((ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgIdealUnit C n))).map
-        (fun bs => (bs.map (·.take L), bs.map (·.drop L)))).map
-          (fun p => p.1.flatten ++ C.syndrome n p.2) := by
-    simp [L, pcgReceiverProcess, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def]
-  rw [hproc, show pcgIdealUnit C n = (do
-      let r ← BitString.sampleList (C.blockDepth n)
-      let key ← BitString.sampleList L
-      return key ++ r) from rfl, hsplit, PMF.map_bind]
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  simp only [RegularCode.syndromeSample, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind]
-
-private theorem pcgUnit_replicate_indistinguishable {generator : List Bool → List Bool}
-    (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
-    (hblocks : ComputableInPolyTime C.blocks encUnary encUnary)
-    (hdepth : ComputableInPolyTime C.blockDepth encUnary encUnary)
-    (b : Bool) {delta : ℕ → List Bool}
-    (hdelta : ComputableInPolyTime delta encUnary encBits)
-    (hdelta_len : ∀ n, (delta n).length = n)
-    {process : ℕ → List (List Bool) → ProbComp (List Bool)}
-    (hproc : IsPPTOn (encProd encUnary (encList encBits)) encBits
-      (fun p => process p.1 p.2)) :
-    ComputationallyIndistinguishable
-      (fun n => ProbComp.eval (OracleComp.replicate (C.blocks n)
-        (pcgUnit generator C delta b n) >>= process n))
-      (fun n => ProbComp.eval (OracleComp.replicate (C.blocks n)
-        (pcgIdealUnit C n) >>= process n)) := by
-  have hunit := treeDPF_word_indistinguishable_of_sampler hprg b
-    (depth := C.blockDepth) (sample := fun n => BitString.sampleList (C.blockDepth n))
-    (point := fun _ r => r) (payload := fun n _ => delta n) (aux := fun _ r => r)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun n _ hr => BitString.length_of_mem_support_uniformList
-      (by simpa only [BitString.eval_sampleList] using hr))
-    (fun n _ _ => hdelta_len n)
-  have horig : IsPPTOn encUnary encBits (pcgUnit generator C delta b) :=
-    isPPTOn_treeDPFSampledKeyWord b hprg.polyTime
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hideal : IsPPTOn encUnary encBits (pcgIdealUnit C) := by
-    realize_ppt [pcgIdealUnit]
-  exact ComputationallyIndistinguishable.replicate_bind horig hideal hunit hblocks hproc
-
-/-- Step toward [BoyleCouteauGilboaIshaiKohlScholl2019], Theorem 24 (`σ = 1`, receiver view; not
-the cited result; `#5293`, `#13167`). Under a length-doubling PRG and regular dual-LPN for an
-efficient code `C`, the receiver's DPF keys together with the sender's output `u = e · H` are
-computationally indistinguishable from independent uniform bit strings, for any deterministic
-polynomial-time global key family `delta` of length `n`.
-
-Open gaps relative to Theorem 24 (`#5293`, `#13167`): `Δ` is a deterministic polynomial-time family
-rather than uniformly sampled and revealed to the distinguisher; the code `C` is a fixed efficient
-family; the dual-LPN assumption uses regular weight-`t` noise (Remark 9) rather than `HW_t`; and
-reverse-sampleability (Definition 12) is not formalized. -/
-theorem pcgReceiverView_indistinguishable {generator : List Bool → List Bool}
-    (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
-    (hC : C.IsEfficient) (hLPN : C.DualLPN) {delta : ℕ → List Bool}
-    (hdelta : ComputableInPolyTime delta encUnary encBits)
-    (hdelta_len : ∀ n, (delta n).length = n) :
-    ComputationallyIndistinguishable (pcgReceiverView generator C delta)
-      (fun n => BitString.uniformList
-        (C.blocks n * (n + C.blockDepth n * (n + 2) + n) + C.length n)) := by
-  have hstep1 := pcgUnit_replicate_indistinguishable hprg hC.blocks hC.blockDepth true hdelta
-    hdelta_len (isPPTOn_pcgReceiverProcess hC)
-  have hreal_eq : (fun n => ProbComp.eval (OracleComp.replicate (C.blocks n)
-      (pcgUnit generator C delta true n) >>= pcgReceiverProcess C n)) =
-      pcgReceiverView generator C delta :=
-    funext fun n => eval_pcgReceiverProcess_real generator C delta hprg.length_eq n (hdelta_len n)
-  have hmid_eq : (fun n => ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgIdealUnit C n) >>=
-      pcgReceiverProcess C n)) = _ :=
-    funext fun n => eval_pcgReceiverProcess_ideal C n
-  rw [hreal_eq, hmid_eq] at hstep1
-  have hstep2 := ComputationallyIndistinguishable.bind hLPN (process := fun n syn => do
-      let keys ← OracleComp.replicate (C.blocks n)
-        (BitString.sampleList (n + C.blockDepth n * (n + 2) + n))
-      return keys.flatten ++ syn) (by have _ := hC.blocks; have _ := hC.blockDepth; realize_ppt)
-  rw [show (fun n => (BitString.uniformList (C.length n)).bind fun syn => ProbComp.eval (do
-      let keys ← OracleComp.replicate (C.blocks n)
-        (BitString.sampleList (n + C.blockDepth n * (n + 2) + n))
-      return keys.flatten ++ syn)) =
-      fun n => BitString.uniformList
-        (C.blocks n * (n + C.blockDepth n * (n + 2) + n) + C.length n) from funext fun n => by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [PMF.bind_comm]
-    trans ((ProbComp.eval (OracleComp.replicate (C.blocks n)
-        (BitString.sampleList (n + C.blockDepth n * (n + 2) + n)))).map List.flatten).bind
-        fun left => (BitString.uniformList (C.length n)).map (left ++ ·)
-    · simp [PMF.map, PMF.bind_bind, Function.comp_def]
-    · rw [ProbComp.eval_replicate_sampleList_flatten, ← BitString.uniformList_add]] at hstep2
-  exact hstep1.trans hstep2
-
-/-- Step toward [BoyleCouteauGilboaIshaiKohlScholl2019], Theorem 24 (sender seed; not the cited
-result; `#5293`, `#13167`). Under a length-doubling PRG and polynomial-time block schedules
-`C.blocks` and `C.blockDepth`, the sender's seed (its `t` DPF keys and noise offsets) is
-computationally indistinguishable from uniform bits, and in particular hides the global key `delta`
-across any two efficient length-`n` families.
-
-Open gaps relative to Theorem 24 (`#5293`, `#13167`): `Δ` is a deterministic polynomial-time family
-rather than uniformly sampled, and reverse-sampleability (Definition 12) is not formalized. -/
-theorem pcgSenderView_indistinguishable {generator : List Bool → List Bool}
-    (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) {C : RegularCode}
-    (hblocks : ComputableInPolyTime C.blocks encUnary encUnary)
-    (hdepth : ComputableInPolyTime C.blockDepth encUnary encUnary) {delta : ℕ → List Bool}
-    (hdelta : ComputableInPolyTime delta encUnary encBits)
-    (hdelta_len : ∀ n, (delta n).length = n) :
-    ComputationallyIndistinguishable (pcgSenderView generator C delta)
-      (fun n => BitString.uniformList
-        (C.blocks n * (n + C.blockDepth n * (n + 2) + n + C.blockDepth n))) := by
-  have hproc : IsPPTOn (encProd encUnary (encList encBits)) encBits
-      (fun p : ℕ × List (List Bool) => (pure p.2.flatten : ProbComp (List Bool))) := by
-    realize_ppt
-  have hrep := pcgUnit_replicate_indistinguishable hprg hblocks hdepth false hdelta hdelta_len
-    (process := fun _ bs => pure bs.flatten) hproc
-  have hreal_eq : (fun n => ProbComp.eval (OracleComp.replicate (C.blocks n)
-      (pcgUnit generator C delta false n) >>= fun bs => pure bs.flatten)) =
-      pcgSenderView generator C delta := by
-    funext n
-    rw [ProbComp.eval_bind, eval_replicate_pcgUnit generator C delta hprg.length_eq false n
-      (hdelta_len n), PMF.bind_map]
-    simp only [pcgSenderView, ProbComp.eval_pure, PMF.map, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  have hideal_unit : ∀ n, ProbComp.eval (pcgIdealUnit C n) =
-      BitString.uniformList (n + C.blockDepth n * (n + 2) + n + C.blockDepth n) := fun n => by
-    simp only [pcgIdealUnit, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure]
-    rw [PMF.bind_comm]
-    simpa [PMF.map, Function.comp_def] using
-      (BitString.uniformList_add (n + C.blockDepth n * (n + 2) + n) (C.blockDepth n)).symm
-  have hideal_eq : (fun n => ProbComp.eval (OracleComp.replicate (C.blocks n)
-      (pcgIdealUnit C n) >>= fun bs => pure bs.flatten)) =
-      fun n => BitString.uniformList
-        (C.blocks n * (n + C.blockDepth n * (n + 2) + n + C.blockDepth n)) := by
-    funext n
-    rw [ProbComp.eval_bind]
-    have hcongr := ProbComp.eval_replicate_congr
-      ((hideal_unit n).trans (BitString.eval_sampleList _).symm) (C.blocks n)
-    simp only [ProbComp.eval_pure]
-    change ((ProbComp.eval (OracleComp.replicate (C.blocks n) (pcgIdealUnit C n))).map
-      List.flatten) = _
-    rw [hcongr, ProbComp.eval_replicate_sampleList_flatten]
-  rwa [hreal_eq, hideal_eq] at hrep
+    trans (ProbComp.eval S₂).bind fun k =>
+      (ProbComp.eval S₁).bind fun x =>
+        (ProbComp.eval (OracleComp.replicate t (do
+          let r ← S₁
+          let k ← S₂
+          return k ++ r))).bind fun rest =>
+            PMF.pure ((k ++ x).take L :: rest.map (·.take L),
+              (k ++ x).drop L :: rest.map (·.drop L))
+    · pmf_swap
+    · refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+      have hk_len : k.length = L := hL k hk
+      trans (ProbComp.eval S₁).bind fun x =>
+        (ProbComp.eval (OracleComp.replicate t S₂)).bind fun ks =>
+          (ProbComp.eval (OracleComp.replicate t S₁)).bind fun rs =>
+            PMF.pure (k :: ks, x :: rs)
+      · refine Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
+        have hstep := congrArg (PMF.map fun p : List (List Bool) × List (List Bool) =>
+            (k :: p.1, x :: p.2)) ih
+        simpa [PMF.map_comp, PMF.map_bind, PMF.map, Function.comp_def, List.take_left' hk_len,
+          List.drop_left' hk_len] using hstep
+      · simp only [Function.comp_def, PMF.map]
+        pmf_swap
 
 end Words
 

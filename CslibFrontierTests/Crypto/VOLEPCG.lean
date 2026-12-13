@@ -7,10 +7,8 @@ Authors: D-Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.DualLPN
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.VOLE.PCG
-import CslibFrontier.Probability.Product
+import CslibFrontier.Crypto.Protocols.VOLE.PCG.SubfieldVOLE
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -19,7 +17,7 @@ import CslibFrontier.Tactic.RealizePPT
 1. Non-vacuity of `Cslib.Crypto.RegularCode.DualLPN`: the all-zero code is distinguishable from
    uniform bit strings with advantage `1 / 2`.
 2. Concrete efficiency check `zeroCode_isEfficient` and joint side-condition check
-   `senderView_instantiation` for `pcgSenderView_indistinguishable`.
+   `subfieldVOLE_secureAt_false_instantiation` for `subfieldVOLEPCG_secureAt_false`.
 -/
 
 set_option linter.privateModule false
@@ -97,26 +95,15 @@ end Nonvacuity
 
 section SideConditions
 
-/-- All-false `n`-bit key family for checking the concrete side conditions of the PCG theorems. -/
-def zeroDelta (n : ℕ) : List Bool := List.replicate n false
+private theorem zeroCode_blockLen : PolynomiallyBounded fun n => 2 ^ zeroCode.blockDepth n :=
+  PolynomiallyBounded.const 2
 
-theorem zeroDelta_polyTime : ComputableInPolyTime zeroDelta encUnary encBits := by
-  unfold zeroDelta
-  realize_ppt
-
-theorem zeroDelta_length (n : ℕ) : (zeroDelta n).length = n :=
-  List.length_replicate
-
-/-- Concrete side conditions of `pcgSenderView_indistinguishable` are jointly satisfiable for
-`zeroCode` and `zeroDelta` given a PRG. -/
-theorem senderView_instantiation {generator : List Bool → List Bool}
+/-- Concrete side conditions of `subfieldVOLEPCG_secureAt_false` (`hC` and `hblockLen`) are
+jointly satisfiable on `zeroCode` given a PRG. -/
+theorem subfieldVOLE_secureAt_false_instantiation {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun n => 2 * n + 2)) :
-    ComputationallyIndistinguishable (pcgSenderView generator zeroCode zeroDelta)
-      (fun n => BitString.uniformList
-        (zeroCode.blocks n *
-          (n + zeroCode.blockDepth n * (n + 2) + n + zeroCode.blockDepth n))) :=
-  pcgSenderView_indistinguishable hprg zeroCode_isEfficient.blocks zeroCode_isEfficient.blockDepth
-    zeroDelta_polyTime zeroDelta_length
+    (subfieldVOLEPCG hprg.polyTime zeroCode_isEfficient zeroCode_blockLen).SecureAt false :=
+  subfieldVOLEPCG_secureAt_false hprg zeroCode_isEfficient zeroCode_blockLen
 
 end SideConditions
 

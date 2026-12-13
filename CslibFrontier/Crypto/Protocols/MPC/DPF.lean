@@ -1324,6 +1324,25 @@ private def treeDPFAssembleWord (generator : List Bool → List Bool) (κ : ℕ)
   sB ++ cwsPrefix ++ cw ++
     dpfGenTailWord generator κ nextB.fst nextB.snd nextO.fst nextO.snd (α.drop (ω + 1)) β
 
+/-- Word-level key-pair sampler for BGI's GGM-tree DPF with `Out = BitString κ` (`convert = id`),
+returning `(encodeDPFTreeKey k₀, encodeDPFTreeKey k₁)`. -/
+noncomputable def dpfGenPairWord (generator : List Bool → List Bool) (κ : ℕ) (α β : List Bool) :
+    ProbComp (List Bool × List Bool) := do
+  let s₀ ← BitString.sampleList κ
+  let s₁ ← BitString.sampleList κ
+  let tail := dpfGenTailWord generator κ s₀ false s₁ true α β
+  pure (s₀ ++ tail, s₁ ++ tail)
+
+/-- Word-level evaluation of an encoded `BitString κ`-valued GGM-tree DPF key (`Out = BitString κ`,
+`convert = id`) at party `b` and input word `x` of depth `d`. -/
+def dpfEvalWord (generator : List Bool → List Bool) (κ d : ℕ) (b : Bool) (key x : List Bool) :
+    List Bool :=
+  let initSeed := key.take κ
+  let cws := (key.drop κ).take (d * (κ + 2))
+  let cwOut := (key.drop (κ + d * (κ + 2))).take κ
+  let st := dpfAdvancePrefixWord generator κ initSeed b x cws d
+  if st.2 then List.zipWith xor st.1 cwOut else st.1
+
 /-- Word-level single-key sampler for BGI's GGM-tree DPF with `Out = BitString κ`
 (`convert = id`). -/
 noncomputable def treeDPFKeyWord (generator : List Bool → List Bool) (b : Bool)
@@ -1516,6 +1535,28 @@ private theorem isPPT_treeDPFSampledWordReduction {generator : List Bool → Lis
   realize_ppt [treeDPFSampledWordReduction, treeDPFWordReduction, treeDPFAssembleWord,
     dpfStepWordOut, dpfCWWordFromOut]
 
+/-- **Uniform strict-PPT certificate for `dpfGenPairWord`**: generating an encoded BGI GGM-tree DPF
+key pair on words is uniform strict PPT given a polynomial-time PRG. -/
+@[program_certificate]
+theorem isPPTOn_dpfGenPairWord {generator : List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits) :
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits)
+      fun p : ℕ × List Bool × List Bool => dpfGenPairWord generator p.1 p.2.1 p.2.2 := by
+  have _ := dpfGenTailWord_polyTime hgen
+  realize_ppt [dpfGenPairWord]
+
+/-- **Polynomial-time certificate for `dpfEvalWord`**: evaluating an encoded BGI GGM-tree DPF key
+on a word input is computable in deterministic polynomial time. -/
+@[fun_prop]
+theorem dpfEvalWord_polyTime {generator : List Bool → List Bool}
+    (hgen : ComputableInPolyTime generator encBits encBits) (b : Bool) :
+    ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
+        dpfEvalWord generator p.1.1 p.1.2 b p.2.1 p.2.2)
+      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encBits := by
+  have _ := dpfAdvancePrefixWord_polyTime hgen
+  realize_ppt [dpfEvalWord]
+
 /-- **Uniform strict-PPT certificate for `treeDPFSampledKeyWord`**: for a uniform strict-PPT target
 sampler and point, payload and auxiliary maps computable in deterministic polynomial time, one
 uniform strict-PPT program samples the key word followed by the auxiliary word. -/
@@ -1686,6 +1727,30 @@ private theorem dpfGenTailWord_eq {κ n : ℕ} (generator : List Bool → List B
   have h := dpfGenTailStep_foldl_eq generator hlen b stB stO α hα β []
   simpa only [dpfGenTailWord, hα, List.nil_append] using h
 
+/-- `dpfGenPairWord` denotes the encoded key-pair distribution of `treeDPF` for
+`Out = BitString κ` (`convert = id`). -/
+theorem eval_dpfGenPairWord (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
+    (κ d : ℕ) (α β : List Bool) (hα : α.length = d) (hβ : β.length = κ) :
+    ProbComp.eval (dpfGenPairWord generator κ α β) =
+      (ProbComp.eval ((treeDPF (wordPRG generator κ) id).gen
+        (BitString.ofList d α) (BitString.ofList κ β))).map
+        (Prod.map encodeDPFTreeKey encodeDPFTreeKey) := by
+  simp only [dpfGenPairWord, treeDPF, treeDPFGenOfSeeds, ProbComp.eval_bind, ProbComp.eval_pure,
+    BitString.eval_sampleList, ProbComp.eval_uniform]
+  change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
+  rw [PMF.bind_map, PMF.map_bind]
+  refine congrArg _ (funext fun s₀ => ?_)
+  change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
+  rw [PMF.bind_map, PMF.map_bind]
+  refine congrArg _ (funext fun s₁ => ?_)
+  simp only [PMF.pure_map, Prod.map, encodeDPFTreeKey]
+  have htail := dpfGenTailWord_eq generator hlen false ⟨s₀, false⟩ ⟨s₁, true⟩ α hα
+    (BitString.ofList κ β)
+  rw [BitString.ofFn_ofList hβ] at htail
+  simp only [dpfGenTailParty, Bool.false_eq_true, ↓reduceIte] at htail
+  simp [htail, List.append_assoc]
+
 /-- `treeDPFKeyWord` denotes the encoded single-key distribution of `treeDPF` for
 `Out = BitString κ` (`convert = id`). -/
 theorem eval_treeDPFKeyWord (generator : List Bool → List Bool)
@@ -1700,10 +1765,10 @@ theorem eval_treeDPFKeyWord (generator : List Bool → List Bool)
     PMF.bind_bind, PMF.pure_bind]
   change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
   rw [PMF.bind_map, PMF.map_bind]
-  congr 1; funext s₀
+  refine congrArg _ (funext fun s₀ => ?_)
   change ((PMF.uniformOfFintype (BitString κ)).map List.ofFn).bind _ = _
   rw [PMF.bind_map, PMF.map_bind]
-  congr 1; funext s₁
+  refine congrArg _ (funext fun s₁ => ?_)
   simp only [PMF.map, PMF.pure_bind, Function.comp_def]
   apply congrArg PMF.pure
   have hβ_eq : β κ = List.ofFn (BitString.ofList κ (β κ)) := (BitString.ofFn_ofList hβ).symm
@@ -1821,6 +1886,41 @@ private theorem dpfAdvancePrefixWord_step {κ : ℕ} (generator : List Bool → 
   simp only [dpfPrefixStep, List.getD_cons_succ]
   rw [show (i + 1) * (κ + 2) = (κ + 2) + i * (κ + 2) by ring, ← List.drop_drop,
     List.drop_left' (length_encodeDPFCW cw₀)]
+
+private theorem dpfAdvancePrefixWord_eq {κ : ℕ} (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2) :
+    ∀ {d : ℕ} (st : DPFNode κ) (cws : Fin d → DPFCW κ) (x : BitString d),
+      dpfAdvancePrefixWord generator κ (List.ofFn st.seed) st.ctrl (List.ofFn x)
+          (List.ofFn fun i => encodeDPFCW (cws i)).flatten d =
+        (List.ofFn (dpfEvalState (wordPRG generator κ) st cws x).seed,
+         (dpfEvalState (wordPRG generator κ) st cws x).ctrl)
+  | 0, _, _, _ => rfl
+  | m + 1, st, cws, x => by
+    rw [List.ofFn_succ, List.ofFn_succ, List.flatten_cons,
+      dpfAdvancePrefixWord_step generator hlen]
+    exact dpfAdvancePrefixWord_eq generator hlen _ (Fin.tail cws) (Fin.tail x)
+
+/-- Word-level DPF evaluation on an encoded key matches `treeDPF.eval` for `Out = BitString κ`
+(`convert = id`). -/
+theorem dpfEvalWord_eq {κ d : ℕ} (generator : List Bool → List Bool)
+    (hlen : ∀ w, (generator w).length = 2 * w.length + 2)
+    (b : Bool) (k : DPFTreeKey κ d (BitString κ)) (x : BitString d) :
+    dpfEvalWord generator κ d b (encodeDPFTreeKey k) (List.ofFn x) =
+      List.ofFn ((treeDPF (wordPRG generator κ) id).eval b k x) := by
+  have h1 : (encodeDPFTreeKey k).take κ = List.ofFn k.initSeed := by
+    rw [encodeDPFTreeKey, List.append_assoc, List.take_left' (by simp)]
+  have h2 : ((encodeDPFTreeKey k).drop κ).take (d * (κ + 2)) =
+      (List.ofFn fun i => encodeDPFCW (k.cws i)).flatten := by
+    rw [encodeDPFTreeKey, List.append_assoc, List.drop_left' (by simp),
+      List.take_left' (length_flatten_encodeDPFCW k.cws)]
+  have h3 : ((encodeDPFTreeKey k).drop (κ + d * (κ + 2))).take κ = List.ofFn k.cwOut := by
+    rw [encodeDPFTreeKey,
+      List.drop_left' (by rw [List.length_append, List.length_ofFn, length_flatten_encodeDPFCW]),
+      List.take_of_length_le (by simp)]
+  dsimp only [dpfEvalWord, treeDPF, dpfLeafShare, id_eq]
+  rw [h1, h2, h3, dpfAdvancePrefixWord_eq generator hlen ⟨k.initSeed, b⟩ k.cws x]
+  cases b <;> cases (dpfEvalState (wordPRG generator κ) ⟨k.initSeed, _⟩ k.cws x).ctrl <;>
+    simp only [↓reduceIte, Bool.false_eq_true, BitString.neg_eq_self, add_zero, BitString.ofFn_add]
 
 private theorem eval_assemble_bind_eq_stepAdv {κ : ℕ} (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 2 * w.length + 2) (b : Bool)

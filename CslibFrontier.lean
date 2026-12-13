@@ -1473,6 +1473,7 @@ public import CslibFrontier.Computability.Communication.Nondeterministic.Irregul
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier.Model
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+public import CslibFrontier.Crypto.Computational.PCG
 public import CslibFrontier.Computability.PCP.Encoded.DegreeReduction
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy
 public import CslibFrontier.Foundations.Probability.LevyDistance
@@ -3389,6 +3390,7 @@ public import CslibFrontier.Computability.Catalytic.Permutation.Triangular
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinSeparations
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 public import CslibFrontier.Logics.Propositional.QBF
+public import CslibFrontier.Crypto.Protocols.VOLE.PCG.SubfieldVOLE
 public import CslibFrontier.Foundations.Quantum.GeometricLocality
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QuerySpan
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DegreeBound

@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Probabilistic.Vector
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -36,11 +35,13 @@ tuple-index bookkeeping, and apply to arbitrary discrete sample types.
 ## Main results
 
 * `Cslib.Crypto.sequenceTest_gap`: an exact signed gap with the dyadic sampling-range loss.
-* `Cslib.Crypto.sequenceTest_advantage`: the corresponding exact unsigned loss,
-  including count zero.
+* `Cslib.Crypto.sequenceTest_advantage`, `Cslib.Crypto.bind_sequenceTest_advantage`: the
+  corresponding exact unsigned loss, including count zero and shared-setup samplers.
 * `Cslib.Crypto.isPPTOn_sequenceTest`: a uniform strict PPT certificate, including padding indices.
-* `Cslib.Crypto.ComputationallyIndistinguishable.piFin`: parallel indistinguishability for
-  fixed-length heterogeneous `Fin m` tuples of independent PPT samplers under `encFinFn`.
+* `Cslib.Crypto.ComputationallyIndistinguishable.replicate_bind`,
+  `Cslib.Crypto.ComputationallyIndistinguishable.bind_replicate_bind`,
+  `Cslib.Crypto.ComputationallyIndistinguishable.piFin`: parallel indistinguishability for
+  independent, shared-setup, and fixed-length heterogeneous `Fin m` PPT samplers.
 
 ## References
 
@@ -166,6 +167,66 @@ theorem sequenceTest_advantage (replacement original : ProbComp α) (count : ℕ
   rw [NNReal.coe_mul, NNReal.coe_natCast, Experiment.coe_advantage, Experiment.coe_advantage,
     sequenceTest_gap, abs_mul, Nat.abs_cast]
 
+/-- The exact unsigned sequence-hybrid loss under a shared setup `setup` whose output `ctx`
+parameterizes both samplers and the test. -/
+theorem bind_sequenceTest_advantage {β : Type} (setup : ProbComp β)
+    (replacement original : β → ProbComp α) (count : ℕ)
+    (test : β → List α → ProbComp Bool) :
+    Experiment.advantage
+        (setup >>= fun ctx => OracleComp.replicate count (original ctx) >>= test ctx)
+        (setup >>= fun ctx => OracleComp.replicate count (replacement ctx) >>= test ctx) =
+      (dyadicSize count : ℝ≥0) *
+        Experiment.advantage
+          (setup >>= fun ctx =>
+            original ctx >>=
+              sequenceTest (replacement ctx) (original ctx) count (test ctx))
+          (setup >>= fun ctx =>
+            replacement ctx >>=
+              sequenceTest (replacement ctx) (original ctx) count (test ctx)) := by
+  have havg := Game.advantage_hybrid_average
+    (fun i => ProbComp.eval (setup >>= fun ctx =>
+      sequenceHybrid (replacement ctx) (original ctx) count i >>= test ctx))
+    count (dyadicSize count) (lt_dyadicSize count).le
+  have hstep (src : β → ProbComp α) (idx : ℕ → ℕ)
+      (h : ∀ ctx (i : Fin (dyadicSize count)), i.val < count →
+        ProbComp.eval (src ctx >>=
+          spliceTest (replacement ctx) (original ctx) i.val (count - i.val - 1) (test ctx)) =
+          ProbComp.eval (sequenceHybrid (replacement ctx) (original ctx) count (idx i.val) >>=
+            test ctx)) :
+      (PMF.uniformOfFintype (Fin (dyadicSize count))).bind (fun i =>
+        if i.val < count then ProbComp.eval (setup >>= fun ctx =>
+          sequenceHybrid (replacement ctx) (original ctx) count (idx i.val) >>= test ctx)
+        else PMF.pure false) =
+      ProbComp.eval (setup >>= fun ctx =>
+        src ctx >>= sequenceTest (replacement ctx) (original ctx) count (test ctx)) := by
+    have hpull : (fun i : Fin (dyadicSize count) =>
+        if i.val < count then ProbComp.eval (setup >>= fun ctx =>
+          sequenceHybrid (replacement ctx) (original ctx) count (idx i.val) >>= test ctx)
+        else PMF.pure false) =
+        fun i => (ProbComp.eval setup).bind fun ctx =>
+          if i.val < count then ProbComp.eval (sequenceHybrid (replacement ctx) (original ctx) count
+            (idx i.val) >>= test ctx)
+          else PMF.pure false := by
+      funext i
+      split_ifs <;> simp [ProbComp.eval_bind, PMF.bind_const]
+    rw [hpull, PMF.bind_comm, ProbComp.eval_bind]
+    refine congrArg (ProbComp.eval setup).bind (funext fun ctx => ?_)
+    have hg := eval_bind_sampleDyadicIndex_guard (src ctx) count
+      (fun split => spliceTest (replacement ctx) (original ctx) split (count - split - 1)
+        (test ctx)) false
+    rw [show ProbComp.eval (src ctx >>= sequenceTest (replacement ctx) (original ctx) count
+        (test ctx)) = _ from hg]
+    refine congrArg (PMF.uniformOfFintype (Fin (dyadicSize count))).bind (funext fun i => ?_)
+    split_ifs with hi
+    · exact (h ctx i hi).symm
+    · rfl
+  have horig := hstep original (fun i => i) fun ctx i hi =>
+    eval_spliceTest_step_original (replacement ctx) (original ctx) count i.val hi (test ctx)
+  have hrepl := hstep replacement (· + 1) fun ctx i _ =>
+    eval_spliceTest_step_replacement (replacement ctx) (original ctx) count i.val (test ctx)
+  simpa only [Experiment.advantage, sequenceHybrid_zero, sequenceHybrid_self, horig, hrepl]
+    using havg
+
 /-- Efficient source programs and counts give an efficient independent hybrid sequence. -/
 theorem isPPTOn_sequenceHybrid {Param : Type} {input : Param ↪ List Bool} {sample : α ↪ List Bool}
     {replacement original : Param → ProbComp α} {count split : Param → ℕ}
@@ -241,6 +302,71 @@ theorem ComputationallyIndistinguishable.replicate_bind {orig repl : ℕ → Pro
   negligible using fun n => by
     simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind,
       bind_assoc] using (sequenceTest_advantage (repl n) (orig n) (count n) (test n)).le
+
+/-- Repeating two PPT samplers parameterized by a shared setup `setup`, where single-sample
+indistinguishability holds with the setup output revealed alongside the sample (framed via
+`encProd encBits encBits`), and applying an efficient postprocessor preserves computational
+indistinguishability. -/
+theorem ComputationallyIndistinguishable.bind_replicate_bind
+    {setup : ℕ → ProbComp (List Bool)}
+    {orig repl : ℕ → List Bool → ProbComp (List Bool)}
+    (horig : IsPPTOn (encProd encUnary encBits) encBits fun p => orig p.1 p.2)
+    (hrepl : IsPPTOn (encProd encUnary encBits) encBits fun p => repl p.1 p.2)
+    (h : ComputationallyIndistinguishable
+      (fun n => ProbComp.eval do
+        let ctx ← setup n
+        let x ← orig n ctx
+        return encProd encBits encBits (ctx, x))
+      (fun n => ProbComp.eval do
+        let ctx ← setup n
+        let x ← repl n ctx
+        return encProd encBits encBits (ctx, x)))
+    {count : ℕ → ℕ} (hcount : ComputableInPolyTime count encUnary encUnary)
+    {process : ℕ → List Bool → List (List Bool) → ProbComp (List Bool)}
+    (hprocess : IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encBits
+      fun p => process p.1 p.2.1 p.2.2) :
+    ComputationallyIndistinguishable
+      (fun n => ProbComp.eval do
+        let ctx ← setup n
+        let xs ← OracleComp.replicate (count n) (orig n ctx)
+        process n ctx xs)
+      (fun n => ProbComp.eval do
+        let ctx ← setup n
+        let xs ← OracleComp.replicate (count n) (repl n ctx)
+        process n ctx xs) := by
+  intro adversary hadversary
+  let test (n : ℕ) (ctx : List Bool) (xs : List (List Bool)) : ProbComp Bool :=
+    process n ctx xs >>= adversary n
+  have htest : IsPPTOn (encProd (encProd encUnary encBits) (encList encBits)) encBool
+      fun p => test p.1.1 p.1.2 p.2 := by
+    have _ := hadversary.on
+    realize_ppt [test]
+  let dec := Decoder.pair Decoder.bits Decoder.bits
+  let red : Distinguisher := fun n w =>
+    let p := dec.decode w
+    sequenceTest (repl n p.1) (orig n p.1) (count n) (test n p.1) p.2
+  have hred : IsPPT encBool red := by
+    have _ := dec.computableInPolyTime
+    realize_ppt [red]
+  have hdec (n : ℕ) (src : List Bool → ProbComp (List Bool)) :
+      distinguishingGame (ProbComp.eval do
+          let ctx ← setup n
+          let x ← src ctx
+          return encProd encBits encBits (ctx, x)) (red n) =
+        ProbComp.eval (setup n >>= fun ctx =>
+          src ctx >>= sequenceTest (repl n ctx) (orig n ctx) (count n) (test n ctx)) := by
+    simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind,
+      bind_assoc, pure_bind, red, dec.decode_enc]
+  have hredAdv : Negligible (fun n => Experiment.advantage
+      (setup n >>= fun ctx => orig n ctx >>=
+        sequenceTest (repl n ctx) (orig n ctx) (count n) (test n ctx))
+      (setup n >>= fun ctx => repl n ctx >>=
+        sequenceTest (repl n ctx) (orig n ctx) (count n) (test n ctx))) := by
+    simpa only [Experiment.advantage, ← hdec] using h red hred
+  negligible using fun n => by
+    simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind,
+      bind_assoc, test] using
+      (bind_sequenceTest_advantage (setup n) (repl n) (orig n) (count n) (test n)).le
 
 /-- Parallel computational indistinguishability for fixed-length heterogeneous `Fin m` tuples of
 independent PPT bit-string samplers, framed via `encFinFn m encBits`. -/
