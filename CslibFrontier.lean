@@ -4667,6 +4667,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevAverage
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Geometry
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SignedCountingPolynomial
 public import CslibFrontier.GameTheory.Mechanism.Ironing
 public import CslibFrontier.Probability.SubspaceRankEntropy
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
