@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Finset.Piecewise
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # Fourier coefficients of restrictions
@@ -166,9 +166,8 @@ theorem expect_sub_expect_piecewise_sq (f : (ι → Bool) → ℝ) (J : Finset �
 `f`. -/
 theorem expect_expect_piecewise_sq (f : (ι → Bool) → ℝ) (J : Finset ι) :
     𝔼 z, 𝔼 x, f (J.piecewise x z) ^ 2 = 𝔼 x, f x ^ 2 := by
-  have h := expect_sum_fourierCoeff_piecewise_sq f J 0
-  simp only [zero_le, implies_true, filter_true_of_mem, ← expect_sq_eq_sum_fourierCoeff_sq] at h
-  exact h
+  rw [expect_comm]
+  exact Fintype.expect_expect_piecewise J (fun x => f x ^ 2)
 
 /-- The correlation of `f` with its average over the coordinates outside `J` is its Fourier weight
 on the subsets of `J`. -/

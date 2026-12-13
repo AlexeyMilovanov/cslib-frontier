@@ -7327,6 +7327,7 @@ public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound
 public import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Cut
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLaw
 public import CslibFrontier.Computability.PCP.Encoded.Power
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.FOTransform
 public import CslibFrontier.Computability.Machines.Memory.DPDA

@@ -19,6 +19,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # The one-sided undirected Talagrand sensitivity inequality
@@ -135,12 +136,6 @@ private theorem sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
   nlinarith [hquad]
 
 /-! ### Restriction Fourier identity and Bernoulli dyadic synthesis -/
-
-private theorem expect_expect_piecewise (J : Finset ι) (G : (ι → Bool) → ℝ) :
-    𝔼 z, 𝔼 x, G (J.piecewise x z) = 𝔼 x, G x := by
-  rw [expect_comm]
-  simpa only [fourierCoeff, chi_empty, mul_one, empty_subset, ↓reduceIte] using
-    fourierCoeff_expect_piecewise G J ∅
 
 private theorem expect_sum_fourierCoeff_singleton_sq_piecewise (J : Finset ι)
     (h : (ι → Bool) → ℝ) :
@@ -276,7 +271,7 @@ private theorem dyadic_scale_fourier_bound (f : (ι → Bool) → Bool) (k : ℕ
         (fun x => f (J.piecewise x z))).trans_eq ?_
     rw [← mul_expect]
     congr 1
-    conv_rhs => rw [← expect_expect_piecewise J]
+    conv_rhs => rw [← Fintype.expect_expect_piecewise J, expect_comm]
     refine expect_congr rfl fun z _ => expect_congr rfl fun x _ =>
       congrArg (fun n : ℕ => √(n : ℝ)) (congrArg Finset.card ?_)
     ext i
