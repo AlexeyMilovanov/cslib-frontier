@@ -19,7 +19,8 @@ import CslibFrontier.Tactic.ENNRealToReal
 Finite branching ensures finite support even for programs with infinite output types.
 Signed scores therefore admit linear expectation, the tower law and factorization on
 independent coordinates without summability hypotheses on the score.
-`expectReal_pi_coord` evaluates a score of a single coordinate using its marginal law.
+`expectReal_pi_coord` and `expectReal_pi_two_coords` evaluate single- and two-coordinate
+scores on independent draws using their marginal laws.
 -/
 
 public section
@@ -142,6 +143,12 @@ theorem expectReal_const {α : Type} (p : ProbComp α) (c : ℝ) :
     p.expectReal (fun _ => c) = c := by
   simp only [expectReal, expect_const, ofReal_sub_ofReal_neg]
 
+/-- An indicator score that never holds on the support has zero real expectation. -/
+theorem expectReal_indicator_eq_zero {α : Type} {p : ProbComp α} {P : α → Prop}
+    [DecidablePred P] (h : ∀ a ∈ p.support, ¬ P a) :
+    p.expectReal (fun a => if P a then 1 else 0) = 0 :=
+  (expectReal_congr_on_support fun a ha => ite_eq_right (h a ha)).trans (expectReal_const p 0)
+
 /-- A product of coordinate scores on independent draws has the product expectation. -/
 theorem expectReal_pi_prod :
     ∀ {k : ℕ} {α : Fin k → Type} (programs : ∀ i, ProbComp (α i)) (score : ∀ i, α i → ℝ),
@@ -161,6 +168,25 @@ theorem expectReal_pi_coord {n : ℕ} {α : Fin n → Type} (programs : ∀ i, P
     expectReal (OracleComp.pi programs) (fun v => score (v i)) = (programs i).expectReal score := by
   rw [← expectReal_map]
   simp only [expectReal, expect, eval_map, eval_pi_eq_piFin, Probability.PMF.piFin_map_eval]
+
+/-- The product of scores on two distinct independent coordinates has the product expectation. -/
+theorem expectReal_pi_two_coords {n : ℕ} {α : Fin n → Type}
+    (programs : ∀ i, ProbComp (α i)) {j1 j2 : Fin n} (hne : j1 ≠ j2)
+    (f1 : α j1 → ℝ) (f2 : α j2 → ℝ) :
+    expectReal (OracleComp.pi programs) (fun v => f1 (v j1) * f2 (v j2)) =
+      (programs j1).expectReal f1 * (programs j2).expectReal f2 := by
+  let sc : ∀ i, α i → ℝ := fun i a =>
+    if h1 : i = j1 then f1 (h1 ▸ a) else if h2 : i = j2 then f2 (h2 ▸ a) else 1
+  have hmul (g : Fin n → ℝ) (hg : ∀ i, i ≠ j1 ∧ i ≠ j2 → g i = 1) : ∏ i, g i = g j1 * g j2 :=
+    Finset.prod_eq_mul j1 j2 hne (fun i _ h => hg i h) (by simp) (by simp)
+  have hprod (v : ∀ i, α i) : (∏ i, sc i (v i)) = f1 (v j1) * f2 (v j2) := by
+    rw [hmul _ fun i ⟨a, b⟩ => by simp [sc, a, b]]
+    simp [sc, hne.symm]
+  have hterm : (∏ i, (programs i).expectReal (sc i)) =
+      (programs j1).expectReal f1 * (programs j2).expectReal f2 := by
+    rw [hmul _ fun i ⟨a, b⟩ => by simp [sc, a, b, expectReal_const]]
+    simp [sc, hne.symm]
+  simpa only [hprod, hterm] using expectReal_pi_prod programs sc
 
 /-- Real expectation distributes over pointwise addition. -/
 theorem expectReal_add {α : Type} (p : ProbComp α) (f g : α → ℝ) :
