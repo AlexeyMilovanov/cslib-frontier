@@ -37,7 +37,10 @@ another checkout) to verify that total proof-body lines across touched and added
 shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
 not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
 elaboration cost does not regress, and confirm that every refactored proof remaining over 100
-lines carries a brief rationale in the PR description.
+lines carries a brief rationale in the PR description. For a standalone `refactor` PR, check the
+[refactor ROI bar](workflow.md#refactor-roi-bar); while the open PR queue is elevated, ask for ROI
+justification or defer pure line-count leaf-file splits that add substantial net lines (for
+example, `> +100` lines) without deduplication or a hub-cone reduction.
 For changed APIs, new helpers and reuse refactors, follow
 [Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
 [Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant

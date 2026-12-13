@@ -223,7 +223,9 @@ PR and link any remaining objective. Link evidence, record revisions once, and u
 
 Review PRs first: clear verdicts/next steps, resolve ownership/conflicts, advance stale tasks, and
 merge only via queue with validation and independent review of the current head. Follow worker
-rules and get non-author review for own code.
+rules and get non-author review for own code. Follow
+[landmark-first priority](policy/workflow.md#landmark-first-work-selection) and the
+[refactor ROI bar](policy/workflow.md#refactor-roi-bar).
 
 ## Working on changes
 
