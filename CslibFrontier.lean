@@ -10777,6 +10777,7 @@ public import CslibFrontier.GameTheory.Cooperative.FacilityLocationLowerBound
 public import CslibFrontier.Algorithms.Lean.StableMatching.Lattice
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotForm
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.OracleWeights
+public import CslibFrontier.Computability.WordRAM.ArraySum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
 public import CslibFrontier.Crypto.Primitives.Garbling.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm.Init
