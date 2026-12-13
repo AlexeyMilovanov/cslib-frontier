@@ -12059,6 +12059,7 @@ public import CslibFrontier.Foundations.Combinatorics.SetFamily.Oddtown
 public import CslibFrontier.Probability.Product.Estimator
 public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRotation
 public import CslibFrontier.Computability.Communication.InformationDisjointness
+public import CslibFrontier.Crypto.Computational.Lattice.MinimaFiltration
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedEntry
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG.GJKR
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
@@ -16771,6 +16772,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.PolyTime
+public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltration
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentTelescoping
 public import CslibFrontier.Computability.WangTile.Pointed
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDirectCorrection
