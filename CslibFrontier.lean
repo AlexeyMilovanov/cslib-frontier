@@ -4285,6 +4285,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.B
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Ordered
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AveragePermutationInversion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Numbering.Rows
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.StairExpression
 public import CslibFrontier.Crypto.Computational.GeneratorXor
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
