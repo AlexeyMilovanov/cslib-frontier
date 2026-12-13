@@ -6,7 +6,8 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
+import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyNoiseRigidityAndApproxDepthTwo
 
 /-!
@@ -27,7 +28,11 @@ Exercises `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard` thr
 * formal counterexamples showing that `2 * r ≤ n`, `(2 : K) ≠ 0`, and row orthogonality cannot be
   omitted;
 * a concrete non-vacuity witness for `unitaryFlat_approx_depthTwo_wires_ge` on
-  `sylvesterHadamard ℝ 7` (`N = 128`, `θ = 0`) yielding a strictly positive wire lower bound.
+  `sylvesterHadamard ℝ 7` (`N = 128`, `θ = 0`) yielding a strictly positive wire lower bound;
+* a concrete nontrivial finite-threshold witness for
+  `Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le` over `ℚ` (characteristic
+  `0`, full rank `2 ^ 524288`) at `ε = 1 / 2 < 1`, `η = 1 / 128`, `n = 524288`, verifying both a
+  strict rank drop and sublinear-per-row (`2 ^ (n / 2) < 2 ^ n`) edit bound.
 -/
 
 -- This test module intentionally exports no declarations.
@@ -309,5 +314,78 @@ example {M : ℕ} (S : Matrix (Fin (2 ^ 7)) (Fin (2 ^ 7)) ℝ)
     rw [show (1 - (0 : ℝ) ^ 2) = 1 by norm_num, Real.sqrt_one, h128]
     norm_num
   exact (mul_pos hcoeff_pos hlog_pos).trans_le hge
+
+/-! ### Nontrivial finite-threshold witness for Alman–Williams over `ℚ` -/
+
+-- Over `ℚ` (characteristic `0`), `sylvesterHadamard ℚ n` has full rank `2 ^ n` (unlike
+-- characteristic `2`, where it collapses to the rank-`1` all-ones matrix). At `ε = 1 / 2 < 1`,
+-- `η = 1 / 128`, and `n = 524288`, `exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le`
+-- yields a strictly sub-full-rank approximation with strictly sublinear per-row edits
+-- (`2 ^ (n / 2) < 2 ^ n`) and total rigidity strictly below `2 ^ (2 * n)`.
+example :
+    let c := ((1 / 128 : ℝ) / 4) ^ 2 / Real.log 2
+    0 < 1 - c ∧ 1 - c < 1 ∧
+    (sylvesterHadamard ℚ 524288).rank = 2 ^ 524288 ∧
+    ⌊(2 : ℝ) ^ ((1 - c) * (524288 : ℝ))⌋₊ < (sylvesterHadamard ℚ 524288).rank ∧
+    (2 : ℝ) ^ ((1 / 2 : ℝ) * (524288 : ℝ)) < ((2 ^ 524288 : ℕ) : ℝ) ∧
+    ⌊(2 : ℝ) ^ ((1 + (1 / 2 : ℝ)) * (524288 : ℝ))⌋₊ < (sylvesterHadamard ℚ 524288).rigidity 0 ∧
+    (sylvesterHadamard ℚ 524288).rigidity ⌊(2 : ℝ) ^ ((1 - c) * (524288 : ℝ))⌋₊ ≤
+      ⌊(2 : ℝ) ^ ((1 + (1 / 2 : ℝ)) * (524288 : ℝ))⌋₊ ∧
+    ∃ B : Matrix (Fin (2 ^ 524288)) (Fin (2 ^ 524288)) ℚ,
+      (B.rank : ℝ) ≤ (2 : ℝ) ^ ((1 - c) * (524288 : ℝ)) ∧
+      ∀ x : Fin (2 ^ 524288),
+        (({y | sylvesterHadamard ℚ 524288 x y ≠ B x y} : Set (Fin (2 ^ 524288))).ncard : ℝ) ≤
+          (2 : ℝ) ^ ((1 / 2 : ℝ) * (524288 : ℝ)) := by
+  intro c
+  have hlog2_lb : (1 / 2 : ℝ) ≤ Real.log 2 := by
+    have h := Real.add_one_le_exp (-Real.log 2)
+    rw [Real.exp_neg, Real.exp_log two_pos] at h
+    linarith
+  have hlog2_pos : 0 < Real.log 2 := lt_of_lt_of_le (by norm_num) hlog2_lb
+  have hlog5 : Real.log 5 ≤ 2 := by
+    rw [Real.log_le_iff_le_exp (by norm_num)]
+    have hq : (3 / 2 : ℝ) ≤ Real.exp (1 / 2 : ℝ) := by
+      linarith [Real.add_one_le_exp (1 / 2 : ℝ)]
+    have hpow : (3 / 2 : ℝ) ^ 4 ≤ (Real.exp (1 / 2 : ℝ)) ^ 4 := by gcongr
+    rw [← Real.exp_natCast_mul] at hpow
+    norm_num at hpow
+    linarith
+  have hent : Real.binEntropy (4 * (1 / 128 : ℝ)) ≤ ((1 / 2 : ℝ) / 2) * Real.log 2 := by
+    rw [show (4 : ℝ) * (1 / 128) = 1 / 32 by norm_num]
+    have h1 := Cslib.binEntropy_le_mul_log_exp_one_div (y := (1 / 32 : ℝ))
+      (by norm_num) (by norm_num)
+    have hlog32 : Real.log (Real.exp 1 / (1 / 32 : ℝ)) = 1 + 5 * Real.log 2 := by
+      rw [show Real.exp 1 / (1 / 32 : ℝ) = Real.exp 1 * (2 : ℝ) ^ (5 : ℕ) by ring,
+        Real.log_mul (Real.exp_pos 1).ne' (by positivity), Real.log_exp, Real.log_pow]
+      push_cast
+      ring
+    rw [hlog32] at h1
+    linarith
+  have hc_pos : 0 < c := by
+    dsimp only [c]
+    positivity
+  have hc_lt : c < 1 := by
+    dsimp only [c]
+    rw [div_lt_one hlog2_pos]
+    linarith
+  have hrank : (sylvesterHadamard ℚ 524288).rank = 2 ^ 524288 :=
+    rank_sylvesterHadamard_of_two_ne_zero (K := ℚ) two_ne_zero 524288
+  have hfl_rank : ⌊(2 : ℝ) ^ ((1 - c) * (524288 : ℝ))⌋₊ < (sylvesterHadamard ℚ 524288).rank := by
+    rw [hrank, Nat.floor_lt (by positivity), Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+    exact Real.rpow_lt_rpow_of_exponent_lt one_lt_two (by push_cast; linarith only [hc_pos])
+  have hedits_lt : (2 : ℝ) ^ ((1 / 2 : ℝ) * (524288 : ℝ)) < ((2 ^ 524288 : ℕ) : ℝ) := by
+    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+    exact Real.rpow_lt_rpow_of_exponent_lt one_lt_two (by push_cast; norm_num)
+  have hrig_lt : ⌊(2 : ℝ) ^ ((1 + (1 / 2 : ℝ)) * (524288 : ℝ))⌋₊ <
+      (sylvesterHadamard ℚ 524288).rigidity 0 := by
+    rw [rigidity_sylvesterHadamard_zero, Nat.floor_lt (by positivity), Nat.cast_pow,
+      Nat.cast_ofNat, ← Real.rpow_natCast]
+    exact Real.rpow_lt_rpow_of_exponent_lt one_lt_two (by push_cast; norm_num)
+  have hmain := exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le ℚ
+    (ε := 1 / 2) (η := 1 / 128) (n := 524288)
+    (by norm_num) (by norm_num) hent
+    (by norm_num; linarith only [hlog5])
+  exact ⟨by linarith only [hc_lt], by linarith only [hc_pos],
+    hrank, hfl_rank, hedits_lt, hrig_lt, hmain.1, hmain.2⟩
 
 end CslibFrontierTests.MatrixRigidityHadamard

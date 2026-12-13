@@ -88,8 +88,9 @@ register_result "adler-pull-in-closed-form" where
     at an unstable equilibrium π - a + 2πk, sin ((φ t - a) / 2) / sin ((φ t - (π - a)) / 2) \
     equals its value at t = 0 times exp (-λ t), for every real t (Adler.ratio_eq, stated for \
     |Δω| ≤ K). From it: each a + 2πk is locally exponentially stable at the rate λ \
-    (IsExponentiallyStableAt, with an explicit constant), and every such solution converges \
-    to some a + 2πk with |φ t - (a + 2πk)| ≤ C exp (-λ t) for t ≥ 0. Correspondence with the \
+    (IsExponentiallyStableAt, with an existential uniform constant M; the proof uses \
+    M = π / cos a internally), and every such solution converges to some a + 2πk with \
+    |φ t - (a + 2πk)| ≤ C exp (-λ t) for t ≥ 0. Correspondence with the \
     source, for 0 < Δω < K (0 < K_A < 1): Eq. 20a gives \
     tan (α / 2) = 1 / K_A - (√(1 - K_A²) / K_A) tanh (λ (t - t₀) / 2) for sin α₁ > K_A, \
     and the same with coth for tanh for sin α₁ < K_A (footnote 13). Adler.ratio_eq is a \
