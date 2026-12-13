@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Parameters
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Groups
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.MatrixReduction
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Window
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.LastBlock
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
@@ -27,6 +26,21 @@ public section
 namespace Cslib.Complexity.PasswordOracle
 
 open Finset HiddenValues BitString
+
+/-- Read an encoded matrix as a Boolean oracle, returning `false` outside the encoding. -/
+@[expose] noncomputable def writeMatrix {P : Type*} (f : P → List Bool) (x : P → Bool) :
+    List Bool → Bool :=
+  Function.extend f x fun _ => false
+
+@[simp] theorem writeMatrix_apply {P : Type*} {f : P → List Bool} (hf : Function.Injective f)
+    (x : P → Bool) (p : P) : writeMatrix f x (f p) = x p :=
+  hf.extend_apply x _ p
+
+open Classical in
+/-- Single-mark matrix bits: entry `(i, y)` is `true` iff row `i` is not erased and `X i = y`. -/
+@[expose] noncomputable def matrixBits {A : Type*} {W : A → Type*} (X : ∀ a, W a)
+    (D : Finset A) (p : Σ a, W a) : Bool :=
+  decide (p.1 ∉ D ∧ X p.1 = p.2)
 
 private theorem length_lengths (k b) : (lengths k b).length = k + 1 := by
   simp [lengths, widths]
@@ -75,7 +89,7 @@ theorem masked_step (k b : ℕ) (S : Finset (List Bool))
     (X : ∀ i : Rows (lengths k b).sum, Columns S (4 ^ (k + 1) * b) i)
     (U : Finset (Rows (lengths k b).sum)) (y : List Bool → Bool) :
     masked (k + 1) b S (writeMatrix (layout S (lengths k b).sum (4 ^ (k + 1) * b))
-      (matrixBits true X (U.filter fun i => y i.val))) ↔
+      (matrixBits X (U.filter fun i => y i.val))) ↔
       masked k b (U.image Subtype.val) y := by
   apply drop_last k b
   intro i
@@ -83,7 +97,7 @@ theorem masked_step (k b : ℕ) (S : Finset (List Bool))
   let D := U.filter fun i => y i.val
   let f := layout S (lengths k b).sum c
   have he (z : Columns S c i) :
-      writeMatrix f (matrixBits true X D) (i.val ++ z.val) = true ↔ i ∉ D ∧ X i = z := by
+      writeMatrix f (matrixBits X D) (i.val ++ z.val) = true ↔ i ∉ D ∧ X i = z := by
     change writeMatrix f _ (f ⟨i, z⟩) = _ ↔ _
     rw [writeMatrix_apply (layout_injective _ _ _)]
     simp [matrixBits]
@@ -98,9 +112,9 @@ theorem masked_step (k b : ℕ) (S : Finset (List Bool))
     (mem_filter.mp (X i).property).2, (he (X i)).mpr ⟨hi, rfl⟩⟩
 
 /-- At the bottom block the matrix is realized by the free part of the password oracle. -/
-theorem stage_target (B : ℕ → Block) (k b : ℕ) {n m : ℕ} (hn : (lengths (k + 1) b).sum + 1 = n)
+theorem stage_target (B : ℕ → Block) (k b : ℕ) {n u : ℕ} (hn : (lengths (k + 1) b).sum + 1 = n)
     (X : Choices (fun i : Rows (lengths k b).sum =>
-      Columns (wordsOfLength ((lengths k b).sum + 4 ^ (k + 1) * b)) (4 ^ (k + 1) * b) i) n m)
+      Columns (wordsOfLength ((lengths k b).sum + 4 ^ (k + 1) * b)) (4 ^ (k + 1) * b) i) n u)
     (U : Finset (Rows (lengths k b).sum)) (y : List Bool → Bool)
     (x : List Bool) (hx : x.length = b) :
     x ∈ target (oracle (stage B (layout (wordsOfLength ((lengths k b).sum + 4 ^ (k + 1) * b))

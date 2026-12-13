@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Window
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Sum
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.RestrictionScale
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.BitString.ShortWords
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -26,9 +26,9 @@ increases in the input length, so the input can be separated from the trailing p
 ## Main results
 
 * `Cslib.Complexity.PasswordOracle.card_instance_le` bounds the number of instances through
-  rank `m` by `2 ^ (m + 1)`.
+  rank `u` by `2 ^ (u + 1)`.
 * `Cslib.Complexity.PasswordOracle.value_reciprocal_sum_le` bounds the reciprocal alphabet
-  sum for the combined rows and passwords.
+  sum for the combined rows and passwords by `m⁻⁶`.
 -/
 
 public section
@@ -37,7 +37,7 @@ namespace Cslib.Complexity.PasswordOracle
 
 open Finset HiddenValues
 
-variable {ι : Type} {n m : ℕ}
+variable {ι : Type} {n u m : ℕ}
 
 private noncomputable def rankWord (v : Verifier) (x : List Bool) : List Bool :=
   List.replicate (tag v) false ++ true ::
@@ -77,24 +77,24 @@ private theorem rankWord_injective :
   unfold rankWord at h
   exact Prod.ext rfl (List.append_inj_left (List.cons.inj (List.append_cancel_left h)).2 hl)
 
-private noncomputable def shortEmbedding (n m : ℕ) :
-    Instance n m ↪ ↥(BitString.shortWords m) where
+private noncomputable def shortEmbedding (n u : ℕ) :
+    Instance n u ↪ ↥(BitString.shortWords u) where
   toFun p := ⟨rankWord p.val.1 p.val.2,
     BitString.mem_shortWords.mpr ((length_rankWord _ _).trans_le p.property.2)⟩
   inj' _ _ h := Subtype.ext (rankWord_injective (congrArg Subtype.val h))
 
 /-- The window of verifier instances is finite by the bounded binary description. -/
-@[no_expose] noncomputable instance instFintypeInstance (n m : ℕ) : Fintype (Instance n m) :=
-  Fintype.ofInjective _ (shortEmbedding n m).injective
+@[no_expose] noncomputable instance instFintypeInstance (n u : ℕ) : Fintype (Instance n u) :=
+  Fintype.ofInjective _ (shortEmbedding n u).injective
 
-/-- All verifier instances in the rank interval fit among the words of length at most `m`. -/
-theorem card_instance_le (n m : ℕ) : Fintype.card (Instance n m) ≤ 2 ^ (m + 1) := by
-  refine (Fintype.card_le_of_injective _ (shortEmbedding n m).injective).trans ?_
+/-- All verifier instances in the rank interval fit among the words of length at most `u`. -/
+theorem card_instance_le (n u : ℕ) : Fintype.card (Instance n u) ≤ 2 ^ (u + 1) := by
+  refine (Fintype.card_le_of_injective _ (shortEmbedding n u).injective).trans ?_
   rw [Fintype.card_coe]
-  exact (BitString.card_shortWords_lt m).le
+  exact (BitString.card_shortWords_lt u).le
 
-private theorem card_rank_le (n m r : ℕ) :
-    #{p : Instance n m | rank p.val.1 p.val.2 = r} ≤ 2 ^ r := by
+private theorem card_rank_le (n u r : ℕ) :
+    #{p : Instance n u | rank p.val.1 p.val.2 = r} ≤ 2 ^ r := by
   rw [← BitString.card_wordsOfLength r]
   refine card_le_card_of_injOn (fun p => rankWord p.val.1 p.val.2) ?_
     (rankWord_injective.comp Subtype.val_injective).injOn
@@ -102,41 +102,78 @@ private theorem card_rank_le (n m r : ℕ) :
   exact BitString.mem_wordsOfLength.mpr ((length_rankWord _ _).trans (mem_filter.mp hp).2)
 
 /-- A finite column set for each row gives a finite alphabet at every address. -/
-noncomputable instance instFintypeValue (W : ι → Type) [∀ i, Fintype (W i)] (a : Address ι n m) :
+noncomputable instance instFintypeValue (W : ι → Type) [∀ i, Fintype (W i)] (a : Address ι n u) :
     Fintype (Value W a) :=
   match a with
   | .inl i => inferInstanceAs (Fintype (W i))
   | .inr p => inferInstanceAs (Fintype (Fin ((size p.val.1).eval p.val.2.length) → Bool))
 
 /-- With a column available at each row, every address admits a choice. -/
-instance instNonemptyValue (W : ι → Type) [∀ i, Nonempty (W i)] (a : Address ι n m) :
+instance instNonemptyValue (W : ι → Type) [∀ i, Nonempty (W i)] (a : Address ι n u) :
     Nonempty (Value W a) :=
   match a with
   | .inl i => inferInstanceAs (Nonempty (W i))
   | .inr _ => ⟨fun _ => false⟩
 
-/-- If the rows have reciprocal alphabet sum at most `m⁻¹⁰`, the passwords in the rank
-window increase that budget by at most another `m⁻¹⁰`. -/
-theorem value_reciprocal_sum_le (W : ι → Type) [Fintype ι] [∀ i, Fintype (W i)]
-    (hn : 4 ≤ n) (hnm : n ≤ m) (hmax : m ≤ 2 ^ n)
-    (hrow : (∑ i, (Fintype.card (W i) : ℝ)⁻¹) ≤ ((m : ℝ) ^ 10)⁻¹) :
-    (∑ a : Address ι n m, (Fintype.card (Value W a) : ℝ)⁻¹) ≤ 2 * ((m : ℝ) ^ 10)⁻¹ := by
-  apply reciprocal_sum_le hn hnm hmax
-  rw [Fintype.sum_sum_type]
-  refine add_le_add hrow ?_
-  let r (p : Instance n m) := rank p.val.1 p.val.2
-  have hr (p : Instance n m) (_ : p ∈ univ) : r p ∈ Icc n m := mem_Icc.mpr p.property
-  rw [← sum_fiberwise_of_maps_to hr]
-  refine sum_le_sum fun l _ => ?_
+private theorem password_weight_le {m n l : ℕ} (hn : 4 ≤ n) (hm : 0 < m)
+    (hmax : m ≤ 2 ^ n) (hl : n ≤ l) :
+    (2 : ℝ) ^ l / 2 ^ (3 * l ^ 2) ≤ (2 * (m : ℝ) ^ 7)⁻¹ := by
+  have hm' : (m : ℝ) ≤ 2 ^ n := by exact_mod_cast hmax
+  rw [← one_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
   calc
-    _ = ∑ _p ∈ univ.filter (fun p => r p = l), ((2 : ℝ) ^ (3 * l ^ 2))⁻¹ := by
-      refine sum_congr rfl fun p hp => ?_
-      have he : rank p.val.1 p.val.2 = l := (mem_filter.mp hp).2
-      change (Fintype.card (Fin ((size p.val.1).eval p.val.2.length) → Bool) : ℝ)⁻¹ = _
-      rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, size_eq, he,
-        Nat.cast_pow, Nat.cast_ofNat]
-    _ ≤ _ := by
-      rw [sum_const, nsmul_eq_mul, div_eq_mul_inv]
-      exact mul_le_mul_of_nonneg_right (by exact_mod_cast card_rank_le n m l) (by positivity)
+    (2 : ℝ) ^ l * (2 * (m : ℝ) ^ 7)
+      ≤ (2 : ℝ) ^ l * (2 * (2 ^ n) ^ 7) := by
+        refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left ?_ (by positivity))
+          (by positivity)
+        exact pow_le_pow_left₀ (by positivity) hm' 7
+    _ = (2 : ℝ) ^ (l + 1 + 7 * n) := by
+        rw [← pow_mul, pow_add, pow_add, pow_one, mul_comm n 7]
+        ac_rfl
+    _ ≤ (2 : ℝ) ^ (3 * l ^ 2) :=
+        pow_le_pow_right₀ (by norm_num) (by nlinarith)
+
+/-- If the rows have reciprocal alphabet sum at most `(1 / 2) * m⁻⁶`, the passwords in the
+rank window `[n, u]` (`u ≤ m ≤ 2^n`, `4 ≤ n`) bring the total to at most `m⁻⁶`. -/
+theorem value_reciprocal_sum_le (W : ι → Type) [Fintype ι] [∀ i, Fintype (W i)]
+    (hn : 4 ≤ n) (hum : u ≤ m) (hmax : m ≤ 2 ^ n)
+    (hrow : (∑ i, (Fintype.card (W i) : ℝ)⁻¹) ≤ ((m : ℝ) ^ 6)⁻¹ / 2) :
+    (∑ a : Address ι n u, (Fintype.card (Value W a) : ℝ)⁻¹) ≤ ((m : ℝ) ^ 6)⁻¹ := by
+  rw [Fintype.sum_sum_type]
+  have hpass : (∑ p : Instance n u, (Fintype.card (Value W (.inr p)) : ℝ)⁻¹) ≤
+      ((m : ℝ) ^ 6)⁻¹ / 2 := by
+    by_cases hnu : n ≤ u
+    · have hm : 0 < m := by omega
+      let r (p : Instance n u) := rank p.val.1 p.val.2
+      have hr (p : Instance n u) (_ : p ∈ univ) : r p ∈ Icc n u := mem_Icc.mpr p.property
+      rw [← sum_fiberwise_of_maps_to hr]
+      have h1 : (∑ l ∈ Icc n u, ∑ p ∈ univ.filter (fun p => r p = l),
+          (Fintype.card (Value W (.inr p)) : ℝ)⁻¹) ≤
+          ∑ l ∈ Icc n u, (2 : ℝ) ^ l / 2 ^ (3 * l ^ 2) := by
+        refine sum_le_sum fun l _ => ?_
+        calc
+          _ = ∑ _p ∈ univ.filter (fun p => r p = l), ((2 : ℝ) ^ (3 * l ^ 2))⁻¹ := by
+            refine sum_congr rfl fun p hp => ?_
+            have he : rank p.val.1 p.val.2 = l := (mem_filter.mp hp).2
+            change (Fintype.card (Fin ((size p.val.1).eval p.val.2.length) → Bool) : ℝ)⁻¹ = _
+            rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, size_eq, he,
+              Nat.cast_pow, Nat.cast_ofNat]
+          _ ≤ _ := by
+            rw [sum_const, nsmul_eq_mul, div_eq_mul_inv]
+            exact mul_le_mul_of_nonneg_right (by exact_mod_cast card_rank_le n u l) (by positivity)
+      refine h1.trans ?_
+      refine (sum_le_card_nsmul _ _ _ fun l hl =>
+        password_weight_le hn hm hmax (mem_Icc.mp hl).1).trans ?_
+      rw [nsmul_eq_mul, Nat.card_Icc, mul_inv_le_iff₀ (by positivity)]
+      have hle : ((u + 1 - n : ℕ) : ℝ) ≤ (m : ℝ) := by exact_mod_cast (by omega : u + 1 - n ≤ m)
+      have hpos : (0 : ℝ) < (m : ℝ) ^ 6 := by positivity
+      have heq : ((m : ℝ) ^ 6)⁻¹ / 2 * (2 * (m : ℝ) ^ 7) = (m : ℝ) := by
+        rw [pow_succ (m : ℝ) 6]
+        have hm6 : (m : ℝ) ^ 6 ≠ 0 := hpos.ne'
+        field_simp [hm6]
+      linarith
+    · have : IsEmpty (Instance n u) := ⟨fun p => hnu (p.property.1.trans p.property.2)⟩
+      rw [Fintype.sum_empty]
+      positivity
+  exact (add_le_add hrow hpass).trans_eq (by linarith)
 
 end Cslib.Complexity.PasswordOracle

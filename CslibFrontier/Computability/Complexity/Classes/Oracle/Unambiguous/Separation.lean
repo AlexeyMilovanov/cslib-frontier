@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleCollapse
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Bands
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Elimination
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.GroupBounds
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.RankCounts
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.SimultaneousRestriction
 
 /-!
 # An oracle with unambiguous NP and an infinite polynomial hierarchy
@@ -33,11 +34,12 @@ namespace Cslib.Complexity.PasswordOracle
 open Finset HiddenValues BitString Turing.MultiTapeTM Polynomial
 
 private theorem finite_at_lengths (M : ClockedOracleMachine) (B : ℕ → Block)
-    (ns : List ℕ) (c l n m d : ℕ) (hl : 2 ≤ l)
-    (hn : (lengths (ns.length + 1) (2 * l)).sum + 1 = n) (hnm : n ≤ m)
-    (hmax : m ≤ 2 ^ n) (hd : m ≤ n ^ (2 ^ d)) (hns : (ns ++ [c]).sum ≤ m)
-    (hclock : M.clock (2 * (2 * l) + 1 + (ns ++ [c]).sum) ≤ m)
-    (hfit : 16 * (m ^ 60) ^ (d + 1) ≤ 2 ^ l) (herr : 4 * (d + 1) ≤ 2 ^ m)
+    (ns : List ℕ) (c l n u m d : ℕ) (hl : 2 ≤ l)
+    (hn : (lengths (ns.length + 1) (2 * l)).sum + 1 = n) (hnu : n ≤ u)
+    (hum : u + 2 ≤ m) (hw : widthSum u d ≤ m) (hmax : m ≤ 2 ^ n)
+    (hd : u < n ^ (2 ^ d)) (hns : (ns ++ [c]).sum ≤ u)
+    (hclock : M.clock (2 * (2 * l) + 1 + (ns ++ [c]).sum) ≤ u)
+    (hfit : 2 * m ^ (10 * (d + 1)) ≤ 2 ^ l)
     (x : List Bool) (hx : x.length = 2 * l) :
     ∃ C : ℕ → Block, (∀ i < n, C i = B i) ∧
       ¬(x ∈ target (oracle C) (ns.length + 1) ↔
@@ -53,59 +55,72 @@ private theorem finite_at_lengths (M : ClockedOracleMachine) (B : ℕ → Block)
   let W := fun i : Rows a => Columns S r i
   let f := layout S a r
   let pol := lastGate false (k + 1)
-  let O := fun (X : Choices W n m) Y => oracle (stage B f pol X Y)
-  let test := fun (i : List Bool) (X : Choices W n m) (Y : Finset (Rows a)) =>
-    decide (∃ z : Rows c, runBit O M (encProd encBits encBits (x, i ++ z.val)) X Y =
+  let Top := ↥(wordsOfLength ns.sum)
+  let test (g : Top) (X : Choices W n u) (Y : Finset (Rows a)) : Bool :=
+    decide (∃ z : Rows c, runBit B f pol M (encProd encBits encBits (x, g.val ++ z.val)) X Y =
       lastGate true ns.length)
   have he : e + s = a := before_add k _
-  have heg : e + l ≤ s := (Nat.add_le_add_left (by omega) _).trans (before_gap k l)
+  have hls : l ≤ s := by
+    have : 2 * l ≤ s := Nat.le_mul_of_pos_left _ (by positivity)
+    omega
   have hgap : a + 2 * l ≤ r := before_gap (k + 1) l
   have ha : a + r + 1 = n := by
     rw [lengths_succ, List.sum_append, List.sum_singleton] at hn
     exact hn
   have hb : 2 * l ≤ a := (widths_sum_bounds k (2 * l)).1
   have hn4 : 4 ≤ n := by omega
-  have hm := hn4.trans hnm
-  have hR : Fintype.card (Rows a) ≤ 2 ^ m := by
-    rw [Fintype.card_coe, card_wordsOfLength]
-    exact Nat.pow_le_pow_right (by omega) (by omega)
-  have hns' : ns.sum ≤ m := by rw [List.sum_append] at hns; omega
-  have hI : #(wordsOfLength ns.sum) ≤ 2 ^ (2 * m) := by
-    rw [card_wordsOfLength]
-    exact Nat.pow_le_pow_right (by omega) (by omega)
-  have hpath (i) (hi : i ∈ wordsOfLength ns.sum) : HasPath O (test i) m := by
+  have hm4 : 4 ≤ m := by omega
+  have hpath (g : Top) : HasPath B f pol (test g) := by
     intro X Y hy
     obtain ⟨z, hz⟩ := of_decide_eq_true hy
-    refine ⟨M, encProd encBits encBits (x, i ++ z.val), ?_,
+    refine ⟨M, encProd encBits encBits (x, g.val ++ z.val), ?_,
       fun Z D heq => decide_eq_true ⟨z, heq.trans hz⟩⟩
     rw [length_encProd, encBits_apply, encBits_apply, hx, List.length_append,
-      mem_wordsOfLength.mp hi, mem_wordsOfLength.mp z.property]
+      mem_wordsOfLength.mp g.property, mem_wordsOfLength.mp z.property]
     simpa only [List.sum_append, List.sum_singleton] using hclock
   have hS : Dense S a r l := dense_wordsOfLength _ _ _
   have : ∀ i, Nonempty (W i) := hS.nonempty
-  obtain ⟨X, U, hu, ht⟩ := exists_stage_reduction B f pol (layout_injective _ _ _)
-    (wordsOfLength ns.sum) test hpath hn4 hnm hmax hd hR hI (hS.reciprocal hgap hm hfit)
-    (wordsOfLength e) (fun w => group w s) (group_nonempty he) (group_margin he heg hm hfit herr)
-  have : Nonempty (DecisionTree (Rows a) Bool) := ⟨.leaf false⟩
-  choose! ts ht heval using ht
-  let u := fun i => (ts i).mapQueries Subtype.val
-  have hdepth (i) (hi : i ∈ wordsOfLength ns.sum) : (restore ns u i).depth ≤ m := by
-    simpa only [restore, u, DecisionTree.depth_map, DecisionTree.depth_mapQueries] using ht i hi
-  have hfit' : 16 * m ^ 60 ≤ 2 ^ l :=
-    (Nat.mul_le_mul_left _ (Nat.le_self_pow (Nat.succ_ne_zero d) _)).trans hfit
-  obtain ⟨y, hy⟩ := exists_tree_disagreement ns hm hfit' (by change a ≤ m; omega) hns'
-    _ (dense_image he hm hfit U hu) _ hdepth
+  obtain ⟨Mod, _, hMod_eval⟩ :=
+    exists_stage_model B f pol (layout_injective _ _ _) hd test hpath
+  have hsize : Fintype.card (Rows a) + Fintype.card (Instance n u) + Fintype.card Top ≤ 2 ^ m := by
+    have h1 : Fintype.card (Rows a) ≤ 2 ^ u := by
+      rw [Fintype.card_coe, card_wordsOfLength]
+      exact Nat.pow_le_pow_right (by omega) (by omega)
+    have h2 : Fintype.card (Instance n u) ≤ 2 ^ (u + 1) := card_instance_le n u
+    have h3 : Fintype.card Top ≤ 2 ^ u := by
+      rw [Fintype.card_coe, card_wordsOfLength]
+      rw [List.sum_append] at hns
+      exact Nat.pow_le_pow_right (by omega) (by omega)
+    have h4 : 2 ^ u + 2 ^ (u + 1) + 2 ^ u = 2 ^ (u + 2) := by
+      rw [pow_succ, pow_succ, pow_succ]
+      omega
+    have h5 : 2 ^ (u + 2) ≤ 2 ^ m := Nat.pow_le_pow_right (by omega) hum
+    omega
+  have hrow := hS.reciprocal (t := d + 1) hgap hm4 (Nat.succ_pos d) hfit
+  have hsmall := value_reciprocal_sum_le (u := u) W hn4 (by omega) hmax hrow
+  obtain ⟨X, U, hUgroup, hUtrees⟩ :=
+    Mod.exists_simultaneous_restriction hm4 hw hsize hsmall
+      (wordsOfLength e) (fun w => group w s) group_pairwiseDisjoint
+  obtain ⟨uTree, hdepth, hueval⟩ := exists_lifted_trees (c := c) ns
+    (fun y w => runBit B f pol M (encProd encBits encBits (x, w)) X
+      (U.filter fun i => y i.val) = true) fun g => by
+    obtain ⟨q, hqd, hqc⟩ := hUtrees (.inr g)
+    refine ⟨q, hqd, fun y => ?_⟩
+    rw [hqc (y ∘ Subtype.val)]
+    dsimp only
+    rw [hMod_eval X _ g]
+    simp only [test, decide_eq_true_iff]
+    exact exists_congr fun z => Bool.eq_iff_iff
+  have hfit' : 2 * m ^ 10 ≤ 2 ^ l := by
+    have hle : m ^ 10 ≤ m ^ (10 * (d + 1)) :=
+      Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right 10 (Nat.succ_pos d))
+    exact (Nat.mul_le_mul_left 2 hle).trans hfit
+  have hns' : ns.sum + 1 ≤ m := by rw [List.sum_append] at hns; omega
+  obtain ⟨y, hy⟩ := exists_tree_disagreement ns hm4 hfit' (by change a + 1 ≤ m; omega) hns'
+    _ (dense_of_div he hls (by omega) hfit U hUgroup) _ hdepth
   let D := U.filter fun i => y i.val
   refine ⟨stage B f pol X D, fun i h => stage_lt _ _ _ _ _ h, fun h => hy ?_⟩
-  refine (stage_target B k _ hn X U y x hx).symm.trans (h.trans (treeGame_iff ns c _ u y ?_))
-  intro i hi
-  rw [show (u i).eval y = test i X D by
-    unfold u
-    rw [DecisionTree.eval_mapQueries]
-    exact heval i hi _]
-  unfold test
-  rw [decide_eq_true_iff]
-  exact exists_congr fun z => Bool.eq_iff_iff
+  exact (stage_target B k _ hn X U y x hx).symm.trans (h.trans (hueval y))
 
 /-- Any clocked candidate with at least one quantifier block fails above any fixed
 prefix of choices. The target starts universally and has one more block. -/
@@ -113,7 +128,7 @@ private theorem finite_extension (M : ClockedOracleMachine) (ps : List (Polynomi
     (hp : ps ≠ []) (B : ℕ → Block) (old : ℕ) :
     ∃ (C : ℕ → Block) (x : List Bool), (∀ i ≤ old, C i = B i) ∧
       ¬(x ∈ target (oracle C) ps.length ↔ candidate (oracle C) M ps x) := by
-  obtain ⟨l, m, d, hl, ho, hnm, hmax, hd, hns, hclock, hfit, herr⟩ :=
+  obtain ⟨l, u, m, d, hl, ho, hnu, hum, hw, hmax, hd, hns, hclock, hfit⟩ :=
     exists_parameters M ps old
   let n := (lengths ps.length (2 * l)).sum + 1
   have hn : old < n := ho.trans_le ((widths_sum_bounds ps.length (2 * l)).1.trans
@@ -129,8 +144,8 @@ private theorem finite_extension (M : ClockedOracleMachine) (ps : List (Polynomi
       congrArg List.length he
   rw [he] at hns hclock
   have hlen' : (lengths (ns.length + 1) (2 * l)).sum + 1 = n := by rw [← hlen]
-  obtain ⟨C, hC, h⟩ := finite_at_lengths M B ns c l n m d hl hlen' hnm hmax hd hns hclock
-    hfit herr x hx
+  obtain ⟨C, hC, h⟩ := finite_at_lengths M B ns c l n u m d hl hlen' hnu hum hw hmax hd hns
+    hclock hfit x hx
   refine ⟨C, x, fun i hi => hC i (hi.trans_lt hn), ?_⟩
   unfold candidate
   rw [hx, he, hlen]
