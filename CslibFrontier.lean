@@ -11767,6 +11767,7 @@ public import CslibFrontier.Computability.WordRAM.GhostLoop
 public import CslibFrontier.DataStructure.StateTransition
 public import CslibFrontier.Algorithms.Lean.DFS.Dominance
 public import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.WeightedProduct
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SourceTransfer
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
