@@ -21,6 +21,10 @@ register_result "lee-shraibman-spalek-direct-product-discrepancy" where
       locator := unverified }
   ]
   theorems := [
+    Cslib.Communication.PublicCoin.ecomplexityFun_tuplePow_dotProduct_lower_bound,
+    Cslib.Communication.PublicCoin.Solves.successProb_tuplePow_quadForm_le
+  ]
+  corollaries := [
     Cslib.Communication.gamma2Norm_kronecker,
     Cslib.Communication.gamma2Dual_kronecker,
     Cslib.Communication.gamma2Norm_tensorPow,
@@ -28,9 +32,7 @@ register_result "lee-shraibman-spalek-direct-product-discrepancy" where
     Cslib.Communication.discrepancy_xorSubsetPow_le_gamma2Dual_pow,
     Cslib.Communication.discrepancy_xorPow_le_mul_discrepancy_pow,
     Cslib.Communication.PublicCoin.Solves.successProb_tuplePow_le_gamma2Dual,
-    Cslib.Communication.PublicCoin.Solves.successProb_tuplePow_le_discrepancy,
-    Cslib.Communication.PublicCoin.ecomplexityFun_tuplePow_dotProduct_lower_bound,
-    Cslib.Communication.PublicCoin.Solves.successProb_tuplePow_quadForm_le
+    Cslib.Communication.PublicCoin.Solves.successProb_tuplePow_le_discrepancy
   ]
   review := .recorded
   reviewNote := "Awaiting independent non-author PR review and primary-PDF locator verification \
