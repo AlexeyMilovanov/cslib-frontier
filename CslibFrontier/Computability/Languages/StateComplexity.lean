@@ -63,6 +63,10 @@ complete DFA accepting the language [Yu1997, §5.1]. -/
 noncomputable def stateComplexity (L : Language α) : ℕ∞ :=
   (Set.range L.leftQuotient).encard
 
+theorem stateComplexity_eq_encard (L : Language α) :
+    L.stateComplexity = (Set.range L.leftQuotient).encard := by
+  rw [stateComplexity]
+
 theorem stateComplexity_lt_top_iff : L.stateComplexity < ⊤ ↔ L.IsRegular := by
   rw [stateComplexity, Set.encard_lt_top_iff, isRegular_iff_finite_range_leftQuotient]
 
@@ -95,15 +99,14 @@ theorem le_stateComplexity_of_injective {ι : Type*} (f : ι → List α)
   rw [stateComplexity, ← hf.encard_range, Set.range_comp]
   exact Set.encard_le_encard (Set.image_subset_range _ _)
 
-/-- An upper-bound criterion: if every left quotient of `L` is the left quotient at one of the
-words `f i`, then `L` has at most as many states as there are indices. -/
-theorem stateComplexity_le_of_forall_exists {ι : Type*} (f : ι → List α)
-    (hf : ∀ x, ∃ i, L.leftQuotient x = L.leftQuotient (f i)) :
-    L.stateComplexity ≤ ENat.card ι := by
-  calc L.stateComplexity ≤ (Set.range (L.leftQuotient ∘ f)).encard := by
+/-- An upper-bound criterion: if every left quotient of `L` is one of the languages `g i`, then
+`L` has at most as many states as there are indices. -/
+theorem stateComplexity_le_of_forall_exists {ι : Type*} (g : ι → Language α)
+    (hg : ∀ x, ∃ i, L.leftQuotient x = g i) : L.stateComplexity ≤ ENat.card ι := by
+  calc L.stateComplexity ≤ (Set.range g).encard := by
         refine Set.encard_le_encard ?_
         rintro _ ⟨x, rfl⟩
-        obtain ⟨i, hi⟩ := hf x
+        obtain ⟨i, hi⟩ := hg x
         exact ⟨i, hi.symm⟩
     _ ≤ ENat.card ι := by
         rw [← Set.image_univ]
@@ -177,7 +180,7 @@ private theorem leftQuotient_countDvd_eq {a : α} {m : ℕ} {x x' : List α}
 private theorem stateComplexity_countDvd_le (a : α) {m : ℕ} (hm : 0 < m) :
     (countDvd a m).stateComplexity ≤ m := by
   simpa using stateComplexity_le_of_forall_exists (L := countDvd a m)
-    (fun i : Fin m => List.replicate i a) fun x =>
+    (fun i : Fin m => (countDvd a m).leftQuotient (List.replicate i a)) fun x =>
       ⟨⟨x.count a % m, Nat.mod_lt _ hm⟩, leftQuotient_countDvd_eq (by simp)⟩
 
 /-- Appending `a^(m - i)` to `a^i'` with `i, i' < m` reaches a multiple of `m` only if `i' = i`. -/
