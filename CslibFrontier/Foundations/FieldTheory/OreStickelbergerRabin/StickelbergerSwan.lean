@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Algebra.Squarefree.Basic
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
+import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.FieldTheory.Finite.Extension
 import Mathlib.LinearAlgebra.Vandermonde

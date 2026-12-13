@@ -84,20 +84,16 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
       ‖α‖ = Real.sqrt (Fintype.card F) ∧ ‖β‖ = Real.sqrt (Fintype.card F) := by
   classical
   -- Phase 1: transport `F` to `F₀ = GaloisField p r` and invoke `carlitz_frobenius_recurrence`.
-  have hp_prime : p.Prime := Fact.out
   have hcharF : CharP F p := (Algebra.charP_iff (ZMod p) F p).mp (ZMod.charP p)
   let r := Module.finrank (ZMod p) F
   obtain ⟨hcard_F, hr_pos⟩ := card_eq_pow_finrank_and_pos p F
   let F₀ := GaloisField p r
-  let instFinF₀ : Fintype F₀ := Fintype.ofFinite F₀
+  let _ : Fintype F₀ := Fintype.ofFinite F₀
   let e₀ : F ≃ₐ[ZMod p] F₀ := GaloisField.algEquivGaloisFieldOfFintype p r hcard_F
   let a₀ : F₀ := e₀ a
   have ha₀ : a₀ ≠ 0 := (map_ne_zero_iff e₀ e₀.injective).mpr ha
   have hcard_eq : Fintype.card F = Fintype.card F₀ := Fintype.card_congr e₀.toEquiv
-  have hK_eq : kloostermanSum (traceAddChar p F) 1 a =
-      kloostermanSum (traceAddChar p F₀) 1 a₀ :=
-    kloostermanSum_trace_algEquiv e₀ a
-  rw [hK_eq, hcard_eq]
+  rw [kloostermanSum_trace_algEquiv e₀ a, hcard_eq]
   let K_alg := AlgebraicClosure F₀
   let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
   have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
@@ -111,7 +107,7 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
     rw [add_pow_char_pow _ _ p r, mul_pow, inv_pow, ha_pow]
   obtain ⟨Φ, S_seq, hΦ_one, hΦ_spec, _, hS_ext, hS_rec⟩ :=
     carlitz_frobenius_recurrence hr_pos false θ_K hθ_frob
-  -- Phase 2: evaluate `Φ g` via Vieta formulas and compute `M_seq k` for `k = 0, 1, 2` and `k ≥ 3`.
+  -- Phase 2: evaluate `Φ g` via Vieta formulas and compute `monicDegSum Φ k`.
   have hΦ_closed : ∀ {n : ℕ} (_ : 1 ≤ n) {g : F₀[X]}, g.Monic → g.natDegree = n →
       Φ g = if g.coeff 0 = 0 then 0
         else traceAddChar p F₀ (-g.coeff (n - 1) - a₀ * g.coeff 1 * (g.coeff 0)⁻¹) := by
@@ -154,21 +150,19 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
         rw [coeff_map, coeff_map]
       rw [hsum1', hinv1', ι₀.map_sub, ι₀.map_neg, ι₀.map_mul, ι₀.map_mul, map_inv₀]
       ring
-  let M_seq (k : ℕ) : ℂ := monicDegSum Φ k
-  have hM0 : M_seq 0 = 1 := (monicDegSum_zero Φ).trans hΦ_one
+  have hM0 : monicDegSum Φ 0 = 1 := (monicDegSum_zero Φ).trans hΦ_one
   have hM_eval : ∀ (k : ℕ) (hk : 1 ≤ k),
-      M_seq k = ∑ c : Fin k → F₀,
+      monicDegSum Φ k = ∑ c : Fin k → F₀,
         if c ⟨0, hk⟩ = 0 then (0 : ℂ)
         else traceAddChar p F₀
           (-(monicOfTuple k c).coeff (k - 1) -
             a₀ * (monicOfTuple k c).coeff 1 * (c ⟨0, hk⟩)⁻¹) := by
     intro k hk
-    dsimp only [M_seq, monicDegSum, monicDegFinset]
-    rw [sum_image (fun _ _ _ _ h => monicOfTuple_injective k h)]
+    simp only [monicDegSum, monicDegFinset, sum_map, monicOfTupleEmb, Function.Embedding.coeFn_mk]
     refine sum_congr rfl fun c _ => ?_
-    obtain ⟨hm, hd⟩ := monicOfTuple_monic_and_deg k c
-    rw [hΦ_closed hk hm hd, monicOfTuple_coeff_lt c hk]
-  have hM1 : M_seq 1 = kloostermanSum (traceAddChar p F₀) 1 a₀ := by
+    rw [hΦ_closed hk (monicOfTuple_monic k c) (monicOfTuple_natDegree k c),
+      monicOfTuple_coeff_lt c hk]
+  have hM1 : monicDegSum Φ 1 = kloostermanSum (traceAddChar p F₀) 1 a₀ := by
     rw [hM_eval 1 le_rfl]
     have hsum1 :
         (∑ c : Fin 1 → F₀,
@@ -180,9 +174,9 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
             if c 0 = 0 then (0 : ℂ)
             else traceAddChar p F₀ (-c 0 + a₀ * (-c 0)⁻¹) := by
       refine sum_congr rfl fun c _ => ?_
-      obtain ⟨hm, hd⟩ := monicOfTuple_monic_and_deg 1 c
       have hc0 : (monicOfTuple 1 c).coeff 0 = c 0 := monicOfTuple_coeff_lt c (by decide)
-      have hc1 : (monicOfTuple 1 c).coeff 1 = 1 := by simpa only [hd] using hm.coeff_natDegree
+      have hc1 : (monicOfTuple 1 c).coeff 1 = 1 := by
+        simpa only [monicOfTuple_natDegree 1 c] using (monicOfTuple_monic 1 c).coeff_natDegree
       change (if c 0 = 0 then (0 : ℂ) else traceAddChar p F₀
         (-(monicOfTuple 1 c).coeff (1 - 1) - a₀ * (monicOfTuple 1 c).coeff 1 * (c 0)⁻¹)) = _
       rw [Nat.sub_self, hc0, hc1]
@@ -191,24 +185,14 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
       · congr 2
         field_simp [hz]
         ring
-    rw [hsum1]
-    let e_fin1 : (Fin 1 → F₀) ≃ F₀ :=
-      { toFun := fun c => -c 0
-        invFun := fun y _ => -y
-        left_inv := fun c => by
-          funext i
-          fin_cases i
-          simp
-        right_inv := fun y => neg_neg y }
-    rw [Fintype.sum_equiv e_fin1 _ (fun y : F₀ =>
-      if y = 0 then (0 : ℂ) else traceAddChar p F₀ (y + a₀ * y⁻¹)) (fun c => by
-        dsimp only [e_fin1, Equiv.coe_fn_mk]
-        have h0_iff : (c 0 = 0) ↔ (-c 0 = 0) := neg_eq_zero.symm
+    rw [hsum1, Fintype.sum_equiv ((Equiv.funUnique (Fin 1) F₀).trans (Equiv.neg F₀)) _
+      (fun y : F₀ => if y = 0 then (0 : ℂ) else traceAddChar p F₀ (y + a₀ * y⁻¹)) (fun c => by
+        simp only [Equiv.trans_apply, Equiv.funUnique_apply, Fin.default_eq_zero, Equiv.neg_apply]
         by_cases hc : c 0 = 0
-        · rw [ite_eq_left hc, ite_eq_left (h0_iff.mp hc)]
-        · rw [ite_eq_right hc, ite_eq_right (mt h0_iff.mpr hc)]),
+        · rw [ite_eq_left hc, ite_eq_left (neg_eq_zero.mpr hc)]
+        · rw [ite_eq_right hc, ite_eq_right (neg_ne_zero.mpr hc)]),
       kloostermanSum_one_eq_sum_ite]
-  have hM2 : M_seq 2 = (Fintype.card F₀ : ℂ) := by
+  have hM2 : monicDegSum Φ 2 = (Fintype.card F₀ : ℂ) := by
     rw [hM_eval 2 (by decide)]
     have hsum2 :
         (∑ c : Fin 2 → F₀,
@@ -228,21 +212,12 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
       · rfl
       · congr 2
         ring
-    rw [hsum2]
-    let e_fin2 : (Fin 2 → F₀) ≃ F₀ × F₀ :=
-      { toFun := fun c => (c 0, c 1)
-        invFun := fun pq i => if i = 0 then pq.fst else pq.snd
-        left_inv := fun c => by
-          funext i
-          fin_cases i <;> rfl
-        right_inv := fun pq => by ext <;> rfl }
-    have heq_e2 : (∑ c : Fin 2 → F₀,
-        if c 0 = 0 then (0 : ℂ) else traceAddChar p F₀ (-c 1 * (1 + a₀ * (c 0)⁻¹))) =
-        ∑ pq : F₀ × F₀,
-          if pq.fst = 0 then (0 : ℂ) else traceAddChar p F₀ (-pq.snd * (1 + a₀ * (pq.fst)⁻¹)) :=
-      Fintype.sum_equiv e_fin2 _ _ (fun _ => rfl)
-    rw [heq_e2, Fintype.sum_prod_type]
-    rw [sum_eq_single (-a₀)]
+    rw [hsum2, Fintype.sum_equiv (finTwoArrowEquiv F₀)
+      (fun c : Fin 2 → F₀ =>
+        if c 0 = 0 then (0 : ℂ) else traceAddChar p F₀ (-c 1 * (1 + a₀ * (c 0)⁻¹)))
+      (fun pq : F₀ × F₀ =>
+        if pq.fst = 0 then (0 : ℂ) else traceAddChar p F₀ (-pq.snd * (1 + a₀ * (pq.fst)⁻¹)))
+      (fun _ => rfl), Fintype.sum_prod_type, sum_eq_single (-a₀)]
     · have hna_ne : -a₀ ≠ 0 := neg_ne_zero.mpr ha₀
       have hinv_cancel : (1 : F₀) + a₀ * (-a₀)⁻¹ = 0 := by
         rw [inv_neg, mul_neg, mul_inv_cancel₀ ha₀, add_neg_cancel]
@@ -268,7 +243,7 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
         exact sum_addChar_mul_left_eq_zero (traceAddChar_ne_one p F₀) (neg_ne_zero.mpr hw_ne)
     · intro hnot
       exact absurd (mem_univ (-a₀)) hnot
-  have hM_ge3 : ∀ n : ℕ, 3 ≤ n → M_seq n = 0 := by
+  have hM_ge3 : ∀ n : ℕ, 2 < n → monicDegSum Φ n = 0 := by
     intro n hn3
     rw [hM_eval n (by omega)]
     have hterm_n : ∀ c : Fin n → F₀,
@@ -289,8 +264,8 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
         ring
     simp_rw [hterm_n]
     let idx_top : Fin n := ⟨n - 1, by omega⟩
-    rw [← (Equiv.piSplitAt idx_top fun _ : Fin n => F₀).symm.sum_comp]
-    rw [Fintype.sum_prod_type, sum_comm]
+    rw [← (Equiv.piSplitAt idx_top fun _ : Fin n => F₀).symm.sum_comp,
+      Fintype.sum_prod_type, sum_comm]
     refine sum_eq_zero fun c_rest _ => ?_
     have h0_ne : (⟨0, by omega⟩ : Fin n) ≠ idx_top := by
       intro h
@@ -334,22 +309,19 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
       sum_addChar_mul_left_eq_zero (traceAddChar_ne_one p F₀) (neg_ne_zero.mpr one_ne_zero),
       mul_zero]
   -- Phase 3: factor `X ^ 2 + M_seq 1 * X + M_seq 2 = (X - α) * (X - β)` and apply pole blowup.
-  let P_quad : ℂ[X] := X ^ 2 + C (M_seq 1) * X + C (M_seq 2)
-  have hPq_mon_deg : P_quad.Monic ∧ P_quad.natDegree = 2 := by
-    have hrest_lt : (C (M_seq 1) * X + C (M_seq 2)).natDegree < 2 :=
-      (natDegree_add_le _ _).trans_lt
-        (max_lt ((natDegree_C_mul_le _ _).trans_lt (by simp)) (by simp))
-    simpa only [P_quad, add_assoc] using monic_and_natDegree_X_pow_add hrest_lt
-  have hPq_mon : P_quad.Monic := hPq_mon_deg.1
-  have hPq_deg : P_quad.natDegree = 2 := hPq_mon_deg.2
-  obtain ⟨α_vec, hPq_fac, _⟩ := exists_algClosed_linear_factors 2 P_quad hPq_mon hPq_deg
+  obtain ⟨α_vec, hPL_fac, hpower_sum⟩ :=
+    exists_frobenius_roots_of_finite_L_poly (D := 2)
+      (monicDegSum Φ) S_seq hM0 hM_ge3 hS_rec
   let α := α_vec 0
   let β := α_vec 1
-  have hfac2 : P_quad = (X - C α) * (X - C β) := by
-    rw [hPq_fac, Fin.prod_univ_two]
-  have hvieta_sum : α + β = -M_seq 1 := by
+  have hfac2 : X ^ 2 + C (monicDegSum Φ 1) * X + C (monicDegSum Φ 2) =
+      (X - C α) * (X - C β) := by
+    have hIco : (Ico 1 (2 + 1) : Finset ℕ) = {1, 2} := by decide
+    rw [hIco, sum_pair (by decide), pow_one, Nat.sub_self, pow_zero, mul_one, ← add_assoc,
+      Fin.prod_univ_two] at hPL_fac
+    exact hPL_fac
+  have hvieta_sum : α + β = -monicDegSum Φ 1 := by
     have hc1 := congrArg (fun P : ℂ[X] => P.coeff 1) hfac2
-    dsimp only [P_quad] at hc1
     rw [coeff_add, coeff_add, coeff_X_pow, ite_eq_right (by decide), zero_add, coeff_C_mul,
       coeff_X_one, mul_one, coeff_C, ite_eq_right (by decide), add_zero] at hc1
     have hrhs : ((X - C α) * (X - C β)).coeff 1 = -(α + β) := by
@@ -359,31 +331,10 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
       rw [heq, coeff_add, coeff_sub, coeff_X_pow, ite_eq_right (by decide), zero_sub,
         coeff_C_mul, coeff_X_one, mul_one, coeff_C, ite_eq_right (by decide), add_zero]
     linear_combination hc1 + hrhs
-  have hvieta_prod : α * β = M_seq 2 := by
+  have hvieta_prod : α * β = monicDegSum Φ 2 := by
     have hc0 := congrArg (fun P : ℂ[X] => P.eval 0) hfac2
-    dsimp only [P_quad] at hc0
     simp only [eval_add, eval_pow, eval_mul, eval_sub, eval_C, eval_X] at hc0
     linear_combination -hc0
-  have hc_match : ∀ k : ℕ, M_seq k = rootProdRevCoeff α_vec k := by
-    intro k
-    dsimp only [rootProdRevCoeff]
-    rw [← hPq_fac]
-    by_cases hk2 : k ≤ 2
-    · rw [ite_eq_left hk2]
-      have hk_cases : k = 0 ∨ k = 1 ∨ k = 2 := by omega
-      rcases hk_cases with rfl | rfl | rfl
-      · rw [Nat.sub_zero, hM0, ← hPq_deg, hPq_mon.coeff_natDegree]
-      · dsimp only [P_quad]
-        simp [coeff_X_pow, coeff_C]
-      · rw [Nat.sub_self, coeff_zero_eq_eval_zero]
-        dsimp only [P_quad]
-        simp
-    · rw [ite_eq_right hk2]
-      exact hM_ge3 k (by omega)
-  have hpower_sum : ∀ m : ℕ, 1 ≤ m → S_seq m = -(α_vec 0 ^ m + α_vec 1 ^ m) := by
-    intro m hm1
-    have h := power_sums_eq_of_recurrence M_seq S_seq α_vec hc_match hS_rec m hm1
-    rwa [Fin.sum_univ_two] at h
   let q₀ := Fintype.card F₀
   have hq₀_ge2 : 2 ≤ q₀ := Fintype.one_lt_card
   let m₀ : ℕ := 2 * (32 * p ^ 2 + 1)
@@ -393,9 +344,9 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
     have hm1 : 1 ≤ m := by
       dsimp only [m₀] at hm
       omega
-    rw [Fin.sum_univ_two, ← norm_neg, ← hpower_sum m hm1]
+    rw [← norm_neg, ← hpower_sum m hm1]
     let E_m := GaloisField p (r * m)
-    let instFinEm : Fintype E_m := Fintype.ofFinite E_m
+    let _ : Fintype E_m := Fintype.ofFinite E_m
     let σ_m : E_m →ₐ[ZMod p] K_alg := galoisFieldLift p r m
     obtain ⟨hcard_Em, hsub_Em⟩ := galoisField_ext_embed_props (p := p) hr_pos hm1
     have ha_in_Em : ι₀ a₀ ∈ Set.range σ_m.toRingHom := hsub_Em a₀

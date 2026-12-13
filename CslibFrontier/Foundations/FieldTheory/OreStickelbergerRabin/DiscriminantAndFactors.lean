@@ -413,13 +413,13 @@ theorem discr_mul_of_monic {R : Type u} [CommRing R] {f g : Polynomial R}
     set n := g.natDegree
     let R₀ := MvPolynomial (Fin (m + n)) ℤ
     let f₀ : Polynomial R₀ :=
-      Polynomial.X ^ m + ∑ i : Fin m, Polynomial.monomial i.val (MvPolynomial.X (Fin.castAdd n i))
+      Cslib.NumberTheory.monicOfTuple m (fun i : Fin m => MvPolynomial.X (Fin.castAdd n i))
     let g₀ : Polynomial R₀ :=
-      Polynomial.X ^ n + ∑ j : Fin n, Polynomial.monomial j.val (MvPolynomial.X (Fin.natAdd m j))
-    have hf₀_mon : f₀.Monic := monicPolyOfCoeffs_monic m _
-    have hg₀_mon : g₀.Monic := monicPolyOfCoeffs_monic n _
-    have hf₀_deg : f₀.natDegree = m := monicPolyOfCoeffs_natDegree m _
-    have hg₀_deg : g₀.natDegree = n := monicPolyOfCoeffs_natDegree n _
+      Cslib.NumberTheory.monicOfTuple n (fun j : Fin n => MvPolynomial.X (Fin.natAdd m j))
+    have hf₀_mon : f₀.Monic := Cslib.NumberTheory.monicOfTuple_monic m _
+    have hg₀_mon : g₀.Monic := Cslib.NumberTheory.monicOfTuple_monic n _
+    have hf₀_deg : f₀.natDegree = m := Cslib.NumberTheory.monicOfTuple_natDegree m _
+    have hg₀_deg : g₀.natDegree = n := Cslib.NumberTheory.monicOfTuple_natDegree n _
     let K := AlgebraicClosure (FractionRing R₀)
     let emb : R₀ →+* K := (algebraMap (FractionRing R₀) K).comp (algebraMap R₀ (FractionRing R₀))
     have hemb_inj : Function.Injective emb :=
@@ -445,15 +445,15 @@ theorem discr_mul_of_monic {R : Type u} [CommRing R] {f g : Polynomial R}
     have hmap_generic : ∀ {d : ℕ} (h : Polynomial R) (_hh : h.Monic) (_hd : h.natDegree = d)
         (idx : Fin d → Fin (m + n)),
         (∀ i : Fin d, evalR (MvPolynomial.X (idx i)) = h.coeff i.val) →
-        ((Polynomial.X : Polynomial R₀) ^ d +
-          ∑ i : Fin d, Polynomial.monomial i.val (MvPolynomial.X (idx i))).map evalR = h := by
+        (Cslib.NumberTheory.monicOfTuple d (fun i : Fin d => MvPolynomial.X (idx i))).map evalR =
+          h := by
       intro d h hh hd idx hidx
-      conv_rhs => rw [eq_monicPolyOfCoeffs hh hd]
-      change (Polynomial.X ^ d + ∑ i : Fin d, _).map evalR = _
-      rw [Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X, Polynomial.map_sum]
+      conv_rhs => rw [Cslib.NumberTheory.eq_monicOfTuple_of_monic_deg hh hd]
+      simp only [Cslib.NumberTheory.monicOfTuple, Polynomial.map_add, Polynomial.map_pow,
+        Polynomial.map_X, Polynomial.map_sum, Polynomial.map_mul, Polynomial.map_C]
       congr 1
       refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Polynomial.map_monomial, hidx i]
+      rw [hidx i]
     have hf_map : f₀.map evalR = f :=
       hmap_generic f hf rfl (Fin.castAdd n) fun i => by
         dsimp only [evalR]

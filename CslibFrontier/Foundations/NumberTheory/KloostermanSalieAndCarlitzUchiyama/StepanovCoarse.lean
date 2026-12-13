@@ -26,6 +26,8 @@ trace-sum bound for any polynomial `f : E[X]` with `p ∤ deg f` when `|E|` is s
   into a norm bound on `∑ x, ZMod.stdAddChar (trFn x)`.
 * `Cslib.NumberTheory.exists_stepanov_aux_poly`: constructs a nonzero block-expanded auxiliary
   polynomial whose Hasse derivatives of order `< M` vanish on `{x | G.eval x = 0}`.
+* `Cslib.NumberTheory.natDegree_stepanov_aux_poly_le`: shared degree bound for the block-expanded
+  Stepanov auxiliary polynomial.
 * `Cslib.NumberTheory.exists_stepanov_params`: selects explicit `(L, M)` parameters satisfying the
   rank-nullity dimension inequality and yielding the `√Q` fiber bound.
 * `Cslib.NumberTheory.hasseDeriv_pow_decomp`: propagates Hasse-derivative decompositions from `Gc`
@@ -471,6 +473,22 @@ theorem sum_prod_ne_zero_of_unique_coeff {E : Type*} [Semiring E] [DecidableEq E
   · intro hnot
     exact absurd hu₀_mem hnot
 
+/-- Degree bound on a Stepanov `|E|`-expanded auxiliary polynomial from degree bounds on `A` and
+the basis polynomials. -/
+theorem natDegree_stepanov_aux_poly_le {E : Type*} [CommSemiring E] [Fintype E]
+    {p E_step L D_bas : ℕ} (A basisPoly : Fin p → Fin E_step → E[X])
+    (hA_deg : ∀ e j, (A e j).natDegree < L)
+    (hbas_deg : ∀ e j, (basisPoly e j).natDegree ≤ D_bas) :
+    (∑ e : Fin p, ∑ j : Fin E_step,
+        expand E (Fintype.card E) (A e j) * basisPoly e j).natDegree ≤
+      (L - 1) * Fintype.card E + D_bas := by
+  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun e _ =>
+    Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
+  have h1 : (expand E (Fintype.card E) (A e j)).natDegree ≤ (L - 1) * Fintype.card E := by
+    rw [natDegree_expand]
+    exact Nat.mul_le_mul_right _ (Nat.le_sub_one_of_lt (hA_deg e j))
+  exact natDegree_mul_le_of_le h1 (hbas_deg e j)
+
 /-! ### Coarse Stepanov bound for polynomial additive trace sums -/
 
 /-- Coarse Stepanov polynomial-method bound: for any finite `ZMod p`-field `E` with
@@ -487,44 +505,34 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
   have hp_prime : p.Prime := Fact.out
   have hp2 : 2 ≤ p := hp_prime.two_le
   have : CharP E p := (Algebra.charP_iff (ZMod p) E p).mp (ZMod.charP p)
-  obtain ⟨d, hd_def⟩ : ∃ d : ℕ, d = f.natDegree := ⟨_, rfl⟩
-  obtain ⟨Q, hQ_def⟩ : ∃ Q : ℕ, Q = Fintype.card E := ⟨_, rfl⟩
-  obtain ⟨n, hn_def⟩ : ∃ n : ℕ, n = Module.finrank (ZMod p) E := ⟨_, rfl⟩
-  have hd_pos' : 1 ≤ d := hd_def ▸ hd_pos
-  have hd_cop' : ¬ p ∣ d := hd_def ▸ hd_cop
-  have hlarge' : 16 * p ^ 2 * d ^ 2 ≤ Nat.sqrt Q := by rwa [hd_def, hQ_def]
-  have hd2_pos : 1 ≤ d ^ 2 := one_le_pow₀ hd_pos'
+  set d := f.natDegree
+  set Q := Fintype.card E
+  set n := Module.finrank (ZMod p) E
+  have hd2_pos : 1 ≤ d ^ 2 := one_le_pow₀ hd_pos
   have hp_lt_2p2d2 : p < 2 * p ^ 2 * d ^ 2 := by
     have hgt1 : 1 < 2 * p * d ^ 2 :=
-      calc 1 < 2 * 2 * 1 := by decide
-        _ ≤ 2 * p * d ^ 2 := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hp2) hd2_pos
+      (by decide : 1 < 2 * 2 * 1).trans_le (Nat.mul_le_mul (Nat.mul_le_mul_left 2 hp2) hd2_pos)
     calc p = p * 1 := (mul_one p).symm
       _ < p * (2 * p * d ^ 2) := Nat.mul_lt_mul_of_pos_left hgt1 hp_prime.pos
       _ = 2 * p ^ 2 * d ^ 2 := by ring
-  have hp_lt_sqrt : p < Nat.sqrt (Fintype.card E) :=
+  have hp_lt_sqrt : p < Nat.sqrt Q :=
     hp_lt_2p2d2.trans_le
       ((calc 2 * p ^ 2 * d ^ 2 = 2 * (p ^ 2 * d ^ 2) := by ring
         _ ≤ 16 * (p ^ 2 * d ^ 2) := Nat.mul_le_mul_right _ (by decide)
-        _ = 16 * p ^ 2 * d ^ 2 := by ring).trans (hQ_def ▸ hlarge'))
-  obtain ⟨hn_ge2', hpE'⟩ := finrank_ge_two_of_p_lt_sqrt p E hp_lt_sqrt
-  have hn_ge2 : 2 ≤ n := hn_def ▸ hn_ge2'
-  obtain ⟨E_step, hE_def⟩ : ∃ E_step : ℕ, E_step = p ^ (n - 1) := ⟨_, rfl⟩
-  have hpE : p * E_step = Q := by
-    rw [hE_def, hn_def, hQ_def]
-    exact hpE'
-  have hE_pos : 0 < E_step := hE_def ▸ pow_pos hp_prime.pos _
+        _ = 16 * p ^ 2 * d ^ 2 := by ring).trans hlarge)
+  obtain ⟨hn_ge2, hpE⟩ := finrank_ge_two_of_p_lt_sqrt p E hp_lt_sqrt
+  set E_step := p ^ (n - 1)
+  have hE_pos : 0 < E_step := pow_pos hp_prime.pos _
   have hlarge_p : 4 * (2 * d ^ 2) * p ^ 2 ≤ Nat.sqrt Q :=
     (calc 4 * (2 * d ^ 2) * p ^ 2 = 8 * (p ^ 2 * d ^ 2) := by ring
       _ ≤ 16 * (p ^ 2 * d ^ 2) := Nat.mul_le_mul_right _ (by decide)
-      _ = 16 * p ^ 2 * d ^ 2 := by ring).trans hlarge'
+      _ = 16 * p ^ 2 * d ^ 2 := by ring).trans hlarge
   have hcoef_p : p + d * p ^ 2 < 4 * (2 * d ^ 2) * p ^ 2 := by
     have h2 : d * p ^ 2 ≤ 6 * d ^ 2 * p ^ 2 :=
       calc d * p ^ 2 ≤ d ^ 2 * p ^ 2 := Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) d)
         _ ≤ 6 * (d ^ 2 * p ^ 2) := Nat.le_mul_of_pos_left _ (by decide)
         _ = 6 * d ^ 2 * p ^ 2 := by ring
-    calc p + d * p ^ 2 < 2 * p ^ 2 * d ^ 2 + 6 * d ^ 2 * p ^ 2 :=
-          Nat.add_lt_add_of_lt_of_le hp_lt_2p2d2 h2
-      _ = 4 * (2 * d ^ 2) * p ^ 2 := by ring
+    exact (Nat.add_lt_add_of_lt_of_le hp_lt_2p2d2 h2).trans_eq (by ring)
   obtain ⟨L, M, hL_pos, _, _, hM_lt_Q, hdim, hMN_bound⟩ :=
     exists_stepanov_params (k_deg := d) (c_drop := 2 * d ^ 2) (c_deg := d)
       hp2 hpE hlarge_p hcoef_p
@@ -532,7 +540,7 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
   -- Phase 2: bound each trace fiber `#{x : E | Tr(f(x)) = c}` via the auxiliary polynomial `P_tot`.
   have hfiber_bound : ∀ c : ZMod p,
       ((#{x : E | Algebra.trace (ZMod p) E (f.eval x) = c} : ℕ) : ℝ) ≤
-        (Fintype.card E : ℝ) / (p : ℝ) + 18 * (d : ℝ) ^ 2 * Real.sqrt Q := by
+        (Q : ℝ) / (p : ℝ) + 18 * (d : ℝ) ^ 2 * Real.sqrt Q := by
     intro c
     let γ_c : E := (c * (Algebra.trace (ZMod p) E x₀)⁻¹) • x₀
     have htr_γ : Algebra.trace (ZMod p) E γ_c = c := by
@@ -541,11 +549,9 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
     have hfc_deg : fc.natDegree = d := by
       dsimp only [fc]
       rw [sub_eq_add_neg, natDegree_add_eq_left_of_natDegree_lt]
-      · exact hd_def.symm
-      · rw [natDegree_neg, natDegree_C γ_c]
-        exact hd_pos
-    have hfc_ne : fc ≠ 0 := by
-      intro h0
+      rw [natDegree_neg, natDegree_C γ_c]
+      exact hd_pos
+    have hfc_ne : fc ≠ 0 := fun h0 => by
       rw [h0, natDegree_zero] at hfc_deg
       omega
     let Gc : E[X] := ∑ i ∈ range n, fc ^ (p ^ i)
@@ -553,7 +559,7 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
       dsimp only [Gc]
       rw [← add_sum_erase (range n) _ (mem_range.mpr (by omega : n - 1 < n)), add_comm]
       have htop_deg : (fc ^ (p ^ (n - 1))).natDegree = E_step * d := by
-        rw [natDegree_pow' (by simp [leadingCoeff_eq_zero.not.mpr hfc_ne]), hfc_deg, hE_def]
+        rw [natDegree_pow' (by simp [leadingCoeff_eq_zero.not.mpr hfc_ne]), hfc_deg]
       have hrest_lt : (∑ i ∈ (range n).erase (n - 1), fc ^ (p ^ i)).natDegree < E_step * d := by
         have hle : (∑ i ∈ (range n).erase (n - 1), fc ^ (p ^ i)).natDegree ≤
             p ^ (n - 2) * d := by
@@ -562,16 +568,14 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
             have h1 := (mem_erase.mp hi).1
             have h2 := mem_range.mp (mem_erase.mp hi).2
             omega
-          have hpow_le : p ^ i ≤ p ^ (n - 2) := Nat.pow_le_pow_right (by omega) (by omega)
-          exact natDegree_pow_le.trans (hfc_deg ▸ Nat.mul_le_mul_right d hpow_le)
-        have hpow_lt : p ^ (n - 2) * d < E_step * d := by
-          rw [hE_def]
-          exact Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_right (by omega) (by omega)) hd_pos'
-        exact hle.trans_lt hpow_lt
+          exact natDegree_pow_le.trans
+            (hfc_deg ▸ Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hp_prime.pos (by omega)))
+        exact hle.trans_lt
+          (Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_right (by omega) (by omega)) hd_pos)
       rw [natDegree_add_eq_right_of_natDegree_lt (htop_deg ▸ hrest_lt), htop_deg]
     have hGc_ne : Gc ≠ 0 := fun h0 => by
       rw [h0, natDegree_zero] at hGc_deg
-      have : 0 < E_step * d := Nat.mul_pos hE_pos hd_pos'
+      have : 0 < E_step * d := Nat.mul_pos hE_pos hd_pos
       omega
     have hGc_zero : ∀ x : E, Algebra.trace (ZMod p) E (f.eval x) = c → Gc.eval x = 0 := by
       intro x hxc
@@ -579,13 +583,12 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
         dsimp only [fc]
         rw [eval_sub, eval_C, map_sub, hxc, htr_γ, sub_self]
       have hpow_sum := FiniteField.algebraMap_trace_eq_sum_pow (ZMod p) E (fc.eval x)
-      rw [htr0, map_zero, Nat.card_zmod, ← hn_def] at hpow_sum
+      rw [htr0, map_zero, Nat.card_zmod] at hpow_sum
       dsimp only [Gc]
       rw [← coe_evalRingHom, map_sum (evalRingHom x)]
       simpa only [coe_evalRingHom, eval_pow] using hpow_sum.symm
-    have hGc_hd : ∀ b, 1 ≤ b → b < M →
-        ∃ Z : E[X], hasseDeriv b Gc = (1 : E[X]) ^ (0 - 0 * b) * Z ∧ Z.natDegree ≤ d * b := by
-      intro b _ _
+    have hpow_hd := hasseDeriv_pow_decomp Gc (1 : E[X]) (M := M) (step := 0) (c_sub := 0)
+      (c_deg := d) (by simp) fun b hb1 _ => by
       refine ⟨hasseDeriv b Gc, by simp, ?_⟩
       dsimp only [Gc]
       rw [map_sum]
@@ -597,16 +600,12 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
           rcases s with _ | s
           · omega
           · exact Nat.succ_pos s
-        have hpi_le_b : p ^ i ≤ b := by
-          rw [hs_eq]
-          exact Nat.le_mul_of_pos_right _ hs_pos
+        have hpi_le_b : p ^ i ≤ b := hs_eq ▸ Nat.le_mul_of_pos_right _ hs_pos
         have hdeg_s : (hasseDeriv (b / p ^ i) fc).natDegree ≤ d :=
           (natDegree_hasseDeriv_le fc _).trans (hfc_deg ▸ Nat.sub_le _ _)
         exact natDegree_pow_le.trans ((Nat.mul_le_mul_left _ hdeg_s).trans
           ((Nat.mul_le_mul_right d hpi_le_b).trans_eq (Nat.mul_comm b d)))
       · simp
-    have hpow_hd := hasseDeriv_pow_decomp Gc (1 : E[X]) (M := M) (step := 0) (c_sub := 0)
-      (c_deg := d) (by simp) hGc_hd
     have hbasis_hd : ∀ (m : Fin M) (e : Fin p) (j : Fin E_step),
         ∃ R W : E[X],
           hasseDeriv m.val (X ^ j.val * Gc ^ e.val) = Gc * R + (1 : E[X]) ^ (0 : ℕ) * W ∧
@@ -617,31 +616,26 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
         (fun uv => hasseDeriv uv.fst ((X : E[X]) ^ j.val) * hasseDeriv uv.snd (Gc ^ e.val))
         Gc ((1 : E[X]) ^ (0 : ℕ)) (E_step + d * M - 1) fun uv huv => by
         rw [mem_antidiagonal] at huv
-        have hv_lt : uv.snd < M := by
-          have := m.isLt
-          omega
-        obtain ⟨Rv, Wv, hRWv, hdegW⟩ := hpow_hd e.val hv_lt
+        have hm_lt : m.val < M := m.isLt
+        obtain ⟨Rv, Wv, hRWv, hdegW⟩ := hpow_hd e.val (b₂ := uv.snd) (by omega)
         simp only [mul_zero, Nat.zero_sub, pow_zero, one_mul] at hRWv
-        refine ⟨hasseDeriv uv.fst (X ^ j.val) * Rv, hasseDeriv uv.fst (X ^ j.val) * Wv,
-          by
-            rw [pow_zero, one_mul, hRWv]
-            ring,
-          ?_⟩
-        have hdegX : (hasseDeriv uv.fst ((X : E[X]) ^ j.val)).natDegree ≤ j.val :=
-          (natDegree_hasseDeriv_le _ _).trans (by
-            rw [natDegree_X_pow]
-            exact Nat.sub_le _ _)
-        have hj_lt : j.val < E_step := j.isLt
-        have huv2_le : d * uv.snd ≤ d * M := by
-          have := m.isLt
-          exact Nat.mul_le_mul_left d (by omega)
-        exact (natDegree_mul_le_of_le hdegX hdegW).trans (by omega)
+        refine ⟨hasseDeriv uv.fst (X ^ j.val) * Rv, hasseDeriv uv.fst (X ^ j.val) * Wv, ?_, ?_⟩
+        · rw [pow_zero, one_mul, hRWv]
+          ring
+        · have hdegX : (hasseDeriv uv.fst ((X : E[X]) ^ j.val)).natDegree ≤ j.val :=
+            (natDegree_hasseDeriv_le _ _).trans (by
+              rw [natDegree_X_pow]
+              exact Nat.sub_le _ _)
+          have hj_lt : j.val < E_step := j.isLt
+          have huv2_le : d * uv.snd ≤ d * M := Nat.mul_le_mul_left d (by omega)
+          exact (natDegree_mul_le_of_le hdegX hdegW).trans (by omega)
+      have hj_lt : j.val < E_step := j.isLt
       exact ⟨R, W, hRW, hW_le.trans_lt (by omega)⟩
     obtain ⟨A, hA_ne, hA_deg, hP_van⟩ :=
-      exists_stepanov_aux_poly (hQ_def ▸ hM_lt_Q) hdim
-        Gc 1 (fun _ => 0) (fun e j => X ^ j.val * Gc ^ e.val) hbasis_hd
+      exists_stepanov_aux_poly hM_lt_Q hdim Gc 1 (fun _ => 0)
+        (fun e j => X ^ j.val * Gc ^ e.val) hbasis_hd
     let termP (ej : Fin p × Fin E_step) : E[X] :=
-      expand E (Fintype.card E) (A ej.fst ej.snd) * (X ^ ej.snd.val * Gc ^ ej.fst.val)
+      expand E Q (A ej.fst ej.snd) * (X ^ ej.snd.val * Gc ^ ej.fst.val)
     let P_tot : E[X] := ∑ e : Fin p, ∑ j : Fin E_step, termP (e, j)
     -- Non-vanishing of `P_tot`: distinct `(e, j)` have distinct `natDegree`s mod `Q` (`p ∤ d`).
     have hP_ne : P_tot ≠ 0 := by
@@ -655,60 +649,49 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
         have hAej : A ej.fst ej.snd ≠ 0 := by
           rw [hnz_def, mem_filter] at hej
           exact hej.2
-        have hcard_pos : 0 < Fintype.card E := Fintype.card_pos
-        have hexp_ne : expand E (Fintype.card E) (A ej.fst ej.snd) ≠ 0 :=
-          (expand_ne_zero hcard_pos).mpr hAej
+        have hexp_ne : expand E Q (A ej.fst ej.snd) ≠ 0 :=
+          (expand_ne_zero Fintype.card_pos).mpr hAej
         have hX_ne : (X : E[X]) ^ ej.snd.val ≠ 0 := pow_ne_zero _ X_ne_zero
         have hG_pow_ne : Gc ^ ej.fst.val ≠ 0 := pow_ne_zero _ hGc_ne
         have hbas_ne : (X : E[X]) ^ ej.snd.val * Gc ^ ej.fst.val ≠ 0 := mul_ne_zero hX_ne hG_pow_ne
         refine ⟨mul_ne_zero hexp_ne hbas_ne, ?_⟩
-        rw [natDegree_mul hexp_ne hbas_ne, natDegree_expand, ← hQ_def,
-          natDegree_mul hX_ne hG_pow_ne, natDegree_X_pow,
-          natDegree_pow' (by simp [leadingCoeff_eq_zero.not.mpr hGc_ne]), hGc_deg, add_assoc]
+        rw [natDegree_mul hexp_ne hbas_ne, natDegree_expand, natDegree_mul hX_ne hG_pow_ne,
+          natDegree_X_pow, natDegree_pow' (by simp [leadingCoeff_eq_zero.not.mpr hGc_ne]), hGc_deg,
+          add_assoc]
       have hdeg_inj : ∀ u₁ ∈ nzSet, ∀ u₂ ∈ nzSet,
           (termP u₁).natDegree = (termP u₂).natDegree → u₁ = u₂ := by
         intro u₁ hu₁ u₂ hu₂ hdeq
-        have hd1 := (hterm_ne_deg u₁ hu₁).2
-        have hd2 := (hterm_ne_deg u₂ hu₂).2
         have hmod : ∀ u : Fin p × Fin E_step,
             ((A u.fst u.snd).natDegree * Q + u.snd.val + u.fst.val * (E_step * d)) % Q =
               ((u.fst.val * d) % p) * E_step + u.snd.val := by
           intro u
-          have hu_ed : u.fst.val * d = p * ((u.fst.val * d) / p) + (u.fst.val * d) % p :=
-            (Nat.div_add_mod _ _).symm
+          have hmul : u.fst.val * (E_step * d) =
+              (p * ((u.fst.val * d) / p) + (u.fst.val * d) % p) * E_step := by
+            rw [Nat.div_add_mod]
+            ring
+          have hpE' : p * E_step = Q := hpE
           have hrew : (A u.fst u.snd).natDegree * Q + u.snd.val + u.fst.val * (E_step * d) =
               (((u.fst.val * d) % p) * E_step + u.snd.val) +
                 Q * ((A u.fst u.snd).natDegree + (u.fst.val * d) / p) := by
-            calc (A u.fst u.snd).natDegree * Q + u.snd.val + u.fst.val * (E_step * d)
-                = (A u.fst u.snd).natDegree * Q + u.snd.val + (u.fst.val * d) * E_step := by ring
-              _ = (A u.fst u.snd).natDegree * Q + u.snd.val +
-                    (p * ((u.fst.val * d) / p) + (u.fst.val * d) % p) * E_step := by
-                    conv_lhs => rw [hu_ed]
-              _ = (((u.fst.val * d) % p) * E_step + u.snd.val) +
-                    (p * E_step) * ((A u.fst u.snd).natDegree + (u.fst.val * d) / p) := by
-                    conv_lhs => rw [← hpE]
-                    ring
-              _ = _ := by rw [hpE]
+            rw [hmul, ← hpE']
+            ring
           have hlt_Q : ((u.fst.val * d) % p) * E_step + u.snd.val < Q := by
-            rw [← hpE, Nat.mul_comm _ E_step]
+            rw [← hpE', Nat.mul_comm _ E_step]
             exact Nat.mul_add_lt_mul_of_lt_of_lt (Nat.mod_lt _ hp_prime.pos) u.snd.isLt
           rw [hrew, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt_Q]
         have hm_eq : ((u₁.fst.val * d) % p) * E_step + u₁.snd.val =
             ((u₂.fst.val * d) % p) * E_step + u₂.snd.val := by
-          rw [← hmod u₁, ← hd1, hdeq, hd2, hmod u₂]
+          rw [← hmod u₁, ← (hterm_ne_deg u₁ hu₁).2, hdeq, (hterm_ne_deg u₂ hu₂).2, hmod u₂]
         have hj_eq : u₁.snd.val = u₂.snd.val := by
-          have h1 : (((u₁.fst.val * d) % p) * E_step + u₁.snd.val) % E_step =
-              (((u₂.fst.val * d) % p) * E_step + u₂.snd.val) % E_step :=
-            congrArg (· % E_step) hm_eq
-          rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt u₁.snd.isLt,
+          have h1 := congrArg (· % E_step) hm_eq
+          rwa [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt u₁.snd.isLt,
             Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt u₂.snd.isLt] at h1
-          exact h1
         have hdiv_eq : (u₁.fst.val * d) % p = (u₂.fst.val * d) % p :=
           Nat.eq_of_mul_eq_mul_right hE_pos (by omega)
         have he_eq : u₁.fst.val = u₂.fst.val := by
           have : NeZero p := ⟨hp_prime.ne_zero⟩
           have hd_zmod_ne : (d : ZMod p) ≠ 0 := fun h0 =>
-            hd_cop' ((ZMod.natCast_eq_zero_iff d p).mp h0)
+            hd_cop ((ZMod.natCast_eq_zero_iff d p).mp h0)
           have hcast_eq : ((u₁.fst.val * d : ℕ) : ZMod p) = ((u₂.fst.val * d : ℕ) : ZMod p) := by
             rw [← ZMod.natCast_mod, hdiv_eq, ZMod.natCast_mod]
           push_cast at hcast_eq
@@ -723,49 +706,32 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
       exact coeff_eq_zero_of_natDegree_lt (lt_of_le_of_ne (hu_max_ge u hu) fun heq =>
         hne_u (hdeg_inj u hu u_max hu_max_mem heq))
     -- Degree bound on `P_tot` and conclusion on the fiber cardinality.
+    have hbas_deg : ∀ (e : Fin p) (j : Fin E_step),
+        (X ^ j.val * Gc ^ e.val).natDegree ≤ Q + d * Q := fun e j => by
+      have hx : ((X : E[X]) ^ j.val).natDegree ≤ Q := by
+        rw [natDegree_X_pow]
+        exact (j.isLt.le.trans (Nat.le_mul_of_pos_left E_step hp_prime.pos)).trans_eq hpE
+      have hg : (Gc ^ e.val).natDegree ≤ d * Q := by
+        refine natDegree_pow_le.trans ?_
+        rw [hGc_deg]
+        calc e.val * (E_step * d) = d * (e.val * E_step) := by ring
+          _ ≤ d * (p * E_step) := Nat.mul_le_mul_left d (Nat.mul_le_mul_right E_step e.isLt.le)
+          _ = d * Q := by rw [hpE]
+      exact natDegree_mul_le_of_le hx hg
     have hP_deg_le : P_tot.natDegree ≤ L * Q + d * Q := by
-      dsimp only [P_tot]
-      refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun e _ =>
-        Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-      have h1 : (expand E (Fintype.card E) (A e j)).natDegree ≤ (L - 1) * Q := by
-        rw [natDegree_expand, ← hQ_def]
-        exact Nat.mul_le_mul_right Q (Nat.le_sub_one_of_lt (hA_deg e j))
-      have h2 : (X ^ j.val * Gc ^ e.val).natDegree ≤ (E_step - 1) + (p - 1) * (E_step * d) := by
-        have hx : ((X : E[X]) ^ j.val).natDegree ≤ E_step - 1 := by
-          rw [natDegree_X_pow]
-          have := j.isLt
-          omega
-        have hg : (Gc ^ e.val).natDegree ≤ (p - 1) * (E_step * d) := by
-          have := e.isLt
-          exact natDegree_pow_le.trans (hGc_deg ▸ Nat.mul_le_mul_right _ (by omega))
-        exact natDegree_mul_le_of_le hx hg
-      have htot := natDegree_mul_le_of_le h1 h2
+      have h1 : P_tot.natDegree ≤ (L - 1) * Q + (Q + d * Q) :=
+        natDegree_stepanov_aux_poly_le A (fun e j => X ^ j.val * Gc ^ e.val) hA_deg hbas_deg
       have hL1 : (L - 1) * Q + Q = L * Q := by
         rw [← add_one_mul, Nat.sub_add_cancel hL_pos]
-      have hcomb : (E_step - 1) + (p - 1) * (E_step * d) ≤ Q + d * Q := by
-        have hp1 : (p - 1) * (E_step * d) ≤ d * Q := by
-          calc (p - 1) * (E_step * d) ≤ p * (E_step * d) :=
-                Nat.mul_le_mul_right _ (Nat.sub_le p 1)
-            _ = d * (p * E_step) := by ring
-            _ = d * Q := by rw [hpE]
-        have hE_le_Q : E_step - 1 ≤ Q :=
-          (Nat.sub_le _ _).trans ((Nat.le_mul_of_pos_left _ hp_prime.pos).trans_eq hpE)
-        exact Nat.add_le_add hE_le_Q hp1
-      calc (termP (e, j)).natDegree
-          ≤ (L - 1) * Q + ((E_step - 1) + (p - 1) * (E_step * d)) := htot
-        _ ≤ (L - 1) * Q + (Q + d * Q) := Nat.add_le_add_left hcomb _
-        _ = L * Q + d * Q := by rw [← add_assoc, hL1]
+      omega
     let Sc : Finset E := {x : E | Algebra.trace (ZMod p) E (f.eval x) = c}
     have hM_card : M * #Sc ≤ L * Q + d * Q :=
       (FiniteField.mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne fun x hx b hb =>
         hP_van x (hGc_zero x (mem_filter.mp hx).2) b hb).trans hP_deg_le
     have hbound := hMN_bound #Sc hM_card
     have hcoef_le : (6 : ℝ) * ((2 * d ^ 2 + d : ℕ) : ℝ) ≤ 18 * (d : ℝ) ^ 2 := by
-      have hnat : 6 * (2 * d ^ 2 + d) ≤ 18 * d ^ 2 := by
-        have hd_le : d ≤ d ^ 2 := Nat.le_self_pow (by decide) d
-        omega
-      exact_mod_cast hnat
-    rw [← hQ_def]
+      have hd_le : d ≤ d ^ 2 := Nat.le_self_pow (by decide) d
+      exact_mod_cast (by omega : 6 * (2 * d ^ 2 + d) ≤ 18 * d ^ 2)
     exact hbound.trans
       (add_le_add le_rfl (mul_le_mul_of_nonneg_right hcoef_le (Real.sqrt_nonneg Q)))
   -- Phase 3: assemble the fiber bounds via `norm_sum_stdAddChar_fiber_le`.
@@ -773,7 +739,7 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
     (fun x : E => Algebra.trace (ZMod p) E (f.eval x)) hfiber_bound
   have heq_sum : (∑ x : E, traceAddChar p E (f.eval x)) =
       ∑ x : E, ZMod.stdAddChar (Algebra.trace (ZMod p) E (f.eval x)) := rfl
-  rw [heq_sum, ← hd_def, ← hQ_def]
+  rw [heq_sum]
   exact hnorm.trans_eq (by ring)
 
 end Cslib.NumberTheory

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
 
-import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
+import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.WeilDiagonalCount
 
 /-!
 # Weil (1949) Diagonal Hypersurface Point-Count Bounds
@@ -25,7 +25,8 @@ inhomogeneous case `b ≠ 0` and the homogeneous case `b = 0`.
 
 ## Implementation notes
 
-The cyclic structure of `Fˣ` (`zmodCyclicMulEquiv`) produces the `e = gcd(d, |F| - 1)` characters
+The cyclic generator `GaussJacobiAndWeil.exists_finMulChar_generator` and the `d`-th power fiber
+formula `GaussJacobiAndWeil.card_pow_eq_char_sum` yield the `e = gcd(d, |F| - 1)` characters
 trivial on `d`-th powers directly inside `MulChar F ℂ` (`exists_pow_char_gauss_expansion`, kept
 `private`). Character orthogonality reduces both `b ≠ 0` and `b = 0` to `Fintype.piFinset` sums of
 products of `n` Gauss sums, where `b = 0` additionally forces the product of the `n` characters to
@@ -59,180 +60,63 @@ private theorem exists_pow_char_gauss_expansion {ψ : AddChar F ℂ} (hψ : ψ �
         (∑ x : F, ψ (c * x ^ d)) = ∑ χ ∈ S, χ⁻¹ c * gaussSum χ ψ := by
   classical
   let e := Nat.gcd d (Fintype.card F - 1)
-  let N := Nat.card Fˣ
-  have hN_eq : N = Fintype.card F - 1 := by
-    dsimp only [N]
-    rw [Nat.card_eq_fintype_card, Fintype.card_units]
-  have hN_pos : 0 < N := by
-    have hq_gt1 : 1 < Fintype.card F := Fintype.one_lt_card
-    omega
-  have he_eq : e = Nat.gcd d N := by rw [hN_eq]
-  have he_dvd_d : e ∣ d := Nat.gcd_dvd_left d (Fintype.card F - 1)
-  have he_dvd_N : e ∣ N := he_eq ▸ Nat.gcd_dvd_right d N
-  have he_pos : 0 < e := Nat.gcd_pos_of_pos_right d (hN_eq ▸ hN_pos)
+  have hM_pos : 0 < Fintype.card F - 1 := Nat.sub_pos_of_lt Fintype.one_lt_card
+  have he_dvd_M : e ∣ Fintype.card F - 1 := Nat.gcd_dvd_right d (Fintype.card F - 1)
+  have he_pos : 0 < e := Nat.gcd_pos_of_pos_right d hM_pos
   have : NeZero e := ⟨he_pos.ne'⟩
-  have : NeZero N := ⟨hN_pos.ne'⟩
-  -- Phase 1: construct the `e` characters of `Fˣ` factoring through `ZMod N →+* ZMod e`.
-  let e_cyc : Multiplicative (ZMod N) ≃* Fˣ := zmodCyclicMulEquiv (inferInstance : IsCyclic Fˣ)
-  let proj : ZMod N →+* ZMod e := ZMod.castHom he_dvd_N (ZMod e)
-  let mkUnitHom (k : ZMod e) : Fˣ →* ℂˣ :=
-    { toFun := fun u =>
-        Units.mk0 (ZMod.stdAddChar (k * proj (Multiplicative.toAdd (e_cyc.symm u))))
-          (by
-            have hnorm : ‖ZMod.stdAddChar (k * proj (Multiplicative.toAdd (e_cyc.symm u)))‖ = 1 :=
-              by rw [ZMod.stdAddChar_apply, Circle.norm_coe]
-            intro h0
-            rw [h0, norm_zero] at hnorm
-            exact zero_ne_one hnorm)
-      map_one' := by simp
-      map_mul' := fun u v => by
-        ext
-        simp [mul_add, ZMod.stdAddChar.map_add_eq_mul] }
-  let χ_of (k : ZMod e) : MulChar F ℂ := MulChar.ofUnitHom (mkUnitHom k)
-  have hχ_apply : ∀ (k : ZMod e) (u : Fˣ),
-      χ_of k (u : F) = ZMod.stdAddChar (k * proj (Multiplicative.toAdd (e_cyc.symm u))) :=
-    fun k u => MulChar.ofUnitHom_coe (mkUnitHom k) u
-  have hχ_inj : Function.Injective χ_of := by
+  obtain ⟨χ₁, hχ₁_ord, _⟩ := GaussJacobiAndWeil.exists_finMulChar_generator F ℂ
+  let χ_e : MulChar F ℂ := χ₁ ^ ((Fintype.card F - 1) / e)
+  have hχe_ord : orderOf χ_e = e := by
+    have : Finite (MulChar F ℂ) :=
+      Nat.finite_of_card_ne_zero (by rw [GaussJacobiAndWeil.card_finMulChar]; omega)
+    dsimp only [χ_e]
+    rw [orderOf_pow, hχ₁_ord, Nat.gcd_eq_right (Nat.div_dvd_of_dvd he_dvd_M),
+      Nat.div_div_self he_dvd_M hM_pos.ne']
+  have hpow_inj : Function.Injective (fun k : ZMod e => χ_e ^ ZMod.val k) := by
     intro k₁ k₂ hk
-    have hu := congrArg (fun χ : MulChar F ℂ => χ (e_cyc (Multiplicative.ofAdd 1) : F)) hk
-    simp only [hχ_apply, MulEquiv.symm_apply_apply, toAdd_ofAdd, map_one, mul_one] at hu
-    exact ZMod.injective_stdAddChar hu
-  have hχ_zero : χ_of 0 = 1 := by
-    ext u
-    rw [hχ_apply, zero_mul, ZMod.stdAddChar.map_zero_eq_one, MulChar.one_apply_coe]
-  let S : Finset (MulChar F ℂ) := (univ.erase (0 : ZMod e)).image χ_of
+    exact ZMod.val_injective e (pow_injOn_Iio_orderOf
+      (hχe_ord.symm ▸ ZMod.val_lt k₁) (hχe_ord.symm ▸ ZMod.val_lt k₂) hk)
+  let S : Finset (MulChar F ℂ) := (univ.erase (0 : ZMod e)).image (fun k : ZMod e => χ_e ^ k.val)
   have hS_card : #S = e - 1 := by
-    rw [card_image_of_injective _ hχ_inj, card_erase_of_mem (mem_univ (0 : ZMod e)),
+    rw [card_image_of_injective _ hpow_inj, card_erase_of_mem (mem_univ (0 : ZMod e)),
       card_univ, ZMod.card]
   have hS_ne1 : ∀ χ ∈ S, χ ≠ 1 := by
     intro χ hχ h1
     obtain ⟨k, hk_mem, rfl⟩ := mem_image.mp hχ
-    exact (mem_erase.mp hk_mem).1 (hχ_inj (h1.trans hχ_zero.symm))
-  -- Phase 2: characterize `d`-th powers in `Fˣ` by vanishing of `proj`, and express fiber counts.
-  have hrange_iff : ∀ u : Fˣ,
-      (∃ x : Fˣ, x ^ d = u) ↔ proj (Multiplicative.toAdd (e_cyc.symm u)) = 0 := by
-    intro u
-    constructor
-    · rintro ⟨x, rfl⟩
-      rw [map_pow, toAdd_pow, map_nsmul, nsmul_eq_mul]
-      have hd0 : ((d : ℕ) : ZMod e) = 0 := (ZMod.natCast_eq_zero_iff d e).mpr he_dvd_d
-      rw [hd0, zero_mul]
-    · intro hz0
-      let z : ZMod N := Multiplicative.toAdd (e_cyc.symm u)
-      have hz_proj : ((z.val : ℕ) : ZMod e) = 0 := by
-        rw [← map_natCast proj z.val, ZMod.natCast_zmod_val z]
-        exact hz0
-      obtain ⟨q_div, hq_div⟩ := (ZMod.natCast_eq_zero_iff z.val e).mp hz_proj
-      have hbez : (e : ℤ) = (d : ℤ) * Nat.gcdA d N + (N : ℤ) * Nat.gcdB d N := by
-        rw [he_eq]
-        exact Nat.gcd_eq_gcd_ab d N
-      let sZ : ZMod N := (Nat.gcdA d N : ZMod N) * (q_div : ZMod N)
-      refine ⟨e_cyc (Multiplicative.ofAdd sZ), ?_⟩
-      apply e_cyc.symm.injective
-      apply Multiplicative.toAdd.injective
-      rw [map_pow, MulEquiv.symm_apply_apply, toAdd_pow, toAdd_ofAdd, nsmul_eq_mul]
-      have hbez_mod : (e : ZMod N) = (d : ZMod N) * (Nat.gcdA d N : ZMod N) := by
-        have h := congrArg (Int.castRingHom (ZMod N)) hbez
-        have hN0 : ((N : ℕ) : ZMod N) = 0 := CharP.cast_eq_zero (ZMod N) N
-        simpa [hN0] using h
-      calc (d : ZMod N) * sZ
-          = ((d : ZMod N) * (Nat.gcdA d N : ZMod N)) * (q_div : ZMod N) := by
-              dsimp only [sZ]
-              ring
-        _ = (e : ZMod N) * (q_div : ZMod N) := by rw [← hbez_mod]
-        _ = ((e * q_div : ℕ) : ZMod N) := by rw [Nat.cast_mul]
-        _ = z := by rw [← hq_div, ZMod.natCast_zmod_val z]
-  have hfiber_sum : ∀ u : Fˣ,
-      ((#{x : Fˣ | x ^ d = u} : ℕ) : ℂ) = ∑ k : ZMod e, χ_of k (u : F) := by
-    intro u
-    have hchar_sum : (∑ k : ZMod e, χ_of k (u : F)) =
-        if proj (Multiplicative.toAdd (e_cyc.symm u)) = 0 then (e : ℂ) else 0 := by
-      simp_rw [hχ_apply]
-      let w := proj (Multiplicative.toAdd (e_cyc.symm u))
-      have hsh : (∑ k : ZMod e, ZMod.stdAddChar (k * w)) =
-          ∑ k : ZMod e, (ZMod.stdAddChar.mulShift w) k :=
-        sum_congr rfl fun k _ => by rw [AddChar.mulShift_apply, mul_comm]
-      rw [hsh]
-      split_ifs with hw0
-      · have hw0' : w = 0 := hw0
-        rw [hw0', AddChar.mulShift_zero, AddChar.sum_eq_card_of_eq_one rfl, ZMod.card]
-      · exact AddChar.sum_eq_zero_of_ne_one ((ZMod.isPrimitive_stdAddChar e) hw0)
-    rw [hchar_sum]
-    split_ifs with hw0
-    · obtain ⟨x₀, rfl⟩ := (hrange_iff u).mpr hw0
-      have hker_card : Nat.card (powMonoidHom d : Fˣ →* Fˣ).ker = e := by
-        rw [IsCyclic.card_powMonoidHom_ker (G := Fˣ) d, he_eq, Nat.gcd_comm]
-      have hbij : #{x : Fˣ | x ^ d = x₀ ^ d} =
-          Fintype.card (powMonoidHom d : Fˣ →* Fˣ).ker := by
-        rw [← Fintype.card_coe]
-        refine Fintype.card_congr
-          { toFun := fun x => ⟨x.val * x₀⁻¹, by
-              change (x.val * x₀⁻¹) ^ d = 1
-              rw [mul_pow, (mem_filter.mp x.property).2, inv_pow, mul_inv_cancel]⟩
-            invFun := fun y => ⟨y.val * x₀, mem_filter.mpr ⟨mem_univ _, by
-              have hy : y.val ^ d = 1 := y.property
-              rw [mul_pow, hy, one_mul]⟩⟩
-            left_inv := fun x => Subtype.ext (inv_mul_cancel_right x.val x₀)
-            right_inv := fun y => Subtype.ext (mul_inv_cancel_right y.val x₀) }
-      rw [hbij, ← Nat.card_eq_fintype_card, hker_card]
-    · have hempty : ({x : Fˣ | x ^ d = u} : Finset Fˣ) = ∅ := by
-        ext x
-        simp only [mem_filter, mem_univ, true_and, notMem_empty, iff_false]
-        exact fun hxd => hw0 ((hrange_iff u).mp ⟨x, hxd⟩)
-      rw [hempty, card_empty, Nat.cast_zero]
-  -- Phase 3: substitute the character fiber expansion and cancel the `x = 0` and `k = 0` terms.
+    exact (mem_erase.mp hk_mem).1 (hpow_inj (h1.trans (by simp)))
   refine ⟨S, hS_card, hS_ne1, fun {c} hc => ?_⟩
-  have hd_ne : d ≠ 0 := by omega
-  have hsplit0 : (∑ x : F, ψ (c * x ^ d)) = ψ (c * (0 : F) ^ d) + ∑ u : Fˣ, ψ (c * (u : F) ^ d) :=
-    eq_add_of_sub_eq' (sum_units_eq_sum_sub_zero (fun x => ψ (c * x ^ d))).symm
-  rw [hsplit0, zero_pow hd_ne, mul_zero, ψ.map_zero_eq_one]
-  have hgroup : (∑ x : Fˣ, ψ (c * (x : F) ^ d)) =
-      ∑ u : Fˣ, ((#{x : Fˣ | x ^ d = u} : ℕ) : ℂ) * ψ (c * (u : F)) := by
-    have hpart := sum_fiberwise_of_maps_to (s := (univ : Finset Fˣ)) (t := (univ : Finset Fˣ))
-      (g := fun x : Fˣ => x ^ d) (f := fun x : Fˣ => ψ (c * (x : F) ^ d))
-      (fun _ _ => mem_univ _)
-    rw [← hpart]
-    refine sum_congr rfl fun u _ => ?_
-    have hcongr : ∀ x ∈ ({x : Fˣ | x ^ d = u} : Finset Fˣ),
-        ψ (c * (x : F) ^ d) = ψ (c * (u : F)) := by
-      intro x hx
-      have hxu : x ^ d = u := (mem_filter.mp hx).2
-      rw [← Units.val_pow_eq_pow_val, hxu]
-    rw [sum_congr rfl hcongr, sum_const, nsmul_eq_mul]
+  have hgroup : (∑ x : F, ψ (c * x ^ d)) =
+      ∑ y : F, ((#{x : F | x ^ d = y} : ℕ) : ℂ) * ψ (c * y) := by
+    rw [← sum_fiberwise_of_maps_to (s := (univ : Finset F)) (t := (univ : Finset F))
+      (g := fun x : F => x ^ d) (f := fun x : F => ψ (c * x ^ d)) (fun _ _ => mem_univ _)]
+    refine sum_congr rfl fun y _ => ?_
+    rw [sum_congr rfl fun x hx => by rw [(mem_filter.mp hx).2], sum_const, nsmul_eq_mul]
   rw [hgroup]
-  simp_rw [hfiber_sum, sum_mul]
+  simp_rw [GaussJacobiAndWeil.card_pow_eq_char_sum (L := ℂ) hd rfl hχe_ord, sum_mul]
   rw [sum_comm, ← add_sum_erase univ _ (mem_univ (0 : ZMod e))]
-  have hk0 : (1 : ℂ) + ∑ u : Fˣ, χ_of 0 (u : F) * ψ (c * (u : F)) = 0 := by
-    rw [hχ_zero]
-    have h1 : (∑ u : Fˣ, (1 : MulChar F ℂ) (u : F) * ψ (c * (u : F))) =
-        ∑ u : Fˣ, ψ (c * (u : F)) :=
-      sum_congr rfl fun u _ => by rw [MulChar.one_apply_coe, one_mul]
-    rw [h1, sum_units_eq_sum_sub_zero (fun z => ψ (c * z)),
-      sum_addChar_mul_left_eq_zero hψ hc,
-      mul_zero, ψ.map_zero_eq_one, zero_sub, add_neg_cancel]
-  have hassoc :
-      (1 : ℂ) + ((∑ u : Fˣ, χ_of 0 (u : F) * ψ (c * (u : F))) +
-        ∑ k ∈ univ.erase (0 : ZMod e), ∑ u : Fˣ, χ_of k (u : F) * ψ (c * (u : F))) =
-      ((1 : ℂ) + ∑ u : Fˣ, χ_of 0 (u : F) * ψ (c * (u : F))) +
-        ∑ k ∈ univ.erase (0 : ZMod e), ∑ u : Fˣ, χ_of k (u : F) * ψ (c * (u : F)) :=
-    (add_assoc _ _ _).symm
-  rw [hassoc, hk0, zero_add, sum_image (fun _ _ _ _ h => hχ_inj h)]
-  refine sum_congr rfl fun k _ => ?_
-  dsimp only [gaussSum]
-  rw [mul_sum]
-  have hsub_u := sum_units_eq_sum_sub_zero (fun x => (χ_of k)⁻¹ c * (χ_of k x * ψ x))
-  rw [(χ_of k).map_zero, zero_mul, mul_zero, sub_zero] at hsub_u
-  rw [← hsub_u]
-  refine Fintype.sum_equiv (Equiv.mulLeft (Units.mk0 c hc)) _ _ fun u => ?_
-  change χ_of k u * ψ (c * (u : F)) =
-    (χ_of k)⁻¹ c * (χ_of k (c * (u : F)) * ψ (c * (u : F)))
-  rw [map_mul (χ_of k)]
-  have hinv_c : (χ_of k)⁻¹ c * χ_of k c = 1 := by
+  have hk0 : (∑ y : F,
+      (if (0 : ZMod e) = 0 ∧ y = 0 then (1 : ℂ) else (χ_e ^ (0 : ZMod e).val) y) * ψ (c * y)) =
+      0 := by
+    have h1 : ∀ y : F,
+        (if (0 : ZMod e) = 0 ∧ y = 0 then (1 : ℂ) else (χ_e ^ (0 : ZMod e).val) y) * ψ (c * y) =
+          ψ (c * y) := fun y => by
+      by_cases hy : y = 0
+      · simp [hy]
+      · simp [hy, MulChar.one_apply (isUnit_iff_ne_zero.mpr hy)]
+    rw [sum_congr rfl fun y _ => h1 y]
+    exact sum_addChar_mul_left_eq_zero hψ hc
+  rw [hk0, zero_add, sum_image (fun _ _ _ _ h => hpow_inj h)]
+  refine sum_congr rfl fun k hk => ?_
+  have hk0' : k ≠ 0 := (mem_erase.mp hk).1
+  simp_rw [ite_eq_right (fun h : k = 0 ∧ _ => hk0' h.1)]
+  rw [gaussSum, mul_sum]
+  refine Fintype.sum_equiv (Equiv.mulLeft₀ c hc) _ _ fun y => ?_
+  change (χ_e ^ k.val) y * ψ (c * y) =
+    (χ_e ^ k.val)⁻¹ c * ((χ_e ^ k.val) (c * y) * ψ (c * y))
+  rw [map_mul (χ_e ^ k.val), ← mul_assoc, ← mul_assoc]
+  have hinv_c : (χ_e ^ k.val)⁻¹ c * (χ_e ^ k.val) c = 1 := by
     rw [← MulChar.mul_apply, MulChar.inv_mul, MulChar.one_apply (IsUnit.mk0 c hc)]
-  calc χ_of k u * ψ (c * (u : F))
-      = 1 * χ_of k u * ψ (c * (u : F)) := by ring
-    _ = ((χ_of k)⁻¹ c * χ_of k c) * χ_of k u * ψ (c * (u : F)) := by rw [hinv_c]
-    _ = (χ_of k)⁻¹ c * (χ_of k c * χ_of k u * ψ (c * (u : F))) := by ring
+  rw [hinv_c, one_mul]
 
 private theorem norm_prod_inv_mul_gaussSum_eq {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) {n : ℕ}
     (a : Fin n → F) (ha : ∀ i, a i ≠ 0) (χv : Fin n → MulChar F ℂ)
@@ -353,14 +237,7 @@ private theorem prod_pow_sum_eq_piFinset {ψ : AddChar F ℂ} {n : ℕ}
     simp_rw [map_mul]
     rw [prod_mul_distrib, prod_mul_distrib]
     ring
-  rw [h1]
-  have hprod_eval : (∏ i : Fin n, (χv i)⁻¹ (t : F)) = (∏ i : Fin n, (χv i)⁻¹) (t : F) := by
-    symm
-    induction (univ : Finset (Fin n)) using Finset.induction_on with
-    | empty => simp [MulChar.one_apply_coe]
-    | insert k s hk ih =>
-      rw [prod_insert hk, prod_insert hk, MulChar.mul_apply, ih]
-  rw [hprod_eval]
+  rw [h1, ← GaussJacobiAndWeil.mulChar_prod_apply_unit univ (fun i => (χv i)⁻¹) t]
 
 private theorem norm_diagonal_count_error_eq {n : ℕ} (hn : 1 ≤ n)
     (a : Fin n → F) (d : Fin n → ℕ) (target : F) :
@@ -629,7 +506,7 @@ theorem abs_card_diagonal_hypersurface_sub_le
           (∏ i ∈ univ.erase j, ((Nat.gcd (d i) (Fintype.card F - 1) - 1 : ℕ) : ℝ)) *
           (Fintype.card F : ℝ) ^ (((n : ℝ) - 2) / 2)) := by
   classical
-  obtain ⟨ψ, hψ⟩ := Cslib.Fourier.exists_addChar_ne_one F
+  obtain ⟨ψ, hψ⟩ := GaussJacobiAndWeil.exists_finAddChar_ne_one F ℂ
   choose S hS_card hS_ne1 hS_exp using
     fun i : Fin n => exists_pow_char_gauss_expansion F hψ (hd i)
   exact

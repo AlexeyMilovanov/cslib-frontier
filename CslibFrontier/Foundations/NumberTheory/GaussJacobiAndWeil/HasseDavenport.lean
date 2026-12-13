@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.GaussJacobi
 public import Mathlib.RingTheory.Trace.Defs
 
+import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 import Mathlib.RingTheory.Trace.Basic
@@ -160,80 +161,6 @@ section HasseDavenportPolyHelpers
 open Polynomial
 open scoped IntermediateField
 
-private noncomputable def monicOfTuple {F : Type u} [Field F] {r : ℕ} (v : Fin r → F) : F[X] :=
-  X ^ r + ∑ i : Fin r, C (v i) * X ^ i.val
-
-private theorem monicOfTuple_monic_and_deg {F : Type u} [Field F] {r : ℕ} (v : Fin r → F) :
-    (monicOfTuple v).Monic ∧ (monicOfTuple v).natDegree = r ∧
-      ∀ i : Fin r, (monicOfTuple v).coeff i.val = v i := by
-  have hcoeff_sum : ∀ k : ℕ,
-      (∑ i : Fin r, C (v i) * X ^ i.val).coeff k = if hk : k < r then v ⟨k, hk⟩ else 0 := by
-    intro k
-    rw [← lcoeff_apply, map_sum]
-    simp only [lcoeff_apply]
-    by_cases hk : k < r
-    · rw [dite_eq_left hk, Finset.sum_eq_single ⟨k, hk⟩]
-      · simp only [coeff_C_mul, coeff_X_pow_self, mul_one]
-      · intro j _ hjk
-        have hjval : j.val ≠ k := fun heq => hjk (Fin.ext heq)
-        simp only [coeff_C_mul, coeff_X_pow, ite_eq_right hjval.symm, mul_zero]
-      · intro hmem; exact absurd (Finset.mem_univ _) hmem
-    · rw [dite_eq_right hk]
-      refine Finset.sum_eq_zero fun j _ => ?_
-      simp only [coeff_C_mul, coeff_X_pow, ite_eq_right (show k ≠ j.val by omega), mul_zero]
-  by_cases hr : r = 0
-  · subst hr
-    refine ⟨?_, ?_, fun i => Fin.elim0 i⟩
-    · unfold monicOfTuple
-      simp only [pow_zero, Finset.univ_eq_empty, Finset.sum_empty, add_zero, monic_one]
-    · unfold monicOfTuple
-      simp only [pow_zero, Finset.univ_eq_empty, Finset.sum_empty, add_zero, natDegree_one]
-  · have hdeg_lt : (∑ i : Fin r, C (v i) * X ^ i.val).degree < (r : WithBot ℕ) := by
-      rw [degree_lt_iff_coeff_zero]
-      intro k hk; rw [hcoeff_sum k, dite_eq_right (by omega)]
-    have hmonic : (monicOfTuple v).Monic := monic_X_pow_add hdeg_lt
-    have hdeg : (monicOfTuple v).natDegree = r := by
-      unfold monicOfTuple
-      rw [natDegree_add_eq_left_of_degree_lt (by rwa [degree_X_pow]), natDegree_X_pow]
-    refine ⟨hmonic, hdeg, fun i => ?_⟩
-    unfold monicOfTuple
-    rw [coeff_add, coeff_X_pow, ite_eq_right i.isLt.ne, zero_add, hcoeff_sum i.val,
-      dite_eq_left i.isLt]
-
-private noncomputable def monicFinset (F : Type u) [Field F] [Fintype F] [DecidableEq F]
-    (r : ℕ) : Finset F[X] :=
-  Finset.univ.image (monicOfTuple (F := F) (r := r))
-
-private theorem mem_monicFinset_iff {F : Type u} [Field F] [Fintype F] [DecidableEq F]
-    {r : ℕ} {g : F[X]} :
-    g ∈ monicFinset F r ↔ g.Monic ∧ g.natDegree = r := by
-  unfold monicFinset
-  rw [Finset.mem_image]
-  constructor
-  · rintro ⟨v, _, rfl⟩
-    exact ⟨(monicOfTuple_monic_and_deg v).left, (monicOfTuple_monic_and_deg v).right.left⟩
-  · rintro ⟨hmon, hdeg⟩
-    refine ⟨fun i => g.coeff i.val, Finset.mem_univ _, ?_⟩
-    ext k
-    rcases lt_trichotomy k r with hlt | heq | hgt
-    · exact (monicOfTuple_monic_and_deg (fun i : Fin r => g.coeff i.val)).right.right ⟨k, hlt⟩
-    · subst heq
-      have hm1 := (monicOfTuple_monic_and_deg (fun i : Fin k => g.coeff i.val)).left
-      have hd1 := (monicOfTuple_monic_and_deg (fun i : Fin k => g.coeff i.val)).right.left
-      have hl : (monicOfTuple fun i : Fin k => g.coeff i.val).coeff k = 1 := by
-        have hm_c := hm1.coeff_natDegree; rwa [hd1] at hm_c
-      have hg_c := hmon.coeff_natDegree; rw [hdeg] at hg_c
-      rw [hl, hg_c]
-    · have hd1 := (monicOfTuple_monic_and_deg (fun i : Fin r => g.coeff i.val)).right.left
-      rw [coeff_eq_zero_of_natDegree_lt (by omega : (monicOfTuple _).natDegree < k),
-        coeff_eq_zero_of_natDegree_lt (by omega : g.natDegree < k)]
-
-private theorem monicOfTuple_injective {F : Type u} [Field F] (r : ℕ) :
-    Function.Injective (monicOfTuple (F := F) (r := r)) := fun v₁ v₂ hv => funext fun i => by
-  have h1 := (monicOfTuple_monic_and_deg v₁).right.right i
-  have h2 := (monicOfTuple_monic_and_deg v₂).right.right i
-  rw [← h1, hv, h2]
-
 private def monicPolyChar {F : Type u} {K : Type*} [Field F] [Field K]
     (χ : MulChar F K) (ψ : AddChar F K) (g : F[X]) : K :=
   χ ((-1 : F) ^ g.natDegree * g.coeff 0) * ψ (-g.nextCoeff)
@@ -260,34 +187,28 @@ private theorem monicPolyChar_mul {F : Type u} {K : Type*} [Field F] [Field K]
   ring
 
 private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintype F]
-    [DecidableEq F] [Field K] {χ : MulChar F K} (hχ : χ ≠ 1) (ψ : AddChar F K) (r : ℕ) :
-    ∑ g ∈ monicFinset F r, monicPolyChar χ ψ g =
+    [Field K] {χ : MulChar F K} (hχ : χ ≠ 1) (ψ : AddChar F K) (r : ℕ) :
+    ∑ g ∈ monicDegFinset F r, monicPolyChar χ ψ g =
       if r = 0 then 1 else if r = 1 then gaussSum χ ψ else 0 := by
-  unfold monicFinset
-  rw [Finset.sum_image (fun _ _ _ _ h => monicOfTuple_injective r h)]
   rcases r with _ | _ | r'
-  · simp only [↓reduceIte]
-    rw [Fintype.sum_eq_single (Fin.elim0 : Fin 0 → F)]
-    · have h1 : monicOfTuple (Fin.elim0 : Fin 0 → F) = 1 := by
-        unfold monicOfTuple
-        simp only [pow_zero, Finset.univ_eq_empty, Finset.sum_empty, add_zero]
-      rw [h1, monicPolyChar_one]
-    · intro v hv; exact absurd (Subsingleton.elim v Fin.elim0) hv
-  · simp only [Nat.succ_ne_zero, ↓reduceIte, gaussSum]
-    let eqv1 : (Fin 1 → F) ≃ F :=
-      { toFun := fun v => -(v 0), invFun := fun a _ => -a
-        left_inv := fun v => funext fun i => by dsimp; rw [Fin.eq_zero i, neg_neg]
-        right_inv := fun a => neg_neg a }
+  · simp only [↓reduceIte, monicDegFinset_zero, Finset.sum_singleton, monicPolyChar_one]
+  · simp only [Nat.succ_ne_zero, ↓reduceIte, gaussSum, monicDegFinset, Finset.sum_map,
+      monicOfTupleEmb, Function.Embedding.coeFn_mk]
+    let eqv1 : (Fin 1 → F) ≃ F := (Equiv.funUnique (Fin 1) F).trans (Equiv.neg F)
     rw [← Equiv.sum_comp eqv1.symm]
     refine Finset.sum_congr rfl fun a _ => ?_
     unfold monicPolyChar
-    have hd := (monicOfTuple_monic_and_deg (eqv1.symm a)).right.left
-    have hc0 : (monicOfTuple (eqv1.symm a)).coeff 0 = (eqv1.symm a) 0 :=
-      (monicOfTuple_monic_and_deg (eqv1.symm a)).right.right 0
-    have hnc : (monicOfTuple (eqv1.symm a)).nextCoeff = -a := by
-      rw [nextCoeff_of_natDegree_pos (by rw [hd]; omega), hd]; exact hc0
-    rw [hd, pow_one, hc0, hnc]; simp only [eqv1, Equiv.coe_fn_symm_mk, neg_one_mul, neg_neg]
-  · rw [ite_eq_right (show r' + 2 ≠ 0 by omega), ite_eq_right (show r' + 2 ≠ 1 by omega)]
+    have hd := monicOfTuple_natDegree 1 (eqv1.symm a)
+    have hc0 : (monicOfTuple 1 (eqv1.symm a)).coeff 0 = (eqv1.symm a) 0 :=
+      monicOfTuple_coeff_lt (eqv1.symm a) (by decide)
+    have hnc : (monicOfTuple 1 (eqv1.symm a)).nextCoeff = -a := by
+      rw [nextCoeff_of_natDegree_pos (by rw [hd]; omega), hd]
+      exact hc0
+    rw [hd, pow_one, hc0, hnc]
+    simp only [eqv1, Equiv.symm_trans_apply, Equiv.neg_symm, Equiv.neg_apply,
+      Equiv.funUnique_symm_apply, uniqueElim_const, neg_one_mul, neg_neg]
+  · simp only [show r' + 2 ≠ 0 by omega, show r' + 2 ≠ 1 by omega, ↓reduceIte, monicDegFinset,
+      Finset.sum_map, monicOfTupleEmb, Function.Embedding.coeFn_mk]
     let eqvCons : F × (Fin (r' + 1) → F) ≃ (Fin (r' + 2) → F) :=
       { toFun := fun p => Fin.cons p.fst p.snd, invFun := fun v => (v 0, Fin.tail v)
         left_inv := fun p => Prod.ext (by simp only [Fin.cons_zero]) (by simp only [Fin.tail_cons])
@@ -295,18 +216,17 @@ private theorem sum_monicPolyChar_deg {F : Type u} {K : Type*} [Field F] [Fintyp
     rw [← Equiv.sum_comp eqvCons, Fintype.sum_prod_type, Finset.sum_comm]
     refine Finset.sum_eq_zero fun w _ => ?_
     let j₁ : Fin (r' + 1) := ⟨r', by omega⟩
-    have hfactor : ∀ c : F, monicPolyChar χ ψ (monicOfTuple (eqvCons (c, w))) =
+    have hfactor : ∀ c : F, monicPolyChar χ ψ (monicOfTuple (r' + 2) (eqvCons (c, w))) =
         χ ((-1 : F) ^ (r' + 2)) * ψ (-(w j₁)) * χ c := fun c => by
       unfold monicPolyChar
-      have hd := (monicOfTuple_monic_and_deg (eqvCons (c, w))).right.left
-      have hc0 := (monicOfTuple_monic_and_deg (eqvCons (c, w))).right.right 0
-      have hc1 := (monicOfTuple_monic_and_deg (eqvCons (c, w))).right.right j₁.succ
-      have hnc : (monicOfTuple (eqvCons (c, w))).nextCoeff = w j₁ := by
+      have hd := monicOfTuple_natDegree (r' + 2) (eqvCons (c, w))
+      have hc0 := monicOfTuple_coeff_lt (eqvCons (c, w)) (Nat.zero_lt_succ (r' + 1))
+      have hc1 := monicOfTuple_coeff_lt (eqvCons (c, w)) j₁.succ.isLt
+      have hnc : (monicOfTuple (r' + 2) (eqvCons (c, w))).nextCoeff = w j₁ := by
         rw [nextCoeff_of_natDegree_pos (by rw [hd]; omega), hd]
-        change (monicOfTuple (eqvCons (c, w))).coeff j₁.succ.val = w j₁
+        change (monicOfTuple (r' + 2) (eqvCons (c, w))).coeff j₁.succ.val = w j₁
         rw [hc1]; exact Fin.cons_succ (α := fun _ => F) c w j₁
-      have hc0' : (monicOfTuple (eqvCons (c, w))).coeff 0 = c := by
-        change (monicOfTuple (eqvCons (c, w))).coeff (0 : Fin (r' + 2)).val = c
+      have hc0' : (monicOfTuple (r' + 2) (eqvCons (c, w))).coeff 0 = c := by
         rw [hc0]; exact Fin.cons_zero (α := fun _ => F) c w
       rw [hd, hc0', hnc, map_mul]; ring
     simp_rw [hfactor, ← Finset.mul_sum, MulChar.sum_eq_zero_of_ne_one hχ, mul_zero]
@@ -493,14 +413,14 @@ private theorem norm_and_trace_of_minpoly_dvd {F : Type u} {E : Type v}
 private noncomputable def irredMonicLe (F : Type u) [Field F] [Fintype F] [DecidableEq F]
     (m : ℕ) : Finset F[X] :=
   letI : DecidablePred (Irreducible : F[X] → Prop) := Classical.decPred _
-  (Finset.range (m + 1)).biUnion fun d => (monicFinset F d).filter Irreducible
+  (Finset.range (m + 1)).biUnion fun d => (monicDegFinset F d).filter Irreducible
 
 private theorem mem_irredMonicLe_iff {F : Type u} [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} {P : F[X]} :
     P ∈ irredMonicLe F m ↔ P.Monic ∧ P.natDegree ≤ m ∧ Irreducible P := by
   classical
   unfold irredMonicLe
-  simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter, mem_monicFinset_iff]
+  simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter, mem_monicDegFinset_iff]
   exact ⟨fun ⟨d, hd_lt, ⟨hmP, hdP⟩, hirr⟩ => ⟨hmP, by omega, hirr⟩,
     fun ⟨hmP, hd_le, hirr⟩ => ⟨P.natDegree, by omega, ⟨hmP, rfl⟩, hirr⟩⟩
 
@@ -549,12 +469,12 @@ private theorem ufd_exps_injective {F : Type u} [Field F] [Fintype F] [Decidable
   rwa [hcount e₁ ⟨P, hP⟩, hcount e₂ ⟨P, hP⟩] at hc
 
 private theorem ufd_exps_surjective {F : Type u} [Field F] [Fintype F] [DecidableEq F]
-    {m k : ℕ} (hk : k ≤ m) {g : F[X]} (hg : g ∈ monicFinset F k) :
+    {m k : ℕ} (hk : k ≤ m) {g : F[X]} (hg : g ∈ monicDegFinset F k) :
     ∃ e ∈ ((irredMonicLe F m).pi fun _ => Finset.range (m + 1)).filter
         (fun e => ∑ P ∈ (irredMonicLe F m).attach, e P.val P.prop * P.val.natDegree = k),
       ∏ P ∈ (irredMonicLe F m).attach, P.val ^ e P.val P.prop = g := by
   set S_F := irredMonicLe F m
-  rcases mem_monicFinset_iff.mp hg with ⟨hmon_g, hdeg_g⟩
+  rcases mem_monicDegFinset_iff.mp hg with ⟨hmon_g, hdeg_g⟩
   let nf := UniqueFactorizationMonoid.normalizedFactors g
   let e_g : (P : F[X]) → P ∈ S_F → ℕ := fun P _ => Multiset.count P nf
   have hnf_sub : ∀ q ∈ nf, q ∈ S_F := fun q hq => by
@@ -651,14 +571,14 @@ private theorem euler_geom_prod_coeff_eq {F : Type u} {K : Type*} [Field F] [Fin
     rw [hterm e he_pi, heq_k, coeff_C_mul, coeff_X_pow_self, mul_one]]
   have hbij_ufd : (∑ e ∈ goodExps,
       ∏ P ∈ S_F.attach, (monicPolyChar χK ψK P.val) ^ e P.val P.prop) =
-      ∑ g ∈ monicFinset F k, monicPolyChar χK ψK g := by
+      ∑ g ∈ monicDegFinset F k, monicPolyChar χK ψK g := by
     refine Finset.sum_bij (fun e _ => ∏ P ∈ S_F.attach, P.val ^ e P.val P.prop)
       (fun e he => ?_) (fun _ _ _ _ h => ufd_exps_injective h)
       (fun g hg => by
         rcases ufd_exps_surjective hk hg with ⟨e, he, hprod⟩; exact ⟨e, he, hprod⟩)
       (fun e _ => (monicPolyChar_prod_pow χK ψK e).symm)
     rcases Finset.mem_filter.mp he with ⟨_, hdeg_e⟩
-    rw [mem_monicFinset_iff]
+    rw [mem_monicDegFinset_iff]
     refine ⟨monic_prod_of_monic _ _ fun P _ => (mem_irredMonicLe_iff.mp P.prop).left.pow _, ?_⟩
     rw [natDegree_prod _ _ fun P _ =>
       ((mem_irredMonicLe_iff.mp P.prop).left.pow _).ne_zero, ← hdeg_e]

@@ -12,7 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import Mathlib.NumberTheory.JacobiSum.Basic
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
-import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.CharacterSums
 
 /-!
 # Canonical Trace Character, Additive Character Classification, and Gauss–Jacobi Sums
@@ -199,104 +199,20 @@ form `(traceAddChar p F).mulShift u` for some nonzero `u : F`. -/
 theorem exists_mulShift_traceAddChar (F : Type u) [Field F] [Finite F] [Algebra (ZMod p) F]
     {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) :
     ∃ u : F, u ≠ 0 ∧ ψ = (traceAddChar p F).mulShift u := by
-  classical
-  let instFinF : Fintype F := Fintype.ofFinite F
-  have hp_prime : p.Prime := Fact.out
-  have : CharP F p := (Algebra.charP_iff (ZMod p) F p).mp (ZMod.charP p)
-  -- Phase 1: lift each `ψ x` (a `p`-th root of unity) to a unique value in `ZMod p`.
-  have hval_in_std : ∀ x : F, ∃ c : ZMod p, ZMod.stdAddChar c = ψ x := by
-    have hpoly_ne : ((X : ℂ[X]) ^ p - 1) ≠ 0 := by
-      intro h0
-      have hd := congrArg (fun P : ℂ[X] => P.coeff p) h0
-      rw [coeff_zero, coeff_sub, coeff_X_pow, ite_eq_left rfl,
-        coeff_one, ite_eq_right hp_prime.ne_zero, sub_zero] at hd
-      exact one_ne_zero hd
-    have hdeg_le : ((X : ℂ[X]) ^ p - 1).natDegree ≤ p := by nat_degree
-    have hsub : (univ : Finset (ZMod p)).image ZMod.stdAddChar ⊆
-        ((X : ℂ[X]) ^ p - 1).roots.toFinset := by
-      intro z hz
-      obtain ⟨c, _, rfl⟩ := mem_image.mp hz
-      rw [Multiset.mem_toFinset, mem_roots hpoly_ne, IsRoot.def, eval_sub, eval_X_pow, eval_one,
-        ← ZMod.stdAddChar.map_nsmul_eq_pow, nsmul_eq_mul, CharP.cast_eq_zero (ZMod p) p, zero_mul,
-        ZMod.stdAddChar.map_zero_eq_one, sub_self]
-    have hcard_img : #((univ : Finset (ZMod p)).image ZMod.stdAddChar) = p := by
-      rw [card_image_of_injective _ ZMod.injective_stdAddChar, card_univ, ZMod.card]
-    have hcard_r : #((X : ℂ[X]) ^ p - 1).roots.toFinset ≤ p :=
-      (Multiset.toFinset_card_le _).trans ((card_roots' _).trans hdeg_le)
-    have heq_set : (univ : Finset (ZMod p)).image ZMod.stdAddChar =
-        ((X : ℂ[X]) ^ p - 1).roots.toFinset :=
-      eq_of_subset_of_card_le hsub (hcard_img.symm ▸ hcard_r)
-    intro x
-    have hpow1 : (ψ x) ^ p = 1 := by
-      rw [← ψ.map_nsmul_eq_pow, nsmul_eq_mul, CharP.cast_eq_zero F p, zero_mul,
-        ψ.map_zero_eq_one]
-    have hmem : ψ x ∈ ((X : ℂ[X]) ^ p - 1).roots.toFinset := by
-      rw [Multiset.mem_toFinset, mem_roots hpoly_ne, IsRoot.def, eval_sub, eval_X_pow, eval_one,
-        hpow1, sub_self]
-    rw [← heq_set, mem_image] at hmem
-    obtain ⟨c, _, hc⟩ := hmem
-    exact ⟨c, hc⟩
-  -- Phase 2: package the lifted map as a `ZMod p`-linear functional `F →ₗ[ZMod p] ZMod p`.
-  let ellFn (x : F) : ZMod p := (hval_in_std x).choose
-  have hell_spec : ∀ x : F, ZMod.stdAddChar (ellFn x) = ψ x :=
-    fun x => (hval_in_std x).choose_spec
-  have hell_add : ∀ x y : F, ellFn (x + y) = ellFn x + ellFn y := by
-    intro x y
-    apply ZMod.injective_stdAddChar
-    rw [ZMod.stdAddChar.map_add_eq_mul, hell_spec, hell_spec, hell_spec, ψ.map_add_eq_mul]
-  let ellLin : F →ₗ[ZMod p] ZMod p :=
-    { toFun := ellFn
-      map_add' := hell_add
-      map_smul' := fun c x => by
-        apply ZMod.injective_stdAddChar
-        have hc_val : (c.val : ZMod p) = c := ZMod.natCast_zmod_val c
-        have hsmul_F : c • x = c.val • x := by
-          conv_lhs => rw [← hc_val]
-          rw [Nat.cast_smul_eq_nsmul]
-        have hsmul_Z : c * ellFn x = c.val • ellFn x := by
-          conv_lhs => rw [← hc_val]
-          rw [nsmul_eq_mul]
-        rw [RingHom.id_apply, smul_eq_mul, hsmul_F, hsmul_Z,
-          ZMod.stdAddChar.map_nsmul_eq_pow, hell_spec, hell_spec, ψ.map_nsmul_eq_pow] }
-  -- Phase 3: surjectivity of the nondegenerate trace pairing `u ↦ (x ↦ Tr(u * x))`.
-  let trPair : F →ₗ[ZMod p] (F →ₗ[ZMod p] ZMod p) :=
-    { toFun := fun u =>
-        { toFun := fun x => Algebra.trace (ZMod p) F (u * x)
-          map_add' := fun x y => by rw [mul_add, map_add]
-          map_smul' := fun c x => by rw [mul_smul_comm, LinearMap.map_smul, RingHom.id_apply] }
-      map_add' := fun u v => by
-        ext x
-        simp [add_mul]
-      map_smul' := fun c u => by
-        ext x
-        simp }
-  have htr_inj : Function.Injective trPair := by
-    rw [← LinearMap.ker_eq_bot, Submodule.eq_bot_iff]
-    intro u hu
-    by_contra hu_ne
-    obtain ⟨x₀, hx₀⟩ := exists_trace_ne_zero p F
-    have heval := LinearMap.congr_fun hu (u⁻¹ * x₀)
-    simp only [trPair, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.zero_apply,
-      mul_inv_cancel_left₀ hu_ne] at heval
-    exact hx₀ heval
-  have hfin_eq : Module.finrank (ZMod p) F =
-      Module.finrank (ZMod p) (F →ₗ[ZMod p] ZMod p) := by
-    rw [Module.finrank_linearMap, Module.finrank_self, mul_one]
-  have htr_surj : Function.Surjective trPair :=
-    (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hfin_eq).mp htr_inj
-  obtain ⟨u, hu_eq⟩ := htr_surj ellLin
-  have hψ_eq : ψ = (traceAddChar p F).mulShift u := by
-    ext x
-    rw [← hell_spec x]
-    have hx := LinearMap.congr_fun hu_eq x
-    dsimp only [trPair, ellLin, LinearMap.coe_mk, AddHom.coe_mk] at hx
-    rw [← hx]
-    rfl
-  have hu_ne : u ≠ 0 := by
-    intro hu0
-    rw [hu0, AddChar.mulShift_zero] at hψ_eq
-    exact hψ hψ_eq
-  exact ⟨u, hu_ne, hψ_eq⟩
+  let _ : Fintype F := Fintype.ofFinite F
+  have hcard : Nat.card (AddChar F ℂ) = Fintype.card F :=
+    GaussJacobiAndWeil.card_finAddChar F ℂ
+  have _ : Finite (AddChar F ℂ) :=
+    Nat.finite_of_card_ne_zero (hcard.symm ▸ Fintype.card_ne_zero)
+  let _ : Fintype (AddChar F ℂ) := Fintype.ofFinite _
+  have hinj : Function.Injective (traceAddChar p F).mulShift :=
+    AddChar.to_mulShift_inj_of_isPrimitive (AddChar.IsPrimitive.of_ne_one (traceAddChar_ne_one p F))
+  have hsurj : Function.Surjective (traceAddChar p F).mulShift :=
+    ((Fintype.bijective_iff_injective_and_card _).mpr
+      ⟨hinj, by rw [← Nat.card_eq_fintype_card (α := AddChar F ℂ), hcard]⟩).2
+  obtain ⟨u, hu_eq⟩ := hsurj ψ
+  refine ⟨u, fun hu0 => hψ ?_, hu_eq.symm⟩
+  rw [← hu_eq, hu0, AddChar.mulShift_zero]
 
 end TraceHelpers
 
@@ -329,24 +245,11 @@ theorem gaussSum_quadraticChar_sq (F : Type u) [Field F] [Fintype F] [DecidableE
     (hchar : ringChar F ≠ 2) {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) :
     gaussSum ((quadraticChar F).ringHomComp (Int.castRingHom ℂ)) ψ ^ 2 =
       (quadraticChar F (-1) : ℂ) * (Fintype.card F : ℂ) := by
-  let χ₂ : MulChar F ℂ := (quadraticChar F).ringHomComp (Int.castRingHom ℂ)
-  have hχ₂_ne : χ₂ ≠ 1 :=
+  have hχ₂_ne : (quadraticChar F).ringHomComp (Int.castRingHom ℂ) ≠ 1 :=
     (MulChar.ringHomComp_ne_one_iff (f := Int.castRingHom ℂ)
       Int.cast_injective).mpr (quadraticChar_ne_one hchar)
-  have hχ₂_quad : χ₂.IsQuadratic := fun a => by
-    rcases quadraticChar_isQuadratic F a with h | h | h
-    · left
-      change (quadraticChar F a : ℂ) = 0
-      simp [h]
-    · right
-      left
-      change (quadraticChar F a : ℂ) = 1
-      simp [h]
-    · right
-      right
-      change (quadraticChar F a : ℂ) = -1
-      simp [h]
-  exact gaussSum_sq hχ₂_ne hχ₂_quad (AddChar.IsPrimitive.of_ne_one hψ)
+  exact gaussSum_sq hχ₂_ne ((quadraticChar_isQuadratic F).comp _)
+    (AddChar.IsPrimitive.of_ne_one hψ)
 
 /-- Exact Jacobi–Gauss identity and norm `‖J(χ₁, χ₂)‖ = √|F|` over every finite field `F`
 (built on Mathlib's `jacobiSum` and `gaussSum`). -/

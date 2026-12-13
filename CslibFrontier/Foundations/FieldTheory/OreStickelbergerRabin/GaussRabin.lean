@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
+public import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.Data.Fintype.Pi
@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Factorization.Basic
 public import Mathlib.NumberTheory.ArithmeticFunction.Moebius
 public import Mathlib.NumberTheory.Divisors
 
+import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 import Mathlib.FieldTheory.Finite.Extension
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -31,8 +32,6 @@ irreducibility criterion [Rabin1980b], [LidlNiederreiter1997].
 
 ## Main definitions
 
-* `Cslib.FieldTheory.OreStickelberger.monicPolyOfCoeffs`: canonical embedding
-  `(Fin d → F) ↪ Polynomial F` of lower-degree coefficient tuples into monic degree-`d` polynomials.
 * `Cslib.FieldTheory.OreStickelberger.monicIrredOfDeg`: finite set of all monic irreducible
   polynomials of degree `d` over a finite field `F`.
 
@@ -51,10 +50,11 @@ irreducibility criterion [Rabin1980b], [LidlNiederreiter1997].
 
 `monicIrredOfDeg F d` is constructed explicitly by filtering degree-`< d` coefficient tuples for
 non-divisibility by all monic polynomials of degree `1 ≤ k < d`, then mapping along
-`monicPolyOfCoeffs F d`. The factorization of `X ^ (q ^ n) - X` uses the derivative `-1` to
-establish squarefreeness and `eq_of_monic_dvd_squarefree_of_irred_dvd` to identify monic divisors
-sharing the same irreducible factors; comparing degrees yields the divisor-sum identity inverted
-by Mathlib's `ArithmeticFunction.sum_eq_iff_sum_mul_moebius_eq`.
+`Cslib.NumberTheory.monicOfTupleEmb F d` from `FiniteField.MonicPolynomials`. The factorization of
+`X ^ (q ^ n) - X` uses the derivative `-1` to establish squarefreeness and
+`eq_of_monic_dvd_squarefree_of_irred_dvd` to identify monic divisors sharing the same irreducible
+factors; comparing degrees yields the divisor-sum identity inverted by Mathlib's
+`ArithmeticFunction.sum_eq_iff_sum_mul_moebius_eq`.
 
 ## References
 
@@ -76,19 +76,7 @@ open scoped BigOperators
 
 universe u
 
-/-! ### 1. Monic polynomial embeddings and `monicIrredOfDeg` -/
-
-/-- Canonical embedding of degree-`< d` coefficient tuples into monic degree-`d` polynomials. -/
-@[expose] noncomputable def monicPolyOfCoeffs (F : Type u) [Semiring F] (d : ℕ) :
-    (Fin d → F) ↪ Polynomial F where
-  toFun c := Polynomial.X ^ d + coeffVecToPoly c
-  inj' c₁ c₂ h := funext fun i => by
-    have hc := congrArg (fun p : Polynomial F => p.coeff i.val) h
-    have hcoeff : ∀ c : Fin d → F, (Polynomial.X ^ d + coeffVecToPoly c).coeff i.val = c i :=
-      fun c => by
-        rw [Polynomial.coeff_add, Polynomial.coeff_X_pow, ite_eq_right i.isLt.ne, zero_add,
-          coeff_coeffVecToPoly, dite_eq_left i.isLt]
-    simpa only [hcoeff] using hc
+/-! ### 1. Monic irreducible polynomial sets and coprimality -/
 
 /-- Finite set of all monic irreducible polynomials of degree `d` over a finite field `F`. -/
 @[expose] noncomputable def monicIrredOfDeg (F : Type u) [Field F] [Fintype F] [DecidableEq F]
@@ -96,51 +84,11 @@ universe u
   if d = 0 then ∅
   else
     (Finset.univ.filter fun c : Fin d → F =>
-      let f : Polynomial F := Polynomial.X ^ d + coeffVecToPoly c
+      let f : Polynomial F := Cslib.NumberTheory.monicOfTuple d c
       ∀ k : Fin d, 1 ≤ k.val → ∀ a : Fin k.val → F,
-        let g : Polynomial F := Polynomial.X ^ k.val + coeffVecToPoly a
-        ∃ j : Fin k.val, (f %ₘ g).coeff j.val ≠ 0).map (monicPolyOfCoeffs F d)
-
-/-- Every polynomial produced by `monicPolyOfCoeffs F d` is monic. -/
-theorem monicPolyOfCoeffs_monic {F : Type u} [Semiring F] (d : ℕ) (c : Fin d → F) :
-    (monicPolyOfCoeffs F d c).Monic := by
-  change (Polynomial.X ^ d + coeffVecToPoly c).Monic
-  by_cases h0 : coeffVecToPoly c = 0
-  · rw [h0, add_zero]
-    exact Polynomial.monic_X_pow d
-  · refine (Polynomial.monic_X_pow d).add_of_left ?_
-    by_cases hnt : Nontrivial F
-    · rw [Polynomial.degree_eq_natDegree h0, Polynomial.degree_X_pow]
-      exact_mod_cast coeffVecToPoly_natDegree_lt c h0
-    · rw [not_nontrivial_iff_subsingleton] at hnt
-      exact absurd (Subsingleton.elim _ _) h0
-
-/-- Over a nontrivial semiring, `monicPolyOfCoeffs F d c` has degree `d`. -/
-theorem monicPolyOfCoeffs_natDegree {F : Type u} [Semiring F] [Nontrivial F] (d : ℕ)
-    (c : Fin d → F) : (monicPolyOfCoeffs F d c).natDegree = d := by
-  change (Polynomial.X ^ d + coeffVecToPoly c).natDegree = d
-  compute_degree!
-  · simp [coeff_coeffVecToPoly]
-  · by_cases h0 : coeffVecToPoly c = 0
-    · simp [h0]
-    · exact (coeffVecToPoly_natDegree_lt c h0).le
-
-/-- Any monic polynomial of degree `d` is recovered from its lower coefficients via
-`monicPolyOfCoeffs F d`. -/
-theorem eq_monicPolyOfCoeffs {F : Type u} [Semiring F] {d : ℕ} {f : Polynomial F}
-    (hf : f.Monic) (hdeg : f.natDegree = d) :
-    f = monicPolyOfCoeffs F d (fun i => f.coeff i.val) := by
-  ext k
-  change f.coeff k = (Polynomial.X ^ d + coeffVecToPoly (fun i : Fin d => f.coeff i.val)).coeff k
-  rw [Polynomial.coeff_add, Polynomial.coeff_X_pow, coeff_coeffVecToPoly]
-  by_cases hk : k < d
-  · rw [ite_eq_right hk.ne, dite_eq_left hk, zero_add]
-  · by_cases hkeq : k = d
-    · subst hkeq
-      rw [ite_eq_left rfl, dite_eq_right hk, add_zero, ← hdeg]
-      exact hf.leadingCoeff
-    · rw [ite_eq_right hkeq, dite_eq_right hk, add_zero]
-      exact Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
+        let g : Polynomial F := Cslib.NumberTheory.monicOfTuple k.val a
+        ∃ j : Fin k.val, (f %ₘ g).coeff j.val ≠ 0).map
+      (Cslib.NumberTheory.monicOfTupleEmb F d)
 
 /-- Two distinct monic irreducible polynomials over a field are coprime. -/
 theorem isCoprime_of_monic_irreducible_ne {F : Type u} [Field F] {f₁ f₂ : Polynomial F}
@@ -199,8 +147,10 @@ theorem mem_monicIrredOfDeg_iff [DecidableEq F] (d : ℕ) (f : Polynomial F) :
     constructor
     · -- Forward direction: no nontrivial proper monic divisor implies irreducibility.
       rintro ⟨c, hc, rfl⟩
-      have hmon : (monicPolyOfCoeffs F d c).Monic := monicPolyOfCoeffs_monic d c
-      have hdeg : (monicPolyOfCoeffs F d c).natDegree = d := monicPolyOfCoeffs_natDegree d c
+      have hmon : (Cslib.NumberTheory.monicOfTupleEmb F d c).Monic :=
+        Cslib.NumberTheory.monicOfTuple_monic d c
+      have hdeg : (Cslib.NumberTheory.monicOfTupleEmb F d c).natDegree = d :=
+        Cslib.NumberTheory.monicOfTuple_natDegree d c
       refine ⟨hmon, hdeg, ?_⟩
       have hcond := (Finset.mem_filter.mp hc).right
       refine ⟨fun hu => hd (hdeg ▸ ((isUnit_poly_iff_natDegree_zero _).mp hu).left), ?_⟩
@@ -226,11 +176,11 @@ theorem mem_monicIrredOfDeg_iff [DecidableEq F] (d : ℕ) (f : Polynomial F) :
             exact Polynomial.monic_mul_leadingCoeff_inv hp0
           have hg_deg : g.natDegree = p.natDegree :=
             Polynomial.natDegree_C_mul (inv_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hp0))
-          have hg_eq : g = monicPolyOfCoeffs F p.natDegree (fun j => g.coeff j.val) :=
-            eq_monicPolyOfCoeffs hg_mon hg_deg
+          have hg_eq : g = Cslib.NumberTheory.monicOfTuple p.natDegree (fun j => g.coeff j.val) :=
+            Cslib.NumberTheory.eq_monicOfTuple_of_monic_deg hg_mon hg_deg
           obtain ⟨j, hj⟩ := hcond ⟨p.natDegree, hplt⟩ (Nat.pos_of_ne_zero hpdeg)
             (fun j => g.coeff j.val)
-          have hdvd : g ∣ monicPolyOfCoeffs F d c := by
+          have hdvd : g ∣ Cslib.NumberTheory.monicOfTupleEmb F d c := by
             refine ⟨Polynomial.C p.leadingCoeff * q, ?_⟩
             dsimp only [g]
             rw [hpq]
@@ -240,22 +190,23 @@ theorem mem_monicIrredOfDeg_iff [DecidableEq F] (d : ℕ) (f : Polynomial F) :
               _ = (Polynomial.C p.leadingCoeff⁻¹ * Polynomial.C p.leadingCoeff) * (p * q) := by
                   rw [hinv]
               _ = Polynomial.C p.leadingCoeff⁻¹ * p * (Polynomial.C p.leadingCoeff * q) := by ring
-          have hrem0 : monicPolyOfCoeffs F d c %ₘ g = 0 :=
+          have hrem0 : Cslib.NumberTheory.monicOfTupleEmb F d c %ₘ g = 0 :=
             (Polynomial.modByMonic_eq_zero_iff_dvd hg_mon).mpr hdvd
-          change (monicPolyOfCoeffs F d c %ₘ monicPolyOfCoeffs F p.natDegree
-            (fun j => g.coeff j.val)).coeff j.val ≠ 0 at hj
+          change (Cslib.NumberTheory.monicOfTupleEmb F d c %ₘ
+            Cslib.NumberTheory.monicOfTuple p.natDegree
+              (fun j => g.coeff j.val)).coeff j.val ≠ 0 at hj
           rw [← hg_eq, hrem0, Polynomial.coeff_zero] at hj
           exact hj rfl
     · -- Converse: any monic irreducible of degree `d` leaves nonzero remainder modulo smaller
       -- monic polynomials.
       rintro ⟨hf, hdeg, hirr⟩
       refine ⟨fun i => f.coeff i.val, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩,
-        (eq_monicPolyOfCoeffs hf hdeg).symm⟩
+        (Cslib.NumberTheory.eq_monicOfTuple_of_monic_deg hf hdeg).symm⟩
       dsimp only
       intro k hk a
-      let g : Polynomial F := monicPolyOfCoeffs F k.val a
-      have hg_mon : g.Monic := monicPolyOfCoeffs_monic k.val a
-      have hg_deg : g.natDegree = k.val := monicPolyOfCoeffs_natDegree k.val a
+      let g : Polynomial F := Cslib.NumberTheory.monicOfTuple k.val a
+      have hg_mon : g.Monic := Cslib.NumberTheory.monicOfTuple_monic k.val a
+      have hg_deg : g.natDegree = k.val := Cslib.NumberTheory.monicOfTuple_natDegree k.val a
       have hrem_ne : f %ₘ g ≠ 0 := by
         intro hrem0
         have hdvd : g ∣ f := (Polynomial.modByMonic_eq_zero_iff_dvd hg_mon).mp hrem0
@@ -274,11 +225,10 @@ theorem mem_monicIrredOfDeg_iff [DecidableEq F] (d : ℕ) (f : Polynomial F) :
           have := congrArg Polynomial.natDegree h1
           rw [hg_deg, Polynomial.natDegree_one] at this
           omega
-      have hfeq : (Polynomial.X ^ d + ∑ i : Fin d, Polynomial.monomial i.val (f.coeff i.val)) = f :=
-        (eq_monicPolyOfCoeffs hf hdeg).symm
+      have hfeq : Cslib.NumberTheory.monicOfTuple d (fun i => f.coeff i.val) = f :=
+        (Cslib.NumberTheory.eq_monicOfTuple_of_monic_deg hf hdeg).symm
       refine ⟨⟨(f %ₘ g).natDegree, hrem_deg⟩, ?_⟩
-      change ((Polynomial.X ^ d +
-          ∑ i : Fin d, Polynomial.monomial i.val (f.coeff i.val)) %ₘ g).coeff
+      change (Cslib.NumberTheory.monicOfTuple d (fun i => f.coeff i.val) %ₘ g).coeff
         (f %ₘ g).natDegree ≠ 0
       rw [hfeq]
       exact Polynomial.leadingCoeff_ne_zero.mpr hrem_ne

@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Defs
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.DiscriminantAndFactors
+import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring

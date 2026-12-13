@@ -412,7 +412,9 @@ private theorem card_units_pow_eq_one (F : Type u) [Field F] [Fintype F] [Decida
       rw [mul_comm j_nat step, ← hj, mul_comm g step, hstep_mul]; exact hl_lt
     exact ⟨⟨j_nat, hj_lt⟩, Finset.mem_univ _, by rw [mul_comm, ← hj]⟩
 
-private theorem card_pow_eq_char_sum {F : Type u} {L : Type v} [Field F] [Fintype F] [DecidableEq F]
+/-- Character-sum formula for the number of `d`-th roots of `y` in a finite field `F` via any
+order-`g` multiplicative character `χ_g` where `g = gcd(d, |F| - 1)`. -/
+theorem card_pow_eq_char_sum {F : Type u} {L : Type v} [Field F] [Fintype F] [DecidableEq F]
     [Field L] {d g : ℕ} [NeZero g] (hd : 1 ≤ d) (hg : g = Nat.gcd d (Fintype.card F - 1))
     {χ_g : MulChar F L} (hord : orderOf χ_g = g) (y : F) :
     (((Finset.univ : Finset F).filter fun x : F => x ^ d = y).card : L) =
