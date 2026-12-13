@@ -12378,6 +12378,7 @@ public import CslibFrontier.Languages.Electrical.DeviceModels.Discharge
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
 public import CslibFrontier.GameTheory.Strategic.RegretMatching
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+public import CslibFrontier.Computability.Circuit.Quantum.Synthesis.SolovayKitaev
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Protocol
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceTruthTable

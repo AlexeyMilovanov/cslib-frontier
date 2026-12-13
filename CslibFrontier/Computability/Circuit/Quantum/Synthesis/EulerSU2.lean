@@ -14,8 +14,6 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Computability.Circuit.Quantum.GateMatrix
 import CslibFrontier.Foundations.Quantum.Clifford
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -72,8 +70,10 @@ register gate type `Cslib.Quantum.Gate 1 = Matrix.unitaryGroup (Fin 1 → Bool) 
   exact Clifford+T rotation bridges.
 * `Cslib.Quantum.Synthesis.su2_factor_globalPhase`,
   `Cslib.Quantum.Synthesis.su2_euler_zyz_of_det_one`, `Cslib.Quantum.Synthesis.su2_euler_zyz`,
-  `Cslib.Quantum.Synthesis.su2_eq_rotAxis_Icc`, `Cslib.Quantum.Synthesis.su2_exists_conj_axes`,
-  `Cslib.Quantum.Synthesis.su2_euler_orthAxes`: `SU(2)` Euler decompositions and axis conjugation.
+  `Cslib.Quantum.Synthesis.su2_eq_rotAxis_Icc`, `Cslib.Quantum.Synthesis.rotZ_conj_rotAxis`,
+  `Cslib.Quantum.Synthesis.su2_exists_conj_axes`, `Cslib.Quantum.Synthesis.su2_euler_orthAxes`,
+  `Cslib.Quantum.Synthesis.su2_five_factor_axes`: `SU(2)` Euler decompositions and axis
+  conjugation.
 * `Cslib.Quantum.Synthesis.norm_rotAxis_sub_one`,
   `Cslib.Quantum.Synthesis.su2_commutator_factor`: operator-norm formula and exact `SU(2)`
   group-commutator factorization.
@@ -879,6 +879,16 @@ private lemma pauliDot_conj_rotZ (φ : ℝ) (v : Fin 3 → ℝ) :
       (v 1 : ℂ) * (Real.sin φ : ℂ) * Complex.I_sq
   · linear_combination -(v 2 : ℂ) * hmp
 
+/-- Conjugating `R_v(θ)` by `R_z(φ)` rotates the axis by angle `φ` about `Z`. -/
+theorem rotZ_conj_rotAxis (φ : ℝ) (v : Fin 3 → ℝ)
+    (hv : v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 = 1) (θ : ℝ) :
+    rotZ φ * rotAxis v hv θ * star (rotZ φ) =
+      rotAxis ![v 0 * Real.cos φ - v 1 * Real.sin φ,
+        v 0 * Real.sin φ + v 1 * Real.cos φ, v 2] (by
+          simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+          linear_combination (v 0 ^ 2 + v 1 ^ 2) * Real.cos_sq_add_sin_sq φ + hv) θ :=
+  conj_rotAxis_of_conj_pauliDot hv _ (pauliDot_conj_rotZ φ v) θ
+
 private lemma pauliDot_conj_rotY (φ : ℝ) (v : Fin 3 → ℝ) :
     (rotY φ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) * pauliDot v *
         star (rotY φ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
@@ -1005,6 +1015,118 @@ theorem su2_euler_orthAxes {n m : Fin 3 → ℝ}
           = (V * star V) * U * (V * star V) := by simp only [mul_assoc]
       _ = U := by rw [Unitary.mul_star_self V, one_mul, mul_one]
   rw [← hVU, hU', conj_mul_gate, conj_mul_gate, hVZ α, hVY β, hVZ γ]
+
+private lemma conj_rotAxis_lincomb {S : Gate 1} {n m u : Fin 3 → ℝ}
+    (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1)
+    (hm : m 0 ^ 2 + m 1 ^ 2 + m 2 ^ 2 = 1)
+    (hZ : S * rotZ Real.pi * star S = rotAxis n hn Real.pi)
+    (hY : S * rotY Real.pi * star S = rotAxis m hm Real.pi)
+    {a b : ℝ} (hab : a ^ 2 + b ^ 2 = 1)
+    (hu : u 0 ^ 2 + u 1 ^ 2 + u 2 ^ 2 = 1)
+    (hu_eq : ∀ i : Fin 3, a * n i + b * m i = u i) (θ : ℝ) :
+    S * rotAxis ![0, b, a] (by
+      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+      linarith) θ * star S = rotAxis u hu θ := by
+  have hextract {v w : Fin 3 → ℝ} (hv : v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 = 1)
+      (hw : w 0 ^ 2 + w 1 ^ 2 + w 2 ^ 2 = 1)
+      (h : S * rotAxis v hv Real.pi * star S = rotAxis w hw Real.pi) :
+      (S : Matrix _ _ ℂ) * pauliDot v * star (S : Matrix _ _ ℂ) = pauliDot w := by
+    have hpi (x : Fin 3 → ℝ) (hx : x 0 ^ 2 + x 1 ^ 2 + x 2 ^ 2 = 1) :
+        (rotAxis x hx Real.pi : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
+          (-Complex.I) • pauliDot x := by
+      change (Real.cos (Real.pi / 2) : ℂ) • 1 -
+          (Complex.I * (Real.sin (Real.pi / 2) : ℂ)) • pauliDot x = _
+      simp [Real.cos_pi_div_two, Real.sin_pi_div_two]
+    have h1 := congrArg (Complex.I • ·) (congrArg Subtype.val h)
+    rw [Submonoid.coe_mul, Submonoid.coe_mul, Unitary.coe_star, hpi v hv, hpi w hw,
+      Matrix.mul_smul, Matrix.smul_mul, smul_smul, smul_smul] at h1
+    simpa only [mul_neg, Complex.I_mul_I, neg_neg, one_smul] using h1
+  have hSZ := hextract (v := ![0, 0, 1]) (by norm_num) hn
+    (by simpa only [← rotZ_eq_rotAxis] using hZ)
+  have hSY := hextract (v := ![0, 1, 0]) (by norm_num) hm
+    (by simpa only [← rotY_eq_rotAxis] using hY)
+  refine conj_rotAxis_of_conj_pauliDot _ hu ?_ θ
+  have hdecomp : pauliDot ![0, b, a] =
+      (a : ℂ) • pauliDot ![0, 0, 1] + (b : ℂ) • pauliDot ![0, 1, 0] := by
+    simp only [pauliDot, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+      Complex.ofReal_zero, Complex.ofReal_one, zero_smul, one_smul, zero_add, add_zero]
+    module
+  rw [hdecomp, mul_add, add_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_smul,
+    Matrix.smul_mul, hSZ, hSY]
+  have huC (i : Fin 3) : (a : ℂ) * (n i : ℂ) + (b : ℂ) * (m i : ℂ) = (u i : ℂ) := by
+    exact_mod_cast hu_eq i
+  dsimp only [pauliDot]
+  rw [← huC 0, ← huC 1, ← huC 2]
+  module
+
+/-- **Five-factor axis decomposition in `SU(2)`:** for any two unit axes `n₁, n₂` in `ℝ³` with
+`(n₁ · n₂)² ≤ 1 / 2` and any `U ∈ SU(2)`, there exist `t, α, β, γ ∈ ℝ` such that
+`U = R_{n₁}(α) R_{n₂}(t) R_{n₁}(β) R_{n₂}(-t) R_{n₁}(γ)`. -/
+theorem su2_five_factor_axes {n₁ n₂ : Fin 3 → ℝ}
+    (hn₁ : n₁ 0 ^ 2 + n₁ 1 ^ 2 + n₁ 2 ^ 2 = 1)
+    (hn₂ : n₂ 0 ^ 2 + n₂ 1 ^ 2 + n₂ 2 ^ 2 = 1)
+    (hdot : (n₁ 0 * n₂ 0 + n₁ 1 * n₂ 1 + n₁ 2 * n₂ 2) ^ 2 ≤ 1 / 2)
+    {U : Gate 1} (hU : Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1) :
+    ∃ t α β γ : ℝ,
+      U = rotAxis n₁ hn₁ α * rotAxis n₂ hn₂ t * rotAxis n₁ hn₁ β *
+        rotAxis n₂ hn₂ (-t) * rotAxis n₁ hn₁ γ := by
+  set a : ℝ := n₁ 0 * n₂ 0 + n₁ 1 * n₂ 1 + n₁ 2 * n₂ 2
+  set b : ℝ := Real.sqrt (1 - a ^ 2)
+  have hb_pos : 0 < b := Real.sqrt_pos.mpr (by linarith)
+  have hab : a ^ 2 + b ^ 2 = 1 := by linarith [Real.sq_sqrt (show (0 : ℝ) ≤ 1 - a ^ 2 by linarith)]
+  let m₂ : Fin 3 → ℝ := fun i => (n₁ i - a * n₂ i) / b
+  have hm₂_unit : m₂ 0 ^ 2 + m₂ 1 ^ 2 + m₂ 2 ^ 2 = 1 := by
+    dsimp only [m₂]
+    field_simp [hb_pos.ne']
+    linear_combination hn₁ + a ^ 2 * hn₂ - hab
+  have hm₂_orth : n₂ 0 * m₂ 0 + n₂ 1 * m₂ 1 + n₂ 2 * m₂ 2 = 0 := by
+    dsimp only [m₂]
+    field_simp [hb_pos.ne']
+    linear_combination -a * hn₂
+  have hlin : ∀ i : Fin 3, a * n₂ i + b * m₂ i = n₁ i := fun i => by
+    dsimp only [m₂]
+    field_simp [hb_pos.ne']
+    ring
+  obtain ⟨S, hdetS, hSZ, hSY⟩ := su2_exists_conj_axes hn₂ hm₂_unit hm₂_orth
+  have hSu₁ : ∀ θ, S * rotAxis ![0, b, a] (by
+      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+      linarith) θ * star S = rotAxis n₁ hn₁ θ :=
+    conj_rotAxis_lincomb hn₂ hm₂_unit (hSZ Real.pi) (hSY Real.pi) hab hn₁ hlin
+  set t : ℝ := Real.arccos (-(a ^ 2) / b ^ 2)
+  have hcost : Real.cos t = -(a ^ 2) / b ^ 2 := Real.cos_arccos
+    (by rw [le_div_iff₀ (sq_pos_of_pos hb_pos)]; linarith)
+    (by rw [div_le_iff₀ (sq_pos_of_pos hb_pos)]; nlinarith [sq_nonneg a, sq_nonneg b])
+  let u₁ : Fin 3 → ℝ := ![0, b, a]
+  let u₃ : Fin 3 → ℝ := ![-(b * Real.sin t), b * Real.cos t, a]
+  have hu₁ : u₁ 0 ^ 2 + u₁ 1 ^ 2 + u₁ 2 ^ 2 = 1 := by
+    simp only [u₁, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    linarith
+  have hu₃ : u₃ 0 ^ 2 + u₃ 1 ^ 2 + u₃ 2 ^ 2 = 1 := by
+    simp only [u₃, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    linear_combination b ^ 2 * Real.cos_sq_add_sin_sq t + hab
+  have hu₁₃_orth : u₁ 0 * u₃ 0 + u₁ 1 * u₃ 1 + u₁ 2 * u₃ 2 = 0 := by
+    simp only [u₁, u₃, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, hcost]
+    field_simp [hb_pos.ne']
+    ring
+  have hdetU' : Matrix.det
+      ((star S * U * S : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 := by
+    rw [det_gate_mul, det_gate_mul, det_gate_star, hdetS, hU, star_one, one_mul, mul_one]
+  obtain ⟨α, β, γ, hU'⟩ := su2_euler_orthAxes hu₁ hu₃ hu₁₃_orth hdetU'
+  have hS_u₃ : S * rotAxis u₃ hu₃ β * star S =
+      rotAxis n₂ hn₂ t * rotAxis n₁ hn₁ β * rotAxis n₂ hn₂ (-t) := by
+    have hrotZ_u₁ : rotZ t * rotAxis u₁ hu₁ β * star (rotZ t) = rotAxis u₃ hu₃ β := by
+      rw [rotZ_conj_rotAxis t u₁ hu₁ β]
+      congr 1
+      funext i
+      fin_cases i <;> simp [u₁, u₃]
+    rw [← hrotZ_u₁, conj_mul_gate, conj_mul_gate, hSZ t, hSu₁ β, ← star_rotAxis n₂ hn₂ t,
+      ← hSZ t, conj_star_gate]
+  refine ⟨t, α, β, γ, ?_⟩
+  have hU_conj : U = S * (star S * U * S) * star S := by
+    simp only [mul_assoc, Unitary.mul_star_self S, mul_one]
+    rw [← mul_assoc, Unitary.mul_star_self S, one_mul]
+  rw [hU_conj, hU', conj_mul_gate, conj_mul_gate, hSu₁ α, hS_u₃, hSu₁ γ]
+  simp only [mul_assoc]
 
 /-! ### 4. Operator norm and Dawson–Nielsen exact `SU(2)` commutator factorization -/
 

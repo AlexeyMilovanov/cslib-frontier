@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Circuit.Quantum.Approximation
 import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.StatePacking
 import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
 
@@ -372,68 +371,6 @@ end AncillaProperties
 
 section CircuitNetConstruction
 
-private theorem norm_place_sub_place_le {k m : ℕ} (e : Fin k ↪ Fin m) (U V : Gate k) :
-    ‖(place e U : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) - place e V‖ ≤
-      ‖(U : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) - V‖ := by
-  set A : Matrix (Fin k → Bool) (Fin k → Bool) ℂ := U.val - V.val
-  let M : Matrix (Fin m → Bool) (Fin m → Bool) ℂ :=
-    (A ⊗ₖ (1 : Matrix ({j // ¬∃ i, e i = j} → Bool) _ ℂ)).submatrix (splitEquiv e) (splitEquiv e)
-  have heq : (place e U).val - (place e V).val = M := by
-    ext y x
-    simp only [M, A, Matrix.sub_apply, place_apply, Matrix.submatrix_apply,
-      Matrix.kroneckerMap_apply, splitEquiv_apply_fst, splitEquiv_apply_snd, Matrix.one_apply,
-      funext_iff, Subtype.forall]
-    split_ifs <;> ring
-  rw [heq]
-  change ‖Matrix.toEuclideanCLM (𝕜 := ℂ) M‖ ≤ ‖A‖
-  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg A) fun v => ?_
-  let slice (r : {j // ¬∃ i, e i = j} → Bool) : EuclideanSpace ℂ (Fin k → Bool) :=
-    WithLp.toLp 2 fun c => v.ofLp ((splitEquiv e).symm (c, r))
-  have hmul (b : Fin k → Bool) (r : {j // ¬∃ i, e i = j} → Bool) :
-      (Matrix.toEuclideanCLM (𝕜 := ℂ) M v).ofLp ((splitEquiv e).symm (b, r)) =
-        (Matrix.toEuclideanCLM (𝕜 := ℂ) A (slice r)).ofLp b := by
-    change (M *ᵥ v.ofLp) ((splitEquiv e).symm (b, r)) = (A *ᵥ (slice r).ofLp) b
-    rw [Matrix.mulVec, dotProduct, Matrix.mulVec, dotProduct,
-      Fintype.sum_equiv (splitEquiv e) _
-        (fun p => M ((splitEquiv e).symm (b, r)) ((splitEquiv e).symm p) *
-          v.ofLp ((splitEquiv e).symm p))
-        (fun x => by simp only [Equiv.symm_apply_apply]),
-      Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    have hM (r' : {j // ¬∃ i, e i = j} → Bool) :
-        M ((splitEquiv e).symm (b, r)) ((splitEquiv e).symm (c, r')) =
-          A b c * (if r = r' then 1 else 0) := by
-      simp only [M, Matrix.submatrix_apply, Equiv.apply_symm_apply, Matrix.kroneckerMap_apply,
-        Matrix.one_apply]
-    simp only [hM, mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte,
-      slice]
-  have hsq : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) M v‖ ^ 2 ≤ (‖A‖ * ‖v‖) ^ 2 := by
-    have hLHS : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) M v‖ ^ 2 =
-        ∑ r : {j // ¬∃ i, e i = j} → Bool, ‖Matrix.toEuclideanCLM (𝕜 := ℂ) A (slice r)‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq,
-        Fintype.sum_equiv (splitEquiv e) _
-          (fun p => ‖(Matrix.toEuclideanCLM (𝕜 := ℂ) M v).ofLp ((splitEquiv e).symm p)‖ ^ 2)
-          (fun x => by simp only [Equiv.symm_apply_apply]),
-        Fintype.sum_prod_type, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun r _ => ?_
-      rw [EuclideanSpace.norm_sq_eq]
-      exact Finset.sum_congr rfl fun b _ => by rw [hmul]
-    have hRHS : ‖v‖ ^ 2 = ∑ r : {j // ¬∃ i, e i = j} → Bool, ‖slice r‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq,
-        Fintype.sum_equiv (splitEquiv e) _
-          (fun p => ‖v.ofLp ((splitEquiv e).symm p)‖ ^ 2)
-          (fun x => by simp only [Equiv.symm_apply_apply]),
-        Fintype.sum_prod_type, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun r _ => ?_
-      rw [EuclideanSpace.norm_sq_eq]
-    rw [hLHS, mul_pow, hRHS, Finset.mul_sum]
-    refine Finset.sum_le_sum fun r _ => ?_
-    have hle := ContinuousLinearMap.le_opNorm (Matrix.toEuclideanCLM (𝕜 := ℂ) A) (slice r)
-    rw [← mul_pow]
-    exact pow_le_pow_left₀ (norm_nonneg _) hle 2
-  exact (Real.sqrt_sq (norm_nonneg _)).symm.trans_le
-    ((Real.sqrt_le_sqrt hsq).trans_eq (Real.sqrt_sq (mul_nonneg (norm_nonneg _) (norm_nonneg _))))
-
 private theorem exists_gate_internal_net (k : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ T : Finset (Gate k),
       (T.card : ℝ) ≤ (1 + 4 / δ) ^ (2 * 4 ^ k) ∧
@@ -578,15 +515,21 @@ private theorem exists_placedGate_net_arity_le_two (m : ℕ) {δ : ℝ} (hδ : 0
   · obtain ⟨V, hV, hdist⟩ := hT₀cov gate
     refine ⟨⟨0, V, wires⟩, Finset.mem_union_left _ (Finset.mem_union_left _
       (Finset.mem_image.2 ⟨(V, wires), Finset.mem_product.2 ⟨hV, Finset.mem_univ _⟩, rfl⟩)), ?_⟩
-    exact (norm_place_sub_place_le wires gate V).trans hdist
+    have hle := norm_place_sub_smul_le wires gate V 1
+    simp only [one_smul] at hle
+    exact hle.trans hdist
   · obtain ⟨V, hV, hdist⟩ := hT₁cov gate
     refine ⟨⟨1, V, wires⟩, Finset.mem_union_left _ (Finset.mem_union_right _
       (Finset.mem_image.2 ⟨(V, wires), Finset.mem_product.2 ⟨hV, Finset.mem_univ _⟩, rfl⟩)), ?_⟩
-    exact (norm_place_sub_place_le wires gate V).trans hdist
+    have hle := norm_place_sub_smul_le wires gate V 1
+    simp only [one_smul] at hle
+    exact hle.trans hdist
   · obtain ⟨V, hV, hdist⟩ := hT₂cov gate
     refine ⟨⟨2, V, wires⟩, Finset.mem_union_right _
       (Finset.mem_image.2 ⟨(V, wires), Finset.mem_product.2 ⟨hV, Finset.mem_univ _⟩, rfl⟩), ?_⟩
-    exact (norm_place_sub_place_le wires gate V).trans hdist
+    have hle := norm_place_sub_smul_le wires gate V 1
+    simp only [one_smul] at hle
+    exact hle.trans hdist
 
 /-- A `0`-qubit identity gate on `m` qubits, used to pad shorter circuits to exact length `s`
 without changing their unitary matrix. -/

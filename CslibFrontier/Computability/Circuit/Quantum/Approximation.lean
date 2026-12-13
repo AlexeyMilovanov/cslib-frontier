@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 
 /-!
@@ -34,6 +35,7 @@ one. Statements mentioning `‖(U : Matrix _ _ ℂ)‖` refer to it and need
 
 * `Cslib.Quantum.norm_mul_sub_mul_le_of_mem_unitary`: `‖a u - b v‖ ≤ ‖u - v‖ + ‖a - b‖` for
   unitaries `a` and `v` of a C⋆-ring.
+* `Cslib.Quantum.norm_place_sub_smul_le`: wire placement does not increase `‖U - z • V‖`.
 * `Cslib.Quantum.Circuit.norm_matrix_sub_matrix_le`: gate by gate, the distances add up.
 * `Cslib.Quantum.Circuit.norm_matrix_flatten_sub_matrix_flatten_le`: block by block, the distances
   add up.
@@ -61,7 +63,7 @@ public section
 namespace Cslib.Quantum
 
 open Matrix Finset
-open scoped Matrix.Norms.L2Operator
+open scoped Kronecker Matrix.Norms.L2Operator
 
 variable {n : ℕ}
 
@@ -73,6 +75,28 @@ theorem norm_mul_sub_mul_le_of_mem_unitary {E : Type*} [NormedRing E] [StarRing 
   have e : a * u - b * v = a * (u - v) + (a - b) * v := by noncomm_ring
   rw [e, ← CStarRing.norm_mem_unitary_mul (u - v) ha, ← CStarRing.norm_mul_mem_unitary (a - b) hv]
   exact norm_add_le _ _
+
+/-- **Operator-norm stability under wire placement**: placing `k`-qubit gates `U, V` onto any
+`k` wires of an `n`-qubit register does not increase `‖U - z • V‖` for any scalar `z : ℂ`. -/
+theorem norm_place_sub_smul_le {k n : ℕ} (e : Fin k ↪ Fin n) (U V : Gate k) (z : ℂ) :
+    ‖((place e U : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) -
+        z • ((place e V : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)‖ ≤
+      ‖(U : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) -
+        z • (V : Matrix (Fin k → Bool) (Fin k → Bool) ℂ)‖ := by
+  let A : Matrix (Fin k → Bool) (Fin k → Bool) ℂ :=
+    (U : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) - z • (V : Matrix (Fin k → Bool) (Fin k → Bool) ℂ)
+  let Irest : Matrix ({j // ¬∃ i, e i = j} → Bool) ({j // ¬∃ i, e i = j} → Bool) ℂ := 1
+  have hsub :
+      ((place e U : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) -
+          z • ((place e V : Gate n) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+        (A ⊗ₖ Irest).submatrix (splitEquiv e) (splitEquiv e) := by
+    ext y x
+    simp only [A, Irest, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, place_apply,
+      Matrix.submatrix_apply, Matrix.kroneckerMap_apply, splitEquiv_apply_fst,
+      splitEquiv_apply_snd, Matrix.one_apply, funext_iff, Subtype.forall]
+    split_ifs <;> ring
+  rw [hsub, Matrix.l2_opNorm_submatrix_equiv]
+  exact Matrix.l2_opNorm_kronecker_one_le A
 
 namespace Circuit
 
