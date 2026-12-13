@@ -13180,6 +13180,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 public import CslibFrontier.Computability.Geometry.Orthogonal.Encoding
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
 public import CslibFrontier.Crypto.Protocols.Labrador.RingParams
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PayloadWidthCheck
 public import CslibFrontier.Computability.Kolmogorov.CanonicalMatcher
 public import CslibFrontier.Foundations.GroupTheory.Calibration.Basic
 public import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
