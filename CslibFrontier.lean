@@ -6478,6 +6478,7 @@ public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import CslibFrontier.Foundations.Probability.Reasonable
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SelfReducible
+public import CslibFrontier.Foundations.Geometry.CAT0.InductiveMean
 public import CslibFrontier.Probability.HypothesisSelection.Tournament
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.LinearJuntaDecider
 public import CslibFrontier.Computability.PolyTime.Int.ExactDiv
