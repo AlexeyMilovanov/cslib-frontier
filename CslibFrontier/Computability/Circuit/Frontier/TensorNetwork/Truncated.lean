@@ -68,8 +68,9 @@ space bounds of Theorem D.1, is not formalized here (#1538).
 * `Cslib.Circuits.Frontier.cutCoeffs`: the first `ℓ` coefficients.
 * `Cslib.Circuits.Frontier.DescribedNetwork.polyContraction`: the contraction over `ℕ[V]`.
 * `Cslib.Circuits.Frontier.DescribedNetwork.truncContraction`: the contraction in `B_{P,ℓ}`.
-* `Cslib.Circuits.Frontier.specEntry`, `Cslib.Circuits.Frontier.DescribedNetwork.specNet`: the
-  network specialized at a point.
+* `Cslib.Circuits.Frontier.SpecDesc`, `Cslib.Circuits.Frontier.specEntry`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.specNet`: specialized descriptors and the network
+  specialized at a point.
 * `Cslib.Circuits.Frontier.interpRecover`: reading the truncated contraction off an interpolant.
 * `Cslib.Circuits.Frontier.DescribedNetwork.localDegree`,
   `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount`: per-vertex degree bounds of cut
@@ -215,7 +216,17 @@ end DescribedNetwork
 /-- The descriptor of a vertex of a network specialized at a point: the original descriptor with
 the precision `P`, the truncation order `ℓ`, the coefficients `fl` of the modulus and the point
 `ζ`, a coefficient list of `A_P = (ℤ / 2 ^ P)[U] / (f)`. -/
-abbrev SpecDesc (T : Type*) : Type _ := T × ℕ × ℕ × List ℕ × List ℕ
+@[ext] structure SpecDesc (T : Type*) where
+  /-- The original vertex descriptor. -/
+  desc : T
+  /-- The precision `P`. -/
+  prec : ℕ
+  /-- The truncation order `ℓ`. -/
+  order : ℕ
+  /-- The modulus coefficients `fl`. -/
+  modulus : List ℕ
+  /-- The specialization point `ζ`. -/
+  point : List ℕ
 
 /-- The first `ℓ` coefficients of a list, each as a constant coefficient list of `A_P`. -/
 @[expose] def constCoeffs (ℓ : ℕ) (c : List ℕ) : List (List ℕ) :=
@@ -223,11 +234,11 @@ abbrev SpecDesc (T : Type*) : Type _ := T × ℕ × ℕ × List ℕ × List ℕ
 
 variable {T : Type*}
 
-/-- **The entry of a specialized descriptor** `(t, P, ℓ, fl, ζ)`: the value at `ζ` in `A_P`, by
+/-- **The entry of a specialized descriptor** `⟨t, P, ℓ, fl, ζ⟩`: the value at `ζ` in `A_P`, by
 Horner's rule, of the first `ℓ` coefficients of the entry of `t`. -/
-@[expose] def specEntry (entry : T → List Bool → List ℕ) :
-    SpecDesc T → List Bool → List ℕ
-  | (t, P, ℓ, fl, ζ), bs => peval P fl (constCoeffs ℓ (entry t bs)) ζ
+@[expose] def specEntry (entry : T → List Bool → List ℕ) (d : SpecDesc T) (bs : List Bool) :
+    List ℕ :=
+  peval d.prec d.modulus (constCoeffs d.order (entry d.desc bs)) d.point
 
 /-- Constant coefficient lists represent the polynomial of the coefficients in `A_p`. -/
 theorem pval_constCoeffs (p ℓ : ℕ) (fl c : List ℕ) :
@@ -245,7 +256,7 @@ theorem pval_constCoeffs (p ℓ : ℕ) (fl c : List ℕ) :
 coefficients. -/
 theorem val_specEntry (entry : T → List Bool → List ℕ) (t : T) (P ℓ : ℕ) (fl ζ : List ℕ)
     (bs : List Bool) :
-    val P fl (specEntry entry (t, P, ℓ, fl, ζ) bs) =
+    val P fl (specEntry entry ⟨t, P, ℓ, fl, ζ⟩ bs) =
       ((ofCoeffList (cutCoeffs ℓ (entry t bs))).map (Nat.castRingHom (Ring P fl))).eval
         (val P fl ζ) := by
   rw [specEntry, peval_eq, pval_constCoeffs]
@@ -253,22 +264,22 @@ theorem val_specEntry (entry : T → List Bool → List ℕ) (t : T) (P ℓ : �
 namespace DescribedNetwork
 
 /-- **The network specialized at a point `ζ`**: the same ports, with each descriptor `t`
-replaced by `(t, P, ℓ, fl, ζ)`. -/
+replaced by `⟨t, P, ℓ, fl, ζ⟩`. -/
 @[expose] def specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
     DescribedNetwork (SpecDesc T) :=
-  ⟨G.numEdges, G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ))⟩
+  ⟨G.numEdges, G.vertices.map fun v => (v.1, ⟨v.2, P, ℓ, fl, ζ⟩)⟩
 
 @[simp] theorem numEdges_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
     (specNet P ℓ fl ζ G).numEdges = G.numEdges := rfl
 
 @[simp] theorem vertices_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
-    (specNet P ℓ fl ζ G).vertices = G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ)) := rfl
+    (specNet P ℓ fl ζ G).vertices = G.vertices.map fun v => (v.1, ⟨v.2, P, ℓ, fl, ζ⟩) := rfl
 
 /-- The contraction of a specialized network, for any evaluator, is that of the original network
 with the evaluator read at the specialized descriptors. -/
 theorem contraction_specNet {R : Type*} [CommSemiring R] (eval : SpecDesc T → List Bool → R)
     (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
-    (specNet P ℓ fl ζ G).contraction eval = G.contraction fun t bs => eval (t, P, ℓ, fl, ζ) bs := by
+    (specNet P ℓ fl ζ G).contraction eval = G.contraction fun t bs => eval ⟨t, P, ℓ, fl, ζ⟩ bs := by
   simp only [contraction, vertices_specNet, List.map_map, Function.comp_def]
   rfl
 

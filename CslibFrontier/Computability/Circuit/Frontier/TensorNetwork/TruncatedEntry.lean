@@ -89,17 +89,17 @@ theorem isRowsFirstBipartite_specNet_iff (P ℓ : ℕ) (fl ζ : List ℕ) (G : D
     ← List.map_take, ← List.map_drop, List.map_map, Function.comp_def]
 
 /-- **Specialization does not shorten the encoded network**: each descriptor `t` becomes
-`(t, P, ℓ, fl, ζ)`. -/
+`⟨t, P, ℓ, fl, ζ⟩`. -/
 theorem length_encDescribed_le_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
     (encDescribed encT G).length ≤
       (encDescribed (encSpecDesc encT) (specNet P ℓ fl ζ G)).length := by
   change (encProd encUnary (encList (encProd (encList encNat) encT))
       (G.numEdges, G.vertices)).length ≤
     (encProd encUnary (encList (encProd (encList encNat) (encSpecDesc encT)))
-      (G.numEdges, G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ)))).length
+      (G.numEdges, G.vertices.map fun v => (v.1, ⟨v.2, P, ℓ, fl, ζ⟩))).length
   simp only [length_encProd, length_encList, List.map_map]
   refine Nat.add_le_add_left (List.sum_le_sum fun v _ => ?_) _
-  simp only [Function.comp_apply]
+  simp only [Function.comp_apply, encSpecDesc_apply, encSpecDescFields, length_encProd]
   omega
 
 end DescribedNetwork
@@ -162,7 +162,7 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
         C * (n + 1) ^ C :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
     -- The input of the specialized entry is at most `3 n + 3` bits.
-    have hq : (encProd (encSpecDesc encT) encBits ((u.2, P, ℓ, fl, ζ), bs)).length ≤ 3 * n + 3 := by
+    have hq : (encProd (encSpecDesc encT) encBits (⟨u.2, P, ℓ, fl, ζ⟩, bs)).length ≤ 3 * n + 3 := by
       have h := (DescribedNetwork.specNet P ℓ fl ζ G).length_entryInput_le
         (encT := encSpecDesc encT) hv hbs
       dsimp only at h
@@ -171,7 +171,7 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
     have hout : (encList encNat (entry u.2 bs)).length ≤ cO * (C * (n + 1) ^ C + 1) :=
       (hcO (u.2, bs)).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hS.trans hbase) 1))
     obtain ⟨hT', hS'⟩ := hK₁ entry ce u.2 P ℓ fl ζ bs
-    have hover : K₁ * ((encProd (encSpecDesc encT) encBits ((u.2, P, ℓ, fl, ζ), bs)).length +
+    have hover : K₁ * ((encProd (encSpecDesc encT) encBits (⟨u.2, P, ℓ, fl, ζ⟩, bs)).length +
         (encList encNat (entry u.2 bs)).length + 1) ^ K₁ ≤ a * (n + 1) ^ d := by
       refine le_trans ?_ (had n)
       exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
@@ -183,7 +183,7 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
       calc _ ≤ C * (n + 1) ^ (C + a + d) + a * (n + 1) ^ (C + a + d) := by gcongr <;> omega
         _ ≤ _ := by rw [← Nat.add_mul]; exact Nat.mul_le_mul_right _ (by omega)
     refine ⟨?_, ?_⟩
-    · change (specEntryCertificate entry ce).time ((u.2, P, ℓ, fl, ζ), bs) ≤
+    · change (specEntryCertificate entry ce).time (⟨u.2, P, ℓ, fl, ζ⟩, bs) ≤
         (C + a + d) * (n + 1) ^ (C + a + d) * 2 ^ ((C + a + d) * ceilNineTenths s)
       have hT2 : ce.time (u.2, bs) ≤ C * (n + 1) ^ C * 2 ^ ((C + a + d) * ceilNineTenths s) :=
         hT.trans (Nat.mul_le_mul (hbase) h2)
@@ -192,7 +192,7 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
       have := Nat.mul_le_mul_right (2 ^ ((C + a + d) * ceilNineTenths s)) hsplit
       rw [Nat.add_mul] at this
       omega
-    · change (specEntryCertificate entry ce).space ((u.2, P, ℓ, fl, ζ), bs) ≤
+    · change (specEntryCertificate entry ce).space (⟨u.2, P, ℓ, fl, ζ⟩, bs) ≤
         (C + a + d) * (n + 1) ^ (C + a + d)
       have := hS.trans hbase
       omega

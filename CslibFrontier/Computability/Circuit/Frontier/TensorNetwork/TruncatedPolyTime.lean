@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractio
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -78,18 +79,24 @@ namespace Cslib.Circuits.Frontier
 
 open Turing.MultiTapeTM Cslib.GenericRAM GaloisRingArith
 
-variable {T : Type} (encT : T ↪ List Bool)
+variable {T : Type}
 
 /-- The encoding of the data `(P, ℓ, fl, ζ)` of a specialization: `P` and `ℓ` in unary, the
 coefficients of the modulus and the point in binary. -/
 abbrev encSpecData : ℕ × ℕ × List ℕ × List ℕ ↪ List Bool :=
   encProd encUnary (encProd encUnary (encProd (encList encNat) (encList encNat)))
 
-/-- The encoding of a specialized descriptor: the original descriptor, then the data of the
-specialization. -/
-abbrev encSpecDesc : SpecDesc T ↪ List Bool := encProd encT encSpecData
+/-- The encoding of a specialized descriptor: the original descriptor (`encT`), precision `P` and
+truncation order `ℓ` in unary, modulus coefficients `fl` and specialization point `ζ` as lists of
+binary naturals, in declaration order (all fields except `point` framed). -/
+enc_structure encSpecDesc (encT : T ↪ List Bool) : SpecDesc T where
+  desc : encT,
+  prec : encUnary,
+  order : encUnary,
+  modulus : (encList encNat),
+  point : (encList encNat)
 
-variable {encT}
+variable {encT : T ↪ List Bool}
 
 /-- The first `ℓ` coefficients as constant coefficient lists, from `ℓ` in unary. -/
 @[fun_prop] theorem constCoeffs_polyTime :
@@ -117,10 +124,13 @@ evaluate the original entry, then apply Horner's rule in `A_P`. -/
       (encProd (encSpecDesc encT) encBits) (encList encNat) :=
   ((NativeCertificate.ofPolyTime horner_polyTime).comp
     ((NativeCertificate.ofPolyTime
-        ((ComputableInPolyTime.snd encT encSpecData).comp (ComputableInPolyTime.fst _ _))).prod
+        ((encSpecDesc_prec_polyTime encT (ComputableInPolyTime.fst _ _)).prod
+          ((encSpecDesc_order_polyTime encT (ComputableInPolyTime.fst _ _)).prod
+            ((encSpecDesc_modulus_polyTime encT (ComputableInPolyTime.fst _ _)).prod
+              (encSpecDesc_point_polyTime encT (ComputableInPolyTime.fst _ _)))))).prod
       (ce.comp (NativeCertificate.ofPolyTime
-        (((ComputableInPolyTime.fst encT encSpecData).comp
-          (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))))).congr
+        ((encSpecDesc_desc_polyTime encT (ComputableInPolyTime.fst _ _)).prod
+          (ComputableInPolyTime.snd _ _)))))).congr
     fun _ => rfl
 
 namespace DescribedNetwork
@@ -135,8 +145,8 @@ theorem specNet_polyTime :
         specNet P ℓ fl ζ G)
       (encProd encSpecData (encDescribed encT)) (encDescribed (encSpecDesc encT)) := by
   have h : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × List ℕ × List ℕ) × DescribedNetwork T =>
-        (q.2.numEdges, q.2.vertices.map fun v => (v.1, (v.2, q.1))))
+      (fun (((P, ℓ, fl, ζ), G) : (ℕ × ℕ × List ℕ × List ℕ) × DescribedNetwork T) =>
+        (G.numEdges, G.vertices.map fun v => (v.1, (⟨v.2, P, ℓ, fl, ζ⟩ : SpecDesc T))))
       (encProd encSpecData (encDescribed encT))
       (encProd encUnary (encList (encProd (encList encNat) (encSpecDesc encT)))) := by
     polytime

@@ -103,18 +103,18 @@ private theorem length_encList_digits_le (e k : ℕ) :
       split_ifs at this ⊢ <;> omega
   simpa [FastContraction.digits, mul_comm] using h
 
-/-- Copying the data `d` of a specialization into every vertex adds `2 |d|` bits per vertex, and
-at most doubles the rest. -/
-private theorem length_encList_spec_le (vs : List (List ℕ × T)) (d : ℕ × ℕ × List ℕ × List ℕ) :
+/-- Copying the data `(P, ℓ, fl, ζ)` of a specialization into every vertex adds `2 |d|` bits per
+vertex, and at most doubles the rest. -/
+private theorem length_encList_spec_le (vs : List (List ℕ × T)) (P ℓ : ℕ) (fl ζ : List ℕ) :
     (encList (encProd (encList encNat) (encSpecDesc encT))
-        (vs.map fun v => (v.1, (v.2, d)))).length ≤
+        (vs.map fun v => (v.1, (⟨v.2, P, ℓ, fl, ζ⟩ : SpecDesc T)))).length ≤
       2 * (encList (encProd (encList encNat) encT) vs).length +
-        vs.length * (2 * (encSpecData d).length) := by
+        vs.length * (2 * (encSpecData (P, ℓ, fl, ζ)).length) := by
   induction vs with
   | nil => simp
   | cons v vs ih =>
     enc_len [length_encList, List.map_cons, List.map_map, List.sum_cons, Function.comp_def,
-      add_one_mul] at ih ⊢
+      add_one_mul, encSpecDesc_apply] at ih ⊢
 
 /-- **The size of a call.** The input of the contraction at a digit point is at most
 `9 (n + 1) ^ 2` bits for an input of the reduction of length `n`: the specialized network copies
@@ -128,8 +128,8 @@ theorem length_encCore_coreInput_le (y : List ℕ × ℕ × ℕ × ℕ × Descri
   have hk := DescribedNetwork.length_numEdges_vertices_le (encT := encT) G
   have hζ := length_encList_digits_le fl.length k
   have hfl := length_le_length_encList encNat fl
-  have hspec := length_encList_spec_le (encT := encT) G.vertices
-    (P, ℓ, fl, FastContraction.digits fl.length k)
+  have hspec := length_encList_spec_le (encT := encT) G.vertices P ℓ fl
+    (FastContraction.digits fl.length k)
   set L := (encEngine encT (fl, P, ℓ, r, G)).length
   have hd : (encSpecData (P, ℓ, fl, FastContraction.digits fl.length k)).length ≤ 3 * L := by
     enc_len at hlen ⊢
@@ -303,22 +303,23 @@ theorem engineCertificate_le (cc : NativeCertificate core (encCore encT) (encLis
 /-! ### Specialized entries -/
 
 /-- **Time and space of specialized entries.** There is `K` such that, for every entry
-certificate `ce`, evaluating the specialized entry at `((t, P, ℓ, fl, ζ), bs)` costs the original
+certificate `ce`, evaluating the specialized entry at `(⟨t, P, ℓ, fl, ζ⟩, bs)` costs the original
 entry at `(t, bs)` plus `K (n + e + 1) ^ K`, in time and in space, for the length `n` of the input
 and the length `e` of the original entry. -/
 theorem specEntryCertificate_le :
     ∃ K : ℕ, ∀ (entry : T → List Bool → List ℕ)
       (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
         (encList encNat)) (t : T) (P ℓ : ℕ) (fl ζ : List ℕ) (bs : List Bool),
-      (specEntryCertificate entry ce).time ((t, P, ℓ, fl, ζ), bs) ≤ ce.time (t, bs) +
-          K * ((encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
+      (specEntryCertificate entry ce).time (⟨t, P, ℓ, fl, ζ⟩, bs) ≤ ce.time (t, bs) +
+          K * ((encProd (encSpecDesc encT) encBits (⟨t, P, ℓ, fl, ζ⟩, bs)).length +
             (encList encNat (entry t bs)).length + 1) ^ K ∧
-        (specEntryCertificate entry ce).space ((t, P, ℓ, fl, ζ), bs) ≤ ce.space (t, bs) +
-          K * ((encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
+        (specEntryCertificate entry ce).space (⟨t, P, ℓ, fl, ζ⟩, bs) ≤ ce.space (t, bs) +
+          K * ((encProd (encSpecDesc encT) encBits (⟨t, P, ℓ, fl, ζ⟩, bs)).length +
             (encList encNat (entry t bs)).length + 1) ^ K := by
-  have hcD : ComputableInPolyTime (fun q : SpecDesc T × List Bool => q.1.2)
+  have hcD : ComputableInPolyTime
+      (fun q : SpecDesc T × List Bool => (q.1.prec, q.1.order, q.1.modulus, q.1.point))
       (encProd (encSpecDesc encT) encBits) encSpecData := by polytime
-  have hcE : ComputableInPolyTime (fun q : SpecDesc T × List Bool => (q.1.1, q.2))
+  have hcE : ComputableInPolyTime (fun q : SpecDesc T × List Bool => (q.1.desc, q.2))
       (encProd (encSpecDesc encT) encBits) (encProd encT encBits) := by polytime
   obtain ⟨pD, hpD, mD, bD⟩ := exists_mono_poly_cert hcD
   obtain ⟨pE, hpE, mE, bE⟩ := exists_mono_poly_cert hcE
@@ -327,17 +328,16 @@ theorem specEntryCertificate_le :
   have hU : PolyBounded id U := by growth_poly
   obtain ⟨K, hK⟩ := hU.exists_le_succ_pow
   refine ⟨K, fun entry ce t P ℓ fl ζ bs => ?_⟩
-  set n := (encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length with hn
+  set n := (encProd (encSpecDesc encT) encBits (⟨t, P, ℓ, fl, ζ⟩, bs)).length with hn
   set Z := n + (encList encNat (entry t bs)).length with hZ
   have hUZ : U Z ≤ K * (Z + 1) ^ K := hK _ le_rfl Z
   have hnZ : n ≤ Z := by omega
   have hH : (encProd encSpecData (encList encNat) ((P, ℓ, fl, ζ), entry t bs)).length ≤
       2 * Z + 1 := by
-    have : (encSpecData (P, ℓ, fl, ζ)).length ≤ n := by enc_len [hn]
-    enc_len at this ⊢
+    enc_len [hn, hZ, encSpecDesc_apply]
   simp only [U] at hUZ
-  have hD := (bD ((t, P, ℓ, fl, ζ), bs)).imp (·.trans (mD hnZ)) (·.trans (mD hnZ))
-  have hE := (bE ((t, P, ℓ, fl, ζ), bs)).imp (·.trans (mE hnZ)) (·.trans (mE hnZ))
+  have hD := (bD (⟨t, P, ℓ, fl, ζ⟩, bs)).imp (·.trans (mD hnZ)) (·.trans (mD hnZ))
+  have hE := (bE (⟨t, P, ℓ, fl, ζ⟩, bs)).imp (·.trans (mE hnZ)) (·.trans (mE hnZ))
   have hH' := (bH ((P, ℓ, fl, ζ), entry t bs)).imp (·.trans (mH hH)) (·.trans (mH hH))
   simp only [specEntryCertificate, NativeCertificate.congr, NativeCertificate.comp_time,
     NativeCertificate.prod_time, NativeCertificate.comp_space, NativeCertificate.prod_space,
@@ -422,16 +422,16 @@ theorem directCoreCertificate_le (entry : T → List Bool → List ℕ)
     have hent : (encList encNat (entry v.2 bs)).length ≤ cE * (ES + 1) :=
       (hcE (v.2, bs)).trans (Nat.mul_le_mul_left _ (by omega))
     obtain ⟨h1, h2⟩ := hK₃ entry ce v.2 P ℓ fl ζ bs
-    have hq : (encProd (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
+    have hq : (encProd (encSpecDesc encT) encBits (⟨v.2, P, ℓ, fl, ζ⟩, bs)).length +
         (encList encNat (entry v.2 bs)).length + 1 ≤ Af Z := by
       have hports := length_le_length_encList encNat v.1
       have hcE' : cE * (ES + 1) ≤ cE * (Z + 1) := Nat.mul_le_mul_left _ (by omega)
       enc_len [Af] at hvl ⊢
-    have hpow : K₃ * ((encProd (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
+    have hpow : K₃ * ((encProd (encSpecDesc encT) encBits (⟨v.2, P, ℓ, fl, ζ⟩, bs)).length +
         (encList encNat (entry v.2 bs)).length + 1) ^ K₃ ≤ Uf Z :=
       Nat.mul_le_mul_left K₃ (Nat.pow_le_pow_left hq K₃)
     exact ⟨h1.trans (Nat.add_le_add hEt hpow), h2.trans (Nat.add_le_add hEs hpow),
-      (hcS ((v.2, P, ℓ, fl, ζ), bs)).trans (Nat.mul_le_mul_left _ (by omega))⟩
+      (hcS (⟨v.2, P, ℓ, fl, ζ⟩, bs)).trans (Nat.mul_le_mul_left _ (by omega))⟩
   have hr : ∀ z, SumOps.galois.Reduced (P, fl) z → (encList encNat z).length ≤ Z * (2 * Z + 3) :=
     fun z hz => (SumOps.length_encList_le_of_galois_reduced hz).trans (by
       have hfl := length_le_length_encList encNat fl
