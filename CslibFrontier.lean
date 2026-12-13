@@ -2712,6 +2712,7 @@ public import CslibFrontier.Computability.Circuit.SlpStep
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Source
 public import CslibFrontier.Foundations.Data.MvPolynomial.MapLinear
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
+public import CslibFrontier.Computability.WordRAM.Trace.ConsumerIngress
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ChoiceTable
 public import CslibFrontier.Computability.Circuit.Fusion.SimulationContext
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
