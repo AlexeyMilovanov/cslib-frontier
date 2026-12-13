@@ -9873,6 +9873,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Probability.KWiseIndependent.BucketConcentration
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
+public import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Compute
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
 public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.Generator

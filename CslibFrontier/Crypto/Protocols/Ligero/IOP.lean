@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.Crypto.Protocols.Ligero.Soundness
+public import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Compute
 import CslibFrontier.Probability.PMF.UniformBound
 
 /-!
@@ -46,15 +47,17 @@ columns) is not proved in this file.
   for Round 0 (columns with 3 blinding masks) and Round 1 (`pLdt`, `pDot`, `pQuad`).
 * `Cslib.Crypto.Protocols.Ligero.LigeroRepChal`, `LigeroChal`: public-coin challenges
   `(cLdt, cDot, cQuad)` and `t` shared extension column indices.
-* `Cslib.Crypto.Protocols.Ligero.ligeroExtractFromTable`, `ligeroIopExtract`: straight-line witness
-  extractor decoding Round 0 within the Reed–Solomon unique-decoding radius.
+* `Cslib.Crypto.Protocols.Ligero.ligeroExtractFromTable`, `ligeroIopExtract`: computable
+  straight-line witness extractor decoding Round 0 via `Cslib.Code.berlekampWelchEval` within the
+  Reed–Solomon unique-decoding radius.
 * `Cslib.Crypto.Protocols.Ligero.ligeroRespValid`, `ligeroColCheck`, `ligeroPublicCoinIOP`:
   concrete 2-round `PublicCoinIOP` with strict `Fin n ↪ Fin (2 ^ d)` queries.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Ligero.ligeroExtractFromTable_eq_of_agreement`: unique UDR decoding from
-  Round 0.
+* `Cslib.Crypto.Protocols.Ligero.ligeroExtractFromTable_mem_reedSolomon`,
+  `Cslib.Crypto.Protocols.Ligero.ligeroExtractFromTable_eq_of_agreement`: unconditional
+  Reed–Solomon membership and unique UDR decoding from Round 0.
 * `Cslib.Crypto.Protocols.Ligero.ligeroPublicCoinIOP_queries_no_padding`: every Round-0 query lies
   in `[0, n)`.
 * `Cslib.Crypto.Protocols.Ligero.ligeroPublicCoinIOP_complete_of_masks`,
@@ -288,30 +291,36 @@ abbrev LigeroChal (F : Type) (m nLin nQuad n rRep t : ℕ) : Type :=
     Fin n → F :=
   fun i => (colOfTable hnd π₀ i).uQuad r
 
-/-- Straight-line UDR witness extractor operating solely on a Round-0 commitment table `π₀`. -/
-noncomputable def ligeroExtractFromTable {F : Type} [Field F]
+/-- Computable straight-line UDR witness extractor operating solely on a Round-0 commitment table
+`π₀` via `Cslib.Code.berlekampWelchEval` (choice-free). -/
+@[expose] def ligeroExtractFromTable {F : Type} [Field F] [DecidableEq F]
     {m n d rRep : ℕ} (α : Fin n → F) (k : ℕ) (hnd : n ≤ 2 ^ d) (e : ℕ)
     (π₀ : OracleTable d (LigeroOracleSym F m n rRep)) : Fin m → Fin n → F :=
-  open scoped Classical in
-  if h : ∃ D' : Finset (Fin n), n - e ≤ D'.card ∧
-      ∃ V : Fin m → Fin n → F, (∀ j, V j ∈ reedSolomon α k) ∧
-        ∀ i ∈ D', ∀ j, witOfTable hnd π₀ j i = V j i then
-    Classical.choose (Classical.choose_spec h).2
-  else
-    fun _ _ => 0
+  fun row => (berlekampWelchEval α e k (witOfTable hnd π₀ row)).getD (fun _ => 0)
 
-/-- Straight-line witness extractor for 2-round `ligeroPublicCoinIOP`. -/
-@[expose] noncomputable def ligeroIopExtract {F : Type} [Field F]
+/-- Computable straight-line witness extractor for 2-round `ligeroPublicCoinIOP`. -/
+@[expose] def ligeroIopExtract {F : Type} [Field F] [DecidableEq F]
     {m nLin nQuad w n k d rRep : ℕ} {α : Fin n → F} (hnd : n ≤ 2 ^ d) (e : ℕ)
     (_x : LigeroFullStmt F m nLin nQuad w n k α)
     (oracles : Fin 2 → OracleTable d (LigeroOracleSym F m n rRep)) :
     Fin m → Fin n → F :=
   ligeroExtractFromTable α k hnd e (oracles 0)
 
+/-- Every row extracted by `ligeroExtractFromTable` unconditionally belongs to
+`reedSolomon α k`. -/
+theorem ligeroExtractFromTable_mem_reedSolomon {F : Type} [Field F] [DecidableEq F]
+    {m n d rRep : ℕ} (α : Fin n → F) (k : ℕ) (hnd : n ≤ 2 ^ d) (e : ℕ)
+    (π₀ : OracleTable d (LigeroOracleSym F m n rRep)) (j : Fin m) :
+    ligeroExtractFromTable α k hnd e π₀ j ∈ reedSolomon α k := by
+  dsimp only [ligeroExtractFromTable]
+  cases h : berlekampWelchEval α e k (witOfTable hnd π₀ j) with
+  | none => exact Submodule.zero_mem _
+  | some c => exact (berlekampWelchEval_mem_reedSolomon h).1
+
 /-- Unique decoding property of `ligeroExtractFromTable`: if `witOfTable hnd π₀` agrees with
 `RS[α, k]` codewords `V` on `D'` (`n - e ≤ D'.card`, `2 * e + k ≤ n`), then
 `ligeroExtractFromTable` recovers `V` exactly. -/
-theorem ligeroExtractFromTable_eq_of_agreement {F : Type} [Field F]
+theorem ligeroExtractFromTable_eq_of_agreement {F : Type} [Field F] [DecidableEq F]
     {m n k d rRep e : ℕ} {α : Fin n → F} (hα : Function.Injective α)
     (he : 2 * e + k ≤ n) (hnd : n ≤ 2 ^ d)
     (π₀ : OracleTable d (LigeroOracleSym F m n rRep))
@@ -319,29 +328,16 @@ theorem ligeroExtractFromTable_eq_of_agreement {F : Type} [Field F]
     (hD' : n - e ≤ D'.card) (hV : ∀ j, V j ∈ reedSolomon α k)
     (hagree : ∀ i ∈ D', ∀ j, witOfTable hnd π₀ j i = V j i) :
     ligeroExtractFromTable α k hnd e π₀ = V := by
-  classical
-  set U := witOfTable hnd π₀
-  have hex : ∃ D₀ : Finset (Fin n), n - e ≤ D₀.card ∧
-      ∃ W : Fin m → Fin n → F, (∀ j, W j ∈ reedSolomon α k) ∧
-        ∀ i ∈ D₀, ∀ j, U j i = W j i :=
-    ⟨D', hD', V, hV, hagree⟩
-  rw [ligeroExtractFromTable, dite_eq_left_of_eq_true (eq_true hex)]
-  set D₁ := Classical.choose hex
-  have hD₁ := Classical.choose_spec hex
-  set V₁ := Classical.choose hD₁.2
-  have hV₁ := Classical.choose_spec hD₁.2
-  have hdist : ∀ (D : Finset (Fin n)) (W : Fin m → Fin n → F) (j : Fin m),
-      n - e ≤ D.card → (∀ i ∈ D, U j i = W j i) → hammingDist (U j) (W j) ≤ e := by
-    intro D W j hD hEq
-    have hsum := card_filter_eq_add_hammingDist (U j) (W j)
-    rw [Fintype.card_fin] at hsum
-    have hle := Finset.card_le_card (show D ⊆ Finset.univ.filter fun i => U j i = W j i from
-      fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, hEq i hi⟩)
-    omega
   funext j
-  exact eq_of_hammingDist_le_reedSolomon hα (by simpa only [Fintype.card_fin] using he)
-    (hV₁.1 j) (hV j) (hdist D₁ V₁ j hD₁.1 fun i hi => hV₁.2 i hi j)
-    (hdist D' V j hD' fun i hi => hagree i hi j)
+  have hdist : hammingDist (witOfTable hnd π₀ j) (V j) ≤ e := by
+    have hsum := card_filter_eq_add_hammingDist (witOfTable hnd π₀ j) (V j)
+    rw [Fintype.card_fin] at hsum
+    have hle := Finset.card_le_card (show D' ⊆ Finset.univ.filter
+        fun i => witOfTable hnd π₀ j i = V j i from
+      fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, hagree i hi j⟩)
+    omega
+  dsimp only [ligeroExtractFromTable]
+  rw [berlekampWelchEval_eq_some_of_mem_reedSolomon hα he (hV j) hdist, Option.getD_some]
 
 /-- Degree and slot-target validity predicate checked on a Ligero response `resp`. -/
 @[expose] def ligeroRespValid {F : Type} [Field F] {m nLin nQuad w n k rRep : ℕ} {α : Fin n → F}
@@ -528,7 +524,8 @@ theorem ligeroPublicCoinIOP_complete {F : Type} [Field F]
 
 -- Non-trivial witness over any field `F` (`n = 2 ≤ 2 ^ 2`, `k = 1`, `e = 0`) with a nonzero valid
 -- LDT blinding mask, honest blinded IOP acceptance, and exact straight-line UDR extraction.
-private example {F : Type} [Field F] (chals : Fin 2 → LigeroChal F 2 1 1 2 1 2) :
+private example {F : Type} [Field F] [DecidableEq F]
+    (chals : Fin 2 → LigeroChal F 2 1 1 2 1 2) :
     let α : Fin 2 → F := ![0, 1]
     let h1 : (fun _ : Fin 2 => (1 : F)) ∈ reedSolomon α 1 :=
       mem_reedSolomon.mpr ⟨Polynomial.C 1, lt_of_le_of_lt Polynomial.degree_C_le (by decide),

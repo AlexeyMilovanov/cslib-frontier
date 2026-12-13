@@ -223,9 +223,9 @@ theorem toOuterMeasure_composedChal_col {F : Type} [Fintype F] [Nonempty F]
     | _ => Sum.inl
         { uLdt := fun _ => 0, uDot := fun _ => 0, uQuad := fun _ => 0, uWit := fun _ => 0 }
 
-/-- Straight-line witness extractor for `composedSumcheckLigeroIOP`: decodes Round `0` (`oracles 0`)
-in the UDR without rewinding. -/
-@[expose] noncomputable def composedIopExtract {F : Type} [Field F]
+/-- Computable straight-line witness extractor for `composedSumcheckLigeroIOP`: decodes Round `0`
+(`oracles 0`) in the UDR without rewinding. -/
+@[expose] def composedIopExtract {F : Type} [Field F] [DecidableEq F]
     {μ dSc m nLin nQuad w n k d rRep : ℕ} {α : Fin n → F} (hnd : n ≤ 2 ^ d) (e : ℕ)
     (_x : ComposedStmt F μ dSc m nLin nQuad w n k α)
     (oracles : Fin (μ + 3) → OracleTable d (ComposedOracleSym F dSc m n rRep)) :
