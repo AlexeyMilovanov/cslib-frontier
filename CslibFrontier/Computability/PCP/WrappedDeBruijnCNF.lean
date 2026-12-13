@@ -178,7 +178,7 @@ def wrappedDeBruijnCNFAccepts {k m : ℕ} (cls : List (WrappedDeBruijnClause k m
   if layer < m + 1 then
     cls.all fun cl =>
       wrappedDeBruijnBitClause layer payload colors
-        (List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)) cl.anchor.2.val cl.polarity
+        (List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j)) cl.anchor.layer.val cl.polarity
   else
     true
 
@@ -196,18 +196,18 @@ private theorem payload_bit {k : ℕ} (w : Fin (k + 1) → ZMod 2) (j : Fin (k +
 polarity. -/
 private theorem bitClause_eq_true_iff {k m : ℕ} (v : WrappedDeBruijnVertex k m)
     (colors : Fin 3 → ℕ) (cl : WrappedDeBruijnClause k m) :
-    wrappedDeBruijnBitClause v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j)) colors
-        (List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)) cl.anchor.2.val cl.polarity =
+    wrappedDeBruijnBitClause v.layer.val (List.ofFn fun j => BitString.bitEquiv (v.word j)) colors
+        (List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j)) cl.anchor.layer.val cl.polarity =
       true ↔
       cl.anchor ≠ v ∨
         ((decide (colors 0 = 1) == cl.polarity 0) ||
           (decide (colors 1 = 1) == cl.polarity 1) ||
           (decide (colors 2 = 1) == cl.polarity 2)) = true := by
   set wordEq := (List.range (k + 1)).all fun i =>
-    (List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)).getD i false ==
-      (List.ofFn fun j => BitString.bitEquiv (v.1 j)).getD i false
+    (List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j)).getD i false ==
+      (List.ofFn fun j => BitString.bitEquiv (v.word j)).getD i false
     with hword
-  have hwords : wordEq = true ↔ cl.anchor.1 = v.1 := by
+  have hwords : wordEq = true ↔ cl.anchor.word = v.word := by
     rw [hword, List.all_eq_true]
     constructor
     · intro hall
@@ -217,9 +217,9 @@ private theorem bitClause_eq_true_iff {k m : ℕ} (v : WrappedDeBruijnVertex k m
       exact BitString.bitEquiv.injective hbit
     · intro heq i hi
       have hlt := List.mem_range.mp hi
-      rw [payload_bit cl.anchor.1 ⟨i, hlt⟩, payload_bit v.1 ⟨i, hlt⟩, beq_iff_eq, heq]
-  have hneq : cl.anchor.2.val ≠ v.2.val ∨ wordEq ≠ true ↔ cl.anchor ≠ v := by
-    simp only [ne_eq, Prod.ext_iff, not_and_or, Fin.ext_iff, hwords, or_comm]
+      rw [payload_bit cl.anchor.word ⟨i, hlt⟩, payload_bit v.word ⟨i, hlt⟩, beq_iff_eq, heq]
+  have hneq : cl.anchor.layer.val ≠ v.layer.val ∨ wordEq ≠ true ↔ cl.anchor ≠ v := by
+    simp only [ne_eq, WrappedDeBruijnVertex.ext_iff, not_and_or, Fin.ext_iff, hwords, or_comm]
   simp only [wrappedDeBruijnBitClause, List.length_ofFn, Bool.or_eq_true_iff, decide_eq_true_eq]
   rw [← hword, Bool.not_eq, hneq]
 
@@ -227,10 +227,10 @@ private theorem bitClause_eq_true_iff {k m : ℕ} (v : WrappedDeBruijnVertex k m
 exactly when the coloring instance does. Index `1` is true and every other index is false. -/
 theorem wrappedDeBruijnCNFAccepts_iff {k m : ℕ} (cls : List (WrappedDeBruijnClause k m))
     (v : WrappedDeBruijnVertex k m) (colors : Fin 3 → ℕ) :
-    wrappedDeBruijnCNFAccepts cls v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+    wrappedDeBruijnCNFAccepts cls v.layer.val (List.ofFn fun j => BitString.bitEquiv (v.word j))
         colors = true ↔
       (wrappedDeBruijnCNFInstance cls).accepts v (fun i => decide (colors i = 1)) := by
-  have hlayer : v.2.val < m + 1 := v.2.isLt
+  have hlayer : v.layer.val < m + 1 := v.layer.isLt
   unfold wrappedDeBruijnCNFAccepts
   rw [ite_eq_left hlayer]
   simp only [List.all_eq_true]
@@ -257,8 +257,8 @@ every vertex if and only if the CNF of the clauses is satisfiable. -/
 theorem satisfiable_wrappedDeBruijnCNFAccepts_iff {k m : ℕ}
     (cls : List (WrappedDeBruijnClause k m)) :
     (⟨k, m, fun v (colors : Fin 3 → Fin 2) =>
-        wrappedDeBruijnCNFAccepts cls v.2.val
-          (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+        wrappedDeBruijnCNFAccepts cls v.layer.val
+          (List.ofFn fun j => BitString.bitEquiv (v.word j))
           (fun i => (colors i).val) = true⟩ :
         WrappedDeBruijnColoringInstance (Fin 2)).Satisfiable ↔
       (wrappedDeBruijnCNFOfClauses cls).Satisfiable := by

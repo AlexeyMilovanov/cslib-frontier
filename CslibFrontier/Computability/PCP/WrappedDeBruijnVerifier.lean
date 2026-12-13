@@ -229,7 +229,7 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
       fieldOfBits (modulusBasis input.modulusTail) (alphabet.getD j [])
     let I : WrappedDeBruijnColoringInstance (Fin alphabet.length) :=
       ⟨k, orderOf g, fun v colors =>
-        accepts v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+        accepts v.layer.val (List.ofFn fun j => BitString.bitEquiv (v.word j))
           (fun j => (colors j).val) = true⟩
     let verifier := binaryAffineCanonicalPairedReedSolomonRandomCheck prepare answerDegree a
     let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
@@ -287,9 +287,7 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     exists_wrappedDeBruijnCompiledAffineInput_constraint clockTail k (orderOf g) alphabet
       accepts labelingWidth quotientWidth
   have hclockSize : Fintype.card (WrappedDeBruijnVertex k (orderOf g)) ≤ H.card := by
-    rw [hcard, hcount]
-    simp only [WrappedDeBruijnVertex, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-      ZMod.card, horder, ← pow_add]
+    rw [hcard, hcount, WrappedDeBruijnVertex.card, horder, ← pow_add]
     exact Nat.pow_le_pow_right (by decide) (by omega)
   have hscale (i : Fin input.slots.length) :
       AdjoinRoot.mk q (polyOfBits input.slots[i.val].scale) ≠ 0 := by
@@ -367,7 +365,7 @@ theorem wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct {A : Type}
       fieldOfBits (modulusBasis input.modulusTail) ((alphabet a).getD j [])
     let coloring : WrappedDeBruijnColoringInstance (Fin (alphabet a).length) :=
       ⟨k a, wrappedDeBruijnClockOrder (layers a), fun v colors =>
-        accepts a v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+        accepts a v.layer.val (List.ofFn fun j => BitString.bitEquiv (v.word j))
           (fun j => (colors j).val) = true⟩
     let verifier := binaryAffineCanonicalPairedReedSolomonRandomCheck prepare
       (fun x => (alphabet x).length) a
@@ -430,7 +428,7 @@ theorem wrappedDeBruijnCNFVerifier_correct {A : Type} (layers k : A → ℕ)
     (injective_wrappedDeBruijnCNFAlphabet (modulusTail := tail))
   have hsat :
       (⟨k a, wrappedDeBruijnClockOrder (layers a), fun v (colors : Fin 3 → Fin 2) =>
-        accepts a v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+        accepts a v.layer.val (List.ofFn fun j => BitString.bitEquiv (v.word j))
           (fun j => (colors j).val) = true⟩ : WrappedDeBruijnColoringInstance (Fin 2)).Satisfiable ↔
         (wrappedDeBruijnCNFOfClauses (clauses a)).Satisfiable := by
     simp only [accepts, wrappedDeBruijnEncodedCNFAccepts_ofClause,

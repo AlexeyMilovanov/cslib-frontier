@@ -123,8 +123,8 @@ endpoint is reached by exactly one bit sequence.
   translate form the subspace of one wider coefficient block in the target quotient.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain_enumList`: the fixed-width coefficient
   words enumerate the evaluation domain without duplicate residues.
-* `Cslib.PCP.val_wrappedDeBruijnWalk_snd`: a walk of length `t` advances the layer by `t`.
-* `Cslib.PCP.wrappedDeBruijnWalk_fst`: after `k + 1` steps the word is the starting word plus
+* `Cslib.PCP.val_wrappedDeBruijnWalk_layer`: a walk of length `t` advances the layer by `t`.
+* `Cslib.PCP.wrappedDeBruijnWalk_word`: after `k + 1` steps the word is the starting word plus
   the reversed bits.
 * `Cslib.PCP.existsUnique_wrappedDeBruijnWalk`: between two vertices `k + 1` layers apart there
   is exactly one walk of length `k + 1`.
@@ -543,14 +543,42 @@ def wrappedDeBruijnWordStep {k : ℕ} (b : ZMod 2) (w : Fin (k + 1) → ZMod 2) 
 
 /-- A vertex of the wrapped de Bruijn graph: a binary word of width `k + 1` and one of `m + 1`
 cyclic layers. -/
-abbrev WrappedDeBruijnVertex (k m : ℕ) : Type := (Fin (k + 1) → ZMod 2) × Fin (m + 1)
+@[ext]
+structure WrappedDeBruijnVertex (k m : ℕ) : Type where
+  /-- The binary word of width `k + 1`. -/
+  word : Fin (k + 1) → ZMod 2
+  /-- The cyclic layer index in `Fin (m + 1)`. -/
+  layer : Fin (m + 1)
+
+@[expose] section
+
+instance {k m : ℕ} : DecidableEq (WrappedDeBruijnVertex k m) := fun u v =>
+  decidable_of_iff (u.word = v.word ∧ u.layer = v.layer)
+    ⟨fun ⟨hw, hl⟩ => WrappedDeBruijnVertex.ext hw hl, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+instance {k m : ℕ} : Fintype (WrappedDeBruijnVertex k m) :=
+  Fintype.ofEquiv ((Fin (k + 1) → ZMod 2) × Fin (m + 1))
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun v => (v.word, v.layer)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+
+end
+
+/-- There are `2 ^ (k + 1) * (m + 1)` vertices in the wrapped de Bruijn graph of width `k + 1`
+and `m + 1` layers. -/
+@[simp]
+theorem WrappedDeBruijnVertex.card (k m : ℕ) :
+    Fintype.card (WrappedDeBruijnVertex k m) = 2 ^ (k + 1) * (m + 1) := by
+  simpa only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, ZMod.card] using
+    (Fintype.ofEquiv_card _ : Fintype.card (WrappedDeBruijnVertex k m) = _)
 
 /-- The successor of a wrapped de Bruijn vertex along edge bit `b`: step the word and advance
 the layer cyclically. -/
 @[expose]
 def wrappedDeBruijnSuccessor {k m : ℕ} (b : ZMod 2) (v : WrappedDeBruijnVertex k m) :
     WrappedDeBruijnVertex k m :=
-  (wrappedDeBruijnWordStep b v.1, v.2 + 1)
+  ⟨wrappedDeBruijnWordStep b v.word, v.layer + 1⟩
 
 /-- The endpoint of the walk from `v` that follows the edge bits in order, first bit first. -/
 @[expose]
@@ -561,21 +589,22 @@ def wrappedDeBruijnWalk {k m : ℕ} (v : WrappedDeBruijnVertex k m) :
     wrappedDeBruijnSuccessor (bits (Fin.last t)) (wrappedDeBruijnWalk v (Fin.init bits))
 
 /-- A walk of length `t` advances the layer by `t`, cyclically. -/
-theorem val_wrappedDeBruijnWalk_snd {k m t : ℕ} (v : WrappedDeBruijnVertex k m)
-    (bits : Fin t → ZMod 2) : ((wrappedDeBruijnWalk v bits).2 : ℕ) = (v.2 + t) % (m + 1) := by
+theorem val_wrappedDeBruijnWalk_layer {k m t : ℕ} (v : WrappedDeBruijnVertex k m)
+    (bits : Fin t → ZMod 2) :
+    ((wrappedDeBruijnWalk v bits).layer : ℕ) = (v.layer + t) % (m + 1) := by
   induction t with
-  | zero => simp [wrappedDeBruijnWalk, Nat.mod_eq_of_lt v.2.isLt]
+  | zero => simp [wrappedDeBruijnWalk, Nat.mod_eq_of_lt v.layer.isLt]
   | succ t ih =>
     simp only [wrappedDeBruijnWalk, wrappedDeBruijnSuccessor, Fin.val_add, ih, Fin.val_one']
     rw [Nat.add_mod_mod, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
 
 /-- The word after `t ≤ k + 1` steps: bits that entered at the front are read in reverse, and
 the remaining positions hold the rotated starting word. -/
-private theorem wrappedDeBruijnWalk_fst_apply {k m t : ℕ} (ht : t ≤ k + 1)
+private theorem wrappedDeBruijnWalk_word_apply {k m t : ℕ} (ht : t ≤ k + 1)
     (v : WrappedDeBruijnVertex k m) (bits : Fin t → ZMod 2) (j : Fin (k + 1)) :
-    (wrappedDeBruijnWalk v bits).1 j =
-      if h : j.val < t then v.1 ⟨j + (k + 1) - t, by omega⟩ + bits ⟨t - 1 - j, by omega⟩
-      else v.1 ⟨j - t, by omega⟩ := by
+    (wrappedDeBruijnWalk v bits).word j =
+      if h : j.val < t then v.word ⟨j + (k + 1) - t, by omega⟩ + bits ⟨t - 1 - j, by omega⟩
+      else v.word ⟨j - t, by omega⟩ := by
   induction t generalizing j with
   | zero => simp [wrappedDeBruijnWalk]
   | succ t ih =>
@@ -592,34 +621,33 @@ private theorem wrappedDeBruijnWalk_fst_apply {k m t : ℕ} (ht : t ≤ k + 1)
           dite_eq_left_of_eq_true (eq_true (by simp; omega))]
         simp only [Fin.init]
         congr 1
-        · exact congrArg v.1 (Fin.ext (by simp; omega))
+        · exact congrArg v.word (Fin.ext (by simp; omega))
         · exact congrArg bits (Fin.ext (by simp; omega))
       · rw [dite_eq_right_of_eq_false (eq_false (by simpa using hi)),
           dite_eq_right_of_eq_false (eq_false (by simp; omega))]
         simp
 
 /-- After `k + 1` steps the word is the starting word plus the reversed edge bits. -/
-theorem wrappedDeBruijnWalk_fst {k m : ℕ} (v : WrappedDeBruijnVertex k m)
+theorem wrappedDeBruijnWalk_word {k m : ℕ} (v : WrappedDeBruijnVertex k m)
     (bits : Fin (k + 1) → ZMod 2) :
-    (wrappedDeBruijnWalk v bits).1 = v.1 + fun j => bits j.rev := by
+    (wrappedDeBruijnWalk v bits).word = v.word + fun j => bits j.rev := by
   funext j
-  rw [wrappedDeBruijnWalk_fst_apply le_rfl, dite_eq_left_of_eq_true (eq_true j.isLt), Pi.add_apply]
+  rw [wrappedDeBruijnWalk_word_apply le_rfl, dite_eq_left_of_eq_true (eq_true j.isLt), Pi.add_apply]
   congr 1 <;> congr 1 <;> simp [Fin.ext_iff, Fin.val_rev]
 
 /-- The de Bruijn routing property: between two vertices `k + 1` layers apart there is exactly
 one walk of length `k + 1`. -/
 theorem existsUnique_wrappedDeBruijnWalk {k m : ℕ} (v u : WrappedDeBruijnVertex k m)
-    (hu : (u.2 : ℕ) = (v.2 + (k + 1)) % (m + 1)) :
+    (hu : (u.layer : ℕ) = (v.layer + (k + 1)) % (m + 1)) :
     ∃! bits : Fin (k + 1) → ZMod 2, wrappedDeBruijnWalk v bits = u := by
-  refine ⟨fun i => u.1 i.rev - v.1 i.rev, ?_, fun bits hbits => ?_⟩
-  · refine Prod.ext ?_ ?_
-    · rw [wrappedDeBruijnWalk_fst]
-      funext j
-      simp
-    · rw [Fin.ext_iff, val_wrappedDeBruijnWalk_snd, hu]
+  refine ⟨fun i => u.word i.rev - v.word i.rev, ?_, fun bits hbits => ?_⟩
+  · refine WrappedDeBruijnVertex.ext ?_ ?_
+    · funext j
+      simp [wrappedDeBruijnWalk_word]
+    · rw [Fin.ext_iff, val_wrappedDeBruijnWalk_layer, hu]
   · funext i
-    have h := congrFun (congrArg Prod.fst hbits) i.rev
-    rw [wrappedDeBruijnWalk_fst, Pi.add_apply, Fin.rev_rev] at h
+    have h := congrFun (congrArg WrappedDeBruijnVertex.word hbits) i.rev
+    rw [wrappedDeBruijnWalk_word, Pi.add_apply, Fin.rev_rev] at h
     rw [← h]
     ring
 
@@ -653,10 +681,10 @@ private theorem coeff_payloadCode_zero {k s n : ℕ} (w : Fin k → ZMod 2)
 
 private theorem packedPolynomial_injective {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (hp : p.Monic) (hp0 : p.natDegree ≠ 0) (g : (AdjoinRoot p)ˣ) (k : ℕ) :
-    Function.Injective (fun v : (Fin k → ZMod 2) × Fin (orderOf g + 1) =>
-      payloadCode p.natDegree v.1 + AdjoinRoot.modByMonicHom hp (layerCode g v.2)) := by
+    Function.Injective (fun v : WrappedDeBruijnVertex k (orderOf g) =>
+      payloadCode p.natDegree v.word + AdjoinRoot.modByMonicHom hp (layerCode g v.layer)) := by
   intro v v' h
-  apply Prod.ext
+  apply WrappedDeBruijnVertex.ext
   · funext j
     have he := congrArg (fun r : (ZMod 2)[X] => r.coeff (p.natDegree + j.val)) h
     have hzero (i : Fin (orderOf g + 1)) :
@@ -665,8 +693,8 @@ private theorem packedPolynomial_injective {p : (ZMod 2)[X]} [Fact (Irreducible 
         (Nat.le_add_right _ _))
     simpa only [coeff_add, hzero, add_zero, coeff_payloadCode] using he
   · apply layerPolynomial_injective g
-    change AdjoinRoot.modByMonicHom hp (layerCode g v.2) =
-      AdjoinRoot.modByMonicHom hp (layerCode g v'.2)
+    change AdjoinRoot.modByMonicHom hp (layerCode g v.layer) =
+      AdjoinRoot.modByMonicHom hp (layerCode g v'.layer)
     ext n
     by_cases hn : n < p.natDegree
     · have he := congrArg (fun r : (ZMod 2)[X] => r.coeff n) h
@@ -679,16 +707,16 @@ private theorem packedPolynomial_injective {p : (ZMod 2)[X]} [Fact (Irreducible 
 /-- The packed polynomial for a wrapped vertex, with layer coefficients below the word. -/
 @[expose]
 noncomputable def wrappedDeBruijnPolynomial {p : (ZMod 2)[X]} [Fact (Irreducible p)]
-    (g : (AdjoinRoot p)ˣ) {k : ℕ} (v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) :
+    (g : (AdjoinRoot p)ˣ) {k : ℕ} (v : WrappedDeBruijnVertex k (orderOf g)) :
     (ZMod 2)[X] :=
-  payloadCode p.natDegree v.1 + layerPolynomial g v.2
+  payloadCode p.natDegree v.word + layerPolynomial g v.layer
 
-/-- Each high coefficient `p.natDegree + j` of `wrappedDeBruijnPolynomial g (w, i)` is `w j`. -/
+/-- Each high coefficient `p.natDegree + j` of `wrappedDeBruijnPolynomial g ⟨w, i⟩` is `w j`. -/
 @[simp]
 theorem coeff_wrappedDeBruijnPolynomial_payload {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1))
     (j : Fin (k + 1)) :
-    (wrappedDeBruijnPolynomial g (w, i)).coeff (p.natDegree + j.val) = w j := by
+    (wrappedDeBruijnPolynomial g ⟨w, i⟩).coeff (p.natDegree + j.val) = w j := by
   have hp := Cslib.monic_of_ne_zero (Fact.out : Irreducible p).ne_zero
   have hp0 := (Fact.out : Irreducible p).natDegree_pos.ne'
   have hzero : (layerPolynomial g i).coeff (p.natDegree + j.val) = 0 :=
@@ -696,20 +724,20 @@ theorem coeff_wrappedDeBruijnPolynomial_payload {p : (ZMod 2)[X]} [Fact (Irreduc
       ((layerPolynomial_degree hp hp0 _).trans_le (Nat.le_add_right _ _))
   rw [wrappedDeBruijnPolynomial, coeff_add, coeff_payloadCode, hzero, add_zero]
 
-/-- Each low coefficient `n < p.natDegree` of `wrappedDeBruijnPolynomial g (w, i)` equals the
+/-- Each low coefficient `n < p.natDegree` of `wrappedDeBruijnPolynomial g ⟨w, i⟩` equals the
 layer representative's `n`-th coefficient. -/
 theorem coeff_wrappedDeBruijnPolynomial_layer {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1))
     {n : ℕ} (hn : n < p.natDegree) :
-    (wrappedDeBruijnPolynomial g (w, i)).coeff n = (layerPolynomial g i).coeff n := by
+    (wrappedDeBruijnPolynomial g ⟨w, i⟩).coeff n = (layerPolynomial g i).coeff n := by
   rw [wrappedDeBruijnPolynomial, coeff_add, coeff_payloadCode_zero _ (.inl hn), zero_add]
 
-/-- Every coefficient of `wrappedDeBruijnPolynomial g (w, i)` at index `p.natDegree + (k + 1) ≤ n`
+/-- Every coefficient of `wrappedDeBruijnPolynomial g ⟨w, i⟩` at index `p.natDegree + (k + 1) ≤ n`
 vanishes. -/
 theorem coeff_wrappedDeBruijnPolynomial_of_ge {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1))
     {n : ℕ} (hn : p.natDegree + (k + 1) ≤ n) :
-    (wrappedDeBruijnPolynomial g (w, i)).coeff n = 0 := by
+    (wrappedDeBruijnPolynomial g ⟨w, i⟩).coeff n = 0 := by
   have hp := Cslib.monic_of_ne_zero (Fact.out : Irreducible p).ne_zero
   have hp0 := (Fact.out : Irreducible p).natDegree_pos.ne'
   have hlayer : (layerPolynomial g i).coeff n = 0 :=
@@ -768,7 +796,7 @@ theorem polyOfBits_wrappedDeBruijnVertexWord {l : List Bool}
     (hg : (g : AdjoinRoot (polyOfBits (l ++ [true]))) = AdjoinRoot.root (polyOfBits (l ++ [true])))
     {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1)) :
     polyOfBits (wrappedDeBruijnVertexWord l i.val (List.ofFn fun j => BitString.bitEquiv (w j))) =
-      wrappedDeBruijnPolynomial g (w, i) := by
+      wrappedDeBruijnPolynomial g ⟨w, i⟩ := by
   rw [wrappedDeBruijnVertexWord, polyOfBits_append, length_modBits, polyOfBits_layerWord g hg i,
     wrappedDeBruijnPolynomial, payloadCode_eq_shift_polyOfBits, natDegree_polyOfBits_append_true,
     add_comm]
@@ -838,9 +866,9 @@ theorem computableInPolyTime_wrappedDeBruijnLayerIndex {I : Type} {enc : I ↪ L
 
 /-- The highest possible occupied slot is the last word coefficient. -/
 theorem wrappedDeBruijnPolynomial_natDegree_le {p : (ZMod 2)[X]} [Fact (Irreducible p)]
-    (g : (AdjoinRoot p)ˣ) {k : ℕ} (v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) :
+    (g : (AdjoinRoot p)ˣ) {k : ℕ} (v : WrappedDeBruijnVertex k (orderOf g)) :
     (wrappedDeBruijnPolynomial g v).natDegree ≤ p.natDegree + k := by
-  have hw : (payloadCode p.natDegree v.1).natDegree ≤ p.natDegree + k :=
+  have hw : (payloadCode p.natDegree v.word).natDegree ≤ p.natDegree + k :=
     natDegree_le_iff_coeff_eq_zero.mpr fun n hn =>
       coeff_payloadCode_zero _ (.inr (by omega))
   have hp := Cslib.monic_of_ne_zero (Fact.out : Irreducible p).ne_zero
@@ -852,7 +880,7 @@ theorem wrappedDeBruijnPolynomial_natDegree_le {p : (ZMod 2)[X]} [Fact (Irreduci
 @[expose]
 noncomputable def wrappedDeBruijnEmbedding {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (q : (ZMod 2)[X]) (g : (AdjoinRoot p)ˣ) {k : ℕ}
-    (v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) : AdjoinRoot q :=
+    (v : WrappedDeBruijnVertex k (orderOf g)) : AdjoinRoot q :=
   AdjoinRoot.mk q (wrappedDeBruijnPolynomial g v)
 
 /-- The two layer and two payload corrections to multiplication by the class of `X`. -/
@@ -1004,13 +1032,13 @@ private theorem layerDividend_div_coeff_zero {p : (ZMod 2)[X]} [Fact (Irreducibl
   rw [hdiv, coeff_C_zero]
 
 /-- Coordinate `1` of `wrappedDeBruijnShiftIndex g w i b` equals the highest layer coefficient
-`(wrappedDeBruijnPolynomial g (w, i)).coeff (p.natDegree - 1)`. -/
+`(wrappedDeBruijnPolynomial g ⟨w, i⟩).coeff (p.natDegree - 1)`. -/
 @[simp]
 theorem wrappedDeBruijnShiftIndex_one {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) {k : ℕ} (w : Fin (k + 1) → ZMod 2)
     (i : Fin (orderOf g + 1)) (b : ZMod 2) :
     wrappedDeBruijnShiftIndex g w i b 1 =
-      (wrappedDeBruijnPolynomial g (w, i)).coeff (p.natDegree - 1) := by
+      (wrappedDeBruijnPolynomial g ⟨w, i⟩).coeff (p.natDegree - 1) := by
   have hp0 : p.natDegree - 1 < p.natDegree :=
     Nat.sub_lt (Fact.out : Irreducible p).natDegree_pos zero_lt_one
   rw [wrappedDeBruijnShiftIndex, Matrix.cons_val_one, Matrix.cons_val_zero,
@@ -1029,7 +1057,7 @@ theorem wrappedDeBruijnCorrectionBits_eq {l : List Bool}
   have hp : p.Monic := monic_polyOfBits_append_true l
   have hs := (Fact.out : Irreducible p).natDegree_pos
   have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
-  have hpoly : polyOfBits packed = wrappedDeBruijnPolynomial g (w, i) :=
+  have hpoly : polyOfBits packed = wrappedDeBruijnPolynomial g ⟨w, i⟩ :=
     polyOfBits_wrappedDeBruijnVertexWord g hg w i
   have hlow := congrArg (fun f : (ZMod 2)[X] => f.coeff (l.length - 1)) hpoly
   have hoff : l.length - 1 < p.natDegree := by omega
@@ -1094,7 +1122,7 @@ theorem wrappedDeBruijnEmbedding_injective {p q : (ZMod 2)[X]} [Fact (Irreducibl
     rintro rfl
     simp at hdeg)
   intro v v' hv
-  apply packedPolynomial_injective hp hp0 g (k + 1)
+  apply packedPolynomial_injective hp hp0 g k
   have hmod := congrArg (AdjoinRoot.modByMonicHom hq) hv
   have hpacked : wrappedDeBruijnPolynomial g v = wrappedDeBruijnPolynomial g v' := by
     simpa only [wrappedDeBruijnEmbedding, AdjoinRoot.modByMonicHom_mk,
@@ -1106,7 +1134,7 @@ theorem wrappedDeBruijnEmbedding_injective {p q : (ZMod 2)[X]} [Fact (Irreducibl
 
 private theorem wrappedDeBruijnPolynomial_mem_degreeLT {p : (ZMod 2)[X]}
     [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
-    (v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) :
+    (v : WrappedDeBruijnVertex k (orderOf g)) :
     wrappedDeBruijnPolynomial g v ∈ degreeLT (ZMod 2) (p.natDegree + k + 1) :=
   mem_degreeLT.mpr (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
     ((wrappedDeBruijnPolynomial_natDegree_le g v).trans_lt (Nat.lt_succ_self _))))
@@ -1114,11 +1142,11 @@ private theorem wrappedDeBruijnPolynomial_mem_degreeLT {p : (ZMod 2)[X]}
 private theorem wrappedDeBruijnPolynomial_surjective {p : (ZMod 2)[X]}
     [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
     (horder : orderOf g + 1 = 2 ^ p.natDegree) :
-    Function.Surjective (fun v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1) =>
+    Function.Surjective (fun v : WrappedDeBruijnVertex k (orderOf g) =>
       (⟨wrappedDeBruijnPolynomial g v, wrappedDeBruijnPolynomial_mem_degreeLT g v⟩ :
         degreeLT (ZMod 2) (p.natDegree + k + 1))) := by
   let n := p.natDegree + k + 1
-  let f : ((Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) → degreeLT (ZMod 2) n :=
+  let f : WrappedDeBruijnVertex k (orderOf g) → degreeLT (ZMod 2) n :=
     fun v => ⟨wrappedDeBruijnPolynomial g v, wrappedDeBruijnPolynomial_mem_degreeLT g v⟩
   let e := degreeLTEquiv (ZMod 2) n
   have : Finite (degreeLT (ZMod 2) n) := Finite.of_injective e e.injective
@@ -1126,12 +1154,11 @@ private theorem wrappedDeBruijnPolynomial_surjective {p : (ZMod 2)[X]}
   · intro v v' h
     exact packedPolynomial_injective (Cslib.monic_of_ne_zero
       (Fact.out : Irreducible p).ne_zero) (Fact.out : Irreducible p).natDegree_pos.ne'
-      g (k + 1) (congrArg Subtype.val h)
+      g k (congrArg Subtype.val h)
   · rw [Nat.card_congr e.toEquiv, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
-    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, ZMod.card, horder]
-    rw [← pow_add]
-    congr 1
-    omega
+    simp only [WrappedDeBruijnVertex.card, Fintype.card_fun, Fintype.card_fin, ZMod.card, horder,
+      ← pow_add]
+    exact congrArg (2 ^ ·) (by omega)
 
 /-- With a full clock and a spare coefficient, the wrapped vertex image and its translate
 by the first unused power of the root are disjoint. Together they form the image of the
@@ -1264,15 +1291,15 @@ The successor uses one of sixteen shifts because the clock includes zero. This r
 the count of distinct nonzero clock powers in [BenSassonSudan2008], Propositions 5.10–5.11.
 The target quotient need not be a field, and callers supply a primitive clock root
 when they need all elements of the smaller field as layer labels.
-The left side embeds `wrappedDeBruijnSuccessor b (w, i)`. Induction on the walk would give a
+The left side embeds `wrappedDeBruijnSuccessor b ⟨w, i⟩`. Induction on the walk would give a
 polynomial-side form of `wrappedDeBruijnWalk`: the embedded endpoint is the starting point
 times a power of the root, plus a combination of the shifts along the way. It is not stated
 here. -/
 theorem wrappedDeBruijnEmbedding_step {p q : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) (hg : (g : AdjoinRoot p) = AdjoinRoot.root p)
     {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1)) (b : ZMod 2) :
-    wrappedDeBruijnEmbedding q g (wrappedDeBruijnWordStep b w, i + 1) =
-      AdjoinRoot.root q * wrappedDeBruijnEmbedding q g (w, i) +
+    wrappedDeBruijnEmbedding q g ⟨wrappedDeBruijnWordStep b w, i + 1⟩ =
+      AdjoinRoot.root q * wrappedDeBruijnEmbedding q g ⟨w, i⟩ +
         wrappedDeBruijnShift p q k (wrappedDeBruijnShiftIndex g w i b) := by
   unfold wrappedDeBruijnEmbedding wrappedDeBruijnShift
   rw [← AdjoinRoot.mk_X (f := q), ← map_mul, ← map_add]

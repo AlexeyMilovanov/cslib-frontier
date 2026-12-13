@@ -487,8 +487,8 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   let neighbor (v : V) : Fin 3 → V :=
     ![v, wrappedDeBruijnSuccessor 0 v, wrappedDeBruijnSuccessor 1 v]
   let select (v : V) : Fin 3 → Fin 18 :=
-    ![index (.inl ()), index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 0))),
-      index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 1)))]
+    ![index (.inl ()), index (.inr (.inr (wrappedDeBruijnShiftIndex g v.word v.layer 0))),
+      index (.inr (.inr (wrappedDeBruijnShiftIndex g v.word v.layer 1)))]
   let check : Fin 18 := index (.inr (.inl ()))
   let query (x : AdjoinRoot q) (i : Fin 18) := scale i * x + offset i
   have hinl (v : V) : address (.inl v) = e v := rfl
@@ -498,9 +498,9 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     fin_cases i
     · simp [query, select, neighbor, scale, offset]
     · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
-        (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 0).symm
+        (wrappedDeBruijnEmbedding_step (q := q) g hg v.word v.layer 0).symm
     · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
-        (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 1).symm
+        (wrappedDeBruijnEmbedding_step (q := q) g hg v.word v.layer 1).symm
   have hcheck (v : V) : query (address (.inr v)) check = address (.inl v) := by
     simp [query, hinl, hinr, check, scale, offset]
   obtain ⟨constraint, hlast, hquery, hvanish⟩ :=

@@ -46,7 +46,7 @@ bounds and an executable callback remain open under #8457.
 ## Main results
 
 * `Cslib.PCP.wrappedDeBruijnWalk_routeBits`: a route is the walk along its own edge bits.
-* `Cslib.PCP.val_wrappedDeBruijnRoute_snd`: a route of length `t` advances the layer by `t`,
+* `Cslib.PCP.val_wrappedDeBruijnRoute_layer`: a route of length `t` advances the layer by `t`,
   cyclically.
 * `Cslib.PCP.eq_of_wrappedDeBruijnRoute_eq`: routes that start in one layer and meet within
   `depth` steps meet at the same step.
@@ -102,17 +102,18 @@ theorem wrappedDeBruijnWalk_routeBits {k m : ℕ} (dir : WrappedDeBruijnVertex k
     rfl
 
 /-- A route of length `t` advances the layer by `t`, cyclically. -/
-theorem val_wrappedDeBruijnRoute_snd {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
+theorem val_wrappedDeBruijnRoute_layer {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
     (v : WrappedDeBruijnVertex k m) (t : ℕ) :
-    ((wrappedDeBruijnRoute dir v t).2 : ℕ) = (v.2 + t) % (m + 1) := by
-  rw [← wrappedDeBruijnWalk_routeBits, val_wrappedDeBruijnWalk_snd]
+    ((wrappedDeBruijnRoute dir v t).layer : ℕ) = (v.layer + t) % (m + 1) := by
+  rw [← wrappedDeBruijnWalk_routeBits, val_wrappedDeBruijnWalk_layer]
 
 /-- Two routes that start in the same layer and meet within `m` steps meet at the same step. -/
 theorem eq_of_wrappedDeBruijnRoute_eq {k m : ℕ} {dir : WrappedDeBruijnVertex k m → ZMod 2}
-    {v u : WrappedDeBruijnVertex k m} {s s' : ℕ} (hvu : v.2 = u.2) (hs : s ≤ m) (hs' : s' ≤ m)
+    {v u : WrappedDeBruijnVertex k m} {s s' : ℕ} (hvu : v.layer = u.layer) (hs : s ≤ m)
+    (hs' : s' ≤ m)
     (h : wrappedDeBruijnRoute dir v s = wrappedDeBruijnRoute dir u s') : s = s' := by
-  have h2 := congrArg (fun x => (x.2 : ℕ)) h
-  simp only [val_wrappedDeBruijnRoute_snd, hvu] at h2
+  have h2 := congrArg (fun x => (x.layer : ℕ)) h
+  simp only [val_wrappedDeBruijnRoute_layer, hvu] at h2
   have h3 : s ≡ s' [MOD m + 1] := Nat.ModEq.add_left_cancel' _ h2
   rwa [Nat.ModEq, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h3
 
@@ -173,7 +174,7 @@ too, because routes from one layer meet only at equal steps
 theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι : Type*}
     {k m t : ℕ} {wire : WrappedDeBruijnVertex k m → Option (ZMod 2)}
     {dir : WrappedDeBruijnVertex k m → ZMod 2} {src : ι → WrappedDeBruijnVertex k m}
-    (ht : t ≤ m) (hlayer : ∀ a b, (src a).2 = (src b).2)
+    (ht : t ≤ m) (hlayer : ∀ a b, (src a).layer = (src b).layer)
     (hinj : ∀ s ≤ t, Function.Injective fun a => wrappedDeBruijnRoute dir (src a) s)
     (hon : ∀ a, ∀ s < t, wire (wrappedDeBruijnRoute dir (src a) s) =
       some (dir (wrappedDeBruijnRoute dir (src a) s)))

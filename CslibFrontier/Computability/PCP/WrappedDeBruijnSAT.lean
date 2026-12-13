@@ -68,7 +68,7 @@ theorem exists_wrappedDeBruijnCNF_of_SAT (φ : CNF ℕ) :
   rw [← hports]
   constructor
   · rintro ⟨color, htrue⟩
-    let val g := color (wrappedDeBruijnGateWord w g, Fin.last _)
+    let val g := color ⟨wrappedDeBruijnGateWord w g, Fin.last _⟩
     obtain ⟨heqs, hout⟩ := (hcolor val).mp ⟨color, fun _ => rfl, htrue⟩
     exact ⟨val, hout, heqs⟩
   · rintro ⟨val, hout, heqs⟩

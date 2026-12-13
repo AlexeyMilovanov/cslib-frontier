@@ -7,6 +7,7 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.PCP.WrappedDeBruijn
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 
@@ -113,5 +114,19 @@ set_option linter.hashCommand false in
 -- With the same colors in successor order, changing either the layer or payload accepts.
 set_option linter.hashCommand false in
 #guard evalVertexSlice 0 true 15 == [false, false] && evalVertexSlice 1 false 5 == [false, false]
+
+/-! ### `WrappedDeBruijnVertex` named fields, computable `DecidableEq`, and `Fintype.card` -/
+
+-- Named `.word` and `.layer` fields, successor/walk transitions, computable `DecidableEq`,
+-- and `Fintype.card` all reduce across the `module` boundary.
+example :
+    let v : WrappedDeBruijnVertex 1 2 := { word := ![1, 0], layer := 2 }
+    let s0 := wrappedDeBruijnSuccessor 0 v
+    let s1 := wrappedDeBruijnSuccessor 1 v
+    let w := wrappedDeBruijnWalk v ![1, 0]
+    s0.word = ![0, 1] ∧ s0.layer = 0 ∧ s1.word = ![1, 1] ∧ s1.layer = 0 ∧
+    w = { word := ![1, 1], layer := 1 } ∧ s0 ≠ s1 ∧ w ≠ { word := ![1, 1], layer := 0 } ∧
+    Fintype.card (WrappedDeBruijnVertex 1 2) = 12 := by
+  decide
 
 end CslibFrontierTests.PCPWrappedDeBruijn

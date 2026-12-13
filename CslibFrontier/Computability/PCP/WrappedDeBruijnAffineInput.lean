@@ -79,13 +79,13 @@ private theorem mk_polyOfBits_taggedVertex {clockTail : List Bool}
     let payload := List.ofFn fun j => BitString.bitEquiv (w j)
     let packed := wrappedDeBruijnVertexWord clockTail i.val payload
     AdjoinRoot.mk q (polyOfBits (packed ++ [tag])) =
-      wrappedDeBruijnEmbedding q g (w, i) +
+      wrappedDeBruijnEmbedding q g ⟨w, i⟩ +
         if tag then AdjoinRoot.root q ^ (clockTail.length + k + 1) else 0 := by
   intro payload packed
   have hlen : packed.length = clockTail.length + k + 1 := by
     simp [packed, payload, length_wrappedDeBruijnVertexWord, Nat.add_assoc]
   simp only [polyOfBits_append, hlen, map_add, map_mul, map_pow, AdjoinRoot.mk_X,
-    wrappedDeBruijnEmbedding, show polyOfBits packed = wrappedDeBruijnPolynomial g (w, i) from
+    wrappedDeBruijnEmbedding, show polyOfBits packed = wrappedDeBruijnPolynomial g ⟨w, i⟩ from
       polyOfBits_wrappedDeBruijnVertexWord g hg w i]
   cases tag <;> simp [polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_false,
     BitString.bitEquiv_symm_true]
@@ -161,7 +161,7 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_vertex {clockTail : List Bool}
     let B := modulusBasis input.modulusTail
     let payload := List.ofFn fun j => BitString.bitEquiv (w j)
     let packed := wrappedDeBruijnVertexWord clockTail i.val payload
-    let vertex := (w, i)
+    let vertex : WrappedDeBruijnVertex k (orderOf g) := ⟨w, i⟩
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     let neighbors := ![vertex, wrappedDeBruijnSuccessor 0 vertex, wrappedDeBruijnSuccessor 1 vertex]
     ∀ f : AdjoinRoot q → AdjoinRoot q,
@@ -264,9 +264,10 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
     let B := modulusBasis input.modulusTail
     let symbol := fun j : Fin alphabet.length => fieldOfBits B (alphabet.getD j [])
     let V := WrappedDeBruijnVertex k (orderOf g)
-    let payload := fun v : V => List.ofFn fun j => BitString.bitEquiv (v.1 j)
+    let payload := fun v : V => List.ofFn fun j => BitString.bitEquiv (v.word j)
     let I : WrappedDeBruijnColoringInstance (Fin alphabet.length) :=
-      ⟨k, orderOf g, fun v colors => accepts v.2.val (payload v) (fun j => (colors j).val) = true⟩
+      ⟨k, orderOf g, fun v colors =>
+        accepts v.layer.val (payload v) (fun j => (colors j).val) = true⟩
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     Function.Injective symbol →
       ∀ f : AdjoinRoot q → AdjoinRoot q,
@@ -277,12 +278,12 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
   classical
   intro input q hq B symbol V payload I embed hdistinct f evaluate
   let tagged := fun (v : V) (tag : Bool) =>
-    wrappedDeBruijnVertexWord clockTail v.2.val (payload v) ++ [tag]
+    wrappedDeBruijnVertexWord clockTail v.layer.val (payload v) ++ [tag]
   have hmem (v : V) (tag : Bool) : tagged v tag ∈ input.roots :=
-    taggedVertex_mem_enumList clockTail v.2.val v.1 tag
+    taggedVertex_mem_enumList clockTail v.layer.val v.word tag
   have hvertex (v : V) :=
     eval_wrappedDeBruijnCompiledAffineInput_vertex g hg alphabet accepts labelingWidth
-      quotientWidth v.1 v.2 f
+      quotientWidth v.word v.layer f
   have hlocal (color : V → Fin alphabet.length) (hcolor : ∀ v, f (embed v) = symbol (color v))
       (v : V) : evaluate (tagged v false) = 0 ↔ I.Valid color v := by
     let colors := ![color v, color (wrappedDeBruijnSuccessor 0 v),
@@ -295,9 +296,9 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
       · exact hcolor (wrappedDeBruijnSuccessor 0 v)
       · exact hcolor (wrappedDeBruijnSuccessor 1 v)
     have h : evaluate (tagged v false) =
-        if accepts v.2.val (payload v) (fun j => (colors j).val) then 0 else 1 :=
+        if accepts v.layer.val (payload v) (fun j => (colors j).val) then 0 else 1 :=
       (hvertex v).2 hdistinct colors hlabels
-    change _ ↔ accepts v.2.val (payload v) (fun j => (colors j).val) = true
+    change _ ↔ accepts v.layer.val (payload v) (fun j => (colors j).val) = true
     rw [h]
     split <;> simp_all
   constructor
@@ -333,13 +334,13 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
     rcases hr with ⟨v, hv⟩ | ⟨v, hv⟩
     · have ht : AdjoinRoot.mk q (polyOfBits (tagged v false)) = embed v := by
         simpa only [tagged, payload, embed, Bool.false_eq_true, ite_false, add_zero] using
-          mk_polyOfBits_taggedVertex g hg (q := q) v.1 v.2 false
+          mk_polyOfBits_taggedVertex g hg (q := q) v.word v.layer false
       rw [← heq v false (ht.trans hv)]
       exact (hlocal color (fun u => (hcolor u).1) v).mpr (hcolor v).2
     · have ht : AdjoinRoot.mk q (polyOfBits (tagged v true)) =
           embed v + AdjoinRoot.root q ^ (clockTail.length + k + 1) := by
         simpa only [tagged, payload, embed, ite_true] using
-          mk_polyOfBits_taggedVertex g hg (q := q) v.1 v.2 true
+          mk_polyOfBits_taggedVertex g hg (q := q) v.word v.layer true
       rw [← heq v true (ht.trans hv)]
       apply (hvertex v).1.mpr
       rw [(hcolor v).1]
@@ -367,7 +368,7 @@ theorem exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff {clockTail : Li
     let V := WrappedDeBruijnVertex k (orderOf g)
     let I : WrappedDeBruijnColoringInstance (Fin alphabet.length) :=
       ⟨k, orderOf g, fun v colors =>
-        accepts v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+        accepts v.layer.val (List.ofFn fun j => BitString.bitEquiv (v.word j))
           (fun j => (colors j).val) = true⟩
     let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
       ∀ word ∈ input.roots, compiledAffineEval input q B f word = 0

@@ -25,24 +25,24 @@ abbrev V : Type := WrappedDeBruijnVertex 0 1
 def zeroDir : V → ZMod 2 := fun _ => 0
 
 /-- The two sources, one for each word, in layer zero. -/
-def src : Bool → V := fun b => (![if b then 1 else 0], 0)
+def src : Bool → V := fun b => { word := ![if b then 1 else 0], layer := 0 }
 
 -- A route leaves its layer one step at a time and wraps around after two steps.
-example : wrappedDeBruijnRoute zeroDir (src true) 2 = (![1], 0) := by decide
+example : wrappedDeBruijnRoute zeroDir (src true) 2 = { word := ![1], layer := 0 } := by decide
 
 -- Routes that start in different layers can meet at different steps, so the layer hypothesis of
 -- `eq_of_wrappedDeBruijnRoute_eq` cannot be dropped.
-example : ∃ v u : V, v.2 ≠ u.2 ∧
+example : ∃ v u : V, v.layer ≠ u.layer ∧
     wrappedDeBruijnRoute zeroDir v 1 = wrappedDeBruijnRoute zeroDir u 0 := by
   decide
 
 -- The zero routes from the two sources are injective at every step up to one, so wires on their
 -- first step let the two sources take different colors.
 example : ∃ color : V → Bool, color (src false) = false ∧ color (src true) = true ∧
-    ∀ v, (wrappedDeBruijnWireInstance Bool 0 1 fun v => if v.2 = 0 then some 0 else none).Valid
+    ∀ v, (wrappedDeBruijnWireInstance Bool 0 1 fun v => if v.layer = 0 then some 0 else none).Valid
       color v := by
   obtain ⟨color, hsrc, hvalid⟩ := exists_color_wrappedDeBruijnWireInstance
-    (A := Bool) (wire := fun v => if v.2 = 0 then some 0 else none) (dir := zeroDir)
+    (A := Bool) (wire := fun v => if v.layer = 0 then some 0 else none) (dir := zeroDir)
     (src := src) (t := 1) le_rfl (by decide) (by decide) (by decide) (by decide) id
   exact ⟨color, hsrc false, hsrc true, hvalid⟩
 
@@ -50,7 +50,7 @@ example : ∃ color : V → Bool, color (src false) = false ∧ color (src true)
 -- injectivity hypothesis of `exists_color_wrappedDeBruijnWireInstance`.
 example (color : V → Bool)
     (hvalid : ∀ v, (wrappedDeBruijnWireInstance Bool 0 1
-      fun v => if v.2 = 0 then some (if v.1 0 = 0 then 0 else 1) else none).Valid color v) :
+      fun v => if v.layer = 0 then some (if v.word 0 = 0 then 0 else 1) else none).Valid color v) :
     color (src false) = color (src true) := by
   have h0 := color_wrappedDeBruijnSuccessor_eq (hvalid (src false)) (d := 0) (by decide)
   have h1 := color_wrappedDeBruijnSuccessor_eq (hvalid (src true)) (d := 1) (by decide)
@@ -58,16 +58,16 @@ example (color : V → Bool)
     decide
   rw [← h0, ← h1, hmeet]
 
-/-- One-bit words and two layers. The zero successor of `(![0], 0)` is `(![0], 1)` and the one
-successor is `(![1], 1)`. Coloring those three vertices `true`, `true` and `false` makes OR true
+/-- One-bit words and two layers. The zero successor of `⟨![0], 0⟩` is `⟨![0], 1⟩` and the one
+successor is `⟨![1], 1⟩`. Coloring those three vertices `true`, `true` and `false` makes OR true
 and keeps the color along the zero wire. The same colors reject AND, and they reject a wire
 along the one edge. An absent gate (`none`) still accepts the zero wire. An absent wire accepts
 the asymmetric gate `a && !b`, which reads the zero successor first, and rejects the swapped
 gate `b && !a`. -/
 example :
-    let v : WrappedDeBruijnVertex 0 1 := (![0], 0)
+    let v : WrappedDeBruijnVertex 0 1 := { word := ![0], layer := 0 }
     let color : WrappedDeBruijnVertex 0 1 → Bool :=
-      fun u => decide (u = (![0], 0) ∨ u = (![0], 1))
+      fun u => decide (u = { word := ![0], layer := 0 } ∨ u = { word := ![0], layer := 1 })
     let orGate : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
       fun u => if u = v then some (fun a b => a || b) else none
     let andGate : WrappedDeBruijnVertex 0 1 → Option (Bool → Bool → Bool) :=
@@ -93,8 +93,8 @@ example :
       ¬ (wrappedDeBruijnWireGateInstance 0 1 noWire asymSwap).Valid color v := by
   intro v color orGate andGate wire0 wire1 noGate noWire asym asymSwap
   simp only [eval_wrappedDeBruijnWireGateClauses_iff]
-  have hsucc0 : wrappedDeBruijnSuccessor 0 v = (![0], 1) := by decide
-  have hsucc1 : wrappedDeBruijnSuccessor 1 v = (![1], 1) := by decide
+  have hsucc0 : wrappedDeBruijnSuccessor 0 v = { word := ![0], layer := 1 } := by decide
+  have hsucc1 : wrappedDeBruijnSuccessor 1 v = { word := ![1], layer := 1 } := by decide
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro u hu
     obtain rfl := List.mem_singleton.mp hu
@@ -151,8 +151,8 @@ example :
 that paints each route with its source bit is a valid coloring of the combined instance. -/
 example : ∃ color : V → Bool, color (src false) = false ∧ color (src true) = true ∧
     ∀ v, (wrappedDeBruijnWireGateInstance 0 1
-      (fun v => if v.2 = 0 then some 0 else none) (fun _ => none)).Valid color v := by
-  let wire : V → Option (ZMod 2) := fun v => if v.2 = 0 then some 0 else none
+      (fun v => if v.layer = 0 then some 0 else none) (fun _ => none)).Valid color v := by
+  let wire : V → Option (ZMod 2) := fun v => if v.layer = 0 then some 0 else none
   let gate : V → Option (Bool → Bool → Bool) := fun _ => none
   have hon : ∀ a, ∀ s < 1,
       wire (wrappedDeBruijnRoute zeroDir (src a) s) =
@@ -161,7 +161,7 @@ example : ∃ color : V → Bool, color (src false) = false ∧ color (src true)
   have hoff : ∀ u, wire u ≠ none →
       ∃ a, ∃ s < 1, wrappedDeBruijnRoute zeroDir (src a) s = u := by
     decide
-  let assign : V → Bool := fun u => decide (u.1 0 = 1)
+  let assign : V → Bool := fun u => decide (u.word 0 = 1)
   have hcarry : ∀ a, ∀ s ≤ 1,
       assign (wrappedDeBruijnRoute zeroDir (src a) s) = a := by
     intro a s hs

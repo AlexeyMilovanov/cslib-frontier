@@ -54,8 +54,8 @@ theorem wrappedDeBruijnRoute_permutationTableSwitch {k m : ℕ} (perm : List ℕ
     (hmin : (k + 1) ^ 2 ≤ t) (hmax : t ≤ m + 1) (hlen : perm.length = 2 ^ (k + 1))
     (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val) :
     let dir := wrappedDeBruijnPermutationTableSwitch perm ℓ₀
-    (∀ w j, (wrappedDeBruijnRoute dir (w, ℓ₀) t).1 j = π w (j - Fin.ofNat (k + 1) t)) ∧
-      ∀ s ≤ t, Function.Injective fun w => wrappedDeBruijnRoute dir (w, ℓ₀) s := by
+    (∀ w j, (wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ t).word j = π w (j - Fin.ofNat (k + 1) t)) ∧
+      ∀ s ≤ t, Function.Injective fun w => wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s := by
   obtain ⟨hrows, hfold⟩ := bitGateDownTables_spec π perm hlen hperm
   exact wrappedDeBruijnRoute_tableSwitch (routingIndex (k + 1)) _ π ℓ₀ t hmin hmax
     (hrows.imp fun _ _ h => h.2) hfold
@@ -65,8 +65,8 @@ table, using the gate rows as precomputed input. -/
 theorem wrappedDeBruijnPermutationTableSwitch_bit {k m : ℕ} (perm : List ℕ)
     (ℓ₀ : Fin (m + 1)) (v : WrappedDeBruijnVertex k m) :
     BitString.bitEquiv (wrappedDeBruijnPermutationTableSwitch perm ℓ₀ v) =
-      wrappedDeBruijnTableBit (bitGateDownTables (k + 1) perm) (v.2 - ℓ₀).val
-        (List.ofFn fun i => BitString.bitEquiv (v.1 i)) :=
+      wrappedDeBruijnTableBit (bitGateDownTables (k + 1) perm) (v.layer - ℓ₀).val
+        (List.ofFn fun i => BitString.bitEquiv (v.word i)) :=
   bitEquiv_wrappedDeBruijnTableSwitch (bitGateDownTables (k + 1) perm) ℓ₀ v
 
 /-- Native switch lookup in framed binary gate rows, a unary stage, and a raw
@@ -110,8 +110,8 @@ private example :
     let index := routingIndex 2
     let dir : WrappedDeBruijnVertex 1 5 → ZMod 2 :=
       wrappedDeBruijnPermutationTableSwitch [1, 0, 2, 3] 4
-    let dest := wrappedDeBruijnRoute dir (index.symm 0, 4) 5
-    (index dest.1).val = 2 ∧ dest.2.val = 3 := by
+    let dest := wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5
+    (index dest.word).val = 2 ∧ dest.layer.val = 3 := by
   intro index dir dest
   let swap := Equiv.swap (0 : Fin 4) 1
   let π := (index.trans swap).trans index.symm
@@ -123,11 +123,11 @@ private example :
   have h := (wrappedDeBruijnRoute_permutationTableSwitch [1, 0, 2, 3] π (4 : Fin 6) 5
     (by decide) (by decide) (by decide) hperm).1 (index.symm 0)
   constructor
-  · change (index (wrappedDeBruijnRoute dir (index.symm 0, 4) 5).1).val = 2
-    rw [show (wrappedDeBruijnRoute dir (index.symm 0, 4) 5).1 = _ from funext h]
+  · change (index (wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5).word).val = 2
+    rw [show (wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5).word = _ from funext h]
     decide
-  · change (wrappedDeBruijnRoute dir (index.symm 0, 4) 5).2.val = 3
-    rw [val_wrappedDeBruijnRoute_snd]
+  · change (wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5).layer.val = 3
+    rw [val_wrappedDeBruijnRoute_layer]
     decide
 
 end Cslib.PCP

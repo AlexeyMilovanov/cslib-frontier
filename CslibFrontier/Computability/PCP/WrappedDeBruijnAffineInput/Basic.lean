@@ -295,20 +295,20 @@ the vertex layer of a graph with `m + 1` layers. -/
 @[expose]
 def wrappedDeBruijnEncodedClauseOf {k m : ℕ} (cl : WrappedDeBruijnClause k m) :
     WrappedDeBruijnEncodedClause where
-  anchorWord := List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j)
-  anchorLayer := cl.anchor.2.val
+  anchorWord := List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j)
+  anchorLayer := cl.anchor.layer.val
   polarity := cl.polarity
 
 /-- The anchor bits are the vertex word, least-significant bit first. -/
 theorem wrappedDeBruijnEncodedClauseOf_anchorWord {k m : ℕ}
     (cl : WrappedDeBruijnClause k m) :
     (wrappedDeBruijnEncodedClauseOf cl).anchorWord =
-      List.ofFn fun j => BitString.bitEquiv (cl.anchor.1 j) := rfl
+      List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j) := rfl
 
 /-- The anchor layer is the vertex layer. -/
 @[simp] theorem wrappedDeBruijnEncodedClauseOf_anchorLayer {k m : ℕ}
     (cl : WrappedDeBruijnClause k m) :
-    (wrappedDeBruijnEncodedClauseOf cl).anchorLayer = cl.anchor.2.val := rfl
+    (wrappedDeBruijnEncodedClauseOf cl).anchorLayer = cl.anchor.layer.val := rfl
 
 /-- The polarity is copied unchanged. -/
 @[simp] theorem wrappedDeBruijnEncodedClauseOf_polarity {k m : ℕ}

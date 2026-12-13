@@ -28,9 +28,9 @@ open Cslib.PCP
 five layers (`m = 4`) realize that permutation with one switch setting. -/
 example :
     ∃ dir : WrappedDeBruijnVertex 1 4 → ZMod 2,
-      (wrappedDeBruijnRoute dir (![0, 0], 0) 4).1 = ![0, 1] ∧
-      (wrappedDeBruijnRoute dir (![0, 1], 0) 4).1 = ![0, 0] ∧
-      (wrappedDeBruijnRoute dir (![1, 0], 0) 4).1 = ![1, 0] := by
+      (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ 4).word = ![0, 1] ∧
+      (wrappedDeBruijnRoute dir ⟨![0, 1], 0⟩ 4).word = ![0, 0] ∧
+      (wrappedDeBruijnRoute dir ⟨![1, 0], 0⟩ 4).word = ![1, 0] := by
   let π : Equiv.Perm (Fin 2 → ZMod 2) := Equiv.swap ![0, 0] ![0, 1]
   obtain ⟨dir, hroute, _hinj⟩ :=
     exists_wrappedDeBruijnRoute_perm (k := 1) (m := 4) π (0 : Fin 5) (by decide)
@@ -48,19 +48,19 @@ example :
     ∃ dir : WrappedDeBruijnVertex 1 4 → ZMod 2,
       ∃ wire : WrappedDeBruijnVertex 1 4 → Option (ZMod 2),
         (∀ w, ∀ s < (1 + 1) ^ 2,
-          wire (wrappedDeBruijnRoute dir (w, (0 : Fin 5)) s) =
-            some (dir (wrappedDeBruijnRoute dir (w, 0) s))) ∧
+          wire (wrappedDeBruijnRoute dir ⟨w, (0 : Fin 5)⟩ s) =
+            some (dir (wrappedDeBruijnRoute dir ⟨w, 0⟩ s))) ∧
           ∃ color₀ color₁ : WrappedDeBruijnVertex 1 4 → Bool,
-            color₀ (![0, 0], 0) = false ∧ color₀ (![0, 1], 0) = true ∧
-              color₁ (![0, 0], 0) = true ∧ color₁ (![0, 1], 0) = false ∧
+            color₀ ⟨![0, 0], 0⟩ = false ∧ color₀ ⟨![0, 1], 0⟩ = true ∧
+              color₁ ⟨![0, 0], 0⟩ = true ∧ color₁ ⟨![0, 1], 0⟩ = false ∧
               (∀ v, (wrappedDeBruijnWireInstance Bool 1 4 wire).Valid color₀ v) ∧
               (∀ v, (wrappedDeBruijnWireInstance Bool 1 4 wire).Valid color₁ v) ∧
-              color₀ (wrappedDeBruijnRoute dir (![0, 0], 0) ((1 + 1) ^ 2)) = false ∧
-              color₀ (wrappedDeBruijnRoute dir (![0, 1], 0) ((1 + 1) ^ 2)) = true ∧
-              color₁ (wrappedDeBruijnRoute dir (![0, 0], 0) ((1 + 1) ^ 2)) = true ∧
-              color₁ (wrappedDeBruijnRoute dir (![0, 1], 0) ((1 + 1) ^ 2)) = false ∧
-              (wrappedDeBruijnRoute dir (![0, 0], 0) ((1 + 1) ^ 2)).1 = ![0, 1] ∧
-              (wrappedDeBruijnRoute dir (![0, 1], 0) ((1 + 1) ^ 2)).1 = ![0, 0] := by
+              color₀ (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ ((1 + 1) ^ 2)) = false ∧
+              color₀ (wrappedDeBruijnRoute dir ⟨![0, 1], 0⟩ ((1 + 1) ^ 2)) = true ∧
+              color₁ (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ ((1 + 1) ^ 2)) = true ∧
+              color₁ (wrappedDeBruijnRoute dir ⟨![0, 1], 0⟩ ((1 + 1) ^ 2)) = false ∧
+              (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ ((1 + 1) ^ 2)).word = ![0, 1] ∧
+              (wrappedDeBruijnRoute dir ⟨![0, 1], 0⟩ ((1 + 1) ^ 2)).word = ![0, 0] := by
   let π : Equiv.Perm (Fin 2 → ZMod 2) := Equiv.swap ![0, 0] ![0, 1]
   obtain ⟨dir, wire, hon, _hoff, hroute, hcolor⟩ :=
     exists_color_wrappedDeBruijnRoute_perm (k := 1) (m := 4) π (0 : Fin 5) (by decide)
@@ -94,42 +94,42 @@ example :
     ¬ ∃ dir : WrappedDeBruijnVertex 1 3 → ZMod 2,
       ∃ wire : WrappedDeBruijnVertex 1 3 → Option (ZMod 2),
         (∀ w, ∀ s < (1 + 1) ^ 2,
-          wire (wrappedDeBruijnRoute dir (w, (0 : Fin 4)) s) =
-            some (dir (wrappedDeBruijnRoute dir (w, 0) s))) ∧
-          (∀ w, (wrappedDeBruijnRoute dir (w, 0) ((1 + 1) ^ 2)).1 =
+          wire (wrappedDeBruijnRoute dir ⟨w, (0 : Fin 4)⟩ s) =
+            some (dir (wrappedDeBruijnRoute dir ⟨w, 0⟩ s))) ∧
+          (∀ w, (wrappedDeBruijnRoute dir ⟨w, 0⟩ ((1 + 1) ^ 2)).word =
             (Equiv.swap ![0, 0] ![0, 1] : Equiv.Perm (Fin 2 → ZMod 2)) w) ∧
           ∀ val : (Fin 2 → ZMod 2) → Bool,
             ∃ color : WrappedDeBruijnVertex 1 3 → Bool,
-              (∀ w, color (w, 0) = val w) ∧
+              (∀ w, color ⟨w, 0⟩ = val w) ∧
                 ∀ v, (wrappedDeBruijnWireInstance Bool 1 3 wire).Valid color v := by
   rintro ⟨dir, _wire, hon, hroute, hcolor⟩
   obtain ⟨color, hsrc, hvalid⟩ := hcolor (fun w => decide (w = ![0, 1]))
   have hpow : (1 + 1) ^ 2 = 4 := by decide
-  have hconst : color (wrappedDeBruijnRoute dir (![0, 0], 0) 4) = color (![0, 0], 0) :=
+  have hconst : color (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ 4) = color ⟨![0, 0], 0⟩ :=
     color_wrappedDeBruijnRoute_eq
       (fun s hs => by
         have hs' : s < (1 + 1) ^ 2 := by simpa [hpow] using hs
         simpa [hpow] using hon ![0, 0] s hs')
-      (fun s _ => hvalid (wrappedDeBruijnRoute dir (![0, 0], 0) s))
-  have hlayer : (wrappedDeBruijnRoute dir (![0, 0], 0) 4).2 = 0 := by
+      (fun s _ => hvalid (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ s))
+  have hlayer : (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ 4).layer = 0 := by
     apply Fin.ext
-    rw [val_wrappedDeBruijnRoute_snd]
+    rw [val_wrappedDeBruijnRoute_layer]
     decide
-  have hword : (wrappedDeBruijnRoute dir (![0, 0], 0) 4).1 = ![0, 1] := by
+  have hword : (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ 4).word = ![0, 1] := by
     have h := hroute ![0, 0]
     rw [hpow] at h
     simpa [Equiv.swap_apply_left] using h
-  have hvertex : wrappedDeBruijnRoute dir (![0, 0], 0) 4 = (![0, 1], 0) :=
-    Prod.ext hword hlayer
+  have hvertex : wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ 4 = ⟨![0, 1], 0⟩ :=
+    WrappedDeBruijnVertex.ext hword hlayer
   rw [hvertex, hsrc ![0, 1], hsrc ![0, 0]] at hconst
   exact absurd hconst (by decide)
 
 /-- The same swap from layer `2` on `m = 4`. The four steps visit layers `2, 3, 4, 0`. -/
 example :
     ∃ dir : WrappedDeBruijnVertex 1 4 → ZMod 2,
-      (wrappedDeBruijnRoute dir (![0, 0], 2) 4).1 = ![0, 1] ∧
-      (wrappedDeBruijnRoute dir (![0, 1], 2) 4).1 = ![0, 0] ∧
-      (wrappedDeBruijnRoute dir (![1, 0], 2) 4).1 = ![1, 0] := by
+      (wrappedDeBruijnRoute dir ⟨![0, 0], 2⟩ 4).word = ![0, 1] ∧
+      (wrappedDeBruijnRoute dir ⟨![0, 1], 2⟩ 4).word = ![0, 0] ∧
+      (wrappedDeBruijnRoute dir ⟨![1, 0], 2⟩ 4).word = ![1, 0] := by
   let π : Equiv.Perm (Fin 2 → ZMod 2) := Equiv.swap ![0, 0] ![0, 1]
   obtain ⟨dir, hroute, _hinj⟩ :=
     exists_wrappedDeBruijnRoute_perm (k := 1) (m := 4) π (2 : Fin 5) (by decide)
@@ -143,9 +143,9 @@ example :
 /-- Four layers (`m = 3`) are enough for four steps from layer `0`. -/
 example :
     ∃ dir : WrappedDeBruijnVertex 1 3 → ZMod 2,
-      (wrappedDeBruijnRoute dir (![0, 0], 0) 4).1 = ![0, 1] ∧
-      (wrappedDeBruijnRoute dir (![0, 1], 0) 4).1 = ![0, 0] ∧
-      (wrappedDeBruijnRoute dir (![1, 0], 0) 4).1 = ![1, 0] := by
+      (wrappedDeBruijnRoute dir ⟨![0, 0], 0⟩ 4).word = ![0, 1] ∧
+      (wrappedDeBruijnRoute dir ⟨![0, 1], 0⟩ 4).word = ![0, 0] ∧
+      (wrappedDeBruijnRoute dir ⟨![1, 0], 0⟩ 4).word = ![1, 0] := by
   let π : Equiv.Perm (Fin 2 → ZMod 2) := Equiv.swap ![0, 0] ![0, 1]
   obtain ⟨dir, hroute, _hinj⟩ :=
     exists_wrappedDeBruijnRoute_perm (k := 1) (m := 3) π (0 : Fin 4) (by decide)
@@ -159,8 +159,8 @@ example :
 /-- Width one on a single layer: one step swaps the two words. -/
 example :
     ∃ dir : WrappedDeBruijnVertex 0 0 → ZMod 2,
-      (wrappedDeBruijnRoute dir (![0], 0) 1).1 = ![1] ∧
-      (wrappedDeBruijnRoute dir (![1], 0) 1).1 = ![0] := by
+      (wrappedDeBruijnRoute dir ⟨![0], 0⟩ 1).word = ![1] ∧
+      (wrappedDeBruijnRoute dir ⟨![1], 0⟩ 1).word = ![0] := by
   let π : Equiv.Perm (Fin 1 → ZMod 2) := Equiv.swap ![0] ![1]
   obtain ⟨dir, hroute, _hinj⟩ :=
     exists_wrappedDeBruijnRoute_perm (k := 0) (m := 0) π (0 : Fin 1) (by decide)
@@ -175,20 +175,20 @@ private example :
       ∀ p : (Fin 1 → ZMod 2) × ZMod 2,
         wrappedDeBruijnSuccessor p.2
           (wrappedDeBruijnRoute dir
-            (wrappedDeBruijnSuccessor p.2 (wrappedDeBruijnGateWord 1 p.1, 10)) 9) =
-          (wrappedDeBruijnGateWord 1 (fun i => p.1 i + 1), 10) := by
+            (wrappedDeBruijnSuccessor p.2 ⟨wrappedDeBruijnGateWord 1 p.1, 10⟩) 9) =
+          ⟨wrappedDeBruijnGateWord 1 (fun i => p.1 i + 1), 10⟩ := by
   let swap : ((Fin 1 → ZMod 2) × ZMod 2) ↪ ((Fin 1 → ZMod 2) × ZMod 2) :=
     ((Equiv.addRight (1 : Fin 1 → ZMod 2)).prodCongr (.refl _)).toEmbedding
   obtain ⟨dir, hroute, _⟩ := exists_wrappedDeBruijnRoute_gatePorts
     (m := 10) (Function.Embedding.refl _) swap (by decide)
   refine ⟨dir, fun p => ?_⟩
-  have hin : wrappedDeBruijnSuccessor p.2 (wrappedDeBruijnGateWord 1 p.1, (10 : Fin 11)) =
-      (wrappedDeBruijnGateInputWord 1 p, 0) :=
-    Prod.ext (wrappedDeBruijnWordStep_gateWord p) rfl
-  have hend : wrappedDeBruijnRoute dir (wrappedDeBruijnGateInputWord 1 p, 0) 9 =
-      (wrappedDeBruijnGateOutputWord 1 (swap p), 9) := hroute p
+  have hin : wrappedDeBruijnSuccessor p.2 ⟨wrappedDeBruijnGateWord 1 p.1, (10 : Fin 11)⟩ =
+      ⟨wrappedDeBruijnGateInputWord 1 p, 0⟩ :=
+    WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateWord p) rfl
+  have hend : wrappedDeBruijnRoute dir ⟨wrappedDeBruijnGateInputWord 1 p, 0⟩ 9 =
+      ⟨wrappedDeBruijnGateOutputWord 1 (swap p), 9⟩ := hroute p
   rw [hin, hend]
-  exact Prod.ext (wrappedDeBruijnWordStep_gateOutputWord (swap p)) rfl
+  exact WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateOutputWord (swap p)) rfl
 
 /-- One gate computes `a && !b` from two free labels on the verifier's padded clock. The same
 CNF admits `true, false` with output `true`, rejects two false inputs with output `true`, and
@@ -198,11 +198,11 @@ private example :
     let good : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![0, 0] ∨ w = ![1, 1])
     let bad : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![1, 1])
     ∃ clauses : List (WrappedDeBruijnClause 3 m),
-      (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = good w) ∧
+      (∃ color, (∀ w, color ⟨wrappedDeBruijnGateWord 2 w, Fin.last m⟩ = good w) ∧
         (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ∧
-      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = bad w) ∧
+      ¬ (∃ color, (∀ w, color ⟨wrappedDeBruijnGateWord 2 w, Fin.last m⟩ = bad w) ∧
         (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ∧
-      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = false) ∧
+      ¬ (∃ color, (∀ w, color ⟨wrappedDeBruijnGateWord 2 w, Fin.last m⟩ = false) ∧
         (wrappedDeBruijnCNFOfClauses clauses).eval color = true) := by
   let gate : (Fin 2 → ZMod 2) → Option (Bool → Bool → Bool) := fun w =>
     if w = ![1, 1] then some (fun a b => a && !b) else none

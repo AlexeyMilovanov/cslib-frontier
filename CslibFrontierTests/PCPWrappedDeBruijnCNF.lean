@@ -20,7 +20,7 @@ namespace CslibFrontierTests.PCPWrappedDeBruijnCNF
 open Cslib.PCP
 
 /-- A one-bit word on the single layer. The zero successor is the vertex itself. -/
-def loopAnchor : WrappedDeBruijnVertex 0 0 := (fun _ => 0, 0)
+def loopAnchor : WrappedDeBruijnVertex 0 0 := { word := fun _ => 0, layer := 0 }
 
 /-- `false` and `true` are required of the same self-loop vertex. -/
 def loopClause : WrappedDeBruijnClause 0 0 :=
@@ -28,7 +28,7 @@ def loopClause : WrappedDeBruijnClause 0 0 :=
 
 /-- A coloring of the two one-bit vertices, named by the color of word `0` and of word `1`. -/
 def paint (b0 b1 : Bool) : WrappedDeBruijnVertex 0 0 → Bool :=
-  fun v => if v.1 0 = 0 then b0 else b1
+  fun v => if v.word 0 = 0 then b0 else b1
 
 /-- All eight polarity patterns at a given anchor. -/
 def allPolarities {k m : ℕ} (anchor : WrappedDeBruijnVertex k m) :
@@ -106,7 +106,7 @@ example : (wrappedDeBruijnCNFOfClauses ([] : List (WrappedDeBruijnClause 0 0))).
 
 /-- A two-bit anchor on a graph with two layers. Width `1` is not the self-loop case. -/
 def wideAnchor : WrappedDeBruijnVertex 1 1 :=
-  (fun j => if j.val = 0 then 0 else 1, 0)
+  { word := fun j => if j.val = 0 then 0 else 1, layer := 0 }
 
 /-- Every local slot of `wideAnchor` requires color index `1`. -/
 def wideClause : WrappedDeBruijnClause 1 1 :=
@@ -180,8 +180,8 @@ example : wrappedDeBruijnEncodedCNFAccepts [wrappedDeBruijnEncodedClauseOf wideC
 
 private def selectedClockClauses (satisfiable : Bool) :
     List (WrappedDeBruijnClause 0 (wrappedDeBruijnClockOrder 0)) :=
-  if satisfiable then [⟨(0, 0), fun _ => true⟩]
-  else allPolarities (0, 0)
+  if satisfiable then [⟨⟨0, 0⟩, fun _ => true⟩]
+  else allPolarities ⟨0, 0⟩
 
 open Cslib Cslib.Probability in
 open scoped ENNReal in
@@ -206,7 +206,7 @@ example (b : Bool) :
   · subst b
     apply (satisfiable_wrappedDeBruijnCNFInstance_iff _).mp
     refine ⟨fun _ => true, fun v cl hcl _ => ?_⟩
-    change cl ∈ [⟨(0, 0), fun _ => true⟩] at hcl
+    change cl ∈ [⟨⟨0, 0⟩, fun _ => true⟩] at hcl
     have hcl' := List.mem_singleton.mp hcl
     subst cl
     exact ⟨0, rfl⟩
@@ -214,7 +214,7 @@ example (b : Bool) :
       subst b
       intro hsat
       obtain ⟨color, hcolor⟩ := (satisfiable_wrappedDeBruijnCNFInstance_iff _).mpr hsat
-      let anchor : WrappedDeBruijnVertex 0 (wrappedDeBruijnClockOrder 0) := (0, 0)
+      let anchor : WrappedDeBruijnVertex 0 (wrappedDeBruijnClockOrder 0) := ⟨0, 0⟩
       let reads := ![color anchor, color (wrappedDeBruijnSuccessor 0 anchor),
         color (wrappedDeBruijnSuccessor 1 anchor)]
       have hall : ∀ c : Fin 3 → Bool, ∃ p : Fin 8, ∀ i : Fin 3,
