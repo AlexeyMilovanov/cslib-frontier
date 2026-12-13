@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorUpperBound
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.Multiplexor
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.HalfDuplex
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.XORKRW
@@ -20,6 +21,9 @@ Umbrella module re-exporting three relaxations, structural reductions, and uncon
 communication lower bounds in the Karchmer–Raz–Wigderson (KRW) program for separating `P` from
 `NC¹`:
 
+* `CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorUpperBound`:
+  a deterministic `(3/2)n + O(log n)` upper bound for vector XOR composition with
+  the universal relation, including the private-table game with explicit rejection.
 * `CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.Multiplexor`: Or Meir's
   multiplexor relation `MuxRel n`, shared-table composition `KWMuxCompose f n`, tight upper and
   Shannon lower bounds, and completeness reduction `WeakMuxKRWConjecture → P ⊄ NC¹` [Meir2020].

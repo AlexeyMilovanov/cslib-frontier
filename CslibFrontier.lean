@@ -9158,6 +9158,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Single
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.List
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps
+public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorUpperBound
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoOrdinary
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204SigningROM
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
