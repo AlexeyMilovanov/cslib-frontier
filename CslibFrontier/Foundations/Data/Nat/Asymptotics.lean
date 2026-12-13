@@ -98,6 +98,16 @@ theorem eventually_mul_add_one_pow_le_pow (c k : ℕ) {b : ℕ} (hb : 1 < b) :
     ∀ᶠ n : ℕ in atTop, c * (n + 1) ^ k ≤ b ^ n := by
   simpa only [Nat.div_one] using eventually_mul_add_one_pow_le_pow_div c k 1 hb one_pos
 
+/-- Any fixed multiple of a fixed power of the rounded logarithm is eventually
+at most its argument. -/
+theorem eventually_mul_pow_clog_le (c k : ℕ) {b : ℕ} (hb : 1 < b) :
+    ∀ᶠ d : ℕ in atTop, c * clog b d ^ k ≤ d := by
+  filter_upwards [(tendsto_log_atTop hb).eventually
+    (eventually_mul_add_one_pow_le_pow c k hb), eventually_ge_atTop 1] with d hd hd1
+  exact (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
+    (clog_le_of_le_pow (lt_pow_succ_log_self hb d).le) k)).trans
+    (hd.trans (pow_log_le_self b (by omega)))
+
 /-- Every fixed multiple of `n ^ k` is eventually at most `b ^ (n / m)` for `1 < b` and `0 < m`. -/
 theorem eventually_mul_pow_le_pow_div (c k m : ℕ) {b : ℕ} (hb : 1 < b) (hm : 0 < m) :
     ∀ᶠ n : ℕ in atTop, c * n ^ k ≤ b ^ (n / m) :=
