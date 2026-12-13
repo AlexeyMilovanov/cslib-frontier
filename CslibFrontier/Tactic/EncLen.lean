@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public meta import Lean.Elab.Tactic.Omega
+public meta import Lean.Elab.Tactic.Omega.Frontend
 public meta import Lean.Elab.Tactic.Simp
 
 /-!
@@ -44,6 +44,52 @@ namespace Cslib.Tactic.EncLen
 
 open Lean Parser.Tactic Elab Tactic Turing.MultiTapeTM
 
+/-- Per-environment cache for the fixed `enc_len` `SimpTheorems` table, populated on first use and
+shared across invocations in the same file (including parallel proofs). All 17 constants in
+`encLenFixedTheorems` are closed imported `Prop` theorems whose LHS heads are semireducible or
+inductive constants imported by this module, so indexing them via `SimpTheorems.addConst` (at
+`.reducible` transparency) is invariant within a module (including under `withEncodingGuard`'s
+`.irreducible` marking). Parallel proofs computing the same table concurrently race idempotently,
+and the extension exports no entries. -/
+private meta initialize encLenBaseThmsExt :
+    PersistentEnvExtension Empty Empty (Option (IO.Ref (Option Meta.SimpTheorems))) ←
+  registerPersistentEnvExtension {
+    mkInitial := pure none
+    addImportedFn := fun _ => some <$> IO.mkRef none
+    addEntryFn := fun cache _ => cache
+    exportEntriesFn := fun _ => #[] }
+
+/-- `simpOnlyBuiltins` (`eq_self`, `iff_self`) followed by the 15 fixed encoding-length lemmas. -/
+private meta def encLenFixedTheorems : Array Name := #[
+  ``eq_self, ``iff_self,
+  ``Turing.MultiTapeTM.length_encProd,
+  ``Turing.MultiTapeTM.length_delimit,
+  ``Turing.MultiTapeTM.encUnary_apply,
+  ``List.length_replicate,
+  ``Turing.MultiTapeTM.encBits_apply,
+  ``Turing.MultiTapeTM.encBool_apply,
+  ``Turing.MultiTapeTM.encSilentOption_none,
+  ``Turing.MultiTapeTM.encSilentOption_some,
+  ``Turing.MultiTapeTM.encSum_inl,
+  ``Turing.MultiTapeTM.encSum_inr,
+  ``Turing.MultiTapeTM.encList_nil,
+  ``Turing.MultiTapeTM.encList_cons,
+  ``List.length_nil,
+  ``List.length_cons,
+  ``List.length_append
+]
+
+private meta def getEncLenBaseTheorems : MetaM Meta.SimpTheorems := do
+  let cache? := encLenBaseThmsExt.getState (← getEnv)
+  if let some ref := cache? then
+    if let some thms ← ref.get then
+      return thms
+  let thms ← encLenFixedTheorems.foldlM (init := ({} : Meta.SimpTheorems)) fun s decl =>
+    s.addConst decl
+  if let some ref := cache? then
+    ref.set (some thms)
+  return thms
+
 /-- `enc_len` closes a linear bound on encoded lengths: it expands standard encodings (pairs,
 frames, unary numbers, raw bit lists, Booleans, options, sums, and `nil`/`cons` of framed lists)
 into the lengths of their fields with `simp only`, then runs `omega`.
@@ -56,21 +102,32 @@ syntax (name := encLen) "enc_len" (" [" (simpStar <|> simpErase <|> simpLemma),*
   (location)? : tactic
 
 elab_rules : tactic
-  | `(tactic| enc_len $[[$args,*]]? $[$loc]?) => focus do
-    let args := (args.map (·.getElems)).getD #[]
-    try
-      evalTactic (← `(tactic| simp only [length_encProd, length_delimit, encUnary_apply,
-        List.length_replicate, encBits_apply, encBool_apply, encSilentOption_none,
-          encSilentOption_some,
-        encSum_inl, encSum_inr, encList_nil, encList_cons, List.length_nil, List.length_cons,
-        List.length_append, $args,*] $[$loc]?))
-    catch ex =>
-      throwError "enc_len: the expansion failed: {ex.toMessageData}\n\
-        If there is no encoded length to expand, use `omega`."
+  | `(tactic| enc_len%$tk $[[$args,*]]? $[$loc]?) => focus do
+    withMainContext do
+      let baseThms ← getEncLenBaseTheorems
+      let congrTheorems ← Meta.getSimpCongrTheorems
+      let mut ctx ← Meta.Simp.mkContext
+        (config := {})
+        (simpTheorems := #[baseThms])
+        congrTheorems
+      let mut simprocs : Meta.Simp.SimprocsArray := #[{}]
+      if let some args := args then
+        let argsStx := Syntax.node .none nullKind
+          #[Syntax.missing, Syntax.node .none nullKind args.elemsAndSeps, Syntax.missing]
+        let r ← elabSimpArgs argsStx ctx simprocs (eraseLocal := false) (kind := .simp)
+        ctx := r.ctx
+        simprocs := r.simprocs
+      let loc := expandOptLocation (mkOptionalNode loc)
+      try
+        let stats ← simpLocation ctx simprocs (discharge? := none) loc
+        Meta.Simp.reportDiag stats.diag
+      catch ex =>
+        throwError "enc_len: the expansion failed: {ex.toMessageData}\n\
+          If there is no encoded length to expand, use `omega`."
     if (← getUnsolvedGoals).isEmpty then return
     let goal ← getMainGoal
     try
-      evalTactic (← `(tactic| omega))
+      Meta.withReducibleAndInstances (evalAssumption tk) <|> Omega.omegaDefault
     catch ex =>
       throwError "enc_len: `omega` could not close the expanded goal. Products are atoms, so \
         bound them by facts in context, and unfold local encodings with `enc_len [eFoo_apply]`.\n\

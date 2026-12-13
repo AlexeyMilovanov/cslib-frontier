@@ -136,3 +136,50 @@ example (a : α) (b : β) (k : ℕ) :
 #guard_msgs in
 example (n : ℕ) : (encUnary n).length ≤ n := by
   enc_len [noSuchLemma]
+
+/-! Erasing a cached base lemma suppresses it locally without mutating the cached base table. -/
+
+example (a : α) (b : β) (n : ℕ) :
+    (encUnary n).length + (encProd eA eB (a, b)).length =
+      n + (encProd eA eB (a, b)).length := by
+  enc_len [-length_encProd]
+
+/--
+error: enc_len: the expansion failed: `simp` made no progress
+If there is no encoded length to expand, use `omega`.
+-/
+#guard_msgs in
+example (a : α) (b : β) : (eA a).length ≤ (encProd eA eB (a, b)).length := by
+  enc_len [-length_encProd]
+
+example (a : α) (b : β) : (eA a).length ≤ (encProd eA eB (a, b)).length := by
+  enc_len
+
+/-! Simproc, reversed lemma, wildcard, and local `let` arguments work as in `simp only`. -/
+
+example (n : ℕ) : (if True then encUnary n else encUnary 0).length = n := by
+  enc_len [↓reduceIte]
+
+example (w : List Bool) (n : ℕ) (h : encUnary n = w) : w.length = n := by
+  enc_len [← h]
+
+example (a : α) (b : β) (m : ℕ) (h : (eA a).length = m) :
+    m ≤ (encProd eA eB (a, b)).length := by
+  enc_len [*]
+
+example (a : α) (b : β) :
+    let w := encProd eA eB (a, b)
+    (eA a).length ≤ w.length := by
+  intro w
+  enc_len [w]
+
+/-! Programmatic invocation with pos-less synthetic syntax does not depend on `getRef`. -/
+
+example (p : ℕ × Bool) (T : ℕ) (h : (eLocal p).length ≤ T) : p.1 ≤ T := by
+  run_tac do
+    let stx ← withTheReader Lean.Core.Context (fun ctx => { ctx with ref := .missing }) do
+      let hId := Lean.mkIdent `h
+      `(tactic| enc_len [eLocal_apply] at $hId:ident ⊢)
+    if stx.raw.getPos?.isSome then
+      throwError "expected pos-less syntax"
+    Lean.Elab.Tactic.evalTactic stx
