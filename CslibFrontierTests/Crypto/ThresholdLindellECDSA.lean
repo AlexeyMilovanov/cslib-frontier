@@ -7,8 +7,10 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA
-import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA.Word
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -30,15 +32,20 @@ Concrete executable and theorem-level non-vacuity witnesses and negative boundar
   - Violating `B_ρ * q + q ^ 2 ≤ N` (`B_ρ = 200` with `ρ = 180`) causes wraparound modulo `1189` so
     `lindell2PSign` disagrees with `ecdsaSign` and fails `ecdsaVerify`.
   - Degenerate zero-coordinate signatures `(0, s)` and `(r, 0)` are rejected by `ecdsaVerify`.
+* **Word-level Schnorr-group witness (`(p, q, g) = (23, 11, 2)`, `N = 59 * 61 = 3599`,
+  `B_ρ = 300`, `n = 6`)**: exercises concrete executable word signing (`q = 5, N = 11 * 13 = 143`,
+  `lindellWordParty1Finish` on `lindellWordScaleAddC3`), `LindellWordSchedule schnorrGroups`,
+  `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
+  `closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.ThresholdLindellECDSA
 
-open Cslib Cslib.Crypto Cslib.Crypto.Paillier
+open Cslib Cslib.Crypto Cslib.Crypto.Paillier Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.Threshold Cslib.Probability
-open scoped Cslib.Probability.PMF
+open scoped Cslib.Probability.PMF ENNReal
 
 private theorem prime_7 : Nat.Prime 7 := by decide
 private theorem prime_29 : Nat.Prime 29 := by decide
@@ -279,5 +286,109 @@ theorem boundary_zero_sig_rejected :
   decide
 
 end Concrete
+
+section WordConcrete
+
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+/-- Concrete Schnorr-group description `(p, q, g) = (23, 11, 2)` of prime order `q = 11`. -/
+private def schnorr23 : SchnorrGroup.Desc where
+  modulus := 23
+  order := 11
+  generatorResidue := 2
+  prime_modulus := by decide
+  prime_order := by decide
+  one_lt_generator := by decide
+  generator_lt := by decide
+  generator_pow := by decide
+
+/-- Concrete balanced Paillier modulus `N = 59 * 61 = 3599` (both primes have `size = 6`). -/
+private def balMod3599 : BalancedModulus.Desc :=
+  ⟨(59, 61), by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- Concrete polynomial-time `LindellWordSchedule` over `schnorrGroups` at `(23, 11, 2)` with
+`B_ρ = 300`, `m' = 2`, `x_corrupt = 3`, `k_corrupt = 4`. -/
+private def testWordSchedule : LindellWordSchedule schnorrGroups where
+  groupDesc _ := schnorr23
+  rxWord _ w := ofBits w
+  blindingBound _ := 300
+  msg _ := 2
+  corruptKeyShare _ := 3
+  corruptNonceShare _ := 4
+  blindingBound_pos _ := by decide
+  corruptKeyShare_ne_zero _ := by decide
+  corruptNonceShare_ne_zero _ := by decide
+  computableInPolyTime_groupDesc := by realize_ppt
+  computableInPolyTime_rxWord := by realize_ppt
+  computableInPolyTime_blindingBound := by realize_ppt
+  computableInPolyTime_msg := by realize_ppt
+  computableInPolyTime_corruptKeyShare := by realize_ppt
+  computableInPolyTime_corruptNonceShare := by realize_ppt
+
+/-- Concrete executable check: at `q = 5, N = 11 * 13 = 143, ρ = 12` (`20 * 5 + 5 ^ 2 = 125 ≤ 143`),
+`lindellWordParty1Finish` on `lindellWordScaleAddC3` agrees with
+`(ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 1).2`. -/
+theorem witness_lindell_word_exec_q5_N143 :
+    let pk := encNat 143
+    let sk := encProd encNat encNat (143, 10 * 12)
+    let cKey := encNat (Paillier.ciphertext 143 2 1)
+    let ctShift := encNat (Paillier.ciphertext 143 (12 * 5 + lindellWordMtilde 5 4 1) 1)
+    let c3 := lindellWordScaleAddC3 pk cKey ctShift (lindellWordVtilde 5 4 3 4)
+    lindellWordParty1Finish sk 5 3 c3 =
+      (ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 1).2 := by
+  decide
+
+/-- Concrete word-level non-vacuity witness on `schnorrGroups` `(23, 11, 2)` and `N = 59 * 61 =
+3599` (`B_ρ = 300`, `n = 6`): instantiates
+`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
+`closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView` across the
+nonempty `Paillier.encrypt` support. -/
+theorem witness_lindell_word_schnorr23_N3599 :
+    (ProbComp.eval (Paillier.encrypt 6 (encNat balMod3599.modulus) 3)).support.Nonempty ∧
+    (∀ cKey ∈ (ProbComp.eval (Paillier.encrypt 6 (encNat balMod3599.modulus) 3)).support,
+      (∀ c₃ ∈ (ProbComp.eval (lindellWordParty2Msg 6 (encNat balMod3599.modulus) 11 300 cKey
+          5 8 7 2)).support,
+        lindellWordParty1Finish (encProd encNat encNat (balMod3599.modulus, balMod3599.totient))
+          11 4 c₃ = (ecdsaWordSign 11 (3 * 5 % 11) (4 * 8 % 11) 7 2).2) ∧
+      CloseTo
+        (ProbComp.eval (lindellWordParty1RealView schnorrGroups testWordSchedule 6
+          (encNat balMod3599.modulus)
+          (encProd encNat encNat (balMod3599.modulus, balMod3599.totient)) cKey))
+        (ProbComp.eval (lindellWordParty1SimView schnorrGroups testWordSchedule 6
+          (encNat balMod3599.modulus)
+          (encProd encNat encNat (balMod3599.modulus, balMod3599.totient)) cKey))
+        ((11 : ℝ≥0∞) / 300 + 16 / 2 ^ 6)) ∧
+    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encBits)))
+      encLindellParty1WordView
+      (fun ⟨n, pk, sk, cK⟩ => lindellWordParty1SimView schnorrGroups testWordSchedule n pk sk cK) :=
+  by
+  have hguard : 300 * 11 + 11 ^ 2 ≤ balMod3599.modulus := by decide
+  have hsize : 6 ≤ balMod3599.p.size ∧ 6 ≤ balMod3599.q.size := by decide
+  refine ⟨PMF.support_nonempty _, fun cKey hcKey => ⟨?_, ?_⟩,
+    isPPTOn_lindellWordParty1SimView schnorrGroups testWordSchedule⟩
+  · intro c₃ hc₃
+    let x₁ : (ZMod 11)ˣ := Units.mk0 3 (by decide)
+    let k₁ : (ZMod 11)ˣ := Units.mk0 4 (by decide)
+    let x₂ : (ZMod 11)ˣ := Units.mk0 5 (by decide)
+    let k₂ : (ZMod 11)ˣ := Units.mk0 8 (by decide)
+    have hx₁ : (x₁ : ZMod 11).val = 3 := rfl
+    have hk₁ : (k₁ : ZMod 11).val = 4 := rfl
+    have hx₂ : (x₂ : ZMod 11).val = 5 := rfl
+    have hk₂ : (k₂ : ZMod 11).val = 8 := rfl
+    have hr : (7 : ZMod 11).val = 7 := rfl
+    have hm : (2 : ZMod 11).val = 2 := rfl
+    rw [← hx₁] at hcKey
+    rw [← hx₂, ← hk₂, ← hr, ← hm] at hc₃
+    have hfin := lindellWordParty1Finish_mem_support_lindellWordParty2Msg balMod3599 6 300 hguard
+      x₁ k₁ x₂ k₂ (7 : ZMod 11) (2 : ZMod 11) hcKey hc₃
+    rw [hk₁] at hfin
+    exact hfin.trans (congrArg Prod.snd (ecdsaWordSign_eq (x₁ * x₂) (k₁ * k₂) 7 2)).symm
+  · have h3 : testWordSchedule.corruptKeyShare 6 %
+        schnorrGroups.order (testWordSchedule.groupDesc 6) = 3 := rfl
+    rw [← h3] at hcKey
+    exact closeTo_lindellWordParty1RealView_simView schnorrGroups testWordSchedule 6 balMod3599
+      hsize hguard hcKey
+
+end WordConcrete
 
 end CslibFrontierTests.ThresholdLindellECDSA
