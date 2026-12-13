@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
+import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.FieldTheory.Finite.Basic
@@ -28,9 +29,6 @@ proves the Grigoriev–Karpinski / Grigoriev–Razborov finite-field rank-splitt
   fan-in.
 * `Cslib.Circuits.Arithmetic.DepthThreeCircuit`: a finite sum of `DepthThreeTerm`s, with
   `topFanIn`, `totalSize`, `polynomial`, `compAffine`, and `restrictLast`.
-* `Cslib.Circuits.Arithmetic.DepthThreeFiniteField.redExp`,
-  `Cslib.Circuits.Arithmetic.DepthThreeFiniteField.reducePolyExponents`: coordinate-wise exponent
-  reduction modulo `a ^ q = a` over a finite field of cardinality `q`.
 
 ## Main results
 
@@ -555,80 +553,12 @@ theorem SPCircuit.exists_depthThreeCircuit_of_productDepth_le_one
 
 end SPCircuitCollapse
 
-/-! ### Finite-field exponent reduction -/
-
-namespace DepthThreeFiniteField
-
-/-- Reduced exponent modulo `a ^ q = a` on a finite field of cardinality `q`. -/
-@[expose] def redExp (q n : ℕ) : ℕ :=
-  if n = 0 then 0 else (n - 1) % (q - 1) + 1
-
-/-- Zero reduces to zero under `redExp`. -/
-theorem redExp_zero (q : ℕ) : redExp q 0 = 0 := rfl
-
-/-- For `1 < q`, every reduced exponent is at most `q - 1`. -/
-theorem redExp_le {q n : ℕ} (hq : 1 < q) : redExp q n ≤ q - 1 := by
-  by_cases hn : n = 0
-  · simp [redExp, hn]
-  · simp only [redExp, hn, ↓reduceIte]
-    have hlt := Nat.mod_lt (n - 1) (show 0 < q - 1 by omega)
-    omega
-
-/-- Exponent reduction never increases an exponent. -/
-theorem redExp_le_self (q n : ℕ) : redExp q n ≤ n := by
-  by_cases hn : n = 0
-  · simp [redExp, hn]
-  · simp only [redExp, hn, ↓reduceIte]
-    have hmod := Nat.mod_le (n - 1) (q - 1)
-    omega
-
-private theorem pow_redExp_eq {K : Type*} [Field K] [Fintype K] (a : K) (n : ℕ) :
-    a ^ redExp (Fintype.card K) n = a ^ n := by
-  by_cases hn : n = 0
-  · simp [redExp, hn]
-  · simp only [redExp, hn, ↓reduceIte]
-    by_cases ha : a = 0
-    · subst ha
-      rw [zero_pow (by omega), zero_pow hn]
-    · have hq : 1 < Fintype.card K := Fintype.one_lt_card
-      have hpow1 : a ^ (Fintype.card K - 1) = 1 := FiniteField.pow_card_sub_one_eq_one a ha
-      have hdiv : n = (Fintype.card K - 1) * ((n - 1) / (Fintype.card K - 1)) +
-          ((n - 1) % (Fintype.card K - 1) + 1) := by
-        have := Nat.div_add_mod (n - 1) (Fintype.card K - 1)
-        omega
-      conv_rhs => rw [hdiv, pow_add, pow_mul, hpow1, one_pow, one_mul]
-
-/-- Exponent-reduced polynomial obtained by replacing each coordinate exponent `e i` with
-`redExp q (e i)`. -/
-@[expose] noncomputable def reducePolyExponents {σ : Type*} {R : Type*} [CommRing R]
-    (q : ℕ) (P : MvPolynomial σ R) : MvPolynomial σ R :=
-  ∑ d ∈ P.support, monomial (Finsupp.mapRange (redExp q) (redExp_zero q) d) (P.coeff d)
-
-/-- Reducing coordinate exponents modulo `|K| - 1` preserves polynomial evaluation on embedded
-`K`-points. -/
-theorem eval_reducePolyExponents {K : Type*} [Field K] [Fintype K]
-    {L : Type*} [CommRing L] {σ : Type*} [Finite σ] (φ : K →+* L)
-    (P : MvPolynomial σ L) (u : σ → K) :
-    MvPolynomial.eval (fun a => φ (u a)) (reducePolyExponents (Fintype.card K) P) =
-      MvPolynomial.eval (fun a => φ (u a)) P := by
-  let _ := Fintype.ofFinite σ
-  simp only [reducePolyExponents, map_sum, eval_monomial]
-  conv_rhs => rw [P.as_sum]
-  simp only [map_sum, eval_monomial]
-  refine Finset.sum_congr rfl fun d _ => ?_
-  congr 1
-  rw [Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-    Finsupp.prod_fintype _ _ (fun _ => pow_zero _)]
-  refine Finset.prod_congr rfl fun a _ => ?_
-  rw [Finsupp.mapRange_apply, ← map_pow, ← map_pow, pow_redExp_eq]
-
-end DepthThreeFiniteField
-
 /-! ### Finite-field rank splitting -/
 
 section FiniteFieldRankSplitting
 
-open DepthThreeFiniteField
+open Cslib.FieldTheory.Finite
+  (redExp redExp_zero redExp_le redExp_le_self reducePolyExponents eval_reducePolyExponents)
 
 namespace DepthThreeTerm
 

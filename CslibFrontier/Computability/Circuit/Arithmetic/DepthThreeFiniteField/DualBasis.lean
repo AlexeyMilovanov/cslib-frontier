@@ -12,6 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.RankSplitting
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.NatDegree
@@ -1070,6 +1071,8 @@ private theorem linearIndependent_tensor_dualBasis (K : Type u) [Field K] [Finty
           evalTail_eq_zero_of_tensor_sum_eq_zero K c hc yTail (d 0)) (Fin.tail d)
     simpa [Fin.cons_self_tail] using hcoeff_cons
 
+open Cslib.FieldTheory.Finite
+  (redExp redExp_zero redExp_le redExp_le_self reducePolyExponents eval_reducePolyExponents) in
 private theorem lowDegree_eval_mem_monomSpan (K : Type u) [Field K] [Fintype K]
     {m D : ℕ} (G : Finset (Fin m → K)) (P : MvPolynomial (Fin m) (QuadExt K))
     (hPdeg : 2 * P.totalDegree ≤ (Fintype.card K - 1) * m + 2 * D) :

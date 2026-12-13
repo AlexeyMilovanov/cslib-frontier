@@ -3494,6 +3494,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Basic
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster
+public import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ClosedSubgroup.LieAlgebra
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound
 public import CslibFrontier.Computability.Complexity.FineGrained.Assignment
@@ -11725,6 +11726,7 @@ public import CslibFrontier.GameTheory.Congestion.Pricing.ParallelSerial
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.GameTheory.RandomAssignment.ProbabilisticSerial
+public import CslibFrontier.Foundations.FieldTheory.Finite.KasamiLinPeterson
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.BurstExit
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Defs
