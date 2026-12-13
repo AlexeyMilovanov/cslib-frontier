@@ -1373,73 +1373,6 @@ theorem realizesBounded_fastBpReadAt :
 
 /-! ## Section 4: Unconditional Non-Vacuity & Accessor Composition Witness -/
 
-private theorem thirtySix_le_offPageDir_le_epochMetaWordsWhp (c w N : ℕ)
-    (hth : whpThreshold c ≤ N) :
-    36 ≤ offPageDir c w N ∧ offPageDir c w N ≤ epochMetaWordsWhp c w N := by
-  rw [← offEpochEnd_eq_epochMetaWordsWhp (c := c) (w := w) hth]
-  wram_omega
-
-private theorem witness_ready_exists :
-    ∃ (w : ℕ) (fl : FastEpochLayout) (s : Memory.State),
-      FastLayoutReady w fl s ∧
-      fl.io.StateInvWithSlack s.mem 0 0 := by
-  let U := whpThreshold 2
-  let w := max 256 (128 + 60000 * U * Dynamic.logLogFactor U + 120 + U * (quotBitsWhp U U + 2) + 4)
-  let io : SlotIoLayout := { usePaged := 0, sideBit := 0, pgL :=
-    { w, qBits := quotBitsWhp U U, vBits := valBits 4, ptrB := 0, pgB := 0, maxPages := 0,
-      nCap := U, metaBase := 0, hdrBase := 0, offDir := 0, offTail := 0,
-      itemBase := 128 + epochMetaWordsWhp 2 w U } }
-  let fl : FastEpochLayout := { c := 2, U, V := 4, w, N := U, metaBase := 128, pBase := 0, io }
-  let frW := 128 + epochMetaWordsWhp 2 w U + packedWords U (quotBitsWhp U U + valBits 4) w
-  have hceil (A : ℕ) : (A + w - 1) / w ≤ A := by
-    rcases A with _ | A
-    · exact (Nat.div_eq_of_lt (by omega : 0 + w - 1 < w)).le
-    · refine Nat.div_le_of_le_mul (by
-        rw [show A + 1 + w - 1 = A + w by omega]
-        nlinarith [show 1 ≤ w by omega])
-  have hvB : valBits 4 = 2 := by decide
-  have hfrW_lt : frW < w := by
-    have := (epochMetaWordsWhp_le_bits 2 w U).trans (Nat.add_le_add_right (hceil _) 120)
-    have hpk : packedWords U (quotBitsWhp U U + valBits 4) w ≤ U * (quotBitsWhp U U + 2) + 2 := by
-      unfold packedWords
-      rw [hvB]
-      exact Nat.add_le_add_right (hceil _) 2
-    omega
-  have hwU : U < 2 ^ w := by
-    have := Dynamic.one_le_logLogFactor U
-    have : U ≤ 60000 * U * Dynamic.logLogFactor U := by nlinarith
-    exact (by omega : U < w).trans Nat.lt_two_pow_self
-  have hout : ∀ a, a < 128 + epochMetaWordsWhp 2 w U → a ∉ io.ownedSet := fun a h m => by
-    simp only [SlotIoLayout.ownedSet, PageArenaLayout.itemSet, io, ↓reduceIte, Set.mem_Ico] at m
-    omega
-  have hpg := thirtySix_le_offPageDir_le_epochMetaWordsWhp 2 w U le_rfl
-  have hv : fl.Valid w frW :=
-    { thresh_le := le_rfl, N_le_U := le_rfl, fits_U := hwU, V_pos := by decide
-      w_eq := rfl, pBase_lt_meta := by decide, meta_frontier := Nat.le_add_right _ _
-      fits_frontier := hfrW_lt.trans Nat.lt_two_pow_self
-      io_valid := ⟨by omega, rfl, ((Nat.sub_le _ _).trans
-        (Nat.clog_mono_right 2 (Nat.le_succ U))).trans (globalPtrBits_le_w le_rfl hwU),
-        show valBits 4 ≤ w from hvB ▸ (by omega : 2 ≤ w),
-        fun _ h => absurd rfl h, fun h => absurd rfl h⟩
-      io_frontier := le_rfl, nCap_eq := rfl, qBits_le := le_rfl, vBits_eq := rfl, hdrBase_eq := rfl
-      disj_pBase_io := fun a _ ha => by
-        dsimp only [fl] at ha
-        exact hout a (by omega)
-      disj_fast_io := fun a h => hout a (by
-        dsimp only [fl] at h
-        rcases h with ⟨_, _⟩ | ⟨_, _⟩
-        · omega
-        · omega) }
-  let s : Memory.State := ⟨fun a => if a < 64 then fl.paramWord a else 0, frW⟩
-  have hs0 {a} (ha : 64 ≤ a) : s.mem a < 2 ^ (w0Whp fl.U - 1) := by
-    simp only [s, Nat.not_lt.mpr ha, ↓reduceIte]
-    exact Nat.two_pow_pos _
-  refine ⟨w, fl, s, ⟨hv, fun k hk => by simp only [s, fl, Nat.zero_add, hk, ↓reduceIte],
-    hs0 (Nat.le_trans (by decide) (Nat.le_add_right _ _)),
-    hs0 (Nat.le_trans (by decide) (Nat.le_add_right _ _))⟩, ?_⟩
-  simp only [SlotIoLayout.StateInvWithSlack, fl, io, ↓reduceIte]
-  exact Nat.zero_le _
-
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (s₀ s₁ : Memory.State),
       FastLayoutReady w fl s₁ ∧
@@ -1448,7 +1381,17 @@ private example :
       fl.io.StateInvWithSlack s₁.mem 0 0 ∧
       ((Memory.spec 0).clientResult s₀ (loadBlockPoolSysCtxProg fl.pBase) = fl.sysL) ∧
       ((Memory.spec 0).clientResult s₀ (loadTrieRtProg (fl.pBase, 0)) = fl.trieL.toBufRt 0) := by
-  obtain ⟨w, fl, s₀, hr₀, hio₀⟩ := witness_ready_exists
+  obtain ⟨w, fl, frW, hp0, _, hup, hbkt, hfp, hv⟩ := FastEpochLayout.exists_valid_witness
+  let m₀ : ℕ → ℕ := fun a => if a < 64 then fl.paramWord a else 0
+  have hs0 {a} (ha : 64 ≤ a) : m₀ a < 2 ^ (w0Whp fl.U - 1) := by
+    simp only [m₀, Nat.not_lt.mpr ha, ↓reduceIte]
+    exact Nat.two_pow_pos _
+  let s₀ : Memory.State := ⟨m₀, frW⟩
+  have hr₀ : FastLayoutReady w fl s₀ :=
+    ⟨hv, fun k hk => by simp only [s₀, m₀, hp0, Nat.zero_add, hk, ↓reduceIte], hs0 hbkt, hs0 hfp⟩
+  have hio₀ : fl.io.StateInvWithSlack s₀.mem 0 0 := by
+    simp only [SlotIoLayout.StateInvWithSlack, hup, ↓reduceIte]
+    exact Nat.zero_le _
   obtain ⟨_, _, _, hsys_res, _⟩ :=
     framedTriple_iff_realization.mp (loadBlockPoolSysCtxProg_framedTriple hr₀)
   obtain ⟨_, _, _, htr_res, _⟩ :=

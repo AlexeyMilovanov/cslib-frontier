@@ -106,6 +106,11 @@ bridge theorems connecting `FastEpochLayout.Valid` to `BlockPoolLayout.Valid`,
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastProgPre.pBase_bound`: projects
   the uniform `11 ≤ w` and `pBase + 64 ≤ s.frontier` parameter-table bounds.
 
+## Implementation notes
+
+Non-vacuity concrete instance helper `FastEpochLayout.exists_valid_witness` is kept public
+for downstream witness examples across the realization stack.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
@@ -825,9 +830,12 @@ theorem FastProgPre.pBase_bound {w pBase : ℕ} {s : Memory.State} (h : FastProg
 
 /-! ## Section 4: Concrete Layout & Sub-Layout Non-Vacuity Witness -/
 
-private theorem witness_valid_exists :
+/-- Construct a concrete `FastEpochLayout.Valid` witness with `pBase = 0`, `metaBase = 64`,
+non-paged slot I/O (`usePaged = 0`), and `64 ≤ bktHashBase, fpHashBase`. -/
+theorem FastEpochLayout.exists_valid_witness :
     ∃ (w : ℕ) (fl : FastEpochLayout) (frW : ℕ),
-      fl.pBase = 0 ∧ 64 ≤ fl.bktHashBase ∧ 64 ≤ fl.fpHashBase ∧ fl.Valid w frW := by
+      fl.pBase = 0 ∧ fl.metaBase = 64 ∧ fl.io.usePaged = 0 ∧
+      64 ≤ fl.bktHashBase ∧ 64 ≤ fl.fpHashBase ∧ fl.Valid w frW := by
   let N := whpThreshold 1
   let qB := quotBitsWhp N N
   let vB := valBits 2
@@ -882,7 +890,7 @@ private theorem witness_valid_exists :
       disj_fast_io := fun _ h => hdisj _ (by
         dsimp only [fl] at h
         rcases h with ⟨_, _⟩ | ⟨_, _⟩ <;> omega) }
-  refine ⟨w, fl, frW, rfl, ?_, ?_, hv⟩
+  refine ⟨w, fl, frW, rfl, rfl, rfl, ?_, ?_, hv⟩
   · dsimp only [fl]
     wram_omega
   · dsimp only [fl]
@@ -894,7 +902,7 @@ private example :
       fl.sysL.Valid w ∧ fl.fbL.Valid w ∧ fl.btL.Valid fl.w ∧ fl.trieL.Valid ∧
       (fl.trieL.toBufRt 0).Valid w ∧ (fl.trieL.toBufRt 1).Valid w ∧
       Disjoint (fl.trieL.toBufRt 0).ownedSet (fl.trieL.toBufRt 1).ownedSet := by
-  obtain ⟨w, fl, frW, hp, hbkt, hfp, hv⟩ := witness_valid_exists
+  obtain ⟨w, fl, frW, hp, _, _, hbkt, hfp, hv⟩ := FastEpochLayout.exists_valid_witness
   let s : Memory.State := ⟨fun a => if a < 64 then fl.paramWord a else 0, frW⟩
   have hs0 {a} (ha : 64 ≤ a) : s.mem a < 2 ^ (w0Whp fl.U - 1) := by
     dsimp only [s]

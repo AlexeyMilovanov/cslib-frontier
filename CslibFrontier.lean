@@ -1581,6 +1581,7 @@ public import CslibFrontier.Crypto.Computational.GGM.Hybrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 public import CslibFrontier.Computability.Distributed.SetAgreement.Schedule
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.UpperBound
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTierProg
 public import CslibFrontier.DataStructure.FenwickTree.Lowbit
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.MultivariateCoefficients
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.BitLaw
