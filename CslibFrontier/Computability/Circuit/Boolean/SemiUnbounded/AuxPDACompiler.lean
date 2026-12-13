@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGe
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
-import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.Ring
-
 /-!
 # Normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
 
@@ -81,7 +78,7 @@ callback, unambiguous double-counting scans (`WeightCheck`/`WeightEval`), and th
 * [K. Reinhardt, E. Allender, *Making Nondeterminism Unambiguous*][ReinhardtAllender2000]
 -/
 
-@[expose] public section
+public section
 
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM Cslib.Complexity
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
@@ -308,15 +305,15 @@ section Compiler
 
 /-- Number of bounded surface configurations of `M.withEmptyStackHalt` on inputs of length `n` in
 space `s`. -/
-def compiledSurfaceCount (mStack mState k n s : ℕ) : ℕ :=
+@[expose] def compiledSurfaceCount (mStack mState k n s : ℕ) : ℕ :=
   boundedSurfaceCard mStack (mState + 1) k n s
 
 /-- Number of balanced-contraction rounds for an `AuxPDA` time bound `t`. -/
-def compiledRounds (t : ℕ) : ℕ :=
+@[expose] def compiledRounds (t : ℕ) : ℕ :=
   roundsForSize (4 * t + 3)
 
 /-- Total number of gates in the compiled normal-form semi-unbounded circuit. -/
-def compiledGateCount (mStack mState k n s t : ℕ) : ℕ :=
+@[expose] def compiledGateCount (mStack mState k n s t : ℕ) : ℕ :=
   balancedGateCount (compiledSurfaceCount mStack mState k n s) (compiledRounds t)
 
 variable {k mStack mState : ℕ} {StackSym State : Type*}
@@ -327,7 +324,7 @@ abbrev drainStateEquivFin (eState : State ≃ Fin mState) : Option State ≃ Fin
 
 /-- Bijection between bounded surface configurations of `M.withEmptyStackHalt` and
 `Fin (compiledSurfaceCount mStack mState k input.length s)`. -/
-def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+@[expose] def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
     (input : List Bool) (s : ℕ) :
     BoundedSurfaceCfg k StackSym (Option State) input s ≃
       Fin (compiledSurfaceCount mStack mState k input.length s) :=
@@ -336,7 +333,7 @@ def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ 
 /-- Compile an `AuxPDA` (together with finite encodings of its stack alphabet and state set, input
 word, work-space bound `s`, and time bound `t`) into an alternating AND-first-layer normal-form
 `LayeredSemiUnboundedCircuit` on `Fin (compiledGateCount …)`. -/
-def compileAuxPDA (M : AuxPDA k Bool StackSym State)
+@[expose] def compileAuxPDA (M : AuxPDA k Bool StackSym State)
     (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
     (input : List Bool) (s t : ℕ) :
     LayeredSemiUnboundedCircuit (Fin (compiledGateCount mStack mState k input.length s t)) :=
@@ -350,7 +347,7 @@ def compileAuxPDA (M : AuxPDA k Bool StackSym State)
     (compiledRounds t)
 
 /-- The output gate index of `compileAuxPDA`. -/
-def compiledOutputGate (mStack mState k n s t : ℕ) :
+@[expose] def compiledOutputGate (mStack mState k n s t : ℕ) :
     Fin (compiledGateCount mStack mState k n s t) :=
   balancedOutputGate (compiledSurfaceCount mStack mState k n s) (compiledRounds t)
 
@@ -406,7 +403,7 @@ theorem compileAuxPDA_andLevel_le (M : AuxPDA k Bool StackSym State)
   balancedCircuitFin_andLevel_le _ _ _ _ _ g
 
 /-- Explicit logarithmic AND-depth constant for a polynomial time bound `t ≤ A * (n + 1) ^ D`. -/
-def depthConstant (A D : ℕ) : ℕ :=
+@[expose] def depthConstant (A D : ℕ) : ℕ :=
   6 * (Nat.log2 (4 * A + 3) + 1) + 6 * D + 8
 
 /-- **Logarithmic AND-depth in terms of circuit size `N`**: whenever

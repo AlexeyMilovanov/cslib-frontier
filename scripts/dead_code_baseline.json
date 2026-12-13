@@ -52,7 +52,6 @@
   "CslibFrontier/Computability/Circuit/Boolean/Modular/Multiply.lean": ["import:Mathlib.Tactic.Ring"],
   "CslibFrontier/Computability/Circuit/Boolean/RossmanClique/RandomGraph.lean": ["import:Mathlib.Tactic.NormNum"],
   "CslibFrontier/Computability/Circuit/Boolean/SemiCircuit.lean": ["import:Mathlib.Tactic.Ring"],
-  "CslibFrontier/Computability/Circuit/Boolean/SemiUnbounded/AuxPDACompiler.lean": ["import:Mathlib.Tactic.Ring"],
   "CslibFrontier/Computability/Circuit/Boolean/Smolensky/Gates.lean": ["import:Mathlib.Tactic.Linarith", "import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/Circuit/Boolean/WeightedThreshold/HalfspacePRG/QuantileROBP.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/Circuit/Boolean/WeightedThreshold/Menus.lean": ["import:Mathlib.Tactic.Ring"],

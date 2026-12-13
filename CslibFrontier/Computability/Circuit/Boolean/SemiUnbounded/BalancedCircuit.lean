@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
-public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 public import Mathlib.Logic.Equiv.Fin.Basic
 
 import CslibFrontier.Foundations.Data.Nat.Log
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -73,7 +73,7 @@ This is original library formalization for Work Package 4 of cslib-frontier #792
   `Cslib.Circuits.Boolean.balancedCircuitFin_eval_output_complete`: `Fin N`-indexed counterparts.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 
@@ -84,7 +84,7 @@ namespace LayeredSemiUnboundedCircuit
 variable {G G' : Type*}
 
 /-- Transport a layered semi-unbounded circuit along a bijection `e : G ≃ G'` of gate sets. -/
-def reindex (C : LayeredSemiUnboundedCircuit G) (e : G ≃ G') :
+@[expose] def reindex (C : LayeredSemiUnboundedCircuit G) (e : G ≃ G') :
     LayeredSemiUnboundedCircuit G' where
   layer g' := C.layer (e.symm g')
   kind g' := (C.kind (e.symm g')).map e
@@ -191,7 +191,7 @@ namespace RealTree
 variable {V : Type*} {stay : V → V → Prop} {pushPop : V → V → V → V → Prop}
 
 /-- Number of nodes in a realizability derivation tree (always at least `1`). -/
-def size : {u v : V} → RealTree stay pushPop u v → ℕ
+@[expose] def size : {u v : V} → RealTree stay pushPop u v → ℕ
   | _, _, .refl _ => 1
   | _, _, .stay _ => 1
   | _, _, .pushPop _ sub => 1 + sub.size
@@ -324,7 +324,7 @@ private lemma realCtx_split_at {V : Type*} {stay : V → V → Prop}
 
 /-- Tree/context size covered after `3 * k` rounds: `growthBound 0 = 1` and
 `growthBound (k + 1) = growthBound k + (growthBound k + 1) / 2`. -/
-def growthBound : ℕ → ℕ
+@[expose] def growthBound : ℕ → ℕ
   | 0 => 1
   | k + 1 => growthBound k + (growthBound k + 1) / 2
 
@@ -349,7 +349,7 @@ theorem two_pow_le_growthBound_two_mul (j : ℕ) : 2 ^ j ≤ growthBound (2 * j)
       _ = growthBound (2 * (j + 1)) := by ring_nf
 
 /-- Round count `6 * (Nat.log2 sz + 1)` sufficient to realize every tree of size at most `sz`. -/
-def roundsForSize (sz : ℕ) : ℕ :=
+@[expose] def roundsForSize (sz : ℕ) : ℕ :=
   6 * (Nat.log2 sz + 1)
 
 theorem le_growthBound_roundsForSize (sz : ℕ) :
@@ -389,7 +389,7 @@ namespace BalancedGate
 variable {V : Type*} {R : ℕ}
 
 /-- Layer index of a gate in `balancedCircuit`. -/
-def layer : BalancedGate V R → ℕ
+@[expose] def layer : BalancedGate V R → ℕ
   | .leafTrue => 0
   | .andTrue => 1
   | .orP r _ _ => 2 * r.val + 2
@@ -402,7 +402,7 @@ def layer : BalancedGate V R → ℕ
   | .output => 2 * R + 4
 
 /-- Gate kind (and AND-gate children) relative to initial vertex `start`. -/
-def kind (start : V) : BalancedGate V R → GateKind (BalancedGate V R)
+@[expose] def kind (start : V) : BalancedGate V R → GateKind (BalancedGate V R)
   | .leafTrue => .leaf true
   | .andTrue => .and (.unary .leafTrue)
   | .orP _ _ _ => .or
@@ -415,7 +415,7 @@ def kind (start : V) : BalancedGate V R → GateKind (BalancedGate V R)
   | .output => .or
 
 /-- OR-gate child relation (quantifier-free by pattern matching on parent and child). -/
-def orChild (accept : V → Prop) (stay : V → V → Prop) (pushPop : V → V → V → V → Prop) :
+@[expose] def orChild (accept : V → Prop) (stay : V → V → Prop) (pushPop : V → V → V → V → Prop) :
     BalancedGate V R → BalancedGate V R → Prop
   | .orP ⟨0, _⟩ u v, .andTrue => u = v ∨ stay u v
   | .orP ⟨r + 1, _⟩ u v, .andPPlug r' u' v' _ _ => r'.val = r ∧ u' = u ∧ v' = v
@@ -432,30 +432,51 @@ def orChild (accept : V → Prop) (stay : V → V → Prop) (pushPop : V → V �
 instance instDecidableOrChild [DecidableEq V]
     {accept : V → Prop} {stay : V → V → Prop} {pushPop : V → V → V → V → Prop}
     [∀ v, Decidable (accept v)] [∀ u v, Decidable (stay u v)]
-    [∀ u x y v, Decidable (pushPop u x y v)]
-    (g c : BalancedGate V R) :
-    Decidable (orChild accept stay pushPop g c) := by
-  cases g with
-  | orP r u v =>
-    rcases r with ⟨r, hr⟩
-    cases r with
-    | zero => cases c <;> dsimp only [orChild] <;> infer_instance
-    | succ r => cases c <;> dsimp only [orChild] <;> infer_instance
-  | orQ r u v x y =>
-    rcases r with ⟨r, hr⟩
-    cases r with
-    | zero => cases c <;> dsimp only [orChild] <;> infer_instance
-    | succ r => cases c <;> dsimp only [orChild] <;> infer_instance
-  | output => cases c <;> dsimp only [orChild] <;> infer_instance
-  | leafTrue | andTrue | andPPlug _ _ _ _ _ | andQComp _ _ _ _ _ _ _
-  | andQLeft _ _ _ _ _ _ | andQRight _ _ _ _ _ _ | andAccept _ =>
-    dsimp only [orChild]; infer_instance
+    [∀ u x y v, Decidable (pushPop u x y v)] :
+    (g c : BalancedGate V R) → Decidable (orChild accept stay pushPop g c)
+  | .orP ⟨0, _⟩ u v, .andTrue => inferInstanceAs (Decidable (u = v ∨ stay u v))
+  | .orP ⟨0, _⟩ _ _, .leafTrue | .orP ⟨0, _⟩ _ _, .orP _ _ _ | .orP ⟨0, _⟩ _ _, .orQ _ _ _ _ _
+  | .orP ⟨0, _⟩ _ _, .andPPlug _ _ _ _ _ | .orP ⟨0, _⟩ _ _, .andQComp _ _ _ _ _ _ _
+  | .orP ⟨0, _⟩ _ _, .andQLeft _ _ _ _ _ _ | .orP ⟨0, _⟩ _ _, .andQRight _ _ _ _ _ _
+  | .orP ⟨0, _⟩ _ _, .andAccept _ | .orP ⟨0, _⟩ _ _, .output => inferInstanceAs (Decidable False)
+  | .orP ⟨r + 1, _⟩ u v, .andPPlug r' u' v' _ _ =>
+      inferInstanceAs (Decidable (r'.val = r ∧ u' = u ∧ v' = v))
+  | .orP ⟨_ + 1, _⟩ _ _, .leafTrue | .orP ⟨_ + 1, _⟩ _ _, .andTrue
+  | .orP ⟨_ + 1, _⟩ _ _, .orP _ _ _ | .orP ⟨_ + 1, _⟩ _ _, .orQ _ _ _ _ _
+  | .orP ⟨_ + 1, _⟩ _ _, .andQComp _ _ _ _ _ _ _ | .orP ⟨_ + 1, _⟩ _ _, .andQLeft _ _ _ _ _ _
+  | .orP ⟨_ + 1, _⟩ _ _, .andQRight _ _ _ _ _ _ | .orP ⟨_ + 1, _⟩ _ _, .andAccept _
+  | .orP ⟨_ + 1, _⟩ _ _, .output => inferInstanceAs (Decidable False)
+  | .orQ ⟨0, _⟩ u v x y, .andTrue =>
+      inferInstanceAs (Decidable ((u = x ∧ v = y) ∨ pushPop u x y v))
+  | .orQ ⟨0, _⟩ _ _ _ _, .leafTrue | .orQ ⟨0, _⟩ _ _ _ _, .orP _ _ _
+  | .orQ ⟨0, _⟩ _ _ _ _, .orQ _ _ _ _ _ | .orQ ⟨0, _⟩ _ _ _ _, .andPPlug _ _ _ _ _
+  | .orQ ⟨0, _⟩ _ _ _ _, .andQComp _ _ _ _ _ _ _ | .orQ ⟨0, _⟩ _ _ _ _, .andQLeft _ _ _ _ _ _
+  | .orQ ⟨0, _⟩ _ _ _ _, .andQRight _ _ _ _ _ _ | .orQ ⟨0, _⟩ _ _ _ _, .andAccept _
+  | .orQ ⟨0, _⟩ _ _ _ _, .output => inferInstanceAs (Decidable False)
+  | .orQ ⟨r + 1, _⟩ u v x y, .andQComp r' u' v' _ _ x' y' =>
+      inferInstanceAs (Decidable (r'.val = r ∧ u' = u ∧ v' = v ∧ x' = x ∧ y' = y))
+  | .orQ ⟨r + 1, _⟩ u v x y, .andQLeft r' u' _ v' x' y' =>
+      inferInstanceAs (Decidable (r'.val = r ∧ u' = u ∧ v' = v ∧ x' = x ∧ y' = y))
+  | .orQ ⟨r + 1, _⟩ u v x y, .andQRight r' u' _ v' x' y' =>
+      inferInstanceAs (Decidable (r'.val = r ∧ u' = u ∧ v' = v ∧ x' = x ∧ y' = y))
+  | .orQ ⟨_ + 1, _⟩ _ _ _ _, .leafTrue | .orQ ⟨_ + 1, _⟩ _ _ _ _, .andTrue
+  | .orQ ⟨_ + 1, _⟩ _ _ _ _, .orP _ _ _ | .orQ ⟨_ + 1, _⟩ _ _ _ _, .orQ _ _ _ _ _
+  | .orQ ⟨_ + 1, _⟩ _ _ _ _, .andPPlug _ _ _ _ _ | .orQ ⟨_ + 1, _⟩ _ _ _ _, .andAccept _
+  | .orQ ⟨_ + 1, _⟩ _ _ _ _, .output => inferInstanceAs (Decidable False)
+  | .output, .andAccept v => inferInstanceAs (Decidable (accept v))
+  | .output, .leafTrue | .output, .andTrue | .output, .orP _ _ _ | .output, .orQ _ _ _ _ _
+  | .output, .andPPlug _ _ _ _ _ | .output, .andQComp _ _ _ _ _ _ _
+  | .output, .andQLeft _ _ _ _ _ _ | .output, .andQRight _ _ _ _ _ _
+  | .output, .output => inferInstanceAs (Decidable False)
+  | .leafTrue, _ | .andTrue, _ | .andPPlug _ _ _ _ _, _ | .andQComp _ _ _ _ _ _ _, _
+  | .andQLeft _ _ _ _ _ _, _ | .andQRight _ _ _ _ _ _, _
+  | .andAccept _, _ => inferInstanceAs (Decidable False)
 
 end BalancedGate
 
 /-- The `R`-round alternating normal-form semi-unbounded circuit deciding existence of a
 realizability tree from `start` to some vertex satisfying `accept`. -/
-def balancedCircuit {V : Type*} (start : V) (accept : V → Prop)
+@[expose] def balancedCircuit {V : Type*} (start : V) (accept : V → Prop)
     (stay : V → V → Prop) (pushPop : V → V → V → V → Prop) (R : ℕ) :
     LayeredSemiUnboundedCircuit (BalancedGate V R) where
   layer := BalancedGate.layer
@@ -793,7 +814,7 @@ structure BalancedGateLayout where
   outputStart : ℕ
 
 /-- Lay out the gate blocks in the order used by `balancedGateEquivFin`. -/
-def balancedGateLayout (S R : ℕ) : BalancedGateLayout :=
+@[expose] def balancedGateLayout (S R : ℕ) : BalancedGateLayout :=
   let pairs := S * S
   let quads := pairs * pairs
   let quints := quads * S
@@ -809,7 +830,7 @@ def balancedGateLayout (S R : ℕ) : BalancedGateLayout :=
     andAccept + S⟩
 
 /-- Exact number of gates in `balancedCircuit` over `Fin S` with `R` rounds. -/
-def balancedGateCount (S R : ℕ) : ℕ :=
+@[expose] def balancedGateCount (S R : ℕ) : ℕ :=
   (balancedGateLayout S R).outputStart + 1
 
 /-- Gate blocks in index order, with each block's payload represented by a local `Fin` index. -/
@@ -820,7 +841,7 @@ abbrev PackedBalancedGate (S R : ℕ) :=
     Fin (R * w.quintWidth)) ⊕ Fin S) ⊕ Fin 1
 
 /-- Encode a gate in its block, using the shared mixed-radix payload numbering. -/
-def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate S R :=
+@[expose] def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate S R :=
   let fin2 : Fin S × Fin S ≃ Fin (S * S) := finProdFinEquiv
   let fin4 : (Fin S × Fin S) × (Fin S × Fin S) ≃ Fin ((S * S) * (S * S)) :=
     (Equiv.prodCongr fin2 fin2).trans finProdFinEquiv
@@ -866,10 +887,10 @@ def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate
         | .inr _ => .output
       left_inv := fun g => by cases g <;> rfl
       right_inv := fun
-        | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl i)))))))) => by
-            fin_cases i; rfl
-        | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr i)))))))) => by
-            fin_cases i; rfl
+        | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl i)))))))) =>
+            Fin.eq_zero i ▸ rfl
+        | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr i)))))))) =>
+            Fin.eq_zero i ▸ rfl
         | .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr (_, (_, _))))))))) => rfl
         | .inl (.inl (.inl (.inl (.inl (.inl (.inr (_, ((_, _), (_, _))))))))) => rfl
         | .inl (.inl (.inl (.inl (.inl (.inr (_, ((_, _), (_, _)))))))) => rfl
@@ -877,7 +898,7 @@ def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate
         | .inl (.inl (.inl (.inr (_, (((_, _), (_, _)), _))))) => rfl
         | .inl (.inl (.inr (_, (((_, _), (_, _)), _)))) => rfl
         | .inl (.inr _) => rfl
-        | .inr i => by fin_cases i; rfl }
+        | .inr i => Fin.eq_zero i ▸ rfl }
   let c0 := Equiv.refl (Fin 1 ⊕ Fin 1)
   let c1 := Equiv.sumCongr c0 ((Equiv.prodCongr (Equiv.refl _) fin2).trans finProdFinEquiv)
   let c2 := Equiv.sumCongr c1 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)
@@ -890,7 +911,7 @@ def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate
   eSplit.trans c8
 
 /-- Concatenate the packed gate blocks into the circuit's single index range. -/
-def packedBalancedGateEquivFin (S R : ℕ) :
+@[expose] def packedBalancedGateEquivFin (S R : ℕ) :
     PackedBalancedGate S R ≃ Fin (balancedGateCount S R) :=
   let c0 := finSumFinEquiv (m := 1) (n := 1)
   let c1 := (Equiv.sumCongr c0 (Equiv.refl _)).trans finSumFinEquiv
@@ -905,7 +926,8 @@ def packedBalancedGateEquivFin (S R : ℕ) :
 
 /-- Computable bijection indexing every gate of `BalancedGate (Fin S) R` into
 `Fin (balancedGateCount S R)`. -/
-def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedGateCount S R) :=
+@[expose] def balancedGateEquivFin (S R : ℕ) :
+    BalancedGate (Fin S) R ≃ Fin (balancedGateCount S R) :=
   (balancedGatePack S R).trans (packedBalancedGateEquivFin S R)
 
 theorem le_balancedGateCount (S R : ℕ) : S + 3 ≤ balancedGateCount S R := by
@@ -925,7 +947,7 @@ theorem balancedGateCount_le (S R : ℕ) :
     (Nat.le_succ S).trans (Nat.le_self_pow (Nat.succ_ne_zero 5) (S + 1))]
 
 /-- The `Fin N`-indexed balanced-depth normal-form semi-unbounded circuit over `Fin S`. -/
-def balancedCircuitFin {S : ℕ} (start : Fin S) (accept : Fin S → Prop)
+@[expose] def balancedCircuitFin {S : ℕ} (start : Fin S) (accept : Fin S → Prop)
     (stay : Fin S → Fin S → Prop) (pushPop : Fin S → Fin S → Fin S → Fin S → Prop) (R : ℕ) :
     LayeredSemiUnboundedCircuit (Fin (balancedGateCount S R)) :=
   (balancedCircuit start accept stay pushPop R).reindex (balancedGateEquivFin S R)
@@ -939,7 +961,7 @@ instance instDecidableOrChildBalancedCircuitFin {S : ℕ} (start : Fin S)
   inferInstanceAs (DecidableRel ((balancedCircuit start accept stay pushPop R).reindex _).orChild)
 
 /-- The output gate index of `balancedCircuitFin`. -/
-def balancedOutputGate (S R : ℕ) : Fin (balancedGateCount S R) :=
+@[expose] def balancedOutputGate (S R : ℕ) : Fin (balancedGateCount S R) :=
   balancedGateEquivFin S R .output
 
 theorem balancedCircuitFin_inNormalForm {S : ℕ} (start : Fin S) (accept : Fin S → Prop)

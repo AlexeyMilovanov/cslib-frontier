@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.Compiler
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGenerator
 public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
@@ -29,7 +27,7 @@ running weight. For a compiled auxiliary pushdown automaton, each query fits in 
 workspace covering the compiler parameters and stored words.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
@@ -39,7 +37,7 @@ open Cslib.BitString
 variable {N : ℕ}
 
 /-- Decode the guessed word and retain its gate ID exactly when it is an OR child. -/
-def replayOrChild (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
+@[expose] def replayOrChild (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
     (parent : Fin N) (bits : List Bool) : Option (Fin N) := do
   let child ← decodeFinWord (N := N) bits
   if C.orChild parent child then some child else none
@@ -55,7 +53,7 @@ theorem replayOrChild_eq_some_iff (C : LayeredSemiUnboundedCircuit (Fin N))
     by_cases he : C.orChild parent g <;> simp [replayOrChild, h, he] <;> aesop
 
 /-- Validate an OR choice and reverse its fixed-width word for the stack push. -/
-def replayOrFrame (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
+@[expose] def replayOrFrame (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
     (parent : Fin N) (bits : List Bool) : Option (List Bool) :=
   (C.replayOrChild parent bits).map (fun _ => bits.reverse)
 
@@ -129,7 +127,7 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
 
 /-- Check the raw parent and child words supplied by the native OR case. A malformed parent
 is rejected before testing the chosen edge. -/
-def replayOrWords (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
+@[expose] def replayOrWords (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
     (words : List Bool × List Bool) : Option (List Bool) := do
   let parent ← decodeFinWord (N := N) words.1
   C.replayOrFrame parent words.2
@@ -245,7 +243,7 @@ private theorem compileAuxPDA_replayKind_inSpace {α : Type} {enc : α ↪ List 
 
 /-- Inspect the fixed-width gate frame popped by the native replay. A malformed frame
 selects a false leaf. Child frames are reversed for the left-to-right stack transfer. -/
-def replayGateKind (C : LayeredSemiUnboundedCircuit (Fin N)) (bits : List Bool) :
+@[expose] def replayGateKind (C : LayeredSemiUnboundedCircuit (Fin N)) (bits : List Bool) :
     GateKind (List Bool) :=
   ((decodeFinWord (N := N) bits).map fun g => (C.kind g).map fun child =>
     (finWord child).reverse).getD (.leaf false)
@@ -304,7 +302,7 @@ abbrev encReplayWeightQuery : List Bool × ReplayWeightState ↪ List Bool :=
 
 /-- Append the popped gate's contribution to the running total. Invalid gate words
 leave the total unchanged, and the seed is preserved on every input. -/
-def replayWeightAdvance (C : LayeredSemiUnboundedCircuit (Fin N))
+@[expose] def replayWeightAdvance (C : LayeredSemiUnboundedCircuit (Fin N))
     (p : List Bool × ReplayWeightState) : ReplayWeightState :=
   match decodeFinWord (N := N) p.1 with
   | none => p.2
