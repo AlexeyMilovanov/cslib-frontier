@@ -6751,6 +6751,7 @@ public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Logics.FirstOrder.Ordered.Interpretation
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+public import CslibFrontier.Languages.Electrical.LinearCircuit.Semantics
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import CslibFrontier.Computability.Complexity.Problems.SAT.LeftSet
