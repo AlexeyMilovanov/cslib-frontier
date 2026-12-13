@@ -14841,6 +14841,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.HyperedgeCover
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Picks
+public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerEncoding
 public import CslibFrontier.DataStructure.DynamicArray.WordRAM.Basic
 public import CslibFrontier.DataStructure.SearchTree.Impl
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersProperties
