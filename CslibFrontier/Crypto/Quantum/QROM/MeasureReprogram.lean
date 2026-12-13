@@ -487,19 +487,6 @@ end MainTheorems
 
 section Witness
 
-private theorem valueOracle_addStep_ket {ι V W : Type*}
-    [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    [AddGroup V] (H : ι → V) (i₀ : ι) (v₀ : V) (w₀ : W) :
-    valueOracle addStep H (ket (i₀, v₀, w₀)) = ket (i₀, v₀ + H i₀, w₀) := by
-  ext ⟨i, v, w⟩
-  simp only [valueOracle_apply, addStep_apply, ket_apply, Prod.mk.injEq]
-  by_cases h : i = i₀ ∧ w = w₀
-  · rcases h with ⟨rfl, rfl⟩
-    simp only [true_and, and_true, sub_eq_iff_eq_add]
-  · have h1 : ¬(i = i₀ ∧ v - H i = v₀ ∧ w = w₀) := fun ⟨hi, _, hw⟩ => h ⟨hi, hw⟩
-    have h2 : ¬(i = i₀ ∧ v = v₀ + H i₀ ∧ w = w₀) := fun ⟨hi, _, hw⟩ => h ⟨hi, hw⟩
-    simp only [h1, h2, ↓reduceIte]
-
 -- Zero-query boundary witness: at `q = 0`, `(2q + 1)² = 1` and `LHS = RHS` identically.
 private example (H : Fin 2 → Fin 2) (x₀ : Fin 2) (Θ : Fin 2) :
     let A : QuantumOracleAlg (Fin 2) (Fin 2) Unit :=

@@ -34,6 +34,7 @@ parallel query rounds, or quantum advice).
 
 ## Main results
 
+* `Cslib.Crypto.QROM.valueOracle_addStep_ket`: basis-state action of `valueOracle addStep`.
 * `Cslib.Crypto.QROM.norm_sq_setQueryProj`,
   `Cslib.Crypto.QROM.norm_sq_setQueryProj_add_complQueryProj`,
   `Cslib.Crypto.QROM.valueOracle_complQueryProj_eq`,
@@ -101,6 +102,18 @@ theorem QuantumOracleAlg.norm_run {ι V W α : Type*}
     (A : QuantumOracleAlg ι V W) (H : ι → α) :
     ‖A.run step H‖ = ‖A.init‖ :=
   A.norm_runAt step H A.queries
+
+/-- Action of `valueOracle addStep H` on a computational basis state `ket (i₀, v₀, w₀)`. -/
+theorem valueOracle_addStep_ket {ι V W : Type*}
+    [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι] [DecidableEq V] [DecidableEq W]
+    [AddGroup V] (H : ι → V) (i₀ : ι) (v₀ : V) (w₀ : W) :
+    valueOracle addStep H (ket (i₀, v₀, w₀)) = ket (i₀, v₀ + H i₀, w₀) := by
+  ext ⟨i, v, w⟩
+  rw [valueOracle_apply, addStep_apply, ket_apply, ket_apply]
+  by_cases hi : i = i₀
+  · subst hi
+    simp only [Prod.mk.injEq, true_and, sub_eq_iff_eq_add]
+  · simp only [Prod.mk.injEq, hi, false_and, ↓reduceIte]
 
 /-! ### Subset query-magnitude projections and disturbance bounds -/
 
