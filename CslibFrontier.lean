@@ -7046,6 +7046,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 public import CslibFrontier.Foundations.Data.Code.RandomLinear
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Machines
 public import CslibFrontier.Crypto.Computational.Falcon.ApproxExp
+public import CslibFrontier.Crypto.Computational.Signature.VerificationQueries
 public import CslibFrontier.Probability.RandomMatrix.FiniteNet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
 public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Decode
@@ -16365,6 +16366,7 @@ public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Foundations.Combinatorics.Design.PaleyDesign
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect
 public import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
+public import CslibFrontier.Crypto.Computational.Forgery.VerificationQueries
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.WorstCase
 public import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
