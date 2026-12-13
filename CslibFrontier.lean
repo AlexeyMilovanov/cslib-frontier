@@ -12211,6 +12211,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgree
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceAutoreducibility
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Orthogonal
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Resample
+public import CslibFrontier.Foundations.Geometry.CAT0.FiniteTables
 public import CslibFrontier.Foundations.Combinatorics.Expander.Random
 public import CslibFrontier.Computability.Interactive.ProverEstimator
 public import CslibFrontier.Probability.BallsIntoBins
