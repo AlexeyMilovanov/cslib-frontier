@@ -29,6 +29,7 @@ This is an auxiliary dimension estimate for the curve construction in Section 17
 
 ## Main results
 
+* `MvPolynomial.normal_powers_binomial_bound` handles arbitrary Jacobian minors.
 * `MvPolynomial.curve_filtration_binomial_bound` compares dimensions before and after evaluation.
 * `MvPolynomial.curve_filtration_le_linear` bounds this dimension linearly in the degree.
 -/
@@ -40,6 +41,42 @@ namespace MvPolynomial
 open Module Finset
 
 variable {k A ι : Type*} [Field k] [CommRing A] [Algebra k A]
+
+/-- Multiplying independent polynomial values by monomials in the equations gives a
+dimension bound for any invertible Jacobian minor. The ambient and equation indices
+need not coincide. -/
+theorem normal_powers_binomial_bound {σ β : Type*} [Fintype σ] [Fintype β]
+    [Fintype ι] [DecidableEq ι] {e : ι → σ}
+    (x : σ → A) (g : ι → MvPolynomial σ k) {d : ℕ}
+    (hd : ∀ i, (g i).totalDegree ≤ d) (hg : ∀ i, aeval x (g i) = 0)
+    (hJ : IsUnit (Matrix.of fun i j => aeval x (pderiv (e j) (g i))).det)
+    (P : β → MvPolynomial σ k) {N : ℕ} (hP : ∀ i, (P i).totalDegree ≤ N)
+    (hind : LinearIndependent k fun j => aeval x (P j)) (T : ℕ) :
+    Fintype.card β * (T + Fintype.card ι).choose (Fintype.card ι) ≤
+      (N + T * d + Fintype.card σ).choose (Fintype.card σ) := by
+  classical
+  let s := (Finsupp.finite_of_degree_le (σ := ι) T).toFinset
+  have hdeg (a : s) : (a.val.prod fun i e => (g i) ^ e).totalDegree ≤ T * d := by
+    have hab : a.val.degree ≤ T := (Set.Finite.mem_toFinset _).mp a.property
+    have h := totalDegree_aeval_le_mul hd (monomial a.val (1 : k))
+    simpa [aeval_monomial] using h.trans (Nat.mul_le_mul_right d
+      ((totalDegree_monomial_le _ _).trans hab))
+  let U := restrictTotalDegree σ k (N + T * d)
+  let w (q : β × s) : U := ⟨P q.1 * q.2.val.prod (fun i r => (g i) ^ r),
+    (mem_restrictTotalDegree _ _ _).2 ((totalDegree_mul _ _).trans (Nat.add_le_add
+      (hP q.1) (hdeg q.2)))⟩
+  have hw : LinearIndependent k w := LinearIndependent.of_comp U.subtype
+    ((linearIndependent_mul_normal_powers (e := e) x g hg hJ
+      (P := P) hind).comp (fun q : β × s => (q.1, q.2.val))
+      (Function.Injective.prodMap Function.injective_id Subtype.val_injective))
+  have hs : s.card = (T + Fintype.card ι).choose (Fintype.card ι) := by
+    rw [← finrank_restrictTotalDegree ι k T, restrictTotalDegree,
+      Module.finrank_eq_nat_card_basis (basisRestrictSupport k _)]
+    exact (Nat.card_eq_card_finite_toFinset _).symm
+  have h := hw.fintype_card_le_finrank
+  rw [Fintype.card_prod, Fintype.card_coe, hs,
+    finrank_restrictTotalDegree] at h
+  exact h
 
 /-- Normal monomials of degree at most `T` times a basis of the degree-`N`
 coordinate filtration fit in the ambient space of degree at most `N + d T`. -/
@@ -59,28 +96,9 @@ theorem curve_filtration_binomial_bound [Fintype ι] [DecidableEq ι]
     convert b.linearIndependent.map' W.subtype W.ker_subtype using 1
     funext j
     exact hb j
-  let s := (Finsupp.finite_of_degree_le (σ := ι) T).toFinset
-  have hdeg (a : s) : (a.val.prod fun i e => (g i) ^ e).totalDegree ≤ T * d := by
-    have hab : a.val.degree ≤ T := (Set.Finite.mem_toFinset _).mp a.property
-    have h := totalDegree_aeval_le_mul hd (monomial a.val (1 : k))
-    simpa [aeval_monomial] using h.trans (Nat.mul_le_mul_right d
-      ((totalDegree_monomial_le _ _).trans hab))
-  let U := restrictTotalDegree (Option ι) k (N + T * d)
-  let w (q : Fin (finrank k W) × s) : U := ⟨P q.1 * q.2.val.prod (fun i r => (g i) ^ r),
-    (mem_restrictTotalDegree _ _ _).2 ((totalDegree_mul _ _).trans (Nat.add_le_add
-      ((mem_restrictTotalDegree _ _ _).1 (hP q.1)) (hdeg q.2)))⟩
-  have hw : LinearIndependent k w := LinearIndependent.of_comp U.subtype
-    ((linearIndependent_mul_normal_powers (e := some) x g hg hJ
-      (P := P) hind).comp (fun q : Fin (finrank k W) × s => (q.1, q.2.val))
-      (Function.Injective.prodMap Function.injective_id Subtype.val_injective))
-  have hs : s.card = (T + Fintype.card ι).choose (Fintype.card ι) := by
-    rw [← finrank_restrictTotalDegree ι k T, restrictTotalDegree,
-      Module.finrank_eq_nat_card_basis (basisRestrictSupport k _)]
-    exact (Nat.card_eq_card_finite_toFinset _).symm
-  have h := hw.fintype_card_le_finrank
-  rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_coe, hs,
-    finrank_restrictTotalDegree] at h
-  simpa only [Nat.card_eq_fintype_card, Fintype.card_option] using h
+  simpa only [Fintype.card_fin, Fintype.card_option] using
+    normal_powers_binomial_bound (e := some) x g hd hg hJ P (N := N)
+      (fun i => (mem_restrictTotalDegree _ _ _).1 (hP i)) hind T
 
 private theorem le_linear_of_binomial_bound (a d h N : ℕ)
     (hb : ∀ T, a * (T + h).choose h ≤ (N + T * d + (h + 1)).choose (h + 1)) :

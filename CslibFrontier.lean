@@ -3051,6 +3051,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueAffin
 public import CslibFrontier.Foundations.NumberTheory.DyadicCircle
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.State
 public import CslibFrontier.Computability.WordRAM.GroupedRanks
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.JacobianFiberDegree
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Security
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
