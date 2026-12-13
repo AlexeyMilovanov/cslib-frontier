@@ -23,10 +23,13 @@ for the Brakerski–Fan–Vercauteren (BFV) scale-invariant Ring-LWE FHE scheme 
    `Cslib.Crypto.RLWE.centerLiftPoly`):
    plaintexts `m : Negacyclic (ZMod t) d` are embedded in the most significant bits via
    `Δ = q / t` with Euclidean remainder `q % t` (`t * Δ + q % t = q`).
-2. **Encryption and decryption** (`encrypt`, `decrypt`, `decrypt_correct_int`, `decrypt_correct`,
-   `decrypt_encrypt`): encryption outputs `Ciphertext` `(a, a * s + Δ • m + v)` and decryption
-   applies `ZMod.modulusSwitch t` coefficientwise to `ct.phase s`, recovering `m` whenever
-   `2 * (t * ‖v‖_∞ + (q % t) * (t - 1)) < q` (simplifying to `2 * t * ‖v‖_∞ < q` when `t ∣ q`).
+2. **Encryption, trivial ciphertexts, and decryption** (`encrypt`, `trivialCt`, `PhaseRel`,
+   `decrypt`, `decrypt_correct_int`, `decrypt_correct`, `decrypt_encrypt`): encryption outputs
+   `Ciphertext` `(a, a * s + Δ • m + v)` and decryption applies `ZMod.modulusSwitch t`
+   coefficientwise to `ct.phase s`, recovering `castPoly m_int` for any integer message
+   representative `m_int` whenever `2 * (t * |v_i| + (q % t) * |m_int_i|) < q` (specializing to
+   `2 * (t * ‖v‖_∞ + (q % t) * (t - 1)) < q` for `plainLift m`, and `2 * t * ‖v‖_∞ < q` when
+   `t ∣ q`).
 3. **Homomorphic addition with wrap-around tracking** (`addWrap`, `phase_add_noise_le`,
    `decrypt_add`): adding two `Ciphertext`s tracks the exact modular plaintext wrap-around
    `-(q % t) • addWrap m₁ m₂`, yielding invariant noise bound `‖v_add‖_∞ ≤ B₁ + B₂ + q % t`.
@@ -44,16 +47,18 @@ internal theorem or section locators.
 * `Cslib.Crypto.RLWE.BFV.delta`: MSB scaling factor `q / t`.
 * `Cslib.Crypto.RLWE.BFV.plainLift`: canonical unsigned `[0, t - 1]` integer lift on
   `Negacyclic`.
-* `Cslib.Crypto.RLWE.BFV.encrypt`, `Cslib.Crypto.RLWE.BFV.decrypt`: symmetric BFV encryption and
-  `ZMod.modulusSwitch`-based decryption on `Ciphertext d q`.
+* `Cslib.Crypto.RLWE.BFV.encrypt`, `Cslib.Crypto.RLWE.BFV.trivialCt`,
+  `Cslib.Crypto.RLWE.BFV.PhaseRel`, `Cslib.Crypto.RLWE.BFV.decrypt`: symmetric BFV encryption,
+  noiseless trivial encryption, integer-message phase invariant, and `ZMod.modulusSwitch`-based
+  decryption on `Ciphertext d q`.
 * `Cslib.Crypto.RLWE.BFV.addWrap`: modular plaintext addition carry indicator in `{0, 1}`.
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.BFV.phase_encrypt`, `Cslib.Crypto.RLWE.BFV.decrypt_correct_int`,
-  `Cslib.Crypto.RLWE.BFV.decrypt_correct`, `Cslib.Crypto.RLWE.BFV.decrypt_correct_of_rat_bound`,
-  `Cslib.Crypto.RLWE.BFV.decrypt_encrypt`: decryption correctness for fresh and evaluated BFV
-  ciphertexts.
+* `Cslib.Crypto.RLWE.BFV.phase_encrypt`, `Cslib.Crypto.RLWE.BFV.phase_trivialCt`,
+  `Cslib.Crypto.RLWE.BFV.decrypt_correct_int`, `Cslib.Crypto.RLWE.BFV.decrypt_correct`,
+  `Cslib.Crypto.RLWE.BFV.decrypt_correct_of_rat_bound`, `Cslib.Crypto.RLWE.BFV.decrypt_encrypt`:
+  decryption correctness for fresh and evaluated BFV ciphertexts.
 * `Cslib.Crypto.RLWE.BFV.phase_add_noise_le`, `Cslib.Crypto.RLWE.BFV.decrypt_add`: homomorphic
   addition phase identity, wrap-around noise bound `B₁ + B₂ + q % t`, and decryption correctness.
 
@@ -122,6 +127,18 @@ integer noise `v`: produces `Ciphertext` `(a, a * s + Δ • m + v)` over `Negac
   mask := a
   body := a * s + castPoly ((delta q t : ℤ) • plainLift m + v)
 
+/-- Noiseless trivial BFV encryption `⟨0, castPoly (Δ • W)⟩` of an integer plaintext
+representative `W`. -/
+@[expose] def trivialCt (t : ℕ) {d q : ℕ} (W : Negacyclic ℤ d) : Ciphertext d q where
+  mask := 0
+  body := castPoly ((delta q t : ℤ) • W)
+
+/-- Integer-message BFV phase invariant `ct.phase s = castPoly (Δ • M + V)` for an arbitrary
+integer message representative `M` and integer noise `V`. -/
+abbrev PhaseRel (t : ℕ) {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
+    (M V : Negacyclic ℤ d) : Prop :=
+  ct.phase s = castPoly ((delta q t : ℤ) • M + V)
+
 /-- BFV decryption: applies `ZMod.modulusSwitch t` coefficientwise to `ct.phase s`, scaling the
 centered phase representative by `t / q`, rounding to the nearest integer, and reducing modulo
 `t`. -/
@@ -136,14 +153,56 @@ centered phase representative by `t / q`, rounding to the nearest integer, and r
   simp only [Ciphertext.phase, encrypt]
   ring
 
-/-- General BFV decryption correctness for any integer message representative `m_int` with
-`‖m_int‖_∞ ≤ t - 1` whenever `2 * (t * |v_i| + (q % t) * (t - 1)) < q`. -/
+/-- Decryption phase of a noiseless trivial BFV ciphertext is `castPoly (Δ • W)`. -/
+@[simp] theorem phase_trivialCt (t : ℕ) {d q : ℕ} (s : Negacyclic (ZMod q) d)
+    (W : Negacyclic ℤ d) :
+    (trivialCt t W : Ciphertext d q).phase s = castPoly ((delta q t : ℤ) • W) := by
+  simp [Ciphertext.phase, trivialCt]
+
+/-- Phase invariant of a noiseless trivial BFV ciphertext `trivialCt t W` (zero noise). -/
+theorem phaseRel_trivialCt {t d q : ℕ} {s : Negacyclic (ZMod q) d} (W : Negacyclic ℤ d) :
+    PhaseRel t s (trivialCt t W : Ciphertext d q) W 0 := by
+  simp [PhaseRel]
+
+/-- Additive closure of `PhaseRel`. -/
+theorem phaseRel_add {t d q : ℕ} {s : Negacyclic (ZMod q) d}
+    {ct₁ ct₂ : Ciphertext d q} {M₁ M₂ V₁ V₂ : Negacyclic ℤ d}
+    (h₁ : PhaseRel t s ct₁ M₁ V₁) (h₂ : PhaseRel t s ct₂ M₂ V₂) :
+    PhaseRel t s (ct₁ + ct₂) (M₁ + M₂) (V₁ + V₂) := by
+  unfold PhaseRel at *
+  rw [Ciphertext.phase_add, h₁, h₂, ← map_add, smul_add]
+  congr 1
+  abel
+
+/-- Subtractive closure of `PhaseRel`. -/
+theorem phaseRel_sub {t d q : ℕ} {s : Negacyclic (ZMod q) d}
+    {ct₁ ct₂ : Ciphertext d q} {M₁ M₂ V₁ V₂ : Negacyclic ℤ d}
+    (h₁ : PhaseRel t s ct₁ M₁ V₁) (h₂ : PhaseRel t s ct₂ M₂ V₂) :
+    PhaseRel t s (ct₁ - ct₂) (M₁ - M₂) (V₁ - V₂) := by
+  unfold PhaseRel at *
+  rw [Ciphertext.phase_sub, h₁, h₂, ← map_sub, smul_sub]
+  congr 1
+  abel
+
+/-- Integer scalar multiplication closure of `PhaseRel`. -/
+theorem phaseRel_smul {t d q : ℕ} {s : Negacyclic (ZMod q) d} (c : ℤ)
+    {ct : Ciphertext d q} {M V : Negacyclic ℤ d} (h : PhaseRel t s ct M V) :
+    PhaseRel t s ((c : ZMod q) • ct) (c • M) (c • V) := by
+  unfold PhaseRel at *
+  rw [Ciphertext.phase_smul, h]
+  ext i
+  simp only [Negacyclic.coeffs_smul, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add,
+    Pi.smul_apply, Pi.add_apply, smul_eq_mul]
+  push_cast
+  ring
+
+/-- General BFV decryption correctness for an arbitrary integer message representative `m_int`
+whenever `2 * (t * |v_i| + (q % t) * |m_int_i|) < q` in every slot `i`. -/
 theorem decrypt_correct_int {d t q : ℕ}
     (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q) (m_int v : Negacyclic ℤ d)
     (hphase : ct.phase s = castPoly ((delta q t : ℤ) • m_int + v))
-    (hm : ∀ i : Fin d, |m_int.coeffs i| ≤ (t - 1 : ℕ))
     (hnoise : ∀ i : Fin d,
-      2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) < (q : ℤ)) :
+      2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * |m_int.coeffs i|) < (q : ℤ)) :
     decrypt t s ct = castPoly (q := t) m_int := by
   ext i
   have hci : (ct.phase s).coeffs i =
@@ -151,12 +210,12 @@ theorem decrypt_correct_int {d t q : ℕ}
     rw [hphase]
     simp only [coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  have hb : 2 * (t * (v.coeffs i).natAbs + q % t * (t - 1)) < q := by
+  have hb : 2 * (t * (v.coeffs i).natAbs + q % t * (m_int.coeffs i).natAbs) < q := by
     have h := hnoise i
-    rw [Int.abs_eq_natAbs] at h
+    rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs] at h
     exact_mod_cast h
   rw [decrypt, Negacyclic.coeffs_ofCoeffs, hci, coeffs_mapPoly, Int.coe_castRingHom]
-  exact ZMod.modulusSwitch_scale_add_eq (hm i) (Int.abs_eq_natAbs _).le hb
+  exact ZMod.modulusSwitch_scale_add_eq (Int.abs_eq_natAbs _).le (Int.abs_eq_natAbs _).le hb
 
 /-- BFV decryption correctness: recovers `m : Negacyclic (ZMod t) d` exactly whenever
 `ct.phase s = castPoly (Δ • plainLift m + v)` and `2 * (t * ‖v‖_∞ + (q % t) * (t - 1)) < q`. -/
@@ -167,8 +226,12 @@ theorem decrypt_correct {d t q : ℕ} [NeZero t]
     (hnoise : ∀ i : Fin d,
       2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) < (q : ℤ)) :
     decrypt t s ct = m := by
-  simpa only [castPoly_plainLift] using
-    decrypt_correct_int s ct (plainLift m) v hphase (abs_plainLift_le m) hnoise
+  have hnoise' : ∀ i : Fin d,
+      2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * |(plainLift m).coeffs i|) < (q : ℤ) := by
+    intro i
+    have hm := mul_le_mul_of_nonneg_left (abs_plainLift_le m i) (Int.natCast_nonneg (q % t))
+    linarith [hnoise i]
+  simpa only [castPoly_plainLift] using decrypt_correct_int s ct (plainLift m) v hphase hnoise'
 
 /-- Rational-valued noise-bound bridge to `decrypt_correct`. -/
 theorem decrypt_correct_of_rat_bound {d t q : ℕ} [NeZero t]

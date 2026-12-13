@@ -4999,6 +4999,7 @@ public import CslibFrontier.Foundations.Data.List.IdxOfIdentification
 public import CslibFrontier.GameTheory.RandomAssignment.RandomSerialDictatorship
 public import CslibFrontier.Probability.Resilience.NOBF
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.RandomGraph
+public import CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic
 public import CslibFrontier.Computability.Pebbling.Blocking
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PairedPorts
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
