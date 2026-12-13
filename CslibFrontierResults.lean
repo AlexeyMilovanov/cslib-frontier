@@ -170,6 +170,7 @@ import CslibFrontierResults.Entries.BodeFano
 import CslibFrontierResults.Entries.ChvatalRank
 import CslibFrontierResults.Entries.BerkowitzDeterminant
 import CslibFrontierResults.Entries.MajorityApproximation
+import CslibFrontierResults.Entries.StateComplexityUnary
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.QMAStrongAmplification
 import CslibFrontierResults.Entries.NFAReversalLowerBound

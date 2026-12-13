@@ -2282,6 +2282,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Dya
 public import CslibFrontier.GameTheory.Market.HomogeneousFisher
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockCounting
 public import CslibFrontier.Foundations.LinearAlgebra.MultiplicationCharacter
+public import CslibFrontier.Computability.Languages.StateComplexity.Unary
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat
 public import CslibFrontier.Foundations.NumberTheory.Harmonic
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching.Homology
