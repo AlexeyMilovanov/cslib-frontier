@@ -329,6 +329,7 @@ import CslibFrontierResults.Entries.SpreadFamilies
 import CslibFrontierResults.Entries.HornSATCompleteness
 import CslibFrontierResults.Entries.AaronsonKuperbergUnitaryOracle
 import CslibFrontierResults.Entries.OptimalProofSystems
+import CslibFrontierResults.Entries.NFAMatrix
 import CslibFrontierResults.Entries.SplitZetaPartialMatch
 import CslibFrontierResults.Entries.MuchnikOnlineMatcher
 import CslibFrontierResults.Entries.RegularSubstitution

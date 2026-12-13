@@ -5719,6 +5719,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.PCP.Power.WithInput
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 public import CslibFrontier.Foundations.Combinatorics.Additive.MixedTriangleRemoval
+public import CslibFrontier.Computability.Automata.NFAMatrix
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase3Loop
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Controlled
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
