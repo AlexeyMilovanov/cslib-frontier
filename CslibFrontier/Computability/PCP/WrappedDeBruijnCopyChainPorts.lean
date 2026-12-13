@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.PermutationTable
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -22,7 +23,9 @@ import CslibFrontier.Tactic.PolyTime
 of each occupied copy-chain pin as little-endian indices. Each pair specifies a
 route from a gate's input port to the output port supplying that argument.
 `wrappedDeBruijnCopyChainTable` completes these pairs to a permutation table on
-all routing words.
+all routing words. `wrappedDeBruijnCopyChainWidth` chooses the label width from
+the circuit's label budget. `wrappedDeBruijnCopyChainCircuitTable` uses that
+width to compile the normalized rows of a raw circuit to a routing table.
 
 ## Main results
 
@@ -32,6 +35,10 @@ all routing words.
   emission from the unary width, binary input count and framed gate rows.
 * `Cslib.PCP.wrappedDeBruijnCopyChainTable_spec`: the completed table routes each
   occupied pin to its supplying port.
+* `Cslib.PCP.wrappedDeBruijnCopyChainWidth_spec`: the chosen width fits every label
+  and gives a linear bound on the number of routing words.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable`: native
+  construction of the completed table from a raw circuit.
 -/
 
 public section
@@ -243,10 +250,66 @@ theorem wrappedDeBruijnCopyChainTable_spec {width : ℕ} (inputs : ℕ)
     rw [Equiv.apply_symm_apply]
     exact Fin.ext ((hlookup (index src)).symm.trans (hfixed p hp))
 
+/-- Choose the binary length of the label budget. The routing words have two more bits. -/
+@[expose] def wrappedDeBruijnCopyChainWidth (inputs gateCount : ℕ) : ℕ :=
+  (inputs + 5 * gateCount).size
+
+/-- The chosen width has room for all inputs, gates, copies and spares. There are
+at most eight routing words per allocated label, plus four. -/
+theorem wrappedDeBruijnCopyChainWidth_spec (inputs gateCount : ℕ) :
+    let width := wrappedDeBruijnCopyChainWidth inputs gateCount
+    inputs + 5 * gateCount ≤ 2 ^ width ∧
+      2 ^ (width + 2) ≤ 8 * (inputs + 5 * gateCount) + 4 := by
+  dsimp only [wrappedDeBruijnCopyChainWidth]
+  refine ⟨(Nat.lt_size_self _).le, ?_⟩
+  have h := Nat.two_pow_size_le (inputs + 5 * gateCount)
+  rw [pow_add]
+  omega
+
+/-- Emit the normalized rows and complete their port pairs at the circuit's chosen width. -/
+@[expose] def wrappedDeBruijnCopyChainCircuitTable (inputs : ℕ)
+    (gates : List (Op × List ℕ)) : List ℕ :=
+  wrappedDeBruijnCopyChainTable (wrappedDeBruijnCopyChainWidth inputs gates.length)
+    inputs (copyChainGateRows inputs gates)
+
+/-- The explicit routing table is computable in native polynomial time from the unary
+input count and framed raw gates. The linear capacity bound pays for enumerating all
+routing words, including on raw gates with out-of-range argument labels. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable :
+    ComputableInPolyTime (fun x => wrappedDeBruijnCopyChainCircuitTable x.1 x.2)
+      (encProd encUnary (encList encGate)) (encList encNat) := by
+  let encIn := encProd encUnary (encList encGate)
+  have hlabels : ComputableInPolyTime (fun x => x.1 + 5 * x.2.length) encIn encUnary := by
+    polytime [encIn]
+  have hwidth : ComputableInPolyTime (fun x => wrappedDeBruijnCopyChainWidth x.1 x.2.length)
+      encIn encUnary := binary_size.comp (unary_to_binary.comp hlabels)
+  have hbits : ComputableInPolyTime
+      (fun x => wrappedDeBruijnCopyChainWidth x.1 x.2.length + 2) encIn encUnary := by
+    polytime [encIn]
+  have hcap : ComputableInPolyTime
+      (fun x => 8 * (x.1 + 5 * x.2.length) + 4) encIn encUnary := by polytime [encIn]
+  have hsize := binary_to_unary_bounded (binary_two_pow.comp hbits) hcap
+    (fun x => (wrappedDeBruijnCopyChainWidth_spec x.1 x.2.length).2)
+  have hinputs := unary_to_binary.comp (fst encUnary (encList encGate))
+  have hpairs := computableInPolyTime_wrappedDeBruijnCopyChainPairs.comp
+    (hwidth.prod (hinputs.prod computableInPolyTime_copyChainGateRows))
+  exact PermutationTable.computableInPolyTime_complete.comp (hsize.prod hpairs)
+
 /-- Two width-two rows use the low input-port bit and the high output-port bit.
 The pins of each row stay adjacent in the endpoint list. -/
 private example : wrappedDeBruijnCopyChainPairs 2 1
     [⟨some .and, (1, true), (0, false)⟩, ⟨none, (2, false), (3, true)⟩] =
     [(4, 9), (5, 0), (8, 2), (9, 11)] := by decide
+
+/-- One input and a repeated-wire gate need six labels. The selected width gives
+three label bits and two port bits for the completed table. -/
+private example : (wrappedDeBruijnCopyChainCircuitTable 1 [(.and, [0, 0])]).length = 32 := by
+  let gates : List (Op × List ℕ) := [(.and, [0, 0])]
+  have hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < 1 + gates.length := by
+    simp [gates]
+  obtain ⟨_, hlen, _, _⟩ := wrappedDeBruijnCopyChainTable_spec 1 gates hargs
+    (wrappedDeBruijnCopyChainWidth_spec 1 gates.length).1
+  rw [wrappedDeBruijnCopyChainCircuitTable, hlen]
+  decide
 
 end Cslib.PCP
