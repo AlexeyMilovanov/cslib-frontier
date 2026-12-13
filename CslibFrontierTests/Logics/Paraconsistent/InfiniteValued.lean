@@ -7,9 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
 import CslibFrontier.Logics.Paraconsistent.InfiniteValued
-import CslibFrontier.Logics.Paraconsistent.TruthValue
 
 /-! # Tests for paraconsistent truth-value algebras and infinite-valued logics -/
 
@@ -82,13 +80,56 @@ namespace CslibFrontierTests.Logics.Paraconsistent.InfiniteValued
 
 open Cslib.Logic.Paraconsistent Cslib.Logic.Paraconsistent.Formula
 
--- Constructive decision of countably infinite-valued validity `Valid ℕ`: double negation holds,
--- while classical explosion fails in `Valid ℕ` and holds in classical 2-valued `Valid Empty`.
+-- Constructive decision of countably infinite-valued single-designated validity `Valid ℕ`:
+-- double negation holds, while object-language implication explosion fails in `Valid ℕ` and holds
+-- in classical 2-valued `Valid Empty`.
 example :
     Valid ℕ (iff (atom 0) (neg (neg (atom 0)))) ∧
       ¬ Valid ℕ (imp (conj (atom 0) (neg (atom 0))) (atom 1)) ∧
       Valid Empty (imp (conj (atom 0) (neg (atom 0))) (atom 1)) := by
   decide
+
+-- Single-designated `LogicalMatrix.truthValue` (`designated = {.det true}`) is explosive at the
+-- consequence level even over nonempty/infinite domains (`Unit`, `ℕ`) and paracomplete (LEM fails
+-- for `Unit` and `ℕ`, while holding classically for `Empty`).
+example :
+    (LogicalMatrix.truthValue Unit).Entails {atom (0 : ℕ), neg (atom 0)} (atom 1) ∧
+    (LogicalMatrix.truthValue ℕ).Entails {conj (atom (0 : ℕ)) (neg (atom 0))} (atom 1) ∧
+    ¬ Valid Unit (disj (atom (0 : ℕ)) (neg (atom 0))) ∧
+    ¬ Valid ℕ (disj (atom (0 : ℕ)) (neg (atom 0))) ∧
+    Valid Empty (disj (atom (0 : ℕ)) (neg (atom 0))) :=
+  ⟨LogicalMatrix.truthValue_entails_explosion (atom 0) (atom 1),
+   LogicalMatrix.truthValue_entails_conj_explosion (atom 0) (atom 1),
+   not_valid_em_of_nonempty 0,
+   not_valid_em_of_nonempty 0,
+   by decide⟩
+
+-- `LogicalMatrix.paraconsistentTruthValue` (`designated = {v | v ≠ .det false}`, agreeing with
+-- Priest's `LP` on `{neg, conj, disj}` at `ι = Unit`) is genuinely paraconsistent at the
+-- consequence level for nonempty `ι` (`Unit`, `ℕ`), validates the Law of Excluded Middle, and
+-- collapses to explosive classical consequence when `ι = Empty`.
+example :
+    ¬ (LogicalMatrix.paraconsistentTruthValue Unit).Entails
+        {atom (0 : ℕ), neg (atom 0)} (atom 1) ∧
+    ¬ (LogicalMatrix.paraconsistentTruthValue ℕ).Entails
+        {conj (atom (0 : ℕ)) (neg (atom 0))} (atom 1) ∧
+    (LogicalMatrix.paraconsistentTruthValue Unit).Valid
+        (disj (atom (0 : ℕ)) (neg (atom 0))) ∧
+    (LogicalMatrix.paraconsistentTruthValue ℕ).Valid
+        (disj (conj (atom (0 : ℕ)) (atom 1)) (neg (conj (atom 0) (atom 1)))) ∧
+    (LogicalMatrix.paraconsistentTruthValue Empty).Entails
+        {atom (0 : ℕ), neg (atom 0)} (atom 1) := by
+  refine ⟨LogicalMatrix.not_paraconsistentTruthValue_entails_explosion_of_nonempty (by decide),
+    LogicalMatrix.not_paraconsistentTruthValue_entails_conj_explosion_of_nonempty (by decide),
+    LogicalMatrix.paraconsistentTruthValue_valid_em (atom 0),
+    LogicalMatrix.paraconsistentTruthValue_valid_em (conj (atom 0) (atom 1)),
+    fun v hv => ?_⟩
+  have h0 := hv (atom 0) (Set.mem_insert _ _)
+  have hn0 := hv (neg (atom 0)) (Set.mem_insert_of_mem _ rfl)
+  rw [LogicalMatrix.eval_paraconsistentTruthValue] at h0 hn0
+  cases h : v 0 with
+  | det b => cases b <;> simp [LogicalMatrix.paraconsistentTruthValue, eval, h] at h0 hn0
+  | indet x => exact isEmptyElim x
 
 -- Dugundji pigeonhole separation between 3-valued (`Unit`), 4-valued (`Bool`), and `ℕ`-valued
 -- logics: `natPigeonholeFormula 2` holds in 3-valued logic but fails in 4-valued and `ℕ`-valued
