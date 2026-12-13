@@ -9564,6 +9564,7 @@ public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Certificate
 public import CslibFrontier.Logics.Propositional.CNF.Eval
 public import CslibFrontier.Probability.AntiConcentration.BallCubeSlicing
+public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
 public import CslibFrontier.Algorithms.ThreeSum.Convolution
 public import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable

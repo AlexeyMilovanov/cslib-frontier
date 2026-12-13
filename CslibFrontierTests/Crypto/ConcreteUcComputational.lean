@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
+import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.UniformNat
@@ -226,5 +227,99 @@ example :
   have hch : Nat.choose 8 2 = 28 := by decide
   simp only [roCommitConcreteDummyError, id_eq, hch]
   norm_num
+
+example :
+    ((ucAbsorbBound (ucAbsorbBound (2 * 1) 1) 2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 6)) =
+      (35 : ℝ≥0) / 64 ∧
+    ((35 : ℝ≥0) / 64 < 1) ∧
+    ∃ (Z : Environment 1 Unit Bool
+        (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+      (draw : Sampler) (budget : ℕ → RuntimeBudget),
+      let dummy := dummyAdversary 1 (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))
+      let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+      let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
+        (Profile.all compDummyNetPort) (fun _ => 5)
+      ConcreteWitness p p
+        (compose (orRepeatHybrid 2) (bernStepProto 6))
+        (compose (orRepeatHybrid 2) falseStepProto)
+        dummy (compSim (hybridSim dummySub) dummy) (fun _ b => b)
+        (fun _ b =>
+          ((ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) 1) 2 : ℝ≥0) *
+            ((1 : ℝ≥0) / 2 ^ 6))) ∧
+      (∀ κ, 5 ≤ (budget κ).replyCap) ∧
+      (∀ κ, WithinRuntime unitPartyPort compDummyNetPort κ (budget κ) Z draw) ∧
+      (∀ (S : ExecAdversary 1 Unit Bool
+          (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
+          (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) (κ : ℕ),
+        Game.advantage
+          (sampled (exec (compose (orRepeatHybrid 2) (bernStepProto 6)) dummy ∅ Z) draw κ)
+          (sampled (exec (compose (orRepeatHybrid 2) falseStepProto) S ∅ Z) draw κ) =
+          1 - (1 - (1 : ℝ≥0) / 2 ^ 6) ^ 2) ∧
+      (0 < 1 - (1 - (1 : ℝ≥0) / 2 ^ 6) ^ 2 ∧ 1 - (1 - (1 : ℝ≥0) / 2 ^ 6) ^ 2 < 1) ∧
+      (∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget),
+        ¬ ConcreteEmulates p p
+          (compose (orRepeatHybrid 2) (bernStepProto 6))
+          (compose (orRepeatHybrid 2) falseStepProto) Φ (fun _ _ => (1 : ℝ≥0) / 64)) ∧
+      ¬ EmulatesOn unitPartyPort compDummyNetPort
+        (Profile.all compDummyNetPort) (Profile.all compDummyNetPort)
+        (compose (orRepeatHybrid 2) (bernStepProto 6))
+        (compose (orRepeatHybrid 2) falseStepProto) := by
+  obtain ⟨hw, Z, draw, budget, _, _, _, hcap, hrun, hadv, hbounds, _, hnotCE, _, hnotE⟩ :=
+    exists_compose_runtime_sharpness (k := 2) (L := 6) (by decide) (by decide)
+  have hboundEq :
+      ((ucAbsorbBound (ucAbsorbBound (2 * 1) 1) 2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 6)) =
+        (35 : ℝ≥0) / 64 := by
+    norm_num [ucAbsorbBound]
+  have hlt1 : (35 : ℝ≥0) / 64 < 1 := by norm_num
+  have hbad : (1 : ℝ≥0) / 64 < 1 - (1 - (1 : ℝ≥0) / 2 ^ 6) ^ 2 := by
+    rw [← NNReal.coe_lt_coe]
+    have h1 : (1 : ℝ≥0) / 2 ^ 6 ≤ 1 := by exact_mod_cast (by norm_num : (1 : ℝ) / 2 ^ 6 ≤ 1)
+    have h2 : (1 - (1 : ℝ≥0) / 2 ^ 6) ^ 2 ≤ 1 := pow_le_one₀ zero_le tsub_le_self
+    rw [NNReal.coe_sub h2, NNReal.coe_pow, NNReal.coe_sub h1]
+    norm_num
+  refine ⟨hboundEq, hlt1, Z, draw, budget, hw, hcap, hrun, hadv, hbounds,
+    fun Φ => hnotCE Φ (fun _ _ => (1 : ℝ≥0) / 64) ⟨0, hbad⟩, hnotE⟩
+
+example :
+    (let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
+        (Profile.all compDummyNetPort) (fun _ => 5)
+     ∃ (L : ℕ) (budget : ℕ → RuntimeBudget),
+       ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
+         ε 0 (budget 0) ≤ (2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) →
+         ¬ ConcreteEmulates p p
+           (compose (orRepeatHybrid 3) (bernStepProto L))
+           (compose (orRepeatHybrid 3) falseStepProto) Φ ε) ∧
+    (let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
+        (Profile.all unitNetPort) (fun _ => 3)
+     let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+     ConcreteWitness pSub pSub (thresholdProto 2) falseCountProto dummySub dummySub
+       (fun _ b => b) (fun _ b => if 2 * b.env.steps < 2 then 0 else 1)) ∧
+    EmulatesOn unitPartyPort compDummyNetPort
+      ⟨compDummyNetPort,
+        fun A => ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∀ κ C, (A κ C).IsBounded (q κ),
+        fun _ _ _ => True⟩
+      ⟨compDummyNetPort,
+        fun A => ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∀ κ C, (A κ C).IsBounded (q κ),
+        fun _ _ _ => True⟩
+      (compose (orRepeatHybrid 2) (fun κ C => bernStepProto (κ + 2) κ C))
+      (compose (orRepeatHybrid 2) falseStepProto) := by
+  obtain ⟨L, _, _, _, budget, _, _, _, _, _, _, hnotF⟩ :=
+    exists_compose_runtime_factor_sharpness 3 (c := (2 : ℝ≥0)) (by norm_num)
+  obtain ⟨hwT, _⟩ := exists_compose_runtime_threshold_sharpness (k := 2) (by decide)
+  have hrc5 : ∀ r : RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit),
+      (compDummyNetPort.reply r).length ≤ 5 := fun
+    | .inl none => by decide
+    | .inl (some false) => by decide
+    | .inl (some true) => by decide
+    | .inr (.inl ()) => by decide
+    | .inr (.inr (.inl none)) => by decide
+    | .inr (.inr (.inl (some false))) => by decide
+    | .inr (.inr (.inl (some true))) => by decide
+    | .inr (.inr (.inr ())) => by decide
+  refine ⟨⟨L, budget, fun Φ ε hε => hnotF Φ ε hε⟩, hwT,
+    emulatesOn_orRepeat_bernStep_diag 2 compDummyNetPort hrc5⟩
 
 end ConcreteUcComputationalTests
