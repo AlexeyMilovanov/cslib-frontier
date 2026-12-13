@@ -42,6 +42,10 @@ private def visit : Code .exact 7 :=
 /-- Scan the selected physical group in its existing order. -/
 def code : Code .exact 7 := .loop (.lt ptr stop) visit
 
+/-- Only the cursor, comparison scratch word and result can be written by the scan. -/
+theorem preserves (i : Fin 7) (hi : i ≠ 0 ∧ i ≠ 5 ∧ i ≠ 6) : code.Preserves i :=
+  (by decide : ∀ j : Fin 7, j ≠ 0 ∧ j ≠ 5 ∧ j ≠ 6 → code.Preserves j) i hi
+
 /-- The two cursor addresses delimit one fixed-stride group of stored keys. -/
 @[expose] def initial (base step len query : ℕ) (mem : ℕ → ℕ) : Data 7 :=
   ⟨![base, base + step * len, step, 1, query, 0, 0], mem⟩
