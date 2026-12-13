@@ -45,6 +45,8 @@ homomorphic images).
   every context-free language is an E0L language.
 * `Cslib.Language.not_isRegular_pow2D0L_language`,
   `Cslib.Language.exists_isPD0L_not_isRegular`: the PD0L language `{a ^ (2 ^ n)}` is not regular.
+* `Cslib.Language.not_isRegular_pow2Length`: over any nonempty alphabet, the language of words
+  whose length is a power of two is not regular.
 * `Cslib.Language.not_is0L_one_two`, `Cslib.Language.exists_isRegular_not_is0L`,
   `Cslib.Language.exists_isE0L_not_is0L`: the finite regular language `{a, aa}` is not 0L,
   showing incomparability of 0L with regular languages and strictness of `0L ⊂ E0L`.
@@ -486,6 +488,18 @@ theorem not_isRegular_pow2D0L_language : ¬ pow2D0L.language.IsRegular := by
   have h1 : b < k := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hgt
   have h2 : k < b + 1 := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hlt
   omega
+
+/-- Over any nonempty alphabet, the language of words whose length is a power of two is not
+regular. Restricting a hypothetical DFA to one letter would recognize `pow2D0L.language`. -/
+theorem not_isRegular_pow2Length (α : Type*) [Nonempty α] :
+    ¬ IsRegular {w : List α | ∃ k : ℕ, w.length = 2 ^ k} := by
+  rintro ⟨σ, hσ, M, hM⟩
+  obtain ⟨a⟩ := ‹Nonempty α›
+  apply not_isRegular_pow2D0L_language
+  refine ⟨σ, hσ, M.comap (fun _ : Unit => a), ?_⟩
+  rw [DFA.accepts_comap, hM, pow2D0L_language]
+  ext w
+  simp
 
 /-- Some PD0L language is not regular (`PD0L ⊈ Reg`). -/
 theorem exists_isPD0L_not_isRegular : ∃ L : _root_.Language Unit, IsPD0L L ∧ ¬ L.IsRegular :=
