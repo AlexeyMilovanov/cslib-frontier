@@ -13436,6 +13436,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacke
 public import CslibFrontier.Computability.Languages.SyntacticMonoid
 public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
+public import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoXor
 public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors

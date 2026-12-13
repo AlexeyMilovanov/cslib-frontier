@@ -53,12 +53,17 @@ formula depth of the parity of `2 ^ k` bits is exactly `2 k` (`formulaDepth_pari
 
 ## Main results
 
+* `Cslib.Circuits.sq_add_le_add_mul_add`: Cauchy–Schwarz for two terms, the step of the induction.
 * `Cslib.Circuits.Formula.sq_card_hammingEdges_le`: Khrapchenko's bound.
+* `Cslib.Circuits.mul_le_of_sq_card_hammingEdges_le`: any bound `|E(A, B)| ^ 2 ≤ M |A| |B|` in terms
+  of neighbor counts.
 * `Cslib.Circuits.Formula.mul_le_leafSize`: the bound in terms of neighbor counts.
 * `Cslib.Circuits.Boolean.mul_le_leafSize_of_computes_threshold`: formulas for the threshold
   function `Th^n_k` have leaf size at least `k (n + 1 - k)`.
 * `Cslib.Circuits.Boolean.sq_div_four_le_leafSize_of_computes_majority`: formulas for the majority
   of `n` bits have leaf size at least `⌊(n + 1) ^ 2 / 4⌋`.
+* `Cslib.Circuits.Boolean.sq_le_of_sq_card_hammingEdges_parity_le`: any bound
+  `|E(A, B)| ^ 2 ≤ M |A| |B|` between the inputs of odd and even parity gives `n ^ 2 ≤ M`.
 * `Cslib.Circuits.Boolean.sq_le_leafSize_of_computes_parity`: formulas for parity have leaf size
   at least `n ^ 2`.
 * `Cslib.Circuits.Boolean.isLeast_leafSize_parity_two_pow`: the least leaf size of a formula for
@@ -108,21 +113,28 @@ private theorem card_hammingEdges_le_of_forall {i : Fin n} (hA : ∀ a ∈ A, a 
       if hj : j = i then by dsimp only; rw [hj, hA a ha, hA a' ha']
       else (key ha hb h j hj).trans (key ha' hb h' j hj).symm) rfl
 
-/-- The Cauchy–Schwarz step: the Khrapchenko measure is subadditive. -/
-private theorem sq_add_le_mul {e₁ e₂ L₁ L₂ a b₁ b₂ : ℕ} (h₁ : e₁ ^ 2 ≤ L₁ * a * b₁)
-    (h₂ : e₂ ^ 2 ≤ L₂ * a * b₂) : (e₁ + e₂) ^ 2 ≤ (L₁ + L₂) * a * (b₁ + b₂) := by
-  have h4 : 4 * ((L₁ * a * b₂) * (L₂ * a * b₁)) ≤ (L₁ * a * b₂ + L₂ * a * b₁) ^ 2 := by
+/-- **Cauchy–Schwarz for two terms**, without square roots: if `e₁ ^ 2 ≤ p₁ q₁` and
+`e₂ ^ 2 ≤ p₂ q₂`, then `(e₁ + e₂) ^ 2 ≤ (p₁ + p₂) (q₁ + q₂)`. -/
+theorem sq_add_le_add_mul_add {e₁ e₂ p₁ p₂ q₁ q₂ : ℕ} (h₁ : e₁ ^ 2 ≤ p₁ * q₁)
+    (h₂ : e₂ ^ 2 ≤ p₂ * q₂) : (e₁ + e₂) ^ 2 ≤ (p₁ + p₂) * (q₁ + q₂) := by
+  have h4 : 4 * ((p₁ * q₂) * (p₂ * q₁)) ≤ (p₁ * q₂ + p₂ * q₁) ^ 2 := by
     zify
-    nlinarith [sq_nonneg ((L₁ * a * b₂ : ℤ) - L₂ * a * b₁)]
-  have hX : (2 * (e₁ * e₂)) ^ 2 ≤ (L₁ * a * b₂ + L₂ * a * b₁) ^ 2 :=
+    nlinarith [sq_nonneg ((p₁ * q₂ : ℤ) - p₂ * q₁)]
+  have hX : (2 * (e₁ * e₂)) ^ 2 ≤ (p₁ * q₂ + p₂ * q₁) ^ 2 :=
     calc (2 * (e₁ * e₂)) ^ 2 = 4 * (e₁ ^ 2 * e₂ ^ 2) := by ring
-      _ ≤ 4 * ((L₁ * a * b₁) * (L₂ * a * b₂)) := by gcongr
-      _ = 4 * ((L₁ * a * b₂) * (L₂ * a * b₁)) := by ring
+      _ ≤ 4 * ((p₁ * q₁) * (p₂ * q₂)) := by gcongr
+      _ = 4 * ((p₁ * q₂) * (p₂ * q₁)) := by ring
       _ ≤ _ := h4
   have h₃ := (Nat.pow_le_pow_iff_left two_ne_zero).1 hX
   calc (e₁ + e₂) ^ 2 = e₁ ^ 2 + 2 * (e₁ * e₂) + e₂ ^ 2 := by ring
-    _ ≤ L₁ * a * b₁ + (L₁ * a * b₂ + L₂ * a * b₁) + L₂ * a * b₂ := by gcongr
-    _ = (L₁ + L₂) * a * (b₁ + b₂) := by ring
+    _ ≤ p₁ * q₁ + (p₁ * q₂ + p₂ * q₁) + p₂ * q₂ := by gcongr
+    _ = (p₁ + p₂) * (q₁ + q₂) := by ring
+
+/-- The Cauchy–Schwarz step: the Khrapchenko measure is subadditive. -/
+private theorem sq_add_le_mul {e₁ e₂ L₁ L₂ a b₁ b₂ : ℕ} (h₁ : e₁ ^ 2 ≤ L₁ * a * b₁)
+    (h₂ : e₂ ^ 2 ≤ L₂ * a * b₂) : (e₁ + e₂) ^ 2 ≤ (L₁ + L₂) * a * (b₁ + b₂) :=
+  (sq_add_le_add_mul_add (h₁.trans_eq (mul_assoc _ _ _)) (h₂.trans_eq (mul_assoc _ _ _))).trans_eq
+    (by ring)
 
 /-- **Khrapchenko's bound.** A De Morgan formula that is true on `A` and false on `B` has leaf
 size at least `|E(A, B)| ^ 2 / (|A| |B|)`, where `E(A, B)` are the pairs at Hamming distance
@@ -177,13 +189,13 @@ theorem Formula.sq_card_hammingEdges_le (F : Formula signature n)
         (h₂.trans_eq (mul_right_comm _ _ _))).trans_eq (mul_right_comm _ _ _)
 
 /-- If every input of a nonempty `A` has at least `s₁` neighbors in `B` and every input of `B` has
-at least `s₀` neighbors in `A`, a De Morgan formula that is true on `A` and false on `B` has leaf
-size at least `s₀ s₁`. -/
-theorem Formula.mul_le_leafSize (F : Formula signature n) {s₀ s₁ : ℕ}
-    (hA : ∀ a ∈ A, F.eval interpretation a = true) (hB : ∀ b ∈ B, F.eval interpretation b = false)
+at least `s₀` neighbors in `A`, then `s₀ s₁ |A| |B| ≤ |E(A, B)| ^ 2`; so every bound
+`|E(A, B)| ^ 2 ≤ M |A| |B|` gives `s₀ s₁ ≤ M`. -/
+theorem mul_le_of_sq_card_hammingEdges_le {M s₀ s₁ : ℕ}
+    (hM : #(hammingEdges A B) ^ 2 ≤ M * #A * #B)
     (hAne : A.Nonempty) (h₁ : ∀ a ∈ A, s₁ ≤ #{b ∈ B | hammingDist a b = 1})
     (h₀ : ∀ b ∈ B, s₀ ≤ #{a ∈ A | hammingDist b a = 1}) :
-    s₀ * s₁ ≤ F.leafSize := by
+    s₀ * s₁ ≤ M := by
   rcases B.eq_empty_or_nonempty with rfl | hBne
   · obtain ⟨a, ha⟩ := hAne
     simp [Nat.eq_zero_of_le_zero (by simpa using h₁ a ha)]
@@ -197,8 +209,18 @@ theorem Formula.mul_le_leafSize (F : Formula signature n) {s₀ s₁ : ℕ}
   calc s₀ * s₁ * (#A * #B) = (#B * s₀) * (#A * s₁) := by ring
     _ ≤ #(hammingEdges A B) * #(hammingEdges A B) := Nat.mul_le_mul e₀ e₁
     _ = #(hammingEdges A B) ^ 2 := (sq _).symm
-    _ ≤ F.leafSize * #A * #B := F.sq_card_hammingEdges_le hA hB
-    _ = F.leafSize * (#A * #B) := by ring
+    _ ≤ M * #A * #B := hM
+    _ = M * (#A * #B) := by ring
+
+/-- If every input of a nonempty `A` has at least `s₁` neighbors in `B` and every input of `B` has
+at least `s₀` neighbors in `A`, a De Morgan formula that is true on `A` and false on `B` has leaf
+size at least `s₀ s₁`. -/
+theorem Formula.mul_le_leafSize (F : Formula signature n) {s₀ s₁ : ℕ}
+    (hA : ∀ a ∈ A, F.eval interpretation a = true) (hB : ∀ b ∈ B, F.eval interpretation b = false)
+    (hAne : A.Nonempty) (h₁ : ∀ a ∈ A, s₁ ≤ #{b ∈ B | hammingDist a b = 1})
+    (h₀ : ∀ b ∈ B, s₀ ≤ #{a ∈ A | hammingDist b a = 1}) :
+    s₀ * s₁ ≤ F.leafSize :=
+  mul_le_of_sq_card_hammingEdges_le (F.sq_card_hammingEdges_le hA hB) hAne h₁ h₀
 
 namespace Boolean
 
@@ -286,10 +308,14 @@ private theorem le_card_neighbors_parity (a : BitString n) {c : Bool} (hc : pari
         cases h : parityOn univ a <;> cases c <;> simp_all [parity])
       (injOn_update fun i _ => by simp)
 
-/-- **Khrapchenko's bound for parity.** A De Morgan formula computing the parity of `n` bits has
-leaf size at least `n ^ 2`. -/
-theorem sq_le_leafSize_of_computes_parity {F : Formula signature n}
-    (hF : F.Computes interpretation (parity n)) : n ^ 2 ≤ F.leafSize := by
+/-- Every bound `|E(A, B)| ^ 2 ≤ M |A| |B|` between the inputs of odd and of even parity gives
+`n ^ 2 ≤ M`, since every input has `n` neighbors of the other parity. -/
+theorem sq_le_of_sq_card_hammingEdges_parity_le {M : ℕ}
+    (hM : #(hammingEdges (univ.filter fun b : BitString n => parity n b = true)
+      (univ.filter fun b => parity n b = false)) ^ 2 ≤
+      M * #(univ.filter fun b : BitString n => parity n b = true) *
+        #(univ.filter fun b : BitString n => parity n b = false)) :
+    n ^ 2 ≤ M := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
   have hne : (univ.filter fun b : BitString n => parity n b = true).Nonempty :=
@@ -299,11 +325,16 @@ theorem sq_le_leafSize_of_computes_parity {F : Formula signature n}
       rw [parity, ht, parityOn_update_not (mem_univ _), parityOn_eq_sum]
       simp [hf]⟩⟩
   rw [sq]
-  exact F.mul_le_leafSize (A := univ.filter fun b => parity n b = true)
-    (B := univ.filter fun b => parity n b = false)
-    (fun a ha => (hF a).trans (mem_filter.1 ha).2) (fun b hb => (hF b).trans (mem_filter.1 hb).2)
-    hne (fun a ha => le_card_neighbors_parity a (by simp [(mem_filter.1 ha).2]))
+  exact mul_le_of_sq_card_hammingEdges_le hM hne
+    (fun a ha => le_card_neighbors_parity a (by simp [(mem_filter.1 ha).2]))
     fun b hb => le_card_neighbors_parity b (by simp [(mem_filter.1 hb).2])
+
+/-- **Khrapchenko's bound for parity.** A De Morgan formula computing the parity of `n` bits has
+leaf size at least `n ^ 2`. -/
+theorem sq_le_leafSize_of_computes_parity {F : Formula signature n}
+    (hF : F.Computes interpretation (parity n)) : n ^ 2 ≤ F.leafSize :=
+  sq_le_of_sq_card_hammingEdges_parity_le (F.sq_card_hammingEdges_le
+    (fun a ha => (hF a).trans (mem_filter.1 ha).2) fun b hb => (hF b).trans (mem_filter.1 hb).2)
 
 /-- A De Morgan formula computing the parity of `n` bits has depth at least `2 log₂ n`, counting
 negations. -/

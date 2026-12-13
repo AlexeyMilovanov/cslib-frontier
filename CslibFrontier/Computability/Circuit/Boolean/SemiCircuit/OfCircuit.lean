@@ -49,6 +49,8 @@ circuit's output on every consistent assignment (`SemiCircuit.out_eval_ofCircuit
   the gate of its line.
 * `Cslib.Circuits.Boolean.SemiCircuit.programWireLit_wireInput`, `programWireLit_wireGate`: the
   literals of input and gate wires.
+* `Cslib.Circuits.Boolean.SemiCircuit.xorB2Cost_fn_eq_one`: a gate that changes with each argument
+  (`XOR` or `XNOR`) has XOR cost `1`.
 * `Cslib.Circuits.Boolean.SemiCircuit.mem_programBinaryGates_bounds`, `reads_programWireLit`:
   binary gates are named `n + k` for earlier lines, and literals read only parameters and earlier
   binary gates.
@@ -115,6 +117,23 @@ theorem isAffine_of_binaryB2Cost_eq_zero {f : (Fin 2 → Bool) → Bool}
 `binaryB2Cost - nonlinearCost`. -/
 @[expose] def xorB2Cost (op : (fullSignature 2 Bool).Op) : ℕ :=
   binaryB2Cost op - Boolean.nonlinearCost fullInterpretation op
+
+/-- A gate that changes whenever either argument changes, `x ⊕ y` or `¬(x ⊕ y)`, has XOR cost
+`1`. -/
+theorem xorB2Cost_fn_eq_one {f : (Fin 2 → Bool) → Bool}
+    (hf : ∀ x y : Bool, f ![!x, y] ≠ f ![x, y] ∧ f ![x, !y] ≠ f ![x, y]) :
+    xorB2Cost (.fn f) = 1 := by
+  obtain ⟨h₁, h₂⟩ := hf false false
+  obtain ⟨h₃, -⟩ := hf false true
+  simp only [Bool.not_false] at h₁ h₂ h₃
+  have hb : binaryB2Cost (.fn f) = 1 := ite_eq_right fun h => by
+    rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> simp_all
+  have ha : Boolean.nonlinearCost fullInterpretation (.fn f) = 0 :=
+    (Boolean.nonlinearCost_eq_zero_iff _ _).2 <| Cslib.BitString.isAffine_of_fin2_xor (f := f) <| by
+      revert h₁ h₂ h₃
+      cases f ![false, false] <;> cases f ![false, true] <;> cases f ![true, false] <;>
+        cases f ![true, true] <;> decide
+  simp [xorB2Cost, hb, ha]
 
 /-- Every `fullSignature 2 Bool` gate has `nonlinearCost ≤ binaryB2Cost`. -/
 theorem nonlinearCost_le_binaryB2Cost (op : (fullSignature 2 Bool).Op) :
