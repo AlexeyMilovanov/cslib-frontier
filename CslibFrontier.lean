@@ -6533,6 +6533,7 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Pars
 public import CslibFrontier.Foundations.Data.BitString.HeavyCover
 public import CslibFrontier.Probability.KWiseIndependent.Coupling
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.KwProtocol
+public import CslibFrontier.Computability.Languages.PrefixFractional
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
 public import CslibFrontier.Computability.WordRAM.ArrayCompare
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation

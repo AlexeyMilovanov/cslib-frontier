@@ -343,6 +343,7 @@ import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.RandomizedResponse
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
+import CslibFrontierResults.Entries.RegularPrefixFractional
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
 import CslibFrontierResults.Entries.ArrowDebreuExistence
 import CslibFrontierResults.Entries.RandomOracleSeparations
