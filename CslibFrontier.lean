@@ -8252,6 +8252,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Replacement
 public import CslibFrontier.Computability.Complexity.Problems.Unification
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.SeparationWitnesses
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
+public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMState
 public import CslibFrontier.Foundations.FieldTheory.FiniteOfFiniteType
 public import CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation

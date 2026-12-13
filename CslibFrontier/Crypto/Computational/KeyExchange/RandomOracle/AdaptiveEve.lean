@@ -293,7 +293,7 @@ theorem evePhaseLoop_dom_subset [Fintype Query] [DecidableEq Query]
       · simp only [hx, ↓reduceIte]; exact Subset.rfl
 
 /-- `evePhaseValid` preserves every entry already fixed in `E0`. -/
-private theorem evePhaseValid_preserves [DecidableEq Query]
+theorem evePhaseValid_preserves [DecidableEq Query]
     (pick : ROCache Query Digest → Option Query) (fuel : ℕ) (E0 E : ROCache Query Digest)
     (hv : evePhaseValid pick fuel E0 E) :
     ∀ x d, E0 x = some d → E x = some d := by
@@ -315,7 +315,7 @@ private theorem evePhaseValid_preserves [DecidableEq Query]
         intro x d h; rw [hv]; exact h
 
 /-- Exact characterization of `evePhaseLoop` outputs via `evePhaseValid` and oracle agreement. -/
-private theorem evePhaseLoop_eq_iff [DecidableEq Query]
+theorem evePhaseLoop_eq_iff [DecidableEq Query]
     (pick : ROCache Query Digest → Option Query) (H : Query → Digest)
     (fuel : ℕ) (E0 E : ROCache Query Digest) (h0 : roAgreesCache H E0) :
     evePhaseLoop pick H fuel E0 = E ↔ evePhaseValid pick fuel E0 E ∧ roAgreesCache H E := by
@@ -957,7 +957,7 @@ private theorem potential_step_diff [Fintype Query] [DecidableEq Query]
   rw [hc1, hc2, Nat.cast_add, Nat.cast_one]; ring
 
 /-- Potential `|(Q_A ∪ Q_B) ∩ dom(E)| - δ * |dom(E)|` for a cache and run pair. -/
-private noncomputable def prefixPot (P : ROMKeyAgreement Query Digest Msg Key)
+@[expose] noncomputable def prefixPot (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query]
     (δ : ℝ) (E : ROCache Query Digest)
     (vA : PartyRun P false P.rounds le_rfl) (vB : PartyRun P true P.rounds le_rfl) : ℝ :=
@@ -965,7 +965,7 @@ private noncomputable def prefixPot (P : ROMKeyAgreement Query Digest Msg Key)
 
 /-- Single-phase potential submartingale: if every query made by `pick` has conditional probability
 at least `δ` of lying in `Q_A ∪ Q_B`, then `E[|(Q_A ∪ Q_B) ∩ E| - δ * |E|]` never decreases. -/
-private theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query Digest Msg Key)
+theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
     [Fintype Msg] [Fintype P.StateA] [Fintype P.StateB]
     (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg)
@@ -974,23 +974,20 @@ private theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query 
       δ * realPrefixCacheProb P k hk E T_k ≤ realPrefixQueryProb P k hk E T_k q)
     (fuel : ℕ) (E0 : ROCache Query Digest) :
     let μ := fullPrefixLaw P P.rounds le_rfl
-    let pot := fun E (vA : PartyRun P false P.rounds le_rfl)
-        (vB : PartyRun P true P.rounds le_rfl) =>
-      (((vA.queries ∪ vB.queries) ∩ roCacheDom E).card : ℝ) - δ * ((roCacheDom E).card : ℝ)
     (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
         PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
       let (H, T, vA, vB) := x
       open Classical in
       if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-        (μ x).toReal * pot E0 vA vB else 0) ≤
+        (μ x).toReal * prefixPot P δ E0 vA vB else 0) ≤
     (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
         PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
       let (H, T, vA, vB) := x
       open Classical in
       if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-        (μ x).toReal * pot (evePhaseLoop pick H fuel E0) vA vB else 0) := by
+        (μ x).toReal * prefixPot P δ (evePhaseLoop pick H fuel E0) vA vB else 0) := by
   classical
-  intro μ pot
+  intro μ
   induction fuel generalizing E0 with
   | zero => exact le_rfl
   | succ fuel ih =>
@@ -1002,16 +999,16 @@ private theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query 
       · simp only [hq, ↓reduceIte]
         have hdiff : (∑ x, let (H, T, vA, vB) := x
               if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * pot (Function.update E0 q (some (H q))) vA vB else 0) -
+                (μ x).toReal * prefixPot P δ (Function.update E0 q (some (H q))) vA vB else 0) -
             (∑ x, let (H, T, vA, vB) := x
               if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * pot E0 vA vB else 0) =
+                (μ x).toReal * prefixPot P δ E0 vA vB else 0) =
             realPrefixQueryProb P k hk E0 T_k q - δ * realPrefixCacheProb P k hk E0 T_k := by
           rw [realPrefixQueryProb, realPrefixCacheProb, Finset.mul_sum, ← Finset.sum_sub_distrib,
             ← Finset.sum_sub_distrib]
           refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
           by_cases hc : roAgreesCache H E0 ∧ truncateTranscript hk T = T_k
-          · simp only [hc, ↓reduceIte, true_and, pot]
+          · simp only [hc, ↓reduceIte, true_and, prefixPot]
             rw [← mul_sub, potential_step_diff E0 q hq (H q) (vA.queries ∪ vB.queries) δ]
             by_cases hmem : q ∈ vA.queries ∪ vB.queries <;> simp [hmem] <;> ring
           · have hc' : ¬ (roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
@@ -1019,16 +1016,16 @@ private theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query 
             simp only [hc, hc', ↓reduceIte, sub_self, mul_zero]
         have hstep : (∑ x, let (H, T, vA, vB) := x
               if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * pot E0 vA vB else 0) ≤
+                (μ x).toReal * prefixPot P δ E0 vA vB else 0) ≤
             ∑ x, let (H, T, vA, vB) := x
               if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * pot (Function.update E0 q (some (H q))) vA vB else 0 := by
+                (μ x).toReal * prefixPot P δ (Function.update E0 q (some (H q))) vA vB else 0 := by
           linarith [hheavy E0 q hp hq, hdiff]
         refine hstep.trans ?_
-        rw [fullPrefix_fiber_split_query P k hk T_k E0 q hq (fun E x =>
-              let (_, _, vA, vB) := x; (μ x).toReal * pot E vA vB),
-          fullPrefix_fiber_split_query P k hk T_k E0 q hq (fun E x =>
-            let (H, _, vA, vB) := x; (μ x).toReal * pot (evePhaseLoop pick H fuel E) vA vB)]
+        rw [fullPrefix_fiber_split_query P k hk T_k E0 q hq (fun E ⟨H, T, vA, vB⟩ =>
+              (μ (H, T, vA, vB)).toReal * prefixPot P δ E vA vB),
+          fullPrefix_fiber_split_query P k hk T_k E0 q hq (fun E ⟨H, T, vA, vB⟩ =>
+            (μ (H, T, vA, vB)).toReal * prefixPot P δ (evePhaseLoop pick H fuel E) vA vB)]
         exact Finset.sum_le_sum fun d _ => ih (Function.update E0 q (some d))
       · simp only [hq, ↓reduceIte]; exact le_rfl
 
@@ -1143,7 +1140,7 @@ theorem evePrefix_expectation_le_of_fiber (P : ROMKeyAgreement Query Digest Msg 
         rw [← hZpart, mul_one]
 
 /-- Split a length-`k` transcript-prefix fiber sum by the next message `T k = m`. -/
-private theorem fullPrefix_fiber_split_msg (P : ROMKeyAgreement Query Digest Msg Key)
+theorem fullPrefix_fiber_split_msg (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Fintype Msg]
     [Fintype P.StateA] [Fintype P.StateB]
     {k : ℕ} (hk : k + 1 ≤ P.rounds) (E : ROCache Query Digest) (T_k : Fin k → Msg)
