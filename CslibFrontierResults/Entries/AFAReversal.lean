@@ -54,4 +54,5 @@ register_result "afa-reversal-dfa" where
     1)-state s-AFA for the reversal gives a 2^k-state DFA, said to follow from Theorem 2.13) \
     fails as stated for k = 0: the one-state s-AFA AFA.startsWith a accepts a Σ*, whose reversal \
     Σ* a has state complexity at least 2 (AFA.two_le_stateComplexity_reverse_startsWith). Theorem \
-    2.13 itself gives 2^(k+1) states. Theorem 2.12 (AFA to NNFA) is not formalized."
+    2.13 itself gives 2^(k+1) states. Theorems 2.9 and 2.12 are in the afa-normal-form-nnfa \
+    entry."

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
+public import Mathlib.Computability.NFA
 public import Mathlib.Data.Nat.Log
-import Mathlib.Computability.NFA
 
 /-!
 # Alternating Finite Automata and Reversal
@@ -25,7 +25,8 @@ An AFA computes from the end of the word towards its start. Reading the word bac
 therefore deterministic, which gives Yu's link between AFA and reversal:
 
 * an AFA with `n` states accepts a language whose reversal is accepted by a DFA with at most
-  `2^n` states [Yu1997, §2.3.4, Theorem 2.13]: the DFA's states are the vectors;
+  `2^n` states [Yu1997, §2.3.4, Theorem 2.13]: the DFA's states are the vectors. Reversing that
+  DFA gives an equivalent NFA with several start states on `2^n` states (Theorem 2.12);
 * conversely, if a language is accepted by a complete DFA with at most `2^k` states, its
   reversal is accepted by an s-AFA with `k + 1` states [Yu1997, §2.3.5, Theorem 2.14,
   "only if" part]. An *s-AFA* is an AFA whose functions `g q a` ignore the start state. The DFA
@@ -45,8 +46,12 @@ therefore deterministic, which gives Yu's link between AFA and reversal:
 
 * `AFA.accepts_reverseDFA`, `AFA.stateComplexity_reverse_accepts_le`, `AFA.isRegular_accepts`
   [Yu1997, Theorem 2.13].
+* `AFA.accepts_reverse_toNFA_reverseDFA`: an equivalent NNFA on `2^n` states
+  [Yu1997, Theorem 2.12].
 * `DFA.exists_isSAFA_accepts_eq_reverse` [Yu1997, Theorem 2.14, "only if" part].
 * `DFA.exists_isSAFA_clog` [Yu1997, Corollary 2.1].
+* `AFA.accepts_normalize`, `AFA.normalize_accept_subset`: at most one final state
+  [Yu1997, Theorem 2.9].
 * `AFA.two_le_stateComplexity_reverse_startsWith`: the "if" part of [Yu1997, Theorem 2.14]
   fails as stated for `k = 0`.
 
@@ -127,11 +132,52 @@ theorem stateComplexity_reverse_accepts_le [Fintype σ] :
   have := Language.stateComplexity_accepts_le_card A.reverseDFA
   rwa [accepts_reverseDFA, ENat.card_eq_coe_fintype_card, Fintype.card_set] at this
 
+/-- **AFA to NNFA** [Yu1997, §2.3.4, Theorem 2.12]: an AFA with `n` states is equivalent to an
+NFA with a set of start states (Mathlib's `NFA`) on `2^n` states, namely the reversal of
+`A.reverseDFA`. -/
+theorem accepts_reverse_toNFA_reverseDFA : A.reverseDFA.toNFA.reverse.accepts = A.accepts := by
+  ext w
+  rw [NFA.mem_accepts_reverse, DFA.toNFA_correct, accepts_reverseDFA, Language.mem_reverse,
+    List.reverse_reverse]
+
 /-- AFA accept only regular languages. -/
 theorem isRegular_accepts [Finite σ] : A.accepts.IsRegular := by
   have := Fintype.ofFinite σ
   rw [← Language.isRegular_reverse_iff, ← accepts_reverseDFA, Language.isRegular_iff]
   exact ⟨Set σ, inferInstance, A.reverseDFA, rfl⟩
+
+/-- The AFA with the same states as `A`, start state as its only possible final state, and
+transition functions twisted by `c = A.accept ∆ accept'`: Yu's normal form of Theorem 2.9. -/
+@[expose] def normalize : AFA α σ where
+  start := A.start
+  accept := {q | q = A.start ∧ A.start ∈ A.accept}
+  g q a u := A.g q a (symmDiff u (symmDiff A.accept {q | q = A.start ∧ A.start ∈ A.accept})) ↔
+    q ∉ symmDiff A.accept {q | q = A.start ∧ A.start ∈ A.accept}
+
+theorem evalVec_normalize (w : List α) :
+    A.normalize.evalVec w A.normalize.accept = symmDiff (A.evalVec w A.accept)
+      (symmDiff A.accept {q | q = A.start ∧ A.start ∈ A.accept}) := by
+  induction w with
+  | nil => exact (symmDiff_symmDiff_cancel_left _ _).symm
+  | cons a w ih =>
+    ext q
+    change (A.g q a (symmDiff (A.normalize.evalVec w A.normalize.accept) _) ↔ _) ↔ _
+    rw [ih, symmDiff_symmDiff_cancel_right]
+    simp only [Set.mem_symmDiff, mem_evalVec_cons]
+    tauto
+
+/-- **Normal form with at most one final state** [Yu1997, §2.3.3, Theorem 2.9]: every AFA has an
+equivalent AFA on the same states whose only possible final state is its start state, which is
+final exactly when the empty word is accepted. -/
+theorem accepts_normalize : A.normalize.accepts = A.accepts := by
+  ext w
+  rw [mem_accepts, mem_accepts, evalVec_normalize, Set.mem_symmDiff]
+  change (_ ∧ ¬(A.start ∈ symmDiff A.accept _)) ∨ _ ↔ _
+  simp only [Set.mem_symmDiff, Set.mem_ofPred_eq, true_and]
+  tauto
+
+theorem normalize_accept_subset : A.normalize.accept ⊆ {A.normalize.start} :=
+  fun _ hq => hq.1
 
 /-- The one-state s-AFA accepting the words that start with `a`. -/
 @[expose] def startsWith (a : α) : AFA α Unit where
