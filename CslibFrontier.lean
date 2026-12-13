@@ -7592,6 +7592,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.MachineLearning.Boosting.Margin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 public import CslibFrontier.Logics.Propositional.CNF.Branching
+public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORDegree
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 public import CslibFrontier.Logics.SecondOrder.Horn

@@ -11069,6 +11069,18 @@ Cited as background in [`CostScalingMinCostFlow.lean`](../CslibFrontier/Algorith
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem or page locators are asserted.
 Cited in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) (circuit imbalance, conformal decomposition, KKT active-set variable fixing, and single-round Tardos ceiling rounding) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean) (unweighted Gram–Bareiss kernel projection on Word RAM).
 
+<a id="tardosbarrington1998"></a>
+## tardosbarrington1998
+
+Gábor Tardos and David A. Mix Barrington.
+"A Lower Bound on the Mod 6 Degree of the OR Function."
+*Computational Complexity* 7(2), 99–108, 1998. https://doi.org/10.1007/PL00001597 (bibliography key `TardosBarrington1998`); author PDF https://www.renyi.hu/~tardos/david.pdf (11 pp., SHA-256 `cf64ef3fa5c4f8f16ff957a838f95e998a0183b80ae5130c7a50c8a29244a2f0`).
+Checked firsthand against the author PDF on 2026-12-13 UTC, using its printed page numbers rather than the journal pagination.
+§2 Lemma 3 (p. 6) gives disjoint nonempty sets on which a polynomial modulo a prime power is constant, for `n ≥ k + (q − 1) ∑_{i=1}^{d} (d + 1 − i) C(k, i)`.
+§2 Theorem 6 (p. 8) bounds the weak degree of `OR` below by `((1/(p − 1) − o(1)) log n)^{1/(r − 1)}` for a modulus with `r ≥ 2` distinct prime divisors and smallest maximal prime power divisor `p`; for `r = 2` its proof uses Lemma 5 (p. 8) to bound the largest arity by `n(m, d) < k + (p₁ − 1) ∑_{i=1}^{d} (d + 1 − i) C(k, i)` with `k = (p − 1) d + 1`.
+§3, Open problems (p. 9), gives the quadratic bound `n ≤ 20` from sets of sizes 5, 7 and 9, and the ad hoc refinement `n ≤ 18`.
+Cited by [ModSixOR.lean](../CslibFrontier/Computability/Circuit/Boolean/Mod6/ModSixOR.lean) for the quadratic bounds and by [ModSixORDegree.lean](../CslibFrontier/Computability/Circuit/Boolean/Mod6/ModSixORDegree.lean) as a step toward Theorem 6 with `m = 6`; registration waits for an independent check against the source ([#14022](https://github.com/cslib-community/cslib-frontier/issues/14022)).
+
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
 

@@ -31,7 +31,9 @@ import Mathlib.Tactic.Linarith
 [TardosBarrington1998], §3 shows that a polynomial of total degree at most 2 over `ZMod 6` that
 weakly represents `OR` has at most 20 variables, and an ad hoc refinement in the same section
 lowers this to 18. The bounds here are original. For quadratics they give 14, and they give
-finite bounds for every degree. The paper's `Ω(log n)` bound is tracked in
+finite bounds for every degree. Steps toward the modulus-six case of the paper's §2 bound and
+`Ω(log n)` degree bound follow in `CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORDegree`;
+the cited result stays open in
 [#14022](https://github.com/cslib-community/cslib-frontier/issues/14022).
 
 The restriction method uses the two
