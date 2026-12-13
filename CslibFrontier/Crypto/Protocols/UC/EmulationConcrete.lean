@@ -169,11 +169,13 @@ end Bridges
 
 /-! ### The simulator overhead cannot be dropped (`netThreshProto`) -/
 
-private def repeatQuery {ι : Type} {spec : ι → Type} (q : ι) : ℕ → ProbOracleComp spec Unit
+/-- Repeat the oracle query `q` sequentially `k` times, discarding the replies. -/
+@[expose] def repeatQuery {ι : Type} {spec : ι → Type} (q : ι) : ℕ → ProbOracleComp spec Unit
   | 0 => pure ()
   | k + 1 => ProbOracleComp.query q >>= fun _ => repeatQuery q k
 
-private theorem repeatQuery_isQueryBounded {ι : Type} {spec : ι → Type} (q : ι) (k : ℕ) :
+/-- `repeatQuery q k` makes at most `k` calls. -/
+theorem repeatQuery_isQueryBounded {ι : Type} {spec : ι → Type} (q : ι) (k : ℕ) :
     OracleComp.IsQueryBounded (repeatQuery (spec := spec) q k) k := by
   induction k with
   | zero => exact OracleComp.IsCostBounded.pure () 0
@@ -187,7 +189,7 @@ private theorem repeatQuery_isQueryBounded {ι : Type} {spec : ι → Type} (q :
 
 /-- One-party threshold protocol counting network queries: each `.inr ()` network query increments
 the counter by `1`, and party `0` outputs `decide (B ≤ count)`. -/
-def netThreshProto (B : ℕ) : Protocol 1 Unit Bool Unit Unit :=
+@[expose] def netThreshProto (B : ℕ) : Protocol 1 Unit Bool Unit Unit :=
   fun _ _ =>
     { State := ℕ
       init := pure 0
@@ -196,7 +198,7 @@ def netThreshProto (B : ℕ) : Protocol 1 Unit Bool Unit Unit :=
         | .inr () => modify (· + 1) }
 
 /-- Adversary making `m` sequential `.inr ()` network queries per adversary activation. -/
-def repeatNetAdv (m : ℕ) : ExecAdversary 1 Unit Bool Unit Unit Unit Unit :=
+@[expose] def repeatNetAdv (m : ℕ) : ExecAdversary 1 Unit Bool Unit Unit Unit Unit :=
   fun _ _ =>
     { State := Unit
       init := pure ()
@@ -248,7 +250,9 @@ theorem scaleNetSim_isBounded {d : ℕ} (hd : 1 ≤ d) (κ : ℕ) (C : Finset (F
         (.inr (.inl q)))).mono hd
   · exact repeatNetQuery_isQueryBounded d (Sum.inr () : RoutedNetR Bool Unit)
 
-private theorem corruptRouter_netThresh_runFrom_repeatQuery (B d c κ : ℕ) (C : Finset (Fin 1)) :
+/-- Running `d` sequential `.inr ()` network queries through `corruptRouter C` against
+`netThreshProto B` increments its counter by `d`. -/
+theorem corruptRouter_netThresh_runFrom_repeatQuery (B d c κ : ℕ) (C : Finset (Fin 1)) :
     (corruptRouter C (netThreshProto B κ C)).runFrom
         (liftNet (repeatQuery (.inr ()) d)) c =
       pure ((), c + d) := by

@@ -204,8 +204,12 @@ noncomputable def bernStepProto (L : ℕ) : Protocol 1 Unit Bool Unit Unit :=
   coinStepProto (ProbComp.sampleZeroCoin L)
 
 /-- Ideal stateless `1`-party reference protocol returning `false` on every party query. -/
-def falseStepProto : Protocol 1 Unit Bool Unit Unit :=
-  coinStepProto (pure false)
+@[expose] def falseStepProto : Protocol 1 Unit Bool Unit Unit := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle := fun q _ => match q with
+      | .inl _ => (fun b => (some b, ())) <$> ProbOracleComp.sample (pure false)
+      | .inr _ => pure ((), ()) }
 
 /-- **Subroutine upper bound (`≤ qZ * (1 / 2 ^ L)`)**: `bernStepProto L` and `falseStepProto` are
 `ucWithinCalls`-indistinguishable against the dummy adversary with error `qZ * (1 / 2 ^ L)` (hence
@@ -362,7 +366,8 @@ theorem advantage_compose_bernStep_eq (k L : ℕ)
   have hideal :
       ucGame (UC.compose (orRepeatHybrid k) falseStepProto) S ⟨∅, askOnceEnv, []⟩ κ =
         PMF.pure false := by
-    rw [ucGame, falseStepProto, eval_exec_compose_orRepeat_coinStep (pure false) κ S,
+    rw [ucGame, show falseStepProto = coinStepProto (pure false) from rfl,
+      eval_exec_compose_orRepeat_coinStep (pure false) κ S,
       ProbComp.eval_pure, evalCoinFold_pure_false]
   have hfalse :
       (ucDummyGame (UC.compose (orRepeatHybrid k) (bernStepProto L)) ⟨∅, askOnceEnv, []⟩ κ)

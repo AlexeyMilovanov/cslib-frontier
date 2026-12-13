@@ -5,7 +5,9 @@ Authors: Karn Seth
 -/
 
 import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.DummyAdversaryConcrete
 import CslibFrontier.Crypto.Negligible.Basic
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for the dummy adversary
@@ -18,6 +20,16 @@ with zero error (`emulatesDummyWithin_refl`), and completeness of the dummy adve
 into concrete emulation whose simulator for an adversary `A` is `compSim (dummyAdversary 1 _ _) A`
 (`emulatesWithin_of_dummy`). Absorbing an adversary into an environment is checked on an explicit
 adversary that relays one environment query as two network queries (`relay`).
+
+In `CslibFrontier.Crypto.Protocols.UC.DummyAdversaryConcrete`, the concrete bridges
+(`emulatesBlackBoxWithin_to_game`, `emulatesDummy_of_game`) are exercised on `bitFunc b`, and the
+threshold protocol `netThreshProto 6` vs `falseStepProto` checks the sharp multiplicative
+call-budget boundary (`multiplicative_call_budget_sharpness`): a `6`-call dummy-adversary test
+(`dummyPollEnv 5`) sees advantage `0` for every corruption set `C`, the dummy bound plugs directly
+into `compSim_indistinguishableWithin`, and the `3`-bounded adversary `repeatNetAdv 3` with the
+`3`-call environment `stepAndPollEnv 2` (and its `19`-call absorbed dummy test via
+`ucWithinCalls_ucAbsorbTest`) achieves advantage `1`, refuting `1 / 2`-indistinguishability
+against every simulator.
 -/
 
 namespace CslibFrontierTests.Crypto.UCDummyAdversary
@@ -139,5 +151,93 @@ example (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
           κ z :=
   ⟨absorbAdversary_polyBounded C relay_polyBounded askParty_polyBounded,
     exec_eq_exec_dummy _ _ _ _ _ _⟩
+
+/-! ### Concrete bridges and multiplicative call-budget sharpness (`DummyAdversaryConcrete`) -/
+
+/-- Exercise `emulatesBlackBoxWithin_to_game` and `emulatesDummy_of_game` on `bitFunc b`. -/
+private theorem concrete_bridges_bitFunc (b : Bool) :
+    (∃ S_D : Adversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+        (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit),
+      (∀ κ C, (S_D κ C).IsBounded 1) ∧
+        ∀ {AdvQ AdvR : Type} (A : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR)
+          {qA : ℕ → ℕ}, (∀ κ C, (A κ C).IsBounded (qA κ)) →
+            Game.IndistinguishableWithin (ucGame (bitFunc b).toProtocol A)
+              (ucGame (bitFunc b).toProtocol (compSim S_D A)) ucWithinCalls (fun _ _ => 0)) ∧
+      EmulatesDummy (bitFunc b).toProtocol (bitFunc b).toProtocol := by
+  refine ⟨?_, ?_⟩
+  · simpa using emulatesBlackBoxWithin_to_game (emulatesDummyWithin_refl b).emulatesBlackBoxWithin
+  · exact emulatesDummy_of_game (S_D := dummyAdversary 1 _ _) (qD := fun _ => 1)
+      (ε := fun _ _ => 0) (.const 1) (fun _ _ => Machine.isBounded_id _)
+      (fun _ _ _ _ => by simp [ucDummyGame, ucGame]) (fun _ => negligible_zero)
+
+private def dummyPollEnv (m : ℕ) :
+    Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) :=
+  fun _ _ => do
+    repeatQuery (spec := execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+      (.inr (.inr ())) m
+    let out ← queryParty 0 ()
+    pure (decide (out = some true))
+
+private theorem dummyPollEnv_withinCalls (m κ : ℕ) (C : Finset (Fin 1)) (z : List Bool) :
+    ucWithinCalls κ (m + 1) ⟨C, dummyPollEnv m, z⟩ := by
+  dsimp only [ucWithinCalls, dummyPollEnv]
+  refine (repeatQuery_isQueryBounded
+    (spec := execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+    (.inr (.inr ())) m).bind fun _ => ?_
+  exact (OracleComp.IsCostBounded.query
+    (spec := probOracleSpec (execSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)))
+    (Sum.inr (Sum.inl (0, ())))).bind
+    fun out => OracleComp.IsCostBounded.pure (decide (out = some true)) 0
+
+/-- Concrete multiplicative `m * k` call-budget sharpness at `(m, k) = (2, 3)`: `netThreshProto 6`
+and `falseStepProto` have `0` advantage under the `6`-call dummy-adversary test `dummyPollEnv 5`
+for every corruption set `C` (and plug directly into `compSim_indistinguishableWithin`), while
+`repeatNetAdv 3` and `stepAndPollEnv 2` (and its `19`-call absorbed dummy test) refute
+`1 / 2`-indistinguishability against every simulator `S` and `S_D`. -/
+private theorem multiplicative_call_budget_sharpness :
+    (∀ C κ z, Game.advantage
+        (ucDummyGame (netThreshProto 6) ⟨C, dummyPollEnv 5, z⟩ κ)
+        (ucGame falseStepProto (dummyAdversary 1 _ _) ⟨C, dummyPollEnv 5, z⟩ κ) = 0) ∧
+      Game.IndistinguishableWithin
+        (ucGame (netThreshProto 6) (repeatNetAdv 3))
+        (ucGame falseStepProto (compSim (dummyAdversary 1 _ _) (repeatNetAdv 3)))
+        ucWithinCalls (fun _ qZ => if ucAbsorbBound qZ 3 ≤ 6 then 0 else 1) ∧
+      (∀ S : ExecAdversary 1 Unit Bool Unit Unit Unit Unit,
+        ¬ Game.IndistinguishableWithin (ucGame (netThreshProto 6) (repeatNetAdv 3))
+            (ucGame falseStepProto S) ucWithinCalls (fun _ _ => 1 / 2)) ∧
+      (∀ S_D : Adversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+          (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit),
+        ¬ Game.IndistinguishableWithin (ucDummyGame (netThreshProto 6))
+            (ucGame falseStepProto S_D) ucWithinCalls
+            (fun _ qD => if qD ≤ 19 then 1 / 2 else 1)) := by
+  refine ⟨fun C κ z => ?_, ?_, fun S => ?_, fun S_D => ?_⟩
+  · have hZ := dummyPollEnv_withinCalls 5 κ C z
+    have hle := netThreshProto_dummy_indistinguishableWithin 6 κ 6 ⟨C, dummyPollEnv 5, z⟩ hZ
+    simpa using le_antisymm hle zero_le
+  · exact (compSim_indistinguishableWithin
+      (qD := fun _ => 1) (fun _ _ => Machine.isBounded_id _)
+      (netThreshProto_dummy_indistinguishableWithin 6)
+      (repeatNetAdv 3) (repeatNetAdv_isBounded 3)).2
+  · refine Game.IndistinguishableWithin.not_of_lt 0 3 ⟨∅, stepAndPollEnv 2, []⟩
+      (stepAndPollEnv_withinCalls 2 0 ∅ []) ?_
+    have hAdv := advantage_netThreshProto_stepAndPoll_eq_one 2 3 S 0 []
+    rw [show (2 * 3 : ℕ) = 6 from rfl] at hAdv
+    dsimp only [ucGame]
+    unfold advantage at hAdv
+    rw [hAdv]
+    norm_num
+  · let baseTest : UCTest 1 Unit Bool Unit Unit := ⟨∅, stepAndPollEnv 2, []⟩
+    let testAbs := ucAbsorbTest (repeatNetAdv 3) baseTest
+    have hCalls : ucWithinCalls 0 19 testAbs := by
+      simpa [testAbs, baseTest, ucAbsorbBound] using ucWithinCalls_ucAbsorbTest
+        (test := baseTest) (repeatNetAdv_isBounded 3 0 ∅) (stepAndPollEnv_withinCalls 2 0 ∅ [])
+    refine Game.IndistinguishableWithin.not_of_lt 0 19 testAbs hCalls ?_
+    have hAdv := advantage_netThreshProto_stepAndPoll_eq_one 2 3
+      (compSim S_D (repeatNetAdv 3)) 0 []
+    rw [show (2 * 3 : ℕ) = 6 from rfl, advantage_compSim] at hAdv
+    dsimp only [ucDummyGame, ucGame, testAbs, baseTest, ucAbsorbTest]
+    unfold advantage at hAdv
+    rw [hAdv]
+    norm_num
 
 end CslibFrontierTests.Crypto.UCDummyAdversary
