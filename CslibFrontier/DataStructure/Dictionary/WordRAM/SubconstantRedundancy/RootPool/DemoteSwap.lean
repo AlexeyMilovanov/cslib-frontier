@@ -329,15 +329,9 @@ private theorem realizes_swapSlabSlotStepGen :
   all_goals
     rcases d with ⟨⟨e, ⟨sRem, sTop⟩⟩, off⟩
     obtain ⟨totalBits, V, hv, hfr, hlt, hsK, hoff, hvR, hvT⟩ := h
-    have hk6 := hwords (Fin.castAdd (WordEncoding.width ℕ)
-      (Fin.castAdd (WordEncoding.width (ℕ × ℕ)) (6 : Fin 10)))
     have hpc_w : e.poolCap < 2 ^ w := by
-      change Fits w (appendWords (WordEncoding.encode (α := RootPoolEnv × (ℕ × ℕ)))
-        (WordEncoding.encode (α := ℕ)) ((e, (sRem, sTop)), off) _) at hk6
-      rw [appendWords_castAdd] at hk6
-      change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := ℕ × ℕ))
-        (e, (sRem, sTop)) _) at hk6
-      rwa [appendWords_castAdd, encRootPoolEnv_coord_6] at hk6
+      have hk6 := rootPool_coord_fit_left hwords 6
+      rwa [encRootPoolEnv_coord_6] at hk6
     have hV_w : V ≤ 2 ^ w := hv.hV_vb.trans (Nat.pow_le_pow_right Nat.two_pos hv.hval_w)
     have hK_w : e.slabSize < 2 ^ w := by stride_omega
     have ht_pc : sTop * e.slabSize + off < e.poolCap := by stride_omega

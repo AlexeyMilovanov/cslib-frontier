@@ -7419,6 +7419,7 @@ public import CslibFrontier.Tactic.FOOperator.Init
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Algorithms.ShortestPaths.Power
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.TargetFiber
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Demote
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Protocols.SecretSharing.VisualCrypto

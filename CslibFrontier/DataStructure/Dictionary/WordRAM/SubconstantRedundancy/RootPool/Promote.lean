@@ -261,17 +261,6 @@ private theorem dir_offsets_eq (e : RootPoolEnv) (hs : 0 < e.slabSize) : DirOffs
       tailDirCap]
      rw [hm])
 
-private theorem rootPool_coord_fit_left {w : ℕ} {β γ : Type} [WordEncoding β] [WordEncoding γ]
-    {e : RootPoolEnv} {r1 : β} {r2 : γ}
-    (hwords : ∀ i, Fits w (WordEncoding.encode ((e, r1), r2) i)) (k : Fin 10) :
-    encRootPoolEnv e k < 2 ^ w := by
-  have hk := hwords (Fin.castAdd (WordEncoding.width γ) (Fin.castAdd (WordEncoding.width β) k))
-  change Fits w (appendWords (WordEncoding.encode (α := RootPoolEnv × β))
-    (WordEncoding.encode (α := γ)) ((e, r1), r2) _) at hk
-  rw [appendWords_castAdd] at hk
-  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := β)) (e, r1) _) at hk
-  rwa [appendWords_castAdd] at hk
-
 private theorem rootPool_dims_fit_w {w : ℕ} {β : Type} [WordEncoding β] {e : RootPoolEnv}
     {rest : β} (hwords : ∀ i, Fits w (WordEncoding.encode (e, rest) i)) :
     e.tableCap1 < 2 ^ w ∧ e.poolCap < 2 ^ w ∧ e.slabSize < 2 ^ w := by

@@ -255,6 +255,19 @@ theorem rootPool_coord_fit {w : ℕ} {β : Type} [WordEncoding β] {e : RootPool
   rw [appendWords_castAdd] at hk
   exact hk
 
+/-- Extracting coordinate `k : Fin 10` from a left-nested word-encoded `((e, r1), r2)` pair
+yields a word fitting in `w` bits. -/
+theorem rootPool_coord_fit_left {w : ℕ} {β γ : Type} [WordEncoding β] [WordEncoding γ]
+    {e : RootPoolEnv} {r1 : β} {r2 : γ}
+    (hwords : ∀ i, Fits w (WordEncoding.encode ((e, r1), r2) i)) (k : Fin 10) :
+    encRootPoolEnv e k < 2 ^ w := by
+  have hk := hwords (Fin.castAdd (WordEncoding.width γ) (Fin.castAdd (WordEncoding.width β) k))
+  change Fits w (appendWords (WordEncoding.encode (α := RootPoolEnv × β))
+    (WordEncoding.encode (α := γ)) ((e, r1), r2) _) at hk
+  rw [appendWords_castAdd] at hk
+  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := β)) (e, r1) _) at hk
+  rwa [appendWords_castAdd] at hk
+
 /-- Injectivity of `dirRootTailPosIdx e u ord` in `(u, ord)` when `ord < 2 * e.slabSize`. -/
 theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
     (ho₁ : o₁ < 2 * e.slabSize) (ho₂ : o₂ < 2 * e.slabSize)
@@ -734,6 +747,12 @@ theorem realizes_readPoolSlotGen :
     first
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hval_w, hb.bit_lt, hfr⟩
+
+/-- `readPoolSlotGenProg` has constant memory charge `2`. -/
+@[simp] theorem memoryCost_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State) :
+    memoryCost (readPoolSlotGenProg (e, p)) s = 2 := by
+  dsimp only [readPoolSlotGenProg]
+  rw [pure_bind, memoryCost_readBitsAtGenProg]
 
 /-- Parameter-free `Memory.Prog` writing `val < V` into physical value slot `p`. -/
 def writePoolSlotGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog Unit
