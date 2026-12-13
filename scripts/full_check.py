@@ -229,6 +229,8 @@ CI_ONLY = {
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
     "Quality pass notice (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
+    "PR title":
+        "pull requests only; reads the pull request title through the GitHub API in `pr-notices`",
     "Unused private and pure-lemma imports (advisory)":
         "advisory; never fails the job. Run `scripts/frontier_lint.py dead-code --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":

@@ -1,8 +1,11 @@
 name: PR title
 
+# Runs when a pull request is edited. The `pr-notices` job of `lean_action_ci.yml` runs the same
+# check when a pull request is opened, reopened or pushed to (#13766). Description and base edits
+# run it too: a skipped run would hide an earlier failure from `queue_pr.py`.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [edited]
 
 permissions: {}
 
@@ -16,7 +19,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -e
-          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$'; then
+          if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
             echo "PR title must look like 'feat(Scope): description' with no trailing period."
             echo "Got: $TITLE"
             exit 1

@@ -61,6 +61,7 @@ PR_NOTICE_NAMES = frozenset({
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
+    "PR title",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.
@@ -1188,13 +1189,16 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", header)
         self.assertNotIn("needs:", header)
         self.assertIn("contents: read", header)
+        self.assertIn("pull-requests: read", header)
         aggregator = "\n".join(job_lines(self.text, AGGREGATOR_JOB))
         self.assertNotIn("pr-notices", aggregator)
         steps = {s["name"]: s for s in job_steps(self.text, "pr-notices") if "name" in s}
         self.assertEqual(set(steps), PR_NOTICE_NAMES)
         for name, step in steps.items():
             with self.subTest(step=name):
-                self.assertEqual(step.get("continue-on-error"), "true")
+                # The title check is the one step that may fail the job.
+                self.assertEqual(step.get("continue-on-error"),
+                                 None if name == "PR title" else "true")
                 self.assertIn("timeout-minutes", step)
         self.assertIn("--fetch-deps", steps["PR description names (advisory)"]["run"])
 

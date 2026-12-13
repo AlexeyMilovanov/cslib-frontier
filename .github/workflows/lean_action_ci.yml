@@ -1160,7 +1160,8 @@ jobs:
 
   # Fast pull-request advisory job: surfaces source and PR-description notices in under a minute
   # (with a completed job summary, annotations and logs) instead of waiting for `source-checks`'s
-  # Python test suite or the end of `lean-checks`. Non-blocking and excluded from `ci-checks`.
+  # Python test suite or the end of `lean-checks`. Excluded from `ci-checks`; only the `PR title`
+  # step can fail it.
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
@@ -1168,6 +1169,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
@@ -1234,3 +1236,24 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
+      # not need. Reads the current title through the API, since a re-run reuses the original event
+      # payload. `pr-title.yml` runs the same check when a title is edited (#13766).
+      - name: "PR title"
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -e
+          if ! TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title); then
+            echo "::warning::Could not fetch the current PR title; checking the title from the event."
+            TITLE=$EVENT_TITLE
+          fi
+          if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
+            echo "PR title must look like 'feat(Scope): description' with no trailing period."
+            echo "Got: $TITLE"
+            echo "After fixing the title, re-run this job once the workflow run completes, or push a commit."
+            exit 1
+          fi

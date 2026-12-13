@@ -477,6 +477,25 @@ class WorkflowHardeningTests(unittest.TestCase):
             self.assertEqual(data["permissions"], {})
             self.assertEqual(data["jobs"]["check-title"]["timeout-minutes"], 5)
 
+    def test_pr_title_runs_on_title_edits_and_shares_its_pattern_with_pr_notices(self):
+        title = (WORKFLOWS_DIR / "pr-title.yml").read_text(encoding="utf-8")
+        ci = (WORKFLOWS_DIR / "lean_action_ci.yml").read_text(encoding="utf-8")
+        self.assertIn("\n    types: [edited]\n", title)
+        # A skipped run on a description edit would hide an earlier failure from `queue_pr.py`.
+        self.assertNotIn("\n    if:", title)
+        grep = re.compile(r"grep -Eq '([^']+)'")
+        patterns = grep.findall(title)
+        self.assertEqual(len(patterns), 1)
+        notices = ci[ci.index("\n  pr-notices:\n"):]
+        self.assertEqual(grep.findall(notices[notices.index('- name: "PR title"'):]), patterns)
+        # A re-run reuses the event payload, so the step reads the current title through the API.
+        self.assertIn('gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title', notices)
+        pattern = re.compile(patterns[0])
+        self.assertTrue(pattern.search("ci(workflows): check the title in pr-notices"))
+        self.assertTrue(pattern.search("fix: something"))
+        for bad in ("Fix something", "feat(X): ends with a period.", "feat(X):no space"):
+            self.assertIsNone(pattern.search(bad))
+
     def test_hardened_workflow_jobs_declare_positive_timeout_minutes(self):
         paths = workflow_paths()
         self.assertTrue(paths)
