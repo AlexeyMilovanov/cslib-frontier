@@ -256,4 +256,213 @@ set_option linter.unusedSimpArgs false in
 example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
   fin_index [left, right]
 
+/-! Fast paths (goal-only and filtered-hypothesis) with unrelated quantified context clutter. -/
+
+example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (_hQ : ∀ x y : ℕ, x + y = y + x)
+    (i : Fin a) (j : Fin b) : left (b := b) i ≠ right j := by
+  fin_index [left, right]
+
+example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (i j : Fin b)
+    (hij : i < j) (_hrefl : right (a := a) i = right i) :
+    right (a := a) i < right j := by
+  fin_index [right]
+
+/-! Nested `ite` and dependent `dite` with contradictory branches. -/
+
+/-- A nested `ite` ladder. -/
+@[expose] def ladder (i : Fin 6) : Fin 10 :=
+  if i.val = 0 then ⟨8, by omega⟩
+  else if i.val = 1 then ⟨9, by omega⟩
+  else ⟨i.val, by omega⟩
+
+/-- A nested dependent `dite` whose outer branch is always taken for `i : Fin n`. -/
+@[expose] def nestedDep (n : ℕ) (i : Fin (n + 2)) : Fin (n + 2) :=
+  if h1 : i.val < n + 2 then
+    if h2 : i.val = 0 then ⟨1, by omega⟩ else ⟨i.val, h1⟩
+  else ⟨0, by omega⟩
+
+example (i : Fin 6) (h : 2 ≤ i.val) : ladder i ≠ ⟨8, by omega⟩ ∧ ladder i ≠ ⟨9, by omega⟩ := by
+  fin_index [ladder]
+
+example (n : ℕ) (i : Fin (n + 2)) : (nestedDep n i).val ≠ 0 := by
+  fin_index [nestedDep]
+
+example (n : ℕ) (i : Fin (n + 2)) (h : (if i.val = 0 then 5 else i.val) = 0) : False := by
+  fin_index
+
+/-! `if` under a binder (loose `.bvar` in condition) and nested `if` inside an `if` condition. -/
+
+example (i : Fin 5) (f : (ℕ → ℕ) → ℕ)
+    (hf : f (fun k => if k = 0 then 1 else 2) = 0) :
+    (⟨f (fun k => if k = 0 then 1 else 2), by omega⟩ : Fin 5) = ⟨0, by omega⟩ ∧
+      (if i.val = 0 then 7 else i.val) ≠ 0 := by
+  fin_index
+
+example (i : Fin 5) :
+    (if (if i.val = 0 then i.val = 0 else i.val < 3) then (1 : Fin 5) else ⟨2, by omega⟩) ≠
+      ⟨3, by omega⟩ := by
+  fin_index
+
+/-! `linter.unusedSimpArgs` parity: lemma, local `let`, reducible `abbrev`, namespaced `used`
+definitions, local `let` in `used`, and top-level rewrite theorems in `used` must not spuriously
+warn when an entry is used only in a skipped hypothesis; macro-expanded and pos-less-token unused
+entries must still warn. -/
+
+private abbrev leftAlias {a b : ℕ} (i : Fin a) : Fin (a + b + 1) := left (b := b) i
+
+/-- A namespaced helper whose `true` branch does not mention `left`, while its `false` branch
+exposes `left` when unfolded in a skipped hypothesis. -/
+@[expose] def tagOrLeft {a b : ℕ} (flag : Bool) (i : Fin a) : Fin (a + b + 1) :=
+  if flag then ⟨0, by omega⟩ else left (b := b) i
+
+private def opaqueLeft {a b : ℕ} (i : Fin a) : Fin (a + b + 1) := left (b := b) i
+
+private theorem left_eq_opaque {a b : ℕ} (i : Fin a) :
+    left (b := b) i = opaqueLeft (b := b) i := rfl
+
+#guard_msgs in
+example {r : ℕ} {f : Fin r → Fin 16} (_hf : ∀ i, (f i).val = i.val + 7)
+    (k : Fin r) (_h_extra : (f k).val = k.val + 7) (a b : Fin 5) (hab : a.val < b.val) :
+    a < b := by
+  fin_index [_hf]
+
+#guard_msgs in
+example (i : Fin 162) (a b : Fin 5) (hab : a.val < b.val) : a < b := by
+  let q : Fin 27 := ⟨i.val / 6, by omega⟩
+  have _hq : q.val = i.val / 6 := rfl
+  fin_index [q]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) (_h : (leftAlias (b := b) i).val = i.val)
+    (x y : Fin 5) (hxy : x.val < y.val) : x < y := by
+  fin_index [leftAlias]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) (_h : (leftAlias (b := b) i).val = i.val)
+    (x y : Fin 5) (hxy : x.val < y.val) : x < y := by
+  fin_index [left]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a)
+    (_h : ∀ k : Fin a, (tagOrLeft (b := b) false k).val = k.val) :
+    tagOrLeft (b := b) true i = ⟨0, by omega⟩ := by
+  fin_index [tagOrLeft, left]
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) : True := by
+  let q : Bool → Fin (a + b + 1) := fun flag => if flag then ⟨0, by omega⟩ else left (b := b) i
+  have _hq : ∀ flag : Bool, (q flag).val < a + b + 1 := fun flag => (q flag).isLt
+  have _goal : q true = ⟨0, by omega⟩ := by fin_index [q, left]
+  trivial
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a) : True := by
+  let r : Fin (a + b + 1) := ⟨i.val, by omega⟩
+  let q : Bool → Fin (a + b + 1) := fun flag => if flag then ⟨0, by omega⟩ else r
+  have _hq : ∀ flag : Bool, (q flag).val < a + b + 1 := fun flag => (q flag).isLt
+  have _goal : q true = ⟨0, by omega⟩ := by fin_index [q, r]
+  trivial
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a)
+    (_h : ∀ k : Fin a, (opaqueLeft (b := b) k).val < a + b + 1) :
+    opaqueLeft (b := b) i = left (b := b) i := by
+  fin_index [← left_eq_opaque, left]
+
+private theorem opaqueLeft_eq_left {a b : ℕ} (i : Fin a) :
+    opaqueLeft (b := b) i = left (b := b) i := rfl
+
+#guard_msgs in
+example {a b : ℕ} (i : Fin a)
+    (_h : ∀ k : Fin a, (opaqueLeft (b := b) k).val < a + b + 1) :
+    opaqueLeft (b := b) i = left (b := b) i := by
+  fin_index [opaqueLeft_eq_left, left]
+
+/--
+warning: This `fin_index` list entry is unused:
+  right
+-/
+#guard_msgs (substring := true) in
+example {a b : ℕ} (P : ℕ → Prop) (_hP : ∀ x, P x → P (x + 1)) (i : Fin a) :
+    left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index [left, right]
+
+local macro "fin_index_macro " "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| fin_index [$xs,*])
+
+/--
+warning: This `fin_index` list entry is unused:
+  right
+-/
+#guard_msgs (substring := true) in
+example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index_macro [left, right]
+
+local macro "fin_index_posless_tk " "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => do
+  let info := match (← Lean.getRef).getRange? with
+    | some r => Lean.SourceInfo.synthetic r.start r.stop
+    | none => .none
+  let tk := Lean.Syntax.atom .none "fin_index"
+  let lb := Lean.Syntax.atom .none "["
+  let rb := Lean.Syntax.atom .none "]"
+  let sep := Lean.Syntax.node .none `null xs.elemsAndSeps
+  let listNode := Lean.Syntax.node .none `null #[lb, sep, rb]
+  return ⟨Lean.Syntax.node info ``Cslib.Tactic.FinIndex.finIndex #[tk, listNode]⟩
+
+/--
+warning: This `fin_index` list entry is unused:
+  right
+-/
+#guard_msgs (substring := true) in
+example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index_posless_tk [left, right]
+
+local macro "fin_index_fully_posless" : tactic => do
+  let tk := Lean.Syntax.atom .none "fin_index"
+  let lb := Lean.Syntax.atom .none "["
+  let rb := Lean.Syntax.atom .none "]"
+  let lId := Lean.Syntax.ident .none "".toRawSubstring `FinIndexTest.left []
+  let rId := Lean.Syntax.ident .none "".toRawSubstring `FinIndexTest.right []
+  let comma := Lean.Syntax.atom .none ","
+  let mkLem (id : Lean.Syntax) :=
+    Lean.Syntax.node .none ``Lean.Parser.Tactic.simpLemma
+      #[Lean.Syntax.node .none `null #[], Lean.Syntax.node .none `null #[], id]
+  let sep := Lean.Syntax.node .none `null #[mkLem lId, comma, mkLem rId]
+  let listNode := Lean.Syntax.node .none `null #[lb, sep, rb]
+  return ⟨Lean.Syntax.node .none ``Cslib.Tactic.FinIndex.finIndex #[tk, listNode]⟩
+
+example {a b : ℕ} (i : Fin a) : left (b := b) i ≠ ⟨a, by omega⟩ := by
+  fin_index_fully_posless
+
+/-! Fast path 1 `simp`-error fallback: when a target-only `simp` throws a `maxRecDepth` error
+(here cycling on `bad` via `h1`, `h2`), `fin_index` restores state and closes from `_hfalse` via
+the full fallback without simplifying the target. -/
+
+set_option linter.unusedSimpArgs false in
+example (bad : ℕ → ℕ) (_hfalse : False)
+    (_h1 : bad 0 = bad 1) (_h2 : bad 1 = bad 0) : bad 0 = 2 := by
+  fin_index [_h1, _h2]
+
+/-! Outer metavariables bypass speculative fast paths and preserve fallback behavior, including
+when the metavariable appears only inside a local `let` body (`d.value?`). -/
+
+example (n : ℕ) (i : Fin n) : ∃ m : ℕ, m = i.val ∧ i.castSucc < Fin.last n := by
+  refine ⟨?m, ?heq, ?hlt⟩
+  case hlt => fin_index
+  case heq => rfl
+
+example : ∃ k : ℕ, (k = 3 → (k = 0 ∨ k = 3)) ∧ k = 3 := by
+  refine ⟨?k, fun hk => ?body, ?heq⟩
+  case body => fin_index
+  case heq => rfl
+
+example : ∃ k : ℕ, k = 3 := by
+  refine ⟨?k, ?heq⟩
+  case heq =>
+    let v : ℕ := ?k
+    have _hv : v = 3 → (v = 0 ∨ v = 3) := by
+      intro hk
+      fin_index [v]
+    rfl
+
 end FinIndexTest

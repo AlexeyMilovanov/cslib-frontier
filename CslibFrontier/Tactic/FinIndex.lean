@@ -118,15 +118,33 @@ private partial def simpArgsMask? : InfoTree → Option (Array Bool)
     here <|> ts.findSome? simpArgsMask?
   | .hole _ => none
 
-/-- The runs of `fin_index` calls in an info tree: the syntax of the call, and the use mask of its
-rewriting step, which is the first `simp` call inside the info node of the tactic. -/
+/-- Returns true when a command syntax contains a `fin_index [...]` call with an explicit list. -/
+private def hasFinIndexArgs (stx : Syntax) : Bool :=
+  (stx.find? fun s => s.isOfKind ``finIndex && !s[1].isNone).isSome
+
+/-- Byte ranges of macro-expanded `fin_index [...]` calls in the current module, stored per
+environment so `unusedListEntries` still lints macro-generated `fin_index` calls without walking
+`InfoTree`s on commands that never invoke `fin_index [...]` and without cross-file or LSP-reload
+leakage. When the state is `none` (during self-compilation of this module), `unusedListEntries`
+conservatively scans the command's info trees. -/
+private initialize macroFinIndexRangesExt :
+    PersistentEnvExtension Empty Empty (Option (IO.Ref (Std.HashSet (Nat × Nat)))) ←
+  registerPersistentEnvExtension {
+    mkInitial := pure none
+    addImportedFn := fun _ => some <$> IO.mkRef {}
+    addEntryFn := fun cache _ => cache
+    exportEntriesFn := fun _ => #[] }
+
+/-- The runs of `fin_index` calls with non-empty lists in an info tree: the syntax of the call,
+and the use mask of its rewriting step, which is the first `simp` call inside the tactic's info
+node. -/
 private partial def callRuns (runs : Array (Syntax × Array Bool)) :
     InfoTree → Array (Syntax × Array Bool)
   | .context _ t => callRuns runs t
   | .node i ts =>
     let runs := match i with
       | .ofTacticInfo ti =>
-        if ti.stx.isOfKind ``finIndex then
+        if ti.stx.isOfKind ``finIndex && !ti.stx[1].isNone then
           (ts.findSome? simpArgsMask?).elim runs fun mask => runs.push (ti.stx, mask)
         else runs
       | _ => runs
@@ -136,8 +154,25 @@ private partial def callRuns (runs : Array (Syntax × Array Bool)) :
 /-- Reports the entries of a `fin_index` list that no run of that call used. The runs of a call
 are combined, since `t <;> fin_index [f, g]` may need `f` in one goal and `g` in another. -/
 private def unusedListEntries : Linter where
-  run _ := do
+  run stx := do
     unless Linter.getLinterValue linter.unusedSimpArgs (← Linter.getLinterOptions) do return
+    let needsScan ←
+      if hasFinIndexArgs stx then
+        pure true
+      else
+        match macroFinIndexRangesExt.getState (← getEnv) with
+        | none => pure true
+        | some ref =>
+          let recorded ← ref.get
+          if recorded.isEmpty then
+            pure false
+          else
+            match stx.getRange? with
+            | none => pure true
+            | some cmdRange =>
+              pure <| recorded.any fun (s, e) =>
+                cmdRange.start.byteIdx ≤ s && e ≤ cmdRange.stop.byteIdx
+    unless needsScan do return
     let mut uses : Std.HashMap Syntax.Range (Syntax × Array Bool) := {}
     for tree in (← get).infoState.trees do
       for (stx, mask) in callRuns #[] tree do
@@ -156,19 +191,416 @@ private def unusedListEntries : Linter where
 
 initialize addLinter unusedListEntries
 
+/-- Returns true for interrupts and heartbeat limits, which speculative backtracking must never
+swallow. -/
+private def isFatalException (ex : Exception) : Bool :=
+  ex.isInterrupt || ex.isMaxHeartbeat
+
+/-- Returns true when `g`'s target or any non-implementation-detail local declaration contains an
+unassigned metavariable, so speculative fast paths are bypassed to preserve exact fallback
+behavior. -/
+private def goalOrCtxHasMVar (g : MVarId) : MetaM Bool := g.withContext do
+  if (← instantiateMVars (← g.getType)).hasMVar then return true
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    if (← instantiateMVars d.type).hasMVar then return true
+    if let some v := d.value? then
+      if (← instantiateMVars v).hasMVar then return true
+  return false
+
+/-- Verifies that a speculative fast path left no unsolved goals and assigned `g` a closed proof
+term free of metavariables. -/
+private def isClosedGoal (g : MVarId) : TacticM Bool := do
+  if !(← getUnsolvedGoals).isEmpty then return false
+  return (← getMVars (← instantiateMVars (mkMVar g))).isEmpty
+
+/-- Returns the condition of an innermost `ite`/`dite` in `e` whose condition contains no nested
+`ite`/`dite`, no loose bound variables, and no metavariables. Skips type and `Decidable` instance
+arguments so internal `ite`s inside `Decidable` combinators are never split. -/
+private partial def findInnermostIfCond? (e : Expr) : Option Expr :=
+  let e := e.consumeMData
+  match e with
+  | .app .. =>
+    let fn := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    if (fn.isConstOf ``ite || fn.isConstOf ``dite) && args.size >= 5 then
+      let c := args[1]!
+      findInnermostIfCond? c <|>
+        (if !c.hasLooseBVars && !c.hasMVar then some c else none) <|>
+        findInnermostIfCond? args[3]! <|>
+        findInnermostIfCond? args[4]! <|>
+        (args.extract 5).findSome? findInnermostIfCond?
+    else
+      findInnermostIfCond? fn <|> args.findSome? findInnermostIfCond?
+  | .lam _ d b _ => findInnermostIfCond? d <|> findInnermostIfCond? b
+  | .forallE _ d b _ => findInnermostIfCond? d <|> findInnermostIfCond? b
+  | .letE _ t v b _ => findInnermostIfCond? t <|> findInnermostIfCond? v <|> findInnermostIfCond? b
+  | .proj _ _ b => findInnermostIfCond? b
+  | _ => none
+
+/-- Finds an innermost `ite`/`dite` condition in `g`'s target or (when non-empty) in `locIdents`. -/
+private def findIfCond? (g : MVarId) (locIdents : Array Ident) : MetaM (Option Expr) :=
+  g.withContext do
+    if let some c := findInnermostIfCond? (← instantiateMVars (← g.getType)) then
+      return some c
+    if !locIdents.isEmpty then
+      let lctx ← getLCtx
+      for id in locIdents do
+        if let some decl := lctx.findFromUserName? id.getId then
+          if let some c := findInnermostIfCond? (← instantiateMVars decl.type) then
+            return some c
+    return none
+
+/-- Closes a numeric goal via `omega`, or `exact not_false` when an `if` branch simplified to
+`¬False`. -/
+private def closeWithOmega : TacticM Unit := do
+  let saved ← saveState
+  try
+    evalTactic (← `(tactic| omega))
+  catch ex =>
+    if isFatalException ex then throw ex
+    saved.restore (restoreInfo := true)
+    evalTactic (← `(tactic| exact not_false))
+
+/-- Incrementally splits `if`/`dite` conditions in the goal (and optionally in `locIdents`),
+pruning contradictory branches via `exfalso; omega` (ignoring the goal so disjunctions in the
+goal never explode `omega`), and running `closeWithOmega` at leaves. Tracks per-branch depth
+`fuel`, a shared total-split `budget`, and `seen` conditions along each branch so deep or
+non-reducible `ite`/`dite` trees bail out cleanly before exhausting heartbeats. -/
+private partial def splitIfAndOmega (fuel : Nat) (budget : IO.Ref Nat) (locIdents : Array Ident)
+    (seen : Array Expr := #[]) (firstCond? : Option Expr := none) : TacticM Unit := do
+  if (← getUnsolvedGoals).isEmpty then return
+  let g ← getMainGoal
+  let cond? ← match firstCond? with
+    | some c => pure (some c)
+    | none => findIfCond? g locIdents
+  let some c := cond? | closeWithOmega; return
+  let rem ← budget.get
+  if fuel == 0 || rem == 0 || seen.any (· == c) then
+    throwError "fin_index: split budget exceeded or condition did not reduce"
+  budget.set (rem - 1)
+  let seen' := seen.push c
+  let hName ← mkFreshUserName `h
+  let (posSub, negSub) ← g.byCases c hName
+  for (sub, isPos) in [(posSub, true), (negSub, false)] do
+    setGoals [sub.mvarId]
+    -- Prune contradictory branches via `exfalso; omega` (pure hypothesis contradiction, avoiding
+    -- splitting disjunctive goals or synthesizing `Decidable` on unsplit `if` goals).
+    let savedPrune ← saveState
+    let pruned ← try
+      evalTactic (← `(tactic| exfalso; omega))
+      pure true
+    catch ex =>
+      if isFatalException ex then throw ex
+      savedPrune.restore (restoreInfo := true)
+      pure false
+    if pruned then continue
+    let (hIdent, activeLocs) ← sub.mvarId.withContext do
+      let lctx ← getLCtx
+      let hIdent := mkIdent (← sub.fvarId.getUserName)
+      let activeLocs := locIdents.filter fun id => (lctx.findFromUserName? id.getId).isSome
+      return (hIdent, activeLocs)
+    let rwArgs : Array (TSyntax `Lean.Parser.Tactic.simpLemma) ←
+      if isPos then
+        pure #[← `(Lean.Parser.Tactic.simpLemma| ite_eq_left $hIdent:ident),
+               ← `(Lean.Parser.Tactic.simpLemma| dite_eq_left $hIdent:ident)]
+      else
+        pure #[← `(Lean.Parser.Tactic.simpLemma| ite_eq_right $hIdent:ident),
+               ← `(Lean.Parser.Tactic.simpLemma| dite_eq_right $hIdent:ident)]
+    let simpStx ←
+      if activeLocs.isEmpty then
+        `(tactic| simp -failIfUnchanged only [$rwArgs,*, true_or, or_true, and_true, true_and,
+          not_false_eq_true])
+      else
+        `(tactic| simp -failIfUnchanged only [$rwArgs,*, true_or, or_true, and_true, true_and,
+          not_false_eq_true] at $activeLocs:ident* ⊢)
+    evalTactic simpStx
+    splitIfAndOmega (fuel - 1) budget activeLocs seen'
+
+/-- Returns true if `e` mentions any constant whose root or leaf name appears in `argNames`. -/
+private def mentionsArgName (argNames : Std.HashSet Name) (e : Expr) : Bool :=
+  if argNames.isEmpty then false
+  else
+    (e.find? fun sub =>
+      match sub with
+      | .const nm _ =>
+        argNames.contains nm || argNames.contains nm.getRoot ||
+          match nm with
+          | .str _ s => argNames.contains (.mkSimple s)
+          | _ => false
+      | _ => false).isSome
+
+/-- Returns true if a local hypothesis type `e` is a quantifier-free arithmetic/Fin/ite
+proposition (or mentions one of `argNames`) that `fin_index` rewriting can expose to `omega`. -/
+private partial def hypIsRelevant (argNames : Std.HashSet Name) (e : Expr) : Bool :=
+  let e := e.consumeMData
+  match e with
+  | .forallE .. => false
+  | .app .. =>
+    let fn := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    if fn.isConstOf ``Not && args.size == 1 then
+      hypIsRelevant argNames args[0]!
+    else if (fn.isConstOf ``And || fn.isConstOf ``Or || fn.isConstOf ``Iff) && args.size == 2 then
+      hypIsRelevant argNames args[0]! || hypIsRelevant argNames args[1]!
+    else if (fn.isConstOf ``Eq || fn.isConstOf ``Ne) && args.size == 3 then
+      let tyFn := args[0]!.consumeMData.getAppFn.consumeMData
+      tyFn.isConstOf ``Fin || tyFn.isConstOf ``Nat || tyFn.isConstOf ``Int ||
+        tyFn.isConstOf ``Prod || tyFn.isConstOf ``Bool ||
+        mentionsArgName argNames e ||
+        (e.find? fun s => s.isConstOf ``Fin.val || s.isConstOf ``ite || s.isConstOf ``dite).isSome
+    else if (fn.isConstOf ``LT.lt || fn.isConstOf ``LE.le ||
+        fn.isConstOf ``GT.gt || fn.isConstOf ``GE.ge) && args.size >= 4 then
+      let tyFn := args[0]!.consumeMData.getAppFn.consumeMData
+      tyFn.isConstOf ``Fin || tyFn.isConstOf ``Nat || tyFn.isConstOf ``Int ||
+        mentionsArgName argNames e
+    else
+      mentionsArgName argNames e ||
+        (e.find? fun s => s.isConstOf ``ite || s.isConstOf ``dite).isSome
+  | _ => false
+
+/-- Collects identifier names mentioned in a `fin_index [...]` argument list. -/
+private def collectArgNames (args : Array (TSyntax `Lean.Parser.Tactic.simpLemma)) :
+    Std.HashSet Name := Id.run do
+  let mut s : Std.HashSet Name := {}
+  for a in args do
+    let mut stack : List Syntax := [a.raw]
+    while !stack.isEmpty do
+      match stack with
+      | [] => break
+      | .ident _ _ val _ :: rest =>
+        s := s.insert val
+        if let .str _ leaf := val then
+          s := s.insert (.mkSimple leaf)
+        stack := rest
+      | .node _ _ children :: rest =>
+        stack := children.toList ++ rest
+      | _ :: rest => stack := rest
+  return s
+
+/-- Attempts to close the remaining goal after `simp` via `omega`, falling back to incremental
+`if`/`dite` splitting when an `if` is present. -/
+private def tryCloseAfterSimp (locIdents : Array Ident) : TacticM Bool := do
+  if (← getUnsolvedGoals).isEmpty then
+    return true
+  let savedBeforeOmega ← saveState
+  try
+    evalTactic (← `(tactic| omega))
+    return true
+  catch ex =>
+    if isFatalException ex then throw ex
+    savedBeforeOmega.restore (restoreInfo := true)
+    let g1 ← getMainGoal
+    let some firstCond ← findIfCond? g1 locIdents | return false
+    try
+      let budget ← IO.mkRef 64
+      splitIfAndOmega 24 budget locIdents (firstCond? := some firstCond)
+      return true
+    catch ex2 =>
+      if isFatalException ex2 then throw ex2
+      return false
+
+/-- A `fin_index [...]` entry classified as either a bare non-proof local `let` binding or a bare
+non-proof global definition. Anything else (theorems, `Prop` hypotheses, `←` entries, compound
+terms) is not represented and triggers conservative fallback in `unusedArgsSafe`. -/
+private inductive BareSimpArg where
+  | localLet (fvarId : FVarId)
+  | globalDef (name : Name)
+
+/-- Classifies a `simpLemma` entry as a bare non-proof local `let` or bare non-proof global
+definition, returning `none` for rewrite lemmas, `Prop` hypotheses, `←` entries, and compound
+terms. -/
+private def classifyBareDefOrLet? (env : Environment) (lctx : LocalContext)
+    (a : TSyntax `Lean.Parser.Tactic.simpLemma) : TacticM (Option BareSimpArg) := do
+  -- `syntax simpLemma := (simpPre <|> simpPost)? ("← " | "<- ")? term`
+  if a.raw.getNumArgs != 3 || !a.raw[1].isNone || !a.raw[2].isIdent then
+    return none
+  let idStx := a.raw[2]
+  if let some fvar ← Term.isLocalIdent? idStx then
+    let some d := lctx.find? fvar.fvarId! | return none
+    if !d.isLet || (← isProp d.type) then return none
+    return some (.localLet fvar.fvarId!)
+  else
+    let cs ← try
+      resolveGlobalConst idStx
+    catch ex =>
+      if isFatalException ex then throw ex
+      pure []
+    let [c] := cs | return none
+    let some (.defnInfo info) := env.find? c | return none
+    if ← isProp info.type then return none
+    return some (.globalDef c)
+
+/-- Checks (up to `fuel` reducible-definition hops, conservatively returning `true` if a reducible
+chain exceeds `fuel`) whether unfolding constant `nm` can expose any constant in `targets`,
+caching visited safe constants in state. -/
+private def reducibleMentionsAny (env : Environment) (targets : Std.HashSet Name) :
+    Nat → Name → StateT (Std.HashSet Name) MetaM Bool
+  | 0, nm => do return targets.contains nm || (← isReducible nm)
+  | fuel + 1, nm => do
+    if targets.contains nm then return true
+    if (← get).contains nm then return false
+    if !(← isReducible nm) then
+      modify (·.insert nm)
+      return false
+    let some (.defnInfo d) := env.find? nm | return false
+    for subNm in d.value.getUsedConstants do
+      if ← reducibleMentionsAny env targets fuel subNm then
+        return true
+    modify (·.insert nm)
+    return false
+
+/-- Returns true if every explicit entry of `args` that `simp` (recorded since `savedTreeCount`)
+left unused cannot rewrite any skipped `Prop` hypothesis of `g`. Both `used` and `unused` entries
+are classified symmetrically: any rewrite lemma (theorem, `Prop` hypothesis, `←` entry, or
+compound term) in either set conservatively triggers fallback whenever a `Prop` hypothesis was
+skipped, while bare non-proof definitions and local `let` bindings are resolved and checked
+against every skipped `Prop` hypothesis (including through reducible `abbrev` chains). -/
+private def unusedArgsSafe (g : MVarId) (included? : Option (Std.HashSet FVarId))
+    (args : Array (TSyntax `Lean.Parser.Tactic.simpLemma)) (savedTreeCount : Nat) :
+    TacticM Bool := do
+  if args.isEmpty then return true
+  unless Linter.getLinterValue linter.unusedSimpArgs (← Linter.getLinterOptions) do return true
+  let trees := (← getInfoState).trees
+  let mut mask? : Option (Array Bool) := none
+  for i in [savedTreeCount:trees.size] do
+    if let some mask := simpArgsMask? trees[i]! then
+      if mask.size < args.size then return false
+      mask? := some (mask.extract (mask.size - args.size))
+      break
+  let some mask := mask? | return true
+  let mut hasUnused := false
+  for isUsed in mask do
+    if !isUsed then
+      hasUnused := true
+      break
+  if !hasUnused then return true
+  g.withContext do
+    let lctx ← getLCtx
+    let mut skippedHyps : Array Expr := #[]
+    for d in lctx do
+      if d.isImplementationDetail then continue
+      if let some inc := included? then
+        if inc.contains d.fvarId then continue
+      if !(← isProp d.type) then continue
+      skippedHyps := skippedHyps.push (← instantiateMVars d.type)
+    if skippedHyps.isEmpty then return true
+    let env ← getEnv
+    let mut targetConsts : Std.HashSet Name := {}
+    let mut targetFVars : Std.HashSet FVarId := {}
+    for a in args do
+      match ← classifyBareDefOrLet? env lctx a with
+      | none => return false
+      | some (.localLet fid) => targetFVars := targetFVars.insert fid
+      | some (.globalDef c) => targetConsts := targetConsts.insert c
+    let checkHyps : StateT (Std.HashSet Name) MetaM Bool := do
+      for ty in skippedHyps do
+        if !targetFVars.isEmpty &&
+            (ty.find? fun | .fvar fid => targetFVars.contains fid | _ => false).isSome then
+          return true
+        if !targetConsts.isEmpty then
+          for nm in ty.getUsedConstants do
+            if ← reducibleMentionsAny env targetConsts 8 nm then
+              return true
+      return false
+    let (anyHit, _) ← checkHyps.run {}
+    return !anyHit
+
 end
 
 elab_rules : tactic
-  | `(tactic| fin_index $[[$args,*]]?) => focus do
+  | `(tactic| fin_index%$tk $[[$args,*]]?) => Tactic.focus do
     let args := (args.map (·.getElems)).getD #[]
-    evalTactic (← `(tactic| intros))
+    if !args.isEmpty && !(tk.getHeadInfo matches .original ..) then
+      if let some ref := macroFinIndexRangesExt.getState (← getEnv) then
+        if let some range := tk.getRange? <|> args.findSome? (·.raw.getRange?) then
+          let span := (range.start.byteIdx, range.stop.byteIdx)
+          ref.modify fun s => s.insert span
     let g ← getMainGoal
-    if (← whnfR (← g.getType)).isAppOf ``Function.Injective then
-      let (_, g) ← g.introNP 3
-      replaceMainGoal [g]
-    -- `simp … at *` skips a hypothesis that the goal or another hypothesis depends on, such as
-    -- `h` when the proof in a later `⟨e, by omega⟩` mentions it. Give each of these a copy that
-    -- can be rewritten.
+    let (_, g) ← g.intros
+    let wasInjective ← g.withContext do
+      return (← whnfR (← g.getType)).isAppOf ``Function.Injective
+    let g ← if wasInjective then
+      pure (← g.introNP 3).2
+    else
+      pure g
+    replaceMainGoal [g]
+    let hasMVar ← goalOrCtxHasMVar g
+    if !hasMVar then
+      -- Fast path 1: simplify only the goal (no hypothesis copying, no `at *` scan over unrelated
+      -- context hypotheses). Skipped on `Function.Injective`, `False`, and goals with outer
+      -- metavariables. Restore state, messages, and `infoState` on failure.
+      let tryGoalOnly ← g.withContext do
+        if wasInjective then return false
+        let ty ← instantiateMVars (← g.getType)
+        return !ty.isConstOf ``False
+      if tryGoalOnly then
+        let savedBeforeGoal ← saveState
+        let savedTreeCountGoal := (← getInfoState).trees.size
+        let goalClosed ← tryCatchRuntimeEx (do
+          withoutRecover <| evalTactic
+            (← `(tactic| simp -failIfUnchanged only [fin_index_simps, $args,*]))
+          if !(← unusedArgsSafe g none args savedTreeCountGoal) then
+            pure false
+          else if !(← tryCloseAfterSimp #[]) then
+            pure false
+          else
+            isClosedGoal g) fun ex => do
+          if isFatalException ex then throw ex
+          pure false
+        if goalClosed then return
+        savedBeforeGoal.restore (restoreInfo := true)
+      -- Fast path 2: copy and simplify only relevant hypotheses plus the goal.
+      let savedBeforeFiltered ← saveState
+      let savedTreeCountFiltered := (← getInfoState).trees.size
+      let argNames := collectArgNames args
+      let free ← g.getNondepPropHyps
+      let (copies, relNames, included) ← g.withContext do
+        let lctx ← getLCtx
+        let mut copies : Array Hypothesis := #[]
+        let mut rel : Array Name := #[]
+        let mut inc : Std.HashSet FVarId := {}
+        let mut idx : Nat := 0
+        for d in lctx do
+          if d.isImplementationDetail || d.isLet then continue
+          if !(← isProp d.type) then continue
+          let ty ← instantiateMVars d.type
+          if !hypIsRelevant argNames ty then continue
+          inc := inc.insert d.fvarId
+          let accessible := !d.userName.isAnonymous && d.userName.isAtomic &&
+            !d.userName.hasMacroScopes &&
+            (lctx.findFromUserName? d.userName).map (·.fvarId) == some d.fvarId
+          if free.contains d.fvarId && accessible then
+            rel := rel.push d.userName
+          else
+            let mut nm := Name.mkSimple s!"_fin_index_h{idx}"
+            idx := idx + 1
+            while (lctx.findFromUserName? nm).isSome do
+              nm := Name.mkSimple s!"_fin_index_h{idx}"
+              idx := idx + 1
+            copies := copies.push { userName := nm, type := d.type, value := d.toExpr }
+            rel := rel.push nm
+        return (copies, rel, inc)
+      if !relNames.isEmpty then
+        let (_, g2) ← g.assertHypotheses copies
+        replaceMainGoal [g2]
+        let locIdents : Array Ident := relNames.map mkIdent
+        let simpStx ← `(tactic|
+          simp -failIfUnchanged only [fin_index_simps, $args,*] at $locIdents:ident* ⊢)
+        let filteredClosed ← tryCatchRuntimeEx (do
+          withoutRecover <| evalTactic simpStx
+          if !(← unusedArgsSafe g (some included) args savedTreeCountFiltered) then
+            pure false
+          else if !(← tryCloseAfterSimp locIdents) then
+            pure false
+          else
+            isClosedGoal g) fun ex => do
+          if isFatalException ex then throw ex
+          pure false
+        if filteredClosed then return
+        savedBeforeFiltered.restore (restoreInfo := true)
+    -- Full fallback: copy every dependent `Prop` hypothesis, simplify `at *`, try `omega`, and
+    -- fall back to `split_ifs at *`, preserving exact error diagnostics on failure.
     let g ← getMainGoal
     let free ← g.getNondepPropHyps
     let copies ← g.withContext do
@@ -182,6 +614,7 @@ elab_rules : tactic
       (← `(tactic| simp -failIfUnchanged only [fin_index_simps, $args,*] at *))
     if (← getUnsolvedGoals).isEmpty then return
     let goal ← getMainGoal
+    let savedBeforeOmega ← saveState
     -- Keep the error of `omega` and append what `fin_index` did and what it needs.
     mapError (f := (· ++ .note m!"fin_index rewrote the goal and the hypotheses to comparisons \
         of numbers, and `omega` could not close the result, also not after splitting each `if`:\
@@ -190,11 +623,16 @@ elab_rules : tactic
       try
         evalTactic (← `(tactic| omega))
       catch ex =>
+        if isFatalException ex then throw ex
+        savedBeforeOmega.restore (restoreInfo := true)
         try
           -- `split_ifs` simplifies a comparison of two numerals in a branch, such as `7 = 0`, and
           -- can leave the goal `¬False`, which `omega` does not read.
           evalTactic (← `(tactic| split_ifs at * <;> first | omega | exact not_false))
-        catch _ => throw ex
+        catch ex2 =>
+          if isFatalException ex2 then throw ex2
+          savedBeforeOmega.restore (restoreInfo := true)
+          throw ex
 
 end Cslib.Tactic.FinIndex
 
