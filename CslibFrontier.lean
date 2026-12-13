@@ -2995,6 +2995,7 @@ public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Red
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.Spec
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Converse
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Scheme
@@ -9406,6 +9407,7 @@ public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Bound
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.DualBasis
+public import CslibFrontier.Probability.PMF.FiniteMarkov
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearityReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepCounter.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace

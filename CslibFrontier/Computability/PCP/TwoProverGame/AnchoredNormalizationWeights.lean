@@ -103,6 +103,14 @@ private theorem sq_ratio_le_abs_sq_sub (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y)
     ∑ r ∈ univ.filter (· ∈ winsOnRest G α C j),
       (restKernel G α C S j (none, none) r).toReal * score q r
 
+/-- A nonnegative score has nonnegative two-anchor winning weight. -/
+theorem weightedAnchorRestScore_nonneg (S : RepeatedStrategy) (j : Free)
+    (score : PairQ → Rest j → ℝ) (h : ∀ q r, 0 ≤ score q r) :
+    0 ≤ weightedAnchorRestScore G α C S j score := by
+  unfold weightedAnchorRestScore
+  exact sum_nonneg fun q _ => mul_nonneg ENNReal.toReal_nonneg
+    (sum_nonneg fun r _ => mul_nonneg ENNReal.toReal_nonneg (h q r))
+
 /-- Recover the conditional expectation by dividing by the two-anchor win probability,
 when this conditioning is supported. -/
 theorem weightedAnchorRestScore_eq_winMass_mul (S : RepeatedStrategy) (j : Free)
