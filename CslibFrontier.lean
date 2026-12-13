@@ -11252,6 +11252,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Operat
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.EvalThm
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FlattenScope
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
+public import CslibFrontier.Computability.WordRAM.LayoutSpecialization
 public import CslibFrontier.Computability.Circuit.Arithmetic.FibonacciBorderConstantDepth
 public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Compiler
 public import CslibFrontier.Languages.Electrical.ChargePumpImpulse
