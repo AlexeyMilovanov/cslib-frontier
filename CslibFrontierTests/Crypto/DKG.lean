@@ -18,9 +18,9 @@ Concrete verified boundary tests and malicious-dealer refutations exercising
 * **2-of-3 `Π_sdkg` over `ZMod 7` (`g = 1`, `h = 3`):** zero-shift vs. nonzero-shift
   `tamperPhase2Zero` boundary on `Pedersen.verifyShare` / `Feldman.verifyShare`, discrete-log
   trapdoor collision `(s, s') = (3, 0)` (using `h = 3 • g`) passing Phase 1 while failing
-  Phase 2, and under-sized `L = ∅` failure for `interpCoeffCommit`.
+  Phase 2, and under-sized `L = ∅` failure for `Feldman.interpCoeffCommit`.
 * **`threshold = 0` (1-of-2) boundary over `ZMod 5`:** executable Phase-1 / Phase-2 checks and
-  tampering at degree `0`, plus `interpCoeffCommit` at `L = ∅`.
+  tampering at degree `0`, plus `Feldman.interpCoeffCommit` at `L = ∅`.
 * **3-of-4 degree-2 boundary over `ZMod 11`:** under-sized `L' = {3}` failure at the quadratic
   coefficient `k = 2`.
 * **Concrete distinguishers and `PerfectlySecure` refutations:** explicit `JointOutcome` evaluations
@@ -372,13 +372,16 @@ theorem sdkg_zmod7_trapdoor_phase1_passes_phase2_rejects :
 
 /-- Under-sized node set `L = ∅` (`0 < 1 = threshold`) fails to recover degree-1 commitment `4`. -/
 theorem sdkg_zmod7_interpCoeffCommit_undersized_boundary :
-    interpCoeffCommit params3 (∅ : Finset (Fin 3)) (2 : ZMod 7) (secretShares3 0) 1 = 0 ∧
-    interpCoeffCommit params3 (∅ : Finset (Fin 3)) (2 : ZMod 7) (secretShares3 0) 1 ≠ 4 := by
+    Feldman.interpCoeffCommit params3 (∅ : Finset (Fin 3)) (2 : ZMod 7) (secretShares3 0) 1 =
+      0 ∧
+    Feldman.interpCoeffCommit params3 (∅ : Finset (Fin 3)) (2 : ZMod 7) (secretShares3 0) 1 ≠
+      4 := by
   have hne : Finset.insertNone (∅ : Finset (Fin 3)) = {none} := by decide
   have hempty :
-      interpCoeffCommit params3 (∅ : Finset (Fin 3)) (2 : ZMod 7) (secretShares3 0) 1 = 0 := by
-    simp only [interpCoeffCommit, hne, Lagrange.basis, Finset.erase_singleton, Finset.prod_empty,
-      Finset.sum_empty, add_zero, _root_.Polynomial.coeff_one]
+      Feldman.interpCoeffCommit params3 (∅ : Finset (Fin 3)) (2 : ZMod 7)
+        (secretShares3 0) 1 = 0 := by
+    simp only [Feldman.interpCoeffCommit, hne, Lagrange.basis, Finset.erase_singleton,
+      Finset.prod_empty, Finset.sum_empty, add_zero, _root_.Polynomial.coeff_one]
     decide
   exact ⟨hempty, by rw [hempty]; decide⟩
 
@@ -394,7 +397,8 @@ private def params2 : Params (ZMod 5) (Fin 2) where
     fin_cases i <;> fin_cases j <;> first | rfl | exact absurd h (by decide)
 
 /-- At the `threshold = 0` boundary over `ZMod 5`, honest constant broadcasts verify, tampering by
-`1` breaks `Feldman.verifyShare` while preserving `Pedersen.verifyShare`, and `interpCoeffCommit`
+`1` breaks `Feldman.verifyShare` while preserving `Pedersen.verifyShare`, and
+`Feldman.interpCoeffCommit`
 at `L = ∅` recovers `3`. -/
 theorem sdkg_zmod5_threshold_zero_boundary :
     let c : DealerCoins params2 := ⟨3, ![], 4, ![]⟩
@@ -404,7 +408,7 @@ theorem sdkg_zmod5_threshold_zero_boundary :
     (∀ i : Fin 2, Feldman.verifyShare params2 1 b.phase2 i 3) ∧
     (∀ i : Fin 2, Pedersen.verifyShare params2 1 2 bBad.phase1 i 3 4) ∧
     (∀ i : Fin 2, ¬ Feldman.verifyShare params2 1 bBad.phase2 i 3) ∧
-    interpCoeffCommit params2 (∅ : Finset (Fin 2)) (3 : ZMod 5) (fun _ => 3) 0 = 3 := by
+    Feldman.interpCoeffCommit params2 (∅ : Finset (Fin 2)) (3 : ZMod 5) (fun _ => 3) 0 = 3 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro i; fin_cases i <;>
       simp only [Pedersen.verifyShare, Feldman.evalCommit, DealerCoins.broadcast, Pedersen.commit,
@@ -419,7 +423,7 @@ theorem sdkg_zmod5_threshold_zero_boundary :
       simp only [Feldman.verifyShare, Feldman.evalCommit, tamperPhase2Zero, DealerCoins.broadcast,
         Feldman.commit, params2, smul_eq_mul] <;> decide
   · have hne : Finset.insertNone (∅ : Finset (Fin 2)) = {none} := by decide
-    simp [interpCoeffCommit, hne, Lagrange.basis]
+    simp [Feldman.interpCoeffCommit, hne, Lagrange.basis]
 
 /-! ### Under-sized degree-2 boundary over `ZMod 11` -/
 
@@ -438,8 +442,10 @@ private def quadSecretShares : Fin 4 → ZMod 11 :=
 /-- Under-sized `L' = {3}` (`1 < 2 = threshold`) fails to recover the degree-2 coefficient `3`,
 producing `0 ≠ 3` at `k = 2`. -/
 theorem sdkg_zmod11_interpCoeffCommit_undersized_boundary :
-    interpCoeffCommit params4 ({3} : Finset (Fin 4)) (1 : ZMod 11) quadSecretShares 2 = 0 ∧
-    interpCoeffCommit params4 ({3} : Finset (Fin 4)) (1 : ZMod 11) quadSecretShares 2 ≠ 3 := by
+    Feldman.interpCoeffCommit params4 ({3} : Finset (Fin 4)) (1 : ZMod 11)
+        quadSecretShares 2 = 0 ∧
+    Feldman.interpCoeffCommit params4 ({3} : Finset (Fin 4)) (1 : ZMod 11)
+        quadSecretShares 2 ≠ 3 := by
   have hdeg_le : ∀ x ∈ Finset.insertNone ({3} : Finset (Fin 4)),
       (Lagrange.basis (Finset.insertNone ({3} : Finset (Fin 4)))
         params4.pointOrZero x).natDegree ≤ 1 := by
@@ -459,8 +465,9 @@ theorem sdkg_zmod11_interpCoeffCommit_undersized_boundary :
     _root_.Polynomial.coeff_eq_zero_of_natDegree_lt
       (Nat.lt_of_le_of_lt (hdeg_le (some 3) (by decide)) (by decide))
   have hunder :
-      interpCoeffCommit params4 ({3} : Finset (Fin 4)) (1 : ZMod 11) quadSecretShares 2 = 0 := by
-    rw [interpCoeffCommit, Finset.sum_singleton]
+      Feldman.interpCoeffCommit params4 ({3} : Finset (Fin 4)) (1 : ZMod 11)
+        quadSecretShares 2 = 0 := by
+    rw [Feldman.interpCoeffCommit, Finset.sum_singleton]
     change (Lagrange.basis (Finset.insertNone ({3} : Finset (Fin 4)))
         params4.pointOrZero none).coeff 2 • (1 : ZMod 11) +
       (Lagrange.basis (Finset.insertNone ({3} : Finset (Fin 4)))

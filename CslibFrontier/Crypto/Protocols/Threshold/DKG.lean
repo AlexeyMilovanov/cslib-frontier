@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
-public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
@@ -37,16 +36,13 @@ DKG core `Π_sdkg` (Theorem 22.12), tracked in `#5684`:
      two honest parties disagree on `(pk, vk)` equals the advantage of `disagreementDistinguisher`,
      and vanishes under exact simulation.
 
-2. **Discrete-log key generation and Lagrange coefficient interpolation (`dlKeyGen`,
-   `interpCoeffCommit`):**
+2. **Discrete-log key generation (`dlKeyGen`):**
    Over any field `F` acting on an additive group `[AddCommGroup G] [Module F G]` with generator
    `g : G`, `dlKeyGen params g` samples a uniform Shamir sharing `(secret, r)` and outputs
    `pk = secret • g`, `vk i = share params r secret i • g`, and `sk i = share params r secret i`
-   (`dlKeyGen_support_lagrange_vk_eq_pk`). Given any node set `L` with `params.threshold ≤ L.card`,
-   `interpCoeffCommit` reconstructs the Feldman monomial commitment vector `Feldman.commit params g
-   r secret` solely from `pk` and `{vk l}_{l ∈ L}` via the coefficients of
-   `Lagrange.basis (insertNone L) params.pointOrZero` (`interpCoeffCommit_eq_coeff_smul`), without
-   knowing any discrete logarithm.
+   (`dlKeyGen_support_lagrange_vk_eq_pk`). Monomial-commitment interpolation from `pk` and
+   `{vk l}_{l ∈ L}` is provided directly by `Shamir.Feldman.interpCoeffCommit` and
+   `Shamir.Feldman.interpCoeffCommit_eq_coeff_smul`.
 
 3. **Two-phase `Π_sdkg` non-rushing intermediate step (`DealerCoins`, `DealerBroadcast`,
    `sdkgStaticRealExec`, `sdkgStaticSimulator`, `sdkgStaticRealExec_eq_idealExecution`,
@@ -118,9 +114,7 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
   `Cslib.Crypto.Protocols.Threshold.DKG.disagreementDistinguisher`: real/ideal DKG experiments,
   advantage, security predicate, and honest-disagreement distinguisher.
 * `Cslib.Crypto.Protocols.Threshold.DKG.dlKeyGenOf`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.dlKeyGen`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.interpCoeffCommit`: ideal discrete-log threshold key
-  generator and Lagrange-in-the-exponent monomial commitment interpolator.
+  `Cslib.Crypto.Protocols.Threshold.DKG.dlKeyGen`: ideal discrete-log threshold key generator.
 * `Cslib.Crypto.Protocols.Threshold.DKG.DealerCoins`,
   `Cslib.Crypto.Protocols.Threshold.DKG.DealerBroadcast`,
   `Cslib.Crypto.Protocols.Threshold.DKG.DealerCorruptShares`,
@@ -144,9 +138,8 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
 * `Cslib.Crypto.Protocols.Threshold.DKG.succProbability_disagreement_eq_dkgAdvantage`,
   `Cslib.Crypto.Protocols.Threshold.DKG.honest_agree_of_eq`: honest disagreement probability equals
   the advantage of `disagreementDistinguisher`, and vanishes under exact simulation.
-* `Cslib.Crypto.Protocols.Threshold.DKG.dlKeyGen_support_lagrange_vk_eq_pk`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.interpCoeffCommit_eq_coeff_smul`: Lagrange reconstruction
-  of `pk` and exact monomial-commitment interpolation against `Feldman.commit`.
+* `Cslib.Crypto.Protocols.Threshold.DKG.dlKeyGen_support_lagrange_vk_eq_pk`: Lagrange
+  reconstruction of `pk`.
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec_eq_idealExecution`,
   `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_perfectlySecure`: non-rushing,
   fixed-qualified-set, consistent-input intermediate simulation step toward Theorem 22.12.
@@ -398,49 +391,6 @@ theorem dlKeyGen_support_lagrange_vk_eq_pk [Fintype F] (params : Params F Party)
   rcases hout with ⟨⟨secret, r⟩, _, rfl⟩
   exact sum_lagrangeWeightAtZero_smul_share_smul params r secret hS g
 
-/-- **Lagrange-in-the-exponent monomial commitment interpolator**: given `pk0 = f(0) • g` and
-`vkL l = f(point l) • g` on a node set `L` with `params.threshold ≤ L.card`, computes the `k`-th
-monomial coefficient commitment `f.coeff k • g` using only public group operations and no discrete
-logarithms. -/
-@[expose] noncomputable def interpCoeffCommit [DecidableEq Party] (params : Params F Party)
-    (L : Finset Party) (pk0 : G) (vkL : Party → G) (k : Fin (params.threshold + 1)) : G :=
-  (Lagrange.basis (insertNone L) params.pointOrZero none).coeff k.val • pk0 +
-    ∑ l ∈ L, (Lagrange.basis (insertNone L) params.pointOrZero (some l)).coeff k.val • vkL l
-
-/-- Exactness of `interpCoeffCommit`: whenever `params.threshold ≤ L.card`, interpolating from
-`secret • g` and `fun i => share params r secret i • g` reproduces `Feldman.commit params g r
-secret k`. -/
-theorem interpCoeffCommit_eq_coeff_smul [DecidableEq Party] (params : Params F Party)
-    {L : Finset Party} (hL : params.threshold ≤ L.card) (g : G) (secret : F)
-    (r : Randomness params) (k : Fin (params.threshold + 1)) :
-    interpCoeffCommit params L (secret • g) (fun i => share params r secret i • g) k =
-      Feldman.commit params g r secret k := by
-  let p := Polynomial.sharingPolynomial secret (Polynomial.tailPolynomial params.threshold r)
-  have hdeg : p.degree < #(insertNone L) := by
-    refine (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ secret
-      params.threshold r).trans_le ?_
-    rw [card_insertNone]
-    exact_mod_cast Nat.succ_le_succ hL
-  have hpoly : p = Lagrange.interpolate (insertNone L) params.pointOrZero
-      (fun o => p.eval (params.pointOrZero o)) :=
-    Lagrange.eq_interpolate (params.pointOrZero_injective.injOn (s := ↑(insertNone L))) hdeg
-  have hcoeff : p.coeff k.val =
-      (Lagrange.basis (insertNone L) params.pointOrZero none).coeff k.val * secret +
-        ∑ l ∈ L, (Lagrange.basis (insertNone L) params.pointOrZero (some l)).coeff k.val *
-          share params r secret l := by
-    conv_lhs => rw [hpoly, Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff]
-    rw [sum_insertNone]
-    simp only [_root_.Polynomial.coeff_C_mul, Params.pointOrZero_none, Params.pointOrZero_some,
-      mul_comm]
-    have hzero : p.eval 0 = secret := by simp [p, Polynomial.sharingPolynomial_eval]
-    rw [hzero]
-    rfl
-  rw [Feldman.commit_eq_commitPoly, Feldman.commitPoly, hcoeff, add_smul, sum_smul,
-    interpCoeffCommit]
-  congr 1
-  · rw [mul_smul]
-  · exact sum_congr rfl fun l _ => by rw [mul_smul]
-
 end DLKeyGen
 
 /-! ### Two-Phase `Π_sdkg` Static-Dealer Core -/
@@ -605,7 +555,8 @@ private noncomputable def simSDKGView (params : Params F Party) (g h : G)
   let vkStar : Party → G := fun p =>
     target.vk p - ∑ j : Q.erase hStar,
       share params (others j).secretTail (others j).secret p • g
-  let phase2Star : Fin (params.threshold + 1) → G := interpCoeffCommit params L pkStar vkStar
+  let phase2Star : Fin (params.threshold + 1) → G :=
+    Feldman.interpCoeffCommit params L pkStar vkStar
   let bStar : DealerBroadcast params G :=
     { phase1 := phase2Star + Feldman.commit params h blindStar.snd blindStar.fst
       phase2 := phase2Star }
@@ -626,7 +577,7 @@ private noncomputable def simSDKGView (params : Params F Party) (g h : G)
 honest shares), samples coins for `(Q \ C).erase hStar` and a fresh Phase-1 blinding polynomial for
 `hStar`, computes `hStar`'s residual `(pkStar, vkStar)` and corrupt secret shares by subtracting
 the other dealers in `Q`, and programs `hStar`'s Phase-2 Feldman commitments via
-`interpCoeffCommit` over `L`. -/
+`Feldman.interpCoeffCommit` over `L`. -/
 noncomputable def sdkgStaticSimulator [Fintype F] (params : Params F Party) (g h : G)
     (Q : Finset Party) {C : Finset Party} (hStar : Party) (L : Finset Party)
     (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params) :
@@ -767,7 +718,7 @@ private theorem sdkgStaticOutcome_shifted_eq (params : Params F Party) (g h : G)
   have hne : ∀ (j : Q) (hj : j.val ≠ hStar),
       allCoins j = others ⟨j.val, Finset.mem_erase.mpr ⟨hj, j.property⟩⟩ :=
     fun j hj => mergeDealerCoins_of_ne Q C hhStarQ hhStarC corruptCoins restCoins starCoins j hj
-  have hphase2 : interpCoeffCommit params L
+  have hphase2 : Feldman.interpCoeffCommit params L
       (total.fst • g - ∑ j : Q.erase hStar, (others j).secret • g)
       (fun p => share params total.snd total.fst p • g -
         ∑ j : Q.erase hStar, share params (others j).secretTail (others j).secret p • g) =
@@ -779,7 +730,7 @@ private theorem sdkgStaticOutcome_shifted_eq (params : Params F Party) (g h : G)
         ∑ j : Q.erase hStar, share params (others j).secretTail (others j).secret p • g) =
         fun p => share params rStar sStar p • g := by
       funext p; rw [← sum_smul, ← sub_smul, ← share_sum, ← share_sub]
-    rw [hpk, hvk, interpCoeffCommit_eq_coeff_smul params hL g sStar rStar k]
+    rw [hpk, hvk, Feldman.interpCoeffCommit_eq_coeff_smul params hL g sStar rStar k]
   refine JointOutcome.ext ?_ ?_
   · refine SDKGView.ext ?_ ?_
     · funext j

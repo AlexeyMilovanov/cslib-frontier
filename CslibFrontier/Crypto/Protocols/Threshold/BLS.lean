@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import CslibFrontier.Probability.Product
 
-import CslibFrontier.Crypto.Protocols.Threshold.DKG
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -297,28 +296,6 @@ was never queried to an honest partial signer (`i ∉ I`). -/
     ((P.blsTypedROMScheme d).verify (C 0) msg sig)).run cache
   return (verified.1 && !(signed.contains msg))
 
-private noncomputable def simCommitOfShares (J : Finset Party) (pk : P.G₁.Carrier d)
-    (σ_J : J → ZMod (P.G₀.order d)) : Fin (params.threshold + 1) → P.G₁.Carrier d :=
-  DKG.interpCoeffCommit params J pk fun i =>
-    if hi : i ∈ J then σ_J ⟨i, hi⟩ • P.G₁.generator d else 0
-
-private theorem simCommitOfShares_eq_commit {J : Finset Party} (hJ : params.threshold ≤ J.card)
-    (α : ZMod (P.G₀.order d)) (r : Shamir.Randomness params) :
-    simCommitOfShares P d params J (α • P.G₁.generator d)
-        (fun l : J => Shamir.share params r α l.val) =
-      Shamir.Feldman.commit params (P.G₁.generator d) r α := by
-  funext k
-  have hcongr :
-      simCommitOfShares P d params J (α • P.G₁.generator d)
-          (fun l : J => Shamir.share params r α l.val) k =
-        DKG.interpCoeffCommit params J (α • P.G₁.generator d)
-          (fun i => Shamir.share params r α i • P.G₁.generator d) k := by
-    unfold simCommitOfShares DKG.interpCoeffCommit
-    congr 1
-    exact Finset.sum_congr rfl fun l hl => by simp [hl]
-  rw [hcongr]
-  exact DKG.interpCoeffCommit_eq_coeff_smul params hJ (P.G₁.generator d) α r k
-
 private noncomputable def simOracleMorphism (J : Finset Party) (hIJ : I ⊆ J)
     (σ_J : J → ZMod (P.G₀.order d)) :
     (q : (Party × List Bool) ⊕ List Bool) →
@@ -345,11 +322,12 @@ private noncomputable def simOracleMorphism (J : Finset Party) (hIJ : I ⊆ J)
 typed ROM BLS to single-signer `PairingGroupFamily.blsTypedROMScheme`. Given a coalition extension
 `J ⊇ I` and a share distribution `shareLaw` (defaulting to exact uniform on `ZMod (P.G₀.order d)`),
 samples independent shares `σ_J : J → ZMod q` from `PMF.pi (fun _ : J => shareLaw)`, interpolates
-the simulated Feldman commitments via `DKG.interpCoeffCommit` from the challenge public key `pk`,
-and simulates every honest partial-signing query `(i, m)` via `ThresholdPRF.simShareInExp` using
-one call to the single-signer BLS signing oracle on `m`. Its query budget, per-key execution law,
-and exact game equivalence are given by `callBounded_threshToSingleBLSForger`,
-`run_threshToSingleBLSForger_eq`, and `threshBLSEufCmaGame_eq_single`. -/
+the simulated Feldman commitments via `Shamir.Feldman.interpCoeffCommitOfShares` from the
+challenge public key `pk`, and simulates every honest partial-signing query `(i, m)` via
+`ThresholdPRF.simShareInExp` using one call to the single-signer BLS signing oracle on `m`. Its
+query budget, per-key execution law, and exact game equivalence are given by
+`callBounded_threshToSingleBLSForger`, `run_threshToSingleBLSForger_eq`, and
+`threshBLSEufCmaGame_eq_single`. -/
 noncomputable def threshToSingleBLSForger {J : Finset Party} (hIJ : I ⊆ J)
     (A : ThreshBLSForger P d params I)
     (shareLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
@@ -359,7 +337,7 @@ noncomputable def threshToSingleBLSForger {J : Finset Party} (hIJ : I ⊆ J)
   coins := A.coins.bind fun c =>
     (PMF.pi fun _ : J => shareLaw).map fun σ_J => (c, σ_J)
   forge pk coins :=
-    let C := simCommitOfShares P d params J pk coins.2
+    let C := Shamir.Feldman.interpCoeffCommitOfShares params (P.G₁.generator d) J pk coins.2
     let corruptShares : I → ZMod (P.G₀.order d) := fun i => coins.2 ⟨i.val, hIJ i.property⟩
     interpret (simOracleMorphism P d params I J hIJ coins.2) (A.forge C corruptShares coins.1)
 
@@ -389,7 +367,7 @@ theorem callBounded_threshToSingleBLSForger {J : Finset Party} (hIJ : I ⊆ J)
     (shareLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
     (threshToSingleBLSForger P d params I hIJ A shareLaw).CallBounded Qs (Qs + Qro) := by
   intro pk coins
-  let C := simCommitOfShares P d params J pk coins.2
+  let C := Shamir.Feldman.interpCoeffCommitOfShares params (P.G₁.generator d) J pk coins.2
   let corruptShares : I → ZMod (P.G₀.order d) := fun i => coins.2 ⟨i.val, hIJ i.property⟩
   have ⟨hs, hh⟩ := hA C corruptShares coins.1
   have htot : IsQueryBounded (A.forge C corruptShares coins.1) (Qs + Qro) :=
@@ -481,10 +459,8 @@ theorem run_threshToSingleBLSForger_eq [Fintype (P.G₀.Carrier d)]
   let r := Shamir.interpCoeffs params J hJ.le α σ_J
   have hσ : (fun l : J => Shamir.share params r α l.val) = σ_J :=
     funext fun l => Shamir.share_interpCoeffs params J hJ.le α σ_J l
-  have hC : simCommitOfShares P d params J (α • P.G₁.generator d) σ_J =
-      Shamir.Feldman.commit params (P.G₁.generator d) r α := by
-    rw [← hσ]
-    exact simCommitOfShares_eq_commit P d params hJ.ge α r
+  have hC := Shamir.Feldman.interpCoeffCommitOfShares_interpCoeffs params (P.G₁.generator d)
+    hJ.le α σ_J
   rw [hC]
   simpa only [hσ] using run_interpret_simOracleMorphism P d params I J hIJ hJ.ge α r
     (A.forge (Shamir.Feldman.commit params (P.G₁.generator d) r α)
@@ -508,10 +484,10 @@ theorem threshBLSEufCmaGame_eq_single [Fintype (P.G₀.Carrier d)]
   rw [← Shamir.uniformOfFintype_map_restrict_share params J hJ.le α, PMF.bind_map]
   dsimp only [Function.comp_def]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  have hC : simCommitOfShares P d params J (α • P.G₁.generator d)
-      (fun l : J => Shamir.share params r α l.val) =
+  have hC : Shamir.Feldman.interpCoeffCommitOfShares params (P.G₁.generator d) J
+        (α • P.G₁.generator d) (fun l : J => Shamir.share params r α l.val) =
       Shamir.Feldman.commit params (P.G₁.generator d) r α :=
-    simCommitOfShares_eq_commit P d params hJ.ge α r
+    Shamir.Feldman.interpCoeffCommitOfShares_eq_commit params (P.G₁.generator d) hJ.ge α r
   have hrun := run_interpret_simOracleMorphism P d params I J hIJ hJ.ge α r
     (A.forge (Shamir.Feldman.commit params (P.G₁.generator d) r α)
       (fun i : I => Shamir.share params r α i.val) c) ([], [])

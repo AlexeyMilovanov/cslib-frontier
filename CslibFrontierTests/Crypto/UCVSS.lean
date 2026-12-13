@@ -699,4 +699,343 @@ example :
       1 (fun _ _ _ => (1 / 4 : ℝ≥0)) 0 (by norm_num),
     not_vssProtocol_realizes_fvssHiding 3 0 Q23 G23 params23 hg codec23⟩
 
+section CommittedE2E
+
+open Cslib
+open Cslib.Crypto.Protocols.SecretSharing
+
+private abbrev E2ESpec := execSpec 3 (VSSInput Q23) (VSSOutput Q23)
+  (RoutedNetQ 3 (VSSInput Q23) (VSSFullNetQ 3 Q23 G23 params23.threshold))
+  (RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold))
+
+private abbrev E2EProg (α : Type) := ProbOracleComp E2ESpec α
+
+private abbrev E2ESubQ := RoutedNetQ 3 (VSSSubIn 3 Q23 G23 params23.threshold)
+  (VSSNetBackQ 3 Q23 G23 params23.threshold)
+
+private def qParty (i : Fin 3) (x : VSSInput Q23) : E2EProg (Option (VSSOutput Q23)) :=
+  ProbOracleComp.query (Sum.inl (i, x))
+
+private def qHyb (q : VSSHybridNetQ 3) : E2EProg (RoutedNetR (VSSOutput Q23)
+    (VSSFullNetR 3 Q23 G23 params23.threshold)) :=
+  ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inl q)))
+
+private def runSub : List E2ESubQ → E2EProg Unit
+  | [] => return ()
+  | q :: qs => do
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Sum.inr q)))
+    runSub qs
+
+private noncomputable abbrev vssP (κ : ℕ) (C : Finset (Fin 3)) :=
+  corruptRouter C (vssProtocol 3 0 Q23 G23 params23 g23 codec23 κ C)
+
+private noncomputable def onHybP {κ : ℕ} {C : Finset (Fin 3)}
+    (f : VSSHybridState 3 Q23 G23 params23 → VSSNetState 3 Q23 G23 params23.threshold →
+      VSSHybridState 3 Q23 G23 params23 × VSSNetState 3 Q23 G23 params23.threshold)
+    (st : (vssP κ C).State) : (vssP κ C).State :=
+  f st.1 st.2
+
+private theorem closeEval_runFrom_runSub (κ : ℕ) (C : Finset (Fin 3)) (qs : List E2ESubQ)
+    {α : Type} (k : Unit → E2EProg α) (st : (vssP κ C).State) :
+    Machine.closeEval ((vssP κ C).runFrom (runSub qs >>= k) st) =
+      Machine.closeEval ((vssP κ C).runFrom (k ())
+        (onHybP (fun stH stN =>
+          (stH, qs.foldl (fun s q => (s.stepRouted 0 codec23 C q).2) stN)) st)) := by
+  induction qs generalizing st with
+  | nil =>
+    dsimp [runSub, onHybP]
+    rw [pure_bind]
+    rfl
+  | cons q qs ih =>
+    have h1 : Machine.closeEval (((vssP κ C).handle (.inr (.inr (.inr q)))).run st) =
+        PMF.pure (.inr (.inr (st.2.stepRouted 0 codec23 C q).1),
+          onHybP (fun stH stN => (stH, (stN.stepRouted 0 codec23 C q).2)) st) :=
+      closeEval_real_subNet 0 params23 g23 codec23 κ C q st.1 st.2
+    rw [runSub, bind_assoc, Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _ h1]
+    exact ih _
+
+private inductive E2EHonestStep
+  | check
+  | finishDeal
+  | openStep
+  | finishOpen
+
+private abbrev E2EHonestStep.toQ (i : Fin 3) (s : E2EHonestStep) : VSSHybridNetQ 3 :=
+  E2EHonestStep.casesOn s (.stepPartyCheck i) (.stepFinishDeal i) (.stepOpen i)
+    (.stepFinishOpen i)
+
+private noncomputable def E2EHonestStep.toPure (i : Fin 3) : E2EHonestStep →
+    VSSHybridState 3 Q23 G23 params23 → VSSNetState 3 Q23 G23 params23.threshold →
+    VSSHybridState 3 Q23 G23 params23 × VSSNetState 3 Q23 G23 params23.threshold
+  | .check => stepPartyCheckPure 0 params23 g23 codec23 i
+  | .finishDeal => stepFinishDealPure 0 params23 g23 codec23 i
+  | .openStep => stepOpenPure 0 params23 codec23 i
+  | .finishOpen => stepFinishOpenPure params23 g23 i
+
+private theorem closeEval_runFrom_step (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
+    (step : E2EHonestStep) (st : (vssP κ C).State) {α : Type}
+    (k : RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold) → E2EProg α) :
+    Machine.closeEval ((vssP κ C).runFrom
+        (ProbOracleComp.query (.inr (.inr (.inl (step.toQ i)))) >>= k) st) =
+      Machine.closeEval ((vssP κ C).runFrom (k (.inr (.inl .ack)))
+        (onHybP (step.toPure i) st)) := by
+  refine Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _ ?_
+  cases step
+  · exact (closeEval_real_stepPartyCheck 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
+  · exact (closeEval_real_stepFinishDeal 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
+  · exact (closeEval_real_stepOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
+  · exact (closeEval_real_stepFinishOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
+
+private theorem closeEval_runFrom_openReq (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
+    (st : (vssP κ C).State) {α : Type} (k : Option (VSSOutput Q23) → E2EProg α) :
+    Machine.closeEval ((vssP κ C).runFrom
+        (ProbOracleComp.query (.inl (i, .openReq)) >>= k) st) =
+      Machine.closeEval ((vssP κ C).runFrom (k none)
+        (onHybP (fun stH stN =>
+          (if stH.dealOut i = some true then
+            { stH with openReq := Function.update stH.openReq i true } else stH, stN)) st)) :=
+  Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
+    ((closeEval_real_party 0 params23 g23 codec23 κ C i .openReq st.1 st.2).trans
+      (by
+        dsimp [onHybP]
+        simp only [hi, ↓reduceIte]
+        split_ifs with h
+        · simp only [h]
+          rfl
+        · simp only [h]
+          rfl))
+
+private theorem closeEval_runFrom_poll (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
+    (st : (vssP κ C).State) {α : Type} (k : Option (VSSOutput Q23) → E2EProg α) :
+    Machine.closeEval ((vssP κ C).runFrom
+        (ProbOracleComp.query (.inl (i, .poll)) >>= k) st) =
+      Machine.closeEval ((vssP κ C).runFrom (k (st.1.partyView i)) st) :=
+  Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
+    ((closeEval_real_party 0 params23 g23 codec23 κ C i .poll st.1 st.2).trans
+      (by simp only [hi]; rfl))
+
+private theorem reconstructFromOpens_pair23 (r : Shamir.Randomness params23) (s : Q23)
+    {i j : Fin 3} (hij : i ≠ j) :
+    reconstructFromOpens params23 g23 (Shamir.Feldman.commit params23 g23 r s)
+      (fun k => if k = i then some (Shamir.share params23 r s i)
+        else if k = j then some (Shamir.share params23 r s j) else none) = some s := by
+  dsimp only [reconstructFromOpens]
+  split_ifs with hauth
+  · refine congrArg some
+      ((congrArg (Shamir.reconstruct params23 _) (funext fun ⟨k, hk⟩ => ?_)).trans
+        (Shamir.reconstruct_share_eq_secret params23 r s hauth))
+    have hk' := (Finset.mem_filter.mp hk).2
+    rcases eq_or_ne k i with rfl | hki
+    · simp [Shamir.Feldman.verifyShare_commit]
+    · rcases eq_or_ne k j with rfl | hkj
+      · simp [hki, Shamir.Feldman.verifyShare_commit]
+      · simp [hki, hkj] at hk'
+  · refine False.elim (hauth (Nat.le_trans (by simp [params23])
+      ((Finset.card_pair hij).symm.le.trans (Finset.card_le_card
+        (Finset.insert_subset_iff.mpr
+          ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ i,
+             by simp [Shamir.Feldman.verifyShare_commit]⟩,
+           Finset.singleton_subset_iff.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ j,
+             by simp [hij.symm, Shamir.Feldman.verifyShare_commit]⟩)⟩)))))
+
+private theorem reconstructFromOpens_pair23_ext (r : Shamir.Randomness params23) (s : Q23)
+    {i j : Fin 3} (hij : i ≠ j) {shares : Fin 3 → Option Q23}
+    (h : ∀ k : Fin 3, shares k = if k = i then some (Shamir.share params23 r s i)
+      else if k = j then some (Shamir.share params23 r s j) else none) :
+    reconstructFromOpens params23 g23 (Shamir.Feldman.commit params23 g23 r s) shares = some s := by
+  rw [funext h]
+  exact reconstructFromOpens_pair23 r s hij
+
+private def honestE2EProg : E2EProg Bool := do
+  let _ ← qParty 0 (.deal (5 : Q23))
+  runSub [.inr (.shareB 0 .arm), .inr (.shareB 1 .arm)]
+  let _ ← qHyb .stepDealer
+  runSub [.inr (.commitB .finalize), .inr (.commitB (.deliver 0)),
+    .inr (.commitB (.deliver 1)), .inr (.shareB 0 .deliver), .inr (.shareB 1 .deliver)]
+  let _ ← qHyb (.stepPartyCheck 0)
+  let _ ← qHyb (.stepPartyCheck 1)
+  runSub [.inl (2, .sendComplain false), .inr (.complainB 0 .finalize),
+    .inr (.complainB 1 .finalize), .inr (.complainB 2 (.corruptBroadcast (some false))),
+    .inr (.complainB 0 (.deliver 0)), .inr (.complainB 1 (.deliver 0)),
+    .inr (.complainB 2 (.deliver 0)), .inr (.complainB 0 (.deliver 1)),
+    .inr (.complainB 1 (.deliver 1)), .inr (.complainB 2 (.deliver 1))]
+  let _ ← qHyb (.stepFinishDeal 0)
+  let _ ← qHyb (.stepFinishDeal 1)
+  let r1 ← qParty 1 .poll
+  let _ ← qParty 0 .openReq
+  let _ ← qParty 1 .openReq
+  let _ ← qHyb (.stepOpen 0)
+  let _ ← qHyb (.stepOpen 1)
+  runSub [.inr (.openB 0 .finalize), .inr (.openB 1 .finalize),
+    .inr (.openB 0 (.deliver 1)), .inr (.openB 1 (.deliver 1))]
+  let _ ← qHyb (.stepFinishOpen 1)
+  let r2 ← qParty 1 .poll
+  return decide (r1 = some .dealt ∧ r2 = some (.reconstructed (5 : Q23)))
+
+private noncomputable def corruptE2EProg : E2EProg Bool := do
+  let r0 : Shamir.Randomness params23 := fun _ => 3
+  let C0 := Shamir.Feldman.commit params23 g23 r0 (4 : Q23)
+  runSub [.inr (.commitB (.corruptBroadcast (some C0))), .inr (.commitB (.deliver 1)),
+    .inr (.commitB (.deliver 2)), .inr (.shareB 1 .arm), .inr (.shareB 2 .arm),
+    .inl (0, .sendShare 1 (codec23.enc (Shamir.share params23 r0 4 1))),
+    .inl (0, .sendShare 2 (codec23.enc (Shamir.share params23 r0 4 2))),
+    .inr (.shareB 1 .deliver), .inr (.shareB 2 .deliver)]
+  let _ ← qHyb (.stepPartyCheck 1)
+  let _ ← qHyb (.stepPartyCheck 2)
+  runSub [.inl (0, .sendComplain false),
+    .inr (.complainB 0 (.corruptBroadcast (some false))),
+    .inr (.complainB 1 .finalize), .inr (.complainB 2 .finalize),
+    .inr (.complainB 0 (.deliver 1)), .inr (.complainB 1 (.deliver 1)),
+    .inr (.complainB 2 (.deliver 1)), .inr (.complainB 0 (.deliver 2)),
+    .inr (.complainB 1 (.deliver 2)), .inr (.complainB 2 (.deliver 2))]
+  let _ ← qHyb (.stepFinishDeal 1)
+  let _ ← qHyb (.stepFinishDeal 2)
+  let r1 ← qParty 1 .poll
+  let _ ← qParty 1 .openReq
+  let _ ← qParty 2 .openReq
+  let _ ← qHyb (.stepOpen 1)
+  let _ ← qHyb (.stepOpen 2)
+  runSub [.inr (.openB 1 .finalize), .inr (.openB 2 .finalize),
+    .inr (.openB 1 (.deliver 1)), .inr (.openB 2 (.deliver 1))]
+  let _ ← qHyb (.stepFinishOpen 1)
+  let r2 ← qParty 1 .poll
+  return decide (r1 = some .dealt ∧ r2 = some (.reconstructed (4 : Q23)))
+
+/-- End-to-end honest-dealer (`C = {2}`) completeness and `0`-error simulation witness: both
+`vssProtocol` and `(fvssCommitted, vssSim)` succeed with probability `1`. -/
+example (κ : ℕ) :
+    let test : UCTest 3 (VSSInput Q23) (VSSOutput Q23)
+        (RoutedNetQ 3 (VSSInput Q23) (VSSFullNetQ 3 Q23 G23 params23.threshold))
+        (RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold)) :=
+      ⟨{2}, fun _ _ => honestE2EProg, []⟩
+    Game.succProbability (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23) test κ) = 1 ∧
+      Game.succProbability (ucGame (fvssCommitted 3 0 Q23 G23 g23).toProtocol
+        (vssSim 3 0 Q23 G23 params23 g23 codec23) test κ) = 1 := by
+  intro test
+  have heval : ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23) test κ =
+      PMF.pure true := by
+    let P := vssP κ {2}
+    let s₀ : P.State := ({}, VSSNetState.init 3 0 Q23 G23 params23.threshold κ {2})
+    rw [ucDummyGame, ucGame, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval P _,
+      show P.init.eval = PMF.pure s₀ from ProbComp.eval_pure s₀, PMF.pure_bind]
+    dsimp only [test, honestE2EProg, qParty, qHyb]
+    let st₁ : P.State := onHybP (fun stH stN => ({ stH with dealerInput := some 5 }, stN)) s₀
+    let st₂ : P.State := onHybP (fun stH stN =>
+      (stH, List.foldl (fun s q => (s.stepRouted 0 codec23 {2} q).2) stN
+        [.inr (.shareB 0 .arm), .inr (.shareB 1 .arm)])) st₁
+    have hdeal : Machine.closeEval ((P.handle (.inl (0, .deal 5))).run s₀) = PMF.pure (none, st₁) :=
+      (closeEval_real_party 0 params23 g23 codec23 κ {2} 0 (.deal 5) s₀.1 s₀.2).trans <| by
+        simp only [st₁, s₀, onHybP]
+        rfl
+    rw [Machine.closeEval_runFrom_query_pure P _ s₀ _ _ _ hdeal, closeEval_runFrom_runSub,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
+    have hstep : Machine.closeEval ((P.handle (.inr (.inr (.inl .stepDealer)))).run st₂) =
+        (ProbComp.uniform (Shamir.Randomness params23)).eval.map fun r =>
+          (.inr (.inl .ack), onHybP (stepDealerWithRand 0 params23 g23 codec23 r 5) st₂) :=
+      (closeEval_real_stepDealer 0 params23 g23 codec23 κ {2} st₂.1 st₂.2).trans <| by
+        simp only [st₂, st₁, onHybP]
+        rfl
+    rw [hstep, PMF.bind_map, ProbComp.eval_uniform, PMF.map_bind]
+    simp only [Function.comp_def]
+    refine (congrArg (PMF.bind _) (funext fun r => ?_)).trans (PMF.bind_const _ _)
+    have h01 : (0 : Fin 3) ∉ ({2} : Finset _) ∧ (1 : Fin 3) ∉ ({2} : Finset _) := by decide
+    rw [closeEval_runFrom_runSub, closeEval_runFrom_step κ {2} h01.1 .check,
+      closeEval_runFrom_step κ {2} h01.2 .check, closeEval_runFrom_runSub,
+      closeEval_runFrom_step κ {2} h01.1 .finishDeal,
+      closeEval_runFrom_step κ {2} h01.2 .finishDeal, closeEval_runFrom_poll κ {2} h01.2,
+      closeEval_runFrom_openReq κ {2} h01.1, closeEval_runFrom_openReq κ {2} h01.2,
+      closeEval_runFrom_step κ {2} h01.1 .openStep, closeEval_runFrom_step κ {2} h01.2 .openStep,
+      closeEval_runFrom_runSub, closeEval_runFrom_step κ {2} h01.2 .finishOpen,
+      closeEval_runFrom_poll κ {2} h01.2, Machine.runFrom_pure, Machine.closeEval_pure,
+      PMF.pure_map]
+    congr 1
+    simp only [st₂, st₁, s₀, onHybP, E2EHonestStep.toPure, stepDealerWithRand, sendSharesNet,
+      List.foldl, show (List.finRange 3) = [0, 1, 2] from rfl, VSSNetState.stepRouted,
+      routedPure_inl, routedPure_inr, VSSNetState.init, VSSNetState.onInput, VSSNetState.onBackdoor,
+      BroadcastState.onInput, BroadcastState.onBackdoor, SmtState.input, SmtState.backdoor,
+      stepPartyCheckPure, Shamir.Feldman.verifyShare_commit, stepFinishDealPure, stepOpenPure,
+      stepFinishOpenPure, VSSHybridState.partyView, pollComplainMap, hasComplaint, shareDom,
+      Fin.forall_fin_succ, Fin.forall_fin_zero, codec23.dec_enc, Function.update_apply,
+      Finset.mem_insert, Finset.mem_singleton, Finset.notMem_empty, Fin.isValue, Fin.reduceEq,
+      Fin.succ_zero_eq_one, Fin.succ_one_eq_two, ↓reduceIte, decide_true, decide_false, true_and,
+      or_true, or_false, Bool.false_eq_true, Option.isSome_some, beq_true, Option.isNone_none,
+      Option.isSome_none, Option.map_some, Option.getD_some, Option.some_beq_some, Bool.not_false,
+      Bool.not_true, Bool.and_true, Bool.or_false, List.any_cons, List.any_nil]
+    rw [reconstructFromOpens_pair23_ext r 5 (by decide : (0 : Fin 3) ≠ 1)
+      fun k => by fin_cases k <;> simp [pollOpenMap]]
+    simp
+  have hid : ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23) test κ =
+      ucGame (fvssCommitted 3 0 Q23 G23 g23).toProtocol
+        (vssSim 3 0 Q23 G23 params23 g23 codec23) test κ := by
+    simp only [ucDummyGame, ucGame, exec_dummyAdversary]
+    exact eval_exec_vssProtocol_eq_ideal 0 params23 (schnorrGroups.generator_ne_zero d23) codec23
+      κ {2} (fun _ => by decide) (fun h => by simp at h) (test.env κ test.aux)
+  simp [Game.succProbability, heval, ← hid]
+
+/-- End-to-end corrupt-dealer (`C = {0}`) completeness and `0`-error simulation witness: both
+`vssProtocol` and `(fvssCommitted, vssSim)` succeed with probability `1`. -/
+example (κ : ℕ) :
+    let test : UCTest 3 (VSSInput Q23) (VSSOutput Q23)
+        (RoutedNetQ 3 (VSSInput Q23) (VSSFullNetQ 3 Q23 G23 params23.threshold))
+        (RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold)) :=
+      ⟨{0}, fun _ _ => corruptE2EProg, []⟩
+    Game.succProbability (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23) test κ) = 1 ∧
+      Game.succProbability (ucGame (fvssCommitted 3 0 Q23 G23 g23).toProtocol
+        (vssSim 3 0 Q23 G23 params23 g23 codec23) test κ) = 1 := by
+  intro test
+  have heval : ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23) test κ =
+      PMF.pure true := by
+    let P := vssP κ {0}
+    let s₀ : P.State := ({}, VSSNetState.init 3 0 Q23 G23 params23.threshold κ {0})
+    have hinit : P.init.eval = PMF.pure s₀ := ProbComp.eval_pure s₀
+    dsimp only [ucDummyGame, ucGame, test]
+    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval P _, hinit, PMF.pure_bind]
+    dsimp only [corruptE2EProg, qParty, qHyb]
+    rw [closeEval_runFrom_runSub,
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .check,
+      closeEval_runFrom_step κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))) .check,
+      closeEval_runFrom_runSub,
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .finishDeal,
+      closeEval_runFrom_step κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))) .finishDeal,
+      closeEval_runFrom_poll κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_openReq κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_openReq κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .openStep,
+      closeEval_runFrom_step κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))) .openStep,
+      closeEval_runFrom_runSub,
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .finishOpen,
+      closeEval_runFrom_poll κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    congr 1
+    dsimp only [s₀, onHybP, E2EHonestStep.toPure]
+    simp only [show (List.finRange 3) = [0, 1, 2] from rfl, List.foldl, VSSNetState.stepRouted,
+      routedPure_inl, routedPure_inr, VSSNetState.init, VSSNetState.onInput,
+      VSSNetState.onBackdoor, BroadcastState.onInput, BroadcastState.onBackdoor, SmtState.input,
+      SmtState.backdoor, stepPartyCheckPure, Shamir.Feldman.verifyShare_commit,
+      stepFinishDealPure, stepOpenPure, stepFinishOpenPure, VSSHybridState.partyView,
+      pollComplainMap, hasComplaint, Fin.forall_fin_succ, Fin.forall_fin_zero,
+      shareDom, codec23.dec_enc, Function.update_apply, Finset.mem_insert, Finset.mem_singleton,
+      Finset.notMem_empty, Fin.isValue, Fin.reduceEq, Fin.succ_zero_eq_one,
+      Fin.succ_one_eq_two, ↓reduceIte, decide_true, decide_false, true_and, or_true,
+      or_false, Bool.false_eq_true, Option.isSome_some, Option.isSome_none,
+      Option.isNone_none, Option.map_some, Option.getD_some, Option.some_beq_some,
+      beq_true, Bool.not_false, Bool.not_true, Bool.and_true, Bool.or_false,
+      List.any_cons, List.any_nil]
+    rw [reconstructFromOpens_pair23_ext (fun _ => 3) 4 (by decide : (1 : Fin 3) ≠ 2)
+      fun k => by fin_cases k <;> simp [pollOpenMap]]
+    simp
+  have hid : ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23) test κ =
+      ucGame (fvssCommitted 3 0 Q23 G23 g23).toProtocol
+        (vssSim 3 0 Q23 G23 params23 g23 codec23) test κ := by
+    simp only [ucDummyGame, ucGame, exec_dummyAdversary]
+    exact eval_exec_vssProtocol_eq_ideal 0 params23 (schnorrGroups.generator_ne_zero d23)
+      codec23 κ {0} (fun h => by simp at h) (fun _ => by simp [params23]) (test.env κ test.aux)
+  simp [Game.succProbability, heval, ← hid]
+
+end CommittedE2E
+
 end CslibFrontierTests.Crypto.UCVSS

@@ -1383,4 +1383,298 @@ theorem closeEval_real_subNet {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddC
     (fvssNet n dealer F G params.threshold codec) κ C _ _ (fun _ _ _ => rfl) (fun _ _ => rfl)
     subQ stH stN
 
+/-! ### Pure-step invariant and output specifications -/
+
+/-- Any secret reconstructed by `reconstructFromOpens` from verified shares satisfies
+`v • g = C_vec 0`. -/
+theorem reconstructFromOpens_smul_eq {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
+    [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
+    (C_vec : Fin (params.threshold + 1) → G) (shares : Fin n → Option F) {v : F}
+    (hv : reconstructFromOpens params g C_vec shares = some v) : v • g = C_vec 0 := by
+  dsimp only [reconstructFromOpens] at hv
+  split_ifs at hv with hauth
+  rw [Option.some.injEq] at hv; rw [← hv]
+  refine Shamir.Feldman.reconstruct_smul_eq_commit_zero_of_verified params g C_vec hauth _
+    fun j => ?_
+  have hj := (Finset.mem_filter.mp j.property).2
+  cases hfj : shares j.val with
+  | none => simp [hfj] at hj
+  | some σ =>
+    rw [hfj] at hj; dsimp only at hj
+    by_cases hok : Shamir.Feldman.verifyShare params g C_vec j.val σ
+    · simp [hok]
+    · exfalso; simp [hok] at hj
+
+private theorem broadcast_delivered_of_map {n : ℕ} {M Out : Type} {dealer i : Fin n}
+    {b : BroadcastState n M} {f : BroadcastOutput M → Out} (hf : Function.Injective f)
+    {v : Option M} (h : Option.map f (b.onInput dealer i .poll).1 = some (f (.delivered v))) :
+    b.outcome = some v := by
+  obtain ⟨out, hpoll, hout⟩ := Option.map_eq_some_iff.mp h
+  cases hf hout
+  obtain ⟨v', hv', h'⟩ := outcome_of_poll_eq_some hpoll
+  cases h'
+  exact hv'
+
+/-- A delivered commitment reply from `pollCommit` reflects `commitBcast.outcome`. -/
+theorem commitOut_delivered_outcome {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (i : Fin n) (s : VSSNetState n F G t) {Cv : Option (Fin (t + 1) → G)}
+    (h : (s.onInput dealer codec i .pollCommit).1 = some (.commitOut (.delivered Cv))) :
+    s.commitBcast.outcome = some Cv :=
+  broadcast_delivered_of_map (fun _ _ => VSSSubOut.commitOut.inj) h
+
+/-- A delivered resolution reply from `pollResolve` reflects `resolveBcast.outcome`. -/
+theorem resolveOut_delivered_outcome {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (i : Fin n) (s : VSSNetState n F G t) {rm? : Option (Fin n → Option F)}
+    (h : (s.onInput dealer codec i .pollResolve).1 = some (.resolveOut (.delivered rm?))) :
+    s.resolveBcast.outcome = some rm? :=
+  broadcast_delivered_of_map (fun _ _ => VSSSubOut.resolveOut.inj) h
+
+/-- `pollComplainMap i stN = some compl` guarantees every complaint outcome is latched and
+equals `compl`. -/
+theorem pollComplainMap_props {n : ℕ} {F G : Type} {t : ℕ} (i : Fin n)
+    {stN : VSSNetState n F G t} {compl : Fin n → Option Bool}
+    (h : pollComplainMap i stN = some compl) :
+    (∀ k, (stN.complainBcast k).outcome.isSome) ∧
+      compl = fun k => (stN.complainBcast k).outcome.getD none := by
+  dsimp only [pollComplainMap] at h
+  split_ifs at h with ha
+  exact ⟨fun k => (ha k).2, (Option.some.inj h).symm⟩
+
+private theorem smtState_input_send_idem (dom : ℕ → List Bool → Bool) (m : List Bool)
+    (s : SmtState) :
+    (SmtState.input dom 0 (.send m) (SmtState.input dom 0 (.send m) s).2).2 =
+      (SmtState.input dom 0 (.send m) s).2 := by
+  simp only [SmtState.input, ↓reduceIte]
+  split_ifs <;> simp_all
+
+/-- `sendSharesNet` preserves `commitBcast`, `complainBcast`, `resolveBcast`, `openBcast`, and
+updates only `shareChan j` for `j ∈ ps`. -/
+theorem sendSharesNet_fields {n : ℕ} (dealer : Fin n) {F G : Type} {t : ℕ}
+    (codec : ShareCodec F) (σ : Fin n → F) (ps : List (Fin n))
+    (net : VSSNetState n F G t) :
+    let s' := sendSharesNet dealer codec σ ps net
+    s'.commitBcast = net.commitBcast ∧
+    s'.complainBcast = net.complainBcast ∧
+    s'.resolveBcast = net.resolveBcast ∧
+    s'.openBcast = net.openBcast ∧
+    (∀ j, s'.shareChan j = if j ∈ ps then
+      (SmtState.input (shareDom codec) 0 (.send (codec.enc (σ j))) (net.shareChan j)).2
+      else net.shareChan j) := by
+  induction ps generalizing net with
+  | nil => simp [sendSharesNet]
+  | cons a rest ih =>
+    let net₁ := (net.onInput dealer codec dealer (.sendShare a (codec.enc (σ a)))).2
+    have h1 : net₁ = { net with
+        shareChan := Function.update net.shareChan a
+          (SmtState.input (shareDom codec) 0 (.send (codec.enc (σ a))) (net.shareChan a)).2 } := by
+      simp [net₁, VSSNetState.onInput]
+    obtain ⟨hcb, hc, hr, ho, hs⟩ := ih net₁
+    refine ⟨hcb.trans (by simp [h1]), hc.trans (by simp [h1]), hr.trans (by simp [h1]),
+      ho.trans (by simp [h1]), fun j => ?_⟩
+    rw [sendSharesNet, List.foldl_cons]
+    change (sendSharesNet dealer codec σ rest net₁).shareChan j = _
+    rw [hs j, h1]
+    rcases eq_or_ne j a with rfl | hja
+    · by_cases har : j ∈ rest
+      · simp [har, smtState_input_send_idem]
+      · simp [har]
+    · simp only [List.mem_cons, hja, false_or, Function.update_of_ne hja]
+
+/-- `flushSharesNet` preserves all four broadcast channels and every `shareChan` message. -/
+theorem flushSharesNet_fields {n : ℕ} (dealer : Fin n) {F G : Type} {t : ℕ}
+    (codec : ShareCodec F) (ps : List (Fin n)) (net : VSSNetState n F G t) :
+    let s' := flushSharesNet dealer codec ps net
+    s'.commitBcast = net.commitBcast ∧
+    s'.complainBcast = net.complainBcast ∧
+    s'.resolveBcast = net.resolveBcast ∧
+    s'.openBcast = net.openBcast ∧
+    (∀ j, (s'.shareChan j).msg = (net.shareChan j).msg) := by
+  induction ps generalizing net with
+  | nil => simp [flushSharesNet]
+  | cons a rest ih =>
+    let net₁ := (net.onInput dealer codec dealer (.flushShare a)).2
+    have h1 : net₁.commitBcast = net.commitBcast ∧ net₁.complainBcast = net.complainBcast ∧
+        net₁.resolveBcast = net.resolveBcast ∧ net₁.openBcast = net.openBcast ∧
+        ∀ j, (net₁.shareChan j).msg = (net.shareChan j).msg := by
+      refine ⟨by simp [net₁, VSSNetState.onInput], by simp [net₁, VSSNetState.onInput],
+        by simp [net₁, VSSNetState.onInput], by simp [net₁, VSSNetState.onInput], fun j => ?_⟩
+      simp only [net₁, VSSNetState.onInput, ↓reduceIte]
+      rcases eq_or_ne j a with rfl | hja
+      · simp only [Function.update_self, SmtState.input]; split_ifs <;> rfl
+      · simp only [Function.update_of_ne hja]
+    obtain ⟨hc, hco, hr, ho, hm⟩ := ih net₁
+    obtain ⟨h1c, h1co, h1r, h1o, h1m⟩ := h1
+    exact ⟨hc.trans h1c, hco.trans h1co, hr.trans h1r, ho.trans h1o, fun j => (hm j).trans (h1m j)⟩
+
+/-- `VSSNetState.onInput` preserves `BroadcastStepRel` on `commitBcast`, `complainBcast`, and
+`resolveBcast`. -/
+theorem vssNet_onInput_broadcastStepRel {n : ℕ} {F G : Type} {t : ℕ}
+    (dealer : Fin n) (codec : ShareCodec F) (i : Fin n) (x : VSSSubIn n F G t)
+    (s : VSSNetState n F G t) :
+    let s' := (s.onInput dealer codec i x).2
+    BroadcastStepRel s.commitBcast s'.commitBcast ∧
+      (∀ j, BroadcastStepRel (s.complainBcast j) (s'.complainBcast j)) ∧
+      BroadcastStepRel s.resolveBcast s'.resolveBcast := by
+  cases x with
+  | sendCommit C_vec =>
+    dsimp only [VSSNetState.onInput]
+    exact ⟨broadcastStepRel_onInput dealer i (.broadcast C_vec) s.commitBcast,
+      fun _ => SubmitLatchRel.refl _ _ _ _, SubmitLatchRel.refl _ _ _ _⟩
+  | sendComplain b =>
+    dsimp only [VSSNetState.onInput]
+    refine ⟨SubmitLatchRel.refl _ _ _ _, fun j => ?_, SubmitLatchRel.refl _ _ _ _⟩
+    rcases eq_or_ne j i with rfl | hji
+    · simpa using broadcastStepRel_onInput j j (.broadcast b) (s.complainBcast j)
+    · simp [Function.update_of_ne hji, SubmitLatchRel.refl]
+  | sendResolve m =>
+    dsimp only [VSSNetState.onInput]
+    exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
+      broadcastStepRel_onInput dealer i (.broadcast m) s.resolveBcast⟩
+  | sendOpen _ | pollCommit | pollComplain _ | pollResolve | pollOpen _ | recvShare =>
+    dsimp only [VSSNetState.onInput]
+    exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
+      SubmitLatchRel.refl _ _ _ _⟩
+  | sendShare _ _ | flushShare _ =>
+    dsimp [VSSNetState.onInput]
+    split_ifs <;> exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
+      SubmitLatchRel.refl _ _ _ _⟩
+
+/-- Corrupted-party `VSSNetState.onInput` never modifies honest parties' `complainBcast.submitted`,
+or `commitBcast.submitted`/`resolveBcast.submitted` when `dealer ∉ C`. -/
+theorem vssNet_onInput_ne_submitted {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) {C : Finset (Fin n)} {i : Fin n} (hi : i ∈ C)
+    (x : VSSSubIn n F G t) (s : VSSNetState n F G t) :
+    (∀ j ∉ C, ((s.onInput dealer codec i x).2.complainBcast j).submitted =
+      (s.complainBcast j).submitted) ∧
+    (dealer ∉ C →
+      (s.onInput dealer codec i x).2.commitBcast.submitted = s.commitBcast.submitted ∧
+      (s.onInput dealer codec i x).2.resolveBcast.submitted = s.resolveBcast.submitted) := by
+  have hneD : dealer ∉ C → i ≠ dealer := fun hd he => hd (he ▸ hi)
+  cases x with
+  | sendComplain b =>
+    refine ⟨fun j hj => ?_, fun _ => ⟨rfl, rfl⟩⟩
+    have hji : i ≠ j := fun h => hj (h ▸ hi)
+    simp [VSSNetState.onInput, Function.update_of_ne hji.symm]
+  | sendCommit _ =>
+    exact ⟨fun _ _ => rfl,
+      fun hd => ⟨BroadcastState.onInput_submitted_of_ne (hneD hd) _ _, rfl⟩⟩
+  | sendResolve _ =>
+    exact ⟨fun _ _ => rfl,
+      fun hd => ⟨rfl, BroadcastState.onInput_submitted_of_ne (hneD hd) _ _⟩⟩
+  | sendOpen _ | pollCommit | pollComplain _ | pollResolve | pollOpen _ | recvShare =>
+    exact ⟨fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+  | sendShare _ _ | flushShare _ =>
+    dsimp [VSSNetState.onInput]
+    split_ifs <;> exact ⟨fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+
+/-- `stepPartyCheckPure` commutes with replacing `openReq`. -/
+theorem stepPartyCheckPure_openReq {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
+    [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
+    (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
+    (openReq : Fin n → Bool) (stN : VSSNetState n F G params.threshold) :
+    stepPartyCheckPure dealer params g codec i { stH with openReq := openReq } stN =
+      ({ (stepPartyCheckPure dealer params g codec i stH stN).1 with openReq := openReq },
+        (stepPartyCheckPure dealer params g codec i stH stN).2) := by
+  dsimp only [stepPartyCheckPure]
+  by_cases hchk : stH.checked i
+  · simp [hchk]
+  · simp only [hchk, Bool.false_eq_true, ↓reduceIte]
+    rcases (stN.onInput dealer codec i .pollCommit).1 with
+      _ | ⟨⟨_ | ⟨Cv⟩⟩ | _ | _ | _ | _⟩ <;> try rfl
+    rcases ((stN.onInput dealer codec i .pollCommit).2.onInput dealer codec i
+        .recvShare).1 with _ | ⟨_ | w | _ | _ | _⟩ <;> try rfl
+    dsimp only
+    cases hd : codec.dec w with
+    | none => dsimp only
+    | some σ => dsimp only; split_ifs <;> rfl
+
+/-- `stepFinishDealPure` leaves `stN` unchanged. -/
+theorem stepFinishDealPure_snd {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
+    [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
+    (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
+    (stN : VSSNetState n F G params.threshold) :
+    (stepFinishDealPure dealer params g codec i stH stN).2 = stN := by
+  dsimp only [stepFinishDealPure, VSSNetState.onInput]
+  split_ifs
+  · rfl
+  · rcases (stN.commitBcast.onInput dealer i .poll).1 with _ | (_ | Cv) <;> try rfl
+    cases pollComplainMap i stN with
+    | none => rfl
+    | some _ => dsimp only; split_ifs <;> rfl
+
+/-- `stepFinishDealPure` commutes with replacing `openReq`. -/
+theorem stepFinishDealPure_openReq {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
+    [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
+    (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
+    (openReq : Fin n → Bool) (stN : VSSNetState n F G params.threshold) :
+    stepFinishDealPure dealer params g codec i { stH with openReq := openReq } stN =
+      ({ (stepFinishDealPure dealer params g codec i stH stN).1 with openReq := openReq },
+        (stepFinishDealPure dealer params g codec i stH stN).2) := by
+  dsimp only [stepFinishDealPure]
+  by_cases hds : (stH.dealOut i).isSome
+  · simp [hds]
+  · simp only [hds, Bool.false_eq_true, ↓reduceIte]
+    rcases (stN.onInput dealer codec i .pollCommit).1 with
+      _ | ⟨⟨_ | ⟨Cv⟩⟩ | _ | _ | _ | _⟩ <;> try rfl
+    cases pollComplainMap i (stN.onInput dealer codec i .pollCommit).2 with
+    | none => rfl
+    | some compl =>
+      by_cases hnc : (!hasComplaint compl) = true
+      · simp [hnc]
+      · simp only [hnc, Bool.false_eq_true, ↓reduceIte, finishDealOfReplies]
+        rcases ((stN.onInput dealer codec i .pollCommit).2.onInput dealer codec i
+            .pollResolve).1 with _ | ⟨_ | _ | _ | ⟨_ | rm⟩ | _⟩ <;> try rfl
+        by_cases hval : validResMap params g Cv compl rm <;> simp [hval]
+
+/-- `stepFinishDealPure` leaves all non-`i` party fields and non-target dealer fields unchanged,
+and modifies `partyShare i` only when `(stN.complainBcast i).outcome = some (some true)`. -/
+theorem stepFinishDealPure_fields {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
+    [Module F G] [DecidableEq G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
+    (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
+    (stN : VSSNetState n F G params.threshold) :
+    let h' := (stepFinishDealPure dealer params g codec i stH stN).1
+    h'.dealerSent = stH.dealerSent ∧ h'.dealerResolved = stH.dealerResolved ∧
+    h'.dealerInput = stH.dealerInput ∧ h'.dealerRand = stH.dealerRand ∧
+    h'.checked = stH.checked ∧ h'.openReq = stH.openReq ∧ h'.openSent = stH.openSent ∧
+    h'.openOut = stH.openOut ∧ (∀ j ≠ i, h'.dealOut j = stH.dealOut j ∧
+      h'.dealCommit j = stH.dealCommit j ∧ h'.partyShare j = stH.partyShare j) ∧
+    (h'.partyShare i ≠ stH.partyShare i → (stN.complainBcast i).outcome = some (some true)) := by
+  dsimp only [stepFinishDealPure]
+  split_ifs
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩, nofun⟩
+  · rcases (stN.onInput dealer codec i .pollCommit).1 with
+      _ | ⟨⟨_ | ⟨Cv⟩⟩ | _ | _ | _ | _⟩ <;>
+      try exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fun _ _ => ⟨rfl, rfl, rfl⟩, fun h => absurd rfl h⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun j hji => by
+        simp [Function.update_of_ne hji], fun h => absurd rfl h⟩
+    · cases hpc' : pollComplainMap i (stN.onInput dealer codec i .pollCommit).2 with
+      | none => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          fun _ _ => ⟨rfl, rfl, rfl⟩, fun h => absurd rfl h⟩
+      | some compl =>
+        dsimp only; split_ifs with hnc
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun j hji => by
+            simp [Function.update_of_ne hji], fun h => absurd rfl h⟩
+        · obtain ⟨hks, hcompl⟩ := pollComplainMap_props i hpc'
+          dsimp only [finishDealOfReplies]
+          rcases ((stN.onInput dealer codec i .pollCommit).2.onInput dealer codec i
+              .pollResolve).1 with _ | ⟨_ | _ | _ | ⟨_ | rm⟩ | _⟩ <;>
+            try exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+              fun _ _ => ⟨rfl, rfl, rfl⟩, fun h => absurd rfl h⟩
+          · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun j hji => by
+              simp [Function.update_of_ne hji], fun h => absurd rfl h⟩
+          · dsimp only; split_ifs with hval hct
+            · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun j hji => by
+                simp [Function.update_of_ne hji], fun _ => ?_⟩
+              obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (hks i)
+              have hc' : (stN.complainBcast i).outcome.getD none = some true := by
+                rw [hcompl] at hct; simpa [VSSNetState.onInput] using hct
+              dsimp [VSSNetState.onInput] at hv
+              rw [hv, Option.getD_some] at hc'
+              exact hv.trans (congrArg some hc')
+            · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun j hji => by
+                simp [Function.update_of_ne hji], fun h => by simp at h⟩
+            · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun j hji => by
+                simp [Function.update_of_ne hji], fun h => absurd rfl h⟩
+
 end Cslib.Crypto.Protocols.UC.UCVSS

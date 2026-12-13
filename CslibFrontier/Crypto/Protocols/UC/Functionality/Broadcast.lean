@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 
 /-!
 # Ideal `n`-party single-sender broadcast functionality `fbc`
@@ -230,12 +230,13 @@ abbrev BroadcastProg (n : ℕ) (M α : Type) : Type :=
 /-- Reflexive, transitive per-activation invariant of `fbc`: `senderCorrupt` is constant,
 `submitted` and `outcome` are write-once, and with an honest sender any latched outcome equals
 `some m` for the recorded `submitted = some m`. -/
-private abbrev BroadcastStepRel {n : ℕ} {M : Type} :
+abbrev BroadcastStepRel {n : ℕ} {M : Type} :
     BroadcastState n M → BroadcastState n M → Prop :=
   SubmitLatchRel (fun s => s.senderCorrupt = false)
     BroadcastState.submitted BroadcastState.outcome
 
-private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
+/-- Every party input to `fbc` preserves `BroadcastStepRel`. -/
+theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
     (x : BroadcastInput M) (s : BroadcastState n M) :
     BroadcastStepRel s (s.onInput sender i x).2 := by
   cases x with
@@ -248,7 +249,8 @@ private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
     dsimp only [BroadcastState.onInput]
     split_ifs <;> exact SubmitLatchRel.refl _ _ _ _
 
-private theorem broadcastStepRel_onBackdoor {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
+/-- Every backdoor query to `fbc` preserves `BroadcastStepRel`. -/
+theorem broadcastStepRel_onBackdoor {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
     (s : BroadcastState n M) : BroadcastStepRel s (s.onBackdoor q).2 := by
   cases q with
   | poll => exact SubmitLatchRel.refl _ _ _ _
@@ -284,7 +286,9 @@ private theorem broadcastStepRel_runFrom {n : ℕ} {M α : Type} (sender : Fin n
   · exact broadcastStepRel_onInput sender i x' s'
   · exact broadcastStepRel_onBackdoor bq s'
 
-private theorem outcome_of_poll_eq_some {n : ℕ} {M : Type} {sender i : Fin n}
+/-- A `poll` call that returns `some out` guarantees `s.outcome = some v` with
+`out = .delivered v`. -/
+theorem outcome_of_poll_eq_some {n : ℕ} {M : Type} {sender i : Fin n}
     {s : BroadcastState n M} {out : BroadcastOutput M}
     (h : (s.onInput sender i .poll).1 = some out) :
     ∃ v, s.outcome = some v ∧ out = .delivered v := by
@@ -351,5 +355,31 @@ theorem fbc_validity {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ) (C : Fi
   obtain ⟨m', hsub', rfl⟩ := hrel.honest_outcome_of_none
     (by rw [hstate, decide_eq_false hs]) (by rw [hstate]) hv
   rw [Option.some.inj ((hrel.submitted_mono m (by rw [hstate])).symm.trans hsub')]
+
+/-- Party inputs to `fbc` leave `BroadcastState.outcome` unchanged. -/
+theorem BroadcastState.onInput_outcome_eq {n : ℕ} {M : Type} (sender i : Fin n)
+    (x : BroadcastInput M) (s : BroadcastState n M) :
+    (s.onInput sender i x).2.outcome = s.outcome := by
+  cases x <;> simp only [BroadcastState.onInput] <;> split_ifs <;> rfl
+
+/-- Party inputs from any party `i ≠ sender` leave `BroadcastState.submitted` unchanged. -/
+theorem BroadcastState.onInput_submitted_of_ne {n : ℕ} {M : Type} {sender i : Fin n}
+    (hne : i ≠ sender) (x : BroadcastInput M) (s : BroadcastState n M) :
+    (s.onInput sender i x).2.submitted = s.submitted := by
+  cases x with
+  | broadcast _ => simp [BroadcastState.onInput, hne]
+  | poll => simp only [BroadcastState.onInput]; split_ifs <;> rfl
+
+/-- Backdoor queries to `fbc` leave `BroadcastState.submitted` unchanged. -/
+theorem BroadcastState.onBackdoor_submitted_eq {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
+    (s : BroadcastState n M) : (s.onBackdoor q).2.submitted = s.submitted := by
+  cases q with
+  | finalize =>
+    cases hsub : s.submitted with
+    | none => simp [BroadcastState.onBackdoor, hsub]
+    | some _ => simp only [BroadcastState.onBackdoor, hsub]; split_ifs <;> simp [hsub]
+  | poll => rfl
+  | corruptBroadcast _ | deliver _ =>
+    dsimp [BroadcastState.onBackdoor]; split_ifs <;> rfl
 
 end Cslib.Crypto.Protocols.UC

@@ -24,7 +24,6 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Crypto.Protocols.Threshold.BLS
-import CslibFrontier.Crypto.Protocols.Threshold.DKG
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -575,9 +574,9 @@ private theorem simCommitWords_eq_commit (P : PairingGroupFamily) (d : P.G₀.De
       lagrangeBasisCoeffsNat_getD_cast (allNodes_nodup_cast hNq hnd hlt) hx k
   simp only [simCommitWords, simCommitWordAt, List.getElem_map, List.getElem_range,
     List.getElem_ofFn, P.G₁.smul_encode, P.G₁.add_encode, hc0, hc1, Finset.sum_smul, ← mul_smul]
-  have hres := DKG.interpCoeffCommit_eq_coeff_smul (Shamir.zmodShamirParams ht hNq)
+  have hres := Shamir.Feldman.interpCoeffCommit_eq_coeff_smul (Shamir.zmodShamirParams ht hNq)
     (by rw [card_listToFinsetFin hnd hlt, hjlen]; rfl) (P.G₁.generator d) α r ⟨k, hk2⟩
-  simp only [DKG.interpCoeffCommit, ← mul_smul] at hres
+  simp only [Shamir.Feldman.interpCoeffCommit, ← mul_smul] at hres
   exact congrArg (P.G₁.encode d) hres
 
 private theorem simPartialSigWord_eq_share (P : PairingGroupFamily) (d : P.G₀.Desc)

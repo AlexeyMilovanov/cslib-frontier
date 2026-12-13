@@ -74,7 +74,7 @@ field `F` and `F`-module `G` (written additively):
   `phase2Commit`, `KeepsHonest`, `jointSecretDist`, `publicKeyDist`: abstracted rushing Phase-1
   model reusing `Threshold.DKG.DealerCoins` and `Shamir.Pedersen.Dealing`.
 * `AdvView`, `realViewKeyDist`, `simPhase2Commit`, `simViewDist`: real `(view, pk)` law and the
-  exact simulator reusing `Threshold.DKG.interpCoeffCommit`.
+  exact simulator reusing `Shamir.Feldman.interpCoeffCommit`.
 
 ## Main results
 
@@ -692,19 +692,15 @@ decisions, and honest dealers' Phase-2 Feldman commitments (omitting honest part
       (⟨phase1View params g h I ω, out, fun i => phase2Commit params g I ω out i.val⟩,
         newDKGPublicKey out.qual (phase2Commit params g I ω out))
 
-private noncomputable def simCommit (params : Shamir.Params F Party) (g : G) (J : Finset Party)
-    (pk0 : G) (shares : J → F) : Fin (params.threshold + 1) → G :=
-  interpCoeffCommit params J pk0 fun i => if hi : i ∈ J then shares ⟨i, hi⟩ • g else 0
-
 /-- GJKR simulator's Phase-2 broadcasts on target key `y`: every honest dealer `i ≠ i₀` commits
-honestly, while `i₀`'s Feldman commitments are interpolated via `Threshold.DKG.interpCoeffCommit`
+honestly, while `i₀`'s Feldman commitments are interpolated via `Shamir.Feldman.interpCoeffCommit`
 from `y - ∑_{k ∈ QUAL \ {i₀}} A_{k,0}` and `i₀`'s Phase-1 shares on `J ⊇ I` (`|J| = t`). -/
 @[expose] noncomputable def simPhase2Commit (params : Shamir.Params F Party) (g : G)
     (I J : Finset Party) (i₀ : Party) (ω : Party → DealerCoins params)
     (out : Phase1Outcome F Party params.threshold) (y : G) :
     (Finset.univ \ I : Finset Party) → Fin (params.threshold + 1) → G :=
   fun i => if i.val = i₀ then
-      interpCoeffCommit params J
+      Shamir.Feldman.interpCoeffCommit params J
         (y - ∑ k ∈ out.qual.erase i₀, phase2Commit params g I ω out k 0)
         (fun j => if _ : j ∈ J then
           Shamir.share params (ω i₀).secretTail (ω i₀).secret j • g else 0)
@@ -741,7 +737,7 @@ private noncomputable def simPair (params : Shamir.Params F Party) (g h : G)
     (out : Phase1Outcome F Party params.threshold) (y : G) : AdvView params G I × G :=
   (⟨viewWith params g h I ω i₀ (projDealing hIJ w), out,
     honestCommitsWith params g I ω i₀ out
-      (simCommit params g J (y - restKey params g I ω i₀ out)
+      (Shamir.Feldman.interpCoeffCommitOfShares params g J (y - restKey params g I ω i₀ out)
         (fun l => (w.shares l).value))⟩, y)
 
 private noncomputable def simBody (params : Shamir.Params F Party) (g h : G)
@@ -763,17 +759,10 @@ private theorem realBody_eq (params : Shamir.Params F Party) (g h : G) {I J : Fi
       (adv (viewWith params g h I ω i₀ (projDealing hIJ (dealerDealing params g h J x)))).map
         fun out => simPair params g h hIJ i₀ ω (dealerDealing params g h J x) out
           (x.secret • g + restKey params g I ω i₀ out) := by
-  have hsim : simCommit params g J (x.secret • g)
+  have hsim : Shamir.Feldman.interpCoeffCommitOfShares params g J (x.secret • g)
       (fun l => ((dealerDealing params g h J x).shares l).value) =
-      Shamir.Feldman.commit params g x.secretTail x.secret := by
-    funext k
-    have hc : simCommit params g J (x.secret • g)
-        (fun l => Shamir.share params x.secretTail x.secret l.val) k =
-        interpCoeffCommit params J (x.secret • g)
-          (fun i => Shamir.share params x.secretTail x.secret i • g) k := by
-      unfold simCommit interpCoeffCommit
-      exact congrArg (_ + ·) (Finset.sum_congr rfl fun l hl => by simp [hl])
-    exact hc.trans (interpCoeffCommit_eq_coeff_smul params hJ g x.secret x.secretTail k)
+      Shamir.Feldman.commit params g x.secretTail x.secret :=
+    Shamir.Feldman.interpCoeffCommitOfShares_eq_commit params g hJ x.secret x.secretTail
   rw [phase1View_update]
   refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun out hout => ?_
   have hq : i₀ ∈ out.qual := hadv _ out hout (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hi₀⟩)
@@ -806,7 +795,8 @@ private theorem simBody_eq (params : Shamir.Params F Party) (g h : G) {I J : Fin
         phase2Commit params g I (Function.update ω i₀ x) out k 0 = restKey params g I ω i₀ out :=
       Finset.sum_congr rfl fun k hk =>
         congrFun (phase2Commit_update_of_ne params g I ω out x (Finset.ne_of_mem_erase hk)) 0
-    simp only [simCommit, dealerDealing, hrest, Function.update_self]
+    simp only [dealerDealing, hrest, Function.update_self]
+    rfl
   · exact phase2Commit_update_of_ne params g I ω out x hi
 
 /-- **Intermediate abstracted-Phase-1 step** toward GJKR / `[BonehShoup2023]` Theorem 22.12
