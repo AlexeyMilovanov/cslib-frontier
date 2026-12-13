@@ -745,6 +745,43 @@ theorem varGadget_forcing {base : ℕ} {O : List ℕ} {D : Finset (List ℕ)}
     obtain ⟨r, hr, rfl⟩ := hlt_T S hSD (3 * j + c) (by have := hO_lt j hj; omega) hxS
     exact hnone r hr hSD
 
+private def CyclicShape (b x y z : ℕ) :=
+  x < z ∧ y < z ∧ b ≤ y ∧ (b ≤ x → (x - b) % 2 = 0 ∧ (y - b) % 2 = 1)
+
+/-- The last coordinate is largest. The first two are distinguished by
+the external address range, or by parity within the cycle. -/
+private theorem shape {b : ℕ} {O t : List ℕ} (h : ∀ j ∈ O, 3 * j + 2 < b)
+    (ht : t ∈ varGadget b O) : ∃ x y z, t = [x, y, z] ∧ CyclicShape b x y z := by
+  simp only [varGadget, List.mem_append, gadgetTrue_eq_map_range, gadgetFalse, gadgetAux,
+    List.mem_map, List.mem_range] at ht
+  rcases ht with ((⟨m, hm, rfl⟩ | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩)
+  · have := gadgetT_head_lt h hm
+    unfold gadgetT
+    exact ⟨_, _, _, rfl, by unfold CyclicShape; omega⟩
+  · have := cycPrev_lt hm
+    unfold gadgetF cyclicTriple
+    exact ⟨_, _, _, rfl, by unfold CyclicShape; dsimp; omega⟩
+  · have := cycNext_lt hm
+    unfold gadgetG cyclicTriple
+    exact ⟨_, _, _, rfl, by unfold CyclicShape; omega⟩
+
+/-- Two triples of one variable gadget agree if their underlying sets agree. -/
+theorem varGadget_ext {b : ℕ} {O s t : List ℕ} (h : ∀ j ∈ O, 3 * j + 2 < b)
+    (hs : s ∈ varGadget b O) (ht : t ∈ varGadget b O)
+    (he : ∀ u, u ∈ s ↔ u ∈ t) : s = t := by
+  obtain ⟨x, y, z, rfl, h₁⟩ := shape h hs
+  obtain ⟨a, c, d, rfl, h₂⟩ := shape h ht
+  have hx := (he x).mp (by simp)
+  have hy := (he y).mp (by simp)
+  have hz := (he z).mp (by simp)
+  have hd := (he d).mpr (by simp)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy hz hd
+  unfold CyclicShape at h₁ h₂
+  have : z = d := by omega
+  have : x = a := by omega
+  have : y = c := by omega
+  simp [*]
+
 end ThreeExactCoverRegular
 
 end Cslib.Complexity
