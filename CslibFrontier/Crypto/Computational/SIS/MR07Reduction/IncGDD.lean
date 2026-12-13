@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Mayank Rathee. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee
+Authors: Mayank Rathee, Samuel Schlesinger
 -/
 
 module
@@ -31,16 +31,15 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
@@ -1030,33 +1029,40 @@ private theorem sublatticeQuotToList_spec {n : ℕ} {B S : Matrix (Fin n) (Fin n
   rw [hx_eq, ← quotientHom_toVec B S hS hSB z] at hv_vec
   exact congrArg (fun v : EuclideanSpace ℝ (Fin n) => v r) hv_vec
 
-/-! ### 6. Unconditional Support & 4-Stage `CloseTo` Bridge for `singleIncGDDCall` -/
+/-! ### 6. Unconditional Support, Exact Law Bridge & `CloseTo` Bound for `singleIncGDDCall` -/
 
-private theorem closeTo_eval_sampleModNat_clog_add (extraBits M : ℕ) [NeZero M] :
-    CloseTo (ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M))
-      ((PMF.uniformOfFintype (Fin M)).map Fin.val)
+private theorem mem_support_sampleModNat_lt {w M k : ℕ} (hM : 0 < M)
+    (hk : k ∈ (ProbComp.eval (sampleModNat w M)).support) : k < M := by
+  unfold sampleModNat at hk
+  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hk
+  obtain ⟨n, _, rfl⟩ := hk
+  exact Nat.mod_lt n hM
+
+private theorem closeTo_eval_sampleModNat_fin (extraBits M : ℕ) [NeZero M] :
+    CloseTo
+      ((ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M)).map
+        fun k => (⟨k % M, Nat.mod_lt k (NeZero.pos M)⟩ : Fin M))
+      (PMF.uniformOfFintype (Fin M))
       (ENNReal.ofReal ((2 : ℝ) ^ (-(extraBits : ℤ)))) := by
-  have hMpos : 0 < M := NeZero.pos M
-  have hc := (closeTo_eval_sampleModNat_clog_add_zmod extraBits M).map ZMod.val
+  let e : ZMod M ≃ Fin M :=
+    { toFun := fun z => ⟨z.val, z.val_lt⟩
+      invFun := fun i => (i.val : ZMod M)
+      left_inv := fun z => ZMod.natCast_zmod_val z
+      right_inv := fun i => Fin.ext (ZMod.val_natCast_of_lt i.isLt) }
+  have hc := (closeTo_eval_sampleModNat_clog_add_zmod extraBits M).map e
   have hlhs :
       ((ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M)).map
-        (Nat.cast : ℕ → ZMod M)).map ZMod.val =
-      ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M) := by
+        (Nat.cast : ℕ → ZMod M)).map e =
+      (ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M)).map
+        fun k => (⟨k % M, Nat.mod_lt k (NeZero.pos M)⟩ : Fin M) := by
     rw [PMF.map_comp]
-    conv_rhs => rw [← PMF.map_id (ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M))]
-    refine PMF.map_congr_on_support _ _ _ fun x hx => ?_
-    unfold sampleModNat at hx
-    rw [ProbComp.eval_map] at hx
-    obtain ⟨n, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-    exact ZMod.val_natCast_of_lt (Nat.mod_lt n hMpos)
-  have hrhs :
-      (PMF.uniformOfFintype (ZMod M)).map ZMod.val =
-      (PMF.uniformOfFintype (Fin M)).map Fin.val :=
-    (Probability.PMF.uniformOfFintype_fin_bind M PMF.pure).symm
+    congr 1
+    funext k
+    exact Fin.ext (ZMod.val_natCast M k)
   have hbd : (1 : ℝ≥0∞) / 2 ^ extraBits = ENNReal.ofReal ((2 : ℝ) ^ (-(extraBits : ℤ))) := by
     rw [zpow_neg, zpow_natCast, one_div, ENNReal.ofReal_inv_of_pos (by positivity),
       ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-  rwa [hlhs, hrhs, hbd] at hc
+  rwa [hlhs, PMF.uniformOfFintype_map_equiv e, hbd] at hc
 
 private theorem mem_support_mapM_range_getD {β : Type} {k : ℕ} {f : ℕ → ProbComp β}
     {xs : List β} (hxs : xs ∈ (ProbComp.eval ((List.range k).mapM f)).support) (d : β) :
@@ -1140,6 +1146,15 @@ private theorem mr07_rej_base_nonneg (tail : ℕ) :
   have hinv : 1 / (16 * (2 * (tail : ℝ) + 6)) ≤ 1 := div_le_one_of_le₀ hden (by positivity)
   linarith
 
+/-- Nonnegativity of the single-call total-variation budget `mr07SingleCallErr`. -/
+theorem mr07SingleCallErr_nonneg (n m tail prec maxTrials extraBits : ℕ) {ε : ℝ}
+    (hε0 : 0 ≤ ε) (hε_half : ε ≤ 1 / 2) :
+    0 ≤ mr07SingleCallErr n m tail prec maxTrials extraBits ε := by
+  have hbase := mr07_rej_base_nonneg tail
+  have h1me : 0 < 1 - ε := by linarith
+  dsimp only [mr07SingleCallErr]
+  positivity
+
 private theorem mr07_grid_err_nonneg (n tail prec maxTrials : ℕ) {ε : ℝ}
     (hε0 : 0 ≤ ε) (hε_half : ε ≤ 1 / 2) :
     0 ≤ (n : ℝ) *
@@ -1181,23 +1196,41 @@ private noncomputable def realInnerBody (P : SISParams) (F : P.Solver) (inp : In
       sampleQuotientModS ⟨n, inp.basisB, inp.basisS, inp.extraBits⟩)).bind
       (realCombineCont P F inp cys)
 
-private noncomputable def idealInnerBody (P : SISParams) (F : P.Solver) (inp : IncGDDInput)
-    (B S : Matrix (Fin (P.n inp.secParam)) (Fin (P.n inp.secParam)) ℤ) (hB : B.det ≠ 0)
-    (s : ℝ) (hs_pos : 0 < s) (j : ℕ) (sgn : Bool) (idx : ℕ) :
-    PMF (EuclideanSpace ℝ (Fin (P.n inp.secParam))) :=
+private noncomputable def singleCallGuessLaw (P : SISParams) (inp : IncGDDInput)
+    (hm : 1 ≤ P.m inp.secParam) (hβ : 1 ≤ P.β inp.secParam) :
+    PMF (Fin (P.m inp.secParam) × Bool × Fin (Nat.floor (P.β inp.secParam : ℝ))) :=
+  let κ := inp.secParam
+  let m := P.m κ
+  let β := P.β κ
+  (ProbComp.eval (sampleModNat (Nat.clog 2 m + inp.extraBits) m)).bind fun j =>
+    (PMF.uniformOfFintype Bool).bind fun sgn =>
+      (ProbComp.eval (sampleModNat (Nat.clog 2 β + inp.extraBits) β)).map fun idx =>
+        (⟨j % m, Nat.mod_lt j hm⟩, sgn,
+          ⟨idx % β, by rw [Nat.floor_natCast]; exact Nat.mod_lt idx hβ⟩)
+
+private noncomputable def singleCallGridLaw (P : SISParams) (inp : IncGDDInput)
+    (B : Matrix (Fin (P.n inp.secParam)) (Fin (P.n inp.secParam)) ℤ) :
+    (Fin (P.m inp.secParam) × Bool × Fin (Nat.floor (P.β inp.secParam : ℝ))) →
+    Fin (P.m inp.secParam) → PMF (GridRep B (P.q inp.secParam) × intLattice B) :=
   let κ := inp.secParam
   let n := P.n κ
-  let m := P.m κ
   let q := P.q κ
-  let hq : 0 < q := NeZero.pos q
-  let α : ℤ := if sgn then (idx + 1 : ℤ) else -((idx + 1 : ℤ))
-  (PMF.piFin fun i : Fin m =>
-    idealGridSample B hB q hq s hs_pos
-      (if i.val = j then (-((α : ℝ)⁻¹)) • ratListToEuclidean n inp.target else 0)).bind fun CY =>
-    (PMF.uniformOfFintype (Fin m → SublatticeQuot B S)).bind fun V =>
-      (ProbComp.eval (F κ (combineMatrix B S q V (fun i => (CY i).1)))).map fun z =>
-        combineOutput B S q V (fun i => (CY i).1) z -
-          ∑ i : Fin m, z i • ((CY i).2 : EuclideanSpace ℝ (Fin n))
+  let β := P.β κ
+  let sSq : ℚ := inp.rSq * Rat.divInt 4 ((β * β * n : ℕ) : ℤ)
+  fun ⟨j, sgn, idx⟩ i =>
+    let α : ℤ := if sgn then (idx.val + 1 : ℤ) else -((idx.val + 1 : ℤ))
+    let scaledTarget := inp.target.map fun x => Rat.divInt (-1) α * x
+    (ProbComp.eval (sampleGridGaussian
+      ⟨n, q, inp.basisB, sSq, if i.val = j.val then scaledTarget else List.replicate n 0,
+        inp.tail, inp.prec, inp.maxTrials⟩)).map (decodeGridPair B q)
+
+private noncomputable def singleCallQuotLaw (P : SISParams) (inp : IncGDDInput)
+    (B S : Matrix (Fin (P.n inp.secParam)) (Fin (P.n inp.secParam)) ℤ) :
+    PMF (Fin (P.m inp.secParam) → SublatticeQuot B S) :=
+  PMF.piFin fun _ : Fin (P.m inp.secParam) =>
+    (ProbComp.eval (sampleQuotientModS
+      ⟨P.n inp.secParam, inp.basisB, inp.basisS, inp.extraBits⟩)).map
+        (decodeSublatticeQuot B S)
 
 private lemma ratListToEuclidean_wordTarget (n m : ℕ) (t : List ℚ) (α : ℤ)
     (i j : Fin m) :
@@ -1271,98 +1304,6 @@ private lemma realCombineCont_listOfFn_eq (P : SISParams) (F : P.Solver) (inp : 
   exact combineOutputInt_eq_combineOutput_sub hq B S hS V (fun i => (CY i).1)
     (fun i => (CY i).2) vs us ys hvs hus hys z
 
-private lemma closeTo_eval_singleIncGDDCall_inner
-    (P : SISParams) (F : P.Solver) (inp : IncGDDInput)
-    (B S : Matrix (Fin (P.n inp.secParam)) (Fin (P.n inp.secParam)) ℤ)
-    (hB : B.det ≠ 0) (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B)
-    (hB_eq : inp.basisB = RowTable.ofMatrix B) (hS_eq : inp.basisS = RowTable.ofMatrix S)
-    {sSq : ℚ} (hsSq_pos : 0 < sSq) {s : ℝ} (hs_pos : 0 < s) (hs_eq : s = Real.sqrt (sSq : ℝ))
-    (hqs1 : 1 ≤ (P.q inp.secParam : ℝ) * s)
-    (htail : 1 ≤ inp.tail) (hprec : 8 * (2 * inp.tail + 6) ≤ 2 ^ inp.prec)
-    {ε : ℝ} (hε0 : 0 ≤ ε) (hε_half : ε ≤ 1 / 2)
-    (hdual_int : ZLattice.gaussianMass
-      (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal)
-      (1 / ((P.q inp.secParam : ℝ) * s)) 0 - 1 ≤ ε)
-    (j : Fin (P.m inp.secParam)) (sgn : Bool) (idx : Fin (P.β inp.secParam)) :
-    let κ := inp.secParam
-    let n := P.n κ
-    let m := P.m κ
-    let δg : ℝ := (n : ℝ) *
-      ((1 - 1 / (16 * (2 * (inp.tail : ℝ) + 6))) ^ inp.maxTrials
-        + (8 * (inp.tail : ℝ) + 24) / (2 : ℝ) ^ inp.prec
-        + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2)))
-    let δq : ℝ := (n : ℝ) / (2 : ℝ) ^ inp.extraBits
-    CloseTo
-      (realInnerBody P F inp sSq j.val sgn idx.val)
-      (idealInnerBody P F inp B S hB s hs_pos j.val sgn idx.val)
-      (ENNReal.ofReal ((m : ℝ) * δg + (m : ℝ) * δq)) := by
-  intro κ n m δg δq
-  let q := P.q κ
-  let hq : 0 < q := NeZero.pos q
-  let α : ℤ := if sgn then (idx.val + 1 : ℤ) else -((idx.val + 1 : ℤ))
-  have hδg0 : 0 ≤ δg := mr07_grid_err_nonneg n inp.tail inp.prec inp.maxTrials hε0 hε_half
-  have hδq0 : 0 ≤ δq := by
-    dsimp only [δq]
-    positivity
-  let wordTarget (i : ℕ) :=
-    if i = j.val then inp.target.map fun x => Rat.divInt (-1) α * x else List.replicate n 0
-  let target (i : Fin m) : EuclideanSpace ℝ (Fin n) :=
-    if i = j then (-((α : ℝ)⁻¹)) • ratListToEuclidean n inp.target else 0
-  have hentry (A : Matrix (Fin n) (Fin n) ℤ) (a b : Fin n) :
-      (RowTable.ofMatrix A).entry a.val b.val = A a b :=
-    RowTable.entry_ofMatrix_of_lt A a.isLt b.isLt
-  have hgrid (i : Fin m) : CloseTo
-      (ProbComp.eval (sampleGridGaussian
-        ⟨n, q, inp.basisB, sSq, wordTarget i.val, inp.tail, inp.prec, inp.maxTrials⟩))
-      ((idealGridSample B hB q hq s hs_pos (target i)).map gridPairToLists)
-      (ENNReal.ofReal δg) := by
-    dsimp only [wordTarget, target]
-    rw [hB_eq, ← ratListToEuclidean_wordTarget n m inp.target α i j]
-    have h1 := closeTo_eval_sampleGridGaussian_pi
-      ⟨n, q, RowTable.ofMatrix B, sSq, wordTarget i.val, inp.tail, inp.prec, inp.maxTrials⟩
-      hsSq_pos hq (hs_eq ▸ hqs1) htail hε0 hε_half (hs_eq ▸ hdual_int) hprec
-    have hmap := map_gridReduceInt_piFin_eq_map_idealGridSample
-      (RowTable.ofMatrix B) B rfl rfl (hentry B) hB hq s hs_pos
-      (ratListToEuclidean n (wordTarget i.val))
-    dsimp only [wordTarget] at h1 hmap ⊢
-    subst s
-    rwa [← hmap]
-  have hquot : CloseTo
-      (ProbComp.eval (sampleQuotientModS ⟨n, inp.basisB, inp.basisS, inp.extraBits⟩))
-      ((PMF.uniformOfFintype (SublatticeQuot B S)).map sublatticeQuotToList)
-      (ENNReal.ofReal δq) := by
-    rw [hB_eq, hS_eq]
-    have h1 := closeTo_eval_sampleQuotientModS_pi
-      ⟨n, RowTable.ofMatrix B, RowTable.ofMatrix S, inp.extraBits⟩
-      (quotientIndex_pos _ _ B S (RowTable.wellFormed_ofMatrix B) (RowTable.wellFormed_ofMatrix S)
-        rfl (hentry B) rfl (hentry S) hB hS hSB)
-    have hmap := map_quotientReduceInt_piFin_eq_map_uniform
-      (RowTable.ofMatrix B) (RowTable.ofMatrix S) B S (RowTable.wellFormed_ofMatrix B)
-      (RowTable.wellFormed_ofMatrix S) rfl rfl (hentry B) rfl rfl (hentry S) hB hS hSB
-    dsimp only at h1 hmap
-    rw [hmap] at h1
-    have hδq_eq : ((n : ℝ≥0∞) / 2 ^ inp.extraBits) = ENNReal.ofReal δq := by
-      dsimp only [δq]
-      rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
-        ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-    rwa [hδq_eq] at h1
-  have hgrids := (CloseTo.piFin hgrid).map List.ofFn
-  have hquots := (CloseTo.piFin (k := m) fun _ => hquot).map List.ofFn
-  rw [PMF.piFin_map, PMF.map_comp] at hgrids hquots
-  rw [(PMF.piFin_const _ m).trans (PMF.iid_uniformOfFintype m)] at hquots
-  have hbind := hgrids.bind fun cys _ => hquots.bind_left (realCombineCont P F inp cys)
-  rw [ENNReal.ofReal_add (by positivity) (by positivity), ENNReal.ofReal_mul (Nat.cast_nonneg m),
-    ENNReal.ofReal_mul (Nat.cast_nonneg m), ENNReal.ofReal_natCast]
-  convert hbind using 1
-  · simp only [realInnerBody, ProbComp.eval_mapM_range]
-    rfl
-  · symm
-    dsimp only [idealInnerBody, target]
-    simp_rw [Fin.ext_iff.symm, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun CY => congrArg (PMF.bind _) (funext fun V => ?_))
-    dsimp only [Function.comp_apply]
-    simpa only [m, n, q, κ] using realCombineCont_listOfFn_eq P F inp B S hB hS hSB hS_eq CY V
-
 private lemma eval_singleIncGDDCall_map_listToEuclidean (P : SISParams) (F : P.Solver)
     (inp : IncGDDInput) (hn : 1 ≤ P.n inp.secParam) (hm : 1 ≤ P.m inp.secParam)
     (hβ : 1 ≤ P.β inp.secParam) :
@@ -1382,37 +1323,130 @@ private lemma eval_singleIncGDDCall_map_listToEuclidean (P : SISParams) (F : P.S
   simp only [PMF.pure_bind, Function.comp_apply]
   rfl
 
-private lemma idealIncGDDStep_unfold (P : SISParams) (F : P.Solver) (inp : IncGDDInput)
+/-- Exact law equality connecting `singleIncGDDCall` (pushed to `EuclideanSpace`) with
+`MR07Core.idealIncGDDStep` instantiated with the decoded finite samplers
+`(singleCallGuessLaw, singleCallGridLaw, singleCallQuotLaw)`. -/
+private theorem eval_singleIncGDDCall_map_listToEuclidean_eq_idealIncGDDStep
+    (P : SISParams) (F : P.Solver) (inp : IncGDDInput)
+    (hn : 1 ≤ P.n inp.secParam) (hm : 1 ≤ P.m inp.secParam) (hβ : 1 ≤ P.β inp.secParam)
+    (hrSq : 0 < inp.rSq)
     (B S : Matrix (Fin (P.n inp.secParam)) (Fin (P.n inp.secParam)) ℤ)
-    (hB : B.det ≠ 0) (hn : 1 ≤ P.n inp.secParam) (hm : 1 ≤ P.m inp.secParam)
-    (hβ : 1 ≤ P.β inp.secParam) [NeZero (P.m inp.secParam)] [NeZero (P.β inp.secParam)]
-    {s : ℝ} (hs_pos : 0 < s)
-    (hs_eq : s = 2 * Real.sqrt (inp.rSq : ℝ) /
-      ((P.β inp.secParam : ℝ) * Real.sqrt (P.n inp.secParam)))
-    (hr : 0 < Real.sqrt (inp.rSq : ℝ)) :
-    let κ := inp.secParam
-    let hβR : (1 : ℝ) ≤ (P.β κ : ℝ) := by exact_mod_cast hβ
-    idealIncGDDStep B S hB (P.β κ : ℝ) (Real.sqrt (inp.rSq : ℝ)) hβR hr
-        (ratListToEuclidean (P.n κ) inp.target) (F κ) =
-      (PMF.uniformOfFintype (Fin (P.m κ))).bind fun j =>
-        (PMF.uniformOfFintype Bool).bind fun sgn =>
-          (PMF.uniformOfFintype (Fin (P.β κ))).bind fun idx =>
-            idealInnerBody P F inp B S hB s hs_pos j.val sgn idx.val := by
-  have hfloor : Nat.floor (P.β inp.secParam : ℝ) = P.β inp.secParam := Nat.floor_natCast _
-  let eGuess : (Fin (P.m inp.secParam) × Bool × Fin (P.β inp.secParam)) ≃
-      (Fin (P.m inp.secParam) × Bool × Fin (Nat.floor (P.β inp.secParam : ℝ))) :=
-    Equiv.prodCongr (Equiv.refl _) (Equiv.prodCongr (Equiv.refl _) (finCongr hfloor.symm))
-  unfold idealIncGDDStep
-  dsimp only
-  rw [dite_eq_left ⟨hn, hm⟩]
-  have : Nonempty (Fin (Nat.floor (P.β inp.secParam : ℝ))) :=
+    (hB : B.det ≠ 0) (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B)
+    (hB_eq : inp.basisB = RowTable.ofMatrix B) (hS_eq : inp.basisS = RowTable.ofMatrix S) :
+    (ProbComp.eval (singleIncGDDCall P F inp)).map (listToEuclidean (P.n inp.secParam)) =
+      idealIncGDDStep B S hB (P.β inp.secParam : ℝ) (Real.sqrt (inp.rSq : ℝ))
+        (by exact_mod_cast hβ) (Real.sqrt_pos.mpr (by exact_mod_cast hrSq))
+        (ratListToEuclidean (P.n inp.secParam) inp.target) (F inp.secParam)
+        (some (singleCallGuessLaw P inp hm hβ))
+        (some (singleCallGridLaw P inp B))
+        (some (singleCallQuotLaw P inp B S)) := by
+  have hq : 0 < P.q inp.secParam := NeZero.pos _
+  rw [eval_singleIncGDDCall_map_listToEuclidean P F inp hn hm hβ]
+  simp only [idealIncGDDStep, singleCallGuessLaw, dite_eq_left (And.intro hn hm)]
+  rw [PMF.bind_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun j hj => ?_
+  rw [PMF.bind_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun sgn _ => ?_
+  rw [PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun idx hidx => ?_
+  dsimp only [Function.comp_apply]
+  have hj_mod : j % P.m inp.secParam = j := Nat.mod_eq_of_lt (mem_support_sampleModNat_lt hm hj)
+  have hidx_mod : idx % P.β inp.secParam = idx :=
+    Nat.mod_eq_of_lt (mem_support_sampleModNat_lt hβ hidx)
+  have hpi_grid :
+      (PMF.piFin fun i : Fin (P.m inp.secParam) => ProbComp.eval (sampleGridGaussian
+        ⟨P.n inp.secParam, P.q inp.secParam, inp.basisB,
+          inp.rSq * Rat.divInt 4 ((P.β inp.secParam * P.β inp.secParam * P.n inp.secParam : ℕ) : ℤ),
+          if i.val = j then inp.target.map fun x =>
+            Rat.divInt (-1) (if sgn then (idx + 1 : ℤ) else -((idx + 1 : ℤ))) * x
+          else List.replicate (P.n inp.secParam) 0,
+          inp.tail, inp.prec, inp.maxTrials⟩)) =
+      (PMF.piFin fun i => singleCallGridLaw P inp B (⟨j % P.m inp.secParam, Nat.mod_lt j hm⟩, sgn,
+        ⟨idx % P.β inp.secParam,
+          (Nat.floor_natCast (R := ℝ) (P.β inp.secParam)).symm ▸ Nat.mod_lt idx hβ⟩) i).map
+        (fun CY i => gridPairToLists (CY i)) := by
+    rw [← PMF.piFin_map]
+    refine congrArg PMF.piFin (funext fun i => ?_)
+    simp only [singleCallGridLaw, hj_mod, hidx_mod, PMF.map_comp]
+    conv_lhs => rw [← PMF.map_id (ProbComp.eval _)]
+    refine PMF.map_congr_on_support _ _ _ fun p hp => ?_
+    rw [hB_eq] at hp
+    obtain ⟨gy, hlist, hdec⟩ := mem_support_sampleGridGaussian_exists_gridRep _ B rfl rfl
+      (fun a b => RowTable.entry_ofMatrix_of_lt B a.isLt b.isLt) hB hq hp
+    simpa only [Function.comp_apply, id, hdec] using hlist
+  have hpi_quot :
+      (PMF.piFin fun _ : Fin (P.m inp.secParam) =>
+        ProbComp.eval (sampleQuotientModS
+          ⟨P.n inp.secParam, inp.basisB, inp.basisS, inp.extraBits⟩)) =
+      (singleCallQuotLaw P inp B S).map (fun V i => sublatticeQuotToList (V i)) := by
+    rw [singleCallQuotLaw, ← PMF.piFin_map]
+    refine congrArg PMF.piFin (funext fun _ => ?_)
+    rw [PMF.map_comp]
+    conv_lhs => rw [← PMF.map_id (ProbComp.eval _)]
+    refine PMF.map_congr_on_support _ _ _ fun v hv => ?_
+    rw [hB_eq, hS_eq] at hv
+    obtain ⟨qv, hlist, hdec⟩ := mem_support_sampleQuotientModS_exists_sublatticeQuot _ B S rfl rfl
+      (fun a b => RowTable.entry_ofMatrix_of_lt B a.isLt b.isLt) rfl rfl
+      (fun a b => RowTable.entry_ofMatrix_of_lt S a.isLt b.isLt) hS hSB hv
+    simpa only [Function.comp_apply, id, hdec] using hlist
+  dsimp only [realInnerBody]
+  rw [ProbComp.eval_mapM_range, hpi_grid, PMF.map_comp, PMF.bind_map]
+  congr 1
+  funext CY
+  dsimp only [Function.comp_apply]
+  rw [ProbComp.eval_mapM_range, hpi_quot, PMF.map_comp, PMF.bind_map]
+  congr 1
+  funext V
+  exact realCombineCont_listOfFn_eq P F inp B S hB hS hSB hS_eq CY V
+
+private theorem closeTo_singleCallGuessLaw (P : SISParams) (inp : IncGDDInput)
+    (hm : 1 ≤ P.m inp.secParam) (hβ : 1 ≤ P.β inp.secParam) :
+    letI : Nonempty (Fin (P.m inp.secParam)) := ⟨⟨0, hm⟩⟩
+    letI : Nonempty (Fin (Nat.floor (P.β inp.secParam : ℝ))) :=
+      ⟨⟨0, Nat.floor_pos.mpr (by exact_mod_cast hβ)⟩⟩
+    CloseTo (singleCallGuessLaw P inp hm hβ)
+      (PMF.uniformOfFintype (Fin (P.m inp.secParam) × Bool ×
+        Fin (Nat.floor (P.β inp.secParam : ℝ))))
+      (ENNReal.ofReal ((2 : ℝ) ^ (-(inp.extraBits : ℤ))) +
+        ENNReal.ofReal ((2 : ℝ) ^ (-(inp.extraBits : ℤ)))) := by
+  let κ := inp.secParam
+  have : NeZero (P.m κ) := ⟨Nat.pos_iff_ne_zero.mp hm⟩
+  have : NeZero (P.β κ) := ⟨Nat.pos_iff_ne_zero.mp hβ⟩
+  have : Nonempty (Fin (P.m κ)) := ⟨⟨0, hm⟩⟩
+  have : Nonempty (Fin (Nat.floor (P.β κ : ℝ))) :=
     ⟨⟨0, Nat.floor_pos.mpr (by exact_mod_cast hβ)⟩⟩
-  change (PMF.uniformOfFintype _).bind _ = _
-  relabel_uniform eGuess with g
-  rcases g with ⟨j, sgn, idx⟩
-  have hidx_val : (finCongr hfloor.symm idx).val = idx.val := rfl
-  simp only [eGuess, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply, hidx_val,
-    idealInnerBody, Fin.ext_iff, ← hs_eq]
+  let eβ : Fin (P.β κ) ≃ Fin (Nat.floor (P.β κ : ℝ)) := finCongr (Nat.floor_natCast _).symm
+  have h1 := closeTo_eval_sampleModNat_fin inp.extraBits (P.m κ)
+  have h2 : CloseTo
+      ((ProbComp.eval (sampleModNat (Nat.clog 2 (P.β κ) + inp.extraBits) (P.β κ))).map
+        fun idx => (⟨idx % P.β κ, by rw [Nat.floor_natCast]; exact Nat.mod_lt idx hβ⟩ :
+          Fin (Nat.floor (P.β κ : ℝ))))
+      (PMF.uniformOfFintype (Fin (Nat.floor (P.β κ : ℝ))))
+      (ENNReal.ofReal ((2 : ℝ) ^ (-(inp.extraBits : ℤ)))) := by
+    have hc := (closeTo_eval_sampleModNat_fin inp.extraBits (P.β κ)).map eβ
+    rwa [PMF.map_comp, PMF.uniformOfFintype_map_equiv eβ] at hc
+  have hbind := h1.bind fun j _ =>
+    CloseTo.bind_right (PMF.uniformOfFintype Bool) fun sgn _ =>
+      h2.map fun idx => (j, sgn, idx)
+  have hlhs :
+      (((ProbComp.eval (sampleModNat (Nat.clog 2 (P.m κ) + inp.extraBits) (P.m κ))).map
+          fun j => (⟨j % P.m κ, Nat.mod_lt j hm⟩ : Fin (P.m κ))).bind fun j =>
+        (PMF.uniformOfFintype Bool).bind fun sgn =>
+          ((ProbComp.eval (sampleModNat (Nat.clog 2 (P.β κ) + inp.extraBits) (P.β κ))).map
+            fun idx => (⟨idx % P.β κ, by rw [Nat.floor_natCast]; exact Nat.mod_lt idx hβ⟩ :
+              Fin (Nat.floor (P.β κ : ℝ)))).map fun idx => (j, sgn, idx)) =
+      singleCallGuessLaw P inp hm hβ := by
+    simp only [singleCallGuessLaw, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    rfl
+  have hrhs :
+      (PMF.uniformOfFintype (Fin (P.m κ))).bind (fun j =>
+        (PMF.uniformOfFintype Bool).bind fun sgn =>
+          (PMF.uniformOfFintype (Fin (Nat.floor (P.β κ : ℝ)))).map fun idx => (j, sgn, idx)) =
+      PMF.uniformOfFintype (Fin (P.m κ) × Bool × Fin (Nat.floor (P.β κ : ℝ))) := by
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod (Fin (P.m κ)),
+      ← Cslib.Probability.PMF.uniformOfFintype_prod Bool]
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  rwa [hlhs, hrhs] at hbind
 
 /-- Full 4-stage `CloseTo` bridge from concrete `singleIncGDDCall` to `MR07Core.idealIncGDDStep`,
 discharging both `1 ≤ q * s` and the 1-D dual-mass bound automatically from `hdual`. -/
@@ -1443,13 +1477,8 @@ theorem closeTo_eval_singleIncGDDCall_idealIncGDDStep
   intro κ n m β r hβR hr
   set q := P.q κ
   have hq : 0 < q := NeZero.pos q
-  have : NeZero m := ⟨Nat.pos_iff_ne_zero.mp hm⟩
-  have : NeZero β := ⟨Nat.pos_iff_ne_zero.mp hβ⟩
   set sSq : ℚ := inp.rSq * Rat.divInt 4 ((β * β * n : ℕ) : ℤ)
-  have hsSq_pos : 0 < sSq := by
-    dsimp only [sSq]
-    rw [Rat.divInt_eq_div]
-    positivity
+  have hsSq_pos : 0 < sSq := mul_pos hrSq (by rw [Rat.divInt_eq_div]; positivity)
   set s : ℝ := 2 * r / ((β : ℝ) * Real.sqrt n)
   have hs_pos : 0 < s := by positivity
   have hs_eq : s = Real.sqrt (sSq : ℝ) := by
@@ -1462,56 +1491,53 @@ theorem closeTo_eval_singleIncGDDCall_idealIncGDDStep
       Real.sq_sqrt (Nat.cast_nonneg n)]
     field_simp [show (n : ℝ) ≠ 0 from by positivity, show (β : ℝ) ≠ 0 from by positivity]
     ring
-  have hqs1 : 1 ≤ (q : ℝ) * s :=
-    one_le_q_mul_s_of_dualMass hn hq B hB hs_pos hε_half hdual
-  have hdual_int : ZLattice.gaussianMass
-      (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal)
-      (1 / ((q : ℝ) * s)) 0 - 1 ≤ ε :=
+  have hqs1 : 1 ≤ (q : ℝ) * s := one_le_q_mul_s_of_dualMass hn hq B hB hs_pos hε_half hdual
+  have hdual_int :=
     (gaussianMass_dual_intReal_le_of_intLattice_two_div hn hq B hB hs_pos).trans hdual
-  rw [eval_singleIncGDDCall_map_listToEuclidean P F inp hn hm hβ,
-    idealIncGDDStep_unfold P F inp B S hB hn hm hβ hs_pos rfl hr]
-  let δg : ℝ := (n : ℝ) *
-    ((1 - 1 / (16 * (2 * (inp.tail : ℝ) + 6))) ^ inp.maxTrials
-      + (8 * (inp.tail : ℝ) + 24) / (2 : ℝ) ^ inp.prec
-      + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2)))
-  let δq : ℝ := (n : ℝ) / (2 : ℝ) ^ inp.extraBits
-  let δm : ℝ := (2 : ℝ) ^ (-(inp.extraBits : ℤ))
   have hδg0 := mr07_grid_err_nonneg n inp.tail inp.prec inp.maxTrials hε0 hε_half
-  have hstep_j :
-      CloseTo
-        ((ProbComp.eval (sampleModNat (Nat.clog 2 m + inp.extraBits) m)).bind fun j =>
-          (PMF.uniformOfFintype Bool).bind fun sgn =>
-            (ProbComp.eval (sampleModNat (Nat.clog 2 β + inp.extraBits) β)).bind fun idx =>
-              realInnerBody P F inp sSq j sgn idx)
-        (((PMF.uniformOfFintype (Fin m)).map Fin.val).bind fun j =>
-          (PMF.uniformOfFintype Bool).bind fun sgn =>
-            ((PMF.uniformOfFintype (Fin β)).map Fin.val).bind fun idx =>
-              idealInnerBody P F inp B S hB s hs_pos j sgn idx)
-        (ENNReal.ofReal δm +
-          (ENNReal.ofReal δm + ENNReal.ofReal ((m : ℝ) * δg + (m : ℝ) * δq))) :=
-    (closeTo_eval_sampleModNat_clog_add inp.extraBits m).bind fun jVal hj_mem => by
-      rw [PMF.mem_support_map_iff] at hj_mem
-      obtain ⟨j, _, rfl⟩ := hj_mem
-      exact CloseTo.bind_right _ fun sgn _ =>
-        (closeTo_eval_sampleModNat_clog_add inp.extraBits β).bind fun idxVal hidx_mem => by
-          rw [PMF.mem_support_map_iff] at hidx_mem
-          obtain ⟨idx, _, rfl⟩ := hidx_mem
-          exact closeTo_eval_singleIncGDDCall_inner P F inp B S hB hS hSB hB_eq hS_eq
-            hsSq_pos hs_pos hs_eq hqs1 htail hprec hε0 hε_half hdual_int j sgn idx
-  have hrhs_fin :
-      (((PMF.uniformOfFintype (Fin m)).map Fin.val).bind fun j =>
-        (PMF.uniformOfFintype Bool).bind fun sgn =>
-          ((PMF.uniformOfFintype (Fin β)).map Fin.val).bind fun idx =>
-            idealInnerBody P F inp B S hB s hs_pos j sgn idx) =
-      ((PMF.uniformOfFintype (Fin m)).bind fun j =>
-        (PMF.uniformOfFintype Bool).bind fun sgn =>
-          (PMF.uniformOfFintype (Fin β)).bind fun idx =>
-            idealInnerBody P F inp B S hB s hs_pos j.val sgn idx.val) := by
-    simp only [PMF.bind_map, Function.comp_def]
-  rw [hrhs_fin, ← ENNReal.ofReal_add (by positivity) (by positivity),
-    ← ENNReal.ofReal_add (by positivity) (by positivity)] at hstep_j
-  convert hstep_j using 2
-  dsimp only [mr07SingleCallErr, δm, δg, δq]
+  have hquot : CloseTo (singleCallQuotLaw P inp B S)
+      (PMF.uniformOfFintype (Fin m → SublatticeQuot B S))
+      ((m : ℝ≥0∞) * ((n : ℝ≥0∞) / 2 ^ inp.extraBits)) := by
+    dsimp only [singleCallQuotLaw]
+    rw [hB_eq, hS_eq]
+    have h1 := CloseTo.piFin (k := m) fun _ => closeTo_eval_sampleQuotientModS_uniform
+      ⟨n, RowTable.ofMatrix B, RowTable.ofMatrix S, inp.extraBits⟩ B S
+      (RowTable.wellFormed_ofMatrix B) (RowTable.wellFormed_ofMatrix S)
+      rfl rfl (fun a b => RowTable.entry_ofMatrix_of_lt B a.isLt b.isLt)
+      rfl rfl (fun a b => RowTable.entry_ofMatrix_of_lt S a.isLt b.isLt) hB hS hSB
+    rwa [(PMF.piFin_const _ m).trans (PMF.iid_uniformOfFintype m)] at h1
+  rw [eval_singleIncGDDCall_map_listToEuclidean_eq_idealIncGDDStep P F inp hn hm hβ hrSq
+    B S hB hS hSB hB_eq hS_eq]
+  refine (closeTo_idealIncGDDStep_of_samplers hn hm B S hB (β : ℝ) r hβR hr
+    (ratListToEuclidean n inp.target) (F κ)
+    (singleCallGuessLaw P inp hm hβ) (singleCallGridLaw P inp B) (singleCallQuotLaw P inp B S)
+    (closeTo_singleCallGuessLaw P inp hm hβ)
+    (fun j sgn idx i => by
+      dsimp only [singleCallGridLaw]
+      rw [hB_eq]
+      have h1 := closeTo_eval_sampleGridGaussian_idealGridSample
+        ⟨n, q, RowTable.ofMatrix B, sSq,
+          if i.val = j.val then inp.target.map fun x =>
+            Rat.divInt (-1) (if sgn then (idx.val + 1 : ℤ) else -((idx.val + 1 : ℤ))) * x
+          else List.replicate n 0,
+          inp.tail, inp.prec, inp.maxTrials⟩
+        B rfl rfl (fun a b => RowTable.entry_ofMatrix_of_lt B a.isLt b.isLt)
+        hB hsSq_pos hq (hs_eq ▸ hqs1) htail hε0 hε_half (hs_eq ▸ hdual_int) hprec
+      change CloseTo _
+        (idealGridSample B hB q hq (Real.sqrt (sSq : ℝ)) _ (ratListToEuclidean n _)) _ at h1
+      simpa only [← hs_eq, ratListToEuclidean_wordTarget n m inp.target _ i j] using h1)
+    hquot).mono (le_of_eq ?_)
+  have hquot_eq : ((n : ℝ≥0∞) / 2 ^ inp.extraBits) =
+      ENNReal.ofReal ((n : ℝ) / (2 : ℝ) ^ inp.extraBits) := by
+    rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
+  rw [hquot_eq, ← ENNReal.ofReal_natCast m, ← ENNReal.ofReal_mul (Nat.cast_nonneg m),
+    ← ENNReal.ofReal_mul (Nat.cast_nonneg m),
+    ← ENNReal.ofReal_add (by positivity) (by positivity),
+    ← ENNReal.ofReal_add (by positivity) (by positivity),
+    ← ENNReal.ofReal_add (by positivity) (by positivity)]
+  congr 1
+  dsimp only [mr07SingleCallErr]
   ring
 
 /-! ### 7. Denominator-Cleared Minimizer & Amplified `mr07IncGDDReduction` -/
@@ -1758,11 +1784,7 @@ theorem mr07IncGDDReduction_succProb_ge
       hε.trans (div_le_div_of_nonneg_left (by norm_num) (by norm_num)
         (by linarith [le_max_left (1 : ℝ) (Real.sqrt m)]))
     linarith
-  have h1me : 0 < 1 - ε := by linarith
-  have hη0 : 0 ≤ mr07SingleCallErr n m inp.tail inp.prec inp.maxTrials inp.extraBits ε := by
-    have hbase := mr07_rej_base_nonneg inp.tail
-    dsimp only [mr07SingleCallErr]
-    positivity
+  have hη0 := mr07SingleCallErr_nonneg n m inp.tail inp.prec inp.maxTrials inp.extraBits hε0 hε_half
   have hβR : (1 : ℝ) ≤ (β : ℝ) := by exact_mod_cast hβ
   have hr : 0 < r := Real.sqrt_pos.mpr (by exact_mod_cast hrSq)
   have hclose := closeTo_eval_singleIncGDDCall_idealIncGDDStep P F inp hn hm hβ hrSq htail hprec

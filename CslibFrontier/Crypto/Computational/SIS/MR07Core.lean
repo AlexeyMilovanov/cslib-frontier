@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Mayank Rathee. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee
+Authors: Mayank Rathee, Samuel Schlesinger
 -/
 
 module
@@ -49,17 +49,22 @@ It re-exports the three supporting sub-modules:
   `combineColumn`, `combineMatrix`, `combineOutput` (discrete-grid step toward
   [MicciancioRegev2007], Lemma 5.8, pp. 20–21).
 
-On top of these sub-modules, this file defines `idealIncGDDStep` and proves its unconditional
-lattice membership, single-call `IncGDD` success lower bound, and `CloseTo` transfer to
-approximate samplers. Strict-PPT sampler realization, independent amplification, iterative basis
-shortening, and the asymptotic worst-case-to-average-case theorems (`Theorem 5.9`,
-`Corollary 5.13`, `Theorem 5.16`) are not formalized here; they are tracked separately in
-[#6861](https://github.com/cslib-community/cslib-frontier/issues/6861).
+On top of these sub-modules, this file defines `idealIncGDDStep` (parameterized by optional
+sampler laws defaulting to the ideal uniform and discrete-grid samplers) and proves its
+unconditional lattice membership, single-call `IncGDD` success lower bound, `CloseTo` transfer to
+approximate samplers, and `CloseTo` stability under replacing the three samplers
+(`closeTo_idealIncGDDStep_of_samplers`). Strict-PPT sampler realization, exact law equality for
+`singleIncGDDCall`, independent amplification, and iterative basis shortening are proved in
+`CslibFrontier.Crypto.Computational.SIS.MR07Reduction`, while asymptotic worst-case-to-average-case
+`SISEll2` and Ajtai collision-resistance theorems live in
+`CslibFrontier.Crypto.Computational.SIS.MR07Asymptotic` (remaining endpoints are tracked in
+[#6861](https://github.com/cslib-community/cslib-frontier/issues/6861)).
 
 ## Main definitions
 
-* `Cslib.Crypto.SIS.MR07.idealIncGDDStep`: single-call finite distributional `IncGDD` step using
-  ideal discrete-grid and quotient samplers.
+* `Cslib.Crypto.SIS.MR07.idealIncGDDStep`: single-call finite distributional `IncGDD` step
+  parameterized by optional guess, grid, and quotient sampler laws (defaulting to the ideal
+  uniform and discrete-grid samplers).
 
 ## Main results
 
@@ -70,6 +75,9 @@ shortening, and the asymptotic worst-case-to-average-case theorems (`Theorem 5.9
   step toward [MicciancioRegev2007], Theorem 5.9, pp. 22–24).
 * `Cslib.Crypto.SIS.MR07.incGDD_succProb_of_closeTo_idealIncGDDStep`: `CloseTo` transfer of the
   single-call lower bound to any approximate sampler within statistical distance `η`.
+* `Cslib.Crypto.SIS.MR07.closeTo_idealIncGDDStep_of_samplers`: `CloseTo` distance between
+  `idealIncGDDStep` run on approximate guess, grid, and quotient samplers and the default ideal
+  samplers.
 
 ## Implementation notes
 
@@ -345,14 +353,19 @@ section IncGDDStep
 
 variable {n m q : ℕ} [NeZero q]
 
-/-- Single-call finite reduction step from `IncGDD` to `ℓ₂`-SIS using ideal discrete-grid samplers.
+/-- Single-call finite reduction step from `IncGDD` to `ℓ₂`-SIS parameterized by optional guess,
+grid, and quotient sampler laws (defaulting to the ideal uniform and discrete-grid samplers).
 This is the finite distributional core step toward [MicciancioRegev2007], Theorem 5.9 (pp. 22–24);
-strict-PPT realization and amplification are not formalized here and are tracked in
-[#6861](https://github.com/cslib-community/cslib-frontier/issues/6861). -/
+its strict-PPT realization `singleIncGDDCall` and asymptotic `SISEll2` reduction steps live in
+`CslibFrontier.Crypto.Computational.SIS.MR07Reduction` (#6861). -/
 @[expose] noncomputable def idealIncGDDStep
     (B S : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     (β r : ℝ) (hβ : 1 ≤ β) (hr : 0 < r) (t : EuclideanSpace ℝ (Fin n))
-    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) :
+    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ))
+    (guessLaw : Option (PMF (Fin m × Bool × Fin (Nat.floor β))) := none)
+    (gridLaw : Option ((Fin m × Bool × Fin (Nat.floor β)) → Fin m →
+      PMF (GridRep B q × intLattice B)) := none)
+    (quotLaw : Option (PMF (Fin m → SublatticeQuot B S)) := none) :
     PMF (EuclideanSpace ℝ (Fin n)) :=
   if h : 1 ≤ n ∧ 1 ≤ m then
     have : Nonempty (Fin m) := ⟨⟨0, h.2⟩⟩
@@ -360,14 +373,21 @@ strict-PPT realization and amplification are not formalized here and are tracked
     let s : ℝ := 2 * r / (β * Real.sqrt n)
     have hs : 0 < s := div_pos (mul_pos two_pos hr)
       (mul_pos (lt_of_lt_of_le zero_lt_one hβ) (Real.sqrt_pos.mpr (Nat.cast_pos.mpr h.1)))
-    (PMF.uniformOfFintype (Fin m × Bool × Fin (Nat.floor β))).bind fun ⟨j, sgn, idx⟩ =>
+    (match guessLaw with
+      | some gL => gL
+      | none => PMF.uniformOfFintype (Fin m × Bool × Fin (Nat.floor β))).bind
+      fun ⟨j, sgn, idx⟩ =>
       let α : ℤ := if sgn then (idx.val + 1 : ℤ) else -((idx.val + 1 : ℤ))
       (Cslib.Probability.PMF.piFin fun i : Fin m =>
-        idealGridSample B hB q (NeZero.pos q) s hs
-          (if i = j then (-((α : ℝ)⁻¹)) • t else 0)).bind fun CY =>
+        match gridLaw with
+        | some gL => gL (j, sgn, idx) i
+        | none => idealGridSample B hB q (NeZero.pos q) s hs
+            (if i = j then (-((α : ℝ)⁻¹)) • t else 0)).bind fun CY =>
           let C : Fin m → GridRep B q := fun i => (CY i).1
           let Y : Fin m → intLattice B := fun i => (CY i).2
-          (PMF.uniformOfFintype (Fin m → SublatticeQuot B S)).bind fun V =>
+          (match quotLaw with
+            | some qL => qL
+            | none => PMF.uniformOfFintype (Fin m → SublatticeQuot B S)).bind fun V =>
             (ProbComp.eval (F (combineMatrix B S q V C))).map fun z =>
               combineOutput B S q V C z - ∑ i : Fin m, z i • (Y i : EuclideanSpace ℝ (Fin n))
   else
@@ -658,6 +678,46 @@ theorem incGDD_succProb_of_closeTo_idealIncGDDStep
   have habs := hclose.abs_toReal_sub_le hη
     {v | IncGDD.IsSolution g (intLattice B) (intColCast B S hB) t r v}
   linarith [(abs_le.1 habs).1]
+
+/-- Statistical-distance stability of `idealIncGDDStep` under replacing the ideal uniform guess,
+discrete-grid, and quotient samplers by approximate laws `(guessLaw, gridLaw, quotLaw)`. -/
+theorem closeTo_idealIncGDDStep_of_samplers
+    (hn : 1 ≤ n) (hm : 1 ≤ m)
+    (B S : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
+    (β r : ℝ) (hβ : 1 ≤ β) (hr : 0 < r) (t : EuclideanSpace ℝ (Fin n))
+    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ))
+    (guessLaw : PMF (Fin m × Bool × Fin (Nat.floor β)))
+    (gridLaw : (Fin m × Bool × Fin (Nat.floor β)) → Fin m → PMF (GridRep B q × intLattice B))
+    (quotLaw : PMF (Fin m → SublatticeQuot B S))
+    {δguess δgrid δquot : ℝ≥0∞}
+    (hguess :
+      letI : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+      letI : Nonempty (Fin (Nat.floor β)) := ⟨⟨0, Nat.floor_pos.mpr hβ⟩⟩
+      CloseTo guessLaw (PMF.uniformOfFintype (Fin m × Bool × Fin (Nat.floor β))) δguess)
+    (hgrid : ∀ (j : Fin m) (sgn : Bool) (idx : Fin (Nat.floor β)) (i : Fin m),
+      let s : ℝ := 2 * r / (β * Real.sqrt n)
+      have hs : 0 < s := div_pos (mul_pos two_pos hr)
+        (mul_pos (lt_of_lt_of_le zero_lt_one hβ) (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hn)))
+      let α : ℤ := if sgn then (idx.val + 1 : ℤ) else -((idx.val + 1 : ℤ))
+      CloseTo (gridLaw (j, sgn, idx) i)
+        (idealGridSample B hB q (NeZero.pos q) s hs
+          (if i = j then (-((α : ℝ)⁻¹)) • t else 0)) δgrid)
+    (hquot : CloseTo quotLaw (PMF.uniformOfFintype (Fin m → SublatticeQuot B S)) δquot) :
+    CloseTo
+      (idealIncGDDStep B S hB β r hβ hr t F (some guessLaw) (some gridLaw) (some quotLaw))
+      (idealIncGDDStep B S hB β r hβ hr t F)
+      (δguess + ((m : ℝ≥0∞) * δgrid + δquot)) := by
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  have : Nonempty (Fin (Nat.floor β)) := ⟨⟨0, Nat.floor_pos.mpr hβ⟩⟩
+  unfold idealIncGDDStep
+  rw [dite_eq_left ⟨hn, hm⟩, dite_eq_left ⟨hn, hm⟩]
+  dsimp only
+  exact hguess.bind fun ⟨j, sgn, idx⟩ _ =>
+    (CloseTo.piFin (hgrid j sgn idx)).bind fun CY _ =>
+      hquot.bind_left fun V =>
+        (ProbComp.eval (F (combineMatrix B S q V (fun i => (CY i).1)))).map fun z =>
+          combineOutput B S q V (fun i => (CY i).1) z -
+            ∑ i : Fin m, z i • ((CY i).2 : EuclideanSpace ℝ (Fin n))
 
 end IncGDDStep
 

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Mayank Rathee, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee, Phillipp Schoppmann
+Authors: Mayank Rathee, Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
@@ -58,6 +58,9 @@ pp. 11–12), and Ajtai's hash-function reduction `SIS.collisionResistantForOn_a
 
 ## Main definitions
 
+* `Cslib.Crypto.SIS.MR07.IncGDDBasisInput`, `Cslib.Crypto.SIS.MR07.IncGDDBasisInput.enc`:
+  structured worst-case `IncGDD` input `(secParam, basisB, basisS, target, rSq)` without internal
+  reduction schedules.
 * `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`: infinitely-often worst-case hardness of `SIVP_γ` on
   full-rank integer lattice bases against uniform strict-PPT algorithms.
 * `Cslib.Crypto.SIS.MR07.mr07AjtaiParams`: concrete `Õ(n)` polytime compressing SIS parameter
@@ -65,6 +68,9 @@ pp. 11–12), and Ajtai's hash-function reduction `SIS.collisionResistantForOn_a
 
 ## Main results
 
+* `Cslib.Crypto.SIS.MR07.sisEll2_of_no_ppt_incGDDSolver`: asymptotic `SISEll2 P` reduction step
+  from worst-case `IncGDD^{η_ε}_{β √n, g}` hardness on full-rank integer bases (step toward
+  [MicciancioRegev2007], Theorem 5.9, pp. 22–24).
 * `Cslib.Crypto.SIS.MR07.mr07GIVPReduction_solves_givp_frequently`: asymptotic `GIVP` reduction
   step from any non-negligible strict-PPT `ℓ₂`-SIS solver (step toward [MicciancioRegev2007],
   Corollary 5.13, p. 25).
@@ -543,5 +549,161 @@ theorem collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams {γ : ℕ → ℝ}
     _ = (18 * max C 0) * (mr07AjtaiParams.n κ : ℝ) *
           Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) := by ring
     _ ≤ γ κ := hκ
+
+/-! ### 3. Asymptotic `IncGDD`-to-`ℓ₂`-SIS Step (Theorem 5.9) -/
+
+/-- Worst-case `IncGDD` problem input on full-rank integer lattice bases, carrying only the
+security parameter and the problem instance `(basisB, basisS, target, rSq)` (with no internal
+reduction schedules). -/
+structure IncGDDBasisInput where
+  /-- Security parameter (encoded in unary). -/
+  secParam : ℕ
+  /-- Row-major integer basis of the outer lattice `L(B)`. -/
+  basisB : IntTable
+  /-- Row-major integer basis of the sublattice `L(S) ⊆ L(B)`. -/
+  basisS : IntTable
+  /-- Rational target vector `t ∈ ℚ^n`. -/
+  target : List ℚ
+  /-- Exact rational squared radius `r² > 0`. -/
+  rSq : ℚ
+  deriving DecidableEq, Repr
+
+namespace IncGDDBasisInput
+
+/-- Framing encoding of `IncGDDBasisInput`. -/
+enc_structure enc : IncGDDBasisInput where
+  secParam : encUnary,
+  basisB : IntTable.enc,
+  basisS : IntTable.enc,
+  target : (encList encRat),
+  rSq : encRat
+
+end IncGDDBasisInput
+
+attribute [local irreducible] IncGDDBasisInput.enc
+open scoped IncGDDBasisInput GIVPInput IncGDDInput
+
+private theorem eventually_le_mr07Eps {P : SISParams} (hP : MR07ParamPolyTime P) (c : ℕ)
+    {ε : ℕ → ℝ≥0} (hε_neg : Negligible ε) :
+    ∀ᶠ κ in atTop,
+      1 ≤ P.m κ → 1 ≤ P.β κ → (ε κ : ℝ) ≤ mr07Eps (P.m κ) (P.β κ) κ c := by
+  have hmP := hP.hm.polynomiallyBounded
+  have hβP := hP.hβ.polynomiallyBounded
+  let denom : ℕ → ℕ := fun κ => 400 * (P.β κ + 1) * (P.m κ + 1) ^ 2 * (κ + 1) ^ c
+  have hdenP : PolynomiallyBounded denom := by
+    dsimp only [denom]
+    fun_prop
+  refine (hε_neg.eventually_le_inv_polynomial hdenP
+      (fun κ => by dsimp only [denom]; positivity)).mono fun κ hκ hmκ hβκ => ?_
+  have hle : (400 * (P.β κ : ℝ) * (P.m κ : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c)) ≤ (denom κ : ℝ) := by
+    dsimp only [denom]
+    push_cast
+    gcongr <;> linarith
+  refine le_trans (by exact_mod_cast hκ) ?_
+  dsimp only [mr07Eps]
+  have hm0 : 0 < P.m κ := hmκ
+  have hβ0 : 0 < P.β κ := hβκ
+  exact one_div_le_one_div_of_le (by positivity) hle
+
+private def mr07IncGDDInput (P : SISParams) (c : ℕ) (inp : IncGDDBasisInput) : IncGDDInput :=
+  let L := mr07ErrBits (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c
+  ⟨inp.secParam, inp.basisB, inp.basisS, inp.target, inp.rSq, 1, L,
+    mr07Prec (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c,
+    mr07MaxTrials (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c, L⟩
+
+private theorem computableInPolyTime_mr07IncGDDInput {P : SISParams} (hP : MR07ParamPolyTime P)
+    (c : ℕ) :
+    ComputableInPolyTime (mr07IncGDDInput P c) IncGDDBasisInput.enc IncGDDInput.enc := by
+  obtain ⟨_, hL, hPrec, hMaxT, _⟩ := computableInPolyTime_mr07GIVPSchedules hP c
+  have hG : ComputableInPolyTime (fun inp : IncGDDBasisInput =>
+      (⟨inp.secParam, inp.basisB⟩ : GIVPInput)) IncGDDBasisInput.enc GIVPInput.enc := by
+    realize_ppt
+  have hL' := hL.comp hG
+  have hPrec' := hPrec.comp hG
+  have hMaxT' := hMaxT.comp hG
+  simp only [Function.comp_def] at hL' hPrec' hMaxT'
+  realize_ppt [mr07IncGDDInput]
+
+/-- **Asymptotic `IncGDD`-to-`ℓ₂`-SIS reduction step.** Step toward `[MicciancioRegev2007]`
+Theorem 5.9 (§5.2, pp. 22–24), not the cited endpoint: this formalizes uniform strict-PPT
+solvers on full-rank integer lattice bases `IncGDDBasisInput` for a `κ`-indexed `MR07ParamPolyTime`
+family `P` (rather than arbitrary real/rational bases indexed by dimension `n`).
+
+If no uniform strict-PPT algorithm on `IncGDDBasisInput` solves
+`IncGDD^{η_{ε κ}}_{P.β κ · √(P.n κ), g}` on all valid full-rank integer-basis instances with
+inverse-polynomial probability `1 / (κ + 1)^d` for infinitely many `κ`, then `SISEll2 P` holds. -/
+theorem sisEll2_of_no_ppt_incGDDSolver {P : SISParams} (hP : MR07ParamPolyTime P)
+    (hn : ∀ᶠ κ in atTop, 1 ≤ P.n κ)
+    {g : ℝ} (hg : 0 < g)
+    (hq : ∀ᶠ κ in atTop, g * (P.n κ : ℝ) * Real.sqrt (P.m κ) * (P.β κ : ℝ) ≤ (P.q κ : ℝ))
+    {ε : ℕ → ℝ≥0} (hε_pos : ∀ᶠ κ in atTop, 0 < ε κ) (hε_neg : Negligible ε)
+    (hHard : ∀ A : IncGDDBasisInput → ProbComp (List ℤ),
+      IsPPTOn IncGDDBasisInput.enc (encList encIntBin) A →
+      ∀ d : ℕ, ∀ᶠ κ in atTop,
+        ∃ (B S : Matrix (Fin (P.n κ)) (Fin (P.n κ)) ℤ) (hB : B.det ≠ 0),
+          S.det ≠ 0 ∧ intLattice S ≤ intLattice B ∧
+          ∃ (t : List ℚ) (rSq : ℚ), 0 < rSq ∧
+            IncGDD.IsValidInstance (fun L => ZLattice.smoothingParameter L (ε κ : ℝ))
+              ((P.β κ : ℝ) * Real.sqrt (P.n κ)) (intLattice B) (intColCast B S hB)
+              (Real.sqrt (rSq : ℝ)) ∧
+            ((ProbComp.eval
+              (A ⟨κ, RowTable.ofMatrix B, RowTable.ofMatrix S, t, rSq⟩)).toOuterMeasure
+              {v | IncGDD.IsSolution g (intLattice B) (intColCast B S hB)
+                (ratListToEuclidean (P.n κ) t) (Real.sqrt (rSq : ℝ))
+                (listToEuclidean (P.n κ) v)}).toReal < 1 / ((κ + 1 : ℝ) ^ d)) :
+    SISEll2 P := by
+  intro F hF
+  by_contra hadv
+  obtain ⟨c, hc⟩ := exists_inv_pow_le_sisEll2Advantage_and_pos hadv
+  have hmP := hP.hm.polynomiallyBounded
+  have hβP := hP.hβ.polynomiallyBounded
+  obtain ⟨C, d₀, hCd⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded (fun κ => 24 * P.β κ * P.m κ * (κ + 1) ^ c) by fun_prop)
+  have hev := ((((hn.and hq).and hε_pos).and (eventually_le_mr07Eps hP c hε_neg)).and
+    (hHard (fun inp => singleIncGDDCall P F (mr07IncGDDInput P c inp))
+      ((isPPTOn_singleIncGDDCall hP hF).preprocess (computableInPolyTime_mr07IncGDDInput hP c))
+      (d₀ + C))).and (eventually_ge_atTop 1)
+  obtain ⟨κ, ⟨hmκ, hβκ, hadvκ⟩, ⟨⟨⟨⟨hnκ, hqκ⟩, hεκ⟩, hε_le⟩,
+      ⟨B, S, hB, hS, hSB, t, rSq, hrSq, hval, hlt⟩⟩, hκ1⟩ := (hc.and_eventually hev).exists
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  set ε₀ := mr07Eps (P.m κ) (P.β κ) κ c
+  have hε₀_pos : 0 < ε₀ := mr07Eps_pos κ c hmκ hβκ
+  have hη_le := ZLattice.smoothingParameter_anti (intLattice B) (by exact_mod_cast hεκ)
+    (hε_le hmκ hβκ)
+  have hr_pos : 0 < Real.sqrt (rSq : ℝ) := Real.sqrt_pos.mpr (by exact_mod_cast hrSq)
+  have hdual : gaussianMass (LinearMap.BilinForm.dualSubmodule
+      (innerₗ (EuclideanSpace ℝ (Fin (P.n κ)))) (intLattice B))
+      (2 / (2 * Real.sqrt (rSq : ℝ) / ((P.β κ : ℝ) * Real.sqrt (P.n κ)))) 0 - 1 ≤ ε₀ := by
+    rw [show 2 / (2 * Real.sqrt (rSq : ℝ) / ((P.β κ : ℝ) * Real.sqrt (P.n κ))) =
+      1 / (Real.sqrt (rSq : ℝ) / ((P.β κ : ℝ) * Real.sqrt (P.n κ))) by field_simp]
+    exact (ZLattice.smoothingParameter_le_iff (intLattice B) (by positivity) hε₀_pos).mp
+      ((le_div_iff₀' (by positivity)).mpr ((mul_le_mul_of_nonneg_left hη_le (by positivity)).trans
+        hval.radius_gt.le))
+  obtain ⟨hε₀_le, hpSingle⟩ := mr07_singleCall_succProb_ge (m := P.m κ) (β := P.β κ) κ c
+    hmκ hβκ hadvκ (mr07_singleCall_eta_le κ c hnκ hmκ hβκ)
+  have hε₀_half : ε₀ ≤ 1 / 2 :=
+    hε₀_le.trans <| (div_le_div_of_nonneg_left (by norm_num) (by norm_num : (0 : ℝ) < 400)
+      (by linarith [le_max_left (1 : ℝ) (Real.sqrt (P.m κ))])).trans (by norm_num)
+  let inp := mr07IncGDDInput P c ⟨κ, RowTable.ofMatrix B, RowTable.ofMatrix S, t, rSq⟩
+  have hclose := closeTo_eval_singleIncGDDCall_idealIncGDDStep P F inp
+    hnκ hmκ hβκ hrSq (by dsimp only [inp, mr07IncGDDInput, mr07ErrBits]; omega)
+    (mr07_hprec_ok κ c hnκ hmκ hβκ) B S hB hS hSB rfl rfl hε₀_pos.le hε₀_half hdual
+  have hsucc := incGDD_succProb_of_closeTo_idealIncGDDStep hnκ hmκ B S hB hS hSB
+    (by exact_mod_cast hβκ) hg hr_pos hε₀_pos.le hε₀_le
+    (mr07SingleCallErr_nonneg _ _ _ _ _ _ hε₀_pos.le hε₀_half) hqκ hdual
+    (ratListToEuclidean (P.n κ) t) (F κ)
+    ((ProbComp.eval (singleIncGDDCall P F inp)).map (listToEuclidean (P.n κ))) hclose
+  rw [Nat.floor_natCast, PMF.toOuterMeasure_map_apply] at hsucc
+  have hpow_le : 12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) * ((κ + 1 : ℝ) ^ c) ≤
+      (κ + 1 : ℝ) ^ (d₀ + C) := by
+    have h3R : (24 * P.β κ * P.m κ * (κ + 1) ^ c : ℕ) ≤ (κ + 1) ^ (d₀ + C) :=
+      (hCd κ).trans <| by
+        rw [pow_add, mul_comm ((κ + 1) ^ d₀)]
+        exact Nat.mul_le_mul_right _
+          ((Nat.le_of_lt Nat.lt_two_pow_self).trans (Nat.pow_le_pow_left (by omega) C))
+    linarith [show (24 : ℝ) * (P.β κ : ℝ) * (P.m κ : ℝ) * ((κ + 1 : ℝ) ^ c) ≤
+      (κ + 1 : ℝ) ^ (d₀ + C) by exact_mod_cast h3R]
+  exact not_lt_of_ge ((one_div_le_one_div_of_le (by positivity) hpow_le).trans
+    (hpSingle.trans hsucc)) hlt
 
 end Cslib.Crypto.SIS.MR07

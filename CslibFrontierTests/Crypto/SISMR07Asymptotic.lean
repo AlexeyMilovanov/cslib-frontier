@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.MR07Asymptotic
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
@@ -234,5 +235,47 @@ private theorem not_worstCaseSIVPHard_dim_one :
     ⟨B, rfl, sivp_one_of_dim_one B hB⟩
   rw [ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply, ite_eq_left hmem, ENNReal.toReal_one]
   norm_num
+
+/-! ### 3. `IncGDDBasisInput.enc` & Asymptotic `IncGDD` Instantiation -/
+
+private theorem test_incGDDBasisInput_enc_ne :
+    let B : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 0, 1]
+    IncGDDBasisInput.enc ⟨0, RowTable.ofMatrix B, RowTable.ofMatrix B, [0, 0], 1⟩ ≠
+    IncGDDBasisInput.enc ⟨0, RowTable.ofMatrix Bᵀ, RowTable.ofMatrix B, [0, 0], 1⟩ := by
+  intro B h
+  have h01 := congrArg (fun x => x.basisB.entry 0 1) (IncGDDBasisInput.enc.injective h)
+  rw [RowTable.entry_ofMatrix_of_lt B (by decide : 0 < 2) (by decide : 1 < 2),
+    RowTable.entry_ofMatrix_of_lt Bᵀ (by decide : 0 < 2) (by decide : 1 < 2)] at h01
+  revert h01
+  decide
+
+private theorem test_sisEll2_of_no_ppt_incGDDSolver_mr07AjtaiParams
+    (hHard : ∀ A : IncGDDBasisInput → ProbComp (List ℤ),
+      IsPPTOn IncGDDBasisInput.enc (encList encIntBin) A →
+      ∀ d : ℕ, ∀ᶠ κ in atTop,
+        ∃ (B S : Matrix (Fin (mr07AjtaiParams.n κ)) (Fin (mr07AjtaiParams.n κ)) ℤ)
+          (hB : B.det ≠ 0),
+          S.det ≠ 0 ∧ intLattice S ≤ intLattice B ∧
+          ∃ (t : List ℚ) (rSq : ℚ), 0 < rSq ∧
+            IncGDD.IsValidInstance
+              (fun L => ZLattice.smoothingParameter L (((2 : ℝ≥0) ^ κ)⁻¹ : ℝ))
+              ((mr07AjtaiParams.β κ : ℝ) * Real.sqrt (mr07AjtaiParams.n κ))
+              (intLattice B) (intColCast B S hB) (Real.sqrt (rSq : ℝ)) ∧
+            ((ProbComp.eval
+              (A ⟨κ, RowTable.ofMatrix B, RowTable.ofMatrix S, t, rSq⟩)).toOuterMeasure
+              {v | IncGDD.IsSolution 8 (intLattice B) (intColCast B S hB)
+                (ratListToEuclidean (mr07AjtaiParams.n κ) t) (Real.sqrt (rSq : ℝ))
+                (listToEuclidean (mr07AjtaiParams.n κ) v)}).toReal <
+              1 / ((κ + 1 : ℝ) ^ d)) :
+    SISEll2 mr07AjtaiParams := by
+  refine sisEll2_of_no_ppt_incGDDSolver mr07ParamPolyTime_mr07AjtaiParams
+    (Eventually.of_forall Nat.succ_pos) (g := 8) (by norm_num)
+    (Eventually.of_forall fun κ => ?_) (Eventually.of_forall fun _ => by positivity)
+    negligible_inv_two_pow hHard
+  refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).mp ?_
+  rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _),
+    show (8 : ℝ) ^ 2 = (64 : ℕ) by norm_num]
+  simpa only [Nat.cast_mul, Nat.cast_pow] using
+    (Nat.cast_le (α := ℝ)).mpr (mr07AjtaiParams_hq_bound κ)
 
 end CslibFrontierTests.Crypto.SISMR07Asymptotic

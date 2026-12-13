@@ -103,7 +103,7 @@ open scoped GIVPInput
 
 /-- Unary error-bit parameter `L_err = ⌈log₂(48 m² n β (κ + 1)^c + 1)⌉ + 2` used for both
 `tail` and `extraBits`. -/
-def mr07ErrBits (n m β κ c : ℕ) : ℕ :=
+@[expose] def mr07ErrBits (n m β κ c : ℕ) : ℕ :=
   Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1) + 2
 
 /-- Unary dyadic acceptance-coin precision `prec` passed to `sampleGridGaussian`. -/
