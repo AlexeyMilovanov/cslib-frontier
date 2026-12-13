@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Forster
 public import CslibFrontier.Computability.Communication.PatternMatrix
 public import CslibFrontier.Computability.Communication.SignRank
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Basic
@@ -22,13 +20,10 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Choose.Basic
 
+import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -1534,12 +1529,7 @@ theorem signRank_patternFun_twoSided_corrupted_ge {n k d tr tc : ℕ} (hk : 1 �
   have hcard :
       √((Fintype.card (Fin n → Fin k → Bool) : ℝ) *
           (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ)) = N := by
-    have hX : (Fintype.card (Fin n → Fin k → Bool) : ℝ) = (2 : ℝ) ^ (n * k) := by
-      simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-        Nat.cast_ofNat]
-      rw [← pow_mul, mul_comm k n]
-    have hY : (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ) = (2 * (k : ℝ)) ^ n := by
-      simp [Fintype.card_prod, mul_pow, mul_comm]
+    obtain ⟨hX, hY⟩ := card_patternSides_real n k
     rw [hX, hY]
   rw [hcard] at hbase
   have horth' : ∀ S : Finset (Fin n), #S < d → fourierCoeff φ' S = 0 := by

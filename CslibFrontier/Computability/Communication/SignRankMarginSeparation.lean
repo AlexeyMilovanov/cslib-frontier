@@ -13,10 +13,11 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -225,25 +226,6 @@ private theorem norm_sub_le_of_gridColor_eq {r m₀ : ℕ} (hm₀ : 0 < m₀) {�
 
 /-! ### Section 2: Approximate Isotropic Unit Vectors -/
 
-/-- A sign-representation `U V` can be perturbed in `U` to one whose rows are in general
-position. -/
-private theorem exists_generalPosition_of_mul {X Y : Type*} [Finite X] [Finite Y] {d : ℕ}
-    (U : Matrix X (Fin d) ℝ) (V : Matrix (Fin d) Y ℝ) (s : X → Y → ℝ)
-    (hUV : ∀ x y, 0 < s x y * (U * V) x y) :
-    ∃ U' : Matrix X (Fin d) ℝ, (∀ e : Fin d ↪ X, (U'.submatrix e id).det ≠ 0) ∧
-      ∀ x y, 0 < s x y * (U' * V) x y := by
-  have := Fintype.ofFinite Y
-  obtain ⟨W, hdet⟩ := Matrix.eventually_det_submatrix_add_smul_ne_zero U
-  have hsign : ∀ᶠ ε in nhds (0 : ℝ), ∀ x y, 0 < s x y * ((U + ε • W) * V) x y := by
-    refine Filter.eventually_all.2 fun x => Filter.eventually_all.2 fun y => ?_
-    have hc : Continuous fun ε : ℝ => s x y * ((U + ε • W) * V) x y := by
-      simp only [Matrix.add_mul, Matrix.smul_mul, Matrix.add_apply, Matrix.smul_apply,
-        smul_eq_mul]
-      fun_prop
-    exact hc.continuousAt.eventually (lt_mem_nhds (by simpa using hUV x y))
-  obtain ⟨ε, hε1, hε2⟩ := (hdet.and (hsign.filter_mono nhdsWithin_le_nhds)).exists
-  exact ⟨U + ε • W, hε1, hε2⟩
-
 /-- **Approximate isotropic unit vectors for a sign-representation.**
 For any `f : X → Y → Bool` on nonempty finite sets and any `δ > 0`, there exist a dimension
 `r ≤ signRank f` and unit vectors `a : X → EuclideanSpace ℝ (Fin r)` and
@@ -354,26 +336,18 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
       dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec, hST, one_mulVec]
     rw [div_eq_mul_inv, mul_inv]
     ring
-  have ha : ∀ x, ‖a x‖ = 1 := by
-    intro x
-    have hsq : ‖a x‖ ^ 2 = 1 := by
+  have hunit : ∀ (M : Matrix (Fin d) (Fin d) ℝ) (u : Fin d → ℝ) {val : ℝ},
+      0 < val → u ⬝ᵥ ((Mᵀ * M) *ᵥ u) = val →
+      ‖WithLp.toLp 2 ((√val)⁻¹ • (M *ᵥ u))‖ = 1 := by
+    intro M u val hval hquad
+    have hsq : ‖WithLp.toLp 2 ((√val)⁻¹ • (M *ᵥ u))‖ ^ 2 = 1 := by
       rw [← real_inner_self_eq_norm_sq, hinner_toLp, smul_dotProduct, dotProduct_smul,
-        smul_eq_mul, smul_eq_mul, dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec, hTT,
-        dotProduct_comm]
-      change (√(g x))⁻¹ * ((√(g x))⁻¹ * g x) = 1
-      have hgx : √(g x) * √(g x) = g x := Real.mul_self_sqrt (hg0 x).le
-      rw [← mul_assoc, ← mul_inv, hgx, inv_mul_cancel₀ (hg0 x).ne']
-    exact (sq_eq_sq₀ (norm_nonneg (a x)) zero_le_one).1 (by simpa only [one_pow] using hsq)
-  have hb : ∀ y, ‖b y‖ = 1 := by
-    intro y
-    have hsq : ‖b y‖ ^ 2 = 1 := by
-      rw [← real_inner_self_eq_norm_sq, hinner_toLp, smul_dotProduct, dotProduct_smul,
-        smul_eq_mul, smul_eq_mul, dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec, hSS,
-        dotProduct_comm]
-      change (√(h y))⁻¹ * ((√(h y))⁻¹ * h y) = 1
-      have hhy : √(h y) * √(h y) = h y := Real.mul_self_sqrt (hh0 y).le
-      rw [← mul_assoc, ← mul_inv, hhy, inv_mul_cancel₀ (hh0 y).ne']
-    exact (sq_eq_sq₀ (norm_nonneg (b y)) zero_le_one).1 (by simpa only [one_pow] using hsq)
+        smul_eq_mul, smul_eq_mul, dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec,
+        dotProduct_comm, hquad]
+      rw [← mul_assoc, ← mul_inv, Real.mul_self_sqrt hval.le, inv_mul_cancel₀ hval.ne']
+    exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).1 (by simpa only [one_pow] using hsq)
+  have ha : ∀ x, ‖a x‖ = 1 := fun x => hunit T (U' x) (hg0 x) (by rw [hTT])
+  have hb : ∀ y, ‖b y‖ = 1 := fun y => hunit S (v y) (hh0 y) (by rw [hSS])
   have hsign : ∀ x y, 0 < signMatrix ℝ f x y * ⟪a x, b y⟫ := by
     intro x y
     rw [hab, mul_div_assoc']

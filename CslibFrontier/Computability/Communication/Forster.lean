@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
@@ -126,7 +127,7 @@ private theorem card_mul_le_of_unit_vectors {K : Type*} [Fintype K] (M : Matrix 
 omit [Fintype X] [Fintype Y] in
 /-- A sign-representation `U V` can be perturbed in `U` to one whose rows are in general
 position. -/
-private theorem exists_generalPosition_of_mul [Finite X] [Finite Y] {d : ℕ}
+theorem exists_generalPosition_of_mul [Finite X] [Finite Y] {d : ℕ}
     (U : Matrix X (Fin d) ℝ) (V : Matrix (Fin d) Y ℝ) (s : X → Y → ℝ)
     (hUV : ∀ x y, 0 < s x y * (U * V) x y) :
     ∃ U' : Matrix X (Fin d) ℝ, (∀ e : Fin d ↪ X, (U'.submatrix e id).det ≠ 0) ∧

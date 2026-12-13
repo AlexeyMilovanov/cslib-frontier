@@ -9,16 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Discrepancy
-public import CslibFrontier.Computability.Communication.Forster
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -201,6 +201,17 @@ theorem sum_patternProj {n k : ℕ} (g : (Fin n → Bool) → ℝ) :
   simp_rw [Fintype.sum_prod_type, hinner, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
     Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
   rw [← pow_mul, mul_comm k n, mul_assoc]
+
+/-- Real cardinalities of the Alice and Bob input spaces of an `(n, k)`-pattern matrix. -/
+theorem card_patternSides_real (n k : ℕ) :
+    (Fintype.card (Fin n → Fin k → Bool) : ℝ) = (2 : ℝ) ^ (n * k) ∧
+      (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ) = (2 * (k : ℝ)) ^ n := by
+  refine ⟨?_, ?_⟩
+  · simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+    rw [← pow_mul, mul_comm k n]
+  · simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    rw [mul_comm, ← mul_pow]
 
 /-! ### Exact spectral norm of a pattern matrix -/
 
@@ -682,17 +693,13 @@ theorem patternSpectralMax_le_of_pure_high_degree {n k d : ℕ} (hk : 1 ≤ k)
 /-- Normalize a nonzero real matrix `Ψ` to the probability mass function `|Ψ x y| / ‖Ψ‖₁`. -/
 @[expose]
 noncomputable def absPMF {X Y : Type*} [Fintype X] [Fintype Y] (Ψ : Matrix X Y ℝ)
-    (hnorm : 0 < ∑ x, ∑ y, |Ψ x y|) : PMF (X × Y) := by
-  classical
-  let Z : ℝ := ∑ x, ∑ y, |Ψ x y|
-  refine PMF.ofFintype (fun q : X × Y => ENNReal.ofReal (|Ψ q.1 q.2| / Z)) ?_
-  rw [← ENNReal.ofReal_sum_of_nonneg (fun q _ => div_nonneg (abs_nonneg _) hnorm.le)]
-  have hsum : ∑ q : X × Y, |Ψ q.1 q.2| / Z = 1 := by
-    rw [Fintype.sum_prod_type]
+    (hnorm : 0 < ∑ x, ∑ y, |Ψ x y|) : PMF (X × Y) :=
+  PMF.ofFintype (fun q : X × Y => ENNReal.ofReal (|Ψ q.1 q.2| / ∑ x, ∑ y, |Ψ x y|)) <| by
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun _ _ => div_nonneg (abs_nonneg _) hnorm.le),
+      Fintype.sum_prod_type]
     dsimp only
     simp_rw [← Finset.sum_div]
-    exact div_self hnorm.ne'
-  rw [hsum, ENNReal.ofReal_one]
+    rw [div_self hnorm.ne', ENNReal.ofReal_one]
 
 private theorem absPMF_toReal {X Y : Type*} [Fintype X] [Fintype Y] (Ψ : Matrix X Y ℝ)
     (hnorm : 0 < ∑ x, ∑ y, |Ψ x y|) (x : X) (y : Y) :
@@ -1208,14 +1215,7 @@ theorem signRank_patternFun_robust {n k d : ℕ} (hk : 1 ≤ k)
         mul_le_mul_of_nonneg_left hspec_max hN_pos.le
       exact mul_le_mul_of_nonneg_right
         (mul_le_mul_of_nonneg_right h1 (Real.sqrt_nonneg _)) (Real.sqrt_nonneg _))
-  have hcardX : (Fintype.card X : ℝ) = (2 : ℝ) ^ (n * k) := by
-    simp only [X, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-      Nat.cast_ofNat]
-    rw [← pow_mul, mul_comm k n]
-  have hcardY : (Fintype.card Y : ℝ) = (2 * (k : ℝ)) ^ n := by
-    simp only [Y, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-    rw [mul_comm, ← mul_pow]
+  obtain ⟨hcardX, hcardY⟩ := card_patternSides_real n k
   have hXY : (Fintype.card X : ℝ) * Fintype.card Y = (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n := by
     rw [hcardX, hcardY]
   have hXY_pos : (0 : ℝ) < (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n := by positivity

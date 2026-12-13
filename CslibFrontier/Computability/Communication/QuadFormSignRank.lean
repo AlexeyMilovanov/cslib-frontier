@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Forster
+public import CslibFrontier.Computability.Communication.Rank
+public import CslibFrontier.Computability.Communication.SignRank
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticForm
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
