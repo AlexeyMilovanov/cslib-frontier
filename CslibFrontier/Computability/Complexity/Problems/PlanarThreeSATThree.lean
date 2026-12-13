@@ -48,6 +48,7 @@ local rings and crossover have unique extensions. Counts refer only to occurring
   and their binary encoding.
 * `PlanarThreeSATThree`, `DrawnPlanarThreeSATThree`: formula and supplied-drawing problems.
 * `toDrawnPlanarThreeSATThree`, `toPlanarThreeSATThree`: total finite compilers.
+* `SharpPlanarThreeSATThree`: syntax- and planarity-guarded model counting.
 
 ## Main results
 
@@ -58,6 +59,9 @@ local rings and crossover have unique extensions. Counts refer only to occurring
 * `satisfiable_toPlanarThreeSAT_iff`: total correctness after occurrence splitting.
 * `modelCount_toPlanarThreeSATThree`, `modelCount_toPlanarThreeSAT`: exact count preservation
   on valid source syntax.
+* `sharpPlanarThreeSATThree_toPlanarThreeSAT`,
+  `parsimoniousReducible_SharpThreeSAT_SharpPlanarThreeSATThree`: the planarity-guarded count
+  `SharpPlanarThreeSATThree` agrees with `SharpThreeSAT` through the composed compiler.
 * `toDrawnPlanarThreeSAT_fits`, `toDrawnPlanarThreeSAT_costs`: explicit linear grid sides
   and quadratic formula, incidence-route, segment and Manhattan wire costs, measured against
   the original formula's clause and literal counts.
@@ -312,6 +316,26 @@ theorem mem_PlanarThreeSATThree_toPlanarThreeSAT_iff (φ : CNF ℕ) :
     toPlanarThreeSAT φ ∈ PlanarThreeSATThree ↔ φ ∈ ThreeSAT :=
   (mem_PlanarThreeSATThree_toPlanarThreeSATThree_iff (toThreeSATThree φ)).trans
     (mem_ThreeSATThree_toThreeSATThree_iff φ)
+
+open Classical in
+/-- Count models of width-three, occurrence-three formulas that have a planar orthogonal incidence
+drawing; return zero otherwise. -/
+@[expose] noncomputable def SharpPlanarThreeSATThree (φ : CNF ℕ) : ℕ :=
+  if ∃ d, Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d then SharpThreeSATThree φ else 0
+
+/-- The composed compiler preserves guarded counts on every source formula: every output has a
+planar orthogonal incidence drawing, so the planarity guard never discards a model. -/
+theorem sharpPlanarThreeSATThree_toPlanarThreeSAT (φ : CNF ℕ) :
+    SharpPlanarThreeSATThree (toPlanarThreeSAT φ) = SharpThreeSAT φ := by
+  rw [SharpPlanarThreeSATThree, ite_eq_left ⟨_, isPlanarOrthogonalDrawing_toDrawnPlanarThreeSAT φ⟩]
+  exact (sharpThreeSATThree_toPlanarThreeSATThree _).trans (sharpThreeSATThree_toThreeSATThree φ)
+
+/-- The planar formula compiler is a native parsimonious reduction to the planarity-guarded
+count. -/
+theorem parsimoniousReducible_SharpThreeSAT_SharpPlanarThreeSATThree :
+    ParsimoniousReducible encCNF encCNF SharpThreeSAT SharpPlanarThreeSATThree :=
+  ⟨toPlanarThreeSAT, computableInPolyTime_toPlanarThreeSAT,
+    fun φ => (sharpPlanarThreeSATThree_toPlanarThreeSAT φ).symm⟩
 
 /-- Linear grid sides are measured against the original formula's clause/literal size. -/
 theorem toDrawnPlanarThreeSAT_fits (φ : CNF ℕ) :
