@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Ellipsoid.Basic
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -57,7 +56,28 @@ example : 0 < volume (ellipsoid (1 : Matrix (Fin 3) (Fin 3) ℝ) 0) ∧
 
 /-- In dimension one a central cut halves the interval: the shape is divided by `4`. -/
 example : centralCutShape (1 : Matrix (Fin 1) (Fin 1) ℝ) ![1] = (1 / 4 : ℝ) • 1 :=
-  centralCutShape_of_card_eq_one PosDef.one (by simp) rfl
+  centralCutShape_of_card_eq_one 1 ![1] rfl
+
+/-- In dimension one the guarded definition avoids `1 / 0` even at `a = 0`:
+`centralCutShape 1 0` is `(1 / 4) • 1`, not `0`. -/
+example : centralCutShape (1 : Matrix (Fin 1) (Fin 1) ℝ) 0 = (1 / 4 : ℝ) • 1 :=
+  centralCutShape_of_card_eq_one 1 0 rfl
+
+/-- In dimension one the updated determinant is `det A / 4`. -/
+example : (centralCutShape (1 : Matrix (Fin 1) (Fin 1) ℝ) ![1]).det = 1 / 4 := by
+  rw [det_centralCutShape_of_card_eq_one 1 ![1] rfl, det_one, mul_one]
+
+/-- In dimension two the updated determinant for `A = 1`, `a = (1, 0)` is `16 / 27`. -/
+example : (centralCutShape (1 : Matrix (Fin 2) (Fin 2) ℝ) ![1, 0]).det = 16 / 27 := by
+  rw [det_centralCutShape PosDef.one (by simp) (by decide), det_one]
+  norm_num
+
+/-- The volume shrinks under a central cut in dimension one. -/
+example : volume (ellipsoid (centralCutShape (1 : Matrix (Fin 1) (Fin 1) ℝ) ![1])
+      (centralCutCenter 1 0 ![1])) <
+    ENNReal.ofReal (Real.exp (-1 / (2 * ((Fintype.card (Fin 1) : ℝ) + 1)))) *
+      volume (ellipsoid (1 : Matrix (Fin 1) (Fin 1) ℝ) 0) :=
+  volume_ellipsoid_centralCut_lt PosDef.one (by simp) 0
 
 /-- In dimension one, cutting `[-1, 1]` with normal `1` keeps `[-1, 0]`, centered at `-1 / 2`. -/
 example : centralCutCenter (1 : Matrix (Fin 1) (Fin 1) ℝ) 0 ![1] = ![-1 / 2] := by

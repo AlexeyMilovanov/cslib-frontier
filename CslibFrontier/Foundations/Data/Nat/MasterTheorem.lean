@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.Ring
@@ -54,7 +53,10 @@ states the integer regularity condition `p < q` and `q a f(⌊n/b⌋) ≤ p f(n)
 Unrolling along the exact ceiling chain `⌈n / b ^ i⌉` avoids overshooting `n` to `n₀ b ^ k`
 (which would fail for super-polynomial `f` such as `2 ^ n`), yielding the explicit bound
 `(q - p) f(n₀ + 1) T n ≤ ((q - p) a ^ 2 T₀ + (q - p + a q) f(n₀ + 1)) f n` for `n > n₀`
-(`Nat.DivideConquerBound.sub_mul_le_of_regular`).
+(`Nat.DivideConquerBound.sub_mul_le_of_regular`). This bound is trivial when `f (n₀ + 1) = 0`;
+shift `n₀` past a witness `N` with `0 < f N` via `Nat.DivideConquerBound.exists_mono_threshold`
+(or use `Nat.DivideConquerBound.isBigO_of_regular` in
+`CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics`).
 
 `Nat.DivideConquerLower T a b n₀ T₀ f` is the dual lower recurrence `a T(⌊n/b⌋) + f n ≤ T n` for
 `n > n₀` with `T₀ ≤ T n` on `[1, n₀]`, allowing subproblems of any size in `[⌊n/b⌋, ⌈n/b⌉]`.
@@ -426,7 +428,12 @@ private theorem regular_pow_mul_le {f : ℕ → ℕ} {a b n₀ p q : ℕ}
 
 /-- **Master theorem, case 3 (general regularity condition)**: under
 `RegularityCondition f a b n₀ p q`, for every `n > n₀`,
-`(q - p) f(n₀ + 1) T n ≤ ((q - p) a ^ 2 T₀ + (q - p + a q) f(n₀ + 1)) f n`. -/
+`(q - p) f(n₀ + 1) T n ≤ ((q - p) a ^ 2 T₀ + (q - p + a q) f(n₀ + 1)) f n`. The bound holds
+without a positivity assumption on `f` and is trivial (`0 ≤ rhs`) when `f (n₀ + 1) = 0`; to
+obtain a nontrivial bound when `f` is eventually positive, raise `n₀` past a witness `N` with
+`0 < f N` via `DivideConquerBound.exists_mono_threshold` (or use
+`DivideConquerBound.isBigO_of_regular` in
+`CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics`). -/
 theorem DivideConquerBound.sub_mul_le_of_regular {T f : ℕ → ℕ} {a b n₀ T₀ p q : ℕ}
     (h : DivideConquerBound T a b n₀ T₀ f) (hreg : RegularityCondition f a b n₀ p q)
     (ha : 1 ≤ a) (hb : 1 < b) (hn₀ : 1 ≤ n₀) {n : ℕ} (hn : n₀ < n) :

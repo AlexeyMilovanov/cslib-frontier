@@ -390,6 +390,51 @@ example : DivideConquerLower t3Zero 2 3 1 1 (fun _ => 0) ∧ t3Zero 2 = 0 := by
   rw [t3Zero, add_zero]
   exact Nat.mul_le_mul_left 2 (hS ((k + 2) / 3) le_rfl (by omega))
 
+/-- Witness for the `f (n₀ + 1) = 0` regime of `sub_mul_le_of_regular`:
+`f n = if n ≤ 2 then 0 else n²` satisfies `RegularityCondition f 2 2 1 1 2` with `f (1 + 1) = 0`,
+so the bound at `n₀ = 1` trivializes; raising `n₀` to `2` makes `f (2 + 1) = 9 > 0` and recovers
+an explicit bound for `n > 2`. -/
+def regZeroAtTwo : ℕ → ℕ
+  | 0 => 0
+  | 1 => 1
+  | 2 => 2
+  | n + 3 => 2 * regZeroAtTwo ((n + 3) / 2) + (n + 3) ^ 2
+termination_by n => n
+
+example :
+    let f : ℕ → ℕ := fun n => if n ≤ 2 then 0 else n ^ 2
+    RegularityCondition f 2 2 1 1 2 ∧ f (1 + 1) = 0 ∧
+      ∀ n > 2, 9 * regZeroAtTwo n ≤ 53 * n ^ 2 := by
+  intro f
+  have hmono : Monotone f := fun x y hxy => by
+    dsimp only [f]
+    split_ifs <;> try omega
+    exact Nat.pow_le_pow_left hxy 2
+  have hreg : RegularityCondition f 2 2 1 1 2 := by
+    refine ⟨by norm_num, hmono, fun n _ => ?_⟩
+    dsimp only [f]
+    split_ifs with h1 h2
+    · simp
+    · simp
+    · omega
+    · have hdiv : 2 * (n / 2) ≤ n := by omega
+      calc 2 * 2 * (n / 2) ^ 2 = (2 * (n / 2)) ^ 2 := by ring
+        _ ≤ n ^ 2 := Nat.pow_le_pow_left hdiv 2
+        _ = 1 * n ^ 2 := by ring
+  refine ⟨hreg, rfl, fun n hn => ?_⟩
+  have hbound2 : DivideConquerBound regZeroAtTwo 2 2 2 2 f := by
+    refine ⟨fun m hm => ?_, fun m hm S hS => ?_⟩
+    · rcases (by omega : m = 0 ∨ m = 1 ∨ m = 2) with rfl | rfl | rfl <;> simp [regZeroAtTwo]
+    · obtain ⟨k, rfl⟩ : ∃ k, m = k + 3 := ⟨m - 3, by omega⟩
+      rw [regZeroAtTwo, show f (k + 3) = (k + 3) ^ 2 from ite_eq_right (by omega)]
+      exact Nat.add_le_add_right
+        (Nat.mul_le_mul_left 2 (hS ((k + 3) / 2) (by omega))) _
+  have hreg2 : RegularityCondition f 2 2 2 1 2 :=
+    ⟨hreg.lt, hreg.mono, fun m hm => hreg.step m (by omega)⟩
+  have h := hbound2.sub_mul_le_of_regular hreg2 (by norm_num) (by norm_num) (by norm_num) hn
+  rw [show f (2 + 1) = 9 by decide, show f n = n ^ 2 from ite_eq_right (by omega)] at h
+  omega
+
 /-! ### Supporting lemmas -/
 
 example : (clog 3 9 : ℝ) ≤ 2 * Real.logb 3 9 := clog_le_two_mul_logb (by norm_num) (by norm_num)
