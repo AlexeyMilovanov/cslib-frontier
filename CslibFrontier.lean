@@ -7780,6 +7780,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.PolyTi
 public import CslibFrontier.Languages.Electrical.IbisPrint
 public import CslibFrontier.Foundations.Data.Polynomial.TwoWitnessSyndromeCollision
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Declared
+public import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SuffixLink
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock.Correctness
