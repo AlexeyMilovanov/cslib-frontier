@@ -1053,6 +1053,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Communication.Lifting.SimulationTrace
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Reconstruction
 public import CslibFrontier.Foundations.Analysis.Asymptotics.Exponential
+public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.PermRep
 public import CslibFrontier.Computability.Distributed.Byzantine.RoundBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.TowerTable.Family
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.BlockTiling
