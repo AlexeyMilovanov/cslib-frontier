@@ -60,58 +60,7 @@ namespace Cslib.Crypto.Protocols.TreeSpecialSound
 open Cslib Cslib.Probability
 open scoped BigOperators ENNReal
 
-/-! ## 1. Conditioned Tail Permutations (Private) -/
-
-private abbrev TailPerm (H : Type) [Fintype H] [Nonempty H] (c₀ : H) : Type :=
-  {π : Fin (Fintype.card H) ≃ H // π ⟨0, Fintype.card_pos⟩ = c₀}
-
-private instance {H : Type} [Fintype H] [Nonempty H] (c₀ : H) : Nonempty (TailPerm H c₀) := by
-  classical
-  let π₀ := (Fintype.equivFin H).symm
-  refine ⟨⟨π₀.trans (Equiv.swap (π₀ ⟨0, Fintype.card_pos⟩) c₀), ?_⟩⟩
-  simp only [Equiv.trans_apply, Equiv.swap_apply_left]
-
-private theorem uniform_tailPerm_bind {H γ : Type} [Fintype H] [Nonempty H] [DecidableEq H]
-    (f : (Fin (Fintype.card H) ≃ H) → PMF γ) :
-    ((PMF.uniformOfFintype H).bind fun c =>
-      (PMF.uniformOfFintype (TailPerm H c)).bind fun π => f π.val) =
-      (@PMF.uniformOfFintype (Fin (Fintype.card H) ≃ H) _
-        ⟨(Fintype.equivFin H).symm⟩).bind f := by
-  let c₀ : H := Classical.arbitrary H
-  let swapEquiv (c : H) : TailPerm H c₀ ≃ TailPerm H c :=
-    { toFun := fun τ => ⟨τ.val.trans (Equiv.swap c₀ c), by
-        simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left]⟩
-      invFun := fun π => ⟨π.val.trans (Equiv.swap c₀ c), by
-        simp only [Equiv.trans_apply, π.property, Equiv.swap_apply_right]⟩
-      left_inv := fun τ => Subtype.ext (by
-        ext i
-        simp only [Equiv.trans_apply, Equiv.swap_apply_self])
-      right_inv := fun π => Subtype.ext (by
-        ext i
-        simp only [Equiv.trans_apply, Equiv.swap_apply_self]) }
-  have hSwap (c : H) :
-      ((PMF.uniformOfFintype (TailPerm H c)).bind fun π => f π.val) =
-        (PMF.uniformOfFintype (TailPerm H c₀)).bind fun τ =>
-          f (τ.val.trans (Equiv.swap c₀ c)) :=
-    (Probability.PMF.uniformOfFintype_bind_bijective (swapEquiv c).bijective fun _ => rfl).symm
-  rw [congrArg (PMF.bind (PMF.uniformOfFintype H)) (funext hSwap)]
-  let e : H × TailPerm H c₀ ≃ (Fin (Fintype.card H) ≃ H) :=
-    { toFun := fun p => p.2.val.trans (Equiv.swap c₀ p.1)
-      invFun := fun π => (π ⟨0, Fintype.card_pos⟩,
-        ⟨π.trans (Equiv.swap c₀ (π ⟨0, Fintype.card_pos⟩)), by
-          simp only [Equiv.trans_apply, Equiv.swap_apply_right]⟩)
-      left_inv := fun ⟨c, τ⟩ => Prod.ext
-        (by simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left])
-        (Subtype.ext (by
-          ext i
-          simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left, Equiv.swap_apply_self]))
-      right_inv := fun π => by
-        ext i
-        simp only [Equiv.trans_apply, Equiv.swap_apply_self] }
-  have : Nonempty (Fin (Fintype.card H) ≃ H) := ⟨(Fintype.equivFin H).symm⟩
-  exact Probability.PMF.uniformOfFintype_bind_bind_equiv e f
-
-/-! ## 2. Named Acceptance, Rewound Subroutine, Extractor, and Soundness -/
+/-! ## 1. Named Acceptance, Rewound Subroutine, Extractor, and Soundness -/
 
 /-- Bundled witness produced by a 1-round `Q`-query `k`-special-soundness ROM extractor. -/
 structure RomExtractedWitness (Query H S β : Type) (Q k : ℕ) where
@@ -467,7 +416,7 @@ theorem romTreeExtract1_runs_summable {Query H S β : Type}
   · rw [((romTreeExtract1 default Q k first P accept).apply_eq_zero_iff out).mpr hMem,
       ENNReal.toReal_zero, zero_mul, zero_mul]
 
-/-! ## 3. Presampling Coupling of `romScanTail` and Branch Extraction -/
+/-! ## 2. Presampling Coupling of `romScanTail` and Branch Extraction -/
 
 private theorem tailPerm_detScan_congr {H : Type} [Fintype H] [Nonempty H] [DecidableEq H]
     {c₁ c₂ : H} (hc : c₁ = c₂) (k' : ℕ) (pSub : H → PMF (Bool × Fin 2)) :
