@@ -99,6 +99,55 @@ class CanaryOutcomeAndReportTests(unittest.TestCase):
         self.assertEqual(res, "closed #9")
         self.assertEqual(out_mock.call_args.args[0][:4], ["gh", "issue", "close", "9"])
 
+    def test_setup_failure_and_zero_failure_timeout_deduplicate_across_revs_and_tails(self) -> None:
+        rev_a, rev_b = "2" * 40, "3" * 40
+        # Consecutive cache misses on different mathlib4 tips produce the exact same marker.
+        miss_a = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_a,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="setup_failure",
+            reason="cache-miss", detail=f"cache miss at {rev_a[:12]}",
+        )
+        miss_b = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="setup_failure",
+            reason="cache-miss", detail=f"cache miss at {rev_b[:12]} (extra output)",
+        )
+        update_fail = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="setup_failure",
+            reason="lake-update", detail="lake update error",
+        )
+        self.assertEqual(miss_a.marker, "setup:cache-miss")
+        self.assertEqual(miss_a.marker, miss_b.marker)
+        self.assertEqual(miss_a.fingerprint, miss_b.fingerprint)
+        self.assertEqual(update_fail.marker, "setup:lake-update")
+        self.assertNotEqual(miss_a.marker, update_fail.marker)
+
+        # Consecutive 0-failure timeouts on the same toolchain deduplicate despite different tails.
+        to_a = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_a,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="timeout",
+            detail="[10/500] Building Mathlib.A",
+        )
+        to_b = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="timeout",
+            detail="[19/500] Building Mathlib.B",
+        )
+        to_next_tc = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=rev_b,
+            toolchain="leanprover/lean4:v4.39.0-rc1", status="timeout",
+            detail="[19/500] Building Mathlib.B",
+        )
+        self.assertEqual(to_a.marker, "timeout:0:v4.38.0-rc1")
+        self.assertEqual(to_a.marker, to_b.marker)
+        self.assertEqual(to_a.fingerprint, to_b.fingerprint)
+        self.assertEqual(to_next_tc.marker, "timeout:0:v4.39.0-rc1")
+        self.assertNotEqual(to_a.marker, to_next_tc.marker)
+        # All markers match MARKER regex.
+        for outcome in (miss_a, update_fail, to_a, to_next_tc):
+            self.assertEqual(mc.MARKER.findall(outcome.format_markdown()), [outcome.marker])
+
     def test_format_markdown_sanitizes_fences_and_markers(self) -> None:
         setup_fail = mc.CanaryOutcome(
             base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=MATHLIB_SHA,
@@ -149,6 +198,7 @@ class CanaryOutcomeAndReportTests(unittest.TestCase):
 
         def fake_out(cmd, *, cwd, env=None, timeout=3600):
             if cmd[:3] == ["gh", "issue", "list"]:
+                self.assertEqual(cmd[cmd.index("--json") + 1], "number,title")
                 return json.dumps(listed)
             if cmd[:4] == ["gh", "api", "--paginate", "--slurp"]:
                 self.assertEqual(cmd[4], "repos/o/r/issues/88/comments?per_page=100")
@@ -262,6 +312,8 @@ class ExecuteCanaryTests(unittest.TestCase):
                         build_fn=build_called,
                     )
                 self.assertEqual(outcome.status, "setup_failure")
+                self.assertEqual(outcome.reason, "cache-miss")
+                self.assertEqual(outcome.marker, "setup:cache-miss")
                 self.assertIn(MATHLIB_SHA[:12], outcome.detail)
                 self.assertIn("cold Mathlib", outcome.detail)
                 build_called.assert_not_called()
@@ -270,7 +322,7 @@ class ExecuteCanaryTests(unittest.TestCase):
         fake_proc = mock.Mock(stdout=mock.Mock(), returncode=0)
         with mock.patch.object(mc.subprocess, "Popen", return_value=fake_proc) as popen_mock, \
                 mock.patch.object(
-                    bump_next, "_read_bounded_stream", return_value=(b"ok\n", True, False)
+                    bump_next, "read_bounded_stream", return_value=(b"ok\n", True, False)
                 ) as read_mock:
             rc, text, truncated, timed_out = mc.run_build(
                 ROOT, env={"PATH": os.environ.get("PATH", "")}, timeout=60, max_bytes=128

@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -56,6 +55,7 @@ class CanaryOutcome:
     failures: tuple[tuple[str, str], ...] = ()
     detail: str = ""
     truncated: bool = False
+    reason: str = ""  # stable category for non-module failures (e.g. "cache-miss", "lake-update")
 
     @property
     def count(self) -> int:
@@ -65,8 +65,10 @@ class CanaryOutcome:
     def fingerprint(self) -> str:
         if self.failures:
             payload = "\n".join(sorted(mod for mod, _ in self.failures))
+        elif self.status == "setup_failure":
+            payload = f"setup:{self.reason or 'unknown'}"
         else:
-            payload = f"{self.status}:{self.detail[:200]}"
+            payload = f"{self.status}:0:{self.toolchain}"
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:8]
 
     @property
@@ -74,9 +76,13 @@ class CanaryOutcome:
         if self.status == "success":
             return "ok"
         if self.status == "setup_failure":
-            return f"setup:{self.fingerprint}"
+            key = re.sub(r"[^A-Za-z0-9._-]+", "-", self.reason).strip("-") or "unknown"
+            return f"setup:{key}"
         prefix = "timeout" if self.status == "timeout" else "fail"
-        return f"{prefix}:{self.count}:{self.fingerprint}"
+        if self.failures:
+            return f"{prefix}:{self.count}:{self.fingerprint}"
+        tc = re.sub(r"[^A-Za-z0-9._-]+", "-", self.toolchain.rsplit(":", 1)[-1]).strip("-")
+        return f"{prefix}:0:{tc}" if tc else f"{prefix}:0"
 
     def format_markdown(self, run_url: str = "", limit: int = MAX_REPORTED_MODULES) -> str:
         lines = [
@@ -107,8 +113,8 @@ class CanaryOutcome:
                 lines.append(f"{heading} with **{self.count} failing {noun}**{trunc}:")
                 lines.append("")
                 for mod, err in self.failures[:limit]:
-                    safe_mod = bump_next._sanitize_error_excerpt(mod, limit=120)
-                    safe_err = bump_next._sanitize_error_excerpt(err) if err else ""
+                    safe_mod = bump_next.sanitize_error_excerpt(mod, limit=120)
+                    safe_err = bump_next.sanitize_error_excerpt(err) if err else ""
                     if safe_err:
                         lines.append(f"- `{safe_mod}`: {safe_err}")
                     else:
@@ -207,7 +213,7 @@ def run_build(tree: Path, *, env: dict, timeout: int = DEFAULT_BUILD_TIMEOUT,
         start_new_session=True,
     )
     try:
-        data, truncated, timed_out = bump_next._read_bounded_stream(
+        data, truncated, timed_out = bump_next.read_bounded_stream(
             proc, max_bytes, timeout,
             terminate_on_truncate=False, kill_process_group=True,
         )
@@ -221,31 +227,7 @@ def run_build(tree: Path, *, env: dict, timeout: int = DEFAULT_BUILD_TIMEOUT,
 
 def tracking_issue(repo: str, *, cwd: Path) -> dict | None:
     """Return the open trusted canary tracking issue with its newest trusted marker, or `None`."""
-    listed = json.loads(bump_next.out(
-        ["gh", "issue", "list", "--repo", repo, "--state", "open", "--search",
-         f'"{ISSUE_TITLE}" in:title', "--json", "number,title,body"],
-        cwd=cwd, timeout=120,
-    ))
-    issue = None
-    for candidate in listed:
-        if candidate.get("title") != ISSUE_TITLE:
-            continue
-        detail = bump_next.gh_json(f"repos/{repo}/issues/{candidate['number']}", cwd=cwd)
-        if bump_next.is_trusted_issue_post(detail):
-            issue = detail
-            break
-    if issue is None:
-        return None
-    comments = bump_next.gh_paginated_list(
-        f"repos/{repo}/issues/{issue['number']}/comments?per_page=100", cwd=cwd
-    )
-    markers = [
-        marker
-        for post in [issue, *comments]
-        if bump_next.is_trusted_issue_post(post)
-        and (marker := bump_next.extract_last_marker(post.get("body") or "", MARKER)) is not None
-    ]
-    return {"number": issue["number"], "marker": markers[-1] if markers else None}
+    return bump_next.tracking_issue(repo, cwd=cwd, title=ISSUE_TITLE, marker=MARKER)
 
 
 def report(repo: str, outcome: CanaryOutcome, *, run_url: str = "", cwd: Path = ROOT,
@@ -317,7 +299,7 @@ def execute_canary(repo: str, tree: Path, *, root: Path = ROOT,
     except (bump_next.Failure, OSError, ValueError, subprocess.SubprocessError) as error:
         return CanaryOutcome(
             base_branch=branch, base_sha=base_sha, mathlib_rev=mathlib_rev,
-            toolchain=toolchain, status="setup_failure", detail=str(error),
+            toolchain=toolchain, status="setup_failure", reason="lake-update", detail=str(error),
         )
 
     # Restore Mathlib's build cache with tokens scrubbed; fail fast if Mathlib's cache did not
@@ -340,7 +322,7 @@ def execute_canary(repo: str, tree: Path, *, root: Path = ROOT,
         except bump_next.Failure as error:
             return CanaryOutcome(
                 base_branch=branch, base_sha=base_sha, mathlib_rev=mathlib_rev,
-                toolchain=toolchain, status="setup_failure",
+                toolchain=toolchain, status="setup_failure", reason="cache-miss",
                 detail=(
                     f"Mathlib cache restore failed for {MATHLIB_REPO} master "
                     f"{mathlib_rev[:12]} ({toolchain}); aborting before lake build to avoid a "
@@ -367,7 +349,7 @@ def execute_canary(repo: str, tree: Path, *, root: Path = ROOT,
                 detail += "\n\n" + cache_log[-1000:]
             return CanaryOutcome(
                 base_branch=branch, base_sha=base_sha, mathlib_rev=mathlib_rev,
-                toolchain=toolchain, status="setup_failure", detail=detail,
+                toolchain=toolchain, status="setup_failure", reason="cache-miss", detail=detail,
             )
 
     rc, log_text, truncated, timed_out = build_fn(tree, env=env, timeout=build_timeout)

@@ -106,10 +106,10 @@ RUN_ID_RE = re.compile(r"/actions/runs/(\d+)(?:/|\?|$)")
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LOG_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
 LAKE_FAIL_HEADER_RE = re.compile(
-    r"^[✖xX]\s+\[\d+/\d+\]\s+(?:Building|Built|Replaying)\s+([A-Za-z0-9_.'«»]+)"
+    r"^[✖xX]\s+\[\d+/\d+\]\s+(?:Building|Built|Replaying)\s+([A-Za-z0-9_.'«»:-]+)"
 )
 LAKE_WARN_HEADER_RE = re.compile(
-    r"^⚠\s+\[\d+/\d+\]\s+(?:Building|Built|Replaying)\s+([A-Za-z0-9_.'«»]+)"
+    r"^⚠\s+\[\d+/\d+\]\s+(?:Building|Built|Replaying)\s+([A-Za-z0-9_.'«»:-]+)"
 )
 LAKE_FAILED_TARGETS_HDR = "Some required targets logged failures:"
 LAKE_FAILED_TARGET_ITEM_RE = re.compile(r"^-\s+([A-Za-z0-9_.'«»:-]+)$")
@@ -248,16 +248,16 @@ def generator_tag_exists(generator: str, tag: str, *, cwd: Path = ROOT) -> bool 
 
 def _is_missing_tag_error(error: Exception, generator: str, tag: str, *,
                           tag_exists) -> bool:
-    if MISSING_TAG_RE.search(str(error)):
-        return True
     if tag_exists is not None:
         try:
             exists = tag_exists(generator, tag)
         except (Failure, OSError, subprocess.SubprocessError):
             exists = None
+        if exists is True:
+            return False
         if exists is False:
             return True
-    return False
+    return bool(MISSING_TAG_RE.search(str(error)))
 
 
 def _docs_pins_pending(tree: Path) -> bool:
@@ -326,6 +326,10 @@ def advance_pin(tree: Path, rev: str, *, fetch=check_pin.upstream,
         else:
             toolchain = (tree / "lean-toolchain").read_text().strip()
         tag = toolchain.rsplit(":", 1)[-1]
+        old_doc_toolchains = {
+            project: (tree / project / "lean-toolchain").read_text().strip()
+            for project, _ in GENERATORS
+        }
         for project, generator in GENERATORS:
             (tree / project / "lean-toolchain").write_text(toolchain + "\n")
             path = tree / project / "lakefile.toml"
@@ -335,11 +339,20 @@ def advance_pin(tree: Path, rev: str, *, fetch=check_pin.upstream,
             try:
                 out(["lake", "update"], cwd=tree / project, env=env)
             except Failure as error:
-                if _is_missing_tag_error(error, generator, tag, tag_exists=tag_exists):
+                if (old_doc_toolchains[project] != toolchain
+                        and _is_missing_tag_error(error, generator, tag, tag_exists=tag_exists)):
                     pending_generators.append(generator)
                 else:
                     raise
         if pending_generators:
+            if not root_current and any(
+                old_doc_toolchains[project] == toolchain for project, _ in GENERATORS
+            ):
+                raise Failure(
+                    f"documentation tag `{tag}` is missing for "
+                    + ", ".join(f"`{g}`" for g in pending_generators)
+                    + ", but another documentation project already targets the current toolchain"
+                )
             out(["git", "checkout", "HEAD", "--", *DOCS_PIN_FILES], cwd=tree)
             gens = ", ".join(f"`{g}`" for g in pending_generators)
             if root_current:
@@ -403,7 +416,8 @@ def merge_main(tree: Path) -> None:
     conflicts = sh(["git", "diff", "--name-only", "--diff-filter=U"], cwd=tree).stdout.split()
     sh(["git", "merge", "--abort"], cwd=tree)
     if not conflicts:
-        raise Failure("Merging `main` failed:\n\n```\n" + diagnostic(result) + "\n```")
+        detail = sanitize_code_block(diagnostic(result))
+        raise Failure(f"Merging `main` failed:\n\n```\n{detail}\n```")
     shown = "\n".join(f"- `{path}`" for path in conflicts[:30])
     raise Failure(f"`main` no longer merges into `{BRANCH}`; a maintainer resolves the conflict "
                   f"and pushes the merge. Conflicting files:\n\n{shown}")
@@ -498,7 +512,7 @@ def sanitize_code_block(text: str, limit: int = 1500) -> str:
     return cleaned.replace("<!--", "< !--").replace("-->", "-- >")
 
 
-def _sanitize_error_excerpt(text: str, limit: int = 160) -> str:
+def sanitize_error_excerpt(text: str, limit: int = 160) -> str:
     """Sanitize a single error line after full-text redaction: collapse whitespace, neutralize
     backticks and HTML comment markers, and bound size."""
     cleaned = (
@@ -567,22 +581,22 @@ def parse_lake_failures(log_text: str) -> list[tuple[str, str]]:
             if kind == "fail":
                 if err := LAKE_ERROR_LINE_RE.match(line):
                     if errors[mod] is None:
-                        errors[mod] = _sanitize_error_excerpt(err.group(1))
+                        errors[mod] = sanitize_error_excerpt(err.group(1))
                 elif warn := LAKE_WARNING_LINE_RE.match(line):
                     if warnings[mod] is None:
-                        warnings[mod] = _sanitize_error_excerpt(warn.group(1))
+                        warnings[mod] = sanitize_error_excerpt(warn.group(1))
             else:
                 if warn := LAKE_WARNING_LINE_RE.match(line):
                     if warn_only[mod] is None:
-                        warn_only[mod] = _sanitize_error_excerpt(warn.group(1))
+                        warn_only[mod] = sanitize_error_excerpt(warn.group(1))
                 elif err := LAKE_ERROR_LINE_RE.match(line):
                     if warn_only[mod] is None:
-                        warn_only[mod] = _sanitize_error_excerpt(err.group(1))
+                        warn_only[mod] = sanitize_error_excerpt(err.group(1))
         if fm := LEAN_FILE_ERROR_RE.match(line):
             mod = fm.group(1)[:-len(".lean")].replace("/", ".")
             if mod not in fallback_errors:
                 fallback_order.append(mod)
-                fallback_errors[mod] = _sanitize_error_excerpt(fm.group(2))
+                fallback_errors[mod] = sanitize_error_excerpt(fm.group(2))
 
     for mod in listed_targets:
         if mod not in errors:
@@ -618,7 +632,9 @@ class FailureDigest:
 
     @property
     def marker_kind(self) -> str:
-        return f"ci:{self.count}:{self.fingerprint}"
+        if self.failures:
+            return f"ci:{self.count}:{self.fingerprint}"
+        return f"ci:step:{self.fingerprint}"
 
     def format_markdown(self, branch: str, sha: str, url: str,
                         limit: int = MAX_REPORTED_MODULES) -> str:
@@ -632,8 +648,8 @@ class FailureDigest:
             )
             lines.append("")
             for mod, err in self.failures[:limit]:
-                safe_mod = _sanitize_error_excerpt(mod, limit=120)
-                safe_err = _sanitize_error_excerpt(err) if err else ""
+                safe_mod = sanitize_error_excerpt(mod, limit=120)
+                safe_err = sanitize_error_excerpt(err) if err else ""
                 if safe_err:
                     lines.append(f"- `{safe_mod}`: {safe_err}")
                 else:
@@ -644,7 +660,7 @@ class FailureDigest:
                 lines.append(f"- … and {rest} more failing {rest_noun}.")
         elif self.failed_steps:
             steps = ", ".join(
-                f"`{_sanitize_error_excerpt(s, limit=80)}`" for s in self.failed_steps[:10]
+                f"`{sanitize_error_excerpt(s, limit=80)}`" for s in self.failed_steps[:10]
             )
             lines.append("")
             lines.append(f"Job `{self.job_name}` failed at step(s): {steps}.")
@@ -678,7 +694,7 @@ def _terminate_process(proc: subprocess.Popen, *, kill_process_group: bool = Fal
         proc.wait(timeout=5)
 
 
-def _read_bounded_stream(
+def read_bounded_stream(
     proc: subprocess.Popen,
     max_bytes: int,
     timeout: int,
@@ -768,7 +784,7 @@ def fetch_job_log(repo: str, job_id: int | str, *, cwd: Path = ROOT,
             except OSError:
                 return None
             try:
-                data, truncated, timed_out = _read_bounded_stream(
+                data, truncated, timed_out = read_bounded_stream(
                     proc, max_bytes, timeout, terminate_on_truncate=True
                 )
                 stderr_file.seek(0)
@@ -847,14 +863,15 @@ def ci_state(repo: str, sha: str, *, cwd: Path) -> tuple[str, str]:
     return ("failure" if run["conclusion"] in FAILED else "none"), run["html_url"]
 
 
-def tracking_issue(repo: str, *, cwd: Path) -> dict | None:
+def tracking_issue(repo: str, *, cwd: Path, title: str = ISSUE_TITLE,
+                   marker: re.Pattern[str] = MARKER) -> dict | None:
     """The open trusted tracking issue, with the marker of its newest trusted report, or None."""
     listed = json.loads(out(["gh", "issue", "list", "--repo", repo, "--state", "open", "--search",
-                             f'"{ISSUE_TITLE}" in:title', "--json", "number,title,body"],
+                             f'"{title}" in:title', "--json", "number,title"],
                             cwd=cwd, timeout=120))
     issue = None
     for candidate in listed:
-        if candidate.get("title") != ISSUE_TITLE:
+        if candidate.get("title") != title:
             continue
         detail = gh_json(f"repos/{repo}/issues/{candidate['number']}", cwd=cwd)
         if is_trusted_issue_post(detail):
@@ -866,10 +883,10 @@ def tracking_issue(repo: str, *, cwd: Path) -> dict | None:
         f"repos/{repo}/issues/{issue['number']}/comments?per_page=100", cwd=cwd
     )
     markers = [
-        marker
+        found
         for post in [issue, *comments]
         if is_trusted_issue_post(post)
-        and (marker := extract_last_marker(post.get("body") or "", MARKER)) is not None
+        and (found := extract_last_marker(post.get("body") or "", marker)) is not None
     ]
     return {"number": issue["number"], "marker": markers[-1] if markers else None}
 

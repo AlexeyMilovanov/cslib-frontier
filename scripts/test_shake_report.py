@@ -86,6 +86,15 @@ class ShakeReportTests(unittest.TestCase):
         self.assertNotIn("GH_TOKEN", passed_env)
         self.assertNotIn("GITHUB_TOKEN", passed_env)
 
+        # Silent signal/OOM crash (non-zero exit, empty stdout AND empty stderr) must warn.
+        for rc, expected in ((-9, "signal 9"), (137, "exited 137 with no output")):
+            with self.subTest(rc=rc):
+                crash_proc = subprocess.CompletedProcess(["lake", "shake"], rc, stdout="", stderr="")
+                with mock.patch.object(sr.subprocess, "run", return_value=crash_proc):
+                    crashed = sr.run_shake()
+                self.assertIn(expected, crashed.warning)
+                self.assertIn("Report incomplete", crashed.format_markdown())
+
         with tempfile.TemporaryDirectory() as tmp:
             summary_file = Path(tmp) / "summary.md"
             ok_proc = subprocess.CompletedProcess(

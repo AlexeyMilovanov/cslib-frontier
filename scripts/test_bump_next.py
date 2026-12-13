@@ -254,6 +254,34 @@ class AdvancePinTests(unittest.TestCase):
             self.assertEqual(git(root, "rev-parse", "HEAD"), head)
             self.assertEqual(git(root, "status", "--porcelain"), "")
 
+    def test_same_toolchain_and_existing_tag_errors_roll_back_instead_of_docs_pending(self) -> None:
+        cases = (
+            ("same-toolchain-bump", "leanprover/lean4:v1\n", lambda g, t: False),
+            ("tag-exists-refutes-missing-ref", "leanprover/lean4:v2\n", lambda g, t: True),
+        )
+        for case, upstream_toolchain, tag_exists in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = self.tree(directory)
+                head = git(root, "rev-parse", "HEAD")
+                real_out = bump_next.out
+
+                def out_fail(command, *, cwd, env=None, timeout=3600):
+                    if command == ["lake", "update", "cslib"]:
+                        (cwd / "lake-manifest.json").write_text('{"updated": true}\n')
+                        return ""
+                    if command == ["lake", "update"]:
+                        raise bump_next.Failure("fatal: couldn't find remote ref v2")
+                    return real_out(command, cwd=cwd, env=env, timeout=timeout)
+
+                with mock.patch.object(bump_next, "out", out_fail):
+                    with self.assertRaises(bump_next.Failure):
+                        bump_next.advance_pin(
+                            root, NEW, fetch=lambda ep, raw=False: upstream_toolchain,
+                            check=lambda *files: [], tag_exists=tag_exists,
+                        )
+                self.assertEqual(git(root, "rev-parse", "HEAD"), head)
+                self.assertEqual(git(root, "status", "--porcelain"), "")
+
     def test_docs_pins_pending_detects_missing_generator_in_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = self.tree(directory)
@@ -667,6 +695,10 @@ class FailureDigestTests(unittest.TestCase):
         self.assertNotEqual(d_a.marker_kind, d_c.marker_kind)
         self.assertTrue(d_a.marker_kind.startswith("ci:25:"))
         self.assertTrue(d_c.marker_kind.startswith("ci:24:"))
+        # Non-module failure (0 parsed Lake failures) uses ci:step:<fp>, never ci:0:<fp>.
+        d_step = bump_next.FailureDigest("source-checks", ("Documentation pins",), ())
+        self.assertTrue(d_step.marker_kind.startswith("ci:step:"))
+        self.assertNotIn("ci:0:", d_step.marker_kind)
         md = d_a.format_markdown("bump/next", OLD, "https://github.com/o/r/actions/runs/42")
         self.assertIn("**25 failing modules**", md)
         self.assertIn("`CslibFrontier.M00`: err 0", md)
@@ -845,6 +877,18 @@ class FailureDigestTests(unittest.TestCase):
         ])
         self.assertEqual(bump_next.parse_lake_failures(canary_warn_only), [])
 
+        # 4. Target names with hyphens/colons parse consistently across headers and summary.
+        colon_log = "\n".join([
+            "⚠ [1/2] Building cslib-frontier:shared (10ms)",
+            "warning: shared warning",
+            "Some required targets logged failures:",
+            "- cslib-frontier:shared",
+        ])
+        self.assertEqual(
+            bump_next.parse_lake_failures(colon_log),
+            [("cslib-frontier:shared", "shared warning")],
+        )
+
     def test_error_excerpts_and_code_blocks_neutralize_markers_and_fences(self) -> None:
         log = "\n".join([
             "✖ [1/1] Building CslibFrontier.Bad (1s)",
@@ -866,11 +910,21 @@ class FailureDigestTests(unittest.TestCase):
         self.assertNotIn("<!--", md)
         self.assertNotIn("-->", md)
 
-        # sanitize_code_block neutralizes fences and HTML comment markers in out() failures.
+        # sanitize_code_block neutralizes fences and HTML comment markers in out() and merge_main().
         block = bump_next.sanitize_code_block("before\n```\n<!-- bump-next: ok -->\n````\nafter")
         self.assertNotIn("```", block)
         self.assertNotIn("<!--", block)
         self.assertNotIn("-->", block)
+
+        bad_merge = subprocess.CompletedProcess([], 128, "", "fatal: ```\n<!-- bump-next: ok -->")
+        empty_conflicts = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(bump_next, "sh", side_effect=[bad_merge, empty_conflicts, empty_conflicts]):
+            with self.assertRaises(bump_next.Failure) as raised:
+                bump_next.merge_main(ROOT)
+        msg = str(raised.exception)
+        self.assertEqual(msg.count("```"), 2)
+        self.assertNotIn("<!--", msg)
+        self.assertNotIn("-->", msg)
 
     def test_tracking_issue_paginates_comments_and_ignores_untrusted_spoofs(self) -> None:
         listed = [
@@ -907,6 +961,7 @@ class FailureDigestTests(unittest.TestCase):
 
         def fake_out(cmd, *, cwd, env=None, timeout=3600):
             if cmd[:3] == ["gh", "issue", "list"]:
+                self.assertEqual(cmd[cmd.index("--json") + 1], "number,title")
                 return json.dumps(listed)
             if cmd[:4] == ["gh", "api", "--paginate", "--slurp"]:
                 self.assertEqual(cmd[4], "repos/o/r/issues/12401/comments?per_page=100")
@@ -927,7 +982,7 @@ class FailureDigestTests(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         try:
-            data, truncated, timed_out = bump_next._read_bounded_stream(
+            data, truncated, timed_out = bump_next.read_bounded_stream(
                 proc, max_bytes=256, timeout=15, terminate_on_truncate=False
             )
         finally:
@@ -956,7 +1011,7 @@ class FailureDigestTests(unittest.TestCase):
                     start_new_session=True,
                 )
                 try:
-                    _, _, timed_out = bump_next._read_bounded_stream(
+                    _, _, timed_out = bump_next.read_bounded_stream(
                         pg_proc, max_bytes=4096, timeout=1,
                         terminate_on_truncate=False, kill_process_group=True,
                     )

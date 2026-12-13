@@ -75,10 +75,10 @@ Cost: about one REST call per open PR (two for long timelines), two per approved
 and one lookup of live `main` plus one per otherwise ready candidate when that tip is available
 locally. Also one per closed PR that a `Depends-on:` line names and one per posting account
 (GitHub answers that permission lookup only for a caller with write access). On full scans
-(without `--pr`), the `bump/next` health check adds 2–4 REST calls (1 GitHub Search API call for
-the open tracking issue, 1 Actions workflow-runs lookup, plus up to 1 issue-comments call and 1
-failed-run jobs lookup when needed). It refuses to start with fewer than `--min-remaining` REST
-calls left.
+(without `--pr`), the `bump/next` health check adds 2–5 REST calls (1 GitHub Search API call for
+the open tracking issue, 1 Actions workflow-runs lookup, plus up to 1 issue-comments call, 1
+failed-run jobs lookup, and 1 `actions/jobs/{id}/logs` download when needed). It refuses to start
+with fewer than `--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
 """
 
@@ -441,13 +441,17 @@ def parse_bump_next_issue_state(posts: Iterable[dict]) -> tuple[str | None, int 
     if marked:
         marker, text = marked[-1]
         if ci_match := BUMP_NEXT_MARKER_CI.search(marker):
-            return marker, int(ci_match.group(1))
+            count = int(ci_match.group(1))
+            return marker, (count if count > 0 else None)
         if count_match := BUMP_NEXT_FAILING_COUNT.search(text):
-            return marker, int(count_match.group(1))
+            count = int(count_match.group(1))
+            return marker, (count if count > 0 else None)
         return marker, None
     for text in reversed(trusted_bodies):
         if text and (count_match := BUMP_NEXT_FAILING_COUNT.search(text)):
-            return None, int(count_match.group(1))
+            count = int(count_match.group(1))
+            if count > 0:
+                return None, count
     return None, None
 
 

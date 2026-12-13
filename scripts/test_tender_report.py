@@ -875,6 +875,50 @@ class BumpNextHealthTests(unittest.TestCase):
         rendered = tr.render(report)
         self.assertIn("(marker: `bad'marker\\|with newline`)", rendered)
 
+    def test_step_and_zero_markers_never_report_zero_failing_modules(self):
+        for marker in ("ci:step:abcdef12", "ci:0:abcdef12"):
+            with self.subTest(marker=marker):
+                extra = {
+                    self.ISSUE_ROUTE: {"items": [{
+                        "number": 12401,
+                        "title": "ci: bump/next needs attention",
+                        "html_url": "https://x/issues/12401",
+                        "created_at": stamp(0),
+                        "user": {"login": "github-actions[bot]"},
+                        "author_association": "CONTRIBUTOR",
+                        "body": f"Step failed\n\n<!-- bump-next: {marker} -->",
+                        "comments": 0,
+                    }]},
+                    self.RUNS_ROUTE: {"workflow_runs": [{
+                        "id": 600, "event": "workflow_dispatch", "status": "completed",
+                        "conclusion": "failure", "head_sha": sha(60), "created_at": stamp(22),
+                        "html_url": "https://x/runs/600",
+                    }]},
+                    f"repos/{REPO}/actions/runs/600/jobs?per_page=100": {"jobs": [
+                        {"id": 601, "name": "lean-checks", "conclusion": "failure"},
+                    ]},
+                }
+                # 1. When job log has no module failures, failing_modules stays None (never 0).
+                gh = fake_github(routes([], {}, extra=extra))
+                bn = tr.bump_next_health(gh, NOW, fetch_log=lambda repo, jid: ("step failed\n", False))
+                self.assertEqual(bn["issue"]["marker"], marker)
+                self.assertIsNone(bn["issue"]["failing_modules"])
+                self.assertIsNone(bn["failing_modules"])
+                report = {
+                    "repo": REPO, "generated_at": stamp(24), "scanned": 0, "drafts_scanned": 0,
+                    "bump_next": bn,
+                    "needs_review": [], "review_deferred": [], "ready": [], "needs_check": [],
+                    "blocked": [], "restack": [], "expired_holds": [], "stale_claims": [],
+                    "released": [], "depends": [],
+                }
+                self.assertNotIn("Failing modules:", tr.render(report))
+
+                # 2. When job log DOES contain module failures, fallback populates the real count.
+                sample_log = "✖ [1/1] Building CslibFrontier.Foo (1s)\nerror: bad\n"
+                gh2 = fake_github(routes([], {}, extra=extra))
+                bn2 = tr.bump_next_health(gh2, NOW, fetch_log=lambda repo, jid: (sample_log, False))
+                self.assertEqual(bn2["failing_modules"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -193,14 +193,25 @@ def run_shake(target: str = DEFAULT_TARGET, *, root: Path = ROOT,
             warning=f"`{' '.join(cmd)}` could not run: {error.strerror or type(error).__name__}.",
         )
     missing = parse_shake_output(result.stdout, root=root)
-    # `lake shake` exits 1 when it emits suggestions on stdout; treat non-zero with empty stdout
-    # and stderr diagnostics as a tool error rather than a clean 0-finding run.
-    if result.returncode != 0 and not result.stdout.strip() and result.stderr.strip():
-        err_line = " ".join(result.stderr.strip().splitlines()[-1].replace("`", "'").split())[:200]
-        return ShakeSummary(
-            target=target, missing_by_file={},
-            warning=f"`{' '.join(cmd)}` exited {result.returncode}: `{err_line}`",
-        )
+    # `lake shake` exits 1 when it emits suggestions on stdout; treat any non-zero exit with empty
+    # stdout (including silent signal/OOM kills such as SIGKILL/-9 or exit 137) as a tool error
+    # rather than a clean 0-finding run.
+    if result.returncode != 0 and not result.stdout.strip():
+        stderr_lines = result.stderr.strip().splitlines()
+        if stderr_lines:
+            err_line = " ".join(stderr_lines[-1].replace("`", "'").split())[:200]
+            warning = f"`{' '.join(cmd)}` exited {result.returncode}: `{err_line}`"
+        elif result.returncode < 0:
+            warning = (
+                f"`{' '.join(cmd)}` was terminated by signal {-result.returncode} "
+                "(possible OOM/kill; report incomplete)."
+            )
+        else:
+            warning = (
+                f"`{' '.join(cmd)}` exited {result.returncode} with no output "
+                "(possible OOM/crash; report incomplete)."
+            )
+        return ShakeSummary(target=target, missing_by_file={}, warning=warning)
     return ShakeSummary(target=target, missing_by_file=missing)
 
 
