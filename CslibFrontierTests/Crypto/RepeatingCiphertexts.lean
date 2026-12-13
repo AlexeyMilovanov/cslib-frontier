@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
@@ -209,5 +208,27 @@ example {α : Type} {encOut : α ↪ List Bool} {family : List Bool → List Boo
       Game.succProbability
         ((prfCipher family hprf.polyTime hprf.length_eq).repeatCiphertextGame A n) :=
   hprf.indcpa_prfCipher.negligible_repeatCiphertextGame A hA
+
+/-! ### External-module transparency witnesses -/
+
+example {α : Type} (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α)
+    (n : ℕ) (aux c : List Bool) (cs : List (List Bool))
+    (seen : List (List Bool × List Bool)) :
+    repeatToCPAAdversary ctBound A n aux = (do
+        let out ← (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (repeatWrapperStep n (ctBound n)))
+          (A n [])).run []
+        return hasDistinctCollision out.2) ∧
+      repeatWrapperStep n (ctBound n) ((), List.replicate (n + 1) false) seen =
+        pure ([], seen) ∧
+      pairWithUniform n [] = PMF.pure [] ∧
+      pairWithUniform n (c :: cs) = (do
+        let log ← pairWithUniform n cs
+        let r ← BitString.uniformList n
+        return (c, r) :: log) := by
+  refine ⟨rfl, ?_, rfl, rfl⟩
+  simp [repeatWrapperStep]
 
 end CslibFrontierTests.Crypto.RepeatingCiphertexts
