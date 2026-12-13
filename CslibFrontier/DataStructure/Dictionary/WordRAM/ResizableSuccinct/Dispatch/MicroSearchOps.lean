@@ -66,7 +66,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec
   (clientState_bind clientResult_bind clientState_pure clientResult_pure)

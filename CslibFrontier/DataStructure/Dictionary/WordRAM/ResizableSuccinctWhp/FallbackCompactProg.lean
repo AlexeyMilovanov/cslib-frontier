@@ -60,7 +60,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Finset

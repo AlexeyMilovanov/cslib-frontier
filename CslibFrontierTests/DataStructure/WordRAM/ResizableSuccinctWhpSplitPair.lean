@@ -33,7 +33,7 @@ public section
 
 namespace CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpSplitPair
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
