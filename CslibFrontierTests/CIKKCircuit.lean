@@ -20,8 +20,9 @@ Ordinary-import client checks exercising:
 * `hasCircuit_bestOf` and `QueryLearner.selectBest_eq_iff` at the `t = 0` tie-breaking boundary;
 * `exists_dependsOn_card_le_of_mem_computableFunctions` with the sharp `s + 1` bound;
 * a checked non-vacuous instantiation of `learns_cikkCompressedBase` and
-  `hasCircuit_cikkCompressedBase` discharging every hypothesis from `exists_heavy_influence_samples`
-  and Shannon's counting bound (`two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity`).
+  `hasCircuit_cikkCompressedBase` at error `1 / 4 < 1 / 2` discharging every hypothesis from
+  `exists_heavy_influence_samples` and Shannon's counting bound
+  (`two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity`).
 -/
 
 set_option linter.privateModule false
@@ -96,21 +97,21 @@ example {n m₀ ℓ e' g : ℕ} (s : CikkCompressedSeed n m₀ ℓ e' g) :
   ⟨s.hash, s.pad, s.inner⟩
 
 private theorem cikkCompressedBase_nonvacuous (n ℓ : ℕ) (hℓ : ℓ = 220) :
-    let M := ⌈((computableFunctionsLogBound n 1 : ℝ) + (n : ℝ) + 2) / (1 / 16 : ℝ)⌉₊
+    let M := ⌈((computableFunctionsLogBound n 1 : ℝ) + (n : ℝ) + 2) / (1 / 32 : ℝ)⌉₊
     let D : Set (BooleanFunction ℓ) :=
       {F | 2 ^ ℓ / (5 * ℓ) < complexity interpretation (single F)}
     ∃ xs : Fin M → BitString n,
-      (cikkCompressedBase (m₀ := 32) (ℓ := ℓ) (e' := 3) (g := ℓ + 2) xs (truthTableTest D)).Learns
-        (cikkCompressedSeed n 32 ℓ 3 (ℓ + 2))
-        (Boolean.computableFunctions n 1) ((1 : ℝ) / 2) (1 - 1 / 4) ∧
-      (cikkCompressedBase (m₀ := 32) (ℓ := ℓ) (e' := 3) (g := ℓ + 2) xs
+      (cikkCompressedBase (m₀ := 32) (ℓ := ℓ) (e' := 4) (g := ℓ + 2) xs (truthTableTest D)).Learns
+        (cikkCompressedSeed n 32 ℓ 4 (ℓ + 2))
+        (Boolean.computableFunctions n 1) ((1 : ℝ) / 4) (1 - 1 / 4) ∧
+      (cikkCompressedBase (m₀ := 32) (ℓ := ℓ) (e' := 4) (g := ℓ + 2) xs
         (truthTableTest D)).HasCircuit
-        (M + M * n + 2 ^ (2 * ℓ + 10 * (ℓ + 2) + 6 * 3 + 61))
-        (2 ^ (58 * (ℓ + 2) + 38 * 3 + 3 * ℓ + 354) *
+        (M + M * n + 2 ^ (2 * ℓ + 10 * (ℓ + 2) + 6 * 4 + 61))
+        (2 ^ (58 * (ℓ + 2) + 38 * 4 + 3 * ℓ + 354) *
             (complexity interpretation (single (truthTableTest D)) + 1) +
           32 * (2 * (n * (M * 6 + 4) + 1) + 5)) := by
   intro M D
-  obtain ⟨xs, hxs⟩ := exists_heavy_influence_samples n 1 (τ := 1 / 16) (by norm_num) (by norm_num)
+  obtain ⟨xs, hxs⟩ := exists_heavy_influence_samples n 1 (τ := 1 / 32) (by norm_num) (by norm_num)
   refine ⟨xs, ?_, hasCircuit_cikkCompressedBase xs (truthTableTest D)⟩
   have hdense : 2 ^ 2 ^ ℓ * 2 ^ (ℓ + 1) ≤ 2 ^ (ℓ + 2) * D.ncard := by
     have hhalf := two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity (n := ℓ) (by omega)
@@ -119,64 +120,66 @@ private theorem cikkCompressedBase_nonvacuous (n ℓ : ℕ) (hℓ : ℓ = 220) :
       _ = 2 ^ (ℓ + 2) * D.ncard := by
           rw [show 2 * D.ncard * 2 ^ (ℓ + 1) = (2 * 2 ^ (ℓ + 1)) * D.ncard by ring,
             ← pow_succ']
-  have hbound : cikkPPolyBound 32 ℓ 3 (ℓ + 2) 1 ≤ 2 ^ ℓ / (5 * ℓ) := by
+  have hbound : cikkPPolyBound 32 ℓ 4 (ℓ + 2) 1 ≤ 2 ^ ℓ / (5 * ℓ) := by
     rw [cikkPPolyBound_def]
-    have hk : cikkK 3 (ℓ + 2) ≤ 2 ^ 24 := by
-      calc cikkK 3 (ℓ + 2) ≤ 2 ^ (3 + 10) * (6 * (ℓ + 2) + 3 * 3 + 36) := cikkK_le 3 (ℓ + 2)
-        _ ≤ 2 ^ 13 * 2 ^ 11 := Nat.mul_le_mul_left _ (by omega)
-        _ = 2 ^ 24 := by rw [← pow_add]
-    have h33k : cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2) ≤ 2 ^ 30 := by
-      calc cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2) = 33 * cikkK 3 (ℓ + 2) := by ring
-        _ ≤ 2 ^ 6 * 2 ^ 24 := Nat.mul_le_mul (by omega) hk
-        _ = 2 ^ 30 := by rw [← pow_add]
-    have hbase : ℓ + (cikkK 3 (ℓ + 2) * 1 + 6 * (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 + 3) +
-        1 ≤ 2 ^ 63 := by
-      have hsq : (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 ≤ 2 ^ 60 := by
-        calc (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 ≤ (2 ^ 30) ^ 2 :=
+    have hk : cikkK 4 (ℓ + 2) ≤ 2 ^ 25 := by
+      calc cikkK 4 (ℓ + 2) ≤ 2 ^ (4 + 10) * (6 * (ℓ + 2) + 3 * 4 + 36) := cikkK_le 4 (ℓ + 2)
+        _ ≤ 2 ^ 14 * 2 ^ 11 := Nat.mul_le_mul_left _ (by omega)
+        _ = 2 ^ 25 := by rw [← pow_add]
+    have h33k : cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2) ≤ 2 ^ 31 := by
+      calc cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2) = 33 * cikkK 4 (ℓ + 2) := by ring
+        _ ≤ 2 ^ 6 * 2 ^ 25 := Nat.mul_le_mul (by omega) hk
+        _ = 2 ^ 31 := by rw [← pow_add]
+    have hbase : ℓ + (cikkK 4 (ℓ + 2) * 1 + 6 * (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 + 3) +
+        1 ≤ 2 ^ 65 := by
+      have hsq : (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 ≤ 2 ^ 62 := by
+        calc (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 ≤ (2 ^ 31) ^ 2 :=
               Nat.pow_le_pow_left h33k 2
-          _ = 2 ^ 60 := by rw [← pow_mul]
-      have hk60 : cikkK 3 (ℓ + 2) ≤ 2 ^ 60 :=
+          _ = 2 ^ 62 := by rw [← pow_mul]
+      have hk62 : cikkK 4 (ℓ + 2) ≤ 2 ^ 62 :=
         hk.trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-      have hℓ4 : ℓ + 4 ≤ 2 ^ 60 :=
+      have hℓ4 : ℓ + 4 ≤ 2 ^ 62 :=
         (by omega : ℓ + 4 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-      calc ℓ + (cikkK 3 (ℓ + 2) * 1 + 6 * (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 + 3) + 1
-          = (ℓ + 4) + cikkK 3 (ℓ + 2) + 6 * (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 := by ring
-        _ ≤ 2 ^ 60 + 2 ^ 60 + 6 * 2 ^ 60 :=
-            Nat.add_le_add (Nat.add_le_add hℓ4 hk60) (Nat.mul_le_mul_left 6 hsq)
-        _ = 2 ^ 3 * 2 ^ 60 := by ring
-        _ = 2 ^ 63 := by rw [← pow_add]
+      calc ℓ + (cikkK 4 (ℓ + 2) * 1 + 6 * (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 + 3) + 1
+          = (ℓ + 4) + cikkK 4 (ℓ + 2) + 6 * (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 := by ring
+        _ ≤ 2 ^ 62 + 2 ^ 62 + 6 * 2 ^ 62 :=
+            Nat.add_le_add (Nat.add_le_add hℓ4 hk62) (Nat.mul_le_mul_left 6 hsq)
+        _ = 2 ^ 3 * 2 ^ 62 := by ring
+        _ = 2 ^ 65 := by rw [← pow_add]
     have hpoly : 280 *
-        (ℓ + (cikkK 3 (ℓ + 2) * 1 + 6 * (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 + 3) + 1) ^ 3 ≤
-        2 ^ 198 := by
+        (ℓ + (cikkK 4 (ℓ + 2) * 1 + 6 * (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 + 3) + 1) ^ 3 ≤
+        2 ^ 204 := by
       calc 280 *
-            (ℓ + (cikkK 3 (ℓ + 2) * 1 + 6 * (cikkK 3 (ℓ + 2) * 32 + cikkK 3 (ℓ + 2)) ^ 2 + 3) +
+            (ℓ + (cikkK 4 (ℓ + 2) * 1 + 6 * (cikkK 4 (ℓ + 2) * 32 + cikkK 4 (ℓ + 2)) ^ 2 + 3) +
               1) ^ 3
-          ≤ 2 ^ 9 * (2 ^ 63) ^ 3 := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hbase 3)
-        _ = 2 ^ 9 * 2 ^ 189 := by rw [← pow_mul]
-        _ = 2 ^ 198 := by rw [← pow_add]
+          ≤ 2 ^ 9 * (2 ^ 65) ^ 3 := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hbase 3)
+        _ = 2 ^ 9 * 2 ^ 195 := by rw [← pow_mul]
+        _ = 2 ^ 204 := by rw [← pow_add]
     refine hpoly.trans ((Nat.le_div_iff_mul_le (by omega)).2 ?_)
-    calc 2 ^ 198 * (5 * ℓ) ≤ 2 ^ 198 * 2 ^ 11 := Nat.mul_le_mul_left _ (by omega)
-      _ = 2 ^ 209 := by rw [← pow_add]
+    calc 2 ^ 204 * (5 * ℓ) ≤ 2 ^ 204 * 2 ^ 11 := Nat.mul_le_mul_left _ (by omega)
+      _ = 2 ^ 215 := by rw [← pow_add]
       _ ≤ 2 ^ ℓ := Nat.pow_le_pow_right (by norm_num) (by omega)
-  exact learns_cikkCompressedBase (ε := 1) (τ := 1 / 16)
+  have hlearn := learns_cikkCompressedBase (ε := 1 / 2) (τ := 1 / 32)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     hxs hdense fun F hF => hbound.trans_lt hF
+  simpa only [show ((1 / 2 : ℝ) / 2) = 1 / 4 by norm_num] using hlearn
 
 /-- Unconditional non-vacuous instantiation of `learns_cikkCompressedBase` and
-`hasCircuit_cikkCompressedBase` for `Boolean.computableFunctions n 1` at `ℓ = 220`. -/
+`hasCircuit_cikkCompressedBase` for `Boolean.computableFunctions n 1` at `ℓ = 220` with nontrivial
+error `1 / 4 < 1 / 2`. -/
 example (n : ℕ) :
-    let M := ⌈((computableFunctionsLogBound n 1 : ℝ) + (n : ℝ) + 2) / (1 / 16 : ℝ)⌉₊
+    let M := ⌈((computableFunctionsLogBound n 1 : ℝ) + (n : ℝ) + 2) / (1 / 32 : ℝ)⌉₊
     let D : Set (BooleanFunction 220) :=
       {F | 2 ^ 220 / (5 * 220) < complexity interpretation (single F)}
     ∃ xs : Fin M → BitString n,
-      (cikkCompressedBase (m₀ := 32) (ℓ := 220) (e' := 3) (g := 220 + 2) xs
+      (cikkCompressedBase (m₀ := 32) (ℓ := 220) (e' := 4) (g := 220 + 2) xs
         (truthTableTest D)).Learns
-        (cikkCompressedSeed n 32 220 3 (220 + 2))
-        (Boolean.computableFunctions n 1) ((1 : ℝ) / 2) (1 - 1 / 4) ∧
-      (cikkCompressedBase (m₀ := 32) (ℓ := 220) (e' := 3) (g := 220 + 2) xs
+        (cikkCompressedSeed n 32 220 4 (220 + 2))
+        (Boolean.computableFunctions n 1) ((1 : ℝ) / 4) (1 - 1 / 4) ∧
+      (cikkCompressedBase (m₀ := 32) (ℓ := 220) (e' := 4) (g := 220 + 2) xs
         (truthTableTest D)).HasCircuit
-        (M + M * n + 2 ^ (2 * 220 + 10 * (220 + 2) + 6 * 3 + 61))
-        (2 ^ (58 * (220 + 2) + 38 * 3 + 3 * 220 + 354) *
+        (M + M * n + 2 ^ (2 * 220 + 10 * (220 + 2) + 6 * 4 + 61))
+        (2 ^ (58 * (220 + 2) + 38 * 4 + 3 * 220 + 354) *
             (complexity interpretation (single (truthTableTest D)) + 1) +
           32 * (2 * (n * (M * 6 + 4) + 1) + 5)) :=
   cikkCompressedBase_nonvacuous n 220 rfl
