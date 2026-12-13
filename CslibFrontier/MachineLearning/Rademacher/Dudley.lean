@@ -118,10 +118,10 @@ parameterization `Φ : E → Z → ℝ` on `closedBall θ₀ r` (`0 ≤ L`) in t
 
 `empiricalRademacherComplexity (Φ '' Θ) S ≤ 16 L r √(d (1 + log 3) / m)`.
 
-No `log m` factor appears; edge cases (`m = 0`, `L = 0`, `r = 0`, `Θ = ∅`, `d = 0`) are all
-included. -/
-theorem empiricalRademacherComplexity_lipschitz_ball_le {Z : Type*} {m : ℕ} (S : Fin m → Z)
-    {Φ : E → Z → ℝ} {θ₀ : E} {r L : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L)
+No `log m` factor appears; `0 < m` avoids `0 / 0` in the bound while `L = 0`, `r = 0`, `Θ = ∅`,
+and `d = 0` are all included. -/
+theorem empiricalRademacherComplexity_lipschitz_ball_le {Z : Type*} {m : ℕ} (hm : 0 < m)
+    (S : Fin m → Z) {Φ : E → Z → ℝ} {θ₀ : E} {r L : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L)
     {Θ : Set E} (hΘ : Θ ⊆ Metric.closedBall θ₀ r)
     (hΦ : ∀ θ₁ ∈ Metric.closedBall θ₀ r, ∀ θ₂ ∈ Metric.closedBall θ₀ r,
       dist (empiricalL2Vec S (Φ θ₁)) (empiricalL2Vec S (Φ θ₂)) ≤ L * dist θ₁ θ₂) :
@@ -129,8 +129,6 @@ theorem empiricalRademacherComplexity_lipschitz_ball_le {Z : Type*} {m : ℕ} (S
       16 * L * r * Real.sqrt (Module.finrank ℝ E * (1 + Real.log 3) / m) := by
   have hzero_nn : 0 ≤ 16 * L * r * Real.sqrt (Module.finrank ℝ E * (1 + Real.log 3) / m) := by
     positivity
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [empiricalRademacherComplexity_def, rademacherAverage_def, Real.iSup_const_zero]
   rcases Θ.eq_empty_or_nonempty with rfl | ⟨θ₁, hθ₁⟩
   · simpa only [Set.image_empty, empiricalRademacherComplexity_empty] using hzero_nn
   rcases eq_or_lt_of_le hL with rfl | hL_pos
@@ -173,29 +171,29 @@ theorem empiricalRademacherComplexity_lipschitz_ball_le {Z : Type*} {m : ℕ} (S
   simpa only [mul_assoc] using hres
 
 /-- Pointwise-Lipschitz corollary: if `|Φ θ₁ z - Φ θ₂ z| ≤ L * dist θ₁ θ₂` for all `z`, then the
-empirical `L²(P_m)` hypothesis holds on every sample `S`. -/
+empirical `L²(P_m)` hypothesis holds on every nonempty sample `S` (`0 < m`). -/
 theorem empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise {Z : Type*} {m : ℕ}
-    (S : Fin m → Z) {Φ : E → Z → ℝ} {θ₀ : E} {r L : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L)
+    (hm : 0 < m) (S : Fin m → Z) {Φ : E → Z → ℝ} {θ₀ : E} {r L : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L)
     {Θ : Set E} (hΘ : Θ ⊆ Metric.closedBall θ₀ r)
     (hΦ : ∀ θ₁ ∈ Metric.closedBall θ₀ r, ∀ θ₂ ∈ Metric.closedBall θ₀ r, ∀ z,
       |Φ θ₁ z - Φ θ₂ z| ≤ L * dist θ₁ θ₂) :
     empiricalRademacherComplexity (Φ '' Θ) S ≤
       16 * L * r * Real.sqrt (Module.finrank ℝ E * (1 + Real.log 3) / m) :=
-  empiricalRademacherComplexity_lipschitz_ball_le S hr hL hΘ fun θ₁ h₁ θ₂ h₂ =>
+  empiricalRademacherComplexity_lipschitz_ball_le hm S hr hL hΘ fun θ₁ h₁ θ₂ h₂ =>
     dist_empiricalL2Vec_le_of_abs_sub_le S (mul_nonneg hL dist_nonneg) fun i =>
       hΦ θ₁ h₁ θ₂ h₂ (S i)
 
 /-- **Population Rademacher complexity of an `L`-Lipschitz parametric class** on a finite domain
-`Z`. -/
-theorem rademacherComplexity_lipschitz_ball_le {Z : Type*} [Fintype Z] (D : PMF Z) (m : ℕ)
-    {Φ : E → Z → ℝ} {θ₀ : E} {r L : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L)
+`Z` with `0 < m`. -/
+theorem rademacherComplexity_lipschitz_ball_le {Z : Type*} [Fintype Z] (D : PMF Z) {m : ℕ}
+    (hm : 0 < m) {Φ : E → Z → ℝ} {θ₀ : E} {r L : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L)
     {Θ : Set E} (hΘ : Θ ⊆ Metric.closedBall θ₀ r)
     (hΦ : ∀ θ₁ ∈ Metric.closedBall θ₀ r, ∀ θ₂ ∈ Metric.closedBall θ₀ r, ∀ z,
       |Φ θ₁ z - Φ θ₂ z| ≤ L * dist θ₁ θ₂) :
     rademacherComplexity D (Φ '' Θ) m ≤
       16 * L * r * Real.sqrt (Module.finrank ℝ E * (1 + Real.log 3) / m) :=
   rademacherComplexity_le D fun S =>
-    empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise S hr hL hΘ hΦ
+    empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise hm S hr hL hΘ hΦ
 
 /-- **Uniform generalization bound for a bounded `L`-Lipschitz parametric class**: on a finite
 domain `Z`, with probability at least `1 - δ` over `m > 0` independent draws from `D`, every
@@ -217,7 +215,7 @@ theorem lipschitz_ball_generalization_bound {Z : Type*} [Fintype Z] (D : PMF Z) 
   have hF : ∀ f ∈ Φ '' Θ, ∀ z, f z ∈ Set.Icc a b := by
     rintro _ ⟨θ, hθ, rfl⟩ z
     exact hIcc θ hθ z
-  have hR := rademacherComplexity_lipschitz_ball_le D m hr hL hΘ hΦ
+  have hR := rademacherComplexity_lipschitz_ball_le D hm hr hL hΘ hΦ
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
     (rademacherComplexity_generalization_bound D hm hab hF hδ)
   rintro S ⟨θ, hθ, hlt⟩

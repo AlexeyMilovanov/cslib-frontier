@@ -86,8 +86,8 @@ theorem empiricalRademacherComplexity_signClass_le {C : ConceptClass α Bool} (h
       √(2 * Real.log (growthFunction C m) / m) := by
   have hfin : ((fun f : α → ℝ => fun i => f (S i)) '' signClass C).Finite :=
     ((Set.toFinite _).image _).subset (image_signClass_subset C S)
-  refine (empiricalRademacherComplexity_le_of_finite
-    (fun f hf => abs_le_one_of_mem_signClass hf) S hfin).trans_eq (one_mul _) |>.trans ?_
+  refine (empiricalRademacherComplexity_le_of_finite (F := signClass C) (hC.image _)
+    (fun f hf => abs_le_one_of_mem_signClass hf) hm S hfin).trans_eq (one_mul _) |>.trans ?_
   have hpos : 0 < ((fun f : α → ℝ => fun i => f (S i)) '' signClass C).ncard :=
     (Set.ncard_pos hfin).2 ((hC.image _).image _)
   have hle : ((fun f : α → ℝ => fun i => f (S i)) '' signClass C).ncard ≤ growthFunction C m :=

@@ -252,33 +252,27 @@ private theorem abs_clippedShift_sub_le (θ₁ θ₂ x : ℝ) :
       · have : min 1 (x + θ₂) ≤ x + θ₂ := min_le_right _ _
         linarith [hm1 ▸ h1]
 
-example {m : ℕ} (S : Fin m → ℝ) :
+example {m : ℕ} (hm : 0 < m) (S : Fin m → ℝ) :
     empiricalRademacherComplexity (clippedShift '' Metric.closedBall (0 : ℝ) 2) S ≤
       32 * Real.sqrt ((1 + Real.log 3) / m) := by
-  have h := empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise S (θ₀ := (0 : ℝ))
+  have h := empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise hm S (θ₀ := (0 : ℝ))
     (r := 2) (L := 1) (by norm_num) zero_le_one Set.Subset.rfl
     fun θ₁ _ θ₂ _ x => abs_clippedShift_sub_le θ₁ θ₂ x
   simpa only [Module.finrank_self, Nat.cast_one, one_mul,
     show (16 : ℝ) * 1 * 2 = 32 by norm_num] using h
 
-/-- Boundary checks: `m = 0`, `r = 0`, `L = 0`, and `Θ = ∅`. -/
-example (S : Fin 0 → ℝ) :
-    empiricalRademacherComplexity (clippedShift '' Metric.closedBall (0 : ℝ) 2) S ≤ 0 := by
-  simpa using empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise S (θ₀ := (0 : ℝ))
-    (r := 2) (L := 1) (by norm_num) zero_le_one Set.Subset.rfl
-    fun θ₁ _ θ₂ _ x => abs_clippedShift_sub_le θ₁ θ₂ x
-
+/-- Boundary checks: `r = 0` and `L = 0` on a nonempty sample (`m = 5`). -/
 example (S : Fin 5 → ℝ) :
     empiricalRademacherComplexity (clippedShift '' ({0} : Set ℝ)) S ≤ 0 := by
   have hΘ : ({0} : Set ℝ) ⊆ Metric.closedBall 0 0 := by rw [Metric.closedBall_zero]
-  simpa using empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise S (θ₀ := (0 : ℝ))
-    (r := 0) (L := 1) le_rfl zero_le_one hΘ
+  simpa using empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise (by positivity) S
+    (θ₀ := (0 : ℝ)) (r := 0) (L := 1) le_rfl zero_le_one hΘ
     fun θ₁ _ θ₂ _ x => abs_clippedShift_sub_le θ₁ θ₂ x
 
 example (S : Fin 5 → ℝ) :
     empiricalRademacherComplexity ((fun (_θ : ℝ) (_x : ℝ) => (7 : ℝ)) ''
       Metric.closedBall (0 : ℝ) 5) S ≤ 0 := by
-  have h := empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise S
+  have h := empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise (by positivity) S
     (Φ := fun (_θ : ℝ) (_x : ℝ) => (7 : ℝ)) (θ₀ := (0 : ℝ))
     (r := 5) (L := 0) (by norm_num) le_rfl Set.Subset.rfl (fun _ _ _ _ _ => by simp)
   simpa only [mul_zero, zero_mul] using h

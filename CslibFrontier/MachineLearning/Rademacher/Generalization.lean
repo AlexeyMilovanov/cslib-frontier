@@ -438,7 +438,7 @@ theorem rademacher_generalization_bound_of_finset (D : PMF Z) {m : ℕ} (hm : 0 
   rcases F.eq_empty_or_nonempty with rfl | hFne
   · simp [hδ.le]
   have hR : rademacherComplexity D (F : Set (Z → ℝ)) m ≤ √(2 * Real.log F.card / m) := by
-    simpa only [one_mul] using rademacherComplexity_le_of_finset D hFne zero_le_one
+    simpa only [one_mul] using rademacherComplexity_le_of_finset D hFne
       (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_generalization_bound D hm zero_lt_one (F := (F : Set (Z → ℝ))) hF hδ)

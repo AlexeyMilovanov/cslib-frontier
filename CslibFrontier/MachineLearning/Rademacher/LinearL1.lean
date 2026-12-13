@@ -77,14 +77,13 @@ theorem empiricalRademacherComplexity_l1LinearPredictors_le (hn : 0 < n) (φ : Z
       B * R * √(2 * Real.log (2 * n) / m) := by
   classical
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hR : 0 ≤ R := (abs_nonneg _).trans (hS ⟨0, hm⟩ ⟨0, hn⟩)
   -- The `2 n` vertices `± B eⱼ` of the ℓ₁ ball, restricted to the sample.
   obtain ⟨v, hv⟩ : ∃ v : Bool × Fin n → Fin m → ℝ,
       ∀ p i, v p i = B * (signVal p.1 * φ (S i) p.2) := ⟨_, fun _ _ => rfl⟩
   have hv_le : ∀ p i, |v p i| ≤ B * R := fun p i => by
     rw [hv, abs_mul, abs_mul, abs_signVal, one_mul, abs_of_nonneg hB]
     exact mul_le_mul_of_nonneg_left (hS i p.2) hB
-  have hmassart := rademacherAverage_le_mul_sqrt hm v (mul_nonneg hB hR) hv_le
+  have hmassart := rademacherAverage_le_mul_sqrt hm v hv_le
   rw [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat]
     at hmassart
   have hne : Nonempty (l1LinearPredictors φ B) :=

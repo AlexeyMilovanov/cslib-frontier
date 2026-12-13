@@ -258,9 +258,10 @@ theorem rademacherAverage_le {ι : Type*} [Fintype ι] [Nonempty ι] {m : ℕ} (
 and `0 < m`: their Euclidean norms are at most `B √m`, so the Rademacher average of `N` of them is
 at most `B √(2 log N / m)`. -/
 theorem rademacherAverage_le_mul_sqrt {ι : Type*} [Fintype ι] [Nonempty ι] {m : ℕ} (hm : 0 < m)
-    (a : ι → Fin m → ℝ) {B : ℝ} (hB : 0 ≤ B) (ha : ∀ j i, |a j i| ≤ B) :
+    (a : ι → Fin m → ℝ) {B : ℝ} (ha : ∀ j i, |a j i| ≤ B) :
     rademacherAverage a ≤ B * √(2 * Real.log (Fintype.card ι) / m) := by
   have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
+  have hB : 0 ≤ B := (abs_nonneg _).trans (ha (Classical.arbitrary ι) ⟨0, hm⟩)
   have h := rademacherAverage_le hm a (r := B * √m) (by positivity) fun j => by
     calc ∑ i, a j i ^ 2 ≤ ∑ _i : Fin m, B ^ 2 :=
           Finset.sum_le_sum fun i _ => by
@@ -321,19 +322,16 @@ theorem empiricalRademacherComplexity_mono {F G : Set (Z → ℝ)} (hFG : F ⊆ 
     fun f => ⟨⟨f, hFG f.property⟩, rfl⟩
 
 /-- **Massart's lemma through restriction patterns** [MohriRostamizadehTalwalkar2018, Corollary
-3.8]: if the restrictions `(f (S 0), …, f (S (m - 1)))` of the functions `f ∈ F` to the sample
-form a finite set of `P` vectors, then the empirical Rademacher complexity of a class bounded by
-`B` is at most `B √(2 log P / m)`. The source states the case of `{-1, +1}`-valued classes, where
-`P` is at most the growth function. -/
-theorem empiricalRademacherComplexity_le_of_finite {F : Set (Z → ℝ)} {B : ℝ}
-    (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (S : Fin m → Z)
+3.8]: if `F` is nonempty, `0 < m`, and the restrictions `(f (S 0), …, f (S (m - 1)))` of the
+functions `f ∈ F` to the sample form a finite set of `P` vectors, then the empirical Rademacher
+complexity of a class bounded by `B` is at most `B √(2 log P / m)`. The source states the case of
+`{-1, +1}`-valued classes, where `P` is at most the growth function. -/
+theorem empiricalRademacherComplexity_le_of_finite {F : Set (Z → ℝ)} (hFne : F.Nonempty) {B : ℝ}
+    (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z)
     (hP : ((fun f : Z → ℝ => fun i => f (S i)) '' F).Finite) :
     empiricalRademacherComplexity F S ≤
       B * √(2 * Real.log ((fun f : Z → ℝ => fun i => f (S i)) '' F).ncard / m) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [empiricalRademacherComplexity, rademacherAverage, Real.iSup_const_zero]
-  rcases F.eq_empty_or_nonempty with rfl | ⟨f₀, hf₀⟩
-  · simp [empiricalRademacherComplexity_empty]
+  obtain ⟨f₀, hf₀⟩ := hFne
   have hPa : ∀ p : hP.toFinset, ∀ i, |(p : Fin m → ℝ) i| ≤ B := by
     rintro ⟨_, hp⟩ _
     obtain ⟨f, hf, rfl⟩ := hP.mem_toFinset.1 hp
@@ -342,17 +340,17 @@ theorem empiricalRademacherComplexity_le_of_finite {F : Set (Z → ℝ)} {B : �
   rw [empiricalRademacherComplexity_def, Set.ncard_eq_toFinset_card _ hP, ← Fintype.card_coe]
   exact (rademacherAverage_le_of_forall_exists hPa
     fun (f : F) => ⟨⟨_, hP.mem_toFinset.2 ⟨f, f.property, rfl⟩⟩, rfl⟩).trans
-    (rademacherAverage_le_mul_sqrt hm _ ((abs_nonneg (f₀ (S ⟨0, hm⟩))).trans (hF f₀ hf₀ _)) hPa)
+    (rademacherAverage_le_mul_sqrt hm _ hPa)
 
 /-- **Massart's lemma for a nonempty finite class** bounded by `B` on a nonempty sample (`0 < m`):
 the empirical Rademacher complexity is at most `B √(2 log |F| / m)`. -/
 theorem empiricalRademacherComplexity_le_of_finset {F : Finset (Z → ℝ)} (hFne : F.Nonempty)
-    {B : ℝ} (hB : 0 ≤ B) (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z) :
+    {B : ℝ} (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z) :
     empiricalRademacherComplexity (F : Set (Z → ℝ)) S ≤ B * √(2 * Real.log F.card / m) := by
   have : Nonempty (F : Set (Z → ℝ)) := hFne.coe_sort
   rw [empiricalRademacherComplexity_def]
   simpa only [Finset.coe_sort_coe, Fintype.card_coe] using
-    rademacherAverage_le_mul_sqrt hm (fun (f : (F : Set (Z → ℝ))) i => (f : Z → ℝ) (S i)) hB
+    rademacherAverage_le_mul_sqrt hm (fun (f : (F : Set (Z → ℝ))) i => (f : Z → ℝ) (S i))
       fun f _ => hF f f.property _
 
 variable [Fintype Z]
@@ -391,8 +389,8 @@ theorem rademacherComplexity_nonneg (D : PMF Z) {F : Set (Z → ℝ)} (hne : F.N
 /-- **Massart's lemma for a nonempty finite class** bounded by `B` on positive sample size
 `0 < m`: the Rademacher complexity is at most `B √(2 log |F| / m)`. -/
 theorem rademacherComplexity_le_of_finset (D : PMF Z) {F : Finset (Z → ℝ)} (hFne : F.Nonempty)
-    {B : ℝ} (hB : 0 ≤ B) (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) :
+    {B : ℝ} (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) :
     rademacherComplexity D (F : Set (Z → ℝ)) m ≤ B * √(2 * Real.log F.card / m) :=
-  rademacherComplexity_le D fun S => empiricalRademacherComplexity_le_of_finset hFne hB hF hm S
+  rademacherComplexity_le D fun S => empiricalRademacherComplexity_le_of_finset hFne hF hm S
 
 end Cslib.MachineLearning

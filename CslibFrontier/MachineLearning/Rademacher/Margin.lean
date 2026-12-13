@@ -369,14 +369,14 @@ theorem empiricalRademacherComplexity_margin_bound [Finite α] (D : PMF (α × B
   exact ⟨h, hh, hlt.trans_le (marginError_le_marginRisk D hρ h)⟩
 
 /-- **Finite-class margin bound** through Massart's lemma [MohriRostamizadehTalwalkar2018,
-Theorems 3.7 and 5.8]: for a finite class `H : Finset (α → ℝ)` with values in `[-B, B]` (`B ≥ 0`),
+Theorems 3.7 and 5.8]: for a finite class `H : Finset (α → ℝ)` with values in `[-B, B]`,
 margin `ρ > 0`, and `m > 0` independent draws from `D`, with probability at least `1 - δ` every
 `h ∈ H` satisfies
 `Pr_D[signVal y * h x ≤ 0] ≤ R̂_{S, ρ}(h) + (2 B / ρ) √(2 log |H| / m) + √(log (1 / δ) / (2 m))`.
 When `H = ∅`, the existential bad event is empty (probability `0 ≤ δ`) independently of the
 numerical threshold. -/
 theorem margin_bound_of_finset [Finite α] (D : PMF (α × Bool)) {m : ℕ} (hm : 0 < m)
-    {H : Finset (α → ℝ)} {B : ℝ} (hB : 0 ≤ B) (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B)
+    {H : Finset (α → ℝ)} {B : ℝ} (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B)
     {ρ : ℝ} (hρ : 0 < ρ) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ h ∈ H, empiricalMarginLoss ρ h S +
@@ -387,7 +387,7 @@ theorem margin_bound_of_finset [Finite α] (D : PMF (α × Bool)) {m : ℕ} (hm 
   · simp [hδ.le]
   have hR : rademacherComplexity (D.map Prod.fst) (H : Set (α → ℝ)) m ≤
       B * √(2 * Real.log H.card / m) :=
-    rademacherComplexity_le_of_finset (D.map Prod.fst) hHne hB hH hm
+    rademacherComplexity_le_of_finset (D.map Prod.fst) hHne hH hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_margin_bound D hm (H := (H : Set (α → ℝ))) hH hρ hδ)
   rintro S ⟨h, hh, hlt⟩

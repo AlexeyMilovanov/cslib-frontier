@@ -9,8 +9,8 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontierTests.RealizablePAC
 
 /-! Checks for the chaining bound on the Rademacher complexity of VC classes. For thresholds on
-`ℕ`, which shatter no two points, the empirical complexity on `m` points is at most `32 / √m` for
-every `m`, with no factor `log m`. For all binary classifiers on `Bool` (`d = 2`), `2 ^ 20` examples
+`ℕ`, which shatter no two points, the empirical complexity on `m > 0` points is at most `32 / √m`,
+with no factor `log m`. For all binary classifiers on `Bool` (`d = 2`), `2 ^ 20` examples
 make an empirical risk minimizer `0.05`-optimal with probability `19 / 20`. The logarithmic VC bound
 has a smaller constant at these sizes; the chaining bound has the better rate. -/
 
@@ -19,11 +19,11 @@ namespace CslibFrontierTests.RademacherChaining
 open Cslib.MachineLearning Cslib.MachineLearning.PACLearning
 open CslibFrontierTests.RealizablePAC (thresholds card_le_one_of_setShatters_thresholds)
 
-/-- The empirical Rademacher complexity of thresholds on any `m` points is at most `32 / √m`. -/
-example {m : ℕ} (S : Fin m → ℕ) :
+/-- The empirical Rademacher complexity of thresholds on any `m > 0` points is at most `32 / √m`. -/
+example {m : ℕ} (hm : 0 < m) (S : Fin m → ℕ) :
     empiricalRademacherComplexity (signClass thresholds) S ≤ 32 / √m := by
   have h := empiricalRademacherComplexity_signClass_le_mul_sqrt
-    (fun _ hW => card_le_one_of_setShatters_thresholds hW) S
+    (fun _ hW => card_le_one_of_setShatters_thresholds hW) hm S
   rwa [Nat.cast_one, Real.sqrt_div' _ (Nat.cast_nonneg m), Real.sqrt_one, mul_one_div] at h
 
 /-- On `4 ^ 10 = 2 ^ 20` points, the empirical Rademacher complexity of thresholds is at most
@@ -31,7 +31,7 @@ example {m : ℕ} (S : Fin m → ℕ) :
 example (S : Fin (4 ^ 10) → ℕ) :
     empiricalRademacherComplexity (signClass thresholds) S ≤ 1 / 32 := by
   refine (empiricalRademacherComplexity_signClass_le_mul_sqrt
-    (fun _ hW => card_le_one_of_setShatters_thresholds hW) S).trans_eq ?_
+    (fun _ hW => card_le_one_of_setShatters_thresholds hW) (by positivity) S).trans_eq ?_
   rw [show ((1 : ℕ) : ℝ) / ((4 ^ 10 : ℕ) : ℝ) = (1 / 1024) ^ 2 by norm_num,
     Real.sqrt_sq (by norm_num)]
   norm_num

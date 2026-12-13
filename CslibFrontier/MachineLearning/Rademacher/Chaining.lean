@@ -237,15 +237,13 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
 
 /-- **Chaining bound for VC classes**, derived from the chaining bound
 [ShalevShwartzBenDavid2014, Lemma 27.4] as in [Vershynin2018, Section 8.3]: if every finite set
-shattered by `C` has at most `d` points, the
-empirical Rademacher complexity of `signClass C` on `m` points is at most `32 √(d / m)`. Unlike
+shattered by `C` has at most `d` points and `0 < m`, the empirical Rademacher complexity of
+`signClass C` on `m` points is at most `32 √(d / m)`. Unlike
 `empiricalRademacherComplexity_signClass_le_vc`, the bound has no factor `log (m / d)`. -/
 theorem empiricalRademacherComplexity_signClass_le_mul_sqrt {C : ConceptClass α Bool} {d : ℕ}
-    (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) {m : ℕ} (S : Fin m → α) :
+    (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) {m : ℕ} (hm : 0 < m) (S : Fin m → α) :
     empiricalRademacherComplexity (signClass C) S ≤ 32 * √(d / m) := by
   classical
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [empiricalRademacherComplexity_def, rademacherAverage_def]
   have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
   -- The labelings realized on the sample, and their sign patterns.
   set V : Finset (Fin m → Bool) := (Set.toFinite (restriction C S)).toFinset with hV
@@ -278,11 +276,13 @@ theorem empiricalRademacherComplexity_signClass_le_mul_sqrt {C : ConceptClass α
         rw [Real.sq_sqrt hm'.le]
         ring
 
-/-- **Chaining bound for VC classes** for the Rademacher complexity on a finite domain. -/
+/-- **Chaining bound for VC classes** for the Rademacher complexity on a finite domain with
+`0 < m`. -/
 theorem rademacherComplexity_signClass_le_mul_sqrt [Fintype α] (D : PMF α)
-    {C : ConceptClass α Bool} {d : ℕ} (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) (m : ℕ) :
+    {C : ConceptClass α Bool} {d : ℕ} (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
+    {m : ℕ} (hm : 0 < m) :
     rademacherComplexity D (signClass C) m ≤ 32 * √(d / m) :=
-  rademacherComplexity_le D fun S => empiricalRademacherComplexity_signClass_le_mul_sqrt hC S
+  rademacherComplexity_le D fun S => empiricalRademacherComplexity_signClass_le_mul_sqrt hC hm S
 
 /-- **Agnostic VC bound without a logarithmic factor**: if every finite set shattered by `C` has
 at most `d` points, then for `m > 0`, with probability at least `1 - δ` over `m` independent
@@ -303,6 +303,6 @@ theorem PACLearning.IsERM.vc_agnostic_bound_mul_sqrt [Finite α] (D : PMF (α ×
     (hA.rademacherComplexity_agnostic_bound D hm hδ)
   rintro S ⟨c, hc, hlt⟩
   refine ⟨c, hc, ?_⟩
-  linarith [rademacherComplexity_signClass_le_mul_sqrt (D.map Prod.fst) hC m]
+  linarith [rademacherComplexity_signClass_le_mul_sqrt (D.map Prod.fst) hC hm]
 
 end Cslib.MachineLearning
