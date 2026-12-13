@@ -52,11 +52,12 @@ private theorem succProbability_pure_true : Game.succProbability (PMF.pure true)
 
 /-- A fixed equal-length bit adversary choosing `([false], [true])` and reading the head bit. -/
 private def wordBitAdversary : WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ ct := pure (ct.headD false)
 
 private theorem wordBitAdversary_isPPT : wordBitAdversary.IsPPT where
-  choose := (ComputableInPolyTime.const (([false], [true]), ([] : List Bool))).isPPTOn
+  choose := (ComputableInPolyTime.const
+    ({ msg₀ := [false], msg₁ := [true], state := [] } : ChoiceOut (List Bool))).isPPTOn
   guess := by
     change IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun p : ℕ × List Bool × List Bool => pure (p.2.2.headD false))
@@ -78,11 +79,11 @@ private theorem advantage_demKeyGameOn_idDEM (valid : ℕ → List Bool → List
   have hfalse :
       ProbComp.eval (demKeyGameOn valid keyLen idDEM wordBitAdversary false n) =
         PMF.pure false := by
-    simp [demKeyGameOn, idDEM, wordBitAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, hvalid,
+    simp [demKeyGameOn, idDEM, wordBitAdversary, hvalid,
       PMF.map, Function.comp_def, PMF.bind_const]
   have htrue :
       ProbComp.eval (demKeyGameOn valid keyLen idDEM wordBitAdversary true n) = PMF.pure true := by
-    simp [demKeyGameOn, idDEM, wordBitAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, hvalid,
+    simp [demKeyGameOn, idDEM, wordBitAdversary, hvalid,
       PMF.map, Function.comp_def, PMF.bind_const]
   rw [hfalse, htrue, Game.advantage_comm, Game.advantage_pure_false, succProbability_pure_true]
 
@@ -152,12 +153,11 @@ private theorem not_indcpaOn_leak {valid : ℕ → List Bool → List Bool → L
   have hfalse (n : ℕ) :
       ProbComp.eval (gameOn valid constKeyGen leakWordEncrypt wordBitAdversary false n) =
         PMF.pure false := by
-    simp [gameOn, constKeyGen, leakWordEncrypt, wordBitAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁]
+    simp [gameOn, constKeyGen, leakWordEncrypt, wordBitAdversary]
   have htrue (n : ℕ) :
       ProbComp.eval (gameOn valid constKeyGen leakWordEncrypt wordBitAdversary true n) =
         PMF.pure true := by
-    simp [gameOn, constKeyGen, leakWordEncrypt, wordBitAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁,
-      hvalid n]
+    simp [gameOn, constKeyGen, leakWordEncrypt, wordBitAdversary, hvalid n]
   simp only [hfalse, htrue] at hneg
   rw [Game.advantage_comm, Game.advantage_pure_false, succProbability_pure_true] at hneg
   exact not_negligible_const one_ne_zero hneg
@@ -207,18 +207,20 @@ theorem trivialWordPKE_deltaCorrect : trivialWordPKE.DeltaCorrect fun _ => 0 := 
 
 /-- Message-length-respecting CPA adversary choosing `(0^n, 1^n)` and reading the head bit. -/
 private def trivialWordPKEAdversary : WordAdversary where
-  choose n _ := pure ((List.replicate n false, List.replicate n true), [])
+  choose n _ := pure { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] }
   guess _ _ ct := pure (ct.headD false)
 
 private theorem trivialWordPKEAdversary_isPPT : trivialWordPKEAdversary.IsPPT where
   choose := by
-    change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBits encBits) encBits)
-      (fun p : ℕ × List Bool => pure ((List.replicate p.1 false, List.replicate p.1 true), []))
+    change IsPPTOn (encProd encUnary encBits) (encChoiceOut encBits)
+      (fun p : ℕ × List Bool =>
+        pure { msg₀ := List.replicate p.1 false, msg₁ := List.replicate p.1 true, state := [] })
     have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
         (encProd encUnary encBits) encUnary := by fun_prop
     have hf := (ComputableInPolyTime.bitsReplicate false).comp hn
     have ht := (ComputableInPolyTime.bitsReplicate true).comp hn
-    exact ((hf.prod ht).prod (ComputableInPolyTime.const [])).isPPTOn
+    exact (encChoiceOut_mk_polyTime encBits (encMessagePair_mk_polyTime hf ht)
+      (ComputableInPolyTime.const [])).isPPTOn
   guess := wordBitAdversary_isPPT.guess
 
 /-- The efficient, ciphertext-fitting word PKE `trivialWordPKE` fails `WordPKE.INDCPA`. -/
@@ -231,14 +233,14 @@ theorem not_wordPKE_indcpa_trivial : ¬ trivialWordPKE.INDCPA := by
     have hhd : (List.replicate (n + 1) false).head?.getD false = false := by
       rw [List.replicate_succ]; rfl
     simp [Encryption.gameOn, WordPKE.encrypt, WordPKE.IsMessagePair, trivialWordPKE,
-      trivialWordPKEAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, hhd]
+      trivialWordPKEAdversary, hhd]
   have htrue (n : ℕ) :
       ProbComp.eval (Encryption.gameOn trivialWordPKE.IsMessagePair trivialWordPKE.keyGen
         trivialWordPKE.encrypt trivialWordPKEAdversary true (n + 1)) = PMF.pure true := by
     have hhd : (List.replicate (n + 1) true).head?.getD false = true := by
       rw [List.replicate_succ]; rfl
     simp [Encryption.gameOn, WordPKE.encrypt, WordPKE.IsMessagePair, trivialWordPKE,
-      trivialWordPKEAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, hhd]
+      trivialWordPKEAdversary, hhd]
   simp only [hfalse, htrue] at hneg
   rw [Game.advantage_comm, Game.advantage_pure_false, succProbability_pure_true] at hneg
   exact not_negligible_const one_ne_zero hneg

@@ -252,7 +252,7 @@ theorem wordParity_flipLastBitWord {L : ℕ} (hL : 1 ≤ L) {w : List Bool} (hw 
   choose n _ := do
     let choice ← (parityReduction (BitString.sampleList (msgLen n))
       (flipLastBitWord (msgLen n)) BitString.wordParity (A n)).choose ()
-    return ((choice.1.msg₀, choice.1.msg₁), [choice.2])
+    return ⟨choice.1, [choice.2]⟩
   guess n st ct :=
     (parityReduction (BitString.sampleList (msgLen n))
       (flipLastBitWord (msgLen n)) BitString.wordParity (A n)).guess
@@ -304,7 +304,7 @@ theorem parityWordAdvantage_eq_half_mul_demKeyGameOn (msgLen keyLen : ℕ → �
             (flipLastBitWord (msgLen n)) BitString.wordParity (A n)) b) := by
     cases b <;>
       simp only [demKeyGameOn, E_word, valid, Cipher.oneTimeExperiment, lrExperiment,
-        parityWordToDEMAdversary, parityReduction, ChoiceOut.msg₀, ChoiceOut.msg₁,
+        parityWordToDEMAdversary, parityReduction,
         MessagePair.select_false, MessagePair.select_true, Bool.false_eq_true, ↓reduceIte,
         BitString.wordParity_cons, BitString.wordParity_nil, Bool.xor_false, pmf_norm]
   rw [parityWordAdvantage, Game.advantage, hgame false, hgame true]

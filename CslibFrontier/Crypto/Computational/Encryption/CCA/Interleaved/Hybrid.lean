@@ -300,9 +300,8 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_lt
     | challenge m₀ m₁ =>
       simp only [CCAQuery.isChallenge, CCAQuery.challengePair] at hval ⊢
       simp only [hval, Bool.and_self, ↓reduceIte, OracleComp.interpret_pure, StateT.run_pure,
-        ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, interleavedHybridAfterStep,
-        interleavedCcaFunctionOracle, interleavedCcaOracle, encodeCCAResponseWord_inl_some,
-        pmf_norm]
+        interleavedHybridAfterStep, interleavedCcaFunctionOracle, interleavedCcaOracle,
+        encodeCCAResponseWord_inl_some, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun ct _ => ?_
       rw [hG]
       simpa only [ProbComp.eval_bind, ProbComp.eval_pure] using
@@ -311,8 +310,7 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_lt
           stMid.forbidden (hdecBound keys hkeys)
   · rw [hG]
     simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure, StateT.run_pure,
-      ProbComp.eval_pure, PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
-      interleavedToSingleAt_guess_reject]
+      ProbComp.eval_pure, PMF.pure_bind, interleavedToSingleAt_guess_reject]
     by_cases hv : valid n keys.1 default default = true
     · simp only [hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
         PMF.bind_const]
@@ -336,8 +334,8 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_le
   set G := (interleavedToSingleAt valid encrypt decBound adversary split).guess with hG
   dsimp only [interleavedToSingleAt]
   rw [hG]
-  simp only [hltFalse, Bool.false_eq_true, ↓reduceIte, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.state, interleavedToSingleAt_guess_reject, runWith_norm, pmf_norm]
+  simp only [hltFalse, Bool.false_eq_true, ↓reduceIte, interleavedToSingleAt_guess_reject,
+    runWith_norm, pmf_norm]
   by_cases hv : valid n keys.1 default default = true
   · simp only [hv, ↓reduceIte, PMF.bind_const, runWith_norm, pmf_norm]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
@@ -396,7 +394,7 @@ private theorem remRounds_le_choose_interleavedToSingleAt (Q : ℕ → ℕ)
     (hmem : (choice, ()) ∈ (ProbOracleComp.runWith
       (fun q state => (cca2Phase1Oracle encOut decrypt n sk q state).eval)
       ((interleavedToSingleAt valid encrypt decBound adversary split).choose n pk) ()).support) :
-    (interleavedSingleStateDecoder.decode choice.2).remRounds ≤ Q n := by
+    (interleavedSingleStateDecoder.decode choice.state).remRounds ≤ Q n := by
   dsimp only [interleavedToSingleAt] at hmem
   split_ifs at hmem with hlt
   · simp only [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem
@@ -437,7 +435,7 @@ theorem eval_cca2GameOn_interleavedToSingle (Q : ℕ → ℕ)
     PMF.bind_congr_on_support _ _ _ fun ⟨choice, ⟨⟩⟩ hmem => ?_
   have hrem := remRounds_le_choose_interleavedToSingleAt valid encOut encrypt decrypt decBound Q
     adversary hQ hmem
-  simp only [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, hguess i.val, hrem, ↓reduceIte]
+  simp only [hguess i.val, hrem, ↓reduceIte]
 
 /-- **Quantitative signed hybrid gap for interleaved multi-challenge CCA** ([BonehShoup2023],
 Theorem 12.1, printed p. 468): when `adversary.numRounds n ≤ Q n`, the signed success-probability

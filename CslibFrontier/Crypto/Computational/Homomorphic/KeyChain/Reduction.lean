@@ -87,7 +87,8 @@ def activeLinkState (before : List (List Bool × List Bool))
 def rejectLinkState : List Bool := encLinkState ⟨false, [], ([], []), [], [], 0⟩
 
 /-- Both challenge messages are equal when the coordinate is rejected. -/
-def rejectLinkChoice : (Bool × Bool) × List Bool := ((false, false), rejectLinkState)
+def rejectLinkChoice : Encryption.ChoiceOut Bool :=
+  { msg₀ := false, msg₁ := false, state := rejectLinkState }
 
 @[simp] theorem linkStateDecoder_decode_active (before : List (List Bool × List Bool))
     (predecessor : List Bool × List Bool) (challengePk : List Bool)
@@ -105,13 +106,14 @@ variable (E : Scheme)
 /-- Sample every known key before choosing the predecessor's selected bit against zero.
 Out-of-range bit indices return the fixed reject state. -/
 def chooseLinkAt (n beforeCount afterCount bitIndex : ℕ) (challengePk : List Bool) :
-    ProbComp ((Bool × Bool) × List Bool) := do
+    ProbComp (Encryption.ChoiceOut Bool) := do
   let before ← OracleComp.replicate beforeCount (E.keyGen n)
   let predecessor ← E.keyGen n
   let after ← OracleComp.replicate afterCount (E.keyGen n)
   if bitIndex < predecessor.2.length then
-    pure ((predecessor.2.getD bitIndex false, false),
-      activeLinkState before predecessor challengePk after bitIndex)
+    pure
+      { msg₀ := predecessor.2.getD bitIndex false, msg₁ := false,
+        state := activeLinkState before predecessor challengePk after bitIndex }
   else pure rejectLinkChoice
 
 /-- Decode the saved state and run the actual public-artifact test. The replacement secret is

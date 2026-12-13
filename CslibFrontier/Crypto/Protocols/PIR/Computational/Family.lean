@@ -96,7 +96,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Encryption
 
 /-- A security-parameter-indexed family of one-round single-server computational PIR protocols
 over databases `ι n → β n` (entries default to `Bool`). -/
@@ -240,9 +240,9 @@ it either chooses two challenge indices in `ι n` and a state word (`some ((i₀
 abstains (`none`, in particular whenever `ι n` is empty), then receives a server query and outputs
 a bit. -/
 structure ChosenIndexAdversaryFamily (ι : ℕ → Type) where
-  /-- Choose two challenge indices `(i₀, i₁) : ι n × ι n` and save a state word, or `none` to
+  /-- Choose two challenge indices `(i₀, i₁)` and save a state word, or `none` to
   abstain at security parameter `n`. -/
-  choose : (n : ℕ) → ProbComp (Option ((ι n × ι n) × List Bool))
+  choose : (n : ℕ) → ProbComp (Option (Encryption.ChoiceOut (ι n)))
   /-- Receive the saved state and the server query, then output a distinguishing bit. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
 
@@ -253,7 +253,9 @@ phase are uniform strict PPT under unary `n`. -/
     (A : ChosenIndexAdversaryFamily ι) : Prop :=
   IsPPTOn encUnary (encSilentOption (Encryption.encChoiceOut encBits))
       (fun n =>
-        (Option.map fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n) ∧
+        (Option.map fun c =>
+          { msg₀ := encIdx n c.msg₀, msg₁ := encIdx n c.msg₁, state := c.state }) <$>
+            A.choose n) ∧
     IsPPTOn Encryption.encGuessInput encBool (fun ⟨n, st, q⟩ => A.guess n st q)
 
 namespace SingleServerCPIRFamily
@@ -268,9 +270,9 @@ def chosenIndexGame (P : SingleServerCPIRFamily ι β) (A : ChosenIndexAdversary
   let c ← A.choose n
   match c with
   | none => return false
-  | some ((i₀, i₁), st) =>
-    let q ← P.serverQuery n (if bit then i₁ else i₀)
-    A.guess n st q
+  | some choice =>
+    let q ← P.serverQuery n (if bit then choice.msg₁ else choice.msg₀)
+    A.guess n choice.state q
 
 /-- Unfolding equation for `SingleServerCPIRFamily.chosenIndexGame`. -/
 theorem chosenIndexGame_eq (P : SingleServerCPIRFamily ι β) (A : ChosenIndexAdversaryFamily ι)
@@ -279,9 +281,9 @@ theorem chosenIndexGame_eq (P : SingleServerCPIRFamily ι β) (A : ChosenIndexAd
       let c ← A.choose n
       match c with
       | none => return false
-      | some ((i₀, i₁), st) =>
-        let q ← P.serverQuery n (if bit then i₁ else i₀)
-        A.guess n st q) := by
+      | some choice =>
+        let q ← P.serverQuery n (if bit then choice.msg₁ else choice.msg₀)
+        A.guess n choice.state q) := by
   rw [chosenIndexGame]
   rfl
 
@@ -310,16 +312,19 @@ theorem IsChosenIndexPrivate.isCompPrivate {P : SingleServerCPIRFamily ι β}
   let A : ChosenIndexAdversaryFamily ι :=
     { choose := fun n =>
         match i₀ n, i₁ n with
-        | some a₀, some a₁ => pure (some ((a₀, a₁), []))
+        | some a₀, some a₁ => pure (some { msg₀ := a₀, msg₁ := a₁, state := [] })
         | _, _ => pure none
       guess := fun n _ q => D n q }
   have hA : A.IsPPT encIdx := by
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut
-      have hpure : ∀ n,
-          ((Option.map fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$> A.choose n) =
+    · have hpure : ∀ n,
+          ((Option.map fun c =>
+              { msg₀ := encIdx n c.msg₀, msg₁ := encIdx n c.msg₁, state := c.state }) <$>
+            A.choose n) =
             pure (Option.elim ((i₀ n).map (encIdx n)) none fun w₀ =>
-              Option.elim ((i₁ n).map (encIdx n)) none fun w₁ => some ((w₀, w₁), [])) := by
+              Option.elim ((i₁ n).map (encIdx n)) none fun w₁ =>
+                some ({ msg₀ := w₀, msg₁ := w₁, state := [] } :
+                  Encryption.ChoiceOut (List Bool))) := by
         intro n
         dsimp only [A]
         cases i₀ n <;> cases i₁ n <;> rfl
@@ -349,16 +354,18 @@ theorem isChosenIndexPrivate_of_serverQuery {γ : Type} {P : SingleServerCPIRFam
   intro A hA
   let A' : ChosenIndexAdversary (List Bool) :=
     { choose := fun n =>
-        (fun o => o.elim (([], []), [false]) fun ((w₀, w₁), st) => ((w₀, w₁), true :: st)) <$>
-          ((Option.map fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n)
+        (fun o : Option (Encryption.ChoiceOut (List Bool)) =>
+          o.elim { msg₀ := [], msg₁ := [], state := [false] }
+            fun c => ⟨c.toMessagePair, true :: c.state⟩) <$>
+          ((Option.map fun c : Encryption.ChoiceOut (ι n) =>
+            ({ msg₀ := encIdx n c.msg₀, msg₁ := encIdx n c.msg₁, state := c.state } :
+              Encryption.ChoiceOut (List Bool))) <$> A.choose n)
       guess := fun n st q => if st.headD false then A.guess n st.tail q else pure false }
   have hA' : A'.IsPPT encBits := by
     rcases hA with ⟨hchoose, hguess⟩
-    unfold Encryption.encChoiceOut at hchoose
     unfold Encryption.encGuessInput at hguess
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut
-      dsimp only [A']
+    · dsimp only [A']
       realize_ppt
     · unfold Encryption.encGuessInput
       dsimp only [A']
@@ -380,9 +387,13 @@ private def chosenIndexFamilyToWordAdversary (encIdx : ∀ n, ι n ↪ List Bool
     (encodeWord : ℕ → List Bool → List Bool) (A : ChosenIndexAdversaryFamily ι) :
     Encryption.WordAdversary where
   choose n pk :=
-    (fun o => o.elim (([], []), [false]) fun ((w₀, w₁), st) =>
-      ((encodeWord n w₀, encodeWord n w₁), true :: encProd encBits encBits (pk, st))) <$>
-      ((Option.map fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n)
+    (fun o : Option (Encryption.ChoiceOut (List Bool)) =>
+      o.elim { msg₀ := [], msg₁ := [], state := [false] } fun c =>
+        { msg₀ := encodeWord n c.msg₀, msg₁ := encodeWord n c.msg₁,
+          state := true :: encProd encBits encBits (pk, c.state) }) <$>
+      ((Option.map fun c : Encryption.ChoiceOut (ι n) =>
+        ({ msg₀ := encIdx n c.msg₀, msg₁ := encIdx n c.msg₁, state := c.state } :
+          Encryption.ChoiceOut (List Bool))) <$> A.choose n)
   guess n st ct :=
     if st.headD false then
       A.guess n (dropDelimited st.tail) (encProd encBits encBits (undelimit st.tail, ct))
@@ -396,11 +407,9 @@ private theorem isPPT_chosenIndexFamilyToWordAdversary {encIdx : ∀ n, ι n ↪
     (hA : A.IsPPT encIdx) :
     (chosenIndexFamilyToWordAdversary encIdx encodeWord A).IsPPT := by
   rcases hA with ⟨hchoose, hguess⟩
-  unfold Encryption.encChoiceOut at hchoose
   unfold Encryption.encGuessInput at hguess
   refine ⟨?_, ?_⟩
-  · unfold Encryption.encChoiceOut
-    realize_ppt [chosenIndexFamilyToWordAdversary]
+  · realize_ppt [chosenIndexFamilyToWordAdversary]
   · unfold Encryption.encGuessInput
     realize_ppt [chosenIndexFamilyToWordAdversary]
 
@@ -437,11 +446,9 @@ theorem indcpaOn_chosenIndexPrivate_family {P : SingleServerCPIRFamily ι β}
   pmf_swap
   rename_i c
   rcases c with _ | ⟨⟨i₀, i₁⟩, st⟩
-  · simp only [Option.map_none, Option.elim_none, Encryption.ChoiceOut.msg₀_mk,
-      Encryption.ChoiceOut.msg₁_mk, pmf_norm]
+  · simp only [Option.map_none, Option.elim_none, pmf_norm]
     split_ifs <;> simp [pmf_norm]
-  · simp only [Option.map_some, Option.elim_some, Encryption.ChoiceOut.msg₀_mk,
-      Encryption.ChoiceOut.msg₁_mk, Encryption.ChoiceOut.state_mk, hvalid n _ i₀ i₁, ↓reduceIte,
+  · simp only [Option.map_some, Option.elim_some, hvalid n _ i₀ i₁, ↓reduceIte,
       List.headD_cons, List.tail_cons, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
       pmf_norm]
     rw [hquery n (if bit then i₁ else i₀), pkCiphertextQuery_eq]

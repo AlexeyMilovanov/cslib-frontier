@@ -44,7 +44,7 @@ private def constWordEncrypt (_ : ℕ) (_ _ : List Bool) : ProbComp (List Bool) 
 
 private noncomputable def constWordAdv : WordLoRAdversary where
   start _ _ := pure []
-  query _ st tr := pure (([(tr.headD []).headD false], [false]), st)
+  query _ st tr := pure { msg₀ := [(tr.headD []).headD false], msg₁ := [false], state := st }
   guess _ _ tr := pure (tr.length == 3)
 
 private lemma isPPT_constWordAdv : LoRAdversaryOf.IsPPT encBits constWordAdv where
@@ -64,17 +64,18 @@ private lemma isPPT_constWordAdv : LoRAdversaryOf.IsPPT encBits constWordAdv whe
         (fun x : ℕ × List Bool × List (List Bool) => [(x.2.2.headD []).headD false])
         encLoRStageInput encBits :=
       (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits) fun b => [b]).comp hbit
-    exact (hmsg0.prod (ComputableInPolyTime.const [false])).prod (by fun_prop)
+    exact encChoiceOut_mk_polyTime encBits
+      (encMessagePair_mk_polyTime hmsg0 (ComputableInPolyTime.const [false])) (by fun_prop)
   guess := by
     apply ComputableInPolyTime.isPPTOn
     polytime
   state_growth := ⟨fun n => n, by fun_prop, fun _ _ _ r hr => by
     simp only [constWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    subst hr; simp [ChoiceOut.state]⟩
+    subst hr; simp⟩
   msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
     simp only [constWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
     subst hr
-    simp [ChoiceOut.msgs, encProd_apply, encBits_apply]⟩
+    simp [encMessagePair_apply, encProd_apply, encBits_apply]⟩
 
 /-- Hybrid endpoint identities match left (`bit = false`) at `0` and right (`bit = true`) at
 `split ≥ Q n`. -/
@@ -95,7 +96,7 @@ private def leakBitEncrypt (_ : ℕ) (_ : List Bool) (m : Bool) : ProbComp (List
 /-- Asks `(false, true)` twice and outputs `true` iff both replies are `[true]`. -/
 private noncomputable def bothAdv : LoRAdversary where
   start _ _ := pure []
-  query _ _ _ := pure ((false, true), [])
+  query _ _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ tr := pure (tr == [[true], [true]])
 
 private theorem advantage_bothAdv (n : ℕ) :
@@ -166,7 +167,7 @@ theorem const_wordLoRINDCPA :
           constKeyGen constWordEncrypt adv b n) = ProbComp.eval (do
           let keys ← constKeyGen n
           let c ← adv.choose n keys.1
-          if c.1.1.length == c.1.2.length then adv.guess n c.2 [false]
+          if c.msg₀.length == c.msg₁.length then adv.guess n c.state [false]
           else pure false) := by
         simp [gameOn, constWordEncrypt]
       simp [Game.advantage, hconst false, hconst true]
@@ -176,7 +177,7 @@ theorem const_wordLoRINDCPA :
           constKeyGen constWordEncrypt adv b n) = ProbComp.eval (do
           let keys ← constKeyGen n
           let c ← adv.choose n keys.1
-          adv.guess n c.2 [false]) := by
+          adv.guess n c.state [false]) := by
         simp [gameOn, constWordEncrypt]
       simp [Game.advantage, hconst false, hconst true]
   have henc : IsPPTOn (encKeyedInput encBits) encBits (fun _ => pure [false]) :=
@@ -192,7 +193,7 @@ theorem const_lorINDCPA : LoRINDCPA constKeyGen constBitEncrypt (fun _ => 3) := 
           constKeyGen constBitEncrypt adv b n) = ProbComp.eval (do
           let keys ← constKeyGen n
           let c ← adv.choose n keys.1
-          adv.guess n c.2 [false]) := by
+          adv.guess n c.state [false]) := by
         simp [gameOn, constBitEncrypt]
       simp [Game.advantage, hconst false, hconst true]
   exact hss.lorINDCPA
@@ -205,22 +206,22 @@ theorem leak_not_wordLoRINDCPA :
     ¬ WordLoRINDCPA constKeyGen (fun _ _ m => pure m) (fun _ => 1) := by
   let adv : WordLoRAdversary :=
     { start := fun _ _ => pure []
-      query := fun _ _ _ => pure (([false], [true]), [])
+      query := fun _ _ _ => pure { msg₀ := [false], msg₁ := [true], state := [] }
       guess := fun _ _ tr => pure (tr == [[true]]) }
   have hadv : LoRAdversaryOf.IsPPT encBits adv :=
     { start := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
       query := (ComputableInPolyTime.const
-        ((([false], [true]), []) : ChoiceOut (List Bool))).isPPTOn
+        ({ msg₀ := [false], msg₁ := [true], state := [] } : ChoiceOut (List Bool))).isPPTOn
       guess := by
         apply ComputableInPolyTime.isPPTOn
         polytime
       state_growth := ⟨fun n => n, by fun_prop, fun _ _ _ r hr => by
         simp only [adv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-        subst hr; simp [ChoiceOut.state]⟩
+        subst hr; simp⟩
       msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
         simp only [adv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
         subst hr
-        simp [ChoiceOut.msgs, encProd_apply, encBits_apply]⟩ }
+        simp [encMessagePair_apply, encProd_apply, encBits_apply]⟩ }
   intro hsec
   have hneg := hsec adv hadv
   have hadv1 : ∀ n, Game.advantage
@@ -244,7 +245,7 @@ private def doublingWordAdv : WordLoRAdversary where
   start _ _ := pure []
   query _ st tr :=
     let m := tr.headD [false] ++ tr.headD [false]
-    pure ((m, m), st)
+    pure { msg₀ := m, msg₁ := m, state := st }
   guess _ _ _ := pure false
 
 theorem doublingWordAdv_stages_and_not_isPPT :
@@ -256,7 +257,7 @@ theorem doublingWordAdv_stages_and_not_isPPT :
     (∃ bound : ℕ → ℕ, Cslib.PolynomiallyBounded bound ∧
       ∀ n state transcript choice,
         choice ∈ (ProbComp.eval (doublingWordAdv.query n state transcript)).support →
-        (ChoiceOut.state choice).length ≤ state.length + bound n) ∧
+        choice.state.length ≤ state.length + bound n) ∧
     ¬ LoRAdversaryOf.IsPPT encBits doublingWordAdv := by
   refine ⟨(ComputableInPolyTime.const ([] : List Bool)).isPPTOn, ?_,
     (ComputableInPolyTime.const false).isPPTOn, ⟨fun _ => 0, by fun_prop, ?_⟩, ?_⟩
@@ -271,20 +272,21 @@ theorem doublingWordAdv_stages_and_not_isPPT :
           x.2.2.headD [false] ++ x.2.2.headD [false])
         encLoRStageInput encBits :=
       ComputableInPolyTime.bitsAppend htr htr
-    exact (hdbl.prod hdbl).prod (by fun_prop)
+    exact encChoiceOut_mk_polyTime encBits (encMessagePair_mk_polyTime hdbl hdbl) (by fun_prop)
   · intro _ st tr choice hchoice
     simp only [doublingWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hchoice
     subst hchoice
-    simp [ChoiceOut.state]
+    simp
   · intro hadv
     obtain ⟨cm, dm, hmsg⟩ := hadv.msg_length_le
     let c : List Bool := List.replicate (cm * 2 ^ dm + 1) false
-    have hmem : ((c ++ c, c ++ c), ([] : List Bool)) ∈
+    have hmem : ({ msg₀ := c ++ c, msg₁ := c ++ c, state := ([] : List Bool) } :
+          ChoiceOut (List Bool)) ∈
         (ProbComp.eval (doublingWordAdv.query 0 [] [c])).support := by
       simp [doublingWordAdv]
-    have hle := hmsg 0 [] [c] ((c ++ c, c ++ c), []) hmem
-    simp only [ChoiceOut.msgs, encProd_apply, encBits_apply, List.length_append, length_delimit,
-      List.length_nil, List.length_replicate, zero_add, c] at hle
+    have hle := hmsg 0 [] [c] { msg₀ := c ++ c, msg₁ := c ++ c, state := [] } hmem
+    simp only [encMessagePair_apply, encProd_apply, encBits_apply, List.length_append,
+      length_delimit, List.length_nil, List.length_replicate, zero_add, c] at hle
     omega
 
 open Turing.MultiTapeTM.ComputableInPolyTime in

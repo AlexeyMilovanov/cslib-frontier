@@ -124,7 +124,7 @@ noncomputable def plaintext : ℕ → List Bool → Bool → ProbComp (List Bool
 
 /-- Challenge with `false` and `true`, and output the ciphertext's bit. -/
 noncomputable def copyCiphertext : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ c := pure (c.headD false)
 
 theorem copyCiphertext_isPPT : copyCiphertext.IsPPT where
@@ -722,7 +722,7 @@ noncomputable def plaintextCommitment : CommitmentScheme Unit where
 /-- Challenge `plaintextCommitment` with `([false], [true])` and output the first commitment bit.
 -/
 noncomputable def copyCommitmentBit : Encryption.WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ c := pure (c.headD false)
 
 theorem copyCommitmentBit_isPPT : copyCommitmentBit.IsPPT :=

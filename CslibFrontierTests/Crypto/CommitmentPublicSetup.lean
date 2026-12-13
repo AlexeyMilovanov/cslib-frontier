@@ -62,7 +62,7 @@ theorem xorScheme_encodeKey (k : Bool) : xorScheme.encodeKey k = [k] := rfl
 
 /-- Retain the public bit, then XOR it with the commitment to recover the chosen message. -/
 def xorAdversary : Encryption.WordAdversary where
-  choose _ pk := pure (([false], [true]), pk)
+  choose _ pk := pure { msg₀ := [false], msg₁ := [true], state := pk }
   guess _ pk c := pure (c.headD false ^^ pk.headD false)
 
 /-- Recovery is exact at each setup key, so it does not depend on the setup distribution. -/

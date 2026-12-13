@@ -72,8 +72,8 @@ theorem wordINDCCA2_lenEncrypt : WordINDCCA2 constKeyGen lenEncrypt lenDecrypt :
     simp only [cca2GameOn, lenEncrypt]
     congr 1 with keys : 1
     congr 1 with choiceOut : 1
-    by_cases hlen : (choiceOut.1.1.1.length == choiceOut.1.1.2.length) = true
-    · have hl : choiceOut.1.1.1.length = choiceOut.1.1.2.length := beq_iff_eq.mp hlen
+    by_cases hlen : (choiceOut.1.msg₀.length == choiceOut.1.msg₁.length) = true
+    · have hl : choiceOut.1.msg₀.length = choiceOut.1.msg₁.length := beq_iff_eq.mp hlen
       simp [hl]
     · simp [hlen]
   simpa only [heq, Game.advantage_self] using negligible_zero
@@ -85,7 +85,7 @@ theorem wordINDCPA_lenEncrypt : WordINDCPA constKeyGen lenEncrypt :=
 /-- A word CPA adversary that submits the unequal-length pair `([], [false])` and tests whether the
 ciphertext is `[false]`. -/
 def lenAdversary : WordAdversary where
-  choose _ _ := pure (([], [false]), [])
+  choose _ _ := pure { msg₀ := [], msg₁ := [false], state := [] }
   guess _ _ ct := pure (decide (ct = [false]))
 
 /-- `lenAdversary` is uniform strict PPT. -/
@@ -164,7 +164,7 @@ def malleableEncrypt (_ : ℕ) (_ : List Bool) (b : Bool) : ProbComp (List Bool)
 from `ct = [b]`) and reads the decoded plaintext bit from the `encSilentOption encBool` response
 `[true, b]`. -/
 def phase2Mallory : CCA2Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ ct := do
     let resp ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
       ((), ct ++ [true])

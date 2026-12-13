@@ -279,8 +279,7 @@ private theorem eval_cca2GameOn_at_eq_split (E : WordPKEScheme) (C : Finset (Fin
           · simp only [ProbOracleComp.runWith_pure, PMF.pure_map]), PMF.bind_map]
         refine congrArg _ (funext fun ⟨_, st1⟩ => ?_)
         cases hch : st1.challenge <;> simp only [hch, Function.comp_def,
-          ProbOracleComp.runWith_pure, PMF.pure_bind, Encryption.ChoiceOut.msg₀_mk,
-          Encryption.ChoiceOut.msg₁_mk, Encryption.ChoiceOut.state_mk]
+          ProbOracleComp.runWith_pure, PMF.pure_bind]
         · by_cases hv : E.validPair κ keys.1 [] [] = true <;> simp only [hv, Bool.false_eq_true,
             ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
             ProbOracleComp.eval_run_interpret_eq_runWith, p2Guess, decPKESavedState.decode_enc,
@@ -463,14 +462,13 @@ theorem eval_cca2GameOn_pkeCCA2Adversary (E : WordPKEScheme) (C : Finset (Fin 2)
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (Encryption.cca2Phase1Oracle encBits E.decrypt κ keys.2))
       (p1ChooseSplit E C draw clk decBound machine κ keys.1 sp)).run ()
-    if E.validPair κ keys.1 (Encryption.ChoiceOut.msg₀ cOut.1)
-        (Encryption.ChoiceOut.msg₁ cOut.1) then
+    if E.validPair κ keys.1 cOut.1.msg₀ cOut.1.msg₁ then
       let ct ← E.encrypt κ keys.1
-        (if bit then Encryption.ChoiceOut.msg₁ cOut.1 else Encryption.ChoiceOut.msg₀ cOut.1)
+        (if bit then cOut.1.msg₁ else cOut.1.msg₀)
       let gOut ← (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
           (Encryption.cca2Phase2Oracle encBits E.decrypt κ keys.2 ct))
-        (p2Guess E C decBound machine κ (Encryption.ChoiceOut.state cOut.1) ct)).run ()
+        (p2Guess E C decBound machine κ cOut.1.state ct)).run ()
       return gOut.1
     else return false
   have hL : (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
@@ -487,8 +485,7 @@ theorem eval_cca2GameOn_pkeCCA2Adversary (E : WordPKEScheme) (C : Finset (Fin 2)
     simp only [Function.comp_def]; by_cases hsp : sp < hops κ
     · simp only [hsp, ↓reduceIte, test, ProbComp.eval_bind,
         ProbOracleComp.eval_run_interpret_eq_runWith]
-    · simp only [hsp, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind,
-        Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk, Encryption.ChoiceOut.state_mk]
+    · simp only [hsp, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind]
       split_ifs <;>
         simp only [ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith, p2Guess,
           decPKESavedState.decode_enc, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.bind_const]

@@ -35,6 +35,7 @@ set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Crypto.Protocols.FNPPSI
   Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 private theorem coprime_totient_15 : Nat.Coprime 15 (Nat.totient 15) := by
   rw [show (15 : ℕ) = 3 * 5 from rfl, Nat.totient_mul (by norm_num),
@@ -146,7 +147,7 @@ private def sk35 : List Bool :=
 /-- Explicit strict-PPT adversary breaking `fnpWordClientMsg (fun _ => 2)` at the fixed modulus
 `N = 35` by decrypting the constant-term ciphertext with the hardcoded secret key `sk35`. -/
 private noncomputable def breakFNP35 : AdversaryOf (List ℕ) where
-  choose _ _ := pure (([1], [2]), [])
+  choose _ _ := pure { msg₀ := [1], msg₁ := [2], state := [] }
   guess _ _ ct :=
     pure (decide (Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode ct).headD []) =
       encNat 33))
@@ -190,7 +191,7 @@ example :
       simp only [fnpValidClientSets, hof35]
       decide
     simp only [gameOn, Paillier.keyGen, breakFNP35, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk, hmod35, hv, ↓reduceIte]
+      PMF.pure_bind, hmod35, hv, ↓reduceIte]
     refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
     have hdec := decrypt_fnpWordClientMsg (hkeys n) (if b then [2] else [1]) hct
     cases hlist : (Decoder.list Decoder.bits).decode ct with

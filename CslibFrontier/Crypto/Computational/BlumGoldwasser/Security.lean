@@ -115,12 +115,12 @@ noncomputable def bgStepPredictor (k i : ℕ) (adversary : WordAdversary) (bit :
   | ((N, y), mask) => do
     let choice ← adversary.choose n (encNat N)
     let trial ← ProbComp.uniform Bool
-    if validMessages k n (encNat N) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-      let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+    if validMessages k n (encNat N) choice.msg₀ choice.msg₁ then
+      let m := if bit then choice.msg₁ else choice.msg₀
       let prefixBits ← BitString.sampleList i
       let res := bgStream N mask y (m.drop (i + 1))
       let ctBits := prefixBits ++ ((m.getD i false ^^ trial) :: res.2)
-      let guess ← adversary.guess n (ChoiceOut.state choice)
+      let guess ← adversary.guess n choice.state
         (encProd encBits (encProd encNat encBits) (mask, res.1, ctBits))
       return if guess then trial else !trial
     else
@@ -144,13 +144,13 @@ private noncomputable def hybridGame (k i : ℕ) (gen : ℕ → ProbComp BlumDes
     (adversary : WordAdversary) (bit : Bool) (n : ℕ) : Game :=
   (ProbComp.eval (gen n)).bind fun d =>
     (ProbComp.eval (adversary.choose n (encNat d.modulus))).bind fun choice =>
-      if validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-        let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+      if validMessages k n (encNat d.modulus) choice.msg₀ choice.msg₁ then
+        let m := if bit then choice.msg₁ else choice.msg₀
         (uniformQR d).bind fun s =>
           (BitString.uniformList d.modulus.bits.length).bind fun mask =>
             (BitString.uniformList i).bind fun prefixBits =>
               let res := bgStream d.modulus mask (s : ZMod d.modulus).val (m.drop i)
-              ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+              ProbComp.eval (adversary.guess n choice.state
                 (encProd encBits (encProd encNat encBits) (mask, res.1, prefixBits ++ res.2)))
       else
         PMF.pure false
@@ -161,14 +161,14 @@ theorem eval_gameOn_blumGoldwasser (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
     ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary bit n) =
       (ProbComp.eval (gen n)).bind fun d =>
         (ProbComp.eval (adversary.choose n (encNat d.modulus))).bind fun choice =>
-          if validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+          if validMessages k n (encNat d.modulus) choice.msg₀ choice.msg₁
           then
-            let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+            let m := if bit then choice.msg₁ else choice.msg₀
             (ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
               fun r =>
                 (BitString.uniformList d.modulus.bits.length).bind fun mask =>
                   let res := bgStream d.modulus mask (powMod d.modulus (unitOrOne d.modulus r) 2) m
-                  ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+                  ProbComp.eval (adversary.guess n choice.state
                     (encProd encBits (encProd encNat encBits) (mask, res.1, res.2)))
           else
             PMF.pure false := by
@@ -176,8 +176,8 @@ theorem eval_gameOn_blumGoldwasser (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
   simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]
   peel_binds d choice
-  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
-      (ChoiceOut.msg₁ choice) = true
+  by_cases hval : validMessages k n (encNat d.modulus) choice.msg₀
+      choice.msg₁ = true
   · simp only [hval, ↓reduceIte, encrypt, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind, ofBits_encNat]
     simp only [encNat_apply]
@@ -192,15 +192,15 @@ private theorem advantage_gameOn_hybridZero_le (k : ℕ) (gen : ℕ → ProbComp
   rw [eval_gameOn_blumGoldwasser, hybridGame]
   peel_binds d choice
   have : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
-  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
-      (ChoiceOut.msg₁ choice) = true
+  by_cases hval : validMessages k n (encNat d.modulus) choice.msg₀
+      choice.msg₁ = true
   · simp only [hval, ↓reduceIte, BitString.uniformList_zero, PMF.pure_bind, List.drop_zero,
       List.nil_append]
-    let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+    let m := if bit then choice.msg₁ else choice.msg₀
     let cont : ℕ → Game := fun s₁ =>
       (BitString.uniformList d.modulus.bits.length).bind fun mask =>
         let res := bgStream d.modulus mask s₁ m
-        ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+        ProbComp.eval (adversary.guess n choice.state
           (encProd encBits (encProd encNat encBits) (mask, res.1, res.2)))
     have hqr : (uniformQR d).bind (fun s => cont (s : ZMod d.modulus).val) =
         (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun u =>
@@ -232,15 +232,15 @@ private noncomputable def stepMaskGame (k i : ℕ) (gen : ℕ → ProbComp BlumD
     (uniformQR d).bind fun s =>
       (BitString.uniformList d.modulus.bits.length).bind fun mask =>
         (ProbComp.eval (adversary.choose n (encNat d.modulus))).bind fun choice =>
-          if validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+          if validMessages k n (encNat d.modulus) choice.msg₀ choice.msg₁
           then
-            let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+            let m := if bit then choice.msg₁ else choice.msg₀
             let p := listDot mask (s : ZMod d.modulus).val.bits
             let padBit := if flipped then !p else p
             (BitString.uniformList i).bind fun prefixBits =>
               let res := bgStream d.modulus mask
                 ((s ^ 2 : (ZMod d.modulus)ˣ) : ZMod d.modulus).val (m.drop (i + 1))
-              ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+              ProbComp.eval (adversary.guess n choice.state
                 (encProd encBits (encProd encNat encBits)
                   (mask, res.1, prefixBits ++ ((m.getD i false ^^ padBit) :: res.2))))
           else
@@ -277,16 +277,16 @@ private theorem hybridGame_eq_stepMaskGame_false {k i : ℕ} (hi : i < k)
   have : NeZero d.modulus := ⟨d.modulus_pos.ne'⟩
   rw [bind_choose_comm_qr_mask]
   peel_binds s mask choice
-  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
-      (ChoiceOut.msg₁ choice) = true
+  by_cases hval : validMessages k n (encNat d.modulus) choice.msg₀
+      choice.msg₁ = true
   · simp only [hval, ↓reduceIte, Bool.false_eq_true]
     simp only [validMessages, decide_eq_true_eq] at hval
-    have hmlen : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length = k := by
+    have hmlen : (if bit then choice.msg₁ else choice.msg₀).length = k := by
       cases bit <;> simp [hval]
-    have hdrop : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).drop i =
-        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).getD i false ::
-          (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).drop (i + 1) := by
-      have hlt : i < (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length :=
+    have hdrop : (if bit then choice.msg₁ else choice.msg₀).drop i =
+        (if bit then choice.msg₁ else choice.msg₀).getD i false ::
+          (if bit then choice.msg₁ else choice.msg₀).drop (i + 1) := by
+      have hlt : i < (if bit then choice.msg₁ else choice.msg₀).length :=
         hmlen ▸ hi
       rw [List.drop_eq_getElem_cons hlt]
       simp [List.getD_eq_getElem?_getD, hlt]
@@ -311,13 +311,13 @@ private theorem hybridGame_succ_eq_uniform_stepMaskGame (k i : ℕ)
   peel_binds s
   dsimp only [Function.comp_def]
   peel_binds mask choice
-  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
-      (ChoiceOut.msg₁ choice) = true
+  by_cases hval : validMessages k n (encNat d.modulus) choice.msg₀
+      choice.msg₁ = true
   · simp only [hval, ↓reduceIte]
     rw [BitString.uniformList_snoc, PMF.bind_bind]
     simp_rw [PMF.bind_map]
     rw [PMF.bind_comm (BitString.uniformList i)]
-    let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+    let m := if bit then choice.msg₁ else choice.msg₀
     let p := listDot mask (s : ZMod d.modulus).val.bits
     symm
     relabel_uniform (fun flipped => m.getD i false ^^ (if flipped then !p else p)) with flipped
@@ -338,8 +338,8 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
   peel_binds d s mask choice
   let p := listDot mask (s : ZMod d.modulus).val.bits
   relabel_uniform ← (fun eq => if !eq then !p else p) with eq
-  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
-      (ChoiceOut.msg₁ choice) = true
+  by_cases hval : validMessages k n (encNat d.modulus) choice.msg₀
+      choice.msg₁ = true
   · simp only [hval, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
       PMF.map_bind, PMF.pure_map]
     peel_binds prefixBits guess
@@ -388,11 +388,11 @@ the challenge bit. -/
     (adversary : WordAdversary) (n : ℕ) : Game :=
   (ProbComp.eval (gen n)).bind fun d =>
     (ProbComp.eval (adversary.choose n (encNat d.modulus))).bind fun choice =>
-      if validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+      if validMessages k n (encNat d.modulus) choice.msg₀ choice.msg₁ then
         (uniformQR d).bind fun s =>
           (BitString.uniformList d.modulus.bits.length).bind fun mask =>
             (BitString.uniformList k).bind fun padBits =>
-              ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+              ProbComp.eval (adversary.guess n choice.state
                 (encProd encBits (encProd encNat encBits)
                   (mask, (s : ZMod d.modulus).val, padBits)))
       else
@@ -403,10 +403,10 @@ private theorem hybridGame_top_eq_bgIdealPadGame (k : ℕ) (gen : ℕ → ProbCo
     hybridGame k k gen adversary bit n = bgIdealPadGame k gen adversary n := by
   unfold hybridGame bgIdealPadGame
   peel_binds d choice
-  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
-      (ChoiceOut.msg₁ choice) = true
+  by_cases hval : validMessages k n (encNat d.modulus) choice.msg₀
+      choice.msg₁ = true
   · simp only [hval, ↓reduceIte]
-    have hmlen : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length = k := by
+    have hmlen : (if bit then choice.msg₁ else choice.msg₀).length = k := by
       simp only [validMessages, decide_eq_true_eq] at hval
       cases bit <;> simp [hval]
     simp only [List.drop_eq_nil_iff.mpr hmlen.le, bgStream_nil, List.append_nil]

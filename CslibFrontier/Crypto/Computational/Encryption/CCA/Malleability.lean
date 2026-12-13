@@ -72,7 +72,7 @@ is `target n pk`; it reads only a reply prefix one bit longer than `target n pk`
 def maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
     CCA2AdversaryOf Msg where
-  choose n pk := pure ((msg₀ n pk, msg₁ n pk), pk)
+  choose n pk := pure { msg₀ := msg₀ n pk, msg₁ := msg₁ n pk, state := pk }
   guess n pk ct := do
     let reply ← List.take ((target n pk).length + 1) <$>
       ProbOracleComp.query ((), maul n pk ct)
@@ -115,7 +115,8 @@ theorem runWith_maulAdversary_guess {Msg State : Type} (msg₀ msg₁ : ℕ → 
 private theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
     (n : ℕ) (pk : List Bool) :
-    (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) :=
+    (maulAdversary msg₀ msg₁ maul target).choose n pk =
+      pure { msg₀ := msg₀ n pk, msg₁ := msg₁ n pk, state := pk } :=
   rfl
 
 /-- **A malleable scheme loses the 1CCA game with certainty** ([BonehShoup2023],
@@ -139,8 +140,7 @@ theorem eval_cca2GameOn_maulAdversary {Msg Out : Type} {valid : ℕ → List Boo
             bit = true)) :
     ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt
       (maulAdversary msg₀ msg₁ maul target) bit n) = PMF.pure bit := by
-  simp only [cca2GameOn, maulAdversary_choose, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs,
-    ChoiceOut.state, ProbComp.eval_bind, runWith_norm, pmf_norm]
+  simp only [cca2GameOn, maulAdversary_choose, ProbComp.eval_bind, runWith_norm, pmf_norm]
   rw [← PMF.bind_const (ProbComp.eval (keyGen n)) (PMF.pure bit)]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   simp only [hvalid keys hkeys, ↓reduceIte, ProbComp.eval_bind]

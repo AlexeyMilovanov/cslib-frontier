@@ -1179,7 +1179,7 @@ private theorem eval_gameOn_romFilterCpaReductionWord_eq {n : ℕ} (hfit : P.Cip
   have hvalid (m₀ m₁ : BitString (P.msgLen n)) :
       P.IsMessagePair n pk (List.ofFn m₀) (List.ofFn m₁) = true := by
     simp [IsMessagePair]
-  simp only [Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk, hvalid, Decoder.decode_enc,
+  simp only [hvalid, Decoder.decode_enc,
     ↓reduceIte, encrypt, ExplicitCoinPKE.encrypt, simFilterWordHit, Scheme.simFilterHit,
     BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn, finiteScheme_sampleKey,
     finiteScheme_sampleMsg, finitePKE_sampleCoins, ProbOracleComp.eval_run_interpret_eq_runWith,

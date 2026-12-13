@@ -245,10 +245,10 @@ message pair below `N ^ s n`, answers with `(1 + N) ^ m_b * y mod N ^ (s n + 1)`
 @[expose] noncomputable def sdcrDistinguisher (s : ℕ → ℕ) (adversary : AdversaryOf ℕ)
     (bit : Bool) (n : ℕ) (input : ℕ × ℕ) : ProbComp Bool := do
   let choice ← adversary.choose n (encNat input.1)
-  if validMessages s n (encNat input.1) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-    let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+  if validMessages s n (encNat input.1) choice.msg₀ choice.msg₁ then
+    let m := if bit then choice.msg₁ else choice.msg₀
     let M := input.1 ^ (s n + 1)
-    adversary.guess n (ChoiceOut.state choice)
+    adversary.guess n choice.state
       (encNat (powMod M (1 + input.1) m * input.2 % M))
   else
     return false
@@ -1003,9 +1003,9 @@ pairs return `false`. -/
 private noncomputable def typedAdversary (s : ℕ → ℕ) (adversary : AdversaryOf ℕ) (n N : ℕ) :
     DjCpaAdversary (fun _ => N) s (List Bool) where
   choose k := (fun choice : ChoiceOut ℕ =>
-      ⟨((ChoiceOut.msg₀ choice : ℕ) : ZMod (N ^ s k)),
-       ((ChoiceOut.msg₁ choice : ℕ) : ZMod (N ^ s k)),
-       ChoiceOut.state choice⟩) <$>
+      ⟨((choice.msg₀ : ℕ) : ZMod (N ^ s k)),
+       ((choice.msg₁ : ℕ) : ZMod (N ^ s k)),
+       choice.state⟩) <$>
     (adversary.restrict (validMessages s)).choose n (encNat N)
   guess _ state c := (adversary.restrict (validMessages s)).guess n state (encNat c.val)
 
@@ -1018,10 +1018,9 @@ private theorem sdcrDistinguisher_eq_djCpaToSDcr (s : ℕ → ℕ) (adversary : 
     sdcrDistinguisher s adversary bit n (N, (y : ZMod (N ^ (s n + 1))).val) =
       djCpaToSDcr (fun _ => N) s bit (typedAdversary s adversary n N) n y := by
   simp only [sdcrDistinguisher, djCpaToSDcr, typedAdversary, AdversaryOf.restrict,
-    map_bind, map_pure, bind_assoc, pure_bind, ChoiceOut.state_mk, ChoiceOut.msg₀_mk,
-    ChoiceOut.msg₁_mk, List.headD_cons, List.tail_cons]
+    map_bind, map_pure, bind_assoc, pure_bind, List.headD_cons, List.tail_cons]
   refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : validMessages s n (encNat N) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+  by_cases hv : validMessages s n (encNat N) choice.msg₀ choice.msg₁
   · cases bit <;> simp only [hv, ↓reduceIte, Bool.false_eq_true, Bool.cond_false, Bool.cond_true,
       powMod_mul_val_eq]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -1071,12 +1070,11 @@ private theorem advantage_publicKeyGameOn_sDcrWordRealGame_le {setup : ℕ → P
         (encrypt s) adversary bit n)
       (sDcrWordRealGame setup s (sdcrDistinguisher s adversary bit) n) ≤ 5 / 2 ^ n := by
   simp only [publicKeyGameOn, encrypt, sDcrWordRealGame, Game.withSetup, sdcrDistinguisher,
-    ProbComp.eval_uniform, pmf_norm, apply_ite ProbComp.eval, ofBits_encNat,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
+    ProbComp.eval_uniform, pmf_norm, apply_ite ProbComp.eval, ofBits_encNat]
   peel_binds d choice
-  by_cases hv : validMessages s n (encNat d.modulus) choice.fst.fst choice.fst.snd = true
+  by_cases hv : validMessages s n (encNat d.modulus) choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
-    exact advantage_encrypt_sDcrReal_le d (s n) n (hsize d d_mem) adversary choice.snd _
+    exact advantage_encrypt_sDcrReal_le d (s n) n (hsize d d_mem) adversary choice.state _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
 
 /-- Concrete CPA-to-`s`-DCR transfer for any key generator whose public-key marginal is within `ε`

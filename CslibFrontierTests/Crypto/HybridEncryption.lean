@@ -508,13 +508,13 @@ theorem wordINDCPA_lengthOnly : WordINDCPA toyKeyGen lengthOnlyEncrypt := by
       PMF.pure_bind, apply_ite ProbComp.eval]
     congr 1 with keys : 1
     congr 1 with choice : 1
-    by_cases hlen : choice.1.1.length = choice.1.2.length <;> simp [hlen]
+    by_cases hlen : choice.msg₀.length = choice.msg₁.length <;> simp [hlen]
   simp [heq]
 
 /-- A word adversary that submits the pair `([], [false])` of unequal lengths and guesses whether
 the ciphertext is `[false]`. -/
 def lengthAdversary : WordAdversary where
-  choose _ _ := pure (([], [false]), [])
+  choose _ _ := pure { msg₀ := [], msg₁ := [false], state := [] }
   guess _ _ ct := pure (decide (ct = [false]))
 
 /-- `lengthAdversary` is uniform strict PPT. -/
@@ -721,15 +721,16 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
   omega
 
 def headAdversary : WordCCA2Adversary where
-  choose n _ := pure ((List.replicate n false, List.replicate n true), [])
+  choose n _ := pure { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] }
   guess _ _ ct := pure ((dropDelimited ct).headD false)
 
 theorem headAdversary_ppt : headAdversary.IsPPT := by
   constructor
   · exact ((by fun_prop : ComputableInPolyTime
-      (fun p : ℕ × List Bool => ((List.replicate p.1 false, List.replicate p.1 true), []))
-      (encProd encUnary encBits)
-        (encProd (encProd encBits encBits) encBits)).isOraclePPTOn).isOraclePPT
+      (fun p : ℕ × List Bool =>
+        ({ msg₀ := List.replicate p.1 false, msg₁ := List.replicate p.1 true, state := [] } :
+          ChoiceOut (List Bool)))
+      (encProd encUnary encBits) (encChoiceOut encBits)).isOraclePPTOn).isOraclePPT
   · exact (by polytime : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (dropDelimited p.2.2).headD false)
       (encProd encUnary (encProd encBits encBits)) encBool).isOraclePPTOn
@@ -738,8 +739,7 @@ theorem eval_headAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval (hybridDEMGame echoCipher (fun _ _ => true)
       fixedKeyGen fixedEncaps identityDecaps headAdversary bit (n + 1)) = PMF.pure bit := by
   cases bit <;> simp [hybridDEMGame, fixedKeyGen, fixedEncaps, echoCipher, cca2GameOn,
-    headAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encProd_apply,
-    encBits_apply, dropDelimited_delimit_append, List.replicate_succ]
+    headAdversary, encProd_apply, encBits_apply, dropDelimited_delimit_append, List.replicate_succ]
 
 /-- There is no unconditional security conclusion: the middle game of the echo cipher exposes
 the challenge bit at every positive security parameter. -/
@@ -755,7 +755,7 @@ and a different KEM component carrying the same DEM word. -/
 def phaseAdversary : WordCCA2Adversary where
   choose _ _ := do
     let reply ← List.take 1 <$> ProbOracleComp.query ((), encProd encBits encBits ([], []))
-    return (([], []), reply)
+    return { msg₀ := [], msg₁ := [], state := reply }
   guess _ saved ct := do
     let rejected ← List.take 1 <$> ProbOracleComp.query ((), ct)
     let changed ← List.take 1 <$> ProbOracleComp.query
@@ -768,8 +768,10 @@ theorem phaseAdversary_ppt : phaseAdversary.IsPPT := by
       (ComputableInPolyTime.const (encProd encBits encBits ([], []))
         (encIn := encProd encUnary encBits))
       (ComputableInPolyTime.const 1)
-    have hout : ComputableInPolyTime (fun reply : List Bool => (([], []), reply)) encBits
-        (encProd (encProd encBits encBits) encBits) := by fun_prop
+    have hout : ComputableInPolyTime
+        (fun reply : List Bool => ({ msg₀ := [], msg₁ := [], state := reply } :
+          ChoiceOut (List Bool)))
+        encBits (encChoiceOut encBits) := by fun_prop
     simpa only [phaseAdversary, bind_pure_comp] using (hq.map hout).isOraclePPT
   · let I := encProd encUnary (encProd encBits encBits)
     have hfirst := IsOraclePPTOn.query_take ()
@@ -1544,8 +1546,8 @@ example (n : ℕ) : Game.advantage
       (hybridDecrypt (fun _ _ => true) identityDecaps echoCipher.decrypt)
       headAdversary true (n + 1))) = 1 := by
   simp [cca2GameOn, fixedKeyGen, fixedEncaps, hybridEncrypt, echoCipher, headAdversary,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encProd_apply, encBits_apply,
-    dropDelimited, List.replicate_succ, Game.advantage, Game.succProbability]
+    encProd_apply, encBits_apply, dropDelimited, List.replicate_succ,
+    Game.advantage, Game.succProbability]
 
 end CslibFrontierTests.Crypto.HybridCompositionCCA
 

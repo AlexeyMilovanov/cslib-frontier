@@ -115,7 +115,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped BigOperators _root_.Matrix NNReal
+open scoped BigOperators _root_.Matrix NNReal Encryption
 
 /-! ### 1. Block Scaling and Rounding Decoder -/
 
@@ -528,12 +528,12 @@ theorem decisionLWE_chosenIndexPrivate {ι β : Type} {encIdx : ι ↪ List Bool
     P.IsChosenIndexPrivate encIdx := by
   intro A hA
   let W (bit : Bool) : Crypto.Distinguisher := fun κ matWord => do
-    let ((i₀, i₁), st) ← A.choose κ
-    let q := addScaleToCol0 (n κ) (m κ) (w κ) (B κ) (colOf κ (if bit then i₁ else i₀)) matWord
-    A.guess κ st q
+    let choice ← A.choose κ
+    let q := addScaleToCol0 (n κ) (m κ) (w κ) (B κ)
+      (colOf κ (if bit then choice.msg₁ else choice.msg₀)) matWord
+    A.guess κ choice.state q
   have hWPPT (bit : Bool) : IsPPT encBool (W bit) := by
     rcases hA with ⟨hchoose, hguess⟩
-    unfold Encryption.encChoiceOut at hchoose
     unfold Encryption.encGuessInput at hguess
     cases bit <;> realize_ppt [W]
   have hreal (bit : Bool) (κ : ℕ) :
@@ -542,14 +542,13 @@ theorem decisionLWE_chosenIndexPrivate {ι β : Type} {encIdx : ι ↪ List Bool
     simp only [distinguishingGame_eq_bind, W, SingleServerCPIR.chosenIndexGame_eq, pmf_norm]
     pmf_swap
     rename_i c
-    rcases c with ⟨⟨i₀, i₁⟩, st⟩
-    rw [hquery κ (if bit then i₁ else i₀), PMF.bind_map]
+    rw [hquery κ (if bit then c.msg₁ else c.msg₀), PMF.bind_map]
     rfl
   have hunif (bit : Bool) (κ : ℕ) :
       distinguishingGame (LWE.uniformEnsemble n m w κ) (W bit κ) =
-        (ProbComp.eval (A.choose κ)).bind fun ⟨_, st⟩ =>
-          (LWE.uniformEnsemble n m w κ).bind fun q => ProbComp.eval (A.guess κ st q) := by
-    let idxOf : (ι × ι) × List Bool → ι := fun ((i₀, i₁), _) => if bit then i₁ else i₀
+        (ProbComp.eval (A.choose κ)).bind fun c =>
+          (LWE.uniformEnsemble n m w κ).bind fun q => ProbComp.eval (A.guess κ c.state q) := by
+    let idxOf : Encryption.ChoiceOut ι → ι := fun c => if bit then c.msg₁ else c.msg₀
     simp only [distinguishingGame_eq_bind, W, pmf_norm]
     conv_rhs =>
       arg 2; ext c

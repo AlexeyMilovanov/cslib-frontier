@@ -611,7 +611,7 @@ noncomputable def identitySym (_ : ℕ) (_ m : List Bool) : ProbComp (List Bool)
 /-- A uniform strict-PPT standalone symmetric word adversary that submits `([false], [true])` and
 returns the first bit of the symmetric ciphertext `ct`. -/
 noncomputable def firstBitSymAdversary : Encryption.WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ ct := pure (ct.headD false)
 
 /-- `firstBitSymAdversary` is uniform strict PPT. -/

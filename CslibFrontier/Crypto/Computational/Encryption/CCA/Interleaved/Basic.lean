@@ -603,8 +603,7 @@ abbrev WordINDCCA2Interleaved (keyGen : ℕ → ProbComp (List Bool × List Bool
 ([BonehShoup2023], Section 12.1, Definition 12.2, printed p. 468):
 * In Round 0 (`S = []`), `step` runs `adversary.choose n pk` (which makes Phase 1 decryption queries
   against `interleavedDecryptOracle ... [] = cca2Phase1Oracle`) and submits
-  `.challenge (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)` along with the saved state
-  `ChoiceOut.state choice`.
+  `.challenge choice.msg₀ choice.msg₁` along with the saved state `choice.state`.
 * In `finish` (`S = [ct]` when `valid n pk m₀ m₁ = true`), if `lastReply` begins with `true`
   (`lastReply = true :: ct`), `finish` runs `adversary.guess n state lastReply.tail` against
   `interleavedDecryptOracle ... [ct] = cca2Phase2Oracle ... ct`; otherwise (`lastReply = []`),
@@ -614,7 +613,7 @@ abbrev WordINDCCA2Interleaved (keyGen : ℕ → ProbComp (List Bool × List Bool
   numRounds _ := 1
   step n pk _ _ := do
     let choice ← adversary.choose n pk
-    return (.challenge (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice), ChoiceOut.state choice)
+    return (.challenge choice.msg₀ choice.msg₁, choice.state)
   finish n _ state lastReply :=
     if lastReply.headD false then
       adversary.guess n state lastReply.tail
@@ -628,8 +627,7 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
   numRounds := ComputableInPolyTime.const 1
   step := by
     have := hA.choose.on
-    dsimp only [CCA2AdversaryOf.toInterleaved, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
-      ChoiceOut.msgs]
+    dsimp only [CCA2AdversaryOf.toInterleaved]
     fun_prop
   finish := by
     have := hA.guess
@@ -639,8 +637,8 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
     have hstepOn : IsOraclePPTOn (encProd encUnary encBits)
         (encProd (encCCAQuery encMsg) encBits)
         (fun p : ℕ × List Bool => do
-          let ⟨⟨m₀, m₁⟩, state⟩ ← adversary.choose p.1 p.2
-          return (CCAQuery.challenge m₀ m₁, state)) := by
+          let choice ← adversary.choose p.1 p.2
+          return (CCAQuery.challenge choice.msg₀ choice.msg₁, choice.state)) := by
       have := hA.choose.on
       fun_prop
     obtain ⟨cs, ds, hlen⟩ := hstepOn.length_le
@@ -684,8 +682,7 @@ theorem eval_interleavedCca2GameOn_toInterleaved {Msg Out : Type}
   simp only [interleavedCca2GameOn, cca2GameOn, CCA2AdversaryOf.toInterleaved,
     OracleComp.iterate_succ, OracleComp.iterate_zero, initInterleavedLoopState,
     interleavedRoundStep, interleavedCcaFunctionOracle, interleavedCcaOracle,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, interleavedDecryptOracle_nil,
-    runWith_norm, pmf_norm]
+    interleavedDecryptOracle_nil, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun keys _ =>
     PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨m₀, m₁⟩, state⟩, ⟨⟩⟩ _ => ?_
   cases hvalid : valid n keys.1 m₀ m₁ <;>

@@ -219,7 +219,9 @@ noncomputable def ddhWordToElGamalAdversary (d : ℕ → F.Desc)
     Encryption.WordAdversary where
   choose n pk := do
     let c ← F.sampleExp n (d n)
-    return ((F.encode (d n) 0, F.smul (d n, c, F.encode (d n) (F.generator (d n)))), pk)
+    return
+      { msg₀ := F.encode (d n) 0,
+        msg₁ := F.smul (d n, c, F.encode (d n) (F.generator (d n))), state := pk }
   guess n pk ct :=
     W n (d n, dropDelimited pk, undelimit ct, dropDelimited ct)
 
@@ -248,7 +250,7 @@ private theorem ddhRealGame_eq_elGamalGroupCPAGameOn_false
   simp only [ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment, elGamalGroupCPAGameOn,
     elGamalMsgCPAGameOn, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, Bool.false_eq_true, ↓reduceIte]
+    PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
   refine congrArg (PMF.bind _) (funext fun α => ?_)
   simp only [F.smul_encode, hvalid, ↓reduceIte, F.add_encode, add_zero,
     dropDelimited_encProd_encBits, undelimit_encProd_encBits, PMF.bind_const]
@@ -270,7 +272,7 @@ private theorem advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le
   simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, ddhRandomGame,
     Game.withSetup_pure, eval_ddhRandomExperiment, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte]
+    PMF.pure_bind, ↓reduceIte]
   peel_binds α
   simp only [F.smul_encode, hvalid, ↓reduceIte, F.add_encode,
     dropDelimited_encProd_encBits, undelimit_encProd_encBits]

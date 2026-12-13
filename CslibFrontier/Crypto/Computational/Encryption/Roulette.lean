@@ -265,7 +265,7 @@ phase 2 recovers `r` from `state.length % 37`, runs `A n ct`, and evaluates `rou
     let choice ← (rouletteReduction
       (ProbComp.sampleModNat (width n) 37 >>= fun x =>
         pure ⟨x % 37, Nat.mod_lt _ (by decide)⟩) (A n)).choose ()
-    pure ((choice.1.msg₀, choice.1.msg₁), encUnary choice.2.val)
+    pure ⟨choice.1, encUnary choice.2.val⟩
   guess n state ct := do
     let bet ← A n ct
     pure (rouletteWin ⟨state.length % 37, Nat.mod_lt _ (by decide)⟩ bet)
@@ -288,7 +288,8 @@ theorem isPPT_rouletteToDEMAdversary {encIndex : Fin 37 ↪ List Bool}
           (fun x => by omega))).of_enc_eq fun x =>
         congrArg encIndex (Fin.ext (Nat.mod_mod x 37).symm)
     have _ := (ComputableInPolyTime.of_finite (encOut := encChoiceOut encIndex)
-      fun r : Fin 37 => ((r, (0 : Fin 37)), encUnary r.val)).comp hfin
+      fun r : Fin 37 => ({ msg₀ := r, msg₁ := (0 : Fin 37), state := encUnary r.val } :
+        ChoiceOut (Fin 37))).comp hfin
     simp only [rouletteToDEMAdversary, rouletteReduction, bind_assoc, pure_bind]
     realize_ppt
   guess := by
@@ -313,7 +314,7 @@ private theorem eval_demKeyGame_rouletteToDEMAdversary (width keyLen : ℕ → �
       (ProbComp.eval (ProbComp.sampleModNat (width n) 37)).bind
         (rouletteModGame keyLen encryptSym A n b) := by
   simp only [demKeyGame, demKeyGameOn, rouletteToDEMAdversary, rouletteReduction,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte, pmf_norm]
+    ↓reduceIte, pmf_norm]
   pmf_swap with x
   have hlen :
       (⟨(encUnary (x % 37)).length % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37) =

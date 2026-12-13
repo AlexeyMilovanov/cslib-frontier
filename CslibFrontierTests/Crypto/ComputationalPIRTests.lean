@@ -38,6 +38,7 @@ namespace CslibFrontierTests.Crypto.ComputationalPIRGoldwasserMicali
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.PIR.Computational Cslib.Probability
   Turing.MultiTapeTM
+open scoped Encryption
 
 private def blumModulus77 : ModulusDesc where
   p := 7
@@ -132,6 +133,7 @@ namespace CslibFrontierTests.Crypto.ComputationalPIRGoldwasserMicaliFamily
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.PIR.Computational Cslib.Probability
   Turing.MultiTapeTM
+open scoped Encryption
 
 private def blumModulus77 : ModulusDesc where
   p := 7
@@ -181,21 +183,27 @@ example (m a : ℕ) (hm : 1 ≤ m) :
     ∃ A : ChosenIndexAdversaryFamily (fun n => Fin (recursiveSide m a n ^ (2 * m))),
       A.IsPPT (fun n => encFinNat (recursiveSide m a n ^ (2 * m))) ∧
       ∀ n, 1 ≤ n → ∀ c ∈ (ProbComp.eval (A.choose n)).support,
-        ∃ i₀ i₁ st, c = some ((i₀, i₁), st) ∧ i₀ ≠ i₁ := by
+        ∃ i₀ i₁ st, c = some { msg₀ := i₀, msg₁ := i₁, state := st } ∧ i₀ ≠ i₁ := by
   have hpos : ∀ n, 0 < recursiveSide m a n ^ (2 * m) := fun n =>
     Nat.pow_pos (Nat.pow_pos (Nat.succ_pos n))
-  refine ⟨{ choose := fun n => pure (some ((⟨0, hpos n⟩,
-              ⟨recursiveSide m a n ^ (2 * m) - 1, Nat.sub_lt (hpos n) Nat.one_pos⟩), []))
+  refine ⟨{ choose := fun n => pure (some
+              { msg₀ := ⟨0, hpos n⟩
+                msg₁ := ⟨recursiveSide m a n ^ (2 * m) - 1, Nat.sub_lt (hpos n) Nat.one_pos⟩
+                state := [] })
             guess := fun _ _ q => pure (q.headD false) }, ⟨?_, ?_⟩, ?_⟩
-  · unfold Encryption.encChoiceOut
-    have hpure : ∀ n, ((Option.map fun ((i₀, i₁), st) =>
-          ((encFinNat (recursiveSide m a n ^ (2 * m)) i₀,
-            encFinNat (recursiveSide m a n ^ (2 * m)) i₁), st)) <$>
-        (pure (some ((⟨0, hpos n⟩, ⟨recursiveSide m a n ^ (2 * m) - 1,
-          Nat.sub_lt (hpos n) Nat.one_pos⟩), [])) :
-          ProbComp (Option ((Fin (recursiveSide m a n ^ (2 * m)) ×
-            Fin (recursiveSide m a n ^ (2 * m))) × List Bool)))) =
-        pure (some ((encNat 0, encNat (recursiveSide m a n ^ (2 * m) - 1)), [])) := fun _ => rfl
+  · have hpure : ∀ n, ((Option.map fun c =>
+          ({ msg₀ := encFinNat (recursiveSide m a n ^ (2 * m)) c.msg₀
+             msg₁ := encFinNat (recursiveSide m a n ^ (2 * m)) c.msg₁
+             state := c.state } : Encryption.ChoiceOut (List Bool))) <$>
+        (pure (some
+          { msg₀ := ⟨0, hpos n⟩
+            msg₁ := ⟨recursiveSide m a n ^ (2 * m) - 1, Nat.sub_lt (hpos n) Nat.one_pos⟩
+            state := [] }) :
+          ProbComp (Option (Encryption.ChoiceOut (Fin (recursiveSide m a n ^ (2 * m))))))) =
+        pure (some
+          { msg₀ := encNat 0
+            msg₁ := encNat (recursiveSide m a n ^ (2 * m) - 1)
+            state := [] }) := fun _ => rfl
     simp only [hpure]
     have _ := computableInPolyTime_recursiveSide m a
     realize_ppt
@@ -301,6 +309,7 @@ namespace CslibFrontierTests.Crypto.ComputationalPIRLWE
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.PIR.Computational Cslib.Probability
   Turing.MultiTapeTM
+open scoped Encryption
 
 /-- Concrete joint witness at `n = 2, w = 8, η = 1, r = 4, c = 4, B = 2`
 (`2 ^ 3 * (4 * 3 * 1) = 96 < 256 = 2 ^ 8`): jointly witnesses wrap-around rounding decoding

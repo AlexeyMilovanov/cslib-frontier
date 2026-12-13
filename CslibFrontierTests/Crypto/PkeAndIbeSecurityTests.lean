@@ -129,7 +129,8 @@ example (n : ℕ) {ct : List Bool}
 
 /-- Concrete uniform strict-PPT word adversary choosing two 4-bit messages. -/
 noncomputable def constAdversary : WordAdversary where
-  choose := fun _ _ => pure (([true, false, true, false], [false, true, false, true]), [])
+  choose := fun _ _ => pure
+    { msg₀ := [true, false, true, false], msg₁ := [false, true, false, true], state := [] }
   guess := fun _ _ _ => pure true
 
 /-- `constAdversary` is uniform strict PPT. -/
@@ -501,10 +502,10 @@ though `choose n [true] []` makes `1` query. -/
 private def stateDepSelectiveAdv : SelectiveIBEAdversaryOf Bool where
   target _ := pure ([], [])
   choose _ tState _ :=
-    if tState.isEmpty then pure ((false, true), [])
+    if tState.isEmpty then pure { msg₀ := false, msg₁ := true, state := [] }
     else do
       let _ ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])
-      pure ((false, true), [])
+      pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ ct := pure (ct.headD false)
 
 private theorem stateDepSelectiveAdv_toAdaptive_zero_queries :
@@ -812,7 +813,7 @@ private def d127 : ModulusDesc where
 /-- Canonical ciphertext-first-bit adversary emitting fixed distinct challenge messages `(m₀, m₁)`
 and outputting `ct.getD 0 false` in `guess`. -/
 private def firstBitAdv {Msg : Type} (m₀ m₁ : Msg) : Encryption.AdversaryOf Msg where
-  choose _ _ := pure ((m₀, m₁), [])
+  choose _ _ := pure { msg₀ := m₀, msg₁ := m₁, state := [] }
   guess _ _ ct := pure (ct.getD 0 false)
 
 private abbrev gmFirstBitAdv : Encryption.Adversary :=
@@ -849,7 +850,8 @@ private theorem firstBitAdv_stageControl {Msg : Type} (encMsg : Msg ↪ List Boo
             (Encryption.twoStageWrapperControlBudget kGlue sGlue c d (makeBudget n)
               (maxLen n)).steps := by
   have hchoose : ComputableInPolyTime
-      (fun _ : ℕ × List Bool => ((m₀, m₁), ([] : List Bool)))
+      (fun _ : ℕ × List Bool =>
+        ({ msg₀ := m₀, msg₁ := m₁, state := [] } : Encryption.ChoiceOut Msg))
       (encProd encUnary encBits) (Encryption.encChoiceOut encMsg) :=
     ComputableInPolyTime.const _
   have hguess : ComputableInPolyTime
@@ -921,7 +923,7 @@ private theorem firstBitAdv_stageControl {Msg : Type} (encMsg : Msg ↪ List Boo
 
 /-- Ciphertext-first-bit 1CCA adversary making zero decryption queries (`q1 = 0`, `q2 = 0`). -/
 private def csFirstBitAdv : Encryption.WordCCA2Adversary where
-  choose _ _ := pure (([], []), [])
+  choose _ _ := pure { msg₀ := [], msg₁ := [], state := [] }
   guess _ _ ct := pure (ct.getD 0 false)
 
 private theorem csFirstBitAdv_ct_sensitive :
@@ -940,7 +942,9 @@ private theorem computableInPolyTime_csTestHash :
     (ComputableInPolyTime.snd _ _)
 
 private theorem csFirstBitAdv_isPPT : csFirstBitAdv.IsPPT := by
-  refine ⟨(ComputableInPolyTime.const (([], []), [])).isOraclePPTOn.isOraclePPT, ?_⟩
+  refine ⟨(ComputableInPolyTime.const
+    ({ msg₀ := [], msg₁ := [], state := [] } :
+      Encryption.ChoiceOut (List Bool))).isOraclePPTOn.isOraclePPT, ?_⟩
   have hguess : ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => x.2.2.getD 0 false)
       Encryption.encGuessInput encBool := by
@@ -1076,3 +1080,28 @@ private theorem qrControlWithin_not_indistinguishableWithin_half :
 end CslibFrontierTests.Crypto.ConcretePkeSuite
 
 end ConcretePkeSuiteSection
+
+/-! ## ChoiceOutEnc -/
+
+section ChoiceOutEncSection
+
+namespace CslibFrontierTests.Crypto.ChoiceOutEnc
+
+open Cslib.Crypto.Encryption Turing.MultiTapeTM
+
+/-- `encChoiceOut` reproduces the exact left-grouped bitstring layout of the former
+`encProd (encProd encMsg encMsg) encBits` tuple encoding by `rfl`. -/
+example {Msg : Type} (encMsg : Msg ↪ List Bool) (c : ChoiceOut Msg) :
+    encChoiceOut encMsg c =
+      encProd (encProd encMsg encMsg) encBits ((c.msg₀, c.msg₁), c.state) :=
+  rfl
+
+/-- Computable `DecidableEq` instance on `ChoiceOut` checks fieldwise equality by `decide`. -/
+example :
+    ({ msg₀ := false, msg₁ := true, state := [true] } : ChoiceOut Bool) ≠
+      { msg₀ := false, msg₁ := true, state := [false] } := by
+  decide
+
+end CslibFrontierTests.Crypto.ChoiceOutEnc
+
+end ChoiceOutEncSection

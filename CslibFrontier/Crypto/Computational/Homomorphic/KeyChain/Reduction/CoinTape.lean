@@ -41,15 +41,16 @@ open Probability Turing.MultiTapeTM
 /-- Every original choice is rejected or records the sampled keys and a genuine secret bit.
 In particular, validity is derived from the sampler rather than assumed of every decoded word. -/
 theorem chooseLinkAt_support (E : Scheme) (n beforeCount afterCount cut : ℕ)
-    (challengePk : List Bool) (choice : (Bool × Bool) × List Bool)
+    (challengePk : List Bool) (choice : Encryption.ChoiceOut Bool)
     (hchoice : choice ∈ (ProbComp.eval
       (E.chooseLinkAt n beforeCount afterCount cut challengePk)).support) :
     choice = rejectLinkChoice ∨ ∃ before predecessor after,
       before.length = beforeCount ∧ after.length = afterCount ∧
       (∀ key ∈ before ++ predecessor :: after, key ∈ (ProbComp.eval (E.keyGen n)).support) ∧
       cut < predecessor.2.length ∧
-      choice = ((predecessor.2.getD cut false, false),
-        activeLinkState before predecessor challengePk after cut) := by
+      choice =
+        { msg₀ := predecessor.2.getD cut false, msg₁ := false,
+          state := activeLinkState before predecessor challengePk after cut } := by
   supp_cases hchoice [chooseLinkAt, ProbComp.mem_support_replicate_iff,
       apply_ite ProbComp.eval] with
     ⟨before, ⟨hbeforeLength, hbeforeKeys⟩, predecessor, hpredecessor, after,

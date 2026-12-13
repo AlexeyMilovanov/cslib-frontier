@@ -38,6 +38,7 @@ public section
 namespace Cslib.Crypto.Homomorphic.Scheme
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 variable {E : Scheme}
   (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
@@ -59,10 +60,10 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
     (hafter : ComputableInPolyTime afterCount input encUnary)
     (hindex : ComputableInPolyTime bitIndex input encUnary)
     (hpk : ComputableInPolyTime challengePk input encBits) :
-    IsPPTOn input (encProd (encProd encBool encBool) encBits)
+    IsPPTOn input (Encryption.encChoiceOut encBool)
       (fun a => E.chooseLinkAt (n a) (beforeCount a) (afterCount a) (bitIndex a)
         (challengePk a)) := by
-  realize_ppt [chooseLinkAt, activeLinkState]
+  realize_ppt [chooseLinkAt, activeLinkState, rejectLinkChoice]
 
 include hencrypt htest in
 /-- The guessing stage is native strict PPT on every saved string, including malformed ones. -/

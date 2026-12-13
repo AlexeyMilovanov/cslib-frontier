@@ -645,13 +645,13 @@ noncomputable def pedersenHidingAdversary (adversary : Encryption.WordAdversary)
     (d : F.Desc) :
     TwoStage (F.Carrier d) (MessagePair (ZMod (F.order d))) (F.Carrier d) Bool (List Bool) where
   choose h := do
-    let ⟨⟨m₀, m₁⟩, state⟩ ← adversary.choose n (F.pedersenScheme.encodeKey ⟨d, h⟩)
+    let choice ← adversary.choose n (F.pedersenScheme.encodeKey ⟨d, h⟩)
     let pair : MessagePair (ZMod (F.order d)) := open Classical in
-      if F.ValidPedersenMessage d m₀ ∧ F.ValidPedersenMessage d m₁ then
-        ⟨ofBits m₀, ofBits m₁⟩
+      if F.ValidPedersenMessage d choice.msg₀ ∧ F.ValidPedersenMessage d choice.msg₁ then
+        ⟨ofBits choice.msg₀, ofBits choice.msg₁⟩
       else
-        ⟨ofBits m₀, ofBits m₀⟩
-    return (pair, state)
+        ⟨ofBits choice.msg₀, ofBits choice.msg₀⟩
+    return (pair, choice.state)
   guess state c := adversary.guess n state (F.encode d c)
 
 /-- At a fixed key `⟨d, h⟩`, the native word-level hiding game `pedersenScheme.hidingForKey` is
@@ -667,13 +667,13 @@ theorem advantage_pedersenHidingForKey_typed_le (adversary : Encryption.WordAdve
     eval_pedersen_commitment, pedersenCommitLaw, ite_true, bind_assoc, pure_bind,
     ProbComp.eval_bind, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
   peel_binds choice
-  rcases choice with ⟨⟨m₀, m₁⟩, state⟩
-  by_cases hv : F.ValidPedersenMessage d m₀ ∧ F.ValidPedersenMessage d m₁ <;> cases b <;>
+  by_cases hv : F.ValidPedersenMessage d choice.msg₀ ∧ F.ValidPedersenMessage d choice.msg₁ <;>
+    cases b <;>
     simpa only [hv, and_true, and_false, false_and, ↓reduceIte, Bool.false_eq_true,
       MessagePair.select, Bool.cond_true, Bool.cond_false, pedersenCommitPairLaw, PMF.bind_map,
       Function.comp_def] using
       F.advantage_bind_pedersenCommitProb_le n ⟨d, h⟩ _
-        (fun co => ProbComp.eval (adversary.guess n state co.1))
+        (fun co => ProbComp.eval (adversary.guess n choice.state co.1))
 
 /-- For any non-identity commitment key `h ≠ 0`, any (even computationally unbounded)
 `Encryption.WordAdversary` has distinguishing advantage at most `2 / 2 ^ n` between `bit = false`

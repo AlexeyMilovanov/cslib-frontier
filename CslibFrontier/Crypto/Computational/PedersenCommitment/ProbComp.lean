@@ -70,7 +70,7 @@ public section
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Encryption
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -221,13 +221,13 @@ theorem pedersenScheme_statisticalHiding (setup : ℕ → PMF F.Desc)
 noncomputable def pedersenHidingProbExperiment (adversary : Encryption.WordAdversary)
     (bit : Bool) (n : ℕ) (d : F.Desc) : ProbComp Bool := do
   let key ← F.pedersenKeyGenProb n d
-  let ⟨⟨m₀, m₁⟩, state⟩ ← adversary.choose n (F.pedersenScheme.encodeKey key)
+  let choice ← adversary.choose n (F.pedersenScheme.encodeKey key)
   let msg :=
-    if bit && F.validPedersenMessageBool key.desc m₀ &&
-        F.validPedersenMessageBool key.desc m₁ then m₁
-    else m₀
+    if bit && F.validPedersenMessageBool key.desc choice.msg₀ &&
+        F.validPedersenMessageBool key.desc choice.msg₁ then choice.msg₁
+    else choice.msg₀
   let ⟨commitment, _⟩ ← F.pedersenCommitProb n key msg
-  adversary.guess n state commitment
+  adversary.guess n choice.state commitment
 
 /-- Evaluating `pedersenHidingProbExperiment` at a fixed group description `d` runs
 `pedersenKeyGenProb n d` followed by `F.pedersenScheme.hidingForKey`. -/
@@ -240,9 +240,9 @@ theorem eval_pedersenHidingProbExperiment (adversary : Encryption.WordAdversary)
   simp only [pedersenHidingProbExperiment, CommitmentScheme.hidingForKey, pedersenScheme,
     ProbComp.eval_bind, PMF.monad_bind_eq_bind]
   congr 1 with key : 1
-  congr 1 with ⟨⟨m₀, m₁⟩, state⟩ : 1
-  by_cases hv0 : F.ValidPedersenMessage key.desc m₀ <;>
-    by_cases hv1 : F.ValidPedersenMessage key.desc m₁ <;> cases bit <;>
+  congr 1 with choice : 1
+  by_cases hv0 : F.ValidPedersenMessage key.desc choice.msg₀ <;>
+    by_cases hv1 : F.ValidPedersenMessage key.desc choice.msg₁ <;> cases bit <;>
     simp [hv0, hv1]
 
 /-- Averaging `pedersenHidingProbExperiment` over `d ← setup n` yields

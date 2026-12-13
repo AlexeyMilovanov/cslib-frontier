@@ -205,7 +205,8 @@ theorem publicKeyGame_uniformEnsemble (n m w : ℕ → ℕ)
     Encryption.publicKeyGame (LWE.uniformEnsemble n m w security)
       (fun k => encryptSerialized (n k) (m k) (w k)) adversary bit security =
         uniformPublicGame (n := n security) (m := m security) (w := w security)
-          (fun A => ProbComp.eval (adversary.choose security (LWE.serializePublicMatrix A)))
+          (fun A => (ProbComp.eval (adversary.choose security (LWE.serializePublicMatrix A))).map
+            fun c => ((c.msg₀, c.msg₁), c.state))
           (fun state ciphertext =>
             ProbComp.eval (adversary.guess security state (serializeCiphertext ciphertext)))
           bit := by

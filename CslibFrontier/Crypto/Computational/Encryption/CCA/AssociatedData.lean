@@ -270,7 +270,7 @@ trivial associated data `() : Unit`. -/
 @[expose] def CCA2AdversaryOf.toADUnit {Msg : Type} (adversary : CCA2AdversaryOf Msg) :
     ADCCA2AdversaryOf Msg Unit where
   choose n pk :=
-    (fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, (), ChoiceOut.state p⟩) <$>
+    (fun p => ⟨p.msg₀, p.msg₁, (), p.state⟩) <$>
       adversary.choose n pk
   guess := adversary.guess
 
@@ -485,7 +485,7 @@ noncomputable def CCA2AdversaryOf.toADFramed {Msg AD : Type}
     ADCCA2AdversaryOf Msg AD where
   choose n pk :=
     frameADProgram encAD ad₀
-      ((fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, ad₀, ChoiceOut.state p⟩) <$>
+      ((fun p => ⟨p.msg₀, p.msg₁, ad₀, p.state⟩) <$>
         adversary.choose n pk)
   guess n state ct :=
     frameADProgram encAD ad₀ (adversary.guess n state ct)
@@ -551,10 +551,9 @@ theorem eval_cca2ADGameOn_toADFramed {Msg AD Out : Type}
     simp [cca2ADPhase1Oracle, cca2Phase1Oracle, encProd_apply, encBits_apply,
       undelimit_delimit_append, dropDelimited_delimit_append, hdec keys hkeys]
   rw [runWith_frameADProgram encAD ad₀ _ _ hp1, ProbOracleComp.runWith_map]
-  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.state, ChoiceOut.msgs]
+  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq]
   congr 1 with choiceOut : 1
-  cases valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2
+  cases valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁
   · simp
   · simp only [↓reduceIte, henc keys hkeys]
     congr 1 with ct : 1

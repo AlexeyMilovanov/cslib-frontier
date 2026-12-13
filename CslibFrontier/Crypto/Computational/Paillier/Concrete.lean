@@ -75,25 +75,25 @@ private def dcrPrepChoose : ℕ × ℕ × ℕ → ℕ × List Bool :=
 private def dcrPrepGuess (bit : Bool) :
     ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit → ℕ × List Bool × List Bool :=
   fun ⟨⟨⟨n, N, y⟩, choice⟩, _⟩ =>
-    (n, ChoiceOut.state choice,
+    (n, choice.state,
       encNat (powMod (N ^ 2) (1 + N)
-        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) * y % N ^ 2))
+        (if bit then choice.msg₁ else choice.msg₀) * y % N ^ 2))
 
 private def dcrPost :
     (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool → Bool :=
   fun ⟨⟨⟨⟨n, N, _⟩, choice⟩, _⟩, b⟩ =>
-    validMessages n (encNat N) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) && b
+    validMessages n (encNat N) choice.msg₀ choice.msg₁ && b
 
 private theorem computableInPolyTime_dcrPost :
     ComputableInPolyTime dcrPost
       (encProd (encProd (encProd encModulusChallengeInput (encChoiceOut encNat))
         (encFinEnum Unit)) encBool) encBool := by
   have heq : dcrPost = fun ⟨⟨⟨⟨_, N, _⟩, choice⟩, _⟩, b⟩ =>
-      decide (ChoiceOut.msg₀ choice < N ∧ ChoiceOut.msg₁ choice < N) && b := by
+      decide (choice.msg₀ < N ∧ choice.msg₁ < N) && b := by
     funext ⟨⟨⟨⟨_, _, _⟩, _⟩, _⟩, _⟩
     simp only [dcrPost, validMessages, ofBits_encNat]
   rw [heq]
-  realize_ppt [ChoiceOut.msg₀, ChoiceOut.msg₁]
+  realize_ppt
 
 end Timing
 
@@ -112,7 +112,7 @@ theorem exists_withinControlProfile_dcrDistinguisher :
     (hpost := computableInPolyTime_dcrPost) (prepChoose := dcrPrepChoose)
     (glue := fun _ => (pure () : ProbComp Unit)) (prepGuess := dcrPrepGuess bit)
     (by realize_ppt [dcrPrepChoose]) (by realize_ppt)
-    (by cases bit <;> realize_ppt [dcrPrepGuess, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state])
+    (by cases bit <;> realize_ppt [dcrPrepGuess])
   obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
   refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,
@@ -145,7 +145,7 @@ theorem exists_withinControlProfile_dcrDistinguisher :
   simp only [dcrDistinguisher, dcrPrepChoose, dcrPrepGuess, dcrPost, ProbComp.eval_bind,
     ProbComp.eval_pure]
   refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : validMessages x.1 (encNat x.2.1) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+  by_cases hv : validMessages x.1 (encNat x.2.1) choice.msg₀ choice.msg₁
   · simp only [hv, Bool.true_and, ↓reduceIte, PMF.bind_pure]
   · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_const,
       ProbComp.eval_pure]

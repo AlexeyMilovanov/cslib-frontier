@@ -23,8 +23,8 @@ open Turing.MultiTapeTM Leveled Leveled.ModLeveledGameParameters
 
 private def key (_ : ℕ) (_ : List Bool) : List Bool × List Bool := ([false], [])
 private def encrypt (a : ℕ × List Bool × Bool) (_ : List Bool) : List Bool := [a.2.2]
-private def choose (a : ℕ × List Bool) (_ : List Bool) : (Bool × Bool) × List Bool :=
-  ((false, true), a.2)
+private def choose (a : ℕ × List Bool) (_ : List Bool) : Encryption.ChoiceOut Bool :=
+  { msg₀ := false, msg₁ := true, state := a.2 }
 private def guess (a : ℕ × List Bool × List Bool) (_ : List Bool) : Bool := a.2.2.getD 1 false
 
 private def scheme : Scheme where
@@ -51,7 +51,9 @@ private theorem encP :
   exact ComputableInPolyTime.bitsCons hid.fst'.snd'.snd' (.const [])
 private theorem chP : ComputableInPolyTime (fun x => choose x.1 x.2) encChooseCoinsInput
     (Encryption.encChoiceOut encBool) :=
-  (ComputableInPolyTime.const (false, true)).prod (ComputableInPolyTime.fst _ _).snd'
+  Encryption.encChoiceOut_mk_polyTime encBool
+    (ComputableInPolyTime.const (⟨false, true⟩ : MessagePair Bool))
+    (ComputableInPolyTime.fst _ _).snd'
 private theorem guP : ComputableInPolyTime (fun x => guess x.1 x.2)
     (encProd Encryption.encGuessInput encBits) encBool := by
   have hid := ComputableInPolyTime.id' (encIn := encProd Encryption.encGuessInput encBits)
@@ -63,7 +65,7 @@ example (world : Bool) : modLeveledGameCoins key encrypt choose guess emptyBudge
 
 -- The saved output increases with chain depth although the choice and guess seeds stay empty.
 example :
-    let saved := fun n => ((prepare (primitive n) 0 0).choose key encrypt choose [false] []).2
+    let saved := fun n => ((prepare (primitive n) 0 0).choose key encrypt choose [false] []).state
     0 < (saved 0).length ∧ (saved 0).length < (saved 2).length ∧
       (encrypt (0, [false], true) []).length = 1 := by decide +kernel
 
@@ -166,8 +168,8 @@ private def alternateEncrypt (extra : List Bool) (a : ℕ × List Bool × Bool) 
   if a.2.1.getD 0 false then extra else [a.2.2]
 
 private def alternateChoose (extra : List Bool) (a : ℕ × List Bool) (_ : List Bool) :
-    (Bool × Bool) × List Bool :=
-  ((false, true), if a.2.getD 0 false then [] else extra)
+    Encryption.ChoiceOut Bool :=
+  { msg₀ := false, msg₁ := true, state := if a.2.getD 0 false then [] else extra }
 
 private def alternateScheme (extra : List Bool) : Scheme :=
   { scheme with encrypt := fun n pk b => pure (alternateEncrypt extra (n, pk, b) []) }
@@ -200,7 +202,8 @@ private theorem alternateChP (extra : List Bool) :
       (Encryption.encChoiceOut encBool) := by
   have hid := ComputableInPolyTime.id' (encIn := encChooseCoinsInput)
   have ht := (ComputableInPolyTime.bitsGetD false).comp (hid.fst'.snd'.prod (.const 0))
-  exact (ComputableInPolyTime.const (false, true)).prod
+  exact Encryption.encChoiceOut_mk_polyTime encBool
+    (ComputableInPolyTime.const (⟨false, true⟩ : MessagePair Bool))
     (ComputableInPolyTime.ite' ht (.const []) (.const extra))
 
 -- The previous rectangular output hypothesis would charge the unreachable artifact and key.
@@ -210,8 +213,9 @@ example (n L V : ℕ) (extra : List Bool)
     extra.length ≤ V ∧ extra.length ≤ L := by
   have c := h.choose ([], []) (by change 1 ≤ 7 + 0 * _; omega)
   have e := h.encrypt [true] (by decide) false
-  exact ⟨c.2 ((false, true), extra) (by
-      change _ ∈ (ProbComp.eval (pure ((false, true), extra))).support
+  exact ⟨c.2 { msg₀ := false, msg₁ := true, state := extra } (by
+      change _ ∈ (ProbComp.eval (pure
+        ({ msg₀ := false, msg₁ := true, state := extra } : Encryption.ChoiceOut Bool))).support
       simp),
     e.2 extra (by simp [alternateScheme, alternateEncrypt])⟩
 
@@ -377,7 +381,7 @@ example (world : Bool) :
   let e := fun n => peak n (GameCall.charge 0 E 0 0)
   let c := fun n => peak n (GameCall.charge 0 0 C 0)
   let g := fun n => peak n (GameCall.charge 0 0 0 G)
-  let savedLength := GameCall.charge 0 0 (fun a => (choose a.1 a.2).2.length) 0
+  let savedLength := GameCall.charge 0 0 (fun a => (choose a.1 a.2).state.length) 0
   let V := fun n => peak n savedLength
   have outputs (w : Bool) (a : FullTape) (call : GameCall)
       (hm : call ∈ replayCalls positiveKey encrypt choose w (positiveParameters a.n, a.tape)) :

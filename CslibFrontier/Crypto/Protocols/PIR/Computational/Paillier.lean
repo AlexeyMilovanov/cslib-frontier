@@ -99,7 +99,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Crypto.BalancedModulus Cslib.Probability Turing.MultiTapeTM
-open scoped Cslib.Probability.PMF
+open scoped Cslib.Probability.PMF Encryption
 
 /-! ### Part A: Bitwise Paillier `WordINDCPA` from `DCR` -/
 
@@ -123,7 +123,9 @@ theorem isPPTOn_paillierEncryptBit :
 
 private def bitToNatAdversary (A : Encryption.Adversary) : Encryption.AdversaryOf ℕ where
   choose n pk :=
-    (fun ((b₀, b₁), st) => ((if b₀ then (1 : ℕ) else 0, if b₁ then (1 : ℕ) else 0), st)) <$>
+    (fun c =>
+      { msg₀ := if c.msg₀ then (1 : ℕ) else 0,
+        msg₁ := if c.msg₁ then (1 : ℕ) else 0, state := c.state }) <$>
       A.choose n pk
   guess n st ct := A.guess n st ct
 
@@ -131,7 +133,6 @@ private theorem isPPT_bitToNatAdversary {A : Encryption.Adversary} (hA : A.IsPPT
     (bitToNatAdversary A).IsPPT encNat where
   choose := by
     have hc := hA.choose
-    unfold Encryption.encChoiceOut at hc ⊢
     realize_ppt [bitToNatAdversary]
   guess := hA.guess
 
@@ -154,8 +155,7 @@ private theorem eval_game_bitToNatAdversary (gen : ℕ → ProbComp BalancedModu
     have hlt : 1 < d.modulus := d.one_lt_modulus
     simp only [Paillier.validMessages, ofBits_encNat, decide_eq_true_eq]
     constructor <;> split_ifs <;> omega
-  simp only [Function.comp_apply, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hvalid, ↓reduceIte, paillierEncryptBit]
+  simp only [Function.comp_apply, hvalid, ↓reduceIte, paillierEncryptBit]
   cases bit <;> rfl
 
 /-- Single-bit Paillier encryption (`Paillier.keyGen gen`, `paillierEncryptBit`) is `INDCPA`-secure

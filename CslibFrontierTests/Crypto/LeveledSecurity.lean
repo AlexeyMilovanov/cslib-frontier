@@ -59,7 +59,7 @@ private def stateBit (word : List Bool) : Bool :=
 
 /-- Save the exact full artifact; guessing checks the fresh tag and decodes the exposed bit. -/
 private def adversary : Encryption.Adversary where
-  choose _ word := pure ((stateBit word, !(stateBit word)), word)
+  choose _ word := pure { msg₀ := stateBit word, msg₁ := !(stateBit word), state := word }
   guess _ state ciphertext :=
     pure (!(ciphertext.getD 0 true) && (ciphertext.getD 2 false ^^ stateBit state))
 
@@ -69,10 +69,12 @@ example (nonce : Bool) :
       ([[false], [true], [false]],
         [[[true, false, false], [true, false, nonce]],
           [[false, false, true], [false, false, false]]])) =
-      pure ((nonce, !nonce), encPublicKey
-        ([[false], [true], [false]],
-          [[[true, false, false], [true, false, nonce]],
-            [[false, false, true], [false, false, false]]])) := by
+      pure
+        { msg₀ := nonce, msg₁ := !nonce,
+          state := encPublicKey
+            ([[false], [true], [false]],
+              [[[true, false, false], [true, false, nonce]],
+                [[false, false, true], [false, false, false]]]) } := by
   simp [adversary, stateBit]
 
 -- Every complete artifact is retained through both stages, including the depth-zero artifact.
@@ -162,6 +164,7 @@ private theorem stateBit_poly : ComputableInPolyTime stateBit encBits encBool :=
 attribute [local fun_prop] stateBit_poly
 
 private theorem adversary_ppt : adversary.IsPPT := by
+  open scoped Encryption in
   constructor <;> dsimp only [adversary] <;> ppt
 
 -- Both stages charge the full artifact and saved word. A nonconstant family is still uniform.
@@ -290,7 +293,7 @@ example :
     ∃ (c_kg d_kg c_enc d_enc c_ch d_ch c_gu d_gu : ℕ)
       (evalKey : ℕ → List Bool → List Bool × List Bool)
       (evalEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalChoose : (ℕ × List Bool) → List Bool → ((Bool × Bool) × List Bool))
+      (evalChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGuess : (ℕ × List Bool × List Bool) → List Bool → Bool),
       let pkBound (n : ℕ) := c_kg * (n + 1) ^ d_kg
       let ctBound (n : ℕ) := c_enc * (2 * n + 2 * pkBound n + 5) ^ d_enc
@@ -305,7 +308,7 @@ example :
         (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits ∧
       ComputableInPolyTime (fun (x, coins) => evalChoose x coins)
         (encProd (encProd encUnary encBits) encBits)
-        (encProd (encProd encBool encBool) encBits) ∧
+        (Encryption.encChoiceOut encBool) ∧
       ComputableInPolyTime (fun (x, coins) => evalGuess x coins)
         (encProd (encProd encUnary (encProd encBits encBits)) encBits) encBool ∧
       (∀ n, ProbComp.eval (fixture.keyGen n) =
@@ -323,7 +326,7 @@ example :
         ProbComp.eval (adversary.choose n pk') =
           (BitString.uniformList (advChooseBudget n)).map (evalChoose (n, pk')) ∧
         ∀ choice ∈ (ProbComp.eval (adversary.choose n pk')).support,
-          choice.2.length ≤ advChooseBudget n) ∧
+          choice.state.length ≤ advChooseBudget n) ∧
       (∀ n state ct', state.length ≤ advChooseBudget n → ct'.length ≤ ctBound n + 1 →
         ProbComp.eval (adversary.guess n state ct') =
           (BitString.uniformList (advGuessBudget n)).map (evalGuess (n, state, ct'))) ∧
@@ -346,7 +349,7 @@ example :
 private noncomputable def inputSizedAdversary : Encryption.Adversary where
   choose _ word := do
     let seed ← BitString.sampleList word.length
-    pure ((seed.headD false, false), word ++ seed)
+    pure { msg₀ := seed.headD false, msg₁ := false, state := word ++ seed }
   guess _ state ciphertext := do
     let seed ← BitString.sampleList state.length
     pure (seed.headD false ^^ ciphertext.headD false)
@@ -361,8 +364,11 @@ private theorem inputSizedAdversary_ppt : inputSizedAdversary.IsPPT := by
     have hhead := (ComputableInPolyTime.headD
       (encA := encBool) (encL := encBits) false).comp hq.snd'
     simpa only [inputSizedAdversary, bind_pure_comp, Function.comp_def] using
-      hsample.map_with (f := fun p seed => ((seed.headD false, false), p.2 ++ seed))
-        ((hhead.prod (ComputableInPolyTime.const false)).prod
+      hsample.map_with (f := fun p seed =>
+        ({ msg₀ := seed.headD false, msg₁ := false, state := p.2 ++ seed } :
+          Encryption.ChoiceOut Bool))
+        (Encryption.encChoiceOut_mk_polyTime encBool
+          (encMessagePair_mk_polyTime hhead (ComputableInPolyTime.const false))
           (hq.fst'.snd'.bitsAppend hq.snd'))
   · have hp := ComputableInPolyTime.id' (encIn := Encryption.encGuessInput)
     have hsample := (ComputableInPolyTime.length_bits.comp hp.snd'.fst').sampleList
@@ -380,9 +386,9 @@ private theorem inputSizedAdversary_ppt : inputSizedAdversary.IsPPT := by
       hsample.map_with (f := fun (p : ℕ × List Bool × List Bool) (seed : List Bool) =>
         seed.headD false ^^ p.2.2.headD false) hpost
 
-example (word : List Bool) (choice : (Bool × Bool) × List Bool)
+example (word : List Bool) (choice : Encryption.ChoiceOut Bool)
     (hchoice : choice ∈ (ProbComp.eval (inputSizedAdversary.choose 0 word)).support) :
-    choice.2.length = 2 * word.length := by
+    choice.state.length = 2 * word.length := by
   simp only [inputSizedAdversary, ProbComp.eval_bind, BitString.eval_sampleList,
     ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hchoice
   obtain ⟨seed, hseed, rfl⟩ := hchoice
@@ -406,10 +412,10 @@ example (depthBudget : ℕ → ℕ)
           challenge ∈ (ProbComp.eval (fixture.encrypt n target.1 message)).support →
         ProbComp.eval ((fixture.modLinkAdversary (fun _ => 0) (fun n => 2 * depthBudget n)
           (fun _ => 2) (publicKeyGame fixture inputSizedAdversary bit)).guess n
-            choice.2 challenge) =
+            choice.state challenge) =
           (BitString.uniformList (leveledGuessCoinBudget (2 * depthBudget n) 2
             (encCoins n) (chooseCoins n) (guessCoins n))).map
-              (evaluate (n, choice.2, challenge)) := by
+              (evaluate (n, choice.state, challenge)) := by
   obtain ⟨encCoins, chooseCoins, guessCoins, evaluate, _, _, _, hevaluate, hpoly, hlaw⟩ :=
     Scheme.exists_modLinkAdversary_guess_coin_evaluator keyGen_ppt encrypt_ppt
       inputSizedAdversary_ppt (coins := fun _ => 0) (budget := depthBudget)

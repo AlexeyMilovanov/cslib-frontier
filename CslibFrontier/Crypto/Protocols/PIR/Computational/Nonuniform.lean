@@ -69,6 +69,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 namespace SingleServerCPIRFamily
 
@@ -146,8 +147,9 @@ private def queryTestToAdvisedWordAdversary
     Encryption.AdvisedAdversaryOf (List Bool) where
   choose := fun ⟨⟨_, advice⟩, pk⟩ =>
     let pair := undelimit advice
-    pure (((undelimit pair.tail, dropDelimited pair.tail),
-      pair.headD false :: encProd encBits encBits (pk, dropDelimited advice)))
+    pure ({
+      msg₀ := undelimit pair.tail, msg₁ := dropDelimited pair.tail,
+      state := pair.headD false :: encProd encBits encBits (pk, dropDelimited advice) })
   guess n st ct :=
     if st.headD false then
       test ((n, dropDelimited st.tail), encProd encBits encBits (undelimit st.tail, ct))
@@ -160,7 +162,7 @@ private theorem isPPT_queryTestToAdvisedWordAdversary
     (queryTestToAdvisedWordAdversary test).IsPPT encBits := by
   unfold encAdvisedInput encAdvisedInputWith at htest
   refine ⟨?_, ?_⟩
-  · unfold Encryption.encChoiceOut encAdvisedInput encAdvisedInputWith
+  · unfold encAdvisedInput encAdvisedInputWith
     realize_ppt [queryTestToAdvisedWordAdversary]
   · unfold Encryption.encGuessInput
     realize_ppt [queryTestToAdvisedWordAdversary]

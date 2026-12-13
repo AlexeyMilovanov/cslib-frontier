@@ -249,7 +249,7 @@ saving `mpk`, and deciding between `m₀ n` and `m₁ n` via `pred n mpk ct`. -/
     (m₀ m₁ : ℕ → Msg) (pred : ℕ → List Bool → List Bool → Bool) :
     SelectiveIBEAdversaryOf Msg where
   target n := pure (targetId n, [])
-  choose n _ mpk := pure ((m₀ n, m₁ n), mpk)
+  choose n _ mpk := pure { msg₀ := m₀ n, msg₁ := m₁ n, state := mpk }
   guess n mpk ct := pure (pred n mpk ct)
 
 /-- `plaintextRevealSelectiveAdv` is uniform strict (oracle) PPT whenever `targetId`, `m₀`, `m₁`,
@@ -268,7 +268,8 @@ theorem isPPT_plaintextRevealSelectiveAdv {Msg : Type} (encMsg : Msg ↪ List Bo
     exact htarget.isPPTOn
   choose := by
     have hchoose : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => ((m₀ x.1, m₁ x.1), x.2.2))
+        (fun x : ℕ × List Bool × List Bool =>
+          ({ msg₀ := m₀ x.1, msg₁ := m₁ x.1, state := x.2.2 } : ChoiceOut Msg))
         (encProd encUnary (encProd encBits encBits)) (encChoiceOut encMsg) := by fun_prop
     exact hchoose.isOraclePPTOn
   guess := hpred.isOraclePPTOn

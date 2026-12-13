@@ -323,14 +323,15 @@ noncomputable def bitwiseToSingleAt
     (maxLen : ℕ → ℕ) (adversary : WordAdversary) (split : ℕ) : Adversary where
   choose n pk := do
     let choice ← adversary.choose n pk
-    let m₀ := ChoiceOut.msg₀ choice
-    let m₁ := ChoiceOut.msg₁ choice
+    let m₀ := choice.msg₀
+    let m₁ := choice.msg₁
     if valid n pk m₀ m₁ && decide (split < m₀.length) && decide (split < maxLen n) then
-      return ((m₀.getD split false, m₁.getD split false),
-        encBitwiseToSingleState ⟨true, pk, m₁.take split, m₀.drop (split + 1),
-          ChoiceOut.state choice⟩)
+      return
+        { msg₀ := m₀.getD split false, msg₁ := m₁.getD split false,
+          state := encBitwiseToSingleState ⟨true, pk, m₁.take split, m₀.drop (split + 1),
+            choice.state⟩ }
     else
-      return ((false, false), rejectBitwiseToSingleState)
+      return { msg₀ := false, msg₁ := false, state := rejectBitwiseToSingleState }
   guess n state ct :=
     let decoded := bitwiseToSingleStateDecoder.decode state
     if decoded.active then do
@@ -364,7 +365,7 @@ private theorem isPPTOn_bitwiseToSingleAt_choose
     (hadversary : adversary.IsPPT) :
     IsPPTOn (encProd (encProd encUnary encBits) encUnary) (encChoiceOut encBool)
       (fun p => (bitwiseToSingleAt valid encrypt maxLen adversary p.2).choose p.1.1 p.1.2) := by
-  realize_ppt [bitwiseToSingleAt, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
+  realize_ppt [bitwiseToSingleAt]
 
 /-- `bitwiseToSingleAt` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
 polynomial time and `encrypt` and `adversary` are strict PPT. -/
@@ -424,11 +425,11 @@ noncomputable def bitwiseHybridGameOn
     (adversary : WordAdversary) (split n : ℕ) : ProbComp Bool := do
   let keys ← keyGen n
   let choice ← adversary.choose n keys.1
-  let m₀ := ChoiceOut.msg₀ choice
-  let m₁ := ChoiceOut.msg₁ choice
+  let m₀ := choice.msg₀
+  let m₁ := choice.msg₁
   if valid n keys.1 m₀ m₁ then
     let ct ← bitwiseEncrypt encrypt n keys.1 (m₁.take split ++ m₀.drop split)
-    adversary.guess n (ChoiceOut.state choice) ct
+    adversary.guess n choice.state ct
   else
     return false
 
@@ -441,7 +442,7 @@ noncomputable def bitwiseHybridGameOn
     ProbComp.eval (bitwiseHybridGameOn valid keyGen encrypt adversary 0 n) =
       ProbComp.eval (gameOn valid keyGen (bitwiseEncrypt encrypt) adversary false n) := by
   simp only [bitwiseHybridGameOn, gameOn, List.take_zero, List.drop_zero, List.nil_append,
-    Bool.false_eq_true, ↓reduceIte, ChoiceOut.state]
+    Bool.false_eq_true, ↓reduceIte]
 
 /-- When every admissible challenge pair on supported keys has equal lengths at most `split`,
 `bitwiseHybridGameOn` at `split` is the `true` side of `gameOn`. -/
@@ -454,12 +455,12 @@ theorem eval_bitwiseHybridGameOn_of_le
       valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length ∧ m₀.length ≤ split) :
     ProbComp.eval (bitwiseHybridGameOn valid keyGen encrypt adversary split n) =
       ProbComp.eval (gameOn valid keyGen (bitwiseEncrypt encrypt) adversary true n) := by
-  simp only [bitwiseHybridGameOn, gameOn, pmf_norm, ↓reduceIte, ChoiceOut.state]
+  simp only [bitwiseHybridGameOn, gameOn, pmf_norm, ↓reduceIte]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
     congrArg (PMF.bind _) (funext fun choice => ?_)
-  by_cases hv : valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) = true
+  by_cases hv : valid n keys.1 choice.msg₀ choice.msg₁ = true
   · obtain ⟨heq, hle⟩ := hlen keys hkeys _ _ hv
-    have hle₁ : (ChoiceOut.msg₁ choice).length ≤ split := heq ▸ hle
+    have hle₁ : choice.msg₁.length ≤ split := heq ▸ hle
     simp only [hv, ↓reduceIte, List.take_of_length_le hle₁, List.drop_eq_nil_of_le hle,
       List.append_nil]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -492,28 +493,27 @@ theorem bitwiseHybridGameOn_step_gap
     Bool.and_true, pmf_norm, ↓reduceIte, Bool.false_eq_true, apply_ite ProbComp.eval]
   refine PMF.bind_apply_add_eq_on_support fun keys hkeys =>
     PMF.bind_apply_add_eq_on_support fun choice _ => ?_
-  let m₀ := ChoiceOut.msg₀ choice
-  let m₁ := ChoiceOut.msg₁ choice
+  let m₀ := choice.msg₀
+  let m₁ := choice.msg₁
   by_cases hv : valid n keys.1 m₀ m₁ = true
   · have hlenEq : m₀.length = m₁.length := heqLen keys hkeys m₀ m₁ hv
     by_cases hs : split < m₀.length
     · have hs₁ : split < m₁.length := hlenEq ▸ hs
       simp only [m₀, m₁, hv, decide_eq_true hs, Bool.and_self, ↓reduceIte,
-        PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk,
-        bitwiseToSingleStateDecoder.decode_enc]
+        PMF.pure_bind, bitwiseToSingleStateDecoder.decode_enc]
       have hsplice (b : Bool) :
           (ProbComp.eval (encrypt n keys.1 b)).bind (fun ct =>
             (ProbComp.eval ((m₁.take split).mapM (encrypt n keys.1))).bind fun front =>
               (ProbComp.eval ((m₀.drop (split + 1)).mapM (encrypt n keys.1))).bind fun back =>
-                ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+                ProbComp.eval (adversary.guess n choice.state
                   (encList encBits (front ++ ct :: back)))) =
             (ProbComp.eval (bitwiseEncrypt encrypt n keys.1
               (m₁.take split ++ b :: m₀.drop (split + 1)))).bind
-              (fun ct => ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)) := by
+              (fun ct => ProbComp.eval (adversary.guess n choice.state ct)) := by
         simpa only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
           bitwiseEncrypt, ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
           congrArg (fun p : PMF (List (List Bool)) =>
-            p.bind fun cts => ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+            p.bind fun cts => ProbComp.eval (adversary.guess n choice.state
               (encList encBits cts)))
             (ProbComp.eval_mapM_splice (encrypt n keys.1) (m₁.take split) b
               (m₀.drop (split + 1)))
@@ -523,13 +523,11 @@ theorem bitwiseHybridGameOn_step_gap
     · have hle₀ : m₀.length ≤ split := Nat.le_of_not_lt hs
       have hle₁ : m₁.length ≤ split := hlenEq ▸ hle₀
       simp only [m₀, m₁, hv, decide_eq_false hs, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-        PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk,
-        decode_rejectBitwiseToSingleState, PMF.bind_const,
+        PMF.pure_bind, decode_rejectBitwiseToSingleState, PMF.bind_const,
         List.take_of_length_le hle₁, List.take_of_length_le (hle₁.trans (Nat.le_succ _)),
         List.drop_eq_nil_of_le hle₀, List.drop_eq_nil_of_le (hle₀.trans (Nat.le_succ _))]
   · simp only [m₀, m₁, hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk,
-      decode_rejectBitwiseToSingleState, PMF.bind_const]
+      PMF.pure_bind, decode_rejectBitwiseToSingleState, PMF.bind_const]
 
 /-- Running `bitwiseToSingle` in `game` averages `bitwiseToSingleAt` uniformly over
 `Fin (dyadicSize (maxLen n))`, padding indices `i.val ≥ maxLen n` with `PMF.pure false`. -/
@@ -635,14 +633,14 @@ theorem wordINDCPA_of_indcpaOn_validBoundedWords
     simp only [gameOn, pmf_norm, apply_ite ProbComp.eval]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
       Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun choice hchoice => ?_
-    have hmsgLen : (ChoiceOut.msg₀ choice).length ≤ maxLen n := by
+    have hmsgLen : choice.msg₀.length ≤ maxLen n := by
       have hout := hchooseLen (n, keys.1) choice hchoice
       have hk : keys.1.length ≤ ck * (n + 1) ^ dk := (hpkLen n keys hkeys).trans (hpkPoly n)
       have hin : (encProd encUnary encBits (n, keys.1)).length + 1 ≤
           2 * n + 2 * (ck * (n + 1) ^ dk) + 4 := by
         enc_len
-      have hm₀ : (ChoiceOut.msg₀ choice).length ≤ (encChoiceOut encBits choice).length := by
-        dsimp only [ChoiceOut.msg₀, ChoiceOut.msgs]; enc_len
+      have hm₀ : choice.msg₀.length ≤ (encChoiceOut encBits choice).length := by
+        enc_len [encChoiceOut_apply, encChoiceOutFields, encMessagePair_apply]
       exact hm₀.trans (hout.trans (Nat.mul_le_mul_left ca (Nat.pow_le_pow_left hin da)))
     simp only [validBoundedWords, decide_eq_true hmsgLen, Bool.and_true]
   simpa only [heqGame] using hbounded maxLen hmax adversary hadversary

@@ -101,8 +101,7 @@ private theorem eval_cca2GameOn_kemToCCAAdversary (ctSpace : ℕ → List Bool �
           (kemCCAContinuation ctSpace decrypt distinguisher n keys.2 keys.1 k₀ ct)) := by
   simp only [pmf_norm, cca2GameOn, kemToCCAAdversary, kemToPKEChoose, kemCCAContinuation,
     ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample,
-    BitString.eval_sampleList, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, encProd_apply,
-    encBits_apply, apply_ite ProbComp.eval]
+    BitString.eval_sampleList, encProd_apply, encBits_apply, apply_ite ProbComp.eval]
   congr 1 with keys : 1
   refine PMF.bind_congr_on_support _ _ _ fun k₀ hk₀ => ?_
   refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_

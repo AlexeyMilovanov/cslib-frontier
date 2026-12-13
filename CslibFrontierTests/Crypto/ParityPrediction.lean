@@ -36,7 +36,7 @@ public section
 namespace CslibFrontierTests.Crypto.ParityPrediction
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Encryption
 
 private theorem guessingAdvantage_pure_true :
     Game.guessingAdvantage (PMF.pure true) = (1 : ℝ≥0) / 2 := by
@@ -198,8 +198,8 @@ theorem cex_parityWord_len_zero :
       ProbComp.eval (demKeyGameOn
         (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
         keyLen encryptSym (parityWordToDEMAdversary msgLen A) true 0) := by
-    simp only [demKeyGameOn, parityWordToDEMAdversary, parityReduction, ChoiceOut.msg₀,
-      ChoiceOut.msg₁, Bool.false_eq_true, ↓reduceIte, encryptSym, A, ProbComp.eval_bind,
+    simp only [demKeyGameOn, parityWordToDEMAdversary, parityReduction,
+      Bool.false_eq_true, ↓reduceIte, encryptSym, A, ProbComp.eval_bind,
       ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
   rw [heq, Game.advantage_self]
 
@@ -261,7 +261,8 @@ example {A : ℕ → List Bool → ProbComp Bool}
 
 /-- Submits two different `(n + 2)`-bit messages and returns the first bit of the ciphertext. -/
 def lengthLeakAdversary : WordAdversary where
-  choose n _ := pure ((List.replicate (n + 2) false, List.replicate (n + 2) true), [])
+  choose n _ :=
+    pure { msg₀ := List.replicate (n + 2) false, msg₁ := List.replicate (n + 2) true, state := [] }
   guess _ _ ct := pure (ct.headD false)
 
 /-- `lengthLeakAdversary` is uniform strict PPT. -/
@@ -278,8 +279,8 @@ theorem not_demOneTimeKeyWordINDCPA_leakyOtpEncrypt :
   have heval : ∀ b n, ProbComp.eval (demKeyGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
       (fun n => n + 1) leakyOtpEncrypt lengthLeakAdversary b n) = PMF.pure b := by
     intro b n
-    cases b <;> simp only [demKeyGameOn, lengthLeakAdversary, leakyOtpEncrypt, ChoiceOut.msg₀,
-      ChoiceOut.msg₁, List.replicate_succ, List.length_cons, List.length_replicate,
+    cases b <;> simp only [demKeyGameOn, lengthLeakAdversary, leakyOtpEncrypt,
+      List.replicate_succ, List.length_cons, List.length_replicate,
       beq_self_eq_true, ↓reduceIte, Nat.succ_ne_self, List.headD_cons, Bool.false_eq_true,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList,
       PMF.bind_const]

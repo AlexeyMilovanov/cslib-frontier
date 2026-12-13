@@ -439,16 +439,17 @@ guessing stage on the simulated challenge and returns the guess when the target 
     if isCanonicalIdWord (P.G₀.order d) t.1 then do
       let δ ← P.G₀.sampleExp n d
       let caller : BB1SimCaller P := ⟨n, d, P.G₀.encode d u₀, P.G₀.encode d v₀, δ, t.1⟩
-      let (((m₀, m₁), st₁), log₁) ← (OracleComp.interpret
+      let (choice, log₁) ← (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
           (bb1SimHandler P caller))
         (A.choose n t.2 (bb1SimMPKWord P d (P.G₁.encode d u₁) (P.G₀.encode d v₀) δ t.1))).run []
-      if isElemT (d, m₀) && isElemT (d, m₁) then do
-        let ct := bb1SimCTWord P d (P.G₁.encode d w₁) (P.GT.encode d z) (if bit then m₁ else m₀) δ
+      if isElemT (d, choice.msg₀) && isElemT (d, choice.msg₁) then do
+        let ct := bb1SimCTWord P d (P.G₁.encode d w₁) (P.GT.encode d z)
+          (if bit then choice.msg₁ else choice.msg₀) δ
         let (guess, log₂) ← (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (bb1SimHandler P caller))
-          (A.guess n st₁ ct)).run log₁
+          (A.guess n choice.state ct)).run log₁
         return guess && !(log₂.contains t.1)
       else return false
     else return false

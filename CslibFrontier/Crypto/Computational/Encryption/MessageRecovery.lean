@@ -208,7 +208,7 @@ keys ([BonehShoup2023], Attack Game 2.2, p. 18). -/
     (A : ℕ → List Bool → ProbComp (List Bool)) : WordAdversary where
   choose n _ := do
     let out ← (messageRecoveryReduction (BitString.sampleList (msgLen n)) (A n)).choose ()
-    return ((out.1.msg₀, out.1.msg₁), out.2)
+    return ⟨out.1, out.2⟩
   guess n := (messageRecoveryReduction (BitString.sampleList (msgLen n)) (A n)).guess
 
 /-- `messageRecoveryWordToDEMAdversary msgLen A` is uniform strict PPT whenever `msgLen` is unary
@@ -273,7 +273,7 @@ theorem messageRecoveryWordAdvantage_eq_demKeyGameOn (msgLen keyLen : ℕ → �
         keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A) bit n) := by
     intro bit
     simp only [Cipher.oneTimeExperiment, messageRecoveryReduction, demKeyGameOn,
-      messageRecoveryWordToDEMAdversary, lrExperiment, ChoiceOut.msg₀, ChoiceOut.msg₁, E, sampleKey,
+      messageRecoveryWordToDEMAdversary, lrExperiment, E, sampleKey,
       A', ↓reduceIte, ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList,
       List.length_ofFn, beq_self_eq_true, Bool.and_self, pmf_norm]
     congr 1; funext k; congr 1; funext m₀; congr 1; funext m₁

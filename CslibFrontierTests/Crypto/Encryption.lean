@@ -20,7 +20,7 @@ The native runtime test varies both the security parameter and the experiment se
 namespace CslibFrontierTests.Crypto.Encryption
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Encryption
 
 /-- A random public bit, retained as the private key as well. -/
 noncomputable def keyGen (_ : ℕ) : ProbComp (List Bool × List Bool) := do
@@ -33,7 +33,7 @@ def encrypt (_ : ℕ) (_ : List Bool) (bit : Bool) : ProbComp (List Bool) := pur
 /-- Choose opposite messages using the public key; recover the experiment selector using the
 saved public key after reading the plaintext ciphertext. -/
 def adversary : Adversary where
-  choose _ pk := pure ((pk.headD false, !(pk.headD false)), pk)
+  choose _ pk := pure { msg₀ := pk.headD false, msg₁ := !(pk.headD false), state := pk }
   guess _ state ciphertext := pure (ciphertext.headD false ^^ state.headD false)
 
 theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) keyGen := by

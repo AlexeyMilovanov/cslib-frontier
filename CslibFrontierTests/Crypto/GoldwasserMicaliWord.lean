@@ -206,11 +206,12 @@ example :
 /- ### IND-CPA reduction and security theorem clients -/
 
 noncomputable def constBitAdversary : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ _ := pure true
 
 theorem constBitAdversary_isPPT : constBitAdversary.IsPPT where
-  choose := (ComputableInPolyTime.const ((false, true), ([] : List Bool))).isPPTOn
+  choose := (ComputableInPolyTime.const
+    ({ msg₀ := false, msg₁ := true, state := [] } : Encryption.ChoiceOut Bool)).isPPTOn
   guess := (ComputableInPolyTime.const true).isPPTOn
 
 example : IsPPTOn encQRInput encBool
@@ -232,12 +233,13 @@ example {gen : ℕ → ProbComp ModulusDesc}
   indcpa_blumGoldwasserMicali hblum hsize hQR constBitAdversary constBitAdversary_isPPT
 
 noncomputable def constWordAdversary : Encryption.WordAdversary where
-  choose _ _ := pure (([false, false], [true, false]), [])
+  choose _ _ := pure { msg₀ := [false, false], msg₁ := [true, false], state := [] }
   guess _ _ _ := pure true
 
 theorem constWordAdversary_isPPT : constWordAdversary.IsPPT where
-  choose :=
-    (ComputableInPolyTime.const (([false, false], [true, false]), ([] : List Bool))).isPPTOn
+  choose := (ComputableInPolyTime.const
+    ({ msg₀ := [false, false], msg₁ := [true, false], state := [] } :
+      Encryption.ChoiceOut (List Bool))).isPPTOn
   guess := (ComputableInPolyTime.const true).isPPTOn
 
 example : IsPPTOn encQRInput encBool
@@ -568,13 +570,14 @@ private def emptyKeyGen (_ : ℕ) : ProbComp (List Bool × List Bool) := pure ([
 private def leakBitEncrypt (_ : ℕ) (_ : List Bool) (b : Bool) : ProbComp (List Bool) := pure [b]
 
 private noncomputable def bothWordAdv : WordAdversary where
-  choose _ _ := pure (([false, false], [true, true]), [])
+  choose _ _ := pure { msg₀ := [false, false], msg₁ := [true, true], state := [] }
   guess _ _ ct := pure (ct == encList encBits [[true], [true]])
 
 private theorem isPPT_bothWordAdv : bothWordAdv.IsPPT where
   choose :=
     (ComputableInPolyTime.const
-      ((([false, false], [true, true]), []) : ChoiceOut (List Bool))).isPPTOn
+      ({ msg₀ := [false, false], msg₁ := [true, true], state := [] } :
+        ChoiceOut (List Bool))).isPPTOn
   guess := by
     have hconst : ComputableInPolyTime
         (fun _ : ℕ × List Bool × List Bool => encList encBits [[true], [true]])
@@ -649,11 +652,11 @@ theorem not_wordINDCPA_leakBitEncrypt :
   exact not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) (by simpa only [hadv1] using hneg)
 
 private noncomputable def mismatchLenAdv : WordAdversary where
-  choose _ _ := pure (([false], [true, true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true, true], state := [] }
   guess _ _ _ := pure true
 
 private noncomputable def shortWordAdv : WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ ct := pure (ct == encList encBits [[true]])
 
 /-- Boundary witnesses: empty-word decryption, unequal-length challenge rejection (`1 ≠ 2`),
@@ -777,7 +780,7 @@ private theorem indcpa_expLeakEncrypt : INDCPA expKeyGen expLeakEncrypt := by
     Game.advantage_bind_le_of_closeTo (closeTo_expLeakEncrypt n _ _ _) _
 
 private noncomputable def expWordAdv : WordAdversary where
-  choose _ pk := pure ((pk, encUnary pk.length), pk)
+  choose _ pk := pure { msg₀ := pk, msg₁ := encUnary pk.length, state := pk }
   guess _ state ct := pure (!(bitwiseDecrypt (fun _ c => c == [true]) [] ct == state))
 
 private theorem isPPT_expWordAdv : expWordAdv.IsPPT where
@@ -786,7 +789,7 @@ private theorem isPPT_expWordAdv : expWordAdv.IsPPT where
     have hones : ComputableInPolyTime (fun p : ℕ × List Bool => encUnary p.2.length)
         (encProd encUnary encBits) encBits :=
       ((ComputableInPolyTime.encoding_length encBits).comp hpk).encoding_comp
-    exact ((hpk.prod hones).prod hpk).isPPTOn
+    exact (encChoiceOut_mk_polyTime encBits (encMessagePair_mk_polyTime hpk hones) hpk).isPPTOn
   guess := by
     have hbit : ComputableInPolyTime (fun q : List Bool × List Bool => q.2 == [true])
         (encProd encBits encBits) encBool :=

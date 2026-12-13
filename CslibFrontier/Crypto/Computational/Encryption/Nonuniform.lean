@@ -189,11 +189,11 @@ with its advice word `[true]` against `[false]` reads the bit back with advantag
 private example : ¬ NonuniformWordINDCPA (fun _ => pure ([], [])) (fun _ _ m => pure m) := by
   intro h
   let A : AdvisedAdversaryOf (List Bool) :=
-    { choose := fun ⟨⟨_, advice⟩, _⟩ => pure ((advice, [false]), [])
+    { choose := fun ⟨⟨_, advice⟩, _⟩ => pure { msg₀ := advice, msg₁ := [false], state := [] }
       guess := fun _ _ ct => pure (ct.headD false) }
   have hA : A.IsPPT encBits := by
     refine ⟨?_, ?_⟩
-    · unfold encChoiceOut encAdvisedInput encAdvisedInputWith
+    · unfold encAdvisedInput encAdvisedInputWith
       dsimp only [A]
       realize_ppt
     · unfold encGuessInput

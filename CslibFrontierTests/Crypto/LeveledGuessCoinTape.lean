@@ -59,12 +59,14 @@ example (active : Bool) (before : List (List Bool × List Bool))
 -- Before, predecessor, and after keys read distinct seed blocks.
 example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [true, false]
     [false, true, false] =
-      ((true, false), Scheme.activeLinkState [([false], [false])] ([true], [true])
-        [true, false] [([false], [false])] 0) := by decide
+      { msg₀ := true, msg₁ := false,
+        state := Scheme.activeLinkState [([false], [false])] ([true], [true])
+          [true, false] [([false], [false])] 0 } := by decide
 
 -- Changing the predecessor seed changes the selected challenge message.
-example : (Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [] [false, false, false]).1 =
-    (false, false) := by decide
+example :
+    let c := Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 0 [] [false, false, false]
+    c.msg₀ = false ∧ c.msg₁ = false := by decide
 
 -- A bit index outside the generated secret rejects rather than reading a default bit.
 example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 1 [] [false, true, false] =
@@ -75,7 +77,7 @@ example : Scheme.chooseLinkAtCoins evaluateKey 0 1 1 1 1 [] [false, true, false]
 example : ([[false, false], [false, true], [true, false], [true, true]].map fun selector =>
     let choice := Scheme.chooseModLinkCoins evaluateKey 0 2 1 3 1 []
       (selector ++ [false, false] ++ [true, false, true])
-    (Scheme.linkStateDecoder.decode choice.2).before.length) = [2, 1, 0, 2] := by
+    (Scheme.linkStateDecoder.decode choice.state).before.length) = [2, 1, 0, 2] := by
   simp [Scheme.chooseModLinkCoins, Scheme.chooseLinkAtCoins, evaluateKey,
     BitString.binaryValue, BitString.listRows, BitString.listRow]
 
@@ -128,7 +130,7 @@ example : ComputableInO partition inputEncoding (encProd encBits (encProd encBit
       List.length_replicate] <;> omega
 
 -- This equality checks the real consumer, including the selected message and false tag.
-example (choose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+example (choose : (ℕ × List Bool) → List Bool → Cslib.Crypto.Encryption.ChoiceOut Bool)
     (encrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (guess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (bit : Bool) (n chooseCoins encCoins : ℕ)
@@ -136,9 +138,9 @@ example (choose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bo
     Leveled.publicKeyGameCoins choose encrypt guess bit chooseCoins encCoins (n, artifact) tape =
       let blocks := partition (tape, chooseCoins, encCoins)
       let choice := choose (n, Leveled.encPublicKey artifact) blocks.1
-      let ct := encrypt (n, artifact.1.getD 0 [], if bit then choice.1.2 else choice.1.1)
+      let ct := encrypt (n, artifact.1.getD 0 [], if bit then choice.msg₁ else choice.msg₀)
         blocks.2.1
-      guess (n, choice.2, false :: ct) blocks.2.2 := rfl
+      guess (n, choice.state, false :: ct) blocks.2.2 := rfl
 
 example (tape : List Bool) (chooseCoins encCoins : ℕ) :
     let blocks := partition (tape, chooseCoins, encCoins)
@@ -171,14 +173,15 @@ section
 namespace CslibFrontierTests.Crypto.LeveledGuessCoinTape
 
 open Cslib Cslib.Crypto Cslib.Crypto.Homomorphic Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 private def key : List Bool × List Bool := ([false], [true, false])
 
 private def evaluateEncrypt (input : ℕ × List Bool × Bool) (tape : List Bool) : List Bool :=
   input.2.2 :: tape
 
-private def evaluateChoose (_ : ℕ × List Bool) (tape : List Bool) : (Bool × Bool) × List Bool :=
-  ((tape.headD false, false), tape)
+private def evaluateChoose (_ : ℕ × List Bool) (tape : List Bool) : Encryption.ChoiceOut Bool :=
+  { msg₀ := tape.headD false, msg₁ := false, state := tape }
 
 private def evaluateGuess (input : ℕ × List Bool × List Bool) (tape : List Bool) : Bool :=
   input.2.1.headD false ^^ input.2.2.getD 2 false ^^ tape.headD false
@@ -246,7 +249,7 @@ example : ([ [false, false, false], [true, false, false], [false, true, false],
     [false, false, true] ].map (Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt
       evaluateGuess false 1 1 (0, [key.1], []))) = [false, true, true, true] := by decide
 
-private def selected : (Bool × Bool) × List Bool :=
+private def selected : Encryption.ChoiceOut Bool :=
   Scheme.chooseModLinkCoins (fun _ _ => key) 0 1 0 2 2 [] [false, false]
 
 -- This particular context actually occurs in the original modular choice distribution.
@@ -261,15 +264,15 @@ private theorem selected_supported : selected ∈ (ProbComp.eval
   apply (PMF.mem_support_map_iff _ _ _).mpr
   exact ⟨[false, false], BitString.mem_support_uniformList_iff.mpr rfl, rfl⟩
 
-example : selected.2 = Scheme.activeLinkState [key] key [] [] 0 := by decide
+example : selected.state = Scheme.activeLinkState [key] key [] [] 0 := by decide
 
 -- All hypotheses of the complete six-bit budget theorem are instantiated by this fixture.
 example (challenge : List Bool) : ProbComp.eval
     ((fixture.modLinkAdversary (fun _ => 1) (fun _ => 2) (fun _ => 2)
-      (Leveled.publicKeyGame fixture adversary false)).guess 0 selected.2 challenge) =
+      (Leveled.publicKeyGame fixture adversary false)).guess 0 selected.state challenge) =
       (BitString.uniformList 6).map (Scheme.guessLinkCoins evaluateEncrypt
         (Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess false 1 1)
-        0 1 2 selected.2 challenge) := by
+        0 1 2 selected.state challenge) := by
   apply fixture.eval_modLinkAdversary_guess_eq_map_coins adversary
     (fun _ => 1) (fun _ => 2) (fun _ => 2) evaluateChoose evaluateEncrypt evaluateGuess
       false 0 1 1 1 [] challenge selected selected_supported
@@ -303,19 +306,21 @@ private def paddedEncrypt (input : ℕ × List Bool × Bool) (tape : List Bool) 
   evaluateEncrypt input (tape.take 1)
 
 private def zeroReplay (input : ℕ × List Bool) (tape : List Bool) :
-    (Bool × Bool) × List Bool :=
+    Encryption.ChoiceOut Bool :=
   Leveled.zeroLinkChooseCoins (fun _ _ => key) paddedEncrypt evaluateChoose input.1
     2 2 0 2 input.2 tape
 
 -- All three branches retain their tags, and selectors zero and three share the first branch.
 example : ([[false, false], [false, true], [true, false], [true, true]].map fun selector =>
     (Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
-      (selector ++ List.replicate 13 false)).2.take 2) =
+      (selector ++ List.replicate 13 false)).state.take 2) =
     [[false, false], [false, true], [true, false], [false, false]] := by decide
 
 -- The true-world link branch swaps the predecessor's true message with false.
-example : (Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
-    ([false, true] ++ List.replicate 13 false)).1 = (false, true) := by decide
+example :
+    let c := Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
+      ([false, true] ++ List.replicate 13 false)
+    c.msg₀ = false ∧ c.msg₁ = true := by decide
 
 -- A zero-link hop with a nonzero thinning index rejects, rather than running the payload.
 example : Leveled.modLeveledChooseCoins (fun _ _ => key) zeroReplay 0 2 2 2 0 key.1
@@ -383,7 +388,7 @@ example (bit : Bool) : ComputableInPolyTime (fun p : ℕ × List Bool =>
 -- A probe that reads the plaintext behind the false ciphertext tag detects accidental
 -- rejection of the unified zero-range fallback. It must return the challenge world itself.
 private def fallbackProbe : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ ciphertext := pure (ciphertext.getD 1 false)
 
 example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
@@ -486,11 +491,11 @@ example (width : ℕ) (tape : List Bool) :
 -- At DC=1, all three successful indices select real callbacks; there is no zero-hop thinning.
 example (n : ℕ) (pk : List Bool) :
     ((ProbComp.eval (Leveled.flatLeveledChoice fixture (fun _ => 1) (fun _ => 1)
-      fallbackProbe n pk 0)).map (fun choice => choice.2.take 2)) = PMF.pure [false, false] ∧
+      fallbackProbe n pk 0)).map (fun choice => choice.state.take 2)) = PMF.pure [false, false] ∧
     ((ProbComp.eval (Leveled.flatLeveledChoice fixture (fun _ => 1) (fun _ => 1)
-      fallbackProbe n pk 1)).map (fun choice => choice.2.take 2)) = PMF.pure [false, true] ∧
+      fallbackProbe n pk 1)).map (fun choice => choice.state.take 2)) = PMF.pure [false, true] ∧
     ((ProbComp.eval (Leveled.flatLeveledChoice fixture (fun _ => 1) (fun _ => 1)
-      fallbackProbe n pk 2)).map (fun choice => choice.2.take 2)) = PMF.pure [true, false] := by
+      fallbackProbe n pk 2)).map (fun choice => choice.state.take 2)) = PMF.pure [true, false] := by
   simp [Leveled.flatLeveledChoice, Leveled.tagLeveledChoice, Leveled.swapLeveledChoice,
     ProbComp.eval_map, PMF.map, Function.comp_def]
 
@@ -506,7 +511,7 @@ example (bit : Bool) (n : ℕ) (tape : List Bool) (htape : tape.length = 24) :
       (fun input seed => Leveled.zeroLinkChooseCoins (fun _ _ => key) paddedEncrypt
         evaluateChoose input.1 2 2 0 2 input.2 seed)
       n 1 2 2 0 key.1 (tape.take 12)
-    let message := if bit then choice.1.2 else choice.1.1
+    let message := if bit then choice.msg₁ else choice.msg₀
     key ∈ (ProbComp.eval (fixture.keyGen n)).support ∧
       choice ∈ (ProbComp.eval ((Leveled.modLeveledAdversary fixture (fun _ => 1)
         (fun _ => 2) (fun _ => 2) adversary).choose n key.1)).support ∧
@@ -550,7 +555,7 @@ example (D C : ℕ) (bit : Bool) (n : ℕ) (tape : List Bool)
       (fun input seed => Leveled.zeroLinkChooseCoins (fun _ _ => ([], [])) paddedEncrypt
         evaluateChoose input.1 D C 0 2 input.2 seed)
       n 1 D C 0 [] (tape.take q)
-    let message := if bit then choice.1.2 else choice.1.1
+    let message := if bit then choice.msg₁ else choice.msg₀
     ([], []) ∈ (ProbComp.eval (emptyFixture.keyGen n)).support ∧
       choice ∈ (ProbComp.eval ((Leveled.modLeveledAdversary emptyFixture (fun _ => 1)
         (fun _ => D) (fun _ => C) adversary).choose n [])).support ∧

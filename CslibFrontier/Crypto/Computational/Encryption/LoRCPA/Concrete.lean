@@ -268,16 +268,16 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
     rfl
   simp only [gameOn, leakyKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
   refine Game.advantage_bind_le_nnreal _ _ _ fun c => ?_
-  by_cases hv : valid n [] (ChoiceOut.msg₀ c) (ChoiceOut.msg₁ c) = true
+  by_cases hv : valid n [] c.msg₀ c.msg₁ = true
   · simp only [hv, ↓reduceIte, Bool.false_eq_true]
     have hle_dir (b₁ b₂ : Bool) :
         ((ProbComp.eval (leakyBitEncrypt k n [] b₁)).bind
-            fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) true ≤
+            fun ct => ProbComp.eval (adv.guess n c.state ct)) true ≤
           (eps : ℝ≥0∞) +
             ((ProbComp.eval (leakyBitEncrypt k n [] b₂)).bind
-              fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) true := by
+              fun ct => ProbComp.eval (adv.guess n c.state ct)) true := by
       rw [eval_leakyBitEncrypt_eq_finFun, eval_leakyBitEncrypt_eq_finFun, ← heps]
-      have h1 : (eps : ℝ≥0∞) * (ProbComp.eval (adv.guess n (ChoiceOut.state c) [b₁])) true ≤
+      have h1 : (eps : ℝ≥0∞) * (ProbComp.eval (adv.guess n c.state [b₁])) true ≤
           eps := mul_le_of_le_one_right (zero_le : (0 : ℝ≥0∞) ≤ eps) (PMF.coe_le_one _ _)
       calc (eps : ℝ≥0∞) * _ + ∑ r ∈ _, _
           ≤ (eps : ℝ≥0∞) + ∑ r ∈ _, _ := by
@@ -296,7 +296,7 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
 outputs `true` iff `[true]` appears in the ciphertext transcript. -/
 @[expose] def lorAnyLeakAdversary : LoRAdversary where
   start _ _ := pure []
-  query _ _ _ := pure ((false, true), [])
+  query _ _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ tr := pure (tr.contains [true])
 
 /-- Uniform strict PPT certificate for `lorAnyLeakAdversary`. -/
@@ -309,7 +309,7 @@ theorem lorAnyLeakAdversary_isPPT : LoRAdversaryOf.IsPPT encBool lorAnyLeakAdver
     simp⟩
   msg_length_le := ⟨(encProd encBool encBool (false, true)).length, 0, fun _ _ _ _ h => by
     supp_cases h [lorAnyLeakAdversary]
-    simp [ChoiceOut.msgs]⟩
+    simp [encMessagePair_apply]⟩
 
 private theorem eval_lorRun_leaky_false (k n q : ℕ) (st : List Bool) (tr : List (List Bool))
     (htr : [true] ∉ tr) :
@@ -368,7 +368,8 @@ private theorem eval_lorRun_leaky_true_miss (k n q : ℕ) (st : List Bool) (tr :
           (st, tr) >>=
           lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true q :=
       OracleComp.iterate_succ_bind _ _ _
-    have hq : lorAnyLeakAdversary.query n st tr = pure ((false, true), []) := rfl
+    have hq : lorAnyLeakAdversary.query n st tr =
+        pure { msg₀ := false, msg₁ := true, state := [] } := rfl
     rw [hstep, lorStepOn, hq]
     simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     rw [eval_leakyBitEncrypt_eq_finFun, lorRun_leaky_true_hit_eq_zero, mul_zero, zero_add,

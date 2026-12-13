@@ -186,8 +186,9 @@ through `interleavedFilterHandler (decBound n) st.forbidden`. -/
 * In Phase 1 (`choose`), if `split < adversary.numRounds n`, simulate the first `split` rounds using
   `roundBit = true` (`interleavedOpenRoundStep ... true`), then run `adversary.step` for round
   `split` through `interleavedFilterHandler`: if round `split` emits `.challenge m₀ m₁` with
-  `valid n pk m₀ m₁ = true`, output `((m₀, m₁), encInterleavedSingleState ⟨true, pk,
-  adversary.numRounds n - 1 - split, state', S⟩)`; otherwise output `rejectInterleavedSingleState`.
+  `valid n pk m₀ m₁ = true`, output `{ msg₀ := m₀, msg₁ := m₁, state := encInterleavedSingleState
+  ⟨true, pk, adversary.numRounds n - 1 - split, state', S⟩ }`; otherwise output
+  `rejectInterleavedSingleState`.
 * In Phase 2 (`guess`), if `active = true`, prepend the external challenge ciphertext `ct` to `S`,
   simulate the remaining `remRounds` rounds using `roundBit = false`
   (`interleavedOpenRoundStep ... false`) starting from `(state', true :: ct, ct :: S)`, and run
@@ -211,13 +212,14 @@ through `interleavedFilterHandler (decBound n) st.forbidden`. -/
       let state' := stepOut.2
       let pair := q.challengePair
       if q.isChallenge && valid n pk pair.1 pair.2 then
-        return (pair,
-          encInterleavedSingleState
-            ⟨true, pk, adversary.numRounds n - 1 - split, state', stMid.forbidden⟩)
+        return
+          { msg₀ := pair.1, msg₁ := pair.2,
+            state := encInterleavedSingleState
+              ⟨true, pk, adversary.numRounds n - 1 - split, state', stMid.forbidden⟩ }
       else
-        return ((default, default), rejectInterleavedSingleState)
+        return { msg₀ := default, msg₁ := default, state := rejectInterleavedSingleState }
     else
-      return ((default, default), rejectInterleavedSingleState)
+      return { msg₀ := default, msg₁ := default, state := rejectInterleavedSingleState }
   guess n state ct :=
     let decoded := interleavedSingleStateDecoder.decode state
     if decoded.active then do

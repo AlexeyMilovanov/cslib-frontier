@@ -293,10 +293,10 @@ noncomputable def demKeyGameOn {Msg : Type} (valid : ℕ → List Bool → Msg �
     (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
   let k ← BitString.sampleList (keyLen n)
   let choice ← adversary.choose n []
-  if valid n [] (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid n [] choice.msg₀ choice.msg₁ then
     let ciphertext ← encryptSym n k
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    adversary.guess n choice.2 ciphertext
+      (if bit then choice.msg₁ else choice.msg₀)
+    adversary.guess n choice.state ciphertext
   else
     return false
 
@@ -350,7 +350,7 @@ theorem eval_demKeyGame_restrict {Msg : Type} (valid : ℕ → List Bool → Msg
     pmf_norm]
   congr 1 with k : 1
   congr 1 with choice : 1
-  cases valid n [] choice.1.1 choice.1.2 <;>
+  cases valid n [] choice.msg₀ choice.msg₁ <;>
     simp [PMF.bind_const]
 
 /-- Running the unrestricted `demGame` on `adversary.restrict valid` has the same output
@@ -679,8 +679,8 @@ def hybridToKEMDistinguisher {Msg : Type}
   let ctKem := dropDelimited rest
   let choice ← adversary.choose n pk
   let ctDem ← encryptSym n k
-    (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-  adversary.guess n choice.2 (encProd encBits encBits (ctKem, ctDem))
+    (if bit then choice.msg₁ else choice.msg₀)
+  adversary.guess n choice.state (encProd encBits encBits (ctKem, ctDem))
 
 /-- Single hidden-bit KEM distinguisher $\mathcal{B}_{\mathrm{kem}}$ for the corrected
 [BonehShoup2023], Exercise 11.9(b): given an encoded KEM challenge `(pk, (k, ctKem))`, run
@@ -696,15 +696,15 @@ noncomputable def hybridToKEMHiddenBitDistinguisher {Msg : Type}
   let choice ← adversary.choose n pk
   let bit ← ProbComp.uniform Bool
   let ctDem ← encryptSym n k
-    (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-  let guess ← adversary.guess n choice.2 (encProd encBits encBits (ctKem, ctDem))
+    (if bit then choice.msg₁ else choice.msg₀)
+  let guess ← adversary.guess n choice.state (encProd encBits encBits (ctKem, ctDem))
   return guess ^^ bit
 
 /-- Two-stage DEM adversary $\mathcal{B}_{\mathrm{s}}$ constructed from `keyGen`, `encaps`, and a
 hybrid `Encryption.AdversaryOf Msg` for the corrected [BonehShoup2023], Exercise 11.9(b): stage 1
 samples `(pk, sk) ← keyGen n` and `(k, ctKem) ← encaps n pk`, runs `adversary.choose n pk`, and
-saves `encProd encBits encBits (ctKem, choice.2)`; stage 2 combines `ctKem` with the DEM challenge
-ciphertext `ctDem` and runs `adversary.guess`. -/
+saves `encProd encBits encBits (ctKem, choice.state)`; stage 2 combines `ctKem` with the DEM
+challenge ciphertext `ctDem` and runs `adversary.guess`. -/
 def hybridToDEMAdversary {Msg : Type} (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (adversary : AdversaryOf Msg) : AdversaryOf Msg where
@@ -712,7 +712,7 @@ def hybridToDEMAdversary {Msg : Type} (keyGen : ℕ → ProbComp (List Bool × L
     let keys ← keyGen n
     let choice ← adversary.choose n keys.1
     let encapsulated ← encaps n keys.1
-    return (choice.1, encProd encBits encBits (encapsulated.2, choice.2))
+    return ⟨choice.toMessagePair, encProd encBits encBits (encapsulated.2, choice.state)⟩
   guess n state ctDem :=
     adversary.guess n (dropDelimited state) (encProd encBits encBits (undelimit state, ctDem))
 
@@ -882,10 +882,9 @@ theorem eval_demKeyGame_eq_oneTimeExperiment (keyLen : ℕ → ℕ)
   cases bit <;>
     simp only [demKeyGame, demKeyGameOn, Cipher.oneTimeExperiment, hybridToDEMAdversary,
       KEM.hybridCipherAdversary, wordKEM, wordCipher, AdversaryOf.toHybridTwoStage,
-      AdversaryOf.toTwoStage, ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
-      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
-      ↓reduceIte, Bool.false_eq_true, eval_lrExperiment, Prod.fst_swap, MessagePair.select_false,
-      MessagePair.select_true, pmf_norm]
+      AdversaryOf.toTwoStage, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, ↓reduceIte, Bool.false_eq_true, eval_lrExperiment,
+      Prod.fst_swap, MessagePair.select_false, MessagePair.select_true, pmf_norm]
 
 end WordHybrid
 
@@ -1017,14 +1016,14 @@ theorem eval_demKeyGame_hybridToDEMAdversary_restrict {Msg : Type} (keyLen : ℕ
         (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) =
       ProbComp.eval (demKeyGameOn valid keyLen encryptSym
         (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) := by
-  simp only [demKeyGame, demKeyGameOn, hybridToDEMAdversary, AdversaryOf.restrict, ChoiceOut.msgs,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ↓reduceIte, apply_ite ProbComp.eval, encProd_apply,
+  simp only [demKeyGame, demKeyGameOn, hybridToDEMAdversary, AdversaryOf.restrict,
+    ↓reduceIte, apply_ite ProbComp.eval, encProd_apply,
     encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, pmf_norm]
   congr 1 with k : 1
   congr 1 with keys : 1
   congr 1 with choice : 1
   rw [hpk n keys.1]
-  cases valid n [] choice.1.1 choice.1.2 <;>
+  cases valid n [] choice.msg₀ choice.msg₁ <;>
     simp only [Bool.false_eq_true, ↓reduceIte, List.headD_cons, List.tail_cons, PMF.bind_const]
 
 /-- IND-CPA security of KEM–DEM hybrid encryption under an admissibility predicate, from
@@ -1103,15 +1102,15 @@ theorem eval_demGame_otpEncrypt_false_eq_true {n : ℕ} (hn : 1 ≤ n) (adversar
     ProbComp.eval (demGame otpEncrypt adversary false n) =
       ProbComp.eval (demGame otpEncrypt adversary true n) := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
-  simp only [demGame, demGameOn, demKeyGameOn, otpEncrypt, ChoiceOut.msgs, ChoiceOut.msg₀,
-    ChoiceOut.msg₁, BitString.eval_sampleList, BitString.uniformList_succ, List.headD_cons,
+  simp only [demGame, demGameOn, demKeyGameOn, otpEncrypt,
+    BitString.eval_sampleList, BitString.uniformList_succ, List.headD_cons,
     Bool.false_eq_true, ↓reduceIte, pmf_norm]
   pmf_hoist (BitString.uniformList m)
   pmf_hoist (ProbComp.eval (adversary.choose (m + 1) _))
   pmf_swap with choice tail
   ext out
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_bool, tsum_bool]
-  cases choice.1.1 <;> cases choice.1.2 <;>
+  cases choice.msg₀ <;> cases choice.msg₁ <;>
     simp only [Bool.bne_true, Bool.bne_false, Bool.not_true, Bool.not_false, add_comm]
 
 /-- For `1 ≤ n`, every adversary has exact advantage `0` in `demGame otpEncrypt`. -/
@@ -1200,7 +1199,7 @@ theorem eval_demKeyGame_otpKeyWordEncrypt_false_eq_true (keyLen : ℕ → ℕ) (
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind, Bool.false_eq_true]
   pmf_hoist (adversary.choose n []).eval
   congr 1 with choice : 1
-  exact (hpad choice.1.1 choice.2).trans (hpad choice.1.2 choice.2).symm
+  exact (hpad choice.msg₀ choice.state).trans (hpad choice.msg₁ choice.state).symm
 
 /-- Every word adversary has exact advantage `0` in
 `demKeyGame keyLen (otpKeyWordEncrypt keyLen)`. -/

@@ -49,7 +49,7 @@ public section
 namespace Cslib.Crypto.AnonymousToken.Unlinkability
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Encryption
 
 section HidingReduction
 
@@ -882,11 +882,14 @@ noncomputable def unlinkHidingReductionWord : Encryption.WordAdversary where
       let b ← ProbComp.uniform Bool
       let res ← runPauseWord Com tag S bound sys nfGen preRounds challengeSpends adv
         ⟨n, ck, dummyNf, b, hop⟩
-      return ((encCommitMsg res.msgReal, encCommitMsg res.msgDummy),
-        encWordUnlinkHidingState ⟨ck, dummyNf, b, hop, res.cont⟩)
+      return
+        { msg₀ := encCommitMsg res.msgReal, msg₁ := encCommitMsg res.msgDummy,
+          state := encWordUnlinkHidingState ⟨ck, dummyNf, b, hop, res.cont⟩ }
     else
       let dummyMsg := encCommitMsg ⟨[], [], 0⟩
-      return ((dummyMsg, dummyMsg), encWordUnlinkHidingState ⟨ck, [], true, 0, .done false⟩)
+      return
+        { msg₀ := dummyMsg, msg₁ := dummyMsg,
+          state := encWordUnlinkHidingState ⟨ck, [], true, 0, .done false⟩ }
   guess n stateWord cStar := do
     let st := wordUnlinkHidingStateDecoder.decode stateWord
     let g ← resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends adv n st cStar

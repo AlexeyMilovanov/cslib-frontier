@@ -249,13 +249,13 @@ namespace CslibFrontierTests.GSWSecurity
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Homomorphic.GSW
 open Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Encryption
 
 private def revealingEncrypt (_ : ℕ) (_ : List Bool) (message : Bool) : ProbComp (List Bool) :=
   pure [message]
 
 private def savedKeyAdversary : Encryption.Adversary where
-  choose _ pk := pure ((false, true), pk)
+  choose _ pk := pure { msg₀ := false, msg₁ := true, state := pk }
   guess _ state ciphertext := pure (state.headD false ^^ ciphertext.headD false)
 
 -- Losing the saved word or reversing the hidden-bit orientation changes this exact law.
@@ -328,7 +328,7 @@ example (pk : List Bool) :
 
 -- This real client chooses messages as a function of the public key and retains its full word.
 private def adaptiveAdversary : Encryption.Adversary where
-  choose _ pk := pure ((pk.headD false, !pk.headD false), pk)
+  choose _ pk := pure { msg₀ := pk.headD false, msg₁ := !pk.headD false, state := pk }
   guess _ state ciphertext := pure (state.headD false ^^ ciphertext.headD false)
 
 private theorem adaptiveAdversary_isPPT : adaptiveAdversary.IsPPT := by

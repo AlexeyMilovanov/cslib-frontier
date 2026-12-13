@@ -214,7 +214,7 @@ structure SelectiveIBEAdversaryOf (Msg : Type) (Operation : Type := Unit) where
   target : ℕ → ProbComp (List Bool × List Bool)
   /-- Given the security parameter, the saved state and the master public key, make oracle queries
   and choose the two messages and a new saved state. -/
-  choose : ℕ → List Bool → List Bool → FunctionOracleComp Operation ((Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → List Bool → FunctionOracleComp Operation (ChoiceOut Msg)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make oracle
   queries and output a guess. -/
   guess : ℕ → List Bool → List Bool → FunctionOracleComp Operation Bool
@@ -295,7 +295,7 @@ def SelectiveIBEAdversaryOf.toAdaptive {Msg : Type} (adversary : SelectiveIBEAdv
   choose n mpk := do
     let t ← ProbOracleComp.sample (adversary.target n)
     let c ← adversary.choose n t.2 mpk
-    return ((t.1, c.1), c.2)
+    return ((t.1, (c.msg₀, c.msg₁)), c.state)
   guess := adversary.guess
 
 /-- The experiment on `adversary.toPrivate` is Attack Game 15.5 ([BonehShoup2023], Section 15.6.1,
@@ -342,7 +342,7 @@ theorem eval_privateIBEGameOn_toAdaptive {Msg : Type}
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (ibeKeyOracle E n keys.2)) (adversary.choose n t.2 keys.1)).run []
         match out₁.1 with
-        | ((m₀, m₁), state) =>
+        | ⟨⟨m₀, m₁⟩, state⟩ =>
           if valid n keys.1 (t.1, m₀) (t.1, m₁) then do
             let ct ← (E n).encrypt keys.1 t.1 (if bit then m₁ else m₀)
             let out₂ ← (OracleComp.interpret
@@ -454,7 +454,7 @@ theorem SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds
             (out₁, st₁) ∈ (ProbOracleComp.runWith oracle
               (adversary.choose n t.2 mpk) s₀).support →
             ∀ ct : List Bool, ct.length ≤ ctLen m →
-              (adversary.guess n out₁.2 ct).IsQueryBounded (Q₂ m) := by
+              (adversary.guess n out₁.state ct).IsQueryBounded (Q₂ m) := by
   obtain ⟨cpk, kpk, hpkLe⟩ := Cslib.polynomiallyBounded_iff_le.mp hpk
   obtain ⟨cct, kct, hctLe⟩ := Cslib.polynomiallyBounded_iff_le.mp hct
   obtain ⟨ctgt, ktgt, htgt⟩ := hA.target.length_le
@@ -486,18 +486,17 @@ theorem SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds
   refine ⟨(hqC (n, t.2, mpk)).1.mono
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _)),
     fun {σ} s₀ oracle out₁ st₁ hout₁ ct hctLen => ?_⟩
-  have hst1Len : out₁.2.length ≤ Bst₁ m := by
-    have h1 := (hlC (n, t.2, mpk) σ oracle s₀ st₁ out₁ hout₁).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _))
-    have h2 : out₁.2.length ≤ (encChoiceOut encMsg out₁).length := by enc_len
-    exact h2.trans h1
+  have hst1Len : out₁.state.length ≤ Bst₁ m :=
+    (encChoiceOut_state_length_le encMsg out₁).trans
+      ((hlC (n, t.2, mpk) σ oracle s₀ st₁ out₁ hout₁).trans
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _)))
   have hct' : ct.length ≤ Bct m := hctLen.trans (hctLe m)
-  have hguInLen : (encGuessInput (n, out₁.2, ct)).length + 1 ≤
+  have hguInLen : (encGuessInput (n, out₁.state, ct)).length + 1 ≤
       2 * m + 2 * Bst₁ m + Bct m + 3 := by
-    have : (encGuessInput (n, out₁.2, ct)).length =
-        2 * n + 1 + (2 * out₁.2.length + 1 + ct.length) := by enc_len
+    have : (encGuessInput (n, out₁.state, ct)).length =
+        2 * n + 1 + (2 * out₁.state.length + 1 + ct.length) := by enc_len
     omega
-  exact (hqG (n, out₁.2, ct)).1.mono
+  exact (hqG (n, out₁.state, ct)).1.mono
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hguInLen _))
 
 end Encryption

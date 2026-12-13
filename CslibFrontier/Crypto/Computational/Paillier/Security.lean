@@ -97,9 +97,9 @@ it runs the adversary on the public key `N` and answers its challenge with
 noncomputable def dcrDistinguisher (adversary : AdversaryOf ℕ) (bit : Bool) (n : ℕ)
     (input : ℕ × ℕ) : ProbComp Bool := do
   let choice ← adversary.choose n (encNat input.1)
-  if validMessages n (encNat input.1) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-    let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
-    adversary.guess n (ChoiceOut.state choice)
+  if validMessages n (encNat input.1) choice.msg₀ choice.msg₁ then
+    let m := if bit then choice.msg₁ else choice.msg₀
+    adversary.guess n choice.state
       (encNat (powMod (input.1 ^ 2) (1 + input.1) m * input.2 % input.1 ^ 2))
   else
     return false
@@ -154,8 +154,8 @@ modulo `N ^ 2`; it is `false` when the saved bit is `false`. -/
 private noncomputable def typedAdversary (adversary : AdversaryOf ℕ) (n N : ℕ) :
     TwoStage ℕ (MessagePair (ZMod N)) (ZMod (N ^ 2))ˣ Bool (List Bool) where
   choose pk := (fun choice : ChoiceOut ℕ =>
-      (⟨((ChoiceOut.msg₀ choice : ℕ) : ZMod N), ((ChoiceOut.msg₁ choice : ℕ) : ZMod N)⟩,
-        ChoiceOut.state choice)) <$>
+      (⟨((choice.msg₀ : ℕ) : ZMod N), ((choice.msg₁ : ℕ) : ZMod N)⟩,
+        choice.state)) <$>
     (adversary.restrict validMessages).choose n (encNat pk)
   guess state c := (adversary.restrict validMessages).guess n state (encNat (c : ZMod (N ^ 2)).val)
 
@@ -171,10 +171,9 @@ private theorem dcrDistinguisher_eq_paillierToDCR (adversary : AdversaryOf ℕ) 
     dcrDistinguisher adversary bit n (N, (y : ZMod (N ^ 2)).val) =
       paillierToDCR N (typedAdversary adversary n N) bit y := by
   simp only [dcrDistinguisher, paillierToDCR, lrExperiment, typedAdversary, AdversaryOf.restrict,
-    map_bind, map_pure, bind_assoc, pure_bind, ↓reduceIte, ChoiceOut.state_mk, ChoiceOut.msg₀_mk,
-    ChoiceOut.msg₁_mk, List.headD_cons, List.tail_cons]
+    map_bind, map_pure, bind_assoc, pure_bind, ↓reduceIte, List.headD_cons, List.tail_cons]
   refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : validMessages n (encNat N) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+  by_cases hv : validMessages n (encNat N) choice.msg₀ choice.msg₁
   · cases bit <;> simp only [hv, ↓reduceIte, Bool.false_eq_true, MessagePair.select_false,
       MessagePair.select_true, oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast,
       ← oneAddUnit_pow_mod, powMod_mul_val_eq]
@@ -231,12 +230,11 @@ private theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF De
         encrypt adversary bit n)
       (dcrRealGame setup (dcrDistinguisher adversary bit) n) ≤ 5 / 2 ^ n := by
   simp only [publicKeyGameOn, encrypt, dcrRealGame, Game.withSetup, dcrRealExperiment,
-    dcrDistinguisher, ProbComp.eval_uniform, pmf_norm, apply_ite ProbComp.eval, ofBits_encNat,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
+    dcrDistinguisher, ProbComp.eval_uniform, pmf_norm, apply_ite ProbComp.eval, ofBits_encNat]
   peel_binds d choice
-  by_cases hv : validMessages n (encNat d.modulus) choice.fst.fst choice.fst.snd = true
+  by_cases hv : validMessages n (encNat d.modulus) choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
-    exact advantage_encrypt_dcrReal_le d n (hsize d d_mem) adversary choice.snd _
+    exact advantage_encrypt_dcrReal_le d n (hsize d d_mem) adversary choice.state _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
 
 /-- **Step toward Paillier IND-CPA security via `CloseTo`** (after [KatzLindell2020], Theorem

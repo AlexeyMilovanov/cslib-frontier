@@ -571,10 +571,9 @@ private noncomputable def idealRthPublicKeyGame
     (setup : ℕ → PMF PrimeResiduosityDesc) (adversary : AdversaryOf ℕ) (n : ℕ) : Game :=
   (setup n) >>= fun d => (rthResidueDist d.modulus d.r) >>= fun y =>
     (ProbComp.eval (adversary.choose n (publicKey d.modulus d.r y.val.val))) >>= fun choice =>
-      if validMessages n (publicKey d.modulus d.r y.val.val)
-          (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+      if validMessages n (publicKey d.modulus d.r y.val.val) choice.msg₀ choice.msg₁ then
         (idealRthEncrypt d) >>= fun c =>
-          ProbComp.eval (adversary.guess n (ChoiceOut.state choice) c)
+          ProbComp.eval (adversary.guess n choice.state c)
       else
         PMF.pure false
 
@@ -589,7 +588,7 @@ private lemma advantage_rthPublicKeyGameOn_bit_le
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
   peel_binds d y choice
   by_cases hvalid : validMessages n (publicKey d.modulus d.r y.val.val)
-      (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) = true
+      choice.msg₀ choice.msg₁ = true
   · simp only [hvalid, ↓reduceIte]
     have hy_mem : y ∈ rthResidueFinset d.modulus d.r := by
       by_contra hnot
@@ -598,20 +597,20 @@ private lemma advantage_rthPublicKeyGameOn_bit_le
       simp only [hnot, ↓reduceIte, ne_eq, not_true_eq_false] at hy'
     have hy_res : IsRthResidue d.modulus d.r y :=
       (mem_rthResidueFinset_iff d.modulus d.r y).mp hy_mem
-    let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
+    let m := if bit then choice.msg₁ else choice.msg₀
     let pk := publicKey d.modulus d.r y.val.val
-    let K (u : ℕ) : Game := ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+    let K (u : ℕ) : Game := ProbComp.eval (adversary.guess n choice.state
       (encNat (powMod d.modulus y.val.val m *
         powMod d.modulus (unitOrOne d.modulus u) d.r % d.modulus)))
     have h1 : (ProbComp.eval (encryptMsg n pk m)).bind
-        (fun c => ProbComp.eval (adversary.guess n (ChoiceOut.state choice) c)) =
+        (fun c => ProbComp.eval (adversary.guess n choice.state c)) =
         (ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
           K := by
       rw [eval_encryptMsg]
       simp only [pk, pkModulus_publicKey, pkBlockSize_publicKey, pkBase_publicKey, PMF.bind_map, K]
       rfl
     have h2 : (idealRthEncrypt d).bind
-        (fun c => ProbComp.eval (adversary.guess n (ChoiceOut.state choice) c)) =
+        (fun c => ProbComp.eval (adversary.guess n choice.state c)) =
         (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun u => K u.val.val := by
       rw [idealRthEncrypt_eq_unitOrOne d hy_res m, PMF.bind_map]; rfl
     rw [h1, h2]

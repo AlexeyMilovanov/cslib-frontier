@@ -563,14 +563,14 @@ theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDe
     let choice ← ProbComp.eval
       (adversary.choose n (encProd encNat encNat (d.p * d.q, y.val.val.val)))
     let ct ← idealEncrypt (d.p * d.q) y.val
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
+      (if bit then choice.msg₁ else choice.msg₀)
+    ProbComp.eval (adversary.guess n choice.state ct)
   have hideal_eq : idealGame false = idealGame true := by
     dsimp only [idealGame]
     peel_binds d y choice
     have hy_sq : IsSquare y.val := (Finset.mem_filter.mp y.property).2
     have htrue := idealEncrypt_of_isSquare (d.p * d.q) hy_sq true
-    cases ChoiceOut.msg₀ choice <;> cases ChoiceOut.msg₁ choice <;>
+    cases choice.msg₀ <;> cases choice.msg₁ <;>
       simp only [↓reduceIte, Bool.false_eq_true, htrue]
   have hhop (bit : Bool) :
       Game.advantage (Encryption.publicKeyGame (qrPublicKeyLaw setup n) encrypt adversary bit n)
@@ -661,10 +661,10 @@ a fresh encryption of `m₁` (`advantage_blumGame_le_qr`). -/
 noncomputable def blumQRDistinguisher (adversary : Encryption.Adversary) (n : ℕ)
     (input : ℕ × ℕ) : ProbComp Bool := do
   let choice ← adversary.choose n (blumPublicKey input.1)
-  let ct ← encrypt n (blumPublicKey input.1) (ChoiceOut.msg₀ choice)
-  adversary.guess n (ChoiceOut.state choice)
+  let ct ← encrypt n (blumPublicKey input.1) choice.msg₀
+  adversary.guess n choice.state
     (mulCiphertexts (blumPublicKey input.1) ct
-      (encNat (if ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice then input.2 else 1)))
+      (encNat (if choice.msg₀ ^^ choice.msg₁ then input.2 else 1)))
 
 /-- `blumQRDistinguisher adversary` is uniformly strict PPT whenever `adversary` is. -/
 theorem isPPTOn_blumQRDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
@@ -691,8 +691,8 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
   let idealBody (d : ModulusDesc) (bit : Bool) : Game := do
     let choice ← ProbComp.eval (adversary.choose n (blumPublicKey (d.p * d.q)))
     let ct ← idealEncrypt (d.p * d.q) (-1)
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
+      (if bit then choice.msg₁ else choice.msg₀)
+    ProbComp.eval (adversary.guess n choice.state ct)
   let ideal (bit : Bool) : Game := (ProbComp.eval (gen n)).bind fun d => idealBody d bit
   -- The scheme is within `5 / 2 ^ n` of the ideal game.
   have hgame (bit : Bool) :
@@ -714,15 +714,15 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     peel_binds choice
     have : Fact (1 < d.p * d.q) := ⟨d.one_lt_mul⟩
     -- The multiplier is `(-1) ^ (b && c) * s' ^ 2`, which adds `b && c` to the plaintext `m₀`.
-    have hw : (if ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice then y.val.val else 1) =
-        ((if b && (ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice) then -1 else 1) *
-          (if ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice then s else 1) ^ 2 :
+    have hw : (if choice.msg₀ ^^ choice.msg₁ then y.val.val else 1) =
+        ((if b && (choice.msg₀ ^^ choice.msg₁) then -1 else 1) *
+          (if choice.msg₀ ^^ choice.msg₁ then s else 1) ^ 2 :
             (ZMod (d.p * d.q))ˣ).val.val := by
-      cases ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice <;> cases b <;>
+      cases choice.msg₀ ^^ choice.msg₁ <;> cases b <;>
         simp [hy, ZMod.val_one]
-    have hmsg : (if b then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) =
-        (ChoiceOut.msg₀ choice ^^ (b && (ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice))) := by
-      cases b <;> cases ChoiceOut.msg₀ choice <;> cases ChoiceOut.msg₁ choice <;> rfl
+    have hmsg : (if b then choice.msg₁ else choice.msg₀) =
+        (choice.msg₀ ^^ (b && (choice.msg₀ ^^ choice.msg₁))) := by
+      cases b <;> cases choice.msg₀ <;> cases choice.msg₁ <;> rfl
     rw [hmsg, ← idealEncrypt_map_mulCiphertexts _ _ _ _ _ (d.p * d.q - 1), ← hw, PMF.bind_map]
     rw [blumPublicKey_eq d, ← d.val_neg_one]
     exact advantage_encrypt_idealEncrypt_le d n (hsize d hd) (-1) _ _
@@ -1049,10 +1049,10 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
     let y ← PMF.uniformOfFintype (quadResidueSet d.p d.q)
     let pk := encProd encNat encNat (d.p * d.q, y.val.val.val)
     let choice ← ProbComp.eval (adversary.choose n pk)
-    if validBoundedWords maxLen n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+    if validBoundedWords maxLen n pk choice.msg₀ choice.msg₁ then
       let cts ← idealEncryptBits (d.p * d.q) y.val
-        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-      ProbComp.eval (adversary.guess n (ChoiceOut.state choice) (encList encBits cts))
+        (if bit then choice.msg₁ else choice.msg₀)
+      ProbComp.eval (adversary.guess n choice.state (encList encBits cts))
     else
       pure false
   have hideal_eq : idealWordGame false = idealWordGame true := by
@@ -1071,7 +1071,7 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
       encryptWord, pmf_norm]
     peel_binds d y choice
     split <;> rename_i hv
-    · have hle : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length ≤
+    · have hle : (if bit then choice.msg₁ else choice.msg₀).length ≤
           maxLen n := by
         simp only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hv
         cases bit <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
@@ -1086,7 +1086,7 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
 /-- Chosen-message adversary exploiting a public parameter `z` with Jacobi symbol `-1`:
 challenge on `(false, true)`, save `undelimit pk`, and test `jacobiSym (ofBits ct) N = -1`. -/
 def jacobiAttackAdversary : Encryption.Adversary where
-  choose _ pk := pure ((false, true), undelimit pk)
+  choose _ pk := pure { msg₀ := false, msg₁ := true, state := undelimit pk }
   guess _ state ct := pure (decide (jacobiSym (ofBits ct : ℤ) (ofBits state) = -1))
 
 /-- `jacobiAttackAdversary` is a certified uniform strict-PPT `Encryption.Adversary`. -/
@@ -1124,8 +1124,7 @@ theorem advantage_jacobiAttackAdversary_eq_one (d : ModulusDesc)
       Encryption.publicKeyGame (PMF.pure pk) encrypt jacobiAttackAdversary bit n =
         PMF.pure bit := by
     simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte,
-      jacobiAttackAdversary, pk, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind,
-      ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk, ChoiceOut.state_mk]
+      jacobiAttackAdversary, pk, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind]
     rw [encrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat]
     simp only [ofBits_encNat, pmf_norm]
     have hstep (r : ℕ) :

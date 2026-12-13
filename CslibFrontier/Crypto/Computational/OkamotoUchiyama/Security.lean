@@ -76,7 +76,7 @@ that the Jacobi symbol `(x / N)` has identical distribution in both games
   this library and no source locator is claimed).
 -/
 
-open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF Cslib.Crypto.Encryption
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
 public section
@@ -424,11 +424,10 @@ theorem PSubgroupHard.modulusFactoringHard {setup : ℕ → PMF ModulusDesc}
 @[expose] noncomputable def ouDistinguisher (adversary : Encryption.AdversaryOf ℕ) (bit : Bool)
     (n : ℕ) (c : PSubgroupChallenge) : ProbComp Bool := do
   let choice ← adversary.choose n c.toPublicKey
-  if validMessages n c.toPublicKey (Encryption.ChoiceOut.msg₀ choice)
-      (Encryption.ChoiceOut.msg₁ choice) then
-    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  if validMessages n c.toPublicKey choice.msg₀ choice.msg₁ then
+    let m := if bit then choice.msg₁ else choice.msg₀
     let ct := encNat ((powMod c.nMod c.baseG m * c.elemX) % c.nMod)
-    adversary.guess n (Encryption.ChoiceOut.state choice) ct
+    adversary.guess n choice.state ct
   else
     return false
 
@@ -555,10 +554,9 @@ private theorem pSubgroupIdealGame_ouDistinguisher_inner (d : ModulusDesc)
       (ProbComp.eval (adversary.choose n (pSubgroupChallengeOf d g x.val).toPublicKey)).bind
         fun choice =>
           ProbComp.eval (if validMessages n (pSubgroupChallengeOf d g x.val).toPublicKey
-              (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-            let m := if b then Encryption.ChoiceOut.msg₁ choice
-              else Encryption.ChoiceOut.msg₀ choice
-            adversary.guess n (Encryption.ChoiceOut.state choice)
+              choice.msg₀ choice.msg₁ then
+            let m := if b then choice.msg₁ else choice.msg₀
+            adversary.guess n choice.state
               (encNat ((powMod (pSubgroupChallengeOf d g x.val).nMod
                 (pSubgroupChallengeOf d g x.val).baseG m *
                 (pSubgroupChallengeOf d g x.val).elemX) %
@@ -571,11 +569,11 @@ private theorem pSubgroupIdealGame_ouDistinguisher_inner (d : ModulusDesc)
       if validMessages n
           (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
             ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val)
-          (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
+          choice.msg₀ choice.msg₁ then
         ((PMF.uniformOfFintype (Subgroup.zpowers g.val)).map
           fun y : Subgroup.zpowers g.val =>
             encNat (y.val.val : ZMod (modulus d.p d.q)).val).bind fun ct =>
-          ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice) ct)
+          ProbComp.eval (adversary.guess n choice.state ct)
       else
         PMF.pure false := by
   have hpk : ∀ x : Subgroup.zpowers g.val,
@@ -587,12 +585,11 @@ private theorem pSubgroupIdealGame_ouDistinguisher_inner (d : ModulusDesc)
   by_cases hvalid : validMessages n
       (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
         ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val)
-      (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) = true
-  · let m := if b then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+      choice.msg₀ choice.msg₁ = true
+  · let m := if b then choice.msg₁ else choice.msg₀
     let gMem : Subgroup.zpowers g.val := ⟨g.val, Subgroup.mem_zpowers g.val⟩
     simp only [hvalid, ↓reduceIte, pSubgroupChallengeOf]
-    simp_rw [show (if b = true then Encryption.ChoiceOut.msg₁ choice
-      else Encryption.ChoiceOut.msg₀ choice) = m from rfl]
+    simp_rw [show (if b = true then choice.msg₁ else choice.msg₀) = m from rfl]
     simp_rw [mul_powMod_unit_val d g.val _ m]
     rw [PMF.bind_map]
     relabel_uniform (Equiv.mulLeft (gMem ^ m)) with x
@@ -629,10 +626,9 @@ private theorem advantage_publicKeyGameOn_pSubgroupReal_le
   by_cases hv : validMessages n (encProd encNat (encProd encNat encNat)
       (modulus d.p d.q, (g.val.val : ZMod (modulus d.p d.q)).val,
         ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val))
-      (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) = true
+      choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
-    exact advantage_encrypt_subgroup_le d g (hsize d d_mem) adversary
-      (Encryption.ChoiceOut.state choice) _
+    exact advantage_encrypt_subgroup_le d g (hsize d d_mem) adversary choice.state _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const,
       Game.advantage_self, zero_le]
 

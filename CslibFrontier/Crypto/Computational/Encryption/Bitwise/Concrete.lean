@@ -55,7 +55,7 @@ open scoped NNReal
 def singleToWordAdversary (D : Adversary) : WordAdversary where
   choose n pk := do
     let choice ← D.choose n pk
-    return (([ChoiceOut.msg₀ choice], [ChoiceOut.msg₁ choice]), ChoiceOut.state choice)
+    return { msg₀ := [choice.msg₀], msg₁ := [choice.msg₁], state := choice.state }
   guess n st ct :=
     D.guess n st ((frames ct).headD [])
 
@@ -64,8 +64,7 @@ theorem isPPT_singleToWordAdversary {D : Adversary} (hD : D.IsPPT) :
     (singleToWordAdversary D).IsPPT where
   choose := by
     have _ := hD.choose.on
-    realize_ppt [singleToWordAdversary, encChoiceOut, ChoiceOut.msg₀, ChoiceOut.msg₁,
-      ChoiceOut.msgs, ChoiceOut.state]
+    realize_ppt [singleToWordAdversary]
   guess := by
     have _ := computableInPolyTime_frames
     have _ := hD.guess
@@ -87,7 +86,7 @@ theorem eval_gameOn_singleToWordAdversary
     PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   refine congrArg (PMF.bind _) (funext fun ⟨⟨b₀, b₁⟩, st⟩ => ?_)
-  simp only [ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk, ChoiceOut.state_mk, h1 keys hkeys, ↓reduceIte]
+  simp only [h1 keys hkeys, ↓reduceIte]
   have hbit :
       (if bit then ([b₁] : List Bool) else [b₀]) = [if bit then b₁ else b₀] := by
     cases bit <;> rfl

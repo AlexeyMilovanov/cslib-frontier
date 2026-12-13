@@ -56,8 +56,8 @@ example :
     excess (input (false :: false :: saved)) = 40 ∧
       excess (input (false :: true :: saved)) = 30 := by decide +kernel
 
-private def probeChoose (_ : ℕ × List Bool) (seed : List Bool) :=
-  ((false, true), seed)
+private def probeChoose (_ : ℕ × List Bool) (seed : List Bool) : Encryption.ChoiceOut Bool :=
+  { msg₀ := false, msg₁ := true, state := seed }
 
 -- Only the next-key suffix bit is encrypted while constructing the splice. The signed
 -- adaptive game then chooses on the actual artifact and guesses on its own saved state.
@@ -78,7 +78,7 @@ example : guessCalls probeEncrypt probeChoose (input (false :: true :: Scheme.re
 -- unreachable guess tag, even when the modular parameters and native evaluators vary.
 example (key : ℕ → List Bool → List Bool × List Bool)
     (enc : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (ch : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (ch : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (p : ModLeveledGameParameters) (width : ℕ) :
     let penalty := fun ((n, _, ct), _) => if ct.headD true then 2^n else 0
     ModLeveledGameParameters.peakCharge key enc ch p width (GameCall.charge 0 0 0 penalty) = 0 := by
@@ -98,8 +98,8 @@ example (key : ℕ → List Bool → List Bool × List Bool)
 
 private def pKey (_ : ℕ) (_ : List Bool) : List Bool × List Bool := ([false], [true])
 private def pEncrypt (a : ℕ × List Bool × Bool) (_ : List Bool) : List Bool := [a.2.2]
-private def pChoose (_ : ℕ × List Bool) (_ : List Bool) : (Bool × Bool) × List Bool :=
-  ((true, false), [true])
+private def pChoose (_ : ℕ × List Bool) (_ : List Bool) : Encryption.ChoiceOut Bool :=
+  { msg₀ := true, msg₁ := false, state := [true] }
 private def pGuess (_ : ℕ × List Bool × List Bool) (_ : List Bool) : Bool := true
 
 private def encodedArtifact : List Bool := encPublicKey ([[false], [false]], [[[true]]])
@@ -111,9 +111,11 @@ private def pScheme (other : ProbComp (List Bool)) : Scheme where
   evaluate _ _ _ _ := pure []
   permitted _ _ := False
 
-private def pAdversary (otherChoice : ProbComp ((Bool × Bool) × List Bool))
+private def pAdversary (otherChoice : ProbComp (Encryption.ChoiceOut Bool))
     (otherGuess : ProbComp Bool) : Encryption.Adversary where
-  choose _ word := if word = encodedArtifact then pure ((true, false), [true]) else otherChoice
+  choose _ word :=
+    if word = encodedArtifact then pure { msg₀ := true, msg₁ := false, state := [true] }
+    else otherChoice
   guess _ state ct := if state = [true] ∧ ct = [false, true] then pure true else otherGuess
 
 private theorem active_calls : replayCalls pKey pEncrypt pChoose false
@@ -123,7 +125,7 @@ private theorem active_calls : replayCalls pKey pEncrypt pChoose false
        .guess ((2, [true], [false, true]), [])] := by decide +kernel
 
 example (otherEncryption : ProbComp (List Bool))
-    (otherChoice : ProbComp ((Bool × Bool) × List Bool)) (otherGuess : ProbComp Bool) :
+    (otherChoice : ProbComp (Encryption.ChoiceOut Bool)) (otherGuess : ProbComp Bool) :
     let E := pScheme otherEncryption
     let adv := pAdversary otherChoice otherGuess
     ProbComp.eval (Encryption.game E.keyGen E.encrypt (modLeveledAdversary E 0 1 1 adv) false 2) =

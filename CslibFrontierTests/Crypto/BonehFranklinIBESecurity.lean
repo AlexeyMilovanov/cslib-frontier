@@ -42,6 +42,7 @@ namespace CslibFrontierTests.Crypto.BonehFranklinIBESecurity
 open Cslib Cslib.Crypto Cslib.Crypto.BonehFranklinIBE Cslib.Crypto.Encryption
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+open scoped Cslib.Crypto.Encryption
 
 /-- Executable `CanonicalElemMembership` acceptance of canonical residues and rejection of
 out-of-range and non-canonical leading-zero bitstrings over `ZMod 7`. -/
@@ -153,7 +154,10 @@ private def breakAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
       (spec := fun _ : Bool × List Bool => List Bool) (false, [true])
     let s := findSecretMod7 mpk
     let sk := extractFromPoint primePairing d7 s qStar
-    return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), sk)
+    return {
+      msg₀ := primePairing.GT.encode d7 (0 : ZMod 7)
+      msg₁ := primePairing.GT.encode d7 (1 : ZMod 7)
+      state := sk }
   guess _ sk ct :=
     pure (decryptWord primePairing d7 sk ct == primePairing.GT.encode d7 (1 : ZMod 7))
 
@@ -215,13 +219,19 @@ private def extractInChooseAdversary : SelectiveIBEAdversaryOf (List Bool) Bool 
   target _ := pure ([true], [])
   choose _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [true])
-    return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
+    return {
+      msg₀ := primePairing.GT.encode d7 (0 : ZMod 7)
+      msg₁ := primePairing.GT.encode d7 (1 : ZMod 7)
+      state := [] }
   guess _ _ _ := pure true
 
 private def extractInGuessAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ :=
-    pure ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
+    pure {
+      msg₀ := primePairing.GT.encode d7 (0 : ZMod 7)
+      msg₁ := primePairing.GT.encode d7 (1 : ZMod 7)
+      state := [] }
   guess _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [true])
     return true
@@ -230,20 +240,26 @@ private def h1TargetAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, [true])
-    return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
+    return {
+      msg₀ := primePairing.GT.encode d7 (0 : ZMod 7)
+      msg₁ := primePairing.GT.encode d7 (1 : ZMod 7)
+      state := [] }
   guess _ _ _ := pure true
 
 private def extractOtherIdAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [false])
-    return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
+    return {
+      msg₀ := primePairing.GT.encode d7 (0 : ZMod 7)
+      msg₁ := primePairing.GT.encode d7 (1 : ZMod 7)
+      state := [] }
   guess _ _ _ := pure true
 
 private def invalidChallengeAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ :=
-    pure ((Nat.bits 7, primePairing.GT.encode d7 (1 : ZMod 7)), [])
+    pure { msg₀ := Nat.bits 7, msg₁ := primePairing.GT.encode d7 (1 : ZMod 7), state := [] }
   guess _ _ _ := pure true
 
 /-- `Extract(id*)` voids in both `choose` and `guess`; `H₁(id*)` and `Extract(id' ≠ id*)` do not
@@ -303,7 +319,10 @@ private def repeatIdAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   choose _ _ _ := do
     let q₁ ← ProbOracleComp.query
       (spec := fun _ : Bool × List Bool => List Bool) (false, [false])
-    return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), q₁)
+    return {
+      msg₀ := primePairing.GT.encode d7 (0 : ZMod 7)
+      msg₁ := primePairing.GT.encode d7 (1 : ZMod 7)
+      state := q₁ }
   guess _ q₁ _ := do
     let q₂ ← ProbOracleComp.query
       (spec := fun _ : Bool × List Bool => List Bool) (false, [false])

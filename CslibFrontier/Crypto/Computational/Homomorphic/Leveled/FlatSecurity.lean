@@ -47,13 +47,13 @@ width and depth conventions remain separate from this library's secret capacity 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability ProbComp Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Encryption
 
 /-- Dispatch one flattened index to the original tagged choice callbacks. Only interval indices
 are sampled by `flatLeveledAdversary`; later indices use the zero-link branch. -/
 def flatLeveledChoice (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (n : ℕ) (pk : List Bool) (index : ℕ) :
-    ProbComp ((Bool × Bool) × List Bool) :=
+    ProbComp (Encryption.ChoiceOut Bool) :=
   if index < depth n * capacity n then
     tagLeveledChoice false false <$>
       E.chooseLinkAt n (depth n - index / capacity n - 1) (index / capacity n)
@@ -94,15 +94,15 @@ theorem isPPT_flatLeveledAdversary {E : Scheme}
   have _ := computableInPolyTime_swapLeveledChoice
   have _ := (isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth).choose.on
   refine ⟨?_, (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity).guess⟩
-  realize_ppt [flatLeveledAdversary, flatLeveledChoice]
+  realize_ppt [flatLeveledAdversary, flatLeveledChoice, rejectLeveledChoice]
 
 private noncomputable def flatGame (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ) : Game :=
   ProbComp.eval (do
     let keys ← E.keyGen n
     let choice ← flatLeveledChoice E depth capacity adversary n keys.1 index
-    let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-    (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext)
+    let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+    (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext)
 
 private theorem flatGame_left (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n index : ℕ)

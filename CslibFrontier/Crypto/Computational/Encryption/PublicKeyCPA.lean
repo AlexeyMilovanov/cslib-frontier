@@ -165,7 +165,7 @@ noncomputable def runWithEncryption {α : Type}
 structure WordCPAAdversary where
   /-- Receive the public key, query the oracle, choose two challenge messages, and save a
   state. -/
-  choose : ℕ → List Bool → FunctionOracleComp Unit ((List Bool × List Bool) × List Bool)
+  choose : ℕ → List Bool → FunctionOracleComp Unit (ChoiceOut (List Bool))
   /-- Receive the saved state and the challenge ciphertext, query the oracle, and return a
   distinguishing bit. -/
   guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
@@ -189,10 +189,10 @@ noncomputable def cpaOracleGameOn (valid : ℕ → List Bool → List Bool → L
     (adversary : WordCPAAdversary) (bit : Bool) (n : ℕ) : ProbComp Bool := do
   let keys ← keyGen n
   let choice ← runWithEncryption encrypt n keys.1 (adversary.choose n keys.1)
-  if valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid n keys.1 choice.msg₀ choice.msg₁ then
     let ciphertext ← encrypt n keys.1
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    runWithEncryption encrypt n keys.1 (adversary.guess n (ChoiceOut.state choice) ciphertext)
+      (if bit then choice.msg₁ else choice.msg₀)
+    runWithEncryption encrypt n keys.1 (adversary.guess n choice.state ciphertext)
   else
     return false
 
@@ -219,8 +219,7 @@ state word is the typed state. -/
 @[expose]
 def WordCPAAdversary.toCPAOracleAdversary (adversary : WordCPAAdversary) (n : ℕ) :
     PKE.CPAOracleAdversary (List Bool) (List Bool) (List Bool) (List Bool) where
-  choose pk := (fun choice : ChoiceOut (List Bool) =>
-      (⟨ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice⟩, ChoiceOut.state choice)) <$>
+  choose pk := (fun choice : ChoiceOut (List Bool) => (choice.toMessagePair, choice.state)) <$>
     ProbOracleComp.simulate (fun request => ProbOracleComp.query request.2) (adversary.choose n pk)
   guess state ciphertext :=
     ProbOracleComp.simulate (fun request => ProbOracleComp.query request.2)
@@ -270,7 +269,7 @@ noncomputable def WordCPAAdversary.toAdversary
     (adversary : WordCPAAdversary) : WordAdversary where
   choose n pk := do
     let choice ← runWithEncryption encrypt n pk (adversary.choose n pk)
-    return (choice.1, encProd encBits encBits (pk, choice.2))
+    return ⟨choice.toMessagePair, encProd encBits encBits (pk, choice.state)⟩
   guess n state ciphertext :=
     runWithEncryption encrypt n (undelimit state) (adversary.guess n (dropDelimited state)
       ciphertext)
@@ -329,9 +328,9 @@ theorem WordCPAAdversary.eval_gameOn_toAdversary
     (adversary : WordCPAAdversary) (bit : Bool) (n : ℕ) :
     ProbComp.eval (gameOn valid keyGen encrypt (adversary.toAdversary encrypt) bit n) =
       ProbComp.eval (cpaOracleGameOn valid keyGen encrypt adversary bit n) := by
-  simp only [pmf_norm, gameOn, cpaOracleGameOn, toAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.msgs, ChoiceOut.state, encProd_apply, encBits_apply, undelimit_delimit_append,
-    dropDelimited_delimit_append, apply_ite ProbComp.eval, PMF.bind_bind, PMF.pure_bind]
+  simp only [pmf_norm, gameOn, cpaOracleGameOn, toAdversary, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append, apply_ite ProbComp.eval, PMF.bind_bind,
+    PMF.pure_bind]
 
 /-- Indistinguishability against eavesdroppers implies security against chosen-plaintext
 attacks, for any admissibility predicate ([KatzLindell2020], Proposition 12.3). -/

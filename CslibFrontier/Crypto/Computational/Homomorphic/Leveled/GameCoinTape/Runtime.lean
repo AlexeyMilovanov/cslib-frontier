@@ -100,7 +100,7 @@ section Calls
 
 variable (evalK : ℕ → List Bool → List Bool × List Bool)
   (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-  (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+  (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
 
 /-- Participating calls of a modular choice, in the order of the selected branch. -/
 @[expose] def ModLeveledGameParameters.choiceCalls (x : ChoiceInput) : List GameCall :=
@@ -308,7 +308,7 @@ section ParticipatingLaws
 variable (E : Scheme) (adv : Encryption.Adversary)
   (evalK : ℕ → List Bool → List Bool × List Bool)
   (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-  (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+  (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
   (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
 
 /-- The original callback at the operand of an actual call has exactly the distribution of its
@@ -334,15 +334,15 @@ private theorem selected_test_law (bit : Bool) (n : ℕ) (qK qE qCh qGu : ℕ �
         (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n) (n, artifact)) := by
   let pk := artifact.1.getD 0 []
   let choose := evalCh (n, encPublicKey artifact)
-  let msg := fun s => if bit then (choose s).1.2 else (choose s).1.1
+  let msg := fun s => if bit then (choose s).msg₁ else (choose s).msg₀
   let enc := fun s => evalE (n, pk, msg s)
-  let result := fun s t => evalGu (n, (choose s).2, false :: enc s t)
+  let result := fun s t => evalGu (n, (choose s).state, false :: enc s t)
   have calls (s t u : List Bool) (hs : s.length = qCh n) (ht : t.length = qE n)
       (hu : u.length = qGu n) :
       ProbComp.eval (adv.choose n (encPublicKey artifact)) =
         (BitString.uniformList (qCh n)).map choose ∧
       ProbComp.eval (E.encrypt n pk (msg s)) = (BitString.uniformList (qE n)).map (enc s) ∧
-      ProbComp.eval (adv.guess n (choose s).2 (false :: enc s t)) =
+      ProbComp.eval (adv.guess n (choose s).state (false :: enc s t)) =
         (BitString.uniformList (qGu n)).map (result s t) := by
     simpa [ModLeveledGuessInput.withTestArgs, List.take_left' hs, List.drop_left' hs,
       List.take_left' ht, List.drop_left' ht, GameCall.samplerLaw, pk, choose, msg, enc, result]
@@ -579,35 +579,36 @@ private theorem active_guess_law (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (
     exact (BitString.uniformList_map_split _ _ _).symm
 
 private theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : List Bool)
-    (choice : (Bool × Bool) × List Bool) (ct : List Bool)
+    (choice : Encryption.ChoiceOut Bool) (ct : List Bool)
     (hwidth : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k.2.length ≤ C n)
     (hchoice : choice ∈ (ProbComp.eval ((modLeveledAdversary E i D C adv).choose n pk)).support)
     (law : ∀ t : List Bool, t.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
       ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh
-        ⟨(ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, choice.2, ct, t⟩,
+        ⟨(ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, choice.state, ct, t⟩,
         a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
     let p := (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
-    ProbComp.eval ((modLeveledAdversary E i D C adv).guess n choice.2 ct) =
+    ProbComp.eval ((modLeveledAdversary E i D C adv).guess n choice.state ct) =
       (BitString.uniformList (leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n))).map
-        (p.guess evalCh evalE evalGu choice.2 ct) := by
+        (p.guess evalCh evalE evalGu choice.state ct) := by
   let p := metadata i D C qK qE qCh qGu n
   let budget := leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n)
-  have link (bit : Bool) (c : (Bool × Bool) × List Bool)
+  have link (bit : Bool) (c : Encryption.ChoiceOut Bool)
       (hc : c ∈ (ProbComp.eval
         ((E.modLinkAdversary i D C (publicKeyGame E adv bit)).choose n pk)).support)
       (hl : ∀ t : List Bool, t.length = budget →
-        ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh ⟨p, false :: bit :: c.2, ct, t⟩,
+        ∀ a ∈ ModLeveledGuessInput.guessCalls evalE evalCh ⟨p, false :: bit :: c.state, ct, t⟩,
           a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
-      ProbComp.eval (E.guessLink (publicKeyGame E adv bit) n c.2 ct) =
+      ProbComp.eval (E.guessLink (publicKeyGame E adv bit) n c.state ct) =
         (BitString.uniformList budget).map (Scheme.guessLinkCoins evalE
-          (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n)) n (qE n) (C n) c.2 ct) := by
+          (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n)) n (qE n) (C n)
+          c.state ct) := by
     rcases E.modLinkAdversary_choose_support i D C _ n pk c hc with rfl |
       ⟨before, pred, after, cut, hlen, hkeys, _, hcut, rfl⟩
     · simp [Scheme.rejectLinkChoice, ProbComp.eval_pure, PMF.map, Function.comp_def]
     · exact active_guess_law E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n bit
         before pred pk after cut ct hlen hcut (fun k hk => hwidth _ (hkeys k hk)) hl
   change ProbComp.eval _ = (BitString.uniformList budget).map
-    (modLeveledGuessCoins evalCh evalE evalGu n (C n) (qE n) (qCh n) (qGu n) choice.2 ct)
+    (modLeveledGuessCoins evalCh evalE evalGu n (C n) (qE n) (qCh n) (qGu n) choice.state ct)
   unfold modLeveledGuessCoins
   rcases modLeveledAdversary_choose_support E adv i D C n pk choice hchoice with rfl |
     ⟨chosen, hchosen, rfl⟩ | ⟨chosen, hchosen, rfl⟩ | ⟨chosen, _, rfl⟩
@@ -620,10 +621,10 @@ private theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ)
       List.headD_cons, List.tail_cons, Bool.false_eq_true, ite_false, ite_true,
       Scheme.linkAdversary] using link true chosen hchosen law
   · have h := law (List.replicate budget false) List.length_replicate
-    have hlaw : ProbComp.eval (adv.guess n chosen.2 (false :: ct)) =
-        (BitString.uniformList (qGu n)).map (evalGu (n, chosen.2, false :: ct)) :=
+    have hlaw : ProbComp.eval (adv.guess n chosen.state (false :: ct)) =
+        (BitString.uniformList (qGu n)).map (evalGu (n, chosen.state, false :: ct)) :=
       h (.guess (ModLeveledGuessInput.directArg
-        ⟨p, true :: false :: chosen.2, ct, List.replicate budget false⟩))
+        ⟨p, true :: false :: chosen.state, ct, List.replicate budget false⟩))
         (by simp [ModLeveledGuessInput.guessCalls, tagLeveledChoice, p, metadata])
     have hfits : qGu n ≤ budget := by
       dsimp only [budget, leveledGuessCoinBudget]
@@ -646,11 +647,12 @@ theorem eval_game_eq_map_of_participating (i D C qK qE qCh qGu : ℕ → ℕ)
         (modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world n) := by
   let p := (sampleInput i D C qK qE qCh qGu n).1
   let G := leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n)
-  let msg := fun (out : (Bool × Bool) × List Bool) =>
-    if world then Encryption.ChoiceOut.msg₁ out else Encryption.ChoiceOut.msg₀ out
+  let msg := fun (out : Encryption.ChoiceOut Bool) =>
+    if world then out.msg₁ else out.msg₀
   let chosen := fun ks => p.choose evalK evalE evalCh (evalK n ks).1
   let challenge := fun ks cs => evalE (n, (evalK n ks).1, msg (chosen ks cs))
-  let finish := fun ks cs es => p.guess evalCh evalE evalGu (chosen ks cs).2 (challenge ks cs es)
+  let finish := fun ks cs es =>
+    p.guess evalCh evalE evalGu (chosen ks cs).state (challenge ks cs es)
   let fair := GameCall.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu
   have packed (ks cs es gs : List Bool) (hk : ks.length = qK n)
       (hc : cs.length = p.choiceBudget) (he : es.length = qE n) (hg : gs.length = G) :
@@ -658,7 +660,7 @@ theorem eval_game_eq_map_of_participating (i D C qK qE qCh qGu : ℕ → ℕ)
       (∀ c ∈ choiceCalls evalK evalE ⟨p, (evalK n ks).1, cs⟩, fair c) ∧
       fair (.encrypt ((n, (evalK n ks).1, msg (chosen ks cs)), es)) ∧
       ∀ c ∈ ModLeveledGuessInput.guessCalls evalE evalCh
-        ⟨p, (chosen ks cs).2, challenge ks cs es, gs⟩, fair c := by
+        ⟨p, (chosen ks cs).state, challenge ks cs es, gs⟩, fair c := by
     have ht : (ks ++ (cs ++ (es ++ gs))).length = (sampleInput i D C qK qE qCh qGu n).2 := by
       simp only [List.length_append, hk, hc, he, hg]
       rfl
@@ -712,18 +714,18 @@ end ParticipatingLaws
 actual native component call. A Boolean guess requires no variable-length envelope. -/
 @[expose] def GameCall.outputBound (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (K C L V : ℕ) : GameCall → Prop
   | .key (n, s) =>
     let (pk, sk) := evalK n s
     pk.length ≤ K ∧ sk.length ≤ C
   | .encrypt (a, s) => (evalE a s).length ≤ L
-  | .choose (a, s) => (evalCh a s).2.length ≤ V
+  | .choose (a, s) => (evalCh a s).state.length ≤ V
   | .guess _ => True
 
 private def GameCall.sameReply
     (evalE altE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh altCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool) : GameCall → Prop
+    (evalCh altCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool) : GameCall → Prop
   | .key _ | .guess _ => True
   | .encrypt (a, s) => evalE a s = altE a s
   | .choose (a, s) => evalCh a s = altCh a s
@@ -731,7 +733,7 @@ private def GameCall.sameReply
 section OutputCongr
 
 variable {evalE altE : (ℕ × List Bool × Bool) → List Bool → List Bool}
-  {evalCh altCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+  {evalCh altCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
   (evalK : ℕ → List Bool → List Bool × List Bool)
 
 private theorem sizeMax_congr {α : Type*} {xs : List α} {f g : α → List Bool}
@@ -895,7 +897,7 @@ private theorem exists_scalarCost_le (P Q R U W : ℕ → ℕ)
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ) (world : Bool)
       (a : ModLeveledAllocatedTape i D C qK qE qCh qGu) (time : Bool)
       (rk : ℕ × List Bool → ℕ) (re : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -972,7 +974,7 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -1019,18 +1021,19 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
 private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K L V : ℕ)
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (keys : ∀ s : List Bool, s.length = m.keyCoins →
       (evalK m.n s).1.length ≤ K ∧ (evalK m.n s).2.length ≤ m.capacity) :
     ∃ (E : Scheme) (adv : Encryption.Adversary)
       (e : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (ch : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool),
+      (ch : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool),
       ProbComp.eval (E.keyGen m.n) = (BitString.uniformList m.keyCoins).map (evalK m.n) ∧
       ModLeveledGuessInput.ComponentLaws E adv m K L qCh V ch e ∧
       ∀ call, GameCall.outputBound evalK evalE evalCh K m.capacity L V call →
         GameCall.sameReply evalE e evalCh ch call := by
   let e := fun a s => (evalE a s).take L
-  let ch := fun a s => ((evalCh a s).1, (evalCh a s).2.take V)
+  let ch : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool :=
+    fun a s => ⟨(evalCh a s).toMessagePair, (evalCh a s).state.take V⟩
   let E : Scheme := {
     keyGen := fun n => evalK n <$> BitString.sampleList m.keyCoins
     encrypt := fun n pk b => e (n, pk, b) <$> BitString.sampleList m.encCoins
@@ -1062,7 +1065,7 @@ private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K 
     cases call with
     | key | guess => trivial
     | encrypt a => exact (List.take_of_length_le h).symm
-    | choose a => exact Prod.ext rfl (List.take_of_length_le h).symm
+    | choose a => exact Encryption.ChoiceOut.ext rfl rfl (List.take_of_length_le h).symm
 
 /-- Native time and independent workspace of the original modular game. At each allocated tape
 the output lengths and component resource ceilings need only hold on its executed calls. The
@@ -1071,7 +1074,7 @@ theorem exists_modLeveledGame_replay_bound :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
     ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -1141,7 +1144,7 @@ private theorem exists_paid_of_run
     {E : Scheme} {adv : Encryption.Adversary}
     {evalK : ℕ → List Bool → List Bool × List Bool}
     {evalE : (ℕ × List Bool × Bool) → List Bool → List Bool}
-    {evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+    {evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
     {i D C qK qE qCh qGu tp sp T S : ℕ → ℕ}
     (prep : ComputableInO (sampleInput i D C qK qE qCh qGu) encUnary
@@ -1196,7 +1199,7 @@ theorem exists_modLeveledGameMachine_of_bounded_domains :
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -1266,7 +1269,7 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)

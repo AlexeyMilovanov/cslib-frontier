@@ -62,10 +62,10 @@ noncomputable def publicKeyGameOn (valid : ℕ → List Bool → Msg → Msg →
     (adversary : AdversaryOf Msg) (bit : Bool) (security : ℕ) : Game := do
   let pk ← keys
   let choice ← ProbComp.eval (adversary.choose security pk)
-  if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid security pk choice.msg₀ choice.msg₁ then
     let ciphertext ← ProbComp.eval
-      (encrypt security pk (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
-    ProbComp.eval (adversary.guess security (ChoiceOut.state choice) ciphertext)
+      (encrypt security pk (if bit then choice.msg₁ else choice.msg₀))
+    ProbComp.eval (adversary.guess security choice.state ciphertext)
   else
     pure false
 
@@ -104,10 +104,10 @@ noncomputable def keyDistinguisherOn (valid : ℕ → List Bool → Msg → Msg 
     (adversary : AdversaryOf Msg) : Distinguisher := fun security pk => do
   let choice ← adversary.choose security pk
   let bit ← ProbComp.uniform Bool
-  if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid security pk choice.msg₀ choice.msg₁ then
     let ciphertext ← encrypt security pk
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    let guess ← adversary.guess security (ChoiceOut.state choice) ciphertext
+      (if bit then choice.msg₁ else choice.msg₀)
+    let guess ← adversary.guess security choice.state ciphertext
     return guess ^^ bit
   else
     return false ^^ bit
@@ -155,7 +155,7 @@ theorem distinguishingGame_keyDistinguisherOn (valid : ℕ → List Bool → Msg
     ProbComp.eval_uniform, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.map_bind,
     apply_ite ProbComp.eval]
   pmf_swap with bit pk choice
-  cases valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) with
+  cases valid security pk choice.msg₀ choice.msg₁ with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, PMF.monad_pure_eq_pure, PMF.pure_map]
   | true =>

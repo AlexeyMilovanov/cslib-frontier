@@ -87,6 +87,7 @@ public section
 namespace Cslib.Crypto.Protocols.NaorYung
 
 open Probability Turing.MultiTapeTM FujisakiOkamoto
+open scoped Encryption
 open Cslib.Encoding (delimit undelimit dropDelimited undelimit_delimit_append
   dropDelimited_delimit_append)
 
@@ -424,7 +425,7 @@ private def wordGuess (A : Encryption.WordCCA2Adversary) (n : ℕ) (st ct : List
 replies encoded with `encSilentOption`. -/
 private def concreteAdversary (A : Encryption.WordCCA2Adversary) (n : ℕ) :
     Adversary (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
-  choose pk := (fun c : Encryption.ChoiceOut (List Bool) => (⟨c.msg₀, c.msg₁⟩, c.state)) <$>
+  choose pk := (fun c : Encryption.ChoiceOut (List Bool) => (c.toMessagePair, c.state)) <$>
     ProbOracleComp.simulate
       (fun q => encSilentOption encBits <$>
         ProbOracleComp.query
@@ -443,7 +444,7 @@ private theorem run_concreteAdversary_choose (A : Encryption.WordCCA2Adversary) 
     (useSecond : Bool) (sk₀ pk₀ pk₁ crs : List Bool) :
     ProbOracleComp.run ((concreteAdversary A n).choose ⟨pk₀, pk₁, crs⟩) (fun c =>
         pure (decryptWith (pkeAt P n) (nizkAt N n) useSecond ⟨sk₀, pk₀, pk₁, crs⟩ c)) =
-      (fun c : Encryption.ChoiceOut (List Bool) => (⟨c.msg₀, c.msg₁⟩, c.state)) <$>
+      (fun c : Encryption.ChoiceOut (List Bool) => (c.toMessagePair, c.state)) <$>
         wordRun P N useSecond A n (encWordPublicKey ⟨pk₀, pk₁, crs⟩)
           (encWordSecretKey ⟨sk₀, pk₀, pk₁, crs⟩) := by
   simp only [concreteAdversary, wordRun, ProbOracleComp.run_map, ProbOracleComp.run_simulate,
@@ -491,9 +492,8 @@ private theorem eval_cca2GameOn_eq (valid : ℕ → List Bool → List Bool → 
     wordRun_eq_phase1, run_concreteAdversary_choose, pmf_norm]
   simp only [pkeAt, nizkAt]
   peel_binds k₀ k₁ crs out
-  simp only [validBoth, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-    Encryption.ChoiceOut.state, concreteAdversary, bind_pure_comp,
-    phase2_eq_wordGuess P N A hA0, Encryption.ChoiceOut.msgs,
+  simp only [validBoth, concreteAdversary, bind_pure_comp,
+    phase2_eq_wordGuess P N A hA0,
     encWordPublicKey_def, undelimit_delimit_append, dropDelimited_delimit_append]
   cases b <;>
     by_cases hv : (valid n k₀.1 out.msg₀ out.msg₁ && valid n k₁.1 out.msg₀ out.msg₁) = true <;>
@@ -542,8 +542,7 @@ private theorem eval_wordZK_eq (valid : ℕ → List Bool → List Bool → List
       run_concreteAdversary_choose, pmf_norm]
     simp only [pkeAt, nizkAt]
     peel_binds crs k₀ k₁ out
-    simp only [decZKState_enc, concreteAdversary, validBoth, Encryption.ChoiceOut.msg₀,
-      Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.state, Encryption.ChoiceOut.msgs]
+    simp only [decZKState_enc, concreteAdversary, validBoth]
     cases b <;>
       by_cases hv : (valid n k₀.1 out.msg₀ out.msg₁ && valid n k₁.1 out.msg₀ out.msg₁) = true <;>
       simp [hv, MessagePair.select, pmf_norm]
@@ -587,8 +586,8 @@ noncomputable def wordCPAAdversary (valid : ℕ → List Bool → List Bool → 
       ⟨ko.2, pk.pk₀, pk.pk₁, crs⟩
     let out ← wordRun P N useFirst A n (encWordPublicKey pk) (encWordSecretKey sk)
     let ro ← BitString.sampleList (P.coinLen n)
-    return (out.msgs, encWordCPAState ⟨valid n ko.1 out.msg₀ out.msg₁, out.state, pk, trap,
-      P.encDet n ko.1 (if useFirst then out.msg₁ else out.msg₀) ro⟩)
+    return ⟨out.toMessagePair, encWordCPAState ⟨valid n ko.1 out.msg₀ out.msg₁, out.state, pk, trap,
+      P.encDet n ko.1 (if useFirst then out.msg₁ else out.msg₀) ro⟩⟩
   guess n st cc := do
     let s := decCPAState st
     let c₀ := if useFirst then cc else s.otherCt
@@ -608,11 +607,10 @@ private theorem eval_wordCPA_eq (valid : ℕ → List Bool → List Bool → Lis
   cases useFirst <;>
   · simp only [Encryption.gameOn, PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE,
       ExplicitCoinPKE.encrypt, WordPKE.encrypt, wordCPAAdversary, cpaAdversary, ↓reduceIte,
-      Bool.false_eq_true, run_concreteAdversary_choose, pmf_norm,
-      Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs]
+      Bool.false_eq_true, run_concreteAdversary_choose, pmf_norm]
     simp only [pkeAt, nizkAt]
     peel_binds kc ko ct out
-    simp only [decCPAState_enc, concreteAdversary, Encryption.ChoiceOut.state]
+    simp only [decCPAState_enc, concreteAdversary]
     cases b <;> by_cases hc : valid n kc.1 out.msg₀ out.msg₁ = true <;>
       by_cases ho : valid n ko.1 out.msg₀ out.msg₁ = true <;>
       simp [hc, ho, MessagePair.select, pmf_norm,

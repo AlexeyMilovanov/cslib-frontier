@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 
@@ -36,9 +37,10 @@ properties.
 
 ## Main definitions
 
-* `Cslib.Crypto.Encryption.AdversaryOf`, `Cslib.Crypto.Encryption.Adversary`,
-  `Cslib.Crypto.Encryption.WordAdversary`: message selection and guessing with explicit saved
-  state, for typed, bit, and bit-word messages.
+* `Cslib.Crypto.Encryption.ChoiceOut`, `Cslib.Crypto.Encryption.AdversaryOf`,
+  `Cslib.Crypto.Encryption.Adversary`, `Cslib.Crypto.Encryption.WordAdversary`: message-selection
+  outputs and two-stage adversaries with explicit saved state, for typed, bit, and bit-word
+  messages.
 * `Cslib.Crypto.Encryption.encChoiceOut`, `Cslib.Crypto.Encryption.encGuessInput`,
   `Cslib.Crypto.Encryption.encChallengePairInput`: the encodings of the message-selection output,
   of the guessing-stage input, and of the input of the admissibility predicate.
@@ -84,20 +86,51 @@ namespace Cslib.Crypto.Encryption
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
+/-- Phase 1 choice output returned by a chosen-message adversary: the two challenge messages
+(`msg₀`, `msg₁`, inherited from `MessagePair`) and the saved state word passed to the guessing
+stage. -/
+structure ChoiceOut (Msg : Type) extends MessagePair Msg where
+  /-- Saved adversary state passed to the guessing stage. -/
+  state : List Bool
+
+/-- Two `ChoiceOut` records are equal when their challenge messages and saved state agree. -/
+@[ext] theorem ChoiceOut.ext {Msg : Type} {a b : ChoiceOut Msg}
+    (h₀ : a.msg₀ = b.msg₀) (h₁ : a.msg₁ = b.msg₁) (hs : a.state = b.state) : a = b := by
+  cases a with
+  | mk p s =>
+    cases p
+    cases b with
+    | mk q t =>
+      cases q
+      cases h₀
+      cases h₁
+      cases hs
+      rfl
+
+/-- Decidable equality on `ChoiceOut Msg` from decidable equality on `Msg`. -/
+instance {Msg : Type} [DecidableEq Msg] : DecidableEq (ChoiceOut Msg) := fun a b =>
+  decidable_of_iff (a.msg₀ = b.msg₀ ∧ a.msg₁ = b.msg₁ ∧ a.state = b.state)
+    ⟨fun ⟨h₀, h₁, hs⟩ => ChoiceOut.ext h₀ h₁ hs, fun h => by subst h; exact ⟨rfl, rfl, rfl⟩⟩
+
+section
+variable {Msg : Type}
+
+/-- Message-selection output `((msg₀, msg₁), state)`: the two challenge messages as a
+`MessagePair` encoded by `encMessagePair encMsg`, then the saved state word. The message pair is
+framed, and `msg₀` is framed again inside it. -/
+enc_structure encChoiceOut (encMsg : Msg ↪ List Bool) : ChoiceOut Msg where
+  toMessagePair : (encMessagePair encMsg),
+  state : encBits
+
+end
+
 /-- A chosen-message adversary over message space `Msg`. The saved word contains all data retained
 between stages. -/
 structure AdversaryOf (Msg : Type) where
   /-- Receive the public key, choose the two challenge messages, and save a state. -/
-  choose : ℕ → List Bool → ProbComp ((Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → ProbComp (ChoiceOut Msg)
   /-- Receive the saved state and challenge ciphertext, then return a distinguishing bit. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
-
-/-- Message-selection output `((m₀, m₁), state)`: the two challenge messages, each encoded by
-`encMsg`, then the saved state word. The message pair is framed, and `m₀` is framed again inside
-it. -/
-abbrev encChoiceOut {Msg : Type} (encMsg : Msg ↪ List Bool) :
-    (Msg × Msg) × List Bool ↪ List Bool :=
-  encProd (encProd encMsg encMsg) encBits
 
 /-- Guessing-stage input `(1ⁿ, state, ct)`: the security parameter `n` in unary, then the state
 saved by message selection and the challenge ciphertext, both as bit words. The parameter and the
@@ -127,32 +160,6 @@ structure AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
 /-- A chosen-message adversary for single-bit messages (`Bool`). -/
 abbrev Adversary : Type := AdversaryOf Bool
 
-/-- Phase 1 choice `((msg₀, msg₁), state)` returned by an `AdversaryOf Msg`. -/
-abbrev ChoiceOut (Msg : Type) : Type := (Msg × Msg) × List Bool
-
-/-- Challenge message pair `(msg₀, msg₁)` of a Phase 1 `ChoiceOut`. -/
-abbrev ChoiceOut.msgs {Msg : Type} (c : ChoiceOut Msg) : Msg × Msg := c.1
-
-/-- First challenge message `msg₀` of a Phase 1 `ChoiceOut`. -/
-abbrev ChoiceOut.msg₀ {Msg : Type} (c : ChoiceOut Msg) : Msg :=
-  (ChoiceOut.msgs c).1
-
-/-- Second challenge message `msg₁` of a Phase 1 `ChoiceOut`. -/
-abbrev ChoiceOut.msg₁ {Msg : Type} (c : ChoiceOut Msg) : Msg :=
-  (ChoiceOut.msgs c).2
-
-/-- Saved adversary state of a Phase 1 `ChoiceOut`. -/
-abbrev ChoiceOut.state {Msg : Type} (c : ChoiceOut Msg) : List Bool := c.2
-
-@[simp] theorem ChoiceOut.msg₀_mk {Msg : Type} (msgs : Msg × Msg) (st : List Bool) :
-    ChoiceOut.msg₀ (msgs, st) = msgs.1 := rfl
-
-@[simp] theorem ChoiceOut.msg₁_mk {Msg : Type} (msgs : Msg × Msg) (st : List Bool) :
-    ChoiceOut.msg₁ (msgs, st) = msgs.2 := rfl
-
-@[simp] theorem ChoiceOut.state_mk {Msg : Type} (msgs : Msg × Msg) (st : List Bool) :
-    ChoiceOut.state (msgs, st) = st := rfl
-
 /-- Native uniform strict PPT admissibility for a bit chosen-message adversary. -/
 abbrev Adversary.IsPPT (adversary : Adversary) : Prop := AdversaryOf.IsPPT encBool adversary
 
@@ -173,10 +180,10 @@ def gameOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
     (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
   let keys ← keyGen n
   let choice ← adversary.choose n keys.1
-  if valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if valid n keys.1 choice.msg₀ choice.msg₁ then
     let ciphertext ← encrypt n keys.1
-      (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    adversary.guess n choice.2 ciphertext
+      (if bit then choice.msg₁ else choice.msg₀)
+    adversary.guess n choice.state ciphertext
   else
     return false
 
@@ -243,10 +250,10 @@ theorem eval_gameOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → 
       (do
         let pk ← (ProbComp.eval (keyGen n)).map Prod.fst
         let choice ← ProbComp.eval (adversary.choose n pk)
-        if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+        if valid n pk choice.msg₀ choice.msg₁ then
           let ciphertext ← ProbComp.eval
-            (encrypt n pk (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
-          ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ciphertext)
+            (encrypt n pk (if bit then choice.msg₁ else choice.msg₀))
+          ProbComp.eval (adversary.guess n choice.state ciphertext)
         else
           pure false) := by
   simp only [pmf_norm, gameOn, apply_ite ProbComp.eval]
@@ -260,8 +267,8 @@ theorem eval_game {Msg : Type} (keyGen : ℕ → ProbComp (List Bool × List Boo
         let pk ← (ProbComp.eval (keyGen n)).map Prod.fst
         let choice ← ProbComp.eval (adversary.choose n pk)
         let ciphertext ← ProbComp.eval
-          (encrypt n pk (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
-        ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ciphertext)) := by
+          (encrypt n pk (if bit then choice.msg₁ else choice.msg₀))
+        ProbComp.eval (adversary.guess n choice.state ciphertext)) := by
   simp only [game, eval_gameOn, ↓reduceIte]
 
 /-- Equal public-key marginals and equal encryption laws preserve `INDCPAOn`. -/
@@ -308,8 +315,7 @@ def AdversaryOf.restrict {Msg : Type} (valid : ℕ → List Bool → Msg → Msg
     (adversary : AdversaryOf Msg) : AdversaryOf Msg where
   choose n pk := do
     let choice ← adversary.choose n pk
-    return (choice.1,
-      valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) :: choice.2)
+    return ⟨choice.toMessagePair, valid n pk choice.msg₀ choice.msg₁ :: choice.state⟩
   guess n state ciphertext :=
     if state.headD false then adversary.guess n state.tail ciphertext else pure false
 
@@ -321,11 +327,10 @@ theorem eval_game_restrict {Msg : Type} (valid : ℕ → List Bool → Msg → M
     (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) :
     ProbComp.eval (game keyGen encrypt (adversary.restrict valid) bit n) =
       ProbComp.eval (gameOn valid keyGen encrypt adversary bit n) := by
-  simp only [pmf_norm, game, gameOn, AdversaryOf.restrict, ChoiceOut.msgs, ChoiceOut.msg₀,
-    ChoiceOut.msg₁, ↓reduceIte, apply_ite ProbComp.eval]
+  simp only [pmf_norm, game, gameOn, AdversaryOf.restrict, ↓reduceIte, apply_ite ProbComp.eval]
   congr 1 with keys : 1
   congr 1 with choice : 1
-  cases valid n keys.1 choice.1.1 choice.1.2 <;>
+  cases valid n keys.1 choice.msg₀ choice.msg₁ <;>
     simp [PMF.bind_const]
 
 /-! ### Word-level algorithms as a typed scheme -/
@@ -334,9 +339,8 @@ theorem eval_game_restrict {Msg : Type} (valid : ℕ → List Bool → Msg → M
 the chosen pair as a `MessagePair`, and the saved state word is the two-stage state. -/
 def AdversaryOf.toTwoStage {Msg : Type} (adversary : AdversaryOf Msg) (n : ℕ) :
     TwoStage (List Bool) (MessagePair Msg) (List Bool) Bool (List Bool) where
-  choose pk := (fun choice : ChoiceOut Msg =>
-    (⟨ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice⟩, ChoiceOut.state choice)) <$>
-      adversary.choose n pk
+  choose pk := (fun choice : ChoiceOut Msg => (choice.toMessagePair, choice.state)) <$>
+    adversary.choose n pk
   guess := adversary.guess n
 
 /-- A uniform strict PPT word-level adversary is a uniform strict PPT two-stage family over the

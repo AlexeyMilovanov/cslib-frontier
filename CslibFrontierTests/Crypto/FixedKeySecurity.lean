@@ -172,10 +172,11 @@ example : ¬ forgetful.Correct := by
 
 -- Malformed state is still a valid input to the certified guessing stage.
 private def stateful : Encryption.Adversary where
-  choose _ pk := pure ((pk.headD false, !(pk.headD false)), pk)
+  choose _ pk := pure { msg₀ := pk.headD false, msg₁ := !(pk.headD false), state := pk }
   guess _ state ciphertext := pure (ciphertext.headD false ^^ state.headD false)
 
 private theorem stateful_ppt : stateful.IsPPT := by
+  open scoped Encryption in
   constructor <;> dsimp only [stateful] <;> ppt
 
 example : (FixedKey.zeroAdversary forgetful stateful).IsPPT :=

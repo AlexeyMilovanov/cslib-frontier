@@ -109,10 +109,10 @@ private theorem eval_gameOn_deterministic {valid : ℕ → List Bool → List Bo
     {adversary : WordAdversary} {bit : Bool} {n : ℕ}
     (hsupp : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ choice ∈
       (ProbComp.eval (adversary.choose n keys.1)).support,
-      valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) = true ∧
+      valid n keys.1 choice.msg₀ choice.msg₁ = true ∧
       ∀ ct ∈ (ProbComp.eval (encrypt n keys.1
-        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))).support,
-        ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct) = PMF.pure bit) :
+        (if bit then choice.msg₁ else choice.msg₀))).support,
+        ProbComp.eval (adversary.guess n choice.state ct) = PMF.pure bit) :
     ProbComp.eval (gameOn valid keyGen encrypt adversary bit n) = PMF.pure bit := by
   simp only [gameOn, ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hk => ?_
@@ -125,7 +125,9 @@ private theorem eval_gameOn_deterministic {valid : ℕ → List Bool → List Bo
 modulus `d : BlumDesc` and recovering bit `0` of any `k`-bit challenge plaintext (`1 ≤ k`). -/
 @[expose] def fixedModulusAdv (d : BlumDesc) (k : ℕ) : WordAdversary where
   choose := fun _ _ =>
-    pure ((List.replicate k false, List.replicate k true), encProd encNat encNat (d.p, d.q))
+    pure
+      { msg₀ := List.replicate k false, msg₁ := List.replicate k true,
+        state := encProd encNat encNat (d.p, d.q) }
   guess := fun _ sk ct => pure ((decrypt sk ct).headD false)
 
 attribute [local fun_prop] computableInPolyTime_decrypt
@@ -145,8 +147,9 @@ theorem eval_gameOn_fixedModulusAdv {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k) (bit
     simpa only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
       PMF.support_pure, Set.mem_singleton_iff] using hk'
   have hc'' :
-      choice = ((List.replicate k false, List.replicate k true),
-        encProd encNat encNat (d.p, d.q)) := by
+      choice =
+        { msg₀ := List.replicate k false, msg₁ := List.replicate k true,
+          state := encProd encNat encNat (d.p, d.q) } := by
     simpa only [fixedModulusAdv, ProbComp.eval_pure, PMF.support_pure,
       Set.mem_singleton_iff] using hc
   subst hc''
@@ -185,7 +188,7 @@ theorem not_indcpaOn_blumGoldwasserGL_fixedLen_fixedModulus {d : BlumDesc} {k : 
 `encrypt` scheme: checks whether `finalState = 1` and recovers `m[0] = ctBits[0] ^^ mask[0]`
 whenever that event occurs, outputting `false` otherwise. -/
 @[expose] def partialStateOneAdv : WordAdversary where
-  choose := fun _ _ => pure (([false], [true]), [])
+  choose := fun _ _ => pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess := fun _ _ ct =>
     let rest := dropDelimited ct
     let finalState := ofBits (undelimit rest)
@@ -264,7 +267,7 @@ theorem eval_gameOn_partialStateOneAdv_false (gen : ℕ → ProbComp BlumDesc) (
       PMF.pure false := by
   refine eval_gameOn_deterministic fun keys hk' choice hc => ?_
   obtain ⟨d, rfl⟩ := exists_of_mem_support_keyGen hk'
-  have hc' : choice = (([false], [true]), []) := by
+  have hc' : choice = { msg₀ := [false], msg₁ := [true], state := [] } := by
     simpa only [partialStateOneAdv, ProbComp.eval_pure, PMF.support_pure,
       Set.mem_singleton_iff] using hc
   subst hc'
@@ -275,7 +278,7 @@ theorem eval_gameOn_partialStateOneAdv_false (gen : ℕ → ProbComp BlumDesc) (
   obtain ⟨r, _, mask, hmask, rfl⟩ := hct
   have hev := eval_partialStateOne_ct d (unitOrOne d.modulus r) (coprime_unitOrOne d.modulus r)
     mask hmask false
-  simp only [partialStateOneAdv, ProbComp.eval_pure, ChoiceOut.msg₀_mk, ↓reduceIte,
+  simp only [partialStateOneAdv, ProbComp.eval_pure, ↓reduceIte,
     Bool.false_eq_true, dropDelimited_encProd, undelimit_encProd, encBits_apply, ofBits_encNat]
   simpa only [Bool.false_and] using congrArg PMF.pure hev
 
@@ -288,8 +291,7 @@ theorem eval_gameOn_partialStateOneAdv_true (gen : ℕ → ProbComp BlumDesc) (n
           fun r => decide (powMod d.modulus (unitOrOne d.modulus r) 2 = 1) := by
   rw [eval_gameOn_blumGoldwasser]
   peel_binds d
-  simp only [partialStateOneAdv, ProbComp.eval_pure, PMF.pure_bind, ChoiceOut.msg₀_mk,
-    ChoiceOut.msg₁_mk]
+  simp only [partialStateOneAdv, ProbComp.eval_pure, PMF.pure_bind]
   have hvm : validMessages 1 n (encNat d.modulus) [false] [true] = true := by simp [validMessages]
   simp only [hvm, ↓reduceIte, PMF.map, Function.comp_def]
   peel_binds r

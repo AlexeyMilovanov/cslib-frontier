@@ -28,7 +28,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Regev
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Regev Turing.MultiTapeTM
-open scoped Matrix
+open scoped Matrix Encryption
 
 /-! ### Regev -/
 
@@ -109,7 +109,7 @@ example : (Game.advantage
 
 -- A uniform PPT adversary choosing its messages from the public key and keeping it as state.
 private def keyAdversary : Encryption.Adversary where
-  choose _ pk := pure ((pk.headD false, !pk.headD false), pk)
+  choose _ pk := pure { msg₀ := pk.headD false, msg₁ := !pk.headD false, state := pk }
   guess _ state ciphertext := pure (state.headD false ^^ ciphertext.headD false)
 
 private theorem keyAdversary_isPPT : keyAdversary.IsPPT := by
@@ -188,7 +188,7 @@ private def wordAdaptiveAdversary : Encryption.LoRAdversary where
   start _ pk := pure pk
   query _ st transcript :=
     let b := (transcript.headD []).headD false
-    pure ((st.headD false, b), b :: st)
+    pure { msg₀ := st.headD false, msg₁ := b, state := b :: st }
   guess _ st transcript :=
     pure (st.headD false ^^ (transcript.headD []).headD false)
 
@@ -207,7 +207,7 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
     subst hchoice
     simp
   · intro _ _ _ _ _
-    simp [Encryption.ChoiceOut.msgs, encProd_apply, encBool_apply]
+    simp [encMessagePair_apply, encProd_apply, encBool_apply]
 
 -- Both the per-bit and hidden-bit multi-challenge Decision-LWE distinguishers are uniform strict
 -- PPT for any polynomial-time query schedule, and yield asymptotic Q-query security.

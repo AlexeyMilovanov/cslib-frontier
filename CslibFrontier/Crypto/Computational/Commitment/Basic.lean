@@ -110,12 +110,11 @@ noncomputable def CommitmentScheme.hidingForKey {Key : Type}
     (S : CommitmentScheme Key) (k : Key)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
   let choice ← ProbComp.eval (adversary.choose n (S.encodeKey k))
-  let ⟨⟨m₀, m₁⟩, st⟩ := choice
   let msg := open Classical in
-    if bit ∧ S.ValidMessage k m₀ ∧ S.ValidMessage k m₁ then m₁
-    else m₀
+    if bit ∧ S.ValidMessage k choice.msg₀ ∧ S.ValidMessage k choice.msg₁ then choice.msg₁
+    else choice.msg₀
   let co ← S.commitDist n k msg
-  ProbComp.eval (adversary.guess n st co.1)
+  ProbComp.eval (adversary.guess n choice.state co.1)
 
 /-- If the commitment-string marginal `(S.commitDist n k msg).map Prod.fst` is independent of the
 message word, then `S.hidingForKey k` produces the exact same output distribution for any two hidden
@@ -129,9 +128,10 @@ theorem CommitmentScheme.hidingForKey_eq_of_map_fst_commitDist_eq {Key : Type}
   simp only [CommitmentScheme.hidingForKey, PMF.monad_bind_eq_bind]
   congr 1 with choice : 1
   have hbind (msg : List Bool) :
-      (S.commitDist n k msg).bind (fun co => ProbComp.eval (adversary.guess n choice.2 co.1)) =
+      (S.commitDist n k msg).bind
+          (fun co => ProbComp.eval (adversary.guess n choice.state co.1)) =
         ((S.commitDist n k msg).map Prod.fst).bind
-          (fun c => ProbComp.eval (adversary.guess n choice.2 c)) := by
+          (fun c => ProbComp.eval (adversary.guess n choice.state c)) := by
     rw [PMF.bind_map]
     rfl
   rw [hbind, hbind, hk]

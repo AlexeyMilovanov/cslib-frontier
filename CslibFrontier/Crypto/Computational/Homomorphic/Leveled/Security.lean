@@ -79,7 +79,7 @@ public section
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open ProbComp Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Encryption
 
 /-! ### Reduction constructions -/
 
@@ -88,10 +88,9 @@ challenge ciphertext to the guessing stage together with its unchanged saved sta
 @[expose] def publicKeyGame (E : Scheme) (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ)
     (artifact : List (List Bool) × List (List (List Bool))) : ProbComp Bool := do
   let choice ← adversary.choose n (encPublicKey artifact)
-  let ((m₀, m₁), state) := choice
   let ciphertext ← E.encrypt n (artifact.1.getD 0 [])
-    (if bit then m₁ else m₀)
-  adversary.guess n state (false :: ciphertext)
+    (if bit then choice.msg₁ else choice.msg₀)
+  adversary.guess n choice.state (false :: ciphertext)
 
 /-- Simulate the all-zero chain using the challenge key as its initial public key. The unknown
 challenge secret is never read or saved; only independently generated secrets supply lengths. -/
@@ -105,19 +104,18 @@ challenge secret is never read or saved; only independently generated secrets su
   guess n state ciphertext := adversary.guess n state (false :: ciphertext)
 
 /-- Prefix two selector bits onto the saved state of a chosen-message choice. -/
-@[expose] def tagLeveledChoice (first second : Bool) (choice : (Bool × Bool) × List Bool) :
-    (Bool × Bool) × List Bool :=
-  (choice.1, first :: second :: choice.2)
+@[expose] def tagLeveledChoice (first second : Bool) (choice : Encryption.ChoiceOut Bool) :
+    Encryption.ChoiceOut Bool :=
+  ⟨choice.toMessagePair, first :: second :: choice.state⟩
 
 /-- Swap the two challenge messages of a chosen-message choice while keeping its saved state. -/
-@[expose] def swapLeveledChoice (choice : (Bool × Bool) × List Bool) :
-    (Bool × Bool) × List Bool :=
-  let ((m₀, m₁), state) := choice
-  ((m₁, m₀), state)
+@[expose] def swapLeveledChoice (choice : Encryption.ChoiceOut Bool) :
+    Encryption.ChoiceOut Bool :=
+  { msg₀ := choice.msg₁, msg₁ := choice.msg₀, state := choice.state }
 
 /-- Fixed inactive choice for rejected dyadic coordinates or the unused selector branch. -/
-@[expose] def rejectLeveledChoice : (Bool × Bool) × List Bool :=
-  ((false, false), [true, true])
+@[expose] def rejectLeveledChoice : Encryption.ChoiceOut Bool :=
+  { msg₀ := false, msg₁ := false, state := [true, true] }
 
 /-- Unified two-stage base IND-CPA reduction for the acyclic leveled construction
 ([Gentry2009], Section 2, Theorem 4, p. 171, up to a constant factor in the loss;
@@ -218,8 +216,8 @@ private theorem eval_tagLeveledChoice_false_false (E : Scheme) (depth capacity :
       let keys ← E.keyGen n
       let choice ← tagLeveledChoice false false <$>
         (E.linkAdversary depth capacity (publicKeyGame E adversary false)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.linkAdversary depth capacity (publicKeyGame E adversary false)) bit n) := by
   simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
@@ -231,8 +229,8 @@ private theorem eval_tagLeveledChoice_false_true (E : Scheme) (depth capacity : 
       let keys ← E.keyGen n
       let choice ← (tagLeveledChoice false true ∘ swapLeveledChoice) <$>
         (E.linkAdversary depth capacity (publicKeyGame E adversary true)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.linkAdversary depth capacity (publicKeyGame E adversary true)) (!bit) n) := by
   cases bit <;> simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
@@ -244,8 +242,8 @@ private theorem eval_tagLeveledChoice_true_false (E : Scheme) (depth capacity : 
       let keys ← E.keyGen n
       let choice ← tagLeveledChoice true false <$>
         (zeroLinkAdversary E depth adversary).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (zeroLinkAdversary E depth adversary) bit n) := by
   simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
@@ -256,8 +254,8 @@ private theorem eval_rejectLeveledChoice (E : Scheme) (depth capacity : ℕ → 
     ProbComp.eval (do
       let keys ← E.keyGen n
       let ciphertext ← E.encrypt n keys.1
-        (if bit then rejectLeveledChoice.1.2 else rejectLeveledChoice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n rejectLeveledChoice.2 ciphertext) =
+        (if bit then rejectLeveledChoice.msg₁ else rejectLeveledChoice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n rejectLeveledChoice.state ciphertext) =
     PMF.pure false := by
   simp only [leveledAdversary, rejectLeveledChoice, List.headD_cons, List.tail_cons, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]

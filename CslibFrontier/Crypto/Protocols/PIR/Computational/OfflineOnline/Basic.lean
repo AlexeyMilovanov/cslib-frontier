@@ -67,7 +67,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal NNReal Encryption
 
 /-! ### 1. Generic Word-Level Adaptive Suffix & Prefix Helpers -/
 
@@ -448,7 +448,9 @@ private def stepChosenIndexAdversary {P : SingleServerCPIR ι β} {Q : ℕ}
     (t : Fin Q) (Adv : Crypto.Distinguisher) : ChosenIndexAdversary ι where
   choose κ := do
     let hist ← OracleComp.replicate t.val (P.serverQuery κ iRef)
-    return ((fs t (κ, encUnit (), [], [], hist), iRef), encList encBits hist)
+    return
+      { msg₀ := fs t (κ, encUnit (), [], [], hist), msg₁ := iRef,
+        state := encList encBits hist }
   guess κ st q_t := do
     let hist := (Decoder.list Decoder.bits).decode st
     let tailFs := List.ofFn fun r : Fin (Q - (t.val + 1)) => fs ⟨t.val + 1 + r.val, by omega⟩
@@ -473,9 +475,8 @@ private theorem isPPT_stepChosenIndexAdversary {P : SingleServerCPIR ι β} {enc
     realize_ppt
   have hchoose : IsPPTOn encUnary (Encryption.encChoiceOut encIdx)
       (stepChosenIndexAdversary (P := P) iRef fs t Adv).choose := by
-    unfold Encryption.encChoiceOut stepChosenIndexAdversary
-    simpa only [bind_pure_comp] using (hqRef.replicate (.const t.val)).map_with
-      ((hfst.prod (.const iRef)).prod (ComputableInPolyTime.snd _ _).encoding_comp)
+    have _ := hqRef.replicate (.const t.val)
+    realize_ppt [stepChosenIndexAdversary]
   have hqWrap : IsPPTOn (encProd encUnary (encProd encBits encIdx)) encBits
       (fun p => P.serverQuery p.1 p.2.2) :=
     hQueryPPT.preprocess ((ComputableInPolyTime.fst _ _).prod
@@ -644,7 +645,9 @@ theorem toOfflineOnline_isMultiQueryCompPrivate_one_of_isChosenIndexPrivate
   obtain ⟨f₁, hf₁, heq₁⟩ := h1 0
   let A : ChosenIndexAdversary ι :=
     { choose := fun κ =>
-        pure ((f₀ (κ, encUnit (), [], [], []), f₁ (κ, encUnit (), [], [], [])), [])
+        pure
+          { msg₀ := f₀ (κ, encUnit (), [], [], []), msg₁ := f₁ (κ, encUnit (), [], [], []),
+            state := [] }
       guess := fun κ _ q =>
         Adv κ (OfflineOnlineCPIR.encServerViewWords (encUnit (), [], [], [q])) }
   have hA : A.IsPPT encIdx := by
@@ -654,9 +657,8 @@ theorem toOfflineOnline_isMultiQueryCompPrivate_one_of_isChosenIndexPrivate
       unfold OfflineOnlineCPIR.encAdaptiveInput
       realize_ppt
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut
-      exact (((hf₀.comp harg).prod (hf₁.comp harg)).prod
-        (ComputableInPolyTime.const [])).isPPTOn
+    · dsimp only [A]
+      realize_ppt
     · unfold Encryption.encGuessInput
       refine hAdv.on.preprocess (prepare := fun p : ℕ × List Bool × List Bool =>
         (p.1, OfflineOnlineCPIR.encServerViewWords (encUnit (), [], [], [p.2.2]))) ?_

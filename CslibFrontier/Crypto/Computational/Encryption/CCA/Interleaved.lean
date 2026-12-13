@@ -432,7 +432,7 @@ private theorem isOraclePPTOn_interleavedToSingleAt_choose {Msg : Type} [Inhabit
     (by realize_ppt) hdecBound
     (hA.step.preprocess (prepare := fun ⟨⟨⟨n, pk⟩, _⟩, st⟩ =>
       (n, pk, st.state, st.lastReply)) (by realize_ppt))
-  realize_ppt [interleavedToSingleAt, encChoiceOut]
+  realize_ppt [interleavedToSingleAt]
 
 /-- Phase 2 (`guess`) of `interleavedToSingleAt` is uniformly strict oracle PPT in
 `(n, state, ct)`. -/

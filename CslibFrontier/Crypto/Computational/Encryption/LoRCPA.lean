@@ -101,7 +101,7 @@ variable {Msg : Type}
 * `start` receives the security parameter and public-key word and returns an initial state word.
 * `query` receives the security parameter, current state word, and reverse transcript of challenge
   ciphertext words received so far, and outputs the next challenge pair `(msg₀, msg₁)` together
-  with the updated state word (`ChoiceOut Msg = (Msg × Msg) × List Bool`).
+  with the updated state word (`ChoiceOut Msg`).
 * `guess` receives the security parameter, final state word, and complete reverse transcript of
   challenge ciphertext words, and outputs a distinguishing bit. -/
 structure LoRAdversaryOf (Msg : Type) where
@@ -147,12 +147,12 @@ structure LoRAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
   state_growth : ∃ bound : ℕ → ℕ, Cslib.PolynomiallyBounded bound ∧
     ∀ n state transcript choice,
       choice ∈ (ProbComp.eval (adversary.query n state transcript)).support →
-      (ChoiceOut.state choice).length ≤ state.length + bound n
+      choice.state.length ≤ state.length + bound n
   /-- Uniform transcript-independent polynomial bound on the encoded challenge message pair in
   terms of the security parameter and current saved state length. -/
   msg_length_le : ∃ cm dm : ℕ, ∀ n state transcript choice,
     choice ∈ (ProbComp.eval (adversary.query n state transcript)).support →
-    (encProd encMsg encMsg (ChoiceOut.msgs choice)).length ≤ cm * (n + state.length + 2) ^ dm
+    (encMessagePair encMsg choice.toMessagePair).length ≤ cm * (n + state.length + 2) ^ dm
 
 /-- A stateful adaptive left-or-right adversary for single-bit messages (`Bool`). -/
 abbrev LoRAdversary : Type := LoRAdversaryOf Bool
@@ -178,11 +178,11 @@ noncomputable def lorStepOn (valid : ℕ → List Bool → Msg → Msg → Bool)
     (adversary : LoRAdversaryOf Msg) (security : ℕ) (pk : List Bool) (bit : Bool)
     (loopState : List Bool × List (List Bool)) : ProbComp (List Bool × List (List Bool)) := do
   let choice ← adversary.query security loopState.1 loopState.2
-  let c ← (if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-      encrypt security pk (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
+  let c ← (if valid security pk choice.msg₀ choice.msg₁ then
+      encrypt security pk (if bit then choice.msg₁ else choice.msg₀)
     else
       pure [])
-  return (ChoiceOut.state choice, c :: loopState.2)
+  return (choice.state, c :: loopState.2)
 
 /-- One unrestricted adaptive left-or-right query step: `lorStepOn` with every challenge pair
 admissible. -/
@@ -423,7 +423,7 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
   have hstep : IsPPTOn (encProd input encLoRLoopState) encLoRLoopState
       (fun p => lorStepOn valid encrypt adversary (security p.1) (pk p.1) (bit p.1) p.2) := by
     have := hadversary.query
-    realize_ppt [lorStepOn, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encLoRLoopState]
+    realize_ppt [lorStepOn, encLoRLoopState]
   obtain ⟨stBound, hstBound, hstLen⟩ := hadversary.state_growth
   obtain ⟨cm, dm, hmsgLen⟩ := hadversary.msg_length_le
   obtain ⟨ce, de, hencLen⟩ := hencrypt.length_le
@@ -449,24 +449,22 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
     have hst := hstLen (security a) loopState.1 loopState.2 choice hchoice_supp
     have hst_le : loopState.1.length ≤ stMax a :=
       hinv.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi.le) _)
-    have hmsg_pair : (encProd encMsg encMsg (ChoiceOut.msgs choice)).length ≤ msgMax a :=
+    have hmsg_pair : (encMessagePair encMsg choice.toMessagePair).length ≤ msgMax a :=
       (hmsgLen (security a) loopState.1 loopState.2 choice hchoice_supp).trans
         (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
     have hct : c.length ≤ ctMax a := by
       rcases hc_supp with ⟨_, hc_supp⟩ | ⟨_, rfl⟩
       · have hm_le :
-            (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
-              msgMax a := by
+            (encMsg (if bit a then choice.msg₁ else choice.msg₀)).length ≤ msgMax a := by
           have hm_pair :
-              (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
-                (encProd encMsg encMsg (ChoiceOut.msgs choice)).length := by
+              (encMsg (if bit a then choice.msg₁ else choice.msg₀)).length ≤
+                (encMessagePair encMsg choice.toMessagePair).length := by
             cases bit a <;>
-              enc_len [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, Bool.false_eq_true,
-                ↓reduceIte]
+              enc_len [encMessagePair_apply, Bool.false_eq_true, ↓reduceIte]
           exact hm_pair.trans hmsg_pair
         have hkeyed : (encKeyedInput encMsg
             (security a, pk a,
-              if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length + 1 ≤
+              if bit a then choice.msg₁ else choice.msg₀)).length + 1 ≤
             2 * security a + 2 * (pk a).length + msgMax a + 3 := by
           enc_len [encKeyedInput]
         exact (hencLen (security a, pk a, _) c hc_supp).trans

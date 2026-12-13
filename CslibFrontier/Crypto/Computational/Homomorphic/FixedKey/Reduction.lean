@@ -48,15 +48,15 @@ is used only in the exact game identity, not by the algorithm or its native runt
 namespace Cslib.Crypto.Homomorphic.FixedKey
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 /-- Choose messages after seeing the complete artifact, then encrypt under its base public
 key and retain the adversary's exact saved state. -/
 def publicKeyGame (E : Scheme) (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ)
     (artifact : List Bool × List (List Bool)) : ProbComp Bool := do
   let choice ← adversary.choose n (encPublicKey artifact)
-  let ((m₀, m₁), state) := choice
-  let ciphertext ← E.encrypt n artifact.1 (if bit then m₁ else m₀)
-  adversary.guess n state ciphertext
+  let ciphertext ← E.encrypt n artifact.1 (if bit then choice.msg₁ else choice.msg₀)
+  adversary.guess n choice.state ciphertext
 
 /-- Build the zero-vector public artifact from the challenge public key. An independently
 generated secret supplies only its length; the challenge secret is neither read nor saved. -/

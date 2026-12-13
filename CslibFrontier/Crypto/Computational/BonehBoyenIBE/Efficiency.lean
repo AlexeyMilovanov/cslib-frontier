@@ -48,7 +48,7 @@ public section
 namespace Cslib.Crypto.BonehBoyenIBE
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped PairingGroupFamily
+open scoped PairingGroupFamily Encryption
 
 /-- Canonical identity words are decidable in polynomial time. -/
 theorem computableInPolyTime_isCanonicalIdWord :

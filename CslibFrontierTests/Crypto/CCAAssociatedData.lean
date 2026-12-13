@@ -161,7 +161,8 @@ example (n : ℕ) :
 example {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
     (n : ℕ) (pk ct : List Bool) :
-    (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) ∧
+    (maulAdversary msg₀ msg₁ maul target).choose n pk =
+        pure { msg₀ := msg₀ n pk, msg₁ := msg₁ n pk, state := pk } ∧
       (maulAdversary msg₀ msg₁ maul target).guess n pk ct =
         (do
           let reply ← List.take ((target n pk).length + 1) <$>

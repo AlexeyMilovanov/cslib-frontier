@@ -178,16 +178,16 @@ end Generic
 section Experiment
 
 /-- First challenge message of a message-stage run output. -/
-private abbrev bb1OutMsg₀ {L S : Type} (out : ((L × L) × L) × S) : L :=
-  out.1.1.1
+private abbrev bb1OutMsg₀ {L S : Type} (out : Encryption.ChoiceOut L × S) : L :=
+  out.1.msg₀
 
 /-- Second challenge message of a message-stage run output. -/
-private abbrev bb1OutMsg₁ {L S : Type} (out : ((L × L) × L) × S) : L :=
-  out.1.1.2
+private abbrev bb1OutMsg₁ {L S : Type} (out : Encryption.ChoiceOut L × S) : L :=
+  out.1.msg₁
 
 /-- State passed from the message stage to the guessing stage. -/
-private abbrev bb1OutState {L S : Type} (out : ((L × L) × L) × S) : L :=
-  out.1.2
+private abbrev bb1OutState {L S : Type} (out : Encryption.ChoiceOut L × S) : List Bool :=
+  out.1.state
 
 variable (A : Encryption.SelectiveIBEAdversaryOf (List Bool))
 
@@ -234,7 +234,7 @@ private theorem bb1Exp_eq_of_agree {O O' : KeyOracle} (hO : O.IsLogging) (hO' : 
   refine runWith_bind_eq_of_agree hO hO' t hagree (fun out l hl => ?_) (fun out l hl => ?_)
     (fun out l hl => ?_) _ _
   · dsimp only
-    by_cases hv : vcheck out.1.1 out.1.2 = true
+    by_cases hv : vcheck out.msg₀ out.msg₁ = true
     · rw [ite_eq_left hv, ite_eq_left hv]
       refine congrArg _ (funext fun ct => ?_)
       rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
@@ -243,12 +243,12 @@ private theorem bb1Exp_eq_of_agree {O O' : KeyOracle} (hO : O.IsLogging) (hO' : 
         _ _
     · rw [ite_eq_right hv, ite_eq_right hv]
   · dsimp only
-    by_cases hv : vcheck out.1.1 out.1.2 = true
+    by_cases hv : vcheck out.msg₀ out.msg₁ = true
     · rw [ite_eq_left hv]
       simp only [hguess O hO _ _ l hl, PMF.bind_const]
     · rw [ite_eq_right hv]
   · dsimp only
-    by_cases hv : vcheck out.1.1 out.1.2 = true
+    by_cases hv : vcheck out.msg₀ out.msg₁ = true
     · rw [ite_eq_left hv]
       simp only [hguess O' hO' _ _ l hl, PMF.bind_const]
     · rw [ite_eq_right hv]
@@ -1083,10 +1083,10 @@ private theorem exists_advantage_bb1RealGame_dbdhRealGame_le {gen : ℕ → Prob
       have hc := bb1CTWordZ_length_le P hE₁ hF₁ msk t.1 γ x
       rw [hx] at hc
       refine (hq₂ (n, (bb1OutState out₁), _)).1.mono (by
+        have hst := (Encryption.encChoiceOut_state_length_le encBits out₁.1).trans hout'
         dsimp only [Q₂]; gcongr
-        dsimp only [Encryption.encChoiceOut, Encryption.encGuessInput, bb1OutState] at hout' ⊢
-        dsimp only [I₂]
-        enc_len at hout' ⊢))).mono (le_of_eq ?_)
+        dsimp only [Encryption.encGuessInput, bb1OutState, I₂]
+        enc_len at hst ⊢))).mono (le_of_eq ?_)
   rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), div_eq_mul_inv]
   push_cast
   rfl

@@ -114,13 +114,13 @@ noncomputable def hybridKEMCCAContinuation (E : SymmetricCipher)
     FunctionOracleComp Unit Bool := do
   let handler := hybridKEMCCAHandler E ctSpace F decBound n key ctK
   let choice ← ProbOracleComp.simulate handler (adversary.choose n pk)
-  if (ChoiceOut.msg₀ choice).length == n && (ChoiceOut.msg₁ choice).length == n then
+  if choice.msg₀.length == n && choice.msg₁.length == n then
     let ctD ← ProbOracleComp.sample
-      (E.encrypt n key (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
+      (E.encrypt n key (if bit then choice.msg₁ else choice.msg₀))
     let ct := encProd encBits encBits (ctK, ctD)
     ProbOracleComp.simulate
       (fun request => if request.2 == ct then pure [] else handler request)
-      (adversary.guess n (ChoiceOut.state choice) ct)
+      (adversary.guess n choice.state ct)
   else pure false
 
 /-- Fixed-bit KEM distinguisher. The input is the existing `(pk, (shownKey, ctK))` encoding;
@@ -218,8 +218,7 @@ private theorem run_hybridKEMCCAContinuation (E : SymmetricCipher)
   rw [hchoose]
   simp only [bind_assoc]
   congr 1 with choice : 1
-  by_cases hv : ((ChoiceOut.msg₀ choice.1).length == n &&
-      (ChoiceOut.msg₁ choice.1).length == n) = true
+  by_cases hv : (choice.1.msg₀.length == n && choice.1.msg₁.length == n) = true
   · simp only [hv, ↓reduceIte, OracleComp.interpret_bind, StateT.run_bind,
       ProbOracleComp.interpret_sample, OracleComp.run_interpret_lift,
       ProbComp.unifFin, OracleComp.interpret_query_eq_self, bind_map_left, bind_assoc]
@@ -235,7 +234,7 @@ private theorem run_hybridKEMCCAContinuation (E : SymmetricCipher)
         split_ifs
         · rfl
         · exact run_hybridKEMCCAHandler E ctSpace F decaps decBound n sk key ctK hbound request)
-      (adversary.guess n (ChoiceOut.state choice.1) (encProd encBits encBits (ctK, ctD)))
+      (adversary.guess n choice.1.state (encProd encBits encBits (ctK, ctD)))
     simp only [ProbComp.unifFin] at hguess
     rw [hguess]
     cases choice.2
@@ -351,8 +350,7 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
   simp only [cca2GameOn, pmf_norm]
   rw [PMF.bind_comm]
   congr 1 with choice : 1
-  by_cases hv : ((ChoiceOut.msg₀ choice.1).length == n &&
-      (ChoiceOut.msg₁ choice.1).length == n) = true
+  by_cases hv : (choice.1.msg₀.length == n && choice.1.msg₁.length == n) = true
   · simp only [hv, ↓reduceIte, hybridEncrypt, pmf_norm]
   · simp [hv]
 

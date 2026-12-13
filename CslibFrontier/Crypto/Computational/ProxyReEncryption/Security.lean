@@ -134,9 +134,9 @@ private noncomputable def runCPAOnReduction {Msg : Type}
     (adversary : AdversaryOf Msg) (pk : List Bool) (n : ℕ)
     (mkCt : Msg → ProbComp (List Bool)) : ProbComp Bool := do
   let choice ← adversary.choose n pk
-  if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-    let ct ← mkCt (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
-    adversary.guess n (ChoiceOut.state choice) ct
+  if valid n pk choice.msg₀ choice.msg₁ then
+    let ct ← mkCt (if bit then choice.msg₁ else choice.msg₀)
+    adversary.guess n choice.state ct
   else pure false
 
 private noncomputable def runCPAOnGame {Msg : Type}
@@ -144,9 +144,9 @@ private noncomputable def runCPAOnGame {Msg : Type}
     (adversary : AdversaryOf Msg) (pk : List Bool) (n : ℕ)
     (ctLaw : Msg → PMF (List Bool)) : Game :=
   (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-    if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-      (ctLaw (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).bind fun ct =>
-        ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
+    if valid n pk choice.msg₀ choice.msg₁ then
+      (ctLaw (if bit then choice.msg₁ else choice.msg₀)).bind fun ct =>
+        ProbComp.eval (adversary.guess n choice.state ct)
     else PMF.pure false
 
 private theorem eval_runCPAOnReduction {Msg : Type}
@@ -176,7 +176,7 @@ private theorem runCPAOnGame_bind_right {Msg α : Type}
   simp only [runCPAOnGame]
   rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
-  by_cases hv : valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) = true
+  by_cases hv : valid n pk choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte, PMF.bind_bind]
   · simp [hv, PMF.bind_const]
 
@@ -207,31 +207,31 @@ private theorem runCPAOnGame_bind_uniform_hide (F : PrimeOrderGroupFamily) (d : 
       runCPAOnGame valid bit adversary pk n fun m =>
         wrap (F.add (d, m, F.encode d ((c * x) • F.generator d)))) =
       (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-        if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+        if valid n pk choice.msg₀ choice.msg₁ then
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
             (wrap (F.encode d (y • F.generator d))).bind fun ct =>
-              ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
+              ProbComp.eval (adversary.guess n choice.state ct)
         else PMF.pure false := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   simp only [runCPAOnGame]
   rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
-  by_cases hv : valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) = true
+  by_cases hv : valid n pk choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
     obtain ⟨⟨e₀, he₀⟩, ⟨e₁, he₁⟩⟩ :=
-      hsound (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) hv
+      hsound choice.msg₀ choice.msg₁ hv
     let e := if bit then e₁ else e₀
     have he :
-        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) = F.encode d e := by
+        (if bit then choice.msg₁ else choice.msg₀) = F.encode d e := by
       cases bit <;> simp [e, he₀, he₁]
     simp only [he, F.add_encode]
     simpa only [Equiv.mulLeft₀_apply, add_comm e] using
       (Probability.PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft₀ c hc) fun y =>
         (wrap (F.encode d (y • F.generator d + e))).bind fun ct =>
-          ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)).trans
+          ProbComp.eval (adversary.guess n choice.state ct)).trans
         (F.uniform_smul_generator_add d e fun g =>
           (wrap (F.encode d g)).bind fun ct =>
-            ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct))
+            ProbComp.eval (adversary.guess n choice.state ct))
   · simp [hv, PMF.bind_const]
 
 private theorem advantage_uniform_hide_ne_zero_le (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -286,9 +286,9 @@ private theorem isPPTOn_runCPAOnReduction {Chall Msg : Type} {encC : Chall ↪ L
       runCPAOnReduction valid bit adversary (pk x) (sec x) (mkCt x) := by
   have hchoose := hA.choose.on
   have hguess := hA.guess
-  dsimp only [encChallengePairInput, encChoiceOut] at hvalid hchoose hguess ⊢
+  dsimp only [encChallengePairInput] at hvalid hchoose hguess ⊢
   cases bit <;> dsimp only [runCPAOnReduction] <;>
-    realize_ppt [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
+    realize_ppt
 
 private theorem isPPTOn_mkPkRunCPAOn {Chall : Type} {encC : Chall ↪ List Bool}
     {sec : Chall → ℕ} {mkPk : Chall → ProbComp (List Bool)}
@@ -457,13 +457,14 @@ private theorem indcpaBit_of_indcpaOn_encoded
     (sound_validGroupBit d)
   intro adv hA
   let advEnc : AdversaryOf (List Bool) :=
-    { choose := fun n pk => (fun c => ((F.encodeBit (d n) (ChoiceOut.msg₀ c),
-          F.encodeBit (d n) (ChoiceOut.msg₁ c)), ChoiceOut.state c)) <$> adv.choose n pk
+    { choose := fun n pk => (fun c =>
+          { msg₀ := F.encodeBit (d n) c.msg₀,
+            msg₁ := F.encodeBit (d n) c.msg₁, state := c.state }) <$> adv.choose n pk
       guess := adv.guess }
   have hAEnc : advEnc.IsPPT encBits := by
     refine ⟨hA.choose.on.map_with ?_, hA.guess⟩
     have := F.computableInPolyTime_encodeBit
-    realize_ppt [encChoiceOut, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
+    realize_ppt
   have hgame (bit : Bool) (n : ℕ) :
       ProbComp.eval (game keyGen (fun n pk b => encEncoded n pk (F.encodeBit (d n) b))
         adv bit n) =
@@ -471,9 +472,9 @@ private theorem indcpaBit_of_indcpaOn_encoded
     simp only [game, gameOn, advEnc, pmf_norm, apply_ite ProbComp.eval]
     refine PMF.bind_congr_on_support _ _ _ fun keys _ =>
       PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
-    have hv : validGroupBit F d n keys.1 (F.encodeBit (d n) (ChoiceOut.msg₀ choice))
-        (F.encodeBit (d n) (ChoiceOut.msg₁ choice)) = true := by
-      cases hm0 : ChoiceOut.msg₀ choice <;> cases hm1 : ChoiceOut.msg₁ choice <;>
+    have hv : validGroupBit F d n keys.1 (F.encodeBit (d n) choice.msg₀)
+        (F.encodeBit (d n) choice.msg₁) = true := by
+      cases hm0 : choice.msg₀ <;> cases hm1 : choice.msg₁ <;>
         simp [validGroupBit]
     rw [hv]
     cases bit <;> simp
@@ -675,8 +676,8 @@ private theorem ddhRandomGame_bbsDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
       U.bind fun α => U.bind fun γ =>
         (ProbComp.eval (bbsPreMkPk F n (d n) (α • F.generator (d n)))).bind fun pk =>
           (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-            if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-              U.bind fun y => ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+            if valid n pk choice.msg₀ choice.msg₁ then
+              U.bind fun y => ProbComp.eval (adversary.guess n choice.state
                 (encProd encBits encBits (F.encode (d n) (γ • F.generator (d n)),
                   F.encode (d n) (y • F.generator (d n)))))
             else PMF.pure false := by

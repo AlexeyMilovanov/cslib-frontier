@@ -74,7 +74,7 @@ twice the `DecisionLWE` distinguishing advantage (`DualRegev.advantage_game_le`,
 namespace Cslib.Crypto.DualRegev
 
 open ProbComp Probability BitString Turing.MultiTapeTM
-open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF
+open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF Cslib.Crypto.Encryption
 
 /-! ### Serialization and total decoding -/
 
@@ -637,9 +637,9 @@ noncomputable def lweDistinguisher (n m w : ℕ → ℕ)
   let pkWord := lweExtractPublicKey (n security) (m security) (w security) lweWord
   let choice ← adversary.choose security pkWord
   let bit ← ProbComp.uniform Bool
-  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if bit then choice.msg₁ else choice.msg₀
   let ctWord := lweExtractChallenge (m security) (n security) (w security) lweWord msg
-  let guess ← adversary.guess security (Encryption.ChoiceOut.state choice) ctWord
+  let guess ← adversary.guess security choice.state ctWord
   return guess ^^ bit
 
 section DistinguisherPolyTime
@@ -690,7 +690,7 @@ private noncomputable def idealCipherGame (n m w : ℕ) (adversary : Encryption.
   let pk ← PMF.uniformOfFintype (PublicKey n m w)
   let choice ← ProbComp.eval (adversary.choose security (serializePublicKey pk))
   let c ← PMF.uniformOfFintype (Ciphertext m w)
-  ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
+  ProbComp.eval (adversary.guess security choice.state
     (serializeCiphertext c))
 
 private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
@@ -727,7 +727,7 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
   rw [← uniform_split_lweMatrix]
   simp only [pmf_norm, _root_.Matrix.of_apply, Fin.cons_zero, Fin.cons_succ]
   pmf_swap with bit pk choice
-  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if bit then choice.msg₁ else choice.msg₀
   let pad := LWE.encodeBit (w security) msg
   let shiftEquiv :
       Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=

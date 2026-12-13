@@ -453,12 +453,12 @@ theorem advantage_gameOn_elGamalMsgCPAGameOn_le {Msg : Type}
   let k (α β : ZMod (F.order (d n))) : Game :=
     let pk := encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n)))
     (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-      if valid n pk choice.1.1 choice.1.2 then
-        let m := if bit then choice.1.2 else choice.1.1
+      if valid n pk choice.msg₀ choice.msg₁ then
+        let m := if bit then choice.msg₁ else choice.msg₀
         let ct := encProd encBits encBits
           (F.encode (d n) (β • F.generator (d n)),
             F.add (d n, F.encode (d n) ((α * β) • F.generator (d n)), encodeMsg (d n) m))
-        ProbComp.eval (adversary.guess n choice.2 ct)
+        ProbComp.eval (adversary.guess n choice.state ct)
       else
         PMF.pure false
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)

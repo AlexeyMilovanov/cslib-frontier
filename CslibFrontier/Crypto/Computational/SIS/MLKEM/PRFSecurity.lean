@@ -236,10 +236,10 @@ on: run `A.choose` on `pk`; if the pair is admissible, encrypt the selected mess
 private noncomputable def afterKeyPRF (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
     (pk : List Bool) : ProbComp Bool := do
   let choice ← A.choose κ pk
-  if (kpke P).IsMessagePair κ pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if (kpke P).IsMessagePair κ pk choice.msg₀ choice.msg₁ then
     let r ← BitString.sampleList κ
-    A.guess κ (ChoiceOut.state choice) (encDetWord (P κ) pk
-      (if b then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) (encNoise (P κ) F r))
+    A.guess κ choice.state (encDetWord (P κ) pk
+      (if b then choice.msg₁ else choice.msg₀) (encNoise (P κ) F r))
   else
     return false
 
@@ -263,10 +263,10 @@ noncomputable def encPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
     OracleDistinguisher := fun κ _ => do
   let keys ← ProbOracleComp.sample (keyGenWord (P κ) κ)
   let choice ← ProbOracleComp.sample (A.choose κ keys.1)
-  if (kpke P).IsMessagePair κ keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+  if (kpke P).IsMessagePair κ keys.1 choice.msg₀ choice.msg₁ then
     let coins ← queryNoise (P κ) (2 * (P κ).k + 1) (encWidth (P κ))
-    ProbOracleComp.sample (A.guess κ (ChoiceOut.state choice) (encDetWord (P κ) keys.1
-      (if b then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) coins))
+    ProbOracleComp.sample (A.guess κ choice.state (encDetWord (P κ) keys.1
+      (if b then choice.msg₁ else choice.msg₀) coins))
   else
     pure false
 
@@ -333,7 +333,7 @@ private theorem eval_gameOn_kpkePRF (keyGen : ℕ → ProbComp (List Bool × Lis
   have hvalid : (kpkePRF P F).IsMessagePair = (kpke P).IsMessagePair := rfl
   simp only [gameOn, afterKeyPRF, hvalid, ProbComp.eval_bind]
   refine congrArg _ (funext fun keys => congrArg _ (funext fun choice => ?_))
-  by_cases hv : (kpke P).IsMessagePair κ keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+  by_cases hv : (kpke P).IsMessagePair κ keys.1 choice.msg₀ choice.msg₁
   · simp only [hv, ↓reduceIte, WordPKE.encrypt, kpkePRF, bind_assoc, pure_bind]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
@@ -381,7 +381,7 @@ theorem eval_prfRealGame_encPRFReduction (κ : ℕ) :
   simp only [prfRealGame, encPRFReduction, afterKeyPRF, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, BitString.eval_sampleList, pmf_norm]
   pmf_swap with keys choice
-  by_cases hv : (kpke P).IsMessagePair κ keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+  by_cases hv : (kpke P).IsMessagePair κ keys.1 choice.msg₀ choice.msg₁
   · simp only [hv, ↓reduceIte, ProbOracleComp.run_bind, run_queryNoise_prfOracle, pure_bind,
       ProbOracleComp.run_sample, ProbComp.eval_bind, BitString.eval_sampleList, encNoise]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure,
@@ -421,7 +421,7 @@ theorem eval_prfIdealGame_encPRFReduction (κ : ℕ) :
     ProbOracleComp.run_sample, ProbComp.eval_uniform, pmf_norm]
   rw [show (kpke P).keyGen κ = keyGenWord (P κ) κ from rfl]
   pmf_swap with keys choice
-  by_cases hv : (kpke P).IsMessagePair κ keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)
+  by_cases hv : (kpke P).IsMessagePair κ keys.1 choice.msg₀ choice.msg₁
   · simp only [hv, ↓reduceIte, ProbOracleComp.run_bind, run_queryNoise, pure_bind,
       ProbOracleComp.run_sample, WordPKE.encrypt, BitString.eval_sampleList, pmf_norm]
     rw [show (kpke P).coinLen κ = coinLength (P κ) from rfl, ← hread, PMF.bind_map]

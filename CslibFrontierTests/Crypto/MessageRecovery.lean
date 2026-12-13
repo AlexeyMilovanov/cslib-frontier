@@ -153,7 +153,7 @@ theorem cex_messageRecoveryWord_bad_length :
       ProbComp.eval (demKeyGameOn
         (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
         keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A) true 0) := by
-    simp only [demKeyGameOn, messageRecoveryWordToDEMAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁,
+    simp only [demKeyGameOn, messageRecoveryWordToDEMAdversary,
       Bool.false_eq_true, ↓reduceIte, encryptSym, A, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
   rw [heq, Game.advantage_self]

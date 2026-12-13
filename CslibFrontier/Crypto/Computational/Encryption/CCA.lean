@@ -213,7 +213,7 @@ Both stages have access to the single-channel decryption oracle (`Operation = Un
 structure CCA2AdversaryOf (Msg : Type) where
   /-- Phase 1: given the unary security parameter `n` and encoded public key `pk`, make decryption
   queries, choose two challenge messages `(m₀, m₁) : Msg × Msg`, and save a state word. -/
-  choose : ℕ → List Bool → FunctionOracleComp Unit ((Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → FunctionOracleComp Unit (ChoiceOut Msg)
   /-- Phase 2: given `n`, the saved state word, and the challenge ciphertext `ct`, make decryption
   queries (where querying `ct` is rejected) and output a guess bit. -/
   guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
@@ -256,7 +256,7 @@ theorem CCA2AdversaryOf.IsPPT.query_bounds {Msg : Type} {encMsg : Msg ↪ List B
         (choice, s') ∈ ((OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) oracle)
             (adversary.choose n pk)).run s).support →
-        choice.2.length ≤ cs * (n + pk.length + 2) ^ ds) := by
+        choice.state.length ≤ cs * (n + pk.length + 2) ^ ds) := by
   obtain ⟨c₁, d₁, hchoose⟩ := hA.choose.query_bounds
   obtain ⟨c₂, d₂, hguess⟩ := hA.guess.query_bounds
   obtain ⟨cs, ds, hlen⟩ := hA.choose.on.length_le
@@ -264,9 +264,8 @@ theorem CCA2AdversaryOf.IsPPT.query_bounds {Msg : Type} {encMsg : Msg ↪ List B
     fun n state ct => (hguess (n, state, ct)).1.mono (mul_pow_le_of_le (by enc_len)),
     fun n pk State oracle s s' choice hmem => ?_⟩
   rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-  have hstate : choice.2.length ≤ (encProd (encProd encMsg encMsg) encBits choice).length := by
-    enc_len
-  exact (hstate.trans (hlen (n, pk) State oracle s s' choice hmem)).trans
+  exact ((encChoiceOut_state_length_le encMsg choice).trans
+    (hlen (n, pk) State oracle s s' choice hmem)).trans
     (mul_pow_le_of_le (by enc_len))
 
 /-- Single-bit 1CCA adversary (`Msg = Bool`). -/
@@ -328,12 +327,12 @@ invalid), encrypt `if bit then m₁ else m₀` to obtain `ct`, and run Phase 2 (
       (cca2Phase1Oracle encOut decrypt n keys.2))
     (adversary.choose n keys.1)).run ()
   let choice := choiceOut.1
-  if valid n keys.1 (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-    let ct ← encrypt n keys.1 (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
+  if valid n keys.1 choice.msg₀ choice.msg₁ then
+    let ct ← encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
     let guessOut ← (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase2Oracle encOut decrypt n keys.2 ct))
-      (adversary.guess n (ChoiceOut.state choice) ct)).run ()
+      (adversary.guess n choice.state ct)).run ()
     return guessOut.1
   else
     return false
@@ -469,7 +468,7 @@ theorem isPPTOn_cca2GameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool} {encOut
   have _ := isPPTOn_run_cca2Phase1Oracle hdecrypt hA
   have _ := isPPTOn_run_cca2Phase2Oracle hdecrypt hA
   cases bit <;>
-    realize_ppt [cca2GameOn, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, ChoiceOut.msgs]
+    realize_ppt [cca2GameOn]
 
 /-- The complete `cca2Game` experiment is uniformly strict PPT on the unary security parameter
 whenever `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/
@@ -500,8 +499,7 @@ def CCA2AdversaryOf.restrict {Msg : Type} (valid : ℕ → List Bool → Msg →
     (adversary : CCA2AdversaryOf Msg) : CCA2AdversaryOf Msg where
   choose n pk := do
     let choice ← adversary.choose n pk
-    return (choice.1,
-      valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) :: ChoiceOut.state choice)
+    return ⟨choice.toMessagePair, valid n pk choice.msg₀ choice.msg₁ :: choice.state⟩
   guess n state ct :=
     if state.headD false then adversary.guess n state.tail ct else pure false
 
@@ -519,7 +517,7 @@ theorem eval_cca2Game_restrict {Msg Out : Type} (valid : ℕ → List Bool → M
     OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, apply_ite ProbComp.eval, pmf_norm]
   congr 1 with keys : 1
   congr 1 with choiceOut : 1
-  cases valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2 <;>
+  cases valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁ <;>
     simp [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.bind_const]
 
 /-- Restricting a uniform strict oracle PPT 1CCA adversary by a polynomial-time admissibility
@@ -536,7 +534,7 @@ theorem CCA2AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List Bool}
   choose := by
     have := hadversary.choose.on
     apply IsOraclePPTOn.isOraclePPT
-    realize_ppt [CCA2AdversaryOf.restrict, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
+    realize_ppt [CCA2AdversaryOf.restrict]
   guess := by
     have := hadversary.guess
     realize_ppt [CCA2AdversaryOf.restrict]

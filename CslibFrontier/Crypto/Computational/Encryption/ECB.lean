@@ -96,6 +96,7 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 namespace BlockCipher
 
@@ -139,11 +140,10 @@ noncomputable def ecbTypedAdversary (ℓ : ℕ → ℕ) (A : Encryption.Adversar
     (n : ℕ) :
     TwoStage Unit (MessagePair (List (BitString (E.blockLen n))))
       (List (BitString (E.blockLen n))) Bool (List Bool) where
-  choose _ := (fun c => (if E.ecbValid ℓ n [] (Encryption.ChoiceOut.msg₀ c)
-        (Encryption.ChoiceOut.msg₁ c) then
-      ⟨(E.ecbBlocks n (Encryption.ChoiceOut.msg₀ c)).map (BitString.ofList _),
-        (E.ecbBlocks n (Encryption.ChoiceOut.msg₁ c)).map (BitString.ofList _)⟩
-    else ⟨[], [fun _ => false]⟩, Encryption.ChoiceOut.state c)) <$> A.choose n []
+  choose _ := (fun c => (if E.ecbValid ℓ n [] c.msg₀ c.msg₁ then
+      ⟨(E.ecbBlocks n c.msg₀).map (BitString.ofList _),
+        (E.ecbBlocks n c.msg₁).map (BitString.ofList _)⟩
+    else ⟨[], [fun _ => false]⟩, c.state)) <$> A.choose n []
   guess st c := A.guess n st (c.flatMap List.ofFn)
 
 /-- The block-cipher distinguisher of Theorem 4.1 on words: the typed reduction `ECB.reduction`,
@@ -225,13 +225,11 @@ theorem eval_demKeyGameOn_ecbEncrypt (ℓ : ℕ → ℕ) (A : Encryption.Adversa
   refine congrArg _ (funext fun k => ?_)
   simp only [Function.comp_apply]
   refine congrArg _ (funext fun c => ?_)
-  by_cases hv : E.ecbValid ℓ n [] c.1.1 c.1.2 = true
+  by_cases hv : E.ecbValid ℓ n [] c.msg₀ c.msg₁ = true
   · have hadm := distinctAdmissible_of_ecbValid E hv
-    cases b <;> simp [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-      Encryption.ChoiceOut.msgs, hv, hadm, ecbEncrypt, Cipher.ecb, MessagePair.select,
+    cases b <;> simp [hv, hadm, ecbEncrypt, Cipher.ecb, MessagePair.select,
       flatMap_ofFn_ecbKeyPerm]
-  · simp [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs, hv,
-      ECB.distinctAdmissible]
+  · simp [hv, ECB.distinctAdmissible]
 
 /-- Against the function oracle of a key, the distinguisher runs the typed reduction against the
 induced permutation. -/
@@ -282,11 +280,11 @@ blocks of the selected message to the oracle in one traversal, cut each reply to
 pad it back to `blockLen n` bits and give the concatenation to `A`. -/
 private noncomputable def ecbChallenge (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool))
     (n : ℕ) (b : Bool) (c : Encryption.ChoiceOut (List Bool)) : FunctionOracleComp Unit Bool :=
-  if E.ecbValid ℓ n [] c.1.1 c.1.2 then do
-    let replies ← (E.ecbBlocks n (if b then c.1.2 else c.1.1)).mapM fun x =>
+  if E.ecbValid ℓ n [] c.msg₀ c.msg₁ then do
+    let replies ← (E.ecbBlocks n (if b then c.msg₁ else c.msg₀)).mapM fun x =>
       List.take (E.blockLen n) <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x)
-    (· == b) <$> ProbOracleComp.sample (A.guess n c.2
+    (· == b) <$> ProbOracleComp.sample (A.guess n c.state
       (replies.flatMap fun r => (r ++ List.replicate (E.blockLen n) false).take (E.blockLen n)))
   else
     pure (false == b)
@@ -312,11 +310,11 @@ private theorem ecbToPrpWord_eq (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf 
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.sample_map,
     bind_map_left]
   refine bind_congr fun b => bind_congr fun c => ?_
-  by_cases hv : E.ecbValid ℓ n [] c.1.1 c.1.2 = true
+  by_cases hv : E.ecbValid ℓ n [] c.msg₀ c.msg₁ = true
   · have hadm := E.distinctAdmissible_of_ecbValid hv
-    have hsel : E.ecbBlocks n (if b then c.1.2 else c.1.1) =
-        ((MessagePair.mk ((E.ecbBlocks n c.1.1).map (BitString.ofList (E.blockLen n)))
-          ((E.ecbBlocks n c.1.2).map (BitString.ofList (E.blockLen n)))).select b).map
+    have hsel : E.ecbBlocks n (if b then c.msg₁ else c.msg₀) =
+        ((MessagePair.mk ((E.ecbBlocks n c.msg₀).map (BitString.ofList (E.blockLen n)))
+          ((E.ecbBlocks n c.msg₁).map (BitString.ofList (E.blockLen n)))).select b).map
             List.ofFn := by
       cases b <;> simp [MessagePair.select, map_ofFn_ofList_ecbBlocks]
     have hreply (x : BitString (E.blockLen n)) :
@@ -398,8 +396,10 @@ theorem PRP.ecb_demOneTimeKeyINDCPAOn_one {E : BlockCipher} (hE : E.PRP) :
 `true` when the first `blockLen n` bits of the challenge ciphertext equal the remaining bits. -/
 @[expose]
 def ecbTwoBlockAdversary : Encryption.AdversaryOf (List Bool) where
-  choose n _ := pure ((List.replicate (2 * E.blockLen n) false,
-    List.replicate (E.blockLen n) false ++ List.replicate (E.blockLen n) true), [])
+  choose n _ := pure
+    { msg₀ := List.replicate (2 * E.blockLen n) false,
+      msg₁ := List.replicate (E.blockLen n) false ++ List.replicate (E.blockLen n) true,
+      state := [] }
   guess n _ ct := pure (decide (ct.take (E.blockLen n) = ct.drop (E.blockLen n)))
 
 /-- The two-block attack `ecbTwoBlockAdversary` is uniform strict PPT for every block cipher `E`. -/
@@ -469,8 +469,7 @@ theorem eval_demKeyGameOn_ecbTwoBlockAdversary {ℓ : ℕ → ℕ} {n : ℕ}
           congrArg (E.decrypt n (List.ofFn k)) heq)
   simp only [Encryption.demKeyGameOn, ecbTwoBlockAdversary, ecbEncrypt, ProbComp.eval_bind,
     BitString.eval_sampleList, BitString.uniformList, PMF.bind_map, Function.comp_def,
-    ProbComp.eval_pure, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk, hadm,
-    ↓reduceIte, pure_bind, hsel, hkey, PMF.bind_const]
+    ProbComp.eval_pure, hadm, ↓reduceIte, pure_bind, hsel, hkey, PMF.bind_const]
 
 /-- At any parameter `n` with `2 ≤ ℓ n` and `1 ≤ E.blockLen n`, the word-level two-block attack
 `ecbTwoBlockAdversary` has one-time semantic-security advantage `1` against `ecbEncrypt` on

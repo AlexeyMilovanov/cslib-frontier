@@ -117,6 +117,7 @@ to them.
 namespace Cslib.Crypto.Protocols.FujisakiOkamoto
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 /-- Oracle operations of a word-level ROM IND-CCA adversary against an FO key encapsulation
 mechanism: the random oracles `G` and `H`, and decapsulation. -/
@@ -219,7 +220,7 @@ noncomputable def romFilterCpaReductionWord
   choose n pk := do
     let m₀ ← BitString.sampleList (P.msgLen n)
     let m₁ ← BitString.sampleList (P.msgLen n)
-    return ((m₀, m₁), encProd encBits encBits (pk, m₁))
+    return { msg₀ := m₀, msg₁ := m₁, state := encProd encBits encBits (pk, m₁) }
   guess n state cStar := do
     let kStar ← BitString.sampleList (keyLen n)
     let (pk, m₁) := (Decoder.bits.pair Decoder.bits).decode state

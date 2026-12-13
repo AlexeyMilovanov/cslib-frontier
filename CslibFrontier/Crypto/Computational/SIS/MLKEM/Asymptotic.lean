@@ -124,7 +124,7 @@ public section
 namespace Cslib.Crypto.MLKEM
 
 open Probability Turing.MultiTapeTM Cslib.Crypto.Protocols Cslib.Crypto.Protocols.FujisakiOkamoto
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Cslib.Crypto.Encryption
 
 /-! ### Public keys and ciphertexts from Module-LWE sample words -/
 
@@ -227,10 +227,10 @@ pair was admissible, and returns `false` otherwise, as `Encryption.gameOn` does.
 noncomputable def wordAdversary (A : Encryption.WordAdversary) (κ : ℕ) :
     CpaAdversary (P κ) (Bool × List Bool) where
   choose pk := (fun choice : Encryption.ChoiceOut (List Bool) =>
-      (⟨fun i => (Encryption.ChoiceOut.msg₀ choice).getD i false,
-          fun i => (Encryption.ChoiceOut.msg₁ choice).getD i false⟩,
-        ((kpke P).IsMessagePair κ (encodePublicKey pk) (Encryption.ChoiceOut.msg₀ choice)
-          (Encryption.ChoiceOut.msg₁ choice), Encryption.ChoiceOut.state choice))) <$>
+      (⟨fun i => choice.msg₀.getD i false,
+          fun i => choice.msg₁.getD i false⟩,
+        ((kpke P).IsMessagePair κ (encodePublicKey pk) choice.msg₀
+          choice.msg₁, choice.state))) <$>
     A.choose κ (encodePublicKey pk)
   guess state ct := if state.1 then A.guess κ state.2 (encodeCiphertext ct) else pure false
 
@@ -256,9 +256,9 @@ private noncomputable def mlweWordReduction (A : Encryption.WordAdversary) (b : 
     (ctOf : ℕ × List Bool → List Bool → ProbComp (List Bool))
     (x : ℕ × List Bool) : ProbComp Bool := do
   let choice ← A.choose x.1 (pkOf (P x.1) x.2)
-  if (kpke P).IsMessagePair x.1 (pkOf (P x.1) x.2) choice.1.1 choice.1.2 then do
-    let ct ← ctOf x (if b then choice.1.2 else choice.1.1)
-    A.guess x.1 choice.2 ct
+  if (kpke P).IsMessagePair x.1 (pkOf (P x.1) x.2) choice.msg₀ choice.msg₁ then do
+    let ct ← ctOf x (if b then choice.msg₁ else choice.msg₀)
+    A.guess x.1 choice.state ct
   else
     pure false
 
@@ -307,13 +307,12 @@ theorem isPPT_keyReduction [∀ κ, NeZero (P κ).q] (hP : ComputableInPolyTime 
   simp only [keyReduction, mlweKeyReduction, mlweWordReduction, keySamplePublicKey_encodeSample,
     wordAdversary, pmf_norm]
   refine congrArg _ (funext fun choice => ?_)
-  simp only [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs,
-    Encryption.ChoiceOut.state, select_getD]
-  by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey (M, t)) choice.1.1 choice.1.2 = true
+  simp only [select_getD]
+  by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey (M, t)) choice.msg₀ choice.msg₁ = true
   · simpa only [hv, ite_true, ctOf, keySamplePublicKey_encodeSample, ProbComp.eval_bind,
       ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
-      congrArg (fun μ => μ.bind fun ct => ProbComp.eval (A.guess κ choice.2 ct))
-        (eval_encDetWord_sampleList (P κ) (M, t) (if b then choice.1.2 else choice.1.1)).symm
+      congrArg (fun μ => μ.bind fun ct => ProbComp.eval (A.guess κ choice.state ct))
+        (eval_encDetWord_sampleList (P κ) (M, t) (if b then choice.msg₁ else choice.msg₀)).symm
   · simp only [hv, Bool.false_eq_true, ite_false, PMF.bind_const]
 
 /-- **The ciphertext hop is uniform strict PPT** when the parameters are computable in polynomial
@@ -331,8 +330,7 @@ theorem isPPT_ciphertextReduction [∀ κ, NeZero (P κ).q]
     extendedSamplePublicKey_encodeSample, extendedSampleCiphertext_encodeSample, wordAdversary,
     pmf_norm]
   refine congrArg _ (funext fun choice => ?_)
-  simp only [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs,
-    Encryption.ChoiceOut.state, select_getD]
+  simp only [select_getD]
   split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
 
 end Reductions
@@ -348,11 +346,10 @@ experiment of `toExplicitCoinPKE (P κ)`, after the public-key word. -/
 private noncomputable def afterKey (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
     (pk : List Bool) : Game :=
   (ProbComp.eval (A.choose κ pk)).bind fun choice =>
-    if (kpke P).IsMessagePair κ pk (Encryption.ChoiceOut.msg₀ choice)
-        (Encryption.ChoiceOut.msg₁ choice) then
+    if (kpke P).IsMessagePair κ pk choice.msg₀ choice.msg₁ then
       (ProbComp.eval ((kpke P).encrypt κ pk
-        (if b then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice))).bind
-        fun ct => ProbComp.eval (A.guess κ (Encryption.ChoiceOut.state choice) ct)
+        (if b then choice.msg₁ else choice.msg₀))).bind
+        fun ct => ProbComp.eval (A.guess κ choice.state ct)
     else
       PMF.pure false
 
@@ -373,12 +370,11 @@ private theorem eval_cpaExperiment_eq (A : Encryption.WordAdversary) (b : Bool) 
   simp only [Function.comp_apply, eval_lrExperiment, ite_true, afterKey, wordAdversary,
     ProbComp.eval_map, PMF.bind_map]
   refine congrArg _ (funext fun choice => ?_)
-  simp only [Function.comp_apply, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-    Encryption.ChoiceOut.msgs, Encryption.ChoiceOut.state, select_getD]
-  by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey keys.1) choice.1.1 choice.1.2 = true
+  simp only [Function.comp_apply, select_getD]
+  by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey keys.1) choice.msg₀ choice.msg₁ = true
   · simp only [hv, ite_true]
     simp only [WordPKE.encrypt, kpke,
-      eval_encDetWord_sampleList (P κ) keys.1 (if b then choice.1.2 else choice.1.1),
+      eval_encDetWord_sampleList (P κ) keys.1 (if b then choice.msg₁ else choice.msg₀),
       ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt, toExplicitCoinPKE, pmf_norm]
   · simp only [hv, Bool.false_eq_true, ite_false, PMF.bind_const, ProbComp.eval_pure]
 

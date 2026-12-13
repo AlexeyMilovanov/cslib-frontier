@@ -278,8 +278,10 @@ example :
 /-- External-module unfolding witnesses for `ecbTwoBlockAdversary`, `ecbToPrpDistinguisher`,
 `ecbTypedAdversary`, and `ecbKeyPerm`. -/
 example (E : BlockCipher) (n : ℕ) (pk st ct : List Bool) :
-    E.ecbTwoBlockAdversary.choose n pk = pure ((List.replicate (2 * E.blockLen n) false,
-      List.replicate (E.blockLen n) false ++ List.replicate (E.blockLen n) true), []) ∧
+    E.ecbTwoBlockAdversary.choose n pk = pure ({
+      msg₀ := List.replicate (2 * E.blockLen n) false,
+      msg₁ := List.replicate (E.blockLen n) false ++ List.replicate (E.blockLen n) true,
+      state := [] }) ∧
     E.ecbTwoBlockAdversary.guess n st ct =
       pure (decide (ct.take (E.blockLen n) = ct.drop (E.blockLen n))) :=
   ⟨rfl, rfl⟩

@@ -403,8 +403,7 @@ noncomputable def typedLoRAdversary {n m w : ℕ} (adversary : Encryption.LoRAdv
   start A := (ProbComp.eval (adversary.start security (Cslib.Matrix.toBinary A))).map
     fun st₀ => (st₀, [])
   query st := (ProbComp.eval (adversary.query security st.1 st.2)).map
-    fun choice => (⟨Encryption.ChoiceOut.msg₀ choice, Encryption.ChoiceOut.msg₁ choice⟩,
-      (Encryption.ChoiceOut.state choice, st.2))
+    fun choice => (choice.toMessagePair, (choice.state, st.2))
   receive st c := (st.1, serializeCiphertext c :: st.2)
   guess st := ProbComp.eval (adversary.guess security st.1 st.2)
 
@@ -446,7 +445,7 @@ private theorem eval_lorRun_encryptSerialized_toBinary (n m w : ℕ → ℕ)
       PMF.pure_bind, Function.comp_def, eval_encryptSerialized_toBinary]
     refine congrArg (PMF.bind _ ·) (funext fun choice => ?_)
     cases bit <;> exact congrArg (PMF.bind _ ·) (funext fun c =>
-      ih (Encryption.ChoiceOut.state choice, serializeCiphertext c :: loopState.2))
+      ih (choice.state, serializeCiphertext c :: loopState.2))
 
 /-- On canonical public-matrix words, `lorDistinguisherSerialized` has the exact distribution of
 typed `Regev.lorDistinguisher`. -/

@@ -103,7 +103,7 @@ theorem indcca2On_of_eval_encrypt_eq {Msg Out : Type} {valid : ℕ → List Bool
     intro adversary n
     simp only [cca2GameOn, ProbComp.eval_bind]
     refine congrArg _ (funext fun keys => congrArg _ (funext fun choiceOut => ?_))
-    by_cases hv : valid n keys.1 (ChoiceOut.msg₀ choiceOut.1) (ChoiceOut.msg₁ choiceOut.1) = true
+    by_cases hv : valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁ = true
     · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, h n _ _ _ hv]
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]
   unfold INDCCA2On

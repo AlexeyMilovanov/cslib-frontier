@@ -66,6 +66,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 namespace UCPKEInternal
 
@@ -151,7 +152,7 @@ post-injection steps without dummy substitution. -/
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (κ : ℕ) (pk : List Bool) (split : ℕ) :
-    FunctionOracleComp Unit ((List Bool × List Bool) × List Bool) := do
+    FunctionOracleComp Unit (Encryption.ChoiceOut (List Bool)) := do
   let aux ← ProbOracleComp.sample (draw κ)
   let coins ← ProbOracleComp.sample (BitString.sampleList (clk κ aux))
   let inp := encProd encUnary encBits (κ, aux)
@@ -160,9 +161,12 @@ post-injection steps without dummy substitution. -/
       (p1StepBody E C decBound κ pk split))
     (machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins inp)).run ⟨none, [], {}⟩
   match res.2.challenge with
-  | some m => pure ((m, E.dummy κ m), encPKESavedState (some
-      { pk := pk, aux := aux, coins := coins, core := res.2.core, replay := res.2.revLog.reverse }))
-  | none => pure (([], []), encPKESavedState none)
+  | some m => pure ({
+      msg₀ := m, msg₁ := E.dummy κ m,
+      state := encPKESavedState (some {
+        pk := pk, aux := aux, coins := coins,
+        core := res.2.core, replay := res.2.revLog.reverse }) })
+  | none => pure { msg₀ := [], msg₁ := [], state := encPKESavedState none }
 
 /-- Phase-2 (`guess`) program of the saved-coin 1CCA reduction adversary. -/
 @[expose] noncomputable def p2Guess (E : WordPKEScheme) (C : Finset (Fin 2))
@@ -205,7 +209,7 @@ open UCPKEInternal
     let split ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (hops κ))
     if split < hops κ then
       (pkeCCA2AdversaryAt E C draw clk decBound machine split).choose κ pk
-    else pure (([], []), encPKESavedState none)
+    else pure { msg₀ := [], msg₁ := [], state := encPKESavedState none }
   guess := (pkeCCA2AdversaryAt E C draw clk decBound machine 0).guess
 
 /-! ### Strict oracle-PPT certificates -/

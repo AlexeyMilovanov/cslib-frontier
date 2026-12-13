@@ -130,7 +130,7 @@ public section
 namespace Cslib.Crypto.CocksIBE
 
 open Probability Turing.MultiTapeTM Encryption
-open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF Encryption
 
 private instance (d : ModulusDesc) : NeZero (d.p * d.q) :=
   ⟨Nat.mul_ne_zero d.prime_p.ne_zero d.prime_q.ne_zero⟩
@@ -733,8 +733,8 @@ noncomputable def qrDistinguisher (adversary : Encryption.Adversary)
   let a := if usePos then y else negY
   let choice ← adversary.choose n (publicKey N a)
   let bit ← ProbComp.uniform Bool
-  let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
-  let guess ← qrChallenge adversary n N y usePos m (ChoiceOut.state choice)
+  let m := if bit then choice.msg₁ else choice.msg₀
+  let guess ← qrChallenge adversary n N y usePos m choice.state
   return guess ^^ bit
 
 /-- `qrDistinguisher adversary` is uniformly strict PPT whenever `adversary` is. -/
@@ -750,8 +750,8 @@ private noncomputable def qrMixBody (adversary : Encryption.Adversary) (n : ℕ)
   let negY := (N - y.val.val % N) % N
   let a := if usePos then y.val.val else negY
   let choice ← ProbComp.eval (adversary.choose n (publicKey N a))
-  let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
-  ProbComp.eval (qrChallenge adversary n N y.val.val usePos m (ChoiceOut.state choice))
+  let m := if bit then choice.msg₁ else choice.msg₀
+  ProbComp.eval (qrChallenge adversary n N y.val.val usePos m choice.state)
 
 private noncomputable def qrMix (setup : ℕ → PMF ModulusDesc)
     (adversary : Encryption.Adversary) (isReal bit : Bool) (n : ℕ) : Game := do
@@ -783,7 +783,7 @@ private theorem advantage_qrMix_false_le (setup : ℕ → PMF ModulusDesc)
   let N := d.p * d.q
   let cont (cY : ℕ) : Game :=
     (ProbComp.eval (sampleJacobiSign false n N)).bind fun t₂ =>
-      ProbComp.eval (adversary.guess n (ChoiceOut.state choice) (encProd encNat encNat
+      ProbComp.eval (adversary.guess n choice.state (encProd encNat encNat
         (if usePos then (cY, encryptBitNat N ((N - y.val.val.val % N) % N) (unitOrOne N t₂))
          else (encryptBitNat N ((N - y.val.val.val % N) % N) (unitOrOne N t₂), cY))))
   have hstep (b : Bool) :
@@ -799,7 +799,7 @@ private theorem advantage_qrMix_false_le (setup : ℕ → PMF ModulusDesc)
   have hsum : (1 / 2 ^ (n + 1) : ℝ≥0) + (1 / 2 ^ (n + 1) : ℝ≥0) = (1 / 2 ^ n : ℝ≥0) := by
     rw [pow_succ]; ring
   rw [← hsum]
-  game_trans using [hstep (ChoiceOut.msg₀ choice), hstep (ChoiceOut.msg₁ choice)]
+  game_trans using [hstep choice.msg₀, hstep choice.msg₁]
 
 private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
     (n : ℕ) (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
@@ -866,8 +866,8 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
   rw [hrew_gen fun a =>
     (ProbComp.eval (adversary.choose n (publicKey (d.p * d.q) a.val.val))).bind fun choice =>
       (ProbComp.eval (encrypt n (publicKey (d.p * d.q) a.val.val)
-        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))).bind fun ct =>
-        ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)]
+        (if bit then choice.msg₁ else choice.msg₀))).bind fun ct =>
+        ProbComp.eval (adversary.guess n choice.state ct)]
   peel_binds y usePos
   have hsgn : (if usePos then y.val.val.val else (d.p * d.q - y.val.val.val % (d.p * d.q)) %
       (d.p * d.q)) = (if usePos then y.val else -y.val : (ZMod (d.p * d.q))ˣ).val.val := by
@@ -877,7 +877,7 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
   rw [hsgn]
   peel_binds choice
   exact advantage_qrChallenge_qr_le adversary n d (hblum d d_mem) usePos y.property
-    (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) (ChoiceOut.state choice)
+    (if bit then choice.msg₁ else choice.msg₀) choice.state
 
 /-- **Quantitative single-identity public-key IND-CPA advantage bound** for probabilistic Cocks
 encryption (`keyGen gen`, `encrypt`) reducing to quadratic residuosity

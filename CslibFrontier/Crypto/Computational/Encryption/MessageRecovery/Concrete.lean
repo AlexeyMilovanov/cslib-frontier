@@ -159,7 +159,7 @@ theorem advantage_demKeyGameOn_of_recovery
         keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A') bit n) := by
     intro bit
     simp only [demKeyGameOn, messageRecoveryWordToDEMAdversary, messageRecoveryReduction,
-      ChoiceOut.msg₀, ChoiceOut.msg₁, ProbComp.eval_bind, ProbComp.eval_pure, Bool.and_eq_true,
+      ProbComp.eval_bind, ProbComp.eval_pure, Bool.and_eq_true,
       beq_iff_eq, PMF.bind_bind, PMF.pure_bind, A']
     refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun m₀ hm₀ => ?_

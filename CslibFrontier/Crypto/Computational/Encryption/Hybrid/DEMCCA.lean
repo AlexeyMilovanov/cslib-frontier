@@ -106,11 +106,11 @@ noncomputable def hybridDEMContinuation (E : SymmetricCipher)
     FunctionOracleComp Bool Bool := do
   let handler := hybridDEMHandler E ctSpace decaps decBound n sk ctK
   let choice ← ProbOracleComp.simulate handler (adversary.choose n pk)
-  if (ChoiceOut.msg₀ choice).length == n && (ChoiceOut.msg₁ choice).length == n then
+  if choice.msg₀.length == n && choice.msg₁.length == n then
     let ct ← List.take (ctBound n) <$> ProbOracleComp.query
-      (false, encProd encBits encBits (ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice))
+      (false, encProd encBits encBits (choice.msg₀, choice.msg₁))
     ProbOracleComp.simulate handler
-      (adversary.guess n (ChoiceOut.state choice)
+      (adversary.guess n choice.state
         (encProd encBits encBits (ctK, ct)))
   else pure false
 
@@ -257,15 +257,12 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
   simp only [pmf_norm]
   apply PMF.bind_congr_on_support
   intro choice hchoice
-  by_cases hvalid : ((ChoiceOut.msg₀ choice.1).length == n &&
-      (ChoiceOut.msg₁ choice.1).length == n) = true
+  by_cases hvalid : (choice.1.msg₀.length == n && choice.1.msg₁.length == n) = true
   · simp only [pmf_norm, hvalid, ↓reduceIte, OracleComp.interpret_bind, StateT.run_bind,
       OracleComp.interpret_map, ProbOracleComp.interpret_query, StateT.run_map]
     have henc : (E.oneTimeCCAOracle n k bit
-        (false, encProd encBits encBits
-          (ChoiceOut.msg₀ choice.1, ChoiceOut.msg₁ choice.1))).run [] =
-        (do let ct ← E.encrypt n k
-              (if bit then ChoiceOut.msg₁ choice.1 else ChoiceOut.msg₀ choice.1)
+        (false, encProd encBits encBits (choice.1.msg₀, choice.1.msg₁))).run [] =
+        (do let ct ← E.encrypt n k (if bit then choice.1.msg₁ else choice.1.msg₀)
             return (ct, [ct])) := by
       simp [StateT.run, SymmetricCipher.oneTimeCCAOracle, encProd_apply, encBits_apply,
         undelimit_delimit_append, dropDelimited_delimit_append, hvalid]
@@ -273,7 +270,7 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
     simp only [pmf_norm]
     apply PMF.bind_congr_on_support
     intro ct hmem
-    have hlen : (if bit then ChoiceOut.msg₁ choice.1 else ChoiceOut.msg₀ choice.1).length = n := by
+    have hlen : (if bit then choice.1.msg₁ else choice.1.msg₀).length = n := by
       simp only [Bool.and_eq_true, beq_iff_eq] at hvalid
       cases bit <;> simp [hvalid]
     rw [List.take_of_length_le (hct _ hlen ct hmem)]
@@ -282,7 +279,7 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
       (fun request => if request.2 == encProd encBits encBits (ctK, ct) then [] else
         encSilentOption encBits (decrypt n sk request.2)) [ct]
       (run_hybridDEMHandler_after E ctSpace decaps decBound n sk ctK k ct bit hdec)
-      (adversary.guess n (ChoiceOut.state choice.1) (encProd encBits encBits (ctK, ct)))
+      (adversary.guess n choice.1.state (encProd encBits encBits (ctK, ct)))
     rw [hguess]
     simp only [PMF.bind_map, Function.comp_def]
     congr 5

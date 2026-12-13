@@ -33,6 +33,7 @@ set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.PIR.Computational
+open scoped Encryption
 
 /-- Trivial whole-database download protocol viewed as a `SingleServerCPIR (Fin n) Bool`. -/
 private def trivialDownloadCPIR (n : ℕ) : SingleServerCPIR (Fin n) Bool where
@@ -140,8 +141,10 @@ example :
     let encIdx : ∀ n, Fin ((n + 1) ^ 2) ↪ List Bool := fun _ => Fin.valEmbedding.trans encNat
     let A : ChosenIndexAdversaryFamily (fun n => Fin ((n + 1) ^ 2)) :=
       { choose := fun n =>
-          pure (some ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩),
-            []))
+          pure (some
+            { msg₀ := ⟨0, by positivity⟩
+              msg₁ := ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩
+              state := [] })
         guess := fun _ _ q => pure (q.headD false) }
     F.IsCorrect ∧ F.HasCommBound (fun n => (n + 1) ^ 2) ∧ F.IsCompPrivate encIdx ∧
       F.IsChosenIndexPrivate encIdx ∧
@@ -173,12 +176,16 @@ example :
       realize_ppt
     have _ : ComputableInPolyTime (fun n : ℕ => encNat ((n + 1) ^ 2 - 1)) encUnary encBits :=
       hval.encoding_comp
-    unfold Encryption.encChoiceOut
     dsimp only [A]
-    have hpure : ∀ n, ((Option.map fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$>
-        (pure (some ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩),
-          [])) : ProbComp (Option ((Fin ((n + 1) ^ 2) × Fin ((n + 1) ^ 2)) × List Bool)))) =
-        pure (some ((encNat 0, encNat ((n + 1) ^ 2 - 1)), [])) := fun _ => rfl
+    have hpure : ∀ n, ((Option.map fun c =>
+          ({ msg₀ := encIdx n c.msg₀, msg₁ := encIdx n c.msg₁, state := c.state } :
+            Encryption.ChoiceOut (List Bool))) <$>
+        (pure (some
+          { msg₀ := ⟨0, by positivity⟩
+            msg₁ := ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩
+            state := [] }) : ProbComp (Option (Encryption.ChoiceOut (Fin ((n + 1) ^ 2)))))) =
+        pure (some { msg₀ := encNat 0, msg₁ := encNat ((n + 1) ^ 2 - 1), state := [] }) :=
+      fun _ => rfl
     simp only [hpure]
     realize_ppt
   · unfold Encryption.encGuessInput
@@ -212,11 +219,11 @@ private theorem not_isChosenIndexPrivate_leakIndex :
     ¬ leakIndexCPIR.IsChosenIndexPrivate (encFinEnum (Fin 2)) := by
   intro hpriv
   let A : ChosenIndexAdversary (Fin 2) :=
-    { choose := fun _ => pure ((0, 1), [])
+    { choose := fun _ => pure { msg₀ := 0, msg₁ := 1, state := [] }
       guess := fun _ _ q => pure (q.headD false) }
   have hA : A.IsPPT (encFinEnum (Fin 2)) := by
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut; dsimp only [A]; realize_ppt
+    · dsimp only [A]; realize_ppt
     · unfold Encryption.encGuessInput; dsimp only [A]; realize_ppt
   have hneg := hpriv A hA
   have h0 (n : ℕ) : ProbComp.eval (leakIndexCPIR.chosenIndexGame A false n) = PMF.pure false := by
@@ -284,14 +291,17 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
   intro hpriv
   let A : ChosenIndexAdversaryFamily (fun n => Fin (n ^ 2)) :=
     { choose := fun n =>
-        pure (if h : 2 ≤ n then some ((⟨0, by nlinarith⟩, ⟨1, by nlinarith⟩), []) else none)
+        pure (if h : 2 ≤ n then
+          some { msg₀ := ⟨0, by nlinarith⟩, msg₁ := ⟨1, by nlinarith⟩, state := [] } else none)
       guess := fun _ _ q => pure (q.headD false) }
   have hA : A.IsPPT (fun n => encFinNat (n ^ 2)) := by
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut
-      have hpure : ∀ n, ((Option.map fun ((a, b), st) =>
-          ((encFinNat (n ^ 2) a, encFinNat (n ^ 2) b), st)) <$> A.choose n) =
-          pure (if decide (2 ≤ n) then some ((encNat 0, encNat 1), []) else none) := by
+    · have hpure : ∀ n, ((Option.map fun c =>
+          ({ msg₀ := encFinNat (n ^ 2) c.msg₀
+             msg₁ := encFinNat (n ^ 2) c.msg₁
+             state := c.state } : Encryption.ChoiceOut (List Bool))) <$> A.choose n) =
+          pure (if decide (2 ≤ n) then
+            some { msg₀ := encNat 0, msg₁ := encNat 1, state := [] } else none) := by
         intro n
         dsimp only [A]
         by_cases h : 2 ≤ n <;> simp [h, encFinNat]

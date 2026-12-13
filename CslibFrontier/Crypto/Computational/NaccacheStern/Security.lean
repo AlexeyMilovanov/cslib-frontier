@@ -71,7 +71,7 @@ public section
 namespace Cslib.Crypto.NaccacheStern
 
 open Cslib Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Cslib.Crypto.Encryption
 
 /-! ### Public-key projections and scheme algorithms -/
 
@@ -180,10 +180,10 @@ theorem decryptDesc_encrypt {d : KeyDesc} {n m : ℕ} (hm : m < d.sigma) {ct : L
   let ((modulus, sigma, genVal), challenge) := input
   let pk := encPK (modulus, sigma, genVal)
   let choice ← A.choose n pk
-  if validMessages n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
-    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  if validMessages n pk choice.msg₀ choice.msg₁ then
+    let m := if bit then choice.msg₁ else choice.msg₀
     let ct := encNat (powMod modulus genVal m * challenge % modulus)
-    A.guess n (Encryption.ChoiceOut.state choice) ct
+    A.guess n choice.state ct
   else
     return false
 
@@ -211,10 +211,10 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
       (do
         let choice ← ProbComp.eval (A.choose n (encPK (d.modulus, d.sigma, d.gVal)))
         if validMessages n (encPK (d.modulus, d.sigma, d.gVal))
-            (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
+            choice.msg₀ choice.msg₁ then
           let ct ← ProbComp.eval (encrypt n (encPK (d.modulus, d.sigma, d.gVal))
-            (if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice))
-          ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice) ct)
+            (if bit then choice.msg₁ else choice.msg₀))
+          ProbComp.eval (A.guess n choice.state ct)
         else
           pure false)
       (ProbComp.eval (hrRealExperiment d fun y =>
@@ -224,20 +224,20 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
   set pk := encPK (d.modulus, d.sigma, d.gVal)
   let cont : ℕ → Game := fun r => do
     let choice ← ProbComp.eval (A.choose n pk)
-    if validMessages n pk (Encryption.ChoiceOut.msg₀ choice)
-        (Encryption.ChoiceOut.msg₁ choice) then
-      let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+    if validMessages n pk choice.msg₀
+        choice.msg₁ then
+      let m := if bit then choice.msg₁ else choice.msg₀
       let ct := encNat (ciphertext d.modulus d.sigma d.gVal m (unitOrOne d.modulus r))
-      ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice) ct)
+      ProbComp.eval (A.guess n choice.state ct)
     else
       pure false
   have hlhs : (do
       let choice ← ProbComp.eval (A.choose n pk)
-      if validMessages n pk (Encryption.ChoiceOut.msg₀ choice)
-          (Encryption.ChoiceOut.msg₁ choice) then
+      if validMessages n pk choice.msg₀
+          choice.msg₁ then
         let ct ← ProbComp.eval (encrypt n pk
-          (if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice))
-        ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice) ct)
+          (if bit then choice.msg₁ else choice.msg₀))
+        ProbComp.eval (A.guess n choice.state ct)
       else
         pure false) =
       (ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
@@ -245,7 +245,7 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pk, cont]
     peel_binds choice
     by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
-        (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
+        choice.msg₀ choice.msg₁
     · simp only [hv, ↓reduceIte, encrypt, pkModulus_encPK, pkSigma_encPK, pkGen_encPK,
         ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     · simp only [eq_false hv, ↓reduceIte, PMF.bind_const]
@@ -257,7 +257,7 @@ private theorem advantage_encrypt_hrReal_le (d : KeyDesc) (A : Encryption.Advers
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, apply_ite ProbComp.eval, pk, cont]
     peel_binds u choice
     by_cases hv : validMessages n (encPK (d.modulus, d.sigma, d.gVal))
-        (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
+        choice.msg₀ choice.msg₁
     · simp only [hv, ↓reduceIte, ciphertext_val_coe_unit]
     · simp only [eq_false hv, ↓reduceIte]
   rw [hlhs, hrhs]
@@ -273,10 +273,10 @@ private theorem advantage_gameOn_hrRealGame_le (gen : ℕ → ProbComp KeyDesc)
       (ProbComp.eval (gen n)).bind (fun d => do
         let choice ← ProbComp.eval (A.choose n (encPK (d.modulus, d.sigma, d.gVal)))
         if validMessages n (encPK (d.modulus, d.sigma, d.gVal))
-            (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
+            choice.msg₀ choice.msg₁ then
           let ct ← ProbComp.eval (encrypt n (encPK (d.modulus, d.sigma, d.gVal))
-            (if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice))
-          ProbComp.eval (A.guess n (Encryption.ChoiceOut.state choice) ct)
+            (if bit then choice.msg₁ else choice.msg₀))
+          ProbComp.eval (A.guess n choice.state ct)
         else
           pure false) := by
     rw [Encryption.eval_gameOn]
@@ -309,8 +309,8 @@ private noncomputable def typedAdversary (A : Encryption.AdversaryOf ℕ) (d : K
     NsCpaAdversary (fun _ => d.p) (fun _ => d.q) (List Bool) where
   choose n := do
     let choice ← A.choose n (encPK (d.modulus, d.sigma, d.gVal))
-    return ⟨Encryption.ChoiceOut.msg₀ choice, Encryption.ChoiceOut.msg₁ choice,
-      Encryption.ChoiceOut.state choice⟩
+    return ⟨choice.msg₀, choice.msg₁,
+      choice.state⟩
   guess n st c := A.guess n st (encNat (c : ZMod d.modulus).val)
 
 /-- **The certified distinguisher runs the typed reduction.** On the public key
@@ -327,12 +327,12 @@ private theorem hrDistinguisher_eq_nsCpaToSigmaRes (A : Encryption.AdversaryOf �
   simp only [hrDistinguisher, nsCpaToSigmaRes, typedAdversary, validMessages, pkSigma_encPK,
     bind_assoc, pure_bind]
   refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : Encryption.ChoiceOut.msg₀ choice < d.sigma ∧
-      Encryption.ChoiceOut.msg₁ choice < d.sigma
+  by_cases hv : choice.msg₀ < d.sigma ∧
+      choice.msg₁ < d.sigma
   · cases bit <;> simp only [hv, and_self, decide_true, Bool.and_self, ↓reduceIte,
       Bool.cond_false, Bool.cond_true, Bool.false_eq_true, powMod_mul_val_eq]
-  · have hband : (decide (Encryption.ChoiceOut.msg₀ choice < d.sigma) &&
-        decide (Encryption.ChoiceOut.msg₁ choice < d.sigma)) = false := by
+  · have hband : (decide (choice.msg₀ < d.sigma) &&
+        decide (choice.msg₁ < d.sigma)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact not_and_or.mp hv
     simp only [hv, decide_false, hband, Bool.false_eq_true, ↓reduceIte]

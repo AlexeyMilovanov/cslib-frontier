@@ -86,7 +86,7 @@ public section
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped ENNReal NNReal Encryption
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -127,7 +127,7 @@ challenge messages `([] = 0, [true] = 1)`, and outputs `decide (commitment ≠ d
 When the key element is `0`, `0` always commits to `encode d 0 = dropDelimited pkWord` while `1`
 commits to `encode d (generator d) ≠ encode d 0`. -/
 @[expose] def pedersenZeroKeyHidingAdversary : Encryption.WordAdversary where
-  choose _ pkWord := pure (([], [true]), pkWord)
+  choose _ pkWord := pure { msg₀ := [], msg₁ := [true], state := pkWord }
   guess _ state commitment := pure (decide (commitment ≠ dropDelimited state))
 
 /-- `pedersenZeroKeyHidingAdversary` is uniform strict PPT. -/

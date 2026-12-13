@@ -70,7 +70,8 @@ private def queryWithin : ℕ → ℕ → WordAdversary → Prop :=
 /-! ### 1. Concrete `n = 4` numerical bounds and `Nat.forall_exists_prime_gt_and_modEq` family -/
 
 private def constFalseAdv (k : ℕ) : WordAdversary where
-  choose := fun _ _ => pure ((List.replicate k false, List.replicate k true), [])
+  choose := fun _ _ => pure
+    { msg₀ := List.replicate k false, msg₁ := List.replicate k true, state := [] }
   guess := fun _ _ _ => pure false
 
 example :
@@ -123,12 +124,12 @@ example :
       (constFalseAdv 1) false 0) = _root_.PMF.pure false := by
   refine ⟨?_, ?_⟩
   · unfold bgIdealPadGame constGen21 constFalseAdv
-    simp only [ProbComp.eval_pure, _root_.PMF.pure_bind, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk,
+    simp only [ProbComp.eval_pure, _root_.PMF.pure_bind,
       validMessages, List.length_replicate, and_self, decide_true, ↓reduceIte,
       _root_.PMF.bind_const]
   · rw [eval_gameOn_blumGoldwasser]
     simp only [constGen21, constFalseAdv, ProbComp.eval_pure, _root_.PMF.pure_bind,
-      ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk, validMessages, List.length_replicate, and_self,
+      validMessages, List.length_replicate, and_self,
       decide_true, ↓reduceIte, _root_.PMF.bind_const]
 
 /-! ### 2. Fixed-modulus breaks (`N = 21` and `N = 77`), `k = 0` sharpness, and refutation -/
@@ -144,8 +145,8 @@ example :
     fun n => advantage_gameOn_fixedModulusAdv (d := d21) (k := 4) (by decide) n,
     not_indcpaOn_blumGoldwasserGL_fixedLen_fixedModulus (d := d21) (k := 4) (by decide), ?_⟩
   rw [Encryption.advantage, eval_gameOn_blumGoldwasser, eval_gameOn_blumGoldwasser]
-  simp only [fixedModulusAdv, ProbComp.eval_pure, _root_.PMF.pure_bind, ChoiceOut.msg₀_mk,
-    ChoiceOut.msg₁_mk, List.replicate_zero, ite_self, Game.advantage_self]
+  simp only [fixedModulusAdv, ProbComp.eval_pure, _root_.PMF.pure_bind,
+    List.replicate_zero, ite_self, Game.advantage_self]
 
 example :
     (ProbComp.eval (gameOn (validMessages 2) (keyGen constGen77) encrypt
