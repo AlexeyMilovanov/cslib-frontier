@@ -13457,6 +13457,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiago
 public import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce.PolyTime
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
+public import CslibFrontier.MachineLearning.LossMinimization.HighProbabilityStability
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 public import CslibFrontier.Foundations.Data.Fin.Tuple
