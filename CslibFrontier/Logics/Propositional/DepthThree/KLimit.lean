@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.DNF
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Logics.Propositional.DNF.LiteralSets
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Top-down depth-three lower bounds from high sensitivity
@@ -30,7 +29,7 @@ nonempty set `S` of false inputs of `f` each of sensitivity at least `s`, set `G
 `|S| / G` while at least `|S'| / n` distinct `k`-limits `T` of `S'` satisfy `d`; some distinct term
 of `d` then accepts at least `|T| / G ≥ |S| / (n G²)` inputs, so it depends on at most
 `n - log₂ (|S| / (n G²))` variables and must have width exceeding `k`. Choosing `k = ⌈√s⌉₊` when
-`|S| ≥ α · 2 ^ n` (`0 < α ≤ 1`) gives `m + K ≥ (α / n) · 2 ^ (√s / 2)`
+`|S| ≥ α · 2 ^ n` (`0 < α`, `s ≥ 0`) gives `m + K ≥ (α / n) · 2 ^ (√s / 2)`
 (`DNF.div_mul_two_rpow_sqrt_div_two_le_of_all_eval_eq`), and by De Morgan duality the same lower
 bound holds for ORs of CNF formulas when `f` has at least `α · 2 ^ n` true inputs of sensitivity at
 least `s` (`CNF.div_mul_two_rpow_sqrt_div_two_le_of_any_eval_eq`). Because `K` counts distinct
@@ -254,42 +253,43 @@ private theorem DNF.sub_one_le_or_lt_of_all_eval_eq {k : ℕ} (hn : 1 ≤ n) {s 
 /-- **Top-down depth-three lower bound from high-sensitivity false inputs**
 [Meir and Wigderson, Theorem 1.9][MeirWigderson2019], with explicit constant `γ = 1 / 2` via
 [Smal and Talebanfard, Theorem 2][SmalTalebanfard2018]: if `f : BitString n → Bool` (`n ≥ 1`) has
-sensitivity at least `s` on at least `α · 2 ^ n` false inputs (`0 < α ≤ 1`), then any AND of `m`
+sensitivity at least `s ≥ 0` on at least `α · 2 ^ n` false inputs (`0 < α`), then any AND of `m`
 DNF formulas with `K` distinct terms (as sets of literals) computing `f` satisfies
 `(α / n) · 2 ^ (√s / 2) ≤ m + K`. Sharing bottom AND gates in a top-AND depth-three circuit only
 lowers `K`, so `m + K` lower-bounds the circuit size. -/
 theorem DNF.div_mul_two_rpow_sqrt_div_two_le_of_all_eval_eq (hn : 1 ≤ n) {α s : ℝ}
-    (hα0 : 0 < α) (hα1 : α ≤ 1) {f : BitString n → Bool}
+    (hα0 : 0 < α) (hs : 0 ≤ s) {f : BitString n → Bool}
     (hdense : α * 2 ^ n ≤ #{x : BitString n | f x = false ∧ s ≤ BitString.sensitivityAt f x})
     {Gs : List (DNF (Fin n))} (hGs : ∀ x, (Gs.all fun d => d.eval x) = f x) :
     α / n * (2 : ℝ) ^ (√s / 2) ≤ Gs.length + #(Gs.flatten.map List.toFinset).toFinset := by
   set S : Finset (BitString n) := {x | f x = false ∧ s ≤ BitString.sensitivityAt f x}
   set K := #(Gs.flatten.map List.toFinset).toFinset
   set G : ℕ := Gs.length + K
-  have hSpos : (0 : ℝ) < #S := lt_of_lt_of_le (by positivity) hdense
-  obtain ⟨x₀, hx₀⟩ := card_pos.mp (by exact_mod_cast hSpos : 0 < #S)
+  obtain ⟨x₀, hx₀⟩ := card_pos.mp (Nat.cast_pos (α := ℝ).mp (lt_of_lt_of_le (by positivity) hdense))
   obtain ⟨hfx₀, hsx₀⟩ := (mem_filter.mp hx₀).2
   obtain ⟨d₀, hd₀, _⟩ := List.all_eq_false.mp ((hGs x₀).trans hfx₀)
   have hm1 : 1 ≤ Gs.length := List.length_pos_of_mem hd₀
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have hαn : α / n ≤ 1 := (div_le_one (by positivity)).mpr (hα1.trans hn1)
+  have hαn : α / n ≤ 1 := (div_le_one (by positivity)).mpr <|
+    ((mul_le_iff_le_one_left (by positivity)).mp <|
+      hdense.trans (by simpa using Nat.cast_le (α := ℝ).mpr (card_le_univ S))).trans hn1
   rw [← (Nat.cast_add _ _ : (G : ℝ) = Gs.length + K)]
-  -- small sensitivity (`s ≤ 4`): `G ≥ 1` for `s ≤ 0`, and `G ≥ 2 ≥ 2 ^ (√s / 2)` for `0 < s ≤ 4`
-  rcases le_or_gt s 0 with hs0 | hs0
-  · rw [Real.sqrt_eq_zero_of_nonpos hs0, zero_div, Real.rpow_zero, mul_one]
+  -- small sensitivity (`0 ≤ s ≤ 4`): `G ≥ 1` at `s = 0`, and `G ≥ 2 ≥ 2 ^ (√s / 2)` for `0 < s ≤ 4`
+  rcases hs.eq_or_lt with rfl | hs0
+  · rw [Real.sqrt_zero, zero_div, Real.rpow_zero, mul_one]
     exact hαn.trans (by exact_mod_cast hm1.trans (Nat.le_add_right _ _))
   rcases le_or_gt s 4 with hs4 | hs4
-  · have hspos : 0 < BitString.sensitivityAt f x₀ := by exact_mod_cast hs0.trans_le hsx₀
-    obtain ⟨i, hi⟩ := card_pos.mp hspos
-    have hne₀ : f (Function.update x₀ i (!x₀ i)) ≠ f x₀ := (mem_filter.mp hi).2
-    have hfy := Bool.eq_true_of_not_eq_false (hfx₀ ▸ hne₀)
+  · obtain ⟨i, hi⟩ :=
+      card_pos.mp (by exact_mod_cast hs0.trans_le hsx₀ : 0 < BitString.sensitivityAt f x₀)
+    have hfy : f (Function.update x₀ i (!x₀ i)) = true :=
+      Bool.eq_true_of_not_eq_false fun h => (mem_filter.mp hi).2 (h.trans hfx₀.symm)
     obtain ⟨t, htd, -⟩ :=
       (DNF.eval_eq_true_iff _ d₀).mp (List.all_eq_true.mp ((hGs _).trans hfy) d₀ hd₀)
     have hK1 : 1 ≤ K := card_pos.mpr ⟨t.toFinset,
       List.mem_toFinset.mpr (List.mem_map.mpr ⟨t, List.mem_flatten.mpr ⟨d₀, hd₀, htd⟩, rfl⟩)⟩
-    have hsq : √s ≤ 2 := Real.sqrt_le_iff.mpr ⟨zero_le_two, by linarith⟩
-    have hpow : (2 : ℝ) ^ (√s / 2) ≤ 2 :=
-      (Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)).trans_eq (Real.rpow_one 2)
+    have hpow : (2 : ℝ) ^ (√s / 2) ≤ 2 := (Real.rpow_le_rpow_of_exponent_le one_le_two
+      ((div_le_one zero_lt_two).mpr (Real.sqrt_le_iff.mpr ⟨zero_le_two, by linarith⟩))).trans_eq
+      (Real.rpow_one 2)
     exact (mul_le_mul hαn hpow (by positivity) zero_le_one).trans
       (by exact_mod_cast (by omega : 2 ≤ Gs.length + K))
   -- large sensitivity (`s > 4`): apply the tradeoff at `k = ⌈√s⌉₊`
@@ -306,36 +306,30 @@ theorem DNF.div_mul_two_rpow_sqrt_div_two_le_of_all_eval_eq (hn : 1 ≤ n) {α s
         mul_le_mul_of_nonneg_right hdense (Real.rpow_nonneg zero_le_two t)]
     linarith [Real.logb_rpow two_pos one_lt_two.ne' (x := (n : ℝ) - t) ▸
       Real.logb_lt_logb one_lt_two (by positivity) hpow]
-  have hlog1 : (n : ℝ) - Real.logb 2 (#S / G) < u / 2 :=
-    hlog_lt hGpos
-      (hlt.trans_le (mul_le_mul_of_nonneg_right (div_le_self hα0.le hn1) (by positivity)))
-  have h2u : ((2 : ℝ) ^ (u / 2)) ^ 2 = (2 : ℝ) ^ u := by
-    rw [← Real.rpow_mul_natCast zero_le_two]; congr 1; ring
-  have hlog2 : (n : ℝ) - Real.logb 2 (#S / (n * (G : ℝ) ^ 2)) < u :=
-    hlog_lt (by positivity) <| calc
-      (n : ℝ) * (G : ℝ) ^ 2 < n * (α / n * (2 : ℝ) ^ (u / 2)) ^ 2 :=
-        mul_lt_mul_of_pos_left (pow_lt_pow_left₀ hlt hGpos.le two_ne_zero) (by positivity)
-      _ = α / n * (α * (2 : ℝ) ^ u) := by rw [mul_pow, h2u]; field_simp
-      _ ≤ 1 * (α * (2 : ℝ) ^ u) := mul_le_mul_of_nonneg_right hαn (by positivity)
-      _ = α * (2 : ℝ) ^ u := one_mul _
-  set k : ℕ := ⌈u⌉₊
-  have hk_lt : (k : ℝ) < u + 1 := Nat.ceil_lt_add_one (by linarith)
-  rcases DNF.sub_one_le_or_lt_of_all_eval_eq (k := k) (s := s) (S := S) hn ⟨x₀, hx₀⟩
-      (fun x hx => (mem_filter.mp hx).2.1) (fun x hx => (mem_filter.mp hx).2.2) hGs with hs | hk
-  · have hku : (k : ℝ) * (n - Real.logb 2 (#S / G)) < (u + 1) * (u / 2) :=
-      (mul_le_mul_of_nonneg_left hlog1.le k.cast_nonneg).trans_lt
-        (mul_lt_mul_of_pos_right hk_lt (by linarith))
+  have hlog1 := hlog_lt hGpos
+    (hlt.trans_le (mul_le_mul_of_nonneg_right (div_le_self hα0.le hn1) (by positivity)))
+  have hlog2 := hlog_lt (by positivity : (0 : ℝ) < n * G ^ 2) <| calc
+    (n : ℝ) * (G : ℝ) ^ 2 < n * (α / n * (2 : ℝ) ^ (u / 2)) ^ 2 := by gcongr
+    _ = α / n * (α * (2 : ℝ) ^ u) := by
+      rw [mul_pow, ← Real.rpow_mul_natCast zero_le_two, Nat.cast_ofNat,
+        div_mul_cancel₀ u two_ne_zero]
+      field_simp
+    _ ≤ α * (2 : ℝ) ^ u := mul_le_of_le_one_left (by positivity) hαn
+  rcases DNF.sub_one_le_or_lt_of_all_eval_eq (k := ⌈u⌉₊) (s := s) (S := S) hn ⟨x₀, hx₀⟩
+      (fun x hx => (mem_filter.mp hx).2.1) (fun x hx => (mem_filter.mp hx).2.2) hGs with hs_le | hk
+  · have hku := (mul_le_mul_of_nonneg_left hlog1.le (Nat.cast_nonneg ⌈u⌉₊)).trans_lt
+      (mul_lt_mul_of_pos_right (Nat.ceil_lt_add_one (by linarith)) (by linarith))
     nlinarith [Nat.le_ceil u, mul_pos (sub_pos.mpr hu2) (show (0 : ℝ) < u + 1 by linarith)]
   · linarith [Nat.le_ceil u]
 
 /-- **Top-down depth-three lower bound from high-sensitivity true inputs**
 [Meir and Wigderson, Theorem 1.9][MeirWigderson2019], the De Morgan dual case with explicit constant
-`γ = 1 / 2`: if `f : BitString n → Bool` (`n ≥ 1`) has sensitivity at least `s` on at least
-`α · 2 ^ n` true inputs (`0 < α ≤ 1`), then any OR of `m` CNF formulas with `K` distinct clauses
+`γ = 1 / 2`: if `f : BitString n → Bool` (`n ≥ 1`) has sensitivity at least `s ≥ 0` on at least
+`α · 2 ^ n` true inputs (`0 < α`), then any OR of `m` CNF formulas with `K` distinct clauses
 (as sets of literals) computing `f` satisfies `(α / n) · 2 ^ (√s / 2) ≤ m + K`. Sharing bottom OR
 gates in a top-OR depth-three circuit only lowers `K`, so `m + K` lower-bounds the circuit size. -/
 theorem CNF.div_mul_two_rpow_sqrt_div_two_le_of_any_eval_eq (hn : 1 ≤ n) {α s : ℝ}
-    (hα0 : 0 < α) (hα1 : α ≤ 1) {f : BitString n → Bool}
+    (hα0 : 0 < α) (hs : 0 ≤ s) {f : BitString n → Bool}
     (hdense : α * 2 ^ n ≤ #{x : BitString n | f x = true ∧ s ≤ BitString.sensitivityAt f x})
     {Fs : List (CNF (Fin n))} (hFs : ∀ x, (Fs.any fun φ => φ.eval x) = f x) :
     α / n * (2 : ℝ) ^ (√s / 2) ≤ Fs.length + #(Fs.flatten.map List.toFinset).toFinset := by
@@ -349,6 +343,6 @@ theorem CNF.div_mul_two_rpow_sqrt_div_two_le_of_any_eval_eq (hn : 1 ≤ n) {α s
       #{x : BitString n | (!f x) = false ∧ s ≤ BitString.sensitivityAt (fun y => !f y) x} := by
     simpa only [Bool.not_eq_false', hsens_not] using hdense
   simpa only [List.length_map, CNF.card_toFinset_flatten_map_negate] using
-    DNF.div_mul_two_rpow_sqrt_div_two_le_of_all_eval_eq hn hα0 hα1 hdense' hGs
+    DNF.div_mul_two_rpow_sqrt_div_two_le_of_all_eval_eq hn hα0 hs hdense' hGs
 
 end Cslib.Logic.PL
