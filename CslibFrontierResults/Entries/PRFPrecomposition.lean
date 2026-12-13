@@ -42,10 +42,11 @@ register_result "block-wise-to-bit-wise-prf" where
     Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
   ]
   scope := "The PRF has uniform bit-string keys and fixed-width word replies at each security \
-    parameter. It accepts aligned words of up to ℓ + 1 positive-width bit blocks. The derived \
-    PRF accepts all bit words of length at most ℓ times the block width, using the source's \
-    10* padding. At width zero it rejects all queries. The width and bound are computable in \
-    polynomial time on unary inputs. \
+    parameter. It accepts nonempty aligned words of up to ℓ + 1 positive-width bit blocks (no \
+    empty-word validity hypothesis is needed because 10* padding always emits at least one block). \
+    The derived PRF accepts all bit words of length at most ℓ times the block width, using the \
+    source's 10* padding. At width zero it rejects all queries. The width and bound are computable \
+    in polynomial time on unary inputs. \
     The explicit strict oracle-PPT reduction preserves the real and ideal game laws, including \
     repeat queries and the empty reply for malformed queries."
 

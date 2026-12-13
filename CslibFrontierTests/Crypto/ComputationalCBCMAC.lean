@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
@@ -531,7 +530,7 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
   have hPRF := hBlock.precompose_prependLengthWord .id' hcap
   exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
 
--- A bitwise client specializes the generalized block guard to the CBC-MAC guard and
+-- A bitwise client restricts the length-prepended CBC-MAC guard to nonempty block words and
 -- checks the accepted and rejected domains through an ordinary import.
 example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
     (lengthPrependedCbcMacFamily F [false, true] (BitString.pad10star 2 [true])).length = 2 ∧
@@ -539,8 +538,22 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
   have hBlock : PseudorandomFunctionOn (PRF.boundedBlockWordValid id (· + 1)) id
       (lengthPrependedCbcMacFamily F) :=
     hF.prfOn_lengthPrependedCbcMac (by polytime)
-  have hBit := hBlock.toBitwise (maxBlocks := id) .id' .id'
+  have hNonempty : PseudorandomFunctionOn (PRF.nonemptyBlockWordValid id (· + 1)) id
+      (lengthPrependedCbcMacFamily F) :=
+    hBlock.restrict (PRF.computableInPolyTime_nonemptyBlockWordValid .id' (by polytime))
+      (fun _ _ h => (Bool.and_eq_true_iff.mp h).2)
+  have hBit := hNonempty.toBitwise (maxBlocks := id) .id' .id'
   exact ⟨hBit.length_eq [false, true] [true] (by decide), by decide⟩
+
+-- `toBitwise` accepts a PRF defined only on nonempty block words (rejecting `[]` in the block
+-- domain) while still accepting `[]` in the derived bit-word domain via `pad10star`.
+example {F : List Bool → List Bool → List Bool}
+    (hBlock : PseudorandomFunctionOn (PRF.nonemptyBlockWordValid id (· + 1)) id F) :
+    PRF.nonemptyBlockWordValid id (· + 1) 2 [] = false ∧
+      PRF.boundedBitWordValid id id 2 [] = true ∧
+      (F [false, true] (BitString.pad10star 2 [])).length = 2 := by
+  have hBit := hBlock.toBitwise (maxBlocks := id) .id' .id'
+  exact ⟨by decide, by decide, hBit.length_eq [false, true] [] (by decide)⟩
 
 -- Fixed-block `MACScheme.SUFCMA` and `.eufCma` for positive block counts and for 0-block
 -- length-prepended CBC-MAC.

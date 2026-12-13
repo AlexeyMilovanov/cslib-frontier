@@ -45,9 +45,6 @@ register_result "hadamard-list-decoding-tight-bounds" where
   title := "Strict Parseval upper bound and majority lower bound for Hadamard list decoding"
   topic := "coding theory"
   sources := [
-    { paper := GoldreichLevin1989, theorem := unverified, locator := unverified },
-    { paper := KushilevitzMansour1993, theorem := unverified, locator := unverified },
-    { paper := Trevisan2001, theorem := unverified, locator := unverified },
     { paper := ODonnell2014,
       theorem := "Parseval's Theorem, Goldreich–Levin Theorem, Theorem 5.19",
       locator := "arXiv:2105.10386, Chapter 1 (p. 26), Section 3.5 (p. 83), and Section 5.3 \
@@ -68,8 +65,8 @@ register_result "hadamard-list-decoding-tight-bounds" where
   ]
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-b against \
-    ODonnell2014 arXiv:2105.10386 (SHA-256 624b3357); GoldreichLevin1989, \
-    KushilevitzMansour1993, and Trevisan2001 unverified; not human review."
+    ODonnell2014 arXiv:2105.10386 (SHA-256 624b3357); historical credits (GoldreichLevin1989, \
+    KushilevitzMansour1993, Trevisan2001) are kept in scope only; not human review."
   scope := "Exact finite-domain bounds over BitString n (uniform agreement under \
     PMF.uniformOfFintype) for the binary Hadamard code BitString.hadamardCode. For ε > 0, at most \
     1 / (4 ε²) strings achieve two-sided correlation ≥ 2 ε (attained sharply by ipBent m at \
@@ -78,4 +75,6 @@ register_result "hadamard-list-decoding-tight-bounds" where
     Code.IsListDecodable and ListCode.ListDecodes at radius 1/2 - ε with list size \
     ⌈1 / (4 ε²)⌉ - 1. Conversely, for 0 < ε ≤ 1/4 and n ≥ ⌊1 / (8 ε²) + 1/2⌋, odd-arity \
     Cslib.majority forces every ListCode list-decoding BitString.hadamardCode at radius 1/2 - ε \
-    to have list size at least max 1 (⌊1 / (8 ε²)⌋ - 1)."
+    to have list size at least max 1 (⌊1 / (8 ε²)⌋ - 1). Historical credits to Goldreich–Levin \
+    (1989), Kushilevitz–Mansour (1993), and Trevisan (2001) are omitted from sources because their \
+    primary texts were not directly audited here."
