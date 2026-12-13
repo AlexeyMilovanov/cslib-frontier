@@ -7088,6 +7088,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
 public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
+public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction.Definition
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix

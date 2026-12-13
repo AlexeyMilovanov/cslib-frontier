@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction.Definition
 public import CslibFrontier.Computability.PCP.Approximation.Hastad
-public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Finset
@@ -51,6 +49,13 @@ author PDF pp. 27–28 / JACM pp. 821–822][Hastad2001].
    template with the unary edge endpoints and converting to binary `encNat` runs in native
    multi-tape polynomial time.
 
+## Submodules
+
+* `CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction.Definition` (re-exported via
+  `public import`): `Tables`, `Tables.Valid`, `foldArg`, `noiseMask`, `rightVar`, `leftVar`,
+  `tripleConstraint`, `edgeEquations`, `trivialEq`, `reduce`, `scopes_reduce`, `decodeRight`,
+  `decodeLeft`, `encodeTables`, and table-decoding round-trips.
+
 ## Main definitions
 
 * `Cslib.PCP.Hastad.Reduction.Tables`, `Cslib.PCP.Hastad.Reduction.Tables.Valid`: explicit
@@ -88,235 +93,25 @@ namespace Cslib.PCP.Hastad.Reduction
 open Finset Cslib.BitString Cslib.Logic.PL Cslib.PCP.Encoded Cslib.Complexity Turing.MultiTapeTM
 open scoped BigOperators
 
-/-- Explicit finite tables parameterizing Håstad's folded Long Code reduction at noise rate
-`1 / m`: a folding coordinate in `γ`, injective variable indexers on right and left Long Code
-queries, and duplicate-free enumerations of right queries, left queries, and noise digits. -/
-structure Tables (β γ : Type) (m : ℕ) where
-  /-- Designated right-label coordinate around which right tables are folded. -/
-  pivot : γ
-  /-- Variable index assigned to each right-table query `f : γ → Bool`. -/
-  rightIdx : (γ → Bool) → ℕ
-  /-- Variable index assigned to each left-table query `g : β → Bool`. -/
-  leftIdx : (β → Bool) → ℕ
-  /-- Complete duplicate-free enumeration of right-table queries `γ → Bool`. -/
-  rightQueries : List (γ → Bool)
-  /-- Complete duplicate-free enumeration of left-table queries `β → Bool`. -/
-  leftQueries : List (β → Bool)
-  /-- Complete duplicate-free enumeration of noise digits `β → Fin m`. -/
-  noiseDigits : List (β → Fin m)
-
-/-- Validity of `Tables`: both variable indexers are injective, and all three enumerations are
-duplicate-free and complete. -/
-structure Tables.Valid {β γ : Type} {m : ℕ} (T : Tables β γ m) : Prop where
-  /-- Distinct right queries receive distinct indices. -/
-  rightIdx_injective : Function.Injective T.rightIdx
-  /-- Distinct left queries receive distinct indices. -/
-  leftIdx_injective : Function.Injective T.leftIdx
-  /-- Right queries are listed without duplicates. -/
-  rightQueries_nodup : T.rightQueries.Nodup
-  /-- Every right query appears in `rightQueries`. -/
-  mem_rightQueries : ∀ f, f ∈ T.rightQueries
-  /-- Left queries are listed without duplicates. -/
-  leftQueries_nodup : T.leftQueries.Nodup
-  /-- Every left query appears in `leftQueries`. -/
-  mem_leftQueries : ∀ g, g ∈ T.leftQueries
-  /-- Noise digit vectors are listed without duplicates. -/
-  noiseDigits_nodup : T.noiseDigits.Nodup
-  /-- Every noise digit vector appears in `noiseDigits`. -/
-  mem_noiseDigits : ∀ r, r ∈ T.noiseDigits
-
-/-- Canonical `Tables` built from `Fintype` instances and a chosen folding pivot `y₀ : γ`. -/
-@[expose] noncomputable def Tables.ofFintype {β γ : Type} [Fintype β] [DecidableEq β]
-    [Fintype γ] [DecidableEq γ] (m : ℕ) (y₀ : γ) : Tables β γ m where
-  pivot := y₀
-  rightIdx f := (Fintype.equivFin (γ → Bool) f).val
-  leftIdx g := (Fintype.equivFin (β → Bool) g).val
-  rightQueries := (Finset.univ : Finset (γ → Bool)).toList
-  leftQueries := (Finset.univ : Finset (β → Bool)).toList
-  noiseDigits := (Finset.univ : Finset (β → Fin m)).toList
-
-/-- `Tables.ofFintype` satisfies `Tables.Valid`. -/
-theorem Tables.valid_ofFintype {β γ : Type} [Fintype β] [DecidableEq β]
-    [Fintype γ] [DecidableEq γ] (m : ℕ) (y₀ : γ) :
-    (Tables.ofFintype (β := β) m y₀).Valid where
-  rightIdx_injective := Fin.val_injective.comp (Fintype.equivFin (γ → Bool)).injective
-  leftIdx_injective := Fin.val_injective.comp (Fintype.equivFin (β → Bool)).injective
-  rightQueries_nodup := Finset.nodup_toList _
-  mem_rightQueries _ := Finset.mem_toList.2 (Finset.mem_univ _)
-  leftQueries_nodup := Finset.nodup_toList _
-  mem_leftQueries _ := Finset.mem_toList.2 (Finset.mem_univ _)
-  noiseDigits_nodup := Finset.nodup_toList _
-  mem_noiseDigits _ := Finset.mem_toList.2 (Finset.mem_univ _)
-
-/-! ### Folding, noise masks, and variable numbering -/
-
-/-- Canonical representative of `{f, f + 1}` whose value at `y₀` is `false`. -/
-@[expose] def foldArg {γ : Type} (y₀ : γ) (f : γ → Bool) : γ → Bool :=
-  if f y₀ then f + fun _ => true else f
-
-/-- Boolean noise mask selecting coordinates whose `Fin m` digit is zero (rate `1 / m`). -/
-@[expose] def noiseMask {β : Type} {m : ℕ} (r : β → Fin m) : β → Bool :=
-  fun x => decide ((r x : ℕ) = 0)
-
-/-- Variable number for the right Long Code entry at right vertex `w` and query index `i` (even). -/
-@[expose] def rightVar (w i : ℕ) : ℕ :=
-  2 * Nat.pair w i
-
-/-- Variable number for the left Long Code entry at left vertex `u` and query index `i` (odd). -/
-@[expose] def leftVar (u i : ℕ) : ℕ :=
-  2 * Nat.pair u i + 1
-
-/-- Right variable numbers (even) and left variable numbers (odd) are always distinct. -/
-theorem rightVar_ne_leftVar (w i u j : ℕ) : rightVar w i ≠ leftVar u j := by
-  simp only [rightVar, leftVar]
-  omega
-
-/-- `leftVar` is injective in both the left vertex and query index. -/
-theorem leftVar_inj {u₁ i₁ u₂ i₂ : ℕ} (h : leftVar u₁ i₁ = leftVar u₂ i₂) :
-    u₁ = u₂ ∧ i₁ = i₂ := by
-  simp only [leftVar] at h
-  exact Nat.pair_eq_pair.1 (by omega)
-
-/-! ### The reduction from Label Cover to distinct three-variable parity equations -/
-
-/-- Parity equations emitted for a single Label Cover edge `d`: for every `(f, r, g)` with
-`f ∘ d.constraint ≠ noiseMask r`, emits the folded 3-bit test equation on three distinct
-variables. -/
-@[expose] def edgeEquations {β γ : Type} [Fintype β] {m : ℕ}
-    (T : Tables β γ m) (d : Edge (β → γ)) : CSP Bool ℕ :=
-  T.rightQueries.flatMap fun f =>
-    (T.noiseDigits.filter fun r => decide (f ∘ d.constraint ≠ noiseMask r)).flatMap fun r =>
-      T.leftQueries.map fun g =>
-        ⟨f T.pivot,
-          [rightVar d.dst (T.rightIdx (foldArg T.pivot f)),
-            leftVar d.src (T.leftIdx g),
-            leftVar d.src (T.leftIdx ((f ∘ d.constraint) + g + noiseMask r))]⟩
-
-/-- Fixed satisfiable parity equation on three distinct variables, emitted for edgeless graphs. -/
-@[expose] def trivialEq : Constraint Bool ℕ :=
-  ⟨false, [0, 1, 2]⟩
-
-/-- **Håstad's folded Long Code reduction** from Label Cover to three-variable parity equations
-over distinct variables (`CSP Bool ℕ`). Edgeless graphs map to `[trivialEq]` so that the output
-system is always nonempty. -/
-@[expose] def reduce {β γ : Type} [Fintype β] {m : ℕ}
-    (T : Tables β γ m) (g : Graph (β → γ)) : CSP Bool ℕ :=
-  if g.edges.isEmpty then [trivialEq] else g.edges.flatMap (edgeEquations T)
-
-/-- On an edgeless graph, `reduce` returns `[trivialEq]`. -/
-theorem reduce_of_edges_nil {β γ : Type} [Fintype β] {m : ℕ}
-    (T : Tables β γ m) {g : Graph (β → γ)} (hg : g.edges = []) :
-    reduce T g = [trivialEq] := by
-  simp [reduce, hg]
-
-/-- On a graph with at least one edge, `reduce` flattens `edgeEquations` over `g.edges`. -/
-theorem reduce_of_edges_ne_nil {β γ : Type} [Fintype β] {m : ℕ}
-    (T : Tables β γ m) {g : Graph (β → γ)} (hg : g.edges ≠ []) :
-    reduce T g = g.edges.flatMap (edgeEquations T) := by
-  have he : g.edges.isEmpty = false := by
-    cases h : g.edges with
-    | nil => exact (hg h).elim
-    | cons _ _ => rfl
-  simp [reduce, he]
-
-/-- Every equation emitted by `reduce` has three distinct variables. -/
-theorem scopes_reduce {β γ : Type} [Fintype β] {m : ℕ}
-    {T : Tables β γ m} (hT : T.Valid) (g : Graph (β → γ)) :
-    ∀ c ∈ reduce T g, c.scope.length = 3 ∧ c.scope.Nodup := by
-  intro c hc
-  by_cases hg : g.edges = []
-  · rw [reduce_of_edges_nil T hg] at hc
-    rw [List.mem_singleton.1 hc]
-    decide
-  · rw [reduce_of_edges_ne_nil T hg] at hc
-    obtain ⟨d, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨f, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨r, hr, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨g', _, rfl⟩ := List.mem_map.1 hc
-    have hne : f ∘ d.constraint ≠ noiseMask r := of_decide_eq_true (List.mem_filter.1 hr).2
-    refine ⟨rfl, ?_⟩
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or,
-      List.nodup_nil, not_false_eq_true, and_true]
-    refine ⟨⟨rightVar_ne_leftVar _ _ _ _, rightVar_ne_leftVar _ _ _ _⟩, fun heq => hne ?_⟩
-    have hidx : g' = (f ∘ d.constraint) + g' + noiseMask r :=
-      hT.leftIdx_injective (leftVar_inj heq).2
-    funext x
-    have hx := congrFun hidx x
-    simp only [Pi.add_apply] at hx
-    cases h1 : g' x <;> cases h2 : f (d.constraint x) <;> cases h3 : noiseMask r x <;>
-      simp [h1, h2, h3, Bool.add_eq_xor] at hx ⊢
-
-/-! ### Decoding and encoding Long Code tables -/
-
-/-- Decode folded (odd) right Long Code tables from an assignment `σ : ℕ → Bool`. -/
-@[expose] def decodeRight {β γ : Type} {m : ℕ} (T : Tables β γ m) (σ : ℕ → Bool) (w : ℕ) :
-    (γ → Bool) → Bool :=
-  BitString.foldTable T.pivot fun f => σ (rightVar w (T.rightIdx f))
-
-/-- Decode left Long Code tables from an assignment `σ : ℕ → Bool`. -/
-@[expose] def decodeLeft {β γ : Type} {m : ℕ} (T : Tables β γ m) (σ : ℕ → Bool) (u : ℕ) :
-    (β → Bool) → Bool :=
-  fun g => σ (leftVar u (T.leftIdx g))
-
-/-- Every decoded right table is folded (odd). -/
-theorem isOdd_decodeRight {β γ : Type} {m : ℕ} (T : Tables β γ m) (σ : ℕ → Bool) (w : ℕ) :
-    IsOdd (decodeRight T σ w) :=
-  isOdd_foldTable T.pivot _
-
 /-- Evaluating an emitted constraint against `σ` is identical to Håstad's 3-bit linear test on
 the decoded tables `(decodeRight T σ, decodeLeft T σ)`. -/
 private theorem eval_emitted_eq {β γ : Type} {m : ℕ}
     (T : Tables β γ m) (σ : ℕ → Bool) (d : Edge (β → γ)) (f : γ → Bool)
     (r : β → Fin m) (g' : β → Bool) :
-    Constraint.eval CSP.paritySem σ
-      ⟨f T.pivot,
-        [rightVar d.dst (T.rightIdx (foldArg T.pivot f)),
-          leftVar d.src (T.leftIdx g'),
-          leftVar d.src (T.leftIdx ((f ∘ d.constraint) + g' + noiseMask r))]⟩ =
+    Constraint.eval CSP.paritySem σ (tripleConstraint T d f r g') =
       decide ((decodeRight T σ d.dst f ^^ decodeLeft T σ d.src g' ^^
         decodeLeft T σ d.src ((f ∘ d.constraint) + g' + noiseMask r)) = false) := by
   have hfold : decodeRight T σ d.dst f =
       (σ (rightVar d.dst (T.rightIdx (foldArg T.pivot f))) ^^ f T.pivot) := by
     simp only [decodeRight, foldTable, foldArg]
     cases f T.pivot <;> simp
-  simp only [Constraint.eval, List.map_cons, List.map_nil, CSP.paritySem_three, hfold, decodeLeft]
+  simp only [tripleConstraint, Constraint.eval, List.map_cons, List.map_nil, CSP.paritySem_three,
+    hfold, decodeLeft]
   cases σ (rightVar d.dst (T.rightIdx (foldArg T.pivot f))) <;>
     cases f T.pivot <;>
     cases σ (leftVar d.src (T.leftIdx g')) <;>
     cases σ (leftVar d.src (T.leftIdx ((f ∘ d.constraint) + g' + noiseMask r))) <;>
     rfl
-
-/-- Encode folded right tables `B` and left tables `A` into a single assignment `ℕ → Bool`. -/
-noncomputable def encodeTables {β γ : Type} {m : ℕ} (T : Tables β γ m)
-    (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) (v : ℕ) : Bool :=
-  if v % 2 = 0 then
-    let p := Nat.unpair (v / 2)
-    B p.1 (Function.invFun T.rightIdx p.2)
-  else
-    let p := Nat.unpair (v / 2)
-    A p.1 (Function.invFun T.leftIdx p.2)
-
-/-- Decoding right tables from `encodeTables T B A` recovers `B` whenever `B` is folded (odd). -/
-theorem decodeRight_encodeTables {β γ : Type} {m : ℕ} {T : Tables β γ m}
-    (hT : T.Valid) {B : ℕ → (γ → Bool) → Bool} (hB : ∀ w, IsOdd (B w))
-    (A : ℕ → (β → Bool) → Bool) (w : ℕ) :
-    decodeRight T (encodeTables T B A) w = B w := by
-  have hraw : (fun f => encodeTables T B A (rightVar w (T.rightIdx f))) = B w := by
-    funext f
-    simp only [encodeTables, rightVar, Nat.mul_mod_right, ↓reduceIte,
-      Nat.mul_div_right _ (by norm_num : 0 < 2), Nat.unpair_pair,
-      Function.leftInverse_invFun hT.rightIdx_injective f]
-  simpa only [decodeRight, hraw] using (hB w).foldTable_eq T.pivot
-
-/-- Decoding left tables from `encodeTables T B A` recovers `A`. -/
-theorem decodeLeft_encodeTables {β γ : Type} {m : ℕ} {T : Tables β γ m}
-    (hT : T.Valid) (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) (u : ℕ) :
-    decodeLeft T (encodeTables T B A) u = A u := by
-  funext g
-  have hmod : (2 * Nat.pair u (T.leftIdx g) + 1) % 2 ≠ 0 := by omega
-  have hdiv : (2 * Nat.pair u (T.leftIdx g) + 1) / 2 = Nat.pair u (T.leftIdx g) := by omega
-  simp only [decodeLeft, encodeTables, leftVar, hmod, ↓reduceIte, hdiv, Nat.unpair_pair,
-    Function.leftInverse_invFun hT.leftIdx_injective g]
 
 /-! ### Unweighted counting of rational-rate Bernoulli noise and degenerate drops -/
 
@@ -401,15 +196,6 @@ private theorem sum_map_eq_univ_sum {α : Type*} [Fintype α] {l : List α}
     (hnd : l.Nodup) (hmem : ∀ x, x ∈ l) (F : α → ℕ) :
     (l.map F).sum = ∑ x : α, F x :=
   hnd.sum_map_eq_sum_of_mem_iff fun x => ⟨fun _ => Finset.mem_univ x, fun _ => hmem x⟩
-
-/-- Summing a mapped list equals summing over its `Fin` indices. -/
-private theorem list_sum_map_eq_fin_sum {α : Type*} (l : List α) (F : α → ℕ) :
-    (l.map F).sum = ∑ i : Fin l.length, F (l.get i) := by
-  induction l with
-  | nil => simp
-  | cons a ls ih =>
-    rw [List.map_cons, List.sum_cons, ih]
-    exact (Fin.sum_univ_succ fun i : Fin (ls.length + 1) => F ((a :: ls).get i)).symm
 
 /-- Total number of unfiltered `(f, r, g)` triples per edge. -/
 private def triplesPerEdge (β γ : Type) [Fintype β] [DecidableEq β]
@@ -561,12 +347,8 @@ private theorem countSat_edgeEquations_bounds {m : ℕ} {T : Tables β γ m} (hT
     rw [sum_map_eq_univ_sum hT.rightQueries_nodup hT.mem_rightQueries]
     refine Finset.sum_congr rfl fun f _ => ?_
     have hinner (r : β → Fin m) :
-        (T.leftQueries.map fun g' =>
-          (⟨f T.pivot,
-            [rightVar d.dst (T.rightIdx (foldArg T.pivot f)),
-              leftVar d.src (T.leftIdx g'),
-              leftVar d.src (T.leftIdx ((f ∘ d.constraint) + g' + noiseMask r))]⟩ :
-            Constraint Bool ℕ)).countP (Constraint.eval CSP.paritySem σ) =
+        (T.leftQueries.map fun g' => tripleConstraint T d f r g').countP
+          (Constraint.eval CSP.paritySem σ) =
         ∑ g' : β → Bool, if P f r g' then (1 : ℕ) else 0 := by
       rw [List.countP_map, List.countP_eq_length_filter, List.length_filter_eq_sum,
         sum_map_eq_univ_sum hT.leftQueries_nodup hT.mem_leftQueries]
@@ -574,12 +356,8 @@ private theorem countSat_edgeEquations_bounds {m : ℕ} {T : Tables β γ m} (hT
       simp only [Function.comp_apply, eval_emitted_eq, decide_eq_true_eq, P]
     have hstep :
         ((T.noiseDigits.filter fun r => decide (f ∘ d.constraint ≠ noiseMask r)).map
-          fun r => (T.leftQueries.map fun g' =>
-            (⟨f T.pivot,
-              [rightVar d.dst (T.rightIdx (foldArg T.pivot f)),
-                leftVar d.src (T.leftIdx g'),
-                leftVar d.src (T.leftIdx ((f ∘ d.constraint) + g' + noiseMask r))]⟩ :
-              Constraint Bool ℕ)).countP (Constraint.eval CSP.paritySem σ)).sum =
+          fun r => (T.leftQueries.map fun g' => tripleConstraint T d f r g').countP
+            (Constraint.eval CSP.paritySem σ)).sum =
         ∑ r : β → Fin m,
           if f ∘ d.constraint ≠ noiseMask r then
             ∑ g' : β → Bool, if P f r g' then (1 : ℕ) else 0
@@ -606,6 +384,14 @@ private theorem countSat_edgeEquations_bounds {m : ℕ} {T : Tables β γ m} (hT
         _ = Fintype.card (β → Bool) := by simp
     · rw [ite_eq_left h, ite_eq_right h, zero_mul, add_zero]
 
+omit [DecidableEq β] in
+private theorem pow_one_sub_inv_lt_one [Nonempty β] {m : ℕ} (hm : 2 ≤ m) :
+    (1 - 1 / (m : ℝ)) ^ Fintype.card β < 1 := by
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast (by omega : 1 ≤ m)
+  have hm0 : (0 : ℝ) < m := lt_of_lt_of_le zero_lt_one hm1
+  exact pow_lt_one₀ (sub_nonneg.2 ((div_le_one hm0).2 hm1))
+    (sub_lt_self _ (by positivity)) Fintype.card_ne_zero
+
 /-- The output of `reduce` is always nonempty when `2 ≤ m` and `β` is nonempty. -/
 theorem length_reduce_pos {β γ : Type} [Fintype β] [Nonempty β] [Finite γ]
     {m : ℕ} (hm : 2 ≤ m) {T : Tables β γ m} (hT : T.Valid)
@@ -620,11 +406,7 @@ theorem length_reduce_pos {β γ : Type} [Fintype β] [Nonempty β] [Finite γ]
     rw [hds, List.flatMap_cons, List.length_append]
     have hdrop := edgeDropped_le (β := β) (γ := γ) hm d
     have hsum := length_edgeEquations_add_dropped hT d
-    have hwlt : (1 - 1 / (m : ℝ)) ^ Fintype.card β < 1 := by
-      have hm0 : (0 : ℝ) < m := by exact_mod_cast (by omega : 0 < m)
-      have hm2 : (2 : ℝ) ≤ m := by exact_mod_cast hm
-      exact pow_lt_one₀ (by rw [sub_nonneg, div_le_one hm0]; linarith)
-        (by rw [sub_lt_self_iff]; positivity) Fintype.card_ne_zero
+    have hwlt : (1 - 1 / (m : ℝ)) ^ Fintype.card β < 1 := pow_one_sub_inv_lt_one hm
     have hN0 : (0 : ℝ) < triplesPerEdge β γ m :=
       Nat.cast_pos.2 (triplesPerEdge_pos (β := β) (γ := γ) (by omega))
     have hlen_pos : 0 < (edgeEquations T d).length := by
@@ -662,29 +444,29 @@ private theorem total_counts_bounds {m : ℕ} (hm : 2 ≤ m) {T : Tables β γ m
       omega
   have hdrop_le : (totalDrop : ℝ) ≤ w * N := by
     dsimp only [totalDrop, N]
-    rw [list_sum_map_eq_fin_sum]
+    rw [← Fin.sum_univ_fun_getElem]
     push_cast
-    calc ∑ i : Fin g.edges.length, (edgeDropped (g.edges.get i) m : ℝ)
+    calc ∑ i : Fin g.edges.length, (edgeDropped g.edges[(i : ℕ)] m : ℝ)
         ≤ ∑ _i : Fin g.edges.length, w * (triplesPerEdge β γ m : ℝ) :=
-          Finset.sum_le_sum fun i _ => edgeDropped_le (β := β) (γ := γ) hm (g.edges.get i)
+          Finset.sum_le_sum fun i _ => edgeDropped_le (β := β) (γ := γ) hm g.edges[(i : ℕ)]
       _ = w * ((g.edges.length : ℝ) * (triplesPerEdge β γ m : ℝ)) := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-          ring
+          simp [Finset.sum_const, mul_left_comm]
   have hallSat_eq : (totalAllSat : ℝ) = N * p := by
     dsimp only [totalAllSat, N, p, graphLinearProb]
-    rw [list_sum_map_eq_fin_sum, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+    rw [← Fin.sum_univ_fun_getElem, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
     push_cast
     have hge : (g.edges.length : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (List.length_pos_of_ne_nil hg).ne'
     have hsum :
         ∑ i : Fin g.edges.length,
-          (edgeAllSat (g.edges.get i) m (decodeRight T σ (g.edges.get i).dst)
-            (decodeLeft T σ (g.edges.get i).src) : ℝ) =
+          (edgeAllSat g.edges[(i : ℕ)] m (decodeRight T σ g.edges[(i : ℕ)].dst)
+            (decodeLeft T σ g.edges[(i : ℕ)].src) : ℝ) =
         (triplesPerEdge β γ m : ℝ) *
           ∑ i : Fin g.edges.length,
             linearProb (g.edges.get i).constraint (1 / (m : ℝ))
               (decodeRight T σ (g.edges.get i).dst) (decodeLeft T σ (g.edges.get i).src) := by
       rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => edgeAllSat_eq_mul_linearProb hm0 _ _ _
+      exact Finset.sum_congr rfl fun i _ => by
+        simpa only [List.get_eq_getElem] using edgeAllSat_eq_mul_linearProb hm0 _ _ _
     rw [hsum]
     field_simp
   have hsat_bounds :
@@ -699,11 +481,9 @@ private theorem total_counts_bounds {m : ℕ} (hm : 2 ≤ m) {T : Tables β γ m
       have hd := countSat_edgeEquations_bounds hT σ d
       omega
   have hlen_cast : ((reduce T g).length : ℝ) + (totalDrop : ℝ) = N := by
-    dsimp only [N]
-    exact_mod_cast hlen_eq
-  have hsat_le : ((reduce T g).countP (Constraint.eval CSP.paritySem σ) : ℝ) ≤ N * p := by
-    rw [← hallSat_eq]
-    exact_mod_cast hsat_bounds.1
+    simpa only [N, Nat.cast_add, Nat.cast_mul] using congrArg (Nat.cast (R := ℝ)) hlen_eq
+  have hsat_le : ((reduce T g).countP (Constraint.eval CSP.paritySem σ) : ℝ) ≤ N * p :=
+    hallSat_eq ▸ (Nat.cast_le (α := ℝ)).mpr hsat_bounds.1
   have hsat_ge : N * p ≤
       ((reduce T g).countP (Constraint.eval CSP.paritySem σ) : ℝ) + (totalDrop : ℝ) := by
     rw [← hallSat_eq]
@@ -723,12 +503,7 @@ theorem countSat_reduce_div_length_le [Nonempty β] {m : ℕ} (hm : 2 ≤ m) {T 
     ((reduce T g).countP (Constraint.eval CSP.paritySem σ) : ℝ) / (reduce T g).length ≤
       graphLinearProb g (1 / (m : ℝ)) (decodeRight T σ) (decodeLeft T σ) /
         (1 - (1 - 1 / (m : ℝ)) ^ Fintype.card β) := by
-  have hm0 : (0 : ℝ) < m := by exact_mod_cast (by omega : 0 < m)
-  have hm2 : (2 : ℝ) ≤ m := by exact_mod_cast hm
-  have hwlt : (1 - 1 / (m : ℝ)) ^ Fintype.card β < 1 :=
-    pow_lt_one₀ (by rw [sub_nonneg, div_le_one hm0]; linarith)
-      (by rw [sub_lt_self_iff]; positivity) Fintype.card_ne_zero
-  have h1w : 0 < 1 - (1 - 1 / (m : ℝ)) ^ Fintype.card β := sub_pos.2 hwlt
+  have h1w : 0 < 1 - (1 - 1 / (m : ℝ)) ^ Fintype.card β := sub_pos.2 (pow_one_sub_inv_lt_one hm)
   have hN := totalAll_pos (β := β) (γ := γ) hm hg
   have hlen : (0 : ℝ) < (reduce T g).length := Nat.cast_pos.2 (length_reduce_pos hm hT g)
   obtain ⟨hlen_ge, _, hsat_le, _⟩ := total_counts_bounds hm hT hg σ
@@ -804,8 +579,8 @@ private def instantiateTemplate {C : Type} (d : Edge C) (t : EqTemplate) :
 private theorem edgeEquations_eq_map_templates {β γ : Type} [Fintype β] {m : ℕ}
     (T : Tables β γ m) (d : Edge (β → γ)) :
     edgeEquations T d = (edgeTemplates T d.constraint).map (instantiateTemplate d) := by
-  simp only [edgeEquations, edgeTemplates, instantiateTemplate, List.map_flatMap, List.map_map,
-    Function.comp_def]
+  simp only [edgeEquations, tripleConstraint, edgeTemplates, instantiateTemplate, List.map_flatMap,
+    List.map_map, Function.comp_def]
 
 /-- Computing `rightVar` from unary vertex and query indices to a binary variable number is
 polynomial-time. -/
