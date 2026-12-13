@@ -8232,6 +8232,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
 public import CslibFrontier.Foundations.Combinatorics.ShiftColoring
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput.Basic
 public import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityAndHypergrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Equality
 public import CslibFrontier.Crypto.Protocols.FNPPSI.Security
