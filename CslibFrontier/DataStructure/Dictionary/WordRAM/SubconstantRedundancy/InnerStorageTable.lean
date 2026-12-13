@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.StorageNode
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -46,6 +46,9 @@ separation) into parameter-free `Memory.Prog` subroutines (`innerLocateGenProg`,
 ## Main results
 
 * `InnerTableMetaRep.congr`, `InnerTableRep.congr`: bitstream slice congruences.
+* `InnerTableMetaRep.swarFindEqPre`, `swarFindEq_inner_eq_some`, `swarFindEq_inner_iff_mem_dom`,
+  `swarFindEq_inner_eq_zero_iff`: `O(1)` SWAR lane-lookup bridge over `InnerTableMetaRep`
+  matching `StorageTableMeta.locateSlot` and `k ∈ tm.dom`.
 * `innerLocate_framedTriple`, `innerQuery_framedTriple`, `innerOverwrite_framedTriple`,
   `innerReplace_framedTriple`, `innerClearMeta_framedTriple`, `innerWriteSlot_framedTriple`:
   `Memory.FramedTriple` correctness, frontier preservation, and disjoint-bitstream framing.
@@ -266,6 +269,81 @@ private theorem inner_meta_lanes_uniq {e : InnerTableEnv}
       have hkj : kj = k := Fin.ext (by omega)
       exact congrArg Fin.val (tm.inj_slots ⟨i, hi⟩ ⟨j, hj⟩ k (hki ▸ hsi) (hkj ▸ hsj))
 
+/-- Derive `SwarFindEqPre` directly from `InnerTableMetaRep` for `O(1)` (`cost = 0`) inner
+membership lookup via `swarFindEqGenProg`. -/
+theorem InnerTableMetaRep.swarFindEqPre {e : InnerTableEnv}
+    {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State} (hm : InnerTableMetaRep e tm s.mem)
+    (k : Fin (2 ^ e.idBits)) :
+    SwarFindEqPre e.w
+      ⟨e.idBits + 2, e.cap, k.val + 1,
+        readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem⟩ s := by
+  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
+    have hk := k.isLt
+    rw [Nat.pow_add]
+    omega
+  exact ⟨hm.two_cap_le_w, hk_lt, readBitsAt_lt _ _ _ _ _, inner_meta_lanes_lt hm⟩
+
+/-- Exact correspondence between `swarFindEq` over `InnerTableMetaRep` and
+`StorageTableMeta.locateSlot`. -/
+theorem swarFindEq_inner_eq_some {e : InnerTableEnv}
+    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
+    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
+    swarFindEq (e.idBits + 2) e.cap (k.val + 1)
+        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) =
+      match tm.locateSlot k with
+      | none => (0, 0)
+      | some i => (1, i.val) := by
+  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
+    have hk := k.isLt
+    rw [Nat.pow_add]
+    omega
+  have hfe := swarFindEq_spec
+    (by
+      rw [Nat.add_assoc]
+      exact hm.cap_le_pow) hk_lt
+    (readBitsAt_lt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)
+    (inner_meta_lanes_lt hm) (inner_meta_lanes_uniq hm k)
+  cases hloc : tm.locateSlot k with
+  | none =>
+    refine hfe.2 fun j hj hlane => ?_
+    rw [hm.lane_eq ⟨j, hj⟩] at hlane
+    rcases hsj : tm.slots ⟨j, hj⟩ with _ | kj
+    · rw [hsj] at hlane
+      dsimp only [Option.elim] at hlane
+      omega
+    · rw [hsj] at hlane
+      dsimp only [Option.elim] at hlane
+      have hkj : kj = k := Fin.ext (by omega)
+      have hsome := (tm.locateSlot_eq_some_iff k ⟨j, hj⟩).mpr (hkj ▸ hsj)
+      rw [hloc] at hsome
+      cases hsome
+  | some i₀ =>
+    refine hfe.1 i₀.val i₀.isLt ?_
+    rw [hm.lane_eq i₀, (tm.locateSlot_eq_some_iff k i₀).mp hloc]
+    rfl
+
+/-- Exact SWAR membership iff: `(swarFindEq ...).1 = 1 ↔ k ∈ tm.dom`. -/
+theorem swarFindEq_inner_iff_mem_dom {e : InnerTableEnv}
+    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
+    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
+    (swarFindEq (e.idBits + 2) e.cap (k.val + 1)
+      (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)).1 = 1 ↔
+      k ∈ tm.dom := by
+  rw [swarFindEq_inner_eq_some hm k, ← tm.isSome_locateSlot_iff k]
+  cases tm.locateSlot k <;> simp only [Option.isSome_none, Option.isSome_some, zero_ne_one,
+    Bool.false_eq_true]
+
+/-- Exact SWAR non-membership iff: `(swarFindEq ...).1 = 0 ↔ k ∉ tm.dom`. -/
+theorem swarFindEq_inner_eq_zero_iff {e : InnerTableEnv}
+    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
+    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
+    (swarFindEq (e.idBits + 2) e.cap (k.val + 1)
+      (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)).1 = 0 ↔
+      k ∉ tm.dom := by
+  rw [swarFindEq_inner_eq_some hm k, ← tm.isSome_locateSlot_iff k]
+  cases tm.locateSlot k <;> simp only [Option.isSome_none, Option.isSome_some, one_ne_zero,
+    Bool.false_eq_true, not_false_eq_true, not_true_eq_false]
+
 private theorem inner_locate_bounds {w totalBits k : ℕ} {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State}
     (hew : e.w = w) (hm : InnerTableMetaRep e tm s.mem) (hk : k < 2 ^ e.idBits)
@@ -288,13 +366,8 @@ private theorem inner_locate_bounds {w totalBits k : ℕ} {e : InnerTableEnv}
   have hid2_fit : Fits e.w (e.idBits + 2) := hib2_lt.trans Nat.lt_two_pow_self
   have hk1_fit : Fits e.w (k + 1) :=
     hk_lt2.trans_le (Nat.pow_le_pow_right Nat.two_pos hib2_lt.le)
-  have hmw_lt := readBitsAt_lt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem
   exact ⟨hib4_w, ⟨totalBits, rfl, hw_pos, hm_lt_w.le, hmbd, hfr⟩,
-    ⟨by
-        rw [show e.idBits + 2 + 2 = e.idBits + 4 from rfl]
-        exact hm.two_cap_le_w,
-      hk_lt2, hmw_lt, inner_meta_lanes_lt hm⟩,
-    hm_fit, hid2_fit, hk1_fit⟩
+    hm.swarFindEqPre ⟨k, hk⟩, hm_fit, hid2_fit, hk1_fit⟩
 
 /-! ## Section 2: Inner `StorageTable` programs and `FramedTriple` / `Realizes` certificates -/
 
@@ -313,50 +386,6 @@ def innerLocateGenProg : (InnerTableEnv × ℕ) → Memory.Prog (ℕ × ℕ)
       e.metaBitOff < totalBits ∧
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem innerLocateGenProg_spec_aux {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
-    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
-    (match tm.locateSlot k with
-      | none => (0, 0)
-      | some i => (1, i.val)) =
-      swarFindEq (e.idBits + 2) e.cap (k.val + 1)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) := by
-  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
-    have := k.isLt
-    rw [Nat.pow_add]
-    omega
-  have hfe := swarFindEq_spec
-    (by
-      rw [Nat.add_assoc]
-      exact hm.cap_le_pow) hk_lt
-    (readBitsAt_lt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)
-    (inner_meta_lanes_lt hm) (inner_meta_lanes_uniq hm k)
-  cases hloc : tm.locateSlot k with
-  | none =>
-    have hnone : ∀ j < e.cap,
-        laneGet (e.idBits + 4) (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)
-          j ≠ k.val + 1 := by
-      intro j hj hlane
-      rw [hm.lane_eq ⟨j, hj⟩] at hlane
-      rcases hsj : tm.slots ⟨j, hj⟩ with _ | kj
-      · rw [hsj] at hlane
-        dsimp only [Option.elim] at hlane
-        omega
-      · rw [hsj] at hlane
-        dsimp only [Option.elim] at hlane
-        have hkj : kj = k := Fin.ext (by omega)
-        have hsome := (tm.locateSlot_eq_some_iff k ⟨j, hj⟩).mpr (hkj ▸ hsj)
-        rw [hloc] at hsome
-        cases hsome
-    exact (hfe.2 hnone).symm
-  | some i₀ =>
-    have hsome := (tm.locateSlot_eq_some_iff k i₀).mp hloc
-    have hlane : laneGet (e.idBits + 4)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) i₀.val = k.val + 1 := by
-      rw [hm.lane_eq i₀, hsome]
-      rfl
-    exact (hfe.1 i₀.val i₀.isLt hlane).symm
-
 /-- `Memory.FramedTriple` specification for `innerLocateGenProg`, proving cost `≤ 2`, read-only
 frame (`∅`), and exact agreement with `StorageTableMeta.locateSlot`. -/
 theorem innerLocate_framedTriple {w totalBits : ℕ} {e : InnerTableEnv}
@@ -374,7 +403,7 @@ theorem innerLocate_framedTriple {w totalBits : ℕ} {e : InnerTableEnv}
     (innerMetaBits e) hmbd hfr ?_
   rw [swarFindEqGenProg_eq_pure]
   refine Memory.FramedTriple.pure ⟨rfl, ?_⟩
-  rw [← innerLocateGenProg_spec_aux hm k]
+  rw [swarFindEq_inner_eq_some hm k]
   cases tm.locateSlot k <;> rfl
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `innerLocateGenProg`. -/
@@ -427,7 +456,7 @@ private theorem inner_locate_exec_state_res {e : InnerTableEnv}
   rw [(Memory.spec 0).clientState_bind, clientState_readBitsAtGenProg,
     clientState_swarFindEqGenProg, (Memory.spec 0).clientResult_bind,
     clientResult_readBitsAtGenProg, clientResult_swarFindEqGenProg]
-  exact ⟨rfl, (innerLocateGenProg_spec_aux hm k).symm⟩
+  exact ⟨rfl, swarFindEq_inner_eq_some hm k⟩
 
 private theorem inner_locate_realize_aux {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State}
@@ -1087,7 +1116,9 @@ private example :
     ∃ (e : InnerTableEnv) (s1 : Memory.State),
       InnerLocatePre 64 (e, 2) s1 ∧ InnerLocatePre 64 (e, 1) s1 ∧
       (Memory.spec 64).clientResult s1 (innerLocateGenProg (e, 2)) = (1, 1) ∧
-      (Memory.spec 64).clientResult s1 (innerLocateGenProg (e, 1)) = (0, 0) := by
+      (Memory.spec 64).clientResult s1 (innerLocateGenProg (e, 1)) = (0, 0) ∧
+      (swarFindEq 4 2 3 (readBitsAt 0 0 (innerMetaBits e) 64 s1.mem)).1 = 1 ∧
+      (swarFindEq 4 2 2 (readBitsAt 0 0 (innerMetaBits e) 64 s1.mem)).1 = 0 := by
   let s1 : Memory.State := { mem := fun a => if a = 0 then 3 <<< 6 else 0, frontier := 4 }
   let k2 : Fin (2 ^ sampleTableEnv.idBits) := ⟨2, by decide⟩
   let k1 : Fin (2 ^ sampleTableEnv.idBits) := ⟨1, by decide⟩
@@ -1131,8 +1162,12 @@ private example :
         cases hs
   rw [hloc_hit] at hhit
   rw [hloc_miss] at hmiss
-  exact ⟨sampleTableEnv, s1, ⟨32, tm1, rfl, by decide, hm1, by decide, by decide⟩,
-    ⟨32, tm1, rfl, by decide, hm1, by decide, by decide⟩, hhit, hmiss⟩
+  refine ⟨sampleTableEnv, s1, ⟨32, tm1, rfl, by decide, hm1, by decide, by decide⟩,
+    ⟨32, tm1, rfl, by decide, hm1, by decide, by decide⟩, hhit, hmiss,
+    (swarFindEq_inner_iff_mem_dom hm1 k2).mpr ((tm1.mem_dom_iff k2).mpr ⟨⟨1, by decide⟩, rfl⟩),
+    (swarFindEq_inner_eq_zero_iff hm1 k1).mpr ?_⟩
+  rw [← tm1.isSome_locateSlot_iff k1, hloc_miss]
+  decide
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageTable
 
