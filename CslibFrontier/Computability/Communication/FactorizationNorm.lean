@@ -245,32 +245,11 @@ theorem abs_sum_mul_le_gamma2Norm_mul_weighted_l2_opNorm
     (F M : Matrix X Y ℝ) (a : X → ℝ) (b : Y → ℝ) :
     |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)| ≤
       gamma2Norm F * Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖ := by
-  set C := Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖
-  have hC_nn : 0 ≤ C := by positivity
-  rcases hC_nn.eq_or_lt with hC0 | hC_pos
-  · obtain ⟨B, hB⟩ := exists_hasFactorNorm F
-    have hle := hB.abs_sum_mul_le_weighted_l2_opNorm (M := M) a b
-    have hzero : B * Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖ = 0 := by
-      have : B * C = 0 := by rw [← hC0, mul_zero]
-      linarith [show B * Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖ =
-        B * C by dsimp only [C]; ring]
-    have h0 : |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)| = 0 :=
-      le_antisymm (hzero ▸ hle) (abs_nonneg _)
-    rw [h0]
-    have := gamma2Norm_nonneg F
-    positivity
-  · have hle : |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)| / C ≤ gamma2Norm F := by
-      refine le_gamma2Norm fun B hB => ?_
-      rw [div_le_iff₀ hC_pos]
-      have h1 := hB.abs_sum_mul_le_weighted_l2_opNorm (M := M) a b
-      calc |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)|
-          ≤ B * Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖ := h1
-        _ = B * C := by dsimp only [C]; ring
-    have hmul := (div_le_iff₀ hC_pos).mp hle
-    calc |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)|
-        ≤ gamma2Norm F * C := hmul
-      _ = gamma2Norm F * Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖ := by
-          dsimp only [C]; ring
+  have h := le_gamma2Norm_mul
+    (c := Real.sqrt (∑ x : X, a x ^ 2) * Real.sqrt (∑ y : Y, b y ^ 2) * ‖M‖)
+    F fun B hB => by
+      simpa only [mul_assoc] using hB.abs_sum_mul_le_weighted_l2_opNorm (M := M) a b
+  simpa only [mul_assoc] using h
 
 /-- Every real rectangular matrix `W : Matrix X Y ℝ` admits a real dual witness `Q : Matrix X Y ℝ`
 with `‖Q‖ ≤ 1` achieving `∑ x, ∑ y, W x y * Q x y = (W.map Complex.ofReal).traceNorm`. -/

@@ -12,7 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Sigma
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Analysis.RealSInf
 import Mathlib.Basic.Real.Pointwise
 import Mathlib.Order.ConditionallyCompleteLattice.Indexed
 import Mathlib.Tactic.FieldSimp
@@ -182,18 +182,10 @@ numbers `≥ 0`. -/
 theorem le_sInf_mul_sInf {S T : Set ℝ} (hS : S.Nonempty) (hT : T.Nonempty)
     (hS0 : ∀ a ∈ S, 0 ≤ a) (hT0 : ∀ b ∈ T, 0 ≤ b) {x : ℝ} (h : ∀ a ∈ S, ∀ b ∈ T, x ≤ a * b) :
     x ≤ sInf S * sInf T := by
-  have key : ∀ {S : Set ℝ} (_ : S.Nonempty) {b : ℝ} (_ : 0 ≤ b), (∀ a ∈ S, x ≤ a * b) →
-      x ≤ sInf S * b := by
-    intro S hS b hb h
-    rcases hb.eq_or_lt with rfl | hb
-    · obtain ⟨a, ha⟩ := hS
-      simpa using h a ha
-    · rw [← div_le_iff₀ hb]
-      exact le_csInf hS fun a ha => (div_le_iff₀ hb).2 (h a ha)
   rw [mul_comm]
-  refine key hT (Real.sInf_nonneg hS0) fun b hb => ?_
+  refine le_sInf_mul hT (Real.sInf_nonneg hS0) fun b hb => ?_
   rw [mul_comm]
-  exact key hS (hT0 b hb) fun a ha => h a ha b hb
+  exact le_sInf_mul hS (hT0 b hb) fun a ha => h a ha b hb
 
 /-- Let `S t` be sets of numbers `≥ 0`, the weights of the certificates for `t`. Their infimum is
 an upper functional if certificates can be multiplied and put together along covers, `1` has a
