@@ -3342,6 +3342,7 @@ public import CslibFrontier.Algorithms.WordRAM.LRAT.Steps
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchRows
 public import CslibFrontier.Logics.Propositional.CSP.ToBoolean
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLawExchange
 public import CslibFrontier.Computability.BranchingProgram.SavickyZakAndJuknaSemanticRead
 public import CslibFrontier.Probability.PairwiseIndependentHash.RetentionChannel
 public import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
