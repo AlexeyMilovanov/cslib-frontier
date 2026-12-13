@@ -11,12 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.Multiplexor
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.HalfDuplex
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.XORKRW
+public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorLowerBound
 
 /-!
 # Multiplexor Relation, Half-Duplex KW Games, and XOR-KRW Reductions to `P ⊄ NC¹`
 
-Umbrella module re-exporting three relaxations and structural reductions of the Karchmer–Raz–
-Wigderson (KRW) program for separating `P` from `NC¹`:
+Umbrella module re-exporting three relaxations, structural reductions, and unconditional
+communication lower bounds in the Karchmer–Raz–Wigderson (KRW) program for separating `P` from
+`NC¹`:
 
 * `CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.Multiplexor`: Or Meir's
   multiplexor relation `MuxRel n`, shared-table composition `KWMuxCompose f n`, tight upper and
@@ -31,19 +33,21 @@ Wigderson (KRW) program for separating `P` from `NC¹`:
   XOR-shift depth invariance, polynomial-time iterated language `iterXorKrwLang ∈ P encBits`,
   conditional separation `WeakXORKRWConjecture → P ⊄ NC¹`, and the zero-overhead embedding
   `U_n ⊞ KW_g ≤ U_n ⋄_{KRW} KW_G` [MihajlinSmal2021].
+* `CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorLowerBound`: the
+  unconditional `(3 / 2) n - O(log n)` communication lower bound of [MihajlinSmal2021] for
+  `U_n ⊞ KW_g` (`exists_urXorFuncCompose_ecomplexity_ge`) and its transfer to `U_n ⋄_{KRW} KW_G`
+  (`exists_krwURFuncCompose_ecomplexity_ge`), proved by adapting the dense-restriction
+  auxiliary-formula method of [ChukhinKulikovMihajlinSmal2026].
 
 ## Scope
 
 The conjectures `WeakMuxKRWConjecture`, `WeakHDSilentKRWConjecture`, and `WeakXORKRWConjecture`
-remain open and are stated as hypotheses, not axioms. The unconditional `(3/2) n - O(log n)`
-lower bound of [MihajlinSmal2021] for `U_n ⊞ KW_g` via partially half-duplex protocols and
-domain-graph pruning is not formalized here and remains an open follow-up tracked in #12074; this
-module re-exports the `U_n ⊞ KW_g ≤ U_n ⋄ KW_G` reduction and the conditional
-`WeakXORKRWConjecture → P ⊄ NC¹` theorem (with the general nondeterministic non-equality cover
-bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
+remain open and are stated as hypotheses, not axioms.
 
 ## References
 
+* [N. Chukhin, A. S. Kulikov, I. Mihajlin, and A. V. Smal, *Solving One of Many Instances is
+  Almost as Hard as Solving One*][ChukhinKulikovMihajlinSmal2026]
 * [K. Hoover, R. Impagliazzo, I. Mihajlin, and A. V. Smal, *Half-Duplex Communication
   Complexity*][HooverImpagliazzoMihajlinSmal2018]
 * [M. Karchmer, R. Raz, and A. Wigderson, *Super-Logarithmic Depth Lower Bounds Via the Direct Sum
