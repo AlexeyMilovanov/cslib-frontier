@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
 # Concrete `Game.IndistinguishableWithin` transfers and bridges for snapshot adaptive UC
@@ -35,8 +36,8 @@ surfaces (`ℕ → ℕ → ℝ≥0`), aligned with `CslibFrontier.Crypto.Protoco
 * Dummy-to-general black-box simulation (`compAdaptiveSim_indistinguishableWithin`) and
   single-session composition (`composeAdaptive_dummy_indistinguishableWithin` and
   `composeAdaptive_indistinguishableWithin`, without `CorruptSync`) hold for arbitrary `ℕ → ℕ`
-  call schedules `qρ`, `qD`, and `qA`, using `ucAbsorbBound`, `ucCompSimBound`, and
-  `absorbAdaptiveCheckBound`.
+  call schedules `qρ`, `qD`, and `qA`, using exact `adaptiveAbsorbBound`, exact
+  `adaptiveCompSimBound`, and `absorbAdaptiveCheckBound`.
 * Compatibility bridges (`adaptiveEmulatesDummyWithin_to_game`,
   `adaptiveEmulatesDummyWithin_of_game`, `adaptiveEmulatesDummy_of_game`,
   `adaptiveEmulatesWithin_to_game`, `adaptiveEmulatesWithin_of_game`, and
@@ -50,6 +51,8 @@ surfaces (`ℕ → ℕ → ℝ≥0`), aligned with `CslibFrontier.Crypto.Protoco
 * `Cslib.Crypto.Protocols.UC.adaptiveWorld`: `Game` adapter for `adaptiveExec`.
 * `Cslib.Crypto.Protocols.UC.AdaptiveEnvWithin`: `Resource := ℕ` total-call budget predicate on
   `AdaptiveTest`.
+* `Cslib.Crypto.Protocols.UC.adaptiveCompSimBound`,
+  `Cslib.Crypto.Protocols.UC.adaptiveAbsorbBound`: exact simulator and absorbed-environment budgets.
 * `Cslib.Crypto.Protocols.UC.absorbAdaptiveCheckBound`: explicit non-polynomial call-budget
   formula `qρ + 1 + qZ * (qρ + 3)` matching `eval_absorbAdaptiveCheckPoly`.
 
@@ -57,9 +60,15 @@ surfaces (`ℕ → ℕ → ℝ≥0`), aligned with `CslibFrontier.Crypto.Protoco
 
 * `Cslib.Crypto.Protocols.UC.adaptiveRouter_isBounded`: wrapping any `AdaptiveProtocol` in
   `adaptiveRouter` adds zero call overhead.
+* `Cslib.Crypto.Protocols.UC.compAdaptiveSim_isBounded`,
+  `Cslib.Crypto.Protocols.UC.absorbAdaptiveAdversary_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.adaptiveCompSimBound_le_ucCompSimBound`,
+  `Cslib.Crypto.Protocols.UC.adaptiveCompSimBound_lt_ucCompSimBound_iff`,
+  `Cslib.Crypto.Protocols.UC.adaptiveAbsorbBound_lt_ucAbsorbBound`: exact pointwise budgets and
+  their comparison with `ucCompSimBound` / `ucAbsorbBound`.
 * `Cslib.Crypto.Protocols.UC.compAdaptiveSim_indistinguishableWithin`: concrete black-box
-  dummy-to-general adaptive UC compiler under `AdaptiveEnvWithin` using `ucAbsorbBound` and
-  `ucCompSimBound`.
+  dummy-to-general adaptive UC compiler under `AdaptiveEnvWithin` using `adaptiveAbsorbBound` and
+  `adaptiveCompSimBound`.
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.composeAdaptive_indistinguishableWithin`: concrete single-session
   adaptive UC composition without `CorruptSync` over arbitrary `ℕ → ℕ` schedules.
@@ -118,18 +127,102 @@ absorbed adaptive environment matching `eval_absorbAdaptiveCheckPoly`. -/
 @[expose] def absorbAdaptiveCheckBound (qZ qρ : ℕ) : ℕ :=
   qρ + 1 + qZ * (qρ + 3)
 
-private def adaptiveAbsorbTest
-    (A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (test : AdaptiveTest n In Out AdvQ AdvR) :
-    AdaptiveTest n In Out (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View) :=
-  ⟨absorbAdaptiveAdversary A test.env, test.aux⟩
+/-- Exact per-activation call budget of `compAdaptiveSim S_D A` for simulator budget `qD` and
+adversary budget `qA`: initialization runs both initializations (`qD + qA` calls), and an
+activation of `A` makes at most `qA` calls, each a private sample (one call) or a simulator
+activation (`qD` calls). -/
+@[expose] def adaptiveCompSimBound (qD qA : ℕ) : ℕ :=
+  max (qD + qA) (qA * max qD 1)
 
-private theorem adaptiveAbsorbAdversary_withinCalls_at
+/-- Exact call budget of `absorbAdaptiveAdversary A Z` for adversary budget `qA` and environment
+budget `qZ`: initializing `A` costs `qA` calls, and each of the `qZ` calls of `Z` is a private
+sample or party/`.status` query (one call) or an activation of `A` (`qA` calls). -/
+@[expose] def adaptiveAbsorbBound (qZ qA : ℕ) : ℕ :=
+  qA + qZ * max qA 1
+
+/-- Every call of a program run against `P` costs at most `max t 1` calls when every activation of
+`P` makes at most `t` calls: private samples pass through as one call. -/
+private theorem isQueryBounded_handler_max {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
+    {P : Machine I J} {t : ℕ} (hP : ∀ q s, OracleComp.IsQueryBounded ((P.handle q).run s) t)
+    (q : ℕ ⊕ ιJ) (s : P.State) : OracleComp.IsQueryBounded ((P.handler q).run s) (max t 1) := by
+  cases q with
+  | inl k =>
+    change OracleComp.IsQueryBounded
+      ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
+    rw [StateT.run_lift, bind_pure_comp]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k)).mono
+        (le_max_right _ _))
+  | inr j => exact (hP j s).mono (le_max_left _ _)
+
+/-- Running an `m`-call program against a machine whose activations cost at most `t` calls costs at
+most `m * max t 1` calls (`1` for private coin draws). -/
+theorem isQueryBounded_runFrom_max {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
+    {α : Type} {P : Machine I J} {t m : ℕ}
+    (hP : ∀ q s, OracleComp.IsQueryBounded ((P.handle q).run s) t)
+    {program : ProbOracleComp J α} (h : OracleComp.IsQueryBounded program m) (s : P.State) :
+    OracleComp.IsQueryBounded (P.runFrom program s) (m * max t 1) :=
+  OracleComp.IsCostBounded.run_interpret (isQueryBounded_handler_max hP)
+    (OracleComp.IsQueryBounded.isCostBounded_mul_of_forall_le h fun _ => le_rfl) s
+
+/-- Pointwise budget of `compAdaptiveSim`: a simulator of budget `qD` and an adversary of budget
+`qA` at `κ` compose to budget `adaptiveCompSimBound qD qA` at `κ`. -/
+theorem compAdaptiveSim_isBounded
+    {S_D : AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂
+      (AdaptiveNetQ n In NetQ₁) (AdaptiveNetR Out NetR₁ View₁)}
+    {A : AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR} {κ qD qA : ℕ}
+    (hS : (S_D.machine κ).IsBounded qD) (hA : (A.machine κ).IsBounded qA) :
+    ((compAdaptiveSim S_D A).machine κ).IsBounded (adaptiveCompSimBound qD qA) :=
+  ⟨(hS.1.bind fun _ => hA.1.bind fun _ => .pure _ 0).mono (le_max_left _ _), fun q s =>
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (isQueryBounded_runFrom_max hS.2 (hA.2 q s.1) s.2)).mono (le_max_right _ _)⟩
+
+/-- Pointwise budget of `absorbAdaptiveAdversary`: an adversary of budget `qA` at `κ` absorbed into
+an environment making at most `qZ` calls at `(κ, z)` makes at most `adaptiveAbsorbBound qZ qA`
+calls. -/
+theorem absorbAdaptiveAdversary_isQueryBounded
     {A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR}
-    {test : AdaptiveTest n In Out AdvQ AdvR} {κ qA qZ : ℕ}
-    (hA : (A.machine κ).IsBounded qA) (hZ : AdaptiveEnvWithin κ qZ test) :
-    AdaptiveEnvWithin κ (ucAbsorbBound qZ qA) (adaptiveAbsorbTest A test) :=
-  Machine.isQueryBounded_link (Machine.isBounded_liftRight _ hA) hZ
+    {Z : AdaptiveEnvironment n In Out AdvQ AdvR} {κ qA qZ : ℕ} {z : List Bool}
+    (hA : (A.machine κ).IsBounded qA) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (absorbAdaptiveAdversary A Z κ z) (adaptiveAbsorbBound qZ qA) := by
+  have hL : ∀ q s, OracleComp.IsQueryBounded (((liftAdaptiveAdversary (n := n) (In := In)
+      (Out := Out) (A.machine κ)).handle q).run s) (max qA 1) := fun q s => by
+    cases q with
+    | inl p =>
+      change OracleComp.IsQueryBounded ((fun a => (a, s)) <$> ProbOracleComp.query _) _
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).mono (le_max_right _ _))
+    | inr q => exact (Machine.isQueryBounded_liftRightProgram _ (hA.2 q s)).mono (le_max_left _ _)
+  have h := isQueryBounded_runFrom_max hL hZ
+  rw [max_eq_left (le_max_right qA 1)] at h
+  exact (Machine.isQueryBounded_sample hA.1).bind fun s =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (h s)
+
+/-- `adaptiveCompSimBound qD qA` never exceeds `ucCompSimBound qD qA`. -/
+theorem adaptiveCompSimBound_le_ucCompSimBound (qD qA : ℕ) :
+    adaptiveCompSimBound qD qA ≤ ucCompSimBound qD qA := by
+  have h : qA * max qD 1 ≤ qA * (qD + 1) := Nat.mul_le_mul_left _ (by omega)
+  have h' : qA ≤ qA * (qD + 1) := Nat.le_mul_of_pos_right _ (by omega)
+  simp only [adaptiveCompSimBound, ucCompSimBound, max_le_iff]
+  omega
+
+/-- `adaptiveCompSimBound qD qA` is strictly smaller than `ucCompSimBound qD qA` exactly when both
+budgets are positive; otherwise the two coincide. -/
+theorem adaptiveCompSimBound_lt_ucCompSimBound_iff (qD qA : ℕ) :
+    adaptiveCompSimBound qD qA < ucCompSimBound qD qA ↔ 0 < qD * qA := by
+  rcases Nat.eq_zero_or_pos qD with rfl | hD
+  · simp [adaptiveCompSimBound, ucCompSimBound]
+  · have hx : qD * qA = 0 ↔ qA = 0 := by simp [hD.ne']
+    simp only [adaptiveCompSimBound, ucCompSimBound, max_eq_left (Nat.one_le_iff_ne_zero.mpr
+      hD.ne'), max_lt_iff, Nat.mul_succ, Nat.mul_comm qA qD]
+    omega
+
+/-- `adaptiveAbsorbBound qZ qA` is strictly smaller than `ucAbsorbBound qZ qA` for all budgets. -/
+theorem adaptiveAbsorbBound_lt_ucAbsorbBound (qZ qA : ℕ) :
+    adaptiveAbsorbBound qZ qA < ucAbsorbBound qZ qA := by
+  have h : qZ * max qA 1 ≤ qZ * (qA + 2) := Nat.mul_le_mul_left _ (by omega)
+  simp only [adaptiveAbsorbBound, ucAbsorbBound]
+  omega
 
 /-- Wrapping any `AdaptiveProtocol` in `adaptiveRouter` adds zero call overhead: initial
 corruptions, snapshot recording, `.status`, and `.corrupt` are pure operations. -/
@@ -161,8 +254,8 @@ theorem adaptiveRouter_isBounded (mode : CorruptionMode)
 /-- Concrete black-box dummy-to-general adaptive UC compiler: in the snapshot, call-bounded
 port model (#6043, #11047), any concrete dummy-adversary simulator `S_D` of per-activation call
 budget `qD κ` compiles via `compAdaptiveSim S_D A` to a simulator of call budget
-`ucCompSimBound (qD κ) (qA κ)` for any adversary `A` of call budget `qA κ`, with absorbed
-environment call budget `ucAbsorbBound qZ (qA κ)`. -/
+`adaptiveCompSimBound (qD κ) (qA κ)` for any adversary `A` of call budget `qA κ`, with absorbed
+environment call budget `adaptiveAbsorbBound qZ (qA κ)`. -/
 theorem compAdaptiveSim_indistinguishableWithin {mode : CorruptionMode}
     {P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
@@ -175,15 +268,15 @@ theorem compAdaptiveSim_indistinguishableWithin {mode : CorruptionMode}
     (hReal : Game.IndistinguishableWithin
       (adaptiveWorld mode P (adaptiveDummyAdversary A.initial NetQ₁ NetR₁))
       (adaptiveWorld mode Q S_D) AdaptiveEnvWithin ε) :
-    (∀ κ, ((compAdaptiveSim S_D A).machine κ).IsBounded (ucCompSimBound (qD κ) (qA κ))) ∧
+    (∀ κ, ((compAdaptiveSim S_D A).machine κ).IsBounded (adaptiveCompSimBound (qD κ) (qA κ))) ∧
       Game.IndistinguishableWithin (adaptiveWorld mode P A)
         (adaptiveWorld mode Q (compAdaptiveSim S_D A)) AdaptiveEnvWithin
-        (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) :=
-  ⟨fun κ => (hA κ).comp (hSD κ), fun κ qZ test hZ => by
+        (fun κ qZ => ε κ (adaptiveAbsorbBound qZ (qA κ))) :=
+  ⟨fun κ => compAdaptiveSim_isBounded (hSD κ) (hA κ), fun κ qZ test hZ => by
     change adaptiveAdvantage mode P Q A (compAdaptiveSim S_D A) test.env κ test.aux ≤ _
     rw [adaptiveAdvantage_compAdaptiveSim]
-    exact hReal κ (ucAbsorbBound qZ (qA κ)) (adaptiveAbsorbTest A test)
-      (adaptiveAbsorbAdversary_withinCalls_at (hA κ) hZ)⟩
+    exact hReal κ (adaptiveAbsorbBound qZ (qA κ)) ⟨absorbAdaptiveAdversary A test.env, test.aux⟩
+      (absorbAdaptiveAdversary_isQueryBounded (hA κ) hZ)⟩
 
 /-- Concrete single-session adaptive UC composition for dummy-adversary realizations without
 `CorruptSync` in the snapshot, call-bounded port model (#6043, #11047): for arbitrary non-polynomial
@@ -222,8 +315,8 @@ theorem composeAdaptive_dummy_indistinguishableWithin {mode : CorruptionMode}
 /-- Concrete single-session adaptive UC composition without `CorruptSync` for arbitrary adversaries
 `A` of call budget `qA : ℕ → ℕ` and arbitrary hybrid/dummy-simulator call budgets `qρ, qD : ℕ → ℕ`:
 `compAdaptiveSim (adaptiveHybridSim mode A.initial S_D) A` has budget
-`ucCompSimBound (qD κ + 1) (qA κ)` and error
-`fun κ qZ => ε κ (absorbAdaptiveCheckBound (ucAbsorbBound qZ (qA κ)) (qρ κ))`. -/
+`adaptiveCompSimBound (qD κ + 1) (qA κ)` and error
+`fun κ qZ => ε κ (absorbAdaptiveCheckBound (adaptiveAbsorbBound qZ (qA κ)) (qρ κ))`. -/
 theorem composeAdaptive_indistinguishableWithin {mode : CorruptionMode}
     {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
     {π : AdaptiveProtocol n SubIn SubOut NQ₁ NR₁ View₁}
@@ -242,12 +335,12 @@ theorem composeAdaptive_indistinguishableWithin {mode : CorruptionMode}
       (adaptiveWorld mode π (adaptiveDummyAdversary A.initial NQ₁ NR₁))
       (adaptiveWorld mode φ S_D) AdaptiveEnvWithin ε) :
     let S_out := compAdaptiveSim (adaptiveHybridSim mode A.initial S_D) A
-    (∀ κ, (S_out.machine κ).IsBounded (ucCompSimBound (qD κ + 1) (qA κ))) ∧
+    (∀ κ, (S_out.machine κ).IsBounded (adaptiveCompSimBound (qD κ + 1) (qA κ))) ∧
       Game.IndistinguishableWithin
         (adaptiveWorld mode (composeAdaptive ρ π) A)
         (adaptiveWorld mode (composeAdaptive ρ φ) S_out)
         AdaptiveEnvWithin
-        (fun κ qZ => ε κ (absorbAdaptiveCheckBound (ucAbsorbBound qZ (qA κ)) (qρ κ))) :=
+        (fun κ qZ => ε κ (absorbAdaptiveCheckBound (adaptiveAbsorbBound qZ (qA κ)) (qρ κ))) :=
   have ⟨hHD, hIndD⟩ :=
     composeAdaptive_dummy_indistinguishableWithin hρ_view hπ_view hφ_view hρ hSD hReal
   compAdaptiveSim_indistinguishableWithin A hHD hA hIndD

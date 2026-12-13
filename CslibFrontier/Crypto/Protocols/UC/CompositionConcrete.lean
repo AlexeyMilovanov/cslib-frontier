@@ -520,13 +520,17 @@ private theorem eval_exec_compose_orRepeat_countStep {k : ℕ} (step : ℕ → B
       rfl)
     (List.finRange k) false 0
 
-private theorem foldl_falseCount_fst {k : ℕ} (l : List (Fin k)) (c : ℕ) :
+/-- Fold a `Bool × ℕ` accumulator over `l` where every step returns `false` and increments the
+counter: the accumulator remains `false`. -/
+theorem foldl_falseCount_fst {k : ℕ} (l : List (Fin k)) (c : ℕ) :
     (l.foldl (fun (p : Bool × ℕ) _ => (p.1 || false, p.2 + 1)) (false, c)).1 = false := by
   induction l generalizing c with
   | nil => rfl
   | cons _ js ih => simpa only [List.foldl_cons, Bool.false_or] using ih (c + 1)
 
-private theorem foldl_threshold_fst {k : ℕ} (l : List (Fin k)) (acc : Bool) (c : ℕ) :
+/-- Fold a threshold-counter step over `l`: the output flag is `acc` or whether `l` is nonempty
+and the final counter reaches `k`. -/
+theorem foldl_threshold_fst {k : ℕ} (l : List (Fin k)) (acc : Bool) (c : ℕ) :
     (l.foldl (fun (p : Bool × ℕ) _ => (p.1 || decide (k ≤ p.2 + 1), p.2 + 1)) (acc, c)).1 =
       (acc || (!l.isEmpty && decide (k ≤ c + l.length))) := by
   induction l generalizing acc c with

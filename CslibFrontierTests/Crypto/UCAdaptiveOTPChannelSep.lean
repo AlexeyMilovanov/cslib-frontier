@@ -750,7 +750,7 @@ private theorem trivialIdProto_adaptiveConcrete_roundTrip :
       (A : AdaptiveAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
         (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit) AdvQ AdvR)
       (qA : ℕ → ℕ), (∀ κ, (A.machine κ).IsBounded (qA κ)) →
-      ∃ S, (∀ κ, (S.machine κ).IsBounded (ucCompSimBound 2 (qA κ))) ∧
+      ∃ S, (∀ κ, (S.machine κ).IsBounded (adaptiveCompSimBound 2 (qA κ))) ∧
         Game.IndistinguishableWithin
           (adaptiveWorld .adaptive (composeAdaptive idleErasingHybrid trivialIdProto) A)
           (adaptiveWorld .adaptive (composeAdaptive idleErasingHybrid trivialIdProto) S)

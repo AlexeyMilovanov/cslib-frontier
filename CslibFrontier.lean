@@ -13055,6 +13055,7 @@ public import CslibFrontier.Logics.Propositional.CNF.TwoCNF
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity.Basic
 public import CslibFrontier.GameTheory.Bayesian.Mediated
 public import CslibFrontier.Languages.Probabilistic.Transcript
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 public import CslibFrontier.GameTheory.Market.TatonnementMap
 public import CslibFrontier.Foundations.Geometry.DiagonalCoordinates
 public import CslibFrontier.Probability.BitString.Chaining

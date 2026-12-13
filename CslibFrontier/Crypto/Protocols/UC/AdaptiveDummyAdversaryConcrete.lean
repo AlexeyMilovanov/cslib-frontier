@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Exact call budgets and minimal simulation budget for the adaptive dummy adversary
+# Exactness of adaptive dummy budgets and minimal dummy-simulation budget
 
 Original library results complementing
 `CslibFrontier/Crypto/Protocols/UC/AdaptiveDummyAdversary.lean` and
@@ -24,12 +23,9 @@ call-bounded, fixed-`n`-party adaptive UC port model (#6043, #11047).
 
 * Budgets are pointwise in `κ` and count external queries **and private random samples**
   (`OracleComp.IsQueryBounded`), as in `Machine.IsBounded` and `AdaptiveEnvWithin`.
-* **Exact budgets.** `adaptiveCompSimBound qD qA = max (qD + qA) (qA * max qD 1)` bounds
-  `compAdaptiveSim S_D A` and `adaptiveAbsorbBound qZ qA = qA + qZ * max qA 1` bounds
-  `absorbAdaptiveAdversary A Z`. A private sample costs one call while each simulator or adversary
-  activation costs its own budget, so these improve the generic `ucCompSimBound` (strictly exactly
-  when both budgets are positive) and `ucAbsorbBound` (always strictly), and they are attained by
-  concrete witnesses.
+* **Sharpness of exact budgets.** `adaptiveCompSimBound` and `adaptiveAbsorbBound` (defined in
+  `AdaptiveConcrete.lean`) are attained for all `qD`, `qA`, `qZ` by concrete witnesses
+  (`compAdaptiveSim_isBounded_sharp`, `absorbAdaptiveAdversary_isQueryBounded_sharp`).
 * **Minimal dummy-simulation budget.** In `.adaptive` mode, the `3`-call environment
   `corruptProbeEnv i` separates `adaptiveDummyAdversary C₀` (for `i ∉ C₀ κ`) from every simulator
   making no call at `κ` with advantage exactly `1`, for every pair of protocols: simulating the
@@ -39,23 +35,15 @@ call-bounded, fixed-`n`-party adaptive UC port model (#6043, #11047).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.adaptiveCompSimBound`,
-  `Cslib.Crypto.Protocols.UC.adaptiveAbsorbBound`: exact simulator and absorbed-environment budgets.
 * `Cslib.Crypto.Protocols.UC.corruptProbeEnv`: `3`-call corruption probe.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.adaptiveDummyAdversary_isBounded_iff`: exact budget `1` of the adaptive
   dummy adversary.
-* `Cslib.Crypto.Protocols.UC.compAdaptiveSim_isBounded`,
-  `Cslib.Crypto.Protocols.UC.absorbAdaptiveAdversary_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.adaptiveCompSimBound_le_ucCompSimBound`,
-  `Cslib.Crypto.Protocols.UC.adaptiveCompSimBound_lt_ucCompSimBound_iff`,
-  `Cslib.Crypto.Protocols.UC.adaptiveAbsorbBound_lt_ucAbsorbBound`: pointwise budgets and their
-  comparison with `ucCompSimBound` / `ucAbsorbBound`.
 * `Cslib.Crypto.Protocols.UC.compAdaptiveSim_isBounded_sharp`,
-  `Cslib.Crypto.Protocols.UC.absorbAdaptiveAdversary_isQueryBounded_sharp`: both budgets are
-  attained for all `qD`, `qA`, `qZ`.
+  `Cslib.Crypto.Protocols.UC.absorbAdaptiveAdversary_isQueryBounded_sharp`: exactness of
+  `adaptiveCompSimBound` and `adaptiveAbsorbBound` for all `qD`, `qA`, `qZ`.
 * `Cslib.Crypto.Protocols.UC.corruptProbeEnv_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_dummy_corruptProbe`,
   `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_corruptProbe_of_isBounded_zero`,
@@ -87,43 +75,7 @@ private theorem exists_eq_pure_of_isQueryBounded_zero {ι : Type} {spec : Oracle
   cases h with
   | pure a _ => exact ⟨a, rfl⟩
 
-/-! ### Exact per-activation call budgets -/
-
-/-- Exact per-activation call budget of `compAdaptiveSim S_D A` for simulator budget `qD` and
-adversary budget `qA`: initialization runs both initializations (`qD + qA` calls), and an
-activation of `A` makes at most `qA` calls, each a private sample (one call) or a simulator
-activation (`qD` calls). -/
-@[expose] def adaptiveCompSimBound (qD qA : ℕ) : ℕ :=
-  max (qD + qA) (qA * max qD 1)
-
-/-- Exact call budget of `absorbAdaptiveAdversary A Z` for adversary budget `qA` and environment
-budget `qZ`: initializing `A` costs `qA` calls, and each of the `qZ` calls of `Z` is a private
-sample or party/`.status` query (one call) or an activation of `A` (`qA` calls). -/
-@[expose] def adaptiveAbsorbBound (qZ qA : ℕ) : ℕ :=
-  qA + qZ * max qA 1
-
-/-- Every call of a program run against `P` costs at most `max t 1` calls when every activation of
-`P` makes at most `t` calls: private samples pass through as one call. -/
-private theorem isQueryBounded_handler_max {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
-    {P : Machine I J} {t : ℕ} (hP : ∀ q s, OracleComp.IsQueryBounded ((P.handle q).run s) t)
-    (q : ℕ ⊕ ιJ) (s : P.State) : OracleComp.IsQueryBounded ((P.handler q).run s) (max t 1) := by
-  cases q with
-  | inl k =>
-    change OracleComp.IsQueryBounded
-      ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k)).mono
-        (le_max_right _ _))
-  | inr j => exact (hP j s).mono (le_max_left _ _)
-
-private theorem isQueryBounded_runFrom_max {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
-    {α : Type} {P : Machine I J} {t m : ℕ}
-    (hP : ∀ q s, OracleComp.IsQueryBounded ((P.handle q).run s) t)
-    {program : ProbOracleComp J α} (h : OracleComp.IsQueryBounded program m) (s : P.State) :
-    OracleComp.IsQueryBounded (P.runFrom program s) (m * max t 1) :=
-  OracleComp.IsCostBounded.run_interpret (isQueryBounded_handler_max hP)
-    (OracleComp.IsQueryBounded.isCostBounded_mul_of_forall_le h fun _ => le_rfl) s
+/-! ### Minimal dummy-simulation call budget -/
 
 /-- The adaptive dummy adversary has exact per-activation budget `1` whenever its network port
 has a query: it makes no call at initialization and exactly one call per activation. -/
@@ -139,65 +91,6 @@ theorem adaptiveDummyAdversary_isBounded_iff [Nonempty (AdaptiveNetQ n In NetQ)]
         (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View)) q) t := h.2 q PUnit.unit
   exact (OracleComp.IsCostBounded.liftBind_iff.mp
     ((OracleComp.isCostBounded_map_iff _ _ _).mp hq)).1
-
-/-- Pointwise budget of `compAdaptiveSim`: a simulator of budget `qD` and an adversary of budget
-`qA` at `κ` compose to budget `adaptiveCompSimBound qD qA` at `κ`. -/
-theorem compAdaptiveSim_isBounded
-    {S_D : AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂
-      (AdaptiveNetQ n In NetQ₁) (AdaptiveNetR Out NetR₁ View₁)}
-    {A : AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR} {κ qD qA : ℕ}
-    (hS : (S_D.machine κ).IsBounded qD) (hA : (A.machine κ).IsBounded qA) :
-    ((compAdaptiveSim S_D A).machine κ).IsBounded (adaptiveCompSimBound qD qA) :=
-  ⟨(hS.1.bind fun _ => hA.1.bind fun _ => .pure _ 0).mono (le_max_left _ _), fun q s =>
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (isQueryBounded_runFrom_max hS.2 (hA.2 q s.1) s.2)).mono (le_max_right _ _)⟩
-
-/-- Pointwise budget of `absorbAdaptiveAdversary`: an adversary of budget `qA` at `κ` absorbed into
-an environment making at most `qZ` calls at `(κ, z)` makes at most `adaptiveAbsorbBound qZ qA`
-calls. -/
-theorem absorbAdaptiveAdversary_isQueryBounded
-    {A : AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR}
-    {Z : AdaptiveEnvironment n In Out AdvQ AdvR} {κ qA qZ : ℕ} {z : List Bool}
-    (hA : (A.machine κ).IsBounded qA) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
-    OracleComp.IsQueryBounded (absorbAdaptiveAdversary A Z κ z) (adaptiveAbsorbBound qZ qA) := by
-  have hL : ∀ q s, OracleComp.IsQueryBounded (((liftAdaptiveAdversary (n := n) (In := In)
-      (Out := Out) (A.machine κ)).handle q).run s) (max qA 1) := fun q s => by
-    cases q with
-    | inl p =>
-      change OracleComp.IsQueryBounded ((fun a => (a, s)) <$> ProbOracleComp.query _) _
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (le_max_right _ _))
-    | inr q => exact (Machine.isQueryBounded_liftRightProgram _ (hA.2 q s)).mono (le_max_left _ _)
-  have h := isQueryBounded_runFrom_max hL hZ
-  rw [max_eq_left (le_max_right qA 1)] at h
-  exact (Machine.isQueryBounded_sample hA.1).bind fun s =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (h s)
-
-/-- `adaptiveCompSimBound qD qA` never exceeds `ucCompSimBound qD qA`. -/
-theorem adaptiveCompSimBound_le_ucCompSimBound (qD qA : ℕ) :
-    adaptiveCompSimBound qD qA ≤ ucCompSimBound qD qA := by
-  have h : qA * max qD 1 ≤ qA * (qD + 1) := Nat.mul_le_mul_left _ (by omega)
-  have h' : qA ≤ qA * (qD + 1) := Nat.le_mul_of_pos_right _ (by omega)
-  simp only [adaptiveCompSimBound, ucCompSimBound, max_le_iff]
-  omega
-
-/-- `adaptiveCompSimBound qD qA` is strictly smaller than `ucCompSimBound qD qA` exactly when both
-budgets are positive; otherwise the two coincide. -/
-theorem adaptiveCompSimBound_lt_ucCompSimBound_iff (qD qA : ℕ) :
-    adaptiveCompSimBound qD qA < ucCompSimBound qD qA ↔ 0 < qD * qA := by
-  rcases Nat.eq_zero_or_pos qD with rfl | hD
-  · simp [adaptiveCompSimBound, ucCompSimBound]
-  · have hx : qD * qA = 0 ↔ qA = 0 := by simp [hD.ne']
-    simp only [adaptiveCompSimBound, ucCompSimBound, max_eq_left (Nat.one_le_iff_ne_zero.mpr
-      hD.ne'), max_lt_iff, Nat.mul_succ, Nat.mul_comm qA qD]
-    omega
-
-/-- `adaptiveAbsorbBound qZ qA` is strictly smaller than `ucAbsorbBound qZ qA` for all budgets. -/
-theorem adaptiveAbsorbBound_lt_ucAbsorbBound (qZ qA : ℕ) :
-    adaptiveAbsorbBound qZ qA < ucAbsorbBound qZ qA := by
-  have h : qZ * max qA 1 ≤ qZ * (qA + 2) := Nat.mul_le_mul_left _ (by omega)
-  simp only [adaptiveAbsorbBound, ucAbsorbBound]
-  omega
 
 /-! ### Exactness of the tight budgets -/
 

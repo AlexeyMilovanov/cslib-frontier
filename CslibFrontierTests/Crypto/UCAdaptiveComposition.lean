@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 
 /-!
 # Checked tests for adaptive single-session UC composition
@@ -104,7 +105,7 @@ public theorem tagHybrid_polyBounded (mem : PartyMemory) : (tagHybrid mem).PolyB
   refine ⟨?_, fun q s => ?_⟩
   · change (((tagHybrid mem).machine κ).init).IsQueryBounded 1
     exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · change (((tagHybrid mem).machine κ).handle q |>.run s).IsQueryBounded 1
+  · change OracleComp.IsQueryBounded (((tagHybrid mem).machine κ).handle q |>.run s) 1
     rcases q with ⟨i, (_ | b)⟩ | ⟨⟩
     · exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
@@ -383,7 +384,7 @@ public theorem relay1_polyBounded (mem : PartyMemory) : (relay1 mem).PolyBounded
   refine ⟨?_, fun q s => ?_⟩
   · change (((relay1 mem).machine κ).init).IsQueryBounded 1
     exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · change (((relay1 mem).machine κ).handle q |>.run s).IsQueryBounded 1
+  · change OracleComp.IsQueryBounded (((relay1 mem).machine κ).handle q |>.run s) 1
     rcases q with ⟨i, x⟩ | ⟨⟩
     · exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
@@ -505,7 +506,7 @@ public theorem not_adaptiveEmulatesDummyWithin_compose_bitConst (mode : Corrupti
   have hZ : AdaptiveEnvironment.PolyBounded askParty0Env 2 := by
     intro κ z
     simp only [Polynomial.eval_ofNat]
-    change (askParty0Env κ z).IsQueryBounded 2
+    change OracleComp.IsQueryBounded (askParty0Env κ z) 2
     exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
       OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
@@ -722,7 +723,7 @@ public theorem absorb_askParty0Env_polyBounded (mode : CorruptionMode) (mem : Pa
   refine absorbAdaptiveHybrid_polyBounded mode C₀ (relay1_polyBounded mem) ?_
   intro κ z
   simp only [Polynomial.eval_ofNat]
-  change (askParty0Env κ z).IsQueryBounded 2
+  change OracleComp.IsQueryBounded (askParty0Env κ z) 2
   exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
     OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)
@@ -741,7 +742,8 @@ public theorem hybridSim_dummy_polyBounded (mode : CorruptionMode)
   refine ⟨?_, fun q s => ?_⟩
   · change (((adaptiveDummyAdversary C₀ Unit Unit).machine κ).init).IsQueryBounded 1
     exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · change (((adaptiveDummyAdversary C₀ Unit Unit).machine κ).handle q |>.run s).IsQueryBounded 1
+  · change OracleComp.IsQueryBounded
+        (((adaptiveDummyAdversary C₀ Unit Unit).machine κ).handle q |>.run s) 1
     exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
@@ -908,5 +910,28 @@ example (b : Bool) :
   · simp only [absorbAdaptiveMachine, StateT.run, routedToAdaptiveNetQ]
     rfl
   · simp only [liftSimSubNet_bind, liftSimSubNet_sample, liftSimSubNet_query_party]
+
+/-! ### Concrete `< 1` regime check for adaptive UC composition sharpness (#11047) -/
+
+example (S : AdaptiveAdversary 1 Unit Bool
+      (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
+      (AdaptiveHybridView Unit Unit)
+      (AdaptiveNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit))) :
+    Game.advantage
+        (adaptiveWorld .adaptive
+          (composeAdaptive (orRepeatAdaptiveHybrid 2 .nonErasing)
+            (bernStepAdaptiveProto 1 .erasing))
+          (adaptiveDummyAdversary (fun _ => ∅) _ _) ⟨askOnceEnv.toAdaptive, []⟩ 0)
+        (adaptiveWorld .adaptive
+          (composeAdaptive (orRepeatAdaptiveHybrid 2 .nonErasing)
+            (falseStepAdaptiveProto .erasing))
+          S ⟨askOnceEnv.toAdaptive, []⟩ 0) =
+      3 / 4 := by
+  rw [adaptiveAdvantage_compose_bernStep_eq]
+  have hpow : (2 : ℝ≥0) ^ 1 = 2 := by norm_num
+  have hhalf : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := tsub_eq_of_eq_add (by norm_num)
+  rw [hpow, hhalf]
+  exact tsub_eq_of_eq_add (by norm_num)
 
 end CslibTests.Crypto.UCAdaptiveComposition

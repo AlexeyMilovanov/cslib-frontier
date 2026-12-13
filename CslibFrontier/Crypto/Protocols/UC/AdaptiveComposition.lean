@@ -216,7 +216,8 @@ guarding against corrupted parties and recording `σ` snapshots per activation. 
           let (out, s') ← ((σ.machine κ).handle (.inl (j, subX))).run sSub.inner
           pure (out, σ.recordSnapshot κ s' sSub.corrupted sSub.trace)
 
-private theorem isBounded_subPartyMachine
+/-- Lifting a subroutine protocol bounded by `t` into `subPartyMachine` preserves budget `t`. -/
+theorem isBounded_subPartyMachine
     {σ : AdaptiveProtocol n SubIn SubOut NQ NR View₁} {κ t : ℕ}
     (hσ : (σ.machine κ).IsBounded t) : (subPartyMachine σ κ).IsBounded t := by
   refine ⟨(hσ.1.bind fun _ => OracleComp.IsCostBounded.pure _ 0), fun q sSub => ?_⟩
@@ -749,7 +750,8 @@ adaptive dummy-adversary simulator `S_D` for `π` against `φ` and initial corru
   simp only [absorbAdaptiveCheckPoly, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one,
     Polynomial.eval_ofNat]
 
-private theorem isQueryBounded_liftSubParty {SubIn SubOut AdvQ AdvR : Type}
+/-- Lifting a subroutine party computation via `liftSubParty` preserves query bound `m`. -/
+theorem isQueryBounded_liftSubParty {SubIn SubOut AdvQ AdvR : Type}
     {program : ProbOracleComp (partySpec n SubIn SubOut) α} {m : ℕ}
     (h : program.IsQueryBounded m) :
     (liftSubParty (AdvQ := AdvQ) (AdvR := AdvR) program).IsQueryBounded m :=
@@ -794,6 +796,36 @@ theorem composeAdaptive_polyBounded
     · exact .pure _ _
   · exact (((hσ κ).2 (.inr nq) s.sub.inner).bind fun _ => .pure _ 0).mono (by omega)
 
+/-- Pointwise machine call bound for `absorbAdaptiveMachine`: initialization costs at most `qρ`
+and every handler branch costs at most `max qρ 1` (`1` for forwarded subroutine network or
+`.corrupt` queries). -/
+theorem isBounded_absorbAdaptiveMachine (mode : CorruptionMode) (C₀ : Finset (Fin n))
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) {κ qρ : ℕ}
+    (hρ : (ρ.machine κ).IsBounded qρ) :
+    (absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).IsBounded
+      (max qρ 1) := by
+  refine ⟨(hρ.1.bind fun _ => .pure _ 0).mono (le_max_left _ _), fun q s => ?_⟩
+  have hlift (qρ') : (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ)
+      (AdvR := AdaptiveNetR SubOut NR View₁)
+      (((ρ.machine κ).handle qρ').run s.inner)).IsQueryBounded qρ :=
+    isQueryBounded_liftSubParty (hρ.2 qρ' s.inner)
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
+  · dsimp only [absorbAdaptiveMachine, StateT.run]
+    split_ifs
+    · exact .pure _ _
+    · exact ((hlift (.inl (i, x))).bind fun _ => .pure _ 0).mono (le_max_left _ _)
+  · exact .pure _ _
+  · dsimp only [absorbAdaptiveMachine, StateT.run]
+    split_ifs
+    · exact ((hlift (.inl (i, x))).bind fun _ => .pure _ 0).mono (le_max_left _ _)
+    · exact .pure _ _
+  · erw [absorbAdaptiveMachine_handle_inr_corrupt]
+    split_ifs
+    · exact .pure _ _
+    · exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (le_max_right _ _)
+  · exact ((hlift (.inr q)).bind fun _ => .pure _ 0).mono (le_max_left _ _)
+  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (le_max_right _ _)
+
 /-- Absorbing an adaptive hybrid protocol with budget `pρ` into an environment with budget `pZ`
 gives an environment with budget `absorbPoly pZ pρ`. -/
 theorem absorbAdaptiveHybrid_polyBounded (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
@@ -803,29 +835,8 @@ theorem absorbAdaptiveHybrid_polyBounded (mode : CorruptionMode) (C₀ : ℕ →
       (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₁))}
     {pρ pZ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (hZ : Z.PolyBounded pZ) :
     (absorbAdaptiveHybrid mode C₀ ρ Z).PolyBounded (absorbPoly pZ pρ) := fun κ z => by
-  have hM : (absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ) ρ κ).IsBounded
-      (pρ.eval κ + 1) := by
-    refine ⟨((hρ κ).1.bind fun _ => .pure _ 0).mono (Nat.le_succ _), fun q s => ?_⟩
-    have hlift (qρ) : (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ)
-        (AdvR := AdaptiveNetR SubOut NR View₁)
-        (((ρ.machine κ).handle qρ).run s.inner)).IsQueryBounded (pρ.eval κ) :=
-      isQueryBounded_liftSubParty ((hρ κ).2 qρ s.inner)
-    rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-    · dsimp only [absorbAdaptiveMachine, StateT.run]
-      split_ifs
-      · exact .pure _ _
-      · exact ((hlift (.inl (i, x))).bind fun _ => .pure _ 0).mono (Nat.le_succ _)
-    · exact .pure _ _
-    · dsimp only [absorbAdaptiveMachine, StateT.run]
-      split_ifs
-      · exact ((hlift (.inl (i, x))).bind fun _ => .pure _ 0).mono (Nat.le_succ _)
-      · exact .pure _ _
-    · erw [absorbAdaptiveMachine_handle_inr_corrupt]
-      split_ifs
-      · exact .pure _ _
-      · exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
-    · exact ((hlift (.inr q)).bind fun _ => .pure _ 0).mono (Nat.le_succ _)
-    · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
+  have hM := (isBounded_absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
+    mode (C₀ κ) ρ (hρ κ)).mono (by omega : max (pρ.eval κ) 1 ≤ pρ.eval κ + 1)
   exact (Machine.isQueryBounded_link hM (hZ κ z)).mono (eval_absorbPoly pZ pρ κ).ge
 
 /-- Pointwise-at-`κ` call budget for `adaptiveHybridSim`: a subroutine dummy simulator bounded
