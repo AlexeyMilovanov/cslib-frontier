@@ -8393,6 +8393,7 @@ public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Bounds
 public import CslibFrontier.Algorithms.Reachability.ReingoldEval
 public import CslibFrontier.Languages.SQL.Schema
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.MutualProximity
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Atom
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LongTime
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Extremizers

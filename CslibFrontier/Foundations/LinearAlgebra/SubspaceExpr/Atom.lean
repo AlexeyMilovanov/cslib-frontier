@@ -1,0 +1,79 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.DimOfRank
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Ops
+
+/-!
+# Atoms and column ranks
+
+The *atom* `U_j` is the subspace expression of the subspace supplied at the label `j`
+(`Cslib.SubspaceExpr.PPExpr.atom`). For the dimension calculus of a threshold rank
+[OpenAI2026HamiltonianPermanent, Proposition 9.2], the column image `Σ_i c_i U_{j_i}` of atoms has
+dimension the threshold rank of the labeled matrix with columns `c_i` and labels `j_i`
+(`Cslib.SubspaceExpr.ThresholdRank.dim_addImg_atom`): this is the threshold rank `r_s(C)` of the
+columns of a matrix in [OpenAI2026HamiltonianPermanent, Section 10.3].
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Proposition 9.2 and
+  Section 10.3][OpenAI2026HamiltonianPermanent]
+-/
+
+public section
+
+open Finset Matrix
+
+namespace Cslib.SubspaceExpr
+
+variable {K J : Type*} [Field K]
+
+/-- The atom `U_j`: the subspace supplied at the label `j`. -/
+@[expose, reducible] def PPExpr.atom (j : J) : PPExpr K J Unit where
+  σ := Unit
+  γ := Empty
+  lab _ := some j
+  P := 1
+  Q := 0
+
+namespace ThresholdRank
+
+variable (R : ThresholdRank K J)
+
+/-- **Column images of atoms have the threshold rank of the labeled matrix.** -/
+theorem dim_addImg_atom {b N : Type} [Fintype b] [Fintype N] [DecidableEq b] [DecidableEq N]
+    (lab : N → J) (c : N → b → K) :
+    R.dim (PPExpr.addImg (PPExpr.zero b) (fun i => PPExpr.atom (lab i)) c) =
+      R.rank (fun i => some (lab i)) (Matrix.of fun r i => c i r) := by
+  set T := PPExpr.addImg (PPExpr.zero b) (fun i => PPExpr.atom (K := K) (lab i)) c
+  have : IsEmpty T.γ := by
+    change IsEmpty (Empty ⊕ Σ _ : N, Empty)
+    infer_instance
+  rw [R.dim_of_isEmpty_constraints T]
+  have column (i : N) : (fun r => T.P r (Sum.inr ⟨i, ()⟩)) = c i := by
+    funext r
+    simp [T, Matrix.mul_apply, Fintype.sum_sum_type, PPExpr.rowMat_inl, PPExpr.rowMat_inr,
+      Matrix.fromBlocks, PPExpr.famP]
+  refine R.rank_eq_of_span _ _ _ _ fun j' => ?_
+  simp only [spanOf]
+  congr 1
+  ext x
+  simp only [Set.mem_ofPred_eq]
+  constructor
+  · rintro ⟨s, hs, rfl⟩
+    rcases s with s | ⟨i, ⟨⟩⟩
+    · exact s.elim
+    · exact ⟨i, hs, column i⟩
+  · rintro ⟨i, hi, rfl⟩
+    exact ⟨Sum.inr ⟨i, ()⟩, hi, (column i).symm⟩
+
+end ThresholdRank
+
+end Cslib.SubspaceExpr
