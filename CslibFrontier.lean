@@ -11865,6 +11865,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Advice
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BooleanQuotient
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.BinaryRootGaps
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural
+public import CslibFrontier.Computability.Languages.PumpingNotSufficient
 public import CslibFrontier.Logics.Propositional.CNF.LRATRat
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Depth3Scale
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
