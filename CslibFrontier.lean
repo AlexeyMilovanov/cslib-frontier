@@ -3841,6 +3841,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFo
 public import CslibFrontier.Foundations.Geometry.Polyhedra.PiecewiseLinear
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteHelpers
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
+public import CslibFrontier.Probability.MarkovChain.OrbitEntropy
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSModel
 public import CslibFrontier.Computability.Circuit.Linear.Morgenstern
