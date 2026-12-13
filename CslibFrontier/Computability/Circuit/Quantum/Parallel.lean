@@ -22,7 +22,7 @@ product structure behind running independent copies of a quantum computation in 
 For gate codes, relabelling every qubit number (`Cslib.Quantum.GateCode.relabel`, and its shift
 specialization `Cslib.Quantum.GateCode.shift`) places the circuit along an embedding or on the block
 of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
-`Cslib.Quantum.Circuit.ofCodes_map_shift`).
+`Cslib.Quantum.Circuit.ofCodes_map_relabel`, `Cslib.Quantum.Circuit.ofCodes_map_shift`).
 
 ## Main definitions
 
@@ -45,7 +45,8 @@ of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
 * `Cslib.Quantum.PlacedGate.matrix_comm_of_disjoint`,
   `Cslib.Quantum.Circuit.matrix_comm_of_disjoint`: placed gates and circuits on disjoint wires
   commute.
-* `Cslib.Quantum.GateCode.toPlacedGate?_relabel`, `Cslib.Quantum.Circuit.ofCodes_map_shift`:
+* `Cslib.Quantum.GateCode.toPlacedGate?_relabel`, `Cslib.Quantum.Circuit.ofCodes_map_relabel`,
+  `Cslib.Quantum.Circuit.ofCodes_map_shift`:
   relabelled and shifted gate codes denote circuits mapped along an embedding or on a block.
 * `Cslib.Quantum.GateCode.WellFormed.shift`: shifted gate codes are well formed on a larger
   register.
@@ -572,13 +573,23 @@ theorem GateCode.WellFormed.shift {o : ℕ} (h : o + m ≤ N) {g : GateCode} (hg
   hg.relabel (fun _ hq => by have := hg.lt_of_mem_qubits hq; omega)
     (fun _ _ _ _ hab => Nat.add_right_cancel hab)
 
+/-- **Relabelled gate codes denote the circuit mapped along an embedding**: relabelling a
+well-formed circuit's qubit numbers by a function agreeing with `e : Fin m ↪ Fin N` runs it on the
+qubits `e`. -/
+theorem Circuit.ofCodes_map_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
+    (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {gs : List GateCode}
+    (hgs : ∀ g ∈ gs, GateCode.WellFormed m g) :
+    Circuit.ofCodes N (gs.map (GateCode.relabel ρ)) =
+      (Circuit.ofCodes m gs).mapWires e := by
+  simp only [ofCodes, mapWires, List.filterMap_map, List.map_filterMap]
+  exact List.filterMap_congr rfl fun g hg => GateCode.toPlacedGate?_relabel e ρ hρ (hgs g hg)
+
 /-- **Shifted gate codes denote the circuit on a block**: shifting a well-formed circuit's qubit
 numbers by `o` runs it on the qubits `o, …, o + m - 1`. -/
 theorem Circuit.ofCodes_map_shift {o : ℕ} (h : o + m ≤ N) {gs : List GateCode}
     (hgs : ∀ g ∈ gs, GateCode.WellFormed m g) :
     Circuit.ofCodes N (gs.map (GateCode.shift o)) =
-      (Circuit.ofCodes m gs).mapWires (blockEmb o h) := by
-  simp only [ofCodes, mapWires, List.filterMap_map, List.map_filterMap]
-  exact List.filterMap_congr rfl fun g hg => GateCode.toPlacedGate?_shift h (hgs g hg)
+      (Circuit.ofCodes m gs).mapWires (blockEmb o h) :=
+  ofCodes_map_relabel (blockEmb o h) (· + o) (fun _ => rfl) hgs
 
 end Cslib.Quantum

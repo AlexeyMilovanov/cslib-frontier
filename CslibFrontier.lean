@@ -8039,6 +8039,7 @@ public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 public import CslibFrontier.Computability.Communication.GapHamming.Projection
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.UniversalMap
+public import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 public import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
 public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.BinPunctureCertificates

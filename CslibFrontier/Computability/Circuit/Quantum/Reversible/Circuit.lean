@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # Reversible compilation with a designated output
@@ -106,12 +104,6 @@ theorem computableInPolyTime_circuitCodes {n : γ → ℕ}
     {code : γ → List (Op × List ℕ) × List ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hcode : ComputableInPolyTime code enc encCode) :
     ComputableInPolyTime (fun c => circuitCodes (n c) (code c)) enc (encList encGateCode) := by
-  have hz : ComputableInPolyTime (fun c => n c + (code c).1.length) enc encUnary := by fun_prop
-  have hgates := computableInPolyTime_codes hn hz (gates := fun c => (code c).1) (by fun_prop)
-  have hout : ComputableInPolyTime (fun c => outQubit (n c + (code c).1.length)
-      ((code c).2.getD 0 0)) enc encUnary := by
-    unfold outQubit
-    fun_prop
   simp only [circuitCodes, swapCodes, swapWireCodes]
   fun_prop
 

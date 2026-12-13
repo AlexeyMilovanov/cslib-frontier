@@ -52,8 +52,9 @@ classical input, writing a basis string agrees with initializing the concatenate
   according to its action on basis states.
 * `Cslib.Quantum.GateCode.classicalRun_glue`: classical codes away from selected qubits commute
   with writing bits on them.
-* `Cslib.Quantum.isClassical_map_shift`, `Cslib.Quantum.classicalRun_map_shift`: shifted classical
-  gate codes stay classical and act on their shifted block.
+* `Cslib.Quantum.isClassical_map_relabel`, `Cslib.Quantum.classicalRun_map_relabel`,
+  `Cslib.Quantum.isClassical_map_shift`, `Cslib.Quantum.classicalRun_map_shift`: relabelled and
+  shifted classical gate codes stay classical and act on their embedded wires or shifted block.
 * `Cslib.Quantum.measureProb_embedState_accepting`, `Cslib.Quantum.acceptProb_of_width_le`:
   embedding a state along a qubit-`0`-fixing wire map, or widening a register, preserves acceptance
   probability.
@@ -248,34 +249,60 @@ theorem ofFn_inputState {x : List Bool} (hx : x.length ≤ m) :
   · simp [List.getD_eq_getElem?_getD, h]
   · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
 
-/-! ### Shifted classical runs and deferred-measurement decoherence -/
+/-! ### Relabelled and shifted classical runs and deferred-measurement decoherence -/
+
+/-- Relabelling a well-formed classical gate list along an embedding `e` yields a well-formed
+classical gate list on the target register. -/
+theorem isClassical_map_relabel {W' W : ℕ} (e : Fin W' ↪ Fin W) (ρ : ℕ → ℕ)
+    (hρ : ∀ i : Fin W', ρ i = (e i : ℕ)) {gs : List GateCode}
+    (hgs : GateCode.IsClassical W' gs) :
+    GateCode.IsClassical W (gs.map (GateCode.relabel ρ)) := by
+  intro g hg
+  obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+  obtain ⟨h₁, h₂⟩ := hgs g₀ hg₀
+  refine ⟨h₁, h₂.relabel (fun q hq => ?_) (fun q₁ hq₁ q₂ hq₂ heq => ?_)⟩
+  · have hq' := h₂.lt_of_mem_qubits hq
+    rw [hρ ⟨q, hq'⟩]
+    exact (e ⟨q, hq'⟩).isLt
+  · have h₁' := h₂.lt_of_mem_qubits hq₁
+    have h₂' := h₂.lt_of_mem_qubits hq₂
+    rw [hρ ⟨q₁, h₁'⟩, hρ ⟨q₂, h₂'⟩] at heq
+    exact congrArg Fin.val (e.injective (Fin.ext heq))
 
 /-- Shifting a well-formed classical gate list by `o` yields a well-formed classical gate list on
 any register of width at least `o + W'`. -/
 theorem isClassical_map_shift {W' W o : ℕ} {gs : List GateCode} (h : o + W' ≤ W)
-    (hgs : GateCode.IsClassical W' gs) : GateCode.IsClassical W (gs.map (GateCode.shift o)) := by
-  intro g hg
-  obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-  obtain ⟨h₁, h₂⟩ := hgs g₀ hg₀
-  exact ⟨h₁, h₂.shift h⟩
+    (hgs : GateCode.IsClassical W' gs) : GateCode.IsClassical W (gs.map (GateCode.shift o)) :=
+  isClassical_map_relabel (blockEmb o h) (· + o) (fun _ => rfl) hgs
+
+/-- **Relabelled classical gate codes act on the embedded wires `e` and leave outside wires
+unchanged.** -/
+theorem classicalRun_map_relabel {W' W : ℕ} (e : Fin W' ↪ Fin W) (ρ : ℕ → ℕ)
+    (hρ : ∀ i : Fin W', ρ i = (e i : ℕ)) {gs : List GateCode}
+    (hgs : GateCode.IsClassical W' gs) (Y : Fin W → Bool) :
+    GateCode.classicalRun (gs.map (GateCode.relabel ρ)) Y =
+      glue e (GateCode.classicalRun gs (Y ∘ e)) Y := by
+  have hcl : GateCode.IsClassical W (gs.map (GateCode.relabel ρ)) :=
+    isClassical_map_relabel e ρ hρ hgs
+  have hket : ket (GateCode.classicalRun (gs.map (GateCode.relabel ρ)) Y) =
+      ket (glue e (GateCode.classicalRun gs (Y ∘ e)) Y) := by
+    rw [← Circuit.eval_ofCodes_ket hcl,
+      Circuit.ofCodes_map_relabel e ρ hρ (fun g hg => (hgs g hg).2)]
+    conv_lhs => rw [← glue_self e Y]
+    rw [← embedState_ket, Circuit.eval_mapWires_embedState, Circuit.eval_ofCodes_ket hgs,
+      embedState_ket]
+  by_contra hne
+  have h0 := congrArg (fun ψ : Qubits W =>
+    ψ.ofLp (GateCode.classicalRun (gs.map (GateCode.relabel ρ)) Y)) hket
+  simp only [ket_apply, ↓reduceIte, hne, one_ne_zero] at h0
 
 /-- **Shifted classical gate codes act on the shifted block `o .. o + W' - 1` and leave outside
 wires unchanged.** -/
 theorem classicalRun_map_shift {W' W o : ℕ} (h : o + W' ≤ W) {gs : List GateCode}
     (hgs : GateCode.IsClassical W' gs) (Y : Fin W → Bool) :
     GateCode.classicalRun (gs.map (GateCode.shift o)) Y =
-      glue (blockEmb o h) (GateCode.classicalRun gs (Y ∘ blockEmb o h)) Y := by
-  have hcl : GateCode.IsClassical W (gs.map (GateCode.shift o)) := isClassical_map_shift h hgs
-  have hket : ket (GateCode.classicalRun (gs.map (GateCode.shift o)) Y) =
-      ket (glue (blockEmb o h) (GateCode.classicalRun gs (Y ∘ blockEmb o h)) Y) := by
-    rw [← Circuit.eval_ofCodes_ket hcl, Circuit.ofCodes_map_shift h (fun g hg => (hgs g hg).2)]
-    conv_lhs => rw [← glue_self (blockEmb o h) Y]
-    rw [← embedState_ket, Circuit.eval_mapWires_embedState, Circuit.eval_ofCodes_ket hgs,
-      embedState_ket]
-  by_contra hne
-  have h0 := congrArg (fun ψ : Qubits W =>
-    ψ.ofLp (GateCode.classicalRun (gs.map (GateCode.shift o)) Y)) hket
-  simp only [ket_apply, ↓reduceIte, hne, one_ne_zero] at h0
+      glue (blockEmb o h) (GateCode.classicalRun gs (Y ∘ blockEmb o h)) Y :=
+  classicalRun_map_relabel (blockEmb o h) (· + o) (fun _ => rfl) hgs Y
 
 /-- Complement embedding of `blockEmb o ho : Fin m ↪ Fin N` onto the remaining `N - m` qubits. -/
 private def blockComplEmb (o : ℕ) (ho : o + m ≤ N) : Fin (N - m) ↪ Fin N :=

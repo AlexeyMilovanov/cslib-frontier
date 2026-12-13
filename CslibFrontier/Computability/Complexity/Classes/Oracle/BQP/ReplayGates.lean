@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -359,12 +358,6 @@ theorem wellFormed_classical_query_classical {W qW rW : ℕ} {pre post : List Ga
 section PolyTime
 
 open _root_.Turing.MultiTapeTM
-
-@[local fun_prop]
-private theorem computableInPolyTime_outQubit {γ : Type} {enc : γ ↪ List Bool} {z i : γ → ℕ}
-    (hz : ComputableInPolyTime z enc encUnary) (hi : ComputableInPolyTime i enc encNat) :
-    ComputableInPolyTime (fun c => Reversible.outQubit (z c) (i c)) enc encUnary := by
-  polytime [Reversible.outQubit]
 
 theorem computableInPolyTime_swapStoreCodes {γ : Type} {enc : γ ↪ List Bool} {a b : γ → ℕ}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary) :

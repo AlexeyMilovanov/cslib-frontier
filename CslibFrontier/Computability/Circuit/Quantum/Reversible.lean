@@ -314,7 +314,16 @@ theorem computableInPolyTime_gateCodes {z t : γ → ℕ} {g : γ → Op × List
   simp only [gateCodes_eq]
   fun_prop
 
+/-- `outQubit` is computable in polynomial time (unary output from unary `z` and binary `o`). -/
+@[fun_prop]
+theorem computableInPolyTime_outQubit {z o : γ → ℕ}
+    (hz : ComputableInPolyTime z enc encUnary) (ho : ComputableInPolyTime o enc encNat) :
+    ComputableInPolyTime (fun c => outQubit (z c) (o c)) enc encUnary := by
+  unfold outQubit
+  fun_prop
+
 /-- **The reversible compilation runs in polynomial time.** -/
+@[fun_prop]
 theorem computableInPolyTime_codes {n z : γ → ℕ} {gates : γ → List (Op × List ℕ)}
     (hn : ComputableInPolyTime n enc encUnary) (hz : ComputableInPolyTime z enc encUnary)
     (hgates : ComputableInPolyTime gates enc (encList encGate)) :
