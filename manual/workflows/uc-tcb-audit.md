@@ -295,6 +295,22 @@ separations, and supporting protocol infrastructure.
   [UCPPTLink.lean](../../CslibFrontierTests/Crypto/UCPPTLink.lean) exhibits a strict-PPT lifted
   adversary whose linked environment fails `Environment.IsPPT` without a reply cap.
 
+## Audit authenticated global ports
+
+For deployments using `GlobalSetup/Authenticated.lean`, check the following additional
+assumptions before applying `AuthEmulatesWithin.compose`.
+
+- Only the binding layer connects to the raw `Stamped` setup. Check each component's
+  reservation in both worlds. A machine can select any position in its own reservation.
+  Use `atPosition` for a fixed origin or verify the handler's choice separately.
+- Check `owner` against the static party assignment. For corruption set `C`, `routeAccess`
+  gives both the adversary and simulator `access` to their own origin and positions
+  delegated to parties in `C`. An unowned position is never delegated. Check forwarded
+  requests separately, since a caller may induce the component to act on its behalf.
+- The replacement context has the larger `outside` view, including every unreserved
+  position. Establish disjoint reservations for the lifetime of the same setup. When
+  using `SessionPath`, check that concrete encodings preserve the required separation.
+
 ## Map a real deployment to the model
 
 Before relying on a UC theorem for an implemented protocol, verify these seven boundaries:

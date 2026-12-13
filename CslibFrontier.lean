@@ -1900,6 +1900,7 @@ public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.W
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLine
 public import CslibFrontier.Probability.AntiConcentration.BallSincIntegral
 public import CslibFrontier.GameTheory.Market.SpendingConstraint
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 public import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Prune
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Double
@@ -13438,6 +13439,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Biase
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 public import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 public import CslibFrontier.GameTheory.Graphical.ExactTreeNash
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Reduction
 public import CslibFrontier.Foundations.Data.Code.Varshamov
