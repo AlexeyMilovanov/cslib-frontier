@@ -27,6 +27,9 @@ specializing or rebuilding the circuit.
   visible seeds while keeping both the circuit cut and genuinely hidden inputs fixed.
 * `abs_correlation_seededQuadForms_le_of_witnessTailSecondMoment` uses a second witness-tail
   moment and Jensen's inequality to remove the additive `d + 3` loss from the rank gap.
+* `abs_correlation_seededQuadForms_le_of_witnessAverageTail` trades the old `d + 3` term in the
+  rank-gap hypothesis for an explicit first-moment multiplier, using the binomial-basis
+  factorial-moment estimate on each seed.
 -/
 
 public section
@@ -65,31 +68,6 @@ private theorem expect_fixedSuffixSum_div_le {n k : ℕ}
   rw [hsum]
   simpa only [pow_add, mul_assoc, mul_comm, mul_left_comm] using h
 
-/-- Charge the degree-`d` binomial tail on one visible-seed slice of a fixed network cut.
-The cut, crossing-state type and data partition are independent of the fixed suffix. -/
-private theorem Network.abs_correlation_fixedSuffix_le_of_binomialTail {n k : ℕ}
-    (N : Network Bool (Fin (n + k)) V E) (L : Set V) (z : Fin k → Bool)
-    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) {d : ℕ} (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
-    (ht : (∑ x : Fin n → Bool,
-      (((N.feasibleCutStates L (Fin.append x z)).ncard - 1).choose d : ℝ)) ≤
-        δ * 2 ^ n)
-    (hgap : (2 : ℝ) ^ (((N.edgeCut L).ncard + 1) * d + d + 3) ≤
-      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank (Fin.castAdd k ⁻¹' N.readIn L)) :
-    |correlation {x | BitString.quadForm Q x}
-      {x | Fin.append x z ∈ N.accepted}| ≤ 2 * δ + r := by
-  have hstates (x : Fin n → Bool) :
-      (N.fixSuffix z).feasibleCutStates L x = N.feasibleCutStates L (Fin.append x z) := rfl
-  have hread : (N.fixSuffix z).readIn L = Fin.castAdd k ⁻¹' N.readIn L := rfl
-  have hcut : (N.fixSuffix z).edgeCut L = N.edgeCut L := rfl
-  have haccepted : (N.fixSuffix z).accepted = {x | Fin.append x z ∈ N.accepted} := rfl
-  rw [← haccepted]
-  apply (N.fixSuffix z).abs_correlation_le_of_binomialTail L Q hd hr
-  · simp_rw [hstates]
-    rw [Fintype.card_fin]
-    exact ht
-  · rw [hcut, hread]
-    exact hgap
-
 /-- Fixed-suffix form of the feasible-state second-moment endpoint. -/
 private theorem Network.abs_correlation_fixedSuffix_le_of_binomialTailSecondMoment {n k : ℕ}
     (N : Network Bool (Fin (n + k)) V E) (L : Set V) (z : Fin k → Bool)
@@ -112,92 +90,6 @@ private theorem Network.abs_correlation_fixedSuffix_le_of_binomialTailSecondMome
   have haccepted : (N.fixSuffix z).accepted = {x | Fin.append x z ∈ N.accepted} := rfl
   rw [haccepted] at H
   simpa only [Real.sq_sqrt hη] using H
-
-/-- Charge the accepting-witness tail on one fixed visible-seed slice of a circuit. The cut is
-chosen in the network that hides only the final `t` witness inputs, so neither the cut nor its
-crossing-state space depends on the seed `z`. -/
-private theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessTail {σ : Signature}
-    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
-    (Acc : Set Bool) (L : Set (Compiler.Vertex c)) (z : Fin k → Bool)
-    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
-    (ht : (∑ x : Fin n → Bool,
-      (({y : Fin t → Bool |
-        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-        δ * 2 ^ n)
-    (hgap : (2 : ℝ) ^
-        ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3) ≤
-      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
-        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
-    |correlation {x | BitString.quadForm Q x}
-      {x | ∃ y : Fin t → Bool,
-        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}| ≤ 2 * δ + r := by
-  let N := Compiler.hiddenNetwork c I fun _ => Acc
-  have hacc : {x : Fin n → Bool | Fin.append x z ∈ N.accepted} =
-      {x | ∃ y : Fin t → Bool,
-        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc} := by
-    ext x
-    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one, Set.mem_ofPred_eq]
-  rw [← hacc]
-  refine N.abs_correlation_fixedSuffix_le_of_binomialTail L z Q hd hr ?_ hgap
-  refine le_trans (Finset.sum_le_sum fun x _ => ?_) ht
-  exact_mod_cast Nat.choose_le_choose d (Nat.sub_le_sub_right
-    (ncard_feasibleCutStates_le_witnesses c I Acc L (Fin.append x z)) 1)
-
-/-- Average a raw accepting-witness tail over all visible seeds. The circuit cut and its data
-partition are fixed before the seed; only the quadratic form and its rank may depend on the seed.
-Seeds in `B` are charged by their density. -/
-theorem abs_correlation_seededQuadForms_le_of_witnessTail {σ : Signature}
-    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
-    (Acc : Set Bool) (L : Set (Compiler.Vertex c))
-    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
-    (S : Set (Fin (n + k) → Bool))
-    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
-    (B : Set (Fin k → Bool)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
-    (ht : (∑ u : Fin (n + k) → Bool,
-      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-        δ * 2 ^ (n + k))
-    (hgap : ∀ z ∉ B, (2 : ℝ) ^
-        ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3) ≤
-      r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank
-        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
-    |correlation S
-      {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
-        2 * δ + r + B.ncard / (2 : ℝ) ^ k := by
-  classical
-  let a := fun z : Fin k → Bool => ∑ x : Fin n → Bool,
-    (({y : Fin t → Bool |
-      c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)
-  let δz := fun z => a z / (2 : ℝ) ^ n
-  have hpow : (0 : ℝ) < 2 ^ n := by positivity
-  have ha (z) : 0 ≤ a z := Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _
-  have htail : (∑ z, a z) = ∑ u : Fin (n + k) → Bool,
-      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ) := by
-    rw [← Equiv.sum_comp ((Equiv.prodComm _ _).trans (Fin.appendEquiv (α := Bool) n k)),
-      Fintype.sum_prod_type]
-    rfl
-  apply abs_correlation_le_of_append_of_average S _ B (fun z => 2 * δz z)
-  · intro z
-    exact mul_nonneg (by norm_num) (div_nonneg (ha z) hpow.le)
-  · exact hr
-  · have heq : (∑ z, 2 * δz z) = 2 * (∑ z, a z) / 2 ^ n := by
-      dsimp only [δz]
-      rw [← Finset.mul_sum, ← Finset.sum_div]
-      ring
-    rw [heq, div_le_iff₀ hpow, htail]
-    have ht' := ht
-    rw [pow_add] at ht'
-    have hk0 : (0 : ℝ) ≤ 2 ^ k := by positivity
-    have hn0 : (0 : ℝ) ≤ 2 ^ n := by positivity
-    nlinarith only [ht', hk0, hn0]
-  · intro z hz
-    have hs : {x | Fin.append x z ∈ S} = {x | BitString.quadForm (Q z) x} :=
-      Set.ext fun x => hS x z
-    rw [hs]
-    have htz : a z ≤ δz z * 2 ^ n := by
-      change a z ≤ (a z / 2 ^ n) * 2 ^ n
-      rw [div_mul_cancel₀ _ hpow.ne']
-    exact abs_correlation_quadForm_fixedSuffix_le_of_witnessTail c I Acc L z (Q z) hd hr htz
-      (hgap z hz)
 
 /-- Charge first and second accepting-witness tail moments on one visible-seed slice. The
 second-moment multiplier is averaged over seeds by the public theorem below. -/
@@ -297,5 +189,152 @@ theorem abs_correlation_seededQuadForms_le_of_witnessTailSecondMoment {σ : Sign
       (div_mul_cancel₀ (∑ x : Fin n → Bool, e (Fin.append x z)) hn.ne').ge
   · simpa only [e, ηz] using
       (div_mul_cancel₀ (∑ x : Fin n → Bool, (e (Fin.append x z)) ^ 2) hn.ne').ge
+
+/-- Charge only the average accepting-witness tail on one fixed visible-seed slice. The
+binomial-basis factorial-moment bound controls the Frobenius contribution without a separate
+second moment. -/
+private theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessAverageTail
+    {σ : Signature} {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1)
+    (I : Interpretation σ Bool) (Acc : Set Bool) (L : Set (Compiler.Vertex c))
+    (z : Fin k → Bool) (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (hd : 0 < d)
+    {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin t → Bool |
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n)
+    (hgap : (2 : ℝ) ^ ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation {x | BitString.quadForm Q x}
+      {x | ∃ y : Fin t → Bool,
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}| ≤
+      2 * δ + √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * r := by
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have hstates (x : Fin n → Bool) :
+      (N.fixSuffix z).feasibleCutStates L x = N.feasibleCutStates L (Fin.append x z) := rfl
+  have ht' : (∑ x : Fin n → Bool,
+      ((((N.fixSuffix z).feasibleCutStates L x).ncard - 1).choose d : ℝ)) ≤ δ * 2 ^ n :=
+    (Finset.sum_le_sum fun x _ => by
+      rw [hstates]
+      exact_mod_cast Nat.choose_le_choose d (Nat.sub_le_sub_right
+        (ncard_feasibleCutStates_le_witnesses c I Acc L (Fin.append x z)) 1)).trans ht
+  have H := (N.fixSuffix z).abs_correlation_le_of_binomialAverageTail
+    L Q hd hr (by rw [Fintype.card_fin]; exact ht') hgap
+  have haccepted : (N.fixSuffix z).accepted = {x | Fin.append x z ∈ N.accepted} := rfl
+  have hacc : {x | Fin.append x z ∈ N.accepted} = {x | ∃ y : Fin t → Bool,
+      c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc} := by
+    ext x
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one, Set.mem_ofPred_eq]
+  rw [haccepted, hacc] at H
+  exact H
+
+/-- **Seeded average-tail criterion.** A single global degree-`d` accepting-witness-tail
+bound controls both the approximation error and the binomial-basis factorial moments after
+averaging over visible seeds. Compared with `abs_correlation_seededQuadForms_le_of_witnessTail`,
+the rank-gap hypothesis drops `d + 3` in exchange for the explicit multiplier
+`√(1 + 4 * (2 ^ d - 1) * (1 + δ))` on `r`. This improves the constant factor when `δ ≤ 1 / 2`,
+but retains exponential dependence on `d`. -/
+theorem abs_correlation_seededQuadForms_le_of_witnessAverageTail {σ : Signature}
+    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
+    (Acc : Set Bool) (L : Set (Compiler.Vertex c))
+    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
+    (S : Set (Fin (n + k) → Bool))
+    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
+    (B : Set (Fin k → Bool)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ u : Fin (n + k) → Bool,
+      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ (n + k))
+    (hgap : ∀ z ∉ B, (2 : ℝ) ^
+        ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation S
+      {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
+        2 * δ + √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * r +
+          B.ncard / (2 : ℝ) ^ k := by
+  classical
+  let e := fun u : Fin (n + k) → Bool =>
+    (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)
+  let δz := fun z : Fin k → Bool => (∑ x : Fin n → Bool, e (Fin.append x z)) / (2 : ℝ) ^ n
+  let A := (2 : ℝ) ^ d - 1
+  let b := fun z => 1 + 4 * A * (1 + δz z)
+  have hn : (0 : ℝ) < 2 ^ n := by positivity
+  have hδz (z) : 0 ≤ δz z := div_nonneg (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) hn.le
+  have hA : 0 ≤ A := by
+    exact sub_nonneg.mpr (by exact_mod_cast Nat.one_le_two_pow (n := d))
+  have hδavg : (𝔼 z, δz z) ≤ δ := by
+    simpa only [δz] using expect_fixedSuffixSum_div_le e ht
+  have hAavg : (𝔼 z, 2 * δz z) ≤ 2 * δ := by
+    rw [← Finset.mul_expect]
+    exact mul_le_mul_of_nonneg_left hδavg (by norm_num)
+  have hBavg : (𝔼 z, b z) ≤ 1 + 4 * A * (1 + δ) := by
+    dsimp only [b]
+    rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect,
+      Finset.expect_add_distrib, Fintype.expect_const]
+    gcongr
+  change |correlation S {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
+    2 * δ + √(1 + 4 * A * (1 + δ)) * r + B.ncard / (2 : ℝ) ^ k
+  refine abs_correlation_le_of_append_of_averageSecondMoment S
+    {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc} B
+    (fun z => 2 * δz z) b (fun z => mul_nonneg (by norm_num) (hδz z))
+    (fun z => by dsimp only [b]; positivity) hr hAavg hBavg ?_
+  intro z hz
+  have hs : {x | Fin.append x z ∈ S} = {x | BitString.quadForm (Q z) x} :=
+    Set.ext fun x => hS x z
+  rw [hs]
+  apply abs_correlation_quadForm_fixedSuffix_le_of_witnessAverageTail
+    c I Acc L z (Q z) hd hr (hgap := hgap z hz)
+  simpa only [e, δz] using
+    (div_mul_cancel₀ (∑ x : Fin n → Bool, e (Fin.append x z)) hn.ne').ge
+
+/-- Average a raw accepting-witness tail over all visible seeds. The circuit cut and its data
+partition are fixed before the seed; only the quadratic form and its rank may depend on the seed.
+This is the rescaled `d + 3`-gap form of
+`abs_correlation_seededQuadForms_le_of_witnessAverageTail`. -/
+theorem abs_correlation_seededQuadForms_le_of_witnessTail {σ : Signature}
+    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
+    (Acc : Set Bool) (L : Set (Compiler.Vertex c))
+    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
+    (S : Set (Fin (n + k) → Bool))
+    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
+    (B : Set (Fin k → Bool)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ u : Fin (n + k) → Bool,
+      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ (n + k))
+    (hgap : ∀ z ∉ B, (2 : ℝ) ^
+        ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3) ≤
+      r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation S
+      {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
+        2 * δ + r + B.ncard / (2 : ℝ) ^ k := by
+  by_cases hδ : 1 ≤ 2 * δ
+  · have hB : 0 ≤ B.ncard / (2 : ℝ) ^ k := by positivity
+    exact (abs_correlation_le_one _ _).trans (by linarith)
+  have hpow : (0 : ℝ) < (2 : ℝ) ^ (d + 3) := by positivity
+  have hgap' (z) (hz : z ∉ B) : (2 : ℝ) ^
+      ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      (r / √((2 : ℝ) ^ (d + 3))) ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L) := by
+    rw [div_pow, Real.sq_sqrt hpow.le, div_mul_eq_mul_div, le_div_iff₀ hpow, ← pow_add,
+      ← add_assoc]
+    exact hgap z hz
+  refine (abs_correlation_seededQuadForms_le_of_witnessAverageTail c I Acc L Q S hS B hd
+    (by positivity) ht hgap').trans ?_
+  have h2d : (1 : ℝ) ≤ (2 : ℝ) ^ d := by
+    exact_mod_cast Nat.one_le_two_pow (n := d)
+  have hcoef : 1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ) ≤ (2 : ℝ) ^ (d + 3) := by
+    have : 4 * ((2 : ℝ) ^ d - 1) * (1 + δ) ≤
+        4 * ((2 : ℝ) ^ d - 1) * (3 / 2) := by
+      gcongr
+      linarith
+    rw [pow_add]
+    norm_num at *
+    linarith
+  gcongr
+  calc
+    √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * (r / √((2 : ℝ) ^ (d + 3))) ≤
+        √((2 : ℝ) ^ (d + 3)) * (r / √((2 : ℝ) ^ (d + 3))) := by gcongr
+    _ = r := mul_div_cancel₀ r (Real.sqrt_ne_zero'.mpr hpow)
 
 end Cslib.Circuits.Frontier
