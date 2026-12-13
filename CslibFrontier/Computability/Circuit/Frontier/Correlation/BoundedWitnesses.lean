@@ -13,12 +13,15 @@ public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Tactic.RealLog
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
-# Quadratic correlation for circuits with bounded or infrequently large witness counts
+# Quadratic correlation for circuits from witness tails and scaled sums
 
 Fix `d ≥ 1`. Let a Boolean circuit on `n` visible bits and any number of hidden bits have
 fan-in at most two and at most `(1 + 1.80002 / d) n` inner gates. If `a` counts accepting
@@ -33,6 +36,14 @@ visible inputs read, plus one. If at least `2.1 n / (1000000 d)` inputs are unre
 their cut already gives the bound. Otherwise a matched-pair layout gives a narrow cut
 where the first moment bound on the feasible state counts applies.
 
+A second criterion allows signed weights on witness bits and a product scale on visible
+bits. Such a scale factors across every cut, including the one found by the layout.
+For example, impose the local tests `aᵢ ∨ (yᵢ = bᵢ)` on disjoint visible pairs `aᵢ, bᵢ`
+and hidden bits `yᵢ`, together with a predicate on the visible input alone. Each true `aᵢ`
+doubles the number of witnesses on acceptance. Assigning a visible factor of one half to
+that value makes every positive count one. The singleton list then gives zero residual
+and unit mean square, even for exponentially large raw counts.
+
 ## Main results
 
 * `abs_correlation_quadForm_le_of_witnessTail` gives the finite cut bound for this mean.
@@ -43,7 +54,9 @@ where the first moment bound on the feasible state counts applies.
 * `abs_correlation_quadForm_le_of_witnessAverageTail` controls those moments from the average
   witness tail itself, with no additional distributional hypothesis.
 * `eventually_abs_correlation_hardForm_le_of_witnessTail` gives its gate-count version.
-
+* `eventually_abs_correlation_hardForm_le_of_productResidual` permits product weights on both
+  visible and witness bits. It retains the exponential residual if the approximating sign has
+  mean square at most `2 ^ (d + 3)`. The mean interpolation error is charged separately.
 * `sq_correlation_quadForm_mul_le_of_boundedWitnesses` gives the finite cut obstruction.
 * `eventually_abs_correlation_hardForm_le_of_boundedWitnesses` gives the gate bound.
 
@@ -270,21 +283,17 @@ private theorem small_of_unread {V E : Type} (N : Network Bool (Fin n) V E)
   rw [hc, Nat.cast_zero]
   linarith
 
-/-- **Average witness tail at a linear gate budget.** For fixed positive `d` and large
-visible length and at most `(1 + 1.80002 / d) n` inner gates, bound absolute correlation
-by twice the average binomial tail plus the bounded-ambiguity error. The budget `δ` may
-depend on the circuit and the length. -/
-theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
+private theorem eventually_small_or_gap (hd : 1 ≤ d) :
     ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
       (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 90001 / 50000 * n →
-      ∀ δ : ℝ,
-      (∑ x : Fin n → Bool,
-        (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-          δ * 2 ^ n →
+      let r := (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n)
       |correlation {x | hardForm n x}
-        {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-          2 * δ + (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n) := by
+        {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤ r ∨
+      ∃ L : Set (Compiler.Vertex c),
+        (2 : ℝ) ^ ((((Compiler.graph c).edgeCut L).ncard + 1) * d + d + 3) ≤
+          r ^ 2 * 2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank
+            ((Compiler.hiddenNetwork c I fun _ => Acc).readIn L) := by
   let γ : ℝ := (1 / 1000000) / d
   have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
   have hγ : 0 < γ := div_pos (by norm_num) (zero_lt_one.trans_le hd')
@@ -295,7 +304,7 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
     Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul isLittleO_hardDeficiency
       (show 0 < γ / 100 by positivity),
     eventually_const_le_mul 20 hγ] with n hlayout he hn
-  intro k σ I Acc c hfan hsize δ ht
+  intro k σ I Acc c hfan hsize
   let N := Compiler.hiddenNetwork c I fun _ => Acc
   have hacc : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
     simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
@@ -303,10 +312,9 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
       ((n / 2 : ℕ) : ℝ) ≤ (hardMatrix n + (hardMatrix n)ᵀ).cutRank U + γ / 100 * n :=
     (half_le_cutRank_hardMatrix_add n U hU).trans (add_le_add_right he _)
   by_cases hm : 21 / 10 * γ * n ≤ ((min N.readᶜ.ncard (n / 2) : ℕ) : ℝ)
-  · have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
-      ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
+  · left
     rw [← hacc]
-    exact (small_of_unread N hn hQ hm).trans (le_add_of_nonneg_left (by positivity))
+    exact small_of_unread N hn hQ hm
   have hhalf : 21 / 10 * γ * n ≤ ((n / 2 : ℕ) : ℝ) := by
     have hh : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
       exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
@@ -328,8 +336,7 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
     (Compiler.card_vertex_le hfan) hsize (by linarith only [hm, ht'])
   obtain ⟨t, -, hX⟩ := N.exists_ncard_readIn_initial_eq π
     (Compiler.ncard_readAt_hiddenNetwork_le c I _) hread
-  refine abs_correlation_quadForm_le_of_witnessTail c I Acc (π.initial t) (hardMatrix n)
-    hd (by positivity) ht ?_
+  refine .inr ⟨π.initial t, ?_⟩
   let G := Compiler.graph c
   let m := (G.width π + 1) * d
   let ρ := (hardMatrix n + (hardMatrix n)ᵀ).cutRank (N.readIn (π.initial t))
@@ -343,6 +350,112 @@ theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
     (Nat.add_le_add_right (Nat.add_le_add_right hm' d) 3)).trans ?_
   change (2 : ℝ) ^ (m + d + 3) ≤ (2 ^ (-γ * n)) ^ 2 * 2 ^ ρ
   real_log [he]
+
+/-- **Average witness tail at a linear gate budget.** For fixed positive `d` and large
+visible length and at most `(1 + 1.80002 / d) n` inner gates, bound absolute correlation
+by twice the average binomial tail plus the bounded-ambiguity error. The budget `δ` may
+depend on the circuit and the length. -/
+theorem eventually_abs_correlation_hardForm_le_of_witnessTail (hd : 1 ≤ d) :
+    ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
+      (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
+      (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 90001 / 50000 * n →
+      ∀ δ : ℝ,
+      (∑ x : Fin n → Bool,
+        (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+          δ * 2 ^ n →
+      |correlation {x | hardForm n x}
+        {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
+          2 * δ + (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n) := by
+  filter_upwards [eventually_small_or_gap hd] with n hn
+  intro k σ I Acc c hfan hsize δ ht
+  rcases hn k σ I Acc c hfan hsize with hs | ⟨L, hgap⟩
+  · have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
+      ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
+    exact hs.trans (le_add_of_nonneg_left (by positivity))
+  exact abs_correlation_quadForm_le_of_witnessTail c I Acc L (hardMatrix n)
+    hd (by positivity) ht hgap
+
+private theorem spectrumRankBound_le_two_pow (w d h : ℕ) (hh : h ≤ 1) :
+    spectrumRankBound (2 ^ w) h d 0 ≤ 2 ^ ((w + 1) * d) := by
+  calc
+    _ ≤ spectrumRankBound (2 ^ w) 1 d 0 := by
+      unfold spectrumRankBound
+      refine Finset.sum_le_sum fun s _ => Finset.sum_le_sum fun t _ => Nat.mul_le_mul_left _ ?_
+      simp only [Nat.multichoose_eq]
+      exact Nat.choose_le_choose _ (Nat.sub_le_sub_right (Nat.add_le_add_right hh _) _)
+    _ ≤ (2 ^ w + 1) ^ d := by
+      rw [spectrumRankBound_one_zero]
+      exact Nat.choose_add_le_add_one_pow _ _
+    _ ≤ _ := by
+      rw [pow_mul, pow_succ, mul_two]
+      exact Nat.pow_le_pow_left (Nat.add_le_add_left Nat.one_le_two_pow _) _
+
+open Classical in
+/-- A product scale on visible bits has rank at most one across every cut. Interpolate
+the scaled signed witness sum on a fixed list and pay only the mean residual on acceptance
+and the second moment of the approximating sign. -/
+theorem eventually_abs_correlation_hardForm_le_of_productResidual (hd : 1 ≤ d) :
+    ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
+      (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
+      (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 90001 / 50000 * n →
+      ∀ (w : Fin k → Bool → ℝ) (v : Fin n → Bool → ℝ) (D : Finset ℝ), D.card ≤ d →
+      let T := {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}
+      let z := fun x => weightedWitnessCount c I (fun _ => Acc) w x * ∏ i, v i (x i)
+      let R := fun x => ∏ u ∈ D, (1 - u⁻¹ * z x)
+      let P := ∑ x, (1 - 2 * R x) ^ 2
+      let p := max 1 (√(P / (2 ^ (d + 3) * 2 ^ n)))
+      ∀ δ : ℝ,
+        (∑ x, if x ∈ T then |R x| else 0) ≤ δ * 2 ^ n →
+        |correlation {x | hardForm n x} T| ≤
+          2 * δ + p * (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n) := by
+  filter_upwards [eventually_small_or_gap hd] with n hn
+  intro k σ I Acc c hfan hsize w v D hD T z R P p δ herr
+  have hp : 1 ≤ p := le_max_left _ _
+  let r := (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n)
+  have hr : 0 ≤ r := by
+    unfold r
+    positivity
+  have hp' : 0 ≤ p := zero_le_one.trans hp
+  have hmass : P ≤ p ^ 2 * (2 ^ (d + 3) * 2 ^ n) := by
+    rw [← div_le_iff₀ (by positivity)]
+    exact (Real.sqrt_le_iff.mp (show √(P / (2 ^ (d + 3) * 2 ^ n)) ≤ p from le_max_right _ _)).2
+  rcases hn k σ I Acc c hfan hsize with hs | ⟨L, hgap⟩
+  · have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
+      ((Finset.sum_nonneg fun _ _ => by split <;> positivity).trans herr) (by positivity)
+    exact hs.trans ((le_mul_of_one_le_left hr hp).trans (le_add_of_nonneg_left (by positivity)))
+  let X := (Compiler.hiddenNetwork c I fun _ => Acc).readIn L
+  let G := Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) =>
+    (∏ a : X, v a (i a)) * ∏ b : ↥Xᶜ, v b (j b)
+  have hG : G.rank ≤ 1 := Matrix.rank_outer_le_one _ _
+  have hprod (x : Fin n → Bool) :
+      G (X.domRestrict x) (Xᶜ.domRestrict x) = ∏ i, v i (x i) :=
+    Fintype.prod_subtype_mul_prod_subtype (· ∈ X) (fun i => v i (x i))
+  have H := abs_correlation_quadForm_le_of_witnessResidual c I (fun _ => Acc)
+    (a := d) (b := 0) L (hardMatrix n) w G (fun _ => D) (fun _ => ∅)
+    (fun _ => hD) (fun _ => le_rfl)
+  dsimp only at H
+  unfold X at hprod
+  simp only [hprod, Finset.prod_empty, mul_one, Fin.forall_fin_one] at H
+  refine le_of_mul_le_mul_right ?_ (show (0 : ℝ) < 2 ^ n by positivity)
+  refine H.trans ?_
+  rw [add_mul, mul_assoc 2]
+  refine add_le_add (mul_le_mul_of_nonneg_left herr (by norm_num)) ?_
+  let W := ((Compiler.graph c).edgeCut L).ncard
+  let ρ := (hardMatrix n + (hardMatrix n)ᵀ).cutRank X
+  have hK : (spectrumRankBound (2 ^ W) G.rank d 0 : ℝ) * 2 ^ (d + 3) ≤ r ^ 2 * 2 ^ ρ := by
+    refine le_trans ?_ hgap
+    rw [Nat.add_assoc, pow_add (2 : ℝ) _ (d + 3)]
+    refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+    exact_mod_cast spectrumRankBound_le_two_pow W d _ hG
+  refine Real.sqrt_le_iff.mpr ⟨by positivity, (div_le_iff₀ (by positivity)).mpr ?_⟩
+  let K : ℝ := spectrumRankBound (2 ^ W) G.rank d 0
+  change K * P * 2 ^ n ≤ (p * r * 2 ^ n) ^ 2 * 2 ^ ρ
+  calc
+    _ ≤ K * (p ^ 2 * (2 ^ (d + 3) * 2 ^ n)) * 2 ^ n := by gcongr
+    _ = K * 2 ^ (d + 3) * (p ^ 2 * (2 ^ n) ^ 2) := by ring
+    _ ≤ r ^ 2 * 2 ^ ρ * (p ^ 2 * (2 ^ n) ^ 2) :=
+      mul_le_mul_of_nonneg_right hK (by positivity)
+    _ = _ := by ring
 
 /-- **Bounded-witness gate lower bound.** For each fixed positive `d`, every circuit of
 fan-in at most two with at most `(1 + 9/(5d)) n` inner gates and at most `d` accepting
