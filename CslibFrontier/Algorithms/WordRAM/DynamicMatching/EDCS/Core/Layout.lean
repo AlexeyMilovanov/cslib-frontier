@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Spec
 public import CslibFrontier.Computability.WordRAM.GhostLoop
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -35,8 +36,8 @@ base addresses inside `[base, base + P.space)`, and reusable `Basis.standard` Wo
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_loadHdr_step`, `exec_storeHdr_step`,
-  `exec_loadArr_step`, `exec_storeArr_step`: compositional step certificates with exact register and
-  memory frame guarantees.
+  `exec_loadArr_step`, `exec_storeArr_step`, `exec_mulAdd_step`: compositional step certificates
+  with exact register and memory frame guarantees.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.ptrSlotVal_edge`, `ptrSlotVal_left`,
   `ptrSlotVal_right`, `aHK_end_eq`: address-layout arithmetic identities.
 
@@ -618,6 +619,17 @@ theorem exec_subOne_step {w v : ℕ} {dst src : Fin 48} {x : Data 48}
     ExecWithin w (ram[ dst ← src - rOne ] : Code .standard 48) x (x.set dst (v - 1)) 1 := by
   refine WP.execWithin ?_
   wram_exec [hs, h1, hfit]
+  rfl
+
+/-- Two-instruction multiply-and-add stride index step `dst1 ← vReg * rBetaScan;
+dst2 ← dst1 + offReg`. -/
+theorem exec_mulAdd_step {w v bs off : ℕ} {vReg offReg dst1 dst2 : Fin 48} {x : Data 48}
+    (hv : x.regs vReg = v) (hbs : x.regs rBetaScan = bs) (hoff : x.regs offReg = off)
+    (hne : offReg ≠ dst1) (hf2 : Fits w (v * bs + off)) :
+    ExecWithin w (ram[ dst1 ← vReg * rBetaScan; dst2 ← dst1 + offReg ] : Code .standard 48) x
+      ((x.set dst1 (v * bs)).set dst2 (v * bs + off)) 2 := by
+  refine WP.execWithin ?_
+  wram_exec [hv, hbs, hoff, hne, (by fits : Fits w (v * bs)), hf2]
   rfl
 
 private theorem exec_set_storeHdr_step {w base slot v' t : ℕ} {c : Code .standard 48}

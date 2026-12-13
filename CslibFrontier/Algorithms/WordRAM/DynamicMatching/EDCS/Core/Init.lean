@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invariants
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 
@@ -110,36 +112,36 @@ theorem exec_allocSpanCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound
       (P.nL * P.betaScan + P.nL * P.betaScan) + P.nR * P.betaScan := by
     unfold Params.space
     ring
-  have hfit_80 : Fits w 80 := hfit_sp.of_le (by omega)
-  have hfit_14 : Fits w 14 := hfit_sp.of_le (by omega)
-  have hfit_17 : Fits w 17 := hfit_sp.of_le (by omega)
-  have hfit_15 : Fits w 15 := hfit_sp.of_le (by omega)
-  have hfit_b80 : Fits w (base + 80) := hfit_sp.of_le (by omega)
-  have hfit_14m : Fits w (14 * P.maxEdges) := hfit_sp.of_le (by omega)
-  have hfit_s1 : Fits w (base + 80 + 14 * P.maxEdges) := hfit_sp.of_le (by omega)
-  have hfit_17l : Fits w (17 * P.nL) := hfit_sp.of_le (by omega)
-  have hfit_s2 : Fits w (base + 80 + 14 * P.maxEdges + 17 * P.nL) := hfit_sp.of_le (by omega)
-  have hfit_15r : Fits w (15 * P.nR) := hfit_sp.of_le (by omega)
-  have hfit_s3 : Fits w (base + 80 + 14 * P.maxEdges + 17 * P.nL + 15 * P.nR) :=
-    hfit_sp.of_le (by omega)
-  have hfit_lb : Fits w (P.nL * P.betaScan) := hfit_sp.of_le (by omega)
-  have hfit_2lb : Fits w (P.nL * P.betaScan + P.nL * P.betaScan) := hfit_sp.of_le (by omega)
+  have hfit_80 : Fits w 80 := by fits
+  have hfit_14 : Fits w 14 := by fits
+  have hfit_17 : Fits w 17 := by fits
+  have hfit_15 : Fits w 15 := by fits
+  have hfit_b80 : Fits w (base + 80) := by fits
+  have hfit_14m : Fits w (14 * P.maxEdges) := by fits
+  have hfit_s1 : Fits w (base + 80 + 14 * P.maxEdges) := by fits
+  have hfit_17l : Fits w (17 * P.nL) := by fits
+  have hfit_s2 : Fits w (base + 80 + 14 * P.maxEdges + 17 * P.nL) := by fits
+  have hfit_15r : Fits w (15 * P.nR) := by fits
+  have hfit_s3 : Fits w (base + 80 + 14 * P.maxEdges + 17 * P.nL + 15 * P.nR) := by fits
+  have hfit_lb : Fits w (P.nL * P.betaScan) := by fits
+  have hfit_2lb : Fits w (P.nL * P.betaScan + P.nL * P.betaScan) := by fits
   have hfit_s4 : Fits w (base + 80 + 14 * P.maxEdges + 17 * P.nL + 15 * P.nR +
-      (P.nL * P.betaScan + P.nL * P.betaScan)) := hfit_sp.of_le (by omega)
-  have hfit_rb : Fits w (P.nR * P.betaScan) := hfit_sp.of_le (by omega)
+      (P.nL * P.betaScan + P.nL * P.betaScan)) := by fits
+  have hfit_rb : Fits w (P.nR * P.betaScan) := by fits
   have hfit_s5 : Fits w (base + 80 + 14 * P.maxEdges + 17 * P.nL + 15 * P.nR +
-      (P.nL * P.betaScan + P.nL * P.betaScan) + P.nR * P.betaScan) := hfit_sp.of_le (by omega)
+      (P.nL * P.betaScan + P.nL * P.betaScan) + P.nR * P.betaScan) := by fits
   refine WP.exists_execWithin ?_
   wram_exec [allocSpanCode, hfr, hp0, hp1, hp2, hp4, hfit_80, hfit_14, hfit_17, hfit_15,
     hfit_b80, hfit_14m, hfit_s1, hfit_17l, hfit_s2, hfit_15r, hfit_s3, hfit_lb, hfit_2lb,
     hfit_s4, hfit_rb, hfit_s5]
-  refine ⟨rfl, by wram_simp, by wram_simp; omega, ?_⟩
+  refine ⟨rfl, by wram_simp, by
+    wram_simp
+    omega, ?_⟩
   intro j
   have h1 : initParamMap j ≠ rBase := by fin_cases j <;> decide
   have h2 : initParamMap j ≠ rFrontier := by fin_cases j <;> decide
   have h3 : initParamMap j ≠ rVal := by fin_cases j <;> decide
-  simp only [Data.set, Function.update_of_ne h1, Function.update_of_ne h2,
-    Function.update_of_ne h3]
+  update_simp
   exact hpar j
 
 private def initHdrParamsCode : Code .standard 48 :=
@@ -203,8 +205,8 @@ private theorem exec_initPtrRunCode {w base startSlot count startVal stride : �
       (∀ a, ¬(base + startSlot ≤ a ∧ a < base + (startSlot + count)) → y.mem a = x.mem a) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hs_ne
   obtain ⟨hs_idx, hs_lim, hs_ptr, hs_val⟩ := hs_ne
-  have hfit_s : Fits w startSlot := hfit_slot.of_le (by omega)
-  have hfit_sc : Fits w (startSlot + count) := hfit_slot.of_le (by omega)
+  have hfit_s : Fits w startSlot := by fits
+  have hfit_sc : Fits w (startSlot + count) := by fits
   let x₀ := (x.set rIdx startSlot).set rLim (startSlot + count)
   have hpre : ExecWithin w (ram[ rIdx ← #startSlot; rLim ← #(startSlot + count) ] :
       Code .standard 48) x x₀ 2 := by
@@ -232,13 +234,12 @@ private theorem exec_initPtrRunCode {w base startSlot count startVal stride : �
       set j := count - (rem + 1) with hj_def
       have hrem_le := hz.rem_le
       have hj_lt : j < count := by omega
-      have hfit_a : Fits w (base + (startSlot + j)) := hfit_slot.of_le (by omega)
-      have hfit_v : Fits w (startVal + j * stride + stride) :=
-        hfit_val.of_le (by
-          have : (j + 1) * stride ≤ count * stride := Nat.mul_le_mul_right stride (by omega)
-          have hr : (j + 1) * stride = j * stride + stride := by ring
-          omega)
-      have hfit_i : Fits w (startSlot + j + 1) := hfit_slot.of_le (by omega)
+      have hfit_a : Fits w (base + (startSlot + j)) := by fits
+      have hfit_v : Fits w (startVal + j * stride + stride) := by
+        have : (j + 1) * stride ≤ count * stride := Nat.mul_le_mul_right stride (by omega)
+        have hr : (j + 1) * stride = j * stride + stride := by ring
+        fits
+      have hfit_i : Fits w (startSlot + j + 1) := by fits
       let z₁ := (((z.set rPtr (base + (startSlot + j))).write (base + (startSlot + j))
         (startVal + j * stride)).set rVal (startVal + j * stride + stride)).set rIdx
         (startSlot + j + 1)
@@ -250,13 +251,17 @@ private theorem exec_initPtrRunCode {w base startSlot count startVal stride : �
       have hInv₁ : PtrRunInv base startSlot count startVal stride strideReg x rem z₁ := by
         have hsub : count - rem = j + 1 := by omega
         refine ⟨by omega, by wram_simp [z₁, hz.base_eq], by wram_simp [z₁, hz.one_eq],
-          by wram_simp [z₁, hz.lim_eq], by wram_simp [z₁]; omega,
-          by wram_simp [z₁, hsub]; ring,
+          by wram_simp [z₁, hz.lim_eq], by
+            wram_simp [z₁]
+            omega,
+          by
+            wram_simp [z₁, hsub]
+            ring,
           by simp [z₁, Data.set, Data.write, hz.stride_eq, hs_idx, hs_ptr, hs_val],
           ?_, ?_, ?_⟩
         · intro i hi1 hi2 hi3 hi4
-          simp only [z₁, Data.set, Data.write, Function.update_of_ne hi1,
-            Function.update_of_ne hi4, Function.update_of_ne hi3]
+          dsimp only [z₁]
+          update_simp
           exact hz.regs_keep i hi1 hi2 hi3 hi4
         · intro k hk
           dsimp only [z₁, Data.set, Data.write]
@@ -273,7 +278,9 @@ private theorem exec_initPtrRunCode {w base startSlot count startVal stride : �
       exact ⟨y, (ExecWithin.loop_iter hc hbody hy).mono (by omega), hInv0⟩
   have hInv_init : PtrRunInv base startSlot count startVal stride strideReg x count x₀ := by
     refine ⟨le_rfl, by wram_simp [x₀, hb], by wram_simp [x₀, h1], by wram_simp [x₀],
-      by wram_simp [x₀], by wram_simp [x₀, hval]; simp,
+      by wram_simp [x₀], by
+        rw [Nat.sub_self, Nat.zero_mul, Nat.add_zero]
+        wram_simp [x₀, hval],
       by simp [x₀, Data.set, hstr, hs_idx, hs_lim], ?_,
       fun k hk => by omega, fun a _ => rfl⟩
     intro i hi1 hi2 _ _
@@ -297,7 +304,8 @@ private theorem zero_mem_quiescent {P : Params} {base : ℕ} {mem : ℕ → ℕ}
   -- Phase 1: Derive array-wise and mutable-slot zero equalities.
   have hz_fin : ∀ (off cap : ℕ), base + 64 ≤ off → off + cap ≤ base + P.space →
       ∀ i : Fin cap, mem (off + i.val) = 0 :=
-    fun off cap h1 h2 i => hz_arr _ (by omega) (by have := i.isLt; omega)
+    fun off cap h1 h2 i =>
+      hz_arr _ (by omega) (Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt off) h2)
   have hal0 : ∀ h : Fin P.maxEdges, mem (aAlive P base + h.val) = 0 :=
     hz_fin _ _ (by edcs_addr) (by edcs_addr)
   have hinH0 : ∀ h : Fin P.maxEdges, mem (aInH P base + h.val) = 0 :=
@@ -324,14 +332,14 @@ private theorem zero_mem_quiescent {P : Params} {base : ℕ} {mem : ℕ → ℕ}
     omega
   have hzero_flag : ∀ {flag len : ℕ} {S : ℕ → ℕ} {v : ℕ},
       flag = 0 → len = 0 → (flag = 0 ∨ flag = 1) ∧ (flag = 1 ↔ ∃ i < len, S i = v) :=
-    fun hf hl => ⟨Or.inl hf, by rw [hf, hl]; simp⟩
+    fun hf hl => ⟨Or.inl hf, hf.symm ▸ hl.symm ▸ by simp⟩
   have hnil_list : ∀ {head : ℕ} {prev next : ℕ → ℕ} {aEnd target : ℕ}, head = 0 →
       ∃ xs, DLChain head prev next xs ∧
         ∀ k, k ∈ xs ↔ ∃ h : Fin P.maxEdges, h.val = k ∧ mem (aAlive P base + h.val) = 1 ∧
           mem (aEnd + h.val) = target := fun h0 =>
     ⟨[], ⟨List.nodup_nil, h0, fun _ hi => absurd hi (Nat.not_lt_zero _),
       fun _ hi => absurd hi (Nat.not_lt_zero _)⟩, fun _ =>
-      ⟨fun hm => absurd hm List.not_mem_nil, fun ⟨h, _, ha, _⟩ => by rw [hal0 h] at ha; omega⟩⟩
+      ⟨fun hm => absurd hm List.not_mem_nil, fun ⟨h, _, ha, _⟩ => absurd (hal0 h ▸ ha) (by decide)⟩⟩
   have hne1 : ∀ {n : ℕ}, n = 0 → n = 1 → False := fun h0 h1 => by omega
   have hbump0 : mem (base + sBump) = 0 := hz_mut sBump (by edcs_addr) (by edcs_addr)
   have hft0 : mem (base + sFreeTop) = 0 := hz_mut sFreeTop (by edcs_addr) (by edcs_addr)
@@ -378,10 +386,11 @@ private theorem zero_mem_quiescent {P : Params} {base : ℕ} {mem : ℕ → ℕ}
      fun u => hzero_flag (hz_fin (aInScL P base) P.nL (by edcs_addr) (by edcs_addr) u) hscL0,
      by omega, fun _ hi => by omega, fun _ _ hi => by omega,
      fun v => hzero_flag (hz_fin (aInScR P base) P.nR (by edcs_addr) (by edcs_addr) v) hscR0⟩
+  have hnot_gt : ∀ {a b : ℕ}, a = 0 → ¬(P.gamma < a - b) := fun h0 => by omega
   have hmaint : EDCSMaintInv P base mem :=
     ⟨fun h ha => absurd ha (hne1 (hal0 h)),
-     fun u hgt => by have := P.hGamma; have := hsL0 u; omega,
-     fun v hgt => by have := P.hGamma; have := hsR0 v; omega,
+     fun u hgt => absurd hgt (hnot_gt (hsL0 u)),
+     fun v hgt => absurd hgt (hnot_gt (hsR0 v)),
      fun h ha => absurd ha (hne1 (hal0 h))⟩
   have hmatch : MatchInv P base mem :=
     ⟨fun h => Or.inl (hinM0 h), fun h ha => absurd ha (hne1 (hinM0 h)), by omega,
@@ -612,45 +621,39 @@ private theorem exec_initSetup_raw {P : Params} {w base : ℕ} (hw : Fits w (P.w
         simp [Data.set]
       · simp [Data.set, hi]
     · rfl
+  have hrun {startSlot count startVal stride : ℕ} {strideReg : Fin 48} {z : Data 48}
+      (hs_ne : strideReg ∉ [rIdx, rLim, rPtr, rVal])
+      (hb' : z.regs rBase = base) (h1' : z.regs rOne = 1)
+      (hv' : z.regs rVal = startVal) (hst' : z.regs strideReg = stride)
+      (hfs : base + (startSlot + count) ≤ base + P.space)
+      (hfv : startVal + count * stride ≤ base + P.space) :=
+    exec_initPtrRunCode (w := w) (base := base) (startSlot := startSlot) (count := count)
+      (startVal := startVal) (stride := stride) (strideReg := strideReg) hs_ne hb' h1' hv' hst'
+      (hfit_sp.of_le hfs) (hfit_sp.of_le hfv)
   obtain ⟨x4, he4, hb4, h14, hval4, hregs4, hmem4, hframe4⟩ :=
-    exec_initPtrRunCode (w := w) (base := base) (startSlot := 21) (count := 14)
-      (startVal := base + 64) (stride := P.maxEdges) (strideReg := rP2)
-      (x := x2.set rVal (base + 64)) (by decide)
+    hrun (startSlot := 21) (count := 14) (startVal := base + 64) (stride := P.maxEdges)
+      (strideReg := rP2) (z := x2.set rVal (base + 64)) (by decide)
       (by wram_simp [hb2]) (by wram_simp [h12]) (by wram_simp) (by wram_simp [hp22])
-      (hfit_sp.of_le (by edcs_addr)) (hfit_sp.of_le (by edcs_addr))
+      (by edcs_addr) (by edcs_addr)
   obtain ⟨x5, he5, hb5, h15, hval5, hregs5, hmem5, hframe5⟩ :=
-    exec_initPtrRunCode (w := w) (base := base) (startSlot := 35) (count := 10)
-      (startVal := aLeftBase P base) (stride := P.nL) (strideReg := rP0) (by decide)
-      hb4 h14 (by rw [hval4]; rfl)
+    hrun (startSlot := 35) (count := 10) (startVal := aLeftBase P base) (stride := P.nL)
+      (strideReg := rP0) (by decide) hb4 h14 hval4
       ((hregs4 rP0 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hp02]))
-      (hfit_sp.of_le (by edcs_addr)) (hfit_sp.of_le (by edcs_addr))
+      (by edcs_addr) (by edcs_addr)
   obtain ⟨x6, he6, hb6, h16, hval6, hregs6, hmem6, hframe6⟩ :=
-    exec_initPtrRunCode (w := w) (base := base) (startSlot := 45) (count := 10)
-      (startVal := aRightBase P base) (stride := P.nR) (strideReg := rP1) (by decide)
-      hb5 h15 (by rw [hval5]; rfl)
+    hrun (startSlot := 45) (count := 10) (startVal := aRightBase P base) (stride := P.nR)
+      (strideReg := rP1) (by decide) hb5 h15 hval5
       ((hregs5 rP1 (by decide) (by decide) (by decide) (by decide)).trans
         ((hregs4 rP1 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hp12])))
-      (hfit_sp.of_le (by edcs_addr)) (hfit_sp.of_le (by edcs_addr))
+      (by edcs_addr) (by edcs_addr)
   -- Phase 3: Populate `pAdjHL`, `pAdjHR`, `pHK` (`55..57`) and assemble `HdrInv`.
-  have hp06 : x6.regs rP0 = P.nL :=
-    (hregs6 rP0 (by decide) (by decide) (by decide) (by decide)).trans
-      ((hregs5 rP0 (by decide) (by decide) (by decide) (by decide)).trans
-        ((hregs4 rP0 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hp02])))
-  have hp16 : x6.regs rP1 = P.nR :=
-    (hregs6 rP1 (by decide) (by decide) (by decide) (by decide)).trans
-      ((hregs5 rP1 (by decide) (by decide) (by decide) (by decide)).trans
-        ((hregs4 rP1 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hp12])))
-  have hp46 : x6.regs rP4 = P.betaScan :=
-    (hregs6 rP4 (by decide) (by decide) (by decide) (by decide)).trans
-      ((hregs5 rP4 (by decide) (by decide) (by decide) (by decide)).trans
-        ((hregs4 rP4 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hp42])))
-  have hfr6 : x6.regs rFrontier = base + P.space :=
-    (hregs6 rFrontier (by decide) (by decide) (by decide) (by decide)).trans
-      ((hregs5 rFrontier (by decide) (by decide) (by decide) (by decide)).trans
-        ((hregs4 rFrontier (by decide) (by decide) (by decide) (by decide)).trans
-          (by wram_simp [hfr2])))
+  have hreg6 (r : Fin 48) (h1 : r ≠ rIdx := by decide) (h2 : r ≠ rLim := by decide)
+      (h3 : r ≠ rPtr := by decide) (h4 : r ≠ rVal := by decide) : x6.regs r = x2.regs r :=
+    (hregs6 r h1 h2 h3 h4).trans ((hregs5 r h1 h2 h3 h4).trans
+      ((hregs4 r h1 h2 h3 h4).trans (by update_simp)))
   obtain ⟨y, he7, hby, hfry, hm55, hm56, hm57, hframe7⟩ :=
-    exec_initAdjHKPtrsCode hw hb6 hfr6 hp06 hp16 hp46 hval6
+    exec_initAdjHKPtrsCode hw hb6 ((hreg6 rFrontier).trans hfr2) ((hreg6 rP0).trans hp02)
+      ((hreg6 rP1).trans hp12) ((hreg6 rP4).trans hp42) hval6
   have he_full : ExecWithin w initSetupCode x y 260 :=
     (he1.seq (he_p.seq (he3.seq (he4.seq (he5.seq (he6.seq he7)))))).mono (by omega)
   clear he1 he_p he3 he4 he5 he6 he7
@@ -725,8 +728,14 @@ theorem exec_initSetupCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound
   refine ⟨y, he_full, hfry,
     ⟨he_full.bounded hbdd, hby, hq, hgr.symm, hhe.symm, hmt.symm⟩,
     by omega, fun a ha => hkeep a
-      (fun ⟨h1, h2⟩ => ha (Block.mem_footprint.mpr ⟨h1, by dsimp only; omega⟩))
-      (fun ⟨h1, h2⟩ => ha (Block.mem_footprint.mpr ⟨by dsimp only; omega, by dsimp only; omega⟩))⟩
+      (fun ⟨h1, h2⟩ => ha (Block.mem_footprint.mpr ⟨h1, by
+        dsimp only
+        omega⟩))
+      (fun ⟨h1, h2⟩ => ha (Block.mem_footprint.mpr ⟨by
+        dsimp only
+        omega, by
+        dsimp only
+        omega⟩))⟩
 
 end Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 

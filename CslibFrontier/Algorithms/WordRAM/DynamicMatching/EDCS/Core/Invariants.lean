@@ -451,42 +451,54 @@ private theorem card_filter_exists_handle_eq {nOther maxE deg : ℕ}
       rw [heq_h, hpos_eq]
   simpa only [Finset.card_range] using hcard
 
+private theorem degSide_memH_eq (isLeft : Bool)
+    (hp : PoolInv P base mem) (hs : SubgraphInv P base mem)
+    {nFixed nOther : ℕ} (hF : nFixed = if isLeft then P.nL else P.nR)
+    (hO : nOther = if isLeft then P.nR else P.nL) (v : Fin nFixed)
+    {Q : Fin nOther → Prop} [DecidablePred Q]
+    (hiff : ∀ w : Fin nOther, Q w ↔
+      ∃ h : Fin P.maxEdges, mem (aInH P base + h.val) = 1 ∧
+        mem ((if isLeft then aUEnd P base else aVEnd P base) + h.val) = v.val ∧
+        mem ((if isLeft then aVEnd P base else aUEnd P base) + h.val) = w.val) :
+    (Finset.univ.filter Q).card =
+      mem ((if isLeft then aDegHL P base else aDegHR P base) + v.val) :=
+  card_filter_exists_handle_eq
+    (endFixed := fun i => mem ((if isLeft then aUEnd P base else aVEnd P base) + i))
+    (endOther := fun i => mem ((if isLeft then aVEnd P base else aUEnd P base) + i))
+    (inH := fun i => mem (aInH P base + i))
+    (posH := fun i => mem ((if isLeft then aPosHL P base else aPosHR P base) + i))
+    (adjRow := fun p => mem ((if isLeft then aAdjHL P base else aAdjHR P base) +
+      v.val * P.betaScan + p))
+    (fixedVal := v.val)
+    (fun h₁ h₂ i₁ i₂ hf ho => by
+      cases isLeft
+      · exact hp.simple h₁ h₂ (hs.inH_alive h₁ i₁) (hs.inH_alive h₂ i₂) ho hf
+      · exact hp.simple h₁ h₂ (hs.inH_alive h₁ i₁) (hs.inH_alive h₂ i₂) hf ho)
+    (fun h hin => by
+      subst hO
+      cases isLeft
+      · exact (hp.ends_lt h (hs.inH_alive h hin)).1
+      · exact (hp.ends_lt h (hs.inH_alive h hin)).2)
+    (fun h hin hf => by
+      cases isLeft
+      · exact hf ▸ hs.posHR_valid h hin
+      · exact hf ▸ hs.posHL_valid h hin)
+    (fun p hp_lt => by
+      cases isLeft
+      · exact hs.adjHR_valid ⟨v.val, hF ▸ v.isLt⟩ p hp_lt
+      · exact hs.adjHL_valid ⟨v.val, hF ▸ v.isLt⟩ p hp_lt)
+    hiff
+
 private theorem degLeft_memH_eq
     (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) (u : Fin P.nL) :
     degLeft (memH P base mem) u = mem (aDegHL P base + u.val) :=
-  card_filter_exists_handle_eq
-    (endFixed := fun i => mem (aUEnd P base + i))
-    (endOther := fun i => mem (aVEnd P base + i))
-    (inH := fun i => mem (aInH P base + i))
-    (posH := fun i => mem (aPosHL P base + i))
-    (adjRow := fun p => mem (aAdjHL P base + u.val * P.betaScan + p))
-    (fixedVal := u.val)
-    (fun h₁ h₂ i₁ i₂ hu hv => hp.simple h₁ h₂ (hs.inH_alive h₁ i₁) (hs.inH_alive h₂ i₂) hu hv)
-    (fun h hin => (hp.ends_lt h (hs.inH_alive h hin)).2)
-    (fun h hin hu => by
-      have hpos := hs.posHL_valid h hin
-      rwa [hu] at hpos)
-    (fun p hp_lt => hs.adjHL_valid u p hp_lt)
-    (fun v => memH_eq_true_iff hs u v)
+  degSide_memH_eq true hp hs rfl rfl u (memH_eq_true_iff hs u)
 
 private theorem degRight_memH_eq
     (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) (v : Fin P.nR) :
     degRight (memH P base mem) v = mem (aDegHR P base + v.val) :=
-  card_filter_exists_handle_eq
-    (endFixed := fun i => mem (aVEnd P base + i))
-    (endOther := fun i => mem (aUEnd P base + i))
-    (inH := fun i => mem (aInH P base + i))
-    (posH := fun i => mem (aPosHR P base + i))
-    (adjRow := fun p => mem (aAdjHR P base + v.val * P.betaScan + p))
-    (fixedVal := v.val)
-    (fun h₁ h₂ i₁ i₂ hv hu => hp.simple h₁ h₂ (hs.inH_alive h₁ i₁) (hs.inH_alive h₂ i₂) hu hv)
-    (fun h hin => (hp.ends_lt h (hs.inH_alive h hin)).1)
-    (fun h hin hv => by
-      have hpos := hs.posHR_valid h hin
-      rwa [hv] at hpos)
-    (fun p hp_lt => hs.adjHR_valid v p hp_lt)
-    (fun u => (memH_eq_true_iff hs u v).trans
-      ⟨fun ⟨h, hin, hu, hv⟩ => ⟨h, hin, hv, hu⟩, fun ⟨h, hin, hv, hu⟩ => ⟨h, hin, hu, hv⟩⟩)
+  degSide_memH_eq false hp hs rfl rfl v fun u => (memH_eq_true_iff hs u v).trans
+    ⟨fun ⟨h, hin, hu, hv⟩ => ⟨h, hin, hv, hu⟩, fun ⟨h, hin, hv, hu⟩ => ⟨h, hin, hu, hv⟩⟩
 
 private theorem card_edgeSet_memH_eq
     (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) :
@@ -542,7 +554,9 @@ theorem QuiescentInv.isEDCS (hq : QuiescentInv P base mem) :
     rw [memH_eq_true_iff hq.sub] at hH
     obtain ⟨h, hin, hu, hv⟩ := hH
     by_contra hgt
-    have hp1 := hq.maint.p1_queued h (hq.sub.inH_alive h hin) hin (by rw [hu, hv]; omega)
+    have hp1 := hq.maint.p1_queued h (hq.sub.inH_alive h hin) hin (by
+      rw [hu, hv]
+      omega)
     rw [hu, hv] at hp1
     rcases hp1 with hovL | hovR
     · obtain ⟨i, hi, _⟩ := (hq.sub.inOvL_iff u).2.mp hovL
@@ -772,7 +786,8 @@ theorem memPot_congr
     hmem _ (by omega) (by edcs_addr)
   have harr : ∀ (off cap : ℕ), base ≤ off → off + cap ≤ base + P.space →
       ∀ i : Fin cap, mem' (off + i.val) = mem (off + i.val) :=
-    fun off cap h1 h2 i => hmem _ (by omega) (by have := i.isLt; omega)
+    fun off cap h1 h2 i =>
+      hmem _ (by omega) (Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt off) h2)
   unfold memPot memPotMaint memPotEpoch
   rw [hslot sNumG (by decide), hslot sNumH (by decide), hslot sOvLLen (by decide),
     hslot sOvRLen (by decide), hslot sScLLen (by decide), hslot sScRLen (by decide),
@@ -857,32 +872,6 @@ theorem PoolInv.of_eq (hp : PoolInv P base mem)
       (fun h => match h2 h with | ⟨_, _, _, _, _, heq, _⟩ => heq)
       (fun h => match h2 h with | ⟨_, _, _, _, _, _, heq, _⟩ => heq) hvEq (hp.listR v)⟩
 
-private structure ActFieldsInv (cap cnt : ℕ) (act pos deg : ℕ → ℕ) : Prop where
-  cnt_le : cnt ≤ cap
-  act_valid : ∀ i < cnt, ∃ u : Fin cap, act i = u.val ∧ pos u.val = i + 1 ∧ 0 < deg u.val
-  pos_valid : ∀ u : Fin cap, (deg u.val = 0 → pos u.val = 0) ∧
-    (0 < deg u.val → ∃ i < cnt, pos u.val = i + 1 ∧ act i = u.val)
-
-private theorem actFields_of_eq {cap cnt cnt' : ℕ}
-    {act act' pos pos' deg deg' : ℕ → ℕ}
-    (h : ActFieldsInv cap cnt act pos deg)
-    (hcnt_eq : cnt' = cnt) (hact_eq : ∀ i < cap, act' i = act i)
-    (hpos_eq : ∀ u : Fin cap, pos' u.val = pos u.val)
-    (hdeg_eq : ∀ u : Fin cap, deg' u.val = deg u.val) :
-    ActFieldsInv cap cnt' act' pos' deg' where
-  cnt_le := hcnt_eq.symm ▸ h.cnt_le
-  act_valid i hi := by
-    rw [hcnt_eq] at hi
-    obtain ⟨u, ha, hp, hd⟩ := h.act_valid i hi
-    exact ⟨u, (hact_eq i (lt_of_lt_of_le hi h.cnt_le)).trans ha,
-      (hpos_eq u).trans hp, (hdeg_eq u).symm ▸ hd⟩
-  pos_valid u := by
-    rw [hdeg_eq u, hpos_eq u, hcnt_eq]
-    obtain ⟨hdeg0, hdeg_pos⟩ := h.pos_valid u
-    exact ⟨hdeg0, fun hgt => by
-      obtain ⟨i, hi, hp, ha⟩ := hdeg_pos hgt
-      exact ⟨i, hi, hp, (hact_eq i (lt_of_lt_of_le hi h.cnt_le)).trans ha⟩⟩
-
 /-- Transfer `SubgraphInv` across memories agreeing on the EDCS subgraph, active-list, and
 work-stack regions. -/
 theorem SubgraphInv.of_eq
@@ -918,30 +907,27 @@ theorem SubgraphInv.of_eq
     have hmul : (u.val + 1) * P.betaScan ≤ cap * P.betaScan := Nat.mul_le_mul_right _ u.isLt
     have hr : (u.val + 1) * P.betaScan = u.val * P.betaScan + P.betaScan := by ring
     exact hR _ (by omega) (by omega)
-  have hdL : ∀ u : Fin P.nL, mem' (aDegHL P base + u.val) = mem (aDegHL P base + u.val) :=
-    fun u => hL_arr _ (by edcs_addr) (by edcs_addr) u.val u.isLt
-  have hdR : ∀ v : Fin P.nR, mem' (aDegHR P base + v.val) = mem (aDegHR P base + v.val) :=
-    fun v => hR_arr _ (by edcs_addr) (by edcs_addr) v.val v.isLt
-  have hsL : ∀ u : Fin P.nL, mem' (aScanDegL P base + u.val) = mem (aScanDegL P base + u.val) :=
-    fun u => hL_arr _ (by edcs_addr) (by edcs_addr) u.val u.isLt
-  have hsR : ∀ v : Fin P.nR, mem' (aScanDegR P base + v.val) = mem (aScanDegR P base + v.val) :=
-    fun v => hR_arr _ (by edcs_addr) (by edcs_addr) v.val v.isLt
+  have hdL (u : Fin P.nL) := hL_arr (aDegHL P base) (by edcs_addr) (by edcs_addr) u.val u.isLt
+  have hdR (v : Fin P.nR) := hR_arr (aDegHR P base) (by edcs_addr) (by edcs_addr) v.val v.isLt
+  have hsL (u : Fin P.nL) := hL_arr (aScanDegL P base) (by edcs_addr) (by edcs_addr) u.val u.isLt
+  have hsR (v : Fin P.nR) := hR_arr (aScanDegR P base) (by edcs_addr) (by edcs_addr) v.val v.isLt
   have hadjL := hR_adj (aAdjHL P base) P.nL (by edcs_addr) (by edcs_addr)
   have hadjR := hR_adj (aAdjHR P base) P.nR (by edcs_addr) (by edcs_addr)
-  have hactL := actFields_of_eq
-    (act := fun i => mem (aActL P base + i)) (act' := fun i => mem' (aActL P base + i))
-    (pos := fun u => mem (aActLPos P base + u)) (pos' := fun u => mem' (aActLPos P base + u))
-    (deg := fun u => mem (aDegHL P base + u)) (deg' := fun u => mem' (aDegHL P base + u))
-    ⟨hs.actLCnt_le, hs.actL_valid, hs.actLPos_valid⟩ hactLC
-    (hL_arr (aActL P base) (by edcs_addr) (by edcs_addr))
-    (fun u => hL_arr (aActLPos P base) (by edcs_addr) (by edcs_addr) u.val u.isLt) hdL
-  have hactR := actFields_of_eq
-    (act := fun j => mem (aActR P base + j)) (act' := fun j => mem' (aActR P base + j))
-    (pos := fun v => mem (aActRPos P base + v)) (pos' := fun v => mem' (aActRPos P base + v))
-    (deg := fun v => mem (aDegHR P base + v)) (deg' := fun v => mem' (aDegHR P base + v))
-    ⟨hs.actRCnt_le, hs.actR_valid, hs.actRPos_valid⟩ hactRC
-    (hR_arr (aActR P base) (by edcs_addr) (by edcs_addr))
-    (fun v => hR_arr (aActRPos P base) (by edcs_addr) (by edcs_addr) v.val v.isLt) hdR
+  have hact {cap cnt cnt' : ℕ} (aB pB dB : ℕ)
+      (h : ActInv cap cnt (fun i => mem (aB + i)) (fun u => mem (pB + u)) (fun u => mem (dB + u)))
+      (hc : cnt' = cnt) (ha' : ∀ i < cap, mem' (aB + i) = mem (aB + i))
+      (hp' : ∀ u < cap, mem' (pB + u) = mem (pB + u))
+      (hd' : ∀ u : Fin cap, mem' (dB + u.val) = mem (dB + u.val)) :
+      ActInv cap cnt' (fun i => mem' (aB + i)) (fun u => mem' (pB + u)) (fun u => mem' (dB + u)) :=
+    h.of_eq hc (fun i hi => ha' i (lt_of_lt_of_le hi h.cnt_le)) hp' fun u hu => hd' ⟨u, hu⟩
+  have hactL := hact (aActL P base) (aActLPos P base) (aDegHL P base)
+    ⟨hs.actLCnt_le, fun i hi => (hs.actL_valid i hi).elim fun u ⟨h1, h2, h3⟩ =>
+      ⟨h1.symm ▸ u.isLt, h1.symm ▸ h2, h1.symm ▸ h3⟩, fun u hu => hs.actLPos_valid ⟨u, hu⟩⟩
+    hactLC (hL_arr _ (by edcs_addr) (by edcs_addr)) (hL_arr _ (by edcs_addr) (by edcs_addr)) hdL
+  have hactR := hact (aActR P base) (aActRPos P base) (aDegHR P base)
+    ⟨hs.actRCnt_le, fun j hj => (hs.actR_valid j hj).elim fun v ⟨h1, h2, h3⟩ =>
+      ⟨h1.symm ▸ v.isLt, h1.symm ▸ h2, h1.symm ▸ h3⟩, fun v hv => hs.actRPos_valid ⟨v, hv⟩⟩
+    hactRC (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr)) hdR
   have hst {cap len len' : ℕ} {s s' f f' : ℕ → ℕ} (h : StackInv cap len s f) (hl : len' = len)
       (hs' : ∀ i < cap, s' i = s i) (hf' : ∀ v < cap, f' v = f v) :=
     h.of_eq hl (fun i hi => hs' i (lt_of_lt_of_le hi h.len_le)) hf'
@@ -959,13 +945,11 @@ theorem SubgraphInv.of_eq
       exact hal.trans (hs.inH_alive h ((hinH h).symm.trans hh)),
     by
       rw [hnumH, hs.numH_eq]
-      congr 1
-      ext h
-      simp [hinH h],
+      exact congrArg Finset.card (Finset.filter_congr fun h _ => by rw [hinH h]),
     fun u => (hdL u).symm ▸ hs.degHL_le u, fun v => (hdR v).symm ▸ hs.degHR_le v,
-    fun u => by rw [hdL u, hsL u]; exact hs.scanDegL_ge u,
+    fun u => (hdL u).symm ▸ (hsL u).symm ▸ hs.scanDegL_ge u,
     fun u => (hsL u).symm ▸ hs.scanDegL_le u,
-    fun v => by rw [hdR v, hsR v]; exact hs.scanDegR_ge v,
+    fun v => (hdR v).symm ▸ (hsR v).symm ▸ hs.scanDegR_ge v,
     fun v => (hsR v).symm ▸ hs.scanDegR_le v,
     fun u p hp_lt => by
       rw [hdL u] at hp_lt
@@ -997,8 +981,11 @@ theorem SubgraphInv.of_eq
       rw [hev, hepR, hdR ⟨_, hv_lt⟩,
         hadjR ⟨_, hv_lt⟩ _ (lt_of_lt_of_le hpos.1 (hs.degHR_le ⟨_, hv_lt⟩))]
       exact hpos,
-    hactL.cnt_le, hactL.act_valid, hactL.pos_valid,
-    hactR.cnt_le, hactR.act_valid, hactR.pos_valid,
+    hactL.cnt_le,
+    fun i hi => match hactL.act_valid i hi with | ⟨h1, h2, h3⟩ => ⟨⟨_, h1⟩, rfl, h2, h3⟩,
+    fun u => hactL.pos_valid u.val u.isLt, hactR.cnt_le,
+    fun j hj => match hactR.act_valid j hj with | ⟨h1, h2, h3⟩ => ⟨⟨_, h1⟩, rfl, h2, h3⟩,
+    fun v => hactR.pos_valid v.val v.isLt,
     hovL.len_le, hovL.mem_valid, hovL.nodup, fun u => hovL.flag_iff u.val u.isLt,
     hovR.len_le, hovR.mem_valid, hovR.nodup, fun v => hovR.flag_iff v.val v.isLt,
     hscL.len_le, hscL.mem_valid, hscL.nodup, fun u => hscL.flag_iff u.val u.isLt,

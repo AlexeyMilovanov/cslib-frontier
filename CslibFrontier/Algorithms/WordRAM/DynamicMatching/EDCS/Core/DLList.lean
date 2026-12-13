@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Doubly-Linked List Chains and Word-RAM Insert/Unlink Subroutines
@@ -145,7 +146,9 @@ theorem DLChain.of_mem_eq {head head' : ℕ} {prev prev' next next' : ℕ → �
 
 private theorem getElem_append_cons_right {α : Type*} {pre suf : List α} {h : α}
     (i : ℕ) (hge : pre.length ≤ i) (hj : i - pre.length < suf.length) :
-    (pre ++ h :: suf)[i + 1]'(by simp; omega) = suf[i - pre.length]'hj := by
+    (pre ++ h :: suf)[i + 1]'(by
+      simp only [List.length_append, List.length_cons]
+      omega) = suf[i - pre.length]'hj := by
   rw [List.getElem_append_right (by omega)]
   have hsub : i + 1 - pre.length = (i - pre.length) + 1 := by omega
   simp [hsub]
@@ -165,6 +168,8 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
   have hnd : (pre ++ suf).Nodup :=
     List.nodup_append.mpr ⟨hnd_pre, hnd_suf,
       fun a ha b hb => hdisj a ha b (List.mem_cons_of_mem h hb)⟩
+  have hlen1 : (pre ++ h :: suf).length = pre.length + (suf.length + 1) := by simp
+  have hlen2 : (pre ++ suf).length = pre.length + suf.length := by simp
   refine ⟨hnd, ?_, ?_, ?_⟩
   · -- Head pointer after unlinking.
     cases pre with
@@ -176,10 +181,10 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
       simpa [hc.head_eq] using hhead'
   · -- Predecessor pointers across `pre` and `suf`.
     intro i hi
-    have hi' : i < pre.length + suf.length := by simpa using hi
+    have hi' : i < pre.length + suf.length := by omega
     by_cases hlt : i < pre.length
     · rw [List.getElem_append_left hlt]
-      have horig := hc.prev_eq i (by simp; omega)
+      have horig := hc.prev_eq i (by omega)
       rw [List.getElem_append_left hlt] at horig
       rw [hprev_pre _ (List.getElem_mem hlt), horig]
       cases i with
@@ -200,7 +205,7 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
           rw [List.getElem_append_left (by simp)]
       · have hne0 : i - pre.length ≠ 0 := by omega
         simp only [hne0, ↓reduceIte]
-        have horig := hc.prev_eq (i + 1) (by simp; omega)
+        have horig := hc.prev_eq (i + 1) (by omega)
         rw [getElem_append_cons_right i (by omega) hj] at horig
         rw [horig]
         cases i with
@@ -213,7 +218,7 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
           simp [hsub]
   · -- Successor pointers across `pre` and `suf`.
     intro i hi
-    have hi' : i < pre.length + suf.length := by simpa using hi
+    have hi' : i < pre.length + suf.length := by omega
     by_cases hlt : i < pre.length
     · rw [List.getElem_append_left hlt, hnext_pre i hlt]
       by_cases hlast : i + 1 = pre.length
@@ -225,39 +230,27 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
           rw [dite_eq_left hlt', List.getElem_append_right le_rfl]
           simp [optSucc]
       · simp only [hlast, ↓reduceIte]
-        have horig := hc.next_eq i (by simp; omega)
+        have horig := hc.next_eq i (by omega)
         rw [List.getElem_append_left hlt] at horig
-        have hlt1 : i + 1 < (pre ++ h :: suf).length := by
-          simp
-          omega
-        have hlt2 : i + 1 < (pre ++ suf).length := by
-          simp
-          omega
+        have hlt1 : i + 1 < (pre ++ h :: suf).length := by omega
+        have hlt2 : i + 1 < (pre ++ suf).length := by omega
         simp only [hlt1, ↓reduceDIte] at horig
         simp only [hlt2, ↓reduceDIte]
         rw [horig, List.getElem_append_left (by omega), List.getElem_append_left (by omega)]
     · have hj : i - pre.length < suf.length := by omega
       rw [List.getElem_append_right (by omega), hnext_suf _ (List.getElem_mem hj)]
-      have horig := hc.next_eq (i + 1) (by simp; omega)
+      have horig := hc.next_eq (i + 1) (by omega)
       rw [getElem_append_cons_right i (by omega) hj] at horig
       rw [horig]
       by_cases hlt2 : i + 1 < pre.length + suf.length
-      · have hlt1 : i + 1 + 1 < (pre ++ h :: suf).length := by
-          simp
-          omega
-        have hlt3 : i + 1 < (pre ++ suf).length := by
-          simp
-          omega
+      · have hlt1 : i + 1 + 1 < (pre ++ h :: suf).length := by omega
+        have hlt3 : i + 1 < (pre ++ suf).length := by omega
         simp only [hlt1, ↓reduceDIte, hlt3]
         rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)]
         have hsub1 : i + 1 + 1 - pre.length = (i + 1 - pre.length) + 1 := by omega
         simp [hsub1]
-      · have hlt1 : ¬(i + 1 + 1 < (pre ++ h :: suf).length) := by
-          simp
-          omega
-        have hlt3 : ¬(i + 1 < (pre ++ suf).length) := by
-          simp
-          omega
+      · have hlt1 : ¬(i + 1 + 1 < (pre ++ h :: suf).length) := by omega
+        have hlt3 : ¬(i + 1 < (pre ++ suf).length) := by omega
         simp only [hlt1, ↓reduceDIte, hlt3]
 
 /-- Upper bound on the length of a `DLChain` admitting an injective map into `[0, cap)`. -/
@@ -386,14 +379,18 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := headPtr) (idxVal := v) (dst := rVal) (idx := vReg)
     (by decide) hv_ptr hb hv_reg hmem.fit_headPtr
-    (by rw [hmem.head_ptr]; exact hmem.fit_headArr.of_le (by omega))
+    (by
+      rw [hmem.head_ptr]
+      fits [hmem.fit_headArr])
   rw [hmem.head_ptr] at rv1
   have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
   have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide)).trans h0
   obtain ⟨x2, e2, b2, rr2, mp2, fm2⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := prevPtr) (idxVal := h) (val := 0) (idx := rH) (src := rZero)
     (by decide) (by decide) b1 hh1 h0_1 hmem.fit_prevPtr
-    (by rw [m1, hmem.prev_ptr]; exact hmem.fit_prevArr.of_le (by omega))
+    (by
+      rw [m1, hmem.prev_ptr]
+      fits [hmem.fit_prevArr])
   rw [m1, hmem.prev_ptr] at mp2 fm2
   have hh2 : x2.regs rH = h := (rr2 rH (by decide)).trans hh1
   have hrv2 : x2.regs rVal = x.mem (hBase + v) := (rr2 rVal (by decide)).trans rv1
@@ -401,13 +398,15 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   obtain ⟨x3, e3, b3, rr3, mn3, fm3⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := nextPtr) (idxVal := h) (val := x.mem (hBase + v)) (idx := rH) (src := rVal)
     (by decide) (by decide) b2 hh2 hrv2 hmem.fit_nextPtr
-    (by rw [hnb2]; exact hmem.fit_nextArr.of_le (by omega))
+    (by
+      rw [hnb2]
+      fits [hmem.fit_nextArr])
   rw [hnb2] at mn3 fm3
   have hh3 : x3.regs rH = h := (rr3 rH (by decide)).trans hh2
   have h1_3 : x3.regs rOne = 1 :=
     (rr3 rOne (by decide)).trans ((rr2 rOne (by decide)).trans
       ((rr1 rOne (by decide) (by decide)).trans h1))
-  have e4 := exec_addOne_step (w := w) (dst := rVal2) hh3 h1_3 (hmem.fit_prevArr.of_le (by omega))
+  have e4 := exec_addOne_step (w := w) (dst := rVal2) hh3 h1_3 (by fits [hmem.fit_prevArr])
   have hv4 : (x3.set rVal2 (h + 1)).regs vReg = v := by
     simp only [Data.set, Function.update_of_ne hv_val2]
     exact (rr3 vReg hv_ptr).trans ((rr2 vReg hv_ptr).trans ((rr1 vReg hv_ptr hv_val).trans hv_reg))
@@ -416,7 +415,9 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   obtain ⟨x5, e5, b5, rr5, mh5, fm5⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := headPtr) (idxVal := v) (val := h + 1) (idx := vReg) (src := rVal2)
     (x := x3.set rVal2 (h + 1)) hv_ptr (by decide) (by wram_simp [b3]) hv4 (by wram_simp)
-    hmem.fit_headPtr (by rw [hhb4]; exact hmem.fit_headArr.of_le (by omega))
+    hmem.fit_headPtr (by
+      rw [hhb4]
+      fits [hmem.fit_headArr])
   rw [hhb4] at mh5 fm5
   have hrv5 : x5.regs rVal = x.mem (hBase + v) := by
     rw [rr5 rVal (by decide)]
@@ -450,7 +451,7 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
     exact (rr3 i hi1).trans ((rr2 i hi1).trans (rr1 i hi1 hi2))
   | cons y₀ ys =>
     have hy₀_lt : y₀ < maxE := hxs_lt y₀ (by simp)
-    have hy₀_ne_h : y₀ ≠ h := fun heq => hnot (by rw [heq]; simp)
+    have hy₀_ne_h : y₀ ≠ h := fun heq => hnot (heq ▸ List.mem_cons_self)
     have hhd_eq : x.mem (hBase + v) = y₀ + 1 := hc.head_eq
     have h1_5 : x5.regs rOne = 1 := by
       rw [rr5 rOne (by decide)]
@@ -477,16 +478,16 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
           ((fm3 _ (hmem.disj_pn h h hh_lt hh_lt)).trans mp2)))
         ((fm6 _ (hmem.disj_pn y₀ h hy₀_lt hh_lt).symm).trans
           ((fm5 _ (hmem.disj_hn v h hv_lt hh_lt).symm).trans mn3))
-        (fun y₁ ys₁ heq => by cases heq; exact mp6)
+        (fun _ _ heq => List.cons.inj heq |>.1 ▸ mp6)
         (fun y₁ hy₁ hnhd => by
           have hy₁_lt : y₁ < maxE := hxs_lt y₁ hy₁
           have hy₁_ne_y0 : y₁ ≠ y₀ := fun heq => hnhd ys (by rw [heq])
-          have hy₁_ne_h : y₁ ≠ h := fun heq => hnot (by rw [← heq]; exact hy₁)
+          have hy₁_ne_h : y₁ ≠ h := fun heq => hnot (heq ▸ hy₁)
           exact hframe6 _ (hmem.disj_hp v y₁ hv_lt hy₁_lt).symm (by omega)
             (hmem.disj_pn y₁ h hy₁_lt hh_lt) (by omega))
         (fun y₁ hy₁ => by
           have hy₁_lt : y₁ < maxE := hxs_lt y₁ hy₁
-          have hy₁_ne_h : y₁ ≠ h := fun heq => hnot (by rw [← heq]; exact hy₁)
+          have hy₁_ne_h : y₁ ≠ h := fun heq => hnot (heq ▸ hy₁)
           exact hframe6 _ (hmem.disj_hn v y₁ hv_lt hy₁_lt).symm
             (hmem.disj_pn h y₁ hh_lt hy₁_lt).symm (by omega)
             (hmem.disj_pn y₀ y₁ hy₀_lt hy₁_lt).symm)
@@ -524,13 +525,17 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := prevPtr) (idxVal := h) (dst := rVal) (idx := rH)
     (by decide) (by decide) hb hh_reg hmem.fit_prevPtr
-    (by rw [hmem.prev_ptr]; exact hmem.fit_prevArr.of_le (by omega))
+    (by
+      rw [hmem.prev_ptr]
+      fits [hmem.fit_prevArr])
   rw [hmem.prev_ptr] at rv1
   have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
   obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := nextPtr) (idxVal := h) (dst := rVal2) (idx := rH)
     (by decide) (by decide) b1 hh1 hmem.fit_nextPtr
-    (by rw [m1, hmem.next_ptr]; exact hmem.fit_nextArr.of_le (by omega))
+    (by
+      rw [m1, hmem.next_ptr]
+      fits [hmem.fit_nextArr])
   rw [m1, hmem.next_ptr] at rv2
   have hm2 : x2.mem = x.mem := m2.trans m1
   have hrv1_2 : x2.regs rVal = x.mem (pBase + h) := (rr2 rVal (by decide) (by decide)).trans rv1
@@ -557,7 +562,9 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       obtain ⟨x3, e3, b3, rr3, mh3, fm3⟩ := exec_storeArr_step (w := w) (base := base)
         (ptrSlot := headPtr) (idxVal := v) (val := x.mem (nBase + h)) (idx := vReg) (src := rVal2)
         hv_ptr (by decide) b2 hv2 rv2 hmem.fit_headPtr
-        (by rw [hm2, hmem.head_ptr]; exact hmem.fit_headArr.of_le (by omega))
+        (by
+          rw [hm2, hmem.head_ptr]
+          fits [hmem.fit_headArr])
       rw [hm2, hmem.head_ptr] at mh3 fm3
       exact ⟨x3, (e3.branch_pos hcond).mono (by omega), b3, fun i hi _ => rr3 i hi,
         by simpa using mh3.trans hn_eq, fun k hk => by simp at hk, fun a ha _ => fm3 a ha⟩
@@ -578,7 +585,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
         fun c _ hc => hframe3 c (hc p hp_mem)⟩
       intro k hk
       by_cases hkl : k + 1 = (a :: as).length
-      · have hk_eq : k = as.length := by simp at hkl; omega
+      · have hk_eq : k = as.length := Nat.succ_inj.mp hkl
         subst hk_eq
         simpa only [List.length_cons, ↓reduceIte] using mn3.trans hn_eq
       · have hne_p : (a :: as)[k]'hk ≠ p := fun heq => by
@@ -650,7 +657,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       have hp_lt : p < maxE := hxs_lt p (List.mem_append_left _ hp)
       have hp_not_suf : ∀ s ∈ suf, p ≠ s := fun s hs heq =>
         hdisj_ps p hp s (List.mem_cons_of_mem h hs) heq
-      exact (hframe4 _ (fun s hs => by have := hp_not_suf s hs; omega)).trans
+      exact (hframe4 _ (fun s hs hEq => hp_not_suf s hs (Nat.add_left_cancel hEq))).trans
         (hframe3 _ (hmem.disj_hp v p hv_lt hp_lt).symm
           (fun q hq => hmem.disj_pn p q hp_lt (hxs_lt q (List.mem_append_left _ hq))))
     · intro s hs
@@ -660,7 +667,7 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       exact (hframe4 _ (fun t ht => (hmem.disj_pn t s
         (hxs_lt t (List.mem_append_right _ (List.mem_cons_of_mem h ht))) hs_lt).symm)).trans
         (hframe3 _ (hmem.disj_hn v s hv_lt hs_lt).symm
-          (fun p hp => by have := hs_not_pre p hp; omega))
+          (fun p hp hEq => hs_not_pre p hp (Nat.add_left_cancel hEq)))
   refine ⟨y, (e1.seq (e2.seq (e3.seq e4))).mono (by omega), by_, ?_, hdl,
     fun a h1 h2 h3 => (hframe4 a h3).trans (hframe3 a h1 h2)⟩
   intro i hi1 hi2 hi3 hi4
