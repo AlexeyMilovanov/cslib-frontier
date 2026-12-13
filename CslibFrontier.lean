@@ -3144,6 +3144,7 @@ public import CslibFrontier.Computability.Communication.Nondeterministic.Localiz
 public import CslibFrontier.Probability.PMF.UniformImage
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
+public import CslibFrontier.Computability.Complexity.Problems.XorChoice.Three
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.QueryLoop
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Markov
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.SeparatedWitnesses
