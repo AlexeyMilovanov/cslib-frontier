@@ -160,6 +160,7 @@ import CslibFrontierResults.Entries.CBDH
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
 import CslibFrontierResults.Entries.ValiantDepthReduction
 import CslibFrontierResults.Entries.PeakElimination
+import CslibFrontierResults.Entries.ImpagliazzoPaturiSaksParity
 import CslibFrontierResults.Entries.AlmostEntropicCone
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
