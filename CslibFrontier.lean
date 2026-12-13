@@ -12093,6 +12093,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceFlatMap
 public import CslibFrontier.DataStructure.RMQ.PM1FourRussians
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Machine
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectionIntegrality
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ToeplitzMinor

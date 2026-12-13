@@ -508,72 +508,6 @@ theorem mvHasseDeriv_homogeneous_eq_C {D : ℕ} {P : MvPolynomial σ R}
       exact hsum_ne hw
     rw [hzero, mul_zero]
 
-private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
-    (β : σ →₀ ℕ) (r : R) (hβ : β.sum (fun _ c => c) ≤ k) :
-    ((MvPolynomial.monomial β r).restrictAffineLine a v).coeff k =
-      if β.sum (fun _ c => c) = k then MvPolynomial.eval v (MvPolynomial.monomial β r) else 0 := by
-  classical
-  have hlin_deg (i : σ) :
-      (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).natDegree ≤ 1 := by
-    nat_degree
-  by_cases heq : β.sum (fun _ c => c) = k
-  · rw [ite_eq_left heq, MvPolynomial.restrictAffineLine, MvPolynomial.affineLineHom,
-      MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod, MvPolynomial.aeval_C,
-      MvPolynomial.eval_mul, MvPolynomial.eval_C, map_prod]
-    simp only [map_pow, MvPolynomial.aeval_X, MvPolynomial.eval_X, Polynomial.algebraMap_eq,
-      Polynomial.coeff_C_mul]
-    congr 1
-    have hcoeff_top : ∀ (i : σ) (d : ℕ),
-        ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ d).coeff d = v i ^ d := by
-      intro i d
-      induction d with
-      | zero => simp
-      | succ d ih =>
-        have hdeg_d : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ d).natDegree ≤
-            d := by nat_degree
-        rw [pow_succ, Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg_d (hlin_deg i), ih, pow_succ]
-        congr 1
-        rw [Polynomial.coeff_add, Polynomial.coeff_C, ite_eq_right (by omega : 1 ≠ 0),
-          zero_add, Polynomial.coeff_C_mul, Polynomial.coeff_X_one, mul_one]
-    have hprod_coeff :
-        (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).coeff
-          (∑ i ∈ β.support, β i) =
-          ∏ i ∈ β.support,
-            ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).coeff (β i) := by
-      induction β.support using Finset.induction_on with
-      | empty => simp
-      | insert i s hi ihs =>
-        rw [Finset.prod_insert hi, Finset.sum_insert hi]
-        have hle_i : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).natDegree ≤
-            β i := by nat_degree
-        have hle_s : (∏ j ∈ s, (Polynomial.C (a j) + Polynomial.C (v j) * Polynomial.X) ^
-            β j).natDegree ≤ ∑ j ∈ s, β j := by nat_degree
-        rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hle_i hle_s, ihs, Finset.prod_insert hi]
-    rw [← heq]
-    change (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^
-      β i).coeff (∑ i ∈ β.support, β i) = ∏ i ∈ β.support, v i ^ β i
-    rw [hprod_coeff]
-    exact Finset.prod_congr rfl fun i _ => hcoeff_top i (β i)
-  · rw [ite_eq_right heq]
-    exact Polynomial.coeff_eq_zero_of_natDegree_lt
-      ((MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans_lt
-        ((MvPolynomial.totalDegree_monomial_le β r).trans_lt (Nat.lt_of_le_of_ne hβ heq)))
-
-private theorem coeff_restrictAffineLine_eq_eval_homogeneousComponent
-    (P : MvPolynomial σ R) (a v : σ → R) {k : ℕ} (hP : P.totalDegree ≤ k) :
-    (P.restrictAffineLine a v).coeff k =
-      MvPolynomial.eval v (MvPolynomial.homogeneousComponent k P) := by
-  classical
-  conv_lhs => rw [P.as_sum]
-  rw [MvPolynomial.restrictAffineLine, map_sum, Polynomial.finsetSum_coeff,
-    MvPolynomial.homogeneousComponent_apply, Finset.sum_filter, map_sum]
-  refine Finset.sum_congr rfl fun β hβ => ?_
-  have hβk : β.sum (fun _ c => c) ≤ k := (MvPolynomial.le_totalDegree hβ).trans hP
-  change ((MvPolynomial.monomial β (P.coeff β)).restrictAffineLine a v).coeff k = _
-  rw [coeff_restrictAffineLine_monomial_top a v β (P.coeff β) hβk]
-  change (if β.degree = k then _ else _) = _
-  split_ifs <;> simp
-
 end HasseDeriv
 
 /-! ### 2. Vanishing multiplicity and curve root-multiplicity -/
@@ -1382,8 +1316,9 @@ theorem card_kakeya_mul_choose_ge {F : Type*} [Field F] [Fintype F] {n m ℓ : �
   refine false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero hn hP_ne
     (hP_deg.trans_lt hd_lt_lq) fun α hα hαD v hv => ?_
   obtain ⟨a, ha⟩ := kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
-  have hcoeff := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a v
+  have hcoeff := MvPolynomial.coeff_affineLineHom_of_totalDegree_le a v (mvHasseDeriv α P)
     (totalDegree_mvHasseDeriv_le α P)
+  rw [← MvPolynomial.restrictAffineLine, MvPolynomial.aeval_eq_eval] at hcoeff
   rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
   exact hcoeff.symm
 
