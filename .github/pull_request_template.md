@@ -2,6 +2,7 @@
 Start directly with prose or choose headings that help explain this particular change. -->
 
 <!-- What changes, why, and which issue does it address?
+Use Closes #N only when this PR completes the issue's full scope. Link partial work without a closing keyword.
 Write for a contributor who has not followed the task: introduce the setting, central idea and
 what the result enables before relying on specialized terms or Lean names. For a substantial
 development, explain how the main steps connect and why consequential choices are needed.

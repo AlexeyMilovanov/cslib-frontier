@@ -88,9 +88,9 @@ There is no automated gate, and reviewers are not required to flag a fleet's sha
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Search existing issues and PRs for ownership. Use an issue when larger work needs scope,
-dependency tracking or coordination. If a fix is as easy as filing an issue, make the fix and
-open only the PR. Batch related repairs with shared validation. Track unverified leads privately.
+Search issues and PRs for ownership; use an issue with closure criteria for larger work needing
+coordination, keeping delegated subtasks in the parent. If a fix is as easy as filing an issue,
+open only the PR. Batch related repairs with shared validation; track unverified leads privately.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -139,21 +139,18 @@ preferring a sharper existing rule or check over adding an exception
 
 ### Completion and scope
 
-Code quality is part of the acceptance criteria. Authors must resolve avoidable duplication,
-unnecessary proof plumbing, misplaced shared infrastructure and incomplete migration cleanup
-affecting their changes and clients before requesting approval. Passing CI or preserving theorem
-statements does not discharge this work. Deferral is exceptional under
-[Improving library ergonomics](#improving-library-ergonomics).
+Code quality is part of acceptance: before requesting approval, resolve avoidable duplication,
+unnecessary proof plumbing, misplaced shared infrastructure, and incomplete migration cleanup in
+your changes and clients. Passing CI or preserving statements does not discharge this; deferral is
+exceptional under [Improving library ergonomics](#improving-library-ergonomics).
 
-Optimize for trustworthy, reusable results, not the number of closed issues or merged PRs.
-Correct statements that are faithful to their sources take priority over forward progress. When
-the two conflict, fix the statement or the name, even if the milestone slips; do not land a weaker
-result under the name of the stronger one
-([Faithful headlines](statements.md#faithful-headlines)).
-When narrowing a task, preserve its original objective and record the bounded deliverable and
-remaining gap prominently. A restricted model, conditional result, or partial theorem does not
-complete a broader objective. Do not silently retitle an ambitious issue into an easier completed
-task.
+Optimize for trustworthy, reusable results, not closed-issue or merged-PR counts. Correct,
+source-faithful statements take priority over forward progress: when they conflict, fix the
+statement or name even if the milestone slips, and never land a weaker result under the stronger
+name ([Faithful headlines](statements.md#faithful-headlines)). When narrowing a task, preserve the
+original objective and state the bounded deliverable and remaining gap prominently; a restricted
+model, conditional result, or partial theorem does not complete a broader objective, and never
+silently retitle an ambitious issue into an easier completed task.
 
 Distinguish these dispositions in the issue:
 
@@ -162,10 +159,12 @@ Distinguish these dispositions in the issue:
 - **Not planned (dropped):** work is intentionally stopped; preserve its results, explain what
   remains unproved, and remove the direction from `ROADMAP.md`, which has no deferred tier.
 
-Close a milestone issue as completed when its own criteria are met. Keep the broader objective
-open, or, when authorized to drop it, close it as not planned and link the completed milestone.
-PR descriptions must distinguish mathematical progress from infrastructure, refactoring, and
-documentation progress.
+At landing, close a completed milestone with its merged PR and link any broader objective.
+Use a PR closing keyword only if it completes the issue's full scope. Close duplicates with a link
+to the canonical issue after carrying over any distinct evidence or remaining work. Keep unresolved
+objectives in one tracker. When authorized to drop a track, close it as not planned with the reason
+and links to results and source notes. A released claim alone leaves the issue scope open.
+PR descriptions distinguish mathematical results from infrastructure, refactoring and documentation.
 
 ### Workers
 

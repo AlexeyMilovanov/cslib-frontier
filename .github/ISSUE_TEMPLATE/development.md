@@ -11,9 +11,8 @@ Distinguish an established result from an open problem or proposed research. -->
 ## Starting point and first milestone
 
 <!-- Link relevant CSLib, Mathlib and cslib-frontier APIs; identify missing prerequisites.
-Describe one independently useful and reviewable milestone and a concrete client.
-Say how a human or agent will find and use the resulting API, and include a checked example in
-the milestone.
+Describe one reviewable milestone, its checked client, and what closes the issue.
+Link existing trackers for any broader objective.
 Mention planned collaborators, implementation or review help if known. -->
 
 ## Originated by

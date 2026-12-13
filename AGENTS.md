@@ -201,8 +201,9 @@ objective visible when narrowing: **completed**, **milestone completed** (link r
 
 ### Durable records
 
-Use existing issues for scope and remaining work. Record the change, validation, and review in
-the PR. Link evidence, record revisions once, and use durable links in handoffs.
+Use existing issues for scope, closure criteria, and remaining work (one issue per scope); record
+the change, validation, and review in the PR. At landing, close completed issues with the merged
+PR and link any remaining objective. Link evidence, record revisions once, and use durable handoffs.
 
 ### Workers
 
