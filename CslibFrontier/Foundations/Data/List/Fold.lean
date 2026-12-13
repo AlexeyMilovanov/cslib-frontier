@@ -114,3 +114,12 @@ theorem List.foldl_min_add_eq {α : Type*} (cap : ℕ) (f : α → ℕ) {b : ℕ
   | [], init => by simp
   | x :: xs, init => by
     rw [List.foldl_cons, foldl_and_eq_and_all, List.all_cons, Bool.and_assoc]
+
+/-- Counting elements with `foldl (fun n _ => n + 1)` adds the list length. -/
+theorem List.foldl_add_one {α : Type*} (l : List α) (m : ℕ) :
+    l.foldl (fun n _ => n + 1) m = m + l.length := by
+  induction l generalizing m with
+  | nil => simp
+  | cons _ t ih =>
+    simp only [List.foldl_cons, ih, List.length_cons]
+    omega

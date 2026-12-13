@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree
-public import CslibFrontier.Computability.WordRAM.Turing.Overhead
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.WordRAM.NativeDegree
+import CslibFrontier.Computability.WordRAM.Turing.Overhead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
@@ -137,13 +134,10 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
         (encList encNat (words a)).length ^ 3 +
         (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length + 1) := by
   intro prep
-  let memCert : NativeCertificate (fun a => initMemory (words a)) encIn
-      (SparseMemory.encoding encNat encNat) :=
-    initMemoryCertificate.comp ⟨Te, Se, hwords⟩
-  let initCert : NativeCertificate (fun a => initState B r (words a)) encIn
-      (FiniteState.encoding B.encoding) :=
-    FiniteState.initConstCertificate B.encoding (NativeCertificate.const 0)
-      (NativeCertificate.const 0) memCert
+  let memCert := initMemoryCertificate.comp
+    (⟨Te, Se, hwords⟩ : NativeCertificate words encIn (encList encNat))
+  let initCert := FiniteState.initConstCertificate (r := r) B.encoding
+    (NativeCertificate.const 0) (NativeCertificate.const 0) memCert
   have hcfg0 : Turing.MultiTapeTM.ComputableInO
       (fun a => (FiniteRandCfg.running (initState B r (words a)) : FiniteRandCfg B r))
       encIn (FiniteRandCfg.encoding B r)
@@ -152,16 +146,23 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
       (fun a => (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length +
         initCert.space a) :=
     (FiniteRandCfg.running_degree.inO_one.comp initCert.computes).mono 1
-      (fun _ => by omega) (fun _ => by omega)
+      (fun _ => by
+        dsimp only [initState, Function.comp_apply]
+        omega)
+      (fun _ => by
+        dsimp only [initState, Function.comp_apply]
+        omega)
   have hall : Turing.MultiTapeTM.ComputableInO prep encIn (loopStateEnc B r) _ _ :=
     loopStateEnc_mk_inO B r hsteps hwidth hprec hcfg0
   refine hall.mono (r + 16) (fun a => ?_) (fun a => ?_)
-  · simp only [initCert, memCert, FiniteState.initConstCertificate,
-      FiniteState.constRegsCertificate, NativeCertificate.const_time, initMemoryCertificate,
+  · simp only [initCert, memCert, FiniteState.initConstCertificate, Basis.encoding,
+      FiniteState.initCertificate_time, FiniteState.constRegsCertificate,
+      NativeCertificate.const_time, NativeCertificate.comp_time, initMemoryCertificate_time,
       Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     exact prep_inO_arith r (encIn a).length (Tw a) (Te a) (Ts a) (Tp a) _ _
-  · simp only [initCert, memCert, FiniteState.initConstCertificate,
-      FiniteState.constRegsCertificate, NativeCertificate.const_space, initMemoryCertificate,
+  · simp only [initCert, memCert, FiniteState.initConstCertificate, Basis.encoding,
+      FiniteState.initCertificate_space, FiniteState.constRegsCertificate,
+      NativeCertificate.const_space, NativeCertificate.comp_space, initMemoryCertificate_space,
       Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     exact prep_inO_arith r (encIn a).length (Sw a) (Se a) (Ss a) (Sp a) _ _
 

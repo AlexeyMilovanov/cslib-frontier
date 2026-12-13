@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Defs
 public import CslibFrontier.Computability.WordRAM.NondetTuring
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -57,6 +58,7 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM
+open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
     (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
@@ -405,7 +407,7 @@ theorem listMax_enc_le_encList {α : Type} (encA : α ↪ List Bool) (xs : List 
 
 /-- Shared single-pass `List.foldl` complexity wrapper parameterized by a per-element/state width
 bound `W q` and linear state-encoding factor `C_st`. -/
-theorem listFoldl_inO_of_width {γ α σ : Type} [Inhabited α] [Inhabited σ]
+theorem listFoldl_inO_of_width {γ α σ : Type}
     {encG : γ ↪ List Bool} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
     (init : γ → σ) (xs : γ → List α) (step : σ × α → σ) (W : γ → ℕ)
     (hinit : MultiTapeTM.ComputableInO init encG encS
@@ -423,7 +425,7 @@ theorem listFoldl_inO_of_width {γ α σ : Type} [Inhabited α] [Inhabited σ]
       MultiTapeTM.ComputableInO (fun q => (xs q).foldl (fun s a => step (s, a)) (init q)) encG encS
         (fun q => (encG q).length + ((xs q).length + 1) * (W q) ^ d)
         (fun q => (encG q).length + ((xs q).length + 1) * (W q) ^ d) := by
-  obtain ⟨df, hf⟩ := computableInO_listFoldl (encA := encA) (encS := encS) step hstep
+  obtain ⟨df, hf⟩ := MultiTapeTM.ComputableInO.listFoldl (encA := encA) (encS := encS) step hstep
   let D := df + 2
   let T (k : ℕ) (q : γ) : ℕ := (encG q).length + ((xs q).length + 1) * (W q) ^ k
   have hprod : TMCompO (fun q => (init q, xs q)) encG (encProd encS (encList encA)) (T 2) (T 2) :=

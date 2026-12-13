@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Turing
 public import CslibFrontier.Computability.WordRAM.ListOutput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
@@ -69,7 +67,7 @@ bounded only by `2 ^ w`.
 * [S. A. Cook and R. A. Reckhow, *Time bounded random access machines*][CookReckhow1973]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM
 

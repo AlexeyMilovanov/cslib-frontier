@@ -14,22 +14,23 @@ public import CslibFrontier.Init
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Single-pass streaming fold returning the final state
+# Single-pass streaming fold, list fold, and stream-run utilities
 
 Wraps `ComputableTidilyInTimeAndSpace.streamFold_pair_sum` into a `ComputableInO` certificate for
 folding a polynomial-time transition `next : σ × α → σ` over a framed pair `(init, elems)` and
 applying a polynomial-time finalizer `finish : σ → ω` to the final state without copying `elems`,
 in time `O((|elems| + 1) * (lMax + 1) ^ D)` and space `O((lMax + 1) ^ D)`. Also provides
-streaming summation `streamSum` over framed binary naturals.
+streaming summation `streamSum` over framed binary naturals, `streamRun`, `streamRun_streamEmit`,
+`streamState_inv_exact`, the generic `ComputableInO.listFoldl` specialization, symmetric weakening
+`ComputableInO.weaken_same`, linear-time bit-to-nat list conversion `ComputableInO.bitsToNats`, and
+polynomial scaling helper `pow_scale_le_of_pos`.
 
 ## Main results
 
@@ -37,6 +38,13 @@ streaming summation `streamSum` over framed binary naturals.
   `foldl` returning `finish (p.2.foldl (fun s a => next (s, a)) p.1)`.
 * `Turing.MultiTapeTM.ComputableInO.streamSum`: single-pass `ComputableInO` streaming `List.sum`
   over framed binary naturals.
+* `Turing.MultiTapeTM.ComputableInO.listFoldl`: single-pass `ComputableInO` `List.foldl` with
+  prefix state-size and element-size accounting.
+* `Turing.MultiTapeTM.ComputableInO.weaken_same`: symmetric time/space weakening.
+* `Turing.MultiTapeTM.ComputableInO.bitsToNats`: linear-time `List.map Bool.toNat`.
+* `Turing.MultiTapeTM.streamRun`, `.streamRun_streamEmit`, `.streamState_inv_exact`: functional
+  list-emitting stream runner and exact-step invariant induction over `streamState`.
+* `Turing.MultiTapeTM.pow_scale_le_of_pos`: polynomial-power scaling helper.
 -/
 
 public section
@@ -246,4 +254,121 @@ theorem streamSum :
       ⟨2 ^ D, fun L => (hpow L).trans
         (Nat.mul_le_mul_left _ ((Nat.le_add_left _ _).trans (Nat.le_succ _)))⟩
 
+/-- Symmetric time/space weakening for `ComputableInO`. -/
+theorem weaken_same {α β : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {f : α → β} {T T' : α → ℕ} (h : ComputableInO f encA encB T T) (c : ℕ)
+    (hb : ∀ a, T a ≤ c * (T' a + 1)) : ComputableInO f encA encB T' T' :=
+  h.weaken ⟨c, hb⟩ ⟨c, hb⟩
+
+/-- Generic single-pass `List.foldl` in `ComputableInO` with prefix state-size and element-size
+accounting, derived directly from `streamFold_pair_final`. -/
+theorem listFoldl {α σ : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
+    (step : σ × α → σ) (hstep : ComputableInPolyTime step (encProd encS encA) encS) :
+    ∃ d : ℕ, ComputableInO
+      (fun q : σ × List α => q.2.foldl (fun s a => step (s, a)) q.1)
+      (encProd encS (encList encA)) encS
+      (fun q => (encProd encS (encList encA) q).length +
+        (q.2.length + 1) *
+          (listMax (fun j => (encS ((q.2.take j).foldl (fun s a => step (s, a)) q.1)).length)
+            (List.range (q.2.length + 1)) +
+           listMax (fun a => (encA a).length) q.2 + 1) ^ d)
+      (fun q => (encProd encS (encList encA) q).length +
+        (q.2.length + 1) *
+          (listMax (fun j => (encS ((q.2.take j).foldl (fun s a => step (s, a)) q.1)).length)
+            (List.range (q.2.length + 1)) +
+           listMax (fun a => (encA a).length) q.2 + 1) ^ d) := by
+  obtain ⟨D, hsf⟩ := streamFold_pair_final (encA := encA) (encS := encS) (encOut := encS)
+    (lMax := fun q =>
+      listMax (fun j => (encS (streamState q.1 step q.2 j)).length)
+        (List.range (q.2.length + 1)) +
+      listMax (fun a => (encA a).length) q.2)
+    hstep ComputableInPolyTime.id'
+    (fun q j hj => (le_listMax (f := fun k => (encS (streamState q.1 step q.2 k)).length)
+      (List.mem_range.mpr (by omega : j < q.2.length + 1))).trans (Nat.le_add_right _ _))
+    (fun q j hj => (le_listMax (f := fun a => (encA a).length)
+      (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
+  refine ⟨D, hsf.mono 1 (fun q => ?_) (fun q => ?_)⟩
+  · simp only [streamState, one_mul]
+    exact (Nat.le_add_left _ _).trans (Nat.le_succ _)
+  · simp only [streamState, one_mul]
+    exact ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_left _ _)).trans
+      (Nat.le_succ _)
+
+private def bitsDoubleTrueT : Transducer Bool Unit :=
+  ⟨(), fun _ b => ((), if b then [true, true] else [false]), fun _ => [],
+    fun _ b => by cases b <;> simp, fun _ => by simp⟩
+
+private def closeTruePairsT : Transducer Bool Bool :=
+  ⟨false, fun q b => if q then (false, if b then [true, false] else [false])
+    else if b then (true, [true]) else (false, [false]), fun _ => [],
+    fun q b => by cases q <;> cases b <;> simp, fun _ => by simp⟩
+
+private theorem closeTruePairsT_bitsDoubleTrueT (bs : List Bool) :
+    closeTruePairsT.run false (bitsDoubleTrueT.run () bs) = encList encNat (bs.map Bool.toNat) := by
+  induction bs with
+  | nil => rfl
+  | cons b t ih =>
+    cases b <;> simp only [bitsDoubleTrueT, Transducer.run_cons, Bool.false_eq_true,
+      ↓reduceIte, List.cons_append, List.nil_append, closeTruePairsT, List.map_cons,
+      encList_cons, Bool.toNat_false, Bool.toNat_true]
+    · exact congrArg (false :: ·) ih
+    · exact congrArg (fun rest => true :: true :: false :: rest) ih
+
+/-- Converting `bs : List Bool` to `bs.map Bool.toNat` runs in linear `MultiTapeTM` time and
+space (avoiding the quadratic cost of a naive fold). -/
+theorem bitsToNats :
+    ComputableInO (fun bs : List Bool => bs.map Bool.toNat) encBits (encList encNat)
+      (fun bs => bs.length) (fun bs => bs.length) :=
+  (((ComputableInDegree.of_transducer closeTruePairsT (encIn := encBits) (encMid := encBits)
+    fun _ => rfl).comp (ComputableInDegree.of_transducer bitsDoubleTrueT (encIn := encBits)
+    (encMid := encBits) fun _ => rfl)).of_enc_eq (encOut := encList encNat)
+    (g := fun bs : List Bool => bs.map Bool.toNat)
+    fun bs => (closeTruePairsT_bitsDoubleTrueT bs).symm).inO_one
+
 end Turing.MultiTapeTM.ComputableInO
+
+namespace Turing.MultiTapeTM
+
+/-- Monotonicity bound `x ≤ c * y → x ^ d ≤ c ^ D * y ^ D` for `1 ≤ c, y` and `d ≤ D`. -/
+theorem pow_scale_le_of_pos {c d D x y : ℕ} (hc : 1 ≤ c) (hy : 1 ≤ y) (hd : d ≤ D)
+    (hxy : x ≤ c * y) : x ^ d ≤ c ^ D * y ^ D := by
+  calc x ^ d ≤ (c * y) ^ d := Nat.pow_le_pow_left hxy d
+    _ = c ^ d * y ^ d := Nat.mul_pow _ _ _
+    _ ≤ c ^ D * y ^ D :=
+        Nat.mul_le_mul (Nat.pow_le_pow_right hc hd) (Nat.pow_le_pow_right hy hd)
+
+/-- Folded list-emitting stream runner. -/
+@[expose] def streamRun {σ α β : Type*} (next : σ × α → σ) (emit : σ × α → List β) :
+    σ → List α → List β
+  | _, [] => []
+  | st, o :: t => emit (st, o) ++ streamRun next emit (next (st, o)) t
+
+/-- Encoded output of `streamRun` equals `streamEmit`. -/
+theorem streamRun_streamEmit {σ α β : Type*} (encB : β ↪ List Bool)
+    (next : σ × α → σ) (emit : σ × α → List β) (st : σ) (xs : List α) :
+    encList encB (streamRun next emit st xs) =
+      streamEmit next (fun q => encList encB (emit q)) st xs := by
+  induction xs generalizing st with
+  | nil => rfl
+  | cons o t ih => rw [streamRun, streamEmit, encList_append, ih]
+
+/-- Exact-step invariant induction over `streamState`. -/
+theorem streamState_inv_exact {σ α : Type*} {P : σ → ℕ → Prop} {Q : α → Prop}
+    {next : σ × α → σ} {s : σ} {xs : List α} (h0 : P s 0) (hQ : ∀ a ∈ xs, Q a)
+    (hstep : ∀ t a k, P t k → Q a → P (next (t, a)) (k + 1)) (j : ℕ) :
+    P (streamState s next xs j) (min j xs.length) := by
+  have hrec : ∀ (l : List α) (t : σ) (k : ℕ), P t k → (∀ a ∈ l, Q a) →
+      P (l.foldl (fun a b => next (a, b)) t) (k + l.length) := by
+    intro l
+    induction l with
+    | nil => exact fun _ _ h _ => h
+    | cons a t ih =>
+      intro s k hs hl
+      rw [List.foldl_cons, List.length_cons, show k + (t.length + 1) = k + 1 + t.length by omega]
+      exact ih _ _ (hstep s a k hs (hl a (List.mem_cons_self ..)))
+        fun x hx => hl x (List.mem_cons_of_mem _ hx)
+  unfold streamState
+  simpa only [List.length_take, Nat.zero_add] using
+    hrec (xs.take j) s 0 h0 fun a ha => hQ a (List.mem_of_mem_take ha)
+
+end Turing.MultiTapeTM

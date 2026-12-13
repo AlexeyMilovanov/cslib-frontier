@@ -14,6 +14,8 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTI
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -57,6 +59,7 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM
+open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
     (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
@@ -110,8 +113,8 @@ private theorem computableInO_fastEq {α : Type} [DecidableEq α] (encA : α ↪
     (fun p : ℕ × ℕ => p.1 == p.2) hbeq_poly
   have hall := computableInO_listAllTrue.comp
     ((hz0.of_enc_eq (g := fun p : List ℕ × List ℕ => List.zipWith (fun a b : ℕ => a == b) p.1 p.2)
-      fun _ => rfl).comp ((computableInO_bitsToNats.comp_linear h1b).prod
-        (computableInO_bitsToNats.comp_linear h2b)))
+      fun _ => rfl).comp ((MultiTapeTM.ComputableInO.bitsToNats.comp_linear h1b).prod
+        (MultiTapeTM.ComputableInO.bitsToNats.comp_linear h2b)))
   have hAnd := (ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     fun p : Bool × Bool => p.1 && p.2).inO_one
   let D := max d_eq d_z + 2

@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -275,6 +276,44 @@ theorem evalBits_bits (b k : ℕ) (hk : k < 2 ^ b) : evalBits b (Nat.bits k) = k
   · simp [hi]
   · simp only [hi, decide_false, Bool.false_and]
     exact (Nat.testBit_lt_two_pow (hk.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+
+/-- Truncate or zero-pad a bit string on the right to exact length `bt`. -/
+@[expose] def padBits (bt : ℕ) (bs : List Bool) : List Bool :=
+  bs.take bt ++ List.replicate (bt - bs.length) false
+
+/-- `padBits bt bs` always has length `bt`. -/
+theorem length_padBits (bt : ℕ) (bs : List Bool) : (padBits bt bs).length = bt := by
+  simp [padBits]
+  omega
+
+/-- Evaluating `bt` LSB bits of `padBits bt (Nat.bits t)` recovers `t` when `t < 2 ^ bt`. -/
+theorem evalBits_padBits_bits (bt t : ℕ) (ht : t < 2 ^ bt) :
+    evalBits bt (padBits bt (Nat.bits t)) = t := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [testBit_evalBits, padBits,
+    List.take_of_length_le ((Nat.size_eq_bits_len t) ▸ Nat.size_le.mpr ht)]
+  by_cases hi : i < bt
+  · simp only [hi, decide_true, Bool.true_and, List.getD_eq_getElem?_getD, List.getElem?_append]
+    split_ifs with hlt
+    · rw [← List.getD_eq_getElem?_getD, BinarySub.bits_getD]
+    · have hge : t.size ≤ i := (Nat.size_eq_bits_len t) ▸ Nat.le_of_not_lt hlt
+      have hfalse : t.testBit i = false :=
+        Nat.testBit_lt_two_pow
+          ((Nat.lt_size_self t).trans_le (Nat.pow_le_pow_right (by decide) hge))
+      rw [List.getElem?_replicate]
+      split_ifs <;> simp [hfalse]
+  · simp only [hi, decide_false, Bool.false_and]
+    exact (Nat.testBit_lt_two_pow (ht.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+
+/-- Polynomial-time computability of `padBits` with unary target length. -/
+theorem padBits_polyTime :
+    ComputableInPolyTime (fun p : ℕ × List Bool => padBits p.1 p.2)
+      (encProd encUnary encBits) encBits := by
+  open ComputableInPolyTime in
+  have hbt := fst encUnary encBits
+  have hbs := snd encUnary encBits
+  exact bitsAppend (bitsTakeWithInput hbs hbt)
+    ((bitsReplicate false).comp (unary_sub.comp (hbt.prod ((length encBool).comp hbs))))
 
 /-- Two bit-vectors of exact length `b` with equal `evalBits b` values are equal. -/
 theorem evalBits_of_len_eq {b : ℕ} {bs₁ bs₂ : List Bool}

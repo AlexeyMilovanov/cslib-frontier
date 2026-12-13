@@ -11,12 +11,11 @@ public import CslibFrontier.Computability.WordRAM.Native
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.GenericRAM.Simulation.Degree
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.StrideOmega
@@ -97,7 +96,7 @@ schedule chosen by the caller. Outputs are single words.
 * [S. A. Cook and R. A. Reckhow, *Time bounded random access machines*][CookReckhow1973]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM
 
@@ -113,18 +112,18 @@ open GenericRAM.FiniteState
 variable {B : Basis} {r w : ℕ}
 
 /-- The jump or branch target of an instruction, and `0` otherwise. -/
-def instrTarget : GenericRAM.Instr B.genericModel r → ℕ
+@[expose] def instrTarget : GenericRAM.Instr B.genericModel r → ℕ
   | .jump t => t
   | .branch _ t => t
   | _ => 0
 
 /-- An upper bound on every control label that a run from label `0` reaches. -/
-def labelBound (p : GenericRAM.Program B.genericModel r) : ℕ :=
+@[expose] def labelBound (p : GenericRAM.Program B.genericModel r) : ℕ :=
   p.length + (p.map instrTarget).sum
 
 /-- A bound on the encoded outcome of a simulation step with `r` registers, labels at most `L`,
 `w`-bit words and at most `E` stored cells. -/
-def stateBound (r L w E : ℕ) : ℕ :=
+@[expose] def stateBound (r L w E : ℕ) : ℕ :=
   2 * (encNat L).length + 2 * r * (2 * w + 1) + 2 * w + E * (6 * w + 3) + w + 5
 
 /-- Registers, the memory default and every stored cell (address and value) of a finite
@@ -350,7 +349,7 @@ end Invariant
 section Init
 
 /-- The stored cells of `State.init input`: the length at address `0`, word `i` at `i + 1`. -/
-def initEntries (input : List ℕ) : List (ℕ × ℕ) :=
+@[expose] def initEntries (input : List ℕ) : List (ℕ × ℕ) :=
   (0, input.length) :: input.zipIdx.map fun e => (e.2 + 1, e.1)
 
 private theorem keys_zipIdx (l : List ℕ) (n : ℕ) :
@@ -406,7 +405,7 @@ theorem read_initMemory (input : List ℕ) (a : ℕ) :
     rw [h, List.getD_eq_getElem?_getD]
 
 /-- The finite simulation state of `State.init input`, at label `0` with zero registers. -/
-def initState (B : Basis) (r : ℕ) (input : List ℕ) : FiniteState B.genericModel r :=
+@[expose] def initState (B : Basis) (r : ℕ) (input : List ℕ) : FiniteState B.genericModel r :=
   FiniteState.initConst 0 0 (initMemory input)
 
 /-- The finite initial state denotes `State.init`. -/
@@ -471,7 +470,7 @@ theorem inputFits_of_length_encList_le {w : ℕ} {input : List ℕ}
   have hsum := (List.le_sum_of_mem (List.mem_map_of_mem (f := fun x => (encNat x).length) hv)).trans
     (sum_length_le_length_encList encNat input)
   have hsize : v.size ≤ w := by
-    rw [← Nat.size_eq_bits_len, ← encNat_apply] at *
+    rw [← length_encNat_eq_size]
     exact hsum.trans h
   exact lt_of_lt_of_le (Nat.lt_size_self v) (Nat.pow_le_pow_right (by norm_num) hsize)
 

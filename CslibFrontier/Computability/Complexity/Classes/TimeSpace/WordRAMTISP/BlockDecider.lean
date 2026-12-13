@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Embedding
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockQueryComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
@@ -52,6 +53,7 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM Cslib.Complexity
+open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
     (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S

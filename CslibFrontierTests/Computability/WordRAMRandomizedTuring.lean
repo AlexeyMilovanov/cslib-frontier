@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing
+import CslibFrontier.Computability.WordRAM.NativeDegree
 import Mathlib.Tactic.NormNum
 
 /-!
