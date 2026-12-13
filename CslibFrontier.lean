@@ -10220,6 +10220,7 @@ public import CslibFrontier.Computability.Complexity.Fagin.Ordered
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltConc
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Arborescence
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.ContinuousFaces
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshDemand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 public import CslibFrontier.Algorithms.LinearAlgebra.GainMarginCertificate
 public import CslibFrontier.Computability.BranchingProgram.Segments
