@@ -11255,6 +11255,7 @@ public import CslibFrontier.GameTheory.Cooperative.Core
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedGlobalHypercontractivity
+public import CslibFrontier.Crypto.Protocols.DistanceAwareOT
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearComplexity
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 public import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
