@@ -13425,6 +13425,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.NEXP
 public import CslibFrontier.Foundations.Geometry.CAT0.MetricGraphConeCAT0
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Frame
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner.Contract
+public import CslibFrontier.Languages.Electrical.CapacitanceRange.Netlist
 public import CslibFrontier.Computability.PCP.AssignmentTester
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.BetaTrinomial
 public import CslibFrontier.Computability.MCSP.Magnification.GapMCSP
