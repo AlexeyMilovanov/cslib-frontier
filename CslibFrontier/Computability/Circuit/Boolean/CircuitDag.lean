@@ -31,9 +31,11 @@ hypotheses on the nodes and their wire maps.
 * `Dag`, `Dag.ChildrenEarlier` give a rooted list and the child ordering predicate.
 * `Dag.fold`: well-founded recursion over a `Dag`; `Dag.code`, `Dag.size` and `Dag.outputs` are
   folds.
+* `Dag.table` tabulates a fold by extending an array of completed node values.
 
 ## Main results
 
+* `Dag.table_eq_map`, `Dag.getD_table`: the table tabulates precisely the recursive fold.
 * `Dag.code_of_getElem?`: the code of a node is its construction applied to its children's codes.
 * `Dag.size_eq_length`, `Dag.outputs_eq_length`: the arithmetic bookkeeping agrees with the code.
 -/
@@ -274,6 +276,51 @@ def fold {α : Sort*} (D : Dag W S F) (step : DagNode W S F → (ℕ → α) →
   | none => junk
   | some x => step x fun j => if _h : j < i then D.fold step junk j else junk
 termination_by i
+
+section Table
+
+variable {α : Type*} (D : Dag W S F) (step : DagNode W S F → (ℕ → α) → α) (junk : α)
+
+private def tableStep (acc : Array α) (x : DagNode W S F) : Array α :=
+  acc.push (step x fun j => acc[j]?.getD junk)
+
+/-- Tabulate the fold in one left-to-right pass. The step at each node reads earlier values
+from the array accumulated so far. A self-reference or a forward reference yields `junk`. -/
+def table : List α :=
+  (D.nodes.foldl (tableStep step junk) #[]).toList
+
+/-- The entire table lists the fold values in node order. -/
+theorem table_eq_map : D.table step junk = (List.range D.nodes.length).map (D.fold step junk) := by
+  have hprefix (m : ℕ) (hm : m ≤ D.nodes.length) :
+      ((D.nodes.take m).foldl (tableStep step junk) #[]).toList =
+        (List.range m).map (D.fold step junk) := by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      have hlt : m < D.nodes.length := hm
+      have hx : D.nodes[m]? = some D.nodes[m] := List.getElem?_eq_getElem hm
+      rw [List.take_add_one, hx, Option.toList_some, List.foldl_append, List.foldl_cons,
+        List.foldl_nil, tableStep, Array.toList_push, ih hlt.le, List.range_succ,
+        List.map_append, List.map_singleton]
+      congr 2
+      rw [fold, hx]
+      congr 1
+      funext j
+      rw [← Array.getElem?_toList, ih hlt.le]
+      split_ifs with hj
+      · simp [hj]
+      · simp [Nat.le_of_not_lt hj]
+  simpa only [table, List.take_length] using hprefix _ le_rfl
+
+/-- Tabulation agrees with the recursive fold, including at indices past the last node. -/
+theorem getD_table (i : ℕ) : (D.table step junk).getD i junk = D.fold step junk i := by
+  rw [table_eq_map, List.getD_eq_getElem?_getD]
+  by_cases hi : i < D.nodes.length
+  · simp [hi]
+  · rw [fold, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
+    simp [Nat.le_of_not_lt hi]
+
+end Table
 
 variable [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
 
