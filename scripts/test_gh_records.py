@@ -403,6 +403,51 @@ class HoldTests(unittest.TestCase):
                                  author="SamuelSchlesinger", writer=False)])
         self.assertIsNone(named.released_by)
 
+    def test_ci_wait_hold_caps_at_25_minutes_and_allows_shared_writer_release(self):
+        # A 5-hour ci-wait hold is capped at 25 minutes after posting.
+        long_hold = post("HOLD owner=ci-wait:rev-1 until=2026-11-20T17:00Z reason=awaiting CI",
+                         0, seq=1)
+        [h] = gr.holds([long_hold])
+        self.assertEqual(h.expires, T0 + timedelta(minutes=25))
+        self.assertEqual(h.state(T0 + timedelta(minutes=24)), "active")
+        self.assertEqual(h.state(T0 + timedelta(minutes=25)), "expired")
+
+        # Any write-access account can release ci-wait and ci-wait:<id> with a non-empty reason.
+        for owner in ("ci-wait", "ci-wait:rev-1"):
+            with self.subTest(owner=owner):
+                h_post = post(f"HOLD owner={owner} until=2026-11-20T12:20Z reason=awaiting CI",
+                              0, seq=1)
+                rel = post("HOLD-RELEASED by=coord-2 reason=ci-green-advisories-clean",
+                           0.1, seq=2, author="other-writer")
+                [released] = gr.holds([h_post, rel])
+                self.assertEqual(released.state(T0 + timedelta(minutes=10)), "released")
+                # Non-writer and empty-reason or premature expired releases do not clear it.
+                non_writer = post("HOLD-RELEASED by=coord-2 reason=ci-green",
+                                  0.1, seq=2, author="mallory", writer=False)
+                self.assertIsNone(gr.holds([h_post, non_writer])[0].released_by)
+                empty = post("HOLD-RELEASED by=coord-2 reason=  ", 0.1, seq=2)
+                self.assertIsNone(gr.holds([h_post, empty])[0].released_by)
+                early_exp = post("HOLD-RELEASED by=coord-2 reason=expired", 0.1, seq=2)
+                self.assertIsNone(gr.holds([h_post, early_exp])[0].released_by)
+
+        # Trailing empty colon (`ci-wait:`) is not treated as a shared ci-wait hold.
+        self.assertFalse(gr.is_ci_wait_owner("ci-wait:"))
+
+        # Releasing another open hold by exact owner does not accidentally clear ci-wait.
+        dep = post("HOLD owner=rev-b until=2026-11-20T16:00Z reason=wait for #10", 0, seq=1)
+        ci = post("HOLD owner=ci-wait:rev-1 until=2026-11-20T12:25Z reason=awaiting CI", 0, seq=2)
+        dep_rel = post("HOLD-RELEASED by=rev-b reason=#10 landed", 0.1, seq=3)
+        dep_h, ci_h = gr.holds([dep, ci, dep_rel])
+        self.assertEqual(dep_h.state(T0 + timedelta(minutes=10)), "released")
+        self.assertEqual(ci_h.state(T0 + timedelta(minutes=10)), "active")
+
+        # Releasing ci-wait never clears a maintainer hold.
+        maint = post("HOLD owner=maintainer until=2026-11-21T00:00Z reason=sign-off", 0, seq=1)
+        ci_rel = post("HOLD-RELEASED by=coord-2 reason=ci-green-advisories-clean", 0.1, seq=3)
+        maint_h, ci_h2 = gr.holds([maint, ci, ci_rel])
+        self.assertEqual(maint_h.state(T0 + timedelta(minutes=10)), "active")
+        self.assertEqual(ci_h2.state(T0 + timedelta(minutes=10)), "released")
+
     def test_ignored_records_are_listed_for_a_person_to_read(self):
         hold = "HOLD owner=rev-1 until=2026-11-30T00:00Z reason=r"
         release = "HOLD-RELEASED by=rev-1 reason=done"

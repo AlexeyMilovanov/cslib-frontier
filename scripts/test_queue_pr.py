@@ -684,6 +684,53 @@ class ReviewRecordTests(unittest.TestCase):
                        author="other-fleet")
         self.assertEqual(self.check(hold, approve(), release)[0], [])
 
+    def test_ci_wait_hold_is_capped_at_25_minutes_and_shared_among_writers(self) -> None:
+        # Posted 20 minutes before NOW (05:00Z) with a 5-hour until: still active, capped to 05:05Z.
+        active = post("HOLD owner=ci-wait:rev-a until=2026-11-25T09:40Z reason=awaiting lean-checks",
+                      "2026-11-25T04:40:00Z", "ci-hold")
+        self.assertRefused(self.check(approve(), active),
+                           "HOLD owner=ci-wait:rev-a until=2026-11-25T05:05Z",
+                           "any write-access reviewer or coordinator")
+        # Posted 25 minutes before NOW with a 5-hour until: capped lease has elapsed.
+        lapsed = post("HOLD owner=ci-wait:rev-a until=2026-11-25T09:35Z reason=awaiting lean-checks",
+                      "2026-11-25T04:35:00Z", "ci-hold")
+        self.assertEqual(self.check(approve(), lapsed)[0], [])
+        # Any write-access account may release ci-wait or ci-wait:<id> with a non-empty reason.
+        for owner in ("ci-wait", "ci-wait:rev-a"):
+            hold = post(f"HOLD owner={owner} until=2026-11-25T05:05Z reason=awaiting lean-checks",
+                        "2026-11-25T04:45:00Z", "ci-hold")
+            shared = post("HOLD-RELEASED by=coord-1 reason=ci-green-advisories-clean",
+                          "2026-11-25T04:50:00Z", author="other-fleet")
+            self.assertEqual(self.check(approve(), hold, shared)[0], [])
+            # Non-writer, empty reason, and premature `expired` do not release it.
+            self.assertRefused(
+                self.check(approve(), hold,
+                           outside("HOLD-RELEASED by=coord-1 reason=ci-green",
+                                   "2026-11-25T04:50:00Z")),
+                f"owner={owner}")
+            self.assertRefused(
+                self.check(approve(), hold,
+                           post("HOLD-RELEASED by=coord-1 reason=", "2026-11-25T04:50:00Z")),
+                f"owner={owner}")
+            self.assertRefused(
+                self.check(approve(), hold,
+                           post("HOLD-RELEASED by=coord-1 reason=expired", "2026-11-25T04:50:00Z")),
+                f"owner={owner}")
+        # Releasing a separate exact-owner hold leaves the ci-wait hold active.
+        dep = post("HOLD owner=rev-b until=2026-11-25T08:00Z reason=lower PR #10",
+                   "2026-11-25T04:40:00Z", "dep")
+        dep_rel = post("HOLD-RELEASED by=rev-b reason=#10 landed", "2026-11-25T04:50:00Z")
+        self.assertRefused(self.check(approve(), dep, active, dep_rel), "owner=ci-wait:rev-a")
+        # A shared release clears ci-wait without clearing a maintainer hold.
+        maint = post("HOLD owner=maintainer until=2026-11-26T00:00Z reason=sign-off",
+                     "2026-11-25T04:40:00Z", "maint")
+        ci_rel = post("HOLD-RELEASED by=coord-1 reason=ci-green", "2026-11-25T04:50:00Z")
+        refusals, _ = self.check(approve(), maint, active, ci_rel)
+        self.assertEqual(len(refusals), 1)
+        self.assertIn("owner=maintainer", refusals[0])
+        # `_releases` itself remains exact-owner so `queue_freeze.py` is unaffected.
+        self.assertFalse(queue_pr._releases("ci-wait:rev-a", "coord-1", "other-fleet"))
+
     def test_records_in_fenced_code_blocks_are_examples_not_records(self) -> None:
         example = post("Use this form:\n```\nHOLD owner=rev-b until=2026-11-25T08:00Z reason=x\n"
                        f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z\n```\n"

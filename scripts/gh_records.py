@@ -29,9 +29,11 @@ answers only for a caller with write access; GitHub Bot accounts with `type == "
 without write access directly), and `ignored_records` lists the lines that did not count.
 
 A hold is released by a later `HOLD-RELEASED` line from its owner (`maintainer` and the
-maintainer's login name each other, in a post from the maintainer's own account), by a later one
-whose reason starts with `expired` once the hold's `until` has passed, or, for blocking purposes,
-when `until` passes. A PR release requires
+maintainer's login name each other, in a post from the maintainer's own account), by any
+write-access `HOLD-RELEASED` with a non-empty reason for a shared CI-wait hold (`owner=ci-wait`
+or `owner=ci-wait:<id>`, capped at 25 minutes after posting) when the line does not release an
+open exact-owner hold, by a later one whose reason starts with `expired` once the hold's effective
+expiry has passed, or, for blocking purposes, when its effective expiry passes. A PR release requires
 the PR author's GitHub login; a later `TAKEOVER` closes it only when posted by a repository
 collaborator/member/owner (per GitHub's `author_association`) or by the returning PR author, while
 any other `TAKEOVER` line is kept as unverified text rather than clearing the release. A verdict is a review or
@@ -460,6 +462,12 @@ TAKEOVER = re.compile(PREFIX + r"TAKEOVER by=(\S+?)(?:\*\*)?[ \t]*$")
 VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
                      r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = timedelta(minutes=45)
+CI_WAIT_HOLD_LEASE = timedelta(minutes=25)
+
+
+def is_ci_wait_owner(owner: str) -> bool:
+    """Whether `owner` names the shared CI-wait hold class (`ci-wait` or `ci-wait:<id>`)."""
+    return owner == "ci-wait" or (owner.startswith("ci-wait:") and len(owner) > len("ci-wait:"))
 
 
 def clean_id(value: str) -> str:
@@ -559,10 +567,16 @@ class Hold:
     released_by: Post | None = None
     other_releases: list[str] = field(default_factory=list)
 
+    @property
+    def expires(self) -> datetime:
+        if is_ci_wait_owner(self.owner):
+            return min(self.until, self.post.when + CI_WAIT_HOLD_LEASE)
+        return self.until
+
     def state(self, now: datetime) -> str:
         if self.released_by:
             return "released"
-        return "active" if self.until > now else "expired"
+        return "active" if self.expires > now else "expired"
 
 
 def _scan_holds(items: list[Post],
@@ -582,13 +596,17 @@ def _scan_holds(items: list[Post],
                                       clean_reason(match.group(3)), post, number))
             elif match := RELEASE.match(line):
                 by, reason = clean_id(match.group(1)), clean_reason(match.group(2))
-                had_open = any(not h.released_by for h in found)
+                open_holds = [h for h in found if not h.released_by]
+                had_open = bool(open_holds)
+                exact_match = any(releases(h.owner, by, post.author, maintainer)
+                                  for h in open_holds)
                 matched = False
-                for hold in found:
-                    if hold.released_by:
-                        continue
+                for hold in open_holds:
                     if (releases(hold.owner, by, post.author, maintainer)
-                            or (reason.startswith("expired") and hold.until <= post.when)):
+                            or (reason.startswith("expired") and hold.expires <= post.when)
+                            or (not exact_match and bool(by) and bool(reason)
+                                and not reason.startswith("expired")
+                                and is_ci_wait_owner(hold.owner))):
                         hold.released_by = post
                         matched = True
                     else:

@@ -110,7 +110,9 @@ reviews for review records: whole lines, outside fenced code blocks, with times 
 `YYYY-MM-DDTHH:MMZ`. It refuses while a `HOLD owner=<id> until=<time> reason=<text>` line is in
 force (`until` has not passed and its owner has posted no later `HOLD-RELEASED by=<id>
 reason=<text>` line; `by=maintainer` or `by=SamuelSchlesinger`, posted from the maintainer's own
-GitHub account, releases an `owner=maintainer` hold); while another reviewer's
+GitHub account, releases an `owner=maintainer` hold; shared CI-wait holds with `owner=ci-wait` or
+`owner=ci-wait:<id>` are capped at 25 minutes after posting and may be released by any write-access
+account's `HOLD-RELEASED` with a non-empty reason when it does not match another open hold's owner); while another reviewer's
 `CLAIM review head=<approved-head> by=<id> until=<time>` is
 unexpired (never more than 45 minutes after it was posted) and that reviewer has posted no
 verdict at the head or `CLAIM-RELEASED head=<approved-head> by=<id> reason=<text>` since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not

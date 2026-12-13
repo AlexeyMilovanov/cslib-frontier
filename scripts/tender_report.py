@@ -524,7 +524,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         for hold in a.holds:
             if hold.state(now) == "expired":
                 report["expired_holds"].append({
-                    "number": a.number, "owner": hold.owner, "until": gr.fmt_time(hold.until),
+                    "number": a.number, "owner": hold.owner, "until": gr.fmt_time(hold.expires),
                     "reason": hold.reason, "url": hold.post.url})
         for claim in a.claims:
             if claim.ended_by is None and claim.expires <= now:
@@ -536,7 +536,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                     "until": gr.fmt_time(claim.expires), "url": claim.post.url, "notes": notes})
         if a.queued:
             continue
-        active_holds = [f"HOLD by `{h.owner}` until {gr.fmt_time(h.until)}: {h.reason}"
+        active_holds = [f"HOLD by `{h.owner}` until {gr.fmt_time(h.expires)}: {h.reason}"
                         for h in a.holds if h.state(now) == "active"]
         review_intake(a, active_holds)
         if a.pr["base"]["ref"] != "main":
@@ -593,7 +593,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         checks = [f"{link(post, 'possible free-text hold or sequencing note')}: {text}"
                   for post, text in a.free_text]
         checks += [f"{link(h.post, 'expired HOLD')} by `{h.owner}` "
-                   f"(until {gr.fmt_time(h.until)}, unswept): {h.reason}"
+                   f"(until {gr.fmt_time(h.expires)}, unswept): {h.reason}"
                    for h in a.holds if h.state(now) == "expired"]
         checks += a.notes
         checks += [f"{link(c.post, 'review CLAIM')} by `{c.by}` active until "

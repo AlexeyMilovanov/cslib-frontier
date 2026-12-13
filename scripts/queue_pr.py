@@ -663,6 +663,14 @@ def _record(raw: str) -> tuple[str, re.Match[str]] | None:
     return None
 
 
+def _hold_expires(owner: str, until: str, post: ReviewPost) -> datetime.datetime:
+    """Effective expiry of a `HOLD` line, capping `ci-wait` holds at `CI_WAIT_HOLD_LEASE`."""
+    parsed = _record_time(until)
+    if gh_records.is_ci_wait_owner(owner):
+        return min(parsed, _posted_time(post) + gh_records.CI_WAIT_HOLD_LEASE)
+    return parsed
+
+
 def _releases(owner: str, by: str, author: str) -> bool:
     """Whether `HOLD-RELEASED by=<by>`, posted from the account `author`, releases the hold of
     `owner`."""
@@ -767,7 +775,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                     "by a later **APPROVE** with `Supersedes: <reason>`")
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
-    releases: list[tuple[tuple[int, int], str, str]] = []
+    released_holds: set[tuple[int, int]] = set()
     claims: list[tuple[tuple[int, int], str, str, ReviewPost]] = []
     claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
@@ -785,7 +793,18 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             if kind == "HOLD":
                 holds.append(((index, number), match[1], match[2], match[3].strip(), post))
             elif kind == "HOLD-RELEASED":
-                releases.append(((index, number), match[1], post.author))
+                rel_by = match[1]
+                rel_reason = gh_records.clean_reason(match[2])
+                open_holds = [h for h in holds if h[0] not in released_holds]
+                exact_match = any(_releases(h[1], rel_by, post.author) for h in open_holds)
+                for h_pos, h_owner, h_until, _, h_post in open_holds:
+                    if (_releases(h_owner, rel_by, post.author)
+                            or (rel_reason.startswith("expired")
+                                and _hold_expires(h_owner, h_until, h_post) <= _posted_time(post))
+                            or (not exact_match and bool(rel_by) and bool(rel_reason)
+                                and not rel_reason.startswith("expired")
+                                and gh_records.is_ci_wait_owner(h_owner))):
+                        released_holds.add(h_pos)
             elif match[1] == sha:
                 if kind == "CLAIM":
                     claims.append(((index, number), match[2], match[3], post))
@@ -796,14 +815,23 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             advisories.append(f"{post.url}: {_excerpt(free_text[0])}")
 
     for position, owner, until, reason, post in holds:
-        released = any(_releases(owner, by, author) and later > position
-                       for later, by, author in releases)
-        if not released and _record_time(until) > now:
-            where = (f", posted from the `{MAINTAINER_LOGIN}` account"
-                     if owner in MAINTAINER_IDS else "")
-            refusals.append(f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
-                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
-                            f"{where}")
+        if position in released_holds:
+            continue
+        expires = _hold_expires(owner, until, post)
+        if expires > now:
+            if gh_records.is_ci_wait_owner(owner):
+                shown = expires.strftime("%Y-%m-%dT%H:%MZ")
+                refusals.append(
+                    f"HOLD owner={owner} until={shown} is in force ({post.url}): {reason}; "
+                    "any write-access reviewer or coordinator releases it with "
+                    "`HOLD-RELEASED by=<id> reason=...` once CI and advisory notices are checked")
+            else:
+                where = (f", posted from the `{MAINTAINER_LOGIN}` account"
+                         if owner in MAINTAINER_IDS else "")
+                refusals.append(
+                    f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
+                    f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
+                    f"{where}")
 
     for position, by, until, post in claims:
         if by == reviewer:

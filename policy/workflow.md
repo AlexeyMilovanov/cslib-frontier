@@ -44,6 +44,25 @@ queue or conflicting with `main`; and the sweeps of expired holds and claims and
 skips anything another coordinator has claimed and does not take on long program work in the same
 session.
 
+#### Global backpressure
+
+Because several independent contributors and fleets share one CI pool and merge queue, per-fleet
+caps alone do not prevent backlog spikes. Before opening new feature or refactor PRs or spawning
+new authoring workers, coordinators and automated fleets check repository-wide pressure:
+
+- **Pause new PR creation and pivot to draining** when open non-draft PRs exceed `180`, queued
+  `Lean Action CI` runs exceed `60`, or the merge queue has more than `15` entries. While any of
+  those thresholds is crossed, direct capacity to answering `REQUEST_CHANGES`, restacking
+  conflicting approved PRs, reviewing ready PRs (outside contributors and PRs with green
+  `lean-checks` first), and sweeping expired holds or stale drafts. Focused repairs for broken CI,
+  cache outages, or an active queue freeze remain exempt.
+- **Finish before starting.** Keep each worker to at most two unlanded PRs at once; resolve
+  `REQUEST_CHANGES`, CI failures, and conflicts on open PRs (or post `RELEASED` before stopping)
+  before opening another.
+- **Pace high-fan-in hubs.** Avoid queueing multiple high-fan-in hub edits (`≥ 1,000` transitive
+  importers in `scripts/check_hub_impact.py`) back to back; prefer queueing them during low
+  merge-queue depth (`≤ 4`, or with `scripts/queue_pr.py --hold-hubs`).
+
 ### Improvement share
 
 Every fleet maintains the library it grows. A fleet landing ten or more merged pull requests a
@@ -204,7 +223,12 @@ PR descriptions distinguish mathematical results from infrastructure, refactorin
    comment on the PR), any coordinator converts the PR to draft with a comment linking the
    request. The draft keeps its history and leaves review queues; the author, or whoever takes it
    over under rule 3, marks it ready again with the fix. A released PR is taken over, not
-   converted.
+   converted. For stale drafts, after 7 days with no author activity (no commits or substantive
+   comments), a coordinator may post a single notice asking whether the draft is still active or
+   available for takeover (see `scripts/stale_notices.py --draft-days 7`). After 14 days of
+   inactivity with no response (and at least 7 days after that notice), a coordinator may close the
+   draft while keeping its branch intact—unless it is tied to an active milestone issue with a
+   recent update—so the author or another contributor can reopen or resume it later.
 
 Plain comments such as `active`, `blocked`, `available`, `awaiting review` and `changes requested`
 are sufficient; no custom labels or recurring heartbeat comments are required.
