@@ -469,6 +469,7 @@ import CslibFrontierResults.Entries.ProofSystemInterpolation
 import CslibFrontierResults.Entries.FaginMonadic
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
+import CslibFrontierResults.Entries.AFANegationFree
 import CslibFrontierResults.Entries.PatersonZwick
 import CslibFrontierResults.Entries.GGMCopath
 import CslibFrontierResults.Entries.LogspaceUniformNC
