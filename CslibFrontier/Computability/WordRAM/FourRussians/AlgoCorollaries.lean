@@ -39,6 +39,12 @@ full-word (`L = w`) regimes, and instantiates an end-to-end witness for array po
   computing array popcount in `n + 1 + C * (n + 1)^δ` space (`ExecBounded`) and `C * (n + 1)`
   instructions (`ExecBounded` and `Executes`) for `Cw`- and `δ`-dependent constants under
   `w ≤ logWidth Cw (n + 1)`, `wMin ≤ w`, `InputFits w input`, and `Fits w (n * w)`.
+
+## Implementation notes
+
+* `Cslib.WordRAM.FourRussians.popcountFamily_op_eval` provides shared `capMixedOp` evaluation
+  for the friendly `popcountBitOp` instruction of `popcountFamily`, used both by
+  `arrayPopcount_standard` and by `ObliviousPopcountFilter`.
 -/
 
 public section
@@ -734,6 +740,28 @@ private def arrayPopcountCode : Code (popcountFamily.toBasis .standard none none
             (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 0 ![0, 4]))
               (.loop (.lt 1 0) arrayPopcountBody))))))
 
+/-- Evaluating the friendly `popcountBitOp` instruction under `capMixedOp Lc Lf` when
+`d.regs a0 = k ≤ Lf`, `d.regs a1 = v < 2 ^ k`, and `Fits w v.bitIndices.length`. -/
+theorem popcountFamily_op_eval {Lc Lf w r k v : ℕ} {d : Data r}
+    (dst a0 a1 : Fin r) (hk : k ≤ Lf) (h0 : d.regs a0 = k) (h1 : d.regs a1 = v)
+    (hv : v < 2 ^ k) (hfit : Fits w v.bitIndices.length) :
+    (capMixedOp Lc Lf (.alu (B := popcountFamily.toBasis .standard none none)
+      (Sum.inr ⟨0, Nat.zero_lt_one⟩) dst ![a0, a1])).eval w d =
+      some (d.set dst v.bitIndices.length) := by
+  dsimp only [capMixedOp, Sum.map, Op.eval, MixedOpFamily.toBasis, extendBitOps, Basis.interp,
+    popcountFamily]
+  refine Option.bind_eq_some_iff.mpr ⟨v.bitIndices.length, ?_,
+    by simp only [Data.put_of_fits hfit]⟩
+  have hcond : Option.all (fun x => decide ((d.regs ∘ ![a0, a1]) 0 ≤ x))
+      (Fin.addCases (m := popcountFamily.qCompat) (n := popcountFamily.qFriendly)
+        (fun _ => some Lc) (fun _ => some Lf) ⟨0, Nat.zero_lt_one⟩) = true ∧
+      (d.regs ∘ ![a0, a1]) 1 < 2 ^ (d.regs ∘ ![a0, a1]) 0 := by
+    change ((some Lf).all fun x => decide (d.regs a0 ≤ x)) = true ∧ d.regs a1 < 2 ^ d.regs a0
+    rw [h0, h1]
+    simp only [Option.all_some, hk, decide_true, hv, and_self]
+  exact (dite_eq_left_of_eq_true (eq_true hcond)).trans
+    (congrArg some (popcountBitOp_congr (k₂ := k) (x₂ := ⟨v, hv⟩) h1))
+
 private theorem exec_popcountFamily_alu {w M r v : ℕ} {d : Data r}
     (dst a0 a1 : Fin r) (h0 : d.regs a0 = w) (h1 : d.regs a1 = v) (hv : v < 2 ^ w)
     (hfit : Fits w v.bitIndices.length) :
@@ -741,19 +769,8 @@ private theorem exec_popcountFamily_alu {w M r v : ℕ} {d : Data r}
       (capMixedCode 0 w (.op (.alu (B := popcountFamily.toBasis .standard none none)
         (Sum.inr ⟨0, Nat.zero_lt_one⟩)
         dst ![a0, a1])))
-      d (d.set dst v.bitIndices.length) 1 := by
-  dsimp only [capMixedCode, capMixedOp, Cslib.Program.Code.map, Sum.map]
-  refine .alu (v := v.bitIndices.length) ?_ hfit
-  dsimp only [MixedOpFamily.toBasis, extendBitOps, popcountFamily]
-  have hcond : Option.all (fun x => decide ((d.regs ∘ ![a0, a1]) 0 ≤ x))
-      (Fin.addCases (m := popcountFamily.qCompat) (n := popcountFamily.qFriendly)
-        (fun _ => some 0) (fun _ => some w) ⟨0, Nat.zero_lt_one⟩) = true ∧
-      (d.regs ∘ ![a0, a1]) 1 < 2 ^ (d.regs ∘ ![a0, a1]) 0 := by
-    change ((some w).all fun x => decide (d.regs a0 ≤ x)) = true ∧ d.regs a1 < 2 ^ d.regs a0
-    rw [h0, h1]
-    simp only [Option.all_some, le_refl, decide_true, hv, and_self]
-  exact (dite_eq_left_of_eq_true (eq_true hcond)).trans
-    (congrArg some (popcountBitOp_congr (k₂ := w) (x₂ := ⟨v, hv⟩) h1))
+      d (d.set dst v.bitIndices.length) 1 :=
+  ExecBounded.op trivial (popcountFamily_op_eval dst a0 a1 le_rfl h0 h1 hv hfit)
 
 private theorem sum_map_bitIndices_le {w : ℕ} {input : List ℕ} (hif : InputFits w input) :
     ∀ l : List ℕ, (∀ v ∈ l, v ∈ input) →

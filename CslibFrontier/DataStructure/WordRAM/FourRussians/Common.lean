@@ -46,9 +46,10 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
 ## Main results
 
 - `opEval_preserves_inside`, `toBaseCode_not_readsWidth`, `ExecRandAvoid.toExecRand`,
-  `ExecCodeDistAvoid.toExecCodeDist`, `ExecCodeDistAvoid.of_traceExec`: memory preservation,
-  width independence of `toBaseCode`, forgetful projections, and deterministic trace lifting
-  for write-avoiding execution.
+  `ExecCodeDistAvoid.toExecCodeDist`, `ExecCodeDistAvoid.of_traceExec`, `ExecCodeDistAvoid.op`,
+  `ExecCodeDistAvoid.const`, `ExecCodeDistAvoid.rand`: memory preservation, width independence of
+  `toBaseCode`, forgetful projections, deterministic trace lifting, and single-instruction
+  introduction rules for write-avoiding execution.
 - `bankSpanCode_execWithin`, `bankSpanCode_not_readsWidth`, `bankSpanCode_isRegOnly`:
   `bankSpanCode` computes `B.tableWords` and `B.scrWords` in `bankSpanTime qTab` steps using only
   register instructions (no memory writes or width reads).
@@ -291,6 +292,47 @@ theorem ExecCodeDistAvoid.of_traceExec {lo hi w n : ℕ} {c : Code B r} {x y : D
     simp only [map_pure, ProbComp.eval_pure]
   have h2 : (pure (y, n) : ProbComp (Data r × ℕ)).expect (fun z => (z.2 : ℝ≥0∞)) = n := by
     simp only [ProbComp.expect_pure]
+  exact h1 ▸ h2 ▸ ExecCodeDistBy.of_execRand hr
+
+/-- Single deterministic operation instruction avoiding `[lo, hi)`. -/
+theorem ExecCodeDistAvoid.op {lo hi w : ℕ} {o : Op B r} {x y : Data r}
+    (hw : opWritesOutside lo hi o x) (he : o.eval w x = some y) :
+    ExecCodeDistAvoid lo hi w (.op o) x (PMF.pure y) 1 := by
+  have ht : TraceExec w (.op o) x y 1 (o.probes x) := TraceExec.op he
+  have hout : ∀ a ∈ Probe.writes (o.probes x), a < lo ∨ hi ≤ a := by
+    intro a ha
+    cases o with
+    | store _ _ =>
+      simp only [Op.probes, Probe.writes, Finset.union_empty, Finset.mem_singleton] at ha
+      exact ha ▸ hw
+    | const | copy | load | alu => simp only [Op.probes, Probe.writes, Finset.notMem_empty] at ha
+  simpa only [Nat.cast_one] using ExecCodeDistAvoid.of_traceExec ht hout
+
+/-- Single `const dst v` instruction avoiding `[lo, hi)`. -/
+theorem ExecCodeDistAvoid.const {lo hi w : ℕ} (dst : Fin r) (v : ℕ) {x : Data r}
+    (hf : Fits w v) :
+    ExecCodeDistAvoid (B := B) lo hi w (.op (.const dst v)) x (PMF.pure (x.set dst v)) 1 :=
+  ExecCodeDistAvoid.op trivial (by simp only [Op.eval, Data.put_of_fits hf])
+
+/-- Single `rand dst src` instruction avoiding `[lo, hi)`. -/
+theorem ExecCodeDistAvoid.rand {lo hi w : ℕ} {dst src : Fin r} {x : Data r}
+    (hf : Fits w (x.regs src)) :
+    ExecCodeDistAvoid (B := B) lo hi w (.rand dst src) x
+      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) 1 := by
+  classical
+  let m0 : ProbComp (Data r) :=
+    (fun k : Fin (x.regs src + 1) => x.set dst k.val) <$> ProbComp.unifFin (x.regs src)
+  let m : ProbComp (Data r × ℕ) := (fun y : Data r => (y, 1)) <$> m0
+  have hr : ExecRandAvoid (B := B) lo hi w (.rand dst src) x m := by
+    refine _root_.Cslib.Program.ExecRand.op (I := avoidInstructionSet lo hi w B r)
+      (evalRand := evalGenericOpAvoid lo hi w) (o := .inr ⟨dst, src⟩) ?_
+    simp only [m0, evalGenericOpAvoid, evalGenericOp, hf, ↓reduceIte]
+    rfl
+  have h1 : (Prod.fst <$> m).eval =
+      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) := by
+    simp only [Functor.map_map, ProbComp.eval_map, ProbComp.eval_unifFin, m, m0]
+  have h2 : m.expect (fun z => (z.2 : ℝ≥0∞)) = 1 := by
+    simp only [Functor.map_map, ProbComp.expect_map, Nat.cast_one, ProbComp.expect_const, m, m0]
   exact h1 ▸ h2 ▸ ExecCodeDistBy.of_execRand hr
 
 end Confinement

@@ -5492,6 +5492,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Algorithms.Lean.StableMatching.DeferredAcceptance
 public import CslibFrontier.GameTheory.PredictionMarket.IndivisibleMatching
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Determinacy
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ObliviousPopcountFilter
 public import CslibFrontier.Probability.Entropy.Fano
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
 public import CslibFrontier.Foundations.Analysis.ODE.Lyapunov
