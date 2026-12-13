@@ -6274,6 +6274,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabBijecti
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
 public import CslibFrontier.DataStructure.PackedLane
 public import CslibFrontier.Computability.Circuit.Arithmetic.EvaluationTime
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordRectangle
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionHardCore
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 public import CslibFrontier.Algorithms.WordRAM.DFS.Programs
