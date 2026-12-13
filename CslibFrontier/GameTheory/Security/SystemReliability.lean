@@ -14,10 +14,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -88,7 +85,7 @@ nonnegative whenever `prob (agg x) ≤ 1`.
 * `Cslib.GameTheory.SystemReliabilitySpec.isPureNash_bestShotGame_single_iff`,
   `Cslib.GameTheory.SystemReliabilitySpec.isPureNash_bestShotGame_champion`,
   `Cslib.GameTheory.SystemReliabilitySpec.exists_eq_single_of_isPureNash_bestShotGame`
-  ([Varian2004], §3.3): every nonzero pure Nash equilibrium of the best-shot game is supported on
+  ([Varian2004], §3.3): every pure Nash equilibrium of the best-shot game is supported on
   a single contributor `Pi.single k (xBar k)`, including both the champion equilibrium and
   asymmetric "slacker" equilibria.
 * `Cslib.GameTheory.SystemReliabilitySpec.expected_socialCost_le_of_isCoarseCorrelatedEquilibrium`,
@@ -1017,14 +1014,15 @@ theorem isPureNash_bestShotGame_champion {xBar : ι → ℝ≥0} {iStar : ι}
     nlinarith [hVal i, hMono (xBar i).coe_nonneg (xBar iStar).coe_nonneg (hMax i),
       mul_nonneg (hCost i) (xBar i).coe_nonneg]
 
-/-- **Single-contributor support of nonzero best-shot pure Nash equilibria** ([Varian2004], §3.3,
-pp. 4–5): every pure Nash equilibrium `x` of `R.bestShotGame` with `bestShot x > 0` concentrates
-all effort on a single agent `k`, setting `x = Pi.single k (xBar k)`. -/
+/-- **Single-contributor support of best-shot pure Nash equilibria** ([Varian2004], §3.3,
+pp. 4–5): every pure Nash equilibrium `x` of `R.bestShotGame` concentrates all effort on a single
+agent `k`, setting `x = Pi.single k (xBar k)` (including the all-zero equilibrium when
+`xBar k = 0`). -/
 theorem exists_eq_single_of_isPureNash_bestShotGame [Nonempty ι] {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob)
-    (hVal : ∀ i, 0 < R.val i) (hCost : ∀ i, 0 < R.unitCost i)
+    (hCost : ∀ i, 0 < R.unitCost i)
     (hOpt : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) (xBar i))
-    {x : ι → ℝ≥0} (hx : R.bestShotGame.IsPureNash x) (_hpos : 0 < bestShot x) :
+    {x : ι → ℝ≥0} (hx : R.bestShotGame.IsPureNash x) :
     ∃ k, x = Pi.single k (xBar k) := by
   obtain ⟨k, _, hk⟩ := exists_mem_eq_sup univ univ_nonempty x
   have hx_k : x k = bestShot x := hk.symm
@@ -1047,7 +1045,37 @@ theorem exists_eq_single_of_isPureNash_bestShotGame [Nonempty ι] {xBar : ι →
     have hle := hx k (xBar k)
     simp only [bestShotGame, toCostGame, ← hx_k, hupd, bestShot_pi_single,
       Pi.single_eq_same] at hle
-    linarith [(hOpt k).strict_lt_of_ne hConc (hVal k) hne]
+    rcases lt_trichotomy (R.val k) 0 with hVneg | hV0 | hVpos
+    · have hpair : ∀ u v : ℝ≥0, u < v →
+          R.val k * (1 - R.prob v) + R.unitCost k * (v : ℝ) ≤
+            R.val k * (1 - R.prob (xBar k)) + R.unitCost k * (xBar k : ℝ) → False := by
+        intro u v huv hfv
+        have huvR : (u : ℝ) < (v : ℝ) := huv
+        let w : ℝ≥0 := ⟨2 * (v : ℝ) - (u : ℝ), by linarith [u.coe_nonneg, v.coe_nonneg]⟩
+        have hw : (w : ℝ) = 2 * (v : ℝ) - (u : ℝ) := rfl
+        have hsc := @hConc.2 (u : ℝ) u.coe_nonneg (w : ℝ) w.coe_nonneg (by linarith)
+          (1 / 2 : ℝ) (1 / 2 : ℝ) (by norm_num) (by norm_num) (by norm_num)
+        have hmid : (1 / 2 : ℝ) • (u : ℝ) + (1 / 2 : ℝ) • (w : ℝ) = (v : ℝ) := by
+          simp only [smul_eq_mul, hw]
+          ring
+        rw [hmid, smul_eq_mul, smul_eq_mul] at hsc
+        have hVsc := mul_lt_mul_of_neg_left hsc hVneg
+        have hCw : R.unitCost k * (w : ℝ) + R.unitCost k * (u : ℝ) =
+            2 * (R.unitCost k * (v : ℝ)) := by
+          rw [hw]
+          ring
+        linarith [hOpt k u, hOpt k w]
+      rcases lt_or_gt_of_ne hne with hlt | hlt
+      · exact hpair (x k) (xBar k) hlt le_rfl
+      · exact hpair (xBar k) (x k) hlt hle
+    · have hopt0 := hOpt k 0
+      simp only [hV0, zero_mul, zero_add, NNReal.coe_zero, mul_zero] at hle hopt0
+      have hxBar0 : (xBar k : ℝ) = 0 :=
+        le_antisymm (nonpos_of_mul_nonpos_right hopt0 (hCost k)) (xBar k).coe_nonneg
+      have hxk0 : (x k : ℝ) = 0 :=
+        le_antisymm (nonpos_of_mul_nonpos_right (by linarith) (hCost k)) (x k).coe_nonneg
+      exact hne (NNReal.coe_injective (hxk0.trans hxBar0.symm))
+    · linarith [(hOpt k).strict_lt_of_ne hConc hVpos hne]
   refine ⟨k, funext fun j => ?_⟩
   rcases eq_or_ne k j with rfl | hjk
   · simpa only [Pi.single_eq_same] using hk_opt
