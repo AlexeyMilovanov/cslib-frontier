@@ -7250,6 +7250,7 @@ public import CslibFrontier.Foundations.NumberTheory.PrimeWindow
 public import CslibFrontier.Computability.Complexity.Magnification.SparseWitnessNE
 public import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
+public import CslibFrontier.Computability.Complexity.Problems.XorChoice.TriangleUnion
 public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 public import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
@@ -8443,6 +8444,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Extremiz
 public import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 public import CslibFrontier.Logics.Polymorphism.BooleanClone
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
+public import CslibFrontier.Computability.Complexity.Problems.XorChoice.EvenEdges
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible

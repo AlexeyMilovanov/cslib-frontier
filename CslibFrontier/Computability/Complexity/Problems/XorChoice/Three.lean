@@ -7,7 +7,7 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.XorChoice
+public import CslibFrontier.Computability.Complexity.Problems.XorChoice.TriangleUnion
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Basic
@@ -35,6 +35,8 @@ of the library results with the incidence-mask construction, with no priority cl
   per list, uniform widths and a zero target.
 * `Cslib.Complexity.XorChoice.ThreeZeroPairs.npComplete` additionally requires distinct
   weight-two words within each list.
+* `Cslib.Complexity.XorChoice.ThreeZeroTriangles.npComplete` restricts the incidence graph
+  to a disjoint union of triangles with no repeated edges.
 * `Cslib.Complexity.XorChoice.npComplete` gives the unrestricted result.
 -/
 
@@ -233,17 +235,87 @@ private theorem word_weight {C : List (List ℕ)} (hC : C.Nodup)
   · intro T _ hT
     simp [Function.comp_def, List.countP_map, hT]
 
+private theorem word_injective {C : List (List ℕ)} {S T : List ℕ} {u v : ℕ}
+    (hS : S ∈ C) (ht : S.length = 3 ∧ S.Nodup) (hu : u ∈ S)
+    (he : word C u S = word C v T) : S = T ∧ u = v := by
+  obtain ⟨x, hx, hne⟩ := Finset.exists_mem_ne (s := S.toFinset)
+    (by simp [List.toFinset_card_of_nodup ht.2, ht.1]) u
+  have eq := List.map_inj_left.mp he
+  have h := eq (S, x) (mem_positions.mpr ⟨hS, List.mem_toFinset.mp hx⟩)
+  have heq : S = T := (show S = T ∧ x ≠ v by simpa [hne] using h).1
+  subst T
+  have h' := eq (S, u) (mem_positions.mpr ⟨hS, hu⟩)
+  exact ⟨rfl, by simpa using h'⟩
+
 private theorem options_nodup {C : List (List ℕ)} (hC : C.Nodup)
     (ht : ∀ S ∈ C, S.length = 3 ∧ S.Nodup) (u : ℕ) : (options C u).Nodup := by
   apply (hC.filter _).map_on
   intro S hs T _ he
-  have hS := (List.mem_filter.mp hs).1
-  obtain ⟨hl, hn⟩ := ht S hS
-  obtain ⟨v, hv, hne⟩ := Finset.exists_mem_ne (s := S.toFinset)
-    (by simp [List.toFinset_card_of_nodup hn, hl]) u
-  have h := List.map_inj_left.mp he (S, v)
-    (mem_positions.mpr ⟨hS, List.mem_toFinset.mp hv⟩)
-  simpa [hne] using h
+  obtain ⟨hS, hu⟩ := List.mem_filter.mp hs
+  exact (word_injective hS (ht S hS) (of_decide_eq_true hu) he).1
+
+private theorem edges_nodup {C : List (List ℕ)} (hC : C.Nodup)
+    (ht : ∀ S ∈ C, S.length = 3 ∧ S.Nodup) : (fromCover C).lists.flatten.Nodup := by
+  rw [fromCover, ← List.flatMap_def, List.nodup_flatMap]
+  refine ⟨fun u _ => options_nodup hC ht u, (List.nodup_dedup _).pairwise_of_forall_ne ?_⟩
+  intro u _ v _ hne w hw hw'
+  obtain ⟨S, hS, hu, rfl⟩ := mem_options.mp hw
+  obtain ⟨T, _, _, he⟩ := mem_options.mp hw'
+  exact hne (word_injective hS (ht S hS) hu he.symm).2
+
+private theorem other_vertices {S : List ℕ} {u : ℕ} (ht : S.length = 3 ∧ S.Nodup)
+    (hu : u ∈ S) : ∃ v ∈ S, ∃ w ∈ S, u ≠ v ∧ v ≠ w ∧ w ≠ u ∧
+      ∀ x ∈ S, x = u ∨ x = v ∨ x = w := by
+  obtain ⟨a, b, c, rfl⟩ := List.length_eq_three.mp ht.1
+  have hn := ht.2
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+  rcases hu with rfl | rfl | rfl
+  · exact ⟨b, by simp, c, by simp, by grind⟩
+  · exact ⟨c, by simp, a, by simp, by grind⟩
+  · exact ⟨a, by simp, b, by simp, by grind⟩
+
+private theorem edge_at {C : List (List ℕ)} {S : List ℕ} {u v w i j : ℕ}
+    (hS : S ∈ C) (hw : w ∈ S) (huw : u ≠ w) (hvw : v ≠ w)
+    (hi : i < (positions C).length) (ei : (positions C)[i] = (S, u))
+    (hj : j < (positions C).length) (ej : (positions C)[j] = (S, v)) :
+    Adjacent (fromCover C).lists.flatten i j := by
+  refine ⟨word C w S, List.mem_flatten.mpr ⟨options C w, ?_, mem_options.mpr ⟨S, hS, hw, rfl⟩⟩,
+    ?_, ?_⟩
+  · exact List.mem_map.mpr ⟨w, List.mem_dedup.mpr (List.mem_flatten.mpr ⟨S, hS, hw⟩), rfl⟩
+  · simp [word, hi, ei, huw]
+  · simp [word, hj, ej, hvw]
+
+private theorem fromCover_triangles {C : List (List ℕ)} (hC : C.Nodup)
+    (ht : ∀ S ∈ C, S.length = 3 ∧ S.Nodup) : TriangleUnion (fromCover C) := by
+  refine ⟨edges_nodup hC ht, ?_⟩
+  simp only [fromCover, List.length_replicate]
+  intro i hi
+  obtain ⟨S, u, ei⟩ : ∃ S u, (positions C)[i] = (S, u) := ⟨_, _, rfl⟩
+  have h := List.getElem_mem hi
+  rw [ei] at h
+  obtain ⟨hS, hu⟩ := mem_positions.mp h
+  obtain ⟨v, hv, w, hw, huv, hvw, hwu, all⟩ := other_vertices (ht S hS) hu
+  obtain ⟨j, hj, ej⟩ :=
+    List.getElem_of_mem ((mem_positions (C := C) (p := (S, v))).mpr ⟨hS, hv⟩)
+  obtain ⟨k, hk, ek⟩ :=
+    List.getElem_of_mem ((mem_positions (C := C) (p := (S, w))).mpr ⟨hS, hw⟩)
+  refine ⟨j, hj, k, hk, ?_, ?_, ?_, edge_at hS hw hwu.symm hvw hi ei hj ej,
+    edge_at hS hu huv.symm hwu hj ej hk ek, edge_at hS hv hvw.symm huv hk ek hi ei, ?_⟩
+  · rintro rfl
+    exact huv (congrArg Prod.snd (ei.symm.trans ej))
+  · rintro rfl
+    exact hvw (congrArg Prod.snd (ej.symm.trans ek))
+  · rintro rfl
+    exact hwu (congrArg Prod.snd (ek.symm.trans ei))
+  intro e he
+  obtain ⟨r, hr, he⟩ := List.mem_flatten.mp he
+  obtain ⟨x, _, rfl⟩ := List.mem_map.mp hr
+  obtain ⟨T, _, hx, rfl⟩ := mem_options.mp he
+  by_cases hst : S = T
+  · subst T
+    rcases all x hx with rfl | rfl | rfl <;>
+      simp [word, hi, hj, hk, ei, ej, ek, huv, hvw, hwu, Ne.symm huv, Ne.symm hvw, Ne.symm hwu]
+  · simp [word, hi, hj, hk, ei, ej, ek, hst]
 
 private theorem fromCover_shape {C : List (List ℕ)} (hC : C.Nodup)
     (ht : ∀ S ∈ C, S.length = 3 ∧ S.Nodup)
@@ -259,11 +331,15 @@ private theorem fromCover_shape {C : List (List ℕ)} (hC : C.Nodup)
     obtain ⟨S, hS, hm, rfl⟩ := mem_options.mp hw
     exact ⟨by simp [word, fromCover], word_weight hC hS (ht S hS) hm⟩
 
+/-- The full edge set is a disjoint union of triangles on the target positions. -/
+@[expose] def ThreeZeroTriangles : Set XorChoiceInstance :=
+  {a | TriangleUnion a ∧ a ∈ ThreeZeroPairs}
+
 /-- Hardness transfers to any restriction containing all distinct weight-two
-three-choice instances with zero target. The same polynomial-time map works in
+three-choice instances on disjoint triangles with zero target. The same map works in
 every case, since its output always satisfies these syntactic conditions. -/
 private theorem hard_of_between {L : Set XorChoiceInstance}
-    (hlo : ThreeZeroPairs ⊆ L) (hhi : L ⊆ XorChoice) : NPHard encXorChoice L := by
+    (hlo : ThreeZeroTriangles ⊆ L) (hhi : L ⊆ XorChoice) : NPHard encXorChoice L := by
   refine PositiveOneInExactThreeSATThree_npHard.trans
     ⟨fromCover ∘ ThreeExactCoverRegular.reduce3Reg,
       fromCover_polyTime.comp ThreeExactCoverRegular.computableInPolyTime_reduce3Reg, ?_⟩
@@ -273,7 +349,7 @@ private theorem hard_of_between {L : Set XorChoiceInstance}
   have shape := fromCover_shape hC ht hr
   constructor
   · rintro ⟨_, _, _, D, hd⟩
-    apply hlo
+    refine hlo ⟨fromCover_triangles hC ht, ?_⟩
     refine ⟨fun r h => ⟨(shape r h).2.1, fun w hw => ((shape r h).2.2 w hw).2⟩,
       fun r h => ⟨(shape r h).1, fun w hw => ((shape r h).2.2 w hw).1⟩,
       ?_, choice_of_cover ht hd⟩
@@ -284,17 +360,22 @@ private theorem hard_of_between {L : Set XorChoiceInstance}
 list and an all-zero target. -/
 theorem ThreeZeroPairs.npComplete : NPComplete encXorChoice ThreeZeroPairs := by
   refine ⟨mem_NP_of_guard pairs_polyTime ThreeZero.mem_NP ?_,
-    hard_of_between (fun _ h => h) (fun _ h => h.2.2.2)⟩
+    hard_of_between (fun _ h => h.2) (fun _ h => h.2.2.2)⟩
   intro a
   simp [ThreeZeroPairs, pairs]
 
+/-- Hardness persists when every vertex lies in an isolated triangle and no edge repeats. -/
+theorem ThreeZeroTriangles.npComplete : NPComplete encXorChoice ThreeZeroTriangles :=
+  ⟨TriangleUnion.mem_NP ThreeZeroPairs.npComplete.1,
+    hard_of_between (fun _ h => h) (fun _ h => h.2.2.2.2)⟩
+
 /-- XOR choice with exactly three entries per list and an all-zero target is NP-complete. -/
 theorem ThreeZero.npComplete : NPComplete encXorChoice ThreeZero :=
-  ⟨ThreeZero.mem_NP, hard_of_between (fun _ h => h.2) (fun _ h => h.2.2)⟩
+  ⟨ThreeZero.mem_NP, hard_of_between (fun _ h => h.2.2) (fun _ h => h.2.2)⟩
 
 /-- Unrestricted XOR choice is NP-complete under the explicit list encoding. -/
 theorem npComplete : NPComplete encXorChoice XorChoice :=
-  ⟨mem_NP, hard_of_between (fun _ h => h.2.2.2) (fun _ h => h)⟩
+  ⟨mem_NP, hard_of_between (fun _ h => h.2.2.2.2) (fun _ h => h)⟩
 
 end XorChoice
 
