@@ -8,11 +8,11 @@ Snapshot verified against `origin/main` commit `979cf21b13b7668c4f636d86fedee7f1
 
 | Kind | Total | Formalizable | Covered | Partial | Source issue | Not located | Not reusable | Covered % (of formalizable) | Covered % (of total) | Not reusable % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 112 | 108 | 60 | 3 | 0 | 45 | 4 | 55.6% | 53.6% | 3.6% |
+| Definition | 112 | 108 | 59 | 4 | 0 | 45 | 4 | 54.6% | 52.7% | 3.6% |
 | Theorem | 119 | 118 | 35 | 18 | 0 | 65 | 1 | 29.7% | 29.4% | 0.8% |
 | Lemma | 35 | 31 | 24 | 0 | 0 | 7 | 4 | 77.4% | 68.6% | 11.4% |
 | Exercise | 98 | 55 | 11 | 1 | 0 | 43 | 43 | 20.0% | 11.2% | 43.9% |
-| **Total** | **364** | **312** | **130** | **22** | **0** | **160** | **52** | **41.7%** | **35.7%** | **14.3%** |
+| **Total** | **364** | **312** | **129** | **23** | **0** | **160** | **52** | **41.3%** | **35.4%** | **14.3%** |
 
 ### Rationale for non-reusable items
 
@@ -324,9 +324,9 @@ Expository introduction outlining the survey, prerequisites, and notational conv
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 7.1, Definition 7.1 (Nonuniform (t, ε) computational indistinguishability) | Definition | 214 / 217 | **Covered.** `Cslib.Crypto.NonuniformPRG` in [Basic.lean](../CslibFrontier/Crypto/Computational/Nonuniform/Basic.lean) and `Cslib.Complexity.CircuitSecurePRG` in [CircuitPRG.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization/CircuitPRG.lean). |
+| 7.1, Definition 7.1 (Nonuniform (t, ε) computational indistinguishability) | Definition | 214 / 217 | **Partial.** `Cslib.Crypto.NonuniformlyIndistinguishable` in [Basic.lean](../CslibFrontier/Crypto/Computational/Nonuniform/Basic.lean) formalizes asymptotic indistinguishability of ensembles against PPT distinguishers with polynomially bounded advice and negligible error (rather than fixed `(t, ε)` circuit bounds on two distributions); concrete circuit-test and resource-indexed indistinguishability primitives exist in `Cslib.Crypto.PRG.IsCircuitTest` ([Circuit.lean](../CslibFrontier/Crypto/Primitives/PRG/Circuit.lean)) and `Cslib.Crypto.Game.IndistinguishableWithin` ([Concrete.lean](../CslibFrontier/Crypto/Game/Concrete.lean)), without a standalone fixed-`(t, ε)` two-distribution circuit-indistinguishability predicate. |
 | 7.2, Definition 7.2 (Uniform computational indistinguishability) | Definition | 215 / 218 | **Covered.** `Cslib.Crypto.ComputationallyIndistinguishable` in [Basic.lean](../CslibFrontier/Crypto/Computational/Basic.lean). |
-| 7.3, Definition 7.3 ((t, ε) pseudorandom generator) | Definition | 215 / 218 | **Covered.** `Cslib.Complexity.CircuitSecurePRG` in [CircuitPRG.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization/CircuitPRG.lean) and `Cslib.Crypto.PseudorandomGenerator` in [PseudorandomGenerator.lean](../CslibFrontier/Crypto/Computational/PseudorandomGenerator.lean). |
+| 7.3, Definition 7.3 ((t, ε) pseudorandom generator) | Definition | 215 / 218 | **Covered.** `Cslib.Crypto.PRG.Generator.Secure` (upstream `Cslib.Crypto.Primitives.PRG.Defs`) instantiated with `Cslib.Crypto.PRG.IsCircuitTest` in [Circuit.lean](../CslibFrontier/Crypto/Primitives/PRG/Circuit.lean) formalizes fixed-`(t, ε)` circuit-secure PRGs against De Morgan circuits of size at most `t` (with asymptotic `1 / k^c`-error circuit-PRG families packaged as `Cslib.Complexity.CircuitSecurePRG` in [CircuitPRG.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization/CircuitPRG.lean)). |
 | 7.4, Definition 7.4 (Time-t(m) computable generator family) | Definition | 216 / 219 | **Not located.** Not located in `CslibFrontier/Crypto/Primitives/PRG/`, `CslibFrontier/Computability/Complexity/Classes/BPP/`, or `CslibFrontier/Foundations/Data/Code/` on this snapshot. |
 | 7.5, Theorem 7.5 (PRGs imply derandomization of BPP) | Theorem | 216 / 219 | **Covered.** `Cslib.Complexity.BPP_subset_DTIME_two_pow_rpow_of_polyStretch_circuitSecurePRG` in [CircuitPRG.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization/CircuitPRG.lean) and `Cslib.Complexity.BPTIME_subset_DTIME_of_exponentialTimePRG_of_growth` in [GeneralTime.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization/GeneralTime.lean). |
 | 7.6, Claim 7.6 (PRG-fooled BPP verifier errs with probability < 1/2) | Lemma | 217 / 220 | **Not reusable.** Single-paragraph proof-internal step inside Theorem 7.5 (`Cslib.Complexity.seedDecider_eq_true_iff_of_advantage_lt` in [CircuitPRG.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization/CircuitPRG.lean)); belongs inside Theorem 7.5's proof rather than as a separate book theorem. |
