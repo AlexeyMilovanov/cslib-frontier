@@ -7690,6 +7690,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.RationalHPolytope
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderInvariants
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ColumnDeterminant
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Repetition
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Basic
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Accounting

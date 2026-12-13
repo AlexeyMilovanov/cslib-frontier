@@ -135,6 +135,34 @@ noncomputable def exteriorForm (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
       tensorCol C (Finset.enumBy slotKey (occupied x) hx j : Fin n × Fin h) i).det
   else 0
 
+private theorem card_occupied_by_column (x : Fin n → Fin h → Bool) :
+    (occupied x).card = ∑ i, (univ.filter fun e => x i e).card := by
+  simp only [occupied, card_filter, Fintype.sum_prod_type]
+
+/-- Outside top degree the exterior form vanishes. -/
+theorem exteriorForm_eq_zero_of_degree (C : Matrix (Fin k) (Fin n) K)
+    (x : Fin n → Fin h → Bool) (hd : ∑ i, (univ.filter fun e => x i e).card ≠ h * k) :
+    C.exteriorForm h x = 0 := by
+  rw [exteriorForm, dite_eq_right (by rwa [card_occupied_by_column])]
+
+/-- In top degree, any column-major, strictly increasing enumeration of the occupied positions
+gives the determinant defining the exterior form. -/
+theorem exteriorForm_eq_det_of_strictMono (C : Matrix (Fin k) (Fin n) K)
+    (x : Fin n → Fin h → Bool) (hd : ∑ i, (univ.filter fun e => x i e).card = h * k)
+    (f : Fin (h * k) → Fin n × Fin h) (hf : ∀ i, x (f i).1 (f i).2 = true)
+    (hmono : ∀ i j, i < j → (f i).1 < (f j).1 ∨ (f i).1 = (f j).1 ∧ (f i).2 < (f j).2) :
+    C.exteriorForm h x = (Matrix.of fun r j =>
+      if (f j).2 = (finProdFinEquiv.symm r).1 then C (finProdFinEquiv.symm r).2 (f j).1
+      else 0).det := by
+  have hc := (card_occupied_by_column x).trans hd
+  rw [exteriorForm, dite_eq_left hc]
+  congr 1
+  ext r j
+  have he := Finset.enumBy_eq_of_strictMono slotKey (occupied x) hc f
+    (fun i => mem_filter.mpr ⟨mem_univ _, hf i⟩)
+    (fun i j hij => (finProdFinEquiv_lt_iff _ _).2 (hmono i j hij)) j
+  simp only [Matrix.of_apply, he, tensorCol]
+
 /-! ### Regrouping by copies -/
 
 /-- A pair is listed in opposite orders by the copies and the columns exactly when the first
