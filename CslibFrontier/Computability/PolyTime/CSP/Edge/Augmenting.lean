@@ -364,7 +364,8 @@ private theorem repairPair_eq (F : CSP Table ℕ) (f g : List Bool)
   have hne : o.record ≠ p.record ↔ o ≠ p := Occurrence.record_injective.ne_iff
   simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record, record_index,
     valid_eq, inconsistent_eq, labeling_flip_pair g o p hg, hne,
-    show o.record.constraint = o.1.val from rfl, show p.record.constraint = p.1.val from rfl,
+    show o.record.constraint = o.constraint.val from rfl,
+    show p.record.constraint = p.constraint.val from rfl,
     show o.record.var = o.var from rfl, Fin.val_inj, EdgeInstance.RepairMove]
   simp only [← decide_not, decide_eq_true_eq]
   tauto
@@ -446,7 +447,8 @@ private theorem walkPair_eq (input : Input) (g : List Bool) (w : Walk input.body
   have hne : o.record ≠ p.record ↔ o ≠ p := Occurrence.record_injective.ne_iff
   simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record, record_index,
     valid_eq, labeling_flip_pair _ o p hf, flipped_eq _ _ hlen, hne,
-    show o.record.constraint = o.1.val from rfl, show p.record.constraint = p.1.val from rfl,
+    show o.record.constraint = o.constraint.val from rfl,
+    show p.record.constraint = p.constraint.val from rfl,
     show o.record.var = o.var from rfl, Fin.val_inj, finish_eq, EdgeInstance.WalkMove]
   tauto
 

@@ -52,9 +52,9 @@ theorem DirectedPath.rank_lt_output {T : DAG F} {w : Walk F} {time : Occurrence 
   induction ss generalizing v with
   | nil => simp at hs
   | cons t ss ih =>
-    have hin : rank (.inl t.1.var) < rank (.inr ⟨t.1.1, time t.1⟩) :=
+    have hin : rank (.inl t.1.var) < rank (.inr ⟨t.1.constraint, time t.1⟩) :=
       hr _ _ ⟨inArc time t, hp.incoming t List.mem_cons_self, rfl, rfl⟩
-    have hout : rank (.inr ⟨t.2.1, time t.1⟩) < rank (.inl t.2.var) :=
+    have hout : rank (.inr ⟨t.2.constraint, time t.1⟩) < rank (.inl t.2.var) :=
       hr _ _ ⟨outArc time t, hp.outgoing t List.mem_cons_self, rfl, rfl⟩
     have hstart := hp.walk.1.1
     have hcopy := hp.walk.1.2.1

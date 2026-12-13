@@ -68,28 +68,28 @@ theorem Witness.length_certificate {F : CSP Rel V} {ports : List V}
 precedes the structural probe center. This concerns positions, not distinct scope records. -/
 theorem incidenceEdgeIndex_probeBody_lt_iff (F : CSP Rel V) (ports : List V)
     (o : (probeBody F ports).Occurrence) :
-    incidenceEdgeIndex o < F.occurrences.length ↔ o.1.val < F.length := by
+    incidenceEdgeIndex o < F.occurrences.length ↔ o.constraint.val < F.length := by
   have hprefix : F.occurrences <+: (probeBody F ports).occurrences :=
     occurrences_probeBody F ports ▸ List.prefix_append _ _
   change (probeBody F ports).occurrences.idxOf o.record < F.occurrences.length ↔ _
   rw [← hprefix.mem_iff_idxOf_lt_length]
   refine ⟨fun hm => ?_, fun hi => ?_⟩
   · obtain ⟨p, hp⟩ := CSP.mem_occurrences.mp hm
-    have he : p.1.val = o.1.val := congrArg CSP.OccurrenceRecord.constraint hp
-    exact he ▸ p.1.isLt
+    have he : p.constraint.val = o.constraint.val := congrArg CSP.OccurrenceRecord.constraint hp
+    exact he ▸ p.constraint.isLt
   · rcases List.mem_append.mp (occurrences_probeBody F ports ▸ CSP.mem_occurrences.mpr ⟨o, rfl⟩)
       with hm | hm
     · exact hm
     · obtain ⟨⟨_, _⟩, -, he⟩ := List.mem_map.mp hm
-      have hc : F.length = o.1.val := congrArg CSP.OccurrenceRecord.constraint he
+      have hc : F.length = o.constraint.val := congrArg CSP.OccurrenceRecord.constraint he
       omega
 
 /-- A deleted probe occurrence lies at the one appended constraint center. -/
 theorem constraint_of_probe_occurrence (F : CSP Rel V) (ports : List V)
     (o : (probeBody F ports).Occurrence) (ho : F.occurrences.length ≤ incidenceEdgeIndex o) :
-    o.1.val = F.length := by
+    o.constraint.val = F.length := by
   have hnot := (incidenceEdgeIndex_probeBody_lt_iff F ports o).not.mp (Nat.not_lt.mpr ho)
-  have hbound : o.1.val < F.length + 1 := by simpa [probeBody] using o.1.isLt
+  have hbound : o.constraint.val < F.length + 1 := by simpa [probeBody] using o.constraint.isLt
   omega
 
 /-- Distinct named boundary ports supply at most one probe occurrence at each variable.

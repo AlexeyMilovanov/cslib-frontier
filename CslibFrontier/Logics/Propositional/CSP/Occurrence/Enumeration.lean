@@ -31,7 +31,8 @@ variable {Rel V : Type*} {F : CSP Rel V}
 
 /-- Every incidence appears in the deterministic scan. -/
 theorem mem_incidenceList (o : Occurrence F) : o ∈ incidenceList F := by
-  exact List.mem_flatten.mpr ⟨_, List.mem_ofFn.mpr ⟨o.1, rfl⟩, List.mem_ofFn.mpr ⟨o.2, rfl⟩⟩
+  exact List.mem_flatten.mpr
+    ⟨_, List.mem_ofFn.mpr ⟨o.constraint, rfl⟩, List.mem_ofFn.mpr ⟨o.pos, rfl⟩⟩
 
 instance (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F Bool) :
     Decidable (ValidLabeling sem f) :=

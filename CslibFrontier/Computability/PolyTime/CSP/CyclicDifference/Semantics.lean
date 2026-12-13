@@ -102,7 +102,7 @@ theorem faceEven_of_body (arity : Rel → ℕ) (sem : Rel → List Bool → Bool
   · rw [hd] at ho
     rw [← ho, faceParity_black]
     exact parity_differenceTable arity sem _ _
-      ((eval_blackConstraints_iff arity sem σ).mp hb o.1 (Nat.zero_lt_of_lt o.2.isLt))
+      ((eval_blackConstraints_iff arity sem σ).mp hb o.constraint (Nat.zero_lt_of_lt o.pos.isLt))
   · rw [hd] at ho
     rw [← ho, faceParity_white cert h]
     obtain ⟨p, hp, hr⟩ := exists_whiteRep cert h o

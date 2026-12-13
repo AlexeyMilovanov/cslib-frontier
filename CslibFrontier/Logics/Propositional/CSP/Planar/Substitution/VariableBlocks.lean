@@ -35,23 +35,23 @@ variable {Src Rel : Type}
 /-- Scanning an actual indexed source incidence selects exactly its own copy and local port. -/
 theorem blockAtRecord_occurrence (templates : Src → CSP Rel (Bool × ℕ))
     (freeBlocks : Src → List (List ℕ)) (F : CSP Src ℕ) (o : F.Occurrence) :
-    blockAtRecord templates freeBlocks F (o.1.val, o.2.val) =
-      shiftBlock (occurrencePrefix templates F o.1.val)
-        ((freeBlocks o.relation).getD o.2.val []) := by
+    blockAtRecord templates freeBlocks F (o.constraint.val, o.pos.val) =
+      shiftBlock (occurrencePrefix templates F o.constraint.val)
+        ((freeBlocks o.relation).getD o.pos.val []) := by
   unfold blockAtRecord
   exact List.flatMap_ite_key_eq F.zipIdx Prod.snd
     (fun entry => shiftBlock (occurrencePrefix templates F entry.2)
-      ((freeBlocks entry.1.rel).getD o.2.val []))
+      ((freeBlocks entry.1.rel).getD o.pos.val []))
     (List.nodup_zipIdx_map_snd F)
-    (a := (F[o.1.val], o.1.val))
-    (List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_some_iff.mpr ⟨o.1.isLt, rfl⟩))
+    (a := (F[o.constraint.val], o.constraint.val))
+    (List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_some_iff.mpr ⟨o.constraint.isLt, rfl⟩))
 
 /-- Each actual even source-dart lookup retains that occurrence's own literal local block. -/
 theorem incidenceBlock_occurrence (templates : Src → CSP Rel (Bool × ℕ))
     (freeBlocks : Src → List (List ℕ)) (F : CSP Src ℕ) (o : F.Occurrence) :
     incidenceBlock templates freeBlocks F (2 * incidenceEdgeIndex o) =
-      shiftBlock (occurrencePrefix templates F o.1.val)
-        ((freeBlocks o.relation).getD o.2.val []) := by
+      shiftBlock (occurrencePrefix templates F o.constraint.val)
+        ((freeBlocks o.relation).getD o.pos.val []) := by
   unfold incidenceBlock
   have hd : 2 * incidenceEdgeIndex o / 2 = incidenceEdgeIndex o := by omega
   rw [hd, getD_occurrences_incidenceEdgeIndex]
@@ -65,8 +65,8 @@ theorem mem_variableBlock_iff_occurrence (templates : Src → CSP Rel (Bool × �
     (v : ℕ) (hv : v ∈ F.vars) (index : ℕ) :
     index ∈ variableBlock templates freeBlocks F c v ↔
       ∃ o : F.Occurrence, o.var = v ∧ index ∈
-        shiftBlock (occurrencePrefix templates F o.1.val)
-          ((freeBlocks o.relation).getD o.2.val []) := by
+        shiftBlock (occurrencePrefix templates F o.constraint.val)
+          ((freeBlocks o.relation).getD o.pos.val []) := by
   unfold variableBlock
   rw [CSP.map_occurrences]
   simp only [List.mem_flatMap, mem_first_variable_cycleWord_iff hc v hv]
@@ -98,8 +98,8 @@ theorem range_incidenceBlocks_eq (templates : Src → CSP Rel (Bool × ℕ))
     ((List.range F.occurrences.length).flatMap fun i =>
       incidenceBlock templates freeBlocks F (2 * i)) =
       (CSP.incidenceList F).flatMap fun o =>
-        shiftBlock (occurrencePrefix templates F o.1.val)
-          ((freeBlocks o.relation).getD o.2.val []) := by
+        shiftBlock (occurrencePrefix templates F o.constraint.val)
+          ((freeBlocks o.relation).getD o.pos.val []) := by
   rw [← map_incidenceEdgeIndex_incidenceList, List.flatMap_map]
   simp only [incidenceBlock_occurrence]
 

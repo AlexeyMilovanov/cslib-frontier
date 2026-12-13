@@ -46,7 +46,8 @@ private theorem external_not_mem {x : Occurrence F} (hx : x.var ∉ internal w) 
 
 /-- The prefix candidate is an actual linked trail, with unchanged base and external endpoint. -/
 theorem inputArm_isWalk (hw : w.IsWalk) (j : Fin w.steps.length) (x : Occurrence F)
-    (hx : x.var ∉ internal w) (hc : let (input, _) := w.steps[j.val]; input.1 = x.1) :
+    (hx : x.var ∉ internal w)
+    (hc : let (input, _) := w.steps[j.val]; input.constraint = x.constraint) :
     (inputArm w j x).IsWalk ∧ (inputArm w j x).start = w.start ∧
       (inputArm w j x).finish = x.var := by
   have hstep : w.steps[j.val].1 ∈ w.edges := List.mem_flatMap.mpr
@@ -67,7 +68,7 @@ theorem inputArm_isWalk (hw : w.IsWalk) (j : Fin w.steps.length) (x : Occurrence
 /-- The reverse-suffix candidate is an actual linked trail with the same base and endpoint. -/
 theorem outputArm_isWalk (hw : w.IsWalk) (hclosed : w.finish = w.start)
     (j : Fin w.steps.length) (x : Occurrence F) (hx : x.var ∉ internal w)
-    (hc : let (_, output) := w.steps[j.val]; output.1 = x.1) :
+    (hc : let (_, output) := w.steps[j.val]; output.constraint = x.constraint) :
     (outputArm w j x).IsWalk ∧ (outputArm w j x).start = w.start ∧
       (outputArm w j x).finish = x.var := by
   have hstep : w.steps[j.val].2 ∈ w.edges := List.mem_flatMap.mpr
@@ -143,13 +144,13 @@ theorem outputArm_flip {ts : List ℕ} {pivot : ℕ} (hw : w.IsWalk)
 @[expose] def armCandidates (w : Walk F) (x : Occurrence F) : List (Walk F) :=
   (List.finRange w.steps.length).flatMap fun j =>
     let (input, _) := w.steps[j.val]
-    if input.1 = x.1 then [inputArm w j x, outputArm w j x] else []
+    if input.constraint = x.constraint then [inputArm w j x, outputArm w j x] else []
 
 /-- The scan retains exactly the two arms at matching original constraints. -/
 theorem mem_armCandidates (x : Occurrence F) (p : Walk F) :
     p ∈ armCandidates w x ↔ ∃ j : Fin w.steps.length,
       let (input, _) := w.steps[j.val]
-      input.1 = x.1 ∧ (p = inputArm w j x ∨ p = outputArm w j x) := by
+      input.constraint = x.constraint ∧ (p = inputArm w j x ∨ p = outputArm w j x) := by
   simp [armCandidates, List.mem_flatMap, List.mem_finRange]
 
 /-- Every scanned candidate is an actual trail from the blossom base to the outside variable. -/
@@ -159,7 +160,7 @@ theorem armCandidates_isWalk (hw : w.IsWalk) (hclosed : w.finish = w.start)
   obtain ⟨j, hc, rfl | rfl⟩ := (mem_armCandidates x p).mp hp
   · exact inputArm_isWalk hw j x hx hc
   · have hl := linked_constraint hw.1 (List.getElem_mem j.isLt)
-    change w.steps[j.val].1.1 = w.steps[j.val].2.1 at hl
+    change w.steps[j.val].1.constraint = w.steps[j.val].2.constraint at hl
     exact outputArm_isWalk hw hclosed j x hx (hl.symm.trans hc)
 
 /-- A feasible exchange from an outside port into the blossom always yields one valid actual
@@ -167,7 +168,7 @@ arm. The proof uses the selected copied node and the full f-DAG no-shortcut inva
 theorem exists_valid_arm {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom Table.sem f)
     (hM : EdgeInstance.EvenConstraints Table.sem F) (x : Occurrence F)
     (hx : x.var ∉ internal w)
-    (hex : ∃ o ∈ w.edges, x.1 = o.1 ∧ ValidLabeling Table.sem (pairFlip f x o)) :
+    (hex : ∃ o ∈ w.edges, x.constraint = o.constraint ∧ ValidLabeling Table.sem (pairFlip f x o)) :
     ∃ p ∈ armCandidates w x, ValidLabeling Table.sem (p.flip f) := by
   obtain ⟨ts, pivot, hd, _, _, h0⟩ := hb.2.2.2.2.2
   have h : (blossomDAG w ts pivot).IsFDAG Table.sem f := by
@@ -188,7 +189,7 @@ theorem exists_valid_arm {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom Table
     (blossomDAG_pairedCopies hb.1 hd) hM x hxT hacc
   obtain ⟨j, hj, he⟩ := blossomArcs_mem hd.1 (List.mem_toFinset.mp ha)
   have hl := linked_constraint hb.1.1 (List.getElem_mem hj)
-  change w.steps[j].1.1 = w.steps[j].2.1 at hl
+  change w.steps[j].1.constraint = w.steps[j].2.constraint at hl
   rcases he with rfl | rfl
   · let k : Fin w.steps.length := ⟨j, hj⟩
     refine ⟨inputArm w k x, (mem_armCandidates x _).mpr ⟨k, hac.symm, Or.inl rfl⟩, ?_⟩
@@ -200,7 +201,7 @@ theorem exists_valid_arm {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom Table
       (mem_armCandidates x _).mpr ⟨k, hl.trans hac.symm, Or.inr rfl⟩, ?_⟩
     have hc : (⟨w.steps[j].2, ts[j]'(by have := hd.1; omega),
         decide (pivot ≤ j + 1)⟩ : Arc F).copy =
-        ⟨w.steps[j].1.1, ts[j]'(by have := hd.1; omega)⟩ :=
+        ⟨w.steps[j].1.constraint, ts[j]'(by have := hd.1; omega)⟩ :=
       congrArg (fun i : Fin F.length => Copy.mk i (ts[j]'(by have := hd.1; omega))) hl.symm
     rw [← outputArm_flip (pivot := pivot) hb.1 hd h.supported k x f]
     exact hcuts (blossomDAG (w.drop (j + 1)) (ts.drop (j + 1)) (pivot - (j + 1))).copies
@@ -216,7 +217,7 @@ Existence follows from the six-invariant blossom proof, not a lifting oracle. -/
 theorem attachmentWalk_spec {f : OccurrenceLabeling F Bool} (hb : w.IsBlossom Table.sem f)
     (hM : EdgeInstance.EvenConstraints Table.sem F) (x : Occurrence F)
     (hx : x.var ∉ internal w)
-    (hex : ∃ o ∈ w.edges, x.1 = o.1 ∧ ValidLabeling Table.sem (pairFlip f x o)) :
+    (hex : ∃ o ∈ w.edges, x.constraint = o.constraint ∧ ValidLabeling Table.sem (pairFlip f x o)) :
     ∃ p, attachmentWalk f w x = some p ∧ p ∈ armCandidates w x ∧
       p.IsWalk ∧ p.start = w.start ∧ p.finish = x.var ∧
         ValidLabeling Table.sem (p.flip f) := by

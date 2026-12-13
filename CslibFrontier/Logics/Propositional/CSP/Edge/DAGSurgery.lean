@@ -67,14 +67,16 @@ theorem pairFlip_cancel (f : OccurrenceLabeling F Bool) (a b c : Occurrence F) :
   simp only [pairFlip, flipOn_flipOn]
 
 private theorem pairFlip_at_other (f : OccurrenceLabeling F Bool) {a b q : Occurrence F}
-    (ha : q.1 ≠ a.1) (hb : q.1 ≠ b.1) : pairFlip f a b q = f q := by
-  simp [pairFlip, flipOn_apply, mt (congrArg Sigma.fst) ha, mt (congrArg Sigma.fst) hb]
+    (ha : q.constraint ≠ a.constraint) (hb : q.constraint ≠ b.constraint) :
+    pairFlip f a b q = f q := by
+  simp [pairFlip, flipOn_apply, mt (congrArg Occurrence.constraint) ha,
+    mt (congrArg Occurrence.constraint) hb]
 
 private theorem localTuple_pairFlip (f : OccurrenceLabeling F Bool) (i : Fin F.length)
     (a b : Fin F[i].scope.length) (hab : a ≠ b) :
     localTuple (pairFlip f ⟨i, a⟩ ⟨i, b⟩) i =
       List.ofFn (flipOn {a, b} (fun j => f ⟨i, j⟩)) := by
-  rw [pairFlip_eq f (sigma_mk_injective.ne hab)]
+  rw [pairFlip_eq f (fun h => hab (eq_of_heq (Occurrence.mk.inj h).2))]
   apply congrArg List.ofFn
   funext j
   simp [flipOn_apply]
@@ -86,7 +88,7 @@ theorem validLabeling_pairFlip_iff {sem : Rel → List Bool → Bool}
     ValidLabeling sem (pairFlip f ⟨i, a⟩ ⟨i, b⟩) ↔
       sem F[i].rel (List.ofFn (flipOn {a, b} (fun j => f ⟨i, j⟩))) = true :=
   ⟨fun hv => localTuple_pairFlip f i a b hab ▸ hv i, fun hv => by
-    rw [pairFlip_eq f (sigma_mk_injective.ne hab)]
+    rw [pairFlip_eq f (fun h => hab (eq_of_heq (Occurrence.mk.inj h).2))]
     exact EdgeInstance.validLabeling_flipOn_pair hf i a b hv⟩
 
 private theorem four_eq (f : OccurrenceLabeling F Bool) (i : Fin F.length)
@@ -143,7 +145,8 @@ theorem not_valid_pairFlip_pairFlip_of_no_cross {sem : Rel → List Bool → Boo
 private theorem valid_four_occurrences {sem : Rel → List Bool → Bool}
     (hM : EdgeInstance.EvenConstraints sem F) {f : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) {a b c d : Occurrence F}
-    (hiab : a.1 = b.1) (hiac : a.1 = c.1) (hiad : a.1 = d.1)
+    (hiab : a.constraint = b.constraint) (hiac : a.constraint = c.constraint)
+    (hiad : a.constraint = d.constraint)
     (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d)
     (hbc : b ≠ c) (hbd : b ≠ d) (hcd : c ≠ d)
     (habf : ValidLabeling sem (pairFlip f a b))
@@ -161,7 +164,8 @@ private theorem valid_four_occurrences {sem : Rel → List Bool → Bool}
 private theorem not_valid_four_occurrences {sem : Rel → List Bool → Bool}
     (hM : EdgeInstance.EvenConstraints sem F) {f : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) {a b c d : Occurrence F}
-    (hiab : a.1 = b.1) (hiac : a.1 = c.1) (hiad : a.1 = d.1)
+    (hiab : a.constraint = b.constraint) (hiac : a.constraint = c.constraint)
+    (hiad : a.constraint = d.constraint)
     (hab : a ≠ b) (hac : a ≠ c) (had : a ≠ d)
     (hbc : b ≠ c) (hbd : b ≠ d) (hcd : c ≠ d)
     (habf : ValidLabeling sem (pairFlip f a b))
@@ -178,7 +182,8 @@ private theorem not_valid_four_occurrences {sem : Rel → List Bool → Bool}
 
 private theorem valid_pairFlip_other_iff {sem : Rel → List Bool → Bool}
     {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f) {a b c d : Occurrence F}
-    (hiab : a.1 = b.1) (hicd : c.1 = d.1) (hic : c.1 ≠ a.1)
+    (hiab : a.constraint = b.constraint) (hicd : c.constraint = d.constraint)
+    (hic : c.constraint ≠ a.constraint)
     (hv : ValidLabeling sem (pairFlip f a b)) :
     ValidLabeling sem (pairFlip (pairFlip f a b) c d) ↔
       ValidLabeling sem (pairFlip f c d) := by
@@ -219,7 +224,7 @@ theorem IsFDAG.feasible_after_earlier (h : T.IsFDAG sem f)
   · rwa [he, pairFlip_self]
   have hbt : a.time = b.time := congrArg Copy.time hab
   have hyt : x.time = y.time := congrArg Copy.time hxy
-  by_cases hc : x.occurrence.1 = a.occurrence.1
+  by_cases hc : x.occurrence.constraint = a.occurrence.constraint
   · exact valid_four_occurrences hM h.valid (congrArg Copy.constraint hab) hc.symm
       (hc.symm.trans (congrArg Copy.constraint hxy)) hne
       (h.occurrence_ne_of_time_ne ha hx (by omega))
@@ -236,13 +241,13 @@ theorem IsFDAG.noShortcut_after_earlier (h : T.IsFDAG sem f)
     (hM : EdgeInstance.EvenConstraints sem F) {a b x y : Arc F}
     (ha : a ∈ T.arcs) (hb : b ∈ T.arcs) (hx : x ∈ T.arcs) (hy : y ∈ T.arcs)
     (hai : a.incoming = true) (hne : a.occurrence ≠ b.occurrence) (hab : a.copy = b.copy)
-    (hxi : x.incoming = true) (hxy : x.occurrence.1 = y.occurrence.1)
+    (hxi : x.incoming = true) (hxy : x.occurrence.constraint = y.occurrence.constraint)
     (ht : a.time < x.time) (hxytime : x.time < y.time) :
     ¬ ValidLabeling sem (pairFlip (pairFlip f a.occurrence b.occurrence)
       x.occurrence y.occurrence) := by
   have hv := h.feasible a ha b hb hai hab
   have hbt : a.time = b.time := congrArg Copy.time hab
-  by_cases hc : x.occurrence.1 = a.occurrence.1
+  by_cases hc : x.occurrence.constraint = a.occurrence.constraint
   · exact not_valid_four_occurrences hM h.valid (congrArg Copy.constraint hab) hc.symm
       (hc.symm.trans hxy)
       hne
@@ -357,7 +362,7 @@ theorem IsFDAG.reroot_earliest (h : T.IsFDAG sem f)
   have hvars : b.occurrence.var ≠ a.occurrence.var := fun hh =>
     hne (congrArg Arc.occurrence (hleaf b hb hh).symm)
   have hbt : a.time = b.time := congrArg Copy.time hab
-  have hbi : a.occurrence.1 = b.occurrence.1 := congrArg Copy.constraint hab
+  have hbi : a.occurrence.constraint = b.occurrence.constraint := congrArg Copy.constraint hab
   have hcopy : ∀ x ∈ T.arcs, x ≠ a → x.incoming = true → x.copy ≠ a.copy :=
     fun x hx hxa hxi hxc => hxa (hin x hx hxi hxc)
   refine ⟨hv, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -522,16 +527,16 @@ any used port. This is the direct local-exchange argument for Lemma 43: unlike t
 proof, it needs no new minimum timestamp, and therefore also handles existing timestamp zero. -/
 theorem IsFDAG.external_pair (h : T.IsFDAG sem f)
     (hM : EdgeInstance.EvenConstraints sem F) {a b : Occurrence F}
-    (hab : a.1 = b.1) (hne : a ≠ b) (hv : ValidLabeling sem (pairFlip f a b))
+    (hab : a.constraint = b.constraint) (hne : a ≠ b) (hv : ValidLabeling sem (pairFlip f a b))
     (hdis : ∀ e ∈ T.arcs, a ≠ e.occurrence ∧ b ≠ e.occurrence)
-    (hcross : ∀ e ∈ T.arcs, a.1 = e.occurrence.1 →
+    (hcross : ∀ e ∈ T.arcs, a.constraint = e.occurrence.constraint →
       ¬ ValidLabeling sem (pairFlip f a e.occurrence)) :
     T.IsFDAG sem (pairFlip f a b) := by
   refine ⟨hv, h.supported, h.unique, h.indegree, h.ordered, ?_, ?_⟩
   · intro x hx y hy hxi hxy
     by_cases he : x.occurrence = y.occurrence
     · rwa [he, pairFlip_self]
-    by_cases hc : a.1 = x.occurrence.1
+    by_cases hc : a.constraint = x.occurrence.constraint
     · exact valid_four_occurrences hM h.valid hab hc
         (hc.trans (congrArg Copy.constraint hxy)) hne (hdis x hx).1 (hdis y hy).1
         (hdis x hx).2 (hdis y hy).2 he hv (h.feasible x hx y hy hxi hxy)
@@ -539,7 +544,7 @@ theorem IsFDAG.external_pair (h : T.IsFDAG sem f)
     · exact (valid_pairFlip_other_iff h.valid hab (congrArg Copy.constraint hxy)
         (Ne.symm hc) hv).mpr (h.feasible x hx y hy hxi hxy)
   · intro x hx y hy hxi hxy ht
-    by_cases hc : a.1 = x.occurrence.1
+    by_cases hc : a.constraint = x.occurrence.constraint
     · exact not_valid_four_occurrences hM h.valid hab hc (hc.trans hxy)
         hne (hdis x hx).1 (hdis y hy).1 (hdis x hx).2 (hdis y hy).2
         (h.occurrence_ne_of_time_ne hx hy (Nat.ne_of_lt ht)) hv
@@ -559,7 +564,7 @@ theorem IsFDAG.flip_walk_of_no_prefix_extension (h : T.IsFDAG sem f)
     (hstart : w.start ∉ T.vars)
     (hvars : ∀ o ∈ w.edges, o.var ∉ T.vars)
     (hno : ∀ n < w.steps.length, ∀ e ∈ T.arcs, ∀ o : Occurrence F,
-      o.var = (w.take n).finish → o.1 = e.occurrence.1 →
+      o.var = (w.take n).finish → o.constraint = e.occurrence.constraint →
         ¬ ((w.take n).snoc o e.occurrence).IsFWalk sem f) :
     T.IsFDAG sem (w.flip f) := by
   classical
@@ -590,7 +595,7 @@ theorem IsFDAG.flip_walk_of_no_prefix_extension (h : T.IsFDAG sem f)
         rw [hsnoc, Walk.flip_snoc _ _ _ _ (hw.1.1.take n) hnoo hnop hop, ← pairFlip_eq _ hop]
       have hv : ValidLabeling sem (pairFlip ((w.take n).flip f) o p) :=
         hfl ▸ hw.1.valid_take (n + 1) hn
-      have hcross : ∀ e ∈ T.arcs, o.1 = e.occurrence.1 →
+      have hcross : ∀ e ∈ T.arcs, o.constraint = e.occurrence.constraint →
           ¬ ValidLabeling sem (pairFlip ((w.take n).flip f) o e.occurrence) := by
         intro e he hce hv
         have hne := hnotT (q := o) (by simp) he

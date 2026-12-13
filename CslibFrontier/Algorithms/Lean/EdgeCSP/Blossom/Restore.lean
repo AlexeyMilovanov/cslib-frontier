@@ -34,7 +34,7 @@ variable {F : CSP Table ℕ}
 The central alternative is excluded by its appended constraint index. -/
 theorem exists_connectorPort (hF : EdgeInstance F) (f : OccurrenceLabeling F Bool)
     (vs : List ℕ) (o : Occurrence (contract f vs)) (ho : o.var ∈ connectors F vs)
-    (hindex : o.1.val < F.length) :
+    (hindex : o.constraint.val < F.length) :
     ∃ i : Fin F.length, ∃ hi : i ∈ touched F vs, connectorPort f vs i hi = o := by
   rcases exists_connectorPort_or_centralPort hF f vs o ho with h | ⟨k, rfl⟩
   · exact h
@@ -85,15 +85,16 @@ theorem restorePortOr_var (hF : EdgeInstance F) (f : OccurrenceLabeling F Bool) 
 /-- Successful restoration retains the actual original constraint position. -/
 theorem restorePortOr_constraint (hF : EdgeInstance F) (f : OccurrenceLabeling F Bool)
     (vs : List ℕ) (fallback : Occurrence F) (o : Occurrence (contract f vs))
-    (ho : o.var ∉ connectors F vs) : (restorePortOr f vs fallback o).1.val = o.1.val := by
+    (ho : o.var ∉ connectors F vs) :
+    (restorePortOr f vs fallback o).constraint.val = o.constraint.val := by
   obtain ⟨_, he⟩ := restorePortOr_spec hF f vs fallback o ho
-  exact congrArg (fun p : Occurrence (contract f vs) => p.1.val) he
+  exact congrArg (fun p : Occurrence (contract f vs) => p.constraint.val) he
 
 /-- Surviving original ports are embedded injectively in the actual output occurrence type. -/
 theorem oldPort_injective (hF : EdgeInstance F) (f : OccurrenceLabeling F Bool) (vs : List ℕ)
     {o p : Occurrence F} (ho : o.var ∉ vs) (hp : p.var ∉ vs)
     (he : oldPort f vs o ho = oldPort f vs p hp) : o = p := by
-  refine hF.eq_of_constraint_eq ?_ (Fin.ext (congrArg (fun a => a.1.val) he))
+  refine hF.eq_of_constraint_eq ?_ (Fin.ext (congrArg (fun a => a.constraint.val) he))
   rw [← oldPort_var f vs o ho, ← oldPort_var f vs p hp]
   exact congrArg Occurrence.var he
 

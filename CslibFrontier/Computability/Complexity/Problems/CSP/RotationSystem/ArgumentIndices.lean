@@ -28,7 +28,7 @@ variable {Rel V : Type} {F : CSP Rel V}
 
 /-- The actual next argument has an occurrence-list index bounded by that list's length. -/
 theorem argumentNextIndex_lt_occurrences (o : F.Occurrence) :
-    argumentNextIndex F o.1 o.2 < F.occurrences.length := by
+    argumentNextIndex F o.constraint o.pos < F.occurrences.length := by
   classical
   rw [argumentNextIndex_occurrence]
   simpa only [incidenceGraph_edges, List.length_map] using
@@ -36,11 +36,11 @@ theorem argumentNextIndex_lt_occurrences (o : F.Occurrence) :
 
 /-- The cyclic next-position pair really occurs, including the last-to-first wrap. -/
 theorem argumentNextPosition_mem (o : F.Occurrence) :
-    (o.1.val, if o.2.val + 1 < scopeLength F o.1 then o.2.val + 1 else 0) ∈
+    (o.constraint.val, if o.pos.val + 1 < scopeLength F o.constraint then o.pos.val + 1 else 0) ∈
       argumentPositions F := by
   classical
   apply List.idxOf_lt_length_iff.mp
-  change argumentNextIndex F o.1 o.2 < (argumentPositions F).length
+  change argumentNextIndex F o.constraint o.pos < (argumentPositions F).length
   simpa only [argumentPositions, List.length_map] using argumentNextIndex_lt_occurrences o
 
 end Cslib.Complexity.CSP

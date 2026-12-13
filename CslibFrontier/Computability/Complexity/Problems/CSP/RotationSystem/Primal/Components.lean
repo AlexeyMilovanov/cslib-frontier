@@ -58,7 +58,7 @@ theorem polygon_sameComponent_successor (o : F.Occurrence) :
 
 /-- All arguments of one constraint lie in the same polygon component. This includes unary
 and repeated-variable scopes and does not identify different constraint positions. -/
-theorem polygon_sameComponent_constraint (o p : F.Occurrence) (h : o.1 = p.1) :
+theorem polygon_sameComponent_constraint (o p : F.Occurrence) (h : o.constraint = p.constraint) :
     SameComponent (polygonGraph F) (F.distinctVars.idxOf o.var)
       (F.distinctVars.idxOf p.var) := by
   obtain ⟨n, hn⟩ := ((sameCycle_argumentPermutation o p).mpr h).exists_nat_pow_eq
@@ -127,7 +127,7 @@ theorem incidence_sameComponent_polygonEdge (o : F.Occurrence) :
     SameComponent (incidenceGraph F) (F.distinctVars.idxOf o.var)
       (F.distinctVars.idxOf (argumentSuccessor o).var) := by
   have h (p : F.Occurrence) : SameComponent (incidenceGraph F)
-      (F.distinctVars.idxOf p.var) (F.numVars + p.1) := by
+      (F.distinctVars.idxOf p.var) (F.numVars + p.constraint) := by
     have h := Graph.RotationSystem.sameComponent_reverse (incidenceVertices_declared F)
       (incidenceDart p false)
     change SameComponent _ (incidenceDart p false).vertex (incidenceDart p true).vertex at h

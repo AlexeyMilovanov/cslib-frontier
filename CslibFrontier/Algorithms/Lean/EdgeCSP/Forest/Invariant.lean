@@ -145,7 +145,7 @@ theorem saturated (hg : Grown sem f rs es) {a : Arc F}
 including later incoming ports. This is condition 6 of Definition 32. -/
 theorem noShortcut (hg : Grown sem f rs es) (hF : EdgeInstance F)
     {a b : Arc F} (ha : a ∈ es.arcs) (hb : b ∈ es.arcs) (hai : a.incoming = true)
-    (hc : a.occurrence.1 = b.occurrence.1) (ht : a.time < b.time) :
+    (hc : a.occurrence.constraint = b.occurrence.constraint) (ht : a.time < b.time) :
     ¬ ValidLabeling sem (pairFlip f a.occurrence b.occurrence) := fun hvalid => by
   by_cases hv : a.occurrence.var = b.occurrence.var
   · exact ht.ne (congrArg Arc.time (hg.unique ha hb (hF.eq_of_constraint_eq hv hc)))
@@ -181,7 +181,7 @@ theorem copy_unique (hg : Grown sem f rs es) {a b : Arc F}
   | nil => simp [Log.arcs] at ha
   | @cons es e hp hv hu hf hn hfe hs ih =>
     have hcase : ∀ c ∈ Log.arcs (e :: es),
-        c ∈ es.arcs ∨ (c.time = es.length ∧ c.copy = ⟨e.input.1, es.length⟩) := by
+        c ∈ es.arcs ∨ (c.time = es.length ∧ c.copy = ⟨e.input.constraint, es.length⟩) := by
       intro c hc
       simp only [Log.arcs, List.mem_cons, List.mem_append, List.mem_map] at hc
       rcases hc with rfl | ⟨o, ho, rfl⟩ | hc

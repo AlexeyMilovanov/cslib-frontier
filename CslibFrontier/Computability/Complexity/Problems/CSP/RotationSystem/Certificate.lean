@@ -74,7 +74,7 @@ argument positions. -/
 theorem getElem_argumentPositions (o : F.Occurrence) :
     (argumentPositions F)[incidenceEdgeIndex o]'(by
       simpa only [argumentPositions, List.length_map, incidenceGraph_edges]
-        using incidenceEdgeIndex_lt o) = (o.1.val, o.2.val) := by
+        using incidenceEdgeIndex_lt o) = (o.constraint.val, o.pos.val) := by
   simp only [argumentPositions, List.getElem_map, incidenceEdgeIndex]
   rw [List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))]
   rfl
@@ -82,8 +82,9 @@ theorem getElem_argumentPositions (o : F.Occurrence) :
 omit [DecidableEq V] in
 /-- The executable length reader uses the occurrence's actual scope. -/
 theorem scopeLength_occurrence (o : F.Occurrence) :
-    scopeLength F o.1 = F[o.1.val].scope.length := by
-  rw [scopeLength, List.getD_eq_getElem _ _ (by simpa only [List.length_map] using o.1.isLt),
+    scopeLength F o.constraint = F[o.constraint.val].scope.length := by
+  rw [scopeLength, List.getD_eq_getElem _ _
+      (by simpa only [List.length_map] using o.constraint.isLt),
     List.getElem_map]
 
 private theorem nextPosition_finRotate {n : ℕ} (j : Fin n) :
@@ -95,11 +96,11 @@ private theorem nextPosition_finRotate {n : ℕ} (j : Fin n) :
 
 /-- The native next-index calculation is precisely the existing cyclic argument successor. -/
 theorem argumentNextIndex_occurrence (o : F.Occurrence) :
-    argumentNextIndex F o.1 o.2 = incidenceEdgeIndex (argumentSuccessor o) := by
+    argumentNextIndex F o.constraint o.pos = incidenceEdgeIndex (argumentSuccessor o) := by
   unfold argumentNextIndex
   rw [scopeLength_occurrence o, nextPosition_finRotate]
   change (argumentPositions F).idxOf
-    ((argumentSuccessor o).1.val, (argumentSuccessor o).2.val) = _
+    ((argumentSuccessor o).constraint.val, (argumentSuccessor o).pos.val) = _
   rw [← getElem_argumentPositions (argumentSuccessor o)]
   exact (argumentPositions_nodup F).idxOf_getElem _ _
 

@@ -29,7 +29,7 @@ namespace Walk
 
 /-- Append one linked step at two distinct unused incidences. -/
 theorem IsWalk.snoc {w : Walk F} (hw : w.IsWalk) {o p : Occurrence F}
-    (ho : o.var = w.finish) (hc : o.1 = p.1) (hne : o ≠ p)
+    (ho : o.var = w.finish) (hc : o.constraint = p.constraint) (hne : o ≠ p)
     (hno : o ∉ w.edges) (hnp : p ∉ w.edges) : (w.snoc o p).IsWalk :=
   ⟨hw.1.snoc ho hc, nodup_edges_snoc w o p hw.2 hno hnp hne⟩
 
@@ -117,7 +117,7 @@ theorem IsWalk.flip_take_succ {w : Walk F} (hw : w.IsWalk)
 reverse. Prefix validity is a separate theorem about directed DAG paths. -/
 theorem IsWalk.join_meeting {w z : Walk F} (hw : w.IsWalk) (hz : z.IsWalk)
     {a b : Occurrence F} (ha : a.var = w.finish) (hb : b.var = z.finish)
-    (hc : a.1 = b.1) (hne : a ≠ b) (hd : List.Disjoint w.edges z.edges)
+    (hc : a.constraint = b.constraint) (hne : a ≠ b) (hd : List.Disjoint w.edges z.edges)
     (haw : a ∉ w.edges) (hbw : b ∉ w.edges) (haz : a ∉ z.edges) (hbz : b ∉ z.edges) :
     ((w.snoc a b).append z.reverse).IsWalk := by
   refine (hw.snoc ha hc hne haw hbw).append hz.reverse (finish_snoc w a b ▸ hb) fun o ho hz' => ?_

@@ -79,10 +79,10 @@ theorem getElem_matchingInstance_pin {v : ℕ} (hv : v ∈ G.vertices) :
 theorem pinOccurrence_false {f : OccurrenceLabeling G.matchingInstance Bool}
     (hf : ValidLabeling Table.sem f) (v : ℕ) (hv : v ∈ G.vertices) :
     f (G.pinOccurrence v hv) = false := by
-  have hh := hf (G.pinOccurrence v hv).1
-  have ht : G.matchingInstance[(G.pinOccurrence v hv).1].rel = Table.pinTable false := by
+  have hh := hf (G.pinOccurrence v hv).constraint
+  have ht : G.matchingInstance[(G.pinOccurrence v hv).constraint].rel = Table.pinTable false := by
     simp [pinOccurrence, getElem_matchingInstance_pin hv]
-  have he : localTuple f (G.pinOccurrence v hv).1 = [f (G.pinOccurrence v hv)] :=
+  have he : localTuple f (G.pinOccurrence v hv).constraint = [f (G.pinOccurrence v hv)] :=
     List.ext_getElem (by simp [localTuple, pinOccurrence, getElem_matchingInstance_pin hv])
       fun j _ hk => by
         obtain rfl : j = 0 := by simpa using hk
@@ -103,7 +103,7 @@ theorem choice_unique {f : OccurrenceLabeling G.matchingInstance Bool}
     (hx : x ∈ G.matchingScope v) (hy : y ∈ G.matchingScope v)
     (hfx : f (G.choiceOccurrence v hv x hx) = true)
     (hfy : f (G.choiceOccurrence v hv y hy) = true) : x = y := by
-  let i := (G.choiceOccurrence v hv x hx).1
+  let i := (G.choiceOccurrence v hv x hx).constraint
   have hh := hf i
   have ht : G.matchingInstance[i].rel = Table.exactlyOne (G.matchingScope v) := by
     simp [i, choiceOccurrence, getElem_matchingInstance_vertex hv]
@@ -112,11 +112,12 @@ theorem choice_unique {f : OccurrenceLabeling G.matchingInstance Bool}
       fun j => f ⟨i, j⟩ = true).card = 1 := by
     simpa only [localTuple, List.count_eq_countP, List.countP_ofFn, beq_true,
       Finset.card_eq_sum_ones, Finset.sum_filter] using hh.2
-  have hj : (G.choiceOccurrence v hv x hx).2 = (G.choiceOccurrence v hv y hy).2 :=
+  have hj : (G.choiceOccurrence v hv x hx).pos = (G.choiceOccurrence v hv y hy).pos :=
     Finset.card_le_one.mp hcard.le _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfx⟩)
       _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfy⟩)
-  simpa only [var_choiceOccurrence] using congrArg Occurrence.var
-    (Sigma.ext rfl (heq_of_eq hj) : G.choiceOccurrence v hv x hx = G.choiceOccurrence v hv y hy)
+  have heq : G.choiceOccurrence v hv x hx = G.choiceOccurrence v hv y hy :=
+    congrArg (CSP.Occurrence.mk i) hj
+  simpa only [var_choiceOccurrence] using congrArg Occurrence.var heq
 
 end Cslib.Complexity.Graph
 

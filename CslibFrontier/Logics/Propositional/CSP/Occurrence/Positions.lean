@@ -29,12 +29,11 @@ namespace Cslib.Logic.PL.CSP.Occurrence
 
 /-- Constraint and argument position values determine an actual dependent occurrence. -/
 theorem eq_of_positions {Rel V : Type} {F : CSP Rel V} {o p : F.Occurrence}
-    (hc : o.1.val = p.1.val) (ha : o.2.val = p.2.val) : o = p := by
+    (hc : o.constraint.val = p.constraint.val) (ha : o.pos.val = p.pos.val) : o = p := by
   rcases o with ⟨i, j⟩
   rcases p with ⟨k, l⟩
-  have hi : i = k := Fin.ext hc
-  subst k
-  exact congrArg (Sigma.mk i) (Fin.ext ha)
+  obtain rfl : i = k := Fin.ext hc
+  exact congrArg (Occurrence.mk i) (Fin.ext ha)
 
 end Cslib.Logic.PL.CSP.Occurrence
 
@@ -46,17 +45,18 @@ variable {Rel V : Type} {F : CSP Rel V}
 
 /-- Next position in the same scope, with last-to-first wraparound. -/
 @[expose] def argumentSuccessor (o : F.Occurrence) : F.Occurrence :=
-  ⟨o.1, finRotate _ o.2⟩
+  ⟨o.constraint, finRotate _ o.pos⟩
 
 /-- The next argument belongs to the same constraint position. -/
 @[simp] theorem argumentSuccessor_constraint (o : F.Occurrence) :
-    (argumentSuccessor o).1 = o.1 := rfl
+    (argumentSuccessor o).constraint = o.constraint := rfl
 
 /-- The scope's cyclic permutation makes argument succession injective. -/
 theorem argumentSuccessor_injective : Function.Injective (argumentSuccessor (F := F)) := by
   rintro ⟨i, j⟩ ⟨k, l⟩ h
-  have hi : i = k := congrArg Sigma.fst h
+  have hi : i = k := congrArg CSP.Occurrence.constraint h
   subst k
-  exact congrArg (Sigma.mk i) ((finRotate _).injective (eq_of_heq (Sigma.mk.inj h).2))
+  exact congrArg (CSP.Occurrence.mk i)
+    ((finRotate _).injective (eq_of_heq (CSP.Occurrence.mk.inj h).2))
 
 end Cslib.Complexity.CSP

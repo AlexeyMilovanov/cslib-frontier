@@ -66,8 +66,8 @@ private theorem reindex_variable_fibers (F : CSP Rel V) (r : Rel) {n : ℕ}
 private theorem reindex_constraint_fibers (F : CSP Rel V) (r : Rel) {n : ℕ}
     (scope : Fin n → V) (q : Equiv.Perm (Fin n))
     (o p : (F ++ [Constraint.mk r (List.ofFn scope)]).Occurrence) :
-    (reindexLastScopeOccurrenceEquiv F r scope q o).1 =
-      (reindexLastScopeOccurrenceEquiv F r scope q p).1 ↔ o.1 = p.1 := by
+    (reindexLastScopeOccurrenceEquiv F r scope q o).constraint =
+      (reindexLastScopeOccurrenceEquiv F r scope q p).constraint ↔ o.constraint = p.constraint := by
   have ho := congrArg Prod.fst (header_reindexLastScopeOccurrenceEquiv F r scope q o)
   have hp := congrArg Prod.fst (header_reindexLastScopeOccurrenceEquiv F r scope q p)
   dsimp only at ho hp

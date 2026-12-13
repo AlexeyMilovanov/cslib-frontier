@@ -82,7 +82,7 @@ namespace Walk
 belong to the same positional constraint. -/
 @[expose] def Linked (v : V) : List (Occurrence F × Occurrence F) → Prop
   | [] => True
-  | (o, p) :: s => o.var = v ∧ o.1 = p.1 ∧ Linked p.var s
+  | (o, p) :: s => o.var = v ∧ o.constraint = p.constraint ∧ Linked p.var s
 
 /-- An incidence trail, allowing closed trails and repeated constraint positions. -/
 @[expose] def IsWalk (w : Walk F) : Prop := Linked w.start w.steps ∧ w.edges.Nodup
@@ -211,7 +211,7 @@ omit [DecidableEq V] in
 /-- Incidence adjacency is preserved by a step from the previous endpoint. -/
 theorem Linked.snoc {v : V} {s : List (Occurrence F × Occurrence F)}
     (hl : Linked v s) {o p : Occurrence F} (ho : o.var = finishFrom v s)
-    (hc : o.1 = p.1) : Linked v (s ++ [(o, p)]) := by
+    (hc : o.constraint = p.constraint) : Linked v (s ++ [(o, p)]) := by
   induction s generalizing v with
   | nil => exact ⟨ho, hc, trivial⟩
   | cons a s ih => exact ⟨hl.1, hl.2.1, ih hl.2.2 ho⟩
@@ -245,7 +245,7 @@ omit [DecidableEq V] in
 /-- Append a fresh locally valid step to a prefix-valid trail. -/
 theorem IsFPrefix.snoc {sem : Rel → List Bool → Bool}
     {f : OccurrenceLabeling F Bool} {w : Walk F} (hw : w.IsFPrefix sem f)
-    {o p : Occurrence F} (ho : o.var = w.finish) (hc : o.1 = p.1)
+    {o p : Occurrence F} (ho : o.var = w.finish) (hc : o.constraint = p.constraint)
     (hne : o ≠ p) (hno : o ∉ w.edges) (hnp : p ∉ w.edges)
     (hi : w.steps = [] ∨ ¬ Inconsistent f w.finish)
     (hv : ValidLabeling sem (flipOn {o, p} (w.flip f))) :

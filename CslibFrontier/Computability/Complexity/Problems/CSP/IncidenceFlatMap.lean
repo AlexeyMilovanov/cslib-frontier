@@ -31,9 +31,10 @@ theorem incidenceEdgeIndex_flatMapOccurrence {α Rel V : Type} [DecidableEq V]
     incidenceEdgeIndex (CSP.flatMapOccurrence l f i o) =
       (CSP.vars ((l.take i.val).flatMap f)).length + incidenceEdgeIndex o := by
   rw [incidenceEdgeIndex_eq_prefix]
-  change (CSP.vars ((l.flatMap f).take (((l.take i.val).flatMap f).length + o.1.val))).length +
-    o.2.val = _
-  rw [List.take_flatMap_prefix_add l f i.isLt (Nat.le_of_lt o.1.isLt)]
+  change (CSP.vars ((l.flatMap f).take
+      (((l.take i.val).flatMap f).length + o.constraint.val))).length +
+    o.pos.val = _
+  rw [List.take_flatMap_prefix_add l f i.isLt (Nat.le_of_lt o.constraint.isLt)]
   simp only [CSP.vars, List.flatMap_append, List.length_append]
   rw [incidenceEdgeIndex_eq_prefix]
   exact Nat.add_assoc _ _ _

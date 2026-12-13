@@ -31,7 +31,7 @@ variable {F : CSP Table ℕ}
 /-- Accessible actual arcs at the external port's original constraint. -/
 @[expose] def accessibleArcs (f : OccurrenceLabeling F Bool) (arcs : List (Arc F))
     (x : Occurrence F) : List (Arc F) :=
-  arcs.filter fun a => decide (x.1 = a.occurrence.1 ∧
+  arcs.filter fun a => decide (x.constraint = a.occurrence.constraint ∧
     ValidLabeling Table.sem (pairFlip f x a.occurrence))
 
 /-- Prefer the earliest accessible input; if none exists, use the latest accessible output.
@@ -46,19 +46,20 @@ Both folds are funded by the actual arc list, independently of binary variable n
 to attach the outside port, in either orientation. -/
 theorem attachmentArc_spec (f : OccurrenceLabeling F Bool) (arcs : List (Arc F))
     (x : Occurrence F) (hne : accessibleArcs f arcs x ≠ []) :
-    ∃ a, attachmentArc f arcs x = some a ∧ a ∈ arcs ∧ x.1 = a.occurrence.1 ∧
+    ∃ a, attachmentArc f arcs x = some a ∧ a ∈ arcs ∧ x.constraint = a.occurrence.constraint ∧
       ValidLabeling Table.sem (pairFlip f x a.occurrence) ∧
-      (∀ e ∈ arcs, e.incoming = true → e.occurrence.1 = x.1 → e.time < a.time →
+      (∀ e ∈ arcs, e.incoming = true → e.occurrence.constraint = x.constraint → e.time < a.time →
         ¬ ValidLabeling Table.sem (pairFlip f e.occurrence x)) ∧
-      (a.incoming = false → ∀ e ∈ arcs, x.1 = e.occurrence.1 → a.time < e.time →
+      (a.incoming = false → ∀ e ∈ arcs, x.constraint = e.occurrence.constraint → a.time < e.time →
         ¬ ValidLabeling Table.sem (pairFlip f x e.occurrence)) := by
   let as := accessibleArcs f arcs x
   let ins := as.filter Arc.incoming
-  have hmem : ∀ a ∈ as, a ∈ arcs ∧ x.1 = a.occurrence.1 ∧
+  have hmem : ∀ a ∈ as, a ∈ arcs ∧ x.constraint = a.occurrence.constraint ∧
       ValidLabeling Table.sem (pairFlip f x a.occurrence) := fun a ha =>
     ⟨(List.mem_filter.mp ha).1, of_decide_eq_true (List.mem_filter.mp ha).2⟩
   have hmem_ins {e : Arc F} (he : e ∈ arcs) (hei : e.incoming = true)
-      (hex : e.occurrence.1 = x.1) (hev : ValidLabeling Table.sem (pairFlip f e.occurrence x)) :
+      (hex : e.occurrence.constraint = x.constraint)
+      (hev : ValidLabeling Table.sem (pairFlip f e.occurrence x)) :
       e ∈ ins :=
     List.mem_filter.mpr ⟨List.mem_filter.mpr
       ⟨he, decide_eq_true ⟨hex.symm, pairFlip_comm f e.occurrence x ▸ hev⟩⟩, hei⟩
@@ -93,7 +94,7 @@ theorem valid_attachment_cut {f : OccurrenceLabeling F Bool} {arcs : List (Arc F
     (hp : T.PairedCopies) (hM : EdgeInstance.EvenConstraints Table.sem F)
     (x : Occurrence F) (hx : x.var ∉ T.vars)
     (hne : accessibleArcs f arcs x ≠ []) :
-    ∃ a, attachmentArc f arcs x = some a ∧ a ∈ T.arcs ∧ x.1 = a.occurrence.1 ∧
+    ∃ a, attachmentArc f arcs x = some a ∧ a ∈ T.arcs ∧ x.constraint = a.occurrence.constraint ∧
       ∀ cs : Finset (Copy F), a.copy ∉ cs →
         ValidLabeling Table.sem (((T.cutAt cs a).attachPort
           ⟨x, a.time, !a.incoming⟩).flip f) := by

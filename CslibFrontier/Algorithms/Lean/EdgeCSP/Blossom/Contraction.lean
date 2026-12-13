@@ -97,7 +97,7 @@ zero at all connector occurrences would not satisfy its exactly-one relation. -/
 
 /-- Read an actual finite row buffer as the original positional labeling interface. -/
 @[expose] def labels (G : CSP Table ℕ) (rows : List (List Bool)) :
-    OccurrenceLabeling G Bool := fun o => (rows.getD o.1.val []).getD o.2.val false
+    OccurrenceLabeling G Bool := fun o => (rows.getD o.constraint.val []).getD o.pos.val false
 
 /-- The contracted initial labeling. -/
 @[expose] def reference (f : OccurrenceLabeling F Bool) (vs : List ℕ) :

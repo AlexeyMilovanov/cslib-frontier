@@ -27,7 +27,7 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 omit [DecidableEq V] in
 /-- A duplicate-free scope identifies an occurrence from its constraint and variable. -/
 theorem Occurrence.eq_of_scope_nodup (hscope : ∀ c ∈ F, c.scope.Nodup)
-    {o p : F.Occurrence} (hi : o.1 = p.1) (hv : o.var = p.var) : o = p := by
+    {o p : F.Occurrence} (hi : o.constraint = p.constraint) (hv : o.var = p.var) : o = p := by
   rcases o with ⟨i, j⟩
   rcases p with ⟨k, l⟩
   obtain rfl : i = k := hi
@@ -62,7 +62,7 @@ theorem edgeInstance_of_count_eq_two (hscope : ∀ c ∈ F, c.scope.Nodup)
     rcases (by simpa [hab] using hq : q.record = a ∨ q.record = b) with hq | hq
     · exact .inl (Occurrence.record_injective (hq.trans hoa.symm))
     · exact .inr (Occurrence.record_injective (hq.trans hob.symm))
-  have hdiff : oa.1 ≠ ob.1 := fun hi => hne <|
+  have hdiff : oa.constraint ≠ ob.constraint := fun hi => hne <|
     hoa.symm.trans ((congrArg Occurrence.record
       (Occurrence.eq_of_scope_nodup hscope hi (hva.trans hvb.symm))).trans hob)
   rcases honly o rfl with rfl | rfl

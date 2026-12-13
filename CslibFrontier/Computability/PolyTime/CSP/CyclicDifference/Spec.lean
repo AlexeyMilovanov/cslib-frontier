@@ -56,11 +56,12 @@ private theorem mem_vars_blackConstraints (arity : Rel → ℕ) (sem : Rel → L
     exact (blackScope_bounds (F := F) ⟨entry.2, hi⟩).2 v (by simpa only [hr] using hv)
   · obtain ⟨o, ho⟩ := exists_incidenceEdgeIndex (F := F) v
       (by simpa only [incidenceGraph_edges, List.length_map] using hv)
-    refine ⟨⟨differenceTable arity sem F[o.1.val].rel, blackScope F o.1 F[o.1.val].scope⟩,
-      ⟨(F[o.1.val], o.1.val), List.mem_filter.mpr
-        ⟨List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem o.1.isLt),
-          by simpa using List.ne_nil_of_length_pos (Nat.zero_lt_of_lt o.2.isLt)⟩, rfl⟩, ?_⟩
-    simpa only [blackScope_eq_ofFn, List.mem_ofFn] using ⟨o.2, ho⟩
+    refine ⟨⟨differenceTable arity sem F[o.constraint.val].rel,
+        blackScope F o.constraint F[o.constraint.val].scope⟩,
+      ⟨(F[o.constraint.val], o.constraint.val), List.mem_filter.mpr
+        ⟨List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem o.constraint.isLt),
+          by simpa using List.ne_nil_of_length_pos (Nat.zero_lt_of_lt o.pos.isLt)⟩, rfl⟩, ?_⟩
+    simpa only [blackScope_eq_ofFn, List.mem_ofFn] using ⟨o.pos, ho⟩
 
 /-- Each actual black constraint has a duplicate-free scope. -/
 theorem blackConstraints_scopes_nodup (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
@@ -95,7 +96,7 @@ private theorem nodup_vars_blackConstraints (arity : Rel → ℕ) (sem : Rel →
     obtain ⟨a, ha⟩ := List.mem_ofFn.mp hvi'
     obtain ⟨b, hb⟩ := List.mem_ofFn.mp hvj'
     have he := incidenceEdgeIndex_injective (ha.trans hb.symm)
-    have hindex : (entries[i]).2 = (entries[j]).2 := congrArg (fun o => o.1.val) he
+    have hindex : (entries[i]).2 = (entries[j]).2 := congrArg (fun o => o.constraint.val) he
     have := hnd.getElem_inj_iff.mp
       (Prod.ext (hri.symm.trans ((congrArg F.get (Fin.ext hindex)).trans hrj)) hindex)
     omega

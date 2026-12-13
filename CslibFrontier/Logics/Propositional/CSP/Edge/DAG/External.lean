@@ -112,10 +112,10 @@ forbidden moves by selecting the first accessible input or the last accessible o
 theorem IsFDAG.attachPort (h : T.IsFDAG sem f) (a : Arc F)
     (hx : a.occurrence.var ∉ T.vars) (hc : a.copy ∈ T.copies)
     (hp : ∀ b ∈ T.arcs, a.copy = b.copy → ValidLabeling sem (pairFlip f a.occurrence b.occurrence))
-    (hbefore : ∀ b ∈ T.arcs, b.incoming = true → b.occurrence.1 = a.occurrence.1 →
+    (hbefore : ∀ b ∈ T.arcs, b.incoming = true → b.occurrence.constraint = a.occurrence.constraint →
       b.time < a.time → ¬ ValidLabeling sem (pairFlip f b.occurrence a.occurrence))
     (hafter : a.incoming = true → ∀ b ∈ T.arcs,
-      a.occurrence.1 = b.occurrence.1 → a.time < b.time →
+      a.occurrence.constraint = b.occurrence.constraint → a.time < b.time →
         ¬ ValidLabeling sem (pairFlip f a.occurrence b.occurrence)) :
     (T.attachPort a).IsFDAG sem f := by
   have hvar : ∀ b ∈ T.arcs, b.occurrence.var ≠ a.occurrence.var :=
@@ -173,12 +173,12 @@ selection in blossom lifting. -/
 theorem IsFDAG.valid_complete_cut (h : T.IsFDAG sem f) (hp : T.PairedCopies)
     (hM : EdgeInstance.EvenConstraints sem F) (cs : Finset (Copy F)) {a : Arc F}
     (ha : a ∈ T.arcs) (hc : a.copy ∉ cs) (x : Occurrence F)
-    (hx : x.var ∉ T.vars) (hxa : x.1 = a.occurrence.1)
+    (hx : x.var ∉ T.vars) (hxa : x.constraint = a.occurrence.constraint)
     (hv : ValidLabeling sem (pairFlip f x a.occurrence))
-    (hbefore : ∀ e ∈ T.arcs, e.incoming = true → e.occurrence.1 = x.1 →
+    (hbefore : ∀ e ∈ T.arcs, e.incoming = true → e.occurrence.constraint = x.constraint →
       e.time < a.time → ¬ ValidLabeling sem (pairFlip f e.occurrence x))
     (hafter : a.incoming = false → ∀ e ∈ T.arcs,
-      x.1 = e.occurrence.1 → a.time < e.time →
+      x.constraint = e.occurrence.constraint → a.time < e.time →
         ¬ ValidLabeling sem (pairFlip f x e.occurrence)) :
     ValidLabeling sem (((T.cutAt cs a).attachPort
       ⟨x, a.time, !a.incoming⟩).flip f) := by

@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Basic
 public import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Operations
-import Mathlib.Data.Fintype.Sigma
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Tactic.LRATTauto
 
@@ -105,7 +104,7 @@ theorem inconsistent_iff (h : EdgeInstance F) (f : OccurrenceLabeling F Bool) (o
 omit [DecidableEq V] in
 /-- Distinct argument positions of one constraint name distinct variables. -/
 theorem var_ne_of_constraint_eq (h : EdgeInstance F) {o p : Occurrence F}
-    (hc : o.1 = p.1) (hne : o ≠ p) :
+    (hc : o.constraint = p.constraint) (hne : o ≠ p) :
     o.var ≠ p.var := fun hv => hne (h.eq_of_constraint_eq hv hc)
 
 omit [DecidableEq V] in
@@ -139,7 +138,7 @@ theorem defects_flipOn_singleton (h : EdgeInstance F) (f : OccurrenceLabeling F 
 /-- A same-constraint two-coordinate flip toggles two different variable defects. -/
 theorem defects_flipOn_pair (h : EdgeInstance F) (f : OccurrenceLabeling F Bool)
     {o p : Occurrence F}
-    (hc : o.1 = p.1) (hne : o ≠ p) :
+    (hc : o.constraint = p.constraint) (hne : o ≠ p) :
     defects (flipOn {o, p} f) = defects f ∆ {o.var, p.var} := by
   rw [flipOn_insert (by simpa using hne), h.defects_flipOn_singleton,
     h.defects_flipOn_singleton, symmDiff_assoc]
@@ -195,9 +194,7 @@ theorem validLabeling_flipOn_pair {sem : Rel → List Bool → Bool}
   · convert hab using 2
     exact congrArg List.ofFn (funext fun j => by simp [flipOn_apply])
   · convert hf k using 2
-    exact congrArg List.ofFn (funext fun j => by
-      simp [flipOn_apply, show (⟨k, j⟩ : Occurrence F) ≠ ⟨i, a⟩ from mt (congrArg Sigma.fst) hk,
-        show (⟨k, j⟩ : Occurrence F) ≠ ⟨i, b⟩ from mt (congrArg Sigma.fst) hk])
+    exact congrArg List.ofFn (funext fun j => by simp [flipOn_apply, hk])
 
 omit [DecidableEq V] in
 /-- Symmetric exchange at the actual constraint position gives a valid global two-bit move. -/
@@ -205,13 +202,11 @@ theorem exists_valid_exchange {sem : Rel → List Bool → Bool}
     (hM : EvenConstraints sem F) {f g : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) (hg : ValidLabeling sem g)
     (o : Occurrence F) (ho : f o ≠ g o) :
-    ∃ p : Occurrence F, o.1 = p.1 ∧ o ≠ p ∧ f p ≠ g p ∧
+    ∃ p : Occurrence F, o.constraint = p.constraint ∧ o ≠ p ∧ f p ≠ g p ∧
       ValidLabeling sem (flipOn {o, p} f) := by
-  obtain ⟨j, hj, hd, hv⟩ := (hM o.1).exchange (hf o.1) (hg o.1) ho
-  refine ⟨⟨o.1, j⟩, rfl, ?_, hd, ?_⟩
-  · intro he
-    exact hj (by cases o; cases he; rfl)
-  · exact validLabeling_flipOn_pair hf o.1 o.2 j hv
+  obtain ⟨j, hj, hd, hv⟩ := (hM o.constraint).exchange (hf o.constraint) (hg o.constraint) ho
+  refine ⟨⟨o.constraint, j⟩, rfl, fun he => hj (by cases o; cases he; rfl), hd,
+    validLabeling_flipOn_pair hf o.constraint o.pos j hv⟩
 
 /-- Observation 30 of [KazdaKolmogorovRolinek2018], printed p. 14: valid labelings have
 congruent defect counts modulo two. Local common parities need not be zero. -/

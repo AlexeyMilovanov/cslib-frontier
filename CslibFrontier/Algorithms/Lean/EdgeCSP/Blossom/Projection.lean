@@ -45,7 +45,7 @@ theorem deviations_of_one_flip (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
     (h : ∀ o : Occurrence F, o.var ∈ vs → g o = if o = e then !(f o) else f o)
     (i : Fin F.length) :
     deviations (localTuple f i) (localTuple g i) (positions vs F[i.val].scope) =
-      if i = e.1 then 1 else 0 := by
+      if i = e.constraint then 1 else 0 := by
   cases e with | mk ei ej =>
   by_cases hi : i = ei
   · subst i
@@ -63,7 +63,7 @@ theorem deviations_of_one_flip (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
         by_cases hj0 : j = ej.val
         · simp [hj0]
         · have hne : (⟨ei, ⟨j, hjb⟩⟩ : Occurrence F) ≠ ⟨ei, ej⟩ :=
-            fun heq => hj0 (congrArg (·.2.val) heq)
+            fun heq => hj0 (congrArg (·.pos.val) heq)
           simp [hj0, hne]
       _ = 1 := List.count_eq_one_of_mem
         (validPositions_eq_true.mp (validPositions_positions vs F[ei.val].scope)).1
@@ -71,7 +71,8 @@ theorem deviations_of_one_flip (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
   · rw [ite_eq_right hi]
     refine (deviations_eq_zero_iff _ _ _).mpr fun j hj => ?_
     have hjb := List.mem_range.mp (List.mem_filter.mp hj).1
-    have hne : (⟨i, ⟨j, hjb⟩⟩ : Occurrence F) ≠ ⟨ei, ej⟩ := fun heq => hi (congrArg Sigma.fst heq)
+    have hne : (⟨i, ⟨j, hjb⟩⟩ : Occurrence F) ≠ ⟨ei, ej⟩ :=
+      fun heq => hi (congrArg Occurrence.constraint heq)
     simpa [localTuple, hjb, hne] using h ⟨i, ⟨j, hjb⟩⟩ ((mem_positions vs i ⟨j, hjb⟩).mp hj)
 
 /-- Projection with the honest reference connector row. -/
@@ -123,16 +124,17 @@ connector endpoints all agree. The original outside labels may be arbitrary. -/
 theorem valid_projectOne {f g : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f)
     (hg : ValidLabeling sem g) (vs : List ℕ) (e : Occurrence F) (hev : e.var ∈ vs)
     (h : ∀ o : Occurrence F, o.var ∈ vs → g o = if o = e then !(f o) else f o) :
-    ValidLabeling sem (projectOne f vs g e.1) := by
-  have ht : e.1 ∈ touched F vs := (mem_touched vs e.1).mpr fun hn =>
-    List.not_mem_nil (hn ▸ (mem_positions vs e.1 e.2).mpr hev)
-  apply valid_transport hf hg vs (fun i => decide (i = e.1)) (sem_touched_indicator vs e.1 ht)
+    ValidLabeling sem (projectOne f vs g e.constraint) := by
+  have ht : e.constraint ∈ touched F vs := (mem_touched vs e.constraint).mpr fun hn =>
+    List.not_mem_nil (hn ▸ (mem_positions vs e.constraint e.pos).mpr hev)
+  apply valid_transport hf hg vs (fun i => decide (i = e.constraint))
+    (sem_touched_indicator vs e.constraint ht)
   · intro i _
     rw [deviations_of_one_flip f g vs e hev h i]
     split <;> omega
   · intro i _
     rw [deviations_of_one_flip f g vs e hev h i]
-    by_cases hi : i = e.1 <;> simp [hi]
+    by_cases hi : i = e.constraint <;> simp [hi]
 
 /-- The single-port projection creates no fresh defects; all surviving old defect values
 are taken from the changed original labeling. -/

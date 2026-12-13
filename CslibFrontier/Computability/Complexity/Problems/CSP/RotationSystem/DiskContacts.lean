@@ -43,13 +43,13 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 of its scope. The second endpoint of each incidence edge is its constraint port. -/
 @[expose] def RespectsArgumentOrderAtCuts {D : ContinuousDrawing (incidenceGraph F)}
     (cuts : D.DiskCuts) : Prop :=
-  ∀ o p : F.Occurrence, o.1 = p.1 → p ≠ o → p ≠ argumentSuccessor o →
+  ∀ o p : F.Occurrence, o.constraint = p.constraint → p ≠ o → p ≠ argumentSuccessor o →
     ¬sbtw (cuts.direction (incidenceDart (argumentSuccessor o) true))
       (cuts.direction (incidenceDart p true)) (cuts.direction (incidenceDart o true))
 
 omit [DecidableEq V] in
 private theorem same_scope_of_fixed_successor (o : F.Occurrence) (ho : argumentSuccessor o = o)
-    {p : F.Occurrence} (hp : o.1 = p.1) : p = o :=
+    {p : F.Occurrence} (hp : o.constraint = p.constraint) : p = o :=
   (((sameCycle_argumentPermutation o p).mpr hp).eq_of_left ho).symm
 
 private theorem respectsArgumentOrder_iff_atCuts {D : ContinuousDrawing (incidenceGraph F)}
@@ -75,14 +75,14 @@ private theorem respectsArgumentOrder_iff_atCuts {D : ContinuousDrawing (inciden
     let c := incidenceDart (argumentSuccessor o) true
     have hne := incidenceDart_injective (F := F) true
     by_cases hs : argumentSuccessor o = o
-    · obtain ⟨p, hop, hp⟩ := exists_constraint_incidenceDart o.1 (r.rotate a)
+    · obtain ⟨p, hop, hp⟩ := exists_constraint_incidenceDart o.constraint (r.rotate a)
         (by simpa [a] using r.vertex_rotate a)
       exact hp.symm.trans (congrArg (incidenceDart · true)
         ((same_scope_of_fixed_successor o hs hop).trans hs.symm))
     have hac : a.vertex = c.vertex := by simp [a, c]
     apply (rotate_eq_iff_no_intermediate r a c hac (hne.ne (Ne.symm hs))).mpr
     intro b hb hba hbc
-    obtain ⟨p, hop, rfl⟩ := exists_constraint_incidenceDart o.1 b (by simpa [a] using hb)
+    obtain ⟨p, hop, rfl⟩ := exists_constraint_incidenceDart o.constraint b (by simpa [a] using hb)
     have hpo : p ≠ o := fun he => hba (congrArg (incidenceDart · true) he)
     have hpn : p ≠ argumentSuccessor o := fun he => hbc (congrArg (incidenceDart · true) he)
     intro hm

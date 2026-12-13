@@ -41,7 +41,7 @@ theorem blackScope_bounds (i : Fin F.length) :
       ∀ v ∈ blackScope F i F[i.val].scope, v < F.occurrences.length := by
   rw [blackScope_eq_ofFn]
   refine ⟨List.nodup_ofFn.mpr fun _ _ hab =>
-      Fin.ext (congrArg (·.2.val) (incidenceEdgeIndex_injective hab)), fun v hv => ?_⟩
+      Fin.ext (congrArg (·.pos.val) (incidenceEdgeIndex_injective hab)), fun v hv => ?_⟩
   obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv
   simpa only [incidenceGraph_edges, List.length_map] using incidenceEdgeIndex_lt (F := F) ⟨i, j⟩
 
@@ -73,17 +73,17 @@ private theorem faceParity_side (r : Graph.RotationSystem (incidenceGraph F))
 theorem faceParity_black (r : Graph.RotationSystem (incidenceGraph F)) (σ : ℕ → Bool)
     (o : F.Occurrence) :
     (polygonRotation r).faceParity (fun i => σ i.val) (Quotient.mk _ (polygonDart o false)) =
-      wordParity ((blackScope F o.1 F[o.1.val].scope).map σ) := by
+      wordParity ((blackScope F o.constraint F[o.constraint.val].scope).map σ) := by
   classical
   rw [faceParity_side, blackScope_eq_ofFn, List.map_ofFn, wordParity_ofFn, parityOn_eq_sum]
-  simp only [sameCycle_black_iff, Fintype.sum_sigma]
-  calc
-    _ = ∑ j : Fin F[o.1.val].scope.length,
-        if o.1 = o.1 then σ (incidenceEdgeIndex (F := F) ⟨o.1, j⟩) else 0 :=
-      Finset.sum_eq_single o.1
-        (fun _ _ hne => by simp only [Ne.symm hne, ↓reduceIte, Finset.sum_const_zero])
-        fun h => absurd (Finset.mem_univ _) h
-    _ = _ := by simp only [↓reduceIte, Function.comp_apply]
+  simp only [sameCycle_black_iff, ← Finset.sum_filter, Function.comp_apply]
+  refine (Finset.sum_bij (fun j _ => (⟨o.constraint, j⟩ : F.Occurrence))
+    (fun _ _ => by simp) (fun _ _ _ _ h => eq_of_heq (CSP.Occurrence.mk.inj h).2)
+    (fun x hx => by
+      obtain ⟨i, j⟩ := x
+      obtain rfl : o.constraint = i := (Finset.mem_filter.mp hx).2
+      exact ⟨j, Finset.mem_univ _, rfl⟩)
+    (fun _ _ => rfl)).symm
 
 /-- White face parity is exactly parity of the complete executable boundary scan. -/
 theorem faceParity_white (cert : Graph.RotationCertificate)

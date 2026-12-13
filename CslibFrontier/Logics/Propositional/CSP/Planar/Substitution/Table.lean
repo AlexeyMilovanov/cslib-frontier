@@ -139,7 +139,7 @@ private theorem getD_successorPairs_occurrence (F : CSP Rel ℕ) (cycles : List 
   simp only [successorPairs, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   unfold incidenceEdgeIndex
   rw [List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))]
-  change (_, 2 * argumentNextIndex F o.1 o.2 + 1) = _
+  change (_, 2 * argumentNextIndex F o.constraint o.pos + 1) = _
   rw [argumentNextIndex_occurrence]; rfl
 
 /-- Every emitted raw successor is its exact variable-cycle or original argument successor.

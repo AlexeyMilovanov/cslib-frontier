@@ -111,14 +111,14 @@ private theorem argumentOrder_restrictPrefix_lastArgument_of_clock (F : CSP Rel 
   have hm : ⟨i, j, w⟩ ∈ (F ++ [Constraint.mk r scope]).occurrences :=
     List.mem_iff_getElem.mpr ⟨k, hk, hrec⟩
   obtain ⟨o, hrecord⟩ := CSP.mem_occurrences.mp hm
-  have hcoords : o.1.val = i ∧ o.2.val = j ∧ o.var = w := by
+  have hcoords : o.constraint.val = i ∧ o.pos.val = j ∧ o.var = w := by
     simpa only [CSP.Occurrence.record, CSP.OccurrenceRecord.mk.injEq] using hrecord
   rcases hcoords with ⟨hi, hj, hw⟩
   subst i
   subst j
   subst w
   have hn := argumentNextIndex_lt_occurrences o
-  by_cases hlast : o.1.val = F.length ∧ o.2.val + 1 = scope.length
+  by_cases hlast : o.constraint.val = F.length ∧ o.pos.val + 1 = scope.length
   · rw [argumentNextIndex_append_last_argument, ite_eq_left hlast] at hsrc
     have hwrap := of_decide_eq_true (ho
       (⟨F.length, scope.length, v⟩, (F ++ [Constraint.mk r scope]).occurrences.length) (by

@@ -39,10 +39,10 @@ original labels may have arbitrary changed outside values; their internal bits a
 theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) (hcurrent : ValidLabeling sem current) (vs : List ℕ)
     (hinside : ∀ o : Occurrence F, o.var ∈ vs → current o = f o)
-    (o : Occurrence F) (ho : o.var ∉ vs) (ht : o.1 ∈ touched F vs) (central : List Bool)
+    (o : Occurrence F) (ho : o.var ∉ vs) (ht : o.constraint ∈ touched F vs) (central : List Bool)
     (hnew : ValidLabeling sem (pairFlip (transport f vs current (fun _ => false) central)
-      (oldPort f vs o ho) (connectorPort f vs o.1 ht))) :
-    ∃ e : Occurrence F, e.1 = o.1 ∧ e.var ∈ vs ∧
+      (oldPort f vs o ho) (connectorPort f vs o.constraint ht))) :
+    ∃ e : Occurrence F, e.constraint = o.constraint ∧ e.var ∈ vs ∧
       ValidLabeling sem (pairFlip current o e) := by
   cases o with | mk i oj =>
   let o : Occurrence F := ⟨i, oj⟩
@@ -52,7 +52,7 @@ theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabel
   let c := connectorPort f vs i ht
   let before := transport f vs current (fun _ => false) central
   let after := pairFlip before a c
-  let row := localTuple after c.1
+  let row := localTuple after c.constraint
   have hac : a ≠ c := oldPort_ne_connector f vs o ho i ht
   have hct : after c = true := by
     change pairFlip before a c c = true
@@ -60,7 +60,7 @@ theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabel
     simp [BitString.flipOn_apply, c, before, transport_connectorPort]
   have hguard := canContract_constraint hf vs i
   have hrow : (F[i.val].rel.contract (localTuple f i) ps).sem row = true := by
-    have hv := hnew c.1
+    have hv := hnew c.constraint
     change (contract f vs)[i.val].rel.sem row = true at hv
     rw [get_contract_old] at hv
     have hp : (positions vs F[i.val].scope).isEmpty = false := by
@@ -82,8 +82,8 @@ theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabel
     rw [List.getD_append_right _ _ _ _ (by simp [project])] at hh
     simp only [project, List.length_map, Nat.sub_self, List.getD_cons_zero] at hh
     have hread : row.getD os.length false = after c := by
-      change (localTuple after c.1).getD c.2.val false = after c
-      simp [localTuple, c.2.isLt]
+      change (localTuple after c.constraint).getD c.pos.val false = after c
+      simp [localTuple, c.pos.isLt]
     rw [hread, hct] at hh
     exact of_decide_eq_true hh
   obtain ⟨j, hj, hjdiff, hothers⟩ := deviations_eq_one hdev
@@ -95,7 +95,7 @@ theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabel
   -- The following pointwise row comparison identifies the stored witness with the actual
   -- original two-port exchange; it retains every outside coordinate of the changed current row.
   apply (validLabeling_pairFlip_iff hcurrent i oj ⟨j, hjb⟩
-    fun hh => hoe (congrArg (Sigma.mk i) hh)).mpr
+    fun hh => hoe (congrArg (Occurrence.mk i) hh)).mpr
   have heq : List.ofFn (BitString.flipOn {oj, (⟨j, hjb⟩ : Fin F[i.val].scope.length)}
       (fun k => current ⟨i, k⟩)) = old := by
     apply List.ext_getElem
@@ -108,7 +108,7 @@ theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabel
       · have hqv := (mem_positions vs i ⟨k, hkb⟩).mp hkp
         have hqcur := hinside q hqv
         have hko_ne : k ≠ oj.val := fun hh =>
-          ho (congrArg Occurrence.var (congrArg (Sigma.mk i) (Fin.ext hh) : q = o) ▸ hqv)
+          ho (congrArg Occurrence.var (congrArg (Occurrence.mk i) (Fin.ext hh) : q = o) ▸ hqv)
         rcases Decidable.eq_or_ne k j with rfl | hkj
         · rw [hqref] at hjdiff
           simp only [List.getElem_ofFn, BitString.flipOn_apply, mem_insert, mem_singleton, or_true,
@@ -130,14 +130,14 @@ theorem exchange_of_connector (hF : EdgeInstance F) {f current : OccurrenceLabel
         rw [List.getD_append _ _ _ _ (by simpa [project] using hidx),
           project_getD_idxOf _ _ hkos] at hh
         have hread : row.getD (os.idxOf k) false = after (oldPort f vs q hqout) := by
-          change (localTuple after (oldPort f vs q hqout).1).getD
-            (oldPort f vs q hqout).2.val false = _
-          simp [localTuple, (oldPort f vs q hqout).2.isLt]
+          change (localTuple after (oldPort f vs q hqout).constraint).getD
+            (oldPort f vs q hqout).pos.val false = _
+          simp [localTuple, (oldPort f vs q hqout).pos.isLt]
         rw [hread] at hh
         have hqc := oldPort_ne_connector f vs q hqout i ht
         change oldPort f vs q hqout ≠ c at hqc
         have hqa : oldPort f vs q hqout = a ↔ k = oj.val :=
-          ⟨fun hh => congrArg (fun o : Occurrence F => o.2.val)
+          ⟨fun hh => congrArg (fun o : Occurrence F => o.pos.val)
             (oldPort_injective hF f vs hqout ho hh), by rintro rfl; rfl⟩
         have hkj : k ≠ j := fun heq => hkp (heq ▸ hj)
         change old.getD k false = pairFlip before a c (oldPort f vs q hqout) at hh

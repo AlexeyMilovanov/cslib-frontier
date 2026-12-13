@@ -43,7 +43,7 @@ namespace Ancestry
 Valid search ancestries have exactly one timestamp per step. -/
 @[expose] def nodes (p : Ancestry F) : List (Node F) :=
   .inl p.walk.start :: (p.walk.steps.zip p.times).flatMap fun ((input, output), t) =>
-    [.inr ⟨input.1, t⟩, .inl output.var]
+    [.inr ⟨input.constraint, t⟩, .inl output.var]
 
 end Ancestry
 

@@ -310,7 +310,8 @@ omit [DecidableEq V] in
 theorem nodes_getElem?_odd (p : Ancestry F) (hl : p.times.length = p.walk.steps.length)
     (k : ℕ) (hk : k < p.walk.steps.length) :
     p.nodes[2 * k + 1]? =
-      some (.inr ⟨Function.uncurry (fun (input _ : Occurrence F) => input.1) p.walk.steps[k],
+      some (.inr
+        ⟨Function.uncurry (fun (input _ : Occurrence F) => input.constraint) p.walk.steps[k],
         p.times[k]'(by omega)⟩) := by
   rcases p with ⟨⟨v, ss⟩, ts⟩
   induction k generalizing v ss ts with

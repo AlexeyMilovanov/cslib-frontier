@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.List.Blocks
@@ -36,11 +37,23 @@ variable {Rel V : Type*} [DecidableEq V] {F : CSP Rel V}
   (F.filter fun c => !c.scope.isEmpty).length
 
 omit [DecidableEq V] in
+/-- Summing over occurrences splits by constraint index and scope position. -/
+theorem sum_occurrence {M : Type*} [AddCommMonoid M] (g : Occurrence F → M) :
+    ∑ o : Occurrence F, g o =
+      ∑ i : Fin F.length, ∑ j : Fin F[i.val].scope.length, g ⟨i, j⟩ :=
+  (Fintype.sum_equiv
+    ⟨fun o : Occurrence F => ⟨o.constraint, o.pos⟩,
+      fun p : (i : Fin F.length) × Fin F[i.val].scope.length => ⟨p.fst, p.snd⟩,
+      fun _ => rfl, fun _ => rfl⟩ g (fun p => g ⟨p.fst, p.snd⟩) fun _ => rfl).trans
+    (Fintype.sum_sigma _)
+
+omit [DecidableEq V] in
 /-- The number of positions is the cardinality of the original dependent occurrence type. -/
 theorem card_occurrence (F : CSP Rel V) : Fintype.card (Occurrence F) = F.vars.length := by
   calc
     Fintype.card (Occurrence F) = ∑ i : Fin F.length, F[i.val].scope.length := by
-      simp [Occurrence, Fintype.card_sigma]
+      rw [Fintype.card_eq_sum_ones, sum_occurrence]
+      simp
     _ = (List.ofFn fun i : Fin F.length => F[i.val].scope.length).sum := by
       rw [List.sum_ofFn]
     _ = (F.map fun c => c.scope.length).sum := by
@@ -52,15 +65,13 @@ theorem card_occurrences_var (F : CSP Rel V) (v : V) :
     ((univ : Finset (Occurrence F)).filter fun o => o.var = v).card = F.vars.count v := by
   have hlocal (scope : List V) :
       (∑ j : Fin scope.length, if scope[j.val] = v then 1 else 0) = scope.count v := by
-    have he : (List.ofFn fun j : Fin scope.length => scope[j.val]) = scope := by
-      simp
-    have hc := List.countP_ofFn (fun j : Fin scope.length => scope[j.val]) (fun w => w == v)
-    simpa only [he, List.count_eq_countP, beq_iff_eq, card_filter] using hc.symm
+    simpa only [List.ofFn_getElem, List.count_eq_countP, beq_iff_eq, card_filter] using
+      (List.countP_ofFn (fun j : Fin scope.length => scope[j.val]) (fun w => w == v)).symm
   calc
     _ = ∑ o : Occurrence F, if o.var = v then 1 else 0 := by simp
     _ = ∑ i : Fin F.length, ∑ j : Fin F[i.val].scope.length,
         if F[i.val].scope[j.val] = v then 1 else 0 := by
-      rw [Fintype.sum_sigma]
+      rw [sum_occurrence]
       rfl
     _ = ∑ i : Fin F.length, F[i.val].scope.count v := sum_congr rfl (fun i _ => hlocal _)
     _ = F.vars.count v := by
@@ -77,13 +88,8 @@ theorem EdgeInstance.card_occurrences_var (hF : EdgeInstance F) (v : V)
       {o, hF.partner o} := by
     ext p
     simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton]
-    constructor
-    · exact hF.eq_or_eq_partner
-    · rintro (rfl | rfl)
-      · rfl
-      · exact (hF.partner_variable o).symm
-  rw [he]
-  simp [hF.partner_ne o]
+    exact ⟨hF.eq_or_eq_partner, fun hp => hp.elim (· ▸ rfl) (· ▸ (hF.partner_variable o).symm)⟩
+  rw [he, card_pair (hF.partner_ne o)]
 
 /-- Every occurring edge variable appears exactly twice in the original occurrence list. -/
 theorem EdgeInstance.count_vars (hF : EdgeInstance F) {v : V} (hv : v ∈ F.vars) :
@@ -95,21 +101,17 @@ omit [DecidableEq V] in
 /-- Every actual scope of an edge instance has distinct variable names. -/
 theorem EdgeInstance.scope_nodup (hF : EdgeInstance F) (i : Fin F.length) :
     F[i.val].scope.Nodup :=
-  List.nodup_iff_injective_get.mpr fun _ _ he =>
-    eq_of_heq (Sigma.mk.inj_iff.mp (hF.eq_of_constraint_eq he rfl)).2
+  List.nodup_iff_injective_get.mpr fun a b he =>
+    eq_of_heq (Occurrence.mk.inj (hF.eq_of_constraint_eq (o := ⟨i, a⟩) (p := ⟨i, b⟩) he rfl)).2
 
 /-- Distinct scope names and exactly two occurrences characterize an edge instance.
 The count ranges over the actual finite occurrence list, not a declared variable universe. -/
 theorem edgeInstance_of_count_vars
     (hs : ∀ i : Fin F.length, F[i.val].scope.Nodup)
     (hc : ∀ v ∈ F.vars, F.vars.count v = 2) : EdgeInstance F := by
-  have hinj : ∀ o p : Occurrence F, o.var = p.var → o.1 = p.1 → o = p := by
-    rintro ⟨i, j⟩ ⟨k, l⟩ hv hi
-    dsimp only at hi
-    subst k
-    have he : j = l := (hs i).injective_get hv
-    subst l
-    rfl
+  have hinj : ∀ o p : Occurrence F, o.var = p.var → o.constraint = p.constraint → o = p := by
+    rintro ⟨i, _⟩ ⟨_, _⟩ hv rfl
+    exact congrArg (Occurrence.mk i) ((hs i).injective_get hv)
   intro o
   let s := (univ : Finset (Occurrence F)).filter fun p => p.var = o.var
   have hcard : s.card = 2 := (card_occurrences_var F o.var).trans (hc _ o.var_mem)
@@ -124,12 +126,9 @@ theorem edgeInstance_of_count_vars
   have ha : a.var = o.var := (hmem a).mp (he ▸ mem_insert_self a {b})
   have hb : b.var = o.var := (hmem b).mp (he ▸ mem_insert_of_mem (mem_singleton_self b))
   rcases mem_insert.mp ho with rfl | ho
-  · refine ⟨b, ?_, hb.symm, fun p hp => hcases p hp⟩
-    exact fun hi => hab (hinj o b hb.symm hi)
-  · have hob := mem_singleton.mp ho
-    subst o
-    refine ⟨a, ?_, ha.symm, fun p hp => (hcases p hp).symm⟩
-    exact fun hi => hab (hinj a b ha hi.symm)
+  · exact ⟨b, fun hi => hab (hinj o b hb.symm hi), hb.symm, fun p hp => hcases p hp⟩
+  · obtain rfl := mem_singleton.mp ho
+    exact ⟨a, fun hi => hab (hinj a o ha hi.symm), ha.symm, fun p hp => (hcases p hp).symm⟩
 
 /-- Exactly two occurrences per occurring variable, without a finite ambient universe. -/
 theorem EdgeInstance.length_vars_eq_two_mul_numVars (hF : EdgeInstance F) :

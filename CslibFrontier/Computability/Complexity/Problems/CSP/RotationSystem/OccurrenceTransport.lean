@@ -50,7 +50,7 @@ theorem occurrenceDartEquiv_apply (e : F.Occurrence ≃ H.Occurrence)
 They allow arbitrary repeated original variable labels and constraint records. -/
 theorem occurrenceDartEquiv_vertex_eq_iff (e : F.Occurrence ≃ H.Occurrence)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔ o.1 = p.1)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔ o.constraint = p.constraint)
     (a b : Dart (incidenceGraph F)) :
     (occurrenceDartEquiv e a).vertex = (occurrenceDartEquiv e b).vertex ↔ a.vertex = b.vertex := by
   obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv F).surjective a
@@ -73,14 +73,16 @@ theorem occurrenceDartEquiv_reverse (e : F.Occurrence ≃ H.Occurrence)
 @[expose] noncomputable def occurrenceTransport
     (r : RotationSystem (incidenceGraph F)) (e : F.Occurrence ≃ H.Occurrence)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔ o.1 = p.1) : RotationSystem (incidenceGraph H) :=
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔ o.constraint = p.constraint) :
+    RotationSystem (incidenceGraph H) :=
   r.transport (occurrenceDartEquiv e) (occurrenceDartEquiv_vertex_eq_iff e hv hc)
 
 /-- Directed rotation intertwining on each actual source dart. -/
 theorem occurrenceTransport_rotate (r : RotationSystem (incidenceGraph F))
     (e : F.Occurrence ≃ H.Occurrence)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔ o.1 = p.1) (d : Dart (incidenceGraph F)) :
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔ o.constraint = p.constraint)
+    (d : Dart (incidenceGraph F)) :
     (occurrenceTransport r e hv hc).rotate (occurrenceDartEquiv e d) =
       occurrenceDartEquiv e (r.rotate d) := by
   simp [occurrenceTransport, transport]
@@ -90,7 +92,8 @@ point components. No connectedness or target-genus provider is assumed. -/
 theorem numericalGenusZero_occurrenceTransport (r : RotationSystem (incidenceGraph F))
     (e : F.Occurrence ≃ H.Occurrence)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔ o.1 = p.1) (hr : r.NumericalGenusZero) :
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔ o.constraint = p.constraint)
+    (hr : r.NumericalGenusZero) :
     (occurrenceTransport r e hv hc).NumericalGenusZero :=
   r.numericalGenusZero_transport (occurrenceDartEquiv e)
     (occurrenceDartEquiv_vertex_eq_iff e hv hc) (occurrenceDartEquiv_reverse e)
@@ -101,7 +104,7 @@ intertwining. A reflected higher-arity scope cannot silently satisfy this premis
 theorem respectsArgumentOrder_occurrenceTransport (r : RotationSystem (incidenceGraph F))
     (e : F.Occurrence ≃ H.Occurrence)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔ o.1 = p.1)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔ o.constraint = p.constraint)
     (hn : ∀ o, e (argumentSuccessor o) = argumentSuccessor (e o))
     (hr : RespectsArgumentOrder r) : RespectsArgumentOrder (occurrenceTransport r e hv hc) := by
   intro p

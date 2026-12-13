@@ -66,15 +66,15 @@ theorem lift_entering_augmentation (hF : EdgeInstance F) {f : OccurrenceLabeling
   obtain ⟨hout, himage⟩ := restorePortOr_spec hF f vs fallback a haout
   have hav := restorePortOr_var hF f vs fallback a haout
   have hai := restorePortOr_constraint hF f vs fallback a haout
-  have hab : a.1 = b.1 := linked_constraint hp.1.1.1.1 (List.getElem_mem hk)
-  have hbindex : b.1.val < F.length :=
-    lt_of_eq_of_lt (hai.trans (congrArg Fin.val hab)).symm o.1.isLt
+  have hab : a.constraint = b.constraint := linked_constraint hp.1.1.1.1 (List.getElem_mem hk)
+  have hbindex : b.constraint.val < F.length :=
+    lt_of_eq_of_lt (hai.trans (congrArg Fin.val hab)).symm o.constraint.isLt
   obtain ⟨i, hit, hconnector⟩ := exists_connectorPort hF f vs b hbin hbindex
-  have hoi : o.1 = i := Fin.ext (hai.trans
-    ((congrArg Fin.val hab).trans (congrArg (fun a : Occurrence (contract f vs) => a.1.val)
+  have hoi : o.constraint = i := Fin.ext (hai.trans
+    ((congrArg Fin.val hab).trans (congrArg (fun a : Occurrence (contract f vs) => a.constraint.val)
       hconnector).symm))
-  have hot : o.1 ∈ touched F vs := hoi.symm ▸ hit
-  have hcp : connectorPort f vs o.1 hot = b := by simpa only [hoi] using hconnector
+  have hot : o.constraint ∈ touched F vs := hoi.symm ▸ hit
+  have hcp : connectorPort f vs o.constraint hot = b := by simpa only [hoi] using hconnector
   have hr : r.IsFPrefix sem f := restoreWalk_isFPrefix hF hf vs fallback (hp.1.1.take k) hno
   have hrv := (restoreWalk_spec hF f vs fallback (hp.1.1.1.take k) hno).2
   have hcurrent : ValidLabeling sem (r.flip f) := by
@@ -89,7 +89,7 @@ theorem lift_entering_augmentation (hF : EdgeInstance F) {f : OccurrenceLabeling
     exact transport_expandZero hF f vs _ hbits hcentral
   have hnew : ValidLabeling sem (pairFlip
       (transport f vs (r.flip f) (fun _ => false) (listSingle (connectors F vs).length 0))
-      (oldPort f vs o hout) (connectorPort f vs o.1 hot)) := by
+      (oldPort f vs o hout) (connectorPort f vs o.constraint hot)) := by
     rw [htransport, himage, hcp, ← hp.1.1.1.flip_take_succ _ hk]
     exact hp.1.1.valid_take (k + 1) (by omega)
   obtain ⟨e, hei, hevs, hevalid⟩ := exchange_of_connector hF hf hcurrent vs hinside

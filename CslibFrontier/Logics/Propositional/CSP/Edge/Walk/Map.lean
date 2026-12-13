@@ -46,7 +46,7 @@ theorem mapPorts_take (port : Occurrence F → Occurrence G) (w : Walk F) (n : �
 private theorem linked_mapPorts (port : Occurrence F → Occurrence G)
     {v : V} {ss : List (Occurrence F × Occurrence F)} (hl : Linked v ss)
     (hv : ∀ o ∈ edgesOf ss, (port o).var = o.var)
-    (hc : ∀ s ∈ ss, let (input, output) := s; (port input).1 = (port output).1) :
+    (hc : ∀ s ∈ ss, let (input, output) := s; (port input).constraint = (port output).constraint) :
     Linked v (ss.map fun (input, output) => (port input, port output)) := by
   induction ss generalizing v with
   | nil => trivial
@@ -61,7 +61,8 @@ private theorem linked_mapPorts (port : Occurrence F → Occurrence G)
 transports a genuine incidence trail between the original positional CSP list models. -/
 theorem IsWalk.mapPorts (port : Occurrence F → Occurrence G) {w : Walk F} (hw : w.IsWalk)
     (hv : ∀ o ∈ w.edges, (port o).var = o.var)
-    (hc : ∀ s ∈ w.steps, let (input, output) := s; (port input).1 = (port output).1)
+    (hc : ∀ s ∈ w.steps,
+      let (input, output) := s; (port input).constraint = (port output).constraint)
     (hi : ∀ o ∈ w.edges, ∀ p ∈ w.edges, port o = port p → o = p) :
     (mapPorts port w).IsWalk := by
   exact ⟨linked_mapPorts port hw.1 hv hc, edges_mapPorts port w ▸ hw.2.map_on hi⟩

@@ -28,7 +28,7 @@ theorem incidenceEdgeIndex_relabelOccurrence {Rel V W : Type}
     [DecidableEq V] [DecidableEq W] (F : CSP Rel V) (f : V → W) (o : F.Occurrence) :
     incidenceEdgeIndex (CSP.relabelOccurrence F f o) = incidenceEdgeIndex o := by
   rw [incidenceEdgeIndex_eq_prefix]
-  change (CSP.vars ((F.relabel f).take o.1.val)).length + o.2.val = _
+  change (CSP.vars ((F.relabel f).take o.constraint.val)).length + o.pos.val = _
   have ht (i : ℕ) : (F.relabel f).take i = CSP.relabel f (F.take i) := by
     simp only [CSP.relabel, List.map_take]
   rw [ht, CSP.vars_relabel, List.length_map, incidenceEdgeIndex_eq_prefix]

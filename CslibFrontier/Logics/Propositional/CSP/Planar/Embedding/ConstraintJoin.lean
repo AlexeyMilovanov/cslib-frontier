@@ -49,8 +49,8 @@ theorem constraintJoinDartEquiv_vertex_eq_iff {F : CSP Rel V} {T : CSP Other W}
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (d f : Dart (mergeGraph h k)) :
     (constraintJoinDartEquiv e h k d).vertex = (constraintJoinDartEquiv e h k f).vertex ↔
       d.vertex = f.vertex := by
@@ -81,8 +81,8 @@ theorem constraintJoinDartEquiv_vertex_eq_iff {F : CSP Rel V} {T : CSP Other W}
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) : RotationSystem (incidenceGraph T) :=
   (r.mergeVertices h k (by rw [hh, hk]; omega)).transport (constraintJoinDartEquiv e h k)
     (constraintJoinDartEquiv_vertex_eq_iff e a b h k hh hk hv hc)
@@ -102,8 +102,8 @@ theorem numericalGenusZero_constraintJoinRotation {F : CSP Rel V} {T : CSP Other
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) (hr : r.NumericalGenusZero)
     (hd : ¬ RotationCertificate.SameComponent (incidenceGraph F) h.vertex k.vertex) :
     (constraintJoinRotation e a b hab h k hh hk hv hc r).NumericalGenusZero := by
@@ -122,8 +122,8 @@ theorem rotate_constraintJoinRotation {F : CSP Rel V} {T : CSP Other W}
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) (d : Dart (incidenceGraph F)) :
     (constraintJoinRotation e a b hab h k hh hk hv hc r).rotate (occurrenceDartEquiv e d) =
       occurrenceDartEquiv e (r.rotate (Equiv.swap h k d)) := by

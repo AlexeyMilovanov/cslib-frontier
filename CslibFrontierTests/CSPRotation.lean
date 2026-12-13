@@ -253,6 +253,17 @@ private abbrev second : repeated.Occurrence := ⟨⟨0, by decide⟩, ⟨1, by d
 
 example : first ≠ second ∧ first.var = second.var := by decide
 example : first.relation = 0 ∧ first.scope = [7, 7] := by decide
+
+-- Computable `DecidableEq` across distinct `constraint` and `pos` fields and computable
+-- `Fintype.card (Occurrence F)` across strict `module` opacity (including a nullary constraint).
+example :
+    let mixed : CSP (Fin 4) ℕ := [⟨0, [7, 7]⟩, ⟨0, []⟩, ⟨1, [8]⟩]
+    let o₀ : mixed.Occurrence := { constraint := ⟨0, by decide⟩, pos := ⟨0, by decide⟩ }
+    let o₁ : mixed.Occurrence := { constraint := ⟨0, by decide⟩, pos := ⟨1, by decide⟩ }
+    let o₂ : mixed.Occurrence := { constraint := ⟨2, by decide⟩, pos := ⟨0, by decide⟩ }
+    o₀ ≠ o₁ ∧ o₀ ≠ o₂ ∧ o₁ ≠ o₂ ∧ o₀.var = o₁.var ∧ o₀.var ≠ o₂.var ∧
+      Fintype.card mixed.Occurrence = 3 := by
+  decide
 example : CSP.incidenceEdgeIndex first = 0 ∧ CSP.incidenceEdgeIndex second = 1 := by decide
 example : (CSP.incidenceGraph repeated).edgeEndpoint (CSP.incidenceEdgeIndex second) true = 1 :=
   CSP.edgeEndpoint_incidenceEdgeIndex second true
@@ -294,14 +305,15 @@ example : CSP.EdgeInstance ([] : CSP (Fin 4) ℕ) := by
   unfold CSP.EdgeInstance
   decide
 example : CSP.Satisfiable sem ([] : CSP (Fin 4) ℕ) := ⟨fun _ => false, rfl⟩
-example : CSP.reconstruct (F := ([] : CSP (Fin 4) ℕ)) (fun o => Fin.elim0 o.1) true 9 = true :=
+example : CSP.reconstruct (F := ([] : CSP (Fin 4) ℕ))
+    (fun o => Fin.elim0 o.constraint) true 9 = true :=
   CSP.reconstruct_of_not_mem _ _ (by decide)
 
 -- Huge binary source names do not generate a huge vertex interval.
 example : CSP.incidenceGraph ([⟨0, [2 ^ 100, 3]⟩] : CSP (Fin 4) ℕ) =
     ⟨[0, 1, 2], [(0, 2), (1, 2)]⟩ := by decide
 
-private def disagree : repeated.OccurrenceLabeling Bool := fun o => o.2.val == 0
+private def disagree : repeated.OccurrenceLabeling Bool := fun o => o.pos.val == 0
 
 example : CSP.ValidLabeling sem disagree := by
   intro i
@@ -322,7 +334,7 @@ example : CSP.ValidLabeling sem (CSP.labelAssignment (F := repeated) fun _ => tr
   (CSP.validLabeling_labelAssignment_iff sem _).mpr rfl
 
 -- A genuine edge instance has a valid local labeling, but no consistent valid labeling.
-private def conflictLabels : conflict.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def conflictLabels : conflict.OccurrenceLabeling Bool := fun o => o.constraint.val == 1
 
 example : conflict.EdgeInstance := by
   unfold CSP.EdgeInstance
@@ -675,7 +687,7 @@ private def auxiliaryRotation : Graph.RotationSystem auxiliaryGraph where
   sameCycle_iff := by decide +kernel
 
 private def auxiliaryWalks : ScopeFaceWalks facialBody auxiliaryRotation where
-  darts := ⟨fun o => (0, decide (o.2.val = 1)), by decide +kernel⟩
+  darts := ⟨fun o => (0, decide (o.pos.val = 1)), by decide +kernel⟩
   vertex_eq_iff := by decide +kernel
   successor := by decide +kernel
 

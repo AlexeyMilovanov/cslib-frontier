@@ -46,13 +46,14 @@ theorem map_incidenceList_edgeLabels (x : Fin (incidenceGraph F).edges.length �
 theorem vertexParity_eq_sum_scope
     (x : Fin (incidenceGraph F).edges.length → Bool) (o : F.Occurrence) :
     (incidenceGraph F).vertexParity x (incidenceDart o true).vertex =
-      (List.ofFn fun j : Fin F[o.1.val].scope.length =>
-        x (incidenceDart (⟨o.1, j⟩ : F.Occurrence) true).1).sum := by
-  let i := o.1
+      (List.ofFn fun j : Fin F[o.constraint.val].scope.length =>
+        x (incidenceDart (⟨o.constraint, j⟩ : F.Occurrence) true).1).sum := by
+  let i := o.constraint
   let word := List.ofFn fun j : Fin F[i.val].scope.length =>
     incidenceDart (⟨i, j⟩ : F.Occurrence) true
   have hn : word.Nodup := List.nodup_ofFn.mpr fun j k hjk =>
-    eq_of_heq (Sigma.mk.inj (incidenceDart_injective true hjk : (⟨i, j⟩ : F.Occurrence) = ⟨i, k⟩)).2
+    eq_of_heq (CSP.Occurrence.mk.inj
+      (incidenceDart_injective true hjk : (⟨i, j⟩ : F.Occurrence) = ⟨i, k⟩)).2
   have hw (d : Dart (incidenceGraph F)) : d ∈ word ↔
       d.vertex = (incidenceDart o true).vertex := by
     refine ⟨fun hd => ?_, fun hd => ?_⟩

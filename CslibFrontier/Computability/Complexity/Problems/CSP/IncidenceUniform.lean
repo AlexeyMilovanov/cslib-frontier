@@ -32,11 +32,11 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 occurrences retain separate positions, including when their variable names coincide. -/
 theorem incidenceEdgeIndex_eq_mul_add (k : ℕ)
     (hw : ∀ row ∈ F, row.scope.length = k) (o : F.Occurrence) :
-    incidenceEdgeIndex o = k * o.1.val + o.2.val := by
+    incidenceEdgeIndex o = k * o.constraint.val + o.pos.val := by
   rw [incidenceEdgeIndex_eq_prefix, Cslib.Logic.PL.CSP.vars,
     List.length_flatMap_of_forall_length_eq (fun row hrow =>
       hw row (List.mem_of_mem_take hrow)), List.length_take,
-    Nat.min_eq_left o.1.isLt.le, Nat.mul_comm]
+    Nat.min_eq_left o.constraint.isLt.le, Nat.mul_comm]
 
 /-- The actual listed edge count is the width times the actual row count. No variable
 label or maximum variable index occurs in this bound. -/

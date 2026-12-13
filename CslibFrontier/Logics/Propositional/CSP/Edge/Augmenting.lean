@@ -69,14 +69,14 @@ theorem findPair_none {P : Occurrence F × Occurrence F → Prop} [DecidablePred
 @[expose] def RepairMove (sem : Rel → List Bool → Bool)
     (f g : OccurrenceLabeling F Bool) (a : Occurrence F × Occurrence F) : Prop :=
   let (o, p) := a
-  o.1 = p.1 ∧ o ≠ p ∧ g o ≠ f o ∧ g p ≠ f p ∧
+  o.constraint = p.constraint ∧ o ≠ p ∧ g o ≠ f o ∧ g p ≠ f p ∧
     ¬ Inconsistent f o.var ∧ Inconsistent g o.var ∧
     ValidLabeling sem (flipOn {o, p} g)
 
 instance (sem : Rel → List Bool → Bool) (f g : OccurrenceLabeling F Bool)
     (a : Occurrence F × Occurrence F) : Decidable (RepairMove sem f g a) :=
   let (o, p) := a
-  inferInstanceAs (Decidable (o.1 = p.1 ∧ o ≠ p ∧ g o ≠ f o ∧ g p ≠ f p ∧
+  inferInstanceAs (Decidable (o.constraint = p.constraint ∧ o ≠ p ∧ g o ≠ f o ∧ g p ≠ f p ∧
     ¬ Inconsistent f o.var ∧ Inconsistent g o.var ∧
     ValidLabeling sem (flipOn {o, p} g)))
 
@@ -153,13 +153,13 @@ theorem exists_start_ne (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
     (g current : OccurrenceLabeling F Bool) (v : V)
     (a : Occurrence F × Occurrence F) : Prop :=
   let (o, p) := a
-  o.var = v ∧ o.1 = p.1 ∧ o ≠ p ∧ current o ≠ g o ∧ current p ≠ g p ∧
+  o.var = v ∧ o.constraint = p.constraint ∧ o ≠ p ∧ current o ≠ g o ∧ current p ≠ g p ∧
     ValidLabeling sem (flipOn {o, p} current)
 
 instance (sem : Rel → List Bool → Bool) (g current : OccurrenceLabeling F Bool)
     (v : V) (a : Occurrence F × Occurrence F) : Decidable (WalkMove sem g current v a) :=
   let (o, p) := a
-  inferInstanceAs (Decidable (o.var = v ∧ o.1 = p.1 ∧ o ≠ p ∧
+  inferInstanceAs (Decidable (o.var = v ∧ o.constraint = p.constraint ∧ o ≠ p ∧
     current o ≠ g o ∧ current p ≠ g p ∧
     ValidLabeling sem (flipOn {o, p} current)))
 

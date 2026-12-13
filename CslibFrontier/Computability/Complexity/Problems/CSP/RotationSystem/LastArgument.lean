@@ -85,13 +85,13 @@ omit [DecidableEq V] in
 the last constraint. It now leads to the single appended occurrence. -/
 theorem argumentNextIndex_append_last_argument (F : CSP Rel V) (r : Rel)
     (scope : List V) (v : V) (o : (F ++ [Constraint.mk r scope]).Occurrence) :
-    argumentNextIndex (F ++ [Constraint.mk r (scope ++ [v])]) o.1 o.2 =
-      if o.1.val = F.length ∧ o.2.val + 1 = scope.length then
+    argumentNextIndex (F ++ [Constraint.mk r (scope ++ [v])]) o.constraint o.pos =
+      if o.constraint.val = F.length ∧ o.pos.val + 1 = scope.length then
         (F ++ [Constraint.mk r scope]).occurrences.length
-      else argumentNextIndex (F ++ [Constraint.mk r scope]) o.1 o.2 := by
-  by_cases hlast : o.1.val = F.length ∧ o.2.val + 1 = scope.length
+      else argumentNextIndex (F ++ [Constraint.mk r scope]) o.constraint o.pos := by
+  by_cases hlast : o.constraint.val = F.length ∧ o.pos.val + 1 = scope.length
   · rw [ite_eq_left hlast]
-    generalize o.2.val = j at hlast ⊢
+    generalize o.pos.val = j at hlast ⊢
     have hnot : (F.length, scope.length) ∉ argumentPositions (F ++ [Constraint.mk r scope]) := by
       have h := argumentPositions_nodup (F ++ [Constraint.mk r (scope ++ [v])])
       rw [argumentPositions_append_last_argument] at h
@@ -106,16 +106,16 @@ theorem argumentNextIndex_append_last_argument (F : CSP Rel V) (r : Rel)
     have hq := argumentNextPosition_mem o
     unfold argumentNextIndex
     rw [argumentPositions_append_last_argument, scopeLength_append_last_argument]
-    rcases eq_or_ne o.1.val F.length with hi | hi
-    · have hj : o.2.val + 1 < scopeLength (F ++ [Constraint.mk r scope]) o.1 := by
-        have hlt : o.2.val < scopeLength (F ++ [Constraint.mk r scope]) o.1 := by
+    rcases eq_or_ne o.constraint.val F.length with hi | hi
+    · have hj : o.pos.val + 1 < scopeLength (F ++ [Constraint.mk r scope]) o.constraint := by
+        have hlt : o.pos.val < scopeLength (F ++ [Constraint.mk r scope]) o.constraint := by
           rw [scopeLength_occurrence]
-          exact o.2.isLt
-        have hlen : scopeLength (F ++ [Constraint.mk r scope]) o.1 = scope.length := by
+          exact o.pos.isLt
+        have hlen : scopeLength (F ++ [Constraint.mk r scope]) o.constraint = scope.length := by
           simpa only [hi] using scopeLength_last_constraint F r scope
         omega
-      have hj' : o.2.val + 1 < scopeLength (F ++ [Constraint.mk r scope]) o.1 +
-          if o.1.val = F.length then 1 else 0 := by omega
+      have hj' : o.pos.val + 1 < scopeLength (F ++ [Constraint.mk r scope]) o.constraint +
+          if o.constraint.val = F.length then 1 else 0 := by omega
       rw [ite_eq_left hj', ite_eq_left hj]
       exact List.idxOf_append_of_mem (by simpa only [ite_eq_left hj] using hq)
     · rw [ite_eq_right hi, Nat.add_zero]
@@ -126,11 +126,11 @@ omit [DecidableEq V] in
 The actual old occurrence hypothesis covers precisely the nonempty target scope case. -/
 theorem argumentNextIndex_append_last_argument_wrap (F : CSP Rel V) (r : Rel)
     (scope : List V) (v : V) (o : (F ++ [Constraint.mk r scope]).Occurrence)
-    (hi : o.1.val = F.length) (hj : o.2.val + 1 = scope.length) :
+    (hi : o.constraint.val = F.length) (hj : o.pos.val + 1 = scope.length) :
     argumentNextIndex (F ++ [Constraint.mk r (scope ++ [v])]) F.length scope.length =
-      argumentNextIndex (F ++ [Constraint.mk r scope]) o.1 o.2 := by
+      argumentNextIndex (F ++ [Constraint.mk r scope]) o.constraint o.pos := by
   have hq := argumentNextPosition_mem o
-  generalize o.2.val = j at hj hq ⊢
+  generalize o.pos.val = j at hj hq ⊢
   rw [hi, scopeLength_last_constraint] at hq
   unfold argumentNextIndex
   rw [hi, scopeLength_last_constraint, scopeLength_last_constraint, List.length_append,
@@ -166,14 +166,14 @@ theorem incidenceGraph_append_last_argument (F : CSP Rel V) (r : Rel) (scope : L
 theorem vertex_lastArgumentDartEquiv_symm (F : CSP Rel V) (r : Rel) (scope : List V) (v : V)
     (o : (F ++ [Constraint.mk r scope]).Occurrence) (side : Bool) :
     ((lastArgumentDartEquiv F r scope v).symm (incidenceDart o side)).vertex =
-      if side then (F ++ [Constraint.mk r (scope ++ [v])]).numVars + o.1
+      if side then (F ++ [Constraint.mk r (scope ++ [v])]).numVars + o.constraint
       else (F ++ [Constraint.mk r (scope ++ [v])]).distinctVars.idxOf o.var := by
   let S := F ++ [Constraint.mk r (scope ++ [v])]
   let T := F ++ [Constraint.mk r scope]
   have hidx : T.occurrences.idxOf o.record < T.occurrences.length :=
     List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩)
   have he : (lastArgumentPrefixGraph F r scope v).edges.getD (incidenceEdgeIndex o) (0, 0) =
-      (S.distinctVars.idxOf o.var, S.numVars + o.1) := by
+      (S.distinctVars.idxOf o.var, S.numVars + o.constraint) := by
     let f : CSP.OccurrenceRecord V → ℕ × ℕ := fun rec =>
       (S.distinctVars.idxOf rec.var, S.numVars + rec.constraint)
     change (T.occurrences.map f).getD (incidenceEdgeIndex o) (0, 0) = _

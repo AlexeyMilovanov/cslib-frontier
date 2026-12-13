@@ -27,48 +27,44 @@ variable {Rel V : Type}
 /-- Place each original occurrence at its exact position in the concatenated bodies. -/
 @[expose] def appendOccurrence (F H : CSP Rel V) :
     F.Occurrence ⊕ H.Occurrence → (F ++ H).Occurrence
-  | Sum.inl o => ⟨⟨o.1.val, List.length_append ▸ Nat.lt_add_right H.length o.1.isLt⟩,
-      ⟨o.2.val, (List.getElem_append_left o.1.isLt).symm ▸ o.2.isLt⟩⟩
-  | Sum.inr o => ⟨⟨F.length + o.1.val, List.length_append ▸ Nat.add_lt_add_left o.1.isLt F.length⟩,
-      ⟨o.2.val, by
-        simpa only [List.getElem_append_right (Nat.le_add_right F.length o.1.val),
-          Nat.add_sub_cancel_left] using o.2.isLt⟩⟩
+  | Sum.inl o =>
+      ⟨⟨o.constraint.val, List.length_append ▸ Nat.lt_add_right H.length o.constraint.isLt⟩,
+        ⟨o.pos.val, (List.getElem_append_left o.constraint.isLt).symm ▸ o.pos.isLt⟩⟩
+  | Sum.inr o =>
+      ⟨⟨F.length + o.constraint.val,
+          List.length_append ▸ Nat.add_lt_add_left o.constraint.isLt F.length⟩,
+      ⟨o.pos.val, by
+        simpa only [List.getElem_append_right (Nat.le_add_right F.length o.constraint.val),
+          Nat.add_sub_cancel_left] using o.pos.isLt⟩⟩
 
 private theorem appendOccurrence_bijective (F H : CSP Rel V) :
     Function.Bijective (appendOccurrence F H) := by
   constructor
-  · intro a b he
-    have hc := congrArg (fun o : (F ++ H).Occurrence => o.1.val) he
-    have hj := congrArg (fun o : (F ++ H).Occurrence => o.2.val) he
-    cases a with
-    | inl a =>
-      cases b with
-      | inl b => exact congrArg Sum.inl (Occurrence.eq_of_positions hc hj)
-      | inr b => have ha := a.1.isLt; change a.1.val = F.length + b.1.val at hc; omega
-    | inr a =>
-      cases b with
-      | inl b => have hb := b.1.isLt; change F.length + a.1.val = b.1.val at hc; omega
-      | inr b =>
-        apply congrArg Sum.inr
-        have hc' : a.1.val = b.1.val := by
-          change F.length + a.1.val = F.length + b.1.val at hc
-          omega
-        exact Occurrence.eq_of_positions hc' hj
+  · rintro (a | a) (b | b) he
+    · exact congrArg Sum.inl (Occurrence.eq_of_positions
+        (congrArg (fun o => o.constraint.val) he) (congrArg (fun o => o.pos.val) he))
+    · exact absurd (congrArg (fun o => o.constraint.val) he)
+        (Nat.ne_of_lt (a.constraint.isLt.trans_le (Nat.le_add_right _ _)))
+    · exact absurd (congrArg (fun o => o.constraint.val) he).symm
+        (Nat.ne_of_lt (b.constraint.isLt.trans_le (Nat.le_add_right _ _)))
+    · exact congrArg Sum.inr (Occurrence.eq_of_positions
+        (Nat.add_left_cancel (congrArg (fun o => o.constraint.val) he))
+        (congrArg (fun o => o.pos.val) he))
   · intro o
-    by_cases hi : o.1.val < F.length
-    · let i : Fin F.length := ⟨o.1.val, hi⟩
-      let j : Fin F[i.val].scope.length := ⟨o.2.val, by
-        simpa only [List.getElem_append_left hi] using o.2.isLt⟩
+    by_cases hi : o.constraint.val < F.length
+    · let i : Fin F.length := ⟨o.constraint.val, hi⟩
+      let j : Fin F[i.val].scope.length := ⟨o.pos.val, by
+        simpa only [List.getElem_append_left hi] using o.pos.isLt⟩
       exact ⟨Sum.inl ⟨i, j⟩, Occurrence.eq_of_positions rfl rfl⟩
-    · have hbound : o.1.val - F.length < H.length := by
-        have := o.1.isLt
+    · have hbound : o.constraint.val - F.length < H.length := by
+        have := o.constraint.isLt
         simp only [List.length_append] at this
         omega
-      let i : Fin H.length := ⟨o.1.val - F.length, hbound⟩
-      let j : Fin H[i.val].scope.length := ⟨o.2.val, by
-        simpa only [List.getElem_append_right (Nat.le_of_not_gt hi)] using o.2.isLt⟩
+      let i : Fin H.length := ⟨o.constraint.val - F.length, hbound⟩
+      let j : Fin H[i.val].scope.length := ⟨o.pos.val, by
+        simpa only [List.getElem_append_right (Nat.le_of_not_gt hi)] using o.pos.isLt⟩
       exact ⟨Sum.inr ⟨i, j⟩, Occurrence.eq_of_positions (by
-        change F.length + (o.1.val - F.length) = o.1.val; omega) rfl⟩
+        change F.length + (o.constraint.val - F.length) = o.constraint.val; omega) rfl⟩
 
 /-- The exact complete left-then-right occurrence correspondence, without deduplication. -/
 @[expose] noncomputable def appendOccurrenceEquiv (F H : CSP Rel V) :
@@ -78,15 +74,16 @@ private theorem appendOccurrence_bijective (F H : CSP Rel V) :
 /-- Original left constraint positions and labels are unchanged. -/
 theorem record_appendOccurrenceEquiv_inl (F H : CSP Rel V) (o : F.Occurrence) :
     (appendOccurrenceEquiv F H (Sum.inl o)).record = o.record := by
-  change ⟨o.1.val, o.2.val, (F ++ H)[o.1.val].scope[o.2.val]⟩ = o.record
-  simp only [List.getElem_append_left o.1.isLt, Occurrence.record, Occurrence.var]
+  change ⟨o.constraint.val, o.pos.val, (F ++ H)[o.constraint.val].scope[o.pos.val]⟩ = o.record
+  simp only [List.getElem_append_left o.constraint.isLt, Occurrence.record, Occurrence.var]
 
 /-- Original right argument positions and labels are unchanged; constraint positions shift. -/
 theorem record_appendOccurrenceEquiv_inr (F H : CSP Rel V) (o : H.Occurrence) :
-    (appendOccurrenceEquiv F H (Sum.inr o)).record = ⟨F.length + o.1.val, o.2.val, o.var⟩ := by
-  change OccurrenceRecord.mk (F.length + o.1.val) o.2.val
-    (F ++ H)[F.length + o.1.val].scope[o.2.val] = _
-  simp only [List.getElem_append_right (Nat.le_add_right F.length o.1.val),
+    (appendOccurrenceEquiv F H (Sum.inr o)).record =
+      ⟨F.length + o.constraint.val, o.pos.val, o.var⟩ := by
+  change OccurrenceRecord.mk (F.length + o.constraint.val) o.pos.val
+    (F ++ H)[F.length + o.constraint.val].scope[o.pos.val] = _
+  simp only [List.getElem_append_right (Nat.le_add_right F.length o.constraint.val),
     Nat.add_sub_cancel_left, Occurrence.var]
 
 end Cslib.Logic.PL.CSP
@@ -107,12 +104,13 @@ theorem argumentSuccessor_appendOccurrenceEquiv (F H : CSP Rel V)
     apply Occurrence.eq_of_positions
     · rfl
     · simp only [argumentSuccessor, appendOccurrenceEquiv, Equiv.ofBijective_apply,
-        appendOccurrence, Sum.map_inl, val_finRotate, List.getElem_append_left o.1.isLt]
+        appendOccurrence, Sum.map_inl, val_finRotate, List.getElem_append_left o.constraint.isLt]
   | inr o =>
     apply Occurrence.eq_of_positions
     · rfl
     · simp only [argumentSuccessor, appendOccurrenceEquiv, Equiv.ofBijective_apply,
         appendOccurrence, Sum.map_inr, val_finRotate,
-        List.getElem_append_right (Nat.le_add_right F.length o.1.val), Nat.add_sub_cancel_left]
+        List.getElem_append_right (Nat.le_add_right F.length o.constraint.val),
+        Nat.add_sub_cancel_left]
 
 end Cslib.Complexity.CSP

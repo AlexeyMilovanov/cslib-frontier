@@ -82,12 +82,13 @@ private theorem appendDartEquiv_vertex_eq_iff_inl_inr (F H : CSP Rel V)
     appendDartEquiv_inl, appendDartEquiv_inr,
     vertex_disjointDartEquiv_inl, vertex_disjointDartEquiv_inr,
     vertex_incidenceDart_eq_iff, append_var_inl, append_var_inr]
-  have hc : (appendOccurrenceEquiv F H (Sum.inl o)).1 ≠
-      (appendOccurrenceEquiv F H (Sum.inr p)).1 :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (o.1.isLt.trans_le (Nat.le_add_right _ _)))
+  have hc : (appendOccurrenceEquiv F H (Sum.inl o)).constraint ≠
+      (appendOccurrenceEquiv F H (Sum.inr p)).constraint :=
+    Fin.ne_of_val_ne (Nat.ne_of_lt (o.constraint.isLt.trans_le (Nat.le_add_right _ _)))
   have hv : o.var ≠ p.var := fun he => List.disjoint_left.mp hd o.var_mem (he ▸ p.var_mem)
   change (side = other ∧ if side then
-    (appendOccurrenceEquiv F H (Sum.inl o)).1 = (appendOccurrenceEquiv F H (Sum.inr p)).1
+    (appendOccurrenceEquiv F H (Sum.inl o)).constraint =
+      (appendOccurrenceEquiv F H (Sum.inr p)).constraint
     else o.var = p.var) ↔
       2 * (incidenceDart o side).vertex = 2 * (incidenceDart p other).vertex + 1
   simp only [hc, hv, ite_self, and_false, false_iff]
@@ -108,9 +109,9 @@ theorem appendDartEquiv_vertex_eq_iff (F H : CSP Rel V) (hd : List.Disjoint F.va
       appendDartEquiv_inl, appendDartEquiv_inl,
       vertex_disjointDartEquiv_inl, vertex_disjointDartEquiv_inl,
       vertex_incidenceDart_eq_iff, append_var_inl, append_var_inl]
-    have hc : (appendOccurrenceEquiv F H (Sum.inl o)).1 =
-        (appendOccurrenceEquiv F H (Sum.inl p)).1 ↔ o.1 = p.1 :=
-      Fin.ext_iff.trans (Fin.ext_iff (a := o.1)).symm
+    have hc : (appendOccurrenceEquiv F H (Sum.inl o)).constraint =
+        (appendOccurrenceEquiv F H (Sum.inl p)).constraint ↔ o.constraint = p.constraint :=
+      Fin.ext_iff.trans (Fin.ext_iff (a := o.constraint)).symm
     rw [hc, ← vertex_incidenceDart_eq_iff]
     exact (Nat.mul_right_inj (by decide : 2 ≠ 0)).symm
   | .inl a, .inr b => exact appendDartEquiv_vertex_eq_iff_inl_inr F H hd a b
@@ -123,9 +124,9 @@ theorem appendDartEquiv_vertex_eq_iff (F H : CSP Rel V) (hd : List.Disjoint F.va
       appendDartEquiv_inr, appendDartEquiv_inr,
       vertex_disjointDartEquiv_inr, vertex_disjointDartEquiv_inr,
       vertex_incidenceDart_eq_iff, append_var_inr, append_var_inr]
-    have hc : (appendOccurrenceEquiv F H (Sum.inr o)).1 =
-        (appendOccurrenceEquiv F H (Sum.inr p)).1 ↔ o.1 = p.1 :=
-      Fin.ext_iff.trans (Nat.add_left_cancel_iff.trans (Fin.ext_iff (a := o.1)).symm)
+    have hc : (appendOccurrenceEquiv F H (Sum.inr o)).constraint =
+        (appendOccurrenceEquiv F H (Sum.inr p)).constraint ↔ o.constraint = p.constraint :=
+      Fin.ext_iff.trans (Nat.add_left_cancel_iff.trans (Fin.ext_iff (a := o.constraint)).symm)
     rw [hc, ← vertex_incidenceDart_eq_iff]
     exact (Nat.add_right_cancel_iff.trans (Nat.mul_right_inj (by decide : 2 ≠ 0))).symm
 

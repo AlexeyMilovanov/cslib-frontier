@@ -36,9 +36,9 @@ open Cslib.Logic.PL Graph
 
 private def ternaryCoordinates (F : CSP Unit ℕ) (hw : F.WellFormed arity) :
     F.Occurrence ≃ Fin F.length × Fin 3 where
-  toFun o := (o.1, ⟨o.2.val, by
-    have h := hw F[o.1.val] (List.getElem_mem o.1.isLt)
-    simpa only [arity, h] using o.2.isLt⟩)
+  toFun o := (o.constraint, ⟨o.pos.val, by
+    have h := hw F[o.constraint.val] (List.getElem_mem o.constraint.isLt)
+    simpa only [arity, h] using o.pos.isLt⟩)
   invFun p := arityOccurrence F hw p.1 p.2
   left_inv o := by cases o; rfl
   right_inv p := by cases p; rfl
@@ -84,7 +84,8 @@ private theorem variable_fibers (F : CSP Unit ℕ) (c : RotationCertificate)
 
 private theorem constraint_fibers (F : CSP Unit ℕ) (c : RotationCertificate)
     (hw : F.WellFormed arity) (o p : F.Occurrence) :
-    (orderedOccurrenceEquiv F c hw o).1 = (orderedOccurrenceEquiv F c hw p).1 ↔ o.1 = p.1 := by
+    (orderedOccurrenceEquiv F c hw o).constraint =
+      (orderedOccurrenceEquiv F c hw p).constraint ↔ o.constraint = p.constraint := by
   rw [Fin.ext_iff, Fin.ext_iff]
   rfl
 
@@ -162,7 +163,7 @@ private theorem constraint_cycle_step (F : CSP Unit ℕ) (c : RotationCertificat
     rw [hf.1]
     refine congrArg (fun occ => incidenceDart occ true) ((ternaryCoordinates F hw).injective ?_)
     rw [Equiv.apply_symm_apply]
-    have hrow : o.1 = ((ternaryCoordinates F hw).symm (i, a)).1 := by
+    have hrow : o.constraint = ((ternaryCoordinates F hw).symm (i, a)).constraint := by
       simpa only [hf.1, ite_true] using hf.2
     exact Prod.ext hrow rfl
   let next (a : Fin 3) := (himage a).choose

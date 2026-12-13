@@ -47,7 +47,7 @@ theorem polygon_component_face_card_of_equiv {α : Type*}
     (r : Graph.RotationSystem (incidenceGraph F)) (root : ℕ) (hr : root < F.numVars)
     (e : (polygonRotation r).Face ≃ α ⊕ r.Face) (idx : α → Fin F.length)
     (hblack : ∀ o : F.Occurrence,
-      ∃ a, e (Quotient.mk _ (polygonDart o false)) = .inl a ∧ idx a = o.1)
+      ∃ a, e (Quotient.mk _ (polygonDart o false)) = .inl a ∧ idx a = o.constraint)
     (hwhite : ∀ o : F.Occurrence,
       e (Quotient.mk _ (polygonDart ((argumentPermutation F).symm o) true)) =
         .inr (Quotient.mk _ (incidenceDart o false))) :

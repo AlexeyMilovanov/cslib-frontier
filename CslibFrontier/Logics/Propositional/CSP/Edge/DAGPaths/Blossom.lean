@@ -195,7 +195,7 @@ namespace Walk
 /-- Original constraint positions paired with the supplied timestamps, one per cycle step.
 The two incidences of the meeting step refer to the same copy and are counted only once. -/
 @[expose] def copies (w : Walk F) (times : List ℕ) : List (DAG.Copy F) :=
-  (w.steps.zip times).map fun ((input, _), time) => ⟨input.1, time⟩
+  (w.steps.zip times).map fun ((input, _), time) => ⟨input.constraint, time⟩
 
 /-- Every cycle step has a timestamp and uses its own copied constraint node. Repeated
 original constraints are allowed at different times. This excludes a four-port shared copy

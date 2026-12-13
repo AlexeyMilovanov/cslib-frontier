@@ -59,7 +59,8 @@ structure ContinuousScopeFaceWalks.ComplementFaces {F : CSP Rel V} {G : Graph}
     connectedComponentIn D.supportᶜ z = C}
   /-- The sector at each indexed argument reaches its own row's region. -/
   corner : ∀ o : F.Occurrence,
-    cuts.AccessesFace rotation (walks.darts o) (faces ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩).val
+    cuts.AccessesFace rotation (walks.darts o)
+      (faces ⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩).val
 
 /-- Access at prescribed marks on the boundary edges of existing complement regions.
 The subdivision uses the two literal pieces of each original route. -/
@@ -93,7 +94,8 @@ structure ContinuousScopeFaceWalks.MarkedBoundarySides {F : CSP Rel V} {G : Grap
   side : ∀ o : F.Occurrence, let d := walks.darts o
     let a := Graph.subdivisionFaceDartEquiv edge (d, true)
     drawing.vertex a.vertex = D.route d.1 (mark d.1) ∧
-    diskCuts.AccessesFace rotation a (regions.faces ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩).val
+    diskCuts.AccessesFace rotation a
+      (regions.faces ⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩).val
 
 /-- A continuous embedding realizes every nonempty scope as an oriented face walk.
 The cuts and the walks are witnesses for the bare instance. -/

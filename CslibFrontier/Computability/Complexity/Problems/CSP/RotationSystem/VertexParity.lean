@@ -86,10 +86,10 @@ theorem vertexParity_incidenceDart (x : Fin (incidenceGraph F).edges.length → 
     (o : F.Occurrence) (side : Bool) :
     (incidenceGraph F).vertexParity x (incidenceDart o side).vertex =
       (((CSP.incidenceList F).filter fun p =>
-        decide (if side then p.1 = o.1 else p.var = o.var)).map
+        decide (if side then p.constraint = o.constraint else p.var = o.var)).map
           fun p => x (incidenceDart p side).1).sum := by
   let selected := (CSP.incidenceList F).filter fun p =>
-    decide (if side then p.1 = o.1 else p.var = o.var)
+    decide (if side then p.constraint = o.constraint else p.var = o.var)
   have hn : (selected.map fun p => incidenceDart p side).Nodup :=
     ((CSP.incidenceList_nodup F).filter _).map (incidenceDart_injective side)
   have hw (d : Dart (incidenceGraph F)) :

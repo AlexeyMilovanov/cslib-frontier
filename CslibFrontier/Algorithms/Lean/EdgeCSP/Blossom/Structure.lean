@@ -62,16 +62,16 @@ theorem mem_positions (vs : List ℕ) (i : Fin F.length) (j : Fin F[i.val].scope
 /-- Each touched constraint contains a whole cycle step, not a single dangling blossom port. -/
 theorem touched_has_step (hF : EdgeInstance F) (hw : w.IsWalk)
     (hc : w.finish = w.start) {i : Fin F.length} (hi : i ∈ touched F (internal w)) :
-    ∃ s ∈ w.steps, let (input, _) := s; input.1 = i := by
+    ∃ s ∈ w.steps, let (input, _) := s; input.constraint = i := by
   obtain ⟨j, hj⟩ := List.exists_mem_of_ne_nil _ (by simpa using (List.mem_filter.mp hi).2 :
     positions (internal w) F[i.val].scope ≠ [])
   have hjb := List.mem_range.mp (List.mem_filter.mp hj).1
   obtain ⟨s, hs, he⟩ := List.mem_flatMap.mp
     ((var_mem_internal_iff hF hw hc ⟨i, j, hjb⟩).mp ((mem_positions _ i ⟨j, hjb⟩).mp hj))
   rcases List.mem_cons.mp he with he | he
-  · exact ⟨s, hs, (congrArg Sigma.fst he).symm⟩
+  · exact ⟨s, hs, (congrArg Occurrence.constraint he).symm⟩
   · exact ⟨s, hs, (DAG.linked_constraint hw.1 hs).trans
-      (congrArg Sigma.fst (List.mem_singleton.mp he)).symm⟩
+      (congrArg Occurrence.constraint (List.mem_singleton.mp he)).symm⟩
 
 /-- At least two distinct internal positions are gathered at every touched original constraint.
 Repeated visits can increase this number; they never create duplicate connectors. -/
@@ -87,7 +87,7 @@ theorem two_le_positions (hF : EdgeInstance F) (hw : w.IsWalk)
   have hbe : ⟨i, bj⟩ ∈ w.edges := List.mem_flatMap.mpr ⟨_, hs, by simp⟩
   have hjne : aj.val ≠ bj.val := fun he => (List.nodup_cons.mp (hw.2.sublist <|
     (List.singleton_sublist.mpr hs).flatMap fun s => [s.1, s.2])).1
-      (List.mem_singleton.mpr <| congrArg (Sigma.mk i) (Fin.ext he))
+      (List.mem_singleton.mpr <| congrArg (Occurrence.mk i) (Fin.ext he))
   have haj := (mem_positions (internal w) i aj).mpr ((var_mem_internal_iff hF hw hc _).mpr hae)
   have hbj := (mem_positions (internal w) i bj).mpr ((var_mem_internal_iff hF hw hc _).mpr hbe)
   refine (by simp [hjne] : 2 = ({aj.val, bj.val} : Finset ℕ).card).le.trans

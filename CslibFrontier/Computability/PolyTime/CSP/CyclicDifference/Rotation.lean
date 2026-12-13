@@ -47,7 +47,7 @@ theorem argumentTable_nodup (F : CSP Rel ℕ) : (argumentTable F).Nodup := by
   intro a ha b hb hab
   obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp ha
   obtain ⟨p, rfl⟩ := CSP.mem_occurrences.mp hb
-  change argumentNextIndex F o.1 o.2 = argumentNextIndex F p.1 p.2 at hab
+  change argumentNextIndex F o.constraint o.pos = argumentNextIndex F p.constraint p.pos at hab
   rw [argumentNextIndex_occurrence, argumentNextIndex_occurrence] at hab
   exact congrArg Occurrence.record ((argumentPermutation F).injective
     (incidenceEdgeIndex_injective hab))
@@ -135,7 +135,7 @@ theorem sameCycle_white_iff (r : Graph.RotationSystem (incidenceGraph F))
 theorem sameCycle_black_iff (r : Graph.RotationSystem (incidenceGraph F))
     (o p : F.Occurrence) :
     (polygonRotation r).faceNext.SameCycle (polygonDart o false) (polygonDart p false) ↔
-      o.1 = p.1 := by
+      o.constraint = p.constraint := by
   have hm : Function.Semiconj (fun q : F.Occurrence => polygonDart q false)
       (argumentPermutation F) (polygonRotation r).faceNext := by
     intro q

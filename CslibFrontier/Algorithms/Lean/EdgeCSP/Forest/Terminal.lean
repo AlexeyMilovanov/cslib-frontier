@@ -38,7 +38,7 @@ namespace Log
 /-- With unique discovery variables, every outgoing port identifies its actual parent.
 The original constraint position, rather than the timestamp, is tested in step 4b. -/
 theorem sameParent_of_mem_outgoing {es : Log F} (hn : es.children.Nodup)
-    {o : Occurrence F} (ho : o ∈ es.outgoing) : es.SameParent o.var o.1 := by
+    {o : Occurrence F} (ho : o ∈ es.outgoing) : es.SameParent o.var o.constraint := by
   induction es with
   | nil => simp [outgoing] at ho
   | cons e es ih =>
@@ -68,7 +68,7 @@ variable {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling F Bool}
 older scan, including step-4b skips, is the essential reason. -/
 theorem not_partner_of_unused (hg : Grown sem f rs es) (hF : EdgeInstance F)
     {a : Arc F} (ha : a ∈ es.arcs) (hi : a.incoming = true)
-    {b : Occurrence F} (hu : b ∉ es.used) (hc : a.occurrence.1 = b.1) :
+    {b : Occurrence F} (hu : b ∉ es.used) (hc : a.occurrence.constraint = b.constraint) :
     ¬ ValidLabeling sem (pairFlip f a.occurrence b) := by
   intro hv
   by_cases he : a.occurrence.var = b.var
@@ -123,7 +123,7 @@ private theorem arc_cases (_h : Partial sem f rs es e) {a : Arc F}
 private theorem new_copy (h : Partial sem f rs es e) {a : Arc F}
     (ha : a = ⟨e.input, es.length, true⟩ ∨
       ∃ o ∈ e.outputs, a = ⟨o, es.length, false⟩) :
-    a.copy = ⟨e.input.1, es.length⟩ := by
+    a.copy = ⟨e.input.constraint, es.length⟩ := by
   rcases ha with rfl | ⟨o, ho, rfl⟩
   · rfl
   · exact Copy.ext ((mem_partners sem f _ _).mp (h.feasible o ho)).1.symm rfl
@@ -227,7 +227,7 @@ theorem scan_meeting_spec (rs : List V) (es : Log F) (input : Occurrence F)
     (bs os : List (Occurrence F)) {out : List (Occurrence F)} {b : Occurrence F}
     (hs : scan rs es input os bs = .meeting out b) :
     b ∈ bs ∧ Log.Visited rs (⟨input, out⟩ :: es) b.var ∧
-      ¬ Log.SameParent (⟨input, out⟩ :: es) b.var input.1 := by
+      ¬ Log.SameParent (⟨input, out⟩ :: es) b.var input.constraint := by
   induction bs generalizing os with
   | nil => cases hs
   | cons c bs ih =>
@@ -256,7 +256,7 @@ structure Trace (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F Boo
   /-- The meeting variable is visited at scan termination. -/
   visited : Log.Visited m.roots (m.current :: m.older) m.output.var
   /-- Source step 4b did not apply. -/
-  not_parent : ¬ Log.SameParent (m.current :: m.older) m.output.var m.current.input.1
+  not_parent : ¬ Log.SameParent (m.current :: m.older) m.output.var m.current.input.constraint
 
 variable {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling F Bool} {m : Meeting F}
 
@@ -329,7 +329,8 @@ theorem Trace.pruned_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
     fun a ha b hb hai hc => ?_, fun a ha b hb hai hc hlt => ?_⟩
   · rcases hcase ha with rfl | ha
     · exact ⟨Log.Visited.mem_vars (h.old_visited.imp_right (List.mem_append_right _)),
-        show ⟨m.output.1, m.older.length⟩ ∈ m.toDAG.copies from hp.1 ▸ (ht.supported _ hic).2⟩
+        show ⟨m.output.constraint, m.older.length⟩ ∈ m.toDAG.copies from
+          hp.1 ▸ (ht.supported _ hic).2⟩
     · exact ht.supported a (hsub ha)
   · rcases hcase ha with rfl | ha <;> rcases hcase hb with rfl | hb
     exacts [rfl, absurd he.symm (ho hb), absurd he (ho ha), ht.unique a (hsub ha) b (hsub hb) he]

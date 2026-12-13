@@ -465,7 +465,7 @@ theorem Trace.constraint_cycle_isWalk (h : Trace sem f m) (hF : EdgeInstance F)
       (by simp only [Walk.finish_drop, Meeting.right, Log.ancestry_finish])]
     exact (Walk.finish_take_succ_of_getElem? ht).symm
   · have hcon {u} {p} (hw' : (m.older.ancestry u).walk.IsWalk)
-        (hp : p ∈ (m.older.ancestry u).walk.steps) : p.1.1 = p.2.1 := by
+        (hp : p ∈ (m.older.ancestry u).walk.steps) : p.1.constraint = p.2.constraint := by
       obtain ⟨_, _, he⟩ := List.mem_iff_append.mp hp
       rcases (Walk.linked_append_iff _ _ _).mp (he ▸ hw'.1) with ⟨_, _, hc', _⟩
       exact hc'

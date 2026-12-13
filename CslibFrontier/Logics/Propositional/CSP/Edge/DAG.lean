@@ -83,7 +83,7 @@ instance : DecidableEq (Arc F) := fun ⟨o, t, i⟩ ⟨p, s, j⟩ =>
 namespace Arc
 
 /-- The constraint-copy endpoint of an arc. -/
-@[expose] def copy (a : Arc F) : Copy F := ⟨a.occurrence.1, a.time⟩
+@[expose] def copy (a : Arc F) : Copy F := ⟨a.occurrence.constraint, a.time⟩
 
 /-- Source node of an oriented incidence. -/
 @[expose] def source (a : Arc F) : Node F :=
@@ -164,7 +164,7 @@ structure IsFDAG (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F Bo
   /-- Condition 6: an old incoming port cannot exchange with a later-used port of the same
   original constraint. -/
   noShortcut : ∀ a ∈ T.arcs, ∀ b ∈ T.arcs, a.incoming = true →
-    a.occurrence.1 = b.occurrence.1 → a.time < b.time →
+    a.occurrence.constraint = b.occurrence.constraint → a.time < b.time →
     ¬ ValidLabeling sem (pairFlip f a.occurrence b.occurrence)
 
 /-- Subgraph inclusion permits deletion of isolated nodes as well as arcs. -/

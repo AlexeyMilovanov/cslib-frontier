@@ -36,14 +36,14 @@ variable {Rel V W : Type} [DecidableEq V] [DecidableEq W]
 theorem vertex_relabelDartEquiv (F : CSP Rel V) (f : V → W)
     (o : F.Occurrence) (side : Bool) :
     (relabelDartEquiv F f (incidenceDart o side)).vertex =
-      if side then (F.relabel f).numVars + o.1
+      if side then (F.relabel f).numVars + o.constraint
       else (F.relabel f).distinctVars.idxOf (f o.var) := by
   have hi : incidenceEdgeIndex o < F.occurrences.length := by
     simpa only [incidenceGraph_edges, List.length_map] using incidenceEdgeIndex_lt o
   have hidx : F.occurrences.idxOf o.record < F.occurrences.length :=
     List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩)
   have he : (incidenceGraph (F.relabel f)).edges.getD (incidenceEdgeIndex o) (0, 0) =
-      ((F.relabel f).distinctVars.idxOf (f o.var), (F.relabel f).numVars + o.1) := by
+      ((F.relabel f).distinctVars.idxOf (f o.var), (F.relabel f).numVars + o.constraint) := by
     rw [incidenceGraph_edges, CSP.occurrences_relabel, List.map_map]
     rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hi), List.getElem_map]
     change ((F.relabel f).distinctVars.idxOf

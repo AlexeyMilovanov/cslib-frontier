@@ -83,7 +83,7 @@ omit [DecidableEq V] in
 theorem linked_constraint {v : V} {ss : List (Occurrence F × Occurrence F)}
     (h : Walk.Linked v ss) {s : Occurrence F × Occurrence F} (hs : s ∈ ss) :
     let (input, output) := s
-    input.1 = output.1 := by
+    input.constraint = output.constraint := by
   induction ss generalizing v with
   | nil => simp at hs
   | cons t ss ih =>

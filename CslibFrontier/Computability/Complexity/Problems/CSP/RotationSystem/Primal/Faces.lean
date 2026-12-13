@@ -145,7 +145,8 @@ one scope orbit. Nullary constraints are explicitly excluded by the hypothesis. 
 noncomputable def argumentOrbitEquiv (F : CSP Rel V)
     (hPos : ∀ i : Fin F.length, 0 < F[i.val].scope.length) :
     Quotient (Equiv.Perm.SameCycle.setoid (argumentPermutation F)) ≃ Fin F.length where
-  toFun := Quotient.lift Sigma.fst (fun _ _ h => sameCycle_argumentPermutation _ _ |>.mp h)
+  toFun := Quotient.lift CSP.Occurrence.constraint
+    (fun _ _ h => sameCycle_argumentPermutation _ _ |>.mp h)
   invFun i := Quotient.mk _ ⟨i, ⟨0, hPos i⟩⟩
   left_inv := by
     intro z
@@ -166,7 +167,7 @@ noncomputable def polygonFaceEquiv (r : Graph.RotationSystem (incidenceGraph F))
 theorem polygonFaceEquiv_black (r : Graph.RotationSystem (incidenceGraph F))
     (hOrder : RespectsArgumentOrder r)
     (hPos : ∀ i : Fin F.length, 0 < F[i.val].scope.length) (o : F.Occurrence) :
-    polygonFaceEquiv r hOrder hPos (Quotient.mk _ (polygonDart o false)) = .inl o.1 := by
+    polygonFaceEquiv r hOrder hPos (Quotient.mk _ (polygonDart o false)) = .inl o.constraint := by
   change (Equiv.sumCongr (argumentOrbitEquiv F hPos) _) (polygonFaceOrbitEquiv r _) = _
   rw [polygonFaceOrbitEquiv_black]
   rfl
@@ -220,7 +221,7 @@ theorem polygon_edge_faces_distinct (r : Graph.RotationSystem (incidenceGraph F)
 theorem blackFace_eq_mk (r : Graph.RotationSystem (incidenceGraph F))
     (hOrder : RespectsArgumentOrder r)
     (hPos : ∀ i : Fin F.length, 0 < F[i.val].scope.length) (o : F.Occurrence) :
-    blackFace r hOrder hPos o.1 = Quotient.mk _ (polygonDart o false) :=
+    blackFace r hOrder hPos o.constraint = Quotient.mk _ (polygonDart o false) :=
   (Equiv.symm_apply_eq _).mpr (polygonFaceEquiv_black r hOrder hPos o).symm
 
 /-- A variable dart's incidence face gives the white face on the preceding polygon edge. -/

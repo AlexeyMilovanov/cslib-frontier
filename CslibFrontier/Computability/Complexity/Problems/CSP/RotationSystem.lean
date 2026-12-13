@@ -57,7 +57,7 @@ theorem incidenceDart_true_ne_false (o p : F.Occurrence) :
 /-- The endpoint agrees with the original incidence construction. -/
 @[simp] theorem vertex_incidenceDart (o : F.Occurrence) (side : Bool) :
     Graph.Dart.vertex (incidenceDart o side) =
-      if side then F.numVars + o.1 else F.distinctVars.idxOf o.var :=
+      if side then F.numVars + o.constraint else F.distinctVars.idxOf o.var :=
   edgeEndpoint_incidenceEdgeIndex o side
 
 /-- Every indexed edge end comes from exactly one argument and its endpoint choice. -/

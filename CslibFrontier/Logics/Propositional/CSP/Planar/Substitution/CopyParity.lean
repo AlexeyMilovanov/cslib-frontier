@@ -37,10 +37,11 @@ theorem sum_copied_constraint_eq_false
       Bool)
     (hx : (incidenceGraph (replaceGadgets B (fun r => (gadgets r).template) F)).VertexEven x) :
     (((CSP.incidenceList (gadgets F[i.val].rel).body).filter
-      (fun p => decide (p.1 = o.1))).map fun p =>
+      (fun p => decide (p.constraint = o.constraint))).map fun p =>
         x (incidenceDart (replacementOccurrence gadgets B F i p) true).1).sum = false := by
   let T := replaceGadgets B (fun r => (gadgets r).template) F
-  let selected := (CSP.incidenceList (gadgets F[i.val].rel).body).filter (decide <| ·.1 = o.1)
+  let selected :=
+    (CSP.incidenceList (gadgets F[i.val].rel).body).filter (decide <| ·.constraint = o.constraint)
   let e := replacementOccurrence gadgets B F i
   have hinj : Function.Injective (fun p => incidenceDart (e p) true) := fun p q he => by
     have hs : (⟨i, p⟩ : (j : Fin F.length) × (gadgets F[j.val].rel).body.Occurrence) = ⟨i, q⟩ :=

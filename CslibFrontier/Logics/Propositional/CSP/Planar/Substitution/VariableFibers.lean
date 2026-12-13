@@ -44,13 +44,13 @@ theorem mem_variableBlock_iff_targetName
   rw [mem_variableBlock_iff_occurrence _ _ F c hc v hv]
   constructor
   · rintro ⟨s, rfl, hm⟩
-    have ha : s.2.val < srcArity s.relation :=
-      hF F[s.1.val] (List.getElem_mem s.1.isLt) ▸ s.2.isLt
-    obtain ⟨hb, hname⟩ := shifted_boundaryBlock_spec gadgets witnesses B F s.1.isLt
-      (Sum.inl ⟨s.2.val, ha⟩) hm
+    have ha : s.pos.val < srcArity s.relation :=
+      hF F[s.constraint.val] (List.getElem_mem s.constraint.isLt) ▸ s.pos.isLt
+    obtain ⟨hb, hname⟩ := shifted_boundaryBlock_spec gadgets witnesses B F s.constraint.isLt
+      (Sum.inl ⟨s.pos.val, ha⟩) hm
     refine ⟨hb, ?_⟩
     rw [Sum.elim_inl] at hname
-    rw [hname, List.getD_eq_getElem _ _ s.2.isLt]
+    rw [hname, List.getD_eq_getElem _ _ s.pos.isLt]
     rfl
   · rintro ⟨hb, hname⟩
     obtain ⟨i, hi, o, ho⟩ := exists_gadgetCopy gadgets B F hb

@@ -46,9 +46,9 @@ theorem sourceEdgeLabels_incidenceDart
     (witnesses : ∀ r, GadgetWitness (gadgets r)) (B : ℕ) (F : CSP Src ℕ)
     (x : Fin (incidenceGraph (replaceGadgets B (fun r => (gadgets r).template) F)).edges.length →
       Bool) (o : F.Occurrence) (side : Bool) (a : Fin (srcArity o.relation))
-    (ha : o.2.val = a.val) :
+    (ha : o.pos.val = a.val) :
     sourceEdgeLabels gadgets witnesses B F x (incidenceDart o side).1 =
-      copiedFreeLabels gadgets witnesses B F o.1 x a := by
+      copiedFreeLabels gadgets witnesses B F o.constraint x a := by
   unfold sourceEdgeLabels
   change ((incidenceBlock _ _ F (2 * incidenceEdgeIndex o)).map _).sum = _
   rw [incidenceBlock_occurrence]
@@ -97,12 +97,12 @@ theorem vertexParity_sourceEdgeLabels_constraint
     (o : F.Occurrence) :
     (incidenceGraph F).vertexParity (sourceEdgeLabels gadgets witnesses B F x)
       (incidenceDart o true).vertex = false := by
-  have hn := hF F[o.1.val] (List.getElem_mem o.1.isLt)
+  have hn := hF F[o.constraint.val] (List.getElem_mem o.constraint.isLt)
   rw [vertexParity_eq_sum_scope, List.ofFn_congr hn,
-    congrArg List.ofFn (funext fun a : Fin (srcArity F[o.1.val].rel) =>
+    congrArg List.ofFn (funext fun a : Fin (srcArity F[o.constraint.val].rel) =>
       sourceEdgeLabels_incidenceDart gadgets witnesses B F x
-        (⟨o.1, Fin.cast hn.symm a⟩ : F.Occurrence) true a rfl)]
-  exact sum_copiedFreeLabels_eq_false gadgets witnesses B hB F o.1 x hx
+        (⟨o.constraint, Fin.cast hn.symm a⟩ : F.Occurrence) true a rfl)]
+  exact sum_copiedFreeLabels_eq_false gadgets witnesses B hB F o.constraint x hx
 
 /-- Every target vertex-even labeling internally induces a vertex-even labeling on the
 accepted source. No source genus or supplied source-color provider is needed for this step. -/

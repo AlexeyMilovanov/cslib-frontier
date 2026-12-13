@@ -55,7 +55,7 @@ private theorem visited_workLog {F : CSP Table ℕ} (rs : List ℕ) (es : Forest
   rfl
 
 private theorem parentConstraint_workLog {F : CSP Table ℕ} (es : Forest.Log F) (v : ℕ) :
-    parentConstraint (workLog es) v = (es.parent? v).map (fun p => p.output.1.val) := by
+    parentConstraint (workLog es) v = (es.parent? v).map (fun p => p.output.constraint.val) := by
   induction es with
   | nil => rfl
   | cons e es ih =>
@@ -130,12 +130,12 @@ theorem scan_eq {F : CSP Table ℕ} (rs : List ℕ) (es : Forest.Log F) (a : Occ
     have hc : (⟨a.record, os.map Occurrence.record⟩ : WorkExpansion) :: workLog es =
         workLog ((⟨a, os⟩ : Forest.Expansion F) :: es) := rfl
     have hvar : b.record.var = b.var := rfl
-    have hcon : a.record.constraint = a.1.val := rfl
+    have hcon : a.record.constraint = a.constraint.val := rfl
     dsimp only [scan] at ih ⊢
     simp only [List.map_cons, List.foldl_cons, scanStep, hc, hvar, hcon, visited_workLog,
       sameParent_workLog, Option.isSome_none, Bool.false_eq_true, ite_false, Forest.scan]
     by_cases hv : Forest.Log.Visited rs ((⟨a, os⟩ : Forest.Expansion F) :: es) b.var
-    · by_cases hp : Forest.Log.SameParent ((⟨a, os⟩ : Forest.Expansion F) :: es) b.var a.1
+    · by_cases hp : Forest.Log.SameParent ((⟨a, os⟩ : Forest.Expansion F) :: es) b.var a.constraint
       · simpa [hv, hp] using ih os
       · simp [hv, hp, scan_stopped]
     · simpa [hv] using ih (os ++ [b])

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP
+public import Mathlib.Data.Fintype.Sigma
 import CslibFrontier.Logics.Propositional.CNF.Occurrence
 import Mathlib.Data.List.OfFn
 
@@ -63,48 +64,65 @@ deriving instance DecidableEq, Inhabited for OccurrenceRecord
 end
 
 /-- A constraint position and an argument position in that constraint's ordered scope. -/
-abbrev Occurrence (F : CSP Rel V) := (i : Fin F.length) × Fin F[i.val].scope.length
+structure Occurrence (F : CSP Rel V) where
+  /-- The constraint index in `F`. -/
+  constraint : Fin F.length
+  /-- The argument position in that constraint's ordered scope. -/
+  pos : Fin F[constraint.val].scope.length
+
+@[expose] section
+instance Occurrence.instDecidableEq : DecidableEq (Occurrence F)
+  | ⟨i₁, j₁⟩, ⟨i₂, j₂⟩ =>
+    match decEq i₁ i₂ with
+    | isFalse hi => isFalse fun h => hi (congrArg Occurrence.constraint h)
+    | isTrue hi =>
+      match i₂, hi, j₂ with
+      | _, rfl, j₂ =>
+        decidable_of_iff (j₁ = j₂)
+          ⟨fun hj => hj ▸ rfl, fun h => eq_of_heq (Occurrence.mk.inj h).2⟩
+
+instance Occurrence.instFintype : Fintype (Occurrence F) :=
+  Fintype.ofEquiv ((i : Fin F.length) × Fin F[i.val].scope.length)
+    { toFun := fun (p : (i : Fin F.length) × Fin F[i.val].scope.length) => ⟨p.fst, p.snd⟩
+      invFun := fun o => ⟨o.constraint, o.pos⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+end
 
 namespace Occurrence
 
 /-- Relation symbol at this occurrence's constraint position. -/
-@[expose] def relation (o : Occurrence F) : Rel := F[o.1.val].rel
+@[expose] def relation (o : Occurrence F) : Rel := F[o.constraint.val].rel
 
 /-- Ordered scope at this occurrence's constraint position. -/
-@[expose] def scope (o : Occurrence F) : List V := F[o.1.val].scope
+@[expose] def scope (o : Occurrence F) : List V := F[o.constraint.val].scope
 
 /-- Variable at this argument position, retaining repeated occurrences. -/
-@[expose] def var (o : Occurrence F) : V := F[o.1.val].scope[o.2.val]
+@[expose] def var (o : Occurrence F) : V := F[o.constraint.val].scope[o.pos.val]
 
 /-- Executable record: constraint index, scope index, variable. -/
-@[expose] def record (o : Occurrence F) : OccurrenceRecord V := ⟨o.1, o.2, o.var⟩
+@[expose] def record (o : Occurrence F) : OccurrenceRecord V := ⟨o.constraint, o.pos, o.var⟩
 
 /-- The two position indices identify an occurrence independently of variable names. -/
 theorem record_injective : Function.Injective (record (F := F)) := by
   rintro ⟨i, j⟩ ⟨i', j'⟩ h
-  have hi : i = i' := Fin.ext (congrArg OccurrenceRecord.constraint h)
-  subst i'
-  have hj : j = j' := Fin.ext (congrArg OccurrenceRecord.pos h)
-  subst j'
-  rfl
+  obtain rfl : i = i' := Fin.ext (congrArg OccurrenceRecord.constraint h)
+  exact congrArg (Occurrence.mk i) (Fin.ext (congrArg OccurrenceRecord.pos h))
 
 /-- Every named variable is an occurring variable of the original CSP. -/
 theorem var_mem (o : Occurrence F) : o.var ∈ F.vars :=
-  List.mem_flatMap.mpr ⟨F[o.1.val], List.getElem_mem _, List.getElem_mem _⟩
+  List.mem_flatMap.mpr ⟨F[o.constraint.val], List.getElem_mem _, List.getElem_mem _⟩
 
 end Occurrence
 
 /-- Every occurring variable has a constraint-position/scope-position witness. -/
 theorem exists_occurrence_iff (v : V) :
-    (∃ o : Occurrence F, o.var = v) ↔ v ∈ F.vars := by
-  constructor
-  · rintro ⟨o, rfl⟩
-    exact o.var_mem
-  · intro hv
+    (∃ o : Occurrence F, o.var = v) ↔ v ∈ F.vars :=
+  ⟨fun ⟨o, h⟩ => h ▸ o.var_mem, fun hv => by
     obtain ⟨c, hc, hv⟩ := List.mem_flatMap.mp hv
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
     obtain ⟨j, hj, h⟩ := List.mem_iff_getElem.mp hv
-    exact ⟨⟨⟨i, hi⟩, ⟨j, hj⟩⟩, h⟩
+    exact ⟨⟨⟨i, hi⟩, ⟨j, hj⟩⟩, h⟩⟩
 
 /-- Occurrence records in constraint order, then scope order. The positive-CNF adapter preserves
 all positions and lets us reuse the existing executable occurrence enumeration. -/
@@ -229,7 +247,7 @@ theorem satisfiable_iff_exists_labeling (sem : Rel → List D → Bool) (outside
 /-- Every occurring variable appears exactly twice, at distinct constraint positions. This also
 excludes repetitions within one scope, without changing the instance. -/
 @[expose] def EdgeInstance (F : CSP Rel V) : Prop :=
-  ∀ o : Occurrence F, ∃ p : Occurrence F, o.1 ≠ p.1 ∧ o.var = p.var ∧
+  ∀ o : Occurrence F, ∃ p : Occurrence F, o.constraint ≠ p.constraint ∧ o.var = p.var ∧
     ∀ q : Occurrence F, q.var = o.var → q = o ∨ q = p
 
 namespace EdgeInstance
@@ -240,7 +258,7 @@ variable (h : EdgeInstance F)
 noncomputable def partner (o : Occurrence F) : Occurrence F := (h o).choose
 
 /-- An edge's two occurrences belong to different constraint positions. -/
-theorem partner_constraint_ne (o : Occurrence F) : o.1 ≠ (h.partner o).1 :=
+theorem partner_constraint_ne (o : Occurrence F) : o.constraint ≠ (h.partner o).constraint :=
   (h o).choose_spec.1
 
 /-- Both ends of an edge name the same variable. -/
@@ -249,7 +267,7 @@ theorem partner_variable (o : Occurrence F) : o.var = (h.partner o).var :=
 
 /-- The partner is a genuinely different argument occurrence. -/
 theorem partner_ne (o : Occurrence F) : o ≠ h.partner o :=
-  fun he => h.partner_constraint_ne o (congrArg Sigma.fst he)
+  fun he => h.partner_constraint_ne o (congrArg Occurrence.constraint he)
 
 /-- A variable has no occurrences beyond these two ends. -/
 theorem eq_or_eq_partner {o p : Occurrence F} (hp : p.var = o.var) :
@@ -257,10 +275,10 @@ theorem eq_or_eq_partner {o p : Occurrence F} (hp : p.var = o.var) :
 
 include h in
 /-- Each of the two constraint scopes contains the variable only once. -/
-theorem eq_of_constraint_eq {o p : Occurrence F} (hv : o.var = p.var) (hi : o.1 = p.1) :
-    o = p :=
+theorem eq_of_constraint_eq {o p : Occurrence F} (hv : o.var = p.var)
+    (hi : o.constraint = p.constraint) : o = p :=
   (h.eq_or_eq_partner hv.symm).elim Eq.symm fun hp =>
-    (h.partner_constraint_ne o (hi.trans (congrArg Sigma.fst hp))).elim
+    (h.partner_constraint_ne o (hi.trans (congrArg Occurrence.constraint hp))).elim
 
 /-- Taking the other end twice returns the original argument occurrence. -/
 @[simp] theorem partner_partner (o : Occurrence F) : h.partner (h.partner o) = o :=

@@ -73,8 +73,9 @@ private theorem appendedScopeRecord_bijective (F : CSP Rel V) (r : Rel) (scope :
   constructor
   · rintro (a | a) (b | b) he
     · exact congrArg Sum.inl (Occurrence.record_injective (Subtype.mk.inj he))
-    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)) a.1.isLt.ne
-    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)).symm b.1.isLt.ne
+    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)) a.constraint.isLt.ne
+    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)).symm
+        b.constraint.isLt.ne
     · exact congrArg Sum.inr (Fin.ext (congrArg OccurrenceRecord.pos (Subtype.mk.inj he)))
   · rintro ⟨record, hm⟩
     rw [occurrences_append_scope, List.mem_append] at hm

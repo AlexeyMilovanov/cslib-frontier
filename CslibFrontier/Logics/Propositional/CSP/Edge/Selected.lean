@@ -34,8 +34,8 @@ theorem card_true_eq_sum_count (f : OccurrenceLabeling F Bool) :
     ((univ : Finset (Occurrence F)).filter fun o => f o = true).card =
       ∑ i : Fin F.length, (localTuple f i).count true := by
   classical
-  simp only [card_eq_sum_ones, sum_filter, Fintype.sum_sigma, Occurrence, localTuple,
-    List.count_eq_countP, List.countP_ofFn, beq_true]
+  simp only [card_eq_sum_ones, sum_filter, sum_occurrence, localTuple, List.count_eq_countP,
+    List.countP_ofFn, beq_true]
 
 /-- Actual occurring variables whose every endpoint is labeled true. -/
 @[expose] def selectedVariables (f : OccurrenceLabeling F Bool) : Finset V :=

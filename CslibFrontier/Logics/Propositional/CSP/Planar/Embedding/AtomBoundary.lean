@@ -212,15 +212,14 @@ private theorem argumentSuccessor_finBoundaryOccurrence (r : Rel) (n : ℕ)
     (b : Bool) (i : Fin n) :
     argumentSuccessor (finBoundaryOccurrence r n b i) =
       finBoundaryOccurrence r n b (finRotate n i) := by
-  have hlen : (finBoundary r n)[(finBoundaryOccurrence r n b i).1.val].scope.length = n := by
+  have hlen :
+      (finBoundary r n)[(finBoundaryOccurrence r n b i).constraint.val].scope.length = n := by
     cases b <;> simp [finBoundaryOccurrence, finBoundary, probeBody]
-  refine Sigma.ext (x := argumentSuccessor (finBoundaryOccurrence r n b i))
-    (y := finBoundaryOccurrence r n b (finRotate n i)) rfl ?_
-  apply heq_of_eq
-  apply Fin.ext
-  change (finRotate _ (finBoundaryOccurrence r n b i).2).val = (finRotate n i).val
+  refine CSP.Occurrence.eq_of_positions rfl ?_
+  change (finRotate _ (finBoundaryOccurrence r n b i).pos).val = (finRotate n i).val
   rw [val_finRotate, val_finRotate]
-  change (if i.val + 1 = (finBoundary r n)[(finBoundaryOccurrence r n b i).1.val].scope.length
+  change (if i.val + 1 =
+      (finBoundary r n)[(finBoundaryOccurrence r n b i).constraint.val].scope.length
     then 0 else i.val + 1) = _
   rw [hlen]
 

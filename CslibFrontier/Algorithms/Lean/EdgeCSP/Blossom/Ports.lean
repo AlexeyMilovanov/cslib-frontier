@@ -99,7 +99,7 @@ theorem touched_ne_nil (w : Walk F) (hne : w.steps ≠ []) : touched F (internal
   obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
   have ho : s.1 ∈ w.edges := List.mem_flatMap.mpr ⟨s, hs, by simp⟩
   have hv : s.1.var ∈ internal w := List.mem_dedup.mpr (List.mem_map.mpr ⟨s.1, ho, rfl⟩)
-  have hp := (mem_positions (internal w) s.1.1 s.1.2).mpr hv
+  have hp := (mem_positions (internal w) s.1.constraint s.1.pos).mpr hv
   exact List.ne_nil_of_mem ((mem_touched _ _).mpr (List.ne_nil_of_mem hp))
 
 /-- The actual output variable set consists of surviving old names and the fresh connectors. -/
@@ -128,10 +128,11 @@ theorem vars_contract (f : OccurrenceLabeling F Bool) (vs : List ℕ) :
   · rintro (⟨hv, hn⟩ | hv)
     · obtain ⟨o, rfl⟩ := (exists_occurrence_iff v).mpr hv
       refine List.mem_flatMap.mpr
-        ⟨constraint f vs o.1, List.mem_append_left _ (List.mem_ofFn.mpr ⟨o.1, rfl⟩), ?_⟩
+        ⟨constraint f vs o.constraint,
+          List.mem_append_left _ (List.mem_ofFn.mpr ⟨o.constraint, rfl⟩), ?_⟩
       rw [scope_constraint]
       exact List.mem_append_left _
-        (List.mem_filter.mpr ⟨List.getElem_mem o.2.isLt, by simpa using hn⟩)
+        (List.mem_filter.mpr ⟨List.getElem_mem o.pos.isLt, by simpa using hn⟩)
     · exact List.mem_flatMap.mpr ⟨⟨exactlyOne (connectors F vs), connectors F vs⟩,
         List.mem_append_right _ (List.mem_singleton_self _), hv⟩
 

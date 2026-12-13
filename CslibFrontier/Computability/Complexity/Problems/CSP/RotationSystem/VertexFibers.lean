@@ -28,7 +28,7 @@ constraint-position equality. This includes parallel occurrences and arbitrary s
 theorem vertex_incidenceDart_eq_iff {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
     (o p : F.Occurrence) (side other : Bool) :
     (incidenceDart o side).vertex = (incidenceDart p other).vertex ↔
-      side = other ∧ (if side then o.1 = p.1 else o.var = p.var) := by
+      side = other ∧ (if side then o.constraint = p.constraint else o.var = p.var) := by
   have ho := incidenceGraph_bipartite (List.getElem_mem (incidenceEdgeIndex_lt o))
   have hp := incidenceGraph_bipartite (List.getElem_mem (incidenceEdgeIndex_lt p))
   rw [getElem_incidenceEdgeIndex] at ho hp
@@ -42,7 +42,7 @@ theorem vertex_incidenceDart_eq_iff {Rel V : Type} [DecidableEq V] {F : CSP Rel 
 in which case there is no dart at its vertex. -/
 theorem exists_constraint_incidenceDart {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
     (i : Fin F.length) (d : Graph.Dart (incidenceGraph F)) (hd : d.vertex = F.numVars + i.val) :
-    ∃ p : F.Occurrence, i = p.1 ∧ incidenceDart p true = d := by
+    ∃ p : F.Occurrence, i = p.constraint ∧ incidenceDart p true = d := by
   obtain ⟨p, hp⟩ := exists_incidenceDart d
   have hvertex := (congrArg Graph.Dart.vertex hp).trans hd
   rw [vertex_incidenceDart] at hvertex

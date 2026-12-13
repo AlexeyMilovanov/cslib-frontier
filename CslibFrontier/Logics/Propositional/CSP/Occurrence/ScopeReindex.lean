@@ -47,8 +47,8 @@ repeated variables; only argument positions of the last scope can differ. -/
 theorem header_reindexLastScopeOccurrenceEquiv (F : CSP Rel V) (r : Rel) {n : ℕ}
     (scope : Fin n → V) (q : Equiv.Perm (Fin n))
     (o : (F ++ [Constraint.mk r (List.ofFn scope)]).Occurrence) :
-    ((reindexLastScopeOccurrenceEquiv F r scope q o).1.val,
-        (reindexLastScopeOccurrenceEquiv F r scope q o).var) = (o.1.val, o.var) := by
+    ((reindexLastScopeOccurrenceEquiv F r scope q o).constraint.val,
+        (reindexLastScopeOccurrenceEquiv F r scope q o).var) = (o.constraint.val, o.var) := by
   obtain ⟨o, rfl⟩ := (appendOfFnOccurrenceEquiv F r scope).surjective o
   rw [reindexLastScopeOccurrenceEquiv_apply]
   change (fun r => (r.constraint, r.var)) (appendOfFnOccurrenceEquiv F r (scope ∘ q) _).record =

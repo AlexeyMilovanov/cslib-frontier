@@ -72,9 +72,9 @@ private def finOccurrence (r : Rel) (n : ℕ) (i : Fin n) : (finBody r n).Occurr
   ⟨⟨0, by simp [finBody]⟩, ⟨i.val, by simp [finBody]⟩⟩
 
 private theorem incidenceEdgeIndex_finBody (r : Rel) (n : ℕ) (o : (finBody r n).Occurrence) :
-    incidenceEdgeIndex o = o.2.val := by
-  have hi : o.1.val = 0 := Nat.lt_one_iff.mp o.1.isLt
-  let j : Fin n := ⟨o.2.val, by simpa [finBody, hi] using o.2.isLt⟩
+    incidenceEdgeIndex o = o.pos.val := by
+  have hi : o.constraint.val = 0 := Nat.lt_one_iff.mp o.constraint.isLt
+  let j : Fin n := ⟨o.pos.val, by simpa [finBody, hi] using o.pos.isLt⟩
   rw [incidenceEdgeIndex, occurrences_finBody,
     show o.record = ⟨0, j.val, j⟩ by simp [CSP.Occurrence.record, CSP.Occurrence.var, finBody, j],
     List.idxOf_map_injOn (List.finRange n) (fun i => CSP.OccurrenceRecord.mk 0 i.val i)

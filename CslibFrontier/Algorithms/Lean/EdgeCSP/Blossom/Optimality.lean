@@ -40,7 +40,7 @@ central row to the actual touched-constraint indicator of the first internal por
     let k := p.boundaryIndex vs
     if hk : k < p.steps.length then
       let (_, output) := p.steps[k]
-      some (projectOne f vs ((p.take (k + 1)).flip f) output.1)
+      some (projectOne f vs ((p.take (k + 1)).flip f) output.constraint)
     else none
 
 /-- The executable forward construction projects every actual original augmentation starting
@@ -106,7 +106,7 @@ theorem projectAugmentation_spec (hF : EdgeInstance F) {f : OccurrenceLabeling F
       (mem_sdiff.mpr ⟨hroot, List.mem_toFinset.not.mpr hstart⟩)
     have htotal := card_sdiff_add_card_inter (defects f) vs.toFinset
     rw [defects_inter_internal hb, card_singleton] at htotal
-    refine ⟨projectOne f vs current e.1,
+    refine ⟨projectOne f vs current e.constraint,
       by unfold projectAugmentation; rw [ite_eq_right hall]; exact dite_eq_left hk,
       valid_projectOne hf hvalid vs e hevs hinside, ?_⟩
     rw [defects_projectOne hF, hd]

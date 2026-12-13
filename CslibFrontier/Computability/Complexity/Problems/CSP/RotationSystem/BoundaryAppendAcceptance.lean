@@ -66,12 +66,13 @@ private theorem append_index_inr (F H : CSP Rel V) (o : H.Occurrence) :
     incidenceEdgeIndex (appendOccurrenceEquiv F H (Sum.inr o)) =
       F.occurrences.length + incidenceEdgeIndex o := by
   rw [incidenceEdgeIndex_eq_prefix, incidenceEdgeIndex_eq_prefix]
-  change (CSP.vars ((F ++ H).take (F.length + o.1.val))).length + o.2.val = _
+  change (CSP.vars ((F ++ H).take (F.length + o.constraint.val))).length + o.pos.val = _
   rw [List.take_append]
   simp only [List.take_of_length_le (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
     CSP.vars, List.flatMap_append, List.length_append]
   simpa only [CSP.vars, add_assoc] using
-    congrArg (· + ((CSP.vars (H.take o.1.val)).length + o.2.val)) (vars_length_eq_occurrences F)
+    congrArg (· + ((CSP.vars (H.take o.constraint.val)).length + o.pos.val))
+      (vars_length_eq_occurrences F)
 
 private theorem append_dart_index_inl (F H : CSP Rel V) (d : Dart (incidenceGraph F)) :
     (appendDartEquiv F H (disjointDartEquiv _ _ (Sum.inl d))).index = d.index := by
@@ -216,8 +217,8 @@ private theorem reindex_constraintJoin {Other W : Type} [DecidableEq W]
     (a b : ℕ) (hab : a ≠ b) (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) (c : RotationCertificate)
     (ht : RotationCertificate.ofRotation r = c) (forward back : ℕ → ℕ)
     (hf : ∀ d, (occurrenceDartEquiv e d).index = forward d.index)
@@ -339,14 +340,14 @@ private theorem scopeJoin_no_right_probe (F H : CSP Rel V) (r : Rel) {m : ℕ}
     (x : Fin m → V) (y : Fin 0 → V)
     (o : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
-    o.1.val ≠ F.length + 1 + H.length := by
+    o.constraint.val ≠ F.length + 1 + H.length := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
   have hc := congrArg OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y a)
   dsimp only [Occurrence.record] at hc
   rcases a with (o | i) | (o | i)
-  · have := o.1.isLt; dsimp only at hc; omega
+  · have := o.constraint.isLt; dsimp only at hc; omega
   · dsimp only at hc; omega
-  · have := o.1.isLt; dsimp only at hc; omega
+  · have := o.constraint.isLt; dsimp only at hc; omega
   · exact i.elim0
 
 omit [DecidableEq V] in
@@ -354,8 +355,8 @@ private theorem scopeJoin_constraint_nil_right (F H : CSP Rel V) (r : Rel) {m : 
     (x : Fin m → V) (y : Fin 0 → V)
     (o p : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
-    (scopeJoinOccurrenceEquiv F H r x y o).1 =
-      (scopeJoinOccurrenceEquiv F H r x y p).1 ↔ o.1 = p.1 := by
+    (scopeJoinOccurrenceEquiv F H r x y o).constraint =
+      (scopeJoinOccurrenceEquiv F H r x y p).constraint ↔ o.constraint = p.constraint := by
   rw [constraint_scopeJoinOccurrenceEquiv]
   simp only [Function.update_of_ne (scopeJoin_no_right_probe F H r x y o),
     Function.update_of_ne (scopeJoin_no_right_probe F H r x y p), id_eq, Fin.ext_iff]

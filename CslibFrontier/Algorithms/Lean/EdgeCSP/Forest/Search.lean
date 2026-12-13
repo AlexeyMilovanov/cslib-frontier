@@ -138,7 +138,7 @@ The timestamp of that predecessor need not be the current timestamp. -/
 @[expose] def SameParent (es : Log F) (v : V) (i : Fin F.length) : Prop :=
   match es.parent? v with
   | none => False
-  | some p => p.output.1 = i
+  | some p => p.output.constraint = i
 
 instance (es : Log F) (v : V) (i : Fin F.length) : Decidable (SameParent es v i) := by
   unfold SameParent
@@ -202,13 +202,13 @@ Testing global validity is equivalent to the source's local test when the base i
 @[expose] def partners (sem : Rel → List Bool → Bool)
     (f : OccurrenceLabeling F Bool) (a : Occurrence F) : List (Occurrence F) :=
   (incidenceList F).filter fun b => decide
-    (a.1 = b.1 ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b))
+    (a.constraint = b.constraint ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b))
 
 /-- Exact feasible-partner scan specification. -/
 @[simp] theorem mem_partners (sem : Rel → List Bool → Bool)
     (f : OccurrenceLabeling F Bool) (a b : Occurrence F) :
     b ∈ partners sem f a ↔
-      a.1 = b.1 ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b) := by
+      a.constraint = b.constraint ∧ a.var ≠ b.var ∧ ValidLabeling sem (pairFlip f a b) := by
   simp [partners, mem_incidenceList]
 
 /-- Terminal scan data before augmentation or contraction. Both ancestry walks and their
@@ -238,7 +238,7 @@ Step 4b ensures a terminal output was not newly discovered at the current copy. 
 @[expose] def right (m : Meeting F) : Ancestry F := m.older.ancestry m.output.var
 
 /-- Terminal copied constraint and its actual chronological timestamp. -/
-@[expose] def copy (m : Meeting F) : Copy F := ⟨m.current.input.1, m.older.length⟩
+@[expose] def copy (m : Meeting F) : Copy F := ⟨m.current.input.constraint, m.older.length⟩
 
 /-- The forest at the instant the feasible already-visited output is encountered. -/
 @[expose] def toDAG (m : Meeting F) : DAG F :=
@@ -284,7 +284,7 @@ this copy; they participate in both the visited and same-original-parent tests. 
   | outputs, b :: bs =>
     let es : Log F := (⟨input, outputs⟩ : Expansion F) :: older
     if ¬ es.Visited roots b.var then scan roots older input (outputs ++ [b]) bs
-    else if es.SameParent b.var input.1 then scan roots older input outputs bs
+    else if es.SameParent b.var input.constraint then scan roots older input outputs bs
     else .meeting outputs b
 
 /-- A forest-growing run stops at exhaustion or the first augmentation/blossom event.

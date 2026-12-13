@@ -42,7 +42,7 @@ noncomputable def probeOccurrence (F : CSP Rel V) (ports : List V) (i : Fin port
 omit [DecidableEq V] in
 /-- Every structural marker belongs to the one appended constraint position. -/
 theorem probeOccurrence_constraint (F : CSP Rel V) (ports : List V) (i : Fin ports.length) :
-    (probeOccurrence F ports i).1.val = F.length := by
+    (probeOccurrence F ports i).constraint.val = F.length := by
   have hr := CSP.record_appendScopeOccurrenceEquiv_inr
     (F.map fun ⟨r, scope⟩ => ⟨some r, scope⟩) none ports.reverse
     (⟨ports.length - 1 - i.val, by simp only [List.length_reverse]; omega⟩ : Fin _)
@@ -52,7 +52,7 @@ theorem probeOccurrence_constraint (F : CSP Rel V) (ports : List V) (i : Fin por
 omit [DecidableEq V] in
 /-- The actual probe scope position is exactly the reverse of the original port position. -/
 theorem probeOccurrence_argument (F : CSP Rel V) (ports : List V) (i : Fin ports.length) :
-    (probeOccurrence F ports i).2.val = ports.length - 1 - i.val :=
+    (probeOccurrence F ports i).pos.val = ports.length - 1 - i.val :=
   congrArg CSP.OccurrenceRecord.pos
     (CSP.record_appendScopeOccurrenceEquiv_inr
       (F.map fun ⟨r, scope⟩ => ⟨some r, scope⟩) none ports.reverse
@@ -74,9 +74,9 @@ theorem argumentSuccessor_probeOccurrence_reverse (F : CSP Rel V) (ports : List 
   apply CSP.Occurrence.eq_of_positions
   · exact (probeOccurrence_constraint F ports _).trans
       (probeOccurrence_constraint F ports i).symm
-  · change (finRotate _ (probeOccurrence F ports (finRotate ports.length i)).2).val = _
+  · change (finRotate _ (probeOccurrence F ports (finRotate ports.length i)).pos).val = _
     have hlen : (probeBody F ports)[(probeOccurrence F ports
-        (finRotate ports.length i)).1.val].scope.length = ports.length :=
+        (finRotate ports.length i)).constraint.val].scope.length = ports.length :=
       length_scope_probeOccurrence F ports _
     rw [val_finRotate, probeOccurrence_argument, hlen, probeOccurrence_argument, val_finRotate]
     split_ifs <;> omega
@@ -94,7 +94,7 @@ omit [DecidableEq V] in
 theorem probeOccurrence_injective (F : CSP Rel V) (ports : List V) :
     Function.Injective (probeOccurrence F ports) := by
   intro i j he
-  have hj := congrArg (fun p => p.2.val) he
+  have hj := congrArg (fun p => p.pos.val) he
   simp only [probeOccurrence_argument] at hj
   exact Fin.ext (by omega)
 
@@ -129,10 +129,11 @@ theorem record_bodyOccurrence (F : CSP Rel V) (ports : List V) (o : F.Occurrence
 omit [DecidableEq V] in
 /-- Appending the probe retains the complete original scope at each indexed body row. -/
 theorem scope_bodyOccurrence (F : CSP Rel V) (ports : List V) (o : F.Occurrence) :
-    (probeBody F ports)[(bodyOccurrence F ports o).1.val].scope = F[o.1.val].scope := by
-  have hrow : (bodyOccurrence F ports o).1.val = o.1.val :=
+    (probeBody F ports)[(bodyOccurrence F ports o).constraint.val].scope =
+      F[o.constraint.val].scope := by
+  have hrow : (bodyOccurrence F ports o).constraint.val = o.constraint.val :=
     congrArg CSP.OccurrenceRecord.constraint (record_bodyOccurrence F ports o)
-  simp [hrow, probeBody, o.1.isLt]
+  simp [hrow, probeBody, o.constraint.isLt]
 
 omit [DecidableEq V] in
 /-- Appending the structural probe retains every original positional occurrence identity. -/
@@ -160,16 +161,16 @@ probe is appended. The relation-symbol injection and appended marker row preserv
 theorem argumentSuccessor_bodyOccurrence (F : CSP Rel V) (ports : List V) (o : F.Occurrence) :
     argumentSuccessor (bodyOccurrence F ports o) =
       bodyOccurrence F ports (argumentSuccessor o) := by
-  have hrow (p : F.Occurrence) : (bodyOccurrence F ports p).1.val = p.1.val :=
+  have hrow (p : F.Occurrence) : (bodyOccurrence F ports p).constraint.val = p.constraint.val :=
     congrArg CSP.OccurrenceRecord.constraint (record_bodyOccurrence F ports p)
-  have harg (p : F.Occurrence) : (bodyOccurrence F ports p).2.val = p.2.val :=
+  have harg (p : F.Occurrence) : (bodyOccurrence F ports p).pos.val = p.pos.val :=
     congrArg CSP.OccurrenceRecord.pos (record_bodyOccurrence F ports p)
   apply CSP.Occurrence.eq_of_positions
   · exact (hrow o).trans (hrow (argumentSuccessor o)).symm
-  · change (finRotate _ (bodyOccurrence F ports o).2).val = _
+  · change (finRotate _ (bodyOccurrence F ports o).pos).val = _
     rw [harg, val_finRotate, harg]
     have hlen := congrArg List.length (scope_bodyOccurrence F ports o)
-    change (if o.2.val + 1 = _ then 0 else o.2.val + 1) = (finRotate _ o.2).val
+    change (if o.pos.val + 1 = _ then 0 else o.pos.val + 1) = (finRotate _ o.pos).val
     rw [hlen, val_finRotate]
 
 /-- Every indexed occurrence in the probe's body prefix is exactly an original occurrence. -/
@@ -211,9 +212,9 @@ theorem exists_bodyOccurrence_or_probeOccurrence (F : CSP Rel V) (ports : List V
   by_cases hi : incidenceEdgeIndex p < F.occurrences.length
   · exact Or.inl (exists_bodyOccurrence_of_prefix F ports p hi)
   have hc := constraint_of_probe_occurrence F ports p (Nat.le_of_not_gt hi)
-  have harg : p.2.val < ports.length := by
-    simpa [hc, probeBody] using p.2.isLt
-  let i : Fin ports.length := ⟨ports.length - 1 - p.2.val, by omega⟩
+  have harg : p.pos.val < ports.length := by
+    simpa [hc, probeBody] using p.pos.isLt
+  let i : Fin ports.length := ⟨ports.length - 1 - p.pos.val, by omega⟩
   refine Or.inr ⟨i, CSP.Occurrence.eq_of_positions
     ((probeOccurrence_constraint F ports i).trans hc.symm) ?_⟩
   rw [probeOccurrence_argument]

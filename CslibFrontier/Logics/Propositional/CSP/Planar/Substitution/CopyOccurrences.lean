@@ -136,8 +136,8 @@ theorem replacementOccurrence_constraint
     (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
     (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
     (o : (gadgets F[i.val].rel).body.Occurrence) :
-    (replacementOccurrence gadgets B F i o).1.val =
-      ((F.take i.val).flatMap fun row => (gadgets row.rel).template).length + o.1.val := by
+    (replacementOccurrence gadgets B F i o).constraint.val =
+      ((F.take i.val).flatMap fun row => (gadgets row.rel).template).length + o.constraint.val := by
   unfold replacementOccurrence replaceGadgets
   rw [CSP.flatMapOccurrence_constraint]
   congr 1
@@ -153,7 +153,7 @@ theorem replacementOccurrence_argument
     (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
     (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
     (o : (gadgets F[i.val].rel).body.Occurrence) :
-    (replacementOccurrence gadgets B F i o).2.val = o.2.val := by
+    (replacementOccurrence gadgets B F i o).pos.val = o.pos.val := by
   unfold replacementOccurrence replaceGadgets
   rw [CSP.flatMapOccurrence_argument]
   exact congrArg CSP.OccurrenceRecord.pos (record_replacementLocalOccurrence gadgets B F i o)
@@ -206,13 +206,16 @@ theorem replacementOccurrence_constraint_eq_iff
     (B : ℕ) (F : CSP Src ℕ) (i k : Fin F.length)
     (o : (gadgets F[i.val].rel).body.Occurrence)
     (p : (gadgets F[k.val].rel).body.Occurrence) :
-    (replacementOccurrence gadgets B F i o).1 =
-      (replacementOccurrence gadgets B F k p).1 ↔ i.val = k.val ∧ o.1.val = p.1.val := by
+    (replacementOccurrence gadgets B F i o).constraint =
+      (replacementOccurrence gadgets B F k p).constraint ↔
+        i.val = k.val ∧ o.constraint.val = p.constraint.val := by
   rw [Fin.ext_iff, replacementOccurrence_constraint, replacementOccurrence_constraint]
   constructor
   · exact List.flatMap_prefix_add_injective F (fun row => (gadgets row.rel).template)
-      i.isLt (by simpa only [PPGadget.template, CSP.relabel, List.length_map] using o.1.isLt)
-      k.isLt (by simpa only [PPGadget.template, CSP.relabel, List.length_map] using p.1.isLt)
+      i.isLt (by
+        simpa only [PPGadget.template, CSP.relabel, List.length_map] using o.constraint.isLt)
+      k.isLt (by
+        simpa only [PPGadget.template, CSP.relabel, List.length_map] using p.constraint.isLt)
   · rintro ⟨hi, hp⟩
     exact congrArg₂ (fun a b =>
       ((F.take a).flatMap fun row => (gadgets row.rel).template).length + b) hi hp

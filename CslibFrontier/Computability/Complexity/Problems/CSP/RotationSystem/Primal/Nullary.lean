@@ -35,7 +35,7 @@ abbrev PositiveConstraint (F : CSP Rel V) := {i : Fin F.length // 0 < F[i.val].s
 /-- The argument orbits are exactly the positive constraint positions, retaining duplicates. -/
 noncomputable def argumentOrbitPositiveEquiv (F : CSP Rel V) :
     Quotient (Equiv.Perm.SameCycle.setoid (argumentPermutation F)) ≃ PositiveConstraint F where
-  toFun := Quotient.lift (fun o => ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩)
+  toFun := Quotient.lift (fun o => ⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩)
     (fun _ _ h => Subtype.ext ((sameCycle_argumentPermutation _ _).mp h))
   invFun i := Quotient.mk _ ⟨i.val, ⟨0, i.property⟩⟩
   left_inv := by
@@ -55,7 +55,7 @@ noncomputable def polygonFacePositiveEquiv (r : Graph.RotationSystem (incidenceG
 theorem polygonFacePositiveEquiv_black (r : Graph.RotationSystem (incidenceGraph F))
     (hOrder : RespectsArgumentOrder r) (o : F.Occurrence) :
     polygonFacePositiveEquiv r hOrder (Quotient.mk _ (polygonDart o false)) =
-      .inl ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩ := by
+      .inl ⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩ := by
   change (Equiv.sumCongr (argumentOrbitPositiveEquiv F) _) (polygonFaceOrbitEquiv r _) = _
   rw [polygonFaceOrbitEquiv_black]
   rfl
@@ -85,7 +85,7 @@ private theorem positive_of_sameComponent (root : ℕ) (hr : root < F.numVars)
     CSP.length_distinctVars F ▸ List.idxOf_lt_length_of_mem (CSP.mem_distinctVars.mpr p.var_mem)
   cases hb : d.2 <;> simp only [hb, Bool.false_eq_true, ↓reduceIte] at hvertex
   · omega
-  · exact Fin.ext (by omega : p.1.val = i.val) ▸ Nat.zero_lt_of_lt p.2.isLt
+  · exact Fin.ext (by omega : p.constraint.val = i.val) ▸ Nat.zero_lt_of_lt p.pos.isLt
 
 /-- Nullary vertices are absent from every component rooted at an occurring variable. -/
 theorem polygon_component_face_card_with_nullaries
@@ -104,7 +104,7 @@ theorem polygon_component_face_card_with_nullaries
       left_inv _ := rfl
       right_inv _ := rfl }
   rw [polygon_component_face_card_of_equiv r root hr (polygonFacePositiveEquiv r hOrder)
-    Subtype.val (fun o => ⟨⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩,
+    Subtype.val (fun o => ⟨⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩,
       polygonFacePositiveEquiv_black r hOrder o, rfl⟩)
     (polygonFacePositiveEquiv_white r hOrder)]
   exact congrArg (· + _) (Nat.card_congr e)

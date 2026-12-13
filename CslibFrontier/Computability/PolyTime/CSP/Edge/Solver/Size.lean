@@ -262,7 +262,7 @@ theorem encoded_walk_le {H : CSP Table ℕ} (w : Walk H) (hw : w.IsWalk) (B : �
     calc
       _ ≤ (w.steps.map fun _ => 6 * (incidenceList H).length + 3).sum :=
         List.sum_le_sum fun s _ => by linarith [hindex s.1, hindex s.2]
-      _ = _ := by simp [Nat.mul_comm]
+      _ = _ := by simp
   have hmul := Nat.mul_le_mul_right (6 * (incidenceList H).length + 3) hsteps
   omega
 

@@ -98,7 +98,7 @@ theorem record_scopeJoinSourceEquiv (F H : CSP Rel V) (r : Rel)
     (scopeJoinSourceEquiv F H r x y a).record = match a with
       | Sum.inl (Sum.inl o) => o.record
       | Sum.inl (Sum.inr i) => ⟨F.length, i.val, x i⟩
-      | Sum.inr (Sum.inl o) => ⟨F.length + 1 + o.1.val, o.2.val, o.var⟩
+      | Sum.inr (Sum.inl o) => ⟨F.length + 1 + o.constraint.val, o.pos.val, o.var⟩
       | Sum.inr (Sum.inr i) => ⟨F.length + 1 + H.length, i.val, y i⟩ := by
   rcases a with (o | i) | (o | i)
   · rw [source_left, record_appendOccurrenceEquiv_inl, record_appendOfFnOccurrenceEquiv_inl]
@@ -117,7 +117,7 @@ theorem record_scopeJoinTargetEquiv (F H : CSP Rel V) (r : Rel)
     (scopeJoinTargetEquiv F H r x y a).record = match a with
       | Sum.inl (Sum.inl o) => o.record
       | Sum.inl (Sum.inr i) => ⟨F.length + H.length, n + i.val, x i⟩
-      | Sum.inr (Sum.inl o) => ⟨F.length + o.1.val, o.2.val, o.var⟩
+      | Sum.inr (Sum.inl o) => ⟨F.length + o.constraint.val, o.pos.val, o.var⟩
       | Sum.inr (Sum.inr i) => ⟨F.length + H.length, i.val, y i⟩ := by
   rcases a with (o | i) | (o | i)
   · rw [target_body_left, record_appendOfFnOccurrenceEquiv_inl, record_appendOccurrenceEquiv_inl]
@@ -145,9 +145,10 @@ theorem constraint_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
     (x : Fin m → V) (y : Fin n → V)
     (o p : ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])).Occurrence) :
-    (scopeJoinOccurrenceEquiv F H r x y o).1 = (scopeJoinOccurrenceEquiv F H r x y p).1 ↔
-      Function.update id (F.length + 1 + H.length) F.length o.1.val =
-        Function.update id (F.length + 1 + H.length) F.length p.1.val := by
+    (scopeJoinOccurrenceEquiv F H r x y o).constraint =
+      (scopeJoinOccurrenceEquiv F H r x y p).constraint ↔
+      Function.update id (F.length + 1 + H.length) F.length o.constraint.val =
+        Function.update id (F.length + 1 + H.length) F.length p.constraint.val := by
   obtain ⟨a, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective o
   obtain ⟨b, rfl⟩ := (scopeJoinSourceEquiv F H r x y).surjective p
   have hsa := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinSourceEquiv F H r x y a)
@@ -158,8 +159,8 @@ theorem constraint_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
   rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases a with (a | i) | (a | i) <;> rcases b with (b | j) | (b | j) <;>
     simp only [CSP.Occurrence.record] at hsa hsb hta htb <;>
-    try { have := a.1.isLt; have := b.1.isLt; omega } <;>
-    try { have := a.1.isLt; omega } <;> try { have := b.1.isLt; omega } <;> omega
+    try { have := a.constraint.isLt; have := b.constraint.isLt; omega } <;>
+    try { have := a.constraint.isLt; omega } <;> try { have := b.constraint.isLt; omega } <;> omega
 
 /-- The source body/probe coordinates retain each original directed argument successor. -/
 theorem argumentSuccessor_scopeJoinSourceEquiv (F H : CSP Rel V) (r : Rel)

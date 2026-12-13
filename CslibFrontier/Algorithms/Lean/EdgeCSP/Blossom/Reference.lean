@@ -55,19 +55,23 @@ theorem outside_length_le_scope (f : OccurrenceLabeling F Bool) (vs : List ℕ)
 index is preserved, and its new argument index is found in the actual finite outside list. -/
 @[expose] def oldPort (f : OccurrenceLabeling F Bool) (vs : List ℕ)
     (o : Occurrence F) (ho : o.var ∉ vs) : Occurrence (contract f vs) :=
-  ⟨⟨o.1.val, by simpa only [length_contract] using Nat.lt_succ_of_lt o.1.isLt⟩,
-    ⟨(outsidePositions F[o.1.val].scope.length (positions vs F[o.1.val].scope)).idxOf o.2.val, by
-      have hm : o.2.val ∈ outsidePositions F[o.1.val].scope.length
-          (positions vs F[o.1.val].scope) := by
+  ⟨⟨o.constraint.val, by simpa only [length_contract] using Nat.lt_succ_of_lt o.constraint.isLt⟩,
+    ⟨(outsidePositions F[o.constraint.val].scope.length
+        (positions vs F[o.constraint.val].scope)).idxOf o.pos.val, by
+      have hm : o.pos.val ∈ outsidePositions F[o.constraint.val].scope.length
+          (positions vs F[o.constraint.val].scope) := by
         apply (mem_outsidePositions _ _ _).mpr
-        exact ⟨o.2.isLt, by simpa only [List.getD_eq_getElem _ _ o.2.isLt, Occurrence.var] using ho⟩
-      have hl := (List.idxOf_lt_length_iff.mpr hm).trans_le (outside_length_le_scope f vs o.1)
+        exact ⟨o.pos.isLt, by
+          simpa only [List.getD_eq_getElem _ _ o.pos.isLt, Occurrence.var] using ho⟩
+      have hl := (List.idxOf_lt_length_iff.mpr hm).trans_le
+        (outside_length_le_scope f vs o.constraint)
       simpa only [get_contract_old] using hl⟩⟩
 
 private theorem mem_outsidePositions_of_not_mem (vs : List ℕ) (o : Occurrence F) (ho : o.var ∉ vs) :
-    o.2.val ∈ outsidePositions F[o.1.val].scope.length (positions vs F[o.1.val].scope) :=
+    o.pos.val ∈ outsidePositions F[o.constraint.val].scope.length
+      (positions vs F[o.constraint.val].scope) :=
   (mem_outsidePositions _ _ _).mpr
-    ⟨o.2.isLt, by simpa only [List.getD_eq_getElem _ _ o.2.isLt, Occurrence.var] using ho⟩
+    ⟨o.pos.isLt, by simpa only [List.getD_eq_getElem _ _ o.pos.isLt, Occurrence.var] using ho⟩
 
 /-- Surviving occurrence transport preserves the original binary variable name. -/
 theorem oldPort_var (f : OccurrenceLabeling F Bool) (vs : List ℕ)
@@ -75,7 +79,7 @@ theorem oldPort_var (f : OccurrenceLabeling F Bool) (vs : List ℕ)
   have hl := List.idxOf_lt_length_iff.mpr (mem_outsidePositions_of_not_mem vs o ho)
   simp only [Occurrence.var, oldPort, get_contract_old, scope_constraint, ← outsideScope_eq_filter]
   rw [List.getElem_append_left (by simpa only [List.length_map] using hl), List.getElem_map,
-    List.getElem_idxOf hl, List.getD_eq_getElem _ _ o.2.isLt]
+    List.getElem_idxOf hl, List.getD_eq_getElem _ _ o.pos.isLt]
 
 /-- The old rows project outside coordinates in their original order, with a bit appended
 precisely at touched constraints. -/
@@ -102,7 +106,7 @@ theorem transport_oldPort (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
   rw [transportRows_project, List.getD_append _ _ _ _
     (by simpa only [project, List.length_map] using List.idxOf_lt_length_iff.mpr hm),
     project_getD_idxOf _ _ hm]
-  simp [localTuple, o.2.isLt]
+  simp [localTuple, o.pos.isLt]
 
 /-- The explicit finite contracted reference retains every old outside occurrence value. -/
 theorem reference_oldPort (f : OccurrenceLabeling F Bool) (vs : List ℕ)
@@ -176,10 +180,11 @@ theorem transport_centralPort (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
 
 private theorem eq_partner_contract_of_var_eq (hF : EdgeInstance F)
     (f : OccurrenceLabeling F Bool) (vs : List ℕ)
-    {p q : Occurrence (contract f vs)} (hv : q.var = p.var) (hc : q.1.val ≠ p.1.val) :
+    {p q : Occurrence (contract f vs)} (hv : q.var = p.var)
+    (hc : q.constraint.val ≠ p.constraint.val) :
     q = (edge_contract hF f vs).partner p :=
   ((edge_contract hF f vs).eq_or_eq_partner hv).resolve_left
-    fun he => hc (congrArg (fun a : Occurrence (contract f vs) => a.1.val) he)
+    fun he => hc (congrArg (fun a : Occurrence (contract f vs) => a.constraint.val) he)
 
 /-- Surviving occurrence transport commutes with edge partnership. -/
 theorem oldPort_partner (hF : EdgeInstance F) (f : OccurrenceLabeling F Bool) (vs : List ℕ)

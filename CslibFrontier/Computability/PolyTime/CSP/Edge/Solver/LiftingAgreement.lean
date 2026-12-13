@@ -30,7 +30,7 @@ open EdgeAugmenting (occurrenceIndex)
 private theorem oldRecord_record {F : CSP Table ℕ} (f : OccurrenceLabeling F Bool)
     (vs : List ℕ) (o : Occurrence F) (ho : o.var ∉ vs) :
     oldRecord F vs o.record = (Blossom.oldPort f vs o ho).record := by
-  simp only [oldRecord, scope, Occurrence.record, List.getD_eq_getElem _ _ o.1.isLt,
+  simp only [oldRecord, scope, Occurrence.record, List.getD_eq_getElem _ _ o.constraint.isLt,
     Blossom.oldPort_var]
   rfl
 

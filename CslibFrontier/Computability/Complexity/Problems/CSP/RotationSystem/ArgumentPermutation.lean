@@ -39,7 +39,7 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 /-- Argument succession, with an explicit inverse at each constraint position. -/
 @[expose] def argumentPermutation (F : CSP Rel V) : Equiv.Perm F.Occurrence where
   toFun := argumentSuccessor
-  invFun o := ⟨o.1, (finRotate _).symm o.2⟩
+  invFun o := ⟨o.constraint, (finRotate _).symm o.pos⟩
   left_inv := by
     rintro ⟨i, j⟩
     exact congrArg (fun k : Fin F[i.val].scope.length => (⟨i, k⟩ : F.Occurrence))
@@ -52,9 +52,9 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 omit [DecidableEq V] in
 /-- The scope permutation has exactly one orbit per nonempty constraint position. -/
 theorem sameCycle_argumentPermutation (o p : F.Occurrence) :
-    (argumentPermutation F).SameCycle o p ↔ o.1 = p.1 := by
+    (argumentPermutation F).SameCycle o p ↔ o.constraint = p.constraint := by
   have hi (k : ℕ) (x : F.Occurrence) :
-      (argumentPermutation F)^[k] x = ⟨x.1, (finRotate _)^[k] x.2⟩ := by
+      (argumentPermutation F)^[k] x = ⟨x.constraint, (finRotate _)^[k] x.pos⟩ := by
     rcases x with ⟨i, j⟩
     induction k with
     | zero => rfl

@@ -77,8 +77,9 @@ omit [DecidableEq V] in
 /-- Every argument occurrence represents the face assigned to its own constraint row. -/
 theorem ScopeFaceWalks.faceEmbedding_eq_of_occurrence {F : CSP Rel V} {G : Graph}
     {r : G.RotationSystem} (walks : ScopeFaceWalks F r) (o : F.Occurrence) :
-    walks.faceEmbedding ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩ = Quotient.mk _ (walks.darts o) := by
-  let first : F.Occurrence := ⟨o.1, ⟨0, Nat.zero_lt_of_lt o.2.isLt⟩⟩
+    walks.faceEmbedding ⟨o.constraint, Nat.zero_lt_of_lt o.pos.isLt⟩ =
+      Quotient.mk _ (walks.darts o) := by
+  let first : F.Occurrence := ⟨o.constraint, ⟨0, Nat.zero_lt_of_lt o.pos.isLt⟩⟩
   have same := (sameCycle_argumentPermutation first o).mpr rfl
   change (Quotient.mk _ (walks.darts first) : r.Face) = Quotient.mk _ (walks.darts o)
   exact Quotient.sound (same.map_of_semiconj fun a => (walks.successor a).symm)
@@ -354,22 +355,23 @@ theorem AdmitsScopeFaceDrawing.of_sublist {A F : CSP Rel V} (h : AdmitsScopeFace
   have hscope (i : Fin A.length) : A[i.val].scope = F[(f i).val].scope :=
     congrArg Constraint.scope (hf i)
   let lift : A.Occurrence ↪ F.Occurrence :=
-    ⟨fun o => ⟨f o.1, Fin.cast (congrArg List.length (hscope o.1)) o.2⟩, by
+    ⟨fun o => ⟨f o.constraint, Fin.cast (congrArg List.length (hscope o.constraint)) o.pos⟩, by
       rintro ⟨i, a⟩ ⟨j, b⟩ he
-      obtain rfl : i = j := f.injective (congrArg Sigma.fst he)
-      exact congrArg (Sigma.mk i) (Fin.ext (congrArg (fun o : F.Occurrence => o.2.val) he))⟩
+      obtain rfl : i = j := f.injective (congrArg CSP.Occurrence.constraint he)
+      exact congrArg (CSP.Occurrence.mk i)
+        (Fin.ext (congrArg (fun o : F.Occurrence => o.pos.val) he))⟩
   have hvar (o : A.Occurrence) : (lift o).var = o.var := by
     have get_cast {xs ys : List V} (he : xs = ys) (i : Fin xs.length) :
         ys.get (Fin.cast (congrArg List.length he) i) = xs.get i := by
       subst ys
       rfl
-    exact get_cast (hscope o.1) o.2
+    exact get_cast (hscope o.constraint) o.pos
   have hsucc (o : A.Occurrence) :
       argumentPermutation F (lift o) = lift (argumentPermutation A o) := by
-    let e := congrArg List.length (hscope o.1)
-    change (⟨f o.1, finRotate _ (Fin.cast e o.2)⟩ : F.Occurrence) =
-      ⟨f o.1, Fin.cast e (finRotate _ o.2)⟩
-    apply congrArg (Sigma.mk (f o.1))
+    let e := congrArg List.length (hscope o.constraint)
+    change (⟨f o.constraint, finRotate _ (Fin.cast e o.pos)⟩ : F.Occurrence) =
+      ⟨f o.constraint, Fin.cast e (finRotate _ o.pos)⟩
+    apply congrArg (CSP.Occurrence.mk (f o.constraint))
     apply Fin.ext
     simp only [val_finRotate, Fin.val_cast, e]
   refine ⟨G, D, hD, hG, ⟨⟨lift.trans walks.darts, ?_, ?_⟩⟩⟩

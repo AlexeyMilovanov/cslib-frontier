@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Invariant
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Frontier
 import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.ExchangeBound
+import CslibFrontier.Logics.Propositional.CSP.Edge.Size
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -78,7 +79,8 @@ private theorem local_changes_le {sem : Rel → List Bool → Bool}
     · exact disjoint_left.mpr fun j hjI hjO =>
         disjoint_left.mp hIO (mem_filter.mp hjI).2 (mem_filter.mp hjO).2
     · intro a ha b hb hba hv
-      have hab : (⟨i, a⟩ : Occurrence F) ≠ ⟨i, b⟩ := sigma_mk_injective.ne hba.symm
+      have hab : (⟨i, a⟩ : Occurrence F) ≠ ⟨i, b⟩ :=
+        fun h => hba (eq_of_heq (Occurrence.mk.inj h).2).symm
       have hbO : (⟨i, b⟩ : Occurrence F) ∈ O := by
         apply hs _ (mem_filter.mp ha).2
         apply (mem_partners sem f _ _).mpr
@@ -92,7 +94,7 @@ private theorem local_changes_le {sem : Rel → List Bool → Bool}
         fun j => f ⟨i, j⟩ ≠ g ⟨i, j⟩).card) =
       (P.filter fun o => f o ≠ g o).card := by
     simp only [filter_filter, card_filter]
-    rw [← Fintype.sum_sigma (fun o : Occurrence F => if o ∈ P ∧ f o ≠ g o then (1 : ℕ) else 0),
+    rw [← sum_occurrence (fun o : Occurrence F => if o ∈ P ∧ f o ≠ g o then (1 : ℕ) else 0),
       ← card_filter, ← card_filter]
     congr 1
     ext o

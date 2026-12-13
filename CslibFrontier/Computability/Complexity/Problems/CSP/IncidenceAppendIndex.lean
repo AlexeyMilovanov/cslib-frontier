@@ -33,7 +33,7 @@ variable {Rel V : Type} [DecidableEq V]
 theorem incidenceEdgeIndex_appendOccurrenceEquiv_inl (F H : CSP Rel V) (o : F.Occurrence) :
     incidenceEdgeIndex (appendOccurrenceEquiv F H (Sum.inl o)) = incidenceEdgeIndex o := by
   rw [incidenceEdgeIndex_eq_prefix, incidenceEdgeIndex_eq_prefix]
-  change (CSP.vars ((F ++ H).take o.1.val)).length + o.2.val = _
-  rw [List.take_append_of_le_length (Nat.le_of_lt o.1.isLt)]
+  change (CSP.vars ((F ++ H).take o.constraint.val)).length + o.pos.val = _
+  rw [List.take_append_of_le_length (Nat.le_of_lt o.constraint.isLt)]
 
 end Cslib.Complexity.CSP

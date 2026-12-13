@@ -31,7 +31,7 @@ private def equalitySem (_ : Unit) : List Bool → Bool
 
 -- The identical constraint values retain two different positional identities.
 private abbrev doubled : CSP Unit ℕ := [⟨(), [0, 1]⟩, ⟨(), [0, 1]⟩]
-private def bad : doubled.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def bad : doubled.OccurrenceLabeling Bool := fun o => o.constraint.val == 1
 private def good : doubled.OccurrenceLabeling Bool := fun _ => false
 
 private theorem doubled_edge : doubled.EdgeInstance := by
@@ -64,7 +64,7 @@ example : (EdgeInstance.repair equalitySem good 4 bad).2 = 1 := by decide
 example : (defects (EdgeInstance.repair equalitySem good 4 bad).1).card = 0 := by decide
 
 private def summary (w : Walk doubled) : ℕ × ℕ × List (ℕ × ℕ) :=
-  (w.start, w.finish, w.steps.map fun (o, p) => (o.1.val, p.1.val))
+  (w.start, w.finish, w.steps.map fun (o, p) => (o.constraint.val, p.constraint.val))
 
 -- The deterministic scan starts at 1 when 0 is excluded, but ends at 0.
 example : (EdgeInstance.augmentingWalk equalitySem bad good 0).map summary =
@@ -86,7 +86,7 @@ example : ∃ w : Walk doubled, w.IsAugmenting equalitySem bad ∧ w.start ≠ 0
 
 -- A two-step walk crosses an internally consistent variable.
 private abbrev triangle : CSP Unit ℕ := [⟨(), [0, 1]⟩, ⟨(), [1, 2]⟩, ⟨(), [2, 0]⟩]
-private def triangleBad : triangle.OccurrenceLabeling Bool := fun o => o.1.val != 0
+private def triangleBad : triangle.OccurrenceLabeling Bool := fun o => o.constraint.val != 0
 private def triangleGood : triangle.OccurrenceLabeling Bool := fun _ => false
 
 example : triangle.EdgeInstance := by unfold EdgeInstance; decide
@@ -111,7 +111,7 @@ example : ¬ closed.IsFWalk equalitySem bad := fun h => h.2 rfl
 -- defect, and there is no augmentation. Evenness does not mean that every local parity is zero.
 private def unitSem (r : Bool) (xs : List Bool) : Bool := xs == [r]
 private abbrev opposing : CSP Bool ℕ := [⟨false, [7]⟩, ⟨true, [7]⟩]
-private def unitLabels : opposing.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def unitLabels : opposing.OccurrenceLabeling Bool := fun o => o.constraint.val == 1
 
 private theorem opposing_edge : opposing.EdgeInstance := by
   unfold EdgeInstance
@@ -149,7 +149,7 @@ private def nullarySem (r : Bool) (_ : List Bool) : Bool := r
 example (f : empty.OccurrenceLabeling Bool) : defects f = ∅ := by
   apply (defects_eq_empty_iff f).mpr
   intro o
-  exact Fin.elim0 o.1
+  exact Fin.elim0 o.constraint
 example : EdgeInstance.augmentingWalk nullarySem
     (F := empty) (fun _ => false) (fun _ => false) 0 = none := by decide
 example : EdgeInstance.EvenConstraints nullarySem empty := fun i => Fin.elim0 i
@@ -260,7 +260,7 @@ private def sem (_ : Unit) : List Bool → Bool
   | _ => false
 
 private def zeroLabels : F.OccurrenceLabeling Bool := fun _ => false
-private def badLabels : F.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def badLabels : F.OccurrenceLabeling Bool := fun o => o.constraint.val == 1
 
 private theorem closed_prefix : (p.append q).IsFPrefix sem zeroLabels := by
   refine ⟨p_walk.append q_walk (by decide) pq_disjoint, ?_, ?_⟩
@@ -300,7 +300,7 @@ private abbrev reversalInstance : CSP (Fin 3) ℕ :=
   [⟨0, [0, 1, 2, 3]⟩, ⟨1, [1, 2]⟩, ⟨2, [0]⟩, ⟨2, [3]⟩]
 
 private def reversalLabels : reversalInstance.OccurrenceLabeling Bool :=
-  fun o => decide (2 ≤ o.1.val)
+  fun o => decide (2 ≤ o.constraint.val)
 
 private abbrev rp (j : Fin 4) : reversalInstance.Occurrence := ⟨0, j⟩
 private abbrev rq (j : Fin 2) : reversalInstance.Occurrence := ⟨1, j⟩
@@ -433,7 +433,7 @@ example : (repeated.reroot a b).IsFDAG pairedSem
     rfl rfl rfl earliest (by decide) (by decide)
 
 private def oneStep : Walk pairedInstance := ⟨0, [(port 0, port 1)]⟩
-private def stamps (o : Occurrence pairedInstance) : ℕ := o.2.val / 2
+private def stamps (o : Occurrence pairedInstance) : ℕ := o.pos.val / 2
 
 private theorem oneStep_directed : DirectedPath repeated oneStep stamps := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -503,9 +503,10 @@ private theorem external_fwalk : external.IsFWalk pairedSem zero := by
 
 private theorem external_no_extension : ∀ n < external.steps.length, ∀ e ∈ small.arcs,
     ∀ o : Occurrence pairedInstance, o.var = (external.take n).finish →
-      o.1 = e.occurrence.1 → ¬ ((external.take n).snoc o e.occurrence).IsFWalk pairedSem zero := by
+      o.constraint = e.occurrence.constraint →
+        ¬ ((external.take n).snoc o e.occurrence).IsFWalk pairedSem zero := by
   have hbad : ∀ e ∈ small.arcs, ∀ o : Occurrence pairedInstance,
-      o.var = 2 → o.1 = e.occurrence.1 →
+      o.var = 2 → o.constraint = e.occurrence.constraint →
         ¬ ValidLabeling pairedSem (pairFlip zero o e.occurrence) := by
     rw [small_arcs]
     simp only [Finset.forall_mem_insert, Finset.mem_singleton, forall_eq]
@@ -623,7 +624,7 @@ private def oddSem (_ : Unit) : List Bool → Bool
   | [a, b, c, d] => (a != b) && (c == d)
   | _ => false
 
-private def odd : OccurrenceLabeling pairedInstance Bool := fun o => o.2.val == 0
+private def odd : OccurrenceLabeling pairedInstance Bool := fun o => o.pos.val == 0
 
 private theorem odd_even : EdgeInstance.EvenConstraints oddSem pairedInstance := by
   intro i
@@ -670,7 +671,7 @@ private def chainZero : OccurrenceLabeling chainInstance Bool := fun _ => false
 private def chainWalk : Walk chainInstance :=
   ⟨0, [(cp 0 0, cp 0 1), (cp 1 1, cp 1 2), (cp 0 2, cp 0 3)]⟩
 private def chainTime (o : Occurrence chainInstance) : ℕ :=
-  if o.1.val = 1 then 1 else if o.2.val < 2 then 0 else 2
+  if o.constraint.val = 1 then 1 else if o.pos.val < 2 then 0 else 2
 
 example : EdgeInstance chainInstance := by
   unfold EdgeInstance

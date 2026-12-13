@@ -75,8 +75,8 @@ theorem comparisonPort_eq {M : G.induced.Subgraph} (hM : M.IsMatching) (v : ℕ)
 /-- A feasible proof-only labeling, choosing exactly one port per vertex and false at pins. -/
 noncomputable def comparisonLabeling (G : Graph) (S : Finset ℕ) :
     OccurrenceLabeling G.matchingInstance Bool := fun o =>
-  if o.1.val < G.distinctVertices.length then
-    decide (o.2.val = G.comparisonPort S (G.distinctVertices.getD o.1.val 0))
+  if o.constraint.val < G.distinctVertices.length then
+    decide (o.pos.val = G.comparisonPort S (G.distinctVertices.getD o.constraint.val 0))
   else false
 
 /-- Every comparison labeling is feasible, independently of consistency or cardinality. -/
@@ -116,24 +116,24 @@ theorem positions_subset_comparison {M : G.induced.Subgraph} (hM : M.IsMatching)
   have hip := (mem_positions.mp hi).1
   refine (mem_positionsOfLabeling _ i).mpr ⟨hip, mem_selectedVariables.mpr
     ⟨(mem_vars_matchingInstance G).mpr (Or.inl ⟨i, hip, rfl⟩), fun o ho => ?_⟩⟩
-  have hv : o.var ∈ G.matchingInstance[o.1.val].scope := List.getElem_mem o.2.isLt
-  by_cases hc : o.1.val < G.distinctVertices.length
-  · let v := G.distinctVertices.getD o.1.val 0
+  have hv : o.var ∈ G.matchingInstance[o.constraint.val].scope := List.getElem_mem o.pos.isLt
+  by_cases hc : o.constraint.val < G.distinctVertices.length
+  · let v := G.distinctVertices.getD o.constraint.val 0
     have hvm : v ∈ G.vertices := mem_distinctVertices.mp (by
-      rw [show v = G.distinctVertices[o.1.val] from List.getD_eq_getElem _ _ hc]
+      rw [show v = G.distinctVertices[o.constraint.val] from List.getD_eq_getElem _ _ hc]
       exact List.getElem_mem hc)
-    have hs : G.matchingInstance[o.1.val].scope = G.matchingScope v := by
+    have hs : G.matchingInstance[o.constraint.val].scope = G.matchingScope v := by
       simp [matchingInstance, hc, v]
     have hinc := ((mem_matchingScope_even G v i).mp (hs ▸ ho ▸ hv)).2
-    have hget : (G.matchingScope v)[o.2.val]'(hs ▸ o.2.isLt) = 2 * i := by
+    have hget : (G.matchingScope v)[o.pos.val]'(hs ▸ o.pos.isLt) = 2 * i := by
       simpa only [Occurrence.var, hs] using ho
-    change (if o.1.val < G.distinctVertices.length then
-      decide (o.2.val = G.comparisonPort (positions M) v) else false) = true
+    change (if o.constraint.val < G.distinctVertices.length then
+      decide (o.pos.val = G.comparisonPort (positions M) v) else false) = true
     simp only [hc, ↓reduceIte, comparisonPort_eq hM v hvm i hi hinc,
       ← hget, (nodup_matchingScope G v).idxOf_getElem, decide_true]
-  · have hs : G.matchingInstance[o.1.val].scope =
-        [2 * G.distinctVertices[o.1.val - G.distinctVertices.length]'(by
-          have := o.1.isLt
+  · have hs : G.matchingInstance[o.constraint.val].scope =
+        [2 * G.distinctVertices[o.constraint.val - G.distinctVertices.length]'(by
+          have := o.constraint.isLt
           simp only [matchingInstance, List.length_append, List.length_map] at this
           omega) + 1] := by
       simp [matchingInstance, Nat.le_of_not_gt hc]

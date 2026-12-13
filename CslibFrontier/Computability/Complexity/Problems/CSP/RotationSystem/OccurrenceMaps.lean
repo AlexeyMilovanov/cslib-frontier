@@ -44,6 +44,6 @@ theorem argumentSuccessor_flatMapOccurrence {α Rel V : Type} (l : List α)
   apply CSP.Occurrence.eq_of_positions
   · rfl
   · simp only [argumentSuccessor, CSP.flatMapOccurrence, val_finRotate,
-      List.getElem_flatMap_prefix_add l f i.isLt o.1.isLt]
+      List.getElem_flatMap_prefix_add l f i.isLt o.constraint.isLt]
 
 end Cslib.Complexity.CSP

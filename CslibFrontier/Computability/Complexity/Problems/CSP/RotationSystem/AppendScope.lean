@@ -37,13 +37,13 @@ theorem argumentSuccessor_appendOfFnOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel
   let b := appendOfFnOccurrenceEquiv F r scope (Sum.inl (argumentSuccessor o))
   have ha := record_appendOfFnOccurrenceEquiv_inl F r scope o
   have hb := record_appendOfFnOccurrenceEquiv_inl F r scope (argumentSuccessor o)
-  have hac : a.1.val = o.1.val := congrArg OccurrenceRecord.constraint ha
-  have haj : a.2.val = o.2.val := congrArg OccurrenceRecord.pos ha
-  have hbj : b.2.val = (finRotate _ o.2).val := congrArg OccurrenceRecord.pos hb
+  have hac : a.constraint.val = o.constraint.val := congrArg OccurrenceRecord.constraint ha
+  have haj : a.pos.val = o.pos.val := congrArg OccurrenceRecord.pos ha
+  have hbj : b.pos.val = (finRotate _ o.pos).val := congrArg OccurrenceRecord.pos hb
   refine Occurrence.eq_of_positions (hac.trans (congrArg OccurrenceRecord.constraint hb).symm) ?_
-  change (finRotate _ a.2).val = b.2.val
+  change (finRotate _ a.pos).val = b.pos.val
   rw [val_finRotate, hbj, val_finRotate, haj]
-  simp only [hac, List.getElem_append_left o.1.isLt]
+  simp only [hac, List.getElem_append_left o.constraint.isLt]
 
 /-- The appended scope's actual cyclic successor is the positive `finRotate` permutation
 on its original argument positions. No condition on repeated variable labels is used. -/
@@ -55,11 +55,11 @@ theorem argumentSuccessor_appendOfFnOccurrenceEquiv_inr (F : CSP Rel V) (r : Rel
   let b := appendOfFnOccurrenceEquiv F r scope (Sum.inr (finRotate n j))
   have ha := record_appendOfFnOccurrenceEquiv_inr F r scope j
   have hb := record_appendOfFnOccurrenceEquiv_inr F r scope (finRotate n j)
-  have hac : a.1.val = F.length := congrArg OccurrenceRecord.constraint ha
-  have haj : a.2.val = j.val := congrArg OccurrenceRecord.pos ha
-  have hbj : b.2.val = (finRotate n j).val := congrArg OccurrenceRecord.pos hb
+  have hac : a.constraint.val = F.length := congrArg OccurrenceRecord.constraint ha
+  have haj : a.pos.val = j.val := congrArg OccurrenceRecord.pos ha
+  have hbj : b.pos.val = (finRotate n j).val := congrArg OccurrenceRecord.pos hb
   refine Occurrence.eq_of_positions (hac.trans (congrArg OccurrenceRecord.constraint hb).symm) ?_
-  change (finRotate _ a.2).val = b.2.val
+  change (finRotate _ a.pos).val = b.pos.val
   rw [val_finRotate, hbj, val_finRotate, haj]
   simp only [hac, List.getElem_append_right (le_refl F.length), Nat.sub_self,
     List.getElem_cons_zero, List.length_ofFn]

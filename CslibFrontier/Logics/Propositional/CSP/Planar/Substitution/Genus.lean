@@ -247,17 +247,16 @@ private theorem isChain_incidenceBlock_colors
           fun j => (Dart.colorAtIndex (replacementColors gadgets B F Pg K) (2 * j),
             Dart.colorAtIndex (replacementColors gadgets B F Pg K) (2 * j + 1))) ++
         [(Ps (incidenceDart o true), Ps (incidenceDart o true))]) := by
-  let a : Fin (srcArity F[o.1.val].rel) :=
-    Fin.cast (hF F[o.1.val] (List.getElem_mem o.1.isLt)) o.2
-  have ho : arityOccurrence F hF o.1 a = o := CSP.Occurrence.eq_of_positions rfl rfl
-  have h := isChain_shifted_boundaryColors gadgets witnesses B F Pg K o.1 (Sum.inl a) _ _
-    (isChain_freeBoundaryBlock_colors (gadgets F[o.1.val].rel) (witnesses F[o.1.val].rel) a
-      (Pg o.1) (hg o.1))
-  have hrev : (incidenceDart (gadgetProbeOccurrence (gadgets F[o.1.val].rel) a) false).reverse =
-      incidenceDart (gadgetProbeOccurrence (gadgets F[o.1.val].rel) a) true := rfl
+  let i := o.constraint
+  let r := F[i.val].rel
+  let a : Fin (srcArity r) := Fin.cast (hF F[i.val] (List.getElem_mem i.isLt)) o.pos
+  have ho : arityOccurrence F hF i a = o := CSP.Occurrence.eq_of_positions rfl rfl
+  have h := isChain_shifted_boundaryColors gadgets witnesses B F Pg K i (Sum.inl a) _ _
+    (isChain_freeBoundaryBlock_colors (gadgets r) (witnesses r) a (Pg i) (hg i))
+  have hrev : (incidenceDart (gadgetProbeOccurrence (gadgets r) a) false).reverse =
+      incidenceDart (gadgetProbeOccurrence (gadgets r) a) true := rfl
   rw [hrev, hKvar, hKcenter, ho] at h
-  change List.IsChain _ (_ :: ((incidenceBlock _ _ F
-    (2 * incidenceEdgeIndex o)).map _) ++ _)
+  change List.IsChain _ (_ :: ((incidenceBlock _ _ F (2 * incidenceEdgeIndex o)).map _) ++ _)
   rw [incidenceBlock_occurrence]
   exact h
 

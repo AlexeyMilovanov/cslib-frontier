@@ -56,7 +56,7 @@ Invalid records return the supplied variable's dense name; actual occurrences ne
 
 /-- Actual ordered occurrences read the next scope variable, with cyclic wraparound. -/
 @[simp] theorem polygonNext_occurrence (o : F.Occurrence) :
-    polygonNext F o.1 o.2 o.var = F.distinctVars.idxOf (argumentSuccessor o).var := by
+    polygonNext F o.constraint o.pos o.var = F.distinctVars.idxOf (argumentSuccessor o).var := by
   simp [polygonNext]
 
 /-- Dense occurring variables and one listed cyclic-scope edge per occurrence. -/
