@@ -961,8 +961,7 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     {liftReg : Fin r → Fin r'} (embR : RData r → RData r') (Inv : RData r → Prop)
     (OpOk : Op B r → Prop) (AllowShrink : Prop) (hK : 1 ≤ K)
     (hfr : ∀ x, x.frontier ≤ L_peak → (embR x).frontier ≤ L_peak')
-    (hset : ∀ x (i : Fin r) v, embR (x.set i v) = (embR x).set (liftReg i) v)
-    (hInv_set : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
+    (hcond : ∀ (t : Cond r) x, (t.rename liftReg).Holds (embR x).toData ↔ t.Holds x.toData)
     (hOp : ∀ o x y, OpOk o → x.frontier ≤ L_peak → Inv x → evalResizable w o x = some y →
       Inv y ∧ RDemonicExec w L_peak' (compileOp o) (embR x) K (· = embR y))
     (hGrow : ∀ dst x, x.frontier + 1 ≤ L_peak → Fits w (x.frontier + 1) → Inv x →
@@ -979,8 +978,6 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
     (h : RDemonicExec w L_peak c x T P) (hinv : Inv x) : RDemonicExec w L_peak'
       (expandRCodeWithGrow compileOp compileGrow liftReg c) (embR x) (K * T)
       (fun y' => ∃ y, y' = embR y ∧ P y ∧ Inv y) := by
-  have hreg := rreg_of_set_eq hset
-  have hcond := rcond_of_reg_eq hreg
   induction h with
   | skip hf hp => exact .skip (hfr _ hf) ⟨_, rfl, hp, hinv⟩
   | op hf ho hp =>
@@ -992,10 +989,6 @@ theorem expandRCodeWithGrow_demonicExec_if {B B' : Basis} {r r' w L_peak L_peak'
   | shrink hf h1 hp =>
     obtain ⟨h1', heq, hy⟩ := hShrink (hShrinkOk.resolve_right id) _ hf h1 hinv
     exact .mono (.shrink (hfr _ hf) h1' (heq ▸ ⟨_, rfl, hp, hy⟩)) (by simpa using hK) fun _ => id
-  | @rand dst src x_r _ hf hfit hp =>
-    exact .mono (.rand (hfr _ hf) (hreg x_r src ▸ hfit) fun v hv => ⟨_, (hset _ dst v).symm,
-      hp v (hreg x_r src ▸ hv), hInv_set _ dst src v hinv (hreg x_r src ▸ hv)⟩)
-      (by simpa using hK) fun _ => id
   | seq _ _ ih₁ ih₂ =>
     exact ((ih₁ hCode.1 (hShrinkOk.imp id And.left) hinv).seq fun _ ⟨y, hy_eq, hq, hy⟩ =>
       hy_eq ▸ ih₂ y hq hCode.2 (hShrinkOk.imp id And.right) hy).mono (Nat.mul_add K _ _).ge
@@ -1088,8 +1081,8 @@ theorem expandRCodeWithGrow_execRCodeDist_if {B B' : Basis} {r r' w L_peak L_pea
   clear h hinv
   induction h₀ with
   | @of_demonicExec L_p n c₀ x₀ y₀ hd =>
-    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hset
-      hInv_set hOp hGrow hShrink hCode hShrinkOk (hd.mono_peak hL_bound) hinv₀
+    have hd' := expandRCodeWithGrow_demonicExec_if embR Inv OpOk AllowShrink hK hfr hcond
+      hOp hGrow hShrink hCode hShrinkOk (hd.mono_peak hL_bound) hinv₀
     obtain ⟨_, ⟨z, _, hz_eq, hinvz⟩, _⟩ := hd'.exists_post_frontier_le
     refine ⟨(ExecRCodeDist.of_demonicExec (hd'.mono le_rfl fun _ ⟨_, hy1, hy2, _⟩ =>
       hy1.trans (congrArg embR hy2))).congr_dist (by simp [PMF.pure_map]) (by simp),

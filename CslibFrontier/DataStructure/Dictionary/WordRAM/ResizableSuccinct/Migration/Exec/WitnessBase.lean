@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.StreamStep
-import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 
 /-!
 # Retained `RealizesBounded` Witnesses and Scratch Budget for Epoch Migration
@@ -26,38 +25,29 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.WordRAM.Realization
 
 /-- Retained `RealizesBounded` witness for `computeTargetCapProg`. -/
-noncomputable def wTargetCap := randFreeWitness realizesBounded_computeTargetCap
+noncomputable def wTargetCap :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_computeTargetCap
 /-- Retained `RealizesBounded` witness for `writeEpochParamsGenProg`. -/
-noncomputable def wWriteParams := randFreeWitness realizesBounded_writeEpochParamsGen
+noncomputable def wWriteParams :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_writeEpochParamsGen
 /-- Retained `RealizesBounded` witness for `copyRightwardProg`. -/
-noncomputable def wCopyRight := randFreeWitness realizesBounded_copyRightward
+noncomputable def wCopyRight :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_copyRightward
 /-- Retained `RealizesBounded` witness for `copyLeftwardProg`. -/
-noncomputable def wCopyLeft := randFreeWitness realizesBounded_copyLeftward
+noncomputable def wCopyLeft :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_copyLeftward
 /-- Retained `RealizesBounded` witness for `initNewEpochMetaProg`. -/
-noncomputable def wInitNewMeta := randFreeWitness realizesBounded_initNewEpochMeta
+noncomputable def wInitNewMeta :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_initNewEpochMeta
 /-- Retained `RealizesBounded` witness for `readOldItemKeyValGenProg`. -/
-noncomputable def wReadOldKV := randFreeWitness realizesBounded_readOldItemKeyValGen
+noncomputable def wReadOldKV :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_readOldItemKeyValGen
 /-- Retained `RealizesBounded` witness for `streamInsertFreshGenProg`. -/
-noncomputable def wStreamIns := randFreeWitness realizesBounded_streamInsertFreshGen
+noncomputable def wStreamIns :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_streamInsertFreshGen
 /-- Retained `RealizesBounded` witness for `streamAllItemsProg`. -/
-noncomputable def wStreamAll := randFreeWitness realizesBounded_streamAllItems
-
-@[simp] theorem isRandFree_wTargetCap {r : ℕ} (fr : Fin r) (src tmp) :
-    (wTargetCap.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wWriteParams {r : ℕ} (fr : Fin r) (src tmp) :
-    (wWriteParams.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wCopyRight {r : ℕ} (fr : Fin r) (src tmp) :
-    (wCopyRight.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wCopyLeft {r : ℕ} (fr : Fin r) (src tmp) :
-    (wCopyLeft.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wInitNewMeta {r : ℕ} (fr : Fin r) (src tmp) :
-    (wInitNewMeta.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wReadOldKV {r : ℕ} (fr : Fin r) (src tmp) :
-    (wReadOldKV.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wStreamIns {r : ℕ} (fr : Fin r) (src tmp) :
-    (wStreamIns.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wStreamAll {r : ℕ} (fr : Fin r) (src tmp) :
-    (wStreamAll.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
+noncomputable def wStreamAll :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_streamAllItems
 
 /-- Combined `RealizesBounded` scratch-register budget above register `160` across all epoch
 migration subroutines. -/

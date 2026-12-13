@@ -87,10 +87,6 @@ theorem not_readsWidth_migrateSetupParamsCode : ¬migrateSetupParamsCode.ReadsWi
     not_readsWidth_migrateLoadOldCode, not_readsWidth_migrateComputeArenaCode,
     not_readsWidth_loadBlockUpTo]
 
-theorem isRandFree_migrateSetupParamsCode : migrateSetupParamsCode.IsRandFree := by
-  simp [migrateSetupParamsCode, migrateLoadOldCode, migrateComputeArenaCode, RCode.IsRandFree,
-    isRandFree_loadAtOffCode, isRandFree_loadBlockUpTo]
-
 private theorem migrateLoadOldCode_exec {U V w N_old n n_init base L_peak : ℕ}
     {θ_old : QuotHashSeed U N_old} {s_abs : Dictionary.State U} {x : RData rResize}
     (hx : x.Bounded w) (hn : 1 ≤ n) (hev : EpochValid U n N_old)

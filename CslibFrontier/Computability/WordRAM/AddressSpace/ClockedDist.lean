@@ -22,8 +22,7 @@ This module builds the flat peak-frontier and exact-PMF halting contract
 `CslibFrontier.Computability.WordRAM.AddressSpace.Randomized`. It serves as the staged
 universe-polymorphic (`ι : Type*`), multi-address-space replacement tracked in issue `#13293`,
 separate from `CslibFrontier.Computability.WordRAM.Resizable.Clocked`, which is specialized to a
-single array in `Type`, includes `.rand` inside `RDemonicExec` (declared in `Resizable.Basic`,
-imported by `Resizable.Clocked`), weights expected steps by active `runningSet` mass rather than
+single array in `Type`, weights expected steps by active `runningSet` mass rather than
 `(Outcome.haltedSet ι r)ᶜ`, and stores CPU registers inside halted outcomes.
 
 Because `CodeExecPeak` has no `.rand` constructor, fixing an adaptive adversary `adv` collapses any

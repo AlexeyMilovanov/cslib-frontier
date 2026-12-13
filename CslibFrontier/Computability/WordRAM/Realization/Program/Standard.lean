@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Program
-public import CslibFrontier.Computability.WordRAM.Realization.Witness
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -27,8 +26,6 @@ next-free address must fit even for an empty input; this is not a width-zero ini
   program.
 * `Realization.stripRandCode`: replaces `.rand` nodes in structured `Code B r` with `.skip` so
   already successful deterministic runs transfer to a `Code.IsRandFree` program.
-* `Realization.randFreeWitness`: wraps a `RealizesBounded` certificate via `stripRandCode` into a
-  `RealizesBounded.Witness` whose emitted programs are syntactically `Code.IsRandFree`.
 
 ## Main results
 
@@ -37,12 +34,9 @@ next-free address must fit even for an empty input; this is not a width-zero ini
   rand-free flat program preserving `¬ReadsWidth`, halting steps, and already successful
   deterministic `Runs`.
 * `Realization.isRandFree_stripRandCode`, `Realization.not_readsWidth_stripRandCode`,
-  `Realization.exec_stripRandCode`, `Realization.execWithin_stripRandCode`,
-  `Realization.execBoundedExact_stripRandCode`: `stripRandCode` produces a rand-free structured
-  program preserving `¬ReadsWidth` and already successful deterministic `Exec`, `ExecWithin`, and
-  `ExecBoundedExact` runs.
-* `Realization.isRandFree_randFreeWitness`: every program emitted by `randFreeWitness` is
-  syntactically `Code.IsRandFree`.
+  `Realization.exec_stripRandCode`, `Realization.execWithin_stripRandCode`: `stripRandCode`
+  produces a rand-free structured program preserving `¬ReadsWidth` and already successful
+  deterministic `Exec` and `ExecWithin` runs.
 * `Realizes.exists_standard_init_program_state_from_words`: one flat program for independent
   raw memory and register arguments, related by their input prefix.
 * `Realizes.exists_standard_basis_init_program_state_from_words`: standard-basis width-blind
@@ -175,49 +169,6 @@ theorem execWithin_stripRandCode {B : Basis} {r w T : ℕ} {c : Code B r} {x y :
     (h : ExecWithin w c x y T) : ExecWithin w (stripRandCode c) x y T :=
   let ⟨n, hn, he⟩ := h
   ⟨n, hn, exec_stripRandCode he⟩
-
-/-- Already successful deterministic `ExecBoundedExact` runs of `c` transfer verbatim to
-`stripRandCode c`. -/
-theorem execBoundedExact_stripRandCode {B : Basis} {r w L n : ℕ} {c : Code B r}
-    {x y : Data r} (h : ExecBoundedExact w L c x y n) :
-    ExecBoundedExact w L (stripRandCode c) x y n := by
-  induction h with
-  | skip => exact .skip
-  | op hb ho => exact .op hb ho
-  | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc => exact .loop_exit hc
-  | loop_iter hc _ _ ihb ihl => exact ihb.loop_iter hc ihl
-  | loopUntil_exit hc => exact .loopUntil_exit hc
-  | loopUntil_iter hc _ _ ihb ihl => exact ihb.loopUntil_iter hc ihl
-
-/-- Wrap a `RealizesBounded` certificate via `stripRandCode` so its emitted `Code` is syntactically
-`Code.IsRandFree` while preserving `¬ReadsWidth` and every `ExecBounded` run. -/
-noncomputable def randFreeWitness {B : Basis} {δ α : Type} {k l : ℕ}
-    {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
-    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : RealizesBounded B p input output safe work) :
-    RealizesBounded.Witness B p input output safe work :=
-  let W := RealizesBounded.Witness.ofRealizesBounded h
-  { scratchSize := W.scratchSize
-    factor := W.factor
-    code := fun fr src tmp => stripRandCode (W.code fr src tmp)
-    code_spec := fun fr src tmp hi hd hf hs =>
-      let ⟨hnrw, hrun⟩ := W.code_spec fr src tmp hi hd hf hs
-      ⟨not_readsWidth_stripRandCode hnrw, fun w d x hx hin hsafe hv =>
-        let ⟨y, ⟨n, hn, hex⟩, hm, hout, hframe⟩ := hrun w d x hx hin hsafe hv
-        ⟨y, ⟨n, hn, execBoundedExact_stripRandCode hex⟩, hm, hout, hframe⟩⟩ }
-
-/-- Every program emitted by `randFreeWitness` is syntactically `Code.IsRandFree`. -/
-@[simp] theorem isRandFree_randFreeWitness {B : Basis} {δ α : Type} {k l : ℕ}
-    {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
-    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : RealizesBounded B p input output safe work) {r : ℕ}
-    (fr : Fin r) (src : Fin k → Fin r)
-    (tmp : Fin (l + (randFreeWitness h).scratchSize + 1) → Fin r) :
-    ((randFreeWitness h).code fr src tmp).IsRandFree :=
-  isRandFree_stripRandCode _
 
 private abbrev registers (k l n : ℕ) : ℕ := 1 + (k + (l + n + 1))
 

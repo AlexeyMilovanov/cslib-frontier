@@ -51,9 +51,6 @@ theorem not_readsWidth_migrateSetupShiftCode : ¬migrateSetupShiftCode.ReadsWidt
   simp [migrateSetupShiftCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin,
     growZeroCode_not_readsWidth]
 
-theorem isRandFree_migrateSetupShiftCode : migrateSetupShiftCode.IsRandFree := by
-  simp [migrateSetupShiftCode, RCode.IsRandFree, growZeroCode_isRandFree]
-
 theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     {θ_old : QuotHashSeed U N_old} {s_abs : Dictionary.State U} {x s₈ : RData rResize}
     (hn : 1 ≤ n) (hev : EpochValid U n N_old)

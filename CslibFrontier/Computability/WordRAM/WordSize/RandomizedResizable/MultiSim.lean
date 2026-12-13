@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -222,61 +221,67 @@ private theorem rMulti_rand_rSim {r C a base w₁ w₂ Lp n : ℕ}
     ((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1))
   if isUntil then .loopUntil guard step else .loop guard step
 
-private theorem rMulti_bodyCond {α : Type*} {isExact : Bool} {C a r base S_out w₁ w₂ n : ℕ}
+private theorem rMulti_bodyCond {isExact : Bool} {C a r base S_out w₁ w₂ n : ℕ}
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
-    (cond : Cond r) (body : RCode (wordBasis isExact) r) {Q : α → RData r → Prop} {x : RData n}
-    {μ₁ : PMF α} {T₁ : ℝ≥0∞} {mem₀ : ℕ → ℕ} (hmem : ∀ j < base, x.mem j = mem₀ j)
-    (hpost : ∀ z ∈ μ₁.support, ∀ y, Q z y → y.frontier ≤ S_out)
+    (cond : Cond r) (body : RCode (wordBasis isExact) r) {x : RData n}
+    {μ₁ : PMF (RData r)} {T₁ : ℝ≥0∞} {mem₀ : ℕ → ℕ} (hmem : ∀ j < base, x.mem j = mem₀ j)
+    (hpost : ∀ y ∈ μ₁.support, y.frontier ≤ S_out)
     (hb : RSim w₂ (base + packedWords S_out w₁ w₂)
-      (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧
+      (fun y v => v.Bounded w₂ ∧
         RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
         ∀ j < base, v.mem j = x.mem j)
       ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f) x μ₁
         T₁) :
     let D := 3 * oversampleCap C a
     RSim w₂ (base + packedWords S_out w₁ w₂)
-      (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
         RMultiLoopSynced r D cond y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j)
       (((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f).seq
         (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f))
       x μ₁ (T₁ + (6 * D + 5 : ℕ)) := by
   let D := 3 * oversampleCap C a
   have hst : RSim w₂ (base + packedWords S_out w₁ w₂)
-      (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
         RMultiLoopSynced r D cond y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j)
       (((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f).seq
         (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f))
       x (μ₁.bind PMF.pure) (T₁ + ∑' z, μ₁ z * (6 * D + 5 : ℕ)) :=
-    rSim_seq hb fun z hz v ⟨y, hzy, hvb, hvr, hvm⟩ =>
+    rSim_seq hb fun y hy v ⟨hvb, hvr, hvm⟩ =>
       rSim_pure_mono (rMulti_cond_rSim hf hw₂ cond hvb
-        (hvr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hpost z hz y hzy) le_rfl) base)
+        (hvr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hpost y hy) le_rfl) base)
         hvr) le_rfl fun w ⟨_, hwb, hwr, hws, hwm⟩ =>
-          ⟨y, hzy, hwb, hwr, hws, fun j hj => (hwm j hj).trans ((hvm j hj).trans (hmem j hj))⟩
+          ⟨hwb, hwr, hws, fun j hj => (hwm j hj).trans ((hvm j hj).trans (hmem j hj))⟩
   rw [PMF.bind_pure, ENNReal.tsum_mul_right, μ₁.tsum_coe, one_mul] at hst
   exact fun {p pc} hp => hst hp
 
-private theorem rMulti_branch {α : Type*} {isExact : Bool} {C a r base S_out w₁ w₂ maxBits n : ℕ}
+private theorem rMulti_branch {isExact : Bool} {C a r base S_out w₁ w₂ maxBits n : ℕ}
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
     (takePos : Bool) (cond : Cond r) (pos neg : RCode (wordBasis isExact) r) {x₀ : RData r}
-    {Rel : (ℕ → ℕ) → α → RData n → Prop}
-    (hframe : ∀ m₁ m₂, (∀ j < base, m₁ j = m₂ j) → ∀ z v, Rel m₁ z v → Rel m₂ z v)
-    {μb : PMF α} {Tb : ℝ≥0∞} (hx₀ : x₀.frontier ≤ S_out)
+    {μb : PMF (RData r)} {Tb : ℝ≥0∞} (hx₀ : x₀.frontier ≤ S_out)
     (hc : if takePos then cond.Holds x₀.toData else ¬cond.Holds x₀.toData)
     (ih : ∀ u, u.Bounded w₂ → RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (u.comap f) →
-      RSim w₂ (base + packedWords S_out w₁ w₂) (Rel u.mem)
+      RSim w₂ (base + packedWords S_out w₁ w₂)
+        (fun y v => v.Bounded w₂ ∧
+          RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
+          ∀ j < base, v.mem j = u.mem j)
         ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
           (if takePos then pos else neg)).rename f) u μb
         ((randMultiStepFactor C a maxBits : ℝ≥0∞) * Tb))
     (x : RData n) (hxb : x.Bounded w₂)
     (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f)) :
+    let D := 3 * oversampleCap C a
     let step : ℝ≥0∞ := if takePos then 1 else 2
-    RSim w₂ (base + packedWords S_out w₁ w₂) (Rel x.mem)
+    RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
       ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
         (.branch cond pos neg)).rename f) x μb
       ((randMultiStepFactor C a maxBits : ℝ≥0∞) * (Tb + step)) := fun {p pc} hp => by
   let D := 3 * oversampleCap C a
   set F := randMultiStepFactor C a maxBits
   set sC := 6 * D + 5
+  let Rel (m : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = m j
   have hFcond : (sC : ℝ≥0∞) + 2 ≤ F := by exact_mod_cast randMultiStepFactor_ge_cond C a maxBits
   rw [compileRCodeMultiWithRand_branch, RCode.rename, RCode.rename] at hp ⊢
   dsimp only [Cond.rename] at hp ⊢
@@ -302,7 +307,7 @@ private theorem rMulti_branch {α : Type*} {isExact : Bool} {C a r base S_out w�
             (by
               change u.regs _ = u.regs _
               exact (hcond.mpr hc).trans hone.symm) (ih u hub hur))
-            le_rfl (fun z _ v => hframe _ _ hum z v) hp'
+            le_rfl (fun _ _ _ ⟨h1, h2, h3⟩ => ⟨h1, h2, fun j hj => (h3 j hj).trans (hum j hj)⟩) hp'
         | false =>
           dsimp only [Bool.false_eq_true, ↓reduceIte, step] at hc ⊢
           exact rSim_mono (rSim_branch_neg
@@ -312,7 +317,7 @@ private theorem rMulti_branch {α : Type*} {isExact : Bool} {C a r base S_out w�
               change u.regs _ ≠ u.regs _
               exact fun he => mt hcond.mp hc (he.trans hone))
             (ih u hub hur))
-            le_rfl (fun z _ v => hframe _ _ hum z v) hp'
+            le_rfl (fun _ _ _ ⟨h1, h2, h3⟩ => ⟨h1, h2, fun j hj => (h3 j hj).trans (hum j hj)⟩) hp'
   rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul] at hseq
   refine rSim_mono hseq ?_ (fun _ _ _ h => h) hp
   rw [mul_add, ← add_assoc, add_comm (sC : ℝ≥0∞), add_assoc]
@@ -327,21 +332,24 @@ private theorem rMulti_branch {α : Type*} {isExact : Bool} {C a r base S_out w�
       rw [← one_add_one_eq_two, mul_add, mul_one]
       exact le_self_add)
 
-private theorem rMulti_loopPre {α : Type*} {isExact : Bool} {C a r base S' w₁ w₂ maxBits n : ℕ}
+private theorem rMulti_loopPre {isExact : Bool} {C a r base S' w₁ w₂ maxBits n : ℕ}
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
     (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r) {x₀ : RData r}
-    {Rel : (ℕ → ℕ) → α → RData n → Prop}
-    (hframe : ∀ m₁ m₂, (∀ j < base, m₁ j = m₂ j) → ∀ z v, Rel m₁ z v → Rel m₂ z v)
-    {μ₀ : PMF α} {T₀ : ℝ≥0∞} (hx₀ : x₀.frontier ≤ S')
+    {μ₀ : PMF (RData r)} {T₀ : ℝ≥0∞} (hx₀ : x₀.frontier ≤ S')
     (hge : ((6 * (3 * oversampleCap C a) + 5 : ℕ) : ℝ≥0∞) ≤
       (randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀)
     (hin : ∀ x, x.Bounded w₂ → RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f) →
       RMultiLoopSynced r (3 * oversampleCap C a) cond x₀ (x.comap f) →
-      RSim w₂ (base + packedWords S' w₁ w₂) (Rel x.mem)
+      RSim w₂ (base + packedWords S' w₁ w₂)
+        (fun y v => v.Bounded w₂ ∧
+          RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
+          ∀ j < base, v.mem j = x.mem j)
         ((rMultiLoopCode C a isU cond body).rename f) x μ₀
         ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀ - (6 * (3 * oversampleCap C a) + 5 : ℕ))) :
     let D := 3 * oversampleCap C a
     let Lp := base + packedWords S' w₁ w₂
+    let Rel (m : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = m j
     (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
       RSim w₂ Lp (Rel x.mem) ((compileRCodeMultiWithRand isExact (oversampleCap C a)
         (rMultiRand C a) (if isU then .loopUntil cond body else .loop cond body)).rename f)
@@ -356,6 +364,8 @@ private theorem rMulti_loopPre {α : Type*} {isExact : Bool} {C a r base S' w₁
   let D := 3 * oversampleCap C a
   set F := randMultiStepFactor C a maxBits
   set sC := 6 * D + 5
+  let Rel (m : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = m j
   refine ⟨fun x hxb hr {p pc} hp => ?_, fun isU' cond' body' heq => by
     cases isU <;> cases isU' <;> cases heq
     · exact hin
@@ -377,37 +387,41 @@ private theorem rMulti_loopPre {α : Type*} {isExact : Bool} {C a r base S' w₁
     rSim_seq (rMulti_cond_rSim hf hw₂ cond hxb hfr hr)
       fun _ _ u ⟨hu_eq, hub, hur, hsy, hum⟩ => by
         subst hu_eq
-        exact rSim_mono (hin u hub hur hsy) le_rfl fun z _ v => hframe _ _ hum z v
+        exact rSim_mono (hin u hub hur hsy) le_rfl fun _ _ _ ⟨h1, h2, h3⟩ =>
+          ⟨h1, h2, fun j hj => (h3 j hj).trans (hum j hj)⟩
   rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, add_tsub_cancel_of_le hge] at hs
   exact hs hp
 
-private theorem rMulti_loopIter {α β : Type*} {isExact : Bool}
+private theorem rMulti_loopIter {isExact : Bool}
     {C a r base S_out w₁ w₂ maxBits n : ℕ}
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
     (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r) {x₀ : RData r}
-    {Q : α → RData r → Prop} {Rel₂ : (ℕ → ℕ) → β → RData n → Prop}
-    (hframe₂ : ∀ m₁ m₂, (∀ j < base, m₁ j = m₂ j) → ∀ z v, Rel₂ m₁ z v → Rel₂ m₂ z v)
-    {μ₁ : PMF α} {μ₂ : α → PMF β} {T₁ : ℝ≥0∞} {T₂ : α → ℝ≥0∞}
-    (hx₀ : x₀.frontier ≤ S_out) (hpost : ∀ z ∈ μ₁.support, ∀ y, Q z y → y.frontier ≤ S_out)
+    {μ₁ : PMF (RData r)} {μ₂ : RData r → PMF (RData r)} {T₁ : ℝ≥0∞} {T₂ : RData r → ℝ≥0∞}
+    (hx₀ : x₀.frontier ≤ S_out) (hpost : ∀ y ∈ μ₁.support, y.frontier ≤ S_out)
     (hc : if isU then ¬cond.Holds x₀.toData else cond.Holds x₀.toData)
     (ihb : ∀ x, x.Bounded w₂ → RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f) →
       RSim w₂ (base + packedWords S_out w₁ w₂)
-        (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧
+        (fun y v => v.Bounded w₂ ∧
           RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
           ∀ j < base, v.mem j = x.mem j)
         ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f)
         x μ₁ ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₁))
-    (ihl : ∀ z ∈ μ₁.support, ∀ y, Q z y → ∀ u, u.Bounded w₂ →
+    (ihl : ∀ y ∈ μ₁.support, ∀ u, u.Bounded w₂ →
       RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (u.comap f) →
       RMultiLoopSynced r (3 * oversampleCap C a) cond y (u.comap f) →
-      RSim w₂ (base + packedWords S_out w₁ w₂) (Rel₂ u.mem)
-        ((rMultiLoopCode C a isU cond body).rename f) u (μ₂ z)
-        ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₂ z - (6 * (3 * oversampleCap C a) + 5 : ℕ))) :
+      RSim w₂ (base + packedWords S_out w₁ w₂)
+        (fun z v => v.Bounded w₂ ∧
+          RMultiRel r (3 * oversampleCap C a) base w₁ w₂ z (v.comap f) ∧
+          ∀ j < base, v.mem j = u.mem j)
+        ((rMultiLoopCode C a isU cond body).rename f) u (μ₂ y)
+        ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₂ y - (6 * (3 * oversampleCap C a) + 5 : ℕ))) :
     let D := 3 * oversampleCap C a
     let Lp := base + packedWords S_out w₁ w₂
+    let Rel (m : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = m j
     let T_tot := T₁ + 2 + ∑' z, μ₁ z * T₂ z
     (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
-      RSim w₂ Lp (Rel₂ x.mem) ((compileRCodeMultiWithRand isExact (oversampleCap C a)
+      RSim w₂ Lp (Rel x.mem) ((compileRCodeMultiWithRand isExact (oversampleCap C a)
         (rMultiRand C a) (if isU then .loopUntil cond body else .loop cond body)).rename f)
         x (μ₁.bind μ₂) ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T_tot)) ∧
     (∀ isU' cond' body',
@@ -415,7 +429,7 @@ private theorem rMulti_loopIter {α β : Type*} {isExact : Bool}
         (if isU' then .loopUntil cond' body' else .loop cond' body') →
       ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
         RMultiLoopSynced r D cond' x₀ (x.comap f) →
-        RSim w₂ Lp (Rel₂ x.mem) ((rMultiLoopCode C a isU' cond' body').rename f)
+        RSim w₂ Lp (Rel x.mem) ((rMultiLoopCode C a isU' cond' body').rename f)
           x (μ₁.bind μ₂) ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T_tot - (6 * D + 5 : ℕ))) := by
   let D := 3 * oversampleCap C a
   set F := randMultiStepFactor C a maxBits
@@ -425,7 +439,7 @@ private theorem rMulti_loopIter {α β : Type*} {isExact : Bool}
     rw [mul_add, mul_add]
     exact (show (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * 2 by exact_mod_cast (by omega)).trans
       (le_add_self.trans le_self_add)
-  refine rMulti_loopPre hf hw₂ isU cond body hframe₂ hx₀ hge fun x hxb hr hsy {p pc} hp => ?_
+  refine rMulti_loopPre hf hw₂ isU cond body hx₀ hge fun x hxb hr hsy {p pc} hp => ?_
   have hent : ((rMultiLoopCode C a isU cond body).rename f).Enters x
       (((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f).seq
         (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f)) := by
@@ -434,11 +448,12 @@ private theorem rMulti_loopIter {α β : Type*} {isExact : Bool}
     | true => exact .loopUntil (fun he => mt hsy.2.mp hc (he.trans hsy.1))
   refine rSim_mono (rSim_loop_enter
     (hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base) hent
-    (fun z hz u ⟨y, hzy, _, hur, _, _⟩ => hur.frontier_eq ▸ Nat.add_le_add_left
-      (packedWords_mono (hpost z hz y hzy) le_rfl) base)
+    (fun y hy u ⟨_, hur, _, _⟩ => hur.frontier_eq ▸ Nat.add_le_add_left
+      (packedWords_mono (hpost y hy) le_rfl) base)
     (rMulti_bodyCond hf hw₂ cond body (fun _ _ => rfl) hpost (ihb x hxb hr))
-    fun z hz u ⟨y, hzy, hub, hur, hsy', hum⟩ => rSim_mono (ihl z hz y hzy u hub hur hsy')
-      le_rfl (fun w _ v => hframe₂ _ _ hum w v)) ?_ (fun _ _ _ h => h) hp
+    fun y hy u ⟨hub, hur, hsy', hum⟩ => rSim_mono (ihl y hy u hub hur hsy')
+      le_rfl (fun _ _ _ ⟨h1, h2, h3⟩ => ⟨h1, h2, fun j hj => (h3 j hj).trans (hum j hj)⟩))
+    ?_ (fun _ _ _ h => h) hp
   refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
   change (F : ℝ≥0∞) * T₁ + sC + 2 + _ + sC ≤ (F : ℝ≥0∞) * (T₁ + 2 + ∑' z, μ₁ z * T₂ z)
   rw [mul_add, mul_add, ← ENNReal.tsum_mul_left]
@@ -451,198 +466,6 @@ private theorem rMulti_loopIter {α β : Type*} {isExact : Bool}
         rw [add_assoc ((F : ℝ≥0∞) * T₁), add_assoc ((F : ℝ≥0∞) * T₁)]
     _ ≤ (F : ℝ≥0∞) * T₁ + (F : ℝ≥0∞) * 2 + ∑' z, (F : ℝ≥0∞) * (μ₁ z * T₂ z) :=
         add_le_add (add_le_add le_rfl (by exact_mod_cast (by omega : sC + 2 + sC ≤ F * 2))) le_rfl
-
-private theorem rMultiPred_atom {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n T₀ : ℕ}
-    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
-    {c₀ : RCode (wordBasis isExact) r} {x₀ : RData r} {P₀ : RData r → Prop}
-    (hrf : c₀.IsRandFree) (hmb : rMaxConstBits c₀ ≤ maxBits)
-    (heq : compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) c₀ =
-      compileRCodeMulti isExact (oversampleCap C a) c₀)
-    (hd : RDemonicExec w₁ S_peak c₀ x₀ T₀ P₀) (x : RData n) (hxb : x.Bounded w₂)
-    (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f)) :
-    RSimPred w₂ (base + packedWords S_peak w₁ w₂)
-      (fun y v => v.Bounded w₂ ∧ RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
-        ∀ j < base, v.mem j = x.mem j)
-      ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) c₀).rename f)
-      x P₀ ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀) := by
-  let cap := oversampleCap C a
-  let D := 3 * cap
-  set F := randMultiStepFactor C a maxBits
-  rw [heq]
-  have hmul : multiStepFactor cap (rMaxConstBits c₀) * T₀ ≤ F * T₀ :=
-    Nat.mul_le_mul_right T₀ ((show multiStepFactor cap (rMaxConstBits c₀) ≤
-      multiStepFactor cap maxBits by
-        dsimp [multiStepFactor]
-        nlinarith).trans (le_max_left _ _))
-  have hren : RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-      ((compileRCodeMulti isExact cap c₀).rename f) x (F * T₀)
-      (fun v => ∃ y, P₀ y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
-        ∀ j < base, v.mem j = x.mem j) :=
-    ((compileRCodeMulti_exec hw₂ (cap_mul_le hC) hfitEnd hrf hr hd).rename hf).mono hmul <| by
-      rintro v ⟨u, ⟨y, hpy, hry, hmu⟩, hv⟩
-      subst hv
-      exact ⟨y, hpy, hry.tgt_bounded.extend hf hxb, by rwa [RData.comap_extend hf], hmu⟩
-  exact fun {p pc} hp => Nat.cast_mul (α := ℝ≥0∞) F T₀ ▸
-    rSim_of_demonic (Rel := fun (_ : Unit) v => ∃ y, P₀ y ∧ v.Bounded w₂ ∧
-      RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = x.mem j) (y := ()) hren hp
-
-private theorem rMultiPred_loopExit {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n : ℕ}
-    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n}
-    (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r)
-    {x₀ : RData r} {P₀ : RData r → Prop} (hL : x₀.frontier ≤ S_peak)
-    (hc : if isU then cond.Holds x₀.toData else ¬cond.Holds x₀.toData) (hp_y : P₀ x₀)
-    (x : RData n) (hxb : x.Bounded w₂)
-    (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f))
-    (hsy : RMultiLoopSynced r (3 * oversampleCap C a) cond x₀ (x.comap f)) :
-    let D := 3 * oversampleCap C a
-    let k : ℕ := if isU then 1 else 2
-    RSimPred w₂ (base + packedWords S_peak w₁ w₂)
-      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
-        ∀ j < base, v.mem j = x.mem j)
-      ((rMultiLoopCode C a isU cond body).rename f) x P₀
-      ((randMultiStepFactor C a maxBits : ℝ≥0∞) * k - (6 * D + 5 : ℕ)) := fun {p pc} hp => by
-  let D := 3 * oversampleCap C a
-  set F := randMultiStepFactor C a maxBits
-  set sC := 6 * D + 5
-  have hFcond : sC + 2 ≤ F := randMultiStepFactor_ge_cond C a maxBits
-  have hfr : x.frontier ≤ base + packedWords S_peak w₁ w₂ :=
-    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hL le_rfl) base
-  let P_out (v : RData n) : Prop :=
-    ∃ y, P₀ y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
-      ∀ j < base, v.mem j = x.mem j
-  have hbase : RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-      ((rMultiLoopCode C a isU cond body).rename f) x (if isU then 1 else 2) P_out := by
-    cases isU with
-    | false =>
-      exact .loop_exit hfr (fun he => mt hsy.2.mp (by simpa using hc) (he.trans hsy.1))
-        ⟨x₀, hp_y, hxb, hr, fun _ _ => rfl⟩
-    | true =>
-      exact .loopUntil_exit hfr ((hsy.2.mpr (by simpa using hc)).trans hsy.1.symm)
-        ⟨x₀, hp_y, hxb, hr, fun _ _ => rfl⟩
-  refine rSim_mono (rSim_of_demonic (Rel := fun (_ : Unit) => P_out) (y := ()) hbase) ?_
-    (fun _ _ _ h => h) hp
-  exact ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) (by
-    cases isU <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> exact_mod_cast (by omega))
-
-private theorem rMulti_rSimPred {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n : ℕ}
-    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
-    {c : RCode (wordBasis isExact) r} (hbits : rMaxConstBits c ≤ maxBits)
-    {src : RData r} {T : ℕ} {P : RData r → Prop} (h : RDemonicExec w₁ S_peak c src T P) :
-    let cap := oversampleCap C a
-    let D := 3 * cap
-    let Lp := base + packedWords S_peak w₁ w₂
-    let F := randMultiStepFactor C a maxBits
-    let sC := 6 * D + 5
-    let Rel (mem₀ : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
-      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
-    (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
-      RSimPred w₂ Lp (Rel x.mem) ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename
-        f) x P ((F : ℝ≥0∞) * T)) ∧
-    (∀ isU cond body, c = (if isU then .loopUntil cond body else .loop cond body) →
-      ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
-        RMultiLoopSynced r D cond src (x.comap f) →
-        RSimPred w₂ Lp (Rel x.mem) ((rMultiLoopCode C a isU cond body).rename f)
-          x P ((F : ℝ≥0∞) * T - sC)) := by
-  let D := 3 * oversampleCap C a
-  set F := randMultiStepFactor C a maxBits
-  set sC := 6 * D + 5
-  let Rel (m : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
-    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = m j
-  have hfr_of {y : RData r} {u : RData n} (hy : y.frontier ≤ S_peak)
-      (hru : RMultiRel r D base w₁ w₂ y (u.comap f)) :
-      u.frontier ≤ base + packedWords S_peak w₁ w₂ :=
-    hru.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hy le_rfl) base
-  have hframe {Q : RData r → Prop} (m₁ m₂ : ℕ → ℕ) (hm : ∀ j < base, m₁ j = m₂ j) (_ : Unit)
-      (v : RData n) (hv : ∃ y, Q y ∧ Rel m₁ y v) : ∃ y, Q y ∧ Rel m₂ y v :=
-    hv.elim fun y ⟨hy, h1, h2, h3⟩ => ⟨y, hy, h1, h2, fun j hj => (h3 j hj).trans (hm j hj)⟩
-  have hge_pos {k : ℕ} (hk : 1 ≤ k) : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * k := by
-    have : sC + 2 ≤ F := randMultiStepFactor_ge_cond C a maxBits
-    exact_mod_cast (by nlinarith : sC ≤ F * k)
-  induction h with
-  | @skip x₀ P₀ hL hp =>
-    refine ⟨fun x hxb hr {p pc} hpc => by
-      rw [compileRCodeMultiWithRand_skip, RCode.rename] at hpc ⊢
-      rw [Nat.cast_zero, mul_zero, ← Nat.cast_zero (R := ℝ≥0∞)]
-      exact rSim_of_demonic (w₂ := w₂) (Rel := fun (_ : Unit) v => ∃ y, P₀ y ∧ Rel x.mem y v)
-        (y := ()) (.skip (hfr_of hL hr) ⟨x₀, hp, hxb, hr, fun _ _ => rfl⟩) hpc,
-      fun u _ _ hc => by cases u <;> cases hc⟩
-  | @op o x₀ y₀ P₀ hL he hp =>
-    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial hbits
-      (compileRCodeMultiWithRand_op _ _ _ _) (.op hL he hp),
-      fun u _ _ hc => by cases u <;> cases hc⟩
-  | @grow dst x₀ P₀ hL hfit hp =>
-    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial (Nat.zero_le _)
-      (compileRCodeMultiWithRand_grow _ _ _ _) (.grow hL hfit hp),
-      fun u _ _ hc => by cases u <;> cases hc⟩
-  | @shrink x₀ P₀ hL hk hp =>
-    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial (Nat.zero_le _)
-      (compileRCodeMultiWithRand_shrink _ _ _) (.shrink hL hk hp),
-      fun u _ _ hc => by cases u <;> cases hc⟩
-  | @rand d s x₀ P₀ hL hfit hp =>
-    refine ⟨fun x hxb hr => by
-      rw [compileRCodeMultiWithRand_rand, Nat.cast_one, mul_one]
-      exact rSim_to_rSimPred (rSim_mono (rMulti_rand_rSim hf hw₂ hC d s hxb (hfr_of hL hr) hr)
-        (by exact_mod_cast le_max_right (multiStepFactor (oversampleCap C a) maxBits) _)
-        fun _ _ _ h => h) fun y hy => by
-          supp_cases hy with ⟨k, _, rfl⟩
-          exact hp k.val (Nat.le_of_lt_succ k.isLt), fun u _ _ hc => by cases u <;> cases hc⟩
-  | @seq c₁ c₂ _ T₁' T₂' _ P₀ _ _ ih₁ ih₂ =>
-    refine ⟨fun x hxb hr {p pc} hpc => by
-      rw [compileRCodeMultiWithRand_seq, RCode.rename] at hpc ⊢
-      have hseq : RSim w₂ _ (fun _ v => ∃ y, P₀ y ∧ Rel x.mem y v) _ x
-          ((PMF.pure ()).bind fun _ => PMF.pure ()) _ :=
-        rSim_seq ((ih₁ (le_trans (le_max_left _ _) hbits)).1 x hxb hr)
-          fun _ _ u ⟨y, hy, hub, hur, hum⟩ =>
-            rSim_mono ((ih₂ y hy (le_trans (le_max_right _ _) hbits)).1 u hub hur) le_rfl
-              fun z _ => hframe u.mem x.mem hum z
-      rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ← mul_add, ← Nat.cast_add] at hseq
-      exact hseq hpc, fun u _ _ hc => by cases u <;> cases hc⟩
-  | @branch_pos cond pos neg _ _ _ hc hb ih =>
-    exact ⟨fun x b r => rSim_mono (rMulti_branch hf hw₂ true cond pos neg hframe hb.frontier_le hc
-      (ih (le_trans (le_max_left _ _) hbits)).1 x b r) (by
-        push_cast
-        rfl)
-      fun _ _ _ h => h, fun u _ _ heq => by cases u <;> cases heq⟩
-  | @branch_neg cond pos neg _ _ _ hc hb ih =>
-    exact ⟨fun x b r => rSim_mono (rMulti_branch hf hw₂ false cond pos neg hframe hb.frontier_le hc
-      (ih (le_trans (le_max_right _ _) hbits)).1 x b r) (by
-        push_cast
-        rfl)
-      fun _ _ _ h => h, fun u _ _ heq => by cases u <;> cases heq⟩
-  | @loop_exit cond body x₀ P₀ hL hc hp_y =>
-    exact rMulti_loopPre hf hw₂ false cond body hframe hL (hge_pos (by omega))
-      (rMultiPred_loopExit false cond body hL hc hp_y)
-  | @loopUntil_exit cond body x₀ P₀ hL hc hp_y =>
-    exact rMulti_loopPre hf hw₂ true cond body hframe hL (hge_pos (by omega))
-      (rMultiPred_loopExit true cond body hL hc hp_y)
-  | @loop_iter cond body _ T₁' T₂' _ _ hc hb hl ihb ihl =>
-    have hli := rMulti_loopIter hf hw₂ false cond body hframe hb.frontier_le
-      (fun _ _ y hy => (hl y hy).frontier_le) hc (ihb hbits).1
-      fun _ _ y hy => (ihl y hy hbits).2 false cond body rfl
-    have ht : (T₁' : ℝ≥0∞) + 2 + T₂' = ↑(T₁' + 2 + T₂') := by
-      push_cast
-      rfl
-    dsimp only [Bool.false_eq_true, ↓reduceIte] at hli
-    rwa [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ht] at hli
-  | @loopUntil_iter cond body _ T₁' T₂' _ _ hc hb hl ihb ihl =>
-    have hli := rMulti_loopIter hf hw₂ true cond body hframe hb.frontier_le
-      (fun _ _ y hy => (hl y hy).frontier_le) hc (ihb hbits).1
-      fun _ _ y hy => (ihl y hy hbits).2 true cond body rfl
-    have ht : (T₁' : ℝ≥0∞) + 2 + T₂' = ↑(T₁' + 2 + T₂') := by
-      push_cast
-      rfl
-    dsimp only [↓reduceIte] at hli
-    rwa [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ht] at hli
-  | @mono c₀ x₀ T₁' T₂' Q' P' _ hT hPQ ih =>
-    have hle : (F : ℝ≥0∞) * T₁' ≤ F * T₂' := mul_le_mul_right (by exact_mod_cast hT) _
-    exact ⟨fun x b r => rSim_mono ((ih hbits).1 x b r) hle fun _ _ _ ⟨y, hy, h⟩ => ⟨y, hPQ y hy, h⟩,
-      fun isU cond body heq x b r hs => rSim_mono ((ih hbits).2 isU cond body heq x b r hs)
-        (tsub_le_tsub_right hle sC) fun _ _ _ ⟨y, hy, h⟩ => ⟨y, hPQ y hy, h⟩⟩
-
 
 private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w₁ w₂ maxBits n : ℕ}
     {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
@@ -698,11 +521,10 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
         exact ⟨fun he => hc.mp (he.trans ho), fun h => (hc.mpr h).trans ho.symm⟩⟩)
     hinv hp_exit
     (fun z hi hc u ⟨hub, hur, _, hum, _⟩ => rSim_mono
-      (rMulti_bodyCond hf hw₂ cond body (Q := (· = ·)) hum
-        (fun y hy _ heq => heq ▸ (hpost z hi hc y hy).trans hSo)
-        (rSim_mono (ihb z hi hc u hub hur) le_rfl fun y _ _ h => ⟨y, rfl, h⟩))
+      (rMulti_bodyCond hf hw₂ cond body hum
+        (fun y hy => (hpost z hi hc y hy).trans hSo) (ihb z hi hc u hub hur))
       (add_le_add (mul_le_mul_right (hB z hi hc) _) le_rfl)
-      fun y hy v ⟨_, rfl, h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4, hpost z hi hc y hy⟩)
+      fun y hy v ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4, hpost z hi hc y hy⟩)
     hx ⟨hxb, hr, hsy, fun _ _ => rfl, hfr0⟩) ?_ (fun _ _ _ h => h) hp
   refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
   rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
@@ -710,6 +532,58 @@ private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w�
       = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
     _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
         add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2
+
+private theorem rMulti_of_demonic {isExact : Bool} {C a r base S_out w₁ w₂ maxBits k n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hfitO : Fits w₂ (base + packedWords S_out w₁ w₂)) {c : RCode (wordBasis isExact) r}
+    (hbits : rMaxConstBits c ≤ maxBits) {src y : RData r}
+    (hd : RDemonicExec w₁ S_out c src k (· = y)) :
+    let cap := oversampleCap C a
+    let D := 3 * cap
+    let Lp' := base + packedWords S_out w₁ w₂
+    let F := randMultiStepFactor C a maxBits
+    let sC := 6 * D + 5
+    let Rel (mem₀ : ℕ → ℕ) (z : RData r) (v : RData n) : Prop :=
+      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ z (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
+    (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+      RSim w₂ Lp' (Rel x.mem) ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename f)
+        x (PMF.pure y) ((F : ℝ≥0∞) * k)) ∧
+    (∀ isU cond body, c = (if isU then .loopUntil cond body else .loop cond body) →
+      ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+        RMultiLoopSynced r D cond src (x.comap f) →
+        RSim w₂ Lp' (Rel x.mem) ((rMultiLoopCode C a isU cond body).rename f)
+          x (PMF.pure y) ((F : ℝ≥0∞) * k - sC)) := by
+  let cap := oversampleCap C a
+  let D := 3 * cap
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  let Rel (mem₀ : ℕ → ℕ) (z : RData r) (v : RData n) : Prop :=
+    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ z (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
+  have hKF : multiStepFactor cap (rMaxConstBits c) ≤ F :=
+    (show multiStepFactor cap (rMaxConstBits c) ≤ multiStepFactor cap maxBits by
+      dsimp [multiStepFactor]
+      nlinarith).trans (le_max_left _ _)
+  refine ⟨fun x hxb hr => fun {p pc} hp => by
+      simpa only [Nat.cast_mul] using rSim_of_demonic (Rel := Rel x.mem) (y := y)
+        (((compileRCodeMultiWithRand_exec (rMultiRand C a) hw₂ (cap_mul_le hC) hfitO hr hd).rename
+          hf).mono (Q := Rel x.mem y) (Nat.mul_le_mul_right _ hKF)
+          fun _ ⟨_, ⟨_, rfl, hry, hmu⟩, hv⟩ =>
+            hv ▸ ⟨hry.tgt_bounded.extend hf hxb, by rwa [RData.comap_extend hf], hmu⟩) hp,
+    fun isU cond body heq x hxb hr hsy => by
+      subst heq
+      obtain ⟨m, hm, hd'⟩ := compileRCodeMultiWithRand_exec_loop (rMultiRand C a) hw₂
+        (cap_mul_le hC) hfitO isU cond body hr hsy.1 hsy.2 hd
+      have hKFb : multiStepFactor cap (rMaxConstBits body) ≤ F := by cases isU <;> exact hKF
+      have hm' : (m : ℝ≥0∞) ≤ (F : ℝ≥0∞) * (k : ℝ≥0∞) - sC :=
+        ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) (by
+          exact_mod_cast hm.trans (Nat.mul_le_mul_right _ hKFb))
+      dsimp only [rMultiLoopCode]
+      exact fun {p pc} hp => rSim_mono (rSim_of_demonic (Rel := Rel x.mem) (y := y)
+        ((hd'.rename hf).mono (Q := Rel x.mem y) le_rfl
+          fun _ ⟨_, ⟨_, rfl, hry, hmu⟩, hv⟩ =>
+            hv ▸ ⟨hry.tgt_bounded.extend hf hxb, by rwa [RData.comap_extend hf], hmu⟩))
+        hm' (fun _ _ _ h => h) hp⟩
 
 /-- Adaptive-adversary shrinking-path (`w₂ < w₁`) `RSim` lifting for `RCode`. -/
 theorem rMulti_rSim_core {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n : ℕ}
@@ -759,12 +633,8 @@ theorem rMulti_rSim_core {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n
     hgen S_peak le_rfl hfitEnd
   clear hfitEnd
   induction h with
-  | of_demonicExec hd =>
-    intro S_out hSo hfitO
-    have hpred := rMulti_rSimPred hf hw₂ hC hfitO hbits (hd.mono_peak hSo)
-    exact ⟨fun x hxb hr => rSim_pure_mono (hpred.1 x hxb hr) le_rfl fun _ ⟨_, rfl, hu⟩ => hu,
-      fun isU cond body heq x hxb hr hsy =>
-        rSim_pure_mono (hpred.2 isU cond body heq x hxb hr hsy) le_rfl fun _ ⟨_, rfl, hu⟩ => hu⟩
+  | @of_demonicExec _ _ _ _ _ hd =>
+    exact fun S_out hSo hfitO => rMulti_of_demonic hf hw₂ hC hfitO hbits (hd.mono_peak hSo)
   | rand hL _ =>
     intro S_out hSo _
     refine ⟨fun x hxb hr => by
@@ -793,25 +663,23 @@ theorem rMulti_rSim_core {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n
                       exact congrArg _ (tsum_congr fun y => mul_left_comm _ _ _)))
         (fun _ _ _ h => h) hp, fun u _ _ hc => by cases u <;> cases hc⟩
   | @branch_pos _ cond pos neg _ _ _ hc hb ih =>
-    exact fun S_out hSo hfitO => ⟨rMulti_branch hf hw₂ true cond pos neg hframe
+    exact fun S_out hSo hfitO => ⟨rMulti_branch hf hw₂ true cond pos neg
       (hb.frontier_le.trans hSo) hc (ih (le_trans (le_max_left _ _) hbits) S_out hSo hfitO).1,
       fun u _ _ h => by cases u <;> cases h⟩
   | @branch_neg _ cond pos neg _ _ _ hc hb ih =>
-    exact fun S_out hSo hfitO => ⟨rMulti_branch hf hw₂ false cond pos neg hframe
+    exact fun S_out hSo hfitO => ⟨rMulti_branch hf hw₂ false cond pos neg
       (hb.frontier_le.trans hSo) hc (ih (le_trans (le_max_right _ _) hbits) S_out hSo hfitO).1,
       fun u _ _ h => by cases u <;> cases h⟩
   | @loop_iter _ cond body _ μ₁ _ T₁ T₂ hc hb hl ihb ihl =>
-    exact fun S_out hSo hfitO => rMulti_loopIter hf hw₂ false cond body (Q := (· = ·)) hframe
-      (hb.frontier_le.trans hSo) (fun y hy _ e => e ▸ (hl y hy).frontier_le.trans hSo) hc
-      (fun x b r => rSim_mono ((ihb hbits S_out hSo hfitO).1 x b r) le_rfl
-        fun y _ _ h => ⟨y, rfl, h⟩)
-      fun y hy _ e => e ▸ (ihl y hy hbits S_out hSo hfitO).2 false cond body rfl
+    exact fun S_out hSo hfitO => rMulti_loopIter hf hw₂ false cond body
+      (hb.frontier_le.trans hSo) (fun y hy => (hl y hy).frontier_le.trans hSo) hc
+      (ihb hbits S_out hSo hfitO).1
+      fun y hy => (ihl y hy hbits S_out hSo hfitO).2 false cond body rfl
   | @loopUntil_iter _ cond body _ μ₁ _ T₁ T₂ hc hb hl ihb ihl =>
-    exact fun S_out hSo hfitO => rMulti_loopIter hf hw₂ true cond body (Q := (· = ·)) hframe
-      (hb.frontier_le.trans hSo) (fun y hy _ e => e ▸ (hl y hy).frontier_le.trans hSo) hc
-      (fun x b r => rSim_mono ((ihb hbits S_out hSo hfitO).1 x b r) le_rfl
-        fun y _ _ h => ⟨y, rfl, h⟩)
-      fun y hy _ e => e ▸ (ihl y hy hbits S_out hSo hfitO).2 true cond body rfl
+    exact fun S_out hSo hfitO => rMulti_loopIter hf hw₂ true cond body
+      (hb.frontier_le.trans hSo) (fun y hy => (hl y hy).frontier_le.trans hSo) hc
+      (ihb hbits S_out hSo hfitO).1
+      fun y hy => (ihl y hy hbits S_out hSo hfitO).2 true cond body rfl
   | @loop_geometric _ cond body _ _ _ _ B_body p_exit _ hp_pos _ hb hB hinv hp_exit hfr
       hx ihb =>
     intro S_out hSo hfitO
@@ -819,7 +687,7 @@ theorem rMulti_rSim_core {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n
     have hinner := rMulti_loopGeometric hf hw₂ cond body hSo hp_pos
       (fun z hi hc => (hb z hi hc).post_frontier_le) hB hinv hp_exit hx hfr0
       (fun z hi hc => (ihb z hi hc hbits S_out hSo hfitO).1)
-    exact rMulti_loopPre hf hw₂ false cond body hframe (hfr0.trans hSo)
+    exact rMulti_loopPre hf hw₂ false cond body (hfr0.trans hSo)
       (by
         change (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)
         rw [mul_add]

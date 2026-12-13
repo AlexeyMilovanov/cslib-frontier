@@ -264,8 +264,7 @@ theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ)
           ⟨z.mem, z.frontier⟩ ∧
         z.regs mBase = base ∧
         (∀ addr < base, z.mem addr = x.mem addr))
-      hw hU hN₁U hx isRandFree_initFirstSetupCode
-      (by simp [initFirstFinishCleanCode, RCode.IsRandFree])
+      hw hU hN₁U hx
       hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
       (fun θ y_rs hfr_y hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=

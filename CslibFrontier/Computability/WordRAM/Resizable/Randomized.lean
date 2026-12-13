@@ -267,7 +267,7 @@ private theorem haltedReachSet_jump_le {w pc₁ pc₂ : ℕ} {p : RProgram B r} 
 /-- Set-valued halting-reachability propagation for `RDemonicExec`. -/
 theorem RDemonicExec.le_haltedReachSet_assemble {w L_peak n pc : ℕ} {c : RCode B r}
     {x : RData r} {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) {p : RProgram B r}
-    {E : Set (RCfg r)} (hp : p.Contains pc (c.assemble pc)) (hE : E ⊆ RCfg.haltedSet r) :
+    {E : Set (RCfg r)} (hp : p.Contains pc (c.assemble pc)) :
     (⨅ (y : RData r) (_ : P y), haltedReachSet w p E (pc + c.size) y) ≤
       haltedReachSet w p E pc x := by
   induction h generalizing pc with
@@ -283,10 +283,6 @@ theorem RDemonicExec.le_haltedReachSet_assemble {w L_peak n pc : ℕ} {c : RCode
     exact (iInf₂_le _ hp_y).trans
       (haltedReachSet_le_of_const fun _ =>
         stepRandResizable_shrink_of_pos (s := ⟨pc, x⟩) hp.head hk)
-  | @rand dst src x P _ hfit hp_y =>
-    exact ((ProbComp.expect_const (ProbComp.unifFin (x.regs src)) _).symm.trans_le
-      (tsum_le_tsum fun k => mul_le_mul_right (iInf₂_le _ (hp_y k.val k.is_le)) _)).trans
-      (haltedReachSet_le_of_rand hE hp.head hfit)
   | @seq c₁ c₂ x _ _ Q P _ _ ih₁ ih₂ =>
     refine (le_iInf₂ fun y₁ hy₁ => ?_).trans (ih₁ hp.append_left)
     simpa only [RCode.size, Nat.add_assoc] using ih₂ y₁ hy₁ hp.seq_right
@@ -326,7 +322,7 @@ theorem RDemonicExec.le_haltedReach_assemble {w L_peak n pc v : ℕ} {c : RCode 
     (⨅ (y : RData r) (_ : P y), haltedReach w p v d (pc + c.size) y) ≤
       haltedReach w p v d pc x := by
   simp_rw [haltedReach_eq_haltedReachSet]
-  exact h.le_haltedReachSet_assemble hp (Set.singleton_subset_iff.mpr ⟨v, d, rfl⟩)
+  exact h.le_haltedReachSet_assemble hp
 
 end HaltedReachRDemonic
 
@@ -542,7 +538,7 @@ theorem le_haltedReachSet_assemble (h : ExecRCodeDist w c x μ T L_peak) {p : RP
   induction h generalizing pc with
   | of_demonicExec hd =>
     rw [Cslib.Probability.PMF.tsum_pure_mul]
-    exact (le_iInf₂ fun z hz => hz ▸ le_rfl).trans (hd.le_haltedReachSet_assemble hp hE)
+    exact (le_iInf₂ fun z hz => hz ▸ le_rfl).trans (hd.le_haltedReachSet_assemble hp)
   | @rand _ dst src x _ hfit =>
     exact (Probability.PMF.tsum_map_mul _ _ _).trans_le (haltedReachSet_le_of_rand hE hp.head hfit)
   | mono _ _ ih | mono_peak _ _ ih => exact ih hp

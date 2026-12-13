@@ -57,10 +57,6 @@ theorem not_readsWidth_migrateFinishCode : ¬migrateFinishCode.ReadsWidth := by
   simp [migrateFinishCode, migrateFinishCleanCode, migrateStreamBuildCode,
     RCode.ReadsWidth, Op.ReadsWidth, not_readsWidth_migrateCompactBackCode]
 
-theorem isRandFree_migrateFinishCleanCode : migrateFinishCleanCode.IsRandFree := by
-  simp [migrateFinishCleanCode, migrateStreamBuildCode, RCode.IsRandFree,
-    isRandFree_migrateCompactBackCode]
-
 theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
     {θ_old : QuotHashSeed U N_old} {θ_new : QuotHashSeed U (targetCap U n)}
     {s_abs : Dictionary.State U} {x y_set y_rs : RData rResize}

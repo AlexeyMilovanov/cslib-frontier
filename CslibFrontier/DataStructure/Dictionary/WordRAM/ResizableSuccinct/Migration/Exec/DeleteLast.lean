@@ -99,11 +99,6 @@ theorem not_readsWidth_deleteLastOneCode : ¬deleteLastOneCode.ReadsWidth := by
     not_readsWidth_deleteLastReadCode, not_readsWidth_storeAtOffCode,
     shrinkCode_not_readsWidth]
 
-/-- `deleteLastOneCode` contains no `RCode.rand` instructions. -/
-theorem isRandFree_deleteLastOneCode : deleteLastOneCode.IsRandFree := by
-  simp [deleteLastOneCode, deleteLastReadCode, deleteLastHitTailCode, RCode.IsRandFree,
-    isRandFree_loadBlockUpTo, isRandFree_storeAtOffCode, shrinkCode_isRandFree]
-
 private theorem deleteLastReadCode_exec {U V w N n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : RData rResize}
     (hx : x.Bounded w) (hev : EpochValid U 1 N)

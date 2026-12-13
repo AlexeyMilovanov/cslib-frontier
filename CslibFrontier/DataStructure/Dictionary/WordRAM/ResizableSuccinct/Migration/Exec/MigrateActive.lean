@@ -203,9 +203,7 @@ theorem migrateActiveCode_codeExecDist {U V w N_old n n_init base : ℕ}
         z.regs mArgU = x.regs mArgU ∧
         z.regs mArgV = x.regs mArgV ∧
         (∀ addr < base, z.mem addr = x.mem addr))
-      hw hU hNU_new hx (show migrateSetupCode.IsRandFree from
-        ⟨isRandFree_migrateSetupParamsCode, isRandFree_migrateSetupShiftCode⟩)
-      isRandFree_migrateFinishCleanCode
+      hw hU hNU_new hx
       hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
       (fun θ_new y_rs hfr_y hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=

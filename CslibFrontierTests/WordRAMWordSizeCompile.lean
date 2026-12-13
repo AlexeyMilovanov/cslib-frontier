@@ -21,13 +21,12 @@ compilation; `load`/`store` on both single-register and multi-limb paths; `Op.wi
 instead of `w₂`; `Basis.standard` truncating subtraction underflow and division by zero; flat
 `Program` compilation with a jump at tight `1 + packedWords 4 5 3 = 8 = 2 ^ 3`,
 `programMapSimulates` transport, and output saturation (`v = 20 ≥ 8`); resizable `compileRCode`
-growing and shrinking; `compileRCodeSingle` native `RCode.rand` with a nonzero bound (`regs 0 = 5`);
-`standalonePackedCode` and `compileBakeWidthCode` decode; `extractOutputCode`; `packInputCode`;
-flat randomized `compileCodeRand_program` (including shrinking `Code.loopUntil` where
-`¬IsLoopUntilFree`, `a = 0` exact halting-fiber equality, and growing `compileCodeRandExpected`);
-adaptive-adversary resizable `compileRCodeRand_program` / `compileRCodeRandExpected` on a
-`grow`–`rand`–`shrink` program in shrinking (`a = 0`) and growing (`a = 1`) regimes;
-and negative `NextBounded`, `ExecutesBounded`, and `RCode.IsRandFree` boundaries.
+growing and shrinking; `standalonePackedCode` and `compileBakeWidthCode` decode;
+`extractOutputCode`; `packInputCode`; flat randomized `compileCodeRand_program` (including shrinking
+`Code.loopUntil` where `¬IsLoopUntilFree`, `a = 0` exact halting-fiber equality, and growing
+`compileCodeRandExpected`); adaptive-adversary resizable `compileRCodeRand_program` /
+`compileRCodeRandExpected` on a `grow`–`rand`–`shrink` program in shrinking (`a = 0`) and growing
+(`a = 1`) regimes; and negative `NextBounded` and `ExecutesBounded` boundaries.
 -/
 
 set_option linter.privateModule false
@@ -360,7 +359,7 @@ example :
           (multiLimbList 1 6 0) = 0 := by
   obtain ⟨htb, hrel, hsrc⟩ := initRBidir_setup (w₁ := 5) (w₂ := 3) (by omega) (by omega) (by omega)
   exact (compileRCode_exec (C := 2) (base := 1) (S_peak := 1) (w₁ := 5) (w₂ := 3) (by omega)
-    (by omega) (by simp [Fits, packedWords]) (by decide) htb hrel hsrc).mono le_rfl
+    (by omega) (by simp [Fits, packedWords]) htb hrel hsrc).mono le_rfl
     fun _ ⟨_, ⟨hsf, hsr⟩, _, hyr, _⟩ => ⟨hyr.frontier_eq.trans (by simp [hsf, packedWords]),
       (hyr.data_rel.reg_eq 0).trans hsr⟩
 
@@ -369,46 +368,8 @@ example :
       (rSingleStepFactor * 2 + (13 * 6 + 25) + 3) (fun y => y.frontier = 1) := by
   obtain ⟨htb, hrel, hsrc⟩ := initRBidir_setup (w₁ := 3) (w₂ := 4) (by omega) (by omega) (by omega)
   simpa using (compileRCode_exec (C := 2) (base := 1) (S_peak := 1) (w₁ := 3) (w₂ := 4) (by omega)
-    (by omega) (by simp [Fits, packedWords]) (by decide) htb hrel hsrc).mono le_rfl
+    (by omega) (by simp [Fits, packedWords]) htb hrel hsrc).mono le_rfl
     fun _ ⟨_, ⟨hsf, _⟩, _, hyr, _⟩ => hyr.frontier_eq.trans (by simp [hsf, packedWords])
-
--- Native `RCode.rand` on `compileRCodeSingle` with a nonzero sampling bound (`regs 0 = 5`).
-example :
-    let sInit := (initSingle 1 1 3).set (singleReg 1 0) 5
-    let tS : RData (rSingleRegs 1) :=
-      ⟨fun k => if hk : k.val < singleRegs 1 then sInit.regs ⟨k.val, hk⟩ else 0, fun _ => 0, 1⟩
-    RDemonicExec 4 (1 + packedWords 0 3 4) (compileRCodeSingle true (.rand 0 0)) tS
-      (rSingleStepFactor * 1) (fun y => y.regs (Fin.castAdd 3 (singleReg 1 0)) ≤ 5) := by
-  intro sInit tS
-  let src0 : RData 1 := ⟨fun _ => 5, fun _ => 0, 0⟩
-  have hbase := zero_singleRel (r := 1) (base := 1) (S := 0) (w₁ := 3) (w₂ := 4)
-    (by omega) (by omega) (by omega)
-  have htSb : tS.Bounded 4 :=
-    ⟨⟨fun k => by
-        dsimp only [tS, sInit, RData.toData, Data.set_regs, Function.update]
-        split_ifs with hk heq
-        · simp [Fits]
-        · exact hbase.tgt_bounded.1 ⟨k.val, hk⟩
-        · exact Nat.two_pow_pos _,
-      fun _ => Nat.two_pow_pos _⟩, by dsimp [tS, Fits]; omega, fun _ _ => rfl⟩
-  have hrelS : RSingleRel 1 1 3 4 src0 tS := by
-    have hc : tS.toData.comap (Fin.castAdd 3) = sInit :=
-      Data.ext (funext fun k => by simp [tS, k.isLt]) rfl
-    exact ⟨⟨⟨fun _ => by simp [src0, Fits], fun _ => Nat.two_pow_pos _⟩, Nat.two_pow_pos _,
-        fun _ _ => rfl⟩,
-      htSb,
-      hc ▸ ⟨hc ▸ htSb.1.comap _,
-        fun _ => by simp [src0, Fits],
-        by simpa [sInit, singleBaseReg, singleReg, Fin.ext_iff] using hbase.base_eq,
-        by simpa [sInit, singleWidthReg, singleReg, Fin.ext_iff] using hbase.width_eq,
-        fun i => by fin_cases i; simp [sInit, src0],
-        hbase.packed⟩,
-      by simp [tS, src0, packedWords], by simp [tS, src0]⟩
-  have hrS := compileRCodeSingle_exec (isExact := true) (S_peak := 0) (by omega) (by omega)
-    (by simp [Fits, packedWords]) hrelS (RDemonicExec.rand (dst := 0) (src := 0)
-      (P := fun s => s.regs 0 ≤ 5) le_rfl (by simp [src0, Fits]) fun v hv => by
-        simpa [RData.set, src0] using hv)
-  exact hrS.mono le_rfl fun _ ⟨_, hv, hr, _⟩ => (hr.data_rel.reg_eq 0).trans_le hv
 
 example :
     let prog : Code (wordBasis true) 1 := .op (.alu .width 0 Fin.elim0)
@@ -468,9 +429,8 @@ example :
 
 example :
     ¬NextBounded (B := wordBasis true) 3 0 [.op (.load 0 0)] ⟨0, zeroData 1⟩ ⟨1, zeroData 1⟩ ∧
-    ¬ExecutesBounded (B := wordBasis true) 3 0 [.op (.load 0 0), .halt 0] ⟨0, zeroData 1⟩ 0 2 ∧
-    ¬(RCode.rand (B := wordBasis true) (r := 1) 0 0).IsRandFree := by
-  refine ⟨fun ⟨_, hb⟩ => by simpa [Op.BoundedAccess, zeroData] using hb _ rfl, ?_, id⟩
+    ¬ExecutesBounded (B := wordBasis true) 3 0 [.op (.load 0 0), .halt 0] ⟨0, zeroData 1⟩ 0 2 := by
+  refine ⟨fun ⟨_, hb⟩ => by simpa [Op.BoundedAccess, zeroData] using hb _ rfl, ?_⟩
   rintro ⟨t, m, hr, _, hm⟩
   cases hr with
   | refl => omega

@@ -94,10 +94,6 @@ inductive RDemonicExecAbove (base' w L_peak : ℕ) :
       x.frontier ≤ L_peak → base' < x.frontier →
       P ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩ →
       RDemonicExecAbove base' w L_peak .shrink x 1 P
-  | rand {dst src : Fin r} {x : RData r} {P : RData r → Prop} :
-      x.frontier ≤ L_peak → base' ≤ x.frontier → Fits w (x.regs src) →
-      (∀ v ≤ x.regs src, P (x.set dst v)) →
-      RDemonicExecAbove base' w L_peak (.rand dst src) x 1 P
   | seq {c₁ c₂ : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {Q P : RData r → Prop} :
       RDemonicExecAbove base' w L_peak c₁ x T₁ Q →
       (∀ y, Q y → RDemonicExecAbove base' w L_peak c₂ y T₂ P) →
@@ -137,7 +133,6 @@ theorem RDemonicExecAbove.toRDemonicExec {base' w L_peak T : ℕ} {c : RCode B r
   | op hf _ _ ho hp => exact .op hf ho hp
   | grow hf _ hfit hp => exact .grow hf hfit hp
   | shrink hf hlt hp => exact .shrink hf ((Nat.zero_le _).trans_lt hlt) hp
-  | rand hf _ hfit hp => exact .rand hf hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -543,13 +538,6 @@ private theorem compileMixedCapR_demonicExecAbove {F : MixedOpFamily} {qTab nScr
         exact ite_eq_right_iff.mpr (by omega)
     exact RDemonicExec.mono (.shrink hpk ((Nat.zero_le _).trans_lt hfr) ⟨_, rfl, hp, hr',
       hx.shrink ((Nat.zero_le _).trans_lt hfr)⟩) (by omega) fun _ => id
-  | @rand dst src x₀ _ hpk _ hfit hp =>
-    exact RDemonicExec.mono (.rand hpk (by simpa only [embedRData, Fin.append_left] using hfit)
-      fun v hv => by
-        rw [show (embedRData _ x₀).regs (Fin.castAdd _ src) = x₀.regs src from
-          Fin.append_left _ _ _] at hv
-        exact ⟨_, (embedRData_set _ _ _ _).symm, hp v hv, hrep,
-          hx.set (Fits.of_le (hx.regs_fits _) hv)⟩) (by omega) fun _ => id
   | seq _ _ ih₁ ih₂ =>
     exact (RDemonicExec.seq (ih₁ hrep hx) fun _ ⟨y, hy, hq, hr, hb⟩ => hy ▸ ih₂ y hq hr hb).mono
       (Nat.mul_add K' _ _).symm.le fun _ => id

@@ -282,10 +282,6 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
         compactedRep_empty hyb hy_fin_fr hhdr,
       hy_base, fun hpos => by simp [EpochState.empty] at hpos⟩, hbelow⟩
 
-private theorem isRandFree_initCode (U V w : ℕ) : (initCode U V w).IsRandFree := by
-  simp [initCode, initStoreConstCode, RCode.IsRandFree, growZeroCode_isRandFree,
-    isRandFree_storeAtOffCode]
-
 /-- Three-address-space `DSCode .full .exact rResize` bundle for the resizable succinct dynamic
 dictionary (`initCode` embedded directly onto `.state` with zero wrapper overhead; `opCode =
 resizableAddressSpaceOpCode`). -/
@@ -489,8 +485,7 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
     initCode_demonicExec (base := 0) hx₀ rfl hU_pos hU hV_pos hV hfit₀
   have hdist1 : CodeExecDist w (liftRCode (initCode U V w)) (ofRData w x₀) (fun _ => 8)
       initSteps (PMF.pure (ofRData w y)) :=
-    (rDemonicExec_to_codeExecDist (Or.inr (isRandFree_initCode U V w))
-      (ofRData_bounded hx₀) hex_init fun _ h => h).1
+    (rDemonicExec_to_codeExecDist (ofRData_bounded hx₀) hex_init fun _ h => h).1
   have hdist := hdist1.mapPort (σ₂ := AddressSpace.ThreeAddressSpaceSig (.readWrite .full))
     (fun () => ThreeAddressSpacePort.state) (Function.injective_of_subsingleton _)
     (fun () => le_rfl) initSt

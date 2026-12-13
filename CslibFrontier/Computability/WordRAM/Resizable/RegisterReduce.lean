@@ -290,9 +290,6 @@ inductive RDemonicExecAbove {B : Basis} {r : ℕ} (w base L_peak : ℕ) :
   | shrink {x P} : x.frontier ≤ L_peak → base < x.frontier →
       P ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩ →
       RDemonicExecAbove w base L_peak .shrink x 1 P
-  | rand {dst src x P} : x.frontier ≤ L_peak → Fits w (x.regs src) →
-      (∀ v ≤ x.regs src, P (x.set dst v)) →
-      RDemonicExecAbove w base L_peak (.rand dst src) x 1 P
   | seq {c₁ c₂ x T₁ T₂ Q P} :
       RDemonicExecAbove w base L_peak c₁ x T₁ Q →
       (∀ y, Q y → RDemonicExecAbove w base L_peak c₂ y T₂ P) →
@@ -332,7 +329,6 @@ theorem toRDemonicExec {B : Basis} {r w base L_peak T : ℕ} {c : RCode B r} {x 
   | op hL he hp => exact .op hL he hp
   | grow hL hf hp => exact .grow hL hf hp
   | shrink hL hb hp => exact .shrink hL (by omega) hp
-  | rand hL hf hp => exact .rand hL hf hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -351,7 +347,6 @@ theorem of_base_zero {B : Basis} {r w L_peak T : ℕ} {c : RCode B r} {x : RData
   | op hL he hp => exact .op hL he hp
   | grow hL hf hp => exact .grow hL hf hp
   | shrink hL hk hp => exact .shrink hL (by omega) hp
-  | rand hL hf hp => exact .rand hL hf hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -370,7 +365,6 @@ theorem of_isShrinkFree {B : Basis} {r w base L_peak T : ℕ} {c : RCode B r}
   | op hL he hp => exact .op hL he hp
   | grow hL hf hp => exact .grow hL hf hp
   | shrink => cases hsf
-  | rand hL hf hp => exact .rand hL hf hp
   | seq _ _ ih₁ ih₂ => exact .seq (ih₁ hsf.1) fun y hy => ih₂ y hy hsf.2
   | branch_pos hc _ ih => exact .branch_pos hc (ih hsf.1)
   | branch_neg hc _ ih => exact .branch_neg hc (ih hsf.2)
@@ -389,7 +383,6 @@ theorem mono_peak {B : Basis} {r w base L₁ L₂ T : ℕ} {c : RCode B r} {x : 
   | op hf he hp => exact .op (hf.trans hL) he hp
   | grow hf hfit hp => exact .grow (hf.trans hL) hfit hp
   | shrink hf hb hp => exact .shrink (hf.trans hL) hb hp
-  | rand hf hfit hp => exact .rand (hf.trans hL) hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -761,18 +754,6 @@ private theorem compileRCode_demonic_full {B : Basis} {r w base L_peak off slots
     exact ⟨compileGrow_exec φ hoff hfit _ hbase hL hp, fun _ _ => nofun, fun _ _ => nofun⟩
   | shrink hL hgt hp =>
     exact ⟨compileShrink_exec hL hgt hp, fun _ _ => nofun, fun _ _ => nofun⟩
-  | @rand dst src x P hL hf hp =>
-    have h1 := lift_rand_load (door := door) φ hoff hfit src hbase hL
-    have h2 : RDemonicExec (B := B) w (L_peak + slots) (.rand r0 r0)
-        (embRWith base off slots door (x.regs src) 0 x) 1
-        (fun z => ∃ v ≤ x.regs src, z = embRWith base off slots door v 0 x) :=
-      .rand (by simp only [embRWith_frontier]; omega) hf fun v hv =>
-        ⟨v, hv, RData.ext (funext fun i => by fin_cases i <;> rfl) rfl rfl⟩
-    exact ⟨(h1.seq_eq (h2.seq fun _ ⟨v, hv, hz⟩ => by
-      subst hz
-      exact (lift_storeAndClear φ hoff hfit dst hbase hL v 0).mono le_rfl fun _ hu =>
-        ⟨x.set dst v, hp v hv, hbase, hL, hu⟩)).mono (by simp [dilation]) fun _ h => h,
-      fun _ _ => nofun, fun _ _ => nofun⟩
   | seq _ _ ih₁ ih₂ =>
     exact ⟨((ih₁ hbase).1.seq fun _ ⟨y, hyQ, hby, _, hz⟩ => hz ▸ (ih₂ y hyQ hby).1).mono
       (by rw [Nat.mul_add]) fun _ h => h, fun _ _ => nofun, fun _ _ => nofun⟩

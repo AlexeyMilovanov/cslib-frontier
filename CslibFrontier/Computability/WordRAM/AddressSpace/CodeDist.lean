@@ -29,9 +29,9 @@ compiles a top-level judgment via `Code.program` (adding `1` step for the traili
 
 This module is the staged universe-polymorphic, multi-address-space replacement tracked in issue
 `#13293`, independent of `CslibFrontier.DataStructure` and
-`CslibFrontier.Computability.WordRAM.Resizable` (whose fixed single-array `Type` judgment puts
-`.rand` inside `RDemonicExec`, weights expected time by active `runningSet` mass rather than
-`(Outcome.haltedSet ι r)ᶜ`, and keeps CPU registers inside halted payloads).
+`CslibFrontier.Computability.WordRAM.Resizable` (whose fixed single-array `Type` judgment weights
+expected time by active `runningSet` mass rather than `(Outcome.haltedSet ι r)ᶜ` and keeps CPU
+registers inside halted payloads).
 
 ## Main definitions
 

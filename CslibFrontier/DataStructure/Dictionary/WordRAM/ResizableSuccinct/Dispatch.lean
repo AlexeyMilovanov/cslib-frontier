@@ -217,14 +217,6 @@ theorem not_readsWidth_inEpochOpCode : ¬inEpochOpCode.ReadsWidth := by
   simp [inEpochOpCode, RCode.ReadsWidth, Op.ReadsWidth, not_readsWidth_inEpochQueryCode,
     not_readsWidth_inEpochInsertCode, not_readsWidth_inEpochDeleteCode]
 
-/-- `inEpochOpCode` contains no `RCode.rand` instructions. -/
-theorem isRandFree_inEpochOpCode : inEpochOpCode.IsRandFree := by
-  simp [inEpochOpCode, inEpochQueryCode, inEpochInsertCode, inEpochInsertMissTailCode,
-    inEpochDeleteCode, inEpochDeleteHitTailCode, RCode.IsRandFree, isRandFree_loadAtOffCode,
-    isRandFree_storeAtOffCode, isRandFree_loadActiveCtxCode, isRandFree_evalKeyHashCode,
-    growZeroCode_isRandFree, shrinkCode_isRandFree]
-
-
 /-! ## Section 3: Shared Active-Epoch Register, Witness, and Header-Update Helpers -/
 
 /-- The persistent active-epoch control and parameter registers: `rBase`, `rCnt`, `rItemBase`, and

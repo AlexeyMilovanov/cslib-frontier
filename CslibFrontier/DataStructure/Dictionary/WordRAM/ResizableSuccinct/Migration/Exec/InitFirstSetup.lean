@@ -72,10 +72,6 @@ theorem not_readsWidth_initFirstSetupCode : ¬initFirstSetupCode.ReadsWidth := b
   simp [initFirstSetupCode, initFirstParamsCode, initFirstGrowCode,
     RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin, growZeroCode_not_readsWidth, hb1, hb2]
 
-theorem isRandFree_initFirstSetupCode : initFirstSetupCode.IsRandFree := by
-  simp [initFirstSetupCode, initFirstParamsCode, initFirstGrowCode, RCode.IsRandFree,
-    isRandFree_loadBlockUpTo, growZeroCode_isRandFree]
-
 private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
     (hx : x.Bounded w)
     (hfr : x.frontier = base + 8)

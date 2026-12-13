@@ -64,7 +64,6 @@ abbrev adjustAndReduceRStateTransitionBaseZero {isExact : Bool} {C r_ds k_init w
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
-    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
@@ -80,7 +79,7 @@ abbrev adjustAndReduceRStateTransitionBaseZero {isExact : Bool} {C r_ds k_init w
       ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :=
   Cslib.DataStructure.WordRAM.Resizable.RegisterReduce.reduceResizableStateTransitionBaseZero
     exactAdditiveSimExact arity_le_two_exact
-    (adjustRStateTransition (base := 0) cert inRegs outRegs hrf_init hrf_code hw₂ hC hw₁_fit
+    (adjustRStateTransition (base := 0) cert inRegs outRegs hw₂ hC hw₁_fit
       hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂)
     (inRegs.map (rLane r_ds C)) (outRegs.map (rLane r_ds C))
     (hin_nd.map (rLaneEmb r_ds C).injective)

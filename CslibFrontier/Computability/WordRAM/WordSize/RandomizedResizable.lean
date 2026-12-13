@@ -30,7 +30,7 @@ for resizable `RCode` programs against adaptive adversaries.
   time `T_tgt`, `expectedRandCalls ≤ T_tgt` (via `expectedRandCalls_le_expectedTime`), and exact
   zero-bias halting probabilities on each decoded `bidirHaltedFiber`, valid for every `a : ℕ`.
 * **Resizable lifting (`compileRCodeRand_program`):** lifts full `ExecRCodeDist` derivations
-  (including `of_demonicExec` with `.grow`, `.shrink`, and `.rand`, `.loopUntil`, and unbounded
+  (including `of_demonicExec` with `.grow` and `.shrink`, `.rand`, `.loopUntil`, and unbounded
   `.loop_geometric`) on flat `(compileRCodeRand isExact C a c).program out` against every adaptive
   adversary for every `a : ℕ`, matching the exact peak frontier `base + packedWords S_peak w₁ w₂`,
   exact live frontier `base + packedWords y.frontier w₁ w₂`, preserved prefix memory `< base`,
@@ -133,15 +133,7 @@ private theorem rSingle_of_demonic {isExact : Bool} {r base L_pk S_out k w₁ w�
       (rSingleStepFactor * (k : ℝ≥0∞)) := by
   have hSo' : base + packedWords L_pk w₁ w₂ ≤ base + packedWords S_out w₁ w₂ :=
     Nat.add_le_add_left (packedWords_mono hSo le_rfl) base
-  have hex := compileRCodeSingleWithRand_exec (rSingleRandCode r) hw₂ hle (hfitO.of_le hSo')
-    (fun _ d s x₁ t₁ Q hrt hx₁ hfit₁ hQ => by
-      dsimp only [rSingleRandCode]
-      have hfr1 : t₁.frontier ≤ base + packedWords L_pk w₁ w₂ :=
-        hrt.frontier_eq.trans_le (Nat.add_le_add_left (packedWords_mono hx₁ le_rfl) base)
-      have hreg1 : t₁.regs (Fin.castAdd 3 (singleReg r s)) = x₁.regs s := hrt.data_rel.reg_eq s
-      exact (RDemonicExec.rand hfr1 (hreg1 ▸ hfit₁.mono hle) fun v hv =>
-        ⟨x₁.set d v, hQ v (hreg1 ▸ hv), rSingle_set_reg hle hrt d (hfit₁.of_le (hreg1 ▸ hv)),
-          fun _ _ => rfl⟩).mono (by norm_num [rSingleStepFactor]) fun _ h => h) hr hd
+  have hex := compileRCodeSingleWithRand_exec (rSingleRandCode r) hw₂ hle (hfitO.of_le hSo') hr hd
   have hs : RSim w₂ (base + packedWords S_out w₁ w₂)
       (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
         ∀ j < base, v.mem j = x.mem j)
@@ -446,7 +438,7 @@ private theorem rSim_to_program_props {C a r base S_peak w₁ w₂ : ℕ}
 
 /-- Adaptive-adversary resizable bidirectional randomized lifting on flat
 `(compileRCodeRand isExact C a c).program out` for full `ExecRCodeDist` derivations (including
-`of_demonicExec` with `.grow`, `.shrink`, and `.rand`, `.loopUntil`, and unbounded
+`of_demonicExec` with `.grow` and `.shrink`, `.rand`, `.loopUntil`, and unbounded
 `.loop_geometric`). Matches exact peak frontier `base + packedWords S_peak w₁ w₂`, exact live
 frontier `base + packedWords y.frontier w₁ w₂`, preserved prefix memory `< base`, width-uniform
 expected step dilation, and exact limiting halting probability `μ y` on each decoded

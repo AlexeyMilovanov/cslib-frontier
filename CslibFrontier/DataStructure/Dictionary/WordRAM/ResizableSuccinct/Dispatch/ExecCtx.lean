@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
-import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -66,47 +65,37 @@ attribute [local wram_arith] offScratch offHashParams offCompParams
 /-! ## Section 1: Retained `RealizesBounded` Witnesses, Register Layout, and Exchange Factor -/
 
 /-- `RealizesBounded` witness for computing compacted item word count `compItemWordsGenProg`. -/
-noncomputable def wItemWords := randFreeWitness realizesBounded_compItemWordsGen
-private noncomputable def wExtractQuot := randFreeWitness realizesBounded_compExtractQuotGen
+noncomputable def wItemWords :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compItemWordsGen
+private noncomputable def wExtractQuot :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compExtractQuotGen
 /-- `RealizesBounded` witness for 3-wise quotient-hash evaluation `evalHashGenProg`. -/
-noncomputable def wEvalHash := randFreeWitness realizesBounded_evalHashGen
+noncomputable def wEvalHash :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalHashGen
 /-- `RealizesBounded` witness for in-epoch compacted query `compQueryWithHashGenProg`. -/
-noncomputable def wQuery := randFreeWitness realizesBounded_compQueryWithHashGen
+noncomputable def wQuery :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compQueryWithHashGen
 /-- `RealizesBounded` witness for split-insert Phase 1 search `compInsertSearchWithHashGenProg`. -/
-noncomputable def wInsSearch := randFreeWitness realizesBounded_compInsertSearchWithHashGen
+noncomputable def wInsSearch :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compInsertSearchWithHashGen
 /-- `RealizesBounded` witness for split-insert value overwrite `compWritePhysValGenProg`. -/
-noncomputable def wWriteVal := randFreeWitness realizesBounded_compWritePhysValGen
+noncomputable def wWriteVal :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compWritePhysValGen
 /-- `RealizesBounded` witness for insert grow-delta calculation `compGrowDeltaGenProg`. -/
-noncomputable def wGrowDelta := randFreeWitness realizesBounded_compGrowDeltaGen
+noncomputable def wGrowDelta :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compGrowDeltaGen
 /-- `RealizesBounded` witness for split-insert Phase 2b append `compInsertAppendNewGenProg`. -/
-noncomputable def wInsAppend := randFreeWitness realizesBounded_compInsertAppendNewGen
+noncomputable def wInsAppend :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compInsertAppendNewGen
 /-- `RealizesBounded` witness for split-delete Phase 1 search `compDeletePrepWithHashGenProg`. -/
-noncomputable def wDelPrep := randFreeWitness realizesBounded_compDeletePrepWithHashGen
+noncomputable def wDelPrep :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compDeletePrepWithHashGen
 /-- `RealizesBounded` witness for split-delete Phase 2 finish `compDeleteFinishWithHashGenProg`. -/
-noncomputable def wDelFin := randFreeWitness realizesBounded_compDeleteFinishWithHashGen
+noncomputable def wDelFin :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compDeleteFinishWithHashGen
 /-- `RealizesBounded` witness for delete shrink-delta calculation `compShrinkDeltaGenProg`. -/
-noncomputable def wShrinkDelta := randFreeWitness realizesBounded_compShrinkDeltaGen
-
-@[simp] theorem isRandFree_wItemWords {r : ℕ} (fr : Fin r) (src tmp) :
-    (wItemWords.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wEvalHash {r : ℕ} (fr : Fin r) (src tmp) :
-    (wEvalHash.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wQuery {r : ℕ} (fr : Fin r) (src tmp) :
-    (wQuery.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wInsSearch {r : ℕ} (fr : Fin r) (src tmp) :
-    (wInsSearch.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wWriteVal {r : ℕ} (fr : Fin r) (src tmp) :
-    (wWriteVal.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wGrowDelta {r : ℕ} (fr : Fin r) (src tmp) :
-    (wGrowDelta.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wInsAppend {r : ℕ} (fr : Fin r) (src tmp) :
-    (wInsAppend.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wDelPrep {r : ℕ} (fr : Fin r) (src tmp) :
-    (wDelPrep.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wDelFin {r : ℕ} (fr : Fin r) (src tmp) :
-    (wDelFin.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
-@[simp] theorem isRandFree_wShrinkDelta {r : ℕ} (fr : Fin r) (src tmp) :
-    (wShrinkDelta.code fr src tmp).IsRandFree := isRandFree_randFreeWitness ..
+noncomputable def wShrinkDelta :=
+  RealizesBounded.Witness.ofRealizesBounded realizesBounded_compShrinkDeltaGen
 
 /-- Combined parameter-free scratch register bank size across the eleven `RealizesBounded`
 subroutines used in in-epoch operation dispatch. -/
@@ -876,30 +865,6 @@ theorem not_readsWidth_evalKeyHashCode : ¬evalKeyHashCode.ReadsWidth := by
       tmpExtractQuot_inj srcExtractQuot_ne_tmp tmpExtractQuot_ne_rFr srcExtractQuot_ne_rFr).1,
     (wEvalHash.code_spec rFr srcEvalHash tmpEvalHash
       tmpEvalHash_inj srcEvalHash_ne_tmp tmpEvalHash_ne_rFr srcEvalHash_ne_rFr).1⟩
-
-theorem isRandFree_loadAtOffCode {r : ℕ} (rAddr rDst rTmp : Fin r) (off : ℕ) :
-    (loadAtOffCode rAddr rDst rTmp off).IsRandFree := by
-  simp [loadAtOffCode, RCode.IsRandFree]
-
-theorem isRandFree_storeAtOffCode {r : ℕ} (rAddr rSrc rTmp : Fin r) (off : ℕ) :
-    (storeAtOffCode rAddr rSrc rTmp off).IsRandFree := by
-  simp [storeAtOffCode, RCode.IsRandFree]
-
-theorem isRandFree_loadBlockUpTo {r m : ℕ} (rAddr rTmp : Fin r) (dst : Fin m → Fin r)
-    (startOff : ℕ) :
-    ∀ (k : ℕ) (hk : k < m), (loadBlockUpTo rAddr rTmp dst startOff k hk).IsRandFree
-  | 0, _ => isRandFree_loadAtOffCode _ _ _ _
-  | k + 1, hk =>
-    ⟨isRandFree_loadBlockUpTo rAddr rTmp dst startOff k (by omega),
-      isRandFree_loadAtOffCode _ _ _ _⟩
-
-theorem isRandFree_loadActiveCtxCode : loadActiveCtxCode.IsRandFree := by
-  simp [loadActiveCtxCode, RCode.IsRandFree, isRandFree_loadBlockUpTo]
-
-theorem isRandFree_evalKeyHashCode : evalKeyHashCode.IsRandFree :=
-  ⟨(RCode.isRandFree_ofCode _).mpr (isRandFree_randFreeWitness ..),
-    (RCode.isRandFree_ofCode _).mpr (isRandFree_wEvalHash ..)⟩
-
 
 /-! ## Section 5: ABI Encoding, `InEpochValid`, `1 · OPT` Peak Space, Potential, and Charges -/
 

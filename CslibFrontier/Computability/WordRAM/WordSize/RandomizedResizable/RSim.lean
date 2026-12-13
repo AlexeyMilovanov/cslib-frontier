@@ -18,12 +18,12 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Adaptive-adversary simulation logic (`RSim`) for resizable randomized Word-RAM
 
-Generic `WordSize`-independent simulation combinators (`RSim`, `RSimPred`, sequencing, branching,
+Generic `WordSize`-independent simulation combinators (`RSim`, sequencing, branching,
 looping, geometric exit, and `rand` rules).
 
 ## Main definitions
 
-* `Cslib.WordRAM.WordSize.RSim`, `RSimPred`.
+* `Cslib.WordRAM.WordSize.RSim`.
 
 ## Main results
 
@@ -51,11 +51,6 @@ open scoped ENNReal
     (∀ E : Set (RCfg n), E ⊆ RCfg.haltedSet n →
       (∑' y, μ y * ⨅ (u : RData n) (_ : Rel y u), haltedReachSet w₂ p E (pc + c'.size) u) ≤
         haltedReachSet w₂ p E pc x)
-
-/-- Single-predicate specialization of `RSim`. -/
-abbrev RSimPred {r n : ℕ} (w₂ L' : ℕ) (Rel : RData r → RData n → Prop)
-    (c' : RCode .exact n) (x : RData n) (P : RData r → Prop) (T' : ℝ≥0∞) : Prop :=
-  RSim w₂ L' (fun (_ : Unit) u => ∃ y, P y ∧ Rel y u) c' x (PMF.pure ()) T'
 
 /-- Monotonicity of `RSim` in time bound and postcondition relation. -/
 theorem rSim_mono {α : Type*} {n w₂ L' : ℕ} {Rel₁ Rel₂ : α → RData n → Prop}
@@ -91,20 +86,8 @@ theorem rSim_of_demonic {α : Type*} {n w₂ L' k : ℕ} {Rel : α → RData n �
   ⟨fun T_hor hc => h.demonicSafeWithin_assemble hp (hc y (by simp)),
    fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
      h.supExpectedStepsWithin_assemble hp,
-   fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
-     h.le_haltedReachSet_assemble hp hE⟩
-
-/-- Weaken an `RSim` derivation to `RSimPred`. -/
-theorem rSim_to_rSimPred {r n w₂ L' : ℕ} {Rel : RData r → RData n → Prop}
-    {c' : RCode .exact n} {x : RData n} {μ : PMF (RData r)} {P : RData r → Prop} {T' : ℝ≥0∞}
-    (h : RSim w₂ L' Rel c' x μ T') (hP : ∀ y ∈ μ.support, P y) :
-    RSimPred w₂ L' Rel c' x P T' := fun hp => by
-  obtain ⟨hs, he, hh⟩ := rSim_mono (Rel₂ := fun _ u => ∃ y, P y ∧ Rel y u) h le_rfl
-    (fun y hy u hu => ⟨y, hP y hy, hu⟩) hp
-  simp only [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul] at he hh
-  exact ⟨fun T_hor hc => hs T_hor fun _ _ u hu => hc () (by simp) u hu,
-    fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using he N,
-    fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using hh E hE⟩
+   fun _ _ => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
+     h.le_haltedReachSet_assemble hp⟩
 
 /-- Sequential composition rule for `RSim`. -/
 theorem rSim_seq {α β : Type*} {n w₂ L' : ℕ} {Rel₁ : α → RData n → Prop}

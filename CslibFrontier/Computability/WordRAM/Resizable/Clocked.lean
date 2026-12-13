@@ -771,15 +771,6 @@ theorem RDemonicExec.supExpectedStepsWithin_assemble {w L_peak n pc N : ℕ} {c 
     exact (supExpectedStepsWithin_le_of_const fun _ =>
       stepRandResizable_shrink_of_pos hp.head hk).trans
         (add_le_add (by simp) (le_iSup₂_of_le _ hp_y le_rfl))
-  | @rand dst src x P _ hfit hp_y =>
-    refine iSup_le fun adv => (expectedStepsWithinAdv_running_le w adv p N ⟨pc, x⟩).trans ?_
-    rw [stepRandResizable_rand_of_fits hp.head hfit, ProbComp.expect_bind]
-    simp only [ProbComp.expect_pure, RCode.size, Nat.cast_one]
-    exact add_le_add le_rfl ((ProbComp.expect_mono (g := fun _ =>
-      ⨆ (y : RData r) (_ : P y), supExpectedStepsWithin w p N (.running ⟨pc + 1, y⟩))
-      fun k : Fin (x.regs src + 1) =>
-        le_iSup₂_of_le (x.set dst k.val) (hp_y k.val k.is_le) le_rfl).trans_eq
-      (ProbComp.expect_const _ _))
   | @seq c₁ c₂ x T₁ T₂ Q P _ _ ih₁ ih₂ =>
     refine (ih₁ hp.append_left).trans ?_
     rw [Nat.cast_add, add_assoc]
@@ -844,9 +835,6 @@ theorem RDemonicExec.demonicSafeWithin_assemble {w L_peak n pc T_hor : ℕ} {c :
   | @shrink x P hL hk hp_y =>
     exact demonicSafeWithin_of_pure hL (fun _ => stepRandResizable_shrink_of_pos hp.head hk)
       fun _ _ _ => (hcont _ hp_y).anti (by omega)
-  | @rand dst src x P hL hfit hp_y =>
-    exact demonicSafeWithin_of_rand hL hp.head hfit fun j _ _ =>
-      (hcont _ (hp_y j.val j.is_le)).anti (by omega)
   | @seq c₁ c₂ _ _ _ _ _ _ _ ih₁ ih₂ =>
     exact ih₁ hp.append_left fun y₁ hy₁ => ih₂ y₁ hy₁ hp.seq_right fun y₂ hy₂ => by
       simpa [RCode.size, Nat.add_assoc] using hcont y₂ hy₂

@@ -1695,7 +1695,6 @@ private abbrev mkAdjR (isExact : Bool) (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w
     (hpeak : w₁ < w₂ → Fits w₁ 2) :=
   Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
     (twoRegRCert isExact w₁ hw₁) [] [0]
-    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
     hw₂ hC (fun _ => hw₁_fit) (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
     (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
@@ -1706,7 +1705,6 @@ private abbrev mkAdjRedR (isExact : Bool) (w₁ w₂ C : ℕ) (hw₁ : 2 ≤ w�
     (hpeak : w₁ < w₂ → Fits w₁ 2) :=
   Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := C) (w₂ := w₂)
     (twoRegRCert isExact w₁ hw₁) [] [0] List.nodup_nil
-    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
     hw₂ hC (fun _ => hw₁_fit) (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
     (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
@@ -1868,14 +1866,12 @@ example (isExact : Bool) :
           Fits w₂ (y.regs i)) :=
       Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
         (paramRCert isExact w₁ hw₁) [0] [0]
-        (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
         hw₂ hC hw₁_fit hpar hfit (fun h {_} _ _ => hfit h)
         (fun i hi => by fin_cases i <;> simp_all [paramRSub])
         (fun i hi => by simp_all [paramRSub]) (fun h {s} => hin h (s := s))
         (fun _ _ _ h => by simp [h 0 (by simp)]) hout
     let red := Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := 2) (w₂ := 3)
       (paramRCert isExact 5 (by decide)) [0] [0] (by simp)
-      (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
       (by decide) (by decide) (fun _ => by decide) (fun h => absurd h (by decide))
       (fun h => absurd h (by decide)) (fun h {_} _ _ => absurd h (by decide))
       (fun i hi => by fin_cases i <;> simp_all [paramRSub])

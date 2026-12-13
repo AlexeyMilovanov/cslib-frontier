@@ -221,7 +221,7 @@ theorem exec_setup_resample_finish
     {setupCode finishCleanCode : RCode .exact rResize} {x y_set : RData rResize}
     {P : QuotHashSeed U N_new → RData rResize → Prop}
     (hw : 0 < w) (hU : U < 2 ^ w) (hNU : N_new ≤ U)
-    (hx_b : x.Bounded w) (hrf_set : setupCode.IsRandFree) (hrf_fin : finishCleanCode.IsRandFree)
+    (hx_b : x.Bounded w)
     (hex_set : RDemonicExec w peakF setupCode x steps_set (· = y_set))
     (hy_set_b : y_set.Bounded w) (hy_set_fr : y_set.frontier = peakF)
     (hfit_nm : Fits w (metaBase + offCompItems U w N_new))
@@ -314,21 +314,18 @@ theorem exec_setup_resample_finish
   choose zOf stepsClean hfin_res using hfin_rep
   set μ_u := PMF.uniformOfFintype (QuotHashSeed U N_new)
   obtain ⟨hex_rs', hy_rs_bdd⟩ := execRCodeDist_to_codeExecDist (ofRData_bounded hy_set_b) hex_rs
-    (Or.inl (isGrowFree_resampleHashCode ..))
   have hex_tail := codeExecDist_seq_of_extractSeed (c₂ := .seq zeroResampleRegsCode finishCleanCode)
     extSeed zOf (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)) hex_rs' hmap_unif fun y_rs hy_rs => by
       obtain ⟨hfr_y, hseed_y, hmem_y, hreg_y⟩ := hrs_supp y_rs hy_rs
       obtain ⟨z₀, hz₀_def, hex_zr, hz₀b, _, _, _⟩ :=
         zeroResampleRegsCode_exec hy_set_b hfr_y hy_set_fr.le
           (qBits_le_of_le_pow hw hU.le) hc_lt hsw_le_fr hseed_y hmem_y hreg_y
-      have hzr := (rDemonicExec_to_codeExecDist
-        (Or.inr (by simp [zeroResampleRegsCode, RCode.IsRandFree]))
-        (hy_rs_bdd y_rs hy_rs) hex_zr fun _ h => h).1
-      have hcl := (rDemonicExec_to_codeExecDist (Or.inr hrf_fin) (ofRData_bounded hz₀b)
+      have hzr := (rDemonicExec_to_codeExecDist (hy_rs_bdd y_rs hy_rs) hex_zr fun _ h => h).1
+      have hcl := (rDemonicExec_to_codeExecDist (ofRData_bounded hz₀b)
         ((hz₀_def.trans (hcanon_z₀ hy_rs (hyRep_supp _) (hyRep_seed _).symm)).symm ▸
           (hfin_res (extSeed y_rs)).1) fun _ h => h).1
       exact (hzr.seq_pure hcl).congr_dist rfl (Nat.cast_add 5 _).symm.le
-  have hex_full := (rDemonicExec_to_codeExecDist (Or.inr hrf_set)
+  have hex_full := (rDemonicExec_to_codeExecDist
     (ofRData_bounded hx_b) hex_set fun _ h => h).1.seq_pure hex_tail
   have hsw_le_163 :
       ReducedKWise.seedWords (qBits U N_new) (hashB N_new) (totalMicroBits N_new) 3 ≤ 163 :=

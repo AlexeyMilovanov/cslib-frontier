@@ -30,7 +30,7 @@ models:
 3. **Single-address-space resizable bridge**: `Cslib.WordRAM.AddressSpace.liftRCode` maps structured
    `Cslib.WordRAM.Resizable.RCode` programs with unchanged instruction count onto
    `Cslib.WordRAM.AddressSpace.singleResizableSig`.
-   `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecPeak` transports `rand`-free `RDemonicExec`
+   `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecPeak` transports `RDemonicExec`
    derivations (assuming `Data.Bounded w (ofRData w x)`, without requiring `Fits w x.frontier`)
    directly into `CodeExecPeak` at the identical step bound and peak frontier bound while preserving
    `Data.Bounded w`; `Cslib.WordRAM.AddressSpace.codeExecPeak_to_rDemonicExec` translates in reverse
@@ -628,13 +628,13 @@ private theorem rDemonicExec_join {w L_peak n₂ : ℕ} {c₂ : Resizable.RCode 
   exact (ih₂ _ hq hby).mono
     (fun _ _ ⟨hz, hzw, hp₂, hbz⟩ => ⟨hz, hzw, Nat.max_le.mpr ⟨hp₁, hp₂⟩, hbz⟩) le_rfl
 
-/-- Transport a `rand`-free `Cslib.WordRAM.Resizable.RDemonicExec` derivation into `CodeExecPeak`
+/-- Transport any `Cslib.WordRAM.Resizable.RDemonicExec` derivation into `CodeExecPeak`
 on `singleResizableSig` with the identical step bound and peak frontier bound, preserving
 `y.Bounded w`. Compose with `CodeExecPeak.program_halts` to obtain `DemonicHaltsPeak`. Requires
 `(ofRData w x).Bounded w`, without assuming `Fits w x.frontier`. -/
 theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Resizable.RData r} {post : Resizable.RData r → Prop}
-    (hrf : c.IsRandFree) (hx : (ofRData w x).Bounded w)
+    (hx : (ofRData w x).Bounded w)
     (h : Resizable.RDemonicExec w L_peak c x n post) :
     CodeExecPeak w (liftRCode c) (ofRData w x)
       (fun y peak =>
@@ -660,21 +660,20 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
   | @shrink x _ hL hpos hp =>
     have he' := eval_shrink_ofRData (B := B) (w := w) hpos
     exact .op he' ⟨hp, rfl, hL, Op.eval_bounded hx he'⟩
-  | rand => exact hrf.elim
   | seq _ _ ih₁ ih₂ =>
-    exact (ih₁ hrf.1 hx).seq (rDemonicExec_join fun y hy hby => ih₂ y hy hrf.2 hby)
+    exact (ih₁ hx).seq (rDemonicExec_join fun y hy hby => ih₂ y hy hby)
   | branch_pos hc _ ih =>
-    exact .branch_pos ((cond_holds_congr_mem ..).mpr hc) (ih hrf.1 hx)
+    exact .branch_pos ((cond_holds_congr_mem ..).mpr hc) (ih hx)
   | branch_neg hc _ ih =>
-    exact .branch_neg (mt (cond_holds_congr_mem ..).mp hc) (ih hrf.2 hx)
+    exact .branch_neg (mt (cond_holds_congr_mem ..).mp hc) (ih hx)
   | loop_exit hL hc hp =>
     exact .loop_exit (mt (cond_holds_congr_mem ..).mp hc) ⟨hp, rfl, hL, hx⟩
   | @loop_iter cond body _ _ _ _ P hc _ _ ihb ihl =>
     refine (CodeExecPeak.loop_iter
       (post := fun y peak => P (toRData y) ∧ (y.addressSpaces ()).width = w ∧ peak () ≤ L_peak ∧
         y.Bounded w)
-      ((cond_holds_congr_mem cond _ _).mpr hc) (ihb hrf hx)
-      (rDemonicExec_join (c₂ := .loop cond body) fun y hy hby => ihl y hy hrf hby)).mono
+      ((cond_holds_congr_mem cond _ _).mpr hc) (ihb hx)
+      (rDemonicExec_join (c₂ := .loop cond body) fun y hy hby => ihl y hy hby)).mono
       (fun _ _ h => h) (by omega)
   | loopUntil_exit hL hc hp =>
     exact .loopUntil_exit ((cond_holds_congr_mem ..).mpr hc) ⟨hp, rfl, hL, hx⟩
@@ -682,11 +681,11 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
     refine (CodeExecPeak.loopUntil_iter
       (post := fun y peak => P (toRData y) ∧ (y.addressSpaces ()).width = w ∧ peak () ≤ L_peak ∧
         y.Bounded w)
-      (mt (cond_holds_congr_mem cond _ _).mp hc) (ihb hrf hx)
-      (rDemonicExec_join (c₂ := .loopUntil cond body) fun y hy hby => ihl y hy hrf hby)).mono
+      (mt (cond_holds_congr_mem cond _ _).mp hc) (ihb hx)
+      (rDemonicExec_join (c₂ := .loopUntil cond body) fun y hy hby => ihl y hy hby)).mono
       (fun _ _ h => h) (by omega)
   | mono _ hT hPQ ih =>
-    exact (ih hrf hx).mono (fun _ _ ⟨hp, hw, hpk, hby⟩ => ⟨hPQ _ hp, hw, hpk, hby⟩) hT
+    exact (ih hx).mono (fun _ _ ⟨hp, hw, hpk, hby⟩ => ⟨hPQ _ hp, hw, hpk, hby⟩) hT
 
 private theorem codeExecPeak_join {w L_peak n₂ : ℕ} {c₂ : Resizable.RCode B r}
     {mid post : Data Unit r → (Unit → ℕ) → Prop}
@@ -817,8 +816,7 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
 `Cslib.WordRAM.Resizable.RDemonicExec` with identical step bound and peak frontier bound `L_peak`,
 preserving zeroed cells at or above the final frontier. Requires address space cell width `w`,
 zeroed cells at or above the initial frontier, and the peak bound `hpeak` (which may assume width
-`w` and zeroed cells at or above the post-state frontier), with no `Fits` or
-`Resizable.RCode.IsRandFree` hypothesis. -/
+`w` and zeroed cells at or above the post-state frontier), with no `Fits` hypothesis. -/
 theorem codeExecPeak_to_rDemonicExec {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Data Unit r} {post : Data Unit r → (Unit → ℕ) → Prop}
     (hw : (x.addressSpaces ()).width = w)

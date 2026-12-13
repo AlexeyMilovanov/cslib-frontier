@@ -34,7 +34,7 @@ and preserving caller memory `[0, base)`.
    the companion register-reduction and randomized modules.
 2. **Fixed-parameter deterministic `SubroutineCode` and `StateTransitionImpl` (`rInitCode`,
    `wrapRBidirBody`, `adjustRSubroutineCode`, `rDetInit_exec`, `rDetStep_exec`,
-   `adjustRStateTransition`):** Wraps rand-free `Resizable.SubroutineCode (wordBasis isExact) r_ds`
+   `adjustRStateTransition`):** Wraps `Resizable.SubroutineCode (wordBasis isExact) r_ds`
    and `Resizable.StateTransitionImpl` (starting at `srcBase = 0`) using `compileRCode` over
    `Basis.exact` (compose with `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`),
    zeroing non-kept registers after unpacking `outRegs` so demonic `.grow` residue never violates
@@ -579,7 +579,7 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
-    (hrf_init : P.initCode.IsRandFree) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀)) {x₀ : RData (rBidirRegs r_ds C)}
     (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
@@ -606,7 +606,7 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
   obtain ⟨ySrc, hyExec, hyRep, hyPot, _⟩ := cert.init_exec hru.src_bounded hsfr₀ hspar₀
     (by simpa using hfit₀')
   have hcomp := compileRCode_exec (isExact := isExact) (C := C) (base := base)
-    (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hrf_init hub hru (by simpa using hyExec)
+    (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hub hru (by simpa using hyExec)
   have hstrong := (hpre.seq_eq (hcomp.post_frontier_le.seq fun v ⟨⟨_, hs', hvb, hvr, hvm⟩, hvfr⟩ =>
     clearNonKept_exec [] hw₂ hvb hvfr (hs' ▸ hvr)
       (fun a ha => (hvm a ha).trans (congrFun hmu a)) (fun _ h => nomatch h))).mono
@@ -628,7 +628,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
-    (inRegs outRegs : List (Fin r_ds)) (hrf_code : P.code.IsRandFree)
+    (inRegs outRegs : List (Fin r_ds))
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ i ∈ inRegs, P.input i = true)
@@ -679,7 +679,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     (by simpa [RData.comap, rBidirMultiMap_size] using hr.2.1.size_eq)
   have h1 := liftBidirR_exec hfr_le (packSelectedRegs_isRegOnlyCode r_ds (3 * C) inRegs) hpD
   have h2 := compileRCode_exec (isExact := isExact) (C := C) (base := base)
-    (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hrf_code hub hru (by simpa using hex)
+    (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hub hru (by simpa using hex)
   let n' := rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * n +
     rDetBodyOverhead r_ds C w₁ w₂ inRegs.length outRegs.length
   have hstrong := (h1.seq_eq (h2.post_frontier_le.seq fun v ⟨⟨_, ht', hvb, hvr, hvm⟩, hvfr⟩ => by
@@ -758,7 +758,6 @@ asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standar
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds))
-    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
@@ -810,8 +809,8 @@ asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standar
     convert laneEncode_matches cert.encode_matches o (regs ∘ Fin.castAdd 3) using 1
     funext q
     simp [rLaneInput, rLaneEncode, q.isLt]
-  init_exec := rDetInit_exec cert hrf_init hw₂ hC hw₁_fit hparams_w₁ hfit₀_w₁
-  step_exec o hr hv harg hfit := rDetStep_exec cert inRegs outRegs hrf_code hw₂ hC hin_cov hin_only
+  init_exec := rDetInit_exec cert hw₂ hC hw₁_fit hparams_w₁ hfit₀_w₁
+  step_exec o hr hv harg hfit := rDetStep_exec cert inRegs outRegs hw₂ hC hin_cov hin_only
     o (hout_cov o) (fun h {_ _ _} hr' => hout_fit_w₂ h o hr' hv) hr hv harg
     (fun hlt => hpeak_w₁ hlt o hv) hfit
 

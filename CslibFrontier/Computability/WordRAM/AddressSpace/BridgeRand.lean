@@ -25,20 +25,11 @@ Links `Cslib.WordRAM.Resizable.ExecRCodeDist` and `ExecRProgramDist` to
 `liftResizableOp_eval_bounded`, `eval_shrink_ofRData`, `liftRCode`, `rDemonicExec_to_codeExecPeak`,
 and `codeExecPeak_to_rDemonicExec` from `CslibFrontier.Computability.WordRAM.AddressSpace.Bridge`.
 
-An unrestricted forward map into `CodeExecDist` is impossible without modifying either
-`Resizable.ExecRCodeDist.of_demonicExec` or `CodeExecDist`: `Resizable.RDemonicExec` has both
-`.grow` and `.rand`, while deterministic `CodeExecPeak` omits `.rand`. At `w = 1` from the zeroed
-empty state, `.seq (.grow 0) (.seq (.rand 1 1) (.op (.store 0 1)))` satisfies `ExecRCodeDist` via
-`of_demonicExec` but admits no `CodeExecDist` derivation (`of_codeExecPeak` cannot cross `.rand`,
-and `CodeExecDist.seq` demands an adversary-independent intermediate PMF after `.grow 0`).
-
-Accordingly, `rDemonicExec_to_codeExecDist` and `execRCodeDist_to_codeExecDist` guard their program
-by `c.IsGrowFree ∨ c.IsRandFree`, lifting wholly `IsGrowFree` or wholly `IsRandFree` derivations
-directly into `CodeExecDist`. Mixed programs (combining `grow`-bearing `IsRandFree` phases with
-`IsGrowFree` randomized phases) lift each phase separately and compose directly in `CodeExecDist`.
-Meanwhile, `execRProgramDist_to_execProgramDist`, `execRCodeDist_to_execProgramDist`, and
-`codeExecDist_to_execRCodeDist` hold unconditionally (including for opaque single-leaf
-`grow`-then-`rand` derivations).
+Both forward structured bridges (`rDemonicExec_to_codeExecDist` and `execRCodeDist_to_codeExecDist`)
+and the flat bridge (`execRProgramDist_to_execProgramDist`) apply to arbitrary `Resizable` programs
+(including mixed `grow` and `rand` programs) assuming only `(ofRData w x).Bounded w`; the reverse
+bridge (`codeExecDist_to_execRCodeDist`) applies to arbitrary `CodeExecDist` derivations assuming
+cell width `w` and zeroed cells at or above the initial frontier.
 
 This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
 `Cslib.WordRAM.AddressSpace` and retires with `Cslib.WordRAM.Resizable` under tracking issue
@@ -53,15 +44,16 @@ This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
 
 * `Cslib.WordRAM.AddressSpace.liftRProgram_assemble`, `.liftRProgram_program`: assembly commutation.
 * `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecDist`, `.execRCodeDist_to_codeExecDist`:
-  forward structured bridges for wholly `IsGrowFree` or wholly `IsRandFree` programs preserving
-  `(ofRData w ·).Bounded w` on the support.
+  forward structured bridges for arbitrary `RCode` assuming `(ofRData w x).Bounded w` and preserving
+  boundedness on the support (compose with `CodeExecDist.toExecProgramDist` for compiled flat
+  `ExecProgramDist`).
 * `Cslib.WordRAM.AddressSpace.codeExecDist_seq_of_extractSeed`: sequence a lifted randomized
   resizable step whose intermediate distribution projects onto `μ_θ` via `ext` with a deterministic
   continuation indexed by `ext y`.
-* `Cslib.WordRAM.AddressSpace.execRProgramDist_to_execProgramDist`,
-  `.execRCodeDist_to_execProgramDist`: unconditional forward flat and compiled bridges.
-* `Cslib.WordRAM.AddressSpace.codeExecDist_to_execRCodeDist`: unconditional reverse bridge
-  preserving cell width `w` and zeroed cells at or above the frontier on the support.
+* `Cslib.WordRAM.AddressSpace.execRProgramDist_to_execProgramDist`: forward flat-program bridge
+  assuming `(ofRData w x).Bounded w`.
+* `Cslib.WordRAM.AddressSpace.codeExecDist_to_execRCodeDist`: reverse structured bridge assuming
+  cell width `w` and zeroed cells at or above the frontier, and preserving both on the support.
 -/
 
 public section
@@ -71,7 +63,7 @@ open Cslib (ProbComp)
 open Cslib.Probability.PMF (LoopStateInv bind_congr_on_support hasSum_loopExitDensity loopExit
   loopExit_apply_of_hasSum loopExit_map loopExit_of_not_holds loopIter loopIter_of_not_holds
   loopIter_succ loopIter_support_of_preserves loopIter_zero loopStep_of_holds map_congr_on_support
-  mem_support_loopExit toOuterMeasure_le_one tsum_map_mul tsum_mul_congr_support tsum_mul_const)
+  mem_support_loopExit toOuterMeasure_le_one tsum_map_mul tsum_mul_congr_support)
 open Cslib.WordRAM.Resizable (advGrowMem evalResizable stepRandResizable)
 
 namespace Cslib.WordRAM.AddressSpace
@@ -170,117 +162,20 @@ private theorem rand_dist_ofRData {w L_peak : ℕ} {dst src : Fin r} {x : Resiza
 
 /-! ## Forward structured randomized bridge -/
 
-private theorem rDemonicExec_growFree_seq {w L_peak n₁ n₂ extra : ℕ}
-    {c₂ c_out : Code singleResizableSig B r} {x : Resizable.RData r}
-    {Q P : Resizable.RData r → Prop} {ν₁ : PMF (Resizable.RData r)}
-    (hs₁ : ∀ z ∈ ν₁.support, Q z ∧ (ofRData w z).Bounded w)
-    (h₂ : ∀ z, Q z → (ofRData w z).Bounded w → ∃ ν₂ : PMF (Resizable.RData r),
-      CodeExecDist w c₂ (ofRData w z) (fun _ => L_peak) n₂ (ν₂.map (ofRData w)) ∧
-        ∀ u ∈ ν₂.support, P u ∧ (ofRData w u).Bounded w)
-    (hcomb : ∀ {μ₂ : Data Unit r → PMF (Data Unit r)} {T₂ : Data Unit r → ℝ≥0∞},
-      (∀ y ∈ (ν₁.map (ofRData w)).support, CodeExecDist w c₂ y (fun _ => L_peak) (T₂ y) (μ₂ y)) →
-      CodeExecDist w c_out (ofRData w x) (fun _ => L_peak)
-        ((n₁ : ℝ≥0∞) + extra + ∑' y, (ν₁.map (ofRData w)) y * T₂ y)
-        ((ν₁.map (ofRData w)).bind μ₂)) :
-    ∃ ν : PMF (Resizable.RData r),
-      CodeExecDist w c_out (ofRData w x) (fun _ => L_peak) ((n₁ + extra + n₂ : ℕ) : ℝ≥0∞)
-        (ν.map (ofRData w)) ∧ ∀ u ∈ ν.support, P u ∧ (ofRData w u).Bounded w := by
-  classical
-  let pick (z : Resizable.RData r) :=
-    if h : z ∈ ν₁.support then (h₂ z (hs₁ z h).1 (hs₁ z h).2).choose else PMF.pure z
-  have hpick z (hz : z ∈ ν₁.support) := (h₂ z (hs₁ z hz).1 (hs₁ z hz).2).choose_spec
-  have hstep := bind_map_step (ofRData w) toRData (fun _ _ => rfl)
-    (P := fun y T μ => CodeExecDist w c₂ y (fun _ => L_peak) T μ)
-    (Q := CodeExecDist w c_out (ofRData w x) (fun _ => L_peak)) (base := (n₁ : ℝ≥0∞) + extra)
-    (μ₁ := ν₁) (μ₂ := pick) (T₂ := fun _ => (n₂ : ℝ≥0∞)) (fun z hz => (hs₁ z hz).2)
-    (fun z hz _ => by
-      simp only [pick, hz, ↓reduceDIte]
-      exact ⟨(hpick z hz).1, fun u hu => ((hpick z hz).2 u hu).2⟩) CodeExecDist.congr_dist hcomb
-  refine ⟨ν₁.bind pick, hstep.1.congr_dist rfl (by simp [tsum_mul_const, Nat.cast_add]),
-    fun u hu => ?_⟩
-  obtain ⟨z, hz, hzu⟩ := (PMF.mem_support_bind_iff ..).mp hu
-  simp only [pick, hz, ↓reduceDIte] at hzu
-  exact (hpick z hz).2 u hzu
-
-private theorem rDemonicExec_growFree_to_codeExecDist {w L_peak n : ℕ} {c : Resizable.RCode B r}
-    {x : Resizable.RData r} {P : Resizable.RData r → Prop}
-    (hg : c.IsGrowFree) (hx : (ofRData w x).Bounded w)
-    (h : Resizable.RDemonicExec w L_peak c x n P) :
-    ∃ ν : PMF (Resizable.RData r),
-      CodeExecDist w (liftRCode c) (ofRData w x) (fun _ => L_peak) n (ν.map (ofRData w)) ∧
-        ∀ z ∈ ν.support, P z ∧ (ofRData w z).Bounded w := by
-  have ofPure {c' : Code singleResizableSig B r} {x' y'} {P' : _ → Prop} {n' : ℕ}
-      (hd : CodeExecDist w c' (ofRData w x') (fun _ => L_peak) n' (PMF.pure (ofRData w y')))
-      (hp : P' y') (hb : (ofRData w y').Bounded w) : ∃ ν : PMF _, CodeExecDist w c' (ofRData w x')
-      (fun _ => L_peak) n' (ν.map (ofRData w)) ∧ ∀ z ∈ ν.support, P' z ∧ (ofRData w z).Bounded w :=
-    ⟨PMF.pure y', hd.congr_dist (PMF.pure_map ..).symm le_rfl,
-      fun _ hz => (PMF.mem_support_pure_iff ..).mp hz ▸ ⟨hp, hb⟩⟩
-  induction h with
-  | skip hL hp => exact ofPure (.of_codeExecPeak (.skip ⟨rfl, fun () => hL⟩)) hp hx
-  | op hL he hp =>
-    have he' := (liftResizableOp_eval_bounded hx).trans (congrArg (Option.map (ofRData w)) he)
-    exact ofPure (.of_codeExecPeak (.op he' ⟨rfl, fun () => hL⟩)) hp (Op.eval_bounded hx he')
-  | grow => exact hg.elim
-  | shrink hL hpos hp =>
-    have he' := eval_shrink_ofRData (B := B) (w := w) hpos
-    exact ofPure (.of_codeExecPeak (.op he' ⟨rfl, fun () => hL⟩)) hp (Op.eval_bounded hx he')
-  | rand hL hfit hp =>
-    obtain ⟨hd, hb⟩ := rand_dist_ofRData (B := B) hx hL hfit
-    exact ⟨_, hd.congr_dist rfl (by simp), fun z hz =>
-      let ⟨k, _, hk⟩ := (PMF.mem_support_map_iff ..).mp hz
-      ⟨hk ▸ hp k.val (Nat.lt_succ_iff.mp k.isLt), hb z hz⟩⟩
-  | seq _ _ ih₁ ih₂ =>
-    obtain ⟨_, hd₁, hs₁⟩ := ih₁ hg.1 hx
-    exact rDemonicExec_growFree_seq (extra := 0) hs₁ (fun z hq => ih₂ z hq hg.2)
-      fun h₂ => (hd₁.seq h₂).congr_dist rfl (by simp)
-  | branch_pos hc _ ih =>
-    let ⟨ν, hd, hs⟩ := ih hg.1 hx
-    exact ⟨ν, (CodeExecDist.branch_pos ((cond_holds_ofRData ..).mpr hc) hd).congr_dist rfl
-      (by simp), hs⟩
-  | branch_neg hc _ ih =>
-    let ⟨ν, hd, hs⟩ := ih hg.2 hx
-    exact ⟨ν, (CodeExecDist.branch_neg (mt (cond_holds_ofRData ..).mp hc) hd).congr_dist rfl
-      (by simp), hs⟩
-  | loop_exit hL hc hp =>
-    exact ofPure (.loop_exit (fun () => hL) (mt (cond_holds_ofRData ..).mp hc)) hp hx
-  | loop_iter hc _ _ ihb ihl =>
-    obtain ⟨_, hd₁, hs₁⟩ := ihb hg hx
-    exact rDemonicExec_growFree_seq (extra := 2) hs₁ (fun z hq => ihl z hq hg)
-      (CodeExecDist.loop_iter ((cond_holds_ofRData ..).mpr hc) hd₁)
-  | loopUntil_exit hL hc hp =>
-    exact ofPure ((CodeExecDist.loopUntil_exit (fun () => hL)
-      ((cond_holds_ofRData ..).mpr hc)).congr_dist rfl (by simp)) hp hx
-  | loopUntil_iter hc _ _ ihb ihl =>
-    obtain ⟨_, hd₁, hs₁⟩ := ihb hg hx
-    exact rDemonicExec_growFree_seq (extra := 2) hs₁ (fun z hq => ihl z hq hg)
-      (CodeExecDist.loopUntil_iter (mt (cond_holds_ofRData ..).mp hc) hd₁)
-  | mono _ hT hPQ ih =>
-    let ⟨ν, hd, hs⟩ := ih hg hx
-    exact ⟨ν, hd.mono (Nat.cast_le.mpr hT), fun z hz => ⟨hPQ z (hs z hz).1, (hs z hz).2⟩⟩
-
-/-- Transport a `Resizable.RDemonicExec` derivation whose postcondition pins a unique state `y`
-into `CodeExecDist` whenever `c` is either `Resizable.RCode.IsGrowFree` or
-`Resizable.RCode.IsRandFree` and `(ofRData w x).Bounded w`, preserving boundedness on
-`ofRData w y`. -/
+/-- Transport any `Resizable.RDemonicExec` derivation whose postcondition pins a unique state `y`
+into `CodeExecDist` whenever `(ofRData w x).Bounded w`, preserving boundedness on `ofRData w y`. -/
 theorem rDemonicExec_to_codeExecDist {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x y : Resizable.RData r} {P : Resizable.RData r → Prop}
-    (hg : c.IsGrowFree ∨ c.IsRandFree) (hx : (ofRData w x).Bounded w)
+    (hx : (ofRData w x).Bounded w)
     (h : Resizable.RDemonicExec w L_peak c x n P) (hP : ∀ z, P z → z = y) :
     CodeExecDist w (liftRCode c) (ofRData w x) (fun _ => L_peak) n (PMF.pure (ofRData w y)) ∧
       (ofRData w y).Bounded w := by
-  rcases hg with hgf | hrf
-  · obtain ⟨ν, hd, hs⟩ := rDemonicExec_growFree_to_codeExecDist hgf hx h
-    obtain ⟨z, hz⟩ := ν.support_nonempty
-    have hμ : ν.map (ofRData w) = PMF.pure (ofRData w y) :=
-      (map_congr_on_support ν (ofRData w) (fun _ => ofRData w y) fun u hu =>
-        congrArg (ofRData w) (hP u (hs u hu).1)).trans (PMF.map_const ν _)
-    exact ⟨hd.congr_dist hμ le_rfl, hP z (hs z hz).1 ▸ (hs z hz).2⟩
-  · have hp := rDemonicExec_to_codeExecPeak hrf hx h
-    obtain ⟨_, z, _, _, ⟨hz, hzw, -, hbz⟩, _, _⟩ :=
-      hp.runRand_pure_of_adv (p := (liftRCode c).assemble 0) ⟨[], [], by simp, rfl⟩ (fun _ _ _ => 0)
-    exact ⟨.of_codeExecPeak (hp.mono (fun _ _ ⟨hu, huw, hpk, _⟩ =>
-      ⟨(ofRData_toRData huw).symm.trans (congrArg (ofRData w) (hP _ hu)), fun () => hpk⟩) le_rfl),
-      ((ofRData_toRData hzw).symm.trans (congrArg (ofRData w) (hP _ hz))) ▸ hbz⟩
+  have hp := rDemonicExec_to_codeExecPeak hx h
+  obtain ⟨_, z, _, _, ⟨hz, hzw, -, hbz⟩, _, _⟩ :=
+    hp.runRand_pure_of_adv (p := (liftRCode c).assemble 0) ⟨[], [], by simp, rfl⟩ (fun _ _ _ => 0)
+  exact ⟨.of_codeExecPeak (hp.mono (fun _ _ ⟨hu, huw, hpk, _⟩ =>
+    ⟨(ofRData_toRData huw).symm.trans (congrArg (ofRData w) (hP _ hu)), fun () => hpk⟩) le_rfl),
+    ((ofRData_toRData hzw).symm.trans (congrArg (ofRData w) (hP _ hz))) ▸ hbz⟩
 
 private theorem loop_geometric_ofRData {w L_peak : ℕ} {cond : Cond r} {body : Resizable.RCode B r}
     {I Q : Resizable.RData r → Prop} {μ_body : Resizable.RData r → PMF (Resizable.RData r)}
@@ -327,48 +222,43 @@ private theorem loop_geometric_ofRData {w L_peak : ℕ} {cond : Cond r} {body : 
     loopIter_support_of_preserves hinv (fun z hIz hcz hbz => (ih_body z hIz hcz hbz).2)
       K hx_inv hx y hK⟩
 
-/-- Transport a wholly `IsGrowFree` or wholly `IsRandFree` `Resizable.ExecRCodeDist` derivation into
-`CodeExecDist` on `singleResizableSig` with identical peak frontier bound `L_peak` and expected step
-bound `T`, assuming `(ofRData w x).Bounded w` (without `Fits w x.frontier`) and preserving
-boundedness on `μ.support`. -/
+/-- Transport any `Resizable.ExecRCodeDist` derivation into `CodeExecDist` on `singleResizableSig`
+with identical peak frontier bound `L_peak` and expected step bound `T`, assuming
+`(ofRData w x).Bounded w` (without `Fits w x.frontier`) and preserving boundedness on `μ.support`.
+Compose with `CodeExecDist.toExecProgramDist` for compiled flat `ExecProgramDist`. -/
 theorem execRCodeDist_to_codeExecDist {w L_peak : ℕ} {c : Resizable.RCode B r}
     {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
-    (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRCodeDist w c x μ T L_peak)
-    (hg : c.IsGrowFree ∨ c.IsRandFree) :
+    (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRCodeDist w c x μ T L_peak) :
     CodeExecDist w (liftRCode c) (ofRData w x) (fun _ => L_peak) T (μ.map (ofRData w)) ∧
       ∀ y ∈ μ.support, (ofRData w y).Bounded w := by
   induction h with
   | of_demonicExec hd =>
     simpa only [PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff, forall_eq] using
-      rDemonicExec_to_codeExecDist hg hx hd fun _ hz => hz
+      rDemonicExec_to_codeExecDist hx hd fun _ hz => hz
   | rand hL hfit => exact rand_dist_ofRData hx hL hfit
-  | mono _ hT ih => exact ⟨(ih hx hg).1.mono hT, (ih hx hg).2⟩
-  | mono_peak hL _ ih => exact ⟨(ih hx hg).1.mono_peak fun () => hL, (ih hx hg).2⟩
+  | mono _ hT ih => exact ⟨(ih hx).1.mono hT, (ih hx).2⟩
+  | mono_peak hL _ ih => exact ⟨(ih hx).1.mono_peak fun () => hL, (ih hx).2⟩
   | seq _ _ ih₁ ih₂ =>
-    have h₁ := ih₁ hx (hg.imp And.left And.left)
-    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) h₁.2
-      (fun u hu hb => ih₂ u hu hb (hg.imp And.right And.right))
+    have h₁ := ih₁ hx
+    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) h₁.2 ih₂
       CodeExecDist.congr_dist h₁.1.seq
   | branch_pos hc _ ih =>
-    have h' := ih hx (hg.imp And.left And.left)
+    have h' := ih hx
     exact ⟨.branch_pos ((cond_holds_ofRData ..).mpr hc) h'.1, h'.2⟩
   | branch_neg hc _ ih =>
-    have h' := ih hx (hg.imp And.right And.right)
+    have h' := ih hx
     exact ⟨.branch_neg (mt (cond_holds_ofRData ..).mp hc) h'.1, h'.2⟩
   | loop_iter hc _ _ ihb ihl =>
-    have hb := ihb hx hg
-    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2
-      (fun u hu hbu => ihl u hu hbu hg)
+    have hb := ihb hx
+    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2 ihl
       CodeExecDist.congr_dist (CodeExecDist.loop_iter ((cond_holds_ofRData ..).mpr hc) hb.1)
   | loopUntil_iter hc _ _ ihb ihl =>
-    have hb := ihb hx hg
-    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2
-      (fun u hu hbu => ihl u hu hbu hg)
+    have hb := ihb hx
+    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2 ihl
       CodeExecDist.congr_dist
       (CodeExecDist.loopUntil_iter (mt (cond_holds_ofRData ..).mp hc) hb.1)
   | loop_geometric _ _ hp_pos _ _ hB hinv hp_exit hfr hx_inv ih_body =>
-    exact loop_geometric_ofRData hp_pos (fun z hI hc hbz => ih_body z hI hc hbz hg)
-      hB hinv hp_exit hfr hx_inv hx
+    exact loop_geometric_ofRData hp_pos ih_body hB hinv hp_exit hfr hx_inv hx
 
 /-- Sequence a lifted randomized resizable step whose intermediate distribution projects onto `μ_θ`
 via `ext` with a deterministic continuation indexed solely by the extracted key `ext y`. -/
@@ -396,7 +286,7 @@ theorem codeExecDist_seq_of_extractSeed {α : Type*} {w peakF : ℕ}
   · rw [tsum_map_mul]
     exact congrArg (T₁ + ·) ((tsum_map_mul μ_mid ext T₂).symm.trans (by rw [hmap]))
 
-/-! ## Unconditional forward flat-program bridge -/
+/-! ## Forward flat-program bridge -/
 
 private def ofRCfg (w : ℕ) : Resizable.RCfg r → Outcome Unit r
   | .running s => .next ⟨s.pc, ofRData w s.data⟩
@@ -482,8 +372,8 @@ private theorem runRand_liftRProgram {w : ℕ} (adv : Adv Unit r) (p : Resizable
       exact (PMF.mem_support_map_iff ..).mpr ⟨c', hc', rfl⟩
     exact stepRand_bounded hcfg hmem
 
-/-- Unconditionally transport a flat `Resizable.ExecRProgramDist` to `ExecProgramDist` on
-`liftRProgram p`, projecting to `AddressSpaceStore` given `(ofRData w x).Bounded w`. -/
+/-- Transport a flat `Resizable.ExecRProgramDist` to `ExecProgramDist` on `liftRProgram p`,
+projecting to `AddressSpaceStore` given `(ofRData w x).Bounded w`. -/
 theorem execRProgramDist_to_execProgramDist {w L_peak : ℕ} {p : Resizable.RProgram B r}
     {out : Fin r} {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
     (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRProgramDist w p out x μ T L_peak) :
@@ -526,28 +416,7 @@ theorem execRProgramDist_to_execProgramDist {w L_peak : ℕ} {p : Resizable.RPro
     rw [hev adv t, PMF.map_apply]
     exact tsum_comp_le_tsum_of_injective (fun _ _ heq => by injection heq) (g t)
 
-/-- Unconditionally compile any `Resizable.ExecRCodeDist` derivation into `ExecProgramDist` for
-`(liftRCode c).program`, charging `1` extra step for the trailing `Instr.halt` and assuming only
-`(ofRData w x).Bounded w`. -/
-theorem execRCodeDist_to_execProgramDist {w L_peak : ℕ} {c : Resizable.RCode B r}
-    {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
-    (hx : (ofRData w x).Bounded w) (h : Resizable.ExecRCodeDist w c x μ T L_peak) :
-    ExecProgramDist w (liftRCode c).program ⟨0, ofRData w x⟩ (fun _ => L_peak) (T + 1)
-      (μ.map fun y => (ofRData w y).addressSpaces) := by
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · have hrf : c.IsRandFree := by
-      clear h hx
-      induction c with
-      | rand d => exact d.elim0
-      | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁, ih₂⟩
-      | loop _ _ ih | loopUntil _ _ ih => exact ih
-      | skip | op | grow | shrink => trivial
-    simpa only [PMF.map_comp, Function.comp_def] using
-      (execRCodeDist_to_codeExecDist hx h (Or.inr hrf)).1.toExecProgramDist
-  · simpa only [liftRProgram_program] using
-      execRProgramDist_to_execProgramDist hx (h.toExecRProgramDist ⟨0, hr⟩)
-
-/-! ## Unconditional reverse structured randomized bridge -/
+/-! ## Reverse structured randomized bridge -/
 
 private theorem loop_geometric_toRData {w : ℕ} {cond : Cond r} {body : Resizable.RCode B r}
     {peakBound : Unit → ℕ} {I Q : Data Unit r → Prop} {μ_body : Data Unit r → PMF (Data Unit r)}

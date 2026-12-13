@@ -57,9 +57,6 @@ theorem not_readsWidth_migrateCompactBackCode : ¬migrateCompactBackCode.ReadsWi
   simp [migrateCompactBackCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin,
     shrinkCode_not_readsWidth]
 
-theorem isRandFree_migrateCompactBackCode : migrateCompactBackCode.IsRandFree := by
-  simp [migrateCompactBackCode, RCode.IsRandFree, shrinkCode_isRandFree]
-
 private theorem copyLeftStep_exec {w peakF src dst len C : ℕ}
     (rSrc rDst rLen : Fin rResize) {x : RData rResize}
     (hx : x.Bounded w) (hxf : x.frontier = peakF) (hfr : x.regs mFr = peakF)
