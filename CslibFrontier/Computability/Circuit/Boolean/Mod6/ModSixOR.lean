@@ -53,6 +53,8 @@ Walsh and rank obstructions are in
 `CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORWalsh`, and constructions showing the
 limits of the restriction method are in
 `CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORBarriers`.
+Refinements in degrees three and four are in
+`CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORRefinements`.
 
 ## Main definitions
 
@@ -66,7 +68,11 @@ limits of the restriction method are in
   the terminal indicator by a polynomial that vanishes at small odd weights.
 * `card_le_of_weakOR_mod6_of_shifted_choose` incorporates the minimum pivot size
   into the binomial multiplier. `card_le_of_weakOR_mod6_deg_four` gives 116.
-* `card_le_of_weakOR_mod6_deg_three` bounds the arity of any cubic by 41.
+* `card_le_of_weakOR_mod6_deg_three` bounds the arity of any cubic by 41. It combines
+  `exists_small_ternary_zero_of_weakOR_mod6_deg_three`, which finds a nonempty set of at most
+  six coordinates on which the ternary component takes its origin value, with
+  `card_le_of_weakOR_mod6_deg_three_of_ternary_zero`, which bounds the arity by the size of any
+  such set plus 35.
 * `card_le_of_weakOR_mod6_deg_two` bounds the arity of any quadratic by 14.
 * `exists_weakOR_mod6_deg_two` gives a ten-variable example.
 * `card_lt_of_weakOR_mod6_of_symmetric_mod_two` and
@@ -225,42 +231,6 @@ private def Detects (n : ℕ) (L : Finset ℕ) : Prop :=
   (∀ k ∈ L, 3 ≤ k) ∧ ∀ i : Fin 4,
     ∑ k ∈ L, (Nat.choose (n - i.val) (k - i.val) : ZMod 2) = if i.val = 0 then 1 else 0
 
-/-- Weighted layer sums recover the origin whenever incidence counts cancel
-for all positive monomial degrees and sum to one for constants. -/
-private lemma sum_layers {d n : ℕ} {f : (ι → Bool) → R} (hf : f ∈ lowDegree R ι d)
-    (U : Finset ι) (hu : U.card = n) (L : Finset ℕ) (w : ℕ → R)
-    (hd : ∀ i : Fin (d + 1), ∑ k ∈ L, w k *
-      (if i.val ≤ k then (Nat.choose (n - i.val) (k - i.val) : R) else 0) =
-        if i.val = 0 then 1 else 0) :
-    ∑ k ∈ L, w k * ∑ V ∈ U.powersetCard k, f (fun i => decide (i ∈ V)) =
-      f (fun i => decide (i ∈ (∅ : Finset ι))) := by
-  induction hf using Submodule.span_induction with
-  | mem g hg =>
-    obtain ⟨T, ht, rfl⟩ := hg
-    change T.card ≤ d at ht
-    simp only [Cslib.BitString.monomial_apply, decide_eq_true_eq, ← subset_iff,
-      ← sum_filter, sum_const, nsmul_eq_mul, mul_one]
-    have hz (k : ℕ) (h : ¬(T ⊆ U ∧ T.card ≤ k)) :
-        ((U.powersetCard k).filter (T ⊆ ·)) = ∅ := by
-      apply eq_empty_of_forall_notMem
-      intro V hv
-      obtain ⟨hv', ht'⟩ := mem_filter.mp hv
-      obtain ⟨hvu, hvc⟩ := mem_powersetCard.mp hv'
-      exact h ⟨ht'.trans hvu, (card_le_card ht').trans hvc.le⟩
-    by_cases h : T ⊆ U
-    · simp only [subset_empty, ← card_eq_zero]
-      refine Eq.trans ?_ (hd ⟨T.card, by omega⟩)
-      refine sum_congr rfl fun k _ => ?_
-      by_cases hk : T.card ≤ k
-      · simp [card_filter_powersetCard_subset _ _ _ h hk, hu, hk]
-      · simp [hz k (fun hh => hk hh.2), hk]
-    · simp only [fun k => hz k (fun hh => h hh.1), card_empty, Nat.cast_zero, mul_zero,
-        sum_const_zero, ite_eq_right (fun he : T ⊆ ∅ => h (he.trans (empty_subset U)))]
-  | zero => simp
-  | add g h _ _ hg hh => simp only [Pi.add_apply, sum_add_distrib, mul_add, hg, hh]
-  | smul c g _ hg =>
-    simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum, mul_left_comm _ c, hg]
-
 /-- A normalized linear binary form with no zero singleton is parity. -/
 private lemma parity_of_active (hq : q.totalDegree ≤ 1)
     (h0 : eval (pt (∅ : Finset ι)) q = 0)
@@ -289,7 +259,7 @@ private lemma centered_layers {Z : Ternary ι} {D n : ℕ} {L : Finset ℕ}
   have he (V : Finset ι) : eval (pt V) Y = eval (pt (V ∆ W)) Z := flip_eval W V Z
   have ht : ∑ k ∈ insert n L, (if k = n then c else w k) *
       ∑ V ∈ S.powersetCard k, eval (pt V) Y = eval (pt (∅ : Finset ι)) Y :=
-    sum_layers (eval_mem_lowDegree Y hy) S hs _ _ hr
+    (sum_layers (eval_mem_lowDegree Y hy) S hs _ _ 1 hr).trans (one_mul _)
   simp only [he, show ∅ ∆ W = W by simp [Finset.symmDiff_def], sum_insert hn,
     ↓reduceIte, show S.powersetCard n = {S} by rw [← hs, powersetCard_self],
     sum_singleton] at ht
@@ -429,7 +399,7 @@ private lemma Internal.Joint.layers {n : ℕ} {L : Finset ℕ} (h : Joint S q F)
   have he : ∑ k ∈ L, ∑ V ∈ U.powersetCard k, eval (pt V) (1 - q) =
       eval (pt (∅ : Finset ι)) (1 - q) :=
     by
-      have he := sum_layers (eval_mem_lowDegree (1 - q) hdeg) U hsize L (fun _ => 1)
+      have he := sum_layers (eval_mem_lowDegree (1 - q) hdeg) U hsize L (fun _ => 1) 1
       simp only [one_mul] at he
       apply he
       intro i
@@ -875,7 +845,7 @@ private lemma layer_obstruction {n D lo hi : ℕ} {Z : Ternary ι} (ht : LayerTe
   obtain ⟨U, hu, hc⟩ := exists_subset_card_eq hs
   obtain ⟨L, w, hl, hw⟩ := ht
   have he : ∑ k ∈ L, w k * ∑ V ∈ U.powersetCard k, eval (pt V) Z = 1 :=
-    (sum_layers (eval_mem_lowDegree Z hz) U hc L w hw).trans h.2.1
+    ((sum_layers (eval_mem_lowDegree Z hz) U hc L w 1 hw).trans (one_mul _)).trans h.2.1
   apply one_ne_zero (α := ZMod 3)
   rw [← he]
   refine sum_eq_zero fun k hk => mul_eq_zero_of_right _ (sum_eq_zero fun V hv => ?_)
@@ -1083,8 +1053,8 @@ private lemma second_pivot {b : κ → ℕ} (h : Joint S q F)
   obtain ⟨U, hu, hc⟩ := exists_subset_card_eq hs
   have he : ∑ k ∈ ({9, 18} : Finset ℕ), (if k = 9 then 1 else 2 : ZMod 3) *
       ∑ V ∈ U.powersetCard k, eval (pt V) (test F) = 1 := by
-    refine Eq.trans (sum_layers (eval_mem_lowDegree (test F) hd) U hc {9, 18}
-      (fun k => if k = 9 then 1 else 2) ?_) h.isolates.2.1
+    refine Eq.trans ((sum_layers (eval_mem_lowDegree (test F) hd) U hc {9, 18}
+      (fun k => if k = 9 then 1 else 2) 1 ?_).trans (one_mul _)) h.isolates.2.1
     decide +kernel
   apply one_ne_zero (α := ZMod 3)
   rw [← he]
@@ -1124,27 +1094,44 @@ private lemma cubic_remainder {F : Unit → Ternary ι} (h : Joint S q F)
   have hh := cubic_gap hc hq' he h''.isolates hg
   finset_card
 
+/-- A nonempty set of coordinates on which the ternary component of a cubic weak representation
+takes its origin value bounds the arity by its size plus 35. -/
+theorem card_le_of_weakOR_mod6_deg_three_of_ternary_zero [Fintype ι]
+    (P : MvPolynomial ι (ZMod 6)) (hdeg : P.totalDegree ≤ 3) (hW : WeaklyRepresentsOR P)
+    (A : Finset ι) (hne : A.Nonempty)
+    (hz : (ZMod.cast (eval (fun i => if i ∈ A then 1 else 0) P) : ZMod 3) =
+      ZMod.cast (eval (fun _ => 0) P)) : Fintype.card ι ≤ A.card + 35 := by
+  obtain ⟨q, F, h, hq, hf, _, he⟩ := components P hdeg hW univ
+  have hzero : ∀ j, eval (pt A) (F j) = 0 := by
+    rintro ⟨⟩
+    rw [he, pt_eq, hz, sub_self]
+  have hr := cubic_remainder h hq hf (subset_univ A) hne hzero
+  rw [card_sdiff_of_subset (subset_univ A), card_univ] at hr
+  omega
+
+/-- On at least eleven coordinates, the ternary component of a cubic weak representation takes
+its origin value on some nonempty set of at most six coordinates. -/
+theorem exists_small_ternary_zero_of_weakOR_mod6_deg_three [Fintype ι]
+    (P : MvPolynomial ι (ZMod 6)) (hdeg : P.totalDegree ≤ 3) (hW : WeaklyRepresentsOR P)
+    (hcard : 11 ≤ Fintype.card ι) :
+    ∃ A : Finset ι, A.Nonempty ∧ A.card ≤ 6 ∧
+      (ZMod.cast (eval (fun i => if i ∈ A then 1 else 0) P) : ZMod 3) =
+        ZMod.cast (eval (fun _ => 0) P) := by
+  obtain ⟨q, F, h, hq, hf, _, he⟩ := components P hdeg hW univ
+  obtain ⟨A, _, hne, hc, hz⟩ := cubic_zero h hq
+    ((test_degree F (fun _ => 3) hf).trans (by simp)) (by rw [card_univ]; exact hcard)
+  have ht := hz ()
+  rw [he, pt_eq, sub_eq_zero] at ht
+  exact ⟨A, hne, hc, ht⟩
+
 /-- A weak representation of OR modulo six of degree at most three uses at most
 forty-one input coordinates, even for arbitrary nonsymmetric polynomials. -/
 theorem card_le_of_weakOR_mod6_deg_three [Fintype ι] (P : MvPolynomial ι (ZMod 6))
     (hdeg : P.totalDegree ≤ 3) (hW : WeaklyRepresentsOR P) : Fintype.card ι ≤ 41 := by
-  obtain ⟨q, F, h, hq, hf, _⟩ := components P hdeg hW univ
   by_contra! hgt
-  obtain ⟨A, ha, hne, hc, hz⟩ := cubic_zero h hq
-    ((test_degree F (fun _ => 3) hf).trans (by simp)) (by rw [card_univ]; omega)
-  have hr := cubic_remainder h hq hf ha hne hz
-  rw [card_sdiff_of_subset ha, card_univ] at hr
+  obtain ⟨A, hne, hc, hz⟩ := exists_small_ternary_zero_of_weakOR_mod6_deg_three P hdeg hW (by omega)
+  have := card_le_of_weakOR_mod6_deg_three_of_ternary_zero P hdeg hW A hne hz
   omega
-
-private lemma weight_expansion {P : MvPolynomial ι R} {d : ℕ} (hd : P.totalDegree ≤ d)
-    (g : ℕ → R) (hg : ∀ V : Finset ι, eval (pt V) P = g V.card) :
-    ∃ u : ℕ → R, u 0 = eval (pt (∅ : Finset ι)) P ∧ ∀ V : Finset ι, d ≤ V.card →
-      eval (pt V) P = ∑ k ∈ range (d + 1), V.card.choose k • u k := by
-  let u (k : ℕ) := ∑ j ∈ range (k + 1), k.choose j • ((-1 : ℤ) ^ (k - j) • g j)
-  have hc (T : Finset ι) : subsetMobius (fun V => eval (pt V) P) T = u T.card := by
-    simp only [subsetMobius, hg]
-    exact sum_powerset_apply_card (fun j => (-1 : ℤ) ^ (T.card - j) • g j)
-  exact ⟨u, by simp [u, hg], fun V hv => eval_truncated hd V hv u fun T _ _ => hc T⟩
 
 /-- Summing the Boolean coefficients by cardinality gives the binomial basis. -/
 private lemma eval_by_weight {P : MvPolynomial ι R} (hd : P.totalDegree ≤ 3)

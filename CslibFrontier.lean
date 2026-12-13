@@ -14837,6 +14837,7 @@ public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Exp
+public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORRefinements
 public import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 public import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists

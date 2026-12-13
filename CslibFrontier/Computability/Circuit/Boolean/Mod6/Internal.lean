@@ -27,7 +27,8 @@ import Mathlib.FieldTheory.Finite.Basic
 
 Boolean points, the mod-2 and mod-3 components of a weak OR representation, the mod-3 test
 polynomial, joint restrictions, and the layer and pivot facts used by more than one of
-`ModSixOR`, `ModSixORWalsh` and `ModSixORBarriers`. These modules import this one privately, so
+`ModSixOR`, `ModSixORWalsh`, `ModSixORBarriers` and `ModSixORRefinements`. These modules import
+this one privately, so
 clients of the mod-6 results do not see these declarations.
 -/
 
@@ -160,6 +161,54 @@ lemma eval_on_layer {P : MvPolynomial ι R} {d n : ℕ}
   have hc := congrArg (Int.cast (R := R))
     (Int.alternating_sum_range_choose_eq_choose (n := n) (m := d))
   simpa [nsmul_eq_mul, Int.cast_sum, mul_comm] using hc
+
+/-- When Boolean values depend only on weight, the evaluation at every set of at least `d`
+elements is a binomial combination of weight coefficients starting from the origin value. -/
+lemma weight_expansion {P : MvPolynomial ι R} {d : ℕ} (hd : P.totalDegree ≤ d)
+    (g : ℕ → R) (hg : ∀ V : Finset ι, eval (pt V) P = g V.card) :
+    ∃ u : ℕ → R, u 0 = eval (pt (∅ : Finset ι)) P ∧ ∀ V : Finset ι, d ≤ V.card →
+      eval (pt V) P = ∑ k ∈ range (d + 1), V.card.choose k • u k := by
+  let u (k : ℕ) := ∑ j ∈ range (k + 1), k.choose j • ((-1 : ℤ) ^ (k - j) • g j)
+  have hc (T : Finset ι) : subsetMobius (fun V => eval (pt V) P) T = u T.card := by
+    simp only [subsetMobius, hg]
+    exact sum_powerset_apply_card (fun j => (-1 : ℤ) ^ (T.card - j) • g j)
+  exact ⟨u, by simp [u, hg], fun V hv => eval_truncated hd V hv u fun T _ _ => hc T⟩
+
+/-- Weighted layer sums recover `c` times the origin value whenever the incidence counts cancel
+for all positive monomial degrees and sum to `c` for constants. -/
+lemma sum_layers {d n : ℕ} {f : (ι → Bool) → R} (hf : f ∈ lowDegree R ι d)
+    (U : Finset ι) (hu : U.card = n) (L : Finset ℕ) (w : ℕ → R) (c : R)
+    (hd : ∀ i : Fin (d + 1), ∑ k ∈ L, w k *
+      (if i.val ≤ k then (Nat.choose (n - i.val) (k - i.val) : R) else 0) =
+        if i.val = 0 then c else 0) :
+    ∑ k ∈ L, w k * ∑ V ∈ U.powersetCard k, f (fun i => decide (i ∈ V)) =
+      c * f (fun i => decide (i ∈ (∅ : Finset ι))) := by
+  induction hf using Submodule.span_induction with
+  | mem g hg =>
+    obtain ⟨T, ht, rfl⟩ := hg
+    change T.card ≤ d at ht
+    simp only [Cslib.BitString.monomial_apply, decide_eq_true_eq, ← subset_iff,
+      ← sum_filter, sum_const, nsmul_eq_mul, mul_one]
+    have hz (k : ℕ) (h : ¬(T ⊆ U ∧ T.card ≤ k)) :
+        ((U.powersetCard k).filter (T ⊆ ·)) = ∅ := by
+      apply eq_empty_of_forall_notMem
+      intro V hv
+      obtain ⟨hv', ht'⟩ := mem_filter.mp hv
+      obtain ⟨hvu, hvc⟩ := mem_powersetCard.mp hv'
+      exact h ⟨ht'.trans hvu, (card_le_card ht').trans hvc.le⟩
+    by_cases h : T ⊆ U
+    · simp only [subset_empty, ← card_eq_zero, mul_ite, mul_one, mul_zero]
+      refine Eq.trans ?_ (hd ⟨T.card, by omega⟩)
+      refine sum_congr rfl fun k _ => ?_
+      by_cases hk : T.card ≤ k
+      · simp [card_filter_powersetCard_subset _ _ _ h hk, hu, hk]
+      · simp [hz k (fun hh => hk hh.2), hk]
+    · simp only [fun k => hz k (fun hh => h hh.1), card_empty, Nat.cast_zero, mul_zero,
+        sum_const_zero, ite_eq_right (fun he : T ⊆ ∅ => h (he.trans (empty_subset U)))]
+  | zero => simp
+  | add g h _ _ hg hh => simp only [Pi.add_apply, sum_add_distrib, mul_add, hg, hh]
+  | smul a g _ hg =>
+    simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum, mul_left_comm _ a, hg]
 
 /-- Polynomials over `ZMod 2`, the binary component of a mod-6 polynomial. -/
 abbrev Binary (ι : Type*) := MvPolynomial ι (ZMod 2)
