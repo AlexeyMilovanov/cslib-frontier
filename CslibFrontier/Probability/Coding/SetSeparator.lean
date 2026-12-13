@@ -11,16 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.InformationTheory.Coding.PrefixFree
-import Batteries.Data.Fin.Lemmas
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Field.GeomSum
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -299,6 +294,20 @@ private theorem nat_log_le_add_sum_ge {v k L : ℕ} (hv1 : 1 ≤ v) (hvL : v ≤
           exact (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mp (by omega)
     _ ≤ _ := Nat.add_le_add_left (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))) k
 
+private theorem one_sub_half_pow_pow_two_pow_le (k r : ℕ) :
+    (1 - (2⁻¹ : ℝ) ^ k) ^ (2 ^ (k + r)) ≤ (2⁻¹ : ℝ) ^ r := by
+  have hp0 : 0 ≤ (2⁻¹ : ℝ) ^ k := by positivity
+  have hp1 : (2⁻¹ : ℝ) ^ k ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have hmp_eq : ((2 ^ (k + r) : ℕ) : ℝ) * (2⁻¹ : ℝ) ^ k = (2 : ℝ) ^ r := by
+    push_cast
+    rw [pow_add, mul_right_comm, ← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow, one_mul]
+  have hmp_pos : 0 < (2 : ℝ) ^ r := by positivity
+  calc (1 - (2⁻¹ : ℝ) ^ k) ^ (2 ^ (k + r))
+      ≤ 1 / (1 + ((2 ^ (k + r) : ℕ) : ℝ) * (2⁻¹ : ℝ) ^ k) :=
+        Real.one_sub_pow_le_one_div_one_add_mul hp0 hp1 (2 ^ (k + r))
+    _ ≤ 1 / (2 : ℝ) ^ r := one_div_le_one_div_of_le hmp_pos (by linarith)
+    _ = (2⁻¹ : ℝ) ^ r := by rw [one_div, ← inv_pow]
+
 private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj : Disjoint A B) :
     let T := 2 ^ (2 * S + 2)
     (∑ θ : Fin T → Fin S → Bool,
@@ -314,7 +323,8 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
   let fail (m : ℕ) (θ : Fin T → Fin S → Bool) : ℝ :=
     if ∀ j : Fin T, j.val < m → separates (θ j) A B = false then 1 else 0
   have hfail_nonneg (m : ℕ) (θ : Fin T → Fin S → Bool) : 0 ≤ fail m θ := by
-    dsimp only [fail]; split_ifs <;> norm_num
+    dsimp only [fail]
+    split_ifs <;> norm_num
   have hpointwise (θ : Fin T → Fin S → Bool) :
       ((encOf θ (A, B)).length : ℝ) ≤
         2 + 2 * (k : ℝ) +
@@ -323,20 +333,17 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
     unfold encOf
     cases hhit : Fin.find? (fun j : Fin T => separates (θ j) A B) with
     | none =>
-      have hall : ∀ j : Fin T, separates (θ j) A B = false := Fin.eq_false_of_find?_eq_none hhit
-      have hfT : fail T θ = 1 := ite_eq_left fun j _ => hall j
+      have hfT : fail T θ = 1 :=
+        ite_eq_left fun j _ => Fin.eq_false_of_find?_eq_none hhit j
       have hsum_nn : 0 ≤ ∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ :=
         Finset.sum_nonneg fun s _ => hfail_nonneg _ θ
       simp only [List.length_cons, List.length_ofFn, Nat.cast_add, Nat.cast_one, hfT, mul_one]
-      have hk_nn : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-      linarith
+      linarith [(Nat.cast_nonneg k : (0 : ℝ) ≤ k)]
     | some j₀ =>
-      have hj_le : j₀.val + 1 ≤ 2 ^ L := j₀.isLt
-      have hlog_nat := nat_log_le_add_sum_ge (k := k) (L := L) (by omega) hj_le
       have hlog_real : (Nat.log 2 (j₀.val + 1) : ℝ) ≤
           (k : ℝ) + ∑ s ∈ Finset.range (L - k),
-            (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) := by
-        exact_mod_cast hlog_nat
+            (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) :=
+        mod_cast nat_log_le_add_sum_ge (k := k) (L := L) (by omega) j₀.isLt
       have hind_le : ∑ s ∈ Finset.range (L - k),
             (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) ≤
           ∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ := by
@@ -345,22 +352,16 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
         · have h2 : 2 ^ (k + s) ≤ j₀.val := by
             have hpow' : 2 * 2 ^ (k + s) ≤ j₀.val + 1 := by
               simpa [Nat.pow_succ', Nat.add_right_comm k 1 s] using hpow
-            have hpos : 1 ≤ 2 ^ (k + s) := Nat.one_le_two_pow
+            have hpos := Nat.two_pow_pos (k + s)
             omega
-          have hfail_one : fail (2 ^ (k + s)) θ = 1 :=
-            ite_eq_left fun j hj =>
-              Fin.eq_false_of_find?_eq_some_of_lt hhit j (Fin.lt_def.mpr (lt_of_lt_of_le hj h2))
-          rw [hfail_one]
+          dsimp only [fail]
+          rw [ite_eq_left fun j hj =>
+            Fin.eq_false_of_find?_eq_some_of_lt hhit j (Fin.lt_def.mpr (lt_of_lt_of_le hj h2))]
         · exact hfail_nonneg _ θ
-      have hfT_nn : 0 ≤ (S + 1 : ℝ) * fail T θ :=
-        mul_nonneg (by positivity) (hfail_nonneg T θ)
       simp only [List.length_cons, length_eliasGamma, Nat.cast_add, Nat.cast_mul,
         Nat.cast_ofNat, Nat.cast_one]
-      linarith
+      linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ S + 1) (hfail_nonneg T θ)]
   let cbPMF := PMF.uniformOfFintype (Fin T → Fin S → Bool)
-  set p : ℝ := (2⁻¹ : ℝ) ^ k
-  have hp0 : 0 ≤ p := by positivity
-  have hp1 : p ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
   have hsum_pt : ∑ θ, (cbPMF θ).toReal * ((encOf θ (A, B)).length : ℝ) ≤
       2 + 2 * (k : ℝ) +
         2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
@@ -369,58 +370,36 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
         ≤ ∑ θ, (cbPMF θ).toReal *
             (2 + 2 * (k : ℝ) +
               2 * (∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ) +
-              (S + 1 : ℝ) * fail T θ) :=
-          by gcongr with θ; exact hpointwise θ
+              (S + 1 : ℝ) * fail T θ) := by
+          gcongr with θ
+          exact hpointwise θ
+      _ = (∑ θ, (cbPMF θ).toReal) * (2 + 2 * (k : ℝ)) +
+            2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
+            (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by sum_ring [mul_add]
       _ = 2 + 2 * (k : ℝ) +
             2 * (∑ s ∈ Finset.range (L - k), ∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) +
-            (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by
-          conv_rhs => arg 1; arg 1; rw [← mul_one (2 + 2 * (k : ℝ)), ← sum_toReal cbPMF]
-          sum_ring [mul_add]
-  have htail_sum : ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤
-      2 := by
-    have hterm_le : ∀ s ∈ Finset.range (L - k),
-        (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤ (2⁻¹ : ℝ) ^ s := by
-      intro s hs
-      have hks_lt : k + s < L := by
-        have := Finset.mem_range.mp hs
-        omega
-      have hm_le : 2 ^ (k + s) ≤ T := Nat.pow_le_pow_right Nat.two_pos hks_lt.le
-      rw [sum_codebook_prefix_false hdisj hm_le]
-      have hmp_eq : ((2 ^ (k + s) : ℕ) : ℝ) * p = (2 : ℝ) ^ s := by
-        push_cast
-        simp only [p, pow_add]
-        rw [mul_right_comm, ← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow, one_mul]
-      have hmp_pos : 0 < ((2 ^ (k + s) : ℕ) : ℝ) * p := by
-        rw [hmp_eq]; positivity
-      have hbern := Real.one_sub_pow_le_one_div_one_add_mul hp0 hp1 (2 ^ (k + s))
-      refine hbern.trans ?_
-      rw [one_div, inv_pow, ← hmp_eq]
-      exact inv_anti₀ hmp_pos (by linarith)
+            (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) := by rw [sum_toReal cbPMF, one_mul]
+  have htail_sum :
+      ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ) ≤ 2 := by
     calc ∑ s ∈ Finset.range (L - k), (∑ θ, (cbPMF θ).toReal * fail (2 ^ (k + s)) θ)
-        ≤ ∑ s ∈ Finset.range (L - k), (2⁻¹ : ℝ) ^ s := Finset.sum_le_sum hterm_le
+        ≤ ∑ s ∈ Finset.range (L - k), (2⁻¹ : ℝ) ^ s := Finset.sum_le_sum fun s hs => by
+          have hks_lt : k + s < L := Nat.lt_sub_iff_add_lt'.mp (Finset.mem_range.mp hs)
+          rw [sum_codebook_prefix_false hdisj (Nat.pow_le_pow_right Nat.two_pos hks_lt.le)]
+          exact one_sub_half_pow_pow_two_pow_le k s
       _ ≤ 2 := by simpa only [one_div] using sum_geometric_two_le (L - k)
   have hfallback_le : (S + 1 : ℝ) * (∑ θ, (cbPMF θ).toReal * fail T θ) ≤ 1 := by
     rw [sum_codebook_prefix_false hdisj le_rfl]
-    have hTp_eq : (T : ℝ) * p = (2 : ℝ) ^ (L - k) := by
-      have hL_split : (2 : ℝ) ^ L = (2 : ℝ) ^ (L - k) * (2 : ℝ) ^ k := by
-        rw [← pow_add, Nat.sub_add_cancel (by omega : k ≤ L)]
-      simp only [T, p, Nat.cast_pow, Nat.cast_ofNat, hL_split]
-      rw [mul_assoc, ← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow, mul_one]
-    have hTp_pos : 0 < (T : ℝ) * p := by rw [hTp_eq]; positivity
     have hpow_S : (S + 1 : ℝ) ≤ (2 : ℝ) ^ (L - k) := by
-      have hnat : S + 1 ≤ 2 ^ (L - k) := by
-        calc S + 1 ≤ 2 ^ (S + 1) := Nat.lt_two_pow_self.le
-          _ ≤ 2 ^ (L - k) := Nat.pow_le_pow_right Nat.two_pos (by omega)
-      exact_mod_cast hnat
-    have hinv : (1 - p) ^ T ≤ ((2 : ℝ) ^ (L - k))⁻¹ := by
-      refine (Real.one_sub_pow_le_one_div_one_add_mul hp0 hp1 T).trans ?_
-      rw [one_div, ← hTp_eq]
-      exact inv_anti₀ hTp_pos (by linarith)
-    calc (S + 1 : ℝ) * (1 - p) ^ T
-        ≤ (S + 1 : ℝ) * ((2 : ℝ) ^ (L - k))⁻¹ :=
-          mul_le_mul_of_nonneg_left hinv (by positivity)
-      _ ≤ (2 : ℝ) ^ (L - k) * ((2 : ℝ) ^ (L - k))⁻¹ := by gcongr
-      _ = 1 := mul_inv_cancel₀ (by positivity)
+      exact_mod_cast Nat.lt_two_pow_self.le.trans
+        (Nat.pow_le_pow_right Nat.two_pos (by omega : S + 1 ≤ L - k))
+    have hT_eq : T = 2 ^ (k + (L - k)) := by
+      simp [T, Nat.add_sub_of_le (by omega : k ≤ L)]
+    calc (S + 1 : ℝ) * (1 - (2⁻¹ : ℝ) ^ k) ^ T
+        ≤ (2 : ℝ) ^ (L - k) * (2⁻¹ : ℝ) ^ (L - k) :=
+          mul_le_mul hpow_S (hT_eq ▸ one_sub_half_pow_pow_two_pow_le k (L - k))
+            (pow_nonneg (sub_nonneg.mpr (pow_le_one₀ (by norm_num) (by norm_num))) _)
+            (by positivity)
+      _ = 1 := by rw [← mul_pow, mul_inv_cancel₀ (by norm_num), one_pow]
   linarith
 
 /-- **Distributional prefix-free set-separator code** (adapting [LiLiangYuZhou2023], Section 5.1,

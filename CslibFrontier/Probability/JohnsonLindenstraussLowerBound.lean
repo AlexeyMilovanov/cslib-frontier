@@ -117,7 +117,8 @@ private theorem norm_basisVec_sq {d₀ d : ℕ} (hd : d₀ ≤ d) (i : Fin d₀)
   · intro r _ hr
     have hne : r.val ≠ i.val := fun h => hr (Fin.ext h)
     simp [basisVec, hne]
-  · intro h; exact (h hi).elim
+  · intro h
+    exact (h hi).elim
 
 private theorem norm_sparseVec_sq {d₀ d s : ℕ} (hd : d₀ ≤ d) (hs : 1 ≤ s)
     {S : Finset (Fin d₀)} (hS : S.card = s) :
@@ -154,7 +155,8 @@ private theorem inner_basisVec_sparseVec {d₀ d s : ℕ} (hd : d₀ ≤ d)
   · intro r _ hr
     have hne : r.val ≠ i.val := fun h => hr (Fin.ext h)
     simp [basisVec, hne]
-  · intro h; exact (h hi).elim
+  · intro h
+    exact (h hi).elim
 
 private theorem norm_basisVec_sub_sparseVec_sq {d₀ d s : ℕ} (hd : d₀ ≤ d) (hs : 1 ≤ s)
     (i : Fin d₀) {S : Finset (Fin d₀)} (hS : S.card = s) :
@@ -210,79 +212,67 @@ private theorem exists_net_separated_of_jl_embed {d₀ d m n k s : ℕ}
     fun i => f (hardPointSet hd s S (pi i)) - f (hardPointSet hd s S p0)
   let v : Fin m → EuclideanSpace ℝ (Fin k) :=
     fun j => f (hardPointSet hd s S (pj j)) - f (hardPointSet hd s S p0)
-  have ha_sq (i : Fin d₀) : 1 - ε ≤ ‖a i‖ ^ 2 ∧ ‖a i‖ ^ 2 ≤ 1 + ε := by
-    have h := hf (pi i) p0
-    have h1 : hardPointSet hd s S (pi i) = basisVec hd i := hardPointSet_basis hd s S hn i
-    have h0 : hardPointSet hd s S p0 = 0 := hardPointSet_zero hd s S hn0
-    simpa only [a, h1, h0, sub_zero, norm_basisVec_sq hd i, mul_one, Set.mem_Icc] using h
-  have hv_sq (j : Fin m) : 1 - ε ≤ ‖v j‖ ^ 2 ∧ ‖v j‖ ^ 2 ≤ 1 + ε := by
-    have h := hf (pj j) p0
-    have h1 : hardPointSet hd s S (pj j) = sparseVec hd s (S j) := hardPointSet_sparse hd s S hn j
-    have h0 : hardPointSet hd s S p0 = 0 := hardPointSet_zero hd s S hn0
-    simpa only [v, h1, h0, sub_zero, norm_sparseVec_sq hd hs (hScard j), mul_one,
-      Set.mem_Icc] using h
-  have ha_norm (i : Fin d₀) : ‖a i‖ ≤ Real.sqrt 2 := by
+  have hunit (u : EuclideanSpace ℝ (Fin k)) (q : Fin n)
+      (hu : u = f (hardPointSet hd s S q) - f (hardPointSet hd s S p0))
+      (hq : ‖hardPointSet hd s S q‖ ^ 2 = 1) :
+      (1 - ε ≤ ‖u‖ ^ 2 ∧ ‖u‖ ^ 2 ≤ 1 + ε) ∧ ‖u‖ ≤ Real.sqrt 2 := by
+    have hmem : 1 - ε ≤ ‖u‖ ^ 2 ∧ ‖u‖ ^ 2 ≤ 1 + ε := by
+      have h := hf q p0
+      rw [hardPointSet_zero hd s S hn0, sub_zero, hq, mul_one, mul_one, Set.mem_Icc] at h
+      rw [hu, hardPointSet_zero hd s S hn0]
+      exact h
+    refine ⟨hmem, ?_⟩
     rw [Real.le_sqrt (norm_nonneg _) (by norm_num)]
-    linarith [(ha_sq i).2]
-  have hv_norm (j : Fin m) : ‖v j‖ ≤ Real.sqrt 2 := by
-    rw [Real.le_sqrt (norm_nonneg _) (by norm_num)]
-    linarith [(hv_sq j).2]
+    linarith [hmem.2]
+  have ha_unit (i : Fin d₀) :=
+    hunit (a i) (pi i) rfl (by rw [hardPointSet_basis hd s S hn i, norm_basisVec_sq])
+  have hv_unit (j : Fin m) :=
+    hunit (v j) (pj j) rfl
+      (by rw [hardPointSet_sparse hd s S hn j, norm_sparseVec_sq hd hs (hScard j)])
   have hsqrt_inv : 12 * ε ≤ 1 / Real.sqrt s := by
     have hs_pos : (0 : ℝ) < s := Nat.cast_pos.mpr hs
     have hsqrt_le : Real.sqrt s ≤ 1 / (12 * ε) := by
       rw [Real.sqrt_le_left (by positivity)]
       calc (s : ℝ) ≤ 1 / (144 * ε ^ 2) := hseps
-        _ = (1 / (12 * ε)) ^ 2 := by field_simp; ring
+        _ = (1 / (12 * ε)) ^ 2 := by
+          field_simp
+          ring
     rw [le_div_iff₀ (Real.sqrt_pos.mpr hs_pos)]
     have hmul := mul_le_mul_of_nonneg_left hsqrt_le (by positivity : (0 : ℝ) ≤ 12 * ε)
     have hcancel : 12 * ε * (1 / (12 * ε)) = 1 := by field_simp
     linarith
+  have hinner_diff (i : Fin d₀) (j : Fin m) :
+      ‖a i‖ ^ 2 - 2 * ⟪a i, v j⟫ + ‖v j‖ ^ 2 ∈
+        Set.Icc ((1 - ε) * if i ∈ S j then 2 - 2 / Real.sqrt s else 2)
+          ((1 + ε) * if i ∈ S j then 2 - 2 / Real.sqrt s else 2) := by
+    have hsub_eq : a i - v j =
+        f (hardPointSet hd s S (pi i)) - f (hardPointSet hd s S (pj j)) := by
+      simp only [a, v]
+      abel
+    have h := hf (pi i) (pj j)
+    rw [← hsub_eq, hardPointSet_basis hd s S hn i, hardPointSet_sparse hd s S hn j,
+      norm_basisVec_sub_sparseVec_sq hd hs i (hScard j), norm_sub_sq_real] at h
+    exact h
   have hav_in (i : Fin d₀) (j : Fin m) (hi : i ∈ S j) : 10 * ε ≤ ⟪a i, v j⟫ := by
-    have hdiff := (hf (pi i) (pj j)).2
-    have hsub_eq : a i - v j =
-        f (hardPointSet hd s S (pi i)) - f (hardPointSet hd s S (pj j)) := by
-      simp only [a, v]; abel
-    rw [← hsub_eq, hardPointSet_basis hd s S hn i, hardPointSet_sparse hd s S hn j,
-      norm_basisVec_sub_sparseVec_sq hd hs i (hScard j)] at hdiff
+    have hdiff := (hinner_diff i j).2
     simp only [hi, ↓reduceIte] at hdiff
-    have hpol : ‖a i - v j‖ ^ 2 = ‖a i‖ ^ 2 - 2 * ⟪a i, v j⟫ + ‖v j‖ ^ 2 :=
-      norm_sub_sq_real (a i) (v j)
     have hdiv_eq : 2 / Real.sqrt s = 2 * (1 / Real.sqrt s) := by ring
-    nlinarith [(ha_sq i).1, (hv_sq j).1, hdiff, hpol, hsqrt_inv, hdiv_eq]
+    nlinarith [(ha_unit i).1.1, (hv_unit j).1.1, hdiff, hsqrt_inv, hdiv_eq]
   have hav_out (i : Fin d₀) (j : Fin m) (hi : i ∉ S j) : ⟪a i, v j⟫ ≤ 2 * ε := by
-    have hdiff := (hf (pi i) (pj j)).1
-    have hsub_eq : a i - v j =
-        f (hardPointSet hd s S (pi i)) - f (hardPointSet hd s S (pj j)) := by
-      simp only [a, v]; abel
-    rw [← hsub_eq, hardPointSet_basis hd s S hn i, hardPointSet_sparse hd s S hn j,
-      norm_basisVec_sub_sparseVec_sq hd hs i (hScard j)] at hdiff
+    have hdiff := (hinner_diff i j).1
     simp only [hi, ↓reduceIte] at hdiff
-    have hpol : ‖a i - v j‖ ^ 2 = ‖a i‖ ^ 2 - 2 * ⟪a i, v j⟫ + ‖v j‖ ^ 2 :=
-      norm_sub_sq_real (a i) (v j)
-    linarith [(ha_sq i).2, (hv_sq j).2, hdiff, hpol]
-  choose A hAT hAdist using fun i : Fin d₀ => hTcov (a i) (ha_norm i)
-  refine ⟨A, hAT, fun j => ?_⟩
-  refine ⟨v j, hv_norm j, fun i hi => ?_, fun i hi => ?_⟩
-  · have hpert : |⟪a i - A i, v j⟫| ≤ ε := by
-      have hcs : |⟪a i - A i, v j⟫| ≤ ‖a i - A i‖ * ‖v j‖ := abs_real_inner_le_norm _ _
-      have hsqrt2 : Real.sqrt 2 ≤ 2 := by
-        rw [Real.sqrt_le_left (by norm_num)]; norm_num
-      have hmul : ‖a i - A i‖ * ‖v j‖ ≤ (ε / 2) * 2 :=
-        mul_le_mul (hAdist i) ((hv_norm j).trans hsqrt2) (norm_nonneg _) (by positivity)
-      linarith
-    have hsub : ⟪a i - A i, v j⟫ = ⟪a i, v j⟫ - ⟪A i, v j⟫ := inner_sub_left (a i) (A i) (v j)
-    linarith [(abs_le.mp hpert).2, hav_in i j hi]
-  · have hpert : |⟪A i - a i, v j⟫| ≤ ε := by
-      have hcs : |⟪A i - a i, v j⟫| ≤ ‖A i - a i‖ * ‖v j‖ := abs_real_inner_le_norm _ _
-      have hsqrt2 : Real.sqrt 2 ≤ 2 := by
-        rw [Real.sqrt_le_left (by norm_num)]; norm_num
-      have hdist_sym : ‖A i - a i‖ ≤ ε / 2 := by
-        simpa only [norm_sub_rev] using hAdist i
-      have hmul : ‖A i - a i‖ * ‖v j‖ ≤ (ε / 2) * 2 :=
-        mul_le_mul hdist_sym ((hv_norm j).trans hsqrt2) (norm_nonneg _) (by positivity)
-      linarith
-    have hsub : ⟪A i - a i, v j⟫ = ⟪A i, v j⟫ - ⟪a i, v j⟫ := inner_sub_left (A i) (a i) (v j)
-    linarith [(abs_le.mp hpert).2, hav_out i j hi]
+    linarith [(ha_unit i).1.2, (hv_unit j).1.2, hdiff]
+  choose A hAT hAdist using fun i : Fin d₀ => hTcov (a i) (ha_unit i).2
+  have hround (i : Fin d₀) (j : Fin m) : |⟪A i, v j⟫ - ⟪a i, v j⟫| ≤ ε := by
+    rw [← inner_sub_left]
+    have hsqrt2 : Real.sqrt 2 ≤ 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    have hdist : ‖A i - a i‖ ≤ ε / 2 := by simpa only [norm_sub_rev] using hAdist i
+    have hmul : ‖A i - a i‖ * ‖v j‖ ≤ (ε / 2) * 2 :=
+      mul_le_mul hdist ((hv_unit j).2.trans hsqrt2) (norm_nonneg _) (by positivity)
+    exact (abs_real_inner_le_norm (A i - a i) (v j)).trans (by linarith)
+  refine ⟨A, hAT, fun j => ⟨v j, (hv_unit j).2, fun i hi => ?_, fun i hi => ?_⟩⟩
+  · linarith [(abs_le.mp (hround i j)).1, hav_in i j hi]
+  · linarith [(abs_le.mp (hround i j)).2, hav_out i j hi]
 
 /-! ### Section 3: Algebraic log-budget and tuple-counting contradiction -/
 
@@ -290,10 +280,10 @@ private theorem exists_net_separated_of_jl_embed {d₀ d m n k s : ℕ}
 `1 + 2 * √2 / (ε / 2) ≤ 10 / ε`. -/
 private theorem net_base_le {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 24) :
     1 + 2 * Real.sqrt 2 / (ε / 2) ≤ 10 / ε := by
-  have hsqrt2 : Real.sqrt 2 ≤ 2 := by
-    rw [Real.sqrt_le_left (by norm_num)]; norm_num
+  have hsqrt2 : Real.sqrt 2 ≤ 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
   have h1 : 1 + 2 * Real.sqrt 2 / (ε / 2) = (ε + 4 * Real.sqrt 2) / ε := by
-    field_simp; ring
+    field_simp
+    ring
   rw [h1]
   exact div_le_div_of_nonneg_right (by linarith) hε0.le
 
@@ -336,8 +326,7 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
   have hL_ge : (12 : ℝ) ≤ L := by real_log [L, hratio_ge]
   have hL_pos : 0 < L := by linarith
-  have hlog2 : Real.log 2 < 1 := by
-    linarith [Real.log_two_lt_d9]
+  have hlog2 : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
   have hlog16d : Real.log (16 * (d₀ : ℝ) / s) ≤ 2 * L := by real_log [L, hlog2, hL_ge]
   have hlog16d_pos : 0 < Real.log (16 * (d₀ : ℝ) / s) := log_sixteen_mul_div_pos hs_pos hd₀
   have hr_pos : 0 < r := by
@@ -352,7 +341,9 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
   -- Bound `k * log ((√2 + r) / r) ≤ k * (√2 / r) ≤ (1 / 5) * s * L`.
   have hk_term : (k : ℝ) * Real.log ((Real.sqrt 2 + r) / r) ≤ (1 / 5 : ℝ) * s * L := by
     have hlog_le : Real.log ((Real.sqrt 2 + r) / r) ≤ Real.sqrt 2 / r := by
-      have h1 : (Real.sqrt 2 + r) / r = 1 + Real.sqrt 2 / r := by field_simp; ring
+      have h1 : (Real.sqrt 2 + r) / r = 1 + Real.sqrt 2 / r := by
+        field_simp
+        ring
       rw [h1]
       linarith [Real.log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 1 + Real.sqrt 2 / r)]
     have hr_lb : (3 / 28 : ℝ) * Real.sqrt ((k : ℝ) / (2 * s * L)) ≤ r := by
@@ -365,15 +356,15 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
       rw [hsqrt_split]
       calc (3 / 28 : ℝ) * ((1 / Real.sqrt s) * Real.sqrt ((k : ℝ) / (2 * L)))
           = (3 / 2 : ℝ) * (1 / (14 * Real.sqrt s)) * Real.sqrt ((k : ℝ) / (2 * L)) := by
-              field_simp; ring
+              field_simp
+              ring
         _ ≤ (3 / 2 : ℝ) * ε * Real.sqrt ((k : ℝ) / Real.log (16 * (d₀ : ℝ) / s)) :=
             mul_le_mul (mul_le_mul_of_nonneg_left hε_lb (by norm_num)) hsqrt_div
               (Real.sqrt_nonneg _) (by positivity)
     have hdiv_ub : Real.sqrt 2 / r ≤ 20 * Real.sqrt ((s : ℝ) * L / k) := by
-      have hpos_lb : 0 < (3 / 28 : ℝ) * Real.sqrt ((k : ℝ) / (2 * s * L)) := by positivity
       calc Real.sqrt 2 / r
           ≤ Real.sqrt 2 / ((3 / 28 : ℝ) * Real.sqrt ((k : ℝ) / (2 * s * L))) :=
-            div_le_div_of_nonneg_left (Real.sqrt_nonneg _) hpos_lb hr_lb
+            div_le_div_of_nonneg_left (Real.sqrt_nonneg _) (by positivity) hr_lb
         _ = (56 / 3 : ℝ) * Real.sqrt ((s : ℝ) * L / k) := by real_log
         _ ≤ 20 * Real.sqrt ((s : ℝ) * L / k) := by
             nlinarith [Real.sqrt_nonneg ((s : ℝ) * L / k)]
@@ -401,17 +392,12 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
   have h1 : (((s + s / 4 : ℕ) : ℝ)) * Real.log 2 ≤ (5 / 4 : ℝ) * s := by
     cast_nlinarith only [hsdiv4_le, hlog2]
   have h2 : ((s / 4 : ℕ) : ℝ) * Real.log (4 * (d₀ : ℝ) / s) ≤ (s : ℝ) / 4 * (2 + L) := by
-    have hnn : 0 ≤ Real.log (4 * (d₀ : ℝ) / s) := by
-      have hge1 : (1 : ℝ) ≤ 4 * (d₀ : ℝ) / s := by
-        have h1' : (1 : ℝ) ≤ (d₀ : ℝ) / s :=
-          (Real.one_le_exp (by norm_num : (0 : ℝ) ≤ 12)).trans hratio_ge
-        have hrew : 4 * (d₀ : ℝ) / s = 4 * ((d₀ : ℝ) / s) := by ring
-        linarith
-      exact Real.log_nonneg hge1
+    have hnn : 0 ≤ Real.log (4 * (d₀ : ℝ) / s) := Real.log_nonneg (by
+      rw [mul_div_assoc]
+      linarith [(Real.one_le_exp (by norm_num : (0 : ℝ) ≤ 12)).trans hratio_ge])
     exact mul_le_mul hsdiv4_le hlog4d hnn (by positivity)
   have h3 : (s : ℝ) ≤ (s : ℝ) * L / 12 := by
-    have := mul_le_mul_of_nonneg_left hL_ge hs_pos.le
-    linarith
+    nlinarith [mul_le_mul_of_nonneg_left hL_ge hs_pos.le]
   cast_linarith only [hs4, hlog2, h1, h2, h3, hk_term]
 
 /-- Core tuple-counting theorem: under the parameter conditions of Larsen–Nelson, there exists a
@@ -435,18 +421,14 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
               ((1 + ε) * ‖hardPointSet hd s S p₁ - hardPointSet hd s S p₂‖ ^ 2) := by
   classical
   have hs1 : 1 ≤ s := by omega
-  have hs_pos : (0 : ℝ) < s := by exact_mod_cast (by omega : 0 < s)
+  have hs_pos : (0 : ℝ) < s := by exact_mod_cast hs1
   have hsd : s ≤ d₀ := by
-    have h1 : (s : ℝ) ≤ d₀ := by
-      have : (1 : ℝ) ≤ Real.exp 12 := Real.one_le_exp (by norm_num)
-      nlinarith
-    exact_mod_cast h1
+    exact_mod_cast (by nlinarith [Real.one_le_exp (by norm_num : (0 : ℝ) ≤ 12)] : (s : ℝ) ≤ d₀)
   have hd₀_rpos : (0 : ℝ) < d₀ := lt_of_lt_of_le hs_pos (Nat.cast_le.mpr hsd)
   have hm_rpos : (0 : ℝ) < m := Nat.cast_pos.mpr hm_pos
   have hk_pos : (0 : ℝ) < k₀ := Nat.cast_pos.mpr hk₀
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
-  have hratio_ge : Real.exp 12 ≤ (d₀ : ℝ) / s := (le_div_iff₀ hs_pos).mpr hd₀
-  have hL_ge : (12 : ℝ) ≤ L := by real_log [L, hratio_ge]
+  have hL_ge : (12 : ℝ) ≤ L := by real_log [L, (le_div_iff₀ hs_pos).mpr hd₀]
   have hL_pos : 0 < L := by linarith
   -- Construct an internal `(ε / 2)`-net `T` of `closedBall 0 √2` in `ℝ ^ k₀`.
   obtain ⟨T, hTcard, hTnorm, hTcov⟩ :=
@@ -461,13 +443,10 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
   -- Total number of tuples `S : Fin m → Finset (Fin d₀)` with `S j ∈ P`.
   let Ω : Finset (Fin m → Finset (Fin d₀)) := Fintype.piFinset fun _ : Fin m => P
   have hΩ_card : Ω.card = (d₀.choose s) ^ m := by
-    rw [Fintype.card_piFinset]
-    simp [P, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
+    simp [Ω, P, Fintype.card_piFinset]
   -- Index set of all `A : Fin d₀ → EuclideanSpace ℝ (Fin k₀)` taking values in `T`.
   let Nets : Finset (Fin d₀ → EuclideanSpace ℝ (Fin k₀)) := Fintype.piFinset fun _ : Fin d₀ => T
-  have hNets_card : Nets.card = T.card ^ d₀ := by
-    rw [Fintype.card_piFinset]
-    simp
+  have hNets_card : Nets.card = T.card ^ d₀ := by simp [Nets, Fintype.card_piFinset]
   -- For each `A ∈ Nets`, let `Sep A` be the `Finset` of separated `s`-subsets.
   let Sep : (Fin d₀ → EuclideanSpace ℝ (Fin k₀)) → Finset (Finset (Fin d₀)) :=
     fun A => P.filter fun S₀ => IsSeparatedSubset A (Real.sqrt 2) (9 * ε) (3 * ε) S₀
@@ -485,14 +464,14 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
   -- Apply `card_isSeparatedSubset_le` to every `A ∈ Nets`.
   set r : ℝ := (3 / 2) * ε * Real.sqrt ((k₀ : ℝ) / Real.log (16 * (d₀ : ℝ) / s)) with hr_def
   have hlog16d_pos : 0 < Real.log (16 * (d₀ : ℝ) / s) := log_sixteen_mul_div_pos hs_pos hd₀
-  have hr_pos : 0 < r := by rw [hr_def]; positivity
+  have hr_pos : 0 < r := by
+    rw [hr_def]
+    positivity
   set B : ℝ := 2 * (2 : ℝ) ^ (s + s / 4) * Real.exp ((s : ℝ) / 4) *
     (4 * (d₀ : ℝ) / s) ^ (s / 4) * ((Real.sqrt 2 + r) / r) ^ k₀ with hB_def
   have hB_pos : 0 < B := by positivity
   have hSep_le (A : Fin d₀ → EuclideanSpace ℝ (Fin k₀)) (hA : A ∈ Nets) :
       ((Sep A).card : ℝ) ≤ B := by
-    have hAnorm : ∀ i, ‖A i‖ ≤ Real.sqrt 2 := fun i =>
-      hTnorm (A i) (Fintype.mem_piFinset.mp hA i)
     have htail : Real.exp (-(k₀ : ℝ) * ((9 * ε - 3 * ε) / 2) ^ 2 /
         (2 * (Real.sqrt 2) ^ 2 * r ^ 2)) ≤ (s : ℝ) / (16 * d₀) := by
       have hexp_eq : -(k₀ : ℝ) * ((9 * ε - 3 * ε) / 2) ^ 2 /
@@ -503,39 +482,28 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
         ring
       rw [hexp_eq, Real.exp_neg,
         Real.exp_log (by positivity : (0 : ℝ) < 16 * (d₀ : ℝ) / s), inv_div]
-    refine card_isSeparatedSubset_le hs1 hsd A (Real.sqrt_pos.mpr zero_lt_two) hAnorm
+    refine card_isSeparatedSubset_le hs1 hsd A (Real.sqrt_pos.mpr zero_lt_two)
+      (fun i => hTnorm (A i) (Fintype.mem_piFinset.mp hA i))
       (Real.sqrt_nonneg 2) (by linarith) hr_pos htail fun S₀ hS₀ => ?_
-    have hm := Finset.mem_filter.mp hS₀
-    exact ⟨(Finset.mem_powersetCard.mp hm.1).2, hm.2⟩
+    exact ⟨(Finset.mem_powersetCard.mp (Finset.mem_filter.mp hS₀).1).2,
+      (Finset.mem_filter.mp hS₀).2⟩
   -- Combine cardinality bounds: `(d₀.choose s) ^ m ≤ |Nets| * B ^ m`.
   have hcard_ineq : ((d₀.choose s : ℝ)) ^ m ≤ ((10 / ε) ^ k₀) ^ d₀ * B ^ m := by
     have h1 : (Ω.card : ℝ) ≤ ∑ A ∈ Nets, ((Sep A).card : ℝ) ^ m := by
-      have hnat : Ω.card ≤ ∑ A ∈ Nets, (Fintype.piFinset fun _ : Fin m => Sep A).card :=
-        (Finset.card_le_card hΩ_sub).trans Finset.card_biUnion_le
-      have hcast : (Ω.card : ℝ) ≤
-          ∑ A ∈ Nets, ((Fintype.piFinset fun _ : Fin m => Sep A).card : ℝ) := by
-        exact_mod_cast hnat
-      refine hcast.trans (le_of_eq (Finset.sum_congr rfl fun A _ => ?_))
-      rw [Fintype.card_piFinset]
-      simp
-    have h2 : ∑ A ∈ Nets, ((Sep A).card : ℝ) ^ m ≤ (Nets.card : ℝ) * B ^ m := by
-      calc ∑ A ∈ Nets, ((Sep A).card : ℝ) ^ m
-          ≤ ∑ _A ∈ Nets, B ^ m := Finset.sum_le_sum fun A hA =>
-              pow_le_pow_left₀ (Nat.cast_nonneg _) (hSep_le A hA) m
-        _ = (Nets.card : ℝ) * B ^ m := by rw [Finset.sum_const, nsmul_eq_mul]
+      simpa only [Nat.cast_sum, Nat.cast_pow, Fintype.card_piFinset, Finset.prod_const,
+        Finset.card_univ, Fintype.card_fin] using
+        (Nat.cast_le (α := ℝ)).mpr ((Finset.card_le_card hΩ_sub).trans Finset.card_biUnion_le)
+    have h2 : ∑ A ∈ Nets, ((Sep A).card : ℝ) ^ m ≤ (Nets.card : ℝ) * B ^ m :=
+      (Finset.sum_le_sum fun A hA =>
+        pow_le_pow_left₀ (Nat.cast_nonneg _) (hSep_le A hA) m).trans
+        (by simp [Finset.sum_const, nsmul_eq_mul])
     have h3 : (Nets.card : ℝ) ≤ ((10 / ε) ^ k₀) ^ d₀ := by
-      rw [hNets_card, Nat.cast_pow]
-      exact pow_le_pow_left₀ (Nat.cast_nonneg _) hTcard_le d₀
-    have hΩ_cast : (Ω.card : ℝ) = ((d₀.choose s : ℝ)) ^ m := by
-      rw [hΩ_card, Nat.cast_pow]
-    calc ((d₀.choose s : ℝ)) ^ m = (Ω.card : ℝ) := hΩ_cast.symm
-      _ ≤ (Nets.card : ℝ) * B ^ m := h1.trans h2
-      _ ≤ ((10 / ε) ^ k₀) ^ d₀ * B ^ m := mul_le_mul_of_nonneg_right h3 (by positivity)
+      simpa [hNets_card] using pow_le_pow_left₀ (Nat.cast_nonneg _) hTcard_le d₀
+    rw [← Nat.cast_pow, ← hΩ_card]
+    exact (h1.trans h2).trans (mul_le_mul_of_nonneg_right h3 (by positivity))
   -- Compare logarithms to obtain `m * s * L < m * s * L`.
-  have hchoose_lb : (((d₀ : ℝ) / s) ^ s) ^ m ≤ ((d₀.choose s : ℝ)) ^ m :=
-    pow_le_pow_left₀ (by positivity) (Cslib.div_pow_le_choose hsd) m
   have hcomb : (((d₀ : ℝ) / s) ^ s) ^ m ≤ ((10 / ε) ^ k₀) ^ d₀ * B ^ m :=
-    hchoose_lb.trans hcard_ineq
+    (pow_le_pow_left₀ (by positivity) (Cslib.div_pow_le_choose hsd) m).trans hcard_ineq
   have hlog_ineq := Real.log_le_log (by positivity) hcomb
   rw [Real.log_pow, Real.log_pow,
     Real.log_mul (by positivity) (pow_pos hB_pos m).ne',
@@ -543,21 +511,29 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
   have hlogB : Real.log B ≤ (68 / 80 : ℝ) * s * L :=
     log_packing_bound_le hk₀ hs4 hε0 hseps_hi hd₀ hk₀_le hr_def
   have hnet_term : (d₀ : ℝ) * ((k₀ : ℝ) * Real.log (10 / ε)) ≤ (1 / 10000 : ℝ) * m * s * L := by
-    have h1 : (d₀ : ℝ) * ((k₀ : ℝ) * Real.log (10 / ε)) =
-        (k₀ : ℝ) * ((d₀ : ℝ) * Real.log (10 / ε)) := by ring
-    rw [h1]
-    have h2 : (k₀ : ℝ) * ((d₀ : ℝ) * Real.log (10 / ε)) ≤ (k₀ : ℝ) * m :=
-      mul_le_mul_of_nonneg_left hd₀_m hk_pos.le
-    have h3 : (k₀ : ℝ) * m ≤ ((s : ℝ) * L / 10000) * m :=
-      mul_le_mul_of_nonneg_right hk₀_le hm_rpos.le
-    linarith
+    rw [mul_left_comm]
+    linarith [mul_le_mul_of_nonneg_left hd₀_m hk_pos.le,
+      mul_le_mul_of_nonneg_right hk₀_le hm_rpos.le]
   have hpack_term : (m : ℝ) * Real.log B ≤ (68 / 80 : ℝ) * m * s * L := by
-    have := mul_le_mul_of_nonneg_left hlogB hm_rpos.le
-    linarith
+    linarith [mul_le_mul_of_nonneg_left hlogB hm_rpos.le]
   have hmsL_pos : 0 < (m : ℝ) * ((s : ℝ) * L) := by positivity
   linarith
 
 /-! ### Section 4: Public Larsen–Nelson nonlinear lower bounds -/
+
+private theorem jl_sparsity_bounds {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 24) :
+    4 ≤ ⌊1 / (144 * ε ^ 2)⌋₊ ∧
+      (⌊1 / (144 * ε ^ 2)⌋₊ : ℝ) ≤ 1 / (144 * ε ^ 2) ∧
+      1 / (144 * ε ^ 2) < (⌊1 / (144 * ε ^ 2)⌋₊ : ℝ) + 1 := by
+  have hs4 : (4 : ℝ) ≤ 1 / (144 * ε ^ 2) := by
+    rw [le_div_iff₀ (by positivity)]
+    nlinarith
+  exact ⟨Nat.le_floor hs4, Nat.floor_le (by positivity), Nat.lt_floor_add_one _⟩
+
+private theorem one_le_log_ten_div {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 24) :
+    1 ≤ Real.log (10 / ε) := by
+  have h10_ge : (240 : ℝ) ≤ 10 / ε := (le_div_iff₀ hε0).mpr (by linarith)
+  real_log [(by linarith [Real.exp_one_lt_d9] : Real.exp 1 ≤ 10 / ε)]
 
 /-- **Larsen–Nelson optimal nonlinear Johnson–Lindenstrauss lower bound (parameterized form)**
 [LarsenNelson2017]: given ambient dimension `d`, point count `n`, and distortion `0 < ε ≤ 1 / 24`,
@@ -583,16 +559,9 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc_param
   set d₀ : ℕ := min d ⌊(n : ℝ) / (100 * Real.log (10 / ε))⌋₊ with hd₀_def
   set m : ℕ := n / 2 with hm_def
   have hd₀_le_d : d₀ ≤ d := Nat.min_le_left _ _
-  have hs4_real : (4 : ℝ) ≤ 1 / (144 * ε ^ 2) := by
-    rw [le_div_iff₀ (by positivity)]
-    nlinarith
-  have hs4 : 4 ≤ s := Nat.le_floor hs4_real
+  obtain ⟨hs4, hseps_lo, hseps_hi⟩ := jl_sparsity_bounds hε0 hε1
   have hs_pos : (0 : ℝ) < s := by exact_mod_cast (by omega : 0 < s)
-  have hseps_lo : (s : ℝ) ≤ 1 / (144 * ε ^ 2) := Nat.floor_le (by positivity)
-  have hseps_hi : 1 / (144 * ε ^ 2) < (s : ℝ) + 1 := Nat.lt_floor_add_one _
-  have h10_ge : (240 : ℝ) ≤ 10 / ε := by
-    rw [le_div_iff₀ hε0]; linarith
-  have hlog10_pos : 0 < Real.log (10 / ε) := Real.log_pos (by linarith)
+  have hlog10_pos : 0 < Real.log (10 / ε) := by linarith [one_le_log_ten_div hε0 hε1]
   have hd₀_ge4 : 4 ≤ d₀ := by
     have : (4 : ℝ) ≤ (d₀ : ℝ) := by
       cast_nlinarith only [hs4, hd₀, Real.one_le_exp (by norm_num : (0 : ℝ) ≤ 12)]
@@ -683,16 +652,10 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc
         Real.log (ε ^ 2 * (n : ℝ)) / (4 * 10 ^ 6 * ε ^ 2) ≤ (k : ℝ) := by
   set s : ℕ := ⌊1 / (144 * ε ^ 2)⌋₊ with hs_def
   set d₀ : ℕ := min n ⌊(n : ℝ) / (100 * Real.log (10 / ε))⌋₊ with hd₀_def
-  have h10_ge : (240 : ℝ) ≤ 10 / ε := by rw [le_div_iff₀ hε0]; linarith
-  have hlog10_ge1 : (1 : ℝ) ≤ Real.log (10 / ε) := by
-    real_log [(by linarith [Real.exp_one_lt_d9] : Real.exp 1 ≤ 10 / ε)]
+  have hlog10_ge1 : (1 : ℝ) ≤ Real.log (10 / ε) := one_le_log_ten_div hε0 hε1
   have hlog10_pos : 0 < Real.log (10 / ε) := by linarith
   have he2_n_pos : 0 < ε ^ 2 * (n : ℝ) := lt_of_lt_of_le (Real.exp_pos 24) hn₁
-  have hn_pos : (0 : ℝ) < n := by
-    by_contra hle; push Not at hle
-    have : (n : ℝ) = 0 := le_antisymm hle (Nat.cast_nonneg n)
-    rw [this, mul_zero] at he2_n_pos
-    exact lt_irrefl 0 he2_n_pos
+  have hn_pos : (0 : ℝ) < n := pos_of_mul_pos_right he2_n_pos (sq_nonneg ε)
   -- Lower bound `n`: since `ε ≤ 1 / 24` and `exp 24 ≤ ε^2 n`, we have `n ≥ 576 * exp 24 ≥ 576`.
   have hn_ge : (576 : ℝ) ≤ n := by
     have he2 : ε ^ 2 ≤ 1 / 576 := by nlinarith
@@ -733,12 +696,8 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc
     have hhalf : (n : ℝ) / (200 * Real.log (10 / ε)) =
         ((n : ℝ) / (100 * Real.log (10 / ε))) / 2 := by ring
     linarith
-  have hs_le : (s : ℝ) ≤ 1 / (144 * ε ^ 2) := Nat.floor_le (by positivity)
-  have hs_pos : (0 : ℝ) < s := by
-    have h4 : (4 : ℝ) ≤ 1 / (144 * ε ^ 2) := by
-      rw [le_div_iff₀ (by positivity)]; nlinarith
-    have : 4 ≤ s := Nat.le_floor h4
-    exact_mod_cast (by omega : 0 < s)
+  obtain ⟨hs4, hs_le, _⟩ := jl_sparsity_bounds hε0 hε1
+  have hs_pos : (0 : ℝ) < s := by exact_mod_cast (by omega : 0 < s)
   have hsqrt_le_div : Real.sqrt (ε ^ 2 * (n : ℝ)) ≤ (d₀ : ℝ) / s := by
     rw [le_div_iff₀ hs_pos]
     calc Real.sqrt (ε ^ 2 * (n : ℝ)) * (s : ℝ)
@@ -789,9 +748,8 @@ theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
   have hn₂ : 4 * (Real.log (10 / ε)) ^ 2 ≤ ε ^ 2 * (n : ℝ) := by
     have h10_exp : (10 : ℝ) ≤ Real.exp 12 := by linarith [Real.add_one_le_exp (12 : ℝ)]
     have hlog10_le : Real.log (10 / ε) ≤ Real.log n / 2 := by real_log [h10_exp, hεn]
-    have hlog10_nn : 0 ≤ Real.log (10 / ε) := by
-      have : (1 : ℝ) ≤ 10 / ε := by rw [le_div_iff₀ hε0]; linarith
-      exact Real.log_nonneg this
+    have hlog10_nn : 0 ≤ Real.log (10 / ε) :=
+      Real.log_nonneg ((le_div_iff₀ hε0).mpr (by linarith))
     have hsq_le : 4 * (Real.log (10 / ε)) ^ 2 ≤ (Real.log n) ^ 2 := by
       have := pow_le_pow_left₀ hlog10_nn hlog10_le 2
       linarith
@@ -806,7 +764,9 @@ theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
       have hexp2u : (u ^ 2 / 2) ^ 2 ≤ Real.exp (2 * u) := by real_log [hexpu]
       have hrpow_eq : (n : ℝ) ^ (1 / 3 : ℝ) = Real.exp (2 * u) := by real_log [u]
       rw [hrpow_eq]
-      have h36 : (Real.log n) ^ 2 = 36 * u ^ 2 := by rw [hu_def]; ring
+      have h36 : (Real.log n) ^ 2 = 36 * u ^ 2 := by
+        rw [hu_def]
+        ring
       rw [h36]
       have hu4 : 36 * u ^ 2 ≤ (u ^ 2 / 2) ^ 2 := by
         have hu2 : (144 : ℝ) ≤ u ^ 2 := by nlinarith
