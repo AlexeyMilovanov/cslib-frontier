@@ -21,7 +21,6 @@ import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Single-Bit Strong Data Processing Inequality for the Binary Symmetric Channel

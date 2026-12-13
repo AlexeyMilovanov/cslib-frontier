@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -22,6 +23,8 @@ sum of the entropies of its coordinates (`Cslib.Probability.PMF.entropy_pi`)
 ## Main results
 
 * `Cslib.Probability.PMF.entropy_pi`: entropy is additive over independent coordinates.
+* `Cslib.Probability.PMF.entropy_pi_restrict`: entropy of any coordinate subset of an independent
+  product is the sum of the selected coordinate entropies.
 
 ## References
 
@@ -52,5 +55,19 @@ theorem entropy_pi {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Finite 
   simp only [hterm]
   rw [sum_pi_mul_sum p (fun i a => -Real.log (p i a).toReal)]
   sum_ring [Real.negMulLog]
+
+/-- Under an independent product distribution `PMF.pi p`, the coordinate-subset entropy is
+additive: `H(X_S) = ∑ i ∈ S, H(X_i)`. -/
+theorem entropy_pi_restrict {ι : Type*} [Fintype ι] {κ : ι → Type*} [∀ i, Finite (κ i)]
+    (p : ∀ i, PMF (κ i)) (S : Finset ι) :
+    entropy ((PMF.pi p).map S.restrict) = ∑ i ∈ S, entropy (p i) := by
+  classical
+  have h : (PMF.pi p).map S.restrict = PMF.pi fun i : ↥S => p i.val := by
+    have h' := pi_map_restrict (· ∈ S) p
+    have hf : Subtype.fintype (· ∈ S) = Finset.Subtype.fintype S := Subsingleton.elim _ _
+    rw [hf] at h'
+    exact h'
+  rw [h, entropy_pi]
+  exact Finset.sum_coe_sort S fun i => entropy (p i)
 
 end Cslib.Probability.PMF

@@ -36,7 +36,7 @@ Adapted from Probability/Conditioning.lean on the cslib `crypto` branch at
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, reusing the upstream PMF operations.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -61,7 +61,7 @@ theorem apply_le_map_fst (joint : PMF (α × β)) (a : α) (b : β) :
 
 open Classical in
 /-- The second component conditioned on the first, defaulting to its marginal at null events. -/
-noncomputable def conditionalSnd (joint : PMF (α × β)) (a : α) : PMF β :=
+@[expose] noncomputable def conditionalSnd (joint : PMF (α × β)) (a : α) : PMF β :=
   if ha : a ∈ (joint.bind (fun pair => PMF.pure pair.1)).support then
     (posteriorDist joint (fun pair => PMF.pure pair.1) a ha).map Prod.snd
   else joint.map Prod.snd
@@ -153,7 +153,6 @@ theorem conditionalSnd_uniform_map [Fintype α] [Nonempty α] (f : α → β) (b
     [Nonempty {a // f a = b}] :
     conditionalSnd ((PMF.uniformOfFintype α).map (fun a => (f a, a))) b =
       (PMF.uniformOfFintype {a // f a = b}).map Subtype.val := by
-  classical
   let fiber := {a // f a = b}
   have hsupport : b ∈ (((PMF.uniformOfFintype α).map (fun a => (f a, a))).map
       Prod.fst).support := by

@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Analysis.Convex.Jensen
 
 /-!
 # Finite Shannon entropy
@@ -52,7 +51,7 @@ Adapted from Probability/Entropy.lean on the cslib `crypto` branch at
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the shared PMF and conditioning APIs.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -61,7 +60,7 @@ variable {α β γ : Type*}
 /-- Information content of an outcome, in bits. For finite entropy sums we assign zero at null
 outcomes, which are never sampled. Identities requiring positive mass explicitly require support
 membership. -/
-noncomputable def surprisal (p : PMF α) (a : α) : ℝ := -Real.logb 2 (p a).toReal
+@[expose] noncomputable def surprisal (p : PMF α) (a : α) : ℝ := -Real.logb 2 (p a).toReal
 
 /-- Information content is nonnegative, including the chosen value at null outcomes. -/
 theorem surprisal_nonneg (p : PMF α) (a : α) : 0 ≤ surprisal p a :=
@@ -225,7 +224,7 @@ theorem entropy_prod [Finite α] [Finite β] (p : PMF α) (q : PMF β) :
   rw [entropy_bind_pair, ← Finset.sum_mul, sum_toReal, one_mul]
 
 /-- Entropy of the second component given the first, in bits. -/
-noncomputable def conditionalEntropy [Finite α] [Finite β] (joint : PMF (α × β)) : ℝ :=
+@[expose] noncomputable def conditionalEntropy [Finite α] [Finite β] (joint : PMF (α × β)) : ℝ :=
   entropy joint - entropy (joint.map Prod.fst)
 
 /-- Conditioning leaves nonnegative entropy. -/
@@ -403,6 +402,34 @@ theorem conditionalEntropy_le_add_conditionalEntropy {Ω Obs Mid Tgt : Type*}
       conditionalEntropy (p.map fun ω => (obs ω, mid ω)) +
         conditionalEntropy (p.map fun ω => ((obs ω, mid ω), tgt ω)) := by
   have hle := entropy_map_le (p.map fun ω => ((obs ω, mid ω), tgt ω)) fun x => (x.1.1, x.2)
-  simp only [conditionalEntropy, _root_.PMF.map_comp, Function.comp_def] at hle ⊢; linarith
+  simp only [conditionalEntropy, _root_.PMF.map_comp, Function.comp_def] at hle ⊢
+  linarith
+
+/-- Two deterministic maps with identical fibers induce distributions of equal Shannon entropy. -/
+theorem entropy_map_eq_of_eq_iff {Ω : Type*} [Finite α] [Finite β]
+    (ν : PMF Ω) (f : Ω → α) (g : Ω → β)
+    (h : ∀ ω₁ ω₂, f ω₁ = f ω₂ ↔ g ω₁ = g ω₂) :
+    entropy (ν.map f) = entropy (ν.map g) := by
+  classical
+  let rf : Ω → Set.range f := fun ω => ⟨f ω, ω, rfl⟩
+  let rg : Ω → Set.range g := fun ω => ⟨g ω, ω, rfl⟩
+  let e : Set.range f → Set.range g := fun a => ⟨g a.property.choose, a.property.choose, rfl⟩
+  have he : Function.Injective e := by
+    intro ⟨a₁, ha₁⟩ ⟨a₂, ha₂⟩ heq
+    have hg : g ha₁.choose = g ha₂.choose := congrArg Subtype.val heq
+    have hf : f ha₁.choose = f ha₂.choose := (h _ _).mpr hg
+    exact Subtype.ext (ha₁.choose_spec.symm.trans (hf.trans ha₂.choose_spec))
+  have h1 : ν.map f = (ν.map rf).map Subtype.val := by
+    rw [PMF.map_comp]
+    rfl
+  have h2 : ν.map g = (ν.map rg).map Subtype.val := by
+    rw [PMF.map_comp]
+    rfl
+  have h3 : ν.map rg = (ν.map rf).map e := by
+    rw [PMF.map_comp]
+    refine congrArg (ν.map ·) (funext fun ω => Subtype.ext ?_)
+    exact (h ω _).mp (Exists.choose_spec (⟨ω, rfl⟩ : ∃ ω', f ω' = f ω)).symm
+  rw [h1, h2, entropy_map_of_injective _ Subtype.val_injective,
+    entropy_map_of_injective _ Subtype.val_injective, h3, entropy_map_of_injective _ he]
 
 end Cslib.Probability.PMF

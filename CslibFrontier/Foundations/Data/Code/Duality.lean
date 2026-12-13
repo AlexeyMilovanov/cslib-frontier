@@ -38,7 +38,8 @@ This module develops general duality and dimension identities connecting
 
 ## Main results
 
-* `Cslib.BitString.orthogonal_antitone`
+* `Cslib.BitString.orthogonal_antitone`, `Cslib.BitString.orthogonal_sup_eq`,
+  `Cslib.BitString.orthogonal_inf_eq`
 * `Cslib.Code.shortenLinear_mono`
 * `Cslib.Code.orthogonal_punctureLinear`
 * `Cslib.Code.orthogonal_shortenLinear`
@@ -58,6 +59,30 @@ theorem orthogonal_antitone {R ι : Type*} [CommRing R] [Fintype ι]
     {C₂ C₁ : Submodule R (ι → R)} (h : C₂ ≤ C₁) :
     orthogonal C₁ ≤ orthogonal C₂ :=
   fun _ hy => mem_orthogonal.mpr fun x hx => mem_orthogonal.mp hy x (h hx)
+
+/-- The orthogonal complement of a join of submodules is the meet of their orthogonal
+complements. -/
+theorem orthogonal_sup_eq {R ι : Type*} [CommRing R] [Fintype ι]
+    (V W : Submodule R (ι → R)) :
+    orthogonal (V ⊔ W) = orthogonal V ⊓ orthogonal W := by
+  ext y
+  simp only [mem_orthogonal, Submodule.mem_inf]
+  constructor
+  · intro h
+    exact ⟨fun x hx => h x (Submodule.mem_sup_left hx),
+      fun x hx => h x (Submodule.mem_sup_right hx)⟩
+  · rintro ⟨hV, hW⟩ x hx
+    obtain ⟨v, hv, w, hw, rfl⟩ := Submodule.mem_sup.mp hx
+    rw [add_dotProduct, hV v hv, hW w hw, add_zero]
+
+/-- Over a field, the orthogonal complement of a meet of submodules is the join of their orthogonal
+complements. -/
+theorem orthogonal_inf_eq {F ι : Type*} [Field F] [Fintype ι]
+    (V W : Submodule F (ι → F)) :
+    orthogonal (V ⊓ W) = orthogonal V ⊔ orthogonal W := by
+  have h := congrArg orthogonal (orthogonal_sup_eq (orthogonal V) (orthogonal W))
+  rw [orthogonal_orthogonal, orthogonal_orthogonal, orthogonal_orthogonal] at h
+  exact h.symm
 
 end Cslib.BitString
 

@@ -7,16 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Foundations.Data.BitString.Parity
-public import CslibFrontier.Probability.Entropy.Submodularity
-public import CslibFrontier.Probability.PMF.Uniform
-public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Communication.KarchmerWigderson.Entropy
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Entropy.Quotient
+import CslibFrontier.Probability.Entropy.Submodularity
+import CslibFrontier.Probability.Entropy.Sumset
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Map
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Probability.Shearer
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -38,7 +37,7 @@ Concrete small-`n` non-vacuity and failing-control witnesses:
    `isSubmodular_conditionalEntropy_map_restrict` at protocol leaves.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Probability.EntropySubmodularity
 

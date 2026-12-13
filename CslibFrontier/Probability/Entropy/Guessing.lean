@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import CslibFrontier.Probability.Entropy.Fano
 
 /-!
 # Guessing a hidden value with low conditional entropy
@@ -61,20 +60,6 @@ theorem conditionalSnd_le_conditionalSnd_maxPosteriorGuess [Fintype α] [Nonempt
     conditionalSnd joint y x ≤ conditionalSnd joint y (maxPosteriorGuess joint y) :=
   (Finset.univ.exists_max_image (conditionalSnd joint y) Finset.univ_nonempty).choose_spec.2 x
     (Finset.mem_univ x)
-
-/-- The error probability of an estimator is one minus the mass of the correct guesses. -/
-private theorem errorProb_eq [Fintype β] [Finite α] (joint : PMF (β × α)) (g : β → α) :
-    (joint.toOuterMeasure {z | g z.1 ≠ z.2}).toReal =
-      1 - ∑ y, ((joint.map Prod.fst) y).toReal * (conditionalSnd joint y (g y)).toReal := by
-  classical
-  let := Fintype.ofFinite α
-  have hcorrect : ∑ z : β × α, (if g z.1 = z.2 then (joint z).toReal else 0) =
-      ∑ y, ((joint.map Prod.fst) y).toReal * (conditionalSnd joint y (g y)).toReal := by
-    simp_rw [Fintype.sum_prod_type, Finset.sum_ite_eq, Finset.mem_univ, ite_true,
-      ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
-  rw [toOuterMeasure_apply_toReal, ← hcorrect, ← sum_toReal joint, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun z _ => ?_
-  split_ifs <;> simp_all
 
 /-- The maximum a posteriori estimator errs least among all deterministic estimators. -/
 theorem errorProb_maxPosteriorGuess_le [Finite β] [Fintype α] [Nonempty α] (joint : PMF (β × α))

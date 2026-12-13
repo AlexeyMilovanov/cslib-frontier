@@ -276,18 +276,6 @@ theorem sub_le_conditionalEntropy_of_dist_le [Fintype β] [Fintype α] {P Q : PM
     t - ε * Real.logb 2 (Fintype.card α) - condEntropyModulus ε ≤ conditionalEntropy P := by
   linarith [(abs_sub_le_iff.mp (abs_conditionalEntropy_sub_le hdist)).2]
 
-/-- `I(A; B | C) = H(A | C) - H(A | C, B)`. -/
-private theorem condMutualInfo_eq_sub [Finite γ] [Finite α] [Finite β] (J : PMF (γ × α × β)) :
-    condMutualInfo J = conditionalEntropy (J.map fun t => (t.1, t.2.1)) -
-      conditionalEntropy (J.map fun t => ((t.1, t.2.2), t.2.1)) := by
-  have hJ : entropy (J.map fun t => ((t.1, t.2.2), t.2.1)) = entropy J :=
-    entropy_map_of_injective J fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by cases h; rfl
-  have hmap := condMutualInfo_map J Prod.fst (fun t => t.2.1) (fun t => t.2.2)
-  have hid : (fun t : γ × α × β => (t.1, t.2.1, t.2.2)) = id := rfl
-  rw [hid, PMF.map_id] at hmap
-  simp only [hmap, conditionalEntropy, PMF.map_comp, Function.comp_def, hJ]
-  ring
-
 /-- **Continuity of conditional mutual information**: for joint laws `P` and `Q` of `(C, A, B)`
 with `dist P Q ≤ ε`, `|I(A; B | C)_P - I(A; B | C)_Q| ≤ ε log₂ |A| + 2 (1 + ε) h₂(ε / (1 + ε))`. -/
 theorem abs_condMutualInfo_sub_le [Fintype γ] [Fintype α] [Fintype β] {P Q : PMF (γ × α × β)}
@@ -298,9 +286,9 @@ theorem abs_condMutualInfo_sub_le [Fintype γ] [Fintype α] [Fintype β] {P Q : 
     (fun R => (condMutualInfo_le_conditionalEntropy_fst R).trans
       (conditionalEntropy_le_log_card _)) (fun hd R₀ R₁ S₀ S₁ hm => ?_) h
   have h1 := conditionalEntropy_add_mul_le_of_mix_eq hd
-    (by simpa only [map_mix] using congrArg (PMF.map fun t => (t.1, t.2.1)) hm)
+    (by simpa only [map_mix] using congrArg (PMF.map fun (c, a, _) => (c, a)) hm)
   have h2 := conditionalEntropy_add_mul_le_of_mix_eq hd
-    (by simpa only [map_mix] using congrArg (PMF.map fun t => ((t.1, t.2.2), t.2.1)) hm.symm)
+    (by simpa only [map_mix] using congrArg (PMF.map fun (c, a, b) => ((c, b), a)) hm.symm)
   simp only [condMutualInfo_eq_sub]
   linarith
 

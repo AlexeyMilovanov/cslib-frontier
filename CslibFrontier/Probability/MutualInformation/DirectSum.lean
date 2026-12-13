@@ -9,18 +9,13 @@ module
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -131,11 +126,7 @@ theorem mutualInfo_pi_ge_sum {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ
     have hsplit := mutualInfo_add_le_of_indep ν W₀ Wtail T hind
     have hreenc : mutualInfo (ν.map fun ω => ((W₀ ω, Wtail ω), T ω)) =
         mutualInfo (ν.map fun ω => (W ω, T ω)) := by
-      let e : (∀ i : Fin (n + 1), δ i) ≃ δ 0 × (∀ j : Fin n, δ j.succ) :=
-        { toFun := fun w => (w 0, Fin.tail w)
-          invFun := fun p => Fin.cons p.1 p.2
-          left_inv := fun w => Fin.cons_self_tail w
-          right_inv := fun ⟨a, v⟩ => Prod.ext (Fin.cons_zero a v) (Fin.tail_cons a v) }
+      let e : (∀ i : Fin (n + 1), δ i) ≃ δ 0 × (∀ j : Fin n, δ j.succ) := (Fin.consEquiv δ).symm
       rw [mutualInfo_map, mutualInfo_map,
         entropy_map_eq_of_comp ν (F := W) (G := fun ω => (W₀ ω, Wtail ω))
           (e := e) e.injective (fun _ _ => rfl),

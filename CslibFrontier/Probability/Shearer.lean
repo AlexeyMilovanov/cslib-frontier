@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Divergence
+import Mathlib.Tactic.Linarith
 
 /-!
 # Shearer's lemma and Han's inequality
@@ -17,10 +18,9 @@ Let `P` be the law of a tuple `X = (X_i)_{i ∈ ι}` of random variables with fi
 for a finite set `s` of coordinates write `X_s` for the restriction to `s`, whose law is
 `P.map s.restrict`. For a family `S j`, `j ∈ J`, of coordinate sets covering every coordinate at
 least `k` times, **Shearer's lemma** states `k H(X) ≤ ∑ j, H(X_{S j})`. Taking the sets
-`univ.erase i` gives **Han's inequality** `(n - 1) H(X) ≤ ∑ i, H(X_{-i})`, and taking singletons
-gives the subadditivity `H(X) ≤ ∑ i, H(X_i)`. The form of Han's inequality proved here compares
-only subsets of sizes `n - 1` and `n`; it is the last step of the monotone chain of averages in
-[CoverThomas2006], Theorem 17.6.1, not the full chain.
+`univ.erase i` gives **Han's inequality** `(n - 1) H(X) ≤ ∑ i, H(X_{-i})`, and averaging over
+subsets of fixed size gives the full monotone chain of averages (`han_chain_powersetCard`,
+[CoverThomas2006], Theorem 17.6.1); taking singletons gives subadditivity `H(X) ≤ ∑ i, H(X_i)`.
 
 The proof orders the coordinates and uses the chain rule
 `H(X_s) = ∑ i ∈ s, H(X_i | X_{j ∈ s, j < i})` together with the fact that conditioning on more
@@ -35,7 +35,8 @@ is the original statement of Chung, Graham, Frankl and Shearer about families of
 * `Cslib.Probability.PMF.entropy_map_restrict_eq_sum`: the chain rule over ordered coordinates.
 * `Cslib.Probability.PMF.mul_entropy_le_sum_entropy_map_restrict`: Shearer's lemma.
 * `Cslib.Probability.PMF.sub_one_mul_entropy_le_sum_entropy_map_restrict_erase`: Han's
-  inequality.
+  inequality (top step comparing sizes `n - 1` and `n`).
+* `Cslib.Probability.PMF.han_chain_powersetCard`: Han's full monotone chain over `powersetCard k`.
 * `Cslib.Probability.PMF.entropy_le_sum_entropy_map_eval`: subadditivity of entropy.
 * `Cslib.Finset.card_pow_le_prod_card_image_restrict`: Shearer's lemma for counting.
 
@@ -45,7 +46,7 @@ is the original statement of Chung, Graham, Frankl and Shearer about families of
   ordered sets and graphs*][ChungGrahamFranklShearer1986]
 * [T. M. Cover, J. A. Thomas, *Elements of Information Theory*][CoverThomas2006],
   Theorems 2.5.1 (chain rule), 2.6.6 (independence bound on entropy) and 17.6.1 (Han's
-  inequality, of which only the comparison of sizes `n - 1` and `n` is formalized).
+  inequality chain).
 -/
 
 public section
@@ -139,9 +140,8 @@ theorem mul_entropy_le_sum_entropy_map_restrict [Finite ι] [DecidableEq ι] {J 
         conditionalEntropy_map_restrict_le P (filter_subset_filter _ (subset_univ _)) i
 
 /-- **Han's inequality**: for `n` coordinates, `n - 1` times the entropy of the tuple is at most
-the sum of the entropies of the tuples with one coordinate deleted. This is the comparison of
-the averages over subsets of sizes `n - 1` and `n` in [CoverThomas2006], Theorem 17.6.1; the
-comparison of smaller sizes is not formalized. -/
+the sum of the entropies of the tuples with one coordinate deleted (the top step of
+[CoverThomas2006], Theorem 17.6.1; see `han_chain_powersetCard` for the full chain). -/
 theorem sub_one_mul_entropy_le_sum_entropy_map_restrict_erase [Fintype ι] [DecidableEq ι]
     (P : PMF (∀ i, α i)) :
     ((Fintype.card ι : ℝ) - 1) * entropy P ≤
@@ -156,6 +156,101 @@ theorem sub_one_mul_entropy_le_sum_entropy_map_restrict_erase [Fintype ι] [Deci
         simp [eq_comm]
       rw [hf, card_erase_of_mem (mem_univ i), card_univ]
   rwa [Nat.cast_sub hcard, Nat.cast_one] at h
+
+private lemma sum_powersetCard_erase [Fintype ι] [DecidableEq ι] (f : Finset ι → ℝ) (k : ℕ) :
+    ∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), ∑ j ∈ T, f (T.erase j) =
+      ((Fintype.card ι - k : ℕ) : ℝ) *
+        ∑ S ∈ (Finset.univ : Finset ι).powersetCard k, f S := by
+  have hsig : ∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), ∑ j ∈ T, f (T.erase j) =
+      ∑ x ∈ ((Finset.univ : Finset ι).powersetCard (k + 1)).sigma (fun T => T),
+        f (x.1.erase x.2) := by
+    rw [Finset.sum_sigma']
+  have hbij :
+      ∑ x ∈ ((Finset.univ : Finset ι).powersetCard (k + 1)).sigma (fun T => T),
+          f (x.1.erase x.2) =
+        ∑ y ∈ ((Finset.univ : Finset ι).powersetCard k).sigma (fun S => Finset.univ \ S),
+          f y.1 := by
+    refine Finset.sum_nbij' (fun p => ⟨p.1.erase p.2, p.2⟩) (fun q => ⟨insert q.2 q.1, q.2⟩)
+      ?_ ?_ ?_ ?_ (fun _ _ => rfl)
+    · rintro ⟨T, j⟩ hp
+      simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+        Finset.mem_sdiff, Finset.mem_univ, Finset.mem_erase, ne_eq, not_true_eq_false, false_and,
+        not_false_eq_true, and_true] at hp ⊢
+      rw [Finset.card_erase_of_mem hp.2]
+      omega
+    · rintro ⟨S, j⟩ hq
+      simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+        Finset.mem_sdiff, Finset.mem_univ] at hq ⊢
+      exact ⟨by rw [Finset.card_insert_of_notMem hq.2, hq.1], Finset.mem_insert_self j S⟩
+    · rintro ⟨T, j⟩ hp
+      simp only [Finset.mem_sigma] at hp
+      exact Sigma.ext (Finset.insert_erase hp.2) (heq_of_eq rfl)
+    · rintro ⟨S, j⟩ hq
+      simp only [Finset.mem_sigma, Finset.mem_sdiff] at hq
+      exact Sigma.ext (Finset.erase_insert hq.2.2) (heq_of_eq rfl)
+  have hsig2 :
+      ∑ y ∈ ((Finset.univ : Finset ι).powersetCard k).sigma (fun S => Finset.univ \ S),
+          f y.1 =
+        ∑ S ∈ (Finset.univ : Finset ι).powersetCard k, ∑ _j ∈ Finset.univ \ S, f S :=
+    (Finset.sum_sigma' (s := (Finset.univ : Finset ι).powersetCard k)
+      (t := fun S => Finset.univ \ S) (f := fun S _ => f S)).symm
+  rw [hsig, hbij, hsig2, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun S hS => ?_
+  have hcard : (Finset.univ \ S).card = Fintype.card ι - k := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ,
+      (Finset.mem_powersetCard.mp hS).2]
+  simp only [Finset.sum_const, hcard, nsmul_eq_mul]
+
+private lemma han_term_le [Finite ι] [DecidableEq ι] (P : PMF (∀ i, α i)) {k : ℕ}
+    {T : Finset ι} (hT : T.card = k + 1) :
+    (k : ℝ) * entropy (P.map T.restrict) ≤ ∑ j ∈ T, entropy (P.map (T.erase j).restrict) := by
+  let Q : PMF (∀ i : ↥T, α i) := P.map T.restrict
+  have hhan := sub_one_mul_entropy_le_sum_entropy_map_restrict_erase Q
+  rw [Fintype.card_coe, hT, Nat.cast_add, Nat.cast_one, add_sub_cancel_right] at hhan
+  have hcongr (j : ↥T) :
+      entropy (Q.map (Finset.univ.erase j).restrict) =
+        entropy (P.map (T.erase j.val).restrict) := by
+    have hcomp : Q.map (Finset.univ.erase j).restrict =
+        P.map ((Finset.univ.erase j).restrict ∘ T.restrict) := by
+      rw [PMF.map_comp]
+    rw [hcomp]
+    refine entropy_map_eq_of_eq_iff P _ _ fun x y => ?_
+    simp only [Function.comp_apply, funext_iff, Finset.restrict, Subtype.forall, Finset.mem_erase,
+      Finset.mem_univ, and_true, ne_eq, Subtype.ext_iff]
+    exact ⟨fun h i ⟨hij, hiT⟩ => h i hiT hij, fun h i hiT hij => h i ⟨hij, hiT⟩⟩
+  simp_rw [hcongr] at hhan
+  rwa [← Finset.sum_coe_sort T fun j => entropy (P.map (T.erase j).restrict)]
+
+/-- **Full Han's inequality chain ([CoverThomas2006], Theorem 17.6.1):** for `1 ≤ k` and
+`k + 1 ≤ |ι|`, the average per-coordinate entropy over size-`(k + 1)` subsets is at most that
+over size-`k` subsets. -/
+theorem han_chain_powersetCard [Fintype ι] {κ : ι → Type*} [∀ i, Finite (κ i)]
+    (P : PMF (∀ i, κ i)) {k : ℕ}
+    (hk : 1 ≤ k) (hkn : k + 1 ≤ Fintype.card ι) :
+    (∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), entropy (P.map T.restrict)) /
+        ((k + 1 : ℝ) * (Nat.choose (Fintype.card ι) (k + 1) : ℝ)) ≤
+      (∑ S ∈ (Finset.univ : Finset ι).powersetCard k, entropy (P.map S.restrict)) /
+        ((k : ℝ) * (Nat.choose (Fintype.card ι) k : ℝ)) := by
+  classical
+  have hsum_le :
+      (k : ℝ) * ∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), entropy (P.map T.restrict) ≤
+        ((Fintype.card ι - k : ℕ) : ℝ) *
+          ∑ S ∈ (Finset.univ : Finset ι).powersetCard k, entropy (P.map S.restrict) := by
+    rw [Finset.mul_sum, ← sum_powersetCard_erase (fun A => entropy (P.map A.restrict)) k]
+    exact Finset.sum_le_sum fun T hT => han_term_le P (Finset.mem_powersetCard.mp hT).2
+  have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
+  have hnk_pos : (0 : ℝ) < (Fintype.card ι - k : ℕ) := by
+    exact_mod_cast (by omega : 0 < Fintype.card ι - k)
+  have hch_k : (0 : ℝ) < Nat.choose (Fintype.card ι) k := by
+    exact_mod_cast Nat.choose_pos (by omega : k ≤ Fintype.card ι)
+  have hid : (k + 1 : ℝ) * (Nat.choose (Fintype.card ι) (k + 1) : ℝ) =
+      ((Fintype.card ι - k : ℕ) : ℝ) * (Nat.choose (Fintype.card ι) k : ℝ) := by
+    have hnat : (k + 1) * Nat.choose (Fintype.card ι) (k + 1) =
+        (Fintype.card ι - k) * Nat.choose (Fintype.card ι) k := by
+      rw [mul_comm, Nat.choose_succ_right_eq, mul_comm]
+    exact_mod_cast hnat
+  rw [hid, div_le_div_iff₀ (mul_pos hnk_pos hch_k) (mul_pos hk_pos hch_k)]
+  nlinarith
 
 /-- **Subadditivity of entropy**: the entropy of a tuple is at most the sum of the entropies of
 its coordinates ([CoverThomas2006], Theorem 2.6.6). -/

@@ -7,15 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.ProductConditioning
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.RealExpect
-public import CslibFrontier.Probability.Conditioning
-import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -60,7 +57,7 @@ the factor `1 / 2` from Pinsker's inequality in nats makes it stronger, since
 * [T. Holenstein, *Parallel repetition: simplifications and the no-signaling case*][Holenstein2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -101,7 +98,8 @@ theorem sum_sq_dist_map_filter_le (p : ∀ i, PMF (β i)) (J : PMF ((∀ i, β i
   have hw : 0 < w := (toOuterMeasure_toReal_pos_iff J W).mpr hW
   set Q := (J.filter W hW).map Prod.fst
   have hmap : ∀ j, (J.filter W hW).map (fun x => x.1 j) = Q.map fun u => u j := fun j => by
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   -- The conditioned marginal is dominated by `pi p / Pr[W]`.
   have hdom : ∀ u, (Q u).toReal ≤ ((pi p) u).toReal / w := by
     intro u
@@ -141,7 +139,7 @@ variable {ι : Type*} [Fintype ι] {β : ι → Type*} [∀ i, Fintype (β i)] {
   [Fintype V]
 
 /-- The joint law of `((t, v), u)`: `t` drawn from `μ`, then `(u, v)` from `J t`. -/
-noncomputable def sideJoint (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) :
+@[expose] noncomputable def sideJoint (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) :
     PMF ((T × V) × (∀ i, β i)) :=
   μ.bind fun t => (J t).map fun x => ((t, x.2), x.1)
 
@@ -152,7 +150,7 @@ theorem sideJoint_apply (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) (t : T
     ⟨congrArg (·.1.1) h, Prod.ext (congrArg Prod.snd h) (congrArg (·.1.2) h)⟩
 
 /-- The pairs `(u, v)` that complete `(t, v)` to an outcome in `W`. -/
-def sliceEvent (W : Set ((T × V) × (∀ i, β i))) (t : T) (v : V) : Set ((∀ i, β i) × V) :=
+@[expose] def sliceEvent (W : Set ((T × V) × (∀ i, β i))) (t : T) (v : V) : Set ((∀ i, β i) × V) :=
   {x | x.2 = v ∧ ((t, v), x.1) ∈ W}
 
 omit [Fintype T] [Fintype V] in
@@ -268,7 +266,8 @@ theorem sum_dist_filter_sideJoint_le (μ : PMF T) (K : ∀ i, T → PMF (β i))
     have hside := sum_sq_dist_map_filter_le (fun i => K i s.1) (J s.1) (hJ s.1) _ hWs
     have hmap : ∀ j, (conditionalSnd Q s).map (fun u => u j) =
         ((J s.1).filter (sliceEvent W s.1 s.2) hWs).map fun x => x.1 j := fun j => by
-      rw [hcond, PMF.map_comp]; rfl
+      rw [hcond, PMF.map_comp]
+      rfl
     simpa only [d, hmap] using hside
   have hsq : ∀ j, D j ^ 2 ≤ ∑ s, w s * d s j ^ 2 := by
     intro j
@@ -306,7 +305,9 @@ theorem sum_dist_filter_sideJoint_le (μ : PMF T) (K : ∀ i, T → PMF (β i))
   have hsum : ∑ j, D j ^ 2 ≤ Real.log (Fintype.card V / Pw) / 2 := by
     calc
       _ ≤ ∑ j, ∑ s, w s * d s j ^ 2 := sum_le_sum fun j _ => hsq j
-      _ = ∑ s, w s * ∑ j, d s j ^ 2 := by rw [sum_comm]; simp only [mul_sum]
+      _ = ∑ s, w s * ∑ j, d s j ^ 2 := by
+        rw [sum_comm]
+        simp only [mul_sum]
       _ ≤ ∑ s, w s * (Real.log (1 / c s) / 2) := sum_le_sum fun s _ => hpoint s
       _ = (∑ s, w s * Real.log (1 / c s)) / 2 := by simp only [sum_div, mul_div_assoc]
       _ ≤ _ := div_le_div_of_nonneg_right hlog (by norm_num)

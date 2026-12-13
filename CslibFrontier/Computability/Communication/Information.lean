@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Basic.Real.ENatENNReal
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 
