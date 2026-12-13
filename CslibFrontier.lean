@@ -12253,6 +12253,7 @@ public import CslibFrontier.Algorithms.PlantedClique.Correctness
 public import CslibFrontier.Crypto.Computational.Kilian.Micali
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.MatrixBoundary
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalBucketScalars
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Specialization
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorCertificate
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.OracleLog
