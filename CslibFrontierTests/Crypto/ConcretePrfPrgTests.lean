@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
+import CslibFrontier.Crypto.Computational.WeakPRF.Concrete
 import CslibFrontier.Crypto.Game.StageControl
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRG.Game
@@ -1252,3 +1253,68 @@ example :
 end CslibFrontierTests.Crypto.ConcreteRoKdf
 
 end ConcreteRoKdfSection
+
+/-! ## ConcreteWeakPRF -/
+
+section ConcreteWeakPRFSection
+
+namespace CslibFrontierTests.Crypto.ConcreteWeakPRF
+
+open Cslib Cslib.Crypto Cslib.Tests.ConcreteGGMMultiKeyPRF Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+/-- Non-vacuous `Game.WithinQueries` weak-PRF transfer on `xorMaskPRF` (and `zeroPatch xorMaskPRF`
+at `n = 3, Q = 1` with advantage bound `1 / 8 < 1`), alongside separate strict oracle-PPT
+preservation (`isOraclePPT_weakToPrfDistinguisher`). -/
+example :
+    Game.IndistinguishableWithin
+      (fun adversary k => ProbComp.eval (weakPrfRealGame xorMaskPRF adversary k))
+      (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k))
+      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 1) ∧
+    Game.IndistinguishableWithin
+      (fun adversary k => ProbComp.eval (weakPrfRealGame (zeroPatch xorMaskPRF) adversary k))
+      (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k))
+      Game.WithinQueries (fun n q => (q : ℝ≥0) / 2 ^ n + (if q ≤ 1 then 0 else 1)) ∧
+    (((1 : ℕ) : ℝ≥0) / 2 ^ 3 + (if (1 : ℕ) ≤ 1 then (0 : ℝ≥0) else 1) = 1 / 8 ∧
+      (1 / 8 : ℝ≥0) < 1) ∧
+    (∀ adv, IsOraclePPT encBool adv → IsOraclePPT encBool (weakToPrfDistinguisher adv)) := by
+  have hweak := weakPrf_indistinguishableWithin_withinQueries_of_prf
+    xorMaskPRF_length xorMaskPRF_withinQueries
+  refine ⟨hweak,
+    weakPrf_zeroPatch_indistinguishableWithin (Q := fun _ q => q) (fun _ _ _ hq => hq) hweak,
+    ⟨by norm_num, by norm_num⟩, fun _ => isOraclePPT_weakToPrfDistinguisher⟩
+
+/-- Certified `1`-query PPT PRF distinguisher (`7 / 8` advantage at `n = 3`) and `0`-query MAC
+forger separating `zeroPatch (fun _ x => x)` from `Game.WithinQueries` security below `7 / 8` and
+`1`. -/
+example :
+    (zeroPatchPrfDistinguisher 4 []).IsQueryBounded 1 ∧
+    (zeroForger 4 []).IsQueryBounded 0 ∧
+    IsOraclePPT encBool zeroPatchPrfDistinguisher ∧
+    Game.advantage (ProbComp.eval (prfRealGame id (zeroPatch (fun _ x => x))
+        zeroPatchPrfDistinguisher 3))
+      (ProbComp.eval (prfIdealGame id id zeroPatchPrfDistinguisher 3)) = (7 / 8 : ℝ≥0) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun adv k => ProbComp.eval (prfRealGame id (zeroPatch (fun _ x => x)) adv k))
+        (fun adv k => ProbComp.eval (prfIdealGame id id adv k))
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ Game.SuccWithin
+        (fun adv k => ProbComp.eval ((prfMAC (zeroPatch (fun _ x => x))
+          (computableInPolyTime_zeroPatch (by fun_prop))).eufCmaGame adv k))
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨isQueryBounded_zeroPatchPrfDistinguisher 4 [], isQueryBounded_zeroForger 4 [],
+    isOraclePPT_zeroPatchPrfDistinguisher, ?_, ?_, ?_⟩
+  · rw [advantage_prf_zeroPatch_eq, ← NNReal.coe_inj,
+      NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    norm_num
+  · refine not_prf_zeroPatch_indistinguishableWithin (fun _ x => x) (n := 3) (r := 1)
+      (isQueryBounded_zeroPatchPrfDistinguisher 3 []) ?_
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    norm_num
+  · exact not_eufCma_prfMAC_zeroPatch_succWithin
+      (computableInPolyTime_zeroPatch (by fun_prop)) (n := 3) (r := 0)
+      (isQueryBounded_zeroForger 3 []) (by norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteWeakPRF
+
+end ConcreteWeakPRFSection

@@ -14690,6 +14690,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 public import CslibFrontier.Computability.Communication.HiddenMatching.MatchingFourier
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Matrix.Evaluation
 public import CslibFrontier.Crypto.Computational.ForgerBridge
+public import CslibFrontier.Crypto.Computational.WeakPRF.Concrete
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Operators
 public import CslibFrontier.Crypto.Computational.ShamirIBS.ForkPass
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TinyDesc
