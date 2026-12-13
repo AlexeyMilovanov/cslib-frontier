@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackPromoteProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDemoteProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Tests for `LargeBlockPoolProg`, `FallbackBaseProg`, `FallbackSwapProg`, `FallbackPromoteProg`
+# Tests for `LargeBlockPoolProg` and `Fallback*Prog` (`Base`, `Swap`, `Promote`, `Demote`)
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -35,6 +35,10 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    short-tail no-op (`tailLen = 1 < 128`), `fbPromoteOneBlockProg_spec` promotion (`fullBlocks`
    `0 → 1`, `tailLen` `128 → 64`), native `ExecBounded 14` (`¬Code.ReadsWidth`)
    `fbPromoteOneBlockProg` (`y.mem ≠ x.mem`), and sentinel `2450 ↦ 99`.
+6. Direct `FallbackDemoteProg` checks: `fbMaybePromoteProg_spec` (`emptyMem`),
+   `fbDemoteBlkProg_noop_spec` (`blk = 1` on `fbTestS`), `fbDemoteBlkProg_framed` + native
+   `ExecBounded 14` (`¬Code.ReadsWidth`) `fbDemoteBlkProg` on `fbTestS` (`blk = 0`), and
+   `fbDemoteBlkProg_spec` (`ValidWith 128` + `PoolItemsRefines`) on promoted `promoS`.
 -/
 
 set_option linter.privateModule false
@@ -758,6 +762,138 @@ example :
     r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy,
     (congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) hym).trans hfb1, hne,
     (congrArg (fun m => m 2450) hym).trans
+      ((hpro.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
+
+/-- Direct checks for `fbMaybePromoteProg_spec` (empty no-op with `2450 ↦ 99`) and
+`fbDemoteBlkProg_noop_spec` (`blk = 1 ≥ fullBlocks` on `fbTestS`). -/
+example :
+    let emptyMem : ℕ → ℕ := fun a => if a = 2450 then 99 else 0
+    let sMp := (Memory.spec 14).clientState ⟨emptyMem, 2500⟩ (fbMaybePromoteProg testSysL)
+    (extractFallback testSysL.mp sMp.mem).fullBlocks = 0 ∧ sMp.mem 2450 = 99 ∧
+    (Memory.spec 14).clientState fbTestS (fbDemoteBlkProg (testSysL, 1)) = fbTestS := by
+  let emptyMem : ℕ → ℕ := fun a => if a = 2450 then 99 else 0
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  have hwfE : Memory.WellFormed 14 ⟨emptyMem, 2500⟩ := ⟨by decide, fun a => by
+    dsimp only [emptyMem]
+    split_ifs <;> decide⟩
+  have hioE : testSysL.io.StateInvWithSlack emptyMem 0 0 := by
+    simpa only [testSysL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+      using (by decide : 0 + 0 ≤ 128)
+  have hmp := fbMaybePromoteProg_spec (U := 1) (V := 1) (bBits := 0) (hBkt := fun _ => 0)
+    (s_abs := fun _ => none) hwfE valid_testSysL hfr
+    ⟨by decide, by decide, fun _ h => absurd h (Nat.not_lt_zero _),
+      fun _ h => absurd h (Nat.not_lt_zero _)⟩ (fun _ => by decide) hioE
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
+      fun _ _ => ⟨fun h => (by cases h), fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩
+  obtain ⟨_, _, _, hnsE, _, _, hvalE', _, _, _, _⟩ := hmp.post
+  have hblE : _ * 64 ≤ 0 := hnsE ▸ hvalE'.blocks_le
+  obtain ⟨_, _, _, hfb1, _⟩ := fbTestMem_facts
+  have hnoop := fbDemoteBlkProg_noop_spec (w := 14) (blk := 1) (s₀ := fbTestS) hfr.1
+    (by
+      dsimp only [fbTestS]
+      rw [hfb1])
+  exact ⟨(Nat.mul_eq_zero.mp (Nat.eq_zero_of_le_zero hblE)).resolve_right (by decide),
+    (hmp.modifies.2 2450 (by decide) h2450Out).trans rfl, hnoop.post.2⟩
+
+/-- Direct witness for `fbDemoteBlkProg_framed` and native `ExecBounded 14` (`¬Code.ReadsWidth`)
+execution of `fbDemoteBlkProg` on `fbTestS` (`blk = 0`, `fullBlocks` `1 → 0`, `ownerTail 0 = 1`,
+`slotIoPairAt ... 0 = (55, 9)`, `y.mem ≠ x.mem`, sentinel `2450 ↦ 99`). -/
+example :
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 28 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = fbTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := BlockPoolSysLayout × ℕ) (testSysL, 0) ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbDemoteBlkProg (testSysL, 0)) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).fullBlocks = 0 ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 0 = 1 ∧
+      slotIoPairAt testSysL.io y.mem 0 = (55, 9) ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  obtain ⟨hwf, h2450, hns, hfb1, hio, howBlk, _, hpair0, _⟩ := fbTestMem_facts
+  have htl8 : (extractFallback testSysL.mp fbTestMem).tailLen + 64 ≤ 8 * 2 * 64 := by
+    unfold FallbackState.tailLen
+    rw [hns, hfb1]
+    decide
+  have hdm := fbDemoteBlkProg_framed (s₀ := fbTestS) (blk := 0) hwf valid_testSysL hfr
+    (hns.symm ▸ hfb1.symm ▸ by decide) (hfb1.symm ▸ by decide) htl8 (hfb1.symm ▸ by decide) hio
+  obtain ⟨_, _, _, _, hdmFb, _, hdmLo, _, _, hdmArr, _, _⟩ := hdm.post
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hymEq, _⟩ :=
+    runNativeBounded realizesBounded_fbDemoteBlk (w := 14) (fr := 2500) (d := (testSysL, 0))
+      (xMem := fbTestMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hdm.validHistory
+  have hym : y.mem = ((Memory.spec 14).clientState fbTestS (fbDemoteBlkProg (testSysL, 0))).mem :=
+    (congrArg Memory.State.mem hymEq).trans
+      (congrArg (fun st => ((Memory.spec 14).clientState st (fbDemoteBlkProg (testSysL, 0))).mem)
+        (Memory.State.ext hxm hxf))
+  have hyFb : (extractFallback testSysL.mp y.mem).fullBlocks = 0 :=
+    (congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) hym).trans
+      (hdmFb.trans (congrArg (· - 1) hfb1))
+  have hob0 : (extractFallback testSysL.mp fbTestMem).ownerBlk 0 = 1 := by
+    have h0 := howBlk 0 (by decide)
+    rw [FallbackState.owner, hfb1, show (extractFallback testSysL.mp fbTestMem).K = 64 from rfl,
+      ite_eq_left (by decide : 0 < 1 * 64)] at h0
+    exact h0
+  have hyP0 : slotIoPairAt testSysL.io y.mem 0 = (55, 9) := by
+    have h0 := hdmArr 0 (hns.symm ▸ by decide)
+    have hσ0 : swapRangeIdx (0 * testSysL.mp.K) ((1 - 1) * testSysL.mp.K) testSysL.mp.K 0 = 0 := by
+      decide
+    dsimp only [fbTestS] at h0
+    rw [hfb1, hσ0] at h0
+    exact (congrArg (fun m => slotIoPairAt testSysL.io m 0) hym).trans (h0.trans hpair0)
+  exact ⟨r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy, hyFb,
+    (congrArg (fun m => (extractFallback testSysL.mp m).ownerTail 0) hym).trans
+      ((hdmLo 0 (by decide)).trans hob0), hyP0,
+    fun h => (by decide : (0 : ℕ) ≠ 1) (hyFb.symm.trans
+      ((congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) (h.trans hxm)).trans hfb1)),
+    (congrArg (fun m => m 2450) hym).trans
+      ((hdm.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
+
+/-- End-to-end promotion-then-demotion check using `fbDemoteBlkProg_spec` (`ValidWith 128` +
+`PoolItemsRefines` preservation) on `promoS`. -/
+example :
+    let sPro := (Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)
+    let sDem := (Memory.spec 14).clientState sPro (fbDemoteBlkProg (testSysL, 0))
+    (extractFallback testSysL.mp sDem.mem).fullBlocks = 0 ∧
+    (extractFallback testSysL.mp sDem.mem).ValidWith 128 ∧
+    PoolItemsRefines 256 16 1 (fun _ => 0) 128 (extractFallback testSysL.mp sDem.mem).owner
+      (slotIoPairAt testSysL.io sDem.mem)
+      (fun u => if u.val % 2 = 0 then some ⟨1, by decide⟩ else none) ∧
+    sDem.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  obtain ⟨hwf, h2450, hns, hfb, hval, hio, _⟩ := promoS_facts
+  have htl : (extractFallback testSysL.mp promoMem).tailLen = 128 := by
+    simp only [FallbackState.tailLen, hns, hfb]
+    decide
+  have hpro := fbPromoteOneBlockProg_spec (s₀ := promoS) hwf valid_testSysL hfr hval
+    (by decide) (by
+      rw [hfb]
+      decide) (hns.symm ▸ hio) (hns.symm ▸ promoS_poolRefines)
+    (by
+      rw [htl]
+      decide)
+  obtain ⟨_, hwf₁, hfr₁, hns₁, hfb₁, htl₁, hval₁, hio₁, href₁, _, _⟩ := hpro.post
+  have hfbEq : (extractFallback testSysL.mp
+      ((Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)).mem).fullBlocks = 1 :=
+    hfb₁.trans (congrArg (· + 1) hfb)
+  have htlPlus : (extractFallback testSysL.mp ((Memory.spec 14).clientState promoS
+      (fbPromoteOneBlockProg testSysL)).mem).tailLen + testSysL.mp.K ≤ 128 := by
+    rw [htl₁, htl]
+    decide
+  have hdm := fbDemoteBlkProg_spec (blk := 0) hwf₁ valid_testSysL (hfr₁ ▸ hfr) hval₁ (by decide)
+    (by
+      rw [hfbEq]
+      decide) htlPlus (by
+      rw [hfbEq]
+      decide) (hns₁.symm ▸ hio₁) (hns₁.symm ▸ href₁)
+  obtain ⟨_, _, _, hns₂, hfb₂, hval₂, _, href₂, _, _⟩ := hdm.post
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  exact ⟨hfb₂.trans (congrArg (· - 1) hfbEq), hval₂, (hns₁.trans hns).symm ▸ href₂,
+    (hdm.modifies.2 2450 (hfr₁ ▸ by decide) h2450Out).trans
       ((hpro.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool

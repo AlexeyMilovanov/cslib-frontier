@@ -9671,6 +9671,7 @@ public import CslibFrontier.MachineLearning.PACLearning.NoFreeLunch
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.LowerBounds
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Samples
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.NLogNGap
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDemoteProg
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomFalseOverflow
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.CosetAmalgam
 public import CslibFrontier.DataStructure.OrderedSet.Basic
