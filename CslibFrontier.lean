@@ -12108,6 +12108,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
 public import CslibFrontier.Probability.Extractor.Trevisan
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.WordProblem
+public import CslibFrontier.Computability.Automata.AFA
 public import CslibFrontier.Computability.WordRAM.Realization.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsWords
 public import CslibFrontier.DataStructure.Memory.BitSlice
