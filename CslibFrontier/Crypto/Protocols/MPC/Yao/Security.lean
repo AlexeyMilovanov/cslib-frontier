@@ -580,8 +580,7 @@ private theorem isPPT_liftEvaluatorEnv {encFn : Fn ↪ List Bool}
       encGuessInput_desc_polyTime E₂ (I := {1}) .id'
     have hy₁ : ComputableInPolyTime (fun y : GuessInput (family G) {1} => y.outputs 1)
         (encGuessInput E₂) encBits :=
-      (ComputableInPolyTime.dpi_apply E₂.output.enc 1).comp
-        ((encGuessInput_outputs_polyTime E₂ (I := {1}) .id').of_enc_eq fun _ => rfl)
+      E₂.output.encAll_apply_polyTime (encGuessInput_outputs_polyTime E₂ (I := {1}) .id') 1
     have hout : ComputableInPolyTime
         (fun y : GuessInput (family G) {1} =>
           E₁.output.encAll y.secParam y.desc (oneSidedOutputs (y.outputs 1)))

@@ -13,13 +13,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -388,8 +381,9 @@ round. -/
   received := Schedule.Received.append (sc₁ := oneSidedSchedule c)
     (oneSidedEvaluatorView c x₁ msg labels).received (fun h => absurd h (by decide), ())
 
-/-- The coins of a run as a coin tuple. -/
-private def coinTuple (coins : List Bool) : (i : Fin 2) → Coins i :=
+/-- The garbler's coin string `coins` packaged as a two-party coin tuple (with `()` for the
+evaluator). -/
+@[expose] def coinTuple (coins : List Bool) : (i : Fin 2) → Coins i :=
   fun i => Fin.cases (motive := fun i => Coins i) coins (fun _ => ()) i
 
 variable (G)
@@ -437,8 +431,9 @@ private theorem evalWith_steps (n : ℕ) (c : Params G) (x : (i : Fin 2) → Inp
     ((congrArg (PMF.map _) (Steps.evalWith_oracle _ _ _ _)).trans ?_)
   simp only [pmf_norm, Steps.evalWith_message, Steps.evalWith_done, batchOTWorld]; rfl
 
-/-- Independent coin sampling draws the garbler's coin string. -/
-private theorem eval_pi_sampleCoins (n : ℕ) (c : Params G) :
+/-- Independent coin sampling for `oneSidedProtocol` (and `protocol`) draws the garbler's coin
+string uniformly and packages it via `coinTuple`. -/
+theorem eval_pi_sampleCoins (n : ℕ) (c : Params G) :
     ProbComp.eval (OracleComp.pi (oneSidedProtocol G n c).sampleCoins) =
       (BitString.uniformList (G.coins n c.fn)).map coinTuple := by
   have h1 : ProbComp.eval ((oneSidedProtocol G n c).sampleCoins (Fin.succ 0)) =

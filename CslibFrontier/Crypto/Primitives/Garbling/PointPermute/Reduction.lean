@@ -161,7 +161,7 @@ private theorem prvViewWord_gb (k : ℕ) (f : ValidCircuit) {x : List Bool}
 bits, the real view `(F, X, d)` of the query `(f, x)` at parameter `k` is the typed view of the
 typed garbling of `toCircuit f`, with the keyed function and tweaks of the scheme, written as
 words. -/
-private theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) :
+theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) :
     ProbComp.eval ((scheme family).prvView k ⟨f, x⟩) =
       (ProbComp.eval (garble (toCircuit f) fullInterpretation
         (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k))).map

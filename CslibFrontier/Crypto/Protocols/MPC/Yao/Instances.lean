@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.MPC.Yao
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Security
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Privacy
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Steps for Yao's protocol in the ideal OT hybrid model over concrete garbling schemes
@@ -49,6 +51,12 @@ scheme of [ZahurRosulekEvans2015] with the differences that
 * `Cslib.Crypto.CircularCorrelationRobust.yaoOneSidedHybridSemiHonestSecure_halfGates`
 * `Cslib.Crypto.PseudorandomFunction.yaoHybridSemiHonestSecure_pointPermute`
 * `Cslib.Crypto.CircularCorrelationRobust.yaoHybridSemiHonestSecure_halfGates`
+* `Cslib.Crypto.Protocols.MPC.Yao.eval_prvSimExperiment_oneSidedEvaluatorToPrvSim_pointPermute`,
+  `Cslib.Crypto.Protocols.MPC.Yao.eval_prvSimExperiment_evaluatorToPrvSim_pointPermute`: exact
+  both-world (`b : Bool`) game equalities linking the certified word-level reductions
+  `Yao.oneSidedEvaluatorToPrvSim` and `Yao.evaluatorToPrvSim` over `PointPermute.scheme` to the
+  typed per-instance distinguishers `MPC.yaoEvaluatorDistinguisher` and
+  `MPC.yaoBothEvaluatorDistinguisher`.
 
 ## References
 
@@ -98,10 +106,20 @@ theorem PseudorandomFunction.yaoOneSidedHybridSemiHonestSecure_pointPermute
     (Yao.oneSidedFamily (PointPermute.scheme family)).SemiHonestSecure
       (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
       (fun _ c => Yao.oneSidedFunctionality (PointPermute.scheme family) c)
-      (fun n => ProbComp.eval (samp n)) I (Yao.oneSidedEncoding _ encValidCircuit) :=
-  (prvSimUniversal_pointPermute h).yaoOneSidedHybridSemiHonestSecure
-    (PointPermute.scheme_isEfficient h.polyTime) rfl (PointPermute.scheme_isValid family).correct
-    phiTopo_polyTime hsamp I
+      (fun n => ProbComp.eval (samp n)) I (Yao.oneSidedEncoding _ encValidCircuit) := by
+  by_cases hI : I = {1}
+  · subst hI
+    have heff := PointPermute.scheme_isEfficient h.polyTime
+    refine ⟨Yao.oneSidedEvaluatorSim _ phiTopo (PointPermute.simWord family),
+      Yao.isPPT_oneSidedEvaluatorSim heff.inLen phiTopo_polyTime
+        (PointPermute.isPPTOn_simWord h.polyTime), fun Z hZ =>
+      negligible_of_eventually_le (h.negligible_prvSimAdvantage_simWord
+        (Yao.isPPT_oneSidedEvaluatorToPrvSim heff.inLen heff.ev hsamp hZ)) ?_⟩
+    filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+    rw [Yao.advantage_oneSidedEvaluator_eq rfl (PointPermute.scheme_isValid family).correct hn]
+  · exact (prvSimUniversal_pointPermute h).yaoOneSidedHybridSemiHonestSecure
+      (PointPermute.scheme_isEfficient h.polyTime) rfl (PointPermute.scheme_isValid family).correct
+      phiTopo_polyTime hsamp I
 
 /-- Step in the ideal `batchOTWorld` oblivious-transfer hybrid model (#6045), not plain-model
 Theorem 7 of [LindellPinkas2009] (ePrint 2004/175, §4.2, p. 15) or Theorem 14 of
@@ -141,10 +159,20 @@ theorem PseudorandomFunction.yaoHybridSemiHonestSecure_pointPermute
     (Yao.family (PointPermute.scheme family)).SemiHonestSecure
       (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
       (fun _ c => Yao.functionality (PointPermute.scheme family) c)
-      (fun n => ProbComp.eval (samp n)) {i} (Yao.encoding _ encValidCircuit) :=
-  (prvSimUniversal_pointPermute h).yaoHybridSemiHonestSecure
-    (PointPermute.scheme_isEfficient h.polyTime) rfl (PointPermute.scheme_isValid family).correct
-    phiTopo_polyTime hsamp i
+      (fun n => ProbComp.eval (samp n)) {i} (Yao.encoding _ encValidCircuit) := by
+  fin_cases i
+  · exact Yao.hybridSemiHonestSecure_garbler
+      (PointPermute.scheme_isEfficient h.polyTime).coins rfl
+      (PointPermute.scheme_isValid family).correct _
+  · change (Yao.family (PointPermute.scheme family)).SemiHonestSecure _ _ _ {1} _
+    have heff := PointPermute.scheme_isEfficient h.polyTime
+    refine ⟨Yao.evaluatorSim _ phiTopo (PointPermute.simWord family),
+      Yao.isPPT_evaluatorSim heff.inLen phiTopo_polyTime
+        (PointPermute.isPPTOn_simWord h.polyTime), fun Z hZ =>
+      negligible_of_eventually_le (h.negligible_prvSimAdvantage_simWord
+        (Yao.isPPT_evaluatorToPrvSim heff.inLen heff.ev hsamp hZ)) ?_⟩
+    filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+    rw [Yao.advantage_evaluator_eq rfl (PointPermute.scheme_isValid family).correct hn]
 
 /-- Step in the ideal `batchOTWorld` oblivious-transfer hybrid model (#6045), not plain-model
 Theorem 7 of [LindellPinkas2009] (ePrint 2004/175, §4.2, p. 15, which composes with a concrete
@@ -165,5 +193,276 @@ theorem CircularCorrelationRobust.yaoHybridSemiHonestSecure_halfGates
       (fun n => ProbComp.eval (samp n)) {i} (Yao.encoding _ encXorAndCircuit) :=
   (prvSimUniversal_halfGates h).yaoHybridSemiHonestSecure
     (HalfGates.scheme_isEfficient h.polyTime) rfl (HalfGates.scheme_correct hash) .id' hsamp i
+
+/-! ### Linking the typed point-and-permute Yao distinguishers to the certified word reductions -/
+
+namespace Protocols.MPC.Yao
+
+/-- The conventional circuit of `c.fn` viewed with `c.garblerLen + c.evaluatorLen` inputs. -/
+@[expose] noncomputable def pointPermuteSplitCircuit {prf : List Bool → List Bool → List Bool}
+    (c : Params (PointPermute.scheme prf)) :
+    Circuits.Circuit (Circuits.fullSignature 2 Bool) (c.garblerLen + c.evaluatorLen) c.fn.val.m :=
+  (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm ▸
+    ConventionalCircuit.toCircuit c.fn
+
+/-- The `PointPermute.slotTweak` map transported to `pointPermuteSplitCircuit c`. -/
+@[expose] noncomputable def pointPermuteSplitTweak {prf : List Bool → List Bool → List Bool}
+    (k : ℕ) (c : Params (PointPermute.scheme prf)) :
+    Garbling.Slot (pointPermuteSplitCircuit c).topology → BitString k :=
+  Eq.rec (motive := fun m (hm : c.fn.val.n = m) =>
+      Garbling.Slot (hm ▸ ConventionalCircuit.toCircuit c.fn).topology → BitString k)
+    (PointPermute.slotTweak (ConventionalCircuit.toCircuit c.fn).topology k)
+    (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm
+
+/-- Typed one-sided Yao distinguisher induced by a word-level `Yao.oneSidedFamily` environment `Z`
+at parameter `k`, circuit parameters `c`, and saved state `st`. -/
+@[expose] noncomputable def pointPermuteOneSidedTypedDistinguisher
+    {prf : List Bool → List Bool → List Bool} (k : ℕ) (c : Params (PointPermute.scheme prf))
+    (st : List Bool) (Z : Environment (oneSidedFamily (PointPermute.scheme prf)) {1})
+    (r : ((i : ({1} : Finset (Fin 2))) → PartyView (YaoIn c.garblerLen c.evaluatorLen)
+        (YaoCoins (pointPermuteSplitCircuit c) (BitString (k + 1)))
+        (yaoSchedule (pointPermuteSplitCircuit c) (BitString (k + 1))) i) ×
+      ((i : Fin 2) → YaoOut c.fn.val.m i)) : ProbComp Bool :=
+  let v := r.1 ⟨1, Finset.mem_singleton_self 1⟩
+  let (msg, ot, _) := v.received
+  let V : Garbling.View (pointPermuteSplitCircuit c).topology (BitString (k + 1)) :=
+    ⟨(msg rfl).table, Fin.append (msg rfl).labels (ot 1 rfl), (msg rfl).decoding⟩
+  let V' : Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) :=
+    Eq.rec (motive := fun m (hm : c.fn.val.n = m) =>
+        Garbling.View (hm ▸ ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) →
+        Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)))
+      id (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm V
+  Z.guess k c st
+    (singletonView (oneSidedViewOfPrvView c v.input (PointPermute.viewWord k _ V')),
+      oneSidedOutputs (List.ofFn (r.2 1)))
+
+/-- Typed two-output Yao distinguisher induced by a word-level `Yao.family` environment `Z` at
+parameter `k`, circuit parameters `c`, and saved state `st`. -/
+@[expose] noncomputable def pointPermuteBothTypedDistinguisher
+    {prf : List Bool → List Bool → List Bool} (k : ℕ) (c : Params (PointPermute.scheme prf))
+    (st : List Bool) (Z : Environment (Yao.family (PointPermute.scheme prf)) {1})
+    (r : ((i : ({1} : Finset (Fin 2))) → PartyView (YaoIn c.garblerLen c.evaluatorLen)
+        (YaoCoins (pointPermuteSplitCircuit c) (BitString (k + 1)))
+        (yaoBothSchedule (pointPermuteSplitCircuit c) (BitString (k + 1))) i) ×
+      (Fin 2 → Fin c.fn.val.m → Bool)) : ProbComp Bool :=
+  let v := r.1 ⟨1, Finset.mem_singleton_self 1⟩
+  let (r₀, _) := Schedule.Received.split (sc₁ := yaoSchedule (pointPermuteSplitCircuit c)
+    (BitString (k + 1))) v.received
+  let (msg, ot, _) := r₀
+  let V : Garbling.View (pointPermuteSplitCircuit c).topology (BitString (k + 1)) :=
+    ⟨(msg rfl).table, Fin.append (msg rfl).labels (ot 1 rfl), (msg rfl).decoding⟩
+  let V' : Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) :=
+    Eq.rec (motive := fun m (hm : c.fn.val.n = m) =>
+        Garbling.View (hm ▸ ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) →
+        Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)))
+      id (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm V
+  Z.guess k c st
+    (singletonView (viewOfPrvView c v.input (PointPermute.viewWord k _ V')),
+      fun _ => List.ofFn (r.2 1))
+
+private theorem garblingView_mk_append {n₀ n₁ m s : ℕ}
+    {τ : Circuits.Circuit.Topology (n₀ + n₁) m s} {K : Type} (V : Garbling.View τ K) :
+    (⟨V.table, Fin.append (fun i => V.input (Fin.castAdd n₁ i))
+        (fun j => V.input (Fin.natAdd n₀ j)), V.decoding⟩ : Garbling.View τ K) = V := by
+  cases V with
+  | mk table input decoding =>
+    simp only [Garbling.View.mk.injEq, true_and, and_true]
+    funext i
+    exact Fin.addCases (fun a => by simp) (fun b => by simp) i
+
+private theorem ofList_append_ofFn {n₀ n₁ : ℕ} (x₀ : BitString n₀) (x₁ : BitString n₁) :
+    BitString.ofList (n₀ + n₁) (List.ofFn x₀ ++ List.ofFn x₁) = Fin.append x₀ x₁ := by
+  funext i
+  refine Fin.addCases (fun a => ?_) (fun b => ?_) i
+  · simp [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_append_left]
+  · simp [BitString.ofList, List.getD_eq_getElem?_getD]
+
+private theorem list_ofFn_eval_pointPermuteSplitCircuit {prf : List Bool → List Bool → List Bool}
+    (c : Params (PointPermute.scheme prf)) (x : (i : Fin 2) → Input c i) :
+    List.ofFn ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation (yaoInput x)) =
+      (PointPermute.scheme prf).ev c.fn (circuitInput x) := by
+  have hcast : ∀ {n₀ n₁ N m : ℕ} (hN : n₀ + n₁ = N)
+      (C : Circuits.Circuit (Circuits.fullSignature 2 Bool) N m)
+      (x₀ : BitString n₀) (x₁ : BitString n₁),
+      (hN.symm ▸ C).eval Circuits.fullInterpretation (Fin.append x₀ x₁) =
+        C.eval Circuits.fullInterpretation
+          (BitString.ofList N (List.ofFn x₀ ++ List.ofFn x₁)) := by
+    intro n₀ n₁ N m hN C x₀ x₁
+    subst hN
+    rw [ofList_append_ofFn]
+  have hN : c.garblerLen + c.evaluatorLen = c.fn.val.n := Nat.add_sub_of_le c.garblerLen_le
+  exact (congrArg List.ofFn (hcast (N := c.fn.val.n) hN
+    (ConventionalCircuit.toCircuit c.fn) (x 0) (x 1))).trans (by
+      rw [ConventionalCircuit.eval_toCircuit]
+      exact congrArg c.fn.val.evalCirc
+        (BitString.ofFn_ofList (n := c.fn.val.n) (length_circuitInput x)))
+
+private theorem pointPermute_split_world_eq
+    {prf : List Bool → List Bool → List Bool} (k : ℕ) (c : Params (PointPermute.scheme prf))
+    (x : (i : Fin 2) → Input c i) (g : PrvView → ProbComp Bool)
+    (D : Garbling.View (pointPermuteSplitCircuit c).topology (BitString (k + 1)) → ProbComp Bool)
+    (hD : ∀ V, D V = g (PointPermute.viewWord k _ (Eq.rec
+      (motive := fun m (hm : c.fn.val.n = m) =>
+        Garbling.View (hm ▸ ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) →
+        Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)))
+      id (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm V)))
+    (b : Bool) :
+    (ProbComp.eval (if b then (PointPermute.scheme prf).prvView k ⟨c.fn, circuitInput x⟩
+        else PointPermute.simWord prf k ((PointPermute.scheme prf).ev c.fn (circuitInput x))
+          (phiTopo.phi c.fn))).bind (fun V => ProbComp.eval (g V)) =
+      if b then
+        realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+          (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c) (yaoInput x) D
+      else
+        simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+          (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c) (yaoInput x) D := by
+  have haux : ∀ {n₀ n₁ N m : ℕ} (hN : n₀ + n₁ = N)
+      (C : Circuits.Circuit (Circuits.fullSignature 2 Bool) N m)
+      (tw : Garbling.Slot C.topology → BitString k) (x₀ : BitString n₀) (x₁ : BitString n₁)
+      (g' : Garbling.View C.topology (BitString (k + 1)) → ProbComp Bool)
+      (D' : Garbling.View (hN.symm ▸ C).topology (BitString (k + 1)) → ProbComp Bool),
+      (∀ V, D' V = g' (Eq.rec (motive := fun m (hm : N = m) =>
+          Garbling.View (hm ▸ C).topology (BitString (k + 1)) →
+          Garbling.View C.topology (BitString (k + 1))) id hN.symm V)) →
+      (if b then
+        (ProbComp.eval (garble C Circuits.fullInterpretation
+          (PRF.label (PRF.atLevel prf (k + 1))) tw)).bind fun G =>
+            ProbComp.eval (g' (G.view (BitString.ofList N (List.ofFn x₀ ++ List.ofFn x₁))))
+      else
+        (ProbComp.eval (simulate C.topology (PRF.label (PRF.atLevel prf (k + 1))) tw
+          (C.eval Circuits.fullInterpretation
+            (BitString.ofList N (List.ofFn x₀ ++ List.ofFn x₁))))).bind fun V =>
+            ProbComp.eval (g' V)) =
+        if b then
+          realGame (hN.symm ▸ C) Circuits.fullInterpretation
+            (PRF.label (PRF.atLevel prf (k + 1)))
+            (Eq.rec (motive := fun m (hm : N = m) =>
+              Garbling.Slot (hm ▸ C).topology → BitString k) tw hN.symm)
+            (Fin.append x₀ x₁) D'
+        else
+          simGame (hN.symm ▸ C) Circuits.fullInterpretation
+            (PRF.label (PRF.atLevel prf (k + 1)))
+            (Eq.rec (motive := fun m (hm : N = m) =>
+              Garbling.Slot (hm ▸ C).topology → BitString k) tw hN.symm)
+            (Fin.append x₀ x₁) D' := by
+    intro n₀ n₁ N m hN C tw x₀ x₁ g' D' hD'
+    subst hN
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, realGame, simGame,
+      ofList_append_ofFn, hD', id_eq, ProbComp.eval_bind]
+  have hy : BitString.ofList c.fn.val.m ((PointPermute.scheme prf).ev c.fn (circuitInput x)) =
+      (ConventionalCircuit.toCircuit c.fn).eval Circuits.fullInterpretation
+        (BitString.ofList c.fn.val.n (circuitInput x)) := by
+    rw [← BitString.ofList_ofFn (bits := (ConventionalCircuit.toCircuit c.fn).eval _ _),
+      ConventionalCircuit.eval_toCircuit,
+      BitString.ofFn_ofList (n := c.fn.val.n) (length_circuitInput x)]
+    rfl
+  have hlaw := haux (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n)
+    (ConventionalCircuit.toCircuit c.fn)
+    (PointPermute.slotTweak (ConventionalCircuit.toCircuit c.fn).topology k) (x 0) (x 1)
+    (fun V => g (PointPermute.viewWord k _ V)) D hD
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte, PointPermute.eval_simWord, hy, pmf_norm] at hlaw ⊢
+    exact hlaw
+  · simp only [↓reduceIte, PointPermute.eval_prvView prf k c.fn (length_circuitInput x),
+      pmf_norm] at hlaw ⊢
+    exact hlaw
+
+/-- Exact both-world (`b : Bool`) game equality linking the certified word-level reduction
+`Yao.oneSidedEvaluatorToPrvSim` over `PointPermute.scheme` to the typed per-instance
+distinguisher `MPC.yaoEvaluatorDistinguisher` across both `Garbling.realGame` (`b = true`) and
+`Garbling.simGame` (`b = false`). -/
+theorem eval_prvSimExperiment_oneSidedEvaluatorToPrvSim_pointPermute
+    (prf : List Bool → List Bool → List Bool)
+    (samp : ℕ → ProbComp (Params (PointPermute.scheme prf)))
+    (Z : Environment (oneSidedFamily (PointPermute.scheme prf)) {1}) (k : ℕ) (b : Bool) :
+    ProbComp.eval (prvSimExperiment (PointPermute.scheme prf) phiTopo k
+        (PointPermute.simWord prf k) (oneSidedEvaluatorToPrvSim samp Z k) b) =
+      (ProbComp.eval (samp k)).bind fun c =>
+        (ProbComp.eval (Z.choose k c)).bind fun ch =>
+          if b then
+            realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+              (yaoInput ch.inputs)
+              (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                  (yaoInput ch.inputs))
+                (pointPermuteOneSidedTypedDistinguisher k c ch.state Z))
+          else
+            simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+              (yaoInput ch.inputs)
+              (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                  (yaoInput ch.inputs))
+                (pointPermuteOneSidedTypedDistinguisher k c ch.state Z)) := by
+  simp only [prvSimExperiment, oneSidedEvaluatorToPrvSim, length_circuitInput, ↓reduceIte,
+    Option.getD_some, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun ch => ?_))
+  simp only [BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
+  have hbody := pointPermute_split_world_eq (prf := prf) k c ch.inputs
+    (fun V => Z.guess k c ch.state
+      (singletonView (oneSidedViewOfPrvView c (ch.inputs 1) V),
+        oneSidedOutputs ((PointPermute.scheme prf).ev c.fn (circuitInput ch.inputs))))
+    (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+      ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation (yaoInput ch.inputs))
+      (pointPermuteOneSidedTypedDistinguisher k c ch.state Z))
+    (fun V => by
+      simp only [yaoEvaluatorDistinguisher, pointPermuteOneSidedTypedDistinguisher, singletonView,
+        MPC.evaluatorView, yaoOutputs]
+      congr 1
+      refine Prod.ext ?_ (congrArg oneSidedOutputs (list_ofFn_eval_pointPermuteSplitCircuit c _))
+      exact congrArg singletonView (congrArg (oneSidedViewOfPrvView c (ch.inputs 1))
+        (congrArg (PointPermute.viewWord k _) (congrArg _ (garblingView_mk_append V))))) b
+  cases b <;> simpa only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind] using hbody
+
+/-- Exact both-world (`b : Bool`) game equality linking the certified word-level reduction
+`Yao.evaluatorToPrvSim` over `PointPermute.scheme` to the typed per-instance distinguisher
+`MPC.yaoBothEvaluatorDistinguisher` across both `Garbling.realGame` (`b = true`) and
+`Garbling.simGame` (`b = false`). -/
+theorem eval_prvSimExperiment_evaluatorToPrvSim_pointPermute
+    (prf : List Bool → List Bool → List Bool)
+    (samp : ℕ → ProbComp (Params (PointPermute.scheme prf)))
+    (Z : Environment (Yao.family (PointPermute.scheme prf)) {1}) (k : ℕ) (b : Bool) :
+    ProbComp.eval (prvSimExperiment (PointPermute.scheme prf) phiTopo k
+        (PointPermute.simWord prf k) (evaluatorToPrvSim samp Z k) b) =
+      (ProbComp.eval (samp k)).bind fun c =>
+        (ProbComp.eval (Z.choose k c)).bind fun ch =>
+          if b then
+            realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+              (yaoInput ch.inputs)
+              (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                  (yaoInput ch.inputs))
+                (pointPermuteBothTypedDistinguisher k c ch.state Z))
+          else
+            simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+              (yaoInput ch.inputs)
+              (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                  (yaoInput ch.inputs))
+                (pointPermuteBothTypedDistinguisher k c ch.state Z)) := by
+  simp only [prvSimExperiment, evaluatorToPrvSim, length_circuitInput, ↓reduceIte,
+    Option.getD_some, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun ch => ?_))
+  simp only [BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
+  have hbody := pointPermute_split_world_eq (prf := prf) k c ch.inputs
+    (fun V => Z.guess k c ch.state
+      (singletonView (viewOfPrvView c (ch.inputs 1) V),
+        fun _ => (PointPermute.scheme prf).ev c.fn (circuitInput ch.inputs)))
+    (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+      ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation (yaoInput ch.inputs))
+      (pointPermuteBothTypedDistinguisher k c ch.state Z))
+    (fun V => by
+      simp only [yaoBothEvaluatorDistinguisher, pointPermuteBothTypedDistinguisher, singletonView,
+        evaluatorBothView, Schedule.Received.split_append, MPC.evaluatorView,
+        list_ofFn_eval_pointPermuteSplitCircuit]
+      exact congrArg (Z.guess k c ch.state) (Prod.ext (congrArg singletonView
+        (congrArg (viewOfPrvView c (ch.inputs 1))
+          (congrArg (PointPermute.viewWord k _) (congrArg _ (garblingView_mk_append V))))) rfl)) b
+  cases b <;> simpa only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind] using hbody
+
+end Protocols.MPC.Yao
 
 end Cslib.Crypto

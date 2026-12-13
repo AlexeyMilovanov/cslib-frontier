@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -122,8 +121,10 @@ differences:
   simulator families give close ideal games.
 * `Cslib.Crypto.Protocols.MPC.PartyEncoding.encCoalition_singleton`: the word of a single party's
   values, as two-party certificates use it.
-* `Cslib.Crypto.Protocols.MPC.PartyEncoding.encCoalition_apply_polyTime`: reading one member's
-  value from the word of a coalition's values, as simulator certificates use it.
+* `Cslib.Crypto.Protocols.MPC.PartyEncoding.encCoalition_apply_polyTime`,
+  `Cslib.Crypto.Protocols.MPC.PartyEncoding.encAll_apply_polyTime`: reading one party's value from
+  the word of a coalition's or all parties' values, as simulator and environment certificates use
+  them.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestWithin.mono`, `.of_within`,
   `.of_perfect`, `.of_close_sim`, `.semiHonestSecure_of_schedule`: algebra and
   concrete-to-asymptotic transfer for `SemiHonestWithin`.
@@ -296,6 +297,19 @@ theorem encCoalition_apply_polyTime {I : Finset (Fin m)} {γ : Type} {enc : γ �
       (encDPi fun j : I => e.enc j) :=
     h.of_enc_eq fun _ => rfl
   exact (ComputableInPolyTime.dpi_apply _ i).comp htable
+
+/-- **Reading one party's value.** From the word of all parties' values, computed in polynomial
+time, the representation of party `i`'s value is computed in polynomial time. A certificate applies
+it to `encGuessInput_outputs_polyTime` to read a party's output from an environment's guessing
+input. -/
+theorem encAll_apply_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {n : γ → ℕ} {d : γ → Desc} {v : (c : γ) → (i : Fin m) → X (n c) (d c) i}
+    (h : ComputableInPolyTime (fun c => e.encAll (n c) (d c) (v c)) enc encBits)
+    (i : Fin m) : ComputableInPolyTime (fun c => e.rep (n c) (d c) i (v c i)) enc (e.enc i) := by
+  have htable : ComputableInPolyTime (fun c => fun j : Fin m => e.rep (n c) (d c) j (v c j)) enc
+      (encDPi e.enc) :=
+    h.of_enc_eq fun _ => rfl
+  exact (ComputableInPolyTime.dpi_apply e.enc i).comp htable
 
 end PartyEncoding
 

@@ -55,16 +55,18 @@ corrupted evaluator, the `prv.sim` advantage of the reduction as explicit terms.
 parts of Theorem 7 remain open (#6045):
 
 * a plain-model protocol for the batched transfer of token words with a proof of its semi-honest
-  security. The DDH protocol of
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.ddhOTProbFamily_semiHonestSecure` transfers one group
-  element rather than a batch of token words, and no adapter is built here;
-* the asymptotic statement `ProtocolFamily.SemiHonestSecure` for the composed family, with strict
-  PPT certificates for the composed simulators and for the reductions. In particular the
-  per-instance reductions `Yao.evaluatorDistinguisherToPrvSim`, `Yao.transferDistinguisher` and
-  `Yao.oneSidedTransferDistinguisher` come with no efficiency certificate here, the transfer
-  distinguishers depend on the garbler's coins, which an asymptotic reduction has to fix as
-  advice, and no negligible bound on the `prv.sim` advantage is derived from an assumption on `G`;
-  the uniform reduction with a PPT certificate in the hybrid model is `Yao.evaluatorToPrvSim`.
+  security (a DDH-based plain-model instantiation is in
+  `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/`, while an adapter for an arbitrary
+  1-out-of-2 OT subprotocol remains open);
+* the full asymptotic statement `ProtocolFamily.SemiHonestSecure` for the composed family over an
+  arbitrary batched-OT subprotocol across all coalitions. Uniform strict-PPT certificates for the
+  batched-OT transfer reductions (`Yao.oneSidedTransferEnv`, `Yao.transferEnv`) and the asymptotic
+  garbler-corruption (`{0}`) composition steps
+  (`Yao.composedOneSidedFamily_semiHonestSecure_garbler`,
+  `Yao.composedFamily_semiHonestSecure_garbler`) live in
+  `CslibFrontier/Crypto/Protocols/MPC/Yao/BatchOTComposition.lean`; corrupted-evaluator (`{1}`)
+  asymptotic composition over an arbitrary batched-OT family remains open here (the uniform
+  reduction with a PPT certificate in the ideal hybrid model is `Yao.evaluatorToPrvSim`).
 
 The locators for [LindellPinkas2009] are those recorded in
 `CslibFrontier/Crypto/Protocols/MPC/Yao/Family.lean`.
@@ -199,6 +201,19 @@ private noncomputable def fixedEvaluatorEnv (c : Params G) (x : (i : Fin 2) → 
   guess _ d _ r :=
     if h : d = c then D (h ▸ r) else pure false
 
+private theorem eval_prvSimExperiment_evaluatorToPrvSim_eq (n : ℕ) (Φ : SideInfo Fn Λ)
+    (S : ℕ → PrvSimulator Λ) (samp : ℕ → ProbComp (Params G))
+    (Z : Environment (family G) {1}) (b : Bool) :
+    ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) b) =
+      (ProbComp.eval (samp n)).bind fun c =>
+        (ProbComp.eval (Z.choose n c)).bind fun ch =>
+          ProbComp.eval (prvSimExperiment G Φ n (S n)
+            (evaluatorDistinguisherToPrvSim c ch.inputs (Z.guess n c ch.state)) b) := by
+  simp only [prvSimExperiment, evaluatorToPrvSim, evaluatorDistinguisherToPrvSim,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun ch => ?_))
+  simp only [BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
+
 private theorem eval_prvSimExperiment_evaluatorDistinguisherToPrvSim (n : ℕ) (c : Params G)
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) (x : (i : Fin 2) → Input c i)
     (D : ((i : ({1} : Finset (Fin 2))) → PartyView (Input c) Coins (schedule c) i) ×
@@ -206,9 +221,8 @@ private theorem eval_prvSimExperiment_evaluatorDistinguisherToPrvSim (n : ℕ) (
     ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) b) =
       ProbComp.eval (prvSimExperiment G Φ n (S n)
         (evaluatorToPrvSim (fun _ => pure c) (fixedEvaluatorEnv c x D) n) b) := by
-  simp only [prvSimExperiment, evaluatorDistinguisherToPrvSim, evaluatorToPrvSim, fixedEvaluatorEnv,
-    ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-    BitString.ofList_ofFn (n := c.evaluatorLen) (x 1)]
+  rw [eval_prvSimExperiment_evaluatorToPrvSim_eq]
+  simp only [fixedEvaluatorEnv, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_bind]
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted evaluator, not the cited result
 (#6045): original bookkeeping at a fixed instance, stated as an equality of games.
