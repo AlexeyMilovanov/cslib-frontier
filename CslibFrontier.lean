@@ -12449,6 +12449,7 @@ public import CslibFrontier.Algorithms.Lean.KCenter.Gonzalez
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.ProductBounds
+public import CslibFrontier.Foundations.Geometry.CAT0.MidpointExtension
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayGeometry
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThresholdWeight
