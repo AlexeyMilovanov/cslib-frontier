@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayout
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Combinatorics.Packing.PrefixSum
 public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.DeriveFintype
@@ -28,6 +29,9 @@ The same selector sequence is forced on every supply wire by connectivity of the
 incident fields and `evalEntry` evaluates the result.
 
 ## Main results
+
+`sliceFields_apply` computes the offset of a bit in a variable-width slice.
+`sliceAtWidth_apply` preserves this offset when the total width is given separately.
 
 `localEntry_packSequence` recovers the original per-copy indices. Conversely,
 `validPacked_of_localEntries` recovers the common sequence from all six checks.
@@ -142,10 +146,29 @@ def sliceFields {u : ℕ} (width : Fin u → ℕ) :
     let e := finSigmaFinEquiv (n := width)
     exact congrArg (fun t => x t.1 t.2) (e.symm_apply_apply ⟨i, j⟩)
 
+open Cslib.Packing in
+/-- A slice starts after the sum of the widths of all preceding slices. -/
+theorem sliceFields_apply {u : ℕ} (width : Fin u → ℕ) (bits : BitString (∑ i, width i))
+    (i : Fin u) (j : Fin (width i)) :
+    sliceFields width bits i j = bits ⟨offset width id i + j.val,
+      (Nat.add_lt_add_left j.isLt _).trans_le (offset_add_le_sum width id i)⟩ := by
+  change bits (finSigmaFinEquiv (n := width) ⟨i, j⟩) = _
+  rw [← pack_id_eq_finSigmaFinEquiv]
+  exact congrArg bits (Fin.ext (val_pack_apply _ ⟨i, j⟩))
+
 /-- Reshape a field with a declared width justified by its selected slice widths. -/
 def sliceAtWidth {u b : ℕ} (width : Fin u → ℕ) (h : (∑ i, width i) = b) :
     BitString b ≃ ((i : Fin u) → BitString (width i)) :=
   (Equiv.cast (congrArg BitString h.symm)).trans (sliceFields width)
+
+open Cslib.Packing in
+/-- A width cast preserves the physical offset of each slice. -/
+theorem sliceAtWidth_apply {u n : ℕ} (width : Fin u → ℕ) (h : (∑ i, width i) = n)
+    (bits : BitString n) (i : Fin u) (j : Fin (width i)) :
+    sliceAtWidth width h bits i j = bits ⟨offset width id i + j.val,
+      (Nat.add_lt_add_left j.isLt _).trans_le ((offset_add_le_sum width id i).trans_eq h)⟩ := by
+  subst n
+  exact sliceFields_apply width bits i j
 
 /-- Read the demand fields across the copies, extending by zero or truncating to fit.
 The two auxiliary parties have zero-width fields. -/
