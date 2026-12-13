@@ -1366,6 +1366,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.AsymptoticRank
 public import CslibFrontier.Algorithms.Lean.DPLL.RefutationSize
 public import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPGenerator
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Generate
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 public import CslibFrontier.Logics.FirstOrder.Ordered.Division
