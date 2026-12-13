@@ -8,19 +8,24 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Data.Code.LTCodes.Bounds
+import CslibFrontier.Foundations.Data.Code.LTCodes.Ensemble
 import CslibFrontier.Foundations.Data.Code.LTCodes.Peeling
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 set_option linter.privateModule false
 
 /-!
-# Tests: LT Codes Executable Peeling Decoder and Analytic Regime Witness
+# Tests: LT Codes Executable Peeling, Release Step, and Analytic Regime Witness
 
-Concrete `decide` witness verifying 3-symbol peeling completeness and encoding injectivity over
-`ZMod 2`, paired with a stopping-set failure witness (`Finset.univ`), a non-stopping subset
-boundary check (`{0, 2}`), and a non-vacuous parameter witness checking that
-`K = 2 ^ 46`, `R = 2 ^ 34`, `δ = 1 / 4` simultaneously satisfy the Robust Soliton overhead,
-expected-degree, Phase 1A, Phase 1B, and Phase 2 bounds.
+Concrete `decide` and numerical witnesses verifying:
+
+1. 3-symbol peeling completeness and encoding injectivity over `ZMod 2`, paired with a stopping-set
+   failure witness (`Finset.univ`) and a non-stopping subset boundary check (`{0, 2}`).
+2. `releaseStep` checks by `decide` and exact `releaseTimePMF` marginal evaluations (`1 / 3`) under
+   `idealSolitonPMF` at `K = 3`.
+3. A non-vacuous parameter witness checking that `K = 2 ^ 46`, `R = 2 ^ 34`, `δ = 1 / 4`
+   simultaneously satisfy the Robust Soliton overhead, expected-degree, Phase 1A, Phase 1B, and
+   Phase 2 bounds.
 -/
 
 namespace CslibFrontierTests.Code.LTCodes
@@ -138,5 +143,32 @@ private example :
     by
       convert h2 using 2
       norm_num⟩
+
+-- Concrete `releaseStep` checks by `decide` and exact `releaseTimePMF` marginal evaluations
+-- (`1 / 3`) at steps `0` and `1` under `idealSolitonPMF` at `K = 3`.
+private example :
+    let hK : 1 ≤ 3 := by decide
+    releaseStep hK ({0} : Finset (Fin 3)) = 0 ∧
+    releaseStep hK ({0, 2} : Finset (Fin 3)) = 1 ∧
+    (releaseTimePMF hK (idealSolitonPMF hK) 0).toReal = 1 / 3 ∧
+    (releaseTimePMF hK (idealSolitonPMF hK) 1).toReal = 1 / 3 := by
+  intro hK
+  have hzero : (releaseTimePMF hK (idealSolitonPMF hK) 0).toReal = 1 / 3 := by
+    change (releaseTimePMF hK (idealSolitonPMF hK) ⟨0, hK⟩).toReal = 1 / 3
+    rw [releaseTimePMF_zero_toReal hK (idealSolitonPMF hK), idealSolitonPMF_toReal]
+    norm_num [idealSoliton]
+  have hsucc : (releaseTimePMF hK (idealSolitonPMF hK) 1).toReal = 1 / 3 := by
+    rw [releaseTimePMF_succ_toReal hK (idealSolitonPMF hK) (t := 1) (by decide),
+      show 3 - (1 : Fin 3).val = 2 by decide]
+    have hw : ltReleaseProb 3 (fun d => if h : d ∈ Finset.Icc 1 3 then
+          (idealSolitonPMF hK ⟨d, h⟩).toReal else 0) 2 =
+        ltReleaseProb 3 (idealSoliton 3) 2 := by
+      refine Finset.sum_congr rfl fun d hd => ?_
+      have hd' := Finset.mem_Icc.mp hd
+      have hm : d ∈ Finset.Icc 1 3 := Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+      simp only [hm, ↓reduceDIte, idealSolitonPMF_toReal]
+    rw [hw]
+    simpa using idealSoliton_release_prob_eq (K := 3) (L := 2) (by decide) (by decide)
+  exact ⟨by decide, by decide, hzero, hsucc⟩
 
 end CslibFrontierTests.Code.LTCodes
