@@ -6015,6 +6015,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Decrease
 public import CslibFrontier.Computability.Circuit.Fusion.Cyclic.Closure
 public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge.Concrete
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
+public import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
 public import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsUpper
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialSliceCommutativity
 public import CslibFrontier.Computability.Circuit.Arithmetic.KalorkotiFormulaLowerBound
@@ -9129,6 +9130,7 @@ public import CslibFrontier.Crypto.Computational.BatchVerify.Security
 public import CslibFrontier.Algorithms.Sorting.NonDominated.OrdinalRankSort
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
+public import CslibFrontier.Computability.Circuit.Boolean.Memorize
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.WorstCase
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Extension
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedWalk.Runtime
@@ -10493,6 +10495,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.SylvesterInertia
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition
+public import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
 public import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
