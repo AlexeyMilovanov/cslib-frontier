@@ -33,6 +33,11 @@ and the integrand is integrable on `(0, ∞)` (`BodeFano.integral_returnLoss_le`
 * **Series `R–L` load** (`Immittance.PositiveReal.integral_returnLoss_seriesRL_le`):
   `Z = sL + Z'` with `Z'` positive real and `ρ = (Z - R) / (Z + R)` give `π R / L`. Here
   `W = Z / R`.
+* **Flat-band corollaries** (`BodeFano.mul_log_le_of_norm_le`,
+  `Immittance.PositiveReal.parallelRC_band_le`, `Immittance.PositiveReal.seriesRL_band_le`):
+  bounding `|ρ| ≤ Γ₀` away from denominator zeros on `[ω₁, ω₂] ⊆ [0, ∞)` gives
+  `(ω₂ - ω₁) log (1 / Γ₀) ≤ π / a`, and in hertz `2 (f₂ - f₁) R C log (1 / Γ₀) ≤ 1` and
+  `2 (f₂ - f₁) L log (1 / Γ₀) ≤ R`.
 
 ## Proof
 
@@ -285,18 +290,33 @@ frequency `ω`. -/
 @[expose] noncomputable def returnLoss (ρ : ℂ → ℂ) (ω : ℝ) : ℝ :=
   Real.log (1 / ‖ρ ((ω : ℂ) * I)‖)
 
-private theorem returnLoss_eq {ω : ℝ} (hD : (d.map (algebraMap ℝ ℂ)).eval ((ω : ℂ) * I) ≠ 0)
-    (hP : (polyP a n d).eval ((ω : ℂ) * I) ≠ 0) (hQ : (polyQ a n d).eval ((ω : ℂ) * I) ≠ 0) :
-    returnLoss (fun s => ((a : ℂ) * s + aeval s n / aeval s d - 1)
-      / ((a : ℂ) * s + aeval s n / aeval s d + 1)) ω = axisLog a n d ω := by
-  simp only [returnLoss, axisLog, polyP, polyQ, eval_map_algebraMap, map_add, map_sub,
-    aeval_numW] at *
+/-- Away from the finitely many imaginary-axis zeros of `P`, `Q`, and `d`, the return loss agrees
+with `axisLog` and is nonnegative, `d(iω) ≠ 0`, and `ρ(iω) ≠ 0`. -/
+private theorem ae_returnLoss (ha : 0 < a) (hpr : PositiveRealPair n d) :
+    ∀ᵐ ω : ℝ,
+      returnLoss (fun s => ((a : ℂ) * s + aeval s n / aeval s d - 1)
+        / ((a : ℂ) * s + aeval s n / aeval s d + 1)) ω = axisLog a n d ω ∧
+      0 ≤ axisLog a n d ω ∧
+      aeval ((ω : ℂ) * I) d ≠ 0 ∧
+      ((a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d - 1)
+        / ((a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d + 1) ≠ 0 := by
+  obtain ⟨hP0, hQ0, hD0⟩ := polys_ne_zero ha hpr
+  filter_upwards [ae_eval_mul_I_ne_zero hP0, ae_eval_mul_I_ne_zero hQ0,
+    ae_eval_mul_I_ne_zero hD0] with ω hP hQ hD
+  simp only [polyP, polyQ, eval_map_algebraMap] at hP hQ hD
   have hW : (a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d
-      = ((a : ℂ) * ((ω : ℂ) * I) * aeval ((ω : ℂ) * I) d + aeval ((ω : ℂ) * I) n)
-        / aeval ((ω : ℂ) * I) d := by
+      = aeval ((ω : ℂ) * I) (numW a n d) / aeval ((ω : ℂ) * I) d := by
+    rw [aeval_numW]
     field_simp
-  rw [hW, div_sub_one hD, div_add_one hD, div_div_div_cancel_right₀ hD, norm_div, one_div_div,
-    Real.log_div (norm_ne_zero_iff.mpr hP) (norm_ne_zero_iff.mpr hQ)]
+  have hρ : ((a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d - 1)
+      / ((a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d + 1)
+      = aeval ((ω : ℂ) * I) (numW a n d - d) / aeval ((ω : ℂ) * I) (numW a n d + d) := by
+    rw [hW, div_sub_one hD, div_add_one hD, div_div_div_cancel_right₀ hD, map_sub, map_add]
+  simp only [returnLoss, axisLog, polyP, polyQ, eval_map_algebraMap, hρ]
+  exact ⟨by rw [norm_div, one_div_div,
+      Real.log_div (norm_ne_zero_iff.mpr hP) (norm_ne_zero_iff.mpr hQ)],
+    sub_nonneg.mpr (Real.log_le_log (norm_pos_iff.mpr hQ) (norm_Q_le_P hpr ω)),
+    hD, div_ne_zero hQ hP⟩
 
 /-- **The Bode–Fano integral.** For `a > 0` and a positive-real `n / d` with real coefficients,
 the reflection coefficient `ρ = (W - 1) / (W + 1)` of `W(s) = a s + n(s) / d(s)` satisfies
@@ -309,12 +329,8 @@ theorem integral_returnLoss_le (ha : 0 < a) (hpr : PositiveRealPair n d) :
   set g := returnLoss fun s => ((a : ℂ) * s + aeval s n / aeval s d - 1)
       / ((a : ℂ) * s + aeval s n / aeval s d + 1)
   obtain ⟨L, hL, hlim⟩ := tendsto_axisLog ha hpr
-  obtain ⟨hP0, hQ0, hD0⟩ := polys_ne_zero ha hpr
-  have hae : ∀ᵐ ω : ℝ, g ω = axisLog a n d ω ∧ 0 ≤ axisLog a n d ω := by
-    filter_upwards [ae_eval_mul_I_ne_zero hP0, ae_eval_mul_I_ne_zero hQ0,
-      ae_eval_mul_I_ne_zero hD0] with ω hP hQ hD
-    refine ⟨returnLoss_eq hD hP hQ, sub_nonneg.mpr (Real.log_le_log (norm_pos_iff.mpr hQ) ?_)⟩
-    simpa only [polyP, polyQ, eval_map_algebraMap] using norm_Q_le_P hpr ω
+  obtain ⟨hP0, hQ0, -⟩ := polys_ne_zero ha hpr
+  have hae := ae_returnLoss ha hpr
   have hhalf : Tendsto (fun T => ∫ ω in (0 : ℝ)..T, g ω) atTop (𝓝 (L / 2)) :=
     (hlim.div_const 2).congr fun T => by
       rw [integral_symm ha hpr, mul_div_cancel_left₀ _ two_ne_zero]
@@ -329,10 +345,38 @@ theorem integral_returnLoss_le (ha : 0 < a) (hpr : PositiveRealPair n d) :
       (hhalf.congr fun T => by
         refine integral_congr_ae ?_
         filter_upwards [hae] with ω h _
-        rw [h.1, Real.norm_of_nonneg h.2])
+        simp only [g, h.1, Real.norm_of_nonneg h.2.1])
   refine ⟨hint, ?_⟩
   rw [tendsto_nhds_unique (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id) hhalf]
   linarith
+
+/-- **Band form of the Bode–Fano limit.** If `|ρ(iω)| ≤ Γ₀` at every `ω ∈ [ω₁, ω₂] ⊆ [0, ∞)`
+where `d(iω) ≠ 0`, then `(ω₂ - ω₁) log (1 / Γ₀) ≤ π / a`. -/
+theorem mul_log_le_of_norm_le (ha : 0 < a) (hpr : PositiveRealPair n d) {ω₁ ω₂ Γ₀ : ℝ}
+    (h₀ : 0 ≤ ω₁) (h₁₂ : ω₁ ≤ ω₂) (hΓ : 0 < Γ₀)
+    (hspec : ∀ ω ∈ Icc ω₁ ω₂, aeval ((ω : ℂ) * I) d ≠ 0 →
+      ‖((a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d - 1)
+        / ((a : ℂ) * ((ω : ℂ) * I) + aeval ((ω : ℂ) * I) n / aeval ((ω : ℂ) * I) d + 1)‖ ≤ Γ₀) :
+    (ω₂ - ω₁) * Real.log (1 / Γ₀) ≤ π / a := by
+  set g := returnLoss fun s => ((a : ℂ) * s + aeval s n / aeval s d - 1)
+      / ((a : ℂ) * s + aeval s n / aeval s d + 1)
+  obtain ⟨hint, hle⟩ := integral_returnLoss_le ha hpr
+  have hae := ae_returnLoss ha hpr
+  have hsub : Ioc ω₁ ω₂ ⊆ Ioi 0 := fun _ hx => lt_of_le_of_lt h₀ hx.1
+  have hgi : IntervalIntegrable g volume ω₁ ω₂ :=
+    (intervalIntegrable_iff_integrableOn_Ioc_of_le h₁₂).mpr (hint.mono_set hsub)
+  calc (ω₂ - ω₁) * Real.log (1 / Γ₀) = ∫ _ in ω₁..ω₂, Real.log (1 / Γ₀) := by simp
+    _ ≤ ∫ ω in ω₁..ω₂, g ω := by
+      refine integral_mono_ae_restrict h₁₂ intervalIntegrable_const hgi ?_
+      filter_upwards [ae_restrict_mem measurableSet_Icc, ae_restrict_of_ae hae]
+        with ω hω ⟨_, _, hD, hne⟩
+      exact Real.log_le_log (one_div_pos.mpr hΓ)
+        (one_div_le_one_div_of_le (norm_pos_iff.mpr hne) (hspec ω hω hD))
+    _ = ∫ ω in Ioc ω₁ ω₂, g ω := integral_of_le h₁₂
+    _ ≤ ∫ ω in Ioi 0, g ω := setIntegral_mono_set hint
+        (ae_restrict_of_ae (hae.mono fun _ h => by simpa only [g, Pi.zero_apply, h.1] using h.2.1))
+        hsub.eventuallySubset
+    _ ≤ π / a := hle
 
 end BodeFano
 
@@ -356,13 +400,38 @@ private theorem positiveRealPair_of {Y : Immittance} (hY : Y.PositiveReal) {k : 
     rw [aeval_ratio]
     simpa [Complex.mul_re] using mul_nonneg hk.le (hY s hs).2⟩
 
-private theorem norm_parallel {R : ℝ} (hR : R ≠ 0) (y : ℂ) :
-    ‖((R : ℂ) - y⁻¹) / ((R : ℂ) + y⁻¹)‖ = ‖((R : ℂ) * y - 1) / ((R : ℂ) * y + 1)‖ := by
-  rcases eq_or_ne y 0 with rfl | hy
-  · have : (R : ℂ) ≠ 0 := by exact_mod_cast hR
-    simp [this]
-  · rw [show (R : ℂ) - y⁻¹ = ((R : ℂ) * y - 1) / y by field_simp,
-      show (R : ℂ) + y⁻¹ = ((R : ℂ) * y + 1) / y by field_simp, div_div_div_cancel_right₀ hy]
+private theorem norm_parallelRC_eq (Y : Immittance) {R : ℝ} (hR : R ≠ 0) (C : ℝ) (s : ℂ) :
+    ‖((R : ℂ) - (s * C + Y.eval s)⁻¹) / ((R : ℂ) + (s * C + Y.eval s)⁻¹)‖ =
+      ‖(((R * C : ℝ) : ℂ) * s
+          + aeval s (Polynomial.C R * (ofCoeffList Y.num).map (algebraMap ℚ ℝ))
+            / aeval s ((ofCoeffList Y.den).map (algebraMap ℚ ℝ)) - 1)
+        / (((R * C : ℝ) : ℂ) * s
+          + aeval s (Polynomial.C R * (ofCoeffList Y.num).map (algebraMap ℚ ℝ))
+            / aeval s ((ofCoeffList Y.den).map (algebraMap ℚ ℝ)) + 1)‖ := by
+  have hnorm : ∀ y : ℂ,
+      ‖((R : ℂ) - y⁻¹) / ((R : ℂ) + y⁻¹)‖ = ‖((R : ℂ) * y - 1) / ((R : ℂ) * y + 1)‖ := fun y => by
+    rcases eq_or_ne y 0 with rfl | hy
+    · simp [Complex.ofReal_ne_zero.mpr hR]
+    · rw [show (R : ℂ) - y⁻¹ = ((R : ℂ) * y - 1) / y by field_simp,
+        show (R : ℂ) + y⁻¹ = ((R : ℂ) * y + 1) / y by field_simp, div_div_div_cancel_right₀ hy]
+  have hw : (R : ℂ) * (s * C + Y.eval s) = ((R * C : ℝ) : ℂ) * s + R * Y.eval s := by
+    push_cast
+    ring
+  rw [hnorm, aeval_ratio, hw]
+
+private theorem seriesRL_reflection_eq (Z : Immittance) {R : ℝ} (hR : R ≠ 0) (L : ℝ) (s : ℂ) :
+    (s * L + Z.eval s - R) / (s * L + Z.eval s + R) =
+      (((L / R : ℝ) : ℂ) * s
+        + aeval s (Polynomial.C R⁻¹ * (ofCoeffList Z.num).map (algebraMap ℚ ℝ))
+          / aeval s ((ofCoeffList Z.den).map (algebraMap ℚ ℝ)) - 1)
+      / (((L / R : ℝ) : ℂ) * s
+        + aeval s (Polynomial.C R⁻¹ * (ofCoeffList Z.num).map (algebraMap ℚ ℝ))
+          / aeval s ((ofCoeffList Z.den).map (algebraMap ℚ ℝ)) + 1) := by
+  have hR' : (R : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hR
+  have hw : ((L / R : ℝ) : ℂ) * s + ((R⁻¹ : ℝ) : ℂ) * Z.eval s = (s * L + Z.eval s) / R := by
+    push_cast
+    field_simp
+  rw [aeval_ratio, hw, div_sub_one hR', div_add_one hR', div_div_div_cancel_right₀ hR']
 
 /-- **Bode–Fano limit for a parallel `R–C` load.** A resistor `R` in parallel with a capacitor `C`,
 connected to the rest of the circuit, whose admittance `Y'` is positive real (`Y' = 0` is an open
@@ -370,8 +439,8 @@ circuit). With `Z = 1 / (sC + Y')` the impedance seen by `R` and `ρ = (R - Z) /
 
   `∫₀^∞ log (1 / |ρ(iω)|) dω ≤ π / (RC)`,
 
-and the integrand is integrable (Bode 1945, §16.3, Eqs. (16-12)–(16-13), for this `ρ`). This is
-milestone 2 of #11354 for the parallel load. -/
+and the integrand is integrable ([Bode 1945, §16.3, Eqs. (16-12)–(16-13)][Bode1945], for this `ρ`).
+This is milestone 2 of #11354 for the parallel load. -/
 theorem PositiveReal.integral_returnLoss_parallelRC_le {Y : Immittance} (hY : Y.PositiveReal)
     {R C : ℝ} (hR : 0 < R) (hC : 0 < C) :
     IntegrableOn (BodeFano.returnLoss fun s =>
@@ -379,44 +448,76 @@ theorem PositiveReal.integral_returnLoss_parallelRC_le {Y : Immittance} (hY : Y.
     ∫ ω in Ioi 0, BodeFano.returnLoss (fun s =>
       ((R : ℂ) - (s * C + Y.eval s)⁻¹) / ((R : ℂ) + (s * C + Y.eval s)⁻¹)) ω ≤ π / (R * C) := by
   have h := BodeFano.integral_returnLoss_le (mul_pos hR hC) (positiveRealPair_of hY hR)
-  have he : (BodeFano.returnLoss fun s =>
-      ((R : ℂ) - (s * C + Y.eval s)⁻¹) / ((R : ℂ) + (s * C + Y.eval s)⁻¹))
-      = BodeFano.returnLoss fun s =>
-        (((R * C : ℝ) : ℂ) * s + aeval s (Polynomial.C R * (ofCoeffList Y.num).map (algebraMap ℚ ℝ))
-          / aeval s ((ofCoeffList Y.den).map (algebraMap ℚ ℝ)) - 1)
-        / (((R * C : ℝ) : ℂ) * s + aeval s (Polynomial.C R * (ofCoeffList Y.num).map
-          (algebraMap ℚ ℝ)) / aeval s ((ofCoeffList Y.den).map (algebraMap ℚ ℝ)) + 1) := by
-    funext ω
-    simp only [BodeFano.returnLoss]
-    rw [norm_parallel hR.ne', aeval_ratio, show (R : ℂ) * ((ω : ℂ) * I * C + Y.eval ((ω : ℂ) * I))
-      = ((R * C : ℝ) : ℂ) * ((ω : ℂ) * I) + R * Y.eval ((ω : ℂ) * I) by push_cast; ring]
-  rw [he]
-  exact h
+  unfold BodeFano.returnLoss at h ⊢
+  simpa only [norm_parallelRC_eq Y hR.ne' C] using h
 
 /-- **Bode–Fano limit for a series `R–L` load**, the dual form: an inductor `L` in series with the
 positive-real impedance `Z'` of the rest of the circuit, seen from a resistor `R`. With
-`Z = sL + Z'` and `ρ = (Z - R) / (Z + R)`, `∫₀^∞ log (1 / |ρ(iω)|) dω ≤ π R / L` (Pozar, 4th ed.,
-Fig. 5.22). -/
+`Z = sL + Z'` and `ρ = (Z - R) / (Z + R)`, `∫₀^∞ log (1 / |ρ(iω)|) dω ≤ π R / L`
+([Pozar 2012, Fig. 5.22][Pozar2012] states the lossless-two-port form; see the module docstring). -/
 theorem PositiveReal.integral_returnLoss_seriesRL_le {Z : Immittance} (hZ : Z.PositiveReal)
     {R L : ℝ} (hR : 0 < R) (hL : 0 < L) :
     IntegrableOn (BodeFano.returnLoss fun s =>
       (s * L + Z.eval s - R) / (s * L + Z.eval s + R)) (Ioi 0) ∧
     ∫ ω in Ioi 0, BodeFano.returnLoss (fun s =>
       (s * L + Z.eval s - R) / (s * L + Z.eval s + R)) ω ≤ π * R / L := by
-  have h := BodeFano.integral_returnLoss_le (div_pos hL hR)
-    (positiveRealPair_of hZ (inv_pos.mpr hR))
-  have hR' : (R : ℂ) ≠ 0 := by exact_mod_cast hR.ne'
-  have he : (fun s : ℂ => (s * L + Z.eval s - R) / (s * L + Z.eval s + R))
-      = fun s => (((L / R : ℝ) : ℂ) * s + aeval s (Polynomial.C R⁻¹ * (ofCoeffList Z.num).map
-          (algebraMap ℚ ℝ)) / aeval s ((ofCoeffList Z.den).map (algebraMap ℚ ℝ)) - 1)
-        / (((L / R : ℝ) : ℂ) * s + aeval s (Polynomial.C R⁻¹ * (ofCoeffList Z.num).map
-          (algebraMap ℚ ℝ)) / aeval s ((ofCoeffList Z.den).map (algebraMap ℚ ℝ)) + 1) := by
-    funext s
-    rw [aeval_ratio, show ((L / R : ℝ) : ℂ) * s + ((R⁻¹ : ℝ) : ℂ) * Z.eval s
-      = (s * L + Z.eval s) / R by push_cast; field_simp,
-      div_sub_one hR', div_add_one hR', div_div_div_cancel_right₀ hR']
-  rw [he, ← div_div_eq_mul_div]
-  exact h
+  simpa only [seriesRL_reflection_eq Z hR.ne' L, div_div_eq_mul_div] using
+    BodeFano.integral_returnLoss_le (div_pos hL hR) (positiveRealPair_of hZ (inv_pos.mpr hR))
+
+/-- From a band in hertz to the band in radians per second. -/
+private theorem band_two_pi {f₁ f₂ : ℝ} {P : ℝ → Prop} (h : ∀ f ∈ Icc f₁ f₂, P (2 * π * f)) :
+    ∀ ω ∈ Icc (2 * π * f₁) (2 * π * f₂), P ω := fun ω hω => by
+  have hπ : 0 < 2 * π := by positivity
+  have := h (ω / (2 * π)) ⟨(le_div_iff₀ hπ).mpr (by linarith [hω.1]),
+    (div_le_iff₀ hπ).mpr (by linarith [hω.2])⟩
+  rwa [mul_div_cancel₀ _ hπ.ne'] at this
+
+/-- **Band form for a parallel `R–C` load, in hertz.** If `|ρ(i 2πf)| ≤ Γ₀` at every `f ∈ [f₁, f₂]`
+where the denominator of `Y` does not vanish, then `2 (f₂ - f₁) R C log (1 / Γ₀) ≤ 1`: the
+integrand is almost everywhere at least `log (1 / Γ₀)` on the band and nonnegative outside it.
+[Pozar 2012, §5.9, Eq. (5.80)][Pozar2012] states the corresponding angular-bandwidth form for the
+reflection coefficient at the source of a lossless matching network (not cited as a source here;
+see the module docstring). -/
+theorem PositiveReal.parallelRC_band_le {Y : Immittance} (hY : Y.PositiveReal) {R C : ℝ}
+    (hR : 0 < R) (hC : 0 < C) {f₁ f₂ Γ₀ : ℝ} (h₀ : 0 ≤ f₁) (h₁₂ : f₁ ≤ f₂) (hΓ : 0 < Γ₀)
+    (hspec : ∀ f ∈ Icc f₁ f₂, aeval (((2 * π * f : ℝ) : ℂ) * I) (ofCoeffList Y.den) ≠ 0 →
+      ‖((R : ℂ) - ((((2 * π * f : ℝ) : ℂ) * I) * C + Y.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹)
+        / ((R : ℂ) + ((((2 * π * f : ℝ) : ℂ) * I) * C
+          + Y.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹)‖ ≤ Γ₀) :
+    2 * (f₂ - f₁) * R * C * Real.log (1 / Γ₀) ≤ 1 := by
+  have hb := band_two_pi (P := fun ω : ℝ => aeval ((ω : ℂ) * I) (ofCoeffList Y.den) ≠ 0 →
+    ‖((R : ℂ) - (((ω : ℂ) * I) * C + Y.eval ((ω : ℂ) * I))⁻¹)
+      / ((R : ℂ) + (((ω : ℂ) * I) * C + Y.eval ((ω : ℂ) * I))⁻¹)‖ ≤ Γ₀) hspec
+  have h := BodeFano.mul_log_le_of_norm_le (mul_pos hR hC) (positiveRealPair_of hY hR)
+    (by positivity : 0 ≤ 2 * π * f₁)
+    (by nlinarith [pi_pos] : 2 * π * f₁ ≤ 2 * π * f₂) hΓ fun ω hω hD => by
+      rw [aeval_map_algebraMap] at hD
+      simpa only [norm_parallelRC_eq Y hR.ne' C] using hb ω hω hD
+  rw [le_div_iff₀ (mul_pos hR hC)] at h
+  refine le_of_mul_le_mul_left ?_ pi_pos
+  linarith [show (2 * π * f₂ - 2 * π * f₁) * Real.log (1 / Γ₀) * (R * C)
+    = π * (2 * (f₂ - f₁) * R * C * Real.log (1 / Γ₀)) by ring]
+
+/-- **Band form for a series `R–L` load, in hertz.** If `|ρ(i 2πf)| ≤ Γ₀` at every `f ∈ [f₁, f₂]`
+where the denominator of `Z` does not vanish, then `2 (f₂ - f₁) L log (1 / Γ₀) ≤ R`. -/
+theorem PositiveReal.seriesRL_band_le {Z : Immittance} (hZ : Z.PositiveReal) {R L : ℝ}
+    (hR : 0 < R) (hL : 0 < L) {f₁ f₂ Γ₀ : ℝ} (h₀ : 0 ≤ f₁) (h₁₂ : f₁ ≤ f₂) (hΓ : 0 < Γ₀)
+    (hspec : ∀ f ∈ Icc f₁ f₂, aeval (((2 * π * f : ℝ) : ℂ) * I) (ofCoeffList Z.den) ≠ 0 →
+      ‖((((2 * π * f : ℝ) : ℂ) * I) * L + Z.eval (((2 * π * f : ℝ) : ℂ) * I) - R)
+        / ((((2 * π * f : ℝ) : ℂ) * I) * L + Z.eval (((2 * π * f : ℝ) : ℂ) * I) + R)‖ ≤ Γ₀) :
+    2 * (f₂ - f₁) * L * Real.log (1 / Γ₀) ≤ R := by
+  have hb := band_two_pi (P := fun ω : ℝ => aeval ((ω : ℂ) * I) (ofCoeffList Z.den) ≠ 0 →
+    ‖(((ω : ℂ) * I) * L + Z.eval ((ω : ℂ) * I) - R)
+      / (((ω : ℂ) * I) * L + Z.eval ((ω : ℂ) * I) + R)‖ ≤ Γ₀) hspec
+  have h := BodeFano.mul_log_le_of_norm_le (div_pos hL hR)
+    (positiveRealPair_of hZ (inv_pos.mpr hR)) (by positivity : 0 ≤ 2 * π * f₁)
+    (by nlinarith [pi_pos] : 2 * π * f₁ ≤ 2 * π * f₂) hΓ fun ω hω hD => by
+      rw [aeval_map_algebraMap] at hD
+      simpa only [seriesRL_reflection_eq Z hR.ne' L] using hb ω hω hD
+  rw [div_div_eq_mul_div, le_div_iff₀ hL] at h
+  refine le_of_mul_le_mul_left ?_ pi_pos
+  linarith [show (2 * π * f₂ - 2 * π * f₁) * Real.log (1 / Γ₀) * L
+    = π * (2 * (f₂ - f₁) * L * Real.log (1 / Γ₀)) by ring]
 
 /-- An open circuit, `Y' = 0`, is positive real. -/
 private example : (⟨[], [1]⟩ : Immittance).PositiveReal := fun s _ => by
