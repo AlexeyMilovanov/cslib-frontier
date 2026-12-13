@@ -34,9 +34,13 @@ and scaling error lemmas reused by `CslibFrontier.Computability.PolyTime.FixedPo
 ## Main results
 
 * `Cslib.FixedPointExp.cast_div_bounds`,
+  `Cslib.FixedPointExp.abs_cast_div_div_sub_le`,
   `Cslib.FixedPointExp.abs_div_sub_le_of_abs_sub_mul_le`,
+  `Cslib.FixedPointExp.abs_altStep_real_sub_le`,
   `Cslib.FixedPointExp.abs_altStep_sub_le`,
-  `Cslib.FixedPointExp.abs_div_two_pow_round_sub_le`: shared real-valued fixed-point rounding and
+  `Cslib.FixedPointExp.abs_div_two_pow_round_sub_le`,
+  `Cslib.FixedPointExp.abs_div_two_pow_sub_div_add_le`,
+  `Cslib.FixedPointExp.div_two_pow_round_le`: shared real-valued fixed-point rounding and
   scaling error bounds.
 * `Cslib.FixedPointExp.abs_piApprox_div_sub_pi_le`:
   `|piApprox qBits / 2 ^ qBits - π| ≤ 2 ^ (-qBits)`.
@@ -64,20 +68,42 @@ theorem abs_div_sub_le_of_abs_sub_mul_le {a b s e : ℝ} (hs : 0 < s) (h : |a - 
   rw [← mul_div_cancel_left₀ b hs.ne', ← sub_div, abs_div, abs_of_pos hs]
   exact div_le_div_of_nonneg_right h hs.le
 
-/-- One step of an alternating fixed-point accumulator: adding (even `n`) or subtracting (odd `n`)
-a term within `e'` of its real value `t` moves the accumulator error by at most `e'`. -/
+/-- Dividing the `ℕ` floor-division error `|(a / b : ℕ) - a / b| ≤ 1` by a positive scale `s`
+yields `|((a / b : ℕ) : ℝ) / s - ((a : ℝ) / b) / s| ≤ 1 / s`. -/
+theorem abs_cast_div_div_sub_le (a b : ℕ) {s : ℝ} (hs : 0 < s) :
+    |((a / b : ℕ) : ℝ) / s - ((a : ℝ) / b) / s| ≤ 1 / s := by
+  have h := cast_div_bounds a b
+  refine abs_div_sub_le_of_abs_sub_mul_le hs ?_
+  rw [mul_div_cancel₀ _ hs.ne', abs_le]
+  constructor <;> linarith [h.1, h.2]
+
+/-- One step of a real-valued alternating accumulator: adding (even `n`) or subtracting (odd `n`)
+a term within `e'` of `t` moves the accumulator error by at most `e'`. -/
+theorem abs_altStep_real_sub_le {acc term A t B e e' : ℝ} {n : ℕ}
+    (hB : B = A + (-1) ^ n * t) (ih : |acc - A| ≤ e) (ht : |term - t| ≤ e') :
+    |(if n % 2 = 0 then acc + term else acc - term) - B| ≤ e + e' := by
+  subst hB
+  rcases Nat.mod_two_eq_zero_or_one n with h | h
+  · rw [ite_eq_left h, (Nat.even_iff.mpr h).neg_one_pow, one_mul,
+      show acc + term - (A + t) = (acc - A) + (term - t) by ring]
+    exact (abs_add_le _ _).trans (add_le_add ih ht)
+  · rw [ite_eq_right (by omega), (Nat.odd_iff.mpr h).neg_one_pow, neg_one_mul,
+      show acc - term - (A + -t) = (acc - A) - (term - t) by ring]
+    exact (abs_sub _ _).trans (add_le_add ih ht)
+
+/-- One step of an alternating `ℕ` fixed-point accumulator: adding (even `n`) or subtracting
+(odd `n`) a term within `e'` of its real value `t` moves the accumulator error by at most `e'`. -/
 theorem abs_altStep_sub_le {acc term n : ℕ} {A t B e e' : ℝ}
     (hB : B = A + (-1) ^ n * t) (hle : n % 2 = 1 → term ≤ acc) (ih : |(acc : ℝ) - A| ≤ e)
     (ht : |(term : ℝ) - t| ≤ e') :
     |((if n % 2 = 0 then acc + term else acc - term : ℕ) : ℝ) - B| ≤ e + e' := by
-  subst hB
-  rcases Nat.mod_two_eq_zero_or_one n with h | h
-  · rw [ite_eq_left h, (Nat.even_iff.mpr h).neg_one_pow, Nat.cast_add, one_mul,
-      show (acc : ℝ) + term - (A + t) = (acc - A) + (term - t) by ring]
-    exact (abs_add_le _ _).trans (add_le_add ih ht)
-  · rw [ite_eq_right (by omega), (Nat.odd_iff.mpr h).neg_one_pow, Nat.cast_sub (hle h), neg_one_mul,
-      show (acc : ℝ) - term - (A + -t) = (acc - A) - (term - t) by ring]
-    exact (abs_sub _ _).trans (add_le_add ih ht)
+  have hcast : ((if n % 2 = 0 then acc + term else acc - term : ℕ) : ℝ) =
+      if n % 2 = 0 then (acc : ℝ) + term else (acc : ℝ) - term := by
+    split_ifs with h
+    · exact Nat.cast_add acc term
+    · exact Nat.cast_sub (hle (by omega))
+  rw [hcast]
+  exact abs_altStep_real_sub_le hB ih ht
 
 /-- Rounding-to-nearest error of `(raw + 2 ^ (g - 1)) / 2 ^ g` against `raw / 2 ^ g`. -/
 theorem abs_div_two_pow_round_sub_le (raw g : ℕ) (hg : 1 ≤ g) :
@@ -91,6 +117,28 @@ theorem abs_div_two_pow_round_sub_le (raw g : ℕ) (hg : 1 ≤ g) :
   rw [add_div, hhalf] at h
   rw [Nat.add_sub_cancel, abs_le]
   constructor <;> linarith [h.1, h.2]
+
+/-- Scaling a half-ULP rounding bound `|q - raw / 2 ^ g| ≤ 1 / 2` by `2 ^ prec` yields
+`|q / 2 ^ prec - raw / 2 ^ (prec + g)| ≤ (1 / 2) * 2 ^ (-prec)`. -/
+theorem abs_div_two_pow_sub_div_add_le {q raw : ℝ} (prec g : ℕ)
+    (h : |q - raw / (2 : ℝ) ^ g| ≤ 1 / 2) :
+    |q / (2 : ℝ) ^ prec - raw / (2 : ℝ) ^ (prec + g)| ≤
+      (1 / 2 : ℝ) * (2 : ℝ) ^ (-(prec : ℤ)) := by
+  rw [zpow_neg, zpow_natCast, ← div_eq_mul_inv]
+  refine abs_div_sub_le_of_abs_sub_mul_le (by positivity) ?_
+  rwa [show (2 : ℝ) ^ prec * (raw / (2 : ℝ) ^ (prec + g)) = raw / (2 : ℝ) ^ g by
+    rw [pow_add, ← mul_div_assoc, mul_div_mul_left _ _ (by positivity)]]
+
+/-- Rounding-to-nearest downshift preserves a power-of-two upper bound: if `raw ≤ 2 ^ (prec + g)`
+and `1 ≤ g`, then `(raw + 2 ^ (g - 1)) / 2 ^ g ≤ 2 ^ prec`. -/
+theorem div_two_pow_round_le (raw prec g : ℕ) (hg : 1 ≤ g) (hraw : raw ≤ 2 ^ (prec + g)) :
+    (raw + 2 ^ (g - 1)) / 2 ^ g ≤ 2 ^ prec := by
+  have hpow : 2 ^ (prec + g) = 2 ^ prec * 2 ^ g := pow_add 2 prec g
+  have hhalf : 2 ^ (g - 1) < 2 ^ g := Nat.pow_lt_pow_right (by omega) (by omega)
+  have hlt : raw + 2 ^ (g - 1) < (2 ^ prec + 1) * 2 ^ g := by
+    rw [Nat.add_mul, one_mul]
+    omega
+  exact Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul (by positivity)).mpr hlt)
 
 /-! ### 2. Alternating `arctan` remainder bound -/
 
@@ -370,12 +418,8 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
     simp only [raw, Nat.cast_sub hge, Nat.cast_mul, Nat.cast_ofNat]] at hraw_real
   have hshift_scaled :
       |(piApprox qBits : ℝ) / (2 : ℝ) ^ qBits - (raw : ℝ) / (2 : ℝ) ^ M| ≤
-        (1 / 2 : ℝ) * (2 : ℝ) ^ (-(qBits : ℤ)) := by
-    rw [zpow_neg, zpow_natCast, ← div_eq_mul_inv]
-    refine abs_div_sub_le_of_abs_sub_mul_le (by positivity) ?_
-    rw [show (2 : ℝ) ^ qBits * ((raw : ℝ) / (2 : ℝ) ^ M) = (raw : ℝ) / (2 : ℝ) ^ g by
-      rw [h2M, ← mul_div_assoc, mul_div_mul_left _ _ (by positivity)]]
-    exact abs_div_two_pow_round_sub_le raw g (by omega)
+        (1 / 2 : ℝ) * (2 : ℝ) ^ (-(qBits : ℤ)) :=
+    abs_div_two_pow_sub_div_add_le qBits g (abs_div_two_pow_round_sub_le raw g (by omega))
   exact ((abs_sub_le _ _ _).trans (add_le_add hshift_scaled hraw_real)).trans_eq (by ring)
 
 end Cslib.FixedPointExp

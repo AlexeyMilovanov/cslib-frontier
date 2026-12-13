@@ -13053,6 +13053,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearize
 public import CslibFrontier.Computability.Communication.NOF.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitLayout
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.FilterM
+public import CslibFrontier.Computability.PolyTime.FixedPointTrig
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Collapse
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearEquivalence
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
@@ -13573,6 +13574,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FramedDecode
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.Foundations.Probability.Gaussian.Moments
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.BitString
+public import CslibFrontier.Computability.PolyTime.GaussianTreeAngles
 public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.ConstantDivision
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Coordinate
@@ -15428,6 +15430,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpBufferTrie
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.Ligero.UnindexedLeafBCS
 public import CslibFrontier.Computability.Complexity.Classes.PP.SignWeights
+public import CslibFrontier.Computability.PolyTime.GaussianWeight
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import CslibFrontier.Foundations.Analysis.Asymptotics.LogCostBound
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
