@@ -8901,7 +8901,8 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 For each split of the total degree `d` into `i` and `d - i`, take the tensor product of the corresponding exterior powers of the two source modules.
 Applying the wedge map on each summand of their direct sum gives a surjection onto the degree-`d` exterior power of the target.
 The manuscript takes the inclusions of two subspaces into their sum over a field; the Lean statement allows two linear maps whose ranges jointly span, over a commutative ring.
-The expansion in local bases of each split, the linear section and the price argument are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+`exteriorPower.exists_splitWedgeMap_sum` expands a preimage in local bases of the two factors for each split.
+The linear section and the price argument remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L128-L138).
 
 <a id="openai-finite-fourier26"></a>
