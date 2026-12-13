@@ -6381,6 +6381,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
 public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Computability.LogSpaceDerandomization.GridRowMoment
+public import CslibFrontier.Computability.Circuit.Boolean.HardSet
 public import CslibFrontier.Logics.FirstOrder.Operator.Quantifiers
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.SelfReducibility
 public import CslibFrontier.Crypto.Protocols.Ligero.ComposedIOPSound
