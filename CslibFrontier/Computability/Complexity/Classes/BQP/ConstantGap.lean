@@ -39,6 +39,8 @@ errors at most `exp (-2) < 1 / 3`.
 * `Cslib.Quantum.UniformCircuitFamily.acceptProb_threshold_le_exp`,
   `Cslib.Quantum.UniformCircuitFamily.one_sub_exp_le_acceptProb_threshold`: Hoeffding bounds for
   the threshold vote.
+* `Cslib.Quantum.UniformCircuitFamily.exists_threshold_of_gap`: threshold amplification of any
+  constant gap `s < c` to `(2 / 3, 1 / 3)` at the circuit-family level.
 * `Cslib.Complexity.mem_BQP_of_gap`, `Cslib.Complexity.mem_BQP_iff_exists_gap`: `BQP` from any
   constant gap.
 
@@ -128,6 +130,37 @@ theorem one_sub_exp_le_acceptProb_threshold (F : UniformCircuitFamily) {k t : �
   rw [acceptProb_threshold_eq_sum_choose]
   linarith
 
+/-- **Constant-gap threshold amplification for a uniform quantum family**: for any constants
+`s < c`, there is a uniform family `G` that accepts every string `x` with `c ≤ F.acceptProb x` with
+probability at least `2 / 3` and every string `x` with `F.acceptProb x ≤ s` with probability at
+most `1 / 3`. -/
+theorem exists_threshold_of_gap {s c : ℝ} (hsc : s < c) (F : UniformCircuitFamily) :
+    ∃ G : UniformCircuitFamily, ∀ x,
+      (c ≤ F.acceptProb x → 2 / 3 ≤ G.acceptProb x) ∧
+      (F.acceptProb x ≤ s → G.acceptProb x ≤ 1 / 3) := by
+  rcases lt_or_ge s 0 with hs | hs
+  · refine ⟨(F.threshold (fun _ => 0) (fun _ => 0) (.const _) (.const _)).appendNot,
+      fun x => ⟨fun _ => ?_, fun hxs => by linarith [F.acceptProb_nonneg x]⟩⟩
+    rw [acceptProb_appendNot, acceptProb_threshold_eq_sum_choose]
+    norm_num [Finset.filter_singleton]
+  set δ := (c - s) / 2 with hδ
+  have hδ0 : 0 < δ := by rw [hδ]; linarith
+  set K : ℕ := ⌈1 / δ ^ 2⌉₊
+  set T : ℕ := ⌊K * ((s + c) / 2)⌋₊
+  have hKδ : 1 ≤ K * δ ^ 2 := (div_le_iff₀ (by positivity)).mp (Nat.le_ceil (1 / δ ^ 2))
+  have hexp : Real.exp (-2 * K * δ ^ 2) ≤ 1 / 3 :=
+    (Real.exp_le_exp.mpr (by nlinarith)).trans Real.exp_neg_two_le_one_third
+  have hK : ComputableInPolyTime (fun _ : ℕ => K) encUnary encUnary := .const _
+  have hT : ComputableInPolyTime (fun _ : ℕ => T) encUnary encUnary := .const _
+  refine ⟨F.threshold (fun _ => K) (fun _ => T) hK hT, fun x => ⟨fun hxc => ?_, fun hxs => ?_⟩⟩
+  · have := F.one_sub_exp_le_acceptProb_threshold hK hT x hδ0.le <| by
+      have := Nat.floor_le (mul_nonneg (Nat.cast_nonneg K) (by linarith : 0 ≤ (s + c) / 2))
+      nlinarith [(Nat.cast_nonneg K : (0 : ℝ) ≤ K)]
+    linarith
+  · exact (F.acceptProb_threshold_le_exp hK hT x hδ0.le <| by
+      have := Nat.lt_floor_add_one ((K : ℝ) * ((s + c) / 2))
+      nlinarith [(Nat.cast_nonneg K : (0 : ℝ) ≤ K)]).trans hexp
+
 end UniformCircuitFamily
 
 end Cslib.Quantum
@@ -144,34 +177,9 @@ problem is in `BQP`. A threshold vote over `⌈1 / δ²⌉` copies, with `2 δ =
 below `exp (-2) < 1 / 3`. -/
 theorem mem_BQP_of_gap {A : Set α} {s c : ℝ} (hsc : s < c) (F : UniformCircuitFamily)
     (hF : ∀ a, (a ∈ A → c ≤ F.acceptProb (enc a)) ∧ (a ∉ A → F.acceptProb (enc a) ≤ s)) :
-    A ∈ BQP enc := by
-  rcases lt_or_ge s 0 with hs | hs
-  · -- no instance accepts with probability below `0`: every instance is a member
-    have hA (a : α) : a ∈ A := by
-      by_contra ha
-      linarith [(hF a).2 ha, F.acceptProb_nonneg (enc a)]
-    refine ⟨(F.threshold (fun _ => 0) (fun _ => 0) (.const _) (.const _)).appendNot,
-      fun a => ⟨fun _ => ?_, fun ha => absurd (hA a) ha⟩⟩
-    rw [UniformCircuitFamily.acceptProb_appendNot,
-      UniformCircuitFamily.acceptProb_threshold_eq_sum_choose]
-    norm_num [Finset.filter_singleton]
-  set δ := (c - s) / 2 with hδ
-  have hδ0 : 0 < δ := by rw [hδ]; linarith
-  set K : ℕ := ⌈1 / δ ^ 2⌉₊
-  set T : ℕ := ⌊K * ((s + c) / 2)⌋₊
-  have hKδ : 1 ≤ K * δ ^ 2 := (div_le_iff₀ (by positivity)).mp (Nat.le_ceil (1 / δ ^ 2))
-  have hexp : Real.exp (-2 * K * δ ^ 2) ≤ 1 / 3 :=
-    (Real.exp_le_exp.mpr (by nlinarith)).trans Real.exp_neg_two_le_one_third
-  have hK : ComputableInPolyTime (fun _ : ℕ => K) encUnary encUnary := .const _
-  have hT : ComputableInPolyTime (fun _ : ℕ => T) encUnary encUnary := .const _
-  refine ⟨F.threshold (fun _ => K) (fun _ => T) hK hT, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
-  · have := F.one_sub_exp_le_acceptProb_threshold hK hT (enc a) hδ0.le <| by
-      have := Nat.floor_le (mul_nonneg (Nat.cast_nonneg K) (by linarith : 0 ≤ (s + c) / 2))
-      nlinarith [(hF a).1 ha, (Nat.cast_nonneg K : (0 : ℝ) ≤ K)]
-    linarith
-  · exact (F.acceptProb_threshold_le_exp hK hT (enc a) hδ0.le <| by
-      have := Nat.lt_floor_add_one ((K : ℝ) * ((s + c) / 2))
-      nlinarith [(hF a).2 ha, (Nat.cast_nonneg K : (0 : ℝ) ≤ K)]).trans hexp
+    A ∈ BQP enc :=
+  let ⟨G, hG⟩ := F.exists_threshold_of_gap hsc
+  ⟨G, fun a => ⟨fun ha => (hG (enc a)).1 ((hF a).1 ha), fun ha => (hG (enc a)).2 ((hF a).2 ha)⟩⟩
 
 /-- **`BQP` is the class of problems decided with some constant gap**: `A ∈ BQP enc` exactly when
 for some constants `s < c`, a uniform family accepts members with probability at least `c` and

@@ -60,9 +60,10 @@ classical input, writing a basis string agrees with initializing the concatenate
   probability.
 * `Cslib.Quantum.measureProb_disjoint_oracle_step`: single-query deferred-measurement Bernoulli
   mixture identity for a circuit on a disjoint block followed by a CNOT and a disjoint remainder.
-* `Cslib.Quantum.length_parallelSelectCodes`, `Cslib.Quantum.wellFormed_parallelSelectCodes`,
-  `Cslib.Quantum.measureProb_parallelSelectCodes`: gate count, well-formedness, and acceptance
-  probability of the parallel disjoint-block circuit multiplexer.
+* `Cslib.Quantum.parallelSelectCodes_eq_range`, `Cslib.Quantum.length_parallelSelectCodes`,
+  `Cslib.Quantum.wellFormed_parallelSelectCodes`, `Cslib.Quantum.measureProb_parallelSelectCodes`:
+  range presentation, gate count, well-formedness, and acceptance probability of the parallel
+  disjoint-block circuit multiplexer.
 * `Cslib.Quantum.glue_blockEmb_inputState`: initializing a block after the input concatenates words.
 -/
 
@@ -541,6 +542,18 @@ def parallelSelectCodes (n W blk0 outW : ℕ) (flag : ℕ → ℕ) (gs : Fin n �
   ((List.finRange n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ.val * W))) ++
     (((List.range n).map fun ℓ => ⟨false, outW, [flag ℓ, blk0 + ℓ * W]⟩) ++
       GateCode.swapCodes outW)
+
+/-- Range-indexed presentation of `parallelSelectCodes` when the block circuits depend only on the
+underlying natural index `ℓ`. -/
+theorem parallelSelectCodes_eq_range (n W blk0 outW : ℕ) (flag : ℕ → ℕ)
+    (gs : ℕ → List GateCode) :
+    parallelSelectCodes n W blk0 outW flag (fun ℓ => gs ℓ.val) =
+      ((List.range n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ * W))) ++
+        (((List.range n).map fun ℓ => ⟨false, outW, [flag ℓ, blk0 + ℓ * W]⟩) ++
+          GateCode.swapCodes outW) := by
+  have hrange : (List.finRange n).map Fin.val = List.range n := by
+    simp
+  rw [parallelSelectCodes, ← hrange, List.flatMap_map]
 
 /-- Exact gate count of `parallelSelectCodes`. -/
 theorem length_parallelSelectCodes (n W blk0 outW : ℕ) (flag : ℕ → ℕ)

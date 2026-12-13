@@ -9710,6 +9710,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.PadicArithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Promise.BQP
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalModel
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.ModAugLowerBound
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Circuit
