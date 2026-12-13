@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -100,6 +100,40 @@ section BatchInterpolation
 
 universe u v
 
+/-- Keep the rows selected by an embedding and pin every other row to the same assignment.
+This keeps the internal graph. Each discarded row contributes one copy of its table value
+to the contraction and removes exactly one row of exterior ports from the volume. -/
+public theorem exists_pin_batch {R L A B V E : Type*}
+    [CommSemiring R] [Finite L] [Fintype A] [Fintype B] [Fintype V] [Fintype E] [DecidableEq E]
+    (N : OpenBitNetwork R (B × L) V E) (hN : N.Trivalent) (rows : A ↪ B)
+    (table : (L → Bool) → R) (a : L → Bool)
+    (hc : ∀ x, N.contraction x = ∏ i : B, table (fun l => x (i, l))) :
+    ∃ M : OpenBitNetwork R (A × L) V E, M.toMultigraph = N.toMultigraph ∧ M.Trivalent ∧
+      M.volume + (Fintype.card B - Fintype.card A) * Nat.card L = N.volume ∧
+      ∀ x, M.contraction x = table a ^ (Fintype.card B - Fintype.card A) *
+        ∏ i : A, table (fun l => x (i, l)) := by
+  classical
+  let e := rows.prodMap (Function.Embedding.refl L)
+  obtain ⟨M, hgraph, _, hM, _, hcon⟩ := N.exists_pin hN e (fun p => a p.2)
+  refine ⟨M, hgraph, hM, ?_, fun x => ?_⟩
+  · have hcard := Fintype.card_le_of_injective rows rows.injective
+    rw [volume, volume, Nat.card_prod, Nat.card_prod, Nat.card_eq_fintype_card (α := A),
+      Nat.card_eq_fintype_card (α := B), Nat.sub_mul, Nat.add_assoc,
+      Nat.add_sub_of_le (Nat.mul_le_mul_right _ hcard)]
+  · rw [hcon, hc, ← Finset.prod_mul_prod_compl (Finset.univ.image rows), mul_comm]
+    congr 1
+    · have hcard : (Finset.univ.image rows)ᶜ.card = Fintype.card B - Fintype.card A := by
+        rw [Finset.card_compl, Finset.card_image_of_injective _ rows.injective, Finset.card_univ]
+      rw [← hcard, ← Finset.prod_const]
+      refine Finset.prod_congr rfl fun b hb => congrArg table (funext fun l => ?_)
+      apply Function.extend_apply'
+      rintro ⟨⟨i, l'⟩, hi⟩
+      exact Finset.mem_compl.mp hb (Finset.mem_image.mpr
+        ⟨i, Finset.mem_univ _, congrArg Prod.fst hi⟩)
+    · rw [Finset.prod_image (fun _ _ _ _ h => rows.injective h)]
+      exact Finset.prod_congr rfl fun i _ =>
+        congrArg table (funext fun l => e.injective.extend_apply x _ (i, l))
+
 /-- Original batch interpolation. Repeat a joint realization, pin unused slots to an input
 with unit weight, and rescale one vertex to cancel the pinned factor. Repetition includes the
 entire final partial batch in the budget. -/
@@ -118,38 +152,22 @@ public theorem exists_batch_of_isUnit {R L : Type*} {V : Type u} {E : Type v}
   have fit : k ≤ d * j := Nat.le_ceilDiv_mul hj
   let slot : Fin k ↪ Fin d × Fin j :=
     (Fin.castLEEmb fit).trans finProdFinEquiv.symm.toEmbedding
-  let e : Fin k × L ↪ Σ _ : Fin d, Fin j × L :=
-    ⟨fun p => ⟨(slot p.1).1, ((slot p.1).2, p.2)⟩, by
-      rintro ⟨i₁, l₁⟩ ⟨i₂, l₂⟩ h
-      simp only [Sigma.mk.injEq, heq_eq_eq, Prod.mk.injEq] at h
-      exact Prod.ext (slot.injective (Prod.ext h.1 h.2.1)) h.2.2⟩
   let D := disjointUnion (fun _ : Fin d => N)
-  obtain ⟨M₀, _, _, hM₀, hvol₀, hcon₀⟩ :=
-    D.exists_pin (trivalent_disjointUnion _ fun _ => hN) e (fun p => a p.2.2)
-  have hvol : M₀.volume ≤ d * N.volume := hvol₀.trans (by simp [D, volume_disjointUnion])
+  let e := (Equiv.prodAssoc (Fin d) (Fin j) L).trans (Equiv.sigmaEquivProd _ _).symm
+  obtain ⟨D', hD', hvD', hd'⟩ := D.exists_reindex (trivalent_disjointUnion _ fun _ => hN) e
+  have htable (x : (Fin d × Fin j) × L → Bool) :
+      D'.contraction x = ∏ i : Fin d × Fin j, table (fun l => x (i, l)) := by
+    rw [hd', contraction_disjointUnion]
+    simp_rw [hc]
+    rw [Fintype.prod_prod_type]
+    rfl
+  obtain ⟨M₀, _, hM₀, hvol₀, hcon₀⟩ := D'.exists_pin_batch hD' slot table a htable
+  have hvol : M₀.volume ≤ d * N.volume := by
+    rw [hvD'] at hvol₀
+    exact (Nat.le.intro hvol₀).trans (by simp [D, volume_disjointUnion])
   have hcon (x) : M₀.contraction x =
       (u : R) ^ (d * j - k) * ∏ i : Fin k, table (fun l => x (i, l)) := by
-    rw [hcon₀, contraction_disjointUnion]
-    simp_rw [hc]
-    rw [← Fintype.prod_prod_type', ← Finset.prod_mul_prod_compl (Finset.univ.image slot), mul_comm]
-    congr 1
-    · have hcard : (Finset.univ.image slot)ᶜ.card = d * j - k := by
-        rw [Finset.card_compl, Finset.card_image_of_injective _ slot.injective, Fintype.card_prod,
-          Fintype.card_fin, Fintype.card_fin, Finset.card_univ, Fintype.card_fin]
-      rw [← hcard, ← Finset.prod_const]
-      refine Finset.prod_congr rfl fun p hp => ?_
-      rw [hu]
-      congr 1
-      funext l
-      apply Function.extend_apply'
-      rintro ⟨⟨i, l'⟩, hi⟩
-      exact Finset.mem_compl.mp hp (Finset.mem_image.mpr ⟨i, Finset.mem_univ _,
-        Prod.ext (congrArg Sigma.fst hi) (congrArg (fun q => q.2.1) hi)⟩)
-    · rw [Finset.prod_image (fun _ _ _ _ h => slot.injective h)]
-      refine Finset.prod_congr rfl fun i _ => ?_
-      congr 1
-      funext l
-      exact e.injective.extend_apply x _ (i, l)
+    simpa only [Fintype.card_prod, Fintype.card_fin, hu] using hcon₀ x
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · refine ⟨_, _, inferInstance, inferInstance, inferInstance, M₀, hM₀, hvol, fun x => ?_⟩
     simpa [d] using hcon x

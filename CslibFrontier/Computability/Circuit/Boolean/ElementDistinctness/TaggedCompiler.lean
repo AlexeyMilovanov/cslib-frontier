@@ -80,17 +80,6 @@ group of tests, of total width `t * 3 * 2 ^ h * h`. -/
             (d * (P.volume / (h : ℝ) ^ a + (Fintype.card I : ℝ) * (L ^ C : ℕ)) +
               (t * (3 * n * h) : ℕ))
 
-private def identityDelivery (h : ℕ) : RoutingBit h → Bool
-  | .tag i b => (BitString.equivFin h).symm i b
-  | .input _ _ | .output _ _ => false
-
-private theorem taggedPermutation_identityDelivery (h : ℕ) :
-    TaggedPermutation (identityDelivery h) := by
-  constructor
-  · simp only [identityDelivery, Equiv.apply_symm_apply]
-    exact ⟨fun _ _ h => h, fun i => ⟨i, rfl⟩⟩
-  · exact fun _ _ => rfl
-
 /-- Compiling with tagged calls and then filling them in batches gives a trivalent compiler
 with coefficient `max (2 * κ) 1`. Its last group can be incomplete. Wires joining calls,
 including calls in that group, count once in the resulting network. -/

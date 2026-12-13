@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 public import Mathlib.Algebra.Order.Floor.Div
-import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 import Mathlib.Tactic.Ring
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Joint replacements with partially occupied batches
@@ -47,38 +46,6 @@ def groupPorts (w : W) : (N.group g).Port w ≃ Σ v : {v // g v = w}, N.Port v.
   right_inv := by rintro ⟨⟨v, hv⟩, ⟨p, hp⟩⟩; cases hp; rfl
 
 end Group
-
-section Partial
-
-variable {R L T S U H : Type*} [Finite L] [Fintype T] [Fintype S] [Fintype U] [Fintype H]
-  [DecidableEq H] [CommSemiring R] (D : OpenBitNetwork R (T × L) U H)
-
-/-- All occupied slots may use the same batch verifier, including a final partial group. Pinning
-the remaining slots to an accepted assignment retains the verifier's vertices and internal wires. -/
-theorem exists_pin_batch (hd : D.Trivalent) (slot : S ↪ T) (table : (L → Bool) → R)
-    (accepted : L → Bool) (ha : table accepted = 1)
-    (hD : ∀ x, D.contraction x = ∏ t, table (fun l => x (t, l))) :
-    ∃ M : OpenBitNetwork R (S × L) U H, M.toMultigraph = D.toMultigraph ∧ M.Trivalent ∧
-      ∀ x, M.contraction x = ∏ s, table (fun l => x (s, l)) := by
-  classical
-  let e := slot.prodMap (Function.Embedding.refl L)
-  obtain ⟨M, hg, _, ht, _, hM⟩ := D.exists_pin hd e (fun p => accepted p.2)
-  refine ⟨M, hg, ht, fun x => ?_⟩
-  rw [hM, hD]
-  symm
-  apply Finset.prod_of_injOn slot slot.injective.injOn (fun _ _ => Finset.mem_univ _)
-  · intro t _ ht
-    convert! ha using 2
-    funext l
-    apply Function.extend_apply'
-    rintro ⟨⟨s, l'⟩, hs⟩
-    exact ht ⟨s, Finset.mem_univ _, congrArg Prod.fst hs⟩
-  · intro s _
-    congr 1
-    funext l
-    exact (e.injective.extend_apply x _ (s, l)).symm
-
-end Partial
 
 section Batch
 
@@ -126,13 +93,13 @@ theorem exists_replace_call_batches {I O C G E L U H T : Type} [Finite I] [Finty
       ∀ x, M.contraction x = N.contraction x := by
   classical
   let := Fintype.ofFinite G
-  choose B _ ht hB using fun b => D.exists_pin_batch hd (slot b) table accepted ha hD
+  choose B _ ht _ hB using fun b => D.exists_pin_batch hd (slot b) table accepted hD
   let g := Sum.map (id : O → O) batch
   obtain ⟨W, F, iW, iF, dF, M, hM, hsize, heval⟩ := exists_replace_call_family (N.group g) B
     (N.batchPorts batch ports) (fun o => (Nat.card_congr (N.ordinaryPorts batch o)).le.trans (ho o))
     ht (fun b α x => by
       rw [hB]
-      simp only [group]
+      simp only [ha, one_pow, one_mul, group]
       symm
       let : DecidablePred (fun v : O ⊕ C => Sum.map id batch v = .inr b) :=
         fun _ => Classical.propDecidable _

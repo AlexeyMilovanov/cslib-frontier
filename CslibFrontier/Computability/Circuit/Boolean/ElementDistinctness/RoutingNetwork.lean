@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import Mathlib.Logic.Equiv.Bool
 import Mathlib.Tactic.DeriveFintype
@@ -28,6 +29,11 @@ number of lists, including networks that share their internal wires among lists.
 This sharpens the construction in [OpenAI2026MatrixExponentNineFourths, “Checking a tagged
 permutation”]. At the paper's exact word width, `exists_taggedPermutationNetwork` uses the
 given network once and bounds the new volume by the old volume over any commutative ring.
+
+The batch restriction step fixes the unused copies to the accepted identity delivery. It is
+the pinning operation used in
+[the Lean companion's batch truncation](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Tagged/Reduction.lean#L218-L246).
+Here pinning removes exterior ports directly from an open network.
 -/
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
@@ -48,6 +54,19 @@ public inductive RoutingBit (h : ℕ) where
 @[expose] public def TaggedPermutation {h : ℕ} (z : RoutingBit h → Bool) : Prop :=
   let dest (i : Fin (2 ^ h)) := BitString.equivFin h fun b => z (.tag i b)
   Bijective dest ∧ ∀ i b, z (.input i b) = z (.output (dest i) b)
+
+/-- Every row requests its own position, with both payload lists set to zero. -/
+public def identityDelivery (h : ℕ) : RoutingBit h → Bool
+  | .tag i b => (BitString.equivFin h).symm i b
+  | .input _ _ | .output _ _ => false
+
+/-- The identity delivery is accepted at every width, including width zero. -/
+public theorem taggedPermutation_identityDelivery (h : ℕ) :
+    TaggedPermutation (identityDelivery h) := by
+  constructor
+  · simp only [identityDelivery, Equiv.apply_symm_apply]
+    exact ⟨fun _ _ h => h, fun i => ⟨i, rfl⟩⟩
+  · exact fun _ _ => rfl
 
 private abbrev Live (n k : ℕ) :=
   (Fin n × Fin (Nat.clog 2 n)) ⊕ (Fin n × Fin k) ⊕ (Fin n × Fin k)
@@ -266,6 +285,29 @@ public theorem exists_taggedPermutationNetwork {R V E : Type*} [CommRing R] [Fin
   refine ⟨M, hgraph, hM, hvol, fun z => (hc z).trans <| Finset.prod_congr rfl fun i _ => ?_⟩
   refine Eq.trans (Finset.sum_congr ?_ (fun _ _ => rfl)) (sum_routing R h (fun j => z (i, j)))
   exact congrArg (fun inst => @Finset.univ _ inst) (Subsingleton.elim _ _)
+
+open scoped Classical in
+/-- The batch restriction step of the reduction from distinctness to a wider tagged test.
+After the signed comparison, fix all but the first `s` tagged copies to the accepted identity
+delivery. The original multigraph is retained and the discarded tagged ports are deducted
+from the initial volume. In particular `s` can be the largest power of two at most `t`. -/
+public theorem exists_restrictedTaggedPermutationNetwork {R V E : Type*} [CommRing R]
+    [Fintype V] [Fintype E] [DecidableEq E] {s t h : ℕ} (hst : s ≤ t)
+    (N : OpenBitNetwork R (Fin t × Fin (2 ^ (h + 1) * (2 * (h + 1)))) V E) (hN : N.Trivalent)
+    (hED : ∀ z, N.contraction z = ∏ i : Fin t,
+      if elementDistinctness (2 ^ (h + 1)) (2 * (h + 1)) (fun q => z (i, q)) then 1 else 0) :
+    ∃ M : OpenBitNetwork R (Fin s × RoutingBit h) V E, M.toMultigraph = N.toMultigraph ∧
+      M.Trivalent ∧ M.volume + (t - s) * Nat.card (RoutingBit h) ≤ N.volume ∧
+      ∀ z, M.contraction z = ∏ i : Fin s,
+        if TaggedPermutation (fun q => z (i, q)) then 1 else 0 := by
+  classical
+  obtain ⟨T, hg, ht, hv, hc⟩ := exists_taggedPermutationNetwork N hN hED
+  let table (z : RoutingBit h → Bool) : R := if TaggedPermutation z then 1 else 0
+  obtain ⟨M, hg', hm, hvol, hcon⟩ :=
+    T.exists_pin_batch ht (Fin.castLEEmb hst) table (identityDelivery h) hc
+  refine ⟨M, hg'.trans hg, hm, ?_, fun z => ?_⟩
+  · exact (by simpa only [Fintype.card_fin] using hvol.le : _ ≤ T.volume).trans hv
+  · simpa only [table, taggedPermutation_identityDelivery, ite_true, one_pow, one_mul] using hcon z
 
 open scoped Classical in
 /-- A Boolean circuit testing distinctness of records of width `2 * (h + 2)` realizes the
