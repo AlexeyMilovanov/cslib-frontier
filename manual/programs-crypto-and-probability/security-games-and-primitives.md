@@ -3644,6 +3644,43 @@ p. 294). The collision for `H₁ ‖ H₂` at the end of §8.4.1 is not stated. 
 show that 45 calls give an 8-collision with probability at least `3/4` for every compression
 function with one-bit chaining values and eight-bit blocks.
 
+For warrant-based Schnorr proxy signatures in the random-oracle model (following warrant-based
+delegation of Mambo–Usuda–Okamoto 1996, the Kim–Park–Won 1997 construction, and the malicious-proxy
+security framing of Boldyreva–Palacio–Warinschi ACM CCS 2003 / J. Cryptology 2012, instantiated
+for a single honest proxy `(pkO, pkP)` over Schnorr signatures and general/multiple-forking ROM
+analyses of Schnorr 1991, Pointcheval–Stern 2000, and Bellare–Neven 2006), import
+[`ProxySignature/Scheme.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean),
+[`ProxySignature/ForkPass.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/ForkPass.lean),
+and [`ProxySignature/Security.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Security.lean),
+building over a `DecodablePrimeOrderGroupFamily` on top of the algebraic protocol in
+[`ProxySignature.lean`](../../CslibFrontier/Crypto/Protocols/ProxySignature.lean). `Scheme.lean`
+provides encoded word structures `WordDelegation`, `WordProxySig`, and `ProxyWarrantKeys`
+(`encodeDelegation`, `decodeWordDelegation`, `decodeWordProxySig`,
+`decodeProxyWarrantKeys`), domain-separated hash points `proxyHwPoint` and `proxyHmPoint`,
+polynomial-time verifiers (`proxyVerifyDelegationWord`, `proxyVerifyWord`), original-signer
+two-fork extractor `proxyExtractOriginalSk`, native ROM algorithms (`proxyDelegateROM`,
+`proxySignROM`, `proxyVerifyROM`, with completeness `eval_proxyVerifyROM_honest_eq_one`), and
+malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA` via `wordProxyWarrantEufCmaGame` and
+`proxyWarrantNativeROMScheme`, where the proxy signer receives `(pkO, pkP, skP)` and queries the
+delegation and shared random oracles for a fresh warrant forgery). It also defines the dishonest
+original-signer protection game `wordProxyProtectionGame` and proves that KPW97 fails proxy
+protection (`not_proxyProtected_kpw97` via `originalSignerCancellationForger` and
+`succProbability_originalSignerCancellation_eq_one`, winning with probability `1`). `ForkPass.lean`
+certifies the strict-PPT single-pass forking harness `proxyForkPass` (`isPPTOn_proxyForkPass`,
+`eval_proxyForkPass`) and bridges the native game to `typedProxyWarrantEufCmaGame`
+(`typedProxyProgram`). `Security.lean` constructs the uniform strict-PPT two-order forking
+discrete-logarithm extractor `proxyForkingAdversary` (`isPPTOn_proxyForkingAdversary`) — branching
+between a 2-pass `Hw`-fork extractor for `skO` and a 4-pass nested `Hm`-then-`Hw` fork — and
+proves `succProbability_wordProxyWarrantEufCmaGame_le` and
+`PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme` (`F.ProxyWarrantEUFCMA` from
+`F.DiscreteLog fun n => PMF.pure (description n)`, `PolynomiallyBounded` description lengths,
+polynomial-time `width`, `2 ^ width n ≤ F.order (description n)`, and negligible
+`1 / 2 ^ width n`; general random setups, strong unforgeability, and dishonest-original protection
+under modified key derivation are out of scope). Concrete `d23` checks, a strict oracle-PPT
+forger client, unconditional Bertrand-prime parameter instantiation over `decodablePrimeFields`,
+and the probability-`1` KPW97 cancellation attack are exercised in
+[`CslibFrontierTests/Crypto/ProxySignatureSecurity.lean`](../../CslibFrontierTests/Crypto/ProxySignatureSecurity.lean).
+
 ## Commitments and ideal distributions
 
 To state a commitment scheme and its games as programs, import [Commitment/Scheme.lean](../../CslibFrontier/Crypto/Computational/Commitment/Scheme.lean). `Commitment.Scheme K M C O` has typed key, message, commitment and opening spaces, with key generation and commitment as `ProbComp` programs and a Boolean `verify`. `hidingExperiment` draws a key and runs `lrExperiment` on the commitment component. `bindingExperiment` asks for a `BindingCollision`, two distinct messages opened against one commitment. `PerfectlyHidingAt S k` makes every message's commitment law equal at key `k`. At such a key, the left-or-right advantage is zero (`Scheme.advantage_lrExperiment_eq_zero`). `Scheme.advantage_hidingExperiment_le` bounds the hiding advantage by the probability that key generation lands outside a perfectly hiding set. The Pedersen instance `pedersen d` at a fixed group description is correct (`pedersen_correct`) and perfectly hiding at every key `h ≠ 0` (`pedersen_perfectlyHidingAt`). The zero key, drawn with probability `1 / q`, is the only loss, so `advantage_pedersen_hidingExperiment_le` gives at most `1 / q`. `succProbability_pedersen_bindingExperiment_le` bounds binding by the discrete-logarithm advantage of the explicit reduction `pedersenToDL`, which reads off `α = (r₁ - r₀)⁻¹ * (m₀ - m₁)` from two openings. These are fixed-parameter statements and make no efficiency claim. The [checked clients](../../CslibFrontierTests/Crypto/CommitmentScheme.lean) cover a perfectly hiding scheme whose binding success is one; the [Pedersen clients](../../CslibFrontierTests/Crypto/PedersenCommitment.lean) instantiate both bounds on a group of order `11`.

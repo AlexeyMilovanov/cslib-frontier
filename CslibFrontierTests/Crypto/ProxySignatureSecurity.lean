@@ -1,0 +1,231 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (test)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.ProxySignature.Security
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.PPT
+import CslibFrontierTests.Crypto.PrimeFieldGroups
+import Mathlib.NumberTheory.Bertrand
+import Mathlib.Tactic.NormNum.Prime
+
+/-!
+# Warrant-based Schnorr proxy signature ROM security tests
+
+Exercises the public theorems and explicit reductions of
+`CslibFrontier.Crypto.Computational.ProxySignature.{Scheme, ForkPass, Security}`:
+
+* Concrete `d23` (`q = 11`, `m = 3`) completeness (`eval_proxyVerifyROM_honest_eq_one`),
+  malformed commitment rejection (`proxyVerifyWord`), and two-fork original-signer secret
+  extraction (`proxyExtractOriginalSk`).
+* Malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA`) for `schnorrDecodableGroups` via
+  `DiscreteLog.warrantEufCma_proxyNativeROMScheme` and an explicit strict oracle-PPT forger
+  querying both random oracles.
+* Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
+  `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, leaving only `DiscreteLog`.
+* Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
+-/
+
+set_option linter.privateModule false
+
+noncomputable section
+
+namespace CslibFrontierTests.Crypto.ProxySignatureSecurity
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols
+open Cslib.Crypto.ProxySignature ROMSignature DecodablePrimeOrderGroupFamily
+open Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### Concrete `d23` (`q = 11`, `m = 3`) native ROM and word-codec checks -/
+
+private def d23 : schnorrDecodableGroups.Desc :=
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+
+example : 2 ^ 3 ≤ schnorrDecodableGroups.order d23 := by decide
+
+-- Honest delegation + derived proxy signing + native ROM verification accepts with probability 1.
+example (d : schnorrDecodableGroups.Desc)
+    (xO xP : ZMod (schnorrDecodableGroups.order d)) :
+    let pkO := schnorrDecodableGroups.encode d (xO • schnorrDecodableGroups.generator d)
+    let skO := schnorrDecodableGroups.toPrimeOrderGroupFamily.encScalar d xO
+    let pkP := schnorrDecodableGroups.encode d (xP • schnorrDecodableGroups.generator d)
+    let skP := schnorrDecodableGroups.toPrimeOrderGroupFamily.encScalar d xP
+    let reply : Unit × List Bool → StateT (List (List Bool × BitString 3)) PMF (List Bool) :=
+      fun q cache => ((oracle (BitString 3) q.2).run cache).map (Prod.map List.ofFn id)
+    ((ProbOracleComp.runWith reply (do
+      let delWord ← schnorrDecodableGroups.proxyDelegateROM 5 d 3 skO pkP [true]
+      let del := decodeWordDelegation.decode delWord
+      let skProxy := schnorrDecodableGroups.proxyDeriveSkWord (d, skP, del)
+      let sigWord ← schnorrDecodableGroups.proxySignROM 5 d 3 skProxy del [false, true]
+      schnorrDecodableGroups.proxyVerifyROM d 3 pkO pkP [false, true] sigWord) []).map
+      Prod.fst) true = 1 :=
+  schnorrDecodableGroups.eval_proxyVerifyROM_honest_eq_one 5 d 3 xO xP [true] [false, true]
+
+-- Non-canonical group word `Nat.bits 32` is rejected cleanly by `proxyVerifyWord`.
+example (pkO pkP : List Bool) (hwOut hmOut : List Bool) :
+    schnorrDecodableGroups.proxyVerifyWord
+      (d23, pkO, pkP, ⟨[true], Nat.bits 32, Nat.bits 9, Nat.bits 5⟩, hwOut, hmOut) =
+    false := by
+  have hf : schnorrDecodableGroups.isElem (d23, Nat.bits 32) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    decide
+  simp only [DecodablePrimeOrderGroupFamily.proxyVerifyWord, hf, Bool.false_and]
+
+-- Two accepting responses modulo 11 recover `xO = 3` cleanly via `proxyExtractOriginalSk`.
+example :
+    schnorrDecodableGroups.proxyExtractOriginalSk d23
+      (Nat.bits 5) (Nat.bits 0) (Nat.bits 6) (Nat.bits 3) = Nat.bits 3 := by
+  decide
+
+/-! ### Explicit malicious-proxy warrant-EUF-CMA client over `schnorrDecodableGroups` -/
+
+private noncomputable def warrantForgerCore (p : List Bool × List Bool) :
+    FunctionOracleComp Bool (List Bool × List Bool) := do
+  let hwOut ← List.take 3 <$> ProbOracleComp.query (true, proxyHwPoint ([true], p.2, p.1))
+  let _ ← List.take 3 <$> ProbOracleComp.query (true, proxyHmPoint ([true], p.1, [false], p.2))
+  return ([true], encWordProxySig ⟨[true], p.1, p.2, hwOut⟩)
+
+private noncomputable def warrantForger (_n : ℕ) (keysWord : List Bool) :
+    FunctionOracleComp Bool (List Bool × List Bool) :=
+  let keys := decodeProxyWarrantKeys.decode keysWord
+  warrantForgerCore (keys.pkO, keys.pkP)
+
+private theorem warrantForger_ppt : IsOraclePPT (encProd encBits encBits) warrantForger := by
+  have hcore : IsOraclePPTOn (encProd encBits encBits) (encProd encBits encBits)
+      warrantForgerCore := by
+    ppt [warrantForgerCore]
+  have hprep : ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        let keys := decodeProxyWarrantKeys.decode p.2
+        (keys.pkO, keys.pkP))
+      (encProd encUnary encBits) (encProd encBits encBits) := by
+    fun_prop
+  exact (hcore.preprocess hprep).isOraclePPT.congr fun _ _ _ _ _ => rfl
+
+example (description : ℕ → schnorrDecodableGroups.Desc)
+    (hdescription : PolynomiallyBounded fun n =>
+      (schnorrDecodableGroups.encDesc (description n)).length)
+    (width : ℕ → ℕ) (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hwq : ∀ n, 2 ^ width n ≤ schnorrDecodableGroups.order (description n))
+    (hDL : schnorrDecodableGroups.DiscreteLog fun n => PMF.pure (description n))
+    (hchallenge : Negligible fun n => (1 / 2 ^ width n : ℝ≥0)) :
+    schnorrDecodableGroups.ProxyWarrantEUFCMA description width ∧
+    (Negligible fun n => Game.succProbability (wordProxyWarrantEufCmaGame
+      (encBitString (width n))
+      (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (width n))
+      (warrantForger n))) := by
+  have hsec : schnorrDecodableGroups.ProxyWarrantEUFCMA description width :=
+    hDL.warrantEufCma_proxyNativeROMScheme hdescription hwidth hwq hchallenge
+  exact ⟨hsec, hsec.negligible_succProbability warrantForger warrantForger_ppt⟩
+
+/-! ### Unconditional parameter instantiation via Bertrand primes -/
+
+open CslibFrontierTests.Crypto.PrimeFieldGroups
+
+private def isElemPrimeField (p : PrimeDesc × List Bool) : Bool :=
+  (ofBits p.2).bits == p.2 && decide (ofBits p.2 < p.1.val)
+
+private def decodePrimeField (d : PrimeDesc) (w : List Bool) : Option (ZMod d.val) :=
+  if isElemPrimeField (d, w) then some (ofBits w : ZMod d.val) else none
+
+private theorem decodePrimeField_encode (d : PrimeDesc) (x : ZMod d.val) :
+    decodePrimeField d (primeFields.encode d x) = some x := by
+  have : NeZero d.val := ⟨d.property.ne_zero⟩
+  have he : isElemPrimeField (d, x.val.bits) = true := by
+    simp only [isElemPrimeField, ofBits_bits, beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
+    exact ZMod.val_lt x
+  change (if isElemPrimeField (d, x.val.bits) then
+    some (ofBits x.val.bits : ZMod d.val) else none) = some x
+  simp only [he, ↓reduceIte, ofBits_bits, ZMod.natCast_zmod_val]
+
+private theorem encode_eq_of_decodePrimeField_eq_some {d : PrimeDesc} {w : List Bool}
+    {x : ZMod d.val} (h : decodePrimeField d w = some x) :
+    w = primeFields.encode d x := by
+  by_cases he : isElemPrimeField (d, w) = true
+  · simp only [decodePrimeField, he, ↓reduceIte, Option.some.injEq] at h
+    subst h
+    simp only [isElemPrimeField, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at he
+    change w = ((ofBits w : ZMod d.val).val).bits
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt he.2, he.1]
+  · simp only [decodePrimeField, he, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+
+private theorem computableInPolyTime_isElemPrimeField :
+    ComputableInPolyTime (fun p : PrimeDesc × List Bool => (decodePrimeField p.1 p.2).isSome)
+      (encProd primeFields.encDesc encBits) encBool := by
+  have hval : ComputableInPolyTime (Subtype.val : PrimeDesc → ℕ) encPrime encNat :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have ha : ComputableInPolyTime (fun p : PrimeDesc × List Bool => ofBits p.2)
+      (encProd encPrime encBits) encNat :=
+    ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd encPrime encBits)
+  have hbeq : ComputableInPolyTime (fun p : PrimeDesc × List Bool => encNat (ofBits p.2) == p.2)
+      (encProd encPrime encBits) encBool :=
+    ComputableInPolyTime.beq
+      (((ComputableInPolyTime.of_eq (encIn := encNat) (encOut := encBits) fun _ => rfl)).comp ha)
+      (ComputableInPolyTime.snd encPrime encBits)
+  have hlt : ComputableInPolyTime (fun p : PrimeDesc × List Bool => decide (ofBits p.2 < p.1.val))
+      (encProd encPrime encBits) encBool :=
+    ComputableInPolyTime.binary_lt.comp
+      (ha.prod (hval.comp (ComputableInPolyTime.fst encPrime encBits)))
+  exact (hbeq.bool_and' hlt).of_enc_eq fun p => by
+    cases h : ((ofBits p.2).bits == p.2 && decide (ofBits p.2 < p.1.val))
+    · simp only [encBool_apply, decodePrimeField, isElemPrimeField, encNat_apply, h,
+        Bool.false_eq_true, ↓reduceIte, Option.isSome_none]
+    · simp only [encBool_apply, decodePrimeField, isElemPrimeField, encNat_apply, h,
+        ↓reduceIte, Option.isSome_some]
+
+private def decodablePrimeFields : DecodablePrimeOrderGroupFamily where
+  toPrimeOrderGroupFamily := primeFields
+  decode := decodePrimeField
+  decode_encode := decodePrimeField_encode
+  encode_eq_of_decode_eq_some := encode_eq_of_decodePrimeField_eq_some
+  computableInPolyTime_isElem := computableInPolyTime_isElemPrimeField
+
+private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
+  Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
+
+private noncomputable def bertrandPrime (n : ℕ) : decodablePrimeFields.Desc :=
+  ⟨(exists_bertrandPrime n).choose, (exists_bertrandPrime n).choose_spec.1⟩
+
+private theorem two_pow_le_order_bertrandPrime (n : ℕ) :
+    2 ^ n ≤ decodablePrimeFields.order (bertrandPrime n) :=
+  (exists_bertrandPrime n).choose_spec.2.1.le
+
+private theorem polynomiallyBounded_bertrandPrime :
+    PolynomiallyBounded fun n => (decodablePrimeFields.encDesc (bertrandPrime n)).length := by
+  refine PolynomiallyBounded.of_forall_le 2 1 fun n => ?_
+  change (exists_bertrandPrime n).choose.bits.length ≤ _
+  have hle := (exists_bertrandPrime n).choose_spec.2.2
+  have hsize : (exists_bertrandPrime n).choose.size ≤ n + 2 := by
+    apply Nat.size_le.mpr
+    have hpos := Nat.two_pow_pos n
+    rw [pow_succ, pow_succ]
+    omega
+  rw [Nat.size_eq_bits_len, pow_one]
+  omega
+
+-- All parameter constraints are discharged unconditionally for Bertrand primes; only DiscreteLog
+-- remains (which fails for additive `ZMod p`).
+example (hDL : decodablePrimeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+    decodablePrimeFields.ProxyWarrantEUFCMA bertrandPrime fun n => n :=
+  hDL.warrantEufCma_proxyNativeROMScheme polynomiallyBounded_bertrandPrime
+    (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
+
+/-! ### Dishonest original-signer proxy-protection break (`KPW97` cancellation attack) -/
+
+example :
+    ¬ (∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),
+        IsOraclePPT (encProd encBits encBits) forger →
+        Negligible fun n => Game.succProbability
+          (schnorrDecodableGroups.wordProxyProtectionGame d23 3 n (forger n))) :=
+  schnorrDecodableGroups.not_proxyProtected_kpw97
+    (ComputableInPolyTime.const d23) (ComputableInPolyTime.const 3)
+
+end CslibFrontierTests.Crypto.ProxySignatureSecurity
