@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.WordRAM.WordSize
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -25,50 +26,72 @@ tightly packing every logical prefix `[0, S)` into `packedWords S w₁ w₂ = (S
 contiguous `w₂`-bit words starting at `base` (zero trailing slack words beyond ceiling division)
 and preserving caller memory `[0, base)`.
 
-1. **Shared resizable bidirectional register layout and decoding (`rBaseReg`, `rSizeReg`, `rLane`,
-   `rLaneEmb`, `rDecode`, `rBidirMultiMap_size`, `rData_comap_castAdd`, `rDecode_eq`,
+1. **Trailing-parameter binding (`Resizable.SubroutineCode.bindLastInitParam`,
+   `Resizable.StateTransitionImpl.bindLastInitParam`):** Basis-parametric combinators eliminating
+   `Fin.last k_init` via any register-only 2-register initializer rule (such as `doubleWidthInit`),
+   defined alongside the resizable word-size wrappers so callers can specialize the trailing width
+   parameter directly.
+2. **Shared resizable bidirectional register layout and decoding (`rBaseReg`, `rWidthReg`,
+   `rSizeReg`, `rLane`, `rLaneEmb`, `rUniformInitParams`, `rUniformInitParams_ne_rBaseReg`,
+   `rDecode`, `rBidirMultiMap_size`, `rData_comap_castAdd`, `rDecode_eq`,
    `fits_src_of_packed_guard`):** Persistent multi-limb state, `base`, `w₁`, and the logical
    frontier sit in the dedicated prefix/frontier slots of `rBidirRegs r_ds C` (`bidirRegs r_ds C +
    3`), while caller-facing single-word initialization parameters, inputs, and outputs reuse the
    upper `r_ds` lanes (carrying values fitting in `min w₁ w₂` bits). Shared helpers are reused by
    the companion register-reduction and randomized modules.
-2. **Fixed-parameter deterministic `SubroutineCode` and `StateTransitionImpl` (`rInitCode`,
-   `wrapRBidirBody`, `adjustRSubroutineCode`, `rDetInit_exec`, `rDetStep_exec`,
-   `adjustRStateTransition`):** Wraps `Resizable.SubroutineCode (wordBasis isExact) r_ds`
-   and `Resizable.StateTransitionImpl` (starting at `srcBase = 0`) using `compileRCode` over
-   `Basis.exact` (compose with `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`),
-   zeroing non-kept registers after unpacking `outRegs` so demonic `.grow` residue never violates
-   the unique post-state contract `RDemonicExec ... (· = y)`.
-   - **Fixed-parameter `(base, w₁)` `initCode`:** While compiled operation body execution (`code` /
-     `wrapRBidirBody`) is uniform in `(w₁, w₂, base)`, `initCode` specializes to fixed compile-time
-     `(base, w₁)` via `loadWordConstCode` (adding `Θ(log base + log w₁)` constant-loading code size
-     alongside clearing `r * (3 * C)` limbs and packing `k_init` lanes, totaling
-     `rDetInitPrefixSteps` steps while preserving the strict `base + packedWords S_peak w₁ w₂` peak
-     frontier without a speculative `.grow`/`.shrink` probe of `base`). Fully uniform runtime
-     initialization is tracked on `#13297`.
-   - **Regime-guarded width fits (`hw₁_fit`, `hparams_w₁`, `hfit₀_w₁`, `hpeak_w₁`, `hin_fit_w₂`,
-     `hout_fit_w₂`):** Whenever `w₂ ≤ w₁`, `Fits w₁ S` follows directly from `0 < w₂` and
+3. **Uniform deterministic `SubroutineCode` and `StateTransitionImpl` (`rInitCode`,
+   `wrapRBidirBody`, `adjustRSubroutineCode`, `adjustRSubroutineCodeBaseZero`, `rDetInit_exec`,
+   `rDetStep_exec`, `adjustRStateTransitionWith`, `adjustRStateTransition`,
+   `adjustRStateTransitionBaseZero`):** Wraps
+   `Resizable.SubroutineCode (wordBasis isExact) r_ds k_init` and `Resizable.StateTransitionImpl`
+   (starting at `srcBase = 0`) using `compileRCode` over `Basis.exact` (compose with
+   `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`), zeroing non-kept registers
+   after unpacking `outRegs` so demonic `.grow` residue never violates the unique post-state
+   contract `RDemonicExec ... (· = y)`.
+   - **Uniform runtime `initCode`:** Both `initCode` and `code` are completely independent of
+     `(w₁, w₂, base)`, reading `w₁` from the trailing runtime initialization parameter
+     `rWidthReg r_ds C` (`k_init + 1` parameters, `Fin.snoc params w₁`), reusing
+     `WordSize.uniformInitPrefix` with constant prefix size `rDetInitPrefixSteps` (zero
+     `loadWordConstCode` usage and zero trailing slack words). General-`base`
+     `adjustRSubroutineCode` / `adjustRStateTransition` records `base` in `2` steps via
+     `.grow (rBaseReg r_ds C); .shrink`, keeping exact peak frontier
+     `base + packedWords S_peak w₁ w₂` under `1 ≤ cert.spaceBound s₀` (which together with
+     `2 ≤ w₂` and `hfit₀_w₁` implies `1 ≤ w₁`, hence `1 ≤ packedWords (cert.spaceBound s₀) w₁ w₂`).
+     Base-zero `adjustRSubroutineCodeBaseZero` / `adjustRStateTransitionBaseZero` records `0` in
+     `1` step via `.op (.const (rBaseReg r_ds C) 0)` without `1 ≤ cert.spaceBound s₀`. Compose with
+     `Resizable.StateTransitionImpl.bindLastInitParam` (passing `scratch := rBaseReg r_ds C` via
+     `rUniformInitParams_ne_rBaseReg`) to eliminate the trailing `w₁` parameter back to `k_init` for
+     any register-only width rule `initRule`.
+   - **Regime-guarded width fits (`hparams_w₁`, `hfit₀_w₁`, `hpeak_w₁`, `hin_fit_w₂`,
+     `hout_fit_w₂`):** Because `rWidthReg r_ds C` carries `w₁` inside a `w₂`-bounded initial state
+     (and `rBidirRep` embeds `RMultiRel`), `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) is derived inside
+     `rDetInit_exec` and implicit for non-vacuity of `init_exec` and `rBidirRep`. Whenever
+     `w₂ ≤ w₁`, `Fits w₁ S` follows directly from `0 < w₂` and
      `Fits w₂ (base + packedWords S w₁ w₂)` and `Fits w₁ (params j)` follows from `x₀.Bounded w₂`,
      so `hparams_w₁`, `hfit₀_w₁`, and `hpeak_w₁` are guarded by `w₁ < w₂ →`. Symmetrically,
-     `hw₁_fit`, `hin_fit_w₂`, and `hout_fit_w₂` follow automatically when `w₁ ≤ w₂` and are guarded
-     by `w₂ < w₁ →`. In the growing regime (`w₁ < w₂`), `hpeak_w₁` on
-     `adjustRStateTransition` quantifies over all valid `(s, o)` at fixed source width `w₁`
-     (covering fixed-width bounded-capacity instances with `cert.peakSpaceBound s o < 2 ^ w₁`, not
-     asymptotically unbounded `D.State`).
-3. **Companion module:** Base-zero combined word-size and register-count reduction lives in
+     `hin_fit_w₂` and `hout_fit_w₂` follow automatically when `w₁ ≤ w₂` and are guarded by
+     `w₂ < w₁ →`. In the growing regime (`w₁ < w₂`), `hpeak_w₁` quantifies over all represented
+     states `cert.rep s x` and valid operations `D.valid s o` at fixed source width `w₁`.
+4. **Companion module:** Base-zero combined word-size and register-count reduction lives in
    `CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRegisterReduce` (general-`base` reduction
    awaiting `compileRCode_execAbove` is tracked on `#13297`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rBaseReg`, `rSizeReg`, `rLane`, `rLaneEmb`,
-  `rDecode`, `rLaneInput`, `rLaneEncode`, `rBidirRep`: shared resizable bidirectional layout,
-  lane calling-convention adapters, decoder, and representation invariant.
+* `Cslib.DataStructure.WordRAM.Resizable.SubroutineCode.bindLastInitParam`,
+  `Cslib.DataStructure.WordRAM.Resizable.StateTransitionImpl.bindLastInitParam`: basis-parametric
+  trailing initialization-parameter binding combinators for resizable subroutines.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rBaseReg`, `rWidthReg`, `rSizeReg`, `rLane`,
+  `rLaneEmb`, `rUniformInitParams`, `rDecode`, `rLaneInput`, `rLaneEncode`, `rBidirRep`: shared
+  resizable bidirectional layout, lane calling-convention adapters, decoder, and representation
+  invariant.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.rDetStepFactor`, `rDetBodyOverhead`,
   `rDetInitPrefixSteps`, `rDetInitOverhead`: step dilation and additive overhead constants.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.rInitCode`, `wrapRBidirBody`,
-  `adjustRSubroutineCode`, `adjustRStateTransition`: fixed-parameter `(base, w₁)` deterministic
-  bidirectional wrappers for `Resizable.SubroutineCode` and `Resizable.StateTransitionImpl`.
+  `adjustRSubroutineCode`, `adjustRSubroutineCodeBaseZero`, `adjustRStateTransitionWith`,
+  `adjustRStateTransition`, `adjustRStateTransitionBaseZero`: uniform deterministic bidirectional
+  wrappers for `Resizable.SubroutineCode` and `Resizable.StateTransitionImpl` (general `base` and
+  `base = 0`).
 
 ## Main results
 
@@ -88,6 +111,78 @@ and preserving caller memory `[0, base)`.
 
 public section
 
+namespace Cslib.DataStructure.WordRAM.Resizable
+
+open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Resizable Cslib.DataStructure
+
+universe u v z
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of a resizable
+`SubroutineCode` by prepending a 2-register initializer rule `initRule` (writing the bound value
+into `P.initParams (Fin.last k_init)` using `scratch` as temporary storage) to `initCode`, leaving
+`code` untouched. -/
+@[expose] def SubroutineCode.bindLastInitParam {B : Basis} {r_ds k_init : ℕ}
+    (P : SubroutineCode B r_ds (k_init + 1)) (scratch : Fin r_ds) (initRule : Code B 2) :
+    SubroutineCode B r_ds k_init where
+  baseReg := P.baseReg
+  initParams := Fin.castSuccEmb.trans P.initParams
+  input := P.input
+  input_baseReg_false := P.input_baseReg_false
+  initCode := .seq
+    (RCode.ofCode (initRule.rename
+      (fun | 0 => P.initParams (Fin.last k_init) | 1 => scratch : Fin 2 → Fin r_ds)))
+    P.initCode
+  code := P.code
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of a resizable
+`StateTransitionImpl` via a register-only 2-register initializer rule `initRule`, preserving
+`spaceBound`, `peakSpaceBound`, `charge`, `rep`, and `code`. -/
+@[expose] def StateTransitionImpl.bindLastInitParam {B : Basis} {r_ds k_init w base v T_init : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : StateTransitionImpl P D w base (Fin.snoc params v) s₀)
+    (scratch : Fin r_ds) (initRule : Code B 2) (hreg : IsRegOnlyCode initRule)
+    (hscratch : ∀ j, P.initParams j ≠ scratch)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.regs 0 = v) :
+    StateTransitionImpl (P.bindLastInitParam scratch initRule) D w base params s₀ where
+  spaceBound := C.spaceBound
+  peakSpaceBound := C.peakSpaceBound
+  initTime := T_init + C.initTime
+  initPotential := C.initPotential
+  charge := C.charge
+  rep := C.rep
+  potential := C.potential
+  encode := C.encode
+  argMatch := C.argMatch
+  decode := C.decode
+  bounded := C.bounded
+  frontier_le := C.frontier_le
+  rep_supported := C.rep_supported
+  potential_supported := C.potential_supported
+  arguments_fit := C.arguments_fit
+  encode_matches := C.encode_matches
+  init_exec {x₀} hx₀ hfr₀ hpar hfit₀ := by
+    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ :=
+      runWidthRule_execBounded (L := 0) (hscratch (Fin.last k_init)) hreg hinit hx₀.1
+    let r' : RData r_ds := ⟨x'.regs, x'.mem, x₀.frontier⟩
+    have hr'b : r'.Bounded w :=
+      ⟨hx'b, hx₀.2.1, fun a ha => (congrFun hm' a).trans (hx₀.zero_above ha)⟩
+    have hpar' : ∀ j, r'.regs (P.initParams j) = Fin.snoc (α := fun _ => ℕ) params v j :=
+      Fin.lastCases (by simpa [r'] using hv') fun j => by
+        simpa [r'] using (hout _ (fun h => Fin.castSucc_ne_last j (P.initParams.injective h))
+          (hscratch (Fin.castSucc j))).trans (hpar j)
+    obtain ⟨y, hy, hrep, hpot, hmem⟩ := C.init_exec hr'b hfr₀ hpar' hfit₀
+    have hpre := RDemonicExec.of_execBounded (L_peak := base + C.spaceBound s₀)
+      (by
+        rw [hfr₀]
+        exact Nat.le_add_right _ _)
+      (Nat.zero_le _) hx'
+    exact ⟨y, hpre.seq_eq hy, hrep, hpot, fun a ha => (hmem a ha).trans (congrFun hm' a)⟩
+  step_exec := C.step_exec
+
+end Cslib.DataStructure.WordRAM.Resizable
+
 namespace Cslib.DataStructure.WordRAM.Resizable.WordSize
 
 open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Multiword Cslib.WordRAM.Resizable
@@ -103,7 +198,8 @@ universe u v z
 abbrev rBaseReg (r cap : ℕ) : Fin (rBidirRegs r cap) :=
   Fin.castAdd 3 (Fin.castAdd r (multiBaseReg r (3 * cap)))
 
-private abbrev rWidthReg (r cap : ℕ) : Fin (rBidirRegs r cap) :=
+/-- Persistent register holding the logical source word width `w₁` in `rBidirRegs r cap`. -/
+abbrev rWidthReg (r cap : ℕ) : Fin (rBidirRegs r cap) :=
   Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r (3 * cap)))
 
 /-- Persistent register holding the logical word frontier `S` in `rBidirRegs r cap`. -/
@@ -121,6 +217,40 @@ abbrev rLane (r cap : ℕ) (i : Fin r) : Fin (rBidirRegs r cap) :=
     have hv := congrArg Fin.val h
     dsimp [rLane, lane] at hv
     omega)
+
+/-- Embedding lifting `WordSize.uniformInitParams` into `rBidirRegs r cap`, placing caller
+initialization parameters in `rLane` slots and the runtime source word width `w₁` in the trailing
+slot `rWidthReg r cap`. -/
+@[expose] def rUniformInitParams {r k_init : ℕ} (cap : ℕ) (initParams : Fin k_init ↪ Fin r) :
+    Fin (k_init + 1) ↪ Fin (rBidirRegs r cap) where
+  toFun j := Fin.castAdd 3 (uniformInitParams (3 * cap) initParams j)
+  inj' := (Fin.castAdd_injective _ 3).comp <|
+    Fin.snoc_injective_of_injective
+      ((Fin.natAdd_injective r (multiRegs r (3 * cap))).comp initParams.injective)
+      fun ⟨j, hj⟩ => (subWidthReg_disjoint r (3 * cap)).2.2 (initParams j) hj.symm
+
+/-- The trailing slot of `rUniformInitParams` is `rWidthReg r cap`. -/
+@[simp] theorem rUniformInitParams_last {r k_init : ℕ} (cap : ℕ)
+    (initParams : Fin k_init ↪ Fin r) :
+    rUniformInitParams cap initParams (Fin.last k_init) = rWidthReg r cap :=
+  congrArg (Fin.castAdd 3)
+    (Fin.snoc_last (α := fun _ => Fin (bidirRegs r cap)) (subWidthReg r (3 * cap))
+      (fun j => lane r (3 * cap) (initParams j)))
+
+/-- Each initial slot of `rUniformInitParams` is the corresponding caller lane `rLane`. -/
+@[simp] theorem rUniformInitParams_castSucc {r k_init : ℕ} (cap : ℕ)
+    (initParams : Fin k_init ↪ Fin r) (j : Fin k_init) :
+    rUniformInitParams cap initParams (Fin.castSucc j) = rLane r cap (initParams j) :=
+  congrArg (Fin.castAdd 3)
+    (Fin.snoc_castSucc (α := fun _ => Fin (bidirRegs r cap)) (subWidthReg r (3 * cap))
+      (fun j => lane r (3 * cap) (initParams j)) j)
+
+/-- Every slot in `rUniformInitParams cap initParams` is distinct from `rBaseReg r cap`, so
+`rBaseReg r cap` can serve as `scratch` in `Resizable.StateTransitionImpl.bindLastInitParam`. -/
+theorem rUniformInitParams_ne_rBaseReg {r k_init : ℕ} (cap : ℕ)
+    (initParams : Fin k_init ↪ Fin r) (j : Fin (k_init + 1)) :
+    rUniformInitParams cap initParams j ≠ rBaseReg r cap :=
+  (Fin.castAdd_injective _ 3).ne (uniformInitParams_ne_subBaseReg initParams j)
 
 private theorem rBidirMultiMap_castAdd (r cap : ℕ) (j : Fin (multiRegs r (3 * cap))) :
     rBidirMultiMap r cap (Fin.castAdd 1 j) = Fin.castAdd 3 (Fin.castAdd r j) :=
@@ -251,14 +381,17 @@ abbrev rDetStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
 abbrev rDetBodyOverhead (r C w₁ w₂ k_in k_out : ℕ) : ℕ :=
   detBodyOverhead r C w₁ w₂ + ioOverhead (3 * C) k_in k_out + rBidirRegs r C
 
-/-- Instruction count of the fixed-parameter `(base, w₁)` initialization prefix writing `base`,
-`w₁`, logical frontier `0`, and packed `initParams` (scales as `Θ(log base + log w₁)`). -/
-abbrev rDetInitPrefixSteps (r C k_init base w₁ : ℕ) : ℕ :=
-  r * (3 * C) + 3 * (Nat.log 2 base + 1) + 3 * (Nat.log 2 w₁ + 1) + 1 + packSteps (3 * C) k_init
+/-- Instruction count of the uniform initialization prefix recording `base` (`1` step via
+`const` when `baseZero = true`, `2` steps via `.grow`/`.shrink` when `baseZero = false`), zeroing
+the logical frontier and `r * (3 * C)` multi-limb registers, and packing `k_init` parameter lanes.
+Independent of `base`, `w₁`, and `w₂`. -/
+abbrev rDetInitPrefixSteps (r C k_init : ℕ) (baseZero : Bool := false) : ℕ :=
+  (if baseZero then 1 else 2) + 1 + uniformInitPrefixSteps r (3 * C) k_init
 
-/-- Additive initialization instruction overhead of `adjustRSubroutineCode`. -/
-abbrev rDetInitOverhead (r C k_init base w₁ w₂ : ℕ) : ℕ :=
-  rDetInitPrefixSteps r C k_init base w₁ + detBodyOverhead r C w₁ w₂ + rBidirRegs r C
+/-- Additive initialization instruction overhead of `adjustRSubroutineCode` (`baseZero = false`)
+and `adjustRSubroutineCodeBaseZero` (`baseZero = true`), independent of `base`. -/
+abbrev rDetInitOverhead (r C k_init w₁ w₂ : ℕ) (baseZero : Bool := false) : ℕ :=
+  rDetInitPrefixSteps r C k_init baseZero + detBodyOverhead r C w₁ w₂ + rBidirRegs r C
 
 private def liftBidirR {r C : ℕ} (c : Code .exact (bidirRegs r C)) :
     RCode .exact (rBidirRegs r C) :=
@@ -394,99 +527,83 @@ theorem rMultiRel_of_extend {r C base w₁ w₂ : ℕ} {src : RData r}
     rw [Data.extend_regs_of_forall_ne _ _ _ fun j h => by fin_index [rSizeReg]]
     exact hsz
 
-private def bidirInitPrefix (r C k_init base w₁ : ℕ) (initParams : Fin k_init → Fin r) :
-    Code .exact (bidirRegs r C) :=
-  .seq (clearCode (List.ofFn (Fin.castLE (show r * (3 * C) ≤ bidirRegs r C by
-    dsimp [bidirRegs, multiRegs]
-    omega)))) <|
-  .seq (loadWordConstCode (subBaseReg r (3 * C)) (subCurReg r (3 * C)) base) <|
-  .seq (loadWordConstCode (Fin.castAdd r (multiWidthReg r (3 * C))) (subCurReg r (3 * C)) w₁) <|
-  packSelectedRegs r (3 * C) (List.ofFn initParams)
+private theorem probeBase_exec {B : Basis} {r w₂ L_peak : ℕ} {dst : Fin r} {x : RData r}
+    (hx : x.Bounded w₂) (hL : x.frontier + 1 ≤ L_peak) (hfit : Fits w₂ (x.frontier + 1)) :
+    RDemonicExec (B := B) w₂ L_peak (.seq (.grow dst) .shrink) x 2 (· = x.set dst x.frontier) :=
+  RDemonicExec.grow_seq (T := 1) hL hfit fun _ hm =>
+    RDemonicExec.shrink hL (Nat.le_add_left 1 _) (by simp [clear_demonicGrow_eq hx hm, RData.set])
 
-private def rInitPrefixCode (r C k_init base w₁ : ℕ) (initParams : Fin k_init → Fin r) :
-    RCode .exact (rBidirRegs r C) :=
-  .seq (.op (.const (rSizeReg r C) 0)) (liftBidirR (bidirInitPrefix r C k_init base w₁ initParams))
+private def rInitPrefixCode (baseZero : Bool) (r C k_init : ℕ)
+    (initParams : Fin k_init → Fin r) : RCode .exact (rBidirRegs r C) :=
+  .seq (if baseZero then .op (.const (rBaseReg r C) 0)
+    else .seq (.grow (rBaseReg r C)) .shrink) <|
+  .seq (.op (.const (rSizeReg r C) 0))
+    (liftBidirR (uniformInitPrefix r (3 * C) k_init initParams))
 
-private theorem rInitPrefixCode_exec {r C k_init base w₁ w₂ L_peak : ℕ}
+private theorem rInitPrefixCode_exec {baseZero : Bool} {r C k_init base w₁ w₂ L_peak : ℕ}
     (initParams : Fin k_init ↪ Fin r) (params : Fin k_init → ℕ)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁)
-    (hparams_w₁ : ∀ j, Fits w₁ (params j)) {x₀ : RData (rBidirRegs r C)}
-    (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base) (hL : base ≤ L_peak)
-    (hpar : ∀ j, x₀.regs (rLane r C (initParams j)) = params j) :
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    {x₀ : RData (rBidirRegs r C)} (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
+    (hbase : if baseZero then base = 0 else base + 1 ≤ L_peak ∧ Fits w₂ (base + 1))
+    (hpar : ∀ j, x₀.regs (rUniformInitParams C initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j) :
     ∃ (u : RData (rBidirRegs r C)) (src₀ : RData r),
-      RDemonicExec w₂ L_peak (rInitPrefixCode r C k_init base w₁ initParams) x₀
-        (rDetInitPrefixSteps r C k_init base w₁) (· = u) ∧
+      RDemonicExec w₂ L_peak (rInitPrefixCode baseZero r C k_init initParams) x₀
+        (rDetInitPrefixSteps r C k_init baseZero) (· = u) ∧
       u.Bounded w₂ ∧ u.mem = x₀.mem ∧ u.frontier = base ∧
       RMultiRel r (3 * C) base w₁ w₂ src₀ (u.comap (rBidirMultiMap r C)) ∧
       src₀.frontier = 0 ∧ ∀ j, src₀.regs (initParams j) = params j := by
-  let u₀ := x₀.set (rSizeReg r C) 0
-  have hu₀_bdd : u₀.Bounded w₂ := hx₀.set (fits_zero w₂)
-  let clearDs : List (Fin (bidirRegs r C)) := List.ofFn
-    (Fin.castLE (show r * (3 * C) ≤ bidirRegs r C by fin_index [bidirRegs, multiRegs]))
-  obtain ⟨z₁, h1, hclr₁, hm₁, hkp₁⟩ := exec_clearCode (w := w₂) clearDs
-    (u₀.toData.comap (Fin.castAdd 3))
-  obtain ⟨z₂, h2, hb₂, hm₂, hr₂⟩ := loadWordConstCode_exec (dst := subBaseReg r (3 * C))
-    (tmp := subCurReg r (3 * C)) (by fin_index [subBaseReg, subCurReg, multiBaseReg, multiScratch])
-    base (hfr₀ ▸ hx₀.2.1) z₁
-  obtain ⟨z₃, h3, hw₃, hm₃, hr₃⟩ := loadWordConstCode_exec
-    (dst := Fin.castAdd r (multiWidthReg r (3 * C))) (tmp := subCurReg r (3 * C))
-    (by fin_index [multiWidthReg, subCurReg, multiScratch]) w₁ hw₁_fit z₂
-  have hz₃b := h3.bounded (h2.bounded (h1.bounded (hu₀_bdd.1.comap _)))
-  have hz₃_reg {q : Fin (bidirRegs r C)} (hw : q ≠ Fin.castAdd r (multiWidthReg r (3 * C)))
-      (hc : q ≠ subCurReg r (3 * C)) (hb : q ≠ subBaseReg r (3 * C)) : z₃.regs q = z₁.regs q :=
-    (hr₃ q hw hc).trans (hr₂ q hb hc)
-  have hz₃_low (i : Fin r) (k : Fin (3 * C)) :
-      z₃.regs (Fin.castAdd r (multiLimb r (3 * C) i k)) = 0 :=
-    let hlt := multiLimb_lt r (3 * C) i k
-    (hz₃_reg (by fin_index [multiWidthReg]) (by fin_index [subCurReg, multiScratch])
-      (by fin_index [subBaseReg, multiBaseReg])).trans <|
-      hclr₁ _ (List.mem_ofFn.mpr ⟨⟨_, hlt⟩, Fin.ext rfl⟩)
-  have hrel₃ :
-      MultiRel r (3 * C) base 0 w₁ w₂ ⟨fun _ => 0, fun _ => 0⟩ (z₃.comap (Fin.castAdd r)) :=
-    ⟨hz₃b.comap _, fun _ => fits_zero w₁,
-      (hr₃ _ (by fin_index [multiBaseReg, multiWidthReg])
-        (by fin_index [multiBaseReg, subCurReg, multiScratch])).trans hb₂, hw₃,
-      fun i _ hj => let ⟨k, hk⟩ := List.mem_ofFn.mp hj
-        hk ▸ hz₃_low i k ▸ Nat.zero_lt_of_lt (one_lt_radix hw₂),
-      fun i => value_eq_zero_of_forall fun _ hj => let ⟨k, hk⟩ := List.mem_ofFn.mp hj
-        hk ▸ hz₃_low i k,
-      packedMem_zero (by omega) fun _ hlo hhi =>
-        absurd hlo (Nat.not_le.mpr (by simpa [packedWords_zero] using hhi))⟩
-  have hz₃_par (j : Fin k_init) : z₃.regs (lane r (3 * C) (initParams j)) = params j :=
-    (hz₃_reg (by fin_index [lane, multiWidthReg, multiRegs, multiScratchCount])
-      (by fin_index [lane, subCurReg, multiScratch, multiRegs, multiScratchCount])
-      (by fin_index [lane, subBaseReg, multiBaseReg, multiRegs, multiScratchCount])).trans <|
-      (hkp₁ _ fun hm => let ⟨k, hk⟩ := List.mem_ofFn.mp hm
-        absurd k.isLt (by fin_index [lane, multiRegs])).trans <|
-      (Function.update_of_ne (by fin_index [rSizeReg, bidirRegs]) _ _).trans (hpar j)
-  obtain ⟨z₄, h4, hz₄b, hm₄, _, hr₄⟩ := packSelectedRegs_exec hw₂
-    (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)) (List.ofFn initParams) hz₃b hrel₃
-    fun _ hi => let ⟨j, hj⟩ := List.mem_ofFn.mp hi
-      hj ▸ hz₃_par j ▸ hparams_w₁ j
-  have hm_eq := hm₄.trans (hm₃.trans (hm₂.trans hm₁))
-  have he := (RDemonicExec.const (d := rSizeReg r C) (hfr₀ ▸ hL) (fits_zero w₂)).seq_eq
-    (liftBidirR_exec (c := bidirInitPrefix r C k_init base w₁ initParams) (x := u₀) (hfr₀ ▸ hL)
-      ⟨isRegOnly_clearCode _, loadWordConstCode_isRegOnlyCode ..,
-        loadWordConstCode_isRegOnlyCode .., packSelectedRegs_isRegOnlyCode ..⟩
-      (h1.seq (h2.seq (h3.seq h4))))
-  let srcD := updateFromLanes r (3 * C) (List.ofFn initParams) z₃.regs ⟨fun _ => 0, fun _ => 0⟩
-  obtain ⟨hub, hru⟩ := rMultiRel_of_extend (src := ⟨srcD.regs, fun _ => 0, 0⟩)
-    ⟨⟨hr₄.src_regs_lt, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩ hu₀_bdd hz₄b hm_eq hr₄
-    (by simp [u₀, hfr₀, packedWords_zero]) (by simp [u₀])
-  exact ⟨_, _, he.mono (by
-      simp [clearDs, rDetInitPrefixSteps]
-      omega) fun _ => id,
-    hub, hm_eq, hfr₀, hru, rfl, fun j => by simp [srcD, updateFromLanes, hz₃_par j]⟩
+  have hL : base ≤ L_peak := by
+    cases baseZero
+    · exact Nat.le_of_succ_le hbase.1
+    · exact (show base = 0 from hbase) ▸ Nat.zero_le _
+  let u₁ := x₀.set (rBaseReg r C) base
+  have hbase_exec : RDemonicExec (B := .exact) w₂ L_peak
+      (if baseZero then .op (.const (rBaseReg r C) 0) else .seq (.grow (rBaseReg r C)) .shrink)
+      x₀ (if baseZero then 1 else 2) (· = u₁) := by
+    cases baseZero
+    · simpa [u₁, hfr₀] using probeBase_exec hx₀ (hfr₀ ▸ hbase.1) (hfr₀ ▸ hbase.2)
+    · simpa [u₁, show base = 0 from hbase] using
+        RDemonicExec.const (d := rBaseReg r C) (hfr₀ ▸ hL) (fits_zero w₂)
+  let u₂ := u₁.set (rSizeReg r C) 0
+  have hu₂_bdd : u₂.Bounded w₂ := (hx₀.set (hfr₀ ▸ hx₀.2.1)).set (fits_zero w₂)
+  have hb₂ : (u₂.toData.comap (Fin.castAdd 3)).regs (subBaseReg r (3 * C)) = base :=
+    (Function.update_of_ne (by fin_index [rSizeReg, bidirRegs, rBaseReg, multiBaseReg,
+      multiRegs]) _ _).trans (Function.update_self ..)
+  have hw₂_eq : (u₂.toData.comap (Fin.castAdd 3)).regs (subWidthReg r (3 * C)) = w₁ :=
+    (Function.update_of_ne (by fin_index [rSizeReg, bidirRegs, subWidthReg, multiWidthReg,
+      multiRegs]) _ _).trans <|
+    (Function.update_of_ne ((Fin.castAdd_injective _ 3).ne (subWidthReg_disjoint r (3 * C)).1)
+      _ _).trans
+      (by simpa only [rUniformInitParams_last, Fin.snoc_last] using hpar (Fin.last k_init))
+  have hpar₂ (j : Fin k_init) :
+      (u₂.toData.comap (Fin.castAdd 3)).regs (lane r (3 * C) (initParams j)) = params j :=
+    (Function.update_of_ne (by fin_index [rSizeReg, bidirRegs]) _ _).trans <|
+    (Function.update_of_ne
+      (by simpa only [rUniformInitParams_castSucc] using
+        rUniformInitParams_ne_rBaseReg C initParams (Fin.castSucc j)) _ _).trans
+      (by simpa only [rUniformInitParams_castSucc, Fin.snoc_castSucc] using hpar (Fin.castSucc j))
+  obtain ⟨z, srcD, hz, hzb, hzm, hzr, hsrcb, _, hsrcp, hsrcm⟩ :=
+    uniformInitPrefix_exec initParams hw₂ (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC))
+      hparams_w₁ (hu₂_bdd.1.comap _) hb₂ hw₂_eq hpar₂
+  have he := hbase_exec.seq_eq <|
+    (RDemonicExec.const (d := rSizeReg r C) (hfr₀ ▸ hL) (fits_zero w₂)).seq_eq <|
+    liftBidirR_exec (hfr₀ ▸ hL) (uniformInitPrefix_isRegOnlyCode ..) hz
+  obtain ⟨hub, hru⟩ := rMultiRel_of_extend (src := ⟨srcD.regs, srcD.mem, 0⟩)
+    ⟨hsrcb, fits_zero w₁, fun a _ => congrFun hsrcm a⟩ hu₂_bdd hzb hzm hzr
+    (by simp [u₂, u₁, hfr₀, packedWords_zero]) (by simp [u₂])
+  exact ⟨_, _, he.mono (by simp [rDetInitPrefixSteps, Nat.add_assoc]) fun _ => id,
+    hub, hzm, hfr₀, hru, rfl, hsrcp⟩
 
-/-- Fixed-parameter `(base, w₁)` compiled initialization routine for `adjustRSubroutineCode`.
-Materializes `base` and `w₁` at compile time via `loadWordConstCode` (`Θ(log base + log w₁)`
-constant-loading code size alongside clearing `r * (3 * C)` limbs and packing `k_init` lanes,
-totaling `rDetInitPrefixSteps`); uniform runtime initialization is tracked on `#13297`. Specified by
+/-- Uniform compiled initialization routine for `adjustRSubroutineCode` (`baseZero = false`,
+recording `base` in `2` steps via `.grow`/`.shrink`) and `adjustRSubroutineCodeBaseZero`
+(`baseZero = true`, writing `0` in `1` step via `const`), reading `w₁` from `rWidthReg r C` with
+constant prefix length `rDetInitPrefixSteps` independent of `(base, w₁, w₂)`. Specified by
 `rDetInit_exec`. -/
-def rInitCode (isExact : Bool) (C k_init base w₁ : ℕ) {r : ℕ}
+def rInitCode (baseZero isExact : Bool) (C k_init : ℕ) {r : ℕ}
     (initParams : Fin k_init → Fin r) (initCode : RCode (wordBasis isExact) r) :
     RCode .exact (rBidirRegs r C) :=
-  .seq (rInitPrefixCode r C k_init base w₁ initParams) <|
+  .seq (rInitPrefixCode baseZero r C k_init initParams) <|
   .seq (compileRCode isExact C initCode) <|
   RCode.ofCode (clearCode (nonKeptRegsR r C []))
 
@@ -509,18 +626,20 @@ def wrapRBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (
     (o : O) (q : Fin (rBidirRegs r C)) : ℕ :=
   if h : q.val < bidirRegs r C then laneEncode r (3 * C) encode o ⟨q.val, h⟩ else 0
 
-/-- Fixed-parameter `(base, w₁)` bidirectionally word-size-adjusted deterministic Resizable Word
-RAM `SubroutineCode`. Its compiled operation body `code` is uniform in `(w₁, w₂, base)`, whereas
-`initCode` specializes to compile-time `(base, w₁)` via `loadWordConstCode` (adding
-`Θ(log base + log w₁)` constant-loading code size alongside clearing `r_ds * (3 * C)` limbs and
-packing `k_init` lanes, totaling `rDetInitPrefixSteps` steps while preserving the strict
-`base + packedWords S_peak w₁ w₂` peak frontier without a speculative `.grow`/`.shrink` probe of
-`base`). Fully uniform runtime initialization is tracked on `#13297`. -/
-@[expose] def adjustRSubroutineCode (isExact : Bool) (C base w₁ : ℕ) {r_ds k_init : ℕ}
+/-- Uniform bidirectionally word-size-adjusted deterministic Resizable Word RAM `SubroutineCode`
+for arbitrary `base`, completely independent of `(w₁, w₂, base)`. Reads `w₁` from its trailing
+initialization parameter `rWidthReg r_ds C` and discovers `base` in `2` steps via
+`.grow (rBaseReg r_ds C); .shrink` (preserving the exact initialization peak frontier
+`base + packedWords (cert.spaceBound s₀) w₁ w₂` whenever `1 ≤ cert.spaceBound s₀` and `1 ≤ w₁`; in
+`rDetInit_exec` and `adjustRStateTransition`, `1 ≤ w₁` is derived from `2 ≤ w₂`,
+`1 ≤ cert.spaceBound s₀`, and `hfit₀_w₁`). Compose with
+`Resizable.SubroutineCode.bindLastInitParam` to drop the trailing parameter via a 2-register width
+rule. -/
+@[expose] def adjustRSubroutineCode (isExact : Bool) (C : ℕ) {r_ds k_init : ℕ}
     (P : SubroutineCode (wordBasis isExact) r_ds k_init) (inRegs outRegs : List (Fin r_ds)) :
-    SubroutineCode .exact (rBidirRegs r_ds C) k_init where
+    SubroutineCode .exact (rBidirRegs r_ds C) (k_init + 1) where
   baseReg := rBaseReg r_ds C
-  initParams := P.initParams.trans (rLaneEmb r_ds C)
+  initParams := rUniformInitParams C P.initParams
   input := rLaneInput r_ds C P.input
   input_baseReg_false := by
     have hlt : (rBaseReg r_ds C).val < bidirRegs r_ds C := by
@@ -528,10 +647,20 @@ packing `k_init` lanes, totaling `rDetInitPrefixSteps` steps while preserving th
       omega
     simp only [rLaneInput, hlt, ↓reduceDIte]
     exact laneInput_castAdd r_ds (3 * C) P.input (multiBaseReg r_ds (3 * C))
-  initCode := rInitCode isExact C k_init base w₁ P.initParams P.initCode
+  initCode := rInitCode false isExact C k_init P.initParams P.initCode
   code := wrapRBidirBody isExact C inRegs outRegs P.code
 
-/-- Representation invariant for deterministic `adjustRStateTransition`. -/
+/-- Uniform base-zero variant of `adjustRSubroutineCode`, writing `0` into `rBaseReg r_ds C` in `1`
+step via `const` instead of probing `base` with `.grow`/`.shrink` (avoiding the
+`1 ≤ cert.spaceBound s₀` guard needed for general `base`). -/
+@[expose] def adjustRSubroutineCodeBaseZero (isExact : Bool) (C : ℕ) {r_ds k_init : ℕ}
+    (P : SubroutineCode (wordBasis isExact) r_ds k_init) (inRegs outRegs : List (Fin r_ds)) :
+    SubroutineCode .exact (rBidirRegs r_ds C) (k_init + 1) :=
+  { adjustRSubroutineCode isExact C P inRegs outRegs with
+    initCode := rInitCode true isExact C k_init P.initParams P.initCode }
+
+/-- Representation invariant for deterministic `adjustRStateTransition` and
+`adjustRStateTransitionBaseZero`. -/
 @[expose] def rBidirRep {State : Type u} {r C : ℕ} (base w₁ w₂ : ℕ)
     (rep : State → RData r → Prop) (s : State) (z : RData (rBidirRegs r C)) : Prop :=
   z.Bounded w₂ ∧
@@ -573,36 +702,46 @@ private theorem clearNonKept_exec {r C base w₁ w₂ L_peak : ℕ} (outRegs : L
     hzb, hzr, hzout, hmem⟩
 
 /-- Tight frontier-bounded demonic initialization specification for `rInitCode`, backing
-`adjustRStateTransition`. Guards `hparams_w₁` and `hfit₀_w₁` by `w₁ < w₂ →` and `hw₁_fit` by
-`w₂ < w₁ →`. -/
-theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
+`adjustRStateTransition` (`baseZero = false`, requiring `1 ≤ cert.spaceBound s₀`, which together
+with `hw₂` and `hfit₀_w₁` implies `1 ≤ w₁`) and `adjustRStateTransitionBaseZero` (`baseZero = true`,
+requiring `base = 0`). Reads `w₁` from `rWidthReg r_ds C` (so `Fits w₂ w₁` is derived from `hx₀`
+and implicit for non-vacuity) and guards `hparams_w₁` and `hfit₀_w₁` by `w₁ < w₂ →`. -/
+theorem rDetInit_exec {baseZero isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀)) {x₀ : RData (rBidirRegs r_ds C)}
     (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
-    (hpar : ∀ j, x₀.regs (rLane r_ds C (P.initParams j)) = params j)
+    (hpar : ∀ j, x₀.regs (rUniformInitParams C P.initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j)
     (hfit₀ : Fits w₂ (base + packedWords (cert.spaceBound s₀) w₁ w₂)) :
     let Lp := base + packedWords (cert.spaceBound s₀) w₁ w₂
     let T := rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
-      rDetInitOverhead r_ds C k_init base w₁ w₂
+      rDetInitOverhead r_ds C k_init w₁ w₂ baseZero
     ∃ y : RData (rBidirRegs r_ds C),
-      RDemonicExec w₂ Lp (rInitCode isExact C k_init base w₁ P.initParams P.initCode) x₀ T
+      RDemonicExec w₂ Lp (rInitCode baseZero isExact C k_init P.initParams P.initCode) x₀ T
         (· = y) ∧
       rBidirRep base w₁ w₂ cert.rep s₀ y ∧
       rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.potential (rDecode r_ds C base w₁ w₂ y) ≤
         rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.initPotential ∧
       ∀ addr < base, y.mem addr = x₀.mem addr := by
-  have hw₁' : Fits w₂ w₁ := (le_or_gt w₁ w₂).elim (fun h => lt_of_le_of_lt h Nat.lt_two_pow_self)
-    hw₁_fit
-  have hpar' : ∀ j, Fits w₁ (params j) := fun j =>
-    (lt_or_ge w₁ w₂).elim (fun h => hparams_w₁ h j) fun h => (hpar j ▸ hx₀.regs_fits _).mono h
   have hfit₀' := fits_src_of_packed_guard (by omega) hfit₀ hfit₀_w₁
+  have hbase' : if baseZero then base = 0
+      else base + 1 ≤ base + packedWords (cert.spaceBound s₀) w₁ w₂ ∧ Fits w₂ (base + 1) := by
+    cases baseZero
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hbase ⊢
+      have hw₁_pos : 1 ≤ w₁ := Nat.pos_of_ne_zero fun h0 => by
+        subst h0
+        exact Nat.not_lt.mpr hbase (hfit₀_w₁ (by omega))
+      have hmul : 1 ≤ cert.spaceBound s₀ * w₁ := Nat.mul_pos hbase hw₁_pos
+      have hpw : 1 ≤ packedWords (cert.spaceBound s₀) w₁ w₂ := Nat.div_pos (by omega) (by omega)
+      exact ⟨by omega, by fits⟩
+    · exact hbase
   obtain ⟨u, src₀, hpre, hub, hmu, _, hru, hsfr₀, hspar₀⟩ :=
-    rInitPrefixCode_exec P.initParams params hw₂ hC hw₁' hpar' hx₀ hfr₀
-      (Nat.le_add_right _ _) hpar
+    rInitPrefixCode_exec P.initParams params hw₂ hC hparams_w₁ hx₀ hfr₀ hbase' hpar
   obtain ⟨ySrc, hyExec, hyRep, hyPot, _⟩ := cert.init_exec hru.src_bounded hsfr₀ hspar₀
     (by simpa using hfit₀')
   have hcomp := compileRCode_exec (isExact := isExact) (C := C) (base := base)
@@ -611,7 +750,7 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     clearNonKept_exec [] hw₂ hvb hvfr (hs' ▸ hvr)
       (fun a ha => (hvm a ha).trans (congrFun hmu a)) (fun _ h => nomatch h))).mono
     (T₂ := rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
-      rDetInitOverhead r_ds C k_init base w₁ w₂)
+      rDetInitOverhead r_ds C k_init w₁ w₂ baseZero)
     (by
       dsimp only [rDetStepFactor, rDetInitOverhead, rDetInitPrefixSteps]
       split_ifs <;> omega)
@@ -622,8 +761,9 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     hdec ▸ Nat.mul_le_mul_left _ hyPot, hzm⟩
 
 /-- Tight frontier-bounded demonic single-step specification for `wrapRBidirBody`, backing
-`adjustRStateTransition`. Scopes `hout_cov` and `hout_fit_w₂` to the designated `(s, o)` step,
-guarding `hpeak_w₁` by `w₁ < w₂ →` and `hout_fit_w₂` by `w₂ < w₁ →`. -/
+`adjustRStateTransition` and `adjustRStateTransitionBaseZero`. Scopes `hout_cov` and `hout_fit_w₂`
+to the designated `(s, o)` step, guarding `hpeak_w₁` by `w₁ < w₂ →` and `hout_fit_w₂` by
+`w₂ < w₁ →`. -/
 theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -735,33 +875,28 @@ private theorem rDecode_congr_of_input {r C base w₁ w₂ : ℕ} {input : Fin r
       z'.mem a = z.mem a := hmem a hlo (hrel.frontier_eq ▸ hhi)
   exact ⟨rDecode_congr hw₂ hlow hsz hmem', hlow, hsz, hmem'⟩
 
-/-- Fixed-parameter `(base, w₁)` deterministic wrapper lifting a Resizable Word RAM
-`StateTransitionImpl` (starting at `srcBase = 0`) bidirectionally from width `w₁` to any `w₂`
-satisfying `2 ≤ w₂`, `w₁ ≤ C * w₂`, and `Fits w₂ w₁`, achieving tight packed resting and peak
-frontiers `base + packedWords S w₁ w₂` over `Basis.exact` for single-word lane arguments and
-decoded outputs fitting in `min w₁ w₂` bits.
+section AdjustRStateTransition
 
-Its compiled operation body `code` is uniform in `(w₁, w₂, base)`, whereas `initCode` specializes
-to compile-time `(base, w₁)` via `loadWordConstCode` (adding `Θ(log base + log w₁)` constant-loading
-code size alongside clearing `r_ds * (3 * C)` limbs and packing `k_init` lanes, totaling
-`rDetInitPrefixSteps` steps while preserving the strict `base + packedWords S_peak w₁ w₂` peak
-frontier without a speculative `.grow`/`.shrink` probe of `base`); fully uniform runtime
-initialization is tracked on `#13297`.
+variable {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
+  {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+  {params : Fin k_init → ℕ} {s₀ : D.State}
 
-Width-fit premises are guarded by their nontrivial regime: `hparams_w₁`, `hfit₀_w₁`, and `hpeak_w₁`
-by `w₁ < w₂ →`, and `hw₁_fit`, `hin_fit_w₂`, and `hout_fit_w₂` by `w₂ < w₁ →`. In the growing
-regime (`w₁ < w₂`), `hpeak_w₁` quantifies over all valid `(s, o)` at fixed source width `w₁`
-(covering fixed-width bounded-capacity instances with `cert.peakSpaceBound s o < 2 ^ w₁`, not
-asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standard`. -/
-@[expose] def adjustRStateTransition {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
-    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
+/-- Shared `baseZero`-indexed uniform deterministic wrapper lifting a Resizable Word RAM
+`StateTransitionImpl` (starting at `srcBase = 0`) bidirectionally from width `w₁` to `w₂`
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`), specializing to `adjustRStateTransition` (`baseZero = false`, general
+`base` with `1 ≤ cert.spaceBound s₀`) and `adjustRStateTransitionBaseZero` (`baseZero = true`,
+`base = 0` without that guard). Because `rWidthReg r_ds C` holds `w₁` in a `w₂`-bounded initial
+state (and `rBidirRep` embeds `RMultiRel`), `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) is implicit for
+non-vacuity of `init_exec` and `rBidirRep`. -/
+@[expose] def adjustRStateTransitionWith (baseZero : Bool)
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
-    (hpeak_w₁ : w₁ < w₂ → ∀ {s} (o), D.valid s o → Fits w₁ (cert.peakSpaceBound s o))
+    (hpeak_w₁ : w₁ < w₂ → ∀ {s x} (o), cert.rep s x → D.valid s o →
+      Fits w₁ (cert.peakSpaceBound s o))
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ i ∈ inRegs, P.input i = true)
     (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true →
@@ -771,12 +906,14 @@ asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standar
     (hout_fit_w₂ : w₂ < w₁ → ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
       cert.argMatch o x.regs → RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
       ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :
-    Resizable.StateTransitionImpl (adjustRSubroutineCode isExact C base w₁ P inRegs outRegs)
-      D w₂ base params s₀ where
+    Resizable.StateTransitionImpl
+      (if baseZero then adjustRSubroutineCodeBaseZero isExact C P inRegs outRegs
+        else adjustRSubroutineCode isExact C P inRegs outRegs)
+      D w₂ base (Fin.snoc params w₁) s₀ where
   spaceBound s := packedWords (cert.spaceBound s) w₁ w₂
   peakSpaceBound s o := packedWords (cert.peakSpaceBound s o) w₁ w₂
   initTime := rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
-    rDetInitOverhead r_ds C k_init base w₁ w₂
+    rDetInitOverhead r_ds C k_init w₁ w₂ baseZero
   initPotential := rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.initPotential
   charge s o := rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.charge s o +
     rDetBodyOverhead r_ds C w₁ w₂ inRegs.length outRegs.length
@@ -792,27 +929,105 @@ asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standar
     obtain ⟨_, hfr, _⟩ := cert.frontier_le hr.2.2
     have hd := rData_comap_castAdd r_ds C _ ▸ hr.2.1.data_rel
     obtain ⟨hlo, hhi⟩ := packed_frontier_bounds (S := cert.spaceBound _) hr.2.1 (by simpa using hfr)
-    exact ⟨hlo, hhi, hd.base_eq⟩
+    cases baseZero <;> exact ⟨hlo, hhi, hd.base_eq⟩
   rep_supported hreg hfr hmem hb' hr := by
-    obtain ⟨hd, hlow, hsz, hmem'⟩ := rDecode_congr_of_input (by omega) hr.2.1 hreg hmem
-    exact ⟨hb', hd ▸ rMultiRel_congr_mem (by omega) hr.2.1 hb' hlow hsz hfr hmem', hd ▸ hr.2.2⟩
+    cases baseZero <;>
+      · obtain ⟨hd, hlow, hsz, hmem'⟩ := rDecode_congr_of_input (by omega) hr.2.1 hreg hmem
+        exact ⟨hb', hd ▸ rMultiRel_congr_mem (by omega) hr.2.1 hb' hlow hsz hfr hmem', hd ▸ hr.2.2⟩
   potential_supported hreg _ hmem hr := by
-    exact congrArg (fun d => rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.potential d)
-      (rDecode_congr_of_input (by omega) hr.2.1 hreg hmem).1
+    cases baseZero <;>
+      rw [(rDecode_congr_of_input (by omega) hr.2.1 hreg hmem).1]
   arguments_fit o hv q hq := by
-    dsimp only [adjustRSubroutineCode, rLaneInput, rLaneEncode] at hq ⊢
-    split_ifs at hq ⊢ with hlt
-    exact laneEncode_fit (fun i hi => (le_or_gt w₁ w₂).elim
-      (fun h => (cert.arguments_fit o hv i hi).mono h) fun h => hin_fit_w₂ h o hv i hi) hq
+    cases baseZero <;>
+      · simp only [Bool.false_eq_true, ↓reduceIte, adjustRSubroutineCodeBaseZero,
+          adjustRSubroutineCode, rLaneInput, rLaneEncode] at hq ⊢
+        split_ifs at hq ⊢ with hlt
+        exact laneEncode_fit (fun i hi => (le_or_gt w₁ w₂).elim
+          (fun h => (cert.arguments_fit o hv i hi).mono h) fun h => hin_fit_w₂ h o hv i hi) hq
   encode_matches o regs := by
-    dsimp only [adjustRSubroutineCode]
-    convert laneEncode_matches cert.encode_matches o (regs ∘ Fin.castAdd 3) using 1
-    funext q
-    simp [rLaneInput, rLaneEncode, q.isLt]
-  init_exec := rDetInit_exec cert hw₂ hC hw₁_fit hparams_w₁ hfit₀_w₁
-  step_exec o hr hv harg hfit := rDetStep_exec cert inRegs outRegs hw₂ hC hin_cov hin_only
-    o (hout_cov o) (fun h {_ _ _} hr' => hout_fit_w₂ h o hr' hv) hr hv harg
-    (fun hlt => hpeak_w₁ hlt o hv) hfit
+    cases baseZero <;>
+      · dsimp only [Bool.false_eq_true, ↓reduceIte, adjustRSubroutineCodeBaseZero,
+          adjustRSubroutineCode]
+        convert laneEncode_matches cert.encode_matches o (regs ∘ Fin.castAdd 3) using 1
+        funext q
+        simp [rLaneInput, rLaneEncode, q.isLt]
+  init_exec := by
+    cases baseZero <;>
+      exact rDetInit_exec cert hw₂ hC hbase hparams_w₁ hfit₀_w₁
+  step_exec o hr hv harg hfit := by
+    cases baseZero <;>
+      exact rDetStep_exec cert inRegs outRegs hw₂ hC hin_cov hin_only
+        o (hout_cov o) (fun h {_ _ _} hr' => hout_fit_w₂ h o hr' hv) hr hv harg
+        (fun hlt => hpeak_w₁ hlt o hr.2.2 hv) hfit
+
+/-- Uniform deterministic wrapper lifting a Resizable Word RAM `StateTransitionImpl` (starting at
+`srcBase = 0`) bidirectionally from width `w₁` to any `w₂` satisfying `2 ≤ w₂` and `w₁ ≤ C * w₂`
+at arbitrary `base`, achieving tight packed resting and peak frontiers
+`base + packedWords S w₁ w₂` over `Basis.exact` for single-word lane arguments and decoded outputs
+fitting in `min w₁ w₂` bits.
+
+Both `initCode` and `code` are uniform in `(w₁, w₂, base)`: `initCode` reads `w₁` from its trailing
+initialization parameter `rWidthReg r_ds C` (`Fin.snoc params w₁`) and records `base` in `2` steps
+via `.grow (rBaseReg r_ds C); .shrink`, keeping zero trailing slack words under
+`hpos : 1 ≤ cert.spaceBound s₀` (which together with `hw₂` and `hfit₀_w₁` implies `1 ≤ w₁`). For
+`base = 0` without `hpos`, use `adjustRStateTransitionBaseZero`. Because `rWidthReg r_ds C` holds
+`w₁` in a `w₂`-bounded initial state (and `rBidirRep` embeds `RMultiRel`), `Fits w₂ w₁`
+(`w₁ < 2 ^ w₂`) is implicit for non-vacuity of `init_exec` and `rBidirRep`. Compose with
+`Resizable.StateTransitionImpl.bindLastInitParam` (using `scratch := rBaseReg r_ds C` via
+`rUniformInitParams_ne_rBaseReg`) to remove the trailing `w₁` parameter back to `k_init`, and with
+`.toStandard` to lift to `Basis.standard`.
+
+Width-fit premises are guarded by their nontrivial regime: `hparams_w₁`, `hfit₀_w₁`, and `hpeak_w₁`
+by `w₁ < w₂ →`, and `hin_fit_w₂` and `hout_fit_w₂` by `w₂ < w₁ →`. In the growing regime
+(`w₁ < w₂`), `hpeak_w₁` quantifies over all represented states `cert.rep s x` and valid operations
+`D.valid s o` at fixed source width `w₁`. -/
+abbrev adjustRStateTransition (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
+    (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hpos : 1 ≤ cert.spaceBound s₀)
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
+    (hpeak_w₁ : w₁ < w₂ → ∀ {s x} (o), cert.rep s x → D.valid s o →
+      Fits w₁ (cert.peakSpaceBound s o))
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, P.input i = true)
+    (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true →
+      Fits w₂ (cert.encode o i))
+    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
+      cert.decode o r₁ = cert.decode o r₂)
+    (hout_fit_w₂ : w₂ < w₁ → ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
+      cert.argMatch o x.regs → RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
+      ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :
+    Resizable.StateTransitionImpl (adjustRSubroutineCode isExact C P inRegs outRegs)
+      D w₂ base (Fin.snoc params w₁) s₀ :=
+  adjustRStateTransitionWith (base := base) false cert inRegs outRegs hw₂ hC hpos
+    hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
+
+/-- Uniform base-zero counterpart of `adjustRStateTransition` targeting
+`adjustRSubroutineCodeBaseZero`. Uses `.op (.const (rBaseReg r_ds C) 0)` instead of
+`.grow`/`.shrink`, dropping `1 ≤ cert.spaceBound s₀` while keeping `initCode` and `code`
+independent of `(w₁, w₂)`. As in `adjustRStateTransition`, `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) is implicit
+for non-vacuity of `init_exec` and `rBidirRep`. -/
+abbrev adjustRStateTransitionBaseZero (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
+    (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
+    (hpeak_w₁ : w₁ < w₂ → ∀ {s x} (o), cert.rep s x → D.valid s o →
+      Fits w₁ (cert.peakSpaceBound s o))
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, P.input i = true)
+    (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true →
+      Fits w₂ (cert.encode o i))
+    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
+      cert.decode o r₁ = cert.decode o r₂)
+    (hout_fit_w₂ : w₂ < w₁ → ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
+      cert.argMatch o x.regs → RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
+      ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :
+    Resizable.StateTransitionImpl (adjustRSubroutineCodeBaseZero isExact C P inRegs outRegs)
+      D w₂ 0 (Fin.snoc params w₁) s₀ :=
+  adjustRStateTransitionWith (base := 0) true cert inRegs outRegs hw₂ hC rfl
+    hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
+
+end AdjustRStateTransition
 
 end Cslib.DataStructure.WordRAM.Resizable.WordSize
 

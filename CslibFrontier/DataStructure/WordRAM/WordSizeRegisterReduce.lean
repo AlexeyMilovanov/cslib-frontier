@@ -99,10 +99,7 @@ theorem subInitParamsCompat {B B' : Basis} {r d k_init base packedSpace w₁ : �
     · simp only [uniformInitParams, Fin.snoc_castSucc] at h ⊢
       exact hpar j₁ j₂ (Fin.natAdd_injective r (multiRegs r d) h)
   · rw [hp, hb] at h
-    refine Fin.lastCases (fun h => by simp [uniformInitParams] at h)
-      (fun j h => ?_) j h
-    simp only [uniformInitParams, Fin.snoc_castSucc] at h
-    fin_index [lane, subBaseReg, multiBaseReg, multiRegs, multiScratchCount]
+    exact absurd h (uniformInitParams_ne_subBaseReg _ j)
   · rw [hp, hf] at h
     refine Fin.lastCases (fun h => by simp [uniformInitParams] at h)
       (fun j h => ?_) j h

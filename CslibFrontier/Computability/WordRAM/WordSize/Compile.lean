@@ -32,7 +32,8 @@ together with re-exports of the limb conversion (`Compile.Limbs`), growing singl
 * `bidirSingleMap_injective`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
   `packAllRegsCode_isRegOnlyCode`, `packAllRegsCode_exec`, `compileCodeWithRand_def`,
   `compileCodeWithRand_execBounded`, `compileCode_execBounded`, `runWidthRule_execWithin`,
-  `runWidthRule_execBounded`, `doubleWidthInit_isRegOnlyCode`, `doubleWidthInit_exec`.
+  `isRegOnlyCode_mapSimulates`, `runWidthRule_execBounded`, `doubleWidthInit_isRegOnlyCode`,
+  `doubleWidthInit_exec`.
 -/
 
 public section
@@ -435,6 +436,15 @@ theorem compileCode_execBounded {isExact : Bool} {C r base S w₁ w₂ n : ℕ}
       y.Bounded w₂ ∧ MultiRel r (3 * C) base S w₁ w₂ src' (y.comap (Fin.castAdd r)) ∧
       ∀ addr < base, y.mem addr = tgt.mem addr :=
   compileCodeWithRand_execBounded _ _ hw₂ hC hfit htb hrel h
+
+/-- Basis simulation preserves register-only code (`IsRegOnlyCode`). -/
+theorem isRegOnlyCode_mapSimulates {B B' : Basis} {r : ℕ} (φ : B.Simulates B')
+    {c : Code B r} (h : IsRegOnlyCode c) : IsRegOnlyCode (c.mapSimulates φ) := by
+  induction c with
+  | op o => cases o <;> exact h
+  | skip | rand _ _ => exact h
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
 /-- Any register-only `ExecWithin` execution leaves memory unchanged. -/
 theorem execWithin_mem_eq_of_isRegOnlyCode {B : Basis} {r w T : ℕ} {c : Code B r}
