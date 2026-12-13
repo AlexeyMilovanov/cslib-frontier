@@ -255,7 +255,7 @@ def sevenRegDetSubReduced :
     (fun _ _ _ h => congrArg some (h (5, 0) List.mem_cons_self))
     (InitParamsCompat.of_nodup sevenRegDetSub 1 1 Fin.elim0 (by decide))
     (by decide : Fits 6 (1 + (1 + (7 + 1))))
-    (fun hx hfr _ => by exact span5_exec hx hfr)
+    (fun hx hfr _ => span5_exec hx hfr)
     (fun {x₁ y n} _ hb₁ _ _ _ hex => by
       dsimp only [sevenRegDetSub] at hb₁
       have h1 : ExecBoundedExact (B := .standard) 6 2 (.op (.const 6 1)) x₁ (x₁.set 6 1) 1 :=

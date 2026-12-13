@@ -386,7 +386,8 @@ private theorem randSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base 
 `L.pBase`, capacity `C.space + (r_ds + 1)`), preserving `Seed`, `seedLaw`, `seedSlack`, and
 `singleState` exactly under `L_addr`-bounded distributional executions (`ExecCodeDistBounded`). -/
 @[expose]
-noncomputable def reduceRandStateTransition {B : Basis} {r_ds k_init r_phys w L_addr base : ℕ}
+noncomputable def reduceRandStateTransition {B : Basis}
+    {r_ds k_init r_phys w L_addr base spanTimePhys : ℕ}
     {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -402,7 +403,7 @@ noncomputable def reduceRandStateTransition {B : Basis} {r_ds k_init r_phys w L_
     (hfit_end : Fits w (base + (C.space + (r_ds + 1))))
     (hspan : ∀ {x : Data r_phys}, x.Bounded w → x.regs L.pFrontier = base →
       (∀ j, x.regs (L.initPhys j) = params j) →
-      ∃ x₁, ExecWithin w allocSpanPhys x x₁ C.spanTime ∧ x₁.mem = x.mem ∧
+      ∃ x₁, ExecWithin w allocSpanPhys x x₁ spanTimePhys ∧ x₁.mem = x.mem ∧
         x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + C.space ∧
         (∀ j, x₁.regs (L.initPhys j) = params j))
     (hsetup_bdd : ∀ {x₁ : Data r_ds},
@@ -441,7 +442,7 @@ noncomputable def reduceRandStateTransition {B : Basis} {r_ds k_init r_phys w L_
   seedSlack := C.seedSlack
   seedSlack_ne_top := C.seedSlack_ne_top
   space := C.space + (r_ds + 1)
-  spanTime := C.spanTime + 2
+  spanTime := spanTimePhys + 2
   setupTime := (initSetupOverhead k_init : ℝ≥0∞) + (dilation : ℝ≥0∞) * C.setupTime
   initPotential := dilation * C.initPotential
   charge s o := dilation * C.charge s o + callOverhead L.inPairs.length L.outPairs.length
@@ -749,7 +750,8 @@ private theorem oblivSub_steps_exec {B : Basis} {r_ds k_init r_phys w L_addr bas
 register `L.pBase`, capacity `C.space + (r_ds + 1)`), preserving `S.Contract` verbatim under
 `L_addr`-bounded distributional executions (`ExecCodeDistBounded` / `ExecStepsBounded`). -/
 @[expose]
-noncomputable def reduceObliviousSequence {B : Basis} {r_ds k_init r_phys w L_addr base : ℕ}
+noncomputable def reduceObliviousSequence {B : Basis}
+    {r_ds k_init r_phys w L_addr base spanTimePhys : ℕ}
     {P : SubroutineCode B r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
     {params : Fin k_init → ℕ}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -764,7 +766,7 @@ noncomputable def reduceObliviousSequence {B : Basis} {r_ds k_init r_phys w L_ad
     (hfit_end : Fits w (base + (C.space + (r_ds + 1))))
     (hspan : ∀ {x : Data r_phys}, x.Bounded w → x.regs L.pFrontier = base →
       (∀ j, x.regs (L.initPhys j) = params j) →
-      ∃ x₁, ExecWithin w allocSpanPhys x x₁ C.spanTime ∧ x₁.mem = x.mem ∧
+      ∃ x₁, ExecWithin w allocSpanPhys x x₁ spanTimePhys ∧ x₁.mem = x.mem ∧
         x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + C.space ∧
         (∀ j, x₁.regs (L.initPhys j) = params j))
     (hsetup_bdd : ∀ {x₁ : Data r_ds},
@@ -788,7 +790,7 @@ noncomputable def reduceObliviousSequence {B : Basis} {r_ds k_init r_phys w L_ad
       (reduceSubroutineCode φ P L allocSpanPhys) S w base params where
   Latent := C.Latent
   space := C.space + (r_ds + 1)
-  spanTime := C.spanTime + 2
+  spanTime := spanTimePhys + 2
   setupTime := (initSetupOverhead k_init : ℝ≥0∞) + (dilation : ℝ≥0∞) * C.setupTime
   initPotential := dilation * C.initPotential
   charge o := dilation * C.charge o + callOverhead L.inPairs.length L.outPairs.length

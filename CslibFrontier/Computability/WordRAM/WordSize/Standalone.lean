@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
@@ -2200,30 +2198,20 @@ theorem compileWithWidthRule_execBounded {isExact : Bool} {C r base S w₁ w₂ 
         (compileWithWidthRule isExact C initW c) tgt y T ∧
       y.Bounded w₂ ∧ MultiRel r (3 * C) base S w₁ w₂ src' (y.comap (Fin.castAdd r)) ∧
       ∀ addr < base, y.mem addr = tgt.mem addr := by
-  let emb : Fin 2 → Fin (bidirRegs r C)
-    | 0 => Fin.castAdd r (multiWidthReg r (3 * C))
-    | 1 => Fin.castAdd r (multiScratch r (3 * C) ⟨0, by wram_omega⟩)
-  have hemb : Function.Injective emb := by
-    intro a b hab
-    fin_cases a <;> fin_cases b <;> first | rfl | fin_index [emb]
-  obtain ⟨z, hz, hz0⟩ := hinit (tgt.comap emb) ⟨fun k => htb.1 _, htb.2⟩
-  have hzm : z.mem = tgt.mem :=
-    let ⟨_, _, hex⟩ := ExecBounded.of_execWithin_regOnly (L := 0) hreg hz
-    funext fun a => hex.mem_eq_of_ge (Nat.zero_le a)
-  have h1 := (ExecBounded.of_execWithin_regOnly (L :=
-    base + packedWords S w₁ w₂) hreg hz).rename hemb
-  let u := z.extend emb tgt
-  have hub : u.Bounded w₂ := h1.bounded htb
+  have hne : Fin.castAdd r (multiWidthReg r (3 * C)) ≠
+      Fin.castAdd r (multiScratch r (3 * C) ⟨0, by wram_omega⟩) := by
+    fin_index [multiWidthReg, multiScratch]
+  obtain ⟨u, h1, hub, hzm, hu0, hout⟩ := runWidthRule_execBounded
+    (L := base + packedWords S w₁ w₂) hne hreg hinit htb
   have hnot (j : Fin (multiRegs r (3 * C)))
       (hj : j.val ≠ r * (3 * C) + 1 ∧ j.val ≠ r * (3 * C) + 4) :
       u.regs (Fin.castAdd r j) = tgt.regs (Fin.castAdd r j) :=
-    Function.extend_apply' _ _ _ fun ⟨k, hk⟩ => by
-      fin_cases k
-      · exact hj.1 (congrArg Fin.val hk).symm
-      · exact hj.2 (congrArg Fin.val hk).symm
+    hout (Fin.castAdd r j)
+      (fun h => hj.1 (by simpa [multiWidthReg] using congrArg Fin.val h))
+      (fun h => hj.2 (by simpa [multiScratch] using congrArg Fin.val h))
   have hrel := rMultiRel_of_limbs (x := tgt.comap (Fin.castAdd r)) (hub.comap (Fin.castAdd r))
-    hsrc_lt ((hnot _ (by simp)).trans hbase) ((hemb.extend_apply z.regs tgt.regs 0).trans hz0)
-    (fun k hk => hnot k (by omega)) hlimb_b hlimb_v (by simpa [u, hzm] using hpack)
+    hsrc_lt ((hnot _ (by simp)).trans hbase) hu0
+    (fun k hk => hnot k (by omega)) hlimb_b hlimb_v (by simpa [hzm] using hpack)
   obtain ⟨y, hy, hyb, hry, hym⟩ := compileCode_execBounded hw₂ hC hfit hub hrel h
   exact ⟨y, h1.seq hy, hyb, hry, fun a ha => (hym a ha).trans (congrFun hzm a)⟩
 
@@ -2258,9 +2246,6 @@ theorem compileBakeWidthCode_execBounded {isExact : Bool} {C r base S w₁ w₂ 
     (fun x _ => let ⟨y, hy, hy0, _, _⟩ := loadWordConstCode_exec (by decide) w₁ hw₁_fit x
       ⟨y, hy, hy0⟩) hbase hsrc_lt hlimb_b hlimb_v hpack h
 
-private def doubleWidthInit : Code .exact 2 :=
-  .seq (.op (.exactWidth 0)) (.op (.exactBin .add 0 0 0))
-
 /-- Width-initializing doubling wrapper setting `w₁ = 2 * w₂` on target width `w₂` (`C = 2`,
 valid for all `3 ≤ w₂`; the caller still supplies `base` in `multiBaseReg`). -/
 def compileDoubleCode (isExact : Bool) {r : ℕ} (c : Code (wordBasis isExact) r) :
@@ -2283,19 +2268,10 @@ theorem compileDoubleCode_execBounded {isExact : Bool} {r base S w₂ n : ℕ}
         (multiStepFactor 2 (maxConstBits c) * n + 4) ∧
       y.Bounded w₂ ∧ MultiRel r 6 base S (2 * w₂) w₂ src' (y.comap (Fin.castAdd r)) ∧
       ∀ addr < base, y.mem addr = tgt.mem addr := by
-  have h2w : Fits w₂ (2 * w₂) := Nat.two_mul_lt_two_pow hw₂
   obtain ⟨y, hy, hyb, hry, hym⟩ := compileWithWidthRule_execBounded (C := 2) (w₁ := 2 * w₂)
-    (by exact ⟨trivial, trivial⟩) (by omega) le_rfl hfit htb
-    (fun x _ =>
-      let x1 := x.set 0 w₂
-      have h1 : ExecWithin (B := .exact) w₂ (.op (.exactWidth 0)) x x1 1 :=
-        ExecWithin.alu rfl (fits_self w₂)
-      have h2 : ExecWithin (B := .exact) w₂ (.op (.exactBin .add 0 0 0)) x1 (x1.set 0 (2 * w₂)) 1 :=
-        ExecWithin.alu (by
-          simp only [Basis.exact, StandardOp.evalExact, BinOp.evalExact, x1, Data.set_regs,
-            Nat.two_mul]
-          rfl) h2w
-      ⟨_, h1.seq h2, by simp⟩) hbase hsrc_lt hlimb_b hlimb_v hpack h
+    doubleWidthInit_isRegOnlyCode (by omega) le_rfl hfit htb
+    (fun x _ => let ⟨y, hy, _, hy0⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hy0⟩)
+    hbase hsrc_lt hlimb_b hlimb_v hpack h
   rw [ite_eq_right (show ¬(2 * w₂ ≤ w₂) by omega)] at hy
   exact ⟨y, hy.mono (by omega), hyb, hry, hym⟩
 

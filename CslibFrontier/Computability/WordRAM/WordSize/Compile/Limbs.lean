@@ -811,7 +811,7 @@ theorem assembleLimbsCode_exec {w₂ d : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (d 
 
 
 /-- Renaming registers preserves `IsRegOnlyCode`. -/
-theorem isRegOnlyCode_rename {m n : ℕ} (f : Fin m → Fin n) (c : Code .exact m)
+theorem isRegOnlyCode_rename {B : Basis} {m n : ℕ} (f : Fin m → Fin n) (c : Code B m)
     (h : IsRegOnlyCode c) : IsRegOnlyCode (c.rename f) := by
   induction c with
   | op o => cases o <;> exact h

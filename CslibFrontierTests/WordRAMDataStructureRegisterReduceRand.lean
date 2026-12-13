@@ -169,7 +169,7 @@ noncomputable def sevenRegRandSubReduced :
     (L_addr := 2)
     (FitsLayout.of_bound (by decide) (by decide : Fits 6 (1 + 8)) (by decide))
     (by decide : Fits 6 (1 + (1 + (7 + 1))))
-    (fun hx hfr _ => by exact span5_exec hx hfr)
+    (fun hx hfr _ => span5_exec hx hfr)
     (fun {x₁} hx₁ hb₁ hfr₁ _ _ => by
       dsimp only [sevenRegRandSub, sevenRegRandCert] at hb₁ hfr₁
       refine ⟨PMF.pure ((), (x₁.set 6 1).write 1 1),
@@ -332,7 +332,7 @@ noncomputable def sevenRegOblivSubReduced :
     (L_addr := 2)
     (FitsLayout.of_bound (by decide) (by decide : Fits 6 (1 + 8)) (by decide))
     (by decide : Fits 6 (1 + (1 + (7 + 1))))
-    (fun hx hfr _ => by exact span5_exec hx hfr) hsetup hsteps
+    (fun hx hfr _ => span5_exec hx hfr) hsetup hsteps
 
 /-! ## 3. External-`module` field and interface checks (without `import all`) -/
 

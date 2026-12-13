@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
@@ -24,13 +25,14 @@ together with re-exports of the limb conversion (`Compile.Limbs`), growing singl
 ## Main definitions
 
 * `Cslib.WordRAM.WordSize.bidirRegs`, `bidirSingleMap`, `unpackAllRegsCode`, `packAllRegsCode`,
-  `compileCodeWithRand`, `compileCode`.
+  `compileCodeWithRand`, `compileCode`, `doubleWidthInit`.
 
 ## Main results
 
 * `bidirSingleMap_injective`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
   `packAllRegsCode_isRegOnlyCode`, `packAllRegsCode_exec`, `compileCodeWithRand_def`,
-  `compileCodeWithRand_execBounded`, `compileCode_execBounded`.
+  `compileCodeWithRand_execBounded`, `compileCode_execBounded`, `runWidthRule_execWithin`,
+  `runWidthRule_execBounded`, `doubleWidthInit_isRegOnlyCode`, `doubleWidthInit_exec`.
 -/
 
 public section
@@ -433,5 +435,74 @@ theorem compileCode_execBounded {isExact : Bool} {C r base S w₁ w₂ n : ℕ}
       y.Bounded w₂ ∧ MultiRel r (3 * C) base S w₁ w₂ src' (y.comap (Fin.castAdd r)) ∧
       ∀ addr < base, y.mem addr = tgt.mem addr :=
   compileCodeWithRand_execBounded _ _ hw₂ hC hfit htb hrel h
+
+/-- Any register-only `ExecWithin` execution leaves memory unchanged. -/
+theorem execWithin_mem_eq_of_isRegOnlyCode {B : Basis} {r w T : ℕ} {c : Code B r}
+    (hreg : IsRegOnlyCode c) {x y : Data r} (h : ExecWithin w c x y T) : y.mem = x.mem :=
+  let ⟨_, _, hex⟩ := ExecBounded.of_execWithin_regOnly (L := 0) hreg h
+  funext fun a => hex.mem_eq_of_ge (Nat.zero_le a)
+
+/-- Execute a write-free 2-register width rule `initW : Code B 2` renamed onto distinct registers
+`(d, s)`, setting `v.regs d = v₀` while preserving memory and every register outside `{d, s}`. -/
+theorem runWidthRule_execWithin {B : Basis} {n w v₀ T_w : ℕ} {d s : Fin n} (hne : d ≠ s)
+    {initW : Code B 2}
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initW x y T_w ∧ y.mem = x.mem ∧ y.regs 0 = v₀)
+    {u : Data n} (hu : u.Bounded w) :
+    ∃ v, ExecWithin w (initW.rename (fun | 0 => d | 1 => s : Fin 2 → Fin n)) u v T_w ∧
+      v.Bounded w ∧ v.mem = u.mem ∧ v.regs d = v₀ ∧
+      ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
+  let emb : Fin 2 → Fin n | 0 => d | 1 => s
+  have hinj : Function.Injective emb := by
+    rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
+    match a, b with
+    | 0, 0 | 1, 1 => rfl
+    | 0, 1 => exact absurd hab hne
+    | 1, 0 => exact absurd hab.symm hne
+  obtain ⟨z, hz, hzm, hz0⟩ := hinit (u.comap emb) (hu.comap _)
+  have hren := hz.rename hinj
+  refine ⟨z.extend emb u, hren, hren.bounded hu, hzm,
+    (hinj.extend_apply z.regs u.regs 0).trans hz0, fun q hqd hqs =>
+      Data.extend_regs_of_forall_ne z u q fun ⟨k, hk⟩ h => match k with
+        | 0 => hqd h.symm
+        | 1 => hqs h.symm⟩
+
+/-- Execute a register-only 2-register width rule `initW : Code B 2` renamed onto distinct
+registers `(d, s)` under an arbitrary address bound `L`, setting `v.regs d = v₀` while preserving
+memory and every register outside `{d, s}`. -/
+theorem runWidthRule_execBounded {B : Basis} {n w v₀ T_w L : ℕ} {d s : Fin n} (hne : d ≠ s)
+    {initW : Code B 2} (hreg : IsRegOnlyCode initW)
+    (hinit : ∀ x : Data 2, x.Bounded w → ∃ y, ExecWithin w initW x y T_w ∧ y.regs 0 = v₀)
+    {u : Data n} (hu : u.Bounded w) :
+    ∃ v, ExecBounded w L (initW.rename (fun | 0 => d | 1 => s : Fin 2 → Fin n)) u v T_w ∧
+      v.Bounded w ∧ v.mem = u.mem ∧ v.regs d = v₀ ∧
+      ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
+  obtain ⟨v, hv, hvb, hvm, hv0, hout⟩ := runWidthRule_execWithin hne
+    (fun x hx => let ⟨y, hy, hy0⟩ := hinit x hx
+      ⟨y, hy, execWithin_mem_eq_of_isRegOnlyCode hreg hy, hy0⟩) hu
+  exact ⟨v, ExecBounded.of_execWithin_regOnly (isRegOnlyCode_rename _ _ hreg) hv, hvb, hvm, hv0,
+    hout⟩
+
+/-- Standard 2-instruction register-only width rule setting register `0` to `2 * w₂` on target width
+`w₂` (`3 ≤ w₂`). -/
+def doubleWidthInit : Code .exact 2 :=
+  .seq (.op (.exactWidth 0)) (.op (.exactBin .add 0 0 0))
+
+/-- `doubleWidthInit` executes only register instructions. -/
+theorem doubleWidthInit_isRegOnlyCode : IsRegOnlyCode doubleWidthInit :=
+  ⟨trivial, trivial⟩
+
+/-- Execute `doubleWidthInit` in `2` steps on any width `3 ≤ w₂`, setting register `0` to `2 * w₂`
+without modifying memory. -/
+theorem doubleWidthInit_exec {w₂ : ℕ} (hw₂ : 3 ≤ w₂) (x : Data 2) :
+    ∃ y, ExecWithin w₂ doubleWidthInit x y 2 ∧ y.mem = x.mem ∧ y.regs 0 = 2 * w₂ := by
+  let x1 := x.set 0 w₂
+  have h1 : ExecWithin (B := .exact) w₂ (.op (.exactWidth 0)) x x1 1 :=
+    ExecWithin.alu rfl (fits_self w₂)
+  have h2 : ExecWithin (B := .exact) w₂ (.op (.exactBin .add 0 0 0)) x1 (x1.set 0 (2 * w₂)) 1 :=
+    ExecWithin.alu (by
+      simp only [Basis.exact, StandardOp.evalExact, BinOp.evalExact, x1, Data.set_regs, Nat.two_mul]
+      rfl) (Nat.two_mul_lt_two_pow hw₂)
+  exact ⟨_, h1.seq h2, rfl, by simp⟩
 
 end Cslib.WordRAM.WordSize
