@@ -5297,6 +5297,7 @@ public import CslibFrontier.Foundations.Geometry.Flatness
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPositions
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Push
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Phase5NextPerm
 public import CslibFrontier.Computability.Circuit.Monotone.Shift

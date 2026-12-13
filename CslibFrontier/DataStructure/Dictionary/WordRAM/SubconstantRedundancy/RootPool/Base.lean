@@ -689,6 +689,13 @@ theorem realizes_writeDirFieldGen :
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hptr_w, hb.bit_lt, hfr⟩
 
+/-- `writeDirFieldGenProg` has constant memory charge `4`. -/
+@[simp] theorem memoryCost_writeDirFieldGenProg (e : RootPoolEnv) (idx val : ℕ)
+    (s : Memory.State) :
+    memoryCost (writeDirFieldGenProg (e, (idx, val))) s = 4 := by
+  dsimp only [writeDirFieldGenProg]
+  rw [pure_bind, memoryCost_writeBitsAtGenProg]
+
 /-- Parameter-free `Memory.Prog` reading physical value slot `p` (`valBits` bits). -/
 def readPoolSlotGenProg : RootPoolEnv × ℕ → Memory.Prog ℕ
   | (e, p) => do
