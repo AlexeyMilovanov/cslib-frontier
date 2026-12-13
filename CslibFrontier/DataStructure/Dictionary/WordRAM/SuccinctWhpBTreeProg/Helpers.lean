@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
-Internal bit-width bounds (`validSubtree_root_bounds_gen`, `descendToLeaf_leaf`), split-child
+Internal bit-width bounds (`validSubtree_root_bounds_gen`), split-child
 preservation (`splitFullChild_next_valid`), leaf-hit helper (`checkLeafHitGenProg`), shared
 value-update bound (`btreeUpdate_nd_vals_lt`), and tail-node preservation
 (`btreeInsert_nodes_eq_of_ge_alloc`).
@@ -31,46 +31,6 @@ open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-
-theorem descendToLeaf_leaf {isRoot : Bool}
-    {fpBits W_val tMin alloc lo hi q fuel : ℕ}
-    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (ht2 : 2 ≤ tMin) (hcap : 2 * tMin < 2 ^ (fpBits + 2))
-    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T)
-    (hhi : hi < 2 ^ fpBits) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hfuel : T.height ≤ fuel) :
-    ∃ cnt loL hiL,
-      hiL ≤ hi ∧
-      ValidSubtree false fpBits W_val tMin alloc nodes loL hiL mapFn
-        (.leaf (descendToLeaf fpBits W_val tMin nodes fuel T.rootIdx q) cnt) := by
-  induction T generalizing isRoot lo hi fuel with
-  | leaf idx cnt =>
-    cases fuel <;>
-      exact ⟨cnt, lo, hi, le_rfl, by
-        simp only [BTreeTree.rootIdx, descendToLeaf, hv.2.1, metaIsLeaf_mkNodeMeta, ↓reduceIte]
-        exact hv⟩
-  | branch idx cnt cs ih =>
-    obtain ⟨fuel', rfl⟩ : ∃ f, fuel = f + 1 :=
-      ⟨fuel - 1, by simp only [BTreeTree.height] at hfuel; omega⟩
-    obtain ⟨hr_le, hclo_q, hq_chi, _⟩ := branch_child_routing ht2 hcap hv hhi hqlo hqhi
-    obtain ⟨_, hmeta, _, _, _, _, _, hhi_last, hmono, _, _, hht, hcs⟩ := hv
-    let r_fin : Fin (cnt + 1) := ⟨swarRank fpBits (2 * tMin) cnt q (nodes idx).keysWord,
-      Nat.lt_succ_of_le hr_le⟩
-    have hr_root : laneGet W_val (nodes idx).valsWord
-        (swarRank fpBits (2 * tMin) cnt q (nodes idx).keysWord) = (cs r_fin).rootIdx :=
-      (hcs r_fin).1
-    have hdesc_step : descendToLeaf fpBits W_val tMin nodes (fuel' + 1) idx q =
-        descendToLeaf fpBits W_val tMin nodes fuel' (cs r_fin).rootIdx q := by
-      simp only [descendToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
-        Bool.false_eq_true, ↓reduceIte, hr_root]
-    have hchi_le : childHi (fpBits + 2) hi cnt (nodes idx).keysWord r_fin.val ≤ hi :=
-      childHi_le hhi_last.le hmono
-    have hfuel_c : (cs r_fin).height ≤ fuel' := by
-      rw [BTreeTree.height_branch_of_eq hht, ← hht r_fin] at hfuel
-      omega
-    obtain ⟨cntL, loL, hiL, hhiL1, hv_leaf⟩ :=
-      ih r_fin (hcs r_fin).2 (hchi_le.trans_lt hhi) hclo_q hq_chi hfuel_c
-    exact ⟨cntL, loL, hiL, hhiL1.trans hchi_le,
-      by dsimp only [BTreeTree.rootIdx]; rwa [hdesc_step]⟩
 
 /-- Packed bit-width and SWAR preconditions at the root of any `ValidSubtree` under scalar
 layout parameters. -/

@@ -194,6 +194,21 @@ private theorem descendToLeaf_reaches_leaf {isRoot : Bool}
             (disjoint_iff_ne.mp (hdisj i r hi) v hv_in _ hmem_c) nd' nodes)
           fun q' hq1 hq2 => hmap_other q' (hother i (Fin.val_ne_of_ne hi) q' hq1 hq2)⟩
 
+/-- `descendToLeaf` reaches a valid leaf covering `q` inside `T`'s upper key bound `hi`. -/
+theorem descendToLeaf_leaf {isRoot : Bool}
+    {fpBits W_val tMin alloc lo hi q fuel : ℕ}
+    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
+    (ht2 : 2 ≤ tMin) (hcap : 2 * tMin < 2 ^ (fpBits + 2))
+    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T)
+    (hhi : hi < 2 ^ fpBits) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hfuel : T.height ≤ fuel) :
+    ∃ cnt loL hiL,
+      hiL ≤ hi ∧
+      ValidSubtree false fpBits W_val tMin alloc nodes loL hiL mapFn
+        (.leaf (descendToLeaf fpBits W_val tMin nodes fuel T.rootIdx q) cnt) := by
+  obtain ⟨cnt, loL, hiL, _, _, _, _, hhiL, hv_leaf, _⟩ :=
+    descendToLeaf_reaches_leaf ht2 hcap hv hhi hqlo hqhi hfuel
+  exact ⟨cnt, loL, hiL, hhiL, hv_leaf⟩
+
 /-- Rank of a covered key `q` in a valid leaf: `swarRank` returns the partition point `r` of the
 sorted keys, and either lane `r` holds `q` with `mapFn q` its value lane, or no lane holds `q` and
 `mapFn q = none`. -/
