@@ -10722,6 +10722,7 @@ public import CslibFrontier.Computability.CostedIR.Comp
 public import CslibFrontier.Probability.Distinguishing.Witness
 public import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.VariableBlocks
+public import CslibFrontier.MachineLearning.LossMinimization.SGDHighProb
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiOrder
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Canonical
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
