@@ -12767,6 +12767,7 @@ public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeStep
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Security
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.HittingSet
+public import CslibFrontier.Probability.ReplicableDecisions.Basic
 public import CslibFrontier.Algorithms.WordRAM.ClauseCode
 public import CslibFrontier.Computability.Communication.KRWCommon
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
