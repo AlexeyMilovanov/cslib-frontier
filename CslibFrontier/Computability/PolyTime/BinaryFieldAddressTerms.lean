@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.MvPolynomial.Equiv
 
 /-!
 # Addressed interpolation of binary-field polynomial terms
@@ -34,6 +33,8 @@ variable corresponding to `x`. The caller supplies the nodes and the compiled sl
 
 ## Main results
 
+* `Cslib.BinaryField.polynomialOfTerms_indicatorTerms`,
+  `Cslib.BinaryField.polynomialOfTerms_addressedTerms`: decoded polynomial expansions.
 * `Cslib.BinaryField.eval_indicatorTerms`: the indicator selects its prescribed node.
 * `Cslib.BinaryField.eval_addressedTerms`: evaluation at an address selects its polynomial.
 * `Cslib.BinaryField.degreeOf_addressedTerms_le`: individual degree bounds add the
@@ -50,10 +51,23 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 /-- Interpolate the indicator for one index in the supplied node list and place it in one variable.
 An out-of-range index gives zero at every node. -/
-def indicatorTerms (tail : List Bool) (nodes : List (List Bool)) (slot index : ℕ) :
+@[expose] def indicatorTerms (tail : List Bool) (nodes : List (List Bool)) (slot index : ℕ) :
     List PolynomialTerm :=
   let values := (List.range nodes.length).map fun i => if index == i then [true] else []
   PolynomialTerm.ofCoefficients slot (interpolateWords tail nodes values)
+
+/-- The decoded polynomial of `indicatorTerms` is the univariate interpolated indicator embedded
+into variable `slot`. -/
+theorem polynomialOfTerms_indicatorTerms (tail : List Bool)
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (nodes : List (List Bool))
+    (slot index : ℕ) :
+    polynomialOfTerms (modulusBasis tail) (indicatorTerms tail nodes slot index) =
+      Polynomial.toMvPolynomial slot
+        (Polynomial.ofCoeffList ((interpolateWords tail nodes
+          ((List.range nodes.length).map fun i => if index == i then [true] else [])).map
+            (fieldOfBits (modulusBasis tail)))) := by
+  rw [indicatorTerms, polynomialOfTerms_ofCoefficients]
+  rfl
 
 /-- At a decoded node, the indicator is one at the prescribed index and zero elsewhere. -/
 theorem eval_indicatorTerms (tail : List Bool)
@@ -65,13 +79,8 @@ theorem eval_indicatorTerms (tail : List Bool)
     (hx : x slot = fieldOfBits (modulusBasis tail) (nodes.getD sample [])) :
     MvPolynomial.eval x (polynomialOfTerms (modulusBasis tail)
       (indicatorTerms tail nodes slot index)) = if sample.val = index then 1 else 0 := by
-  let values := (List.range nodes.length).map fun i => if index == i then [true] else []
-  rw [indicatorTerms, polynomialOfTerms_ofCoefficients]
-  change MvPolynomial.eval x (Polynomial.toMvPolynomial slot _) = _
-  rw [MvPolynomial.eval_toMvPolynomial, hx,
-    eval_interpolateWords tail nodes values hdistinct sample]
-  dsimp only [values]
-  rw [List.getD_map_range _ _ sample.isLt]
+  rw [polynomialOfTerms_indicatorTerms, MvPolynomial.eval_toMvPolynomial, hx,
+    eval_interpolateWords tail nodes _ hdistinct sample, List.getD_map_range _ _ sample.isLt]
   simp only [beq_iff_eq]
   by_cases h : sample.val = index
   · simp [h, fieldOfBits_modulusBasis_one]
@@ -97,8 +106,7 @@ theorem degreeOf_indicatorTerms_le (tail : List Bool)
     (slot index j : ℕ) :
     (polynomialOfTerms (modulusBasis tail) (indicatorTerms tail nodes slot index)).degreeOf j
       ≤ if j = slot then nodes.length - 1 else 0 := by
-  rw [indicatorTerms, polynomialOfTerms_ofCoefficients]
-  change (Polynomial.toMvPolynomial slot _).degreeOf j ≤ _
+  rw [polynomialOfTerms_indicatorTerms]
   refine (MvPolynomial.degreeOf_toMvPolynomial_le _ slot j).trans ?_
   split_ifs
   · exact Polynomial.natDegree_le_pred_of_degree_lt (degree_interpolateWords_lt _ _ _)
@@ -106,13 +114,15 @@ theorem degreeOf_indicatorTerms_le (tail : List Bool)
 
 /-- Assemble terms for an address-indexed list of polynomials. Each node selects the slice
 at its list index. Missing slices are zero and extra slices are ignored. -/
-def addressedTerms (tail : List Bool) (nodes : List (List Bool)) (address : ℕ)
+@[expose] def addressedTerms (tail : List Bool) (nodes : List (List Bool)) (address : ℕ)
     (slices : List (List PolynomialTerm)) : List PolynomialTerm :=
   let table := powerMulTable (tail ++ [true])
   (List.range nodes.length).flatMap fun i =>
     mulTerms table (indicatorTerms tail nodes address i) (slices.getD i [])
 
-private theorem polynomialOfTerms_addressedTerms (tail : List Bool)
+/-- The decoded polynomial of `addressedTerms` is the sum over node indices of each slice
+multiplied by its address indicator. -/
+theorem polynomialOfTerms_addressedTerms (tail : List Bool)
     [Fact (Irreducible (polyOfBits (tail ++ [true])))] (nodes : List (List Bool)) (address : ℕ)
     (slices : List (List PolynomialTerm)) :
     polynomialOfTerms (modulusBasis tail) (addressedTerms tail nodes address slices) =

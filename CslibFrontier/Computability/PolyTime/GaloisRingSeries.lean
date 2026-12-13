@@ -8,16 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
-public import CslibFrontier.Computability.PolyTime.GaloisRingUnits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Foundations.RingTheory.GaloisRing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import Mathlib.Data.List.GetD
 
 /-!
@@ -64,7 +57,7 @@ length and the shift in unary (`GaloisRingArith.computableInPolyTime_tmul`,
   (pp. 57–61).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GaloisRingArith
 
@@ -83,19 +76,6 @@ theorem subsingleton_ring_zero : Subsingleton (Ring 0 fl) := by
 theorem val_eq_mk (c : List ℕ) : val p fl c = AdjoinRoot.mk _
     (∑ i ∈ range fl.length, C ((c.getD i 0 : ℕ) : ZMod (2 ^ p)) * X ^ i) :=
   modVal_eq_mk c
-
-/-- The single coordinate list `[c]` has value `c`. -/
-@[simp] theorem val_singleton (c : ℕ) : val p fl [c] = (c : Ring p fl) := by
-  rcases Nat.eq_zero_or_pos fl.length with he | he
-  · -- The defining polynomial is `1`, so the ring is trivial.
-    have h1 : (monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))) = 1 := by simp [monicOf, he]
-    have h : (1 : Ring p fl) = 0 := by
-      rw [← map_one (AdjoinRoot.mk ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))),
-        AdjoinRoot.mk_eq_zero, h1]
-    exact (subsingleton_of_zero_eq_one h.symm).elim _ _
-  · rw [val, modVal, ← sum_range_add_sum_Ico _ he, sum_range_one, sum_eq_zero fun i hi => by
-      rw [List.getD_eq_default _ _ (by simp at hi ⊢; omega)]; simp]
-    simp
 
 /-- The coordinates of the value of a coefficient list, read off by division by the monic
 polynomial. -/
@@ -135,9 +115,9 @@ theorem val_map_mul (k : ℕ) (c : List ℕ) : val p fl (c.map (k * ·)) = k * v
 /-! ### Changing the precision -/
 
 /-- Reduction `A_N → A_n` from a higher precision to a lower one. -/
-noncomputable def reduce {n N : ℕ} (h : n ≤ N) (fl : List ℕ) : Ring N fl →+* Ring n fl :=
+@[expose] noncomputable def reduce {n N : ℕ} (h : n ≤ N) (fl : List ℕ) : Ring N fl →+* Ring n fl :=
   AdjoinRoot.map (ZMod.castHom (pow_dvd_pow 2 h) (ZMod (2 ^ n))) _ _
-    (GaloisRing.map_castHom_map (monicOf fl) (pow_dvd_pow 2 h)).symm.dvd
+    (by exact (GaloisRing.map_castHom_map (monicOf fl) (pow_dvd_pow 2 h)).symm.dvd)
 
 /-- **Reduction keeps the coordinates.** -/
 theorem reduce_val {n N : ℕ} (h : n ≤ N) (c : List ℕ) :
@@ -167,7 +147,7 @@ theorem exists_val_eq_add_of_val_eq {n N : ℕ} (h : n ≤ N) {w : List ℕ} {y 
   exists_eq_add_of_reduce_eq h (by rw [reduce_val, hw])
 
 /-- Division of each coordinate by `2 ^ Δ`. -/
-def shiftDown (Δ : ℕ) (c : List ℕ) : List ℕ := c.map (· / 2 ^ Δ)
+@[expose] def shiftDown (Δ : ℕ) (c : List ℕ) : List ℕ := c.map (· / 2 ^ Δ)
 
 /-- **Cancelling a common power of two.** If a coefficient list has value `2 ^ Δ y` at precision
 `n + Δ`, dividing its coordinates by `2 ^ Δ` gives the reduction of `y` to precision `n`. -/
@@ -198,13 +178,13 @@ theorem val_shiftDown {n Δ : ℕ} {s : List ℕ} {y : Ring (n + Δ) fl}
 
 /-- The coefficient of `z ^ j` in the product of two polynomials over `A_p`, by the Cauchy
 formula `∑ i ≤ j, P_i R_(j - i)`. -/
-def cauchyCoeff (p : ℕ) (fl : List ℕ) (P R : List (List ℕ)) (j : ℕ) : List ℕ :=
+@[expose] def cauchyCoeff (p : ℕ) (fl : List ℕ) (P R : List (List ℕ)) (j : ℕ) : List ℕ :=
   (List.range (j + 1)).foldl
     (fun acc i => add p fl acc (mul p fl (P.getD i []) (R.getD (j - i) []))) (zero fl)
 
 /-- The **truncated product**: the first `J` coefficients of the product of two polynomials over
 `A_p`. -/
-def tmul (p : ℕ) (fl : List ℕ) (J : ℕ) (P R : List (List ℕ)) : List (List ℕ) :=
+@[expose] def tmul (p : ℕ) (fl : List ℕ) (J : ℕ) (P R : List (List ℕ)) : List (List ℕ) :=
   (List.range J).map (cauchyCoeff p fl P R)
 
 theorem val_cauchyCoeff (P R : List (List ℕ)) (j : ℕ) :

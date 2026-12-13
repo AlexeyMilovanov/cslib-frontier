@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractio
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 

@@ -26,6 +26,19 @@ at that generator. Each round drops one generator from the state.
 `subspaceEvalWords` evaluates at the supplied points in order. Its deterministic
 multitape certificate charges for the multiplication table, the generator words
 and the point words.
+
+## Main definitions
+
+* `Cslib.BinaryField.subspaceEvalStep`: one reduction step eliminating the head pivot word.
+* `Cslib.BinaryField.subspaceEvalWords`: evaluate a binary subspace polynomial on coordinate words.
+
+## Main results
+
+* `Cslib.BinaryField.subspaceEvalWords_nil`, `Cslib.BinaryField.subspaceEvalWords_cons`,
+  `Cslib.BinaryField.subspaceEvalWords_concat`: equational specifications.
+* `Cslib.BinaryField.subspaceEvalStep_encoded`, `Cslib.BinaryField.subspaceEvalWords_of_basis`:
+  algebraic agreement with `subspacePoly` in a binary basis.
+* `Cslib.BinaryField.computableInPolyTime_subspaceEvalWords`: polynomial-time evaluation.
 -/
 
 public section
@@ -34,7 +47,9 @@ namespace Cslib.BinaryField
 
 open Turing.MultiTapeTM
 
-private def subspaceEvalStep (table : List (List (List Bool))) (words : List (List Bool)) :
+/-- One reduction step of subspace polynomial evaluation: take the head word as pivot and replace
+each remaining word `u` by `u * (u + pivot)` using `table`. -/
+@[expose] def subspaceEvalStep (table : List (List (List Bool))) (words : List (List Bool)) :
     List (List Bool) :=
   let pivot := words.headD []
   words.tail.map fun word => fieldMul table word (BitString.listXor table.length [word, pivot])
@@ -52,9 +67,33 @@ private theorem length_of_mem_subspaceEvalStep (table : List (List (List Bool)))
 
 /-- Evaluate the subspace polynomial of the supplied generators at the supplied points, in order.
 All inputs and outputs are binary coordinate words, with multiplication supplied by `table`. -/
-def subspaceEvalWords (table : List (List (List Bool))) (vectors points : List (List Bool)) :
-    List (List Bool) :=
+@[expose] def subspaceEvalWords (table : List (List (List Bool)))
+    (vectors points : List (List Bool)) : List (List Bool) :=
   (subspaceEvalStep table)^[vectors.length] (vectors ++ points)
+
+/-- With no generating vectors, subspace evaluation returns the points unchanged. -/
+@[simp] theorem subspaceEvalWords_nil (table : List (List (List Bool)))
+    (points : List (List Bool)) :
+    subspaceEvalWords table [] points = points := rfl
+
+/-- Prepending a generator applies one pivot step to the remaining generators and points. -/
+theorem subspaceEvalWords_cons (table : List (List (List Bool))) (v : List Bool)
+    (vs points : List (List Bool)) :
+    let step := fun word => fieldMul table word (BitString.listXor table.length [word, v])
+    subspaceEvalWords table (v :: vs) points =
+      subspaceEvalWords table (vs.map step) (points.map step) := by
+  simp only [subspaceEvalWords, List.length_cons, Function.iterate_succ_apply,
+    subspaceEvalStep, List.cons_append, List.headD_cons, List.tail_cons, List.map_append,
+    List.length_map]
+
+/-- Appending a final generator applies one `subspaceEvalStep` to the evaluated generator and
+points. -/
+theorem subspaceEvalWords_concat (table : List (List (List Bool)))
+    (vs : List (List Bool)) (v : List Bool) (points : List (List Bool)) :
+    subspaceEvalWords table (vs ++ [v]) points =
+      subspaceEvalStep table (subspaceEvalWords table vs (v :: points)) := by
+  simp only [subspaceEvalWords, List.length_append, List.length_singleton,
+    Function.iterate_succ_apply', List.append_assoc, List.singleton_append]
 
 /-- Subspace evaluation returns one word per supplied point, even for arbitrary words. -/
 theorem length_subspaceEvalWords (table : List (List (List Bool)))
@@ -125,7 +164,9 @@ theorem computableInPolyTime_subspaceEvalWords {α : Type} {encIn : α ↪ List 
 open Polynomial
 open scoped Polynomial
 
-private theorem subspaceEvalStep_encoded {F : Type*} [Field F] [Algebra (ZMod 2) F]
+/-- On encoded field values, `subspaceEvalStep` replaces each tail element `value` by
+`value * (value + pivot)` where `pivot` is the head element (or `0` on the empty list). -/
+theorem subspaceEvalStep_encoded {F : Type*} [Field F] [Algebra (ZMod 2) F]
     {n : ℕ} {B : Module.Basis (Fin n) (ZMod 2) F} {table : List (List (List Bool))}
     (htable : IsMulTable B table) (values : List F) :
     let encode := fun x : F => List.ofFn (basisEquivBits B x)

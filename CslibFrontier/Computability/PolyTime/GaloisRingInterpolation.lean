@@ -51,10 +51,14 @@ This is the interpolation step of the contraction algorithm of [OpenAI2026ETH]
 
 ## Main results
 
+* `Cslib.GaloisRingArith.galoisOps_ringLawful`, `Cslib.GaloisRingArith.galoisOps_isPolyTime`:
+  lawfulness and polynomial-time certificate for `galoisOps`.
 * `Cslib.GaloisRingArith.peval_eq`: evaluation correctness.
 * `Cslib.GaloisRingArith.eval_pval_interp`: interpolation takes the given values.
 * `Cslib.GaloisRingArith.coeff_pval`: read a decoded coefficient from the list.
-* `Cslib.GaloisRingArith.isUnit_val_basisDen`: unit differences give unit denominators.
+* `Cslib.GaloisRingArith.isUnit_val_basisDen`, `Cslib.GaloisRingArith.small_basisDen`,
+  `Cslib.GaloisRingArith.computableInPolyTime_basisDen`: Lagrange denominator properties and
+  polynomial-time bound.
 * `Cslib.GaloisRingArith.length_interp` and `Cslib.GaloisRingArith.degree_pval_interp_lt`:
   exact coefficient count and strict degree bound.
 * `Cslib.GaloisRingArith.computableInPolyTime_interp`: polynomial-time interpolation.
@@ -64,7 +68,7 @@ This is the interpolation step of the contraction algorithm of [OpenAI2026ETH]
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Appendix D.4.4 (p. 61).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.GaloisRingArith
 
@@ -73,7 +77,7 @@ open Polynomial Finset
 variable {p : ℕ} {fl : List ℕ}
 
 /-- Executable `Cslib.FieldOps (List ℕ)` for `A_p = (ℤ / 2 ^ p)[U] / (f)`. -/
-def galoisOps (p : ℕ) (fl : List ℕ) : FieldOps (List ℕ) where
+@[expose] def galoisOps (p : ℕ) (fl : List ℕ) : FieldOps (List ℕ) where
   zero := zero fl
   one := one fl
   norm a := add p fl (zero fl) a
@@ -94,7 +98,8 @@ private theorem val_getD_zero (v : List (List ℕ)) (j : ℕ) :
     val p fl (v.getD j (zero fl)) = val p fl (v.getD j []) := by
   rw [← List.getD_map (f := val p fl), val_zero, ← val_nil, List.getD_map]
 
-private theorem galoisOps_ringLawful (p : ℕ) (fl : List ℕ) :
+/-- Ring-homomorphism correctness of `galoisOps p fl` into `Ring p fl`. -/
+theorem galoisOps_ringLawful (p : ℕ) (fl : List ℕ) :
     (galoisOps p fl).RingLawful (val p fl) where
   toRing_zero := val_zero
   toRing_one := val_one
@@ -109,19 +114,19 @@ theorem coeff_pval (P : List (List ℕ)) (l : ℕ) :
   rw [pval, coeff_ofCoeffList, ← val_nil, List.getD_map]
 
 /-- Evaluation at `z` by Horner's rule. -/
-def peval (p : ℕ) (fl : List ℕ) (P : List (List ℕ)) (z : List ℕ) : List ℕ :=
+@[expose] def peval (p : ℕ) (fl : List ℕ) (P : List (List ℕ)) (z : List ℕ) : List ℕ :=
   (galoisOps p fl).peval P z
 
 /-- The numerator `∏_{j < n, j ≠ i} (z - v_j)` of the `i`-th Lagrange basis polynomial. -/
-def basisNum (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (i : ℕ) : List (List ℕ) :=
+@[expose] def basisNum (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (i : ℕ) : List (List ℕ) :=
   (galoisOps p fl).basisNum v i
 
 /-- The denominator `∏_{j < n, j ≠ i} (v_i - v_j)` of the `i`-th Lagrange basis polynomial. -/
-def basisDen (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (i : ℕ) : List ℕ :=
+@[expose] def basisDen (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (i : ℕ) : List ℕ :=
   (galoisOps p fl).basisDen v i
 
 /-- **Lagrange interpolation** of the values `y` at the nodes `v`. -/
-def interp (p : ℕ) (fl : List ℕ) (v : List (List ℕ)) (y : List (List ℕ)) : List (List ℕ) :=
+@[expose] def interp (p : ℕ) (fl : List ℕ) (v y : List (List ℕ)) : List (List ℕ) :=
   (galoisOps p fl).interp v y
 
 /-- **Evaluation is correct.** -/
@@ -157,11 +162,32 @@ theorem eval_pval_interp (v y : List (List ℕ))
 
 /-- A coefficient list is *small* when it has `e` coordinates below `2 ^ (p + 1)`: reduced
 coordinates and the unit both are. -/
-def Small (p : ℕ) (fl c : List ℕ) : Prop := c.length = fl.length ∧ ∀ a ∈ c, a < 2 ^ (p + 1)
+@[expose] def Small (p : ℕ) (fl c : List ℕ) : Prop :=
+  c.length = fl.length ∧ ∀ a ∈ c, a < 2 ^ (p + 1)
 
 theorem small_of_lt {c : List ℕ} (hlen : c.length = fl.length) (hlt : ∀ a ∈ c, a < 2 ^ p) :
     Small p fl c :=
   ⟨hlen, fun a ha => (hlt a ha).trans (Nat.pow_lt_pow_right (by norm_num) (by omega))⟩
+
+/-- Every Lagrange denominator is small (has modulus width and entries below `2 ^ (p + 1)`). -/
+theorem small_basisDen (v : List (List ℕ)) (i : ℕ) : Small p fl (basisDen p fl v i) := by
+  unfold basisDen FieldOps.basisDen
+  refine (List.range v.length).foldlRecOn (motive := fun d => Small p fl d) _ ?_ ?_
+  · refine ⟨length_one fl, fun a ha => ?_⟩
+    obtain ⟨j, -, rfl⟩ := List.mem_map.mp ha
+    have : 2 ≤ 2 ^ (p + 1) := by
+      calc 2 = 2 ^ 1 := rfl
+        _ ≤ 2 ^ (p + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    split_ifs <;> omega
+  · intro d hd j _
+    split_ifs
+    · exact hd
+    · exact small_of_lt (length_mul p fl _ _) fun _ => lt_of_mem_mul
+
+/-- Every Lagrange denominator is written at the modulus width. -/
+@[simp] theorem length_basisDen (v : List (List ℕ)) (i : ℕ) :
+    (basisDen p fl v i).length = fl.length :=
+  (small_basisDen v i).1
 
 open Turing.MultiTapeTM in
 /-- Polynomials in `z` over `A_p` as lists of coefficients, constant first, each coefficient its
@@ -219,7 +245,8 @@ theorem polyBounded_polyLength {p : α → ℕ} {fl : α → List ℕ} {n : α �
       (fun x => n x * (2 * ((fl x).length * (2 * (p x + 1) + 1)) + 1)) := by
   growth_poly
 
-private theorem galoisOps_isPolyTime :
+/-- Polynomial-time certificate for `galoisOps`, with the precision in unary. -/
+theorem galoisOps_isPolyTime :
     FieldOps.IsPolyTime (fun q : ℕ × List ℕ => galoisOps q.1 q.2)
       (encProd encUnary (encList encNat)) (encList encNat) := by
   have hlen {p : ℕ} {fl c : List ℕ} (h1 : c.length = fl.length) (h2 : ∀ a ∈ c, a < 2 ^ p) :
@@ -261,6 +288,17 @@ theorem computableInPolyTime_basisNum {p : α → ℕ} {fl : α → List ℕ} {v
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => basisNum (p x) (fl x) (v x) (i x)) encIn encPoly :=
   galoisOps_isPolyTime.basisNum (s := fun x => (p x, fl x)) (hp.prod hfl) hv hi
+
+/-- **Lagrange denominators are polynomial-time**, with the precision and the index in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_basisDen {p : α → ℕ} {fl : α → List ℕ} {v : α → List (List ℕ)}
+    {i : α → ℕ}
+    (hp : ComputableInPolyTime p encIn encUnary)
+    (hfl : ComputableInPolyTime fl encIn (encList encNat))
+    (hv : ComputableInPolyTime v encIn encElems)
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun x => basisDen (p x) (fl x) (v x) (i x)) encIn (encList encNat) :=
+  galoisOps_isPolyTime.basisDen (s := fun x => (p x, fl x)) (hp.prod hfl) hv hi
 
 /-- **Lagrange interpolation is polynomial-time**, with the precision in unary and the nodes and
 values as lists of coefficient lists. -/

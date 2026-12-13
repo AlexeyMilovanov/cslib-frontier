@@ -15,9 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # The explicit affine disperser in polynomial time
@@ -290,7 +288,7 @@ private theorem computableInPolyTime_powerPred : ComputableInPolyTime
   unfold powerPred
   refine iterateWithInput_of_bounded_growth (by fun_prop) (by fun_prop) (by fun_prop)
     ⟨(length_list (encList encBits)).comp (fst _ _) |>.polyBounded, fun p z => ?_⟩
-  simp [length_fieldMul]
+  simp
 
 /-- Powers in coordinates, as a composition rule. -/
 @[fun_prop]

@@ -129,7 +129,7 @@ private theorem computableInPolyTime_lagrangeNum : ComputableInPolyTime
       simp only [lagrangeStep]
       split_ifs
       · simp
-      · simp [length_fieldMul]
+      · simp
 
 /-- The Lagrange numerator, as a composition rule. -/
 @[fun_prop]
@@ -216,7 +216,7 @@ private theorem computableInPolyTime_termVal : ComputableInPolyTime
         (BitString.listBlock p.blockLen p.word i) (p.coords.getD i [])))
     (by polytime) ⟨by polytime, by polytime [BitString.listBlock], inferInstance, inferInstance⟩
     (growth := fun p => p.table.length)
-    ⟨hlen.polyBounded, fun p state value _ => by simp [length_fieldMul]⟩
+    ⟨hlen.polyBounded, fun p state value _ => by simp⟩
 
 /-- A term of the extension, as a composition rule. -/
 @[fun_prop]

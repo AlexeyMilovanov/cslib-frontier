@@ -2031,7 +2031,7 @@ private theorem computableInPolyTime_bfPow {tab : α → List (List (List Bool))
     (htab.prod ha) (by fun_prop) (by fun_prop) hstep
     (fun x _ state => state.length ≤ w x + (tab x).length)
     (fun x => by simp [bfOne])
-    (fun x _ _ _ _ _ => by simp [length_fieldMul])
+    (fun x _ _ _ _ _ => by simp)
     (size := fun x => w x + (tab x).length) (by growth_poly)
     (fun x _ state _ h => by simpa only [encBits_apply] using h)).1
 
@@ -2336,7 +2336,7 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
       simp only [bfHenselFoldStep, List.mem_append, List.mem_singleton] at hu
       rcases hu with hu | rfl
       · exact h.2 u hu
-      · simp [length_fieldMul])
+      · simp)
     (size := fun x => (d x + 1) * (2 * ((a x).length + (par x).tab.length) + 1))
     (by growth_poly) (fun x consumed state hpref h => by
       have hclen : consumed.length ≤ d x := by

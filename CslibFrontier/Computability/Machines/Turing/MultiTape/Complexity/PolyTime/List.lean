@@ -60,7 +60,10 @@ counting folds a counter directly instead of constructing the matching sublist.
 * `Turing.MultiTapeTM.ComputableInPolyTime.countPWithInput`, `.countWithInput`: count
   predicate matches or occurrences of a computed value.
 * `Turing.MultiTapeTM.ComputableInPolyTime.idxOf`: the first occurrence of an element.
-* `Turing.MultiTapeTM.ComputableInPolyTime.listGetD`: lookup by a unary index.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listGetD`, `.listGetDWithInput`, `.listGetD_dyn`:
+  lookup by a unary index with fixed or computed fallback.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listTabulate`: tabulate a computed function over
+  `List.range (n x)`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.listGetD_binary`: lookup by a binary index,
   which is capped at the length of the list.
 * `Turing.MultiTapeTM.ComputableInPolyTime.getElem?`: optional lookup in computed lists.
@@ -580,6 +583,23 @@ theorem listGetDWithInput {α γ : Type} {encA : α ↪ List Bool} {encIn : γ �
     (hindex : ComputableInPolyTime index encIn encUnary) (fallback : α) :
     ComputableInPolyTime (fun x => (list x).getD (index x) fallback) encIn encA :=
   (listGetD fallback).comp (hlist.prod hindex)
+
+/-- Read a computed framed list at a computed unary index with a computed fallback. -/
+theorem listGetD_dyn {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
+    {list : γ → List α} {index : γ → ℕ} {fallback : γ → α}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hindex : ComputableInPolyTime index encIn encUnary)
+    (hfallback : ComputableInPolyTime fallback encIn encA) :
+    ComputableInPolyTime (fun x => (list x).getD (index x) (fallback x)) encIn encA := by
+  simpa only [List.getD_eq_getElem?_getD] using
+    optionGetDWithInput (getElem? hlist hindex) hfallback
+
+/-- Tabulate `n x` computed elements `(List.range (n x)).map (g x)` for unary `n`. -/
+theorem listTabulate {n : γ → ℕ} {g : γ → ℕ → β}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hg : ComputableInPolyTime (fun q : γ × ℕ => g q.1 q.2) (encProd encIn encUnary) encB) :
+    ComputableInPolyTime (fun x => (List.range (n x)).map (g x)) encIn (encList encB) :=
+  mapWithInput (range.comp hn) hg
 
 /-- Number the entries of a framed list with unary indices, charging the list and every index. -/
 @[fun_prop]

@@ -219,6 +219,12 @@ theorem isMulTable_modulusBasis (l : List Bool)
   isMulTable_powerMulTable rfl _ (by rw [AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]) _
     (modulusBasis_apply l)
 
+/-- Coordinate multiplication produces a word of length equal to the number of rows in the
+multiplication table. -/
+@[simp] theorem length_fieldMul (tab : List (List (List Bool))) (a b : List Bool) :
+    (fieldMul tab a b).length = tab.length := by
+  simp [fieldMul]
+
 /-- A power in coordinates, starting at the unit and multiplying `i` times by `x`. -/
 def powerWord (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) : List Bool :=
   (fun z => fieldMul tab z x)^[i] [true]
