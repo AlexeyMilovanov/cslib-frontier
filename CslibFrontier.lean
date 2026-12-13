@@ -1326,6 +1326,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Syntax
 public import CslibFrontier.Logics.Propositional.Redundancy.SetBlocked
 public import CslibFrontier.Computability.Communication.KRWUniversal
 public import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
+public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery.Core
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.AsymptoticRank
 public import CslibFrontier.Algorithms.Lean.DPLL.RefutationSize
 public import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
@@ -14028,6 +14029,7 @@ public import CslibFrontier.Probability.PRG.PolarizingWalk
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
 public import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 public import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
+public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery.TwoValueSim
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.SaksZhouSeed
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSynthesis
 public import CslibFrontier.Foundations.Geometry.CAT0.Quadrilateral
