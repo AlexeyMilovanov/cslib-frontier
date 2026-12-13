@@ -977,35 +977,117 @@ theorem stump_all_margins_gt_one_twelfth (i : Fin 3) :
   rw [card_eq_zero, filter_eq_empty_iff] at hcard
   exact lt_of_not_ge (hcard (mem_univ i))
 
-/-- Instantiation of `adaBoost_uniform_margin_bound_vc` on `Fin 3` (`d = 1`, `m = 3`). -/
+/-- Elementary bound `log x < n` whenever `0 < x < 2 ^ n` (using `2 ≤ exp 1`). -/
+private theorem log_lt_of_lt_two_pow {x : ℝ} {n : ℕ} (hx : 0 < x) (h : x < (2 : ℝ) ^ n) :
+    Real.log x < n := by
+  have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hlt : x < Real.exp n :=
+    h.trans_le ((pow_le_pow_left₀ zero_le_two h2 n).trans_eq
+      (by rw [← Real.exp_natCast_mul, mul_one]))
+  exact (Real.log_lt_iff_lt_exp hx).mpr hlt
+
+/-- Non-vacuous instantiation of `adaBoost_uniform_margin_bound_vc` on `stumps` (`d = 1`,
+`m = 10000`, `δ = 1 / 10`). -/
 theorem stumps_adaBoost_uniform_bound (D : PMF (Fin 3 × Bool)) :
-    ((Cslib.Probability.PMF.pi fun _ : Fin 3 => D).toOuterMeasure
-      {S | ∃ (A : (Fin 3 → ℝ) → Fin 3 → Bool) (T : ℕ), 0 < T ∧
+    ((Cslib.Probability.PMF.pi fun _ : Fin 10000 => D).toOuterMeasure
+      {S | ∃ (A : (Fin 10000 → ℝ) → Fin 3 → Bool) (T : ℕ), 0 < T ∧
         (∀ t < T, (rounds S A t).hyp ∈ stumps) ∧
         (∀ t < T, (rounds S A t).error S < 1 / 2) ∧
         ∃ ρ ∈ Set.Ioc (0 : ℝ) 1,
           empiricalMarginLoss ρ (normalizedScore S A T) S +
-            4 / ρ * √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (3 : ℕ) / (1 : ℕ))) / (3 : ℕ)) +
-            √(Real.log (Real.logb 2 (2 / ρ)) / (3 : ℕ)) +
-            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (3 : ℕ))) <
+            4 / ρ *
+              √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ))) / (10000 : ℕ)) +
+            √(Real.log (Real.logb 2 (2 / ρ)) / (10000 : ℕ)) +
+            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (10000 : ℕ))) <
           (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
-  adaBoost_uniform_margin_bound_vc D (m := 3) (d := 1) (by norm_num)
+  adaBoost_uniform_margin_bound_vc D (m := 10000) (d := 1) (by norm_num)
     stumps_shattered_card_le_one (by norm_num) (by norm_num)
 
-/-- Instantiation of the end-to-end `adaBoost_generalization_bound_of_edge` on `stumps`. -/
+/-- Non-vacuity guard for `stumps_adaBoost_uniform_bound`: at `ρ = 1 ∈ (0, 1]`, the total
+complexity penalty is strictly less than `1` (so the bad-event inequality is non-vacuous). -/
+theorem stumps_adaBoost_uniform_bound_penalty_lt_one :
+    (1 : ℝ) ∈ Set.Ioc (0 : ℝ) 1 ∧
+      4 / (1 : ℝ) *
+          √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ))) / (10000 : ℕ)) +
+        √(Real.log (Real.logb 2 (2 / (1 : ℝ))) / (10000 : ℕ)) +
+        √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (10000 : ℕ))) < 1 := by
+  refine ⟨⟨zero_lt_one, le_rfl⟩, ?_⟩
+  have hlog1 : Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ)) < 15 := by
+    rw [Nat.cast_one, div_one, Real.log_mul (Real.exp_pos _).ne' (by norm_num), Real.log_exp]
+    have hlt := log_lt_of_lt_two_pow (x := ((10000 : ℕ) : ℝ)) (n := 14) (by norm_num) (by norm_num)
+    norm_num at hlt ⊢
+    linarith
+  have h1 : √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ))) / (10000 : ℕ)) <
+      1 / 10 :=
+    (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  have h2 : √(Real.log (Real.logb 2 (2 / (1 : ℝ))) / (10000 : ℕ)) = 0 := by
+    rw [div_one, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), Real.log_one, zero_div,
+      Real.sqrt_zero]
+  have hlog3 : Real.log (2 / (1 / 10 : ℝ)) < 5 := by
+    have hlt := log_lt_of_lt_two_pow (x := 2 / (1 / 10 : ℝ)) (n := 5) (by norm_num) (by norm_num)
+    norm_num at hlt ⊢
+    exact hlt
+  have h3 : √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (10000 : ℕ))) < 1 / 10 :=
+    (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  linarith
+
+/-- Non-vacuous instantiation of the end-to-end `adaBoost_generalization_bound_of_edge` on `stumps`
+(`d = 1`, `m = 100000`, `δ = 1 / 10`). -/
 theorem stumps_adaBoost_edge_bound (D : PMF (Fin 3 × Bool)) :
-    ((Cslib.Probability.PMF.pi fun _ : Fin 3 => D).toOuterMeasure
-      {S | ∃ (A : (Fin 3 → ℝ) → Fin 3 → Bool) (T : ℕ) (γ ρ : ℝ),
+    ((Cslib.Probability.PMF.pi fun _ : Fin 100000 => D).toOuterMeasure
+      {S | ∃ (A : (Fin 100000 → ℝ) → Fin 3 → Bool) (T : ℕ) (γ ρ : ℝ),
         0 < T ∧ 0 < γ ∧ γ < 1 / 2 ∧ 0 < ρ ∧ ρ ≤ γ ∧
         (∀ t < T, (rounds S A t).hyp ∈ stumps) ∧
         (∀ t < T, (rounds S A t).error S ≤ 1 / 2 - γ) ∧
           exp (-(2 * γ * (γ - ρ) * T)) +
-            4 / ρ * √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (3 : ℕ) / (1 : ℕ))) / (3 : ℕ)) +
-            √(Real.log (Real.logb 2 (2 / ρ)) / (3 : ℕ)) +
-            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (3 : ℕ))) <
+            4 / ρ *
+              √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ))) / (100000 : ℕ)) +
+            √(Real.log (Real.logb 2 (2 / ρ)) / (100000 : ℕ)) +
+            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (100000 : ℕ))) <
           (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
-  adaBoost_generalization_bound_of_edge D (m := 3) (d := 1) (by norm_num)
+  adaBoost_generalization_bound_of_edge D (m := 100000) (d := 1) (by norm_num)
     stumps_shattered_card_le_one (by norm_num) (by norm_num)
+
+/-- Non-vacuity guard for `stumps_adaBoost_edge_bound`: at valid parameters
+`T = 100`, `γ = 1 / 4`, `ρ = 1 / 8`, the total complexity penalty is strictly less than `1`. -/
+theorem stumps_adaBoost_edge_bound_penalty_lt_one :
+    0 < (100 : ℕ) ∧ (0 : ℝ) < 1 / 4 ∧ (1 / 4 : ℝ) < 1 / 2 ∧
+      (0 : ℝ) < 1 / 8 ∧ (1 / 8 : ℝ) ≤ 1 / 4 ∧
+      exp (-(2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ))) +
+        4 / (1 / 8 : ℝ) *
+          √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ))) / (100000 : ℕ)) +
+        √(Real.log (Real.logb 2 (2 / (1 / 8 : ℝ))) / (100000 : ℕ)) +
+        √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (100000 : ℕ))) < 1 := by
+  refine ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, ?_⟩
+  have h0 : exp (-(2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ))) < 1 / 7 := by
+    have hexp : (7 : ℝ) < exp (2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ)) := by
+      have h := Real.add_one_le_exp (2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ))
+      push_cast at h ⊢
+      linarith
+    rw [Real.exp_neg, show (1 / 7 : ℝ) = 7⁻¹ by norm_num]
+    exact (inv_lt_inv₀ (Real.exp_pos _) (by norm_num)).mpr hexp
+  have hlog1 : Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ)) < 18 := by
+    rw [Nat.cast_one, div_one, Real.log_mul (Real.exp_pos _).ne' (by norm_num), Real.log_exp]
+    have hlt := log_lt_of_lt_two_pow (x := ((100000 : ℕ) : ℝ)) (n := 17) (by norm_num) (by norm_num)
+    norm_num at hlt ⊢
+    linarith
+  have h1 : √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ))) / (100000 : ℕ)) <
+      7 / 320 :=
+    (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  have hlogb : Real.logb 2 (2 / (1 / 8 : ℝ)) = 4 := by
+    rw [show (2 : ℝ) / (1 / 8) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.logb_pow,
+      Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+    norm_num
+  have h2 : √(Real.log (Real.logb 2 (2 / (1 / 8 : ℝ))) / (100000 : ℕ)) < 1 / 100 := by
+    rw [hlogb]
+    have hlog4 : Real.log 4 ≤ 3 := by
+      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 4)]
+    exact (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  have h3 : √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (100000 : ℕ))) < 1 / 50 := by
+    have hlog20 : Real.log (2 / (1 / 10 : ℝ)) ≤ 19 := by
+      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2 / (1 / 10))]
+    exact (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  linarith
 
 /-- Early-stopping boundary check: against a consistent weak learner (`ε₀ = 0`), `normalizedScore`
 stops at round `0` and attains signed margin `+1` on every sample point. -/

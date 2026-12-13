@@ -138,16 +138,20 @@ example :
   rw [← log_integral_exp_eq_sSup h1 Integrable.of_finite, fairBool_integral]
   simp [f]
 
+private theorem toReal_klDiv_dirac_false_fairBool :
+    (klDiv (Measure.dirac false) fairBool).toReal = log 2 := by
+  rw [toReal_klDiv_dirac fairBool_false_ne_zero]
+  have hf : fairBool.real {false} = 1 / 2 := by
+    rw [measureReal_def]; simp [fairBool]
+  rw [hf, one_div, log_inv, neg_neg]
+
 /-- Checking `toReal_klDiv_eq_sSup` recovers `KL(δ_false ‖ fairBool) = log 2`. -/
 example :
     sSup { r : ℝ | ∃ f : Bool → ℝ, Measurable f ∧ (∃ C, ∀ x, |f x| ≤ C) ∧
       r = ∫ x, f x ∂Measure.dirac false - log (∫ x, exp (f x) ∂fairBool) } = log 2 := by
   have hkl : klDiv (Measure.dirac false) fairBool ≠ ⊤ :=
     klDiv_dirac_ne_top fairBool_false_ne_zero
-  rw [← toReal_klDiv_eq_sSup hkl, toReal_klDiv_dirac fairBool_false_ne_zero]
-  have hf : fairBool.real {false} = 1 / 2 := by
-    rw [measureReal_def]; simp [fairBool]
-  rw [hf, one_div, log_inv, neg_neg]
+  rw [← toReal_klDiv_eq_sSup hkl, toReal_klDiv_dirac_false_fairBool]
 
 /-! ### 2. Catoni potential identities & uncountable `Θ = ℝ` witness -/
 
@@ -218,16 +222,17 @@ example (D : Measure (ℝ × Bool)) [IsProbabilityMeasure D] :
   measure_pi_exists_hoeffding_integral_risk_gt measurable_threshLoss threshLoss_mem_Icc
     (by decide) (by norm_num : (0 : ℝ) < 4) unitIntervalPrior (by norm_num)
 
-/-- Fixed-oracle **Gibbs posterior** inequality on uncountable `Θ = ℝ` (with `Q = P`). -/
+/-- Non-vacuous fixed-oracle **Gibbs posterior** inequality on uncountable `Θ = ℝ` (with `Q = P`,
+`m = 1000`, `lam = 40`, `δ = 1 / 20`). -/
 example (D : Measure (ℝ × Bool)) [IsProbabilityMeasure D] :
-    Measure.pi (fun _ : Fin 10 => D) {S |
+    Measure.pi (fun _ : Fin 1000 => D) {S |
       ∫ θ, trueRisk threshLoss D θ ∂unitIntervalPrior +
-        (klDiv unitIntervalPrior unitIntervalPrior).toReal / 4 + 4 / (4 * 10) +
-        2 * log (2 / (1 / 20)) / 4 <
+        (klDiv unitIntervalPrior unitIntervalPrior).toReal / 40 + 40 / (4 * 1000) +
+        2 * log (2 / (1 / 20)) / 40 <
       ∫ θ, trueRisk threshLoss D θ ∂(unitIntervalPrior.tilted fun θ =>
-        -4 * empiricalRisk threshLoss S θ)} ≤ ENNReal.ofReal (1 / 20) :=
+        -40 * empiricalRisk threshLoss S θ)} ≤ ENNReal.ofReal (1 / 20) :=
   measure_pi_gibbs_fixed_oracle_gt measurable_threshLoss threshLoss_mem_Icc
-    (by decide) (by norm_num : (0 : ℝ) < 4) unitIntervalPrior unitIntervalPrior (by simp)
+    (by decide) (by norm_num : (0 : ℝ) < 40) unitIntervalPrior unitIntervalPrior (by simp)
     (by norm_num)
 
 /-- Non-vacuous **realizable `O(1 / m)`** PAC-Bayes bound on uncountable `Θ = ℝ`. -/
@@ -239,16 +244,41 @@ example (D : Measure (ℝ × Bool)) [IsProbabilityMeasure D] :
   measure_pi_exists_realizable_integral_risk_gt measurable_threshLoss threshLoss_mem_Icc
     (by decide) unitIntervalPrior (by norm_num)
 
-/-- Non-vacuous **Gibbs posterior uniform oracle inequality** on uncountable `Θ = ℝ`. -/
+/-- Non-vacuous **Gibbs posterior uniform oracle inequality** on uncountable `Θ = ℝ` (`m = 1000`,
+`lam = 40`, `δ = 1 / 20`). -/
 example (D : Measure (ℝ × Bool)) [IsProbabilityMeasure D] :
-    Measure.pi (fun _ : Fin 10 => D) {S | ∃ Q : Measure ℝ, IsProbabilityMeasure Q ∧
+    Measure.pi (fun _ : Fin 1000 => D) {S | ∃ Q : Measure ℝ, IsProbabilityMeasure Q ∧
       klDiv Q unitIntervalPrior ≠ ⊤ ∧
-        ∫ θ, trueRisk threshLoss D θ ∂Q + 2 * (klDiv Q unitIntervalPrior).toReal / 4 +
-          4 / (4 * 10) + 2 * log (2 / (1 / 20)) / 4 <
+        ∫ θ, trueRisk threshLoss D θ ∂Q + 2 * (klDiv Q unitIntervalPrior).toReal / 40 +
+          40 / (4 * 1000) + 2 * log (2 / (1 / 20)) / 40 <
         ∫ θ, trueRisk threshLoss D θ ∂(unitIntervalPrior.tilted fun θ =>
-          -4 * empiricalRisk threshLoss S θ)} ≤ ENNReal.ofReal (1 / 20) :=
+          -40 * empiricalRisk threshLoss S θ)} ≤ ENNReal.ofReal (1 / 20) :=
   measure_pi_gibbs_oracle_gt measurable_threshLoss threshLoss_mem_Icc
-    (by decide) (by norm_num : (0 : ℝ) < 4) unitIntervalPrior (by norm_num)
+    (by decide) (by norm_num : (0 : ℝ) < 40) unitIntervalPrior (by norm_num)
+
+/-- Elementary bound `log x < n` whenever `0 < x < 2 ^ n` (using `2 ≤ exp 1`). -/
+private theorem log_lt_of_lt_two_pow {x : ℝ} {n : ℕ} (hx : 0 < x) (h : x < (2 : ℝ) ^ n) :
+    log x < n := by
+  have h2 : (2 : ℝ) ≤ exp 1 := by linarith [add_one_le_exp (1 : ℝ)]
+  have hlt : x < exp n :=
+    h.trans_le ((pow_le_pow_left₀ zero_le_two h2 n).trans_eq
+      (by rw [← exp_natCast_mul, mul_one]))
+  exact (log_lt_iff_lt_exp hx).mpr hlt
+
+/-- Non-vacuity guard for the Gibbs fixed- and uniform-oracle instantiations (`m = 1000`,
+`lam = 40`, `δ = 1 / 20`): at `Q = unitIntervalPrior`, both complexity penalties are strictly less
+than `1`. -/
+private theorem gibbs_oracle_penalty_lt_one :
+    (klDiv unitIntervalPrior unitIntervalPrior).toReal / 40 + 40 / (4 * 1000) +
+        2 * log (2 / (1 / 20)) / 40 < 1 ∧
+      2 * (klDiv unitIntervalPrior unitIntervalPrior).toReal / 40 + 40 / (4 * 1000) +
+        2 * log (2 / (1 / 20)) / 40 < 1 := by
+  have hlog : log (2 / (1 / 20 : ℝ)) < 6 := by
+    have h := log_lt_of_lt_two_pow (x := 2 / (1 / 20 : ℝ)) (n := 6) (by norm_num) (by norm_num)
+    norm_num at h ⊢
+    exact h
+  simp only [klDiv_self, ENNReal.toReal_zero]
+  constructor <;> linarith
 
 /-- Non-vacuous **general-measurable McAllester bound** on uncountable `Θ = ℝ`. -/
 example (D : Measure (ℝ × Bool)) [IsProbabilityMeasure D] :
@@ -295,10 +325,10 @@ example (D : Measure Bool) [IsProbabilityMeasure D] :
 
 example (D : Measure Bool) [IsProbabilityMeasure D] :
     let ℓ : Bool → Bool → ℝ := fun b z => if b = z then 0 else 1
-    Measure.pi (fun _ : Fin 8 => D) {S | ∃ Q : Measure Bool, IsProbabilityMeasure Q ∧
+    Measure.pi (fun _ : Fin 20 => D) {S | ∃ Q : Measure Bool, IsProbabilityMeasure Q ∧
       klDiv Q fairBool ≠ ⊤ ∧
         let q := ∫ b, empiricalRisk ℓ S b ∂Q
-        let c := ((klDiv Q fairBool).toReal + log ((8 + 1) / (1 / 10))) / 8
+        let c := ((klDiv Q fairBool).toReal + log ((20 + 1) / (1 / 10))) / 20
         q + c + sqrt (c ^ 2 + 2 * q * c) < ∫ b, trueRisk ℓ D b ∂Q} ≤ ENNReal.ofReal (1 / 10) :=
   measure_pi_exists_fastRate_risk_gt_of_binaryKL
     (fun _ => measurable_of_countable _) (fun _ _ => by split_ifs <;> norm_num)
@@ -306,14 +336,51 @@ example (D : Measure Bool) [IsProbabilityMeasure D] :
 
 example (D : Measure Bool) [IsProbabilityMeasure D] :
     let ℓ : Bool → Bool → ℝ := fun b z => if b = z then 0 else 1
-    Measure.pi (fun _ : Fin 8 => D) {S | ∃ Q : Measure Bool, IsProbabilityMeasure Q ∧
+    Measure.pi (fun _ : Fin 20 => D) {S | ∃ Q : Measure Bool, IsProbabilityMeasure Q ∧
       klDiv Q fairBool ≠ ⊤ ∧
         let q := ∫ b, empiricalRisk ℓ S b ∂Q
-        let c := ((klDiv Q fairBool).toReal + log ((8 + 1) / (1 / 10))) / 8
+        let c := ((klDiv Q fairBool).toReal + log ((20 + 1) / (1 / 10))) / 20
         q + sqrt (2 * q * c) + 2 * c < ∫ b, trueRisk ℓ D b ∂Q} ≤ ENNReal.ofReal (1 / 10) :=
   measure_pi_exists_tolstikhin_risk_gt_of_binaryKL
     (fun _ => measurable_of_countable _) (fun _ _ => by split_ifs <;> norm_num)
     (by decide) fairBool (by norm_num)
+
+/-- Non-vacuity guard for the fast-rate and Tolstikhin–Seldin `binaryKL` inversion instantiations
+(`m = 20`, `δ = 1 / 10`): at the attainable posterior `Q = Measure.dirac false` and sample
+`S = fun _ : Fin 20 => false` (where `q = ∫ b, empiricalRisk ℓ S b ∂Q = 0` and
+`(klDiv Q fairBool).toReal = log 2`, giving `c = log 420 / 20 ≈ 0.302`), both complexity bounds
+equal `2 * c < 9 / 10 < 1` (witnessing a positive-probability bad event for any `D` with
+`0 < D {false} < 1 / 10`). -/
+private theorem binaryKL_fastRate_penalty_lt_one :
+    let ℓ : Bool → Bool → ℝ := fun b z => if b = z then 0 else 1
+    let S : Fin 20 → Bool := fun _ => false
+    let Q : Measure Bool := Measure.dirac false
+    let q := ∫ b, empiricalRisk ℓ S b ∂Q
+    let c := ((klDiv Q fairBool).toReal + log (((20 : ℝ) + 1) / (1 / 10))) / 20
+    IsProbabilityMeasure Q ∧
+      klDiv Q fairBool ≠ ⊤ ∧
+      q + c + sqrt (c ^ 2 + 2 * q * c) < 1 ∧
+      q + sqrt (2 * q * c) + 2 * c < 1 := by
+  intro ℓ S Q q c
+  have hq : q = 0 := by
+    simp [q, Q, S, ℓ, integral_dirac, empiricalRisk_eq_sum_div]
+  have hc_eq : c = log 420 / 20 := by
+    dsimp only [c, Q]
+    rw [toReal_klDiv_dirac_false_fairBool, ← log_mul (by norm_num) (by norm_num)]
+    congr 2
+    norm_num
+  have hlog : log 420 < 9 := by
+    have h := log_lt_of_lt_two_pow (x := (420 : ℝ)) (n := 9) (by norm_num) (by norm_num)
+    norm_num at h
+    exact h
+  have hc_nn : 0 ≤ c := by
+    rw [hc_eq]
+    exact div_nonneg (log_nonneg (by norm_num)) (by norm_num)
+  have hc_lt : c < 9 / 20 := by rw [hc_eq]; linarith
+  have hsq : sqrt (c ^ 2 + 2 * q * c) = c := by
+    rw [hq, show c ^ 2 + 2 * 0 * c = c ^ 2 by ring, sqrt_sq hc_nn]
+  have hzero : sqrt (2 * q * c) = 0 := by simp [hq]
+  refine ⟨inferInstance, klDiv_dirac_ne_top fairBool_false_ne_zero, ?_, ?_⟩ <;> linarith
 
 example (D : Measure Bool) [IsProbabilityMeasure D] :
     let ℓ : Bool → Bool → ℝ := fun b z => if b = z then 0 else 1
