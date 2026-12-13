@@ -7708,6 +7708,7 @@ public import CslibFrontier.Computability.Circuit.CutProgram
 public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.EFToCF
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientCharacteristicEvaluation
+public import CslibFrontier.Crypto.Computational.MLDSA.KeyOnlyPolyTime
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDeterminant
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FinsetGates
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
