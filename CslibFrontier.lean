@@ -5016,6 +5016,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.C
 public import CslibFrontier.Logics.FirstOrder.Raw.Levels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 public import CslibFrontier.Probability.PMF.UniformExtend
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PrimeDescent
 public import CslibFrontier.Algorithms.Lean.StableMatching.RothImpossibility
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Cascade
 public import CslibFrontier.Computability.Automata.Weighted.Hankel
