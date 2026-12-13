@@ -9745,6 +9745,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCC
 public import CslibFrontier.Computability.WordRAM.Signed.Fits
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayJobs
 public import CslibFrontier.Foundations.NumberTheory.CRTCircle
 public import CslibFrontier.Computability.Complexity.Problems.SATUNSAT
 public import CslibFrontier.Computability.Communication.PointerChasing
