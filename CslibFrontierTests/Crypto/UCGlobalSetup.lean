@@ -8,8 +8,14 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
+import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Tests for UC with Global Setup (EUC / GUC)
@@ -28,6 +34,10 @@ Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`:
 - Local-vs-global non-programmability separation (`localCoinProto` UC-realizes `indepCoinFunc`
   with zero advantage, while `coinReaderProto` fails to GUC-realize `indepCoinFunc` against
   `coinSetup` with advantage `1/2` against every simulator).
+- External `module`-import strict-PPT witnesses for `UC.PPT.GlobalSetup` covering `coinSetup`,
+  `coinReaderProto`, `xorWithCoin`, a stateful coin-probing `GlobalAdversary`, an auxiliary-input-
+  reading `GlobalEnvironment`, `gAbsorbAdversary`, `gAbsorbHybrid`, `gDummyAdversary`, and
+  `GlobalExec`, plus corruption-boundary evaluation checks.
 -/
 
 public section
@@ -1009,5 +1019,404 @@ example (A : ScopedAdv held Position.party Unit Bool networkQ networkR Oracle)
     preserves_cached false κ P _ y t hy⟩⟩
 
 end Oracle
+
+/-! ### Strict-PPT witnesses for `UC.PPT.GlobalSetup` -/
+
+section StrictPPTGlobalSetup
+
+open Cslib.Probability Turing.MultiTapeTM
+
+private abbrev unitPort : WordPort Unit Unit :=
+  WordPort.ofDecoder Decoder.unit Decoder.unit
+
+private abbrev coinSetupPort : WordPort Unit Bool :=
+  WordPort.ofDecoder Decoder.unit Decoder.bool
+
+private abbrev coinSetupInterface : WordInterface (netSpec Unit Bool) :=
+  WordInterface.net coinSetupPort
+
+private abbrev coinPartyPort : WordPort (Fin 1 × Unit) (Option Bool) :=
+  WordPort.party (n := 1) coinSetupPort
+
+private abbrev unitCodec : WordCodec Unit :=
+  WordCodec.ofDecoder Decoder.unit
+
+private abbrev boolCodec : WordCodec Bool :=
+  WordCodec.ofDecoder Decoder.bool
+
+private theorem isOraclePPTOn_constQuery {α ι : Type} {I : ι → Type} {encIn : α ↪ List Bool}
+    (iI : WordInterface I) (q : ι) {limit : α → ℕ}
+    (hlim : ComputableInPolyTime limit encIn encUnary) :
+    IsOraclePPTOn (Operation := iI.Channel) encIn encBits
+      (fun x => iI.reply q <$> ProbOracleComp.lowerWith iI (limit x) (ProbOracleComp.query q)) :=
+  iI.isOraclePPTOn_lowerWith_query (query := fun _ => q) (limit := limit)
+    (ComputableInPolyTime.const (iI.channel q)) (ComputableInPolyTime.const (iI.request q)) hlim
+
+private theorem isReplyBounded_coinProto {ιI : Type} {I : ιI → Type}
+    (M : ℕ → Finset (Fin 1) → Machine I (protocolSpec 1 Unit Bool Unit Unit))
+    (iI : WordInterface I) :
+    Machine.IsReplyBounded M iI (WordInterface.protocol coinPartyPort unitPort) := by
+  refine ⟨fun _ => 2, PolyBounded.const 2, fun _ q _ x _ => ?_⟩
+  rcases q with ⟨_, _⟩ | _
+  · rcases x with ⟨o, _⟩
+    change (coinPartyPort.reply o).length ≤ 2
+    rcases o with _ | (_ | _) <;> decide
+  · rcases x with ⟨u, _⟩
+    change (encUnit u).length ≤ 2
+    cases u; decide
+
+private theorem coinSetup_isPPT : coinSetup.IsPPT coinSetupInterface := by
+  refine ⟨{
+    codec := fun _ _ => boolCodec
+    init := by
+      have h : IsPPTOn (encPPTParam 0) encBits
+          (fun _ : PPTParam 0 => encBool <$> ProbComp.uniform Bool) :=
+        (isPPTOn_uniform_bool (encPPTParam 0)).map
+          (ComputableInPolyTime.of_eq (encIn := encBool) (encOut := encBits) fun _ => rfl)
+      have hcoin : ((fun r : Fin 2 => decide (r.val = 1)) <$> ProbComp.unifFin 1).eval =
+          (ProbComp.uniform Bool).eval := by
+        ext b
+        cases b <;>
+          simp only [ProbComp.eval_map, ProbComp.eval_unifFin, ProbComp.eval_uniform, PMF.map_apply,
+            Probability.PMF.uniformOfFintype_apply, tsum_fintype, Fin.sum_univ_two] <;>
+          norm_num
+      refine h.congr fun _ => ?_
+      rw [ProbComp.eval_map, ProbComp.eval_map]
+      change PMF.map encBool (ProbComp.uniform Bool).eval =
+        PMF.map encBool ((fun r : Fin 2 => decide (r.val = 1)) <$> ProbComp.unifFin 1).eval
+      rw [hcoin]
+    handle := by
+      have hstep : ComputableInPolyTime
+          (fun (⟨_, _, state⟩ : PPTParam 0 × (Unit × List Bool) × List Bool) =>
+            (encBool (Decoder.bool.decode state), encBool (Decoder.bool.decode state)))
+          (encHandlerCall (encPPTParam 0) (encFinite coinSetupInterface.Channel) encBits)
+          (encProd encBits encBits) := by
+        have := Decoder.bool.computableInPolyTime
+        unfold encHandlerCall
+        realize_ppt
+      exact hstep.isOraclePPTOn.congr fun _ _ _ _ => rfl
+    normalize := WordCodec.computable_normalize_ofDecoder Decoder.bool
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun p req s result hr => by
+      dsimp only [wordHandle, coinSetup, boolCodec, WordCodec.ofDecoder] at hr
+      obtain ⟨⟨_, b⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      let s' : Bool := s
+      change (encBool b).length ≤ (encBool s').length + 0
+      cases b <;> cases s' <;> decide }⟩
+
+private theorem coinSetup_isReplyBounded :
+    Machine.IsReplyBounded (n := 0) (fun κ _ => coinSetup κ) WordInterface.empty
+      coinSetupInterface := by
+  refine ⟨fun _ => 1, PolyBounded.const 1, fun p q s x _ => ?_⟩
+  rcases x with ⟨b, _⟩
+  change (encBool b).length ≤ 1
+  cases b <;> decide
+
+private theorem isPPT_unitStateProto {ιI : Type} {I : ιI → Type} {iI : WordInterface I}
+    (body : ProbOracleComp I (Option Bool))
+    (hPPT : IsOraclePPTOn (Operation := iI.Channel)
+      (encHandlerCall (encPPTParam 1)
+        (encFinite (WordInterface.protocol coinPartyPort unitPort).Channel) encBits)
+      (encProd encBits encBits)
+      (fun x => (fun r => (coinPartyPort.reply r, encUnit ())) <$>
+        ProbOracleComp.lowerWith iI x.1.replyBound body)) :
+    Machine.IsPPTFamily (n := 1)
+      (fun _ _ => {
+        State := Unit
+        init := pure ()
+        handle
+          | .inl (_, _) => StateT.lift body
+          | .inr _ => pure () })
+      iI (WordInterface.protocol coinPartyPort unitPort) := by
+  let M : ℕ → Finset (Fin 1) → Machine I (protocolSpec 1 Unit Bool Unit Unit) :=
+    fun _ _ => {
+      State := Unit
+      init := pure ()
+      handle
+        | .inl (_, _) => StateT.lift body
+        | .inr _ => pure () }
+  let iOut := WordInterface.protocol coinPartyPort unitPort
+  let EIn := encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits
+  refine ⟨{
+    codec := fun _ _ => unitCodec
+    init := by simp only [map_pure]; realize_ppt
+    handle := ?_
+    normalize := WordCodec.computable_normalize_ofDecoder Decoder.unit
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun p req s result hr => by
+      dsimp only [wordHandle] at hr
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      exact Nat.le_refl _ }⟩
+  refine IsOraclePPTOn.finite_cases (Operation := iI.Channel)
+    (input := EIn) (output := encProd encBits encBits)
+    (Tag := iOut.Channel) (tagEncoding := encFinite _)
+    (tag := fun ⟨_, ⟨ch, _⟩, _⟩ => ch)
+    (branch := fun ch ⟨p, ⟨_, w⟩, state⟩ =>
+      wordHandle M iI iOut (fun _ _ => unitCodec) p (ch, w) state)
+    (by unfold EIn encHandlerCall; realize_ppt) fun ch => ?_
+  rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
+  · refine hPPT.congr fun ⟨p, ⟨_, w⟩, state⟩ _ _ _ => ?_
+    simp only [M, iOut, wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
+      StateT.run_lift, bind_pure_comp, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+      Functor.map_map]
+    rfl
+  · exact (ComputableInPolyTime.const (encUnit (), encUnit ())).isOraclePPTOn.congr
+      fun _ _ _ _ => rfl
+
+private theorem coinReaderProto_isPPT :
+    coinReaderProto.IsPPT coinPartyPort unitPort coinSetupInterface := by
+  let EIn := encHandlerCall (encPPTParam 1)
+    (encFinite (WordInterface.protocol coinPartyPort unitPort).Channel) encBits
+  refine isPPT_unitStateProto (iI := coinSetupInterface)
+    (some <$> ProbOracleComp.query (spec := netSpec Unit Bool) ()) ?_
+  have hq := isOraclePPTOn_constQuery (encIn := EIn) coinSetupInterface ()
+    (limit := fun x => x.1.replyBound) (by unfold EIn encHandlerCall; fun_prop)
+  have hmap : ComputableInPolyTime (fun w : List Bool =>
+      (coinPartyPort.reply (some (Decoder.bool.decode w)), encUnit ())) encBits
+      (encProd encBits encBits) := by
+    have := Decoder.bool.computableInPolyTime
+    realize_ppt [coinPartyPort, WordPort.party, coinSetupPort, WordPort.ofDecoder]
+  refine (hq.map hmap).congr fun _ _ _ _ => ?_
+  simp only [coinSetupInterface, coinSetupPort, WordPort.ofDecoder, WordInterface.net,
+    ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
+  rfl
+
+private theorem xorWithCoin_isPPT :
+    xorWithCoin.IsPPT coinPartyPort unitPort coinPartyPort coinSetupInterface := by
+  let iIn := (WordInterface.net coinPartyPort).sum coinSetupInterface
+  let iOut := WordInterface.protocol coinPartyPort unitPort
+  let EIn := encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits
+  refine isPPT_unitStateProto (iI := iIn) (do
+      let subOut ← ProbOracleComp.query
+        (spec := partySpec 1 Unit Bool ⊕ₒ netSpec Unit Bool) (.inl ((0 : Fin 1), ()))
+      let gBit ← ProbOracleComp.query
+        (spec := partySpec 1 Unit Bool ⊕ₒ netSpec Unit Bool) (.inr ())
+      return subOut.map (fun b => decide (b = gBit))) ?_
+  have hqSub := isOraclePPTOn_constQuery (encIn := EIn) iIn (.inl ((0 : Fin 1), ()))
+    (limit := fun x => x.1.replyBound) (by unfold EIn encHandlerCall; fun_prop)
+  have hqG := isOraclePPTOn_constQuery (encIn := EIn) iIn (.inr ())
+    (limit := fun x => x.1.replyBound) (by unfold EIn encHandlerCall; fun_prop)
+  let combine : ((PPTParam 1 × (iOut.Channel × List Bool) × List Bool) × List Bool) →
+      List Bool → List Bool × List Bool := fun pair wG =>
+    (coinPartyPort.reply ((coinPartyPort.replyDecoder.decode pair.2).map
+      (fun b => decide (b = Decoder.bool.decode wG))), encUnit ())
+  have hpost : ComputableInPolyTime
+      (fun p : ((PPTParam 1 × (iOut.Channel × List Bool) × List Bool) × List Bool) × List Bool =>
+        combine p.1 p.2)
+      (encProd (encProd EIn encBits) encBits) (encProd encBits encBits) := by
+    have := coinPartyPort.replyDecoder.computableInPolyTime
+    have := Decoder.bool.computableInPolyTime
+    unfold combine EIn encHandlerCall
+    realize_ppt [coinPartyPort, WordPort.party, coinSetupPort, WordPort.ofDecoder]
+  have hdecP (r : Option Bool) :
+      coinPartyPort.replyDecoder.decode (iIn.reply (.inl ((0 : Fin 1), ())) r) = r :=
+    coinPartyPort.replyDecoder.decode_enc r
+  have hdecG (b : Bool) : Decoder.bool.decode (iIn.reply (.inr ()) b) = b :=
+    Decoder.bool.decode_enc b
+  refine (hqSub.bind_with
+      (second := fun x wSub => combine (x, wSub) <$>
+        (iIn.reply (.inr ()) <$> ProbOracleComp.lowerWith iIn x.1.replyBound
+          (ProbOracleComp.query (spec := partySpec 1 Unit Bool ⊕ₒ netSpec Unit Bool) (.inr ()))))
+      ((hqG.preprocess (ComputableInPolyTime.fst EIn encBits)).map_with (f := combine)
+        hpost)).congr fun _ _ _ _ => ?_
+  simp only [combine, iIn, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+    Function.comp_apply, hdecP, hdecG]
+
+/-- Stateful global adversary querying `coinSetup` on each activation, storing the observed bit,
+and forwarding the routed network query unchanged. -/
+private def probeCoinGAdv :
+    GlobalExecAdversary 1 Unit Bool Unit Unit
+      (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (netSpec Unit Bool) :=
+  fun _ _ => {
+    State := Bool
+    init := pure false
+    handle := fun q _ => do
+      let c ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
+        (RoutedNetR Bool Unit) ⊕ₒ netSpec Unit Bool) (.inr ())
+      let r ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
+        (RoutedNetR Bool Unit) ⊕ₒ netSpec Unit Bool) (.inl q)
+      pure (r, c) }
+
+private theorem probeCoinGAdv_isPPT :
+    probeCoinGAdv.IsPPT (WordPort.sum coinPartyPort unitPort)
+      (WordPort.sum coinPartyPort unitPort) coinSetupInterface := by
+  let netP := WordPort.sum coinPartyPort unitPort
+  let iIn := (WordInterface.net netP).sum coinSetupInterface
+  let EIn := encHandlerCall (encPPTParam 1) (encFinite Unit) encBits
+  refine ⟨{
+    codec := fun _ _ => boolCodec
+    init := by simp only [probeCoinGAdv, map_pure]; realize_ppt
+    handle := ?_
+    normalize := WordCodec.computable_normalize_ofDecoder Decoder.bool
+    growth := fun _ _ => 1
+    growth_poly := PolyBounded.const 1
+    preserve := fun p req s result hr => by
+      dsimp only [wordHandle, probeCoinGAdv, boolCodec, WordCodec.ofDecoder] at hr
+      obtain ⟨y, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      have hlen : (encBool y.2).length ≤ 1 := by cases y.2 <;> decide
+      exact hlen.trans (Nat.le_add_left _ _) }⟩
+  have hqG := isOraclePPTOn_constQuery (encIn := EIn) iIn (.inr ())
+    (limit := fun x => x.1.replyBound) (by unfold EIn encHandlerCall; fun_prop)
+  have hqNet : IsOraclePPTOn (Operation := iIn.Channel) EIn encBits
+      (fun ⟨p, ⟨_, w⟩, _⟩ =>
+        iIn.reply (iIn.decodeQuery (.inl ()) w) <$>
+          ProbOracleComp.lowerWith iIn p.replyBound
+            (ProbOracleComp.query (iIn.decodeQuery (.inl ()) w))) :=
+    iIn.isOraclePPTOn_lowerWith_decodeQuery (ComputableInPolyTime.const (Sum.inl ()))
+      (by unfold EIn encHandlerCall; realize_ppt) (by unfold EIn encHandlerCall; realize_ppt)
+  let swapOut : ((PPTParam 1 × (Unit × List Bool) × List Bool) × List Bool) →
+      List Bool → List Bool × List Bool := fun pair wNet => (wNet, pair.2)
+  have hswap : ComputableInPolyTime
+      (fun p : ((PPTParam 1 × (Unit × List Bool) × List Bool) × List Bool) × List Bool =>
+        swapOut p.1 p.2)
+      (encProd (encProd EIn encBits) encBits) (encProd encBits encBits) := by
+    unfold swapOut EIn encHandlerCall; fun_prop
+  refine (hqG.bind_with
+      (second := fun x wG =>
+        let ⟨p, ⟨_, w⟩, _⟩ := x
+        swapOut (x, wG) <$>
+          (iIn.reply (iIn.decodeQuery (.inl ()) w) <$>
+            ProbOracleComp.lowerWith iIn p.replyBound
+              (ProbOracleComp.query (iIn.decodeQuery (.inl ()) w))))
+      ((hqNet.preprocess (ComputableInPolyTime.fst EIn encBits)).map_with (f := swapOut)
+        hswap)).congr fun ⟨p, ⟨_, w⟩, state⟩ _ _ _ => ?_
+  simp only [swapOut, wordHandle, probeCoinGAdv, iIn, netP, StateT.run, ProbOracleComp.lowerWith,
+    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, bind_assoc,
+    pure_bind, Function.comp_apply]
+  rfl
+
+private theorem probeCoinGAdv_isReplyBounded :
+    Machine.IsReplyBounded probeCoinGAdv
+      ((WordInterface.net (WordPort.sum coinPartyPort unitPort)).sum coinSetupInterface)
+      (WordInterface.net (WordPort.sum coinPartyPort unitPort)) := by
+  refine ⟨fun _ => 3, PolyBounded.const 3, fun p q s x _ => ?_⟩
+  rcases x with ⟨r, _⟩
+  change ((WordPort.sum coinPartyPort unitPort).reply r).length ≤ 3
+  cases r with
+  | inl o => rcases o with _ | (_ | _) <;> decide
+  | inr u => cases u; decide
+
+/-- Input-reading global environment: queries party `0` and `coinSetup` directly, and checks
+whether party `0`'s output matches `xor gBit (z.headD false)`. -/
+private def auxXorCoinEnv {AdvQ AdvR : Type} :
+    GlobalEnvironment 1 Unit Bool AdvQ AdvR (netSpec Unit Bool) := fun _ z => do
+  let r ← ProbOracleComp.query
+    (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (.inl (.inl ((0 : Fin 1), ())))
+  let gBit ← ProbOracleComp.query
+    (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (.inr ())
+  return decide (r = some (xor gBit (z.headD false)))
+
+private theorem auxXorCoinEnv_isPPT {AdvQ AdvR : Type} (adv : WordPort AdvQ AdvR) :
+    (auxXorCoinEnv (AdvQ := AdvQ) (AdvR := AdvR)).IsPPT coinPartyPort adv coinSetupInterface := by
+  let iE := (WordInterface.exec coinPartyPort adv).sum coinSetupInterface
+  have hqP := isOraclePPTOn_constQuery (encIn := encEnvParam) iE (.inl (.inl ((0 : Fin 1), ())))
+    (limit := EnvParam.replyBound) (by fun_prop)
+  have hqG := isOraclePPTOn_constQuery (encIn := encEnvParam) iE (.inr ())
+    (limit := EnvParam.replyBound) (by fun_prop)
+  let decideOut : (EnvParam × List Bool) → List Bool → Bool := fun pair wG =>
+    decide (coinPartyPort.replyDecoder.decode pair.2 =
+      some (xor (Decoder.bool.decode wG) (pair.1.aux.headD false)))
+  have hpost : ComputableInPolyTime (fun p : (EnvParam × List Bool) × List Bool =>
+      decideOut p.1 p.2)
+      (encProd (encProd encEnvParam encBits) encBits) encBool := by
+    have := coinPartyPort.replyDecoder.computableInPolyTime
+    have := Decoder.bool.computableInPolyTime
+    unfold decideOut
+    realize_ppt [coinPartyPort, WordPort.party, coinSetupPort, WordPort.ofDecoder]
+  have hdecP (r : Option Bool) :
+      coinPartyPort.replyDecoder.decode (iE.reply (.inl (.inl ((0 : Fin 1), ()))) r) = r :=
+    coinPartyPort.replyDecoder.decode_enc r
+  have hdecG (b : Bool) : Decoder.bool.decode (iE.reply (.inr ()) b) = b :=
+    Decoder.bool.decode_enc b
+  refine (hqP.bind_with
+      (second := fun e wP => decideOut (e, wP) <$>
+        (iE.reply (.inr ()) <$> ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool)
+            (.inr ()))))
+      ((hqG.preprocess (ComputableInPolyTime.fst encEnvParam encBits)).map_with (f := decideOut)
+        hpost)).congr fun e _ _ _ => ?_
+  simp only [decideOut, auxXorCoinEnv, iE, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+    Function.comp_apply, hdecP, hdecG]
+
+/-- Concrete evaluation witness: against honest party `0` (`C = ∅`), `auxXorCoinEnv` outputs
+`!z.headD false` deterministically (confirming both shared `coinSetup` access and genuine dependence
+on auxiliary input `z`), while corrupting party `0` (`C = {0}`) blocks party `0` so the output is
+always `false`. -/
+example (κ : ℕ) (z : List Bool) :
+    (GlobalExec coinSetup coinReaderProto probeCoinGAdv ∅ auxXorCoinEnv κ z).eval =
+      PMF.pure (!(z.headD false)) ∧
+    (GlobalExec coinSetup coinReaderProto probeCoinGAdv ({0} : Finset (Fin 1))
+        auxXorCoinEnv κ z).eval = PMF.pure false := by
+  have hstep : ∀ (C : Finset (Fin 1)) (c : Bool),
+      (gExecMachine coinSetup coinReaderProto probeCoinGAdv κ C).runFrom (auxXorCoinEnv κ z)
+        (((false, ()), c) : (gExecMachine coinSetup coinReaderProto probeCoinGAdv κ C).State) =
+      pure (decide ((if (0 : Fin 1) ∈ C then none else some c) =
+        some (xor c (z.headD false))),
+        (((false, ()), c) : (gExecMachine coinSetup coinReaderProto probeCoinGAdv κ C).State)) :=
+    fun C c => by
+    by_cases hC : (0 : Fin 1) ∈ C <;>
+      uc_norm [auxXorCoinEnv, gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
+        coinReaderProto, coinSetup, hC, ↓reduceIte, Equiv.prodAssoc_apply]
+  have heval : ∀ (C : Finset (Fin 1)) (res : Bool),
+      (∀ c : Bool, decide ((if (0 : Fin 1) ∈ C then none else some c) =
+        some (xor c (z.headD false))) = res) →
+      (GlobalExec coinSetup coinReaderProto probeCoinGAdv C auxXorCoinEnv κ z).eval =
+        PMF.pure res := fun C res hres => by
+    rw [GlobalExec, Machine.run, Machine.link, Machine.closeProgram_bind,
+      Machine.closeProgram_sample, ProbComp.eval_bind]
+    dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, coinReaderProto,
+      coinSetup, gLiftAdversary, probeCoinGAdv]
+    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, PMF.map, Function.comp_def]
+    drop_uniform with rG
+    have hst := hstep C (decide (rG.val = 1))
+    dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, coinReaderProto,
+      coinSetup, gLiftAdversary, probeCoinGAdv] at hst
+    rw [hst, hres _, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
+  refine ⟨heval ∅ (!(z.headD false)) fun c => ?_, heval {0} false fun c => ?_⟩
+  · cases c <;> cases z.headD false <;> decide
+  · simp
+
+/-- External `module`-import witnesses instantiating `Machine.isPPT_run`, `gAbsorbAdversary`,
+`gAbsorbHybrid`, `gDummyAdversary`, and `isPPT_globalExec` on concrete stateful and input-reading
+participants. -/
+example (C : Finset (Fin 1)) :
+    IsPPT encBool (fun κ _ => (coinSetup κ).run (queryNet (NetQ := Unit) (NetR := Bool) ())) ∧
+      (gAbsorbAdversary C probeCoinGAdv auxXorCoinEnv).IsPPT coinPartyPort
+        (WordPort.sum coinPartyPort unitPort) coinSetupInterface ∧
+      (gAbsorbHybrid (NQ := Unit) (NR := Bool) C xorWithCoin
+        (auxXorCoinEnv : GlobalEnvironment 1 Unit Bool
+          (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Bool))
+          (netSpec Unit Bool))).IsPPT coinPartyPort
+        (WordPort.sum coinPartyPort coinSetupPort) coinSetupInterface ∧
+      IsPPT encBool (fun κ z => GlobalExec coinSetup coinReaderProto probeCoinGAdv C
+        auxXorCoinEnv κ z) ∧
+      IsPPT encBool (fun κ z => GlobalExec coinSetup coinReaderProto
+        (gDummyAdversary 1 _ _ _) C auxXorCoinEnv κ z) := by
+  have hparty := WordPort.computable_partyIndex (n := 1) coinSetupPort
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · exact Machine.isPPT_run (Z := fun _ _ => queryNet (NetQ := Unit) (NetR := Bool) ())
+      (coinSetupPort.isOraclePPTOn_netCall (input := encEnvParam) (limit := EnvParam.replyBound)
+        (ComputableInPolyTime.const ()) (by fun_prop))
+      coinSetup_isPPT coinSetup_isReplyBounded ∅
+  · exact (auxXorCoinEnv_isPPT _).gAbsorbAdversary probeCoinGAdv_isPPT
+      probeCoinGAdv_isReplyBounded C
+  · exact (auxXorCoinEnv_isPPT _).gAbsorbHybrid hparty xorWithCoin_isPPT
+      (isReplyBounded_coinProto xorWithCoin _) C
+  · exact isPPT_globalExec hparty coinSetup_isPPT coinSetup_isReplyBounded
+      coinReaderProto_isPPT (isReplyBounded_coinProto coinReaderProto _)
+      probeCoinGAdv_isPPT probeCoinGAdv_isReplyBounded (auxXorCoinEnv_isPPT _) C
+  · exact isPPT_globalExec hparty coinSetup_isPPT coinSetup_isReplyBounded
+      coinReaderProto_isPPT (isReplyBounded_coinProto coinReaderProto _)
+      (GlobalAdversary.isPPT_gDummyAdversary 1 _ coinSetupInterface)
+      (Machine.isReplyBounded_gDummyAdversary 1 _ coinSetupInterface)
+      (auxXorCoinEnv_isPPT _) C
+
+end StrictPPTGlobalSetup
 
 end CslibFrontierTests.Crypto.UCGlobalSetup

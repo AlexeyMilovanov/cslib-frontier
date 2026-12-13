@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
 
 /-!
 # Strict-PPT closure of adversary absorption and UC execution
@@ -47,10 +45,13 @@ standard-port discharge when `party = WordPort.party input`.
   `Environment.IsPPT`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.absorbHybrid_of_reachable`: the wrapped parent's
   replies may instead satisfy an efficiently computable bound along this caller's executions.
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isPPT_run` and
+* `Cslib.Crypto.Protocols.UC.Machine.isPPT_run_of_reachable`,
+  `Cslib.Crypto.Protocols.UC.Machine.isPPT_run`,
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isPPT_run` and
   `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isPPT_run_of_reachable`: running a strict-PPT
-  environment against a closed strict-PPT machine family (under either a global reply bound or a
-  reachable `Computational.ReplyCap`) is `IsPPT encBool`.
+  caller (over an arbitrary `WordInterface` or a UC `Environment`) against a closed strict-PPT
+  machine family (under either a global reply bound or a reachable `Computational.ReplyCapOn` /
+  `Computational.ReplyCap`) is `IsPPT encBool`.
 * `Cslib.Crypto.Protocols.UC.isPPT_exec` and `Cslib.Crypto.Protocols.UC.isPPT_exec_of_reachable`:
   UC execution of a strict-PPT protocol, adversary, and environment (under either global reply
   bounds or reachable `Computational.ReplyCap`s on both interaction boundaries) is `IsPPT encBool`.
@@ -93,6 +94,47 @@ theorem Environment.IsPPT.absorbAdversary
   hZ.absorbAdversary_of_reachable hA C
     (Computational.ReplyCap.of_global Z C (hAR.liftRight (iL := WordInterface.net party)))
 
+/-- Library infrastructure (no cited result), toward #6043: running a strict oracle-PPT caller
+over an arbitrary `WordInterface E` against a closed strict-PPT machine family under a
+caller-specific reachable reply cap is PPT in `(1^κ, z)`. -/
+theorem Machine.isPPT_run_of_reachable
+    {n : ℕ} {ιE : Type} {E : ιE → Type} {iE : WordInterface E}
+    {Z : ℕ → List Bool → ProbOracleComp E Bool}
+    {M : ℕ → Finset (Fin n) → Machine OracleSpec.empty E}
+    (hZ : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e : EnvParam => ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux)))
+    (hM : Machine.IsPPTFamily M WordInterface.empty iE)
+    (C : Finset (Fin n))
+    (hcap : Computational.ReplyCapOn M WordInterface.empty iE C Z) :
+    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) := by
+  obtain ⟨cap, hcapPoly, hreach⟩ := hcap
+  have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (⟨x.1, 0, x.2⟩ : EnvParam))
+      (encProd encUnary encBits) encEnvParam := by
+    have h0 : ComputableInPolyTime (fun _ : ℕ × List Bool => (0 : ℕ))
+        (encProd encUnary encBits) encUnary := ComputableInPolyTime.const 0
+    fun_prop
+  refine (((Machine.isOraclePPTOn_lowerWith_link_of_reachable hZ hM C cap hcapPoly
+      hreach).isPPTOn_runEmptyOracle.preprocess hprep).congr fun x => ?_).isPPT
+  refine congrArg ProbComp.eval ?_
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
+  exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O)
+    ((M x.1 C).link (Z x.1 x.2))) (funext fun q => q.elim)
+
+/-- Library infrastructure (no cited result), toward #6043: running a strict oracle-PPT caller
+over an arbitrary `WordInterface E` against a closed, reply-bounded strict-PPT machine family is
+PPT in `(1^κ, z)`. -/
+theorem Machine.isPPT_run
+    {n : ℕ} {ιE : Type} {E : ιE → Type} {iE : WordInterface E}
+    {Z : ℕ → List Bool → ProbOracleComp E Bool}
+    {M : ℕ → Finset (Fin n) → Machine OracleSpec.empty E}
+    (hZ : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e : EnvParam => ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux)))
+    (hM : Machine.IsPPTFamily M WordInterface.empty iE)
+    (hMR : Machine.IsReplyBounded M WordInterface.empty iE)
+    (C : Finset (Fin n)) :
+    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) :=
+  Machine.isPPT_run_of_reachable hZ hM C (Computational.ReplyCapOn.of_global Z C hMR)
+
 /-- Library infrastructure (no cited result), toward #6043: running a strict-PPT environment
 against a closed strict-PPT machine family under a caller-specific reachable reply cap is PPT in
 `(1^κ, z)`. -/
@@ -105,19 +147,8 @@ theorem Environment.IsPPT.isPPT_run_of_reachable
     (hM : Machine.IsPPTFamily M WordInterface.empty (WordInterface.exec party adv))
     (C : Finset (Fin n))
     (hcap : Computational.ReplyCap M WordInterface.empty party adv C Z) :
-    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) := by
-  obtain ⟨cap, hcapPoly, hreach⟩ := hcap
-  have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (⟨x.1, 0, x.2⟩ : EnvParam))
-      (encProd encUnary encBits) encEnvParam := by
-    have h0 : ComputableInPolyTime (fun _ : ℕ × List Bool => (0 : ℕ))
-        (encProd encUnary encBits) encUnary := ComputableInPolyTime.const 0
-    fun_prop
-  refine (((hZ.isOraclePPTOn_lowerWith_link_of_reachable hM C cap hcapPoly
-      hreach).isPPTOn_runEmptyOracle.preprocess hprep).congr fun x => ?_).isPPT
-  refine congrArg ProbComp.eval ?_
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
-  exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O)
-    ((M x.1 C).link (Z x.1 x.2))) (funext fun q => q.elim)
+    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) :=
+  Machine.isPPT_run_of_reachable hZ hM C hcap
 
 /-- Library infrastructure (no cited result), toward #6043: running a strict-PPT environment
 against a closed, reply-bounded strict-PPT machine family is PPT in `(1^κ, z)`. -/
@@ -131,7 +162,7 @@ theorem Environment.IsPPT.isPPT_run
     (hMR : Machine.IsReplyBounded M WordInterface.empty (WordInterface.exec party adv))
     (C : Finset (Fin n)) :
     Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) :=
-  hZ.isPPT_run_of_reachable hM C (Computational.ReplyCap.of_global Z C hMR)
+  Machine.isPPT_run hZ hM hMR C
 
 /-- Library infrastructure (no cited result), toward #6043: the untruncated UC execution of a
 strict-PPT protocol, adversary, and environment is strict PPT in `(1^κ, z)` whenever both the

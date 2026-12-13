@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -53,13 +52,16 @@ model (not Definition 6 of [Canetti2020]).
   two `WordInterface`s.
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.adapt`: typed `ProbOracleComp.simulate` adapter
   induced by a `PortMap`.
-* `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.inr`, `.inl`,
-  `Cslib.Crypto.Protocols.UC.subNetPortMap`: right-, left-, and subroutine-network `PortMap`s.
+* `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.inr`, `.inl`, `.sumLeft`,
+  `Cslib.Crypto.Protocols.UC.subNetPortMap`: right-, left-, left-summand-lifting, and
+  subroutine-network `PortMap`s.
+* `Cslib.Crypto.Protocols.UC.CertifiedStep`: the joint strict-oracle-PPT plus additive state-growth
+  predicate for word-level handler branches.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT`: strict-PPT predicate for hybrid protocols in
   this word model.
-* `Cslib.Crypto.Protocols.UC.PPTCertificate.routeCorrupt`, `.hybridWrap`, `.liftRight`,
-  `.liftAdversary`, `.hybridSim`: constructive `PPTCertificate` combinators for corruption routing,
-  hybrid wrapping, lifting, and hybrid simulator composition.
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.routeCorrupt`, `.hybridWrapWith`, `.hybridWrap`,
+  `.liftRight`, `.liftAdversary`, `.hybridSim`: constructive `PPTCertificate` combinators for
+  corruption routing, hybrid wrapping, lifting, and hybrid simulator composition.
 
 ## Main results
 
@@ -68,6 +70,9 @@ model (not Definition 6 of [Canetti2020]).
   `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.support_lowerWith_adapt`: adapting a lowered
   program through a `PortMap` preserves `IsOraclePPTOn` and maps `OracleComp.support` into the
   inner lowered support (equally when `replyMap` is the identity).
+* `Cslib.Crypto.Protocols.UC.CertifiedStep.congr`, `.byChannel`, `.pass`, `.adapt`, `.forward`:
+  combinators assembling `CertifiedStep` certificates across channel dispatch, pass-through,
+  `PortMap` adaptation, and query forwarding.
 * `Cslib.Crypto.Protocols.UC.support_lowerWith_liftParty`,
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftRightProgram`, and
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftSubNet`: `OracleComp.support` transport for
@@ -175,6 +180,42 @@ private theorem simulate_id_map_query {ιJ ιK α : Type} {K : ιK → Type} (f 
   decodeReply_replyMap _ _ := rfl
   wordMap_poly := by realize_ppt
   replyMap_poly := by realize_ppt
+
+/-- Library construction (no cited definition): lift a `WordInterface.PortMap` across the left
+summand of a sum interface `iJ.sum iG → iK.sum iG`, leaving the right summand unchanged. -/
+@[expose] def WordInterface.PortMap.sumLeft {ιJ ιK ιG : Type}
+    {J : ιJ → Type} {K : ιK → Type} {G : ιG → Type}
+    {iJ : WordInterface J} {iK : WordInterface K}
+    (m : WordInterface.PortMap iJ iK) (iG : WordInterface G) :
+    WordInterface.PortMap (iJ.sum iG) (iK.sum iG) where
+  queryMap
+    | .inl j => .inl (m.queryMap j)
+    | .inr g => .inr g
+  replyBack
+    | .inl j, r => m.replyBack j r
+    | .inr _, r => r
+  channelMap
+    | .inl c => .inl (m.channelMap c)
+    | .inr c => .inr c
+  wordMap := Sum.elim m.wordMap (fun _ w => w)
+  replyMap := Sum.elim m.replyMap (fun _ w => w)
+  channelMap_channel
+    | .inl j => congrArg Sum.inl (m.channelMap_channel j)
+    | .inr _ => rfl
+  wordMap_request
+    | .inl j => m.wordMap_request j
+    | .inr _ => rfl
+  decodeReply_replyMap
+    | .inl j, w => m.decodeReply_replyMap j w
+    | .inr _, _ => rfl
+  wordMap_poly := by
+    simpa only [WordInterface.sum] using
+      WordInterface.computable_sum_channel_word m.wordMap_poly
+        (ComputableInPolyTime.snd (encFinite iG.Channel) encBits)
+  replyMap_poly := by
+    simpa only [WordInterface.sum] using
+      WordInterface.computable_sum_channel_word m.replyMap_poly
+        (ComputableInPolyTime.snd (encFinite iG.Channel) encBits)
 
 private theorem adapt_portMap_inr {ιL ιR α : Type} {L : ιL → Type} {R : ιR → Type}
     (iL : WordInterface L) (iR : WordInterface R) (program : ProbOracleComp R α) :
@@ -366,15 +407,17 @@ variable {n : ℕ} {ιJ ιK ιE : Type} {J : ιJ → Type} {K : ιK → Type} {E
   {iJ : WordInterface J} {iK : WordInterface K} {iE : WordInterface E}
   {chOut : Type} [Finite chOut]
 
-/-- A word-level handler branch that is both strict oracle PPT and obeys the additive
-encoded-state growth bound `g` relative to `cert.codec`. -/
-private structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
+/-- Library construction (no cited definition): a word-level handler branch that is both strict
+oracle PPT and obeys the additive encoded-state growth bound `g` relative to `cert.codec`. -/
+structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     {chOut : Type} [Finite chOut] (g : PPTParam n → List Bool → ℕ)
     (step : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)) : Prop where
+  /-- Strict oracle-PPT certificate for the uncurried handler branch. -/
   ppt : IsOraclePPTOn (Operation := iK.Channel)
     (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
-    (fun x : HandlerCall n chOut => step x.1 x.2.1.1 x.2.1.2 x.2.2)
+    (fun x => step x.1 x.2.1.1 x.2.1.2 x.2.2)
+  /-- Additive encoded-state length preservation on every supported output. -/
   preserve : ∀ (p : PPTParam n) (ch : chOut) (w : List Bool)
     (s : (M p.secParam p.corrupted).State),
     ∀ result ∈ OracleComp.support (step p ch w ((cert.codec p.secParam p.corrupted).enc s)),
@@ -382,7 +425,9 @@ private structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterf
 
 variable {cert : PPTCertificate M iJ iE} {g : PPTParam n → List Bool → ℕ}
 
-private theorem CertifiedStep.congr
+/-- Library infrastructure (no cited result): replace a `CertifiedStep` branch by a pointwise
+equal handler function. -/
+theorem CertifiedStep.congr
     {step step' : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step)
@@ -392,7 +437,9 @@ private theorem CertifiedStep.congr
   preserve p ch w s result hresult :=
     h.preserve p ch w s result (heq p ch w _ ▸ hresult)
 
-private theorem CertifiedStep.byChannel
+/-- Library infrastructure (no cited result): assemble a `CertifiedStep` by finite case split over
+the exported channel `chOut`. -/
+theorem CertifiedStep.byChannel
     {step : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : ∀ ch : chOut, CertifiedStep cert iK (chOut := chOut) g
@@ -465,7 +512,9 @@ private theorem CertifiedStep.pureReply (cert : PPTCertificate M iJ iE) (iK : Wo
     rw [OracleComp.eq_of_mem_supportWith_pure hresult]
     exact Nat.le_add_right _ _
 
-private theorem CertifiedStep.pass (cert : PPTCertificate M iJ iE)
+/-- Library infrastructure (no cited result): pass a request through to `cert`'s handler on
+channel `cE` after applying `reqMap`, keeping the imported interface unchanged. -/
+theorem CertifiedStep.pass (cert : PPTCertificate M iJ iE)
     (cE : iE.Channel) (reqMap : List Bool → List Bool)
     (hreq : ComputableInPolyTime reqMap encBits encBits)
     (hgrow : ∀ p w, cert.growth p (reqMap w) ≤ g p w) :
@@ -477,7 +526,10 @@ private theorem CertifiedStep.pass (cert : PPTCertificate M iJ iE)
   preserve p _ w s result hresult :=
     (cert.preserve p (cE, reqMap w) s result hresult).trans (Nat.add_le_add_left (hgrow p w) _)
 
-private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
+/-- Library infrastructure (no cited result): adapt a branch of `cert`'s handler through a
+`WordInterface.PortMap` `m` with a polynomial-time parameter shift `paramShift` whose `replyBound`
+covers every translated `p.replyBound`-truncated reply. -/
+theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
     (m : WordInterface.PortMap iJ iK)
     (paramShift : PPTParam n → PPTParam n)
     (hparam : ComputableInPolyTime paramShift (encPPTParam n) (encPPTParam n))
@@ -520,7 +572,7 @@ private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
         (encProd encBits encBits)
         (fun x => ProbOracleComp.lowerWith iJ (paramShift x.1).replyBound (prog x)) :=
       (cert.handle.preprocess hprep).congr fun x _ o t =>
-        congrArg (fun p => ProbOracleComp.runWith o p t)
+        congrArg (fun pr => ProbOracleComp.runWith o pr t)
           (hwh (paramShift x.1).secParam x.1.secParam (paramShift x.1).corrupted x.1.corrupted
             (hsec x.1) (hcor x.1) (paramShift x.1).replyBound cE (reqMap x.2.1.2) x.2.2)
     refine (WordInterface.isOraclePPTOn_lowerWith_adapt m hprog
@@ -550,7 +602,9 @@ private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
       (hsec p) (hcor p) (paramShift p).replyBound s x hsub).trans
       (Nat.add_le_add_left (hgrow p w) _)
 
-private theorem CertifiedStep.forward (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
+/-- Library infrastructure (no cited result): forward a decoded request directly to channel `cK`
+of `iK` while renormalizing the encoded state word through `cert.codec`. -/
+theorem CertifiedStep.forward (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     (cK : iK.Channel) (reqMap : List Bool → List Bool)
     (hreq : ComputableInPolyTime reqMap encBits encBits) :
     CertifiedStep cert iK (chOut := chOut) g
@@ -698,51 +752,107 @@ of its subroutine. No implication to or from `HybridProtocol.PolyBounded` is cla
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) : Prop :=
   Machine.IsPPTFamily ρ (WordInterface.net subParty) (WordInterface.protocol party net)
 
-private theorem certifiedStep_hybridWrap
-    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} {nq : WordPort NQ NR}
-    (cert : PPTCertificate ρ (WordInterface.net subParty) (WordInterface.protocol party net)) :
-    CertifiedStep cert (WordInterface.protocol subParty nq)
+private theorem certifiedStep_hybridWrapWith
+    {n : ℕ} {In Out NetQ NetR NQ NR : Type}
+    {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I} {iO : WordInterface O}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR} {nq : WordPort NQ NR}
+    (lift : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O α)
+    (subQuery : NQ → ProbOracleComp O NR)
+    (m : WordInterface.PortMap iI iO)
+    (hm_reply : ∀ c w, m.replyMap c w = w)
+    (hlift : ∀ {α : Type} (prog : ProbOracleComp I α), m.adapt prog = lift prog)
+    (fwdCh : iO.Channel)
+    (hsub : ∀ (limit : ℕ) (w : List Bool),
+      nq.reply <$> ProbOracleComp.lowerWith iO limit (subQuery (nq.queryDecoder.decode w)) =
+        iO.reply (iO.decodeQuery fwdCh w) <$>
+          ProbOracleComp.lowerWith iO limit (ProbOracleComp.query (iO.decodeQuery fwdCh w)))
+    (cert : PPTCertificate M iI (WordInterface.protocol party net)) :
+    CertifiedStep cert iO
       (chOut := (WordInterface.protocol party (WordPort.sum net nq)).Channel)
       (fun p w => cert.growth p w + cert.growth p w.tail)
       (fun p ch w state =>
-        wordHandle (fun κ C => UC.hybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
-          (WordInterface.protocol subParty nq)
-          (WordInterface.protocol party (WordPort.sum net nq))
-          cert.codec p (ch, w) state) := by
-  let mInl := WordInterface.PortMap.inl (WordInterface.net subParty) (WordInterface.net nq)
+        wordHandle
+          (fun κ C => UC.hybridWrapWith (CompNetQ := NetQ ⊕ NQ) lift (fun x => x) subQuery (M κ C))
+          iO (WordInterface.protocol party (WordPort.sum net nq)) cert.codec p (ch, w) state) := by
+  have hfit : ∀ (p : PPTParam n) c w,
+      (m.replyMap c (List.take p.replyBound w)).length ≤ p.replyBound :=
+    fun p c w => by rw [hm_reply]; exact List.length_take_le p.replyBound w
+  have hlift_map : ∀ {α β : Type} (f : α → β) (prog : ProbOracleComp I α),
+      lift (f <$> prog) = f <$> lift prog := fun f prog => by
+    rw [← hlift, ← hlift]
+    exact ProbOracleComp.simulate_map _ f prog
   refine CertifiedStep.byChannel fun ch => ?_
   rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-  · refine (CertifiedStep.adapt cert mInl id ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
-        (fun p _ w => List.length_take_le p.replyBound w) (.inl ()) id ComputableInPolyTime.id'
+  · refine (CertifiedStep.adapt cert m id ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
+        hfit (.inl ()) id ComputableInPolyTime.id'
         (fun _ _ => Nat.le_add_right _ _)).congr fun p _ w state => ?_
-    dsimp only [mInl]
-    rw [adapt_portMap_inl subParty nq]
-    rfl
+    rw [hlift]; rfl
   · refine (CertifiedStep.condHead
-        ((CertifiedStep.forward cert (WordInterface.protocol subParty nq) (.inr ()) List.tail
+        ((CertifiedStep.forward cert iO fwdCh List.tail
           ComputableInPolyTime.bitsTail).tagReply true)
-        ((CertifiedStep.adapt cert mInl id ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
-          (fun p _ w => List.length_take_le p.replyBound w) (.inr ()) List.tail
-          ComputableInPolyTime.bitsTail (fun _ _ => Nat.le_add_left _ _)).tagReply false)).congr
+        ((CertifiedStep.adapt cert m id ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
+          hfit (.inr ()) List.tail ComputableInPolyTime.bitsTail
+          (fun _ _ => Nat.le_add_left _ _)).tagReply false)).congr
       fun p _ w state => ?_
-    dsimp only [mInl]
-    rw [adapt_portMap_inl subParty nq]
+    rw [hlift]
     simp only [Functor.map_map]
     dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordPort.sum, Decoder.sum, UC.hybridWrap]
+      WordPort.sum, Decoder.sum, UC.hybridWrapWith]
     cases w.headD false
     · rw [ite_eq_right Bool.false_ne_true]
-      simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_map, liftParty_map]
+      simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_map, hlift_map]
       simp only [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
         Functor.map_map, encSum_inl]
       rfl
     · rw [ite_eq_left rfl]
       simp only [↓reduceIte, StateT.run_lift, bind_pure_comp, ProbOracleComp.lowerWith,
         ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
-      rfl
+      have hs := hsub p.replyBound w.tail
+      simp only [ProbOracleComp.lowerWith] at hs
+      let encSt := (cert.codec p.secParam p.corrupted).enc
+        ((cert.codec p.secParam p.corrupted).decode state)
+      change (fun r => (true :: nq.reply r, encSt)) <$> _ =
+        (fun r => (true :: iO.reply (iO.decodeQuery fwdCh w.tail) r, encSt)) <$> _
+      have h1 : (fun r => (true :: nq.reply r, encSt)) =
+          (fun u => (true :: u, encSt)) ∘ nq.reply := rfl
+      have h2 : (fun r => (true :: iO.reply (iO.decodeQuery fwdCh w.tail) r, encSt)) =
+          (fun u => (true :: u, encSt)) ∘ iO.reply (iO.decodeQuery fwdCh w.tail) := rfl
+      rw [h1, h2, comp_map, comp_map, hs]
+
+/-- Library construction (no cited definition): lift a `PPTCertificate` through `UC.hybridWrapWith`
+(for `splitNet = id`), preserving the state codec when `lift` agrees with an identity-reply
+`PortMap` and `subQuery` forwards directly to channel `fwdCh` of `iO`. -/
+@[expose] def PPTCertificate.hybridWrapWith
+    {n : ℕ} {In Out NetQ NetR NQ NR : Type}
+    {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I} {iO : WordInterface O}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR} {nq : WordPort NQ NR}
+    (lift : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O α)
+    (subQuery : NQ → ProbOracleComp O NR)
+    (m : WordInterface.PortMap iI iO)
+    (hm_reply : ∀ c w, m.replyMap c w = w)
+    (hlift : ∀ {α : Type} (prog : ProbOracleComp I α), m.adapt prog = lift prog)
+    (fwdCh : iO.Channel)
+    (hsub : ∀ (limit : ℕ) (w : List Bool),
+      nq.reply <$> ProbOracleComp.lowerWith iO limit (subQuery (nq.queryDecoder.decode w)) =
+        iO.reply (iO.decodeQuery fwdCh w) <$>
+          ProbOracleComp.lowerWith iO limit (ProbOracleComp.query (iO.decodeQuery fwdCh w)))
+    (cert : PPTCertificate M iI (WordInterface.protocol party net)) :
+    PPTCertificate
+      (fun κ C => UC.hybridWrapWith (CompNetQ := NetQ ⊕ NQ) lift (fun x => x) subQuery (M κ C))
+      iO (WordInterface.protocol party (WordPort.sum net nq)) where
+  codec := cert.codec
+  init := cert.init
+  normalize := cert.normalize
+  growth p w := cert.growth p w + cert.growth p w.tail
+  growth_poly := by exact polyBounded_add_tail cert.growth_poly
+  handle := by exact (certifiedStep_hybridWrapWith lift subQuery m hm_reply hlift fwdCh hsub
+    cert).ppt
+  preserve p req := by exact (certifiedStep_hybridWrapWith lift subQuery m hm_reply hlift fwdCh
+    hsub cert).preserve p req.1 req.2
 
 /-- Library construction (no cited definition): lift a hybrid protocol's `PPTCertificate` through
 `hybridWrap`, preserving the state codec; subroutine-network requests are forwarded and leave the
@@ -755,14 +865,11 @@ state word normalized. -/
     (cert : PPTCertificate ρ (WordInterface.net subParty) (WordInterface.protocol party net)) :
     PPTCertificate (fun κ C => UC.hybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
       (WordInterface.protocol subParty nq)
-      (WordInterface.protocol party (WordPort.sum net nq)) where
-  codec := cert.codec
-  init := cert.init
-  normalize := cert.normalize
-  growth p w := cert.growth p w + cert.growth p w.tail
-  growth_poly := by exact polyBounded_add_tail cert.growth_poly
-  handle := by exact (certifiedStep_hybridWrap cert).ppt
-  preserve p req := by exact (certifiedStep_hybridWrap cert).preserve p req.1 req.2
+      (WordInterface.protocol party (WordPort.sum net nq)) :=
+  cert.hybridWrapWith liftParty queryAdv
+    (WordInterface.PortMap.inl (WordInterface.net subParty) (WordInterface.net nq))
+    (fun _ _ => rfl) (fun prog => by exact adapt_portMap_inl subParty nq prog)
+    (.inr ()) (fun _ _ => rfl)
 
 /-- Library infrastructure (no cited result), toward #6043: `hybridWrap` preserves strict PPT. -/
 theorem HybridProtocol.IsPPT.hybridWrap

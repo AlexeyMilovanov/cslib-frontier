@@ -49,15 +49,18 @@ the specified caller reaches only replies covered by an efficiently computable c
 
 * `Cslib.Crypto.Protocols.UC.RepliesFitOn`: a cap on the replies along the supported
   continuations of one caller linked to one machine.
-* `Cslib.Crypto.Protocols.UC.Computational.ReplyCap`: one computable cap covers the reachable
-  replies for a given tester, machine family and corruption set.
+* `Cslib.Crypto.Protocols.UC.Computational.ReplyCapOn` and
+  `Cslib.Crypto.Protocols.UC.Computational.ReplyCap`: one computable cap covers the reachable
+  replies for a given caller (over an arbitrary exported `WordInterface` or a UC `Environment`),
+  machine family, and corruption set.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
   `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_inv`: deterministic step and state-invariant
   induction principles for `RepliesFitOn`.
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable`:
+* `Cslib.Crypto.Protocols.UC.Machine.isOraclePPTOn_lowerWith_link_of_reachable` and
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable`:
   a caller-specific cap on supported replies suffices for strict oracle-PPT linking.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.link_of_reachable`: the linked UC environment is
   strict PPT under the same caller-specific cap.
@@ -66,6 +69,7 @@ the specified caller reaches only replies covered by an efficiently computable c
   truncated replies and for the forwarding machine `Machine.id`.
 * `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.liftRight`,
+  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrapWith`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrap`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridSim`: structural transfer lemmas for
   static-corruption routing, right-side interface lifting, hybrid protocol wrapping, and hybrid
@@ -151,7 +155,7 @@ theorem WordInterface.exists_polyBounded_reply_take {n : ℕ} {ι : Type} {E : �
 
 /-- Every supported output of forwarding a single lowered query and keeping state `s` decodes a
 reply word truncated at `limit`. -/
-private theorem exists_word_of_mem_support_lowerWith_query_bind_pure
+theorem exists_word_of_mem_support_lowerWith_query_bind_pure
     {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) (limit : ℕ) (q : ι) (s : σ) {x : E q × σ}
     (hx : x ∈ OracleComp.support
@@ -197,6 +201,53 @@ theorem Machine.IsReplyBounded.liftRight {n : ℕ} {ιL ιR ιE : Type}
     rw [support_lowerWith_liftRightProgram iL iR] at hx
     exact (hle p qE s' x hx).trans (Nat.le_add_right _ _)
 
+/-- Library infrastructure (no cited result), toward #6043: `UC.hybridWrapWith` (for
+`splitNet = id`) preserves `Machine.IsReplyBounded` whenever `lift` commutes with `Functor.map`,
+preserves lowered support, and `subQuery` forwards directly to an imported `iO` query. -/
+theorem Machine.IsReplyBounded.hybridWrapWith
+    {n : ℕ} {In Out NetQ NetR NQ NR : Type}
+    {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I} {iO : WordInterface O}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR} {nq : WordPort NQ NR}
+    (lift : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O α)
+    (subQuery : NQ → ProbOracleComp O NR)
+    (hlift_map : ∀ {α β : Type} (f : α → β) (prog : ProbOracleComp I α),
+      lift (f <$> prog) = f <$> lift prog)
+    (hlift_supp : ∀ {α : Type} (limit : ℕ) (prog : ProbOracleComp I α),
+      OracleComp.support (ProbOracleComp.lowerWith iO limit (lift prog)) =
+        OracleComp.support (ProbOracleComp.lowerWith iI limit prog))
+    (fwd : NQ → ιO)
+    (hsub : ∀ (limit : ℕ) (qs : NQ),
+      nq.reply <$> ProbOracleComp.lowerWith iO limit (subQuery qs) =
+        iO.reply (fwd qs) <$> ProbOracleComp.lowerWith iO limit (ProbOracleComp.query (fwd qs)))
+    (h : Machine.IsReplyBounded M iI (WordInterface.protocol party net)) :
+    Machine.IsReplyBounded
+      (fun κ C => UC.hybridWrapWith (CompNetQ := NetQ ⊕ NQ) lift (fun x => x) subQuery (M κ C))
+      iO (WordInterface.protocol party (WordPort.sum net nq)) := by
+  obtain ⟨bM, hbM, hle⟩ := h
+  obtain ⟨bO, hbO, hleO⟩ := iO.exists_polyBounded_reply_take (n := n)
+  refine ⟨fun p => bM p + 1 + bO p, by growth_poly, fun p q => ?_⟩
+  rcases q with qp | qm | qs <;> simp only [UC.hybridWrapWith] <;> intro s x hx
+  · rw [StateT.run, hlift_supp] at hx
+    exact (hle p (.inl qp) s x hx).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  · simp only [StateT.run_map] at hx
+    supp_cases hx [StateT.run, hlift_map, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_map] with ⟨y, hy, rfl⟩
+    rw [← OracleComp.support, ← ProbOracleComp.lowerWith, hlift_supp] at hy
+    have h1 := hle p (.inr qm) s y hy
+    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
+  · supp_cases hx [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with ⟨r, hr, rfl⟩
+    have hmem : nq.reply r ∈ OracleComp.support
+        (nq.reply <$> ProbOracleComp.lowerWith iO p.replyBound (subQuery qs)) :=
+      OracleComp.mem_supportWith_map_iff.mpr ⟨r, hr, rfl⟩
+    rw [hsub p.replyBound qs] at hmem
+    supp_cases hmem [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+      WordInterface.lowerQuery, Functor.map_map] with ⟨w, -, hw⟩
+    have h1 : (nq.reply r).length ≤ bO p := hw ▸ hleO p (fwd qs) w
+    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
+
 /-- Library infrastructure (no cited result), toward #6043: `hybridWrap` preserves
 `Machine.IsReplyBounded`; network replies gain one sum bit, and forwarded subroutine-network replies
 are bounded as for `Machine.id`. -/
@@ -208,25 +259,9 @@ theorem Machine.IsReplyBounded.hybridWrap
     (h : Machine.IsReplyBounded ρ (WordInterface.net subParty) (WordInterface.protocol party net)) :
     Machine.IsReplyBounded (fun κ C => UC.hybridWrap (NQ := NQ) (NR := NR) (ρ κ C))
       (WordInterface.protocol subParty nq)
-      (WordInterface.protocol party (WordPort.sum net nq)) := by
-  obtain ⟨bρ, hbρ, hle⟩ := h
-  obtain ⟨bN, hbN, hleN⟩ := (WordInterface.net nq).exists_polyBounded_reply_take (n := n)
-  refine ⟨fun p => bρ p + 1 + bN p, by growth_poly, fun p q => ?_⟩
-  rcases q with qp | qm | qs <;> simp only [UC.hybridWrap] <;> intro s x hx
-  · rw [StateT.run, support_lowerWith_liftParty subParty nq] at hx
-    exact (hle p (.inl qp) s x hx).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-  · simp only [StateT.run_map] at hx
-    supp_cases hx [StateT.run, liftParty_map, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_map] with ⟨y, hy, rfl⟩
-    rw [← OracleComp.support, ← ProbOracleComp.lowerWith,
-      support_lowerWith_liftParty subParty nq] at hy
-    have h1 := hle p (.inr qm) s y hy
-    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
-  · supp_cases hx [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-      WordInterface.lowerQuery] with ⟨w, -, rfl⟩
-    have h1 : (nq.reply _).length ≤ bN p := hleN p qs w
-    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
+      (WordInterface.protocol party (WordPort.sum net nq)) :=
+  h.hybridWrapWith liftParty queryAdv (fun _ _ => liftParty_map _ _)
+    (fun _ _ => support_lowerWith_liftParty subParty nq _ _) Sum.inr (fun _ _ => rfl)
 
 private theorem hybridSim_pass_reply_le
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -507,8 +542,11 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
     rw [List.take_of_length_le (fits x hx), iE.decodeReply_reply]
     exact ih x hx
 
-/-- Generic caller-specific cap linking over an arbitrary exported `WordInterface iE`. -/
-private theorem isOraclePPTOn_lowerWith_link_of_reachable_gen
+/-- Library infrastructure (no cited result): a caller-specific cap suffices for strict-PPT linking
+over an arbitrary exported `WordInterface iE`. Its unary value must be efficiently computable from
+the original environment parameters, and for each imported oracle and supported initial machine
+state, the caller must respect the cap along every supported continuation. -/
+theorem Machine.isOraclePPTOn_lowerWith_link_of_reachable
     {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {iI : WordInterface I} {iE : WordInterface E}
     {Z : ℕ → List Bool → ProbOracleComp E Bool}
@@ -534,7 +572,7 @@ private theorem isOraclePPTOn_lowerWith_link_of_reachable_gen
     ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map]
   refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
-  have hstep := congrArg (PMF.map (Prod.map Prod.fst id))
+  have hstep := congrArg (PMF.map (Prod.map Prod.fst _root_.id))
     (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit M iI iE
       cert.codec (param e) (cap e) (Z e.secParam e.aux) oracle s0 s
       (hreach e State oracle s s0 hs0))
@@ -561,31 +599,31 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable
     IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
       (fun e : EnvParam =>
         ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) :=
-  isOraclePPTOn_lowerWith_link_of_reachable_gen hZ hM C cap hcap hreach
+  Machine.isOraclePPTOn_lowerWith_link_of_reachable hZ hM C cap hcap hreach
 
 namespace Computational
 
-/-- A uniform caller-specific cap on encoded machine replies for a fixed static corruption set.
-The same polynomial-time computable cap covers all external stateful oracles and each supported
-initial machine state. It can depend on the security parameter, auxiliary word and reply bound. -/
-@[expose] def ReplyCap {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R : Type}
-    (M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out Q R))
-    (iI : WordInterface I) (party : WordPort (Fin n × In) (Option Out)) (adv : WordPort Q R)
-    (C : Finset (Fin n)) (Z : Environment n In Out Q R) : Prop :=
+/-- A uniform caller-specific cap on encoded machine replies over an arbitrary exported
+`WordInterface iE` for a fixed static corruption set. The same polynomial-time computable cap
+covers all external stateful oracles and each supported initial machine state. -/
+@[expose] def ReplyCapOn {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    (M : ℕ → Finset (Fin n) → Machine I E)
+    (iI : WordInterface I) (iE : WordInterface E)
+    (C : Finset (Fin n)) (Z : ℕ → List Bool → ProbOracleComp E Bool) : Prop :=
   ∃ cap : EnvParam → ℕ, ComputableInPolyTime cap encEnvParam encUnary ∧
     ∀ (e : EnvParam) (State : Type)
       (oracle : iI.Channel × List Bool → StateT State PMF (List Bool))
       (sO : State) (s0 : (M e.secParam C).State), s0 ∈ (M e.secParam C).init.eval.support →
-      RepliesFitOn (M e.secParam C) iI (WordInterface.exec party adv) e.replyBound
-        (cap e) oracle (Z e.secParam e.aux) s0 sO
+      RepliesFitOn (M e.secParam C) iI iE e.replyBound (cap e) oracle (Z e.secParam e.aux) s0 sO
 
-/-- A polynomial majorant of a machine-wide reply bound gives a computable cap for each caller. -/
-theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R : Type}
-    {M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out Q R)}
-    {iI : WordInterface I} {party : WordPort (Fin n × In) (Option Out)} {adv : WordPort Q R}
-    (Z : Environment n In Out Q R) (C : Finset (Fin n))
-    (hMR : Machine.IsReplyBounded M iI (WordInterface.exec party adv)) :
-    ReplyCap M iI party adv C Z := by
+/-- A polynomial majorant of a machine-wide reply bound gives a computable cap for each caller over
+an arbitrary exported `WordInterface iE`. -/
+theorem ReplyCapOn.of_global {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    {iI : WordInterface I} {iE : WordInterface E}
+    (Z : ℕ → List Bool → ProbOracleComp E Bool) (C : Finset (Fin n))
+    (hMR : Machine.IsReplyBounded M iI iE) :
+    ReplyCapOn M iI iE C Z := by
   obtain ⟨bound, hpoly, hle⟩ := hMR
   obtain ⟨c, d, hcd⟩ := hpoly.exists_le
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
@@ -594,6 +632,24 @@ theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R :
   apply RepliesFitOn.mono_cap _ (hcd (param e))
   apply RepliesFitOn.of_global
   exact hle (param e)
+
+/-- A uniform caller-specific cap on encoded machine replies for a fixed static corruption set.
+The same polynomial-time computable cap covers all external stateful oracles and each supported
+initial machine state. It can depend on the security parameter, auxiliary word and reply bound. -/
+@[expose] def ReplyCap {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R : Type}
+    (M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out Q R))
+    (iI : WordInterface I) (party : WordPort (Fin n × In) (Option Out)) (adv : WordPort Q R)
+    (C : Finset (Fin n)) (Z : Environment n In Out Q R) : Prop :=
+  ReplyCapOn M iI (WordInterface.exec party adv) C Z
+
+/-- A polynomial majorant of a machine-wide reply bound gives a computable cap for each caller. -/
+theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R : Type}
+    {M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out Q R)}
+    {iI : WordInterface I} {party : WordPort (Fin n × In) (Option Out)} {adv : WordPort Q R}
+    (Z : Environment n In Out Q R) (C : Finset (Fin n))
+    (hMR : Machine.IsReplyBounded M iI (WordInterface.exec party adv)) :
+    ReplyCap M iI party adv C Z :=
+  ReplyCapOn.of_global Z C hMR
 
 end Computational
 
@@ -613,15 +669,8 @@ theorem Machine.isOraclePPTOn_lowerWith_link
     IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
       (fun e : EnvParam =>
         ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) := by
-  obtain ⟨bound, hpoly, hle⟩ := hMR
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
-  let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
-  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  exact isOraclePPTOn_lowerWith_link_of_reachable_gen hZ hM C cap (by realize_ppt [cap, param])
-    fun e _ _ _ _ _ => by
-      apply RepliesFitOn.mono_cap _ (hcd (param e))
-      apply RepliesFitOn.of_global
-      exact hle (param e)
+  obtain ⟨cap, hcap, hreach⟩ := Computational.ReplyCapOn.of_global Z C hMR
+  exact Machine.isOraclePPTOn_lowerWith_link_of_reachable hZ hM C cap hcap hreach
 
 /-- Library infrastructure (no cited result): linking a strict-PPT environment against any
 reply-bounded strict-PPT machine family yields a uniform strict oracle-PPT program over the

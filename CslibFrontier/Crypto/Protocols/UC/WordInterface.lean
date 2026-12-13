@@ -17,7 +17,6 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -88,6 +87,8 @@ certificates.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.WordInterface.computable_sum_channel_word`: polynomial-time closure of
+  disjoint-sum channel-tagged word maps.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_apply`: stateful evaluation of
   `encodeOracle` via `toOracleCodec.functionOracle` at the normalized request.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_eq_functionOracle`: agreement with
@@ -227,8 +228,10 @@ def net {Q R : Type} (port : WordPort Q R) : WordInterface (netSpec Q R) where
     have _ := port.queryDecoder.computableInPolyTime
     polytime
 
-/-- Shared channel-tagged word normalization for disjoint sums of interfaces. -/
-private theorem computable_sum_channel_word
+/-- Library infrastructure (no cited result): a channel-tagged word map `Sum.elim f₁ f₂` over a
+disjoint sum of finite channel types `C₁ ⊕ C₂` is computable in polynomial time when each branch
+is. -/
+theorem computable_sum_channel_word
     {C₁ C₂ : Type} [Finite C₁] [Finite C₂]
     {f₁ : C₁ → List Bool → List Bool} {f₂ : C₂ → List Bool → List Bool}
     (hf₁ : ComputableInPolyTime (fun p : C₁ × List Bool => f₁ p.1 p.2)
