@@ -6463,6 +6463,7 @@ public import CslibFrontier.Computability.Circuit.Rational.EncodingBounds
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Input
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
+public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Verification
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CharacteristicCoefficients
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.SubfieldObstruction

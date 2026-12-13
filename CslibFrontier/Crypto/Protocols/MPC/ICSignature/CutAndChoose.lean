@@ -78,8 +78,9 @@ this module (#10426).
   data and `0 < k`, `INT` is satisfied and `R` accepts for every challenge.
 * `Cslib.Crypto.Protocols.MPC.ICSignature.CutChoose.intAccepts_and_not_recvAccepts_iff`: `INT` is
   satisfied although `R` rejects exactly when the revealed set is the set of consistent indices.
-* `Cslib.Crypto.Protocols.MPC.ICSignature.eval_cutChooseFooledGame_eq`: the exact probability of
-  that event, which is at most `1 / (2 * k).choose k`.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.eval_cutChooseFooledGame_eq`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.CutChoose.toOuterMeasure_fooled_le`: the exact
+  probability of that event, and the bound `1 / (2 * k).choose k` on the uniform challenge set.
 * `Cslib.Crypto.Protocols.MPC.ICSignature.eval_cutChooseForgeGame_le`: a cheating intermediary
   makes the receiver accept a wrong value with probability at most `k / (|F| - 1)`.
 
@@ -214,6 +215,23 @@ theorem eval_cutChooseFooledGame_eq {F : Type} [Add F] [Mul F] [DecidableEq F] {
           false :=
       fun D => decide_eq_false fun h => hcard (h ▸ D.property)
     simp only [hfalse, PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte]
+
+/-- Outer-measure form of `eval_cutChooseFooledGame_eq`, after Lemma 2 of [RabinBenOr1989] (p. 76);
+a step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that theorem. Over
+uniformly random challenge sets, the intermediary is satisfied although the receiver will reject
+with probability at most `1 / (2 * k).choose k`. -/
+theorem CutChoose.toOuterMeasure_fooled_le {F : Type} [Add F] [Mul F] {k : ℕ}
+    (sig : BatchSignature F (2 * k)) (checks : Fin (2 * k) → CheckVec F) :
+    (PMF.uniformOfFintype (CutChoose.Challenge k)).toOuterMeasure
+        {D | CutChoose.IntAccepts sig checks D.val ∧ ¬ CutChoose.RecvAccepts sig checks D.val} ≤
+      ((2 * k).choose k : ℝ≥0∞)⁻¹ := by
+  classical
+  have h := eval_cutChooseFooledGame_eq sig checks
+  simp only [cutChooseFooledGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.bind_pure_decide_apply_true] at h
+  rw [h]
+  split_ifs
+  exacts [le_rfl, zero_le]
 
 /-- The forging experiment against the cut-and-choose verification with an honest dealer: the
 dealer generates `2 * k` check vectors for `s` (`icBatchGen`), the cheating intermediary `adv`
