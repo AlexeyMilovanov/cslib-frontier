@@ -8665,6 +8665,7 @@ public import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityTw
 public import CslibFrontier.Computability.Circuit.Monotone.Synthesis
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Complexity
+public import CslibFrontier.Computability.WordRAM.StridedColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Laws.Existence
 public import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography.Membership
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
