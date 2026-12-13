@@ -43,6 +43,18 @@ linear complexity `d` (`PrefixLinearComplexityCert.prefixLinearComplexity_eq`). 
 exists whenever twice that linear complexity is at most `n + 1`
 (`PrefixLinearComplexityCert.check_complete`), the same bound.
 
+## Certificates or the verified algorithm
+
+The same linear complexities can be computed with no certificate by the verified Berlekamp–Massey
+algorithm of `CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey`, run by the kernel on
+the first `2N` terms (`Cslib.LinearRecurringSeq.berlekampMassey_eq_minpoly_of_periodic`). The
+certificate route is preferable for long sequences: on the period-`127` test sequences the
+certificate checks take 0.08–0.2 s in the kernel against 1.2–3.4 s for the algorithm on `254`
+terms, since the check reads the period word with bit operations while the algorithm works on a
+list of field elements. The algorithm is preferable when no external tool should be trusted to
+produce data, for short sequences (on the first `28` terms of the test sum it takes 0.05 s against
+0.11 s for the prefix certificate check), and over fields other than `𝔽₂`.
+
 ## Main definitions
 
 * `Cslib.LinearRecurringSeq.periodicSeq`: the periodic binary sequence with a given period word.

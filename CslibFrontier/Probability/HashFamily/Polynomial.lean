@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Pi
+import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Probability.HashFamily.Transport
 import Mathlib.Algebra.Polynomial.Roots
@@ -258,19 +259,21 @@ def polyHashMod {p N : ℕ} [Fact p.Prime] (k : ZMod p) (m : List (ZMod N)) : ZM
 
 open Polynomial
 
-/-- The message polynomial `X ^ v + a₁ X ^ (v - 1) + ⋯ + a_v`. -/
-private noncomputable def toPoly (m : List F) : F[X] :=
-  m.foldl (fun p a => p * X + C a) 1
+/-- The message polynomial `X ^ v + a₁ X ^ (v - 1) + ⋯ + a_v`: the coefficient list
+`a_v, …, a₁, 1`. -/
+private noncomputable def toPoly (m : List F) : F[X] := ofCoeffList (m.reverse ++ [1])
 
-private theorem eval_foldl (k : F) (p : F[X]) (m : List F) :
-    (m.foldl (fun p a => p * X + C a) p).eval k =
-      m.foldl (fun acc a => acc * k + a) (p.eval k) := by
-  induction m generalizing p with
-  | nil => rfl
-  | cons a m ih => simp only [List.foldl_cons, ih, eval_add, eval_mul, eval_X, eval_C]
+private theorem toPoly_append_singleton (m : List F) (a : F) :
+    toPoly (m ++ [a]) = toPoly m * X + C a := by
+  rw [toPoly, List.reverse_append, List.reverse_singleton, List.singleton_append, List.cons_append,
+    ofCoeffList_cons, toPoly, add_comm, mul_comm]
 
 private theorem eval_toPoly (k : F) (m : List F) : (toPoly m).eval k = polyHash k m := by
-  rw [toPoly, eval_foldl, eval_one, polyHash]
+  induction m using List.reverseRecOn with
+  | nil => simp [toPoly, ofCoeffList_singleton, polyHash]
+  | append_singleton m a ih =>
+    rw [toPoly_append_singleton, eval_add, eval_mul, eval_X, eval_C, ih, polyHash, polyHash,
+      List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- The variable-length monic evaluator on a fixed-length vector is the coefficient evaluator
 plus the common leading term `k ^ n`. -/
@@ -290,40 +293,18 @@ private theorem eval_coeffToPoly (k : F) {n : ℕ} (x : Fin n → F) :
   rw [coeffToPoly, eval_sub, eval_toPoly, eval_pow, eval_X, polyHash_ofFn_eq]
   abel
 
-private theorem toPoly_append_singleton (m : List F) (a : F) :
-    toPoly (m ++ [a]) = toPoly m * X + C a := by
-  rw [toPoly, List.foldl_append, List.foldl_cons, List.foldl_nil, toPoly]
-
 /-- Message polynomials are monic, of degree the length of the message. -/
 private theorem monic_toPoly (m : List F) :
     (toPoly m).Monic ∧ (toPoly m).natDegree = m.length := by
-  induction m using List.reverseRecOn with
-  | nil => exact ⟨monic_one, natDegree_one⟩
-  | append_singleton m a ih =>
-    obtain ⟨hmon, hdeg⟩ := ih
-    have hmX : (toPoly m * X).Monic := hmon.mul monic_X
-    have hdegX : (toPoly m * X).natDegree = m.length + 1 := by
-      rw [natDegree_mul_X hmon.ne_zero, hdeg]
-    have hlt : (C a).degree < (toPoly m * X).degree := by
-      refine degree_C_le.trans_lt ?_
-      rw [degree_eq_natDegree hmX.ne_zero, hdegX]
-      exact_mod_cast Nat.succ_pos _
-    rw [toPoly_append_singleton, List.length_append, List.length_singleton]
-    exact ⟨hmX.add_of_left hlt, by rw [natDegree_add_eq_left_of_degree_lt hlt, hdegX]⟩
+  have h := monic_ofCoeffList_append_one m.reverse
+  rwa [List.length_reverse] at h
 
 /-- Distinct messages have distinct polynomials. -/
 private theorem toPoly_injective : Function.Injective (toPoly : List F → F[X]) := by
   intro m m' h
   have hlen := (monic_toPoly m).2.symm.trans ((congrArg natDegree h).trans (monic_toPoly m').2)
-  induction m using List.reverseRecOn generalizing m' with
-  | nil => exact (List.length_eq_zero_iff.mp hlen.symm).symm
-  | append_singleton m a ih =>
-    obtain rfl | ⟨m'', a', rfl⟩ := List.eq_nil_or_concat m'
-    · simp at hlen
-    rw [List.concat_eq_append, toPoly_append_singleton, toPoly_append_singleton] at h
-    obtain rfl : a = a' := by simpa using congrArg (·.coeff 0) h
-    rw [List.concat_eq_append,
-      ih (mul_right_cancel₀ X_ne_zero (add_right_cancel h)) (by simpa using hlen)]
+  exact List.reverse_injective
+    (List.append_cancel_right (ofCoeffList_injective_of_length_eq (by simp [hlen]) h))
 
 private theorem coeffToPoly_injective (n : ℕ) :
     Function.Injective (coeffToPoly (F := F) (n := n)) := fun _ _ h =>

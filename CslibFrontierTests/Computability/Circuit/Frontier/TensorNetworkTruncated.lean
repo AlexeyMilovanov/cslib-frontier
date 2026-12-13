@@ -73,7 +73,8 @@ example : G₁.truncContraction entry 3 2 = [1, 3] := by
   have hirr : Irreducible ((GaloisRingArith.monicOf [1, 1]).map (Int.castRingHom (ZMod 2))) := by
     have h : (GaloisRingArith.monicOf [1, 1]).map (Int.castRingHom (ZMod 2)) =
         Cslib.trinomial 0 := by
-      simp [GaloisRingArith.monicOf, Cslib.trinomial, Finset.sum_range_succ, add_assoc, add_comm]
+      simp [GaloisRingArith.monicOf_eq_sum, Cslib.trinomial, Finset.sum_range_succ, add_assoc,
+        add_comm]
     exact h ▸ Cslib.irreducible_trinomial 0
   rw [← interpContract_eq (core := direct) (r := 1) hirr G₁
     (by decide) fun k _ => direct_correct _ _ _ _]

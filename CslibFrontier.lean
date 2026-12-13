@@ -16480,6 +16480,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Low
 public import CslibFrontier.Logics.Propositional.Redundancy.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketEntry
+public import CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkTensor
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep

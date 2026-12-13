@@ -20,7 +20,7 @@ open Cslib.GaloisRingArith Polynomial
 theorem irreducible_monicOf_one_one :
     Irreducible ((monicOf [1, 1]).map (Int.castRingHom (ZMod 2))) := by
   have hmap : (monicOf [1, 1]).map (Int.castRingHom (ZMod 2)) = X ^ 2 + X + 1 := by
-    simp [monicOf, Finset.sum_range_succ]
+    simp [monicOf_eq_sum, Finset.sum_range_succ]
     ring
   have hmon : ((monicOf [1, 1]).map (Int.castRingHom (ZMod 2))).Monic :=
     (monic_monicOf _).map _

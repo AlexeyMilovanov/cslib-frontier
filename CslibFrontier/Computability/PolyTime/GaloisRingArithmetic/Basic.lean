@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.RingTheory.AdjoinRoot
@@ -62,25 +63,33 @@ private theorem degree_sum_C_mul_X_pow_lt {R : Type*} [Semiring R] (f : ℕ → 
     (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun _ hi =>
       (degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr (mem_range.mp hi))
 
-/-- The monic polynomial `U ^ e + ∑ i < e, fl i U ^ i` of degree `e = fl.length`. -/
+/-- The monic polynomial `U ^ e + ∑ i < e, fl i U ^ i` of degree `e = fl.length`: the coefficient
+list `fl` followed by `1`. -/
 @[expose] noncomputable def monicOf (fl : List ℕ) : ℤ[X] :=
-  X ^ fl.length + ∑ i ∈ range fl.length, C (fl.getD i 0 : ℤ) * X ^ i
+  ofCoeffList (fl.map ((↑) : ℕ → ℤ) ++ [1])
+
+/-- `monicOf fl` as a sum of monomials. -/
+theorem monicOf_eq_sum (fl : List ℕ) :
+    monicOf fl = X ^ fl.length + ∑ i ∈ range fl.length, C (fl.getD i 0 : ℤ) * X ^ i := by
+  rw [monicOf, ofCoeffList_append_singleton, ofCoeffList_eq_sum, map_one, one_mul, add_comm,
+    List.length_map]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases fl[i]? <;> simp
 
 /-- `monicOf fl` is monic, of degree `fl.length`. -/
 theorem monic_monicOf (fl : List ℕ) : (monicOf fl).Monic :=
-  monic_X_pow_add (degree_sum_C_mul_X_pow_lt (fun i => (fl.getD i 0 : ℤ)) fl.length)
+  (monic_ofCoeffList_append_one _).1
 
 /-- `monicOf fl` has degree `fl.length`. -/
-theorem natDegree_monicOf (fl : List ℕ) : (monicOf fl).natDegree = fl.length := by
-  unfold monicOf
-  rw [natDegree_add_eq_left_of_degree_lt, natDegree_X_pow]
-  rw [degree_X_pow]
-  exact degree_sum_C_mul_X_pow_lt (fun i => (fl.getD i 0 : ℤ)) fl.length
+theorem natDegree_monicOf (fl : List ℕ) : (monicOf fl).natDegree = fl.length :=
+  (monic_ofCoeffList_append_one _).2.trans (List.length_map _)
 
 /-- The reduction of `monicOf fl` modulo `n`. -/
 theorem map_monicOf (n : ℕ) (fl : List ℕ) : (monicOf fl).map (Int.castRingHom (ZMod n)) =
     X ^ fl.length + ∑ i ∈ range fl.length, C ((fl.getD i 0 : ℕ) : ZMod n) * X ^ i := by
-  simp [monicOf, Polynomial.map_sum]
+  simp [monicOf_eq_sum, Polynomial.map_sum]
 
 /-- The ring `(ℤ / n)[U] / (f)` for `f = monicOf fl`. -/
 abbrev ModRing (n : ℕ) (fl : List ℕ) : Type :=
@@ -275,7 +284,7 @@ theorem modVal_mulMod (hn : 0 < n) (c d : List ℕ) :
 /-- The single coordinate list `[c]` has value `c` modulo `n`. -/
 @[simp] theorem modVal_singleton (c : ℕ) : modVal n fl [c] = (c : ModRing n fl) := by
   rcases Nat.eq_zero_or_pos fl.length with he | he
-  · have h1 : (monicOf fl).map (Int.castRingHom (ZMod n)) = 1 := by simp [monicOf, he]
+  · have h1 : (monicOf fl).map (Int.castRingHom (ZMod n)) = 1 := by simp [monicOf_eq_sum, he]
     have h : (1 : ModRing n fl) = 0 := by
       rw [← map_one (AdjoinRoot.mk ((monicOf fl).map (Int.castRingHom (ZMod n)))),
         AdjoinRoot.mk_eq_zero, h1]

@@ -349,7 +349,7 @@ private theorem irreducible_iff_isIrreducibleMonicP {p : ℕ} [Fact p.Prime] {g 
     Irreducible ((monicOf g).map (Int.castRingHom (ZMod p))) ↔
       isIrreducibleMonicP p (p ^ g.length) g = true := by
   rcases Nat.lt_or_ge g.length 1 with hg0 | hg
-  · simp [monicOf, Nat.lt_one_iff.mp hg0, isIrreducibleMonicP]
+  · simp [monicOf_eq_sum, Nat.lt_one_iff.mp hg0, isIrreducibleMonicP]
   have hp : p.Prime := Fact.out
   have hm : ((monicOf g).map (Int.castRingHom (ZMod p))).Monic := (monic_monicOf g).map _
   have hdom : Irreducible ((monicOf g).map (Int.castRingHom (ZMod p))) ↔

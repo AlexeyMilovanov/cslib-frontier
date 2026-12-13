@@ -95,8 +95,8 @@ theorem f16_modulus : leastIrreducible 4 = X ^ 4 + X + 1 := by
 `Cslib.GF256.modulusBits`. -/
 theorem f256_modulus : leastIrreducible 8 = X ^ 8 + X ^ 4 + X ^ 3 + X + 1 := by
   rw [← GF256.polyOfBits_modulusBits, GF256.modulusBits]
-  simp only [polyOfBits, bitEquiv_symm_true, bitEquiv_symm_false, map_one, map_zero,
-    zero_add, mul_zero, add_zero]
+  simp only [polyOfBits_cons, polyOfBits_nil, bitEquiv_symm_true, bitEquiv_symm_false,
+    map_one, map_zero, zero_add, mul_zero, add_zero]
   ring
 
 /-- UOV's polynomial-basis encoding of an `F16` element as one nibble.  Coordinate zero is the

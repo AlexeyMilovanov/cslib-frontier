@@ -28,8 +28,9 @@ A generator of the first `n` terms extends to a whole sequence that it annihilat
 sequences agreeing on their first `L₁ + L₂` terms are equal
 (`Cslib.LinearRecurringSeq.eq_of_forall_lt_linearComplexity_add`), this gives the results below.
 The proofs are written for this file; they follow the standard arguments behind the
-Berlekamp–Massey algorithm [Lidl and Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997],
-which is not formalized here.
+Berlekamp–Massey algorithm [Lidl and Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997].
+The algorithm and the linear-complexity profile `n ↦ prefixLinearComplexity n u` are in
+`CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey`.
 
 ## Main definitions
 

@@ -124,8 +124,8 @@ theorem two_pow_eq_zero : (2 : Ring p fl) ^ p = 0 := by
 theorem subsingleton_of_length_eq_zero (h : fl.length = 0) : Subsingleton (Ring p fl) := by
   set f := (monicOf fl).map (Int.castRingHom (ZMod (2 ^ p)))
   have hf : f = 1 := by
-    simp only [f, List.length_eq_zero_iff.mp h, monicOf, List.length_nil, pow_zero, range_zero,
-      sum_empty, add_zero, Polynomial.map_one]
+    simp only [f, List.length_eq_zero_iff.mp h, monicOf_eq_sum, List.length_nil, pow_zero,
+      range_zero, sum_empty, add_zero, Polynomial.map_one]
   exact subsingleton_of_zero_eq_one <| by
     simpa only [AdjoinRoot.mk_self, map_one] using congrArg (AdjoinRoot.mk f) hf
 

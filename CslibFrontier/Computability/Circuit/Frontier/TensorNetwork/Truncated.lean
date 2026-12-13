@@ -311,7 +311,7 @@ points `pts` and take the constant coordinates, modulo `2 ^ P`, of the first `�
 theorem length_pos_of_irreducible {fl : List ℕ}
     (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2)))) : 0 < fl.length := by
   refine Nat.pos_of_ne_zero fun h => hirr.not_isUnit ?_
-  simp [monicOf, h]
+  simp [monicOf_eq_sum, h]
 
 /-- **Recovery from values at points with unit differences.** Let `f` be irreducible modulo `2`.
 If `Z` over `ℕ` has degree below the number of points, the points have unit differences in `A_P`,

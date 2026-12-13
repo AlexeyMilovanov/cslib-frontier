@@ -205,7 +205,7 @@ theorem monicOf_modulus (m : ℕ) :
       (fun h => absurd (Finset.mem_range.mpr (by omega)) h)
       (fun h => absurd (Finset.mem_range.mpr (by omega)) h)]
     simp [add_comm]
-  rw [monicOf, length_modulus, hsum, add_assoc]
+  rw [monicOf_eq_sum, length_modulus, hsum, add_assoc]
 
 /-- **The modulus is irreducible modulo `2`**: its reduction is `Cslib.trinomial t`. -/
 theorem irreducible_modulus (m : ℕ) :

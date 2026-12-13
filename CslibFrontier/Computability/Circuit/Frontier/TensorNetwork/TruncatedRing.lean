@@ -75,7 +75,7 @@ theorem getD_truncFl (ℓ i : ℕ) : (truncFl ℓ).getD i 0 = 0 := by
 
 /-- The monic polynomial with lower coefficients `truncFl ℓ` is `V ^ ℓ`. -/
 theorem monicOf_truncFl (ℓ : ℕ) : monicOf (truncFl ℓ) = X ^ ℓ := by
-  rw [monicOf, length_truncFl, add_eq_left]
+  rw [monicOf_eq_sum, length_truncFl, add_eq_left]
   exact sum_eq_zero fun _ _ => by simp only [getD_truncFl, Nat.cast_zero, map_zero, zero_mul]
 
 variable {P ℓ : ℕ}

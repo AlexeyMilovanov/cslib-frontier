@@ -65,9 +65,11 @@ degree at most `1`, yet their terms at indices `1` and `2` agree. When the minim
 have nonzero constant term (over a finite field: when the sequences are purely periodic), any
 `2k` consecutive terms do determine the sequence
 (`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`), since the recurrence can then be run
-backwards. This file does not formalize
-that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal
-polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
+backwards. The algorithm is in
+`CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey`
+(`Cslib.LinearRecurringSeq.berlekampMassey_eq_minpoly`); in this file
+`Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal polynomial against the
+Hankel matrix of the sequence instead. Finite prefixes are in
 `CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix`.
 
 ## Main definitions
