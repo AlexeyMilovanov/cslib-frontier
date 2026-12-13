@@ -10247,6 +10247,7 @@ public import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
+public import CslibFrontier.Crypto.Computational.Lattice.BasisExtract
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.BrauerGroup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.Predecessor
