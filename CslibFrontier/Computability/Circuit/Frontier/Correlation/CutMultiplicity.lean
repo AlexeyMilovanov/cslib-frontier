@@ -20,13 +20,18 @@ import Mathlib.Tactic.NormNum
 
 Across a cut with `w` crossing wires, count how many **different assignments to the cut**
 extend to a satisfying assignment on each input. Witnesses inducing the same cut assignment
-count only once. Suppose the positive counts take at most `d` distinct values, with no
-restriction on their magnitudes. For a quadratic form with polar rank `ρ` across the input
-partition, the squared correlation with nondeterministic acceptance is at most
+count only once. Suppose the positive counts take at most `d` distinct values for each
+fixed assignment to the inputs read on the left. The values can vary across rows.
+For a quadratic form with polar rank `ρ` across the input partition, the squared correlation
+with nondeterministic acceptance is at most
 `(2^w + d).choose d / 2^ρ`.
 
 Splicing gives a factorization of the count matrix through all cut assignments. Interpolating
-the acceptance sign on the attained counts costs degree `d`. Applying the real-rank bound to
+the acceptance sign separately on each row costs degree `d`. Each coefficient scales the rows
+of just one Hadamard power, so the rank bound is independent of the number of different
+polynomials. For example, on integers `x,y,h` in a common finite interval starting at zero,
+the number of witnesses `h < x` with `h ≠ y` takes only the values `x` and `x - 1` for fixed
+`x`, even as the total number of attained counts grows. Applying the real-rank bound to
 the resulting matrix gives an average-case obstruction even with many accepting witnesses.
 
 One can also keep every witness, even if several induce the same crossing assignment.
@@ -34,11 +39,11 @@ Before projection each full input has a unique trace, so the full-input count ma
 is the acceptance matrix. Summing out the hidden inputs with a product of real weights
 preserves the rank upper bound. Interpolate on the distinct nonzero sums to recognize
 nonvanishing. With all weights one, this recognizes existential acceptance and charges
-the number of distinct positive witness counts. Signed weights allow cancellation.
+the maximum number of distinct positive witness counts in a row. Signed weights allow cancellation.
 
-For approximate rather than exact interpolation, choosing roots of the sign polynomial at an
-arbitrary finite spectrum charges only the first two moments of the explicit off-spectrum product
-tail via the real-rank/Frobenius bound (`Correlation.RealRank`).
+For approximate interpolation, choosing a separate finite spectrum on each row charges only
+the first two moments of the explicit off-spectrum product tail via the
+real-rank/Frobenius bound (`Correlation.RealRank`).
 
 ## Main definitions
 
@@ -173,29 +178,33 @@ open Classical in
 private theorem sq_correlation_of_values {ι : Type*} [Fintype ι]
     (Q : Matrix ι ι (ZMod 2)) (X : Set ι) (a : (ι → Bool) → ℝ)
     (T : Set (ι → Bool)) (ha : ∀ x, x ∈ T ↔ a x ≠ 0)
-    (D : Finset ℝ) (hD : ∀ x ∈ T, a x ∈ D) {r : ℕ}
+    {d : ℕ} (D : (X → Bool) → Finset ℝ) (hd : ∀ u, (D u).card ≤ d)
+    (hD : ∀ x ∈ T, a x ∈ D (X.domRestrict x)) {r : ℕ}
     (hr : let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
           (Matrix.of fun (u : X → Bool) (v : ↥Xᶜ → Bool) => a (e.symm (u, v))).rank ≤ r) :
     correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
-      ((r + D.card).choose D.card : ℕ) := by
-  let p := -countSpectrumPolynomial D
-  have hp : p.natDegree ≤ D.card := by
-    simpa [p] using countSpectrumPolynomial_natDegree_le D
+      ((r + d).choose d : ℕ) := by
+  let p := fun u => -countSpectrumPolynomial (D u)
+  have hp (u) : (p u).natDegree ≤ d := by
+    simpa [p] using (countSpectrumPolynomial_natDegree_le (D u)).trans (hd u)
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
   let M := Matrix.of fun (u : X → Bool) (v : ↥Xᶜ → Bool) => a (e.symm (u, v))
-  have he : Communication.signMatrix ℝ (cutFun T X) = M.map fun x => p.eval x := by
+  have he : Communication.signMatrix ℝ (cutFun T X) = Matrix.of fun u v => (p u).eval (M u v) := by
     ext u v
     let x := e.symm (u, v)
-    simp only [Communication.signMatrix_apply, cutFun_eq_true_iff, Matrix.map_apply, p,
+    simp only [Communication.signMatrix_apply, cutFun_eq_true_iff, Matrix.of_apply, p,
       Polynomial.eval_neg]
-    change (if x ∈ T then (-1 : ℝ) else 1) = -(countSpectrumPolynomial D).eval (a x)
+    change (if x ∈ T then (-1 : ℝ) else 1) = -(countSpectrumPolynomial (D u)).eval (a x)
     by_cases hx : x ∈ T
-    · rw [ite_eq_left hx, countSpectrumPolynomial_eval_of_mem (hD x hx) ((ha x).mp hx)]
+    · have hu : X.domRestrict x = u := congrArg Prod.fst (e.apply_symm_apply (u, v))
+      have hxu := hD x hx
+      rw [hu] at hxu
+      rw [ite_eq_left hx, countSpectrumPolynomial_eval_of_mem hxu ((ha x).mp hx)]
     · rw [ite_eq_right hx, not_ne_iff.mp (mt (ha x).mpr hx), countSpectrumPolynomial_eval_zero,
         neg_neg]
   refine (sq_correlation_quadForm_mul_le_rank_signMatrix Q T X).trans ?_
   rw [he]
-  exact Nat.cast_le.mpr ((M.rank_map_eval_le_choose p hp).trans
+  exact Nat.cast_le.mpr ((M.rank_row_eval_le_choose p hp).trans
     (Nat.choose_le_choose _ (Nat.add_le_add_right hr _)))
 
 namespace Network
@@ -203,36 +212,43 @@ namespace Network
 variable {ι V E : Type*} (N : Network Bool ι V E) (L : Set V) [Finite E]
 
 /-- **Arbitrary-spectrum second-moment cut bound.** Interpolate the acceptance sign on a chosen
-finite set `D` of feasible-state counts (`0 ∈ D` is harmlessly admitted, contributing a unit factor
-and only weakening the degree bound via `D.card`). The two error moments are exactly the moments
-of the Lagrange product tail off `D`; unlike bounded ambiguity, the exceptional counts may be
-arbitrarily large. -/
+finite set `D u` of feasible-state counts for each left input `u`. A zero root contributes
+a unit factor. Charge the two moments of the product tail under uniform visible inputs.
+The exceptional counts may be arbitrarily large. -/
 theorem abs_correlation_quadForm_le_of_countSpectrumSecondMoment [Fintype ι] [DecidableEq ι]
-    (Q : Matrix ι ι (ZMod 2)) (D : Finset ℕ) :
+    (Q : Matrix ι ι (ZMod 2)) {d : ℕ}
+    (D : (N.readIn L → Bool) → Finset ℕ) (hd : ∀ u, (D u).card ≤ d) :
     let a := fun x => (N.feasibleCutStates L x).ncard
     let e : (ι → Bool) → ℝ := fun x =>
       if a x = 0 then 0 else
-        |∏ k ∈ D, (1 - (k : ℝ)⁻¹ * (a x : ℝ))|
+        |∏ k ∈ D ((N.readIn L).domRestrict x), (1 - (k : ℝ)⁻¹ * (a x : ℝ))|
     let E₁ := ∑ x, e x
     let E₂ := ∑ x, (e x) ^ 2
-    let K : ℝ := ((2 ^ (N.edgeCut L).ncard + D.card).choose D.card : ℕ)
+    let K : ℝ := ((2 ^ (N.edgeCut L).ncard + d).choose d : ℕ)
     let C : ℝ := Fintype.card (ι → Bool)
     |correlation {x | BitString.quadForm Q x} N.accepted| * C ≤
       2 * E₁ + √(K * (C + 4 * E₁ + 4 * E₂) * C /
         2 ^ (Q + Qᵀ).cutRank (N.readIn L)) := by
   classical
   intro a e E₁ E₂ K C
-  let p := countSpectrumPolynomial (D.image Nat.cast)
-  let F : (ι → Bool) → ℝ := fun x => p.eval (a x : ℝ)
+  let p := fun u => countSpectrumPolynomial ((D u).image Nat.cast)
+  let F : (ι → Bool) → ℝ := fun x => (p ((N.readIn L).domRestrict x)).eval (a x : ℝ)
   let ev := Equiv.piEquivPiSubtypeProd (· ∈ N.readIn L) fun _ => Bool
   let M : Matrix (N.readIn L → Bool) (↥(N.readIn L)ᶜ → Bool) ℝ :=
     Matrix.of fun u v => (a (ev.symm (u, v)) : ℝ)
-  have hdeg : p.natDegree ≤ D.card :=
-    (countSpectrumPolynomial_natDegree_le _).trans_eq
-      (Finset.card_image_of_injective D Nat.cast_injective)
+  have hdeg (u) : (p u).natDegree ≤ d :=
+    (countSpectrumPolynomial_natDegree_le _).trans (Finset.card_image_le.trans (hd u))
+  have he (u : N.readIn L → Bool) (v : ↥(N.readIn L)ᶜ → Bool) :
+      F (ev.symm (u, v)) = (p u).eval (M u v) := by
+    have hu : (N.readIn L).domRestrict (ev.symm (u, v)) = u :=
+      congrArg Prod.fst (ev.apply_symm_apply (u, v))
+    unfold F
+    rw [hu]
+    rfl
   have hrank : ((Matrix.of fun (u : N.readIn L → Bool) (v : ↥(N.readIn L)ᶜ → Bool) =>
-      F (ev.symm (u, v))).rank : ℝ) ≤ K :=
-    Nat.cast_le.mpr ((M.rank_map_eval_le_choose p hdeg).trans
+      F (ev.symm (u, v))).rank : ℝ) ≤ K := by
+    simp_rw [he]
+    exact Nat.cast_le.mpr ((M.rank_row_eval_le_choose p hdeg).trans
       (Nat.choose_le_choose _ (Nat.add_le_add_right (N.rank_cutMultiplicity L) _)))
   have herr (x : ι → Bool) : |(if x ∈ N.accepted then (1 : ℝ) else -1) - F x| = 2 * e x := by
     have hacc : x ∈ N.accepted ↔ a x ≠ 0 := by
@@ -240,7 +256,8 @@ theorem abs_correlation_quadForm_le_of_countSpectrumSecondMoment [Fintype ι] [D
     have hsign : (if x ∈ N.accepted then (1 : ℝ) else -1) =
         if (a x : ℝ) = 0 then -1 else 1 := by
       by_cases ha : a x = 0 <;> simp [hacc, ha]
-    rw [hsign, show F x = p.eval (a x : ℝ) from rfl, abs_countSpectrumPolynomial_error]
+    rw [hsign, show F x = (p ((N.readIn L).domRestrict x)).eval (a x : ℝ) from rfl,
+      abs_countSpectrumPolynomial_error]
     simp [e, Finset.prod_image fun _ _ _ _ h => Nat.cast_injective h]
   have H := abs_correlation_quadForm_mul_card_le_of_weightedRankSecondMoment
     Q N.accepted (N.readIn L) F
@@ -252,60 +269,66 @@ theorem abs_correlation_quadForm_le_of_countSpectrumSecondMoment [Fintype ι] [D
   gcongr
 
 /-- **Distinct cut multiplicities.** Suppose every accepted input has a number of feasible
-cut assignments belonging to `D`. Squared correlation times `2^ρ` is at most the number of
-monomials of degree at most `D.card` on the space indexed by cut assignments. There is no
-bound on the number of ways a fixed cut assignment can be extended. -/
+cut assignments in the set `D u` determined by the left input `u`. Squared correlation times `2^ρ`
+is at most the number of monomials of degree at most `d` on the space indexed by cut assignments.
+There is no bound on the number of ways a fixed cut assignment can be extended. -/
 theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
-    (Q : Matrix ι ι (ZMod 2)) (D : Finset ℕ)
-    (hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ D) :
+    (Q : Matrix ι ι (ZMod 2)) {d : ℕ}
+    (D : (N.readIn L → Bool) → Finset ℕ) (hd : ∀ u, (D u).card ≤ d)
+    (hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ D ((N.readIn L).domRestrict x)) :
     correlation {x | BitString.quadForm Q x} N.accepted ^ 2 *
         2 ^ (Q + Qᵀ).cutRank (N.readIn L) ≤
-      ((2 ^ (N.edgeCut L).ncard + D.card).choose D.card : ℕ) := by
+      ((2 ^ (N.edgeCut L).ncard + d).choose d : ℕ) := by
   classical
   let a (x : ι → Bool) := ((N.feasibleCutStates L x).ncard : ℝ)
   have ha (x) : x ∈ N.accepted ↔ a x ≠ 0 := by
     unfold a
     rw [Nat.cast_ne_zero, ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
-  have h := sq_correlation_of_values Q (N.readIn L) a N.accepted ha (D.image Nat.cast)
+  exact sq_correlation_of_values Q (N.readIn L) a N.accepted ha
+    (fun u => (D u).image Nat.cast) (fun u => Finset.card_image_le.trans (hd u))
     (fun x hx => Finset.mem_image_of_mem _ (hD x hx)) (N.rank_cutMultiplicity L)
-  rw [Finset.card_image_of_injective D Nat.cast_injective] at h
-  exact h
 
 end Network
 
 /-- **Nondeterministic circuits.** Hide the witness inputs. At a vertex cut `L`, it suffices
-to control the set of possible positive counts of feasible crossing-wire assignments. The
-correlation is measured over the visible inputs alone. -/
+to control the set of possible positive counts of feasible crossing-wire assignments in each row.
+The correlation is measured over the visible inputs alone. -/
 theorem sq_correlation_quadForm_mul_le_of_hiddenCutMultiplicity
     {σ : Signature} {n k m : ℕ} (c : Circuit σ (n + k) m) (I : Interpretation σ Bool)
     (Acc : Fin m → Set Bool) (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
-    (D : Finset ℕ) (hD : ∀ x, (∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o) →
-      ((Compiler.hiddenNetwork c I Acc).feasibleCutStates L x).ncard ∈ D) :
+    {d : ℕ}
+    (D : ((Compiler.hiddenNetwork c I Acc).readIn L → Bool) → Finset ℕ)
+    (hd : ∀ u, (D u).card ≤ d)
+    (hD : ∀ x, (∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o) →
+      ((Compiler.hiddenNetwork c I Acc).feasibleCutStates L x).ncard ∈
+        D (((Compiler.hiddenNetwork c I Acc).readIn L).domRestrict x)) :
     correlation {x | BitString.quadForm Q x}
         {x | ∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o} ^ 2 *
         2 ^ (Q + Qᵀ).cutRank ((Compiler.hiddenNetwork c I Acc).readIn L) ≤
-      ((2 ^ ((Compiler.graph c).edgeCut L).ncard + D.card).choose D.card : ℕ) := by
+      ((2 ^ ((Compiler.graph c).edgeCut L).ncard + d).choose d : ℕ) := by
   rw [← Compiler.accepted_hiddenNetwork c I Acc]
-  apply Network.sq_correlation_quadForm_mul_le_of_cutMultiplicity
+  refine Network.sq_correlation_quadForm_mul_le_of_cutMultiplicity _ L Q D hd ?_
   rw [Compiler.accepted_hiddenNetwork]
   exact hD
 
 /-- **Circuit-level arbitrary-spectrum tail bound.** Hide the witness inputs of a circuit and
 apply the second-moment interpolation bound directly to the feasible crossing-state counts.
-The chosen spectrum `D` may be nonconsecutive; all off-spectrum multiplicities are charged by
-the explicit product tail. -/
+The spectrum `D u` for each left input may be nonconsecutive. The explicit product tail
+charges all off-spectrum multiplicities. -/
 theorem abs_correlation_quadForm_le_of_hiddenCountSpectrumSecondMoment
     {σ : Signature} {n k m : ℕ} (c : Circuit σ (n + k) m) (I : Interpretation σ Bool)
     (Acc : Fin m → Set Bool) (L : Set (Compiler.Vertex c))
-    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (D : Finset ℕ) :
+    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) {d : ℕ}
+    (D : ((Compiler.hiddenNetwork c I Acc).readIn L → Bool) → Finset ℕ)
+    (hd : ∀ u, (D u).card ≤ d) :
     let N := Compiler.hiddenNetwork c I Acc
     let a := fun x => (N.feasibleCutStates L x).ncard
     let e : (Fin n → Bool) → ℝ := fun x =>
       if a x = 0 then 0 else
-        |∏ j ∈ D, (1 - (j : ℝ)⁻¹ * (a x : ℝ))|
+        |∏ j ∈ D ((N.readIn L).domRestrict x), (1 - (j : ℝ)⁻¹ * (a x : ℝ))|
     let E₁ := ∑ x, e x
     let E₂ := ∑ x, (e x) ^ 2
-    let K : ℝ := ((2 ^ (N.edgeCut L).ncard + D.card).choose D.card : ℕ)
+    let K : ℝ := ((2 ^ (N.edgeCut L).ncard + d).choose d : ℕ)
     let C : ℝ := 2 ^ n
     |correlation {x | BitString.quadForm Q x}
       {x | ∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o}| * C ≤
@@ -315,7 +338,7 @@ theorem abs_correlation_quadForm_le_of_hiddenCountSpectrumSecondMoment
   rw [← Compiler.accepted_hiddenNetwork c I Acc]
   have H :=
     (Compiler.hiddenNetwork c I Acc).abs_correlation_quadForm_le_of_countSpectrumSecondMoment
-      L Q D
+      L Q D hd
   classical
   simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
     Nat.cast_pow, Nat.cast_ofNat] using H
@@ -392,28 +415,35 @@ theorem rank_weightedWitnessCount_le (L : Set (Compiler.Vertex c)) (w : Fin k �
   exact N.rank_weightedStates L w
 
 /-- **Weighted witnesses.** Test whether the sum of accepting witness weights is nonzero.
-Its nonzero values need only belong to a small set. Negative weights and exact cancellation
-are allowed. No restriction on the number of witnesses or crossing states is required. -/
+Its nonzero values need only belong to a small set for each left input. Negative weights and
+exact cancellation are allowed. Witness and crossing-state counts are unrestricted. -/
 theorem sq_correlation_quadForm_mul_le_of_weightedWitnesses
     (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
-    (w : Fin k → Bool → ℝ) (D : Finset ℝ)
-    (hD : ∀ x, weightedWitnessCount c I Acc w x ≠ 0 → weightedWitnessCount c I Acc w x ∈ D) :
+    (w : Fin k → Bool → ℝ) {d : ℕ}
+    (D : ((Compiler.hiddenNetwork c I Acc).readIn L → Bool) → Finset ℝ)
+    (hd : ∀ u, (D u).card ≤ d)
+    (hD : ∀ x, weightedWitnessCount c I Acc w x ≠ 0 → weightedWitnessCount c I Acc w x ∈
+      D (((Compiler.hiddenNetwork c I Acc).readIn L).domRestrict x)) :
     correlation {x | BitString.quadForm Q x} {x | weightedWitnessCount c I Acc w x ≠ 0} ^ 2 *
         2 ^ (Q + Qᵀ).cutRank ((Compiler.hiddenNetwork c I Acc).readIn L) ≤
-      ((2 ^ ((Compiler.graph c).edgeCut L).ncard + D.card).choose D.card : ℕ) :=
-  sq_correlation_of_values Q _ _ _ (fun _ => Iff.rfl) D hD
+      ((2 ^ ((Compiler.graph c).edgeCut L).ncard + d).choose d : ℕ) :=
+  sq_correlation_of_values Q _ _ _ (fun _ => Iff.rfl) D hd hD
     (rank_weightedWitnessCount_le c I Acc L w)
 
-/-- **Distinct witness counts.** At most `D.card` distinct positive numbers of accepting
-witnesses suffice. Their magnitudes and the numbers of distinct crossing states are free. -/
+/-- **Distinct witness counts.** At most `d` distinct positive numbers of accepting
+witnesses per row suffice. Their magnitudes and the numbers of distinct crossing states are free. -/
 theorem sq_correlation_quadForm_mul_le_of_witnessCounts
     (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
-    (D : Finset ℕ) (hD : ∀ x, (∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o) →
-      {y : Fin k → Bool | ∀ o, c.eval I (Fin.append x y) o ∈ Acc o}.ncard ∈ D) :
+    {d : ℕ}
+    (D : ((Compiler.hiddenNetwork c I Acc).readIn L → Bool) → Finset ℕ)
+    (hd : ∀ u, (D u).card ≤ d)
+    (hD : ∀ x, (∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o) →
+      {y : Fin k → Bool | ∀ o, c.eval I (Fin.append x y) o ∈ Acc o}.ncard ∈
+      D (((Compiler.hiddenNetwork c I Acc).readIn L).domRestrict x)) :
     correlation {x | BitString.quadForm Q x}
         {x | ∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o} ^ 2 *
         2 ^ (Q + Qᵀ).cutRank ((Compiler.hiddenNetwork c I Acc).readIn L) ≤
-      ((2 ^ ((Compiler.graph c).edgeCut L).ncard + D.card).choose D.card : ℕ) := by
+      ((2 ^ ((Compiler.graph c).edgeCut L).ncard + d).choose d : ℕ) := by
   classical
   let w := fun (_ : Fin k) (_ : Bool) => (1 : ℝ)
   have he (x) : weightedWitnessCount c I Acc w x =
@@ -424,8 +454,10 @@ theorem sq_correlation_quadForm_mul_le_of_witnessCounts
     rw [he, Nat.cast_ne_zero, ← Nat.pos_iff_ne_zero, Set.ncard_pos]
     rfl
   have h := sq_correlation_quadForm_mul_le_of_weightedWitnesses c I Acc L Q w
-    (D.image Nat.cast) (fun x hx => (he x).symm ▸ Finset.mem_image_of_mem _ (hD x ((hs x).mp hx)))
-  simp_rw [hs, Finset.card_image_of_injective D Nat.cast_injective] at h
+    (d := d) (fun u => (D u).image Nat.cast)
+    (fun u => Finset.card_image_le.trans (hd u))
+    (fun x hx => (he x).symm ▸ Finset.mem_image_of_mem _ (hD x ((hs x).mp hx)))
+  simp_rw [hs] at h
   exact h
 
 end Witnesses

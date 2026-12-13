@@ -87,14 +87,12 @@ theorem sq_correlation_quadForm_mul_le_of_boundedWitnesses
         2 ^ (Q + Qᵀ).cutRank (N.readIn L) ≤
       ((2 ^ ((Compiler.graph c).edgeCut L).ncard + d).choose d : ℕ) := by
   let N := Compiler.hiddenNetwork c I fun _ => Acc
-  have hc : (Finset.Icc 1 d).card = d := by simp
   have hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ Finset.Icc 1 d := fun x hx =>
     Finset.mem_Icc.mpr
       ⟨(ncard_pos (toFinite _)).mpr ((N.nonempty_feasibleCutStates_iff L x).mpr hx),
         (ncard_feasibleCutStates_le_witnesses c I Acc L x).trans (h x)⟩
-  have H := N.sq_correlation_quadForm_mul_le_of_cutMultiplicity L Q _ hD
-  rw [hc] at H
-  exact H
+  exact N.sq_correlation_quadForm_mul_le_of_cutMultiplicity L Q (fun _ => Finset.Icc 1 d)
+    (fun _ => by simp) hD
 
 /-- Transfer a bound on the mean degree-`d` accepting-witness tail to the feasible cut states
 of the single-output hidden-witness network. -/
