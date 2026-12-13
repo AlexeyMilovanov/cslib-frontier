@@ -138,50 +138,66 @@ private theorem polyDivLinear_foldl_inv {q m : ℕ} (hq : 0 < q) (pre : List ℕ
     refine ⟨hstep.1, hstep.2.1, ?_⟩
     simpa [List.length_cons, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using hstep.2.2
 
-private def hornerZMod (q : ℕ) (x : ZMod q) (rs : List ℕ) (init : ZMod q) : ZMod q :=
-  List.foldl (fun (acc : ZMod q) (c : ℕ) => x * acc + (c : ZMod q)) init rs
+private noncomputable def hornerPoly (q : ℕ) (rs : List ℕ) (init : Polynomial (ZMod q)) :
+    Polynomial (ZMod q) :=
+  List.foldl (fun acc (c : ℕ) => Polynomial.X * acc + Polynomial.C (c : ZMod q)) init rs
 
-private theorem hornerZMod_reverse (q : ℕ) (x : ZMod q) (cs : List ℕ) :
-    hornerZMod q x cs.reverse 0 = Polynomial.evalCoeffList x (cs.map Nat.cast) := by
+private theorem hornerPoly_reverse (q : ℕ) (cs : List ℕ) :
+    hornerPoly q cs.reverse 0 = Polynomial.ofCoeffList (cs.map (Nat.cast : ℕ → ZMod q)) := by
   induction cs with
-  | nil => rfl
+  | nil => simp [hornerPoly]
   | cons c cs ih =>
     rw [List.reverse_cons]
-    unfold hornerZMod
+    unfold hornerPoly
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change x * hornerZMod q x cs.reverse 0 + (c : ZMod q) =
-      (c : ZMod q) + x * Polynomial.evalCoeffList x (cs.map Nat.cast)
-    rw [ih, add_comm]
+    change Polynomial.X * hornerPoly q cs.reverse 0 + Polynomial.C (c : ZMod q) =
+      Polynomial.ofCoeffList ((c :: cs).map (Nat.cast : ℕ → ZMod q))
+    rw [ih, List.map_cons, Polynomial.ofCoeffList_cons, add_comm]
 
-private theorem polyDivLinear_step_eval {q m : ℕ} (hq : 0 < q) (x : ZMod q)
+private theorem polyDivLinear_step_ofCoeffList {q m : ℕ} (hq : 0 < q)
     (quot : List ℕ) (r c : ℕ) :
     let st := polyDivLinearStep (q, m) (quot, r) c
-    (x + (m : ZMod q)) * Polynomial.evalCoeffList x (st.1.map Nat.cast) + (st.2 : ZMod q) =
-      x * ((x + (m : ZMod q)) * Polynomial.evalCoeffList x (quot.map Nat.cast) + (r : ZMod q)) +
-        (c : ZMod q) := by
+    (Polynomial.X + Polynomial.C (m : ZMod q)) *
+        Polynomial.ofCoeffList (st.1.map (Nat.cast : ℕ → ZMod q)) +
+        Polynomial.C (st.2 : ZMod q) =
+      Polynomial.X * ((Polynomial.X + Polynomial.C (m : ZMod q)) *
+          Polynomial.ofCoeffList (quot.map (Nat.cast : ℕ → ZMod q)) +
+          Polynomial.C (r : ZMod q)) +
+        Polynomial.C (c : ZMod q) := by
   have : NeZero q := ⟨hq.ne'⟩
   simp only [polyDivLinearStep, hq.ne', ↓reduceIte, List.map_cons,
-    Polynomial.evalCoeffList_cons, ZMod.natCast_mod, Nat.cast_add,
-    ZMod.natCast_sub_mod_eq_neg, Nat.cast_mul]
+    Polynomial.ofCoeffList_cons, ZMod.natCast_mod, Nat.cast_add,
+    ZMod.natCast_sub_mod_eq_neg, Nat.cast_mul, map_add, map_neg, map_mul]
   ring
 
-private theorem polyDivLinear_foldl_eval {q m : ℕ} (hq : 0 < q) (x : ZMod q) (rs : List ℕ) :
+private theorem polyDivLinear_foldl_ofCoeffList {q m : ℕ} (hq : 0 < q) (rs : List ℕ) :
     ∀ quot r,
       let st := rs.foldl (polyDivLinearStep (q, m)) (quot, r)
-      (x + (m : ZMod q)) * Polynomial.evalCoeffList x (st.1.map Nat.cast) + (st.2 : ZMod q) =
-        hornerZMod q x rs
-          ((x + (m : ZMod q)) * Polynomial.evalCoeffList x (quot.map Nat.cast) +
-            (r : ZMod q)) := by
+      (Polynomial.X + Polynomial.C (m : ZMod q)) *
+          Polynomial.ofCoeffList (st.1.map (Nat.cast : ℕ → ZMod q)) +
+          Polynomial.C (st.2 : ZMod q) =
+        hornerPoly q rs
+          ((Polynomial.X + Polynomial.C (m : ZMod q)) *
+            Polynomial.ofCoeffList (quot.map (Nat.cast : ℕ → ZMod q)) +
+            Polynomial.C (r : ZMod q)) := by
   induction rs with
-  | nil =>
-    intro quot r
-    rfl
+  | nil => intro _ _; rfl
   | cons c rs ih =>
     intro quot r
-    simp only [List.foldl_cons, hornerZMod]
+    simp only [List.foldl_cons, hornerPoly]
     rw [ih]
-    simpa [hornerZMod] using
-      congrArg (hornerZMod q x rs) (polyDivLinear_step_eval hq x quot r c)
+    simpa [hornerPoly] using congrArg (hornerPoly q rs) (polyDivLinear_step_ofCoeffList hq quot r c)
+
+/-- Polynomial-level synthetic division identity modulo `q`:
+`ofCoeffList cs = (X + C m) * ofCoeffList (polyDivLinear q m cs).1 + C (polyDivLinear q m cs).2`. -/
+theorem ofCoeffList_polyDivLinear {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
+    Polynomial.ofCoeffList (cs.map (Nat.cast : ℕ → ZMod q)) =
+      (Polynomial.X + Polynomial.C (m : ZMod q)) *
+        Polynomial.ofCoeffList ((polyDivLinear q m cs).1.map (Nat.cast : ℕ → ZMod q)) +
+        Polynomial.C ((polyDivLinear q m cs).2 : ZMod q) := by
+  unfold polyDivLinear
+  rw [polyDivLinear_foldl_ofCoeffList hq cs.reverse [] 0]
+  simp [hornerPoly_reverse]
 
 /-- Synthetic division identity modulo `q`: `evalCoeffList x cs` equals
 `(x + m) * evalCoeffList x (polyDivLinear q m cs).1 + (polyDivLinear q m cs).2`. -/
@@ -189,9 +205,8 @@ theorem evalCoeffList_polyDivLinear {q m : ℕ} (hq : 0 < q) (cs : List ℕ) (x 
     Polynomial.evalCoeffList x (cs.map Nat.cast) =
       (x + (m : ZMod q)) * Polynomial.evalCoeffList x ((polyDivLinear q m cs).1.map Nat.cast) +
         ((polyDivLinear q m cs).2 : ZMod q) := by
-  unfold polyDivLinear
-  rw [polyDivLinear_foldl_eval hq x cs.reverse [] 0]
-  simp [hornerZMod_reverse]
+  simpa [Polynomial.eval_ofCoeffList] using
+    congrArg (Polynomial.eval x) (ofCoeffList_polyDivLinear (m := m) hq cs)
 
 /-- At modulus `q = 0`, `polyDivLinear` returns `([], 0)`. -/
 @[simp] theorem polyDivLinear_zero (m : ℕ) (cs : List ℕ) :

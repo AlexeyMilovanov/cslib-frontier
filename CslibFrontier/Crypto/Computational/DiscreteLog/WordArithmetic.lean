@@ -302,6 +302,35 @@ private theorem zip_map_encode (d : F.Desc) (s : List ℕ) (e : List (F.Carrier 
     | nil => simp
     | cons b e => simp [ih]
 
+/-- Multi-scalar multiplication of a natural-number list against a `Fin n` vector of encoded
+elements pads missing scalars with `0` and ignores trailing scalars past `n`. -/
+theorem groupMsmWord_ofFn_nat (d : F.Desc) {n : ℕ} (coeffs : List ℕ) (g : Fin n → F.Carrier d) :
+    F.groupMsmWord d coeffs (List.ofFn fun i => F.encode d (g i)) =
+      F.encode d (∑ i : Fin n, (coeffs.getD i.val 0 : ZMod (F.order d)) • g i) := by
+  have hgens : (List.ofFn fun i => F.encode d (g i)) = (List.ofFn g).map (F.encode d) := by
+    simp [List.ofFn_eq_map]
+  rw [groupMsmWord, hgens, zip_map_encode, foldl_groupMsmWord_encode, zero_add]
+  congr 1
+  let termFn : ℕ → F.Carrier d := fun i =>
+    if hi : i < n then (coeffs.getD i 0 : ZMod (F.order d)) • g ⟨i, hi⟩ else 0
+  have hzip : ((coeffs.zip (List.ofFn g)).map fun p => (p.1 : ZMod (F.order d)) • p.2) =
+      List.ofFn fun i : Fin (min coeffs.length n) => termFn i.val := by
+    apply List.ext_getElem (by simp)
+    intro i hi _
+    simp only [List.length_map, List.length_zip, List.length_ofFn] at hi
+    have hi1 : i < coeffs.length := lt_of_lt_of_le hi (Nat.min_le_left _ _)
+    have hi2 : i < n := lt_of_lt_of_le hi (Nat.min_le_right _ _)
+    simp [termFn, hi1, hi2, List.getD_eq_getElem?_getD]
+  rw [hzip, List.sum_ofFn, Fin.sum_univ_eq_sum_range termFn,
+    show (∑ i : Fin n, (coeffs.getD i.val 0 : ZMod (F.order d)) • g i) =
+      ∑ i ∈ Finset.range n, termFn i by
+      rw [← Fin.sum_univ_eq_sum_range termFn]
+      exact Finset.sum_congr rfl fun i _ => by simp [termFn, i.isLt]]
+  refine Finset.sum_subset (Finset.range_mono (Nat.min_le_right _ _)) fun i hi hni => ?_
+  simp only [Finset.mem_range, not_lt] at hi hni
+  have hge : coeffs.length ≤ i := by omega
+  simp [termFn, hi, List.getD_eq_getElem?_getD, List.getElem?_eq_none hge]
+
 /-- `groupMsmWord` distributes over list append when the prefix lengths match. -/
 theorem groupMsmWord_append (d : F.Desc) (s₁ s₂ : List ℕ) (e₁ e₂ : List (F.Carrier d))
     (hlen : s₁.length = e₁.length) :
