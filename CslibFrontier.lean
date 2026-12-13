@@ -1607,6 +1607,7 @@ public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 public import CslibFrontier.DataStructure.Stack.Native
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LocalLookup
+public import CslibFrontier.Languages.Electrical.NetlistPrint.Value
 public import CslibFrontier.DataStructure.StateTransition.Module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.PartialDerivativeEvaluation
 public import CslibFrontier.Tactic.CertificatePreparation
@@ -6207,6 +6208,7 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
 public import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxGainCertificate
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ReductionLift
+public import CslibFrontier.Languages.Electrical.NetlistPrint.Cards
 public import CslibFrontier.Foundations.Combinatorics.Additive.TorusBohrSet
 public import CslibFrontier.Logics.Propositional.Resolution.LRUPLowerBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
