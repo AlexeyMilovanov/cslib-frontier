@@ -2547,6 +2547,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible.Funct
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.LinearTest
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Cai
+public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Model
 public import CslibFrontier.Computability.Distributed.Paxos.Defs
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSandwich
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.ExactLearning
@@ -16397,6 +16398,7 @@ public import CslibFrontier.Foundations.TermRewriting.Termination
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.EntryAnalysis
 public import CslibFrontier.Crypto.Protocols.FAEST.BavcEquivocation
+public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong.Invariants
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BoxSign
