@@ -289,6 +289,7 @@ public import CslibFrontier.Computability.WangTile.TilesPlaneOfEveryTileOccurs
 public import CslibFrontier.Crypto.Protocols.PolynomialIOP.Subgroup
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Euler
 public import CslibFrontier.Algorithms.Lean.Simplex.IntegerTableau
+public import CslibFrontier.Computability.Languages.ContextSensitive.TapeCompression
 public import CslibFrontier.Foundations.Combinatorics.ColumnSort
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Injective
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Products

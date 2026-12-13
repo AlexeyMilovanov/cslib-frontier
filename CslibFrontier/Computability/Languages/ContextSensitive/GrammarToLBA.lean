@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Languages.ContextSensitive.LinearBoundedAutomaton
+import CslibFrontier.Computability.Languages.PhraseStructure.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Basic.Finite.Sigma
@@ -1985,121 +1986,6 @@ end GrammarToLBA
 
 section UniverseLift
 
-open Classical in
-/-- The finite set of nonterminals occurring in `G.initial` or any rule of `G`. -/
-private noncomputable def activeNTSet {T : Type*} (G : PhraseStructureGrammar T) : Finset G.NT :=
-  insert G.initial (G.rules.biUnion fun d =>
-    ((d.top ++ d.bottom).filterMap fun | .nonterminal n => some n | .terminal _ => none).toFinset)
-
-open Classical in
-private noncomputable def liftActiveSym {T : Type*} (G : PhraseStructureGrammar T) :
-    Symbol T G.NT → Symbol T {n : G.NT // n ∈ activeNTSet G}
-  | .terminal a => .terminal a
-  | .nonterminal n =>
-    if h : n ∈ activeNTSet G then .nonterminal ⟨n, h⟩
-    else .nonterminal ⟨G.initial, Finset.mem_insert_self _ _⟩
-
-private theorem mapNT_val_liftActiveSym {T : Type*} {G : PhraseStructureGrammar T}
-    {d : Domino (Symbol T G.NT)} (hd : d ∈ G.rules) {x : Symbol T G.NT}
-    (hx : x ∈ d.top ++ d.bottom) :
-    Symbol.mapNT Subtype.val (liftActiveSym G x) = x := by
-  cases x with
-  | terminal a => rfl
-  | nonterminal n =>
-    have hn : n ∈ activeNTSet G := by
-      classical
-      exact Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr ⟨d, hd,
-        List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨.nonterminal n, hx, rfl⟩)⟩)
-    simp [liftActiveSym, hn]
-
-private theorem domino_map_val_liftActive {T : Type*} {G : PhraseStructureGrammar T}
-    {d : Domino (Symbol T G.NT)} (hd : d ∈ G.rules) :
-    (d.map (liftActiveSym G)).map (Symbol.mapNT Subtype.val) = d := by
-  cases d with
-  | mk top bot =>
-    simp only [Domino.map, List.map_map, Function.comp_def, Domino.mk.injEq]
-    refine ⟨?_, ?_⟩
-    · simpa using List.map_congr_left (g := id) fun x hx =>
-        mapNT_val_liftActiveSym hd (List.mem_append_left _ hx)
-    · simpa using List.map_congr_left (g := id) fun x hx =>
-        mapNT_val_liftActiveSym hd (List.mem_append_right _ hx)
-
-open Classical in
-private noncomputable abbrev restrictActiveNT {T : Type*} (G : PhraseStructureGrammar T) :
-    PhraseStructureGrammar T where
-  NT := {n : G.NT // n ∈ activeNTSet G}
-  initial := ⟨G.initial, Finset.mem_insert_self _ _⟩
-  rules := G.rules.image (Domino.map (liftActiveSym G))
-  hasNonterminal := by
-    intro d hd
-    obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
-    obtain ⟨n, hn⟩ := G.hasNonterminal d₀ hd₀
-    have hact : n ∈ activeNTSet G := Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr
-      ⟨d₀, hd₀, List.mem_toFinset.mpr
-        (List.mem_filterMap.mpr ⟨.nonterminal n, List.mem_append_left _ hn, rfl⟩)⟩)
-    exact ⟨⟨n, hact⟩, List.mem_map.mpr ⟨.nonterminal n, hn, by simp [liftActiveSym, hact]⟩⟩
-
-private theorem restrictActiveNT_isNoncontracting {T : Type*} {G : PhraseStructureGrammar T}
-    (hG : G.IsNoncontracting) : (restrictActiveNT G).IsNoncontracting := by
-  classical
-  refine ⟨fun d hd => ?_, fun ⟨d, hd, htop, hbot⟩ d' hd' => ?_⟩
-  · obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
-    rcases hG.1 d₀ hd₀ with hlen | ⟨ht, hb⟩
-    · exact Or.inl (by simpa [Domino.map] using hlen)
-    · have h0 : G.initial ∈ activeNTSet G := Finset.mem_insert_self _ _
-      exact Or.inr ⟨by simp [Domino.map, ht, liftActiveSym, h0], by simp [Domino.map, hb]⟩
-  · obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
-    obtain ⟨d₁, hd₁, rfl⟩ := Finset.mem_image.mp hd'
-    have hd₀_eps : G.IsEpsRule d₀ := by
-      have hmap := congrArg (Domino.map (Symbol.mapNT (T := T) Subtype.val))
-        (show d₀.map (liftActiveSym G) = ⟨[.nonterminal ⟨G.initial, _⟩], []⟩ from by
-          cases h : d₀.map (liftActiveSym G)
-          simp only [h] at htop hbot
-          exact congrArg₂ Domino.mk htop hbot)
-      rw [domino_map_val_liftActive hd₀] at hmap
-      exact ⟨congrArg Domino.top hmap, congrArg Domino.bottom hmap⟩
-    intro hmem
-    have hmem' : Symbol.nonterminal G.initial ∈
-        ((d₁.map (liftActiveSym G)).map (Symbol.mapNT Subtype.val)).bottom :=
-      List.mem_map.mpr ⟨_, hmem, rfl⟩
-    rw [domino_map_val_liftActive hd₁] at hmem'
-    exact hG.2 ⟨d₀, hd₀, hd₀_eps⟩ d₁ hd₁ hmem'
-
-private theorem restrictActiveNT_language {T : Type*} (G : PhraseStructureGrammar T) :
-    (restrictActiveNT G).language = G.language := by
-  classical
-  let val : (restrictActiveNT G).NT → G.NT := Subtype.val
-  have hinj := Symbol.mapNT_injective (T := T) (Subtype.val_injective (p := (· ∈ activeNTSet G)))
-  ext w
-  constructor
-  · intro hder
-    have hlift : G.Derives ([.nonterminal (restrictActiveNT G).initial].map (Symbol.mapNT val))
-        ((w.map (Symbol.terminal (N := (restrictActiveNT G).NT))).map (Symbol.mapNT val)) := by
-      refine ReflTransGen.lift (List.map (Symbol.mapNT val)) (fun _ _ h => ?_) _ _ hder
-      obtain ⟨d, hd, hrew⟩ := rewrites_iff_exists_domino.mp h
-      obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
-      exact rewrites_iff_exists_domino.mpr
-        ⟨d₀, hd₀, domino_map_val_liftActive hd₀ ▸ hrew.map (Symbol.mapNT val)⟩
-    rw [Symbol.map_mapNT_terminal val w] at hlift
-    exact hlift
-  · intro hder
-    have hback : ∀ u v, G.Derives (u.map (Symbol.mapNT val)) v →
-        ∃ v₀, v = v₀.map (Symbol.mapNT val) ∧ (restrictActiveNT G).Derives u v₀ := by
-      intro u v h
-      induction h with
-      | refl => exact ⟨u, rfl, .refl⟩
-      | @tail _ _ _ hstep ih =>
-        obtain ⟨u₀, rfl, hder₀⟩ := ih
-        obtain ⟨d₀, hd₀, hrew⟩ := rewrites_iff_exists_domino.mp hstep
-        rw [← domino_map_val_liftActive hd₀] at hrew
-        obtain ⟨v₀, hv₀, rfl⟩ := (Domino.rewrites_map_iff hinj).mp hrew
-        exact ⟨v₀, rfl, hder₀.tail (rewrites_iff_exists_domino.mpr
-          ⟨d₀.map (liftActiveSym G), Finset.mem_image_of_mem _ hd₀, hv₀⟩)⟩
-    obtain ⟨v₀, hv₀, hder₀⟩ := hback [.nonterminal (restrictActiveNT G).initial] _ hder
-    rw [← Symbol.map_mapNT_terminal val w] at hv₀
-    have hv : w.map Symbol.terminal = v₀ := List.map_injective_iff.mpr hinj hv₀
-    rwa [PhraseStructureGrammar.mem_language_iff, hv]
-
 /-- **Grammar-to-LBA translation** [Mateescu and Salomaa][MateescuSalomaa1997]: every
 noncontracting (and in particular every context-sensitive) grammar `G` over a finite terminal
 alphabet `T` is recognized by a linear-bounded automaton `M` with matching language and explicit
@@ -2110,14 +1996,14 @@ theorem IsNoncontracting.exists_linearBoundedAutomaton {T : Type*} [Finite T]
     ∃ M : LinearBoundedAutomaton T,
       M.language = G.language ∧ M.spaceCoeff = 1 ∧ M.spaceConst = 2 := by
   obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin T
-  let G₁ := restrictActiveNT G
-  have : Finite G₁.NT := (activeNTSet G).finite_toSet
+  obtain ⟨G₁, hfin, hlang₁, hnc₁⟩ := G.exists_finiteNT_equiv
+  have : Finite G₁.NT := hfin
   obtain ⟨M₀, hlang₀, hcoeff, hconst⟩ := exists_linearBoundedAutomaton_type
-    ((restrictActiveNT_isNoncontracting hG).mapTerminals e.injective)
+    ((hnc₁ hG).mapTerminals e.injective)
   refine ⟨M₀.reindex e.toEmbedding, ?_, hcoeff, hconst⟩
   ext w
   rw [LinearBoundedAutomaton.mem_reindex_language_iff, Equiv.coe_toEmbedding, hlang₀,
-    G₁.mem_mapTerminals_language_iff e.injective, restrictActiveNT_language]
+    G₁.mem_mapTerminals_language_iff e.injective, hlang₁]
 
 end UniverseLift
 
