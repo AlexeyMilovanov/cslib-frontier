@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Init
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
@@ -27,12 +28,15 @@ import Mathlib.Tactic.Ring
 Wraps `ComputableTidilyInTimeAndSpace.streamFold_pair_sum` into a `ComputableInO` certificate for
 folding a polynomial-time transition `next : σ × α → σ` over a framed pair `(init, elems)` and
 applying a polynomial-time finalizer `finish : σ → ω` to the final state without copying `elems`,
-in time `O((|elems| + 1) * (lMax + 1) ^ D)` and space `O((lMax + 1) ^ D)`.
+in time `O((|elems| + 1) * (lMax + 1) ^ D)` and space `O((lMax + 1) ^ D)`. Also provides
+streaming summation `streamSum` over framed binary naturals.
 
 ## Main results
 
 * `Turing.MultiTapeTM.ComputableInO.streamFold_pair_final`: single-pass `ComputableInO` streaming
   `foldl` returning `finish (p.2.foldl (fun s a => next (s, a)) p.1)`.
+* `Turing.MultiTapeTM.ComputableInO.streamSum`: single-pass `ComputableInO` streaming `List.sum`
+  over framed binary naturals.
 -/
 
 public section
@@ -184,5 +188,62 @@ theorem streamFold_pair_final {α σ ω : Type}
       _ ≤ (c * (cf + K + 6) + cfo + 1) * ((lMax p + 1) ^ D + 1) :=
           Nat.mul_le_mul_right _ (by omega)
   · exact (hfin_out p).trans (Nat.mul_le_mul (by omega) (Nat.le_succ _))
+
+private theorem foldl_add_eq (xs : List ℕ) (a : ℕ) : xs.foldl (· + ·) a = a + xs.sum := by
+  induction xs generalizing a with
+  | nil => simp
+  | cons x xs ih => simp only [List.foldl_cons, List.sum_cons, ih]; omega
+
+/-- Single-pass streaming `List.sum` over framed binary naturals, in time
+`O(|encList encNat L| + (|L| + 1) * (|L|.size + maxElemLen + 1) ^ D)` and space
+`O(|encList encNat L| + (|L|.size + maxElemLen + 1) ^ D)`. -/
+theorem streamSum :
+    ∃ D : ℕ, ComputableInO List.sum (encList encNat) encNat
+      (fun L => (encList encNat L).length +
+        (L.length + 1) * (L.length.size + listMax (fun x => (encNat x).length) L + 1) ^ D)
+      (fun L => (encList encNat L).length +
+        (L.length.size + listMax (fun x => (encNat x).length) L + 1) ^ D) := by
+  let lMax : ℕ × List ℕ → ℕ := fun p =>
+    (encNat p.1).length + p.2.length.size + listMax (fun x => (encNat x).length) p.2
+  have hS : ∀ p : ℕ × List ℕ, ∀ j ≤ p.2.length,
+      (encNat (streamState p.1 (fun q => q.1 + q.2) p.2 j)).length ≤ lMax p + 1 := by
+    intro p j _
+    have hval : streamState p.1 (fun q => q.1 + q.2) p.2 j = p.1 + (p.2.take j).sum :=
+      foldl_add_eq (p.2.take j) p.1
+    have htake : (p.2.take j).sum ≤ p.2.sum := by
+      conv_rhs => rw [← List.take_append_drop j p.2, List.sum_append]
+      exact Nat.le_add_right _ _
+    have hsum_sz : p.2.sum.size ≤ listMax (fun x => (encNat x).length) p.2 + p.2.length.size :=
+      Nat.size_sum_le fun x hx => by
+        have h := le_listMax (f := fun x => (encNat x).length) hx
+        rwa [encNat_apply, Nat.size_eq_bits_len] at h
+    rw [hval, encNat_apply, Nat.size_eq_bits_len]
+    have h1 := (Nat.size_add_le p.1 (p.2.take j).sum).trans
+      (Nat.add_le_add_right (Nat.add_le_add_left (Nat.size_le_size htake) _) 1)
+    have hp1 : p.1.size = (encNat p.1).length := by rw [encNat_apply, Nat.size_eq_bits_len]
+    dsimp only [lMax]; omega
+  obtain ⟨D, hfold⟩ := streamFold_pair_final
+    (next := fun q : ℕ × ℕ => q.1 + q.2) (finish := id)
+    ComputableInPolyTime.binary_add ComputableInPolyTime.id' (lMax := fun p => lMax p + 1) hS
+    fun p j hj => by
+      have := le_listMax (f := fun x => (encNat x).length) (List.getElem_mem hj)
+      dsimp only [lMax]; omega
+  have hcomp := (hfold.comp ((ComputableInO.constZero (0 : ℕ)).prod ComputableInO.id'))
+    |>.of_enc_eq fun L => congrArg encNat (by simpa using (foldl_add_eq L 0).symm)
+  have hpow (L : List ℕ) : (lMax (0, L) + 1 + 1) ^ D ≤
+      2 ^ D * (L.length.size + listMax (fun x => (encNat x).length) L + 1) ^ D := by
+    have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
+    have hle : lMax (0, L) + 1 + 1 ≤
+        2 * (L.length.size + listMax (fun x => (encNat x).length) L + 1) := by
+      dsimp only [lMax]; rw [h0]; omega
+    exact (Nat.pow_le_pow_left hle D).trans_eq (Nat.mul_pow _ _ _)
+  refine ⟨D, hcomp.weaken ?_ ?_⟩
+  · refine BigOLe.add ⟨2, fun L => by dsimp only; omega⟩
+      ⟨2 ^ D, fun L => (Nat.mul_le_mul_left _ (hpow L)).trans <| by
+        rw [← Nat.mul_assoc, Nat.mul_comm (L.length + 1), Nat.mul_assoc]
+        exact Nat.mul_le_mul_left _ ((Nat.le_add_left _ _).trans (Nat.le_succ _))⟩
+  · refine BigOLe.add ⟨1, fun L => by dsimp only; omega⟩
+      ⟨2 ^ D, fun L => (hpow L).trans
+        (Nat.mul_le_mul_left _ ((Nat.le_add_left _ _).trans (Nat.le_succ _)))⟩
 
 end Turing.MultiTapeTM.ComputableInO
