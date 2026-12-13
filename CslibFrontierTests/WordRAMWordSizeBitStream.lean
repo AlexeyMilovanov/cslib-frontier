@@ -8,17 +8,17 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.WordRAM.WordSize.BitStream
-import CslibFrontier.Computability.WordRAM.MapOp
+import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
 
 /-!
-# Boundary and non-vacuity witnesses for `CslibFrontier.Computability.WordRAM.WordSize.BitStream`
+# Boundary and non-vacuity witnesses for `WordSize.BitStream` and `WordSize.BitStreamResizable`
 
-Concrete plain-import witnesses covering every exported routine without unfolding opaque programs.
-Exercises zero-slack ceiling counts, exact end-of-word and end-of-address-space slice loads and
-stores (`bOff + k = w₂` with `base + wOff + 1 = 2 ^ w₂`), empty slices (`k = 0`, including
-`w₂ = 0`), zero-width logical words (`w₁ = 0`), non-aligned single-word crossings, odd-width
-multi-limb load and store using `width_le_three_mul_half`, resizable `growWordCode` and
+Concrete plain-import witnesses covering every exported routine without unfolding opaque programs
+(`packedEndCode` and `maskTailCode` are exercised transitively by `growWordCode` and
+`shrinkWordCode`). Exercises zero-slack ceiling counts, exact end-of-word and end-of-address-space
+slice loads and stores (`bOff + k = w₂` with `base + wOff + 1 = 2 ^ w₂`), empty slices (`k = 0`,
+including `w₂ = 0`), zero-width logical words (`w₁ = 0`), non-aligned single-word crossings,
+odd-width multi-limb load and store using `width_le_three_mul_half`, resizable `growWordCode` and
 `shrinkWordCode` transitions with physical word-count deltas `0`, `1`, and `2`, and transport along
 `Basis.Simulates.exactStandard`.
 -/

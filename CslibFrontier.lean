@@ -936,6 +936,7 @@ public import CslibFrontier.MachineLearning.PACLearning.NatarajanPacking
 public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
 public import CslibFrontier.Foundations.Quantum.DetectabilityLemma
+public import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
 public import CslibFrontier.Computability.PCP.Approximation.ThreeXOR
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper

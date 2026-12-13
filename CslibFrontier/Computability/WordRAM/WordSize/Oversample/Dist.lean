@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Trial
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
@@ -20,8 +19,7 @@ import CslibFrontier.Tactic.SuppCases
 
 Postcondition predicate (`OversamplePost`), output decoder (`oversampleOutFin`), dyadic
 worst-case execution (`oversampleCode_execRandBounded_two_pow`), and zero-bias Las Vegas
-distributional executions (`oversampleCode_execCodeDistBounded`, `oversampleCode_execCodeDist`,
-`oversampleCode_execRCodeDist`).
+distributional executions (`oversampleCode_execCodeDistBounded`, `oversampleCode_execCodeDist`).
 
 ## Main definitions
 
@@ -30,7 +28,7 @@ distributional executions (`oversampleCode_execCodeDistBounded`, `oversampleCode
 ## Main results
 
 * `oversampleCode_execRandBounded_two_pow`, `oversampleCode_execCodeDistBounded`,
-  `oversampleCode_execCodeDist`, `oversampleCode_execRCodeDist`.
+  `oversampleCode_execCodeDist`.
 -/
 
 public section
@@ -40,7 +38,6 @@ namespace Cslib.WordRAM.WordSize
 open scoped ENNReal BigOperators
 open Cslib (ProbComp)
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open Cslib.WordRAM.Multiword (radix value Bounded value_cons value_congr value_eq_zero_of_forall
   one_lt_radix radix_fits)
 open Cslib.WordRAM.Multiword.Exact
@@ -414,24 +411,5 @@ theorem oversampleCode_execCodeDist {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       μ.map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval :=
   let ⟨μ, hμ, hpost, hlaw⟩ := oversampleCode_execCodeDistBounded (L := 0) hw₂ hxb hin
   ⟨μ, hμ.toExecCodeDist, hpost, hlaw⟩
-
-/-- Resizable frontier-preserving distributional specification of `oversampleCode d a` (`2 ≤ w₂`,
-valid for every `a : ℕ`) at any frontier `x.frontier ≤ L_peak`, requiring only `x.toData.Bounded w₂`
-and leaving `frontier` and `mem` untouched across the entire support. -/
-theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
-    {x : RData (oversampleRegs d a)} (hxb : x.toData.Bounded w₂) (hL : x.frontier ≤ L_peak)
-    (hin : Bounded (radix w₂) x.toData (oversampleIn d a)) :
-    let b := value (radix w₂) x.toData (oversampleIn d a)
-    ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (oversampleCode d a)) x μ
-        (oversampleExpectedSteps d a) L_peak ∧
-      (∀ y ∈ μ.support, y.frontier = x.frontier ∧
-        OversamplePost d a w₂ x.toData y.toData) ∧
-      μ.map (fun y => oversampleOutFin d a w₂ b y.toData) = (ProbComp.unifFin b).eval := by
-  obtain ⟨μ, hμ, hpost, hlaw⟩ := oversampleCode_execCodeDistBounded (L := 0) hw₂ hxb hin
-  refine ⟨μ.map fun u => ⟨u.regs, u.mem, x.frontier⟩,
-    ExecRCodeDist.of_execCodeDistBounded hL (Nat.zero_le _) hμ, fun y hy => ?_, by
-      rwa [PMF.map_comp]⟩
-  supp_cases hy with ⟨u, hu, rfl⟩
-  exact ⟨rfl, hpost u hu⟩
 
 end Cslib.WordRAM.WordSize

@@ -7,6 +7,7 @@ Authors: Renfei Zhou, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.MultiRand
 public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
@@ -198,6 +199,25 @@ private theorem rMulti_condClean_dist {S_out : ℕ} (cond : Cond r) {src : RData
           fun i _ => hsrc.mem_fits i).2.2.1 a ha)
 
 end CapHelpers
+
+private theorem multiRandCode_execRCodeDist {r C a base S w₁ w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
+    (hC : w₁ ≤ C * w₂) (d s : Fin r) {src : Data r}
+    {x : RData (multiRegs r (3 * oversampleCap C a))} (hL : x.frontier ≤ L_peak)
+    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src x.toData) :
+    let D := 3 * oversampleCap C a
+    let b := src.regs s
+    ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (multiRandCode C a d s)) x μ
+        (multiRandExpectedSteps C a) L_peak ∧
+      (∀ z ∈ μ.support, z.frontier = x.frontier ∧ z.mem = x.mem ∧
+        ∃ k : Fin (b + 1), MultiRel r D base S w₁ w₂ (src.set d k.val) z.toData) ∧
+      μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem z.toData) =
+        (ProbComp.unifFin b).eval.map fun k => src.set d k.val := by
+  obtain ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDistBounded (L := 0) hw₂ hC d s hrel
+  refine ⟨μ.map fun y => ⟨y.regs, y.mem, x.frontier⟩,
+    ExecRCodeDist.of_execCodeDistBounded hL (Nat.zero_le _) hμ, fun z hz => ?_, by
+      rwa [PMF.map_comp]⟩
+  obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
+  exact ⟨rfl, hs y hy⟩
 
 section MultiLift
 

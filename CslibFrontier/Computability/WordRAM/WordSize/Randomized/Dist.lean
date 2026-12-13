@@ -17,13 +17,12 @@ import Mathlib.Tactic.Linarith
 
 Multi-limb compositional `ExecCodeDistBounded` simulation (`multiDist_sim_core`, covering full
 `Code` including `Code.loopUntil` and unbounded `ExecCodeDistBounded.loop_geometric` retry loops)
-and top-level zero-bias expected-time lifting theorems (`compileCodeRand_execRCodeDist`,
-`compileCodeRand_execCodeDistBounded`, `compileCodeRand_execCodeDist`).
+and top-level zero-bias expected-time lifting theorems (`compileCodeRand_execCodeDistBounded`,
+`compileCodeRand_execCodeDist`).
 
 ## Main results
 
-* `Cslib.WordRAM.WordSize.compileCodeRand_execRCodeDist`,
-  `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDistBounded`,
+* `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDistBounded`,
   `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDist`.
 -/
 
@@ -33,7 +32,6 @@ namespace Cslib.WordRAM.WordSize
 
 open Cslib.WordRAM
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
-open Cslib.WordRAM.Resizable
 open scoped ENNReal
 
 /-! ## Section 4: Fixed-memory distributional lifting -/
@@ -575,40 +573,6 @@ theorem compileCodeRand_execCodeDistBounded {isExact : Bool} {C a r base S w₁ 
       exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun u _ => by
         dsimp only [Function.comp_apply]
         rw [Data.comap_extend hinj]
-
-/-- Full-`Code` (including `Code.loopUntil` and unbounded `ExecCodeDistBounded.loop_geometric`)
-zero-bias distributional lifting into `ExecRCodeDist` on
-`RCode.ofCode (compileCodeRand isExact C a c)` at constant packed frontier
-`base + packedWords S w₁ w₂` (requiring only `base + packedWords S w₁ w₂ ≤ 2 ^ w₂`). -/
-theorem compileCodeRand_execRCodeDist {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    {c : Code (wordBasis isExact) r} {src : Data r} {tgt : Data (randBidirRegs r C a)}
-    {μ_src : PMF (Data r)} {T_src : ℝ≥0∞} (htb : tgt.Bounded w₂)
-    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
-    (h : ExecCodeDistBounded w₁ S c src μ_src T_src) :
-    let D := 3 * oversampleCap C a
-    let L := base + packedWords S w₁ w₂
-    let T_tgt : ℝ≥0∞ := if w₁ ≤ w₂ then
-        singleStepFactor * T_src + randBidirOverhead r C a
-      else randMultiStepFactor C a (maxConstBits c) * T_src + 2
-    ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (compileCodeRand isExact C a c))
-        ⟨tgt.regs, tgt.mem, L⟩ μ T_tgt L ∧
-      (∀ z ∈ μ.support, z.frontier = L ∧ z.toData.Bounded w₂ ∧
-        (∀ addr < base, z.mem addr = tgt.mem addr) ∧
-        MultiRel r D base S w₁ w₂
-          (decodeMultiData r D base S w₁ w₂ src.mem (z.toData.comap (Fin.castAdd r)))
-          (z.toData.comap (Fin.castAdd r))) ∧
-      μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem (z.toData.comap (Fin.castAdd r))) =
-        μ_src := by
-  obtain ⟨μ, hcd, hs, hm⟩ := compileCodeRand_execCodeDistBounded hw₂ hC hfit htb hrel h
-  refine ⟨μ.map fun y => ⟨y.regs, y.mem, base + packedWords S w₁ w₂⟩,
-    ExecRCodeDist.of_execCodeDistBounded (x := ⟨tgt.regs, tgt.mem, base + packedWords S w₁ w₂⟩)
-      le_rfl le_rfl hcd, fun z hz => ?_, by
-      rw [PMF.map_comp]
-      exact hm⟩
-  supp_cases hz with ⟨y, hy, rfl⟩
-  obtain ⟨hyb, hlo, -, hyr⟩ := hs y hy
-  exact ⟨rfl, hyb, hlo, hyr⟩
 
 /-- Full-`Code` (including `Code.loopUntil` and unbounded `ExecCodeDistBounded.loop_geometric`)
 compositional `ExecCodeDist` lifting for `compileCodeRand` across both growing (`w₁ ≤ w₂`) and

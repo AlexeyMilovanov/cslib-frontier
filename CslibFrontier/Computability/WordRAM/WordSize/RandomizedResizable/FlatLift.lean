@@ -8,14 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
+public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Dist
+import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Flat-program expected-time lifting for fixed-memory `Code`
 
-Connects fixed-memory `compileCodeRand_execCodeDist` and `compileCodeRand_execRCodeDist` to
+Connects fixed-memory `compileCodeRand_execCodeDistBounded` to
 flat-program execution on `(compileCodeRand isExact C a c).program out`, establishing
 fault-freedom, almost-sure halting, expected time and `expectedRandCalls` bounds, constant packed
 frontier `base + packedWords S w₁ w₂`, and exact zero-bias halting probabilities on every
@@ -110,11 +112,12 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
         μ_src y := by
   let c' := compileCodeRand isExact C a c
   let p := c'.program out
-  obtain ⟨μ, hμ, hsup, hmap⟩ := compileCodeRand_execCodeDist hw₂ hC hfit htb hrel h
-  obtain ⟨hexp, hff, -, hhalted⟩ := hμ.program_halts out
-  obtain ⟨_, hμR, -, -⟩ := compileCodeRand_execRCodeDist hw₂ hC hfit htb hrel h
-  have hprog := hμR.toExecRProgramDist out
-  have hfib_le := evalRand_fiber_le_of_lifted hsup hmap hhalted
+  obtain ⟨μ, hcd, hsup, hmap⟩ := compileCodeRand_execCodeDistBounded hw₂ hC hfit htb hrel h
+  obtain ⟨hexp, hff, -, hhalted⟩ := hcd.toExecCodeDist.program_halts out
+  have hprog := (ExecRCodeDist.of_execCodeDistBounded
+    (x := ⟨tgt.regs, tgt.mem, base + packedWords S w₁ w₂⟩) le_rfl le_rfl hcd).toExecRProgramDist out
+  have hfib_le := evalRand_fiber_le_of_lifted
+    (fun z hz => ⟨(hsup z hz).1, (hsup z hz).2.1, (hsup z hz).2.2.2⟩) hmap hhalted
   have hdisj : Pairwise fun y₁ y₂ => Disjoint
       (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y₁)
       (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y₂) := fun y₁ y₂ hne =>

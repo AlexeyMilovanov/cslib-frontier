@@ -18,9 +18,8 @@ import CslibFrontier.Tactic.WramOmega
 # Bidirectional randomized layout parameters and multi-limb `multiRandCode`
 
 Layout constants, decoders, opaque compiler front doors (`multiRandCode`, `compileCodeRand`), and
-dyadic worst-case, fixed-memory distributional, and frontier-preserving resizable specifications
-of the scratch-embedded multi-limb oversampling gadget `multiRandCode`, depending only on
-`Oversample.Dist`.
+dyadic worst-case and fixed-memory distributional specifications of the scratch-embedded multi-limb
+oversampling gadget `multiRandCode`, depending only on `Oversample.Dist`.
 
 ## Main definitions
 
@@ -32,7 +31,7 @@ of the scratch-embedded multi-limb oversampling gadget `multiRandCode`, dependin
 ## Main results
 
 * `multiRandCode_execRandBounded_two_pow`, `multiRandCode_execCodeDistBounded`,
-  `multiRandCode_execCodeDist`, `multiRandCode_execRCodeDist`.
+  `multiRandCode_execCodeDist`.
 -/
 
 public section
@@ -42,7 +41,6 @@ namespace Cslib.WordRAM.WordSize
 open Cslib.WordRAM
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
 open Cslib.WordRAM.Multiword.Exact (divModRegs)
-open Cslib.WordRAM.Resizable
 open scoped ENNReal
 
 /-! ## Section 1: Layout parameters, decoders, and compilers -/
@@ -642,27 +640,5 @@ theorem multiRandCode_execCodeDist {r C a base S w₁ w₂ : ℕ} (hw₂ : 2 ≤
         (ProbComp.unifFin b).eval.map fun k => src.set d k.val :=
   let ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDistBounded (L := 0) hw₂ hC d s hrel
   ⟨μ, hμ.toExecCodeDist, hs, hm⟩
-
-/-- Frontier-preserving resizable distributional specification of
-`RCode.ofCode (multiRandCode C a d s)` for `2 ≤ w₂` and every `a : ℕ`, valid at any hardware
-frontier `x.frontier ≤ L_peak` (including `x.frontier = 2 ^ w₂`). -/
-theorem multiRandCode_execRCodeDist {r C a base S w₁ w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
-    (hC : w₁ ≤ C * w₂) (d s : Fin r) {src : Data r}
-    {x : RData (multiRegs r (3 * oversampleCap C a))} (hL : x.frontier ≤ L_peak)
-    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src x.toData) :
-    let D := 3 * oversampleCap C a
-    let b := src.regs s
-    ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (multiRandCode C a d s)) x μ
-        (multiRandExpectedSteps C a) L_peak ∧
-      (∀ z ∈ μ.support, z.frontier = x.frontier ∧ z.mem = x.mem ∧
-        ∃ k : Fin (b + 1), MultiRel r D base S w₁ w₂ (src.set d k.val) z.toData) ∧
-      μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem z.toData) =
-        (ProbComp.unifFin b).eval.map fun k => src.set d k.val := by
-  obtain ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDistBounded (L := 0) hw₂ hC d s hrel
-  refine ⟨μ.map fun y => ⟨y.regs, y.mem, x.frontier⟩,
-    ExecRCodeDist.of_execCodeDistBounded hL (Nat.zero_le _) hμ, fun z hz => ?_, by
-      rwa [PMF.map_comp]⟩
-  supp_cases hz with ⟨y, hy, rfl⟩
-  exact ⟨rfl, hs y hy⟩
 
 end Cslib.WordRAM.WordSize

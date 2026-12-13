@@ -41,8 +41,8 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
   (strictly below `R / M ^ a` when `1 ≤ R`, `0 < M`, and `M ≤ 2 ^ w₂`), and finite worst-case
   zero-retry execution for arbitrary `a` (including `a = 0`) whenever every executed source draw
   has dyadic cardinality `b + 1 = 2 ^ t`.
-* **Fixed-memory `loopUntil` and retry-loop handling:** `compileCodeRand_execCodeDistBounded`,
-  `compileCodeRand_execRCodeDist`, `compileCodeRand_execCodeDist`, and `compileCodeRand_program`
+* **Fixed-memory `loopUntil` and retry-loop handling:** `compileCodeRand_execCodeDistBounded` and
+  `compileCodeRand_execCodeDist` (and flat `compileCodeRand_program` in `RandomizedResizable`)
   lift full `ExecCodeDistBounded` derivations (including `Code.loopUntil` and unbounded
   `loop_geometric` retry loops) across both growing (`w₁ ≤ w₂`) and shrinking
   (`w₂ < w₁ ≤ C * w₂`) regimes. `compileCodeRand_firstTry_halted_le` and
@@ -69,12 +69,12 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
 ## Main results
 
 * `Cslib.WordRAM.WordSize.multiRandCode_execRandBounded_two_pow`,
-  `Cslib.WordRAM.WordSize.multiRandCode_execCodeDist`,
-  `Cslib.WordRAM.WordSize.multiRandCode_execRCodeDist`: dyadic worst-case, fixed-memory
-  distributional, and frontier-preserving resizable specifications of `multiRandCode`.
+  `Cslib.WordRAM.WordSize.multiRandCode_execCodeDistBounded`,
+  `Cslib.WordRAM.WordSize.multiRandCode_execCodeDist`: dyadic worst-case and fixed-memory
+  distributional specifications of `multiRandCode`.
 * `Cslib.WordRAM.WordSize.compileCodeRand_execRandBounded_two_pow`: zero-retry worst-case lifting
   (unrestricted draws for `w₁ ≤ w₂`; dyadic draws for `w₂ < w₁`).
-* `Cslib.WordRAM.WordSize.compileCodeRand_execRCodeDist`,
+* `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDistBounded`,
   `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDist`: zero-bias expected-time lifting for
   fixed-memory `Code` (valid for every `a : ℕ`).
 * `Cslib.WordRAM.WordSize.compileCodeRand_firstTry_halted_le`,
