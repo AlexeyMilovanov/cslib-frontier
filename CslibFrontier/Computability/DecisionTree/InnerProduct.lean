@@ -118,15 +118,6 @@ theorem two_pow_le_depth_add_one_sq_of_isDecisionList_dotProduct {ι : Type*} [F
     2 ^ Fintype.card ι ≤ (t.depth + 1) ^ 2 :=
   t.two_pow_le_depth_add_one_sq_of_rank_le_one_dotProduct hl.rank_le_one ht
 
-/-- Every separable-comparison decision list computing inner product modulo two satisfies
-`2 ^ Fintype.card ι ≤ (nodeCount + 1) ^ 2`. -/
-theorem two_pow_le_nodeCount_add_one_sq_of_isDecisionList_dotProduct {ι : Type*} [Fintype ι]
-    (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
-    (_hl : t.IsDecisionList)
-    (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
-    2 ^ Fintype.card ι ≤ (t.nodeCount + 1) ^ 2 :=
-  t.two_pow_le_nodeCount_add_one_sq_of_dotProduct ht
-
 /-- Every bi-monotone comparison tree computing inner product modulo two satisfies the binomial-sum
 rank-depth lower bound `2 ^ Fintype.card ι ≤ (∑ j ≤ rank, depth.choose j) ^ 2`. -/
 theorem two_pow_le_sum_choose_rank_sq_of_biMonotone_dotProduct {ι : Type*} [Fintype ι]
