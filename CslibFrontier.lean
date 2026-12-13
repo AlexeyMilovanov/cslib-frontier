@@ -14308,6 +14308,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Lyapunov
 public import CslibFrontier.Foundations.Data.MvPolynomial.ReproducingKernel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy.Redirect
+public import CslibFrontier.Foundations.Geometry.CAT0.MidpointGrid
 public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction
 public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryGroup
