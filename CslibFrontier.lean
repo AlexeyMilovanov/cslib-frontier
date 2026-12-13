@@ -976,6 +976,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound
 public import CslibFrontier.Computability.QueryComplexity.MajorityThree
 public import CslibFrontier.Computability.WordRAM.RegisterCopy
+public import CslibFrontier.Probability.MarkovChain.OrbitObstruction
 public import CslibFrontier.Computability.Languages.PhraseStructure.Decidability
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.ExtractSource
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom

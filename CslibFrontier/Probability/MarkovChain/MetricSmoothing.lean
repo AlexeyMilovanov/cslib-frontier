@@ -62,6 +62,11 @@ variable {V X : Type*} [Fintype V] [MetricSpace X]
 @[expose] noncomputable def crossEnergy (π : PMF V) (K : MarkovChain V) (x z : V → X) : ℝ :=
   ∑ i, (π i).toReal * K.stepOp (fun j => dist (x i) (z j) ^ 2) i
 
+/-- The cross energy as a double sum over the initial and final states. -/
+theorem crossEnergy_eq_sum (μ : PMF V) (K : MarkovChain V) (x z : V → X) :
+    crossEnergy μ K x z = ∑ v, ∑ w, (μ v).toReal * (K v w).toReal * dist (x v) (z w) ^ 2 := by
+  simp only [crossEnergy, stepOp_apply, mul_sum, mul_assoc]
+
 /-- Squared-distance energy is nonnegative. -/
 theorem crossEnergy_nonneg (π : PMF V) (K : MarkovChain V) (x z : V → X) :
     0 ≤ crossEnergy π K x z := by
