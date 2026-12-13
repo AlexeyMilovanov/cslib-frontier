@@ -297,8 +297,6 @@
   "CslibFrontier/GameTheory/LoadBalancing/MixedNash.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/LoadBalancing/PureNash.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Market/Production.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/GameTheory/Mechanism/Approximation/LaviSwamy.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/GameTheory/Mechanism/Approximation/RelatedScheduling.lean": ["import:Mathlib.Tactic.FieldSimp", "import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Mechanism/BudgetedAuction/Basic.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Mechanism/CombinatorialAuction/BiddingLanguage.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/GameTheory/Mechanism/CombinatorialAuction/BundlePriceAuction.lean": ["import:Mathlib.Tactic.NormNum"],

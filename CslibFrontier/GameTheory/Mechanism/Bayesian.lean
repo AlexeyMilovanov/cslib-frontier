@@ -238,12 +238,6 @@ theorem isBayesNash_iff :
 
 /-! ### Revenue -/
 
-omit [Fintype ι] in
-private theorem update_comp (β : ι → ℝ → ℝ) (v : ι → ℝ) (i : ι) (z : ℝ) :
-    Function.update (fun j => β j (v j)) i (β i z) =
-      fun j => β j (Function.update v i z j) :=
-  funext fun j => (Function.apply_update β v i z j).symm
-
 variable [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal}
 
 /-- **Truthful bidding is a Bayes–Nash equilibrium of every DSIC mechanism**: under any product of
@@ -276,16 +270,13 @@ theorem integral_payment_eq_integral_interimPayment (M : Mechanism ι) (β : ι 
     ∫ v, M.payment (fun j => β j (v j)) i ∂Measure.pi μ =
       ∫ z, M.interimPayment μ β i (β i z) ∂μ i := by
   rw [← integral_integral_update_swap μ hp i]
-  refine integral_congr_ae (Filter.Eventually.of_forall fun z => ?_)
-  simp only [interimPayment, update_comp]
+  simp only [interimPayment, Function.apply_update]
 
 private theorem integrable_interimPayment (M : Mechanism ι) (β : ι → ℝ → ℝ) (i : ι)
     (hp : Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)) :
     Integrable (fun z => M.interimPayment μ β i (β i z)) (μ i) := by
-  have hΦ := measurePreserving_update μ i
-  have := (hΦ.integrable_comp_of_integrable hp).integral_prod_right
-  refine this.congr (Filter.Eventually.of_forall fun z => ?_)
-  simp only [Function.comp_apply, interimPayment, update_comp]
+  simpa only [Function.comp_apply, interimPayment, Function.apply_update] using
+    ((measurePreserving_update μ i).integrable_comp_of_integrable hp).integral_prod_right
 
 private theorem integrable_virtualValue_mul_comp (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     (hM : M.IsBayesNash μ h β) (i : ι)
@@ -312,9 +303,7 @@ theorem IsBayesNash.integral_payment_eq_integral_interimAllocation
     ∫ v, M.payment (fun j => β j (v j)) i ∂Measure.pi μ =
       M.interimPayment μ β i (β i 0) +
         ∫ z, virtualValue (μ i) (f i) z * M.interimAllocation μ β i (β i z) ∂μ i := by
-  have hh : 0 ≤ h i := by
-    obtain ⟨v, hv⟩ := ((hμ i).ae_mem).exists
-    exact hv.1.trans hv.2
+  have hh : 0 ≤ h i := (hμ i).h_pos.le
   set g := fun z => M.interimAllocation μ β i (β i (projIcc 0 (h i) hh z)) with hgdef
   have hg : Monotone g := monotone_comp_projIcc hh (hM.monotoneOn i)
   have hgB : ∀ z ∈ Icc 0 (h i), |g z| ≤ B := by
@@ -360,10 +349,8 @@ theorem IsBayesNash.integral_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f 
           ∂Measure.pi μ := by
   rw [hM.integral_payment_eq_integral_interimAllocation hμ i hp hB,
     ← integral_integral_update_swap μ (integrable_virtualValue_mul_comp hμ hM i hx hB) i]
-  congr 1
-  refine integral_congr_ae (Filter.Eventually.of_forall fun z => ?_)
-  simp only [Function.update_self, update_comp, interimAllocation]
-  rw [integral_const_mul]
+  simp only [Function.update_self, Function.apply_update, interimAllocation,
+    integral_const_mul]
 
 /-- **Expected revenue in a Bayes–Nash equilibrium** ([Myerson1981]; compare
 [Roughgarden2013CS364A], Lecture 5, eq. (6), for DSIC mechanisms): the expected revenue is the total

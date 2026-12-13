@@ -154,8 +154,7 @@ def fullInfoCostGame (t : ∀ i, T i) : CostGame ι X where
   cost i x := -G.utility i (t i) x
 
 @[simp] theorem fullInfoCostGame_cost (t : ∀ i, T i) (i : ι) (x : ∀ j, X j) :
-    (G.fullInfoCostGame t).cost i x = -G.utility i (t i) x := by
-  rfl
+    (G.fullInfoCostGame t).cost i x = -G.utility i (t i) x := by rfl
 
 section Equilibrium
 
@@ -214,8 +213,7 @@ def restrictRange (G : IncompleteInfoGame ι T X) (s : ∀ i, T i → X i) :
 omit [DecidableEq ι] in
 @[simp] theorem restrictRange_utility (G : IncompleteInfoGame ι T X) (s : ∀ i, T i → X i)
     (i : ι) (ti : T i) (x : ∀ j, Set.range (s j)) :
-    (G.restrictRange s).utility i ti x = G.utility i ti fun j => (x j : X j) := by
-  rfl
+    (G.restrictRange s).utility i ti x = G.utility i ti fun j => (x j : X j) := by rfl
 
 /-- **Proposition 9.23** of [Nisan2007]: if `s` is an ex-post Nash equilibrium of `G`, then
 restricting each action space `X i` to `Set.range (s i)` makes `s` (viewed via
@@ -261,8 +259,7 @@ def toIncompleteInfoGame (M : IndirectMechanism ι X Ω) (val : ∀ i, T i → �
 
 @[simp] theorem toIncompleteInfoGame_utility (M : IndirectMechanism ι X Ω)
     (val : ∀ i, T i → Ω → ℝ) (i : ι) (ti : T i) (x : ∀ j, X j) :
-    (M.toIncompleteInfoGame val).utility i ti x = val i ti (M.outcome x) - M.payment x i := by
-  rfl
+    (M.toIncompleteInfoGame val).utility i ti x = val i ti (M.outcome x) - M.payment x i := by rfl
 
 section Implementation
 
@@ -312,11 +309,10 @@ theorem revelation_isTruthful_of_isExPostNash {M : IndirectMechanism ι X Ω}
       fun j => s j (t j) := rfl
   have h2 : (fun j => ((Function.update (fun k => Set.rangeFactorization (s k) (t k)) i
       (Set.rangeFactorization (s i) ti) j : Set.range (s j)) : X j)) =
-        fun j => s j (Function.update t i ti j) := by
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · simp only [Function.update_self, Set.subtypeVal_rangeFactorization]
-    · simp only [Function.update_of_ne hj, Set.subtypeVal_rangeFactorization]
+        fun j => s j (Function.update t i ti j) :=
+    (funext (Function.apply_update (fun j (y : Set.range (s j)) => (y : X j))
+      (fun k => Set.rangeFactorization (s k) (t k)) i (Set.rangeFactorization (s i) ti))).trans
+      (funext (Function.apply_update s t i ti)).symm
   simpa only [IncompleteInfoGame.restrictRange, toIncompleteInfoGame, revelation, h1, h2, id_eq]
     using h
 
@@ -371,11 +367,10 @@ theorem revelation_isDSICOn_of_isExPostNash {M : IndirectMechanism ι X Ω}
   intro i t ti ht hti
   have h := hD i ⟨ti, hti⟩ (fun j => ⟨t j, ht j⟩)
   have hupd : (fun j => s j ((Function.update (fun k => (⟨t k, ht k⟩ : S k)) i ⟨ti, hti⟩ j : S j) :
-      T j)) = fun j => s j (Function.update t i ti j) := by
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · simp only [Function.update_self]
-    · simp only [Function.update_of_ne hj]
+      T j)) = fun j => s j (Function.update t i ti j) :=
+    (funext (Function.apply_update (fun j (y : S j) => s j y.val)
+      (fun k => (⟨t k, ht k⟩ : S k)) i ⟨ti, hti⟩)).trans
+      (funext (Function.apply_update s t i ti)).symm
   simpa only [toIncompleteInfoGame, revelation, id_eq, hupd] using h
 
 end Implementation
@@ -405,17 +400,14 @@ noncomputable def ofPMF (G : IncompleteInfoGame ι T X) (d : ∀ i, PMF (T i)) :
   prior i := (d i).toMeasure
 
 @[simp] theorem ofPMF_toIncompleteInfoGame (G : IncompleteInfoGame ι T X) (d : ∀ i, PMF (T i)) :
-    (ofPMF G d).toIncompleteInfoGame = G := by
-  rfl
+    (ofPMF G d).toIncompleteInfoGame = G := by rfl
 
 @[simp] theorem ofPMF_prior (G : IncompleteInfoGame ι T X) (d : ∀ i, PMF (T i)) (i : ι) :
-    (ofPMF G d).prior i = (d i).toMeasure := by
-  rfl
+    (ofPMF G d).prior i = (d i).toMeasure := by rfl
 
 instance isProbabilityMeasure_ofPMF (G : IncompleteInfoGame ι T X) (d : ∀ i, PMF (T i)) (i : ι) :
-    IsProbabilityMeasure ((ofPMF G d).prior i) := by
-  dsimp only [ofPMF]
-  infer_instance
+    IsProbabilityMeasure ((ofPMF G d).prior i) :=
+  inferInstanceAs (IsProbabilityMeasure (d i).toMeasure)
 
 section Equilibrium
 
@@ -495,15 +487,10 @@ theorem isBayesNash_of_isExPostNash {B : BayesianGame ι T X} {s : ∀ i, T i �
   let t' : ∀ j, T j := Function.update t i ti
   have h1 : Function.update (fun j => s j (t j)) i xi' =
       Function.update (fun j => s j (t' j)) i xi' := by
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · rw [Function.update_self, Function.update_self]
-    · simp only [t', Function.update_of_ne hj]
-  have h2 : Function.update (fun j => s j (t j)) i (s i ti) = fun j => s j (t' j) := by
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · simp only [t', Function.update_self]
-    · simp only [t', Function.update_of_ne hj]
+    dsimp only [t']
+    rw [funext (Function.apply_update s t i ti), Function.update_idem]
+  have h2 : Function.update (fun j => s j (t j)) i (s i ti) = fun j => s j (t' j) :=
+    (funext (Function.apply_update s t i ti)).symm
   rw [h1, h2]
   simpa only [t', Function.update_self] using hs i t' xi'
 
@@ -526,12 +513,10 @@ def toBayesianGame (M : Mechanism ι) (μ : ι → Measure ℝ) :
 
 @[simp] theorem toBayesianGame_utility (M : Mechanism ι) (μ : ι → Measure ℝ) (i : ι) (v : ℝ)
     (x : ι → Set.Ici (0 : ℝ)) :
-    (M.toBayesianGame μ).utility i v x = M.utility i v fun j => (x j : ℝ) := by
-  rfl
+    (M.toBayesianGame μ).utility i v x = M.utility i v fun j => (x j : ℝ) := by rfl
 
 @[simp] theorem toBayesianGame_prior (M : Mechanism ι) (μ : ι → Measure ℝ) :
-    (M.toBayesianGame μ).prior = μ := by
-  rfl
+    (M.toBayesianGame μ).prior = μ := by rfl
 
 /-- **Bridge between `SingleParameter.Mechanism.IsBayesNash` and `BayesianGame.IsBayesNashOn`**:
 when allocations and payments at nonnegative bids under `β` are integrable against `Measure.pi μ`
@@ -554,7 +539,7 @@ theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
   let s : ∀ i, ℝ → Set.Ici (0 : ℝ) :=
     fun i v => ⟨max 0 (β i v), Set.mem_Ici.2 (le_max_left 0 (β i v))⟩
   have hbox : ∀ᵐ v ∂Measure.pi μ, ∀ j, v j ∈ Icc 0 (h j) :=
-    ae_all_iff.2 fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hsupp j)
+    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hsupp j)
   have hinterim : ∀ (hβ : ∀ j, ∀ v ∈ Icc 0 (h j), 0 ≤ β j v) (i : ι) (v : ℝ)
       (z : Set.Ici (0 : ℝ)),
       (M.toBayesianGame μ).interimUtility s i v z =
@@ -562,12 +547,9 @@ theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
     intro hβ i v z
     have hcoe : ∀ t : ι → ℝ,
         (fun j => ((Function.update (fun k => s k (t k)) i z j : Set.Ici (0 : ℝ)) : ℝ)) =
-          Function.update (fun j => max 0 (β j (t j))) i z.val := by
-      intro t
-      funext j
-      rcases eq_or_ne j i with rfl | hj
-      · simp only [Function.update_self]
-      · simp only [s, Function.update_of_ne hj]
+          Function.update (fun j => max 0 (β j (t j))) i z.val := fun t =>
+      funext (Function.apply_update (fun _ (y : Set.Ici (0 : ℝ)) => (y : ℝ))
+        (fun k => s k (t k)) i z)
     have hae_eq : ∀ᵐ t ∂Measure.pi μ,
         Function.update (fun j => max 0 (β j (t j))) i z.val =
           Function.update (fun j => β j (t j)) i z.val := by
@@ -626,18 +608,15 @@ def toBayesianGame (M : BayesianMechanism ι T X Ω) : BayesianGame ι T X where
 
 @[simp] theorem toBayesianGame_utility (M : BayesianMechanism ι T X Ω) (i : ι) (ti : T i)
     (x : ∀ j, X j) :
-    M.toBayesianGame.utility i ti x = M.valuation i ti (M.outcome x) - M.payment x i := by
-  rfl
+    M.toBayesianGame.utility i ti x = M.valuation i ti (M.outcome x) - M.payment x i := by rfl
 
 @[simp] theorem toBayesianGame_prior (M : BayesianMechanism ι T X Ω) :
-    M.toBayesianGame.prior = M.prior := by
-  rfl
+    M.toBayesianGame.prior = M.prior := by rfl
 
 instance isProbabilityMeasure_toBayesianGame (M : BayesianMechanism ι T X Ω) (i : ι)
     [IsProbabilityMeasure (M.prior i)] :
-    IsProbabilityMeasure (M.toBayesianGame.prior i) := by
-  dsimp only [toBayesianGame]
-  infer_instance
+    IsProbabilityMeasure (M.toBayesianGame.prior i) :=
+  inferInstanceAs (IsProbabilityMeasure (M.prior i))
 
 /-- Simulate strategies `s : ∀ i, T i → X i` inside `M` to obtain a direct-revelation
 `BayesianMechanism` (`X' = T`, [Nisan2007], Proposition 9.44). -/
@@ -649,22 +628,18 @@ def revelation (M : BayesianMechanism ι T X Ω) (s : ∀ i, T i → X i) :
 
 @[simp] theorem revelation_toIndirectMechanism (M : BayesianMechanism ι T X Ω)
     (s : ∀ i, T i → X i) :
-    (M.revelation s).toIndirectMechanism = M.toIndirectMechanism.revelation s := by
-  rfl
+    (M.revelation s).toIndirectMechanism = M.toIndirectMechanism.revelation s := by rfl
 
 @[simp] theorem revelation_prior (M : BayesianMechanism ι T X Ω) (s : ∀ i, T i → X i) :
-    (M.revelation s).prior = M.prior := by
-  rfl
+    (M.revelation s).prior = M.prior := by rfl
 
 @[simp] theorem revelation_valuation (M : BayesianMechanism ι T X Ω) (s : ∀ i, T i → X i) :
-    (M.revelation s).valuation = M.valuation := by
-  rfl
+    (M.revelation s).valuation = M.valuation := by rfl
 
 instance isProbabilityMeasure_revelation (M : BayesianMechanism ι T X Ω) (s : ∀ i, T i → X i)
     (i : ι) [IsProbabilityMeasure (M.prior i)] :
-    IsProbabilityMeasure ((M.revelation s).prior i) := by
-  dsimp only [revelation]
-  infer_instance
+    IsProbabilityMeasure ((M.revelation s).prior i) :=
+  inferInstanceAs (IsProbabilityMeasure (M.prior i))
 
 section Implementation
 
@@ -678,8 +653,7 @@ noncomputable def interimPayment (M : BayesianMechanism ι T X Ω) (s : ∀ i, T
 theorem interimPayment_def (M : BayesianMechanism ι T X Ω) (s : ∀ i, T i → X i) (i : ι)
     (xi : X i) :
     M.interimPayment s i xi =
-      ∫ t, M.payment (Function.update (fun j => s j (t j)) i xi) i ∂Measure.pi M.prior := by
-  rfl
+      ∫ t, M.payment (Function.update (fun j => s j (t j)) i xi) i ∂Measure.pi M.prior := by rfl
 
 /-- Strategy profile `s` has **integrable equilibrium interim payments** if for every player `i`
 and type `ti`, the payment integrand in `M.interimPayment s i (s i ti)` is Bochner-integrable
@@ -785,11 +759,7 @@ integrable equilibrium interim payments in `M`. -/
       M.HasIntegrableInterimPayment s := by
   simp only [HasIntegrableInterimPayment, revelation, IndirectMechanism.revelation, id_eq]
   refine forall₂_congr fun i ti => ?_
-  have heq : (fun t => M.payment (fun j => s j (Function.update t i ti j)) i) =
-      fun t => M.payment (Function.update (fun j => s j (t j)) i (s i ti)) i := by
-    funext t
-    rw [funext (Function.apply_update s t i ti)]
-  rw [heq]
+  simp only [Function.apply_update]
 
 /-- **Proposition 9.44 (Bayesian Revelation Principle, ex-ante payment expectation)**
 ([Nisan2007], §9.6.1, p. 234): under independent probability priors and product-measure integrable
@@ -938,11 +908,8 @@ theorem revelation_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
     Mechanism.HasIntegrableUtilityOn (M.revelation s) μ V := by
   intro i v w hv hw
   have h := hint i v hv (s i w)
-  have hupd : ∀ b : ι → Ω → ℝ,
-      (fun j => s j (Function.update b i w j)) =
-        Function.update (fun j => s j (b j)) i (s i w) := fun b =>
-    funext (Function.apply_update s b i w)
-  simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, hupd] using h
+  simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, Function.apply_update]
+    using h
 
 /-- General measure-theoretic integral-preservation step for valuation-domain direct simulation: if
 `s : ∀ i, (Ω → ℝ) → X i` satisfies `IsBayesNashOn V` under priors `μ`, then the simulated direct
@@ -957,12 +924,8 @@ theorem revelation_isBICOn {ι Ω : Type*} {X : ι → Type*} [Fintype ι] [Deci
     Mechanism.IsBICOn (M.revelation s) μ V := by
   intro i v w hv hw
   have h := hs i v hv (s i w)
-  have hupd : ∀ (b : ι → Ω → ℝ) (z : Ω → ℝ),
-      (fun j => s j (Function.update b i z j)) =
-        Function.update (fun j => s j (b j)) i (s i z) := fun b z =>
-    funext (Function.apply_update s b i z)
   simpa only [Mechanism.interimUtility, Mechanism.utility, revelation,
-    BayesianGame.interimUtility, toIncompleteInfoGame, hupd] using h
+    BayesianGame.interimUtility, toIncompleteInfoGame, Function.apply_update] using h
 
 end IndirectMechanism
 

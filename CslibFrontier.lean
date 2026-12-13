@@ -9621,7 +9621,6 @@ public import CslibFrontier.Crypto.Protocols.WesolowskiVDF
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 public import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnConstraintTerms
-public import CslibFrontier.GameTheory.Mechanism.ApproximatePaymentRepair
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedSize
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.TotalOrder.Sequencer
 public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.Concrete

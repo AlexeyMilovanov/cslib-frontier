@@ -21,18 +21,12 @@ import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Generalized first price (GFP) sponsored search auction
@@ -1484,7 +1478,7 @@ theorem continuousOn_gfpEquilibriumBid {μ : Fin k → ℝ} (hμ : Antitone μ) 
     (hμ0 : 0 < slotCtr μ 0) {ν : Measure ℝ} [IsProbabilityMeasure ν] {f : ℝ → NNReal} {h : ℝ}
     (hν : HasValueDensity ν f h) {n : ℕ} (hn : 1 ≤ n) :
     ContinuousOn (gfpEquilibriumBid μ ν n) (Icc 0 h) := by
-  have hh := (FirstPrice.hasValueDensity_h_pos hν).le
+  have hh := hν.h_pos.le
   have hXcont : ContinuousOn (fun v : ℝ => interimCtrPoly μ n (ν.real (Iic v))) (Icc 0 h) :=
     (continuous_interimCtrPoly μ n).comp_continuousOn
       (FirstPrice.hasValueDensity_continuousOn_measureReal_Iic hν)
@@ -1530,7 +1524,7 @@ theorem isBayesNash_gfpEquilibriumBid {ι : Type*} [Fintype ι] [LinearOrder ι]
     (hν : HasValueDensity ν f h) :
     (gfpMechanism μ).IsBayesNash (fun _ : ι => ν) (fun _ => h)
       (fun _ => gfpEquilibriumBid μ ν (Fintype.card ι)) := by
-  have hh := (FirstPrice.hasValueDensity_h_pos hν).le
+  have hh := hν.h_pos.le
   have hdrop := exists_slotCtr_drop hμ0 hn hcase
   have hstrict := strictMonoOn_gfpEquilibriumBid hμ hμ_nn hμ0 hν hn hdrop
   have hcont := continuousOn_gfpEquilibriumBid (n := Fintype.card ι) hμ hμ_nn hμ0 hν (by omega)
@@ -1581,7 +1575,7 @@ theorem eq_gfpEquilibriumBid_of_isBayesNash {ι : Type*} [Fintype ι] [LinearOrd
     (hBNE : (gfpMechanism μ).IsBayesNash (fun _ : ι => ν) (fun _ => h) (fun _ => β))
     (hβ0_or : β 0 = 0 ∨ k < Fintype.card ι) {v : ℝ} (hv : v ∈ Icc 0 h) :
     β v = gfpEquilibriumBid μ ν (Fintype.card ι) v := by
-  have hh := FirstPrice.hasValueDensity_h_pos hν
+  have hh := hν.h_pos
   obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
   have hX : ∀ w ∈ Icc 0 h,
       (gfpMechanism μ).interimAllocation (fun _ : ι => ν) (fun _ => β) i (β w) =
@@ -1667,7 +1661,7 @@ theorem not_isBayesNash_gfp_id {ι : Type*} [Fintype ι] [LinearOrder ι]
     {f : ℝ → NNReal} {h : ℝ} (hν : HasValueDensity ν f h) :
     ¬ (gfpMechanism μ).IsBayesNash (fun _ : ι => ν) (fun _ => h) (fun _ v => v) := by
   intro hBNE
-  have hh := FirstPrice.hasValueDensity_h_pos hν
+  have hh := hν.h_pos
   obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
   have hdev := (hBNE i h ⟨hh.le, le_rfl⟩).2 (h / 2) (by linarith)
   rw [gfp_interimPayment_eq, gfp_interimPayment_eq] at hdev
@@ -1708,7 +1702,7 @@ theorem integrable_payment_gfpEquilibriumBid {ι : Type*} [Fintype ι] [LinearOr
       slotCtr μ 0 := slotCtr_antitone hμ hμ_nn (Nat.zero_le _)
   dsimp only [gfpMechanism]
   rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg hb.1 ha_nn)]
-  exact mul_le_mul (hb.2.trans (hv i).2) ha_le ha_nn (FirstPrice.hasValueDensity_h_pos hν).le
+  exact mul_le_mul (hb.2.trans (hv i).2) ha_le ha_nn hν.h_pos.le
 
 /-- **Revenue equivalence of multi-slot GFP with Myerson's DSIC slot auction**
 ([LahaiePennockSaberiVohra2007], §28.3.2, p. 705): for `n ≥ 2` i.i.d. bidders with density on

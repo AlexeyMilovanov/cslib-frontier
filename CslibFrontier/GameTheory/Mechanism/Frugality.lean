@@ -17,13 +17,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
 import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
-import Mathlib.Combinatorics.Matroid.Circuit
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
-import Mathlib.Combinatorics.SimpleGraph.DeleteEdges
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -1353,32 +1347,12 @@ theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
     SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
 
-open Classical in
-private noncomputable def edgeFinsetOfSubgraph {G H : SimpleGraph V} [Fintype G.edgeSet] :
-    Finset G.edgeSet :=
-  Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
-
-private theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
-    [Fintype G.edgeSet] :
-    G.edgeSubgraph (edgeFinsetOfSubgraph (G := G) (H := H)) = H := by
-  classical
-  apply SimpleGraph.edgeSet_inj.1
-  rw [SimpleGraph.edgeSet_edgeSubgraph]
-  ext e
-  simp only [Set.mem_image, Finset.mem_coe, edgeFinsetOfSubgraph, Finset.mem_filter,
-    Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨⟨e', _⟩, he'H, rfl⟩
-    exact he'H
-  · intro heH
-    exact ⟨⟨e, SimpleGraph.edgeSet_mono hHG heH⟩, heH, rfl⟩
-
 /-- Every finite connected simple graph has a nonempty spanning-tree family. -/
 theorem spanningTreeFamily_nonempty {G : SimpleGraph V} [Fintype G.edgeSet] (hconn : G.Connected) :
     (spanningTreeFamily G).Nonempty := by
   obtain ⟨T, hTG, hT⟩ := hconn.exists_isTree_le
-  refine ⟨edgeFinsetOfSubgraph (G := G) (H := T), (mem_spanningTreeFamily_iff _).2 ?_⟩
-  rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
+  refine ⟨G.edgeFinsetOfSubgraph T, (mem_spanningTreeFamily_iff _).2 ?_⟩
+  rw [SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph hTG]
   exact ⟨hTG, hT⟩
 
 /-- A connected graph's spanning-tree family is monopoly-free if and only if `G` is bridgeless
@@ -1407,10 +1381,10 @@ theorem isMonopolyFree_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edg
       hconn.preconnected.connected_deleteEdges_of_not_isBridge (hnobridge e.val)
     obtain ⟨T, hTle, hTree⟩ := hconn'.exists_isTree_le
     have hTG : T ≤ G := hTle.trans (SimpleGraph.deleteEdges_le _)
-    refine ⟨edgeFinsetOfSubgraph (G := G) (H := T), (mem_spanningTreeFamily_iff _).2 ?_, ?_⟩
-    · rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
+    refine ⟨G.edgeFinsetOfSubgraph T, (mem_spanningTreeFamily_iff _).2 ?_, ?_⟩
+    · rw [SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph hTG]
       exact ⟨hTG, hTree⟩
-    · simp only [edgeFinsetOfSubgraph, Finset.mem_filter, Finset.mem_univ, true_and]
+    · simp only [SimpleGraph.mem_edgeFinsetOfSubgraph]
       intro heT
       have hmem := SimpleGraph.edgeSet_mono hTle heT
       rw [SimpleGraph.edgeSet_deleteEdges] at hmem

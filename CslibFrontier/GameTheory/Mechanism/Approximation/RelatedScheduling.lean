@@ -16,9 +16,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.GameTheory.Mechanism.Myerson
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

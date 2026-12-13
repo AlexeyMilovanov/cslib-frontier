@@ -20,6 +20,7 @@ Given a simple graph `G : SimpleGraph V` and a finite subset of its edges `S : F
 ## Main definitions
 
 * `SimpleGraph.edgeSubgraph`: spanning subgraph formed by a finite subset of edges of `G`.
+* `SimpleGraph.edgeFinsetOfSubgraph`: finset of edges of `G` lying in a subgraph `H`.
 
 ## Main results
 
@@ -30,6 +31,8 @@ Given a simple graph `G : SimpleGraph V` and a finite subset of its edges `S : F
 * `SimpleGraph.edgeSubgraph_le`: `G.edgeSubgraph S ≤ G`.
 * `SimpleGraph.edgeSet_edgeSubgraph_finite`: `(G.edgeSubgraph S).edgeSet.Finite`.
 * `SimpleGraph.card_edgeFinset_edgeSubgraph`: `(G.edgeSubgraph S).edgeFinset.card = S.card`.
+* `SimpleGraph.mem_edgeFinsetOfSubgraph`, `SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph`:
+  membership and `G.edgeSubgraph (G.edgeFinsetOfSubgraph H) = H` for `H ≤ G`.
 -/
 
 public section
@@ -84,5 +87,25 @@ theorem card_edgeFinset_edgeSubgraph (G : SimpleGraph V) (S : Finset G.edgeSet)
     simp only [SimpleGraph.mem_edgeFinset, edgeSet_edgeSubgraph, Finset.mem_image,
       Set.mem_image, Finset.mem_coe]
   rw [hEq, Finset.card_image_of_injective _ Subtype.val_injective]
+
+open Classical in
+/-- The finset of edges of `G` that lie in a subgraph `H`. -/
+noncomputable def edgeFinsetOfSubgraph (G H : SimpleGraph V) [Fintype G.edgeSet] :
+    Finset G.edgeSet :=
+  Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
+
+@[simp]
+theorem mem_edgeFinsetOfSubgraph (G H : SimpleGraph V) [Fintype G.edgeSet] (e : G.edgeSet) :
+    e ∈ G.edgeFinsetOfSubgraph H ↔ e.val ∈ H.edgeSet := by
+  simp [edgeFinsetOfSubgraph]
+
+theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
+    [Fintype G.edgeSet] :
+    G.edgeSubgraph (G.edgeFinsetOfSubgraph H) = H := by
+  apply SimpleGraph.edgeSet_inj.1
+  rw [edgeSet_edgeSubgraph]
+  ext e
+  simp only [Set.mem_image, Finset.mem_coe, mem_edgeFinsetOfSubgraph]
+  exact ⟨fun ⟨_, heH, h⟩ => h ▸ heH, fun heH => ⟨⟨e, SimpleGraph.edgeSet_mono hHG heH⟩, heH, rfl⟩⟩
 
 end SimpleGraph

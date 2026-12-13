@@ -394,20 +394,6 @@ section GeneralIID
 
 open ProbabilityTheory
 
-/-- A probability distribution with a density on `[0, h]` has strictly positive upper support
-`h`. -/
-theorem hasValueDensity_h_pos {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
-    (hμ : HasValueDensity μ f h) : 0 < h := by
-  by_contra hle
-  have hsub : Icc (0 : ℝ) h ⊆ {0} := fun x hx =>
-    Set.mem_singleton_iff.2 (le_antisymm (hx.2.trans (not_lt.1 hle)) hx.1)
-  have hvol : volume (Icc (0 : ℝ) h) = 0 := measure_mono_null hsub (measure_singleton 0)
-  have hzero : μ univ = 0 := by
-    rw [hμ.eq_withDensity, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
-    exact setLIntegral_measure_zero (Icc 0 h) (fun x => (f x : ENNReal)) hvol
-  rw [measure_univ] at hzero
-  exact one_ne_zero hzero
-
 /-- The CDF `v ↦ μ((-∞, v])` vanishes at and below `0`. -/
 private theorem hasValueDensity_measureReal_Iic_eq_zero {μ : Measure ℝ}
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {v : ℝ} (hv : v ≤ 0) :
@@ -453,7 +439,7 @@ theorem hasValueDensity_strictMonoOn_measureReal_Iic {μ : Measure ℝ} [IsProba
 theorem hasValueDensity_measureReal_Iic_pos {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {v : ℝ} (hv : 0 < v) :
     0 < μ.real (Iic v) := by
-  have hh := hasValueDensity_h_pos hμ
+  have hh := hμ.h_pos
   set w := min v h
   have hw0 : 0 < w := lt_min hv hh
   have hlt := hasValueDensity_strictMonoOn_measureReal_Iic hμ ⟨le_rfl, hh.le⟩
@@ -466,7 +452,7 @@ theorem hasValueDensity_measureReal_Iic_pos {μ : Measure ℝ} [IsProbabilityMea
 theorem hasValueDensity_continuousOn_measureReal_Iic {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) :
     ContinuousOn (fun v => μ.real (Iic v)) (Icc 0 h) := by
-  have hh := (hasValueDensity_h_pos hμ).le
+  have hh := hμ.h_pos.le
   have hint : IntegrableOn (fun x : ℝ => (f x : ℝ)) (Icc 0 h) volume := by
     refine ⟨hμ.measurable.coe_nnreal_real.aestronglyMeasurable, ?_⟩
     rw [HasFiniteIntegral]
@@ -612,7 +598,7 @@ theorem strictMonoOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ]
 theorem continuousOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) (n : ℕ) :
     ContinuousOn (equilibriumBid μ n) (Icc 0 h) := by
-  have hh := (hasValueDensity_h_pos hμ).le
+  have hh := hμ.h_pos.le
   have hGcont : ContinuousOn (fun v : ℝ => μ.real (Iic v) ^ (n - 1)) (Icc 0 h) :=
     (hasValueDensity_continuousOn_measureReal_Iic hμ).pow (n - 1)
   have hGmono : Monotone fun z : ℝ => μ.real (Iic z) ^ (n - 1) :=
@@ -770,7 +756,7 @@ theorem isBayesNash_of_vickrey_allocation {M : Mechanism ι}
       M.interimPayment (fun _ : ι => μ) (fun _ => β) i (β h) ≤
         M.interimPayment (fun _ : ι => μ) (fun _ => β) i z) :
     M.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β) := by
-  have hh := (hasValueDensity_h_pos hμ).le
+  have hh := hμ.h_pos.le
   rw [Mechanism.isBayesNash_iff]
   intro i
   have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
@@ -896,7 +882,7 @@ theorem eq_equilibriumBid_of_isBayesNash {μ : Measure ℝ} [IsProbabilityMeasur
     (hBNE : mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β))
     {v : ℝ} (hv : v ∈ Icc 0 h) :
     β v = equilibriumBid μ (Fintype.card ι) v := by
-  have hh := hasValueDensity_h_pos hμ
+  have hh := hμ.h_pos
   obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
   have hP0 : mechanism.interimPayment (fun _ : ι => μ) (fun _ => β) i (β 0) = 0 := by
     rw [interimPayment_eq]
@@ -950,7 +936,7 @@ theorem integrable_payment_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasu
   have hb := equilibriumBid_bounds hμ (Fintype.card ι) (hv i)
   dsimp only [mechanism]
   rcases allocation_binary (fun j => equilibriumBid μ (Fintype.card ι) (v j)) i with h0 | h1
-  · simp [h0, (hasValueDensity_h_pos hμ).le]
+  · simp [h0, hμ.h_pos.le]
   · rw [h1, mul_one, Real.norm_eq_abs, abs_of_nonneg hb.1]
     exact hb.2.trans (hv i).2
 
@@ -958,7 +944,7 @@ theorem integrable_payment_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasu
 private theorem integrable_payment_vickrey {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (i : ι) :
     Integrable (fun v : ι → ℝ => Vickrey.mechanism.payment v i) (Measure.pi fun _ : ι => μ) := by
-  have hh := (hasValueDensity_h_pos hμ).le
+  have hh := hμ.h_pos.le
   refine Integrable.of_bound
     ((measurable_highestOtherBid i).mul (measurable_allocation i)).aestronglyMeasurable h ?_
   filter_upwards [ae_mem_box fun _ : ι => hμ] with v hv
@@ -974,7 +960,7 @@ a density on `[0, h]` (an instance of `Mechanism.IsDSIC.isBayesNash_id`). -/
 theorem vickrey_isBayesNash_id {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) :
     Vickrey.mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ v => v) := by
-  have hh := (hasValueDensity_h_pos hμ).le
+  have hh := hμ.h_pos.le
   refine Vickrey.mechanism_isDSIC.isBayesNash_id
     (fun _ => hμ.ae_mem.mono fun _ hv => hv.1) (fun i z _ => ?_) (fun i z _ => ?_)
   · have hupd : Measurable fun w : ι → ℝ => Function.update w i z :=

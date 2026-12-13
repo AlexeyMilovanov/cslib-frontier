@@ -12,7 +12,6 @@ public import CslibFrontier.GameTheory.Mechanism.Ironing
 import CslibFrontier.Foundations.Analysis.Convex.SecantSlope
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
-import CslibFrontier.GameTheory.Mechanism.FirstPrice
 import Mathlib.Analysis.Convex.Continuous
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
@@ -1081,6 +1080,30 @@ end ContinuousIroning
 
 section DiscreteIroning
 
+private theorem sum_prod_weight_apply_update_eq {ι M : Type*} {α : ι → Type*}
+    [Fintype ι] [DecidableEq ι] [∀ j, Fintype (α j)] [CommSemiring M]
+    (w : ∀ j, α j → M) (hw : ∀ i, ∑ r : α i, w i r = 1)
+    (F : ∀ i, (∀ j, α j) → α i → M) :
+    (∑ k : ∀ j, α j, (∏ j, w j (k j)) * ∑ i, F i k (k i)) =
+      ∑ i, ∑ k : ∀ j, α j, (∏ j, w j (k j)) *
+        ∑ r : α i, w i r * F i (Function.update k i r) r := by
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have hinv : Function.Involutive fun p : (∀ j, α j) × α i =>
+      (Function.update p.1 i p.2, p.1 i) := fun p => by simp
+  calc ∑ k : ∀ j, α j, (∏ j, w j (k j)) * F i k (k i)
+      = ∑ p : (∀ j, α j) × α i, (∏ j, w j (p.1 j)) * w i p.2 * F i p.1 (p.1 i) := by
+        simp only [Fintype.sum_prod_type, ← Finset.sum_mul, ← Finset.mul_sum, hw i, mul_one]
+    _ = ∑ p : (∀ j, α j) × α i,
+          (∏ j, w j (p.1 j)) * (w i p.2 * F i (Function.update p.1 i p.2) p.2) := by
+        refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun p => ?_).symm
+        simp only [Function.Involutive.coe_toPerm, Function.update_self,
+          Finset.prod_apply_update_of_mem (Finset.mem_univ i) w]
+        rw [← Finset.mul_prod_erase _ (fun j => w j (p.1 j)) (Finset.mem_univ i)]
+        ac_rfl
+    _ = _ := by simp only [Fintype.sum_prod_type]
+
 /-- **Unconditional discrete Myerson optimal auction theorem** ([Myerson1981];
 [HartlineKarlin2007], Exercise 13.3, p. 360).
 
@@ -1109,36 +1132,15 @@ theorem expectedDiscreteSumPayment_le_ironed {ι : Type*} [Fintype ι] [Decidabl
         ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i) := by
   have hφ : ∀ i, IsDiscreteIronedVirtualValue (D i) (D i).ironedVirtualValue :=
     fun i => (D i).isDiscreteIronedVirtualValue_ironedVirtualValue
-  have hsum_coord : ∀ (F : ∀ i, (∀ j, Fin (m j + 1)) → Fin (m i + 1) → ℝ),
-      (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, F i k (k i)) =
-        ∑ i, ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-          ∑ r : Fin (m i + 1), (D i).prob r * F i (Function.update k i r) r := fun F => by
-    simp_rw [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    have hinv : Function.Involutive fun p : (∀ j, Fin (m j + 1)) × Fin (m i + 1) =>
-        (Function.update p.1 i p.2, p.1 i) := fun p => by simp
-    calc ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * F i k (k i)
-        = ∑ p : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
-            (∏ j, (D j).prob (p.1 j)) * (D i).prob p.2 * F i p.1 (p.1 i) := by
-          simp only [Fintype.sum_prod_type, ← Finset.sum_mul, ← Finset.mul_sum, (D i).sum_prob,
-            mul_one]
-      _ = ∑ p : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
-            (∏ j, (D j).prob (p.1 j)) *
-              ((D i).prob p.2 * F i (Function.update p.1 i p.2) p.2) := by
-          refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun p => ?_).symm
-          simp only [Function.Involutive.coe_toPerm, Function.update_self,
-            Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun j a => (D j).prob a)]
-          rw [← Finset.mul_prod_erase _ (fun j => (D j).prob (p.1 j)) (Finset.mem_univ i)]
-          ring
-      _ = _ := by simp only [Fintype.sum_prod_type]
   have hprob_nn : ∀ k : ∀ j, Fin (m j + 1), 0 ≤ ∏ j, (D j).prob (k j) := fun k =>
     Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le
   have hLHS_le : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
       ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
         ∑ i, (D i).ironedVirtualValue (k i) * x' k i := by
-    rw [hsum_coord (fun i k _ => p' k i),
-      hsum_coord (fun i k r => (D i).ironedVirtualValue r * x' k i)]
+    rw [sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+        (fun i k _ => p' k i),
+      sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+        (fun i k r => (D i).ironedVirtualValue r * x' k i)]
     refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun k _ =>
       mul_le_mul_of_nonneg_left ?_ (hprob_nn k)
     simp_rw [← mul_assoc]
@@ -1148,8 +1150,10 @@ theorem expectedDiscreteSumPayment_le_ironed {ι : Type*} [Fintype ι] [Decidabl
         ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i)) =
       ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
         ∑ i, (D i).ironedVirtualValue (k i) * x k i := by
-    rw [hsum_coord (fun i k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r),
-      hsum_coord (fun i k r => (D i).ironedVirtualValue r * x k i)]
+    rw [sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+        (fun i k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r),
+      sum_prod_weight_apply_update_eq (fun j => (D j).prob) (fun i => (D i).sum_prob)
+        (fun i k r => (D i).ironedVirtualValue r * x k i)]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ =>
       congrArg ((∏ j, (D j).prob (k j)) * ·) ?_
     simp only [Function.update_idem]
@@ -1204,14 +1208,6 @@ theorem Mechanism.IsIR.isInterimIR_id {M : Mechanism ι} (hIR : M.IsIR)
   simp only [Mechanism.utility, Function.update_self] at hupd
   exact hupd
 
-omit [Fintype ι] in
-private theorem measurable_update_const (i : ι) (z : ℝ) :
-    Measurable fun w : ι → ℝ => Function.update w i z :=
-  Measurable.of_eval fun j => by
-    by_cases hji : j = i
-    · subst hji; simpa only [Function.update_self] using measurable_const
-    · simpa only [Function.update_of_ne hji] using measurable_pi_apply j
-
 private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
     (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1)
@@ -1219,11 +1215,10 @@ private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (
     Integrable (fun w => x (Function.update w i z) i) (Measure.pi μ) ∧
       Integrable (fun w => myersonPayment x (Function.update w i z) i) (Measure.pi μ) := by
   have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w := ae_nonneg hμ
-  refine ⟨Integrable.of_bound
-      ((hxm i).comp (measurable_update_const i z)).aestronglyMeasurable 1 ?_,
+  have hupd : Measurable fun w : ι → ℝ => Function.update w i z := measurable_update_left
+  refine ⟨Integrable.of_bound ((hxm i).comp hupd).aestronglyMeasurable 1 ?_,
     Integrable.of_bound
-      ((measurable_myersonPayment i (hxm i)).comp
-        (measurable_update_const i z)).aestronglyMeasurable z ?_⟩
+      ((measurable_myersonPayment i (hxm i)).comp hupd).aestronglyMeasurable z ?_⟩
   · filter_upwards [hae] with w hw
     have h01 := hx01 _ (update_nonneg hw i hz) i
     change ‖x (Function.update w i z) i‖ ≤ 1
@@ -1268,7 +1263,7 @@ private theorem integrable_ironed_mul_ae (hμ : ∀ i, HasValueDensity (μ i) (f
     (hB : ∀ᵐ v ∂Measure.pi μ, |y v i| ≤ B) :
     Integrable (fun v => ironedVirtualValue (μ i) (h i) (v i) * y v i) (Measure.pi μ) := by
   have hφi :=
-    (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
+    (hμ i).isIronedVirtualValue_ironedVirtualValue (hμ i).h_pos
   have hcomp : Integrable (fun v : ι → ℝ => ironedVirtualValue (μ i) (h i) (v i)) (Measure.pi μ) :=
     integrable_comp_eval hφi.integrable
   refine Integrable.mono' (hcomp.norm.mul_const B)
@@ -1300,7 +1295,7 @@ theorem Mechanism.IsBayesNash.integral_sum_payment_le_ironed {M : Mechanism ι} 
   rw [integral_finsetSum _ fun i _ => hp i,
     integral_finsetSum _ fun i _ => integrable_ironed_mul_comp hμ hM i (hx i) fun b hb => hB b hb i]
   refine Finset.sum_le_sum fun i _ => ?_
-  have hhi : 0 < h i := (FirstPrice.hasValueDensity_h_pos (hμ i))
+  have hhi : 0 < h i := (hμ i).h_pos
   have hφi := (hμ i).isIronedVirtualValue_ironedVirtualValue hhi
   have hpay := hM.integral_payment_eq_integral_interimAllocation hμ i (hp i) fun b hb => hB b hb i
   have hp0 : M.interimPayment μ β i (β i 0) ≤ 0 := hIR.interimPayment_zero_nonpos hhi.le
@@ -1323,11 +1318,8 @@ theorem Mechanism.IsBayesNash.integral_sum_payment_le_ironed {M : Mechanism ι} 
     rw [h1, ← integral_integral_update_swap μ
       (integrable_ironed_mul_comp hμ hM i (hx i) fun b hb => hB b hb i) i]
     refine integral_congr_ae (Eventually.of_forall fun z => ?_)
-    have hupd : ∀ w : ι → ℝ,
-        (fun j => β j (Function.update w i z j)) =
-          Function.update (fun j => β j (w j)) i (β i z) :=
-      fun w => funext fun j => Function.apply_update β w i z j
-    simp only [Function.update_self, hupd, Mechanism.interimAllocation, integral_const_mul]
+    simp only [Function.update_self, Function.apply_update, Mechanism.interimAllocation,
+      integral_const_mul]
   linarith
 
 private theorem integral_sum_ironed_mul_le_myerson
@@ -1346,8 +1338,7 @@ private theorem integral_sum_ironed_mul_le_myerson
     ∫ v, ∑ i, ironedVirtualValue (μ i) (h i) (v i) * y v i ∂Measure.pi μ ≤
       ∫ v, ∑ i, (myerson x).payment v i ∂Measure.pi μ := by
   have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
-    fun i =>
-      (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
+    fun i => (hμ i).isIronedVirtualValue_ironedVirtualValue (hμ i).h_pos
   have hbound : ∀ z ∈ X, ∀ i, |z i| ≤ 1 := fun z hz i => by
     rw [abs_of_nonneg (hX z hz i).1]; exact (hX z hz i).2
   have hxB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1 := fun v hv => hbound _ (hx_mem v hv)
@@ -1414,8 +1405,7 @@ theorem integral_sum_payment_le_ironed_myerson
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ X) (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤ ∫ v, ∑ i, (myerson x).payment v i ∂Measure.pi μ := by
   have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
-    fun i =>
-      (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
+    fun i => (hμ i).isIronedVirtualValue_ironedVirtualValue (hμ i).h_pos
   refine (hM.integral_sum_payment_le_ironed (B := 1) hIR hμ hφ hMm fun v hv i => ?_).trans
     (integral_sum_ironed_mul_le_myerson hμ hX hx_max hmono hxm hx_mem hpool
       ((ae_nonneg hμ).mono fun _ hv => hMX _ hv) hMm)
@@ -1482,14 +1472,13 @@ theorem isMonotone_ironedSellerReserveAllocation [Finite ι]
     IsMonotone (ironedSellerReserveAllocation μ h v₀) :=
   Vickrey.isMonotone_ironedAllocation fun i =>
     monotoneOn_clampPosThreshold
-      ((hμ i).monotoneOn_ironedVirtualValue_Ioi (FirstPrice.hasValueDensity_h_pos (hμ i))) v₀
+      ((hμ i).monotoneOn_ironedVirtualValue_Ioi (hμ i).h_pos) v₀
 
 theorem measurable_ironedSellerReserveAllocation [Countable ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) (i : ι) :
     Measurable fun b => ironedSellerReserveAllocation μ h v₀ b i :=
   measurable_ironedAllocation (fun j => measurable_clampPosThreshold
-    ((hμ j).isIronedVirtualValue_ironedVirtualValue
-      (FirstPrice.hasValueDensity_h_pos (hμ j))).measurable
+    ((hμ j).isIronedVirtualValue_ironedVirtualValue (hμ j).h_pos).measurable
     v₀) i
 
 theorem myerson_ironedSellerReserve_isDSIC [Finite ι]
@@ -1580,8 +1569,7 @@ private theorem integral_profit_myerson_ironedSellerReserve_eq [Fintype ι]
             ironedSellerReserveAllocation μ h v₀ v i) -
           v₀ * ∑ i, ironedSellerReserveAllocation μ h v₀ v i) ∂Measure.pi μ := by
   have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
-    fun i =>
-      (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
+    fun i => (hμ i).isIronedVirtualValue_ironedVirtualValue (hμ i).h_pos
   have hB_I : ∀ v, 0 ≤ v → ∀ i, |ironedSellerReserveAllocation μ h v₀ v i| ≤ 1 := fun v _ i => by
     rcases (ironedSellerReserveAllocation_mem_singleItemFeasible μ h v₀ v).1 i with h0 | h1 <;>
       [simp [h0]; simp [h1]]
@@ -1684,8 +1672,7 @@ theorem integral_profit_le_ironed_sellerReserve [Fintype ι]
       ∫ v, ((∑ i, (myerson (ironedSellerReserveAllocation μ h v₀)).payment v i) -
         v₀ * ∑ i, ironedSellerReserveAllocation μ h v₀ v i) ∂Measure.pi μ := by
   have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
-    fun i =>
-      (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
+    fun i => (hμ i).isIronedVirtualValue_ironedVirtualValue (hμ i).h_pos
   have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 :=
     fun v hv => abs_le_one_of_mem_singleItemSimplex (hMX v hv)
   have hy_ae : ∀ᵐ v ∂Measure.pi μ, M.allocation v ∈ singleItemSimplex :=

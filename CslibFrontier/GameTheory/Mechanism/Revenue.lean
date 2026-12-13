@@ -43,6 +43,8 @@ formalized. Measurability and boundedness of the allocation rule are explicit hy
 
 ## Main results
 
+* `SingleParameter.HasValueDensity.h_pos`: a nonzero valuation measure with a density on
+  `[0, h]` has `0 < h`.
 * `SingleParameter.integral_myersonPayment_eq`: for one bidder, expected Myerson payment equals
   expected virtual surplus.
 * `SingleParameter.integral_sum_myersonPayment_eq`: expected revenue of Myerson's payments equals
@@ -63,6 +65,17 @@ open MeasureTheory Set
 public section
 
 namespace Cslib.GameTheory.SingleParameter
+
+/-- A nonzero valuation measure with a density on `[0, h]` has strictly positive upper support
+`h`. -/
+theorem HasValueDensity.h_pos {μ : Measure ℝ} [NeZero μ] {f : ℝ → NNReal} {h : ℝ}
+    (hμ : HasValueDensity μ f h) : 0 < h := by
+  by_contra hle
+  exact NeZero.ne μ (Measure.measure_univ_eq_zero.1 <| by
+    rw [hμ.eq_withDensity, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
+    exact setLIntegral_measure_zero (Icc 0 h) (fun x => (f x : ENNReal))
+      (measure_mono_null (fun x hx => le_antisymm (hx.2.trans (not_lt.1 hle)) hx.1)
+        (measure_singleton 0)))
 
 variable {ι : Type*} [Fintype ι] {μ : ι → Measure ℝ} {f : ι → ℝ → NNReal} {h : ι → ℝ}
 

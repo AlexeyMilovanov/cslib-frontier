@@ -11,9 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.BulowKlemperer
 public import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -873,13 +871,12 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
   have hall_nonneg : ∀ v : ι → ℝ, 0 ≤ allReject v := fun v => by
     dsimp only [allReject]; linarith [(postedPrice_mem_singleItemFeasible p v).2]
   -- Almost-everywhere positivity and non-tie condition (`NullSingletonClass`).
-  have hae_ne : ∀ (i : ι) (c : ℝ), ∀ᵐ v ∂Measure.pi μ, v i ≠ c := fun i c => by
-    have := (hμ i).nullSingletonClass
-    exact (Measure.quasiMeasurePreserving_eval μ i).ae ((μ i).ae_ne c)
-  have hae_pos_ne : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i ∧ v i ≠ p i := by
-    filter_upwards [ae_nonneg hμ, ae_all_iff.mpr fun i => hae_ne i 0,
-      ae_all_iff.mpr fun i => hae_ne i (p i)] with v hv0 hne0 hnep i
-    exact ⟨lt_of_le_of_ne (hv0 i) (Ne.symm (hne0 i)), hnep i⟩
+  have hae_pos_ne : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i ∧ v i ≠ p i :=
+    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae
+      (show ∀ᵐ x ∂μ i, 0 < x ∧ x ≠ p i from by
+        have := (hμ i).nullSingletonClass
+        filter_upwards [(hμ i).ae_mem, (μ i).ae_ne 0, (μ i).ae_ne (p i)] with x hx hx0 hxp
+        exact ⟨lt_of_le_of_ne hx.1 (Ne.symm hx0), hxp⟩)
   -- Pointwise a.e. decomposition of `φ_i (v i) * alloc v i`.
   have hae_decomp : ∀ᵐ v ∂Measure.pi μ,
       ∑ i, virtualValue (μ i) (f i) (v i) * (postedPrice p).allocation v i =
