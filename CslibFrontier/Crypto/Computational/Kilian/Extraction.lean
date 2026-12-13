@@ -66,7 +66,8 @@ Given security parameter `n`, key `k`, and prover `P : KilianProver α`:
   existentially from `ext.stmt ∈ R.language` without extracting an explicit NP witness `w`.
 
 Locators in [BarakGoldreich2001] are not re-verified against the primary PDF in this checkout
-(`locator not re-verified against primary PDF`).
+(`locator not re-verified against primary PDF`; full proof-of-knowledge and headline audit tracked
+in #643, #6060).
 
 ## Main definitions
 
@@ -1088,15 +1089,16 @@ private theorem exists_coinsBound_of_isPPT {enc : α ↪ List Bool} {V : PCPVeri
           exact Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hm).trans (Nat.le_succ _))
     _ ≤ (2 * (c₁ * (3 * n + 2) ^ d₁ + 1)) ^ c := by gcongr
 
-/-- **Rewinding compact PCP-table extraction theorem** for Kilian's protocol under any
+/-- Rewinding compact PCP-table extraction step for Kilian's protocol under any
 collision-resistant `HashFamily` and `O(log |enc x|)`-coin PCP verifier `V` (a step toward
 [BarakGoldreich2001], Construction 3.4 and Lemma 3.5, uniform strict-PPT compact-table counterpart;
-locator not re-verified against primary PDF): for any prover `P : KilianProver α`, any strict
-rational acceptance threshold `num / den < 1`, and any polynomial inverse slack `(p n + 1)⁻¹`, there
-exists a polynomial-time attempt budget `T` such that `kilianTableExtractor H V P T` runs in uniform
-strict PPT and succeeds in extracting a compact PCP table passing
-`> (num / den) * 2 ^ V.coins ext.stmt` coins with probability at least
-`Pr[P accepts] - 1 / (p n + 1) - ν n` for negligible `ν`. No NP witness `w` is extracted. -/
+locator not re-verified against primary PDF; full witness extraction and headline audit tracked in
+#643, #6060): for any prover `P : KilianProver α`, any strict rational acceptance threshold
+`num / den < 1`, and any polynomial inverse slack `(p n + 1)⁻¹`, there exists a polynomial-time
+attempt budget `T` such that `kilianTableExtractor H V P T` runs in uniform strict PPT and succeeds
+in extracting a compact PCP table passing `> (num / den) * 2 ^ V.coins ext.stmt` coins with
+probability at least `Pr[P accepts] - 1 / (p n + 1) - ν n` for negligible `ν`. No NP witness `w`
+is extracted. -/
 theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List Bool}
     {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ} {P : KilianProver α}
     (hH : HashFamily H) (hV : V.PolyTime enc)
@@ -1168,12 +1170,13 @@ theorem kilianExtract_mem_of_isPCP {enc : α ↪ List Bool} {r q : ℕ → ℕ} 
   have hsound := hpcp.sound ext.stmt hx (V.proofOfTable ext.stmt ext.table)
   omega
 
-/-- **Rewinding compact PCP-table extraction for arbitrary NP relations**: under a collision-
-resistant `HashFamily`, every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP
-verifier `V` and witness compiler `compile` (from the PCP completeness bridge) such that every
-uniform strict PPT prover's acceptance probability is upper-bounded by the `1 / 2`-coin table
-extraction probability up to arbitrary inverse-polynomial slack and negligible cryptographic error.
-No NP witness `w` is extracted constructively by `kilianTableExtractor`; the existential guarantee
+/-- Rewinding compact PCP-table extraction step for arbitrary NP relations (full witness
+extraction and headline audit tracked in #643, #6060): under a collision-resistant `HashFamily`,
+every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP verifier `V` and witness
+compiler `compile` (from the PCP completeness bridge) such that every uniform strict PPT prover's
+acceptance probability is upper-bounded by the `1 / 2`-coin table extraction probability up to
+arbitrary inverse-polynomial slack and negligible cryptographic error. No NP witness `w` is
+extracted constructively by `kilianTableExtractor`; the existential guarantee
 `∃ w, R.IsWitness ext.stmt w` is a non-constructive PCP-soundness consequence of
 `ext.stmt ∈ R.language` via `kilianExtract_mem_of_isPCP`. -/
 theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool → List Bool}

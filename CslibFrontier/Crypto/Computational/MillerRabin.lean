@@ -20,14 +20,14 @@ import Mathlib.Data.Nat.Size
 /-!
 # The Miller–Rabin primality test as a probabilistic program
 
-This file packages the Miller–Rabin test ([KatzLindell2020], Section 9.2.2) as a probabilistic
-program with an explicit coin budget, proves the `4⁻ᵗ` fixed-coin error bound adapted from
-[Rabin1980] (Theorems 1–2 and Note added in proof) and [Monier1980] (§3, Theorem 4, Algorithm 1,
-Theorem 5, Proposition 1, and the prime-power case) via `ZMod.four_mul_card_isStrongLiar_le`, and
-derives the `2⁻ᵗ` guarantee of [KatzLindell2020], Theorem 9.33: a prime always passes, and a
-non-prime passes `t` independent rounds with probability at most `(4 ^ t)⁻¹ ≤ (2 ^ t)⁻¹`. The test
-is a strict PPT program in the binary length of the candidate and the number of rounds, given in
-unary.
+This file packages the Miller–Rabin test ([KatzLindell2020], Section 9.2.2, locator not verified)
+as a probabilistic program with an explicit coin budget, proves the `4⁻ᵗ` fixed-coin error bound
+adapted from [Rabin1980] (Theorems 1–2 and Note added in proof) and [Monier1980] (§3, Algorithm 1,
+Theorem 4, Theorem 5, Proposition 1, and the prime-power case) via
+`ZMod.four_mul_card_isStrongLiar_le`, and derives the `2⁻ᵗ` guarantee of [KatzLindell2020],
+Theorem 9.33 (locator not verified): a prime always passes, and a non-prime passes `t` independent
+rounds with probability at most `(4 ^ t)⁻¹ ≤ (2 ^ t)⁻¹`. The test is a strict PPT program in the
+binary length of the candidate and the number of rounds, given in unary.
 
 The number theory is already in the library and is reused here, not reproved:
 
@@ -35,7 +35,7 @@ The number theory is already in the library and is reused here, not reproved:
   (`ZMod.exists_subgroup_ne_top_isStrongLiar`), so at most half of the units are strong liars
   (`ZMod.two_mul_card_isStrongLiar_le`), and for `n ≠ 9` at most a quarter are strong liars
   (`ZMod.four_mul_card_isStrongLiar_le`). This also covers odd prime powers, so the test needs no
-  perfect-power check, unlike Algorithm 9.44 of [KatzLindell2020];
+  perfect-power check, unlike Algorithm 9.44 of [KatzLindell2020] (locator not verified);
 * the coRP verifier `Complexity.MillerRabin.verifier` reads `2 |n|` random bits `r`, takes the
   base `1 + (r mod (n - 1))`, declares `n < 2` and even `n ≠ 2` composite deterministically, and
   for odd `n > 2` checks `ZMod.IsStrongLiar n` instead of [Rabin1980]'s original gcd witness
@@ -71,7 +71,7 @@ when all of them do.
 * `Cslib.Crypto.eval_millerRabinTest_le_quarter_pow_of_not_prime`: proved adaptation of the
   Rabin–Monier `t`-round error bound (`≤ (4 ^ t)⁻¹` for every non-prime `n`).
 * `Cslib.Crypto.eval_millerRabinTest_le_of_not_prime`: a number that is not prime passes `t`
-  rounds with probability at most `2⁻ᵗ` ([KatzLindell2020], Theorem 9.33).
+  rounds with probability at most `2⁻ᵗ` ([KatzLindell2020], Theorem 9.33, locator not verified).
 * `Cslib.Crypto.eval_millerRabinTest_ge_two_div_pow`: `((2 : ℝ≥0∞) / n) ^ t` lower bound for odd
   `n ≥ 3`.
 * `Cslib.Crypto.isPPTOn_millerRabinTest`: the test is a strict PPT program in `|n|` and `t`.
@@ -79,7 +79,7 @@ when all of them do.
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 9.2, Theorem 9.33, Algorithm 9.44.
+  Section 9.2, Theorem 9.33, Algorithm 9.44 (locators not verified).
 * [M. O. Rabin, *Probabilistic algorithm for testing primality*][Rabin1980],
   Theorems 1–2 and Note added in proof.
 * [L. Monier, *Evaluation and comparison of two efficient probabilistic primality testing
@@ -102,9 +102,9 @@ the coin word `r`, is a strong liar for `n`. -/
   return !Complexity.MillerRabin.verifier (n, coins)
 
 /-- The **Miller–Rabin test** with `t` rounds: run `t` independent rounds on `n` and answer
-"prime" (`true`) when every round does. This is Algorithm 9.44 of [KatzLindell2020] without the
-perfect-power check, which the strong-liar bound makes unnecessary, and with the base drawn as in
-`Complexity.MillerRabin.verifier`. -/
+"prime" (`true`) when every round does. This is Algorithm 9.44 of [KatzLindell2020] (locator not
+verified) without the perfect-power check, which the strong-liar bound makes unnecessary, and with
+the base drawn as in `Complexity.MillerRabin.verifier`. -/
 @[expose] noncomputable def millerRabinTest (n t : ℕ) : ProbComp Bool := do
   let verdicts ← OracleComp.replicate t (millerRabinRound n)
   return verdicts.all id
@@ -264,7 +264,7 @@ theorem eval_millerRabinTest_true (n t : ℕ) :
   rw [eval_millerRabinTest, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
     hall, ProbComp.toOuterMeasure_replicate_forall, hone, PMF.toOuterMeasure_apply_singleton]
 
-/-- **A prime always passes the test** ([KatzLindell2020], Theorem 9.33). -/
+/-- **A prime always passes the test** ([KatzLindell2020], Theorem 9.33, locator not verified). -/
 theorem eval_millerRabinTest_of_prime {n : ℕ} (hn : n.Prime) (t : ℕ) :
     ProbComp.eval (millerRabinTest n t) true = 1 := by
   rw [eval_millerRabinTest_true, eval_millerRabinRound_of_prime hn, one_pow]
@@ -292,8 +292,9 @@ theorem eval_millerRabinTest_le_quarter_pow_of_not_prime {n : ℕ} (hn : ¬ n.Pr
   exact pow_le_pow_left' (eval_millerRabinRound_le_quarter_of_not_prime hn) t
 
 /-- **A composite passes `t` rounds with probability at most `2⁻ᵗ`** ([KatzLindell2020],
-Theorem 9.33), derived directly from `eval_millerRabinTest_le_quarter_pow_of_not_prime`. The bound
-holds for every `n` that is not prime, including `0` and `1`. -/
+Theorem 9.33, locator not verified), derived directly from
+`eval_millerRabinTest_le_quarter_pow_of_not_prime`. The bound holds for every `n` that is not
+prime, including `0` and `1`. -/
 theorem eval_millerRabinTest_le_of_not_prime {n : ℕ} (hn : ¬ n.Prime) (t : ℕ) :
     ProbComp.eval (millerRabinTest n t) true ≤ (2 ^ t)⁻¹ :=
   (eval_millerRabinTest_le_quarter_pow_of_not_prime hn t).trans (by

@@ -96,10 +96,9 @@ Theorem 4.1, Lemma 4.2, Construction 4.2, Theorem 4.3, and Remark 4.2):
 
 ## Ideal-sampling steps
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_naorReingoldWordGame_le_ideal`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldWordGame_ideal`: the quantitative
-  DDH reduction bound and asymptotic security for `naorReingoldWordRealGame`, whose keys are drawn
-  exactly uniformly. `DDH.negligible_naorReingoldProbGame` consumes them.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldWordGame_ideal`: asymptotic
+  security for `naorReingoldWordRealGame`, whose keys are drawn exactly uniformly. Consumed by
+  `DDH.negligible_naorReingoldProbGame` and `CslibFrontier/Crypto/Protocols/OPRF/FIPR/PRF.lean`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal`,
   `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal_const`:
   asymptotic security of the hashed bit-string PRF for `naorReingoldHashedRealGame`, whose
@@ -1061,29 +1060,6 @@ private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
     exact hstep_err d d_mem α β γ i
   game_trans using [hEqReal, hAdvRealApprox, le_rfl, hAdvRandomApprox,
       advantage_exactDDHRandom_le F setup m (adv n) n]
-
-/-- Ideal-sampling step toward [BonehShoup2023], Exercise 10.4 (p. 424), not the cited result:
-in `naorReingoldWordRealGame`, whose keys are drawn exactly uniformly from `ZMod (F.order d)`, if
-`adversary` makes at most `Q d` queries on `d ∈ (setup n).support` with modular-sampling slack
-bounded by `ε`, then its PRF distinguishing advantage is at most `dyadicSize (inLen n)` times the
-single-challenge DDH advantage of `naorReingoldToDDHDistinguisher` plus `2 * ε` plus the
-setup-averaged inverse group order. With the fair-coin keys of `naorReingoldProbRealGame` the bound
-gains the term of `advantage_naorReingoldProbRealGame_wordRealGame_le`. -/
-theorem advantage_naorReingoldWordGame_le_ideal (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
-    (adversary : OracleDistinguisher) (n : ℕ) (Q : F.Desc → ℕ) {ε : ℝ≥0}
-    (hQ : ∀ d ∈ (setup n).support, (adversary n (F.encDesc d)).IsQueryBounded (Q d))
-    (hε : ∀ d ∈ (setup n).support,
-      ((inLen n + 2 * Q d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) ≤ ε) :
-    Game.advantage
-      (F.naorReingoldWordRealGame setup inLen adversary n)
-      (F.naorReingoldWordIdealGame setup inLen adversary n) ≤
-      (dyadicSize (inLen n) : ℝ≥0) *
-        (Game.advantage
-          (F.ddhRealGame setup (F.naorReingoldToDDHDistinguisher inLen adversary) n)
-          (F.ddhRandomGame setup (F.naorReingoldToDDHDistinguisher inLen adversary) n) +
-          2 * ε +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) :=
-  advantage_naorReingoldDescGame_le F setup inLen (fun n d => adversary n (F.encDesc d)) n Q hQ hε
 
 /-- Drawing the `m + 1` Naor–Reingold exponents from the modular-sampling law instead of exactly
 uniformly changes the distribution of any continuation `detRun` by at most `(m + 1) / 2 ^ n`. -/

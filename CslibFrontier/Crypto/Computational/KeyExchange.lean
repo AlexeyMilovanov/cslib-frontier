@@ -33,16 +33,17 @@ so the key type is a family `K : T → Type`. The protocol is correct when the t
 every execution.
 
 Security against a passive eavesdropper ([KatzLindell2020], Section 11.3, Definition 11.1,
-p. 392; compare the session-key indistinguishability remark in [BonehShoup2023], Section 10.1,
-p. 400) compares a real experiment, in which the adversary receives the view made of the transcript
-and Alice's key, with an ideal experiment, in which the view pairs the transcript with an
-independently drawn ideal key. Saying that an adversary guesses a hidden uniform bit with
-probability at most `1 / 2 + negl(n)` is the same as requiring negligible advantage between the
-real and the ideal experiment. Both experiments are "draw a view, then run the eavesdropper on it"
-(`Game.withSetup`), for the view laws `realView` and `idealView` of an execution law. The ideal key
-may depend on the transcript through `idealKey : ℕ → (t : T) → PMF (K t)`; Definition 11.1 draws a
-uniform `n`-bit word (`EavSecureBits`), while [KatzLindell2020], Theorem 11.3 (p. 394, locator not
-verified) uses a uniform element of the group named in the transcript (`dhIdealKey`).
+p. 392, locator not verified; compare the session-key indistinguishability remark in
+[BonehShoup2023], Section 10.1, p. 400) compares a real experiment, in which the adversary receives
+the view made of the transcript and Alice's key, with an ideal experiment, in which the view pairs
+the transcript with an independently drawn ideal key. Saying that an adversary guesses a hidden
+uniform bit with probability at most `1 / 2 + negl(n)` is the same as requiring negligible
+advantage between the real and the ideal experiment. Both experiments are "draw a view, then run
+the eavesdropper on it" (`Game.withSetup`), for the view laws `realView` and `idealView` of an
+execution law. The ideal key may depend on the transcript through
+`idealKey : ℕ → (t : T) → PMF (K t)`; Definition 11.1 draws a uniform `n`-bit word
+(`EavSecureBits`), while [KatzLindell2020], Theorem 11.3 (p. 394, locator not verified) uses a
+uniform element of the group named in the transcript (`dhIdealKey`).
 
 Eavesdroppers are typed: an `Eavesdropper T K` receives the security parameter and a `View T K`.
 Encodings appear only in its efficiency predicate `Eavesdropper.IsPPT`, which reads the view
@@ -63,15 +64,15 @@ We formalize:
     check, #5657);
   * the ideal-sampling execution `dhExecution` and protocol `dhKeyExchange`, whose parties draw
     exponents from `PMF.uniformOfFintype (ZMod q)`, giving exact game identities with `ddhRealGame`
-    and `ddhRandomGame` via `dhEavToDDH` and the ideal-sampling step
-    `DDH.dhKeyExchange_eavSecure_ideal` consumed by `DDH.dhKeyExchangeProb_eavSecure`;
-* the man-in-the-middle attack of [KatzLindell2020], Exercise 11.3 (p. 399): at a fixed group, an
-  active adversary that replaces both public shares shares Alice's key with Alice and Bob's key
-  with Bob, while each party's view has exactly the law of the eavesdropper's view of an honest
-  execution;
-* the protocol of [KatzLindell2020], Exercise 11.4 (p. 400), built from one-time XOR masks: Alice
-  and Bob output the same key, yet the XOR of the three transcript words is the key, so the
-  protocol is not secure against eavesdroppers.
+    and `ddhRandomGame` via `dhEavToDDH` and the internal ideal-sampling step consumed by
+    `DDH.dhKeyExchangeProb_eavSecure`;
+* the man-in-the-middle attack of [KatzLindell2020], Exercise 11.3 (p. 399, locator not verified):
+  at a fixed group, an active adversary that replaces both public shares shares Alice's key with
+  Alice and Bob's key with Bob, while each party's view has exactly the law of the eavesdropper's
+  view of an honest execution;
+* the protocol of [KatzLindell2020], Exercise 11.4 (p. 400, locator not verified), built from
+  one-time XOR masks: Alice and Bob output the same key, yet the XOR of the three transcript words
+  is the key, so the protocol is not secure against eavesdroppers.
 
 Honest-party efficiency is unbundled from `KeyExchange`; for `dhExecutionProb`, uniform strict PPT
 efficiency on `(1ⁿ, d)` (or on `1ⁿ` along a polynomial-time group schedule) is proved separately in
@@ -87,7 +88,7 @@ efficiency on `(1ⁿ, d)` (or on `1ⁿ` along a polynomial-time group schedule) 
 * `Cslib.Crypto.KeyExchange.realView`, `Cslib.Crypto.KeyExchange.idealView`,
   `Cslib.Crypto.KeyExchange.realGame`, `Cslib.Crypto.KeyExchange.idealGame`,
   `Cslib.Crypto.KeyExchange.EavSecure`, `Cslib.Crypto.KeyExchange.EavSecureBits`: security against
-  eavesdroppers ([KatzLindell2020], Definition 11.1).
+  eavesdroppers ([KatzLindell2020], Definition 11.1, locator not verified).
 * `Cslib.Crypto.PrimeOrderGroupFamily.DHTranscript`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dhExecutionProb`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dhKeyExchangeProb`,
@@ -127,20 +128,13 @@ efficiency on `(1ⁿ, d)` (or on `1ⁿ` along a polynomial-time group schedule) 
 * `Cslib.Crypto.KeyExchange.xorKeyExchange_correct`,
   `Cslib.Crypto.KeyExchange.not_eavSecureBits_xorKeyExchange`: the analysis of Exercise 11.4.
 
-## Ideal-sampling steps
-
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhKeyExchange_eavSecure_ideal`: DDH implies security of
-  the ideal-sampling protocol `dhKeyExchange` against eavesdroppers, a step toward
-  [KatzLindell2020], Theorem 11.3 (locator not verified) consumed by
-  `DDH.dhKeyExchangeProb_eavSecure`.
-
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 10.1 (pp. 399–400), Section 10.4.1 (pp. 407–408), and
   Exercise 10.3 (p. 424).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 11.3 (pp. 390–396) and Exercises 11.3–11.4 (pp. 399–400).
+  Section 11.3 (pp. 390–396) and Exercises 11.3–11.4 (pp. 399–400; locators not verified, #5657).
 -/
 
 public section
@@ -172,7 +166,7 @@ namespace KeyExchange
 variable {T : Type} {K : T → Type}
 
 /-- A key-exchange protocol is correct when Alice and Bob output the same key on every honest
-execution ([KatzLindell2020], Section 11.3, p. 391). -/
+execution ([KatzLindell2020], Section 11.3, p. 391, locator not verified). -/
 @[expose]
 def Correct (protocol : KeyExchange T K) : Prop :=
   ∀ n, ∀ outcome ∈ (protocol.execute n).support, outcome.aliceKey = outcome.bobKey
@@ -199,7 +193,8 @@ enc_structure encView (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List 
   transcript : encT, key : (encK transcript) using ((encK transcript).injective)
 
 /-- The real view: run the protocol honestly and pair the transcript with Alice's key. This is
-what the adversary sees in `KE^eav` with hidden bit `0` ([KatzLindell2020], p. 391). -/
+what the adversary sees in `KE^eav` with hidden bit `0` ([KatzLindell2020], p. 391, locator not
+verified). -/
 @[expose]
 noncomputable def realView (execution : PMF (Outcome T K)) : PMF (View T K) := do
   let outcome ← execution
@@ -207,7 +202,7 @@ noncomputable def realView (execution : PMF (Outcome T K)) : PMF (View T K) := d
 
 /-- The ideal view: run the protocol honestly and pair the transcript with a fresh key drawn from
 `idealKey transcript`. This is what the adversary sees in `KE^eav` with hidden bit `1`
-([KatzLindell2020], p. 391). -/
+([KatzLindell2020], p. 391, locator not verified). -/
 @[expose]
 noncomputable def idealView (idealKey : (t : T) → PMF (K t)) (execution : PMF (Outcome T K)) :
     PMF (View T K) := do
@@ -256,8 +251,8 @@ def EavSecure (protocol : KeyExchange T K) (encT : T ↪ List Bool)
   Game.Indistinguishable protocol.realGame (protocol.idealGame idealKey)
     (Eavesdropper.IsPPT encT encK)
 
-/-- Security against eavesdroppers for bit-word keys ([KatzLindell2020], Definition 11.1, p. 392):
-the ideal key is a uniform `n`-bit word, independent of the transcript. -/
+/-- Security against eavesdroppers for bit-word keys ([KatzLindell2020], Definition 11.1, p. 392,
+locator not verified): the ideal key is a uniform `n`-bit word, independent of the transcript. -/
 abbrev EavSecureBits (protocol : KeyExchange T fun _ => List Bool) (encT : T ↪ List Bool) :
     Prop :=
   protocol.EavSecure encT (fun _ => encBits) fun n _ => BitString.uniformList n
@@ -331,11 +326,11 @@ variable {F} in
   h
 
 /-- The honest Diffie–Hellman execution in the group `d` ([KatzLindell2020], Construction 11.2,
-pp. 392–393). Alice draws a uniform exponent `x` and sends `d` and `hA = x • g`; Bob draws a
-uniform exponent `y` and sends `hB = y • g`. Alice outputs `x • hB` and Bob outputs `y • hA`.
-Both exponents are drawn exactly uniformly on `ZMod q` at the `PMF` level, an ideal sampler that
-no fair-coin machine with a strict polynomial time bound realizes exactly when `q` is not a power of
-two (#5293). -/
+pp. 392–393, locator not verified). Alice draws a uniform exponent `x` and sends `d` and
+`hA = x • g`; Bob draws a uniform exponent `y` and sends `hB = y • g`. Alice outputs `x • hB` and
+Bob outputs `y • hA`. Both exponents are drawn exactly uniformly on `ZMod q` at the `PMF` level,
+an ideal sampler that no fair-coin machine with a strict polynomial time bound realizes exactly
+when `q` is not a power of two (#5293). -/
 @[expose]
 noncomputable def dhExecution (d : F.Desc) : PMF (KeyExchange.Outcome F.DHTranscript F.DHKey) := do
   let x ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -344,8 +339,9 @@ noncomputable def dhExecution (d : F.Desc) : PMF (KeyExchange.Outcome F.DHTransc
   let hB := y • F.generator d
   return { transcript := ⟨d, hA, hB⟩, aliceKey := x • hB, bobKey := y • hA }
 
-/-- The Diffie–Hellman key-exchange protocol ([KatzLindell2020], Construction 11.2): Alice draws
-the group parameters `d` from `setup n`, then the parties run `dhExecution d`. -/
+/-- The Diffie–Hellman key-exchange protocol ([KatzLindell2020], Construction 11.2, locator not
+verified): Alice draws the group parameters `d` from `setup n`, then the parties run
+`dhExecution d`. -/
 @[expose]
 noncomputable def dhKeyExchange (setup : ℕ → PMF F.Desc) :
     KeyExchange F.DHTranscript F.DHKey where
@@ -362,15 +358,16 @@ theorem mem_support_dhExecution {d : F.Desc} {outcome : KeyExchange.Outcome F.DH
   supp_cases h [dhExecution] with ⟨x, y, rfl⟩
   exact ⟨x, y, by rw [smul_smul, smul_smul, mul_comm y x]⟩
 
-/-- Alice and Bob output the same key, `(x * y) • g` ([KatzLindell2020], p. 393). -/
+/-- Alice and Bob output the same key, `(x * y) • g` ([KatzLindell2020], p. 393, locator not
+verified). -/
 theorem dhKeyExchange_correct (setup : ℕ → PMF F.Desc) : (F.dhKeyExchange setup).Correct := by
   intro n outcome h
   supp_cases h [dhKeyExchange] with ⟨d, -, h⟩
   rcases F.mem_support_dhExecution h with ⟨_, _, rfl⟩
   rfl
 
-/-- The ideal key of [KatzLindell2020], Theorem 11.3 (p. 394): a uniform element of the group
-named in the transcript. -/
+/-- The ideal key of [KatzLindell2020], Theorem 11.3 (p. 394, locator not verified): a uniform
+element of the group named in the transcript. -/
 @[expose]
 noncomputable def dhIdealKey (transcript : F.DHTranscript) : PMF (F.DHKey transcript) :=
   (PMF.uniformOfFintype (ZMod (F.order transcript.groupParameters))).map
@@ -437,8 +434,8 @@ strict PPT eavesdropper distinguishes the transcript and Alice's key of `dhKeyEx
 whose parties draw their exponents exactly uniformly on `ZMod q` at the `PMF` level, from the
 transcript and a uniform element of the same group. Consumed by `DDH.dhKeyExchangeProb_eavSecure`,
 which replaces exact uniform exponent draws with the fair-coin sampler `sampleExp`. -/
-theorem DDH.dhKeyExchange_eavSecure_ideal {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.DDH setup) :
+private theorem DDH.dhKeyExchange_eavSecure_ideal {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) :
     (F.dhKeyExchange setup).EavSecure F.encDHTranscript F.encDHKey fun _ => F.dhIdealKey := by
   intro adversary hA
   simpa only [realGame_dhKeyExchange, idealGame_dhKeyExchange] using
@@ -537,13 +534,13 @@ theorem advantage_eavGame_dhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
   rw [← F.realGame_dhKeyExchange, ← F.idealGame_dhKeyExchange]
   game_trans using [hreal, le_rfl, hideal]
 
-/-- **Under DDH, Diffie–Hellman key exchange is secure against passive eavesdroppers**
+/-- Under DDH, fair-coin Diffie–Hellman key exchange is secure against passive eavesdroppers
 ([KatzLindell2020], Section 11.3, Theorem 11.3, p. 394, locator not verified; registration pending
 a source check against [KatzLindell2020] Chapter 11, #5657; compare the session-key
 indistinguishability remark of [BonehShoup2023], Section 10.1, p. 400): if `F.DDH setup` holds,
 then the fair-coin protocol `dhKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against
 uniform strict PPT eavesdroppers when the ideal key is the uniform group element `dhIdealKey`.
-Derived from `DDH.dhKeyExchange_eavSecure_ideal` and `advantage_bind_dhKeyExchangeProb_le` with
+Derived from the internal ideal-sampling step and `advantage_bind_dhKeyExchangeProb_le` with
 fair-coin sampling loss at most `4 / 2 ^ n`. -/
 theorem DDH.dhKeyExchangeProb_eavSecure {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.DDH setup) :
@@ -555,9 +552,9 @@ theorem DDH.dhKeyExchangeProb_eavSecure {F : PrimeOrderGroupFamily} {setup : ℕ
 
 /-! ### The man-in-the-middle attack -/
 
-/-- The outcome of the man-in-the-middle attack of [KatzLindell2020], Exercise 11.3 (p. 399):
-the view of Alice and of Bob, each made of the transcript that party sees and the key it outputs,
-and the keys the adversary computes for its sessions with each of them. -/
+/-- The outcome of the man-in-the-middle attack of [KatzLindell2020], Exercise 11.3 (p. 399,
+locator not verified): the view of Alice and of Bob, each made of the transcript that party sees
+and the key it outputs, and the keys the adversary computes for its sessions with each of them. -/
 structure DHMitmOutcome where
   /-- Alice's view: the transcript `(d, hA, hB')` with the substituted share `hB'`, and her key. -/
   aliceView : View F.DHTranscript F.DHKey
@@ -569,10 +566,10 @@ structure DHMitmOutcome where
   adversaryBobKey : F.DHKey bobView.transcript
 
 /-- The man-in-the-middle attack on Diffie–Hellman in the group `d` ([KatzLindell2020],
-Exercise 11.3, p. 399). Alice and Bob run Construction 11.2 honestly with exponents `x` and `y`.
-The adversary draws its own exponents `x'` and `y'`, delivers `hB' = y' • g` to Alice in place of
-`hB` and `hA' = x' • g` to Bob in place of `hA`, and computes `y' • hA` and `x' • hB`. Over a setup
-law, the attack draws `d` first. -/
+Exercise 11.3, p. 399, locator not verified). Alice and Bob run Construction 11.2 honestly with
+exponents `x` and `y`. The adversary draws its own exponents `x'` and `y'`, delivers `hB' = y' • g`
+to Alice in place of `hB` and `hA' = x' • g` to Bob in place of `hA`, and computes `y' • hA` and
+`x' • hB`. Over a setup law, the attack draws `d` first. -/
 @[expose]
 noncomputable def dhMitmExecution (d : F.Desc) : PMF F.DHMitmOutcome := do
   let x ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -620,7 +617,8 @@ end PrimeOrderGroupFamily
 
 namespace KeyExchange
 
-/-- A transcript of the protocol of [KatzLindell2020], Exercise 11.4: three bit words. -/
+/-- A transcript of the protocol of [KatzLindell2020], Exercise 11.4 (locator not verified):
+three bit words. -/
 structure XorTranscript where
   /-- Alice's first message `s = k ⊕ r`. -/
   aliceFirst : List Bool
@@ -640,9 +638,9 @@ def XorTranscript.xorAll (transcript : XorTranscript) : List Bool :=
   List.zipWith Bool.xor transcript.aliceSecond
     (List.zipWith Bool.xor transcript.aliceFirst transcript.bobReply)
 
-/-- The protocol of [KatzLindell2020], Exercise 11.4 (p. 400). Alice draws uniform `n`-bit words
-`k` and `r` and sends `s = k ⊕ r`; Bob draws a uniform `n`-bit word `t` and sends `u = s ⊕ t`;
-Alice sends `w = u ⊕ r`. Alice outputs `k` and Bob outputs `w ⊕ t`. -/
+/-- The protocol of [KatzLindell2020], Exercise 11.4 (p. 400, locator not verified). Alice draws
+uniform `n`-bit words `k` and `r` and sends `s = k ⊕ r`; Bob draws a uniform `n`-bit word `t` and
+sends `u = s ⊕ t`; Alice sends `w = u ⊕ r`. Alice outputs `k` and Bob outputs `w ⊕ t`. -/
 @[expose]
 noncomputable def xorKeyExchange : KeyExchange XorTranscript fun _ => List Bool where
   execute n := do
@@ -686,7 +684,8 @@ theorem mem_support_xorKeyExchange {n : ℕ} {outcome : Outcome XorTranscript fu
     BitString.length_of_mem_support_uniformList hr,
     BitString.length_of_mem_support_uniformList ht, rfl⟩
 
-/-- Alice and Bob output the same key ([KatzLindell2020], Exercise 11.4, p. 400). -/
+/-- Alice and Bob output the same key ([KatzLindell2020], Exercise 11.4, p. 400, locator not
+verified). -/
 theorem xorKeyExchange_correct : xorKeyExchange.Correct := by
   intro n outcome h
   obtain ⟨k, r, t, hk, hr, ht, rfl⟩ := mem_support_xorKeyExchange h
@@ -741,8 +740,8 @@ theorem isPPT_xorEavesdropper : xorEavesdropper.IsPPT encXorTranscript fun _ => 
     encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd encUnary _)
   exact (hkey.decide_eq' (by realize_ppt [XorTranscript.xorAll])).isPPTOn
 
-/-- **The XOR protocol is not secure against eavesdroppers** ([KatzLindell2020], Exercise 11.4,
-p. 400): the XOR of the three transcript words is the key, so the eavesdropper
+/-- The XOR protocol is not secure against eavesdroppers ([KatzLindell2020], Exercise 11.4,
+p. 400, locator not verified): the XOR of the three transcript words is the key, so the eavesdropper
 `xorEavesdropper` has advantage at least `1 / 2` at every parameter `n ≥ 1`. -/
 theorem not_eavSecureBits_xorKeyExchange : ¬ xorKeyExchange.EavSecureBits encXorTranscript :=
   fun h => not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num) <|

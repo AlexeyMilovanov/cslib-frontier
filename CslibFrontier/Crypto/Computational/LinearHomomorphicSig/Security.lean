@@ -28,18 +28,18 @@ reduces it tightly via a uniform strict-PPT co-CDH adversary (`lhsToCoCDHAdversa
 existing `PrimeOrderGroupFamily.CoCDH` assumption ([BonehShoup2023]) without introducing new
 hardness assumptions.
 
-* `lhsUnforgeabilityGame` / `LHSSecure`: formalizes BFKW09 Section 2 / Section 4.1 (`NCS_1`)
-  adaptive ROM unforgeability (Type 1 on unsigned identifiers and Type 2 on signed identifiers
-  when `w ≠ ∑ j, α j • basis j`, including mismatched-tag forgeries).
+* `lhsUnforgeabilityGame` / `LHSSecure`: formalizes [BonehFreemanKatzWaters2009] (`netcode.pdf`,
+  §3.1 Definition 4 and §4 `NCS_1`) adaptive ROM unforgeability (Type 1 on unsigned identifiers
+  and Type 2 on signed identifiers when `w ≠ ∑ j, α j • basis j`, including mismatched-tag
+  forgeries).
 * `succProbability_lhsUnforgeabilityGame_le`, `CoCDH.lhsSecure`,
-  `CoCDH.lhsSecure_of_description`: step toward formalizing and registering BFKW09 (`PKC 2009`,
-  Section 4.1, Theorem 1) adapted to explicit finite-precision `DecodablePairingGroupFamily` and
-  uniform strict-PPT `CoCDH`, adding explicit `(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) +
-  4 * tagDim n) / 2 ^ n` simulation/sampling and `2 * Q.choose 2 / 2 ^ idLen n`
-  identifier-collision statistical losses; adding the BFKW09 bibliography key and `register_result`
-  entry is deferred to a follow-up step once the bibliographic entry lands. The internal game-hop,
-  extraction, and PPT simulation lemmas in the companion submodules are local proof decomposition
-  for this step rather than separately numbered source statements.
+  `CoCDH.lhsSecure_of_description`: [BonehFreemanKatzWaters2009] (`netcode.pdf`, §4 `NCS_1`,
+  Theorem 6, p. 11; registered in `CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS`)
+  adapted to explicit finite-precision `DecodablePairingGroupFamily` and uniform strict-PPT
+  `CoCDH`, adding explicit `(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n`
+  simulation/sampling and `2 * Q.choose 2 / 2 ^ idLen n` identifier-collision statistical losses.
+  The internal game-hop, extraction, and PPT simulation lemmas in the companion submodules are
+  local proof decomposition for this result rather than separately numbered source statements.
 
 ## Main definitions
 
@@ -77,8 +77,9 @@ The proof is organized across six companion submodules under
 
 ## References
 
-* D. Boneh, D. Freeman, J. Katz, and B. Waters, *Signing a Linear Subspace: Signature Schemes for
-  Network Coding*, PKC 2009, Sections 2 and 4.1 (`NCS_1`, Theorem 1).
+* [D. Boneh, D. Freeman, J. Katz, and B. Waters, *Signing a Linear Subspace: Signature Schemes for
+  Network Coding*][BonehFreemanKatzWaters2009], authors' full version `netcode.pdf` (§3.1
+  Definition 4, §4 `NCS_1`, Theorem 6, p. 11).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 15.5.1 (co-CDH problem).
 -/
@@ -194,14 +195,15 @@ private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGr
     ring
   linarith [h1, h2, h3', h4, hsum]
 
-/-- Step toward registering BFKW09 (`PKC 2009`, Section 4.1, Theorem 1) for explicit
+/-- Concrete adaptive ROM unforgeability bound for the word-level `NCS_1` scheme
+([BonehFreemanKatzWaters2009], `netcode.pdf`, §4, Theorem 6, p. 11) over an explicit
 finite-precision `DecodablePairingGroupFamily` and uniform strict-PPT
-`PrimeOrderGroupFamily.CoCDH` ([BonehShoup2023]; bibliography and `register_result` deferred to a
-follow-up step): given a query budget `Q` valid on every well-formed encoded public key for every
-description `desc` in `(setup n).support`, the word-level `NCS_1` unforgeability success
-probability at security parameter `n` is bounded by twice the co-CDH success probability of
-`lhsToCoCDHAdversary` plus `(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n`
-simulation/sampling and `2 * Q.choose 2 / 2 ^ idLen n` birthday-collision losses. -/
+`PrimeOrderGroupFamily.CoCDH` ([BonehShoup2023]): given a query budget `Q` valid on every
+well-formed encoded public key for every description `desc` in `(setup n).support`, the word-level
+`NCS_1` unforgeability success probability at security parameter `n` is bounded by twice the
+co-CDH success probability of `lhsToCoCDHAdversary` plus
+`(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n` simulation/sampling and
+`2 * Q.choose 2 / 2 ^ idLen n` birthday-collision losses. -/
 theorem succProbability_lhsUnforgeabilityGame_le (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (dataDim tagDim idLen : ℕ → ℕ)
     (adversary : LHSAdversary) (n Q : ℕ)
@@ -296,12 +298,11 @@ private theorem exists_queryBound_lhsPK (P : DecodablePairingGroupFamily)
   refine (hQ (n, encLHSWordPublicKey P.G₀ pk) ?_).1
   enc_len
 
-/-- Step toward registering adaptive ROM unforgeability (`LHSSecure`) of the word-level BFKW09
-`NCS_1` linearly homomorphic signature scheme (`PKC 2009`, Section 4.1, Theorem 1) under the co-CDH
-assumption `P.G₀.CoCDH P.G₁ setup` ([BonehShoup2023]), with BFKW09 bibliography entry and
-`register_result` deferred to a follow-up step: holds for polynomial-time parameter schedules where
-`1 / 2 ^ idLen n` is negligible and every description in `(setup n).support` has encoding length
-bounded by a fixed polynomial in `n`. -/
+/-- Adaptive ROM unforgeability (`LHSSecure`) of the word-level `NCS_1` linearly homomorphic
+signature scheme ([BonehFreemanKatzWaters2009], `netcode.pdf`, §4, Theorem 6, p. 11) under the
+co-CDH assumption `P.G₀.CoCDH P.G₁ setup` ([BonehShoup2023]): holds for polynomial-time parameter
+schedules where `1 / 2 ^ idLen n` is negligible and every description in `(setup n).support` has
+encoding length bounded by a fixed polynomial in `n`. -/
 theorem CoCDH.lhsSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {dataDim tagDim idLen : ℕ → ℕ}
     (hcoCDH : P.G₀.CoCDH P.G₁ setup)
@@ -319,10 +320,10 @@ theorem CoCDH.lhsSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P
   negligible using fun n =>
     succProbability_lhsUnforgeabilityGame_le P setup dataDim tagDim idLen adversary n (Q n) (hQ n)
 
-/-- Step toward registering adaptive ROM unforgeability (`LHSSecure`) of the word-level BFKW09
-`NCS_1` scheme (`PKC 2009`, Section 4.1, Theorem 1; [BonehShoup2023]), with BFKW09 bibliography
-entry and `register_result` deferred to a follow-up step, for a deterministic family of group
-descriptions `description : ℕ → P.G₀.Desc` whose encoded length is polynomially bounded in `n`. -/
+/-- Adaptive ROM unforgeability (`LHSSecure`) of the word-level `NCS_1` scheme
+([BonehFreemanKatzWaters2009], `netcode.pdf`, §4, Theorem 6, p. 11; [BonehShoup2023]) for a
+deterministic family of group descriptions `description : ℕ → P.G₀.Desc` whose encoded length is
+polynomially bounded in `n`. -/
 theorem CoCDH.lhsSecure_of_description (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) {dataDim tagDim idLen : ℕ → ℕ}
     (hcoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))

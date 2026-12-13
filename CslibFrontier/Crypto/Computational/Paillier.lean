@@ -22,8 +22,9 @@ import Mathlib.FieldTheory.Finite.Basic
 /-!
 # Paillier encryption
 
-Paillier's public-key encryption scheme ([KatzLindell2020], Construction 15.11) over a modulus
-generator `gen` that outputs valid descriptions `(p, q)` of balanced moduli `N = p * q`:
+Paillier's public-key encryption scheme ([KatzLindell2020], Construction 15.11, locator not
+verified) over a modulus generator `gen` that outputs valid descriptions `(p, q)` of balanced
+moduli `N = p * q`:
 
 * key generation draws `(p, q) ← gen n` and outputs the public key `N` and the secret key
   `⟨N, φ(N)⟩`;
@@ -70,13 +71,13 @@ part of this file.
   in `CslibFrontier.Crypto.Computational.Paillier.Finite`, satisfies both conditions.
   `CslibFrontier.Crypto.Computational.Paillier.Statistical` bounds the statistical distance for
   the implemented word algorithms by `10 / 2 ^ n` when both modulus factors have at least `n`
-  bits. The IND-CPA reduction ([KatzLindell2020], Theorem 15.13) is in
+  bits. The IND-CPA reduction ([KatzLindell2020], Theorem 15.13, locator not verified) is in
   `CslibFrontier.Crypto.Computational.Paillier.Security`.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Construction 15.11 and Example 15.12.
+  Construction 15.11 and Example 15.12 (locators not verified).
 -/
 
 @[expose] public section
@@ -88,12 +89,12 @@ open Probability Turing.MultiTapeTM BalancedModulus
 /-! ### Arithmetic on natural numbers -/
 
 /-- The Paillier ciphertext `(1 + N) ^ m * r ^ N mod N ^ 2` ([KatzLindell2020],
-Construction 15.11). -/
+Construction 15.11, locator not verified). -/
 def ciphertext (N m r : ℕ) : ℕ := powMod (N ^ 2) (1 + N) m * powMod (N ^ 2) r N % N ^ 2
 
 /-- Paillier decryption of `c` with modulus `N` and totient `t` ([KatzLindell2020],
-Construction 15.11): `((c ^ t mod N ^ 2) - 1) / N * t⁻¹ mod N`, where `t⁻¹ mod N` is computed as
-`t ^ (t - 1) mod N`. -/
+Construction 15.11, locator not verified): `((c ^ t mod N ^ 2) - 1) / N * t⁻¹ mod N`, where
+`t⁻¹ mod N` is computed as `t ^ (t - 1) mod N`. -/
 def decryptNat (N t c : ℕ) : ℕ := (powMod (N ^ 2) c t - 1) / N * powMod N t (t - 1) % N
 
 /-- A Paillier ciphertext is `(1 + N) ^ m * r ^ N` modulo `N ^ 2`. -/
@@ -103,9 +104,10 @@ theorem natCast_ciphertext {N : ℕ} (hN : N ≠ 0) (m r : ℕ) :
   simp only [ciphertext, powMod_of_ne_zero hN2, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow,
     Nat.cast_add, Nat.cast_one]
 
-/-- **Correctness of Paillier decryption** ([KatzLindell2020], Construction 15.11): if
-`c ≡ (1 + N) ^ m * r ^ N (mod N ^ 2)` for some `r` coprime to `N`, and `gcd(N, φ(N)) = 1`, then
-decryption with the totient `φ(N)` returns `m mod N`. -/
+/-- Correctness of Paillier decryption ([KatzLindell2020], Construction 15.11, locator not
+verified; source audit tracked in #6060): if `c ≡ (1 + N) ^ m * r ^ N (mod N ^ 2)` for some `r`
+coprime to `N`, and `gcd(N, φ(N)) = 1`, then decryption with the totient `φ(N)` returns
+`m mod N`. -/
 theorem decryptNat_eq {N c m r : ℕ} (hN : 1 < N) (hcop : N.Coprime N.totient)
     (hr : r.Coprime N) (hc : (c : ZMod (N ^ 2)) = (1 + N) ^ m * (r : ZMod (N ^ 2)) ^ N) :
     decryptNat N N.totient c = m % N := by
@@ -128,23 +130,23 @@ theorem decryptNat_eq {N c m r : ℕ} (hN : 1 < N) (hcop : N.Coprime N.totient)
 
 /-! ### The scheme on binary words -/
 
-/-- **Paillier key generation** ([KatzLindell2020], Construction 15.11) over a modulus
-generator `gen`: draw `(p, q) ← gen n` and output the public key `N = p * q` and the secret key
-`⟨N, φ(N)⟩`, with `φ(N) = (p - 1) * (q - 1)`. -/
+/-- Paillier key generation ([KatzLindell2020], Construction 15.11, locator not verified; source
+audit tracked in #6060) over a modulus generator `gen`: draw `(p, q) ← gen n` and output the public
+key `N = p * q` and the secret key `⟨N, φ(N)⟩`, with `φ(N) = (p - 1) * (q - 1)`. -/
 noncomputable def keyGen (gen : ℕ → ProbComp Desc) (n : ℕ) : ProbComp (List Bool × List Bool) :=
   do
   let d ← gen n
   return (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))
 
-/-- **Paillier encryption** ([KatzLindell2020], Construction 15.11) of `m` under the public key
-`pk = N`: draw `r < N` from `n + |N|` fair coins, use `1` instead if `r` is not a unit modulo
-`N`, and output `(1 + N) ^ m * r ^ N mod N ^ 2`. -/
+/-- Paillier encryption ([KatzLindell2020], Construction 15.11, locator not verified; source audit
+tracked in #6060) of `m` under the public key `pk = N`: draw `r < N` from `n + |N|` fair coins, use
+`1` instead if `r` is not a unit modulo `N`, and output `(1 + N) ^ m * r ^ N mod N ^ 2`. -/
 noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : ℕ) : ProbComp (List Bool) := do
   let r ← ProbComp.sampleModNat (n + (encNat (ofBits pk)).length) (ofBits pk)
   return encNat (ciphertext (ofBits pk) m (unitOrOne (ofBits pk) r))
 
-/-- **Paillier decryption** ([KatzLindell2020], Construction 15.11) of `ct` under the secret key
-`sk = ⟨N, φ(N)⟩`. -/
+/-- Paillier decryption ([KatzLindell2020], Construction 15.11, locator not verified; source audit
+tracked in #6060) of `ct` under the secret key `sk = ⟨N, φ(N)⟩`. -/
 def decrypt (sk ct : List Bool) : List Bool :=
   encNat (decryptNat (ofBits (undelimit sk)) (ofBits (dropDelimited sk)) (ofBits ct))
 
@@ -237,9 +239,10 @@ private theorem decrypt_encProd (d : Desc) (c : ℕ) :
   rw [decrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat,
     ofBits_encNat, d.totient_eq]
 
-/-- **Perfect correctness of Paillier encryption** ([KatzLindell2020], Construction 15.11): for
-every key pair in the support of `keyGen gen n`, every message `m < N`, and every ciphertext `ct`
-in the support of `encrypt n pk m`, decryption returns `m`. -/
+/-- Perfect correctness of Paillier encryption ([KatzLindell2020], Construction 15.11, locator not
+verified; source audit tracked in #6060): for every key pair in the support of `keyGen gen n`,
+every message `m < N`, and every ciphertext `ct` in the support of `encrypt n pk m`, decryption
+returns `m`. -/
 theorem decrypt_encrypt {gen : ℕ → ProbComp Desc} {n : ℕ} {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support) {m : ℕ} (hm : m < ofBits keys.1)
     {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support) :

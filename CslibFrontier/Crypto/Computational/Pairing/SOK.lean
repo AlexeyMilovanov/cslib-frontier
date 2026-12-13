@@ -251,7 +251,7 @@ theorem isPPT_sokEavToDBDH {adversary : Eavesdropper P.SOKTranscript P.SOKKey}
 
 /-- Ideal-sampling step toward passive single-session SOK eavesdropper security under
 `DecisionBDH`. -/
-theorem DecisionBDH.sokKeyExchange_eavSecure_ideal {P : PairingGroupFamily}
+private theorem DecisionBDH.sokKeyExchange_eavSecure_ideal {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
     (P.sokKeyExchange setup).EavSecure P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
   intro adversary hA
