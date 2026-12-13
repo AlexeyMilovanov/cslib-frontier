@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.GoldwasserMicali
-import Mathlib.NumberTheory.LSeries.PrimesInAP
+import CslibFrontier.Crypto.Computational.CocksIBE.Security
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.Encryption.Bitwise
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 import CslibFrontier.Crypto.Game.CloseTo
@@ -18,10 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.NumberTheory.Bertrand
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Probability.PMF.Bool
 import Mathlib.NumberTheory.LSeries.WeakPNT
 
@@ -29,7 +24,8 @@ import Mathlib.NumberTheory.LSeries.WeakPNT
 # Goldwasser–Micali Encryption Tests (Algebraic, Textbook, and Word-Level)
 
 Consolidated tests for Goldwasser–Micali encryption, including `encKeyDesc` and
-`encModulusDesc` layout checks, textbook quadratic-residue behavior, and word-level security.
+`encModulusDesc` layout checks, textbook quadratic-residue behavior, word-level security, and
+shared Blum-generator satisfiability checks (including single-identity Cocks PKE).
 -/
 
 set_option linter.privateModule false
@@ -298,6 +294,12 @@ theorem size_blumWitnessGen (n : ℕ) :
 example (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (blumWitnessGen n)) :
     Encryption.INDCPA (blumKeyGen blumWitnessGen) encrypt :=
   indcpa_blumGoldwasserMicali isBlum_blumWitnessGen size_blumWitnessGen hQR
+
+/-- At `blumWitnessGen`, quadratic residuosity is also the only remaining premise for
+single-identity public-key Cocks IND-CPA security (`CocksIBE.indcpa_cocksPKE`). -/
+example (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (blumWitnessGen n)) :
+    Encryption.INDCPA (CocksIBE.keyGen blumWitnessGen) CocksIBE.encrypt :=
+  CocksIBE.indcpa_cocksPKE isBlum_blumWitnessGen size_blumWitnessGen hQR
 
 end CslibFrontierTests.Crypto.GoldwasserMicali
 
@@ -1038,26 +1040,37 @@ private theorem exists_bounded_blumModulusDesc (n : ℕ) :
 private noncomputable def blumBoundedWitnessGen (n : ℕ) : ProbComp ModulusDesc :=
   pure (exists_bounded_blumModulusDesc n).choose
 
+private theorem blumBoundedWitnessGen_spec (n : ℕ) :
+    ∀ d ∈ (ProbComp.eval (blumBoundedWitnessGen n)).support,
+      IsBlumModulus d.p d.q ∧
+      (n ≤ d.p.size ∧ n ≤ d.q.size) ∧
+      (d.p.size ≤ n + (M₀ + 3) ∧ d.q.size ≤ n + (M₀ + 3)) := by
+  intro d hd
+  simp only [blumBoundedWitnessGen, ProbComp.eval_pure, PMF.support_pure,
+    Set.mem_singleton_iff] at hd
+  exact hd ▸ (exists_bounded_blumModulusDesc n).choose_spec
+
 /-- All modulus hypotheses (`hbound`, `hblum`, `hsize`, `hupper`) of
 `wordINDCPA_blumGoldwasserMicali` hold simultaneously on `blumBoundedWitnessGen`, leaving
 `QuadraticResiduosityHard` as the sole hypothesis. -/
 theorem wordINDCPA_blumBoundedWitnessGen
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (blumBoundedWitnessGen n)) :
-    WordINDCPA (blumKeyGen blumBoundedWitnessGen) encryptWord := by
-  have hbound : PolynomiallyBounded (fun n => n + (M₀ + 3)) := by fun_prop
-  refine wordINDCPA_blumGoldwasserMicali hbound ?_ ?_ ?_ hQR
-  · intro n d hd
-    simp only [blumBoundedWitnessGen, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hd
-    exact hd ▸ (exists_bounded_blumModulusDesc n).choose_spec.1
-  · intro n d hd
-    simp only [blumBoundedWitnessGen, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hd
-    exact hd ▸ (exists_bounded_blumModulusDesc n).choose_spec.2.1
-  · intro n d hd
-    simp only [blumBoundedWitnessGen, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hd
-    exact hd ▸ (exists_bounded_blumModulusDesc n).choose_spec.2.2
+    WordINDCPA (blumKeyGen blumBoundedWitnessGen) encryptWord :=
+  wordINDCPA_blumGoldwasserMicali (by fun_prop : PolynomiallyBounded (fun n => n + (M₀ + 3)))
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).1)
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1)
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.2) hQR
+
+/-- All modulus hypotheses (`hbound`, `hblum`, `hsize`, `hupper`) of
+`CocksIBE.wordINDCPA_cocksPKE` also hold simultaneously on `blumBoundedWitnessGen`, leaving
+`QuadraticResiduosityHard` as the sole hypothesis. -/
+theorem wordINDCPA_cocksPKE_blumBoundedWitnessGen
+    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (blumBoundedWitnessGen n)) :
+    WordINDCPA (CocksIBE.keyGen blumBoundedWitnessGen) CocksIBE.encryptWord :=
+  CocksIBE.wordINDCPA_cocksPKE (by fun_prop : PolynomiallyBounded (fun n => n + (M₀ + 3)))
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).1)
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1)
+    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.2) hQR
 
 end CslibFrontierTests.Crypto.GoldwasserMicaliWord
 

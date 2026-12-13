@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -74,9 +74,10 @@ exponentially long public keys and `2⁻ⁿ` per-bit leakage fails `WordINDCPA`.
   `Cslib.Crypto.Encryption.computableInPolyTime_bitwiseDecrypt`,
   `Cslib.Crypto.Encryption.computableInPolyTime_bitwiseReEncrypt`,
   `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseEncrypt`,
-  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt`: efficiency and
-  support-level round-trip correctness of `bitwiseEncrypt`, `bitwiseDecrypt`, and
-  `bitwiseReEncrypt`.
+  `Cslib.Crypto.Encryption.bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt`,
+  `Cslib.Crypto.Encryption.toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le`: efficiency,
+  support-level round-trip correctness, and bitwise decryption-error union bound for
+  `bitwiseEncrypt`, `bitwiseDecrypt`, and `bitwiseReEncrypt`.
 * `Cslib.Crypto.Encryption.computableInPolyTime_validBoundedWords`: polynomial-time evaluation of
   `validBoundedWords maxLen` for unary polynomial-time `maxLen`.
 * `Cslib.Crypto.Encryption.isPPT_bitwiseToSingleAt`,
@@ -209,6 +210,65 @@ theorem bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt
       encBits_apply]
   rw [hrew]
   exact bitwiseDecrypt_bitwiseEncrypt hstep bits hct
+
+private theorem toOuterMeasure_mapM_decrypt_ne_le
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {decrypt : List Bool → List Bool → Bool} {n : ℕ} {pk sk : List Bool} {ε : ℝ≥0∞}
+    (herr : ∀ b : Bool,
+      (ProbComp.eval (encrypt n pk b)).toOuterMeasure {ct | decrypt sk ct ≠ b} ≤ ε)
+    (bits : List Bool) :
+    (ProbComp.eval (bits.mapM (encrypt n pk))).toOuterMeasure
+        {cts | cts.map (decrypt sk) ≠ bits} ≤ (bits.length : ℝ≥0∞) * ε := by
+  induction bits with
+  | nil =>
+    have h0 : (ProbComp.eval (([] : List Bool).mapM (encrypt n pk))).toOuterMeasure
+        {cts | cts.map (decrypt sk) ≠ []} = 0 := by
+      rw [List.mapM_nil, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply]
+      simp only [Set.mem_ofPred_eq, List.map_nil, ne_eq, not_true_eq_false, ↓reduceIte]
+    rw [h0]; exact zero_le
+  | cons b bs ih =>
+    have hrew : ProbComp.eval ((b :: bs).mapM (encrypt n pk)) =
+        (ProbComp.eval (encrypt n pk b)).bind fun c₀ =>
+          (ProbComp.eval (bs.mapM (encrypt n pk))).map (c₀ :: ·) := by
+      simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+        Function.comp_def]
+    rw [hrew]
+    refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ {c₀ | decrypt sk c₀ ≠ b}
+      {cts : List (List Bool) | cts.map (decrypt sk) ≠ b :: bs} ((bs.length : ℝ≥0∞) * ε)
+      fun c₀ _ hc₀ => ?_).trans ?_
+    · have hdec : decrypt sk c₀ = b := not_not.mp hc₀
+      rw [PMF.toOuterMeasure_map_apply]
+      have hset : (c₀ :: ·) ⁻¹' {cts | List.map (decrypt sk) cts ≠ b :: bs} =
+          {rest | rest.map (decrypt sk) ≠ bs} := by
+        ext rest
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.map_cons, hdec, ne_eq,
+          List.cons.injEq, true_and]
+      rw [hset]
+      exact ih
+    · refine (add_le_add (herr b) le_rfl).trans_eq ?_
+      simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+
+/-- Union bound for bitwise decryption error: if decrypting a single bit encrypted by
+`encrypt n pk` fails with probability at most `ε`, then decrypting a word `bits` encrypted by
+`bitwiseEncrypt encrypt n pk bits` fails with probability at most `bits.length * ε`. -/
+theorem toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {decrypt : List Bool → List Bool → Bool} {n : ℕ} {pk sk : List Bool} {ε : ℝ≥0∞}
+    (herr : ∀ b : Bool,
+      (ProbComp.eval (encrypt n pk b)).toOuterMeasure {ct | decrypt sk ct ≠ b} ≤ ε)
+    (bits : List Bool) :
+    (ProbComp.eval (bitwiseEncrypt encrypt n pk bits)).toOuterMeasure
+        {ct | bitwiseDecrypt decrypt sk ct ≠ bits} ≤ (bits.length : ℝ≥0∞) * ε := by
+  have hrew : ProbComp.eval (bitwiseEncrypt encrypt n pk bits) =
+      (ProbComp.eval (bits.mapM (encrypt n pk))).map (encList encBits) := by
+    simp only [bitwiseEncrypt, ProbComp.eval_map]
+  rw [hrew, PMF.toOuterMeasure_map_apply]
+  have hset : encList encBits ⁻¹' {ct | bitwiseDecrypt decrypt sk ct ≠ bits} =
+      {cts | cts.map (decrypt sk) ≠ bits} := by
+    ext cts
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, bitwiseDecrypt_encList]
+  rw [hset]
+  exact toOuterMeasure_mapM_decrypt_ne_le herr bits
 
 /-- Admissibility predicate for equal-length bit-word challenges of length at most `maxLen n`. -/
 @[expose]

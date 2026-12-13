@@ -205,7 +205,7 @@ private theorem advantage_gameOn_hybridZero_le (k : ℕ) (gen : ℕ → ProbComp
     have hqr : (uniformQR d).bind (fun s => cont (s : ZMod d.modulus).val) =
         (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun u =>
           cont (powMod d.modulus (unitOrOne d.modulus u.val.val) 2) := by
-      rw [← uniform_units_map_sq d, PMF.bind_map]
+      rw [uniformQR, ← uniform_units_map_sq d.p d.q, PMF.bind_map]
       congr 1 with u : 1
       have hcop : Nat.gcd u.val.val d.modulus = 1 := ZMod.val_coe_unit_coprime u
       have huo : unitOrOne d.modulus u.val.val = u.val.val := by simp [unitOrOne, hcop]

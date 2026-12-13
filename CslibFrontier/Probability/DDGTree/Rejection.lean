@@ -17,11 +17,9 @@ import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
 
 /-!
 # Exact fair-bit block-rejection sampling and capped trials
@@ -47,7 +45,10 @@ Instantiating `BlockRejectionSpec` with binary decoding yields:
 * `dyadicFinRejectionSpec` using `UniformNat.dyadicSize n` (`Nat.log 2 n + 1` bits per trial),
   giving `t`-trial failure probability at most `(1 / 2) ^ t` for all `n ≥ 1`;
 * `subsetDyadicSpec` for exact uniform sampling on a nonempty subset `S : Finset α` inside an
-  indexed range `Fin m → α`.
+  indexed range `Fin m → α`;
+* `natPredRejectionSpec` for exact uniform sampling on a nonempty finset `S : Finset α` encoded by
+  injective canonical representatives `< 2 ^ width` and characterized by a Boolean predicate
+  `pred : ℕ → Bool`.
 
 ## Main definitions
 
@@ -56,8 +57,8 @@ Instantiating `BlockRejectionSpec` with binary decoding yields:
   decoder, optional law, and fallback completion.
 * `Cslib.Probability.BlockRejectionSpec.toDDGTree`: exact unbounded `DDGTree` of a block sampler.
 * `Cslib.Probability.finCutoffSpec`, `uniformFinRejectionSpec`, `uniformFinTree`,
-  `dyadicFinRejectionSpec`, `subsetDyadicSpec`: exact bounded-integer and subset fair-bit rejection
-  samplers.
+  `dyadicFinRejectionSpec`, `subsetDyadicSpec`, `natPredRejectionSpec`: exact bounded-integer,
+  subset, and natural-predicate fair-bit rejection samplers.
 
 ## Main results
 
@@ -79,6 +80,10 @@ Instantiating `BlockRejectionSpec` with binary decoding yields:
   flip bounds, and exponential trial-failure decay.
 * `Cslib.Probability.subsetDyadicSpec_generates`,
   `Cslib.Probability.expectedFlips_subsetDyadicSpec`: exact subset generation and expected flips.
+* `Cslib.Probability.acceptProb_natPredRejectionSpec`,
+  `Cslib.Probability.singleLaw_natPredRejectionSpec_eq_mul`,
+  `Cslib.Probability.rejectProb_natPredRejectionSpec_le`: acceptance probability, exact
+  target-proportional single-block law, and rejection bound for natural-predicate block samplers.
 
 ## References
 
@@ -87,7 +92,7 @@ Instantiating `BlockRejectionSpec` with binary decoding yields:
 
 public section
 
-open scoped ENNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF
 open Filter Topology
 
 namespace Cslib.Probability
@@ -637,5 +642,124 @@ theorem expectedFlips_subsetDyadicSpec {α : Type*} [DecidableEq α] {m : ℕ} {
   rw [BlockRejectionSpec.expectedFlips_toDDGTree _ (Nat.succ_pos (Nat.log 2 m)),
     acceptProb_subsetDyadicSpec hinj hcov]
   exact div_div_natCast hS.card_ne_zero
+
+/-! ### Natural-predicate rejection sampling -/
+
+/-- Block-rejection specification drawing `width` fair bits and accepting their binary value `a`
+whenever `pred a = true`. -/
+@[expose] def natPredRejectionSpec (width : ℕ) (pred : ℕ → Bool) : BlockRejectionSpec ℕ where
+  width := width
+  attempt w :=
+    let a := BitString.binaryValue w
+    if pred a then some a else none
+
+private theorem singleLaw_natPredRejectionSpec_some {width : ℕ} {pred : ℕ → Bool}
+    (hlt : ∀ a, pred a = true → a < 2 ^ width) (a : ℕ) :
+    (natPredRejectionSpec width pred).singleLaw (some a) =
+      if pred a then ((2 ^ width : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
+  let g : ℕ → Option ℕ := fun v => if pred v then some v else none
+  change ((BitString.uniformList width).map (g ∘ BitString.binaryValue)) (some a) = _
+  rw [← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp]
+  split_ifs with ha
+  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨a, hlt a ha⟩) (by simp [g, ha])]
+    · simp [PMF.uniformOfFintype_apply]
+    · intro j _ hj
+      simp only [Function.comp_apply, g] at hj
+      split_ifs at hj
+      simp_all [Fin.ext_iff]
+  · exact PMF.map_apply_eq_zero_of_forall_ne _ fun j _ hj => by
+      simp only [Function.comp_apply, g] at hj
+      split_ifs at hj
+      simp_all
+
+/-- Acceptance probability of `natPredRejectionSpec width pred` when `pred` characterizes the
+injective `toNat`-image of a finset `S` lying strictly below `2 ^ width`. -/
+theorem acceptProb_natPredRejectionSpec {α : Type*} {width : ℕ} {pred : ℕ → Bool}
+    {S : Finset α} {toNat : α → ℕ}
+    (hinj : Set.InjOn toNat S) (hlt : ∀ u ∈ S, toNat u < 2 ^ width)
+    (hpred : ∀ a, pred a = true ↔ ∃ u ∈ S, toNat u = a) :
+    (natPredRejectionSpec width pred).acceptProb =
+      (S.card : ℝ≥0∞) / ((2 ^ width : ℕ) : ℝ≥0∞) := by
+  classical
+  have hlt' : ∀ a, pred a = true → a < 2 ^ width := fun a ha => by
+    obtain ⟨u, hu, rfl⟩ := (hpred a).mp ha
+    exact hlt u hu
+  rw [BlockRejectionSpec.acceptProb_eq_tsum_some, tsum_eq_sum (s := S.image toNat)]
+  · trans ∑ _a ∈ S.image toNat, ((2 ^ width : ℕ) : ℝ≥0∞)⁻¹
+    · refine Finset.sum_congr rfl fun a ha => ?_
+      obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp ha
+      rw [singleLaw_natPredRejectionSpec_some hlt', ite_eq_left ((hpred _).mpr ⟨u, hu, rfl⟩)]
+    · rw [Finset.sum_const, Finset.card_image_of_injOn hinj, nsmul_eq_mul, div_eq_mul_inv]
+  · intro a ha
+    rw [singleLaw_natPredRejectionSpec_some hlt']
+    split_ifs with hpa
+    · obtain ⟨u, hu, rfl⟩ := (hpred a).mp hpa
+      exact absurd (Finset.mem_image_of_mem toNat hu) ha
+    · rfl
+
+/-- Single-block accepted outcomes of `natPredRejectionSpec width pred` are exact uniform draws on
+`S.image toNat` scaled by `acceptProb`. -/
+theorem singleLaw_natPredRejectionSpec_eq_mul {α : Type*} {width : ℕ} {pred : ℕ → Bool}
+    {S : Finset α} [Nonempty S] {toNat : α → ℕ}
+    (hinj : Set.InjOn toNat S) (hlt : ∀ u ∈ S, toNat u < 2 ^ width)
+    (hpred : ∀ a, pred a = true ↔ ∃ u ∈ S, toNat u = a) (a : ℕ) :
+    (natPredRejectionSpec width pred).singleLaw (some a) =
+      (natPredRejectionSpec width pred).acceptProb *
+        ((PMF.uniformOfFintype S).map fun u => toNat u.val) a := by
+  classical
+  have hlt' : ∀ b, pred b = true → b < 2 ^ width := fun b hb => by
+    obtain ⟨u, hu, rfl⟩ := (hpred b).mp hb
+    exact hlt u hu
+  have hlaw : ((PMF.uniformOfFintype S).map fun u => toNat u.val) a =
+      if pred a then (S.card : ℝ≥0∞)⁻¹ else 0 := by
+    split_ifs with ha
+    · obtain ⟨u, hu, rfl⟩ := (hpred a).mp ha
+      rw [PMF.map_apply_eq_of_unique _ (a₀ := (⟨u, hu⟩ : S)) (b := toNat u) rfl fun v _ hv =>
+        Subtype.ext (hinj v.property hu hv)]
+      simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
+    · exact PMF.map_apply_eq_zero_of_forall_ne _ fun v _ hv =>
+        ha ((hpred _).mpr ⟨v.val, v.property, hv⟩)
+  rw [singleLaw_natPredRejectionSpec_some hlt', acceptProb_natPredRejectionSpec hinj hlt hpred,
+    hlaw]
+  split_ifs with ha
+  · obtain ⟨⟨u, hu⟩⟩ := (inferInstance : Nonempty S)
+    have hne : (S.card : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Finset.card_pos.mpr ⟨u, hu⟩).ne'
+    rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel hne (ENNReal.natCast_ne_top _),
+      one_mul]
+  · rw [mul_zero]
+
+/-- If `2 ^ width ≤ k * S.card` (`0 < k`), then a single rejection block of
+`natPredRejectionSpec width pred` rejects with probability at most `(k - 1) / k`. -/
+theorem rejectProb_natPredRejectionSpec_le {α : Type*} {width : ℕ} {pred : ℕ → Bool}
+    {S : Finset α} {toNat : α → ℕ}
+    (hinj : Set.InjOn toNat S) (hlt : ∀ u ∈ S, toNat u < 2 ^ width)
+    (hpred : ∀ a, pred a = true ↔ ∃ u ∈ S, toNat u = a)
+    {k : ℕ} (hk : 0 < k) (hbound : 2 ^ width ≤ k * S.card) :
+    (natPredRejectionSpec width pred).rejectProb ≤
+      ((((k - 1 : ℕ) : ℝ≥0) / (k : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+  have hk_ne : (k : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hk.ne'
+  have hk_neE : (k : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hk.ne'
+  have hacc : ((1 / (k : ℝ≥0) : ℝ≥0) : ℝ≥0∞) ≤ (natPredRejectionSpec width pred).acceptProb := by
+    rw [ENNReal.coe_div hk_ne, ENNReal.coe_one, ENNReal.coe_natCast,
+      acceptProb_natPredRejectionSpec hinj hlt hpred,
+      ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _))]
+    calc
+      (1 / (k : ℝ≥0∞)) * ((2 ^ width : ℕ) : ℝ≥0∞)
+        ≤ (1 / (k : ℝ≥0∞)) * ((k * S.card : ℕ) : ℝ≥0∞) := by gcongr
+      _ = (S.card : ℝ≥0∞) := by
+        rw [Nat.cast_mul, ← mul_assoc, one_div,
+          ENNReal.inv_mul_cancel hk_neE (ENNReal.natCast_ne_top _), one_mul]
+  have hsub : ((1 : ℝ≥0) - 1 / (k : ℝ≥0)) = ((k - 1 : ℕ) : ℝ≥0) / (k : ℝ≥0) := by
+    have h1 : (1 / (k : ℝ≥0)) ≤ 1 := div_le_one_of_le₀ (by exact_mod_cast hk) zero_le
+    rw [← NNReal.coe_inj, NNReal.coe_sub h1, NNReal.coe_div, NNReal.coe_div, NNReal.coe_one,
+      NNReal.coe_natCast, NNReal.coe_natCast, Nat.cast_sub hk, Nat.cast_one]
+    field_simp [Nat.cast_ne_zero.mpr hk.ne']
+  calc
+    (natPredRejectionSpec width pred).rejectProb
+      = 1 - (natPredRejectionSpec width pred).acceptProb :=
+        (ENNReal.sub_sub_cancel ENNReal.one_ne_top
+          (natPredRejectionSpec width pred).rejectProb_le_one).symm
+    _ ≤ ((1 : ℝ≥0) : ℝ≥0∞) - ((1 / (k : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := tsub_le_tsub_left hacc 1
+    _ = ((((k - 1 : ℕ) : ℝ≥0) / (k : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_sub, hsub]
 
 end Cslib.Probability

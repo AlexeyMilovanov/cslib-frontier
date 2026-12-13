@@ -12,8 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Tactic.RealizePPT
@@ -52,6 +54,8 @@ is always a unit, and the replacement is computable in polynomial time.
 * `Cslib.Crypto.Game.advantage_sampleModNat_units_le`: for `N = p * q` with `n`-bit primes,
   replacing `ProbComp.sampleModNat (n + |N|) N` by a uniform unit changes the advantage of any
   continuation by at most `5 / 2 ^ n`.
+* `Cslib.Crypto.closeTo_sampleModNat_unitOrOne`: `CloseTo` form of `advantage_sampleModNat_units_le`
+  after guarding with `unitOrOne`.
 -/
 
 public section
@@ -171,5 +175,23 @@ theorem computableInPolyTime_unitOrOne {α : Type} {input : α ↪ List Bool} {N
     ComputableInPolyTime (fun a => unitOrOne (N a) (r a)) input encNat := by
   have _ := @ComputableInPolyTime.binary_gcd'
   realize_ppt [unitOrOne]
+
+/-- Replacing `unitOrOne (p * q) <$> ProbComp.sampleModNat (n + |N|) N` by a uniform unit in
+`(ZMod (p * q))ˣ` changes distributions by at most `5 / 2 ^ n` in `CloseTo` when `p` and `q` are
+distinct `n`-bit primes. -/
+theorem closeTo_sampleModNat_unitOrOne {p q n : ℕ} [NeZero (p * q)] (hp : p.Prime)
+    (hq : q.Prime) (hpq : p ≠ q) (hpn : n ≤ p.size) (hqn : n ≤ q.size) :
+    CloseTo
+      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (p * q)).length)
+        (p * q))).map (unitOrOne (p * q)))
+      ((PMF.uniformOfFintype (ZMod (p * q))ˣ).map fun u => u.val.val)
+      ((5 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  classical
+  refine Game.closeTo_of_advantage_decide_le fun E => ?_
+  have h := Game.advantage_sampleModNat_units_le hp hq hpq hpn hqn
+    fun r => PMF.pure (decide (unitOrOne (p * q) r ∈ E))
+  simp only [unitOrOne_val_coe_unit] at h
+  rw [PMF.map_comp, PMF.map_comp]
+  simpa only [PMF.map, Function.comp_def] using h
 
 end Cslib.Crypto

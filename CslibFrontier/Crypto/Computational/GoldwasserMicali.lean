@@ -19,16 +19,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -175,10 +169,6 @@ def encKeyDesc : KeyDesc ↪ List Bool :=
 def ciphertext (N z : ℕ) (m : Bool) (r : ℕ) : ℕ :=
   (if m then z else 1) * powMod N r 2 % N
 
-/-- Quadratic-residuosity test modulo `p * q` via Euler's criterion modulo `p` and `q`. -/
-def isQuadResidueNat (p q c : ℕ) : Bool :=
-  (powMod p c ((p - 1) / 2) == 1) && (powMod q c ((q - 1) / 2) == 1)
-
 /-- Goldwasser–Micali decryption ([KatzLindell2020], Construction 15.28): return `false` on
 quadratic residues and `true` otherwise. -/
 def decryptNat (p q c : ℕ) : Bool := !isQuadResidueNat p q c
@@ -201,42 +191,6 @@ theorem ciphertext_eq_unit_val {N z r : ℕ} [NeZero N] (hz : z.Coprime N) (hr :
     natCast_ciphertext (NeZero.ne N), Units.val_mul, Units.val_pow_eq_pow_val]
   congr 1
   cases m <;> simp [ZMod.coe_unitOfCoprime]
-
-private theorem powMod_half_eq_one_iff_isSquare (P : ℕ) [Fact P.Prime] (hP : 2 < P)
-    (c : ℕ) (v : (ZMod P)ˣ) (hcv : (c : ZMod P) = v.val) :
-    powMod P c ((P - 1) / 2) = 1 ↔ IsSquare v := by
-  have hhalf : (P - 1) / 2 = P / 2 := by
-    have := Nat.odd_iff.mp ((Fact.out : P.Prime).odd_of_ne_two (by omega)); omega
-  have hmod : powMod P c ((P - 1) / 2) = 1 ↔ (c : ZMod P) ^ (P / 2) = 1 := by
-    rw [powMod_of_ne_zero (by omega), ← hhalf]
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · simpa only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_one] using
-        congrArg (Nat.cast : ℕ → ZMod P) h
-    · have : Fact (1 < P) := ⟨by omega⟩
-      simpa only [← Nat.cast_pow, ZMod.val_natCast, ZMod.val_one] using congrArg ZMod.val h
-  rw [hmod, hcv, ← ZMod.euler_criterion P v.ne_zero]
-  exact ⟨fun ⟨x, hx⟩ => ⟨Units.mk0 x (by rintro rfl; exact v.ne_zero (by rw [hx, mul_zero])),
-    Units.ext hx⟩, fun ⟨x, hx⟩ => ⟨x.val, congrArg Units.val hx⟩⟩
-
-/-- Euler's criterion on `(ZMod (d.p * d.q))ˣ`: `isQuadResidueNat d.p d.q` decides `IsSquare u`. -/
-theorem isQuadResidueNat_unit_eq (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
-    isQuadResidueNat d.p d.q u.val.val = decide (IsSquare u) := by
-  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-  have hcast {R : Type} [CommRing R] (f : ZMod (d.p * d.q) →+* R) :
-      (u.val.val : R) = f u.val := by
-    rw [← map_natCast f, ZMod.natCast_zmod_val]
-  have hp := powMod_half_eq_one_iff_isSquare d.p d.two_lt_p u.val.val
-    (ZMod.unitsChineseRemainder hcop u).1
-    ((hcast ((RingHom.fst _ _).comp (ZMod.chineseRemainder hcop).toRingHom)).trans
-      (ZMod.coe_unitsChineseRemainder_fst hcop u).symm)
-  have hq := powMod_half_eq_one_iff_isSquare d.q d.two_lt_q u.val.val
-    (ZMod.unitsChineseRemainder hcop u).2
-    ((hcast ((RingHom.snd _ _).comp (ZMod.chineseRemainder hcop).toRingHom)).trans
-      (ZMod.coe_unitsChineseRemainder_snd hcop u).symm)
-  unfold isQuadResidueNat
-  exact Bool.eq_iff_iff.mpr (by
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, hp, hq,
-      ZMod.isSquare_iff_unitsChineseRemainder hcop u])
 
 /-- `decryptNat d.p d.q` decides non-squareness on `(ZMod (d.p * d.q))ˣ`. -/
 theorem decryptNat_unit_eq (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
@@ -313,13 +267,6 @@ theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool}
     (hm : ComputableInPolyTime m input encBool) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => ciphertext (N a) (z a) (m a) (r a)) input encNat := by
   realize_ppt [ciphertext]
-
-/-- `isQuadResidueNat` is computable in polynomial time. -/
-theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
-    {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
-    (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
-    ComputableInPolyTime (fun a => isQuadResidueNat (p a) (q a) (c a)) input encBool := by
-  realize_ppt [isQuadResidueNat]
 
 /-- `decryptNat` is computable in polynomial time. -/
 @[local fun_prop]
@@ -686,10 +633,8 @@ theorem computableInPolyTime_blumPublicKey :
 theorem isPPTOn_blumKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (blumKeyGen gen) := by
-  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc (encProd encNat encNat) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
-  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  have _ := computableInPolyTime_modulusDesc_p
+  have _ := computableInPolyTime_modulusDesc_q
   have _ := computableInPolyTime_blumPublicKey
   realize_ppt [blumKeyGen]
 

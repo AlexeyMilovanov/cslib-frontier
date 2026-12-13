@@ -11,13 +11,9 @@ public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Scheme
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordDecoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -50,9 +46,8 @@ within `5 / 2 ^ n` of uniform quadratic-residue squaring (`advantage_rabinSample
 
 ## Main results
 
-* `Cslib.Crypto.BlumGoldwasser.uniform_units_map_sq`,
-  `Cslib.Crypto.BlumGoldwasser.uniformQR_map_sq`: squaring sends uniform units to uniform quadratic
-  residues and preserves uniform quadratic residues.
+* `Cslib.Crypto.BlumGoldwasser.uniformQR_map_sq`: squaring preserves uniform quadratic residues
+  modulo a Blum integer.
 * `Cslib.Crypto.BlumGoldwasser.advantage_rabinSample_qr_le`: the dyadic Rabin challenge law is
   within `5 / 2 ^ n` of uniform quadratic-residue squaring.
 * `Cslib.Crypto.BlumGoldwasser.isPPTOn_rabinGLInverter`: uniform strict-PPT certificate for
@@ -98,32 +93,9 @@ private theorem listDot_ofFn_bits {L : ℕ} (a : ℕ) (query : BitString L) :
 /-! ### Uniformity of quadratic residues under squaring -/
 
 /-- Uniform distribution on the quadratic residues in `(ZMod d.modulus)ˣ`. -/
-noncomputable def uniformQR (d : BlumDesc) : PMF (ZMod d.modulus)ˣ :=
+@[expose] noncomputable def uniformQR (d : BlumDesc) : PMF (ZMod d.modulus)ˣ :=
   letI : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
-  PMF.uniformOfFinset (quadResidueSet d.p d.q) (by
-    refine ⟨1, ?_⟩
-    rw [mem_quadResidueSet_iff, Subgroup.mem_square]
-    exact ⟨1, (mul_one 1).symm⟩)
-
-/-- Squaring sends a uniform unit modulo `p * q` to a uniform quadratic residue. -/
-theorem uniform_units_map_sq (d : BlumDesc) [NeZero (d.p * d.q)] :
-    (PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map (fun u => u ^ 2) = uniformQR d := by
-  classical
-  unfold uniformQR
-  let sqHom : (ZMod (d.p * d.q))ˣ →* Subgroup.square (ZMod (d.p * d.q))ˣ :=
-    { toFun := fun u => ⟨u ^ 2, ⟨u, sq u⟩⟩
-      map_one' := by ext; simp
-      map_mul' := fun a b => by ext; simp [mul_pow] }
-  have hsurj : Function.Surjective sqHom := by
-    rintro ⟨x, u, rfl⟩
-    exact ⟨u, by ext; simp [sqHom, sq]⟩
-  let e : Subgroup.square (ZMod (d.p * d.q))ˣ ≃ quadResidueSet d.p d.q :=
-    Equiv.subtypeEquivRight fun x => (mem_quadResidueSet_iff d.p d.q x).symm
-  rw [show (fun u : (ZMod (d.p * d.q))ˣ => u ^ 2) = Subtype.val ∘ sqHom from rfl, ← PMF.map_comp,
-    Probability.PMF.uniformOfFintype_map_monoidHom sqHom hsurj]
-  have : Nonempty (quadResidueSet d.p d.q) := ⟨e 1⟩
-  rw [← Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)]
-  relabel_uniform e
+  PMF.uniformOfFinset (quadResidueSet d.p d.q) (quadResidueSet_nonempty d.p d.q)
 
 /-- Squaring preserves the uniform distribution on quadratic residues modulo a Blum integer. -/
 theorem uniformQR_map_sq (d : BlumDesc) :
@@ -192,7 +164,7 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
           K (s : ZMod d.modulus).val :=
       (PMF.bind_map (uniformQR d) (fun s : (ZMod d.modulus)ˣ => s ^ 2)
         (fun s => K (s : ZMod d.modulus).val)).symm
-    rw [hsq, uniformQR_map_sq d, ← uniform_units_map_sq d, PMF.bind_map]
+    rw [hsq, uniformQR_map_sq d, uniformQR, ← uniform_units_map_sq d.p d.q, PMF.bind_map]
     congr 1 with u : 1
     simp only [Function.comp_def, rabinEval, Units.val_pow_eq_pow_val, ← ZMod.val_natCast,
       Nat.cast_pow, ZMod.natCast_zmod_val]

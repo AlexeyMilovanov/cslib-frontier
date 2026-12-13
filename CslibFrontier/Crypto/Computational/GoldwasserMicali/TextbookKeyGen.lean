@@ -13,14 +13,10 @@ public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Languages.Probabilistic.RejectionSampling
-import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -125,17 +121,12 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 @[expose] def isNonresidueModPrime (p a : ℕ) : Bool :=
   decide (0 < a) && decide (a < p) && (powMod p a ((p - 1) / 2) == p - 1)
 
-private def qnrRejectionSpec (p : ℕ) : BlockRejectionSpec ℕ where
-  width := (encNat p).length
-  attempt w :=
-    let a := BitString.binaryValue w
-    if isNonresidueModPrime p a then some a else none
-
 /-- Capped strict-PPT sampler for a quadratic nonresidue modulo `p` at security parameter `n`:
 run `3 * (n + 1)` independent `(encNat p).length`-bit fair-coin rejection blocks testing
 `isNonresidueModPrime p ∘ BitString.binaryValue`, returning `1` if all blocks reject. -/
 noncomputable def sampleNonresidueModPrime (n p : ℕ) : ProbComp ℕ :=
-  ProbComp.sampleBlockCapped (qnrRejectionSpec p) 1 (3 * (n + 1))
+  ProbComp.sampleBlockCapped
+    (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)) 1 (3 * (n + 1))
 
 /-- For an odd prime `p`, `isNonresidueModPrime p a` holds iff `a` is the canonical natural
 representative of a non-square unit in `(ZMod p)ˣ`. -/
@@ -304,7 +295,7 @@ theorem isPPTOn_sampleNonresidueModPrime {α : Type} {input : α ↪ List Bool}
     {n p : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
     (hp : ComputableInPolyTime p input encNat) :
     IsPPTOn input encNat (fun x => sampleNonresidueModPrime (n x) (p x)) := by
-  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [qnrRejectionSpec]) ?_
+  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [natPredRejectionSpec]) ?_
     (.const 1)
   exact ComputableInPolyTime.ite (by realize_ppt)
     ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
@@ -315,10 +306,8 @@ attribute [local fun_prop] isPPTOn_sampleNonresidueModPrime
 theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) := by
-  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc
-      (encProd encNat encNat) := .of_eq fun _ => rfl
-  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
-  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  have _ := computableInPolyTime_modulusDesc_p
+  have _ := computableInPolyTime_modulusDesc_q
   realize_ppt [textbookKeyGen, textbookPublicKey]
 
 /-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `publicKeyLaw`, and correctness -/
@@ -354,96 +343,24 @@ private noncomputable def primeNonresidueLaw (p : ℕ) [Fact p.Prime] (hp : 2 < 
   letI : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
   (PMF.uniformOfFintype (primeNonresidues p)).map fun u => u.val.val.val
 
-private theorem singleLaw_qnrRejectionSpec_some_raw (p a : ℕ) :
-    (qnrRejectionSpec p).singleLaw (some a) =
-      if isNonresidueModPrime p a then ((2 ^ p.size : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
-  let g : ℕ → Option ℕ := fun v => if isNonresidueModPrime p v then some v else none
-  have hmap : (qnrRejectionSpec p).singleLaw =
-      ((PMF.uniformOfFintype (Fin (2 ^ p.size))).map Fin.val).map g := by
-    calc
-      (qnrRejectionSpec p).singleLaw =
-          (BitString.uniformList p.size).map (g ∘ BitString.binaryValue) := by
-        simp only [BlockRejectionSpec.singleLaw, qnrRejectionSpec, encNat_apply,
-          ← Nat.size_eq_bits_len, g, Function.comp_def]
-      _ = ((BitString.uniformList p.size).map BitString.binaryValue).map g :=
-        (PMF.map_comp _ _ _).symm
-      _ = ((PMF.uniformOfFintype (Fin (2 ^ p.size))).map Fin.val).map g := by
-        rw [BitString.uniformList_binaryValue]
-  rw [hmap, PMF.map_comp]
-  split_ifs with ha
-  · have ha_lt : a < p := by
-      simp only [isNonresidueModPrime, Bool.and_eq_true, decide_eq_true_eq] at ha
-      exact ha.1.2
-    rw [Cslib.Probability.PMF.map_apply_eq_of_unique _
-        (a₀ := ⟨a, lt_trans ha_lt (Nat.lt_size_self p)⟩) (by simp [g, ha]) fun j _ hj => by
-      simp only [Function.comp_apply, g] at hj
-      split_ifs at hj
-      simp_all [Fin.ext_iff]]
-    simp [PMF.uniformOfFintype_apply]
-  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun j _ hj => by
-      simp only [Function.comp_apply, g] at hj
-      split_ifs at hj
-      simp_all
+private theorem primeNonresidues_injOn (p : ℕ) [NeZero p] :
+    Set.InjOn (fun u : (ZMod p)ˣ => u.val.val) (primeNonresidues p) := by
+  intro u _ v _ huv; dsimp only at huv; ext
+  rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val, huv]
 
-private theorem primeNonresidueLaw_apply {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
-    primeNonresidueLaw p hp a =
-      if isNonresidueModPrime p a then ((primeNonresidues p).card : ℝ≥0∞)⁻¹ else 0 := by
-  classical
-  have : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
-  rw [primeNonresidueLaw]
-  split_ifs with ha
-  · obtain ⟨u, hu, rfl⟩ := (isNonresidueModPrime_eq_true_iff hp a).mp ha
-    rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨u, mem_primeNonresidues.mpr hu⟩) rfl
-      fun v _ hv => Subtype.ext <| Units.ext <| by
-        rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val.val, hv]]
-    simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
-  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun v _ hv =>
-      ha ((isNonresidueModPrime_eq_true_iff hp _).mpr ⟨v.val, mem_primeNonresidues.mp v.property,
-        hv⟩)
+private theorem primeNonresidues_lt_two_pow {p : ℕ} [NeZero p] :
+    ∀ u ∈ primeNonresidues p, u.val.val < 2 ^ (encNat p).length := fun u _ => by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact lt_trans u.val.val_lt (Nat.lt_size_self p)
 
-private theorem acceptProb_qnrRejectionSpec {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
-    (qnrRejectionSpec p).acceptProb =
-      ((primeNonresidues p).card : ℝ≥0∞) / ((2 ^ p.size : ℕ) : ℝ≥0∞) := by
-  classical
-  have hsum : ∑' a, (qnrRejectionSpec p).singleLaw (some a) =
-      ((primeNonresidues p).card : ℝ≥0∞) / ((2 ^ p.size : ℕ) : ℝ≥0∞) := by
-    let img := (primeNonresidues p).image (fun u : (ZMod p)ˣ => u.val.val)
-    have hinj : Set.InjOn (fun u : (ZMod p)ˣ => u.val.val) (primeNonresidues p) := by
-      intro u _ v _ huv
-      dsimp only at huv
-      ext
-      rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val, huv]
-    rw [tsum_eq_sum (s := img)]
-    · trans (∑ _a ∈ img, ((2 ^ p.size : ℕ) : ℝ≥0∞)⁻¹)
-      · refine Finset.sum_congr rfl fun a ha => ?_
-        obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp ha
-        have hnr : isNonresidueModPrime p u.val.val = true :=
-          (isNonresidueModPrime_eq_true_iff hp _).mpr ⟨u, mem_primeNonresidues.mp hu, rfl⟩
-        rw [singleLaw_qnrRejectionSpec_some_raw p, ite_eq_left hnr]
-      · rw [Finset.sum_const, Finset.card_image_of_injOn hinj, nsmul_eq_mul, div_eq_mul_inv]
-    · intro a ha
-      rw [singleLaw_qnrRejectionSpec_some_raw p]
-      split_ifs with hnr
-      · exfalso
-        obtain ⟨u, hu, rfl⟩ := (isNonresidueModPrime_eq_true_iff hp a).mp hnr
-        exact ha (Finset.mem_image.mpr ⟨u, mem_primeNonresidues.mpr hu, rfl⟩)
-      · rfl
-  exact (qnrRejectionSpec p).acceptProb_eq_tsum_some.trans hsum
-
-private theorem singleLaw_qnrRejectionSpec_some {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
-    (qnrRejectionSpec p).singleLaw (some a) =
-      (qnrRejectionSpec p).acceptProb * primeNonresidueLaw p hp a := by
-  rw [singleLaw_qnrRejectionSpec_some_raw p, acceptProb_qnrRejectionSpec hp,
-    primeNonresidueLaw_apply hp]
-  split_ifs with ha
-  · have hne : ((primeNonresidues p).card : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (primeNonresidues_nonempty hp).card_ne_zero
-    rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel hne (ENNReal.natCast_ne_top _),
-      one_mul]
-  · rw [mul_zero]
+private theorem isNonresidueModPrime_iff_mem {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
+    isNonresidueModPrime p a = true ↔ ∃ u ∈ primeNonresidues p, u.val.val = a := by
+  rw [isNonresidueModPrime_eq_true_iff hp]
+  simp only [mem_primeNonresidues]
 
 private theorem rejectProb_qnrRejectionSpec_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
-    (qnrRejectionSpec p).rejectProb ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
+    (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).rejectProb ≤
+      ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by
   have hsize_ge : 2 ≤ p.size := Nat.lt_size.mpr (by omega : 2 ^ 1 ≤ p)
   have hpow_le_p : 2 ^ (p.size - 1) ≤ p := Nat.lt_size.mp (by omega : p.size - 1 < p.size)
   have hpow_ne_p : 2 ^ (p.size - 1) ≠ p := by
@@ -451,54 +368,37 @@ private theorem rejectProb_qnrRejectionSpec_le {p : ℕ} [Fact p.Prime] (hp : 2 
     have hdvd : 2 ∣ 2 ^ (p.size - 1) := dvd_pow_self 2 (by omega)
     rw [heq] at hdvd
     rcases (Nat.dvd_prime Fact.out).mp hdvd with h2 | h2 <;> omega
-  have hpow_le_sub : 2 ^ (p.size - 1) ≤ p - 1 := by omega
   have htwo_card := two_mul_card_primeNonresidues hp
-  have hfour : 2 ^ p.size ≤ 4 * (primeNonresidues p).card := by
+  have hfour : 2 ^ (encNat p).length ≤ 4 * (primeNonresidues p).card := by
+    rw [encNat_apply, Nat.size_eq_bits_len]
     have hsplit : 2 ^ p.size = 2 * 2 ^ (p.size - 1) := by
       conv_lhs => rw [show p.size = (p.size - 1) + 1 by omega, pow_succ']
     omega
-  have hquarter_coe : ((1 / 4 : ℝ≥0) : ℝ≥0∞) = 1 / 4 := by
-    rw [ENNReal.coe_div (by norm_num), ENNReal.coe_one, ENNReal.coe_ofNat]
-  have hacc : ((1 / 4 : ℝ≥0) : ℝ≥0∞) ≤ (qnrRejectionSpec p).acceptProb := by
-    rw [hquarter_coe, acceptProb_qnrRejectionSpec hp,
-      ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _))]
-    calc
-      (1 / 4 : ℝ≥0∞) * ((2 ^ p.size : ℕ) : ℝ≥0∞)
-        ≤ (1 / 4 : ℝ≥0∞) * ((4 * (primeNonresidues p).card : ℕ) : ℝ≥0∞) := by gcongr
-      _ = ((primeNonresidues p).card : ℝ≥0∞) := by
-        rw [Nat.cast_mul, Nat.cast_ofNat, ← mul_assoc, one_div,
-          ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
-  have hsub_nn : ((1 : ℝ≥0) - (1 / 4 : ℝ≥0)) = (3 / 4 : ℝ≥0) :=
-    NNReal.eq (by
-      have hle : (1 / 4 : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
-      rw [NNReal.coe_sub hle]; push_cast; norm_num)
-  calc
-    (qnrRejectionSpec p).rejectProb
-      = 1 - (qnrRejectionSpec p).acceptProb :=
-        (ENNReal.sub_sub_cancel ENNReal.one_ne_top (qnrRejectionSpec p).rejectProb_le_one).symm
-    _ ≤ ((1 : ℝ≥0) : ℝ≥0∞) - ((1 / 4 : ℝ≥0) : ℝ≥0∞) := tsub_le_tsub_left hacc 1
-    _ = ((3 / 4 : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_sub, hsub_nn]
-
-private theorem rejectProb_pow_three_mul_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
-    (qnrRejectionSpec p).rejectProb ^ (3 * (n + 1)) ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
-  have hcube : ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3 ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_pow]
-    exact ENNReal.coe_le_coe.mpr (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)
-  calc
-    (qnrRejectionSpec p).rejectProb ^ (3 * (n + 1))
-      ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ (3 * (n + 1)) :=
-        pow_le_pow_left' (rejectProb_qnrRejectionSpec_le hp) _
-    _ = (((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3) ^ (n + 1) := pow_mul _ 3 (n + 1)
-    _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' hcube (n + 1)
-    _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
-        rw [← ENNReal.coe_pow, one_div_pow]
+  simpa using rejectProb_natPredRejectionSpec_le (primeNonresidues_injOn p)
+    primeNonresidues_lt_two_pow (isNonresidueModPrime_iff_mem hp) (k := 4) (by norm_num) hfour
 
 private theorem closeTo_sampleNonresidueModPrime {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
     CloseTo (ProbComp.eval (sampleNonresidueModPrime n p)) (primeNonresidueLaw p hp)
       ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+  have : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
+  have hcube : ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3 ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe]
+    push_cast
+    norm_num
+  have hpow :
+      (natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).rejectProb ^
+        (3 * (n + 1)) ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+    calc
+      _ ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ (3 * (n + 1)) :=
+          pow_le_pow_left' (rejectProb_qnrRejectionSpec_le hp) _
+      _ = (((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3) ^ (n + 1) := pow_mul _ 3 (n + 1)
+      _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' hcube (n + 1)
+      _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_pow, one_div_pow]
   rw [sampleNonresidueModPrime, ProbComp.eval_sampleBlockCapped]
-  exact ((qnrRejectionSpec p).closeTo_runCapped (singleLaw_qnrRejectionSpec_some hp) 1
-    (3 * (n + 1))).mono (rejectProb_pow_three_mul_le hp n)
+  exact ((natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).closeTo_runCapped
+    (singleLaw_natPredRejectionSpec_eq_mul (primeNonresidues_injOn p)
+      primeNonresidues_lt_two_pow (isNonresidueModPrime_iff_mem hp))
+    1 (3 * (n + 1))).mono hpow
 
 /-- At security parameter `n`, `sampleNonresidueModPrime n p` fails to output a quadratic
 nonresidue modulo `p` (`isNonresidueModPrime p a = false`) with probability at most
@@ -510,8 +410,12 @@ theorem toOuterMeasure_not_isNonresidueModPrime_le {p : ℕ} [Fact p.Prime] (hp 
   have hclose := closeTo_sampleNonresidueModPrime hp n {a | isNonresidueModPrime p a = false}
   have htarget0 : (primeNonresidueLaw p hp).toOuterMeasure
       {a | isNonresidueModPrime p a = false} = 0 :=
-    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun a ha hm =>
-      ha (by simp [primeNonresidueLaw_apply hp, Set.mem_ofPred_eq.mp hm])
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun a ha hm => by
+      simp only [primeNonresidueLaw, PMF.mem_support_map_iff] at ha
+      obtain ⟨u, _, rfl⟩ := ha
+      have htrue := (isNonresidueModPrime_iff_mem hp _).mpr ⟨u.val, u.property, rfl⟩
+      rw [Set.mem_ofPred_eq.mp hm] at htrue
+      exact Bool.false_ne_true htrue
   simpa only [htarget0, zero_add] using hclose
 
 private theorem one_div_two_pow_succ_add (n : ℕ) :
