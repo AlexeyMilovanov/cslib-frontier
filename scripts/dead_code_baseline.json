@@ -94,7 +94,6 @@
   "CslibFrontier/Computability/Complexity/Classes/IP/BestReply.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/Complexity/Classes/Oracle/Space.lean": ["duplicate_import:CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO"],
   "CslibFrontier/Computability/Complexity/Classes/PNPRounds.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontier/Computability/Complexity/Classes/S2P/ZPPNP.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/Complexity/Classes/Space/HopcroftPaulValiant.lean": ["import:CslibFrontier.Tactic.EncLen", "import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/Complexity/Classes/Time/LasVegas.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/Complexity/Classes/TimeSpace/ArithmeticNepomnjascii/CRT.lean": ["import:Mathlib.Tactic.NormNum"],
