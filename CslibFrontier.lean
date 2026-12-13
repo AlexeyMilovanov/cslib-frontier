@@ -16165,6 +16165,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Midpoin
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.HalfDuplex
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability
+public import CslibFrontier.Crypto.Computational.LWE.ModulusSwitch.Core
 public import CslibFrontier.Algorithms.Lean.Karger.Memory
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security
 public import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
