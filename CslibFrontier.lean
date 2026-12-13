@@ -7475,6 +7475,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
 public import CslibFrontier.Computability.Communication.MerlinArthur.AlgebraicProtocol
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Computability.Circuit.Formula
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.State
 public import CslibFrontier.Foundations.Data.Code.RadialDecoding
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.EncForge
 public import CslibFrontier.Foundations.Semantics.LTS.PartialStep
@@ -8888,6 +8889,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.VNPComple
 public import CslibFrontier.Logics.SecondOrder.Encoding
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.TernaryYates
 public import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.ShrinkBatch
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
 public import CslibFrontier.Languages.Electrical.LosslessTwoPort
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.AdaptiveEve
@@ -14408,6 +14410,7 @@ public import CslibFrontier.Foundations.Data.Matrix.ResidueAggregation
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 public import CslibFrontier.Foundations.Syntax.PrefixParser
 public import CslibFrontier.Computability.Circuit.Boolean.AtLeast
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.LayerExpect
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingEndpoints
 public import CslibFrontier.Logics.Polymorphism.SymmetricAbsorption
 public import CslibFrontier.Computability.Communication.ANDLogRank
@@ -15780,6 +15783,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 public import CslibFrontier.Computability.Languages.OmegaLanguage
 public import CslibFrontier.Computability.WordRAM.Procedure.Dispatch
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.MultiStep
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Foundations.Combinatorics.Design.PaleyDesign
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect

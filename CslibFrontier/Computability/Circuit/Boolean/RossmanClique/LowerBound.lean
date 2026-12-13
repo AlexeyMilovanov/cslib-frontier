@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
@@ -1713,7 +1712,7 @@ private theorem rossman_unplanted_pt_le {n : ℕ}
   refine htri.trans ?_
   by_cases hgood : st_d.allGood = true
   · set F := st_d.wireApprox (C.outputs 0)
-    have hwf := (hval.2.2.2 hgood).2.2 (C.outputs 0) (hlev.symm ▸ hout_dep)
+    have hwf := hval.wellFormed hgood (C.outputs 0) (hlev.symm ▸ hout_dep)
     have hcov : ∀ G_in ⊆ cliqueEdges U_d,
         C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 ≠ pol →
         BadUnplanted C.program G_ext G_in st_d ∨ F.body.dom.eval G_in := by
@@ -1756,19 +1755,20 @@ private theorem rossman_unplanted_diff_le {n d : ℕ} {ε : ℝ}
         ε / 4 := by
   classical
   intro step a₀ pol
-  have hbase := baseApproxState_valid_agree_small C.program hB.toParamsStepOK
+  have hbase_val := baseApproxState_valid C.program hB.toParamsStepOK
   rw [rossman_unplanted_eq C P d]
   refine (layerExpect_abs_sub_le step d hB.hp0 hB.hp1 hB.hq0 hB.hq1 univ ∅ a₀ _ _).trans ?_
   have hle := layerExpect_le_of_stateValid C.program hB.toParamsStepOK d univ ∅ a₀ _ _
-    (hbase ∅ ∅).1 (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
+    hbase_val (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
       rossman_unplanted_pt_le C hB.toParamsStepOK hγ_eps hε (hPd ▸ hout_dep) hv
         (by simpa [a₀, hPd] using hl))
   rw [layerExpect_add, layerExpect_const] at hle
-  have hms := multiStep_unplanted_le C.program hB d (hbase ∅ ∅).1 (by simp [hPd])
+  have hms := multiStep_unplanted_le C.program hB d hbase_val (by simp [hPd])
   have hbase0 : bernProb (cliqueEdges (univ : Finset (Fin n))) P.p
       (fun G_in => BadUnplanted C.program ∅ G_in a₀) = 0 :=
     (bernProb_congr fun G_in _ => iff_false_intro fun h =>
-      h.elim (by simp [a₀]) (fun ha => ha (hbase G_in ∅).2.1)).trans (bernProb_false _ _)
+      h.elim (by simp [a₀]) (fun ha => ha (baseApproxState_allAgree C.program G_in ∅))).trans
+      (bernProb_false _ _)
   rw [hbase0, zero_add] at hms
   have hd_le := mul_layerBudget_div_le (d := d) hε (show (1 : ℝ) ≤ 3 by norm_num)
   linarith
@@ -1834,7 +1834,7 @@ private theorem rossman_final_F_cov {n k : ℕ}
       exact h1.1 (Or.inr (Or.inr hc))
     have hcondA : cond A (A ∩ cliqueEdges X) := by
       refine ⟨hne, ?_⟩
-      rcases (hsm_all (C.outputs 0) hout_dep).1 with hsmF | hlit
+      rcases hsm_all.childSmallOrLit (C.outputs 0) hout_dep with hsmF | hlit
       · exact Or.inl (hsmF.1 A hA hAG)
       · exact Or.inr (hlit A hA).1
     have hle := single_le_sum (f := fun A =>
@@ -1865,9 +1865,9 @@ private theorem rossman_final_F_planted_le {n k d : ℕ} {ε : ℝ}
       then (1 : ℝ) else 0) ≤ (ε / 8) * (U_d.card.choose k : ℝ) := by
   classical
   intro F
-  have hwf := (hval.2.2.2 hgood).2.2 (C.outputs 0) (hlev.symm ▸ hout_dep)
-  have hkUd : k ≤ U_d.card := hPk ▸ (hval.2.2.2 hgood).2.1
-  have hUd_sz : sizeThresh n P.βStep d ≤ (U_d.card : ℝ) := hlev ▸ (hval.2.2.2 hgood).1
+  have hwf := hval.wellFormed hgood (C.outputs 0) (hlev.symm ▸ hout_dep)
+  have hkUd : k ≤ U_d.card := hPk ▸ hval.k_le_card hgood
+  have hUd_sz : sizeThresh n P.βStep d ≤ (U_d.card : ℝ) := hlev ▸ hval.size_ge hgood
   have hUd_ge : (1 / 2 : ℝ) * (n : ℝ) ^ (1 - ((d + 1 : ℕ) : ℝ) * P.βStep) ≤ (U_d.card : ℝ) :=
     (half_rpow_le_sizeThresh hn1 hB.hβ0 le_rfl (hPd ▸ hB.hsize_beta)).trans hUd_sz
   let cond : Finset (Edge n) → Finset (Edge n) → Prop := fun A B =>
@@ -2021,13 +2021,13 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
   classical
   intro step a₀ pol
   set δ_layer : ℝ := ε / (8 * ((d + 1 : ℕ) : ℝ))
-  have hbase := baseApproxState_valid_agree_small C.program hB.toParamsStepOK
+  have hbase_val := baseApproxState_valid C.program hB.toParamsStepOK
   rw [rossman_planted_eq C P hkn hden_pos, ← mul_sub, abs_mul, abs_of_pos (inv_pos.mpr hden_pos)]
   refine (mul_le_mul_of_nonneg_left
     (layerExpect_abs_sub_le step d hB.hp0 hB.hp1 hB.hq0 hB.hq1 univ ∅ a₀ _ _)
     (inv_pos.mpr hden_pos).le).trans ?_
   have hle := layerExpect_le_of_stateValid C.program hB.toParamsStepOK d univ ∅ a₀ _ _
-    (hbase ∅ ∅).1 (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
+    hbase_val (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
       rossman_planted_pt_le C hn1 hk hε hPk hPd hPp hB hγ_eps hfin_plant hout_dep hv
         (by simpa [a₀] using hl))
   rw [layerExpect_add, layerExpect_mul_const, layerExpect_vertexOnly] at hle
@@ -2035,7 +2035,7 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
       (fun U_d => (U_d.card.choose k : ℝ)) = (P.q ^ k) ^ d * (n.choose k : ℝ) := by
     rw [bernExpect_choose, card_univ, Fintype.card_fin, ← pow_mul, ← pow_mul, mul_comm d k]
   rw [hch_exp] at hle
-  have hms := multiStep_planted_le C.program hB d (hbase ∅ ∅).1 (by simp [hPd])
+  have hms := multiStep_planted_le C.program hB d hbase_val (by simp [hPd])
   rw [hPk] at hms
   have hbase0 : bernExpect (cliqueEdges (univ : Finset (Fin n))) P.p (fun G_in =>
       ∑ X ∈ (univ : Finset (Fin n)).powersetCard k,
@@ -2045,8 +2045,9 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
       rw [ite_eq_right_iff]
       rintro (h | h | h)
       · simp [a₀] at h
-      · exact absurd (hbase G_in (cliqueEdges X)).2.1 h
-      · exact absurd (hPk ▸ (hbase G_in (cliqueEdges X)).2.2) h, bernExpect_const]
+      · exact absurd (baseApproxState_allAgree C.program G_in (cliqueEdges X)) h
+      · exact absurd (baseApproxState_allSmall C.program k G_in (cliqueEdges X)) h,
+      bernExpect_const]
   rw [hbase0, mul_zero, zero_add, card_univ, Fintype.card_fin, hPd] at hms
   have hcomb : (d : ℝ) * ((5 / 12 * δ_layer) * ((P.q ^ k) ^ d * (n.choose k : ℝ)) +
       (δ_layer / 12) * ((P.q ^ k) ^ d * (n.choose k : ℝ))) ≤
@@ -2300,8 +2301,7 @@ example :
   obtain ⟨hB, _, _⟩ := hP n (le_trans (le_max_left _ _) hn) 1 hg
   norm_num at hB
   let P := mkApproxParams 3 1 s m βStep ε_γ ε_sh δ n
-  have hval := (baseApproxState_valid_agree_small (cliqueTwoCircuit n).program
-    hB.toParamsStepOK ∅ ∅).1
+  have hval := baseApproxState_valid (cliqueTwoCircuit n).program hB.toParamsStepOK
   have hm : (baseApproxState (cliqueTwoCircuit n).program).level + 1 ≤ P.d := by
     simp [P, mkApproxParams]
   refine ⟨P, rfl, rfl, hB, ?_, ?_⟩
