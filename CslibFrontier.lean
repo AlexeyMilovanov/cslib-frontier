@@ -1049,6 +1049,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ClauseCheck
 public import CslibFrontier.Computability.Complexity.ProofSystem.Automatability
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.BaseRows
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activation
 public import CslibFrontier.Probability.Divergence.Information
@@ -3197,6 +3198,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Cl
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RectangleRouting
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Steps
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchRows
 public import CslibFrontier.Logics.Propositional.CSP.ToBoolean
 public import CslibFrontier.Computability.BranchingProgram.SavickyZakAndJuknaSemanticRead
 public import CslibFrontier.Probability.PairwiseIndependentHash.RetentionChannel
@@ -3412,6 +3414,7 @@ public import CslibFrontier.Logics.FirstOrder.Interpretation.Unit
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryHiding
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BerlekampMassey
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharp
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.ColumnCompiler
 public import CslibFrontier.Algorithms.WordRAM.AKS.PolyMul
 public import CslibFrontier.Logics.Propositional.CNF.Horn
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.ProductCover
