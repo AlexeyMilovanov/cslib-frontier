@@ -11648,6 +11648,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.AC0Ceiling
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.IndexedReplay
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Tactic.ENNRealToNNReal
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
