@@ -5915,6 +5915,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
 public import CslibFrontier.Foundations.GroupTheory.JordanHolderSchreierSchurZassenhausAndFitting
 public import CslibFrontier.Languages.Digital.DualRail
 public import CslibFrontier.Computability.Communication.Nondeterministic.ExtensionComplexity
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionResizable
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 public import CslibFrontier.Crypto.Computational.UndeniableSig
 public import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.VFPT

@@ -16,17 +16,20 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Zero-Base Relocated Lowering & Table-Initialization Prefix (`ResizableReloc`)
 
-Provides the zero-base relocated embedding (`relocEmbRMixed`), relocated compiler
-(`compileMixedRCodeReloc`), shared table-initialization prefix (`wrapRInitPrefixBody`),
-width-blindness lemmas, relocated deterministic and distributional lowering theorems
-(`compileMixedRCodeReloc_demonicExec`, `compileMixedRCodeReloc_execRCodeDist`), and the
-initialization prefix demonic certificate (`wrapRInitPrefixBody_demonicExec`) on top of
+Provides the zero-base relocated embedding (`relocEmbRMixed`) and its projection/right-inverse API
+(`unrelocRData`, `unrelocRData_relocEmbRMixed`, `relocEmbRMixed_unreloc`, `unrelocRData_bounded`,
+`unreloc_mem_agree`), relocated compiler (`compileMixedRCodeReloc`), shared table-initialization
+prefix (`wrapRInitPrefixBody`), width-blindness lemmas, relocated deterministic and distributional
+lowering theorems (`compileMixedRCodeReloc_demonicExec`, `compileMixedRCodeReloc_execRCodeDist`),
+and the initialization prefix demonic certificate (`wrapRInitPrefixBody_demonicExec`) on top of
 `CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableLower`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed`: zero-base relocated `RData` embedding
   inserting `tabMem` in `[0, len)` and shifting `[0, frontier)` upward by `len`.
+* `Cslib.DataStructure.WordRAM.FourRussians.unrelocRData`: project zero-base relocated `RData` back
+  to caller registers and unshifted memory addresses by subtracting `len`.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc`: relocated uncapped `RCode`
   compiler shifting loads, stores, and `grow` offsets above `[0, len)`.
 * `Cslib.DataStructure.WordRAM.FourRussians.wrapRInitPrefixBody`: shared initialization prefix
@@ -38,6 +41,11 @@ initialization prefix demonic certificate (`wrapRInitPrefixBody_demonicExec`) on
 * `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_injective`,
   `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_bounded`: injectivity and
   word-boundedness for `relocEmbRMixed`.
+* `Cslib.DataStructure.WordRAM.FourRussians.unrelocRData_relocEmbRMixed`,
+  `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed_unreloc`,
+  `Cslib.DataStructure.WordRAM.FourRussians.unrelocRData_bounded`,
+  `Cslib.DataStructure.WordRAM.FourRussians.unreloc_mem_agree`: left/right inverse, boundedness,
+  and memory-agreement lifting for `unrelocRData` along `relocEmbRMixed`.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc_not_readsWidth`,
   `Cslib.DataStructure.WordRAM.FourRussians.wrapRInitPrefixBody_not_readsWidth`: width-blindness
   preservation for `compileMixedRCodeReloc` and `wrapRInitPrefixBody`.
@@ -103,6 +111,57 @@ theorem relocEmbRMixed_bounded {qTab : ℕ} (B : BankSpec qTab)
   · simp only [relocEmbRMixed] at ha ⊢
     simp only [memInsert, show ¬(a < 0) by omega, show ¬(a < 0 + len) by omega, ↓reduceIte]
     exact hx.zero_above (by omega)
+
+/-- Project zero-base relocated `RData` back to caller registers and unshifted memory. -/
+@[expose] def unrelocRData (r_ds : ℕ) {nAux : ℕ} (len : ℕ) (x : RData (r_ds + nAux)) :
+    RData r_ds where
+  regs := x.regs ∘ Fin.castAdd nAux
+  mem := fun a => x.mem (a + len)
+  frontier := x.frontier - len
+
+/-- Applying `unrelocRData` recovers the original `x` from `relocEmbRMixed`. -/
+theorem unrelocRData_relocEmbRMixed {qTab r_ds mScr len w Lc Lf : ℕ}
+    (B : BankSpec qTab) (tabMem : ℕ → ℕ) (x : RData r_ds) :
+    unrelocRData r_ds len (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x) = x := by
+  refine RData.ext (funext fun i => Fin.append_left _ _ i)
+    (funext fun a => ?_) (Nat.add_sub_cancel _ _)
+  dsimp only [unrelocRData, relocEmbRMixed]
+  rw [← shiftAddr_ge (Nat.zero_le a), memInsert_shiftAddr]
+
+/-- Re-embedding `unrelocRData r_ds len x` under `relocEmbRMixed` using `x.mem` recovers `x`. -/
+theorem relocEmbRMixed_unreloc {qTab r_ds mScr len w Lc Lf : ℕ}
+    (B : BankSpec qTab) {x : RData (r_ds + subAuxCount qTab mScr)} (hfr : len ≤ x.frontier)
+    (haux : ∀ j, x.regs (Fin.natAdd r_ds j) = subAuxRegs B mScr 0 len w Lc Lf j) :
+    relocEmbRMixed B r_ds mScr len w Lc Lf x.mem (unrelocRData r_ds len x) = x := by
+  refine RData.ext (funext fun reg => Fin.addCases
+      (fun i => by simp only [relocEmbRMixed, Fin.append_left, unrelocRData, Function.comp_apply])
+      (fun j => by simp only [relocEmbRMixed, Fin.append_right, haux j]) reg) (funext fun a => ?_)
+    (by
+      dsimp only [relocEmbRMixed, unrelocRData]
+      exact Nat.sub_add_cancel hfr)
+  dsimp only [relocEmbRMixed, unrelocRData, memInsert]
+  split_ifs with h0 hl
+  · omega
+  · rfl
+  · exact congrArg x.mem (Nat.sub_add_cancel (by omega))
+
+/-- `unrelocRData` preserves `RData.Bounded w`. -/
+theorem unrelocRData_bounded {r_ds nAux len w : ℕ} {x : RData (r_ds + nAux)}
+    (hx : x.Bounded w) : (unrelocRData r_ds len x).Bounded w :=
+  ⟨⟨fun i => hx.regs_fits _, fun a => hx.mem_fits (a + len)⟩,
+    show x.frontier - len < 2 ^ w by fits [hx.frontier_fits],
+    fun a ha => hx.zero_above (a := a + len) (by
+      simp only [unrelocRData] at ha
+      omega)⟩
+
+/-- Lift `0 ≤ a < x.frontier` memory preservation along `unrelocRData`. -/
+theorem unreloc_mem_agree {r_ds nAux tabW : ℕ} {x x' : RData (r_ds + nAux)}
+    (hm : ∀ a, 0 ≤ a → a < x.frontier → x'.mem a = x.mem a) :
+    ∀ a, 0 ≤ a → a < (unrelocRData r_ds tabW x).frontier →
+      (unrelocRData r_ds tabW x').mem a = (unrelocRData r_ds tabW x).mem a :=
+  fun a _ ha => hm (a + tabW) (Nat.zero_le _) (by
+    dsimp only [unrelocRData] at ha
+    omega)
 
 end RelocEmbeddings
 
