@@ -14,8 +14,6 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
 # Monotone Span Programs for Monotone Threshold Formulas
@@ -304,23 +302,12 @@ private theorem packComposeVec_succ_inr {F Party : Type*} [Semiring F] {m : ℕ}
   dsimp only [packComposeVec]
   rw [Fin.cases_succ, Equiv.symm_apply_apply]
 
-private theorem eval_tailPolynomial {F : Type*} [Field F] (n : ℕ) (g : Fin n → F) (x : F) :
-    (Shamir.Polynomial.tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
-  by_cases hp : Shamir.Polynomial.tailPolynomial (F := F) n g = 0
-  · rw [hp, Polynomial.eval_zero]
-    refine (Finset.sum_eq_zero fun j _ => ?_).symm
-    rw [← Shamir.Polynomial.tailPolynomial_coeff n g j, hp, Polynomial.coeff_zero, zero_mul]
-  · have hlt : (Shamir.Polynomial.tailPolynomial (F := F) n g).natDegree < n := by
-      simpa [Polynomial.degree_eq_natDegree hp] using Shamir.Polynomial.tailPolynomial_degree_lt n g
-    rw [Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
-    simp [Shamir.Polynomial.tailPolynomial_coeff]
-
 private theorem share_eq_add_sum_pow {F : Type*} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (g : Shamir.Randomness params) (s₀ : F) (i : Fin m) :
     Shamir.share params g s₀ i =
       s₀ + ∑ j : Fin params.threshold, g j * params.point i ^ (j.val + 1) := by
-  sum_ring [Shamir.share, Shamir.Polynomial.sharingPolynomial_eval, eval_tailPolynomial,
-    pow_succ']
+  sum_ring [Shamir.share, Shamir.Polynomial.sharingPolynomial_eval,
+    Shamir.Polynomial.eval_tailPolynomial, pow_succ']
 
 private theorem thresholdCompose_mulVec_packComposeVec {F Party : Type*} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (sub : Fin m → MonotoneSpanProgram F Party)

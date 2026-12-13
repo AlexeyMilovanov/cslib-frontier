@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.ThresholdElGamal.Security
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
@@ -143,6 +144,32 @@ example :
   have hauth := auth02 pSchnorr rfl
   rw [thresholdDecrypt_eq_elGamalDecrypt schnorrGroups d23 pSchnorr ![3] 2 ct hauth]
   exact schnorrGroups.elGamalDecrypt_elGamalEncrypt d23 2 5 m
+
+-- Word-level `(2, 3)` `ThresholdParams.Valid` boundaries, concrete `d23` dealing/partial
+-- decryption (`f(x) = 5 + 7x mod 11`, ephemeral `2^4 ≡ 16`, shares `16^1 ≡ 16`, `16^4 ≡ 9`),
+-- and deterministic coalition extension (`extendCorruptList`).
+example :
+    ThresholdElGamal.ThresholdParams.Valid schnorrGroups d23 ⟨2, 3⟩ ∧
+      ¬ ThresholdElGamal.ThresholdParams.Valid schnorrGroups d23 ⟨0, 3⟩ ∧
+      ¬ ThresholdElGamal.ThresholdParams.Valid schnorrGroups d23 ⟨4, 3⟩ ∧
+      ¬ ThresholdElGamal.ThresholdParams.Valid schnorrGroups d23 ⟨2, 11⟩ := by
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  refine ⟨⟨by decide, by decide, by decide⟩, ?_, ?_, ?_⟩ <;> intro h <;> have := h.1 <;>
+    have := h.2.1 <;> have := h.2.2 <;> simp only [hord] at * <;> omega
+
+example :
+    let bundle := ThresholdElGamal.dealKeySharesWord schnorrGroups d23 ⟨2, 3⟩ [5, 7]
+    let p₂ := schnorrGroups.encodeElGamalEncrypt (d23, bundle.publicKey.jointKey, (2 : ℕ).bits, 4)
+    let ct₂ : ThresholdElGamal.Ciphertext := ⟨p₂.1, p₂.2⟩
+    let dShares := (ThresholdElGamal.corruptPartyShares bundle.shares [0, 2]).map fun sh =>
+      ThresholdElGamal.partialDecryptWord schnorrGroups d23 sh ct₂
+    bundle.shares.map (fun s => (s.party, s.secretShare)) = [(1, 1), (2, 8), (3, 4)] ∧
+      ct₂.ephemeral = (16 : ℕ).bits ∧
+      dShares.map (fun ds => (ds.party, ds.shareElem)) =
+        [(1, (16 : ℕ).bits), (3, (9 : ℕ).bits)] ∧
+      Protocols.Threshold.extendCorruptList 3 1 [] = [0] ∧
+      Protocols.Threshold.extendCorruptList 5 2 [2] = [2, 0] := by
+  decide
 
 end CslibFrontierTests.Crypto.ThresholdElGamal
 

@@ -129,6 +129,18 @@ theorem tailPolynomial_sum {ι : Type*} (S : Finset ι) (n : ℕ) (f : ι → Fi
       ∑ j ∈ S, tailPolynomial n (f j) := by
   simp only [tailPolynomial, map_sum, Submodule.coe_sum]
 
+/-- Evaluation of `Polynomial.tailPolynomial n g` at `x` equals the explicit degree-`< n` sum. -/
+theorem eval_tailPolynomial (n : ℕ) (g : Fin n → F) (x : F) :
+    (tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
+  by_cases hp : tailPolynomial (F := F) n g = 0
+  · rw [hp, _root_.Polynomial.eval_zero]
+    refine (Finset.sum_eq_zero fun j _ => ?_).symm
+    rw [← tailPolynomial_coeff n g j, hp, _root_.Polynomial.coeff_zero, zero_mul]
+  · have hlt : (tailPolynomial (F := F) n g).natDegree < n := by
+      simpa [_root_.Polynomial.degree_eq_natDegree hp] using tailPolynomial_degree_lt n g
+    rw [_root_.Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
+    simp [tailPolynomial_coeff]
+
 /-- The sharing polynomial with zero secret and zero tail is the zero polynomial. -/
 @[simp] theorem sharingPolynomial_zero :
     sharingPolynomial (0 : F) 0 = 0 := by

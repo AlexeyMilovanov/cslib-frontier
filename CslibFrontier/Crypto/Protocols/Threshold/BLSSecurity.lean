@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -23,6 +22,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Crypto.Protocols.Threshold.BLS
+import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -174,46 +174,6 @@ structure ThreshBLSSchedule (P : PairingGroupFamily) where
   computableInPolyTime_corrupt :
     ComputableInPolyTime corrupt encUnary (encList encNat)
 
-/-- Computably extend a duplicate-free list `corrupt` of party indices `< N` to length `t` by
-appending the first `t - corrupt.length` uncorrupted indices from `List.range N`. -/
-private def extendCorruptList (N t : ℕ) (corrupt : List ℕ) : List ℕ :=
-  corrupt ++ ((List.range N).filter fun i => !corrupt.contains i).take (t - corrupt.length)
-
-private theorem extendCorruptList_nodup {N t : ℕ} {corrupt : List ℕ} (hnd : corrupt.Nodup) :
-    (extendCorruptList N t corrupt).Nodup := by
-  unfold extendCorruptList
-  refine List.nodup_append.mpr ⟨hnd, (List.nodup_range.filter _).take, fun a ha b hb hab => ?_⟩
-  subst hab
-  have hmem := List.mem_filter.mp (List.mem_of_mem_take hb)
-  have hnot : a ∉ corrupt := by simpa [List.contains_eq_mem] using hmem.2
-  exact hnot ha
-
-private theorem extendCorruptList_lt {N t : ℕ} {corrupt : List ℕ}
-    (hlt : ∀ i ∈ corrupt, i < N) {i : ℕ} (hi : i ∈ extendCorruptList N t corrupt) :
-    i < N := by
-  rcases List.mem_append.mp hi with h | h
-  · exact hlt i h
-  · exact List.mem_range.mp (List.mem_filter.mp (List.mem_of_mem_take h)).1
-
-private theorem extendCorruptList_length {N t : ℕ} {corrupt : List ℕ}
-    (ht : t < N) (hnd : corrupt.Nodup) (hlt : ∀ i ∈ corrupt, i < N)
-    (hlen : corrupt.length ≤ t) :
-    (extendCorruptList N t corrupt).length = t := by
-  let rest := (List.range N).filter fun i => !corrupt.contains i
-  have hrest_nd : rest.Nodup := List.nodup_range.filter _
-  have hrest_fin : rest.toFinset = Finset.range N \ corrupt.toFinset := by
-    ext x
-    simp [rest, List.contains_eq_mem]
-  have hsub : corrupt.toFinset ⊆ Finset.range N := fun x hx =>
-    Finset.mem_range.mpr (hlt x (List.mem_toFinset.mp hx))
-  have hrest_len : rest.length = N - corrupt.length := by
-    rw [← List.toFinset_card_of_nodup hrest_nd, hrest_fin, Finset.card_sdiff_of_subset hsub,
-      Finset.card_range, List.toFinset_card_of_nodup hnd]
-  have hmin : min (t - corrupt.length) rest.length = t - corrupt.length :=
-    Nat.min_eq_left (by omega)
-  simp only [extendCorruptList, List.length_append, List.length_take, rest] at *
-  omega
-
 /-- Convert a list of party indices `< N` into a `Finset (Fin N)`. -/
 private def listToFinsetFin (N : ℕ) (l : List ℕ) : Finset (Fin N) :=
   Finset.univ.filter fun i : Fin N => l.contains i.val
@@ -242,8 +202,7 @@ private theorem extendCorruptList_cfg {P : PairingGroupFamily} (cfg : ThreshBLSS
     jList.Nodup ∧ (∀ j ∈ jList, j < cfg.numParties n) ∧ jList.length = cfg.threshold n :=
   ⟨extendCorruptList_nodup (cfg.corrupt_nodup n),
     fun _ h => extendCorruptList_lt (cfg.corrupt_lt n) h,
-    extendCorruptList_length (cfg.threshold_lt_numParties n) (cfg.corrupt_nodup n)
-      (cfg.corrupt_lt n) (cfg.corrupt_length_le n)⟩
+    extendCorruptList_length (cfg.threshold_lt_numParties n).le (cfg.corrupt_length_le n)⟩
 
 private theorem card_extendCorruptList_finset {P : PairingGroupFamily}
     (cfg : ThreshBLSSchedule P) (n : ℕ) :
@@ -854,17 +813,6 @@ noncomputable def threshToSingleBLSWordForger (P : DecodablePairingGroupFamily)
       (A n d commits corruptShares)
 
 /-! ### Efficiency certificate for `threshToSingleBLSWordForger` -/
-
-@[local fun_prop]
-private theorem computableInPolyTime_extendCorruptList {α : Type} {input : α ↪ List Bool}
-    {N t : α → ℕ} {corrupt : α → List ℕ}
-    (hN : ComputableInPolyTime N input encUnary)
-    (ht : ComputableInPolyTime t input encUnary)
-    (hc : ComputableInPolyTime corrupt input (encList encNat)) :
-    ComputableInPolyTime (fun a => extendCorruptList (N a) (t a) (corrupt a))
-      input (encList encNat) := by
-  have _ := ComputableInPolyTime.range_binary
-  realize_ppt [extendCorruptList]
 
 @[local fun_prop]
 private theorem computableInPolyTime_simCommitWordAt (P : PairingGroupFamily)
