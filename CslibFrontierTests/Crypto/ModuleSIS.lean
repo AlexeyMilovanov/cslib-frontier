@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.LWE.Module
+import CslibFrontier.Crypto.Computational.LWE.Module.Nonuniform
 import CslibFrontier.Crypto.Computational.SIS.Ajtai
 import CslibFrontier.Crypto.Computational.SIS.Ell2
 import CslibFrontier.Crypto.Computational.SIS.Module
@@ -253,5 +254,10 @@ private theorem not_decisionModuleLWE_zeroNoise :
     norm_num
   have hc : Negligible (fun _ : ℕ => (2⁻¹ : ℝ≥0)) := hneg.congr hadv
   exact not_negligible_const (by norm_num) hc
+
+private theorem not_nonuniformDecisionModuleLWE_zeroNoise :
+    ¬NonuniformDecisionModuleLWE (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2)
+      moduleZeroNoise :=
+  fun h => not_decisionModuleLWE_zeroNoise h.toDecisionModuleLWE
 
 end CslibFrontierTests.Crypto.ModuleSIS

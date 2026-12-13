@@ -4952,6 +4952,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Logics.SecondOrder.Existential
 public import CslibFrontier.DataStructure.StateTransition.ClientSimps.Init
 public import CslibFrontier.Foundations.Analysis.ODE.PulseContamination
+public import CslibFrontier.Crypto.Computational.LWE.Module.Nonuniform
 public import CslibFrontier.Algorithms.Matching.Edmonds
 public import CslibFrontier.Computability.Circuit.Boolean.NoisyUniversalRelationAndEIRS
 public import CslibFrontier.Foundations.Quantum.Clifford
