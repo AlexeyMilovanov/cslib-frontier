@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Sorting
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 -- The wire proofs use Circuit.appendWireCode_input and Circuit.compCodeWire_code.
 import all CslibFrontier.Computability.Circuit.Encoding.Combinators
--- The halves calculation uses the private parallelCode and parallelCode_code.
-import all CslibFrontier.Computability.Circuit.Boolean.ParallelCode
+import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
 
 /-!
 # Preserving raw sorter programs when projecting away trace outputs

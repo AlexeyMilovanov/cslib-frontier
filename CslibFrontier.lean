@@ -5474,6 +5474,7 @@ public import CslibFrontier.Computability.Languages.ScatteredSubword
 public import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 public import CslibFrontier.Computability.Probabilistic.IntBox
 public import CslibFrontier.Foundations.Semantics.LTS.Terminal
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDag
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
