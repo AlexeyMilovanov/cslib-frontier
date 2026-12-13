@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Protocol
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -50,6 +51,17 @@ remains hidden.
   `Cslib.Crypto.Protocols.OT.rot_le_logb_card_snd`: general source entropy and alphabet-size
   upper bounds on `k` random OTs.
 
+## Implementation notes
+
+* The mutual-information computations (`mutualInfo_deal211`, `mutualInfo_deal211Unordered`, and
+  `mutualInfo_deal211Batch`) all reduce to
+  `mutualInfo_eq_entropy_map_snd_sub_logb_of_const_fiber`: Bob's marginal uniformity comes from
+  `Cslib.RandomPermutation.uniformPerm_map_apply_eq_uniform`, and constant fiber weights follow
+  from transposition invariance via `relabel_uniform`.
+* The protocol bounds (`rot_le_one_of_*`, `chosenOT_le_one_of_*`, `rot_le_of_deal211Batch`,
+  `chosenOT_le_of_deal211Batch`) are direct specializations of `rot_le_mutualInfo` and
+  `chosenOT_le_mutualInfo`.
+
 ## References
 
 * [R. Ahlswede and I. Csiszár, *Common Randomness in Information Theory and Cryptography.
@@ -71,32 +83,9 @@ namespace Cslib.Crypto.Protocols.OT
 
 public section
 
-private theorem uniformPermFin4_map_eval2_eq_uniform :
-    ((PMF.uniformOfFintype (Equiv.Perm (Fin 4))).map fun ρ => ρ 2) =
-      PMF.uniformOfFintype (Fin 4) := by
-  let μ := (PMF.uniformOfFintype (Equiv.Perm (Fin 4))).map fun ρ => ρ 2
-  have hconst : ∀ b : Fin 4, μ b = μ 0 := by
-    intro b
-    let σ := Equiv.swap (0 : Fin 4) b
-    have hinv : μ.map σ = μ := by
-      dsimp only [μ]
-      relabel_uniform (Equiv.mulLeft σ)
-    calc μ b = (μ.map σ) b := (congrArg (fun q : PMF (Fin 4) => q b) hinv).symm
-      _ = μ (σ.symm b) := map_equiv_apply μ σ b
-      _ = μ 0 := by simp only [σ, Equiv.symm_swap, Equiv.swap_apply_right]
-  have hsum : ∑ b : Fin 4, μ b = 1 := by
-    simpa only [tsum_fintype] using μ.tsum_coe
-  have h4 : (4 : ℝ≥0∞) * μ 0 = 1 := by
-    have hsum' : ∑ _ : Fin 4, μ 0 = 1 := by
-      rw [← hsum]
-      exact Finset.sum_congr rfl fun b _ => (hconst b).symm
-    simpa only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, Nat.cast_ofNat] using hsum'
-  have h0 : μ 0 = (4 : ℝ≥0∞)⁻¹ := by
-    rw [mul_comm] at h4
-    exact ENNReal.eq_inv_of_mul_eq_one_left h4
-  ext b
-  rw [hconst b, h0, PMF.uniformOfFintype_apply, Fintype.card_fin]
-  rfl
+/-! ### Ordered `(2, 1; 1)` card deal -/
+
+section OrderedDeal211
 
 /-- Uniform ordered `(2, 1; 1)` card deal over `Fin 4`: Alice gets `(ρ 0, ρ 1)` and Bob gets
 `ρ 2` for a uniform random permutation `ρ : Equiv.Perm (Fin 4)`. -/
@@ -107,38 +96,28 @@ private theorem uniformPermFin4_map_eval2_eq_uniform :
 pairwise distinct cards in `Fin 4`. -/
 private theorem mem_support_deal211 {a : Fin 4 × Fin 4} {b : Fin 4} :
     (a, b) ∈ deal211.support ↔ a.1 ≠ a.2 ∧ b ≠ a.1 ∧ b ≠ a.2 := by
+  rcases a with ⟨a₀, a₁⟩
   rw [deal211, PMF.mem_support_map_iff]
   constructor
   · rintro ⟨ρ, _, hρ⟩
-    have ha1 : ρ 0 = a.1 := congrArg (fun p => p.1.1) hρ
-    have ha2 : ρ 1 = a.2 := congrArg (fun p => p.1.2) hρ
-    have hb : ρ 2 = b := congrArg Prod.snd hρ
-    refine ⟨?_, ?_, ?_⟩
-    · rw [← ha1, ← ha2]
-      exact ρ.injective.ne (by decide)
-    · rw [← hb, ← ha1]
-      exact ρ.injective.ne (by decide)
-    · rw [← hb, ← ha2]
-      exact ρ.injective.ne (by decide)
+    simp only [Prod.mk.injEq] at hρ
+    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hρ
+    exact ⟨ρ.injective.ne (by decide), ρ.injective.ne (by decide), ρ.injective.ne (by decide)⟩
   · rintro ⟨h01, hb0, hb1⟩
     obtain ⟨c, hc0, hc1, hcb⟩ :=
-      (by decide : ∀ x y z : Fin 4, ∃ c : Fin 4, c ≠ x ∧ c ≠ y ∧ c ≠ z) a.1 a.2 b
-    let f : Fin 4 → Fin 4 := ![a.1, a.2, b, c]
+      (by decide : ∀ x y z : Fin 4, ∃ c : Fin 4, c ≠ x ∧ c ≠ y ∧ c ≠ z) a₀ a₁ b
+    let f : Fin 4 → Fin 4 := ![a₀, a₁, b, c]
     have hinj : Function.Injective f := by
       intro i j hij
       fin_cases i <;> fin_cases j <;> simp_all [f]
-    let ρ : Equiv.Perm (Fin 4) :=
-      Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, rfl⟩)
-    have hρsupp : ρ ∈ (PMF.uniformOfFintype (Equiv.Perm (Fin 4))).support := by
-      rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
-      simp only [ne_eq, ENNReal.inv_eq_zero, ENNReal.natCast_ne_top, not_false_eq_true]
-    exact ⟨ρ, hρsupp, rfl⟩
+    exact ⟨Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, rfl⟩),
+      mem_support_uniformOfFintype _, rfl⟩
 
 /-- Bob's marginal in `deal211` is uniform over `Fin 4`. -/
 private theorem deal211_map_snd : deal211.map Prod.snd = PMF.uniformOfFintype (Fin 4) := by
   dsimp only [deal211]
   rw [PMF.map_comp]
-  exact uniformPermFin4_map_eval2_eq_uniform
+  exact RandomPermutation.uniformPerm_map_apply_eq_uniform (2 : Fin 4)
 
 private noncomputable def unseenOrdered (a : Fin 4 × Fin 4) : Finset (Fin 4) :=
   (Finset.univ.erase a.1).erase a.2
@@ -163,6 +142,8 @@ private theorem deal211_const_on_unseen (a : Fin 4 × Fin 4)
     deal211 (a, b₁) = deal211 (a, b₀) := by
   dsimp only [unseenOrdered] at hb₀ hb₁
   rw [Finset.mem_erase, Finset.mem_erase] at hb₀ hb₁
+  obtain ⟨hb₀2, hb₀1, _⟩ := hb₀
+  obtain ⟨hb₁2, hb₁1, _⟩ := hb₁
   let σ := Equiv.swap b₀ b₁
   let g : ((Fin 4 × Fin 4) × Fin 4) ≃ ((Fin 4 × Fin 4) × Fin 4) :=
     Equiv.prodCongr (Equiv.prodCongr σ σ) σ
@@ -170,14 +151,8 @@ private theorem deal211_const_on_unseen (a : Fin 4 × Fin 4)
     dsimp only [deal211]
     relabel_uniform (Equiv.mulLeft σ)
   have hsymm : g.symm (a, b₁) = (a, b₀) := by
-    have hσ1 : σ.symm a.1 = a.1 := by
-      rw [Equiv.symm_swap]
-      exact Equiv.swap_apply_of_ne_of_ne hb₀.2.1.symm hb₁.2.1.symm
-    have hσ2 : σ.symm a.2 = a.2 := by
-      rw [Equiv.symm_swap]
-      exact Equiv.swap_apply_of_ne_of_ne hb₀.1.symm hb₁.1.symm
-    have hσb : σ.symm b₁ = b₀ := by simp only [σ, Equiv.symm_swap, Equiv.swap_apply_right]
-    exact Prod.ext (Prod.ext hσ1 hσ2) hσb
+    simp [g, σ, Prod.ext_iff, Equiv.swap_apply_of_ne_of_ne hb₀1.symm hb₁1.symm,
+      Equiv.swap_apply_of_ne_of_ne hb₀2.symm hb₁2.symm]
   calc deal211 (a, b₁) = (deal211.map g) (a, b₁) :=
         (congrArg (fun q : PMF ((Fin 4 × Fin 4) × Fin 4) => q (a, b₁)) hinv).symm
     _ = deal211 (g.symm (a, b₁)) := map_equiv_apply deal211 g (a, b₁)
@@ -205,10 +180,14 @@ theorem mutualInfo_deal211 : mutualInfo deal211 = 1 := by
     Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
   norm_num
 
+section OrderedDeal211Protocols
+
+variable {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
+  [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+
 /-- Any protocol realizing `k` independent random OTs with perfect semi-honest privacy over
 `deal211` satisfies `k ≤ 1`. -/
-theorem rot_le_one_of_deal211 {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
-    [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+theorem rot_le_one_of_deal211
     (proto : MPC.Protocol 2 noOracleSpec sc (Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4)) Coins
       (fun _ => Fin k → Bool × Bool))
     (S : (I : Finset (Fin 2)) →
@@ -223,8 +202,7 @@ theorem rot_le_one_of_deal211 {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → 
 
 /-- Any protocol realizing `k` chosen-input OTs (`batchOTFunctionality k Bool`) with perfect
 semi-honest privacy over `deal211` satisfies `k ≤ 1`. -/
-theorem chosenOT_le_one_of_deal211 {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
-    [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+theorem chosenOT_le_one_of_deal211
     (proto : MPC.Protocol 2 noOracleSpec sc
       (fun i => (batchOTSpec k Bool).Query () i × Fin.cases (Fin 4 × Fin 4) (fun _ => Fin 4) i)
       Coins ((batchOTSpec k Bool).Answer ()))
@@ -238,6 +216,8 @@ theorem chosenOT_le_one_of_deal211 {sc : Schedule 2 noOracleSpec} {Coins : Fin 2
   have hk := chosenOT_le_mutualInfo proto deal211 S hPriv
   rw [mutualInfo_deal211] at hk
   exact_mod_cast hk
+
+end OrderedDeal211Protocols
 
 /-- Any deterministic communication tree `P` computing `k` perfectly private random OTs over
 `deal211` satisfies `k ≤ 1`. -/
@@ -281,6 +261,12 @@ theorem privateCoin_rot_le_one_of_deal211 {a b k : ℕ} {τ : Type}
   rw [mutualInfo_deal211] at hk
   exact_mod_cast hk
 
+end OrderedDeal211
+
+/-! ### Unordered `(2, 1; 1)` card deal -/
+
+section UnorderedDeal211
+
 /-- Uniform unordered `(2, 1; 1)` card deal over `Fin 4`: Alice receives the unordered 2-element
 subset `{ρ 0, ρ 1}` and Bob receives `ρ 2`. -/
 @[expose] noncomputable def deal211Unordered : PMF ({s : Finset (Fin 4) // s.card = 2} × Fin 4) :=
@@ -314,7 +300,7 @@ private theorem deal211Unordered_map_snd :
     deal211Unordered.map Prod.snd = PMF.uniformOfFintype (Fin 4) := by
   dsimp only [deal211Unordered]
   rw [PMF.map_comp]
-  exact uniformPermFin4_map_eval2_eq_uniform
+  exact RandomPermutation.uniformPerm_map_apply_eq_uniform (2 : Fin 4)
 
 private noncomputable def unseenUnordered (s : {s : Finset (Fin 4) // s.card = 2}) :
     Finset (Fin 4) :=
@@ -331,7 +317,6 @@ private theorem deal211Unordered_const_on_unseen (s : {s : Finset (Fin 4) // s.c
   dsimp only [unseenUnordered] at hb₀ hb₁
   rw [Finset.mem_sdiff] at hb₀ hb₁
   let σ := Equiv.swap b₀ b₁
-  have hσσ : ∀ z : Fin 4, σ (σ z) = z := Equiv.swap_apply_self b₀ b₁
   let mapSet : {t : Finset (Fin 4) // t.card = 2} → {t : Finset (Fin 4) // t.card = 2} :=
     fun t => ⟨t.val.map σ.toEmbedding, by rw [Finset.card_map, t.property]⟩
   have hinv_set : Function.LeftInverse mapSet mapSet := fun t =>
@@ -340,36 +325,21 @@ private theorem deal211Unordered_const_on_unseen (s : {s : Finset (Fin 4) // s.c
       ({t : Finset (Fin 4) // t.card = 2} × Fin 4) :=
     { toFun := fun p => (mapSet p.1, σ p.2)
       invFun := fun p => (mapSet p.1, σ p.2)
-      left_inv := fun p => Prod.ext (hinv_set p.1) (hσσ p.2)
-      right_inv := fun p => Prod.ext (hinv_set p.1) (hσσ p.2) }
+      left_inv := fun p => Prod.ext (hinv_set p.1) (Equiv.swap_apply_self b₀ b₁ p.2)
+      right_inv := fun p => Prod.ext (hinv_set p.1) (Equiv.swap_apply_self b₀ b₁ p.2) }
   have hinv : deal211Unordered.map g = deal211Unordered := by
     dsimp only [deal211Unordered]
     relabel_uniform (Equiv.mulLeft σ) with ρ
     refine Prod.ext (Subtype.ext ?_) rfl
     ext x
-    simp only [g, mapSet, Equiv.coe_fn_mk, Equiv.coe_mulLeft, Equiv.Perm.mul_apply,
-      Finset.mem_map, Finset.mem_insert, Finset.mem_singleton, Equiv.coe_toEmbedding]
-    constructor
-    · rintro ⟨y, rfl | rfl, rfl⟩
-      · exact Or.inl rfl
-      · exact Or.inr rfl
-    · rintro (rfl | rfl)
-      · exact ⟨ρ 0, Or.inl rfl, rfl⟩
-      · exact ⟨ρ 1, Or.inr rfl, rfl⟩
+    simp [g, mapSet]
+  have hfix : ∀ x ∈ s.val, σ x = x := fun x hx =>
+    Equiv.swap_apply_of_ne_of_ne (fun h => hb₀.2 (h ▸ hx)) (fun h => hb₁.2 (h ▸ hx))
   have hsymm : g.symm (s, b₁) = (s, b₀) := by
-    refine Prod.ext (Subtype.ext ?_) ?_
-    · ext x
-      simp only [g, mapSet, Equiv.coe_fn_symm_mk, Finset.mem_map, Equiv.coe_toEmbedding]
-      constructor
-      · rintro ⟨y, hy, rfl⟩
-        have hy0 : y ≠ b₀ := fun h => hb₀.2 (h ▸ hy)
-        have hy1 : y ≠ b₁ := fun h => hb₁.2 (h ▸ hy)
-        rwa [Equiv.swap_apply_of_ne_of_ne hy0 hy1]
-      · intro hx
-        have hx0 : x ≠ b₀ := fun h => hb₀.2 (h ▸ hx)
-        have hx1 : x ≠ b₁ := fun h => hb₁.2 (h ▸ hx)
-        exact ⟨x, hx, Equiv.swap_apply_of_ne_of_ne hx0 hx1⟩
-    · simp only [g, σ, Equiv.coe_fn_symm_mk, Equiv.swap_apply_right]
+    refine Prod.ext (Subtype.ext ?_) (Equiv.swap_apply_right b₀ b₁)
+    ext x
+    simp only [g, mapSet, Equiv.coe_fn_symm_mk, Finset.mem_map, Equiv.coe_toEmbedding]
+    exact ⟨fun ⟨y, hy, hyx⟩ => hyx ▸ (hfix y hy).symm ▸ hy, fun hx => ⟨x, hx, hfix x hx⟩⟩
   calc deal211Unordered (s, b₁) = (deal211Unordered.map g) (s, b₁) :=
         (congrArg (fun q : PMF _ => q (s, b₁)) hinv).symm
     _ = deal211Unordered (g.symm (s, b₁)) := map_equiv_apply deal211Unordered g (s, b₁)
@@ -382,17 +352,20 @@ theorem mutualInfo_deal211Unordered : mutualInfo deal211Unordered = 1 := by
     deal211Unordered unseenUnordered 2 (by norm_num) (fun s _ => unseenUnordered_card s)
     (fun s _ b hb => by
       by_contra hne0
-      have hsupp : (s, b) ∈ deal211Unordered.support := hne0
-      exact hb (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, mem_support_deal211Unordered.mp hsupp⟩))
+      exact hb (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, mem_support_deal211Unordered.mp hne0⟩))
     (fun s _ b₀ hb₀ b₁ hb₁ => deal211Unordered_const_on_unseen s hb₀ hb₁)
   rw [hres, deal211Unordered_map_snd, entropy_uniform_fin4, Nat.cast_ofNat,
     Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
   norm_num
 
+section UnorderedDeal211Protocols
+
+variable {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
+  [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+
 /-- Any protocol realizing `k` independent random OTs with perfect semi-honest privacy over
 `deal211Unordered` satisfies `k ≤ 1`. -/
-theorem rot_le_one_of_deal211Unordered {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
-    [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+theorem rot_le_one_of_deal211Unordered
     (proto : MPC.Protocol 2 noOracleSpec sc
       (Fin.cases {s : Finset (Fin 4) // s.card = 2} (fun _ => Fin 4)) Coins
       (fun _ => Fin k → Bool × Bool))
@@ -409,8 +382,7 @@ theorem rot_le_one_of_deal211Unordered {sc : Schedule 2 noOracleSpec} {Coins : F
 
 /-- Any protocol realizing `k` chosen-input OTs with perfect semi-honest privacy over
 `deal211Unordered` satisfies `k ≤ 1`. -/
-theorem chosenOT_le_one_of_deal211Unordered {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
-    [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+theorem chosenOT_le_one_of_deal211Unordered
     (proto : MPC.Protocol 2 noOracleSpec sc
       (fun i => (batchOTSpec k Bool).Query () i ×
         Fin.cases {s : Finset (Fin 4) // s.card = 2} (fun _ => Fin 4) i)
@@ -427,6 +399,14 @@ theorem chosenOT_le_one_of_deal211Unordered {sc : Schedule 2 noOracleSpec} {Coin
   rw [mutualInfo_deal211Unordered] at hk
   exact_mod_cast hk
 
+end UnorderedDeal211Protocols
+
+end UnorderedDeal211
+
+/-! ### Batched `(2, 1; 1)` card deals -/
+
+section BatchDeal211
+
 /-- `m` independent copies of the ordered `(2, 1; 1)` card deal `deal211`. -/
 @[expose] noncomputable def deal211Batch (m : ℕ) :
     PMF ((Fin m → Fin 4 × Fin 4) × (Fin m → Fin 4)) :=
@@ -442,12 +422,10 @@ private theorem deal211Batch_apply (m : ℕ) (as : Fin m → Fin 4 × Fin 4) (bs
 
 /-- `m` independent `(2, 1; 1)` card deals have mutual information exactly `(m : ℝ)` bits. -/
 theorem mutualInfo_deal211Batch (m : ℕ) : mutualInfo (deal211Batch m) = m := by
+  -- Compute both marginals of the `m`-copy product deal.
   have hsnd_eq : (deal211Batch m).map Prod.snd = PMF.uniformOfFintype (Fin m → Fin 4) := by
-    dsimp only [deal211Batch]
-    rw [PMF.map_comp]
-    have hcomp : (Prod.snd ∘ fun f : Fin m → (Fin 4 × Fin 4) × Fin 4 =>
-        (fun i => (f i).1, fun i => (f i).2)) = fun outcome i => (outcome i).2 := rfl
-    rw [hcomp, ← PMF.pi_map]
+    rw [deal211Batch, PMF.map_comp]
+    refine (PMF.pi_map (fun _ : Fin m => deal211) (fun _ => Prod.snd)).symm.trans ?_
     simp only [deal211_map_snd, PMF.pi_uniformOfFintype]
   have hsnd : entropy ((deal211Batch m).map Prod.snd) = 2 * (m : ℝ) := by
     rw [hsnd_eq, entropy_uniform, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
@@ -457,11 +435,9 @@ theorem mutualInfo_deal211Batch (m : ℕ) : mutualInfo (deal211Batch m) = m := b
     push_cast
     ring
   have hfst_eq : (deal211Batch m).map Prod.fst = PMF.pi fun _ : Fin m => deal211.map Prod.fst := by
-    dsimp only [deal211Batch]
-    rw [PMF.map_comp]
-    have hcomp : (Prod.fst ∘ fun f : Fin m → (Fin 4 × Fin 4) × Fin 4 =>
-        (fun i => (f i).1, fun i => (f i).2)) = fun outcome i => (outcome i).1 := rfl
-    rw [hcomp, ← PMF.pi_map]
+    rw [deal211Batch, PMF.map_comp]
+    exact (PMF.pi_map (fun _ : Fin m => deal211) (fun _ => Prod.fst)).symm
+  -- Verify constant-size product fibers over unseen cards on Alice's support.
   let unseenB : (Fin m → Fin 4 × Fin 4) → Finset (Fin m → Fin 4) :=
     fun as => Fintype.piFinset fun i => unseenOrdered (as i)
   have hfst_supp : ∀ {as : Fin m → Fin 4 × Fin 4},
@@ -494,15 +470,20 @@ theorem mutualInfo_deal211Batch (m : ℕ) : mutualInfo (deal211Batch m) = m := b
     rw [deal211Batch_apply, deal211Batch_apply]
     exact Finset.prod_congr rfl fun i _ =>
       deal211_const_on_unseen (as i) (hbs₀ i) (hbs₁ i)
+  -- Subtract the fiber log-cardinality from Bob's marginal entropy.
   have hres := mutualInfo_eq_entropy_map_snd_sub_logb_of_const_fiber (deal211Batch m) unseenB
     (2 ^ m) (pow_pos (by norm_num) m) hcard hzero hconst
   rw [hres, hsnd, Nat.cast_pow, Nat.cast_ofNat, Real.logb_two_pow]
   ring
 
+section BatchDeal211Protocols
+
+variable {m k : ℕ} {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
+  [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
+
 /-- Any protocol realizing `k` independent random OTs with perfect semi-honest privacy over
 `m` independent `(2, 1; 1)` card deals (`deal211Batch m`) satisfies `k ≤ m`. -/
-theorem rot_le_of_deal211Batch {m k : ℕ} {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
-    [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
+theorem rot_le_of_deal211Batch
     (proto : MPC.Protocol 2 noOracleSpec sc
       (Fin.cases (Fin m → Fin 4 × Fin 4) (fun _ => Fin m → Fin 4)) Coins
       (fun _ => Fin k → Bool × Bool))
@@ -519,8 +500,7 @@ theorem rot_le_of_deal211Batch {m k : ℕ} {sc : Schedule 2 noOracleSpec} {Coins
 
 /-- Any protocol realizing `k` chosen-input OTs with perfect semi-honest privacy over
 `m` independent `(2, 1; 1)` card deals (`deal211Batch m`) satisfies `k ≤ m`. -/
-theorem chosenOT_le_of_deal211Batch {m k : ℕ} {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
-    [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
+theorem chosenOT_le_of_deal211Batch
     (proto : MPC.Protocol 2 noOracleSpec sc
       (fun i => (batchOTSpec k Bool).Query () i ×
         Fin.cases (Fin m → Fin 4 × Fin 4) (fun _ => Fin m → Fin 4) i)
@@ -537,11 +517,20 @@ theorem chosenOT_le_of_deal211Batch {m k : ℕ} {sc : Schedule 2 noOracleSpec} {
   rw [mutualInfo_deal211Batch] at hk
   exact Nat.cast_le.mp hk
 
+end BatchDeal211Protocols
+
+end BatchDeal211
+
+/-! ### General source entropy and alphabet-size bounds -/
+
+section GeneralSourceBounds
+
+variable {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : Fin 2 → Type}
+  [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)] {k : ℕ}
+
 /-- Alice's marginal source entropy bounds the number of perfectly private random OTs over any
 finite correlated source `source : PMF (A × B)`. -/
-theorem rot_le_entropy_fst {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : Fin 2 → Type}
-    [Finite A] [Finite B] [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
-    {k : ℕ}
+theorem rot_le_entropy_fst [Finite A] [Finite B]
     (proto : MPC.Protocol 2 noOracleSpec sc (Fin.cases A (fun _ => B)) Coins
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
@@ -555,9 +544,7 @@ theorem rot_le_entropy_fst {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : 
 
 /-- Bob's marginal source entropy bounds the number of perfectly private random OTs over any
 finite correlated source `source : PMF (A × B)`. -/
-theorem rot_le_entropy_snd {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : Fin 2 → Type}
-    [Finite A] [Finite B] [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
-    {k : ℕ}
+theorem rot_le_entropy_snd [Finite A] [Finite B]
     (proto : MPC.Protocol 2 noOracleSpec sc (Fin.cases A (fun _ => B)) Coins
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
@@ -571,9 +558,7 @@ theorem rot_le_entropy_snd {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : 
 
 /-- Alice's alphabet bit-length `Real.logb 2 (Fintype.card A)` bounds `k` random OTs over
 `source : PMF (A × B)`. -/
-theorem rot_le_logb_card_fst {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : Fin 2 → Type}
-    [Fintype A] [Finite B] [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
-    {k : ℕ}
+theorem rot_le_logb_card_fst [Fintype A] [Finite B]
     (proto : MPC.Protocol 2 noOracleSpec sc (Fin.cases A (fun _ => B)) Coins
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
@@ -587,9 +572,7 @@ theorem rot_le_logb_card_fst {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins 
 
 /-- Bob's alphabet bit-length `Real.logb 2 (Fintype.card B)` bounds `k` random OTs over
 `source : PMF (A × B)`. -/
-theorem rot_le_logb_card_snd {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins : Fin 2 → Type}
-    [Finite A] [Fintype B] [Finite (Coins 0)] [Finite (Coins 1)] [Finite (PublicTranscript sc)]
-    {k : ℕ}
+theorem rot_le_logb_card_snd [Finite A] [Fintype B]
     (proto : MPC.Protocol 2 noOracleSpec sc (Fin.cases A (fun _ => B)) Coins
       (fun _ => Fin k → Bool × Bool))
     (source : PMF (A × B))
@@ -600,6 +583,8 @@ theorem rot_le_logb_card_snd {sc : Schedule 2 noOracleSpec} {A B : Type} {Coins 
       (fun _ => dealSource source) (rotFunctionality k) S) :
     (k : ℝ) ≤ Real.logb 2 (Fintype.card B) :=
   (rot_le_entropy_snd proto source S hPriv).trans (entropy_le_log_card _)
+
+end GeneralSourceBounds
 
 end
 

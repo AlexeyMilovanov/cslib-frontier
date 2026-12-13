@@ -46,6 +46,15 @@ public transcript `T`, and `k` random oblivious transfer (ROT) outputs `(S, R)`:
   perfectly private random OTs.
 * `Cslib.Crypto.Protocols.OT.natCast_le_mutualInfo_of_rot`: the upper bound `(k : ℝ) ≤ I(A; B)`.
 
+## Implementation notes
+
+* Entropy and mutual information are measured in bits (`Real.logb 2`), matching
+  `Cslib.Probability.PMF` and `Cslib.Communication`.
+* Party privacy hypotheses are expressed directly with `Cslib.Probability.PMF.IndepUniform` rather
+  than a separate wrapper predicate.
+* The observables `otSelect`, `rotChoices`, `rotReceived`, and `rotUnselected` are marked
+  `@[expose]` so downstream protocol proofs can unfold them definitionally.
+
 ## References
 
 * [R. Ahlswede and I. Csiszár, *Common Randomness in Information Theory and Cryptography.
@@ -121,11 +130,8 @@ private theorem indepUniform_comp_fst [Fintype β] [Nonempty β] {ν : PMF Ω} {
     {Y : Ω → β} (f : α → γ) (h : IndepUniform ν X Y) :
     IndepUniform ν (fun ω => f (X ω)) Y := by
   refine ⟨?_⟩
-  have h1 := congrArg (PMF.map (Prod.map f id)) h.map_pair_eq
-  have h2 : ν.map (fun ω => f (X ω)) = (ν.map X).map f := (PMF.map_comp _ _ _).symm
-  rw [h2]
-  simpa only [PMF.map_comp, PMF.map_bind, PMF.bind_map, Function.comp_def, Prod.map,
-    id_eq] using h1
+  simpa [PMF.map_comp, PMF.map_bind, PMF.bind_map, Function.comp_def] using
+    congrArg (PMF.map (Prod.map f id)) h.map_pair_eq
 
 private theorem indepUniform_map_snd_equiv [Fintype β] [Nonempty β] {ν : PMF Ω} {X : Ω → α}
     {Y : Ω → β} (e : β ≃ β) (h : IndepUniform ν X Y) :
@@ -142,10 +148,7 @@ private theorem condMutualInfo_eq_zero_of_indepUniform [Finite τ] [Finite α] [
     (fun t a => (ν.map fun ω => (A ω, T ω)) (a, t))
     (fun _ b => (PMF.uniformOfFintype β) b) fun t a b => ?_
   let e : (α × τ) × β ≃ τ × α × β :=
-    { toFun := fun ((a', t'), b') => (t', a', b')
-      invFun := fun (t', a', b') => ((a', t'), b')
-      left_inv := fun ((_, _), _) => rfl
-      right_inv := fun (_, _, _) => rfl }
+    ((Equiv.prodComm α τ).prodCongr (Equiv.refl β)).trans (Equiv.prodAssoc τ α β)
   have hmap : ν.map (fun ω => (T ω, A ω, B ω)) = (ν.map fun ω => ((A ω, T ω), B ω)).map e := by
     rw [PMF.map_comp]
     rfl
@@ -157,13 +160,13 @@ private theorem condMutualInfo_eq_entropy_sub_of_determined [Finite τ] [Finite 
     (f : τ → α → β) (hdet : ∀ ω ∈ ν.support, B ω = f (C ω) (A ω)) :
     condMutualInfo (ν.map fun ω => (C ω, A ω, B ω)) =
       entropy (ν.map fun ω => (C ω, B ω)) - entropy (ν.map C) := by
-  rw [condMutualInfo_map]
-  have heq : entropy (ν.map fun ω => (C ω, A ω, B ω)) =
-      entropy (ν.map fun ω => (C ω, A ω)) :=
-    entropy_map_eq_of_comp ν (e := fun ca : τ × α => (ca.1, ca.2, f ca.1 ca.2))
-      (fun _ _ h => Prod.ext (congrArg Prod.fst h :) (congrArg (·.2.1) h :))
-      fun ω hω => Prod.ext rfl (Prod.ext rfl (hdet ω hω))
-  rw [heq]
+  rw [condMutualInfo_map,
+    entropy_map_eq_of_comp ν (F := fun ω => (C ω, A ω)) (G := fun ω => (C ω, A ω, B ω))
+      (e := fun (c, a) => (c, a, f c a))
+      (fun ⟨_, _⟩ ⟨_, _⟩ h => by
+        cases h
+        rfl)
+      (fun ω hω => Prod.ext rfl (Prod.ext rfl (hdet ω hω)))]
   ring
 
 private theorem rotReceived_indepUniform {k : ℕ} (ν : PMF Ω)
@@ -183,8 +186,8 @@ private theorem rotReceived_indepUniform {k : ℕ} (ν : PMF Ω)
       (ν.map fun ω => ((T ω, rotChoices (R ω)), rotUnselected (S ω) (R ω))).map
         (Prod.map (Prod.map id bitFlip) id) := by
     have hLHS : ν.map (fun ω => ((T ω, rotChoices (R ω)), rotReceived (R ω))) =
-        (ν.map fun ω => ((S ω, T ω), rotChoices (R ω))).map fun p =>
-          ((p.1.2, p.2), fun j => otSelect (p.1.1 j) (p.2 j)) := by
+        (ν.map fun ω => ((S ω, T ω), rotChoices (R ω))).map fun ((s, t), c) =>
+          ((t, c), fun j => otSelect (s j) (c j)) := by
       rw [PMF.map_comp]
       exact map_congr_on_support ν _ _ fun ω hω =>
         Prod.ext rfl (funext fun j => hCorrect ω hω j)
