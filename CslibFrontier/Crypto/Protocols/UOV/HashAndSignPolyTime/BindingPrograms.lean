@@ -10,15 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.LookupBEq
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PPT
@@ -1374,53 +1369,6 @@ theorem exists_wordAdv_spendSig_bound (sys : WordTrapdoorPreimageSystem)
         cs * (qBound + 1) ^ ds :=
     hs.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right hqLen 1) ds))
   exact hsBound.trans (le_max_right _ _)
-
-/-- Filter a `BitString tLen`-valued word cache to well-formed queries parsed by `parse`. -/
-@[expose] def filterGoodBitCache {Q : Type} {tLen : ℕ} (parse : List Bool → Option Q)
-    (cache : List (List Bool × BitString tLen)) : List (Q × BitString tLen) :=
-  filterGoodCache parse id cache
-
-/-- Filter a `BitString tLen`-valued word cache to malformed queries rejected by `parse`. -/
-@[expose] def filterBadBitCache {Q : Type} {tLen : ℕ} (parse : List Bool → Option Q)
-    (cache : List (List Bool × BitString tLen)) : List (List Bool × BitString tLen) :=
-  filterBadCache parse id cache
-
-/-- Split a `BitString tLen`-valued `lookupOrSampleTarget` transition into well-formed and malformed
-query caches. -/
-theorem lookupOrSampleTarget_map_split {Q : Type} [DecidableEq Q] (tLen : ℕ)
-    (parse : List Bool → Option Q) (embed : Q ↪ List Bool)
-    (hiff : ∀ w q, parse w = some q ↔ w = embed q)
-    (roCache : List (List Bool × BitString tLen)) (w : List Bool) :
-    match parse w with
-    | some q =>
-      (ProbComp.eval (lookupOrSampleTarget w roCache)).map
-        (fun yr => (yr.1, (filterGoodBitCache parse yr.2, filterBadBitCache parse yr.2))) =
-      (ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen) q
-        (filterGoodBitCache parse roCache))).map
-        (fun yg => (yg.1, (yg.2, filterBadBitCache parse roCache)))
-    | none =>
-      (ProbComp.eval (lookupOrSampleTarget w roCache)).map
-        (fun yr => (yr.1, (filterGoodBitCache parse yr.2, filterBadBitCache parse yr.2))) =
-      (match (filterBadBitCache parse roCache).lookup w with
-       | some y => PMF.pure (y, (filterGoodBitCache parse roCache,
-           filterBadBitCache parse roCache))
-       | none => (Probability.PMF.uniformOfFintype (BitString tLen)).map fun y =>
-           (y, (filterGoodBitCache parse roCache,
-             (w, y) :: filterBadBitCache parse roCache))) := by
-  have heq : lookupOrSampleTarget w roCache =
-      memoize (fun _ => ProbComp.uniform (BitString tLen)) w roCache := by
-    rw [lookupOrSampleTarget, memoize,
-      List.lookup_beq_congr (@instBEqOfDecidableEq (List Bool) inferInstance) List.instBEq]
-    rfl
-  have hUnif : (ProbComp.eval (ProbComp.uniform (BitString tLen))).map id =
-      Probability.PMF.uniformOfFintype (BitString tLen) := by
-    simp [ProbComp.eval_uniform, PMF.map_id]
-  have h := memoize_map_filterCache parse embed hiff id (ProbComp.uniform (BitString tLen)) hUnif
-    roCache w
-  cases hp : parse w
-  · simp only [hp, heq, filterGoodBitCache, filterBadBitCache, id_eq] at h ⊢
-    cases hlu : List.lookup w (filterBadCache parse id roCache) <;> simpa only [hlu] using h
-  · simpa only [hp, heq, filterGoodBitCache, filterBadBitCache, id_eq] using h
 
 /-- Invariant asserting that every cached RO word digest has exact length `tLen`. -/
 @[expose] def WordRoCacheInv (tLen : ℕ) (roCache : List (List Bool × List Bool)) : Prop :=
