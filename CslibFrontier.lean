@@ -8744,6 +8744,7 @@ public import CslibFrontier.Probability.RandomMatrix.StieltjesConcentration
 public import CslibFrontier.Crypto.Computational.Pairing.BLS.Concrete
 public import CslibFrontier.Foundations.NumberTheory.CentralBinomPrimes
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LowerBound
+public import CslibFrontier.Crypto.Protocols.OPRF.Security
 public import CslibFrontier.Foundations.Analysis.Convex.RightDerivIntegral
 public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
@@ -14805,6 +14806,7 @@ public import CslibFrontier.Foundations.Geometry.SeparatedStarObstacles
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Frozen
+public import CslibFrontier.Crypto.Protocols.OPRF.Scheme
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.QuasilinearSAT
 public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
