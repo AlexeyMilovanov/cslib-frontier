@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

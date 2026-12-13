@@ -162,8 +162,6 @@
   "CslibFrontier/Computability/PolyTime/BitString/TannerSearch.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/PolyTime/ParityFactorEval.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/PropertyTesting/Monotonicity/Basic.lean": ["import:Mathlib.Tactic.Linarith"],
-  "CslibFrontier/Computability/QueryComplexity/AdjacentPair/Balanced.lean": ["import:Mathlib.Tactic.Linarith"],
-  "CslibFrontier/Computability/QueryComplexity/AndOrTree/Reluctant.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/QueryComplexity/SensitivitySeparation/Internal/ProfileArithmetic.lean": ["import:Mathlib.Tactic.NormNum"],
   "CslibFrontier/Computability/TreeEval/Ary/IncrementalAddEval.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/TreeEval/Ary/Packed/RawControllerOutput.lean": ["import:CslibFrontier.Tactic.EncLen"],

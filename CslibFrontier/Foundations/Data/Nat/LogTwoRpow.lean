@@ -30,6 +30,7 @@ together with `⌈log_b n⌉ ≤ 2 log_b n` for `n ≥ b` (`Nat.clog_le_two_mul_
 
 ## Main results
 
+* `Real.pow_rpow_logb`: `(a ^ k) ^ Real.logb a b = b ^ k` for `0 < a`, `a ≠ 1`, and `0 < b`.
 * `Nat.pow_clog_le_mul_rpow_logb`: `a ^ ⌈log_b n⌉ ≤ a n ^ log_b a` for `n ≠ 0`.
 * `Nat.rpow_logb_le_mul_pow_log`: `n ^ log_b a ≤ a a ^ ⌊log_b n⌋`, including `n = 0`.
 * `Nat.pow_clog_two_le_mul_rpow_logb`, `Nat.rpow_logb_le_mul_pow_log_two`: the base-`2` cases.
@@ -38,15 +39,22 @@ together with `⌈log_b n⌉ ≤ 2 log_b n` for `n ≥ b` (`Nat.clog_le_two_mul_
 
 public section
 
+namespace Real
+
+/-- Real base-change identity `(a ^ k) ^ (log_a b) = b ^ k` for `0 < a`, `a ≠ 1`, `0 < b`. -/
+theorem pow_rpow_logb {a b : ℝ} (ha : 0 < a) (ha1 : a ≠ 1) (hb : 0 < b) (k : ℕ) :
+    (a ^ k) ^ Real.logb a b = b ^ k := by
+  rw [← Real.rpow_natCast, ← Real.rpow_mul ha.le, mul_comm, Real.rpow_mul ha.le,
+    Real.rpow_logb ha ha1 hb, Real.rpow_natCast]
+
+end Real
+
 namespace Nat
 
 private theorem pow_rpow_logb {a b : ℕ} (hb : 1 < b) (ha : 1 ≤ a) (j : ℕ) :
-    ((b : ℝ) ^ j) ^ Real.logb b a = (a : ℝ) ^ j := by
-  have hb0 : (0 : ℝ) < b := by exact_mod_cast (by omega : 0 < b)
-  have hb1 : (b : ℝ) ≠ 1 := by exact_mod_cast (by omega : b ≠ 1)
-  rw [← Real.rpow_natCast (b : ℝ) j, ← Real.rpow_mul hb0.le, mul_comm,
-    Real.rpow_mul hb0.le, Real.rpow_logb hb0 hb1 (by exact_mod_cast (by omega : 0 < a)),
-    Real.rpow_natCast]
+    ((b : ℝ) ^ j) ^ Real.logb b a = (a : ℝ) ^ j :=
+  Real.pow_rpow_logb (by exact_mod_cast (by omega : 0 < b))
+    (by exact_mod_cast (by omega : b ≠ 1)) (by exact_mod_cast (by omega : 0 < a)) j
 
 private theorem logb_nonneg_of {a b : ℕ} (hb : 1 < b) (ha : 1 ≤ a) :
     0 ≤ Real.logb b (a : ℝ) :=

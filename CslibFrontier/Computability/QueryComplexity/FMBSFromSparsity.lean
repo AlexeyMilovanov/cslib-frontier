@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.QueryComplexity.Sparsity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Union
@@ -501,11 +502,6 @@ theorem kushilevitzIter_log_sparsity_rpow_le_fmbs (t : ℕ) :
     (Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) / 6) ^ Real.logb 3 6 ≤
       fractionalMonotoneBlockSensitivity (kushilevitzIter t) := by
   rw [fractionalMonotoneBlockSensitivity_kushilevitzIter]
-  have h3pow : ((3 : ℝ) ^ t) ^ Real.logb 3 6 = ((6 ^ t : ℕ) : ℝ) := by
-    rw [← Real.rpow_natCast (3 : ℝ) t, ← Real.rpow_mul (by norm_num),
-      mul_comm (t : ℝ), Real.rpow_mul (by norm_num),
-      Real.rpow_logb (by norm_num) (by norm_num) (by norm_num), Real.rpow_natCast, Nat.cast_pow,
-      Nat.cast_ofNat]
   have hspar : sparsity (kushilevitzIter t) ≤ 2 ^ (6 * 3 ^ t) := by
     calc sparsity (kushilevitzIter t)
         ≤ 42 ^ (3 ^ t) := sparsity_kushilevitzIter_le t
@@ -529,7 +525,8 @@ theorem kushilevitzIter_log_sparsity_rpow_le_fmbs (t : ℕ) :
   have hexp_nonneg : 0 ≤ Real.logb 3 6 := Real.logb_nonneg (by norm_num) (by norm_num)
   calc (Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) / 6) ^ Real.logb 3 6
       ≤ ((3 : ℝ) ^ t) ^ Real.logb 3 6 := Real.rpow_le_rpow hlog_nonneg hlog hexp_nonneg
-    _ = ((6 ^ t : ℕ) : ℝ) := h3pow
+    _ = ((6 ^ t : ℕ) : ℝ) :=
+        (Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num) t).trans (by norm_cast)
 
 /-- **Sharpness of Theorem 4 on `OR_n`** ([McGuire2026], Section 2.2): for `n ≥ 1`,
 `OR_n = threshold n 1` has `FMBS(OR_n) = n`

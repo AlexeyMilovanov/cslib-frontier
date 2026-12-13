@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.Fin.BalancedBlocks
 public import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

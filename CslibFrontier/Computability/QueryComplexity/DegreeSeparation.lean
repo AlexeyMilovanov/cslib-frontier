@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Degree
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.DecisionTree.Sensitivity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 
 /-!
 # Query complexity versus real polynomial degree separation
@@ -83,7 +84,7 @@ open Cslib.BitString Cslib.DecisionTree Finset
 
 /-- The degree-`3` polynomial `p₆` of the 6-vertex, 15-edge, 10-triangle triangulation of `ℝℙ²`,
 over any ring `R`. -/
-private def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
+@[expose] def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
   (b 0 + b 1 + b 2 + b 3 + b 4 + b 5)
     - (b 0 * b 1 + b 0 * b 2 + b 0 * b 3 + b 0 * b 4 + b 0 * b 5
       + b 1 * b 2 + b 1 * b 3 + b 1 * b 4 + b 1 * b 5
@@ -94,7 +95,7 @@ private def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
 /-- Kushilevitz's 6-variable Boolean function ([NisanWigderson1995]; [KushilevitzNisan1997];
 [BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)): `true` iff the degree-`3` hemi-icosahedron
 polynomial of the 6-vertex, 15-edge, 10-triangle triangulation of `ℝℙ²` evaluates to `1`. -/
-def kushilevitz6 (x : BitString 6) : Bool :=
+@[expose] def kushilevitz6 (x : BitString 6) : Bool :=
   decide (kushilevitz6Poly (R := ℤ) (fun j => (x j).toNat) = 1)
 
 private theorem kushilevitz6Poly_int_eq_toNat (b0 b1 b2 b3 b4 b5 : Bool) :
@@ -193,7 +194,7 @@ def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
   rfl
 
 /-- Recursive unfolding of `kushilevitzIter (t + 1)`. -/
-theorem kushilevitzIter_succ (t : ℕ) (x : BitString (6 ^ (t + 1))) :
+@[simp] theorem kushilevitzIter_succ (t : ℕ) (x : BitString (6 ^ (t + 1))) :
     kushilevitzIter (t + 1) x =
       kushilevitz6 fun j : Fin 6 =>
         kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)) := by
@@ -397,8 +398,6 @@ theorem complexity_eq_degree_rpow_kushilevitzIter (t : ℕ) :
       (degree (kushilevitzIter t) : ℝ) ^ Real.logb 3 6 := by
   rw [complexity_kushilevitzIter, degree_kushilevitzIter]
   push_cast
-  rw [← Real.rpow_natCast (3 : ℝ) t, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 3), mul_comm,
-    Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 3),
-    Real.rpow_logb (by norm_num) (by norm_num) (by norm_num), Real.rpow_natCast]
+  exact (Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num) t).symm
 
 end Cslib.QueryComplexity

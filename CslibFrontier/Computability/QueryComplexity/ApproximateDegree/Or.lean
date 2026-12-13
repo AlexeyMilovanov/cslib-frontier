@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
-public import CslibFrontier.Computability.QueryComplexity.Threshold
+public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
+import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
+import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Tactic.NatDegree

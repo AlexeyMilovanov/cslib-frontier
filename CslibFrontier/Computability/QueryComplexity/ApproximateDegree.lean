@@ -48,7 +48,7 @@ feasible set always contains the exact representation. Negating the output does 
   a survey*][BuhrmanDeWolf2002]
 -/
 
-@[expose] public section
+public section
 
 open scoped NNReal
 

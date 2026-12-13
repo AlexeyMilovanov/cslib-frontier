@@ -13,12 +13,9 @@ public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
-import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -231,6 +228,12 @@ identically for every `r : ℝ`. -/
 @[expose] noncomputable def signBit (r : ℝ) : Bool :=
   decide (r < 0)
 
+@[simp] theorem signBit_eq_true_iff {r : ℝ} : signBit r = true ↔ r < 0 :=
+  decide_eq_true_iff
+
+@[simp] theorem signBit_eq_false_iff {r : ℝ} : signBit r = false ↔ 0 ≤ r :=
+  decide_eq_false_iff_not.trans not_lt
+
 theorem signVal_signBit_mul_abs (r : ℝ) : signVal (signBit r) * |r| = r := by
   unfold signBit
   by_cases hr : r < 0
@@ -253,8 +256,7 @@ private theorem sum_abs_filter_signBit_eq_half {n : ℕ} {ψ : BitString n → �
   have hnot : univ.filter (fun z : BitString n => ¬ signBit (ψ z) = false) =
       univ.filter (fun z : BitString n => signBit (ψ z) = true) := by
     ext z
-    simp only [mem_filter, mem_univ, true_and]
-    cases signBit (ψ z) <;> decide
+    simp
   have h1 := sum_filter_add_sum_filter_not (univ : Finset (BitString n))
     (fun z => signBit (ψ z) = false) (fun z => |ψ z|)
   have h2 := sum_filter_add_sum_filter_not (univ : Finset (BitString n))
@@ -264,13 +266,12 @@ private theorem sum_abs_filter_signBit_eq_half {n : ℕ} {ψ : BitString n → �
   have hp : ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = false), ψ z =
       ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = false), |ψ z| :=
     sum_congr rfl fun z hz =>
-      (abs_of_nonneg (not_lt.mp (of_decide_eq_false
-        (by simpa [signBit] using (mem_filter.mp hz).2)))).symm
+      (abs_of_nonneg (signBit_eq_false_iff.mp (mem_filter.mp hz).2)).symm
   have hn : ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = true), ψ z =
       -∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = true), |ψ z| := by
     rw [← sum_neg_distrib]
     exact sum_congr rfl fun z hz => by
-      rw [abs_of_neg (of_decide_eq_true (by simpa [signBit] using (mem_filter.mp hz).2)), neg_neg]
+      rw [abs_of_neg (signBit_eq_true_iff.mp (mem_filter.mp hz).2), neg_neg]
   cases b <;> linarith
 
 /-- Negating every input bit and the output bit of a dual witness preserves `IsDualPoly`. -/
@@ -597,7 +598,7 @@ theorem falseNegMass_eq_zero_of_isDualPoly_threshold_one_right {n d : ℕ} {γ :
     refine Or.inr (sum_eq_zero fun z hz => ?_)
     obtain ⟨hneg, hfalse⟩ := (mem_filter.mp hz).2
     have hzeq : z = fun _ => false := by simpa [threshold_one_right, funext_iff] using hfalse
-    have hlt : ψ z < 0 := of_decide_eq_true (by simpa [signBit] using hneg)
+    have hlt : ψ z < 0 := signBit_eq_true_iff.mp hneg
     rw [hzeq] at hlt
     linarith
   have hid := sum_mul_signVal_eq_one_sub_errorMasses hψ.l1_eq_one (threshold n 1)
@@ -617,7 +618,7 @@ theorem falsePosMass_eq_zero_of_isDualPoly_threshold_self {n d : ℕ} {γ : ℝ}
     refine Or.inr (sum_eq_zero fun z hz => ?_)
     obtain ⟨hnn, htrue⟩ := (mem_filter.mp hz).2
     have hzeq : z = fun _ => true := funext (by simpa [threshold_self] using htrue)
-    have hge : 0 ≤ ψ z := not_lt.mp (of_decide_eq_false (by simpa [signBit] using hnn))
+    have hge : 0 ≤ ψ z := signBit_eq_false_iff.mp hnn
     rw [hzeq] at hge ⊢
     rw [le_antisymm h1_np hge, abs_zero]
   have hid := sum_mul_signVal_eq_one_sub_errorMasses hψ.l1_eq_one (threshold n n)
@@ -799,7 +800,7 @@ theorem isDualPoly_dualComp_and {m n D d : ℕ} {γ_F η : ℝ}
     (by linarith [hΨ.corr_ge] : γ_F / 2 ≤ -Ψ (fun _ => true)).trans (neg_le_abs _)
   have hno_fn (i : Fin m) (z : BitString n) (hs : signBit (ψ i z) = true) : g i z = true :=
     eq_not_of_sum_abs_filter_eq_zero (s := true) (t := false) (by simpa [falseNegMass] using hfn i)
-      hs (of_decide_eq_true (by simpa [signBit] using hs) : ψ i z < 0).ne
+      hs (signBit_eq_true_iff.mp hs).ne
   refine isDualPoly_dualComp_oneSided true hΨ hψ (fun i => by simpa [falsePosMass] using hfp i)
     hconst fun x hcond => ?_
   have heq :
@@ -832,7 +833,7 @@ theorem isDualPoly_dualComp_or {m n D d : ℕ} {γ_F η : ℝ}
     (by linarith [hΨ.corr_ge] : γ_F / 2 ≤ Ψ (fun _ => false)).trans (le_abs_self _)
   have hno_fp (i : Fin m) (z : BitString n) (hpos : 0 < ψ i z) : g i z = false :=
     eq_not_of_sum_abs_filter_eq_zero (s := false) (t := true) (by simpa [falsePosMass] using hfp i)
-      (decide_eq_false (not_lt.mpr hpos.le)) hpos.ne'
+      (signBit_eq_false_iff.mpr hpos.le) hpos.ne'
   refine isDualPoly_dualComp_oneSided false hΨ hψ (fun i => by simpa [falseNegMass] using hfn i)
     hconst fun x hcond => ?_
   by_cases hzero : ∃ i, ψ i (fun j => x (finProdFinEquiv (i, j))) = 0
@@ -850,7 +851,7 @@ theorem isDualPoly_dualComp_or {m n D d : ℕ} {γ_F η : ℝ}
       · constructor
         · rintro ⟨i, hi⟩
           have hge : 0 ≤ ψ i (fun j => x (finProdFinEquiv (i, j))) :=
-            not_lt.mp (of_decide_eq_false (by simpa [signBit] using congrFun hy i))
+            signBit_eq_false_iff.mp (congrFun hy i)
           have hgf := hno_fp i _ (lt_of_le_of_ne hge (Ne.symm (hzero i)))
           rw [hgf] at hi
           exact absurd hi Bool.false_ne_true
@@ -913,6 +914,11 @@ noncomputable def orDualPoly (M d n : ℕ) (z : BitString n) : ℝ :=
 negating `orDualPoly` and flipping all input bits. -/
 noncomputable def andDualPoly (M d n : ℕ) (z : BitString n) : ℝ :=
   -orDualPoly M d n (fun i => !z i)
+
+/-- Unfolding equation for `andDualPoly`. -/
+theorem andDualPoly_apply (M d n : ℕ) (z : BitString n) :
+    andDualPoly M d n z = -orDualPoly M d n (fun i => !z i) := by
+  rw [andDualPoly]
 
 private theorem orDualNode_le_of_bound {M d n : ℕ} (hn : max 1 (M * d ^ 2) ≤ n)
     (i : Fin (d + 2)) : orDualNode M i.val ≤ n := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Randomized
 
 import CslibFrontier.Computability.QueryComplexity.AndOrTree.Reluctant
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -186,13 +187,6 @@ end NandTree
 
 /-! ### Part 3: Saks–Wigderson tight zero-error (`R₀`) lower bounds -/
 
-private theorem two_pow_rpow_logb_directionalRate (m : ℕ) :
-    ((2 : ℝ) ^ m) ^ Real.logb 2 directionalRate = directionalRate ^ m := by
-  have hα : (0 : ℝ) < directionalRate := by linarith [three_halves_lt_directionalRate]
-  rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), mul_comm,
-    Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_logb (by norm_num) (by norm_num) hα,
-    Real.rpow_natCast]
-
 private theorem four_pow_eq_two_pow (k : ℕ) : (4 : ℝ) ^ k = (2 : ℝ) ^ (2 * k) := by
   rw [pow_mul]
   norm_num
@@ -250,7 +244,8 @@ theorem directionalRate_pow_le_zeroErrorComplexity_nandTree (d : ℕ) :
 `n ^ (log₂ α) ≤ R₀(nandTree d)`, where `α = (1 + √33) / 4`. -/
 theorem rpow_logb_directionalRate_le_zeroErrorComplexity_nandTree (d : ℕ) :
     ((2 : ℝ) ^ d) ^ Real.logb 2 directionalRate ≤ zeroErrorComplexity (nandTree d) := by
-  rw [two_pow_rpow_logb_directionalRate]
+  rw [Real.pow_rpow_logb (by norm_num) (by norm_num)
+    (by linarith [three_halves_lt_directionalRate])]
   exact directionalRate_pow_le_zeroErrorComplexity_nandTree d
 
 /-- **Saks–Wigderson (1986)** for the `OR`–`AND` tree of depth `2k` [SaksWigderson1986]:
@@ -276,7 +271,8 @@ theorem directionalRate_pow_le_zeroErrorComplexity_andOrTree (k : ℕ) :
 constant `α - 1 / 2 ≈ 1.1861`. -/
 theorem rpow_logb_directionalRate_le_zeroErrorComplexity_andOrTree (k : ℕ) :
     ((4 : ℝ) ^ k) ^ Real.logb 2 directionalRate ≤ zeroErrorComplexity (andOrTree k) := by
-  rw [four_pow_eq_two_pow, two_pow_rpow_logb_directionalRate]
+  rw [four_pow_eq_two_pow,
+    Real.pow_rpow_logb (by norm_num) (by norm_num) (by linarith [three_halves_lt_directionalRate])]
   exact directionalRate_pow_le_zeroErrorComplexity_andOrTree k
 
 /-! ### Part 4: Santha (1995) bounded-error Monte Carlo (`R_ε`) lower bounds -/
@@ -307,7 +303,8 @@ theorem one_sub_two_mul_directionalRate_pow_le_randomizedComplexity_nandTree (ε
 theorem one_sub_two_mul_rpow_le_randomizedComplexity_nandTree (ε : ℝ≥0) (d : ℕ) :
     (1 - 2 * (ε : ℝ)) * ((2 : ℝ) ^ d) ^ Real.logb 2 directionalRate ≤
       (randomizedComplexity ε (nandTree d) : ℝ) := by
-  rw [two_pow_rpow_logb_directionalRate]
+  rw [Real.pow_rpow_logb (by norm_num) (by norm_num)
+    (by linarith [three_halves_lt_directionalRate])]
   exact one_sub_two_mul_directionalRate_pow_le_randomizedComplexity_nandTree ε d
 
 /-- **Santha (1995)** [Santha1995] for the `AND`–`OR` tree `T_{2,k}` on `n = 4 ^ k` leaves:
@@ -316,7 +313,7 @@ theorem one_sub_two_mul_rpow_le_randomizedComplexity_andOrTree (ε : ℝ≥0) (k
     (1 - 2 * (ε : ℝ)) * ((4 : ℝ) ^ k) ^ Real.logb 2 directionalRate ≤
       (randomizedComplexity ε (andOrTree k) : ℝ) := by
   have hα : (0 : ℝ) < directionalRate := by linarith [three_halves_lt_directionalRate]
-  rw [four_pow_eq_two_pow, two_pow_rpow_logb_directionalRate]
+  rw [four_pow_eq_two_pow, Real.pow_rpow_logb (by norm_num) (by norm_num) hα]
   by_cases hε : (ε : ℝ) ≤ 1 / 2
   · obtain ⟨μ, hμ, hdepth⟩ := exists_computes_depth_eq_randomizedComplexity (ε := ε) (andOrTree k)
     obtain ⟨hdual, hcost⟩ := dual_andOrTree_computes hμ

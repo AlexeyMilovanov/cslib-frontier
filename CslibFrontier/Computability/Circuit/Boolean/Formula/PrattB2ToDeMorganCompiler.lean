@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomR
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
 import CslibFrontier.Computability.Communication.XorPeriodAndMuxSensitivityKRW
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -582,13 +583,9 @@ theorem leafSize_prattB2ToDeMorgan_le_pow_ten {k : ℕ} {F : Formula (fullSignat
         ≤ (F.leafSize : ℝ) ^ Real.logb 3 10 := leafSize_prattB2ToDeMorgan_le_rpow F
       _ ≤ ((3 ^ k : ℕ) : ℝ) ^ Real.logb 3 10 :=
           Real.rpow_le_rpow (Nat.cast_nonneg _) (Nat.cast_le.mpr hF) hα0
-      _ = ((3 : ℝ) ^ Real.logb 3 10) ^ k := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast (3 : ℝ) k,
-            ← Real.rpow_mul (by norm_num), mul_comm, Real.rpow_mul (by norm_num),
-            Real.rpow_natCast]
       _ = (10 ^ k : ℕ) := by
-          rw [Real.rpow_logb (by norm_num) (by norm_num) (by norm_num), Nat.cast_pow,
-            Nat.cast_ofNat]
+          push_cast
+          exact Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num) k
   exact_mod_cast hreal
 
 /-- Basis-simulation leaf-size bound (after Pratt, 1975): every Boolean function satisfies
