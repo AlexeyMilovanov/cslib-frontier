@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.ICSignature
+import CslibFrontier.Crypto.Protocols.MPC.ICSignature.CutAndChoose
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum
 
@@ -23,6 +25,11 @@ Non-redundant finite witnesses exercising `Cslib.Crypto.Protocols.MPC.ICSignatur
 2. **`ZMod 17` dishonest-dealer detection:**
    - Dishonest-dealer check where `(3, 5)` vs `(4, 1)` passes at the unique root `d = 15` and is
      caught with real probability `16 / 17`, while honest inputs pass with probability `1`.
+3. **`ZMod 7` cut-and-choose verification (`k = 1`):**
+   - Dealer data with exactly one consistent check vector out of two fools the intermediary with
+     probability `1 / 2` (`eval_cutChooseFooledGame_eq`), consistent data never does, every
+     cheating intermediary forges with probability at most `1 / 6` (`eval_cutChooseForgeGame_le`),
+     and an explicit forger attains `1 / 6`.
 -/
 
 set_option linter.privateModule false
@@ -79,5 +86,65 @@ theorem dealer_consistency_zmod17_witness :
     norm_num
   · exact eval_dealerCheckGame_honest (F := ZMod 17) ⟨3, 5⟩ ⟨2, 3⟩ ⟨4, 6⟩ 14 (by decide)
       (by decide)
+
+/-! ### 3. `ZMod 7`: cut-and-choose verification with `k = 1` -/
+
+/-- Over `ZMod 7` with `k = 1` (two check vectors, one revealed): dealer data `(3, (5, 2))` with
+exactly one consistent check vector fools the intermediary with probability `1 / 2`, consistent
+check vectors never do, every cheating intermediary makes the receiver accept a wrong value with
+probability at most `1 / 6`, and the explicit forger that reveals `{0}` and adds `1` to both value
+and masks attains the exact bound `1 / 6`. -/
+theorem cutChoose_zmod7_witness :
+    let sig : BatchSignature (ZMod 7) (2 * 1) := ⟨3, fun i => if i.val = 0 then 5 else 2⟩
+    let half : Fin (2 * 1) → CheckVec (ZMod 7) := fun i => if i.val = 0 then ⟨2, 6⟩ else ⟨1, 0⟩
+    let honest : Fin (2 * 1) → CheckVec (ZMod 7) :=
+      fun i => if i.val = 0 then ⟨2, 6⟩ else ⟨1, 5⟩
+    let advTight : CutChoose.Forger (ZMod 7) 1 :=
+      ⟨fun _ => ⟨{0}, by decide⟩, fun sig _ => ⟨sig.val + 1, fun i => sig.masks i + 1⟩⟩
+    (ProbComp.eval (cutChooseFooledGame sig half)) true = (2 : ℝ≥0∞)⁻¹ ∧
+      (ProbComp.eval (cutChooseFooledGame sig honest)) true = 0 ∧
+      (∀ adv : CutChoose.Forger (ZMod 7) 1,
+        (ProbComp.eval (cutChooseForgeGame (3 : ZMod 7) adv)) true ≤ (6 : ℝ≥0∞)⁻¹) ∧
+      (ProbComp.eval (cutChooseForgeGame (3 : ZMod 7) advTight)) true = (6 : ℝ≥0∞)⁻¹ := by
+  intro sig half honest advTight
+  refine ⟨?_, ?_, fun adv => ?_, ?_⟩
+  · rw [eval_cutChooseFooledGame_eq, ite_eq_left (by decide)]
+    norm_num [Nat.choose]
+  · rw [eval_cutChooseFooledGame_eq, ite_eq_right (by decide)]
+  · simpa [ZMod.card] using eval_cutChooseForgeGame_le (3 : ZMod 7) adv
+  · have hcond : ∀ (masks : Fin (2 * 1) → ZMod 7) (b : Fin (2 * 1) → (ZMod 7)ˣ),
+        decide (((3 : ZMod 7) + 1 ≠ 3) ∧ CutChoose.RecvAccepts ⟨3 + 1, fun i => masks i + 1⟩
+          (fun j => ⟨(b j : ZMod 7), 3 + masks j * (b j : ZMod 7)⟩) {0}) =
+          decide ((-1 : (ZMod 7)ˣ) = b 1) := by
+      intro masks b
+      refine decide_eq_decide.mpr ?_
+      simp only [CutChoose.RecvAccepts, CheckVec.Verify, Finset.mem_singleton]
+      constructor
+      · rintro ⟨-, i, hi, heq⟩
+        have hi1 : i = 1 := by
+          fin_cases i
+          · exact absurd rfl hi
+          · rfl
+        subst hi1
+        ext
+        push_cast
+        linear_combination -heq
+      · intro hb
+        refine ⟨by decide, 1, by decide, ?_⟩
+        rw [← congrArg Units.val hb]
+        push_cast
+        ring
+    simp only [cutChooseForgeGame, icBatchGen, bind_assoc, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, advTight]
+    simp only [hcond, PMF.bind_const]
+    have hmap : (PMF.uniformOfFintype (Fin (2 * 1) → (ZMod 7)ˣ)).bind
+        (fun b => PMF.pure (decide ((-1 : (ZMod 7)ˣ) = b 1))) =
+        ((PMF.uniformOfFintype (Fin (2 * 1) → (ZMod 7)ˣ)).map fun b => b 1).bind
+          (fun u => PMF.pure (decide ((-1 : (ZMod 7)ˣ) = u))) := by
+      rw [PMF.bind_map]
+      rfl
+    rw [hmap, PMF.uniformOfFintype_pi_map_eval, PMF.uniformOfFintype_bind_decide_eq_apply_true,
+      Fintype.card_units, ZMod.card]
+    norm_num
 
 end CslibFrontierTests.Crypto.MPCICSignature

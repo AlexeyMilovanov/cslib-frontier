@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Information-Checking Signature Games: standalone intermediate building block
@@ -269,7 +268,8 @@ instance {F : Type} {k : ℕ} [Add F] [Mul F] [DecidableEq F]
 
 /-- Honest `k`-fold key-and-signature generation for secret `s : F` with unit keys
 `b : Fin k → Fˣ`. -/
-noncomputable def icBatchGen (F : Type) (k : ℕ) [CommRing F] [Fintype F] [DecidableEq F] (s : F) :
+@[expose] noncomputable def icBatchGen (F : Type) (k : ℕ) [CommRing F] [Fintype F] [DecidableEq F]
+    (s : F) :
     ProbComp (BatchSignature F k × (Fin k → CheckVec F)) := do
   let masks ← $ᵗ (Fin k → F)
   let b ← $ᵗ (Fin k → Fˣ)
