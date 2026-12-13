@@ -44,6 +44,9 @@ codec, clamping, and lowered-call certificate helpers.
 * `Cslib.Crypto.Protocols.UC.WordPort.lowerWith_pure`, `.lowerWith_sample`, `.lowerWith_bind`,
   `.lowerWith_queryPure`, `.lowerWith_forwardParty`: port-parameterized `ProbOracleComp.lowerWith`
   combinators over `WordInterface.net port`.
+* `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_queryBind`,
+  `.isOraclePPTOn_lowerWith_queryIgnore`: lowered typed query-bind and query-ignore combinators over
+  an arbitrary `WordInterface E`.
 * `Cslib.Crypto.Protocols.UC.clampWord_clampWord`: clamping an already-clamped word is idempotent.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`: clamping a word to a unary bound is
   computable in polynomial time.
@@ -170,6 +173,41 @@ theorem WordPort.lowerWith_forwardParty {PQ PO BQ BR NQ NR α S : Type}
     ((WordPort.sum partyPort backPort).isOraclePPTOn_netCall hq (by realize_ppt))
     (((WordPort.sum partyPort backPort).lowerWith_pure
       (lim := fun z => lim z.1.1) hOut).congr fun z _ _ _ => by cases z.2 <;> rfl)
+
+/-- A lowered typed query followed by a continuation reading the re-encoded reply word is uniform
+strict oracle PPT over `I.Channel`. -/
+theorem WordInterface.isOraclePPTOn_lowerWith_queryBind {ι α γ : Type} {E : ι → Type}
+    (I : WordInterface E) {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
+    {lim : α → ℕ} {q : α → ι} {k : α → List Bool → ProbOracleComp E γ}
+    (hch : ComputableInPolyTime (fun a => I.channel (q a)) ea (encFinite I.Channel))
+    (hreq : ComputableInPolyTime (fun a => I.request (q a)) ea encBits)
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hk : IsOraclePPTOn (encProd ea encBits) ec fun p =>
+      ProbOracleComp.lowerWith I (lim p.1) (k p.1 p.2)) :
+    IsOraclePPTOn ea ec fun a =>
+      ProbOracleComp.lowerWith I (lim a)
+        (ProbOracleComp.query (q a) >>= fun r => k a (I.reply (q a) r)) :=
+  (IsOraclePPTOn.bind_with
+    (second := fun a w => ProbOracleComp.lowerWith I (lim a) (k a w))
+    (I.isOraclePPTOn_lowerWith_query hch hreq hlim) hk).congr
+    fun _ _ _ _ => by
+      simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_map, PMF.bind_map]
+      rfl
+
+/-- A lowered typed query whose reply is ignored, followed by a continuation, is uniform strict
+oracle PPT over `I.Channel`. -/
+theorem WordInterface.isOraclePPTOn_lowerWith_queryIgnore {ι α γ : Type} {E : ι → Type}
+    (I : WordInterface E) {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
+    {lim : α → ℕ} (q : α → ι) {k : α → ProbOracleComp E γ}
+    (hch : ComputableInPolyTime (fun a => I.channel (q a)) ea (encFinite I.Channel))
+    (hreq : ComputableInPolyTime (fun a => I.request (q a)) ea encBits)
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hk : IsOraclePPTOn ea ec fun a => ProbOracleComp.lowerWith I (lim a) (k a)) :
+    IsOraclePPTOn ea ec fun a =>
+      ProbOracleComp.lowerWith I (lim a) (ProbOracleComp.query (q a) >>= fun _ => k a) :=
+  I.isOraclePPTOn_lowerWith_queryBind (q := q) (k := fun a _ => k a) hch hreq hlim
+    (hk.preprocess (ComputableInPolyTime.fst ea encBits))
 
 /-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
 @[expose] def clampWord (bound : ℕ) (w : List Bool) : List Bool :=
