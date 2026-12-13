@@ -8,17 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Time.WordRAM
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Potential
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Trace
 
 /-!
 # Recursive Hopcroft–Paul–Valiant Word-RAM evaluator: soundness, completeness, and space budget
 
-Constructive recursive `HPV-RAM` simulation on canonical `Cslib.WordRAM.Program B r` executions and
-`Cslib.WordRAM.RAMTIME B encBits t` for any basis `B : Cslib.WordRAM.Basis`. Lowering `evalHPV` to
-a native `Turing.MultiTapeTM` space simulation (`RAMTIME B encBits t ⊆ DSPACE encBits t`) is
-tracked in `#15039`.
+Constructive recursive `HPV-RAM` simulation on canonical `Cslib.WordRAM.Program B r` executions for
+any basis `B : Cslib.WordRAM.Basis`. Lowering `evalHPV` to a native `Turing.MultiTapeTM` space
+simulation (`RAMTIME B enc t ⊆ DSPACE enc t`) is formalized in `WordRAMHPV.Simulation`.
 
 ## Main definitions
 
@@ -33,15 +31,13 @@ tracked in `#15039`.
   for `evalHPV` and Case 2 layers of `oracleHPV`.
 * `Cslib.WordRAM.HPV.evalHPV_sound`, `Cslib.WordRAM.HPV.evalHPV_complete`: unconditional soundness
   with `targetA`-independence and completeness from `hpvPhi`.
-* `Cslib.WordRAM.HPV.RAMTIME_exists_hpv_evaluator`: unconditional linear bit-space budget envelope
-  for every `A ∈ RAMTIME B encBits t` with `∀ n, n ≤ t n`.
 -/
 
 public section
 
 namespace Cslib.WordRAM.HPV
 
-open Cslib.WordRAM Turing.MultiTapeTM
+open Cslib.WordRAM
 
 /-! ### Return record, oracle stack, and bounded search -/
 
@@ -1356,60 +1352,5 @@ theorem evalHPV_complete (p : Program B r) (w : ℕ) (x : List Bool)
     exact combineSplit_ok_iff.mpr (hR_eq ▸ hS2_ih (D := R - (tMid + 1)) le_rfl hB2_ge hora2)
 
 end MainProofs
-
-/-! ### Top-level unconditional linear bit-space `HPV-RAM` evaluator for `RAMTIME` -/
-
-/-- **Unconditional linear bit-space budget envelope for `evalHPV` on canonical `RAMTIME B`.**
-For any basis `B : Cslib.WordRAM.Basis`, any `t : ℕ → ℕ` with `∀ n, n ≤ t n` (requiring neither
-`TimeConstructible t` nor `PolynomiallyBounded t`), and any `A ∈ RAMTIME B encBits t`, there exist
-a fixed program `p`, width constant `k ≥ 1`, time constant `c`, and linear space constant `K` such
-that on every input `x : List Bool` of length `n`, at width `w = logWidth k n`, there exist a
-halting time `m ≤ c * t n + c` and decision bit `v ≤ 1` with `v = 1 ↔ x ∈ A` such that for every
-step horizon `T` with `m ≤ T ≤ 2 * (c * t n + c) + 2` (covering both the exact halting time `T = m`
-and any power-of-two doubling guess in `[m, 2 * m + 1]`), `evalHPV` at root budget
-`B₀ = hpvBudgetMax T`:
-1. accepts (`ok = true`) and halts with `endCPU = .halted v`;
-2. obeys the arithmetic budget envelope `B₀ * (w + Nat.log2 (T + 2) + C) ≤ K * t n + K`.
-
-This states the arithmetic bit-space budget envelope for `evalHPV` rather than a native
-`DSPACE` / `ComputableInSpace` multi-tape Turing-machine theorem; lowering `evalHPV` to
-`Turing.MultiTapeTM` is tracked in `#15039`. -/
-theorem RAMTIME_exists_hpv_evaluator {B : Basis} {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n)
-    {A : Set (List Bool)} (hA : A ∈ RAMTIME B encBits t) (C : ℕ) :
-    ∃ (k c r K : ℕ) (p : Program B r), 0 < k ∧
-      ∀ x : List Bool, ∃ m v : ℕ, m ≤ c * t x.length + c ∧ v ≤ 1 ∧ (v = 1 ↔ x ∈ A) ∧
-        ∀ T : ℕ, m ≤ T → T ≤ 2 * (c * t x.length + c) + 2 →
-          let w := logWidth k x.length
-          let B₀ := hpvBudgetMax T
-          let res := evalHPV p w x [] 0 T 0 B₀ (initCPU r)
-          res.ok = true ∧ res.endCPU = .halted v ∧
-          B₀ * (w + Nat.log2 (T + 2) + C) ≤ K * t x.length + K := by
-  obtain ⟨c, k, hk, r, p, hp, _⟩ := hA
-  obtain ⟨K, hK⟩ := hpvBudgetMax_mul_unit_le k c C
-  refine ⟨k, c, r, K, p, hk, fun x => ?_⟩
-  set w := logWidth k x.length
-  have hw_pos : 0 < w := Nat.mul_pos hk (Nat.succ_pos _)
-  have hfit : InputFits w (x.map Bool.toNat) :=
-    ⟨by rw [List.length_map]
-        exact (Nat.lt_pow_succ_log_self one_lt_two _).trans_le
-          (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ hk)),
-     fun v hv => let ⟨b, _, hb⟩ := List.mem_map.mp hv
-        hb ▸ (Bool.toNat_le b).trans_lt (Nat.one_lt_two_pow_iff.mpr hw_pos.ne')⟩
-  obtain ⟨v, m, hex, hm, hv1, hiff⟩ := hp x w le_rfl hfit
-  simp only [encBits_apply] at hm
-  obtain ⟨hnf, hmemB, hhalt, _⟩ := execTrace_of_executes hex hfit
-  refine ⟨m, v, hm, hv1, hiff, fun T hmT hT_le => ?_⟩
-  have hora : OracleExact p w x [] 0 T (initCPU r) (initMem x) :=
-    fun _ _ _ _ _ => oracleHPV_nil p w x _ _
-  have hE_le : (internalLoads p w (execTrace p w (initCPU r) (initMem x)) 0 T).card ≤ T :=
-    (Finset.card_le_card (Finset.filter_subset _ _)).trans (by simp)
-  set B₀ := hpvBudgetMax T
-  have hok : (evalHPV p w x [] 0 T 0 B₀ (initCPU r)).ok = true :=
-    evalHPV_complete p w x [] 0 T 0 B₀ (initCPU r) (initMem x) hora
-      (fun j _ => hnf j) (fun j _ a => hmemB j a)
-      (hpvPhi_le_hpvBudgetMax (by simpa only [Nat.sub_zero] using hE_le))
-  have hs := evalHPV_sound p w x [] 0 T 0 B₀ (initCPU r) (initMem x) hora hok
-  exact ⟨hok, by simpa only [Nat.sub_zero] using hs.2.1.trans (hhalt T hmT),
-    hK t x.length T (ht x.length) hT_le⟩
 
 end Cslib.WordRAM.HPV
