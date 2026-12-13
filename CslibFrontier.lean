@@ -969,6 +969,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ComposedVOLEACT
 public import CslibFrontier.Privacy.DifferentialPrivacy.RandomReconstruction
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDetourPlacement
 public import CslibFrontier.Languages.Probabilistic.Expect
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.UnaryPower
 public import CslibFrontier.Computability.Probabilistic.CenteredBinomial
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Count
 public import CslibFrontier.Crypto.Protocols.Signature.OneMore
