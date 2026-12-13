@@ -14635,6 +14635,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failu
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree.Cell
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPortGraphs
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting
 public import CslibFrontier.Foundations.NumberTheory.Primality.EulerLiars
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
