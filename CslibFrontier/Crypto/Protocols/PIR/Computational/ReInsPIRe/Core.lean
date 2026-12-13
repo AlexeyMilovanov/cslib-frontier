@@ -8,29 +8,28 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Partitioned
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.BitString.Counter
-import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 /-!
 # ReInsPIRe (`t = 1`) Multi-Table Core: Asymmetric Switching, Protocol & Wire Codecs
 
 Original 1D (`t = 1`) multi-table ReInsPIRe single-server cPIR core over
 `Negacyclic (ZMod q) (2 ^ m)` using InspiRING 2-KSK ring packing (`Cslib.Crypto.RLWE.InspiRING`)
-and asymmetric `(q_a, q_b)` modulus switching (`ZMod.modulusSwitch`, `AsymRLWECt`,
-`asymModSwitch`, `asymModRescale`):
+and asymmetric `(q_a, q_b)` modulus switching
+(`CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch`: `AsymRLWECt`, `asymModSwitch`,
+`asymModRescale`, with `asymModSwitch_eq_moduleLWEModulusSwitch` relating the symmetric case to
+rank-`1` `moduleLWEModulusSwitch`):
 
-1. **Asymmetric `(q_a, q_b)` modulus switching & `ZMod.modulusSwitch` decoding**
-   (`ReInsPIReParams`, `modulusSwitch_scaled_add_eq`,
-   `AsymRLWECt`, `polyModSwitch`, `asymModSwitch`, `asymModRescale`, `asymModSwitchNoiseBound`,
-   `asymModSwitch_phase_error_le`):
-   proves `B_ms = err(q, q_b) + d * err(q, q_a) * B_s` for `q → (q_a, q_b) → q` rescaling and
-   verifies `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch q'`.
+1. **Parameters & `ZMod.modulusSwitch` decoding** (`ReInsPIReParams`,
+   `modulusSwitch_scaled_add_eq`): parameter validity and exact recovery of `m : ZMod p` from
+   `m.val * ⌊q / p⌋ + e`; the `q → (q_a, q_b) → q` rescaling bound
+   `B_ms = err(q, q_b) + d * err(q, q_a) * B_s` is `asymModSwitch_phase_error_le`.
 2. **Shared-KSK multi-table `t = 1` protocol & exact correctness** (`reinspireQuery`,
    `reinspireBlockMasks`, `reinspireBlockBodies`, `reinspireAnswer`, `reinspireDecode`,
    `reinspireBlock_slot_phase`, `reinspireQuery_slot_phase`, `reinspireDecode_postPack_of_phase`,
@@ -74,7 +73,7 @@ namespace Cslib.Crypto.Protocols.PIR.Computational
 open Cslib Cslib.Crypto Cslib.Crypto.RLWE
 open scoped BigOperators
 
-/-! ## Section 1: Parameters, `ZMod.modulusSwitch` Decoding & Asymmetric Modulus Switching -/
+/-! ## Section 1: Parameters and `ZMod.modulusSwitch` Decoding -/
 
 /-- Parameter bundle for `t = 1` multi-table ReInsPIRe over `Negacyclic (ZMod q) (2 ^ m)`. -/
 structure ReInsPIReParams where
@@ -150,6 +149,14 @@ theorem height_le_maxHeight (prm : ReInsPIReParams) (c : Fin prm.P) : prm.N c �
 
 end ReInsPIReParams
 
+/-- Symmetric specialization: `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch`. -/
+theorem asymModSwitch_eq_moduleLWEModulusSwitch {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
+    let mct : ModuleLWECiphertext 1 d q := (fun _ => ct.mask.coeffs, ct.body.coeffs)
+    (asymModSwitch q' q' ct).mask.coeffs = (moduleLWEModulusSwitch q' mct).1 0 ∧
+      (asymModSwitch q' q' ct).body.coeffs = (moduleLWEModulusSwitch q' mct).2 :=
+  ⟨funext fun i => by simp only [asymModSwitch_mask, polyModSwitch_coeffs, moduleLWEModulusSwitch],
+    funext fun i => by simp only [asymModSwitch_body, polyModSwitch_coeffs, moduleLWEModulusSwitch]⟩
+
 /-- Exact `ZMod.modulusSwitch` recovery of `m : ZMod p` from `m.val * ⌊q / p⌋ + e (mod q)`
 under `2 * p * e.natAbs + 2 * (p - 1) * (q % p) < q`. -/
 theorem modulusSwitch_scaled_add_eq {q p : ℕ} [NeZero p] (m : ZMod p) (e : ℤ)
@@ -218,158 +225,6 @@ private theorem modulusSwitch_scaled_add_three_eq {q p : ℕ} [NeZero p] (m : ZM
     push_cast
     ring]
   exact modulusSwitch_scaled_add_eq m _ (by have := Nat.mul_le_mul_left (2 * p) hnatAbs; omega)
-
-/-- Asymmetrically modulus-switched RLWE ciphertext `(mask, body) ∈ R_{q_a} × R_{q_b}`. -/
-@[ext]
-structure AsymRLWECt (d qA qB : ℕ) where
-  /-- Mask polynomial modulus-switched to `qA`. -/
-  mask : Negacyclic (ZMod qA) d
-  /-- Body polynomial modulus-switched to `qB`. -/
-  body : Negacyclic (ZMod qB) d
-
-/-- Coefficientwise nearest-integer modulus switch on `Negacyclic`. -/
-def polyModSwitch {d q : ℕ} (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacyclic (ZMod q') d :=
-  Negacyclic.ofCoeffs fun i => ZMod.modulusSwitch q' (p.coeffs i)
-
-/-- Coefficientwise unfolding equation for `polyModSwitch`. -/
-theorem polyModSwitch_coeffs {d q : ℕ} (q' : ℕ) (p : Negacyclic (ZMod q) d) (i : Fin d) :
-    (polyModSwitch q' p).coeffs i = ZMod.modulusSwitch q' (p.coeffs i) := by rfl
-
-/-- **Asymmetric RLWE modulus switch (`asymModSwitch q_a q_b`)**. -/
-def asymModSwitch {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) : AsymRLWECt d qA qB where
-  mask := polyModSwitch qA ct.mask
-  body := polyModSwitch qB ct.body
-
-/-- Unfolding equation for `(asymModSwitch qA qB ct).mask`. -/
-theorem asymModSwitch_mask {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) :
-    (asymModSwitch qA qB ct).mask = polyModSwitch qA ct.mask := by rfl
-
-/-- Unfolding equation for `(asymModSwitch qA qB ct).body`. -/
-theorem asymModSwitch_body {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) :
-    (asymModSwitch qA qB ct).body = polyModSwitch qB ct.body := by rfl
-
-/-- Rescale an `AsymRLWECt d qA qB` back to `Ciphertext d q` via `ZMod.modulusSwitch q`. -/
-def asymModRescale {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) : Ciphertext d q where
-  mask := polyModSwitch q ct.mask
-  body := polyModSwitch q ct.body
-
-/-- Unfolding equation for `(asymModRescale q ct).mask`. -/
-theorem asymModRescale_mask {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) :
-    (asymModRescale q ct).mask = polyModSwitch q ct.mask := by rfl
-
-/-- Unfolding equation for `(asymModRescale q ct).body`. -/
-theorem asymModRescale_body {d qA qB : ℕ} (q : ℕ) (ct : AsymRLWECt d qA qB) :
-    (asymModRescale q ct).body = polyModSwitch q ct.body := by rfl
-
-/-- Symmetric specialization: `asymModSwitch q' q'` agrees with rank-1 `moduleLWEModulusSwitch`. -/
-theorem asymModSwitch_eq_moduleLWEModulusSwitch {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
-    let mct : ModuleLWECiphertext 1 d q := (fun _ => ct.mask.coeffs, ct.body.coeffs)
-    (asymModSwitch q' q' ct).mask.coeffs = (moduleLWEModulusSwitch q' mct).1 0 ∧
-      (asymModSwitch q' q' ct).body.coeffs = (moduleLWEModulusSwitch q' mct).2 :=
-  ⟨rfl, rfl⟩
-
-/-- Per-coefficient integer rounding error bound of `ZMod q → ZMod q' → ZMod q`. -/
-@[expose] def asymModSwitchCoordErr (q q' : ℕ) : ℕ :=
-  if q' = q then 0 else (q + q') / (2 * q')
-
-/-- Explicit `ℓ_∞` phase error bound `B_ms = err(q, q_b) + d * err(q, q_a) * B_s`. -/
-@[expose] def asymModSwitchNoiseBound (q qA qB d B_s : ℕ) : ℕ :=
-  asymModSwitchCoordErr q qB + d * asymModSwitchCoordErr q qA * B_s
-
-@[simp] theorem asymModSwitchNoiseBound_self (q d B_s : ℕ) :
-    asymModSwitchNoiseBound q q q d B_s = 0 := by
-  simp [asymModSwitchNoiseBound, asymModSwitchCoordErr]
-
-private theorem round_trip_modulusSwitch_err {q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (x : ZMod q) :
-    let u : ℤ := x.valMinAbs
-    let uHat : ℤ := round ((q : ℚ) / q' * (round ((q' : ℚ) / q * u) : ℤ))
-    ZMod.modulusSwitch q (ZMod.modulusSwitch q' x) = (uHat : ZMod q) ∧
-      |(uHat : ℚ) - (u : ℚ)| ≤ (q + q' : ℚ) / (2 * q') ∧
-      |uHat - u| ≤ (asymModSwitchCoordErr q q' : ℤ) := by
-  dsimp only
-  have hq0 : (q : ℚ) ≠ 0 := by exact_mod_cast hq.ne'
-  set u : ℤ := x.valMinAbs
-  set u' : ℤ := round ((q' : ℚ) / q * u)
-  set uHat : ℤ := round ((q : ℚ) / q' * u')
-  have hrat : |(uHat : ℚ) - (u : ℚ)| ≤ (q + q' : ℚ) / (2 * q') := by
-    have h1 : |(uHat : ℚ) - (q : ℚ) / q' * u'| ≤ 1 / 2 :=
-      abs_sub_comm ((q : ℚ) / q' * u') (uHat : ℚ) ▸ abs_sub_round ((q : ℚ) / q' * u')
-    have h2 : |(u' : ℚ) - (q' : ℚ) / q * u| ≤ 1 / 2 :=
-      abs_sub_comm ((q' : ℚ) / q * u) (u' : ℚ) ▸ abs_sub_round ((q' : ℚ) / q * u)
-    have hrnn : (0 : ℚ) ≤ (q : ℚ) / q' := by positivity
-    calc |(uHat : ℚ) - (u : ℚ)|
-        = |((uHat : ℚ) - (q : ℚ) / q' * u') + (q : ℚ) / q' * ((u' : ℚ) - (q' : ℚ) / q * u)| := by
-          congr 1
-          field_simp
-          ring
-      _ ≤ |(uHat : ℚ) - (q : ℚ) / q' * u'| + (q : ℚ) / q' * |(u' : ℚ) - (q' : ℚ) / q * u| :=
-          (abs_add_le _ _).trans_eq (by rw [abs_mul, abs_of_nonneg hrnn])
-      _ ≤ 1 / 2 + (q : ℚ) / q' * (1 / 2) := add_le_add h1 (mul_le_mul_of_nonneg_left h2 hrnn)
-      _ = (q + q' : ℚ) / (2 * q') := by
-          field_simp
-          ring
-  refine ⟨ZMod.modulusSwitch_intCast hq'.ne' u', hrat, ?_⟩
-  unfold asymModSwitchCoordErr
-  split_ifs with heq
-  · have hu' : u' = u := by
-      dsimp [u']
-      rw [heq, div_self hq0, one_mul, round_intCast]
-    have huH : uHat = u := by
-      dsimp [uHat]
-      rw [heq, div_self hq0, one_mul, hu', round_intCast]
-    simp [huH]
-  · have hnat : ((uHat - u).natAbs : ℚ) ≤ ((q + q' : ℕ) : ℚ) / ((2 * q' : ℕ) : ℚ) := by
-      rw [← Int.cast_natCast, Int.natCast_natAbs, Int.cast_abs, Int.cast_sub]
-      simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using hrat
-    have hmul : (uHat - u).natAbs * (2 * q') ≤ q + q' := by
-      exact_mod_cast (le_div_iff₀ (show (0 : ℚ) < ((2 * q' : ℕ) : ℚ) by positivity)).mp hnat
-    simpa only [Int.natCast_natAbs] using
-      Int.ofNat_le.mpr ((Nat.le_div_iff_mul_le (by omega)).mpr hmul)
-
-/-- Exact integer phase-error polynomial `e_ms` from asymmetric `(qA, qB)` switch + rescale. -/
-@[expose] def asymModSwitchPhaseError {d q : ℕ} (qA qB : ℕ)
-    (s_int : Negacyclic ℤ d) (ct : Ciphertext d q) : Negacyclic ℤ d :=
-  let δ (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacyclic ℤ d := Negacyclic.ofCoeffs fun i =>
-    round ((q : ℚ) / q' * (round ((q' : ℚ) / q * (p.coeffs i).valMinAbs) : ℤ)) -
-      (p.coeffs i).valMinAbs
-  δ qB ct.body - δ qA ct.mask * s_int
-
-/-- **Asymmetric `(qA, qB)` modulus-switch phase identity & `ℓ_∞` rounding error bound**:
-gives `asymModSwitchNoiseBound = err(q, qB) + d * err(q, qA) * B_s`. -/
-theorem asymModSwitch_phase_error_le {d q qA qB B_s : ℕ}
-    (hq : 0 < q) (hqa : 0 < qA) (hqb : 0 < qB)
-    (s_int : Negacyclic ℤ d) (hs : ∀ i : Fin d, |s_int.coeffs i| ≤ B_s) (ct : Ciphertext d q) :
-    let e_ms := asymModSwitchPhaseError qA qB s_int ct
-    (asymModRescale q (asymModSwitch qA qB ct)).phase (castPoly (q := q) s_int) =
-      ct.phase (castPoly (q := q) s_int) + castPoly e_ms ∧
-    (∀ i : Fin d, |e_ms.coeffs i| ≤ asymModSwitchNoiseBound q qA qB d B_s) := by
-  dsimp only
-  let δ (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacyclic ℤ d := Negacyclic.ofCoeffs fun i =>
-    round ((q : ℚ) / q' * (round ((q' : ℚ) / q * (p.coeffs i).valMinAbs) : ℤ)) -
-      (p.coeffs i).valMinAbs
-  have hpoly (q' : ℕ) (hq' : 0 < q') (p : Negacyclic (ZMod q) d) :
-      polyModSwitch q (polyModSwitch q' p) = p + castPoly (δ q' p) := by
-    ext i
-    simp only [polyModSwitch, Negacyclic.coeffs_ofCoeffs, Negacyclic.coeffs_add,
-      Pi.add_apply, coeffs_mapPoly, Int.coe_castRingHom, δ]
-    rw [Int.cast_sub, ZMod.coe_valMinAbs, add_sub_cancel]
-    exact (round_trip_modulusSwitch_err hq hq' (p.coeffs i)).1
-  have hδ_int (q' : ℕ) (hq' : 0 < q') (p : Negacyclic (ZMod q) d) (i) :
-      |(δ q' p).coeffs i| ≤ (asymModSwitchCoordErr q q' : ℤ) := by
-    obtain ⟨_, _, hint⟩ := round_trip_modulusSwitch_err hq hq' (p.coeffs i)
-    exact hint
-  refine ⟨?_, fun i => ?_⟩
-  · simp only [Ciphertext.phase, asymModRescale, asymModSwitch]
-    rw [hpoly qA hqa ct.mask, hpoly qB hqb ct.body]
-    change ct.body + castPoly (δ qB ct.body) -
-        (ct.mask + castPoly (δ qA ct.mask)) * castPoly s_int =
-      ct.body - ct.mask * castPoly s_int + castPoly (δ qB ct.body - δ qA ct.mask * s_int)
-    rw [map_sub, map_mul]
-    ring
-  · change |(δ qB ct.body - δ qA ct.mask * s_int).coeffs i| ≤ _
-    rw [Negacyclic.coeffs_sub, Pi.sub_apply, Negacyclic.coeffs_mul]
-    simpa only [asymModSwitchNoiseBound, Nat.cast_add, Nat.cast_mul] using (abs_sub _ _).trans
-      (add_le_add (hδ_int qB hqb ct.body i) (abs_negacyclicMul_le (hδ_int qA hqa ct.mask) hs i))
 
 /-! ## Section 2: Multi-Table ReInsPIRe (`t = 1`) Protocol & Exact Correctness -/
 
