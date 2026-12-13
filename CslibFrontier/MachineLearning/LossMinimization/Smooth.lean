@@ -156,22 +156,23 @@ variable [MeasurableSpace Z]
 
 /-- **Expected stability of RLM for smooth losses** (compare [ShalevShwartzBenDavid2014,
 Corollary 13.7]): if `R` is `σ`-strongly convex on `K` with `σ > 0`, every loss is convex on `K`,
-nonnegative and differentiable with a `β`-Lipschitz derivative, and `4β ≤ σ m`, then for i.i.d.
-examples from `D` whose losses at the outputs are integrable, the expected replace-one gap is at
-most `10β / (σ m) 𝔼_S [L_S(A S)]`. -/
+nonnegative and differentiable with a `β`-Lipschitz derivative, and `4β ≤ σ m`, then for `m > 0`
+i.i.d. examples from `D` whose losses at the outputs are integrable, the expected replace-one gap
+is at most `10β / (σ m) 𝔼_S [L_S(A S)]`. -/
 theorem IsRLM.replaceOneGap_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Set E}
     {m : ℕ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ R K A) {σ : ℝ} (hσ : 0 < σ)
     (hR : StrongConvexOn K σ R) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
     (hdiff : ∀ z, Differentiable ℝ fun w => ℓ w z) {β : NNReal}
     (hsmooth : ∀ z, LipschitzWith β (fderiv ℝ fun w => ℓ w z)) (hnonneg : ∀ w z, 0 ≤ ℓ w z)
-    (hβ : 4 * (β : ℝ) ≤ σ * m) (D : Measure Z) [IsProbabilityMeasure D]
+    (hβ : 4 * (β : ℝ) ≤ σ * m) (D : Measure Z) [IsProbabilityMeasure D] (hm : 0 < m)
     (hint' : ∀ i, Integrable (fun S => ℓ (A S) (S i)) (Measure.pi fun _ : Fin m => D)) :
     replaceOneGap ℓ D A ≤
       10 * β / (σ * m) * ∫ S, empiricalRisk ℓ S (A S) ∂(Measure.pi fun _ : Fin m => D) := by
+  have hσm : 0 < σ * m := mul_pos hσ (Nat.cast_pos.mpr hm)
   rw [replaceOneGap_def, integral_empiricalRisk_comp ℓ _ A hint', Finset.mul_expect]
   refine Finset.expect_le_expect fun i _ => ?_
   set μ := Measure.pi fun _ : Fin m => D
-  have hc : 0 ≤ 5 * (β : ℝ) / (σ * m) := by positivity
+  have hc : 0 ≤ 5 * (β : ℝ) / (σ * m) := div_nonneg (by positivity) hσm.le
   -- Both `ℓ(A S, z_i)` and `ℓ(A S⁽ⁱ⁾, z')` have expectation `𝔼 [ℓ(A S, z_i)]`.
   have hold_int : Integrable (fun p : (Fin m → Z) × Z => ℓ (A p.1) (p.1 i)) (μ.prod D) :=
     (hint' i).comp_fst D
@@ -207,21 +208,22 @@ section Tikhonov
 variable [NormedAddCommGroup E] [InnerProductSpace ℝ E] [MeasurableSpace Z]
 
 /-- **Stability of Tikhonov RLM for smooth losses** [ShalevShwartzBenDavid2014, Corollary 13.7]:
-for the regularizer `r‖w‖²` on a convex set `K`, losses that are convex on `K`, nonnegative and
-differentiable with a `β`-Lipschitz derivative, and `2β ≤ r m` (the source's `r ≥ 2β / m`), the
-expected replace-one gap under `D` is at most `5β / (r m) 𝔼_S [L_S(A S)]`. The source's factor is
-`48β / (r m)`. -/
+for the regularizer `r‖w‖²` on `K`, losses that are convex on `K`, nonnegative and differentiable
+with a `β`-Lipschitz derivative, `m > 0` i.i.d. examples from `D`, and `2β ≤ r m` (the source's
+`r ≥ 2β / m`), the expected replace-one gap under `D` is at most `5β / (r m) 𝔼_S [L_S(A S)]`. The
+source's factor is `48β / (r m)`. -/
 theorem IsRLM.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {K : Set E}
     {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A)
-    (hK : Convex ℝ K) (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
+    (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
     (hdiff : ∀ z, Differentiable ℝ fun w => ℓ w z) {β : NNReal}
     (hsmooth : ∀ z, LipschitzWith β (fderiv ℝ fun w => ℓ w z)) (hnonneg : ∀ w z, 0 ≤ ℓ w z)
-    (hβ : 2 * (β : ℝ) ≤ r * m) (D : Measure Z) [IsProbabilityMeasure D]
+    (hβ : 2 * (β : ℝ) ≤ r * m) (D : Measure Z) [IsProbabilityMeasure D] (hm : 0 < m)
     (hint' : ∀ i, Integrable (fun S => ℓ (A S) (S i)) (Measure.pi fun _ : Fin m => D)) :
     replaceOneGap ℓ D A ≤
       5 * β / (r * m) * ∫ S, empiricalRisk ℓ S (A S) ∂(Measure.pi fun _ : Fin m => D) := by
+  have hK : Convex ℝ K := (hconv (nonempty_of_isProbabilityMeasure D).some).1
   have h := hA.replaceOneGap_le_of_lipschitzWith_fderiv (by positivity)
-    (strongConvexOn_mul_norm_sq hK r) hconv hdiff hsmooth hnonneg (by linarith) D hint'
+    (strongConvexOn_mul_norm_sq hK r) hconv hdiff hsmooth hnonneg (by linarith) D hm hint'
   convert h using 2
   ring
 
@@ -234,7 +236,7 @@ states both inequalities with `48β / (r m)` in place of `5β / (r m)`; they fol
 expected empirical risk is nonnegative. -/
 theorem IsRLM.integral_trueRisk_le_tikhonov_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ}
     {K : Set E} {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A)
-    (hK : Convex ℝ K) (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
+    (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
     (hdiff : ∀ z, Differentiable ℝ fun w => ℓ w z) {β : NNReal}
     (hsmooth : ∀ z, LipschitzWith β (fderiv ℝ fun w => ℓ w z)) (hnonneg : ∀ w z, 0 ≤ ℓ w z)
     (hβ : 2 * (β : ℝ) ≤ r * m) (D : Measure Z) [IsProbabilityMeasure D] (hm : 0 < m)
@@ -246,14 +248,14 @@ theorem IsRLM.integral_trueRisk_le_tikhonov_of_lipschitzWith_fderiv {ℓ : E →
         (1 + 5 * β / (r * m)) * ∫ S, empiricalRisk ℓ S (A S) ∂(Measure.pi fun _ : Fin m => D) ∧
       (1 + 5 * β / (r * m)) * ∫ S, empiricalRisk ℓ S (A S) ∂(Measure.pi fun _ : Fin m => D) ≤
         (1 + 5 * β / (r * m)) * (trueRisk ℓ D w + r * ‖w‖ ^ 2) := by
-  have hgap := hA.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv hK hr hconv hdiff hsmooth
-    hnonneg hβ D hint'
+  have hgap := hA.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv hr hconv hdiff hsmooth
+    hnonneg hβ D hm hint'
   have h1 := integral_trueRisk_le_of_replaceOneGap_le D hm hint hint' hgap
   have h2 := hA.integral_empiricalRisk_le (fun _ _ => by positivity) D hm hint' hw hwint
   refine ⟨by linarith, mul_le_mul_of_nonneg_left h2 (by positivity)⟩
 
 /-- **Convex-smooth-bounded problems** [ShalevShwartzBenDavid2014, Corollary 13.11]: for losses
-that are convex on a convex set `K ∋ 0`, nonnegative, differentiable with a `β`-Lipschitz
+that are convex on a set `K ∋ 0`, nonnegative, differentiable with a `β`-Lipschitz
 derivative and satisfy `ℓ(0, z) ≤ 1`, `ε ∈ (0, 1)`, `B > 0`, `m ≥ 150 β B² / ε²` (with `m > 0`)
 and `r = ε / (3 B²)`, Tikhonov RLM satisfies `𝔼_S [L_D(A S)] ≤ L_D(w) + ε` for every `w ∈ K` with
 `‖w‖ ≤ B` and integrable loss. The source states this against `min_{w ∈ H} L_D(w)`; the form here
@@ -263,7 +265,7 @@ from Corollary 13.10, which leaves an excess of about `ε / 3 + 0.96 ε`; the pr
 which leaves `ε / 3 + ε / 10`. -/
 theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {K : Set E}
     {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A)
-    (hK : Convex ℝ K) (h0 : (0 : E) ∈ K) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
+    (h0 : (0 : E) ∈ K) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
     (hdiff : ∀ z, Differentiable ℝ fun w => ℓ w z) {β : NNReal}
     (hsmooth : ∀ z, LipschitzWith β (fderiv ℝ fun w => ℓ w z)) (hnonneg : ∀ w z, 0 ≤ ℓ w z)
     (hle : ∀ z, ℓ 0 z ≤ 1) {ε B : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (hB : 0 < B) (hm : 0 < m)
@@ -291,8 +293,8 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
     rw [div_le_div_iff₀ (by cast_nlinarith) (by norm_num)]
     linarith
   set μ := Measure.pi fun _ : Fin m => D
-  have hgap := hA.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv hK hr0 hconv hdiff hsmooth
-    hnonneg hβ D hint'
+  have hgap := hA.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv hr0 hconv hdiff hsmooth
+    hnonneg hβ D hm hint'
   have h1 := integral_trueRisk_le_of_replaceOneGap_le D hm hint hint' hgap
   have h2 := hA.integral_empiricalRisk_le (fun _ _ => by positivity) D hm hint' hw hwint
   -- `L_S(A S) ≤ L_S(0) ≤ 1` pointwise, so `𝔼_S [L_S(A S)] ≤ 1`.

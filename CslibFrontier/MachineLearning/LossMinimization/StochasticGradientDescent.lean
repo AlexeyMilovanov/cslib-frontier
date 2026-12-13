@@ -179,7 +179,7 @@ theorem integral_trueRisk_sgd_average_le {T : ℕ} (hT : 0 < T) {D : Measure Z}
       (fun t x hx y hy => by by_cases h : t < T <;> simp [h, hsub _ x hx y hy]) hu hx₀u hT
     rw [← Fin.sum_univ_eq_sum_range] at h
     simpa [sgd_def, c] using h
-  refine (OnlineLearning.integral_trueRisk_average_le_add hT hK' hℓ hconv hb hbound
+  refine (OnlineLearning.integral_trueRisk_average_le_add hT hℓ hconv hb hbound
     (w := fun t S => sgd proj (fun _ => c) g x₀ S t) (fun t S => hiter S t)
     (fun t => measurable_sgd hproj _ hgm x₀ t) (fun t S z => sgd_update proj _ g x₀ S t z) hu'
     hreg).trans_eq ?_

@@ -3074,7 +3074,7 @@ register_result "rlm-smooth-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m \
+    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m > 0 \
     i.i.d. examples from an arbitrary probability measure. Corollaries 13.7 and 13.10 are proved \
     with the factor 5β / (r m) in place of the source's 48β / (r m); Corollary 13.11 keeps the \
     source's parameters, for which the factor 48 does not suffice. Integrability of the losses \

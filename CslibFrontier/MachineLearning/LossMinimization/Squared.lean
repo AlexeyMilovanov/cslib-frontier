@@ -147,7 +147,7 @@ theorem IsRLM.integral_trueRisk_squaredLoss_le_add {Z : Type*} [MeasurableSpace 
   have hm0 : 0 < m := by
     have : 0 < 150 * B ^ 2 / ε ^ 2 := by positivity
     exact_mod_cast this.trans_le hm
-  refine hA.integral_trueRisk_le_add_of_lipschitzWith_fderiv (β := 1) convex_univ
+  refine hA.integral_trueRisk_le_add_of_lipschitzWith_fderiv (β := 1)
     (Set.mem_univ 0) (fun z => convexOn_squaredLoss (φ z) (y z))
     (fun z => differentiable_squaredLoss (φ z) (y z))
     (fun z => lipschitzWith_fderiv_squaredLoss_of_norm_le_one (hφ z) (y z))

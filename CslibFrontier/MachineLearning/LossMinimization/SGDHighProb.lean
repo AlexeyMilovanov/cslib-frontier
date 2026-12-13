@@ -190,7 +190,7 @@ theorem integral_trueRisk_sgd_average_le_log {T : ℕ} (hT : 0 < T) {D : Measure
   have hbound : ∀ w ∈ K, ∀ z, |ℓ w z| ≤ |ℓ x₀ z| + ρ ^ 2 / (2 * α) := fun w hw z => by
     linarith [abs_sub_le_of_strongConvex hα hgρ hsc hw hx₀ z,
       abs_sub_abs_le_abs_sub (ℓ w z) (ℓ x₀ z)]
-  have h := OnlineLearning.integral_trueRisk_average_le_add hT hK hℓ
+  have h := OnlineLearning.integral_trueRisk_average_le_add hT hℓ
     (fun z => convexOn_of_forall_add_inner_le hK fun _ hx _ hy =>
       subgrad_of_strongConvex hα hsc z hx hy)
     (hint.abs.add (integrable_const _)) hbound
