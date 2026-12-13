@@ -12,8 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Topology.Algebra.InfiniteSum.Order
-import Mathlib.Topology.Algebra.InfiniteSum.Real
 
 /-!
 # Uniform margin generalization bounds via Rademacher complexity
@@ -43,9 +41,6 @@ Splitting the square root with `√(a + b) ≤ √a + √b` gives:
 
 ## Main results
 
-* `Cslib.MachineLearning.marginLoss_mono_of_pos`,
-  `Cslib.MachineLearning.empiricalMarginLoss_mono_of_pos`: monotonicity of the `ρ`-margin loss in
-  `ρ > 0`.
 * `Cslib.MachineLearning.uniform_rademacherComplexity_margin_bound`: uniform-in-`ρ` margin
   generalization bound via `R_m(H)` [MohriRostamizadehTalwalkar2018, Theorem 5.9].
 * `Cslib.MachineLearning.uniform_empiricalRademacherComplexity_margin_bound`: data-dependent
@@ -68,25 +63,6 @@ namespace Cslib.MachineLearning
 
 open Cslib.BitString
 
-/-! ### Monotonicity in the margin parameter -/
-
-/-- The `ρ`-margin loss `Φ_ρ(u)` is monotone in `ρ > 0`: a larger margin threshold `ρ₂ ≥ ρ₁ > 0`
-penalizes every point at least as heavily. -/
-theorem marginLoss_mono_of_pos {ρ₁ ρ₂ : ℝ} (hρ₁ : 0 < ρ₁) (hρ : ρ₁ ≤ ρ₂) (u : ℝ) :
-    marginLoss ρ₁ u ≤ marginLoss ρ₂ u := by
-  have hρ₂ : 0 < ρ₂ := lt_of_lt_of_le hρ₁ hρ
-  rcases le_or_gt u 0 with hu | hu
-  · rw [marginLoss_of_nonpos hρ₁ hu, marginLoss_of_nonpos hρ₂ hu]
-  · simp only [marginLoss_def]
-    gcongr
-
-/-- The empirical `ρ`-margin loss `R̂_{S, ρ}(h)` is monotone in `ρ > 0`. -/
-theorem empiricalMarginLoss_mono_of_pos {α : Type*} {ρ₁ ρ₂ : ℝ} (hρ₁ : 0 < ρ₁) (hρ : ρ₁ ≤ ρ₂)
-    (h : α → ℝ) {m : ℕ} (S : Fin m → α × Bool) :
-    empiricalMarginLoss ρ₁ h S ≤ empiricalMarginLoss ρ₂ h S := by
-  rw [empiricalMarginLoss_def, empiricalMarginLoss_def]
-  exact Finset.expect_le_expect fun i _ => marginLoss_mono_of_pos hρ₁ hρ _
-
 /-! ### Dyadic stratification helpers -/
 
 /-- Telescoping sum `∑' n : ℕ, 1 / ((n + 1) * (n + 2)) = 1`. -/
@@ -98,7 +74,8 @@ private theorem hasSum_inv_succ_mul_succ :
     have heq (n : ℕ) : (1 : ℝ) / ((n + 1 : ℕ) * (n + 2 : ℕ)) =
         1 / ((n : ℝ) + 1) - 1 / ((n + 1 : ℕ) + 1 : ℝ) := by
       push_cast
-      field_simp; ring
+      field_simp
+      ring
     rw [Finset.sum_congr rfl fun n _ => heq n]
     simpa [Nat.cast_add, Nat.cast_one] using
       Finset.sum_range_sub' (fun k : ℕ => (1 : ℝ) / ((k : ℝ) + 1)) N
@@ -118,20 +95,6 @@ private theorem toOuterMeasure_iUnion_le_of_telescoping {Ω : Type*} (p : PMF Ω
   exact (MeasureTheory.measure_iUnion_le E).trans (tsum_le_tsum fun n =>
     (ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top p _)
       (by positivity)).2 (hE n))
-
-/-- Every `ρ ∈ (0, r]` falls into a dyadic interval `(r / 2^(n + 1), r / 2^n]`. -/
-private theorem exists_dyadic_bracket {r ρ : ℝ} (hρ : ρ ∈ Set.Ioc 0 r) :
-    ∃ n : ℕ, r / 2 ^ (n + 1) < ρ ∧ ρ ≤ r / 2 ^ n := by
-  have hex : ∃ n : ℕ, r / 2 ^ (n + 1) < ρ := by
-    obtain ⟨n, hn⟩ := pow_unbounded_of_one_lt (r / ρ) (by norm_num : (1 : ℝ) < 2)
-    refine ⟨n, (div_lt_iff₀ (by positivity)).2 ?_⟩
-    have h1 : r / ρ < 2 ^ (n + 1) := hn.trans_le (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
-    linarith [(div_lt_iff₀ hρ.1).1 h1]
-  classical
-  refine ⟨Nat.find hex, Nat.find_spec hex, ?_⟩
-  cases hn : Nat.find hex with
-  | zero => simpa using hρ.2
-  | succ k => exact le_of_not_gt (Nat.find_min hex (by omega))
 
 /-- Relating the dyadic index `n` to `log₂ (2 r / ρ)` when `ρ ≤ r / 2^n`. -/
 private theorem succ_le_logb_two {r ρ : ℝ} {n : ℕ} (hρ : 0 < ρ)
@@ -182,19 +145,53 @@ private theorem sqrt_log_dyadic_le {c r ρ δ : ℝ} {m n : ℕ} (hc : 0 < c) (h
       ≤ √((2 * Real.log (Real.logb 2 (2 * r / ρ)) + Real.log (2 * c / δ)) / (2 * m)) :=
         Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (log_weight_le hc hρ hδ hle) (by positivity))
     _ = √(Real.log (Real.logb 2 (2 * r / ρ)) / m + Real.log (2 * c / δ) / (2 * m)) := by
-        congr 1; field_simp
+        congr 1
+        field_simp
     _ ≤ √(Real.log (Real.logb 2 (2 * r / ρ)) / m) + √(Real.log (2 * c / δ) / (2 * m)) :=
         sqrt_add_le
 
 private theorem two_div_dyadic_le {r ρ : ℝ} {n : ℕ} (hr : 0 < r) (hρ : 0 < ρ)
     (hle : ρ ≤ r / 2 ^ n) : 2 / (r / 2 ^ (n + 1)) ≤ 4 / ρ := by
   have h2 : ρ ≤ 2 * (r / 2 ^ (n + 1)) := by
-    have : r / 2 ^ n = 2 * (r / 2 ^ (n + 1)) := by rw [pow_succ']; ring
+    have : r / 2 ^ n = 2 * (r / 2 ^ (n + 1)) := by
+      rw [pow_succ']
+      ring
     exact hle.trans_eq this
   rw [div_le_div_iff₀ (by positivity) hρ]
   linarith
 
 /-! ### Uniform-in-`ρ` margin generalization bounds -/
+
+private theorem uniform_margin_bound_of_fixed {α : Type*} [Finite α] (D : PMF (α × Bool))
+    {m : ℕ} (hm : 0 < m) {H : Set (α → ℝ)} (R : (Fin m → α × Bool) → ℝ)
+    (hR : ∀ S, 0 ≤ R S) {r δ k c : ℝ} (hr : 0 < r) (hδ : 0 < δ) (hk : 0 ≤ k) (hc : 0 < c)
+    (hfix : ∀ ρ' δ', 0 < ρ' → 0 < δ' →
+      ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
+        {S | ∃ h ∈ H, empiricalMarginLoss ρ' h S + 2 / ρ' * R S +
+          k * √(Real.log (c / δ') / (2 * m)) <
+          (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ δ') :
+    ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
+      {S | ∃ h ∈ H, ∃ ρ ∈ Set.Ioc 0 r, empiricalMarginLoss ρ h S + 4 / ρ * R S +
+        k * √(Real.log (Real.logb 2 (2 * r / ρ)) / m) +
+        k * √(Real.log (2 * c / δ) / (2 * m)) <
+        (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ δ := by
+  let ρn : ℕ → ℝ := fun n => r / 2 ^ (n + 1)
+  let δn : ℕ → ℝ := fun n => δ / ((n + 1 : ℕ) * (n + 2 : ℕ))
+  let E : ℕ → Set (Fin m → α × Bool) := fun n =>
+    {S | ∃ h ∈ H, empiricalMarginLoss (ρn n) h S + 2 / ρn n * R S +
+      k * √(Real.log (c / δn n) / (2 * m)) <
+      (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}
+  refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
+    (toOuterMeasure_iUnion_le_of_telescoping _ E hδ fun n =>
+      hfix (ρn n) (δn n) (by positivity) (by positivity))
+  rintro S ⟨h, hh, ρ, hρ, hlt⟩
+  obtain ⟨n, hρ_gt, hρ_le⟩ := exists_dyadic_bracket hρ.1 hρ.2
+  refine Set.mem_iUnion.2 ⟨n, h, hh, ?_⟩
+  have hloss := empiricalMarginLoss_mono_of_pos (by positivity : 0 < ρn n) hρ_gt.le h S
+  have hrad := mul_le_mul_of_nonneg_right (two_div_dyadic_le hr hρ.1 hρ_le) (hR S)
+  have hsqrt := mul_le_mul_of_nonneg_left (sqrt_log_dyadic_le hc hm hρ.1 hδ hρ_le) hk
+  dsimp only [ρn, δn] at hloss ⊢
+  linarith
 
 /-- **Uniform margin generalization bound** [MohriRostamizadehTalwalkar2018, Theorem 5.9]
 [KoltchinskiiPanchenko2002]: for a uniformly bounded class `H : Set (α → ℝ)` on a finite domain `α`,
@@ -217,28 +214,11 @@ theorem uniform_rademacherComplexity_margin_bound {α : Type*} [Fintype α] (D :
         (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ δ := by
   rcases H.eq_empty_or_nonempty with rfl | hne
   · simp [hδ.le]
-  have hR_nonneg : 0 ≤ rademacherComplexity (D.map Prod.fst) H m :=
-    rademacherComplexity_nonneg _ hne hH m
-  let ρn : ℕ → ℝ := fun n => r / 2 ^ (n + 1)
-  let δn : ℕ → ℝ := fun n => δ / ((n + 1 : ℕ) * (n + 2 : ℕ))
-  let E : ℕ → Set (Fin m → α × Bool) := fun n =>
-    {S | ∃ h ∈ H, empiricalMarginLoss (ρn n) h S +
-      2 / ρn n * rademacherComplexity (D.map Prod.fst) H m +
-        √(Real.log (1 / δn n) / (2 * m)) <
-      (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}
-  refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
-    (toOuterMeasure_iUnion_le_of_telescoping _ E hδ fun n =>
-      rademacherComplexity_margin_bound D hm hH (ρ := ρn n) (by positivity)
-        (δ := δn n) (by positivity))
-  rintro S ⟨h, hh, ρ, hρ, hlt⟩
-  obtain ⟨n, hρ_gt, hρ_le⟩ := exists_dyadic_bracket hρ
-  refine Set.mem_iUnion.2 ⟨n, h, hh, ?_⟩
-  have hloss := empiricalMarginLoss_mono_of_pos (by positivity : 0 < ρn n) hρ_gt.le h S
-  have hrad := mul_le_mul_of_nonneg_right (two_div_dyadic_le hr hρ.1 hρ_le) hR_nonneg
-  have hsqrt := by
-    simpa only [mul_one] using sqrt_log_dyadic_le zero_lt_one hm hρ.1 hδ hρ_le
-  dsimp only [ρn, δn] at hloss ⊢
-  linarith
+  simpa using uniform_margin_bound_of_fixed D hm
+    (fun _ => rademacherComplexity (D.map Prod.fst) H m)
+    (fun _ => rademacherComplexity_nonneg _ hne hH m) hr hδ zero_le_one zero_lt_one
+    fun ρ' δ' hρ' hδ' => by
+      simpa using rademacherComplexity_margin_bound D hm hH hρ' hδ'
 
 /-- **Data-dependent uniform margin generalization bound** [MohriRostamizadehTalwalkar2018,
 Theorem 5.9] [KoltchinskiiPanchenko2002]: for a uniformly bounded class `H : Set (α → ℝ)` on a
@@ -263,26 +243,10 @@ theorem uniform_empiricalRademacherComplexity_margin_bound {α : Type*} [Finite 
   have := Fintype.ofFinite α
   rcases H.eq_empty_or_nonempty with rfl | hne
   · simp [hδ.le]
-  let ρn : ℕ → ℝ := fun n => r / 2 ^ (n + 1)
-  let δn : ℕ → ℝ := fun n => δ / ((n + 1 : ℕ) * (n + 2 : ℕ))
-  let E : ℕ → Set (Fin m → α × Bool) := fun n =>
-    {S | ∃ h ∈ H, empiricalMarginLoss (ρn n) h S +
-      2 / ρn n * empiricalRademacherComplexity H (fun i => (S i).1) +
-        3 * √(Real.log (2 / δn n) / (2 * m)) <
-      (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}
-  refine (Probability.PMF.toOuterMeasure_toReal_mono _ ?_).trans
-    (toOuterMeasure_iUnion_le_of_telescoping _ E hδ fun n =>
-      empiricalRademacherComplexity_margin_bound D hm hH (ρ := ρn n) (by positivity)
-        (δ := δn n) (by positivity))
-  rintro S ⟨h, hh, ρ, hρ, hlt⟩
-  obtain ⟨n, hρ_gt, hρ_le⟩ := exists_dyadic_bracket hρ
-  refine Set.mem_iUnion.2 ⟨n, h, hh, ?_⟩
-  have hloss := empiricalMarginLoss_mono_of_pos (by positivity : 0 < ρn n) hρ_gt.le h S
-  have hrad := mul_le_mul_of_nonneg_right (two_div_dyadic_le hr hρ.1 hρ_le)
-    (empiricalRademacherComplexity_nonneg hne hH (fun i => (S i).1))
-  have h22 : (2 : ℝ) * 2 = 4 := by norm_num
-  have hsqrt := h22 ▸ sqrt_log_dyadic_le two_pos hm hρ.1 hδ hρ_le
-  dsimp only [ρn, δn] at hloss ⊢
-  linarith
+  simpa only [show (2 : ℝ) * 2 = 4 by norm_num] using uniform_margin_bound_of_fixed D hm
+    (fun S => empiricalRademacherComplexity H (fun i => (S i).1))
+    (fun S => empiricalRademacherComplexity_nonneg hne hH (fun i => (S i).1))
+    hr hδ (by norm_num) two_pos fun ρ' δ' hρ' hδ' =>
+      empiricalRademacherComplexity_margin_bound D hm hH hρ' hδ'
 
 end Cslib.MachineLearning

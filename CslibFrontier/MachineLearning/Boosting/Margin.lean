@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.Rademacher.UniformMargin
 import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.RealLog
+import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
 /-!
 # Margin generalization bounds for boosting and AdaBoost

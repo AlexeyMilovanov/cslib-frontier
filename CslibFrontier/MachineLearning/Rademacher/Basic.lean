@@ -63,18 +63,21 @@ class.
 * `Cslib.MachineLearning.rademacherAverage_nonneg`,
   `Cslib.MachineLearning.rademacherAverage_unique`,
   `Cslib.MachineLearning.rademacherAverage_of_isEmpty`,
+  `Cslib.MachineLearning.rademacherAverage_of_eq`,
+  `Cslib.MachineLearning.exists_dyadic_bracket`,
   `Cslib.MachineLearning.rademacherAverage_le_of_forall_exists`: nonnegativity, the value `0` for a
-  single vector and for the empty family, and monotonicity.
+  single vector, empty family, or constant family, dyadic bracketing, and monotonicity.
 * `Cslib.MachineLearning.rademacherAverage_eq_of_forall_exists`: families realizing the same
   vectors have the same Rademacher average.
 * `Cslib.MachineLearning.rademacherAverage_add_mul_signVal_mul`: affine invariance; a fixed
   translation, fixed coordinate flips and a scaling by `β ≥ 0` multiply the average by `β`.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_singleton`,
   `Cslib.MachineLearning.empiricalRademacherComplexity_empty`,
+  `Cslib.MachineLearning.empiricalRademacherComplexity_of_eqOn`,
   `Cslib.MachineLearning.empiricalRademacherComplexity_nonneg`,
-  `Cslib.MachineLearning.empiricalRademacherComplexity_mono`: a single function and the empty
-  class have complexity `0`, a nonempty bounded class has nonnegative complexity, and the
-  complexity is monotone in the class.
+  `Cslib.MachineLearning.empiricalRademacherComplexity_mono`: a single function, empty class, or
+  sample-constant class have complexity `0`, a nonempty bounded class has nonnegative complexity,
+  and the complexity is monotone in the class.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_le_of_finite`: the bound through the number
   of restriction patterns.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_le_of_finset`,
@@ -147,6 +150,23 @@ theorem rademacherAverage_of_isEmpty {ι : Type*} [IsEmpty ι] {m : ℕ} (a : ι
     rademacherAverage a = 0 := by
   simp only [rademacherAverage, Real.iSup_of_isEmpty, Finset.expect_const_zero]
 
+/-- Every `ρ ∈ (0, r]` falls into a dyadic bracket `(r / 2 ^ (n + 1), r / 2 ^ n]`. -/
+theorem exists_dyadic_bracket {r ρ : ℝ} (hρ0 : 0 < ρ) (hρr : ρ ≤ r) :
+    ∃ n : ℕ, r / 2 ^ (n + 1) < ρ ∧ ρ ≤ r / 2 ^ n := by
+  have hex : ∃ n : ℕ, r / 2 ^ (n + 1) < ρ := by
+    obtain ⟨n, hn⟩ := pow_unbounded_of_one_lt (r / ρ) one_lt_two
+    refine ⟨n, (div_lt_iff₀ (by positivity)).2 ?_⟩
+    calc r = (r / ρ) * ρ := (div_mul_cancel₀ r hρ0.ne').symm
+      _ < 2 ^ n * ρ := mul_lt_mul_of_pos_right hn hρ0
+      _ ≤ 2 ^ (n + 1) * ρ := mul_le_mul_of_nonneg_right
+          (pow_le_pow_right₀ one_le_two n.le_succ) hρ0.le
+      _ = ρ * 2 ^ (n + 1) := mul_comm _ _
+  classical
+  refine ⟨Nat.find hex, Nat.find_spec hex, ?_⟩
+  cases hn : Nat.find hex with
+  | zero => simpa using hρr
+  | succ k => exact le_of_not_gt (Nat.find_min hex (by omega))
+
 /-- The Rademacher average of a nonempty bounded family is nonnegative: its supremum dominates any
 single member, whose correlation with random signs has mean zero. -/
 theorem rademacherAverage_nonneg {ι : Type*} [Nonempty ι] {m : ℕ} {a : ι → Fin m → ℝ} {B : ℝ}
@@ -179,6 +199,18 @@ theorem rademacherAverage_eq_of_forall_exists {ι κ : Type*} {m : ℕ} {a : ι 
   le_antisymm (rademacherAverage_le_of_forall_exists hb hab)
     (rademacherAverage_le_of_forall_exists ha hba)
 
+/-- A vector family whose vectors all equal a fixed vector `b` has Rademacher average `0`. -/
+theorem rademacherAverage_of_eq {ι : Type*} {m : ℕ} {a : ι → Fin m → ℝ} (b : Fin m → ℝ)
+    (ha : ∀ j, a j = b) : rademacherAverage a = 0 := by
+  rcases isEmpty_or_nonempty ι with hι | ⟨⟨j₀⟩⟩
+  · exact rademacherAverage_of_isEmpty a
+  have hB : ∀ j i, |a j i| ≤ ∑ k : Fin m, |b k| := fun j i => by
+    rw [ha j]
+    exact Finset.single_le_sum (f := fun k : Fin m => |b k|) (fun _ _ => abs_nonneg _) (mem_univ i)
+  exact (rademacherAverage_eq_of_forall_exists hB
+    (fun _ i => ha j₀ ▸ hB j₀ i) (fun j => ⟨(), ha j⟩)
+    (fun _ => ⟨j₀, (ha j₀).symm⟩)).trans (rademacherAverage_unique _)
+
 /-- **Affine invariance.** Translating every vector by a fixed `c`, flipping fixed coordinates
 (multiplying coordinate `i` by `signVal (s i)`) and scaling by `β ≥ 0` multiplies the Rademacher
 average of a bounded family by `β`: the translation has mean-zero correlation with the signs, and
@@ -201,7 +233,9 @@ theorem rademacherAverage_add_mul_signVal_mul {ι : Type*} {m : ℕ} {a : ι →
     rw [Real.mul_iSup_of_nonneg hβ, add_ciSup hbddβ]
     refine iSup_congr fun j => ?_
     rw [Finset.mul_expect, ← Finset.expect_add_distrib]
-    exact Finset.expect_congr rfl fun i _ => by rw [signVal_xor]; ring
+    exact Finset.expect_congr rfl fun i _ => by
+      rw [signVal_xor]
+      ring
   rw [rademacherAverage_def, rademacherAverage_def, Finset.expect_congr rfl fun σ _ => hσ σ,
     Finset.expect_add_distrib, expect_expect_signVal_mul_eq_zero, zero_add, Finset.mul_expect]
   exact Fintype.expect_equiv
@@ -264,6 +298,13 @@ theorem empiricalRademacherComplexity_empty {m : ℕ} (S : Fin m → Z) :
 theorem empiricalRademacherComplexity_singleton (f : Z → ℝ) {m : ℕ} (S : Fin m → Z) :
     empiricalRademacherComplexity {f} S = 0 :=
   rademacherAverage_unique _
+
+/-- A class whose functions all agree with `g` on the sample `S` has empirical Rademacher
+complexity `0`. -/
+theorem empiricalRademacherComplexity_of_eqOn {F : Set (Z → ℝ)} (g : Z → ℝ) {m : ℕ}
+    (S : Fin m → Z) (hF : ∀ f ∈ F, ∀ i, f (S i) = g (S i)) :
+    empiricalRademacherComplexity F S = 0 :=
+  rademacherAverage_of_eq (fun i => g (S i)) fun f => funext (hF f.val f.property)
 
 /-- A nonempty bounded class has nonnegative empirical Rademacher complexity. -/
 theorem empiricalRademacherComplexity_nonneg {F : Set (Z → ℝ)} (hne : F.Nonempty) {B : ℝ}

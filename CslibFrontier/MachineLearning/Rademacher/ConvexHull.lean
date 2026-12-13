@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import Mathlib.Analysis.Convex.Hull
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Probability.BitString.Massart
 
 /-!
 # Rademacher complexity of convex hulls
@@ -95,20 +95,6 @@ private theorem expect_signVal_mul_le_of_mem_convexHull {m : ℕ} {A : Set (Fin 
         _ = M := by rw [← add_mul, hab, one_mul]
   exact convexHull_min (fun u hu => hA u hu) hconv hv
 
-/-- A real average bound for `A : Set (Fin m → ℝ)` whose coordinates are bounded by `B`. -/
-private theorem bddAbove_range_expect_sub {m : ℕ} {A : Set (Fin m → ℝ)} {B : ℝ}
-    (hA : ∀ v ∈ A, ∀ i, |v i| ≤ B) (σ : Fin m → Bool) :
-    BddAbove (Set.range fun v : A => 𝔼 i, signVal (σ i) * v.val i) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · exact ⟨0, by rintro _ ⟨v, rfl⟩; simp⟩
-  · have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-    refine ⟨B, ?_⟩
-    rintro _ ⟨v, rfl⟩
-    refine Finset.expect_le Finset.univ_nonempty fun i _ => ?_
-    calc signVal (σ i) * v.val i ≤ |signVal (σ i) * v.val i| := le_abs_self _
-      _ = |v.val i| := by rw [abs_mul, abs_signVal, one_mul]
-      _ ≤ B := hA v.val v.property i
-
 /-- **Rademacher average of a convex hull** [ShalevShwartzBenDavid2014, Lemma 26.7]: taking the
 convex hull of a uniformly bounded set `A : Set (Fin m → ℝ)` preserves its Rademacher average. -/
 theorem rademacherAverage_convexHull {m : ℕ} {A : Set (Fin m → ℝ)} {B : ℝ}
@@ -127,8 +113,9 @@ theorem rademacherAverage_convexHull {m : ℕ} {A : Set (Fin m → ℝ)} {B : �
   have : Nonempty (convexHull ℝ A) := (hne.mono (subset_convexHull ℝ A)).to_subtype
   rw [rademacherAverage_def, rademacherAverage_def]
   exact Finset.expect_le_expect fun σ _ => ciSup_le fun v =>
-    expect_signVal_mul_le_of_mem_convexHull
-      (fun u hu => le_ciSup (bddAbove_range_expect_sub hA σ) ⟨u, hu⟩) v.property
+    expect_signVal_mul_le_of_mem_convexHull (fun u hu => le_ciSup
+      (bddAbove_range_expect_signVal_mul (fun w : A => w.val)
+        (fun w i => hA w.val w.property i) σ) ⟨u, hu⟩) v.property
 
 /-- Every element of `convexHull ℝ F` evaluates at `S` inside the convex hull of the images of `F`
 under evaluation at `S`. -/

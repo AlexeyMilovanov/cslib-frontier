@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.Rademacher.Contraction
-public import CslibFrontier.MachineLearning.Rademacher.Generalization
+import CslibFrontier.MachineLearning.Rademacher.Generalization
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -53,9 +54,11 @@ the real conditional supremum `⨆` in `rademacherAverage`.
 ## Main results
 
 * `Cslib.MachineLearning.marginLoss_mem_Icc`, `Cslib.MachineLearning.boole_le_marginLoss`,
-  `Cslib.MachineLearning.marginLoss_le_boole`, `Cslib.MachineLearning.lipschitzWith_marginLoss`,
-  `Cslib.MachineLearning.lipschitzWith_marginLoss_nnreal`: `[0, 1]` range, indicator sandwich, and
-  `1 / ρ`-Lipschitz continuity of `marginLoss ρ`.
+  `Cslib.MachineLearning.marginLoss_le_boole`, `Cslib.MachineLearning.marginLoss_mono_of_pos`,
+  `Cslib.MachineLearning.empiricalMarginLoss_mono_of_pos`,
+  `Cslib.MachineLearning.lipschitzWith_marginLoss`,
+  `Cslib.MachineLearning.lipschitzWith_marginLoss_nnreal`: `[0, 1]` range, indicator sandwich,
+  monotonicity in `ρ > 0`, and `1 / ρ`-Lipschitz continuity of `marginLoss ρ`.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_marginLossClass_le`,
   `Cslib.MachineLearning.rademacherComplexity_marginLossClass_le`: contraction of the `ρ`-margin
   loss class by `1 / ρ`.
@@ -112,6 +115,16 @@ theorem marginLoss_of_nonpos {ρ u : ℝ} (hρ : 0 < ρ) (hu : u ≤ 0) : margin
 theorem marginLoss_of_ge {ρ u : ℝ} (hρ : 0 < ρ) (hu : ρ ≤ u) : marginLoss ρ u = 0 := by
   have hdiv : 1 ≤ u / ρ := (one_le_div hρ).2 hu
   rw [marginLoss_def, max_eq_left (by linarith), min_eq_right zero_le_one]
+
+/-- The `ρ`-margin loss `Φ_ρ(u)` is monotone in `ρ > 0`: a larger margin threshold `ρ₂ ≥ ρ₁ > 0`
+penalizes every point at least as heavily. -/
+theorem marginLoss_mono_of_pos {ρ₁ ρ₂ : ℝ} (hρ₁ : 0 < ρ₁) (hρ : ρ₁ ≤ ρ₂) (u : ℝ) :
+    marginLoss ρ₁ u ≤ marginLoss ρ₂ u := by
+  have hρ₂ : 0 < ρ₂ := lt_of_lt_of_le hρ₁ hρ
+  rcases le_or_gt u 0 with hu | hu
+  · rw [marginLoss_of_nonpos hρ₁ hu, marginLoss_of_nonpos hρ₂ hu]
+  · simp only [marginLoss_def]
+    gcongr
 
 /-- On `[0, ρ]` (`ρ > 0`), the `ρ`-margin loss is the linear ramp `1 - u / ρ`. -/
 theorem marginLoss_of_mem_Icc {ρ u : ℝ} (hρ : 0 < ρ) (hu : u ∈ Set.Icc 0 ρ) :
@@ -197,6 +210,13 @@ theorem empiricalMarginLoss_le_count_div {ρ : ℝ} (hρ : 0 < ρ) (h : α → �
   exact div_le_div_of_nonneg_right
     (Finset.sum_le_sum fun i _ => marginLoss_le_boole hρ (signVal (S i).2 * h (S i).1))
     (Nat.cast_nonneg m)
+
+/-- The empirical `ρ`-margin loss `R̂_{S, ρ}(h)` is monotone in `ρ > 0`. -/
+theorem empiricalMarginLoss_mono_of_pos {ρ₁ ρ₂ : ℝ} (hρ₁ : 0 < ρ₁) (hρ : ρ₁ ≤ ρ₂)
+    (h : α → ℝ) {m : ℕ} (S : Fin m → α × Bool) :
+    empiricalMarginLoss ρ₁ h S ≤ empiricalMarginLoss ρ₂ h S := by
+  rw [empiricalMarginLoss_def, empiricalMarginLoss_def]
+  exact Finset.expect_le_expect fun i _ => marginLoss_mono_of_pos hρ₁ hρ _
 
 /-- The **population `ρ`-margin loss** `E_{(x, y) ∼ D}[Φ_ρ(signVal y * h x)]` of `h : α → ℝ` under
 `D : PMF (α × Bool)` on a finite domain `α`. -/

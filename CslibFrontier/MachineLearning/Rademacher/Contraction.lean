@@ -10,9 +10,7 @@ module
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
