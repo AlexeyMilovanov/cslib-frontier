@@ -11646,6 +11646,7 @@ public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.PublicKeyFromSignature
 public import CslibFrontier.Computability.BranchingProgram.FormulaCompilation
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierPairValue
 public import CslibFrontier.GameTheory.Cooperative.Core
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
