@@ -698,5 +698,183 @@ class ImprovementShareTests(unittest.TestCase):
         self.assertTrue(tr.has_stalled_change_request(analysis, events, T0 + timedelta(hours=60)))
 
 
+class BumpNextHealthTests(unittest.TestCase):
+    ISSUE_ROUTE = tr.BUMP_NEXT_ISSUE_SEARCH_FMT.format(repo=REPO)
+    RUNS_ROUTE = tr.BUMP_NEXT_RUNS_FMT.format(repo=REPO)
+
+    def test_open_issue_with_digest_marker_and_failed_ci(self):
+        extra = {
+            self.ISSUE_ROUTE: {"items": [{
+                "number": 12401,
+                "title": "ci: bump/next needs attention",
+                "html_url": "https://x/issues/12401",
+                "created_at": stamp(-48),
+                "user": {"login": "github-actions[bot]"},
+                "author_association": "CONTRIBUTOR",
+                "body": "Initial pin error\n\n<!-- bump-next: pin -->",
+                "comments": 2,
+            }]},
+            f"repos/{REPO}/issues/12401/comments?per_page=100": [
+                {"user": {"login": "github-actions[bot]"}, "author_association": "CONTRIBUTOR",
+                 "body": "Lean CI failed...\n\n<!-- bump-next: ci:58:deadbeef -->"},
+                {"user": {"login": "dev"}, "author_association": "MEMBER",
+                 "body": "Taking the repair now."},
+            ],
+            self.RUNS_ROUTE: {"workflow_runs": [
+                {"id": 100, "event": "workflow_dispatch", "status": "completed",
+                 "conclusion": "success", "head_sha": sha(10), "created_at": stamp(1),
+                 "html_url": "https://x/runs/100"},
+                {"id": 200, "event": "workflow_dispatch", "status": "completed",
+                 "conclusion": "failure", "head_sha": sha(20), "created_at": stamp(20),
+                 "html_url": "https://x/runs/200"},
+            ]},
+        }
+        gh = fake_github(routes([pr(1)], {1: []}, extra=extra))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        bn = report["bump_next"]
+        self.assertIsNotNone(bn)
+        self.assertEqual(bn["issue"]["number"], 12401)
+        self.assertEqual(bn["issue"]["age"], "3d")
+        self.assertEqual(bn["issue"]["marker"], "ci:58:deadbeef")
+        self.assertEqual(bn["ci"]["status"], "failure")
+        self.assertEqual(bn["ci"]["head"], sha(20))
+        self.assertEqual(bn["failing_modules"], 58)
+        rendered = tr.render(report)
+        self.assertIn("## bump/next health", rendered)
+        self.assertIn("[#12401](https://x/issues/12401) open for 3d (marker: `ci:58:deadbeef`)",
+                      rendered)
+        self.assertIn(f"`failure` at `{gr.short(sha(20))}`", rendered)
+        self.assertIn("**Failing modules:** 58", rendered)
+
+    def test_falls_back_to_ci_job_log_when_issue_lacks_module_count(self):
+        extra = {
+            self.ISSUE_ROUTE: {"items": [{
+                "number": 12401,
+                "title": "ci: bump/next needs attention",
+                "html_url": "https://x/issues/12401",
+                "created_at": stamp(0),
+                "user": {"login": "github-actions[bot]"},
+                "author_association": "CONTRIBUTOR",
+                "body": "Lean CI failed\n\n<!-- bump-next: ci -->",
+                "comments": 0,
+            }]},
+            self.RUNS_ROUTE: {"workflow_runs": [{
+                "id": 300, "event": "workflow_dispatch", "status": "completed",
+                "conclusion": "failure", "head_sha": sha(30), "created_at": stamp(22),
+                "html_url": "https://x/runs/300",
+            }]},
+            f"repos/{REPO}/actions/runs/300/jobs?per_page=100": {"jobs": [
+                {"id": 999, "name": "lean-checks", "conclusion": "failure"},
+            ]},
+        }
+        sample_log = (
+            "✖ [1/2] Building CslibFrontier.Foo (1s)\n"
+            "error: CslibFrontier/Foo.lean:1:1: bad\n"
+            "✖ [2/2] Building CslibFrontier.Bar (1s)\n"
+            "error: CslibFrontier/Bar.lean:2:1: worse\n"
+        )
+        gh = fake_github(routes([], {}, extra=extra))
+        bn = tr.bump_next_health(gh, NOW, fetch_log=lambda repo, jid: (sample_log, False))
+        self.assertEqual(bn["failing_modules"], 2)
+        self.assertEqual(bn["ci"]["status"], "failure")
+
+    def test_healthy_branch_and_degraded_api_errors(self):
+        healthy_extra = {
+            self.ISSUE_ROUTE: {"items": []},
+            self.RUNS_ROUTE: {"workflow_runs": [{
+                "id": 400, "event": "workflow_dispatch", "status": "completed",
+                "conclusion": "success", "head_sha": sha(40), "created_at": stamp(22),
+                "html_url": "https://x/runs/400",
+            }]},
+        }
+        gh = fake_github(routes([], {}, extra=healthy_extra))
+        bn = tr.bump_next_health(gh, NOW)
+        self.assertIsNone(bn["issue"])
+        self.assertEqual(bn["ci"]["status"], "success")
+        self.assertIsNone(bn["failing_modules"])
+        self.assertEqual(bn["errors"], [])
+
+        # Non-404 API errors are captured as notes without failing build_report.
+        err_extra = {
+            self.ISSUE_ROUTE: gr.GitHubError("HTTP 502", 502),
+            self.RUNS_ROUTE: gr.GitHubError("HTTP 503", 503),
+        }
+        report = tr.build_report(fake_github(routes([], {}, extra=err_extra)), NOW)
+        self.assertEqual(len(report["bump_next"]["errors"]), 2)
+        rendered = tr.render(report)
+        self.assertIn("**Tracking issue:** none open", rendered)
+        self.assertIn("**Note:**", rendered)
+
+        # Filtered --pr scans omit repo-wide bump/next health.
+        filtered = tr.build_report(fake_github(routes([pr(1)], {1: []}, extra=healthy_extra)),
+                                   NOW, numbers=[1])
+        self.assertIsNone(filtered["bump_next"])
+        self.assertNotIn("## bump/next health", tr.render(filtered))
+
+    def test_ignores_untrusted_issue_and_comments_and_suppresses_stale_count_on_green_ci(self):
+        extra = {
+            self.ISSUE_ROUTE: {"items": [
+                {
+                    "number": 55555,
+                    "title": "ci: bump/next needs attention",
+                    "html_url": "https://x/issues/55555",
+                    "created_at": stamp(0),
+                    "user": {"login": "external-spoof"},
+                    "author_association": "NONE",
+                    "body": "Spoof\n\n<!-- bump-next: ci:999:00000000 -->",
+                    "comments": 0,
+                },
+                {
+                    "number": 12401,
+                    "title": "ci: bump/next needs attention",
+                    "html_url": "https://x/issues/12401",
+                    "created_at": stamp(-48),
+                    "user": {"login": "github-actions[bot]"},
+                    "author_association": "CONTRIBUTOR",
+                    "body": "Initial\n\n<!-- bump-next: pin -->",
+                    "comments": 2,
+                },
+            ]},
+            f"repos/{REPO}/issues/12401/comments?per_page=100": [
+                {"user": {"login": "github-actions[bot]"}, "author_association": "CONTRIBUTOR",
+                 "body": "Quoted `<!-- bump-next: ci:1:11111111 -->`\n\n"
+                         "<!-- bump-next: ci:58:deadbeef -->"},
+                {"user": {"login": "outsider"}, "author_association": "NONE",
+                 "body": "Spoof\n\n<!-- bump-next: ci:999:ffffffff -->"},
+            ],
+            self.RUNS_ROUTE: {"workflow_runs": [{
+                "id": 500, "event": "workflow_dispatch", "status": "completed",
+                "conclusion": "success", "head_sha": sha(50), "created_at": stamp(23),
+                "html_url": "https://x/runs/500",
+            }]},
+        }
+        gh = fake_github(routes([], {}, extra=extra))
+        report = tr.build_report(gh, NOW)
+        bn = report["bump_next"]
+        self.assertEqual(bn["issue"]["number"], 12401)
+        self.assertEqual(bn["issue"]["marker"], "ci:58:deadbeef")
+        self.assertEqual(bn["ci"]["status"], "success")
+        # Stale failing count from the still-open issue is suppressed once CI is green.
+        self.assertIsNone(bn["failing_modules"])
+        rendered = tr.render(report)
+        self.assertIn("`success`", rendered)
+        self.assertNotIn("Failing modules:", rendered)
+
+    def test_render_escapes_unsafe_marker_characters(self):
+        report = {
+            "repo": REPO, "generated_at": stamp(24), "scanned": 0, "drafts_scanned": 0,
+            "bump_next": {
+                "issue": {"number": 12401, "url": "https://x/12401", "age": "1d",
+                          "marker": "bad`marker|with\nnewline"},
+                "ci": None, "failing_modules": None, "errors": [],
+            },
+            "needs_review": [], "review_deferred": [], "ready": [], "needs_check": [],
+            "blocked": [], "restack": [], "expired_holds": [], "stale_claims": [],
+            "released": [], "depends": [],
+        }
+        rendered = tr.render(report)
+        self.assertIn("(marker: `bad'marker\\|with newline`)", rendered)
+
+
 if __name__ == "__main__":
     unittest.main()

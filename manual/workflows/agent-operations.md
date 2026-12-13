@@ -154,10 +154,12 @@ A dependency upgrade lands under a queue freeze, through the queue with `--jump`
 `python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
 reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
-Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
-and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
-pull request into it that a maintainer merges. What needs a person is in the open issue
-"ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)).
+Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin, draining
+`bump/next` into `main` on a weekly cadence (and promptly after each Lean toolchain release).
+Maintainers, and agents working under their accounts, repair it by pushing to the branch; anyone
+else sends a pull request into it that a maintainer merges. What needs a person is in the open
+issue "ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)),
+and `python3 scripts/tender_report.py` surfaces `bump/next` health at the top of every full report.
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
@@ -227,8 +229,10 @@ access.
 python3 scripts/tender_report.py
 ```
 
-**Needs review** lists unqueued, non-draft PRs without a verdict or live claim at their exact
-current head. It shows the full SHA and lists authors without write access first. **Review
+**bump/next health** (on full scans) summarizes whether the "ci: bump/next needs attention"
+tracking issue is open, its age, the latest `lean_action_ci.yml` status on `bump/next`, and the
+failing module count so tenders spot upgrade breakage immediately. **Needs review** lists
+unqueued, non-draft PRs without a verdict or live claim at their exact current head. It shows the full SHA and lists authors without write access first. **Review
 deferred** shows active holds, possible free-text holds from accounts with write access, and stacks
 whose root is a draft, has an unanswered change request for at least 48 hours, or could not be
 checked. A filtered `--pr` scan can check a non-draft stack

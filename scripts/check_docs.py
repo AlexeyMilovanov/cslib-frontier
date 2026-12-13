@@ -270,6 +270,24 @@ def require(condition, message):
 LOCKED_KEYS = ("type", "url", "rev", "subDir")
 
 
+def check_project_self(project, label, generator_name, toolchain=None):
+    """Check that a documentation project's manifest and generator tag match its own toolchain."""
+    project_toolchain = (ROOT / project / "lean-toolchain").read_text().strip()
+    if toolchain is not None:
+        require(project_toolchain == toolchain,
+                f"{label} toolchain differs from the library")
+    lockfile = f"{project}/lake-manifest.json"
+    manifest = json.loads((ROOT / lockfile).read_text())
+    packages = {p["name"].strip("«»"): p for p in manifest["packages"]}
+    config = tomllib.loads((ROOT / project / "lakefile.toml").read_text())
+    generator = next(p for p in config["require"] if p["name"] == generator_name)
+    require(generator["rev"] == project_toolchain.rsplit(":", 1)[-1],
+            f"{generator_name} tag must match the Lean version")
+    require(packages[generator_name]["inputRev"] == generator["rev"],
+            f"{label} lockfile has a stale {generator_name} tag")
+    return project_toolchain, packages
+
+
 def check_project(project, label, generator_name, root_packages, toolchain):
     """Check a documentation project that shares the library's toolchain and package checkouts."""
     lockfile = f"{project}/lake-manifest.json"
@@ -286,32 +304,43 @@ def check_project(project, label, generator_name, root_packages, toolchain):
                     f"{json.dumps(locked.get(key))} in {lockfile} but "
                     f"{json.dumps(package.get(key))} in lake-manifest.json; update {lockfile} "
                     f"to match the root pin")
-    require((ROOT / project / "lean-toolchain").read_text().strip() == toolchain,
-            f"{label} toolchain differs from the library")
-    config = tomllib.loads((ROOT / project / "lakefile.toml").read_text())
-    generator = next(p for p in config["require"] if p["name"] == generator_name)
-    require(generator["rev"] == toolchain.rsplit(":", 1)[-1],
-            f"{generator_name} tag must match the Lean version")
-    require(packages[generator_name]["inputRev"] == generator["rev"],
-            f"{label} lockfile has a stale {generator_name} tag")
-    return packages
+    _, checked = check_project_self(project, label, generator_name, toolchain=toolchain)
+    return checked
 
 
-def check_config():
+def check_config(*, allow_toolchain_lag=False):
     root_manifest = json.loads((ROOT / "lake-manifest.json").read_text())
     toolchain = (ROOT / "lean-toolchain").read_text().strip()
-    docs_packages = check_project("docbuild", "Documentation", "doc-gen4",
-                                  root_manifest["packages"], toolchain)
-    guide_packages = check_project("guide", "Guide", "verso", root_manifest["packages"], toolchain)
-    # Both projects check out their packages into the library's .lake/packages.
-    for name in sorted(docs_packages.keys() & guide_packages.keys()):
-        for key in LOCKED_KEYS:
-            require(docs_packages[name].get(key) == guide_packages[name].get(key),
-                    f"Guide and documentation lockfiles differ for {name}: {key}")
+    lagging = []
+    project_packages = {}
+    project_toolchains = {}
+    for project, label, generator_name in (
+        ("docbuild", "Documentation", "doc-gen4"),
+        ("guide", "Guide", "verso"),
+    ):
+        project_toolchain = (ROOT / project / "lean-toolchain").read_text().strip()
+        if allow_toolchain_lag and project_toolchain != toolchain:
+            project_toolchain, packages = check_project_self(project, label, generator_name)
+            lagging.append((project, generator_name, project_toolchain))
+        else:
+            packages = check_project(project, label, generator_name,
+                                     root_manifest["packages"], toolchain)
+        project_packages[project] = packages
+        project_toolchains[project] = project_toolchain
+    # Both projects check out their packages into the library's .lake/packages, so whenever they
+    # target the same toolchain their shared packages must agree.
+    if project_toolchains["docbuild"] == project_toolchains["guide"]:
+        docs_packages = project_packages["docbuild"]
+        guide_packages = project_packages["guide"]
+        for name in sorted(docs_packages.keys() & guide_packages.keys()):
+            for key in LOCKED_KEYS:
+                require(docs_packages[name].get(key) == guide_packages[name].get(key),
+                        f"Guide and documentation lockfiles differ for {name}: {key}")
     require((ROOT / "docbuild/docs/references.bib").read_bytes()
             == (ROOT / "references.bib").read_bytes(),
             "Documentation bibliography differs from references.bib")
     # scripts/check_hygiene.py checks the bibliography's keys.
+    return lagging
 
 
 def local_modules(names):
@@ -1784,6 +1813,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-only", action="store_true",
                         help="check pins before invoking Lake; do not require built documentation")
+    parser.add_argument(
+        "--allow-toolchain-lag", action="store_true",
+        help="with --config-only, emit a warning instead of failing when docbuild/guide "
+             "lean-toolchain lags the root lean-toolchain (for bump/next while release-day tags "
+             "are pending)",
+    )
     parser.add_argument("--prepare-cache", action="store_true",
                         help="prune non-marker files and obsolete local modules before doc build")
     parser.add_argument("--discard-corrupt", action="store_true",
@@ -1811,15 +1846,30 @@ def main():
         parser.error("--base, --ref, --path, and --github require --pr-chatter")
     if args.ref and not args.base:
         parser.error("--ref requires --base")
+    if args.allow_toolchain_lag and not args.config_only:
+        parser.error("--allow-toolchain-lag requires --config-only")
     try:
         if args.pr_chatter:
             report_pr_chatter(
                 base=args.base, ref=args.ref, paths=args.path, github=args.github,
             )
             return
-        check_config()
+        if args.allow_toolchain_lag:
+            lagging = check_config(allow_toolchain_lag=True)
+        else:
+            check_config()
+            lagging = []
         if args.config_only:
-            print("Documentation configuration is consistent.")
+            if lagging:
+                root_tc = (ROOT / "lean-toolchain").read_text().strip()
+                details = ", ".join(f"{proj} ({gen} at {tc})" for proj, gen, tc in lagging)
+                msg = (
+                    f"Root lean-toolchain is {root_tc}, while {details} still lag "
+                    "(pending upstream generator tags)."
+                )
+                print(f"::warning title=Documentation pins lagging::{_escape_github(msg)}")
+            else:
+                print("Documentation configuration is consistent.")
         elif args.prepare_cache:
             prepare_cache(discard_corrupt=args.discard_corrupt)
         elif args.checkpoint_cache:

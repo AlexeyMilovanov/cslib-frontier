@@ -1,0 +1,118 @@
+"""Unit tests for scripts/shake_report.py and .github/workflows/release.yml."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shake_report as sr  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ShakeReportTests(unittest.TestCase):
+    def test_parses_only_missing_cslib_and_mathlib_add_entries(self) -> None:
+        sample = (
+            f"{ROOT}/CslibFrontier/Computability/Circuit/Synthesis.lean:\n"
+            "  remove #[public import Cslib.Circuits.Basic]\n"
+            "  add #[import Mathlib.Data.Finset.Basic, public import Cslib.Circuits.Synthesis, "
+            "import CslibFrontier.Local.Helper]\n"
+            f"{ROOT}/CslibFrontier/Computability/WordRAM/Time.lean:\n"
+            "  remove #[import Cslib.Computability.Basic]\n"
+            "  add #[import Mathlib.Analysis.Asymptotics.Defs, import Mathlib.Data.Finset.Basic]\n"
+            f"{ROOT}/CslibFrontier/CleanLocalOnly.lean:\n"
+            "  remove #[import CslibFrontier.A]\n"
+            "  add #[import CslibFrontier.B]\n"
+        )
+        parsed = sr.parse_shake_output(sample, root=ROOT)
+        self.assertEqual(parsed, {
+            "CslibFrontier/Computability/Circuit/Synthesis.lean": (
+                "Mathlib.Data.Finset.Basic",
+                "Cslib.Circuits.Synthesis",
+            ),
+            "CslibFrontier/Computability/WordRAM/Time.lean": (
+                "Mathlib.Analysis.Asymptotics.Defs",
+                "Mathlib.Data.Finset.Basic",
+            ),
+        })
+        summary = sr.ShakeSummary(target="CslibFrontier", missing_by_file=parsed)
+        self.assertEqual(summary.files_affected, 2)
+        self.assertEqual(summary.total_missing, 4)
+        self.assertEqual(summary.counts_by_root(), {"Cslib": 1, "Mathlib": 3})
+        self.assertEqual(summary.top_modules()[0], ("Mathlib.Data.Finset.Basic", 2))
+        md = summary.format_markdown()
+        self.assertIn("**2** file(s) need **4** direct upstream import(s)", md)
+        self.assertIn("`Mathlib.Data.Finset.Basic` | 2", md)
+        self.assertNotIn("CleanLocalOnly.lean", md)
+
+    def test_visibility_downgrades_are_subtracted_and_import_all_is_parsed(self) -> None:
+        sample = (
+            f"{ROOT}/CslibFrontier/DowngradeOnly.lean:\n"
+            "  remove #[public import Mathlib.X, public import all Cslib.Z]\n"
+            "  add #[import Mathlib.X, import all Cslib.Z]\n"
+            f"{ROOT}/CslibFrontier/Mixed.lean:\n"
+            "  remove #[public import Mathlib.X]\n"
+            "  add #[import Mathlib.X, import all Mathlib.Y]\n"
+        )
+        parsed = sr.parse_shake_output(sample, root=ROOT)
+        self.assertEqual(parsed, {
+            "CslibFrontier/Mixed.lean": ("Mathlib.Y",),
+        })
+
+    def test_timeout_and_tool_error_still_exit_zero_and_write_summary(self) -> None:
+        with mock.patch.object(sr.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired(["lake"], 10)):
+            timed = sr.run_shake(timeout=10)
+        self.assertIn("timed out after 10s", timed.warning)
+
+        err_proc = subprocess.CompletedProcess(
+            ["lake", "shake"], 1, stdout="",
+            stderr="error: `lake shake` only works with `module`s currently\n",
+        )
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "secret", "GITHUB_TOKEN": "secret2"}), \
+                mock.patch.object(sr.subprocess, "run", return_value=err_proc) as run_mock:
+            failed = sr.run_shake()
+        self.assertIn("only works with 'module's", failed.warning)
+        self.assertNotIn("``", failed.warning)
+        passed_env = run_mock.call_args.kwargs["env"]
+        self.assertNotIn("GH_TOKEN", passed_env)
+        self.assertNotIn("GITHUB_TOKEN", passed_env)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_file = Path(tmp) / "summary.md"
+            ok_proc = subprocess.CompletedProcess(
+                ["lake", "shake"], 1,
+                stdout=f"{ROOT}/CslibFrontier/A.lean:\n  add #[import Cslib.Foo]\n",
+                stderr="",
+            )
+            out = io.StringIO()
+            with mock.patch.object(sr.subprocess, "run", return_value=ok_proc), \
+                    mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}), \
+                    contextlib.redirect_stdout(out):
+                rc = sr.main(["--github"])
+            self.assertEqual(rc, 0)
+            self.assertIn("`Cslib.Foo`", out.getvalue())
+            self.assertIn("`Cslib.Foo`", summary_file.read_text())
+
+
+class ReleaseWorkflowTests(unittest.TestCase):
+    def test_release_workflow_tag_filters_permissions_and_repo_guard(self) -> None:
+        wf = (ROOT / ".github/workflows/release.yml").read_text()
+        self.assertIn('"v[0-9]+.[0-9]+.[0-9]+"', wf)
+        self.assertIn('"v[0-9]+.[0-9]+.[0-9]+-rc[0-9]+"', wf)
+        self.assertIn("if: github.repository == 'cslib-community/cslib-frontier'", wf)
+        self.assertIn("softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6", wf)
+        self.assertIn("prerelease: ${{ contains(github.ref, '-rc') }}", wf)
+        self.assertIn("make_latest: ${{ !contains(github.ref, '-rc') }}", wf)
+
+
+if __name__ == "__main__":
+    unittest.main()

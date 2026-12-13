@@ -1,0 +1,54 @@
+name: Mathlib tip canary
+
+# Daily read-only canary that tests `bump/next` (falling back to `main`) against upstream
+# `leanprover-community/mathlib4` `master` so upcoming Mathlib breaking changes surface days
+# before they land in `cslib`.
+#
+# Strictly read-only wrt git: runs on the standard unbilled `ubuntu-24.04` runner (isolated from
+# the `main`/`merge_group` billed runner pool), scrubs GitHub tokens from Lake's environment,
+# never commits or pushes, and tracks results in one issue titled "ci: mathlib tip canary"
+# (scripts/mathlib_canary.py).
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mathlib-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    if: github.repository == 'cslib-community/cslib-frontier'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Check out `main` for the trusted canary driver; the script creates an isolated detached
+      # worktree from `origin/bump/next` (or `origin/main`) and removes every token from `lake`.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Reclaim unused hosted-runner SDK space
+        continue-on-error: true
+        env:
+          SDK_CLEANUP_MIN_GIB: ${{ vars.SDK_CLEANUP_MIN_GIB }}
+        run: scripts/ci/prepare-runner.sh
+      # Install elan without saving to Actions cache: `mathlib4` `master` may advance to a newer
+      # toolchain, which elan downloads on demand when `lake update` runs under it.
+      - name: Install elan
+        run: |
+          .github/actions/install-lean/install.sh lean-toolchain
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Run read-only mathlib tip canary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 -B scripts/mathlib_canary.py --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL"

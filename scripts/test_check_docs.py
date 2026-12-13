@@ -1585,6 +1585,50 @@ class CheckConfigTests(unittest.TestCase):
         self.manifests["guide"][2]["rev"] = "n"
         self.assert_failure("Guide and documentation lockfiles differ for MD4Lean: rev")
 
+    def test_allow_toolchain_lag_warns_only_when_docs_toolchain_lags(self):
+        # Advance root toolchain + root cslib rev while docbuild/guide stay cleanly on v4.36.0-rc1.
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.37.0-rc1\n")
+        self.manifests[""][0]["rev"] = "b"
+        self.write_manifests()
+        # Strict mode MUST still fail.
+        with self.assertRaises(ValueError):
+            check_docs.check_config()
+        # Lag-tolerant mode succeeds and reports both lagging projects.
+        lagging = check_docs.check_config(allow_toolchain_lag=True)
+        self.assertEqual(lagging, [
+            ("docbuild", "doc-gen4", "leanprover/lean4:v4.36.0-rc1"),
+            ("guide", "verso", "leanprover/lean4:v4.36.0-rc1"),
+        ])
+        stdout = io.StringIO()
+        with patch("sys.argv", ["check_docs.py", "--config-only", "--allow-toolchain-lag"]), \
+                redirect_stdout(stdout):
+            check_docs.main()
+        self.assertIn("::warning title=Documentation pins lagging::", stdout.getvalue())
+        self.assertIn("leanprover/lean4:v4.37.0-rc1", stdout.getvalue())
+        self.assertIn("doc-gen4", stdout.getvalue())
+        self.assertIn("verso", stdout.getvalue())
+
+    def test_allow_toolchain_lag_still_enforces_self_consistency_and_bib(self):
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.37.0-rc1\n")
+        self.manifests[""][0]["rev"] = "b"
+        # Bibliography mismatch still fails even with --allow-toolchain-lag.
+        (self.root / "docbuild/docs/references.bib").write_text("% drifted\n")
+        self.write_manifests()
+        with self.assertRaisesRegex(ValueError, "bibliography"):
+            check_docs.check_config(allow_toolchain_lag=True)
+        (self.root / "docbuild/docs/references.bib").write_text(
+            (self.root / "references.bib").read_text()
+        )
+        # Same-toolchain cslib manifest drift still fails even with --allow-toolchain-lag.
+        (self.root / "lean-toolchain").write_text(self.toolchain + "\n")
+        with self.assertRaisesRegex(ValueError, "Documentation lockfile differs for cslib"):
+            check_docs.check_config(allow_toolchain_lag=True)
+        # Flag requires --config-only.
+        with patch("sys.argv", ["check_docs.py", "--allow-toolchain-lag"]), \
+                redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            check_docs.main()
+        self.assertEqual(raised.exception.code, 2)
+
 
 class DocsCachePreparationTests(unittest.TestCase):
     obsolete_modules = (

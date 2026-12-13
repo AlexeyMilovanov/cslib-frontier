@@ -316,14 +316,35 @@ repairs that needs. A daily job (`.github/workflows/bump-next.yml`, logic in
 `scripts/bump_next.py`) merges `main` into it, advances the pins in a commit of their own and
 starts Lean CI on the branch, so upstream breakage shows up within a day and the next bump stays
 small. What needs a person (a merge conflict, a failing build, a missing or rejected push
-credential, pins that could not be regenerated) is in the open issue titled "ci: bump/next needs attention"; the job closes
-it when the branch is current and green.
+credential, pins that could not be regenerated, or pending documentation-generator tags) is in the
+open issue titled "ci: bump/next needs attention"; the job closes it when the branch is current
+and green. On a failed Lean CI run, `scripts/bump_next.py` fetches the failed job's log (bounded
+and secret-redacted), extracts the failing module count and up to 20 failing modules with their
+first error lines, and embeds a fingerprint of the failing module set in its issue marker so
+changes in breakage always update the issue while identical failures stay quiet.
 
 - **Only the job moves the pins**, and only to an upstream `main` commit: `scripts/check_pin.py`
   checks, on every pull request that changes a pin file, that cslib comes from its canonical
   repository at a commit on upstream `main`, that every other package is the one cslib's own
   lockfile names, and that the toolchain is cslib's. Run the job by hand
   (`gh workflow run bump-next.yml`) instead of bumping the branch yourself.
+- **Release-day documentation tag lag (`docs-tag-pending`).** On the day a new Lean toolchain is
+  released, `doc-gen4` or `verso` may not yet have published the matching tag. When updating
+  `docbuild/` or `guide/` fails because the new toolchain tag is missing, `scripts/bump_next.py`
+  resets only `docbuild/` and `guide/` to `HEAD`, still commits the root `lakefile.toml`,
+  `lake-manifest.json`, and `lean-toolchain` advance (verified by `scripts/check_pin.py`), starts
+  Lean CI, and reports `docs-tag-pending` in the tracking issue. On `bump/next` dispatches and
+  repair pull requests, `source-checks` runs `scripts/check_docs.py --config-only
+  --allow-toolchain-lag`, which emits a warning instead of failing when only the documentation
+  toolchains lag so `lean-checks` and `publish-bump-cache` run immediately; `main`,
+  `merge_group`, and all pull requests into `main` keep `scripts/check_docs.py --config-only`
+  strictly required. Once the missing tags appear, the next `bump/next` run syncs `docbuild/` and
+  `guide/` automatically.
+- **Weekly drain cadence and tender visibility.** Drain `bump/next` into `main` on a weekly
+  cadence (and promptly after each Lean toolchain release once `docs-tag-pending` clears and CI is
+  green) so bump PRs stay small and the bump cache stays warm. `python3 scripts/tender_report.py`
+  prints a `bump/next health` summary at the top of every full report (tracking issue age, latest
+  `lean_action_ci.yml` status, and failing module count).
 - **Maintainers repair the branch by pushing to it.** A ruleset on `bump/*` lets only accounts
   with the admin or maintain role update the branch, which includes agents working under those
   accounts. A repair needs no pull request and no review there: push the fix, and the review
@@ -351,6 +372,23 @@ change reaches it only from the daily job (the pins and merges of `main`) or fro
 with the admin or maintain role, by its own push or by merging a pull request it has read. The
 `bump/*` ruleset enforces this. Read a contributor's pull request before merging it there, since
 merging is what lets its code run in the build that `main` will trust.
+
+### Mathlib tip canary and direct-import hygiene
+
+A separate daily read-only canary (`.github/workflows/mathlib-canary.yml`, logic in
+`scripts/mathlib_canary.py`) tests `bump/next` (falling back to `main`) against upstream
+`leanprover-community/mathlib4` `master` on the standard unbilled `ubuntu-24.04` runner (isolated
+from the `main` and merge-group runner pool). It runs in a temporary detached worktree with
+GitHub tokens scrubbed from Lake's environment, restores Mathlib's build cache, builds
+`@cslib-frontier`, and never commits or pushes. Results are tracked in one issue titled
+"ci: mathlib tip canary" (reporting the failing module count and top failing modules with first
+errors, deduplicated by failure fingerprint and closed automatically when green), giving advance
+notice of Mathlib breaking changes before they reach `cslib`.
+
+Separately, `.github/workflows/daily-lint.yml` runs a report-only `lake shake` pass
+(`scripts/shake_report.py --github` targeting `CslibFrontier`) after the daily build and prints
+missing direct `Cslib.*` and `Mathlib.*` imports to the job summary without blocking or opening
+issues, so transitive-import fragility stays visible ahead of upstream import shakes.
 
 ### Upstream changes labelled for adaptation
 
@@ -428,3 +466,7 @@ restarts its PR check, and `main` keeps moving under it. Land it in one sitting 
 6. **After landing,** the freeze ends with the merged PR. `main` builds the first cache on the new
    pins and CI holds other Lean builds until it is saved; a tender queues held heads with
    [`queue_status.py cache-ready`](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).
+7. **Tag Lean toolchain releases (`release.yml`).** After a Lean toolchain bump lands on `main`
+   and its `main` build passes, a maintainer tags the commit with the Lean version (`v4.X.0` or
+   `v4.X.0-rcN`). `.github/workflows/release.yml` automatically publishes the corresponding GitHub
+   Release (marking `-rc` tags as prereleases and stable tags as latest).

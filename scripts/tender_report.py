@@ -14,7 +14,13 @@ share below one in five are noted. Fetch first; a stale `--ref` gives a stale co
 
 Read-only: it never comments, queues, pushes or restacks. It reads each open non-draft PR's
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
-REST API, and also checks open draft PRs for author-posted `RELEASED` lines, reporting:
+REST API, checks open draft PRs for author-posted `RELEASED` lines, and on full scans checks the
+health of the `bump/next` branch, reporting:
+
+* **bump/next health**: whether the open `"ci: bump/next needs attention"` tracking issue exists,
+  its age, the latest `lean_action_ci.yml` status on `bump/next`, and the failing module count
+  (parsed from the tracking issue marker/digest or, as a fallback, from the failed `lean-checks`
+  job log), so tenders spot upgrade breakage immediately.
 
 * **Needs review**: ready, unqueued PRs whose exact current head has neither a recorded verdict
   nor a live review claim. Active holds, possible free-text holds from accounts with write access,
@@ -68,8 +74,11 @@ the discussion. Mergeability is GitHub's cached answer for the current base.
 Cost: about one REST call per open PR (two for long timelines), two per approved candidate,
 and one lookup of live `main` plus one per otherwise ready candidate when that tip is available
 locally. Also one per closed PR that a `Depends-on:` line names and one per posting account
-(GitHub answers that permission lookup only for a caller with write access). It refuses to start
-with fewer than `--min-remaining` REST calls left.
+(GitHub answers that permission lookup only for a caller with write access). On full scans
+(without `--pr`), the `bump/next` health check adds 2–4 REST calls (1 GitHub Search API call for
+the open tracking issue, 1 Actions workflow-runs lookup, plus up to 1 issue-comments call and 1
+failed-run jobs lookup when needed). It refuses to start with fewer than `--min-remaining` REST
+calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
 """
 
@@ -88,6 +97,7 @@ import time
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bump_next  # noqa: E402
 import gh_records as gr  # noqa: E402
 import queue_depends  # noqa: E402
 from queue_pr import REQUIRED_CHECKS, supersedes  # noqa: E402
@@ -102,6 +112,17 @@ IMPROVEMENT_TYPES = frozenset({"refactor", "perf", "style"})
 SHARE_FLOOR = 5  # at least one improvement in every SHARE_FLOOR merges
 SHARE_EXEMPT_BELOW = 10  # merges in the window
 TITLE_TYPE = re.compile(r"(\w+)(?:\([^)]*\))?!?:")
+BUMP_NEXT_MARKER_CI = re.compile(r"\bci:(\d+):[0-9a-f]+\b")
+BUMP_NEXT_FAILING_COUNT = re.compile(
+    r"(?:\*\*)?(\d+)\s+failing\s+module(?:s|\(s\))?(?:\*\*)?", re.IGNORECASE
+)
+BUMP_NEXT_ISSUE_SEARCH_FMT = (
+    "search/issues?q=repo:{repo}+is:issue+is:open+in:title+"
+    "%22ci:+bump/next+needs+attention%22&per_page=10"
+)
+BUMP_NEXT_RUNS_FMT = (
+    "repos/{repo}/actions/workflows/lean_action_ci.yml/runs?branch=bump/next&per_page=5"
+)
 
 
 def improvement_share(log: str) -> list[dict]:
@@ -405,6 +426,139 @@ def link(post: gr.Post, label: str) -> str:
     return f"[{label}]({post.url})" if post.url else label
 
 
+def parse_bump_next_issue_state(posts: Iterable[dict]) -> tuple[str | None, int | None]:
+    """Return `(newest_marker, failing_modules)` from trusted issue/comment posts only."""
+    trusted_bodies = [
+        post.get("body") or ""
+        for post in posts
+        if bump_next.is_trusted_issue_post(post)
+    ]
+    marked = [
+        (marker, text)
+        for text in trusted_bodies
+        if text and (marker := bump_next.extract_last_marker(text, bump_next.MARKER)) is not None
+    ]
+    if marked:
+        marker, text = marked[-1]
+        if ci_match := BUMP_NEXT_MARKER_CI.search(marker):
+            return marker, int(ci_match.group(1))
+        if count_match := BUMP_NEXT_FAILING_COUNT.search(text):
+            return marker, int(count_match.group(1))
+        return marker, None
+    for text in reversed(trusted_bodies):
+        if text and (count_match := BUMP_NEXT_FAILING_COUNT.search(text)):
+            return None, int(count_match.group(1))
+    return None, None
+
+
+def bump_next_health(gh: gr.GitHub, now: datetime, *, fetch_log=None) -> dict:
+    """Read-only summary of `bump/next`: open tracking issue, latest CI run, failing modules."""
+    issue_info: dict | None = None
+    ci_info: dict | None = None
+    errors: list[str] = []
+
+    try:
+        found = gh.get(BUMP_NEXT_ISSUE_SEARCH_FMT.format(repo=gh.repo))
+        items = (found or {}).get("items") if isinstance(found, dict) else []
+        matched = next(
+            (item for item in (items or [])
+             if isinstance(item, dict) and item.get("title") == bump_next.ISSUE_TITLE
+             and "pull_request" not in item
+             and bump_next.is_trusted_issue_post(item)),
+            None,
+        )
+        if matched is not None:
+            number = matched["number"]
+            created = gr.parse_time(matched["created_at"])
+            posts = [matched]
+            if matched.get("comments", 0) > 0:
+                try:
+                    comments = gh.get_all(
+                        f"repos/{gh.repo}/issues/{number}/comments?per_page=100"
+                    )
+                    posts.extend(c for c in comments if isinstance(c, dict))
+                except gr.GitHubError as error:
+                    if error.status != 404:
+                        errors.append(f"could not read #{number} comments: {error}")
+            marker, issue_failing = parse_bump_next_issue_state(posts)
+            issue_info = {
+                "number": number,
+                "url": matched.get("html_url", ""),
+                "created_at": gr.fmt_time(created),
+                "age": gr.fmt_age(now, created),
+                "marker": marker,
+                "failing_modules": issue_failing,
+            }
+    except gr.GitHubError as error:
+        if error.status != 404:
+            errors.append(f"could not search bump/next issue: {error}")
+
+    try:
+        runs_payload = gh.get(BUMP_NEXT_RUNS_FMT.format(repo=gh.repo))
+        runs = (runs_payload or {}).get("workflow_runs") if isinstance(runs_payload, dict) else []
+        valid_runs = [r for r in (runs or []) if isinstance(r, dict) and r.get("created_at")]
+        dispatch_runs = [r for r in valid_runs if r.get("event") == "workflow_dispatch"]
+        pool = dispatch_runs or valid_runs
+        if pool:
+            latest = max(pool, key=lambda r: r["created_at"])
+            created = gr.parse_time(latest["created_at"])
+            if latest.get("status") != "completed":
+                status = "running"
+            elif latest.get("conclusion") == "success":
+                status = "success"
+            elif latest.get("conclusion") in bump_next.FAILED:
+                status = "failure"
+            else:
+                status = str(latest.get("conclusion") or "none")
+            ci_info = {
+                "id": latest.get("id"),
+                "status": status,
+                "conclusion": latest.get("conclusion"),
+                "head": latest.get("head_sha") or "",
+                "url": latest.get("html_url") or "",
+                "created_at": gr.fmt_time(created),
+                "age": gr.fmt_age(now, created),
+            }
+    except gr.GitHubError as error:
+        if error.status != 404:
+            errors.append(f"could not read bump/next CI runs: {error}")
+
+    if ci_info is not None and ci_info["status"] == "success":
+        failing_modules = None
+    else:
+        failing_modules = issue_info["failing_modules"] if issue_info is not None else None
+    if (failing_modules is None and ci_info is not None
+            and ci_info["status"] == "failure" and ci_info.get("id")):
+        try:
+            jobs_payload = gh.get(
+                f"repos/{gh.repo}/actions/runs/{ci_info['id']}/jobs?per_page=100"
+            )
+            jobs = (jobs_payload or {}).get("jobs") if isinstance(jobs_payload, dict) else []
+            lean_job = next(
+                (j for j in (jobs or [])
+                 if isinstance(j, dict) and j.get("name") == "lean-checks"
+                 and j.get("conclusion") in bump_next.FAILED and j.get("id")),
+                None,
+            )
+            if lean_job is not None:
+                log_reader = fetch_log if fetch_log is not None else bump_next.fetch_job_log
+                fetched = log_reader(gh.repo, lean_job["id"])
+                if fetched is not None:
+                    log_text, _ = fetched
+                    parsed = bump_next.parse_lake_failures(log_text)
+                    if parsed:
+                        failing_modules = len(parsed)
+        except (gr.GitHubError, OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+    return {
+        "issue": issue_info,
+        "ci": ci_info,
+        "failing_modules": failing_modules,
+        "errors": errors,
+    }
+
+
 def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None, jobs: int = 4,
                  maintainer: str = gr.MAINTAINER, sleep=time.sleep) -> dict:
     pulls = gh.open_pulls()
@@ -433,6 +587,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
 
     report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),
               "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
+              "bump_next": bump_next_health(gh, now) if not numbers else None,
               "needs_review": [], "review_deferred": [], "ready": [],
               "needs_check": [], "blocked": [], "restack": [],
               "expired_holds": [], "stale_claims": [], "released": [], "depends": []}
@@ -651,6 +806,32 @@ def render(report: dict) -> str:
     out = [f"# Tender report for {report['repo']} at {report['generated_at']}", "",
            f"Scanned {report['scanned']} open PRs{drafts_note}"
            ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
+
+    if (bn := report.get("bump_next")) is not None:
+        out += ["## bump/next health", ""]
+        issue = bn.get("issue")
+        if issue:
+            issue_link = (f"[#{issue['number']}]({issue['url']})" if issue.get("url")
+                          else f"#{issue['number']}")
+            raw_marker = issue.get("marker")
+            safe_marker = gr.markdown_cell(str(raw_marker).replace("`", "'")) if raw_marker else ""
+            marker_note = f" (marker: `{safe_marker}`)" if safe_marker else ""
+            out.append(f"- **Tracking issue:** {issue_link} open for {issue['age']}{marker_note}")
+        else:
+            out.append("- **Tracking issue:** none open")
+        ci = bn.get("ci")
+        if ci:
+            head_note = f" at `{gr.short(ci['head'])}`" if ci.get("head") else ""
+            run_note = (f" ([{ci['age']} ago]({ci['url']}))" if ci.get("url")
+                        else f" ({ci['age']} ago)")
+            out.append(f"- **Latest `lean_action_ci.yml`:** `{ci['status']}`{head_note}{run_note}")
+        else:
+            out.append("- **Latest `lean_action_ci.yml`:** none")
+        if bn.get("failing_modules") is not None:
+            out.append(f"- **Failing modules:** {bn['failing_modules']}")
+        for err in bn.get("errors") or []:
+            out.append(f"- **Note:** {gr.markdown_cell(err)}")
+        out.append("")
 
     for key, title in (("needs_review", "Needs review"), ("review_deferred", "Review deferred")):
         rows = report[key]

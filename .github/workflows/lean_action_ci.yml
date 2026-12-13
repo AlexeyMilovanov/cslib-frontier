@@ -163,7 +163,19 @@ jobs:
       # fail before Lean setup; the Guide workflow also compiles examples for library/pin changes.
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
+        if: >-
+          !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') &&
+          !(github.event_name == 'pull_request' && github.base_ref == 'bump/next')
         run: python3 -B scripts/check_docs.py --config-only
+      # On `bump/next` (manual dispatch or repair PRs), allow docbuild/guide lean-toolchain to lag
+      # the root toolchain with a warning while upstream `doc-gen4`/`verso` release-day tags are
+      # pending (`docs-tag-pending`), so `lean-checks` and `publish-bump-cache` run immediately.
+      # `main`, `merge_group`, and all PRs into `main` always run the strict step above.
+      - name: "Documentation pins (bump/next)"
+        if: >-
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') ||
+          (github.event_name == 'pull_request' && github.base_ref == 'bump/next')
+        run: python3 -B scripts/check_docs.py --config-only --allow-toolchain-lag
       # The pins decide what code runs at build time, so a pull request that changes one must
       # keep them at "upstream cslib `main` at a SHA": the canonical URL, a commit on upstream
       # `main`, every other package as cslib's own lockfile has it, and cslib's toolchain

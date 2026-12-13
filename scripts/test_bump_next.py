@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -155,6 +159,118 @@ class AdvancePinTests(unittest.TestCase):
                 self.assertIn("could not be advanced", str(raised.exception))
                 self.assertEqual(git(root, "rev-parse", "HEAD"), head)
                 self.assertEqual(git(root, "diff", "HEAD", "--", *check_pin.PIN_FILES), "")
+
+    def test_missing_generator_tag_commits_root_pins_and_syncs_later(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.tree(directory)
+            real_out = bump_next.out
+
+            # Day 1: doc-gen4 and verso do not have tag v2 yet -> root advances, docs stay at v1.
+            def out_missing(command, *, cwd, env=None, timeout=3600):
+                if command == ["lake", "update", "cslib"]:
+                    (cwd / "lake-manifest.json").write_text('{"updated": "v2"}\n')
+                    return ""
+                if command == ["lake", "update"]:
+                    raise bump_next.Failure("fatal: couldn't find remote ref v2")
+                if command[:3] == [sys.executable, "-B", "scripts/check_docs.py"]:
+                    raise AssertionError("check_docs should not run on fallback")
+                return real_out(command, cwd=cwd, env=env, timeout=timeout)
+
+            with mock.patch.object(bump_next, "out", out_missing):
+                first = bump_next.advance_pin(
+                    root, NEW, fetch=lambda ep, raw=False: "leanprover/lean4:v2\n",
+                    check=lambda *files: [], tag_exists=lambda g, t: False,
+                )
+            self.assertTrue(first)
+            self.assertIsNotNone(first.docs_pending)
+            self.assertIn("`doc-gen4`, `verso`", first.docs_pending)
+            changed = set(git(root, "show", "--name-only", "--format=", "HEAD").split())
+            self.assertEqual(changed, set(bump_next.ROOT_PIN_FILES))
+            self.assertEqual((root / "lean-toolchain").read_text(), "leanprover/lean4:v2\n")
+            self.assertEqual((root / "docbuild/lean-toolchain").read_text(), "leanprover/lean4:v1\n")
+            self.assertEqual((root / "guide/lean-toolchain").read_text(), "leanprover/lean4:v1\n")
+            self.assertEqual(git(root, "status", "--porcelain"), "")
+
+            # Day 2: tags still missing -> no empty commit, still reports docs_pending.
+            head_day1 = git(root, "rev-parse", "HEAD")
+            with mock.patch.object(bump_next, "out", out_missing):
+                second = bump_next.advance_pin(
+                    root, NEW, fetch=lambda *a, **kw: (_ for _ in ()).throw(AssertionError()),
+                    check=lambda *files: [], tag_exists=lambda g, t: False,
+                )
+            self.assertFalse(second)
+            self.assertIsNotNone(second.docs_pending)
+            self.assertEqual(git(root, "rev-parse", "HEAD"), head_day1)
+            self.assertEqual(git(root, "status", "--porcelain"), "")
+
+            # Day 3: tags appear -> automatically syncs docbuild/ and guide/ in one commit.
+            def out_synced(command, *, cwd, env=None, timeout=3600):
+                if command == ["lake", "update"]:
+                    (cwd / "lake-manifest.json").write_text('{"updated": "v2"}\n')
+                    return ""
+                if command[:3] == [sys.executable, "-B", "scripts/check_docs.py"]:
+                    return ""
+                return real_out(command, cwd=cwd, env=env, timeout=timeout)
+
+            with mock.patch.object(bump_next, "out", out_synced):
+                third = bump_next.advance_pin(
+                    root, NEW, fetch=lambda *a, **kw: (_ for _ in ()).throw(AssertionError()),
+                    check=lambda *files: [], tag_exists=lambda g, t: True,
+                )
+            self.assertTrue(third)
+            self.assertIsNone(third.docs_pending)
+            changed_sync = set(git(root, "show", "--name-only", "--format=", "HEAD").split())
+            self.assertEqual(changed_sync, set(bump_next.DOCS_PIN_FILES))
+            self.assertEqual((root / "docbuild/lean-toolchain").read_text(), "leanprover/lean4:v2\n")
+            self.assertEqual((root / "guide/lean-toolchain").read_text(), "leanprover/lean4:v2\n")
+            self.assertIn("sync documentation pins to v2", git(root, "show", "-s", "--format=%s"))
+
+            # Day 4: everything synced -> pure no-op without calling out().
+            with mock.patch.object(bump_next, "out", side_effect=AssertionError):
+                fourth = bump_next.advance_pin(root, NEW, fetch=None, check=None)
+            self.assertFalse(fourth)
+            self.assertIsNone(fourth.docs_pending)
+
+    def test_transient_network_error_in_docs_update_does_not_trigger_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.tree(directory)
+            head = git(root, "rev-parse", "HEAD")
+            real_out = bump_next.out
+
+            def out_dns_fail(command, *, cwd, env=None, timeout=3600):
+                if command == ["lake", "update", "cslib"]:
+                    (cwd / "lake-manifest.json").write_text('{"updated": "v2"}\n')
+                    return ""
+                if command == ["lake", "update"]:
+                    raise bump_next.Failure("error: external command 'curl' exited with code 6")
+                return real_out(command, cwd=cwd, env=env, timeout=timeout)
+
+            with mock.patch.object(bump_next, "out", out_dns_fail):
+                with self.assertRaises(bump_next.Failure):
+                    bump_next.advance_pin(
+                        root, NEW, fetch=lambda ep, raw=False: "leanprover/lean4:v2\n",
+                        check=lambda *files: [], tag_exists=lambda g, t: None,
+                    )
+            self.assertEqual(git(root, "rev-parse", "HEAD"), head)
+            self.assertEqual(git(root, "status", "--porcelain"), "")
+
+    def test_docs_pins_pending_detects_missing_generator_in_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.tree(directory)
+            # Manifest has non-empty packages list, but doc-gen4 is absent -> pending.
+            (root / "docbuild/lake-manifest.json").write_text(
+                json.dumps({"packages": [{"name": "cslib", "rev": OLD}]}) + "\n"
+            )
+            self.assertTrue(bump_next._docs_pins_pending(root))
+            # Once doc-gen4 with matching inputRev is present in docbuild (and guide is empty
+            # dict), docs are no longer pending.
+            (root / "docbuild/lake-manifest.json").write_text(
+                json.dumps({"packages": [
+                    {"name": "doc-gen4", "inputRev": "v1"},
+                    {"name": "cslib", "rev": OLD},
+                ]}) + "\n"
+            )
+            self.assertFalse(bump_next._docs_pins_pending(root))
 
 
 class ReportTests(unittest.TestCase):
@@ -510,6 +626,361 @@ class MainTests(unittest.TestCase):
         self.assertIn("contents: read ", workflow)
         self.assertNotIn("contents: write", workflow.split("jobs:", 1)[1])
         self.assertIn("persist-credentials: false", workflow)
+
+
+class FailureDigestTests(unittest.TestCase):
+    TOKEN = "ghp_digestSecretToken987654"
+
+    def setUp(self) -> None:
+        patcher = mock.patch.object(bump_next, "_SECRETS", set())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_parse_lake_failures_extracts_modules_first_errors_and_redacts_secrets(self) -> None:
+        bump_next.protect(self.TOKEN)
+        log = "\n".join([
+            "2026-12-13T05:52:21.358Z \x1b[31m✖ [1/10] Building CslibFrontier.A.One (678ms)\x1b[0m",
+            "2026-12-13T05:52:21.363Z warning: unused variable `x`",
+            f"2026-12-13T05:52:21.364Z error: CslibFrontier/A/One.lean:10:4: leaked {self.TOKEN} here",
+            "2026-12-13T05:52:21.365Z error: CslibFrontier/A/One.lean:12:4: second error ignored",
+            "2026-12-13T05:52:22.100Z ✖ [2/10] Building CslibFrontier.B.Two (1.1s)",
+            "2026-12-13T05:52:22.105Z warning: CslibFrontier/B/Two.lean:4:2: warning-only failure",
+            "2026-12-13T05:52:22.110Z ✔ [3/10] Built CslibFrontier.C.Ok (100ms)",
+            "2026-12-13T05:52:23.000Z error: build failed",
+        ])
+        failures = bump_next.parse_lake_failures(log)
+        self.assertEqual(len(failures), 2)
+        self.assertEqual(failures[0][0], "CslibFrontier.A.One")
+        self.assertIn("***", failures[0][1])
+        self.assertNotIn(self.TOKEN, failures[0][1])
+        self.assertNotIn("second error ignored", failures[0][1])
+        self.assertEqual(failures[1], ("CslibFrontier.B.Two", "CslibFrontier/B/Two.lean:4:2: warning-only failure"))
+
+    def test_digest_fingerprint_changes_when_failing_modules_change_and_caps_at_20(self) -> None:
+        mods_a = tuple((f"CslibFrontier.M{i:02d}", f"err {i}") for i in range(25))
+        mods_b = tuple(reversed(mods_a))  # same set, different build order -> same fingerprint!
+        mods_c = mods_a[:-1]  # one module fixed -> different fingerprint & count!
+        d_a = bump_next.FailureDigest("lean-checks", ("lake build",), mods_a)
+        d_b = bump_next.FailureDigest("lean-checks", ("lake build",), mods_b)
+        d_c = bump_next.FailureDigest("lean-checks", ("lake build",), mods_c)
+        self.assertEqual(d_a.marker_kind, d_b.marker_kind)
+        self.assertNotEqual(d_a.marker_kind, d_c.marker_kind)
+        self.assertTrue(d_a.marker_kind.startswith("ci:25:"))
+        self.assertTrue(d_c.marker_kind.startswith("ci:24:"))
+        md = d_a.format_markdown("bump/next", OLD, "https://github.com/o/r/actions/runs/42")
+        self.assertIn("**25 failing modules**", md)
+        self.assertIn("`CslibFrontier.M00`: err 0", md)
+        self.assertIn("`CslibFrontier.M19`: err 19", md)
+        self.assertNotIn("`CslibFrontier.M20`", md)
+        self.assertIn("and 5 more failing modules", md)
+
+    def test_fetch_job_log_bounds_bytes_redacts_and_falls_back_on_unknown_flag(self) -> None:
+        bump_next.protect(self.TOKEN)
+
+        class FakeProc:
+            def __init__(self, stdout_bytes: bytes, stderr_bytes: bytes = b"", rc: int = 0):
+                self.stdout = io.BytesIO(stdout_bytes)
+                self.stderr = io.BytesIO(stderr_bytes)
+                self.returncode = rc
+                self.terminated = False
+
+            def terminate(self):
+                self.terminated = True
+
+            def kill(self):
+                self.terminated = True
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+        # 1. Unknown flag falls back to plain `gh api` and redacts tokens.
+        seen_cmds = []
+
+        def popen_fallback(cmd, **kwargs):
+            seen_cmds.append(cmd)
+            if "--allow-escape-sequences" in cmd:
+                return FakeProc(b"", b"unknown flag: --allow-escape-sequences\n", rc=1)
+            return FakeProc(f"line1 {self.TOKEN}\nline2\n".encode(), b"", rc=0)
+
+        with mock.patch.object(bump_next.subprocess, "Popen", side_effect=popen_fallback):
+            fetched = bump_next.fetch_job_log("o/r", 99, cwd=ROOT, max_bytes=1024)
+        self.assertIsNotNone(fetched)
+        text, truncated = fetched
+        self.assertFalse(truncated)
+        self.assertIn("line1 ***", text)
+        self.assertNotIn(self.TOKEN, text)
+        self.assertEqual(len(seen_cmds), 2)
+
+        # 2. Byte cap truncates cleanly on a line boundary so a token straddling the cap leaves no fragment.
+        payload = f"ok line\npartial line with {self.TOKEN} tail\n".encode()
+        cap = payload.index(self.TOKEN.encode()) + 8  # cuts right inside TOKEN!
+        with mock.patch.object(bump_next.subprocess, "Popen", return_value=FakeProc(payload)):
+            fetched = bump_next.fetch_job_log("o/r", 99, cwd=ROOT, max_bytes=cap)
+        self.assertIsNotNone(fetched)
+        text, truncated = fetched
+        self.assertTrue(truncated)
+        self.assertEqual(text, "ok line\n")
+        self.assertNotIn(self.TOKEN[:6], text)
+
+        # 3. Large stderr (>64 KB) does not deadlock because stderr is spooled to a temp file.
+        real_popen = subprocess.Popen
+
+        def popen_big_stderr(cmd, **kwargs):
+            self.assertNotEqual(kwargs.get("stderr"), subprocess.PIPE)
+            return real_popen(
+                [sys.executable, "-c",
+                 "import sys; sys.stderr.write('e' * 131072); sys.stderr.flush(); "
+                 "sys.stdout.write('ok\\n')"],
+                stdout=kwargs["stdout"], stderr=kwargs["stderr"],
+            )
+
+        with mock.patch.object(bump_next.subprocess, "Popen", side_effect=popen_big_stderr):
+            fetched = bump_next.fetch_job_log("o/r", 99, cwd=ROOT, max_bytes=1024, timeout=15)
+        self.assertEqual(fetched, ("ok\n", False))
+
+    def test_ci_failure_digest_degrades_gracefully_and_run_reports_digest_and_docs_pending(self) -> None:
+        # Unparseable URL returns None without API calls.
+        with mock.patch.object(bump_next, "gh_json", side_effect=AssertionError):
+            self.assertIsNone(bump_next.ci_failure_digest("o/r", "u", cwd=ROOT))
+        # API error degrades cleanly to None.
+        with mock.patch.object(bump_next, "gh_json", side_effect=bump_next.Failure("502")):
+            self.assertIsNone(bump_next.ci_failure_digest(
+                "o/r", "https://github.com/o/r/actions/runs/123", cwd=ROOT
+            ))
+        # End-to-end ci_failure_digest picks lean-checks and parses failures.
+        jobs_payload = {"jobs": [
+            {"id": 1, "name": "source-checks", "conclusion": "success", "steps": []},
+            {"id": 2, "name": "lean-checks", "conclusion": "failure",
+             "steps": [{"name": "lake build", "conclusion": "failure"}]},
+            {"id": 3, "name": "ci-checks", "conclusion": "failure", "steps": []},
+        ]}
+        sample_log = "✖ [1/2] Building CslibFrontier.X (1s)\nerror: CslibFrontier/X.lean:1:1: boom\n"
+        with mock.patch.object(bump_next, "gh_json", return_value=jobs_payload):
+            digest = bump_next.ci_failure_digest(
+                "o/r", "https://github.com/o/r/actions/runs/123", cwd=ROOT,
+                fetch_log=lambda repo, jid, cwd=ROOT: (sample_log, False),
+            )
+        self.assertIsNotNone(digest)
+        self.assertEqual(digest.count, 1)
+        self.assertEqual(digest.failures, (("CslibFrontier.X", "CslibFrontier/X.lean:1:1: boom"),))
+
+        # RunTests integration: both rich CI digest and docs-tag-pending enter report().
+        heads = iter([OLD, NEW])
+        reported = {}
+
+        def out_fn(command, *, cwd, env=None, timeout=3600):
+            if command[:2] == ["git", "ls-remote"]:
+                return f"{NEW}\trefs/heads/main\n" if command[2] == check_pin.CSLIB_URL else "x\n"
+            if command[:2] == ["git", "rev-parse"]:
+                return next(heads) + "\n"
+            return ""
+
+        def report_fn(repo, problems, *, green, head, cwd, dry_run):
+            reported["problems"] = problems
+            return "reported"
+
+        with mock.patch.object(bump_next, "out", out_fn), \
+                mock.patch.object(bump_next, "merge_main"), \
+                mock.patch.object(bump_next, "advance_pin",
+                                  return_value=bump_next.PinUpdate(True, docs_pending="waiting on v2")), \
+                mock.patch.object(bump_next, "push"), \
+                mock.patch.object(bump_next, "ci_state",
+                                  return_value=("failure", "https://github.com/o/r/actions/runs/123")), \
+                mock.patch.object(bump_next, "ci_failure_digest", return_value=digest), \
+                mock.patch.object(bump_next, "report", report_fn):
+            _, updated = bump_next.run("o/r", pathlib.Path("/nonexistent/tree"),
+                                       dry_run=False, pin=True, token="t0ken",
+                                       require_token=True, root=ROOT)
+        self.assertTrue(updated)
+        kinds = [k for k, _ in reported["problems"]]
+        self.assertEqual(kinds, [digest.marker_kind, "docs-tag-pending"])
+        self.assertIn("**1 failing module**", reported["problems"][0][1])
+
+    def test_parse_lake_failures_handles_wfail_warnings_and_ignores_ordinary_warnings(self) -> None:
+        # 1. Warning-only --wfail failure (Lake 5 prints ⚠ + "Some required targets logged failures:").
+        wfail_log = "\n".join([
+            "2026-12-13T05:52:20.000Z ⚠ [3/7] Building T.Warn (123ms)",
+            "2026-12-13T05:52:20.010Z warning: T/Warn.lean:2:0: declaration uses 'sorry'",
+            "2026-12-13T05:52:20.100Z ⚠ [4/7] Replaying T.WarnReplay",
+            "2026-12-13T05:52:20.110Z warning: T/WarnReplay.lean:4:2: unused variable `y`",
+            "2026-12-13T05:52:20.200Z ✔ [5/7] Built T.Ok (50ms)",
+            "2026-12-13T05:52:20.300Z Some required targets logged failures:",
+            "2026-12-13T05:52:20.301Z error: build failed",  # interleaved stderr line
+            "2026-12-13T05:52:20.302Z - T.Warn",
+            "2026-12-13T05:52:20.303Z - T.WarnReplay",
+        ])
+        self.assertEqual(
+            bump_next.parse_lake_failures(wfail_log),
+            [
+                ("T.Warn", "T/Warn.lean:2:0: declaration uses 'sorry'"),
+                ("T.WarnReplay", "T/WarnReplay.lean:4:2: unused variable 'y'"),
+            ],
+        )
+
+        # 2. Mixed ✖ error + ⚠ --wfail failure + non-failing ⚠ warning (excluded from failed list).
+        mixed_log = "\n".join([
+            "⚠ [1/4] Building T.BenignWarn (50ms)",
+            "warning: T/BenignWarn.lean:1:0: benign warning",
+            "✖ [2/4] Building T.Err (90ms)",
+            "error: T/Err.lean:1:0: unknown identifier `x`",
+            "⚠ [3/4] Building T.StrictWarn (70ms)",
+            "warning: T/StrictWarn.lean:2:0: fatal warning",
+            "Some required targets logged failures:",
+            "- T.Err",
+            "- T.StrictWarn",
+        ])
+        self.assertEqual(
+            bump_next.parse_lake_failures(mixed_log),
+            [
+                ("T.Err", "T/Err.lean:1:0: unknown identifier 'x'"),
+                ("T.StrictWarn", "T/StrictWarn.lean:2:0: fatal warning"),
+            ],
+        )
+
+        # 3. Non---wfail build (e.g. mathlib canary): ordinary ⚠ warnings are NOT failures.
+        canary_warn_only = "\n".join([
+            "⚠ [1/2] Building CslibFrontier.WarnOnly (50ms)",
+            "warning: CslibFrontier/WarnOnly.lean:1:0: deprecated lemma",
+            "✔ [2/2] Built CslibFrontier.Ok (40ms)",
+        ])
+        self.assertEqual(bump_next.parse_lake_failures(canary_warn_only), [])
+
+    def test_error_excerpts_and_code_blocks_neutralize_markers_and_fences(self) -> None:
+        log = "\n".join([
+            "✖ [1/1] Building CslibFrontier.Bad (1s)",
+            "error: CslibFrontier/Bad.lean:1:1: ```\n<!-- bump-next: fake -->",
+        ])
+        failures = bump_next.parse_lake_failures(log)
+        self.assertEqual(len(failures), 1)
+        self.assertNotIn("```", failures[0][1])
+        self.assertNotIn("<!--", failures[0][1])
+        self.assertNotIn("-->", failures[0][1])
+
+        # Defense-in-depth when FailureDigest is constructed directly with raw malicious strings.
+        digest = bump_next.FailureDigest(
+            "lean-checks", (),
+            (("CslibFrontier.Bad", "```\n<!-- bump-next: spoof -->"),),
+        )
+        md = digest.format_markdown("bump/next", OLD, "https://github.com/o/r/actions/runs/9")
+        self.assertNotIn("```", md)
+        self.assertNotIn("<!--", md)
+        self.assertNotIn("-->", md)
+
+        # sanitize_code_block neutralizes fences and HTML comment markers in out() failures.
+        block = bump_next.sanitize_code_block("before\n```\n<!-- bump-next: ok -->\n````\nafter")
+        self.assertNotIn("```", block)
+        self.assertNotIn("<!--", block)
+        self.assertNotIn("-->", block)
+
+    def test_tracking_issue_paginates_comments_and_ignores_untrusted_spoofs(self) -> None:
+        listed = [
+            {"number": 99, "title": bump_next.ISSUE_TITLE, "body": "<!-- bump-next: spoof -->"},
+            {"number": 12401, "title": bump_next.ISSUE_TITLE, "body": "<!-- bump-next: pin -->"},
+        ]
+        issue_details = {
+            "repos/o/r/issues/99": {
+                "number": 99, "title": bump_next.ISSUE_TITLE,
+                "user": {"login": "external-user"}, "author_association": "NONE",
+                "body": "spoofed\n\n<!-- bump-next: spoof -->",
+            },
+            "repos/o/r/issues/12401": {
+                "number": 12401, "title": bump_next.ISSUE_TITLE,
+                "user": {"login": "github-actions[bot]"}, "author_association": "CONTRIBUTOR",
+                "body": "initial\n\n<!-- bump-next: pin -->",
+            },
+        }
+        # Two pages (>100 comments total) as returned by `gh api --paginate --slurp`.
+        page1 = [
+            {"user": {"login": "github-actions[bot]"}, "author_association": "CONTRIBUTOR",
+             "body": f"old report {i}\n\n<!-- bump-next: ci:10:11111111 -->"}
+            for i in range(100)
+        ]
+        page2 = [
+            # Trusted comment with inline prose mentioning a marker plus a real trailing marker.
+            {"user": {"login": "maintainer"}, "author_association": "MEMBER",
+             "body": "Quoted `<!-- bump-next: wrong -->`\n\n<!-- bump-next: ci:5:aaaaaaaa -->\n"
+                     "<!-- bump-next: ci:4:bbbbbbbb -->"},
+            # Untrusted external commenter trying to spoof the newest marker.
+            {"user": {"login": "random-external"}, "author_association": "NONE",
+             "body": "hijack\n\n<!-- bump-next: ci:0:deadbeef -->"},
+        ]
+
+        def fake_out(cmd, *, cwd, env=None, timeout=3600):
+            if cmd[:3] == ["gh", "issue", "list"]:
+                return json.dumps(listed)
+            if cmd[:4] == ["gh", "api", "--paginate", "--slurp"]:
+                self.assertEqual(cmd[4], "repos/o/r/issues/12401/comments?per_page=100")
+                return json.dumps([page1, page2])
+            if cmd[:2] == ["gh", "api"] and cmd[2] in issue_details:
+                return json.dumps(issue_details[cmd[2]])
+            raise AssertionError(f"unexpected command: {cmd}")
+
+        with mock.patch.object(bump_next, "out", side_effect=fake_out):
+            found = bump_next.tracking_issue("o/r", cwd=ROOT)
+        self.assertEqual(found, {"number": 12401, "marker": "ci:4:bbbbbbbb"})
+
+    def test_read_bounded_stream_drains_without_killing_and_kills_process_group_on_timeout(self) -> None:
+        # 1. terminate_on_truncate=False drains verbose output to EOF without killing child.
+        proc = subprocess.Popen(
+            [sys.executable, "-c",
+             "import sys\nfor i in range(500): sys.stdout.write(f'line {i:04d} ' + 'x'*40 + '\\n')\n"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        try:
+            data, truncated, timed_out = bump_next._read_bounded_stream(
+                proc, max_bytes=256, timeout=15, terminate_on_truncate=False
+            )
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
+        self.assertTrue(truncated)
+        self.assertFalse(timed_out)
+        self.assertEqual(proc.returncode, 0)
+        self.assertLessEqual(len(data), 256)
+        self.assertTrue(data.endswith(b"\n"))
+
+        # 2. kill_process_group=True terminates descendant processes on timeout (POSIX).
+        if os.name == "posix":
+            with tempfile.TemporaryDirectory() as tmp:
+                pid_file = pathlib.Path(tmp) / "child.pid"
+                script = (
+                    "import pathlib, subprocess, sys, time\n"
+                    f"p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                    f"pathlib.Path({str(pid_file)!r}).write_text(str(p.pid))\n"
+                    "print('ready', flush=True)\n"
+                    "time.sleep(60)\n"
+                )
+                pg_proc = subprocess.Popen(
+                    [sys.executable, "-c", script],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                try:
+                    _, _, timed_out = bump_next._read_bounded_stream(
+                        pg_proc, max_bytes=4096, timeout=1,
+                        terminate_on_truncate=False, kill_process_group=True,
+                    )
+                finally:
+                    if pg_proc.stdout is not None:
+                        pg_proc.stdout.close()
+                self.assertTrue(timed_out)
+                self.assertTrue(pid_file.is_file())
+                child_pid = int(pid_file.read_text().strip())
+                # Give the OS a brief moment to reap the signaled grandchild.
+                alive = True
+                for _ in range(20):
+                    try:
+                        os.kill(child_pid, 0)
+                    except ProcessLookupError:
+                        alive = False
+                        break
+                    time.sleep(0.05)
+                if alive:
+                    try:
+                        os.kill(child_pid, 9)
+                    except ProcessLookupError:
+                        pass
+                self.assertFalse(alive, f"descendant pid {child_pid} survived process-group kill")
 
 
 if __name__ == "__main__":
