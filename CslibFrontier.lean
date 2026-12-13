@@ -9008,6 +9008,7 @@ public import CslibFrontier.Foundations.Data.Fin.NeZero
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text.Proof
 public import CslibFrontier.Computability.MCSP.NTIME
 public import CslibFrontier.Foundations.Quantum.PauliGroup
+public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SuccinctBallDIF
 public import CslibFrontier.Computability.PropertyTesting.Linearity
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoordinateEvaluation
 public import CslibFrontier.Probability.OptimalStopping.ProphetSecretary
