@@ -2628,6 +2628,7 @@ public import CslibFrontier.Computability.Communication.NOF.BNSChung
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenRoundCallback
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll
+public import CslibFrontier.Algorithms.Lean.ChordalColoring.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget
 public import CslibFrontier.Computability.Complexity.Classes.RP.Closure
@@ -7714,6 +7715,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Pot
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Layout
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
 public import CslibFrontier.Computability.Complexity.Classes.SPP
+public import CslibFrontier.Foundations.Data.Finset.FirstMissing
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.MCSP.Shannon
 public import CslibFrontier.Foundations.Analysis.LpNormMeasure
@@ -14487,6 +14489,7 @@ public import CslibFrontier.Computability.Kolmogorov.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatorSide
 public import CslibFrontier.Computability.PCP.AffineProximityCheck
 public import CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs
+public import CslibFrontier.Algorithms.Lean.GreedyColoring
 public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterEmit
 public import CslibFrontier.Foundations.Computability.ThueRewriting

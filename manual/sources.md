@@ -9440,6 +9440,15 @@ Giuseppe Pellegrino.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [EllenbergGijswijtCapSetAndNaslundSawin.lean](../CslibFrontier/Foundations/Combinatorics/Additive/EllenbergGijswijtCapSetAndNaslundSawin.lean).
 
+<a id="penev2022"></a>
+## penev2022
+
+Irena Penev.
+*Combinatorics and Graph Theory 1 & 2*.
+Charles University lecture notes, September 2022. https://iuuk.mff.cuni.cz/~ipenev/KGLectureNotes.pdf . Read on 2026-12-05: §13.3.3, Lemma 13.3.6 (printed p. 216, PDF p. 224) and Lemma 13.3.9 with its proof (printed p. 218, PDF p. 226), on elimination-order cliques and optimal greedy coloring (`χ = ω`).
+Lean uses zero-based colors on finite input lists, including duplicate and empty inputs, in a possibly infinite ambient graph; adjacency agreement is required only on input pairs.
+No running-time bound is formalized.
+
 <a id="pennocksami07"></a>
 ## pennocksami07
 
