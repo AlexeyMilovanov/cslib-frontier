@@ -19,32 +19,42 @@ import Mathlib.Tactic.Ring
 /-!
 # Basis sensitivity of `COMP_n`: `{-1, 1}` upper bound and integer boundary
 
-Formalizes Theorem 7 of Alman, Chattopadhyay, and Williams [AlmanChattopadhyayWilliams2025]
-together with its sharp integer boundary:
+Formalizes the corrected `{-1, 1}` upper bound of Theorem 7 of Alman, Chattopadhyay, and Williams
+[AlmanChattopadhyayWilliams2025] (LIPIcs Vol. 325, Art. 3, p. 3:5) together with its sharp integer
+obstruction:
+
+* **Source-to-Lean deviation (`char ≠ 2` vs `IsUnit (2 : R)`):** the printed paper states
+  Theorem 7 for commutative rings *not of characteristic `2`*, which fails over `ℤ` (characteristic
+  `0 ≠ 2`, yet `¬ IsUnit (2 : ℤ)`). This formalization requires the strictly stronger (and
+  corrected) hypothesis `IsUnit (2 : R)` (i.e., `2` is invertible in `R`), as witnessed over `ℤ`
+  by `compBool_two_int_pmOne_error_ge_quarter` (error `≥ 1 / 4` for `COMP_2`).
 
 1. Over every commutative ring `R` with `IsUnit (2 : R)` (including every field of characteristic
-   `≠ 2` and `ZMod m` for odd `m`), `compBool n` admits an explicit `{-1, 1}`-basis probabilistic
-   polynomial of sparsity `≤ 2 ^ k` and error `≤ (2 ^ k : ℝ)⁻¹`
-   (`exists_probPoly_compBool_pmOne`), yielding polynomial sparsity `≤ 2 * (n + 2) ^ d` and
-   inverse-polynomial error `≤ ((n + 2) ^ d : ℝ)⁻¹` (`exists_poly_probPoly_compBool_pmOne`).
-2. Over `ℤ`, where `2` is not a unit, every `{-1, 1}`-basis probabilistic polynomial computing
-   `compBool 2` has worst-case error at least `1 / 4` (`compBool_two_int_pmOne_error_ge_quarter`),
-   showing that `IsUnit (2 : R)` cannot be weakened to `CharP R 0` or `2 ≠ 0`.
+   `≠ 2` and `ZMod m` for odd `m`), for all `n, k : ℕ`, `compBool n` admits a `{-1, 1}`-basis
+   probabilistic polynomial of sparsity `≤ 2 ^ k` and error `≤ (2 ^ k : ℝ)⁻¹`
+   (`exists_probPoly_compBool_pmOne`), yielding for all `n, d : ℕ` polynomial sparsity
+   `≤ 2 * (n + 2) ^ d` and inverse-polynomial error `≤ ((n + 2 : ℝ) ^ d)⁻¹`
+   (`exists_poly_probPoly_compBool_pmOne`).
+2. Over `ℤ` (characteristic `0 ≠ 2`, where `2` is not a unit), every `{-1, 1}`-basis probabilistic
+   polynomial computing `compBool 2` has worst-case error at least `1 / 4`
+   (`compBool_two_int_pmOne_error_ge_quarter`), showing that `IsUnit (2 : R)` cannot be weakened to
+   `CharP R 0`, `¬ CharP R 2`, or `2 ≠ 0`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ProbabilisticPoly.exists_probPoly_compBool_pmOne`: explicit `2 ^ k`-sparse
+* `Cslib.Circuits.Boolean.ProbabilisticPoly.exists_probPoly_compBool_pmOne`: `2 ^ k`-sparse
   and `2 ^ (-k)`-error `{-1, 1}` probabilistic polynomial for `COMP_n` whenever `IsUnit (2 : R)`.
 * `Cslib.Circuits.Boolean.ProbabilisticPoly.exists_poly_probPoly_compBool_pmOne`: `poly(n)`-sparse,
-  `1 / poly(n)`-error instantiation ([AlmanChattopadhyayWilliams2025], Theorem 7).
+  `1 / poly(n)`-error instantiation ([AlmanChattopadhyayWilliams2025], Theorem 7, under the
+  corrected hypothesis `IsUnit (2 : R)` rather than characteristic `≠ 2`).
 * `Cslib.Circuits.Boolean.ProbabilisticPoly.compBool_two_int_pmOne_error_ge_quarter`: sharp `1 / 4`
   error lower bound over `ℤ`.
 
 ## Implementation notes
 
-* The `{-1, 1}` construction averages `k` independent random subset parity checks
-  `q(T) = (-1)^|T| ∏_{i ∈ T} x_i y_i`, expanding the product `∏_j (1 + q(T_j)) / 2` into `2 ^ k`
-  multilinear pair monomials by reducing squared `{-1, 1}` variables via `paritySupport`.
+* The `{-1, 1}` construction multiplies `k` independent random subset parity checks
+  `q(T) = (-1)^|T| ∏_{i ∈ T} x_i y_i`, expanding `-1 + 2 * ∏_j (1 + q(T_j)) / 2` into at most
+  `2 ^ k` multilinear pair monomials by reducing squared `{-1, 1}` variables via `paritySupport`.
 * For the integer obstruction, summing any `p ∈ ℤ[x₁, x₂, y₁, y₂]` over the four inputs
   `(x, y) = ((1, 1), (b₁, b₂))` yields a multiple of `4` monomial-by-monomial, whereas the target
   truth-table sum is `-2`.
@@ -121,8 +131,9 @@ private def paritySupport {n k : ℕ} (T : Fin k → Finset (Fin n)) (U : Finset
     Finset (Fin n) :=
   univ.filter fun i => Odd #(U.filter fun j => i ∈ T j)
 
-/-- Explicit `{-1, 1}`-basis probabilistic polynomial for `COMP_n` at seed `T` over any
-commutative ring `R` with a unit `u2 = 2`. -/
+/-- Single-seed `{-1, 1}`-basis polynomial for `COMP_n` at seed `T` over a commutative ring `R`,
+parameterized by a unit `u2 : Rˣ` (instantiated with `(u2 : R) = 2` in
+`exists_probPoly_compBool_pmOne`). -/
 private noncomputable def compPmOnePoly {n k : ℕ} (u2 : Rˣ)
     (T : Fin k → Finset (Fin n)) : MvPolynomial (Fin n ⊕ Fin n) R :=
   C (-1) + C (2 * (u2.inv ^ k)) *
@@ -282,11 +293,19 @@ private theorem compPmOne_badS_card_le {n : ℕ}
         simpa only [symmDiff_symmDiff_cancel_right] using congrArg (· ∆ {iStar}) h)
   omega
 
-/-- **Alman–Chattopadhyay–Williams ([AlmanChattopadhyayWilliams2025], Theorem 7 — `{-1, 1}` upper
-bound):** over every commutative ring `R` with `IsUnit (2 : R)` (including every field of
-characteristic `≠ 2`, `ℚ`, `ℝ`, and `ZMod m` for odd `m`), for all `n, k : ℕ`, `compBool n` has an
-explicit `{-1, 1}`-basis probabilistic polynomial of sparsity at most `2 ^ k` and error at most
-`(2 ^ k : ℝ)⁻¹`. -/
+/-- **Alman–Chattopadhyay–Williams ([AlmanChattopadhyayWilliams2025], Theorem 7, LIPIcs Vol. 325,
+Art. 3, p. 3:5 — `{-1, 1}` upper bound):** over every commutative ring `R` with `IsUnit (2 : R)`
+(including every field of characteristic `≠ 2`, `ℚ`, `ℝ`, and `ZMod m` for odd `m`), for all
+`n, k : ℕ`, `compBool n` admits a `{-1, 1}`-basis (`(-1, 1)`) probabilistic polynomial (witnessed
+in the proof by the uniform distribution over `compPmOnePoly`) of sparsity at most `2 ^ k` and
+worst-case error at most `(2 ^ k : ℝ)⁻¹`.
+
+*Source-to-Lean deviation:* the printed paper states Theorem 7 for commutative rings not of
+characteristic `2`, which fails over `ℤ` (characteristic `0 ≠ 2`, yet `¬ IsUnit (2 : ℤ)`). This
+formalization requires the strictly stronger (and corrected) hypothesis `IsUnit (2 : R)` (`2` is
+invertible in `R`), as witnessed over `ℤ` by `compBool_two_int_pmOne_error_ge_quarter` showing
+every `(-1, 1)` probabilistic polynomial for `COMP_2` over `ℤ` has worst-case error at least
+`1 / 4`. -/
 theorem exists_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n k : ℕ) :
     ∃ P : ProbPoly R (Fin n ⊕ Fin n),
       P.SparsityLe (2 ^ k) ∧
@@ -383,9 +402,17 @@ theorem exists_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n k : ℕ) :
     exact_mod_cast hcard_err
 
 /-- **Polynomial sparsity and inverse-polynomial error for `COMP_n` over `{-1, 1}`**
-([AlmanChattopadhyayWilliams2025], Theorem 7): for every commutative ring `R` with
-`IsUnit (2 : R)` and every `d : ℕ`, `compBool n` admits a `{-1, 1}`-basis probabilistic polynomial
-with sparsity at most `2 * (n + 2) ^ d` and error at most `((n + 2) ^ d : ℝ)⁻¹`. -/
+([AlmanChattopadhyayWilliams2025], Theorem 7, LIPIcs Vol. 325, Art. 3, p. 3:5): for every
+commutative ring `R` with `IsUnit (2 : R)` and all `n, d : ℕ`, `compBool n` admits a
+`{-1, 1}`-basis (`(-1, 1)`) probabilistic polynomial with sparsity at most `2 * (n + 2) ^ d` and
+worst-case error at most `((n + 2 : ℝ) ^ d)⁻¹`.
+
+*Source-to-Lean deviation:* the printed paper states Theorem 7 for commutative rings not of
+characteristic `2`, which fails over `ℤ` (characteristic `0 ≠ 2`, yet `¬ IsUnit (2 : ℤ)`). This
+formalization requires the strictly stronger (and corrected) hypothesis `IsUnit (2 : R)` (`2` is
+invertible in `R`), as witnessed over `ℤ` by `compBool_two_int_pmOne_error_ge_quarter` showing
+every `(-1, 1)` probabilistic polynomial for `COMP_2` over `ℤ` has worst-case error at least
+`1 / 4`. -/
 theorem exists_poly_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n d : ℕ) :
     ∃ P : ProbPoly R (Fin n ⊕ Fin n),
       P.SparsityLe (2 * (n + 2) ^ d) ∧
@@ -407,8 +434,8 @@ theorem exists_poly_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n d : ℕ) :
   have hgeR : ((n + 2 : ℝ) ^ d) ≤ (2 ^ k : ℝ) := by exact_mod_cast hk_ge
   exact inv_anti₀ (by positivity) hgeR
 
-/-- **Sharp integer boundary for Theorem 7:** over `ℤ` (where `2` is not a unit), every
-probabilistic polynomial computing `compBool 2` with exact `{-1, 1}` outputs has worst-case error
+/-- **Sharp integer boundary for Theorem 7:** over `ℤ` (characteristic `0 ≠ 2`, where `2` is not a
+unit), every `{-1, 1}`-basis probabilistic polynomial computing `compBool 2` has worst-case error
 at least `1 / 4`, because for any `p ∈ ℤ[x₁, x₂, y₁, y₂]` the sum of `p(1, 1, y₁, y₂)` over
 `(y₁, y₂) ∈ {-1, 1}²` is divisible by `4`, whereas the target truth-table sum is `-2`. -/
 theorem compBool_two_int_pmOne_error_ge_quarter {ε : ℝ}

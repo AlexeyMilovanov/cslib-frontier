@@ -31,12 +31,13 @@ degree-to-sparsity compression over every prime-characteristic ring
   (ITCS 2025, Theorems 3 & 16).
 * `SparsityLowerBounds.DisjCompLowerBounds`: degree-free exponential sparsity–error lower bounds for
   `DISJ_n` and `COMP_n` over `{0, b}` (ITCS 2025, Theorems 4 & 5).
-* `SparsityLowerBounds.CompPmOne`: explicit `{-1, 1}`-basis probabilistic polynomial upper bound for
-  `COMP_n` under `IsUnit (2 : R)` (ITCS 2025, Theorem 7) and the sharp `1 / 4` integer boundary
-  over `ℤ`.
+* `SparsityLowerBounds.CompPmOne`: `{-1, 1}`-basis probabilistic polynomial upper bound for
+  `COMP_n` under the corrected hypothesis `IsUnit (2 : R)` (ITCS 2025, Theorem 7, where the paper
+  states characteristic `≠ 2`) and the sharp `1 / 4` integer obstruction over `ℤ`.
 * `SparsityLowerBounds.MajorityLowerBound`: Razborov–Smolensky sparsity-to-degree compression,
-  generic `Ω(2 ^ ℓ)` degree-to-sparsity bound, and unconditional `2 ^ Ω(√n / p)` sparsity lower
-  bound for `majority n` over every prime-characteristic field.
+  generic `Ω(2 ^ ℓ)` sparsity lower bound from degree-`≤ ℓ * (p - 1)` inapproximability
+  (`Ω(2 ^ d)` for `p = 2`), and unconditional `2 ^ Ω(√n / p)` sparsity lower bound for
+  `majority n` over every prime-characteristic field.
 
 ## Main definitions
 

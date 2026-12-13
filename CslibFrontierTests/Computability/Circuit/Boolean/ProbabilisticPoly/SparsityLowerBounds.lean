@@ -8,10 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Data.Nat.Sqrt
-import Mathlib.Data.Rat.Defs
+import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -21,12 +18,15 @@ import Mathlib.Tactic.NormNum
 
 Checks concrete non-vacuity and boundary witnesses for all main results in
 `CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds`:
-1. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`) and
+1. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`),
    non-vacuous application of `andBool_degree_error_lb` over `ZMod 6` (arbitrary basis `{1, 4}`
-   with zero-divisor gap `4 - 1 = 3`).
-2. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
+   with zero-divisor gap `4 - 1 = 3`), and a negative-`d` boundary witness for
+   `not_exists_probPoly_andBool`.
+2. Boundary witnesses for `compBool_sparsity_error_tradeoff` with cutoffs `D = 3 > n = 2` and
+   `D = 0 < k = 1`, plus the `n = 0` counterexample showing `k ≤ n` is needed.
+3. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
    and its integer obstruction (`compBool_two_int_pmOne_error_ge_quarter` over `ℤ`).
-3. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
+4. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
    (`n = 4095`, `16 ≤ S`) and `ZMod 3` (`n = 16383`, `16 ≤ S`).
 -/
 

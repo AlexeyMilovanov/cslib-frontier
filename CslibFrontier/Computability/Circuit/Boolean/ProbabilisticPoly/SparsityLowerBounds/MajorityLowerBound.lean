@@ -354,11 +354,12 @@ theorem exists_lowDegree_approx_of_probPoly_sparsity
   simpa only [totalErr, mul_comm] using hle
 
 open Classical in
-/-- **Generic degree-to-sparsity lower bound (`Ω(2 ^ ℓ)`):** over any prime-characteristic ring `R`
-(`CharP R p`, `p` prime), if every degree-`≤ ℓ * (p - 1)` polynomial agrees with `f` on at most
-a `γ`-fraction of inputs, then every `ε`-error `{0, 1}`-basis probabilistic polynomial for `f` of
-sparsity `≤ S` satisfies `(1 - γ - ε) * 2 ^ ℓ ≤ S`. Over `ZMod 2`, `p - 1 = 1`, yielding
-`S ≥ (1 - γ - ε) * 2 ^ ℓ = Ω(2 ^ ℓ)`. -/
+/-- **Generic degree-to-sparsity lower bound (`Ω(2 ^ ℓ)` from degree `ℓ * (p - 1)`):** over any
+prime-characteristic ring `R` (`CharP R p`, `p` prime), if every degree-`≤ ℓ * (p - 1)` polynomial
+agrees with `f` on at most a `γ`-fraction of inputs, then every `ε`-error `{0, 1}`-basis
+probabilistic polynomial for `f` of sparsity `≤ S` satisfies `(1 - γ - ε) * 2 ^ ℓ ≤ S`. In
+particular, over characteristic `2` (`p - 1 = 1`), degree-`≤ d` inapproximability yields
+`(1 - γ - ε) * 2 ^ d ≤ S`. -/
 theorem sparsity_ge_of_lowDegree_inapprox
     {p : ℕ} [Fact p.Prime] [CharP R p] {n S ℓ : ℕ} {ε γ : ℝ} {f : BitString n → Bool}
     (P : ProbPoly R (Fin n)) (hS : P.SparsityLe S)
@@ -423,7 +424,6 @@ theorem majority_probPoly_sparsity_exp_lb
   classical
   by_cases hn : 63 ≤ n
   · -- Large regime (`63 ≤ n`): choose `ℓ = (⌊√(n + 1)⌋ / 8 - 1) / (p - 1)` in the tradeoff.
-    have hp_pos : 0 < p - 1 := Nat.sub_pos_of_lt (Fact.out : p.Prime).one_lt
     set ℓ : ℕ := (Nat.sqrt (n + 1) / 8 - 1) / (p - 1)
     have htrade := majority_probPoly_sparsity_tradeoff (p := p) (ℓ := ℓ) P hS herr
     have hsq_ge8 : 8 ≤ Nat.sqrt (n + 1) := by
