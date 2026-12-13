@@ -3821,6 +3821,7 @@ public import CslibFrontier.Computability.Catalytic.Permutation.Reads
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Tree
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.ShiftRightPow2
 public import CslibFrontier.Probability.Extractor.Basic
+public import CslibFrontier.Computability.Languages.BlockPumping
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.DomDfsCode
 public import CslibFrontier.Algorithms.WordRAM.CSP.WilliamsTwoCSP
