@@ -1717,6 +1717,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circu
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingBallWeight
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Repetition
 public import CslibFrontier.GameTheory.Cooperative.VertexCoverCostSharing
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveGraphFiber
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ToeplitzHash
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Crypto.Protocols.MPC.BGW.Concrete
