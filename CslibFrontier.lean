@@ -5091,6 +5091,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Bipartite
 public import CslibFrontier.Computability.WangTile.Compactness
 public import CslibFrontier.Algorithms.Ellipsoid.Basic
+public import CslibFrontier.Languages.Electrical.NetlistDevices.Core
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledBoundedSum
 public import CslibFrontier.Computability.Communication.NOF.WeaklyUnboundedGIP
