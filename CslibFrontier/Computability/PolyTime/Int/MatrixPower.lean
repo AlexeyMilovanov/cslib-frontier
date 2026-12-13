@@ -10,10 +10,6 @@ module
 public import CslibFrontier.Computability.PolyTime.Int.DotProduct
 public import CslibFrontier.Computability.PolyTime.Int.Table
 public import Mathlib.Data.Matrix.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -32,7 +28,8 @@ bounded-iteration rule. Thus exponentially large integer magnitudes do not becom
 
 ## Main results
 
-* `Cslib.IntTable.size_getD_powerColumn_le`: linear growth of coordinate bit lengths.
+* `Cslib.IntTable.size_of_mem_powerColumn_le`, `Cslib.IntTable.size_getD_powerColumn_le`: linear
+  growth of coordinate bit lengths.
 * `Cslib.IntTable.powerColumn_ofFn`: agreement with ordinary finite matrix powers.
 * `Cslib.IntTable.computableInPolyTime_mulVec`: uniform native matrix-vector multiplication.
 * `Cslib.IntTable.computableInPolyTime_powerColumn`: uniform native matrix-power columns.
@@ -111,7 +108,9 @@ private theorem size_dotProduct_le {a v : List ℤ} {b c : ℕ}
         (Nat.add_le_add (size_getD_le ha i) (size_getD_le hv i)))
   simpa only [List.length_map, List.length_range] using h
 
-private theorem size_of_mem_powerColumn_le {rows : List (List ℤ)} {b : ℕ}
+/-- With at most `b` magnitude bits per matrix entry, every stored coordinate of
+`powerColumn rows steps seed` has at most `1 + steps * (b + dimension.size)` magnitude bits. -/
+theorem size_of_mem_powerColumn_le {rows : List (List ℤ)} {b : ℕ}
     (hrows : ∀ row ∈ rows, ∀ z ∈ row, z.natAbs.size ≤ b) (steps seed : ℕ) :
     ∀ z ∈ powerColumn rows steps seed,
       z.natAbs.size ≤ 1 + steps * (b + rows.length.size) := by

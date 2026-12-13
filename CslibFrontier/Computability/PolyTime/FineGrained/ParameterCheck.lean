@@ -124,11 +124,13 @@ theorem computableInPolyTime_numNodes_unary :
   exact (Nat.min_eq_right ((Nat.div_le_self _ _).trans (clog_two_le_size n))).symm
 
 /-- `ReplacementParams.rowBound` (`R`) is polynomial-time over binary pairs `(β, n)`. -/
+@[fun_prop]
 theorem computableInPolyTime_rowBound :
     ComputableInPolyTime (fun p : ℕ × ℕ => ReplacementParams.rowBound p.1 p.2)
       (encProd encNat encNat) encNat := by
   polytime [ReplacementParams.rowBound]
 
+/-- `ReplacementParams.rowBound` on computed binary inputs. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_rowBound_apply {α : Type} {encIn : α ↪ List Bool} {fβ fn : α → ℕ}
     (hβ : ComputableInPolyTime fβ encIn encNat) (hn : ComputableInPolyTime fn encIn encNat) :
@@ -144,11 +146,13 @@ theorem computableInPolyTime_auxDim :
   polytime [ReplacementParams.auxDim]
 
 /-- `ReplacementParams.intervalStart` (`A₀`) is polynomial-time over binary pairs `(β, n)`. -/
+@[fun_prop]
 theorem computableInPolyTime_intervalStart :
     ComputableInPolyTime (fun p : ℕ × ℕ => ReplacementParams.intervalStart p.1 p.2)
       (encProd encNat encNat) encNat := by
   polytime [ReplacementParams.intervalStart]
 
+/-- `ReplacementParams.intervalStart` on computed binary inputs. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_intervalStart_apply {α : Type} {encIn : α ↪ List Bool} {fβ fn : α → ℕ}
     (hβ : ComputableInPolyTime fβ encIn encNat) (hn : ComputableInPolyTime fn encIn encNat) :
@@ -162,11 +166,13 @@ theorem computableInPolyTime_heavyDegreeCutoff :
   binary_pow' binary_clog_two_nat (const 5)
 
 /-- `heavyIncidenceCutoff` (`b₀ = ⌈M / n⌉ ⌈√λ_n⌉`) is polynomial-time over binary pairs `(M, n)`. -/
+@[fun_prop]
 theorem computableInPolyTime_heavyIncidenceCutoff :
     ComputableInPolyTime (fun p : ℕ × ℕ => heavyIncidenceCutoff p.1 p.2)
       (encProd encNat encNat) encNat := by
   polytime [heavyIncidenceCutoff]
 
+/-- `heavyIncidenceCutoff` on computed binary inputs. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_heavyIncidenceCutoff_apply {α : Type} {encIn : α ↪ List Bool}
     {fM fn : α → ℕ} (hM : ComputableInPolyTime fM encIn encNat)
@@ -175,6 +181,7 @@ theorem computableInPolyTime_heavyIncidenceCutoff_apply {α : Type} {encIn : α 
   (computableInPolyTime_heavyIncidenceCutoff.comp (hM.prod hn)).of_enc_eq fun _ => rfl
 
 /-- `chooseBeta` is polynomial-time over binary triples `(lam, b, w)`. -/
+@[fun_prop]
 theorem computableInPolyTime_chooseBeta :
     ComputableInPolyTime (fun (((lam, b), w) : (ℕ × ℕ) × ℕ) => chooseBeta lam b w)
       (encProd (encProd encNat encNat) encNat) encNat := by
@@ -184,6 +191,7 @@ theorem computableInPolyTime_chooseBeta :
     (fun p : (ℕ × ℕ) × ℕ => chooseBeta p.1.1 p.1.2 p.2)
     (encProd (encProd encNat encNat) encNat) encNat).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
+/-- `chooseBeta` on computed binary inputs. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_chooseBeta_apply {α : Type} {encIn : α ↪ List Bool}
     {flam fb fw : α → ℕ} (hlam : ComputableInPolyTime flam encIn encNat)
@@ -198,6 +206,7 @@ private theorem computableInPolyTime_binomTailTerm :
   polytime [binomTailTerm]
 
 /-- `binomTailNumerator` is polynomial-time with `Q` in `encUnary` and `(r, A₀, R)` in `encNat`. -/
+@[fun_prop]
 theorem computableInPolyTime_binomTailNumerator :
     ComputableInPolyTime
       (fun ((((Q, r), A₀), R) : ((ℕ × ℕ) × ℕ) × ℕ) => binomTailNumerator Q r A₀ R)
@@ -219,7 +228,9 @@ theorem computableInPolyTime_binomTailNumerator_unary :
     (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ => (((p.1.1.1, p.1.1.2), p.1.2), p.2))
     (by polytime [encTailParams])
 
-@[fun_prop] theorem computableInPolyTime_binomTailNumerator_apply {α : Type}
+/-- `binomTailNumerator` on computed inputs (`Q` unary, `(r, A₀, R)` binary). -/
+@[fun_prop, program_certificate]
+theorem computableInPolyTime_binomTailNumerator_apply {α : Type}
     {encIn : α ↪ List Bool} {fQ fr fA fR : α → ℕ} (hQ : ComputableInPolyTime fQ encIn encUnary)
     (hr : ComputableInPolyTime fr encIn encNat) (hA : ComputableInPolyTime fA encIn encNat)
     (hR : ComputableInPolyTime fR encIn encNat) :
@@ -229,6 +240,7 @@ theorem computableInPolyTime_binomTailNumerator_unary :
 
 /-- `checkBinomTail` is polynomial-time with `Q` in `encUnary` and `(r, A₀, R, b, lam)` in
 `encNat`. -/
+@[fun_prop]
 theorem computableInPolyTime_checkBinomTail :
     ComputableInPolyTime
       (fun ((((((Q, r), A₀), R), b), lam) : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
@@ -252,6 +264,8 @@ theorem computableInPolyTime_checkBinomTail_unary :
       (((((p.1.1.1.1.1, p.1.1.1.1.2), p.1.1.1.2), p.1.1.2), p.1.2), p.2))
     (by polytime [encTailParams])
 
+/-- `checkBinomTail` on computed inputs (`Q` unary, remaining parameters binary). -/
+@[fun_prop, program_certificate]
 theorem computableInPolyTime_checkBinomTail_apply {α : Type} {encIn : α ↪ List Bool}
     {fQ fr fA fR fb flam : α → ℕ}
     (hQ : ComputableInPolyTime fQ encIn encUnary) (hr : ComputableInPolyTime fr encIn encNat)
@@ -262,10 +276,9 @@ theorem computableInPolyTime_checkBinomTail_apply {α : Type} {encIn : α ↪ Li
   computableInPolyTime_checkBinomTail.comp
     (g := fun x => (((((fQ x, fr x), fA x), fR x), fb x), flam x)) (by polytime [encTailParams])
 
-attribute [local fun_prop] computableInPolyTime_checkBinomTail_apply
-
 /-- `checkReplacementFeasible` is polynomial-time with `Q` in `encUnary` and
 `(n, M, b, wmax, lam, r, A₀, R)` in `encNat`. -/
+@[fun_prop]
 theorem computableInPolyTime_checkReplacementFeasible :
     ComputableInPolyTime
       (fun (((((((((n, M), b), wmax), lam), Q), r), A₀), R) :
@@ -296,6 +309,8 @@ theorem computableInPolyTime_checkReplacementFeasible_unary :
         p.1.1.1.1.2), p.1.1.1.2), p.1.1.2), p.1.2), p.2))
     (by polytime [encSizeParams])
 
+/-- `checkReplacementFeasible` on computed inputs (`Q` unary, remaining parameters binary). -/
+@[fun_prop, program_certificate]
 theorem computableInPolyTime_checkReplacementFeasible_apply {α : Type} {encIn : α ↪ List Bool}
     {fn fM fb fwmax flam fQ fr fA fR : α → ℕ}
     (hn : ComputableInPolyTime fn encIn encNat) (hM : ComputableInPolyTime fM encIn encNat)
@@ -309,15 +324,16 @@ theorem computableInPolyTime_checkReplacementFeasible_apply {α : Type} {encIn :
     (g := fun x => ((((((((fn x, fM x), fb x), fwmax x), flam x), fQ x), fr x), fA x), fR x))
     (by polytime [encSizeParams])
 
-attribute [local fun_prop] computableInPolyTime_checkReplacementFeasible_apply
-
 /-- Computing the full Section 4.7 schedule `(λ, ν, r, Q, R, A₀)` is polynomial-time over binary
 pairs `(β, n)`. -/
+@[fun_prop]
 theorem computableInPolyTime_computeScheduleParams :
     ComputableInPolyTime (fun p : ℕ × ℕ => computeScheduleParams p.1 p.2) (encProd encNat encNat)
       encReplacementParams := by
   polytime [computeScheduleParams, encReplacementParams]
 
+/-- `computeScheduleParams` on computed binary inputs. -/
+@[fun_prop, program_certificate]
 theorem computableInPolyTime_computeScheduleParams_apply {α : Type} {encIn : α ↪ List Bool}
     {fβ fn : α → ℕ} (hβ : ComputableInPolyTime fβ encIn encNat)
     (hn : ComputableInPolyTime fn encIn encNat) :
@@ -333,6 +349,8 @@ private theorem computableInPolyTime_checkScheduleFeasible_binary :
   have := computableInPolyTime_numNodes_unary
   polytime [checkScheduleFeasible, computeScheduleParams]
 
+/-- `checkScheduleFeasible` on computed binary inputs. -/
+@[fun_prop, program_certificate]
 theorem computableInPolyTime_checkScheduleFeasible_apply {α : Type} {encIn : α ↪ List Bool}
     {fn fM fb fwmax fβ : α → ℕ} (hn : ComputableInPolyTime fn encIn encNat)
     (hM : ComputableInPolyTime fM encIn encNat) (hb : ComputableInPolyTime fb encIn encNat)
@@ -341,9 +359,6 @@ theorem computableInPolyTime_checkScheduleFeasible_apply {α : Type} {encIn : α
       (fun x => checkScheduleFeasible (fn x) (fM x) (fb x) (fwmax x) (fβ x)) encIn encBool :=
   computableInPolyTime_checkScheduleFeasible_binary.comp
     (g := fun x => ((((fn x, fM x), fb x), fwmax x), fβ x)) (by polytime)
-
-attribute [local fun_prop] computableInPolyTime_checkScheduleFeasible_apply
-  computableInPolyTime_numGroups computableInPolyTime_rowBound computableInPolyTime_intervalStart
 
 /-- **Binary-`n` full-schedule and feasibility certificate (Lemma 4.8, p. 34)**: given
 `(n, M, b, wmax, β)` all in binary (`encNat`), computing `(λ, ν, r, Q, R, A₀)` and deciding

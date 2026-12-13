@@ -282,7 +282,6 @@ private theorem decryptProducts_polyTime :
         decryptProducts a.params.dims.rank a.params.dims.deg a.params.modulus
           a.ctRows a.secretInts)
       encDecryptBitsIn (encList (encList encNat)) := by
-  have _ := computableInPolyTime_negacyclicMulResidues
   have _ : ComputableInPolyTime
       (fun a : DecryptBitsIn × ℕ =>
         decryptSecretCoeffs a.1.params.dims.deg a.1.params.modulus a.1.secretInts a.2)

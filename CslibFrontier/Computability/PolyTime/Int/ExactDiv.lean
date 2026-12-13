@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 public import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Plain polynomial-time signed integer division and modular reduction
@@ -38,10 +37,12 @@ All certificates are total (at divisor `0`, `a / 0 = 0`, `a.tdiv 0 = 0`, `a % 0 
 
 * `Int.ediv_mul_left_exact`, `Int.ediv_mul_right_exact`: exact Euclidean division of integer
   multiples `(d * q).ediv d = q` and `(q * d).ediv d = q` for `d ≠ 0`.
-* `Int.modPowTwo_eq_of_dvd_sub`: unique recovery of `z ∈ [0, 2 ^ ℓ)` from any `x` with
-  `2 ^ ℓ ∣ x - z`.
-* `Int.size_natAbs_tdiv_le`, `Int.size_natAbs_ediv_le`, `Int.size_natAbs_emod_le_of_ne_zero`,
-  `Int.size_natAbs_modPowTwo_le`, `Turing.MultiTapeTM.length_encIntBin_tdiv_le`,
+* `Int.modPowTwo_zero_right`, `Int.modPowTwo_zero_left`, `Int.modPowTwo_eq_of_dvd_sub`: boundary
+  simplifications and unique recovery of `z ∈ [0, 2 ^ ℓ)` from any `x` with `2 ^ ℓ ∣ x - z`.
+* `Int.size_natAbs_tdiv_le`, `Int.size_natAbs_tmod_le`, `Int.size_natAbs_tmod_le_of_ne_zero`,
+  `Int.size_natAbs_ediv_le`, `Int.size_natAbs_emod_le_of_ne_zero`, `Int.size_natAbs_modPowTwo_le`,
+  `Turing.MultiTapeTM.length_encIntBin_tdiv_le`, `Turing.MultiTapeTM.length_encIntBin_tmod_le`,
+  `Turing.MultiTapeTM.length_encIntBin_tmod_le_of_ne_zero`,
   `Turing.MultiTapeTM.length_encIntBin_ediv_le`,
   `Turing.MultiTapeTM.length_encIntBin_emod_le_of_ne_zero`,
   `Turing.MultiTapeTM.length_encIntBin_emod_le_max`,
@@ -70,6 +71,14 @@ namespace Int
 
 theorem modPowTwo_eq_emod (x : ℤ) (ℓ : ℕ) : x.modPowTwo ℓ = x.emod ((2 : ℤ) ^ ℓ) :=
   rfl
+
+/-- Reducing any integer modulo `2 ^ 0 = 1` returns `0`. -/
+@[simp] theorem modPowTwo_zero_right (x : ℤ) : x.modPowTwo 0 = 0 := by
+  simp [modPowTwo]
+
+/-- Reducing `0` modulo `2 ^ ℓ` returns `0`. -/
+@[simp] theorem modPowTwo_zero_left (ℓ : ℕ) : (0 : ℤ).modPowTwo ℓ = 0 := by
+  simp [modPowTwo]
 
 theorem modPowTwo_eq_sub_mul_ediv (x : ℤ) (ℓ : ℕ) :
     x.modPowTwo ℓ = x - (2 : ℤ) ^ ℓ * x.ediv ((2 : ℤ) ^ ℓ) :=
@@ -164,6 +173,12 @@ private theorem emod_eq_signMagnitude (a b : ℤ) :
     exact (Int.toNat_of_nonneg
       (Int.emod_nonneg a (Int.natCast_ne_zero.mpr (Int.natAbs_ne_zero.mpr hb)))).symm
 
+theorem natAbs_tmod_lt_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
+    (a.tmod b).natAbs < b.natAbs := by
+  rw [tmod_eq_signMagnitude]
+  split_ifs <;> simp only [Int.natAbs_neg, Int.natAbs_natCast] <;>
+    exact Nat.mod_lt a.natAbs (Int.natAbs_pos.mpr hb)
+
 theorem natAbs_emod_lt_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
     (a.emod b).natAbs < b.natAbs :=
   Int.ofNat_lt.mp <| by
@@ -173,6 +188,16 @@ theorem natAbs_emod_lt_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
 
 theorem size_natAbs_tdiv_le (a b : ℤ) : (a.tdiv b).natAbs.size ≤ a.natAbs.size :=
   Nat.size_le_size (Int.natAbs_tdiv_le_natAbs a b)
+
+theorem size_natAbs_tmod_le (a b : ℤ) : (a.tmod b).natAbs.size ≤ a.natAbs.size := by
+  apply Nat.size_le_size
+  rw [tmod_eq_signMagnitude]
+  split_ifs <;> simp only [Int.natAbs_neg, Int.natAbs_natCast] <;>
+    exact Nat.mod_le a.natAbs b.natAbs
+
+theorem size_natAbs_tmod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
+    (a.tmod b).natAbs.size ≤ b.natAbs.size :=
+  Nat.size_le_size (natAbs_tmod_lt_of_ne_zero a hb).le
 
 theorem size_natAbs_ediv_le (a b : ℤ) : (a.ediv b).natAbs.size ≤ a.natAbs.size :=
   Nat.size_le_size (Int.natAbs_ediv_le_natAbs a b)
@@ -195,6 +220,20 @@ theorem length_encIntBin_tdiv_le (a b : ℤ) :
     (encIntBin (a.tdiv b)).length ≤ (encIntBin a).length := by
   simp only [length_encIntBin]
   exact Nat.add_le_add_right (Int.size_natAbs_tdiv_le a b) 1
+
+/-- Truncated integer remainder never increases the `encIntBin` code length of the dividend
+(including at divisor `0`, where `a.tmod 0 = a`). -/
+theorem length_encIntBin_tmod_le (a b : ℤ) :
+    (encIntBin (a.tmod b)).length ≤ (encIntBin a).length := by
+  simp only [length_encIntBin]
+  exact Nat.add_le_add_right (Int.size_natAbs_tmod_le a b) 1
+
+/-- For `b ≠ 0`, the truncated remainder `a.tmod b` has `encIntBin` code length at most
+`(encIntBin b).length`. -/
+theorem length_encIntBin_tmod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
+    (encIntBin (a.tmod b)).length ≤ (encIntBin b).length := by
+  simp only [length_encIntBin]
+  exact Nat.add_le_add_right (Int.size_natAbs_tmod_le_of_ne_zero a hb) 1
 
 /-- Euclidean integer division never increases the `encIntBin` code length of the dividend. -/
 theorem length_encIntBin_ediv_le (a b : ℤ) :

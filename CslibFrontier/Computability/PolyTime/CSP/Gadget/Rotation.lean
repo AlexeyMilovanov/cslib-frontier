@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Table
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 import CslibFrontier.Computability.PolyTime.PermutationTable

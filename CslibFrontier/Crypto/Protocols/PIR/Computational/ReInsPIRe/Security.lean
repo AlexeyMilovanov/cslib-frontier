@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.PartitionedSecuri
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Core
 
 import CslibFrontier.Computability.Interactive.Security.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue

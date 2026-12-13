@@ -14,10 +14,8 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
-import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -51,12 +49,6 @@ open Graph.OrthogonalDrawing
 
 open Cslib.Logic.PL Orthogonal Turing.MultiTapeTM
 open DrawingFinitePolyTime (encInput)
-
-local instance : ListEncoding encPoint encRoute :=
-  inferInstanceAs (ListEncoding encPoint (encList encPoint))
-
-local instance : SizedListEncoding encPoint encRoute :=
-  inferInstanceAs (SizedListEncoding encPoint (encList encPoint))
 
 private theorem point_scale (k : ℕ) :
     ComputableInPolyTime (fun p : Point => k • p) encPoint encPoint := by

@@ -7,11 +7,13 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Query
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.RecoveryInvariants
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Query
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -28,7 +30,8 @@ public section
 namespace Cslib.Complexity.Graph.RotationRecognition
 
 open Turing.MultiTapeTM
-open scoped RotationCertificate
+
+attribute [local fun_prop] ComputableInPolyTime.range_binary'
 
 /-- Framed fixed/free input followed by the binary current vertex. -/
 abbrev encWordInput := encProd encFixedRotationInput encNat
@@ -179,7 +182,6 @@ theorem verifyFixed_polyTime : ComputableInPolyTime
 Its sound guard uses the existing numerical checker; completeness remains separate. -/
 theorem recover_polyTime : ComputableInPolyTime recover encFixedRotationInput
     (encSilentOption encRotationCertificate) := by
-  have _ := query_polyTime
   have _ := recoverOrders_polyTime
   have _ := certificate_polyTime
   have _ := verifyFixed_polyTime

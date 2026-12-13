@@ -28,12 +28,6 @@ namespace Cslib.Complexity.Graph.OrthogonalDrawing
 
 open Cslib.Orthogonal Turing.MultiTapeTM
 
-local instance : ListEncoding encPoint encRoute :=
-  inferInstanceAs (ListEncoding encPoint (encList encPoint))
-
-local instance : SizedListEncoding encPoint encRoute :=
-  inferInstanceAs (SizedListEncoding encPoint (encList encPoint))
-
 /-- Framed binary graph followed by its binary-coordinate drawing. -/
 abbrev encDrawingInput := encProd encGraph encOrthogonalDrawing
 

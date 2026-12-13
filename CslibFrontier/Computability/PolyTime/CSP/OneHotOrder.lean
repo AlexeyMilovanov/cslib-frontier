@@ -29,7 +29,6 @@ public section
 namespace Cslib.Complexity.CSP.OneHot3
 
 open Cslib.Logic.PL Graph Turing.MultiTapeTM
-open scoped RotationCertificate
 
 /-- Framed binary CSP followed by its supplied binary successor table. -/
 abbrev encOrderInput := encProd (encCSP encUnit encNat) encRotationCertificate
@@ -48,7 +47,7 @@ private theorem swapTail3_polyTime :
 private theorem forward_polyTime :
     ComputableInPolyTime (fun p : RotationCertificate × ℕ => forward p.1 p.2)
       encTableIndex encBool := by
-  have _ := RotationCertificate.listGetD_binary_encList 0
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encNat) 0
     (by polytime : ComputableInPolyTime (fun p : RotationCertificate × ℕ => p.1.successor)
       encTableIndex (encList encNat))
     (by polytime : ComputableInPolyTime (fun p : RotationCertificate × ℕ => 6 * p.2 + 1)

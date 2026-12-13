@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial.Coefficients
 public import CslibFrontier.Computability.PolyTime.Int.Negacyclic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Tactic.RealizePPT
 
@@ -63,8 +60,12 @@ theorem negacyclicMulResidues_ofFn {n q : ℕ} (hq : 0 < q)
       congrFun (map_negacyclicMul (Int.castRingHom (ZMod q)) ai bi) i
   apply List.ext_getElem (by simp) fun i hi _ => ?_
   have hin : i < n := by simpa using hi
-  simp only [negacyclicMulResidues, List.take_of_length_le List.length_ofFn.le,
-    List.map_ofFn, List.getElem_map, List.getElem_range, List.getElem_ofFn]
+  have hget := getD_negacyclicMulResidues n q (List.ofFn fun i => (a i).val)
+    (List.ofFn fun i => (b i).val) i
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some,
+    ite_eq_left hin] at hget
+  rw [hget]
+  simp only [List.take_of_length_le List.length_ofFn.le, List.map_ofFn, List.getElem_ofFn]
   change (((mulZJet (2 * n) (List.ofFn ai) (List.ofFn bi)).getD i 0 -
     (mulZJet (2 * n) (List.ofFn ai) (List.ofFn bi)).getD (n + i) 0) % (q : ℤ)).toNat = _
   rw [← coeff_ofCoeffList, coeff_ofCoeffList_mulZJet (by omega),
@@ -169,7 +170,6 @@ theorem negacyclicInnerResidues {n q : α → ℕ} {a r : α → List (List ℕ)
     (hr : ComputableInPolyTime r input Cslib.Crypto.encPolyVecResidues) :
     ComputableInPolyTime (fun x => Cslib.Crypto.negacyclicInnerResidues (n x) (q x) (a x) (r x))
       input (encList encNat) := by
-  have _ := Cslib.computableInPolyTime_negacyclicMulResidues
   realize_ppt [Cslib.Crypto.negacyclicInnerResidues]
 
 end Turing.MultiTapeTM.ComputableInPolyTime
