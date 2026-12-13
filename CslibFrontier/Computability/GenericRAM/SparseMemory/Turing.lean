@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Tactic.EncLen
 
@@ -204,15 +204,20 @@ theorem scanSpace_le_linear (q : Address × SparseMemory Address Value) :
   have h := scanSpace_le encA encV q
   enc_len [queryEncoding] at h ⊢
 
+private theorem entries_inO :
+    ComputableInO (fun q : Address × SparseMemory Address Value => entries q.2)
+      (queryEncoding encA encV) (encList (encProd encA encV))
+      (fun q => (queryEncoding encA encV q).length) fun q => (queryEncoding encA encV q).length :=
+  (snd encA (encoding encA encV)).of_enc_eq fun _ => rfl
+
 variable [DecidableEq Address]
 
 private theorem compare_inO :
     ComputableInO (fun q : Address × (Address × Value) => decide (q.1 = q.2.1))
       (encProd encA (encProd encA encV)) encBool (compareTime encA encV)
       (compareSpace encA encV) := by
-  have h := (ComputableInO.eq encA).comp
-    ((fst encA (encProd encA encV)).prod (snd encA (encProd encA encV)).fst')
-  convert h using 1 <;> funext q <;> simp [compareTime, compareSpace, two_mul]
+  convert eq' (fst encA (encProd encA encV)) (snd encA (encProd encA encV)).fst' using 1 <;>
+    funext q <;> simp [compareTime, compareSpace, two_mul]
 
 /-- A native multitape machine searches the finite store, with parameterized time and space. -/
 theorem find_inO :
@@ -222,8 +227,7 @@ theorem find_inO :
       (queryEncoding encA encV) (encSilentOption (encProd encA encV))
       (scanTime encA encV) (scanSpace encA encV) := by
   have h := findWith (compare_inO encA encV) (fst encA (encoding encA encV))
-    ((snd encA (encoding encA encV)).of_enc_eq (g := fun q => entries q.2)
-      (encC := encList (encProd encA encV)) fun _ => rfl)
+    (entries_inO encA encV)
   convert h using 1 <;> first | rfl |
     (funext q; simp only [scanTime, scanSpace, queryEncoding, encoding_apply]; omega)
 
@@ -237,8 +241,7 @@ theorem erase_entries_inO :
   have hcmp := (ComputableInDegree.of_finite (encIn := encBool)
     (encMid := encBool) Bool.not).inO_one.comp_linear (compare_inO encA encV)
   have h := filterWith hcmp (fst encA (encoding encA encV))
-    ((snd encA (encoding encA encV)).of_enc_eq (g := fun q => entries q.2)
-      (encC := encList (encProd encA encV)) fun _ => rfl)
+    (entries_inO encA encV)
   convert h using 1 <;> first | rfl |
     (funext q; simp only [scanTime, scanSpace, queryEncoding, encoding_apply]; omega)
 

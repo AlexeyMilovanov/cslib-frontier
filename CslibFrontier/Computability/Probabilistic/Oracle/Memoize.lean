@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Foundations.Control.Monad.Memoize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 
 /-!
 # Memoized oracle computations
@@ -114,11 +114,11 @@ theorem IsOraclePPTOn.memoize {Operation α Key Value : Type} [DecidableEq Opera
       (encList (encProd keyEncoding valueEncoding))) :
     IsOraclePPTOn input (encProd valueEncoding (encList (encProd keyEncoding valueEncoding)))
       (fun a => memoize (compute a) (query a) (cache a)) := by
-  let found (a : α) := (cache a).find? (fun entry => query a == entry.1)
-  have hfound : ComputableInPolyTime found input
-      (encSilentOption (encProd keyEncoding valueEncoding)) := by fun_prop
+  let found (a : α) := (cache a).lookup (query a)
+  have hfound : ComputableInPolyTime found input (encSilentOption valueEncoding) :=
+    ComputableInPolyTime.listLookup_with hcache hquery
   have hhit : ComputableInPolyTime
-      (fun a => (((found a).getD (query a, Classical.arbitrary Value)).2, cache a)) input
+      (fun a => ((found a).getD (Classical.arbitrary Value), cache a)) input
       (encProd valueEncoding (encList (encProd keyEncoding valueEncoding))) := by fun_prop
   have hmiss : ComputableInPolyTime
       (fun pair : α × Value => (pair.2, (query pair.1, pair.2) :: cache pair.1))
@@ -128,13 +128,9 @@ theorem IsOraclePPTOn.memoize {Operation α Key Value : Type} [DecidableEq Opera
     hhit.isOraclePPTOn
     (hcompute.map_with (f := fun a value => (value, (query a, value) :: cache a)) hmiss)).congr
     fun a _ _ _ => ?_
-  have hlookup : (cache a).lookup (query a) = (found a).map Prod.snd := by
-    simp only [found, List.lookup_eq_findSome?, List.find?_eq_findSome?_guard,
-      List.map_findSome?]
-    congr 1 with entry : 1
-    cases h : query a == entry.1 <;> simp [Option.guard, h]
-  rw [Cslib.memoize, hlookup]
-  cases found a <;> simp only [Option.isSome_none, Option.isSome_some, Option.map_none,
-    Option.map_some, Option.getD_some, bind_pure_comp, Bool.false_eq_true, ite_false, ite_true]
+  simp only [Cslib.memoize, found]
+  cases (cache a).lookup (query a) <;>
+    simp only [Option.isSome_none, Option.isSome_some, Option.getD_some,
+      bind_pure_comp, Bool.false_eq_true, ite_false, ite_true]
 
 end Cslib.Probability

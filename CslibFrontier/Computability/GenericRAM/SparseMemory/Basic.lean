@@ -122,14 +122,8 @@ theorem read_eq_find (default : Value) (a : Address) (s : SparseMemory Address V
     read default a s =
       (((entries s).find? (fun e => decide (a = e.1))).map Prod.snd).getD default := by
   unfold read AList.lookup entries
-  induction (AList.entries s) with
-  | nil => rfl
-  | cons e l ih =>
-    rcases eq_or_ne a e.1 with rfl | h
-    · cases e
-      simp [List.dlookup]
-    · simpa only [List.dlookup, List.map_cons, List.find?_cons, h, Ne.symm h, ↓reduceDIte,
-        decide_false] using ih
+  simp only [List.find?_map, Function.comp_def, ← List.map_dlookup_eq_find]
+  simp only [Option.map_map, Function.comp_def, Option.map_id_fun', id_eq]
 
 /-- Each binding after a write is either the new binding or a surviving old binding. -/
 theorem mem_entries_insert {a : Address} {v : Value} {s : SparseMemory Address Value}

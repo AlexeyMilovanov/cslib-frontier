@@ -14,9 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.EncLen
 
@@ -75,30 +73,18 @@ theorem IsPPTOn.memoize {α Key Value : Type} [BEq Key] [LawfulBEq Key] {input :
       (encMemoCache keyEncoding valueEncoding)) :
     IsPPTOn input (encProd valueEncoding (encMemoCache keyEncoding valueEncoding))
       (fun a => memoize (compute a) (query a) (cache a)) := by
-  let found (a : α) := (cache a).find? (fun entry => query a == entry.1)
-  have hfound : ComputableInPolyTime found input
-      (encSilentOption (encProd keyEncoding valueEncoding)) := by
-    exact ComputableInPolyTime.findWithInput hcache (by fun_prop)
+  let found (a : α) := (cache a).lookup (query a)
+  have hfound : ComputableInPolyTime found input (encSilentOption valueEncoding) :=
+    ComputableInPolyTime.listLookup_with hcache hquery
   let finish (a : α) (value : Value) :=
-    if (found a).isSome then ((found a).getD (query a, value) |>.2, cache a)
-    else (value, (query a, value) :: cache a)
+    ((found a).getD value, if (found a).isSome then cache a else (query a, value) :: cache a)
   have hpost : ComputableInPolyTime (fun p : α × Value => finish p.1 p.2)
       (encProd input valueEncoding)
-      (encProd valueEncoding (encMemoCache keyEncoding valueEncoding)) := by
-    have hinput := ComputableInPolyTime.fst input valueEncoding
-    have hvalue := ComputableInPolyTime.snd input valueEncoding
-    have hkey := hquery.comp hinput
-    have hentries := hcache.comp hinput
-    have hlookup := hfound.comp hinput
-    have hdefault := hkey.prod hvalue
-    have hreply := (ComputableInPolyTime.optionGetDWithInput hlookup hdefault).snd'
-    exact ComputableInPolyTime.ite' (ComputableInPolyTime.optionIsSome hlookup)
-      (hreply.prod hentries) (hvalue.prod (ComputableInPolyTime.cons' hdefault hentries))
+      (encProd valueEncoding (encMemoCache keyEncoding valueEncoding)) := by fun_prop
   refine (hcompute.map_with (f := finish) hpost).congr ?_
   intro a
-  rw [Cslib.memoize, List.lookup_eq_map_find?]
-  cases h : (cache a).find? (fun entry => query a == entry.1) <;>
-    simp [finish, found, h, ProbComp.eval_map, PMF.map, Function.comp_def]
+  cases h : (cache a).lookup (query a) <;>
+    simp [Cslib.memoize, finish, found, h, ProbComp.eval_map, PMF.map, Function.comp_def]
 
 /-- A cached call adds at most one encoded entry, charging the complete key and value and both
 layers of framing. Existing entries need no size invariant: a cache hit preserves the cache. -/
