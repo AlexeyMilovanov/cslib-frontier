@@ -1007,6 +1007,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Count
 public import CslibFrontier.Crypto.Protocols.Signature.OneMore
 public import CslibFrontier.Crypto.Protocols.Ligero.IOP
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.TreeSurgery
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchEvaluation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
