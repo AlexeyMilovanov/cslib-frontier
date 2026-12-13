@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 public import Mathlib.Analysis.Normed.Lp.ProdLp
 
 /-!
@@ -16,6 +16,10 @@ public import Mathlib.Analysis.Normed.Lp.ProdLp
 The squared distance in the binary Euclidean product is the sum of the coordinate
 squared distances, so the coordinate midpoints satisfy the midpoint inequality. The product
 is complete when both factors are complete.
+
+## Main definitions
+
+* `Cslib.CAT0.EuclideanCone.withHilbert` extends a cone by real inner product coordinates.
 
 ## Main results
 
@@ -43,5 +47,24 @@ instance CompleteCAT0Space.prodLp {Y Z : Type*} [MetricSpace Y] [MetricSpace Z]
     refine ⟨WithLp.toLp 2 (CAT0.mid x.fst v.fst, CAT0.mid x.snd v.snd), fun z => ?_⟩
     simp only [WithLp.prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd]
     linarith [CAT0.dist_mid_sq_le x.fst v.fst z.fst, CAT0.dist_mid_sq_le x.snd v.snd z.snd]
+
+namespace CAT0.EuclideanCone
+
+variable {Y : Type*} [PseudoMetricSpace Y] (C : EuclideanCone Y)
+
+/-- Adjoining real Hilbert coordinates preserves the Euclidean cone distance law. -/
+@[expose] noncomputable def withHilbert (H : Type*) [SeminormedAddCommGroup H]
+    [InnerProductSpace ℝ H] :
+    EuclideanCone (WithLp 2 (Y × H)) where
+  tip := WithLp.toLp 2 (C.tip, 0)
+  dilate t x := WithLp.toLp 2 (C.dilate t x.fst, t • x.snd)
+  dist_dilate_sq t ht x y := by
+    simp only [pairing, WithLp.prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd,
+      C.dist_dilate_sq t ht, dist_zero_left]
+    rw [dist_eq_norm x.snd, dist_eq_norm x.snd, norm_sub_sq_real, norm_sub_sq_real,
+      real_inner_smul_right, norm_smul, Real.norm_eq_abs, abs_of_nonneg ht]
+    ring
+
+end CAT0.EuclideanCone
 
 end Cslib

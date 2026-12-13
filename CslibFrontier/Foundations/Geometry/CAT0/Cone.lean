@@ -48,6 +48,7 @@ the pairing adding over the coordinates
 
 ## Main results
 
+* `Cslib.CAT0.EuclideanCone.dist_dilate_ray` compares two dilations on the same ray.
 * `Cslib.CAT0.TangentCone.pairing_le_pairing_log`: logarithms do not decrease pairings.
 
 ## References
@@ -151,6 +152,15 @@ theorem dist_dilate_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
     ring
   refine (pow_left_inj₀ dist_nonneg (mul_nonneg hτ dist_nonneg) two_ne_zero).1 ?_
   rw [h, mul_pow, mul_pow, hp]
+  ring
+
+/-- Two points of a dilation ray are separated by the difference of scales times its radius. -/
+theorem dist_dilate_ray {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (y : Y) :
+    dist (C.dilate s y) (C.dilate t y) = |s - t| * dist C.tip y := by
+  apply (pow_left_inj₀ dist_nonneg (mul_nonneg (abs_nonneg _) dist_nonneg) two_ne_zero).mp
+  rw [C.dist_dilate_sq t ht, C.dist_tip_dilate hs, C.pairing_dilate_left hs,
+    pairing_self]
+  simp only [mul_pow, sq_abs]
   ring
 
 end PseudoMetric

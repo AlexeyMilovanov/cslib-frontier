@@ -9787,6 +9787,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotAccounting
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Augment
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.EuclideanSiteCone
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar
 public import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
