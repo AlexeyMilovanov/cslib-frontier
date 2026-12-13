@@ -571,6 +571,12 @@ def schnorrCommitBits (input : F.Desc × List Bool) : List Bool :=
   simp only [schnorrCommitBits, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     F.smul_encode, ZMod.natCast_zmod_val]
 
+/-- On any witness word `wit`, `schnorrCommitBits (d, wit)` encodes `(ofBits wit : ZMod q) • g`. -/
+theorem schnorrCommitBits_eq_encode (d : F.Desc) (wit : List Bool) :
+    F.schnorrCommitBits (d, wit) =
+      F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d) := by
+  simp only [schnorrCommitBits, F.smul_encode]
+
 /-- **Bit-level Schnorr commitment is computable in polynomial time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrCommitBits :
