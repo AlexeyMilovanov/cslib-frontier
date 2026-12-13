@@ -12420,6 +12420,7 @@ public import CslibFrontier.GameTheory.Reputation.Sybilproof
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 public import CslibFrontier.Computability.PCP.Amplification
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshConversion
 public import CslibFrontier.Crypto.Game.HybridInterval
 public import CslibFrontier.GameTheory.Congestion.CostSharing
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
