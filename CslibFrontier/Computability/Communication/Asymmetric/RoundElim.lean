@@ -12,7 +12,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.SmallBias.AlmostIndependent
+import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -29,9 +29,9 @@ Round Elimination Lemmas (`dist_round_elim_alice_prefix`, `dist_round_elim_bob`)
 
 Using the exact KL chain rule on `k`-fold i.i.d. distributions conditioned on an `a`-bit message,
 Pinsker's inequality (`Cslib.Probability.PMF.two_mul_dist_sq_le_sum_mul_log_div`), and
-statistical-distance score bounds (`Cslib.Probability.PMF.abs_sum_mul_sub_le_dist`), eliminating
-an `a`-bit Alice message on `aliceElimPrefix k f` (or a `b`-bit Bob message on `bobElim k f`) adds
-distributional error at most `√(a * Real.log 2 / (2 * k))`.
+statistical-distance score bounds (`Cslib.Probability.PMF.abs_sum_mul_sub_le_of_nonneg`),
+eliminating an `a`-bit Alice message on `aliceElimPrefix k f` (or a `b`-bit Bob message on
+`bobElim k f`) adds distributional error at most `√(a * Real.log 2 / (2 * k))`.
 
 ## Main definitions
 
@@ -636,12 +636,12 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
           rw [AsymProto.distError, ← PMF.bind_conditionalSnd ν, Fintype.sum_prod_type]
           simp only [PMF.bind_map_prodMk_apply, ENNReal.toReal_mul, mul_assoc, ← Finset.mul_sum,
             P', AsymProto.run_comap, errOf]
-          have htv := PMF.abs_sum_mul_sub_le_dist μ (condCoord μ send m i prev)
-            (fun u => errOf i m prev (bestFull i m prev u) u)
+          have htv := PMF.abs_sum_mul_sub_le_of_nonneg μ (condCoord μ send m i prev)
+            (fun u => errOf i m prev (bestFull i m prev u) u) (bound := 1)
             (fun u => Finset.sum_nonneg fun _ _ =>
               mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
             (fun u => PMF.sum_mul_le _ _ 1 fun _ => by split_ifs <;> norm_num)
-          rw [dist_comm] at htv
+          rw [dist_comm, one_mul] at htv
           linarith [le_of_abs_le htv]
         have hmul := mul_le_mul_of_nonneg_left hshift
           (ENNReal.toReal_nonneg (a := P0.toOuterMeasure {x | send x = m ∧ prefOf i x = prev}))

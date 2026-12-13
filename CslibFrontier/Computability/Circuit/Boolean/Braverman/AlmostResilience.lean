@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Resilience
 public import CslibFrontier.Computability.Circuit.Boolean.Tribes
 public import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.StatisticalDistance.Event
 
 /-!
 # Resilient functions and `AC⁰` circuits under almost `k`-wise independence
@@ -81,9 +82,10 @@ theorem fools_bitVal_of_isKWiseSmallBias {D : PMF (BitString n)} {d p t : ℕ} {
   rw [Fintype.card_fin] at hdist
   have hfools := fools_of_isKWiseIndependent hp C hfan hsize hd ht hD'_ind
   unfold Fools at hfools ⊢
-  have hdiff := abs_sum_mul_sub_le_dist D D'
+  have hdiff := abs_sum_mul_sub_le_of_nonneg D D'
     (fun x => bitVal ℝ (C.eval Unbounded.interpretation x 0))
     (fun _ => bitVal_nonneg _) (fun _ => bitVal_le_one _)
+  rw [one_mul] at hdiff
   linarith [abs_sub_le
     (∑ x, (D x).toReal * bitVal ℝ (C.eval Unbounded.interpretation x 0))
     (∑ x, (D' x).toReal * bitVal ℝ (C.eval Unbounded.interpretation x 0))
@@ -128,9 +130,10 @@ theorem coalitionInfluence_le_of_isKWiseSmallBias {D : PMF (BitString n)} {d p t
   rw [he] at hi
   have hD' := coalitionInfluence_le_of_independence_le hp C hmono hfan hsize hd Q hQ
     (hi.trans ht) hD'_ind
-  have hshift := abs_sum_mul_sub_le_dist D D'
+  have hshift := abs_sum_mul_sub_le_of_nonneg D D'
     (fun x => if IsUndetermined Q (fun y => C.eval Unbounded.interpretation y 0) x then 1 else 0)
-    (fun _ => by split_ifs <;> norm_num) (fun _ => by split_ifs <;> norm_num)
+    (bound := 1) (fun _ => by split_ifs <;> norm_num) (fun _ => by split_ifs <;> norm_num)
+  rw [one_mul] at hshift
   change |coalitionInfluence D Q _ - coalitionInfluence D' Q _| ≤ dist D D' at hshift
   linarith [(abs_le.mp hshift).2]
 
@@ -163,9 +166,10 @@ theorem coalitionInfluence_tribes_le_of_isKWiseSmallBias {w s p q t : ℕ}
   obtain ⟨D', hD'_ind, hdist⟩ := exists_isKWiseIndependent_dist_le_of_isKWiseSmallBias hγ hD
   rw [Fintype.card_fin, Nat.cast_mul] at hdist
   have hD' := isKWiseResilient_tribes hp hs hw ht Q hQ D' hD'_ind
-  have hshift := abs_sum_mul_sub_le_dist D D'
+  have hshift := abs_sum_mul_sub_le_of_nonneg D D'
     (fun x => if IsUndetermined Q (tribes w s) x then 1 else 0)
-    (fun _ => by split_ifs <;> norm_num) (fun _ => by split_ifs <;> norm_num)
+    (bound := 1) (fun _ => by split_ifs <;> norm_num) (fun _ => by split_ifs <;> norm_num)
+  rw [one_mul] at hshift
   change |coalitionInfluence D Q (tribes w s) - coalitionInfluence D' Q (tribes w s)| ≤
     dist D D' at hshift
   linarith [(abs_le.mp hshift).2]
@@ -181,8 +185,9 @@ theorem abs_sum_bitVal_tribes_sub_half_le_of_isKWiseSmallBias {w s p t : ℕ}
   obtain ⟨D', hD'_ind, hdist⟩ := exists_isKWiseIndependent_dist_le_of_isKWiseSmallBias hγ hD
   rw [Fintype.card_fin, Nat.cast_mul] at hdist
   have hD' := abs_sum_bitVal_tribes_sub_half_le hp hs hw h₁ h₂ ht hD'_ind
-  have hshift := abs_sum_mul_sub_le_dist D D' (fun x => bitVal ℝ (tribes w s x))
+  have hshift := abs_sum_mul_sub_le_of_nonneg D D' (fun x => bitVal ℝ (tribes w s x))
     (fun _ => bitVal_nonneg _) (fun _ => bitVal_le_one _)
+  rw [one_mul] at hshift
   linarith [abs_sub_le (∑ x, (D x).toReal * bitVal ℝ (tribes w s x))
     (∑ x, (D' x).toReal * bitVal ℝ (tribes w s x)) (1 / 2)]
 

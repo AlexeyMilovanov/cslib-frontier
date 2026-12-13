@@ -56,20 +56,6 @@ namespace Cslib.Probability.PMF
 
 open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
-private theorem sum_sub_le_mul_dist {α : Type*} [Fintype α] (P Q : PMF α) (f : α → ℝ)
-    {M : ℝ} (hf0 : ∀ a, 0 ≤ f a) (hfM : ∀ a, f a ≤ M) :
-    (∑ a, (Q a).toReal * f a) - (∑ a, (P a).toReal * f a) ≤ M * dist P Q := by
-  classical
-  rw [← Finset.sum_sub_distrib, dist_comm, dist_eq_sum_filter_lt, Finset.mul_sum,
-    Finset.sum_filter]
-  refine Finset.sum_le_sum fun a _ ↦ ?_
-  rw [← sub_mul]
-  split_ifs with hlt
-  · have hpos : 0 ≤ (Q a).toReal - (P a).toReal := sub_nonneg.mpr hlt.le
-    simpa only [mul_comm] using mul_le_mul_of_nonneg_left (hfM a) hpos
-  · have hnp : (Q a).toReal - (P a).toReal ≤ 0 := sub_nonpos.mpr (not_lt.mp hlt)
-    exact mul_nonpos_of_nonpos_of_nonneg hnp (hf0 a)
-
 /-- Event-supremum variational characterization of statistical distance. -/
 theorem dist_eq_sSup_event {α : Type*} [Fintype α] (P Q : PMF α) :
     dist P Q =
@@ -292,7 +278,11 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
         simp [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
       rw [hrew]
       exact le_sum_toReal_mul_of_support w fun i _ ↦ hcomp i
-    have hdist_mul := sum_sub_le_mul_dist (w.bind P) Q ψ hψ0 hψM
+    have hdist_mul : (∑ x, (Q x).toReal * ψ x) - (∑ x, ((w.bind P) x).toReal * ψ x) ≤
+        (b - a) * dist (w.bind P) Q := by
+      have h := abs_sum_mul_sub_le_of_nonneg Q (w.bind P) ψ hψ0 hψM
+      rw [dist_comm] at h
+      exact (le_abs_self _).trans h
     have hdiv := (div_le_iff₀ hba).mpr (show η₂ - ((Fintype.card ι : ℝ) + 1) * η₁ * (b - a) ≤
         dist (w.bind P) Q * (b - a) by linarith)
     have hlhs : (η₂ - ((Fintype.card ι : ℝ) + 1) * η₁ * (b - a)) / (b - a) =

@@ -18,7 +18,7 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.ProductConditioning.SideInformation
-import CslibFrontier.Probability.SmallBias.AlmostIndependent
+import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -490,9 +490,10 @@ private theorem avg_unifFail_le_realFail_add_lhl (S : PMF (P × Bool))
   let score : (Fin m → P) × (Fin kMax → BitString m) × BitString k.val → ℝ := fun t =>
     ((B ⟨t.1, k, t.2.1, t.2.2⟩).toOuterMeasure
       {a' | ¬ hashPuzzleVer S m kMax γ Δ ⟨t.1, k, t.2.1, t.2.2⟩ a'}).toReal
-  have hdiff := PMF.abs_sum_mul_sub_le_dist (hashUnifLaw S m kMax k) (hashRealLaw S m kMax k) score
+  have hdiff := PMF.abs_sum_mul_sub_le_of_nonneg (hashUnifLaw S m kMax k)
+    (hashRealLaw S m kMax k) score (bound := 1)
     (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toOuterMeasure_toReal_le_one _ _)
-  rw [dist_comm] at hdiff
+  rw [dist_comm, one_mul] at hdiff
   have hunif_eq : (∑ t, (hashUnifLaw S m kMax k t).toReal * score t) =
       ∑ pr : (Fin m → P) × (Fin kMax → BitString m),
         (((PMF.pi fun _ : Fin m => S.map Prod.fst).bind fun ps =>

@@ -24,9 +24,9 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.RealLog
 
 /-!
@@ -871,7 +871,8 @@ private theorem ac_fail_expect_le_of_hiding {Θ : Type*} [Fintype Θ] {n : ℕ}
       split_ifs
       · exact PMF.toOuterMeasure_toReal_le_one _ _
       · exact zero_le_one
-    have habs := PMF.abs_sum_mul_sub_le_dist pHide pIndep score hscore0 hscore1
+    have habs := PMF.abs_sum_mul_sub_le_of_nonneg pHide pIndep score hscore0 hscore1
+    rw [one_mul] at habs
     linarith [(abs_le.mp habs).2, hhide.dist_le]
   have hest_eq :
       (∑ θ : Θ, (F.prior θ).toReal * ∑ x : BitString n, (F.sample θ x).toReal * badEst (θ, x)) ≤
