@@ -13948,6 +13948,7 @@ public import CslibFrontier.Computability.BlumComplexity.Cancellation
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressProg
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Determinant
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedEntry
+public import CslibFrontier.Computability.Languages.StateComplexity.NFAReversal
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.OuterLoop
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.LayeredReachability
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov
