@@ -16189,6 +16189,7 @@ public import CslibFrontier.Computability.WordRAM.Procedure.Eval
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Handlers
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.LocalParity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabPool
+public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Reveal
 public import CslibFrontier.Foundations.GroupTheory.Perm.Last
 public import CslibFrontier.Logics.RealArithmetic.FormulaGatePolynomial
 public import CslibFrontier.Computability.WangTile.Robinson.Carrier.Addresses

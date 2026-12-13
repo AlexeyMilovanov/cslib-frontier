@@ -31,9 +31,10 @@ acts as intermediary toward every `P j` as receiver:
 This module formalizes the replies of step 3, the conclusion of step 4, the receiver's later
 acceptance, and the *private-verification consistency half* of Definition 2 and Lemma 4 of
 [RabinBenOr1989] (p. 78): whenever an honest `P i` concludes that an honest `P j` will accept its
-piece, `P j` does. The broadcast fallback when `P i` is unsatisfied and dealer disqualification are
-left to follow-up work under #10426; this module is a step toward the weak secret-sharing theorem
-of [RabinBenOr1989] (#10426), not that theorem.
+piece, `P j` does. The broadcast fallback when `P i` is unsatisfied and the reveal-phase
+disqualification vote are formalized in
+`CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean`; this module is a step toward
+the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that theorem.
 
 ## Mapping to the source
 
@@ -53,9 +54,10 @@ of [RabinBenOr1989] (#10426), not that theorem.
 ## Scope
 
 The set of honest parties is fixed (static corruption), whereas the source allows the adversary to
-corrupt parties during the protocol. Public pieces, the reveal phase with its disqualification
-vote, and Lemma 3 (the verification exposes no data unknown to the corrupt parties) are not
-formalized in this module (#10426).
+corrupt parties during the protocol. Public pieces and the reveal phase with its disqualification
+vote are formalized in `CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean`; Lemma 3
+(the verification exposes no data unknown to the corrupt parties), probabilistic honest-dealer
+unforgeability, and the remaining WSS/VSS/MPC layers stay open under #10426.
 
 ## Main definitions
 
@@ -69,7 +71,8 @@ formalized in this module (#10426).
   `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.PrivateVerificationConsistent`: the challenges of
   all pairs, a possibly corrupt dealer, and the private-verification consistency half of Definition
   2 for a set of honest parties (whenever an honest intermediary is satisfied, the honest receiver
-  accepts; broadcast fallback and dealer disqualification stay open under `#10426`).
+  accepts; broadcast fallback and dealer disqualification live in
+  `CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean`).
 
 ## Main results
 
@@ -168,8 +171,8 @@ variable {F : Type} [Add F] [Mul F] {n k : ℕ}
 the modified verification with challenges `D`: whenever a party `P i` in `H` concludes that another
 party `P j` in `H` will accept its piece, `P j` does accept it. A dealer whose check vectors all
 fail satisfies this vacuously because every honest intermediary is unsatisfied; the broadcast
-fallback (making an unsatisfied party's piece public or disqualifying a refusing dealer) is left
-to #10426. -/
+fallback (making an unsatisfied party's piece public or disqualifying a refusing dealer) is
+formalized in `CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean`. -/
 @[expose] def PrivateVerificationConsistent (d : DealerStrategy F n k) (D : Challenges n k)
     (H : Finset (Fin n)) : Prop :=
   ∀ i ∈ H, ∀ j ∈ H, i ≠ j →
@@ -178,12 +181,12 @@ to #10426. -/
 
 /-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
 theorem: the private-verification consistency half of Lemma 4 (p. 78), with the error term that the
-source leaves implicit (leaving the broadcast fallback and disqualification to #10426). Against
-every dealer, over uniformly random challenges, `PrivateVerificationConsistent d D H` fails (some
-honest intermediary is falsely satisfied) with probability at most
-`|H| * (|H| - 1) / (2 * k).choose k`: for each ordered pair of distinct parties in `H` the
-intermediary is wrongly satisfied only if its challenge set is the set of consistent check vectors
-(`CutChoose.toOuterMeasure_fooled_le`). -/
+source leaves implicit (composed with the broadcast fallback and disqualification vote in
+`CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean`). Against every dealer, over
+uniformly random challenges, `PrivateVerificationConsistent d D H` fails (some honest intermediary
+is falsely satisfied) with probability at most `|H| * (|H| - 1) / (2 * k).choose k`: for each
+ordered pair of distinct parties in `H` the intermediary is wrongly satisfied only if its challenge
+set is the set of consistent check vectors (`CutChoose.toOuterMeasure_fooled_le`). -/
 theorem toOuterMeasure_not_privateVerificationConsistent_le (d : DealerStrategy F n k)
     (H : Finset (Fin n)) :
     (PMF.uniformOfFintype (Challenges n k)).toOuterMeasure
