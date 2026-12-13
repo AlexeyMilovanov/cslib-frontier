@@ -7311,6 +7311,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction.Definition
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
 public import CslibFrontier.Probability.Conditioning.Map
+public import CslibFrontier.Computability.Complexity.Problems.XorChoice.Two
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix
 public import CslibFrontier.Crypto.Protocols.Plonk
