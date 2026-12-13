@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Nat.Card
 import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Connecting open tensor networks
@@ -166,6 +165,28 @@ theorem sum_card_port [Fintype V] : ∑ v, Nat.card (N.Port v) = 2 * Nat.card E 
   rw [← Nat.card_sigma]
   exact (Nat.card_congr (Equiv.sigmaFiberEquiv _)).trans (by simp [Nat.card_sum, two_mul])
 
+open scoped Classical in
+/-- The local tensor at `v` read from an assignment to its incident ports `N.Port v`. When `v`
+has a loop, assignments with distinct values at its two ends are read at the source end. -/
+noncomputable def portTable (v : V) (z : N.Port v → Bool) : R :=
+  N.tensor v
+    (fun e => if hs : N.src e = v then z ⟨.inl (.inl e), hs⟩
+      else if ht : N.tgt e = v then z ⟨.inl (.inr e), ht⟩ else false)
+    (fun i => if hi : N.site i = v then z ⟨.inr i, hi⟩ else false)
+
+/-- On a wire-and-exterior assignment `(α, x)`, `portTable v` agrees with `N.tensor v α x`. -/
+theorem portTable_apply (v : V) (α : E → Bool) (x : I → Bool) :
+    N.portTable v (fun p => Sum.elim (Sum.elim α α) x p.val) = N.tensor v α x := by
+  classical
+  unfold portTable
+  refine (congrFun (N.tensor_congr v _ α ?_) _).trans (N.exterior_congr v _ _ _ ?_)
+  · intro e he
+    by_cases hs : N.src e = v
+    · simp [hs]
+    · simp [hs, he.resolve_left hs]
+  · intro i hi
+    simp [hi]
+
 variable {J W F : V → Type*} [∀ v, Finite (J v)] [∀ v, Finite (W v)] [∀ v, Finite (F v)]
   (ports : ∀ v, N.Port v ≃ J v) (B : ∀ v, OpenBitNetwork R (J v) (W v) (F v))
 
@@ -226,17 +247,12 @@ section Calls
 
 variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork R I V E)
 
-open scoped Classical in
-/-- The existing table at `v` on a single vertex. When `v` has a loop, assignments with distinct
-values at its two ends are read at the source end. Connecting the loop identifies those ends. -/
+/-- The existing table at `v` on a single vertex. Connecting any loop identifies its two ends. -/
 private noncomputable def originalVertex (v : V) : OpenBitNetwork R (N.Port v) Unit Empty where
   src := Empty.elim
   tgt := Empty.elim
   site _ := ()
-  tensor _ _ z := N.tensor v
-    (fun e => if hs : N.src e = v then z ⟨.inl (.inl e), hs⟩
-      else if ht : N.tgt e = v then z ⟨.inl (.inr e), ht⟩ else false)
-    (fun i => if hi : N.site i = v then z ⟨.inr i, hi⟩ else false)
+  tensor _ _ z := N.portTable v z
   tensor_congr _ _ _ _ := rfl
   exterior_congr _ _ x y h := by rw [show x = y from funext fun i => h i rfl]
 
@@ -255,13 +271,7 @@ private theorem contraction_originalVertex [CommSemiring R] (v : V) (α : E → 
   classical
   simp only [TensorNetwork.contraction, Finset.sum_apply, Fintype.prod_unique,
     Fintype.sum_unique, originalVertex]
-  refine (congrFun (N.tensor_congr v _ α ?_) _).trans (N.exterior_congr v _ _ _ ?_)
-  · intro e he
-    by_cases hs : N.src e = v
-    · simp [hs]
-    · simp [hs, he.resolve_left hs]
-  · intro i hi
-    simp [hi]
+  exact N.portTable_apply v α x
 
 /-- The total number of call arguments is bounded by the host's charged incidences, even if
 one internal wire connects two calls or supplies both ends at the same call. -/

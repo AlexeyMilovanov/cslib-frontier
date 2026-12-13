@@ -14277,6 +14277,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWCramerExtract
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
 public import CslibFrontier.Algorithms.Lean.CSP.WeightCost
 public import CslibFrontier.Probability.Rewinding.Consistency
 public import CslibFrontier.Crypto.Computational.GMW.PolyTime

@@ -9,12 +9,10 @@ module
 
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSubstitution
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
 
 /-! Concrete tests for trivalent open bit networks: self-loop compression, single-call
-substitution, and batch call substitution. -/
+substitution, batch call substitution, and substitution in tensor powers. -/
 
 set_option linter.privateModule false
 
@@ -112,5 +110,83 @@ example : ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
   change (∑ α : Unit → Bool, ∏ v : Empty ⊕ Bool, weight (α ())) = 5
   rw [← (Equiv.funUnique Unit Bool).symm.sum_comp, Fintype.sum_bool]
   decide
+
+/-- One vertex reading one exterior bit, with value `3` on `true` and `1` on `false`. -/
+private def leg : OpenBitNetwork ℕ Unit Unit Empty where
+  src := Empty.elim
+  tgt := Empty.elim
+  site _ := ()
+  tensor _ _ x := if x () then 3 else 1
+  tensor_congr _ _ _ _ := rfl
+  exterior_congr _ _ x y h := by rw [h () rfl]
+
+private theorem leg_trivalent : leg.Trivalent := by
+  intro v
+  change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} + Nat.card {i : Unit // () = v} ≤ 3
+  simp [Nat.card_eq_fintype_card]
+
+/-- The power multiplies the copies: on all-true inputs, two copies give `3 * 3`. -/
+example : (leg.power (Fin 2)).contraction (fun _ => true) = 9 := by
+  rw [OpenBitNetwork.contraction_power]
+  simp [leg, TensorNetwork.contraction]
+
+example : (leg.power (Fin 2)).Trivalent ∧ (leg.power (Fin 2)).volume = 4 ∧ leg.ArityLE 3 := by
+  refine ⟨leg_trivalent.power _, ?_, leg_trivalent.arityLE⟩
+  rw [OpenBitNetwork.volume_power]
+  simp [OpenBitNetwork.volume]
+
+/-- Mapping scalars commutes with contraction and preserves trivalence and volume. -/
+example : (leg.map (Nat.castRingHom ℤ)).Trivalent ∧ (leg.map (Nat.castRingHom ℤ)).volume = 2 ∧
+    (leg.map (Nat.castRingHom ℤ)).contraction (fun _ => true) = 3 := by
+  refine ⟨leg_trivalent.map _, ?_, ?_⟩
+  · rw [OpenBitNetwork.volume_map]
+    simp [OpenBitNetwork.volume]
+  · rw [OpenBitNetwork.contraction_map]
+    simp [leg, TensorNetwork.contraction]
+
+/-- The uniform bound `exists_power_substitute_of_arityLE` on a network with a self-loop. -/
+example : ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
+    (M : OpenBitNetwork ℕ (Fin 2 × Unit) W F), M.Trivalent ∧ M.volume ≤ 8 ∧
+      M.contraction (fun _ => true) = 4 := by
+  have htriv : (loopWithLegs Unit).Trivalent := by
+    simp [loopWithLegs, OpenBitNetwork.Trivalent, Nat.card_eq_fintype_card]
+  obtain ⟨W, F, _, _, _, M, hM, hvol, hx⟩ :=
+    (loopWithLegs Unit).exists_power_substitute_of_arityLE (T := Fin 2) (C := 2) htriv.arityLE
+      fun P _ hP k => by
+        let D : OpenBitNetwork ℕ (Fin 2 × P) (Fin 2) Empty :=
+          { src := Empty.elim
+            tgt := Empty.elim
+            site := Prod.fst
+            tensor t _ z := k (fun p => z (t, p))
+            tensor_congr _ _ _ _ := rfl
+            exterior_congr t _ x y h := by
+              congr 1
+              funext p
+              exact h (t, p) rfl }
+        refine ⟨Fin 2, Empty, inferInstance, inferInstance, inferInstance, D, ?_, ?_, ?_⟩
+        · intro t
+          change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} +
+            Nat.card {p : Fin 2 × P // p.1 = t} ≤ 3
+          simp only [Nat.card_of_isEmpty, add_zero, zero_add]
+          exact (Nat.card_le_card_of_injective (fun p => p.val.2) fun p q h =>
+            Subtype.ext (Prod.ext (p.property.trans q.property.symm) h)).trans hP
+        · have hcard : D.volume = 2 * (1 + Nat.card P) := by
+            simp only [OpenBitNetwork.volume, Nat.card_prod, Nat.card_of_isEmpty,
+              Nat.card_eq_fintype_card, Fintype.card_fin]
+            omega
+          exact_mod_cast hcard.le
+        · intro z
+          simp [D, TensorNetwork.contraction]
+  refine ⟨W, F, inferInstance, inferInstance, inferInstance, M, hM, ?_, ?_⟩
+  · have hbound : (M.volume : ℝ) ≤
+        ((2 * (Nat.card Unit + 2 * Nat.card Unit + Nat.card Unit) : ℕ) : ℝ) := by
+      simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat] using hvol
+    exact (Nat.cast_le.mp hbound).trans (by simp [Nat.card_eq_fintype_card])
+  · rw [hx]
+    have hloop (x : Unit → Bool) : (loopWithLegs Unit).contraction x = 2 := by
+      simp only [loopWithLegs, TensorNetwork.contraction, Finset.sum_apply,
+        Fintype.prod_unique, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one]
+      decide
+    simp [hloop]
 
 end CslibFrontierTests.TensorNetwork
