@@ -3504,6 +3504,7 @@ public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentFac
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PlaceExpansion
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SubclassBarrier
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.ClippedError
