@@ -14611,6 +14611,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.MachineLearning.PACBayes.Catoni
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Exec
 public import CslibFrontier.Computability.Kolmogorov.Incompleteness
+public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public import CslibFrontier.Probability.PMF.RestrictSupport
@@ -16732,6 +16733,7 @@ public import CslibFrontier.Computability.Communication.Lifting.RareDanger
 public import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
 public import CslibFrontier.Computability.ExternalMemory.BPlusTree
 public import CslibFrontier.Computability.Complexity.Reduction.LinearApproximation
+public import CslibFrontier.Computability.Circuit.Quantum.QFT
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore.Set
 public import CslibFrontier.Computability.PolyTime.SparseMonomialJet.EquationJet
 public import CslibFrontier.Computability.WordRAM.FlatEndpoint
