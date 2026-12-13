@@ -6192,6 +6192,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Logics.Propositional.QBF.Blocks
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 public import CslibFrontier.Probability.SaksZhou.SweepNisan
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagGrid
 public import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.Chebotarev
 public import CslibFrontier.Probability.BitString.List.All
