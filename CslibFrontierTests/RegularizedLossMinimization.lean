@@ -111,7 +111,7 @@ example (D : Measure Bool) [IsProbabilityMeasure D] (A : (Fin 800 → Bool) → 
   have hr : (1 / 20 : ℝ) = √(2 * (1 : NNReal) ^ 2 / (1 ^ 2 * (800 : ℕ))) := by
     rw [show (2 * ((1 : NNReal) : ℝ) ^ 2 / (1 ^ 2 * ((800 : ℕ) : ℝ))) = (1 / 20) ^ 2 by norm_num,
       Real.sqrt_sq (by norm_num)]
-  have h := hA.integral_trueRisk_le_add_sqrt (convex_closedBall 0 1)
+  have h := hA.integral_trueRisk_le_add_sqrt
     (fun z => (convexOn_hingeLoss _ _).subset (Set.subset_univ _) (convex_closedBall 0 1))
     (fun z => (lipschitzWith_hingeLoss_feature z).lipschitzOnWith) (B := 1) (by norm_num)
     one_pos hr D (by norm_num) Integrable.of_finite (fun _ => Integrable.of_finite) hw

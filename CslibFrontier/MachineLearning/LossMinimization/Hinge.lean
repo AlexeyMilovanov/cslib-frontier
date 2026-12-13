@@ -120,7 +120,7 @@ theorem IsRLM.integral_trueRisk_hingeLoss_le {Z : Type*} [MeasurableSpace Z] {φ
     (u : E) (huint : Integrable (fun z => hingeLoss u (φ z) (y z)) D) :
     ∫ S, trueRisk (fun w z => hingeLoss w (φ z) (y z)) D (A S) ∂(Measure.pi fun _ : Fin m => D) ≤
       trueRisk (fun w z => hingeLoss w (φ z) (y z)) D u + r * ‖u‖ ^ 2 + 2 * ρ ^ 2 / (r * m) :=
-  hA.integral_trueRisk_le_tikhonov convex_univ hr (fun z => convexOn_hingeLoss (φ z) (y z))
+  hA.integral_trueRisk_le_tikhonov hr (fun z => convexOn_hingeLoss (φ z) (y z))
     (fun z => (lipschitzWith_hingeLoss_of_le (hφ z) (hy z)).lipschitzOnWith) D hm hint hint'
     (Set.mem_univ u) huint
 

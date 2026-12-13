@@ -186,7 +186,7 @@ theorem freedman_infinite_and_boundaries_checked :
 /-! ### 4. Zero-variance fast-rate (`O(log (1 / δ) / T)`) Bernstein online-to-batch check -/
 
 theorem bernstein_online_to_batch_zero_var_checked {Z : Type*} [MeasurableSpace Z]
-    (D : Measure Z) [IsProbabilityMeasure D] (T : ℕ) {δ : ℝ} (hδ : 0 < δ)
+    (D : Measure Z) [IsProbabilityMeasure D] {T : ℕ} (hT : 0 < T) {δ : ℝ} (hδ : 0 < δ)
     (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ : Fin T => D).real
       {_S : Fin T → Z | 2 * Real.log (1 / δ) / (3 * T) <
@@ -194,10 +194,10 @@ theorem bernstein_online_to_batch_zero_var_checked {Z : Type*} [MeasurableSpace 
           (T : ℝ)⁻¹ * ∑ _ : Fin T, (1 / 2 : ℝ)} ≤ δ := by
   let ℓ : Unit → Z → ℝ := fun _ _ => 1 / 2
   let w : Fin T → (Fin T → Z) → Unit := fun _ _ => ()
-  have h := measureReal_average_trueRisk_gt_le_bernstein (D := D) (T := T)
+  have h := measureReal_average_trueRisk_gt_le_bernstein (D := D) (T := T) hT
     (ℓ := ℓ) measurable_const (w := w) (fun _ => measurable_const)
     (fun _ _ _ _ _ => rfl) (a := 0) (b := 1)
-    (fun _ _ _ => ⟨by norm_num [ℓ], by norm_num [ℓ]⟩) (s2 := 0) le_rfl
+    (fun _ _ _ => ⟨by norm_num [ℓ], by norm_num [ℓ]⟩) (s2 := 0)
     (fun _ _ => by
       simp only [ℓ, w, trueRisk_def, integral_const, probReal_univ, smul_eq_mul, one_mul, sub_self,
         ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, le_rfl])
