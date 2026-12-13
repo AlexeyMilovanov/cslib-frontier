@@ -86,6 +86,14 @@ open Cslib Cslib.Crypto.RLWE
 /-- BFV MSB plaintext scaling factor `Δ = q / t`. -/
 abbrev delta (q t : ℕ) : ℕ := q / t
 
+/-- Modulo `Q`, `BFV.delta Q q * q = -(Q % q)`. -/
+theorem delta_mul_mod_eq_neg_rem (Q q : ℕ) :
+    (delta Q q : ZMod Q) * (q : ZMod Q) = -((Q % q : ℕ) : ZMod Q) := by
+  have hQ0 : ((q * delta Q q + Q % q : ℕ) : ZMod Q) = 0 := by
+    rw [delta, Nat.div_add_mod Q q, ZMod.natCast_self]
+  rw [Nat.cast_add, Nat.cast_mul, mul_comm] at hQ0
+  exact eq_neg_of_add_eq_zero_left hQ0
+
 /-- Coefficientwise canonical unsigned lift `[0, t - 1]` of a plaintext in
 `Negacyclic (ZMod t) d`. -/
 @[expose] def plainLift {d t : ℕ} (m : Negacyclic (ZMod t) d) : Negacyclic ℤ d :=

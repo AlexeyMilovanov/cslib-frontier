@@ -52,7 +52,9 @@ No primary-source internal theorem/section locators or `register_result` entries
 ## Main definitions
 
 * `Cslib.Crypto.RLWE.InspiRING.negacyclicRev`, `Cslib.Crypto.RLWE.InspiRING.negacyclicRevInv`,
-  `Cslib.Crypto.RLWE.InspiRING.negacyclicRevEquiv`: negacyclic reversal and its inverse bijection.
+  `Cslib.Crypto.RLWE.InspiRING.negacyclicRevEquiv`,
+  `Cslib.Crypto.RLWE.InspiRING.negacyclicRevFinEquiv`: negacyclic reversal, its inverse bijection,
+  and its index involution on `Fin d`.
 * `Cslib.Crypto.RLWE.InspiRING.KeyBundle`, `Cslib.Crypto.RLWE.InspiRING.IsKeyBundle`: two-key
   InspiRING automorphism key bundle `(ksk5, kskNeg)` and its integer-error invariant.
 * `Cslib.Crypto.RLWE.InspiRING.fiveChainSteps`, `Cslib.Crypto.RLWE.InspiRING.fiveChainNoise`,
@@ -68,8 +70,10 @@ No primary-source internal theorem/section locators or `register_result` entries
 ## Main results
 
 * `Cslib.Crypto.RLWE.InspiRING.rotMatrix_zero_eq_negacyclicRevInv`,
-  `Cslib.Crypto.RLWE.InspiRING.coeffs_zero_negacyclicRev_mul`: row-`0` `rotMatrix` identification
-  and LWE inner-product embedding.
+  `Cslib.Crypto.RLWE.InspiRING.rotMatrix_negacyclicRev_eq_transpose`,
+  `Cslib.Crypto.RLWE.InspiRING.coeffs_negacyclicRev_revFin`,
+  `Cslib.Crypto.RLWE.InspiRING.coeffs_zero_negacyclicRev_mul`: `rotMatrix` transpose/row-`0`
+  identities and LWE inner-product embedding.
 * `Cslib.Crypto.RLWE.InspiRING.fiveChainSteps_phase`,
   `Cslib.Crypto.RLWE.InspiRING.abs_fiveChainNoise_le`: exact phase and linear-in-`steps` `ℓ_∞`
   noise bound for the Horner `⟨5⟩`-chain.
@@ -183,6 +187,82 @@ theorem rotMatrix_zero_eq_negacyclicRevInv {R : Type*} [Ring R] {d : ℕ} (hd : 
     exact congrArg p (Fin.ext (by simp [h0]))
   · rw [dite_eq_right (by omega : ¬ j.val ≤ 0), dite_eq_right h0]
     exact congrArg (fun x => -p x) (Fin.ext (by simp))
+
+/-- Canonical index involution `i ↦ (if i = 0 then 0 else d - i)` on `Fin d` (coinciding with
+`Equiv.neg (Fin d)` when `[NeZero d]` without requiring `NeZero d`). -/
+def negacyclicRevFinEquiv (d : ℕ) : Fin d ≃ Fin d :=
+  let f : Fin d → Fin d := fun i => if h : i.val = 0 then i else ⟨d - i.val, by omega⟩
+  have hinv : Function.Involutive f := fun i => by
+    by_cases h0 : i.val = 0
+    · simp [f, h0]
+    · have hne : d - i.val ≠ 0 := by omega
+      simp only [f, dite_eq_right h0, dite_eq_right hne]
+      refine Fin.ext ?_
+      dsimp
+      omega
+  ⟨f, f, hinv, hinv⟩
+
+/-- At index `0`, `negacyclicRevFinEquiv` fixes `0`. -/
+@[simp] theorem negacyclicRevFinEquiv_val_zero {d : ℕ} {i : Fin d} (h0 : i.val = 0) :
+    negacyclicRevFinEquiv d i = i := by
+  simp [negacyclicRevFinEquiv, h0]
+
+/-- At nonzero index `i`, `(negacyclicRevFinEquiv d i).val = d - i.val`. -/
+theorem negacyclicRevFinEquiv_val_ne_zero {d : ℕ} {i : Fin d} (h0 : i.val ≠ 0) :
+    (negacyclicRevFinEquiv d i).val = d - i.val := by
+  simp [negacyclicRevFinEquiv, h0]
+
+/-- `negacyclicRevFinEquiv d` is an involution. -/
+theorem negacyclicRevFinEquiv_involutive (d : ℕ) :
+    Function.Involutive (negacyclicRevFinEquiv d) := by
+  exact (negacyclicRevFinEquiv d).left_inv
+
+/-- `negacyclicRevFinEquiv d` is its own inverse. -/
+@[simp] theorem negacyclicRevFinEquiv_symm (d : ℕ) :
+    (negacyclicRevFinEquiv d).symm = negacyclicRevFinEquiv d := by
+  rfl
+
+/-- Evaluating `(negacyclicRev a).coeffs` at `negacyclicRevFinEquiv d i` yields `a i` for `i = 0`
+and `-a i` for `i ≠ 0`. -/
+theorem coeffs_negacyclicRev_revFin {R : Type*} [Ring R] {d : ℕ} (a : Fin d → R) (i : Fin d) :
+    (negacyclicRev a).coeffs (negacyclicRevFinEquiv d i) =
+      if i.val = 0 then a i else -a i := by
+  by_cases h0 : i.val = 0
+  · rw [negacyclicRevFinEquiv_val_zero h0, coeffs_negacyclicRev, dite_eq_left h0, ite_eq_left h0]
+  · have hne : (negacyclicRevFinEquiv d i).val ≠ 0 := by
+      rw [negacyclicRevFinEquiv_val_ne_zero h0]
+      omega
+    have hidx : (⟨d - (negacyclicRevFinEquiv d i).val, by omega⟩ : Fin d) = i := by
+      ext
+      simp only [negacyclicRevFinEquiv_val_ne_zero h0]
+      omega
+    rw [coeffs_negacyclicRev, dite_eq_right hne, hidx, ite_eq_right h0]
+
+/-- `rotMatrix (negacyclicRev a).coeffs` is the matrix transpose `(rotMatrix a)ᵀ` for any
+coefficient ring `R`. -/
+theorem rotMatrix_negacyclicRev_eq_transpose {R : Type*} [Ring R] {d : ℕ} (a : Fin d → R) :
+    rotMatrix (negacyclicRev a).coeffs = (rotMatrix a)ᵀ := by
+  ext k j
+  simp only [Matrix.transpose_apply, rotMatrix, Matrix.of_apply, coeffs_negacyclicRev]
+  by_cases hjk : j.val ≤ k.val
+  · rw [dite_eq_left hjk]
+    by_cases hkj : k.val ≤ j.val
+    · have h0 : k.val - j.val = 0 := by omega
+      rw [dite_eq_left h0, dite_eq_left hkj]
+      refine congrArg a (Fin.ext ?_)
+      dsimp
+      omega
+    · have hne0 : k.val - j.val ≠ 0 := by omega
+      rw [dite_eq_right hne0, dite_eq_right hkj]
+      refine congrArg (fun x => -a x) (Fin.ext ?_)
+      dsimp
+      omega
+  · have hkj : k.val ≤ j.val := by omega
+    have hne0 : d + k.val - j.val ≠ 0 := by omega
+    rw [dite_eq_right hjk, dite_eq_right hne0, dite_eq_left hkj, neg_neg]
+    refine congrArg a (Fin.ext ?_)
+    dsimp
+    omega
 
 /-- Negacyclic inner-product embedding: the constant coefficient of `negacyclicRev a * s` equals
 the LWE dot product `a ⬝ᵥ s.coeffs`. -/

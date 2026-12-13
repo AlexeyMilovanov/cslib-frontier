@@ -8640,6 +8640,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
 public import CslibFrontier.Computability.PropertyTesting.Distribution.IdentityReduction
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Schedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Phase
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Hints
 public import CslibFrontier.Computability.LocallyDecodable.Relaxed
 public import CslibFrontier.GameTheory.Mechanism.ApproximateSeparation
 public import CslibFrontier.Computability.Circuit.Boolean.Conondeterministic

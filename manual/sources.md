@@ -252,6 +252,15 @@ George A. Akerlof.
 *The Quarterly Journal of Economics* 84(3), 488–500, 1970. https://doi.org/10.2307/1879431 . Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 648); the journal PDF was not directly inspected.
 Cited by [Security/AdverseSelection.lean](../CslibFrontier/GameTheory/Security/AdverseSelection.lean) for the adverse-selection lemons-market unraveling model, whose 50-good / 50-lemon exposition was checked firsthand in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.3.2, p. 638.
 
+<a id="akhavanmahdavipatelseoyeo2026epochpir"></a>
+## akhavanmahdavipatelseoyeo2026epochpir
+
+Rasoul Akhavan Mahdavi, Sarvar Patel, Joon Young Seo, and Kevin Yeo.
+"EpochPIR: Low Amortized Communication PIR at Near-Optimal Throughput."
+Cryptology ePrint Archive, Paper 2026/3025, 2026 (bibliography key `AkhavanMahdaviPatelSeoYeo2026EpochPIR`), https://eprint.iacr.org/2026/3025.
+Bibliographic metadata only; the primary PDF was not locally inspected for internal theorem, lemma, or section locators.
+Cited as a background reference by [EpochPIR/Hints.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Hints.lean) without primary-source theorem registration.
+
 <a id="akiangaubertvannucci2023"></a>
 ## akiangaubertvannucci2023
 
