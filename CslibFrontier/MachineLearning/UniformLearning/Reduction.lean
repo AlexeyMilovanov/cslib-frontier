@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
-import CslibFrontier.Computability.DecisionTree.Cost
+import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -121,13 +120,7 @@ theorem learns_reduce [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ
   set ok : Set (Ω × T) := {ω | uniformError f ((reduce A s post ω).eval f) ≤ ε}
   -- the first stage succeeds with probability at least `p`
   have hgood : p ≤ (μ.toOuterMeasure good).toReal := by
-    have hbad : (μ.toOuterMeasure goodᶜ).toReal ≤ 1 - p := by
-      have hc : goodᶜ = {ω | ε' < uniformError (amp f) ((A ω).eval (amp f))} := Set.ext fun _ => by
-        simp [good]
-      rw [hc]
-      exact ENNReal.toReal_le_of_le_ofReal (by linarith) (learns_iff.1 hA (amp f) ⟨f, hf, rfl⟩)
-    rw [PMF.toOuterMeasure_toReal_compl] at hbad
-    linarith
+    linarith [hA.le_toReal_toOuterMeasure (sub_nonneg.2 hp) ⟨f, hf, rfl⟩]
   -- from a good first stage, the post-processing succeeds with probability at least `ρ`
   have hstep : ∀ ω ∈ μ.support, ω ∈ good →
       ρ ≤ (((PMF.uniformOfFintype T).map (ω, ·)).toOuterMeasure ok).toReal := by

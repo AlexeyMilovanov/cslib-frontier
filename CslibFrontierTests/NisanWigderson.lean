@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.AmpGeneratorCircuit
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.BitPolynomial
+import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.MXCircuit
 import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
 import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson.BestOf

@@ -25,7 +25,7 @@ random examples by the low-degree algorithm
   trees with at most `L` leaves.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -34,7 +34,7 @@ open PACLearning
 variable (ι : Type*)
 
 /-- The functions computed by decision trees with at most `L` leaves. -/
-def decisionTreeClass (L : ℕ) : ConceptClass (ι → Bool) Bool :=
+@[expose] def decisionTreeClass (L : ℕ) : ConceptClass (ι → Bool) Bool :=
   {f | ∃ t : DecisionTree ι Bool, t.Computes f ∧ t.leafCount ≤ L}
 
 end Cslib.MachineLearning.UniformLearning

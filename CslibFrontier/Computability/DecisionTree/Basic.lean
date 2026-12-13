@@ -263,6 +263,14 @@ theorem eval_queryAll (f : (ι → Bool) → β) (l : List ι) (a x : ι → Boo
     (queryAll f l a).eval x = f fun j => if j ∈ l then x j else a j :=
   eval_graft l _ a x
 
+/-- If `f` depends only on the values at the variables of `l`, the tree `queryAll f l a` computes
+`f`, whatever the starting assignment `a`. -/
+theorem eval_queryAll_of_congr {f : (ι → Bool) → β} {l : List ι}
+    (hf : ∀ g g' : ι → Bool, (∀ j ∈ l, g j = g' j) → f g = f g') (a x : ι → Bool) :
+    (queryAll f l a).eval x = f x := by
+  rw [eval_queryAll]
+  exact hf _ _ fun j hj => ite_eq_left_iff.2 fun h => absurd hj h
+
 theorem depth_queryAll_le (f : (ι → Bool) → β) (l : List ι) (a : ι → Bool) :
     (queryAll f l a).depth ≤ l.length := by
   simpa [queryAll] using depth_graft_le l (fun b => leaf (f b)) a (d := 0) fun _ => le_rfl

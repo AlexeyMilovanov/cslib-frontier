@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Exact learning of low-degree functions
@@ -67,7 +65,7 @@ Checked clients recover the one-bit dictator from balanced and unbalanced sample
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -146,18 +144,9 @@ theorem exactLowDegreeLearner_learns {k m : ℕ} (hk : 1 ≤ k) {δ : ℝ} (hδ 
     Learns (exactLowDegreeLearner ι k m) {f | (fun x => signVal (f x)) ∈ lowDegree ℝ ι k} 0 δ := by
   rw [learns_iff]
   intro f hf
-  rcases le_or_gt 1 δ with hδ1 | hδ1
-  · exact (Probability.PMF.toOuterMeasure_le_one _ _).trans
-      (by simpa using ENNReal.ofReal_le_ofReal hδ1)
   set T : Finset (Finset ι) := {S : Finset ι | #S ≤ k}
-  set N : ℝ := (#T : ℝ)
-  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (card_filter_card_le_pos k)
-  have hN : 0 < N := one_pos.trans_le hN1
-  have hm_pos : 0 < m := by
-    have hlog : 0 < Real.log (2 * N / δ) := Real.log_pos ((one_lt_div hδ).mpr (by linarith))
-    exact Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
+  have hN1 : (1 : ℝ) ≤ #T := Nat.one_le_cast.2 (card_filter_card_le_pos k)
   set γ : ℝ := 1 / 2 ^ k
-  have hγ : 0 ≤ γ := by positivity
   have hγsq : γ ^ 2 = 1 / 4 ^ k := by
     rw [one_div_pow, ← pow_mul, mul_comm, pow_mul]; norm_num
   -- if every estimate is within `γ`, the hypothesis is `f`
@@ -170,12 +159,11 @@ theorem exactLowDegreeLearner_learns {k m : ℕ} (hk : 1 ≤ k) {δ : ℝ} (hδ 
     simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
     simp [Set.mem_ofPred_eq, exactLowDegreeLearner, uniformError_self,
       exactLowDegreeHypothesis_eq hk hf fun S hS => hgood S (mem_filter.2 ⟨mem_univ S, hS⟩)] at hx
-  refine (MeasureTheory.measure_mono hsub).trans
-    ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm_pos f T hγ).trans
-      (ENNReal.ofReal_le_ofReal ?_))
-  rw [hγsq, show N * (2 * Real.exp (-(m * (1 / 4 ^ k)) / 2)) =
-      2 * N * Real.exp (-(1 / (2 * 4 ^ k) * m)) by ring_nf]
-  exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
-    (by rw [div_div_eq_mul_div, div_one]; linarith)
+  refine toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
+    (MeasureTheory.measure_mono hsub).trans
+      ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm_pos f T (by positivity)).trans_eq ?_)
+  rw [hγsq]
+  congr 1
+  ring_nf
 
 end Cslib.MachineLearning.UniformLearning

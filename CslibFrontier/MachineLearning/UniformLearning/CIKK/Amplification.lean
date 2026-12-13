@@ -123,13 +123,16 @@ theorem eval_glAmpQuery (f : BooleanFunction n) (y : BitString (k * n + k)) :
 theorem depth_glAmpQuery_le (y : BitString (k * n + k)) : (glAmpQuery (n := n) k y).depth ≤ k :=
   (DecisionTree.depth_queryAll_le _ _ _).trans (by simp)
 
+/-- Direct-product decoder seed: a set `P` of `s` positions in `Fin k`, a tuple `b₀` of `k`
+blocks of `n` bits, and `m` trials. -/
+abbrev DPSeed (n k s m : ℕ) : Type :=
+  ↥(univ.powersetCard s : Finset (Finset (Fin k))) × (Fin k → BitString n) ×
+    (Fin m → Trial (BitString n) k)
+
 /-- The extra seed of the reconstruction: Goldreich–Levin masks and a guess of their parities,
-then a direct-product seed, with a set `P` of `s` positions, a tuple `b₀` of `k` blocks and `m`
-trials. -/
+then a direct-product seed `DPSeed n k s m`. -/
 abbrev AmpSeed (n k s m K : ℕ) : Type :=
-  ((Fin K → BitString k) × BitString K) ×
-    (↥(univ.powersetCard s : Finset (Finset (Fin k))) × (Fin k → BitString n) ×
-      (Fin m → Trial (BitString n) k))
+  ((Fin K → BitString k) × BitString K) × DPSeed n k s m
 
 /-- The extra seed is nonempty when `0 < k` and `s ≤ k`. -/
 theorem nonempty_ampSeed (n k s m K : ℕ) [NeZero k] [Fact (s ≤ k)] :
@@ -170,12 +173,6 @@ theorem queriesAtMost_ampLearner {A : QueryLearner (Fin (k * n + k)) Ω} {q : �
     (hA : A.QueriesAtMost q) (s m K : ℕ) : (ampLearner A s m K).QueriesAtMost (q * k) :=
   QueryLearner.queriesAtMost_reduce _ hA depth_glAmpQuery_le
 
-/-- A hypothesis that differs from `f` on at most `ε 2^n` points has error at most `ε`. -/
-private theorem uniformError_le_iff (f h : BooleanFunction n) (ε : ℝ) :
-    uniformError f h ≤ ε ↔ (#{x | h x ≠ f x} : ℝ) ≤ ε * Fintype.card (BitString n) := by
-  rw [uniformError, hammingDist, BitString.card, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
-    div_le_iff₀ (by positivity)]
-
 /-- **Direct-product decoding, seed density form.** If `C'` agrees with the direct product of `f`
 on a `δ` fraction of the tuples, then a `δ / 8` fraction of the direct-product seeds decode `f`
 with error at most `ε`. -/
@@ -185,13 +182,11 @@ private theorem dens_filter_dpDecode_uniformError_le {s m : ℕ} [NeZero k]
     (hG : δ * (2 : ℝ) ^ (k * n) ≤ #{y : Fin k → BitString n | ∀ j, C' y j = f (y j)})
     (hsk : 2 * s ≤ k) (hs : 64 / ε * Real.log (512 / (ε * δ ^ 2)) ≤ s)
     (hm : 16 / δ * Real.log (8 / ε) ≤ m) :
-    δ / 8 ≤ (dens {τ : ↥(univ.powersetCard s : Finset (Finset (Fin k))) × (Fin k → BitString n) ×
-      (Fin m → Trial (BitString n) k) |
+    δ / 8 ≤ (dens {τ : DPSeed n k s m |
         uniformError f (dpDecode C' false τ.1 τ.2.1 τ.2.2) ≤ ε} : ℝ) := by
   have : Fact (s ≤ k) := ⟨by omega⟩
   obtain ⟨τ₀⟩ := nonempty_ampSeed n k s m 0
-  have hT : (0 : ℝ) < Fintype.card (↥(univ.powersetCard s : Finset (Finset (Fin k))) ×
-      (Fin k → BitString n) × (Fin m → Trial (BitString n) k)) := by
+  have hT : (0 : ℝ) < Fintype.card (DPSeed n k s m) := by
     exact_mod_cast Fintype.card_pos_iff.2 ⟨τ₀.2⟩
   have hG' : δ * (Fintype.card (BitString n) : ℝ) ^ k ≤ #(agreeing C' f) := by
     have hag : agreeing C' f = ({y | ∀ j, C' y j = f (y j)} : Finset (Fin k → BitString n)) :=
@@ -199,8 +194,7 @@ private theorem dens_filter_dpDecode_uniformError_le {s m : ℕ} [NeZero k]
     rw [hag, BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, mul_comm n k]
     exact hG
   have hhead := card_filter_seed_dpDecode_err_le_ge C' f false hε hδ hε1 hδ1 hG' hsk hs hm
-  have hbij : #{τ : ↥(univ.powersetCard s : Finset (Finset (Fin k))) × (Fin k → BitString n) ×
-        (Fin m → Trial (BitString n) k) | uniformError f (dpDecode C' false τ.1 τ.2.1 τ.2.2) ≤ ε} =
+  have hbij : #{τ : DPSeed n k s m | uniformError f (dpDecode C' false τ.1 τ.2.1 τ.2.2) ≤ ε} =
       #((univ.powersetCard s ×ˢ
         (univ : Finset ((Fin k → BitString n) × (Fin m → Trial (BitString n) k)))).filter
           fun (P, b₀, v) => (#{x | dpDecode C' false P b₀ v x ≠ f x} : ℝ) ≤
@@ -258,8 +252,7 @@ theorem learns_ampLearner {s : ℕ} [NeZero k] [Fact (s ≤ k)] {A : QueryLearne
   have hprod := Cslib.Probability.mul_le_dens_filter_prod
     (fun mg : (Fin K → BitString k) × BitString K => γ / 2 ^ (K + 3) * 2 ^ (k * n) ≤
       (#{y : Fin k → BitString n | ∀ i, glAmpCandidate h mg.1 mg.2 y i = f (y i)} : ℝ))
-    (fun mg (τ : ↥(univ.powersetCard s : Finset (Finset (Fin k))) × (Fin k → BitString n) ×
-      (Fin m → Trial (BitString n) k)) =>
+    (fun mg (τ : DPSeed n k s m) =>
         uniformError f (dpDecode (glAmpCandidate h mg.1 mg.2) false τ.1 τ.2.1 τ.2.2) ≤ ε)
     (by positivity) hgl fun mg hmg =>
       dens_filter_dpDecode_uniformError_le _ f hε hδ₀ hε1 hδ₀1 hmg hsk hs hm

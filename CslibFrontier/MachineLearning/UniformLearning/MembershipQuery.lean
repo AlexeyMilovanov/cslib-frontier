@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import Mathlib.Data.Finset.Density
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -34,9 +35,7 @@ whose learners see only labelled samples.
 
 A *non-adaptive* learner chooses its query points from the seed alone, and then computes its
 hypothesis from the answers (`UniformLearning.QueryLearner.ofNonadaptive`); it makes as many
-queries as it lists points (`UniformLearning.QueryLearner.depth_ofNonadaptive_le`). A query tree
-that queries a list of points and then applies a function of the answers computes that function
-when it depends only on the queried values (`DecisionTree.eval_queryAll_of_congr`).
+queries as it lists points (`UniformLearning.QueryLearner.depth_ofNonadaptive_le`).
 
 ## Main definitions
 
@@ -53,8 +52,6 @@ when it depends only on the queried values (`DecisionTree.eval_queryAll_of_congr
 
 ## Main results
 
-* `Cslib.DecisionTree.eval_queryAll_of_congr`: a non-adaptive query tree computes a function of
-  the queried values.
 * `Cslib.MachineLearning.UniformLearning.QueryLearner.eval_ofNonadaptive`,
   `Cslib.MachineLearning.UniformLearning.QueryLearner.depth_ofNonadaptive_le`: the hypothesis and
   the query count of a non-adaptive learner.
@@ -70,19 +67,7 @@ when it depends only on the queried values (`DecisionTree.eval_queryAll_of_congr
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
-
-namespace Cslib.DecisionTree
-
-/-- If `f` depends only on the values at the variables of `l`, the tree `queryAll f l a` computes
-`f`, whatever the starting assignment `a`. -/
-theorem eval_queryAll_of_congr {ι β : Type*} [DecidableEq ι] {f : (ι → Bool) → β} {l : List ι}
-    (hf : ∀ g g' : ι → Bool, (∀ j ∈ l, g j = g' j) → f g = f g') (a x : ι → Bool) :
-    (queryAll f l a).eval x = f x := by
-  rw [eval_queryAll]
-  exact hf _ _ fun j hj => ite_eq_left_iff.2 fun h => absurd hj h
-
-end Cslib.DecisionTree
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -101,7 +86,7 @@ abbrev QueryLearner : Type _ :=
 namespace QueryLearner
 
 /-- The learner `A` makes at most `q` membership queries on every seed and every target. -/
-def QueriesAtMost (A : QueryLearner ι Ω) (q : ℕ) : Prop :=
+@[expose] def QueriesAtMost (A : QueryLearner ι Ω) (q : ℕ) : Prop :=
   ∀ ω, (A ω).depth ≤ q
 
 section Learns
@@ -130,6 +115,20 @@ theorem learns_iff {A : QueryLearner ι Ω} {μ : PMF Ω} {C : ConceptClass (ι 
       ∀ f ∈ C, μ.toOuterMeasure {ω | ε < uniformError f ((A ω).eval f)} ≤ ENNReal.ofReal δ := by
   simp_rw [Learns, PMF.toOuterMeasure_map_apply]
   rfl
+
+/-- If `A` learns `C` with error `ε` and failure probability at most `δ ≥ 0`, then for every
+target `f ∈ C` the seeds on which `A` outputs a hypothesis of error at most `ε` have probability
+at least `1 - δ`. -/
+theorem Learns.le_toReal_toOuterMeasure {A : QueryLearner ι Ω} {μ : PMF Ω}
+    {C : ConceptClass (ι → Bool) Bool} {ε δ : ℝ} (hA : A.Learns μ C ε δ) (hδ : 0 ≤ δ)
+    {f : (ι → Bool) → Bool} (hf : f ∈ C) :
+    1 - δ ≤ (μ.toOuterMeasure {ω | uniformError f ((A ω).eval f) ≤ ε}).toReal := by
+  have hc : ({ω | uniformError f ((A ω).eval f) ≤ ε} : Set Ω)ᶜ =
+      {ω | ε < uniformError f ((A ω).eval f)} := Set.ext fun _ => by simp
+  have hbad : (μ.toOuterMeasure {ω | uniformError f ((A ω).eval f) ≤ ε}ᶜ).toReal ≤ δ :=
+    hc ▸ ENNReal.toReal_le_of_le_ofReal hδ (learns_iff.1 hA f hf)
+  rw [PMF.toOuterMeasure_toReal_compl] at hbad
+  linarith
 
 /-- **Learning from a density bound.** With uniform seeds from a finite type, a learner learns `C`
 with error `ε` and confidence `p` if, for every target in `C`, the seeds on which its hypothesis

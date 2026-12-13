@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Uniform
-public import Cslib.Probability.PMF
 
 /-!
 # Low-agreement `P/poly`-natural properties from accurate small-seed learners
@@ -146,12 +143,9 @@ theorem sub_le_dens_lowAgreement {A : QueryLearner ι Ω} {q : ℕ} (hA : A.Quer
     exact le_expect univ_nonempty fun g _ => hpt g
   linarith
 
-end Cslib.MachineLearning.UniformLearning.QueryLearner
+section TruthTable
 
-namespace Cslib.MachineLearning.UniformLearning.QueryLearner
-
-open Cslib.Circuits Cslib.Circuits.Boolean Cslib.MCSP Cslib.Crypto.PRG Finset
-open scoped BigOperators
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.MCSP Cslib.Crypto.PRG
 
 variable {n : ℕ} {Ω : Type*} [Fintype Ω] [Nonempty Ω]
 
@@ -202,6 +196,8 @@ theorem complexity_truthTableTest_lowAgreement_le {A : QueryLearner (Fin n) Ω} 
   rw [htest]
   exact (complexity_not_le _).trans (Nat.add_le_add_right
     (complexity_threshold_pi_le_of_le f fun i => htst _ _) 1)
+
+end TruthTable
 
 end Cslib.MachineLearning.UniformLearning.QueryLearner
 

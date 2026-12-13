@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
+public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Queries
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
+import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 
 /-!
 # Single-run query-count step toward Nisan–Wigderson reconstruction learning
@@ -90,12 +91,15 @@ variable (D : Design ℓ n a m) (test : (Fin m → Bool) → Bool)
 
 /-- Run on the target `f`, the learner outputs the guess of its seed. -/
 theorem eval_nwLearner (f : (Fin n → Bool) → Bool) (t : Trial ℓ m) :
-    (nwLearner D test t).eval f = trialGuess D f test t :=
-  QueryLearner.eval_ofNonadaptive (fun _ _ _ h => trialGuess_congr D h) f t
+    (nwLearner D test t).eval f = trialGuess D f test t := by
+  rw [nwLearner]
+  exact QueryLearner.eval_ofNonadaptive (points := trialPoints D)
+    (hyp := fun g t => trialGuess D g test t) (fun _ _ _ h => trialGuess_congr D h) f t
 
 /-- The learner makes at most `m 2 ^ a` queries. -/
-theorem nwLearner_queriesAtMost : (nwLearner D test).QueriesAtMost (m * 2 ^ a) := fun t =>
-  (QueryLearner.depth_ofNonadaptive_le _ _ t).trans (length_trialPoints_le D t)
+theorem nwLearner_queriesAtMost : (nwLearner D test).QueriesAtMost (m * 2 ^ a) := fun t => by
+  rw [nwLearner]
+  exact (QueryLearner.depth_ofNonadaptive_le _ _ t).trans (length_trialPoints_le D t)
 
 /-- **Small hypotheses.** On every seed and every target, the hypothesis has De Morgan circuit
 complexity at most that of the test plus `m * (2 ^ a * (2 * a + 3) + 1) + 1`. -/

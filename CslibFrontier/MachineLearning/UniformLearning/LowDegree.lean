@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
-public import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Probability.Concentration
+import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -83,7 +84,7 @@ open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
   variables*][Hoeffding1963]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -98,7 +99,8 @@ variable [Fintype ι] [DecidableEq ι]
 
 /-- The empirical Fourier coefficient on `S` of a sample of labelled examples `(x_j, y_j)`: the
 average of `y_j χ_S(x_j)` over the examples, reading the labels as signs. -/
-noncomputable def empiricalCoeff (e : LabeledSample (ι → Bool) Bool m) (S : Finset ι) : ℝ :=
+@[expose] noncomputable def empiricalCoeff (e : LabeledSample (ι → Bool) Bool m)
+    (S : Finset ι) : ℝ :=
   (∑ j, signVal (e j).2 * chi ℝ S (e j).1) / m
 
 /-- The hypothesis of the low-degree algorithm of degree `t`: the sign of the empirical Fourier
@@ -149,6 +151,21 @@ theorem uniform_exists_abs_empiricalCoeff_sub_ge_le (hm : 0 < m) (f : (ι → Bo
 
 /-! ### The low-degree algorithm -/
 
+/-- If every estimated coefficient `c S` for `S ∈ T` is within `γ` of `f̂(S)`, then rounding the
+truncated expansion `∑ S ∈ T, c S * χ_S` has uniform error at most `#T * γ ^ 2` plus the Fourier
+weight of `f` off `T`. -/
+theorem uniformError_signRound_sum_mul_chi_le (f : (ι → Bool) → Bool) (T : Finset (Finset ι))
+    (c : Finset ι → ℝ) {γ : ℝ}
+    (hc : ∀ S ∈ T, |c S - fourierCoeff (fun x => signVal (f x)) S| ≤ γ) :
+    uniformError f (signRound fun x => ∑ S ∈ T, c S * chi ℝ S x) ≤
+      #T * γ ^ 2 + ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
+  refine (hammingDist_signRound_sum_mul_chi_div_le f T c).trans (add_le_add ?_ le_rfl)
+  calc ∑ S ∈ T, (fourierCoeff (fun x => signVal (f x)) S - c S) ^ 2
+      ≤ ∑ _S ∈ T, γ ^ 2 := sum_le_sum fun S hS => by
+        rw [← sq_abs, abs_sub_comm]
+        exact pow_le_pow_left₀ (abs_nonneg _) (hc S hS) 2
+    _ = #T * γ ^ 2 := by rw [sum_const, nsmul_eq_mul]
+
 /-- Failure-probability bound for the noncomputable `lowDegreeHypothesis` on uniform random examples
 (statistical error step, with machine running time open on
 [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). If the Fourier weight of
@@ -178,18 +195,14 @@ theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bo
     intro x hx
     by_contra hgood
     simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
-    have herr := hammingDist_signRound_sum_mul_chi_div_le f T (empiricalCoeff (examples f x))
+    have herr := uniformError_signRound_sum_mul_chi_le f T (empiricalCoeff (examples f x))
+      fun S hS => (hgood S hS).le
     rw [hT, compl_filter] at herr
     simp only [not_le] at herr
-    have hest : ∑ S ∈ T, (fourierCoeff F S - empiricalCoeff (examples f x) S) ^ 2 ≤ ε / 2 := by
-      calc ∑ S ∈ T, (fourierCoeff F S - empiricalCoeff (examples f x) S) ^ 2
-          ≤ ∑ _S ∈ T, γ ^ 2 := sum_le_sum fun S hS => by
-            rw [← sq_abs, abs_sub_comm]
-            exact pow_le_pow_left₀ (abs_nonneg _) (hgood S hS).le 2
-        _ = ε / 2 := by
-            rw [sum_const, nsmul_eq_mul, hγsq]
-            change N * (ε / (2 * N)) = ε / 2
-            field_simp
+    have hest : (#T : ℝ) * γ ^ 2 = ε / 2 := by
+      rw [hγsq]
+      change N * (ε / (2 * N)) = ε / 2
+      field_simp
     exact absurd hx (not_lt.2 (herr.trans (by linarith)))
   refine (μ.mono hsub).trans ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm f T hγ).trans_eq ?_)
   rw [hγsq]
@@ -197,6 +210,25 @@ theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bo
   change N * (2 * Real.exp (-(m * (ε / (2 * N))) / 2)) = 2 * N * Real.exp (-(m * ε) / (4 * N))
   rw [show -(m * (ε / (2 * N))) / 2 = -(m * ε) / (4 * N) by field_simp; ring]
   ring
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- Turn a positive-sample exponential tail bound `K * exp (-(m / b))` into a confidence bound `δ`
+once `m ≥ b * log (K / δ)` with `1 ≤ K`, handling `δ ≥ 1` automatically and deriving `0 < m`
+when `δ < 1`. -/
+theorem toOuterMeasure_le_ofReal_of_mul_log {α : Type*} {μ : PMF α} {S : Set α} {m : ℕ}
+    {K b δ : ℝ} (hK : 1 ≤ K) (hb : 0 < b) (hδ : 0 < δ)
+    (hm : b * Real.log (K / δ) ≤ m)
+    (htail : 0 < m → μ.toOuterMeasure S ≤ ENNReal.ofReal (K * Real.exp (-((m : ℝ) / b)))) :
+    μ.toOuterMeasure S ≤ ENNReal.ofReal δ := by
+  rcases le_or_gt 1 δ with hδ1 | hδ1
+  · exact (PMF.toOuterMeasure_le_one μ S).trans (by simpa using ENNReal.ofReal_le_ofReal hδ1)
+  have hKpos : 0 < K := one_pos.trans_le hK
+  have hlog : 0 < Real.log (K / δ) := Real.log_pos ((one_lt_div hδ).mpr (by linarith))
+  have hm_pos : 0 < m := Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
+  refine (htail hm_pos).trans (ENNReal.ofReal_le_ofReal ?_)
+  rw [show -((m : ℝ) / b) = -(b⁻¹ * m) by ring]
+  exact Real.mul_exp_neg_le_of_log le_rfl hKpos (inv_pos.2 hb) hδ
+    (by rwa [div_inv_eq_mul, mul_comm])
 
 /-- Sample-complexity (statistical uniform-learning) step on the noncomputable `lowDegreeLearner`
 toward the low-degree algorithm of [LinialMansourNisan1993] and [O'Donnell, Section 3.4 (The
@@ -215,18 +247,10 @@ theorem lowDegreeLearner_learns {t m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 
     Learns (lowDegreeLearner ι t m) C ε δ := by
   rw [learns_iff]
   intro f hf
-  rcases le_or_gt 1 δ with hδ1 | hδ1
-  · exact (PMF.toOuterMeasure_le_one _ _).trans (by simpa using ENNReal.ofReal_le_ofReal hδ1)
-  set N : ℝ := (#{S : Finset ι | #S ≤ t} : ℝ)
-  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (card_filter_card_le_pos t)
-  have hN : 0 < N := one_pos.trans_le hN1
-  have hm_pos : 0 < m := by
-    have hlog : 0 < Real.log (2 * N / δ) := Real.log_pos ((one_lt_div hδ).mpr (by linarith))
-    exact Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
-  refine (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos hε.le (hC f hf)).trans
-    (ENNReal.ofReal_le_ofReal ?_)
-  rw [show -(m * ε) / (4 * N) = -(ε / (4 * N) * m) by ring]
-  exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
-    (hm.trans_eq' (by rw [div_div_eq_mul_div]; ring))
+  have hN1 : (1 : ℝ) ≤ #{S : Finset ι | #S ≤ t} := Nat.one_le_cast.2 (card_filter_card_le_pos t)
+  refine toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
+    (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos hε.le (hC f hf)).trans_eq ?_
+  congr 3
+  field_simp
 
 end Cslib.MachineLearning.UniformLearning

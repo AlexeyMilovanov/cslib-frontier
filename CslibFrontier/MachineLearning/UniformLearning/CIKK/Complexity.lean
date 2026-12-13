@@ -132,6 +132,19 @@ theorem nwTerm_le (ℓ : ℕ) :
     _ ≤ 8 * (2 ^ ℓ) ^ 3 := by gcongr; exact Nat.sub_le _ _
     _ = 2 ^ (3 * ℓ + 3) := by ring
 
+/-- Quadratic bound for the `2 ^ K - 1` Goldreich–Levin candidate gate terms:
+`(2 ^ K - 1) * X + 2 * (2 ^ K - 1) * (2 ^ K + 1) ≤ (2 ^ K) ^ 2 * X + 4 * (2 ^ K) ^ 2`. -/
+theorem glCandidateTerm_le (K X : ℕ) :
+    (2 ^ K - 1) * X + 2 * (2 ^ K - 1) * (2 ^ K + 1) ≤ (2 ^ K) ^ 2 * X + 4 * (2 ^ K) ^ 2 := by
+  set B := 2 ^ K
+  have hB1 : 1 ≤ B := Nat.one_le_two_pow
+  have h1 : (B - 1) * X ≤ B ^ 2 * X :=
+    Nat.mul_le_mul_right X ((Nat.sub_le B 1).trans (Nat.le_self_pow (by decide) B))
+  have h2 : 2 * (B - 1) * (B + 1) ≤ 4 * B ^ 2 :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.sub_le B 1)) (by omega : B + 1 ≤ 2 * B)).trans_eq
+      (by ring)
+  omega
+
 /-- The arithmetic of `complexity_eval_cikkLearner_le_two_pow`, from the closed forms of the
 parameters. -/
 private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hTb : T ≤ 2 ^ (4 * g + 3 * e + 26))
@@ -153,12 +166,8 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hTb : T ≤ 2 ^ (4 * g 
   -- each output bit of the candidate
   have hInner : (B - 1) * (c + N + 3) + (8 + 2 * (B - 1) * (B + 1)) ≤
       5 * B ^ 2 * (c + N + 3) := by
-    have h1 : (B - 1) * (c + N + 3) ≤ B ^ 2 * (c + N + 3) := by
-      gcongr
-      exact (Nat.sub_le _ _).trans (Nat.le_self_pow (by norm_num) B)
-    have h2 : 2 * (B - 1) * (B + 1) ≤ 4 * B ^ 2 :=
-      calc 2 * (B - 1) * (B + 1) ≤ 2 * B * (B + B) := by gcongr; omega
-        _ = 4 * B ^ 2 := by ring
+    have hgl := glCandidateTerm_le K (c + N + 3)
+    rw [← hB] at hgl
     have h3 : 12 * B ^ 2 ≤ 4 * B ^ 2 * (c + N + 3) :=
       calc 12 * B ^ 2 = 4 * B ^ 2 * 3 := by ring
         _ ≤ 4 * B ^ 2 * (c + N + 3) := by gcongr; omega

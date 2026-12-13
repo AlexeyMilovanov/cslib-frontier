@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 import CslibFrontier.Computability.Circuit.Boolean.LMN
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -71,7 +70,7 @@ error and the confidence are certified here, not machine running time.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
@@ -82,7 +81,7 @@ variable {n : ℕ}
 /-- The functions of `n` bits computed by circuits of negations and unbounded fan-in conjunctions
 and disjunctions of all-gate depth (`Circuit.depth`, counting negations) at most `d` with at most
 `g` gates. -/
-def circuitClass (n d g : ℕ) : ConceptClass (BitString n) Bool :=
+@[expose] def circuitClass (n d g : ℕ) : ConceptClass (BitString n) Bool :=
   {f | ∃ C : Circuit Unbounded.signature n 1,
     C.Computes Unbounded.interpretation (single f) ∧ C.depth ≤ d ∧ C.size ≤ g}
 
@@ -117,7 +116,7 @@ exponent `d + 1` (`O(log (g / ε)) ^ (d + 1)`), weaker than `O(log (g / ε)) ^ d
 [LinialMansourNisan1993] and `O(log (g / ε)) ^ (d - 1) · log (1 / ε)` in
 [O'Donnell, Section 4.5][ODonnell2014] (tracked on
 [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). -/
-noncomputable def lmnDegree (d g : ℕ) (ε : ℝ) : ℕ :=
+@[expose] noncomputable def lmnDegree (d g : ℕ) (ε : ℝ) : ℕ :=
   let s := max 2 (Nat.clog 2 ⌈4 * g / ε⌉₊)
   2 * max 8 (2 * s) * (16 * s + 1) ^ d - 1
 

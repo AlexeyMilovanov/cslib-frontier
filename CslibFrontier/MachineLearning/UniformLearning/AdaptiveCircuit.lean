@@ -88,6 +88,20 @@ def answersUpTo (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool) (f : (ι 
     let a := answersUpTo Q f k (Nat.le_of_succ_le hk)
     Fin.snoc (α := fun _ => Bool) a (f (Q ⟨k, hk⟩ a))
 
+/-- Zero adaptive queries produce the empty answer vector. -/
+@[simp] theorem answersUpTo_zero (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
+    (f : (ι → Bool) → Bool) (h : 0 ≤ q) :
+    answersUpTo Q f 0 h = Fin.elim0 := by
+  rfl
+
+/-- Appending the `(k + 1)`-st adaptive query extends the answer vector by `Fin.snoc`. -/
+@[simp] theorem answersUpTo_succ (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
+    (f : (ι → Bool) → Bool) (k : ℕ) (hk : k + 1 ≤ q) :
+    answersUpTo Q f (k + 1) hk =
+      Fin.snoc (α := fun _ => Bool) (answersUpTo Q f k (Nat.le_of_succ_le hk))
+        (f (Q ⟨k, hk⟩ (answersUpTo Q f k (Nat.le_of_succ_le hk)))) := by
+  rfl
+
 /-- The answers to constant queries are the values at the queried points. -/
 theorem answersUpTo_const (pts : Fin q → ι → Bool) (f : (ι → Bool) → Bool) :
     ∀ (k : ℕ) (hk : k ≤ q),
@@ -100,7 +114,7 @@ theorem answersUpTo_const (pts : Fin q → ι → Bool) (f : (ι → Bool) → B
 
 /-- The decision tree asking the remaining `r` adaptive queries after the answers `a` to the first
 `k`, then outputting `H` of all `q` answers. -/
-def adaptiveTree {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
+private def adaptiveTree {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
     (H : (Fin q → Bool) → β) : (r k : ℕ) → k + r = q → (Fin k → Bool) → DecisionTree (ι → Bool) β
   | 0, _, h, a => .leaf (H fun i => a (Fin.cast h.symm i))
   | r + 1, k, h, a =>
@@ -110,7 +124,7 @@ def adaptiveTree {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → B
 
 /-- Run on `f` after the answers of `f` to the first `k` queries, the tree outputs `H` of all the
 answers of `f`. -/
-theorem eval_adaptiveTree {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
+private theorem eval_adaptiveTree {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
     (H : (Fin q → Bool) → β) (f : (ι → Bool) → Bool) :
     ∀ (r k : ℕ) (h : k + r = q),
       (adaptiveTree Q H r k h (answersUpTo Q f k (by omega))).eval f =
@@ -125,7 +139,7 @@ theorem eval_adaptiveTree {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) →
     cases b <;> rfl
 
 /-- The tree asking `r` more queries has depth at most `r`. -/
-theorem depth_adaptiveTree_le {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
+private theorem depth_adaptiveTree_le {β : Type*} (Q : (i : Fin q) → (Fin i → Bool) → ι → Bool)
     (H : (Fin q → Bool) → β) :
     ∀ (r k : ℕ) (h : k + r = q) (a : Fin k → Bool), (adaptiveTree Q H r k h a).depth ≤ r
   | 0, _, _, _ => by simp [adaptiveTree]

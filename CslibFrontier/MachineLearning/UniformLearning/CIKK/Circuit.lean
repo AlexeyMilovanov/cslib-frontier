@@ -10,16 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
-import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpDecode
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
-import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Non-Adaptive Circuit Size Bounds for the CIKK Learner
@@ -283,9 +279,8 @@ theorem hasCircuit_bestOf {n q S k t : ℕ} [NeZero k] {Ω : Type*} {A : QueryLe
   let eqBit (j : Fin k) (i : Fin t) : BooleanFunction ((k * q + t) + n) := fun zx =>
     !(evalAt j i zx ^^ zx (Fin.castAdd n (Fin.natAdd (k * q) i)))
   have heqBit_comp (j : Fin k) (i : Fin t) :
-      complexity interpretation (single (eqBit j i)) ≤ S + 7 := by
-    grw [complexity_not_le, complexity_xor_le, complexity_single_proj, complexity_substitute_le,
-      hFA_comp]
+      complexity interpretation (single (eqBit j i)) ≤ S + 7 :=
+    (complexity_not_xor_substitute_le _ (FA j) _).trans (Nat.add_le_add_right (hFA_comp j) 7)
   obtain ⟨Fbest, hFbest_comp, hFbest_eval⟩ := exists_bestOfSelector evalRun eqBit
     (fun j => (complexity_comp_wiring_le (I := interpretation) _ (single (FA j))).trans
       (hFA_comp j)) heqBit_comp
@@ -319,14 +314,10 @@ private theorem ampCircuitBound_poly_le (k q S s m K : ℕ) :
     ampCircuitBound k q S s m K ≤
       32 * m * (s + 1) * (2 ^ K) ^ 2 * (q * (4 * k + 1) + S + 1) + 1 := by
   simp only [ampCircuitBound]
-  set B := 2 ^ K
+  set B := 2 ^ K with hB
   set X := q * (4 * k + 1) + S + 1
-  have hB1 : 1 ≤ B := Nat.one_le_two_pow
-  have h1 : (B - 1) * X ≤ B ^ 2 * X :=
-    Nat.mul_le_mul_right X ((Nat.sub_le B 1).trans (Nat.le_self_pow (by decide) B))
-  have h2 : 2 * (B - 1) * (B + 1) ≤ 4 * B ^ 2 :=
-    (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.sub_le B 1)) (by omega : B + 1 ≤ 2 * B)).trans_eq
-      (by ring)
+  have hgl := glCandidateTerm_le K X
+  rw [← hB] at hgl
   have h3 : B ^ 2 ≤ B ^ 2 * X := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   have h4 : 1 ≤ B ^ 2 := Nat.one_le_pow 2 B (Nat.two_pow_pos _)
   have hInner : 2 * ((B - 1) * X + (4 + 2 * (B - 1) * (B + 1))) + 10 ≤ 32 * B ^ 2 * X := by
@@ -375,6 +366,70 @@ private theorem add_le_mul_two_pow_succ {x d m a : ℕ} (hx : x ≤ m * 2 ^ a) (
   have : m * (2 * 2 ^ a) = 2 * (m * 2 ^ a) := by ring
   omega
 
+/-- Pure-`ℕ` closed-form bound on the composed CIKK non-adaptive circuit size bound: for any
+`c_not ≤ c + 1`, the composed `bestOfCircuitBound` / `ampCircuitBound` size is at most
+`(h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1)`. -/
+private theorem cikkCircuitBound_le_two_pow (ℓ e g h c c_not : ℕ) (hc_not : c_not ≤ c + 1) :
+    bestOfCircuitBound (cikkRuns e g h) (cikkSamples e g h)
+      (ampCircuitBound (cikkK e g) (2 ^ ℓ * 2 ^ (ℓ - 1))
+        (c_not + 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 1)
+        (cikkFixed e g) (cikkTrials e g) (cikkMasks e g)) ≤
+      (h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1) := by
+  set q_nw := 2 ^ ℓ * 2 ^ (ℓ - 1)
+  set S_nw := c_not + 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 1
+  set X := q_nw * (4 * cikkK e g + 1) + S_nw + 1
+  set S_amp :=
+    ampCircuitBound (cikkK e g) q_nw S_nw (cikkFixed e g) (cikkTrials e g) (cikkMasks e g)
+  have hX : X ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20) := by
+    have hq : q_nw ≤ 2 ^ (2 * ℓ) := (pow_add 2 ℓ (ℓ - 1)).symm.le.trans (by nat_log)
+    have h4K : 4 * cikkK e g + 1 ≤ 2 ^ (2 * e + g + 18) :=
+      (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (cikkK_le_two_pow e g)) 1).trans
+        ((Nat.add_le_add_left (by nat_log : 1 ≤ 2 ^ (2 * e + g + 17)) _).trans_eq (by ring))
+    have ht1 : q_nw * (4 * cikkK e g + 1) ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      (Nat.mul_le_mul hq h4K).trans ((pow_add 2 _ _).symm.le.trans (by nat_log))
+    have hnw : 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      (nwTerm_le ℓ).trans (by nat_log)
+    have h2 : 2 * (c + 1) ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      (Nat.mul_le_mul_right (c + 1) (by nat_log : 2 ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18))).trans_eq
+        (mul_comm _ _)
+    have hc : 2 ^ (g + 2 * e + 3 * ℓ + 18) ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
+      Nat.le_mul_of_pos_left _ (Nat.succ_pos c)
+    have hpow : (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20) =
+        4 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18)) := by ring
+    omega
+  have hS10 : S_amp + 10 ≤ (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99) := by
+    have hM : 2 ^ cikkMasks e g ≤ 2 ^ (3 * g + 2 * e + 17) :=
+      Nat.pow_le_pow_right (by decide) (cikkMasks_le e g)
+    have hT := cikkTrials_le_two_pow e g
+    have hF := cikkFixed_succ_le_two_pow e g
+    have hmain : 32 * cikkTrials e g * (cikkFixed e g + 1) * (2 ^ cikkMasks e g) ^ 2 * X ≤
+        (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) :=
+      calc 32 * cikkTrials e g * (cikkFixed e g + 1) * (2 ^ cikkMasks e g) ^ 2 * X
+          ≤ 32 * 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) *
+              (2 ^ (3 * g + 2 * e + 17)) ^ 2 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20)) := by
+            gcongr
+        _ = (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by ring
+    exact (Nat.add_le_add_right (ampCircuitBound_poly_le ..) 10).trans <|
+      (Nat.add_assoc _ 1 10).le.trans <| add_le_mul_two_pow_succ hmain (Nat.succ_pos c) (by nat_log)
+  have hR1 := add_le_mul_two_pow_succ (d := 1) (cikkRuns_le e g h) (Nat.succ_pos h) (by nat_log)
+  have hT2 := add_le_mul_two_pow_succ (d := 2) (cikkSamples_le_two_pow e g h) (Nat.succ_pos h)
+    (by nat_log)
+  have hpow : 16 * (2 ^ (9 * g + 4 * e + 44)) ^ 2 * (2 ^ (9 * g + 6 * e + 50)) ^ 3 *
+      2 ^ (12 * g + 11 * e + 3 * ℓ + 99) ≤ 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) := by
+    rw [show (16 : ℕ) = 2 ^ 4 by decide, ← pow_mul, ← pow_mul, ← pow_add, ← pow_add, ← pow_add]
+    nat_log
+  have hmul (x y z : ℕ) : 16 * ((h + 1) * x) ^ 2 * ((h + 1) * y) ^ 3 * ((c + 1) * z) =
+      (h + 1) ^ 5 * (16 * x ^ 2 * y ^ 3 * z) * (c + 1) := by ring
+  refine (bestOfCircuitBound_poly_le _ _ S_amp).trans ?_
+  calc 16 * (cikkRuns e g h + 1) ^ 2 * (cikkSamples e g h + 2) ^ 3 * (S_amp + 10)
+      ≤ 16 * ((h + 1) * 2 ^ (9 * g + 4 * e + 44)) ^ 2 *
+          ((h + 1) * 2 ^ (9 * g + 6 * e + 50)) ^ 3 *
+          ((c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99)) := by gcongr
+    _ = (h + 1) ^ 5 * (16 * (2 ^ (9 * g + 4 * e + 44)) ^ 2 *
+          (2 ^ (9 * g + 6 * e + 50)) ^ 3 * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99)) * (c + 1) :=
+        hmul ..
+    _ ≤ (h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1) := by gcongr
+
 /-- A per-seed non-adaptive circuit-size step toward the CIKK learner
 [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
 [CarmosinoImpagliazzoKabanetsKolokolova2016] in the circuit-learner model of
@@ -393,83 +448,12 @@ theorem hasCircuit_cikkLearner_two_pow (n ℓ e g h : ℕ) (test : BitString (2 
       ((h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) *
         (complexity interpretation (single test) + 1)) := by
   rw [cikkLearner_def]
-  set c := complexity interpretation (single test)
   let hnw := hasCircuit_nwLearner
     (Design.binaryPolynomial (cikkK e g * n + cikkK e g) ℓ) (fun y => !test y)
   let hamp := hasCircuit_ampLearner (s := cikkFixed e g) (m := cikkTrials e g) (K := cikkMasks e g)
     hnw
   let hbest := hasCircuit_bestOf (k := cikkRuns e g h) (t := cikkSamples e g h) hamp
-  refine (hbest.pad (cikkQueries_le_two_pow ℓ e g h)).mono ?_
-  set S_nw := complexity interpretation (single fun y : BitString (2 ^ ℓ) => !test y) +
-    2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 1
-  set q_nw := 2 ^ ℓ * 2 ^ (ℓ - 1)
-  set X := q_nw * (4 * cikkK e g + 1) + S_nw + 1
-  set S_amp :=
-    ampCircuitBound (cikkK e g) q_nw S_nw (cikkFixed e g) (cikkTrials e g) (cikkMasks e g)
-  have hS_nw : S_nw ≤ (c + 1) * 2 ^ (3 * ℓ + 4) := by
-    have h2 : 2 ≤ 2 ^ (3 * ℓ + 3) :=
-      (by decide : 2 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) (by omega))
-    have hle : S_nw ≤ (c + 1) * 2 ^ (3 * ℓ + 3) + 2 ^ (3 * ℓ + 3) := by
-      dsimp only [S_nw]
-      grw [complexity_not_le, nwTerm_le]
-      have := Nat.mul_le_mul_left (c + 1) h2
-      omega
-    exact hle.trans (add_le_mul_two_pow_succ le_rfl (Nat.succ_pos c) le_rfl)
-  have hX : X ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20) := by
-    have hq_le : q_nw ≤ 2 ^ (2 * ℓ) := by
-      simp only [q_nw, ← pow_add]
-      exact Nat.pow_le_pow_right (by decide) (by omega)
-    have h4K : 4 * cikkK e g + 1 ≤ 2 ^ (2 * e + g + 18) := by
-      grw [cikkK_le_two_pow]
-      have : 1 ≤ 2 ^ (2 * e + g + 15) := Nat.one_le_two_pow
-      have : 2 ^ (2 * e + g + 18) = 8 * 2 ^ (2 * e + g + 15) := by ring
-      omega
-    have ht1 : q_nw * (4 * cikkK e g + 1) ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
-      (Nat.mul_le_mul hq_le h4K).trans <| by
-        rw [← pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega)
-    have ht2 : S_nw ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
-      hS_nw.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega)))
-    have h1 : 1 ≤ 2 ^ (g + 2 * e + 3 * ℓ + 18) := Nat.one_le_two_pow
-    have hc : 2 ^ (g + 2 * e + 3 * ℓ + 18) ≤ (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18) :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos c)
-    have hpow : (c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20) =
-        4 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 18)) := by ring
-    omega
-  have hS10 : S_amp + 10 ≤ (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99) := by
-    have hmain : 32 * cikkTrials e g * (cikkFixed e g + 1) * (2 ^ cikkMasks e g) ^ 2 * X ≤
-        (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by
-      have hB : 2 ^ cikkMasks e g ≤ 2 ^ (3 * g + 2 * e + 17) :=
-        Nat.pow_le_pow_right (by decide) (cikkMasks_le e g)
-      calc _ ≤ 32 * 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) *
-            (2 ^ (3 * g + 2 * e + 17)) ^ 2 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20)) := by
-            gcongr
-            · exact cikkTrials_le_two_pow e g
-            · exact cikkFixed_succ_le_two_pow e g
-        _ = (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by ring
-    exact (Nat.add_le_add_right (ampCircuitBound_poly_le ..) 10).trans <|
-      (Nat.add_assoc _ 1 10).le.trans <|
-        add_le_mul_two_pow_succ hmain (Nat.succ_pos c)
-          ((by decide : 11 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right (by decide) (by omega)))
-  have hR1 : cikkRuns e g h + 1 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 44) :=
-    add_le_mul_two_pow_succ (cikkRuns_le e g h) (Nat.succ_pos h) Nat.one_le_two_pow
-  have hT2 : cikkSamples e g h + 2 ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 50) :=
-    add_le_mul_two_pow_succ (cikkSamples_le_two_pow e g h) (Nat.succ_pos h)
-      ((by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right (by decide) (by omega)))
-  have hpow (a b d : ℕ) :
-      16 * ((h + 1) * 2 ^ a) ^ 2 * ((h + 1) * 2 ^ b) ^ 3 * ((c + 1) * 2 ^ d) =
-        (h + 1) ^ 5 * 2 ^ (4 + 2 * a + 3 * b + d) * (c + 1) := by
-    simp only [mul_pow, ← pow_mul, pow_add, mul_comm _ 2, mul_comm _ 3]
-    ring
-  refine (bestOfCircuitBound_poly_le _ _ S_amp).trans ?_
-  calc 16 * (cikkRuns e g h + 1) ^ 2 * (cikkSamples e g h + 2) ^ 3 * (S_amp + 10)
-      ≤ 16 * ((h + 1) * 2 ^ (9 * g + 4 * e + 44)) ^ 2 *
-          ((h + 1) * 2 ^ (9 * g + 6 * e + 50)) ^ 3 *
-          ((c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99)) := by gcongr
-    _ = (h + 1) ^ 5 * 2 ^ (57 * g + 37 * e + 3 * ℓ + 341) * (c + 1) := by
-          rw [hpow, show 4 + 2 * (9 * g + 4 * e + 44) + 3 * (9 * g + 6 * e + 50) +
-            (12 * g + 11 * e + 3 * ℓ + 99) = 57 * g + 37 * e + 3 * ℓ + 341 by omega]
-    _ ≤ (h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
-            (Nat.pow_le_pow_right (by decide) (by omega)))
+  exact (hbest.pad (cikkQueries_le_two_pow ℓ e g h)).mono
+    (cikkCircuitBound_le_two_pow ℓ e g h _ _ (complexity_not_le test))
 
 end Cslib.MachineLearning.UniformLearning

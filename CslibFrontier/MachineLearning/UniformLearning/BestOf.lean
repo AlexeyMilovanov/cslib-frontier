@@ -9,14 +9,11 @@ module
 
 public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
-public import CslibFrontier.Probability.IID
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
 # Best-of-`k` selection for membership-query learners
@@ -118,16 +115,6 @@ def selectBest [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → B
     (x : Fin t → ι → Bool) : Fin k :=
   ((List.finRange k).argmax fun j => agreeCount g (hs j) x).getD 0
 
-/-- The selected hypothesis has the largest agreement count. -/
-theorem agreeCount_le_selectBest [NeZero k] (g : (ι → Bool) → Bool)
-    (hs : Fin k → (ι → Bool) → Bool) (x : Fin t → ι → Bool) (j : Fin k) :
-    agreeCount g (hs j) x ≤ agreeCount g (hs (selectBest g hs x)) x := by
-  obtain ⟨m, hm⟩ := Option.ne_none_iff_exists'.1
-    (mt List.argmax_eq_none.1 (List.ne_nil_of_mem (List.mem_finRange j)) :
-      (List.finRange k).argmax (fun j => agreeCount g (hs j) x) ≠ none)
-  rw [selectBest, hm, Option.getD_some]
-  exact List.le_of_mem_argmax (List.mem_finRange j) hm
-
 /-- Selection reads the target only at the sample points. -/
 theorem selectBest_congr [NeZero k] {g g' : (ι → Bool) → Bool} (hs : Fin k → (ι → Bool) → Bool)
     (x : Fin t → ι → Bool) (h : ∀ i, g (x i) = g' (x i)) :
@@ -177,6 +164,13 @@ theorem selectBest_eq_iff [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k �
       have hle_idx := hm_spec.2.2 j (List.mem_finRange j) h1
       rw [hidx m, hidx j] at hle_idx
       omega
+
+/-- The selected hypothesis has the largest agreement count. -/
+theorem agreeCount_le_selectBest [NeZero k] (g : (ι → Bool) → Bool)
+    (hs : Fin k → (ι → Bool) → Bool) (x : Fin t → ι → Bool) (j : Fin k) :
+    agreeCount g (hs j) x ≤ agreeCount g (hs (selectBest g hs x)) x := by
+  have h := (selectBest_eq_iff g hs x _).1 rfl j
+  split_ifs at h <;> omega
 
 /-- The number of agreements at the sample points, as a sum of indicators. -/
 private theorem sum_agree_eq (f h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
