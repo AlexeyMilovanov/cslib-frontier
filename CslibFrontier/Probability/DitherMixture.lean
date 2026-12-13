@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.ShiftMixture
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Gaussian traces drawn from a finite mixture: a Hellinger coupling bound
@@ -42,11 +42,10 @@ because it is jointly concave and the Gaussian affinity `exp (-‖Δ‖² / (8 v
 * per trace, `B ≥ ∑ π t t' · exp (-‖M₀ t - M₁ t'‖² / (8 v))` for every coupling `π`
   (pointwise Cauchy–Schwarz on the mixture densities, then
   `Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`);
-* affinities multiply over the independent traces
-  (`Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`);
-* the affinity of the records bounds the advantage, `|P₀ A - P₁ A| ≤ √(1 - B²)`
-  (`Cslib.Probability.abs_measureReal_withDensity_sub_le`, the upper bound of Le Cam's
-  inequality for explicit densities).
+* affinities multiply over the independent traces and bound the advantage on the record
+  (`Cslib.Probability.abs_measureReal_pi_withDensity_sub_le_of_affinity`, combining
+  `Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod` with the explicit-density Le Cam upper
+  bound `Cslib.Probability.abs_measureReal_withDensity_sub_le`, `|P₀ A - P₁ A| ≤ √(1 - B²)`).
 
 The result (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le_of_coupling`): if trace
 `j` has a coupling `π j` with `∑ π j t t' · (1 - exp (-‖M₀ j t - M₁ j t'‖² / (8 σ²))) ≤ h ≤ 1`,
@@ -116,22 +115,6 @@ variable {T : Type*} [Fintype T] [MeasurableSpace T] [MeasurableSingletonClass T
 
 /-! ### Densities -/
 
-/-- The density of `𝓝(c, v • 1)` on `Fin d → ℝ`: a product of Gaussian densities. -/
-private noncomputable def gaussProd (c : Fin d → ℝ) (v : ℝ≥0) (x : Fin d → ℝ) : ℝ :=
-  ∏ k, gaussianPDFReal (c k) v (x k)
-
-private theorem gaussProd_nonneg (c : Fin d → ℝ) (v : ℝ≥0) (x : Fin d → ℝ) :
-    0 ≤ gaussProd c v x :=
-  Finset.prod_nonneg fun _ _ => gaussianPDFReal_nonneg _ _ _
-
-private theorem measurable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Measurable (gaussProd c v) :=
-  Finset.measurable_prod _ fun k _ => (measurable_gaussianPDFReal _ _).comp (measurable_pi_apply k)
-
-private theorem integrable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Integrable (gaussProd c v) := by
-  rw [volume_pi]
-  exact Integrable.fintype_prod (f := fun k => gaussianPDFReal (c k) v)
-    fun _ => integrable_gaussianPDFReal _ _
-
 /-- The density of `gaussianMixture μ c v` with respect to Lebesgue measure. -/
 private noncomputable def mixtureDensity (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0)
     (x : Fin d → ℝ) : ℝ :=
@@ -156,22 +139,8 @@ private theorem integral_mixtureDensity (μ : Measure T) [IsProbabilityMeasure �
     (c : T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) : ∫ x, mixtureDensity μ c v x = 1 := by
   unfold mixtureDensity
   rw [integral_finsetSum _ fun t _ => (integrable_gaussProd (c t) v).const_mul _]
-  simp only [gaussProd, integral_const_mul, integral_fintype_prod_volume_eq_prod,
-    integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one, mul_one,
-    sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
-
-/-- A product of Gaussians has the product density. -/
-private theorem pi_gaussianReal_eq_withDensity (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    Measure.pi (fun k => gaussianReal (c k) v) =
-      volume.withDensity fun x => ENNReal.ofReal (gaussProd c v x) := by
-  have : ∀ k, SigmaFinite (volume.withDensity (gaussianPDF (c k) v)) := fun k => by
-    rw [← gaussianReal_of_var_ne_zero _ hv]; infer_instance
-  simp only [gaussianReal_of_var_ne_zero _ hv]
-  rw [Measure.pi_withDensity fun k => measurable_gaussianPDF _ _, ← volume_pi]
-  congr 1
-  funext x
-  rw [gaussProd, ENNReal.ofReal_prod_of_nonneg fun k _ => gaussianPDFReal_nonneg _ _ _]
-  rfl
+  simp only [integral_const_mul, integral_gaussProd _ hv, mul_one, sum_measureReal_singleton,
+    Finset.coe_univ, probReal_univ]
 
 /-- The law of a mixture trace has the density `mixtureDensity`. -/
 private theorem gaussianMixture_eq_withDensity (μ : Measure T) [IsFiniteMeasure μ]
@@ -253,7 +222,6 @@ private theorem sum_coupling_le_integral (μ : Measure T) (c₀ c₁ : T → Fin
       exact Real.sum_sqrt_mul_sqrt_le _ (fun p => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _))
         fun p => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _)
 
-
 /-! ### Couplings of finite weights -/
 
 /-- `π` is a coupling of the finite weights `w` with themselves: `π ≥ 0`, and both marginals of
@@ -306,24 +274,8 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
     rintro rfl
     simp only [NNReal.coe_zero] at hv
     linarith
-  have hF0 (c : Fin N → T → Fin d → ℝ) :
-      (0 ≤ fun y : Fin N → Fin d → ℝ => ∏ j, mixtureDensity μ (c j) v (y j)) ∧
-      Integrable (fun y : Fin N → Fin d → ℝ => ∏ j, mixtureDensity μ (c j) v (y j)) ∧
-      ∫ y : Fin N → Fin d → ℝ, ∏ j, mixtureDensity μ (c j) v (y j) = 1 := by
-    refine ⟨fun y => Finset.prod_nonneg fun j _ => mixtureDensity_nonneg _ _ _ _, ?_, ?_⟩
-    · rw [volume_pi]
-      exact Integrable.fintype_prod (f := fun j => mixtureDensity μ (c j) v)
-        fun j => integrable_mixtureDensity _ _ _
-    · rw [integral_fintype_prod_volume_eq_prod]
-      simp only [integral_mixtureDensity _ _ hv0, Finset.prod_const_one]
-  obtain ⟨h0₀, hi₀, h1₀⟩ := hF0 M₀
-  obtain ⟨h0₁, hi₁, h1₁⟩ := hF0 M₁
-  rw [pi_gaussianMixture_eq_withDensity μ M₀ hv0, pi_gaussianMixture_eq_withDensity μ M₁ hv0]
-  refine (abs_measureReal_withDensity_sub_le h0₀ h0₁ hi₀ hi₁ h1₀ h1₁ hA).trans
-    (Real.sqrt_le_sqrt ?_)
-  rw [volume_pi, integral_sqrt_prod_mul_sqrt_prod (f := fun j => mixtureDensity μ (M₀ j) v)
-    (g := fun j => mixtureDensity μ (M₁ j) v) (fun j _ => mixtureDensity_nonneg _ _ _ _)
-    fun j _ => mixtureDensity_nonneg _ _ _ _]
+  rw [pi_gaussianMixture_eq_withDensity μ M₀ hv0, pi_gaussianMixture_eq_withDensity μ M₁ hv0,
+    volume_pi]
   -- per trace, the affinity is at least `1 - h`
   have hB (j : Fin N) :
       1 - h ≤ ∫ x, √(mixtureDensity μ (M₀ j) v x) * √(mixtureDensity μ (M₁ j) v x) := by
@@ -338,13 +290,10 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
     rw [Real.exp_le_exp, neg_div, neg_div, neg_le_neg_iff]
     exact div_le_div_of_nonneg_left (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
       (by linarith)
-  have h0 : 0 ≤ 1 - h := by linarith
-  have hprod : (1 - h) ^ N ≤
-      ∏ j, ∫ x, √(mixtureDensity μ (M₀ j) v x) * √(mixtureDensity μ (M₁ j) v x) := by
-    simpa using Finset.prod_le_prod₀ (s := Finset.univ) (fun _ _ => h0) fun j _ => hB j
-  have := pow_le_pow_left₀ (pow_nonneg h0 N) hprod 2
-  rw [pow_mul']
-  linarith
+  exact abs_measureReal_pi_withDensity_sub_le_of_affinity
+    (q := fun x j => mixtureDensity μ (cond x (M₁ j) (M₀ j)) v)
+    (fun _ _ z => mixtureDensity_nonneg _ _ _ z) (fun _ _ => integrable_mixtureDensity _ _ _)
+    (fun _ _ => integral_mixtureDensity _ _ hv0) hh1 hB hA
 
 /-- `1 - exp (-x / c) ≤ min 1 (x / c)`. -/
 private theorem one_sub_exp_neg_div_le_min (x c : ℝ) :

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Tactic.RealLog
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Hellinger affinity of densities and Le Cam's inequality
@@ -21,9 +20,10 @@ For two probability densities `f` and `g` with respect to a measure `ρ`, the *H
 of [Tsybakov2009] (Definition 2.3, Eq. (2.12), p. 83) is `H² = ∫ (√f - √g)² dρ = 2 (1 - B)`
 (property (iii), p. 83).
 
-This file proves the steps that the trace bounds of `Probability/DitherMixture` need, for measures
-given by explicit real densities. It is not a general theory of Hellinger distance for measures,
-and it does not state the cited results in full:
+This file proves the steps that the trace bounds of `Probability/DitherMixture` and
+`Probability/BooleanMasking` need, for measures given by explicit real densities. It is not a
+general theory of Hellinger distance for measures, and it does not state the cited results in
+full:
 
 * **An advantage bound from the affinity**
   (`Cslib.Probability.abs_measureReal_withDensity_sub_le`): every measurable set `A` has
@@ -49,6 +49,9 @@ and it does not state the cited results in full:
 * `Cslib.Probability.integral_sqrt_gaussianPDFReal_mul_sqrt`,
   `Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`: Gaussian affinities.
 * `Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`: affinities of product densities.
+* `Cslib.Probability.abs_measureReal_pi_withDensity_sub_le_of_affinity`,
+  `Cslib.Probability.abs_measureReal_pi_withDensity_sub_le_sqrt`: `N` traces from per-trace
+  affinities.
 
 ## References
 
@@ -184,5 +187,66 @@ theorem integral_sqrt_prod_gaussianPDFReal_mul_sqrt {ι : Type*} [Fintype ι] (m
     (fun _ _ => gaussianPDFReal_nonneg _ _ _)]
   simp only [integral_sqrt_gaussianPDFReal_mul_sqrt _ _ hv, ← Real.exp_sum, ← Finset.sum_div,
     Finset.sum_neg_distrib]
+
+/-- **`N` traces from per-trace affinities.** For probability densities `q b j` (`b : Bool`,
+`j : Fin N`) on `(E, ρ)`, if every trace has affinity `∫ √(q false j) √(q true j) ≥ 1 - h` with
+`h ≤ 1`, every measurable set `A` has `|P₀ A - P₁ A| ≤ √(1 - (1 - h) ^ (2 N))` for the product
+laws `Pₓ` with densities `∏ j, q x j (y j)`. The product rule for affinities, then
+`Cslib.Probability.abs_measureReal_withDensity_sub_le`. -/
+theorem abs_measureReal_pi_withDensity_sub_le_of_affinity {E : Type*} [MeasurableSpace E]
+    {ρ : Measure E} [SigmaFinite ρ] {N : ℕ} {q : Bool → Fin N → E → ℝ}
+    (hq0 : ∀ x j, 0 ≤ q x j) (hqi : ∀ x j, Integrable (q x j) ρ)
+    (hq1 : ∀ x j, ∫ z, q x j z ∂ρ = 1) {h : ℝ} (hh : h ≤ 1)
+    (hB : ∀ j, 1 - h ≤ ∫ z, √(q false j z) * √(q true j z) ∂ρ) {A : Set (Fin N → E)}
+    (hA : MeasurableSet A) :
+    |((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q false j (y j))).real A -
+        ((Measure.pi fun _ => ρ).withDensity fun y =>
+          ENNReal.ofReal (∏ j, q true j (y j))).real A| ≤ √(1 - (1 - h) ^ (2 * N)) := by
+  have hP (x : Bool) : (0 ≤ fun y : Fin N → E => ∏ j, q x j (y j)) ∧
+      Integrable (fun y : Fin N → E => ∏ j, q x j (y j)) (Measure.pi fun _ => ρ) ∧
+      ∫ y, ∏ j, q x j (y j) ∂(Measure.pi fun _ => ρ) = 1 := by
+    refine ⟨fun y => Finset.prod_nonneg fun j _ => hq0 x j (y j),
+      Integrable.fintype_prod (f := q x) (hqi x), ?_⟩
+    rw [integral_fintype_prod_eq_prod (f := q x)]
+    simp only [hq1, Finset.prod_const_one]
+  obtain ⟨p0, pi0, p1⟩ := hP false
+  obtain ⟨p0', pi1, p1'⟩ := hP true
+  refine (abs_measureReal_withDensity_sub_le p0 p0' pi0 pi1 p1 p1' hA).trans
+    (Real.sqrt_le_sqrt ?_)
+  rw [integral_sqrt_prod_mul_sqrt_prod (f := q false) (g := q true) (fun j => hq0 false j)
+    (fun j => hq0 true j)]
+  have h0 : 0 ≤ 1 - h := by linarith
+  have hprod : (1 - h) ^ N ≤ ∏ j, ∫ z, √(q false j z) * √(q true j z) ∂ρ := by
+    simpa using Finset.prod_le_prod₀ (s := Finset.univ) (fun _ _ => h0) fun j _ => hB j
+  have := pow_le_pow_left₀ (pow_nonneg h0 N) hprod 2
+  rw [pow_mul']
+  linarith
+
+/-- **`N` traces from per-trace affinities, relaxed.** In the setting of
+`Cslib.Probability.abs_measureReal_pi_withDensity_sub_le_of_affinity`, without `h ≤ 1`: every
+measurable set has `|P₀ A - P₁ A| ≤ √(2 N h)` (Bernoulli's inequality). -/
+theorem abs_measureReal_pi_withDensity_sub_le_sqrt {E : Type*} [MeasurableSpace E]
+    {ρ : Measure E} [SigmaFinite ρ] {N : ℕ} {q : Bool → Fin N → E → ℝ}
+    (hq0 : ∀ x j, 0 ≤ q x j) (hqi : ∀ x j, Integrable (q x j) ρ)
+    (hq1 : ∀ x j, ∫ z, q x j z ∂ρ = 1) {h : ℝ}
+    (hB : ∀ j, 1 - h ≤ ∫ z, √(q false j z) * √(q true j z) ∂ρ) {A : Set (Fin N → E)}
+    (hA : MeasurableSet A) :
+    |((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q false j (y j))).real A -
+        ((Measure.pi fun _ => ρ).withDensity fun y =>
+          ENNReal.ofReal (∏ j, q true j (y j))).real A| ≤ √(2 * N * h) := by
+  set m := min h 1 with hmdef
+  have hB' (j : Fin N) : 1 - m ≤ ∫ z, √(q false j z) * √(q true j z) ∂ρ := by
+    rcases le_total h 1 with hh | hh
+    · rw [hmdef, min_eq_left hh]
+      exact hB j
+    · rw [hmdef, min_eq_right hh, sub_self]
+      exact integral_nonneg fun z => mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
+  refine (abs_measureReal_pi_withDensity_sub_le_of_affinity hq0 hqi hq1 (min_le_right h 1) hB'
+    hA).trans (Real.sqrt_le_sqrt ?_)
+  have hb := one_add_mul_le_pow (a := -m) (by linarith [min_le_right h 1]) (2 * N)
+  rw [← sub_eq_add_neg, Nat.cast_mul, Nat.cast_ofNat] at hb
+  have hmh : (2 * N : ℝ) * m ≤ 2 * N * h :=
+    mul_le_mul_of_nonneg_left (min_le_left _ _) (by positivity)
+  linarith
 
 end Cslib.Probability
