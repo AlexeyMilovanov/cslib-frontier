@@ -13396,6 +13396,7 @@ public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSerie
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
+public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.RootError
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateInit
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
