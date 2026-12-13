@@ -9442,6 +9442,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Exists
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Mahaney
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.BandwidthPSPACE
 public import CslibFrontier.Tactic.LinarithCast
+public import CslibFrontier.Computability.Communication.PatternMatrix.Duality
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.Dfs
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Basic
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSpec
@@ -12841,6 +12842,7 @@ public import CslibFrontier.Computability.PolyTime.FixedPointExp.Pi
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Multiplicative
 public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+public import CslibFrontier.Computability.Communication.PatternMatrix.Spectral
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.PeakElimination
 public import CslibFrontier.Foundations.NumberTheory.AKS.Correctness
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
