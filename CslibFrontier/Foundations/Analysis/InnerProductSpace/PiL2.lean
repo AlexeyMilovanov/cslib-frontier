@@ -22,6 +22,8 @@ The squared norm of `ψ : EuclideanSpace ℂ ι` is the quadratic form `ψ† ψ
 ## Main results
 
 * `Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq`: `ψ† ψ = ‖ψ‖²`.
+* `Matrix.norm_toLp_mulVec_le_of_gram_le`: a Gram-matrix bound `Mᴴ M ≤ c • Nᴴ N` bounds
+  `‖M ψ‖ ≤ √c * ‖N ψ‖`.
 * `Matrix.norm_toLp_mulVec_le_of_posSemidef`: a matrix `M` with `Mᴴ M ≤ 1` does not increase
   norms.
 * `Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self`: an isometry, `Kᴴ K = 1`,
@@ -56,16 +58,29 @@ theorem Matrix.norm_toLp_mulVec_sq_eq {m n : Type*} [Fintype m] [Fintype n]
   rw [WithLp.ofLp_toLp, ← Complex.ofReal_pow] at h
   rw [h, Complex.ofReal_re]
 
+/-- A positive semidefinite bound on Gram matrices gives a pointwise bound on vector norms. -/
+theorem Matrix.norm_toLp_mulVec_le_of_gram_le {l m : Type*} [Fintype l] [Fintype m]
+    {M : Matrix l ι ℂ} {N : Matrix m ι ℂ} {c : ℝ} (hc : 0 ≤ c)
+    (h : (c • (Nᴴ * N) - Mᴴ * M).PosSemidef) (ψ : EuclideanSpace ℂ ι) :
+    ‖(WithLp.toLp 2 (M *ᵥ ψ.ofLp) : EuclideanSpace ℂ l)‖ ≤
+      Real.sqrt c * ‖(WithLp.toLp 2 (N *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ := by
+  have h0 := (Complex.nonneg_iff.mp (h.dotProduct_mulVec_nonneg ψ.ofLp)).1
+  rw [sub_mulVec, dotProduct_sub, smul_mulVec, dotProduct_smul,
+    Complex.sub_re, Complex.real_smul, Complex.mul_re] at h0
+  simp only [Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero] at h0
+  rw [← Matrix.norm_toLp_mulVec_sq_eq, ← Matrix.norm_toLp_mulVec_sq_eq] at h0
+  apply (sq_le_sq₀ (norm_nonneg _) (mul_nonneg (Real.sqrt_nonneg _) (norm_nonneg _))).mp
+  rw [mul_pow, Real.sq_sqrt hc]
+  exact sub_nonneg.mp h0
+
 /-- A matrix `M` with `Mᴴ M ≤ 1` does not increase norms: `‖M ψ‖ ≤ ‖ψ‖`. -/
 theorem Matrix.norm_toLp_mulVec_le_of_posSemidef [DecidableEq ι] {M : Matrix ι ι ℂ}
     (hM : (1 - Mᴴ * M).PosSemidef) (ψ : EuclideanSpace ℂ ι) :
     ‖(WithLp.toLp 2 (M *ᵥ ψ.ofLp) : EuclideanSpace ℂ ι)‖ ≤ ‖ψ‖ := by
-  have h0 := (Complex.nonneg_iff.mp (hM.dotProduct_mulVec_nonneg ψ.ofLp)).1
-  rw [sub_mulVec, one_mulVec, dotProduct_sub, Complex.sub_re,
-    ← Matrix.norm_toLp_mulVec_sq_eq,
-    Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
-    ← Complex.ofReal_pow, Complex.ofReal_re] at h0
-  exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp (by linarith)
+  have h : ((1 : ℝ) • ((1 : Matrix ι ι ℂ)ᴴ * 1) - Mᴴ * M).PosSemidef := by
+    simpa only [conjTranspose_one, one_mul, one_smul] using hM
+  simpa only [Real.sqrt_one, one_mulVec, WithLp.toLp_ofLp, one_mul] using
+    Matrix.norm_toLp_mulVec_le_of_gram_le zero_le_one h ψ
 
 namespace Cslib.ForMathlib.Matrix
 

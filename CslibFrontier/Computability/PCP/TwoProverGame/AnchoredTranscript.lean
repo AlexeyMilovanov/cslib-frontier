@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
+public import CslibFrontier.Computability.PCP.TwoProverGame.PlayerSwap
+import CslibFrontier.Probability.Conditioning.Map
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Resample
@@ -234,6 +236,14 @@ theorem questionsGivenRest_omit (j : Free) (t : Info) (q : PairQ) :
   rw [hk]
   congr 1
 
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+private theorem pairGiven_swap (i : Free) (t : Info) :
+    pairGiven G.swap α C i (swapInfo C t) = (pairGiven G α C i t).map Prod.swap := by
+  change conditionalSnd (law (G.questions.map Prod.swap) α) (Sum.swap (t.halves i)) = _
+  rw [← map_swap_law]
+  exact conditionalSnd_map_prodCongr (law G.questions α)
+    (Equiv.sumComm _ _) (Equiv.prodComm _ _) (t.halves i)
+
 /-- Reassemble the checked and free parts of a full question tuple. -/
 @[expose] def appendQuestions {Q : Type*} (checked : C → Q) (free : Free → Q) : Fin n → Q :=
   (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Q).symm (checked, free)
@@ -273,6 +283,16 @@ theorem map_pi_update_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ �
     funext i
     rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
   rw [hu]
+
+omit [Fintype A] [Fintype B] in
+/-- Completing a remaining transcript commutes with exchanging the players. -/
+theorem questionsGivenRest_swap (j : Free) (t : Info) (q : PairQ) :
+    questionsGivenRest G.swap α C j (omitMessage C j (swapInfo C t)) q.swap =
+      (questionsGivenRest G α C j (omitMessage C j t) q).map (fun u => Prod.swap ∘ u) := by
+  rw [questionsGivenRest_omit, questionsGivenRest_omit,
+    map_pi_update_combine C Prod.swap t (fun i => pairGiven G α C i t) j q]
+  simp only [pairGiven_swap]
+  rfl
 
 omit [Fintype A] [Fintype B] in
 /-- Each retained message in a supported observation is itself possible under the prior. -/

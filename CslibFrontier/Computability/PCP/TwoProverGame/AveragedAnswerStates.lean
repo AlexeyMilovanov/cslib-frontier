@@ -98,32 +98,35 @@ theorem averagedCheckedVector_eq (p : PMF X) (q : PMF Y) (a : C → A) (b : C �
         (POVM.mixture q (S.checkedBob C)).sqrtEffect b) *ᵥ S.state.ofLp) := by
   rw [averagedCheckedVector, POVM.outcomeVector, averagedChecked, POVM.sqrtEffect_kronecker]
 
+/-- Exchanging players permutes the components of the unnormalized checked-answer vector. -/
+theorem averagedCheckedVector_swap (p : PMF X) (q : PMF Y) (a : C → A) (b : C → B) :
+    (S.swap.averagedCheckedVector C q p b a).ofLp =
+      (S.averagedCheckedVector C p q a b).ofLp ∘ Equiv.prodComm κ ι := by
+  let e := Equiv.prodComm κ ι
+  rw [averagedCheckedVector_eq, averagedCheckedVector_eq]
+  have hA : S.swap.checkedAlice C = S.checkedBob C := by
+    funext y
+    simp only [checkedAlice, checkedBob, QuantumStrategy.swap_alice]
+  have hB : S.swap.checkedBob C = S.checkedAlice C := by
+    funext x
+    simp only [checkedAlice, checkedBob, QuantumStrategy.swap_bob]
+  rw [hA, hB, QuantumStrategy.swap_state]
+  let M := (POVM.mixture p (S.checkedAlice C)).sqrtEffect a
+  let N := (POVM.mixture q (S.checkedBob C)).sqrtEffect b
+  change ((N ⊗ₖ M) *ᵥ (S.state.ofLp ∘ e)) = ((M ⊗ₖ N) *ᵥ S.state.ofLp) ∘ e
+  rw [← submatrix_kronecker_prodComm, submatrix_mulVec_equiv, Function.comp_assoc,
+    e.self_comp_symm, Function.comp_id]
+
 /-- The Alice marginal of the exchanged checked-answer branch is the original Bob marginal. -/
 theorem partialTraceRight_averagedCheckedVector_swap (p : PMF X) (q : PMF Y)
     (a : C → A) (b : C → B) :
     partialTraceRight (pureState (S.swap.averagedCheckedVector C q p b a)) =
       partialTraceLeft (pureState (S.averagedCheckedVector C p q a b)) := by
-  let e := Equiv.prodComm κ ι
-  have hv : (S.swap.averagedCheckedVector C q p b a).ofLp =
-      (S.averagedCheckedVector C p q a b).ofLp ∘ e := by
-    rw [averagedCheckedVector_eq, averagedCheckedVector_eq]
-    have hA : S.swap.checkedAlice C = S.checkedBob C := by
-      funext y
-      simp only [checkedAlice, checkedBob, QuantumStrategy.swap_alice]
-    have hB : S.swap.checkedBob C = S.checkedAlice C := by
-      funext x
-      simp only [checkedAlice, checkedBob, QuantumStrategy.swap_bob]
-    rw [hA, hB, QuantumStrategy.swap_state]
-    let M := (POVM.mixture p (S.checkedAlice C)).sqrtEffect a
-    let N := (POVM.mixture q (S.checkedBob C)).sqrtEffect b
-    change ((N ⊗ₖ M) *ᵥ (S.state.ofLp ∘ e)) = ((M ⊗ₖ N) *ᵥ S.state.ofLp) ∘ e
-    rw [← submatrix_kronecker_prodComm, submatrix_mulVec_equiv, Function.comp_assoc,
-      e.self_comp_symm, Function.comp_id]
   rw [← partialTraceRight_reindex_prodComm]
   congr 1
   ext i j
-  simp only [pureState_apply, hv, reindex_apply, submatrix_apply, Equiv.prodComm_symm,
-    Function.comp_apply, e]
+  simp only [pureState_apply, averagedCheckedVector_swap, reindex_apply, submatrix_apply,
+    Equiv.prodComm_symm, Function.comp_apply]
 
 /-- The squared norm of the branch is the probability of the checked answer pair
 in the independently sampled experiment. -/

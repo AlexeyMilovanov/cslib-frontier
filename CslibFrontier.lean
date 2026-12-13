@@ -4203,6 +4203,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Security
 public import CslibFrontier.Foundations.Analysis.Normed.Close
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.InputSteps
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Windows
+public import CslibFrontier.Foundations.Quantum.Measurement.LocalAlignment
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Enumerate
 public import CslibFrontier.Computability.Circuit.NNF.Negation.Separation
 public import CslibFrontier.Computability.PCP.Amplification.Family
@@ -7268,6 +7269,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction.Definition
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
+public import CslibFrontier.Probability.Conditioning.Map
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix
 public import CslibFrontier.Crypto.Protocols.Plonk
@@ -11148,6 +11150,7 @@ public import CslibFrontier.Foundations.Data.Rat.Reconstruction
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialAgreement
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CutComponent
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredQuery
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
 public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 public import CslibFrontier.Crypto.Computational.KZG.Security
 public import CslibFrontier.Computability.Complexity.Classes.Inclusions
@@ -12489,6 +12492,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bi
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNMulti.BehrendUpperBound
 public import CslibFrontier.Probability.BitString.UniformSplit
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
+public import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
 public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
