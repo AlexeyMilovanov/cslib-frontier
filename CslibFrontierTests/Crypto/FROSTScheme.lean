@@ -51,7 +51,7 @@ example :
 /-! ### Executable checks on Shamir evaluation, quorum validation, and `SchnorrGroup.isElem` -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 example :
     ((frostLagrangeWeight 11 [0, 2] 0 * Polynomial.evalCoeffListMod 11 1 [5, 3] +

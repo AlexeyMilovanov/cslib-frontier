@@ -29,13 +29,15 @@ open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman
 
-private def schnorr23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2),
-    { prime_modulus := by decide
-      prime_order := by decide
-      one_lt_generator := by decide
-      generator_lt := by decide
-      generator_pow := by decide }⟩
+private def schnorr23 : schnorrGroups.Desc where
+  modulus := 23
+  order := 11
+  generatorResidue := 2
+  prime_modulus := by decide
+  prime_order := by decide
+  one_lt_generator := by decide
+  generator_lt := by decide
+  generator_pow := by decide
 
 /-- Unconditional non-vacuity witness on `schnorrGroups` (`p = 23, q = 11, g = 2`, threshold `2`,
 coalition `[1, 2]`, secret `7`), including `isPPTOn_simViewWord`,

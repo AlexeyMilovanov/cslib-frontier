@@ -57,7 +57,7 @@ namespace CslibFrontierTests.Crypto.UCOPRF
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def out8 : ℕ → ℕ := fun _ => 8
 

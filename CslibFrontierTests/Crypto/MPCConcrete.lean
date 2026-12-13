@@ -239,7 +239,7 @@ private theorem ddhOTUnchecked_zmod7_malicious_separation :
 private abbrev sg : PrimeOrderGroupFamily := schnorrDecodableGroups.toPrimeOrderGroupFamily
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 /-- Concrete sender-corrupting environment over `(sg, d23)` picking messages `(0, g)` and bit
 `false`, and returning `true`. -/

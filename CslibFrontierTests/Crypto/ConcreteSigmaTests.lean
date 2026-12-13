@@ -47,7 +47,7 @@ section SchnorrPoKTests
 open Cslib.Crypto.PrimeOrderGroupFamily
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 private local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
 private local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
@@ -462,7 +462,7 @@ example :
 /-! ### 2. Concrete Chaum–Pedersen in `schnorrGroups` (`d23`, order `11` mod `23`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 private noncomputable def d23BadTriple :
     schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 :=

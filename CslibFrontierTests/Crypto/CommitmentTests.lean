@@ -34,7 +34,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Turing.MultiTapeTM
 
 /-- A concrete valid Schnorr group description used by the evaluation checks. -/
 def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 /-- Public bytes `h = 8`, message `4` and opening `5` verify commitment `3`. -/
 example : schnorrGroups.encodePedersenVerify

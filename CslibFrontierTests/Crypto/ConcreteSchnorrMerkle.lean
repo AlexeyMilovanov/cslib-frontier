@@ -31,7 +31,7 @@ open scoped NNReal
 
 /-- Fixed Schnorr group description (`p = 23`, `q = 11`, `g = 2`) for concrete tests. -/
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private theorem width3_poly : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary := by
   fun_prop

@@ -127,7 +127,7 @@ example :
 -- Prime-order subgroup bridge via existing `schnorrGroups` on `(23, 11, 2)` (`q = 11`, `g = 2`,
 -- `m = 4 • g`).
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 example :
     let _ : Fact (Nat.Prime (schnorrGroups.order d23)) := ⟨schnorrGroups.prime_order d23⟩
@@ -552,7 +552,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH s
 coalition `[1, 2]`. -/
 example :
     let d : schnorrGroups.Desc :=
-      ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+      ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
     let k : ZMod (schnorrGroups.order d) := (5 : ZMod (schnorrGroups.order d))
     let r : Fin 1 → ZMod (schnorrGroups.order d) := ![(3 : ZMod (schnorrGroups.order d))]
     let h : schnorrGroups.Carrier d :=

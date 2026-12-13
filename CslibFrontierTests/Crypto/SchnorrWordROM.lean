@@ -25,7 +25,7 @@ open Turing.MultiTapeTM
 open scoped NNReal
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
 local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=

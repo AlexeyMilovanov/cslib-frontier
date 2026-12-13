@@ -179,7 +179,7 @@ example (x : (i : Fin 2) → PSIIn (BitString 2) 2 i) :
 /-! ### Unconditional `PrimeOrderGroupFamily` witness on `schnorrGroups` at `(23, 11, 2)` -/
 
 private def schnorrD0 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 example (nSec : ℕ) :
     ∃ (F : PrimeOrderGroupFamily) (d₀ : F.Desc), F = schnorrGroups ∧ F.order d₀ = 11 ∧

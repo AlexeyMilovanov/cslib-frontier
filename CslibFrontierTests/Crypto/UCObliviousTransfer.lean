@@ -40,7 +40,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 private abbrev sg : PrimeOrderGroupFamily := schnorrDecodableGroups.toPrimeOrderGroupFamily
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 /-! ### `(0, 0)` messy-branch and membership-validation boundaries -/
 

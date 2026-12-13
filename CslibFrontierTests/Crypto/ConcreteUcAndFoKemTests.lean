@@ -135,10 +135,10 @@ open Cslib.Probability
 open scoped ENNReal NNReal
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def d11 : schnorrDecodableGroups.Desc :=
-  ⟨(11, 5, 4), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨11, 5, 4, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def out8 : ℕ → ℕ := fun _ => 8
 

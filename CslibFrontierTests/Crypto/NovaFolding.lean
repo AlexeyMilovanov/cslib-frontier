@@ -228,7 +228,7 @@ theorem novaFold_zmod17_dlRelation_witness :
   exact ⟨hsat₀, hsat₁, hsat₂, _, hext_eq, hext_std_eq, hext_std, haW, haE⟩
 
 private def schnorrDesc23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev Q23 : Type := ZMod (schnorrGroups.order schnorrDesc23)
 

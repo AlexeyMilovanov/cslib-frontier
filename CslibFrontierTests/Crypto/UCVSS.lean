@@ -50,7 +50,7 @@ open Cslib.Crypto.Protocols.SecretSharing
 /-! ### 1. Concrete `(23, 11, 2)` Schnorr group, parameters, and share codec -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev Q23 : Type := ZMod (schnorrGroups.order d23)
 private abbrev G23 : Type := schnorrGroups.Carrier d23

@@ -116,13 +116,15 @@ example :
   rw [hd]
   norm_num
 
-private def d23 : schnorrGroups.Desc := ⟨(23, 11, 2), {
+private def d23 : schnorrGroups.Desc where
+  modulus := 23
+  order := 11
+  generatorResidue := 2
   prime_modulus := by decide
   prime_order := by decide
   one_lt_generator := by decide
   generator_lt := by decide
   generator_pow := by decide
-}⟩
 
 private def params11 : Shamir.Params (ZMod (schnorrGroups.order d23)) (Fin 5) :=
   ({ threshold := 2

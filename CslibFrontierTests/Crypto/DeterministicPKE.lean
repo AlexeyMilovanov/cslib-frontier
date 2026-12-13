@@ -352,7 +352,7 @@ open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.DecodablePrimeOrderGroupFam
 open scoped NNReal
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 /- ### PPT re-encryption adversary and fixed-group non-vacuity separation -/
 

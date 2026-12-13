@@ -57,7 +57,7 @@ open Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def answers : List (List Bool) := [[true], [false]]
 
@@ -192,7 +192,7 @@ open Turing.MultiTapeTM
 open scoped NNReal
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def fixedReply (answer : List Bool) :
     Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
@@ -312,7 +312,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols SigmaProtocol R
 open Turing.MultiTapeTM OracleComp
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
 local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
@@ -462,7 +462,7 @@ open Turing Turing.MultiTapeTM OracleComp
 open scoped ENNReal NNReal
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 local instance : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
 

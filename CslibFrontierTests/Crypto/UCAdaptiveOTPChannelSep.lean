@@ -51,7 +51,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev constD23 : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
 
@@ -274,7 +274,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open scoped NNReal
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev constD23 : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
 
@@ -454,7 +454,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev constD23 : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
 

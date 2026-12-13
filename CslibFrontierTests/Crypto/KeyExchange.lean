@@ -69,7 +69,7 @@ example (F : PrimeOrderGroupFamily) (transcript : F.DHTranscript) :
 
 /-- Schnorr subgroup of order `11` in `(ZMod 23)ˣ` with generator `2`. -/
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def setup23 (_n : ℕ) : PMF schnorrGroups.Desc := PMF.pure d23
 

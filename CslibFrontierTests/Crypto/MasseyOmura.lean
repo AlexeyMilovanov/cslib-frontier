@@ -133,7 +133,7 @@ example (r : MasseyOmuraMitMReply) :
 /-! ### Concrete Schnorr-group checks (`p = 23, q = 11, g = 2`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  (⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩ : SchnorrGroup.Desc)
+  (⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩ : SchnorrGroup.Desc)
 
 private def msgWord4 : List Bool := [false, false, true]
 private def idWord : List Bool := [true]

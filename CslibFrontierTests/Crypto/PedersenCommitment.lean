@@ -39,7 +39,7 @@ open Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 open scoped NNReal
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def key23 : schnorrGroups.PedersenKey :=
   ⟨d23, (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩

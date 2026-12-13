@@ -1178,7 +1178,7 @@ private def saltBits128 : ℕ → ℕ := fun _ => 128
 private def outBits256 : ℕ → ℕ := fun _ => 256
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
 
 -- 1. End-to-end `ROCommitment -> CoinTossing`: `128`-bit salt / `256`-bit RO gives `< 1` concrete
 -- error at `q = 2 ^ 30` (dummy adversary) and at `qA = 1, qZ = 2 ^ 29` (general adversary).

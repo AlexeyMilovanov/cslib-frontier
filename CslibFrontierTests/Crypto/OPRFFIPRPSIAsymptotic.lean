@@ -51,7 +51,7 @@ example :
             x D ≤ 2 / 11) ∧
       (2 / 11 : ℝ≥0) < 1 := by
   let d₀ : schnorrGroups.Desc :=
-    ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+    ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
   have hq : schnorrGroups.order d₀ = 11 := rfl
   refine ⟨d₀, hq, fun x hx D => ?_, by norm_num⟩
   refine (advantage_oprfPSI_setup_ne_receiver_le schnorrGroups (PMF.pure d₀) 1 1 1

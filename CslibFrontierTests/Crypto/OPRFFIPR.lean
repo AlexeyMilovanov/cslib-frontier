@@ -173,7 +173,7 @@ example (nSec : ℕ) :
             (fun _ => noOracleWorld) (fun d => oprfFunctionality (nrUnitEval (F.generator d))) {0}
             (fun d => fiprOPRFDDHOTProbSim F k d 2 4 {0}) (x k) (D k)) := by
   let d₀ : schnorrGroups.Desc :=
-    ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+    ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
   have hB : ∀ d ∈ (PMF.pure d₀).support, schnorrGroups.order d ≤ 2 ^ 4 := fun d hd => by
     rw [PMF.support_pure, Set.mem_singleton_iff] at hd
     exact hd ▸ (by decide : schnorrGroups.order d₀ ≤ 2 ^ 4)

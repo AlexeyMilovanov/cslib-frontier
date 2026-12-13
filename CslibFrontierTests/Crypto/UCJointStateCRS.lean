@@ -71,7 +71,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Pr
 /-! ### Concrete Schnorr group `d23` (order `11` in `(ZMod 23)ˣ`, generator `2`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def constD23 : ℕ → schnorrGroups.Desc := fun _ => d23
 

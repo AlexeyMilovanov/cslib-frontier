@@ -706,7 +706,7 @@ example :
 /-! ### 3. Concrete `cramerShoupWordPKEScheme` checks and headline signature pin on `d23` -/
 
 private noncomputable def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 -- 3. Unconditional concrete `cramerShoupWordPKEScheme` checks on `d23`: valid/invalid messages,
 --    positive and negative `validPair`, malformed empty-ciphertext rejection, and `IsPPT`/
