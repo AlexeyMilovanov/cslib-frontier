@@ -11570,6 +11570,7 @@ public import CslibFrontier.GameTheory.Market.Welfare
 public import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Lonely
 public import CslibFrontier.Foundations.Probability.BernsteinPi
+public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentExtraction
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204NTT
