@@ -46,9 +46,14 @@ joint distribution of the two pads.
   (`semiHonestAdvantage_maskedOT_receiver_eq`). Nothing is assumed about this term.
 
 * Substituting a protocol `Sub` for the pad transfer (`Protocol.compose`) gives a protocol for
-  `otFunctionality M` in the model of `Sub`. When, for a coalition, every test has advantage at
-  most `ε₁` against `maskedOT` with the ideal pad transfer and at most `ε₂` against `Sub`, every
-  test has advantage at most `ε₁ + ε₂` against the composed protocol
+  `otFunctionality M` in the model of `Sub`. For one distinguisher `D` and every coalition, the
+  advantage against `(maskedOT mask unmask samplePads).compose fun _ => Sub` is at most the
+  advantage of `composeDistinguisher` against `maskedOT` with the ideal pad transfer, plus the
+  expectation over the sender's pads of the advantage of the explicit distinguisher
+  `maskedOTTransferDistinguisher` against `Sub` on the pads and the receiver's choice bit
+  (`semiHonestAdvantage_maskedOT_compose_le_transfer`). When every test has advantage at most `ε₁`
+  against `maskedOT` with the ideal pad transfer and at most `ε₂` against `Sub`, every test has
+  advantage at most `ε₁ + ε₂` against the composed protocol
   (`semiHonestAdvantage_maskedOT_compose_le_add`).
 
 ## What is not proved
@@ -56,11 +61,10 @@ joint distribution of the two pads.
 * No bound on the pad-hiding term is derived from a property of `mask`: neither the statistical
   case (`mask r m = m ⊕ H r` for a universal hash `H` via a leftover hash lemma) nor a
   computational key-derivation assumption is instantiated here.
-* The hypotheses of `semiHonestAdvantage_maskedOT_compose_le_add` range over all tests, so that
-  theorem is a statement about statistically secure components. For a computationally secure pad
-  transfer, such as the DDH transfer `ddhOTProbProtocol` against a corrupted receiver, the bound
-  to use is `semiHonestAdvantage_compose_le_replacementBound` applied to `maskedOT`, with its
-  explicit distinguishers; that bound is not specialized here.
+* `semiHonestAdvantage_maskedOT_compose_le_transfer` leaves both terms uninstantiated and gives no
+  efficiency certificate for `maskedOTTransferDistinguisher` or `composeDistinguisher`; the
+  instantiation over the fair-coin DDH transfer `ddhOTProbProtocol` (with `IsPPTOn` certificates)
+  is in `CslibFrontier/Crypto/Protocols/MPC/MaskedOT/DDHProb.lean`.
 * Simulators are provided for the coalitions `{0}` and `{1}` only. The composition theorems take
   a family of simulators over all coalitions, of which these are the members at `{0}` and `{1}`.
 * No efficiency statement and no asymptotic statement (`ProtocolFamily.SemiHonestSecure`) is made.
@@ -72,6 +76,8 @@ joint distribution of the two pads.
   the simulators of a corrupted sender and of a corrupted receiver.
 * `Cslib.Crypto.Protocols.MPC.maskedOTPadTest`: the reduction from a distinguisher of a corrupted
   receiver's view to a test of the masked unchosen value.
+* `Cslib.Crypto.Protocols.MPC.maskedOTTransferDistinguisher`: the reduction from a distinguisher
+  of the composed protocol to a distinguisher of the pad transfer.
 
 ## Main results
 
@@ -84,6 +90,8 @@ joint distribution of the two pads.
   corrupted receiver against a test are the two pad-test experiments.
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_maskedOT_receiver_eq`: the advantage against a
   corrupted receiver is the pad-hiding advantage of `maskedOTPadTest`.
+* `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_maskedOT_compose_le_transfer`: the bound for one
+  distinguisher over any substituted pad transfer.
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_maskedOT_compose_le_add`: the bound after
   substituting a protocol for the pad transfer, for statistically secure components.
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_compose_seqBatchOT_maskedOT_le_sum_roundGame`:
@@ -429,6 +437,71 @@ theorem semiHonestAdvantage_maskedOT_receiver_eq (mask unmask : G → M → M)
 
 variable {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
 
+/-- **The reduction to the pad transfer**, for `maskedOT mask unmask samplePads` on the inputs `x`
+with the coins `c`: from a distinguisher `D` of the coalition `I`'s views of the composed protocol
+and the outputs, the distinguisher of the views of the corrupted slots and the answers of the pad
+transfer that finishes the protocol from the answers (the sender's message of masked values and the
+outputs), puts the given views of the pad transfer into the coalition's views and runs `D`. It is
+`Composition.roundDistinguisher` at the one oracle round of `maskedOT`. -/
+@[expose] noncomputable def maskedOTTransferDistinguisher (mask unmask : G → M → M)
+    (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator sc₂ (OTIn G) Coins₂ (OTOut G) J)
+    (I : Finset (Fin 2)) (x : (i : Fin 2) → OTIn M i) (c : (i : Fin 2) → MaskedOTCoins G i)
+    (D : ((i : I) → PartyView (OTIn M)
+        (Schedule.ComposedCoins (fun _ => Coins₂) (MaskedOTCoins G) (maskedOTSchedule G M))
+        (Schedule.compose (fun _ => sc₂) (maskedOTSchedule G M)) i) ×
+      ((i : Fin 2) → OTOut M i) → ProbComp Bool) :
+    ((s : subCoalition (Function.Embedding.refl (Fin 2)) I) → PartyView (OTIn G) Coins₂ sc₂ s) ×
+      ((s : Fin 2) → OTOut G s) → ProbComp Bool :=
+  roundDistinguisher (sc₂ := fun _ => sc₂) (Coins₂ := fun _ => Coins₂) (otWorld G) (fun _ => S₂) I
+    (State := fun i => OTIn M i × MaskedOTCoins G i)
+    (op := ()) (parties := Function.Embedding.refl (Fin 2))
+    (.message (fun ((m, r), _) => maskedOTMsg mask m r) (.done (maskedOTOutput unmask)))
+    (fun i => (x i, c i))
+    (fun res => D (fun i : I => ⟨x i.val, (c i.val, (res.1 i).1), (res.1 i).2⟩, res.2))
+
+/-- **The masked transfer over a substituted pad transfer, for one distinguisher.** Step towards
+[LindellPinkas2009], Theorem 7, not the cited result (#6045): a concrete bound at a fixed instance
+with both advantages left as terms.
+
+For every coalition `I`, the semi-honest advantage of `D` against
+`(maskedOT mask unmask samplePads).compose fun _ => Sub` with the simulator composed from any
+simulators `S₁` of `maskedOT` and `S₂` of `Sub` is at most the advantage of `composeDistinguisher`
+against `maskedOT` with the ideal pad transfer and `S₁ I`, plus the expectation, over the coins `c`
+of `maskedOT` (the sender's pads), of the semi-honest advantage of
+`maskedOTTransferDistinguisher` against `Sub`, for the pad transfer `otFunctionality G` with the
+simulator `S₂`, on the sender's pads and the receiver's choice bit. Nothing is assumed about
+`mask`, `Sub`, the simulators or `D`, and no efficiency of the reductions is claimed. -/
+theorem semiHonestAdvantage_maskedOT_compose_le_transfer (mask unmask : G → M → M)
+    (samplePads : ProbComp (G × G)) (W₂ : MultiOracleWorld spec₂)
+    (Sub : Protocol 2 spec₂ sc₂ (OTIn G) Coins₂ (OTOut G))
+    (S₁ : (J : Finset (Fin 2)) →
+      CoalitionSimulator (maskedOTSchedule G M) (OTIn M) (MaskedOTCoins G) (OTOut M) J)
+    (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator sc₂ (OTIn G) Coins₂ (OTOut G) J)
+    (I : Finset (Fin 2)) (x : (i : Fin 2) → OTIn M i)
+    (D : ((i : I) → PartyView (OTIn M)
+        (Schedule.ComposedCoins (fun _ => Coins₂) (MaskedOTCoins G) (maskedOTSchedule G M))
+        (Schedule.compose (fun _ => sc₂) (maskedOTSchedule G M)) i) ×
+      ((i : Fin 2) → OTOut M i) → ProbComp Bool) :
+    (semiHonestAdvantage ((maskedOT mask unmask samplePads).compose fun _ => Sub) W₂
+        (otFunctionality M) I
+        (composeSim (maskedOT mask unmask samplePads) (S₁ I) (fun _ => S₂)) x D : ℝ≥0∞) ≤
+      semiHonestAdvantage (maskedOT mask unmask samplePads) (otWorld G) (otFunctionality M) I
+          (S₁ I) x
+          (composeDistinguisher (maskedOT mask unmask samplePads) (fun _ => S₂) I x D) +
+        ∑' c, ProbComp.eval (OracleComp.pi (maskedOT mask unmask samplePads).sampleCoins) c *
+          (semiHonestAdvantage Sub W₂ (otFunctionality G)
+            (subCoalition (Function.Embedding.refl (Fin 2)) I)
+            (S₂ (subCoalition (Function.Embedding.refl (Fin 2)) I))
+            (fun s => maskedOTQuery s (x s, c s))
+            (maskedOTTransferDistinguisher mask unmask S₂ I x c D) : ℝ≥0∞) := by
+  refine (semiHonestAdvantage_compose_le_replacementBound (maskedOT mask unmask samplePads)
+    (otWorld G) W₂ (otFunctionality M) I (S₁ I) (fun _ => Sub) (fun _ => S₂) x D).trans
+    (add_le_add le_rfl (le_of_eq (tsum_congr fun c =>
+      congrArg (ProbComp.eval (OracleComp.pi (maskedOT mask unmask samplePads).sampleCoins) c * ·)
+        ?_)))
+  simp only [maskedOT, replacementBound, mul_zero, tsum_zero, add_zero]
+  rfl
+
 /-- **The masked transfer over a substituted pad transfer, with uniform bounds.** Let `Sub` be a
 protocol for the pad transfer `otFunctionality G` in a world `W₂`, with simulators `S₂`, and let
 `S₁` be simulators of `maskedOT`. If, for the coalition `I`, every test has semi-honest advantage
@@ -441,7 +514,7 @@ Both hypotheses range over all tests, so they hold with small bounds only for st
 secure components: for `I = {0}` the first holds with `ε₁ = 0`
 (`semiHonestAdvantage_maskedOT_sender`), and for `I = {1}` it is a bound on the pad-hiding
 advantage (`semiHonestAdvantage_maskedOT_receiver_eq`). For a computationally secure `Sub` the
-bound to use is `semiHonestAdvantage_compose_le_replacementBound`, with its explicit
+bound to use is `semiHonestAdvantage_maskedOT_compose_le_transfer`, with its explicit
 distinguishers. -/
 theorem semiHonestAdvantage_maskedOT_compose_le_add (mask unmask : G → M → M)
     (samplePads : ProbComp (G × G)) (W₂ : MultiOracleWorld spec₂)
@@ -465,14 +538,11 @@ theorem semiHonestAdvantage_maskedOT_compose_le_add (mask unmask : G → M → M
       (semiHonestAdvantage Sub W₂ (otFunctionality G) J (S₂ J) q D' : ℝ≥0∞) ≤ ε₂ := by
     rintro J rfl
     exact h₂
-  refine (semiHonestAdvantage_compose_le_replacementBound (maskedOT mask unmask samplePads)
-    (otWorld G) W₂ (otFunctionality M) I (S₁ I) (fun _ => Sub) (fun _ => S₂) x D).trans
-    (add_le_add (h₁ _) ?_)
+  refine (semiHonestAdvantage_maskedOT_compose_le_transfer mask unmask samplePads W₂ Sub S₁ S₂ I
+    x D).trans (add_le_add (h₁ _) ?_)
   calc _ ≤ ∑' c₁, ProbComp.eval (OracleComp.pi (maskedOT mask unmask samplePads).sampleCoins) c₁ *
-        ε₂ := by
-        refine tsum_le_tsum fun c₁ => mul_le_mul' le_rfl ?_
-        simp only [maskedOT, replacementBound, mul_zero, tsum_zero, add_zero]
-        exact h₂' _ (Finset.ext fun _ => mem_subCoalition) _ _
+        ε₂ := tsum_le_tsum fun c₁ => mul_le_mul' le_rfl
+          (h₂' _ (Finset.ext fun _ => mem_subCoalition) _ _)
     _ = ε₂ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- **An outer protocol over sequential masked transfers over a substituted pad transfer, with one

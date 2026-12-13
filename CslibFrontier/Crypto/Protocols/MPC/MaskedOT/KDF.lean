@@ -90,7 +90,7 @@ the last two give uniform strict-PPT certificates and ideal-pad asymptotic `Secu
   from `F.kdfPads d` are in `CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`.
 * The pad transfer is ideal. Substituting a protocol for it, for one distinguisher, is
   `semiHonestAdvantage_maskedOT_compose_le_transfer` in
-  `CslibFrontier/Crypto/Protocols/MPC/MaskedOT/DDH.lean`.
+  `CslibFrontier/Crypto/Protocols/MPC/MaskedOT.lean`.
 * The locator for [BonehShoup2023] is the one recorded in
   `CslibFrontier/Crypto/Computational/ElGamal.lean`; it was not re-verified against the source.
 

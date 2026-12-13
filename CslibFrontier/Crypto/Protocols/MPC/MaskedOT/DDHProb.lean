@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
-public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDH
+public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
@@ -20,13 +20,12 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # The masked transfer over the fair-coin DDH transfer of a group family, per distinguisher
 
-`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/DDH.lean` bounds one distinguisher of a corrupted
-receiver of `maskedOT` over the fixed-group DDH transfer `ddhOTProtocol`, whose coins are exact
-uniform exponents. This module gives the same bound over the bit-string protocol
-`ddhOTProbProtocol` of a `PrimeOrderGroupFamily` `F`, at a fixed security parameter `n` and group
-description `d`: the parties' coins are the raw fair-coin bit strings of `sampleExpBits n d`, the
-simulator of the pad transfer is `ddhOTReceiverSimProb n d`, and the DDH reduction draws fair coins
-only.
+`CslibFrontier/Crypto/Protocols/MPC/MaskedOT.lean` bounds one distinguisher of `maskedOT` over an
+arbitrary substituted pad transfer (`semiHonestAdvantage_maskedOT_compose_le_transfer`). This
+module instantiates that bound over the fair-coin bit-string DDH transfer `ddhOTProbProtocol` of a
+`PrimeOrderGroupFamily` `F`, at a fixed security parameter `n` and group description `d`: the
+parties' coins are the raw fair-coin bit strings of `sampleExpBits n d`, the simulator of the pad
+transfer is `ddhOTReceiverSimProb n d`, and the DDH reduction draws fair coins only.
 
 This is a step towards the plain-model statement of Theorem 7 of Lindell and Pinkas
 [LindellPinkas2009] (#6045, criterion 2), not that theorem; it is original bookkeeping and no
@@ -314,6 +313,20 @@ applied to the pad-transfer distinguisher `maskedOTTransferDistinguisher` of `D`
   F.ddhOTProbReduction n d (fun s => maskedOTQuery s (x s, c s)) fun r =>
     maskedOTTransferDistinguisher mask unmask S₂ {1} x c D
       (fun s => r.1 ⟨s.val, mem_subCoalition.1 s.property⟩, r.2)
+
+/-- The semi-honest advantage at a coalition `J` equal to `I` is the advantage at `I` of the test
+that reads the views of `I` as views of `J`. -/
+private theorem semiHonestAdvantage_of_coalition_eq {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In Coins Out : Fin m → Type} (P : Protocol m spec sc In Coins Out)
+    (W : MultiOracleWorld spec) (f : Functionality m In Out)
+    (S : (J : Finset (Fin m)) → CoalitionSimulator sc In Coins Out J) {J I : Finset (Fin m)}
+    (h : J = I) (x : (i : Fin m) → In i)
+    (D : ((i : J) → PartyView In Coins sc i) × ((i : Fin m) → Out i) → ProbComp Bool) :
+    semiHonestAdvantage P W f J (S J) x D =
+      semiHonestAdvantage P W f I (S I) x
+        fun r => D (fun s => r.1 ⟨s.val, h ▸ s.property⟩, r.2) := by
+  subst h
+  rfl
 
 /-- **The masked transfer over the fair-coin DDH transfer of a group family, corrupted receiver,
 for one distinguisher.** Step towards [LindellPinkas2009], Theorem 7, not the cited result (#6045):
