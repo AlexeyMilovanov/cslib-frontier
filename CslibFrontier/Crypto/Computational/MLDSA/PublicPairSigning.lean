@@ -319,6 +319,21 @@ successful challenge expansions to `onSuccess`. -/
   let out ← simulateFreshSigningAttempt s.params 13 (hintLimit s) (by cases s <;> decide) pk c
   return out.map (packTranscript s H d)
 
+/-- Each fresh-digest simulated signing attempt `publicDraw s pk H` has finite support. -/
+theorem publicDraw_support_finite (s : Level) (pk : MLDSA.PublicKey s.params) (H : Xofs) :
+    (publicDraw s pk H).support.Finite := by
+  classical
+  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
+  unfold publicDraw draw
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.support_bind]
+  refine (Set.toFinite _).biUnion fun d _ => ?_
+  split
+  · rw [PMF.support_bind]
+    exact (Set.toFinite _).biUnion fun _ _ => by simp
+  · rw [PMF.support_bind]
+    exact (simulateFreshSigningAttempt_support_finite s.params 13 (hintLimit s)
+      (by cases s <;> decide) pk _).biUnion fun _ _ => by simp
+
 /-- For a valid short secret key, `freshMaskDraw` has the exact same distribution as
 `publicDraw` on the corresponding full public key. -/
 theorem freshMaskDraw_eq (s : Level) (sk : MLDSA.SecretKey s.params)

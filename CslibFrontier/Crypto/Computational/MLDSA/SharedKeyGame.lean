@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -40,28 +41,6 @@ private theorem finite_bind {α β : Type} {p : PMF α} (hp : p.support.Finite)
   rw [PMF.support_bind]
   exact hp.biUnion hk
 
-private theorem finite_draw (s : Level) (pair : MLDSA.PublicKey s.params) (H : Xofs) :
-    (publicDraw s pair H).support.Finite := by
-  classical
-  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
-  unfold publicDraw draw
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine finite_bind (Set.toFinite _) fun d _ => ?_
-  split
-  · exact finite_bind (Set.toFinite _) fun _ _ => by simp
-  · exact finite_bind (simulateFreshSigningAttempt_support_finite ..) fun _ _ => by simp
-
-private theorem finite_retries {α ι : Type} (p : PMF (Option α)) (hp : p.support.Finite)
-    (l : List ι) : (l.findSomeM? fun _ => p).support.Finite := by
-  induction l with
-  | nil => simp [List.findSomeM?_nil, PMF.monad_pure_eq_pure]
-  | cons _ l ih =>
-    rw [List.findSomeM?_cons, PMF.monad_bind_eq_bind]
-    apply finite_bind hp
-    rintro (_ | x) _
-    · exact ih
-    · simp [PMF.monad_pure_eq_pure]
-
 private theorem finite_signingCall (s : Level) (pair : MLDSA.PublicKey s.params) {H : Xofs}
     (tr : List Byte) (q : SigningQuery) (st : History s H tr) :
     (signingCall s tr (publicDraw s pair) q st).support.Finite := by
@@ -70,7 +49,7 @@ private theorem finite_signingCall (s : Level) (pair : MLDSA.PublicKey s.params)
   split
   · simp [PMF.monad_pure_eq_pure]
   · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    apply finite_bind (finite_retries _ (finite_draw ..) _)
+    apply finite_bind (PMF.support_findSomeM_finite _ (publicDraw_support_finite ..) _)
     rintro (_ | w) _
     all_goals simp
 

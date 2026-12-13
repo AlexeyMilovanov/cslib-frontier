@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
 import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import Batteries.Data.Fin.Lemmas
 
 /-!
 # Private expansion rows in the adaptive public-pair signing experiment
@@ -175,15 +174,6 @@ private theorem draw_eq_map {s : Level} {L R : Xofs} (pair : MLDSA.PublicKey s.p
     simp only [PMF.map_bind, PMF.pure_map]
     exact congrArg (PMF.bind _ ·) (funext fun | none => rfl | some _ => rfl)
 
-private theorem retries_eq_map {α β ι : Type} (p : PMF (Option α)) (f : α → β) (l : List ι) :
-    (l.findSomeM? fun _ => p.map (Option.map f)) =
-      (l.findSomeM? fun _ => p).map (Option.map f) := by
-  have identity := PMF.iid_map_findSome p id l
-  simp only [PMF.map_id, id_eq] at identity
-  rw [← PMF.iid_map_findSome, ← identity, PMF.map_comp]
-  exact congrArg (fun h => (PMF.iid p l.length).map h)
-    (funext fun v => (Fin.map_findSome? v f).symm)
-
 -- Both calls use the same matrix, full pair, and public-key hash, with their own raw streams
 -- and certified write histories. The continuation can observe every write and the full reply.
 private theorem publicCall_congr {s : Level} {v : SecretExpansionViews s} {base₁ base₂ : Xofs}
@@ -203,7 +193,7 @@ private theorem publicCall_congr {s : Level} {v : SecretExpansionViews s} {base�
   simp only [signingCall, bad, ↓reduceIte, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
     PMF.bind_bind]
   generalize List.range 814 = tries
-  rw [draw_eq_map pair fun d => h.challenge (FixedBytes.length_toList d), retries_eq_map,
+  rw [draw_eq_map pair fun d => h.challenge (FixedBytes.length_toList d), PMF.findSomeM_map_option,
     PMF.bind_map]
   refine congrArg (PMF.bind _ ·) (funext fun
     | none => by
