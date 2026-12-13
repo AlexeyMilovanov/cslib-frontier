@@ -7433,6 +7433,7 @@ public import CslibFrontier.DataStructure.BTree.BinarySearch
 public import CslibFrontier.Computability.CellProbe.DecisionTree
 public import CslibFrontier.DataStructure.BTree.WordRAM.SplitRoot
 public import CslibFrontier.Privacy.DifferentialPrivacy.Fingerprinting.Column
+public import CslibFrontier.Probability.KLocality.PositiveLifts
 public import CslibFrontier.DataStructure.WordRAM.WordSizeRand
 public import CslibFrontier.DataStructure.RMQ.EulerTourLCA
 public import CslibFrontier.Computability.Circuit.Boolean.RowColumnDNF
@@ -9245,6 +9246,7 @@ public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.
 public import CslibFrontier.Logics.FirstOrder.Problems.ColoringToCNF
 public import CslibFrontier.Computability.Complexity.Classes.BPP.TargetedHSGRefutation
 public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding.OrderedContradiction
+public import CslibFrontier.Foundations.LinearAlgebra.SquarefreeMoments
 public import CslibFrontier.Foundations.BooleanAnalysis.MargulisRusso
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.DyadicCost
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
