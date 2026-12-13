@@ -13218,6 +13218,7 @@ public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext.Scheduler
 public import CslibFrontier.Crypto.Computational.Encryption.Nonuniform
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Polarity
 public import CslibFrontier.Computability.WordRAM.Trace.SlotInstaller

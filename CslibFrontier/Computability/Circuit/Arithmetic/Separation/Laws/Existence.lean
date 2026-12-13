@@ -117,21 +117,16 @@ private theorem exists_bitId {K : Type} [Field K] {V E N B : Type} [Fintype V] [
       ∃ tab, BitId K (fun s : Σ e, Fin (q * σ e) => a s.1) (fun s => b s.1) c d
         (fun i ν => ∑ β, v i β * ℬ β ν) tab := by
   classical
-  have nz {E : Type} [Fintype E] [DecidableEq E] (a b : E → V) (n : E → ℕ) :
-      ∃ x, (wires K a b fun e => 2 ^ n e).entry x ≠ 0 :=
-    ⟨fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, prod_ne_zero_iff.2 fun e _ =>
-      (unit_entry_of (K := K) (x := fun _ : Fin 2 => (⟨0, Nat.two_pow_pos (n e)⟩ : Fin _))
-        fun _ _ => rfl).trans_ne one_ne_zero⟩
   obtain ⟨β₀, -⟩ := h _ isPrice_zero
   obtain ⟨q₀, hq⟩ := exists_coveredBy_pow_of_forall_le
-    (A := fun β => wires K c d fun ν => 2 ^ ℬ β ν) (nz a b σ) ⟨β₀, nz c d (ℬ β₀)⟩
+    (A := fun β => wires K c d fun ν => 2 ^ ℬ β ν)
+    (binaryWireProduct_ne_zero K a b σ) ⟨β₀, binaryWireProduct_ne_zero K c d (ℬ β₀)⟩
     (fun F => (h _ (isPrice_wireExponent F)).imp fun β hβ => by
       rw [apply_wires_two_pow, apply_wires_two_pow]
       exact Real.rpow_le_rpow_of_exponent_le one_le_two hβ) one_pos
   refine ⟨q₀, fun q hq' => ?_⟩
   obtain ⟨m, v, hm, hv, hs⟩ := hq q hq'
-  obtain ⟨tab, htab⟩ := exists_wireId ((hs.of_le (antisymmRel_wires_pow a b σ q).2).mono
-    fun i => (antisymmRel_prod_wires_pow c d ℬ (v i)).1)
+  obtain ⟨tab, htab⟩ := exists_wireId (pack_width_cover a b c d σ ℬ v hs)
   rw [one_mul, Real.rpow_natCast] at hm
   exact ⟨m, v, by exact_mod_cast hm, hv, _, htab.bitId⟩
 
