@@ -7,8 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic
-import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
+import CslibFrontier.Crypto.Protocols.MPC.CleveComputational
 import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
@@ -835,6 +834,22 @@ private theorem isPPT_seqXorScheme : seqXorScheme.IsPPT := by
   dsimp only [seqXorScheme]
   realize_ppt
 
+private theorem seqXorScheme_honestRun_agree (n : ℕ) :
+    (((ProbComp.eval (seqXorScheme.honestRun n)).map
+      fun ab => decide (ab.1 = ab.2)) true).toReal = 1 := by
+  simp only [BitSelectionScheme.honestRun, execInteractive, seqXorScheme, seqXorParty,
+    execRounds, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+    ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, PMF.pure_map,
+    Function.comp_def, List.getD_cons_zero]
+  have hcomm : ∀ a b : Bool, decide ((a ^^ b) = (b ^^ a)) = true := by decide
+  simp_rw [hcomm, PMF.bind_const]
+  simp
+
+private theorem isEpsConsistent_seqXorScheme : seqXorScheme.IsEpsConsistent (1 / 2) := by
+  intro n
+  rw [seqXorScheme_honestRun_agree n]
+  norm_num
+
 /-- Concrete 1-round sequential XOR `BitSelectionScheme` witness: proves `IsPPT`,
 `IsEpsConsistent (1 / 2)`, `length_encAbortAdvice`, and instantiates both uniform PPT aborting
 strategy certificates `isPPT_cleveFaultyA` and `isPPT_cleveFaultyB` across the `module` boundary.
@@ -842,22 +857,11 @@ strategy certificates `isPPT_cleveFaultyA` and `isPPT_cleveFaultyB` across the `
 example :
     seqXorScheme.IsPPT ∧ seqXorScheme.IsEpsConsistent (1 / 2) ∧
       (cleveFaultyA seqXorScheme).IsPPT ∧ (cleveFaultyB seqXorScheme).IsPPT ∧
-      (encAbortAdvice ⟨true, 1, false⟩).length = 7 := by
-  refine ⟨isPPT_seqXorScheme, ?_, isPPT_cleveFaultyA seqXorScheme isPPT_seqXorScheme,
+      (encAbortAdvice ⟨true, 1, false⟩).length = 7 :=
+  ⟨isPPT_seqXorScheme, isEpsConsistent_seqXorScheme,
+    isPPT_cleveFaultyA seqXorScheme isPPT_seqXorScheme,
     isPPT_cleveFaultyB seqXorScheme isPPT_seqXorScheme,
     length_encAbortAdvice ⟨true, 1, false⟩⟩
-  intro n
-  have heval : (((ProbComp.eval (seqXorScheme.honestRun n)).map
-      fun ab => decide (ab.1 = ab.2)) true).toReal = 1 := by
-    simp only [BitSelectionScheme.honestRun, execInteractive, seqXorScheme, seqXorParty,
-      execRounds, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, PMF.pure_map,
-      Function.comp_def, List.getD_cons_zero]
-    have hcomm : ∀ a b : Bool, decide ((a ^^ b) = (b ^^ a)) = true := by decide
-    simp_rw [hcomm, PMF.bind_const]
-    simp
-  rw [heval]
-  norm_num
 
 private noncomputable def indepFairParty : InteractiveParty where
   State := Bool
@@ -904,5 +908,139 @@ example : indepFairScheme.IsPPT ∧ indepFairScheme.IsSecure := by
       execRounds, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
       PMF.pure_map, PMF.bind_const]
     simp
+
+/-! ### Computational impossibility witnesses (`CleveComputational`) -/
+
+/-- Checked two-party computational bias lower bound and asymptotic impossibility witness on
+`seqXorScheme` (`1` round, `1 / 2`-consistent): instantiates `cleve_twoParty_bias_lower_bound`
+(bias `≥ (1 - 1 / 2) / (4 * 1 + 1) = 1 / 10` with advice `adv.target ≤ 1`) and
+`cleve_twoParty_impossibility` (`¬ seqXorScheme.IsSecure`) across the `module` boundary. -/
+example (n : ℕ) :
+    (∃ adv : AbortAdvice, adv.target ≤ 1 ∧
+      ((1 / 10 : ℝ) ≤ seqXorScheme.biasAgainstA (cleveFaultyA seqXorScheme) adv n ∨
+       (1 / 10 : ℝ) ≤ seqXorScheme.biasAgainstB (cleveFaultyB seqXorScheme) adv n)) ∧
+      ¬ seqXorScheme.IsSecure := by
+  refine ⟨?_, cleve_twoParty_impossibility seqXorScheme isPPT_seqXorScheme (by norm_num)
+    isEpsConsistent_seqXorScheme⟩
+  obtain ⟨adv, hle, hbias⟩ := cleve_twoParty_bias_lower_bound seqXorScheme n
+  refine ⟨adv, hle, ?_⟩
+  rw [seqXorScheme_honestRun_agree n] at hbias
+  dsimp only [seqXorScheme] at hbias
+  norm_num at hbias
+  exact hbias
+
+private noncomputable def multiXor4Party : InteractiveParty where
+  State := Bool × Bool
+  encState := Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+  init _ := (·, false) <$> ProbComp.uniform Bool
+  send _ k st := (if k == 0 then (st.1, st.1) else (st.1, st.2 ^^ st.1), [st.1])
+  recv _ k st msg := (st.1, if k == 0 then msg.getD 0 false else st.2 ^^ msg.getD 0 false)
+  output _ st := st.2
+
+private noncomputable def multiXor4Scheme : MultiBitSelectionScheme 4 where
+  rounds _ := 1
+  roundSteps := [(0, fun _ => true), (1, fun _ => true), (2, fun _ => true), (3, fun _ => true)]
+  party _ := multiXor4Party
+
+private theorem length_encBoolPair_eq (a b c d : Bool) :
+    (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool (a, b)).length
+      = (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (c, d)).length := by
+  cases a <;> cases b <;> cases c <;> cases d <;> rfl
+
+private theorem isPPT_multiXor4Scheme : multiXor4Scheme.IsPPT := by
+  have hparty : multiXor4Party.IsPPT := by
+    refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · intro n j ⟨a, b⟩
+      rcases h : (multiXor4Party.send n j (a, b)).1 with ⟨x, y⟩
+      change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (multiXor4Party.send n j (a, b)).1).length ≤
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+          (a, b)).length + 0
+      rw [h, length_encBoolPair_eq x y a b]
+      exact Nat.le_add_right _ _
+    · intro _ _ ⟨a, b⟩
+      change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (a, _)).length ≤
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+          (a, b)).length + 0
+      rw [length_encBoolPair_eq a _ a b]
+      exact Nat.le_add_right _ _
+  refine ⟨?_, fun _ => hparty, ⟨fun _ => 1, by fun_prop, ?_, ?_⟩⟩
+  · dsimp only [multiXor4Scheme]
+    realize_ppt
+  · intro _ _ _ _
+    simp [multiXor4Scheme, multiXor4Party]
+  · intro _ _ _ ⟨a, b⟩ msg
+    change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+      (a, _)).length ≤
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (a, b)).length + msg.length + 1
+    rw [length_encBoolPair_eq a _ a b]
+    omega
+
+/-- Checked 4-party (`n = 2t`, `t = 2`) broadcast XOR `MultiBitSelectionScheme 4` witness: proves
+`IsPPT`, `IsEpsConsistent (1 / 2)`, PPT preservation `isPPT_twoPartyOfMulti` under `halfSide 4`,
+quantitative partition bias `≥ (1 - 1 / 2) / (4 * 4 + 1) = 1 / 34`, and asymptotic impossibility
+`¬ multiXor4Scheme.IsCoalitionSecure 2` via `cleve_multiparty_two_t_impossibility` (which reduces
+to `cleve_multiparty_half_impossibility`) across the `module` boundary. -/
+example (n : ℕ) :
+    let side := halfSide 4
+    have h0 : side 0 = 0 := by decide
+    have h2 : side 2 = 1 := by decide
+    let S2 := twoPartyOfMulti multiXor4Scheme side 0 h0 2 h2
+    multiXor4Scheme.IsPPT ∧ multiXor4Scheme.IsEpsConsistent (1 / 2) ∧ S2.IsPPT ∧
+      (∃ adv : AbortAdvice, adv.target ≤ 4 ∧
+        ((1 / 34 : ℝ) ≤ S2.biasAgainstA (cleveFaultyA S2) adv n ∨
+         (1 / 34 : ℝ) ≤ S2.biasAgainstB (cleveFaultyB S2) adv n)) ∧
+      ¬ multiXor4Scheme.IsCoalitionSecure 2 := by
+  intro side h0 h2 S2
+  have hagree_pt (m : ℕ) (st : ∀ k : Fin 4, (multiXor4Scheme.party k).State) (i j : Fin 4) :
+      (multiXor4Scheme.party i).output m
+          (execMultiRounds multiXor4Scheme m 0
+            (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st i) =
+        (multiXor4Scheme.party j).output m
+          (execMultiRounds multiXor4Scheme m 0
+            (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st j) := by
+    fin_cases i <;> fin_cases j <;>
+      simp [execMultiRounds, execMultiStep, multiXor4Scheme, multiXor4Party]
+  have heval (m : ℕ) (i j : Fin 4) :
+      (((ProbComp.eval (multiXor4Scheme.honestRun m)).map
+        fun out => decide (out i = out j)) true).toReal = 1 := by
+    simp only [MultiBitSelectionScheme.honestRun, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
+    have hconst : ∀ st : ∀ k : Fin 4, (multiXor4Scheme.party k).State,
+        decide ((multiXor4Scheme.party i).output m
+            (execMultiRounds multiXor4Scheme m 0
+              (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st i) =
+          (multiXor4Scheme.party j).output m
+            (execMultiRounds multiXor4Scheme m 0
+              (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st j)) = true :=
+      fun st => decide_eq_true (hagree_pt m st i j)
+    simp_rw [hconst, PMF.bind_const]
+    simp
+  have hcons : multiXor4Scheme.IsEpsConsistent (1 / 2) := by
+    intro m i j
+    rw [heval m i j]
+    norm_num
+  refine ⟨isPPT_multiXor4Scheme, hcons,
+    isPPT_twoPartyOfMulti multiXor4Scheme isPPT_multiXor4Scheme side 0 h0 2 h2, ?_,
+    cleve_multiparty_two_t_impossibility (t := 2) (by omega) multiXor4Scheme
+      isPPT_multiXor4Scheme (by norm_num) hcons⟩
+  obtain ⟨adv, hle, hbias⟩ :=
+    cleve_multiparty_partition_bias multiXor4Scheme side 0 h0 2 h2 n
+  refine ⟨adv, hle, ?_⟩
+  rw [heval n 0 2] at hbias
+  dsimp only [multiXor4Scheme] at hbias
+  norm_num at hbias
+  exact hbias
 
 end CslibFrontierTests.Crypto.MPCCleveLowerBound

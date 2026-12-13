@@ -35,9 +35,11 @@ and a bridge to two-party point-to-point protocols in `Cslib.Crypto.Protocols.MP
 ## Scope and model
 
 Compared to the full results of [Cleve1986], this module proves the unconditional two-party
-`r`-message single-message fail-stop step with approximate honest agreement: it does not yet
-define operational quit-message execution semantics, formalize the multiparty `n = 2t` / `⌈n / 2⌉`
-reduction, or certify Turing-machine / `IsPPT` running times for the aborting strategies (`#12939`).
+`r`-message single-message fail-stop step with approximate honest agreement. Operational
+quit-message semantics and the multiparty `n = 2t` / `⌈n / 2⌉` reduction are in
+`CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty`; the computational model, `IsPPT` aborting
+strategies, and asymptotic impossibility theorems are in
+`CslibFrontier.Crypto.Protocols.MPC.CleveComputational`.
 
 A `TwoPartyCoinFlip r` models `r` sequential single-message rounds over independent finite private
 coin distributions `coins₀ : PMF Coins₀` and `coins₁ : PMF Coins₁`, equipped with **abstract

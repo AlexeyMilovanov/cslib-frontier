@@ -11157,6 +11157,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Affine
 public import CslibFrontier.Crypto.Protocols.AdaptorSig
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Client
 public import CslibFrontier.Crypto.Computational.ElGamal.OneWay
+public import CslibFrontier.Crypto.Protocols.MPC.CleveComputational
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
 public import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig
 public import CslibFrontier.Computability.QueryComplexity.CertificateComposition

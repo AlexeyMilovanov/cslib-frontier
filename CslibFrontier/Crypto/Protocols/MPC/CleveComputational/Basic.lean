@@ -59,7 +59,8 @@ advice words of length `≤ B n` (capturing the polynomial-time non-uniform faul
   `.BitSelectionScheme.IsPPT`: uniform strict PPT certificates.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.execRounds`, `.execInteractive`,
   `.BitSelectionScheme.honestRun`, `.IsEpsConsistent`, `.biasAgainstA`, `.biasAgainstB`,
-  `.IsSecure`: interactive execution, `ε`-consistency, fail-stop bias, and computational security.
+  `.IsSecure`: interactive execution, `ε`-consistency, bias against an honest party, and
+  computational security against uniform PPT faulty parties with polynomial-length advice.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.localDefaultRunA`, `.localDefaultRunB`,
   `.cleveFaultyWith`, `.cleveFaultyA`, `.cleveFaultyB`: explicit causal default-output simulators
   and computational fail-stop aborting strategies.

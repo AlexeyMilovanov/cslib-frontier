@@ -29,7 +29,9 @@ partition reduction to the two-party approximate-agreement bound in
 ## Scope and model
 
 Compared to [Cleve1986], this module proves the unconditional multiparty fail-stop reduction with
-approximate honest agreement (without `IsPPT` running-time certification; tracked in `#12939`).
+approximate honest agreement (without `IsPPT` running-time certification; the computational model,
+uniform PPT aborting strategies, and asymptotic impossibility theorems are in
+`CslibFrontier.Crypto.Protocols.MPC.CleveComputational`).
 `Schedule m noOracleSpec` serializes communication into sequential point-to-point rounds (yielding
 denominator `2 * sc.length + 1`), whereas [Cleve1986] (Sections 3.1–3.2, pp. 367–368) counts `r`
 simultaneous rounds over `c` subset-shared channels among `s` parties (serializing to `r * s * c`
@@ -55,6 +57,8 @@ guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalition
   outputs under quit and fail-stop runs.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.AbortStrategy.corruptCoalition`, `.honestRep`,
   `halfSide`: partition coalition, honest representative, and balanced `(⌈m/2⌉, ⌊m/2⌋)` split.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.CoalitionCoins`, `.coalitionSample`, `.mergeCoins`:
+  independent per-coalition sampling of a `Fin m`-indexed family and its recombination.
 
 ## Main results
 
@@ -65,6 +69,9 @@ guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalition
   `.mpc_cleve_partition_half_bias`: approximate-agreement bias bounds for any partition `side`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_bias`,
   `.mpc_cleve_two_t_bias`: `⌈m / 2⌉`-corruption (`m ≥ 2`) and `n = 2 * t` (`t`-corruption) bounds.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.eval_pi_eq_coalition_bind`,
+  `.card_halfSide_filter`: two-coalition factorization of `OracleComp.pi` and coalition sizes of
+  `halfSide m`.
 
 ## References
 
@@ -345,21 +352,26 @@ theorem protocolOutFailStop_eq {m : ℕ} {sc : Schedule m noOracleSpec} {Coins :
 
 /-! ### Independent coalition coin factorization -/
 
-private abbrev CoalitionCoins {m : ℕ} (Coins : Fin m → Type) (side : Fin m → Fin 2) (b : Fin 2) :
-    Type :=
+/-- Values of a `Fin m`-indexed family restricted to coalition `b` of partition `side`. -/
+abbrev CoalitionCoins {m : ℕ} (Coins : Fin m → Type) (side : Fin m → Fin 2) (b : Fin 2) : Type :=
   (i : Fin m) → side i = b → Coins i
 
-private def mergeCoins {m : ℕ} {Coins : Fin m → Type} (side : Fin m → Fin 2)
+/-- Recombine the coalition-`0` and coalition-`1` restrictions into a full `Fin m`-indexed
+family. -/
+@[expose] def mergeCoins {m : ℕ} {Coins : Fin m → Type} (side : Fin m → Fin 2)
     (pair : CoalitionCoins Coins side 0 × CoalitionCoins Coins side 1) (i : Fin m) : Coins i :=
   if h : side i = 0 then pair.1 i h else pair.2 i (by omega)
 
-private def coalitionSample {m : ℕ} {Coins : Fin m → Type}
+/-- Independently run the coordinates of `samp` belonging to coalition `b` of partition `side`. -/
+@[expose] def coalitionSample {m : ℕ} {Coins : Fin m → Type}
     (samp : (i : Fin m) → ProbComp (Coins i)) (side : Fin m → Fin 2) (b : Fin 2) :
     ProbComp (CoalitionCoins Coins side b) :=
   OracleComp.pi fun i =>
     if h : side i = b then (fun c _ => c) <$> samp i else pure fun hb => (h hb).elim
 
-private theorem eval_pi_eq_coalition_bind :
+/-- Independently sampling all `m` coordinates equals independently sampling the two coalitions of
+`side` and recombining them with `mergeCoins`. -/
+theorem eval_pi_eq_coalition_bind :
     ∀ {m : ℕ} {Coins : Fin m → Type} (samp : (i : Fin m) → ProbComp (Coins i))
       (side : Fin m → Fin 2),
       ProbComp.eval (OracleComp.pi samp) =
@@ -546,7 +558,9 @@ and `⌊m / 2⌋ = m / 2` parties (side `1`). -/
 @[expose] def halfSide (m : ℕ) (i : Fin m) : Fin 2 :=
   if i.val < (m + 1) / 2 then 0 else 1
 
-private theorem card_halfSide_filter (m : ℕ) (c : Fin 2) :
+/-- Coalition sizes of the balanced partition `halfSide m`: `(m + 1) / 2` on side `0` and
+`m - (m + 1) / 2` on side `1`. -/
+theorem card_halfSide_filter (m : ℕ) (c : Fin 2) :
     (Finset.univ.filter fun i : Fin m => halfSide m i = c).card =
       if c = 0 then (m + 1) / 2 else m - (m + 1) / 2 := by
   fin_cases c
