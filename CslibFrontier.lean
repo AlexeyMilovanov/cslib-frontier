@@ -4208,6 +4208,7 @@ public import CslibFrontier.GameTheory.Congestion.WeightedAffine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayTraversal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
 public import CslibFrontier.Logics.FirstOrder.MultiStructural.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.DimOfRank
 public import CslibFrontier.Computability.Complexity.Classes.Space.Image
 public import CslibFrontier.Computability.WordRAM.Trace.NativeLookupFramedWord
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
