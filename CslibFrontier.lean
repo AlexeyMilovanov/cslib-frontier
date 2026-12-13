@@ -4065,6 +4065,7 @@ public import CslibFrontier.Foundations.Relation.FiniteClosure
 public import CslibFrontier.Computability.WordRAM.ArrayNormalize
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Operations
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
+public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate.TriangleDag
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Core
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
@@ -11670,6 +11671,7 @@ public import CslibFrontier.MachineLearning.PACLearning.Compression.Thresholds
 public import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Size
 public import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCounting
+public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate.PairCover
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Algebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Zero
