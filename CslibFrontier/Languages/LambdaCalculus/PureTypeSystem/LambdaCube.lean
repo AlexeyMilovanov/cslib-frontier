@@ -20,6 +20,14 @@ rule `(star, star, star)`. The additional triples are `(box, star, star)`, `(sta
 `(box, box, box)`, respectively. These are the pairs in [Barendregt1991], Definition 2.1(v),
 interpreted as triples as in Definition 3.3(i).
 
+## Main definitions
+
+* `CubeSort`, `Cube`, `Cube.specification`: the sorts, corners, and pure type system
+  specifications of the lambda cube.
+* `Cube.lambdaArrow`, `Cube.lambda2`, `Cube.lambdaP`, `Cube.lambdaP2`, `Cube.lambdaOmegaWeak`,
+  `Cube.lambdaOmega`, `Cube.lambdaPOmegaWeak`, `Cube.lambdaC`: the eight named corners of the
+  lambda cube.
+
 ## Main results
 
 * `Cube.typing_mono`: enabling features preserves all typing derivations.
@@ -54,6 +62,23 @@ structure Cube where
 namespace Cube
 
 open CubeSort
+
+/-- Simply typed lambda calculus (`λ→`). -/
+@[expose] def lambdaArrow : Cube := ⟨false, false, false⟩
+/-- Second-order polymorphic lambda calculus (`λ2`, System F). -/
+@[expose] def lambda2 : Cube := ⟨true, false, false⟩
+/-- First-order dependently typed lambda calculus (`λP`, LF). -/
+@[expose] def lambdaP : Cube := ⟨false, true, false⟩
+/-- Polymorphic dependently typed lambda calculus (`λP2`). -/
+@[expose] def lambdaP2 : Cube := ⟨true, true, false⟩
+/-- Weakly higher-order simply typed lambda calculus (`λω_`). -/
+@[expose] def lambdaOmegaWeak : Cube := ⟨false, false, true⟩
+/-- Higher-order polymorphic lambda calculus (`λω`, System Fω). -/
+@[expose] def lambdaOmega : Cube := ⟨true, false, true⟩
+/-- Weakly higher-order dependently typed lambda calculus (`λPω_`). -/
+@[expose] def lambdaPOmegaWeak : Cube := ⟨false, true, true⟩
+/-- The calculus of constructions (`λC`), the top corner of the lambda cube. -/
+@[expose] def lambdaC : Cube := ⟨true, true, true⟩
 
 /-- The pure type system associated to a corner of the lambda cube. -/
 @[expose] def specification (C : Cube) : Specification CubeSort where

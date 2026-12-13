@@ -2390,6 +2390,7 @@ public import CslibFrontier.Computability.Communication.Discrepancy.Spectral
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BinaryMeet
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Engel
 public import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
+public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.CubeClassification
 public import CslibFrontier.Foundations.Data.Nat.SqrtRatio
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PreparePair
 public import CslibFrontier.Computability.Languages.Trace.LexNormalForm

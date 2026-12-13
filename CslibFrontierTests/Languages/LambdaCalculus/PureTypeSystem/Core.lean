@@ -9,10 +9,7 @@ module
 
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
-import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
-import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Typing
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingScoping
-import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingUniqueness
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
 
 /-! Boundary and witness checks for Pure Type Systems: capture-avoiding substitution, empty
@@ -44,8 +41,8 @@ example {Γ : List (Term Unit)} {t A : Term Unit} (h : Typing emptySpecification
 
 /-! ### Lambda cube, sort morphisms, scoping, uniqueness, and universes -/
 
-example : ¬ (Cube.specification ⟨false, false, false⟩).rule .box .star .star := by
-  simp [Cube.specification]
+example : ¬ Cube.lambdaArrow.specification.rule .box .star .star := by
+  simp [Cube.specification, Cube.lambdaArrow]
 
 private def allSorts (S : Type) : Specification S where
   axioms _ _ := True
