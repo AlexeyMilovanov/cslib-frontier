@@ -30,10 +30,15 @@ register_result "semantic-res-xor-simulation" where
     Cslib.Logic.PL.ResLin.IsProof.isSemanticXorRefutation,
     Cslib.Logic.PL.ResLin.RefutableInSize.exists_isSemanticXorRefutation
   ]
-  review := .recorded
-  reviewNote := "Statement compared with the 10 November 2026 release of ECCC TR26-316 by its \
-    author only; independent statement-to-source check pending. The source is a preprint that is \
-    not peer reviewed."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-jetski-a29a-13429-r2 at \
+    22515a9fdc of the 10 November 2026 release of ECCC TR26-316 (SHA-256 \
+    22df9fe9576edb899510e109d43515d7b0ff282b8e1c7bd5283c8ed683dcab60), checking Section 2 and \
+    Section 2.1 (printed pp. 14–16), Section 2.2 (pp. 16–17) and Theorem 2.3 with its proof \
+    (pp. 18–19), and opening IsSemanticXorRefutation, IsSemanticRefutation, LinEq, LinClause, \
+    IsProof, SigmaPiSigma and productTerms, in \
+    https://github.com/cslib-community/cslib-frontier/pull/13429#issuecomment-7574334028. The \
+    source is a preprint that is not peer reviewed."
   scope := "Over ZMod 2. A linear clause is ResLin.LinClause V (ZMod 2), a finite set of equations \
     const + Σ coeff v · x_v = 0 read as a disjunction. A semantic Res(⊕) refutation of a CNF φ \
     with L lines (ResLin.IsSemanticXorRefutation) is an IsSemanticRefutation from the satisfying \

@@ -178,7 +178,14 @@ register_result "semantic-sigma-pi-sigma-pi-size-from-rank" where
     Cslib.Logic.PL.PC.finrank_map_mulLeft_mul_nDivisionHilbert_le,
     Cslib.Logic.PL.PC.finrank_map_mulLeft_nDivisionIndicator
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-jetski-a29a-13363-r1 at \
+    fbda3440ee of the 10 November 2026 release of ECCC TR26-316 (SHA-256 \
+    22df9fe9576edb899510e109d43515d7b0ff282b8e1c7bd5283c8ed683dcab60), checking Sections 2, 2.1 \
+    and 2.2 and Section 4 through Theorem 4.5, Corollary 4.6, Lemmas 4.8–4.11 and Claim 4.12 with \
+    their proofs, and opening the definitions the statements name, in \
+    https://github.com/cslib-community/cslib-frontier/pull/13363#issuecomment-7570756786. \
+    The source is a preprint that is not peer reviewed."
   scope := "Over ZMod 2. The variables are ι × κ, split into the n = |ι| parts {i} × κ of size \
     h = |κ|. The background F₀ is the products of two distinct variables of one part, and B_F₀ is \
     represented by the functions on the cube modulo the ideal they generate (PC.nDivisionIdeal), \
