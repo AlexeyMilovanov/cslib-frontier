@@ -7525,6 +7525,7 @@ public import CslibFrontier.Algorithms.ShortestPaths.Power
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.TargetFiber
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Demote
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
+public import CslibFrontier.Foundations.Probability.Gaussian.AnalyticConvolution
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Protocols.SecretSharing.VisualCrypto
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridStar
@@ -9895,6 +9896,7 @@ public import CslibFrontier.Foundations.Combinatorics.Discrepancy.LowerBounds
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Samples
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.NLogNGap
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDemoteProg
+public import CslibFrontier.Foundations.Analysis.Complex.HolomorphicIntegral
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomFalseOverflow
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.CosetAmalgam
 public import CslibFrontier.DataStructure.OrderedSet.Basic
