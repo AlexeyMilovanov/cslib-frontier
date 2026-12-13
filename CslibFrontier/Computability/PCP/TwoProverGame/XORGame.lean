@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Quantum.Clifford
 import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.Data.ZMod.Neighbors
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -856,15 +857,6 @@ theorem isXORGame_oddCycleGame (n : ℕ) [NeZero n] : (oddCycleGame n).IsXORGame
     (oddCycleGame n).xorCoeff s t = signVal (decide (s + 1 = t)) := by
   by_cases h : s + 1 = t <;> simp [xorCoeff, oddCycleGame, xorGame, signVal, h]
 
-private theorem zmod_add_one_ne_self {n : ℕ} (hn2 : 2 ≤ n) (s : ZMod n) :
-    s + 1 ≠ s := by
-  intro h
-  have h10 : (1 : ZMod n) = 0 := by linear_combination h
-  have hval := congrArg ZMod.val h10
-  have : Fact (1 < n) := ⟨by omega⟩
-  simp only [ZMod.val_one, ZMod.val_zero] at hval
-  omega
-
 theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn2 : 2 ≤ n) (s t : ZMod n) :
     (oddCycleQuestions n (s, t)).toReal =
       if s = t ∨ s + 1 = t then (2 * (n : ℝ))⁻¹ else 0 := by
@@ -874,7 +866,7 @@ theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn2 : 2 ≤ n) (s t
     Fintype.card_prod, ZMod.card, Fintype.card_bool]
   rw [Finset.sum_eq_single s (fun x _ hxs => by simp [hxs.symm])
     (fun h => absurd (Finset.mem_univ s) h)]
-  have hne := zmod_add_one_ne_self hn2 s
+  have hne := ZMod.add_one_ne_self hn2 s
   by_cases hst : s = t
   · subst t; simp [hne.symm, ENNReal.toReal_inv, mul_comm]
   · by_cases hsucc : s + 1 = t
@@ -909,7 +901,7 @@ theorem winProb_oddCycleGame_parity {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 �
   intro color
   rw [winProb_oddCycleGame, Fintype.sum_prod_type]
   have hfalse (s : ZMod n) : decide (s + 1 = s) = false :=
-    decide_eq_false (zmod_add_one_ne_self (by omega) s)
+    decide_eq_false (ZMod.add_one_ne_self (by omega) s)
   simp only [Fintype.sum_bool, Bool.cond_true, Bool.cond_false, decide_true, hfalse, Bool.xor_self,
     ↓reduceIte]
   let last : ZMod n := ((n - 1 : ℕ) : ZMod n)
@@ -964,7 +956,7 @@ theorem value_oddCycleGame {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 ≤ n) :
       intro hall
       have hsame (s : ZMod n) : ha s = hb s := by
         have h0 := hall (s, false)
-        simp only [Bool.cond_false, decide_eq_false (zmod_add_one_ne_self (by omega) s)] at h0
+        simp only [Bool.cond_false, decide_eq_false (ZMod.add_one_ne_self (by omega) s)] at h0
         simpa using h0
       have hflip (s : ZMod n) : ha (s + 1) = !(ha s) := by
         have h1 := hall (s, true)
@@ -1103,7 +1095,7 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
       (∑ t : ZMod n, ((oddCycleGame n).questions (s, t)).toReal *
           (oddCycleGame n).xorCoeff s t * (oddCycleStrategy n).correlation s t) =
         (n : ℝ)⁻¹ * cos (π / (2 * (n : ℝ))) := by
-    have hne : s + 1 ≠ s := zmod_add_one_ne_self hn2 s
+    have hne : s + 1 ≠ s := ZMod.add_one_ne_self hn2 s
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ s),
       ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩)]
     have hrest : (∑ t ∈ (Finset.univ.erase s).erase (s + 1),
