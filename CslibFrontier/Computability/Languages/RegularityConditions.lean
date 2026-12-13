@@ -14,6 +14,7 @@ public import Mathlib.Order.WellQuasiOrder
 import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Foundations.Order.WellQuasiOrdersHigmanLemmaAndKruskalTreeTheorem
 import Mathlib.Computability.MyhillNerode
+import Mathlib.Data.Set.Finite.List
 
 /-!
 # Regularity and Finiteness Conditions
@@ -42,7 +43,11 @@ Chapter 11), building directly on Mathlib's `DFA` / `Language.leftQuotient` /
    (`IsRegular.hasJaffePumping`) and the implication `HasJaffePumping L → HasPumpingProperty L`
    hold over arbitrary alphabets, while sufficiency strictly requires `[Finite α]`
    (`exists_hasJaffePumping_not_isRegular` gives the infinite-alphabet witness
-   `{ [n, n] | n : ℕ }` over `ℕ`).
+   `{ [n, n] | n : ℕ }` over `ℕ`). Pumping down suffices: the cancellation condition
+   `HasJaffeCancellation` (only `k = 0`) is a third equivalent condition
+   (`isRegular_iff_hasJaffeCancellation`), as Yu remarks [Yu1997, §4.1]. The sufficiency proof
+   uses only cancellation and shows that every left quotient is the left quotient of a word
+   shorter than the constant.
 3. **Ehrenfeucht–Haussler–Rozenberg monotone well-quasi-order characterization**
    (`IsMonotoneWQO`, `isRegular_iff_exists_isMonotoneWQO_upward`,
    `isRegular_iff_exists_isMonotoneWQO_downward`; [EhrenfeuchtHausslerRozenberg1983],
@@ -67,6 +72,7 @@ Chapter 11), building directly on Mathlib's `DFA` / `Language.leftQuotient` /
 * `Cslib.Language.pumpingCounterexample`: concrete non-regular language over `Fin 3` satisfying
   `HasPumpingProperty`.
 * `Cslib.Language.HasJaffePumping`: Jaffe's Nerode-invariant pumping condition [Jaffe1978].
+* `Cslib.Language.HasJaffeCancellation`: its pump-down-only form [Yu1997, §4.1].
 * `Cslib.Language.IsMonotoneWQO`: two-sided monotone well-quasi-order on `List α`
   [EhrenfeuchtHausslerRozenberg1983].
 
@@ -79,7 +85,10 @@ Chapter 11), building directly on Mathlib's `DFA` / `Language.leftQuotient` /
 * `Cslib.Language.IsRegular.hasJaffePumping`, `Cslib.Language.HasJaffePumping.hasPumpingProperty`,
   `Cslib.Language.HasJaffePumping.isRegular`, `Cslib.Language.isRegular_iff_hasJaffePumping`,
   `Cslib.Language.exists_hasJaffePumping_not_isRegular`: Jaffe's necessary and sufficient pumping
-  lemma [Jaffe1978] and sharpness of `[Finite α]`.
+  lemma [Jaffe1978]; [Yu1997, §4.1, Lemma 4.3] and sharpness of `[Finite α]`.
+* `Cslib.Language.HasJaffePumping.hasJaffeCancellation`,
+  `Cslib.Language.HasJaffeCancellation.isRegular`,
+  `Cslib.Language.isRegular_iff_hasJaffeCancellation`: the cancellation form [Yu1997, §4.1].
 * `Cslib.Language.isMonotoneWQO_myhillCongruence`,
   `Cslib.Language.isRegular_iff_exists_isMonotoneWQO_upward`,
   `Cslib.Language.isRegular_iff_exists_isMonotoneWQO_downward`,
@@ -94,6 +103,7 @@ Chapter 11), building directly on Mathlib's `DFA` / `Language.leftQuotient` /
 
 * [A. de Luca and S. Varricchio, *Regularity and Finiteness Conditions*][DeLucaVarricchio1997]
 * [J. M. Jaffe, *A Necessary and Sufficient Pumping Lemma for Regular Languages*][Jaffe1978]
+* [S. Yu, *Regular Languages*, Handbook of Formal Languages, Vol. 1, Ch. 2, §4.1][Yu1997]
 * [A. Ehrenfeucht, D. Haussler, and G. Rozenberg, *On Regularity of Context-Free
   Languages*][EhrenfeuchtHausslerRozenberg1983]
 * [L. H. Haines, *On Free Monoids Partially Ordered by Embedding*][Haines1969]
@@ -279,42 +289,56 @@ theorem HasJaffePumping.hasPumpingProperty {L : _root_.Language α} (h : HasJaff
   change u ++ (List.replicate k v).flatten ++ (w ++ x.drop m) ∈ L
   rwa [← List.append_assoc]
 
+/-- **Jaffe's cancellation condition**: Jaffe's pumping condition for `k = 0` only. There exists
+`m : ℕ` such that every word `y` with `m ≤ y.length` factors as `y = u ++ v ++ w` with `v ≠ []`
+and `u ++ w` Nerode-equivalent to `y`. Yu notes that this weaker form also characterizes
+regularity [Yu1997, §4.1, remark after Lemma 4.4]. -/
+@[expose] def HasJaffeCancellation (L : _root_.Language α) : Prop :=
+  ∃ m : ℕ, ∀ y : List α, m ≤ y.length →
+    ∃ u v w : List α, y = u ++ v ++ w ∧ v ≠ [] ∧ ∀ z : List α, u ++ w ++ z ∈ L ↔ y ++ z ∈ L
+
+/-- Jaffe's pumping condition implies the cancellation condition (take `k = 0`). -/
+theorem HasJaffePumping.hasJaffeCancellation {L : _root_.Language α} (h : HasJaffePumping L) :
+    HasJaffeCancellation L := by
+  obtain ⟨m, hm⟩ := h
+  refine ⟨m, fun y hy => ?_⟩
+  obtain ⟨u, v, w, hsplit, hv, hpump⟩ := hm y hy
+  exact ⟨u, v, w, hsplit, hv, fun z => by simpa using hpump 0 z⟩
+
+/-- Under the cancellation condition with constant `m`, every word is Nerode-equivalent to a word
+shorter than `m`, i.e. every left quotient of `L` is the left quotient of such a word
+[Yu1997, §4.1, proof of Lemma 4.3]. -/
+theorem exists_nerode_short_of_cancellation {L : _root_.Language α} {m : ℕ}
+    (hm : ∀ y : List α, m ≤ y.length →
+      ∃ u v w : List α, y = u ++ v ++ w ∧ v ≠ [] ∧ ∀ z : List α, u ++ w ++ z ∈ L ↔ y ++ z ∈ L)
+    (x : List α) : ∃ x' : List α, x'.length < m ∧ ∀ z : List α, x' ++ z ∈ L ↔ x ++ z ∈ L := by
+  induction hn : x.length using Nat.strong_induction_on generalizing x with
+  | ind n ih =>
+    rcases Nat.lt_or_ge n m with hlt | hge
+    · exact ⟨x, hn ▸ hlt, fun _ => Iff.rfl⟩
+    obtain ⟨u, v, w, rfl, hv, hcancel⟩ := hm x (hn ▸ hge)
+    have hlen : (u ++ w).length < n := by
+      have := List.length_pos_of_ne_nil hv
+      simp only [List.length_append] at hn ⊢
+      omega
+    obtain ⟨x', hx', hq⟩ := ih _ hlen (u ++ w) rfl
+    exact ⟨x', hx', fun z => (hq z).trans (hcancel z)⟩
+
+/-- Over a finite alphabet, Jaffe's cancellation condition implies regularity
+[Yu1997, §4.1, Lemma 4.3 and the remark after Lemma 4.4]. -/
+theorem HasJaffeCancellation.isRegular [Finite α] {L : _root_.Language α}
+    (h : HasJaffeCancellation L) : L.IsRegular := by
+  obtain ⟨m, hm⟩ := h
+  refine Language.isRegular_iff_finite_range_leftQuotient.mpr
+    (((List.finite_length_lt α m).image (_root_.Language.leftQuotient L)).subset ?_)
+  rintro _ ⟨x, rfl⟩
+  obtain ⟨x', hx', hq⟩ := exists_nerode_short_of_cancellation hm x
+  exact ⟨x', hx', Set.ext hq⟩
+
 /-- Over a finite alphabet, Jaffe's pumping condition implies regularity [Jaffe1978]. -/
 theorem HasJaffePumping.isRegular [Finite α] {L : _root_.Language α} (h : HasJaffePumping L) :
-    L.IsRegular := by
-  obtain ⟨m, hm⟩ := h
-  rw [Language.isRegular_iff_finite_range_leftQuotient]
-  have hred : ∀ x : List α,
-      ∃ x' : List α, x'.length < m ∧ L.leftQuotient x = L.leftQuotient x' := by
-    intro x
-    induction hn : x.length using Nat.strong_induction_on generalizing x with
-    | ind n ih =>
-      by_cases hlt : n < m
-      · exact ⟨x, hn ▸ hlt, rfl⟩
-      · obtain ⟨u, v, w, hsplit, hv, hpump⟩ := hm x (by omega)
-        have hlen_lt : (u ++ w).length < n := by
-          have h1 := congrArg List.length hsplit
-          have hv_pos : 0 < v.length := List.length_pos_of_ne_nil hv
-          simp only [List.length_append] at h1 ⊢
-          omega
-        obtain ⟨x', hx'_lt, hx'_eq⟩ := ih (u ++ w).length hlen_lt (u ++ w) rfl
-        refine ⟨x', hx'_lt, ?_⟩
-        rw [← hx'_eq]
-        ext z
-        simpa only [Language.mem_leftQuotient, List.replicate_zero, List.flatten_nil,
-          List.append_nil] using (hpump 0 z).symm
-  let shortWords : Set (List α) := {w | w.length < m}
-  have hshort_fin : shortWords.Finite := by
-    have hsub :
-        shortWords ⊆ ⋃ k ∈ Finset.range m, Set.range (List.ofFn : (Fin k → α) → List α) := by
-      intro w hw
-      refine Set.mem_iUnion₂.mpr ⟨w.length, Finset.mem_range.mpr hw, ?_⟩
-      exact ⟨fun i => w[i], List.ofFn_getElem⟩
-    exact ((Finset.finite_toSet (Finset.range m)).biUnion fun k _ => Set.finite_range _).subset hsub
-  refine (hshort_fin.image L.leftQuotient).subset ?_
-  rintro _ ⟨x, rfl⟩
-  obtain ⟨x', hx', heq⟩ := hred x
-  exact ⟨x', hx', heq.symm⟩
+    L.IsRegular :=
+  h.hasJaffeCancellation.isRegular
 
 /-- **Jaffe's necessary and sufficient pumping lemma** [Jaffe1978]; [DeLucaVarricchio1997]:
 over a finite alphabet, a language is regular if and only if it satisfies Jaffe's pumping
@@ -322,6 +346,12 @@ condition. -/
 theorem isRegular_iff_hasJaffePumping [Finite α] (L : _root_.Language α) :
     L.IsRegular ↔ HasJaffePumping L :=
   ⟨IsRegular.hasJaffePumping, HasJaffePumping.isRegular⟩
+
+/-- **Cancellation form of Jaffe's lemma** [Yu1997, §4.1, remark after Lemma 4.4]: over a finite
+alphabet, a language is regular if and only if it satisfies Jaffe's cancellation condition. -/
+theorem isRegular_iff_hasJaffeCancellation [Finite α] (L : _root_.Language α) :
+    L.IsRegular ↔ HasJaffeCancellation L :=
+  ⟨fun h => (IsRegular.hasJaffePumping h).hasJaffeCancellation, HasJaffeCancellation.isRegular⟩
 
 /-- Sharpness of `[Finite α]` in Jaffe's pumping lemma: over the infinite alphabet `ℕ`, the
 non-regular language `{ [n, n] | n : ℕ }` satisfies `HasJaffePumping` (with `m = 4`). -/

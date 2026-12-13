@@ -16,10 +16,18 @@ register_result "jaffe-necessary-sufficient-pumping" where
   topic := "automata theory"
   sources := [
     { paper := Jaffe1978, theorem := unverified, locator := "pp. 48–49" },
-    { paper := DeLucaVarricchio1997, theorem := unverified, locator := unverified }
+    { paper := DeLucaVarricchio1997, theorem := unverified, locator := unverified },
+    { paper := Yu1997, theorem := "Lemma 4.3 and the remark after Lemma 4.4",
+      locator := "Vol. 1, Ch. 2, §4.1, pp. 85–87" }
   ]
-  theorems := [Cslib.Language.isRegular_iff_hasJaffePumping]
+  theorems := [
+    Cslib.Language.isRegular_iff_hasJaffePumping,
+    Cslib.Language.isRegular_iff_hasJaffeCancellation
+  ]
   corollaries := [
+    Cslib.Language.HasJaffePumping.hasJaffeCancellation,
+    Cslib.Language.HasJaffeCancellation.isRegular,
+    Cslib.Language.exists_nerode_short_of_cancellation,
     Cslib.Language.IsRegular.hasJaffePumping,
     Cslib.Language.HasJaffePumping.hasPumpingProperty,
     Cslib.Language.exists_hasJaffePumping_not_isRegular,
@@ -31,8 +39,12 @@ register_result "jaffe-necessary-sufficient-pumping" where
     and every `u ++ v^k ++ w` Nerode-equivalent to `y`). Also proves necessity and the \
     implication to Mathlib's classical pumping property (`HasPumpingProperty`) over arbitrary \
     alphabets, sharpness of `[Finite α]` via `{ [n, n] | n : ℕ }`, and separation of \
-    `HasPumpingProperty` from regularity over `Fin 3` (`pumpingCounterexample`). Internal \
-    theorem numbers in Jaffe1978 and DeLucaVarricchio1997 were not locally inspected."
+    `HasPumpingProperty` from regularity over `Fin 3` (`pumpingCounterexample`). Yu1997 states \
+    the lemma as Lemma 4.3 with proof (pp. 85–87) and remarks that a cancellation version holds; \
+    the cancellation condition `HasJaffeCancellation` (pumping down only, k = 0) is proved to be \
+    a third equivalent condition, since the sufficiency proof only uses k = 0 and shows that \
+    every left quotient is that of a word shorter than the constant. Internal theorem numbers \
+    in Jaffe1978 and DeLucaVarricchio1997 were not locally inspected."
 
 register_result "ehrenfeucht-haussler-rozenberg-monotone-wqo" where
   title := "Ehrenfeucht–Haussler–Rozenberg monotone well-quasi-order characterization of \
