@@ -349,6 +349,229 @@ No hypothesis gives `y.mem a` or a frame of its memory. -/
 example (w : ℕ) (x y : Data 4) (a n : ℕ) (hx : x.mem a = n) : y.mem a = n := by
   mem_frame
 
+/-! ## Hardening regressions (omega filtering, shared store-free cache, `Data.mk`, dead branches) -/
+
+/-- Store instruction in a dead `if false` branch must not trigger a false-positive rejection in
+`quickHasStore?`. -/
+private def deadBranchStoreCode : Code .standard 4 :=
+  .op (if false then .store r0 r1 else .copy r0 r0)
+
+/-- `Prop`-structure wrapping a custom `J.mem_eq` relation (`CustomReadOnly`). -/
+private structure CustomReadOnlyWrap (x y : Data 4) : Prop where
+  rel : CustomReadOnly x y
+
+private structure Depth1Wrap (x y : Data 4) : Prop where
+  inner : CustomReadOnlyWrap x y
+
+private structure Depth2Wrap (x y : Data 4) : Prop where
+  inner : Depth1Wrap x y
+
+private structure Depth3Wrap (x y : Data 4) : Prop where
+  inner : Depth2Wrap x y
+
+/-- `filterOmegaFacts` bridges `Data.regs` equalities and non-dependent arithmetic implications,
+and `collectDerivedArith` / `unpackNotMem` safely ignore `ℤ` intervals and `Finset ℤ` singletons. -/
+example (x y : Data 4) (a b c k : ℕ) (z : ℤ) (v : ℕ)
+    (hx : x.mem a = v)
+    (hreg : x.regs 0 = a) (hrlt : x.regs 0 < b)
+    (hk : k < 5) (himp : k < 5 → b < c)
+    (_hzIco : z ∈ Set.Ico (0 : ℤ) 10)
+    (_hzSing : z ∉ ({(0 : ℤ)} : Finset ℤ))
+    (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+/-- `Data.mk` updates (`{ x with mem := mb }`), defeq register counts (`Data (2 + 2)` vs `Data 4`),
+and deferred arithmetic cell-address matching (`base + i + 1` vs `base + j`). -/
+example (x : Data 4) (mb : ℕ → ℕ) (base i j v w : ℕ) (hij : j = i + 1)
+    (hmb : mb (base + i + 1) = v) :
+    let s : Data (2 + 2) := ({ x with mem := mb }).write (base + j + 5) w
+    s.mem (base + j) = v ∧ ({ x with mem := mb }).mem (base + j) = v ∧
+      (s.set 0 7).mem (base + j + 5) = w := by
+  mem_frame
+
+/-- Dead-branch `if false then .store ...` is kernel-decided `StoreFree`. -/
+example (w : ℕ) (x y : Data 4) (he : ExecWithin w deadBranchStoreCode x y 1) :
+    y.mem = x.mem := by
+  mem_frame
+
+/-- Sibling `decompose` subgoals with distinct local `Code.StoreFree` assumptions neither leak
+fvars across branches nor poison the shared `storeFree` cache with stale `none` entries. -/
+example (w : ℕ) (c : Code .standard 4) (x y : Data 4) (a : ℕ)
+    (he : ExecWithin w c x y 1) :
+    (c.StoreFree → y.mem a = x.mem a) ∧
+    (y.mem a = x.mem a → y.mem a = x.mem a) ∧
+    (c.StoreFree → y.mem = x.mem) := by
+  mem_frame
+
+example (w : ℕ) (c : Code .standard 4) (x y : Data 4) (a : ℕ)
+    (he : ExecWithin w c x y 1) :
+    (y.mem a = x.mem a → y.mem a = x.mem a) ∧
+    (c.StoreFree → y.mem a = x.mem a) := by
+  mem_frame
+
+/-- Custom `J.mem_eq` inside a `Prop`-valued structure is discovered by `structMayHaveMemField`,
+even after visiting `CustomReadOnlyWrap` at depth 3 inside `Depth3Wrap` first. -/
+example (x y z : Data 4) (a v : ℕ) (hx : x.mem a = v)
+    (_h3 : Depth3Wrap x z) (hw : CustomReadOnlyWrap x y) :
+    y.mem a = v := by
+  mem_frame
+
+/-- Two-phase BFS prefers cheap `WholeEq` / `Data.write` edges ahead of unprovable outer frames
+and unrelated slice invariants. -/
+example (x y z : Data 4) (base n a v : ℕ) (ha : a ≠ base + 1)
+    (hx : x.mem a = v) (hy : y = x.write (base + 1) 99) (hz : z.mem = y.mem)
+    (_hfalse : ∀ p, p < base → z.mem p = x.mem p)
+    (_hslice : ∀ i < n, z.mem (base + 10 + i) = i) :
+    z.mem a = v := by
+  mem_frame
+
+/-- `isOmegaArithProp` and `runOmegaWith` handle `¬(x.regs 0 = c)`, `Exists` / `Subtype`
+arithmetic hypotheses, and `False` premises (where `falseOrByContra` adds no new local decl). -/
+example (x y : Data 4) (a c v : ℕ) (hx : x.mem a = v)
+    (hreg : x.regs 0 = a) (hneq : ¬(x.regs 0 = c))
+    (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+example (x y : Data 4) (a c v : ℕ) (hx : x.mem a = v)
+    (hex : ∃ m : ℕ, a < m ∧ m < c)
+    (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+example (x y : Data 4) (s : { n : ℕ // n < 10 }) (c v : ℕ) (hx : x.mem s.val = v)
+    (hc : 10 ≤ c) (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem s.val = v := by
+  mem_frame
+
+example (x y : Data 4) (a k v : ℕ) (hx : x.mem a = v)
+    (h1 : k < 5) (h2 : 5 < k)
+    (hy : ∀ p, False → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+/-! ## Slice chains, omega fallback, struct discovery, shadow instances, and `ram[...]` -/
+
+/-- Shifted `SliceVal` copy chain feeds back into BFS to reach downstream frames and cell values,
+both on direct equalities and nested inside `frameSimpStep`. -/
+example (x y w : Data 4) (dst src n k : ℕ) (hk : k < n) (hsrc : src + k < dst)
+    (hcopy : ∀ i < n, y.mem (dst + i) = x.mem (src + i))
+    (hx : ∀ a, a < dst → x.mem a = w.mem a)
+    (hw : w.mem (src + k) = 42) :
+    y.mem (dst + k) = 42 ∧ y.mem (dst + k) = w.mem (src + k) ∧
+      (some (y.mem (dst + k)) : Option ℕ) = some 42 := by
+  mem_frame
+
+/-- error: mem_frame: could not prove
+  y.mem (dst + k) = 42
+`hcopy` does not give `y.mem (dst + k)`: it needs
+  k < n -/
+#guard_msgs (whitespace := lax) in
+example (x y : Data 4) (dst src n k : ℕ)
+    (hcopy : ∀ i < n, y.mem (dst + i) = x.mem (src + i)) :
+    y.mem (dst + k) = 42 := by
+  mem_frame
+
+/-- Reducible predicate used to test `whnfR` inside `isOmegaArithProp` under negation. -/
+private abbrev InRange (a b : ℕ) : Prop := a < b
+
+/-- `isOmegaArithProp` handles reducible `abbrev` under `¬`, eta-reduced `Subtype`, and Tier 3
+unfiltered `omega` fallback (beta-redex hypothesis without `@[wram_arith]`/`let`/`2^_`). -/
+example (x y : Data 4) (a c v : ℕ) (hx : x.mem a = v)
+    (hnot : ¬ InRange c (a + 1))
+    (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+example (x y : Data 4) (s : { n : ℕ // LT.lt 0 n }) (v : ℕ) (hx : x.mem s.val = v)
+    (hy : ∀ p, p ≠ 0 → y.mem p = x.mem p) :
+    y.mem s.val = v := by
+  mem_frame
+
+example (x y : Data 4) (a c v : ℕ) (hx : x.mem a = v)
+    (hbeta : (fun t : ℕ => t ≠ c) a)
+    (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+/-- `structMayHaveMemField` discovers `Function.update`, `let`-bound fields, `(fun _ => 0) = m`,
+and generic `Prop`-parameter wrappers. -/
+private structure UpdateMemStruct (m₁ m₂ : ℕ → ℕ) (b v : ℕ) : Prop where
+  hupd : m₂ = Function.update m₁ b v
+
+private structure LetCellStruct (m : ℕ → ℕ) (base v : ℕ) : Prop where
+  hcell : let p := base + 1; m p = v
+
+private structure ZeroMemStruct (m : ℕ → ℕ) : Prop where
+  hzero : (fun _ : ℕ => 0) = m
+
+private structure WrapProp (P : Prop) : Prop where
+  hp : P
+
+example (x y : Data 4) (a b v : ℕ) (hab : a ≠ b) (hx : x.mem a = v)
+    (hu : UpdateMemStruct x.mem y.mem b 99) :
+    y.mem a = v := by
+  mem_frame
+
+example (x : Data 4) (base v : ℕ) (hl : LetCellStruct x.mem base v) :
+    x.mem (base + 1) = v := by
+  mem_frame
+
+example (x : Data 4) (a : ℕ) (hz : ZeroMemStruct x.mem) :
+    x.mem a = 0 := by
+  mem_frame
+
+example (x : Data 4) (a : ℕ) (hw : WrapProp (x.mem a = 42)) :
+    x.mem a = 42 := by
+  mem_frame
+
+/-- Non-intrinsic memory map whose membership in `knownMems` is discovered only after `decompose`
+introduces an equality `nonIntrinsicMem s = x.mem`. -/
+private def nonIntrinsicMem (s : Data 4 × ℕ) : ℕ → ℕ := s.1.mem
+
+example (x : Data 4) (s : Data 4 × ℕ) (a : ℕ) (hcell : nonIntrinsicMem s a = 42) :
+    nonIntrinsicMem s = x.mem → x.mem a = 42 ∧ nonIntrinsicMem s a = 42 := by
+  mem_frame
+
+/-- Shadowed local `Membership ℕ (Finset ℕ)` instances on hypotheses (`unpackNotMem`) and frame
+premises (`discharge`) do not abort `mem_frame` or produce ill-typed terms in `Block.footprint` /
+`Finset.Ico` / `Finset.notMem_union`. -/
+example (x y z : Data 4) (b : Block) (lo hi a a' v : ℕ) (hx : x.mem a = v)
+    (ha0 : 0 < a) (_hab : b.base + b.length ≤ a) (_hahi : hi ≤ a)
+    (hgood : ∀ p, p ≠ 0 → y.mem p = x.mem p) :
+    letI instBad : Membership ℕ (Finset ℕ) := ⟨fun _ n => n = a⟩
+    ¬ @Membership.mem ℕ (Finset ℕ) instBad b.footprint a' →
+    ¬ @Membership.mem ℕ (Finset ℕ) instBad (Finset.Ico lo hi) a' →
+    ¬ @Membership.mem ℕ (Finset ℕ) instBad (b.footprint ∪ Finset.Ico lo hi) a' →
+    (∀ p, ¬ @Membership.mem ℕ (Finset ℕ) instBad b.footprint p → y.mem p = z.mem p) →
+    (∀ p, ¬ @Membership.mem ℕ (Finset ℕ) instBad (Finset.Ico lo hi) p → y.mem p = z.mem p) →
+    (∀ p, ¬ @Membership.mem ℕ (Finset ℕ) instBad (b.footprint ∪ Finset.Ico lo hi) p →
+      y.mem p = z.mem p) →
+    y.mem a = v := by
+  mem_frame
+
+/-- Store-containing `ram[...]` (`Cslib.WordRAM.Code.seq` / `Code.op`) hits `quickHasStore?`
+directly, falls back to explicit frames cleanly, and reports `StoreFree` on failure. -/
+private def ramStoreCode : Code .standard 4 :=
+  ram[r0 ← r1; *r0 ← r1]
+
+example (w : ℕ) (x y z : Data 4) (base v : ℕ) (hx : x.mem (base + 5) = v)
+    (_he : ExecWithin w ramStoreCode y z 2)
+    (zf : ∀ a, a ≠ base → z.mem a = x.mem a) :
+    z.mem (base + 5) = v := by
+  mem_frame
+
+/-- error: mem_frame: could not prove
+  y.mem a = v
+`he.mem_eq` does not give `y.mem a`: it needs
+  ramStoreCode.StoreFree -/
+#guard_msgs (whitespace := lax) in
+example (w : ℕ) (x y : Data 4) (a v : ℕ) (hx : x.mem a = v)
+    (he : ExecWithin w ramStoreCode x y 2) :
+    y.mem a = v := by
+  mem_frame
+
 /-! ## Nothing is left behind
 
 Checking `Code.StoreFree` in the kernel creates an auxiliary lemma and restores the environment on
