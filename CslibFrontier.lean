@@ -8580,6 +8580,7 @@ public import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Main
 public import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 public import CslibFrontier.Probability.IID.Marked
