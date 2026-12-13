@@ -6,8 +6,11 @@ Authors: Karn Seth
 
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSigConcrete
+import Mathlib.Tactic.NormNum
 
 /-!
 # UC Dolev-Strong broadcast protocol and realization tests
@@ -371,3 +374,300 @@ theorem exceedThreshold_uc_separation
   simp [Game.advantage, Game.succProbability]
 
 end CslibFrontierTests.Crypto.UCDolevStrongRealize
+
+/-!
+## Concrete Security Bounds and Separations for `fsyncSig`
+
+Non-vacuous concrete checks for
+`CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSigConcrete.lean`:
+* observational equality `exec_fsyncSigMonitor_eq` and `PMF.pure true` evaluation on a
+  four-query honest two-party round trace;
+* `Game.SuccWithin.not_of_lt` refutations at query budget `4` against a `private` broken variant
+  whose `.inject` skips `SyncSigChain.isValid`;
+* a three-query `sender ∈ C` trace scoring `.senderForgery` probability `1` against honest
+  `fsyncSigMonitor`, showing `sender ∉ C` in `fsyncSig_unforgeable_succWithin` cannot be dropped.
+-/
+
+section ConcreteUcSyncSig
+
+namespace CslibFrontierTests.Crypto.ConcreteUcSyncSig
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+private def syncSigBrokenBackdoor {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (q : SyncSigBackQ n M) (s : SyncSigMonitorState n M) :
+    SyncSigBackR n M × SyncSigMonitorState n M :=
+  match q with
+  | .inject recipient ch =>
+    if s.sig.currentRound < rounds then
+      (.injected true, { s with
+        sig := { s.sig with
+          injected := Function.update s.sig.injected recipient (ch :: s.sig.injected recipient) } })
+    else (.injected false, s)
+  | q => SyncSigMonitorState.backdoor sender rounds q s
+
+private def fsyncSigBroken (n : ℕ) (sender : Fin n) (rounds : ℕ) (M : Type) [DecidableEq M] :
+    IdealFunctionality n (SyncSigIn n M) (SyncSigOut n M)
+      (SyncSigBackQ n M) (SyncSigBackR n M) :=
+  { fsyncSigMonitor n sender rounds M with
+    onBackdoor := fun q s => pure (syncSigBrokenBackdoor sender rounds q s) }
+
+private noncomputable def brokenSyncSigEventGame {n : ℕ} {M : Type} [DecidableEq M]
+    {AdvQ AdvR : Type} (sender : Fin n) (rounds : ℕ) (ev : SyncSigSecurityEvent)
+    (A : ExecAdversary n (SyncSigIn n M) (SyncSigOut n M)
+      (SyncSigBackQ n M) (SyncSigBackR n M) AdvQ AdvR)
+    (C : Finset (Fin n)) (z : List Bool)
+    (Z : Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR) (κ : ℕ) : Game :=
+  let F := fsyncSigBroken n sender rounds M
+  ((ProbComp.eval (execMachine F.toProtocol A κ C).init).bind fun st₀ =>
+    (Machine.closeEval ((execMachine F.toProtocol A κ C).runFrom (Z κ z) st₀)).map
+      fun (_, (_, s)) => s.event ev)
+
+private def syncSigForgeAttack {n : ℕ} {M : Type} (sender : Fin n) (m₀ : M) :
+    Environment n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
+      (RoutedNetR (SyncSigOut n M) (SyncSigBackR n M)) :=
+  fun _ _ => do
+    let _ ← queryParty sender (.sendRound 0 [])
+    let _ ← queryAdv (.inr (.inject sender ⟨m₀, [sender, sender]⟩))
+    let _ ← queryAdv (.inr .advanceRound)
+    let _ ← queryParty sender .readInbox
+    pure true
+
+private theorem syncSigForgeAttack_isQueryBounded {n : ℕ} {M : Type} (sender : Fin n) (m₀ : M)
+    (κ : ℕ) (z : List Bool) :
+    (syncSigForgeAttack sender m₀ κ z).IsQueryBounded 4 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+private theorem closeEval_corruptRouter_step {n : ℕ} {In Out BackQ BackR α : Type}
+    {C : Finset (Fin n)} (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ)
+    {q : (Fin n × In) ⊕ RoutedNetQ n In BackQ}
+    {s : F.State}
+    {v : protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR) q × F.State}
+    (h : ((corruptRouter C (F.toProtocol κ C)).handle q).run s = pure v)
+    (cont : protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR) q →
+      ProbOracleComp (protocolSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) α) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+        (ProbOracleComp.query q >>= cont) s) =
+      Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (cont v.1) v.2) :=
+  Machine.closeEval_runFrom_query_pure _ _ _ _ _ cont (congrArg Machine.closeEval h)
+
+private theorem brokenSyncSigEventGame_dummyAdversary {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (ev : SyncSigSecurityEvent)
+    (C : Finset (Fin n)) (z : List Bool)
+    (Z : Environment n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
+      (RoutedNetR (SyncSigOut n M) (SyncSigBackR n M))) (κ : ℕ) :
+    brokenSyncSigEventGame sender rounds ev (dummyAdversary n _ _) C z Z κ =
+      (Machine.closeEval
+        ((corruptRouter C ((fsyncSigBroken n sender rounds M).toProtocol κ C)).runFrom
+          (Z κ z) { sig := { corrupt := C } })).map
+        fun res => res.2.event ev := by
+  dsimp only [brokenSyncSigEventGame]
+  let F := fsyncSigBroken n sender rounds M
+  let A₁ := liftAdversary (n := n) (In := SyncSigIn n M) (Out := SyncSigOut n M)
+    (dummyAdversary n (RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
+      (RoutedNetR (SyncSigOut n M) (SyncSigBackR n M)) κ C)
+  let s₀ : (corruptRouter C (F.toProtocol κ C)).State :=
+    ({ sig := { corrupt := C } } : SyncSigMonitorState n M)
+  have hinit : ProbComp.eval (execMachine F.toProtocol (dummyAdversary n _ _) κ C).init =
+      PMF.pure ((PUnit.unit, s₀) :
+        (execMachine F.toProtocol (dummyAdversary n _ _) κ C).State) := by
+    simp [execMachine, Machine.comp, dummyAdversary, liftAdversary, Machine.liftRight,
+      Machine.id, corruptRouter, IdealFunctionality.toProtocol, F, fsyncSigBroken,
+      fsyncSigMonitor, s₀]
+  have hrun : (execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom (Z κ z)
+      (PUnit.unit, s₀) = (fun x => (x.1, PUnit.unit, x.2)) <$>
+        (corruptRouter C (F.toProtocol κ C)).runFrom (Z κ z) s₀ := by
+    refine (Machine.runFrom_comp A₁ (corruptRouter C (F.toProtocol κ C)) (Z κ z)
+      (PUnit.unit : A₁.State) s₀).trans ?_
+    have hlid : A₁.runFrom (Z κ z) (PUnit.unit : A₁.State) =
+        (fun a => (a, PUnit.unit)) <$> Z κ z := by
+      refine (Machine.runFrom_map_state A₁ (Machine.id _) _root_.id (fun q s => ?_) (Z κ z)
+        (PUnit.unit : A₁.State)).trans ?_
+      · rcases q with _ | q <;> simp only [A₁, liftAdversary, dummyAdversary, Machine.liftRight,
+          Machine.id, StateT.run_lift, bind_pure_comp, Machine.liftRightProgram_map,
+          Machine.liftRightProgram_query, Prod.map_id, id_map] <;> rfl
+      · erw [Machine.runFrom_id, Functor.map_map]
+        rfl
+    erw [hlid, Machine.runFrom_map, Functor.map_map]
+    rfl
+  erw [hinit, PMF.pure_bind, hrun, Machine.closeEval_map, PMF.map_comp]
+  rfl
+
+private theorem succProbability_syncSigForgeAttack_broken {n : ℕ} {M : Type} [DecidableEq M]
+    (sender : Fin n) (rounds : ℕ) (hrounds : 1 ≤ rounds) (m₀ : M)
+    (ev : SyncSigSecurityEvent)
+    (hev : ev = .invalidChain ∨ ev = .senderForgery ∨ (ev = .missingHonestSigner ∧ n ≤ 2))
+    (κ : ℕ) (z : List Bool) :
+    Game.succProbability
+      (brokenSyncSigEventGame sender rounds ev (dummyAdversary n _ _)
+        (Finset.univ.erase sender) z (syncSigForgeAttack sender m₀) κ) = 1 := by
+  let F := fsyncSigBroken n sender rounds M
+  let C : Finset (Fin n) := Finset.univ.erase sender
+  have hnotC : sender ∉ C := Finset.notMem_erase sender Finset.univ
+  have h0 : 0 < rounds := hrounds
+  have hallReady : ∀ i, i ∉ C → Function.update (fun _ => false) sender true i = true :=
+    fun i hi => by
+      simp [show i = sender from
+        not_not.mp fun h => hi (Finset.mem_erase.mpr ⟨h, Finset.mem_univ i⟩)]
+  have hl := F.corruptRouter_handle_inl_run_pure κ C
+    (onIn := SyncSigMonitorState.input sender rounds) fun _ _ _ => rfl
+  have hr := F.corruptRouter_handle_inr_run_pure κ C
+    (onIn := SyncSigMonitorState.input sender rounds)
+    (onBack := syncSigBrokenBackdoor sender rounds) (fun _ _ _ => rfl) fun _ _ => rfl
+  let s₀ : SyncSigMonitorState n M := { sig := { corrupt := C } }
+  let ch : SyncSigChain n M := ⟨m₀, [sender, sender]⟩
+  let s₁ := (SyncSigMonitorState.input sender rounds sender (.sendRound 0 []) s₀).2
+  let s₂ := (syncSigBrokenBackdoor sender rounds (.inject sender ch) s₁).2
+  let s₃ := (syncSigBrokenBackdoor sender rounds .advanceRound s₂).2
+  have h1 : ((corruptRouter C (F.toProtocol κ C)).handle
+      (.inl (sender, .sendRound 0 []))).run s₀ = pure (some .ack, s₁) := by
+    rw [hl sender (.sendRound 0 []) s₀]
+    exact congrArg pure (Prod.ext
+      (by simp [s₀, SyncSigMonitorState.input, SyncSigState.onInput, hnotC, h0])
+      (by simp [s₁, hnotC]))
+  have h2 : ((corruptRouter C (F.toProtocol κ C)).handle (.inr (.inr (.inject sender ch)))).run
+      s₁ = pure (.inr (.injected true), s₂) := by
+    rw [hr (.inr (.inject sender ch)) s₁]
+    erw [routedPure_inr]
+    exact congrArg pure (Prod.ext (congrArg Sum.inr (by simp [syncSigBrokenBackdoor,
+      SyncSigMonitorState.input, SyncSigState.onInput, s₁, s₀, hnotC, h0])) rfl)
+  have h3 : ((corruptRouter C (F.toProtocol κ C)).handle (.inr (.inr .advanceRound))).run s₂ =
+      pure (.inr (.advanced true), s₃) := by
+    rw [hr (.inr .advanceRound) s₂]
+    erw [routedPure_inr]
+    exact congrArg pure (Prod.ext (congrArg Sum.inr (by simp [syncSigBrokenBackdoor,
+      SyncSigMonitorState.backdoor, SyncSigState.onBackdoor, SyncSigMonitorState.input,
+      SyncSigState.onInput, s₂, s₁, s₀, hnotC, h0, eq_true hallReady])) rfl)
+  suffices hgame : brokenSyncSigEventGame sender rounds ev (dummyAdversary n _ _) C z
+      (syncSigForgeAttack sender m₀) κ = PMF.pure true by
+    rw [Game.succProbability, hgame]
+    simp
+  rw [brokenSyncSigEventGame_dummyAdversary]
+  dsimp only [syncSigForgeAttack]
+  erw [closeEval_corruptRouter_step F κ h1 _, closeEval_corruptRouter_step F κ h2 _,
+    closeEval_corruptRouter_step F κ h3 _,
+    closeEval_corruptRouter_step F κ (hl sender .readInbox s₃) _,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  simp only [s₃, s₂, s₁, s₀, ch, syncSigBrokenBackdoor, SyncSigMonitorState.backdoor,
+    SyncSigState.onBackdoor, SyncSigMonitorState.input, SyncSigState.onInput, hnotC,
+    not_false_eq_true, h0, ↓reduceIte, and_self, Function.update_self, eq_true hallReady,
+    honestOutboxChains]
+  rcases hev with rfl | rfl | ⟨rfl, hn⟩
+  · simp [SyncSigMonitorState.event, SyncSigChain.isValid]
+  · simp [SyncSigMonitorState.event]
+  · have hcard : C.card < 2 := by
+      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]
+      omega
+    simp [SyncSigMonitorState.event, hcard]
+
+/-- On a four-query honest two-party round trace, both `fsyncSigMonitor` and `fsyncSig` evaluate
+to `PMF.pure true` and agree by `exec_fsyncSigMonitor_eq`. -/
+example (κ : ℕ) (z : List Bool) :
+    let honestEnv :
+        Environment 2 (SyncSigIn 2 Bool) (SyncSigOut 2 Bool)
+          (RoutedNetQ 2 (SyncSigIn 2 Bool) (SyncSigBackQ 2 Bool))
+          (RoutedNetR (SyncSigOut 2 Bool) (SyncSigBackR 2 Bool)) := fun _ _ => do
+      let _ ← queryParty 0 (.sendRound 0 [⟨true, [0]⟩])
+      let _ ← queryParty 1 (.sendRound 0 [])
+      let _ ← queryAdv (.inr .advanceRound)
+      let r ← queryParty 1 .readInbox
+      pure (r == some (.inbox 1 [⟨true, [0]⟩]))
+    (exec (fsyncSigMonitor 2 0 1 Bool).toProtocol
+        (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval = PMF.pure true ∧
+      (exec (fsyncSig 2 0 1 Bool).toProtocol
+        (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval = PMF.pure true := by
+  intro honestEnv
+  let F := fsyncSig 2 0 1 Bool
+  let C : Finset (Fin 2) := ∅
+  have hl := F.corruptRouter_handle_inl_run_pure κ C
+    (onIn := SyncSigState.onInput 0 1) fun _ _ _ => rfl
+  have hr := F.corruptRouter_handle_inr_run_pure κ C
+    (onIn := SyncSigState.onInput 0 1) (onBack := SyncSigState.onBackdoor 0 1)
+    (fun _ _ _ => rfl) fun _ _ => rfl
+  have heval :
+      (exec F.toProtocol (dummyAdversary 2 _ _) C honestEnv κ z).eval = PMF.pure true := by
+    rw [exec_dummyAdversary]
+    change Machine.closeEval (ProbOracleComp.sample
+        (pure ({ corrupt := C } : SyncSigState 2 Bool)) >>= fun s =>
+      Prod.fst <$> (corruptRouter C (F.toProtocol κ C)).runFrom (honestEnv κ z) s) = PMF.pure true
+    rw [ProbOracleComp.sample_pure, pure_bind, Machine.closeEval_map]
+    dsimp only [honestEnv, queryParty, queryAdv]
+    erw [closeEval_corruptRouter_step F κ (hl 0 (.sendRound 0 [⟨true, [0]⟩]) _) _,
+      closeEval_corruptRouter_step F κ (hl 1 (.sendRound 0 []) _) _,
+      closeEval_corruptRouter_step F κ (hr (.inr .advanceRound) _) _,
+      closeEval_corruptRouter_step F κ (hl 1 .readInbox _) _,
+      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    simp [F, C, fsyncSig, SyncSigState.onInput, SyncSigState.onBackdoor, SyncSigChain.isValid,
+      honestOutboxChains, routedPure_inr, List.finRange_succ, List.finRange_zero]
+  exact ⟨congrArg ProbComp.eval
+    (exec_fsyncSigMonitor_eq 0 1 (dummyAdversary 2 _ _) C honestEnv κ z) |>.trans heval, heval⟩
+
+/-- Against `fsyncSigBroken` at `C = Finset.univ.erase 0`, no `.invalidChain`, `.senderForgery`,
+or `.missingHonestSigner` bound below `1` holds at query budget `4`. -/
+example :
+    ¬ Game.SuccWithin
+        (brokenSyncSigEventGame (M := Bool) (0 : Fin 2) 1 .invalidChain (dummyAdversary 2 _ _)
+          (Finset.univ.erase 0) [])
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (brokenSyncSigEventGame (M := Bool) (0 : Fin 2) 1 .senderForgery (dummyAdversary 2 _ _)
+          (Finset.univ.erase 0) [])
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (brokenSyncSigEventGame (M := Bool) (0 : Fin 2) 1 .missingHonestSigner
+          (dummyAdversary 2 _ _) (Finset.univ.erase 0) [])
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨Game.SuccWithin.not_of_lt 0 4 (syncSigForgeAttack 0 true)
+      (syncSigForgeAttack_isQueryBounded 0 true 0 [])
+      (lt_of_lt_of_eq (by norm_num)
+        (succProbability_syncSigForgeAttack_broken (0 : Fin 2) 1 le_rfl true
+          .invalidChain (Or.inl rfl) 0 []).symm),
+    Game.SuccWithin.not_of_lt 0 4 (syncSigForgeAttack 0 true)
+      (syncSigForgeAttack_isQueryBounded 0 true 0 [])
+      (lt_of_lt_of_eq (by norm_num)
+        (succProbability_syncSigForgeAttack_broken (0 : Fin 2) 1 le_rfl true
+          .senderForgery (Or.inr (Or.inl rfl)) 0 []).symm),
+    Game.SuccWithin.not_of_lt 0 4 (syncSigForgeAttack 0 true)
+      (syncSigForgeAttack_isQueryBounded 0 true 0 [])
+      (lt_of_lt_of_eq (by norm_num)
+        (succProbability_syncSigForgeAttack_broken (0 : Fin 2) 1 le_rfl true
+          .missingHonestSigner (Or.inr (Or.inr ⟨rfl, by decide⟩)) 0 []).symm)⟩
+
+/-- When `sender ∈ C` (`C = {0}` for `n = 1`), injecting a sender-signed chain without `sendRound`
+triggers `.senderForgery` with probability `1` against `fsyncSigMonitor`, so `sender ∉ C` in
+`fsyncSig_unforgeable_succWithin` cannot be dropped. -/
+example (κ : ℕ) :
+    Game.succProbability
+      (syncSigEventGame (0 : Fin 1) 1 .senderForgery (dummyAdversary 1 _ _) {0} []
+        (fun _ _ => do
+          let _ ← queryAdv (.inr (.inject 0 ⟨true, [0]⟩))
+          let _ ← queryAdv (.inr .advanceRound)
+          let _ ← queryAdv (.inl (0, .readInbox))
+          pure true) κ) = 1 := by
+  let F := fsyncSigMonitor 1 (0 : Fin 1) 1 Bool
+  let C : Finset (Fin 1) := {0}
+  have hr := F.corruptRouter_handle_inr_run_pure κ C
+    (onIn := SyncSigMonitorState.input 0 1)
+    (onBack := SyncSigMonitorState.backdoor 0 1) (fun _ _ _ => rfl) (fun _ _ => rfl)
+  suffices hgame : syncSigEventGame (0 : Fin 1) 1 .senderForgery (dummyAdversary 1 _ _) C []
+      _ κ = PMF.pure true by
+    rw [Game.succProbability, hgame]
+    simp
+  rw [syncSigEventGame_dummyAdversary]
+  erw [closeEval_corruptRouter_step F κ (hr (.inr (.inject 0 ⟨true, [0]⟩)) _) _,
+    closeEval_corruptRouter_step F κ (hr (.inr .advanceRound) _) _,
+    closeEval_corruptRouter_step F κ (hr (.inl (0, .readInbox)) _) _,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  simp [F, C, fsyncSigMonitor, SyncSigMonitorState.input, SyncSigMonitorState.backdoor,
+    SyncSigMonitorState.event, SyncSigState.onInput, SyncSigState.onBackdoor,
+    SyncSigChain.isValid, routedPure_inl, routedPure_inr]
+
+end CslibFrontierTests.Crypto.ConcreteUcSyncSig
+
+end ConcreteUcSyncSig
