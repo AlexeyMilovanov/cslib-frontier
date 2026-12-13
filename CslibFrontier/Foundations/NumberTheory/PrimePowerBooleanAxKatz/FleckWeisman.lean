@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Bas
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Prime.Defs
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.CyclotomicQuotient
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.LucasCarry
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.SignedAxKatz
@@ -836,7 +838,7 @@ theorem exists_signedBoolZeroSum_exact_valuation {p e d : ℕ} [hp : Fact p.Prim
       exact Nat.zero_le d
     · refine totalDegree_finsetSum_le fun t _ =>
         (totalDegree_block_or_le (R := ZMod (p ^ e)) (B t)).trans
-          (card_filter_div_eq_le n d hd t.val)
+          (Fin.card_filter_div_eq_le (by omega) t.val)
   have hPsum : signedBoolZeroSum (m := fun _ : Fin 1 => p ^ e) (fun _ => P) =
       fleckSum (p ^ e) m c := by
     let proj : (Fin n → Bool) → (Fin m → Bool) := fun x t => decide (∃ v ∈ B t, x v = true)
@@ -878,7 +880,8 @@ theorem exists_signedBoolZeroSum_exact_valuation {p e d : ℕ} [hp : Fact p.Prim
           simp [proj, funext_iff]
         rw [hfilt]
         exact sum_sign_block_or_fiber B (fun _ _ hne => disjoint_filter_div_eq hne)
-          (fun v => ⟨⟨v.val / d, div_lt_ceil_div v.isLt hd⟩, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩)
+          (fun v => ⟨⟨v.val / d, Nat.div_lt_add_sub_one_div v.isLt (by omega)⟩,
+            mem_filter.mpr ⟨mem_univ v, rfl⟩⟩)
           (fun t => nonempty_filter_div_eq hd t) y
       · rw [ite_eq_right hy]
         refine sum_eq_zero fun x hx => ?_

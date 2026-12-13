@@ -124,16 +124,16 @@ theorem andGateNet_cascade_and_influence :
     andGateNet.toCascadeModel.prob 2 1 {0} = 1 ∧
     andGateNet.toGeneralThresholdModel.influence {0} = 1 ∧
     andGateNet.toCascadeModel.influence {0, 1} = 3 := by
-  have h1in : (1 : Fin 3) ∈ inNeighbors andGateNet.toDigraph 2 := by
-    rw [mem_inNeighbors, andGateNet.toDigraph_adj_iff]
+  have h1in : (1 : Fin 3) ∈ andGateNet.toDigraph.inNeighbors 2 := by
+    rw [Digraph.mem_inNeighbors, andGateNet.toDigraph_adj_iff]
     exact ⟨(1, 2), by simp, rfl, rfl⟩
-  have h0in : (0 : Fin 3) ∈ inNeighbors andGateNet.toDigraph 2 := by
-    rw [mem_inNeighbors, andGateNet.toDigraph_adj_iff]
+  have h0in : (0 : Fin 3) ∈ andGateNet.toDigraph.inNeighbors 2 := by
+    rw [Digraph.mem_inNeighbors, andGateNet.toDigraph_adj_iff]
     exact ⟨(0, 2), by simp, rfl, rfl⟩
   have hprob0 := andGateNet.toCascadeModel_prob_eq (v := 2) (u := 1) (X := ∅) h1in (by decide)
   have hprob1 := andGateNet.toCascadeModel_prob_eq (v := 2) (u := 1) (X := {0}) h1in (by decide)
   have hthr2 : andGateNet.thresholdAt 2 = 2 := by decide
-  have hinter0 : ({0} : Finset (Fin 3)) ∩ inNeighbors andGateNet.toDigraph 2 = {0} := by
+  have hinter0 : ({0} : Finset (Fin 3)) ∩ andGateNet.toDigraph.inNeighbors 2 = {0} := by
     ext x
     fin_cases x
     · simp [h0in]

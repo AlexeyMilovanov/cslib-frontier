@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.ModEq
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.Ring.GeomSum
 
 /-!
@@ -29,8 +28,9 @@ and exact quotient identities for division by `m` with remainder strictly below 
 * `Nat.mul_add_div_of_lt`, `Nat.add_mul_div_of_lt`: dividing `k * m + i` or `i + k * m` by `m`
   when `i < m` yields `k`.
 * `Nat.mul_add_div_fin`: the same for `i : Fin m`.
-* `Nat.add_sub_one_div_eq_ite`, `Nat.add_sub_one_div_le`: the ceiling `(a + b - 1) / b` is
-  `a / b`, plus one when `b` does not divide `a`, and is at most `a`.
+* `Nat.add_sub_one_div_eq_ite`, `Nat.add_sub_one_div_le`, `Nat.div_lt_add_sub_one_div`: the ceiling
+  `(a + b - 1) / b` is `a / b`, plus one when `b` does not divide `a`, is at most `a`, and strictly
+  exceeds `v / b` whenever `v < a`.
 * `Nat.eq_of_add_mul_eq`: `a + b * W = a' + b' * W` with `a, a' < W` forces `a = a'` and `b = b'`.
 * `Nat.mul_add_inj_right`: `a₁ * B + b₁ = a₂ * B + b₂` with `b₁, b₂ < B` forces `a₁ = a₂` and
   `b₁ = b₂`.
@@ -101,6 +101,14 @@ theorem add_sub_one_div_eq_ite {a b : ℕ} (hb : 0 < b) :
 /-- Rounding `a / b` up via `(a + b - 1) / b` is at most `a` for `0 < b`. -/
 theorem add_sub_one_div_le (a : ℕ) {b : ℕ} (hb : 0 < b) : (a + b - 1) / b ≤ a :=
   (Nat.div_le_iff_le_mul_add_pred hb).mpr (by have := Nat.le_mul_of_pos_left a hb; omega)
+
+/-- Every `v < a` satisfies `v / b < (a + b - 1) / b` for `0 < b`. -/
+theorem div_lt_add_sub_one_div {v a b : ℕ} (hv : v < a) (hb : 0 < b) :
+    v / b < (a + b - 1) / b := by
+  have hmod := Nat.div_add_mod (a + b - 1) b
+  have hlt := Nat.mod_lt (a + b - 1) hb
+  have hmul : (a + b - 1) / b * b = b * ((a + b - 1) / b) := Nat.mul_comm _ _
+  exact (Nat.div_lt_iff_lt_mul hb).mpr (by omega)
 
 /-- Division with remainder by `W` is unique: `a + b * W = a' + b' * W` with `a, a' < W` forces
 `a = a'` and `b = b'`. -/

@@ -8,18 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.Digraph.Finite
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -31,7 +28,7 @@ on finite directed graphs from [Kleinberg2007], Section 24.3 (pp. 618–622), du
 
 1. **General Threshold Model** (`GeneralThresholdModel G`, pp. 619–620): each vertex `v` carries a
    monotone `[0, 1]`-valued threshold function `thresholdFn v : Finset V → ℝ` (`g_v(∅) = 0`)
-   depending only on its active in-neighbors `inNeighbors G v`, draws an independent uniform
+   depending only on its active in-neighbors `G.inNeighbors v`, draws an independent uniform
    threshold `θ v ∈ [0, 1]`, and activates once `θ v ≤ g_v(A)`.
 2. **Linear Threshold Model** (`LinearThresholdModel G`, p. 619): specialization with nonnegative
    incoming edge weights `weight u v` summing to at most `1` at each vertex
@@ -55,7 +52,6 @@ on finite directed graphs from [Kleinberg2007], Section 24.3 (pp. 618–622), du
 
 ## Main definitions
 
-* `Cslib.GameTheory.Network.inNeighbors`: finite set of incoming neighbors `{u | G.Adj u v}`.
 * `Cslib.GameTheory.Network.GeneralThresholdModel`: monotone local threshold model on `Digraph V`,
   with `thresholdStep`, `thresholdFinal`, `thresholdMeasure`, `activeSetProb`, and `influence`.
 * `Cslib.GameTheory.Network.LinearThresholdModel`: weighted linear threshold model and embedding
@@ -99,24 +95,13 @@ open MeasureTheory Set
 
 namespace Cslib.GameTheory.Network
 
-/-! ## Directed in-neighborhoods -/
-
-/-- Incoming neighbors `{u | G.Adj u v}` of vertex `v` in `G : Digraph V`, matching the neighbor
-convention of [Kleinberg2007], Section 24.3, p. 619, Footnote 1. -/
-def inNeighbors {V : Type*} [Fintype V] (G : Digraph V) [DecidableRel G.Adj] (v : V) : Finset V :=
-  Finset.univ.filter (G.Adj · v)
-
-@[simp]
-theorem mem_inNeighbors {V : Type*} [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
-    {u v : V} : u ∈ inNeighbors G v ↔ G.Adj u v := by
-  simp [inNeighbors]
-
 /-! ## General and Linear Threshold Models -/
 
 /-- **General Threshold Model** on a finite directed graph `G : Digraph V`
 ([Kleinberg2007], Section 24.3, pp. 619–620): each vertex `v` has a monotone `[0, 1]`-valued
 threshold function `thresholdFn v` (`g_v(∅) = 0`) determined by its active incoming neighbors
-`inNeighbors G v`. -/
+`G.inNeighbors v` (matching the neighbor convention of [Kleinberg2007], Section 24.3, p. 619,
+Footnote 1). -/
 @[ext]
 structure GeneralThresholdModel {V : Type*} [DecidableEq V] [Fintype V]
     (G : Digraph V) [DecidableRel G.Adj] where
@@ -129,8 +114,8 @@ structure GeneralThresholdModel {V : Type*} [DecidableEq V] [Fintype V]
   thresholdFn_le_one : ∀ v X, thresholdFn v X ≤ 1
   /-- Adding active vertices never decreases `g_v(X)`. -/
   monotone : ∀ v, Monotone (thresholdFn v)
-  /-- `g_v(X)` depends only on active incoming neighbors `X ∩ inNeighbors G v`. -/
-  inNeighbors_congr : ∀ v X, thresholdFn v (X ∩ inNeighbors G v) = thresholdFn v X
+  /-- `g_v(X)` depends only on active incoming neighbors `X ∩ G.inNeighbors v`. -/
+  inNeighbors_congr : ∀ v X, thresholdFn v (X ∩ G.inNeighbors v) = thresholdFn v X
 
 /-- **Linear Threshold Model** on `G : Digraph V` ([Kleinberg2007], Section 24.3, p. 619): each
 directed edge `(u, v)` carries weight `weight u v ≥ 0` with incoming sum at most `1` at every
@@ -144,14 +129,14 @@ structure LinearThresholdModel {V : Type*} [Fintype V]
   /-- Weights vanish on non-edges of `G`. -/
   weight_eq_zero_of_not_adj : ∀ u v, ¬ G.Adj u v → weight u v = 0
   /-- Incoming weights into each vertex sum to at most `1`. -/
-  sum_inNeighbors_le_one : ∀ v, ∑ u ∈ inNeighbors G v, weight u v ≤ 1
+  sum_inNeighbors_le_one : ∀ v, ∑ u ∈ G.inNeighbors v, weight u v ≤ 1
 
 /-- Embed a `LinearThresholdModel` as a `GeneralThresholdModel` via additive neighbor sums
 `g_v(X) = ∑ u ∈ X ∩ N(v), weight u v` ([Kleinberg2007], Section 24.3, pp. 619–620). -/
 def LinearThresholdModel.toGeneralThresholdModel {V : Type*} [DecidableEq V] [Fintype V]
     {G : Digraph V} [DecidableRel G.Adj] (L : LinearThresholdModel G) :
     GeneralThresholdModel G where
-  thresholdFn v X := ∑ u ∈ X ∩ inNeighbors G v, L.weight u v
+  thresholdFn v X := ∑ u ∈ X ∩ G.inNeighbors v, L.weight u v
   thresholdFn_empty v := by simp
   thresholdFn_le_one v X :=
     (Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right
@@ -167,10 +152,10 @@ theorem LinearThresholdModel.toGeneralThresholdModel_thresholdFn {V : Type*} [De
     [Fintype V] {G : Digraph V} [DecidableRel G.Adj] (L : LinearThresholdModel G)
     (v : V) (X : Finset V) :
     L.toGeneralThresholdModel.thresholdFn v X = ∑ u ∈ X, L.weight u v := by
-  change ∑ u ∈ X ∩ inNeighbors G v, L.weight u v = ∑ u ∈ X, L.weight u v
+  change ∑ u ∈ X ∩ G.inNeighbors v, L.weight u v = ∑ u ∈ X, L.weight u v
   exact Finset.sum_subset Finset.inter_subset_left fun u huX hnot =>
     L.weight_eq_zero_of_not_adj u v fun h =>
-      hnot (Finset.mem_inter.mpr ⟨huX, mem_inNeighbors.mpr h⟩)
+      hnot (Finset.mem_inter.mpr ⟨huX, Digraph.mem_inNeighbors.mpr h⟩)
 
 /-! ## Uniform `[0, 1]` product measure -/
 
@@ -236,8 +221,8 @@ theorem ae_mem_Ioo_thresholdMeasure (V : Type*) [Fintype V] :
 
 private theorem insert_inter_inNeighbors_of_not_adj {V : Type*} [DecidableEq V] [Fintype V]
     {G : Digraph V} [DecidableRel G.Adj] {u v : V} (hadj : ¬ G.Adj u v) (X : Finset V) :
-    insert u X ∩ inNeighbors G v = X ∩ inNeighbors G v :=
-  Finset.insert_inter_of_notMem (mt mem_inNeighbors.mp hadj)
+    insert u X ∩ G.inNeighbors v = X ∩ G.inNeighbors v :=
+  Finset.insert_inter_of_notMem (mt Digraph.mem_inNeighbors.mp hadj)
 
 /-! ## Progressive Threshold Dynamics and Outcome Distribution -/
 
@@ -538,8 +523,8 @@ structure CascadeModel {V : Type*} [DecidableEq V] [Fintype V]
   prob_le_one : ∀ v u X, prob v u X ≤ 1
   /-- Non-neighbors exert zero activation probability. -/
   prob_eq_zero_of_not_adj : ∀ v u X, ¬ G.Adj u v → prob v u X = 0
-  /-- Failed-history dependence looks only at incoming neighbors `X ∩ inNeighbors G v`. -/
-  inNeighbors_congr : ∀ v u X, prob v u (X ∩ inNeighbors G v) = prob v u X
+  /-- Failed-history dependence looks only at incoming neighbors `X ∩ G.inNeighbors v`. -/
+  inNeighbors_congr : ∀ v u X, prob v u (X ∩ G.inNeighbors v) = prob v u X
   /-- Order-independence of two-step survival probabilities for distinct untried vertices. -/
   swap_survival : ∀ v u₁ u₂ (X : Finset V), u₁ ≠ u₂ → u₁ ∉ X → u₂ ∉ X →
     (1 - prob v u₁ X) * (1 - prob v u₂ (insert u₁ X)) =
@@ -686,14 +671,14 @@ theorem survivalProb_anti (v : V) ⦃X Y : Finset V⦄ (hXY : X ⊆ Y) :
       (sub_le_self 1 (C.prob_nonneg v u _))).trans (ih hdisj')
 
 private theorem survivalProb_inNeighbors_inter (v : V) (X : Finset V) :
-    C.survivalProb v (X ∩ inNeighbors G v) = C.survivalProb v X := by
+    C.survivalProb v (X ∩ G.inNeighbors v) = C.survivalProb v X := by
   induction X using Finset.induction with
   | empty => simp
   | insert u X hu ih =>
     by_cases hadj : G.Adj u v
-    · have hu' : u ∉ X ∩ inNeighbors G v := fun h => hu (Finset.mem_inter.mp h).1
-      rw [Finset.insert_inter_of_mem (mem_inNeighbors.mpr hadj), C.survivalProb_insert v hu',
-        C.survivalProb_insert v hu, ih, C.inNeighbors_congr v u X]
+    · have hu' : u ∉ X ∩ G.inNeighbors v := fun h => hu (Finset.mem_inter.mp h).1
+      rw [Finset.insert_inter_of_mem (Digraph.mem_inNeighbors.mpr hadj),
+        C.survivalProb_insert v hu', C.survivalProb_insert v hu, ih, C.inNeighbors_congr v u X]
     · rw [insert_inter_inNeighbors_of_not_adj hadj X, C.survivalProb_insert v hu,
         C.prob_eq_zero_of_not_adj v u X hadj, sub_zero, mul_one, ih]
 
@@ -759,11 +744,11 @@ noncomputable def toCascadeModel : CascadeModel G where
   inNeighbors_congr v u X := by
     rw [M.inNeighbors_congr v X]
     congr 2
-    rw [← M.inNeighbors_congr v (insert u (X ∩ inNeighbors G v)),
+    rw [← M.inNeighbors_congr v (insert u (X ∩ G.inNeighbors v)),
       ← M.inNeighbors_congr v (insert u X)]
     congr 1
     ext w
-    simp only [Finset.mem_inter, Finset.mem_insert, mem_inNeighbors]
+    simp only [Finset.mem_inter, Finset.mem_insert, Digraph.mem_inNeighbors]
     tauto
   swap_survival v u₁ u₂ X _ _ _ := by
     have key : ∀ a b Y,
@@ -947,16 +932,16 @@ private theorem measurableSet_survEvent (M : GeneralThresholdModel G)
 private theorem survivalProd_mul_cascadeProbFrom_eq
     {nextEdge : Finset V → (V → Finset V) → Option (V × V)} (hvalid : ValidNextEdge G nextEdge)
     (A : Finset V) (F : Finset V → (V → Finset V) → ℝ)
-    (hbase : ∀ active tried, (∀ w ∉ active, tried w = active ∩ inNeighbors G w) →
+    (hbase : ∀ active tried, (∀ w ∉ active, tried w = active ∩ G.inNeighbors w) →
       F active tried = if active = A then ∏ w ∈ activeᶜ, C.survivalProb w (tried w) else 0)
-    (hstep : ∀ active tried, (∀ w ∉ active, tried w ⊆ active ∩ inNeighbors G w) →
+    (hstep : ∀ active tried, (∀ w ∉ active, tried w ⊆ active ∩ G.inNeighbors w) →
       ∀ u v, u ∈ active → v ∉ active → G.Adj u v → u ∉ tried v →
         F active tried =
           C.prob v u (tried v) * C.survivalProb v (tried v) *
               F (insert v active) (Function.update tried v (insert u (tried v))) +
             F active (Function.update tried v (insert u (tried v))))
     (active : Finset V) (tried : V → Finset V)
-    (hinv : ∀ w ∉ active, tried w ⊆ active ∩ inNeighbors G w) :
+    (hinv : ∀ w ∉ active, tried w ⊆ active ∩ G.inNeighbors w) :
     (∏ w ∈ activeᶜ, C.survivalProb w (tried w)) *
         C.cascadeProbFrom nextEdge active tried A =
       F active tried := by
@@ -970,15 +955,15 @@ private theorem survivalProd_mul_cascadeProbFrom_eq
       dsimp only at hu_act hv_inact hadj hu_untried
       set tried' := Function.update tried v (insert u (tried v)) with htried'_def
       have hm_lt := card_sq_sub_sum_card_update_lt hu_untried
-      have hinv_succ : ∀ w ∉ insert v active, tried' w ⊆ insert v active ∩ inNeighbors G w :=
+      have hinv_succ : ∀ w ∉ insert v active, tried' w ⊆ insert v active ∩ G.inNeighbors w :=
         fun w hw => by
           rw [Finset.mem_insert, not_or] at hw
           simpa only [tried', Function.update_of_ne hw.1] using
             (hinv w hw.2).trans (Finset.inter_subset_inter_right (Finset.subset_insert v active))
-      have hinv_fail : ∀ w ∉ active, tried' w ⊆ active ∩ inNeighbors G w := fun w hw => by
+      have hinv_fail : ∀ w ∉ active, tried' w ⊆ active ∩ G.inNeighbors w := fun w hw => by
         rcases eq_or_ne w v with rfl | hwv
         · simpa only [tried', Function.update_self] using
-            Finset.insert_subset (Finset.mem_inter.mpr ⟨hu_act, mem_inNeighbors.mpr hadj⟩)
+            Finset.insert_subset (Finset.mem_inter.mpr ⟨hu_act, Digraph.mem_inNeighbors.mpr hadj⟩)
               (hinv w hw)
         · simpa only [tried', Function.update_of_ne hwv] using hinv w hw
       have ih_succ := ih tried' hm_lt (insert v active) hinv_succ
@@ -1000,12 +985,12 @@ private theorem survivalProd_mul_cascadeProbFrom_eq
         hprod_split]
       ring
     · have hemp := Finset.not_nonempty_iff_eq_empty.mp hne
-      have htr_eq : ∀ w ∉ active, tried w = active ∩ inNeighbors G w := fun w hw =>
+      have htr_eq : ∀ w ∉ active, tried w = active ∩ G.inNeighbors w := fun w hw =>
         Finset.Subset.antisymm (hinv w hw) fun u hu => by
           rcases Finset.mem_inter.mp hu with ⟨hu_act, hadj⟩
           by_contra hu_not
           exact Finset.notMem_empty _ (hemp ▸ (mem_untriedEdges (e := (u, w))).mpr
-            ⟨hu_act, hw, mem_inNeighbors.mp hadj, hu_not⟩)
+            ⟨hu_act, hw, Digraph.mem_inNeighbors.mp hadj, hu_not⟩)
       rw [cascadeProbFrom, (hvalid active tried).2 hemp, hbase active tried htr_eq]
       split_ifs <;> ring
 
@@ -1016,9 +1001,9 @@ agrees with `C.activeSetProb nextEdge S A` at `(S, fun _ => ∅)`. -/
 theorem activeSetProb_eq_of_step
     {nextEdge : Finset V → (V → Finset V) → Option (V × V)} (hvalid : ValidNextEdge G nextEdge)
     (S A : Finset V) (F : Finset V → (V → Finset V) → ℝ)
-    (hbase : ∀ active tried, (∀ w ∉ active, tried w = active ∩ inNeighbors G w) →
+    (hbase : ∀ active tried, (∀ w ∉ active, tried w = active ∩ G.inNeighbors w) →
       F active tried = if active = A then ∏ w ∈ activeᶜ, C.survivalProb w (tried w) else 0)
-    (hstep : ∀ active tried, (∀ w ∉ active, tried w ⊆ active ∩ inNeighbors G w) →
+    (hstep : ∀ active tried, (∀ w ∉ active, tried w ⊆ active ∩ G.inNeighbors w) →
       ∀ u v, u ∈ active → v ∉ active → G.Adj u v → u ∉ tried v →
         F active tried =
           C.prob v u (tried v) * C.survivalProb v (tried v) *
@@ -1285,7 +1270,7 @@ def toTimeLayered (T : ℕ) : GeneralThresholdModel (timeLayeredDigraph G T).toD
       refine congrArg (M.thresholdFn vt.1) ?_
       ext u
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_inter,
-        mem_inNeighbors]
+        Digraph.mem_inNeighbors]
       change ((u, _) ∈ X ∧ ((vt.2 : ℕ) = ((vt.2 : ℕ) - 1) + 1 ∧ G.Adj u vt.1)) ↔ _
       have hsucc : (vt.2 : ℕ) = (vt.2 : ℕ) - 1 + 1 := by omega
       exact ⟨fun ⟨h1, _, h2⟩ => ⟨h1, h2⟩, fun ⟨h1, h2⟩ => ⟨h1, hsucc, h2⟩⟩

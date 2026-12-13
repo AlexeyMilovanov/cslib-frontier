@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.NumberTheory.Padics.PadicVal.Defs
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.LucasCarry
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.SignedAxKatz
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.TwoPowWalsh
@@ -284,7 +285,8 @@ theorem exists_weak_bool_or_prime_pow_iff {p e n d : ℕ} [hp : Fact p.Prime] (h
     · have hd1 : 1 ≤ d := by omega
       let m := p ^ e - 1
       let B : Fin m → Finset (Fin n) := fun t => univ.filter (fun v : Fin n => v.val / d = t.val)
-      have hBcard : ∀ t : Fin m, (B t).card ≤ d := fun t => card_filter_div_eq_le n d hd1 t.val
+      have hBcard : ∀ t : Fin m, (B t).card ≤ d := fun t =>
+        Fin.card_filter_div_eq_le (by omega) t.val
       let P : MvPolynomial (Fin n) (ZMod (p ^ e)) := ∑ t : Fin m, (1 - ∏ v ∈ B t, (1 - X v))
       have hPdeg : P.totalDegree ≤ d :=
         totalDegree_finsetSum_le fun t _ =>

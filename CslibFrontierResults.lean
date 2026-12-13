@@ -178,6 +178,7 @@ import CslibFrontierResults.Entries.ReedMullerBoosting
 import CslibFrontierResults.Entries.PolynomialFoolingHSG
 import CslibFrontierResults.Entries.ConstantDepthAllFields
 import CslibFrontierResults.Entries.BrzozowskiDerivatives
+import CslibFrontierResults.Entries.LowDegreePartition
 import CslibFrontierResults.Entries.NonShannonInformation
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut

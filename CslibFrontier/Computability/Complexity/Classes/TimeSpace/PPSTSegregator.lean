@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.HPV.BlockTrajectory
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -723,23 +724,6 @@ private theorem card_reachable_blocks_le {M D : ℕ} (R : Fin M → Fin M → Pr
         have h1 : 1 ≤ (D + 1) ^ (l - 1) := Nat.one_le_pow _ _ (Nat.succ_pos D)
         omega
 
-private lemma card_fiber_div_le (N s : ℕ) (hs : 0 < s) (q : ℕ) :
-    #(univ.filter fun v : Fin N => v.val / s = q) ≤ s := by
-  classical
-  have hinj : Set.InjOn (fun v : Fin N => (⟨v.val % s, Nat.mod_lt v.val hs⟩ : Fin s))
-      (univ.filter fun v : Fin N => v.val / s = q : Set (Fin N)) := by
-    intro v₁ h₁ v₂ h₂ hmod
-    have hq₁ : v₁.val / s = q := (mem_filter.mp h₁).2
-    have hq₂ : v₂.val / s = q := (mem_filter.mp h₂).2
-    have hm : v₁.val % s = v₂.val % s := by simpa only using congrArg Fin.val hmod
-    have hd₁ := Nat.div_add_mod v₁.val s
-    have hd₂ := Nat.div_add_mod v₂.val s
-    rw [hq₁] at hd₁
-    rw [hq₂] at hd₂
-    exact Fin.ext (by omega)
-  rw [← card_image_of_injOn hinj]
-  exact (card_le_univ _).trans (by rw [Fintype.card_fin])
-
 private def condensedAdj {r N : ℕ} (G : MultiPushdownGraph r N) (m s : ℕ)
     (p q : Fin m) : Prop :=
   p < q ∧ ∃ u v : Fin N, u.val / s = p.val ∧ v.val / s = q.val ∧ G.Adj u v
@@ -894,7 +878,7 @@ private lemma card_ancestorsAvoiding_block_bound {r N m₀ m₁ s₀ s₁ D : �
   have h1 : #(ancestorsAvoiding G J u) ≤ #S_blk * s₀ := by
     refine (card_le_card hanc_sub).trans (card_biUnion_le.trans ?_)
     calc ∑ q ∈ S_blk, #(univ.filter fun w : Fin N => w.val / s₀ = q.val)
-        ≤ ∑ _q ∈ S_blk, s₀ := sum_le_sum fun q _ => card_fiber_div_le N s₀ hs₀ q.val
+        ≤ ∑ _q ∈ S_blk, s₀ := sum_le_sum fun q _ => Fin.card_filter_div_eq_le hs₀ q.val
       _ = #S_blk * s₀ := by simp
   exact h1.trans (Nat.mul_le_mul_right _
     (hS_card.trans (Nat.pow_le_pow_right (Nat.succ_pos D) (hlev_lt b₀).le)))
@@ -959,7 +943,7 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
     have hle : #J₂ ≤ #highBlks * s iStar.val :=
       (card_le_card hJ₂_sub).trans (card_biUnion_le.trans
         ((sum_le_sum fun q _ =>
-          card_fiber_div_le N (s iStar.val) (hs_pos _) q.val).trans (by simp)))
+          Fin.card_filter_div_eq_le (hs_pos _) q.val).trans (by simp)))
     have hJ₂_mul : #J₂ * t * (4 * r) ≤ N * (4 * r) := calc
       #J₂ * t * (4 * r) = #J₂ * D := by dsimp only [D]; ring
       _ ≤ (#highBlks * D) * s iStar.val :=

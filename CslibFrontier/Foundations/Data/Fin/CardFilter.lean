@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Foundations.Data.Finset.Quotient
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Choose.Sum
 
@@ -23,6 +24,8 @@ Mathlib's `Fin.card_filter_val_lt` counts the indices of `Fin n` below a thresho
 subtraction, so it needs no hypothesis relating `m` and `n`.
 `Fin.card_filter_val_Ico` counts the half-open interval `{i : Fin n | a ≤ (i : ℕ) ∧ (i : ℕ) < b}`
 as `b - a` when `b ≤ n`.
+`Fin.card_filter_div_eq_le` bounds each quotient fiber `{i : Fin n | (i : ℕ) / b = j}` by `b`
+for `0 < b`.
 `Fin.card_lt_pairs_eq_choose_two` counts strictly increasing pairs `(a, b) : Fin m × Fin m` as
 `Nat.choose m 2`.
 -/
@@ -64,6 +67,11 @@ theorem card_filter_val_Ico {n a b : ℕ} (hbn : b ≤ n) :
       omega
   rw [card_filter_val_lt, card_filter_val_lt] at h
   omega
+
+/-- At most `b` indices `i : Fin n` satisfy `(i : ℕ) / b = j` for `0 < b`. -/
+theorem card_filter_div_eq_le {n b : ℕ} (hb : 0 < b) (j : ℕ) :
+    #{i : Fin n | (i : ℕ) / b = j} ≤ b :=
+  Finset.univ.card_filter_div_eq_le (fun _ _ _ _ h => Fin.ext h) hb j
 
 /-- The number of strictly increasing pairs `(a, b) : Fin m × Fin m` is `Nat.choose m 2`. -/
 theorem card_lt_pairs_eq_choose_two (m : ℕ) :

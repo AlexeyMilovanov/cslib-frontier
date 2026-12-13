@@ -603,35 +603,6 @@ theorem nonempty_filter_div_eq {n d : ℕ} (hd : 1 ≤ d) (t : Fin ((n + d - 1) 
     omega
   exact ⟨⟨t.val * d, hlt⟩, mem_filter.mpr ⟨mem_univ _, Nat.mul_div_left t.val (by omega)⟩⟩
 
-/-- Every `v < n` satisfies `v / d < ⌈n / d⌉`. -/
-theorem div_lt_ceil_div {v n d : ℕ} (hv : v < n) (hd : 1 ≤ d) :
-    v / d < (n + d - 1) / d := by
-  rw [Nat.div_lt_iff_lt_mul (by omega)]
-  have hdiv : d * ((n + d - 1) / d) + (n + d - 1) % d = n + d - 1 := Nat.div_add_mod (n + d - 1) d
-  have hlt : (n + d - 1) % d < d := Nat.mod_lt (n + d - 1) (by omega)
-  have hcomm : d * ((n + d - 1) / d) = (n + d - 1) / d * d := mul_comm d _
-  have hm0 : 0 ≤ (n + d - 1) / d * d := Nat.zero_le _
-  omega
-
-/-- Every quotient block `{v : Fin n | v / d = t}` has size at most `d`. -/
-theorem card_filter_div_eq_le (n d : ℕ) (hd : 1 ≤ d) (t : ℕ) :
-    (univ.filter fun v : Fin n => v.val / d = t).card ≤ d := by
-  let S : Finset (Fin n) := univ.filter fun v => v.val / d = t
-  have hsub : S.image (fun v : Fin n => v.val % d) ⊆ range d := by
-    intro r hr
-    obtain ⟨v, _, rfl⟩ := mem_image.mp hr
-    exact mem_range.mpr (Nat.mod_lt v.val (by omega))
-  have hinj : Set.InjOn (fun v : Fin n => v.val % d) (S : Set (Fin n)) := by
-    intro v₁ hv₁ v₂ hv₂ hmod
-    have h1 : v₁.val / d = t := (mem_filter.mp hv₁).right
-    have h2 : v₂.val / d = t := (mem_filter.mp hv₂).right
-    dsimp only at hmod
-    ext
-    rw [← Nat.div_add_mod v₁.val d, ← Nat.div_add_mod v₂.val d, h1, h2, hmod]
-  calc S.card = (S.image (fun v : Fin n => v.val % d)).card := (card_image_of_injOn hinj).symm
-    _ ≤ (range d).card := card_le_card hsub
-    _ = d := card_range d
-
 /-- The block-`OR` polynomial `1 - ∏_{v ∈ S} (1 - X v)` has total degree at most `S.card`. -/
 theorem totalDegree_block_or_le {R : Type*} [CommRing R] [Nontrivial R] {n : ℕ}
     (S : Finset (Fin n)) :

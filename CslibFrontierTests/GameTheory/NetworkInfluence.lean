@@ -52,15 +52,15 @@ open Cslib.GameTheory.Network
 abbrev veeDigraph : Digraph (Fin 3) :=
   Digraph.mk' fun u v => decide ((u = 0 ∨ u = 1) ∧ v = 2)
 
-private theorem inNeighbors_veeDigraph_zero : inNeighbors veeDigraph 0 = ∅ := by
+private theorem inNeighbors_veeDigraph_zero : veeDigraph.inNeighbors 0 = ∅ := by
   ext u
   simp [veeDigraph]
 
-private theorem inNeighbors_veeDigraph_one : inNeighbors veeDigraph 1 = ∅ := by
+private theorem inNeighbors_veeDigraph_one : veeDigraph.inNeighbors 1 = ∅ := by
   ext u
   simp [veeDigraph]
 
-private theorem inNeighbors_veeDigraph_two : inNeighbors veeDigraph 2 = {0, 1} := by
+private theorem inNeighbors_veeDigraph_two : veeDigraph.inNeighbors 2 = {0, 1} := by
   ext u
   fin_cases u <;> simp [veeDigraph]
 
@@ -77,7 +77,7 @@ noncomputable def veeLinear : LinearThresholdModel veeDigraph where
     fin_cases v
     · simp [inNeighbors_veeDigraph_zero]
     · simp [inNeighbors_veeDigraph_one]
-    · change (∑ u ∈ inNeighbors veeDigraph 2,
+    · change (∑ u ∈ veeDigraph.inNeighbors 2,
         if (u = 0 ∨ u = 1) ∧ (2 : Fin 3) = 2 then (1 / 2 : ℝ) else 0) ≤ 1
       rw [inNeighbors_veeDigraph_two, Finset.sum_pair (by decide)]
       norm_num
@@ -120,8 +120,8 @@ def criticalMassTwo : GeneralThresholdModel veeDigraph where
     · norm_num
     · exact le_rfl
   inNeighbors_congr v X := by
-    have h0 : (0 : Fin 3) ∈ inNeighbors veeDigraph 2 := by simp [veeDigraph]
-    have h1 : (1 : Fin 3) ∈ inNeighbors veeDigraph 2 := by simp [veeDigraph]
+    have h0 : (0 : Fin 3) ∈ veeDigraph.inNeighbors 2 := by simp [veeDigraph]
+    have h1 : (1 : Fin 3) ∈ veeDigraph.inNeighbors 2 := by simp [veeDigraph]
     by_cases hv : v = 2
     · subst hv
       simp [h0, h1]
@@ -309,7 +309,7 @@ def swapThreshold : GeneralThresholdModel swapDigraph where
     · norm_num
     · exact le_rfl
   inNeighbors_congr v X := by
-    have hmem : (1 - v) ∈ inNeighbors swapDigraph v := by
+    have hmem : (1 - v) ∈ swapDigraph.inNeighbors v := by
       fin_cases v <;> simp [swapDigraph]
     simp [hmem]
 

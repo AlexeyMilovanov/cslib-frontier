@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.FleckWeisman
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.LucasCarry
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.SignedAxKatz
@@ -459,7 +461,7 @@ private theorem exists_bool_zeros_two_pow_small {e d n : ℕ} (he : 1 ≤ e) (hd
   have hμ0 : μ = 0 := by
     rw [← hμ_eq, Nat.sub_eq_zero_of_le hm_small, zero_add, Nat.div_eq_of_lt (by omega)]
   let B : Fin m → Finset (Fin n) := fun t => univ.filter (fun v : Fin n => v.val / d = t.val)
-  have hBcard : ∀ t : Fin m, (B t).card ≤ d := fun t => card_filter_div_eq_le n d hd t.val
+  have hBcard : ∀ t : Fin m, (B t).card ≤ d := fun t => Fin.card_filter_div_eq_le (by omega) t.val
   let P : MvPolynomial (Fin n) (ZMod (2 ^ e)) :=
     -C (m : ZMod (2 ^ e)) + ∑ t : Fin m, ∏ v ∈ B t, X v
   have hPdeg : P.totalDegree ≤ d := totalDegree_block_and_sum_le he m B hBcard
@@ -492,7 +494,8 @@ private theorem exists_bool_zeros_two_pow_small {e d n : ℕ} (he : 1 ≤ e) (hd
           exact mem_univ t
         exact (mem_filter.mp ht).right
       funext v
-      exact hall_t ⟨v.val / d, div_lt_ceil_div v.isLt hd⟩ v (mem_filter.mpr ⟨mem_univ v, rfl⟩)
+      exact hall_t ⟨v.val / d, Nat.div_lt_add_sub_one_div v.isLt (by omega)⟩ v
+        (mem_filter.mpr ⟨mem_univ v, rfl⟩)
     · rintro rfl
       simp [cnt]
   refine ⟨P, hPdeg, ?_, two_pow_dvd_single_bool_zeros he hd P hPdeg, ?_⟩
@@ -826,7 +829,8 @@ private theorem exists_bool_zeros_two_pow_full_blocks {e d n : ℕ}
   have hcov : univ.biUnion B = univ := by
     ext v
     simp only [mem_biUnion, mem_univ, true_and, iff_true]
-    exact ⟨⟨v.val / d, div_lt_ceil_div v.isLt hd⟩, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩
+    exact ⟨⟨v.val / d, Nat.div_lt_add_sub_one_div v.isLt (by omega)⟩,
+      mem_filter.mpr ⟨mem_univ v, rfl⟩⟩
   have hBcard_ne : ∀ t : Fin m, t ≠ tLast → (B t).card = d := fun t hne => by
     have hlt : t.val < m - 1 := by
       have := t.isLt
@@ -841,7 +845,8 @@ private theorem exists_bool_zeros_two_pow_full_blocks {e d n : ℕ}
       sum_const, card_erase_of_mem (mem_univ tLast), card_univ, Fintype.card_fin, smul_eq_mul]
       at hsum
     omega
-  have hBcard_le : ∀ t : Fin m, (B t).card ≤ d := fun t => card_filter_div_eq_le n d hd t.val
+  have hBcard_le : ∀ t : Fin m, (B t).card ≤ d := fun t =>
+    Fin.card_filter_div_eq_le (by omega) t.val
   let P : MvPolynomial (Fin n) (ZMod (2 ^ e)) :=
     -C (c : ZMod (2 ^ e)) + ∑ t : Fin m, ∏ v ∈ B t, X v
   have hPdeg : P.totalDegree ≤ d := totalDegree_block_and_sum_le he c B hBcard_le

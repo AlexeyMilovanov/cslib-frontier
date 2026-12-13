@@ -3933,6 +3933,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.FPL
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
 public import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
+public import CslibFrontier.Foundations.Combinatorics.Digraph.Finite
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
@@ -10084,6 +10085,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 public import CslibFrontier.Foundations.Analysis.Normed.FiniteNet
+public import CslibFrontier.Foundations.Combinatorics.Digraph.LowDegreePartition
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Gadget
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DoubleCount
 public import CslibFrontier.Computability.Complexity.Classes.WPP.TwoSided

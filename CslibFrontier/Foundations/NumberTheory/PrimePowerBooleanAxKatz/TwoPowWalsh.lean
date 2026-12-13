@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.LucasCarry
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -553,11 +555,11 @@ theorem exists_polyWalshSum_abs_eq_two_pow (n d : ℕ) (hd : 1 ≤ d) :
   classical
   let m := (n + d - 1) / d
   let B : Fin m → Finset (Fin n) := fun t => univ.filter (fun v : Fin n => v.val / d = t.val)
-  have hBcard : ∀ t : Fin m, (B t).card ≤ d := fun t => card_filter_div_eq_le n d hd t.val
+  have hBcard : ∀ t : Fin m, (B t).card ≤ d := fun t => Fin.card_filter_div_eq_le (by omega) t.val
   have hBdisj : ∀ t₁ t₂ : Fin m, t₁ ≠ t₂ → Disjoint (B t₁) (B t₂) := fun _ _ hne =>
     disjoint_filter_div_eq hne
   have hBcov : ∀ v : Fin n, ∃ t : Fin m, v ∈ B t := fun v =>
-    ⟨⟨v.val / d, div_lt_ceil_div v.isLt hd⟩, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩
+    ⟨⟨v.val / d, Nat.div_lt_add_sub_one_div v.isLt (by omega)⟩, mem_filter.mpr ⟨mem_univ v, rfl⟩⟩
   have hBne : ∀ t : Fin m, (B t).Nonempty := fun t => nonempty_filter_div_eq hd t
   let P : MvPolynomial (Fin n) (ZMod 2) := ∑ t : Fin m, ∏ v ∈ B t, X v
   have hPdeg : P.totalDegree ≤ d := by
