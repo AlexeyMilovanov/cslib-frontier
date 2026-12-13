@@ -1282,33 +1282,22 @@ private theorem antitone_tail_sq_sum_log_le_sum {M r₀ r₁ : ℕ} (hr₀ : 1 �
   linarith
 
 /-- Unbounded-weight `θ`-approximate depth-`2` factorization `A * B` wire lower bound from inverse-
-rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)`. -/
+rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)` (`1 ≤ r₀ ≤ r₁`, `0 ≤ C₀`). -/
 theorem approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike K]
-    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) {C₀ θ : ℝ} (H : Matrix (Fin N) (Fin N) K)
+    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) (hr : r₀ ≤ r₁) {C₀ θ : ℝ} (hC₀ : 0 ≤ C₀)
+    (H : Matrix (Fin N) (Fin N) K)
     (A : Matrix (Fin N) (Fin M) K) (B : Matrix (Fin M) (Fin N) K)
     (happrox : ∀ i j, ‖H i j - (A * B) i j‖ ≤ θ)
     (hrig : ∀ r ∈ Ico r₀ r₁, C₀ / (r : ℝ) ≤ (spikyApproxRigidity H r θ : ℝ)) :
     2 * Real.sqrt C₀ * Real.log ((r₁ : ℝ) / (r₀ : ℝ)) ≤
       ((diffCount A 0 + diffCount B 0 : ℕ) : ℝ) := by
   classical
-  by_cases hC₀ : C₀ ≤ 0
-  · rw [Real.sqrt_eq_zero_of_nonpos hC₀, mul_zero, zero_mul]
+  rcases hC₀.eq_or_lt with rfl | hC₀
+  · rw [Real.sqrt_zero, mul_zero, zero_mul]
     positivity
-  push Not at hC₀
-  rcases le_or_gt r₁ r₀ with hr₁₀ | hr₀₁
-  · rcases Nat.eq_zero_or_pos r₁ with rfl | hr₁_pos
-    · simp only [Nat.cast_zero, zero_div, Real.log_zero, mul_zero]
-      positivity
-    · have hlog_le0 : Real.log ((r₁ : ℝ) / (r₀ : ℝ)) ≤ 0 := by
-        have hpos : 0 < (r₁ : ℝ) / (r₀ : ℝ) := by
-          have : 0 < r₀ := by omega
-          positivity
-        have hle1 : (r₁ : ℝ) / (r₀ : ℝ) ≤ 1 :=
-          (div_le_one (by exact_mod_cast (by omega : 0 < r₀))).mpr (by exact_mod_cast hr₁₀)
-        exact Real.log_nonpos hpos.le hle1
-      have hmul_le0 : 2 * Real.sqrt C₀ * Real.log ((r₁ : ℝ) / (r₀ : ℝ)) ≤ 0 :=
-        mul_nonpos_of_nonneg_of_nonpos (by positivity) hlog_le0
-      exact hmul_le0.trans (Nat.cast_nonneg _)
+  rcases hr.eq_or_lt with rfl | hr₀₁
+  · rw [div_self (Nat.cast_ne_zero.mpr (by omega)), Real.log_one, mul_zero]
+    positivity
   let u (m : Fin M) : ℕ := #(univ.filter fun i : Fin N => A i m ≠ 0)
   let v (m : Fin M) : ℕ := #(univ.filter fun j : Fin N => B m j ≠ 0)
   let area (m : Fin M) : ℕ := u m * v m
@@ -1434,9 +1423,10 @@ theorem approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLi
   linarith
 
 /-- Unbounded-weight `θ`-approximate depth-`2` factorization `A * B + S` (with direct skip wires
-`S`) wire lower bound from inverse-rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)`. -/
+`S`) wire lower bound from inverse-rank `spikyApproxRigidity` lower bounds on `[r₀, r₁)`
+(`1 ≤ r₀ ≤ r₁`, `0 ≤ C₀`). -/
 theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike K]
-    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) (hr : r₀ ≤ r₁) {C₀ θ ε : ℝ}
+    {N M r₀ r₁ : ℕ} (hr₀ : 1 ≤ r₀) (hr : r₀ ≤ r₁) {C₀ θ ε : ℝ} (hC₀ : 0 ≤ C₀)
     (hε0 : 0 < ε) (hε1 : ε < 1) (H S : Matrix (Fin N) (Fin N) K)
     (A : Matrix (Fin N) (Fin M) K) (B : Matrix (Fin M) (Fin N) K)
     (happrox : ∀ i j, ‖H i j - (A * B + S) i j‖ ≤ θ)
@@ -1449,11 +1439,6 @@ theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike
   · have hle_nat : diffCount S 0 ≤ diffCount S 0 + diffCount A 0 + diffCount B 0 := by omega
     exact (min_le_left _ _).trans (hskip.trans (by exact_mod_cast hle_nat))
   · push Not at hskip
-    have hr₁_pos : (0 : ℝ) < (r₁ : ℝ) := by exact_mod_cast (hr₀.trans hr)
-    have hC₀_pos : 0 < C₀ := by
-      have hpos : 0 < ε * C₀ / (r₁ : ℝ) := (Nat.cast_nonneg (diffCount S 0)).trans_lt hskip
-      have hmul_pos : 0 < ε * C₀ := (div_pos_iff_of_pos_right hr₁_pos).mp hpos
-      exact pos_of_mul_pos_right hmul_pos hε0.le
     let H' : Matrix (Fin N) (Fin N) K := H - S
     have happrox' (i j : Fin N) : ‖H' i j - (A * B) i j‖ ≤ θ := by
       have heq : H' i j - (A * B) i j = H i j - (A * B + S) i j := by
@@ -1491,7 +1476,8 @@ theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike
       have hH_lb := hrig r hr_mem
       have hdiff_div : (1 - ε) * C₀ / (r : ℝ) = C₀ / (r : ℝ) - ε * C₀ / (r : ℝ) := by ring
       linarith
-    have hfac := approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity hr₀ H' A B happrox' hrig'
+    have hfac := approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity hr₀ hr
+      (mul_nonneg (by linarith) hC₀) H' A B happrox' hrig'
     rw [Real.sqrt_mul (by linarith : 0 ≤ 1 - ε) C₀, ← mul_assoc] at hfac
     refine (min_le_right _ _).trans (hfac.trans ?_)
     have hle_nat :
@@ -1500,9 +1486,11 @@ theorem approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity {K : Type*} [RCLike
     exact_mod_cast hle_nat
 
 /-- Unconditional `Ω(√(1 - θ²) N log N)` wire lower bound for unbounded-weight `θ`-approximate
-depth-`2` decompositions `A * B + S` of any flat scaled-unitary `N × N` matrix over `[RCLike K]`. -/
+depth-`2` decompositions `A * B + S` of any flat scaled-unitary `N × N` matrix over `[RCLike K]`
+in the nondegenerate regime `8 * max 1 (Real.log N) ≤ (1 - θ²) * N`. -/
 theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
-    {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1) {H S : Matrix (Fin N) (Fin N) K}
+    {θ : ℝ} (hN : 8 * max 1 (Real.log (N : ℝ)) ≤ (1 - θ ^ 2) * (N : ℝ))
+    {H S : Matrix (Fin N) (Fin N) K}
     (hunit : H.conjTranspose * H = (N : K) • 1) (hflat : ∀ i j, ‖H i j‖ = 1)
     (A : Matrix (Fin N) (Fin M) K) (B : Matrix (Fin M) (Fin N) K)
     (happrox : ∀ i j, ‖H i j - (A * B + S) i j‖ ≤ θ) :
@@ -1510,25 +1498,25 @@ theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
       Real.log ((⌊(1 - θ ^ 2) * (N : ℝ) / (8 * max 1 (Real.log (N : ℝ)))⌋₊ : ℕ) : ℝ) ≤
       ((diffCount S 0 + diffCount A 0 + diffCount B 0 : ℕ) : ℝ) := by
   set δ : ℝ := 1 - θ ^ 2
-  have hθsq : θ ^ 2 < 1 := by nlinarith
-  have hδ_pos : 0 < δ := by linarith
+  have hmax_ge1 : 1 ≤ max 1 (Real.log (N : ℝ)) := le_max_left 1 _
+  have hδ_pos : 0 < δ := by nlinarith [Nat.cast_nonneg (α := ℝ) N]
+  have hN_pos : 0 < N :=
+    Nat.cast_pos.mp (pos_of_mul_pos_right (by linarith : 0 < δ * (N : ℝ)) hδ_pos.le)
+  have hθ0 : 0 ≤ θ := (norm_nonneg _).trans (happrox ⟨0, hN_pos⟩ ⟨0, hN_pos⟩)
+  have hθ1 : θ < 1 := by nlinarith
   have hδ_le1 : δ ≤ 1 := by dsimp only [δ]; nlinarith [sq_nonneg θ]
   set r₁ : ℕ := ⌊δ * (N : ℝ) / (8 * max 1 (Real.log (N : ℝ)))⌋₊
-  by_cases hr₁_lt2 : r₁ < 2
-  · have hr₁_cases : r₁ = 0 ∨ r₁ = 1 := by omega
-    rcases hr₁_cases with h0 | h1
-    · rw [h0, Nat.cast_zero, Real.log_zero, mul_zero]; positivity
-    · rw [h1, Nat.cast_one, Real.log_one, mul_zero]; positivity
-  push Not at hr₁_lt2
-  have hmax_ge1 : 1 ≤ max 1 (Real.log (N : ℝ)) := le_max_left 1 _
+  have hr₁_ge1 : 1 ≤ r₁ :=
+    Nat.le_floor (by simpa only [Nat.cast_one] using (one_le_div (by positivity)).mpr hN)
+  rcases Nat.eq_or_lt_of_le hr₁_ge1 with h1 | hr₁_ge2
+  · rw [← h1, Nat.cast_one, Real.log_one, mul_zero]
+    positivity
   have hr₁_le_frac : (r₁ : ℝ) ≤ δ * (N : ℝ) / (8 * max 1 (Real.log (N : ℝ))) :=
     Nat.floor_le (by positivity)
-  have hr₁_le_δN8 : (r₁ : ℝ) ≤ δ * (N : ℝ) / 8 := by
-    refine hr₁_le_frac.trans ?_
-    exact div_le_div_of_nonneg_left (by positivity) (by norm_num) (by linarith)
+  have hr₁_le_δN8 : (r₁ : ℝ) ≤ δ * (N : ℝ) / 8 :=
+    hr₁_le_frac.trans (div_le_div_of_nonneg_left (by positivity) (by norm_num) (by linarith))
   have hδN_ge16 : 16 ≤ δ * (N : ℝ) := by
-    have hr₁_ge2 : (2 : ℝ) ≤ (r₁ : ℝ) := by exact_mod_cast hr₁_lt2
-    linarith
+    linarith [(Nat.ofNat_le_cast (α := ℝ)).mpr hr₁_ge2]
   let C₀ : ℝ := (N : ℝ) ^ 2 * δ / 8
   have hrig_Ico : ∀ r ∈ Ico 1 r₁, C₀ / (r : ℝ) ≤ (spikyApproxRigidity H r θ : ℝ) := by
     intro r hr_mem
@@ -1546,7 +1534,7 @@ theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
       _ ≤ (N : ℝ) ^ 2 * δ / (4 * ((r : ℝ) + δ)) :=
           div_le_div_of_nonneg_left (by positivity) (by positivity) hden
   have hskip := approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity le_rfl (by omega : 1 ≤ r₁)
-    (ε := 1 / 2) (by norm_num) (by norm_num) H S A B happrox hrig_Ico
+    (by positivity) (ε := 1 / 2) (by norm_num) (by norm_num) H S A B happrox hrig_Ico
   refine le_trans ?_ hskip
   refine le_min ?_ ?_
   · -- First branch: `(1 / 2) * C₀ / r₁ ≥ (1 / 2) * N * max 1 (log N) ≥ target`.

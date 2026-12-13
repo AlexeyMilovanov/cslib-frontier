@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Analysis.Complex.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyNoiseRigidityAndApproxDepthTwo
 
 /-!
 # Tests for Hadamard and Sylvester–Hadamard matrix rigidity
@@ -26,7 +25,9 @@ Exercises `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard` thr
 * an asymmetric complex Hadamard matrix `!![1, I; 1, -I]` over `ℂ` where `H * Hᵀ ≠ 2 • 1` while
   `H * Hᴴ = 2 • 1`, verifying conjugate-transpose semantics and `IsHadamard` dot-notation;
 * formal counterexamples showing that `2 * r ≤ n`, `(2 : K) ≠ 0`, and row orthogonality cannot be
-  omitted.
+  omitted;
+* a concrete non-vacuity witness for `unitaryFlat_approx_depthTwo_wires_ge` on
+  `sylvesterHadamard ℝ 7` (`N = 128`, `θ = 0`) yielding a strictly positive wire lower bound.
 -/
 
 -- This test module intentionally exports no declarations.
@@ -269,5 +270,44 @@ example :
   · have h01 := congr_fun₂ hJ.mul_conjTranspose 0 1
     simp [J, Matrix.mul_apply, Fin.sum_univ_four] at h01
     norm_num at h01
+
+/-! ### Non-vacuity witness for `unitaryFlat_approx_depthTwo_wires_ge` -/
+
+-- `sylvesterHadamard ℝ 7` (`N = 128`, `θ = 0`) satisfies the nondegenerate regime
+-- `8 * max 1 (Real.log N) ≤ (1 - θ²) * N` and forces a strictly positive depth-`2` wire bound.
+example {M : ℕ} (S : Matrix (Fin (2 ^ 7)) (Fin (2 ^ 7)) ℝ)
+    (A : Matrix (Fin (2 ^ 7)) (Fin M) ℝ) (B : Matrix (Fin M) (Fin (2 ^ 7)) ℝ)
+    (happrox : ∀ i j, ‖sylvesterHadamard ℝ 7 i j - (A * B + S) i j‖ ≤ 0) :
+    (0 : ℝ) < ((diffCount S 0 + diffCount A 0 + diffCount B 0 : ℕ) : ℝ) := by
+  have hunit : (sylvesterHadamard ℝ 7).conjTranspose * sylvesterHadamard ℝ 7 =
+      ((2 ^ 7 : ℕ) : ℝ) • 1 := by
+    simpa only [Fintype.card_fin] using (isHadamard_sylvesterHadamard ℝ 7).conjTranspose_mul
+  have hflat : ∀ i j, ‖sylvesterHadamard ℝ 7 i j‖ = 1 := fun i j => by
+    rcases sylvesterHadamard_apply_eq_one_or_neg_one ℝ 7 i j with h | h <;>
+      rw [h] <;> norm_num
+  have hlog2 : Real.log (2 : ℝ) ≤ 1 := by
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have hlogN : Real.log ((2 ^ 7 : ℕ) : ℝ) ≤ 7 := by
+    rw [Nat.cast_pow, Nat.cast_ofNat, Real.log_pow]
+    push_cast
+    linarith
+  set m : ℝ := max 1 (Real.log ((2 ^ 7 : ℕ) : ℝ))
+  have hm_ge : 1 ≤ m := le_max_left _ _
+  have hm_le : m ≤ 7 := max_le (by norm_num) hlogN
+  have h128 : ((2 ^ 7 : ℕ) : ℝ) = 128 := by norm_num
+  have hN : 8 * m ≤ (1 - (0 : ℝ) ^ 2) * ((2 ^ 7 : ℕ) : ℝ) := by rw [h128]; linarith
+  have hge := unitaryFlat_approx_depthTwo_wires_ge (K := ℝ) (θ := 0) hN
+    hunit hflat A B happrox
+  have hr₁_ge2 : 2 ≤ ⌊(1 - (0 : ℝ) ^ 2) * ((2 ^ 7 : ℕ) : ℝ) / (8 * m)⌋₊ := by
+    refine Nat.le_floor ?_
+    rw [le_div_iff₀ (by linarith), h128]
+    push_cast
+    linarith
+  have hlog_pos : 0 < Real.log ((⌊(1 - (0 : ℝ) ^ 2) * ((2 ^ 7 : ℕ) : ℝ) / (8 * m)⌋₊ : ℕ) : ℝ) :=
+    Real.log_pos (by linarith [(Nat.ofNat_le_cast (α := ℝ)).mpr hr₁_ge2])
+  have hcoeff_pos : (0 : ℝ) < (1 / 2 : ℝ) * Real.sqrt (1 - (0 : ℝ) ^ 2) * ((2 ^ 7 : ℕ) : ℝ) := by
+    rw [show (1 - (0 : ℝ) ^ 2) = 1 by norm_num, Real.sqrt_one, h128]
+    norm_num
+  exact (mul_pos hcoeff_pos hlog_pos).trans_le hge
 
 end CslibFrontierTests.MatrixRigidityHadamard
