@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import CslibFrontier.Computability.Languages.LanguageHom
 public import Cslib.Computability.Automata.DA.Transducer
 
@@ -51,7 +52,7 @@ and combinatorial properties of equality sets following Harju and Karhumäki
 * `Cslib.Language.equalitySet_right_cancel`, `Cslib.Language.equalitySet_append_replicate`,
   `Cslib.Language.equalitySet_append_mul`: combinatorial closure laws of equality sets
   [HarjuKarhumaki1997, Lemma 5.2, p. 468].
-* `Cslib.Language.equalityBase_biprefix`, `Cslib.Language.equalitySetZero_eq_kstar_base`,
+* `Cslib.Language.isBiprefix_equalityBase`, `Cslib.Language.equalitySetZero_eq_kstar_base`,
   `Cslib.Language.equalityBase_unique_factorization`: the base `e(h, g)` is a biprefix code freely
   generating `E(h, g)` [HarjuKarhumaki1997, Corollary 5.1, p. 468].
 * `Cslib.Language.preimage_equalitySet_of_isPropagating`, `Cslib.Language.reverse_equalitySet`,
@@ -444,65 +445,46 @@ theorem equalitySet_append_replicate {h g : Hom α β} {u v w : List α}
   simp only [List.append_eq_nil_iff] at hnil ⊢
   exact ⟨hnil.1.1, hnil.2⟩
 
-/-- The base `e(h, g) = E(h, g) \ E(h, g)²` is a biprefix code: no base word is a proper prefix
-or proper suffix of another base word [HarjuKarhumaki1997, Corollary 5.1, p. 468]. -/
-theorem equalityBase_biprefix {h g : Hom α β} {u v : List α}
-    (hu : u ∈ equalityBase h g) (hv : v ∈ equalityBase h g)
-    (hcomp : u <+: v ∨ u <:+ v) : u = v := by
-  rcases hcomp with ⟨w, rfl⟩ | ⟨w, rfl⟩
-  · by_cases hw : w = []
-    · simp [hw]
-    · exact absurd (Language.append_mem_mul hu.1 (equalitySet_right_cancel hu.1 hv.1 hw)) hv.2
-  · by_cases hw : w = []
-    · simp [hw]
-    · exact absurd (Language.append_mem_mul (equalitySet_left_cancel hu.1 hv.1 hw) hu.1) hv.2
+private def equalitySubmonoid (h g : Hom α β) : Submonoid (FreeMonoid α) where
+  carrier := {x | x.toList ∈ equalitySetZero h g}
+  one_mem' := nil_mem_equalitySetZero h g
+  mul_mem' := fun hu hv => equalitySetZero_append hu hv
+
+private theorem wordBase_equalitySubmonoid (h g : Hom α β) :
+    wordBase (equalitySubmonoid h g) = equalityBase h g := by
+  ext w
+  change (w ≠ [] ∧ h w = g w ∧ ∀ u v : List α, u ≠ [] → v ≠ [] → u ++ v = w →
+      h u = g u → ¬ h v = g v) ↔ w ∈ equalityBase h g
+  simp only [mem_equalityBase, mem_equalitySet, Language.mem_mul, not_exists, not_and]
+  exact ⟨fun ⟨hw0, hw, hmin⟩ => ⟨⟨hw0, hw⟩, fun u hu v hv huv =>
+      hmin u v hu.1 hv.1 huv hu.2 hv.2⟩,
+    fun ⟨⟨hw0, hw⟩, hmin⟩ => ⟨hw0, hw, fun u v hu0 hv0 huv huM hvM =>
+      hmin u ⟨hu0, huM⟩ v ⟨hv0, hvM⟩ huv⟩⟩
+
+/-- The base `e(h, g) = E(h, g) \ E(h, g)²` is a biprefix code
+[HarjuKarhumaki1997, Corollary 5.1, p. 468]. -/
+theorem isBiprefix_equalityBase (h g : Hom α β) : IsBiprefix (equalityBase h g) := by
+  rw [← wordBase_equalitySubmonoid h g]
+  exact (isBiunitarySubmonoid_iff_isBiprefix_wordBase _).mp
+    ⟨fun _ _ hu huv => equalitySetZero_right_cancel hu huv,
+     fun _ _ hv huv => equalitySetZero_left_cancel hv huv⟩
 
 /-- `E₀(h, g) = e(h, g)∗` [HarjuKarhumaki1997, Corollary 5.1, p. 468]. -/
 theorem equalitySetZero_eq_kstar_base (h g : Hom α β) :
     equalitySetZero h g = (equalityBase h g)∗ := by
   ext w
-  constructor
-  · intro hw
-    suffices ∀ n (w : List α), w.length ≤ n → w ∈ equalitySetZero h g →
-        w ∈ (equalityBase h g)∗ from this w.length w le_rfl hw
-    intro n
-    induction n with
-    | zero =>
-      intro w hlen _
-      have hw0 : w = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)
-      rw [hw0]
-      exact Language.nil_mem_kstar _
-    | succ n ih =>
-      intro w hlen hw
-      by_cases hnil : w = []
-      · rw [hnil]
-        exact Language.nil_mem_kstar _
-      · by_cases hmul : w ∈ equalitySet h g * equalitySet h g
-        · obtain ⟨u, hu, v, hv, rfl⟩ := Language.mem_mul.mp hmul
-          have hu_pos : 0 < u.length := List.length_pos_iff.mpr hu.1
-          have hv_pos : 0 < v.length := List.length_pos_iff.mpr hv.1
-          rw [List.length_append] at hlen
-          exact (kstar_mul_kstar (equalityBase h g)).le
-            (Language.append_mem_mul (ih u (by omega) hu.2) (ih v (by omega) hv.2))
-        · exact le_kstar (a := equalityBase h g) ⟨⟨hnil, hw⟩, hmul⟩
-  · intro hw
-    obtain ⟨ls, rfl, hls⟩ := Language.mem_kstar.mp hw
-    clear hw
-    induction ls with
-    | nil => exact nil_mem_equalitySetZero h g
-    | cons u ls ih =>
-      rw [List.flatten_cons]
-      exact equalitySetZero_append (hls u List.mem_cons_self).1.2
-        (ih fun v hv => hls v (List.mem_cons_of_mem u hv))
+  have hsub := SetLike.ext_iff.mp (submonoidOfLanguage_wordBase (equalitySubmonoid h g))
+    (FreeMonoid.ofList w)
+  rw [wordBase_equalitySubmonoid h g,
+    mem_submonoidOfLanguage_iff_mem_kstar (C := equalityBase h g)] at hsub
+  exact hsub.symm
 
 /-- Unique factorization of words in `E₀(h, g)` into words of the biprefix base `e(h, g)`
 [HarjuKarhumaki1997, Corollary 5.1, p. 468]. -/
 theorem equalityBase_unique_factorization {h g : Hom α β} {ls₁ ls₂ : List (List α)}
     (h₁ : ∀ u ∈ ls₁, u ∈ equalityBase h g) (h₂ : ∀ u ∈ ls₂, u ∈ equalityBase h g)
     (hflat : ls₁.flatten = ls₂.flatten) : ls₁ = ls₂ :=
-  InformationTheory.IsPrefixFree.isUniquelyDecodable
-    (fun _ hx _ hy hp => equalityBase_biprefix hx hy (Or.inl hp))
-    (fun hε => hε.1.1 rfl) ls₁ ls₂ h₁ h₂ hflat
+  (isBiprefix_equalityBase h g).isUniquelyDecodable (fun hε => hε.1.1 rfl) ls₁ ls₂ h₁ h₂ hflat
 
 /-! ### Closure and non-closure properties (Theorem 5.3) -/
 

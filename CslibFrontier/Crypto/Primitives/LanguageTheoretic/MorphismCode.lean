@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Languages.LanguageHom
 public import Mathlib.InformationTheory.Coding.PrefixFree
 
+import CslibFrontier.Computability.Languages.Code.Basic
+
 /-!
 # DT0L control-word composition and unique decipherability for word morphisms
 
@@ -23,9 +25,8 @@ cryptosystems ([SalomaaYu1986], [Kari1989]; surveyed in [Niemi1997]):
   (`Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_eq`,
   `Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_of_leftInverse`), together with
   the canonical embedding and erasing projection on a sum alphabet (`embedLeft`, `eraseRight`);
-* the exact equivalence between injectivity of a lifted word morphism `Language.Hom.lift c` and
-  injectivity plus Mathlib's `InformationTheory.IsUniquelyDecodable (Set.range c)`
-  (`Cslib.Crypto.LanguageTheoretic.Morphism.injective_lift_iff_injective_and_isUniquelyDecodable`);
+* injectivity of lifted prefix-free codes (`injective_lift_of_isPrefixFree`), via the general
+  unique-decipherability characterization `Cslib.Language.injective_languageHom_lift_iff`;
 * an executable greedy prefix-code decoder (`readPrefix?`, `decodePrefix?`) with soundness and
   exact round-trip inversion for finite prefix-free code tables (`decodePrefix?_eq_some_iff`).
 
@@ -46,11 +47,9 @@ cryptosystems ([SalomaaYu1986], [Kari1989]; surveyed in [Niemi1997]):
   `Cslib.Crypto.LanguageTheoretic.Morphism.apply_composeControl_of_leftInverse`: a projection
   morphism `g` invariant under every table morphism `h i` is invariant under every control-word
   composition `composeControl h ctrl`, recovering messages embedded by a right inverse of `g`.
-* `Cslib.Crypto.LanguageTheoretic.Morphism.injective_lift_iff_injective_and_isUniquelyDecodable`:
-  `Language.Hom.lift c` is injective on words if and only if `c` is injective on letters and
-  `Set.range c` is uniquely decodable.
 * `Cslib.Crypto.LanguageTheoretic.Morphism.injective_lift_of_isPrefixFree`: every injective
-  nonempty prefix-free code lifts to an injective word morphism.
+  nonempty prefix-free code lifts to an injective word morphism (via
+  `Cslib.Language.injective_languageHom_lift_iff`).
 * `Cslib.Crypto.LanguageTheoretic.Morphism.decodePrefix?_lift`,
   `Cslib.Crypto.LanguageTheoretic.Morphism.decodePrefix?_eq_some_iff`: greedy prefix decoding is
   an exact left inverse to `Language.Hom.lift c` on finite prefix-free code tables.
@@ -149,46 +148,12 @@ section UniqueDecipherability
 
 variable {α β : Type*}
 
-private theorem exists_map_eq_of_forall_mem_range {c : α → List β} :
-    ∀ {L : List (List β)}, (∀ x ∈ L, x ∈ Set.range c) → ∃ w : List α, w.map c = L
-  | [], _ => ⟨[], rfl⟩
-  | x :: L, h => by
-    obtain ⟨a, rfl⟩ := h x List.mem_cons_self
-    obtain ⟨w, hw⟩ := exists_map_eq_of_forall_mem_range fun y hy => h y (List.mem_cons_of_mem _ hy)
-    exact ⟨a :: w, by rw [List.map_cons, hw]⟩
-
-/-- A lifted word morphism `Language.Hom.lift c` is injective on words if and only if `c` is
-injective on letters and `Set.range c` is uniquely decodable
-(`InformationTheory.IsUniquelyDecodable`). -/
-theorem injective_lift_iff_injective_and_isUniquelyDecodable {c : α → List β} :
-    Function.Injective (Language.Hom.lift c) ↔
-      Function.Injective c ∧ InformationTheory.IsUniquelyDecodable (Set.range c) := by
-  constructor
-  · intro hinj
-    refine ⟨fun a₁ a₂ h => ?_, fun L₁ L₂ hL₁ hL₂ hflat => ?_⟩
-    · have hsingle : Language.Hom.lift c [a₁] = Language.Hom.lift c [a₂] := by
-        simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_cons, List.flatMap_nil,
-          List.append_nil] using h
-      exact List.singleton_injective (hinj hsingle)
-    · obtain ⟨w₁, rfl⟩ := exists_map_eq_of_forall_mem_range hL₁
-      obtain ⟨w₂, rfl⟩ := exists_map_eq_of_forall_mem_range hL₂
-      have hw : Language.Hom.lift c w₁ = Language.Hom.lift c w₂ := by
-        simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_def] using hflat
-      rw [hinj hw]
-  · rintro ⟨hc, hud⟩ w₁ w₂ h
-    have hflat : (w₁.map c).flatten = (w₂.map c).flatten := by
-      simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_def] using h
-    have hmem : ∀ w : List α, ∀ x ∈ w.map c, x ∈ Set.range c := fun w x hx => by
-      obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
-      exact ⟨a, rfl⟩
-    exact (List.map_injective_iff.mpr hc) (hud (w₁.map c) (w₂.map c) (hmem w₁) (hmem w₂) hflat)
-
 /-- Every injective nonempty prefix-free code lifts to an injective word morphism. -/
 theorem injective_lift_of_isPrefixFree {c : α → List β}
     (hc : Function.Injective c) (hne : ∀ a, c a ≠ [])
     (hpf : InformationTheory.IsPrefixFree (Set.range c)) :
     Function.Injective (Language.Hom.lift c) :=
-  injective_lift_iff_injective_and_isUniquelyDecodable.mpr
+  Cslib.Language.injective_languageHom_lift_iff.mpr
     ⟨hc, hpf.isUniquelyDecodable (by rintro ⟨a, ha⟩; exact hne a ha)⟩
 
 /-! ### Boundary witness: injective letter map whose lifted morphism is not injective -/

@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.InformationTheory.Coding.PrefixFree
 
 import CslibFrontier.Computability.Languages.SardinasPatterson -- shake: keep
+import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 
 /-!
 # Hierarchy of Variable-Length Word Codes and Online Prefix Decoding
@@ -37,9 +38,10 @@ the final inclusion into `IsUniquelyDecodable` requires `[] ∉ C` (as stated on
 theorems).
 
 Every inclusion and every strictness / incomparability separation is formally proved, together
-with reversal duality (`Language.reverse`), prefix-code composition along prefix-free language
-homomorphisms, decidability of suffix-freeness on finite codes, and a
-verified computable left-to-right online decoder `prefixDecode` for finite prefix codes.
+with reversal duality (`Language.reverse`), unitary submonoid characterizations of prefix, suffix,
+and biprefix codes, prefix-code composition along prefix-free language homomorphisms, computable
+decidability of all finite code classes in the hierarchy, and a verified computable left-to-right
+online decoder `prefixDecode` for finite prefix codes.
 
 ## Main definitions
 
@@ -49,6 +51,9 @@ verified computable left-to-right online decoder `prefixDecode` for finite prefi
 * `Cslib.Language.IsOutfix`, `Cslib.Language.IsOutfixFree`: outfix relation and outfix-free codes.
 * `Cslib.Language.IsHypercode`: no codeword is a proper scattered subword (`List.Sublist`) of
   another.
+* `Cslib.Language.IsRightUnitarySubmonoid`, `Cslib.Language.IsLeftUnitarySubmonoid`,
+  `Cslib.Language.IsBiunitarySubmonoid`: right-unitary, left-unitary, and biunitary submonoids
+  of `FreeMonoid α`.
 * `Cslib.Language.prefixSplit?`, `Cslib.Language.prefixDecode`: computable greedy left-to-right
   splitter and online decoder for finite prefix codes.
 
@@ -61,6 +66,13 @@ verified computable left-to-right online decoder `prefixDecode` for finite prefi
   `Cslib.Language.IsHypercode.isInfixFree`, `Cslib.Language.IsHypercode.isOutfixFree`,
   `Cslib.Language.isHypercode_of_length_eq`: hierarchy inclusions.
 * `Cslib.Language.isPrefixFree_image_languageHom`: prefix-code composition.
+* `Cslib.Language.isRightUnitarySubmonoid_iff_isPrefixFree_wordBase`,
+  `Cslib.Language.isLeftUnitarySubmonoid_iff_isSuffixFree_wordBase`,
+  `Cslib.Language.isBiunitarySubmonoid_iff_isBiprefix_wordBase`,
+  `Cslib.Language.IsRightUnitarySubmonoid.isStableSubmonoid`,
+  `Cslib.Language.IsLeftUnitarySubmonoid.isStableSubmonoid`,
+  `Cslib.Language.IsBiunitarySubmonoid.isStableSubmonoid`: unitary submonoid characterizations of
+  prefix, suffix, and biprefix codes.
 * `Cslib.Language.exists_isHypercode_not_uniform`,
   `Cslib.Language.exists_isInfixFree_isOutfixFree_not_isHypercode`,
   `Cslib.Language.exists_isInfixFree_not_isOutfixFree`,
@@ -70,8 +82,10 @@ verified computable left-to-right online decoder `prefixDecode` for finite prefi
   `Cslib.Language.exists_isUniquelyDecodable_not_isPrefixFree_not_isSuffixFree`,
   `Cslib.Language.exists_not_isUniquelyDecodable_of_nil_notMem`: strictness and incomparability
   witnesses across the full hierarchy.
-* `Cslib.Language.decidableIsSuffixFree`: computable decidability of suffix-freeness for finite
-  codebooks.
+* `Cslib.Language.decidableIsSuffixFree`, `Cslib.Language.decidableIsBiprefix`,
+  `Cslib.Language.decidableIsInfixFree`, `Cslib.Language.decidableIsOutfix`,
+  `Cslib.Language.decidableIsOutfixFree`, `Cslib.Language.decidableIsHypercode`: computable
+  decidability for finite codebooks across the hierarchy.
 * `Cslib.Language.prefixDecode_flatten`, `Cslib.Language.prefixDecode_eq_some_iff`,
   `Cslib.Language.mem_submonoidOfLanguage_iff_prefixDecode_isSome`: exact correctness of online
   prefix decoding.
@@ -208,6 +222,44 @@ theorem IsOutfix.sublist {x y : List α} (h : IsOutfix x y) : List.Sublist x y :
   rw [List.append_assoc]
   exact List.Sublist.append (List.Sublist.refl u) (List.sublist_append_right v w)
 
+/-- A word `x` is an outfix of `y` if and only if `x.length ≤ y.length` and some split of `x`
+into a prefix and suffix matches a prefix and suffix of `y`. -/
+theorem isOutfix_iff_exists_take_drop {x y : List α} :
+    IsOutfix x y ↔
+      x.length ≤ y.length ∧ ∃ k : Fin (x.length + 1), x.take k <+: y ∧ x.drop k <:+ y := by
+  constructor
+  · rintro ⟨u, v, w, rfl, rfl⟩
+    have hle : (u ++ w).length ≤ (u ++ v ++ w).length := by
+      simp only [List.length_append]
+      omega
+    have hlt : u.length < (u ++ w).length + 1 := by
+      rw [List.length_append]
+      exact Nat.lt_succ_of_le (Nat.le_add_right _ _)
+    refine ⟨hle, ⟨u.length, hlt⟩, ?_, ?_⟩
+    · simp only [List.take_left]
+      exact ⟨v ++ w, by rw [List.append_assoc]⟩
+    · simp only [List.drop_left]
+      exact ⟨u ++ v, rfl⟩
+  · rintro ⟨hlen, ⟨k, hk⟩, ⟨r, hr⟩, ⟨l, hl⟩⟩
+    dsimp only at hr hl
+    have hulen : (x.take k).length = k := List.length_take_of_le (Nat.le_of_lt_succ hk)
+    have hwlen : (x.drop k).length = x.length - k := List.length_drop
+    have hle_l : (x.take k).length ≤ l.length := by
+      have hly := congrArg List.length hl
+      rw [List.length_append] at hly
+      omega
+    have heq : x.take k ++ r = l ++ x.drop k := hr.trans hl.symm
+    rcases List.append_eq_append_iff.mp heq with ⟨v, hlv, _⟩ | ⟨v, huv, _⟩
+    · exact ⟨x.take k, v, x.drop k, (List.take_append_drop k x).symm, by rw [← hlv, hl]⟩
+    · have hv0 : v = [] := by
+        have hvlen := congrArg List.length huv
+        rw [List.length_append] at hvlen
+        exact List.eq_nil_of_length_eq_zero (by omega)
+      subst hv0
+      simp only [List.append_nil] at huv
+      exact ⟨x.take k, [], x.drop k, (List.take_append_drop k x).symm, by
+        simp only [List.append_nil, huv, hl]⟩
+
 /-- Every outfix-free set is biprefix. -/
 theorem IsOutfixFree.isBiprefix (hC : IsOutfixFree C) : IsBiprefix C :=
   ⟨fun x hx y hy hpref => hC x hx y hy (isOutfix_of_prefix hpref),
@@ -308,6 +360,121 @@ theorem isPrefixFree_image_languageHom {C : Set (List α)} (hC : IsPrefixFree C)
     exact congrArg h (hC x hx y hy (hpref x y hp))
 
 end CodeClasses
+
+section UnitarySubmonoids
+
+variable {α : Type*}
+
+/-- A submonoid `M ≤ FreeMonoid α` is *right unitary* if `u ∈ M` and `u * v ∈ M` imply `v ∈ M`
+[JurgensenKonstantinidis1997; BerstelPerrin1985]. -/
+@[expose] def IsRightUnitarySubmonoid (M : Submonoid (FreeMonoid α)) : Prop :=
+  ∀ u v : FreeMonoid α, u ∈ M → u * v ∈ M → v ∈ M
+
+/-- A submonoid `M ≤ FreeMonoid α` is *left unitary* if `v ∈ M` and `u * v ∈ M` imply `u ∈ M`
+[JurgensenKonstantinidis1997; BerstelPerrin1985]. -/
+@[expose] def IsLeftUnitarySubmonoid (M : Submonoid (FreeMonoid α)) : Prop :=
+  ∀ u v : FreeMonoid α, v ∈ M → u * v ∈ M → u ∈ M
+
+/-- A submonoid `M ≤ FreeMonoid α` is *biunitary* if it is both right unitary and left unitary
+[JurgensenKonstantinidis1997; BerstelPerrin1985]. -/
+@[expose] def IsBiunitarySubmonoid (M : Submonoid (FreeMonoid α)) : Prop :=
+  IsRightUnitarySubmonoid M ∧ IsLeftUnitarySubmonoid M
+
+/-- Every right-unitary submonoid of `FreeMonoid α` is stable (hence free). -/
+theorem IsRightUnitarySubmonoid.isStableSubmonoid {M : Submonoid (FreeMonoid α)}
+    (h : IsRightUnitarySubmonoid M) : IsStableSubmonoid M :=
+  fun u v _ hu huv _ _ => h u v hu huv
+
+/-- Every left-unitary submonoid of `FreeMonoid α` is stable (hence free). -/
+theorem IsLeftUnitarySubmonoid.isStableSubmonoid {M : Submonoid (FreeMonoid α)}
+    (h : IsLeftUnitarySubmonoid M) : IsStableSubmonoid M :=
+  fun _ v w _ _ hvw hw => h v w hw hvw
+
+/-- Every biunitary submonoid of `FreeMonoid α` is stable (hence free). -/
+theorem IsBiunitarySubmonoid.isStableSubmonoid {M : Submonoid (FreeMonoid α)}
+    (h : IsBiunitarySubmonoid M) : IsStableSubmonoid M :=
+  h.1.isStableSubmonoid
+
+/-- A submonoid of `FreeMonoid α` is right unitary if and only if its minimal generating set
+`wordBase M` is prefix-free [JurgensenKonstantinidis1997; BerstelPerrin1985]. -/
+theorem isRightUnitarySubmonoid_iff_isPrefixFree_wordBase (M : Submonoid (FreeMonoid α)) :
+    IsRightUnitarySubmonoid M ↔ IsPrefixFree (wordBase M) := by
+  let S : Set (List α) := {w | FreeMonoid.ofList w ∈ M}
+  have hS : Cslib.Combinatorics.Words.IsWordSubmonoid S :=
+    ⟨M.one_mem, fun _ hu _ hv => by
+      simpa only [S, Set.mem_ofPred_eq, FreeMonoid.ofList_append] using M.mul_mem hu hv⟩
+  have hbase : wordBase M = Cslib.Combinatorics.Words.submonoidBase S := by
+    ext w
+    simp only [wordBase, Cslib.Combinatorics.Words.submonoidBase, S, Set.mem_ofPred_eq]
+    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h2, h1, fun u hu v hv hu0 hv0 huv => h3 u v hu0 hv0 huv hu hv⟩,
+      fun ⟨h2, h1, h3⟩ => ⟨h1, h2, fun u v hu0 hv0 huv hu hv => h3 u hu v hv hu0 hv0 huv⟩⟩
+  have hru : IsRightUnitarySubmonoid M ↔ Cslib.Combinatorics.Words.IsRightUnitary S := by
+    refine ⟨fun h u v hu huv => h (FreeMonoid.ofList u) (FreeMonoid.ofList v) hu
+      (by rwa [← FreeMonoid.ofList_append]), fun h u v hu huv => ?_⟩
+    have := h u.toList v.toList
+      (by simpa only [S, Set.mem_ofPred_eq, FreeMonoid.ofList_toList] using hu)
+      (by simpa only [S, Set.mem_ofPred_eq, FreeMonoid.ofList_append, FreeMonoid.ofList_toList]
+        using huv)
+    simpa only [S, Set.mem_ofPred_eq, FreeMonoid.ofList_toList] using this
+  rw [hru, hbase]
+  exact Cslib.Combinatorics.Words.isRightUnitary_iff_isPrefixFree_submonoidBase hS
+
+/-- A submonoid of `FreeMonoid α` is left unitary if and only if its minimal generating set
+`wordBase M` is suffix-free [JurgensenKonstantinidis1997; BerstelPerrin1985]. -/
+theorem isLeftUnitarySubmonoid_iff_isSuffixFree_wordBase (M : Submonoid (FreeMonoid α)) :
+    IsLeftUnitarySubmonoid M ↔ IsSuffixFree (wordBase M) := by
+  let Mrev : Submonoid (FreeMonoid α) :=
+    { carrier := {x | FreeMonoid.ofList x.toList.reverse ∈ M}
+      one_mem' := by simp [M.one_mem]
+      mul_mem' := fun {x y} hx hy => by
+        have hmul : FreeMonoid.ofList (x * y).toList.reverse =
+            FreeMonoid.ofList y.toList.reverse * FreeMonoid.ofList x.toList.reverse := by
+          rw [FreeMonoid.toList_mul, List.reverse_append, FreeMonoid.ofList_append]
+        simpa only [Set.mem_ofPred_eq, hmul] using M.mul_mem hy hx }
+  have hmem : ∀ x, x ∈ Mrev ↔ FreeMonoid.ofList x.toList.reverse ∈ M := fun _ => Iff.rfl
+  have hlu : IsLeftUnitarySubmonoid M ↔ IsRightUnitarySubmonoid Mrev := by
+    constructor
+    · intro h u v hu huv
+      rw [hmem] at hu huv ⊢
+      rw [FreeMonoid.toList_mul, List.reverse_append, FreeMonoid.ofList_append] at huv
+      exact h _ _ hu huv
+    · intro h u v hv huv
+      let u' := FreeMonoid.ofList u.toList.reverse
+      let v' := FreeMonoid.ofList v.toList.reverse
+      have hv' : v' ∈ Mrev := by
+        rw [hmem]
+        simpa only [v', FreeMonoid.toList_ofList, List.reverse_reverse, FreeMonoid.ofList_toList]
+          using hv
+      have hvu' : v' * u' ∈ Mrev := by
+        rw [hmem]
+        simpa only [u', v', FreeMonoid.toList_mul, FreeMonoid.toList_ofList, List.reverse_append,
+          List.reverse_reverse, FreeMonoid.ofList_append, FreeMonoid.ofList_toList] using huv
+      have hu' := (hmem u').mp (h v' u' hv' hvu')
+      simpa only [u', FreeMonoid.toList_ofList, List.reverse_reverse, FreeMonoid.ofList_toList]
+        using hu'
+  have hbase : wordBase Mrev = _root_.Language.reverse (wordBase M) := by
+    ext w
+    change (w ≠ [] ∧ FreeMonoid.ofList w ∈ Mrev ∧ _) ↔ w.reverse ∈ wordBase M
+    simp only [wordBase, hmem, Set.mem_ofPred_eq]
+    refine ⟨fun ⟨hw0, hwM, hmin⟩ => ⟨by simpa using hw0, hwM, fun u v hu0 hv0 huv huM hvM =>
+      hmin v.reverse u.reverse (by simpa using hv0) (by simpa using hu0)
+        (by rw [← List.reverse_append, huv, List.reverse_reverse])
+        (by simpa using hvM) (by simpa using huM)⟩,
+      fun ⟨hw0, hwM, hmin⟩ => ⟨by simpa using hw0, hwM, fun u v hu0 hv0 huv huM hvM =>
+      hmin v.reverse u.reverse (by simpa using hv0) (by simpa using hu0)
+        (by rw [← List.reverse_append, huv]) hvM huM⟩⟩
+  let L : _root_.Language α := wordBase M
+  rw [hlu, isRightUnitarySubmonoid_iff_isPrefixFree_wordBase, hbase]
+  exact (isSuffixFree_iff_isPrefixFree_reverse L).symm
+
+/-- A submonoid of `FreeMonoid α` is biunitary if and only if its minimal generating set
+`wordBase M` is a biprefix code [JurgensenKonstantinidis1997; BerstelPerrin1985]. -/
+theorem isBiunitarySubmonoid_iff_isBiprefix_wordBase (M : Submonoid (FreeMonoid α)) :
+    IsBiunitarySubmonoid M ↔ IsBiprefix (wordBase M) :=
+  and_congr (isRightUnitarySubmonoid_iff_isPrefixFree_wordBase M)
+    (isLeftUnitarySubmonoid_iff_isSuffixFree_wordBase M)
+
+end UnitarySubmonoids
 
 section StrictSeparations
 
@@ -483,6 +650,31 @@ variable {α : Type*} [DecidableEq α]
 instance decidableIsSuffixFree (S : Finset (List α)) :
     Decidable (IsSuffixFree (S : Set (List α))) :=
   decidable_of_iff (∀ x ∈ S, ∀ y ∈ S, x <:+ y → x = y) Iff.rfl
+
+/-- Computable decidability of biprefixness for finite word sets. -/
+instance decidableIsBiprefix (S : Finset (List α)) :
+    Decidable (IsBiprefix (S : Set (List α))) :=
+  decidable_of_iff
+    ((∀ x ∈ S, ∀ y ∈ S, x <+: y → x = y) ∧ (∀ x ∈ S, ∀ y ∈ S, x <:+ y → x = y)) Iff.rfl
+
+/-- Computable decidability of infix-freeness for finite word sets. -/
+instance decidableIsInfixFree (S : Finset (List α)) :
+    Decidable (IsInfixFree (S : Set (List α))) :=
+  decidable_of_iff (∀ x ∈ S, ∀ y ∈ S, x <:+: y → x = y) Iff.rfl
+
+/-- Computable decidability of the outfix relation `IsOutfix`. -/
+instance decidableIsOutfix (x y : List α) : Decidable (IsOutfix x y) :=
+  decidable_of_iff _ isOutfix_iff_exists_take_drop.symm
+
+/-- Computable decidability of outfix-freeness for finite word sets. -/
+instance decidableIsOutfixFree (S : Finset (List α)) :
+    Decidable (IsOutfixFree (S : Set (List α))) :=
+  decidable_of_iff (∀ x ∈ S, ∀ y ∈ S, IsOutfix x y → x = y) Iff.rfl
+
+/-- Computable decidability of the hypercode property for finite word sets. -/
+instance decidableIsHypercode (S : Finset (List α)) :
+    Decidable (IsHypercode (S : Set (List α))) :=
+  decidable_of_iff (∀ x ∈ S, ∀ y ∈ S, List.Sublist x y → x = y) Iff.rfl
 
 /-- Left-to-right scanner returning the shortest nonempty prefix of `acc.reverse ++ w` of length
 greater than `acc.length` that belongs to `S`, together with the unconsumed suffix. -/
@@ -680,6 +872,41 @@ private example :
 private example :
     prefixDecode ({[false], [true, false], [true, true]} : Finset (List Bool))
       [true, false, true] = none := by decide
+
+private example :
+    IsBiprefix (({[false, true], [true, false]} : Finset (List Bool)) : Set (List Bool)) ∧
+    ¬ IsBiprefix (({[false], [true, false]} : Finset (List Bool)) : Set (List Bool)) := by
+  decide
+
+private example :
+    IsInfixFree (({[false, false], [false, true, false]} : Finset (List Bool)) : Set (List Bool)) ∧
+    ¬ IsInfixFree (({[true], [false, true, false]} : Finset (List Bool)) : Set (List Bool)) := by
+  decide
+
+private example :
+    IsOutfixFree (({[true], [false, true, false]} : Finset (List Bool)) : Set (List Bool)) ∧
+    ¬ IsOutfixFree (({[false, false], [false, true, false]} : Finset (List Bool)) :
+      Set (List Bool)) := by
+  decide
+
+private example :
+    IsHypercode (({[false], [true, true]} : Finset (List Bool)) : Set (List Bool)) ∧
+    ¬ IsHypercode (({[false, false, true, true], [false, true, false, true, false, true]} :
+      Finset (List Bool)) : Set (List Bool)) := by
+  decide
+
+private example :
+    let S : Finset (List Bool) := {[false], [false, true]}
+    IsLeftUnitarySubmonoid (submonoidOfLanguage (S : Set (List Bool))) ∧
+    ¬ IsRightUnitarySubmonoid (submonoidOfLanguage (S : Set (List Bool))) := by
+  intro S
+  have hsf : IsSuffixFree (S : Set (List Bool)) := by decide
+  have hε : ([] : List Bool) ∉ (S : Set (List Bool)) := by decide
+  have hbase : wordBase (submonoidOfLanguage (S : Set (List Bool))) = (S : Set (List Bool)) :=
+    (eq_wordBase_of_isUniquelyDecodable (hsf.isUniquelyDecodable hε)).symm
+  rw [isLeftUnitarySubmonoid_iff_isSuffixFree_wordBase,
+    isRightUnitarySubmonoid_iff_isPrefixFree_wordBase, hbase]
+  exact ⟨hsf, by decide⟩
 
 end PrefixCodeDecidabilityAndDecoding
 
