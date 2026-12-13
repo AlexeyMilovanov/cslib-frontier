@@ -14415,6 +14415,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Reductio
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Foundations.BooleanAnalysis.RelevantCoordinates
 public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
 public import CslibFrontier.Probability.HashFamily.Collisions
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep
 public import CslibFrontier.DataStructure.BTree.Comparisons.Range

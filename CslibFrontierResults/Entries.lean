@@ -20,6 +20,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformati
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
@@ -12259,6 +12260,22 @@ register_result "anchored-normalized-common-state-pointwise" where
     constructing the rounded strategy remain separate steps. \
     Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297."
+
+register_result "anchored-mean-prepared-state" where
+  title := "Mean error of the prepared state under two-anchor conditioning"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19 and its averaging step",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–34, equations (74)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_prepared_state_coordinates]
+  scope := "An explicit uniform failure bound selects coordinates where separate local \
+    unitaries give a bounded mean error from the normalized branch at the selected questions. \
+    Each action depends only on the shared transcript and that player's question. The mean \
+    uses independent prior questions and the winning two-anchor remaining-transcript law. \
+    The answer measurements and exponential decay are separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
