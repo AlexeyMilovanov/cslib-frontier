@@ -4467,8 +4467,8 @@ Cited as background on circuit-succinct representations in [SuccinctNFA/Basic.le
 Sumegha Garg, Ran Raz, and Avishay Tal.
 "Extractor-Based Time-Space Lower Bounds for Learning."
 *Proceedings of the 50th Annual ACM SIGACT Symposium on Theory of Computing (STOC 2018)*, 990–1002, ACM, 2018 (bibliography key `GargRazTal2018`). https://doi.org/10.1145/3188745.3188962 ; preprint arXiv:1708.02639v1, https://arxiv.org/pdf/1708.02639.pdf (31 pp., SHA-256 `bbc1848f4da57c7dea15348b09b1a8ddd941f0aa181fc072c14e7c010edb604d`).
-Checked firsthand against arXiv:1708.02639v1 on 2026-12-10 UTC: §2 Definition 2.1 (`(k, ℓ)`-`L₂`-extractor with error `2^(-r)`, p. 6) and Definition 2.3 (branching program for learning, p. 6), §4 Theorem 1 (p. 8, `Ω(k · ℓ)` memory vs. `2^(Ω(r))` samples for `L₂`-extractors), and §4 Lemma 4.1 and truncated-path martingale proof (pp. 10–19); published STOC pagination was not inspected locally.
-Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for `IsL2Extractor` (Definition 2.1) and the truncated-path proof strategy specialized to two-parameter second-moment extractors (`learningSuccProb_le_of_isSecondMomentExtractor`; full three-parameter Theorem 1 tracked under `#11937`).
+Checked firsthand against arXiv:1708.02639v1 on 2026-12-12 UTC: §2 Definition 2.1 (`(k, ℓ)`-`L₂`-extractor with error `2^(-r)`, p. 6) and Definition 2.3 (branching program for learning, p. 6), §4 Theorem 1 (p. 8, `Ω(k · ℓ)` memory vs. `2^(Ω(r))` samples for `L₂`-extractors), and §4 Lemma 4.1 and truncated-path martingale proof (pp. 10–19); published STOC pagination was not inspected locally.
+Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for `IsL2Extractor` (Definition 2.1), the full three-parameter Theorem 1 lower bound (`learningSuccProb_le_of_isL2Extractor`), and its parity-learning instance (`parityLearning_memory_sample_lower_bound`).
 
 <a id="garimellarosuleksingh2022"></a>
 ## garimellarosuleksingh2022
