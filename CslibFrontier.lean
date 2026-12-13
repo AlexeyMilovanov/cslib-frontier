@@ -15642,6 +15642,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Factorial
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Logics.Propositional.Algebraic.BitPigeonhole
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireCoverEntries
 public import CslibFrontier.Computability.Circuit.Iteration
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.PointerPivot
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile
