@@ -101,7 +101,7 @@ theorem isPPT_lhsToCoCDHAdversary (P : DecodablePairingGroupFamily)
     (lhsToCoCDHAdversary P dataDim tagDim idLen adversary).IsPPT := by
   refine (isPPTOn_lhsToCoCDHWord P hd hm hidLen hadv).congr fun x => ?_
   dsimp only [lhsToCoCDHAdversary]
-  simp only [pmf_norm, elem₀OrZero_eq_encode]
+  simp only [pmf_norm, DecodablePairingGroupFamily.elem₀OrZero_eq_encode]
 
 private theorem succProbability_bind_le_mul_add {α : Type*} (μ : PMF α) (g₁ g₂ : α → Game)
     (k : ℕ) (ε : ℝ≥0)

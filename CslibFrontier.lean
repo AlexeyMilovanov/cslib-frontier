@@ -6121,6 +6121,7 @@ public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowt
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Partition
+public import CslibFrontier.Crypto.Computational.WatersSig
 public import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 public import CslibFrontier.Algorithms.Karger.FastCut
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
@@ -10761,6 +10762,7 @@ public import CslibFrontier.Foundations.Data.Int.Radix
 public import CslibFrontier.Logics.FirstOrder.DefinitionalExpansion
 public import CslibFrontier.Crypto.Primitives.PRP.StrongSwitching
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
+public import CslibFrontier.Crypto.Computational.WatersSig.Scheme
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic.Protocol
 public import CslibFrontier.Computability.WordRAM.Trace.StreamFinalRead
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Security
@@ -14539,6 +14541,7 @@ public import CslibFrontier.Crypto.Protocols.SSP.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Wire
 public import CslibFrontier.Computability.WordRAM.Realization.BackendFrame
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
+public import CslibFrontier.Crypto.Computational.WatersSig.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal
 public import CslibFrontier.Foundations.Data.Finset.UniqueTail
@@ -15771,6 +15774,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscript
 public import CslibFrontier.Tactic.StrideOmega.Atoms
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Sweep
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.StatePacking
+public import CslibFrontier.Crypto.Computational.WatersSig.Counting
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Space
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PowerIteration
 public import CslibFrontier.Crypto.Game.CloseTo

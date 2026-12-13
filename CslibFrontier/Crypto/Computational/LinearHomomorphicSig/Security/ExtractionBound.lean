@@ -90,7 +90,7 @@ private def lhsExtractFromObs (P : DecodablePairingGroupFamily) (tagDim : ℕ �
     let raw :=
       if signedHits.isEmpty then lhsExtractType1 P c resolved forgery
       else lhsExtractType2 P c (signedHits.headD ⟨[], [], []⟩) forgery
-    elem₀OrZero P c.desc raw
+    P.elem₀OrZero c.desc raw
 
 private theorem lhsResolveTag_eq_obs (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (ht : List LHSHashWordEntry) (fid : List Bool) (j : ℕ) (cs es : List ℕ) :

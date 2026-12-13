@@ -128,9 +128,10 @@ private theorem lhsSimSignEntries_modEq (P : DecodablePairingGroupFamily) (c : L
         P.G₀.smul (c.desc, μ, P.G₀.encode c.desc (P.G₀.generator c.desc)) := fun μ => by
     simp only [P.G₀.smul_encode, ZMod.natCast_zmod_val]
   have hsmul_u0 : ∀ μ : ℕ,
-      P.G₀.smul (c.desc, (μ : ZMod (P.G₀.order c.desc)).val, elem₀OrZero P c.desc c.u₀Word) =
-        P.G₀.smul (c.desc, μ, elem₀OrZero P c.desc c.u₀Word) := fun μ => by
-    simp only [elem₀OrZero_eq_encode, P.G₀.smul_encode, ZMod.natCast_zmod_val]
+      P.G₀.smul (c.desc, (μ : ZMod (P.G₀.order c.desc)).val, P.elem₀OrZero c.desc c.u₀Word) =
+        P.G₀.smul (c.desc, μ, P.elem₀OrZero c.desc c.u₀Word) := fun μ => by
+    simp only [DecodablePairingGroupFamily.elem₀OrZero_eq_encode, P.G₀.smul_encode,
+      ZMod.natCast_zmod_val]
   refine Prod.ext ?_ ?_
   · refine list_zip_zipIdx_map_eq basis μs
       (fun μ : ℕ => (μ : ZMod (P.G₀.order c.desc)).val)
@@ -187,7 +188,7 @@ private theorem lhsExtractFromSim_with_lists (P : DecodablePairingGroupFamily)
   dsimp only [lhsExtractFromSim]
   rw [hres]
   change (if !lhsVerifySim P c _ out.1 || out.2.collided then P.G₀.encode c.desc 0
-    else elem₀OrZero P c.desc (if _ then lhsExtractType1 P c' _ out.1
+    else P.elem₀OrZero c.desc (if _ then lhsExtractType1 P c' _ out.1
       else lhsExtractType2 P c' _ out.1)) = _
   split_ifs with hbad his
   · rfl

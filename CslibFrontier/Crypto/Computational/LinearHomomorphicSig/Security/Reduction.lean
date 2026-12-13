@@ -195,7 +195,7 @@ private theorem length_encLHSSimState (st : LHSSimState) :
 @[expose] def lhsHashWordOfExps (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (v₀Word : List Bool) (cv cg : ℕ) : List Bool :=
   let g₀Word := P.G₀.encode desc (P.G₀.generator desc)
-  P.G₀.add (desc, P.G₀.smul (desc, cv, elem₀OrZero P desc v₀Word),
+  P.G₀.add (desc, P.G₀.smul (desc, cv, P.elem₀OrZero desc v₀Word),
     P.G₀.smul (desc, cg, g₀Word))
 
 @[fun_prop] private theorem computableInPolyTime_lhsHashWordOfExps
@@ -215,7 +215,8 @@ private theorem lhsHashWordOfExps_eq_encode (P : DecodablePairingGroupFamily) (d
     (v₀Word : List Bool) (cv cg : ℕ) :
     ∃ x : P.G₀.Carrier desc, lhsHashWordOfExps P desc v₀Word cv cg = P.G₀.encode desc x := by
   dsimp only [lhsHashWordOfExps]
-  rw [elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.add_encode]
+  rw [DecodablePairingGroupFamily.elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.smul_encode,
+    P.G₀.add_encode]
   exact ⟨_, rfl⟩
 
 /-- Look up `(fid, j)` in a simulator hash table by filtering matching entries. -/
@@ -237,7 +238,7 @@ private theorem lhsHashWordOfExps_eq_encode (P : DecodablePairingGroupFamily) (d
 @[expose] def lhsNegWord₀ (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (w : List Bool) : List Bool :=
   let q := P.G₀.order desc
-  P.G₀.smul (desc, q - 1, elem₀OrZero P desc w)
+  P.G₀.smul (desc, q - 1, P.elem₀OrZero desc w)
 
 @[fun_prop] private theorem computableInPolyTime_lhsNegWord₀ (P : DecodablePairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {desc : α → P.G₀.Desc} {w : α → List Bool}
@@ -252,7 +253,8 @@ theorem lhsNegWord₀_encode (P : DecodablePairingGroupFamily) (desc : P.G₀.De
     lhsNegWord₀ P desc (P.G₀.encode desc x) = P.G₀.encode desc (-x) := by
   have : NeZero (P.G₀.order desc) := ⟨(P.G₀.prime_order desc).ne_zero⟩
   dsimp only [lhsNegWord₀]
-  rw [elem₀OrZero_encode, P.G₀.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul]
+  rw [DecodablePairingGroupFamily.elem₀OrZero_encode, P.G₀.smul_encode,
+    ZMod.natCast_self_sub_one, neg_one_smul]
 
 /-- Compute programmed hash entries and basis signatures from `(μs, basis)` for a non-colliding
 `Sign` query. -/
@@ -260,7 +262,7 @@ theorem lhsNegWord₀_encode (P : DecodablePairingGroupFamily) (desc : P.G₀.De
     (fid : List Bool) (basis : List (List ℕ)) (μs : List ℕ) :
     List LHSHashWordEntry × List (List Bool) :=
   let g₀Word := P.G₀.encode c.desc (P.G₀.generator c.desc)
-  let u₀G := elem₀OrZero P c.desc c.u₀Word
+  let u₀G := P.elem₀OrZero c.desc c.u₀Word
   let rows := (basis.zip μs).zipIdx
   let hEntries := rows.map fun ⟨⟨row, μ⟩, j⟩ =>
     let rowSum := wordLinearComb₀ P c.desc row c.gensEnc
@@ -498,7 +500,7 @@ private theorem lhsSimSignEntries_spec (P : DecodablePairingGroupFamily) (c : LH
     by simp [lhsSimSignEntries], fun s hs => ?_⟩
   simp only [lhsSimSignEntries, List.mem_map] at hs
   rcases hs with ⟨μ, _, rfl⟩
-  rw [elem₀OrZero_eq_encode, P.G₀.smul_encode]
+  rw [DecodablePairingGroupFamily.elem₀OrZero_eq_encode, P.G₀.smul_encode]
   exact hlen _
 
 private theorem length_modOrder_le {q x : ℕ} (hq : 0 < q) :
@@ -794,7 +796,7 @@ private enc_structure encLHSResolvedTag : LHSResolvedTag where
 @[expose] def lhsExtractType1 (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (resolved : List LHSResolvedTag) (forgery : LHSWordForgery) : List Bool :=
   let q := P.G₀.order c.desc
-  let u₀G := elem₀OrZero P c.desc c.u₀Word
+  let u₀G := P.elem₀OrZero c.desc c.u₀Word
   let A := modOrder q (dotMod q forgery.vec.data c.aList +
     dotMod q forgery.vec.coeff (resolved.map LHSResolvedTag.coeffV))
   let B := modOrder q (dotMod q forgery.vec.data c.bList +
@@ -802,7 +804,7 @@ private enc_structure encLHSResolvedTag : LHSResolvedTag where
   if A = 0 then P.G₀.encode c.desc 0
   else
     let invA := BinaryGcd.modInv A q
-    let diff := P.G₀.add (c.desc, elem₀OrZero P c.desc forgery.signature,
+    let diff := P.G₀.add (c.desc, P.elem₀OrZero c.desc forgery.signature,
       lhsNegWord₀ P c.desc (P.G₀.smul (c.desc, B, u₀G)))
     P.G₀.smul (c.desc, invA, diff)
 
@@ -810,7 +812,7 @@ private enc_structure encLHSResolvedTag : LHSResolvedTag where
 @[expose] def lhsExtractType2 (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (se : LHSSignedWordEntry) (forgery : LHSWordForgery) : List Bool :=
   let q := P.G₀.order c.desc
-  let u₀G := elem₀OrZero P c.desc c.u₀Word
+  let u₀G := P.elem₀OrZero c.desc c.u₀Word
   let combRow := wordVecLinComb q c.gensEnc.length forgery.vec.coeff se.basis
   let Δs := vecSubMod q forgery.vec.data combRow
   let A := dotMod q Δs c.aList
@@ -819,7 +821,7 @@ private enc_structure encLHSResolvedTag : LHSResolvedTag where
   else
     let invA := BinaryGcd.modInv A q
     let σComb := wordLinearComb₀ P c.desc forgery.vec.coeff se.sigs
-    let σDiff := P.G₀.add (c.desc, elem₀OrZero P c.desc forgery.signature,
+    let σDiff := P.G₀.add (c.desc, P.elem₀OrZero c.desc forgery.signature,
       lhsNegWord₀ P c.desc σComb)
     let finalDiff := P.G₀.add (c.desc, σDiff,
       lhsNegWord₀ P c.desc (P.G₀.smul (c.desc, B, u₀G)))
@@ -840,7 +842,7 @@ encoded `P.G₀.Carrier caller.desc` word. -/
     let raw :=
       if signedHits.isEmpty then lhsExtractType1 P c resolved out.1
       else lhsExtractType2 P c (signedHits.headD ⟨[], [], []⟩) out.1
-    elem₀OrZero P c.desc raw
+    P.elem₀OrZero c.desc raw
 
 /-- Uniform strict-PPT `CoCDHAdversary` reducing `LHSSecure` to `PrimeOrderGroupFamily.CoCDH`. -/
 @[expose] noncomputable def lhsToCoCDHAdversary (P : DecodablePairingGroupFamily)
@@ -946,7 +948,7 @@ private theorem computableInPolyTime_lhsExtractFromSim (P : DecodablePairingGrou
     ComputableInPolyTime
       (fun p : LHSSimCaller P × ((LHSWordForgery × LHSSimState) × (List ℕ × List ℕ)) =>
         let (c, out, cs, es) := p
-        elem₀OrZero P c.desc (lhsExtractFromSim P tagDim c out cs es))
+        P.elem₀OrZero c.desc (lhsExtractFromSim P tagDim c out cs es))
       (encProd (encLHSSimCaller P)
         (encProd (encProd encLHSWordForgery encLHSSimState)
           (encProd (encList encNat) (encList encNat))))
@@ -1062,7 +1064,7 @@ theorem isPPTOn_lhsToCoCDHWord (P : DecodablePairingGroupFamily)
           |>.run ⟨[], [], [], false⟩
         let cs ← OracleComp.replicate (tagDim n) (P.G₀.sampleExp n desc)
         let es ← OracleComp.replicate (tagDim n) (P.G₀.sampleExp n desc)
-        return elem₀OrZero P desc (lhsExtractFromSim P tagDim caller out cs es) := by
+        return P.elem₀OrZero desc (lhsExtractFromSim P tagDim caller out cs es) := by
   refine (((isPPTOn_lhsSimCaller P dataDim hd).bind
     (isPPTOn_lhsSimCallerRun P hm hidLen hadv).keep_input).map
     (computableInPolyTime_lhsExtractFromSim P tagDim hm)).congr fun x => ?_

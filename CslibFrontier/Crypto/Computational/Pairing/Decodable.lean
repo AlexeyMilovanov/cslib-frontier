@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.Pairing
+import CslibFrontier.Crypto.Computational.DiffieHellman
 
 /-!
 # Pairing group families with canonical polynomial-time decoders
@@ -19,7 +20,8 @@ This module defines decodable extensions of `Cslib.Crypto.PairingGroupFamily`:
 
 * `Cslib.Crypto.DecodablePairingGroupFamily`: a `PairingGroupFamily` whose first source group
   `G₀` admits a canonical polynomial-time recognizable decoder (`DecodablePrimeOrderGroupFamily`),
-  used for native word-level BLS signature verification.
+  used for native word-level BLS signature verification, together with `elem₀OrZero` canonical
+  word sanitization.
 * `Cslib.Crypto.BiDecodablePairingGroupFamily`: a `DecodablePairingGroupFamily` whose second
   source group `G₁` also admits a canonical polynomial-time recognizable decoder, used when
   verifiers and aggregators must validate arbitrary encoded public keys in `G₁` (e.g., aggregate
@@ -96,6 +98,33 @@ abbrev ofDecodable (F₀ : DecodablePrimeOrderGroupFamily)
   decode₀_encode := F₀.decode_encode
   encode_eq_of_decode₀_eq_some := F₀.encode_eq_of_decode_eq_some
   computableInPolyTime_isElem₀ := F₀.computableInPolyTime_isElem
+
+/-- Guard a candidate `P.G₀` word by `P.isElem₀`, falling back to `P.G₀.encode desc 0`. -/
+def elem₀OrZero (desc : P.G₀.Desc) (w : List Bool) : List Bool :=
+  if P.isElem₀ (desc, w) then w else P.G₀.encode desc 0
+
+theorem elem₀OrZero_eq_encode (desc : P.G₀.Desc) (w : List Bool) :
+    P.elem₀OrZero desc w = P.G₀.encode desc ((P.decode₀ desc w).getD 0) :=
+  (P.toDecodableG₀.encode_decode_getD desc w (0 : P.G₀.Carrier desc)).symm
+
+theorem elem₀OrZero_mem_range (desc : P.G₀.Desc) (w : List Bool) :
+    P.elem₀OrZero desc w ∈ Set.range (P.G₀.encode desc) := by
+  rw [elem₀OrZero_eq_encode]
+  exact ⟨_, rfl⟩
+
+@[simp] theorem elem₀OrZero_encode (desc : P.G₀.Desc) (x : P.G₀.Carrier desc) :
+    P.elem₀OrZero desc (P.G₀.encode desc x) = P.G₀.encode desc x := by
+  have he : P.isElem₀ (desc, P.G₀.encode desc x) = true :=
+    P.toDecodableG₀.isElem_encode desc x
+  simp [elem₀OrZero, he]
+
+@[fun_prop] theorem computableInPolyTime_elem₀OrZero {α : Type} {enc : α ↪ List Bool}
+    {desc : α → P.G₀.Desc} {w : α → List Bool}
+    (hd : ComputableInPolyTime desc enc P.G₀.encDesc)
+    (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun a => P.elem₀OrZero (desc a) (w a)) enc encBits :=
+  (P.computableInPolyTime_isElem₀_app hd hw).ite hw
+    (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
 
 end DecodablePairingGroupFamily
 

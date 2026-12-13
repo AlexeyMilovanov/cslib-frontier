@@ -663,15 +663,15 @@ private theorem decode₀_lhsExtractTail_eq (P : DecodablePairingGroupFamily) (d
     (hA : (A : ZMod (P.G₀.order desc)) ≠ 0)
     (hdiff : σDiff - (B : ZMod (P.G₀.order desc)) • (α • P.G₀.generator desc) =
       (A : ZMod (P.G₀.order desc)) • ((α * β) • P.G₀.generator desc)) :
-    (P.decode₀ desc (elem₀OrZero P desc (P.G₀.smul (desc, BinaryGcd.modInv A (P.G₀.order desc),
+    (P.decode₀ desc (P.elem₀OrZero desc (P.G₀.smul (desc, BinaryGcd.modInv A (P.G₀.order desc),
       P.G₀.add (desc, P.G₀.encode desc σDiff,
-        lhsNegWord₀ P desc (P.G₀.smul (desc, B, elem₀OrZero P desc
+        lhsNegWord₀ P desc (P.G₀.smul (desc, B, P.elem₀OrZero desc
           (P.G₀.encode desc (α • P.G₀.generator desc))))))))).getD 0 =
       (α * β) • P.G₀.generator desc := by
   have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
-  rw [elem₀OrZero_encode, P.G₀.smul_encode, lhsNegWord₀_encode, P.G₀.add_encode,
-    P.G₀.smul_encode, elem₀OrZero_encode, P.decode₀_encode, Option.getD_some,
-    ← sub_eq_add_neg, hdiff]
+  rw [DecodablePairingGroupFamily.elem₀OrZero_encode, P.G₀.smul_encode, lhsNegWord₀_encode,
+    P.G₀.add_encode, P.G₀.smul_encode, DecodablePairingGroupFamily.elem₀OrZero_encode,
+    P.decode₀_encode, Option.getD_some, ← sub_eq_add_neg, hdiff]
   exact modInv_smul_cancel hA _
 
 private theorem lhsExtractFromSim_reindexed (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
@@ -690,7 +690,7 @@ private theorem lhsExtractFromSim_reindexed (P : DecodablePairingGroupFamily) (t
       let hits := (stR.signedTable.map (lhsRealSignedEntryOf P desc d m
         (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
         fun e => decide (e.fid = fg.id)
-      elem₀OrZero P desc
+      P.elem₀OrZero desc
         (if hits.isEmpty then lhsExtractType1 P c resolved fg
          else lhsExtractType2 P c (hits.headD ⟨[], [], []⟩) fg) := by
   let c := lhsReindexedCaller P n desc d α β ys aVec
@@ -767,7 +767,7 @@ theorem lhsExtractType1_ok (P : DecodablePairingGroupFamily) (tagDim : ℕ → �
   dsimp only [lhsExtractType1]
   have hcDesc : c.desc = desc := rfl
   have hcU₀ : c.u₀Word = P.G₀.encode desc (α • P.G₀.generator desc) := rfl
-  rw [hcDesc, hcU₀, ite_eq_right hAne, ← hencσ, elem₀OrZero_encode]
+  rw [hcDesc, hcU₀, ite_eq_right hAne, ← hencσ, DecodablePairingGroupFamily.elem₀OrZero_encode]
   refine decode₀_lhsExtractTail_eq P desc (hACast ▸ hA₁) ?_
   rw [hσEq, hhv, smul_smul, hACast, hBCast, smul_smul, ← sub_smul, smul_smul]
   congr 1
@@ -963,8 +963,9 @@ theorem lhsExtractType2_ok (P : DecodablePairingGroupFamily) (tagDim : ℕ → �
   have hseBasis : (lhsRealSignedEntryOf P desc d m gs α stR.hashTable p).basis = p.2 := rfl
   have hcDesc : c.desc = desc := rfl
   have hcU₀ : c.u₀Word = P.G₀.encode desc (α • P.G₀.generator desc) := rfl
-  rw [hseBasis, hcDesc, hcU₀, hglen, ite_eq_right hAne, ← hencσ, elem₀OrZero_encode, hencσC,
-    lhsNegWord₀_encode, P.G₀.add_encode, ← sub_eq_add_neg]
+  rw [hseBasis, hcDesc, hcU₀, hglen, ite_eq_right hAne, ← hencσ,
+    DecodablePairingGroupFamily.elem₀OrZero_encode, hencσC, lhsNegWord₀_encode, P.G₀.add_encode,
+    ← sub_eq_add_neg]
   refine decode₀_lhsExtractTail_eq P desc (hACast ▸ hA₂) ?_
   rw [hdiff, hACast, hBCast]
   have hgs : ∀ (w : ZMod q) (i : Fin d), w • gs i =

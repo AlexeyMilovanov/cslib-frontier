@@ -804,7 +804,8 @@ theorem lhsHashWordOfExps_caller (P : DecodablePairingGroupFamily) (desc : P.G�
     lhsHashWordOfExps P desc v₀Word cv.val cg.val =
       P.G₀.encode desc ((cv * β + cg) • P.G₀.generator desc) := by
   dsimp only [lhsHashWordOfExps]
-  rw [hv₀, elem₀OrZero_encode, P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.add_encode]
+  rw [hv₀, DecodablePairingGroupFamily.elem₀OrZero_encode, P.G₀.smul_encode, P.G₀.smul_encode,
+    P.G₀.add_encode]
   simp only [ZMod.natCast_zmod_val, smul_smul, add_smul]
 
 /-- `wordLinearComb₀` computes the exact encoded `ZMod q`-linear combination of `gs`. -/
@@ -820,7 +821,9 @@ theorem wordLinearComb₀_row_eq (P : DecodablePairingGroupFamily) (d : ℕ) (c 
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [hgens i]
   congr 1
-  exact P.G₀.encode_injective c.desc (by rw [← elem₀OrZero_eq_encode, elem₀OrZero_encode])
+  exact P.G₀.encode_injective c.desc
+    (by rw [← DecodablePairingGroupFamily.elem₀OrZero_eq_encode,
+      DecodablePairingGroupFamily.elem₀OrZero_encode])
 
 private theorem lhsSimSignEntries_eq_real (P : DecodablePairingGroupFamily) (d m : ℕ)
     (tagDim : ℕ → ℕ) (c : LHSSimCaller P) (α β : ZMod (P.G₀.order c.desc))
@@ -865,8 +868,8 @@ private theorem lhsSimSignEntries_eq_real (P : DecodablePairingGroupFamily) (d m
     abel
   · -- Basis signatures match `α • (∑ i, B j i • gs i + yVec j • g₀)`.
     refine List.ext_getElem (by simp) fun k hk _ => ?_
-    simp only [List.getElem_map, List.getElem_ofFn, hcSpec.hu₀, elem₀OrZero_encode,
-      P.G₀.smul_encode, ZMod.natCast_zmod_val]
+    simp only [List.getElem_map, List.getElem_ofFn, hcSpec.hu₀,
+      DecodablePairingGroupFamily.elem₀OrZero_encode, P.G₀.smul_encode, ZMod.natCast_zmod_val]
     congr 1
     rw [smul_smul, mul_comm, mul_add, add_smul, ← smul_smul α (rowSums _), lhsDlog_spec,
       ← smul_smul α (yVec _), ← smul_add]
