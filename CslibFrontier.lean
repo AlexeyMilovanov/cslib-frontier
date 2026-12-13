@@ -12567,6 +12567,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtoc
 public import CslibFrontier.Algorithms.WordRAM.AKS.OrderSearch
 public import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNMulti.BehrendUpperBound
 public import CslibFrontier.Probability.BitString.UniformSplit
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength

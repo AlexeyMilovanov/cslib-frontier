@@ -52,8 +52,9 @@ subsequent `RootPool` layers.
 
 * `RootPoolRep.congr`, `poolSlotOf_spec`: bitstream-slice congruence and slot-resolution injectivity
   for `RootPoolRep`.
-* `rootPool_coord_fit`, `dirRootTailPosIdx_inj`, `rootPool_dirFields_lt_pow`: word-encoding,
-  tail-directory injectivity, and directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
+* `rootPool_coord_fit`, `dirRootTailPosIdx_inj`, `rootPool_dirFields_lt_pow`, `rootPool_two_lt_pow`,
+  `dir_slabCnt_lt_rtOff`, `dir_slabCnt_lt_poolDirFields`: word-encoding, tail-directory injectivity,
+  and directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
 * `readDirField_framedTriple`, `realizes_readDirFieldGen`, `writeDirField_framedTriple`,
   `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`, `realizes_readPoolSlotGen`,
   `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple` and
@@ -274,6 +275,30 @@ theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
     (heq : dirRootTailPosIdx e u₁ o₁ = dirRootTailPosIdx e u₂ o₂) : u₁ = u₂ ∧ o₁ = o₂ := by
   dsimp only [dirRootTailPosIdx] at heq
   rcases Nat.lt_trichotomy u₁ u₂ with _ | rfl | _ <;> stride_omega
+
+/-- Every valid `RootPoolEnv` has `poolDirFields e ≥ 8` (`2 + 2 * 1 + 2 * 2`), so `2 < 2 ^ w`. -/
+theorem rootPool_two_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
+    (hv : RootPoolEnvValid w totalBits V e) : 2 < 2 ^ w := by
+  have hpow := rootPool_dirFields_lt_pow hv
+  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
+    dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, tailDirCap] at hpow
+  omega
+
+/-- For `u < e.numRoots`, `dirSlabCntIdx u` is distinct from `dirTUsedIdx` and lies below
+`dirRootTailPosOff e`. -/
+theorem dir_slabCnt_lt_rtOff {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
+    dirSlabCntIdx u ≠ dirTUsedIdx ∧ dirSlabCntIdx u < dirRootTailPosOff e := by
+  dsimp only [dirSlabCntIdx, dirSlabCntOff, dirTUsedIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
+    dirSlabOwnerRootOff, dirRootSlabOff]
+  omega
+
+/-- For `u < e.numRoots`, `dirSlabCntIdx u < poolDirFields e`. -/
+theorem dir_slabCnt_lt_poolDirFields {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
+    dirSlabCntIdx u < poolDirFields e :=
+  (dir_slabCnt_lt_rtOff hu).2.trans (by
+    dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
+      tailDirCap]
+    omega)
 
 private structure DirBounds (w totalBits : ℕ) (e : RootPoolEnv) (idx : ℕ) : Prop where
   fields_le : poolDirFields e ≤ poolDirBits e

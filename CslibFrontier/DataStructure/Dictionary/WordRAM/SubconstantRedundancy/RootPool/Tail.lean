@@ -39,8 +39,9 @@ to subsequent `RootPool` layers.
 
 ## Main results
 
-* `PoolRawTailRep.tUsed_lt`, `PoolRawTailRep.congr`, `RootPoolRep.toPoolRawTailRep`: derived
-  tail-capacity slack, tail-region congruence, and `RootPoolRep` projection.
+* `PoolRawTailRep.tUsed_lt`, `PoolRawTailRep.congr`, `PoolRawTailRep.relabel`,
+  `RootPoolRep.toPoolRawTailRep`: derived tail-capacity slack, tail-region congruence/relabeling,
+  and `RootPoolRep` projection.
 * `poolRawTailInsert_framedTriple`, `realizes_poolRawTailInsertGen`: `Memory.FramedTriple` and
   `Realizes .exact` certificates for `poolRawTailInsertGenProg`.
 * `poolRawTailRemove_framedTriple`, `realizes_poolRawTailRemoveGen`: `Memory.FramedTriple` and
@@ -237,6 +238,23 @@ theorem PoolRawTailRep.congr {V : ℕ} {e : RootPoolEnv} {lowBound : ℕ}
       rootPool_tailDirIdx_lt hu hord (ht.trans (Nat.lt_of_succ_lt hraw.tUsed_lt))
     rw [hdir _ (by omega) htr, hdir _ (by omega) hto, hdir _ hle_rt hrt]
     exact ⟨hao, htp⟩
+
+/-- Transfer `PoolRawTailRep` across a weaker lower bound `lowBound' ≤ lowBound` and equivalent
+`active'` / `tVals'` predicates. -/
+theorem PoolRawTailRep.relabel {V : ℕ} {e : RootPoolEnv} {lowBound lowBound' : ℕ}
+    {active active' : ℕ → ℕ → Prop} {tVals tVals' : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
+    (hraw : PoolRawTailRep V e lowBound active tVals mem) (hlow : lowBound' ≤ lowBound)
+    (hact : ∀ u o, active u o ↔ active' u o)
+    (hval : ∀ u o, active' u o → tVals u o = tVals' u o) :
+    PoolRawTailRep V e lowBound' active' tVals' mem := by
+  refine ⟨Nat.le_trans (Nat.add_le_add_right hlow _) hraw.low_le, fun u o hao => ?_,
+    fun u o hao => ?_, fun t ht => ?_⟩
+  · obtain ⟨hu, ho, hv⟩ := hraw.active_bounds u o ((hact u o).mpr hao)
+    exact ⟨hu, ho, hval u o hao ▸ hv⟩
+  · obtain ⟨ht_lt, htor, htoo, hpv⟩ := hraw.tail_fwd u o ((hact u o).mpr hao)
+    exact ⟨ht_lt, htor, htoo, hpv.trans (hval u o hao)⟩
+  · obtain ⟨hao, htp⟩ := hraw.tail_bwd t ht
+    exact ⟨(hact _ _).mp hao, htp⟩
 
 private theorem framed_readDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx : ℕ}
     {s : Memory.State} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
