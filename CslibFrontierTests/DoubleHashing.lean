@@ -27,6 +27,8 @@ Non-vacuity and concrete evaluation tests for `CslibFrontier.Foundations.Data.Na
   (`n_max = doubleTabThreshold c_exp`) capacity regimes.
 -/
 
+set_option linter.privateModule false
+
 public section
 
 namespace CslibFrontierTests.DoubleHashing
@@ -156,33 +158,130 @@ example (u : Fin 8) :
       (otherOccupiedSlots (emptyTable 8 (2 ^ 3)) u).card + 1 :=
   probeCount_le_card_otherOccupied_add_one (emptyTable 8 (2 ^ 3)) u _
 
+/-- Zero bottom tabulation table yields the all-zero `doubleTabHash` value. -/
+private theorem doubleTabHash_zero_bot {c d b U M : ℕ} (T₁ : DoubleTabTopSeed c d b)
+    (u : Fin U) :
+    doubleTabHash c d b U M T₁ (fun _ _ => 0) u = 0 := by
+  have hsymm : (Cslib.BitString.equivFin M).symm (0 : Fin (2 ^ M)) = 0 :=
+    (Equiv.symm_apply_eq _).mpr (Fin.ext (Cslib.BitString.val_equivFin_false M)).symm
+  dsimp only [doubleTabHash, simpleTabEval]
+  simp only [hsymm, Finset.sum_const_zero]
+  exact Fin.ext (Cslib.BitString.val_equivFin_false M)
+
+/-- Under the identity probe sequence `π u i = i`, a table storing `ks` in slots
+`0, …, ks.length - 1` causes any key `u` absent from `ks` to miss exactly `ks.length` probes. -/
+private theorem missedProbes_listTable_of_id {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
+    (hπ : ∀ u i, π u i = i) (ks : List (Fin U × ℕ)) (hlen : ks.length < m)
+    {u : Fin U} (hu : ∀ p ∈ ks, p.1 ≠ u) :
+    missedProbes (otherOccupiedSlots (fun j : Fin m => ks[j.val]?) u) (π u) = ks.length := by
+  refine (missedProbes_eq_iff ⟨ks.length, hlen⟩).mpr ⟨fun i hi => ?_, ?_⟩
+  · rw [hπ u i]
+    exact mem_otherOccupiedSlots_iff.mpr
+      ⟨(ks[i.val]'hi).1, (ks[i.val]'hi).2, by simp [hi], hu _ (List.getElem_mem hi)⟩
+  · rw [hπ u ⟨ks.length, hlen⟩]
+    simp [mem_otherOccupiedSlots_iff]
+
+/-- Under the identity probe sequence `π u i = i`, inserting a fresh `(u, v)` appends `(u, v)` at
+slot `ks.length`. -/
+private theorem tableInsert_listTable_of_id {U m : ℕ} (hm : 0 < m)
+    {π : Fin U → Equiv.Perm (Fin m)} (hπ : ∀ u i, π u i = i)
+    (ks : List (Fin U × ℕ)) (hlen : ks.length < m)
+    {u : Fin U} (hu : ∀ p ∈ ks, p.1 ≠ u) (v : ℕ) :
+    tableInsert hm π (fun j : Fin m => ks[j.val]?) u v =
+      fun j : Fin m => (ks ++ [(u, v)])[j.val]? := by
+  have hmp := missedProbes_listTable_of_id hπ ks hlen hu
+  ext j
+  dsimp only [tableInsert]
+  simp only [hmp, Nat.min_eq_left (Nat.le_sub_one_of_lt hlen), hπ u ⟨ks.length, hlen⟩,
+    Function.update_apply]
+  by_cases hj : j = ⟨ks.length, hlen⟩
+  · subst hj
+    simp
+  · have hjne : j.val ≠ ks.length := fun h => hj (Fin.ext h)
+    simp only [hj, ↓reduceIte]
+    rw [List.getElem?_append]
+    by_cases hlt : j.val < ks.length
+    · simp only [hlt, ↓reduceIte]
+    · simp only [hlt, ↓reduceIte]
+      have hnone : ks[j.val]? = none := List.getElem?_eq_none (by omega)
+      have hnone2 : ([(u, v)])[j.val - ks.length]? = none := by
+        rw [List.getElem?_eq_none_iff, List.length_singleton]
+        omega
+      rw [hnone, hnone2]
+
 /-- Concrete non-vacuity instance of `expect_probeCount_oddStride_doubleTab_of_codeBound_le` at
 `c = 1`, `b = 30`, `U = 256 ≤ 2 ^ 30`, `M = 16` (`2 ^ 16 = 65536 ≥ 2 * 12 ^ 4 = 41472`),
-`n_max = 2`, on `runTable` over an explicit nonempty two-insertion history
-`ops = [.insert 1 42, .insert 2 99]`. -/
-example (u : Fin 256) :
+`n_max = 4`, on `runTable` over an explicit four-insertion history
+`ops = [.insert 1 10, .insert 2 20, .insert 3 30, .insert 4 40]`: the expected probe count is at
+most `3` for every key `u : Fin 256`, strictly beating the deterministic pigeonhole ceiling `5`
+which is attained (`probeCount = 5 > 3`) for query key `0` under the all-zero colliding seed. -/
+example :
     let hm_pos : 0 < 2 ^ 16 := by decide
     let ops : List (Dictionary.Op 256) :=
-      [.insert ⟨1, by decide⟩ 42, .insert ⟨2, by decide⟩ 99]
-    (∑' θ : DoubleTabOddStrideSeed 1 30 16,
-      PMF.uniformOfFintype (DoubleTabOddStrideSeed 1 30 16) θ *
-        (probeCount (runTable hm_pos (doubleTabOddStridePerm 1 30 256 16 θ) ops) u
-          (doubleTabOddStridePerm 1 30 256 16 θ u) : ℝ≥0∞)) ≤ 3 := by
+      [.insert ⟨1, by decide⟩ 10, .insert ⟨2, by decide⟩ 20,
+       .insert ⟨3, by decide⟩ 30, .insert ⟨4, by decide⟩ 40]
+    (∀ u : Fin 256,
+      (∑' θ : DoubleTabOddStrideSeed 1 30 16,
+        PMF.uniformOfFintype (DoubleTabOddStrideSeed 1 30 16) θ *
+          (probeCount (runTable hm_pos (doubleTabOddStridePerm 1 30 256 16 θ) ops) u
+            (doubleTabOddStridePerm 1 30 256 16 θ u) : ℝ≥0∞)) ≤ 3) ∧
+    (∃ θ : DoubleTabOddStrideSeed 1 30 16,
+      probeCount (runTable hm_pos (doubleTabOddStridePerm 1 30 256 16 θ) ops) ⟨0, by decide⟩
+        (doubleTabOddStridePerm 1 30 256 16 θ ⟨0, by decide⟩) = 5) := by
   intro hm_pos ops
-  have hvh : (Dictionary.spec 256 100 2).ValidHistory (Dictionary.empty 256) ops :=
-    ⟨⟨Or.inl (by simp), by decide⟩,
-      ⟨⟨Or.inl (Nat.lt_of_le_of_lt (Dictionary.card_dom_insert_le _ _ _) (by simp)), by decide⟩,
-        trivial⟩⟩
+  let s₀ := Dictionary.empty 256
+  let s₁ := ((Dictionary.spec 256 100 4).stepFn s₀ (.insert ⟨1, by decide⟩ 10)).1
+  let s₂ := ((Dictionary.spec 256 100 4).stepFn s₁ (.insert ⟨2, by decide⟩ 20)).1
+  let s₃ := ((Dictionary.spec 256 100 4).stepFn s₂ (.insert ⟨3, by decide⟩ 30)).1
+  have hc₀ : (Dictionary.dom s₀).card = 0 := by simp [s₀]
+  have hc₁ : (Dictionary.dom s₁).card ≤ 1 :=
+    (Dictionary.card_dom_insert_le s₀ _ _).trans (by omega)
+  have hc₂ : (Dictionary.dom s₂).card ≤ 2 :=
+    (Dictionary.card_dom_insert_le s₁ _ _).trans (by omega)
+  have hc₃ : (Dictionary.dom s₃).card ≤ 3 :=
+    (Dictionary.card_dom_insert_le s₂ _ _).trans (by omega)
+  have hvh : (Dictionary.spec 256 100 4).ValidHistory s₀ ops :=
+    ⟨⟨Or.inl (Nat.lt_of_le_of_lt hc₀.le (by decide)), by decide⟩,
+      ⟨⟨Or.inl (Nat.lt_of_le_of_lt hc₁ (by decide)), by decide⟩,
+        ⟨⟨Or.inl (Nat.lt_of_le_of_lt hc₂ (by decide)), by decide⟩,
+          ⟨⟨Or.inl (Nat.lt_of_le_of_lt hc₃ (by decide)), by decide⟩, trivial⟩⟩⟩⟩
   have hdom : (Dictionary.dom
-      ((Dictionary.spec 256 100 2).run (Dictionary.empty 256) ops).1).card ≤ 2 :=
+      ((Dictionary.spec 256 100 4).run (Dictionary.empty 256) ops).1).card ≤ 4 :=
     Dictionary.card_dom_run_le_of_validHistory (by simp) hvh
-  exact expect_probeCount_oddStride_doubleTab_of_codeBound_le
-    (c := 1) (b := 30) (U := 256) (M := 16) (n_max := 2)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (T := fun θ => runTable hm_pos (doubleTabOddStridePerm 1 30 256 16 θ) ops)
-    (fun θ => orderedTableRep_runTable hm_pos (by decide)
-      (doubleTabOddStridePerm 1 30 256 16 θ) hvh)
-    hdom u
+  refine ⟨fun u => ?_, ?_⟩
+  · exact expect_probeCount_oddStride_doubleTab_of_codeBound_le
+      (c := 1) (b := 30) (U := 256) (M := 16) (n_max := 4)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (T := fun θ => runTable hm_pos (doubleTabOddStridePerm 1 30 256 16 θ) ops)
+      (fun θ => orderedTableRep_runTable hm_pos (by decide)
+        (doubleTabOddStridePerm 1 30 256 16 θ) hvh)
+      hdom u
+  · let θ₀ : DoubleTabOddStrideSeed 1 30 16 :=
+      ((fun _ _ _ => 0, fun _ _ => 0), (fun _ _ _ => 0, fun _ _ => 0))
+    have hπ₀ (u : Fin 256) (i : Fin (2 ^ 16)) :
+        doubleTabOddStridePerm 1 30 256 16 θ₀ u i = i := by
+      apply Fin.ext
+      simp only [doubleTabOddStridePerm, θ₀, twoStageOddStridePerm_apply, oddStridePerm_apply,
+        oddStrideSeq, doubleTabHash_zero_bot, Fin.val_zero, zero_add, mul_zero,
+        mul_one, Nat.mod_eq_of_lt i.isLt]
+    let ks₁ : List (Fin 256 × ℕ) := [] ++ [(⟨1, by decide⟩, 10)]
+    let ks₂ : List (Fin 256 × ℕ) := ks₁ ++ [(⟨2, by decide⟩, 20)]
+    let ks₃ : List (Fin 256 × ℕ) := ks₂ ++ [(⟨3, by decide⟩, 30)]
+    let ks₄ : List (Fin 256 × ℕ) := ks₃ ++ [(⟨4, by decide⟩, 40)]
+    have hT : runTable hm_pos (doubleTabOddStridePerm 1 30 256 16 θ₀) ops =
+        fun j : Fin (2 ^ 16) => ks₄[j.val]? := by
+      have hempty : emptyTable 256 (2 ^ 16) =
+          fun j : Fin (2 ^ 16) => ([] : List (Fin 256 × ℕ))[j.val]? := rfl
+      dsimp only [runTable, runTableFrom, tableStep, ops]
+      rw [hempty,
+        tableInsert_listTable_of_id hm_pos hπ₀ [] (by decide) (by decide) 10,
+        tableInsert_listTable_of_id hm_pos hπ₀ ks₁ (by decide) (by decide) 20,
+        tableInsert_listTable_of_id hm_pos hπ₀ ks₂ (by decide) (by decide) 30,
+        tableInsert_listTable_of_id hm_pos hπ₀ ks₃ (by decide) (by decide) 40]
+    refine ⟨θ₀, ?_⟩
+    rw [hT]
+    have hmp := missedProbes_listTable_of_id hπ₀ ks₄ (by decide) (u := ⟨0, by decide⟩) (by decide)
+    exact congrArg (1 + ·) hmp
 
 /-- Concrete non-vacuity instance of `expect_probeCount_oddStride_doubleTab_le` in the large
 Double Tabulation regime `n_max = doubleTabThreshold c_exp`,

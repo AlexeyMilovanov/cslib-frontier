@@ -197,23 +197,93 @@ example :
   refine ⟨rho_simHash_le (by positivity) one_lt_two (by linarith [pi_pos]),
     numTables_simHash_lt (by norm_num) (by positivity) one_lt_two (by linarith [pi_pos])⟩
 
-/-- Concrete `(2, π / 4)`-angular near-neighbour query bound via SimHash. -/
+/-- Positive `numHashes` for a two-point set whenever `0 < p₂ < 1`. -/
+private theorem numHashes_two_pos {p₂ : ℝ} (hp₂ : 0 < p₂) (hp₂1 : p₂ < 1) :
+    0 < numHashes 2 p₂ := by
+  rw [numHashes, Nat.ceil_pos]
+  exact div_pos (Real.log_pos (by norm_num)) (Real.log_pos (one_lt_one_div hp₂ hp₂1))
+
+/-- Non-vacuity helper: on a two-point list `[x₀, x₁]` where `x₁` is far from `q`, `query`
+returns `none` whenever `x₀` misses `q` in every table, giving strictly positive failure measure
+as long as `0 < k` and single-hash collision probability for `(x₀, q)` is strictly below `1`. -/
+private theorem measureReal_query_two_eq_none_pos
+    {ι X Y : Type*} [MeasurableSpace ι] [DecidableEq Y]
+    {far : X → X → Prop} [DecidableRel far]
+    (seed : Measure ι) [IsProbabilityMeasure seed]
+    (hash : ι → X → Y) {k L T : ℕ} (hk : 0 < k)
+    {x₀ x₁ q : X} (hfar₁ : far x₁ q)
+    (hmeas : MeasurableSet {i | hash i x₀ = hash i q})
+    (hlt : measureCollisionProb seed hash x₀ q < 1) :
+    0 < (Measure.pi fun _ : Fin L => Measure.pi fun _ : Fin k => seed).real
+          {s | query (andHash hash k) far s T [x₀, x₁] q = none} := by
+  set ν := Measure.pi fun _ : Fin k => seed
+  set E : Set (Fin k → ι) := {t | andHash hash k t x₀ = andHash hash k t q}
+  have hsub : Set.pi Set.univ (fun _ : Fin L => Eᶜ) ⊆
+      {s | query (andHash hash k) far s T [x₀, x₁] q = none} := by
+    intro s hs
+    simp only [Set.mem_ofPred_eq, query, List.find?_eq_none, Bool.not_eq_eq_eq_not,
+      Bool.not_true, decide_eq_false_iff_not, not_not]
+    intro x hx
+    obtain ⟨hxP, j, hj⟩ := mem_candidates.1 (List.mem_of_mem_take hx)
+    rcases List.mem_cons.1 hxP with rfl | hx1
+    · exact absurd hj (hs j (Set.mem_univ j))
+    · rcases List.mem_singleton.1 hx1 with rfl
+      exact hfar₁
+  have hEm : MeasurableSet E := measurableSet_andHash_eq hash k hmeas
+  have hpi : (Measure.pi fun _ : Fin L => ν).real (Set.pi Set.univ fun _ : Fin L => Eᶜ) =
+      (1 - measureCollisionProb seed hash x₀ q ^ k) ^ L := by
+    rw [measureReal_def, Measure.pi_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+      ENNReal.toReal_pow, ← measureReal_def, probReal_compl_eq_one_sub hEm, ← measureCollisionProb,
+      measureCollisionProb_andHash]
+  have hpos : 0 < (1 - measureCollisionProb seed hash x₀ q ^ k) ^ L := by
+    have hpow_lt : measureCollisionProb seed hash x₀ q ^ k < 1 :=
+      pow_lt_one₀ (measureCollisionProb_nonneg seed hash x₀ q) hlt hk.ne'
+    exact pow_pos (sub_pos.2 hpow_lt) L
+  exact hpos.trans_le (hpi ▸ measureReal_mono hsub)
+
+/-- Concrete non-vacuous `(2, π / 4)`-angular near-neighbour query bound via SimHash:
+with `P = [e0, -e0]` and `q = u45` (`angle e0 u45 = π / 4` near, `angle (-e0) u45 = 3 π / 4` far),
+the failure event `{s | query ... = none}` has strictly positive measure at most
+`exp (-1) + 1 / 3`. -/
 example :
-    let P : List {x : EuclideanSpace ℝ (Fin 2) // x ≠ 0} := [⟨e0, e0_ne_zero⟩, ⟨e1, e1_ne_zero⟩]
-    (Measure.pi fun _ : Fin (numTables P.length (1 - (π / 4) / π) (1 - 2 * (π / 4) / π)) =>
-        Measure.pi fun _ : Fin (numHashes P.length (1 - 2 * (π / 4) / π)) =>
-          stdGaussian (EuclideanSpace ℝ (Fin 2))).real
-        {s | query
-            (andHash (fun r (u : {x : EuclideanSpace ℝ (Fin 2) // x ≠ 0}) => simHash r u.val)
-              (numHashes P.length (1 - 2 * (π / 4) / π)))
-            (fun x y => 2 * (π / 4) ≤ InnerProductGeometry.angle x.val y.val) s
-            (3 * numTables P.length (1 - (π / 4) / π) (1 - 2 * (π / 4) / π))
-            P ⟨u45, u45_ne_zero⟩ = none} ≤
-      Real.exp (-1) + 1 / 3 := by
-  intro P
-  exact measureReal_query_simHash_eq_none_le (θ := π / 4) (c := 2)
-    (by positivity) one_lt_two (by linarith [pi_pos]) (P := P) (q := ⟨u45, u45_ne_zero⟩)
-    (x₀ := ⟨e0, e0_ne_zero⟩) List.mem_cons_self angle_e0_u45.le
+    let P : List {x : EuclideanSpace ℝ (Fin 2) // x ≠ 0} :=
+      [⟨e0, e0_ne_zero⟩, ⟨-e0, neg_ne_zero.2 e0_ne_zero⟩]
+    let μ := Measure.pi fun _ : Fin (numTables P.length (1 - (π / 4) / π)
+        (1 - 2 * (π / 4) / π)) =>
+      Measure.pi fun _ : Fin (numHashes P.length (1 - 2 * (π / 4) / π)) =>
+        stdGaussian (EuclideanSpace ℝ (Fin 2))
+    let fail := {s | query
+        (andHash (fun r (u : {x : EuclideanSpace ℝ (Fin 2) // x ≠ 0}) => simHash r u.val)
+          (numHashes P.length (1 - 2 * (π / 4) / π)))
+        (fun x y => 2 * (π / 4) ≤ InnerProductGeometry.angle x.val y.val) s
+        (3 * numTables P.length (1 - (π / 4) / π) (1 - 2 * (π / 4) / π))
+        P ⟨u45, u45_ne_zero⟩ = none}
+    0 < μ.real fail ∧ μ.real fail ≤ Real.exp (-1) + 1 / 3 := by
+  intro P μ fail
+  have hpi : π ≠ 0 := pi_ne_zero
+  have hp2 : (1 : ℝ) - 2 * (π / 4) / π = 1 / 2 := by
+    field_simp
+    ring
+  have hk : 0 < numHashes P.length (1 - 2 * (π / 4) / π) := by
+    change 0 < numHashes 2 (1 - 2 * (π / 4) / π)
+    rw [hp2]
+    exact numHashes_two_pos (by norm_num) (by norm_num)
+  have hfar : 2 * (π / 4) ≤ InnerProductGeometry.angle (-e0) u45 := by
+    rw [InnerProductGeometry.angle_neg_left, angle_e0_u45]
+    linarith [pi_pos]
+  have hcoll : measureCollisionProb (stdGaussian (EuclideanSpace ℝ (Fin 2)))
+      (fun r (u : {x : EuclideanSpace ℝ (Fin 2) // x ≠ 0}) => simHash r u.val)
+      ⟨e0, e0_ne_zero⟩ ⟨u45, u45_ne_zero⟩ < 1 := by
+    change measureCollisionProb (stdGaussian (EuclideanSpace ℝ (Fin 2))) simHash e0 u45 < 1
+    rw [simHash_pi_div_four_prob]
+    norm_num
+  refine ⟨?_, ?_⟩
+  · exact measureReal_query_two_eq_none_pos (stdGaussian (EuclideanSpace ℝ (Fin 2)))
+      (fun r (u : {x : EuclideanSpace ℝ (Fin 2) // x ≠ 0}) => simHash r u.val)
+      hk hfar (measurableSet_simHash_eq e0 u45) hcoll
+  · exact measureReal_query_simHash_eq_none_le (θ := π / 4) (c := 2)
+      (by positivity) one_lt_two (by linarith [pi_pos]) (P := P) (q := ⟨u45, u45_ne_zero⟩)
+      (x₀ := ⟨e0, e0_ne_zero⟩) List.mem_cons_self angle_e0_u45.le
 
 /-! ### `uniformInterval`, Cauchy `1`-stability, and `p`-stable LSH -/
 
@@ -292,36 +362,83 @@ example :
   ⟨rho_p2Stable_lt_one (by norm_num) one_pos one_lt_two,
     rho_p1Stable_lt_one (by norm_num) one_pos one_lt_two⟩
 
-/-- Concrete Euclidean `(2, 1)`-near-neighbour query failure bound using `p2StableHash 2`. -/
+/-- Concrete non-vacuous Euclidean `(2, 1)`-near-neighbour query failure bound using
+`p2StableHash 2`: with `P = [e0, 5 • e0]` and `q = 0` (`‖e0 - 0‖ = 1` near,
+`‖5 • e0 - 0‖ = 5 ≥ 2` far), the failure event has strictly positive measure at most
+`exp (-1) + 1 / 3`. -/
 example :
-    let P : List (EuclideanSpace ℝ (Fin 2)) := [e0, 5 • e0]
-    (Measure.pi fun _ : Fin (numTables P.length (p2StableProb 2 1) (p2StableProb 2 (2 * 1))) =>
-        Measure.pi fun _ : Fin (numHashes P.length (p2StableProb 2 (2 * 1))) =>
-          (stdGaussian (EuclideanSpace ℝ (Fin 2))).prod (uniformInterval 2)).real
-        {s | query (andHash (p2StableHash 2) (numHashes P.length (p2StableProb 2 (2 * 1))))
-          (fun x y => 2 * 1 ≤ ‖x - y‖) s
-          (3 * numTables P.length (p2StableProb 2 1) (p2StableProb 2 (2 * 1)))
-          P e0 = none} ≤
-      Real.exp (-1) + 1 / 3 := by
-  intro P
-  exact measureReal_query_p2Stable_eq_none_le (w := 2) (d := 1) (c := 2)
-    (by norm_num) one_pos one_lt_two (P := P) (q := e0) (x₀ := e0) List.mem_cons_self
-    (by simp only [sub_self, norm_zero, zero_le_one])
+    let P : List (EuclideanSpace ℝ (Fin 2)) := [e0, (5 : ℝ) • e0]
+    let μ := Measure.pi fun _ : Fin (numTables P.length (p2StableProb 2 1)
+        (p2StableProb 2 (2 * 1))) =>
+      Measure.pi fun _ : Fin (numHashes P.length (p2StableProb 2 (2 * 1))) =>
+        (stdGaussian (EuclideanSpace ℝ (Fin 2))).prod (uniformInterval 2)
+    let fail := {s | query
+        (andHash (p2StableHash 2) (numHashes P.length (p2StableProb 2 (2 * 1))))
+        (fun x y => 2 * 1 ≤ ‖x - y‖) s
+        (3 * numTables P.length (p2StableProb 2 1) (p2StableProb 2 (2 * 1)))
+        P 0 = none}
+    0 < μ.real fail ∧ μ.real fail ≤ Real.exp (-1) + 1 / 3 := by
+  intro P μ fail
+  have := isProbabilityMeasure_uniformInterval (r := 2) (by norm_num)
+  have hnear : ‖e0 - 0‖ ≤ (1 : ℝ) := by
+    rw [sub_zero, e0_norm]
+  have hfar : (2 : ℝ) * 1 ≤ ‖(5 : ℝ) • e0 - 0‖ := by
+    rw [sub_zero, norm_smul, Real.norm_of_nonneg (by norm_num), e0_norm]
+    norm_num
+  have hk : 0 < numHashes P.length (p2StableProb 2 (2 * 1)) :=
+    numHashes_two_pos (p2StableProb_pos (by norm_num) (by norm_num))
+      ((p2StableProb_strictAnti (by norm_num) le_rfl (by norm_num)).trans_eq
+        (p2StableProb_zero 2))
+  have hcoll : measureCollisionProb
+      ((stdGaussian (EuclideanSpace ℝ (Fin 2))).prod (uniformInterval 2))
+      (p2StableHash 2) e0 0 < 1 := by
+    rw [measureCollisionProb_p2StableHash (by norm_num), sub_zero, e0_norm]
+    exact (p2StableProb_strictAnti (by norm_num) le_rfl one_pos).trans_eq (p2StableProb_zero 2)
+  refine ⟨?_, ?_⟩
+  · exact measureReal_query_two_eq_none_pos
+      ((stdGaussian (EuclideanSpace ℝ (Fin 2))).prod (uniformInterval 2)) (p2StableHash 2)
+      hk hfar (measurableSet_p2StableHash_eq 2 e0 0) hcoll
+  · exact measureReal_query_p2Stable_eq_none_le (w := 2) (d := 1) (c := 2)
+      (by norm_num) one_pos one_lt_two (P := P) (q := 0) (x₀ := e0) List.mem_cons_self hnear
 
-/-- Concrete `\ell_1` `(2, 1)`-near-neighbour query failure bound using `p1StableHash 2`. -/
+/-- Concrete non-vacuous `\ell_1` `(2, 1)`-near-neighbour query failure bound using
+`p1StableHash 2`: with `P = [![0, 0], ![5, 0]]` and `q = ![1, 0]` (`\ell_1` distance `1` near vs
+`4 ≥ 2` far), the failure event has strictly positive measure at most `exp (-1) + 1 / 3`. -/
 example :
     let P : List (Fin 2 → ℝ) := [![0, 0], ![5, 0]]
-    (Measure.pi fun _ : Fin (numTables P.length (p1StableProb 2 1) (p1StableProb 2 (2 * 1))) =>
-        Measure.pi fun _ : Fin (numHashes P.length (p1StableProb 2 (2 * 1))) =>
-          (Measure.pi fun _ : Fin 2 => cauchyMeasure 0 1).prod (uniformInterval 2)).real
-        {s | query (andHash (p1StableHash 2) (numHashes P.length (p1StableProb 2 (2 * 1))))
-          (fun x y => 2 * 1 ≤ ∑ i, |x i - y i|) s
-          (3 * numTables P.length (p1StableProb 2 1) (p1StableProb 2 (2 * 1)))
-          P ![0, 0] = none} ≤
-      Real.exp (-1) + 1 / 3 := by
-  intro P
-  exact measureReal_query_p1Stable_eq_none_le (w := 2) (d := 1) (c := 2)
-    (by norm_num) one_pos one_lt_two (P := P) (q := ![0, 0]) (x₀ := ![0, 0]) List.mem_cons_self
-    (by simp only [sub_self, abs_zero, Finset.sum_const_zero, zero_le_one])
+    let μ := Measure.pi fun _ : Fin (numTables P.length (p1StableProb 2 1)
+        (p1StableProb 2 (2 * 1))) =>
+      Measure.pi fun _ : Fin (numHashes P.length (p1StableProb 2 (2 * 1))) =>
+        (Measure.pi fun _ : Fin 2 => cauchyMeasure 0 1).prod (uniformInterval 2)
+    let fail := {s | query
+        (andHash (p1StableHash 2) (numHashes P.length (p1StableProb 2 (2 * 1))))
+        (fun x y => 2 * 1 ≤ ∑ i, |x i - y i|) s
+        (3 * numTables P.length (p1StableProb 2 1) (p1StableProb 2 (2 * 1)))
+        P ![1, 0] = none}
+    0 < μ.real fail ∧ μ.real fail ≤ Real.exp (-1) + 1 / 3 := by
+  intro P μ fail
+  have := isProbabilityMeasure_uniformInterval (r := 2) (by norm_num)
+  have hdist0 : ∑ i : Fin 2, |(![0, 0] : Fin 2 → ℝ) i - ![1, 0] i| = 1 := by
+    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+    norm_num
+  have hfar : (2 : ℝ) * 1 ≤ ∑ i : Fin 2, |(![5, 0] : Fin 2 → ℝ) i - ![1, 0] i| := by
+    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+    norm_num
+  have hk : 0 < numHashes P.length (p1StableProb 2 (2 * 1)) :=
+    numHashes_two_pos (p1StableProb_pos (by norm_num) (by norm_num))
+      ((p1StableProb_strictAnti (by norm_num) le_rfl (by norm_num)).trans_eq
+        (p1StableProb_zero 2))
+  have hcoll : measureCollisionProb
+      ((Measure.pi fun _ : Fin 2 => cauchyMeasure 0 1).prod (uniformInterval 2))
+      (p1StableHash 2) ![0, 0] ![1, 0] < 1 := by
+    rw [measureCollisionProb_p1StableHash (by norm_num), hdist0]
+    exact (p1StableProb_strictAnti (by norm_num) le_rfl one_pos).trans_eq (p1StableProb_zero 2)
+  refine ⟨?_, ?_⟩
+  · exact measureReal_query_two_eq_none_pos
+      ((Measure.pi fun _ : Fin 2 => cauchyMeasure 0 1).prod (uniformInterval 2)) (p1StableHash 2)
+      hk hfar (measurableSet_p1StableHash_eq 2 ![0, 0] ![1, 0]) hcoll
+  · exact measureReal_query_p1Stable_eq_none_le (w := 2) (d := 1) (c := 2)
+      (by norm_num) one_pos one_lt_two (P := P) (q := ![1, 0]) (x₀ := ![0, 0])
+      List.mem_cons_self hdist0.le
 
 end CslibFrontierTests.LSHContinuous

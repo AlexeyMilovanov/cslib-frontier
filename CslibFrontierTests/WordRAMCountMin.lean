@@ -28,8 +28,9 @@ Exercises:
    with seeds `[0, 7, 11]` (`base = 0`), demonstrating runtime parameterization from the 3-word
    header `[3, 6, 2]` and collision resolution (`query 5 = 0` via row 2).
 3. Non-vacuous end-to-end instantiation of `initRand_wordRAM_accuracy` (on dirty initial memory,
-   `w = 16, base = 10, d = 3, w₀ = 6, M = 3, ε = 1 / 2`, failure probability `≤ 1 / 8`) and
-   `cellProbe_seq_bound` (`31` cells, `O(d)` probes per operation).
+   `w = 16, base = 10, d = 3, w₀ = 6, M = 4, ε = 1 / 4`, strictly positive failure probability
+   `0 < Pr[answer > 7 + (1 / 4) * 14] ≤ 1 / 8`) and `cellProbe_seq_bound` (`31` cells, `O(d)`
+   probes per operation).
 -/
 
 set_option linter.privateModule false
@@ -38,7 +39,7 @@ public section
 
 namespace CslibFrontierTests.WordRAMCountMin
 
-open Cslib Cslib.WordRAM Cslib.DataStructure
+open Cslib Cslib.WordRAM Cslib.DataStructure Cslib.Probability
 open Cslib.DataStructure.CountMin Cslib.DataStructure.CountMin.WordRAM
 open scoped ENNReal
 
@@ -146,7 +147,7 @@ private def dirtyInit : Data rCM where
     if i = rFrontier then 10
     else if i = rKey then 3
     else if i = rVal then 6
-    else if i = rAns then 3
+    else if i = rAns then 4
     else 0
   mem a := a % 256
 
@@ -156,21 +157,24 @@ private def sampleStream : List (Fin (2 ^ 6) × ℕ) :=
 private def sampleQueryKey : Fin (2 ^ 6) := ⟨1, by decide⟩
 
 -- Non-vacuous witness for `initRand_wordRAM_accuracy` with dirty initial memory (`mem a = a % 256`)
--- at `w = 16`, `base = 10`, `d = 3`, `w₀ = 6`, `M = 3`, `ε = 1 / 2` (`4 ≤ 2 ^ 3 * (1 / 2)`) on a
--- positive-frequency key (`key = 1`, `frequency = 7`, `mass = 14`): initialization halts in `171`
+-- at `w = 16`, `base = 10`, `d = 3`, `w₀ = 6`, `M = 4`, `ε = 1 / 4` (`4 ≤ 2 ^ 4 * (1 / 4)`) on a
+-- positive-frequency key (`key = 1`, `frequency = 7`, `mass = 14`): initialization halts in `267`
 -- instructions (`3` `rand` calls), every supported answer satisfies `7 ≤ a` (nontrivial
--- non-underestimation), and error `> 7 + (1 / 2) * 14` has probability `≤ 1 / 8`.
+-- non-underestimation), and the bad event `a > 7 + (1 / 4) * 14 = 10.5` is genuinely attained
+-- (`a = 14` under the all-zero seed bank) with probability strictly in `(0, 1 / 8]`.
 example :
     let prog := initRandCodeStandard.program rBase
-    let initRun := runRand 16 prog (initRandSteps 3 3 + 1) (.running ⟨0, dirtyInit⟩)
+    let initRun := runRand 16 prog (initRandSteps 3 4 + 1) (.running ⟨0, dirtyInit⟩)
     let answerDist : PMF ℕ :=
-      initRun.eval.map (sketchAnswer 10 3 6 3 (by decide) sampleStream sampleQueryKey)
-    RandHaltsWithin 16 prog ⟨0, dirtyInit⟩ 171 ∧
-    RandCallsBounded 16 prog ⟨0, dirtyInit⟩ 171 3 ∧
+      initRun.eval.map (sketchAnswer 10 3 6 4 (by decide) sampleStream sampleQueryKey)
+    let badEvent : Set ℕ := {a : ℕ | (7 : ℝ) + (1 / 4 : ℝ) * (14 : ℕ) < (a : ℝ)}
+    RandHaltsWithin 16 prog ⟨0, dirtyInit⟩ 267 ∧
+    RandCallsBounded 16 prog ⟨0, dirtyInit⟩ 267 3 ∧
     (∀ a ∈ answerDist.support, 7 ≤ a) ∧
-    (answerDist.toOuterMeasure
-      {a : ℕ | (7 : ℝ) + (1 / 2 : ℝ) * (14 : ℕ) < (a : ℝ)}).toReal ≤ (8 : ℝ)⁻¹ := by
-  have hfit : Fits 16 (10 + sketchSpace 3 3) := by decide
+    0 < (answerDist.toOuterMeasure badEvent).toReal ∧
+    (answerDist.toOuterMeasure badEvent).toReal ≤ (8 : ℝ)⁻¹ := by
+  intro prog initRun answerDist badEvent
+  have hfit : Fits 16 (10 + sketchSpace 3 4) := by decide
   have hbdd : dirtyInit.Bounded 16 := by
     refine ⟨fun i => ?_, fun a => ?_⟩
     · fin_cases i <;> decide
@@ -178,16 +182,47 @@ example :
       exact (Nat.mod_lt a (by decide)).trans (by decide)
   have hmass : Fits 16 (CountMin.mass sampleStream) := by decide
   obtain ⟨hHalt, hCalls, _, hNoUnder, hTail⟩ :=
-    initRand_wordRAM_accuracy (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 3)
+    initRand_wordRAM_accuracy (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 4)
       (by decide) (by decide) (by decide) hfit hbdd
       (by decide) (by decide) (by decide) (by decide)
-      sampleStream hmass sampleQueryKey (ε := (1 / 2 : ℝ)) (by norm_num) (by norm_num)
+      sampleStream hmass sampleQueryKey (ε := (1 / 4 : ℝ)) (by norm_num) (by norm_num)
+  have hDist := (initRandCode_standard_spec (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 4)
+      (by decide) (by decide) (by decide) hfit hbdd
+      (by decide) (by decide) (by decide) (by decide)).2.2.2
   have hfreq : CountMin.frequency sampleStream sampleQueryKey = 7 := by decide
   have hm : CountMin.mass sampleStream = 14 := by decide
-  have hsteps : initRandSteps 3 3 + 1 = 171 := by decide
-  refine ⟨hsteps ▸ hHalt, hsteps ▸ hCalls, ?_, ?_⟩
+  have hsteps : initRandSteps 3 4 + 1 = 267 := by decide
+  refine ⟨hsteps ▸ hHalt, hsteps ▸ hCalls, ?_, ?_, ?_⟩
   · simpa only [hfreq] using hNoUnder
-  · simpa only [hfreq, hm, Nat.cast_ofNat, show (2 ^ 3 : ℝ) = 8 by norm_num] using hTail
+  · let f : (Fin 3 → Fin (2 ^ (6 - 1))) → ℕ := fun seeds =>
+      CountMin.estimate (rowHashBank (by decide : 4 ≤ 6) seeds)
+        (CountMin.run (rowHashBank (by decide : 4 ≤ 6) seeds) sampleStream) sampleQueryKey
+    have hlaw : answerDist = (PMF.uniformOfFintype (Fin 3 → Fin (2 ^ (6 - 1)))).map f := by
+      change initRun.eval.map (sketchAnswer 10 3 6 4 (by decide) sampleStream sampleQueryKey) = _
+      rw [← hDist, PMF.map_comp]
+      rfl
+    let seeds₀ : Fin 3 → Fin (2 ^ (6 - 1)) := fun _ => ⟨0, by decide⟩
+    have hf0 : f seeds₀ = 14 := by decide
+    have h14_supp : 14 ∈ answerDist.support := by
+      rw [hlaw, PMF.mem_support_map_iff]
+      refine ⟨seeds₀, ?_, hf0⟩
+      rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+      simp
+    have h14_mem : (14 : ℕ) ∈ badEvent := by
+      change (7 : ℝ) + (1 / 4 : ℝ) * (14 : ℕ) < (14 : ℝ)
+      norm_num
+    have hne0 : answerDist.toOuterMeasure badEvent ≠ 0 := by
+      rw [ne_eq, PMF.toOuterMeasure_apply_eq_zero_iff]
+      exact Set.not_disjoint_iff.2 ⟨14, h14_supp, h14_mem⟩
+    have huniv : answerDist.toOuterMeasure Set.univ = 1 := by
+      rw [PMF.toOuterMeasure_apply_eq_one_iff]
+      exact Set.subset_univ _
+    have hneTop : answerDist.toOuterMeasure badEvent ≠ ⊤ :=
+      ne_top_of_le_ne_top ENNReal.one_ne_top
+        ((answerDist.toOuterMeasure.mono (Set.subset_univ _)).trans_eq huniv)
+    exact ENNReal.toReal_pos hne0 hneTop
+  · simpa only [answerDist, initRun, prog, badEvent, hfreq, hm, Nat.cast_ofNat,
+      show (2 ^ 3 : ℝ) = 8 by norm_num] using hTail
 
 -- Non-vacuous witness for `cellProbe_seq_bound` (`31` cells of width `16`, `O(d)` probes/op) and
 -- `cellProbe_init_probes` (`≤ 15` probes).
