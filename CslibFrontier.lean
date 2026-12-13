@@ -3237,6 +3237,7 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.RotationFromCycles
 public import CslibFrontier.Computability.Distributed.Byzantine.OralMessages
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FiniteWireTables
 public import CslibFrontier.Computability.BranchingProgram.Nondeterministic
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Rename
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pullback
