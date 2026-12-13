@@ -13521,6 +13521,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Synt
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
 public import CslibFrontier.Computability.Complexity.Classes.ModP.PrimePower
+public import CslibFrontier.Crypto.Protocols.HammingPredicatePSI
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker.Reduction
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
 public import CslibFrontier.Computability.Circuit.Boolean.FixedDepthCollapse
