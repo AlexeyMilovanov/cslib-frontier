@@ -10,9 +10,9 @@ Snapshot verified against `origin/main` commit `979cf21b13b7668c4f636d86fedee7f1
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 202 | 162 | 20 | 28 | 0 | 114 | 40 | 12.3% | 9.9% | 19.8% |
 | Theorem | 29 | 29 | 0 | 11 | 0 | 18 | 0 | 0.0% | 0.0% | 0.0% |
-| Lemma | 202 | 94 | 9 | 12 | 0 | 73 | 108 | 9.6% | 4.5% | 53.5% |
+| Lemma | 202 | 94 | 8 | 13 | 0 | 73 | 108 | 8.5% | 4.0% | 53.5% |
 | Exercise | 0 | 0 | 0 | 0 | 0 | 0 | 0 | — | — | — |
-| **Total** | **433** | **285** | **29** | **51** | **0** | **205** | **148** | **10.2%** | **6.7%** | **34.2%** |
+| **Total** | **433** | **285** | **28** | **52** | **0** | **205** | **148** | **9.8%** | **6.5%** | **34.2%** |
 
 ### Rationale for non-reusable items
 
@@ -547,7 +547,7 @@ Concrete parameter-setting and engineering guide illustrating how to instantiate
 | 31.1.4, Claim 31.1.4 (Standard soundness vs. RBR soundness upper bound) | Lemma | 384 / 400 | **Not located.** Not located in `CslibFrontier/Computability/Interactive/RbrKnowledge.lean` or `CslibFrontier/Crypto/Protocols/BCS/` on this snapshot. |
 | 31.1.5, Claim 31.1.5 (Separation between standard soundness and RBR soundness) | Lemma | 385 / 401 | **Not located.** Not located in `CslibFrontier/Computability/Interactive/RbrKnowledge.lean` or `CslibFrontier/Crypto/Protocols/BCS/` on this snapshot. |
 | 31.1.6, Definition 31.1.6 (Round-by-round knowledge soundness of an IOP) | Definition | 386 / 402 | **Partial.** `Cslib.Interactive.Verifier.RbrKnowledgeSound` in [RbrKnowledge.lean](../CslibFrontier/Computability/Interactive/RbrKnowledge.lean) and `Cslib.Crypto.Protocols.BCS.IOPDeterministicRoundByRoundKnowledgeSoundness` in [Protocol.lean](../CslibFrontier/Crypto/Protocols/BCS/ROM/Protocol.lean) formalize straight-line extraction on doomed complete transcripts, which is stronger than Definition 31.1.6's per-round two-phase experiment. |
-| 31.1.7, Claim 31.1.7 (RBR knowledge soundness implies straightline knowledge soundness) | Lemma | 386 / 402 | **Covered.** `Cslib.Interactive.Verifier.RbrKnowledgeSound.toKnowledgeSound` (and `Cslib.Interactive.Verifier.RbrKnowledgeSound.toRbrSound`) in [RbrKnowledge.lean](../CslibFrontier/Computability/Interactive/RbrKnowledge.lean) proves straight-line knowledge soundness with the sum of per-round errors (under the library's `RbrKnowledgeSound` definition). |
+| 31.1.7, Claim 31.1.7 (RBR knowledge soundness implies straightline knowledge soundness) | Lemma | 386 / 402 | **Partial.** `Cslib.Interactive.Verifier.RbrKnowledgeSound.toKnowledgeSound` (and `Cslib.Interactive.Verifier.RbrKnowledgeSound.toRbrSound`) in [RbrKnowledge.lean](../CslibFrontier/Computability/Interactive/RbrKnowledge.lean) proves straight-line knowledge soundness with the sum of per-round errors only under the strictly stronger complete-transcript `RbrKnowledgeSound` definition reusing its fixed straight-line extractor `E`, without Construction 31.1.8 (tracked in #6042, #5293). |
 | 31.1.8, Construction 31.1.8 (Straightline extractor from RBR knowledge extractor) | Definition | 386 / 402 | **Not located.** Not located in `CslibFrontier/Computability/Interactive/RbrKnowledge.lean` or `CslibFrontier/Crypto/Protocols/BCS/` on this snapshot. |
 | 31.2.1, Theorem 31.2.1 (RBR soundness implies state-restoration soundness) | Theorem | 388 / 404 | **Partial.** No explicit state-restoration game is formalized, though `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_bound` in [Soundness.lean](../CslibFrontier/Crypto/Protocols/BCS/ROM/Soundness.lean) achieves the downstream BCS ROM soundness endpoint directly from `IOPRoundByRoundSoundness`. |
 | 31.2.2, Claim 31.2.2 | Lemma | 388 / 404 | **Not reusable.** Proof-internal indicator-variable step (`∃ a ∈ [t+k], X_a = 1`) inside the proof of Theorem 31.2.1. |
