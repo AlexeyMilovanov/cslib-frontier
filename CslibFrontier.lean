@@ -5988,6 +5988,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.KalorkotiFormulaLow
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.WordROM
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeletePrep
+public import CslibFrontier.Computability.Languages.QuotientBy
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
 public import CslibFrontier.Foundations.BooleanAnalysis.Anticoncentration
@@ -12754,6 +12755,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCrossoverLayout
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.GateError
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
+public import CslibFrontier.Computability.Languages.RegularFactors
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Circuit
 public import CslibFrontier.Probability.SubGaussian
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Completeness

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
+public import CslibFrontier.Computability.Languages.QuotientBy
 public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
 import Mathlib.GroupTheory.Perm.Closure
@@ -191,33 +192,12 @@ namespace Language
 
 variable {α : Type u}
 
-/-- The left quotient `L \ M = {y | ∃ x ∈ L, x ++ y ∈ M}` of `M` by the language `L`. -/
-def leftQuotientBy (M L : Language α) : Language α :=
-  {y | ∃ x ∈ L, x ++ y ∈ M}
-
-/-- The right quotient `M / L = {y | ∃ x ∈ L, y ++ x ∈ M}` of `M` by the language `L`. -/
-def rightQuotientBy (M L : Language α) : Language α :=
-  {y | ∃ x ∈ L, y ++ x ∈ M}
-
 variable {L M : Language α}
-
-@[simp]
-theorem mem_leftQuotientBy {y : List α} : y ∈ M.leftQuotientBy L ↔ ∃ x ∈ L, x ++ y ∈ M :=
-  Iff.rfl
-
-@[simp]
-theorem mem_rightQuotientBy {y : List α} : y ∈ M.rightQuotientBy L ↔ ∃ x ∈ L, y ++ x ∈ M :=
-  Iff.rfl
 
 theorem leftQuotient_rightQuotientBy (z : List α) :
     (M.rightQuotientBy L).leftQuotient z = (M.leftQuotient z).rightQuotientBy L := by
   ext y
   simp [List.append_assoc]
-
-@[simp]
-theorem rightQuotientBy_one : M.rightQuotientBy 1 = M := by
-  ext y
-  simp [Language.mem_one]
 
 /-- **State complexity of the right quotient** [Yu1997, §5.1, p. 97]: the right quotient of a
 language by an arbitrary language has at most the state complexity of the former. Since
