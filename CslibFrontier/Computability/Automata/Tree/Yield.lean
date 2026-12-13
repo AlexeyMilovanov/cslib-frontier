@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Automata.Tree.Basic
+public import CslibFrontier.Computability.Automata.Tree.TopDown
 public import Mathlib.Computability.ContextFreeGrammar
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
@@ -17,7 +18,8 @@ import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 
 This module formalizes the characterization of context-free word languages as yields of
 recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Languages*
-[GecsegSteinby1997] (cf. Comon et al., *Tree Automata Techniques and Applications*
+[GecsegSteinby1997] and their open monograph *Tree Automata* [GecsegSteinby2015]
+(`arXiv:1509.06233v1`; cf. Comon et al., *Tree Automata Techniques and Applications*
 [ComonEtAl2008]):
 
 * **`ΣX`-trees and yields** (`RankedAlphabet.withLeaves`, `RTree.yield`, `yieldLanguage`):
@@ -26,26 +28,28 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   yield `[a]`, internal nodes `Sum.inl f` concatenate their children's yields left to right, and
   nullary operator symbols `Sum.inl c` (`A.rank c = 0`) yield the empty word `[]` (`ε`). Without
   nullary operator symbols, every tree has a nonempty yield (`RTree.yield_ne_nil_of_pos_rank`).
-* **Production trees, CFG derivations, and bottom-up recognizability** (`ruleAlphabet`,
+* **Production trees, CFG derivations, and deterministic top-down recognizability** (`ruleAlphabet`,
   `IsDerivationTree`, `derivationTrees`, `derives_iff_exists_isDerivationTree`,
-  `yieldLanguage_derivationTrees`, `isRegular_derivationTrees`,
+  `yieldLanguage_derivationTrees`, `derivationTreesTopDownDFTA`,
+  `language_derivationTreesTopDownDFTA`, `isRegular_derivationTrees`,
   `exists_isRegular_yieldLanguage_of_isContextFree`): indexes the ranked operator alphabet by the
   rules of a `ContextFreeGrammar T` (each rule `r` has rank `r.output.length`, so `ε`-rules are
   nullary operator symbols), proves both directions between `IsDerivationTree` and Mathlib's
-  `ContextFreeGrammar.Derives`, and recognizes `derivationTrees g` with a bottom-up deterministic
-  `TreeAutomaton` (even when `g.NT` is infinite, by restricting states to active nonterminals).
-  The inversion lemmas `isDerivationTree_leaf_iff` and `isDerivationTree_rule_iff` expose the
-  deterministic top-down transition structure; this module proves the bottom-up recognizability
-  and aggregate yield characterization while leaving the deterministic top-down recognizer
-  refinement tracked on #14909 (alongside #14869 and #15115).
+  `ContextFreeGrammar.Derives`, and recognizes `derivationTrees g` with a deterministic top-down
+  finite tree automaton `derivationTreesTopDownDFTA g : TopDownDFTA ((ruleAlphabet g).withLeaves T)`
+  (even when `g.NT` is infinite, by indexing active grammar symbols), from which bottom-up
+  recognizability `isRegular_derivationTrees` follows via `TopDownDFTA.isRegular`
+  ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9; cf. [GecsegSteinby1997]).
 * **Recognizable tree languages have context-free yields** (`NFTA.toCFG`, `NFTA.language_toCFG`,
   `IsRegular.isContextFree_yieldLanguage`): a computable translation from any bottom-up `NFTA`
   over `A.withLeaves T` to a Mathlib `ContextFreeGrammar T` generating the exact yield language,
   turning nullary operator transitions into `ε`-rules [GecsegSteinby1997].
-* **Aggregate characterization** (`isContextFree_iff_exists_isRegular_yield`): a language
-  `L : Language T` over a finite alphabet `T` is context-free if and only if it is the yield of a
-  regular tree language over `A.withLeaves T` for some finite ranked alphabet `A`
-  [GecsegSteinby1997].
+* **Aggregate characterization** (`isContextFree_iff_exists_isRegular_yield`,
+  `isContextFree_iff_exists_topDownDFTA_yield`): a language `L : Language T` over a finite alphabet
+  `T` is context-free if and only if it is the yield of a regular tree language over
+  `A.withLeaves T` for some finite ranked alphabet `A`, and equivalently if and only if it is
+  the yield of a deterministic top-down recognizable (`TopDownDFTA`) tree language
+  ([GecsegSteinby2015], Definition 3.1.1, Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7).
 * **Single-hole context yields** (`Context.leftYield`, `Context.rightYield`,
   `Context.yield_subst`, `Context.leftYield_comp`, `Context.rightYield_comp`,
   `Context.yield_iter`): left and right frontier yields of single-hole `ΣX`-contexts, together
@@ -60,8 +64,9 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
 * `Cslib.Automata.Tree.Context.leftYield`, `Cslib.Automata.Tree.Context.rightYield`: frontier
   yields to the left and right of a single-hole `ΣX`-context's hole.
 * `Cslib.Automata.Tree.ruleAlphabet`, `Cslib.Automata.Tree.IsDerivationTree`,
-  `Cslib.Automata.Tree.derivationTrees`: production-tree ranked alphabet, inductive derivation-tree
-  relation, and derivation-tree language of a Mathlib `ContextFreeGrammar`.
+  `Cslib.Automata.Tree.derivationTrees`, `Cslib.Automata.Tree.derivationTreesTopDownDFTA`:
+  production-tree ranked alphabet, inductive derivation-tree relation, derivation-tree language,
+  and deterministic top-down recognizer of a Mathlib `ContextFreeGrammar`.
 * `Cslib.Automata.Tree.NFTA.toCFG`: computable context-free grammar generating the yield language
   of a bottom-up nondeterministic finite tree automaton.
 
@@ -75,21 +80,26 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   frontier yield laws for single-hole context substitution, composition, and iteration.
 * `Cslib.Automata.Tree.derives_iff_exists_isDerivationTree`,
   `Cslib.Automata.Tree.yieldLanguage_derivationTrees`,
+  `Cslib.Automata.Tree.language_derivationTreesTopDownDFTA`,
   `Cslib.Automata.Tree.isRegular_derivationTrees`,
   `Cslib.Automata.Tree.exists_isRegular_yieldLanguage_of_isContextFree`: exact bridge between CFG
-  derivations and derivation trees, bottom-up recognizability of the derivation-tree language, and
-  the aggregate yield direction [GecsegSteinby1997].
+  derivations and derivation trees, deterministic top-down and regular recognizability of the
+  derivation-tree language ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9), and the aggregate
+  yield direction ([GecsegSteinby2015], Corollary 3.2.10; [GecsegSteinby1997]).
 * `Cslib.Automata.Tree.NFTA.language_toCFG`,
   `Cslib.Automata.Tree.IsRegular.isContextFree_yieldLanguage`: the yield of every regular tree
   language is context-free [GecsegSteinby1997].
-* `Cslib.Automata.Tree.isContextFree_iff_exists_isRegular_yield`: a language over a finite
-  alphabet is context-free if and only if it is the yield of a recognizable tree language
-  [GecsegSteinby1997].
+* `Cslib.Automata.Tree.isContextFree_iff_exists_isRegular_yield`,
+  `Cslib.Automata.Tree.isContextFree_iff_exists_topDownDFTA_yield`: a language over a finite
+  alphabet is context-free if and only if it is the yield of a recognizable
+  ([GecsegSteinby1997]) or equivalently deterministic top-down recognizable ([GecsegSteinby2015],
+  Theorems 3.2.7 and 3.2.9, Corollary 3.2.10) tree language.
 
 ## References
 
 * [F. Gécseg and M. Steinby, *Tree Languages*, in *Handbook of Formal Languages, Volume 3:
   Beyond Words*][GecsegSteinby1997]
+* [F. Gécseg and M. Steinby, *Tree Automata*][GecsegSteinby2015]
 * [H. Comon, M. Dauchet, R. Gilleron, F. Jacquemard, D. Lugiez, C. Löding, S. Tison, and
   M. Tommasi, *Tree Automata Techniques and Applications*][ComonEtAl2008]
 -/
@@ -339,81 +349,128 @@ theorem derives_iff_exists_isDerivationTree {T : Type u} [Fintype T] [DecidableE
   simp [ContextFreeGrammar.mem_language_iff, derives_iff_exists_isDerivationTree,
     derivationTrees]
 
-/-- **Bottom-up recognizability of derivation trees** [GecsegSteinby1997]:
+private def activeSymbols {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT] : Finset (Symbol T g.NT) :=
+  insert (.nonterminal g.initial)
+    ((Finset.univ.image Symbol.terminal) ∪
+      g.rules.biUnion fun r => insert (.nonterminal r.input) r.output.toFinset)
+
+private theorem mem_activeSymbols_initial {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    Symbol.nonterminal g.initial ∈ activeSymbols g := by
+  unfold activeSymbols
+  exact Finset.mem_insert_self _ _
+
+private theorem mem_activeSymbols_output {T : Type u} [Fintype T] [DecidableEq T]
+    {g : ContextFreeGrammar T} [DecidableEq g.NT] {r : ContextFreeRule T g.NT}
+    (hr : r ∈ g.rules) {s : Symbol T g.NT} (hs : s ∈ r.output) :
+    s ∈ activeSymbols g := by
+  unfold activeSymbols
+  exact Finset.mem_insert_of_mem (Finset.mem_union_right _
+    (Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_of_mem (List.mem_toFinset.mpr hs)⟩))
+
+private noncomputable def activeEquiv {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    { s : Symbol T g.NT // s ∈ activeSymbols g } ≃
+      Fin (Fintype.card { s : Symbol T g.NT // s ∈ activeSymbols g }) :=
+  Fintype.equivFin _
+
+/-- A deterministic top-down finite tree automaton (`TopDownDFTA`) recognizing `derivationTrees g`
+([GecsegSteinby2015], Theorem 3.2.9). States index the active grammar symbols of `g` (without
+requiring `g.NT` to be finite); a state `s` accepts a frontier leaf `a` iff `s = .terminal a`, and
+accepts a rule node `r` iff `s = .nonterminal r.input`, dispatching child `i` to state
+`r.output[i]`. -/
+noncomputable def derivationTreesTopDownDFTA {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    TopDownDFTA ((ruleAlphabet g).withLeaves T) where
+  State := Fin (Fintype.card { s : Symbol T g.NT // s ∈ activeSymbols g })
+  init := activeEquiv g ⟨.nonterminal g.initial, mem_activeSymbols_initial g⟩
+  delta q sym :=
+    match sym with
+    | .inr a =>
+        if ((activeEquiv g).symm q).val = .terminal a then some Fin.elim0 else none
+    | .inl r =>
+        if ((activeEquiv g).symm q).val = .nonterminal r.val.input then
+          some fun i : Fin r.val.output.length =>
+            activeEquiv g ⟨r.val.output[i],
+              mem_activeSymbols_output r.property (List.getElem_mem i.isLt)⟩
+        else none
+
+private theorem derivationTreesTopDownDFTA_init {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    (derivationTreesTopDownDFTA g).init =
+      activeEquiv g ⟨.nonterminal g.initial, mem_activeSymbols_initial g⟩ := rfl
+
+private theorem derivationTreesTopDownDFTA_delta_inr {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT]
+    (q : (derivationTreesTopDownDFTA g).State) (a : T) :
+    (derivationTreesTopDownDFTA g).delta q (Sum.inr a) =
+      if ((activeEquiv g).symm q).val = .terminal a then some Fin.elim0 else none := rfl
+
+private theorem derivationTreesTopDownDFTA_delta_inl {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT]
+    (q : (derivationTreesTopDownDFTA g).State) (r : { r // r ∈ g.rules }) :
+    (derivationTreesTopDownDFTA g).delta q (Sum.inl r) =
+      if ((activeEquiv g).symm q).val = .nonterminal r.val.input then
+        some fun i : Fin r.val.output.length =>
+          activeEquiv g ⟨r.val.output[i],
+            mem_activeSymbols_output r.property (List.getElem_mem i.isLt)⟩
+      else none := rfl
+
+private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype T]
+    [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT]
+    (t : RTree ((ruleAlphabet g).withLeaves T))
+    (q : (derivationTreesTopDownDFTA g).State) :
+    (derivationTreesTopDownDFTA g).AcceptsFrom q t ↔
+      IsDerivationTree g ((activeEquiv g).symm q).val t := by
+  induction t generalizing q with
+  | node sym children ih =>
+    rw [TopDownDFTA.acceptsFrom_node]
+    cases sym with
+    | inr a =>
+      rw [isDerivationTree_leaf_iff, derivationTreesTopDownDFTA_delta_inr]
+      split_ifs with h
+      · exact ⟨fun _ => h, fun _ => ⟨Fin.elim0, rfl, fun i => i.elim0⟩⟩
+      · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun h' => absurd h' h⟩
+    | inl r =>
+      rw [isDerivationTree_rule_iff, derivationTreesTopDownDFTA_delta_inl]
+      split_ifs with h
+      · constructor
+        · rintro ⟨qs, hqs, hch⟩
+          obtain rfl := Option.some.inj hqs
+          refine ⟨h, fun i => ?_⟩
+          have h' := (ih i _).mp (hch i)
+          rw [Equiv.symm_apply_apply] at h'
+          exact h'
+        · rintro ⟨_, hch⟩
+          refine ⟨_, rfl, fun i => (ih i _).mpr ?_⟩
+          rw [Equiv.symm_apply_apply]
+          exact hch i
+      · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun ⟨h', _⟩ => absurd h' h⟩
+
+/-- The deterministic top-down finite tree automaton `derivationTreesTopDownDFTA g` recognizes
+`derivationTrees g` ([GecsegSteinby2015], Theorem 3.2.9). -/
+@[simp] theorem language_derivationTreesTopDownDFTA {T : Type u} [Fintype T] [DecidableEq T]
+    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    (derivationTreesTopDownDFTA g).language = derivationTrees g := by
+  ext t
+  rw [TopDownDFTA.mem_language_iff, acceptsFrom_derivationTreesTopDownDFTA_iff,
+    derivationTreesTopDownDFTA_init, Equiv.symm_apply_apply]
+  rfl
+
+/-- **Recognizability of derivation trees** ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9):
 the set of derivation trees of any context-free grammar `g` over a finite alphabet `T` is a
-regular (recognizable) tree language, witnessed directly by a bottom-up deterministic finite tree
-automaton whose states track active nonterminals and terminals of `g` (without requiring `g.NT` to
-be finite). The deterministic top-down recognizer refinement remains tracked on #14909 (alongside
-#14869 and #15115). -/
+regular (recognizable) tree language, following directly from deterministic top-down
+recognizability (`derivationTreesTopDownDFTA`, `TopDownDFTA.isRegular`). -/
 theorem isRegular_derivationTrees {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    IsRegular (derivationTrees g) := by
-  classical
-  let symSet : Finset (Symbol T g.NT) :=
-    insert (.nonterminal g.initial)
-      ((Finset.univ.image Symbol.terminal) ∪
-        g.rules.biUnion fun r => insert (.nonterminal r.input) r.output.toFinset)
-  have hinit : Symbol.nonterminal g.initial ∈ symSet := Finset.mem_insert_self _ _
-  have hterm (a : T) : Symbol.terminal a ∈ symSet :=
-    Finset.mem_insert_of_mem
-      (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (Finset.mem_univ a)))
-  have hinput {r} (hr : r ∈ g.rules) : Symbol.nonterminal r.input ∈ symSet :=
-    Finset.mem_insert_of_mem (Finset.mem_union_right _
-      (Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_self _ _⟩))
-  have hout {r} (hr : r ∈ g.rules) {s} (hs : s ∈ r.output) : s ∈ symSet :=
-    Finset.mem_insert_of_mem (Finset.mem_union_right _
-      (Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_of_mem (List.mem_toFinset.mpr hs)⟩))
-  let e : { s // s ∈ symSet } ≃ Fin (Fintype.card { s // s ∈ symSet }) := Fintype.equivFin _
-  let enc (s : Symbol T g.NT) : Option (Fin (Fintype.card { s // s ∈ symSet })) :=
-    if hs : s ∈ symSet then some (e ⟨s, hs⟩) else none
-  have henc_inj (s₁ s₂ : Symbol T g.NT) (hEq : enc s₁ = enc s₂) (hne : enc s₁ ≠ none) :
-      s₁ = s₂ := by
-    simp only [enc] at hEq hne
-    split_ifs at hEq hne
-    · exact congrArg Subtype.val (e.injective (Option.some.inj hEq))
-    · exact (hne rfl).elim
-  let M : TreeAutomaton ((ruleAlphabet g).withLeaves T) :=
-    { State := Option (Fin (Fintype.card { s // s ∈ symSet }))
-      delta := fun sym qs =>
-        match sym with
-        | .inr a => enc (.terminal a)
-        | .inl r =>
-            if ∀ i : Fin r.val.output.length, qs i = enc r.val.output[i] then
-              enc (.nonterminal r.val.input)
-            else none
-      accept := { enc (.nonterminal g.initial) } }
-  have heval (t : RTree ((ruleAlphabet g).withLeaves T)) (s : Symbol T g.NT) (hs : enc s ≠ none) :
-      M.eval t = enc s ↔ IsDerivationTree g s t := by
-    induction t generalizing s with
-    | node sym children ih =>
-      cases sym with
-      | inr a =>
-        change enc (.terminal a) = enc s ↔ IsDerivationTree g s (.node (Sum.inr a) children)
-        rw [isDerivationTree_leaf_iff]
-        exact ⟨fun h => (henc_inj _ _ h (by simp [enc, hterm a])).symm, fun h => h ▸ rfl⟩
-      | inl r =>
-        have hch_iff (i : Fin r.val.output.length) :
-            M.eval (children i) = enc r.val.output[i] ↔
-              IsDerivationTree g r.val.output[i] (children i) :=
-          ih i r.val.output[i] (by simp [enc, hout r.property (List.getElem_mem i.isLt)])
-        simp only [TreeAutomaton.eval_node, M]
-        rw [isDerivationTree_rule_iff]
-        split_ifs with hcond
-        · exact ⟨fun h => ⟨(henc_inj _ _ h (by simp [enc, hinput r.property])).symm,
-            fun i => (hch_iff i).mp (hcond i)⟩, fun ⟨h, _⟩ => h ▸ rfl⟩
-        · exact ⟨fun h => absurd h.symm hs,
-            fun ⟨_, hch⟩ => absurd (fun i => (hch_iff i).mpr (hch i)) hcond⟩
-  refine ⟨M, Set.ext fun t => ?_⟩
-  change M.eval t ∈ ({ enc (.nonterminal g.initial) } : Finset _) ↔
-    IsDerivationTree g (.nonterminal g.initial) t
-  rw [Finset.mem_singleton]
-  exact heval t (.nonterminal g.initial) (by simp [enc, hinit])
+    IsRegular (derivationTrees g) :=
+  language_derivationTreesTopDownDFTA g ▸ (derivationTreesTopDownDFTA g).isRegular
 
 /-- **Context-free languages are yields of recognizable tree languages** [GecsegSteinby1997]:
-every context-free language over a finite alphabet `T` is the yield of a bottom-up recognizable
-(regular) tree language over `A.withLeaves T` for some finite ranked alphabet `A` (the aggregate
-yield direction; the deterministic top-down recognizer refinement remains tracked on #14909
-alongside #14869 and #15115). -/
+every context-free language over a finite alphabet `T` is the yield of a recognizable (regular)
+tree language over `A.withLeaves T` for some finite ranked alphabet `A` (in fact recognized by the
+deterministic top-down automaton `derivationTreesTopDownDFTA`). -/
 theorem exists_isRegular_yieldLanguage_of_isContextFree {T : Type u} [Fintype T] [DecidableEq T]
     {L : Language T} (hL : L.IsContextFree) :
     ∃ (A : RankedAlphabet.{u}) (K : Set (RTree (A.withLeaves T))),
@@ -556,6 +613,24 @@ theorem isContextFree_iff_exists_isRegular_yield {T : Type u} [Fintype T] [Decid
         IsRegular K ∧ yieldLanguage K = L :=
   ⟨exists_isRegular_yieldLanguage_of_isContextFree,
     fun ⟨_, _, hK, hEq⟩ => hEq ▸ hK.isContextFree_yieldLanguage⟩
+
+/-- **Context-free languages as yields of deterministic top-down recognizable tree languages**
+([GecsegSteinby2015], Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7): a word language
+`L : Language T` over a finite alphabet `T` is context-free if and only if it is the yield of a
+tree language recognized by a deterministic top-down finite tree automaton (`TopDownDFTA`) over
+`A.withLeaves T` for some finite ranked alphabet `A`. -/
+theorem isContextFree_iff_exists_topDownDFTA_yield {T : Type u} [Fintype T] [DecidableEq T]
+    (L : Language T) :
+    L.IsContextFree ↔
+      ∃ (A : RankedAlphabet.{u}) (M : TopDownDFTA (A.withLeaves T)),
+        yieldLanguage M.language = L := by
+  constructor
+  · classical
+    rintro ⟨g, rfl⟩
+    exact ⟨ruleAlphabet g, derivationTreesTopDownDFTA g,
+      by rw [language_derivationTreesTopDownDFTA, yieldLanguage_derivationTrees]⟩
+  · rintro ⟨_, M, rfl⟩
+    exact M.isRegular.isContextFree_yieldLanguage
 
 /-! ### Single-Hole Context Yields -/
 
@@ -745,5 +820,47 @@ private example :
       cases u
       simp at hy
     | inr b => cases b <;> simp_all [N]
+
+-- Witness 5: deterministic top-down recognizer `derivationTreesTopDownDFTA` on `S → ε | a S b`,
+-- accepting valid `ε` and `[true, false]` derivation trees while rejecting swapped terminals.
+private example :
+    let rε : ContextFreeRule Bool Unit := ⟨(), []⟩
+    let rStep : ContextFreeRule Bool Unit :=
+      ⟨(), [.terminal true, .nonterminal (), .terminal false]⟩
+    let g : ContextFreeGrammar Bool :=
+      { NT := Unit
+        initial := ()
+        rules := {rε, rStep} }
+    let rε' : { r // r ∈ g.rules } := ⟨rε, Finset.mem_insert_self _ _⟩
+    let rStep' : { r // r ∈ g.rules } :=
+      ⟨rStep, Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩
+    let tε : RTree ((ruleAlphabet g).withLeaves Bool) := .node (Sum.inl rε') Fin.elim0
+    let tPair : RTree ((ruleAlphabet g).withLeaves Bool) :=
+      .node (Sum.inl rStep')
+        ![.node (Sum.inr true) Fin.elim0, tε, .node (Sum.inr false) Fin.elim0]
+    let tBad : RTree ((ruleAlphabet g).withLeaves Bool) :=
+      .node (Sum.inl rStep')
+        ![.node (Sum.inr false) Fin.elim0, tε, .node (Sum.inr true) Fin.elim0]
+    tε ∈ (derivationTreesTopDownDFTA g).language ∧
+    tPair ∈ (derivationTreesTopDownDFTA g).language ∧
+    tBad ∉ (derivationTreesTopDownDFTA g).language ∧
+    tε.yield = [] ∧
+    tPair.yield = [true, false] ∧
+    yieldLanguage (derivationTreesTopDownDFTA g).language = g.language := by
+  intro rε rStep g rε' rStep' tε tPair tBad
+  have htε : IsDerivationTree g (.nonterminal ()) tε := .rule rε' Fin.elim0 fun i => i.elim0
+  have htPair : IsDerivationTree g (.nonterminal ()) tPair := by
+    refine .rule rStep' _ fun i => ?_
+    match i with
+    | ⟨0, _⟩ => exact .terminal true Fin.elim0
+    | ⟨1, _⟩ => exact htε
+    | ⟨2, _⟩ => exact .terminal false Fin.elim0
+  have htBad : ¬ IsDerivationTree g (.nonterminal ()) tBad := by
+    intro h
+    rcases (isDerivationTree_rule_iff (g := g)).mp h with ⟨_, hch⟩
+    have h0 := (isDerivationTree_leaf_iff (g := g)).mp (hch ⟨0, by decide⟩)
+    cases h0
+  rw [language_derivationTreesTopDownDFTA]
+  exact ⟨htε, htPair, htBad, rfl, rfl, yieldLanguage_derivationTrees g⟩
 
 end Cslib.Automata.Tree
