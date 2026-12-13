@@ -9736,6 +9736,7 @@ public import CslibFrontier.Crypto.Computational.HigherResiduosity
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
 public import CslibFrontier.Probability.BilinearFingerprint
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrid
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointRotation
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotAccounting
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Augment
