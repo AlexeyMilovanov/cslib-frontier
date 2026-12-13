@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.VCDimension
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Winnow
-import CslibFrontier.MachineLearning.PACLearning.VCDimension
-import Mathlib.Data.Fintype.EquivFin
+public import CslibFrontier.MachineLearning.PACLearning.VCDimension
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.VCDimension
 
 /-!
 # Optimal mistake bounds for monotone disjunctions

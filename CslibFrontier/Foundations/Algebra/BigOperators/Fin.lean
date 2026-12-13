@@ -23,7 +23,8 @@ A finite-vector sum agrees with a shorter range sum when all omitted summands va
 `Finset.sum_range_mul_blocks` splits a range into consecutive blocks, and
 `Finset.sum_range_mul_div` sums a function that is constant on each block.
 `Finset.two_mul_sum_range_natCast_succ` computes the sum of the first positive integers
-without division.
+without division. `Fin.sum_filter_lt_eq_sum_fin`, `Fin.sum_ite_lt_eq_sum_fin`, and
+`Fin.card_filter_lt` reindex prefix subsets `{s : Fin n | s.val < m}` onto `Fin m`.
 `sum_univ_adjacent_differences` telescopes differences along a sequence of indexed pairs.
 `sum_univ_smul_by_parts_prefix` and `sum_univ_smul_by_parts_tail` express summation by parts
 using cumulative sums from the left or from the right.
@@ -62,6 +63,29 @@ theorem Finset.two_mul_sum_range_natCast_succ {R : Type*} [Semiring R] (n : ℕ)
   exact hcast
 
 namespace Fin
+
+/-- Reindex a sum over `{s : Fin n | s.val < m}` (`m ≤ n`) as a sum over `Fin m`. -/
+theorem sum_filter_lt_eq_sum_fin {M : Type*} [AddCommMonoid M] {m n : ℕ} (hm : m ≤ n)
+    (f : Fin n → M) :
+    ∑ s ∈ univ.filter (fun s : Fin n => (s : ℕ) < m), f s =
+      ∑ r : Fin m, f ⟨r.val, r.isLt.trans_le hm⟩ :=
+  (sum_bij (fun (r : Fin m) _ => ⟨r.val, r.isLt.trans_le hm⟩)
+    (fun r _ => mem_filter.mpr ⟨mem_univ _, r.isLt⟩)
+    (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
+    (fun s hs => ⟨⟨s.val, (mem_filter.mp hs).2⟩, mem_univ _, rfl⟩)
+    (fun _ _ => rfl)).symm
+
+/-- Reindex a sum over `s : Fin n` guarded by `s.val < m` (`m ≤ n`) as a sum over `Fin m`. -/
+theorem sum_ite_lt_eq_sum_fin {M : Type*} [AddCommMonoid M] {m n : ℕ} (hm : m ≤ n)
+    (f : Fin n → M) :
+    ∑ s : Fin n, (if (s : ℕ) < m then f s else 0) =
+      ∑ r : Fin m, f ⟨r.val, r.isLt.trans_le hm⟩ := by
+  rw [← sum_filter, sum_filter_lt_eq_sum_fin hm f]
+
+/-- The number of `s : Fin n` with `s.val < m` (`m ≤ n`) is `m`. -/
+theorem card_filter_lt {m n : ℕ} (hm : m ≤ n) :
+    (univ.filter fun s : Fin n => (s : ℕ) < m).card = m := by
+  simpa [sum_const] using sum_filter_lt_eq_sum_fin hm (fun _ : Fin n => (1 : ℕ))
 
 /-- A sum over `Fin n` of a function vanishing from `k` on is a sum over `range k`. -/
 theorem sum_eq_sum_range_of_eq_zero {M : Type*} [AddCommMonoid M] {n k : ℕ} (hk : k ≤ n)

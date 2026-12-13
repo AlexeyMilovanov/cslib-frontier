@@ -240,6 +240,13 @@ theorem littlestoneDim_mono {C C' : ConceptClass α β} (h : C ⊆ C') :
   le_antisymm
     (littlestoneDim_le_iff.mpr fun _ hd => absurd hd.nonempty Set.not_nonempty_empty) bot_le
 
+/-- Any concept class of positive Littlestone dimension is nonempty. -/
+theorem nonempty_of_littlestoneDim_pos {C : ConceptClass α β} (h : 0 < littlestoneDim C) :
+    C.Nonempty := by
+  by_contra hempty
+  rw [Set.not_nonempty_iff_eq_empty] at hempty
+  simp [hempty] at h
+
 /-- If `y₀ ≠ y₁` and both restrictions of `C` at `(x, y₀)` and `(x, y₁)` are nonempty, the
 Littlestone dimension of `C` exceeds the smaller of their dimensions: complete trees for both
 combine under a root labelled `(x, y₀, y₁)`. -/

@@ -130,6 +130,14 @@ theorem expectedMistakes_append (A : RandomizedLearner α) (S₁ S₂ : List (α
     simp only [Fin.val_natAdd, htake, hget]
     rfl
 
+/-- Appending a single labelled example adds the probability of erring on it to
+`expectedMistakes`. -/
+theorem expectedMistakes_append_singleton (A : RandomizedLearner α)
+    (S : List (α × Bool)) (x : α) (y : Bool) :
+    expectedMistakes A (S ++ [(x, y)]) = expectedMistakes A S + (A S x (!y)).toReal := by
+  rw [expectedMistakes_append]
+  simp [expectedMistakes_eq]
+
 /-- A deterministic learner as a randomized learner. -/
 noncomputable def OnlineLearner.toRandomized (A : OnlineLearner α Bool) : RandomizedLearner α :=
   fun h x => PMF.pure (A h x)
@@ -181,6 +189,15 @@ theorem mistakes_eq_sum_expertLoss (E : ι → OnlineLearner α Bool) (S : List 
   refine Finset.sum_congr rfl fun t _ => ?_
   simp only [expertLoss, dite_eq_left t.isLt]
   split_ifs <;> simp_all
+
+/-- On a sequence `S` of length at most `T`, an expert's mistakes equal the `T`-round sum of
+`expertLoss E S`. -/
+theorem mistakes_eq_sum_expertLoss_of_le (E : ι → OnlineLearner α Bool) {T : ℕ}
+    (S : List (α × Bool)) (hS : S.length ≤ T) (i : ι) :
+    (mistakes (E i) S : ℝ) = ∑ t ∈ range T, expertLoss E S t i := by
+  rw [mistakes_eq_sum_expertLoss]
+  exact Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht =>
+    expertLoss_eq_zero_of_le E S (by simpa using ht) i
 
 variable [Fintype ι]
 
@@ -235,6 +252,29 @@ theorem expectedMistakes_hedgeLearner [Nonempty ι] (η : ℝ) (E : ι → Onlin
   simp only [expertLoss, dite_eq_left t.isLt]
   cases E i (S.take t) S[t].1 <;> cases S[t].2 <;> simp
 
+/-- On a sequence `S` of length at most `T`, `expectedMistakes` of `hedgeLearner` equals the
+`T`-round padded experts loss (since `expertLoss E S` vanishes for `t ≥ S.length`). -/
+theorem expectedMistakes_hedgeLearner_of_le [Nonempty ι] (η : ℝ) (E : ι → OnlineLearner α Bool)
+    {T : ℕ} (S : List (α × Bool)) (hS : S.length ≤ T) :
+    expectedMistakes (hedgeLearner η E) S =
+      ∑ t ∈ range T, ∑ i, Experts.prob (Experts.hedgeFactor η) (expertLoss E S) t i *
+        expertLoss E S t i := by
+  rw [expectedMistakes_hedgeLearner]
+  exact Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht => by
+    simp [expertLoss_eq_zero_of_le E S (by simpa using ht)]
+
+/-- With a single expert (`Subsingleton ι`), `hedgeLearner` follows it with zero regret. -/
+theorem expectedMistakes_hedgeLearner_subsingleton [Nonempty ι] [Subsingleton ι] (η : ℝ)
+    (E : ι → OnlineLearner α Bool) (S : List (α × Bool)) (i : ι) :
+    expectedMistakes (hedgeLearner η E) S = mistakes (E i) S := by
+  rw [expectedMistakes_hedgeLearner, mistakes_eq_sum_expertLoss]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  have hpos : ∀ s < t, ∀ k, 0 < Experts.hedgeFactor η (expertLoss E S s k) :=
+    fun _ _ _ => hedgeFactor_pos _ _
+  have hp := Experts.sum_prob (ι := ι) (φ := Experts.hedgeFactor η) (ℓ := expertLoss E S) hpos
+  rw [Fintype.sum_subsingleton _ i] at hp ⊢
+  rw [hp, one_mul]
+
 /-- **Regret of Hedge over deterministic experts.** For `N` experts and a horizon `T` with
 `log N ≤ T`, on every labelled sequence of at most `T` rounds, Hedge with learning rate
 `√(log N / T)` makes at most `mistakes (E i) S + 2 √(T log N)` expected mistakes, for every expert
@@ -243,29 +283,15 @@ theorem expectedMistakes_hedgeLearner_le [Nonempty ι] (E : ι → OnlineLearner
     (hT : Real.log (Fintype.card ι) ≤ T) (S : List (α × Bool)) (hS : S.length ≤ T) (i : ι) :
     expectedMistakes (hedgeLearner (√(Real.log (Fintype.card ι) / T)) E) S ≤
       mistakes (E i) S + 2 * √(T * Real.log (Fintype.card ι)) := by
-  have hpad : ∀ f : ℕ → ℝ, (∀ t, S.length ≤ t → f t = 0) →
-      ∑ t ∈ range S.length, f t = ∑ t ∈ range T, f t := fun f hf =>
-    Finset.sum_subset (Finset.range_subset_range.mpr hS) fun t _ ht =>
-      hf t (by simpa using ht)
-  rw [expectedMistakes_hedgeLearner, mistakes_eq_sum_expertLoss,
-    hpad _ fun t ht => by simp [expertLoss_eq_zero_of_le E S ht],
-    hpad _ fun t ht => expertLoss_eq_zero_of_le E S ht i]
-  have hloss : ∀ s < T, ∀ j, |expertLoss E S s j| ≤ 1 := fun s _ j => by
-    have h := expertLoss_mem_Icc E S s j
-    exact abs_le.mpr ⟨by linarith [h.1], h.2⟩
   rcases Nat.lt_or_eq_of_le (Fintype.card_pos (α := ι)) with h2 | h1
-  · exact Experts.hedge_regret_le_sqrt (by omega) hT hloss i
-  · -- A single expert: Hedge follows it.
-    have hsub : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp h1.symm.le
-    have hp : ∀ η t j, Experts.prob (Experts.hedgeFactor η) (expertLoss E S) t j = 1 :=
-      fun η t j => by
-      have := Experts.sum_prob (ι := ι) (φ := Experts.hedgeFactor η) (ℓ := expertLoss E S)
-        (t := t) fun _ _ _ => hedgeFactor_pos _ _
-      rwa [Fintype.sum_subsingleton _ j] at this
-    have hlog : Real.log (Fintype.card ι) = 0 := by
-      rw [← h1, Nat.cast_one, Real.log_one]
-    rw [hlog, mul_zero, Real.sqrt_zero, mul_zero, add_zero]
-    exact le_of_eq (Finset.sum_congr rfl fun t _ => by
-      rw [Fintype.sum_subsingleton _ i, hp, one_mul])
+  · rw [expectedMistakes_hedgeLearner_of_le _ E S hS, mistakes_eq_sum_expertLoss_of_le E S hS i]
+    have hloss : ∀ s < T, ∀ j, |expertLoss E S s j| ≤ 1 := fun s _ j => by
+      have h := expertLoss_mem_Icc E S s j
+      exact abs_le.mpr ⟨by linarith [h.1], h.2⟩
+    exact Experts.hedge_regret_le_sqrt (by omega) hT hloss i
+  · have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp h1.symm.le
+    have hlog : Real.log (Fintype.card ι) = 0 := by rw [← h1, Nat.cast_one, Real.log_one]
+    rw [expectedMistakes_hedgeLearner_subsingleton, hlog, mul_zero, Real.sqrt_zero, mul_zero,
+      add_zero]
 
 end Cslib.MachineLearning.OnlineLearning.MistakeBound

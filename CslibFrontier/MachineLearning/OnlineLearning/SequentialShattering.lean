@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlest
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Sequential Shattering and Sequential Covering Bounds
@@ -44,6 +43,8 @@ dimension at most `d`.
 * `Cslib.MachineLearning.OnlineLearning.finClassToReal`,
   `Cslib.MachineLearning.OnlineLearning.boolClassToReal`: real-valued embeddings of
   `Fin n`-valued and `Bool`-valued function classes.
+* `Cslib.MachineLearning.OnlineLearning.IsSeqTreeCover`: zero-cover predicate for a family of
+  label trees over an instance tree `x`.
 * `Cslib.MachineLearning.OnlineLearning.seqCoverSum`: the combinatorial sequential covering
   bound `∑ i ∈ range (d + 1), n.choose i * K ^ i`.
 
@@ -440,19 +441,21 @@ private theorem exists_padded_enum {γ : Type*} [Inhabited γ] {B : ℕ} (S : Fi
   simp only [idx.isLt, ↓reduceDIte, Fin.eta]
   exact congrArg Subtype.val (e.apply_symm_apply ⟨u, hu⟩)
 
+/-- A finite set `V` of depth-`n` label trees is a **sequential `0`-cover** of `H` on an instance
+tree `x` if for every `h ∈ H` and sign path `ε : Fin n → Bool`, some `v ∈ V` agrees with `h ∘ x`
+at every depth along `ε` [RakhlinSridharanTewari2015]. -/
+@[expose] def IsSeqTreeCover {α β : Type*} {n : ℕ} (H : Set (α → β)) (x : SeqTree α n)
+    (V : Finset (SeqTree β n)) : Prop :=
+  ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n, v.evalPath ε i = h (x.evalPath ε i)
+
 /-- Pair left and right depth-`n` subtree covers for a fixed root label `b` into at most
 `B` depth-`(n + 1)` trees whenever `VL.card ≤ B` and `VR.card ≤ B`. -/
 private theorem pair_branch_covers {α β : Type*} [Inhabited β] {n B : ℕ} (r : α) (b : β)
     {xL xR : SeqTree α n} {H : Set (α → β)} (hroot : ∀ h ∈ H, h r = b)
     {VL VR : Finset (SeqTree β n)} (hL : VL.card ≤ B) (hR : VR.card ≤ B)
-    (hcL : ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ u ∈ VL, ∀ j : Fin n,
-      u.evalPath ε j = h (xL.evalPath ε j))
-    (hcR : ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ w ∈ VR, ∀ j : Fin n,
-      w.evalPath ε j = h (xR.evalPath ε j)) :
+    (hcL : IsSeqTreeCover H xL VL) (hcR : IsSeqTreeCover H xR VR) :
     ∃ V : Finset (SeqTree β (n + 1)),
-      V.card ≤ B ∧
-      ∀ h ∈ H, ∀ ε : Fin (n + 1) → Bool, ∃ v ∈ V, ∀ i : Fin (n + 1),
-        v.evalPath ε i = h ((SeqTree.branch r xL xR).evalPath ε i) := by
+      V.card ≤ B ∧ IsSeqTreeCover H (.branch r xL xR) V := by
   classical
   obtain ⟨fL, hfL⟩ := exists_padded_enum VL hL
   obtain ⟨fR, hfR⟩ := exists_padded_enum VR hR
@@ -508,9 +511,7 @@ private theorem exists_seqTree_cover_of_not_seqFatShatters {α : Type*} (K : ℕ
       (_hH : ∀ t : SeqTree α (d + 1), ¬ SeqFatShatters (finClassToReal H) 1 t)
       (x : SeqTree α n),
       ∃ V : Finset (SeqTree (Fin (K + 1)) n),
-        V.card ≤ seqCoverSum K n d ∧
-        ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
-          v.evalPath ε i = h (x.evalPath ε i)
+        V.card ≤ seqCoverSum K n d ∧ IsSeqTreeCover H x V
   | 0, _, _, _, .nil =>
     ⟨{.nil}, by simp, fun _ _ _ => ⟨.nil, Finset.mem_singleton_self _, fun i => i.elim0⟩⟩
   | n + 1, 0, H, hH, .branch r xL xR => by
@@ -541,8 +542,7 @@ private theorem exists_seqTree_cover_of_not_seqFatShatters {α : Type*} (K : ℕ
       exact eq_of_seqFatShatters_root_fibers hH r ht ht'
     have hper : ∀ b : Fin (K + 1), ∃ Vb : Finset (SeqTree (Fin (K + 1)) (n + 1)),
         Vb.card ≤ seqCoverSum K n (if b = bStar then d + 1 else d) ∧
-        ∀ h ∈ Hj b, ∀ ε : Fin (n + 1) → Bool, ∃ v ∈ Vb, ∀ i : Fin (n + 1),
-          v.evalPath ε i = h ((SeqTree.branch r xL xR).evalPath ε i) := fun b => by
+        IsSeqTreeCover (Hj b) (.branch r xL xR) Vb := fun b => by
       let d' : ℕ := if b = bStar then d + 1 else d
       have hHb : ∀ t : SeqTree α (d' + 1), ¬ SeqFatShatters (finClassToReal (Hj b)) 1 t := by
         by_cases hb : b = bStar
@@ -572,9 +572,7 @@ theorem exists_seqTree_cover_of_seqFatDim_le {α : Type*} {K n d : ℕ}
     {H : Set (α → Fin (K + 1))} (hdim : seqFatDim (finClassToReal H) 1 ≤ d)
     (x : SeqTree α n) :
     ∃ V : Finset (SeqTree (Fin (K + 1)) n),
-      V.card ≤ seqCoverSum K n d ∧
-      ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
-        v.evalPath ε i = h (x.evalPath ε i) := by
+      V.card ≤ seqCoverSum K n d ∧ IsSeqTreeCover H x V := by
   refine exists_seqTree_cover_of_not_seqFatShatters K n d (fun t ht => ?_) x
   exact Nat.not_succ_le_self d (Nat.cast_le.mp (ht.le_seqFatDim.trans hdim))
 
@@ -586,9 +584,7 @@ theorem exists_seqTree_cover_le_exp_pow {α : Type*} {K n d : ℕ} (hK : 1 ≤ K
     {H : Set (α → Fin (K + 1))} (hdim : seqFatDim (finClassToReal H) 1 ≤ d)
     (x : SeqTree α n) :
     ∃ V : Finset (SeqTree (Fin (K + 1)) n),
-      (V.card : ℝ) ≤ (Real.exp 1 * K * n / d) ^ d ∧
-      ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
-        v.evalPath ε i = h (x.evalPath ε i) := by
+      (V.card : ℝ) ≤ (Real.exp 1 * K * n / d) ^ d ∧ IsSeqTreeCover H x V := by
   obtain ⟨V, hVc, hcov⟩ := exists_seqTree_cover_of_seqFatDim_le hdim x
   exact ⟨V, (Nat.cast_le.mpr hVc).trans (seqCoverSum_le_exp_mul_div_pow hK hdn), hcov⟩
 
@@ -600,9 +596,7 @@ theorem exists_seqTree_cover_le_exp_pow {α : Type*} {K n d : ℕ} (hK : 1 ≤ K
 theorem exists_bool_seqTree_cover_of_littlestoneDim_le {α : Type*} {n d : ℕ}
     {H : Set (α → Bool)} (hdim : littlestoneDim H ≤ d) (x : SeqTree α n) :
     ∃ V : Finset (SeqTree Bool n),
-      V.card ≤ ∑ i ∈ Finset.range (d + 1), n.choose i ∧
-      ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
-        v.evalPath ε i = h (x.evalPath ε i) := by
+      V.card ≤ ∑ i ∈ Finset.range (d + 1), n.choose i ∧ IsSeqTreeCover H x V := by
   classical
   let toFin : Bool → Fin 2 := fun b => if b then 1 else 0
   let ofFin : Fin 2 → Bool := fun k => decide (k = 1)
@@ -630,9 +624,7 @@ size at most `(e * n / d) ^ d`. -/
 theorem exists_bool_seqTree_cover_le_exp_pow {α : Type*} {n d : ℕ} (hdn : d ≤ n)
     {H : Set (α → Bool)} (hdim : littlestoneDim H ≤ d) (x : SeqTree α n) :
     ∃ V : Finset (SeqTree Bool n),
-      (V.card : ℝ) ≤ (Real.exp 1 * n / d) ^ d ∧
-      ∀ h ∈ H, ∀ ε : Fin n → Bool, ∃ v ∈ V, ∀ i : Fin n,
-        v.evalPath ε i = h (x.evalPath ε i) := by
+      (V.card : ℝ) ≤ (Real.exp 1 * n / d) ^ d ∧ IsSeqTreeCover H x V := by
   obtain ⟨V, hVc, hcov⟩ := exists_bool_seqTree_cover_of_littlestoneDim_le hdim x
   refine ⟨V, ((Nat.cast_le.mpr hVc).trans_eq (by simp)).trans
     (Cslib.sum_choose_le_exp_one_mul_div_pow hdn), hcov⟩

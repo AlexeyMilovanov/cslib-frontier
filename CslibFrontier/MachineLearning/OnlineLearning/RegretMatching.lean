@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
-public import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
-public import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
+import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -67,8 +66,6 @@ horizon-free, parameter-free **`O(√T)` external and internal/swap regret-match
   `Cslib.MachineLearning.OnlineLearning.Experts.swapRegretOf`,
   `Cslib.MachineLearning.OnlineLearning.Experts.externalRegretOf`: cumulative internal, swap, and
   external regret over `T` rounds.
-* `Cslib.MachineLearning.OnlineLearning.Experts.nonposOrthant`: the closed convex cone
-  `{z : EuclideanSpace ℝ L | ∀ l, z l ≤ 0}`.
 * `Cslib.MachineLearning.OnlineLearning.Experts.regretMatchingStep`,
   `Cslib.MachineLearning.OnlineLearning.Experts.regretMatchingProb`: Blackwell's parameter-free
   external regret-matching learner (`p_t(a) ∝ [R_t(a)]_+`).
@@ -84,10 +81,8 @@ horizon-free, parameter-free **`O(√T)` external and internal/swap regret-match
   `Cslib.MachineLearning.OnlineLearning.Experts.swapRegretOf_le_card_mul_of_pairInternalRegret_le`:
   exact relationships among external, internal, and swap regret ([BlumMansour2007AGT] §4.2 and
   Exercise 4.1).
-* `Cslib.MachineLearning.OnlineLearning.Experts.metricProjection_nonposOrthant`,
-  `Cslib.MachineLearning.OnlineLearning.Experts.blackwell_orthant_potential_le`: Euclidean
-  projection onto `ℝ_{\le 0}^L` and Blackwell's quadratic potential bound ([HartMasColell2000] §3,
-  Figure 2, and Step M1).
+* `Cslib.MachineLearning.OnlineLearning.Experts.blackwell_orthant_potential_le`: Blackwell's
+  quadratic potential bound for `ℝ_{\le 0}^L` ([HartMasColell2000] §3, Figure 2, and Step M1).
 * `Cslib.MachineLearning.OnlineLearning.Experts.regretMatching_externalRegret_le`,
   `Cslib.MachineLearning.OnlineLearning.Experts.regretMatching_externalRegret_le_of_mem_Icc`,
   `Cslib.MachineLearning.OnlineLearning.Experts.regretMatching_externalRegret_le_of_abs_le`:
@@ -120,19 +115,18 @@ section RegretDefs
 variable {ι : Type*}
 
 /-- The single-pair modification rule `switch_i(·, j, k)` of [BlumMansour2007AGT] (§4.4): replaces
-action `j` by `k` and leaves every other action unchanged. -/
-@[expose] def switchAction [DecidableEq ι] (j k x : ι) : ι :=
-  if x = j then k else x
+action `j` by `k` and leaves every other action unchanged (`Function.update id j k`). -/
+@[expose] def switchAction [DecidableEq ι] (j k : ι) : ι → ι :=
+  Function.update id j k
 
-@[simp] theorem switchAction_self [DecidableEq ι] (j k : ι) : switchAction j k j = k :=
-  ite_eq_left rfl
+@[simp] theorem switchAction_self [DecidableEq ι] (j k : ι) : switchAction j k j = k := by
+  simp [switchAction]
 
-theorem switchAction_of_ne [DecidableEq ι] {j k x : ι} (hx : x ≠ j) : switchAction j k x = x :=
-  ite_eq_right hx
+theorem switchAction_of_ne [DecidableEq ι] {j k x : ι} (hx : x ≠ j) : switchAction j k x = x := by
+  simp [switchAction, hx]
 
 @[simp] theorem switchAction_same [DecidableEq ι] (j x : ι) : switchAction j j x = x := by
-  unfold switchAction
-  split_ifs with h <;> simp [h]
+  by_cases h : x = j <;> simp [switchAction, h]
 
 /-- Cumulative **pairwise internal regret** for replacing action `j` with `k` over the first `T`
 rounds ([BlumMansour2007AGT] §4.2; `T` times `D_T^i(j, k)` in [HartMasColell2000] eq. `(2.1b)`,
@@ -223,64 +217,7 @@ end RegretDefs
 
 section BlackwellPotential
 
-/-- The closed convex **nonpositive orthant** `{z ∈ ℝ^L | ∀ l, z l ≤ 0}` in `EuclideanSpace ℝ L`
-([HartMasColell2000] §3, p. 1136, `ℝ_-^L`). -/
-@[expose] def nonposOrthant (L : Type*) : Set (EuclideanSpace ℝ L) :=
-  {z | ∀ l, z l ≤ 0}
-
-variable {L : Type*}
-
-theorem zero_mem_nonposOrthant : (0 : EuclideanSpace ℝ L) ∈ nonposOrthant L :=
-  fun _ => le_rfl
-
-theorem convex_nonposOrthant : Convex ℝ (nonposOrthant L) := by
-  intro x hx y hy a b ha hb _ l
-  simp only [WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  nlinarith [hx l, hy l]
-
-theorem isClosed_nonposOrthant : IsClosed (nonposOrthant L) := by
-  have heq : nonposOrthant L = ⋂ l : L, {z : EuclideanSpace ℝ L | z l ≤ 0} := by
-    ext z
-    simp [nonposOrthant]
-  rw [heq]
-  exact isClosed_iInter fun l => isClosed_le (PiLp.continuous_apply 2 _ l) continuous_const
-
-theorem isComplete_nonposOrthant : IsComplete (nonposOrthant L) :=
-  isClosed_nonposOrthant.isComplete
-
-variable [Fintype L]
-
-/-- **Figure 2** of [HartMasColell2000] (§3, p. 1137): the Euclidean `metricProjection` of `y` onto
-`nonposOrthant L` is the coordinatewise negative part `l ↦ min 0 (y l)`. -/
-theorem metricProjection_nonposOrthant (y : EuclideanSpace ℝ L) :
-    metricProjection (nonposOrthant L) y = WithLp.toLp 2 (fun l => min 0 (y l)) := by
-  have hmem : (WithLp.toLp 2 fun l => min 0 (y l)) ∈ nonposOrthant L :=
-    fun l => min_le_left 0 (y l)
-  rw [metricProjection_eq_iff isComplete_nonposOrthant convex_nonposOrthant hmem]
-  intro z hz
-  rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
-  refine sum_nonpos fun l _ => ?_
-  simp only [WithLp.ofLp_sub, Pi.sub_apply]
-  rcases le_total (y l) 0 with hyl | hyl
-  · rw [min_eq_right hyl, sub_self, mul_zero]
-  · rw [min_eq_left hyl, sub_zero, sub_zero]
-    exact mul_nonpos_of_nonpos_of_nonneg (hz l) hyl
-
-/-- Coordinatewise, subtracting the projection onto `nonposOrthant L` yields the positive part
-`l ↦ max 0 (y l)` ([HartMasColell2000] §3, p. 1137, `λ(D_t) = D_t - [D_t]_- = [D_t]_+`). -/
-theorem sub_metricProjection_nonposOrthant (y : EuclideanSpace ℝ L) :
-    y - metricProjection (nonposOrthant L) y = WithLp.toLp 2 (fun l => max 0 (y l)) := by
-  rw [metricProjection_nonposOrthant]
-  ext l
-  simp only [WithLp.ofLp_sub, Pi.sub_apply]
-  rcases le_total 0 (y l) with h | h
-  · rw [min_eq_left h, max_eq_right h, sub_zero]
-  · rw [min_eq_right h, max_eq_left h, sub_self]
-
-/-- The squared distance of `y` to `nonposOrthant L` equals `∑ l, max 0 (y l) ^ 2`. -/
-theorem norm_sub_metricProjection_nonposOrthant_sq (y : EuclideanSpace ℝ L) :
-    ‖y - metricProjection (nonposOrthant L) y‖ ^ 2 = ∑ l, max 0 (y l) ^ 2 := by
-  rw [sub_metricProjection_nonposOrthant, EuclideanSpace.real_norm_sq_eq]
+variable {L : Type*} [Fintype L]
 
 /-- **Blackwell's quadratic potential bound for the nonpositive orthant** ([Blackwell1956];
 [HartMasColell2000] §3, pp. 1135–1138, and Appendix Step M1, p. 1146): if a sequence of vectors
@@ -288,38 +225,22 @@ theorem norm_sub_metricProjection_nonposOrthant_sq (y : EuclideanSpace ℝ L) :
 `∑ l, max 0 (∑ s ∈ range t, r s l) * r t l ≤ 0` at every round `t < T`, then
 `∑ l, max 0 (∑ t ∈ range T, r t l) ^ 2 ≤ ∑ t ∈ range T, ∑ l, r t l ^ 2`.
 
-The one-step telescope uses the nearest-point property `metricProjection_eq_iff_forall_norm_le` of
-`metricProjection (nonposOrthant L)` and the Hilbert-space expansion `norm_add_sq_real`. -/
+Delegates directly to `Blackwell.blackwell_cone_dist_sq_le_sum` on `nonposOrthant L`. -/
 theorem blackwell_orthant_potential_le {r : ℕ → L → ℝ} {T : ℕ}
     (hB : ∀ t < T, ∑ l, max 0 (∑ s ∈ range t, r s l) * r t l ≤ 0) :
     ∑ l, max 0 (∑ t ∈ range T, r t l) ^ 2 ≤ ∑ t ∈ range T, ∑ l, r t l ^ 2 := by
-  induction T with
-  | zero => simp
-  | succ t ih =>
-    have iht := ih fun s hs => hB s (Nat.lt_succ_of_lt hs)
-    have hBt := hB t (Nat.lt_succ_self t)
-    let Rt : EuclideanSpace ℝ L := WithLp.toLp 2 (fun l => ∑ s ∈ range t, r s l)
-    let rt : EuclideanSpace ℝ L := WithLp.toLp 2 (r t)
-    let Rt1 : EuclideanSpace ℝ L := Rt + rt
-    have hnear : ‖Rt1 - metricProjection (nonposOrthant L) Rt1‖ ≤
-        ‖Rt1 - metricProjection (nonposOrthant L) Rt‖ :=
-      (metricProjection_eq_iff_forall_norm_le isComplete_nonposOrthant convex_nonposOrthant
-        (metricProjection_mem ⟨0, zero_mem_nonposOrthant⟩ isComplete_nonposOrthant
-          convex_nonposOrthant Rt1)).mp rfl _
-        (metricProjection_mem ⟨0, zero_mem_nonposOrthant⟩ isComplete_nonposOrthant
-          convex_nonposOrthant Rt)
-    have hnear_sq : ‖Rt1 - metricProjection (nonposOrthant L) Rt1‖ ^ 2 ≤
-        ‖(Rt - metricProjection (nonposOrthant L) Rt) + rt‖ ^ 2 := by
-      rw [sub_add_eq_add_sub]
-      exact pow_le_pow_left₀ (norm_nonneg _) hnear 2
-    rw [norm_add_sq_real, norm_sub_metricProjection_nonposOrthant_sq Rt1,
-      norm_sub_metricProjection_nonposOrthant_sq Rt, EuclideanSpace.real_norm_sq_eq rt,
-      sub_metricProjection_nonposOrthant, EuclideanSpace.inner_eq_star_dotProduct, star_trivial,
-      dotProduct] at hnear_sq
-    simp only [Rt1, Rt, rt, WithLp.ofLp_add, Pi.add_apply, ← sum_range_succ (r · _),
-      mul_comm (r t _)] at hnear_sq
-    rw [sum_range_succ]
-    linarith
+  let v : ℕ → EuclideanSpace ℝ L := fun t => WithLp.toLp 2 (r t)
+  have hsum (n : ℕ) : ∑ t ∈ range n, v t = WithLp.toLp 2 (fun l => ∑ t ∈ range n, r t l) := by
+    ext l
+    simp [v]
+  have hcone := Blackwell.blackwell_cone_dist_sq_le_sum isComplete_nonposOrthant
+    convex_nonposOrthant zero_mem_nonposOrthant v T fun t ht => by
+      dsimp only
+      rw [hsum t, sub_metricProjection_nonposOrthant, EuclideanSpace.inner_eq_star_dotProduct,
+        star_trivial, dotProduct]
+      simpa only [v, mul_comm (r t _)] using hB t ht
+  rw [distToSet, hsum T, norm_sub_metricProjection_nonposOrthant_sq] at hcone
+  simpa only [v, EuclideanSpace.real_norm_sq_eq] using hcone
 
 /-- Coordinatewise consequence of `blackwell_orthant_potential_le`: every coordinate cumulative sum
 is bounded by `√(∑ t < T, ∑ l, r t l ^ 2)`. -/
@@ -332,21 +253,6 @@ theorem blackwell_orthant_coord_le {r : ℕ → L → ℝ} {T : ℕ}
     _ ≤ √(∑ t ∈ range T, ∑ l, r t l ^ 2) := sqrt_le_sqrt <|
         (single_le_sum (f := fun l => max 0 (∑ t ∈ range T, r t l) ^ 2)
           (fun _ _ => sq_nonneg _) (mem_univ l₀)).trans (blackwell_orthant_potential_le hB)
-
-/-- Finite Cauchy–Schwarz inequality `(∑ l, f l) ^ 2 ≤ |L| * ∑ l, f l ^ 2`, proved via
-`real_inner_le_norm` in `EuclideanSpace ℝ L`. -/
-private theorem sq_sum_le_card_mul_sum_sq (f : L → ℝ) :
-    (∑ l, f l) ^ 2 ≤ Fintype.card L * ∑ l, f l ^ 2 := by
-  let ones : EuclideanSpace ℝ L := WithLp.toLp 2 fun _ => (1 : ℝ)
-  let vf : EuclideanSpace ℝ L := WithLp.toLp 2 f
-  have hcs : |∑ l, f l| ≤ ‖ones‖ * ‖vf‖ :=
-    calc |∑ l, f l| = |⟪ones, vf⟫| := by
-          simp [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, ones, vf]
-      _ ≤ ‖ones‖ * ‖vf‖ := abs_real_inner_le_norm ones vf
-  calc (∑ l, f l) ^ 2 = |∑ l, f l| ^ 2 := (sq_abs _).symm
-    _ ≤ (‖ones‖ * ‖vf‖) ^ 2 := pow_le_pow_left₀ (abs_nonneg _) hcs 2
-    _ = Fintype.card L * ∑ l, f l ^ 2 := by
-        simp [mul_pow, EuclideanSpace.real_norm_sq_eq, ones, vf]
 
 end BlackwellPotential
 
@@ -760,7 +666,8 @@ theorem internalRegretMatching_swapRegret_le [Nonempty ι] {ℓ : ℕ → ι →
         (sum_max_pairInternalRegret_sq_le hℓ)
   have hsq_bd : (∑ j, rPos j) ^ 2 ≤ B ^ 2 * (Fintype.card ι * (Fintype.card ι - 1 : ℕ) * T) :=
     calc (∑ j, rPos j) ^ 2
-        ≤ Fintype.card ι * ∑ j, rPos j ^ 2 := sq_sum_le_card_mul_sum_sq rPos
+        ≤ Fintype.card ι * ∑ j, rPos j ^ 2 := by
+          simpa only [card_univ] using _root_.sq_sum_le_card_mul_sum_sq (s := univ) (f := rPos)
       _ ≤ Fintype.card ι * (B ^ 2 * ((Fintype.card ι - 1 : ℕ) * T)) :=
           mul_le_mul_of_nonneg_left hsub_sq (Nat.cast_nonneg _)
       _ = B ^ 2 * (Fintype.card ι * (Fintype.card ι - 1 : ℕ) * T) := by ring

@@ -7,13 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.MachineLearning.OnlineLearning.InternalRegret
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
-public import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Black-box external-to-swap regret reduction
@@ -235,58 +235,11 @@ theorem swapMasterProb_swap_regret_le_sum [Nonempty ι] {A : ι → (ℕ → ι 
     (hR : ∀ j k,
       ∑ t ∈ range T, ∑ i, A j (swapMasterLoss A ℓ j) t i * swapMasterLoss A ℓ j t i ≤
         ∑ t ∈ range T, swapMasterLoss A ℓ j t k + R j) :
-    modRegret Set.univ (swapMasterProb A ℓ) ℓ T ≤ ∑ j, R j := by
-  let ℓ' : ℕ → ι → ℝ := fun s i => if s < T then ℓ s i else 0
-  have hℓ'_mem : ∀ s i, ℓ' s i ∈ Set.Icc (0 : ℝ) 1 := fun s i => by
-    dsimp only [ℓ']
-    split_ifs with hs
-    · exact hℓ s hs i
-    · exact ⟨le_rfl, zero_le_one⟩
-  have hprob_eq : ∀ t < T, swapMasterProb A ℓ t = swapMasterProb A ℓ' t := fun t ht =>
-    (isOnlineAlgorithm_swapMasterProb hA).congr (fun s hs => hℓ s (lt_trans hs ht)) fun s hs => by
-      funext i
-      simp only [ℓ', lt_trans hs ht, ↓reduceIte]
-  have hmat_eq : ∀ t < T, swapMasterMatrix A ℓ t = swapMasterMatrix A ℓ' t := fun t ht => by
-    ext j i
-    simp only [swapMasterMatrix, Matrix.of_apply]
-    exact congrFun ((hA j).congr (fun s hs k => swapMasterLoss_mem_Icc hA hℓ (lt_trans hs ht) j k)
-      fun s hs => by
-        funext k
-        simp only [swapMasterLoss_apply, hprob_eq s (lt_trans hs ht), ℓ', lt_trans hs ht,
-          ↓reduceIte]) i
-  rw [modRegret_univ_le_iff]
-  intro δ
-  have hbase := swap_regret_le_sum_regret
-    (p := swapMasterProb A ℓ') (q := swapMasterMatrix A ℓ') (ℓ := ℓ') (T := T) (R := R)
-    (fun t => swapMasterProb_vecMul hA fun s _ i => hℓ'_mem s i)
-    (fun j k => by
-      have h := hR j k
-      have hlhs : ∑ t ∈ range T, ∑ i,
-          swapMasterMatrix A ℓ' t j i * (swapMasterProb A ℓ' t j * ℓ' t i) =
-          ∑ t ∈ range T, ∑ i, A j (swapMasterLoss A ℓ j) t i * swapMasterLoss A ℓ j t i :=
-        sum_congr rfl fun t ht => sum_congr rfl fun i _ => by
-          have ht' := mem_range.mp ht
-          rw [← hmat_eq t ht', ← hprob_eq t ht']
-          simp only [swapMasterMatrix, Matrix.of_apply, swapMasterLoss_apply, ℓ', ht', ↓reduceIte]
-      have hrhs : ∑ t ∈ range T, swapMasterProb A ℓ' t j * ℓ' t k =
-          ∑ t ∈ range T, swapMasterLoss A ℓ j t k :=
-        sum_congr rfl fun t ht => by
-          have ht' := mem_range.mp ht
-          rw [← hprob_eq t ht']
-          simp only [swapMasterLoss_apply, ℓ', ht', ↓reduceIte]
-      rwa [hlhs, hrhs])
-    δ
-  have hlhs_tot : ∑ t ∈ range T, ∑ i, swapMasterProb A ℓ t i * ℓ t i =
-      ∑ t ∈ range T, ∑ i, swapMasterProb A ℓ' t i * ℓ' t i :=
-    sum_congr rfl fun t ht => sum_congr rfl fun i _ => by
-      have ht' := mem_range.mp ht
-      simp only [hprob_eq t ht', ℓ', ht', ↓reduceIte]
-  have hrhs_tot : ∑ t ∈ range T, ∑ i, swapMasterProb A ℓ t i * ℓ t (δ i) =
-      ∑ t ∈ range T, ∑ i, swapMasterProb A ℓ' t i * ℓ' t (δ i) :=
-    sum_congr rfl fun t ht => sum_congr rfl fun i _ => by
-      have ht' := mem_range.mp ht
-      simp only [hprob_eq t ht', ℓ', ht', ↓reduceIte]
-  rwa [hlhs_tot, hrhs_tot]
+    modRegret Set.univ (swapMasterProb A ℓ) ℓ T ≤ ∑ j, R j :=
+  modRegret_univ_le_iff.mpr fun δ =>
+    swap_regret_le_sum_regret (p := swapMasterProb A ℓ) (q := swapMasterMatrix A ℓ)
+      (fun t ht => swapMasterProb_vecMul hA fun s hs => hℓ s (lt_trans hs ht))
+      (fun j k => by simpa only [swapMasterMatrix_apply, swapMasterLoss_apply] using hR j k) δ
 
 /-- **Theorem 4.15 (uniform black-box external-to-swap reduction)** [BlumMansour2007AGT, §4.5,
 Definition 4.14 and Theorem 4.15, p. 93]: given *any* causal online algorithm `H` achieving

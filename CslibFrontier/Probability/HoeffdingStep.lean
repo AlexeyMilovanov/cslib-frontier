@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Probability.PMF.ToMeasure
 import Mathlib.Probability.Moments.SubGaussian
@@ -31,6 +32,7 @@ requiring `[Fintype α]` or a caller-supplied `[MeasurableSpace α]`.
   bound on arbitrary `PMF`s, written with `tsum` and `ENNReal.ofReal`.
 * `Cslib.Probability.PMF.sum_mul_exp_sub_mean_le`: finite-type specialization written with ordinary
   `Finset` sums in `ℝ`.
+* `Cslib.Probability.PMF.log_sum_mul_exp_le`: uncentered finite log-MGF form of Hoeffding's lemma.
 
 ## References
 
@@ -85,5 +87,32 @@ theorem sum_mul_exp_sub_mean_le [Fintype α] (q : PMF α) (g : α → ℝ) {a b 
     ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity]
   refine (Finset.sum_congr rfl fun x _ => ?_).trans_le h
   rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (q.apply_ne_top x)]
+
+/-- Uncentered finite log-MGF form of Hoeffding's lemma: if `g` takes values in `[a, b]` on
+`q.support`, then `log (∑ x, (q x).toReal * exp (t * g x))` is at most
+`t * ∑ x, (q x).toReal * g x + t ^ 2 * (b - a) ^ 2 / 8`. -/
+theorem log_sum_mul_exp_le [Fintype α] (q : PMF α) (g : α → ℝ) {a b : ℝ}
+    (hg : ∀ x ∈ q.support, g x ∈ Set.Icc a b) (t : ℝ) :
+    Real.log (∑ x, (q x).toReal * Real.exp (t * g x)) ≤
+      t * (∑ x, (q x).toReal * g x) + t ^ 2 * (b - a) ^ 2 / 8 := by
+  set μ : ℝ := ∑ y, (q y).toReal * g y
+  have hhoeff := sum_mul_exp_sub_mean_le q g hg t
+  have hmul := mul_le_mul_of_nonneg_left hhoeff (Real.exp_pos (t * μ)).le
+  have hlhs : Real.exp (t * μ) * ∑ x, (q x).toReal * Real.exp (t * (g x - μ)) =
+      ∑ x, (q x).toReal * Real.exp (t * g x) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [mul_left_comm, ← Real.exp_add]
+    congr 2
+    ring
+  rw [hlhs, ← Real.exp_add] at hmul
+  obtain ⟨x₀, hx₀⟩ := q.support_nonempty
+  have hpos : 0 < ∑ x, (q x).toReal * Real.exp (t * g x) :=
+    lt_of_lt_of_le
+      (mul_pos (ENNReal.toReal_pos ((PMF.mem_support_iff q x₀).mp hx₀) (q.apply_ne_top x₀))
+        (Real.exp_pos _))
+      (Finset.single_le_sum (f := fun x => (q x).toReal * Real.exp (t * g x))
+        (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le) (Finset.mem_univ x₀))
+  exact (Real.log_le_iff_le_exp hpos).mpr hmul
 
 end Cslib.Probability.PMF

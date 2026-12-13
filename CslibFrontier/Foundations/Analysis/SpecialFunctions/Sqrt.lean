@@ -17,8 +17,10 @@ import Mathlib.Tactic.Ring
 /-! # Square-root averaging and scaling lemmas
 
 Cauchy–Schwarz bounds the mean square root by the square root of an upper bound on the mean
-(`Finset.sum_sqrt_le_card_mul_sqrt`), `Finset.sum_range_one_div_sqrt_succ_le` gives the
-telescoping upper bound `∑ t < T + 1, 1 / √(t + 1) ≤ 2 √(T + 1) - 1`, and
+(`Finset.sum_sqrt_le_card_mul_sqrt`), `Finset.sum_range_one_div_sqrt_succ_le`,
+`Finset.sum_div_sqrt_cumsum_le`, and `Finset.fixed_step_sq_sum_le` give telescoping
+inverse-square-root and fixed-step square-sum regret bounds, `Real.sqrt_div_mul_add_div_sqrt_div`
+balances `√(a / b) * b + a / √(a / b) = 2 √(b * a)`, and
 `Real.sqrt_mul_div_self` rescales square-root regret bounds to time averages. `Real.natCeil_sqrt_eq`
 writes `⌈√m⌉₊` with the integer square root, the ceiling counterpart of Mathlib's
 `Real.nat_floor_real_sqrt_eq_nat_sqrt`. `Real.sqrt_mul_le_add_div_two` is the two-term AM–GM
@@ -69,7 +71,76 @@ theorem sum_range_one_div_sqrt_succ_le (T : ℕ) :
     have hstep : 1 / s ≤ 2 * (s - r) := (div_le_iff₀ hs).mpr (by linarith [sq_nonneg (s - r)])
     linarith
 
+/-- Telescoping square-root bound for cumulative sums: for any nonnegative sequence `a : ℕ → ℝ`
+and `ε ≥ 0`,
+`∑ t ∈ range T, a t / √(ε + ∑ s ∈ range (t + 1), a s) ≤ 2 * (√(ε + ∑ t ∈ range T, a t) - √ε)`.
+Works even at `ε = 0` when an initial prefix of `a` vanishes (using `0 / 0 = 0`). -/
+theorem sum_div_sqrt_cumsum_le {a : ℕ → ℝ} (ha : ∀ t, 0 ≤ a t) {ε : ℝ} (hε : 0 ≤ ε)
+    (T : ℕ) :
+    ∑ t ∈ range T, a t / Real.sqrt (ε + ∑ s ∈ range (t + 1), a s) ≤
+      2 * (Real.sqrt (ε + ∑ t ∈ range T, a t) - Real.sqrt ε) := by
+  let S (t : ℕ) := ε + ∑ s ∈ range t, a s
+  calc
+    _ ≤ ∑ t ∈ range T, 2 * (Real.sqrt (S (t + 1)) - Real.sqrt (S t)) := by
+      refine sum_le_sum fun t _ => ?_
+      have hS₀ : 0 ≤ S t := add_nonneg hε (sum_nonneg fun s _ => ha s)
+      have hS₁ : S (t + 1) = S t + a t := by simp only [S, sum_range_succ, add_assoc]
+      have hSn : 0 ≤ S (t + 1) := hS₁.symm ▸ add_nonneg hS₀ (ha t)
+      change a t / Real.sqrt (S (t + 1)) ≤ _
+      rcases hSn.eq_or_lt with h0 | hpos
+      · obtain ⟨ha0, hS0⟩ : a t = 0 ∧ S t = 0 := ⟨by linarith [ha t], by linarith [ha t]⟩
+        simp [ha0, hS0, ← h0]
+      · rw [div_le_iff₀ (Real.sqrt_pos.mpr hpos)]
+        nlinarith [Real.sq_sqrt hpos.le, Real.sq_sqrt hS₀,
+          sq_nonneg (Real.sqrt (S (t + 1)) - Real.sqrt (S t))]
+    _ = _ := by
+      rw [← mul_sum, sum_range_sub (fun t => Real.sqrt (S t)) T]
+      simp [S]
+
+/-- Fixed-step `O(G * B * √T)` balance for a finite sum of squares: with `c = B / (G * √T)`,
+`|d| ≤ B`, and `|g t| ≤ G` for `t < T` (`T > 0`),
+`d ^ 2 / (2 * c) + c / 2 * ∑ t < T, (g t) ^ 2 ≤ G * B * √T`. -/
+theorem fixed_step_sq_sum_le {B G d : ℝ} {g : ℕ → ℝ} {T : ℕ}
+    (hB : 0 < B) (hG : 0 < G) (hT : 0 < T) (hd : |d| ≤ B) (hg : ∀ t < T, |g t| ≤ G) :
+    let c := B / (G * Real.sqrt (T : ℝ))
+    d ^ 2 / (2 * c) + c / 2 * ∑ t ∈ range T, (g t) ^ 2 ≤ G * B * Real.sqrt (T : ℝ) := by
+  intro c
+  have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
+  have hsT : 0 < Real.sqrt (T : ℝ) := Real.sqrt_pos.mpr hTr
+  have hGs : 0 < G * Real.sqrt (T : ℝ) := mul_pos hG hsT
+  have hc : 0 < c := div_pos hB hGs
+  have hc_mul : c * (G * Real.sqrt (T : ℝ)) = B := div_mul_cancel₀ B hGs.ne'
+  have h1 : d ^ 2 / (2 * c) ≤ G * B * Real.sqrt (T : ℝ) / 2 := by
+    calc d ^ 2 / (2 * c) ≤ B ^ 2 / (2 * c) :=
+          div_le_div_of_nonneg_right (sq_abs d ▸ pow_le_pow_left₀ (abs_nonneg d) hd 2)
+            (by positivity)
+      _ = G * B * Real.sqrt (T : ℝ) / 2 := by
+          rw [div_eq_iff (by positivity)]
+          linear_combination B * hc_mul.symm
+  have hsum : ∑ t ∈ range T, (g t) ^ 2 ≤ (T : ℝ) * G ^ 2 :=
+    (sum_le_sum fun t ht =>
+      sq_abs (g t) ▸ pow_le_pow_left₀ (abs_nonneg _) (hg t (mem_range.mp ht)) 2).trans_eq (by simp)
+  have h2 : c / 2 * ((T : ℝ) * G ^ 2) = G * B * Real.sqrt (T : ℝ) / 2 := by
+    have hTsq : (T : ℝ) = Real.sqrt (T : ℝ) * Real.sqrt (T : ℝ) := (Real.mul_self_sqrt hTr.le).symm
+    linear_combination (G * Real.sqrt (T : ℝ) / 2) * hc_mul + (c / 2 * G ^ 2) * hTsq
+  linarith [mul_le_mul_of_nonneg_left hsum (div_nonneg hc.le zero_le_two)]
+
 end Finset
+
+/-- Balanced AM–GM tuning identity: for `a > 0` and `b > 0`, choosing `η = √(a / b)` balances
+`η * b + a / η = 2 * √(b * a)`. -/
+theorem Real.sqrt_div_mul_add_div_sqrt_div {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
+    √(a / b) * b + a / √(a / b) = 2 * √(b * a) := by
+  rw [Real.sqrt_div ha.le, Real.sqrt_mul hb.le]
+  have hsa : √a ≠ 0 := (Real.sqrt_pos.mpr ha).ne'
+  have hsb : √b ≠ 0 := (Real.sqrt_pos.mpr hb).ne'
+  have h1 : √a / √b * b = √b * √a := by
+    rw [div_mul_eq_mul_div, div_eq_iff hsb]
+    linear_combination √a * (Real.mul_self_sqrt hb.le).symm
+  have h2 : a / (√a / √b) = √b * √a := by
+    rw [div_div_eq_mul_div, div_eq_iff hsa]
+    linear_combination √b * (Real.mul_self_sqrt ha.le).symm
+  linarith
 
 /-- Two-term AM–GM inequality: `√(u v) ≤ (u + v) / 2` for nonnegative reals `u, v`. -/
 theorem Real.sqrt_mul_le_add_div_two {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :

@@ -51,6 +51,8 @@ scores.
   `.abs_tsum_toReal_mul_sub_le`, `.sq_tsum_toReal_mul_le`, `.tsum_toReal_mul_eq_pos_sub_neg`,
   `.tsum_toReal_mul_abs_eq_pos_add_neg`: summability, triangle, Jensen, and positive/negative-part
   identities for bounded real scores on arbitrary types.
+* `Cslib.Probability.PMF.tsum_bind_toReal_mul`, `.tsum_map_toReal_mul`: finite-support tower law
+  and pushforward identity for real expectations under `PMF.bind` and `PMF.map`.
 -/
 
 public section
@@ -381,5 +383,49 @@ theorem tsum_toReal_mul_abs_eq_pos_add_neg (p : PMF α) {f : α → ℝ} {C : �
   rcases le_total 0 (f a) with h | h
   · rw [max_eq_left h, max_eq_right (by linarith), add_zero, abs_of_nonneg h]
   · rw [max_eq_right h, max_eq_left (by linarith), zero_add, abs_of_nonpos h]
+
+/-- Finite-support tower law for real expectations under `PMF.bind`: if `p.support` is finite and
+every `f a` on `p.support` has finite support, then
+`∑' b, ((p.bind f) b).toReal * g b = ∑' a, (p a).toReal * ∑' b, (f a b).toReal * g b`. -/
+theorem tsum_bind_toReal_mul {β : Type*} (p : PMF α) (hp : p.support.Finite)
+    (f : α → PMF β) (hf : ∀ a ∈ p.support, (f a).support.Finite) (g : β → ℝ) :
+    ∑' b, ((p.bind f) b).toReal * g b =
+      ∑' a, (p a).toReal * ∑' b, (f a b).toReal * g b := by
+  classical
+  have hfin : (p.bind f).support.Finite := by
+    rw [PMF.support_bind]
+    exact hp.biUnion hf
+  set s := hp.toFinset
+  set t := hfin.toFinset
+  have hp0 : ∀ a ∉ s, p a = 0 := fun a ha =>
+    (p.apply_eq_zero_iff a).mpr fun h => ha (hp.mem_toFinset.mpr h)
+  have hbf0 : ∀ b ∉ t, p.bind f b = 0 := fun b hb =>
+    ((p.bind f).apply_eq_zero_iff b).mpr fun h => hb (hfin.mem_toFinset.mpr h)
+  have hf0 : ∀ a ∈ s, ∀ b ∉ t, f a b = 0 := fun a ha b hb =>
+    ((f a).apply_eq_zero_iff b).mpr fun h =>
+      hb (hfin.mem_toFinset.mpr
+        (by rw [PMF.support_bind]; exact Set.mem_biUnion (hp.mem_toFinset.mp ha) h))
+  rw [tsum_eq_sum (s := t) fun b hb => by rw [hbf0 b hb, ENNReal.toReal_zero, zero_mul],
+    tsum_eq_sum (s := s) fun a ha => by rw [hp0 a ha, ENNReal.toReal_zero, zero_mul]]
+  have hpoint : ∀ b ∈ t, ((p.bind f) b).toReal * g b =
+      ∑ a ∈ s, (p a).toReal * ((f a b).toReal * g b) := fun b _ => by
+    rw [bind_apply_toReal_tsum, tsum_eq_sum (s := s) fun a ha => by
+      rw [hp0 a ha, ENNReal.toReal_zero, zero_mul], Finset.sum_mul]
+    exact Finset.sum_congr rfl fun a _ => mul_assoc _ _ _
+  rw [Finset.sum_congr rfl hpoint, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun a ha => ?_
+  rw [← Finset.mul_sum, tsum_eq_sum (s := t) fun b hb => by
+    rw [hf0 a ha b hb, ENNReal.toReal_zero, zero_mul]]
+
+/-- Finite-support pushforward identity for real expectations under `PMF.map`: if `p.support` is
+finite, then `∑' b, ((p.map f) b).toReal * g b = ∑' a, (p a).toReal * g (f a)`. -/
+theorem tsum_map_toReal_mul {β : Type*} (p : PMF α) (hp : p.support.Finite)
+    (f : α → β) (g : β → ℝ) :
+    ∑' b, ((p.map f) b).toReal * g b = ∑' a, (p a).toReal * g (f a) := by
+  change ∑' b, ((p.bind fun a => PMF.pure (f a)) b).toReal * g b = _
+  rw [tsum_bind_toReal_mul p hp _ fun a _ => by rw [PMF.support_pure]; exact Set.finite_singleton _]
+  refine tsum_congr fun a => congrArg _ ?_
+  rw [tsum_eq_single (f a) fun b hb => by simp [PMF.pure_apply, hb]]
+  simp [PMF.pure_apply]
 
 end Cslib.Probability.PMF

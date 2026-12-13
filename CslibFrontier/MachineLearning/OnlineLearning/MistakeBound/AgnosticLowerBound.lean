@@ -10,13 +10,10 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Randomized
 import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
-import CslibFrontier.Foundations.Data.BitString.Sign
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -252,43 +249,38 @@ private theorem two_mul_countP_ofFn_majority {k : ℕ} (x : α) {y₀ y₁ : Boo
       #(univ.filter fun r : Fin k => c x ≠ b r) := by
     rw [List.countP_ofFn]
     congr 1
-  rw [hcount]
-  set sF : Finset (Fin k) := univ.filter fun r : Fin k => b r = false
-  set sT : Finset (Fin k) := univ.filter fun r : Fin k => b r = true
-  set nF : ℕ := #sF
-  set nT : ℕ := #sT
-  have hsum_card : nF + nT = k := by
-    have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin k))) (fun r => b r = false)
-    simpa only [sF, sT, nF, nT, Bool.not_eq_false, card_univ, Fintype.card_fin] using h
-  have hmin : #(univ.filter fun r : Fin k => c x ≠ b r) = min nF nT := by
-    have hneT : (univ.filter fun r : Fin k => true ≠ b r) = sF := by
-      ext r
-      simp only [sF, mem_filter, mem_univ, true_and]
-      cases b r <;> simp
-    have hneF : (univ.filter fun r : Fin k => false ≠ b r) = sT := by
-      ext r
-      simp only [sT, mem_filter, mem_univ, true_and]
-      cases b r <;> simp
+  set n₀ : ℕ := #(univ.filter fun r : Fin k => b r = y₀)
+  set n₁ : ℕ := #(univ.filter fun r : Fin k => b r = y₁)
+  have hbool (u v z : Bool) (h : u ≠ v) : u ≠ z ↔ z = v := by
+    cases u <;> cases v <;> cases z <;> simp_all
+  have hne0 : (univ.filter fun r : Fin k => y₀ ≠ b r) = univ.filter fun r => b r = y₁ :=
+    filter_congr fun r _ => hbool y₀ y₁ (b r) hne
+  have hne1 : (univ.filter fun r : Fin k => y₁ ≠ b r) = univ.filter fun r => b r = y₀ :=
+    filter_congr fun r _ => hbool y₁ y₀ (b r) hne.symm
+  have hsum_card : n₀ + n₁ = k := by
+    have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin k))) (fun r => b r = y₀)
+    have hnot : (univ.filter fun r : Fin k => ¬ b r = y₀) = univ.filter fun r => b r = y₁ :=
+      filter_congr fun r _ => (ne_comm.trans (hbool y₀ y₁ (b r) hne))
+    simpa only [n₀, n₁, hnot, card_univ, Fintype.card_fin] using h
+  have hmin : #(univ.filter fun r : Fin k => c x ≠ b r) = min n₀ n₁ := by
     rw [hc]
+    unfold majorityBranch
+    change #(univ.filter fun r => (if decide (n₀ < n₁) then y₁ else y₀) ≠ b r) = min n₀ n₁
+    by_cases hlt : n₀ < n₁
+    · simp only [hlt, decide_true, ↓reduceIte, hne1, min_eq_left hlt.le]
+      rfl
+    · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hne0,
+        min_eq_right (Nat.le_of_not_lt hlt)]
+      rfl
+  have habs : |∑ r : Fin k, signVal (b r)| = |(n₀ : ℝ) - n₁| := by
+    rw [sum_signVal_eq_sub_card_filter]
     cases y₀ <;> cases y₁
     · exact absurd rfl hne
-    · change #(univ.filter fun r => (if decide (nF < nT) then true else false) ≠ b r) = min nF nT
-      by_cases hlt : nF < nT
-      · simp only [hlt, decide_true, ↓reduceIte, hneT, min_eq_left hlt.le]
-        rfl
-      · have hle : nT ≤ nF := Nat.le_of_not_lt hlt
-        simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hneF, min_eq_right hle]
-        rfl
-    · change #(univ.filter fun r => (if decide (nT < nF) then false else true) ≠ b r) = min nF nT
-      by_cases hlt : nT < nF
-      · simp only [hlt, decide_true, ↓reduceIte, hneF, min_eq_right hlt.le]
-        rfl
-      · have hle : nF ≤ nT := Nat.le_of_not_lt hlt
-        simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hneT, min_eq_left hle]
-        rfl
+    · rfl
+    · exact abs_sub_comm _ _
     · exact absurd rfl hne
-  rw [hmin, sum_signVal_eq_sub_card_filter]
-  rcases le_total nF nT with hle | hle
+  rw [hcount, hmin, habs]
+  rcases le_total n₀ n₁ with hle | hle
   · rw [min_eq_left hle, abs_of_nonpos (by cast_linarith)]
     cast_linarith
   · rw [min_eq_right hle, abs_of_nonneg (by cast_linarith)]
@@ -460,12 +452,8 @@ theorem exists_expectedMistakes_ge_of_le_littlestoneDim {C : ConceptClass α Boo
     ∃ S : List (α × Bool), S.length = T ∧
       ∃ c ∈ C, (S.countP fun p => c p.1 ≠ p.2) + √((d * T : ℝ) / 16) ≤
         expectedMistakes A S := by
-  have hC : C.Nonempty := by
-    by_contra hempty
-    rw [Set.not_nonempty_iff_eq_empty] at hempty
-    rw [hempty, littlestoneDim_empty] at hdim
-    have : d ≤ 0 := by exact_mod_cast hdim
-    omega
+  have hC : C.Nonempty :=
+    nonempty_of_littlestoneDim_pos (lt_of_lt_of_le (by exact_mod_cast hd) hdim)
   exact exists_expectedMistakes_ge_of_hasMistakeTree hd
     (hasMistakeTree_of_le_littlestoneDim hC hdim) hdT A
 
@@ -488,11 +476,7 @@ theorem exists_realizable_expectedMistakes_ge_of_littlestoneDim_eq_top
     (A : RandomizedLearner α) :
     ∃ S : List (α × Bool), S.length = T ∧ Realizable C S ∧
       (T : ℝ) / 2 ≤ expectedMistakes A S := by
-  have hC : C.Nonempty := by
-    by_contra hempty
-    rw [Set.not_nonempty_iff_eq_empty] at hempty
-    rw [hempty, littlestoneDim_empty] at hinf
-    exact ENat.zero_ne_top hinf
+  have hC : C.Nonempty := nonempty_of_littlestoneDim_pos (by simp [hinf])
   exact exists_realizable_expectedMistakes_ge_of_hasMistakeTree
     (hasMistakeTree_of_le_littlestoneDim hC (by simp [hinf])) A
 

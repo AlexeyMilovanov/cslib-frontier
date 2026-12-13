@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
-public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
@@ -141,24 +140,15 @@ theorem rwm_regret_le {η : ℝ} (hη : 0 < η) (hη' : η ≤ 1 / 2)
     rw [rwmFactor_apply, log_rpow (sub_pos.mpr hη1)]
     have hlog := neg_sub_sq_le_log_one_sub hη'
     nlinarith [(hℓ t ht' i).1]
-  have hup : ∑ t ∈ range T, log (∑ j, prob (rwmFactor η) ℓ t j * rwmFactor η (ℓ t j)) ≤
-      -(η * ∑ t ∈ range T, ∑ j, prob (rwmFactor η) ℓ t j * ℓ t j) := by
-    rw [mul_sum, ← sum_neg_distrib]
-    refine sum_le_sum fun t ht => ?_
-    have ht' := mem_range.mp ht
-    have hφt : ∀ s < t, ∀ j, 0 < rwmFactor η (ℓ s j) := fun s hs => hφ s (lt_trans hs ht')
-    have hpos := sum_prob_mul_pos (φ := rwmFactor η) (ℓ := ℓ) (t := t)
-      fun s hs => hφ s ((Nat.lt_succ_iff.mp hs).trans_lt ht')
-    have hconv : ∑ j, prob (rwmFactor η) ℓ t j * rwmFactor η (ℓ t j) ≤
-        1 - η * ∑ j, prob (rwmFactor η) ℓ t j * ℓ t j := by
-      calc ∑ j, prob (rwmFactor η) ℓ t j * rwmFactor η (ℓ t j)
-          ≤ ∑ j, prob (rwmFactor η) ℓ t j * mwFactor η (ℓ t j) :=
-            sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
-              (rwmFactor_le_mwFactor hη1 (hℓ t ht' j)) (prob_nonneg hφt j)
-        _ = 1 - η * ∑ j, prob (rwmFactor η) ℓ t j * ℓ t j := by
-            simp only [mwFactor_apply, mul_sub, mul_one, sum_sub_distrib, sum_prob hφt, mul_sum,
-              mul_left_comm]
-    linarith [log_le_sub_one_of_pos hpos]
+  have hup := sum_log_prob_mul_le_neg_mul hφ fun t ht => by
+    have hφt : ∀ s < t, ∀ j, 0 < rwmFactor η (ℓ s j) := fun s hs => hφ s (lt_trans hs ht)
+    calc ∑ j, prob (rwmFactor η) ℓ t j * rwmFactor η (ℓ t j)
+        ≤ ∑ j, prob (rwmFactor η) ℓ t j * mwFactor η (ℓ t j) :=
+          sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
+            (rwmFactor_le_mwFactor hη1 (hℓ t ht j)) (prob_nonneg hφt j)
+      _ = 1 - η * ∑ j, prob (rwmFactor η) ℓ t j * ℓ t j := by
+          simp only [mwFactor_apply, mul_sub, mul_one, sum_sub_distrib, sum_prob hφt, mul_sum,
+            mul_left_comm]
   refine le_of_mul_le_mul_left ?_ hη
   rw [mul_add, mul_div_cancel₀ _ hη.ne']
   nlinarith
@@ -222,30 +212,30 @@ private theorem weight_rwmFactor_eq_rpow_sum {η : ℝ} (hη : η < 1) (ℓ : �
   | zero => simp [weight_zero]
   | succ t ih => rw [weight_succ, ih, sum_range_succ, rwmFactor_apply, rpow_add hpos]
 
+private theorem rwmSepLoss_block_lt {b k r : ℕ} (hr : r < 2 * b) (i : Fin 2) :
+    rwmSepLoss b (k * (2 * b + 1) + r) i = if i = 0 then 1 / (2 * (b : ℝ)) else 0 := by
+  rw [rwmSepLoss, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (by omega)]
+  simp only [hr, ↓reduceIte]
+
+private theorem rwmSepLoss_block_last (b k : ℕ) (i : Fin 2) :
+    rwmSepLoss b (k * (2 * b + 1) + 2 * b) i = if i = 0 then 0 else 1 := by
+  rw [rwmSepLoss, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (Nat.lt_succ_self _)]
+  simp only [lt_self_iff_false, ↓reduceIte]
+
 private theorem rwmSepLoss_block_cum {b : ℕ} (hb : 0 < b) (m : ℕ) (i : Fin 2) :
     ∑ t ∈ range (m * (2 * b + 1)), rwmSepLoss b t i = m := by
   have hb_ne : (b : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hb.ne'
   rw [Finset.sum_range_mul_blocks]
   have hblock (k : ℕ) : ∑ r : Fin (2 * b + 1), rwmSepLoss b (k * (2 * b + 1) + r.val) i = 1 := by
-    rw [Fin.sum_univ_castSucc]
-    have hmod {r : ℕ} (hr : r < 2 * b + 1) : (k * (2 * b + 1) + r) % (2 * b + 1) = r := by
-      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hr]
-    have hlast : rwmSepLoss b (k * (2 * b + 1) + (Fin.last (2 * b)).val) i =
-        if i = 0 then 0 else 1 := by
-      rw [rwmSepLoss, Fin.val_last, hmod (Nat.lt_succ_self _)]
-      simp only [lt_self_iff_false, ↓reduceIte]
+    rw [Fin.sum_univ_castSucc, Fin.val_last, rwmSepLoss_block_last]
     have hinit : ∑ r : Fin (2 * b), rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) i =
         if i = 0 then 1 else 0 := by
-      have hterm (r : Fin (2 * b)) :
-          rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) i =
-            if i = 0 then 1 / (2 * (b : ℝ)) else 0 := by
-        rw [rwmSepLoss, Fin.val_castSucc, hmod (Nat.lt_succ_of_lt r.isLt)]
-        simp only [r.isLt, ↓reduceIte]
-      rw [sum_congr rfl fun r _ => hterm r, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      rw [sum_congr rfl fun r _ => rwmSepLoss_block_lt r.isLt i,
+        sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
       split_ifs
       · push_cast; field_simp
       · ring
-    rw [hinit, hlast]
+    rw [hinit]
     split_ifs <;> norm_num
   rw [sum_congr rfl fun k _ => hblock k, sum_const, card_range, nsmul_eq_mul, mul_one]
 
@@ -256,23 +246,16 @@ private theorem rwmSepLoss_block_sq_zero {b : ℕ} (hb : 0 < b) (m : ℕ) :
   have hblock (k : ℕ) :
       ∑ r : Fin (2 * b + 1), rwmSepLoss b (k * (2 * b + 1) + r.val) 0 ^ 2 =
         1 / (2 * (b : ℝ)) := by
-    rw [Fin.sum_univ_castSucc]
-    have hmod {r : ℕ} (hr : r < 2 * b + 1) : (k * (2 * b + 1) + r) % (2 * b + 1) = r := by
-      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hr]
-    have hlast : rwmSepLoss b (k * (2 * b + 1) + (Fin.last (2 * b)).val) 0 ^ 2 = 0 := by
-      rw [rwmSepLoss, Fin.val_last, hmod (Nat.lt_succ_self _)]
-      simp
+    rw [Fin.sum_univ_castSucc, Fin.val_last, rwmSepLoss_block_last]
+    simp only [↓reduceIte, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, add_zero]
     have hinit : ∑ r : Fin (2 * b), rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) 0 ^ 2 =
-        1 / (2 * (b : ℝ)) := by
-      have hterm (r : Fin (2 * b)) :
-          rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) 0 ^ 2 =
-            (1 / (2 * (b : ℝ))) ^ 2 := by
-        rw [rwmSepLoss, Fin.val_castSucc, hmod (Nat.lt_succ_of_lt r.isLt)]
-        simp only [r.isLt, ↓reduceIte]
-      rw [sum_congr rfl fun r _ => hterm r, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      push_cast
-      field_simp
-    rw [hinit, hlast, add_zero]
+        ∑ _r : Fin (2 * b), (1 / (2 * (b : ℝ))) ^ 2 :=
+      sum_congr rfl fun r _ => by
+        rw [Fin.val_castSucc, rwmSepLoss_block_lt r.isLt 0]
+        simp only [↓reduceIte]
+    rw [hinit, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    push_cast
+    field_simp
   rw [sum_congr rfl fun k _ => hblock k, sum_const, card_range, nsmul_eq_mul]
   ring
 
@@ -287,145 +270,102 @@ private theorem div_add_one_mono {x y : ℝ} (hx : 0 ≤ x) (hxy : x ≤ y) :
   rw [div_le_div_iff₀ (by linarith) (by linarith)]
   nlinarith
 
+/-- Closed form for expert `0`'s RWM probability at in-block offset `r ≤ 2 * b`. -/
+private theorem rwmSepProb0_eq {b : ℕ} (hb : 0 < b) (k : ℕ) {r : ℕ} (hr : r ≤ 2 * b) :
+    prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 =
+      (1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ))) /
+        ((1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ))) + 1) := by
+  have hhalf_pos : (0 : ℝ) < 1 / 2 := by norm_num
+  have h0 : ∑ t ∈ range (k * (2 * b + 1) + r), rwmSepLoss b t 0 =
+      (k : ℝ) + (r : ℝ) / (2 * (b : ℝ)) := by
+    have hrem : ∑ s ∈ range r, rwmSepLoss b (k * (2 * b + 1) + s) 0 =
+        ∑ _s ∈ range r, (1 : ℝ) / (2 * (b : ℝ)) :=
+      sum_congr rfl fun s hs => by
+        rw [rwmSepLoss_block_lt (lt_of_lt_of_le (mem_range.mp hs) hr) 0]
+        simp only [↓reduceIte]
+    rw [sum_range_add, rwmSepLoss_block_cum hb k 0, hrem, sum_const, card_range, nsmul_eq_mul]
+    ring
+  have h1 : ∑ t ∈ range (k * (2 * b + 1) + r), rwmSepLoss b t 1 = (k : ℝ) := by
+    rw [sum_range_add, rwmSepLoss_block_cum hb k 1,
+      sum_eq_zero fun s hs => by
+        rw [rwmSepLoss_block_lt (lt_of_lt_of_le (mem_range.mp hs) hr) 1]; simp,
+      add_zero]
+  rw [prob, potential, Fin.sum_univ_two,
+    weight_rwmFactor_eq_rpow_sum (by norm_num), weight_rwmFactor_eq_rpow_sum (by norm_num),
+    h0, h1, show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, rpow_add hhalf_pos]
+  have hk_pos : (0 : ℝ) < (1 / 2 : ℝ) ^ (k : ℝ) := rpow_pos_of_pos hhalf_pos _
+  field_simp [hk_pos.ne']
+
+/-- Lower bound on expert `0`'s RWM probability from a lower bound `c ≤ (1/2) ^ (r / (2 b))`. -/
+private theorem rwmSepProb0_ge_of_rpow {b : ℕ} (hb : 0 < b) (k : ℕ) {r : ℕ} (hr : r ≤ 2 * b)
+    {c q : ℝ} (hc0 : 0 ≤ c) (hcq : c / (c + 1) = q)
+    (hpow : c ≤ (1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ)))) :
+    q ≤ prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
+  rw [rwmSepProb0_eq hb k hr, ← hcq]
+  exact div_add_one_mono hc0 hpow
+
+/-- On the balancing round `r = 2 * b`, expert `1` has RWM probability `2 / 3`. -/
+private theorem rwmSepProb1_last {b : ℕ} (hb : 0 < b) (k : ℕ) :
+    prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + 2 * b) 1 = 2 / 3 := by
+  have hb_ne : (b : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hb.ne'
+  have hsum := sum_prob (φ := rwmFactor (1 / 2)) (ℓ := rwmSepLoss b)
+    (t := k * (2 * b + 1) + 2 * b) (fun _ _ _ => rwmFactor_pos (by norm_num) _)
+  have hp0 := rwmSepProb0_eq hb k le_rfl
+  rw [show ((2 * b : ℕ) : ℝ) / (2 * (b : ℝ)) = 1 by push_cast; field_simp, rpow_one] at hp0
+  rw [Fin.sum_univ_two] at hsum
+  linarith
+
 private theorem rwm_sep_block_loss_ge {b : ℕ} (hb : 0 < b) (k : ℕ) :
     (53 / 51 : ℝ) ≤
       ∑ r : Fin (2 * b + 1), ∑ j : Fin 2,
         prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r.val) j *
           rwmSepLoss b (k * (2 * b + 1) + r.val) j := by
   have hb_pos : (0 : ℝ) < b := Nat.cast_pos.mpr hb
-  have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
   have hhalf_pos : (0 : ℝ) < 1 / 2 := by norm_num
-  have hmod {r : ℕ} (hr : r < 2 * b + 1) : (k * (2 * b + 1) + r) % (2 * b + 1) = r := by
-    rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hr]
-  have hprefix (r : Fin (2 * b + 1)) :
-      (∑ t ∈ range (k * (2 * b + 1) + r.val), rwmSepLoss b t 0 =
-          (k : ℝ) + (r.val : ℝ) / (2 * (b : ℝ))) ∧
-      (∑ t ∈ range (k * (2 * b + 1) + r.val), rwmSepLoss b t 1 = (k : ℝ)) := by
-    rw [sum_range_add, sum_range_add, rwmSepLoss_block_cum hb k 0, rwmSepLoss_block_cum hb k 1]
-    have h0 : ∑ s ∈ range r.val, rwmSepLoss b (k * (2 * b + 1) + s) 0 =
-        (r.val : ℝ) / (2 * (b : ℝ)) := by
-      have hterm : ∀ s ∈ range r.val,
-          rwmSepLoss b (k * (2 * b + 1) + s) 0 = 1 / (2 * (b : ℝ)) := fun s hs => by
-        have hs' : s < 2 * b := lt_of_lt_of_le (mem_range.mp hs) (Nat.lt_succ_iff.mp r.isLt)
-        rw [rwmSepLoss, hmod (Nat.lt_succ_of_lt hs')]
-        simp only [hs', ↓reduceIte]
-      rw [sum_congr rfl hterm, sum_const, card_range, nsmul_eq_mul]
-      ring
-    have h1 : ∑ s ∈ range r.val, rwmSepLoss b (k * (2 * b + 1) + s) 1 = 0 := by
-      refine sum_eq_zero fun s hs => ?_
-      have hs' : s < 2 * b := lt_of_lt_of_le (mem_range.mp hs) (Nat.lt_succ_iff.mp r.isLt)
-      rw [rwmSepLoss, hmod (Nat.lt_succ_of_lt hs')]
-      simp [hs']
-    exact ⟨by rw [h0], by rw [h1, add_zero]⟩
-  have hprob0 (r : Fin (2 * b + 1)) :
-      prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r.val) 0 =
-        (1 / 2 : ℝ) ^ ((r.val : ℝ) / (2 * (b : ℝ))) /
-          ((1 / 2 : ℝ) ^ ((r.val : ℝ) / (2 * (b : ℝ))) + 1) := by
-    rw [prob, potential, Fin.sum_univ_two,
-      weight_rwmFactor_eq_rpow_sum (by norm_num), weight_rwmFactor_eq_rpow_sum (by norm_num),
-      (hprefix r).1, (hprefix r).2, h12, rpow_add hhalf_pos]
-    have hk_pos : (0 : ℝ) < (1 / 2 : ℝ) ^ (k : ℝ) := rpow_pos_of_pos hhalf_pos _
-    field_simp [hk_pos.ne']
-  have hprob1_last :
-      prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (Fin.last (2 * b)).val) 1 =
-        2 / 3 := by
-    rw [prob, potential, Fin.sum_univ_two,
-      weight_rwmFactor_eq_rpow_sum (by norm_num), weight_rwmFactor_eq_rpow_sum (by norm_num),
-      (hprefix (Fin.last (2 * b))).1, (hprefix (Fin.last (2 * b))).2, h12, Fin.val_last]
-    have hdiv1 : ((2 * b : ℕ) : ℝ) / (2 * (b : ℝ)) = 1 := by push_cast; field_simp
-    rw [hdiv1, rpow_add hhalf_pos, rpow_one]
-    have hk_pos : (0 : ℝ) < (1 / 2 : ℝ) ^ (k : ℝ) := rpow_pos_of_pos hhalf_pos _
-    field_simp [hk_pos.ne']
-    ring
-  rw [Fin.sum_univ_castSucc]
+  rw [Fin.sum_univ_castSucc, Fin.val_last]
   have hlast_term :
-      ∑ j : Fin 2, prob (rwmFactor (1 / 2)) (rwmSepLoss b)
-          (k * (2 * b + 1) + (Fin.last (2 * b)).val) j *
-          rwmSepLoss b (k * (2 * b + 1) + (Fin.last (2 * b)).val) j = 2 / 3 := by
-    rw [Fin.sum_univ_two]
-    have hl0 : rwmSepLoss b (k * (2 * b + 1) + (Fin.last (2 * b)).val) 0 = 0 := by
-      rw [rwmSepLoss, Fin.val_last, hmod (Nat.lt_succ_self _)]
-      simp
-    have hl1 : rwmSepLoss b (k * (2 * b + 1) + (Fin.last (2 * b)).val) 1 = 1 := by
-      rw [rwmSepLoss, Fin.val_last, hmod (Nat.lt_succ_self _)]
-      simp
-    rw [hl0, hl1, mul_zero, zero_add, mul_one, hprob1_last]
-  have hinit_ge :
-      (19 / 51 : ℝ) ≤
-        ∑ r : Fin (2 * b), ∑ j : Fin 2,
-          prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r.castSucc.val) j *
-            rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) j := by
-    have hterm_eq (r : Fin (2 * b)) :
-        ∑ j : Fin 2,
+      ∑ j : Fin 2, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + 2 * b) j *
+          rwmSepLoss b (k * (2 * b + 1) + 2 * b) j = 2 / 3 := by
+    rw [Fin.sum_univ_two, rwmSepLoss_block_last, rwmSepLoss_block_last]
+    simp only [↓reduceIte, mul_zero, zero_add, show ¬ (1 : Fin 2) = 0 by decide, mul_one,
+      rwmSepProb1_last hb k]
+  have hinit_eq :
+      ∑ r : Fin (2 * b), ∑ j : Fin 2,
           prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r.castSucc.val) j *
             rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) j =
-          prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r.castSucc.val) 0 *
-            (1 / (2 * (b : ℝ))) := by
-      rw [Fin.sum_univ_two]
-      have hl0 : rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) 0 = 1 / (2 * (b : ℝ)) := by
-        rw [rwmSepLoss, Fin.val_castSucc, hmod (Nat.lt_succ_of_lt r.isLt)]
-        simp only [r.isLt, ↓reduceIte]
-      have hl1 : rwmSepLoss b (k * (2 * b + 1) + r.castSucc.val) 1 = 0 := by
-        rw [rwmSepLoss, Fin.val_castSucc, hmod (Nat.lt_succ_of_lt r.isLt)]
-        simp [r.isLt]
-      rw [hl0, hl1, mul_zero, add_zero]
-    rw [sum_congr rfl fun r _ => hterm_eq r, ← sum_mul]
-    have hsplit : ∑ r : Fin (2 * b),
-        prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r.castSucc.val) 0 =
-        (∑ r ∈ range b,
-          prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0) +
-        (∑ r ∈ range b,
-          prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0) := by
-      simp only [Fin.val_castSucc]
-      rw [Fin.sum_univ_eq_sum_range
-        (fun r => prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0),
-        two_mul, sum_range_add]
-    have hfirst_half : (b : ℝ) * (7 / 17) ≤
-        ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
-      calc (b : ℝ) * (7 / 17) = ∑ _r ∈ range b, (7 / 17 : ℝ) := by
-            rw [sum_const, card_range, nsmul_eq_mul]
-        _ ≤ ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
-            refine sum_le_sum fun r hr => ?_
-            have hr_lt : r < 2 * b + 1 := by have := mem_range.mp hr; omega
-            rw [show prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 =
-                prob (rwmFactor (1 / 2)) (rwmSepLoss b)
-                  (k * (2 * b + 1) + (⟨r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
-            have hexp_le : (r : ℝ) / (2 * (b : ℝ)) ≤ 1 / 2 := by
-              rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-              cast_linarith [mem_range.mp hr]
-            have hrpow : (7 / 10 : ℝ) ≤ (1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ))) :=
-              half_rpow_half_ge.trans
-                (rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le)
-            calc (7 / 17 : ℝ) = (7 / 10) / ((7 / 10) + 1) := by norm_num
-              _ ≤ _ := div_add_one_mono (by norm_num) hrpow
-    have hsecond_half : (b : ℝ) * (1 / 3) ≤
-        ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 := by
-      calc (b : ℝ) * (1 / 3) = ∑ _r ∈ range b, (1 / 3 : ℝ) := by
-            rw [sum_const, card_range, nsmul_eq_mul]
-        _ ≤ ∑ r ∈ range b,
-              prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 := by
-            refine sum_le_sum fun r hr => ?_
-            have hr_lt : b + r < 2 * b + 1 := by have := mem_range.mp hr; omega
-            rw [show prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 =
-                prob (rwmFactor (1 / 2)) (rwmSepLoss b)
-                  (k * (2 * b + 1) + (⟨b + r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
-            have hexp_le : ((b + r : ℕ) : ℝ) / (2 * (b : ℝ)) ≤ 1 := by
-              rw [div_le_one (by positivity)]
-              cast_linarith [mem_range.mp hr]
-            have hrpow : (1 / 2 : ℝ) ≤ (1 / 2 : ℝ) ^ (((b + r : ℕ) : ℝ) / (2 * (b : ℝ))) := by
-              simpa only [rpow_one] using
-                rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le
-            calc (1 / 3 : ℝ) = (1 / 2) / ((1 / 2) + 1) := by norm_num
-              _ ≤ _ := div_add_one_mono (by norm_num) hrpow
-    rw [hsplit]
-    have hsum_ge : (b : ℝ) * (7 / 17) + (b : ℝ) * (1 / 3) ≤ _ := add_le_add hfirst_half hsecond_half
-    have hprod : ((b : ℝ) * (7 / 17) + (b : ℝ) * (1 / 3)) * (1 / (2 * (b : ℝ))) = 19 / 51 := by
-      field_simp [hb_pos.ne']
-      ring
-    calc (19 / 51 : ℝ)
-        = ((b : ℝ) * (7 / 17) + (b : ℝ) * (1 / 3)) * (1 / (2 * (b : ℝ))) := hprod.symm
-      _ ≤ _ := mul_le_mul_of_nonneg_right hsum_ge (by positivity)
-  rw [hlast_term]
+        ((∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0) +
+          ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0) *
+          (1 / (2 * (b : ℝ))) := by
+    rw [← sum_range_add, ← two_mul, ← Fin.sum_univ_eq_sum_range, sum_mul]
+    refine sum_congr rfl fun r _ => ?_
+    rw [Fin.val_castSucc, Fin.sum_univ_two, rwmSepLoss_block_lt r.isLt 0,
+      rwmSepLoss_block_lt r.isLt 1]
+    simp
+  have hfirst_half : (b : ℝ) * (7 / 17) ≤
+      ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
+    refine (by rw [sum_const, card_range, nsmul_eq_mul] :
+      (b : ℝ) * (7 / 17) = ∑ _r ∈ range b, (7 / 17 : ℝ)).trans_le (sum_le_sum fun r hr => ?_)
+    have hr' := mem_range.mp hr
+    refine rwmSepProb0_ge_of_rpow hb k (by omega) (c := 7 / 10) (by norm_num) (by norm_num)
+      (half_rpow_half_ge.trans (rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) ?_))
+    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+    cast_linarith
+  have hsecond_half : (b : ℝ) * (1 / 3) ≤
+      ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 := by
+    refine (by rw [sum_const, card_range, nsmul_eq_mul] :
+      (b : ℝ) * (1 / 3) = ∑ _r ∈ range b, (1 / 3 : ℝ)).trans_le (sum_le_sum fun r hr => ?_)
+    have hr' := mem_range.mp hr
+    refine rwmSepProb0_ge_of_rpow hb k (by omega) (c := 1 / 2) (by norm_num) (by norm_num) ?_
+    simpa only [rpow_one] using rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num)
+      ((div_le_one (by positivity)).mpr (by cast_linarith : ((b + r : ℕ) : ℝ) ≤ 2 * (b : ℝ)))
+  have hinit_ge : (19 / 51 : ℝ) ≤
+      ((∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0) +
+        ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0) *
+        (1 / (2 * (b : ℝ))) :=
+    calc (19 / 51 : ℝ) = ((b : ℝ) * (7 / 17) + (b : ℝ) * (1 / 3)) * (1 / (2 * (b : ℝ))) := by
+          field_simp [hb_pos.ne']; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right (add_le_add hfirst_half hsecond_half) (by positivity)
+  rw [hlast_term, hinit_eq]
   linarith
 
 /-- **Boundary refutation for Exercise 4.3**: generalized RWM (`rwmFactor (1 / 2)`) does *not*

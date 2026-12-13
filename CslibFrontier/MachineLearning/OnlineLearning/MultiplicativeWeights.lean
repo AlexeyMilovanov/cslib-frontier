@@ -11,7 +11,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -114,14 +114,8 @@ theorem mw_regret_le_sq {η : ℝ} (hη : 0 < η) (hℓ : ∀ s < T, ∀ i, η *
       _ ≤ ∑ t ∈ range T, log (mwFactor η (ℓ t i)) := sum_le_sum fun t ht => by
           rw [mwFactor_apply]
           exact neg_sub_sq_le_log_one_sub (hℓ t (mem_range.mp ht) i)
-  have hup : ∑ t ∈ range T, log (∑ j, prob (mwFactor η) ℓ t j * mwFactor η (ℓ t j)) ≤
-      -(η * ∑ t ∈ range T, ∑ j, prob (mwFactor η) ℓ t j * ℓ t j) := by
-    rw [mul_sum, ← sum_neg_distrib]
-    refine sum_le_sum fun t ht => ?_
-    have hpos := sum_prob_mul_pos (φ := mwFactor η) (ℓ := ℓ) (t := t)
-      fun s hs => hφ s ((Nat.lt_succ_iff.mp hs).trans_lt (mem_range.mp ht))
-    rw [sum_prob_mul_mwFactor fun s hs => hφ s (lt_trans hs (mem_range.mp ht))] at hpos ⊢
-    linarith [log_le_sub_one_of_pos hpos]
+  have hup := sum_log_prob_mul_le_neg_mul hφ fun t ht =>
+    (sum_prob_mul_mwFactor fun s hs => hφ s (lt_trans hs ht)).le
   refine le_of_mul_le_mul_left ?_ hη
   rw [mul_add, mul_add, mul_div_cancel₀ _ hη.ne']
   nlinarith

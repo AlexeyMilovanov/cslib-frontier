@@ -7,34 +7,21 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+public import CslibFrontier.MachineLearning.OnlineLearning.EllipticalPotential
+public import CslibFrontier.MachineLearning.OnlineLearning.ExpConcave
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
-public import Mathlib.Analysis.Matrix.PosDef
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.Extr
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.Matrix.Order
-import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Online Newton Step for exp-concave losses
-
-An `α`-exp-concave function `f` on a convex set `K` (`IsExpConcaveOn K α f`, `α > 0`) satisfies
-`ConcaveOn ℝ K (fun x => Real.exp (-α * f x))` [Hazan2022, HazanAgarwalKale2007]. Exp-concave
-functions are convex (`IsExpConcaveOn.convexOn`), monotone in `α` (`IsExpConcaveOn.mono`), and
-admit a directional quadratic lower bound (`IsExpConcaveOn.quadratic_lower_bound`,
-`IsExpConcaveOn.quadratic_lower_bound_of_bounds`): for `0 < β ≤ (1 / 2) * min (1 / (4 * G * D)) α`,
-diameter `D`, and gradients of norm at most `G`,
-
-  `f x + ⟪g, y - x⟫ + (β / 2) * ⟪g, y - x⟫ ^ 2 ≤ f y`.
 
 *Online Newton Step* (`ons`) [HazanAgarwalKale2007, Hazan2022] on a nonempty closed convex set
 `K ⊆ EuclideanSpace ℝ (Fin d)` maintains the regularized gradient outer-product matrix
@@ -47,14 +34,15 @@ definite (`onsGram_posDef`), conjugating `Cslib.metricProjection` by the symmetr
 (`mahalanobisProj_pythagorean`), and the adaptive OMD optimality condition
 (`isAdaptiveOMDStep_mahalanobisProj`).
 
-Applying the master adaptive local-norm OMD inequality with directional curvature
-(`omd_adaptive_regret_le`) to `ψ t z = (β / 2) * mahalanobisSq (A (t + 1)) z` and
+Exp-concavity and its directional quadratic lower bound live in
+`CslibFrontier.MachineLearning.OnlineLearning.ExpConcave`, and the elliptical potential /
+log-determinant lemma lives in `CslibFrontier.MachineLearning.OnlineLearning.EllipticalPotential`
+(both re-exported here). Applying the master adaptive local-norm OMD inequality with directional
+curvature (`omd_adaptive_regret_le`) to `ψ t z = (β / 2) * mahalanobisSq (A (t + 1)) z` and
 `μ t u x = (β / 2) * ⟪g t, u - x⟫ ^ 2` cancels the inter-round potential drift identically against
-the exp-concavity curvature term. Combining the resulting dual-norm sum with the **elliptical
-potential / log-determinant lemma**
-(`elliptical_potential_le`: `∑ t < T, g_tᵀ A_{t+1}⁻¹ g_t ≤ d * log (1 + T * G ^ 2 / (d * ε))`,
-proved via the matrix determinant lemma `det_sub_vecMulVec_self` and the eigenvalue AM–GM bound
-`log_det_le_card_mul_log_trace_div`) yields:
+the exp-concavity curvature term, and combining the dual-norm sum with
+`elliptical_potential_le` yields:
+
 * `ons_regret_le`: exact closed-form regret bound
   `(β * ε / 2) * D ^ 2 + (d / (2 * β)) * log (1 + T * G ^ 2 / (d * ε))` for all `d, T : ℕ`.
 * `ons_regret_le_log`: for `β = (1 / 2) * min (1 / (4 * G * D)) α` and `ε = 1 / (β ^ 2 * D ^ 2)`,
@@ -62,7 +50,6 @@ proved via the matrix determinant lemma `det_sub_vecMulVec_self` and the eigenva
 
 ## Main definitions
 
-* `Cslib.MachineLearning.OnlineLearning.OCO.IsExpConcaveOn`: `α`-exp-concavity on `K`.
 * `Cslib.MachineLearning.OnlineLearning.OCO.mahalanobisSq`,
   `Cslib.MachineLearning.OnlineLearning.OCO.mahalanobisProj`: Mahalanobis squared norm and
   generalized projection onto `K`.
@@ -73,18 +60,12 @@ proved via the matrix determinant lemma `det_sub_vecMulVec_self` and the eigenva
 
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.OCO.IsExpConcaveOn.convexOn`, `.mono`,
-  `.quadratic_lower_bound`, `.quadratic_lower_bound_of_bounds`,
-  `Cslib.MachineLearning.OnlineLearning.OCO.isExpConcaveOn_sq_norm_sub`: properties and quadratic
-  lower bound for exp-concave functions.
 * `Cslib.MachineLearning.OnlineLearning.OCO.mahalanobisProj_mem`,
   `Cslib.MachineLearning.OnlineLearning.OCO.mahalanobisProj_isMinOn`,
   `Cslib.MachineLearning.OnlineLearning.OCO.mahalanobisProj_eq_iff_isMinOn`,
   `Cslib.MachineLearning.OnlineLearning.OCO.mahalanobisProj_pythagorean`,
   `Cslib.MachineLearning.OnlineLearning.OCO.isAdaptiveOMDStep_mahalanobisProj`: existence,
   uniqueness, Pythagorean inequality, and adaptive OMD optimality for Mahalanobis projections.
-* `Cslib.MachineLearning.OnlineLearning.OCO.elliptical_potential_le`: elliptical potential /
-  log-determinant bound.
 * `Cslib.MachineLearning.OnlineLearning.OCO.ons_regret_le`,
   `Cslib.MachineLearning.OnlineLearning.OCO.ons_regret_le_log`: logarithmic `O((d / α) log T)`
   regret bounds for Online Newton Step.
@@ -104,195 +85,6 @@ open Finset Matrix Real Set
 open scoped RealInnerProductSpace
 
 namespace Cslib.MachineLearning.OnlineLearning.OCO
-
-/-! ### Exp-concave functions and quadratic lower bound -/
-
-section ExpConcave
-
-/-- A function `f : E → ℝ` is `α`-exp-concave on `K` if `α > 0` and `x ↦ exp (-α * f x)` is concave
-on `K` [Hazan2022, HazanAgarwalKale2007]. -/
-@[expose] def IsExpConcaveOn {E : Type*} [AddCommMonoid E] [Module ℝ E]
-    (K : Set E) (α : ℝ) (f : E → ℝ) : Prop :=
-  0 < α ∧ ConcaveOn ℝ K (fun x => Real.exp (-α * f x))
-
-/-- Every `α`-exp-concave function is convex on `K`. -/
-theorem IsExpConcaveOn.convexOn {E : Type*} [AddCommMonoid E] [Module ℝ E]
-    {K : Set E} {α : ℝ} {f : E → ℝ} (hf : IsExpConcaveOn K α f) :
-    ConvexOn ℝ K f := by
-  refine ⟨hf.2.1, fun x hx y hy a b ha hb hab => ?_⟩
-  have hconc := hf.2.2 hx hy ha hb hab
-  have hexp := convexOn_exp.2 (mem_univ (-α * f x)) (mem_univ (-α * f y)) ha hb hab
-  simp only [smul_eq_mul] at hconc hexp ⊢
-  have hle : Real.exp (a * (-α * f x) + b * (-α * f y)) ≤ Real.exp (-α * f (a • x + b • y)) :=
-    hexp.trans hconc
-  have harg := Real.exp_le_exp.mp hle
-  nlinarith [hf.1]
-
-/-- Monotonicity of exp-concavity in `α`: if `f` is `α`-exp-concave and `0 < α' ≤ α`, then `f` is
-`α'`-exp-concave. -/
-theorem IsExpConcaveOn.mono {E : Type*} [AddCommMonoid E] [Module ℝ E]
-    {K : Set E} {α α' : ℝ} {f : E → ℝ} (hf : IsExpConcaveOn K α f)
-    (hα' : 0 < α') (hle : α' ≤ α) : IsExpConcaveOn K α' f := by
-  refine ⟨hα', hf.2.1, fun x hx y hy a b ha hb hab => ?_⟩
-  set r := α' / α
-  have hr0 : 0 ≤ r := div_nonneg hα'.le hf.1.le
-  have hr1 : r ≤ 1 := (div_le_one hf.1).mpr hle
-  have hpow (z : E) : Real.exp (-α' * f z) = (Real.exp (-α * f z)) ^ r := by
-    have := hf.1
-    real_log [r]
-  simp only [smul_eq_mul, hpow]
-  have hconc := hf.2.2 hx hy ha hb hab
-  simp only [smul_eq_mul] at hconc
-  have h1 : (a * Real.exp (-α * f x) + b * Real.exp (-α * f y)) ^ r ≤
-      (Real.exp (-α * f (a • x + b • y))) ^ r :=
-    Real.rpow_le_rpow (by positivity) hconc hr0
-  have h2 := (Real.concaveOn_rpow hr0 hr1).2 (Real.exp_pos (-α * f x)).le
-    (Real.exp_pos (-α * f y)).le ha hb hab
-  simp only [smul_eq_mul] at h2
-  exact h2.trans h1
-
-/-- Elementary exponential bound: `1 - u ≤ exp (-u - u ^ 2 / 4)` for all `u ≥ -3 / 4`. -/
-private theorem one_sub_le_exp_neg_sub_sq_div_four {u : ℝ} (hu : -(3 / 4 : ℝ) ≤ u) :
-    1 - u ≤ Real.exp (-u - u ^ 2 / 4) := by
-  have h1 := Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three (-u)
-  have h2 : -u - (-u) ^ 2 / 2 + (-u) ^ 3 / 3 ≤ -u - u ^ 2 / 4 := by
-    nlinarith [sq_nonneg u]
-  simpa only [← sub_eq_add_neg] using h1.trans (Real.exp_le_exp.mpr h2)
-
-/-- **Quadratic lower bound for exp-concave functions** (compare [Hazan2022],
-[HazanAgarwalKale2007]): if `f` is `α`-exp-concave on `K`, `f` has gradient `g` at `x ∈ K` within
-`K`, `0 < β`, `2 * β ≤ α`, and `-(3 / 4) ≤ 2 * β * ⟪g, y - x⟫`, then
-`f x + ⟪g, y - x⟫ + β / 2 * ⟪g, y - x⟫ ^ 2 ≤ f y`. -/
-theorem IsExpConcaveOn.quadratic_lower_bound {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] [CompleteSpace E] {K : Set E} {α β : ℝ} {f : E → ℝ}
-    (hf : IsExpConcaveOn K α f) (hβ : 0 < β) (h2β : 2 * β ≤ α) {x y g : E}
-    (hx : x ∈ K) (hy : y ∈ K) (hg : HasGradientWithinAt f g K x)
-    (hbound : -(3 / 4 : ℝ) ≤ 2 * β * ⟪g, y - x⟫) :
-    f x + ⟪g, y - x⟫ + β / 2 * ⟪g, y - x⟫ ^ 2 ≤ f y := by
-  have hneg_conv : ConvexOn ℝ K (fun z => -Real.exp (-(2 * β) * f z)) :=
-    (hf.mono (by positivity) h2β).2.neg
-  have hfd_exp : HasFDerivWithinAt (fun z => Real.exp (-(2 * β) * f z))
-      (Real.exp (-(2 * β) * f x) • (-(2 * β) • InnerProductSpace.toDual ℝ E g)) K x := by
-    simpa only [Function.comp_def] using
-      (Real.hasDerivAt_exp (-(2 * β) * f x)).comp_hasFDerivWithinAt x
-        (hg.hasFDerivWithinAt.const_mul (-(2 * β)))
-  have htan :=
-    Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hneg_conv hx hy hfd_exp.neg
-  simp only [neg_apply, smul_apply, InnerProductSpace.toDual_apply_apply, smul_eq_mul] at htan
-  have hdiv : Real.exp (-(2 * β) * (f y - f x)) ≤ 1 - 2 * β * ⟪g, y - x⟫ := by
-    have heq : Real.exp (-(2 * β) * (f y - f x)) =
-        Real.exp (-(2 * β) * f y) / Real.exp (-(2 * β) * f x) := by real_log
-    rw [heq, div_le_iff₀ (Real.exp_pos _)]
-    linarith
-  have harg := Real.exp_le_exp.mp (hdiv.trans (one_sub_le_exp_neg_sub_sq_div_four hbound))
-  nlinarith
-
-/-- **Quadratic lower bound under diameter and gradient bounds** [Hazan2022, HazanAgarwalKale2007]:
-for `0 < β` with `2 * β ≤ α` and `β * G * D ≤ 3 / 8` (covering the standard choice
-`β ≤ (1 / 2) * min (1 / (4 * G * D)) α`), `‖g‖ ≤ G`, and `‖y - x‖ ≤ D`,
-`f x + ⟪g, y - x⟫ + β / 2 * ⟪g, y - x⟫ ^ 2 ≤ f y`. -/
-theorem IsExpConcaveOn.quadratic_lower_bound_of_bounds {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] [CompleteSpace E] {K : Set E} {α β G D : ℝ} {f : E → ℝ}
-    (hf : IsExpConcaveOn K α f) (hβ : 0 < β) (h2β : 2 * β ≤ α) (hβGD : β * G * D ≤ 3 / 8)
-    {x y g : E} (hx : x ∈ K) (hy : y ∈ K) (hg : HasGradientWithinAt f g K x)
-    (hG : ‖g‖ ≤ G) (hD : ‖y - x‖ ≤ D) :
-    f x + ⟪g, y - x⟫ + β / 2 * ⟪g, y - x⟫ ^ 2 ≤ f y := by
-  refine hf.quadratic_lower_bound hβ h2β hx hy hg ?_
-  have habs : |⟪g, y - x⟫| ≤ G * D :=
-    (abs_real_inner_le_norm g (y - x)).trans
-      (mul_le_mul hG hD (norm_nonneg _) ((norm_nonneg g).trans hG))
-  have hlo : -(G * D) ≤ ⟪g, y - x⟫ := (abs_le.mp habs).1
-  nlinarith
-
-/-- Squared Euclidean distance `x ↦ ‖x - c‖ ^ 2` is `1 / (2 * B ^ 2)`-exp-concave on any convex
-set `K` contained in the closed ball of radius `B > 0` around `c`. -/
-theorem isExpConcaveOn_sq_norm_sub {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-    {K : Set E} (hK : Convex ℝ K) (c : E) {B : ℝ} (hB : 0 < B)
-    (hbound : ∀ x ∈ K, ‖x - c‖ ≤ B) :
-    IsExpConcaveOn K (1 / (2 * B ^ 2)) (fun x => ‖x - c‖ ^ 2) := by
-  set α := 1 / (2 * B ^ 2)
-  have hα : 0 < α := by positivity
-  refine ⟨hα, hK, fun x hx y hy a b ha hb hab => ?_⟩
-  set v := y - x
-  set u := x - c
-  set c₁ := ⟪u, v⟫
-  set c₂ := ‖v‖ ^ 2
-  let q (t : ℝ) := ‖u‖ ^ 2 + 2 * c₁ * t + c₂ * t ^ 2
-  let ψ (t : ℝ) := Real.exp (-α * q t)
-  have hq_norm (t : ℝ) : q t = ‖u + t • v‖ ^ 2 := by
-    dsimp only [q, c₁, c₂]
-    rw [norm_add_sq_real, real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
-    ring
-  have hψ1 (t : ℝ) : HasDerivAt ψ (-2 * α * (c₁ + c₂ * t) * ψ t) t := by
-    have hq1 : HasDerivAt q (2 * (c₁ + c₂ * t)) t := by
-      convert ((hasDerivAt_const t (‖u‖ ^ 2)).add ((hasDerivAt_id' t).const_mul (2 * c₁))).add
-        ((hasDerivAt_pow 2 t).const_mul c₂) using 1
-      ring
-    convert (hq1.const_mul (-α)).exp using 1
-    dsimp only [ψ]
-    ring
-  have hψ2 (t : ℝ) : HasDerivAt (fun s => -2 * α * (c₁ + c₂ * s) * ψ s)
-      (2 * α * ψ t * (2 * α * (c₁ + c₂ * t) ^ 2 - c₂)) t := by
-    have hlin : HasDerivAt (fun s => -2 * α * (c₁ + c₂ * s)) (-2 * α * c₂) t := by
-      convert (((hasDerivAt_const t c₁).add ((hasDerivAt_id' t).const_mul c₂)).const_mul
-        (-2 * α)) using 1
-      ring
-    convert hlin.mul (hψ1 t) using 1
-    ring
-  have hanti : AntitoneOn (deriv ψ) (Icc 0 1) := by
-    have heq : deriv ψ = fun s => -2 * α * (c₁ + c₂ * s) * ψ s := funext fun s => (hψ1 s).deriv
-    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 1)
-      (heq ▸ (continuous_iff_continuousAt.mpr fun s =>
-        (hψ2 s).differentiableAt.continuousAt).continuousOn)
-      (heq ▸ fun t _ => (hψ2 t).differentiableAt.differentiableWithinAt) fun t ht => ?_
-    rw [heq, (hψ2 t).deriv]
-    have ht_mem : (1 - t) • x + t • y ∈ K :=
-      hK hx hy (sub_nonneg.mpr (interior_subset ht).2) (interior_subset ht).1 (by ring)
-    have hnorm : ‖u + t • v‖ ≤ B := by
-      have hEq : u + t • v = (1 - t) • x + t • y - c := by
-        dsimp only [u, v]
-        module
-      exact hEq ▸ hbound _ ht_mem
-    have hinner : c₁ + c₂ * t = ⟪u + t • v, v⟫ := by
-      rw [inner_add_left, real_inner_smul_left, real_inner_self_eq_norm_sq]
-      dsimp only [c₁, c₂]
-      ring
-    have hcs : (c₁ + c₂ * t) ^ 2 ≤ B ^ 2 * c₂ := by
-      rw [hinner, ← sq_abs ⟪u + t • v, v⟫, ← mul_pow]
-      exact pow_le_pow_left₀ (abs_nonneg _)
-        ((abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right hnorm (norm_nonneg v))) 2
-    have h2α : 2 * α * B ^ 2 = 1 := by
-      dsimp only [α]
-      field_simp
-    have hle : 2 * α * (c₁ + c₂ * t) ^ 2 ≤ c₂ :=
-      calc 2 * α * (c₁ + c₂ * t) ^ 2
-          ≤ 2 * α * (B ^ 2 * c₂) := mul_le_mul_of_nonneg_left hcs (by positivity)
-        _ = (2 * α * B ^ 2) * c₂ := by ring
-        _ = c₂ := by rw [h2α, one_mul]
-    exact mul_nonpos_of_nonneg_of_nonpos (by positivity) (sub_nonpos.mpr hle)
-  have hconc : ConcaveOn ℝ (Icc (0 : ℝ) 1) ψ :=
-    AntitoneOn.concaveOn_of_deriv (convex_Icc 0 1)
-      ((continuous_iff_continuousAt.mpr fun t =>
-        (hψ1 t).differentiableAt.continuousAt).continuousOn)
-      (fun t _ => (hψ1 t).differentiableAt.differentiableWithinAt)
-      (hanti.mono interior_subset)
-  have hval := hconc.2 (left_mem_Icc.mpr zero_le_one) (right_mem_Icc.mpr zero_le_one) ha hb hab
-  have h0 : ψ 0 = Real.exp (-α * ‖x - c‖ ^ 2) := by simp [ψ, hq_norm, u]
-  have h1 : ψ 1 = Real.exp (-α * ‖y - c‖ ^ 2) := by
-    have hvec : u + (1 : ℝ) • v = y - c := by
-      dsimp only [u, v]
-      module
-    simp only [ψ, hq_norm, hvec]
-  have hmid : ψ (a • (0 : ℝ) + b • (1 : ℝ)) = Real.exp (-α * ‖a • x + b • y - c‖ ^ 2) := by
-    have hvec : u + (a • (0 : ℝ) + b • (1 : ℝ)) • v = a • x + b • y - c := by
-      dsimp only [u, v]
-      simp only [smul_eq_mul, mul_zero, mul_one, zero_add]
-      rw [show a = 1 - b by linarith]
-      module
-    simp only [ψ, hq_norm, hvec]
-  rwa [h0, h1, hmid] at hval
-
-end ExpConcave
 
 /-! ### Mahalanobis quadratic form and generalized projection -/
 
@@ -516,120 +308,6 @@ theorem isAdaptiveOMDStep_mahalanobisProj {K : Set (EuclideanSpace ℝ (Fin d))}
 
 end Mahalanobis
 
-/-! ### Elliptical potential / log-determinant lemma -/
-
-section EllipticalPotential
-
-variable {d : ℕ}
-
-/-- Rank-one downdate determinant identity (matrix determinant lemma): for positive definite `M`
-and any `v : Fin d → ℝ`, `(M - vecMulVec v v).det = (1 - v ⬝ᵥ (M⁻¹ *ᵥ v)) * M.det`. -/
-theorem det_sub_vecMulVec_self {M : Matrix (Fin d) (Fin d) ℝ} (hM : M.PosDef) (v : Fin d → ℝ) :
-    (M - vecMulVec v v).det = (1 - v ⬝ᵥ (M⁻¹ *ᵥ v)) * M.det := by
-  have hMM : M * M⁻¹ = 1 := mul_nonsing_inv M ((isUnit_iff_isUnit_det M).mp hM.isUnit)
-  have hMT : Mᵀ = M := hM.isHermitian.isSymm.eq
-  have hU : vecMulVec (-v) (M⁻¹ *ᵥ v) * M = -vecMulVec v v := by
-    rw [vecMulVec_mul, ← mulVec_transpose, hMT, mulVec_mulVec, hMM, one_mulVec, neg_vecMulVec]
-  have hfac : M - vecMulVec v v = (1 + vecMulVec (-v) (M⁻¹ *ᵥ v)) * M := by
-    rw [Matrix.add_mul, Matrix.one_mul, hU, sub_eq_add_neg]
-  rw [hfac, Matrix.det_mul, vecMulVec_eq Unit, det_one_add_replicateCol_mul_replicateRow,
-    dotProduct_neg, dotProduct_comm]
-  ring
-
-/-- Eigenvalue AM–GM inequality in logarithmic form: for a positive definite `d × d` matrix `A`
-with `0 < d`, `Real.log A.det ≤ d * Real.log (A.trace / d)`. -/
-theorem log_det_le_card_mul_log_trace_div {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
-    (hd : 0 < d) :
-    Real.log A.det ≤ (d : ℝ) * Real.log (A.trace / d) := by
-  have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
-  have hdet_eq : A.det = ∏ i : Fin d, hA.isHermitian.eigenvalues i := by
-    simpa using hA.isHermitian.det_eq_prod_eigenvalues
-  have htr_eq : A.trace = ∑ i : Fin d, hA.isHermitian.eigenvalues i := by
-    simpa using hA.isHermitian.trace_eq_sum_eigenvalues
-  have heig_pos := hA.eigenvalues_pos
-  have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  set μ := A.trace / d
-  have htr_pos : 0 < A.trace := hA.trace_pos
-  have hμ_pos : 0 < μ := div_pos htr_pos hd_pos
-  have hsum_le : ∑ i : Fin d, (Real.log (hA.isHermitian.eigenvalues i) - Real.log μ) ≤ 0 :=
-    calc _ = ∑ i : Fin d, Real.log (hA.isHermitian.eigenvalues i / μ) :=
-          Finset.sum_congr rfl fun i _ => (Real.log_div (heig_pos i).ne' hμ_pos.ne').symm
-      _ ≤ ∑ i : Fin d, (hA.isHermitian.eigenvalues i / μ - 1) :=
-          Finset.sum_le_sum fun i _ =>
-            Real.log_le_sub_one_of_pos (div_pos (heig_pos i) hμ_pos)
-      _ = A.trace / μ - (d : ℝ) := by
-          rw [Finset.sum_sub_distrib, ← Finset.sum_div, ← htr_eq, Finset.sum_const,
-            Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-      _ = 0 := by
-          dsimp only [μ]
-          field_simp [htr_pos.ne']
-          ring
-  rw [hdet_eq, Real.log_prod fun i _ => (heig_pos i).ne']
-  rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    nsmul_eq_mul] at hsum_le
-  linarith
-
-/-- **Elliptical potential / log-determinant lemma** [Hazan2022, HazanAgarwalKale2007]: for
-`A t = ε • 1 + ∑ s < t, vecMulVec (g s) (g s)` with `ε > 0`, `0 < d`, and `‖g t‖ ≤ G` for `t < T`,
-`∑ t < T, g tᵀ A (t + 1)⁻¹ g t ≤ d * log (1 + T * G ^ 2 / (d * ε))`. -/
-theorem elliptical_potential_le {ε G : ℝ} (hε : 0 < ε) (hd : 0 < d)
-    (g : ℕ → EuclideanSpace ℝ (Fin d)) {T : ℕ} (hG : ∀ t < T, ‖g t‖ ≤ G) :
-    let A : ℕ → Matrix (Fin d) (Fin d) ℝ :=
-      fun t => ε • (1 : Matrix (Fin d) (Fin d) ℝ) +
-        ∑ s ∈ range t, vecMulVec (g s).ofLp (g s).ofLp
-    ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
-      (d : ℝ) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-  intro A
-  have hA_psd_sum (t : ℕ) : (∑ s ∈ range t, vecMulVec (g s).ofLp (g s).ofLp).PosSemidef :=
-    Matrix.posSemidef_sum (range t) fun s _ => by
-      simpa only [star_trivial] using posSemidef_vecMulVec_self_star (g s).ofLp
-  have hA_pd (t : ℕ) : (A t).PosDef := (Matrix.PosDef.one.smul hε).add_posSemidef (hA_psd_sum t)
-  have htele : ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
-      Real.log (A T).det - Real.log (A 0).det := by
-    refine (sum_le_sum fun t _ => ?_).trans_eq (sum_range_sub (fun t => Real.log (A t).det) T)
-    have hdiff : A (t + 1) - vecMulVec (g t).ofLp (g t).ofLp = A t := by
-      simp only [A, sum_range_succ]
-      abel
-    have hdet := hdiff ▸ det_sub_vecMulVec_self (hA_pd (t + 1)) (g t).ofLp
-    have hdet1_pos : 0 < (A (t + 1)).det := (hA_pd (t + 1)).det_pos
-    have hdet0_pos : 0 < (A t).det := (hA_pd t).det_pos
-    have hratio : 1 - (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) =
-        (A t).det / (A (t + 1)).det := (eq_div_iff hdet1_pos.ne').mpr hdet.symm
-    have hlog := Real.log_le_sub_one_of_pos (hratio ▸ div_pos hdet0_pos hdet1_pos)
-    rw [hratio, Real.log_div hdet0_pos.ne' hdet1_pos.ne'] at hlog
-    linarith
-  have hA0_det : Real.log (A 0).det = (d : ℝ) * Real.log ε := by
-    simp only [A, range_zero, sum_empty, add_zero, Matrix.det_smul, Fintype.card_fin,
-      Matrix.det_one, mul_one, Real.log_pow]
-  have htr : (A T).trace ≤ (d : ℝ) * ε + (T : ℝ) * G ^ 2 := by
-    have htr_eq : (A T).trace = (d : ℝ) * ε + ∑ s ∈ range T, ‖g s‖ ^ 2 := by
-      simp only [A, Matrix.trace_add, Matrix.trace_smul, Matrix.trace_one, Fintype.card_fin,
-        smul_eq_mul, mul_comm ε (d : ℝ), Matrix.trace_sum]
-      congr 1
-      exact Finset.sum_congr rfl fun s _ => by
-        simp only [Matrix.trace, Matrix.diag_apply, vecMulVec_apply,
-          ← real_inner_self_eq_norm_sq, EuclideanSpace.inner_eq_star_dotProduct, star_trivial,
-          dotProduct]
-    rw [htr_eq]
-    have hgs : ∑ s ∈ range T, ‖g s‖ ^ 2 ≤ (T : ℝ) * G ^ 2 :=
-      (sum_le_sum fun s hs =>
-        pow_le_pow_left₀ (norm_nonneg _) (hG s (mem_range.mp hs)) 2).trans_eq (by simp)
-    linarith
-  have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
-  have htr_pos : 0 < (A T).trace := (hA_pd T).trace_pos
-  have hlog_mono : Real.log ((A T).trace / (d : ℝ)) - Real.log ε ≤
-      Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-    rw [← Real.log_div (div_pos htr_pos hd_pos).ne' hε.ne', div_div]
-    refine Real.log_le_log (div_pos htr_pos (mul_pos hd_pos hε)) ?_
-    rw [show 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) =
-        ((d : ℝ) * ε + (T : ℝ) * G ^ 2) / ((d : ℝ) * ε) by field_simp]
-    exact div_le_div_of_nonneg_right htr (by positivity)
-  linarith [htele, hA0_det, log_det_le_card_mul_log_trace_div (hA_pd T) hd,
-    mul_le_mul_of_nonneg_left hlog_mono hd_pos.le]
-
-end EllipticalPotential
-
 /-! ### Online Newton Step algorithm and logarithmic regret bounds -/
 
 section ONS
@@ -713,15 +391,8 @@ theorem onsGram_posDef (K : Set (EuclideanSpace ℝ (Fin d)))
     (grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d))
     (β : ℝ) {ε : ℝ} (hε : 0 < ε) (x₀ : EuclideanSpace ℝ (Fin d)) (t : ℕ) :
     (onsGram K grad β ε x₀ t).PosDef := by
-  induction t with
-  | zero => exact Matrix.PosDef.one.smul hε
-  | succ t ih =>
-    rw [onsGram_succ]
-    have hstar : star (grad t (ons K grad β ε x₀ t)).ofLp =
-        (grad t (ons K grad β ε x₀ t)).ofLp := by
-      ext i
-      simp
-    exact ih.add_posSemidef (hstar ▸ posSemidef_vecMulVec_self_star _)
+  rw [onsGram_eq]
+  exact regularizedGram_posDef hε (fun s => grad s (ons K grad β ε x₀ s)) t
 
 theorem ons_mem {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) (hK : Convex ℝ K)
     (grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d))
@@ -733,33 +404,26 @@ theorem ons_mem {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) (hK : 
     rw [ons_succ]
     exact mahalanobisProj_mem ⟨x₀, hx₀⟩ hcl hK (onsGram_posDef K grad β hε x₀ (t + 1)) _
 
-/-- **Closed-form regret bound for Online Newton Step** [Hazan2022, HazanAgarwalKale2007]: for
-`α`-exp-concave differentiable losses on a nonempty closed convex set `K ⊆ EuclideanSpace ℝ (Fin d)`
-of diameter at most `D`, gradients of norm at most `G`, and parameters `β, ε > 0` satisfying
-`2 * β ≤ α` and `β * G * D ≤ 3 / 8`, the regret after `T` rounds against every `u ∈ K` is at most
-`(β * ε / 2) * D ^ 2 + (d / (2 * β)) * Real.log (1 + T * G ^ 2 / (d * ε))`. -/
-theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) (hK : Convex ℝ K)
-    {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ}
+/-- Adaptive local-norm OMD bound for Online Newton Step: under directional quadratic lower bounds
+with curvature `β`, the inter-round Mahalanobis potential drift cancels identically against the
+curvature terms, leaving only the initial regularization term and the dual-norm sum. -/
+private theorem ons_omd_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K)
+    (hK : Convex ℝ K) {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ}
     {grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)}
-    {α β ε D G : ℝ} (hβ : 0 < β) (hε : 0 < ε) (h2β : 2 * β ≤ α) (hβGD : β * G * D ≤ 3 / 8)
-    (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) (hG : ∀ t, ∀ x ∈ K, ‖grad t x‖ ≤ G)
-    (hEC : ∀ t, IsExpConcaveOn K α (f t))
-    (hgrad : ∀ t, ∀ x ∈ K, HasGradientWithinAt (f t) (grad t x) K x)
-    {x₀ u : EuclideanSpace ℝ (Fin d)} (hx₀ : x₀ ∈ K) (hu : u ∈ K) (T : ℕ) :
-    ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u) ≤
-      β * ε / 2 * D ^ 2 +
-        (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-  set x := ons K grad β ε x₀
-  set A := onsGram K grad β ε x₀
-  rcases Nat.eq_zero_or_pos d with rfl | hd
-  · have hsub : ∀ t, x t = u := fun t => Subsingleton.elim _ _
-    simp only [hsub, sub_self, sum_const_zero, Nat.cast_zero, zero_div, zero_mul, add_zero]
-    positivity
+    {β ε : ℝ} (hβ : 0 < β) (hε : 0 < ε) {x₀ u : EuclideanSpace ℝ (Fin d)}
+    (hu : u ∈ K) (T : ℕ)
+    (hcurv : ∀ t < T,
+      let x := ons K grad β ε x₀ t
+      f t x - f t u ≤ ⟪grad t x, x - u⟫ - β / 2 * ⟪grad t x, u - x⟫ ^ 2) :
+    let x := ons K grad β ε x₀
+    let A := onsGram K grad β ε x₀
+    ∑ t ∈ range T, (f t (x t) - f t u) ≤
+      β * ε / 2 * ‖u - x₀‖ ^ 2 +
+        1 / (2 * β) * ∑ t ∈ range T,
+          (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
+  intro x A
   cases T with
-  | zero =>
-    simp only [range_zero, sum_empty, Nat.cast_zero, zero_mul, zero_div, add_zero, Real.log_one,
-      mul_zero]
-    positivity
+  | zero => simp only [range_zero, sum_empty, mul_zero, add_zero]; positivity
   | succ m =>
     have hpd (t : ℕ) : (A t).PosDef := onsGram_posDef K grad β hε x₀ t
     let ψ (t : ℕ) (z : EuclideanSpace ℝ (Fin d)) := β / 2 * mahalanobisSq (A (t + 1)) z
@@ -783,16 +447,9 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
         dsimp only [primal]
         rw [hB, mul_pow, sq_sqrt hβ.le, map_sub, norm_sub_rev, ← map_sub, norm_sq_sqrtEquiv]
         linarith)
-      (fun t _ => isAdaptiveOMDStep_mahalanobisProj ⟨x₀, hx₀⟩ hcl hK (hpd (t + 1)) hβ
+      (fun t _ => isAdaptiveOMDStep_mahalanobisProj ⟨u, hu⟩ hcl hK (hpd (t + 1)) hβ
         (grad t (x t)) (x t))
-      (fun t _ => by
-        have hxt : x t ∈ K := ons_mem hcl hK grad β hε hx₀ t
-        have hql := (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD hxt hu
-          (hgrad t (x t) hxt) (hG t (x t) hxt) (hD u hu (x t) hxt)
-        have hneg : ⟪grad t (x t), u - x t⟫ = -⟪grad t (x t), x t - u⟫ := by
-          rw [← neg_sub (x t) u, inner_neg_right]
-        dsimp only [μ]
-        linarith)
+      hcurv
     have hstep (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
         β / 2 * mahalanobisSq (A (t + 1)) (v - y) - β / 2 * mahalanobisSq (A t) (v - y) =
           μ t v y := by
@@ -800,28 +457,58 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
       rw [onsGram_succ, mahalanobisSq_add, mahalanobisSq_vecMulVec]
       ring
     simp only [Nat.add_sub_cancel, hB, hstep, sum_range_succ' (fun t => μ t u (x t)) m] at hbase
-    have h0 : β / 2 * mahalanobisSq (A 0) (u - x 0) ≤ β * ε / 2 * D ^ 2 := by
+    have h0 : β / 2 * mahalanobisSq (A 0) (u - x 0) = β * ε / 2 * ‖u - x₀‖ ^ 2 := by
       rw [show A 0 = ε • (1 : Matrix (Fin d) (Fin d) ℝ) from onsGram_zero ..,
-        mahalanobisSq_smul_one, show x 0 = x₀ from ons_zero .., mul_div_right_comm, mul_assoc]
-      gcongr
-      exact hD u hu x₀ hx₀
-    have hpot := elliptical_potential_le hε hd (fun t => grad t (x t)) (T := m + 1)
-      (fun t _ => hG t (x t) (ons_mem hcl hK grad β hε hx₀ t))
-    have hdual_le : (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2 ≤
-        (d : ℝ) / (2 * β) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-      calc (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2
-          = 1 / (2 * β) * ∑ t ∈ range (m + 1),
-              (grad t (x t)).ofLp ⬝ᵥ
-                ((ε • (1 : Matrix (Fin d) (Fin d) ℝ) +
-                  ∑ s ∈ range (t + 1), vecMulVec (grad s (x s)).ofLp (grad s (x s)).ofLp)⁻¹ *ᵥ
-                  (grad t (x t)).ofLp) := by
-            simp only [dual, div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div, A,
-              onsGram_eq]
-            ring
-        _ ≤ 1 / (2 * β) * ((d : ℝ) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε))) := by
-            gcongr
-        _ = _ := by ring
+        mahalanobisSq_smul_one, show x 0 = x₀ from ons_zero ..]
+      ring
+    have hdual : (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2 =
+        1 / (2 * β) * ∑ t ∈ range (m + 1),
+          (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
+      simp only [dual, div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div]
+      ring
     linarith [hstep 0 u (x 0)]
+
+/-- **Closed-form regret bound for Online Newton Step** [Hazan2022, HazanAgarwalKale2007]: for
+`α`-exp-concave differentiable losses on a nonempty closed convex set `K ⊆ EuclideanSpace ℝ (Fin d)`
+of diameter at most `D`, gradients of norm at most `G`, and parameters `β, ε > 0` satisfying
+`2 * β ≤ α` and `β * G * D ≤ 3 / 8`, the regret after `T` rounds against every `u ∈ K` is at most
+`(β * ε / 2) * D ^ 2 + (d / (2 * β)) * Real.log (1 + T * G ^ 2 / (d * ε))`. -/
+theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) (hK : Convex ℝ K)
+    {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ}
+    {grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)}
+    {α β ε D G : ℝ} (hβ : 0 < β) (hε : 0 < ε) (h2β : 2 * β ≤ α) (hβGD : β * G * D ≤ 3 / 8)
+    (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) (hG : ∀ t, ∀ x ∈ K, ‖grad t x‖ ≤ G)
+    (hEC : ∀ t, IsExpConcaveOn K α (f t))
+    (hgrad : ∀ t, ∀ x ∈ K, HasGradientWithinAt (f t) (grad t x) K x)
+    {x₀ u : EuclideanSpace ℝ (Fin d)} (hx₀ : x₀ ∈ K) (hu : u ∈ K) (T : ℕ) :
+    ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u) ≤
+      β * ε / 2 * D ^ 2 +
+        (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
+  set x := ons K grad β ε x₀
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · have hsub : ∀ t, x t = u := fun t => Subsingleton.elim _ _
+    simp only [hsub, sub_self, sum_const_zero, Nat.cast_zero, zero_div, zero_mul, add_zero]
+    positivity
+  have homd := ons_omd_regret_le hcl hK hβ hε hu T fun t _ => by
+    have hxt : x t ∈ K := ons_mem hcl hK grad β hε hx₀ t
+    have hql := (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD hxt hu
+      (hgrad t (x t) hxt) (hG t (x t) hxt) (hD u hu (x t) hxt)
+    have hneg : ⟪grad t (x t), u - x t⟫ = -⟪grad t (x t), x t - u⟫ := by
+      rw [← neg_sub (x t) u, inner_neg_right]
+    change f t (x t) - f t u ≤ ⟪grad t (x t), x t - u⟫ - β / 2 * ⟪grad t (x t), u - x t⟫ ^ 2
+    linarith
+  have hpot := elliptical_potential_le hε hd (fun t => grad t (x t)) (T := T)
+    (fun t _ => hG t (x t) (ons_mem hcl hK grad β hε hx₀ t))
+  have h0 : β * ε / 2 * ‖u - x₀‖ ^ 2 ≤ β * ε / 2 * D ^ 2 := by
+    gcongr
+    exact hD u hu x₀ hx₀
+  have hdual : 1 / (2 * β) * ∑ t ∈ range T,
+      (grad t (x t)).ofLp ⬝ᵥ ((onsGram K grad β ε x₀ (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) ≤
+      (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
+    simp only [onsGram_eq]
+    calc _ ≤ 1 / (2 * β) * ((d : ℝ) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε))) := by gcongr
+      _ = _ := by ring
+  linarith
 
 /-- Elementary logarithmic estimate for `T ≥ 2`: `4 * (1 + log (1 + T / 64)) ≤ 5 * log (T + 1)`. -/
 private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
@@ -882,11 +569,11 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
       field_simp
     have harg : 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) ≤ 1 + (T : ℝ) / 64 :=
       calc _ = 1 + (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 := by
-            dsimp only [ε]
-            field_simp
+              dsimp only [ε]
+              field_simp
         _ ≤ 1 + (T : ℝ) * (1 / 8) ^ 2 := by
-            gcongr
-            exact div_le_self (Nat.cast_nonneg T) hd1
+              gcongr
+              exact div_le_self (Nat.cast_nonneg T) hd1
         _ = 1 + (T : ℝ) / 64 := by ring
     have hinv_le : 1 / (2 * β) ≤ 4 * (1 / α + G * D) := by
       rw [h2β_eq]

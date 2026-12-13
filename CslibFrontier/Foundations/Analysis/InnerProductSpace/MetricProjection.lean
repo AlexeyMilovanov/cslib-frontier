@@ -8,7 +8,9 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/InnerProductSpace/Projection/Minimal.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.InnerProductSpace.Projection.Minimal
+import Mathlib.Tactic.Linarith
 
 /-!
 # Metric projection onto a complete convex set
@@ -23,6 +25,8 @@ hypotheses.
 ## Main definitions
 
 * `Cslib.metricProjection K y`: the nearest point of `K` to `y`.
+* `Cslib.distToSet S x`: Euclidean distance `‖x - metricProjection S x‖` to a complete convex set.
+* `Cslib.nonposOrthant L`: the closed convex cone `{z : EuclideanSpace ℝ L | ∀ l, z l ≤ 0}`.
 
 ## Main results
 
@@ -38,6 +42,10 @@ hypotheses.
 * `Cslib.norm_metricProjection_sub_le`: the Pythagorean inequality `‖Π y - z‖ ≤ ‖y - z‖` for
   `z ∈ K`, [Hazan2022] Theorem 2.1.
 * `Cslib.lipschitzWith_metricProjection`: the projection is nonexpansive.
+* `Cslib.exists_strict_sep_compact_complete`: strict separating hyperplane between disjoint compact
+  convex and complete convex sets.
+* `Cslib.metricProjection_nonposOrthant`, `Cslib.sub_metricProjection_nonposOrthant`,
+  `Cslib.norm_sub_metricProjection_nonposOrthant_sq`: closed-form projection onto `ℝ_{\le 0}^L`.
 
 ## References
 
@@ -159,5 +167,134 @@ theorem lipschitzWith_metricProjection (hne : K.Nonempty) (hc : IsComplete K)
   LipschitzWith.of_dist_le_mul fun y y' => by
     simpa only [NNReal.coe_one, one_mul, dist_eq_norm] using
       norm_metricProjection_sub_metricProjection_le hne hc hK y y'
+
+/-! ### Distance to a complete convex set and strict separation -/
+
+/-- Distance `‖x - metricProjection S x‖` from `x` to a nonempty complete convex set `S`. -/
+@[expose] noncomputable def distToSet (S : Set E) (x : E) : ℝ :=
+  ‖x - metricProjection S x‖
+
+omit [InnerProductSpace ℝ E] in
+theorem distToSet_nonneg (S : Set E) (x : E) : 0 ≤ distToSet S x :=
+  norm_nonneg _
+
+theorem distToSet_le_norm_sub {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
+    {s : E} (hs : s ∈ S) (x : E) :
+    distToSet S x ≤ ‖x - s‖ := by
+  rw [distToSet, norm_sub_metricProjection ⟨s, hs⟩ hc hS x]
+  exact ciInf_le ⟨0, Set.forall_mem_range.mpr fun _ => norm_nonneg _⟩ (⟨s, hs⟩ : S)
+
+theorem distToSet_eq_zero_of_mem {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
+    {x : E} (hx : x ∈ S) : distToSet S x = 0 :=
+  le_antisymm ((distToSet_le_norm_sub hc hS hx x).trans_eq (by simp)) (distToSet_nonneg S x)
+
+theorem distToSet_pos_of_not_mem {S : Set E} (hne : S.Nonempty) (hc : IsComplete S)
+    (hS : Convex ℝ S) {x : E} (hx : x ∉ S) : 0 < distToSet S x :=
+  (distToSet_nonneg S x).lt_of_ne' fun h =>
+    hx ((sub_eq_zero.mp (norm_eq_zero.mp h)) ▸ metricProjection_mem hne hc hS x)
+
+theorem continuous_distToSet {S : Set E} (hne : S.Nonempty) (hc : IsComplete S)
+    (hS : Convex ℝ S) : Continuous (distToSet S) :=
+  (continuous_id.sub (lipschitzWith_metricProjection hne hc hS).continuous).norm
+
+/-- Separating-hyperplane lemma: if `C` is nonempty, compact, convex and `S` is nonempty, complete,
+convex, and `Disjoint C S`, then a nearest point `c₀ ∈ C` to `S` gives `δ = distToSet S c₀ > 0`
+separating `S` and `C` by `⟪c₀ - Π_S c₀, s⟫ ≤ ⟪c₀ - Π_S c₀, Π_S c₀⟫` for all `s ∈ S` and
+`⟪c₀ - Π_S c₀, Π_S c₀⟫ + δ ^ 2 ≤ ⟪c₀ - Π_S c₀, v⟫` for all `v ∈ C`. -/
+theorem exists_strict_sep_compact_complete {C S : Set E}
+    (hCne : C.Nonempty) (hCcmp : IsCompact C) (hCcvx : Convex ℝ C)
+    (hSne : S.Nonempty) (hSc : IsComplete S) (hScvx : Convex ℝ S)
+    (hdisj : Disjoint C S) :
+    ∃ (c₀ : E) (δ : ℝ), c₀ ∈ C ∧ 0 < δ ∧
+      (∀ v ∈ C, δ ≤ distToSet S v) ∧
+      (∀ s ∈ S, ⟪c₀ - metricProjection S c₀, s⟫ ≤
+        ⟪c₀ - metricProjection S c₀, metricProjection S c₀⟫) ∧
+      (∀ v ∈ C,
+        ⟪c₀ - metricProjection S c₀, metricProjection S c₀⟫ + δ ^ 2 ≤
+          ⟪c₀ - metricProjection S c₀, v⟫) := by
+  obtain ⟨c₀, hc₀_mem, hc₀_min⟩ :=
+    hCcmp.exists_isMinOn hCne (continuous_distToSet hSne hSc hScvx).continuousOn
+  have hc₀_not : c₀ ∉ S := Set.disjoint_left.mp hdisj hc₀_mem
+  set s₀ := metricProjection S c₀
+  have hs₀_mem : s₀ ∈ S := metricProjection_mem hSne hSc hScvx c₀
+  set δ := distToSet S c₀
+  have hδ_pos : 0 < δ := distToSet_pos_of_not_mem hSne hSc hScvx hc₀_not
+  refine ⟨c₀, δ, hc₀_mem, hδ_pos, fun v hv => hc₀_min hv, ?_, ?_⟩
+  · intro s hs
+    linarith [inner_sub_right (𝕜 := ℝ) (c₀ - s₀) s s₀,
+      inner_sub_metricProjection_le_zero hSc hScvx c₀ hs]
+  · intro v hv
+    have hproj : metricProjection C s₀ = c₀ :=
+      (metricProjection_eq_iff_forall_norm_le hCcmp.isComplete hCcvx hc₀_mem).mpr fun z hz => by
+        rw [norm_sub_rev s₀ c₀, norm_sub_rev s₀ z]
+        exact (hc₀_min hz).trans (distToSet_le_norm_sub hSc hScvx hs₀_mem z)
+    have hvi := (metricProjection_eq_iff hCcmp.isComplete hCcvx hc₀_mem).mp hproj v hv
+    have hself : ⟪c₀ - s₀, c₀ - s₀⟫ = δ ^ 2 := real_inner_self_eq_norm_sq _
+    simp only [inner_sub_left, inner_sub_right, real_inner_comm c₀ s₀] at hvi hself ⊢
+    linarith
+
+/-! ### Projection onto the nonpositive orthant `ℝ_{\le 0}^L` -/
+
+section NonposOrthant
+
+/-- The closed convex **nonpositive orthant** `{z ∈ ℝ^L | ∀ l, z l ≤ 0}` in `EuclideanSpace ℝ L`. -/
+@[expose] def nonposOrthant (L : Type*) : Set (EuclideanSpace ℝ L) :=
+  {z | ∀ l, z l ≤ 0}
+
+variable {L : Type*}
+
+theorem zero_mem_nonposOrthant : (0 : EuclideanSpace ℝ L) ∈ nonposOrthant L :=
+  fun _ => le_rfl
+
+theorem convex_nonposOrthant : Convex ℝ (nonposOrthant L) := by
+  intro x hx y hy a b ha hb _ l
+  simp only [WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+  nlinarith [hx l, hy l]
+
+theorem isClosed_nonposOrthant : IsClosed (nonposOrthant L) := by
+  have heq : nonposOrthant L = ⋂ l : L, {z : EuclideanSpace ℝ L | z l ≤ 0} := by
+    ext z
+    simp [nonposOrthant]
+  rw [heq]
+  exact isClosed_iInter fun l => isClosed_le (PiLp.continuous_apply 2 _ l) continuous_const
+
+theorem isComplete_nonposOrthant : IsComplete (nonposOrthant L) :=
+  isClosed_nonposOrthant.isComplete
+
+variable [Fintype L]
+
+/-- The Euclidean `metricProjection` of `y` onto `nonposOrthant L` is the coordinatewise negative
+part `l ↦ min 0 (y l)`. -/
+theorem metricProjection_nonposOrthant (y : EuclideanSpace ℝ L) :
+    metricProjection (nonposOrthant L) y = WithLp.toLp 2 (fun l => min 0 (y l)) := by
+  have hmem : (WithLp.toLp 2 fun l => min 0 (y l)) ∈ nonposOrthant L :=
+    fun l => min_le_left 0 (y l)
+  rw [metricProjection_eq_iff isComplete_nonposOrthant convex_nonposOrthant hmem]
+  intro z hz
+  rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+  refine Finset.sum_nonpos fun l _ => ?_
+  simp only [WithLp.ofLp_sub, Pi.sub_apply]
+  rcases le_total (y l) 0 with hyl | hyl
+  · rw [min_eq_right hyl, sub_self, mul_zero]
+  · rw [min_eq_left hyl, sub_zero, sub_zero]
+    exact mul_nonpos_of_nonpos_of_nonneg (hz l) hyl
+
+/-- Coordinatewise, subtracting the projection onto `nonposOrthant L` yields the positive part
+`l ↦ max 0 (y l)`. -/
+theorem sub_metricProjection_nonposOrthant (y : EuclideanSpace ℝ L) :
+    y - metricProjection (nonposOrthant L) y = WithLp.toLp 2 (fun l => max 0 (y l)) := by
+  rw [metricProjection_nonposOrthant]
+  ext l
+  simp only [WithLp.ofLp_sub, Pi.sub_apply]
+  rcases le_total 0 (y l) with h | h
+  · rw [min_eq_left h, max_eq_right h, sub_zero]
+  · rw [min_eq_right h, max_eq_left h, sub_self]
+
+/-- The squared distance of `y` to `nonposOrthant L` equals `∑ l, max 0 (y l) ^ 2`. -/
+theorem norm_sub_metricProjection_nonposOrthant_sq (y : EuclideanSpace ℝ L) :
+    ‖y - metricProjection (nonposOrthant L) y‖ ^ 2 = ∑ l, max 0 (y l) ^ 2 := by
+  rw [sub_metricProjection_nonposOrthant, EuclideanSpace.real_norm_sq_eq]
+
+end NonposOrthant
 
 end Cslib

@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -83,15 +82,14 @@ stationary vector of the matrix `q t` whose row `j` is the distribution of copy 
 the learner has swap regret at most `∑ j, R j`: for every swapping function `δ`,
 `∑ t, ⟨p t, ℓ t⟩ ≤ ∑ t, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j`. -/
 theorem swap_regret_le_sum_regret {p : ℕ → ι → ℝ} {q : ℕ → Matrix ι ι ℝ} {ℓ : ℕ → ι → ℝ}
-    {T : ℕ} {R : ι → ℝ} (hp : ∀ t, p t ᵥ* q t = p t)
+    {T : ℕ} {R : ι → ℝ} (hp : ∀ t < T, p t ᵥ* q t = p t)
     (hR : ∀ j k, ∑ t ∈ range T, ∑ i, q t j i * (p t j * ℓ t i) ≤
       ∑ t ∈ range T, p t j * ℓ t k + R j) (δ : ι → ι) :
     ∑ t ∈ range T, ∑ i, p t i * ℓ t i ≤ ∑ t ∈ range T, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j := by
   calc ∑ t ∈ range T, ∑ i, p t i * ℓ t i
-      = ∑ j, ∑ t ∈ range T, ∑ i, q t j i * (p t j * ℓ t i) := by
-        conv_lhs =>
-          enter [2, t, 2, i]
-          rw [← hp t]
+      = ∑ t ∈ range T, ∑ i, (p t ᵥ* q t) i * ℓ t i :=
+        sum_congr rfl fun t ht => by rw [hp t (mem_range.mp ht)]
+    _ = ∑ j, ∑ t ∈ range T, ∑ i, q t j i * (p t j * ℓ t i) := by
         sum_ring [vecMul_apply_eq_sum]
     _ ≤ ∑ j, (∑ t ∈ range T, p t j * ℓ t (δ j) + R j) := sum_le_sum fun j _ => hR j (δ j)
     _ = ∑ t ∈ range T, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j := by sum_ring
@@ -217,7 +215,7 @@ theorem blumMansour_swap_regret_le [Nonempty ι] (hη : 0 < η) (hη' : η ≤ 1
         (η * T + Fintype.card ι * log (Fintype.card ι) / η) := by
   refine (swap_regret_le_sum_regret (q := blumMansourMatrix η ℓ)
     (R := fun j => η * ∑ t ∈ range T, blumMansourProb η ℓ t j + log (Fintype.card ι) / η)
-    (blumMansourProb_vecMul η ℓ) (fun j k => ?_) δ).trans ?_
+    (fun t _ => blumMansourProb_vecMul η ℓ t) (fun j k => ?_) δ).trans ?_
   · have hℓj : ∀ s < T, ∀ i, |blumMansourLoss η ℓ j s i| ≤ 1 := fun s hs i => by
       rw [blumMansourLoss_apply, abs_mul, abs_of_nonneg (blumMansourProb_nonneg η ℓ s j)]
       exact (mul_le_mul (blumMansourProb_le_one η ℓ s j) (hℓ s hs i) (abs_nonneg _)

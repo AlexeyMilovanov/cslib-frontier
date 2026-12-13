@@ -7,12 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.SOA
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Halving
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.VCDimension
-public import Mathlib.Data.Finset.Sort
-public import Mathlib.Order.Interval.Finset.Nat
-import CslibFrontier.MachineLearning.PACLearning.VCDimension
-import Mathlib.Data.Fintype.Card
+import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.SOA
 
 /-!
 # Thresholds: VC dimension one, unbounded Littlestone dimension

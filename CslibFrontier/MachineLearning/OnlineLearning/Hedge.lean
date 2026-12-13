@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -34,7 +35,7 @@ hypothesis is thus one-sided (`hedge_regret_le_of_neg_one_le`).
 
 Since the learner's expected squared loss is at most `1` for losses in `[-1, 1]`, the learning
 rate `η = √(ln n / T)` gives regret at most `2 √(T ln n)` once `T ≥ ln n`
-(`hedge_regret_le_sqrt`), by the balancing identity `sqrt_div_mul_add_div_sqrt_div`.
+(`hedge_regret_le_sqrt`), by the balancing identity `Real.sqrt_div_mul_add_div_sqrt_div`.
 
 ## Main definitions
 

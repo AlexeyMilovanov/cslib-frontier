@@ -12,8 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -286,17 +284,6 @@ theorem ogd_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) {c : ℝ
   refine hbase.trans_eq ?_
   sum_ring
 
-/-- Regret through subgradients: for any points `x t ∈ K` and any `u ∈ K`, the subgradient
-inequality bounds `∑ t < T, (f t (x t) - f t u)` by `∑ t < T, ⟪grad t (x t), x t - u⟫`. -/
-theorem sum_sub_le_sum_inner {f : ℕ → E → ℝ}
-    (hsub : ∀ t, ∀ x ∈ K, ∀ y ∈ K, f t x + ⟪grad t x, y - x⟫ ≤ f t y) {x : ℕ → E}
-    (hx : ∀ t, x t ∈ K) {u : E} (hu : u ∈ K) (T : ℕ) :
-    ∑ t ∈ range T, (f t (x t) - f t u) ≤ ∑ t ∈ range T, ⟪grad t (x t), x t - u⟫ :=
-  sum_le_sum fun t _ => by
-    have h := hsub t (x t) (hx t) u hu
-    rw [← neg_sub (x t) u, inner_neg_right] at h
-    linarith
-
 /-- Online gradient descent with step sizes `c / √(t + 1)`: the linearized regret over `T + 1`
 rounds is at most `D ^ 2 / (2 c) √(T + 1) + c G ^ 2 (√(T + 1) - 1 / 2)`. -/
 theorem ogd_sum_inner_le_sqrt (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈ K)
@@ -333,7 +320,7 @@ theorem ogd_regret_le_three_halves {f : ℕ → E → ℝ} (hP : IsPythagoreanPr
     ∑ t ∈ range T, (f t (ogd proj (fun t => D / (G * √((t : ℝ) + 1))) grad x₀ t) - f t u) ≤
       3 / 2 * G * D * √(T : ℝ) := by
   simp_rw [← div_div]
-  refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu T).trans ?_
+  refine (sum_sub_le_sum_inner (fun t _ => hsub t) (fun t _ => ogd_mem hP hx₀ t) hu).trans ?_
   rcases T with _ | T
   · simp
   · have h := ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG (div_pos hD0 hG0) hu T
@@ -355,7 +342,7 @@ theorem ogd_regret_le_zinkevich {f : ℕ → E → ℝ} (hP : IsPythagoreanProje
     ∑ t ∈ range T, (f t (ogd proj (fun t => 1 / √((t : ℝ) + 1)) grad x₀ t) - f t u) ≤
       D ^ 2 * √(T : ℝ) / 2 + (√(T : ℝ) - 1 / 2) * G ^ 2 := by
   obtain ⟨T, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hT.ne'
-  refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu _).trans ?_
+  refine (sum_sub_le_sum_inner (fun t _ => hsub t) (fun t _ => ogd_mem hP hx₀ t) hu).trans ?_
   cast_linarith [ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG one_pos hu T]
 
 /-- **Fixed step size, from the distance to the comparator**: for a known horizon `T ≥ 1` and a
@@ -368,26 +355,14 @@ theorem ogd_regret_le_fixed_of_norm_sub_le {f : ℕ → E → ℝ} (hP : IsPytha
     (hx₀u : ‖x₀ - u‖ ≤ B) {T : ℕ} (hT : 0 < T) :
     ∑ t ∈ range T, (f t (ogd proj (fun _ => B / (G * √(T : ℝ))) grad x₀ t) - f t u) ≤
       G * B * √(T : ℝ) := by
-  refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu T).trans ?_
-  have hTr : (0 : ℝ) < T := by exact_mod_cast hT
-  set c := B / (G * √(T : ℝ)) with hcdef
-  have hc : 0 < c := div_pos hB0 (mul_pos hG0 (sqrt_pos.mpr hTr))
-  have h1 : ‖x₀ - u‖ ^ 2 / (2 * c) ≤ G * B * √(T : ℝ) / 2 := by
-    calc ‖x₀ - u‖ ^ 2 / (2 * c) ≤ B ^ 2 / (2 * c) := by gcongr
-      _ = G * B * √(T : ℝ) / 2 := by rw [hcdef]; field_simp
-  have h2 : c * (∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2) / 2 ≤
-      G * B * √(T : ℝ) / 2 := by
-    have hsum : ∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2 ≤ T * G ^ 2 :=
-      (sum_le_sum fun t _ =>
-        pow_le_pow_left₀ (norm_nonneg _) (hG t _ (ogd_mem hP hx₀ t)) 2).trans_eq
-        (by simp only [sum_const, card_range, nsmul_eq_mul])
-    have e : c * ((T : ℝ) * G ^ 2) = G * B * √(T : ℝ) := by
-      calc c * ((T : ℝ) * G ^ 2) =
-            (√(T : ℝ) * √(T : ℝ)) * (B / (G * √(T : ℝ)) * G ^ 2) := by
-            rw [mul_self_sqrt hTr.le, hcdef]; ring
-        _ = G * B * √(T : ℝ) := by field_simp
-    linarith [mul_le_mul_of_nonneg_left hsum hc.le]
-  linarith [ogd_sum_inner_le_of_const (grad := grad) (x₀ := x₀) hP hc hu T]
+  refine (sum_sub_le_sum_inner (fun t _ => hsub t) (fun t _ => ogd_mem hP hx₀ t) hu).trans ?_
+  set c := B / (G * √(T : ℝ))
+  have hc : 0 < c := div_pos hB0 (mul_pos hG0 (sqrt_pos.mpr (Nat.cast_pos.mpr hT)))
+  have hbase := ogd_sum_inner_le_of_const (grad := grad) (x₀ := x₀) hP hc hu T
+  have hbal := Finset.fixed_step_sq_sum_le (d := ‖x₀ - u‖)
+    (g := fun t => ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖) hB0 hG0 hT (by simpa using hx₀u)
+    (fun t _ => by simpa using hG t _ (ogd_mem hP hx₀ t))
+  linarith
 
 /-- **Fixed step size**: for a known horizon `T ≥ 1`, the constant step size `D / (G √T)` gives
 regret at most `G * D * √T`. -/

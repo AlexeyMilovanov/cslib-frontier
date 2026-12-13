@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Halving
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
-import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Natarajan, VC and Littlestone dimensions

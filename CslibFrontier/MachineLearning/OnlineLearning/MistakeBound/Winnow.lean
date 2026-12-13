@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Algebra.Order.Floor.Semiring
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 
 /-!
 # Winnow and monotone disjunctions
@@ -171,7 +170,7 @@ theorem winnowEliminate_apply (w : Fin n → ℝ) (x : Fin n → Bool) (i : Fin 
     winnowEliminate w x i = if x i then 0 else w i := by
   rw [winnowEliminate]
 
-theorem winnowStep_of_eq {α θ : ℝ} {tie : Bool} {w : Fin n → ℝ} {p : (Fin n → Bool) × Bool}
+private theorem winnowStep_of_eq {α θ : ℝ} {tie : Bool} {w : Fin n → ℝ} {p : (Fin n → Bool) × Bool}
     (h : winnowPredict θ tie w p.1 = p.2) : winnowStep α θ tie w p = w := by
   rw [winnowStep, ite_eq_left h]
 
@@ -187,7 +186,8 @@ theorem winnowStep_eliminate {α θ : ℝ} {tie : Bool} {w : Fin n → ℝ} {x :
 
 /-- The three cases of a WINNOW1 round on `(x, y)`: a correct prediction keeps the weights, a false
 negative promotes and a false positive eliminates. -/
-theorem winnowStep_cases (α θ : ℝ) (tie : Bool) (w : Fin n → ℝ) (x : Fin n → Bool) (y : Bool) :
+private theorem winnowStep_cases (α θ : ℝ) (tie : Bool) (w : Fin n → ℝ) (x : Fin n → Bool)
+    (y : Bool) :
     winnowPredict θ tie w x = y ∧ winnowStep α θ tie w (x, y) = w ∨
       y = true ∧ winnowPredict θ tie w x = false ∧
         winnowStep α θ tie w (x, y) = winnowPromote α w x ∨
@@ -203,14 +203,14 @@ theorem winnow_apply (α θ : ℝ) (tie : Bool) (h : List ((Fin n → Bool) × B
     (x : Fin n → Bool) : winnow α θ tie h x = winnowPredict θ tie (winnowWeight α θ tie h) x := by
   rw [winnow]
 
-theorem winnowScore_le_of_winnowPredict_eq_false {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
+private theorem winnowScore_le_of_winnowPredict_eq_false {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
     {x : Fin n → Bool} (h : winnowPredict θ tie w x = false) : winnowScore w x ≤ θ := by
   unfold winnowPredict at h
   split_ifs at h with he
   · exact he.le
   · simpa using h
 
-theorem le_winnowScore_of_winnowPredict_eq_true {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
+private theorem le_winnowScore_of_winnowPredict_eq_true {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
     {x : Fin n → Bool} (h : winnowPredict θ tie w x = true) : θ ≤ winnowScore w x := by
   unfold winnowPredict at h
   split_ifs at h with he
@@ -222,31 +222,31 @@ theorem winnowScore_nonneg {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) (x : Fin 
   Finset.sum_nonneg fun i _ => by split <;> simp [hw i]
 
 /-- An active weight is at most the score. -/
-theorem le_winnowScore {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) {x : Fin n → Bool} {i : Fin n}
+private theorem le_winnowScore {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) {x : Fin n → Bool} {i : Fin n}
     (hi : x i = true) : w i ≤ winnowScore w x := by
   simpa only [winnowScore, hi, ↓reduceIte] using Finset.single_le_sum
     (f := fun j => if x j then w j else 0) (fun j _ => by split <;> simp [hw j])
     (Finset.mem_univ i)
 
-theorem sum_winnowPromote (α : ℝ) (w : Fin n → ℝ) (x : Fin n → Bool) :
+private theorem sum_winnowPromote (α : ℝ) (w : Fin n → ℝ) (x : Fin n → Bool) :
     ∑ i, winnowPromote α w x i = ∑ i, w i + (α - 1) * winnowScore w x := by
   rw [winnowScore, Finset.mul_sum, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   unfold winnowPromote
   split <;> ring
 
-theorem sum_winnowEliminate (w : Fin n → ℝ) (x : Fin n → Bool) :
+private theorem sum_winnowEliminate (w : Fin n → ℝ) (x : Fin n → Bool) :
     ∑ i, winnowEliminate w x i = ∑ i, w i - winnowScore w x := by
   rw [winnowScore, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   unfold winnowEliminate
   split <;> ring
 
-theorem winnowPromote_nonneg {α : ℝ} (hα : 0 ≤ α) {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i)
+private theorem winnowPromote_nonneg {α : ℝ} (hα : 0 ≤ α) {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i)
     (x : Fin n → Bool) (i : Fin n) : 0 ≤ winnowPromote α w x i := by
   by_cases hx : x i <;> simp [winnowPromote, hx, mul_nonneg hα (hw i), hw i]
 
-theorem winnowEliminate_nonneg {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) (x : Fin n → Bool)
+private theorem winnowEliminate_nonneg {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) (x : Fin n → Bool)
     (i : Fin n) : 0 ≤ winnowEliminate w x i := by
   by_cases hx : x i <;> simp [winnowEliminate, hx, hw i]
 
@@ -259,14 +259,14 @@ theorem winnowWeight_append_singleton (α θ : ℝ) (tie : Bool) (h : List ((Fin
     winnowWeight α θ tie (h ++ [p]) = winnowStep α θ tie (winnowWeight α θ tie h) p := by
   simp [winnowWeight, List.foldl_append]
 
-theorem winnowStep_nonneg {α θ : ℝ} (hα : 0 ≤ α) {tie : Bool} {w : Fin n → ℝ}
+private theorem winnowStep_nonneg {α θ : ℝ} (hα : 0 ≤ α) {tie : Bool} {w : Fin n → ℝ}
     (hw : ∀ i, 0 ≤ w i) (p : (Fin n → Bool) × Bool) (i : Fin n) :
     0 ≤ winnowStep α θ tie w p i := by
   rcases winnowStep_cases α θ tie w p.1 p.2 with ⟨-, hs⟩ | ⟨-, -, hs⟩ | ⟨-, -, hs⟩ <;> rw [hs]
   exacts [hw i, winnowPromote_nonneg hα hw _ i, winnowEliminate_nonneg hw _ i]
 
 /-- WINNOW1's weights stay nonnegative. -/
-theorem winnowWeight_nonneg {α θ : ℝ} (hα : 0 ≤ α) (tie : Bool)
+private theorem winnowWeight_nonneg {α θ : ℝ} (hα : 0 ≤ α) (tie : Bool)
     (h : List ((Fin n → Bool) × Bool)) (i : Fin n) : 0 ≤ winnowWeight α θ tie h i := by
   induction h using List.reverseRecOn generalizing i with
   | nil => simp
@@ -275,7 +275,7 @@ theorem winnowWeight_nonneg {α θ : ℝ} (hα : 0 ≤ α) (tie : Bool)
 
 /-- Each weight stays at most `α θ` [Littlestone1988, §5, Lemma 4]: a weight is promoted only when
 the score, and hence the weight, is at most `θ`. -/
-theorem winnowWeight_le {α θ : ℝ} (hα : 1 ≤ α) (hθ : 1 ≤ α * θ) (tie : Bool)
+private theorem winnowWeight_le {α θ : ℝ} (hα : 1 ≤ α) (hθ : 1 ≤ α * θ) (tie : Bool)
     (h : List ((Fin n → Bool) × Bool)) (i : Fin n) : winnowWeight α θ tie h i ≤ α * θ := by
   induction h using List.reverseRecOn with
   | nil => simpa using hθ
@@ -296,8 +296,8 @@ theorem winnowWeight_le {α θ : ℝ} (hα : 1 ≤ α) (hθ : 1 ≤ α * θ) (ti
 
 /-- On a promotion step for an example of a disjunction over `R`, some active variable lies in
 `R`, so the product of the weights over `R` grows by a factor of at least `α`. -/
-theorem mul_prod_le_prod_winnowPromote {α : ℝ} (hα : 1 ≤ α) {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i)
-    {R : Finset (Fin n)} {x : Fin n → Bool} (hx : ∃ i ∈ R, x i = true) :
+private theorem mul_prod_le_prod_winnowPromote {α : ℝ} (hα : 1 ≤ α) {w : Fin n → ℝ}
+    (hw : ∀ i, 0 ≤ w i) {R : Finset (Fin n)} {x : Fin n → Bool} (hx : ∃ i ∈ R, x i = true) :
     α * ∏ i ∈ R, w i ≤ ∏ i ∈ R, winnowPromote α w x i := by
   obtain ⟨j, hj, hxj⟩ := hx
   rw [← Finset.mul_prod_erase R w hj, ← Finset.mul_prod_erase R _ hj, ← mul_assoc,
@@ -308,7 +308,7 @@ theorem mul_prod_le_prod_winnowPromote {α : ℝ} (hα : 1 ≤ α) {w : Fin n �
 
 /-- An elimination step for an example of a disjunction over `R` leaves the weights over `R`
 unchanged. -/
-theorem prod_winnowEliminate {w : Fin n → ℝ} {R : Finset (Fin n)} {x : Fin n → Bool}
+private theorem prod_winnowEliminate {w : Fin n → ℝ} {R : Finset (Fin n)} {x : Fin n → Bool}
     (hx : ∀ i ∈ R, x i = false) : ∏ i ∈ R, winnowEliminate w x i = ∏ i ∈ R, w i :=
   Finset.prod_congr rfl fun i hi => by simp [winnowEliminate, hx i hi]
 
@@ -317,7 +317,7 @@ mistakes on a sequence `S` labelled by the disjunction over `R` split into `u` p
 `v` elimination steps. Each promotion step adds at most `(α - 1) θ` to the total weight and
 multiplies the product of the weights over `R` by at least `α`; each elimination step removes at
 least `θ` from the total weight. -/
-theorem winnow_invariant {α θ : ℝ} (hα : 1 ≤ α) (tie : Bool) (R : Finset (Fin n))
+private theorem winnow_invariant {α θ : ℝ} (hα : 1 ≤ α) (tie : Bool) (R : Finset (Fin n))
     (h S : List ((Fin n → Bool) × Bool)) (hS : ∀ p ∈ S, monotoneDisjunction R p.1 = p.2) :
     ∃ u v : ℕ, mistakesFrom (winnow α θ tie) h S = u + v ∧
       ∑ i, winnowWeight α θ tie (h ++ S) i ≤
