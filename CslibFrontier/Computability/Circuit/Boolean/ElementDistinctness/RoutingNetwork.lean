@@ -40,18 +40,19 @@ namespace Cslib.Circuits.Boolean.ElementDistinctness
 
 open Finset Function Frontier
 
-/-- Exterior bits of a tagged-permutation test on `2 ^ h` records of `h` bits each. -/
-public inductive RoutingBit (h : ℕ) where
+/-- Exterior bits of a tagged-permutation test on `2 ^ h` records with `k` payload bits.
+The exact-width test uses `k = h`. -/
+public inductive RoutingBit (h : ℕ) (k : ℕ := h) where
   /-- A binary digit of the destination requested by an incoming record. -/
   | tag (row : Fin (2 ^ h)) (bit : Fin h)
   /-- A bit of the payload at an incoming record. -/
-  | input (row : Fin (2 ^ h)) (bit : Fin h)
+  | input (row : Fin (2 ^ h)) (bit : Fin k)
   /-- A bit of the expected payload at a destination. -/
-  | output (row : Fin (2 ^ h)) (bit : Fin h)
+  | output (row : Fin (2 ^ h)) (bit : Fin k)
   deriving DecidableEq, Fintype
 
 /-- The binary tags form a permutation, and the input at each row equals the output at its tag. -/
-@[expose] public def TaggedPermutation {h : ℕ} (z : RoutingBit h → Bool) : Prop :=
+@[expose] public def TaggedPermutation {h k : ℕ} (z : RoutingBit h k → Bool) : Prop :=
   let dest (i : Fin (2 ^ h)) := BitString.equivFin h fun b => z (.tag i b)
   Bijective dest ∧ ∀ i b, z (.input i b) = z (.output (dest i) b)
 
@@ -67,6 +68,85 @@ public theorem taggedPermutation_identityDelivery (h : ℕ) :
   · simp only [identityDelivery, Equiv.apply_symm_apply]
     exact ⟨fun _ _ h => h, fun i => ⟨i, rfl⟩⟩
   · exact fun _ _ => rfl
+
+private def payloadEmbedding {h k l : ℕ} (e : Fin k ↪ Fin l) :
+    RoutingBit h k ↪ RoutingBit h l where
+  toFun
+    | .tag i b => .tag i b
+    | .input i b => .input i (e b)
+    | .output i b => .output i (e b)
+  inj' := by
+    rintro (⟨i, b⟩ | ⟨i, b⟩ | ⟨i, b⟩) (⟨j, c⟩ | ⟨j, c⟩ | ⟨j, c⟩) h
+    all_goals simp_all [e.injective.eq_iff]
+
+private theorem taggedPermutation_extend_payload {h k l : ℕ} (e : Fin k ↪ Fin l)
+    (z : RoutingBit h k → Bool) :
+    TaggedPermutation (Function.extend (payloadEmbedding e) z (fun _ => false)) ↔
+      TaggedPermutation z := by
+  classical
+  let p : RoutingBit h k ↪ RoutingBit h l := payloadEmbedding e
+  let y := Function.extend p z (fun _ => false)
+  let dest (i : Fin (2 ^ h)) := BitString.equivFin h fun b => z (.tag i b)
+  have htag (i b) : y (.tag i b) = z (.tag i b) := p.injective.extend_apply z _ (.tag i b)
+  have hin (i b) : y (.input i (e b)) = z (.input i b) :=
+    p.injective.extend_apply z _ (.input i b)
+  have hout (i b) : y (.output i (e b)) = z (.output i b) :=
+    p.injective.extend_apply z _ (.output i b)
+  change TaggedPermutation y ↔ TaggedPermutation z
+  simp only [TaggedPermutation, htag]
+  change (Bijective dest ∧ ∀ i b, y (.input i b) = y (.output (dest i) b)) ↔
+    (Bijective dest ∧ ∀ i b, z (.input i b) = z (.output (dest i) b))
+  apply and_congr_right'
+  constructor
+  · intro hb i b
+    simpa only [hin, hout] using hb i (e b)
+  · intro hb i b
+    by_cases hm : b ∈ Set.range e
+    · obtain ⟨b, rfl⟩ := hm
+      simpa only [hin, hout] using hb i b
+    · have hzero (j : Fin (2 ^ h)) :
+          y (.input j b) = false ∧ y (.output j b) = false := by
+        constructor <;> apply Function.extend_apply'
+        · rintro ⟨(⟨_, _⟩ | ⟨_, a⟩ | ⟨_, _⟩), h⟩
+          · cases h
+          · exact hm ⟨a, (RoutingBit.input.inj h).2⟩
+          · cases h
+        · rintro ⟨(⟨_, _⟩ | ⟨_, _⟩ | ⟨_, a⟩), h⟩
+          · cases h
+          · cases h
+          · exact hm ⟨a, (RoutingBit.output.inj h).2⟩
+      rw [(hzero i).1, (hzero (dest i)).2]
+
+open scoped Classical in
+/-- Restrict payload positions in a joint tagged-permutation network, with the same tag width.
+Fixing discarded bits to zero on both sides preserves the permutation test and its shared graph. -/
+public theorem exists_restrictTaggedPayload {R V E : Type*} [CommSemiring R]
+    [Fintype V] [Fintype E] [DecidableEq E] {h k l t : ℕ} (bits : Fin k ↪ Fin l)
+    (N : OpenBitNetwork R (Fin t × RoutingBit h l) V E) (hN : N.Trivalent)
+    (hc : ∀ z, N.contraction z = ∏ i : Fin t,
+      if TaggedPermutation (fun q => z (i, q)) then 1 else 0) :
+    ∃ M : OpenBitNetwork R (Fin t × RoutingBit h k) V E,
+      M.toMultigraph = N.toMultigraph ∧ M.Trivalent ∧ M.volume ≤ N.volume ∧
+      ∀ z, M.contraction z = ∏ i : Fin t,
+        if TaggedPermutation (fun q => z (i, q)) then 1 else 0 := by
+  classical
+  let e := (Function.Embedding.refl (Fin t)).prodMap (payloadEmbedding (h := h) bits)
+  obtain ⟨M, hg, _, ht, hv, hM⟩ := N.exists_pin hN e (fun _ => false)
+  refine ⟨M, hg, ht, hv, fun z => ?_⟩
+  rw [hM, hc]
+  refine Finset.prod_congr rfl fun i _ => if_congr ?_ rfl rfl
+  rw [← taggedPermutation_extend_payload bits (fun q => z (i, q))]
+  suffices he : (fun q => Function.extend e z (fun _ => false) (i, q)) =
+      Function.extend (payloadEmbedding bits) (fun q => z (i, q)) (fun _ => false) by rw [he]
+  funext q
+  by_cases hq : q ∈ Set.range (payloadEmbedding (h := h) bits)
+  · obtain ⟨p, rfl⟩ := hq
+    exact (e.injective.extend_apply z _ (i, p)).trans
+      ((payloadEmbedding bits).injective.extend_apply (fun q => z (i, q)) _ p).symm
+  · rw [Function.extend_apply' _ _ _ hq]
+    apply Function.extend_apply'
+    rintro ⟨p, hp⟩
+    exact hq ⟨p.2, congrArg Prod.snd hp⟩
 
 private abbrev Live (n k : ℕ) :=
   (Fin n × Fin (Nat.clog 2 n)) ⊕ (Fin n × Fin k) ⊕ (Fin n × Fin k)
