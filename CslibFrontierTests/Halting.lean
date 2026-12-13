@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Rice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RiceManyOne
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMNBounds
-import Mathlib.Computability.Primrec.List
 
 /-! Concrete machines that halt and loop, their descriptions inside and outside the halting and
 acceptance problems, the machines diverging on a verdict, the diagonal machine against candidate
@@ -205,14 +204,30 @@ theorem halts_firstBit (x : List Bool) : firstBit.Halts (true :: x) :=
     rw [runFrom_one, MultiTapeTM.step_of_state (q := ()) rfl]
     simp [firstBit, Action.apply, Cfg.Halted, MultiTapeNTM.initCfg, Cfg.inputSymbol]⟩
 
-theorem not_halts_firstBit (x : List Bool) : ¬firstBit.Halts (false :: x) := by
+private theorem not_halts_firstBit_of_head?_ne_true {w : List Bool} (hw : w.head? ≠ some true) :
+    ¬firstBit.Halts w := by
   rintro ⟨t, ht⟩
-  refine MultiTapeTM.not_halts_of_repeat_nonhalt (tm := firstBit) (firstBit.initCfg _) (by simp) 0
+  refine MultiTapeTM.not_halts_of_repeat_nonhalt (tm := firstBit) (firstBit.initCfg w) (by simp) 0
     ?_ t ht
   rw [zero_add, runFrom_one, MultiTapeTM.step_of_state (q := ()) rfl]
+  have hsym : (firstBit.initCfg w).inputSymbol ≠ some true := by
+    rcases w with _ | ⟨_ | _, _⟩
+    · simp [MultiTapeNTM.initCfg, Cfg.inputSymbol]
+    · simp [MultiTapeNTM.initCfg, Cfg.inputSymbol]
+    · exact absurd rfl hw
   exact Cfg.ext_zero_tapes
-    (by simp [firstBit, Action.apply, MultiTapeNTM.initCfg, Cfg.inputSymbol])
+    (by simpa [firstBit, Action.apply] using hsym)
     (by simp [firstBit, Action.apply]) (by simp [firstBit, Action.apply])
+
+theorem not_halts_firstBit (x : List Bool) : ¬firstBit.Halts (false :: x) :=
+  not_halts_firstBit_of_head?_ne_true (by simp)
+
+private theorem isRE_head?_eq_some_true : IsRE {w : List Bool | w.head? = some true} encBits :=
+  ⟨0, Unit, inferInstance, firstBit, fun w => by
+    rcases w with _ | ⟨_ | _, x⟩
+    · exact iff_of_false (by simp) (not_halts_firstBit_of_head?_ne_true (by simp))
+    · exact iff_of_false (by simp) (not_halts_firstBit x)
+    · exact iff_of_true rfl (halts_firstBit x)⟩
 
 /-- With `[true]` hardwired, `firstBit` halts on every input; with `[false]` hardwired, on none;
 building in a prefix preserves `answer b`'s output and is polynomial-time computable. -/
@@ -282,7 +297,7 @@ example :
       MappingReducible (encProd encBits encBits) encBits haltingProblemᶜ
         (langPropertySet {Set.univ})) ∧
     ¬IsDecidable (langPropertySet {Set.univ}) encBits ∧
-    (∃ w : List Bool, langOfDesc w = ∅) ∧
+    (∃ w : List Bool, langOfDesc w = {x : List Bool | x.head? = some true}) ∧
     IsComputable (List.reverse : List Bool → List Bool) encBits encBits := by
   have hne_empty : ({∅} : Set (Set (List Bool))) ≠ {L : Set (List Bool) | IsRE L encBits} :=
     fun h => by
@@ -300,7 +315,7 @@ example :
       hne_univ,
     rice_undecidable (Set.singleton_subset_iff.mpr (IsRE.univ encBits)) (Set.singleton_nonempty _)
       hne_univ,
-    isRE_iff_exists_langOfDesc.mp (IsRE.empty encBits),
+    isRE_iff_exists_langOfDesc.mp isRE_head?_eq_some_true,
     isComputable_of_computable_enc List.reverse Primrec.list_reverse.to_comp fun _ => rfl⟩
 
 /-- The projection of a polynomial-time predicate is recursively enumerable: the perfect squares,
@@ -308,12 +323,19 @@ by searching for a root. -/
 example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
   isRE_setOf_exists (by fun_prop)
 
-/-- Bitstring `IsRE` agrees with `REPred`. -/
+/-- Bitstring `IsRE` agrees with `REPred` in both directions on non-trivial languages:
+`isRE_bits_iff_rePred.mp` turns the native `firstBit` recognizer into `REPred`, and
+`isRE_bits_iff_rePred.mpr` lifts `{w | w = []}` to `IsRE`. -/
 example :
-    (IsRE (Set.univ : Set (List Bool)) encBits ↔
-      REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool)))) ∧
+    ([true] ∈ {w : List Bool | w.head? = some true} ∧
+      [false] ∉ {w : List Bool | w.head? = some true} ∧
+      [] ∉ {w : List Bool | w.head? = some true}) ∧
+    REPred (fun w : List Bool => w.head? = some true) ∧
+    ([] ∈ {w : List Bool | w = []} ∧ [true] ∉ {w : List Bool | w = []}) ∧
     IsRE {w : List Bool | w = []} encBits :=
-  ⟨isRE_bits_iff_rePred,
+  ⟨⟨by simp, by simp, by simp⟩,
+    isRE_bits_iff_rePred.mp isRE_head?_eq_some_true,
+    ⟨rfl, by simp⟩,
     isRE_bits_iff_rePred.mpr ((Primrec.eq.comp .id (.const [])).computablePred.to_re)⟩
 
 end CslibFrontierTests.Halting
