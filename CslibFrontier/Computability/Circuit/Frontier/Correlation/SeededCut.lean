@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 import CslibFrontier.Computability.Circuit.Frontier.Projection
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -25,6 +26,8 @@ conditioning on them. Both the data partition and the crossing wires stay fixed.
   trace to partition the data cube into rectangles at an arbitrary vertex cut.
 * `abs_correlation_le_of_append_of_average` averages seed-dependent slice errors and
   charges an exceptional set of seeds by its density.
+* `abs_correlation_le_of_append_of_averageSecondMoment` averages square-root second-moment
+  multipliers by Jensen's inequality.
 * `abs_correlation_le_of_seededCut` charges the fraction of seeds with insufficient rank
   at that one cut.
 * `abs_correlation_le_of_seededLayout` chooses the cut from a graph layout. If every
@@ -39,6 +42,7 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Set Matrix
+open scoped BigOperators
 
 variable {n k : ℕ} {σ : Signature} (c : Circuit σ (n + k) 1)
   (I : Interpretation σ Bool) (Acc : Set Bool)
@@ -159,6 +163,40 @@ theorem abs_correlation_le_of_append_of_average (S T : Set (Fin (n + k) → Bool
       rw [add_mul]
       linarith
     _ = ε * 2 ^ k + r * 2 ^ k + B.ncard := by ring
+
+/-- Average bounds of the form `a z + √(b z) * r` over seed slices. The linear term averages
+to `α`; Jensen bounds the mean square-root term by `√β`, and exceptional seeds still cost only
+their density. -/
+theorem abs_correlation_le_of_append_of_averageSecondMoment
+    (S T : Set (Fin (n + k) → Bool)) (B : Set (Fin k → Bool))
+    (a b : (Fin k → Bool) → ℝ) {α β r : ℝ}
+    (ha : ∀ z, 0 ≤ a z) (hb : ∀ z, 0 ≤ b z) (hr : 0 ≤ r)
+    (hα : (𝔼 z, a z) ≤ α) (hβ : (𝔼 z, b z) ≤ β)
+    (h : ∀ z ∉ B,
+      |correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T}| ≤
+        a z + √(b z) * r) :
+    |correlation S T| ≤
+      α + √β * r + B.ncard / (2 : ℝ) ^ k := by
+  classical
+  let e := fun z => a z + √(b z) * r
+  have he (z) : 0 ≤ e z := by
+    dsimp only [e]
+    exact add_nonneg (ha z) (mul_nonneg (Real.sqrt_nonneg _) hr)
+  have hsqrt : (𝔼 z, √(b z)) ≤ √β :=
+    (Fintype.expect_sqrt_le_sqrt_expect b hb).trans (Real.sqrt_le_sqrt hβ)
+  have heavg : (𝔼 z, e z) ≤ α + √β * r := by
+    change Finset.univ.expect (fun z => a z + √(b z) * r) ≤ _
+    rw [Finset.expect_add_distrib, ← Finset.expect_mul]
+    exact add_le_add hα (mul_le_mul_of_nonneg_right hsqrt hr)
+  have havg : ∑ z, e z ≤ (α + √β * r) * 2 ^ k := by
+    rw [Fintype.expect_eq_sum_div_card] at heavg
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.cast_pow,
+      Nat.cast_ofNat] at heavg
+    exact (div_le_iff₀ (by positivity : (0 : ℝ) < 2 ^ k)).mp heavg
+  simpa only [e, add_zero] using
+    (abs_correlation_le_of_append_of_average S T B e (ε :=
+      α + √β * r) (r := 0) he (by norm_num) havg
+      (fun z hz => by simpa only [add_zero] using h z hz))
 
 /-- For a uniform seed, a bound `ε` off a set of bad seeds costs at most their density.
 The target and circuit may both depend on the seed. -/
