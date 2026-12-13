@@ -13145,6 +13145,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
 public import CslibFrontier.Probability.SmallBias.Random
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Basic
 public import CslibFrontier.Logics.SecondOrder.Basic
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.HypersurfaceImage
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Sup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
 public import CslibFrontier.Computability.Languages.PhraseStructure.Rewriting
