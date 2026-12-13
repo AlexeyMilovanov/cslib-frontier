@@ -7022,6 +7022,7 @@ public import CslibFrontier.Languages.Probabilistic.Sum.Lift
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Foundations.Probability.Gaussian.Poisson
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineSafety
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierDeterminant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
 public import CslibFrontier.Computability.Distributed.CRDT.DataTypes
