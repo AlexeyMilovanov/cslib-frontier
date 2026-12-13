@@ -796,6 +796,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.KaneWilliamsB
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorTally
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint.Definability
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Restoration
