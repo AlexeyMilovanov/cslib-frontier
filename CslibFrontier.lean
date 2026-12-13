@@ -1039,6 +1039,7 @@ public import CslibFrontier.Computability.MCSP.PartialETH
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.MonotoneRealGeneral
 public import CslibFrontier.Crypto.Protocols.Ligero.ComposedIOP
+public import CslibFrontier.Crypto.Quantum.QROM.BcsReadout
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
 public import CslibFrontier.Probability.ApproximateCounting
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Occurrence
@@ -15416,6 +15417,7 @@ public import CslibFrontier.Foundations.NumberTheory.AKS.Introspective
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Projection
 public import CslibFrontier.Logics.Propositional.CNF.Moser
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIAsymptotic
+public import CslibFrontier.Crypto.Quantum.QROM.BcsTrace
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Challenges
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Consolidation
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
