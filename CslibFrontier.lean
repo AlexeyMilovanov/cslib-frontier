@@ -11354,6 +11354,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.LowDegre
 public import CslibFrontier.Computability.Complexity.Classes.UP.Machine
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
 public import CslibFrontier.Probability.PlantedClique.Model
 public import CslibFrontier.Foundations.Data.Rat.Reconstruction
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialAgreement
