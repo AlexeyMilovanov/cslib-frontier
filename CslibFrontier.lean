@@ -15338,6 +15338,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 public import CslibFrontier.Foundations.Probability.UnionBound
 public import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.FiniteChoice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkCorrect
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BinomialSeries
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
