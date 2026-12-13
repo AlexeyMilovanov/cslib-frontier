@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Logic.Equiv.Fintype
@@ -24,6 +25,8 @@ Exact fiber counts and existence lemmas for permutations of a finite type `α`:
   `a₁ ↦ b₁` and `a₂ ↦ b₂` when `b₁ ≠ b₂`, and `0` when `b₁ = b₂`.
 * `Equiv.Perm.card_filter_image_eq`: `(#s)! * (#α - #s)!` permutations map a finite set `s` to
   `t` when `#s = #t`, and `0` otherwise.
+* `Equiv.Perm.card_filter_symm_lt_symm_eq`: `(#S)! * (n - 1 - #S)!` permutations of `Fin n` place
+  exactly the subset `S` (with `i ∉ S`) before `i`.
 * `Equiv.Perm.exists_map_disjoint_eq`: any two pairs of disjoint finite sets of matching
   cardinalities are simultaneously related by a permutation.
 * `Equiv.Perm.exists_comp_eq_of_range_subset`: an injective function from a finite type whose
@@ -106,6 +109,66 @@ theorem card_filter_image_eq (s t : Finset α) :
   · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro σ _ h
     exact hcard ((Finset.card_image_of_injective s σ.injective).symm.trans (congrArg Finset.card h))
+
+/-- The number of permutations `σ : Perm (Fin n)` placing exactly the subset `S` (with `i ∉ S`)
+before `i` (`{j | σ.symm j < σ.symm i} = S`) is `(#S)! * (n - 1 - #S)!`. -/
+theorem card_filter_symm_lt_symm_eq {n : ℕ} {i : Fin n} {S : Finset (Fin n)} (hi : i ∉ S) :
+    #{σ : Perm (Fin n) | univ.filter (fun j => σ.symm j < σ.symm i) = S} =
+      S.card ! * (n - 1 - S.card)! := by
+  have hk : S.card < n := by
+    simpa [Fintype.card_fin] using
+      card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨subset_univ S, fun h => hi (h ▸ mem_univ i)⟩)
+  let p : Fin n := ⟨S.card, hk⟩
+  let L : Finset (Fin n) := univ.filter (· < p)
+  have hLcard (q : Fin n) : (univ.filter (· < q)).card = q.val := by
+    rw [← Fintype.card_subtype, Fintype.card_congr (β := Fin q.val)
+      ⟨fun x => ⟨x.val.val, x.property⟩, fun k => ⟨⟨k.val, lt_trans k.isLt q.isLt⟩, k.isLt⟩,
+        fun _ => rfl, fun _ => rfl⟩, Fintype.card_fin]
+  let A : Finset (Perm (Fin n)) := univ.filter fun τ => S.image τ = L
+  have hfilt : #{σ : Perm (Fin n) | univ.filter (fun j => σ.symm j < σ.symm i) = S} =
+      (A.filter fun τ => τ i = p).card := by
+    refine card_equiv (Equiv.inv _) fun σ => ?_
+    simp only [mem_filter, mem_univ, true_and, A, Equiv.inv_apply, Perm.inv_def]
+    refine ⟨fun h => ?_, fun ⟨himg, hσi⟩ => Finset.ext fun j => ?_⟩
+    · have hσi : σ.symm i = p := Fin.ext <| by
+        rw [show p.val = S.card from rfl, ← h,
+          card_equiv σ.symm (t := univ.filter (· < σ.symm i)) (fun _ => by simp), hLcard]
+      refine ⟨Finset.ext fun x => ?_, hσi⟩
+      simp only [mem_image, L, mem_filter, mem_univ, true_and, ← hσi]
+      exact ⟨fun ⟨j, hj, hxj⟩ => hxj ▸ (mem_filter.mp (show j ∈ univ.filter (fun j =>
+            σ.symm j < σ.symm i) from h ▸ hj)).2,
+        fun hx => ⟨σ x, h ▸ by simpa using hx, σ.symm_apply_apply x⟩⟩
+    · simp only [mem_filter, mem_univ, true_and, hσi]
+      rw [← show σ.symm j ∈ L ↔ σ.symm j < p by simp [L], ← himg, mem_image]
+      exact ⟨fun ⟨a, ha, haj⟩ => σ.symm.injective haj ▸ ha, fun hj => ⟨j, hj, rfl⟩⟩
+  have hfib : ∀ q ∈ Lᶜ, (A.filter fun τ => τ i = q).card = (A.filter fun τ => τ i = p).card := by
+    intro q hq
+    have hswap : L.image (Equiv.swap q p) = L :=
+      (image_congr (g := id) fun x hx => Equiv.swap_apply_of_ne_of_ne
+        (fun (h : x = q) => mem_compl.mp hq (h ▸ hx))
+        (fun (h : x = p) => (by simp [L] : p ∉ L) (h ▸ hx))).trans image_id
+    refine card_equiv (Equiv.mulLeft (Equiv.swap q p)) fun τ => ?_
+    simp only [mem_filter, mem_univ, true_and, A, Equiv.coe_mulLeft, Perm.mul_apply,
+      Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
+    refine and_congr_left fun _ => ?_
+    have hcomp : S.image (Equiv.swap q p * τ) = (S.image τ).image (Equiv.swap q p) :=
+      Finset.ext fun _ => by simp [mem_image]
+    exact ⟨fun h => by rw [hcomp, h, hswap], fun h => by
+      simpa [hcomp, Finset.image_image, Function.comp_def, hswap] using
+        congrArg (Finset.image (Equiv.swap q p)) h⟩
+  have hsum := card_eq_sum_card_fiberwise (s := A) (t := Lᶜ) (f := fun τ => τ i) fun τ hτ => by
+    simp only [mem_coe, mem_compl, ← (mem_filter.mp (mem_coe.mp hτ)).2, mem_image]
+    rintro ⟨j, hj, hji⟩
+    exact hi (τ.injective hji ▸ hj)
+  rw [sum_congr rfl hfib, sum_const, card_compl, Fintype.card_fin, hLcard p] at hsum
+  rw [hfilt]
+  refine Nat.eq_of_mul_eq_mul_left (Nat.sub_pos_of_lt hk) ?_
+  rw [show (n - S.card) * (A.filter fun τ => τ i = p).card = A.card from hsum.symm,
+    show A.card = S.card ! * (n - S.card)! from by
+      simpa [A, L, p, hLcard p, Fintype.card_fin] using card_filter_image_eq S L,
+    show (n - S.card)! = (n - S.card) * (n - 1 - S.card)! from
+      (show n - 1 - S.card = n - S.card - 1 by omega) ▸
+        (Nat.mul_factorial_pred (Nat.sub_pos_of_lt hk).ne').symm, mul_left_comm]
 
 end Counting
 

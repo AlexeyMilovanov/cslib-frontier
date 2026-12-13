@@ -8,26 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.OptimalStopping.ProphetIID
-public import CslibFrontier.Probability.PMF.Uniform
-public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
-import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Logic.Equiv.Fintype
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Topology.Order.IntermediateValue
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
 /-!
 # The prophet secretary inequality
@@ -115,101 +104,7 @@ noncomputable def secretaryExpectedReward {n : ℕ} (stop : List ℝ≥0 → Boo
   ∑ σ : Equiv.Perm (Fin n),
     uniformOfFintype (Equiv.Perm (Fin n)) σ * expectedReward stop (List.ofFn (μ ∘ σ))
 
-/-! ### Beta integral and permutation-averaged survival probability -/
-
-private theorem continuous_finset_sum' {ι : Type*} (s : Finset ι) (f : ι → ℝ → ℝ)
-    (hf : ∀ i ∈ s, Continuous (f i)) : Continuous fun t => ∑ i ∈ s, f i t := by
-  classical
-  induction s using Finset.induction with
-  | empty => simpa using continuous_const
-  | insert i s hi ih =>
-    simp_rw [Finset.sum_insert hi]
-    exact (hf i (Finset.mem_insert_self i s)).add
-      (ih fun j hj => hf j (Finset.mem_insert_of_mem hj))
-
-private theorem integral_finset_sum_cont {ι : Type*} (s : Finset ι) (f : ι → ℝ → ℝ)
-    (hf : ∀ i ∈ s, Continuous (f i)) :
-    ∫ t in (0 : ℝ)..1, ∑ i ∈ s, f i t = ∑ i ∈ s, ∫ t in (0 : ℝ)..1, f i t := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp
-  | insert i s hi ih =>
-    simp_rw [Finset.sum_insert hi]
-    have hc1 : Continuous (f i) := hf i (Finset.mem_insert_self i s)
-    have hc2 : Continuous (fun t => ∑ j ∈ s, f j t) :=
-      continuous_finset_sum' s f fun j hj => hf j (Finset.mem_insert_of_mem hj)
-    rw [intervalIntegral.integral_add (hc1.intervalIntegrable 0 1) (hc2.intervalIntegrable 0 1),
-      ih fun j hj => hf j (Finset.mem_insert_of_mem hj)]
-
-private theorem prod_rpow_eq_finset_prod {ι : Type*} (U : Finset ι) (r : ι → ℝ)
-    (hr : ∀ j ∈ U, 0 ≤ r j) (t : ℝ) :
-    (∏ j ∈ U, r j) ^ t = ∏ j ∈ U, (r j) ^ t := by
-  classical
-  induction U using Finset.induction with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.prod_insert ha,
-      Real.mul_rpow (hr a (Finset.mem_insert_self a s))
-        (Finset.prod_nonneg fun j hj => hr j (Finset.mem_insert_of_mem hj)),
-      ih fun j hj => hr j (Finset.mem_insert_of_mem hj)]
-
-private theorem hasDerivAt_one_sub_pow (l : ℕ) (t : ℝ) :
-    HasDerivAt (fun x : ℝ => (1 - x) ^ (l + 1)) (((l + 1 : ℕ) : ℝ) * (1 - t) ^ l * (-1)) t := by
-  have h1 : HasDerivAt (fun x : ℝ => 1 - x) (-1) t := by
-    simpa using (hasDerivAt_id' t).const_sub (1 : ℝ)
-  exact (h1.pow (l + 1)).congr_of_eventuallyEq (Filter.Eventually.of_forall fun _ => rfl)
-
-/-- Exact value of the Beta integral `∫₀¹ t^k (1 - t)^l dt = k! l! / (k + l + 1)!`. -/
-private theorem integral_pow_mul_one_sub_pow : ∀ (k l : ℕ),
-    ∫ t in (0 : ℝ)..1, t ^ k * (1 - t) ^ l =
-      ((Nat.factorial k * Nat.factorial l : ℕ) : ℝ) / ((Nat.factorial (k + l + 1) : ℕ) : ℝ)
-  | 0, l => by
-    have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) 1,
-        HasDerivAt (fun x : ℝ => -((1 - x) ^ (l + 1) / ((l + 1 : ℕ) : ℝ)))
-          (t ^ 0 * (1 - t) ^ l) t := by
-      intro t _
-      have h3 := ((hasDerivAt_one_sub_pow l t).div_const ((l + 1 : ℕ) : ℝ)).neg
-      convert h3 using 1
-      have hne : ((l + 1 : ℕ) : ℝ) ≠ 0 := by positivity
-      field_simp [hne]
-    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)]
-    simp only [sub_self, zero_pow (Nat.succ_ne_zero l), zero_div, neg_zero, sub_zero, one_pow,
-      sub_neg_eq_add, zero_add, Nat.factorial_zero, one_mul, Nat.factorial_succ]
-    push_cast
-    have hfl : (Nat.factorial l : ℝ) ≠ 0 := by positivity
-    field_simp [hfl]
-  | k + 1, l => by
-    have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) 1,
-        HasDerivAt (fun x : ℝ => x ^ (k + 1) * (1 - x) ^ (l + 1))
-          (((k + 1 : ℕ) : ℝ) * (t ^ k * (1 - t) ^ (l + 1)) -
-            ((l + 1 : ℕ) : ℝ) * (t ^ (k + 1) * (1 - t) ^ l)) t := by
-      intro t _
-      have ha : HasDerivAt (fun x : ℝ => x ^ (k + 1)) (((k + 1 : ℕ) : ℝ) * t ^ k) t := by
-        simpa using hasDerivAt_pow (k + 1) t
-      convert ha.mul (hasDerivAt_one_sub_pow l t) using 1
-      ring
-    have hint := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)
-    simp only [sub_self, zero_pow (Nat.succ_ne_zero l), mul_zero, zero_pow (Nat.succ_ne_zero k),
-      zero_mul, sub_zero] at hint
-    rw [intervalIntegral.integral_sub
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)
-      (Continuous.intervalIntegrable (by fun_prop) 0 1),
-      intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul] at hint
-    have heq : ((l + 1 : ℕ) : ℝ) * ∫ t in (0 : ℝ)..1, t ^ (k + 1) * (1 - t) ^ l =
-        ((k + 1 : ℕ) : ℝ) * ∫ t in (0 : ℝ)..1, t ^ k * (1 - t) ^ (l + 1) := by linarith
-    rw [integral_pow_mul_one_sub_pow k (l + 1)] at heq
-    have hl1 : ((l + 1 : ℕ) : ℝ) ≠ 0 := by positivity
-    have hstep : ∫ t in (0 : ℝ)..1, t ^ (k + 1) * (1 - t) ^ l =
-        ((k + 1 : ℕ) : ℝ) *
-          (((Nat.factorial k * Nat.factorial (l + 1) : ℕ) : ℝ) /
-            ((Nat.factorial (k + (l + 1) + 1) : ℕ) : ℝ)) / ((l + 1 : ℕ) : ℝ) :=
-      eq_div_of_mul_eq hl1 (by rw [mul_comm]; exact heq)
-    rw [hstep, show k + (l + 1) + 1 = k + 1 + l + 1 by omega]
-    rw [Nat.factorial_succ k, Nat.factorial_succ l]
-    push_cast
-    field_simp [hl1]
+/-! ### Permutation-averaged survival probability -/
 
 /-- For `r ∈ [0, 1]` and `t ∈ [0, 1]`, `(1 - t) + t * r ≥ r ^ t` (weighted AM–GM). -/
 private theorem rpow_le_one_sub_mul_one_sub {r t : ℝ} (hr0 : 0 ≤ r) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
@@ -219,125 +114,24 @@ private theorem rpow_le_one_sub_mul_one_sub {r t : ℝ} (hr0 : 0 ≤ r) (ht0 : 0
   simp only [Real.one_rpow, one_mul, mul_one] at h
   linarith
 
-private theorem prod_le_prod_nonneg {ι : Type*} (U : Finset ι) (f g : ι → ℝ)
-    (hf : ∀ j ∈ U, 0 ≤ f j) (hfg : ∀ j ∈ U, f j ≤ g j) :
-    ∏ j ∈ U, f j ≤ ∏ j ∈ U, g j := by
-  classical
-  induction U using Finset.induction with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.prod_insert ha]
-    exact mul_le_mul (hfg a (Finset.mem_insert_self a s))
-      (ih (fun j hj => hf j (Finset.mem_insert_of_mem hj))
-          (fun j hj => hfg j (Finset.mem_insert_of_mem hj)))
-      (Finset.prod_nonneg fun j hj => hf j (Finset.mem_insert_of_mem hj))
-      ((hf a (Finset.mem_insert_self a s)).trans (hfg a (Finset.mem_insert_self a s)))
-
 /-- Lower bound on `∫₀¹ ∏_{j ∈ U} (1 - t (1 - rⱼ)) dt` when `∏_{j ∈ U} rⱼ ≥ e⁻¹`. -/
 private theorem one_sub_exp_neg_one_le_integral_prod {ι : Type*} (U : Finset ι) (r : ι → ℝ)
     (hr0 : ∀ j ∈ U, 0 < r j) (hprod : Real.exp (-1) ≤ ∏ j ∈ U, r j) :
     1 - Real.exp (-1) ≤ ∫ t in (0 : ℝ)..1, ∏ j ∈ U, (1 - t * (1 - r j)) := by
   have hint_exp : ∫ t in (0 : ℝ)..1, Real.exp (-t) = 1 - Real.exp (-1) := by
-    have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) 1,
-        HasDerivAt (fun x : ℝ => -Real.exp (-x)) (Real.exp (-t)) t := by
-      intro t _
-      have h1 : HasDerivAt (fun x : ℝ => -x) (-1) t := (hasDerivAt_id' t).neg
-      convert (h1.exp).neg using 1
-      ring
-    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)]
-    simp; ring
+    rw [intervalIntegral.integral_comp_neg Real.exp, integral_exp, neg_zero, Real.exp_zero]
   rw [← hint_exp]
   refine intervalIntegral.integral_mono_on (by norm_num)
     (Continuous.intervalIntegrable (by fun_prop) 0 1)
     (Continuous.intervalIntegrable (by fun_prop) 0 1) fun t ht => ?_
-  have ht0 : 0 ≤ t := ht.1
-  have ht1 : t ≤ 1 := ht.2
-  have h1 : Real.exp (-t) ≤ (∏ j ∈ U, r j) ^ t := by
-    calc Real.exp (-t) = (Real.exp (-1)) ^ t := by
-          rw [← Real.exp_mul]; ring_nf
-      _ ≤ (∏ j ∈ U, r j) ^ t := Real.rpow_le_rpow (Real.exp_pos _).le hprod ht0
-  have h2 : (∏ j ∈ U, r j) ^ t = ∏ j ∈ U, (r j) ^ t :=
-    prod_rpow_eq_finset_prod U r (fun j hj => (hr0 j hj).le) t
-  have h3 : ∏ j ∈ U, (r j) ^ t ≤ ∏ j ∈ U, (1 - t * (1 - r j)) :=
-    prod_le_prod_nonneg U _ _ (fun j hj => Real.rpow_nonneg (hr0 j hj).le t)
-      fun j hj => rpow_le_one_sub_mul_one_sub (hr0 j hj).le ht0 ht1
-  exact h1.trans (h2.le.trans h3)
-
-/-- Counting permutations `σ` that place exactly the subset `S ⊆ univ.erase i` before `i`. -/
-private theorem card_perm_before_eq {n : ℕ} (i : Fin n) {S : Finset (Fin n)}
-    (hS : S ⊆ Finset.univ.erase i) :
-    (Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-      Finset.univ.filter (fun j => σ.symm j < σ.symm i) = S).card =
-      Nat.factorial S.card * Nat.factorial (n - 1 - S.card) := by
-  classical
-  set k := S.card
-  have hklt : k < n := by dsimp only [k]; finset_card
-  let p : Fin n := ⟨k, hklt⟩
-  let A : Finset (Equiv.Perm (Fin n)) := Finset.univ.filter fun σ => σ.symm i = p
-  have hA_mul := Cslib.Probability.PMF.card_mul_card_filter_eq_of_equiv Finset.univ
-    (fun σ : Equiv.Perm (Fin n) => σ.symm i) Finset.univ (fun _ _ => Finset.mem_univ _) p
-    fun q _ => ⟨Equiv.mulRight (Equiv.swap q p), fun _ => by simp, fun σ => by
-      change (σ * Equiv.swap q p)⁻¹ i = p ↔ σ⁻¹ i = q
-      rw [mul_inv_rev, Equiv.Perm.mul_apply, Equiv.Perm.inv_def, Equiv.symm_swap,
-        Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]⟩
-  rw [Finset.card_univ, Finset.card_univ, Fintype.card_fin, Fintype.card_perm, Fintype.card_fin]
-    at hA_mul
-  have hA_card : A.card = Nat.factorial (n - 1) :=
-    Nat.eq_of_mul_eq_mul_left (by omega)
-      (hA_mul.trans (Nat.mul_factorial_pred (by omega)).symm)
-  let before (σ : Equiv.Perm (Fin n)) : Finset (Fin n) :=
-    Finset.univ.filter fun j => σ.symm j < σ.symm i
-  have hcard_before (σ : Equiv.Perm (Fin n)) : (before σ).card = (σ.symm i).val := by
-    rw [Finset.card_equiv σ.symm (t := Finset.univ.filter fun t : Fin n => t.val < (σ.symm i).val)
-      (fun j => by simp only [before, Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def]),
-      Fin.card_filter_val_lt, min_eq_right (σ.symm i).isLt.le]
-  have hfilt_eq : (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => before σ = S) =
-      A.filter fun σ => before σ = S := by
-    ext σ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, A, iff_and_self]
-    intro h; exact Fin.ext (by rw [← hcard_before σ, h])
-  have hmaps (σ : Equiv.Perm (Fin n)) (hσ : σ ∈ A) :
-      before σ ∈ (Finset.univ.erase i).powersetCard k := by
-    rw [Finset.mem_powersetCard]
-    refine ⟨fun j hj => Finset.mem_erase.mpr
-      ⟨fun hji => lt_irrefl _ (hji ▸ (Finset.mem_filter.mp hj).2), Finset.mem_univ _⟩,
-      by rw [hcard_before σ, (Finset.mem_filter.mp hσ).2]⟩
-  have hpart := Cslib.Probability.PMF.card_mul_card_filter_eq_of_equiv A before
-    ((Finset.univ.erase i).powersetCard k) hmaps S fun S' hS' => by
-      let sub (T : Finset (Fin n)) : Finset {x : Fin n // x ≠ i} := T.subtype (· ≠ i)
-      have hsub_map (T : Finset (Fin n)) (hT : T ⊆ Finset.univ.erase i) :
-          (sub T).map (Function.Embedding.subtype _) = T :=
-        Finset.subtype_map_of_mem fun x hx => (Finset.mem_erase.mp (hT hx)).1
-      have hsub_card (T : Finset (Fin n)) (hT : T ⊆ Finset.univ.erase i) :
-          (sub T).card = T.card := by
-        rw [← Finset.card_map, hsub_map T hT]
-      obtain ⟨hS'_sub, hS'_card⟩ := Finset.mem_powersetCard.mp hS'
-      obtain ⟨τ₀, hτ₀⟩ := Equiv.Perm.exists_map_finset_eq (sub S') (sub S)
-        (by rw [hsub_card S' hS'_sub, hsub_card S hS, hS'_card])
-      let τ : Equiv.Perm (Fin n) := Equiv.Perm.ofSubtype τ₀
-      have hτ_inv_i : τ⁻¹ i = i :=
-        τ.symm_apply_eq.mpr (Equiv.Perm.ofSubtype_apply_of_not_mem τ₀ (not_not.mpr rfl)).symm
-      have hτ_map : S'.map τ.toEmbedding = S := by
-        rw [← hsub_map S' hS'_sub, ← hsub_map S hS, ← hτ₀, Finset.map_map, Finset.map_map]
-        congr 1; ext x : 1; exact Equiv.Perm.ofSubtype_apply_coe τ₀ x
-      refine ⟨Equiv.mulLeft τ, fun σ => ?_, fun σ => ?_⟩
-      · simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulLeft,
-          ← Equiv.Perm.inv_def, mul_inv_rev, Equiv.Perm.mul_apply, hτ_inv_i]
-      · have hbef : before (τ * σ) = (before σ).map τ.toEmbedding := by
-          ext j
-          simp only [before, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-            Equiv.coe_toEmbedding, ← Equiv.Perm.inv_def, mul_inv_rev, Equiv.Perm.mul_apply,
-            hτ_inv_i]
-          exact ⟨fun h => ⟨τ⁻¹ j, h, τ.apply_symm_apply j⟩, fun ⟨u, hu, huj⟩ => by
-            rwa [← huj, show τ⁻¹ (τ u) = u from τ.symm_apply_apply u]⟩
-        rw [Equiv.coe_mulLeft, hbef, ← hτ_map]
-        exact Finset.map_inj
-  rw [Finset.card_powersetCard, Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ,
-    Fintype.card_fin, hA_card, ← hfilt_eq] at hpart
-  have hkle : k ≤ n - 1 := by omega
-  have hchoose := Nat.choose_mul_factorial_mul_factorial hkle
-  exact Nat.eq_of_mul_eq_mul_left (Nat.choose_pos hkle) (by rw [hpart, ← hchoose, mul_assoc])
+  calc Real.exp (-t) = (Real.exp (-1)) ^ t := by
+        rw [← Real.exp_mul]
+        ring_nf
+    _ ≤ (∏ j ∈ U, r j) ^ t := Real.rpow_le_rpow (Real.exp_pos _).le hprod ht.1
+    _ = ∏ j ∈ U, (r j) ^ t := (Real.finsetProd_rpow U r (fun j hj => (hr0 j hj).le) t).symm
+    _ ≤ ∏ j ∈ U, (1 - t * (1 - r j)) :=
+        Finset.prod_le_prod₀ (fun j hj => Real.rpow_nonneg (hr0 j hj).le t)
+          fun j hj => rpow_le_one_sub_mul_one_sub (hr0 j hj).le ht.1 ht.2
 
 /-- The permutation-averaged probability that no item arriving before `i` is accepted is at least
 `1 - e⁻¹` whenever `∏ⱼ rⱼ ≥ e⁻¹` (with `rⱼ ∈ (0, 1]`). -/
@@ -370,15 +164,15 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
         Finset.card_sdiff_of_subset (Finset.mem_powerset.mp hS), hUcard]
       ring
     simp_rw [hpoly]
-    rw [integral_finset_sum_cont U.powerset _ fun S _ => by fun_prop]
+    rw [intervalIntegral.integral_finsetSum fun S _ =>
+      Continuous.intervalIntegrable (by fun_prop) 0 1]
     refine Finset.sum_congr rfl fun S hS => ?_
-    rw [intervalIntegral.integral_const_mul, integral_pow_mul_one_sub_pow]
+    rw [intervalIntegral.integral_const_mul, MeasureTheory.integral_pow_mul_one_sub_pow]
     have hSle : S.card ≤ n - 1 := by
       rw [← hUcard]
       exact Finset.card_le_card (Finset.mem_powerset.mp hS)
     have hn1 : 1 ≤ n := Nat.pos_of_ne_zero (Fin.pos i).ne'
-    have hsum_eq : S.card + (n - 1 - S.card) + 1 = n := by omega
-    rw [hsum_eq]
+    rw [show S.card + (n - 1 - S.card) + 1 = n by omega, Nat.cast_mul]
     ring
   have hfiber : (∑ σ : Equiv.Perm (Fin n),
       ∏ j ∈ Finset.univ.filter (fun j => σ.symm j < σ.symm i), r j) =
@@ -394,12 +188,13 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
       exact Finset.mem_erase.mpr ⟨fun h => lt_irrefl _ (h ▸ hj'), Finset.mem_univ _⟩
     rw [← Finset.sum_fiberwise_of_maps_to (g := f) (f := fun σ => ∏ j ∈ f σ, r j) hf]
     refine Finset.sum_congr rfl fun S hS => ?_
+    have hiS : i ∉ S := fun hi => (Finset.mem_erase.mp (Finset.mem_powerset.mp hS hi)).1 rfl
     calc ∑ σ ∈ Finset.univ.filter (fun σ => f σ = S), ∏ j ∈ f σ, r j
         = ∑ _σ ∈ Finset.univ.filter (fun σ => f σ = S), ∏ j ∈ S, r j :=
             Finset.sum_congr rfl fun σ hσ => by rw [(Finset.mem_filter.mp hσ).2]
       _ = ((Finset.univ.filter (fun σ => f σ = S)).card : ℝ) * ∏ j ∈ S, r j := by
             rw [Finset.sum_const, nsmul_eq_mul]
-      _ = _ := by rw [card_perm_before_eq i (Finset.mem_powerset.mp hS)]
+      _ = _ := by rw [Equiv.Perm.card_filter_symm_lt_symm_eq hiS]
   refine hint_ge.trans_eq ?_
   sum_ring [hfiber, hexpand]
 
@@ -414,7 +209,9 @@ private theorem toOuterMeasure_tieReject (τ : ℝ≥0) (coin : PMF Bool) (μ : 
     refine tsum_congr fun o => ?_
     cases h : tieAccept τ o <;> simp [Set.indicator, h]
   refine ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top
-    (toOuterMeasure_le_one _ _)) (by rw [add_comm]; exact hadd)
+    (toOuterMeasure_le_one _ _)) ?_
+  rw [add_comm]
+  exact hadd
 
 private theorem toReal_tieReject (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
     ((withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false}).toReal =
@@ -435,7 +232,8 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   let finMax : (Fin n → ℝ≥0) → ℝ≥0 := fun x => Finset.univ.sup' Finset.univ_nonempty x
   let ν : PMF ℝ≥0 := (piFin μ).map finMax
   have hexp_lt1 : Real.exp (-1) < 1 := by
-    rw [Real.exp_lt_one_iff]; norm_num
+    rw [Real.exp_lt_one_iff]
+    norm_num
   have hq_pos : (0 : ℝ≥0∞) < ENNReal.ofReal (1 - Real.exp (-1)) :=
     ENNReal.ofReal_pos.mpr (by linarith)
   have hq_le1 : ENNReal.ofReal (1 - Real.exp (-1)) ≤ 1 := by
@@ -452,9 +250,7 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
     exact tsub_le_tsub_left hge 1
   let g : ℝ → ℝ := fun p =>
     ∏ i : Fin n, (1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + p * (μ i τ).toReal))
-  have hg_cont : ContinuousOn g (Set.Icc 0 1) := by
-    refine Continuous.continuousOn ?_
-    fun_prop
+  have hg_cont : ContinuousOn g (Set.Icc 0 1) := Continuous.continuousOn (by fun_prop)
   have hIic_eq (i : Fin n) :
       1 - ((μ i).toOuterMeasure (Set.Ioi τ)).toReal =
         ((μ i).toOuterMeasure (Set.Iic τ)).toReal := by
@@ -465,7 +261,8 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
     have hadd : (μ i).toOuterMeasure (Set.Ioi τ) + μ i τ +
         (μ i).toOuterMeasure (Set.Iio τ) = 1 := by
       have hτ : μ i τ = ∑' x, (if x = τ then μ i x else 0) := by
-        rw [tsum_eq_single τ fun x hx => by simp [hx]]; simp
+        rw [tsum_eq_single τ fun x hx => by simp [hx]]
+        simp
       rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, hτ, ← tsum_add,
         ← tsum_add, ← (μ i).tsum_coe]
       refine tsum_congr fun x => ?_
@@ -475,27 +272,25 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
       · simp [Set.indicator, h, h.ne', not_lt.mpr h.le]
     ennreal_to_real at hadd
     linarith
+  have hν_prod (S : Set ℝ≥0) (hS : ∀ x : Fin n → ℝ≥0, finMax x ∈ S ↔ ∀ i, x i ∈ S) :
+      (∏ i : Fin n, ((μ i).toOuterMeasure S).toReal) = (ν.toOuterMeasure S).toReal := by
+    rw [← ENNReal.toReal_prod,
+      ← Cslib.Probability.PMF.toOuterMeasure_piFin_forall μ (fun _ => S),
+      show ν = (piFin μ).map finMax from rfl, PMF.toOuterMeasure_map_apply]
+    congr 2
+    ext x
+    exact (hS x).symm
   have hg0 : Real.exp (-1) ≤ g 0 := by
     have h0 : g 0 = (ν.toOuterMeasure (Set.Iic τ)).toReal := by
-      simp only [g, zero_mul, add_zero, hIic_eq, ← ENNReal.toReal_prod]
-      congr 1
-      change ∏ i : Fin n, (μ i).toOuterMeasure {v | v ≤ τ} = _
-      rw [← Cslib.Probability.PMF.toOuterMeasure_piFin_forall μ (fun _ => {v | v ≤ τ})]
-      rw [show ν = (piFin μ).map finMax from rfl, PMF.toOuterMeasure_map_apply]
-      congr 1; ext x
-      simp [finMax, Finset.sup'_le_iff]
+      simpa only [g, zero_mul, add_zero, hIic_eq] using
+        hν_prod (Set.Iic τ) fun x => by simp [finMax, Finset.sup'_le_iff]
     rw [h0]
     ennreal_to_real using hIic_ge
   have hg1 : g 1 ≤ Real.exp (-1) := by
-    have h1 : g 1 = (ν.toOuterMeasure (Set.Iio τ)).toReal := by
-      simp only [g, one_mul, hIio_eq, ← ENNReal.toReal_prod]
-      congr 1
-      change ∏ i : Fin n, (μ i).toOuterMeasure {v | v < τ} = _
-      rw [← Cslib.Probability.PMF.toOuterMeasure_piFin_forall μ (fun _ => {v | v < τ})]
-      rw [show ν = (piFin μ).map finMax from rfl, PMF.toOuterMeasure_map_apply]
-      congr 1; ext x
-      simp [finMax, Finset.sup'_lt_iff]
-    rw [h1]
+    have h1' : g 1 = (ν.toOuterMeasure (Set.Iio τ)).toReal := by
+      simpa only [g, one_mul, hIio_eq] using
+        hν_prod (Set.Iio τ) fun x => by simp [finMax, Finset.sup'_lt_iff]
+    rw [h1']
     ennreal_to_real using hIio_le
   obtain ⟨p, ⟨hp0, hp1⟩, hgp⟩ := intermediate_value_Icc' (zero_le_one : (0 : ℝ) ≤ 1) hg_cont
     ⟨hg1, hg0⟩
@@ -525,30 +320,29 @@ private theorem prod_filter_lt_succ {m : ℕ} (g : Fin (m + 1) → ℝ≥0∞) (
   rw [hfilt, Finset.prod_insert (by simp), Finset.prod_map]
   rfl
 
-private theorem tsum_tiePayoff_list (τ : ℝ≥0) (coin : PMF Bool) :
-    ∀ L : List (PMF ℝ≥0),
-      tieExpectedReward τ coin L =
-        ∑ k : Fin L.length,
-          (∏ m ∈ Finset.univ.filter (fun m : Fin L.length => m < k),
-            (withCoin coin L[m.val]).toOuterMeasure {o | tieAccept τ o = false}) *
-          (∑' o, withCoin coin L[k.val] o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0))
-  | [] => by rw [tieExpectedReward_eq]; simp [payoff_nil]
-  | μ :: rest => by
-    rw [tieExpectedReward_cons, tsum_tiePayoff_list τ coin rest]
-    change _ = ∑ k : Fin (rest.length + 1),
-      (∏ m ∈ Finset.univ.filter (fun m : Fin (rest.length + 1) => m < k),
-        (withCoin coin (μ :: rest)[m.val]).toOuterMeasure {o | tieAccept τ o = false}) *
-      (∑' o, withCoin coin (μ :: rest)[k.val] o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0))
-    rw [Fin.sum_univ_succ]
-    congr 1
-    · simp
-    · rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [← mul_assoc]
+private theorem tieExpectedReward_ofFn (τ : ℝ≥0) (coin : PMF Bool) :
+    ∀ {n : ℕ} (ν : Fin n → PMF ℝ≥0),
+      tieExpectedReward τ coin (List.ofFn ν) =
+        ∑ k : Fin n,
+          (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k),
+            (withCoin coin (ν m)).toOuterMeasure {o | tieAccept τ o = false}) *
+          ((τ : ℝ≥0∞) * (withCoin coin (ν k)).toOuterMeasure {o | tieAccept τ o = true} +
+            ∑' x, ν k x * ((x - τ : ℝ≥0) : ℝ≥0∞))
+  | 0, _ => by
+      rw [List.ofFn_zero, tieExpectedReward_eq]
+      simp [payoff_nil]
+  | n + 1, ν => by
+      rw [List.ofFn_succ, tieExpectedReward_cons, tieExpectedReward_ofFn τ coin (fun i => ν i.succ),
+        Fin.sum_univ_succ, tsum_withCoin_mul_ite_tieAccept]
       congr 1
-      simpa using (prod_filter_lt_succ
-        (fun m : Fin (rest.length + 1) =>
-          (withCoin coin (μ :: rest)[m.val]).toOuterMeasure {o | tieAccept τ o = false}) k).symm
+      · simp
+      · rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun k _ => ?_
+        rw [← mul_assoc]
+        congr 1
+        exact (prod_filter_lt_succ
+          (fun m : Fin (n + 1) =>
+            (withCoin coin (ν m)).toOuterMeasure {o | tieAccept τ o = false}) k).symm
 
 private theorem sum_before_prod_mul_accept {n : ℕ} (q r : Fin n → ℝ≥0∞)
     (hqr : ∀ i, q i + r i = 1) (σ : Equiv.Perm (Fin n)) :
@@ -559,23 +353,26 @@ private theorem sum_before_prod_mul_accept {n : ℕ} (q r : Fin n → ℝ≥0∞
         ∏ j : Fin m, g j = 1 := by
     intro m
     induction m with
-    | zero => intro _ _ _; simp
+    | zero =>
+        intro _ _ _
+        simp
     | succ m ih =>
-      intro f g hfg
-      rw [Fin.sum_univ_succ, Fin.prod_univ_succ]
-      have h0 : (Finset.univ.filter fun j : Fin (m + 1) => j < 0) = ∅ := by
-        ext j; simp
-      rw [h0, Finset.prod_empty, one_mul]
-      have hrest :
-          ∑ k : Fin m, (∏ j ∈ Finset.univ.filter (fun j : Fin (m + 1) => j < k.succ), g j) *
-              f k.succ =
-          g 0 * ∑ k : Fin m, (∏ j ∈ Finset.univ.filter (fun j : Fin m => j < k), g j.succ) *
-              f k.succ := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [prod_filter_lt_succ g k, mul_assoc]
-      rw [hrest, add_assoc, ← mul_add, ih (fun j => f j.succ) (fun j => g j.succ)
-        (fun j => hfg j.succ), mul_one, hfg 0]
+        intro f g hfg
+        rw [Fin.sum_univ_succ, Fin.prod_univ_succ]
+        have h0 : (Finset.univ.filter fun j : Fin (m + 1) => j < 0) = ∅ := by
+          ext j
+          simp
+        rw [h0, Finset.prod_empty, one_mul]
+        have hrest :
+            ∑ k : Fin m, (∏ j ∈ Finset.univ.filter (fun j : Fin (m + 1) => j < k.succ), g j) *
+                f k.succ =
+            g 0 * ∑ k : Fin m, (∏ j ∈ Finset.univ.filter (fun j : Fin m => j < k), g j.succ) *
+                f k.succ := by
+          rw [Finset.mul_sum]
+          refine Finset.sum_congr rfl fun k _ => ?_
+          rw [prod_filter_lt_succ g k, mul_assoc]
+        rw [hrest, add_assoc, ← mul_add, ih (fun j => f j.succ) (fun j => g j.succ)
+          (fun j => hfg j.succ), mul_one, hfg 0]
   have hprod : ∏ j : Fin n, r (σ j) = ∏ i : Fin n, r i :=
     Fintype.prod_equiv σ (fun j => r (σ j)) r fun _ => rfl
   rw [← hprod]
@@ -597,7 +394,9 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
   set r : Fin n → ℝ≥0∞ := fun i => (withCoin coin (μ i)).toOuterMeasure {o | tieAccept τ o = false}
   set B : Fin n → ℝ≥0∞ := fun i => ∑' x, μ i x * ((x - τ : ℝ≥0) : ℝ≥0∞)
   have hqr (i : Fin n) : q i + r i = 1 := by
-    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by ext o; simp
+    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by
+      ext o
+      simp
     simpa only [q, r, hcompl] using
       toOuterMeasure_add_compl_ennreal (withCoin coin (μ i)) {o | tieAccept τ o = true}
   have hr_le1 (i : Fin n) : r i ≤ 1 := toOuterMeasure_le_one _ _
@@ -613,22 +412,8 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
         (τ : ℝ≥0∞) * ENNReal.ofReal (1 - Real.exp (-1)) +
           ∑ i : Fin n,
             (∏ j ∈ Finset.univ.filter (fun j => σ.symm j < σ.symm i), r j) * B i := by
-    rw [tsum_tiePayoff_list]
-    let eFin : Fin (List.ofFn (μ ∘ σ)).length ≃ Fin n := finCongr List.length_ofFn
-    rw [Fintype.sum_equiv eFin _ (fun k : Fin n =>
-      (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) *
-        ((τ : ℝ≥0∞) * q (σ k) + B (σ k))) (fun k => by
-          have hget : (List.ofFn (μ ∘ σ))[k.val] = μ (σ (eFin k)) := by
-            rw [List.getElem_ofFn]; rfl
-          rw [hget, tsum_withCoin_mul_ite_tieAccept]
-          congr 1
-          refine Finset.prod_bij (fun m _ => eFin m)
-            (fun m hm => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hm).2⟩)
-            (fun _ _ _ _ h => eFin.injective h)
-            (fun m hm => ⟨eFin.symm m, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-              (Finset.mem_filter.mp hm).2⟩, eFin.apply_symm_apply m⟩)
-            fun m _ => by rw [List.getElem_ofFn]; rfl)]
-    simp_rw [mul_add, Finset.sum_add_distrib]
+    rw [tieExpectedReward_ofFn]
+    simp_rw [Function.comp_apply, mul_add, Finset.sum_add_distrib]
     congr 1
     · rw [show ∑ k : Fin n,
           (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * ((τ : ℝ≥0∞) * q (σ k)) =

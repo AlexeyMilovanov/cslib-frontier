@@ -11,9 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.GroupTheory.Perm.DomMulAct
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
@@ -55,8 +56,6 @@ by induction on the depth the bound `Q k d r` of the PPSZ recursion (`Q_le_berno
 * `Cslib.Complexity.PPSZ.qbar_three_two`: `qbar 3 2 = 31 / 70`.
 * `Cslib.Complexity.PPSZ.antitone_qbar_width`: `qbar k d` is antitone in the clause width `k`
   (original).
-* `Cslib.Complexity.PPSZ.integral_pow_mul_one_sub_pow`: the Beta integral
-  `∫₀¹ r ^ i * (1 - r) ^ j dr = i! * j! / (i + j + 1)!`.
 * `Cslib.Complexity.PPSZ.card_filter_placedBefore_mul_choose`: the set placed before `x` is a given
   set `S` in a `1 / (n * C(n - 1, |S|))` fraction of the orders (original).
 * `Cslib.Complexity.PPSZ.card_filter_placedBefore_div_factorial_eq_integral`: the probability of
@@ -212,16 +211,6 @@ theorem qbar_one (hk : 1 ≤ k) : qbar k 1 = 1 / k := by
     and_false, not_false_eq_true, zero_pow, sub_zero]
   rw [Nat.cast_sub hk, Nat.cast_one, sub_add_cancel]
 
-/-- The integral of a polynomial over `[0, 1]`:
-`∫₀¹ ∑ i < m, c i * r ^ i dr = ∑ i < m, c i / (i + 1)`. -/
-theorem integral_sum_mul_pow (c : ℕ → ℝ) (m : ℕ) :
-    ∫ r in (0 : ℝ)..1, ∑ i ∈ range m, c i * r ^ i = ∑ i ∈ range m, c i / (i + 1) := by
-  rw [intervalIntegral.integral_finsetSum fun i _ =>
-    (by fun_prop : Continuous fun r : ℝ => c i * r ^ i).intervalIntegrable 0 1]
-  refine sum_congr rfl fun i _ => ?_
-  rw [intervalIntegral.integral_const_mul, integral_pow]
-  simp [div_eq_mul_inv]
-
 /-- **The bound at depth two for `k = 3`**: `Q 3 2 r = (r + (1 - r) * r ^ 2) ^ 2`, so
 `qbar 3 2 = 31 / 70`. -/
 theorem qbar_three_two : qbar 3 2 = 31 / 70 := by
@@ -230,41 +219,8 @@ theorem qbar_three_two : qbar 3 2 = 31 / 70 := by
     fun r _ => by
       simp only [Q_succ, Q_zero, sum_range_succ, sum_range_zero, c, List.getD_cons_succ,
         List.getD_cons_zero]
-      ring, integral_sum_mul_pow]
+      ring, MeasureTheory.integral_sum_mul_pow]
   norm_num [sum_range_succ, c]
-
-/-! ### The Beta integral -/
-
-/-- **The Beta integral** `∫₀¹ r ^ i * (1 - r) ^ j dr = i! * j! / (i + j + 1)!`, by induction on
-`j`. This is the value `B(i + 1, j + 1)` of the Beta function at natural numbers. Mathlib has the
-general form, `ProbabilityTheory.beta α β = Γ(α) Γ(β) / Γ(α + β)` with
-`ProbabilityTheory.beta_eq_betaIntegralReal` relating it to `Complex.betaIntegral`, but that
-integral uses complex powers, so for natural exponents the elementary induction is shorter. -/
-theorem integral_pow_mul_one_sub_pow (i j : ℕ) :
-    ∫ r in (0 : ℝ)..1, r ^ i * (1 - r) ^ j =
-      (i.factorial * j.factorial : ℝ) / (i + j + 1).factorial := by
-  induction j generalizing i with
-  | zero =>
-    simp only [pow_zero, mul_one, integral_pow, one_pow, ne_eq, Nat.add_eq_zero_iff,
-      one_ne_zero, and_false, not_false_eq_true, zero_pow, sub_zero, Nat.factorial_zero,
-      Nat.cast_one, add_zero, Nat.factorial_succ, Nat.cast_mul, Nat.cast_add]
-    have : (i.factorial : ℝ) ≠ 0 := by positivity
-    field_simp
-  | succ j ih =>
-    have hsplit : (fun r : ℝ => r ^ i * (1 - r) ^ (j + 1)) =
-        fun r => r ^ i * (1 - r) ^ j - r ^ (i + 1) * (1 - r) ^ j := by
-      funext r
-      ring
-    rw [hsplit, intervalIntegral.integral_sub
-      ((by fun_prop : Continuous fun r : ℝ => r ^ i * (1 - r) ^ j).intervalIntegrable 0 1)
-      ((by fun_prop : Continuous fun r : ℝ => r ^ (i + 1) * (1 - r) ^ j).intervalIntegrable 0 1),
-      ih i, ih (i + 1),
-      show i + 1 + j + 1 = i + j + 1 + 1 by ring, show i + (j + 1) + 1 = i + j + 1 + 1 by ring]
-    simp only [Nat.factorial_succ, Nat.cast_mul, Nat.cast_add, Nat.cast_one]
-    have : ((i + j).factorial : ℝ) ≠ 0 := by positivity
-    have : (i.factorial : ℝ) ≠ 0 := by positivity
-    field_simp
-    ring
 
 /-! ### Independent inclusion -/
 
@@ -283,7 +239,7 @@ theorem integral_bernoulliProb (U : Finset α) (E : Finset α → Prop) [Decidab
     (by fun_prop : Continuous fun r : ℝ => r ^ #S * (1 - r) ^ (#U - #S)).intervalIntegrable 0 1]
   refine sum_congr rfl fun S hS => ?_
   have := card_le_card (mem_powerset.1 (mem_filter.1 hS).1)
-  rw [integral_pow_mul_one_sub_pow, show #S + (#U - #S) + 1 = #U + 1 by omega]
+  rw [MeasureTheory.integral_pow_mul_one_sub_pow, show #S + (#U - #S) + 1 = #U + 1 by omega]
 
 /-- Summing over the elements of the subsets of `U` is summing over the elements `y` of `U` and
 the subsets of `U` containing `y`. -/
@@ -467,133 +423,8 @@ theorem card_placedBefore (π : Equiv.Perm (Fin n)) (x : Fin n) :
       simpa using hj
   rw [this, card_map, Fin.card_Iio]
 
-/-- The classes of a set `P`, a point `p` and the rest. -/
-private def classify {α : Type*} [DecidableEq α] (P : Finset α) (p y : α) : Fin 3 :=
-  if y ∈ P then 0 else if y = p then 1 else 2
-
-private theorem classify_eq_zero {α : Type*} [DecidableEq α] {P : Finset α} {p y : α} :
-    classify P p y = 0 ↔ y ∈ P := by
-  unfold classify
-  by_cases hy : y ∈ P
-  · simp [hy]
-  · by_cases hyp : y = p <;> simp [hy, hyp]
-
-private theorem classify_eq_one {α : Type*} [DecidableEq α] {P : Finset α} {p y : α}
-    (hp : p ∉ P) : classify P p y = 1 ↔ y = p := by
-  unfold classify
-  by_cases hy : y ∈ P
-  · simp only [hy, ite_true]
-    exact ⟨fun h => absurd h (by decide), fun h => (hp (h ▸ hy)).elim⟩
-  · by_cases hyp : y = p
-    · subst hyp
-      simp [hy]
-    · simp [hy, hyp]
-
-private theorem classify_eq_two {α : Type*} [DecidableEq α] {P : Finset α} {p y : α} :
-    classify P p y = 2 ↔ y ∉ P ∧ y ≠ p := by
-  unfold classify
-  by_cases hy : y ∈ P
-  · simp [hy]
-  · by_cases hyp : y = p
-    · subst hyp
-      simp [hy]
-    · simp [hy, hyp]
-
-private theorem card_fiber_classify {α : Type*} [Fintype α] [DecidableEq α] {P : Finset α}
-    {p : α} (hp : p ∉ P) (i : Fin 3) :
-    Fintype.card {y // classify P p y = i} = ![#P, 1, Fintype.card α - (#P + 1)] i := by
-  rw [Fintype.card_subtype]
-  fin_cases i
-  · simp only [Fin.zero_eta, Fin.isValue, Matrix.cons_val_zero]
-    congr 1
-    ext y
-    simp [classify_eq_zero]
-  · simp only [Fin.mk_one, Fin.isValue, Matrix.cons_val_one, Matrix.cons_val_zero]
-    rw [show (univ.filter fun y => classify P p y = 1) = {p} by
-      ext y
-      simp [classify_eq_one hp]]
-    rfl
-  · simp only [Fin.reduceFinMk, Fin.isValue, Matrix.cons_val]
-    rw [show (univ.filter fun y => classify P p y = 2) = (insert p P)ᶜ by
-      ext y
-      simp only [mem_filter, mem_univ, true_and, mem_compl, mem_insert, not_or, classify_eq_two]
-      exact and_comm,
-      card_compl, card_insert_of_notMem hp]
-
-/-- Permutations carrying one function to another with fibers of the same sizes. -/
-private theorem card_filter_comp_eq {α ι : Type*} [Fintype α] [DecidableEq α] [Fintype ι]
-    [DecidableEq ι] (f g : α → ι)
-    (h : ∀ i, Fintype.card {a // f a = i} = Fintype.card {a // g a = i}) :
-    #(univ.filter fun σ : Equiv.Perm α => g ∘ σ = f) =
-      ∏ i, (Fintype.card {a // f a = i}).factorial := by
-  let e : α ≃ α := Equiv.ofFiberEquiv fun i => Fintype.equivOfCardEq (h i)
-  have he : ∀ a, g (e a) = f a := Equiv.ofFiberEquiv_map _
-  have he' : ∀ a, f (e.symm a) = g a := fun a => by rw [← he, e.apply_symm_apply]
-  rw [← Fintype.card_subtype, ← DomMulAct.stabilizer_card f]
-  exact Fintype.card_congr
-    { toFun := fun σ => ⟨σ.val.trans e.symm, by
-        funext a
-        simp only [Function.comp_apply, Equiv.trans_apply, he']
-        exact congrFun σ.property a⟩
-      invFun := fun τ => ⟨τ.val.trans e, by
-        funext a
-        simp only [Function.comp_apply, Equiv.trans_apply, he]
-        exact congrFun τ.property a⟩
-      left_inv := fun σ => by
-        ext a
-        simp
-      right_inv := fun τ => by
-        ext a
-        simp }
-
-/-- The orders placing exactly `S` before `x` are those carrying the classes of `S` and `x` to the
-first `|S|` positions and position `|S|`. -/
-private theorem placedBefore_eq_iff {π : Equiv.Perm (Fin n)} {x : Fin n} {S : Finset (Fin n)}
-    (hx : x ∉ S) (hs : #S < n) :
-    placedBefore π x = S ↔
-      classify (Iio (⟨#S, hs⟩ : Fin n)) ⟨#S, hs⟩ ∘ π.symm = classify S x := by
-  set s : Fin n := ⟨#S, hs⟩
-  have hsI : s ∉ Iio s := by simp
-  constructor
-  · intro h
-    have hxs : π.symm x = s := by
-      ext
-      rw [← card_placedBefore, h]
-    funext y
-    simp only [Function.comp_apply, classify, ← h, mem_placedBefore, mem_Iio, ← hxs,
-      π.symm.injective.eq_iff]
-  · intro h
-    have hxs : π.symm x = s := by
-      have := congrFun h x
-      simp only [Function.comp_apply] at this
-      rwa [(classify_eq_one hx).2 rfl, classify_eq_one hsI] at this
-    ext y
-    have := congrArg (· = 0) (congrFun h y)
-    simp only [Function.comp_apply, classify_eq_zero, mem_Iio, eq_iff_iff] at this
-    rw [mem_placedBefore, hxs, this]
-
 private theorem card_lt_of_notMem {x : Fin n} {S : Finset (Fin n)} (hx : x ∉ S) : #S < n := by
   finset_card
-
-/-- **The orders placing `S` before `x`** (original): `|S|! * (n - 1 - |S|)!` of the `n!` orders
-place exactly the variables of `S` before `x`. -/
-theorem card_filter_placedBefore_eq {x : Fin n} {S : Finset (Fin n)} (hx : x ∉ S) :
-    #(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
-      (#S).factorial * (n - 1 - #S).factorial := by
-  have hs := card_lt_of_notMem hx
-  set s : Fin n := ⟨#S, hs⟩
-  have hsI : s ∉ Iio s := by simp
-  rw [show #(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
-      #(univ.filter fun σ : Equiv.Perm (Fin n) => classify (Iio s) s ∘ σ = classify S x) by
-    refine card_equiv (Equiv.symmEquiv _ _) fun π => ?_
-    simpa only [mem_filter, mem_univ, true_and] using! placedBefore_eq_iff (π := π) hx hs,
-    card_filter_comp_eq _ _ fun i => by
-      rw [card_fiber_classify hx, card_fiber_classify hsI, Fin.card_Iio],
-    Fin.prod_univ_three]
-  simp only [card_fiber_classify hx, Fintype.card_fin, Matrix.cons_val_zero, Matrix.cons_val_one,
-    Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Nat.factorial_one, mul_one]
-  congr 2
-  omega
 
 /-- **The set placed before `x` is uniform given its size** (original): it is a given set `S` in
 a `1 / (n * C(n - 1, |S|))` fraction of the orders. -/
@@ -601,7 +432,12 @@ theorem card_filter_placedBefore_mul_choose {x : Fin n} {S : Finset (Fin n)} (hx
     #(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) *
       (n * (n - 1).choose #S) = n.factorial := by
   have hs : #S ≤ n - 1 := Nat.le_sub_one_of_lt (card_lt_of_notMem hx)
-  rw [card_filter_placedBefore_eq hx, ← Nat.mul_factorial_pred x.pos.ne',
+  rw [show (univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
+        univ.filter fun π => univ.filter (fun j => π.symm j < π.symm x) = S from by
+      ext π
+      simp only [mem_filter, mem_univ, true_and]
+      rfl,
+    Equiv.Perm.card_filter_symm_lt_symm_eq hx, ← Nat.mul_factorial_pred x.pos.ne',
     ← Nat.choose_mul_factorial_mul_factorial hs]
   ring
 
@@ -611,8 +447,13 @@ theorem card_filter_placedBefore_div_factorial {x : Fin n} {S : Finset (Fin n)} 
     (#(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) : ℝ) / n.factorial =
       ∫ r in (0 : ℝ)..1, r ^ #S * (1 - r) ^ (n - 1 - #S) := by
   have hs := card_lt_of_notMem hx
-  rw [integral_pow_mul_one_sub_pow, card_filter_placedBefore_eq hx,
-    show #S + (n - 1 - #S) + 1 = n by omega]
+  rw [MeasureTheory.integral_pow_mul_one_sub_pow,
+    show (univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
+        univ.filter fun π => univ.filter (fun j => π.symm j < π.symm x) = S from by
+      ext π
+      simp only [mem_filter, mem_univ, true_and]
+      rfl,
+    Equiv.Perm.card_filter_symm_lt_symm_eq hx, show #S + (n - 1 - #S) + 1 = n by omega]
   push_cast
   rfl
 

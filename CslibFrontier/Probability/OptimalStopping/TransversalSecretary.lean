@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
-public import CslibFrontier.Probability.OptimalStopping.MatroidSecretary
+public import CslibFrontier.Probability.OptimalStopping.SampleSplit
+import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -74,7 +75,6 @@ namespace Cslib.Probability.OptimalStopping.TransversalSecretary
 open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.Probability.OptimalStopping.MatroidSecretary
 open Cslib.Probability.PMF
-open scoped ENNReal
 
 /-! ### Price Sampling Algorithm for bounded-degree transversal matroids -/
 
@@ -247,12 +247,13 @@ theorem sum_le_four_mul_degree_mul_expectedPriceSampling
   have hL : Nonempty L := Fintype.card_pos_iff.mp (by omega)
   let Ract : Finset R := Finset.univ.filter fun r : R => ∃ l : L, G (l, r) = true
   let N : R → Finset L := fun r => Finset.univ.filter fun l : L => G (l, r) = true
+  have hN (l : L) (r : R) : l ∈ N r ↔ G (l, r) = true := by simp [N]
   let h : R → L := fun r =>
     if hr : (N r).Nonempty then Classical.choose ((N r).exists_max_image w hr)
     else Classical.choice hL
   have hh_mem : ∀ r ∈ Ract, h r ∈ N r := fun r hr => by
     obtain ⟨l, hl⟩ := (Finset.mem_filter.mp hr).2
-    have hne : (N r).Nonempty := ⟨l, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hl⟩⟩
+    have hne : (N r).Nonempty := ⟨l, (hN l r).mpr hl⟩
     simpa only [h, hne, ↓reduceDIte] using (Classical.choose_spec ((N r).exists_max_image w hne)).1
   have hh_max : ∀ r ∈ Ract, ∀ l ∈ N r, w l ≤ w (h r) := fun r _ l hl => by
     have hne : (N r).Nonempty := ⟨l, hl⟩
@@ -261,149 +262,110 @@ theorem sum_le_four_mul_degree_mul_expectedPriceSampling
   let H : Finset L := Ract.image h
   -- Claim 1: `∑ e ∈ M, w e.1 ≤ d * ∑ l ∈ H, w l`.
   have hclaim1 : ∑ e ∈ M, w e.1 ≤ (d : ℝ) * ∑ l ∈ H, w l := by
-    have hM_le_R : ∑ e ∈ M, w e.1 ≤ ∑ r ∈ Ract, w (h r) := by
-      calc ∑ e ∈ M, w e.1
-          ≤ ∑ e ∈ M, w (h e.2) := Finset.sum_le_sum fun ⟨l, r⟩ he =>
-              hh_max r (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨l, hM.1 (l, r) he⟩⟩) l
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM.1 (l, r) he⟩)
-        _ = ∑ r ∈ M.image Prod.snd, w (h r) :=
-            (Finset.sum_image (f := fun r => w (h r)) hM.injOn_snd).symm
-        _ ≤ ∑ r ∈ Ract, w (h r) := Finset.sum_le_sum_of_subset_of_nonneg
-            (Finset.image_subset_iff.mpr fun ⟨l, r⟩ he =>
-              Finset.mem_filter.mpr ⟨Finset.mem_univ _, l, hM.1 (l, r) he⟩)
-            fun r _ _ => hw (h r)
     calc ∑ e ∈ M, w e.1
-        ≤ ∑ r ∈ Ract, w (h r) := hM_le_R
+        ≤ ∑ e ∈ M, w (h e.2) := Finset.sum_le_sum fun ⟨l, r⟩ he =>
+            hh_max r (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨l, hM.1 (l, r) he⟩⟩) l
+              ((hN l r).mpr (hM.1 (l, r) he))
+      _ = ∑ r ∈ M.image Prod.snd, w (h r) :=
+          (Finset.sum_image (f := fun r => w (h r)) hM.injOn_snd).symm
+      _ ≤ ∑ r ∈ Ract, w (h r) := Finset.sum_le_sum_of_subset_of_nonneg
+          (Finset.image_subset_iff.mpr fun ⟨l, r⟩ he =>
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, l, hM.1 (l, r) he⟩)
+          fun r _ _ => hw (h r)
       _ = ∑ l ∈ H, ∑ r ∈ Ract with h r = l, w (h r) :=
           (Finset.sum_fiberwise_of_maps_to (fun r hr => Finset.mem_image_of_mem h hr)
             fun r => w (h r)).symm
-      _ ≤ ∑ l ∈ H, (d : ℝ) * w l := by
-          refine Finset.sum_le_sum fun l _ => ?_
+      _ ≤ ∑ l ∈ H, (d : ℝ) * w l := Finset.sum_le_sum fun l _ => by
           rw [Finset.sum_congr rfl (fun r hr => congrArg w (Finset.mem_filter.mp hr).2),
             Finset.sum_const, nsmul_eq_mul]
-          refine mul_le_mul_of_nonneg_right ?_ (hw l)
-          refine Nat.cast_le.mpr ((Finset.card_le_card fun r hr => ?_).trans (hd l))
+          refine mul_le_mul_of_nonneg_right
+            (Nat.cast_le.mpr <| (Finset.card_le_card fun r hr => ?_).trans (hd l)) (hw l)
           obtain ⟨hr_act, rfl⟩ := Finset.mem_filter.mp hr
-          exact Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, (Finset.mem_filter.mp (hh_mem r hr_act)).2⟩
+          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hN _ r).mp (hh_mem r hr_act)⟩
       _ = (d : ℝ) * ∑ l ∈ H, w l := by rw [Finset.mul_sum]
   -- Claim 2: `∑ l ∈ H, w l ≤ 4 * expectedPriceSamplingWeight G w`.
-  have hclaim2 : ∑ l ∈ H, w l ≤ 4 * expectedPriceSamplingWeight G w := by
-    let μ := uniformOfFintype (Fin (Fintype.card L) ≃ L)
-    let s := (Fintype.card L + 1) / 2
-    have hcard_perm : (Fintype.card (Fin (Fintype.card L) ≃ L) : ℝ) =
-        ((Nat.factorial (Fintype.card L) : ℕ) : ℝ) := by
-      rw [Fintype.card_congr (Equiv.equivCongr (Equiv.refl _) (Fintype.equivFin L)),
-        Fintype.card_perm, Fintype.card_fin]
-    have hl_bound : ∀ l ∈ H, w l ≤
-        4 * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-          ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := by
-      intro l hl
-      by_cases hwl : w l = 0
-      · rw [hwl]
-        refine mul_nonneg (by norm_num) (Finset.sum_nonneg fun σ _ =>
-          mul_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun e _ => hw e.1))
-      have hwl_pos : 0 < w l := lt_of_le_of_ne (hw l) (Ne.symm hwl)
-      obtain ⟨r, hr_act, hr_eq⟩ := Finset.mem_image.mp hl
-      have hG_lr : G (l, r) = true := hr_eq ▸ (Finset.mem_filter.mp (hh_mem r hr_act)).2
-      have hmax_r : ∀ y ∈ N r, w y ≤ w l := fun y hy => hr_eq ▸ hh_max r hr_act y hy
-      -- Choose comparison vertex `lcmp ≠ l`: second-best neighbor of `r` if one exists, else any
-      -- element distinct from `l`.
-      have hex_cmp : ∃ lcmp : L, lcmp ≠ l ∧
-          ∀ σ : Fin (Fintype.card L) ≃ L, lcmp ∈ sampleSet σ s → l ∉ sampleSet σ s →
-            ∃ r' : R, (l, r') ∈ priceSamplingMatch G w σ := by
-        by_cases hsecond : ((N r).erase l).Nonempty
-        · obtain ⟨s2, hs2_mem, hs2_max⟩ := ((N r).erase l).exists_max_image w hsecond
-          have hs2_ne : s2 ≠ l := (Finset.mem_erase.mp hs2_mem).1
-          have hs2_N : s2 ∈ N r := Finset.erase_subset _ _ hs2_mem
-          have hs2_lt : w s2 < w l := (hmax_r s2 hs2_N).lt_of_ne fun heq =>
-            hwl_pos.ne' (heq ▸ hwb s2 l hs2_ne heq)
-          refine ⟨s2, hs2_ne, fun σ hs2S hlNS => ?_⟩
-          have hp_eq : itemPrice G w (sampleSet σ s) r = w s2 := by
-            apply le_antisymm
-            · refine sampleMax_le ⟨s2, Finset.mem_filter.mpr ⟨hs2S, (Finset.mem_filter.mp hs2_N).2⟩⟩
-                fun y hy => ?_
+  let μ := uniformOfFintype (Fin (Fintype.card L) ≃ L)
+  let s := (Fintype.card L + 1) / 2
+  have hl_bound : ∀ l ∈ H, w l ≤
+      4 * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
+        ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := by
+    intro l hl
+    rcases eq_or_lt_of_le (hw l) with hwl | hwl_pos
+    · rw [← hwl]
+      exact mul_nonneg (by norm_num) (Finset.sum_nonneg fun σ _ =>
+        mul_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun e _ => hw e.1))
+    obtain ⟨r, hr_act, hr_eq⟩ := Finset.mem_image.mp hl
+    have hG_lr : G (l, r) = true := hr_eq ▸ (hN _ r).mp (hh_mem r hr_act)
+    have hmax_r : ∀ y ∈ N r, w y ≤ w l := fun y hy => hr_eq ▸ hh_max r hr_act y hy
+    obtain ⟨lcmp, pbound, hcmp_ne, hp_lt, hother_le, hprice_eq⟩ :
+        ∃ (lcmp : L) (pbound : ℝ), lcmp ≠ l ∧ pbound < w l ∧
+          (∀ y, y ≠ l → G (y, r) = true → w y ≤ pbound) ∧
+          (∀ σ : Fin (Fintype.card L) ≃ L, lcmp ∈ sampleSet σ s → l ∉ sampleSet σ s →
+            itemPrice G w (sampleSet σ s) r = pbound) := by
+      by_cases hsecond : ((N r).erase l).Nonempty
+      · obtain ⟨s2, hs2_mem, hs2_max⟩ := ((N r).erase l).exists_max_image w hsecond
+        have hs2_ne : s2 ≠ l := (Finset.mem_erase.mp hs2_mem).1
+        have hs2_N : s2 ∈ N r := Finset.erase_subset _ _ hs2_mem
+        refine ⟨s2, w s2, hs2_ne,
+          (hmax_r s2 hs2_N).lt_of_ne fun heq => hwl_pos.ne' (heq ▸ hwb s2 l hs2_ne heq),
+          fun y hy hG => hs2_max y (Finset.mem_erase.mpr ⟨hy, (hN y r).mpr hG⟩),
+          fun σ hs2S hlNS => sampleMax_eq_of_mem_of_le
+            (Finset.mem_filter.mpr ⟨hs2S, (hN s2 r).mp hs2_N⟩) fun y hy => by
               have hy' := Finset.mem_filter.mp hy
-              have hy_ne : y ≠ l := fun h => hlNS (h ▸ hy'.1)
               exact hs2_max y (Finset.mem_erase.mpr
-                ⟨hy_ne, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hy'.2⟩⟩)
-            · exact le_sampleMax_of_mem
-                (Finset.mem_filter.mpr ⟨hs2S, (Finset.mem_filter.mp hs2_N).2⟩)
-          refine exists_matched_of_uncontested_neighbor G w _ (postSampleList σ s) ∅
-            ((mem_postSampleList_iff_notMem_sampleSet σ s l).mpr hlNS) hG_lr
-            (hp_eq ▸ hs2_lt) (by simp) fun a _ ha_ne ⟨haG, ha_lt⟩ => ?_
-          have ha_le : w a ≤ w s2 := hs2_max a
-            (Finset.mem_erase.mpr ⟨ha_ne, Finset.mem_filter.mpr ⟨Finset.mem_univ _, haG⟩⟩)
-          linarith [hp_eq]
-        · obtain ⟨l', hl'⟩ : (Finset.univ.erase l).Nonempty := Finset.card_pos.mp <| by
-            rw [Finset.card_erase_of_mem (Finset.mem_univ l), Finset.card_univ]; omega
-          refine ⟨l', (Finset.mem_erase.mp hl').1, fun σ _ hlNS => ?_⟩
-          have hempty : (sampleSet σ s).filter (fun y => G (y, r) = true) = ∅ :=
-            Finset.filter_eq_empty_iff.mpr fun y hyS hyG =>
-              if hyl : y = l then hlNS (hyl ▸ hyS)
-              else hsecond ⟨y, Finset.mem_erase.mpr
-                ⟨hyl, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hyG⟩⟩⟩
-          refine exists_matched_of_uncontested_neighbor G w _ (postSampleList σ s) ∅
-            ((mem_postSampleList_iff_notMem_sampleSet σ s l).mpr hlNS) hG_lr
-            (by simpa [itemPrice, sampleMax, s, hempty] using hwl_pos) (by simp)
-            fun a _ ha_ne ⟨haG, _⟩ => ?_
-          exact hsecond ⟨a, Finset.mem_erase.mpr
-            ⟨ha_ne, Finset.mem_filter.mpr ⟨Finset.mem_univ _, haG⟩⟩⟩
-      obtain ⟨lcmp, hcmp_ne, hmatched⟩ := hex_cmp
-      have hprob := one_fourth_le_prob_split hcmp_ne hn
-      have hprob_eq : ((μ.toOuterMeasure {σ | lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s}).toReal) =
-          ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-            if lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s then (1 : ℝ) else 0 := by
-        calc ((μ.toOuterMeasure {σ | lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s}).toReal)
-            = ((Finset.univ.filter fun σ : Fin (Fintype.card L) ≃ L =>
-                lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s).card : ℝ) /
-                ((Nat.factorial (Fintype.card L) : ℕ) : ℝ) := by
-              rw [toOuterMeasure_uniformOfFintype_toReal, hcard_perm]
-              rfl
-          _ = ((Nat.factorial (Fintype.card L) : ℕ) : ℝ)⁻¹ * ∑ σ : Fin (Fintype.card L) ≃ L,
-                if lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s then (1 : ℝ) else 0 := by
-              rw [Finset.sum_boole, div_eq_inv_mul]
-          _ = ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-                if lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s then (1 : ℝ) else 0 := by
-              rw [Finset.mul_sum]
-              exact Finset.sum_congr rfl fun σ _ => by simp [μ, uniformOfFintype_apply, hcard_perm]
-      have hw_mul := mul_le_mul_of_nonneg_right (hprob.trans_eq hprob_eq) hwl_pos.le
-      rw [Finset.sum_mul] at hw_mul
-      have hterm_le : ∑ σ : Fin (Fintype.card L) ≃ L,
-          ((μ σ).toReal * if lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s then (1 : ℝ) else 0) * w l ≤
-          ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-            ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := by
-        refine Finset.sum_le_sum fun σ _ => ?_
-        split_ifs with hs
-        · obtain ⟨r', hr'⟩ := hmatched σ hs.1 hs.2
-          rw [mul_one]
-          exact mul_le_mul_of_nonneg_left
-            (Finset.single_le_sum (fun e _ => hw e.1)
-              (Finset.mem_filter (p := fun e => e.1 = l).mpr ⟨hr', rfl⟩))
+                ⟨fun h => hlNS (h ▸ hy'.1), (hN y r).mpr hy'.2⟩)⟩
+      · obtain ⟨l', hl'⟩ : (Finset.univ.erase l).Nonempty := Finset.card_pos.mp <| by
+          rw [Finset.card_erase_of_mem (Finset.mem_univ l), Finset.card_univ]
+          omega
+        refine ⟨l', 0, (Finset.mem_erase.mp hl').1, hwl_pos,
+          fun y hy hG => absurd ⟨y, Finset.mem_erase.mpr ⟨hy, (hN y r).mpr hG⟩⟩ hsecond,
+          fun σ _ hlNS => ?_⟩
+        have hempty : (sampleSet σ s).filter (fun y => G (y, r) = true) = ∅ :=
+          Finset.filter_eq_empty_iff.mpr fun y hyS hyG =>
+            if hyl : y = l then hlNS (hyl ▸ hyS)
+            else hsecond ⟨y, Finset.mem_erase.mpr ⟨hyl, (hN y r).mpr hyG⟩⟩
+        simp [itemPrice, sampleMax, hempty]
+    have hprob := (one_fourth_le_prob_split hcmp_ne hn).trans_eq
+      (toOuterMeasure_toReal_eq_sum_ite μ _)
+    have hsum : w l / 4 ≤ ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
+        ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := by
+      calc w l / 4 = (1 / 4) * w l := by ring
+        _ ≤ (∑ σ, (μ σ).toReal *
+              if lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s then (1 : ℝ) else 0) * w l :=
+            mul_le_mul_of_nonneg_right hprob hwl_pos.le
+        _ = ∑ σ, (μ σ).toReal *
+              ((if lcmp ∈ sampleSet σ s ∧ l ∉ sampleSet σ s then (1 : ℝ) else 0) * w l) := by
+            rw [Finset.sum_mul]
+            exact Finset.sum_congr rfl fun σ _ => mul_assoc ..
+        _ ≤ _ := Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left (by
+            split_ifs with hs
+            · have hp := hprice_eq σ hs.1 hs.2
+              obtain ⟨r', hr'⟩ := exists_matched_of_uncontested_neighbor G w _ (postSampleList σ s)
+                ∅ ((mem_postSampleList_iff_notMem_sampleSet σ s l).mpr hs.2) hG_lr (hp ▸ hp_lt)
+                (by simp) fun a _ ha_ne ⟨haG, ha_lt⟩ =>
+                  not_le.mpr (hp ▸ ha_lt) (hother_le a ha_ne haG)
+              simpa only [one_mul, priceSamplingMatch] using
+                Finset.single_le_sum (fun e _ => hw e.1)
+                  (Finset.mem_filter (p := fun e => e.1 = l).mpr ⟨hr', rfl⟩)
+            · simpa only [zero_mul] using Finset.sum_nonneg fun e _ => hw e.1)
             ENNReal.toReal_nonneg
-        · simpa only [mul_zero, zero_mul] using mul_nonneg ENNReal.toReal_nonneg
-            (Finset.sum_nonneg fun e _ => hw e.1)
-      linarith [hw_mul.trans hterm_le]
-    calc ∑ l ∈ H, w l
-        ≤ ∑ l ∈ H, 4 * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-            ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := Finset.sum_le_sum hl_bound
-      _ = 4 * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-            ∑ l ∈ H, ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := by
-          rw [← Finset.mul_sum, Finset.sum_comm]
-          refine congrArg (4 * ·) (Finset.sum_congr rfl fun σ _ => ?_)
-          rw [← Finset.mul_sum]
-      _ ≤ 4 * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
-            ∑ e ∈ priceSamplingMatch G w σ, w e.1 := by
-          gcongr with σ
-          rw [← Finset.sum_biUnion fun l₁ _ l₂ _ hne =>
-            Finset.disjoint_filter.mpr fun _ _ h₁ h₂ => hne (h₁.symm.trans h₂)]
-          exact Finset.sum_le_sum_of_subset_of_nonneg
-            (Finset.biUnion_subset.mpr fun _ _ => Finset.filter_subset _ _) fun e _ _ => hw e.1
-      _ = 4 * expectedPriceSamplingWeight G w := rfl
+    linarith
   calc ∑ e ∈ M, w e.1 ≤ (d : ℝ) * ∑ l ∈ H, w l := hclaim1
-    _ ≤ (d : ℝ) * (4 * expectedPriceSamplingWeight G w) :=
-        mul_le_mul_of_nonneg_left hclaim2 (Nat.cast_nonneg d)
-    _ = 4 * (d : ℝ) * expectedPriceSamplingWeight G w := by ring
+    _ ≤ (d : ℝ) * ∑ l ∈ H, 4 * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
+          ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 :=
+        mul_le_mul_of_nonneg_left (Finset.sum_le_sum hl_bound) (Nat.cast_nonneg d)
+    _ = 4 * (d : ℝ) * ∑ σ : Fin (Fintype.card L) ≃ L, (μ σ).toReal *
+          ∑ l ∈ H, ∑ e ∈ priceSamplingMatch G w σ with e.1 = l, w e.1 := by
+        rw [← Finset.mul_sum, Finset.sum_comm, ← mul_assoc, mul_comm (d : ℝ) 4]
+        exact congrArg (4 * (d : ℝ) * ·)
+          (Finset.sum_congr rfl fun σ _ => (Finset.mul_sum ..).symm)
+    _ ≤ 4 * (d : ℝ) * expectedPriceSamplingWeight G w := by
+        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun σ _ =>
+          mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg) (by positivity)
+        rw [← Finset.sum_biUnion fun l₁ _ l₂ _ hne =>
+          Finset.disjoint_filter.mpr fun _ _ h₁ h₂ => hne (h₁.symm.trans h₂)]
+        exact Finset.sum_le_sum_of_subset_of_nonneg
+          (Finset.biUnion_subset.mpr fun _ _ => Finset.filter_subset _ _) fun e _ _ => hw e.1
 
 end PriceSampling
 
@@ -468,20 +430,16 @@ private theorem priceSamplingUSVAlloc_eq_some_iff (profile : L → USVType R)
 
 omit [Fintype L] in
 private theorem mem_foldl_priceSamplingStep_cand (G : L × R → Bool) (w : L → ℝ) (p : R → ℝ)
-    {xs : List L} (hnodup : xs.Nodup) {M0 : Finset (L × R)}
-    (hfresh : ∀ x ∈ xs, x ∉ M0.image Prod.fst) {l : L} {r : R}
+    {xs : List L} {M0 : Finset (L × R)} {l : L} {r : R}
     (hmem : (l, r) ∈ xs.foldl (priceSamplingStep G w p) M0) (hnot : (l, r) ∉ M0) :
     G (l, r) = true ∧ p r < w l := by
   induction xs generalizing M0 with
   | nil => exact absurd hmem hnot
   | cons a t ih =>
-    obtain ⟨ha_not_t, hnodup_t⟩ := List.nodup_cons.mp hnodup
     by_cases hmem1 : (l, r) ∈ priceSamplingStep G w p M0 a
     · obtain ⟨rfl, hG, hp, -⟩ := mem_priceSamplingStep_of_notMem hmem1 hnot
       exact ⟨hG, hp⟩
-    · exact ih hnodup_t (fun x hx =>
-        notMem_fst_priceSamplingStep G w p M0 (fun h => ha_not_t (by rw [← h]; exact hx))
-          (hfresh x (List.mem_cons_of_mem _ hx))) hmem hmem1
+    · exact ih hmem hmem1
 
 omit [Fintype L] in
 private theorem foldl_priceSamplingStep_split_agent
@@ -536,9 +494,9 @@ theorem priceSamplingUSV_ir (profile : L → USVType R) (σ : Fin (Fintype.card 
   | some r =>
     obtain ⟨hdes, hlt⟩ : (profile l).desired r = true ∧ _ < (profile l).value :=
       mem_foldl_priceSamplingStep_cand (profileGraph profile) (profileWeight profile) _
-        (postSampleList_nodup σ _) (fun _ _ => by simp)
         ((priceSamplingUSVAlloc_eq_some_iff profile σ l r).mp h) (by simp)
-    simp only [hdes, ↓reduceIte]; linarith
+    simp only [hdes, ↓reduceIte]
+    linarith
 
 /-- **Ex-post dominant-strategy truthfulness (Theorem 4.2)** of [BabaioffImmorlicaKleinberg2007]
 (Section 4, p. 6): in the Unknown Single-Value (USV) unit-demand domain—even without any bound

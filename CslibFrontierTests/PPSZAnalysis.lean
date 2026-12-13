@@ -8,11 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.General
-import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
-import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Limit
-import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Placement
-import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Unique
-import CslibFrontier.Computability.Complexity.FineGrained.PPZ
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.NumberTheory.ZetaValues
@@ -84,15 +81,20 @@ example : qbar 4 2 = 39653 / 120120 := by
     fun r _ => by
       simp only [Q_succ, Q_zero, sum_range_succ, sum_range_zero, c, List.getD_cons_succ,
         List.getD_cons_zero]
-      ring, integral_sum_mul_pow]
+      ring, MeasureTheory.integral_sum_mul_pow]
   norm_num [sum_range_succ, c]
 
 example : ∫ r in (0 : ℝ)..1, r ^ 2 * (1 - r) ^ 3 = 1 / 60 := by
-  rw [integral_pow_mul_one_sub_pow]
+  rw [MeasureTheory.integral_pow_mul_one_sub_pow]
   norm_num [Nat.factorial]
 
 example : #(univ.filter fun π : Equiv.Perm (Fin 3) => placedBefore π 0 = {1}) = 1 := by
-  rw [card_filter_placedBefore_eq (by decide)]
+  rw [show (univ.filter fun π : Equiv.Perm (Fin 3) => placedBefore π 0 = {1}) =
+        univ.filter fun π => univ.filter (fun j => π.symm j < π.symm 0) = {1} from by
+      ext π
+      simp only [mem_filter, mem_univ, true_and]
+      rfl,
+    Equiv.Perm.card_filter_symm_lt_symm_eq (by decide)]
   rfl
 
 example : #(univ.filter fun π : Equiv.Perm (Fin 3) => placedBefore π 0 = ∅) * (3 * 1) = 6 := by
@@ -104,7 +106,7 @@ example : #(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBef
   have h := card_filter_placedBefore_div_factorial_eq_integral (0 : Fin 3) fun S => 1 ∈ S
   rw [intervalIntegral.integral_congr (g := fun r => r ^ 1 * (1 - r) ^ 0) fun r _ => by
       simpa using bernProb_mem (by decide),
-    integral_pow_mul_one_sub_pow] at h
+    MeasureTheory.integral_pow_mul_one_sub_pow] at h
   norm_num [Nat.factorial] at h
   have : (#(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBefore π 0) : ℝ) = 3 := by
     linarith
