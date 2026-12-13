@@ -75,8 +75,8 @@ observations, public hash seed, and hashed output digest. -/
 @[expose] noncomputable def extractLabelsRealGame {Observation Label Seed : ℕ → Type}
     (source : ∀ n, ProbComp (Observation n × Label n)) (count outputBits : ℕ → ℕ)
     (seed : ∀ n, ProbComp (Seed n)) (hash : ∀ n, Seed n → List (Label n) → BitString (outputBits n))
-    (test : ∀ n, List (Observation n) × Seed n × BitString (outputBits n) → Game) (n : ℕ) :
-    Game :=
+    (test : ∀ n, ExtractionOutput (List (Observation n)) (Seed n) (BitString (outputBits n)) → Game)
+    (n : ℕ) : Game :=
   (ProbComp.eval (extractLabelsReal (source n) (count n) (seed n) (hash n))).bind (test n)
 
 /-- Concrete ideal-world repeated label extraction game preserving public observations and seed
@@ -84,8 +84,8 @@ while replacing the hash digest with uniform bits. -/
 @[expose] noncomputable def extractLabelsIdealGame {Observation Label Seed : ℕ → Type}
     (source : ∀ n, ProbComp (Observation n × Label n)) (count outputBits : ℕ → ℕ)
     (seed : ∀ n, ProbComp (Seed n))
-    (test : ∀ n, List (Observation n) × Seed n × BitString (outputBits n) → Game) (n : ℕ) :
-    Game :=
+    (test : ∀ n, ExtractionOutput (List (Observation n)) (Seed n) (BitString (outputBits n)) → Game)
+    (n : ℕ) : Game :=
   (extractLabelsIdeal (Output := BitString (outputBits n))
     (Prod.fst <$> source n) (count n) (seed n)).bind (test n)
 
@@ -109,7 +109,8 @@ theorem indistinguishableWithin_extractLabels {Resource : Type*}
     (hentropy : ∀ n, δ n ≤ conditionalEntropy (ProbComp.eval (source n)))
     (hslack : ∀ n, 0 ≤ slack n)
     (Within : ℕ → Resource →
-      (∀ n, List (Observation n) × Seed n × BitString (outputBits n) → Game) → Prop) :
+      (∀ n, ExtractionOutput (List (Observation n)) (Seed n) (BitString (outputBits n)) → Game) →
+        Prop) :
     Game.IndistinguishableWithin
       (extractLabelsRealGame source count outputBits seed hash)
       (extractLabelsIdealGame source count outputBits seed) Within
@@ -131,8 +132,8 @@ theorem indistinguishableWithin_extractLabels {Resource : Type*}
 @[expose] noncomputable def constLabelDistinguisher {Observation Label Seed : ℕ → Type}
     (count outputBits : ℕ → ℕ) (labelFn : ∀ n, Label n)
     (hash : ∀ n, Seed n → List (Label n) → BitString (outputBits n)) :
-    ∀ n, List (Observation n) × Seed n × BitString (outputBits n) → Game :=
-  fun n ⟨_, key, digest⟩ =>
+    ∀ n, ExtractionOutput (List (Observation n)) (Seed n) (BitString (outputBits n)) → Game :=
+  fun n { seed := key, digest := digest, .. } =>
     PMF.pure (decide (digest = hash n key (List.replicate (count n) (labelFn n))))
 
 private theorem constLabelDistinguisher_real_eq_one {Observation Label Seed : ℕ → Type}
@@ -183,7 +184,8 @@ theorem not_indistinguishableWithin_extractLabels_of_deterministic {Resource : T
     (count outputBits : ℕ → ℕ) (seed : ∀ n, ProbComp (Seed n))
     (hash : ∀ n, Seed n → List (Label n) → BitString (outputBits n))
     (Within : ℕ → Resource →
-      (∀ n, List (Observation n) × Seed n × BitString (outputBits n) → Game) → Prop)
+      (∀ n, ExtractionOutput (List (Observation n)) (Seed n) (BitString (outputBits n)) → Game) →
+        Prop)
     (ε : ℕ → Resource → ℝ≥0) {n : ℕ} {r₀ : Resource}
     (hWithin : Within n r₀ (constLabelDistinguisher count outputBits labelFn hash))
     (hε : ε n r₀ < 1 - (2 : ℝ≥0)⁻¹ ^ outputBits n) :

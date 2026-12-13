@@ -26,13 +26,13 @@ example : ComputableInPolyTime
 
 -- Dimensions and the preparation function may capture the complete encoded input.
 example : IsPPTOn (encProd encUnary (encList (encProd encBool encBits)))
-    (encProd (encList encBool) (encProd encBits encBits))
+    (encExtractionOutput (encList encBool) encBits encBits)
     (fun input : ℕ × List (Bool × List Bool) =>
       extractMatrixLabels input.1 (input.1 + 1)
         (fun words => (words.map (padWord input.1)).flatten) input.2) := by ppt
 
 example : IsPPTOn (encProd encUnary (encList (encProd encBits encBool)))
-    (encProd (encList encBits) (encProd encBits encBits))
+    encWordExtractionOutput
     (fun input : ℕ × List (List Bool × Bool) =>
       let samples := input.2
       let count := samples.length
@@ -42,12 +42,12 @@ example : IsPPTOn (encProd encUnary (encList (encProd encBits encBool)))
 set_option maxHeartbeats 12000 in
 -- A tighter budget guards against duplicated fun_prop entries exhausting the default 200000.
 example : IsPPTOn (encProd encUnary (encList (encProd encBits encBool)))
-    (encProd (encList encBits) (encProd encBits encBits))
+    encWordExtractionOutput
     (fun input : ℕ × List (List Bool × Bool) => do
       let seed ← sampleList ((input.1 + 1) * input.2.length)
-      return (input.2.map Prod.fst, seed,
+      return ⟨input.2.map Prod.fst, seed,
         LinearHash.wordHash (input.1 + 1) seed
-          (listRow input.2.length 0 (input.2.map Prod.snd)))) := by ppt
+          (listRow input.2.length 0 (input.2.map Prod.snd))⟩) := by ppt
 
 example : IsPPTOn (encProd encBool (encProd encUnary (encList encBits))) encBits
     (fun input : Bool × ℕ × List (List Bool) =>
@@ -55,7 +55,7 @@ example : IsPPTOn (encProd encBool (encProd encUnary (encList encBits))) encBits
 
 example : IsPPTOn
     (encProd encUnary (encList (encProd (encProd encBits encBool) encBits)))
-    (encProd (encList (encProd encBits encBool)) (encProd encBits encBits))
+    (encExtractionOutput encLabeledSamples encBits encBits)
     (fun input : ℕ × List ((List Bool × Bool) × List Bool) =>
       extractWordSeeds input.2.length input.1 (input.1 + 1) input.2) := by ppt
 
@@ -63,10 +63,23 @@ example : IsPPTOn
 example (prepare : List Bool → List Bool)
     (hprepare : ComputableInPolyTime prepare encBits encBits) :
     IsPPTOn (encList (encProd encBits encBool))
-      (encProd (encList encBits) (encProd encBits encBits))
+      encWordExtractionOutput
       (fun samples => extractMatrixLabels samples.length 1 prepare samples) := by
   fail_if_success (clear hprepare; ppt)
   ppt
+
+-- Encoded words unchanged (#4385, Rule 5): `encWordExtractionOutput` and `encExtractionOutput`
+-- reproduce the former right-nested tuple encodings verbatim.
+example (r : ExtractionOutput (List (List Bool)) (List Bool) (List Bool)) :
+    encWordExtractionOutput r =
+      encProd (encList encBits) (encProd encBits encBits) (r.observations, r.seed, r.digest) :=
+  rfl
+
+example {Obs Seed Digest : Type} (eObs : Obs ↪ List Bool) (eSeed : Seed ↪ List Bool)
+    (eDigest : Digest ↪ List Bool) (r : ExtractionOutput Obs Seed Digest) :
+    encExtractionOutput eObs eSeed eDigest r =
+      encProd eObs (encProd eSeed eDigest) (r.observations, r.seed, r.digest) :=
+  rfl
 
 -- Normalization includes short inputs, truncation and zero-width matrices.
 example : listRow 3 0 [true] = [true, false, false] := by decide
@@ -74,9 +87,9 @@ example : listRow 1 0 [true, false] = [true] := by decide
 example : LinearHash.wordHash 2 [] [] = [false, false] := by decide
 
 -- Seed length depends on the declared width, even when the sample list is malformed.
-example {output : List (List Bool) × List Bool × List Bool}
+example {output : ExtractionOutput (List (List Bool)) (List Bool) (List Bool)}
     (h : output ∈ (ProbComp.eval (extractWordLabels 3 2 [([true], false)])).support) :
-    output.1 = [[true]] ∧ output.2.1.length = 6 ∧ output.2.2.length = 2 := by
+    output.observations = [[true]] ∧ output.seed.length = 6 ∧ output.digest.length = 2 := by
   obtain ⟨h1, h2, h3⟩ := extractMatrixLabels_result 3 2 id [([true], false)] h
   exact ⟨h1, h2, h3⟩
 

@@ -82,18 +82,19 @@ abbrev sampleLabel {Obs Label Seed : Type*} (s : (Obs × Label) × Seed) : Label
 
 /-- Finish the first two components by hashing observations and retaining the label hash. -/
 noncomputable def finish (bound observationBits : ℕ)
-    (middle : List (List Bool) × List Bool × List Bool) : ProbComp (List Bool) := do
-  let first ← extractWordObservations bound observationBits middle.1
-  return first ++ (extractedSeed middle ++ extractedDigest middle)
+    (middle : ExtractionOutput (List (List Bool)) (List Bool) (List Bool)) :
+    ProbComp (List Bool) := do
+  let first ← extractWordObservations bound observationBits middle.observations
+  return first ++ (middle.seed ++ middle.digest)
 
 /-- The last observation hash composes with a certified intermediate result. -/
 theorem isPPTOn_finish {α : Type} {input : α ↪ List Bool} {bound observationBits : α → ℕ}
-    {middle : α → List (List Bool) × List Bool × List Bool}
+    {middle : α → ExtractionOutput (List (List Bool)) (List Bool) (List Bool)}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hobservation : ComputableInPolyTime observationBits input encUnary)
     (hmiddle : ComputableInPolyTime middle input encWordExtractionOutput) :
     IsPPTOn input encBits (fun a => finish (bound a) (observationBits a) (middle a)) := by
-  realize_ppt [finish, extractedSeed, extractedDigest]
+  realize_ppt [finish]
 
 attribute [program_certificate] isPPTOn_finish
 
@@ -102,9 +103,9 @@ noncomputable def extract (count seedBits bound observationBits labelBits remain
     (source : ProbComp ((List Bool × Bool) × List Bool)) : ProbComp (List Bool) := do
   let samples ← OracleComp.replicate count source
   let third ← extractWordSeeds count seedBits remainingBits samples
-  let middle ← extractWordLabels count labelBits third.1
+  let middle ← extractWordLabels count labelBits third.observations
   let front ← finish bound observationBits middle
-  return front ++ (extractedSeed third ++ extractedDigest third)
+  return front ++ (third.seed ++ third.digest)
 
 /-- The complete three-component program is PPT from ordinary sampler and size certificates. -/
 theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
@@ -120,7 +121,7 @@ theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
     (hremaining : ComputableInPolyTime remainingBits input encUnary) :
     IsPPTOn input encBits (fun a => extract (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (source a)) := by
-  realize_ppt [extract, extractedSeed, extractedDigest]
+  realize_ppt [extract]
 
 attribute [program_certificate] isPPTOn_extract
 
@@ -165,12 +166,13 @@ theorem length_extract (count seedBits bound observationBits labelBits remaining
   have hsamples := (ProbComp.mem_support_replicate_iff count source samples).mp hsamples
   have hthird := extractMatrixLabels_result (count * seedBits) remainingBits List.flatten
     samples hthird
-  have hmiddle := extractMatrixLabels_result count labelBits id third.1 hmiddle
-  have hfirst := length_extractWordObservations bound observationBits middle.1 (fun obs hobs => by
-    rw [hmiddle.1, hthird.1, List.map_map] at hobs
-    obtain ⟨sample, hsample, rfl⟩ := List.mem_map.mp hobs
-    exact hbound sample (hsamples.2 sample hsample)) hfirst
-  have hcount : middle.1.length = count := by
+  have hmiddle := extractMatrixLabels_result count labelBits id third.observations hmiddle
+  have hfirst := length_extractWordObservations bound observationBits middle.observations
+    (fun obs hobs => by
+      rw [hmiddle.1, hthird.1, List.map_map] at hobs
+      obtain ⟨sample, hsample, rfl⟩ := List.mem_map.mp hobs
+      exact hbound sample (hsamples.2 sample hsample)) hfirst
+  have hcount : middle.observations.length = count := by
     rw [hmiddle.1, List.length_map, hthird.1, List.length_map, hsamples.1]
   simp only [List.length_append, hfirst, hcount, hmiddle.2.1, hmiddle.2.2,
     hthird.2.1, hthird.2.2, outputLength, Nat.add_assoc]
@@ -225,9 +227,9 @@ theorem eval_ideal_remaining
     (source : ProbComp (List Bool × Bool)) :
     ProbComp.eval (do
       let third ← extractMatrixLabelsIdeal source count (count * seedBits) remainingBits
-      let middle ← extractWordLabels count labelBits third.1
+      let middle ← extractWordLabels count labelBits third.observations
       let front ← finish bound observationBits middle
-      return front ++ (extractedSeed third ++ extractedDigest third)) =
+      return front ++ (third.seed ++ third.digest)) =
       ProbComp.eval (withoutSeeds count seedBits bound observationBits labelBits remainingBits
         source) := by
   simpa only [pmf_norm, withoutSeeds, PMF.map] using
@@ -270,9 +272,10 @@ theorem replace_remaining {pair : SamplablePair} (saved : pair.SeedRealization)
   intro test _
   refine (saved.extract_word_seeds inverseSlack remainingBits hbudget
     (fun n third => (ProbComp.eval (do
-      let middle ← extractWordLabels (saved.sampleCount inverseSlack n) (labelBits n) third.1
+      let middle ← extractWordLabels (saved.sampleCount inverseSlack n) (labelBits n)
+        third.observations
       let front ← finish (bound n) (observationBits n) middle
-      return front ++ (third.2.1 ++ third.2.2))).bind (test n)) trivial).congr fun n => ?_
+      return front ++ (third.seed ++ third.digest))).bind (test n)) trivial).congr fun n => ?_
   simp only [← PMF.bind_bind, ← ProbComp.eval_bind, eval_ideal_remaining, extract, bind_assoc]
 
 open Probability.PMF Filter in
@@ -361,14 +364,13 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
   let count := saved.sampleCount inverseSlack
   have hcount := saved.isPolyTime_sampleCount efficient.slack_isPolyTime
   let test (a : ℕ × List Bool) (i : ℕ)
-      (middle : List (List Bool) × List Bool × List Bool) : ProbComp Bool := do
+      (middle : ExtractionOutput (List (List Bool)) (List Bool) (List Bool)) : ProbComp Bool := do
     let front ← finish (bound a.1) (observationBits a.1 i) middle
     let suffix ← BitString.sampleList
       (remainingBits a.1 i * (count a.1 * saved.length a.1) + remainingBits a.1 i)
     adversary a i (front ++ suffix)
   have htest : IsPPTOn
-      (encProd (encProd (encProd encUnary encBits) encUnary)
-        (encProd (encList encBits) (encProd encBits encBits)))
+      (encProd (encProd (encProd encUnary encBits) encUnary) encWordExtractionOutput)
       encBool (fun ((a, i), middle) => test a i middle) := by
     have _ := efficient.bound_isPolyTime
     have _ := efficient.observation_isPolyTime
@@ -632,9 +634,9 @@ theorem eval_hashSamples (count seedBits bound observationBits labelBits remaini
     (hbound : ∀ sample ∈ samples, (sampleObservation sample).length ≤ bound) :
     ProbComp.eval (do
       let third ← extractWordSeeds count seedBits remainingBits samples
-      let middle ← extractWordLabels count labelBits third.1
+      let middle ← extractWordLabels count labelBits third.observations
       let front ← finish bound observationBits middle
-      return front ++ (extractedSeed third ++ extractedDigest third)) =
+      return front ++ (third.seed ++ third.digest)) =
       (do
         let lastKey ← uniformList (remainingBits * (count * seedBits))
         let middleKey ← uniformList (labelBits * count)

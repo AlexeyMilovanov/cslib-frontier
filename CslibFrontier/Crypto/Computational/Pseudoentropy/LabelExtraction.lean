@@ -209,7 +209,8 @@ theorem maskedSample_extract_dist_bind_le {α β Seed Output : Type} [Finite α]
     (hhash : IsTwoUniversal (ProbComp.eval seed)
       (fun s (bits : Fin count → Bool) => hash s (List.ofFn bits))) {δ slack : ℝ}
     (hdensity : δ ≤ Pr[source >>= mask]) (hslack : 0 ≤ slack)
-    {Result : Type*} [Fintype Result] (test : List β × Seed × Output → PMF Result) :
+    {Result : Type*} [Fintype Result]
+    (test : ExtractionOutput (List β) Seed Output → PMF Result) :
     dist ((ProbComp.eval (extractLabelsReal (maskedSample source observe truth mask) count seed
       hash)).bind test)
       ((extractLabelsIdeal (Output := Output) (observe <$> source) count seed).bind test) ≤
@@ -220,7 +221,8 @@ theorem maskedSample_extract_dist_bind_le {α β Seed Output : Type} [Finite α]
   rw [ProbComp.eval_bind, bind_apply_toReal] at hdensity
   have hfull := extractLabels_dist_bind_le (maskedSample source id truth mask)
     count informationBits hcount hinfo hmass seed hash hhash (hdensity.trans hentropy) hslack
-    (fun result : List α × Seed × Output => test (result.1.map observe, result.2))
+    (fun result : ExtractionOutput (List α) Seed Output =>
+      test ⟨result.observations.map observe, result.seed, result.digest⟩)
   have hmasked : maskedSample source observe truth mask =
       (fun sample => (observe sample.1, sample.2)) <$> maskedSample source id truth mask := by
     simp only [maskedSample, map_bind, Functor.map_map, id_eq]
@@ -247,7 +249,8 @@ theorem maskedSample_weight_extract_dist_bind_le {α β Seed Output : Type} [Fin
     (hdensity : δ ≤ Boosting.density (ProbComp.eval source) (numerator / dyadicSize bound)
       (fun value => listVoteMargin (votes value) (truth value) - threshold))
     (hslack : 0 ≤ slack)
-    {Result : Type*} [Fintype Result] (test : List β × Seed × Output → PMF Result) :
+    {Result : Type*} [Fintype Result]
+    (test : ExtractionOutput (List β) Seed Output → PMF Result) :
     dist ((ProbComp.eval (extractLabelsReal
         (maskedSample source observe truth (fun value => Boosting.sampleWeight bound numerator
           threshold (votes value) (truth value))) count seed hash)).bind test)
@@ -284,7 +287,7 @@ theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPTOn {pair
     [∀ n i, Nonempty (Output n i)] (seed : ∀ n i, ProbComp (Seed n i))
     (hash : ∀ n i, Seed n i → List Bool → Output n i)
     (test : ∀ (a : ℕ × List Bool) i,
-      List (List Bool) × Seed a.1 i × Output a.1 i → ProbComp Bool)
+      ExtractionOutput (List (List Bool)) (Seed a.1 i) (Output a.1 i) → ProbComp Bool)
     (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encLabeledSamples) encBool
         (fun ((a, i), samples) => extractLabels (seed a.1 i) (hash a.1 i)
@@ -391,7 +394,8 @@ theorem HasGapWithAdvice.extract_indexed_labels_of_isPPTOn {pair : SamplablePair
     (seed : ∀ n i, ProbComp (Seed n i))
     (hash : ∀ n i, Seed n i → List Bool → BitString (outputBits n i))
     (test : ∀ (a : ℕ × List Bool) i,
-      List (List Bool) × Seed a.1 i × BitString (outputBits a.1 i) → ProbComp Bool)
+      ExtractionOutput (List (List Bool)) (Seed a.1 i) (BitString (outputBits a.1 i)) →
+        ProbComp Bool)
     (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encLabeledSamples) encBool
         (fun ((a, i), samples) => extractLabels (seed a.1 i) (hash a.1 i)

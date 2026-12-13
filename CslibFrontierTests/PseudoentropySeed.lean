@@ -132,7 +132,8 @@ example :
     let count := fun n => ExtractionSchedule.count n (n + 1) 0
     let bits := fun n => ExtractionSchedule.slack n (n + 1) 0
     Cslib.Crypto.Game.Indistinguishable
-      (fun (test : ℕ → List (List Bool × Bool) × List Bool × List Bool → Cslib.Crypto.Game) n =>
+      (fun (test : ℕ → ExtractionOutput (List (List Bool × Bool)) (List Bool) (List Bool) →
+          Cslib.Crypto.Game) n =>
         (ProbComp.eval (OracleComp.replicate (count n) (paddedSeed.sampleWithSeed n) >>=
           extractWordSeeds (count n) (n + 1) (bits n))).bind (test n))
       (fun test n => (ProbComp.eval (extractMatrixLabelsIdeal (fairPair.sample n) (count n)

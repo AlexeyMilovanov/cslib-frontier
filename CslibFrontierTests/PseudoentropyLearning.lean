@@ -99,12 +99,12 @@ example : IsPPTOn encBits (encProd State.encoding encUnary) (fun word =>
 
 -- Raw Boolean labels and framed natural labels use the same functional extractor.
 example : IsPPTOn (encList encBool)
-    (encProd (encList encBits) (encProd encBool encBits)) (fun word =>
+    (encExtractionOutput (encList encBits) encBool encBits) (fun word =>
       extractLabels (ProbComp.uniform Bool)
         (fun key bits => if key then bits else bits.reverse) [(word, true), (word, false)]) := by
   ppt
 
-example : IsPPTOn encBits (encProd (encList encBits) (encProd encBool encUnary)) (fun word => do
+example : IsPPTOn encBits (encExtractionOutput (encList encBits) encBool encUnary) (fun word => do
     let samples := [(word, word.length), ([], word.length + 1)]
     extractLabels (ProbComp.uniform Bool)
       (fun key values => if key then values.length else values.headD 0) samples) := by
@@ -143,7 +143,8 @@ example (joint : PMF (Bool × Bool)) :
 
 -- An arbitrary randomized test sees the full observation list and seed even for empty outputs.
 example {Observation Label Seed : Type} (source : ProbComp (Observation × Label))
-    (seed : ProbComp Seed) (count : ℕ) (test : List Observation × Seed × Unit → Game) :
+    (seed : ProbComp Seed) (count : ℕ)
+    (test : ExtractionOutput (List Observation) Seed Unit → Game) :
     Game.advantage
       ((ProbComp.eval (extractLabelsReal source count seed (fun _ _ => ()))).bind test)
       ((extractLabelsIdeal (Output := Unit) (Prod.fst <$> source) count seed).bind test) = 0 := by

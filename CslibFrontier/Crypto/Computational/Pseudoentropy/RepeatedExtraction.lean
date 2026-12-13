@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
@@ -47,6 +48,9 @@ instantiates this with a fresh Boolean matrix at runtime dimensions.
   `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.slack`,
   `Cslib.Crypto.Pseudoentropy.ExtractionSchedule.error`: polynomially computable repetition and
   entropy budgets and their common negligible bound.
+* `Cslib.Crypto.Pseudoentropy.ExtractionOutput`,
+  `Cslib.Crypto.Pseudoentropy.encExtractionOutput`: repeated-extraction output record
+  `(observations, seed, digest)` and its framed-tuple encoding.
 * `Cslib.Crypto.Pseudoentropy.extractLabels`, `Cslib.Crypto.Pseudoentropy.extractLabelsReal`,
   `Cslib.Crypto.Pseudoentropy.extractLabelsIdeal`: repeated extraction and its public-marginal
   ideal counterpart.
@@ -199,30 +203,56 @@ namespace Cslib.Crypto.Pseudoentropy
 
 open Probability Probability.PMF Turing.MultiTapeTM
 
+/-- The output of a repeated label extraction: retained public observations, public hash seed, and
+extracted hash digest. -/
+@[ext]
+structure ExtractionOutput (Obs Seed Digest : Type*) where
+  /-- The retained public observations. -/
+  observations : Obs
+  /-- The public hash seed. -/
+  seed : Seed
+  /-- The extracted hash digest. -/
+  digest : Digest
+  deriving DecidableEq
+
+section Encoding
+
+variable {Obs Seed Digest : Type}
+
+/-- Encoding of an `ExtractionOutput` as `(observations, (seed, digest))`: `observations` and
+`seed` are framed in order, and `digest` is unframed. -/
+enc_structure encExtractionOutput (eObs : Obs ↪ List Bool) (eSeed : Seed ↪ List Bool)
+    (eDigest : Digest ↪ List Bool) : ExtractionOutput Obs Seed Digest where
+  observations : eObs,
+  seed : eSeed,
+  digest : eDigest
+
+end Encoding
+
 /-- Hash the sampled labels, retaining every public observation and the independent hash seed. -/
 def extractLabels {Observation Label Seed Output : Type} (seed : ProbComp Seed)
     (hash : Seed → List Label → Output) (samples : List (Observation × Label)) :
-    ProbComp (List Observation × Seed × Output) := do
+    ProbComp (ExtractionOutput (List Observation) Seed Output) := do
   let key ← seed
-  return (samples.map Prod.fst, key, hash key (samples.map Prod.snd))
+  return ⟨samples.map Prod.fst, key, hash key (samples.map Prod.snd)⟩
 
 /-- The real extraction experiment: draw `count` independent observation-label pairs from
 `source`, then hash their labels under a fresh seed. `extractLabelsIdeal` is its ideal
 counterpart. -/
 abbrev extractLabelsReal {Observation Label Seed Output : Type}
     (source : ProbComp (Observation × Label)) (count : ℕ) (seed : ProbComp Seed)
-    (hash : Seed → List Label → Output) : ProbComp (List Observation × Seed × Output) :=
+    (hash : Seed → List Label → Output) :
+    ProbComp (ExtractionOutput (List Observation) Seed Output) :=
   OracleComp.replicate count source >>= extractLabels seed hash
 
 /-- Preserve the sampled observations and public seed, replacing the extracted labels by an
 independent uniform output. The ambient observation and seed types need not be finite. -/
 noncomputable def extractLabelsIdeal {Observation Seed Output : Type}
     [Fintype Output] [Nonempty Output] (source : ProbComp Observation) (count : ℕ)
-    (seed : ProbComp Seed) : PMF (List Observation × Seed × Output) := do
+    (seed : ProbComp Seed) : PMF (ExtractionOutput (List Observation) Seed Output) := do
   let observed ← ProbComp.eval (OracleComp.replicate count source)
-  (do
-    let s ← ProbComp.eval seed
-    (PMF.uniformOfFintype Output).map (s, ·)).map (observed, ·)
+  let key ← ProbComp.eval seed
+  (PMF.uniformOfFintype Output).map (ExtractionOutput.mk observed key)
 
 /-- A sampling law for re-encoded observations transports the ideal extraction experiment. -/
 theorem extractLabelsIdeal_map_observation {α β Seed Output : Type}
@@ -230,15 +260,16 @@ theorem extractLabelsIdeal_map_observation {α β Seed Output : Type}
     (count : ℕ) (seed : ProbComp Seed) {encoded : ProbComp β}
     (hsource : ProbComp.eval encoded = (ProbComp.eval source).map observe) :
     (extractLabelsIdeal (Output := Output) source count seed).map
-      (fun result => (result.1.map observe, result.2)) =
+      (fun result => ⟨result.observations.map observe, result.seed, result.digest⟩) =
         extractLabelsIdeal encoded count seed := by
   simp only [pmf_norm, extractLabelsIdeal, monad_bind_eq_bind, ProbComp.eval_replicate_map hsource]
 
 /-- Forgetting side information leaves an independent public seed and uniform output. -/
-theorem extractLabelsIdeal_map_snd {Observation Seed Output : Type}
+theorem extractLabelsIdeal_map_seed_digest {Observation Seed Output : Type}
     [Fintype Output] [Nonempty Output] (source : ProbComp Observation) (count : ℕ)
     (seed : ProbComp Seed) :
-    (extractLabelsIdeal (Output := Output) source count seed).map Prod.snd =
+    (extractLabelsIdeal (Output := Output) source count seed).map
+        (fun result => (result.seed, result.digest)) =
       (ProbComp.eval seed).bind (fun key => (PMF.uniformOfFintype Output).map (key, ·)) := by
   simp only [pmf_norm, extractLabelsIdeal, monad_bind_eq_bind, PMF.bind_const]
 
@@ -247,7 +278,7 @@ theorem extractLabels_map_pair {α β Label Value Seed Output : Type}
     (observe : α → β) (encode : Label → Value) (seed : ProbComp Seed)
     (hash : Seed → List Value → Output) (samples : List (α × Label)) :
     extractLabels seed hash (samples.map (fun sample => (observe sample.1, encode sample.2))) =
-      (fun result => (result.1.map observe, result.2)) <$>
+      (fun result => ⟨result.observations.map observe, result.seed, result.digest⟩) <$>
         extractLabels seed (fun key values => hash key (values.map encode)) samples := by
   simp only [extractLabels, map_bind, map_pure, List.map_map, Function.comp_def]
 
@@ -262,7 +293,7 @@ theorem eval_replicate_extractLabels_map_pair {α β Label Value Seed Output : T
     ProbComp.eval (extractLabelsReal encoded count seed hash) =
       (ProbComp.eval (extractLabelsReal source count seed
         (fun key values => hash key (values.map encode)))).map
-          (fun result => (result.1.map observe, result.2)) := by
+          (fun result => ⟨result.observations.map observe, result.seed, result.digest⟩) := by
   simp only [pmf_norm, ProbComp.eval_replicate_map hsource, extractLabels_map_pair]
 
 /-- Arbitrary encoded labels use the same extractor, with list encoding charged to the hash. -/
@@ -275,7 +306,7 @@ theorem isPPTOn_extractLabels_list {Param Observation Label Seed Output : Type}
     (hhash : ComputableInPolyTime (fun pair => hash pair.1.1 pair.1.2 pair.2)
       (encProd (encProd input key) (encList label)) output)
     (hsamples : ComputableInPolyTime samples input (encList (encProd observation label))) :
-    IsPPTOn input (encProd (encList observation) (encProd key output))
+    IsPPTOn input (encExtractionOutput (encList observation) key output)
       (fun a => extractLabels (seed a) (hash a) (samples a)) := by
   realize_ppt [extractLabels]
 
@@ -288,7 +319,7 @@ theorem isPPTOn_extractLabels {Param Observation Seed Output : Type} {input : Pa
     (hhash : ComputableInPolyTime (fun pair => hash pair.1.1 pair.1.2 pair.2)
       (encProd (encProd input key) encBits) output)
     (hsamples : ComputableInPolyTime samples input (encList (encProd observation encBool))) :
-    IsPPTOn input (encProd (encList observation) (encProd key output))
+    IsPPTOn input (encExtractionOutput (encList observation) key output)
       (fun a => extractLabels (seed a) (hash a) (samples a)) := by
   realize_ppt [extractLabels]
 
@@ -304,7 +335,7 @@ theorem eval_replicate_extractLabels {Observation Label Seed Output : Type}
       ((PMF.pi (fun _ : Fin count => ProbComp.eval source)).bind (fun outcome =>
         (ProbComp.eval seed).map (fun s =>
           (fun i => (outcome i).1, s, hash s (List.ofFn (fun i => (outcome i).2)))))).map
-        (fun result => (List.ofFn result.1, result.2)) := by
+        (fun (obs, key, digest) => ⟨List.ofFn obs, key, digest⟩) := by
   simp only [pmf_norm, ProbComp.eval_replicate, extractLabels, bind_pure_comp, List.map_ofFn]
 
 /-- Extraction error for the supplied test is the only loss when converting its distinguishing
@@ -312,8 +343,8 @@ advantage into a gap between original and comparison sample sequences. The hash 
 theorem extractLabels_sequence_gap_of_extraction_le {Observation Label Seed Output : Type}
     (original comparison : ProbComp (Observation × Label)) (count : ℕ)
     (seed : ProbComp Seed) (hash : Seed → List Label → Output)
-    (test : List Observation × Seed × Output → ProbComp Bool)
-    (ideal : PMF (List Observation × Seed × Output)) {ε : ℝ}
+    (test : ExtractionOutput (List Observation) Seed Output → ProbComp Bool)
+    (ideal : PMF (ExtractionOutput (List Observation) Seed Output)) {ε : ℝ}
     (hclose : (Game.advantage
       ((ProbComp.eval (extractLabelsReal comparison count seed hash)).bind
         (fun output => ProbComp.eval (test output)))
@@ -342,7 +373,8 @@ theorem extractLabels_dist_bind_le {Observation Label Seed Output : Type}
     (hhash : IsTwoUniversal (ProbComp.eval seed)
       (fun s (bits : Fin count → Label) => hash s (List.ofFn bits))) {δ slack : ℝ}
     (hentropy : δ ≤ conditionalEntropy (ProbComp.eval source)) (hslack : 0 ≤ slack)
-    {Result : Type*} [Fintype Result] (test : List Observation × Seed × Output → PMF Result) :
+    {Result : Type*} [Fintype Result]
+    (test : ExtractionOutput (List Observation) Seed Output → PMF Result) :
     dist ((ProbComp.eval (extractLabelsReal source count seed hash)).bind test)
       ((extractLabelsIdeal (Output := Output) (Prod.fst <$> source) count seed).bind test) ≤
       2 * Real.exp (-2 * slack ^ 2 / (count * (informationBits : ℝ) ^ 2)) +
@@ -354,8 +386,7 @@ theorem extractLabels_dist_bind_le {Observation Label Seed Output : Type}
     (bound := informationBits) (Nat.cast_pos.mpr hinfo) (fun _ => hsource) hslack
   simp only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h
   have hmap := (dist_bind_le _ _
-    (fun result : (Fin count → Observation) × Seed × Output =>
-      test (List.ofFn result.1, result.2))).trans h
+    (fun (obs, key, digest) => test ⟨List.ofFn obs, key, digest⟩)).trans h
   simp only [pmf_norm, extractLabelsIdeal, eval_replicate_extractLabels, ProbComp.eval_replicate,
     monad_bind_eq_bind] at hmap ⊢
   exact hmap.trans (by gcongr; norm_num)
@@ -376,7 +407,8 @@ theorem eval_extractLabels_of_subsingleton {Observation Label Seed Output : Type
       Subsingleton.elim result value]
   simp only [pmf_norm, extractLabelsIdeal, OracleComp.replicate_map, extractLabels, bind_pure_comp,
     monad_bind_eq_bind]
-  congr 1 with samples : 1; rw [PMF.map]
+  congr 1 with samples : 1
+  rw [PMF.map]
   congr 1 with key : 1
   rw [huniform (hash key (samples.map Prod.snd)), PMF.pure_map]
   rfl
@@ -401,7 +433,8 @@ theorem extractLabels_indistinguishable {Observation Label Seed : ℕ → Type}
         ExtractionSchedule.count n (sourceBits n) (inverseSlack n) *
           conditionalEntropy (ProbComp.eval (source n))) :
     Game.Indistinguishable
-      (fun (test : ∀ n, List (Observation n) × Seed n × BitString (outputBits n) → Game) n =>
+      (fun (test : ∀ n,
+          ExtractionOutput (List (Observation n)) (Seed n) (BitString (outputBits n)) → Game) n =>
         (ProbComp.eval (extractLabelsReal (source n)
           (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (seed n) (hash n))).bind
             (test n))
@@ -470,11 +503,11 @@ theorem seededHash_replicate_indistinguishable {Label Seed : ℕ → Type}
       exact (hmass n label hlabel).trans (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
         (le_map_apply (ProbComp.eval (source n)) ((), ·) label))) seed hash hhash
     (by simpa only [ProbComp.eval_map, conditionalEntropy_map_const] using hbudget)
-  refine (h (fun n result => test n result.2) trivial).congr'
+  refine (h (fun n result => test n (result.seed, result.digest)) trivial).congr'
     (Filter.Eventually.of_forall fun n => ?_)
   dsimp only
   have hideal := congrArg (fun law => law.bind (test n))
-    (extractLabelsIdeal_map_snd (Output := BitString (outputBits n))
+    (extractLabelsIdeal_map_seed_digest (Output := BitString (outputBits n))
       (Prod.fst <$> (((), ·) <$> source n))
       (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (seed n))
   simp only [PMF.bind_map, Function.comp_def] at hideal
@@ -496,25 +529,19 @@ open Probability BitString Turing.MultiTapeTM
 /-- Hash prepared labels with a fresh matrix, retaining the observations and full seed. -/
 noncomputable def extractMatrixLabels {Observation Label : Type} (inputBits outputBits : ℕ)
     (prepare : List Label → List Bool) (samples : List (Observation × Label)) :
-    ProbComp (List Observation × List Bool × List Bool) :=
+    ProbComp (ExtractionOutput (List Observation) (List Bool) (List Bool)) :=
   extractLabels (BitString.sampleList (outputBits * inputBits))
     (fun seed labels => LinearHash.wordHash outputBits seed
       (listRow inputBits 0 (prepare labels))) samples
 
-/-- The hash-seed component of an extraction result `(observations, seed, digest)`. -/
-abbrev extractedSeed {Obs Seed Digest : Type*} (r : Obs × Seed × Digest) : Seed := r.2.1
-
-/-- The hash-digest component of an extraction result `(observations, seed, digest)`. -/
-abbrev extractedDigest {Obs Seed Digest : Type*} (r : Obs × Seed × Digest) : Digest := r.2.2
-
 /-- Every result preserves the observations and has the declared seed and digest lengths. -/
 theorem extractMatrixLabels_result {Observation Label : Type} (inputBits outputBits : ℕ)
     (prepare : List Label → List Bool) (samples : List (Observation × Label))
-    {result : List Observation × List Bool × List Bool}
+    {result : ExtractionOutput (List Observation) (List Bool) (List Bool)}
     (hresult : result ∈ (ProbComp.eval
       (extractMatrixLabels inputBits outputBits prepare samples)).support) :
-    result.1 = samples.map Prod.fst ∧ (extractedSeed result).length = outputBits * inputBits ∧
-      (extractedDigest result).length = outputBits := by
+    result.observations = samples.map Prod.fst ∧ result.seed.length = outputBits * inputBits ∧
+      result.digest.length = outputBits := by
   simp only [extractMatrixLabels, extractLabels, bind_pure_comp, ProbComp.eval_map,
     BitString.eval_sampleList, PMF.mem_support_map_iff] at hresult
   obtain ⟨seed, hseed, rfl⟩ := hresult
@@ -522,11 +549,12 @@ theorem extractMatrixLabels_result {Observation Label : Type} (inputBits outputB
 
 /-- The comparison experiment preserves the observations and samples independent seed and bits. -/
 noncomputable def extractMatrixLabelsIdeal {Observation : Type} (source : ProbComp Observation)
-    (count inputBits outputBits : ℕ) : ProbComp (List Observation × List Bool × List Bool) := do
+    (count inputBits outputBits : ℕ) :
+    ProbComp (ExtractionOutput (List Observation) (List Bool) (List Bool)) := do
   let observations ← OracleComp.replicate count source
   let seed ← BitString.sampleList (outputBits * inputBits)
   let bits ← BitString.sampleList outputBits
-  return (observations, seed, bits)
+  return ⟨observations, seed, bits⟩
 
 /-- Runtime dimensions and a certified preparation function give an ordinary PPT program. -/
 theorem isPPTOn_extractMatrixLabels {α Observation Label : Type} {input : α ↪ List Bool}
@@ -539,8 +567,7 @@ theorem isPPTOn_extractMatrixLabels {α Observation Label : Type} {input : α �
       (encProd input (encList label)) encBits)
     (hsamples : ComputableInPolyTime samples input
       (encList (encProd observation label))) :
-    IsPPTOn input
-      (encProd (encList observation) (encProd encBits encBits))
+    IsPPTOn input (encExtractionOutput (encList observation) encBits encBits)
       (fun a => extractMatrixLabels (inputBits a) (outputBits a) (prepare a) (samples a)) := by
   unfold extractMatrixLabels
   ppt
@@ -555,8 +582,7 @@ theorem eval_extractMatrixLabels {Observation Label : Type} (inputBits outputBit
         (fun seed labels => LinearHash.hash (blocksEquiv (m := outputBits) (k := inputBits) seed)
           (ofList inputBits (prepare labels))) samples)).map
             (fun result =>
-              (result.1, List.ofFn (extractedSeed result),
-                List.ofFn (extractedDigest result))) := by
+              ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩) := by
   have hrow (word : List Bool) : listRow inputBits 0 word =
       List.ofFn (ofList inputBits word) :=
     listRow_eq_ofFn inputBits (0 : Fin 1) word
@@ -570,7 +596,7 @@ theorem eval_extractMatrixLabelsIdeal {Observation : Type} (source : ProbComp Ob
       (extractLabelsIdeal (Output := BitString outputBits) source count
         (ProbComp.uniform (BitString (outputBits * inputBits)))).map
           (fun result =>
-            (result.1, List.ofFn (extractedSeed result), List.ofFn (extractedDigest result))) := by
+            ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩) := by
   simp only [extractMatrixLabelsIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
     extractLabelsIdeal, ProbComp.eval_uniform, eval_sampleList, uniformList,
     Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind]
@@ -583,7 +609,7 @@ theorem eval_extractMatrixLabelsIdeal_bind {Observation Output : Type}
     (next : List Observation → List Bool → ProbComp Output) :
     ProbComp.eval (do
       let result ← extractMatrixLabelsIdeal source count inputBits outputBits
-      next result.1 (extractedSeed result ++ extractedDigest result)) =
+      next result.observations (result.seed ++ result.digest)) =
         ProbComp.eval (do
           let observations ← OracleComp.replicate count source
           let bits ← BitString.sampleList (outputBits * inputBits + outputBits)
@@ -599,8 +625,8 @@ theorem eval_extractMatrixLabelsIdeal_append {Observation : Type}
     (next : List Observation → ProbComp (List Bool)) :
     ProbComp.eval (do
       let result ← extractMatrixLabelsIdeal source count inputBits outputBits
-      (fun front => front ++ (extractedSeed result ++ extractedDigest result)) <$>
-        next result.1) =
+      (fun front => front ++ (result.seed ++ result.digest)) <$>
+        next result.observations) =
         ProbComp.eval (do
           let observations ← OracleComp.replicate count source
           let front ← next observations

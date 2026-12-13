@@ -76,9 +76,9 @@ example (source : ℕ → ProbComp ((List Bool × Bool) × List Bool))
     IsPPTOn encUnary encBits (fun n => do
       let samples ← OracleComp.replicate (n + 1) (source n)
       let third ← extractWordSeeds (n + 1) n 1 samples
-      let middle ← extractWordLabels (n + 1) 1 third.1
+      let middle ← extractWordLabels (n + 1) 1 third.observations
       let front ← ThreeSource.finish n 1 middle
-      return front ++ (third.2.1 ++ third.2.2)) := by ppt
+      return front ++ (third.seed ++ third.digest)) := by ppt
 
 private def evaluate (seed : List Bool) : List Bool × Bool :=
   (seed.take 1, seed.getD 1 false)

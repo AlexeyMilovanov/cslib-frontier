@@ -180,7 +180,8 @@ theorem remainingSeed_extraction {pair : SamplablePair} (saved : pair.SeedRealiz
             conditionalEntropy (pair.joint n))) :
     Game.Indistinguishable
       (fun (test : ∀ n,
-          List (pair.Observation n × Bool) × Key n × BitString (outputBits n) → Game) n =>
+          ExtractionOutput (List (pair.Observation n × Bool)) (Key n)
+            (BitString (outputBits n)) → Game) n =>
         (ProbComp.eval (extractLabelsReal (saved.latentSampleWithSeed n)
           (saved.sampleCount inverseSlack n) (key n) (hash n))).bind (test n))
       (fun test n => (extractLabelsIdeal (Output := BitString (outputBits n))
@@ -220,7 +221,8 @@ theorem remainingSeed_word_extraction {pair : SamplablePair} (saved : pair.SeedR
           (saved.length n - entropy ((pair.joint n).map Prod.fst) -
             conditionalEntropy (pair.joint n))) :
     Game.Indistinguishable
-      (fun (test : ∀ n, List (List Bool × Bool) × Key n × BitString (outputBits n) → Game) n =>
+      (fun (test : ∀ n,
+          ExtractionOutput (List (List Bool × Bool)) (Key n) (BitString (outputBits n)) → Game) n =>
         (ProbComp.eval (extractLabelsReal (saved.sampleWithSeed n)
           (saved.sampleCount inverseSlack n) (key n) (hash n))).bind (test n))
       (fun test n => (extractLabelsIdeal (Output := BitString (outputBits n)) (pair.sample n)
@@ -230,7 +232,8 @@ theorem remainingSeed_word_extraction {pair : SamplablePair} (saved : pair.SeedR
   let observe (n : ℕ) (value : pair.Observation n × Bool) := (pair.encode n value.1, value.2)
   refine (saved.remainingSeed_extraction inverseSlack outputBits key
     (fun n k values => hash n k (values.map List.ofFn)) hhash hbudget
-    (fun n result => test n (result.1.map (observe n), result.2)) trivial).congr fun n => ?_
+    (fun n result => test n ⟨result.observations.map (observe n), result.seed, result.digest⟩)
+    trivial).congr fun n => ?_
   have hreal := eval_replicate_extractLabels_map_pair (observe n) List.ofFn
     (saved.latentSampleWithSeed n) (saved.sampleCount inverseSlack n) (key n) (hash n)
     (by simpa only [saved.eval_latentSampleWithSeed] using saved.eval_sampleWithSeed n)
@@ -360,7 +363,7 @@ theorem SamplablePair.SeedRealization.extract_word_observations {pair : Samplabl
 /-- Hash complete sampler seeds while retaining every sampled observation and label. -/
 noncomputable def extractWordSeeds (count seedBits outputBits : ℕ)
     (samples : List ((List Bool × Bool) × List Bool)) :
-    ProbComp (List (List Bool × Bool) × List Bool × List Bool) :=
+    ProbComp (ExtractionOutput (List (List Bool × Bool)) (List Bool) (List Bool)) :=
   extractMatrixLabels (count * seedBits) outputBits List.flatten samples
 
 /-- Seed-block concatenation composes with the shared matrix extractor's PPT certificate. -/
@@ -371,7 +374,7 @@ theorem isPPTOn_extractWordSeeds {α : Type} {input : α ↪ List Bool}
     (houtput : ComputableInPolyTime outputBits input encUnary)
     (hsamples : ComputableInPolyTime samples input
       (encList (encProd (encProd encBits encBool) encBits))) :
-    IsPPTOn input (encProd encLabeledSamples (encProd encBits encBits))
+    IsPPTOn input (encExtractionOutput encLabeledSamples encBits encBits)
       (fun a => extractWordSeeds (count a) (seedBits a) (outputBits a) (samples a)) := by
   realize_ppt [extractWordSeeds]
 
@@ -388,7 +391,8 @@ theorem SamplablePair.SeedRealization.extract_word_seeds {pair : SamplablePair}
             conditionalEntropy (pair.joint n))) :
     let count := saved.sampleCount inverseSlack
     Game.Indistinguishable
-      (fun (test : ℕ → List (List Bool × Bool) × List Bool × List Bool → Game) n =>
+      (fun (test : ℕ →
+          ExtractionOutput (List (List Bool × Bool)) (List Bool) (List Bool) → Game) n =>
         (ProbComp.eval (OracleComp.replicate (count n) (saved.sampleWithSeed n) >>=
           extractWordSeeds (count n) (saved.length n) (outputBits n))).bind (test n))
       (fun test n => (ProbComp.eval (extractMatrixLabelsIdeal (pair.sample n) (count n)
@@ -402,7 +406,8 @@ theorem SamplablePair.SeedRealization.extract_word_seeds {pair : SamplablePair}
       (blocksEquiv (m := outputBits n) (k := count n * saved.length n) key)
         (ofList (count n * saved.length n) values.flatten))
     (fun n => isTwoUniversal_hash_flatten_blocks (count n) (saved.length n) (outputBits n)) hbudget
-    (fun n result => test n (result.1, List.ofFn result.2.1, List.ofFn result.2.2)) trivial
+    (fun n result => test n ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩)
+    trivial
   apply h.congr
   intro n
   simp only [pmf_norm, count, extractWordSeeds, eval_extractMatrixLabels,

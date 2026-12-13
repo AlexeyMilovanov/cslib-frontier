@@ -300,13 +300,15 @@ example :
       (saved.sampleSlack (fun _ => 0) n)]
   exact hind advisedWordDistinguisher (by unfold advisedWordDistinguisher; fun_prop)
 
+open scoped Pseudoentropy in
 /-- Concrete exercised client of `HasGapWithAdvice.extract_indexed_word_labels` on `fairPair` with
 nonempty advice `nonemptyAdvice` and an advice-dependent indexed test. -/
 example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1) :
     let count := saved.sampleCount (fun _ => 0)
     let bits := saved.sampleSlack (fun _ => 0)
-    let test : ℕ × List Bool → ℕ → List (List Bool) × List Bool × List Bool → ProbComp Bool :=
-      fun a i result => pure (a.2.headD false && (result.2.2.headD false ^^ decide (i < a.1)))
+    let test : ℕ × List Bool → ℕ →
+        Pseudoentropy.ExtractionOutput (List (List Bool)) (List Bool) (List Bool) → ProbComp Bool :=
+      fun a i result => pure (a.2.headD false && (result.digest.headD false ^^ decide (i < a.1)))
     Negligible (fun n => Game.advantage
       (ProbComp.eval do
         let values ← OracleComp.replicate (count n) (fairPair.sample n)
@@ -327,7 +329,7 @@ example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1) :
     (Filter.Eventually.of_forall hchoose)
     (Filter.Eventually.of_forall (by intro n; rw [fairPair_entropy]; norm_num [dyadicSize]))
     ?_
-    (fun a i result => pure (a.2.headD false && (result.2.2.headD false ^^ decide (i < a.1))))
+    (fun a i result => pure (a.2.headD false && (result.digest.headD false ^^ decide (i < a.1))))
     (by fun_prop)
   apply Filter.Eventually.of_forall
   intro n
