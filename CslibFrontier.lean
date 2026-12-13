@@ -409,6 +409,7 @@ public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.BareissMMatrix
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Rank
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Trace
+public import CslibFrontier.Crypto.Protocols.SSP.PPT
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Bipartite
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Security
 public import CslibFrontier.Foundations.FieldTheory.Finite.FiniteType

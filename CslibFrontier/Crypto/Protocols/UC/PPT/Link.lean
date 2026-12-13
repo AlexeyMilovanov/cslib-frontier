@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -71,9 +70,10 @@ the specified caller reaches only replies covered by an efficiently computable c
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridSim`: structural transfer lemmas for
   static-corruption routing, right-side interface lifting, hybrid protocol wrapping, and hybrid
   simulator lifting.
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link`: linking a strict-PPT
-  environment with any reply-bounded strict-PPT machine family yields a uniform strict oracle-PPT
-  program over the machine's lowered imported interface.
+* `Cslib.Crypto.Protocols.UC.Machine.isOraclePPTOn_lowerWith_link` and
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link`: linking a strict-PPT
+  distinguisher or environment with any reply-bounded strict-PPT machine family yields a uniform
+  strict oracle-PPT program over the machine's lowered imported interface.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.link`: linking a strict-PPT environment with a
   reply-bounded strict-PPT machine family preserves `Environment.IsPPT`.
 * `Cslib.Crypto.Protocols.UC.WordPort.isPPTOn_run_constReply`: running a uniform strict
@@ -507,6 +507,40 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
     rw [List.take_of_length_le (fits x hx), iE.decodeReply_reply]
     exact ih x hx
 
+/-- Generic caller-specific cap linking over an arbitrary exported `WordInterface iE`. -/
+private theorem isOraclePPTOn_lowerWith_link_of_reachable_gen
+    {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {Z : ℕ → List Bool → ProbOracleComp E Bool}
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    (hZ : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e => ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux)))
+    (hM : Machine.IsPPTFamily M iI iE)
+    (C : Finset (Fin n)) (cap : EnvParam → ℕ)
+    (hcap : ComputableInPolyTime cap encEnvParam encUnary)
+    (hreach : ∀ (e : EnvParam) (State : Type)
+      (oracle : iI.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
+      (s0 : (M e.secParam C).State), s0 ∈ (M e.secParam C).init.eval.support →
+      RepliesFitOn (M e.secParam C) iI iE e.replyBound (cap e) oracle (Z e.secParam e.aux) s0 sO) :
+    IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
+      (fun e : EnvParam =>
+        ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) := by
+  rcases hM with ⟨cert⟩
+  let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
+  let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
+  refine (Machine.isOraclePPTOn_run_wordHandle hZ cert (param := param) (envParam := envParam)
+    (by realize_ppt [param]) (by realize_ppt [envParam])).congr fun e State oracle s => ?_
+  uc_norm [Machine.link, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map]
+  refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
+  have hstep := congrArg (PMF.map (Prod.map Prod.fst id))
+    (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit M iI iE
+      cert.codec (param e) (cap e) (Z e.secParam e.aux) oracle s0 s
+      (hreach e State oracle s s0 hs0))
+  uc_norm [param, ProbOracleComp.lowerWith] at hstep
+  exact hstep
+
 /-- A caller-specific cap suffices for strict-PPT linking. Its unary value must be efficiently
 computable from the original environment parameters. For each imported oracle and supported
 initial machine state, the caller must respect the cap along every supported continuation. -/
@@ -526,22 +560,8 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable
         (cap e) oracle (Z e.secParam e.aux) s0 sO) :
     IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
       (fun e : EnvParam =>
-        ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) := by
-  rcases hM with ⟨cert⟩
-  let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
-  let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
-  refine (hZ.isOraclePPTOn_run_wordHandle cert (param := param) (envParam := envParam)
-    (by realize_ppt [param]) (by realize_ppt [envParam])).congr fun e State oracle s => ?_
-  uc_norm [wordRun, wordRunFrom, Machine.link, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map]
-  refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
-  have hstep := congrArg (PMF.map (Prod.map Prod.fst id))
-    (runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit M iI
-      (WordInterface.exec party adv) cert.codec (param e) (cap e)
-      (Z e.secParam e.aux) oracle s0 s (hreach e State oracle s s0 hs0))
-  uc_norm [param, ProbOracleComp.lowerWith] at hstep
-  exact hstep
+        ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) :=
+  isOraclePPTOn_lowerWith_link_of_reachable_gen hZ hM C cap hcap hreach
 
 namespace Computational
 
@@ -577,6 +597,32 @@ theorem ReplyCap.of_global {n : ℕ} {ι : Type} {I : ι → Type} {In Out Q R :
 
 end Computational
 
+/-- Library infrastructure (no cited result): linking a uniform strict oracle-PPT program `Z`
+against any reply-bounded strict-PPT machine family over an arbitrary exported `WordInterface iE`
+yields a uniform strict oracle-PPT program over the machine's lowered imported interface. -/
+theorem Machine.isOraclePPTOn_lowerWith_link
+    {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {Z : ℕ → List Bool → ProbOracleComp E Bool}
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    (hZ : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e => ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux)))
+    (hM : Machine.IsPPTFamily M iI iE)
+    (hMR : Machine.IsReplyBounded M iI iE)
+    (C : Finset (Fin n)) :
+    IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
+      (fun e : EnvParam =>
+        ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) := by
+  obtain ⟨bound, hpoly, hle⟩ := hMR
+  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
+  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
+  exact isOraclePPTOn_lowerWith_link_of_reachable_gen hZ hM C cap (by realize_ppt [cap, param])
+    fun e _ _ _ _ _ => by
+      apply RepliesFitOn.mono_cap _ (hcd (param e))
+      apply RepliesFitOn.of_global
+      exact hle (param e)
+
 /-- Library infrastructure (no cited result): linking a strict-PPT environment against any
 reply-bounded strict-PPT machine family yields a uniform strict oracle-PPT program over the
 machine's lowered imported interface. -/
@@ -592,9 +638,8 @@ theorem Environment.IsPPT.isOraclePPTOn_lowerWith_link
     (C : Finset (Fin n)) :
     IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
       (fun e : EnvParam =>
-        ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) := by
-  obtain ⟨cap, hcap, hreach⟩ := Computational.ReplyCap.of_global Z C hMR
-  exact hZ.isOraclePPTOn_lowerWith_link_of_reachable hM C cap hcap hreach
+        ProbOracleComp.lowerWith iI e.replyBound ((M e.secParam C).link (Z e.secParam e.aux))) :=
+  Machine.isOraclePPTOn_lowerWith_link hZ hM hMR C
 
 /-- Library infrastructure (no cited result), toward #6043 (not Proposition 7 of [Canetti2020]):
 linking a strict-PPT environment against a certified machine family with polynomially bounded

@@ -9,7 +9,10 @@ module
 
 import CslibFrontier.Crypto.Protocols.SSP.Concrete
 import CslibFrontier.Crypto.Protocols.SSP.Hybrid
+import CslibFrontier.Crypto.Protocols.SSP.PPT
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.CommitmentConcrete
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 set_option linter.privateModule false
 
@@ -396,3 +399,480 @@ example (S₁ S₀ : PlainCommitmentSim Bool Bool) {tS : ℕ} (κ : ℕ) (z : Li
   norm_num at hle
 
 end CslibFrontierTests.Crypto.SSPPushLowerConcrete
+
+/-!
+## Strict-PPT Multi-Session SSP Hybrid Tests (`SSP.PPT`)
+
+External `module`-import non-vacuity and boundary witnesses exercising `depSessionInterface`,
+`sessionInterface`, `Package.IsPPT`, `Package.IsReplyBounded`, `Distinguisher.IsPPT`, all three
+direct efficiency certificates (`isPPT_hybridDistinguisherDep`, `isPPT_hybridDistinguisher`,
+`isPPT_globalDistinguisher`), and all three asymptotic computational hybrid theorems
+(`negligible_advantage_parFinDep_of_isPPT`, `negligible_advantage_parFin_of_isPPT`,
+`negligible_advantage_globalWorld_of_isPPT`) on concrete stateful packages and
+auxiliary-input-reading distinguishers.
+-/
+namespace CslibFrontierTests.Crypto.SSPPPT
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.SSP
+open Cslib.Probability Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.SSP
+open scoped NNReal
+
+private def bitPort : WordPort Unit Bool where
+  query := encUnit
+  queryDecoder := Decoder.unit
+  reply := encBool
+  replyDecoder := Decoder.bool
+
+private def bitInterface : WordInterface bitSpec :=
+  WordInterface.net bitPort
+
+private def boolCellPort : WordPort (Option Bool) Bool where
+  query := encSilentOption encBool
+  queryDecoder := Decoder.option Decoder.bool
+  reply := encBool
+  replyDecoder := Decoder.bool
+
+private def addCellPort : WordPort (Option ℕ) ℕ where
+  query := encSilentOption encNat
+  queryDecoder := Decoder.option Decoder.nat
+  reply := encNat
+  replyDecoder := Decoder.nat
+
+private def hetInterface : (j : Fin 2) → WordInterface (hetSpec j)
+  | 0 => WordInterface.net boolCellPort
+  | 1 => WordInterface.net addCellPort
+
+/-- Boundary witness (`m = 0`): empty-arity session interfaces elaborate with zero sessions. -/
+example : WordInterface (depSessionSpec (m := 0) (ι := Fin.elim0) (E := fun j => j.elim0)) :=
+  depSessionInterface fun j => j.elim0
+
+example : WordInterface (sessionSpec 0 bitSpec) :=
+  sessionInterface 0 bitInterface
+
+private def boolWordCodec : WordCodec Bool where
+  enc := encBool
+  decode := Decoder.bool.decode
+  decode_enc := Decoder.bool.decode_enc
+
+private def unitWordCodec : WordCodec Unit where
+  enc := encUnit
+  decode := Decoder.unit.decode
+  decode_enc := Decoder.unit.decode_enc
+
+private theorem isPPT_constBitPkg (b : Bool) :
+    Package.IsPPT (fun _ => bitPkg b) WordInterface.empty bitInterface := by
+  refine ⟨{
+    codec := fun _ _ => unitWordCodec
+    init := by
+      simp only [bitPkg, unitWordCodec, map_pure]
+      realize_ppt
+    normalize := by
+      have _ := Decoder.unit.computableInPolyTime
+      realize_ppt [unitWordCodec]
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := by
+      have hconst : IsOraclePPTOn (Operation := WordInterface.empty.Channel)
+          (encHandlerCall (encPPTParam 0) (encFinite bitInterface.Channel) encBits)
+          (encProd encBits encBits)
+          (fun _ => pure (encBool b, encUnit ())) := by
+        unfold encHandlerCall
+        realize_ppt
+      exact hconst.congr fun _ _ _ _ => by
+        simp only [wordHandle, bitPkg, bitInterface, bitPort, WordInterface.net, unitWordCodec,
+          StateT.run, ProbOracleComp.lowerWith]
+        rfl
+    preserve := fun p req s res hres => by
+      supp_cases hres [wordHandle, bitPkg, unitWordCodec, StateT.run, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_pure]
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem isReplyBounded_constBitPkg (b : Bool) :
+    Package.IsReplyBounded (fun _ => bitPkg b) WordInterface.empty bitInterface := by
+  refine ⟨fun _ => 1, PolyBounded.const 1, fun p q s x hx => ?_⟩
+  supp_cases hx [bitPkg, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+  simp [bitInterface, WordInterface.net, bitPort]
+
+private theorem isPPT_falsePkg :
+    Package.IsPPT (fun _ => falsePkg) bitInterface bitInterface := by
+  refine ⟨{
+    codec := fun _ _ => unitWordCodec
+    init := by
+      simp only [falsePkg, unitWordCodec, map_pure]
+      realize_ppt
+    normalize := by
+      have _ := Decoder.unit.computableInPolyTime
+      realize_ppt [unitWordCodec]
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := by
+      have hconst : IsOraclePPTOn (Operation := bitInterface.Channel)
+          (encHandlerCall (encPPTParam 0) (encFinite bitInterface.Channel) encBits)
+          (encProd encBits encBits)
+          (fun _ => pure (encBool false, encUnit ())) := by
+        unfold encHandlerCall
+        realize_ppt
+      exact hconst.congr fun _ _ _ _ => by
+        simp only [wordHandle, falsePkg, bitInterface, bitPort, WordInterface.net, unitWordCodec,
+          StateT.run, ProbOracleComp.lowerWith]
+        rfl
+    preserve := fun p req s res hres => by
+      supp_cases hres [wordHandle, falsePkg, unitWordCodec, StateT.run, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_pure]
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem isReplyBounded_falsePkg :
+    Package.IsReplyBounded (fun _ => falsePkg) bitInterface bitInterface := by
+  refine ⟨fun _ => 1, PolyBounded.const 1, fun p q s x hx => ?_⟩
+  supp_cases hx [falsePkg, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+  simp [bitInterface, WordInterface.net, bitPort]
+
+/-- Concrete stateful strict-PPT witness for `boolCellPkg` (writes `some b`, reads `none`). -/
+private theorem isPPT_boolCellPkg :
+    Package.IsPPT (fun _ => boolCellPkg) WordInterface.empty (hetInterface 0) := by
+  refine ⟨{
+    codec := fun _ _ => boolWordCodec
+    init := by
+      simp only [boolCellPkg, boolWordCodec, map_pure]
+      realize_ppt
+    normalize := by
+      have _ := Decoder.bool.computableInPolyTime
+      realize_ppt [boolWordCodec]
+    growth := fun _ _ => 1
+    growth_poly := PolyBounded.const 1
+    handle := by
+      have _ := boolCellPort.queryDecoder.computableInPolyTime
+      have _ := Decoder.bool.computableInPolyTime
+      let step (x : PPTParam 0 × ((hetInterface 0).Channel × List Bool) × List Bool) :
+          List Bool × List Bool :=
+        let next := (boolCellPort.queryDecoder.decode x.2.1.2).getD (Decoder.bool.decode x.2.2)
+        (encBool next, encBool next)
+      have hstep : ComputableInPolyTime step
+          (encHandlerCall (encPPTParam 0) (encFinite (hetInterface 0).Channel) encBits)
+          (encProd encBits encBits) := by
+        unfold encHandlerCall step
+        realize_ppt
+      refine (hstep.isPPTOn.isOraclePPTOn (Operation := WordInterface.empty.Channel)).congr
+        fun x _ _ _ => ?_
+      dsimp only [wordHandle, boolCellPkg, hetInterface, boolCellPort, WordInterface.net,
+        boolWordCodec, step, StateT.run]
+      cases Decoder.bool.option.decode x.2.1.2 <;>
+        simp [ProbOracleComp.lowerWith, ProbOracleComp.sample_pure]
+    preserve := fun p req s res hres => by
+      dsimp only [wordHandle, hetInterface, WordInterface.net, boolCellPort, boolCellPkg,
+        boolWordCodec, StateT.run] at hres
+      cases hq : Decoder.bool.option.decode req.2 <;>
+        (rw [hq] at hres
+         supp_cases hres [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+         simp [encBool_apply]) }⟩
+
+private theorem isReplyBounded_boolCellPkg :
+    Package.IsReplyBounded (fun _ => boolCellPkg) WordInterface.empty (hetInterface 0) := by
+  refine ⟨fun _ => 1, PolyBounded.const 1, fun p q s x hx => ?_⟩
+  change Bool at s
+  cases q <;>
+    (supp_cases hx [boolCellPkg, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+     simp [hetInterface, WordInterface.net, boolCellPort, encBool_apply])
+
+private theorem isPPT_constBoolPkg :
+    Package.IsPPT (fun _ => constBoolPkg) WordInterface.empty (hetInterface 0) := by
+  refine ⟨{
+    codec := fun _ _ => unitWordCodec
+    init := by
+      simp only [constBoolPkg, unitWordCodec, map_pure]
+      realize_ppt
+    normalize := by
+      have _ := Decoder.unit.computableInPolyTime
+      realize_ppt [unitWordCodec]
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := by
+      have hconst : IsOraclePPTOn (Operation := WordInterface.empty.Channel)
+          (encHandlerCall (encPPTParam 0) (encFinite (hetInterface 0).Channel) encBits)
+          (encProd encBits encBits)
+          (fun _ => pure (encBool false, encUnit ())) := by
+        unfold encHandlerCall
+        realize_ppt
+      exact hconst.congr fun _ _ _ _ => by
+        simp only [wordHandle, constBoolPkg, hetInterface, boolCellPort, WordInterface.net,
+          unitWordCodec, StateT.run, ProbOracleComp.lowerWith]
+        rfl
+    preserve := fun p req s res hres => by
+      supp_cases hres [wordHandle, constBoolPkg, unitWordCodec, StateT.run,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem isReplyBounded_constBoolPkg :
+    Package.IsReplyBounded (fun _ => constBoolPkg) WordInterface.empty (hetInterface 0) := by
+  refine ⟨fun _ => 1, PolyBounded.const 1, fun p q s x hx => ?_⟩
+  supp_cases hx [constBoolPkg, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+  simp [hetInterface, WordInterface.net, boolCellPort]
+
+private theorem isPPT_constAddPkg :
+    Package.IsPPT (fun _ => constAddPkg) WordInterface.empty (hetInterface 1) := by
+  refine ⟨{
+    codec := fun _ _ => unitWordCodec
+    init := by
+      simp only [constAddPkg, unitWordCodec, map_pure]
+      realize_ppt
+    normalize := by
+      have _ := Decoder.unit.computableInPolyTime
+      realize_ppt [unitWordCodec]
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := by
+      have hconst : IsOraclePPTOn (Operation := WordInterface.empty.Channel)
+          (encHandlerCall (encPPTParam 0) (encFinite (hetInterface 1).Channel) encBits)
+          (encProd encBits encBits)
+          (fun _ => pure (encNat 10, encUnit ())) := by
+        unfold encHandlerCall
+        realize_ppt
+      exact hconst.congr fun _ _ _ _ => by
+        simp only [wordHandle, constAddPkg, hetInterface, addCellPort, WordInterface.net,
+          unitWordCodec, StateT.run, ProbOracleComp.lowerWith]
+        rfl
+    preserve := fun p req s res hres => by
+      supp_cases hres [wordHandle, constAddPkg, unitWordCodec, StateT.run,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem isReplyBounded_constAddPkg :
+    Package.IsReplyBounded (fun _ => constAddPkg) WordInterface.empty (hetInterface 1) := by
+  refine ⟨fun _ => (encNat 10).length, PolyBounded.const _, fun p q s x hx => ?_⟩
+  supp_cases hx [constAddPkg, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+  exact le_rfl
+
+/-- Non-constant, auxiliary-input-reading 2-session distinguisher over `sessionSpec 2 bitSpec`. -/
+private def auxSessionDist : Distinguisher (sessionSpec 2 bitSpec) := fun _ z => do
+  let b₀ ← ProbOracleComp.query (spec := sessionSpec 2 bitSpec) (0, ())
+  let b₁ ← ProbOracleComp.query (spec := sessionSpec 2 bitSpec) (1, ())
+  pure (xor b₀ (b₁ && z.headD false))
+
+private theorem isPPT_auxSessionDist :
+    auxSessionDist.IsPPT (sessionInterface 2 bitInterface) := by
+  have _ := Decoder.bool.computableInPolyTime
+  have hq0 : IsOraclePPTOn (Operation := (sessionInterface 2 bitInterface).Channel)
+      encEnvParam encBool fun e =>
+        Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (((0 : Fin 2), ()), encUnit ())) := by
+    realize_ppt
+  have hq1 : IsOraclePPTOn (Operation := (sessionInterface 2 bitInterface).Channel)
+      (encProd encEnvParam encBool) encBool fun p =>
+        Decoder.bool.decode <$> (List.take p.1.replyBound <$>
+          ProbOracleComp.query (((1 : Fin 2), ()), encUnit ())) := by
+    realize_ppt
+  have hseq : IsOraclePPTOn (Operation := (sessionInterface 2 bitInterface).Channel)
+      encEnvParam (encProd encBool encBool) (fun e => do
+        let b₀ ← Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (((0 : Fin 2), ()), encUnit ()))
+        let b₁ ← Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (((1 : Fin 2), ()), encUnit ()))
+        pure (b₀, b₁)) :=
+    hq0.bind_with
+      (second := fun e b₀ => (b₀, ·) <$> (Decoder.bool.decode <$> (List.take e.replyBound <$>
+        ProbOracleComp.query (((1 : Fin 2), ()), encUnit ()))))
+      (hq1.map_with (f := fun p b₁ => (p.2, b₁)) (by realize_ppt))
+  refine (hseq.map_with (f := fun e res => xor res.1 (res.2 && e.aux.headD false))
+    (by realize_ppt)).congr fun e _ _ _ => ?_
+  simp only [auxSessionDist, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
+    sessionInterface, bitInterface, WordInterface.net, bitPort]
+  rfl
+
+/-- Non-constant, auxiliary-input-reading heterogeneous 2-session distinguisher writing `z.headD` to
+session `0` (`Option Bool → Bool`) and reading session `1` (`Option ℕ → ℕ`). -/
+private def auxDepDist : Distinguisher (depSessionSpec hetSpec) := fun _ z => do
+  let b ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨0, some (z.headD false)⟩
+  let n ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨1, none⟩
+  pure (b && decide (n = 10))
+
+private theorem isPPT_auxDepDist :
+    auxDepDist.IsPPT (depSessionInterface hetInterface) := by
+  have _ := Decoder.bool.computableInPolyTime
+  have _ := Decoder.nat.computableInPolyTime
+  have hq0 : IsOraclePPTOn (Operation := (depSessionInterface hetInterface).Channel)
+      encEnvParam encBool fun e =>
+        Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query
+            (⟨(0 : Fin 2), ()⟩, encSilentOption encBool (some (e.aux.headD false)))) := by
+    realize_ppt
+  have hq1 : IsOraclePPTOn (Operation := (depSessionInterface hetInterface).Channel)
+      (encProd encEnvParam encBool) encNat fun p =>
+        Decoder.nat.decode <$> (List.take p.1.replyBound <$>
+          ProbOracleComp.query (⟨(1 : Fin 2), ()⟩, encSilentOption encNat none)) := by
+    realize_ppt
+  have hseq : IsOraclePPTOn (Operation := (depSessionInterface hetInterface).Channel)
+      encEnvParam (encProd encBool encNat) (fun e => do
+        let b ← Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query
+            (⟨(0 : Fin 2), ()⟩, encSilentOption encBool (some (e.aux.headD false))))
+        let n ← Decoder.nat.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (⟨(1 : Fin 2), ()⟩, encSilentOption encNat none))
+        pure (b, n)) :=
+    hq0.bind_with
+      (second := fun e b => (b, ·) <$> (Decoder.nat.decode <$> (List.take e.replyBound <$>
+        ProbOracleComp.query (⟨(1 : Fin 2), ()⟩, encSilentOption encNat none))))
+      (hq1.map_with (f := fun p n => (p.2, n)) (by realize_ppt))
+  refine (hseq.map_with (f := fun _ res => res.1 && decide (res.2 = 10))
+    (by realize_ppt)).congr fun e _ _ _ => ?_
+  simp only [auxDepDist, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
+    depSessionInterface, hetInterface, WordInterface.net, boolCellPort, addCellPort]
+  rfl
+
+/-- Non-constant, auxiliary-input-reading global-setup distinguisher querying session `0` and the
+global port directly. -/
+private def auxGlobalDist : Distinguisher (sessionSpec 2 bitSpec ⊕ₒ bitSpec) := fun _ z => do
+  let b₀ ← ProbOracleComp.query (spec := sessionSpec 2 bitSpec ⊕ₒ bitSpec) (.inl (0, ()))
+  let g ← ProbOracleComp.query (spec := sessionSpec 2 bitSpec ⊕ₒ bitSpec) (.inr ())
+  pure (xor b₀ (g && z.headD false))
+
+private theorem isPPT_auxGlobalDist :
+    auxGlobalDist.IsPPT ((sessionInterface 2 bitInterface).sum bitInterface) := by
+  have _ := Decoder.bool.computableInPolyTime
+  have hq0 : IsOraclePPTOn
+      (Operation := ((sessionInterface 2 bitInterface).sum bitInterface).Channel)
+      encEnvParam encBool fun e =>
+        Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (.inl ((0 : Fin 2), ()), encUnit ())) := by
+    realize_ppt
+  have hqG : IsOraclePPTOn
+      (Operation := ((sessionInterface 2 bitInterface).sum bitInterface).Channel)
+      (encProd encEnvParam encBool) encBool fun p =>
+        Decoder.bool.decode <$> (List.take p.1.replyBound <$>
+          ProbOracleComp.query (.inr (), encUnit ())) := by
+    realize_ppt
+  have hseq : IsOraclePPTOn
+      (Operation := ((sessionInterface 2 bitInterface).sum bitInterface).Channel)
+      encEnvParam (encProd encBool encBool) (fun e => do
+        let b₀ ← Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (.inl ((0 : Fin 2), ()), encUnit ()))
+        let g ← Decoder.bool.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (.inr (), encUnit ()))
+        pure (b₀, g)) :=
+    hq0.bind_with
+      (second := fun e b₀ => (b₀, ·) <$> (Decoder.bool.decode <$> (List.take e.replyBound <$>
+        ProbOracleComp.query (.inr (), encUnit ()))))
+      (hqG.map_with (f := fun p g => (p.2, g)) (by realize_ppt))
+  refine (hseq.map_with (f := fun e res => xor res.1 (res.2 && e.aux.headD false))
+    (by realize_ppt)).congr fun e _ _ _ => ?_
+  simp only [auxGlobalDist, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
+    WordInterface.sum, sessionInterface, bitInterface, WordInterface.net, bitPort,
+    Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr]
+  rfl
+
+private def hetRealPPT : (j : Fin 2) → Package OracleSpec.empty (hetSpec j)
+  | 0 => fun _ => boolCellPkg
+  | 1 => fun _ => constAddPkg
+
+private def hetIdealPPT : (j : Fin 2) → Package OracleSpec.empty (hetSpec j)
+  | 0 => fun _ => constBoolPkg
+  | 1 => fun _ => constAddPkg
+
+/-- Direct instantiation of `isPPT_hybridDistinguisherDep` on a stateful heterogeneous family and
+auxiliary-input-reading distinguisher (both hops `j₀ = 0` and `j₀ = 1`). -/
+example (j₀ : Fin 2) :
+    Distinguisher.IsPPT
+      (fun κ z => hybridDistinguisherDep (fun j => hetRealPPT j κ) (fun j => hetIdealPPT j κ)
+        (auxDepDist κ z) j₀) (hetInterface j₀) :=
+  isPPT_hybridDistinguisherDep j₀
+    (fun j _ => by fin_cases j <;> [exact isPPT_boolCellPkg; exact isPPT_constAddPkg])
+    (fun j _ => by
+      fin_cases j <;> [exact isReplyBounded_boolCellPkg; exact isReplyBounded_constAddPkg])
+    (fun j _ => by fin_cases j <;> [exact isPPT_constBoolPkg; exact isPPT_constAddPkg])
+    (fun j _ => by
+      fin_cases j <;> [exact isReplyBounded_constBoolPkg; exact isReplyBounded_constAddPkg])
+    isPPT_auxDepDist
+
+/-- Boundary sharpening witness (`m = 1, j₀ = 0`): `isPPT_hybridDistinguisherDep` requires zero
+PPT or reply-boundedness hypotheses on the forwarded session `0`. -/
+example (real₀ ideal₀ : Package OracleSpec.empty bitSpec)
+    (A : Distinguisher (depSessionSpec fun _ : Fin 1 => bitSpec))
+    (hA : A.IsPPT (depSessionInterface fun _ : Fin 1 => bitInterface)) :
+    Distinguisher.IsPPT
+      (fun κ z => hybridDistinguisherDep (E := fun _ : Fin 1 => bitSpec)
+        (fun _ => real₀ κ) (fun _ => ideal₀ κ) (A κ z) 0) bitInterface :=
+  isPPT_hybridDistinguisherDep 0
+    (fun j hj => absurd (Fin.eq_zero j) (ne_of_gt hj))
+    (fun j hj => absurd (Fin.eq_zero j) (ne_of_gt hj))
+    (fun j hj => absurd hj (Fin.not_lt_zero j))
+    (fun j hj => absurd hj (Fin.not_lt_zero j))
+    hA
+
+/-- Direct instantiation of `isPPT_hybridDistinguisher` on `auxSessionDist` across both hops. -/
+example (j₀ : Fin 2) :
+    Distinguisher.IsPPT
+      (fun κ z => hybridDistinguisher (fun _ => bitPkg true) (fun _ => bitPkg false)
+        (auxSessionDist κ z) j₀) bitInterface :=
+  isPPT_hybridDistinguisher j₀
+    (fun _ _ => isPPT_constBitPkg true) (fun _ _ => isReplyBounded_constBitPkg true)
+    (fun _ _ => isPPT_constBitPkg false) (fun _ _ => isReplyBounded_constBitPkg false)
+    isPPT_auxSessionDist
+
+/-- Direct instantiation of `isPPT_globalDistinguisher` on `auxGlobalDist` with forwarding
+sessions `Machine.id bitSpec` vs `falsePkg`. -/
+example (j₀ : Fin 2) :
+    Distinguisher.IsPPT
+      (fun κ z => globalDistinguisher (fun _ => Machine.id bitSpec) (fun _ => falsePkg)
+        (auxGlobalDist κ z) j₀) (bitInterface.sum bitInterface) :=
+  isPPT_globalDistinguisher j₀
+    (fun _ _ => Machine.isPPTFamily_id bitInterface)
+    (fun _ _ => Machine.isReplyBounded_id bitInterface)
+    (fun _ _ => isPPT_falsePkg) (fun _ _ => isReplyBounded_falsePkg)
+    isPPT_auxGlobalDist
+
+/-- Non-vacuous instantiation of `negligible_advantage_parFinDep_of_isPPT` on identical stateful
+heterogeneous sessions (`boolCellPkg, constAddPkg`). -/
+example (z : ℕ → List Bool) :
+    Negligible (fun κ => advantage (auxDepDist κ (z κ))
+      (parFinDep fun j => hetRealPPT j κ) (parFinDep fun j => hetRealPPT j κ)) :=
+  negligible_advantage_parFinDep_of_isPPT
+    (fun j => by fin_cases j <;> [exact isPPT_boolCellPkg; exact isPPT_constAddPkg])
+    (fun j => by
+      fin_cases j <;> [exact isReplyBounded_boolCellPkg; exact isReplyBounded_constAddPkg])
+    (fun j => by fin_cases j <;> [exact isPPT_boolCellPkg; exact isPPT_constAddPkg])
+    (fun j => by
+      fin_cases j <;> [exact isReplyBounded_boolCellPkg; exact isReplyBounded_constAddPkg])
+    isPPT_auxDepDist
+    (fun _ _ _ => by simp [negligible_zero])
+
+/-- Non-vacuous instantiation of `negligible_advantage_parFin_of_isPPT` on `auxSessionDist`. -/
+example (z : ℕ → List Bool) :
+    Negligible (fun κ => advantage (auxSessionDist κ (z κ))
+      (parFin fun _ : Fin 2 => bitPkg true) (parFin fun _ : Fin 2 => bitPkg true)) :=
+  negligible_advantage_parFin_of_isPPT
+    (fun _ => isPPT_constBitPkg true) (fun _ => isReplyBounded_constBitPkg true)
+    (fun _ => isPPT_constBitPkg true) (fun _ => isReplyBounded_constBitPkg true)
+    isPPT_auxSessionDist
+    (fun _ _ _ => by simp [negligible_zero])
+
+/-- Non-vacuous instantiation of `negligible_advantage_globalWorld_of_isPPT` with an arbitrary
+uncertified global setup package `G` (requiring zero efficiency hypotheses on `G`). -/
+example (G : Package OracleSpec.empty bitSpec) (z : ℕ → List Bool) :
+    Negligible (fun κ => advantage (auxGlobalDist κ (z κ))
+      (globalWorld (fun _ : Fin 2 => Machine.id bitSpec) (G κ))
+      (globalWorld (fun _ : Fin 2 => Machine.id bitSpec) (G κ))) :=
+  negligible_advantage_globalWorld_of_isPPT G
+    (fun _ => Machine.isPPTFamily_id bitInterface)
+    (fun _ => Machine.isReplyBounded_id bitInterface)
+    (fun _ => Machine.isPPTFamily_id bitInterface)
+    (fun _ => Machine.isReplyBounded_id bitInterface)
+    isPPT_auxGlobalDist
+    (fun _ _ _ => by simp [negligible_zero])
+
+/-- Contrast witness: distinguishing `bitPkg true` from `bitPkg false` is NOT negligible, confirming
+the multi-session conclusion fails when single-session security fails. -/
+example : ¬ Negligible (fun _ => advantage (askSession 0)
+    (parFin fun _ : Fin 2 => bitPkg true) (parFin fun _ : Fin 2 => bitPkg false)) := by
+  rw [show (fun _ : ℕ => advantage (askSession 0)
+      (parFin fun _ : Fin 2 => bitPkg true) (parFin fun _ : Fin 2 => bitPkg false)) =
+      fun _ => (1 : ℝ≥0) from funext fun _ => advantage_askSession]
+  intro h
+  have h0 : Filter.Tendsto (fun _ : ℕ => (1 : ℝ≥0)) Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using h 0
+  have h10 : (1 : ℝ≥0) = 0 := tendsto_nhds_unique tendsto_const_nhds h0
+  exact one_ne_zero h10
+
+end CslibFrontierTests.Crypto.SSPPPT

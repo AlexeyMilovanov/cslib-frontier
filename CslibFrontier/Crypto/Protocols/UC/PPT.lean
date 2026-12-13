@@ -73,9 +73,11 @@ Definition 6 of [Canetti2020]. In particular:
 
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.preserve_wordHandle`: invariant-and-growth bridge
   from `PPTCertificate` to `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`.
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_run_wordHandle`: running a
-  strict-PPT environment against any machine family equipped with a `PPTCertificate` under
-  polynomial-time parameter maps yields a uniform strict oracle-PPT program.
+* `Cslib.Crypto.Protocols.UC.Machine.isOraclePPTOn_run_wordHandle` and
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_run_wordHandle`: running a
+  strict-PPT distinguisher or environment against any machine family equipped with a
+  `PPTCertificate` under polynomial-time parameter maps yields a uniform strict oracle-PPT
+  program.
 * `Cslib.Crypto.Protocols.UC.Machine.isPPTFamily_id`: the forwarding machine `Machine.id` is
   strict PPT over any `WordInterface`.
 * `Cslib.Crypto.Protocols.UC.Adversary.isPPT_dummyAdversary`: the dummy adversary is strict PPT
@@ -391,6 +393,85 @@ interpreting the lowered environment through `wordHandle`. -/
     ((codec p.secParam p.corrupted).enc <$> (M p.secParam p.corrupted).init)
   Prod.fst <$> wordRunFrom M iI party adv codec Z param envParam e s0
 
+/-- Library infrastructure (no cited result): running a uniform strict oracle-PPT program `Z`
+at `envParam e` against any machine family equipped with a `PPTCertificate` over an arbitrary
+exported `WordInterface iE` at `param e` (sampling the initial encoded state via `cert.init` and
+interpreting lowered queries via `cert.handle` with polynomially bounded additive state growth
+`cert.preserve_wordHandle`) yields a uniform strict oracle-PPT program over `iI.Channel`. -/
+theorem Machine.isOraclePPTOn_run_wordHandle
+    {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {Z : ℕ → List Bool → ProbOracleComp E Bool}
+    (hZ : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e => ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux)))
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    (cert : PPTCertificate M iI iE)
+    {param : EnvParam → PPTParam n} {envParam : EnvParam → EnvParam}
+    (hparam : ComputableInPolyTime param encEnvParam (encPPTParam n))
+    (henv : ComputableInPolyTime envParam encEnvParam encEnvParam) :
+    IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool (fun e => do
+      let p := param e
+      let ep := envParam e
+      let s0 ← ProbOracleComp.sample
+        ((cert.codec p.secParam p.corrupted).enc <$> (M p.secParam p.corrupted).init)
+      Prod.fst <$> (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (wordHandle M iI iE cert.codec p))
+        (ProbOracleComp.lowerWith iE ep.replyBound (Z ep.secParam ep.aux))).run s0) := by
+  let ValidState : Type :=
+    { x : EnvParam × List Bool //
+      x.2 ∈ Set.range (cert.codec (param x.1).secParam (param x.1).corrupted).enc }
+  let encValid : ValidState ↪ List Bool :=
+    (Function.Embedding.subtype _).trans (encProd encEnvParam encBits)
+  have hval : ComputableInPolyTime (fun x : ValidState => x.val)
+      encValid (encProd encEnvParam encBits) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hinitValid : IsPPTOn encEnvParam encValid fun e =>
+      (fun s => (⟨(e, (cert.codec (param e).secParam (param e).corrupted).enc s),
+        ⟨s, rfl⟩⟩ : ValidState)) <$>
+        (M (param e).secParam (param e).corrupted).init := by
+    have hinitBase := (cert.init.preprocess hparam).keep_input
+    rw [isPPTOn_iff_encoded] at hinitBase ⊢
+    refine hinitBase.congr fun e => ?_
+    simp only [encValid, Function.Embedding.trans_apply, ProbComp.eval_map, PMF.map_comp,
+      Function.comp_def]
+    rfl
+  have hstep : IsOraclePPTOn (Operation := iI.Channel)
+      encValid (encProd encBool encBits) fun x =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (wordHandle M iI iE cert.codec (param x.val.1)))
+          (ProbOracleComp.lowerWith iE (envParam x.val.1).replyBound
+            (Z (envParam x.val.1).secParam (envParam x.val.1).aux))).run x.val.2 := by
+    have hhandler : IsOraclePPTOn
+        (encHandlerCall encValid (encFinite iE.Channel) encBits) (encProd encBits encBits)
+        (fun x => wordHandle M iI iE cert.codec (param x.1.val.1) x.2.1 x.2.2) :=
+      cert.handle.preprocess
+        (input := encHandlerCall encValid (encFinite iE.Channel) encBits)
+        (prepare := fun x => (param x.1.val.1, x.2)) (by realize_ppt [encHandlerCall])
+    have hgrowthProj : ComputableInPolyTime
+        (fun pair : ValidState × List Bool => (param pair.1.val.1, pair.2))
+        (encProd encValid encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
+    exact IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
+      (Operation := iE.Channel) (External := iI.Channel)
+      (operationEncoding := encFinite iE.Channel)
+      (program := fun e : EnvParam =>
+        ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux))
+      hZ (prepare := fun x : ValidState => envParam x.val.1) (by realize_ppt) hhandler
+      (initial := fun x : ValidState => x.val.2) (by realize_ppt)
+      (fun x state =>
+        state ∈ Set.range (cert.codec (param x.val.1).secParam (param x.val.1).corrupted).enc)
+      (fun x => x.property) (cert.growth_poly.comp hgrowthProj.polyBounded_length)
+      (fun x req state hinv result hmem =>
+        cert.preserve_wordHandle (param x.val.1) req state hinv result hmem)
+  refine ((hinitValid.isOraclePPTOn.bind hstep).map (f := Prod.fst) (by realize_ppt)).congr
+    fun e State oracle s => ?_
+  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.bind_map, PMF.map_bind,
+    Function.comp_def]
+
 /-- Library infrastructure (no cited result): running a strict-PPT environment at `envParam e`
 against any machine family equipped with a `PPTCertificate` at `param e` via `wordRun`
 (sampling the initial encoded state via `cert.init` and interpreting lowered queries via
@@ -408,64 +489,8 @@ theorem Environment.IsPPT.isOraclePPTOn_run_wordHandle
     (hparam : ComputableInPolyTime param encEnvParam (encPPTParam n))
     (henv : ComputableInPolyTime envParam encEnvParam encEnvParam) :
     IsOraclePPTOn (Operation := iI.Channel) encEnvParam encBool
-      (wordRun M iI party adv cert.codec Z param envParam) := by
-  let iE := WordInterface.exec party adv
-  let ValidState : Type :=
-    { x : EnvParam × List Bool //
-      x.2 ∈ Set.range (cert.codec (param x.1).secParam (param x.1).corrupted).enc }
-  let encValid : ValidState ↪ List Bool :=
-    (Function.Embedding.subtype _).trans (encProd encEnvParam encBits)
-  have hval : ComputableInPolyTime (fun x : ValidState => x.val)
-      encValid (encProd encEnvParam encBits) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hinitBase : IsPPTOn encEnvParam (encProd encEnvParam encBits) fun e =>
-      (fun w => (e, w)) <$>
-        ((cert.codec (param e).secParam (param e).corrupted).enc <$>
-          (M (param e).secParam (param e).corrupted).init) :=
-    (cert.init.preprocess hparam).keep_input
-  have hinitValid : IsPPTOn encEnvParam encValid fun e =>
-      (fun s => (⟨(e, (cert.codec (param e).secParam (param e).corrupted).enc s),
-        ⟨s, rfl⟩⟩ : ValidState)) <$>
-        (M (param e).secParam (param e).corrupted).init := by
-    rw [isPPTOn_iff_encoded] at hinitBase ⊢
-    refine hinitBase.congr fun e => ?_
-    simp only [encValid, Function.Embedding.trans_apply, ProbComp.eval_map, PMF.map_comp,
-      Function.comp_def]
-    rfl
-  have hstep : IsOraclePPTOn (Operation := iI.Channel)
-      encValid (encProd encBool encBits) fun x =>
-        wordRunFrom M iI party adv cert.codec Z param envParam x.val.1 x.val.2 := by
-    have hhandler : IsOraclePPTOn
-        (encHandlerCall encValid (encFinite iE.Channel) encBits)
-        (encProd encBits encBits)
-        (fun x => wordHandle M iI iE cert.codec (param x.1.val.1) x.2.1 x.2.2) :=
-      cert.handle.preprocess
-        (input := encHandlerCall encValid (encFinite iE.Channel) encBits)
-        (prepare := fun x => (param x.1.val.1, x.2)) (by realize_ppt [encHandlerCall])
-    have hgrowthProj : ComputableInPolyTime
-        (fun pair : ValidState × List Bool => (param pair.1.val.1, pair.2))
-        (encProd encValid encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
-    have hgrowth : Turing.MultiTapeTM.PolyBounded
-        (fun pair : ValidState × List Bool => (encProd encValid encBits pair).length)
-        (fun pair => cert.growth (param pair.1.val.1) pair.2) :=
-      cert.growth_poly.comp hgrowthProj.polyBounded_length
-    exact IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
-      (Operation := iE.Channel) (External := iI.Channel)
-      (operationEncoding := encFinite iE.Channel)
-      (program := fun e : EnvParam =>
-        ProbOracleComp.lowerWith iE e.replyBound (Z e.secParam e.aux))
-      hZ (prepare := fun x : ValidState => envParam x.val.1) (by realize_ppt) hhandler
-      (initial := fun x : ValidState => x.val.2) (by realize_ppt)
-      (fun x state =>
-        state ∈ Set.range (cert.codec (param x.val.1).secParam (param x.val.1).corrupted).enc)
-      (fun x => x.property) hgrowth
-      (fun x req state hinv result hmem =>
-        cert.preserve_wordHandle (param x.val.1) req state hinv result hmem)
-  refine ((hinitValid.isOraclePPTOn.bind hstep).map (f := Prod.fst) (by realize_ppt)).congr
-    fun e State oracle s => ?_
-  simp only [wordRun, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.bind_map, PMF.map_bind,
-    Function.comp_def]
+      (wordRun M iI party adv cert.codec Z param envParam) :=
+  Machine.isOraclePPTOn_run_wordHandle hZ cert hparam henv
 
 /-! ### Baseline certificates -/
 
