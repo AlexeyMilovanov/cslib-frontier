@@ -7588,6 +7588,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Invertible
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Heads
 public import CslibFrontier.Crypto.Protocols.PIR.SmoothConverse.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.SmallSetExpansion
+public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfiles
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
@@ -17100,6 +17101,7 @@ public import CslibFrontier.Crypto.Computational.LWR
 public import CslibFrontier.Computability.Automata.Timed.Basic
 public import CslibFrontier.Algorithms.Lean.Sort.AdjacentTrace
 public import CslibFrontier.Computability.PCP.GapTheorem
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryPrefix
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes

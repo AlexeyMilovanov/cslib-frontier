@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
+public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalBounds
@@ -76,6 +77,7 @@ certificate.
   `NTIME (2 ^ (k * n))`.
 * `Cslib.Complexity.NTIME_two_pow_ssubset_NTIME_two_pow_of_le`: the hierarchy.
 * `Cslib.Complexity.exists_mem_NE_notMem_NTIME_two_pow`: `NE ⊄ NTIME (2 ^ (k * n))`.
+* `Cslib.Complexity.not_NEXP_subset_NSUBEXP`: `NEXP` is not contained in `NSUBEXP` on bit strings.
 
 ## References
 
@@ -427,5 +429,20 @@ theorem exists_mem_NE_notMem_NTIME_two_pow (k : ℕ) :
     ∃ H ∈ NE encBits, H ∉ NTIME encBits fun n => 2 ^ (k * n) :=
   ⟨expLazyDiagonal k, Set.mem_iUnion.mpr ⟨_, expLazyDiagonal_mem_NTIME k⟩,
     expLazyDiagonal_notMem_NTIME k⟩
+
+/-- **`NEXP` is not contained in `NSUBEXP`** on bit strings: evaluating `NSUBEXP` at `ε = 1`
+places `NSUBEXP encBits ⊆ NTIME encBits (2 ^ ·)`, while the exponential lazy diagonal
+`expLazyDiagonal 1` lies in `NE ⊆ NEXP` and outside `NTIME (2 ^ ·)`. -/
+theorem not_NEXP_subset_NSUBEXP : ¬ (NEXP encBits ⊆ NSUBEXP encBits) := by
+  intro hsub
+  obtain ⟨H, hH_NE, hH_not⟩ := exists_mem_NE_notMem_NTIME_two_pow 1
+  have hH_NSUB : H ∈ NSUBEXP encBits := hsub (NE_subset_NEXP hH_NE)
+  have hH_t1 : H ∈ NTIME encBits fun n => 2 ^ ⌈(n : ℝ) ^ (1 : ℝ)⌉₊ :=
+    mem_NSUBEXP_iff.mp hH_NSUB 1 one_pos
+  have heq : (fun n : ℕ => 2 ^ ⌈(n : ℝ) ^ (1 : ℝ)⌉₊) = fun n => 2 ^ (1 * n) := by
+    funext n
+    simp [Real.rpow_one, Nat.ceil_natCast]
+  rw [heq] at hH_t1
+  exact hH_not hH_t1
 
 end Cslib.Complexity
