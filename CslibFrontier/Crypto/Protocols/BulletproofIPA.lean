@@ -1112,7 +1112,7 @@ subtree is accepted for the folded generators and folded target of its challenge
 /-- Lift a non-trivial relation among the folded generators `ipaFoldGenerators gens x` to one
 among `gens`: a coefficient `c` on a folded generator becomes `x⁻¹ * c` and `x * c` (`g`) or
 `x * c` and `x⁻¹ * c` (`h`) on its two halves, and the `u`-coefficient is unchanged. -/
-def DLRelation.ofFold {k : ℕ} {gens : IPAGens F G (2 ^ (k + 1))} {x : Fˣ}
+@[expose] def DLRelation.ofFold {k : ℕ} {gens : IPAGens F G (2 ^ (k + 1))} {x : Fˣ}
     (rel : DLRelation (ipaFoldGenerators gens x)) : DLRelation gens where
   coeffs := ⟨(ipaFoldDecomp x ⟨rel.coeffs.a, rel.coeffs.b⟩).a,
     (ipaFoldDecomp x ⟨rel.coeffs.a, rel.coeffs.b⟩).b, rel.coeffs.z⟩
@@ -1121,7 +1121,7 @@ def DLRelation.ofFold {k : ℕ} {gens : IPAGens F G (2 ^ (k + 1))} {x : Fˣ}
     · exact Or.inl ⟨leftIdx i, by simpa [ipaFoldDecomp] using hi⟩
     · exact Or.inr (Or.inl ⟨leftIdx i, by simpa [ipaFoldDecomp] using hi⟩)
     · exact Or.inr (Or.inr hz)
-  sum_eq_zero := (ipaBasisCommit_unfold gens x _ _).trans rel.sum_eq_zero
+  sum_eq_zero := by exact (ipaBasisCommit_unfold gens x _ _).trans rel.sum_eq_zero
 
 /-- Recursive algebraic tree extractor (an algebraic step towards multi-round knowledge soundness,
 which is tracked in #12979): from an accepting `4 ^ k`-leaf transcript tree, returns either an

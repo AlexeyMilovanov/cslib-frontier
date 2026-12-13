@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Basic
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Verify
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Prove
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtract
 
 /-!
 # Word-Level Bulletproofs Inner-Product Argument (IPA) and Polynomial-Time Certificates
@@ -33,6 +34,10 @@ Umbrella module re-exporting the word-level realization of the Bulletproofs inne
 4. `CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract`: pure-scalar 4-transcript
    step extractor (`IPABasisDecompWord`, `IPAExtractResultWord`, `ipaExtractStepWord`), uniform
    `ComputableInPolyTime` certificate, and witness/relation soundness specifications.
+5. `CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtract`: flat level-by-level
+   `4 ^ k`-leaf tree representation (`IPATreeNodeWord`, `IPATreeWord`), bottom-up pure-scalar tree
+   extractor (`ipaExtractTreeWord`), uniform `ComputableInPolyTime` certificate, and
+   witness/relation soundness specifications.
 
 ## Implementation notes
 
