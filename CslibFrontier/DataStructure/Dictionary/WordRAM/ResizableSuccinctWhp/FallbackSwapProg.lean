@@ -50,6 +50,9 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.iterationSafe_of_frontier`,
+  `realizesBounded_iterate₀_frontier`, `tailOwner_eq_extract`, `meta_tail_step_bounds`:
+  frontier-invariant loop iteration and packed tail-owner extraction helpers.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.swapRangeIdx_lt`,
   `swapRangeIdx_involutive`.
 * `frontier_fbSwapRangeProg`, `realizesBounded_fbSwapRange`, `fbSwapRangeProg_spec`.
@@ -76,7 +79,8 @@ open Finset
 
 /-! ## Section 1: Frontier-Invariant Iteration and Index-Involution Helpers -/
 
-private theorem iterationSafe_of_frontier {D A : Type}
+/-- Frontier preservation implies `iterationSafe` and frontier invariance across `iterate`. -/
+theorem iterationSafe_of_frontier {D A : Type}
     (step : D × A → Memory.Prog A) (P : ℕ → D → ℕ → Prop) {w : ℕ} {d : D}
     (hfr : ∀ a s, P w d s.frontier →
       ((Memory.spec 0).clientState s (step (d, a))).frontier = s.frontier)
@@ -88,6 +92,28 @@ private theorem iterationSafe_of_frontier {D A : Type}
       (fun _ _ t ht => ⟨ht, (hfr _ t ht).symm ▸ ht⟩) h0,
     iterate_invariant_of step d (fun _ _ t => t.frontier = s.frontier)
       (fun _ _ t ht => (hfr _ t (ht.symm ▸ h0)).trans ht) rfl⟩
+
+/-- Parameter-free `RealizesBounded .exact` wrapper for `iterate` when `step` preserves
+`s.frontier` and costs at least `1`. -/
+theorem realizesBounded_iterate₀_frontier {D A : Type} [WordEncoding D] [WordEncoding A]
+    (step : D × A → Memory.Prog A) (P : ℕ → D → ℕ → Prop)
+    (hstep : RealizesBounded .exact step
+      (WordEncoding.encode (α := D × A)) (WordEncoding.encode (α := A))
+      (fun w (d, _) s => P w d s.frontier) (fun _ _ => 0))
+    (hcost : ∀ x s, 1 ≤ memoryCost (step x) s)
+    (hfr : ∀ w d a s, P w d s.frontier →
+      ((Memory.spec 0).clientState s (step (d, a))).frontier = s.frontier) :
+    RealizesBounded .exact (fun ((d, a), fuel) => iterate step d fuel a)
+      (((((WordEncoding.encode (α := D)).prodMap (WordEncoding.encode (α := A))).trans
+        (Fin.appendEquiv _ _).toEmbedding).prodMap
+        (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding).trans (Fin.appendEquiv _ 1).toEmbedding)
+      (WordEncoding.encode (α := A))
+      (fun w ((d, _), _) s => P w d s.frontier) (fun _ _ => 0) :=
+  (RealizesBounded.iterate₀ (WordEncoding.encode (α := D)) (WordEncoding.encode (α := A))
+    hstep hcost).consequence
+    (safe' := fun w ((d, _), _) s => P w d s.frontier) (work' := fun _ _ => 0)
+    (fun w ((d, cur), fuel) _ _ _ h => (iterationSafe_of_frontier step P (hfr w d) h fuel cur).1)
+    (fun _ _ => le_rfl)
 
 /-- Index involution swapping `[b₁, b₁ + len)` with `[b₂, b₂ + len)` when equal or disjoint. -/
 @[expose] def swapRangeIdx (b₁ b₂ len p : ℕ) : ℕ :=
@@ -137,14 +163,16 @@ private theorem swapRangeIdx_step {α : Type*} {b₁ b₂ k : ℕ} {arr : ℕ �
   dsimp only [Equiv.swap_apply_def]
   rcases hdisj with rfl | _ | _ <;> split_ifs <;> omega
 
-private theorem tailOwner_eq_extract {mp : BlockPoolLayout} {mem : ℕ → ℕ} {t : ℕ}
+/-- Packed `tailOwner` read equals `(extractFallback mp mem).ownerTail t` for `t < 8 * M * K`. -/
+theorem tailOwner_eq_extract {mp : BlockPoolLayout} {mem : ℕ → ℕ} {t : ℕ}
     (ht : t < 8 * mp.M * mp.K) :
     readPacked mp.tailOwnerBase mp.ptrBits mp.w mem (2 * t) =
       (extractFallback mp mem).ownerTail t := by
   dsimp only [extractFallback, BlockPoolLayout.rdTailOwnerBkt]
   rw [ite_eq_left ht]
 
-private theorem meta_tail_step_bounds {mp : BlockPoolLayout} {w : ℕ} {s : Memory.State}
+/-- Word-size and packed-array arithmetic bounds shared by tail-owner traversal steps. -/
+theorem meta_tail_step_bounds {mp : BlockPoolLayout} {w : ℕ} {s : Memory.State}
     (hv : mp.Valid w) (hfr : mp.inFrontier s.frontier) (hmem : Memory.WellFormed w s) :
     mp.hdrBase < s.frontier ∧ s.frontier < 2 ^ w ∧ 8 * mp.M * mp.K < 2 ^ w ∧
     8 * mp.M < 2 ^ w ∧ 1 < 2 ^ w ∧ 2 * (8 * mp.M * mp.K) < 2 ^ w ∧
@@ -252,21 +280,11 @@ theorem realizesBounded_fbSwapRange :
       (WordEncoding.encode (α := FbSwapRangeArgs))
       (WordEncoding.encode (α := Unit))
       (fun w args s => args.sysL.Valid w ∧ args.sysL.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hiter := (RealizesBounded.iterate₀
-    (WordEncoding.encode (α := FbSwapRangeArgs))
-    (WordEncoding.encode (α := ℕ))
-    realizesBounded_fbSwapRangeStep
-    (fun _ s =>
-      one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))).consequence
-    (safe' := fun w ((args, _), _) s => args.sysL.Valid w ∧ args.sysL.inFrontier s.frontier)
-    (work' := fun _ _ => 0)
-    (fun _ ((args, cur), fuel) s _ _ h =>
-      (iterationSafe_of_frontier fbSwapRangeStepProg
-        (fun w' d' fr' => d'.sysL.Valid w' ∧ d'.sysL.inFrontier fr')
-        (fun cur' s' hd' =>
-          frontier_fbSwapRangeStep args cur' s' (hd'.1.io_valid.hwEq ▸ hd'.1.io_valid.hw))
-        h fuel cur).1)
-    (fun _ _ => le_rfl)
+  have hiter := realizesBounded_iterate₀_frontier fbSwapRangeStepProg
+    (fun w' d' fr' => d'.sysL.Valid w' ∧ d'.sysL.inFrontier fr') realizesBounded_fbSwapRangeStep
+    (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+    (fun _ args cur s hd =>
+      frontier_fbSwapRangeStep args cur s (hd.1.io_valid.hwEq ▸ hd.1.io_valid.hw))
   realize
   · exact h.1
   · exact h.2
@@ -449,10 +467,10 @@ private theorem realizesBounded_fbFindHeavyBktStep :
       (WordEncoding.encode (α := ℕ × ℕ))
       FbMetaValidPre (fun _ _ => 0) := by
   have hst := realizesBounded_fbCountBktStep
-  have hiter := RealizesBounded.iterate₀
-    (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    hst (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+  have hiter := realizesBounded_iterate₀_frontier fbCountBktStepProg
+    (fun w' (d' : BlockPoolLayout × (ℕ × ℕ)) fr' => d'.1.Valid w' ∧ d'.1.inFrontier fr') hst
+    (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+    (fun _ d' a' s' _ => congrArg Memory.State.frontier (clientState_fbCountBktStep (d', a') s'))
   realize
   all_goals
     rcases d with ⟨⟨mp, tailLen⟩, b, bStar⟩
@@ -462,11 +480,7 @@ private theorem realizesBounded_fbFindHeavyBktStep :
     have hbd := hv.bounds_for_omega
     have h11 := hv.eleven_le_w
     dsimp only [Fits] at *
-    first | omega |
-      exact (iterationSafe_of_frontier fbCountBktStepProg
-        (fun w' d' fr' => d'.1.Valid w' ∧ d'.1.inFrontier fr')
-        (fun a' s' _ => congrArg Memory.State.frontier (clientState_fbCountBktStep (_, a') s'))
-        ⟨hv, hfr⟩ tailLen (0, 0)).1
+    omega
 
 /-- Read-only outer scan over buckets `0 .. mp.M - 1` (`¬ReadsWidth`, upper-bound cost
 `(3 * tailLen + 1) * mp.M`) returning a bucket occurring at least `mp.K` times in
@@ -492,18 +506,14 @@ theorem realizesBounded_fbFindHeavyBktLoop :
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w (mp, _) s => mp.Valid w ∧ mp.inFrontier s.frontier) (fun _ _ => 0) := by
   have hst := realizesBounded_fbFindHeavyBktStep
-  have hiter := RealizesBounded.iterate₀
-    (WordEncoding.encode (α := BlockPoolLayout × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    hst (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+  have hiter := realizesBounded_iterate₀_frontier fbFindHeavyBktStepProg
+    (fun w' (d' : BlockPoolLayout × ℕ) fr' => d'.1.Valid w' ∧ d'.1.inFrontier fr') hst
+    (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+    (fun _ d' a' s' _ =>
+      congrArg Memory.State.frontier (clientState_fbFindHeavyBktStep (d', a') s'))
   realize
-  rcases d with ⟨mp, tailLen⟩
-  obtain ⟨hv, hfr⟩ := h
-  exact (iterationSafe_of_frontier fbFindHeavyBktStepProg
-    (fun w' d' fr' => d'.1.Valid w' ∧ d'.1.inFrontier fr')
-    (fun a' s' _ =>
-      congrArg Memory.State.frontier (clientState_fbFindHeavyBktStep (_, a') s'))
-    ⟨hv, hfr⟩ mp.M (0, 0)).1
+  · exact h.1
+  · exact h.2
 
 /-- Read-only `Memory.FramedTriple` specification for `fbFindHeavyBktLoopProg` (upper-bound cost
 `(3 * tailLen + 1) * mp.M`, `S = ∅`). -/
@@ -649,22 +659,18 @@ theorem realizesBounded_fbFindMatchLoop :
       (WordEncoding.encode (α := FbFindMatchArgs)) (WordEncoding.encode (α := ℕ))
       (fun w args s => args.mp.Valid w ∧ args.mp.inFrontier s.frontier) (fun _ _ => 0) := by
   have hst := realizesBounded_fbFindMatchStep
-  have hiter := RealizesBounded.iterate₀
-    (WordEncoding.encode (α := FbFindMatchArgs))
-    (WordEncoding.encode (α := FbFindMatchAcc))
-    hst (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+  have hiter := realizesBounded_iterate₀_frontier fbFindMatchStepProg
+    (fun w' (d' : FbFindMatchArgs) fr' => d'.mp.Valid w' ∧ d'.mp.inFrontier fr') hst
+    (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
+    (fun _ d' a' s' _ =>
+      congrArg Memory.State.frontier (clientState_fbFindMatchStep (d', a') s'))
   realize
   all_goals
     rcases d with ⟨mp, tailLen, bStar, dst⟩
     obtain ⟨hv, hfr⟩ := h
     have h11 := hv.eleven_le_w
     dsimp only [Fits] at *
-    first | omega |
-      exact (iterationSafe_of_frontier fbFindMatchStepProg
-        (fun w' d' fr' => d'.mp.Valid w' ∧ d'.mp.inFrontier fr')
-        (fun a' s' _ =>
-          congrArg Memory.State.frontier (clientState_fbFindMatchStep (_, a') s'))
-        ⟨hv, hfr⟩ (tailLen - dst) ⟨dst, 0, dst⟩).1
+    omega
 
 /-- Read-only `Memory.FramedTriple` specification for `fbFindMatchLoopProg` (upper-bound cost
 `3 * (args.tailLen - args.dst)`, `S = ∅`). -/
