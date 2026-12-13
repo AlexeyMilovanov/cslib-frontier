@@ -7885,6 +7885,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Spin
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumInformationChain
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.ModularInverseInterval
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationMatrix
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrouping
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralRounding
 public import CslibFrontier.Foundations.Analysis.Asymptotics.PolyErr
