@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 
 /-!
 # Finite certificates for contacts of polygonal routes
@@ -64,6 +65,18 @@ def segmentContactCheck (allowed : List Point) (a b c d : Point) : Bool :=
   let ly := max (min a.2 b.2) (min c.2 d.2)
   let uy := min (max a.2 b.2) (max c.2 d.2)
   decide (ux < lx ∨ uy < ly ∨ lx = ux ∧ ly = uy ∧ (lx, ly) ∈ allowed)
+
+/-- Strictly increasing changes of the coordinate scales preserve the segment contact check. -/
+theorem segmentContactCheck_prodMap {f g : ℤ → ℤ} (hf : StrictMono f) (hg : StrictMono g)
+    (allowed : List Point) (a b c d : Point) :
+    segmentContactCheck (allowed.map (Prod.map f g))
+        (Prod.map f g a) (Prod.map f g b) (Prod.map f g c) (Prod.map f g d) =
+      segmentContactCheck allowed a b c d := by
+  have hinj : Function.Injective (Prod.map f g) := hf.injective.prodMap hg.injective
+  simp only [segmentContactCheck, Prod.map_fst, Prod.map_snd, ← hf.monotone.map_min,
+    ← hf.monotone.map_max, ← hg.monotone.map_min, ← hg.monotone.map_max, hf.lt_iff_lt,
+    hg.lt_iff_lt, hf.injective.eq_iff, hg.injective.eq_iff, ← Prod.map_apply,
+    List.mem_map, hinj.eq_iff, exists_eq_right]
 
 private theorem mem_segment_int_bounds {a b : Point} {p : ℝ × ℝ} (hp : p ∈ segment a b) :
     ((min a.1 b.1 : ℤ) : ℝ) ≤ p.1 ∧ p.1 ≤ ((max a.1 b.1 : ℤ) : ℝ) ∧
@@ -234,6 +247,49 @@ def routeContactCheck (allowed : List Point) (r s : Route) : Bool :=
   routeBoxDisjoint r s ||
     ((segmentPieces r).all fun e => (segmentPieces s).all fun f =>
       segmentContactCheck allowed e.1 e.2 f.1 f.2)
+
+private theorem segmentPieces_map (f : Point → Point) (r : Route) :
+    segmentPieces (r.map f) = (segmentPieces r).map (Prod.map f f) := by
+  cases r with
+  | nil => rfl
+  | cons a r =>
+    cases r with
+    | nil => rfl
+    | cons b r =>
+      change (List.map f (a :: b :: r)).consecutivePairs = _
+      exact List.consecutivePairs_map f (a :: b :: r)
+
+private theorem coordMin_map (f : Point → Point) (g : ℤ → ℤ) (hg : Monotone g) (proj : Point → ℤ)
+    (h : ∀ p, proj (f p) = g (proj p)) (a : Point) (r : Route) :
+    coordMin proj (f a) (r.map f) = g (coordMin proj a r) := by
+  induction r generalizing a with
+  | nil => exact h a
+  | cons b r ih => simp only [List.map_cons, coordMin, h, ih, hg.map_min]
+
+private theorem coordMax_map (f : Point → Point) (g : ℤ → ℤ) (hg : Monotone g) (proj : Point → ℤ)
+    (h : ∀ p, proj (f p) = g (proj p)) (a : Point) (r : Route) :
+    coordMax proj (f a) (r.map f) = g (coordMax proj a r) := by
+  induction r generalizing a with
+  | nil => exact h a
+  | cons b r ih => simp only [List.map_cons, coordMax, h, ih, hg.map_max]
+
+private theorem routeBoxDisjoint_prodMap {f g : ℤ → ℤ} (hf : StrictMono f) (hg : StrictMono g)
+    (r s : Route) :
+    routeBoxDisjoint (r.map (Prod.map f g)) (s.map (Prod.map f g)) = routeBoxDisjoint r s := by
+  cases r <;> cases s <;> try rfl
+  simp only [List.map_cons, routeBoxDisjoint,
+    coordMin_map (Prod.map f g) f hf.monotone Prod.fst (fun _ => rfl),
+    coordMin_map (Prod.map f g) g hg.monotone Prod.snd (fun _ => rfl),
+    coordMax_map (Prod.map f g) f hf.monotone Prod.fst (fun _ => rfl),
+    coordMax_map (Prod.map f g) g hg.monotone Prod.snd (fun _ => rfl), hf.lt_iff_lt, hg.lt_iff_lt]
+
+/-- Strictly increasing coordinate changes preserve the route contact check. -/
+theorem routeContactCheck_prodMap {f g : ℤ → ℤ} (hf : StrictMono f) (hg : StrictMono g)
+    (allowed : List Point) (r s : Route) :
+    routeContactCheck (allowed.map (Prod.map f g)) (r.map (Prod.map f g))
+      (s.map (Prod.map f g)) = routeContactCheck allowed r s := by
+  simp only [routeContactCheck, routeBoxDisjoint_prodMap hf hg, segmentPieces_map,
+    List.all_map, Function.comp_def, Prod.map_fst, Prod.map_snd, segmentContactCheck_prodMap hf hg]
 
 /-- Exchanging the two routes does not change the permitted-contact check. -/
 theorem routeContactCheck_comm (allowed : List Point) (r s : Route) :

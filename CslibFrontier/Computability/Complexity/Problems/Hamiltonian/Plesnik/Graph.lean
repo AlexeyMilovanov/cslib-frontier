@@ -33,7 +33,9 @@ variable {k n : ℕ} {A : Type}
 
 open SlotGraph Turing.MultiTapeTM ComputableInPolyTime
 
-private def listed (g : SlotGraph (Fin k)) : Graph where
+/-- List the vertices and arcs of a numbered slot graph, retaining arc occurrences
+in source order and then slot order. -/
+@[expose] def listed (g : SlotGraph (Fin k)) : Graph where
   vertices := (List.finRange k).map Fin.val
   edges := (arcs g).map fun ((u, _), v) => (u.val, v.val)
 
