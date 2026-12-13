@@ -23,12 +23,15 @@ import Mathlib.Tactic.Ring
 /-!
 # `q`-ary Krawtchouk polynomials
 
-Defines the univariate `q`-ary Krawtchouk polynomial `Polynomial.krawtchoukPoly K q n k` over an
-arbitrary field `K` (without importing `Real` or `Complex`) via the falling-factorial binomial
-basis `Polynomial.binomPoly`:
+Defines the univariate `q`-ary Krawtchouk polynomial `Polynomial.krawtchoukPoly K q n k` over a
+field `K` of characteristic zero (without importing `Real` or `Complex`) via the
+falling-factorial binomial basis `Polynomial.binomPoly`:
 `K_k(X; n, q) = ∑_{j = 0}^k (-1)^j (q - 1)^{k - j} C(X, j) C(n - X, k - j)`.
+Characteristic zero is required in the definition so the factorial denominators in `binomPoly`
+never vanish (otherwise terms with `j ≥ char K` or `k - j ≥ char K` would silently drop via
+`0⁻¹ = 0`).
 
-Over a field of characteristic zero, this module establishes its exact degree and leading
+This module establishes its exact degree and leading
 coefficient (for `q ≠ 0`), evaluation at natural numbers `w ≤ n`, the Pascal shift identity, the
 three-term recurrence for all `k : ℕ` (including `k > n`), the generating function, involution
 orthogonality, the subset-intersection sum over `Finset.powersetCard`, and the polynomial basis
@@ -40,7 +43,8 @@ expansion [Delsarte1973] [MacWilliamsSloane1977].
 
 ## Main results
 
-* `Polynomial.map_krawtchoukPoly`: compatibility with ring homomorphisms between fields.
+* `Polynomial.map_krawtchoukPoly`: compatibility with ring homomorphisms between fields of
+  characteristic zero.
 * `Polynomial.natDegree_krawtchoukPoly_le`, `Polynomial.coeff_krawtchoukPoly_self`,
   `Polynomial.natDegree_krawtchoukPoly`, `Polynomial.leadingCoeff_krawtchoukPoly`,
   `Polynomial.krawtchoukPoly_ne_zero`: degree bounds, top coefficient `(-q)^k / k!`, and exact
@@ -77,12 +81,14 @@ namespace Polynomial
 
 /-- The `k`-th `q`-ary Krawtchouk polynomial
 `K_k(X; n, q) = ∑_{j = 0}^k (-1)^j (q - 1)^{k - j} C(X, j) C(n - X, k - j)` in `K[X]`
-[Delsarte1973] [MacWilliamsSloane1977]. -/
-@[expose] noncomputable def krawtchoukPoly (K : Type*) [Field K] (q : K) (n k : ℕ) : K[X] :=
+over a field `K` of characteristic zero [Delsarte1973] [MacWilliamsSloane1977]. -/
+-- Characteristic zero prevents `binomPoly` from silently dropping terms via `0⁻¹ = 0`.
+@[expose, nolint unusedArguments] noncomputable def krawtchoukPoly (K : Type*) [Field K]
+    [CharZero K] (q : K) (n k : ℕ) : K[X] :=
   ∑ j ∈ Finset.range (k + 1), C ((-1 : K) ^ j * (q - 1) ^ (k - j)) *
     binomPoly K j * (binomPoly K (k - j)).comp (C (n : K) - X)
 
-section Field
+section FieldHelpers
 
 variable {K : Type*} [Field K]
 
@@ -91,6 +97,26 @@ private theorem natDegree_C_sub_X (a : K) : (C a - X).natDegree = 1 := by
 
 private theorem leadingCoeff_C_sub_X (a : K) : (C a - X).leadingCoeff = -1 := by
   rw [← neg_sub, leadingCoeff_neg, (monic_X_sub_C a).leadingCoeff]
+
+private theorem coeff_one_add_C_mul_X_pow (c : K) (m a : ℕ) :
+    ((1 + C c * X) ^ m).coeff a = c ^ a * (m.choose a : K) := by
+  rw [add_comm, add_pow, finsetSum_coeff]
+  have hterm : ∀ i ∈ Finset.range (m + 1),
+      ((C c * X) ^ i * 1 ^ (m - i) * (m.choose i : K[X])).coeff a =
+        if a = i then c ^ i * (m.choose i : K) else 0 := fun i _ => by
+    simp only [one_pow, mul_one, mul_pow, ← C_pow, ← C_eq_natCast]
+    rw [mul_right_comm, ← C_mul, coeff_C_mul_X_pow]
+  rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq]
+  split_ifs with ha
+  · rfl
+  · rw [Finset.mem_range] at ha
+    rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, mul_zero]
+
+end FieldHelpers
+
+section CharZero
+
+variable {K : Type*} [Field K] [CharZero K]
 
 /-- `K_0(X; n, q) = 1`. -/
 @[simp] theorem krawtchoukPoly_zero (q : K) (n : ℕ) : krawtchoukPoly K q n 0 = 1 := by
@@ -105,8 +131,10 @@ private theorem leadingCoeff_C_sub_X (a : K) : (C a - X).leadingCoeff = -1 := by
     X_comp, Nat.sub_self, one_comp, map_mul, map_sub, map_one, map_neg]
   ring
 
-/-- Mapping `krawtchoukPoly` along a ring homomorphism between fields maps the parameter `q`. -/
-@[simp] theorem map_krawtchoukPoly {L : Type*} [Field L] (f : K →+* L) (q : K) (n k : ℕ) :
+/-- Mapping `krawtchoukPoly` along a ring homomorphism between fields of characteristic zero maps
+the parameter `q`. -/
+@[simp] theorem map_krawtchoukPoly {L : Type*} [Field L] [CharZero L] (f : K →+* L)
+    (q : K) (n k : ℕ) :
     (krawtchoukPoly K q n k).map f = krawtchoukPoly L (f q) n k := by
   have hbinom : ∀ t : ℕ, (binomPoly K t).map f = binomPoly L t := fun t => by
     simp [binomPoly, Polynomial.map_mul, map_C, map_inv₀, map_natCast, descPochhammer_map]
@@ -128,26 +156,6 @@ theorem natDegree_krawtchoukPoly_le (q : K) (n k : ℕ) :
       rw [natDegree_C_sub_X, mul_one]
       exact natDegree_binomPoly_le K (k - j))
   exact natDegree_mul_le.trans ((Nat.add_le_add h1 h2).trans_eq (Nat.add_sub_cancel' hjk))
-
-private theorem coeff_one_add_C_mul_X_pow (c : K) (m a : ℕ) :
-    ((1 + C c * X) ^ m).coeff a = c ^ a * (m.choose a : K) := by
-  rw [add_comm, add_pow, finsetSum_coeff]
-  have hterm : ∀ i ∈ Finset.range (m + 1),
-      ((C c * X) ^ i * 1 ^ (m - i) * (m.choose i : K[X])).coeff a =
-        if a = i then c ^ i * (m.choose i : K) else 0 := fun i _ => by
-    simp only [one_pow, mul_one, mul_pow, ← C_pow, ← C_eq_natCast]
-    rw [mul_right_comm, ← C_mul, coeff_C_mul_X_pow]
-  rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq]
-  split_ifs with ha
-  · rfl
-  · rw [Finset.mem_range] at ha
-    rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, mul_zero]
-
-end Field
-
-section CharZero
-
-variable {K : Type*} [Field K] [CharZero K]
 
 private theorem binomPoly_ne_zero (t : ℕ) : binomPoly K t ≠ 0 := by
   rw [← leadingCoeff_ne_zero, leadingCoeff_binomPoly]
@@ -605,5 +613,39 @@ theorem exists_coeffs_eq_sum_krawtchoukPoly {q : K} (hq : q ≠ 0) (n : ℕ) :
     exact (sub_add_cancel _ _).symm
 
 end CharZero
+
+/-- Concrete `ℚ`-valued check verifying exact quadratic Krawtchouk polynomials
+`K_2(X; 2, 2) = 2 X^2 - 4 X + 1` and `K_2(X; 2, 3) = (9/2) X^2 - (21/2) X + 4`
+(with fractional leading coefficient `(-3)^2 / 2! = 9/2`) and evaluations at `0, 1`. -/
+private example :
+    krawtchoukPoly ℚ 2 2 2 = C 2 * X ^ 2 - C 4 * X + 1 ∧
+      (krawtchoukPoly ℚ 2 2 2).eval 1 = -1 ∧
+      krawtchoukPoly ℚ 3 2 2 = C (9 / 2 : ℚ) * X ^ 2 - C (21 / 2 : ℚ) * X + C 4 ∧
+      (krawtchoukPoly ℚ 3 2 2).eval 0 = 4 ∧
+      (krawtchoukPoly ℚ 3 2 2).eval 1 = -2 := by
+  have heval : ∀ (q x : ℚ),
+      (krawtchoukPoly ℚ q 2 2).eval x =
+        (q - 1) ^ 2 * ((2 - x) * (1 - x) / 2) - (q - 1) * x * (2 - x) + x * (x - 1) / 2 := by
+    intro q x
+    simp only [krawtchoukPoly, binomPoly, Finset.sum_range_succ, Finset.sum_range_zero,
+      Nat.sub_self, Nat.sub_zero, descPochhammer_succ_right, descPochhammer_zero, Nat.factorial,
+      eval_add, eval_sub, eval_mul, eval_C, eval_X, eval_one, eval_comp, zero_add,
+      Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat, pow_zero, pow_one, inv_one, mul_one, one_mul,
+      sub_zero]
+    ring
+  have h2 : krawtchoukPoly ℚ 2 2 2 = C 2 * X ^ 2 - C 4 * X + 1 := by
+    refine Polynomial.funext fun x => ?_
+    rw [heval]
+    simp only [eval_add, eval_sub, eval_mul, eval_pow, eval_C, eval_X, eval_one]
+    ring
+  have h3 : krawtchoukPoly ℚ 3 2 2 = C (9 / 2 : ℚ) * X ^ 2 - C (21 / 2 : ℚ) * X + C 4 := by
+    refine Polynomial.funext fun x => ?_
+    rw [heval]
+    simp only [eval_add, eval_sub, eval_mul, eval_pow, eval_C, eval_X]
+    ring
+  refine ⟨h2, ?_, h3, ?_, ?_⟩
+  · rw [h2]; norm_num [eval_add, eval_sub, eval_mul, eval_pow, eval_C, eval_X, eval_one]
+  · rw [h3]; norm_num [eval_add, eval_sub, eval_mul, eval_pow, eval_C, eval_X]
+  · rw [h3]; norm_num [eval_add, eval_sub, eval_mul, eval_pow, eval_C, eval_X]
 
 end Polynomial

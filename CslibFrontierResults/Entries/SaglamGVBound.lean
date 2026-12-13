@@ -42,8 +42,11 @@ register_result "kirshner-samorodnitsky-moment-and-tail" where
     f ∈ lowDegree ℝ ι w (Corollary 1.4, in nats), its closed-form p = 3 specialization with \
     ksGamma, and the upper tail bound Pr[|f| ≥ ‖f‖₂ exp(|ι|(τ(w/|ι|, y) - h(w/|ι|)/2))] ≤ \
     exp(|ι|(h(y) - log 2)) for 0 < w, 2 w ≤ |ι|, f ≠ 0, and 0 ≤ y ≤ 1/2 (Theorem 1.5 eq. (6); \
-    the hypothesis 0 < w and f ≠ 0 rule out the printed degree-0/y=0 counterexample f ≡ 1, and \
-    dens_gt_le_exp_binEntropy_sub_log_two drops both 0 < w and f ≠ 0 for the strict event). Lower \
+    the hypotheses 0 < w and f ≠ 0 rule out the printed degree-0/y=0 counterexample f ≡ 1 and \
+    the zero function f = 0, while the strict-event corollary \
+    dens_gt_le_exp_binEntropy_sub_log_two drops both 0 < w and f ≠ 0 on the non-Chebyshev \
+    integral sub-regime 0 ≤ y ≤ 1/2 - √((w/|ι|)(1 - w/|ι|)) where τ agrees with ksTailExponent). \
+    Lower \
     bounds showing near-tightness for Krawtchouk polynomials (second parts of Theorem 1.3 and \
     Theorem 1.5) are not formalized here."
 

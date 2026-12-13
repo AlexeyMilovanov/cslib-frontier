@@ -42,9 +42,10 @@ explicit exponent `ψ(p, w / n)` (in nats, `Cslib.BitString.ksPsi`):
   (`Cslib.BitString.dens_ge_le_exp_binEntropy_sub_log_two`), where `τ = Cslib.BitString.ksTau`
   agrees with the integral exponent `Cslib.BitString.ksTailExponent` on `y ≤ 1 / 2 - √(ρ (1 - ρ))`
   and equals `(log 2 + h(ρ) - h(y)) / 2` beyond it. As printed, Theorem 1.5 fails at `w = 0` and
-  `y = 0` (`f ≡ 1` has probability `1 > 2 ^ (-n)`), so `0 < w` is necessary for the `≥` event; the
-  strict-event corollary `Cslib.BitString.dens_gt_le_exp_binEntropy_sub_log_two` drops both `0 < w`
-  and `f ≠ 0`.
+  `y = 0` (`f ≡ 1` has probability `1 > 2 ^ (-n)`), so `0 < w` is necessary for the `≥` event; on
+  the non-Chebyshev integral sub-regime `0 ≤ y ≤ 1 / 2 - √(ρ (1 - ρ))` (where `τ` agrees with
+  `Cslib.BitString.ksTailExponent`), the strict-event corollary
+  `Cslib.BitString.dens_gt_le_exp_binEntropy_sub_log_two` drops both `0 < w` and `f ≠ 0`.
 
 ## Proof overview
 
@@ -97,9 +98,11 @@ two-point concavity and `L^{p/2}`-Minkowski:
 * `Cslib.BitString.abs_le_sqrt_sum_choose_mul_lpNorm_two`: low-degree `L∞`/`L²` bound.
 * `Cslib.BitString.exists_ksMomentExp_eq_ksTailExponent`: Legendre-duality realization of the tail
   exponent.
-* `Cslib.BitString.dens_ge_le_exp_binEntropy_sub_log_two`,
-  `Cslib.BitString.dens_gt_le_exp_binEntropy_sub_log_two`: Kirshner–Samorodnitsky Theorem 1.5
-  (upper tail bound).
+* `Cslib.BitString.dens_ge_le_exp_binEntropy_sub_log_two`: Kirshner–Samorodnitsky Theorem 1.5
+  (upper tail bound on `0 ≤ y ≤ 1 / 2` with `ksTau`, for `0 < w` and `f ≠ 0`).
+* `Cslib.BitString.dens_gt_le_exp_binEntropy_sub_log_two`: strict-event upper tail bound on the
+  non-Chebyshev integral sub-regime `0 ≤ y ≤ 1 / 2 - √((w / |ι|) (1 - w / |ι|))` with
+  `ksTailExponent`, dropping `0 < w` and `f ≠ 0`.
 
 ## References
 
@@ -1487,7 +1490,9 @@ theorem dens_ge_le_exp_binEntropy_sub_log_two {w : ℕ} (hw0 : 0 < w)
 /-- **Strict-event Kirshner–Samorodnitsky upper tail bound**
 [KirshnerSamorodnitsky2021, Theorem 1.5] [Saglam2027, Appendix A]: for `2 w ≤ |ι|`, every
 `f ∈ lowDegree ℝ ι w` (including `w = 0` and `f = 0`), and every
-`0 ≤ y ≤ 1 / 2 - √((w / |ι|) (1 - w / |ι|))`,
+`0 ≤ y ≤ 1 / 2 - √((w / |ι|) (1 - w / |ι|))` (the non-Chebyshev integral sub-regime where `ksTau`
+agrees with `ksTailExponent`, as opposed to the full `[0, 1 / 2]` range covered by
+`dens_ge_le_exp_binEntropy_sub_log_two` for `0 < w` and `f ≠ 0`),
 `Pr[|f| > ‖f‖₂ exp (|ι| (ksTailExponent (w / |ι|) y - h(w / |ι|) / 2))] ≤`
 `exp (|ι| (h(y) - log 2))`. -/
 theorem dens_gt_le_exp_binEntropy_sub_log_two {w : ℕ} (hwn : 2 * w ≤ Fintype.card ι)
