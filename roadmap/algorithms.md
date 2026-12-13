@@ -131,6 +131,11 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 - **Talagrand thinning consequences** ([#4330](https://github.com/cslib-community/cslib-frontier/issues/4330)): Conjecture 7.8 is proved by the thinning corollary in [#14845](https://github.com/cslib-community/cslib-frontier/pull/14845), with `α = 1/2`. Applying the existing reductions to obtain Conjectures 7.3 and 7.11 remains tracked in #4330.
 - **Planted-clique recovery** ([#6238](https://github.com/cslib-community/cslib-frontier/issues/6238)): lower the explicit finite cutoff in the certified `(51/7) √n` second-eigenvector theorem, improve its constants further, and implement the paper's preliminary degree branch as an alternative to the full-range native hybrid's integer-solver branch.
   See the [proof and module guide](../CslibFrontier/Algorithms/PlantedClique/README.md).
+- **Community detection:** extend dense two-community recovery to sparse models, unknown edge
+  probabilities, and more than two communities. Certify a finite-precision eigensolver and
+  algorithms with varying encoded probability parameters. See the
+  [dense recovery guide](../CslibFrontier/Algorithms/CommunityDetection/README.md) for the native
+  integer-power theorem with fixed real probabilities.
 - **Moser–Tardos resampling** ([#3096](https://github.com/cslib-community/cslib-frontier/issues/3096)): the derandomized algorithm of Theorem 1.4, and native sampling and event-detection costs for the resampling algorithms.
   Build the Kolmogorov form's decoder as a multi-tape machine taking the formula, transferring it to `condPlain`.
 - **Conditional expectations and pessimistic estimators:** algorithmic alteration, and coloring or combinatorial-construction clients of the certified greedy choice rule for pessimistic estimators.

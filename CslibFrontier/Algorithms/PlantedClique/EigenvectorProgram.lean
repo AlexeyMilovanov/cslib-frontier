@@ -13,8 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.FinRange
-import Mathlib.Data.List.Sort
 
 /-!
 # A native integer filter for the second adjacency eigenvector
@@ -60,14 +58,10 @@ private theorem eigenvectorShiftEntry_eq (x : RecoveryInput) (i j : Fin x.vertex
     x.eigenvectorShiftEntry i j =
       ((2 : ℤ) • x.graph.adjMatrix ℤ - (x.cliqueSize : ℤ) •
         (1 : Matrix (Fin x.vertexCount) (Fin x.vertexCount) ℤ)) i j := by
+  have hadj : x.graph.adjMatrix ℤ i j = if x.adjacent i j then 1 else 0 := rfl
   simp only [eigenvectorShiftEntry, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul,
-    Matrix.one_apply, graph]
-  by_cases hij : i = j
-  · subst j
-    simp [adjacent]
-  · have hval : i.val ≠ j.val := fun h => hij (Fin.ext h)
-    by_cases hadj : x.adjacent i j = true <;>
-      simp [hij, hval, hadj, SimpleGraph.adjMatrix]
+    Matrix.one_apply, hadj, Fin.ext_iff]
+  split_ifs <;> ring
 
 private theorem eigenvectorFilterRows_eq_ofFn (x : RecoveryInput) :
     x.eigenvectorFilterRows =

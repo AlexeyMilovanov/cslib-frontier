@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.PlantedClique.Eigenvector
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorProgram
-public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PowerIteration
-import CslibFrontier.Algorithms.PlantedClique.PowerSearch
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PowerIteration
+import CslibFrontier.Algorithms.IntegerPower.Search
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AdjMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.Algorithms.PlantedClique
 
-open Finset Matrix Turing.MultiTapeTM
+open Finset Matrix Turing.MultiTapeTM IntegerPower
 open scoped RealInnerProductSpace
 
 /-- A fixed polynomial iteration count giving directional error at most `1 / 128` in the

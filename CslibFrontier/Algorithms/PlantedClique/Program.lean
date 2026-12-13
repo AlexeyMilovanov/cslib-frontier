@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PlantedClique.Selection
-public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
-import CslibFrontier.Tactic.PolyTime
+public import CslibFrontier.Algorithms.IntegerPower.Program
 
 /-!
 # A uniform program for spectral planted-clique recovery
@@ -35,112 +34,12 @@ public section
 
 namespace Cslib.Algorithms.PlantedClique
 
-open Turing.MultiTapeTM Matrix
-
-private structure ColumnCode where
-  /-- Unary number of multiplications before testing growth. -/
-  steps : ℕ
-  /-- Unary seed identifier, with no bounded-index proof stored. -/
-  seed : ℕ
-  deriving DecidableEq
-
-/-- A framed unary step count followed by the unary seed identifier. -/
-private enc_structure encColumnCode : ColumnCode where
-  steps : encUnary,
-  seed : encUnary
-
-private def PowerColumn.code {n : ℕ} (c : PowerColumn n) : ColumnCode :=
-  ⟨c.steps, c.seed.val⟩
-
-private def columnCodes (n : ℕ) : List ColumnCode :=
-  (List.range (n + 1)).flatMap fun s => (List.range n).map fun i => ⟨s, i⟩
-
-private def squaredNorm (v : List ℤ) : ℤ :=
-  (v.map fun z => z * z).sum
-
-private def growthTest (x : RecoveryInput) (c : ColumnCode) : Bool :=
-  let v := IntTable.powerColumn x.signedRows c.steps c.seed
-  let w := IntTable.powerColumn x.signedRows (c.steps + 1) c.seed
-  decide (0 < squaredNorm w ∧ (x.cliqueSize : ℤ) ^ 2 * squaredNorm v ≤ 4 * squaredNorm w)
-
-/-- The complete stored vector returned by the uniform finite growth search. -/
-def recoveredIntegerVector (x : RecoveryInput) : List ℤ :=
-  ((columnCodes x.vertexCount).find? (growthTest x)).elim
-    (List.replicate x.vertexCount 0)
-    (fun c => IntTable.powerColumn x.signedRows (c.steps + 1) c.seed)
-
-private theorem columnCodes_eq (n : ℕ) :
-    columnCodes n = (powerColumns n).map PowerColumn.code := by
-  simp only [columnCodes, powerColumns, List.map_flatMap, List.map_map,
-    Function.comp_def, PowerColumn.code]
-  congr 1
-  funext s
-  rw [← List.map_coe_finRange_eq_range]
-  simp only [List.map_map, Function.comp_def]
-
-private theorem squaredNorm_ofFn {n : ℕ} (v : Fin n → ℤ) :
-    squaredNorm (List.ofFn v) = dotProduct v v := by
-  simp [squaredNorm, dotProduct, List.sum_ofFn]
-
-private theorem storedColumn_eq (x : RecoveryInput) (s : ℕ) (i : Fin x.vertexCount) :
-    IntTable.powerColumn x.signedRows s i.val =
-      List.ofFn (powerVector (signedAdjacency x.graph) s i) := by
-  rw [x.signedRows_eq_ofFn]
-  calc
-    _ = List.ofFn fun j => (signedAdjacency x.graph ^ s) j i :=
-      IntTable.powerColumn_ofFn (signedAdjacency x.graph) s i
-    _ = _ := congrArg List.ofFn (funext fun j =>
-      (powerVector_apply (signedAdjacency x.graph) s i j).symm)
-
-private theorem growthTest_code (x : RecoveryInput) (c : PowerColumn x.vertexCount) :
-    growthTest x c.code = grows (signedAdjacency x.graph) x.cliqueSize c := by
-  simp only [growthTest, PowerColumn.code, storedColumn_eq, squaredNorm_ofFn, grows]
-
-private theorem find_columnCodes_eq (x : RecoveryInput) :
-    (columnCodes x.vertexCount).find? (growthTest x) =
-      (growingColumn? (signedAdjacency x.graph) x.cliqueSize).map PowerColumn.code := by
-  simp only [columnCodes_eq, List.find?_map, Function.comp_def, growthTest_code,
-    growingColumn?]
-
-/-- The uniform list program returns exactly the vector used in the recovery proof. -/
-theorem recoveredIntegerVector_eq (x : RecoveryInput) :
-    recoveredIntegerVector x =
-      List.ofFn (recoveredVector (signedAdjacency x.graph) x.cliqueSize) := by
-  rw [recoveredIntegerVector, find_columnCodes_eq]
-  cases h : growingColumn? (signedAdjacency x.graph) x.cliqueSize with
-  | none => simp [recoveredVector, h, Pi.zero_def]
-  | some c => simpa [recoveredVector, h, PowerColumn.code] using
-      storedColumn_eq x (c.steps + 1) c.seed
-
-private theorem computableInPolyTime_columnCodes :
-    ComputableInPolyTime columnCodes encUnary (encList encColumnCode) := by
-  unfold columnCodes
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_squaredNorm :
-    ComputableInPolyTime squaredNorm (encList encIntBin) encIntBin := by
-  polytime [squaredNorm]
-
-@[local fun_prop]
-private theorem computableInPolyTime_growthTest :
-    ComputableInPolyTime (fun p : RecoveryInput × ColumnCode => growthTest p.1 p.2)
-      (encProd encRecoveryInput encColumnCode) encBool := by
-  have _ := RecoveryInput.computableInPolyTime_signedRows
-  polytime [growthTest]
-
-/-- One native polynomial-time machine computes the complete search vector for every dense
-input. In particular, its dimension is not fixed before the machine is chosen. -/
-@[fun_prop] theorem computableInPolyTime_recoveredIntegerVector :
-    ComputableInPolyTime recoveredIntegerVector encRecoveryInput (encList encIntBin) := by
-  have _ := computableInPolyTime_columnCodes
-  have _ := RecoveryInput.computableInPolyTime_signedRows
-  polytime [recoveredIntegerVector]
+open Turing.MultiTapeTM Matrix IntegerPower
 
 /-- Recover a list of vertex identifiers from a dense input by exact integer powers, stable
 coordinate selection, and degree cleanup. -/
 @[expose] def recoverInput (x : RecoveryInput) : List ℕ :=
-  x.cleanup (largestIndices x.cliqueSize (recoveredIntegerVector x))
+  x.cleanup (largestIndices x.cliqueSize (recoveredIntegerVector x.signedRows x.cliqueSize))
 
 /-- The complete list program computes precisely the mathematical recovery set, including on
 inputs outside the probabilistic recovery regime. -/
@@ -148,7 +47,8 @@ theorem toFinset_recoverInput (x : RecoveryInput) :
     (recoverInput x).toFinset = (recover x.graph x.cliqueSize).image Fin.val := by
   unfold recoverInput recover
   apply x.toFinset_cleanup _ _ _ (nodup_largestIndices _ _)
-  rw [recoveredIntegerVector_eq]
+  rw [x.signedRows_eq_ofFn,
+    recoveredIntegerVector_ofFn (signedAdjacency x.graph) x.cliqueSize]
   exact toFinset_largestIndices_ofFn x.cliqueSize
     (recoveredVector (signedAdjacency x.graph) x.cliqueSize)
 
@@ -160,6 +60,7 @@ framed unary naturals. -/
   unfold recoverInput
   exact RecoveryInput.computableInPolyTime_cleanup ComputableInPolyTime.id'
     (computableInPolyTime_largestIndices (by fun_prop)
-      computableInPolyTime_recoveredIntegerVector)
+      (computableInPolyTime_recoveredIntegerVector
+        RecoveryInput.computableInPolyTime_signedRows (by fun_prop)))
 
 end Cslib.Algorithms.PlantedClique
