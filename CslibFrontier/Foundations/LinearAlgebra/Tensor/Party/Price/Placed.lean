@@ -44,9 +44,9 @@ paper's proof (`PricedSpace.transport`): place the legs at both families at once
 along a wire of its dimension (`Cslib.PartyTensor.SpectralPoint.apply_push_le`). The cover bound
 `PricedSpace.price_le_of_coveredBy` gives the charge of Equation (2.2), rule (P3), with the
 abstract placement scale `D_z`. The spectral-space construction specializes this bound to the
-diagonal rate of the occupied sites. Zariski closedness of price
-sublevels and the priced-cone instance of
-[Anonymous2026MonotoneCNF, Section 4.2] remain open in #8623.
+diagonal rate of the occupied sites. The module `Price.Closed` proves that price sublevels
+are Zariski closed. The priced-cone instance of [Anonymous2026MonotoneCNF, Section 4.2]
+remains open in #8623.
 
 The *weighted price* of a tensor with real weights on the letters of its legs
 [OpenAI2026HamiltonianPermanent, Equation (11.1)] is the supremum over `h ≥ 1` and the weights

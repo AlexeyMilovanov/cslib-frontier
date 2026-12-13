@@ -1826,6 +1826,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Line
 public import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine
 public import CslibFrontier.Foundations.Data.Nat.Choose
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Closed
 public import CslibFrontier.Foundations.Data.Matrix.Immanant
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.ShiftRegisterObstruction
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity

@@ -23,8 +23,8 @@ value `⊥` and converts the natural logarithm used by `PricedSpace.price` to ba
 [OpenAI2026EuclideanSpectrum, §§2.1–2.2], pricing a nonzero tensor by site distance times
 `log₂ rank`. `Cslib.PartyTensor.SpectralSpace` formalizes the spectral-space axioms of
 [OpenAI2026HamiltonianPermanent, Section 2.1] (with cover subadditivity, pseudometric placements,
-and real price zero on the zero array; Zariski closedness of price sublevels remains open in
-#8623) and builds a `PricedSpace` with exact wire prices (`SpectralSpace.toPricedSpace`).
+and real price zero on the zero array) and builds a `PricedSpace` with exact
+wire prices (`SpectralSpace.toPricedSpace`).
 
 ## Main definitions
 
