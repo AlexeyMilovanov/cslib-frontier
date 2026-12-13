@@ -21,6 +21,7 @@ If their effects are projections, so are the effects of the direct sum.
 public section
 
 open Matrix
+open scoped ComplexOrder
 
 namespace Cslib.Quantum.POVM
 

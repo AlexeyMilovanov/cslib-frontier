@@ -24,9 +24,10 @@ namespace Matrix
 
 open scoped ComplexOrder MatrixOrder
 
-/-- The block diagonal of two positive semidefinite complex matrices is positive semidefinite. -/
-theorem fromBlocks_posSemidef_diagonal {ι κ : Type*} [Finite ι] [Finite κ]
-    (X : Matrix ι ι ℂ) (Y : Matrix κ κ ℂ)
+/-- The block diagonal of two positive semidefinite matrices is positive semidefinite. -/
+theorem fromBlocks_posSemidef_diagonal {R ι κ : Type*} [CommRing R] [PartialOrder R] [StarRing R]
+    [IsOrderedAddMonoid R] [Finite ι] [Finite κ]
+    (X : Matrix ι ι R) (Y : Matrix κ κ R)
     (hX : X.PosSemidef) (hY : Y.PosSemidef) : (fromBlocks X 0 0 Y).PosSemidef := by
   let _ := Fintype.ofFinite ι
   let _ := Fintype.ofFinite κ
@@ -39,6 +40,30 @@ theorem fromBlocks_posSemidef_diagonal {ι κ : Type*} [Finite ι] [Finite κ]
       Fintype.sum_sum_type, Pi.star_apply, Sum.elim_inl, Sum.elim_inr]
     exact add_nonneg (hX.dotProduct_mulVec_nonneg (v ∘ Sum.inl))
       (hY.dotProduct_mulVec_nonneg (v ∘ Sum.inr))
+
+/-- The block diagonal of two positive definite matrices is positive definite. -/
+theorem fromBlocks_posDef_diagonal {R ι κ : Type*} [CommRing R] [PartialOrder R] [StarRing R]
+    [IsOrderedAddMonoid R] [Finite ι] [Finite κ]
+    (X : Matrix ι ι R) (Y : Matrix κ κ R)
+    (hX : X.PosDef) (hY : Y.PosDef) : (fromBlocks X 0 0 Y).PosDef := by
+  let _ := Fintype.ofFinite ι
+  let _ := Fintype.ofFinite κ
+  rw [posDef_iff_dotProduct_mulVec]
+  refine ⟨?_, fun v hv => ?_⟩
+  · change (fromBlocks X 0 0 Y)ᴴ = _
+    rw [fromBlocks_conjTranspose, hX.isHermitian.eq, hY.isHermitian.eq, conjTranspose_zero,
+      conjTranspose_zero]
+  · simp only [fromBlocks_mulVec, zero_mulVec, add_zero, zero_add, dotProduct,
+      Fintype.sum_sum_type, Pi.star_apply, Sum.elim_inl, Sum.elim_inr]
+    by_cases hl : v ∘ Sum.inl = 0
+    · have hr : v ∘ Sum.inr ≠ 0 := fun hr => hv (funext fun i => by
+        cases i with
+        | inl a => exact congrFun hl a
+        | inr b => exact congrFun hr b)
+      exact add_pos_of_nonneg_of_pos (hX.posSemidef.dotProduct_mulVec_nonneg (v ∘ Sum.inl))
+        (hY.dotProduct_mulVec_pos hr)
+    · exact add_pos_of_pos_of_nonneg (hX.dotProduct_mulVec_pos hl)
+        (hY.posSemidef.dotProduct_mulVec_nonneg (v ∘ Sum.inr))
 
 variable {ι α : Type*} [Finite ι] [Finite α] [DecidableEq α]
 
