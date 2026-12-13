@@ -9958,6 +9958,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.PowerInputBits
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.JordanCanonicalForm
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorEnergyPath
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzFrobenius
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
 public import CslibFrontier.Foundations.Quantum.StabilizerProjective3Design
