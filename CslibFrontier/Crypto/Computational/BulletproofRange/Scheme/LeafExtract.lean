@@ -152,15 +152,13 @@ private theorem liftIpaGensWord_toWord (d : F.Desc) {k : ℕ}
     (rel : DLRelation (pp.ipaGens y w)) :
     liftIpaGensWord (F.order d) (2 ^ k) y.val.val w.val.val rel.coeffs.toWord =
       (liftIpaGens pp rel).coeffs.toWord := by
-  have hyi : (invModNat (F.order d) y.val.val : ZMod (F.order d)) = (y⁻¹ : _).val := by
-    rw [invModNat_unit_val (F.prime_order d), ZMod.natCast_zmod_val]
   refine IPABasisDecompWord.ext ?_ ?_ ?_
   · simp only [liftIpaGensWord, liftIpaGens, IPABasisDecomp.toWord, List.map_ofFn]
     congr 1
     funext i
     exact Nat.mod_eq_of_lt (ZMod.val_lt _)
   · simp only [liftIpaGensWord, liftIpaGens, IPABasisDecomp.toWord,
-      powVecWord_ofFn, hyi, vecMulMod_ofFn]
+      powVecWord_inv_unit (F.prime_order d), vecMulMod_ofFn]
   · simp only [liftIpaGensWord, liftIpaGens, IPABasisDecomp.toWord, ZMod.val_mul]
 
 private theorem splitDiscWord_toWord (d : F.Desc) {k : ℕ}
@@ -169,20 +167,14 @@ private theorem splitDiscWord_toWord (d : F.Desc) {k : ℕ}
     splitDiscWord (F.order d) (2 ^ k) y.val.val w₀.val.val w₁.val.val tHat.val
         v₀.toWord v₁.toWord =
       (splitDisc y w₀ w₁ tHat v₀ v₁).toWord := by
-  have hyi : (invModNat (F.order d) y.val.val : ZMod (F.order d)) = (y⁻¹ : _).val := by
-    rw [invModNat_unit_val (F.prime_order d), ZMod.natCast_zmod_val]
-  have hdot (v : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
-      dotProductNat (F.order d) v.toWord.a v.toWord.b = (v.a ⬝ᵥ v.b).val := by
-    have hc := congrArg ZMod.val (dotProductNat_ofFn (F.order d) (2 ^ k) v.a v.b)
-    rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hc
   refine IPABasisDecompWord.ext ?_ ?_ ?_
   · simp only [splitDiscWord, splitDisc, IPAWitness.toWord, IPABasisDecomp.toWord, vecSubMod_ofFn]
     rfl
   · simp only [splitDiscWord, splitDisc, IPAWitness.toWord, IPABasisDecomp.toWord,
-      powVecWord_ofFn, hyi, vecMulMod_ofFn, vecSubMod_ofFn]
+      powVecWord_inv_unit (F.prime_order d), vecMulMod_ofFn, vecSubMod_ofFn]
     rfl
-  · simp only [splitDiscWord, splitDisc, IPABasisDecomp.toWord, hdot, subModNat_cast,
-      ← ZMod.val_mul]
+  · simp only [splitDiscWord, splitDisc, IPABasisDecomp.toWord, IPAWitness.toWord,
+      dotProductNat_ofFn_val, subModNat_cast, ← ZMod.val_mul]
 
 private theorem dlRelation_coeffs_ne_zero {F G : Type*} [CommSemiring F] [AddCommGroup G]
     [Module F G] {n : ℕ} {gens : IPAGens F G n} (rel : DLRelation gens) :

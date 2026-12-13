@@ -206,8 +206,8 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Componentwise sum modulo `q` of two generator-basis decompositions. -/
 private def basisAddWord (q : ℕ) (d₁ d₂ : IPABasisDecompWord) : IPABasisDecompWord where
-  a := (d₁.a.zip d₂.a).map fun p => (p.1 + p.2) % q
-  b := (d₁.b.zip d₂.b).map fun p => (p.1 + p.2) % q
+  a := vecAddMod q d₁.a d₂.a
+  b := vecAddMod q d₁.b d₂.b
   z := (d₁.z + d₂.z) % q
 
 /-- Componentwise difference modulo `q` of two generator-basis decompositions. -/
@@ -218,8 +218,8 @@ private def basisSubWord (q : ℕ) (d₁ d₂ : IPABasisDecompWord) : IPABasisDe
 
 /-- Componentwise scalar multiplication modulo `q` of a generator-basis decomposition. -/
 private def basisSMulWord (q c : ℕ) (d : IPABasisDecompWord) : IPABasisDecompWord where
-  a := d.a.map fun v => (c * v) % q
-  b := d.b.map fun v => (c * v) % q
+  a := vecSMulMod q c d.a
+  b := vecSMulMod q c d.b
   z := (c * d.z) % q
 
 /-- Expand half-length vectors `(a, b)` at challenge `x` with scalar `z` into un-folded
@@ -228,8 +228,8 @@ def foldDecompVecWord (d : F.Desc) (x : ℕ) (a b : List ℕ) (z : ℕ) : IPABas
   let q := F.order d
   let xm := x % q
   let xi := invModNat q x
-  { a := (a.map fun v => (xi * v) % q) ++ (a.map fun v => (xm * v) % q)
-    b := (b.map fun v => (xm * v) % q) ++ (b.map fun v => (xi * v) % q)
+  { a := vecSMulMod q xi a ++ vecSMulMod q xm a
+    b := vecSMulMod q xm b ++ vecSMulMod q xi b
     z := z % q }
 
 /-- Expand a folded witness `w'` at challenge `x` into its un-folded generator-basis coordinates. -/
@@ -481,12 +481,7 @@ private theorem basisAddWord_toWord {q n : ℕ} [NeZero q] (d₁ d₂ : IPABasis
     basisAddWord q d₁.toWord d₂.toWord =
       (IPABasisDecomp.mk (fun i => d₁.a i + d₂.a i) (fun i => d₁.b i + d₂.b i)
         (d₁.z + d₂.z)).toWord := by
-  apply IPABasisDecompWord.ext <;>
-    first
-    | (refine List.ext_getElem (by simp [basisAddWord, IPABasisDecomp.toWord]) fun i _ hi₂ => ?_
-       simp only [basisAddWord, IPABasisDecomp.toWord, List.length_ofFn] at hi₂ ⊢
-       simp [ZMod.val_add])
-    | simp [basisAddWord, IPABasisDecomp.toWord, ZMod.val_add]
+  simp only [basisAddWord, IPABasisDecomp.toWord, vecAddMod_ofFn, ZMod.val_add]
 
 private theorem basisSubWord_toWord {q n : ℕ} [NeZero q] (d₁ d₂ : IPABasisDecomp (ZMod q) n) :
     basisSubWord q d₁.toWord d₂.toWord =
@@ -498,12 +493,7 @@ private theorem basisSMulWord_toWord {q n : ℕ} (c : ZMod q)
     (d : IPABasisDecomp (ZMod q) n) :
     basisSMulWord q c.val d.toWord =
       (IPABasisDecomp.mk (fun i => c * d.a i) (fun i => c * d.b i) (c * d.z)).toWord := by
-  apply IPABasisDecompWord.ext <;>
-    first
-    | (refine List.ext_getElem (by simp [basisSMulWord, IPABasisDecomp.toWord]) fun i _ hi₂ => ?_
-       simp only [basisSMulWord, IPABasisDecomp.toWord, List.length_ofFn] at hi₂ ⊢
-       simp [ZMod.val_mul])
-    | simp [basisSMulWord, IPABasisDecomp.toWord, ZMod.val_mul]
+  simp only [basisSMulWord, IPABasisDecomp.toWord, vecSMulMod_ofFn, ZMod.val_mul]
 
 /-- `foldDecompVecWord` matches the un-folded generator-basis coordinates `ipaFoldDecomp x ⟨u, v⟩`
 with scalar `z`. -/
@@ -520,46 +510,25 @@ theorem foldDecompVecWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order d))�
     rw [← List.take_append_drop (2 ^ k) (List.ofFn fun j => (combineHalves p q j).val),
       PrimeOrderGroupFamily.take_ofFn_leftIdx, PrimeOrderGroupFamily.drop_ofFn_rightIdx]
     simp [combineHalves_leftIdx, combineHalves_rightIdx]
-  have hmap (c : ZMod (F.order d)) (f : Fin (2 ^ k) → ZMod (F.order d)) :
-      (List.ofFn fun i => (f i).val).map (fun t => (c.val * t) % F.order d) =
-        List.ofFn fun i => (c * f i).val := by
-    refine List.ext_getElem (by simp) fun i _ hi₂ => ?_
-    simp only [List.length_ofFn] at hi₂
-    simp [ZMod.val_mul]
   refine IPABasisDecompWord.ext ?_ ?_ ?_
   · dsimp only [foldDecompVecWord, IPABasisDecomp.toWord, ipaFoldDecomp]
-    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), hmap, hmap, hcat]
+    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), vecSMulMod_ofFn, vecSMulMod_ofFn, hcat]
   · dsimp only [foldDecompVecWord, IPABasisDecomp.toWord, ipaFoldDecomp]
-    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), hmap, hmap, hcat]
+    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), vecSMulMod_ofFn, vecSMulMod_ofFn, hcat]
   · simp only [foldDecompVecWord, IPABasisDecomp.toWord, Nat.mod_eq_of_lt (ZMod.val_lt _)]
 
 private theorem foldDecompWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order d))ˣ)
     (w' : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
     F.foldDecompWord d x.val.val w'.toWord = (ipaFoldDecomp x w').toWord := by
-  have hd : dotProductNat (F.order d) (List.ofFn fun i => (w'.a i).val)
-      (List.ofFn fun i => (w'.b i).val) = (w'.a ⬝ᵥ w'.b).val := by
-    have hc := congrArg ZMod.val
-      (@dotProductNat_ofFn (F.order d) (2 ^ k) ⟨(F.prime_order d).ne_zero⟩ w'.a w'.b)
-    rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hc
-  simpa only [foldDecompWord, IPAWitness.toWord, ipaFoldDecomp, hd] using
+  simpa only [foldDecompWord, IPAWitness.toWord, ipaFoldDecomp, dotProductNat_ofFn_val] using
     F.foldDecompVecWord_toWord d x w'.a w'.b (w'.a ⬝ᵥ w'.b)
 
 private lemma lagrangeDenom_invModNat {q : ℕ} (hq : q.Prime) (a b c : ZMod q)
     (hab : a ≠ b) (hac : a ≠ c) :
     invModNat q (lagrangeDenomWord q a.val b.val c.val) = ((a - b) * (a - c))⁻¹.val := by
-  suffices h : ∀ [Fact q.Prime],
-      invModNat q (lagrangeDenomWord q a.val b.val c.val) = ((a - b) * (a - c))⁻¹.val from
-    @h ⟨hq⟩
-  intro _
-  have hcast : ((lagrangeDenomWord q a.val b.val c.val : ℕ) : ZMod q) = (a - b) * (a - c) := by
-    simp [lagrangeDenomWord, subModNat_cast]
-  have hne : ((lagrangeDenomWord q a.val b.val c.val : ℕ) : ZMod q) ≠ 0 :=
-    hcast.symm ▸ mul_ne_zero (sub_ne_zero.mpr hab) (sub_ne_zero.mpr hac)
-  have hc := invModNat_cast (q := q) hne
-  rw [hcast] at hc
-  have hv := congrArg ZMod.val hc
-  have hlt : invModNat q (lagrangeDenomWord q a.val b.val c.val) < q := Nat.mod_lt _ hq.pos
-  rwa [ZMod.val_natCast_of_lt hlt] at hv
+  let : Fact q.Prime := ⟨hq⟩
+  rw [lagrangeDenomWord, subModNat_cast, subModNat_cast, ← ZMod.val_mul]
+  exact invModNat_zmod_val hq (mul_ne_zero (sub_ne_zero.mpr hab) (sub_ne_zero.mpr hac))
 
 private theorem ipaExtract3Word_toWord (d : F.Desc) {k : ℕ}
     (x : Fin 3 → (ZMod (F.order d))ˣ)
@@ -770,7 +739,7 @@ private theorem foldDecompWord_wordToWitness (d : F.Desc) {k : ℕ}
     have hv := congrArg ZMod.val hc
     rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _),
       ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hv
-  dsimp only [foldDecompWord, foldDecompVecWord, IPAWitness.toWord, wordToWitness]
+  dsimp only [foldDecompWord, foldDecompVecWord, vecSMulMod, IPAWitness.toWord, wordToWitness]
   rw [hmod w.a ha, hmod w.b hb]
   simp [hxm, hxi, hmap, hdot, Nat.mod_eq_of_lt (ZMod.val_lt x.val)]
 
@@ -808,7 +777,7 @@ private theorem mem_map_mod_lt {α : Type} {q : ℕ} (hq : 0 < q) (f : α → �
 private theorem basisSMulWord_isBounded {q n : ℕ} (hq : 0 < q) (c : ℕ)
     {dec : IPABasisDecompWord} (h : dec.a.length ≤ n ∧ dec.b.length ≤ n) :
     (basisSMulWord q c dec).IsBounded q n :=
-  ⟨by simpa [basisSMulWord] using h.1, by simpa [basisSMulWord] using h.2,
+  ⟨by simpa [basisSMulWord, vecSMulMod] using h.1, by simpa [basisSMulWord, vecSMulMod] using h.2,
     mem_map_mod_lt hq _ _, mem_map_mod_lt hq _ _, Nat.mod_lt _ hq⟩
 
 private theorem basisAddWord_isBounded {q n : ℕ} (hq : 0 < q)
@@ -832,9 +801,9 @@ theorem foldDecompVecWord_isBounded (d : F.Desc) {n : ℕ} (x : ℕ)
     (F.foldDecompVecWord d x a b z).IsBounded (F.order d) (2 * n) := by
   have hq : 0 < F.order d := (F.prime_order d).pos
   refine ⟨?_, ?_, ?_, ?_, Nat.mod_lt _ hq⟩
-  · simp only [foldDecompVecWord, List.length_append, List.length_map]
+  · simp only [foldDecompVecWord, vecSMulMod, List.length_append, List.length_map]
     omega
-  · simp only [foldDecompVecWord, List.length_append, List.length_map]
+  · simp only [foldDecompVecWord, vecSMulMod, List.length_append, List.length_map]
     omega
   · intro v hv
     rcases List.mem_append.mp hv with hv | hv <;> exact mem_map_mod_lt hq _ _ v hv

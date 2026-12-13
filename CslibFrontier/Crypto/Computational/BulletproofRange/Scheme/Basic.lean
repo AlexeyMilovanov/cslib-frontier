@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtract
 public import CslibFrontier.Crypto.Protocols.BulletproofRange
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 
 /-!
 # Word-Level Bulletproofs Range Proof: Base Types and Vector-Relation Embeddings
@@ -22,14 +23,21 @@ over any `F : PrimeOrderGroupFamily`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.rangeParamsOfVec`: constructs algebraic range-proof
   `Params` from `F.generator d` and a flat vector of `2 * 2 ^ k + 2` generators
   `(gVec, hVec, h, u)`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.RangeIPALeafWord`, `encRangeIPALeafWord`: word-level IPA
-  leaf carrying scalar responses `(τx, μ, tHat)` and two `(w, tree)` IPA subtrees, with its
-  bit-string encoding.
+* `Cslib.Crypto.PrimeOrderGroupFamily.RangeIPALeafWord`, `RangeIPAZNodeWord`, `RangeIPAYNodeWord`,
+  `RangeIPATreeWord`, `encRangeIPALeafWord`, `encRangeIPAZNodeWord`, `encRangeIPAYNodeWord`,
+  `encRangeIPATreeWord`, `Protocols.BulletproofRange.Tree.toWord`: word-level encodings of a
+  range-proof transcript tree with `4 ^ k`-leaf IPA subtrees at every leaf.
+* `Cslib.Crypto.PrimeOrderGroupFamily.RangeExtractResultWord`, `encRangeExtractResultWord`,
+  `RangeExtractResultWord.opening?`, `RangeExtractResultWord.relation?`: word-level extraction
+  output returning either an in-range opening `(v, γ)` or a unified `VectorRelWord`, with
+  polynomial-time constructors and projections.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.isVectorRelation_of_blindOrBase`: embeds any non-trivial
-  `IPABasisDecomp` relation on `(gVec, hVec, h)` or `(gVec, hVec, u)` into `IsVectorRelation`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isVectorRelation_of_blindOrBase`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isVectorRelation_of_collision`: unified `IsVectorRelation`
+  embeddings for all three failure branches (`.blindRelation`, `.baseRelation`, `.collision`) of
+  `Protocols.BulletproofRange.ExtractResult`.
 -/
 
 public section
@@ -82,6 +90,146 @@ enc_structure encRangeIPALeafWord : RangeIPALeafWord where
   w1 : encNat,
   tree0 : encIPATreeWord,
   tree1 : encIPATreeWord
+
+/-- Word-level `(y, z)`-node of a Bulletproofs range-proof transcript tree: commitments `(T₁, T₂)`,
+three `x`-challenges, and three leaves. -/
+@[ext] structure RangeIPAZNodeWord where
+  /-- Encoded commitment `T₁`. -/
+  T₁ : List Bool
+  /-- Encoded commitment `T₂`. -/
+  T₂ : List Bool
+  /-- Three `x`-challenges. -/
+  xs : List ℕ
+  /-- Three leaves answering the three `x`-challenges. -/
+  leaves : List RangeIPALeafWord
+  deriving DecidableEq
+
+/-- Word-level `y`-node of a Bulletproofs range-proof transcript tree: three `z`-challenges and
+three `(y, z)`-nodes. -/
+@[ext] structure RangeIPAYNodeWord where
+  /-- Three `z`-challenges. -/
+  zs : List ℕ
+  /-- Three `(y, z)`-nodes answering the three `z`-challenges. -/
+  zNodes : List RangeIPAZNodeWord
+  deriving DecidableEq
+
+/-- Word-level Bulletproofs range-proof transcript tree: root commitments `(A, S)`, `2 ^ k`
+challenges `y`, and `2 ^ k` `y`-nodes. -/
+@[ext] structure RangeIPATreeWord where
+  /-- Encoded commitment `A`. -/
+  A : List Bool
+  /-- Encoded commitment `S`. -/
+  S : List Bool
+  /-- Challenges `y`. -/
+  ys : List ℕ
+  /-- Subtrees below each `y`. -/
+  yNodes : List RangeIPAYNodeWord
+  deriving DecidableEq
+
+/-- Bit-string encoding of `RangeIPAZNodeWord`. -/
+enc_structure encRangeIPAZNodeWord : RangeIPAZNodeWord where
+  T₁ : encBits,
+  T₂ : encBits,
+  xs : (encList encNat),
+  leaves : (encList encRangeIPALeafWord)
+
+/-- Bit-string encoding of `RangeIPAYNodeWord`. -/
+enc_structure encRangeIPAYNodeWord : RangeIPAYNodeWord where
+  zs : (encList encNat),
+  zNodes : (encList encRangeIPAZNodeWord)
+
+/-- Bit-string encoding of `RangeIPATreeWord`. -/
+enc_structure encRangeIPATreeWord : RangeIPATreeWord where
+  A : encBits,
+  S : encBits,
+  ys : (encList encNat),
+  yNodes : (encList encRangeIPAYNodeWord)
+
+/-- Encode a typed `Tree` with `IPALeaf` leaves into `RangeIPATreeWord`. -/
+@[expose] def _root_.Cslib.Crypto.Protocols.BulletproofRange.Tree.toWord
+    (F : PrimeOrderGroupFamily) (d : F.Desc) {k : ℕ}
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k)) : RangeIPATreeWord where
+  A := F.encode d t.A
+  S := F.encode d t.S
+  ys := List.ofFn fun j => (t.y j).val.val
+  yNodes := List.ofFn fun j =>
+    { zs := List.ofFn fun m => (t.z j m).val.val
+      zNodes := List.ofFn fun m =>
+        { T₁ := F.encode d (t.T₁ j m)
+          T₂ := F.encode d (t.T₂ j m)
+          xs := List.ofFn fun s => (t.x j m s).val
+          leaves := List.ofFn fun s =>
+            let lf := t.leaf j m s
+            { τx := lf.τx.val
+              μ := lf.μ.val
+              tHat := lf.tHat.val
+              w0 := (lf.vec.w 0).val.val
+              w1 := (lf.vec.w 1).val.val
+              tree0 := (lf.vec.tree 0).toWord F d
+              tree1 := (lf.vec.tree 1).toWord F d } } }
+
+/-- Output of the word-level range-proof tree extractor: either an opening `(v, γ)` of `V` or a
+vector discrete-log relation `VectorRelWord` on `(F.generator d; gVec, hVec, h, u)`. -/
+inductive RangeExtractResultWord where
+  /-- Opening `(v, γ)` of `V` with `v < 2 ^ 2 ^ k`. -/
+  | opening (v γ : ℕ)
+  /-- Non-trivial linear relation on `(F.generator d; gVec, hVec, h, u)`. -/
+  | relation (rel : VectorRelWord)
+  deriving DecidableEq
+
+private def RangeExtractResultWord.toSum :
+    RangeExtractResultWord → (ℕ × ℕ) ⊕ VectorRelWord
+  | .opening v γ => .inl (v, γ)
+  | .relation rel => .inr rel
+
+/-- Bit-string encoding of `RangeExtractResultWord`. -/
+def encRangeExtractResultWord : RangeExtractResultWord ↪ List Bool where
+  toFun r := encSum (encProd encNat encNat) encVectorRelWord r.toSum
+  inj' a b h := by
+    have hab := (encSum (encProd encNat encNat) encVectorRelWord).injective h
+    cases a <;> cases b <;> simp_all [RangeExtractResultWord.toSum]
+
+/-- `RangeExtractResultWord.opening` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_rangeExtractOpening :
+    ComputableInPolyTime (fun p : ℕ × ℕ => RangeExtractResultWord.opening p.1 p.2)
+      (encProd encNat encNat) encRangeExtractResultWord :=
+  (ComputableInPolyTime.sumInl (encProd encNat encNat) encVectorRelWord).of_enc_eq fun _ => rfl
+
+/-- `RangeExtractResultWord.relation` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_rangeExtractRelation :
+    ComputableInPolyTime RangeExtractResultWord.relation
+      encVectorRelWord encRangeExtractResultWord :=
+  (ComputableInPolyTime.sumInr (encProd encNat encNat) encVectorRelWord).of_enc_eq fun _ => rfl
+
+/-- Extract `some (v, γ)` when the extractor returned `.opening v γ`, else `none`. -/
+@[expose] def RangeExtractResultWord.opening? : RangeExtractResultWord → Option (ℕ × ℕ)
+  | .opening v γ => some (v, γ)
+  | .relation _ => none
+
+/-- Extract `some rel` when the extractor returned `.relation rel`, else `none`. -/
+@[expose] def RangeExtractResultWord.relation? : RangeExtractResultWord → Option VectorRelWord
+  | .opening _ _ => none
+  | .relation rel => some rel
+
+/-- `RangeExtractResultWord.opening?` preserves polynomial-time computability. -/
+@[fun_prop] theorem computableInPolyTime_rangeExtractOpening? {α : Type} {enc : α ↪ List Bool}
+    {r : α → RangeExtractResultWord}
+    (hr : ComputableInPolyTime r enc encRangeExtractResultWord) :
+    ComputableInPolyTime (fun a => (r a).opening?) enc
+      (encSilentOption (encProd encNat encNat)) :=
+  let hsum : ComputableInPolyTime (fun a => (r a).toSum) enc
+      (encSum (encProd encNat encNat) encVectorRelWord) := hr.of_enc_eq fun _ => rfl
+  (ComputableInPolyTime.sumGetLeft? hsum).of_enc_eq fun a => by cases r a <;> rfl
+
+/-- `RangeExtractResultWord.relation?` preserves polynomial-time computability. -/
+@[fun_prop] theorem computableInPolyTime_rangeExtractRelation? {α : Type} {enc : α ↪ List Bool}
+    {r : α → RangeExtractResultWord}
+    (hr : ComputableInPolyTime r enc encRangeExtractResultWord) :
+    ComputableInPolyTime (fun a => (r a).relation?) enc (encSilentOption encVectorRelWord) :=
+  let hsum : ComputableInPolyTime (fun a => (r a).toSum) enc
+      (encSum (encProd encNat encNat) encVectorRelWord) := hr.of_enc_eq fun _ => rfl
+  (ComputableInPolyTime.sumGetRight? hsum).of_enc_eq fun a => by cases r a <;> rfl
 
 /-! ### Unified `IsVectorRelation` embedding for `(gVec, hVec, h)` and `(gVec, hVec, u)` -/
 
@@ -158,23 +306,68 @@ theorem isVectorRelation_of_blindOrBase (d : F.Desc) {k : ℕ}
       Bool.false_eq_true, ↓reduceIte, List.getD_cons_zero, List.getD_cons_succ, Nat.cast_zero,
       zero_smul, add_zero, zero_add, ZMod.natCast_zmod_val, add_assoc] using hsum
 
+/-- Embed a Pedersen commitment collision `v₀ • g + γ₀ • h = V = v₁ • g + γ₁ • h` with
+`(v₀, γ₀) ≠ (v₁, γ₁)` (`.collision` branch) into `IsVectorRelation` over
+`(F.generator d; gVec, hVec, h, u)`. -/
+theorem isVectorRelation_of_collision (d : F.Desc) {k : ℕ}
+    (gens : Fin (2 * 2 ^ k + 2) → F.Carrier d) {V : F.Carrier d}
+    {v₀ γ₀ v₁ γ₁ : ZMod (F.order d)} (hne : (v₀, γ₀) ≠ (v₁, γ₁))
+    (h₀ : V = v₀ • (F.rangeParamsOfVec d k gens).g + γ₀ • (F.rangeParamsOfVec d k gens).h)
+    (h₁ : V = v₁ • (F.rangeParamsOfVec d k gens).g + γ₁ • (F.rangeParamsOfVec d k gens).h) :
+    F.IsVectorRelation d gens
+      ⟨(v₀ - v₁).val, List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]⟩ := by
+  have hlen : (List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).length = 2 * 2 ^ k + 2 := by
+    simp
+  have hg1 : (List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).getD (2 * 2 ^ k) 0 =
+      (γ₀ - γ₁).val := by
+    simp [List.getD_eq_getElem?_getD]
+  have hg2 : (List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).getD (2 * 2 ^ k + 1) 0 = 0 := by
+    simp [List.getD_eq_getElem?_getD]
+  have hnz : (((v₀ - v₁).val : ℕ) : ZMod (F.order d)) ≠ 0 ∨ ∃ j : Fin (2 * 2 ^ k + 2),
+      (((List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).getD j.val 0 : ℕ) :
+        ZMod (F.order d)) ≠ 0 := by
+    by_cases hv : v₀ = v₁
+    · have hγ : γ₀ - γ₁ ≠ 0 := sub_ne_zero.mpr fun h => hne (Prod.ext hv h)
+      exact Or.inr ⟨⟨2 * 2 ^ k, by omega⟩, by simpa only [hg1, ZMod.natCast_zmod_val] using hγ⟩
+    · exact Or.inl (by simpa only [ZMod.natCast_zmod_val] using sub_ne_zero.mpr hv)
+  refine ⟨hlen, hnz, ?_⟩
+  rw [ZMod.natCast_zmod_val, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+  simp only [Fin.val_castSucc, Fin.val_last]
+  have hzero : ∑ i : Fin (2 * 2 ^ k),
+      (((List.replicate (2 * 2 ^ k) 0 ++ [(γ₀ - γ₁).val, 0]).getD i.val 0 : ℕ) :
+        ZMod (F.order d)) • gens i.castSucc.castSucc = 0 :=
+    Finset.sum_eq_zero fun i _ => by
+      have hi : i.val < (List.replicate (2 * 2 ^ k) 0).length := by simp [i.isLt]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi, i.isLt]
+  rw [hzero, zero_add, hg1, hg2, ZMod.natCast_zmod_val, Nat.cast_zero, zero_smul, add_zero,
+    show (Fin.last (2 * 2 ^ k)).castSucc =
+      (⟨2 * 2 ^ k, by omega⟩ : Fin (2 * 2 ^ k + 2)) from Fin.ext rfl]
+  simp only [rangeParamsOfVec] at h₀ h₁
+  rw [sub_smul, sub_smul, sub_add_sub_comm, ← h₀, ← h₁, sub_self]
+
 /-! ### Inline non-vacuity witnesses -/
 
-/-- Non-vacuity of `isVectorRelation_of_blindOrBase` at `k = 0` for both `isBase = false` and
-`isBase = true` when all generators coincide with `F.generator d` (`1 • gVec 0 + (-1) • h/u = 0`).
--/
+/-- Non-vacuity of `isVectorRelation_of_blindOrBase` and `isVectorRelation_of_collision` at `k = 0`
+when all generators coincide with `F.generator d`. -/
 private example (F : PrimeOrderGroupFamily) (d : F.Desc) (isBase : Bool) :
     let gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d := fun _ => F.generator d
     let dec : IPABasisDecomp (ZMod (F.order d)) (2 ^ 0) := ⟨fun _ => 1, fun _ => 0, -1⟩
     F.IsVectorRelation d gens
       ⟨0, dec.toWord.a ++ dec.toWord.b ++
-        if isBase then [0, dec.toWord.z] else [dec.toWord.z, 0]⟩ := by
-  let : Fact (1 < F.order d) := ⟨(F.prime_order d).one_lt⟩
+        if isBase then [0, dec.toWord.z] else [dec.toWord.z, 0]⟩ ∧
+    F.IsVectorRelation d gens
+      ⟨((1 : ZMod (F.order d)) - 0).val,
+        List.replicate (2 * 2 ^ 0) 0 ++ [((0 : ZMod (F.order d)) - 1).val, 0]⟩ := by
+  let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have hne : (⟨fun _ => 1, fun _ => 0, -1⟩ : IPABasisDecomp (ZMod (F.order d)) (2 ^ 0)) ≠
       ⟨0, 0, 0⟩ := fun h =>
     neg_ne_zero.mpr (one_ne_zero (α := ZMod (F.order d)))
       (by simpa using congrArg IPABasisDecomp.z h)
-  refine F.isVectorRelation_of_blindOrBase d (k := 0) (fun _ => F.generator d) isBase hne ?_
+  refine ⟨F.isVectorRelation_of_blindOrBase d (k := 0) (fun _ => F.generator d) isBase hne ?_,
+    F.isVectorRelation_of_collision d (k := 0) (fun _ => F.generator d)
+      (V := F.generator d) (v₀ := 1) (γ₀ := 0) (v₁ := 0) (γ₁ := 1)
+      (fun h => one_ne_zero (Prod.mk.inj h).1)
+      (by simp [rangeParamsOfVec]) (by simp [rangeParamsOfVec])⟩
   cases isBase <;>
     simp [ipaBasisCommit, rangeParamsOfVec]
 

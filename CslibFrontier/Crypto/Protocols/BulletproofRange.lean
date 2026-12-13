@@ -142,10 +142,11 @@ theorem isBitDecomp_bits {v : ℕ} (hv : v < 2 ^ n) :
   eq_sub_one := rfl
 
 /-- The natural number whose little-endian binary digits are the nonzero pattern of `aL`. -/
-private def natOfBits [DecidableEq F] (aL : Fin n → F) : ℕ :=
+@[expose] def natOfBits [DecidableEq F] (aL : Fin n → F) : ℕ :=
   ∑ i, (if aL i = 0 then 0 else 1) * 2 ^ (i : ℕ)
 
-private theorem natOfBits_spec [DecidableEq F] {v : F} {aL aR : Fin n → F}
+/-- If `(aL, aR)` is a bit decomposition of `v`, then `natOfBits aL < 2 ^ n` and casts to `v`. -/
+theorem natOfBits_spec [DecidableEq F] {v : F} {aL aR : Fin n → F}
     (h : IsBitDecomp v aL aR) : natOfBits aL < 2 ^ n ∧ (natOfBits aL : F) = v := by
   have hbit (i : Fin n) : aL i = 0 ∨ aL i = 1 := by
     have h0 := congrFun h.mul_eq_zero i
@@ -704,12 +705,18 @@ private def relOfNe {n : ℕ} {gens : IPAGens F G n} (d : IPABasisDecomp F n)
   sum_eq_zero := h
 
 /-- Openings `(aL, aR, α)` of `A` and `(sL, sR, ρ)` of `S`. -/
-private structure ASOpening (F : Type*) (k : ℕ) where
+structure ASOpening (F : Type*) (k : ℕ) where
+  /-- Left bit vector `aL`. -/
   aL : Fin (2 ^ k) → F
+  /-- Right bit vector `aR`. -/
   aR : Fin (2 ^ k) → F
+  /-- Left masking vector `sL`. -/
   sL : Fin (2 ^ k) → F
+  /-- Right masking vector `sR`. -/
   sR : Fin (2 ^ k) → F
+  /-- Blinding scalar `α` of `A`. -/
   α : F
+  /-- Blinding scalar `ρ` of `S`. -/
   ρ : F
 
 /-- The commitment `∑ aLᵢ • gVecᵢ + ∑ aRᵢ • hVecᵢ + α • h` opened by `o`. -/
@@ -721,7 +728,7 @@ private def ASOpening.commitS (o : ASOpening F k) (pp : Params G k) : G :=
   ∑ i, o.sL i • pp.gVec i + ∑ i, o.sR i • pp.hVec i + o.ρ • pp.h
 
 /-- Openings of `A` and `S` solved from two vector openings at distinct `x₀ ≠ x₁`. -/
-private def openingOfTwo (y : Fˣ) (z x₀ x₁ μ₀ μ₁ : F) (w₀ w₁ : IPAWitness F (2 ^ k)) :
+@[expose] def openingOfTwo (y : Fˣ) (z x₀ x₁ μ₀ μ₁ : F) (w₀ w₁ : IPAWitness F (2 ^ k)) :
     ASOpening F k :=
   let d := (x₁ - x₀)⁻¹
   let r₀ : Fin (2 ^ k) → F := fun i => w₀.b i * (y⁻¹ : Fˣ).val ^ (i : ℕ)
@@ -767,7 +774,7 @@ private theorem pVec_eq_add_smul (pp : Params G k) (A S : G) (μ μ' : F) (y : F
 /-- The difference between a vector opening `(w, μ)` of the verifier's `P` and the honest
 `(l(x), r(x), α + ρ x)` determined by openings of `A` and `S`, as coefficients on
 `(gVec, hVec, h)`. -/
-private def disc (o : ASOpening F k) (y : Fˣ) (z x μ : F) (w : IPAWitness F (2 ^ k)) :
+@[expose] def disc (o : ASOpening F k) (y : Fˣ) (z x μ : F) (w : IPAWitness F (2 ^ k)) :
     IPABasisDecomp F (2 ^ k) :=
   ⟨w.a - lVec o.aL o.sL z x,
     (fun i => w.b i * (y⁻¹ : Fˣ).val ^ (i : ℕ)) -
@@ -796,7 +803,7 @@ private theorem eq_of_disc_eq_zero {o : ASOpening F k} {y : Fˣ} {z x μ : F}
   exact mul_right_cancel₀ (pow_ne_zero _ (y⁻¹).ne_zero) hi
 
 /-- Lagrange weights extracting the constant coefficient of a quadratic from three values. -/
-private def lagrange (x : Fin 3 → F) : Fin 3 → F :=
+@[expose] def lagrange (x : Fin 3 → F) : Fin 3 → F :=
   ![x 1 * x 2 / ((x 0 - x 1) * (x 0 - x 2)), x 0 * x 2 / ((x 1 - x 0) * (x 1 - x 2)),
     x 0 * x 1 / ((x 2 - x 0) * (x 2 - x 1))]
 
@@ -864,21 +871,22 @@ namespace Tree
 variable (t : Tree F G k (IPAWitness F (2 ^ k)))
 
 /-- Openings of `A` and `S` from the first two leaves. -/
-private def asOpening : ASOpening F k :=
-  openingOfTwo (t.y (j₀ k)) (t.z (j₀ k) 0) (t.x (j₀ k) 0 0) (t.x (j₀ k) 0 1)
-    (t.leaf (j₀ k) 0 0).μ (t.leaf (j₀ k) 0 1).μ (t.leaf (j₀ k) 0 0).vec (t.leaf (j₀ k) 0 1).vec
+@[expose] def asOpening : ASOpening F k :=
+  let j0 : Fin (2 ^ k) := ⟨0, Nat.two_pow_pos k⟩
+  openingOfTwo (t.y j0) (t.z j0 0) (t.x j0 0 0) (t.x j0 0 1)
+    (t.leaf j0 0 0).μ (t.leaf j0 0 1).μ (t.leaf j0 0 0).vec (t.leaf j0 0 1).vec
 
 /-- Discrepancy of leaf `(j, m, s)` from the honest opening. -/
-private def discAt (j : Fin (2 ^ k)) (m s : Fin 3) : IPABasisDecomp F (2 ^ k) :=
+@[expose] def discAt (j : Fin (2 ^ k)) (m s : Fin 3) : IPABasisDecomp F (2 ^ k) :=
   disc t.asOpening (t.y j) (t.z j m) (t.x j m s) (t.leaf j m s).μ (t.leaf j m s).vec
 
 /-- Value opening `v = z⁻² (t₀ - δ)` at `(y, z)` indexed by `(j, m)`. -/
-private def vAt (j : Fin (2 ^ k)) (m : Fin 3) : F :=
+@[expose] def vAt (j : Fin (2 ^ k)) (m : Fin 3) : F :=
   ((t.z j m : F) ^ 2)⁻¹ *
     (t0 t.asOpening.aL t.asOpening.aR (t.y j) (t.z j m) - delta (2 ^ k) (t.y j : F) (t.z j m))
 
 /-- Blinding opening `γ = z⁻² ∑ λₛ τₓₛ` at `(y, z)` indexed by `(j, m)`. -/
-private def γAt (j : Fin (2 ^ k)) (m : Fin 3) : F :=
+@[expose] def γAt (j : Fin (2 ^ k)) (m : Fin 3) : F :=
   ((t.z j m : F) ^ 2)⁻¹ * ∑ s, lagrange (t.x j m) s * (t.leaf j m s).τx
 
 private theorem asOpening_spec {pp : Params G k} {V : G} (ht : t.Accepts pp V pp.OpensVec) :
@@ -887,7 +895,8 @@ private theorem asOpening_spec {pp : Params G k} {V : G} (ht : t.Accepts pp V pp
   obtain ⟨-, -, h₁⟩ := ht (j₀ k) 0 1
   exact openingOfTwo_spec pp ((t.x_injective (j₀ k) 0).ne (by decide : (0 : Fin 3) ≠ 1)) h₀ h₁
 
-private theorem ipaBasisCommit_discAt {pp : Params G k} {V : G}
+/-- The discrepancy at leaf `(j, m, s)` commits to `0` under `(gVec, hVec, h)`. -/
+theorem ipaBasisCommit_discAt {pp : Params G k} {V : G}
     (ht : t.Accepts pp V pp.OpensVec) (j : Fin (2 ^ k)) (m s : Fin 3) :
     ipaBasisCommit (⟨pp.gVec, pp.hVec, pp.h⟩ : IPAGens F G (2 ^ k)) (t.discAt j m s) = 0 := by
   obtain ⟨hA, hS⟩ := t.asOpening_spec ht
@@ -895,7 +904,8 @@ private theorem ipaBasisCommit_discAt {pp : Params G k} {V : G}
   rw [hA, hS] at h
   exact ipaBasisCommit_disc pp _ h
 
-private theorem eq_vAt_γAt {pp : Params G k} {V : G} (ht : t.Accepts pp V pp.OpensVec)
+/-- When all three leaves at `(j, m)` have zero discrepancy, `(vAt j m, γAt j m)` opens `V`. -/
+theorem eq_vAt_γAt {pp : Params G k} {V : G} (ht : t.Accepts pp V pp.OpensVec)
     {j : Fin (2 ^ k)} {m : Fin 3} (hdisc : ∀ s, t.discAt j m s = ⟨0, 0, 0⟩) :
     V = t.vAt j m • pp.g + t.γAt j m • pp.h := by
   have hz : ((t.z j m : F) ^ 2)⁻¹ * (t.z j m : F) ^ 2 = 1 :=
@@ -909,10 +919,12 @@ private theorem eq_vAt_γAt {pp : Params G k} {V : G} (ht : t.Accepts pp V pp.Op
   linear_combination (norm := module) ((t.z j m : F) ^ 2)⁻¹ • hV - hz • V
 
 omit [AddCommGroup G] [Module F G] in
-private theorem isBitDecomp_vAt (hconst : ∀ j m, t.vAt j m = t.vAt (j₀ k) 0) :
-    IsBitDecomp (t.vAt (j₀ k) 0) t.asOpening.aL t.asOpening.aR := by
+/-- If `vAt j m` is constant across all `(j, m)`, then `asOpening` is a bit decomposition of it. -/
+theorem isBitDecomp_vAt
+    (hconst : ∀ j m, t.vAt j m = t.vAt ⟨0, Nat.two_pow_pos k⟩ 0) :
+    IsBitDecomp (t.vAt ⟨0, Nat.two_pow_pos k⟩ 0) t.asOpening.aL t.asOpening.aR := by
   have hb (j : Fin (2 ^ k)) := bitSums_of_three_z (aR := t.asOpening.aR) (y := t.y j)
-    (v := t.vAt (j₀ k) 0) (t.z_injective j) fun m => by
+    (v := t.vAt ⟨0, Nat.two_pow_pos k⟩ 0) (t.z_injective j) fun m => by
       rw [← hconst j m, vAt, ← mul_assoc,
         mul_inv_cancel₀ (pow_ne_zero 2 (t.z j m).ne_zero), one_mul]
   have hy : Function.Injective fun j => (t.y j : F) := fun _ _ h => t.y_injective (Units.ext h)

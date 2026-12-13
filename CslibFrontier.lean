@@ -5715,6 +5715,7 @@ public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
 public import CslibFrontier.Foundations.BooleanAnalysis.CorrelationImmunity
 public import CslibFrontier.MachineLearning.PACLearning.Halfspaces
+public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Offset
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
 public import CslibFrontier.Algorithms.Lean.Palindrome.Eertree
@@ -10520,6 +10521,7 @@ public import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
+public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.TreeExtract
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations.Degree
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocol
