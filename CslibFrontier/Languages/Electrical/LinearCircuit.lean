@@ -244,26 +244,30 @@ end Netlist
 
 section Rows
 
-variable {n nb : ℕ} (φ : Fin n → ℝ) (i : Fin nb → ℝ)
+variable {K : Type*} [DivisionRing K] {n nb : ℕ} (φ : Fin n → K) (i : Fin nb → K)
 
 private theorem sum_indicator_eq_potential (p : ℕ) :
-    ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : ℝ) * φ j = potential φ p := by
+    ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : K) * φ j = potential φ p := by
   rw [potential_eq_sum]
   exact Finset.sum_congr rfl fun j _ => by split_ifs <;> simp
 
-private theorem sum_vrow (p q : ℕ) :
-    ∑ j : Fin (n + nb), (vrow n p q j : ℝ) * Fin.append φ i j = potential φ p - potential φ q := by
+/-- The voltage row `vrow n p q` applied to the unknowns `(φ, i)` is the voltage
+`φ_p - φ_q`, over any division ring. -/
+theorem sum_vrow (p q : ℕ) :
+    ∑ j : Fin (n + nb), (vrow n p q j : K) * Fin.append φ i j = potential φ p - potential φ q := by
   rw [Fin.sum_univ_add, Finset.sum_eq_zero (s := Finset.univ) (f := fun j : Fin nb =>
-    (vrow n p q (Fin.natAdd n j) : ℝ) * Fin.append φ i (Fin.natAdd n j)), add_zero,
+    (vrow n p q (Fin.natAdd n j) : K) * Fin.append φ i (Fin.natAdd n j)), add_zero,
     ← sum_indicator_eq_potential φ p, ← sum_indicator_eq_potential φ q, ← Finset.sum_sub_distrib]
   · refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Fin.append_left, vrow, Fin.val_castAdd, j.is_lt, ↓reduceIte, Rat.cast_sub,
-      sub_mul]
+    simp only [Fin.append_left, vrow, Fin.val_castAdd, j.is_lt, ↓reduceIte]
+    split_ifs <;> simp
   · intro j _
     simp [vrow]
 
-private theorem sum_crow (b : Fin nb) :
-    ∑ j : Fin (n + nb), (crow n b j : ℝ) * Fin.append φ i j = i b := by
+/-- The current row `crow n b` applied to the unknowns `(φ, i)` is the current `i b`, over any
+division ring. -/
+theorem sum_crow (b : Fin nb) :
+    ∑ j : Fin (n + nb), (crow n b j : K) * Fin.append φ i j = i b := by
   rw [Fin.sum_univ_add, Finset.sum_eq_zero, zero_add, Finset.sum_eq_single b]
   · simp [crow]
   · intro j _ hj
