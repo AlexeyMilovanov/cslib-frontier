@@ -8519,6 +8519,7 @@ public import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Parity
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Completeness
 public import CslibFrontier.Computability.Geometry.Orthogonal.Subdivision
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixPowers
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsGuards
 public import CslibFrontier.Foundations.Data.Nat.TwoAdicInterval
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.DomDfsStep
