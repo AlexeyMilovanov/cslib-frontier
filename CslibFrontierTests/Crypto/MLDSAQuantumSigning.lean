@@ -22,13 +22,27 @@ meta import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 
 Concrete bit-level checks for pure-mode formatting vs private nonce overlap, expansion-hit
 filtering, terminal write replay, SHAKE128/SHAKE256 wire order, commitment-address collision with
-mask seeds, query-cancellation invariance, independent SHAKE variants, and `MessagesFit` boundary.
+mask seeds, query-cancellation invariance, independent SHAKE variants, `MessagesFit` boundary,
+and cross-`module` unfolding of the ideal signing-mask box and public signing simulator.
 -/
 
 set_option linter.privateModule false
 set_option linter.hashCommand false
 
 open Cslib Cslib.Crypto Cslib.Crypto.MLDSA.FIPS204 Cslib.Quantum Cslib.Probability
+
+-- The ideal signing-mask box and the public simulator's finishing step unfold across the
+-- `module` boundary down to their coefficient intervals and verifier checks, for every public key.
+example (P : MLDSA.Params) (x : Fin P.ℓ → Fin P.n → ZMod P.q) :
+    x ∈ MLDSA.signingMaskSet P ↔
+      ∀ i j, ∃ z : ℤ, (1 - (P.γ₁ : ℤ) ≤ z ∧ z ≤ P.γ₁) ∧ (z : ZMod P.q) = x i j := by
+  simp [MLDSA.signingMaskSet, MLDSA.intervalVectors, Fintype.mem_piFinset]
+
+example (P : MLDSA.Params) (d ω : ℕ) (pk : MLDSA.PublicKey P) (c : Fin P.n → ZMod P.q)
+    (z : Fin P.ℓ → Fin P.n → ZMod P.q)
+    (h : ¬ MLDSA.LowBitsShort P (MLDSA.verifierCommitment P pk z c)) :
+    MLDSA.finishSimulatedAttempt P d ω pk c z = none := by
+  simp [MLDSA.finishSimulatedAttempt, h]
 
 -- FIPS 204 commitment address widths and little-endian byte/bit boundary.
 example : [Level.mlDSA44, .mlDSA65, .mlDSA87].map Level.commitmentInputBits =
