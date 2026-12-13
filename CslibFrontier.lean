@@ -6511,6 +6511,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Arith.MatMul
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.Gleason
 public import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.MatrixCSR
+public import CslibFrontier.Foundations.Combinatorics.Additive.PartialAdditiveTable
 public import CslibFrontier.Foundations.Data.BitString.CoverCoding
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.Correctness
 public import CslibFrontier.Computability.Complexity.Problems.CSP.ExactArity

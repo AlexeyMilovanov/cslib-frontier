@@ -76,7 +76,8 @@ namespace Cslib.GreedySumset
 
 variable {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι]
 
-private theorem zero_count [DecidableEq ι] (v : ι → ZMod p) (hv : v ≠ 0) (k : ℕ) :
+/-- Exactly one in every `p ^ k` matrices kills a given nonzero vector. -/
+public theorem zero_count [DecidableEq ι] (v : ι → ZMod p) (hv : v ≠ 0) (k : ℕ) :
     #{M : Matrix (Fin k) ι (ZMod p) | M *ᵥ v = 0} * p ^ k =
       Fintype.card (Matrix (Fin k) ι (ZMod p)) := by
   have hr : #{M : Fin k → ι → ZMod p | ∀ i, M i ⬝ᵥ v = 0} = #{r | r ⬝ᵥ v = 0} ^ k := by

@@ -215,7 +215,10 @@ private theorem high_digit (a b c : ZMod 4) (h : a + b + c = 0) :
   decide
 
 omit [DecidableEq E] in
-private theorem translate {H R : Type*} [AddCommGroup H] [Fintype H] [Fintype R] [Nonempty R]
+/-- Some zero-sum translate of a full-table induced matching captures at least
+the average number of indexed triples, counting repetitions. -/
+public theorem translate_template {H R : Type*} [AddCommGroup H] [Fintype H]
+    [Fintype R] [Nonempty R]
     (S : Finset E) (f : Fin 3 → E → H) (hf : ∀ i, f 0 i + f 1 i + f 2 i = 0)
     (y : Fin 3 → R → H) (ht : ∀ i j k, y 0 i + y 1 j + y 2 k = 0 ↔ i = j ∧ j = k) :
     ∃ U ⊆ S, #S * Fintype.card R ≤ #U * Fintype.card H ^ 2 ∧
@@ -282,7 +285,7 @@ private theorem extract {H R : Type*} [AddCommGroup H] [Fintype H] [Fintype R] [
     (y : Fin 3 → R → H) (ht : ∀ i j k, y 0 i + y 1 j + y 2 k = 0 ↔ i = j ∧ j = k) :
     ∃ U ⊆ S, #S * Fintype.card R ≤ #U * Fintype.card H ^ 2 ∧
       ∀ a, ∀ i : Fin 3 → E, (∀ v, i v ∈ U) → (∀ v, x v (i v) = x v a) → ∀ v, i v = a := by
-  obtain ⟨U, hu, hn, g, c, hg, hc⟩ := translate S (fun v i => d (q i) v (x v i)) hd y ht
+  obtain ⟨U, hu, hn, g, c, hg, hc⟩ := translate_template S (fun v i => d (q i) v (x v i)) hd y ht
   exact ⟨U, hu, hn, pack x q d hd A B J U (hu.trans hS) hi
     (fun a i h => hl a i (fun v => hu (h v))) (fun a i h => hh a i (fun v => hu (h v)))
     g hg c hc⟩
