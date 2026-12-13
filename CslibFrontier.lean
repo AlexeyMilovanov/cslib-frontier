@@ -2552,6 +2552,7 @@ public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
 public import CslibFrontier.Computability.Streaming.GapHamming.OneWay
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Spec
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
+public import CslibFrontier.Probability.KLocality.PositiveQuadraticLifts
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.Consistency
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomization

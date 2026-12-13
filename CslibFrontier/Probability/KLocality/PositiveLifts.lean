@@ -115,6 +115,20 @@ private theorem exists_missing_value [Finite H] (z : H → K) (hz : ∀ i, 0 < z
     exact ⟨i, fun k => ((hi k (Finset.mem_univ k)).trans_lt
       (mul_lt_mul_of_pos_right h (hz i))).ne⟩
 
+/-- Positive weights contain a positive fiber of the `a`-rescaled points that avoids every
+`b`-rescaled point, provided `a ≠ b`. This is the shared separation step in the positive
+hidden-state bounds. -/
+theorem exists_positive_fiber_avoiding_rescale (p z : H → K)
+    (hp : ∀ i, 0 < p i) (hz : ∀ i, 0 < z i) {a b : K} (hab : a ≠ b) :
+    ∃ c, (∀ i, b * z i ≠ c) ∧ 0 < ∑ i, if a * z i = c then p i else 0 := by
+  obtain ⟨i, hi⟩ := exists_missing_value z hz hab
+  refine ⟨a * z i, hi, Finset.sum_pos' ?_ ⟨i, Finset.mem_univ _, by simpa using hp i⟩⟩
+  intro k _
+  change 0 ≤ if a * z k = a * z i then p k else 0
+  split
+  · exact (hp k).le
+  · exact le_rfl
+
 private theorem shift_bound (p q : H → K) (x : H → J → K) (a b : J → K) (s : Finset J)
     (hp : ∀ i, 0 < p i) (hx : ∀ i j, j ∈ s → 0 < x i j) (hne : ∀ j ∈ s, a j ≠ b j)
     (heq : ∀ t ⊆ s, (∑ i, p i * ∏ j ∈ t, (a j * x i j)) =
@@ -130,16 +144,12 @@ private theorem shift_bound (p q : H → K) (x : H → J → K) (a b : J → K) 
     simp only [Fintype.sum_sum_type, w, z, Sum.elim_inl, Sum.elim_inr, neg_mul,
       Finset.sum_neg_distrib, heq t ht, add_neg_cancel]
   · intro j hj
-    obtain ⟨i, hi⟩ := exists_missing_value (fun k => x k j) (fun k => hx k j hj) (hne j hj)
-    refine ⟨a j * x i j, ?_⟩
-    simp only [Fintype.sum_sum_type, w, z, Sum.elim_inl, Sum.elim_inr, hi, ↓reduceIte,
+    obtain ⟨c, hc, hpos⟩ := exists_positive_fiber_avoiding_rescale p (fun k => x k j) hp
+      (fun k => hx k j hj) (hne j hj)
+    refine ⟨c, ?_⟩
+    simp only [Fintype.sum_sum_type, w, z, Sum.elim_inl, Sum.elim_inr, hc, ↓reduceIte,
       Finset.sum_const_zero, add_zero]
-    refine ne_of_gt (Finset.sum_pos' ?_ ⟨i, Finset.mem_univ _, by simpa using hp i⟩)
-    intro k _
-    change 0 ≤ if a j * x k j = a j * x i j then p k else 0
-    split
-    · exact (hp k).le
-    · exact le_rfl
+    exact ne_of_gt hpos
 
 /-- An original hidden-state bound for exact multiplicative odds. If the ratio of the two
 visible masses at fixed `u` is a product over selected data bits (up to a row constant),
