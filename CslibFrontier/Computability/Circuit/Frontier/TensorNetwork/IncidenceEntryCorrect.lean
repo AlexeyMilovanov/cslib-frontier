@@ -182,7 +182,7 @@ theorem nodup_pairInc (J g h : ℕ) (sys : List (List (List ℕ))) : (pairInc J 
   exact List.Nodup.filter _ (nodup_sortDedup _)
 
 private theorem rowBlocks_nodup (J g : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) :
-    ((rowBlocks J sys d g).flatMap Prod.fst).Nodup := by
+    ((rowBlocks J sys d g).flatMap Block.incidences).Nodup := by
   rw [rowBlocks, List.flatMap_map]
   apply List.nodup_flatMap.mpr
   constructor

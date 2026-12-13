@@ -131,7 +131,7 @@ private theorem vertexValue_row (P ℓ J : ℕ) (sys : List (List (List ℕ))) (
     let r := wireIndex (blockWidth J sys d) word
     vertexValue P ℓ word (rowVertex P ℓ J sys d g) =
       if ∀ h : Fin J, let b := finProdFinEquiv (g, h)
-        r b < (blk b).1.length.choose (blk b).2 then
+        r b < (blk b).incidences.length.choose (blk b).selected then
         rowFactor P ℓ J sys g (univ.biUnion fun h : Fin J =>
           wireSubset J sys d word (finProdFinEquiv (g, h)))
       else 0 := by
@@ -184,7 +184,7 @@ theorem truncNatHom_polyContraction_network_eq_sum_blockSubsets (P ℓ J K s n :
     (hcan : ∀ eq ∈ sys, IsCanonicalEquation eq) :
     let blk := incidenceBlock J sys d
     truncNatHom P ℓ ((network P ℓ J K s n sys d).2.polyContraction incEntry) =
-      ∑ S : (b : Fin (J * J)) → ↥((blk b).1.toFinset.powersetCard (blk b).2),
+      ∑ S : (b : Fin (J * J)) → ↥((blk b).incidences.toFinset.powersetCard (blk b).selected),
         blockChoiceWeight P ℓ J n sys (fun b => (S b).val) := by
   intro blk
   have hs := sum_wireIndices_eq_sum_blockSubsets (J * J) blk (blockWidth J sys d)
@@ -196,7 +196,7 @@ theorem truncNatHom_polyContraction_network_eq_sum_blockSubsets (P ℓ J K s n :
   refine Eq.trans (sum_congr rfl fun x _ => ?_) hs
   let w := List.ofFn x
   let good (b : Fin (J * J)) :=
-    wireIndex (blockWidth J sys d) w b < (blk b).1.length.choose (blk b).2
+    wireIndex (blockWidth J sys d) w b < (blk b).incidences.length.choose (blk b).selected
   change _ = if ∀ b, good b then _ else _
   simp only [List.prod_map_range, vertexValue_row _ _ _ _ _ _ _ hcan, vertexValue_column]
   by_cases hall : ∀ b, good b

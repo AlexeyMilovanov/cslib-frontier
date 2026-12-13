@@ -15,10 +15,10 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwo
 /-!
 # Tests for the incidence network and entries of Lemma D.2
 
-`enc_structure` word-preservation guards (`encRowDesc`, `encColDesc`, `encRowCtx`), hand-checked
-row/column entries (including sign cancellations and invalid-index / empty-monomial boundaries),
-array indexing (including zero-group, unit-radix, and dead-array boundaries), zero-width block
-indexing, and assignment counting edge cases.
+`enc_structure` word-preservation guards (`encBlock`, `encRowDesc`, `encColDesc`, `encRowCtx`),
+hand-checked row/column entries (including sign cancellations and invalid-index / empty-monomial
+boundaries), array indexing (including zero-group, unit-radix, and dead-array boundaries),
+zero-width block indexing, and assignment counting edge cases.
 -/
 
 set_option linter.privateModule false
@@ -28,6 +28,9 @@ namespace CslibFrontierTests.Computability.Circuit.Frontier.TensorNetworkInciden
 open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.IncidenceNetwork Turing.MultiTapeTM
 
 /-! ### `enc_structure` word-preservation guards -/
+
+example (b : Block) : encBlock b =
+    encProd encIncidences encUnary (b.incidences, b.selected) := rfl
 
 example (r : RowDesc) : encRowDesc r =
     encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat)))
@@ -43,10 +46,10 @@ example (ctx : RowCtx) : encRowCtx ctx =
 
 /-! ### Entries and sign cancellation -/
 
-private abbrev b₁ : Block := ([(0, 0), (0, 1)], 1)
-private abbrev b₂ : Block := ([(1, 0), (1, 1), (1, 2)], 2)
+private abbrev b₁ : Block := ⟨[(0, 0), (0, 1)], 1⟩
+private abbrev b₂ : Block := ⟨[(1, 0), (1, 1), (1, 2)], 2⟩
 private abbrev entrySys : List (List (List ℕ)) := [[[0], [1]], [[2], [2, 3]]]
-private abbrev blk : Block := ([(0, 0), (0, 1), (1, 2), (1, 3)], 3)
+private abbrev blk : Block := ⟨[(0, 0), (0, 1), (1, 2), (1, 3)], 3⟩
 private abbrev row : RowDesc := ⟨4, 2, entrySys, [blk]⟩
 
 example : blockWires b₁ = 1 ∧ blockWires b₂ = 2 ∧

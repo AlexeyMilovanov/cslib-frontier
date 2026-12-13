@@ -87,8 +87,8 @@ private theorem blockWidth_pt {J b : α → ℕ} {sys : α → List (List (List 
     (hb : ComputableInPolyTime b input encUnary) :
     ComputableInPolyTime (fun x => blockWidth (J x) (sys x) (d x) (b x)) input encUnary :=
   blockWires_polyTime.comp (by polytime : ComputableInPolyTime
-    (fun x => (pairInc (J x) (sys x) (b x / J x) (b x % J x),
-      (d x).getD ((b x / J x) * J x + b x % J x) 0)) input encBlock)
+    (fun x => Block.mk (pairInc (J x) (sys x) (b x / J x) (b x % J x))
+      ((d x).getD ((b x / J x) * J x + b x % J x) 0)) input encBlock)
 
 @[local fun_prop]
 private theorem blockRange_pt {J b : α → ℕ} {sys : α → List (List (List ℕ))} {d : α → List ℕ}

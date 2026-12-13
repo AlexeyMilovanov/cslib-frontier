@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-!
 # The entries of the incidence network of Lemma D.2
@@ -80,7 +80,7 @@ open GaloisRingArith Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 
 /-- **The number of index wires of a block** of `N` incidences with `d` selected:
 `⌈log₂ C(N, d)⌉`. -/
-@[expose] def blockWires (b : Block) : ℕ := Nat.clog 2 (b.1.length.choose b.2)
+@[expose] def blockWires (b : Block) : ℕ := Nat.clog 2 (b.incidences.length.choose b.selected)
 
 /-- One step of reading the indices: the next `blockWires b` bits, read little-endian. -/
 @[expose] def indexStep (st : List Bool × List ℕ) (b : Block) : List Bool × List ℕ :=
@@ -93,7 +93,7 @@ open GaloisRingArith Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 /-- **The incidences of a block selected by an index**: those at the `true` positions of the
 combination of that rank. -/
 @[expose] def selectBlock (b : Block) (ι : ℕ) : List (ℕ × ℕ) :=
-  ((b.1.zip (unrankCombination b.1.length b.2 ι)).filter (·.2)).map (·.1)
+  ((b.incidences.zip (unrankCombination b.incidences.length b.selected ι)).filter (·.2)).map (·.1)
 
 /-- **The selected incidences** of the blocks at the indices. -/
 @[expose] def selected (blocks : List Block) (idx : List ℕ) : List (ℕ × ℕ) :=
@@ -102,7 +102,7 @@ combination of that rank. -/
 /-- **Valid indices**: the index of every block of `N` incidences with `d` selected is below
 `C(N, d)`. -/
 @[expose] def validIndices (blocks : List Block) (idx : List ℕ) : Bool :=
-  (blocks.zip idx).all fun ((incs, d), ι) => decide (ι < incs.length.choose d)
+  (blocks.zip idx).all fun (b, ι) => decide (ι < b.incidences.length.choose b.selected)
 
 /-! ### Rows -/
 
@@ -208,8 +208,11 @@ variables selected by no incidence. -/
 and a variable `v` of its scope: the framed pairs, both numbers in binary. -/
 abbrev encIncidences : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
 
-/-- The encoding of a block: its incidences (`encIncidences`) and its selected number in unary. -/
-abbrev encBlock : Block ↪ List Bool := encProd encIncidences encUnary
+/-- The encoding of a block: its incidences (`encIncidences`, framed) and its selected number in
+unary, in that order. -/
+enc_structure encBlock : Block where
+  incidences : encIncidences,
+  selected : encUnary
 
 /-- Unary precision `P`, unary truncation order `ℓ`, sparse tests and incidence blocks, in that
 order; the first three fields are framed. -/
@@ -257,21 +260,21 @@ theorem length_blockIndices (blocks : List Block) (bs : List Bool) :
 /-- The subsets selected by the combination indices form a sublist of the original block
 incidences in block order. This holds even for invalid indices. -/
 theorem selected_sublist (blocks : List Block) (idx : List ℕ) :
-    (selected blocks idx).Sublist (blocks.flatMap Prod.fst) := by
+    (selected blocks idx).Sublist (blocks.flatMap Block.incidences) := by
   induction blocks generalizing idx with
   | nil => simp [selected]
   | cons b bs ih =>
     cases idx with
     | nil => simp [selected]
     | cons i idx =>
-      have h := (List.filter_sublist (l := b.1.zip (unrankCombination b.1.length b.2 i))
-        (p := Prod.snd)).map Prod.fst
+      have h := (List.filter_sublist (p := Prod.snd)
+        (l := b.incidences.zip (unrankCombination b.incidences.length b.selected i))).map Prod.fst
       rw [List.map_fst_zip (by simp [length_unrankCombination])] at h
       exact h.append (ih idx)
 
 /-- The selected incidences are at most the incidences of the blocks. -/
 theorem length_selected_le (blocks : List Block) (idx : List ℕ) :
-    (selected blocks idx).length ≤ (blocks.map fun b => b.1.length).sum := by
+    (selected blocks idx).length ≤ (blocks.map fun b => b.incidences.length).sum := by
   simpa [List.length_flatMap, Function.comp_def] using (selected_sublist blocks idx).length_le
 
 end Cslib.Circuits.Frontier.IncidenceNetwork

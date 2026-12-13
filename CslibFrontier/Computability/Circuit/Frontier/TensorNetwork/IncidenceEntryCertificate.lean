@@ -232,7 +232,7 @@ noncomputable def rowCertificate :
 
 /-- The incidences of the blocks of a row descriptor. -/
 @[expose] def rowInc : RowDesc → ℕ
-  | ⟨_, _, _, blocks⟩ => (blocks.map fun b => b.1.length).sum
+  | ⟨_, _, _, blocks⟩ => (blocks.map fun b => b.incidences.length).sum
 
 /-- **The entries of rows in time `2 ^ N` times a polynomial and polynomial space**, for `N` the
 incidences of the blocks. -/
