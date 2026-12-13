@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.PermutationTable
+import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Executable port pairs for wrapped de Bruijn routing
@@ -25,6 +28,8 @@ all routing words.
 
 * `Cslib.PCP.wrappedDeBruijnCopyChainPairs_spec`: the bounded, injective endpoint
   lists match the ports of the word-indexed copy-chain circuit.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainPairs`: native port-pair
+  emission from the unary width, binary input count and framed gate rows.
 * `Cslib.PCP.wrappedDeBruijnCopyChainTable_spec`: the completed table routes each
   occupied pin to its supplying port.
 -/
@@ -34,21 +39,71 @@ public section
 namespace Cslib.PCP
 
 open Cslib.Circuits.Boolean
+open Turing.MultiTapeTM ComputableInPolyTime
 
 private def pinIndex (n : ℕ) : Fin (n * 2) ≃ Fin n × Bool :=
   finProdFinEquiv.symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
 
-private def portPair (highBit inputs : ℕ) (rows : List CopyChainGateRow)
-    (pin : Fin rows.length × Bool) : ℕ × ℕ :=
-  let supply := rows[pin.1.val].supply pin.2
-  (4 * (inputs + pin.1.val) + pin.2.toNat, supply.1 + highBit * supply.2.toNat)
+private def portPair (highBit label : ℕ) (row : CopyChainGateRow) (pin : Bool) : ℕ × ℕ :=
+  let supply := row.supply pin
+  (4 * label + pin.toNat, supply.1 + highBit * supply.2.toNat)
+
+private def rowPairs (highBit label : ℕ) (row : CopyChainGateRow) : List (ℕ × ℕ) :=
+  [portPair highBit label row false, portPair highBit label row true]
 
 /-- List the endpoint pairs in row order, with the zero pin before the one pin.
 The words have `width` label bits and two additional port bits. -/
 def wrappedDeBruijnCopyChainPairs (width inputs : ℕ) (rows : List CopyChainGateRow) :
     List (ℕ × ℕ) :=
   let highBit := 2 ^ (width + 1)
-  List.ofFn (portPair highBit inputs rows ∘ pinIndex rows.length)
+  rows.zipIdx.flatMap fun (row, i) => rowPairs highBit (inputs + i) row
+
+private theorem wrappedDeBruijnCopyChainPairs_eq_ofFn (width inputs : ℕ)
+    (rows : List CopyChainGateRow) :
+    wrappedDeBruijnCopyChainPairs width inputs rows = List.ofFn (fun i =>
+      let pin := pinIndex rows.length i
+      portPair (2 ^ (width + 1)) (inputs + pin.1.val) rows[pin.1.val] pin.2) := by
+  let block (i : ℕ) (row : CopyChainGateRow) := rowPairs (2 ^ (width + 1)) (inputs + i) row
+  have hblock (i : Fin rows.length) : block i.val rows[i] =
+      List.ofFn (fun j : Fin 2 =>
+        portPair (2 ^ (width + 1)) (inputs + i.val) rows[i] (finTwoEquiv j)) := rfl
+  calc
+    wrappedDeBruijnCopyChainPairs width inputs rows = (rows.mapIdx block).flatten := by
+      simp only [wrappedDeBruijnCopyChainPairs, List.mapIdx_eq_zipIdx_map,
+        List.flatten_eq_flatMap, List.flatMap_map, block, id_eq]
+    _ = _ := by
+      rw [List.mapIdx_eq_mapFinIdx, List.mapFinIdx_eq_ofFn, List.ofFn_eq_map,
+        List.flatten_eq_flatMap, List.flatMap_map]
+      simp only [id_eq, hblock, List.flatMap_ofFn_prod]
+      rfl
+
+/-- Emit the port pairs in native polynomial time from the unary label width, binary input
+count and framed gate rows. The high port bit is computed once, in binary, before scanning
+the rows. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainPairs :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnCopyChainPairs x.1 x.2.1 x.2.2)
+      (encProd encUnary (encProd encNat (encList encCopyChainGateRow)))
+      (encList (encProd encNat encNat)) := by
+  let encRows := encList encCopyChainGateRow
+  let encIn := encProd encUnary (encProd encNat encRows)
+  have hwidth : ComputableInPolyTime (fun x => x.1 + 1) encIn encUnary := by polytime [encIn]
+  have hinputs : ComputableInPolyTime (fun x => x.2.1) encIn encNat := by polytime [encIn]
+  have hrows : ComputableInPolyTime (fun x => x.2.2) encIn encRows := by polytime [encIn]
+  unfold wrappedDeBruijnCopyChainPairs
+  refine flatMapWith
+    (f := fun x : (ℕ × ℕ) × (CopyChainGateRow × ℕ) =>
+      rowPairs x.1.1 (x.1.2 + x.2.2) x.2.1)
+    (encP := encProd encNat encNat) (encA := encProd encCopyChainGateRow encUnary)
+    ?_ ((binary_two_pow.comp hwidth).prod hinputs) ((zipIdx encCopyChainGateRow).comp hrows)
+  let encEntry := encProd (encProd encNat encNat) (encProd encCopyChainGateRow encUnary)
+  have hlabel : ComputableInPolyTime (fun x => x.1.2 + x.2.2) encEntry encNat :=
+    binary_add' (by polytime [encEntry]) (unary_to_binary.comp (by polytime [encEntry]))
+  have hbase : ComputableInPolyTime (fun x => 4 * (x.1.2 + x.2.2)) encEntry encNat :=
+    binary_mul' (const 4) hlabel
+  simp only [rowPairs, portPair, CopyChainGateRow.supply, Bool.false_eq_true, ite_false,
+    ite_true, Bool.toNat_false, Bool.toNat_true, Nat.add_zero]
+  polytime
 
 local notation "wordIndex" => (fun n : ℕ =>
   Equiv.trans (Equiv.piCongrRight fun _ : Fin n => RingEquiv.toEquiv BitString.bitEquiv)
@@ -104,7 +159,7 @@ theorem wrappedDeBruijnCopyChainPairs_spec {width : ℕ} (inputs : ℕ)
   let dst := (wrappedDeBruijnGateOutputWord width).trans (wordIndex (width + 2)).toEmbedding
   let fromPin (p : {g // (gate g).isSome} × ZMod 2) := src (p.1.val, p.2)
   have he (p : Fin rows.length × Bool) :
-      portPair (2 ^ (width + 1)) inputs rows p =
+      portPair (2 ^ (width + 1)) (inputs + p.1.val) rows[p.1.val] p.2 =
         ((fromPin (pin p)).val, (dst (supply (pin p))).val) := by
     have hs := copyChainWordSupply_at (wordIndex width) inputs gates hargs hroom p.1 (pin p).2
     change ((wordIndex width (supply (pin p)).1).val,
@@ -125,7 +180,8 @@ theorem wrappedDeBruijnCopyChainPairs_spec {width : ℕ} (inputs : ℕ)
   have hpairs : pairs = List.ofFn (fun i =>
       let p := pin (pinIndex rows.length i)
       ((fromPin p).val, (dst (supply p)).val)) := by
-    unfold pairs wrappedDeBruijnCopyChainPairs
+    unfold pairs
+    rw [wrappedDeBruijnCopyChainPairs_eq_ofFn]
     exact congrArg List.ofFn (funext fun i => he (pinIndex rows.length i))
   rw [hpairs, List.map_ofFn, List.map_ofFn]
   simp only [List.mem_ofFn]
