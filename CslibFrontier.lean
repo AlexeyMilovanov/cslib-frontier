@@ -587,6 +587,7 @@ public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Expansion
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Spec
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Positive
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshSelectors
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Laws
