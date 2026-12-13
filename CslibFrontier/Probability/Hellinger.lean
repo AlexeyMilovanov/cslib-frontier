@@ -17,6 +17,7 @@ public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -529,11 +530,9 @@ theorem sq_sqrt_mean_sub_le {α : Type*} [Fintype α] (p : PMF α) (a b : α →
 @[expose] noncomputable def sqSqrtDiffAt {β : Type*} (b : β) (p q : PMF β) : ℝ :=
   (√((p b).toReal) - √((q b).toReal)) ^ 2
 
-private lemma sqSqrtDiffAt_nonneg {β : Type*} (b : β) (p q : PMF β) :
-    0 ≤ sqSqrtDiffAt b p q := sq_nonneg _
-
-private lemma sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
-    sqSqrtDiffAt b p q ≤ 1 := by
+private lemma abs_sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
+    |sqSqrtDiffAt b p q| ≤ 1 := by
+  rw [abs_of_nonneg (sq_nonneg _)]
   have hp0 : 0 ≤ √((p b).toReal) := Real.sqrt_nonneg _
   have hq0 : 0 ≤ √((q b).toReal) := Real.sqrt_nonneg _
   have hp1 : √((p b).toReal) ≤ 1 := Real.sqrt_le_one.mpr (toReal_apply_le_one p b)
@@ -541,25 +540,20 @@ private lemma sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
   rw [sqSqrtDiffAt, sq_le_one_iff_abs_le_one, abs_le]
   constructor <;> linarith
 
-private lemma summable_toReal_mul_of_le_one {α : Type*} (p : PMF α) {f : α → ℝ}
-    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
-    Summable fun a => (p a).toReal * f a :=
-  (summable_toReal p).of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hf0 a))
-    fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf1 a)
-
 /-- Mixing contracts `sqSqrtDiffAt`: single-outcome joint convexity under a common first stage. -/
 theorem sqSqrtDiffAt_bind_le_tsum {α β : Type*} (p : PMF α) (b : β) (x y : α → PMF β) :
     sqSqrtDiffAt b (p.bind x) (p.bind y) ≤
       ∑' a, (p a).toReal * sqSqrtDiffAt b (x a) (y a) := by
-  have hx := summable_toReal_mul_of_le_one p (fun _ => ENNReal.toReal_nonneg)
-    (fun a => toReal_apply_le_one (x a) b)
-  have hy := summable_toReal_mul_of_le_one p (fun _ => ENNReal.toReal_nonneg)
-    (fun a => toReal_apply_le_one (y a) b)
-  have hxy := summable_toReal_mul_of_le_one p
-    (fun a => mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-    (fun a => (mul_le_of_le_one_right (Real.sqrt_nonneg _)
+  have hk (z : α → PMF β) : Summable fun a => (p a).toReal * (z a b).toReal :=
+    summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (z a) b)
+  have hx := hk x
+  have hy := hk y
+  have hxy := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ => by
+    rw [abs_of_nonneg (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))]
+    exact (mul_le_of_le_one_right (Real.sqrt_nonneg _)
       (Real.sqrt_le_one.mpr (toReal_apply_le_one (y a) b))).trans
-      (Real.sqrt_le_one.mpr (toReal_apply_le_one (x a) b)))
+      (Real.sqrt_le_one.mpr (toReal_apply_le_one (x a) b))
   set A := ∑' a, (p a).toReal * (x a b).toReal
   set B := ∑' a, (p a).toReal * (y a b).toReal
   set C := ∑' a, (p a).toReal * (√((x a b).toReal) * √((y a b).toReal))
@@ -598,8 +592,8 @@ theorem sqSqrtDiffAt_bind_le {α β : Type*} (p : PMF α) (b : β) (x y : α →
     {B : ℝ} (h : ∀ a, sqSqrtDiffAt b (x a) (y a) ≤ B) :
     sqSqrtDiffAt b (p.bind x) (p.bind y) ≤ B := by
   refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
-  have h1 := summable_toReal_mul_of_le_one p (fun a => sqSqrtDiffAt_nonneg b (x a) (y a))
-    (fun a => sqSqrtDiffAt_le_one b (x a) (y a))
+  have h1 := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+    abs_sqSqrtDiffAt_le_one b (x a) (y a)
   have h2 : Summable fun a => (p a).toReal * B := (summable_toReal p).mul_right B
   exact (h1.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg)
     h2).trans_eq (by rw [tsum_mul_right, tsum_toReal, one_mul])
@@ -611,11 +605,11 @@ theorem sqSqrtDiffAt_bind_le_mul_sum {α β γ ι : Type*} (p : PMF α) (b : β)
     sqSqrtDiffAt b (p.bind x) (p.bind y) ≤
       c * ∑ j ∈ s, ((p.bind fun a => hits a j) d).toReal := by
   refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
-  have h1 := summable_toReal_mul_of_le_one p (fun a => sqSqrtDiffAt_nonneg b (x a) (y a))
-    (fun a => sqSqrtDiffAt_le_one b (x a) (y a))
+  have h1 := summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+    abs_sqSqrtDiffAt_le_one b (x a) (y a)
   have hhits (j : ι) : Summable fun a => (p a).toReal * (hits a j d).toReal :=
-    summable_toReal_mul_of_le_one p (fun _ => ENNReal.toReal_nonneg)
-      (fun a => toReal_apply_le_one (hits a j) d)
+    summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one (hits a j) d)
   have h2 : Summable fun a => c * ∑ j ∈ s, (p a).toReal * (hits a j d).toReal :=
     (summable_sum fun j _ => hhits j).mul_left c
   have hrw (a : α) : (p a).toReal * (c * ∑ j ∈ s, (hits a j d).toReal) =

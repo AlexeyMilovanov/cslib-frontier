@@ -355,4 +355,21 @@ theorem empty_cube_boundary (X : PMF (Empty → Bool)) (f : (Empty → Bool) →
     maxLevelBias_eq_zero_of_card_lt X (by simp),
     highDegreeL1_eq_zero_of_card_le f (by simp), hfools⟩
 
+-- `meanAbsDiffAt_bind_le` works over infinite discrete mixing distributions (`ℕ`, no `Finite ℕ`).
+example (ν : PMF ℕ) :
+    let μ : PMF Bool := PMF.uniformOfFintype Bool
+    let p : ℕ → Bool → PMF Bool := fun j y =>
+      if j % 2 = 0 then PMF.pure y else PMF.uniformOfFintype Bool
+    let q : ℕ → Bool → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
+    PMF.meanAbsDiffAt μ true (fun y => ν.bind fun j => p j y)
+      (fun y => ν.bind fun j => q j y) ≤ 1 / 2 := by
+  intro μ p q
+  refine PMF.meanAbsDiffAt_bind_le μ ν true p q fun j => ?_
+  by_cases hj : j % 2 = 0
+  · simp only [PMF.meanAbsDiffAt, p, q, hj, ↓reduceIte, μ, PMF.uniformOfFintype_apply,
+      Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat,
+      Fintype.sum_bool, PMF.pure_apply]
+    norm_num
+  · simp [PMF.meanAbsDiffAt, p, q, hj]
+
 end CslibFrontierTests.Foundations.Probability.FourierFooling

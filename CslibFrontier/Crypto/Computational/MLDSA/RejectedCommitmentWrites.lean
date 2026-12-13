@@ -98,6 +98,7 @@ private theorem update_then_write (D : I → V) (x i : I) (v w : V) :
     simp [Function.update_idem]
   · rw [ite_eq_right h, Function.update_comm h]
 
+omit [Finite V] in
 /-- A terminal-write-only retry loop preserves a one-cell register-perturbation bound `B` of its
 continuation `done`. -/
 theorem terminalRetries_stable (μ : PMF Y) (ν : PMF V) (addr : Y → I)
