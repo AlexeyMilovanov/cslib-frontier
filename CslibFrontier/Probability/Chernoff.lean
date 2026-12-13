@@ -55,6 +55,8 @@ stronger than the multiplicative forms, so no separate counting form is given he
   additive-offset upper tails.
 * `Cslib.Probability.PMF.pi_sum_le_one_sub_mul`: the lower tail.
 * `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge_mul`: the two-sided bound for `δ ≤ 1`.
+* `Cslib.Probability.PMF.chernoff_ratio_exponent_eq`: algebraic rewrite of `δ² μ / (2 + δ)` at
+  `δ = (a - μ) / μ` into `(a - μ)² / (a + μ)`.
 * `Cslib.Probability.PMF.pi_sum_ge_add_bernstein`,
   `Cslib.Probability.PMF.pi_sum_le_sub_bernstein`,
   `Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein`: additive-deviation Bernstein–Chernoff upper,
@@ -289,6 +291,20 @@ theorem pi_sum_abs_sub_mean_ge_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i 
     exact div_le_div_of_nonneg_left (by positivity) (by norm_num) (by norm_num)
   linarith [pi_sum_ge_one_add_mul_of_le_one p score hscore le_rfl hδ hδ₁,
     pi_sum_le_one_sub_mul p score hscore le_rfl hδ]
+
+/-- Algebraic rewrite of the multiplicative Chernoff exponent `δ² μ / (2 + δ)` at
+`δ = (a - μ) / μ` into `(a - μ)² / (a + μ)` when `0 < μ` and `0 ≤ a`. -/
+theorem chernoff_ratio_exponent_eq {μ a : ℝ} (hμ : 0 < μ) (ha : 0 ≤ a) :
+    ((a - μ) / μ) ^ 2 * μ / (2 + (a - μ) / μ) = (a - μ) ^ 2 / (a + μ) := by
+  have hpos : 0 < a + μ := add_pos_of_nonneg_of_pos ha hμ
+  have hden : a + μ = (2 + (a - μ) / μ) * μ := by
+    rw [add_mul, div_mul_cancel₀ _ hμ.ne']
+    ring
+  have h2 : 2 + (a - μ) / μ ≠ 0 := fun h => hpos.ne' (by rw [hden, h, zero_mul])
+  rw [div_eq_div_iff h2 hpos.ne', hden]
+  calc ((a - μ) / μ) ^ 2 * μ * ((2 + (a - μ) / μ) * μ)
+      = ((a - μ) / μ * μ) ^ 2 * (2 + (a - μ) / μ) := by ring
+    _ = (a - μ) ^ 2 * (2 + (a - μ) / μ) := by rw [div_mul_cancel₀ _ hμ.ne']
 
 /-! ### Bernstein–Chernoff additive-deviation tails and biased-coin corollaries -/
 

@@ -20,9 +20,11 @@ This module formalizes the Figure 1 `HintTable` client, single-pass chunk stream
 availability-conditioned correctness, and ideal-random-set `Preprocessing.Scheme` packaging
 (`pianoIdealScheme`) of the Piano client-preprocessing single-server PIR scheme of
 [Zhou, Park, Zheng and Shi][ZhouParkZhengShi2024] (Sections 2–3, Figure 1, Appendix A, and
-Appendix C). The ideal-random-set probabilistic failure-rate bound is formalized in
-`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`; the computational PRF privacy
-reduction of Theorems 3.2 and C.1 and PRF-instantiated Theorem 3.3 remain open (#6041).
+Appendix C). The ideal-random-set probabilistic failure-rate bounds are formalized in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure` (with-replacement) and
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability` (adaptive miss probability and
+without-replacement random-permutation hybrid); the computational PRF privacy reduction of Theorems
+3.2 and C.1 and PRF-instantiated Theorem 3.3 remain open (#6041).
 
 A database `db : Chunk × Offset → Bool` of size `n` is partitioned into `|Chunk| = √n` chunks of
 `|Offset| = √n` elements each. A *chunked set* `S : Chunk → Offset` selects one offset in each
@@ -75,6 +77,8 @@ chunk.
   client packaged as a `Preprocessing.Scheme` in the ideal-random-set model (truly random sets
   instead of PRF-generated sets, with an online uniform dummy query once a chunk's `M₂` backups are
   exhausted; #6041).
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.realAdaptiveWithPrimarySets`: adaptive execution
+  returning both the refreshed primary hint table and the adversarial server's final view.
 
 ## Main results
 
@@ -103,6 +107,9 @@ chunk.
   Theorem 3.3 remains open, #6041).
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.HintTable.onlineStep_sets_eq_pianoStepSets`:
   identifies `HintTable.onlineStep`'s server query and refreshed primary table with `pianoStepSets`.
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.eval_realAdaptiveWithPrimarySets_pianoIdealScheme`
+  : ideal-random-set adaptive primary-table uniformity conditional on seen server messages (step
+  after Lemma C.2, pp. 24–26; PRF-generated tables remain open, #6041).
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.isPerfectlyPrivateWith_pianoIdealScheme`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.isPerfectlyPrivate_pianoIdealScheme`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.privacyAdvantage_pianoIdealScheme_eq_zero`,
@@ -134,13 +141,14 @@ chunk.
 * Pseudorandom sets and the computational PRF reduction of Theorems 3.2 and C.1 are open (#6041):
   privacy here is exact information-theoretic privacy for `pianoIdealScheme` in the ideal-random-set
   model.
-* The ideal-random-set failure-rate bound over `M₁` and `M₂` is proved in
-  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure`, while PRF-instantiated
-  Theorem 3.3 remains open (#6041); correctness here is deterministic and conditioned on
+* The ideal-random-set failure-rate bounds over `M₁` and `M₂` are proved in
+  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure` (with-replacement) and
+  `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability` (without-replacement distinct
+  queries under a uniform random database permutation), while PRF/PRP-instantiated Theorem 3.3
+  remains open (#6041); correctness here is deterministic and conditioned on
   `CanAnswer` / `CanAnswerSeq`.
-* The restriction to distinct random queries, the pipelining that removes the query bound, the
-  Appendix A server algorithm (Figure 3), and the storage and server-time bounds of Theorem 3.4 are
-  not formalized (#6041).
+* The pipelining that removes the query bound, the Appendix A server algorithm (Figure 3), and the
+  storage and server-time bounds of Theorem 3.4 are not formalized (#6041).
 
 ## References
 
@@ -897,16 +905,56 @@ end HintTable
 
 section PianoSchemePrivacy
 
+/-- Runs `k` steps of `P.realAdaptiveStep adv` starting from `(h, st)`, returning both the
+refreshed client hint table and the adversarial server's final state. -/
+@[expose] def realAdaptiveFromWithTable {St : Type}
+    (P : Scheme (Chunk × Offset) (HintTable M₁ M₂ Chunk Offset)
+      (PianoQueryRecord M₁ Chunk Offset) (Chunk → Offset) Bool)
+    (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St) :
+    ℕ → HintTable M₁ M₂ Chunk Offset → St → ProbComp (HintTable M₁ M₂ Chunk Offset × St)
+  | 0, h, st => pure (h, st)
+  | k + 1, h, st => do
+    let (h', st') ← P.realAdaptiveStep adv h st
+    realAdaptiveFromWithTable P adv k h' st'
+
+private theorem eval_map_snd_realAdaptiveFromWithTable {St : Type}
+    (P : Scheme (Chunk × Offset) (HintTable M₁ M₂ Chunk Offset)
+      (PianoQueryRecord M₁ Chunk Offset) (Chunk → Offset) Bool)
+    (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
+    (k : ℕ) (h : HintTable M₁ M₂ Chunk Offset) (st : St) :
+    (ProbComp.eval (realAdaptiveFromWithTable P adv k h st)).map Prod.snd =
+      ProbComp.eval (P.realAdaptiveFrom adv k h st) := by
+  induction k generalizing h st with
+  | zero => simp [realAdaptiveFromWithTable, Scheme.realAdaptiveFrom]
+  | succ k ih =>
+    simp only [realAdaptiveFromWithTable, Scheme.realAdaptiveFrom, ProbComp.eval_bind,
+      PMF.map_bind]
+    congr 1 with p : 1
+    exact ih p.1 p.2
+
 variable [Fintype Chunk] [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
 
+/-- Full `k`-query adaptive execution of `pianoIdealScheme` on database `db`, returning the
+refreshed primary set table `h.primarySets` paired with the adversarial server's final state `st`
+(the joint random variable of [Zhou, Park, Zheng and Shi, Lemma C.2][ZhouParkZhengShi2024]). -/
+@[expose] noncomputable def realAdaptiveWithPrimarySets {St : Type}
+    (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
+    (db : Chunk × Offset → Bool) (k : ℕ) (st₀ : St) :
+    ProbComp ((Fin M₁ → Chunk → Offset) × St) := do
+  let h₀ ← (pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db
+  let (h, st) ← realAdaptiveFromWithTable (pianoIdealScheme M₁ M₂ Chunk Offset) adv k h₀ st₀
+  pure (h.primarySets, st)
+
 /-- Projected `k`-step adaptive privacy transition for `pianoIdealScheme`, dropping database
-parities and replacement values (which never affect server queries, `primarySets`, or `used`). -/
+parities and replacement values (which never affect server queries, `primarySets`, or `used`) and
+returning both the refreshed primary set table and the final server state. -/
 private noncomputable def runProjectedAdaptive {St : Type}
     (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
     (repl : Chunk → Fin M₂ → Offset)
     (bak : Chunk → Fin M₂ → Chunk → Offset) :
-    ℕ → (Fin M₁ → Chunk → Offset) → (Chunk → ℕ) → St → PMF St
-  | 0, _, _, st => PMF.pure st
+    ℕ → (Fin M₁ → Chunk → Offset) → (Chunk → ℕ) → St →
+      PMF ((Fin M₁ → Chunk → Offset) × St)
+  | 0, T, _, st => PMF.pure (T, st)
   | k + 1, T, u, st =>
     (ProbComp.eval (adv.chooseQuery st)).bind fun p =>
       if hk : u p.2.1 < M₂ then
@@ -920,17 +968,19 @@ private noncomputable def runProjectedAdaptive {St : Type}
           (ProbComp.eval (adv.onQuery p.1 q)).bind fun sa =>
             runProjectedAdaptive adv repl bak k T u sa.1
 
-private theorem eval_realAdaptiveFrom_pianoIdealScheme {St : Type}
+private theorem eval_realAdaptiveFromWithTable_pianoIdealScheme {St : Type}
     (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
     (k : ℕ) (h : HintTable M₁ M₂ Chunk Offset) (st : St) :
-    ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).realAdaptiveFrom adv k h st) =
+    (ProbComp.eval
+        (realAdaptiveFromWithTable (pianoIdealScheme M₁ M₂ Chunk Offset) adv k h st)).map
+        (fun p => (p.1.primarySets, p.2)) =
       runProjectedAdaptive adv h.replOffsets h.backupSets k h.primarySets h.used st := by
   induction k generalizing h st with
   | zero =>
-    simp [Scheme.realAdaptiveFrom, runProjectedAdaptive]
+    simp [realAdaptiveFromWithTable, runProjectedAdaptive]
   | succ k ih =>
-    simp only [Scheme.realAdaptiveFrom, Scheme.realAdaptiveStep, pianoIdealScheme,
-      runProjectedAdaptive, pmf_norm]
+    simp only [realAdaptiveFromWithTable, Scheme.realAdaptiveStep, pianoIdealScheme,
+      runProjectedAdaptive, pmf_norm, PMF.map_bind]
     congr 1 with p : 1
     split_ifs with hk
     · cases hfind : findHint h.primarySets p.2 with
@@ -1036,17 +1086,20 @@ private theorem uniform_bind_pianoStepSets_entry {ε : Type*}
     (PMF.bind_comm _ _ _).trans (uniform_bind_replaceInChunk x.1 _))).trans
     (uniformOfFintype_bind_bind_pianoStepSets x (fun p => K p repl bak))
 
-private theorem uniform_runProjectedAdaptive_eq_ideal {St : Type}
+private theorem uniform_runProjectedAdaptive_eq_prod {St : Type}
     (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
     (k : ℕ) (u : Chunk → ℕ) (st : St) :
     ((PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).bind fun T =>
       (PMF.uniformOfFintype (Chunk → Fin M₂ → Offset)).bind fun repl =>
         (PMF.uniformOfFintype (Chunk → Fin M₂ → Chunk → Offset)).bind fun bak =>
           runProjectedAdaptive adv repl bak k T u st) =
-      ProbComp.eval (idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st) := by
+      (ProbComp.eval (idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st)).bind
+        fun st' => (PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).map (·, st') := by
   induction k generalizing u st with
   | zero =>
-    simp only [runProjectedAdaptive, idealAdaptiveView, ProbComp.eval_pure, PMF.bind_const]
+    simp only [runProjectedAdaptive, idealAdaptiveView, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.bind_const, PMF.map]
+    rfl
   | succ k ih =>
     simp only [runProjectedAdaptive, idealAdaptiveView, idealAdaptiveStep, pmf_norm,
       ProbComp.eval_uniform]
@@ -1069,6 +1122,33 @@ private theorem uniform_runProjectedAdaptive_eq_ideal {St : Type}
     · pmf_swap with q sa
       exact ih u sa.1
 
+/-- Adaptive primary-table uniformity conditional on seen server messages (ideal-random-set
+step for [Zhou, Park, Zheng and Shi, Lemma C.2][ZhouParkZhengShi2024], pp. 24–26; PRF-generated
+tables remain open under #6041): after `k` adaptive steps against any malicious server `adv` on
+any database `db`, the client's refreshed primary hint table `h.primarySets` is uniformly
+distributed on `Fin M₁ → Chunk → Offset` and completely independent of the server's final view
+`st`, which follows `idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st₀`. -/
+theorem eval_realAdaptiveWithPrimarySets_pianoIdealScheme {St : Type}
+    (adv : AdaptiveServer (Chunk × Offset) (Chunk → Offset) Bool St)
+    (db : Chunk × Offset → Bool) (k : ℕ) (st₀ : St) :
+    ProbComp.eval (realAdaptiveWithPrimarySets (M₁ := M₁) (M₂ := M₂) adv db k st₀) =
+      (PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).bind fun T =>
+        (ProbComp.eval (idealAdaptiveView (ProbComp.uniform (Chunk → Offset)) adv k st₀)).map
+          fun st => (T, st) := by
+  have heval :
+      ProbComp.eval (realAdaptiveWithPrimarySets (M₁ := M₁) (M₂ := M₂) adv db k st₀) =
+        (ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db)).bind fun h₀ =>
+          (ProbComp.eval
+            (realAdaptiveFromWithTable (pianoIdealScheme M₁ M₂ Chunk Offset) adv k h₀ st₀)).map
+            fun p => (p.1.primarySets, p.2) := by
+    simp only [realAdaptiveWithPrimarySets, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
+    rfl
+  rw [heval]
+  simp_rw [eval_realAdaptiveFromWithTable_pianoIdealScheme]
+  simp only [pianoIdealScheme, pmf_norm, ProbComp.eval_uniform, streamPreprocess, streamUpTo,
+    uniform_runProjectedAdaptive_eq_prod, PMF.map]
+  pmf_swap
+
 /-- Ideal-random-set multi-query adaptive perfect privacy step for `pianoIdealScheme` (after
 [Zhou, Park, Zheng and Shi, Definition 3.1 & Theorem C.1 `Real*`][ZhouParkZhengShi2024]); this is
 **not** computational privacy of the PRF-instantiated scheme (Theorems 3.2 and C.1 remain open,
@@ -1080,16 +1160,18 @@ theorem isPerfectlyPrivateWith_pianoIdealScheme :
     (pianoIdealScheme M₁ M₂ Chunk Offset).IsPerfectlyPrivateWith
       (ProbComp.uniform (Chunk → Offset)) := by
   intro St adv db k st₀
-  rw [Scheme.realAdaptiveView, ProbComp.eval_bind]
-  change ((ProbComp.eval (do
-    let primarySets ← ProbComp.uniform (Fin M₁ → Chunk → Offset)
-    let replOffsets ← ProbComp.uniform (Chunk → Fin M₂ → Offset)
-    let backupSets ← ProbComp.uniform (Chunk → Fin M₂ → Chunk → Offset)
-    pure (streamPreprocess db primarySets replOffsets backupSets))).bind fun h =>
-      ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).realAdaptiveFrom adv k h st₀)) = _
-  simp only [pmf_norm, ProbComp.eval_uniform, eval_realAdaptiveFrom_pianoIdealScheme,
-    streamPreprocess, streamUpTo]
-  exact uniform_runProjectedAdaptive_eq_ideal adv k (fun _ => 0) st₀
+  have hmarg :
+      ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).realAdaptiveView adv db k st₀) =
+        (ProbComp.eval (realAdaptiveWithPrimarySets (M₁ := M₁) (M₂ := M₂) adv db k st₀)).map
+          Prod.snd := by
+    simp only [Scheme.realAdaptiveView, realAdaptiveWithPrimarySets, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    congr 1 with h₀ : 1
+    rw [← eval_map_snd_realAdaptiveFromWithTable]
+    rfl
+  rw [hmarg, eval_realAdaptiveWithPrimarySets_pianoIdealScheme, PMF.map_bind]
+  simp only [PMF.map_comp, Function.comp_def, PMF.bind_const]
+  exact PMF.map_id _
 
 /-- Ideal-random-set existential adaptive perfect privacy step for `pianoIdealScheme` (not
 computational privacy Theorems 3.2 / C.1 with PRF-generated sets, #6041). -/

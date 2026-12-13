@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.UniformRelabel
-import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
+import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Tactic.FinIndex
 
 /-! # Wang–Ren Relocation Data Structure for Client-Preprocessing PIR
@@ -111,7 +111,7 @@ relocation positions. This is not Theorem 3.3 in full: its efficiency bullets ar
 
 public section
 
-open Cslib Cslib.Probability Cslib.RandomPermutation
+open Cslib Cslib.Probability
 open scoped ENNReal
 
 namespace Cslib.Crypto.Protocols.PIR.Preprocessing.Relocation
@@ -814,37 +814,6 @@ noncomputable def idealExperiment (m m' Q : ℕ) (c : Fin Q → Fin m')
 
 /-! ### Uniform Permutation and Prefix-Conditioning Lemmas -/
 
-private theorem card_extPerms_ofFn_mul_card_embedding {m m' : ℕ} (hm : m ≤ m')
-    (emb : Fin m ↪ Fin m') :
-    (extPerms (List.ofFn fun i => (Fin.castLEEmb hm i, emb i))).card *
-      Fintype.card (Fin m ↪ Fin m') = Fintype.card (Equiv.Perm (Fin m')) := by
-  rw [Fintype.card_perm, ← sum_card_extPerms_ofFn (Fin.castLEEmb hm),
-    Finset.sum_congr rfl fun e _ => card_extPerms_ofFn_eq (Fin.castLEEmb hm) e emb]
-  simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
-
-private theorem uniformOfFintype_perm_map_castLEEmb {m m' : ℕ} (hm : m ≤ m') :
-    have : Nonempty (Fin m ↪ Fin m') := ⟨Fin.castLEEmb hm⟩
-    (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).map
-      (fun π : Equiv.Perm (Fin m') => (Fin.castLEEmb hm).trans π.toEmbedding) =
-      PMF.uniformOfFintype (Fin m ↪ Fin m') := by
-  intro
-  ext emb
-  have hiff (π : Equiv.Perm (Fin m')) :
-      emb = (Fin.castLEEmb hm).trans π.toEmbedding ↔
-        π ∈ extPerms (List.ofFn fun i => (Fin.castLEEmb hm i, emb i)) := by
-    simp [extPerms_ofFn_eq, DFunLike.ext_iff, eq_comm]
-  simp only [PMF.map_apply, PMF.uniformOfFintype_apply, hiff, tsum_fintype, ← Finset.sum_filter,
-    Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-  have hcard : ((extPerms (List.ofFn fun i => (Fin.castLEEmb hm i, emb i))).card : ℝ≥0∞) *
-      (Fintype.card (Fin m ↪ Fin m') : ℝ≥0∞) = (Fintype.card (Equiv.Perm (Fin m')) : ℝ≥0∞) := by
-    exact_mod_cast card_extPerms_ofFn_mul_card_embedding hm emb
-  have hC0 : ((extPerms (List.ofFn fun i => (Fin.castLEEmb hm i, emb i))).card : ℝ≥0∞) ≠ 0 :=
-    fun h => Nat.cast_ne_zero.mpr Fintype.card_ne_zero (by rwa [h, zero_mul, eq_comm] at hcard)
-  have hCtop :=
-    ENNReal.natCast_ne_top (extPerms (List.ofFn fun i => (Fin.castLEEmb hm i, emb i))).card
-  rw [← hcard, ENNReal.mul_inv (Or.inl hC0) (Or.inl hCtop), ← mul_assoc,
-    ENNReal.mul_inv_cancel hC0 hCtop, one_mul]
-
 private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k < m')
     (f : Equiv.Perm (Fin m') → Fin m' → PMF α)
     (hf : ∀ π₁ π₂ : Equiv.Perm (Fin m'),
@@ -1216,7 +1185,7 @@ private theorem realJointPMF_eq_idealJointPMF {m m' : ℕ} (cs : List (Fin m')) 
     simp only [realJointPMF, idealJointPMF, realRunSteps, idealRunSteps,
       stateToIdealArray_init _ hm, locate_init _ hm, ProbComp.eval_pure, PMF.pure_map,
       ← Function.comp_def, PMF.bind_pure_comp]
-    rw [← uniformOfFintype_perm_map_castLEEmb hm, PMF.map_comp]
+    rw [← Cslib.Probability.PMF.uniformOfFintype_perm_map_trans (Fin.castLEEmb hm), PMF.map_comp]
     rfl
   | append_singleton cs c ih =>
     rw [List.nodup_append] at hnd
