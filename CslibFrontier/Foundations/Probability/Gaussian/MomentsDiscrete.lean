@@ -263,36 +263,6 @@ section DiscreteMoments
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
 
-private theorem gaussianMass_eq_tsum_dual_cos [MeasurableSpace E] [BorelSpace E]
-    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
-    (s : ℝ) (hs : 0 < s) (c : E) :
-    gaussianMass L s c = s ^ finrank ℝ E / covolume L *
-      ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
-        gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫) := by
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hsum :
-      Summable (fun w : D ↦ (gaussianWeight (1 / s) (w : E) : ℂ) *
-        (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ)) := by
-    apply summable_norm_iff.mp
-    simpa only [norm_mul, Complex.norm_real, Real.norm_of_nonneg (gaussianWeight_pos _ _).le,
-      Circle.norm_coe, mul_one, sub_zero] using
-        summable_gaussianWeight D (1 / s) (one_div_pos.mpr hs) 0
-  have h := congrArg Complex.re (gaussianMass_eq_tsum_dual L s hs c)
-  have hpre :
-      ((s : ℂ) ^ finrank ℝ E / (covolume L : ℂ)) =
-        (((s ^ finrank ℝ E / covolume L : ℝ) : ℂ)) := by
-    push_cast
-    rfl
-  rw [Complex.ofReal_re, hpre, Complex.re_ofReal_mul] at h
-  rw [h]
-  congr 1
-  rw [← Complex.reCLM_apply, Complex.reCLM.map_tsum hsum]
-  refine tsum_congr fun w ↦ ?_
-  rw [Complex.reCLM_apply, Real.fourierChar_apply, Complex.re_ofReal_mul,
-    Complex.exp_ofReal_mul_I_re, show 2 * Real.pi * -⟪c, (w : E)⟫ = -(2 * Real.pi * ⟪c, (w : E)⟫)
-      by ring, Real.cos_neg]
-
 omit [FiniteDimensional ℝ E] in
 private theorem hasDerivAt_gaussianWeight_sub_smul (s : ℝ) (x u : E) (t : ℝ) :
     HasDerivAt (fun y : ℝ ↦ gaussianWeight s (x - y • u))

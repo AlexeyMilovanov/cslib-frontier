@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.Lattice.Dual
-public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
-public import CslibFrontier.Foundations.Analysis.Lattice.Fourier
-public import CslibFrontier.Foundations.Analysis.Lattice.Schwartz
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.Analysis.Fourier.AddCircleMulti
 public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
+
+import CslibFrontier.Foundations.Analysis.Lattice.Covolume
+import CslibFrontier.Foundations.Analysis.Lattice.Fourier
+import CslibFrontier.Foundations.Analysis.Lattice.Schwartz
 
 /-!
 # Poisson summation on full-rank lattices
@@ -51,17 +52,13 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 variable (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
 variable (b : Basis ι ℤ L)
 
-omit [FiniteDimensional ℝ E] in
-private theorem inner_nondegenerate : (innerₗ E).Nondegenerate := by
-  constructor <;> intro x hx <;> exact inner_self_eq_zero.mp (hx x)
-
 private def dualBasisReal : Basis ι ℝ E :=
-  LinearMap.BilinForm.dualBasis (innerₗ E) inner_nondegenerate (b.ofZLatticeBasis ℝ)
+  LinearMap.BilinForm.dualBasis (innerₗ E) innerₗ_nondegenerate (b.ofZLatticeBasis ℝ)
 
 private theorem dual_eq_span : LinearMap.BilinForm.dualSubmodule (innerₗ E) L =
     Submodule.span ℤ (Set.range (dualBasisReal L b)) := by
   conv_lhs => rw [← b.ofZLatticeBasis_span ℝ]
-  exact LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) inner_nondegenerate _
+  exact LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate _
 
 private def dualBasisInt : Basis ι ℤ (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
   ((dualBasisReal L b).restrictScalars ℤ).map
@@ -81,8 +78,8 @@ private theorem inner_basis_dualIndex (n : ι → ℤ) (i : ι) :
     ← Int.cast_smul_eq_zsmul ℝ, inner_smul_right, dualBasisInt_coe]
   have h (j : ι) : ⟪(b i : E), dualBasisReal L b j⟫ = if i = j then 1 else 0 := by
     simpa only [dualBasisReal, Basis.ofZLatticeBasis_apply, innerₗ_apply_apply] using
-      (LinearMap.BilinForm.apply_dualBasis_right inner_nondegenerate ⟨fun x y ↦ real_inner_comm y x⟩
-      (b.ofZLatticeBasis ℝ) i j)
+      (LinearMap.BilinForm.apply_dualBasis_right innerₗ_nondegenerate
+        ⟨fun x y ↦ real_inner_comm y x⟩ (b.ofZLatticeBasis ℝ) i j)
   simp [h]
 
 private theorem inner_dualIndex (n : ι → ℤ) (x : E) :

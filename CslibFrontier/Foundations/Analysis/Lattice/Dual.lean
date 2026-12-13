@@ -8,31 +8,73 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Module.ZLattice.Basic
-public import Mathlib.Analysis.InnerProductSpace.Basic
+public import Mathlib.Algebra.Module.Submodule.Pointwise
+public import Mathlib.Algebra.Module.ZLattice.Covolume
+public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.BilinearForm.DualLattice
+public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
 /-!
-# Topology of the inner-product dual lattice
+# Inner-product dual lattice topology, algebra, and scaling laws
+
+This module develops basic topological and algebraic properties of the inner-product dual lattice
+`L* = LinearMap.BilinForm.dualSubmodule (innerₗ E) L` together with scaling laws for discreteness,
+full-rank `ℤ`-lattice structure, covolumes, and explicit matrix dual bases.
 
 ## Main results
 
-* `ZLattice.discreteTopology_dualSubmodule`: the existing inner-product dual of a full-rank
-  discrete lattice is discrete. This lets lattice convergence results apply to Fourier samples.
-* `ZLattice.isZLattice_dualSubmodule`: the same dual spans the ambient real space.
+* `ZLattice.innerₗ_nondegenerate`: the real inner product bilinear form is nondegenerate.
+* `ZLattice.ne_bot`: a full-rank `ℤ`-lattice in a nontrivial real normed space is nonzero.
+* `ZLattice.discreteTopology_dualSubmodule`: the inner-product dual of a full-rank discrete
+  lattice is discrete.
+* `ZLattice.isZLattice_dualSubmodule`: the inner-product dual of a full-rank discrete lattice
+  spans the ambient real space.
+* `ZLattice.dualSubmodule_dualSubmodule`: double-dual involution `(L*)* = L` for full-rank
+  discrete lattices.
+* `ZLattice.dualSubmodule_smul`: scaling `(c • L)* = c⁻¹ • L*` for `c ≠ 0`.
+* `ZLattice.discreteTopology_smul` and `ZLattice.isZLattice_smul`: scaling preserves discreteness
+  (for every `c : ℝ`) and full-rank `ℤ`-lattice structure (for `c ≠ 0`).
+* `ZLattice.covolume_smul` and `ZLattice.covolume_dualSubmodule`: covolume scaling
+  `covolume (c • L) μ = |c| ^ finrank ℝ E * covolume L μ` for any Haar measure `μ` and covolume
+  inversion `covolume (L*) volume = (covolume L volume)⁻¹`.
+* `ZLattice.dualSubmodule_span_matrix_orthonormalBasis` and
+  `ZLattice.dualSubmodule_span_matrix_cols`: explicit dual basis `(B⁻¹)ᵀ` for lattices spanned by
+  the columns of an invertible real matrix `B`.
 
 ## References
 
-The proof uses Mathlib's `dualSubmodule_span_of_basis`: the dual is the integer span of the
-real dual basis. No new notion of a dual lattice is introduced.
+The proofs build directly on Mathlib's `LinearMap.BilinForm.dualSubmodule`,
+`LinearMap.BilinForm.dualSubmodule_span_of_basis`, `MeasureTheory.Measure.addHaar_smul`, and
+`ZLattice.covolume_eq_det_mul_measureReal`. No new notion of a dual lattice is introduced.
 -/
 
 public section
 
-open Module
-open scoped RealInnerProductSpace
+noncomputable section
+
+open MeasureTheory Module
+open scoped Matrix Pointwise RealInnerProductSpace
 
 namespace ZLattice
+
+section Basic
+
+/-- The real inner product bilinear form is nondegenerate. -/
+theorem innerₗ_nondegenerate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] :
+    (innerₗ E).Nondegenerate :=
+  ⟨fun x hx ↦ inner_self_eq_zero.mp (hx x), fun x hx ↦ inner_self_eq_zero.mp (hx x)⟩
+
+/-- A full-rank `ℤ`-lattice in a nontrivial real normed space is nonzero. -/
+theorem ne_bot {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [Nontrivial E]
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L] : L ≠ ⊥ := fun hbot ↦
+  top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+
+end Basic
+
+section DualTopology
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
@@ -42,10 +84,8 @@ theorem discreteTopology_dualSubmodule :
     DiscreteTopology (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) := by
   classical
   let b := Free.chooseBasis ℤ L
-  have hB : (innerₗ E).Nondegenerate := by
-    constructor <;> intro x hx <;> exact inner_self_eq_zero.mp (hx x)
   rw [← b.ofZLatticeBasis_span ℝ,
-    LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) hB]
+    LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate]
   infer_instance
 
 /-- The inner-product dual of a full-rank discrete lattice spans the ambient real space. -/
@@ -54,11 +94,218 @@ theorem isZLattice_dualSubmodule
     IsZLattice ℝ (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) := by
   classical
   let b := Free.chooseBasis ℤ L
-  have hB : (innerₗ E).Nondegenerate := by
-    constructor <;> intro x hx <;> exact inner_self_eq_zero.mp (hx x)
   constructor
   rw [← b.ofZLatticeBasis_span ℝ,
-    LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) hB]
+    LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate]
   exact ZSpan.span_top _
+
+/-- The double inner-product dual of a full-rank discrete lattice recovers the original lattice. -/
+theorem dualSubmodule_dualSubmodule :
+    LinearMap.BilinForm.dualSubmodule (innerₗ E)
+      (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) = L := by
+  classical
+  let b := Free.chooseBasis ℤ L
+  have hsymm : LinearMap.BilinForm.IsSymm (innerₗ E) := ⟨fun x y ↦ real_inner_comm y x⟩
+  rw [← b.ofZLatticeBasis_span ℝ]
+  exact LinearMap.BilinForm.dualSubmodule_dualSubmodule_of_basis (innerₗ E)
+    innerₗ_nondegenerate hsymm (b.ofZLatticeBasis ℝ)
+
+end DualTopology
+
+section Scaling
+
+/-- Scaling a lattice by a nonzero real scalar `c` scales its dual lattice by `c⁻¹`. -/
+theorem dualSubmodule_smul {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) :
+    LinearMap.BilinForm.dualSubmodule (innerₗ E) (c • L) =
+      c⁻¹ • LinearMap.BilinForm.dualSubmodule (innerₗ E) L := by
+  ext w
+  rw [LinearMap.BilinForm.mem_dualSubmodule, Submodule.mem_smul_pointwise_iff_exists]
+  constructor
+  · intro hw
+    refine ⟨c • w, fun y hy ↦ ?_, by rw [smul_smul, inv_mul_cancel₀ hc, one_smul]⟩
+    have hcy : c • y ∈ c • L := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨y, hy, rfl⟩
+    simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
+      RCLike.conj_to_real] using hw (c • y) hcy
+  · rintro ⟨u, hu, rfl⟩ x hx
+    obtain ⟨y, hy, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
+    simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
+      RCLike.conj_to_real, ← mul_assoc, mul_inv_cancel₀ hc, one_mul] using hu y hy
+
+private theorem smul_eq_comap {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) :
+    c • L = ZLattice.comap ℝ L (LinearEquiv.smulOfNeZero ℝ E c⁻¹ (inv_ne_zero hc)).toLinearMap := by
+  ext x
+  simp only [Submodule.mem_smul_pointwise_iff_exists, ZLattice.comap, Submodule.mem_comap,
+    LinearMap.coe_restrictScalars, LinearEquiv.coe_toLinearMap, LinearEquiv.smulOfNeZero_apply]
+  exact ⟨fun ⟨y, hy, hcy⟩ ↦ by rwa [← hcy, inv_smul_smul₀ hc],
+    fun hx ↦ ⟨c⁻¹ • x, hx, smul_inv_smul₀ hc x⟩⟩
+
+/-- Scaling a discrete `ℤ`-submodule by any real scalar preserves discreteness. -/
+theorem discreteTopology_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) [DiscreteTopology L] (c : ℝ) :
+    DiscreteTopology (c • L : Submodule ℤ E) := by
+  by_cases hc : c = 0
+  · rw [hc, zero_smul, Submodule.zero_eq_bot]
+    infer_instance
+  · rw [smul_eq_comap L hc]
+    exact ZLattice.comap_discreteTopology ℝ L (continuous_const_smul c⁻¹) (LinearEquiv.injective _)
+
+/-- Scaling a full-rank `ℤ`-lattice by a nonzero real scalar yields a full-rank `ℤ`-lattice. -/
+theorem isZLattice_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L] {c : ℝ} (hc : c ≠ 0)
+    [DiscreteTopology (c • L : Submodule ℤ E)] :
+    IsZLattice ℝ (c • L) := by
+  constructor
+  rw [smul_eq_comap L hc]
+  exact ZLattice.comap_span_top ℝ L IsZLattice.span_top (by simp)
+
+/-- Scaling a full-rank discrete lattice by a nonzero real scalar `c` scales its covolume under
+any additive Haar measure `μ` by `|c| ^ finrank ℝ E`. -/
+theorem covolume_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+    {c : ℝ} (hc : c ≠ 0) (μ : Measure E := by volume_tac) [Measure.IsAddHaarMeasure μ] :
+    covolume (c • L) μ = |c| ^ finrank ℝ E * covolume L μ := by
+  have : DiscreteTopology (c • L : Submodule ℤ E) := discreteTopology_smul L c
+  have : IsZLattice ℝ (c • L) := isZLattice_smul L hc
+  let b := Free.chooseBasis ℤ L
+  let φ : E ≃ₗ[ℝ] E := LinearEquiv.smulOfNeZero ℝ E c hc
+  let b' : Basis _ ℤ ↥(c • L) :=
+    (b.ofZLatticeComap ℝ L (LinearEquiv.smulOfNeZero ℝ E c⁻¹ (inv_ne_zero hc))).map
+      (LinearEquiv.ofEq _ _ (smul_eq_comap L hc).symm)
+  have hb' : b'.ofZLatticeBasis ℝ = (b.ofZLatticeBasis ℝ).map φ := by
+    ext i
+    simp [b', φ, Basis.ofZLatticeBasis_apply, Units.smul_def]
+  have himg : φ '' ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) =
+      c • ZSpan.fundamentalDomain (b.ofZLatticeBasis ℝ) := by
+    ext x
+    simp [φ, Set.mem_smul_set]
+  rw [covolume_eq_measure_fundamentalDomain (c • L) μ (isAddFundamentalDomain b' μ),
+    covolume_eq_measure_fundamentalDomain L μ (isAddFundamentalDomain b μ),
+    hb', ← ZSpan.map_fundamentalDomain, himg, measureReal_def, measureReal_def,
+    Measure.addHaar_smul, abs_pow]
+  ennreal_to_real
+
+/-- The covolume of the inner-product dual lattice is the reciprocal of the covolume of `L`. -/
+theorem covolume_dualSubmodule {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L] :
+    covolume (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) volume =
+      (covolume L volume)⁻¹ := by
+  classical
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  let b := Free.chooseBasis ℤ L
+  let bR := b.ofZLatticeBasis ℝ
+  let bD := LinearMap.BilinForm.dualBasis (innerₗ E) innerₗ_nondegenerate bR
+  have hD : D = Submodule.span ℤ (Set.range bD) :=
+    (congrArg (LinearMap.BilinForm.dualSubmodule (innerₗ E)) (b.ofZLatticeBasis_span ℝ).symm).trans
+      (LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate bR)
+  let bDZ : Basis (Free.ChooseBasisIndex ℤ L) ℤ D :=
+    (bD.restrictScalars ℤ).map (LinearEquiv.ofEq _ _ hD.symm)
+  let idx : Fin (finrank ℝ E) ≃ Free.ChooseBasisIndex ℤ L :=
+    Fintype.equivOfCardEq (by rw [Fintype.card_fin, finrank_eq_card_basis bR])
+  let e : OrthonormalBasis (Free.ChooseBasisIndex ℤ L) ℝ E :=
+    (stdOrthonormalBasis ℝ E).reindex idx
+  have hv : volume.real (ZSpan.fundamentalDomain e.toBasis) = 1 := by
+    rw [measureReal_congr (ZSpan.fundamentalDomain_ae_parallelepiped e.toBasis volume),
+      measureReal_def]
+    change (volume (parallelepiped ℝ e)).toReal = 1
+    rw [e.volume_parallelepiped, ENNReal.toReal_one]
+  have hL : covolume L volume = |e.toBasis.det bR| := by
+    rw [covolume_eq_det_mul_measureReal L volume b e.toBasis, hv, mul_one]
+    congr 2
+    ext i
+    exact (b.ofZLatticeBasis_apply ℝ L i).symm
+  have hD_cov : covolume D volume = |e.toBasis.det bD| := by
+    rw [covolume_eq_det_mul_measureReal D volume bDZ e.toBasis, hv, mul_one]
+    congr 2
+    ext i
+    simp [bDZ]
+  have hprod : (e.toBasis.toMatrix bD)ᵀ * e.toBasis.toMatrix bR = 1 := by
+    ext i j
+    rw [Matrix.mul_apply, Matrix.one_apply]
+    have hinner : ∑ k, (e.toBasis.toMatrix bD)ᵀ i k * e.toBasis.toMatrix bR k j = ⟪bD i, bR j⟫ := by
+      rw [← e.repr.inner_map_map, PiLp.inner_apply]
+      refine Finset.sum_congr rfl fun k _ ↦ ?_
+      rw [Matrix.transpose_apply, Basis.toMatrix_apply, Basis.toMatrix_apply,
+        OrthonormalBasis.coe_toBasis_repr_apply, OrthonormalBasis.coe_toBasis_repr_apply,
+        RCLike.inner_apply, conj_trivial, mul_comm]
+    rw [hinner]
+    have hpair := LinearMap.BilinForm.apply_dualBasis_left innerₗ_nondegenerate bR i j
+    rw [innerₗ_apply_apply] at hpair
+    rw [hpair]
+    exact ite_congr (propext eq_comm) (fun _ ↦ rfl) (fun _ ↦ rfl)
+  have hdet : e.toBasis.det bD * e.toBasis.det bR = 1 := by
+    rw [Basis.det_apply, Basis.det_apply, ← Matrix.det_transpose, ← Matrix.det_mul, hprod,
+      Matrix.det_one]
+  rw [hD_cov, hL]
+  exact eq_inv_of_mul_eq_one_left (by rw [← abs_mul, hdet, abs_one])
+
+end Scaling
+
+section MatrixDual
+
+private theorem inner_sum_smul_orthonormalBasis {E ι : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [Fintype ι] (e : OrthonormalBasis ι ℝ E) (a b : ι → ℝ) :
+    ⟪∑ i, a i • e i, ∑ j, b j • e j⟫ = ∑ i, a i * b i := by
+  have h (f : ι → ℝ) : ∑ i, f i • e i = e.repr.symm (WithLp.toLp 2 f) :=
+    e.sum_repr_symm (WithLp.toLp 2 f)
+  rw [h a, h b, e.repr.symm.inner_map_map, PiLp.inner_apply]
+  exact Finset.sum_congr rfl fun i _ ↦ mul_comm _ _
+
+/-- In any orthonormal basis `e`, the inner-product dual of the `ℤ`-span of the columns of an
+invertible real matrix `B` is the `ℤ`-span of the columns of `(B⁻¹)ᵀ`. -/
+theorem dualSubmodule_span_matrix_orthonormalBasis
+    {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (e : OrthonormalBasis ι ℝ E) {B : Matrix ι ι ℝ} (hB : B.det ≠ 0) :
+    LinearMap.BilinForm.dualSubmodule (innerₗ E)
+      (Submodule.span ℤ (Set.range fun j : ι ↦ ∑ i : ι, B i j • e i)) =
+    Submodule.span ℤ (Set.range fun j : ι ↦ ∑ i : ι, (B⁻¹)ᵀ i j • e i) := by
+  have hu : IsUnit B.det := isUnit_iff_ne_zero.mpr hB
+  let fB : E →ₗ[ℝ] E := Matrix.toLin e.toBasis e.toBasis B
+  let fBinv : E →ₗ[ℝ] E := Matrix.toLin e.toBasis e.toBasis B⁻¹
+  let eB : E ≃ₗ[ℝ] E := LinearEquiv.ofLinearMap fB fBinv
+    (by
+      rw [← Matrix.toLin_mul e.toBasis e.toBasis e.toBasis, Matrix.mul_nonsing_inv B hu,
+        Matrix.toLin_one])
+    (by
+      rw [← Matrix.toLin_mul e.toBasis e.toBasis e.toBasis, Matrix.nonsing_inv_mul B hu,
+        Matrix.toLin_one])
+  let b : Basis ι ℝ E := e.toBasis.map eB
+  have hb_apply (j : ι) : b j = ∑ i : ι, B i j • e i := by
+    simp [b, eB, fB, Matrix.toLin_apply, Matrix.mulVec, dotProduct]
+  let v : ι → E := fun j ↦ ∑ i : ι, (B⁻¹)ᵀ i j • e i
+  have hdual : (LinearMap.BilinForm.dualBasis (innerₗ E) innerₗ_nondegenerate b : ι → E) = v := by
+    rw [LinearMap.BilinForm.dualBasis_eq_iff]
+    intro i j
+    rw [innerₗ_apply_apply, hb_apply, inner_sum_smul_orthonormalBasis]
+    have hmul : ∑ k : ι, (B⁻¹)ᵀ k i * B k j = (B⁻¹ * B) i j := rfl
+    rw [hmul, Matrix.nonsing_inv_mul B hu, Matrix.one_apply]
+    exact ite_congr (propext eq_comm) (fun _ ↦ rfl) (fun _ ↦ rfl)
+  have hrange_b : (Set.range fun j : ι ↦ ∑ i : ι, B i j • e i) = Set.range b := by
+    ext x
+    simp only [Set.mem_range, hb_apply]
+  rw [hrange_b, LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ E) innerₗ_nondegenerate b,
+    hdual]
+
+/-- In `EuclideanSpace ℝ ι`, the inner-product dual of the lattice spanned by the columns of
+an invertible real matrix `B` is spanned by the columns of `(B⁻¹)ᵀ`. -/
+theorem dualSubmodule_span_matrix_cols
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {B : Matrix ι ι ℝ} (hB : B.det ≠ 0) :
+    LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ ι))
+      (Submodule.span ℤ (Set.range fun j : ι ↦ WithLp.toLp 2 (fun i ↦ B i j))) =
+    Submodule.span ℤ (Set.range fun j : ι ↦ WithLp.toLp 2 (fun i ↦ (B⁻¹)ᵀ i j)) := by
+  let e := EuclideanSpace.basisFun ι ℝ
+  have hcol (M : Matrix ι ι ℝ) (j : ι) :
+      WithLp.toLp 2 (fun i ↦ M i j) = ∑ i : ι, M i j • e i := by
+    ext i
+    simp [e, EuclideanSpace.basisFun_apply, Pi.single_apply]
+  simpa only [hcol] using dualSubmodule_span_matrix_orthonormalBasis e hB
+
+end MatrixDual
 
 end ZLattice

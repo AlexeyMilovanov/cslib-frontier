@@ -18,6 +18,10 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 
 * `ZLattice.gaussianMass_eq_tsum_dual`: the shifted Gaussian mass equals its convergent
   dual-lattice Fourier series, with width and covolume factors explicit.
+* `ZLattice.gaussianMass_eq_tsum_dual_cos`: real-valued cosine Poisson summation for the shifted
+  Gaussian mass at any center and positive width.
+* `ZLattice.gaussianMass_zero_poisson_eq`: real-valued Poisson summation for the centered
+  Gaussian mass at positive width.
 
 ## References
 
@@ -60,5 +64,37 @@ theorem gaussianMass_eq_tsum_dual (s : ℝ) (hs : 0 < s) (c : E) :
     fourier_gaussianWeight s hs, mul_assoc, tsum_mul_left] at h
   rw [gaussianMass, Complex.ofReal_tsum, h]
   ring
+
+/-- Real-valued cosine Poisson summation for the shifted Gaussian mass at any center and
+positive width. -/
+theorem gaussianMass_eq_tsum_dual_cos (s : ℝ) (hs : 0 < s) (c : E) :
+    gaussianMass L s c = s ^ finrank ℝ E / covolume L *
+      ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
+        gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫) := by
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have hsum :
+      Summable (fun w : D ↦ (gaussianWeight (1 / s) (w : E) : ℂ) *
+        (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ)) := by
+    apply summable_norm_iff.mp
+    simpa only [norm_mul, Complex.norm_real, Real.norm_of_nonneg (gaussianWeight_pos _ _).le,
+      Circle.norm_coe, mul_one, sub_zero] using
+        summable_gaussianWeight D (1 / s) (one_div_pos.mpr hs) 0
+  have h := congrArg Complex.re (gaussianMass_eq_tsum_dual L s hs c)
+  rw [Complex.ofReal_re, ← Complex.ofReal_pow, ← Complex.ofReal_div, Complex.re_ofReal_mul] at h
+  rw [h, ← Complex.reCLM_apply, Complex.reCLM.map_tsum hsum]
+  congr 1
+  refine tsum_congr fun w ↦ ?_
+  rw [Complex.reCLM_apply, Real.fourierChar_apply, Complex.re_ofReal_mul,
+    Complex.exp_ofReal_mul_I_re, show 2 * Real.pi * -⟪c, (w : E)⟫ = -(2 * Real.pi * ⟪c, (w : E)⟫)
+      by ring, Real.cos_neg]
+
+/-- Real-valued Poisson summation for the centered Gaussian mass at positive width:
+`ρ_s(L) = (s ^ n / covolume L) * ρ_{1 / s}(L*)`. -/
+theorem gaussianMass_zero_poisson_eq (s : ℝ) (hs : 0 < s) :
+    gaussianMass L s 0 = s ^ finrank ℝ E / covolume L volume *
+      gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 := by
+  simpa only [inner_zero_left, mul_zero, Real.cos_zero, mul_one, gaussianMass, sub_zero] using
+    gaussianMass_eq_tsum_dual_cos L s hs 0
 
 end ZLattice

@@ -4,8 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Analysis.Lattice.Dual
 import CslibFrontier.Foundations.Analysis.Lattice.Fourier
 import CslibFrontier.Foundations.Probability.Gaussian.Poisson
+import CslibFrontier.Foundations.Probability.Gaussian.Transference
 
 /-!
 # Lattice Fourier, periodization, and Poisson summation: boundary regressions
@@ -16,7 +18,7 @@ counterexample and opposite phase signs `±i`), a rank-zero lattice `⊥`, and z
 -/
 
 open MeasureTheory Module ProbabilityTheory
-open scoped FourierTransform RealInnerProductSpace
+open scoped FourierTransform Matrix RealInnerProductSpace
 
 noncomputable section
 
@@ -123,5 +125,63 @@ example (f : SchwartzMap Point ℂ) (s : ℝ) (hs : 0 < s) :
     · intro w hw; exact False.elim (hw (Subsingleton.elim _ _))
   rw [ht] at h
   simpa [covolume_point] using h
+
+-- Asymmetric-matrix witness exercising `(B⁻¹)ᵀ` vs `B⁻¹`, dual covolume, and `λ₁ · λ₂` transference
+-- on the sheared 2D lattice `skewLattice`.
+private def skewMat : Matrix (Fin 2) (Fin 2) ℝ := !![2, 1 / 2; 0, 1]
+
+private theorem skewMat_det : skewMat.det = 2 := by
+  norm_num [skewMat, Matrix.det_fin_two]
+
+private theorem skewMat_inv : skewMat⁻¹ = !![1 / 2, -1 / 4; 0, 1] := by
+  refine Matrix.inv_eq_right_inv ?_
+  ext i j
+  fin_cases i <;> fin_cases j <;> norm_num [skewMat, Matrix.mul_apply, Fin.sum_univ_two]
+
+private theorem skewLattice_eq_span_cols :
+    skewLattice =
+      Submodule.span ℤ (Set.range fun j : Fin 2 ↦ WithLp.toLp 2 (fun i ↦ skewMat i j)) := by
+  have hcol : (skewBasis : Fin 2 → Plane) =
+      fun j : Fin 2 ↦ WithLp.toLp 2 (fun i ↦ skewMat i j) := by
+    funext j
+    ext i
+    fin_cases j <;> fin_cases i <;> norm_num [skewBasis, shear, skewMat]
+  exact congrArg (fun f : Fin 2 → Plane ↦ Submodule.span ℤ (Set.range f)) hcol
+
+example :
+    frequency ∈ LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice ∧
+    WithLp.toLp 2 ![1 / 2, 0] ∉ LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice ∧
+    ZLattice.covolume (LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice) = 1 / 2 ∧
+    1 ≤ ZLattice.minimum skewLattice *
+      ZLattice.successiveMinimum (LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice) 2 ∧
+    ZLattice.minimum skewLattice *
+      ZLattice.successiveMinimum (LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice) 2 ≤
+        2 := by
+  have hdual := skewLattice_eq_span_cols ▸
+    ZLattice.dualSubmodule_span_matrix_cols (B := skewMat) (by rw [skewMat_det]; norm_num)
+  have hfreq : frequency ∈ LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice := by
+    rw [hdual]
+    refine Submodule.subset_span ⟨0, ?_⟩
+    ext i
+    fin_cases i <;> norm_num [frequency, skewMat_inv]
+  have hnot : WithLp.toLp 2 ![1 / 2, 0] ∉
+      LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice := by
+    intro hw
+    obtain ⟨k, hk⟩ := Submodule.mem_one.mp (hw (skewBasis 1) (Submodule.subset_span ⟨1, rfl⟩))
+    have hi : ⟪WithLp.toLp 2 ![1 / 2, 0], skewBasis 1⟫ = (1 / 4 : ℝ) := by
+      norm_num [skewBasis, shear, PiLp.inner_apply, Fin.sum_univ_two]
+    have hkeq : (k : ℝ) = 1 / 4 := by
+      simpa only [innerₗ_apply_apply, algebraMap_int_eq, eq_intCast, hi] using hk
+    have hk4 : (4 * k : ℤ) = 1 := by exact_mod_cast (by linarith : (4 : ℝ) * (k : ℝ) = 1)
+    omega
+  have hcov : ZLattice.covolume (LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice) =
+      1 / 2 := by
+    rw [ZLattice.covolume_dualSubmodule skewLattice, covolume_skew]
+    norm_num
+  have hdim : Module.finrank ℝ Plane = 2 := by simp [Plane]
+  have hlo := ZLattice.one_le_minimum_mul_successiveMinimum_dual skewLattice
+  have hhi := ZLattice.minimum_mul_successiveMinimum_dual_le skewLattice
+  rw [hdim] at hlo hhi
+  exact ⟨hfreq, hnot, hcov, hlo, by simpa using hhi⟩
 
 end CslibFrontierTests.LatticePoisson

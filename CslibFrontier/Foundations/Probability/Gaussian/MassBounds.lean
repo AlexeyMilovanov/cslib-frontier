@@ -57,15 +57,6 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 variable (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
 
-private theorem gaussianMass_zero_poisson (s : ℝ) (hs : 0 < s) :
-    gaussianMass L s 0 = s ^ finrank ℝ E / covolume L *
-      gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 := by
-  apply Complex.ofReal_injective
-  simpa only [inner_zero_left, neg_zero, Real.fourierChar.map_zero_eq_one, Circle.coe_one,
-    one_mul, mul_one, gaussianMass,
-    sub_zero, Complex.ofReal_mul, Complex.ofReal_div, Complex.ofReal_pow,
-    Complex.ofReal_tsum] using gaussianMass_eq_tsum_dual L s hs 0
-
 /-- The centered Gaussian mass ratio is bounded uniformly over full-rank lattices.
 The width may remain unchanged, and dimension zero is included. -/
 theorem gaussianMass_zero_div_le (s : ℝ) (hs : 0 < s) (t : ℝ) (hst : s ≤ t) :
@@ -76,7 +67,7 @@ theorem gaussianMass_zero_div_le (s : ℝ) (hs : 0 < s) (t : ℝ) (hst : s ≤ t
   have hm : gaussianMass D (1 / t) 0 ≤ gaussianMass D (1 / s) 0 :=
     gaussianMass_le_of_le D (one_div_pos.mpr ht) (one_div_le_one_div_of_le hs hst) 0
   apply (div_le_iff₀ (gaussianMass_pos L s hs 0)).mpr
-  rw [gaussianMass_zero_poisson L s hs, gaussianMass_zero_poisson L t ht]
+  rw [gaussianMass_zero_poisson_eq L s hs, gaussianMass_zero_poisson_eq L t ht]
   change t ^ finrank ℝ E / covolume L * gaussianMass D (1 / t) 0 ≤
     (t / s) ^ finrank ℝ E * (s ^ finrank ℝ E / covolume L * gaussianMass D (1 / s) 0)
   calc

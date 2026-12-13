@@ -11,13 +11,12 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
 public import Mathlib.Algebra.Module.Submodule.Pointwise
 public import Mathlib.Analysis.InnerProductSpace.Basic
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.BilinearForm.DualLattice
 
-import CslibFrontier.Foundations.Analysis.Lattice.Dual
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.Normed.Group.FunctionSeries
 import Mathlib.Analysis.Normed.Group.Tannery
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -57,6 +56,9 @@ bounds live alongside their consuming theorems in `Gaussian.ShiftBounds`, `Gauss
 * `ZLattice.smoothingParameter_smul`: scaling `η_ε(c • L) = |c| * η_ε(L)` for `c ≠ 0` and `ε > 0`.
 * `ZLattice.smoothingParameter_le_sqrt_div_minimum_dual`: Micciancio–Regev Lemma 3.2,
   `η_{2^{-n}}(L) ≤ √n / λ₁(L*)` for every full-rank discrete lattice in positive dimension `n ≥ 1`.
+* `ZLattice.sqrt_log_div_minimum_dual_le_smoothingParameter`: lower bound
+  `√(ln(2 / ε) / π) / λ₁(L*) ≤ η_ε(L)` for every full-rank discrete lattice in positive dimension
+  and every `ε > 0`.
 
 ## References
 
@@ -123,24 +125,6 @@ theorem smoothingParameter_eq_zero_of_subsingleton [Subsingleton E] {ε : ℝ} (
     simp only [Set.mem_ofPred_eq, Set.mem_Ioi, dualMass_eq_zero_of_subsingleton L s, hε, and_true]
   rw [smoothingParameter, hset, csInf_Ioi]
 
-private theorem dualSubmodule_smul {c : ℝ} (hc : c ≠ 0) :
-    LinearMap.BilinForm.dualSubmodule (innerₗ E) (c • L) =
-      c⁻¹ • LinearMap.BilinForm.dualSubmodule (innerₗ E) L := by
-  ext w
-  rw [LinearMap.BilinForm.mem_dualSubmodule, Submodule.mem_smul_pointwise_iff_exists]
-  constructor
-  · intro hw
-    refine ⟨c • w, fun y hy ↦ ?_, by rw [smul_smul, inv_mul_cancel₀ hc, one_smul]⟩
-    have hcy : c • y ∈ c • L := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨y, hy, rfl⟩
-    have h := hw (c • y) hcy
-    simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
-      RCLike.conj_to_real] using h
-  · rintro ⟨u, hu, rfl⟩ x hx
-    obtain ⟨y, hy, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
-    have h := hu y hy
-    simpa only [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
-      RCLike.conj_to_real, ← mul_assoc, mul_inv_cancel₀ hc, one_mul] using h
-
 private theorem gaussianMass_smul_zero (M : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) (s : ℝ) :
     gaussianMass (c • M) s 0 = gaussianMass M (s / |c|) 0 := by
   let e : M ≃ ↥(c • M) :=
@@ -193,14 +177,9 @@ private theorem exists_dual_ne_zero [Nontrivial E] :
     ∃ w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L, w ≠ 0 := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hlat : IsZLattice ℝ D := isZLattice_dualSubmodule L
-  by_contra h
-  push Not at h
-  have hbot : Submodule.span ℝ (D : Set E) = ⊥ := by
-    rw [Submodule.span_eq_bot]
-    intro x hx
-    exact congrArg Subtype.val (h ⟨x, hx⟩)
-  exact bot_ne_top (hbot.symm.trans hlat.span_top)
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  obtain ⟨w, hwD, hw0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (ne_bot D)
+  exact ⟨⟨w, hwD⟩, fun h ↦ hw0 (congrArg Subtype.val h)⟩
 
 private theorem dualMass_antitone {s₁ s₂ : ℝ} (hs₁ : 0 < s₁) (h : s₁ ≤ s₂) :
     gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s₂) 0 - 1 ≤
@@ -492,14 +471,8 @@ theorem smoothingParameter_le_sqrt_div_minimum_dual [Nontrivial E] :
   have hnpos : 0 < finrank ℝ E := Module.finrank_pos
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hDne : D ≠ ⊥ := by
-    obtain ⟨w, hw⟩ := exists_dual_ne_zero L
-    intro hbot
-    apply hw
-    apply Subtype.ext
-    have hmem : (w : E) ∈ (⊥ : Submodule ℤ E) := hbot ▸ w.property
-    exact (Submodule.mem_bot ℤ).mp hmem
-  have ha : 0 < minimum D := minimum_pos hDne
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  have ha : 0 < minimum D := minimum_pos (ne_bot D)
   let s := Real.sqrt (finrank ℝ E) / minimum D
   have hs : 0 < s := div_pos (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hnpos)) ha
   have hgap : ∀ w : D, w ≠ 0 → minimum D ≤ ‖(w : E)‖ := fun w hw ↦
@@ -516,6 +489,69 @@ theorem smoothingParameter_le_sqrt_div_minimum_dual [Nontrivial E] :
   have hdual := gaussianMass_dual_sub_one_le_of_gap L s hs (minimum D) ha hgap
     ((1 / 2 : ℝ) ^ finrank ℝ E) (by positivity) hwidth
   exact smoothingParameter_le_of_dual_mass_le L hs hdual
+
+/-- Lower bound on the smoothing parameter in terms of the dual first minimum: for every full-rank
+discrete lattice `L` in a nontrivial finite-dimensional real inner product space and every `ε > 0`,
+`√(ln(2 / ε) / π) / λ₁(L*) ≤ η_ε(L)` (nontrivial for `0 < ε < 2`; for `ε ≥ 2`, `ln(2 / ε) ≤ 0`
+so the left-hand side is `0`). Follows directly from [MicciancioRegev2007], Definition 3.1
+(p. 10 of the author's copy) by retaining a shortest nonzero dual pair `±w`. -/
+theorem sqrt_log_div_minimum_dual_le_smoothingParameter [Nontrivial E] {ε : ℝ} (hε : 0 < ε) :
+    Real.sqrt (Real.log (2 / ε) / Real.pi) /
+      minimum (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) ≤
+      smoothingParameter L ε := by
+  classical
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  have : ProperSpace E := FiniteDimensional.proper ℝ E
+  have hDne : D ≠ ⊥ := ne_bot D
+  have hmin_pos : 0 < minimum D := minimum_pos hDne
+  have hη_pos : 0 < smoothingParameter L ε := smoothingParameter_pos L hε
+  obtain ⟨w, hwD, hw0, hwnorm⟩ := exists_norm_eq_minimum (L := D) hDne
+  let η := smoothingParameter L ε
+  have hat : gaussianMass D (1 / η) 0 - 1 = ε := gaussianMass_dual_smoothingParameter L hε
+  rw [gaussianMass_zero_sub_one_eq_tsum D (1 / η) (one_div_pos.mpr hη_pos)] at hat
+  let wp : ↥{z : D | z ≠ 0} := ⟨⟨w, hwD⟩, fun h ↦ hw0 (congrArg Subtype.val h)⟩
+  let wn : ↥{z : D | z ≠ 0} := ⟨⟨-w, D.neg_mem hwD⟩, fun h ↦
+    hw0 (neg_eq_zero.mp (congrArg Subtype.val h))⟩
+  have hne : wp ≠ wn := by
+    intro h
+    have heq : w = -w := congrArg (fun z : ↥{z : D | z ≠ 0} ↦ (z.val : E)) h
+    have h2 : (2 : ℝ) • w = 0 := by
+      rw [two_smul]
+      exact eq_neg_iff_add_eq_zero.mp heq
+    exact hw0 ((smul_eq_zero.mp h2).resolve_left two_ne_zero)
+  have hpair_le : ∑ z ∈ ({wp, wn} : Finset ↥{z : D | z ≠ 0}), gaussianWeight (1 / η) (z : E) ≤
+      ε := by
+    rw [← hat]
+    exact (summable_dual_nonzero L hη_pos).sum_le_tsum {wp, wn}
+      (fun _ _ ↦ (gaussianWeight_pos _ _).le)
+  have hpair_eq :
+      ∑ z ∈ ({wp, wn} : Finset ↥{z : D | z ≠ 0}), gaussianWeight (1 / η) (z : E) =
+        2 * Real.exp (-Real.pi * (minimum D * η) ^ 2) := by
+    rw [Finset.sum_pair hne]
+    change gaussianWeight (1 / η) w + gaussianWeight (1 / η) (-w) = _
+    rw [gaussianWeight_one_div, gaussianWeight_one_div, norm_neg, hwnorm, mul_pow, ← mul_assoc]
+    ring
+  rw [hpair_eq] at hpair_le
+  have hexp_ge : 2 / ε ≤ Real.exp (Real.pi * (minimum D * η) ^ 2) := by
+    rw [div_le_iff₀ hε]
+    have hmul := mul_le_mul_of_nonneg_left hpair_le
+      (Real.exp_pos (Real.pi * (minimum D * η) ^ 2)).le
+    have hcancel : Real.exp (Real.pi * (minimum D * η) ^ 2) *
+        (2 * Real.exp (-Real.pi * (minimum D * η) ^ 2)) = 2 := by
+      rw [mul_left_comm, ← Real.exp_add]
+      have h0 : Real.pi * (minimum D * η) ^ 2 + -Real.pi * (minimum D * η) ^ 2 = 0 := by ring
+      rw [h0, Real.exp_zero, mul_one]
+    linarith
+  have hlog : Real.log (2 / ε) / Real.pi ≤ (minimum D * η) ^ 2 :=
+    (div_le_iff₀' Real.pi_pos).mpr ((Real.log_le_iff_le_exp (div_pos two_pos hε)).mpr hexp_ge)
+  have hsqrt : Real.sqrt (Real.log (2 / ε) / Real.pi) ≤ minimum D * η := by
+    calc
+      Real.sqrt (Real.log (2 / ε) / Real.pi) ≤ Real.sqrt ((minimum D * η) ^ 2) :=
+        Real.sqrt_le_sqrt hlog
+      _ = minimum D * η := Real.sqrt_sq (mul_nonneg hmin_pos.le hη_pos.le)
+  exact (div_le_iff₀' hmin_pos).mpr hsqrt
 
 end FullRank
 

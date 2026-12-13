@@ -3861,6 +3861,7 @@ public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesi
 public import CslibFrontier.Logics.Propositional.Resolution.HypercubeTseitin
 public import CslibFrontier.Crypto.Protocols.MPC.CDM.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
+public import CslibFrontier.Foundations.Probability.Gaussian.Transference
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.SubtreeCount
 public import CslibFrontier.GameTheory.Congestion.GeneralCostSharing.Basic
 public import CslibFrontier.Algorithms.LatticeReduction.SampleD

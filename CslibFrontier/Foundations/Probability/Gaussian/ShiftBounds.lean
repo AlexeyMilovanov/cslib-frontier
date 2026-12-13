@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Probability.Gaussian.Poisson
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
-import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 
 /-!
 # Uniform bounds on shifted lattice Gaussian mass
@@ -120,13 +119,8 @@ private theorem gaussianMass_le_gaussianMass_zero_of_isZLattice
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
     (s : ℝ) (hs : 0 < s) (c : E) :
     gaussianMass L s c ≤ gaussianMass L s 0 := by
-  have h0 : gaussianMass L s 0 = s ^ finrank ℝ E / covolume L *
-      gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 := by
-    apply Complex.ofReal_injective
-    simpa only [inner_zero_left, neg_zero, Real.fourierChar.map_zero_eq_one, Circle.coe_one,
-      one_mul, mul_one, gaussianMass, sub_zero, Complex.ofReal_mul, Complex.ofReal_div,
-      Complex.ofReal_pow, Complex.ofReal_tsum] using gaussianMass_eq_tsum_dual L s hs 0
-  simpa [h0] using (gaussianMass_mem_Icc_of_dual_mass_le L s hs _ le_rfl c).2
+  simpa [gaussianMass_zero_poisson_eq L s hs] using
+    (gaussianMass_mem_Icc_of_dual_mass_le L s hs _ le_rfl c).2
 
 /-- Shifted lattice Gaussian mass is maximized at the origin ([MicciancioRegev2007], Lemma 2.9,
 p. 9 of the December 27, 2005 author's copy). Holds for every discrete `ℤ`-submodule `L` of a

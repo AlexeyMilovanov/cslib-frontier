@@ -14,7 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
 # Successive-minimum smoothing parameter bound
@@ -345,8 +344,7 @@ theorem gaussianMass_dual_sub_one_le_of_successiveMinimum
   have hD_disc : DiscreteTopology D := discreteTopology_dualSubmodule L
   have hs' : 0 < 1 / s := one_div_pos.mpr hs
   have hn_pos : 0 < finrank ℝ E := Module.finrank_pos
-  have hL_ne : L ≠ ⊥ := fun hbot ↦
-    top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+  have hL_ne : L ≠ ⊥ := ne_bot L
   have : ProperSpace E := FiniteDimensional.proper ℝ E
   have hlam_pos : 0 < successiveMinimum L (finrank ℝ E) :=
     (minimum_pos hL_ne).trans_le (minimum_le_successiveMinimum L hL_ne hn_pos le_rfl)
@@ -428,8 +426,7 @@ theorem smoothingParameter_le_sqrt_log_mul_successiveMinimum
       Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) *
         successiveMinimum L (finrank ℝ E) := by
   have hnpos : 0 < finrank ℝ E := Module.finrank_pos
-  have hLne : L ≠ ⊥ := fun hbot ↦
-    top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+  have hLne : L ≠ ⊥ := ne_bot L
   have hlam : 0 < successiveMinimum L (finrank ℝ E) :=
     (minimum_pos hLne).trans_le (minimum_le_successiveMinimum L hLne hnpos le_rfl)
   have harg : 1 < 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) := by
