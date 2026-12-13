@@ -13176,6 +13176,7 @@ public import CslibFrontier.Computability.Machines.ReadMachine.Tidy
 public import CslibFrontier.MachineLearning.LossMinimization.Hinge
 public import CslibFrontier.Computability.Circuit.Rational.Determinant
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
+public import CslibFrontier.Computability.WordRAM.ReadOnlyTests
 public import CslibFrontier.Computability.Circuit.Monotone.ClosedApproximator
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import CslibFrontier.Computability.Complexity.Problems.LongPath.Hardness
