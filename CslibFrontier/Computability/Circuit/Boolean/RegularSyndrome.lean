@@ -34,7 +34,7 @@ Each list has `b` entries of `n` bits. In the probability statement, all entries
 the array and matrix are independently uniform.
 
 For `m ≥ 2^16`, `n^2 ≤ m^3` and `4096 m^2 ≤ b`, all but a `2⁻ⁿ` fraction of
-samples fool every full binary circuit with at most `m^4` gates, simultaneously on all
+samples fool every full binary circuit with at most `4m^4` gates, simultaneously on all
 XOR translates. Count one test per circuit function and shift. The discrepancy bound
 for regular syndromes controls this entire family because we can extract independent
 tuples of length `256 m^3` and use list bias `2^(-⌊log₂ m / 4⌋)`.
@@ -51,6 +51,7 @@ the counting and discrepancy estimates. It makes no claim for a compact seed dis
 ## Main results
 
 * `Cslib.Code.exists_disjoint_regularXorSums` gives a disjoint translate by counting pairs.
+* `Cslib.Code.exists_small_exceptional_set_regularXor_tests` allows list-dependent test families.
 * `Cslib.Code.exists_small_exceptional_set_regularXor` bounds discrepancy for every shift.
 * `Cslib.Code.exists_small_exceptional_set_regularXor_separators` gives the gate bound
   simultaneously for pairs of samples outside the exceptional set.
@@ -85,19 +86,23 @@ private theorem list_tail (hm : 1 ≤ m) (hn : n ^ 2 ≤ m ^ 3)
   have hm' : (m : ℝ) ≤ 2 ^ m := by exact_mod_cast Nat.lt_two_pow_self.le
   real_log [hexp, hm']
 
-private theorem test_budget (hm : 1 ≤ m) (hn : n ^ 2 ≤ m ^ 3)
-    (hr : 4 ≤ r) (hu : m ≤ 2 ^ (4 * r + 4)) :
-    n + (m ^ 4 + 1) * (2 * Nat.clog 2 (n + m ^ 4 + 1) + 5) + (n + 1) ≤
-      r * m * (256 * m ^ 3) := by
+private theorem test_budget (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) :
+    (4 * m ^ 4 + 1) * (2 * Nat.clog 2 (n + 4 * m ^ 4 + 1) + 5) ≤
+      40 * Nat.log 2 m * m ^ 4 := by
+  let l := Nat.log 2 m
+  have hl : 16 ≤ l := Nat.le_log_of_pow_le (by decide) hm
   have hnm : n ≤ m ^ 4 := (Nat.le_self_pow (by decide : 2 ≠ 0) n).trans
-    (hn.trans (Nat.pow_le_pow_right hm (by decide)))
-  have h1 : 1 ≤ m ^ 4 := Nat.one_le_pow _ _ hm
-  have hl : Nat.clog 2 (n + m ^ 4 + 1) ≤ (4 * r + 4) * 4 + 2 := by
-    have hsum : n + m ^ 4 + 1 ≤ 4 * m ^ 4 := by omega
+    (hn.trans (Nat.pow_le_pow_right (by omega) (by decide)))
+  have hp : 16 ≤ m ^ 4 := (show 16 ≤ m by omega).trans (Nat.le_self_pow (by decide) _)
+  have hc : Nat.clog 2 (n + 4 * m ^ 4 + 1) ≤ (l + 1) * 4 + 3 := by
+    have hsum : n + 4 * m ^ 4 + 1 ≤ 8 * m ^ 4 := by omega
+    have hu : m ≤ 2 ^ (l + 1) := by nat_log
     nat_log
-  have hcost : 2 * Nat.clog 2 (n + m ^ 4 + 1) + 5 ≤ 64 * r := by omega
-  have h := Nat.mul_le_mul (show m ^ 4 + 1 ≤ 2 * m ^ 4 by omega) hcost
-  nlinarith [Nat.mul_le_mul_right (m ^ 4) hr]
+  have h := Nat.mul_le_mul (show 16 * (4 * m ^ 4 + 1) ≤ 65 * m ^ 4 by omega)
+    (show 2 * Nat.clog 2 (n + 4 * m ^ 4 + 1) + 5 ≤ 8 * l + 19 by omega)
+  change _ ≤ 40 * l * m ^ 4
+  have hcost : 65 * (8 * l + 19) ≤ 640 * l := by omega
+  nlinarith only [h, Nat.mul_le_mul_right (m ^ 4) hcost]
 
 private theorem matrix_tail (hm : 2 ≤ m) (hr : 4 ≤ r) {M : ℕ}
     (hM : M + (n + 1) ≤ r * m * (256 * m ^ 3)) :
@@ -170,21 +175,21 @@ private theorem card_regular_words (m b : ℕ) :
   rw [heq, card_image_of_injective _ regularWord_injective]
   simp
 
-/-- With the indicated parameters, except on a fraction at most `2⁻ⁿ` of the list and matrix
-pairs, every circuit over the full binary basis of size at most `m^4` has discrepancy below
-`2⁻ᵐ` on every translate of the sum distribution. The circuit and shift can depend on the pair.
-The average is over choices, so collisions retain their multiplicities. -/
-theorem exists_small_exceptional_set_regularXor
-    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b) :
+/-- A family chosen after seeing all lists but before seeing the independent matrix
+can use up to `40 ⌊log₂ m⌋ m⁴` bits to index tests. The same exceptional set works for all
+tests in the family and all translations, including choices made after seeing the matrix. -/
+theorem exists_small_exceptional_set_regularXor_tests
+    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b)
+    (fs : (Fin m → Fin b → Fin n → Bool) → Finset ((Fin n → Bool) → Bool))
+    (hfs : ∀ g, #(fs g) ≤ 2 ^ (40 * Nat.log 2 m * m ^ 4)) :
     let A := univ.filter (fun x : Fin m × Fin b → Bool => IsRegularWord x)
     ∃ bad : Finset ((Fin m → Fin b → Fin n → Bool) × Matrix (Fin n) (Fin m × Fin b) Bool),
       (bad.dens : ℝ) ≤ ((2 : ℝ) ^ n)⁻¹ ∧
-      ∀ p ∉ bad, ∀ C : Circuit (fullSignature 2 Bool) n 1, C.size ≤ m ^ 4 →
+      ∀ p ∉ bad, ∀ f ∈ fs p.1,
         ∀ z : Fin n → Bool,
           |(𝔼 x : A, (dens {s : Fin m → Fin b |
-            C.eval fullInterpretation
-              (syndrome p.2 x.val + (∑ i, p.1 i (s i)) + z) 0 = true} : ℝ)) -
-            (dens {x | C.eval fullInterpretation x 0 = true} : ℝ)| < ((2 : ℝ) ^ m)⁻¹ := by
+            f (syndrome p.2 x.val + (∑ i, p.1 i (s i)) + z) = true} : ℝ)) -
+            (dens {x | f x = true} : ℝ)| < ((2 : ℝ) ^ m)⁻¹ := by
   classical
   intro A
   have hm' : 2 ≤ m := by omega
@@ -194,51 +199,114 @@ theorem exists_small_exceptional_set_regularXor
   let r := Nat.log 2 m / 4
   have hr : 4 ≤ r := (Nat.le_div_iff_mul_le (by decide : 0 < 4)).mpr (by nat_log)
   have hlo : 2 ^ (4 * r) ≤ m := by nat_log
-  have hu : m ≤ 2 ^ (4 * r + 4) := by nat_log
-  -- Count the computed functions and all of their shifts.
-  let fs := computableFunctions (fullInterpretation (k := 2) (Carrier := Bool)) n (m ^ 4)
-  let tests := ((univ : Finset (Fin n → Bool)) ×ˢ fs.toFinset).image
+  let tests := fun g => ((univ : Finset (Fin n → Bool)) ×ˢ fs g).image
     fun (z, f) => univ.filter fun u => f (u + z) = true
-  let M := n + (m ^ 4 + 1) * (2 * Nat.clog 2 (n + m ^ 4 + 1) + 5)
-  have hc : tests.card ≤ 2 ^ M := by
-    unfold M
+  let M := n + 40 * Nat.log 2 m * m ^ 4
+  have hc (g) : #(tests g) ≤ 2 ^ M := by
     refine card_image_le.trans ?_
     rw [card_product, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      ← Set.ncard_eq_toFinset_card', pow_add]
-    exact Nat.mul_le_mul_left _ (ncard_computableFunctions_full_two_le n (m ^ 4))
+      show M = n + 40 * Nat.log 2 m * m ^ 4 from rfl, pow_add]
+    exact Nat.mul_le_mul_left _ (hfs g)
+  have hM : M + (n + 1) ≤ r * m * (256 * m ^ 3) := by
+    have hnm := (Nat.le_self_pow (by decide : 2 ≠ 0) n).trans
+      (hn.trans (Nat.pow_le_pow_right (by omega : 0 < m) (by decide : 3 ≤ 4)))
+    have h1 : 0 < m ^ 4 := by positivity
+    have hlog : 40 * Nat.log 2 m + 3 ≤ 256 * r := by
+      unfold r at *
+      omega
+    unfold M
+    nlinarith only [Nat.mul_le_mul_right (m ^ 4) hlog, hnm, h1]
   have hA : #A = b ^ m := card_regular_words m b
   obtain ⟨hcap, hsize⟩ := regular_parameters hm' hb
   rw [← hA] at hsize
   have hbound := dens_exists_xor_syndrome_discrepancy_le A
     (card_pos.mp (by rw [hA]; positivity))
     (fun _ hx => (mem_filter.mp hx).2) hcap (by positivity) hsize
-    (τ := ((2 : ℝ) ^ r)⁻¹)
-    (fun _ : Fin m → Fin b → Fin n → Bool => tests) (fun _ => hc)
+    (τ := ((2 : ℝ) ^ r)⁻¹) tests hc
   refine ⟨_, hbound.trans ?_, ?_⟩
   · rw [Nat.cast_pow, Nat.cast_ofNat]
     refine (add_le_add (list_tail (by omega) hn hb hlo)
-      (matrix_tail hm' hr (test_budget (by omega) hn hr hu))).trans ?_
+      (matrix_tail hm' hr hM)).trans ?_
     rw [pow_succ]
     field_simp
     linarith
-  · intro p hp C hC z
-    let f := fun u => C.eval fullInterpretation u 0
-    have hf : f ∈ fs := by
-      refine mem_computableFunctions.mpr ⟨C, ?_, hC⟩
-      intro u
-      funext i
-      rw [Subsingleton.elim i 0, single_apply]
+  · intro p hp f hf z
     have hshift := Fintype.dens_filter_comp_equiv (Equiv.addRight z) (fun u => f u = true)
     by_contra! h
     apply hp
     refine mem_filter.mpr ⟨mem_univ _, univ.filter (fun u => f (u + z) = true),
-      mem_image.mpr ⟨(z, f), mem_product.mpr ⟨mem_univ z, Set.mem_toFinset.mpr hf⟩, rfl⟩, ?_⟩
+      mem_image.mpr ⟨(z, f), mem_product.mpr ⟨mem_univ z, hf⟩, rfl⟩, ?_⟩
     rw [← hshift] at h
     simp only [mem_filter, mem_univ, true_and]
     exact h
 
+/-- With the indicated parameters, except on a fraction at most `2⁻ⁿ` of the list and matrix
+pairs, every circuit over the full binary basis of size at most `4m^4` has discrepancy below
+`2⁻ᵐ` on every translate of the sum distribution. The circuit and shift can depend on the pair.
+The average is over choices, so collisions retain their multiplicities. -/
+theorem exists_small_exceptional_set_regularXor
+    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b) :
+    let A := univ.filter (fun x : Fin m × Fin b → Bool => IsRegularWord x)
+    ∃ bad : Finset ((Fin m → Fin b → Fin n → Bool) × Matrix (Fin n) (Fin m × Fin b) Bool),
+      (bad.dens : ℝ) ≤ ((2 : ℝ) ^ n)⁻¹ ∧
+      ∀ p ∉ bad, ∀ C : Circuit (fullSignature 2 Bool) n 1, C.size ≤ 4 * m ^ 4 →
+        ∀ z : Fin n → Bool,
+          |(𝔼 x : A, (dens {s : Fin m → Fin b |
+            C.eval fullInterpretation
+              (syndrome p.2 x.val + (∑ i, p.1 i (s i)) + z) 0 = true} : ℝ)) -
+            (dens {x | C.eval fullInterpretation x 0 = true} : ℝ)| < ((2 : ℝ) ^ m)⁻¹ := by
+  classical
+  let fs := computableFunctions (fullInterpretation (k := 2) (Carrier := Bool)) n (4 * m ^ 4)
+  have hc : #fs.toFinset ≤ 2 ^ (40 * Nat.log 2 m * m ^ 4) := by
+    rw [← Set.ncard_eq_toFinset_card']
+    exact (ncard_computableFunctions_full_two_le n _).trans
+      (Nat.pow_le_pow_right (by decide) (test_budget hm hn))
+  obtain ⟨bad, hdens, good⟩ :=
+    exists_small_exceptional_set_regularXor_tests hm hn hb (fun _ => fs.toFinset) (fun _ => hc)
+  refine ⟨bad, hdens, ?_⟩
+  intro p hp C hC
+  refine good p hp (fun u => C.eval fullInterpretation u 0) (Set.mem_toFinset.mpr ?_)
+  refine mem_computableFunctions.mpr ⟨C, ?_, hC⟩
+  intro u
+  funext i
+  rw [Subsingleton.elim i 0, single_apply]
+
+/-- A test with small discrepancy on two translated sum distributions cannot separate
+their supports. The distributions may come from the same sample. -/
+theorem not_separates_regularXor_of_discrepancy (hm : 0 < m) (hb : 0 < b)
+    {g g' : Fin m → Fin b → Fin n → Bool} {H H' : Matrix (Fin n) (Fin m × Fin b) Bool}
+    {f : (Fin n → Bool) → Bool} {z : Fin n → Bool} :
+    let A := univ.filter (fun x : Fin m × Fin b → Bool => IsRegularWord x)
+    let close := fun (G : Fin m → Fin b → Fin n → Bool)
+        (M : Matrix (Fin n) (Fin m × Fin b) Bool) (w : Fin n → Bool) =>
+      |(𝔼 x : A, (dens {s : Fin m → Fin b |
+        f (syndrome M x.val + (∑ i, G i (s i)) + w) = true} : ℝ)) -
+        (dens {x | f x = true} : ℝ)| < ((2 : ℝ) ^ m)⁻¹
+    close g H 0 → close g' H' z →
+    (∀ u ∈ regularXorSums g H, f u = true) →
+    (∀ v ∈ regularXorSums g' H', f (v + z) = false) → False := by
+  intro A close h₁ h₀ hyes hno
+  unfold close at h₁ h₀
+  have : Nonempty A := (card_pos.mp (show 0 < #A by
+    rw [show #A = b ^ m from card_regular_words m b]
+    positivity)).to_subtype
+  have yes (x : A) (s : Fin m → Fin b) :
+      f (syndrome H x.val + ∑ i, g i (s i)) = true :=
+    hyes _ ⟨x.val, (mem_filter.mp x.property).2, s, rfl⟩
+  have no (x : A) (s : Fin m → Fin b) :
+      f (syndrome H' x.val + (∑ i, g' i (s i)) + z) = false :=
+    hno _ ⟨x.val, (mem_filter.mp x.property).2, s, rfl⟩
+  have : NeZero b := ⟨hb.ne'⟩
+  simp only [add_zero, yes, filter_true, dens_univ, NNRat.cast_one, Fintype.expect_const] at h₁
+  simp only [no, Bool.false_eq_true, filter_false, dens_empty, NNRat.cast_zero,
+    Fintype.expect_const] at h₀
+  have hhalf : ((2 : ℝ) ^ m)⁻¹ ≤ 1 / 2 := by
+    rw [one_div]
+    exact inv_anti₀ (by norm_num) (le_self_pow₀ (by norm_num) (by omega))
+  linarith [(abs_lt.mp h₁).2, (abs_lt.mp h₀).1]
+
 /-- **Quartic separator lower bound.** Outside a single exceptional set of density at most
-`2⁻ⁿ`, any two sumsets, one translated arbitrarily, require more than `m^4` gates to separate.
+`2⁻ⁿ`, any two sumsets, one translated arbitrarily, require more than `4m^4` gates to separate.
 The basis includes every binary Boolean function and both constants. Gates may be shared.
 When `b^(4*m) < 2^n`, the disjoint-translation lemma guarantees such promises exist. -/
 theorem exists_small_exceptional_set_regularXor_separators
@@ -248,36 +316,19 @@ theorem exists_small_exceptional_set_regularXor_separators
       ∀ p ∉ bad, ∀ q ∉ bad, ∀ z : Fin n → Bool, ∀ C : Circuit (fullSignature 2 Bool) n 1,
         (∀ u ∈ regularXorSums p.1 p.2, C.eval fullInterpretation u 0 = true) →
         (∀ v ∈ regularXorSums q.1 q.2, C.eval fullInterpretation (v + z) 0 = false) →
-        m ^ 4 < C.size := by
+        4 * m ^ 4 < C.size := by
   obtain ⟨bad, hdens, hgood⟩ := exists_small_exceptional_set_regularXor hm hn hb
   refine ⟨bad, hdens, ?_⟩
   intro p hp q hq z C hyes hno
   by_contra! hsize
-  let A := univ.filter (fun x : Fin m × Fin b → Bool => IsRegularWord x)
-  have hb' : 0 < b := by nlinarith
-  have : Nonempty A := (card_pos.mp (show 0 < #A by
-    rw [show #A = b ^ m from card_regular_words m b]
-    positivity)).to_subtype
-  have h₁ := hgood p hp C hsize 0
-  have h₀ := hgood q hq C hsize z
-  have yes (x : A) (s : Fin m → Fin b) :
-      C.eval fullInterpretation (syndrome p.2 x.val + ∑ i, p.1 i (s i)) 0 = true :=
-    hyes _ ⟨x.val, (mem_filter.mp x.property).2, s, rfl⟩
-  have no (x : A) (s : Fin m → Fin b) :
-      C.eval fullInterpretation (syndrome q.2 x.val + (∑ i, q.1 i (s i)) + z) 0 = false :=
-    hno _ ⟨x.val, (mem_filter.mp x.property).2, s, rfl⟩
-  have : NeZero b := ⟨hb'.ne'⟩
-  simp only [add_zero, yes, filter_true, dens_univ, NNRat.cast_one, Fintype.expect_const] at h₁
-  simp only [no, Bool.false_eq_true, filter_false, dens_empty, NNRat.cast_zero,
-    Fintype.expect_const] at h₀
-  have hhalf : ((2 : ℝ) ^ m)⁻¹ ≤ 1 / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by norm_num) (le_self_pow₀ (by norm_num) (by omega))
-  linarith [(abs_lt.mp h₁).2, (abs_lt.mp h₀).1]
+  exact not_separates_regularXor_of_discrepancy (by omega) (by nlinarith)
+    (f := fun u => C.eval fullInterpretation u 0) (g := p.1) (H := p.2)
+    (g' := q.1) (H' := q.2) (z := z)
+    (hgood p hp C hsize 0) (hgood q hq C hsize z) hyes hno
 
 /-- For every `m ≥ 2^16`, there is a nonempty regular XOR sumset on `16 m ⌊log₂ m⌋` bits
 and a disjoint translate such that any full binary circuit separating the pair has
-more than `m^4` gates. The circuit may depend on the sumset and the translation. -/
+more than `4m^4` gates. The circuit may depend on the sumset and the translation. -/
 theorem exists_hard_regularXor_translate (hm : 2 ^ 16 ≤ m) :
     let b := 4096 * m ^ 2
     let n := m * (16 * Nat.log 2 m)
@@ -288,7 +339,7 @@ theorem exists_hard_regularXor_translate (hm : 2 ^ 16 ≤ m) :
       ∀ C : Circuit (fullSignature 2 Bool) n 1,
         (∀ u ∈ regularXorSums g H, C.eval fullInterpretation u 0 = true) →
         (∀ v ∈ regularXorSums g H, C.eval fullInterpretation (v + z) 0 = false) →
-        m ^ 4 < C.size := by
+        4 * m ^ 4 < C.size := by
   intro b n
   let l := Nat.log 2 m
   have hl : 16 ≤ l := Nat.le_log_of_pow_le (by decide) hm

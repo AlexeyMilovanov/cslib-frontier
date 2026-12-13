@@ -160,7 +160,8 @@ more than `m^d` gates to separate over the full binary basis. -/
 
 private example : RegularXorTranslateHard 4 := by
   obtain ⟨g, H, z, -, hd, hl⟩ := exists_hard_regularXor_translate (m := 2 ^ 16) le_rfl
-  exact ⟨_, g, H, z, hd, hl⟩
+  exact ⟨_, g, H, z, hd, fun C hyes hno =>
+    (Nat.le_mul_of_pos_left _ (by decide : 0 < 4)).trans_lt (hl C hyes hno)⟩
 
 /-- Extending the quartic translate bound to arbitrarily large exponents at the
 same dimensions would rule out polynomial-size circuits for NP. -/
