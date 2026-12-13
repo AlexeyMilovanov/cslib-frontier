@@ -11758,6 +11758,7 @@ public import CslibFrontier.Tactic.FirstOrder
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.Computability.Circuit.Boolean.Propagation
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageHeight
 public import CslibFrontier.Crypto.Protocols.AOSRingSig
 public import CslibFrontier.Languages.Probabilistic.Clocked.Subst
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.EigenvectorPerturbation
