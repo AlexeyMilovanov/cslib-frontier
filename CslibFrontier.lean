@@ -16314,6 +16314,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WirePri
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Computability.Circuit.DecomposableGates
 public import CslibFrontier.DataStructure.Retroactive.Basic
+public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumPostselection
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 public import CslibFrontier.DataStructure.SplayTree.Impl

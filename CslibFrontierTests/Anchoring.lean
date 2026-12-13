@@ -1055,3 +1055,61 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
       mul_le_mul_of_nonneg_left hanchor (mul_nonneg hw (by positivity))
     _ = (2 * (half : ℝ) + 2) * (w * ((half : ℝ) / 4 * d)) := by ring
     _ ≤ _ := mul_le_mul_of_nonneg_left hd (by positivity)
+
+/-- Grouping Alice's unchecked question tuple by the constant (non-injective) observation
+retains the density-matrix and pointwise `partialTraceLeft` characterization and gives a
+unit checked-answer vector purifying Bob's grouped three-dimensional state. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C S
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let Q := T.filter W hW
+      let P := Q.map (aliceTranscriptProjection C e)
+      ∃ ρ : _ → Matrix (Fin 3) (Fin 3) ℂ,
+        (∀ z, IsDensityMatrix (ρ z)) ∧
+        (∀ t a b x, ((t, a, b), x) ∈ P.support →
+          ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+            (S.averagedCheckedVector C
+              (PMF.pure (completeAliceQuestions C e t x))
+              (bobQuestionsGivenInfo acceptingGame half C t) a b)))) ∧
+        ∀ label (_ : label ∈ (P.map Prod.fst).support) (u : Unit),
+          u ∈ ((conditionalSnd P label).map (fun _ => ())).support →
+          let (t, a, b) := label
+          let p := Cslib.Probability.PMF.pi fun j : Fin 1 =>
+            aliceGivenMessage acceptingGame.questions half (t.halves (e j))
+          let q := (conditionalSnd (p.map fun x => ((), x)) u).map (completeAliceQuestions C e t)
+          let v := S.normalizedCheckedVector C q (bobQuestionsGivenInfo acceptingGame half C t) a b
+          ‖v‖ = 1 ∧
+            Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P label)
+              (fun x => ρ (label, x)) (fun _ => ()) u =
+              partialTraceLeft (pureState v) := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C S
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  let Q := T.filter W hW
+  let P := Q.map (aliceTranscriptProjection C e)
+  obtain ⟨ρ, hρ, hbranch, _⟩ := exists_bob_anchored_coordinateInformation_le_after_wins
+    acceptingGame half C S e hW
+  refine ⟨hW, ρ, hρ, hbranch, ?_⟩
+  rintro ⟨t, a, b⟩ ht u hu
+  have he := quantumMarginalGivenMap_aliceTranscriptProjection acceptingGame half C S e
+    hW t a b (hbranch t a b) (fun _ => ()) u ht hu
+  change Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P (t, a, b))
+    (fun x => ρ ((t, a, b), x)) (fun _ => ()) u = _ at he
+  rw [← S.partialTraceLeft_pureState_normalizedCheckedVector] at he
+  refine ⟨?_, he⟩
+  have htrace := (Cslib.Quantum.isDensityMatrix_quantumMarginalGivenMap
+    (conditionalSnd P (t, a, b)) (fun x => hρ ((t, a, b), x)) (fun _ => ()) u).trace_eq_one
+  rw [he, Cslib.Quantum.trace_partialTraceLeft, Cslib.Quantum.trace_pureState] at htrace
+  have hn := congrArg Complex.re htrace
+  exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp
+    (by simpa only [Complex.ofReal_re, Complex.one_re, one_pow] using hn)
