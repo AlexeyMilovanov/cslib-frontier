@@ -1888,6 +1888,14 @@ Dan Boneh, Xavier Boyen, and Hovav Shacham.
 *Advances in Cryptology – CRYPTO 2004*, LNCS 3152, Springer, 2004, pp. 41–55 (bibliography key `BonehBoyenShacham2004`). https://doi.org/10.1007/978-3-540-28628-8_3 ; IACR ePrint 2004/174; author full version https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf . Checked firsthand on 2026-12-12 UTC against `groupsigs.pdf` (19 pp., SHA-256 `c31369e7785a62cb58f8e2f1eeb4b91027d877f4c7e34f065ec4cf9e12f01a17`): §3.1 (p. 3, `q`-SDH assumption), §3.2.1 (p. 4, Linear encryption), §4 (pp. 4–6, Protocol 1 Equations (1)–(8), Theorem 4.1, Lemmas 4.2–4.4), §5 (pp. 7–9, KeyGen/Sign/Verify/Open Equations (9)–(11) and Theorem 5.1 correctness), and §6 (p. 13, member revocation key update).
 Cited in [BBS04GroupSig.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig.lean) for the algebraic and exact-`PMF` core of the BBS04 group signature scheme, Protocol 1 SDH Sigma-protocol, opening soundness, and revocation update.
 
+<a id="bonehbunzfisch2018"></a>
+## bonehbunzfisch2018
+
+Dan Boneh, Benedikt Bünz and Ben Fisch.
+"A Survey of Two Verifiable Delay Functions."
+Cryptology ePrint Archive, Paper 2018/712, 2018 (bibliography key `BonehBunzFisch2018`). https://eprint.iacr.org/2018/712 . Bibliographic metadata and overview were checked via search summary on 2026-12-04; the full PDF was not read locally, so no internal theorem, definition, or page locators are claimed.
+Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security (the survey works over the signed quadratic-residue subgroup `QR_N^+ = QR_N / {±1}`, whereas `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` is the index-2 larger full signed-unit quotient).
+
 <a id="bonehfranklin2003"></a>
 ## bonehfranklin2003
 
@@ -9514,6 +9522,14 @@ Georg Pick.
 *Sitzungsberichte des deutschen naturwissenschaftlich-medicinischen Vereines für Böhmen "Lotos" in Prag* 19, 311–319, 1899 (bibliography key `Pick1899`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="pietrzak2019"></a>
+## pietrzak2019
+
+Krzysztof Pietrzak.
+"Simple Verifiable Delay Functions."
+*10th Innovations in Theoretical Computer Science Conference (ITCS 2019)*, Leibniz International Proceedings in Informatics (LIPIcs) 124, 60:1--60:15, Schloss Dagstuhl -- Leibniz-Zentrum für Informatik, 2019 (bibliography key `Pietrzak2019`). https://doi.org/10.4230/LIPIcs.ITCS.2019.60 ; Cryptology ePrint Archive, Paper 2018/627, https://eprint.iacr.org/2018/627 . Bibliographic metadata was verified via search record on 2026-12-04; the full PDF was not read locally, so no theorem or page locators are claimed.
+Cited alongside [bonehbunzfisch2018](#bonehbunzfisch2018) as the originating reference for Pietrzak's recursive halving VDF construction and [PietrzakVDF.lean](../CslibFrontier/Crypto/Protocols/PietrzakVDF.lean).
 
 <a id="pighizzini2009"></a>
 ## pighizzini2009
