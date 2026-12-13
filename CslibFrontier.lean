@@ -2605,6 +2605,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.GottesmanKnill.Tableau
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.TimeBound
 public import CslibFrontier.Foundations.Probability.Cauchy
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
+public import CslibFrontier.Computability.Circuit.Arithmetic.ModularEvaluation
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.BinomialProduct
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveRepair
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
