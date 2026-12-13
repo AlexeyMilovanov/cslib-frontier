@@ -13645,6 +13645,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 public import CslibFrontier.Languages.Electrical.CapacitanceRange.Netlist
 public import CslibFrontier.Computability.PCP.AssignmentTester
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.BetaTrinomial
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 public import CslibFrontier.Computability.MCSP.Magnification.GapMCSP
 public import CslibFrontier.Computability.Circuit.Boolean.Nondeterminism
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
