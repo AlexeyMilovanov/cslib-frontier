@@ -6153,6 +6153,7 @@ public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Computability.WordRAM.FourRussians.Compile
 public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.BorderFactorClosure
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
+public import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
 public import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 public import CslibFrontier.DataStructure.DisjointSet.Tarjan
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
@@ -8331,6 +8332,7 @@ public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAllocationLos
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching.Evasiveness
+public import CslibFrontier.Crypto.Computational.LinearEncryption.Scheme
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthRounding
 public import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 public import CslibFrontier.Logics.SecondOrder.WordMSO.StarFree
@@ -8607,6 +8609,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTim
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 public import CslibFrontier.Foundations.Relation.HindleyCounterexample
+public import CslibFrontier.Crypto.Computational.LinearEncryption.Security
 public import CslibFrontier.Computability.WordRAM.Trace.ProcessorPinBaseline
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal
