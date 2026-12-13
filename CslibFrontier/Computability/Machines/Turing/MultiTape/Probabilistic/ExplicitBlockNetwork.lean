@@ -189,16 +189,25 @@ end Letters
 
 /-! ### Numbering the edges and vertices -/
 
--- A named instance keeps the instances on the vertex types of the explicit network small.
-instance (k q : ℕ) : DecidableEq (BlockEdge k q) :=
-  inferInstanceAs (DecidableEq (Fin q ⊕ (Fin q × Fin k × Fin 3)))
-
-/-- The edges of a block-counting network numbered: the control edges first, then the block edges
+/-- The edges of a block-counting network numbered: the control edges first, then the window edges
 `(i, h, d)` in lexicographic order. -/
 @[expose] def blockEdgeEquiv (k q : ℕ) : BlockEdge k q ≃ Fin (q * (3 * k + 1)) :=
-  ((Equiv.sumCongr (Equiv.refl _)
+  let toSum : BlockEdge k q ≃ Fin q ⊕ (Fin q × Fin k × Fin 3) :=
+    { toFun
+        | .control i => .inl i
+        | .window i h d => .inr (i, h, d)
+      invFun
+        | .inl i => .control i
+        | .inr (i, h, d) => .window i h d
+      left_inv
+        | .control _ => rfl
+        | .window _ _ _ => rfl
+      right_inv
+        | .inl _ => rfl
+        | .inr (_, _, _) => rfl }
+  (toSum.trans (((Equiv.sumCongr (Equiv.refl _)
     ((Equiv.prodCongr (Equiv.refl _) finProdFinEquiv).trans finProdFinEquiv)).trans
-      finSumFinEquiv).trans (finCongr (by ring))
+      finSumFinEquiv))).trans (finCongr (by ring))
 
 /-- The vertices of the explicit network numbered: the old vertices first (the intervals, then the
 sinks in the order of their edges), then the subdivision vertices, one for each copy `(e, j)` of an

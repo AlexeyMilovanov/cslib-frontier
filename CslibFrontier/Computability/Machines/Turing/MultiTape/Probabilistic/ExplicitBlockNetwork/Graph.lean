@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # The graph of an explicit block-counting network, on numbers
@@ -197,14 +196,15 @@ theorem firstAfterNum_eq (σ : ℕ) (i : Fin q) (h : Fin k) (δ : Fin 3) :
 
 /-! ### Edge targets and endpoints on numbers -/
 
-/-- The number of the block edge `(i, h, δ)`: after the `q` control edges, in lexicographic
+/-- The number of the window edge `(i, h, δ)`: after the `q` control edges, in lexicographic
 order. -/
-theorem val_blockEdgeEquiv_inr (i : Fin q) (h : Fin k) (δ : Fin 3) :
-    (blockEdgeEquiv k q (.inr (i, h, δ)) : ℕ) = q + (δ + 3 * h + k * 3 * i) := by
+theorem val_blockEdgeEquiv_window (i : Fin q) (h : Fin k) (δ : Fin 3) :
+    (blockEdgeEquiv k q (.window i h δ) : ℕ) = q + (δ + 3 * h + k * 3 * i) := by
   simp [blockEdgeEquiv, finProdFinEquiv_apply_val, Nat.add_assoc]
 
 /-- The number of the control edge leaving interval `i`. -/
-theorem val_blockEdgeEquiv_inl (i : Fin q) : (blockEdgeEquiv k q (.inl i) : ℕ) = i := by
+theorem val_blockEdgeEquiv_control (i : Fin q) :
+    (blockEdgeEquiv k q (.control i) : ℕ) = i := by
   simp [blockEdgeEquiv]
 
 /-- The number of an interval as a vertex of the explicit network. -/
@@ -256,23 +256,24 @@ theorem edgeTargetNum_blockEdgeEquiv (σ m : ℕ) (e : BlockEdge k q) :
     edgeTargetNum k q σ (blockEdgeEquiv k q e) =
       explicitVertexEquiv k q m (.inl (edgeTarget (scheduleOfNat k q σ) e)) := by
   rcases e with i | ⟨i, h, δ⟩
-  · rw [val_blockEdgeEquiv_inl, edgeTargetNum, ite_eq_left i.isLt]
+  · rw [val_blockEdgeEquiv_control, edgeTargetNum, ite_eq_left i.isLt]
     simp only [edgeTarget]
     split_ifs with hi
     · rw [val_explicitVertexEquiv_interval]
-    · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_inl]
+    · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_control]
   · obtain ⟨hdiv, hmod⟩ := blockEdge_div_mod i h δ
     have hδ := δ.isLt
     have hmod3 : ((δ : ℕ) + 3 * (h : ℕ) + k * 3 * (i : ℕ)) % 3 = δ := by
       rw [show (δ : ℕ) + 3 * (h : ℕ) + k * 3 * (i : ℕ) = δ + 3 * (h + k * i) by ring,
         Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hδ]
     have hdiv3 : ((δ : ℕ) + 3 * (h : ℕ)) / 3 = h := by omega
-    rw [val_blockEdgeEquiv_inr, edgeTargetNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
+    rw [val_blockEdgeEquiv_window, edgeTargetNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
       hdiv, hmod, hmod3, hdiv3, firstAfterNum_eq σ i h δ]
     simp only [edgeTarget]
     cases firstAfter (InWindow (scheduleOfNat k q σ) h
         (portBlock (scheduleOfNat k q σ) i h δ)) i <;>
-      simp [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_inr, val_explicitVertexEquiv_interval]
+      simp [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_window,
+        val_explicitVertexEquiv_interval]
 
 /-- The number of the interval that the block edge numbered `n` leaves. -/
 @[expose] def blockSrcNum (k q n : ℕ) : ℕ := if n < q then n else (n - q) / (k * 3)
@@ -280,11 +281,11 @@ theorem edgeTargetNum_blockEdgeEquiv (σ m : ℕ) (e : BlockEdge k q) :
 /-- The interval an edge leaves, on numbers. -/
 theorem blockSrcNum_blockEdgeEquiv (m : ℕ) (e : BlockEdge k q) :
     blockSrcNum k q (blockEdgeEquiv k q e) =
-      explicitVertexEquiv k q m (.inl (.inl (e.elim id Prod.fst))) := by
+      explicitVertexEquiv k q m (.inl (.inl e.interval)) := by
   rw [val_explicitVertexEquiv_interval]
   rcases e with i | ⟨i, h, δ⟩
-  · simp [val_blockEdgeEquiv_inl, blockSrcNum, i.isLt]
-  · rw [val_blockEdgeEquiv_inr, blockSrcNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
+  · simp [val_blockEdgeEquiv_control, blockSrcNum, i.isLt, BlockEdge.interval]
+  · rw [val_blockEdgeEquiv_window, blockSrcNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
       (blockEdge_div_mod i h δ).1]
     rfl
 
