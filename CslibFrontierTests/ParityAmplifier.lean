@@ -155,6 +155,26 @@ example :
       encIntBin := by
   fun_prop
 
+-- Encoded words unchanged from the former right-nested binary-integer tuple encoding.
+example (r : DivModByHResult) :
+    encDivModByHResult r =
+      encProd (encList encIntBin) (encProd encIntBin encIntBin)
+        (r.quot, (r.remConst, r.remLin)) :=
+  rfl
+
+-- Computable `divModByH` evaluation and exposed `DecidableEq` across all fields.
+example :
+    let r : DivModByHResult := divModByH [5, -2, 3, 1]
+    divModByH [] = { quot := [], remConst := 0, remLin := 0 } ∧
+      r = { quot := [4, 1, 0, 0], remConst := 5, remLin := 2 } ∧
+      r = ⟨[4, 1, 0, 0], 5, 2⟩ ∧
+      r ≠ { r with quot := [4, 1] } ∧
+      r ≠ { r with remConst := 4 } ∧
+      r ≠ { r with remLin := 3 } ∧
+      divModByH (parityPolyCoeffs 2) =
+        { quot := [-1, 2, 0, 0, 0, 0, 0], remConst := 1, remLin := -1 } := by
+  decide
+
 end FactorEval
 
 section GreedyParityTests

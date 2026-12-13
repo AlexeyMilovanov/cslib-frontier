@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -34,6 +35,8 @@ coefficient lists (`Cslib.polyAdd`, `Cslib.cauchyCoeff`, `Cslib.mulZJet`, `Cslib
 ## Main definitions
 
 * `Cslib.polyNorm1`: `ℓ₁`-norm `∑ |c_i|` of an integer coefficient list.
+* `Cslib.DivModByHResult`, `Cslib.encDivModByHResult`: monic-division result/state record for
+  division by `Y^2 - Y` and its `enc_structure` binary-integer encoding.
 * `Cslib.polyAdd`, `Cslib.cauchyCoeff`, `Cslib.mulZJet`, `Cslib.polyMul`, `Cslib.truncZJet`,
   `Cslib.powZJet`, `Cslib.divModByH`: executable univariate polynomial and 1D `z`-jet operations.
 
@@ -43,7 +46,7 @@ coefficient lists (`Cslib.polyAdd`, `Cslib.cauchyCoeff`, `Cslib.mulZJet`, `Cslib
   `Cslib.getD_powZJet_of_lt`, `Cslib.divByMonic_and_modByMonic_hPoly_ofCoeffList`: exact bridges
   to `Polynomial.ofCoeffList` and monic division by `Polynomial.hPoly = X ^ 2 - X`.
 * `Cslib.polyNorm1_polyAdd_le`, `Cslib.polyNorm1_mulZJet_le`, `Cslib.polyNorm1_polyMul_le`,
-  `Cslib.polyNorm1_powZJet_le`, `Cslib.polyNorm1_divModByH_fst_le`: `ℓ₁`-norm bounds.
+  `Cslib.polyNorm1_powZJet_le`, `Cslib.polyNorm1_divModByH_quot_le`: `ℓ₁`-norm bounds.
 * `Cslib.length_encIntBin_le_of_natAbs_le`,
   `Cslib.length_encList_encIntBin_le_of_natAbs_le`,
   `Cslib.length_encList_encIntBin_le_of_polyNorm1_le`,
@@ -175,21 +178,42 @@ theorem polyNorm1_take_reverse_le_two_pow_encList (l : List ℤ) (i : ℕ) :
 /-- 1D truncated `z`-jet power `u^s mod z^J` of length `J`. -/
 @[expose] def powZJet (J : ℕ) (u : List ℤ) (s : ℕ) : List ℤ := (mulZJet J u)^[s] (truncZJet J [1])
 
-/-- Constant term `a` of the linear remainder `a + b Y` in a `(quotient, (a, b))` division state. -/
-abbrev ParityFactorEval.divModRemConst (state : List ℤ × (ℤ × ℤ)) : ℤ := state.2.1
+/-- Result (and Horner fold state) of monic division of a univariate integer polynomial by
+`h(Y) = Y^2 - Y`: low-first quotient coefficient list `quot` together with the constant term
+`remConst` and linear coefficient `remLin` of the linear remainder `remConst + remLin * Y`. -/
+@[ext]
+structure DivModByHResult : Type where
+  /-- Low-first integer coefficient list of the quotient polynomial. -/
+  quot : List ℤ
+  /-- Constant term `a` of the linear remainder `a + b Y`. -/
+  remConst : ℤ
+  /-- Linear coefficient `b` of the linear remainder `a + b Y`. -/
+  remLin : ℤ
 
-/-- Linear coefficient `b` of the remainder `a + b Y` in a `(quotient, (a, b))` division state. -/
-abbrev ParityFactorEval.divModRemLin (state : List ℤ × (ℤ × ℤ)) : ℤ := state.2.2
+@[expose] section
+
+deriving instance DecidableEq for DivModByHResult
+
+end
+
+/-- Binary-integer encoding of `DivModByHResult`: `quot`, `remConst`, and `remLin` in declaration
+order under `encList encIntBin`, `encIntBin`, and `encIntBin`, with `quot` and `remConst` framed. -/
+enc_structure encDivModByHResult : DivModByHResult where
+  quot : (encList encIntBin),
+  remConst : encIntBin,
+  remLin : encIntBin
 
 /-- Single Horner-division step for monic division by `Y^2 - Y`. -/
-@[expose] def ParityFactorEval.divModByHStep (state : List ℤ × (ℤ × ℤ)) (c : ℤ) :
-    List ℤ × (ℤ × ℤ) :=
-  (ParityFactorEval.divModRemLin state :: state.1,
-    (c, ParityFactorEval.divModRemConst state + ParityFactorEval.divModRemLin state))
+@[expose] def ParityFactorEval.divModByHStep (state : DivModByHResult) (c : ℤ) :
+    DivModByHResult :=
+  { quot := state.remLin :: state.quot
+    remConst := c
+    remLin := state.remConst + state.remLin }
 
-/-- Monic division of `p` by `h(Y) = Y^2 - Y` with linear remainder `(a, b)`. -/
-@[expose] def divModByH (p : List ℤ) : List ℤ × (ℤ × ℤ) :=
-  p.reverse.foldl ParityFactorEval.divModByHStep ([], (0, 0))
+/-- Monic division of `p` by `h(Y) = Y^2 - Y` returning the quotient coefficient list and linear
+remainder `remConst + remLin * Y`. -/
+@[expose] def divModByH (p : List ℤ) : DivModByHResult :=
+  p.reverse.foldl ParityFactorEval.divModByHStep { quot := [], remConst := 0, remLin := 0 }
 
 /-- Indexing into `truncZJet J u` below `J` agrees with `u.getD j 0`. -/
 theorem getD_truncZJet_of_lt {J j : ℕ} (hj : j < J) (u : List ℤ) :
@@ -376,24 +400,22 @@ theorem polyNorm1_powZJet_le (J : ℕ) (u : List ℤ) (s : ℕ) :
 /-- Polynomial division identity for `divModByH` dividing by `X^2 - X`. -/
 theorem ofCoeffList_divModByH (p : List ℤ) :
     ofCoeffList p =
-      ofCoeffList (divModByH p).1 * (X ^ 2 - X) +
-        (C (ParityFactorEval.divModRemConst (divModByH p)) +
-          C (ParityFactorEval.divModRemLin (divModByH p)) * X) := by
+      ofCoeffList (divModByH p).quot * (X ^ 2 - X) +
+        (C (divModByH p).remConst + C (divModByH p).remLin * X) := by
   induction p with
-  | nil => simp only [divModByH, ParityFactorEval.divModRemConst, ParityFactorEval.divModRemLin,
-      List.reverse_nil, List.foldl_nil, ofCoeffList_nil, zero_mul, map_zero, add_zero]
+  | nil => simp only [divModByH, List.reverse_nil, List.foldl_nil, ofCoeffList_nil, zero_mul,
+      map_zero, add_zero]
   | cons c rest ih =>
     have hcons : divModByH (c :: rest) = ParityFactorEval.divModByHStep (divModByH rest) c := by
       simp only [divModByH, List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [ofCoeffList_cons, hcons, ParityFactorEval.divModByHStep, ofCoeffList_cons, ih]
-    dsimp only [ParityFactorEval.divModRemConst, ParityFactorEval.divModRemLin]
     simp only [map_add]
     ring
 
 private lemma foldl_divModByHStep_bounds (w : List ℤ) :
-    let s := w.foldl ParityFactorEval.divModByHStep ([], (0, 0))
-    s.1.length = w.length ∧ s.2.1.natAbs + s.2.2.natAbs ≤ polyNorm1 w ∧
-      ∀ z ∈ s.1, z.natAbs ≤ polyNorm1 w := by
+    let s := w.foldl ParityFactorEval.divModByHStep { quot := [], remConst := 0, remLin := 0 }
+    s.quot.length = w.length ∧ s.remConst.natAbs + s.remLin.natAbs ≤ polyNorm1 w ∧
+      ∀ z ∈ s.quot, z.natAbs ≤ polyNorm1 w := by
   induction w using List.reverseRecOn with
   | nil =>
     simp only [List.foldl_nil, List.length_nil, Int.natAbs_zero, add_zero, polyNorm1_nil, le_rfl,
@@ -401,11 +423,11 @@ private lemma foldl_divModByHStep_bounds (w : List ℤ) :
   | append_singleton u c ih =>
     rcases ih with ⟨hlen, hrem, hq⟩
     simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, ParityFactorEval.divModByHStep,
-      ParityFactorEval.divModRemConst, ParityFactorEval.divModRemLin,
       List.length_cons, List.length_append, List.length_nil, polyNorm1_append, polyNorm1_cons,
       polyNorm1_nil, add_zero]
-    have hadd := Int.natAbs_add_le (u.foldl ParityFactorEval.divModByHStep ([], (0, 0))).2.1
-      (u.foldl ParityFactorEval.divModByHStep ([], (0, 0))).2.2
+    have hadd := Int.natAbs_add_le
+      (u.foldl ParityFactorEval.divModByHStep { quot := [], remConst := 0, remLin := 0 }).remConst
+      (u.foldl ParityFactorEval.divModByHStep { quot := [], remConst := 0, remLin := 0 }).remLin
     refine ⟨by omega, by omega, fun z hz => ?_⟩
     rcases List.mem_cons.mp hz with rfl | hmem
     · omega
@@ -413,39 +435,37 @@ private lemma foldl_divModByHStep_bounds (w : List ℤ) :
       omega
 
 /-- Quotient length invariant of `divModByH`. -/
-@[simp] theorem length_divModByH_fst (p : List ℤ) : (divModByH p).1.length = p.length := by
+@[simp] theorem length_divModByH_quot (p : List ℤ) : (divModByH p).quot.length = p.length := by
   simpa only [divModByH, List.length_reverse] using (foldl_divModByHStep_bounds p.reverse).1
 
 /-- Linear remainder magnitude bound for `divModByH` ([OpenAI2026ETH], Lemma B.1). -/
-theorem natAbs_divModByH_snd_le (p : List ℤ) :
-    (ParityFactorEval.divModRemConst (divModByH p)).natAbs ≤ polyNorm1 p ∧
-      (ParityFactorEval.divModRemLin (divModByH p)).natAbs ≤ polyNorm1 p := by
+theorem natAbs_divModByH_rem_le (p : List ℤ) :
+    (divModByH p).remConst.natAbs ≤ polyNorm1 p ∧
+      (divModByH p).remLin.natAbs ≤ polyNorm1 p := by
   have h := (foldl_divModByHStep_bounds p.reverse).2.1
   rw [polyNorm1_reverse] at h
-  dsimp only [ParityFactorEval.divModRemConst, ParityFactorEval.divModRemLin]
-  change (divModByH p).2.1.natAbs + (divModByH p).2.2.natAbs ≤ polyNorm1 p at h
+  change (divModByH p).remConst.natAbs + (divModByH p).remLin.natAbs ≤ polyNorm1 p at h
   omega
 
 /-- Quotient `ℓ₁`-norm bound for `divModByH` ([OpenAI2026ETH], Lemma B.1). -/
-theorem polyNorm1_divModByH_fst_le (p : List ℤ) :
-    polyNorm1 (divModByH p).1 ≤ p.length * polyNorm1 p := by
-  have hmem : ∀ z ∈ (divModByH p).1, z.natAbs ≤ polyNorm1 p := fun z hz => by
+theorem polyNorm1_divModByH_quot_le (p : List ℤ) :
+    polyNorm1 (divModByH p).quot ≤ p.length * polyNorm1 p := by
+  have hmem : ∀ z ∈ (divModByH p).quot, z.natAbs ≤ polyNorm1 p := fun z hz => by
     have h := (foldl_divModByHStep_bounds p.reverse).2.2 z hz
     rwa [polyNorm1_reverse] at h
-  simpa only [length_divModByH_fst] using polyNorm1_le_length_mul hmem
+  simpa only [length_divModByH_quot] using polyNorm1_le_length_mul hmem
 
 /-- `divModByH` computes the exact monic quotient and remainder on division by
 `Polynomial.hPoly = X ^ 2 - X`. -/
 theorem divByMonic_and_modByMonic_hPoly_ofCoeffList (p : List ℤ) :
-    ofCoeffList p /ₘ hPoly = ofCoeffList (divModByH p).1 ∧
+    ofCoeffList p /ₘ hPoly = ofCoeffList (divModByH p).quot ∧
       ofCoeffList p %ₘ hPoly =
-        C (ParityFactorEval.divModRemConst (divModByH p)) +
-          C (ParityFactorEval.divModRemLin (divModByH p)) * X := by
+        C (divModByH p).remConst + C (divModByH p).remLin * X := by
   refine div_modByMonic_unique _ _ monic_hPoly ⟨?_, ?_⟩
   · rw [hPoly, ofCoeffList_divModByH p]
     ring
-  · have hr : C (divModByH p).2.1 + C (divModByH p).2.2 * X =
-        ofCoeffList [(divModByH p).2.1, (divModByH p).2.2] := by
+  · have hr : C (divModByH p).remConst + C (divModByH p).remLin * X =
+        ofCoeffList [(divModByH p).remConst, (divModByH p).remLin] := by
       simp only [ofCoeffList_cons, ofCoeffList_nil, mul_zero, add_zero]
       ring
     rw [hr]
@@ -538,36 +558,35 @@ attribute [local fun_prop] length_list'
 /-- Polynomial-time certificate for monic division by `Y^2 - Y` (`divModByH`). -/
 @[fun_prop] theorem computableInPolyTime_divModByH {p : α → List ℤ}
     (hp : ComputableInPolyTime p encIn (encList encIntBin)) :
-    ComputableInPolyTime (fun x => divModByH (p x))
-      encIn (encProd (encList encIntBin) (encProd encIntBin encIntBin)) := by
+    ComputableInPolyTime (fun x => divModByH (p x)) encIn encDivModByHResult := by
   have hrev : ComputableInPolyTime (fun x => (p x).reverse) encIn (encList encIntBin) :=
     ComputableInPolyTime.listReverseWithInput hp
   have hstep : ComputableInPolyTime
-      (fun p : (List ℤ × (ℤ × ℤ)) × ℤ => ParityFactorEval.divModByHStep p.1 p.2)
-      (encProd (encProd (encList encIntBin) (encProd encIntBin encIntBin)) encIntBin)
-      (encProd (encList encIntBin) (encProd encIntBin encIntBin)) := by
+      (fun p : DivModByHResult × ℤ => ParityFactorEval.divModByHStep p.1 p.2)
+      (encProd encDivModByHResult encIntBin) encDivModByHResult := by
     fun_prop [ParityFactorEval.divModByHStep]
   let bound (L : ℕ) : ℕ := 2 * (L * (4 * L + 5)) + 6 * L + 8
   have hpoly : PolyBounded (fun x => (encIn x).length)
       (fun x => bound (encList encIntBin (p x)).length) := by growth_poly
-  refine (foldl' hrev (const ([], (0, 0))) hstep hpoly fun x i _ => ?_).of_enc_eq fun _ => rfl
+  refine (foldl' hrev (const { quot := [], remConst := 0, remLin := 0 }) hstep hpoly
+    fun x i _ => ?_).of_enc_eq fun _ => rfl
   set L := (encList encIntBin (p x)).length
   set w := (p x).reverse.take i
   obtain ⟨hlen_st, hrem_st, hmem_st⟩ := foldl_divModByHStep_bounds w
-  set st := w.foldl ParityFactorEval.divModByHStep ([], (0, 0))
-  change st.2.1.natAbs + st.2.2.natAbs ≤ polyNorm1 w at hrem_st
+  set st := w.foldl ParityFactorEval.divModByHStep { quot := [], remConst := 0, remLin := 0 }
+  change st.remConst.natAbs + st.remLin.natAbs ≤ polyNorm1 w at hrem_st
   have hw_len : w.length ≤ L :=
     (List.length_take_le' i (p x).reverse).trans
       (List.length_reverse.trans_le (length_le_length_encList encIntBin (p x)))
   have hw_norm : polyNorm1 w ≤ 2 ^ (2 * L) := polyNorm1_take_reverse_le_two_pow_encList (p x) i
-  have hq_enc : (encList encIntBin st.1).length ≤ L * (4 * L + 5) :=
+  have hq_enc : (encList encIntBin st.quot).length ≤ L * (4 * L + 5) :=
     (length_encList_encIntBin_le_of_natAbs_le fun z hz => (hmem_st z hz).trans hw_norm).trans
       (by
         rw [hlen_st, show 2 * (2 * L + 2) + 1 = 4 * L + 5 by omega]
         exact Nat.mul_le_mul_right _ hw_len)
-  have ha_enc := length_encIntBin_le_of_natAbs_le (by omega : st.2.1.natAbs ≤ 2 ^ (2 * L))
-  have hb_enc := length_encIntBin_le_of_natAbs_le (by omega : st.2.2.natAbs ≤ 2 ^ (2 * L))
-  rw [length_encProd, length_encProd]
+  have ha_enc := length_encIntBin_le_of_natAbs_le (by omega : st.remConst.natAbs ≤ 2 ^ (2 * L))
+  have hb_enc := length_encIntBin_le_of_natAbs_le (by omega : st.remLin.natAbs ≤ 2 ^ (2 * L))
+  rw [encDivModByHResult_apply, encDivModByHResultFields, length_encProd, length_encProd]
   dsimp only [bound]
   omega
 

@@ -77,7 +77,7 @@ open Polynomial Turing.MultiTapeTM
 @[expose] def ParityFactorEval.parityDivStep (state : List ℤ × List (ℤ × ℤ)) :
     List ℤ × List (ℤ × ℤ) :=
   let dm := divModByH state.1
-  (dm.1, state.2 ++ [dm.2])
+  (dm.quot, state.2 ++ [(dm.remConst, dm.remLin)])
 
 /-- Executable Beigel–Tarui linear remainder table `[(a_0, b_0), ..., (a_{ℓ-1}, b_{ℓ-1})]`
 expanding `p_ℓ(Y) = ∑_{s < ℓ} (a_s + b_s Y) (Y (Y - 1))^s`. -/
@@ -198,9 +198,10 @@ private lemma parityDivStep_iterate_spec (p : List ℤ) (s : ℕ) :
     set dm := divModByH st.1
     rcases ih with ⟨hlen1, hlen2, hiter, hdigits⟩
     obtain ⟨hdiv, hmod⟩ := divByMonic_and_modByMonic_hPoly_ofCoeffList st.1
-    rw [show ParityFactorEval.parityDivStep^[s + 1] (p, []) = (dm.1, st.2 ++ [dm.2]) from
+    rw [show ParityFactorEval.parityDivStep^[s + 1] (p, []) =
+        (dm.quot, st.2 ++ [(dm.remConst, dm.remLin)]) from
       Function.iterate_succ_apply' ParityFactorEval.parityDivStep s (p, [])]
-    refine ⟨(length_divModByH_fst st.1).trans hlen1,
+    refine ⟨(length_divModByH_quot st.1).trans hlen1,
       by simp only [List.length_append, List.length_singleton, hlen2], ?_, fun j hj => ?_⟩
     · rw [iterDivByH, ← hiter, hdiv]
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | hjeq
@@ -208,7 +209,7 @@ private lemma parityDivStep_iterate_spec (p : List ℤ) (s : ℕ) :
         exact hdigits j hlt
       · rw [hjeq, List.getD_append_right _ _ _ _ (by omega), hlen2, Nat.sub_self,
           List.getD_cons_zero]
-        have hrem : baseDigitByH (ofCoeffList p) s = C dm.2.1 + C dm.2.2 * X := by
+        have hrem : baseDigitByH (ofCoeffList p) s = C dm.remConst + C dm.remLin * X := by
           rw [baseDigitByH, ← hiter, hmod]
         rw [hrem]
         exact Prod.ext
@@ -354,17 +355,17 @@ private lemma parityDivStep_iterate_bounds (ℓ s : ℕ) (hs : s ≤ ℓ) :
     set st := ParityFactorEval.parityDivStep^[s] (parityPolyCoeffs ℓ, [])
     rcases ih (by omega) with ⟨hlen1, hlen2, hnorm, hmem⟩
     rw [show ParityFactorEval.parityDivStep^[s + 1] (parityPolyCoeffs ℓ, []) =
-      ((divModByH st.1).1, st.2 ++ [(divModByH st.1).2]) from
+        ((divModByH st.1).quot, st.2 ++ [((divModByH st.1).remConst, (divModByH st.1).remLin)]) from
       Function.iterate_succ_apply' ParityFactorEval.parityDivStep s _]
-    refine ⟨(length_divModByH_fst st.1).trans_le hlen1,
+    refine ⟨(length_divModByH_quot st.1).trans_le hlen1,
       by simp only [List.length_append, List.length_singleton, hlen2],
-      (polyNorm1_divModByH_fst_le st.1).trans
+      (polyNorm1_divModByH_quot_le st.1).trans
         ((Nat.mul_le_mul hlen1 hnorm).trans_eq (by rw [pow_succ']; ring)), fun ab hab => ?_⟩
     rcases List.mem_append.mp hab with hprev | hnew
     · exact hmem ab hprev
     · rw [List.mem_singleton] at hnew
       subst hnew
-      have hdm := natAbs_divModByH_snd_le st.1
+      have hdm := natAbs_divModByH_rem_le st.1
       have hcap := hnorm.trans (pow_four_mul_le_seven_sq (by omega : s ≤ ℓ))
       exact ⟨hdm.1.trans hcap, hdm.2.trans hcap⟩
 
@@ -449,14 +450,10 @@ private theorem oneSubPow_polytime {ℓ : α → ℕ}
     ComputableInPolyTime (fun x => parityLinearCoeffs (ℓ x))
       encIn (encList (encProd encIntBin encIntBin)) := by
   have hpoly_coeffs := computableInPolyTime_parityPolyCoeffs hℓ
-  have hdm : ComputableInPolyTime (fun s : List ℤ × List (ℤ × ℤ) => divModByH s.1)
-      (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin)))
-      (encProd (encList encIntBin) (encProd encIntBin encIntBin)) :=
-    computableInPolyTime_divModByH (fst _ _)
   have hstep : ComputableInPolyTime ParityFactorEval.parityDivStep
       (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin)))
-      (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin))) :=
-    hdm.fst'.prod (listAppend' (snd _ _) (cons' hdm.snd' (const [])))
+      (encProd (encList encIntBin) (encList (encProd encIntBin encIntBin))) := by
+    fun_prop [ParityFactorEval.parityDivStep]
   let bElem (k : ℕ) : ℕ := 7 * (k * k) + 2
   let bound (k : ℕ) : ℕ :=
     2 * (4 * k * (2 * bElem k + 1)) + 1 + k * (2 * (3 * bElem k + 1) + 1)
