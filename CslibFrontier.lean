@@ -11121,6 +11121,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima.Boruvka
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.HandlePool
+public import CslibFrontier.Crypto.Protocols.Ligero.UnindexedLeafIOP
 public import CslibFrontier.Algorithms.LinearAlgebra.L1GainCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Weights
 public import CslibFrontier.Computability.Languages.PhraseStructure.RecursivelyEnumerable
