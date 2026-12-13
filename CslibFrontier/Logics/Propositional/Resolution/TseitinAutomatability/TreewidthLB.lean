@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import CslibFrontier.Logics.Propositional.Resolution.Regular
-import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect
@@ -18,10 +17,7 @@ import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -150,10 +146,8 @@ private theorem exists_min_of_implies_univ {ends : E → Sym2 V} {χ : V → Boo
     Finset.card_le_card (Finset.inter_subset_inter_right (Finset.erase_subset v S))
   have heq : (S.erase v ∩ W).card = μOn ends χ W c := by omega
   have hmem : S.erase v ∈ cand := Finset.mem_filter.2 ⟨Finset.mem_univ _, heq, hvimp⟩
-  have hcard := hSmin (S.erase v) hmem
-  rw [Finset.card_erase_of_mem hv] at hcard
-  have hpos : 0 < S.card := Finset.card_pos.2 ⟨v, hv⟩
-  omega
+  have hcard : S.card ≤ (S.erase v).card := hSmin (S.erase v) hmem
+  finset_card
 
 private theorem implies_univ_of_isProof {ends : E → Sym2 V} {χ : V → Bool}
     {ls : List (Clause E)} (h : (CNF.tseitinFormula ends χ).IsProof ls)

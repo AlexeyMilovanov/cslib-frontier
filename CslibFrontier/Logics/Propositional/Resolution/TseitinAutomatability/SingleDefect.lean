@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 import CslibFrontier.Logics.Propositional.Tseitin
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Single-defect Tseitin assignments and residual-charge cosets
