@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Complexity.FineGrained.ContractionFiniteCSP
 import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
 
 /-! # Weighted `#CSP` by tensor contraction: checked instances
@@ -128,5 +129,119 @@ example : ContractionCounting.count 3 ([] : CNF ℕ) = 1 ∧
     CNF.modelCountOn_eq_zero_of_nil_mem (by simp)]
 
 end ContractionCounting
+
+section ContractionFiniteCSP
+
+open Cslib.Complexity.ContractionFiniteCSP
+
+/-- A non-`0/1` weighting over `Fin 3`: unary vertex weight `c + 1` and binary edge weight `2` on
+distinct colours, `1` on equal colours. -/
+private def fin3Wt : Bool → List (Fin 3) → ℕ
+  | false, [c] => c.val + 1
+  | true, [c₁, c₂] => if c₁ ≠ c₂ then 2 else 1
+  | _, _ => 0
+
+/-- A two-variable weighted `Fin 3` CSP instance. -/
+private def fin3Edge : CSP Bool ℕ := [⟨false, [0]⟩, ⟨true, [0, 1]⟩]
+
+-- Invalid 2-bit code `[true, true]` (3 ≥ 3), bad bit lengths, and `q = 0` all receive weight `0`,
+-- while valid codes decode cleanly (`[false, true]` = 2 ↦ weight 3).
+example : CSP.weightBoolean 3 fin3Wt false [true, true] = 0 ∧
+    CSP.weightBoolean 3 fin3Wt false [false, true] = 3 ∧
+    CSP.weightBoolean 3 fin3Wt true [false, false, true, true] = 0 ∧
+    CSP.weightBoolean 3 fin3Wt false [true] = 0 ∧
+    CSP.weightBoolean 0 (fun (_ : Bool) _ => 1) false [] = 0 := by
+  decide
+
+-- Binary-code expansion scales variables and occurrences by `bitWidth 3 = 2` and preserves the
+-- weighted partition function `6 * 5 = 30`.
+example : fin3Edge.expandBits 3 = [⟨false, [0, 1]⟩, ⟨true, [0, 1, 2, 3]⟩] ∧
+    (fin3Edge.expandBits 3).numVars = 4 ∧
+    (fin3Edge.expandBits 3).vars.length = 6 ∧
+    fin3Edge.partitionFunction fin3Wt = 30 ∧
+    (fin3Edge.expandBits 3).partitionFunction (CSP.weightBoolean 3 fin3Wt) = 30 := by
+  decide
+
+-- Tensor contraction and the native Boolean counter recover `30` on `fin3Edge.expandBits 3`.
+example : (cspNetwork 4 (CSP.weightBoolean 3 fin3Wt)
+    (fin3Edge.expandBits 3)).2.contraction = 30 := by
+  rw [contraction_cspNetwork (by decide)]
+  decide
+
+example : ContractionPartitionFunction.count 4 3 (CSP.weightBoolean 3 fin3Wt)
+    (fin3Edge.expandBits 3) = 30 := by
+  rw [count_eq (fun R bs hbs => CSP.weightBoolean_le (k := 2) (fun R w _ => by
+      cases R with
+      | false =>
+        rcases w with _ | ⟨c, _ | _⟩ <;> simp [fin3Wt]
+      | true =>
+        rcases w with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;> simp [fin3Wt]
+        split_ifs <;> omega) R bs (hbs.trans (by decide))) (by decide)]
+  decide
+
+/-- The triangle `K₃`. -/
+private def triangleG : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2), (2, 0)]⟩
+
+/-- The 4-cycle `C₄`. -/
+private def cycle4G : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3), (3, 0)]⟩
+
+/-- An edge with duplicate vertices, a self-loop, a reversed duplicate edge, and an undeclared
+endpoint. -/
+private def noisyEdgeG : Graph := ⟨[0, 0, 1], [(0, 0), (0, 1), (1, 0), (1, 99)]⟩
+
+/-- Two isolated vertices. -/
+private def isolatedG : Graph := ⟨[0, 1], []⟩
+
+/-- The empty graph. -/
+private def emptyG : Graph := ⟨[], []⟩
+
+-- Exact proper `q`-colouring counts, including uncolourable (`K₃` with `q = 2`, edge with `q = 1`),
+-- isolated-vertex, duplicate/loop-normalised, and empty-graph boundaries.
+example : (coloringInstance triangleG).partitionFunction (coloringWeight 3) = 6 ∧
+    (coloringInstance triangleG).partitionFunction (coloringWeight 2) = 0 ∧
+    ((coloringInstance triangleG).expandBits 3).partitionFunction
+      (CSP.weightBoolean 3 (coloringWeight 3)) = 6 ∧
+    ((coloringInstance triangleG).expandBits 2).partitionFunction
+      (CSP.weightBoolean 2 (coloringWeight 2)) = 0 ∧
+    (coloringInstance cycle4G).partitionFunction (coloringWeight 3) = 18 ∧
+    (coloringInstance cycle4G).partitionFunction (coloringWeight 2) = 2 ∧
+    (coloringInstance noisyEdgeG).numVars = 2 ∧
+    (coloringInstance noisyEdgeG).partitionFunction (coloringWeight 3) = 6 ∧
+    (coloringInstance noisyEdgeG).partitionFunction (coloringWeight 1) = 0 ∧
+    (coloringInstance isolatedG).partitionFunction (coloringWeight 3) = 9 ∧
+    (coloringInstance isolatedG).partitionFunction (coloringWeight 1) = 1 ∧
+    (coloringInstance emptyG).partitionFunction (coloringWeight 3) = 1 := by
+  decide
+
+-- Exact bridge to Mathlib's `SimpleGraph.Coloring` on `triangleG` (positive and negative) and
+-- `emptyG`.
+example : Nat.card (triangleG.induced.Coloring (Fin 3)) = 6 ∧
+    Nat.card (triangleG.induced.Coloring (Fin 2)) = 0 ∧
+    Nat.card (emptyG.induced.Coloring (Fin 3)) = 1 := by
+  rw [← partitionFunction_coloringInstance, ← partitionFunction_coloringInstance,
+    ← partitionFunction_coloringInstance]
+  decide
+
+-- Contraction counter on the expanded `3`-colouring instance of `noisyEdgeG` and `2`-colouring
+-- instance of `triangleG`.
+example : ContractionPartitionFunction.count 4 1 (CSP.weightBoolean 3 (coloringWeight 3))
+      ((coloringInstance noisyEdgeG).expandBits 3) = 6 ∧
+    ContractionPartitionFunction.count 2 1 (CSP.weightBoolean 2 (coloringWeight 2))
+      ((coloringInstance triangleG).expandBits 2) = 0 := by
+  have hle (q : ℕ) : ∀ R bs, bs.length ≤ 2 * CSP.bitWidth q →
+      CSP.weightBoolean q (coloringWeight q) R bs ≤ 1 :=
+    CSP.weightBoolean_le fun R w _ => by
+      cases R with
+      | false => simp [coloringWeight]
+      | true =>
+        rcases w with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;> simp [coloringWeight]
+        split_ifs <;> omega
+  refine ⟨?_, ?_⟩
+  · rw [count_eq (fun R bs hbs => hle 3 R bs (hbs.trans (by decide))) (by decide)]
+    decide
+  · rw [count_eq (fun R bs hbs => hle 2 R bs (hbs.trans (by decide))) (by decide)]
+    decide
+
+end ContractionFiniteCSP
 
 end CslibFrontierTests.ContractionPartitionFunction

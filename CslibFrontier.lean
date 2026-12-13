@@ -6974,6 +6974,7 @@ public import CslibFrontier.Probability.HypothesisSelection.LeCamBirge
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.InductionError
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
+public import CslibFrontier.Logics.Propositional.CSP.ExpandBits
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.FinishLeaf
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.HonestProver
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
@@ -7423,6 +7424,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Linear.LowerBound
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Paddable
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Phase1Init
+public import CslibFrontier.Computability.Complexity.FineGrained.ContractionFiniteCSP
 public import CslibFrontier.Algorithms.PlantedClique.Eigenvector
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTHazard.Tables
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.CPA
