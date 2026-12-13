@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.LossMinimization.RLM
+import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
 # The hinge loss and Soft-SVM
@@ -27,11 +28,19 @@ uses labels `±1` and points of norm at most `ρ`; here `|y z| ≤ 1` and `‖φ
 
 ## Main results
 
+* `Cslib.MachineLearning.zeroOne_le_hingeLoss`: the hinge loss upper-bounds the 0-1 loss
+  `1_{y ⟪w, x⟫ ≤ 0}`.
+* `Cslib.MachineLearning.trueRisk_zeroOne_le_hingeLoss`: the true 0-1 risk is at most the true
+  hinge risk.
 * `Cslib.MachineLearning.convexOn_hingeLoss`: the hinge loss is convex in `w`.
 * `Cslib.MachineLearning.lipschitzWith_hingeLoss`: the hinge loss is `|y| ‖x‖`-Lipschitz in `w`
   [ShalevShwartzBenDavid2014, Claim 15.6].
-* `Cslib.MachineLearning.IsRLM.integral_trueRisk_hingeLoss_le`: the Soft-SVM oracle inequality
-  `𝔼_S [L_D(A S)] ≤ L_D(u) + r‖u‖² + 2ρ² / (r m)` [ShalevShwartzBenDavid2014, Corollary 15.7].
+* `Cslib.MachineLearning.IsRLM.integral_trueRisk_hingeLoss_le`: the Soft-SVM hinge-risk oracle
+  inequality `𝔼_S [L_D(A S)] ≤ L_D(u) + r‖u‖² + 2ρ² / (r m)` [ShalevShwartzBenDavid2014,
+  Corollary 15.7].
+* `Cslib.MachineLearning.IsRLM.integral_trueRisk_zeroOne_le_hingeLoss_add`: the Soft-SVM 0-1 risk
+  upper bound `𝔼_S [L_D^{0-1}(A S)] ≤ L_D^{hinge}(u) + r‖u‖² + 2ρ² / (r m)`
+  [ShalevShwartzBenDavid2014, Corollary 15.7].
 
 ## References
 
@@ -61,6 +70,31 @@ theorem hingeLoss_nonneg (w x : E) (y : ℝ) : 0 ≤ hingeLoss w x y :=
 /-- The hinge loss vanishes when the margin `y ⟪w, x⟫` is at least `1`. -/
 theorem hingeLoss_eq_zero {w x : E} {y : ℝ} (h : 1 ≤ y * inner ℝ w x) : hingeLoss w x y = 0 :=
   hingeLoss_def w x y ▸ max_eq_left (by linarith)
+
+private theorem zeroOne_nonneg (w x : E) (y : ℝ) :
+    0 ≤ if y * inner ℝ w x ≤ 0 then (1 : ℝ) else 0 := by
+  split_ifs <;> linarith
+
+/-- The hinge loss upper-bounds the 0-1 classification loss `1_{y ⟪w, x⟫ ≤ 0}`
+[ShalevShwartzBenDavid2014, Section 12.3 and Corollary 15.7]. -/
+theorem zeroOne_le_hingeLoss (w x : E) (y : ℝ) :
+    (if y * inner ℝ w x ≤ 0 then (1 : ℝ) else 0) ≤ hingeLoss w x y := by
+  rw [hingeLoss_def]
+  split_ifs with h
+  · exact le_max_of_le_right (by linarith)
+  · exact le_max_left _ _
+
+/-- The true 0-1 risk of a linear predictor is at most its true hinge risk whenever the hinge loss
+is `D`-integrable [ShalevShwartzBenDavid2014, Corollary 15.7]. -/
+theorem trueRisk_zeroOne_le_hingeLoss {Z : Type*} [MeasurableSpace Z] {φ : Z → E} {y : Z → ℝ}
+    {D : Measure Z} {w : E} (hw : Integrable (fun z => hingeLoss w (φ z) (y z)) D) :
+    trueRisk (fun w z => if y z * inner ℝ w (φ z) ≤ 0 then (1 : ℝ) else 0) D w ≤
+      trueRisk (fun w z => hingeLoss w (φ z) (y z)) D w := by
+  rw [trueRisk_def, trueRisk_def]
+  exact integral_mono_of_nonneg
+    (ae_of_all _ fun z => zeroOne_nonneg w (φ z) (y z))
+    hw
+    (ae_of_all _ fun z => zeroOne_le_hingeLoss w (φ z) (y z))
 
 /-- The hinge loss is convex in the predictor. -/
 theorem convexOn_hingeLoss (x : E) (y : ℝ) : ConvexOn ℝ Set.univ fun w => hingeLoss w x y := by
@@ -123,5 +157,67 @@ theorem IsRLM.integral_trueRisk_hingeLoss_le {Z : Type*} [MeasurableSpace Z] {φ
   hA.integral_trueRisk_le_tikhonov hr (fun z => convexOn_hingeLoss (φ z) (y z))
     (fun z => (lipschitzWith_hingeLoss_of_le (hφ z) (hy z)).lipschitzOnWith) D hm hint hint'
     (Set.mem_univ u) huint
+
+/-- **The Soft-SVM 0-1 risk upper bound** [ShalevShwartzBenDavid2014, Corollary 15.7]: under the
+hypotheses of `Cslib.MachineLearning.IsRLM.integral_trueRisk_hingeLoss_le`, the expected true 0-1
+risk of a Soft-SVM rule `A` satisfies
+`𝔼_S [L_D^{0-1}(A S)] ≤ L_D^{hinge}(u) + r‖u‖² + 2ρ² / (r m)` for every comparator `u`. -/
+theorem IsRLM.integral_trueRisk_zeroOne_le_hingeLoss_add {Z : Type*} [MeasurableSpace Z]
+    {φ : Z → E} {y : Z → ℝ} {ρ : NNReal} (hφ : ∀ z, ‖φ z‖ ≤ ρ) (hy : ∀ z, |y z| ≤ 1) {m : ℕ}
+    {r : ℝ} (hr : 0 < r) {A : (Fin m → Z) → E}
+    (hA : IsRLM (fun w z => hingeLoss w (φ z) (y z)) (fun w => r * ‖w‖ ^ 2) Set.univ A)
+    (D : Measure Z) [IsProbabilityMeasure D] (hm : 0 < m)
+    (hint : Integrable (fun p : (Fin m → Z) × Z => hingeLoss (A p.1) (φ p.2) (y p.2))
+      ((Measure.pi fun _ : Fin m => D).prod D))
+    (hint' : ∀ i, Integrable (fun S => hingeLoss (A S) (φ (S i)) (y (S i)))
+      (Measure.pi fun _ : Fin m => D))
+    (u : E) (huint : Integrable (fun z => hingeLoss u (φ z) (y z)) D) :
+    ∫ S, trueRisk (fun w z => if y z * inner ℝ w (φ z) ≤ 0 then (1 : ℝ) else 0) D (A S)
+        ∂(Measure.pi fun _ : Fin m => D) ≤
+      trueRisk (fun w z => hingeLoss w (φ z) (y z)) D u + r * ‖u‖ ^ 2 + 2 * ρ ^ 2 / (r * m) := by
+  refine le_trans ?_ (hA.integral_trueRisk_hingeLoss_le hφ hy hr D hm hint hint' u huint)
+  refine integral_mono_of_nonneg (ae_of_all _ fun S => ?_) ?_ ?_
+  · change 0 ≤ trueRisk (fun w z => if y z * inner ℝ w (φ z) ≤ 0 then (1 : ℝ) else 0) D (A S)
+    rw [trueRisk_def]
+    exact integral_nonneg fun z => zeroOne_nonneg (A S) (φ z) (y z)
+  · simpa only [trueRisk_def] using hint.integral_prod_left
+  · filter_upwards [hint.prod_right_ae] with S hS
+    exact trueRisk_zeroOne_le_hingeLoss hS
+
+-- Non-vacuity checks: pointwise 0-1 dominance on misclassified, boundary, and margin-interior
+-- points, and a nontrivial `< 1` Soft-SVM 0-1 risk upper bound on a two-point problem.
+private example :
+    (if (1 : ℝ) * inner ℝ (-1 : ℝ) 1 ≤ 0 then (1 : ℝ) else 0) = 1 ∧
+      hingeLoss (-1 : ℝ) 1 1 = 2 ∧
+      (if (1 : ℝ) * inner ℝ (0 : ℝ) 1 ≤ 0 then (1 : ℝ) else 0) = 1 ∧
+      hingeLoss (0 : ℝ) 1 1 = 1 ∧
+      (if (1 : ℝ) * inner ℝ (1 / 2 : ℝ) 1 ≤ 0 then (1 : ℝ) else 0) = 0 ∧
+      hingeLoss (1 / 2 : ℝ) 1 1 = 1 / 2 := by
+  simp [hingeLoss_def]
+  norm_num
+
+private example (D : Measure Bool) [IsProbabilityMeasure D] :
+    let φ : Bool → ℝ := fun z => if z then 1 else -1
+    ∃ A : (Fin 50 → Bool) → ℝ,
+      IsRLM (fun w z => hingeLoss w (φ z) (φ z)) (fun w => 1 / 5 * ‖w‖ ^ 2) Set.univ A ∧
+      ∫ S, trueRisk (fun w z => if φ z * inner ℝ w (φ z) ≤ 0 then (1 : ℝ) else 0) D (A S)
+          ∂(Measure.pi fun _ : Fin 50 => D) ≤ 2 / 5 := by
+  intro φ
+  obtain ⟨A, hA⟩ := exists_isRLM_tikhonov (Z := Bool) isClosed_univ Set.univ_nonempty
+    (fun z => (continuous_hingeLoss (φ z) (φ z)).continuousOn)
+    (fun w _ z => hingeLoss_nonneg w (φ z) (φ z)) (r := 1 / 5) (by norm_num) 50
+  refine ⟨A, hA, ?_⟩
+  have hφ : ∀ z, ‖φ z‖ ≤ ((1 : NNReal) : ℝ) := fun z => by cases z <;> simp [φ]
+  have hy : ∀ z, |φ z| ≤ 1 := fun z => by cases z <;> simp [φ]
+  have hbound := hA.integral_trueRisk_zeroOne_le_hingeLoss_add (ρ := 1) hφ hy (by norm_num) D
+    (by norm_num) Integrable.of_finite (fun _ => Integrable.of_finite) 1 Integrable.of_finite
+  have h1 : ∀ z, hingeLoss (1 : ℝ) (φ z) (φ z) = 0 := fun z =>
+    hingeLoss_eq_zero (by cases z <;> simp [φ])
+  have hrisk : trueRisk (fun w z => hingeLoss w (φ z) (φ z)) D 1 = 0 := by
+    simp only [trueRisk_def, h1, integral_zero]
+  have hrhs : (0 : ℝ) + 1 / 5 * ‖(1 : ℝ)‖ ^ 2 + 2 * ((1 : NNReal) : ℝ) ^ 2 / (1 / 5 * (50 : ℕ)) =
+      2 / 5 := by
+    norm_num
+  rwa [hrisk, hrhs] at hbound
 
 end Cslib.MachineLearning
