@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphBudget
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Normalize
 import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Computability.Circuit.Pi
@@ -35,6 +36,18 @@ private def circuit : Circuit (fullSignature 2 Bool) 2 1 :=
 private def dupOutputCircuit : Circuit (fullSignature 2 Bool) 2 2 where
   program := circuit.program
   outputs _ := circuit.outputs 0
+
+/-- Composing the duplicated-output circuit with the one-output circuit internalizes two
+bits and deducts their four former exterior incidences from the size bound. -/
+example : Compiler.HasGraphNetwork (ZMod 2)
+    (circuit.eval fullInterpretation ∘ dupOutputCircuit.eval fullInterpretation) 24 := by
+  have h₁ := Compiler.HasGraphNetwork.of_circuit (R := ZMod 2) dupOutputCircuit
+    fullInterpretation dupOutputCircuit.fanInAtMost_fullSignature
+  have h₂ := Compiler.HasGraphNetwork.of_circuit (R := ZMod 2) circuit
+    fullInterpretation circuit.fanInAtMost_fullSignature
+  apply (h₁.comp h₂).mono
+  rw [Nat.card_fin]
+  decide
 
 /-- Exposing all inputs and outputs of a two-output circuit with an unread input and repeated
 output coordinates gives a trivalent open graph network of volume at most `24`. Both matching

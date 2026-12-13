@@ -3790,6 +3790,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SharedSecretExpansion
 public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphBudget
 public import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 public import CslibFrontier.Crypto.Computational.DiffieHellman.BlindedListConcrete
 public import CslibFrontier.Computability.Distributed.VectorClock.Basic

@@ -94,7 +94,7 @@ public theorem exists_tensorPower_of_query_transfer
   obtain ⟨_, _, _, _, _, M, hm, hv, he⟩ := exists_chainValue A B hA hB z t
   obtain ⟨P, hp, vp, ep⟩ := M.exists_reindex hm (Equiv.prodSumDistrib (Fin t) Q I).symm
   obtain ⟨D', hd, vd, ed⟩ := C.exists_reindex hC (Equiv.sumEmpty _ Empty)
-  obtain ⟨_, _, _, _, _, L, hl, vl, el⟩ := exists_contract_pair P D' hp hd
+  obtain ⟨_, _, _, _, _, L, hl, vl, _, el⟩ := exists_contract_pair P D' hp hd
   obtain ⟨N, hn, vn, en⟩ := L.exists_reindex hl (Equiv.sumEmpty _ Empty).symm
   refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, ?_, fun x => ?_⟩
   · rw [Nat.card_prod, Nat.card_fin] at vl

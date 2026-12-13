@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -27,7 +27,7 @@ network, even when the state is as large as a fresh input.
 ## Main results
 
 * `OpenBitNetwork.exists_contract_pair` connects two trivalent networks along a shared
-  bit index and counts the resulting wires exactly.
+  bit index and counts the resulting wires and vertices exactly.
 * `OpenBitNetwork.exists_chainValue` leaves all step inputs open for later contraction.
 * `OpenBitNetwork.exists_tensorPower_of_state_transfer` chains transitions and pins an
   initial state of value `1` to build a trivalent realization of a tensor
@@ -54,6 +54,7 @@ public theorem exists_contract_pair {J : Type} [Finite I] [Finite J]
     ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
       (M : OpenBitNetwork R (I ⊕ J) U G), M.Trivalent ∧
         M.volume + Nat.card S = A.volume + B.volume ∧
+        M.size + 2 * Nat.card S = A.size + B.size ∧
         ∀ x, M.contraction x = ∑ z : S → Bool,
           A.contraction (Sum.elim z (x ∘ Sum.inl)) *
           B.contraction (Sum.elim z (x ∘ Sum.inr)) := by
@@ -73,9 +74,13 @@ public theorem exists_contract_pair {J : Type} [Finite I] [Finite J]
   have ht := @Bool.rec (fun b => (N b).Trivalent) hA hB
   let e := (Equiv.sumSumSumComm S S I J).trans (Equiv.sumEquivSigmaBool (S ⊕ I) (S ⊕ J))
   refine ⟨_, _, inferInstance, inferInstance, inferInstance, (disjointUnion N).connect e,
-    Trivalent.connect _ _ (trivalent_disjointUnion N ht), ?_, fun x => ?_⟩
+    Trivalent.connect _ _ (trivalent_disjointUnion N ht), ?_, ?_, fun x => ?_⟩
   · rw [volume_connect, volume_disjointUnion, Fintype.sum_bool]
     exact add_comm B.volume A.volume
+  · simp only [size, Nat.card_sum, Nat.card_sigma, Fintype.sum_bool]
+    change Nat.card W + Nat.card V + (Nat.card I + Nat.card J) + 2 * Nat.card S =
+      Nat.card V + (Nat.card S + Nat.card I) + (Nat.card W + (Nat.card S + Nat.card J))
+    omega
   · rw [contraction_connect]
     refine Finset.sum_congr rfl fun z _ => ?_
     rw [contraction_disjointUnion, Fintype.prod_bool, mul_comm]
@@ -133,7 +138,7 @@ private theorem exists_chain (t : ℕ) :
     exact hc u
   | succ t ih =>
     obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := ih
-    obtain ⟨_, _, _, _, _, N, hn, hw, hd⟩ := exists_contract_pair A M hA hm
+    obtain ⟨_, _, _, _, _, N, hn, hw, _, hd⟩ := exists_contract_pair A M hA hm
     obtain ⟨P, hp, he, hg⟩ := N.exists_reindex hn (prependEquiv S I t).symm
     refine ⟨_, _, inferInstance, inferInstance, inferInstance, P, hp, ?_, fun u => ?_⟩
     · rw [he, Nat.succ_mul, Nat.succ_mul]
