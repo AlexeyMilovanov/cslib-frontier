@@ -4642,6 +4642,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.BandwidthTransport
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Converse
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierFamily
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SpanningSector
 public import CslibFrontier.Computability.WordRAM.Multiword.BankOps
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Scheme
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp
