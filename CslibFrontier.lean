@@ -15430,6 +15430,7 @@ public import CslibFrontier.Computability.BusyBeaver.Partrec
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.WordRAMSubroutines
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
+public import CslibFrontier.Probability.MarkovChain.LampEntropy
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore
 public import CslibFrontier.Foundations.Algebra.Polynomial.Div
