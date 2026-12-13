@@ -5918,16 +5918,8 @@ register_result "quantum-general-adversaries" where
       locator := "Section 1.1 (arXiv:quant-ph/0611054v2)" }
   ]
   theorems := [
-    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_spectral,
     Cslib.Quantum.one_sub_mul_spectralAdversary_le,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
-    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean,
     Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean,
     Cslib.Quantum.one_sub_mul_opNorm_le_general,
@@ -5935,10 +5927,20 @@ register_result "quantum-general-adversaries" where
     Cslib.Quantum.spectralSensitivity_le_spectralAdversary,
     Cslib.Quantum.WeightScheme.le_spectralAdversaryRel,
     Cslib.Quantum.WeightScheme.le_spectralAdversary,
-    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
-    Cslib.Quantum.spectralAdversary_le_generalAdversary,
     Cslib.Quantum.spectralAdversaryRel_le_div_of_hammingDist_ge,
     Cslib.Quantum.spectralAdversary_le_div_of_hammingDist_ge
+  ]
+  corollaries := [
+    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
+    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
+    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
+    Cslib.Quantum.spectralAdversary_le_generalAdversary
   ]
   scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
     ι, arbitrary finite input alphabet α, finite value register V, finite workspace W, and \

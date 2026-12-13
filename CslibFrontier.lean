@@ -5199,6 +5199,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Submodular.Queyranne
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerComparison
 public import CslibFrontier.Probability.LogisticMeasure
 public import CslibFrontier.DataStructure.SearchTree.Cost
+public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary.Definitions
 public import CslibFrontier.Logics.FirstOrder.Locality.Sharp
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveDefs
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
@@ -11267,6 +11268,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Comp
 public import CslibFrontier.Languages.Electrical.ChargePumpImpulse
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNMulti
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Operations
+public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary.ProgressCore
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryIrreducible
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlanarEuler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Native
