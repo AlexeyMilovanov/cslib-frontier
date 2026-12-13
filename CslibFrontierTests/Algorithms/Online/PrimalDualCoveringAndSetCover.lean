@@ -25,8 +25,12 @@ Strict-module client tests (`0` exported declarations) exercising:
    a concrete 3-set, 2-arrival family.
 5. Deterministic tree–hypercube online set cover lower bounds (`card_treeCube`,
    `exists_treeCube_lower_bound`, `exists_binaryTree_setCover_lower_bound`,
-   `log_mul_log_le_treeCube_alg`) on the all-sets deterministic algorithm.
+   `log_mul_log_le_treeCube_alg`) on a concrete minimal greedy deterministic online algorithm
+   (`greedyDetSetCover`) that starts from `∅` and adds at most one set per request.
 -/
+
+-- This test module intentionally exports no declarations.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Algorithms.Online.PrimalDualCoveringAndSetCover
 
@@ -146,30 +150,121 @@ example :
   exact ⟨(onlineSetCoverRound_spec (r := 2) (by omega : 1 ≤ 2) hc harr).1,
     onlineSetCoverRound_log_mul_log (by omega : 1 ≤ 2) (by omega : 1 ≤ 2) (by decide) hc harr⟩
 
+/-- Decidability of tree–hypercube incidence `treeCubeCovers f e`. -/
+private def decTreeCubeCovers {k r : ℕ} (f : TreeCubeSet k r) :
+    ∀ e : TreeCubeElem k r, Decidable (treeCubeCovers f e)
+  | ⟨_, (_, _)⟩ => inferInstanceAs (Decidable (_ ∧ _))
+
+/-- Canonical covering set for a tree–hypercube element `e = ⟨i, (pref, mask)⟩`: agrees with
+`pref` on levels `< i` and picks the least branch `b : Fin r` with `mask b = true` on levels `≥ i`
+(or `none` if `mask` is identically `false`). -/
+private def treeCubeCanonicalCover {k r : ℕ} : TreeCubeElem k r → Option (TreeCubeSet k r)
+  | ⟨i, (pref, mask)⟩ =>
+      ((List.finRange r).find? fun b => mask b).map fun b l =>
+        if h : l.val < i.val then pref ⟨l.val, h⟩ else b
+
+private theorem treeCubeCanonicalCover_spec {k r : ℕ} (e : TreeCubeElem k r)
+    (hcov : ∃ f : TreeCubeSet k r, treeCubeCovers f e) :
+    ∃ f : TreeCubeSet k r, treeCubeCanonicalCover e = some f ∧ treeCubeCovers f e := by
+  rcases e with ⟨i, pref, mask⟩
+  rcases hcov with ⟨f₀, _, hmask₀⟩
+  have hne : ((List.finRange r).find? fun b => mask b).isSome := by
+    rw [List.find?_isSome]
+    exact ⟨f₀ i, List.mem_finRange _, hmask₀⟩
+  rcases Option.isSome_iff_exists.mp hne with ⟨b, hb⟩
+  have hb_mask : mask b = true := List.find?_some hb
+  refine ⟨fun l => if h : l.val < i.val then pref ⟨l.val, h⟩ else b, ?_, ?_, ?_⟩
+  · simp only [treeCubeCanonicalCover, hb, Option.map_some]
+  · intro j
+    simp only [j.isLt, ↓reduceDIte]
+  · simp only [lt_self_iff_false, ↓reduceDIte, hb_mask]
+
+/-- One step of the minimal deterministic greedy online set-cover algorithm: keep `acc` when `e` is
+already covered, otherwise insert `treeCubeCanonicalCover e` when one exists. -/
+private def greedyDetSetCoverStep {k r : ℕ} (acc : Finset (TreeCubeSet k r))
+    (e : TreeCubeElem k r) : Finset (TreeCubeSet k r) :=
+  letI : ∀ f, Decidable (treeCubeCovers f e) := fun f => decTreeCubeCovers f e
+  if ∃ f ∈ acc, treeCubeCovers f e then acc
+  else match treeCubeCanonicalCover e with
+    | some f => insert f acc
+    | none => acc
+
+/-- Minimal deterministic greedy online set-cover algorithm on the `(k, r)` tree–hypercube: starts
+from `∅` and inserts at most one canonical covering set per request. -/
+private def greedyDetSetCover (k r : ℕ) :
+    List (TreeCubeElem k r) → Finset (TreeCubeSet k r) :=
+  List.foldl greedyDetSetCoverStep ∅
+
+private theorem greedyDetSetCover_nil (k r : ℕ) :
+    greedyDetSetCover k r [] = ∅ := rfl
+
+private theorem greedyDetSetCover_append_singleton (k r : ℕ)
+    (reqs : List (TreeCubeElem k r)) (e : TreeCubeElem k r) :
+    greedyDetSetCover k r (reqs ++ [e]) =
+      greedyDetSetCoverStep (greedyDetSetCover k r reqs) e := by
+  simp only [greedyDetSetCover, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+private theorem card_greedyDetSetCover_le (k r : ℕ) (reqs : List (TreeCubeElem k r)) :
+    #(greedyDetSetCover k r reqs) ≤ reqs.length := by
+  induction reqs using List.reverseRecOn with
+  | nil =>
+    simp only [greedyDetSetCover_nil, Finset.card_empty, List.length_nil, le_refl]
+  | append_singleton rs e ih =>
+    rw [greedyDetSetCover_append_singleton, List.length_append, List.length_singleton]
+    dsimp only [greedyDetSetCoverStep]
+    split_ifs
+    · exact ih.trans (Nat.le_succ _)
+    · cases treeCubeCanonicalCover e with
+      | none => exact ih.trans (Nat.le_succ _)
+      | some f => exact (Finset.card_insert_le f _).trans (Nat.add_le_add_right ih 1)
+
+private theorem isDetOnlineSetCover_greedyDetSetCover (k r : ℕ) :
+    IsDetOnlineSetCover (treeCubeCovers (k := k) (r := r)) (greedyDetSetCover k r) := by
+  constructor
+  · intro reqs e
+    rw [greedyDetSetCover_append_singleton]
+    dsimp only [greedyDetSetCoverStep]
+    split_ifs
+    · exact Finset.Subset.refl _
+    · cases treeCubeCanonicalCover e with
+      | none => exact Finset.Subset.refl _
+      | some f => exact Finset.subset_insert f _
+  · intro reqs e hcov
+    rw [greedyDetSetCover_append_singleton]
+    dsimp only [greedyDetSetCoverStep]
+    split_ifs with halready
+    · exact halready
+    · obtain ⟨f, hf_eq, hf_cov⟩ := treeCubeCanonicalCover_spec e hcov
+      rw [hf_eq]
+      exact ⟨f, Finset.mem_insert_self f _, hf_cov⟩
+
 example :
+    greedyDetSetCover 2 4 [] = ∅ ∧
+    (∀ reqs, #(greedyDetSetCover 2 4 reqs) ≤ reqs.length) ∧
+    greedyDetSetCover 3 2 [] = ∅ ∧
+    (∀ reqs, #(greedyDetSetCover 3 2 reqs) ≤ reqs.length) ∧
     Fintype.card (TreeCubeSet 2 4) = 16 ∧
     Fintype.card (TreeCubeElem 2 4) = 80 ∧
     (∃ (reqs : List (TreeCubeElem 2 4)) (fStar : TreeCubeSet 2 4),
       reqs.Nodup ∧ (∀ e ∈ reqs, treeCubeCovers fStar e) ∧
-      6 ≤ #((fun _ : List (TreeCubeElem 2 4) => (Finset.univ : Finset (TreeCubeSet 2 4))) reqs)) ∧
+      6 ≤ #(greedyDetSetCover 2 4 reqs) ∧ 6 ≤ reqs.length) ∧
     (∃ (reqs : List (TreeCubeElem 3 2)) (fStar : TreeCubeSet 3 2),
       (∀ e ∈ reqs, treeCubeCovers fStar e) ∧
-      3 ≤ #((fun _ : List (TreeCubeElem 3 2) => (Finset.univ : Finset (TreeCubeSet 3 2))) reqs)) ∧
+      3 ≤ #(greedyDetSetCover 3 2 reqs) ∧ 3 ≤ reqs.length) ∧
     (let m := Fintype.card (TreeCubeSet 2 4)
      let n := Fintype.card (TreeCubeElem 2 4)
      0 < Real.log (Real.log m) + Real.log (Real.log n) ∧
        ∃ (reqs : List (TreeCubeElem 2 4)) (fStar : TreeCubeSet 2 4),
          (∀ e ∈ reqs, treeCubeCovers fStar e) ∧
          Real.log m * Real.log n / (Real.log (Real.log m) + Real.log (Real.log n)) ≤
-           6 * (#((fun _ : List (TreeCubeElem 2 4) =>
-             (Finset.univ : Finset (TreeCubeSet 2 4))) reqs) : ℝ)) := by
-  have halg24 : IsDetOnlineSetCover (treeCubeCovers (k := 2) (r := 4))
-      (fun _ => (Finset.univ : Finset (TreeCubeSet 2 4))) :=
-    ⟨fun _ _ => Finset.Subset.refl _, fun _ _ ⟨s, hs⟩ => ⟨s, Finset.mem_univ s, hs⟩⟩
-  have halg32 : IsDetOnlineSetCover (treeCubeCovers (k := 3) (r := 2))
-      (fun _ => (Finset.univ : Finset (TreeCubeSet 3 2))) :=
-    ⟨fun _ _ => Finset.Subset.refl _, fun _ _ ⟨s, hs⟩ => ⟨s, Finset.mem_univ s, hs⟩⟩
+           6 * (#(greedyDetSetCover 2 4 reqs) : ℝ) ∧
+         0 < reqs.length) := by
+  have halg24 := isDetOnlineSetCover_greedyDetSetCover 2 4
+  have halg32 := isDetOnlineSetCover_greedyDetSetCover 3 2
   have hcard := card_treeCube 2 4
+  have hn80 : Fintype.card (TreeCubeElem 2 4) = 80 := by
+    rw [hcard.2]
+    decide
   have hkr : ((2 : ℕ) : ℝ) * Real.log (4 : ℕ) ≤ (4 : ℕ) := by
     have hlog4 : Real.log (4 : ℝ) ≤ 2 := by
       have h4 : (4 : ℝ) ≤ Real.exp 2 := by
@@ -181,10 +276,35 @@ example :
       have h := Real.log_le_log (by norm_num) h4
       rwa [Real.log_exp] at h
     cast_linarith
-  refine ⟨hcard.1, ?_, exists_treeCube_lower_bound (by omega) halg24,
-    exists_binaryTree_setCover_lower_bound halg32,
-    log_mul_log_le_treeCube_alg (by omega) (by omega) hkr halg24⟩
-  rw [hcard.2]
-  decide
+  obtain ⟨reqs24, fStar24, hnod24, hcov24, hlb24⟩ :=
+    exists_treeCube_lower_bound (by omega) halg24
+  obtain ⟨reqs32, fStar32, hcov32, hlb32⟩ :=
+    exists_binaryTree_setCover_lower_bound halg32
+  obtain ⟨hden, reqsLog, fStarLog, hcovLog, hlbLog⟩ :=
+    log_mul_log_le_treeCube_alg (by omega) (by omega) hkr halg24
+  have hposLog : 0 < reqsLog.length := by
+    have hlogm : 0 < Real.log (Fintype.card (TreeCubeSet 2 4) : ℝ) := by
+      rw [hcard.1]
+      exact Real.log_pos (by norm_num)
+    have hlogn : 0 < Real.log (Fintype.card (TreeCubeElem 2 4) : ℝ) := by
+      rw [hn80]
+      exact Real.log_pos (by norm_num)
+    have hlhs : 0 < Real.log (Fintype.card (TreeCubeSet 2 4) : ℝ) *
+        Real.log (Fintype.card (TreeCubeElem 2 4) : ℝ) /
+        (Real.log (Real.log (Fintype.card (TreeCubeSet 2 4) : ℝ)) +
+          Real.log (Real.log (Fintype.card (TreeCubeElem 2 4) : ℝ))) :=
+      div_pos (mul_pos hlogm hlogn) hden
+    have hcard_pos : 0 < #(greedyDetSetCover 2 4 reqsLog) := by
+      by_contra hzero
+      have h0 : #(greedyDetSetCover 2 4 reqsLog) = 0 := Nat.eq_zero_of_not_pos hzero
+      rw [h0, Nat.cast_zero, mul_zero] at hlbLog
+      linarith
+    exact lt_of_lt_of_le hcard_pos (card_greedyDetSetCover_le 2 4 reqsLog)
+  refine ⟨greedyDetSetCover_nil 2 4, card_greedyDetSetCover_le 2 4,
+    greedyDetSetCover_nil 3 2, card_greedyDetSetCover_le 3 2,
+    hcard.1, hn80,
+    ⟨reqs24, fStar24, hnod24, hcov24, hlb24, hlb24.trans (card_greedyDetSetCover_le 2 4 reqs24)⟩,
+    ⟨reqs32, fStar32, hcov32, hlb32, hlb32.trans (card_greedyDetSetCover_le 3 2 reqs32)⟩,
+    hden, reqsLog, fStarLog, hcovLog, hlbLog, hposLog⟩
 
 end CslibFrontierTests.Algorithms.Online.PrimalDualCoveringAndSetCover
