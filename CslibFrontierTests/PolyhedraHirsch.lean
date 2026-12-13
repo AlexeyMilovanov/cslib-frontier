@@ -4,7 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import Mathlib.Combinatorics.SimpleGraph.Diam
 
 /-!
@@ -14,8 +15,9 @@ The unit square `[0, 1]^2`, given by the four inequalities `0 ≤ x i` and `-1 �
 `RationalHPolytope` with a regular presentation. The tests check that it is simple, has
 dimension `2` and four facets, that its vertices are the four corners, that its graph is connected
 with diameter `2` (opposite corners are not adjacent), and that `x 0 + x 1` is an objective whose
-extreme vertices are opposite corners, giving an `Example`. They also elaborate
-`not_polynomialHirsch_of_main`.
+extreme vertices are opposite corners, giving an `Example`. They also test products and excess
+padding on the unit square and elaborate `not_polynomialHirsch_of_main`, `main_of_cap`, and
+`excess_of_cap`.
 -/
 
 namespace CslibFrontierTests.PolyhedraHirsch
@@ -84,7 +86,7 @@ noncomputable abbrev square : RationalHPolytope where
 
 example : IsSimple square.body := isRegular.isSimple
 
-example : square.dimension = 2 := by
+theorem square_dimension : square.dimension = 2 := by
   rw [RationalHPolytope.dimension, isRegular.dim_body square.nonempty, finrank_fin_fun]
 
 /-- Every row is active somewhere: at the corner `0` for `(i, false)` and `1` for `(i, true)`. -/
@@ -94,7 +96,7 @@ theorem used_eq_univ : squareSystem.used = univ := by
   · exact ⟨0, mem_body.mpr fun _ => by simp, mem_active_false.mpr rfl⟩
   · exact ⟨1, mem_body.mpr fun _ => by simp, mem_active_true.mpr rfl⟩
 
-example : square.facetCount = 4 := by
+theorem square_facetCount : square.facetCount = 4 := by
   rw [RationalHPolytope.facetCount, isRegular.ncard_facets, used_eq_univ, ncard_univ]
   simp
 
@@ -245,5 +247,35 @@ noncomputable def squareExample : Hirsch.Example := ⟨square, sumObjective⟩
 /-! ### The Hirsch statements -/
 
 example : Hirsch.MainTheorem → ¬ Hirsch.PolynomialHirsch := Hirsch.not_polynomialHirsch_of_main
+
+/-! ### Products, padding, and the `CapLemma` reductions -/
+
+/-- The product of two unit squares is a regular `4`-dimensional rational H-polytope with `8`
+facets, distance at least `2` between lifted opposite corners, and lifted objective gap `1`. -/
+example :
+    let cube4 := square.product square
+    cube4.sys.IsRegular ∧ cube4.dimension = 4 ∧ cube4.facetCount = 8 ∧
+      2 ≤ cube4.dist 1 (square.pair square bottom bottom) (square.pair square top top) ∧
+      (square.productObjective square sumObjective).gap
+        (square.pair square top top) (square.pair square bottom bottom) = 1 := by
+  refine ⟨square.product_isRegular square isRegular isRegular, ?_, ?_, ?_, ?_⟩
+  · rw [square.product_dimension square, square_dimension]
+  · rw [square.product_facetCount square isRegular isRegular, square_facetCount]
+  · have hdist := square.product_dist square isRegular isRegular le_rfl
+      (square.pair square bottom bottom) (square.pair square top top)
+    simpa [dist_bottom_top] using hdist
+  · simp only [RationalHPolytope.productObjective_gap, RationalHPolytope.project_pair]
+    exact sumObjective.gap_extremes
+
+/-- Padding the unit square with `pad_excess` at the tight boundary `d = 5, excess = 4`
+(`facetCount + 2 = 6 = excess + dimension`) yields a regular `5`-polytope with `9` facets and two
+vertices at edge distance at least `2`. -/
+example :
+    ∃ padded : RationalHPolytope, padded.sys.IsRegular ∧ padded.dimension = 5 ∧
+      padded.facetCount = 9 ∧ ∃ src dst : padded.V, 2 ≤ padded.dist 1 src dst := by
+  obtain ⟨padded, hreg, hdim, hfac, src, dst, hdist⟩ :=
+    Hirsch.pad_excess square isRegular (d := 5) (excess := 4)
+      (by rw [square_dimension]) (by rw [square_facetCount, square_dimension]) le_rfl bottom top
+  exact ⟨padded, hreg, hdim, hfac, src, dst, dist_bottom_top ▸ hdist⟩
 
 end CslibFrontierTests.PolyhedraHirsch

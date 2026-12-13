@@ -40,6 +40,8 @@ vertex lies on exactly as many facets as the affine dimension. Faces are
 
 ## Main results
 
+* `Cslib.Polyhedra.InequalitySystem.isClosed_body`: the body of a system on a finite-dimensional
+  normed space is closed.
 * `Cslib.Polyhedra.InequalitySystem.isPolytopeFace_locus`: every locus is a face.
 * `Cslib.Polyhedra.InequalitySystem.face_eq_locus`: with finitely many rows, every nonempty face
   is the locus of the rows active at one of its points.
@@ -297,5 +299,13 @@ theorem vertex_iff (hp : point ∈ sys.body) :
     exact ⟨hf, (active_openSegment hf hl hs).subset.trans inter_subset_left⟩
 
 end InequalitySystem
+
+/-- The body of a linear inequality system on a finite-dimensional real normed space is closed. -/
+theorem InequalitySystem.isClosed_body {Space : Type*} {Row : Type*} [NormedAddCommGroup Space]
+    [NormedSpace ℝ Space] [FiniteDimensional ℝ Space] (sys : InequalitySystem Space Row) :
+    IsClosed sys.body := by
+  simp only [InequalitySystem.body, ofPred_forall]
+  exact isClosed_iInter fun row =>
+    isClosed_le continuous_const (sys.normal row).continuous_of_finiteDimensional
 
 end Cslib.Polyhedra
