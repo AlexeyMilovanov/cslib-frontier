@@ -166,4 +166,147 @@ f : ℕ → NNReal
 #guard_msgs in
 example (s : Finset ℕ) (a : NNReal) (f : ℕ → NNReal) : a - ∑ i ∈ s, f i = 0 := by sum_ring
 
+-- 9. Hardening regressions: universe polymorphism, beta-exposed `no_index`, shadowed instances,
+-- `CSLift` fallback, self-canceling sums, `let` outer metavariables, reducible goal wrappers,
+-- and deferred post-expansion `sum_ring [...]`.
+section HardeningRegressions
+
+universe u v w
+
+private abbrev IdxAlias (ι : Type u) := ι
+
+example {ι : Type u} {κ : Type v} {R : Type w} [CommRing R]
+    (s : Finset ι) (t : Finset κ) (f : ι → κ → R) (g : ι → R) (c : R) :
+    c * (∑ i ∈ s, ∑ j ∈ t, (f i j - g i)) =
+      (∑ j ∈ t, ∑ i ∈ s, f i j * c) - ∑ i ∈ s, ∑ _j ∈ t, c * g i := by
+  sum_ring
+
+example {ι : Type u} {K : Type v} [Field K] (s : Finset ι) (f g : ι → K) (c : K) :
+    ((∑ i ∈ s, f i) - (∑ i ∈ s, g i)) / c = ∑ i ∈ s, (f i - g i) / c := by
+  sum_ring
+
+example {ι : Type u} {R : Type v} [CommSemiring R] [Fintype ι] (f : ι → R) :
+    ∑ i : IdxAlias ι, f i = ∑ i : ι, f i := by
+  sum_ring
+
+example {ι : Type 1} {R : Type 1} [CommRing R] (s : Finset ι) (f g : ι → R) (c : R) :
+    c * ∑ x ∈ s, (f x - g x) = (∑ x ∈ s, c * f x) - (∑ x ∈ s, g x * c) := by
+  sum_ring
+
+-- Beta-exposed `no_index` metadata on both outer multiplication and inner addition.
+example (s : Finset ℕ) (f g : ℕ → ℝ) (c : ℝ) :
+    (fun x => no_index (c * x)) (∑ i ∈ s, (fun y => no_index (y + g i)) (f i)) =
+      ∑ i ∈ s, c * f i + ∑ i ∈ s, c * g i := by
+  sum_ring
+
+-- Shadowed local instances (`Sub`/`Neg`/`Add`/`Mul`/`Semifield`/`OfNat`) and binder-local
+-- `CommRing ℝ` inside a `Finset.sum` index (testing `SRState` cache isolation and `splitSpine`).
+example (s : Finset ℕ) (f g : ℕ → ℝ) :
+    (∑ i ∈ s, (f i - g i)) = (∑ i ∈ s, f i) + (- ∑ i ∈ s, g i) := by
+  have : Sub ℝ := ⟨fun x _ => x⟩
+  have : Neg ℝ := ⟨fun x => x⟩
+  sum_ring
+
+example (s : Finset ℕ) (f g : ℕ → ℝ) (c : ℝ) (sfBad : Semifield ℝ) :
+    c * ∑ i ∈ s, (f i + g i) = (∑ i ∈ s, c * f i) + (∑ i ∈ s, g i * c) := by
+  have : Semifield ℝ := sfBad
+  sum_ring
+
+example (s : Finset ℕ) (f : ℕ → ℝ) :
+    let inst2 : OfNat ℕ (nat_lit 2) := ⟨3⟩
+    @HPow.hPow ℝ ℕ ℝ _ (∑ i ∈ s, f i) (@OfNat.ofNat ℕ (nat_lit 2) inst2) =
+      @HPow.hPow ℝ ℕ ℝ _ (∑ i ∈ s, f i) (@OfNat.ofNat ℕ (nat_lit 2) inst2) := by
+  intro inst2
+  sum_ring
+
+example (s : Finset (CommRing ℝ)) (t : Finset ℕ) (f g : ℕ → ℝ) :
+    (∑ _cr ∈ s, ∑ i ∈ t, (f i + g i)) + ∑ i ∈ t, (f i + g i) =
+      (∑ _cr ∈ s, (∑ i ∈ t, f i + ∑ i ∈ t, g i)) + (∑ i ∈ t, g i + ∑ i ∈ t, f i) := by
+  sum_ring
+
+-- Self-canceling sums and `Zero.zero` summands.
+example (s : Finset ℕ) (f : ℕ → ℝ) (a : ℝ) :
+    (∑ _i ∈ s, (Zero.zero : ℝ)) + (a + ∑ i ∈ s, f i) - ∑ i ∈ s, f i = a := by
+  sum_ring
+
+-- True non-`CommSemiring` `CSLift` carrier exercising `proveRingEq?`'s `CSLift` fallback.
+private structure LiftNat where
+  val : ℕ
+deriving DecidableEq
+
+private instance : AddCommMonoid LiftNat where
+  add a b := ⟨a.val + b.val⟩
+  zero := ⟨0⟩
+  nsmul n a := ⟨n * a.val⟩
+  add_assoc a b c := congrArg LiftNat.mk (Nat.add_assoc a.val b.val c.val)
+  zero_add a := congrArg LiftNat.mk (Nat.zero_add a.val)
+  add_zero a := congrArg LiftNat.mk (Nat.add_zero a.val)
+  add_comm a b := congrArg LiftNat.mk (Nat.add_comm a.val b.val)
+  nsmul_zero a := congrArg LiftNat.mk (Nat.zero_mul a.val)
+  nsmul_succ n a := congrArg LiftNat.mk (Nat.succ_mul n a.val)
+
+private meta instance : Mathlib.Tactic.Ring.CSLift LiftNat ℕ where
+  lift := LiftNat.val
+  inj a b h := by cases a; cases b; simpa using h
+
+private meta instance (a b : LiftNat) (a' b' : ℕ)
+    [ha : Mathlib.Tactic.Ring.CSLiftVal a a'] [hb : Mathlib.Tactic.Ring.CSLiftVal b b'] :
+    Mathlib.Tactic.Ring.CSLiftVal (a + b) (a' + b') where
+  eq := congrArg₂ (· + ·) ha.eq hb.eq
+
+example (s : Finset ℕ) (f g h : ℕ → LiftNat) :
+    ∑ i ∈ s, ((f i + g i) + h i) = (∑ i ∈ s, h i) + ∑ i ∈ s, (g i + f i) := by
+  sum_ring
+
+-- Outer metavariable inside a `let`-binding `d.value?`, reducible goal wrapper, and deferred
+-- post-expansion `sum_ring [...]`.
+example (s : Finset ℕ) (f g : ℕ → ℝ) :
+    ∃ x : ℝ, (let y := x; y = y → ∑ i ∈ s, (f i + g i) = ∑ i ∈ s, g i + ∑ i ∈ s, f i) ∧ x = 3 := by
+  refine ⟨?x, ?h, ?e⟩
+  case h =>
+    intro y _
+    sum_ring
+  case x => exact 3
+  case e => rfl
+
+private abbrev MyEq {α : Type*} (a b : α) : Prop := a = b
+
+example (s : Finset ℕ) (f g : ℕ → ℝ) :
+    MyEq (∑ i ∈ s, (f i + g i)) ((∑ i ∈ s, g i) + (∑ i ∈ s, f i)) := by
+  sum_ring
+
+private def cardWrap (n : ℕ) : ℕ := n
+
+private theorem cardWrap_eq (n : ℕ) : Fintype.card (Fin n) = cardWrap n := Fintype.card_fin n
+
+example (w : ℕ) (q : Fin w → ℝ) :
+    ∑ i : Fin w, ∑ j : Fin w, (q i + q j) = 2 * (cardWrap w : ℝ) * ∑ i : Fin w, q i := by
+  sum_ring [cardWrap_eq]
+
+-- Distinct universe levels `X : Type u`, `Y : Type v`, `K : Type w` with a beta-redex constant
+-- dependent coordinate type `(fun _ : Y => K) y` (as produced by `WithLp.ofLp` / `EuclideanSpace`)
+-- and a reducible constant-family carrier alias.
+example {X : Type u} {Y : Type v} {K : Type w} [Fintype X] [Fintype Y] [Field K]
+    (W : X → Y → K) (a : X → K) (b : Y → K) (ξ : ∀ y : Y, (fun _ : Y => K) y) (η : X → K) :
+    ∑ y : Y, (ξ y / b y) * (∑ x : X, -W x y * (η x / a x)) =
+      ∑ x : X, (η x / a x) * (∑ y : Y, -W x y * (ξ y / b y)) := by
+  sum_ring
+
+private abbrev ConstCarrier {Y : Type v} (_ : Y) (R : Type w) : Type w := R
+
+example {X : Type u} {Y : Type v} {R : Type w} [Fintype X] [Fintype Y] [CommRing R]
+    (W : X → Y → R) (ξ : ∀ y : Y, ConstCarrier y R) (η : X → R) :
+    ∑ y : Y, ξ y * (∑ x : X, -W x y * η x) =
+      ∑ x : X, η x * (∑ y : Y, -W x y * ξ y) := by
+  sum_ring
+
+-- Empty goal list hits `throwNoGoalsToBeSolved` cleanly.
+/-- error: No goals to be solved -/
+#guard_msgs in
+example : True := by
+  trivial
+  sum_ring
+
+end HardeningRegressions
+
 end CslibFrontierTests.SumRing

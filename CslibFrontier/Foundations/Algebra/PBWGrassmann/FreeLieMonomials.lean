@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Lie.Basic
 public import Mathlib.Algebra.BigOperators.Fin
 
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Data.Multiset.Sort
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Sym.Card
