@@ -3000,6 +3000,7 @@ public import CslibFrontier.Computability.Languages.QuantumContextFree
 public import CslibFrontier.Languages.Electrical.BodeFano
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeAccess
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.ConstructionCompiler
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CompileEdge
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Composition
 public import CslibFrontier.Computability.Circuit.Synthesis
