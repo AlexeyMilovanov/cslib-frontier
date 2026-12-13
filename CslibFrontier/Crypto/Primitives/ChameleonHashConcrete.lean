@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -27,9 +26,11 @@ Provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` bounds, f
 counterexamples on top of `CslibFrontier.Crypto.Primitives.ChameleonHash`.
 
 Every word-level key and randomness game here samples ideally via exact mathematical
-`PMF.uniformOfFintype` / `dlValidKeyDist` rather than bounded fair-coin `ProbComp` samplers.
-Bounded fair-coin key/randomness generation and the downstream chameleon-signature consumer remain
-open in #10770. Among the two collision games, `dlChameleonValidCollisionGameIdeal` draws
+`PMF.uniformOfFintype` / `dlValidKeyDist` rather than bounded fair-coin `ProbComp` samplers; the
+fair-coin key/randomness bridge lives in `CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp`
+and the downstream chameleon-signature consumer lives in
+`CslibFrontier.Crypto.Primitives.ChameleonSignature`. Among the two collision games,
+`dlChameleonValidCollisionGameIdeal` draws
 strictly nonzero trapdoor keys from `dlValidKeyDist` (matching `dlWordTrapdoorRealGameIdeal` so
 every key satisfies `ValidKey`), whereas `dlChameleonCollisionGameIdeal` draws arbitrary exponents
 `α : ZMod (F.order d)` (including `α = 0`, where `pk = 0` fails `ValidKey` and
@@ -78,11 +79,8 @@ advantage `1`) as an intermediate `loss = 1` step.
   `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinControlProfile_dlChameleonToDLAdversary`:
   uniform strict-PPT and finite-control overhead preservation for `dlChameleonToDLAdversary`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonCollisionGame_ideal_controlWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGame_ideal_controlWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonCollisionGame_ideal_negligible_of_discreteLog`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionResistant_ideal_of_discreteLog`:
-  concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`) and ideal-sampling
-  asymptotic steps from `DiscreteLog`.
+  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGame_ideal_controlWithin`:
+  concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`).
 * `Cslib.Crypto.ChameleonHash.succProbability_collisionGame_trapdoorCollider_eq_one`,
   `PrimeOrderGroupFamily.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dlWordTrapdoorCollider`,
@@ -297,7 +295,7 @@ theorem dlWordTrapdoorRealGame_ideal_eq (setup : ℕ → PMF F.Desc)
 /-- **Concrete zero-error ideal-sampling word-level trapdoor indistinguishability**: across any
 group setup `setup` under exact `PMF.uniformOfFintype` / `dlValidKeyDist` sampling,
 `dlWordTrapdoorRealGameIdeal` and `dlWordTrapdoorIdealGameIdeal` have distinguishing advantage
-`0` for any `Resource` and `Within` (fair-coin sampling remains open in #10770). -/
+`0` for any `Resource` and `Within` (see `ChameleonHash.ProbComp` for the fair-coin counterpart). -/
 theorem dlWordTrapdoorIndistinguishableWithin_zero_ideal (setup : ℕ → PMF F.Desc)
     {Resource : Type*}
     (Within : ℕ → Resource →
@@ -411,8 +409,8 @@ fails `ValidKey`; used as the `loss = 1` intermediate game toward
   F.dlWordKeyCollisionGame d (α • F.generator d) adversary n
 
 /-- Ideal-sampling setup-parameterized word-level collision game for `dlChameleonHash` drawing valid
-nonzero trapdoor keys `(pk, _) ← F.dlValidKeyDist d` (matching `dlWordTrapdoorRealGameIdeal`;
-fair-coin key generation remains open in #10770). -/
+nonzero trapdoor keys `(pk, _) ← F.dlValidKeyDist d` (matching `dlWordTrapdoorRealGameIdeal`; see
+`dlChameleonValidCollisionGameProb` in `ChameleonHash.ProbComp` for fair-coin key generation). -/
 @[expose] noncomputable def dlChameleonValidCollisionGameIdeal (setup : ℕ → PMF F.Desc)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) (n : ℕ) : Game := do
   let d ← setup n
@@ -603,26 +601,6 @@ theorem dlChameleonCollisionGame_ideal_controlWithin {setup : ℕ → PMF F.Desc
   exact (F.succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame setup adv n).trans
     (hdlog n _ (F.dlChameleonToDLAdversary adv) (hmap n B adv hA))
 
-/-- Intermediate ideal-sampling step (not the cited Krawczyk–Rabin collision-resistance endpoint):
-`dlChameleonCollisionGameIdeal` samples uniform exponents `α ← PMF.uniformOfFintype (ZMod
-(F.order d))` via exact `PMF` (including degenerate `α = 0`, where `pk = 0` fails `ValidKey` and
-`advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one` breaks trapdoor indistinguishability with
-advantage `1`). Under `DiscreteLog`, every uniform strict PPT adversary succeeds only negligibly.
-See `dlChameleonValidCollisionResistant_ideal_of_discreteLog` for the valid-key game matching
-`dlWordTrapdoorRealGameIdeal`; fair-coin key generation remains open (#10770). -/
-theorem dlChameleonCollisionGame_ideal_negligible_of_discreteLog {setup : ℕ → PMF F.Desc}
-    (hdlog : F.DiscreteLog setup) :
-    ∀ adversary : ℕ → List Bool → ProbComp WordDLCollision,
-      IsPPTOn (encProd encUnary encBits) encWordDLCollision
-        (fun input => adversary input.1 input.2) →
-      Negligible fun n =>
-        Game.succProbability (F.dlChameleonCollisionGameIdeal setup adversary n) :=
-  fun adv hA =>
-    negligible_of_eventually_le (hdlog (F.dlChameleonToDLAdversary adv)
-      (F.isPPTOn_dlChameleonToDLAdversary hA))
-      (Filter.Eventually.of_forall
-        (F.succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame setup adv))
-
 /-- Fixed-group comparison between nonzero `dlValidKeyDist` and uniform `ZMod (F.order d)`: for
 every group `d`, conditioning away `sk = 0` incurs at most factor `2` (since `F.order d ≥ 2`). -/
 theorem dlValidKeyDist_bind_true_le_two_mul (d : F.Desc)
@@ -717,24 +695,6 @@ theorem dlChameleonValidCollisionGame_ideal_controlWithin {setup : ℕ → PMF F
       setup adv n) ?_
   exact mul_le_mul_of_nonneg_left (hdlog n _ (F.dlChameleonToDLAdversary adv) (hmap n B adv hA))
     (by simp)
-
-/-- Ideal-sampling step toward Krawczyk–Rabin valid-key collision resistance (not the cited
-endpoint with fair-coin key generation): `dlChameleonValidCollisionGameIdeal` samples strictly
-nonzero trapdoor keys from `F.dlValidKeyDist` via exact mathematical `PMF.uniformOfFintype`
-(matching `dlWordTrapdoorRealGameIdeal`, so every sampled key satisfies `ValidKey`) rather than
-bounded fair-coin `ProbComp` samplers. Fair-coin key generation and the downstream chameleon-
-signature consumer remain open (#10770). -/
-theorem dlChameleonValidCollisionResistant_ideal_of_discreteLog {setup : ℕ → PMF F.Desc}
-    (hdlog : F.DiscreteLog setup) :
-    ∀ adversary : ℕ → List Bool → ProbComp WordDLCollision,
-      IsPPTOn (encProd encUnary encBits) encWordDLCollision
-        (fun input => adversary input.1 input.2) →
-      Negligible fun n =>
-        Game.succProbability (F.dlChameleonValidCollisionGameIdeal setup adversary n) :=
-  fun adv hA => by
-    have hd := hdlog (F.dlChameleonToDLAdversary adv) (F.isPPTOn_dlChameleonToDLAdversary hA)
-    negligible using
-      F.succProbability_dlChameleonValidCollisionGame_ideal_le_two_mul_discreteLogGame setup adv
 
 /-! ### Trapdoor collision break and `ValidKey` boundary separations -/
 

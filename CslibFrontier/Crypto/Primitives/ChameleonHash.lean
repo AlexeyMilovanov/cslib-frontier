@@ -60,8 +60,11 @@ This module models algebraic and `PMF` properties of Krawczyk–Rabin chameleon 
 prime-order groups, directly reusing `F.pedersenCommit` from
 `CslibFrontier.Crypto.Computational.PedersenCommitment` ([Pedersen1991], Section 3;
 [BonehShoup2023], Section 10.6.1). Collision-to-discrete-log extraction is that module's
-`F.inv_mul_eq_of_pedersenCommit_eq`. Computational collision-resistance reductions to
-`DiscreteLog`, key generation, and PPT encodings are out of scope (#10770).
+`F.inv_mul_eq_of_pedersenCommit_eq`. Concrete ideal-sampling reductions live in
+`CslibFrontier.Crypto.Primitives.ChameleonHashConcrete`, fair-coin key generation and computational
+collision resistance live in `CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp`, and the
+online–offline / chameleon signature consumer lives in
+`CslibFrontier.Crypto.Primitives.ChameleonSignature`.
 
 ## References
 
