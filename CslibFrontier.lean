@@ -10520,6 +10520,7 @@ public import CslibFrontier.GameTheory.Congestion.WardropNoRegret
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Affine
 public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Probability.BitString.Rademacher.Tail
+public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceRank
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Decode
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionStability

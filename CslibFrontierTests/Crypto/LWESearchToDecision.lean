@@ -10,6 +10,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
+import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree
@@ -345,5 +346,32 @@ example :
    fun _ _ huv => frdMatrix_sub_isUnit irreducible_X_sq_add_X_add_one
       natDegree_X_sq_add_X_add_one huv,
    frdMatrix_zero⟩
+
+/-- Concrete executable FRD evaluation and Fermat+Hensel inversion over `ZMod (2 ^ w)`:
+for `n = 2`, `f = X ^ 2 + X + 1`, `w = 4` (tag `[false, true]`, yielding the non-diagonal
+companion matrix `[[0, 1], [1, 1]]` whose inverse over `ZMod 16` is `[[15, 1], [1, 0]]`), and
+for `n = 3`, `f = X ^ 3 + X + 1`, `w = 3` (tag `[true, false, true]` over `ZMod 8`):
+`H * frdInvWord H = 1` as exact binary matrix words, and `w = 0` yields the empty word. -/
+private def frd2H : List Bool :=
+  frdMatrixWord 2 4 [true, true] [false, true]
+
+private def frd2Id : List Bool :=
+  Cslib.Matrix.buildBinary 2 2 4 fun i j => if i == j then 1 else 0
+
+private def frd3H : List Bool :=
+  frdMatrixWord 3 3 [true, true, false] [true, false, true]
+
+private def frd3Id : List Bool :=
+  Cslib.Matrix.buildBinary 3 3 3 fun i j => if i == j then 1 else 0
+
+example :
+    frd2H ≠ frd2Id ∧
+    frd2H.length = 2 * 2 * 4 ∧
+    Cslib.Matrix.mulBinary 2 2 2 4 frd2H (frdInvWord 2 4 frd2H) = frd2Id ∧
+    Cslib.Matrix.mulBinary 2 2 2 4 (frdInvWord 2 4 frd2H) frd2H = frd2Id ∧
+    frd3H ≠ frd3Id ∧
+    Cslib.Matrix.mulBinary 3 3 3 3 frd3H (frdInvWord 3 3 frd3H) = frd3Id ∧
+    frdInvWord 2 0 [] = [] := by
+  decide
 
 end CslibFrontierTests.Crypto.Merged.LWETrapdoorFRD

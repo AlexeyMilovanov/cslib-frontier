@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.Counter
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bits
 import Mathlib.Data.Nat.Size
 
@@ -29,11 +30,17 @@ bits with `false` and ignores excess bits, including when a dimension or the wid
 * `Cslib.Matrix.binaryEntry`: the number read from the entry bits at an arbitrary row and
   column of a word, with missing bits `false`.
 * `Cslib.Matrix.encBinary`: the injective encoding of matrices with fixed dimensions and width.
+* `Cslib.Matrix.buildBinary`, `Cslib.Matrix.addBinary`, `Cslib.Matrix.mulBinary`: fixed-width
+  row-major binary matrix construction, rectangular addition, and rectangular multiplication modulo
+  `2 ^ w`.
 
 ## Main results
 
 * `Cslib.Matrix.ofBinary_toBinary`: decoding a matrix's word recovers the matrix.
 * `Cslib.Matrix.length_toBinary`: the exact complete output length is `rows * cols * w`.
+* `Cslib.Matrix.length_buildBinary`, `Cslib.Matrix.ofBinary_buildBinary`,
+  `Cslib.Matrix.ofBinary_addBinary`, `Cslib.Matrix.ofBinary_mulBinary`: exact bit length and
+  matrix semantics for `buildBinary`, `addBinary`, and `mulBinary`.
 -/
 
 @[expose] public section
@@ -134,6 +141,26 @@ embedding alone makes no claim of uniform computational efficiency in the dimens
 def encBinary (rows cols w : ℕ) : Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)) ↪ List Bool :=
   ⟨toBinary, Function.LeftInverse.injective ofBinary_toBinary⟩
 
+/-- Build the `rows × cols` row-major binary word modulo `2 ^ w` from an entry function
+`entry : ℕ → ℕ → ℕ`. -/
+def buildBinary (rows cols w : ℕ) (entry : ℕ → ℕ → ℕ) : List Bool :=
+  (List.range rows).flatMap fun i => (List.range cols).flatMap fun j => lowBits w (entry i j)
+
+/-- A built matrix word has exact bit length `rows * cols * w`. -/
+@[simp] theorem length_buildBinary (rows cols w : ℕ) (entry : ℕ → ℕ → ℕ) :
+    (buildBinary rows cols w entry).length = rows * cols * w := by
+  simp [buildBinary, List.length_flatMap, Nat.mul_assoc]
+
+/-- Binary word of the sum of two `rows × cols` matrices over `ZMod (2 ^ w)`. -/
+def addBinary (rows cols w : ℕ) (A B : List Bool) : List Bool :=
+  buildBinary rows cols w fun i j => binaryEntry cols w A i j + binaryEntry cols w B i j
+
+/-- Binary word of the product of a `rows × mid` matrix and a `mid × cols` matrix over
+`ZMod (2 ^ w)`. -/
+def mulBinary (rows mid cols w : ℕ) (A B : List Bool) : List Bool :=
+  buildBinary rows cols w fun i j =>
+    ((List.range mid).map fun k => binaryEntry mid w A i k * binaryEntry cols w B k j).sum
+
 end Cslib.Matrix
 
 namespace Cslib.BitString
@@ -151,3 +178,39 @@ theorem lowBits_eq_ofFn_val (w x : ℕ) :
   rw [← lowBits_val_natCast, lowBits_eq_ofFn]
 
 end Cslib.BitString
+
+namespace Cslib.Matrix
+
+open Cslib.BitString
+
+/-- Decoding a built matrix word recovers the modular residues `(entry i j : ZMod (2 ^ w))`. -/
+@[simp] theorem ofBinary_buildBinary (rows cols w : ℕ) (entry : ℕ → ℕ → ℕ) :
+    ofBinary rows cols w (buildBinary rows cols w entry) =
+      Matrix.of fun i j => (entry i.val j.val : ZMod (2 ^ w)) := by
+  have hto : buildBinary rows cols w entry =
+      toBinary (Matrix.of fun (i : Fin rows) (j : Fin cols) =>
+        (entry i.val j.val : ZMod (2 ^ w))) := by
+    rw [toBinary_eq]
+    simp only [buildBinary, List.flatMap_def, List.map_range_eq_ofFn, Matrix.of_apply,
+      lowBits_eq_ofFn_val]
+  rw [hto, ofBinary_toBinary]
+
+/-- Decoding `addBinary` equals matrix addition modulo `2 ^ w`. -/
+@[simp] theorem ofBinary_addBinary (rows cols w : ℕ) (A B : List Bool) :
+    ofBinary rows cols w (addBinary rows cols w A B) =
+      ofBinary rows cols w A + ofBinary rows cols w B := by
+  ext i j
+  rw [addBinary, ofBinary_buildBinary]
+  simp [ofBinary_apply]
+
+/-- Decoding `mulBinary` equals matrix multiplication modulo `2 ^ w`. -/
+@[simp] theorem ofBinary_mulBinary (rows mid cols w : ℕ) (A B : List Bool) :
+    ofBinary rows cols w (mulBinary rows mid cols w A B) =
+      ofBinary rows mid w A * ofBinary mid cols w B := by
+  ext i j
+  rw [mulBinary, ofBinary_buildBinary, Matrix.of_apply, Matrix.mul_apply,
+    List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp [ofBinary_apply]
+
+end Cslib.Matrix
