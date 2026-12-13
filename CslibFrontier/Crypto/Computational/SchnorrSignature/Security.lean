@@ -176,6 +176,50 @@ private theorem forkRunWords_eq {q m : ℕ} {M T Z Query : Type}
   obtain ⟨_, ⟨_, _⟩, _⟩ := r
   rfl
 
+/-- Casting `schnorrForkOutput` on native pass indices `forkIndexCode idx₁` and `forkIndexCode idx₂`
+to `ZMod (F.order d)` yields `extractNat` on a matching distinct-answer fork and `0` otherwise. -/
+theorem ofBits_schnorrForkOutput_eq {m B : ℕ} (d : F.Desc)
+    (answers answers' : Fin (B + 1) → BitString m)
+    (idx₁ idx₂ : Option (Fin (B + 1))) (ch₁ z₁ ch₂ z₂ : List Bool) :
+    (ofBits (F.schnorrForkOutput d ((List.ofFn answers).map List.ofFn)
+        ((List.ofFn answers').map List.ofFn)
+        (forkIndexCode idx₁, ch₁, z₁)
+        (forkIndexCode idx₂, ch₂, z₂)) : ZMod (F.order d)) =
+      match idx₁ with
+      | none => 0
+      | some j =>
+        if idx₂ = some j ∧ answers j ≠ answers' j then
+          extractNat (F.order d) (ofBits ch₁) (ofBits z₁) (ofBits ch₂) (ofBits z₂)
+        else 0 := by
+  simp only [schnorrForkOutput]
+  rcases idx₁ with _ | j
+  · simp [forkIndexCode, ofBits]
+  · have hget (a : Fin (B + 1) → BitString m) :
+        ((List.ofFn a).map List.ofFn).getD (forkIndexCode (some j) - 1) [] = List.ofFn (a j) := by
+      simp only [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD,
+        List.getElem?_map, List.getElem?_ofFn, j.isLt, dite_true, Option.map_some,
+        Option.getD_some]
+    simp only [hget]
+    rcases idx₂ with _ | j'
+    · simp [forkIndexCode, ofBits]
+    · by_cases hcond : j' = j ∧ answers j ≠ answers' j
+      · obtain ⟨rfl, hne⟩ := hcond
+        have hne' : List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
+          fun h => hne (List.ofFn_injective h)
+        have hlhs : forkIndexCode (some j') ≠ 0 ∧ forkIndexCode (some j') =
+            forkIndexCode (some j') ∧ List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
+          ⟨by simp [forkIndexCode], rfl, hne'⟩
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hlhs),
+          ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, hne⟩), ofBits_bits]
+      · have hl : ¬(forkIndexCode (some j) ≠ 0 ∧ forkIndexCode (some j') =
+            forkIndexCode (some j) ∧ List.ofFn (answers j) ≠ List.ofFn (answers' j)) :=
+          fun ⟨_, h₂, h₃⟩ =>
+            hcond ⟨Fin.ext (by simpa [forkIndexCode] using h₂), fun h => h₃ (by rw [h])⟩
+        have hr : ¬(some j' = some j ∧ answers j ≠ answers' j) := fun ⟨h₁, h₂⟩ =>
+          hcond ⟨Option.some_injective _ h₁, h₂⟩
+        simp only [hl, hr, ite_false]
+        simp [ofBits]
+
 /-- Two-pass native-to-typed equivalence at fixed `(s, answers, answers')`: for any deterministic
 forking algorithm `alg` and any native pass whose evaluation on `(List.ofFn ans).map List.ofFn` is
 `forkRunWords (alg s ans)`, splicing at the first pass's returned index and reading
@@ -201,34 +245,11 @@ theorem eval_schnorrTwoPassFork_of_pass {m B : ℕ} {Coins M T Query : Type} (d 
             (ofBits (List.ofFn outcome'.challenge)) (ofBits outcome'.response)) := by
   rw [hpass answers, PMF.pure_bind, take_append_drop_forkRunWords, hpass _, PMF.pure_bind]
   congr 1
-  simp only [Probability.Forking.onTapes, forkRunWords_eq, schnorrForkOutput]
-  rcases hidx : (alg s answers).1 with _ | j
-  · simp [forkIndexCode, ofBits]
-  · have hget (a : Fin (B + 1) → BitString m) :
-        ((List.ofFn a).map List.ofFn).getD (forkIndexCode (some j) - 1) [] = List.ofFn (a j) := by
-      simp only [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD,
-        List.getElem?_map, List.getElem?_ofFn, j.isLt, dite_true, Option.map_some,
-        Option.getD_some]
-    simp only [Option.getD_some, hget]
-    rcases hidx₂ : (alg s (Probability.Forking.splice j answers answers')).1 with _ | j'
-    · simp [forkIndexCode, ofBits]
-    · by_cases hcond : j' = j ∧ answers j ≠ answers' j
-      · obtain ⟨rfl, hne⟩ := hcond
-        have hne' : List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
-          fun h => hne (List.ofFn_injective h)
-        have hlhs : forkIndexCode (some j') ≠ 0 ∧ forkIndexCode (some j') =
-            forkIndexCode (some j') ∧ List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
-          ⟨by simp [forkIndexCode], rfl, hne'⟩
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hlhs),
-          ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, hne⟩), ofBits_bits]
-      · have hl : ¬(forkIndexCode (some j) ≠ 0 ∧ forkIndexCode (some j') =
-            forkIndexCode (some j) ∧ List.ofFn (answers j) ≠ List.ofFn (answers' j)) :=
-          fun ⟨_, h₂, h₃⟩ =>
-            hcond ⟨Fin.ext (by simpa [forkIndexCode] using h₂), fun h => h₃ (by rw [h])⟩
-        have hr : ¬(some j' = some j ∧ answers j ≠ answers' j) := fun ⟨h₁, h₂⟩ =>
-          hcond ⟨Option.some_injective _ h₁, h₂⟩
-        simp only [hl, hr, ite_false]
-        simp [ofBits]
+  simp only [Probability.Forking.onTapes, forkRunWords_eq, ofBits_schnorrForkOutput_eq]
+  rcases (alg s answers).1 with _ | j
+  · rfl
+  · simp only [Option.getD_some]
+    split_ifs <;> rfl
 
 /-- **The native forking adversary realizes the typed forking reduction** with the sampled
 simulator: on a canonical public key, its output read as a scalar has exactly the law of

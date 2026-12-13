@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
@@ -130,21 +128,6 @@ theorem nizkZKError_mono {Qp₁ Qp₂ Qro₁ Qro₂ : ℕ} {δ₁ δ₂ : ℝ≥
   refine mul_le_mul ?_ hδ (by positivity) (by positivity)
   exact_mod_cast Nat.mul_le_mul hQp (Nat.add_le_add hQp hQro)
 
-private theorem closeTo_nizkSimProve {Y T C Z : Type} [Fintype C] [Nonempty C]
-    {simulate simulate' : Y → C → PMF (T × Z)} {δsim : ℝ≥0}
-    (y : Y)
-    (hclose : CloseTo (simulateConversation simulate y) (simulateConversation simulate' y)
-      (δsim : ℝ≥0∞))
-    (cache : List ((Y × T) × C)) :
-    CloseTo (nizkSimProve simulate y cache) (nizkSimProve simulate' y cache) (δsim : ℝ≥0∞) := by
-  have h : ∀ sim : Y → C → PMF (T × Z),
-      nizkSimProve sim y cache =
-        (simulateConversation sim y).map fun v => ((v.1, v.2.2), ((y, v.1), v.2.1) :: cache) := by
-    intro sim
-    simp [nizkSimProve, simulateConversation, PMF.map_bind]
-  rw [h simulate, h simulate']
-  exact hclose.map _
-
 /-- Statistical closeness between two `fiatShamirNIZKSimGame` instances whose simulators have
 conversations within `δsim` pays at most `Qp * δsim` across `Qp` prove queries. -/
 theorem closeTo_fiatShamirNIZKSimGame {X Y T C Z : Type} [DecidableEq Y] [DecidableEq T]
@@ -157,41 +140,16 @@ theorem closeTo_fiatShamirNIZKSimGame {X Y T C Z : Type} [DecidableEq Y] [Decida
     (hD : IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) D Qp) :
     CloseTo (fiatShamirNIZKSimGame simulate valid D) (fiatShamirNIZKSimGame simulate' valid D)
       ((Qp : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
-  have hstep : ∀ (q : (X × Y) ⊕ (Y × T)) (s : List ((Y × T) × C)),
-      CloseTo
-        ((nizkSimHandler simulate valid q s).bind fun x => (PMF.pure x.2).map (x.1, ·))
-        ((PMF.pure s).bind (nizkSimHandler simulate' valid q))
-        (((Sum.elim (fun _ => 1) (fun _ => 0) q : ℕ) : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
-    intro q s
-    rcases q with ⟨x, y⟩ | yt
-    · by_cases hv : valid x y = true
-      · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkSimHandler, hv, ↓reduceIte,
-          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_pure,
-          PMF.pure_bind, Function.comp_def, Prod.mk.eta]
-        exact (closeTo_nizkSimProve y (hclose x y hv) s).bind_left fun r =>
-          PMF.pure (some r.1, r.2)
-      · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkSimHandler, hv, Bool.false_eq_true,
-          ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_def]
-        exact (CloseTo.refl _).mono zero_le
-    · simp only [Sum.elim_inr, Nat.cast_zero, zero_mul, nizkSimHandler,
-        PMF.map, PMF.pure_bind, Function.comp_def, Prod.mk.eta, PMF.bind_pure]
-      exact (CloseTo.refl _).mono (le_refl 0)
-  have hsim := closeTo_run_interpret_simulation (Sum.elim (fun _ => 1) (fun _ => 0))
-    (nizkSimHandler simulate valid) (nizkSimHandler simulate' valid) PMF.pure
-    (δsim : ℝ≥0∞) hstep D hD []
-  simp only [PMF.pure_bind] at hsim
-  have hfin : (fiatShamirNIZKSimGame simulate valid D) =
-      ((interpret (nizkSimHandler simulate valid) D).run []).map Prod.fst := rfl
-  have hfin' : (fiatShamirNIZKSimGame simulate' valid D) =
-      ((interpret (nizkSimHandler simulate' valid) D).run []).map Prod.fst := rfl
-  rw [hfin, hfin']
-  have hleft :
-      (((interpret (nizkSimHandler simulate valid) D).run []).bind fun x =>
-          (PMF.pure x.2).map (x.1, ·)).map Prod.fst =
-        ((interpret (nizkSimHandler simulate valid) D).run []).map Prod.fst := by
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  have hbind := hsim.map Prod.fst
-  rwa [hleft] at hbind
+  have h₁ := run_interpret_map_state (nizkSimExtHandler simulate valid)
+    (nizkSimHandler simulate valid) Prod.fst (nizkSimExtHandler_map_cache simulate valid) D ([], [])
+  have h₂ := run_interpret_map_state (nizkSimExtHandler simulate' valid)
+    (nizkSimHandler simulate' valid) Prod.fst (nizkSimExtHandler_map_cache simulate' valid) D
+    ([], [])
+  have hf : ∀ s : Y → C → PMF (T × Z),
+      fiatShamirNIZKSimGame s valid D =
+        ((interpret (nizkSimHandler s valid) D).run []).map Prod.fst := fun _ => rfl
+  rw [hf simulate, hf simulate', ← h₁, ← h₂, PMF.map_comp, PMF.map_comp]
+  exact (closeTo_nizkSimExtHandler simulate simulate' valid hclose hD).map Prod.fst
 
 /-- Concrete query-only NIZK zero-knowledge step toward [BonehShoup2023], Section 20.3.5 (Theorem
 20.3, not the cited result; no simulator efficiency claim, `#5293`) against any approximate

@@ -12031,6 +12031,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Hardness
 public import CslibFrontier.Computability.Languages.Picture.Separation
+public import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierTotal
 public import CslibFrontier.Probability.KWiseIndependent.SecondMoment
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
@@ -12628,6 +12629,7 @@ public import CslibFrontier.Probability.PMF.Coin.Complement
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.SampleCompression
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputPrefix
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
+public import CslibFrontier.Crypto.Computational.SchnorrNIZK.ForkPass
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Concrete
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Hiding
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem

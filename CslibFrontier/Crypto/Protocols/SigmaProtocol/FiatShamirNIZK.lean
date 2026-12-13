@@ -14,14 +14,14 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Fiat–Shamir non-interactive proofs in the random-oracle model: completeness and concrete bounds
@@ -92,7 +92,11 @@ other results are concrete inequalities. The zero-knowledge, extraction and soun
 steps toward [BonehShoup2023], Theorems 20.2 and 20.3, not the cited results: those theorems
 conclude that the proof system is sound (Definition 20.4) and niZK (Definition 20.5, which asks
 for an efficient simulator), while nothing here certifies the simulator `nizkSimProve` or the
-rewinding extractors as efficient. The asymptotic theorems are open (#5293).
+rewinding extractors as efficient. The generic asymptotic theorems are open (#5293); for Schnorr
+over a prime-order group family, a certified strict-PPT plain-ROM proof-of-knowledge extractor lives
+in `CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK`, and over a decodable prime-order group
+family, certified strict-PPT adaptive simulation-extractability extractors live in
+`CslibFrontier.Crypto.Computational.SchnorrNIZK.Security`.
 
 ## Main definitions
 
@@ -114,11 +118,16 @@ rewinding extractors as efficient. The asymptotic theorems are open (#5293).
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKRealGame`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimGame`: adaptive multi-theorem real and
   programmable-ROM simulated handlers and experiments.
-* `Cslib.Crypto.Protocols.SigmaProtocol.NIZKProver`,
+* `Cslib.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK.check`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK.signer`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK.plainSigner`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.liftPlainProve`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.plainForkingProg`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.NIZKProver`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKPokGame`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKExtract`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKExtractGame`: plain ROM proof-of-knowledge
-  experiment and rewinding witness extractor.
+  experiment, forking program, and rewinding witness extractor.
 * `Cslib.Crypto.Protocols.SigmaProtocol.SimCoinSource`,
   `Cslib.Crypto.Protocols.SigmaProtocol.SimCoinSource.ofFintype`,
   `Cslib.Crypto.Protocols.SigmaProtocol.linearSimCoinSource`: explicit coin sources for replaying
@@ -129,10 +138,13 @@ rewinding extractors as efficient. The asymptotic theorems are open (#5293).
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtGameOn`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtGame`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKFreshStmtGameOn`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.simSigner`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.simForkingProg`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.simForkCoins`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtractWith`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtract`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtractGame`: adaptive
-  simulation-extractability experiments and witness-free rewinding extractors.
+  simulation-extractability experiments, forking program, and witness-free rewinding extractors.
 
 ## Main results
 
@@ -160,6 +172,9 @@ rewinding extractors as efficient. The asymptotic theorems are open (#5293).
   bound on one false statement.
 * `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKSimExtGameOn_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKSimExtGame_le`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.closeTo_nizkSimExtHandler`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKRealExtGameOn_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKRealExtGame_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKFreshStmtGameOn_le`,
@@ -433,9 +448,9 @@ private theorem nizkRealExtHandler_map_cache [DecidableEq Y] [DecidableEq T] [Fi
     exact PMF.map_id _
 
 /-- Projecting away the proved-pair log from `nizkSimExtHandler` recovers `nizkSimHandler`. -/
-private theorem nizkSimExtHandler_map_cache [DecidableEq Y] [DecidableEq T] [Fintype C]
+theorem nizkSimExtHandler_map_cache [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] (simulate : Y → C → PMF (T × Z)) (valid : X → Y → Bool)
-    (q : (X × Y) ⊕ (Y × T)) (st : ExtGameState Y T C) :
+    (q : (X × Y) ⊕ (Y × T)) (st : List ((Y × T) × C) × List (Y × T)) :
     (nizkSimExtHandler simulate valid q st).map (fun (a, s') => (a, s'.1)) =
       nizkSimHandler simulate valid q st.1 := by
   obtain ⟨cache, proved⟩ := st
@@ -628,7 +643,7 @@ with `c` and logs `(y, t)`; an invalid call returns `none`. -/
 
 /-- A candidate at a point programmed by a valid prove call is not fresh once that call's pair is
 logged. -/
-private theorem rejectsProgrammed [DecidableEq Y] [DecidableEq T] {S W : Type}
+theorem rejectsProgrammed [DecidableEq Y] [DecidableEq T] {S W : Type}
     (P : SigmaProtocol W Y T C Z) (valid : X → Y → Bool) (fallback : S)
     (simEval : S → ∀ x y, valid x y = true → T × C × Z) (admissible : Y → Bool) :
     ForkingReduction.RejectsProgrammed (signer valid fallback simEval) (check P admissible) := by
@@ -796,9 +811,8 @@ theorem succProbability_fiatShamirNIZKPokGame_le [DecidableEq Y] [DecidableEq T]
     (fun s => isCostBounded_liftPlainProve (hQro s)) ENNReal.zero_ne_top
     (by rw [pokGame_eq_plainForkingProg, add_zero]; rfl)
     (fork_plain_le_extractGame (hsound y) A Qro) (PMF.apply_ne_top _ _)
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-  push_cast at h ⊢
-  linarith [ENNReal.toReal_zero]
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_zero,
+    add_zero, Nat.cast_add, Nat.cast_one] using h
 
 /-- Concrete extraction bound against a key generator (`oneWayGame` form) with an explicit
 fallback value on failed forks, a step like `succProbability_fiatShamirNIZKPokGame_le`, with no
@@ -844,9 +858,8 @@ theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq 
     (by simp only [pmf_norm, first, pokGame_eq_plainForkingProg, plainForkingProg, add_zero,
       le_rfl]) hD
     (PMF.apply_ne_top _ _)
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-  push_cast at h ⊢
-  linarith [ENNReal.toReal_zero]
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_zero,
+    add_zero, Nat.cast_add, Nat.cast_one] using h
 
 private theorem succProbability_bind_pure_eq_zero {α : Type} (μ : PMF α) (p : α → Bool)
     (hfalse : ∀ a, p a = false) :
@@ -974,13 +987,13 @@ valid prove call. -/
 
 /-- The signer of the simulation-extractability reduction: a valid prove call on `(x, y)` reads
 the transcript `src.eval r y` from presampled coins `r`. -/
-private noncomputable abbrev simSigner [Fintype C] [Nonempty C] {simulate : Y → C → PMF (T × Z)}
+noncomputable abbrev simSigner [Fintype C] [Nonempty C] {simulate : Y → C → PMF (T × Z)}
     (src : SimCoinSource Y T C Z simulate) (valid : X → Y → Bool) :
     ForkingReduction.Signer (X × Y) (Option (T × Z)) (Y × T) C (Y × T) src.Coins :=
   FiatShamirNIZK.signer valid src.coins.support_nonempty.some fun r _ y _ => src.eval r y
 
 /-- Forking program for simulation-extractability using `src : SimCoinSource`. -/
-private noncomputable def simForkingProg [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
+@[expose] noncomputable def simForkingProg [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
     {simulate : Y → C → PMF (T × Z)} (P : SigmaProtocol X Y T C Z)
     (src : SimCoinSource Y T C Z simulate) (valid : X → Y → Bool) (admissible : Y → Bool)
     (A : NIZKSimProver X Y T C Z) (s : A.Coins × List src.Coins) :
@@ -989,7 +1002,7 @@ private noncomputable def simForkingProg [DecidableEq Y] [DecidableEq T] [Fintyp
     (A.prove s.1) s.2
 
 /-- Joint coin distribution `(s, samples)` for `simForkingProg`. -/
-private noncomputable def simForkCoins [Fintype C] [Nonempty C]
+@[expose] noncomputable def simForkCoins [Fintype C] [Nonempty C]
     {simulate : Y → C → PMF (T × Z)} (src : SimCoinSource Y T C Z simulate)
     (A : NIZKSimProver X Y T C Z) (Q : ℕ) : PMF (A.Coins × List src.Coins) := do
   let s ← A.coins
@@ -999,7 +1012,7 @@ private noncomputable def simForkCoins [Fintype C] [Nonempty C]
 /-- Query-only witness-free simulation-extractability rewinding extractor parameterized by an
 explicit `SimCoinSource` (derived adaptive multi-theorem reduction combining `SimCoinSource`
 presampling with [BellareNeven2006], Lemma 1; no efficiency certificate, `#5293`). -/
-noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
+@[expose] noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     {simulate : Y → C → PMF (T × Z)} (P : SigmaProtocol X Y T C Z)
     (src : SimCoinSource Y T C Z simulate) (extract : Y → T → C → Z → C → Z → W)
@@ -1008,17 +1021,15 @@ noncomputable def fiatShamirNIZKSimExtractWith [DecidableEq Y] [DecidableEq T]
   (Forking.fork (simForkCoins src A (Qp + Qro))
     (forkingAlgorithm (Classical.arbitrary C) (Qro + 1)
       (simForkingProg P src valid admissible A))).map fun res =>
-        match res with
-        | none => none
-        | some (_, (out, _), (out', _)) =>
-          some (out.2.message,
+        res.map fun (_, (out, _), (out', _)) =>
+          (out.2.message,
             extract out.2.message out.2.commitment out.2.challenge out.2.response
               out'.2.challenge out'.2.response)
 
 /-- Query-only witness-free simulation-extractability rewinding extractor over finite statement
 and transcript spaces (`admissible = true`), answering prove queries with `simulate` and rewinding
 hash queries via `Forking.fork` (no efficiency certificate; `#5293`). -/
-noncomputable def fiatShamirNIZKSimExtract [DecidableEq Y] [DecidableEq T]
+@[expose] noncomputable def fiatShamirNIZKSimExtract [DecidableEq Y] [DecidableEq T]
     [Fintype Y] [Finite T] [Finite Z] [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     (P : SigmaProtocol X Y T C Z) (simulate : Y → C → PMF (T × Z))
     (extract : Y → T → C → Z → C → Z → W) (valid : X → Y → Bool)
@@ -1137,9 +1148,8 @@ theorem succProbability_fiatShamirNIZKSimExtGameOn_le [DecidableEq Y] [Decidable
     (fun s => (hA s.1).2.of_le fun q => by cases q <;> rfl) ENNReal.zero_ne_top
     (by rw [simExtGameOn_eq_simForkingProg P src valid admissible hA, add_zero]; rfl)
     (fork_sim_le_simExtractGame hsound src valid admissible A Qp Qro) (PMF.apply_ne_top _ _)
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-  push_cast at h ⊢
-  linarith [ENNReal.toReal_zero]
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_zero,
+    add_zero, Nat.cast_add, Nat.cast_one] using h
 
 /-- The concrete simulation-extraction bound of `succProbability_fiatShamirNIZKSimExtGameOn_le`
 against simulated proofs, over finite statement and transcript types. -/
@@ -1156,6 +1166,140 @@ theorem succProbability_fiatShamirNIZKSimExtGame_le [DecidableEq Y] [DecidableEq
             (fiatShamirNIZKSimExtract P simulate extract valid A Qp Qro))) :=
   succProbability_fiatShamirNIZKSimExtGameOn_le hsound (SimCoinSource.ofFintype simulate)
     valid (fun _ => true) hA
+
+/-- Statistical closeness of one programmable-ROM simulated proof call when the underlying
+simulated conversations are within `δsim`. -/
+private theorem closeTo_nizkSimProve [Fintype C] [Nonempty C]
+    {simulate simulate' : Y → C → PMF (T × Z)} {δsim : ℝ≥0} (y : Y)
+    (hclose : CloseTo (simulateConversation simulate y) (simulateConversation simulate' y)
+      (δsim : ℝ≥0∞))
+    (cache : List ((Y × T) × C)) :
+    CloseTo (nizkSimProve simulate y cache) (nizkSimProve simulate' y cache) (δsim : ℝ≥0∞) := by
+  have h : ∀ sim : Y → C → PMF (T × Z),
+      nizkSimProve sim y cache =
+        (simulateConversation sim y).map fun v => ((v.1, v.2.2), ((y, v.1), v.2.1) :: cache) := by
+    intro sim
+    simp [nizkSimProve, simulateConversation, PMF.map_bind]
+  rw [h simulate, h simulate']
+  exact hclose.map _
+
+/-- Replacing `simulate` by an approximate simulator `simulate'` within `δsim` per prove call
+changes the output-and-state distribution of `nizkSimExtHandler` by at most `Qp * δsim`. -/
+theorem closeTo_nizkSimExtHandler [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
+    (simulate simulate' : Y → C → PMF (T × Z)) (valid : X → Y → Bool) {δsim : ℝ≥0}
+    (hclose : ∀ x y, valid x y = true →
+      CloseTo (simulateConversation simulate y) (simulateConversation simulate' y) (δsim : ℝ≥0∞))
+    {α : Type} {D : OracleComp (NIZKDistinguisherSpec X Y T C Z) α} {Qp : ℕ}
+    (hD : IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) D Qp) :
+    CloseTo ((interpret (nizkSimExtHandler simulate valid) D).run ([], []))
+      ((interpret (nizkSimExtHandler simulate' valid) D).run ([], []))
+      ((Qp : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
+  have hstep : ∀ (q : (X × Y) ⊕ (Y × T)) (s : ExtGameState Y T C),
+      CloseTo
+        ((nizkSimExtHandler simulate valid q s).bind fun x => (PMF.pure x.2).map (x.1, ·))
+        ((PMF.pure s).bind (nizkSimExtHandler simulate' valid q))
+        (((Sum.elim (fun _ => 1) (fun _ => 0) q : ℕ) : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
+    intro q ⟨cache, proved⟩
+    rcases q with ⟨x, y⟩ | yt
+    · by_cases hv : valid x y = true
+      · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkSimExtHandler, hv, ↓reduceIte,
+          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_pure, PMF.pure_bind,
+          Function.comp_def, Prod.mk.eta]
+        exact (closeTo_nizkSimProve y (hclose x y hv) cache).bind_left fun r =>
+          PMF.pure (some r.1, (r.2, (y, r.1.1) :: proved))
+      · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkSimExtHandler, hv, Bool.false_eq_true,
+          ↓reduceIte, PMF.map, PMF.pure_bind, Function.comp_def]
+        exact (CloseTo.refl _).mono zero_le
+    · simp only [Sum.elim_inr, Nat.cast_zero, zero_mul, nizkSimExtHandler, PMF.map, PMF.pure_bind,
+        Function.comp_def, Prod.mk.eta, PMF.bind_pure]
+      exact (CloseTo.refl _).mono (le_refl 0)
+  have hsim := closeTo_run_interpret_simulation (Sum.elim (fun _ => 1) (fun _ => 0))
+    (nizkSimExtHandler simulate valid) (nizkSimExtHandler simulate' valid) PMF.pure
+    (δsim : ℝ≥0∞) hstep D hD ([], [])
+  simp only [PMF.pure_bind] at hsim
+  have hleft :
+      (((interpret (nizkSimExtHandler simulate valid) D).run ([], [])).bind fun x =>
+          (PMF.pure x.2).map (x.1, ·)) =
+        (interpret (nizkSimExtHandler simulate valid) D).run ([], []) := by
+    simp only [PMF.map, PMF.pure_bind, Function.comp_def, Prod.mk.eta, PMF.bind_pure]
+  rwa [hleft] at hsim
+
+/-- Replacing `simulate` by an approximate simulator `simulate'` within `δsim` per prove call
+changes `fiatShamirNIZKSimExtGameOn` by at most `Qp * δsim`. -/
+private theorem closeTo_fiatShamirNIZKSimExtGameOn [DecidableEq Y] [DecidableEq T]
+    [Fintype C] [Nonempty C] (admissible : Y → Bool) (P : SigmaProtocol X Y T C Z)
+    (simulate simulate' : Y → C → PMF (T × Z)) (valid : X → Y → Bool) {δsim : ℝ≥0}
+    (hclose : ∀ x y, valid x y = true →
+      CloseTo (simulateConversation simulate y) (simulateConversation simulate' y) (δsim : ℝ≥0∞))
+    {A : NIZKSimProver X Y T C Z} {Qp Qro : ℕ} (hA : A.CallBounded Qp Qro) :
+    CloseTo (fiatShamirNIZKSimExtGameOn admissible P simulate valid A)
+      (fiatShamirNIZKSimExtGameOn admissible P simulate' valid A)
+      ((Qp : ℝ≥0∞) * (δsim : ℝ≥0∞)) := by
+  simp only [fiatShamirNIZKSimExtGameOn, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  exact CloseTo.bind_right A.coins fun s _ =>
+    (closeTo_nizkSimExtHandler simulate simulate' valid hclose (hA s).1).bind_left _
+
+/-- Concrete adaptive simulation-extraction bound against real proofs targeting an approximate
+simulator `simulate'` within `δsim` of the exact `SpecialHVZK` simulator `simulate` (general
+`SimCoinSource` and `admissible` form, paying `Qp * δsim` outside the square root). -/
+theorem succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo [DecidableEq Y] [DecidableEq T]
+    [Fintype C] [Nonempty C] [DecidableEq C] {W : Type} {P : SigmaProtocol X Y T C Z}
+    {R_honest : X → Y → Prop} {R : W → Y → Prop} [∀ w y, Decidable (R w y)]
+    {simulate simulate' : Y → C → PMF (T × Z)} {extract : Y → T → C → Z → C → Z → W}
+    {valid : X → Y → Bool} {δ δsim : ℝ≥0}
+    (hvalid : ∀ x y, valid x y = true → R_honest x y)
+    (hsound : P.SpecialSoundness R extract)
+    (hHVZK : P.SpecialHVZK R_honest simulate)
+    (hUnpred : P.UnpredictableCommitments R_honest δ)
+    (hclose : ∀ x y, valid x y = true →
+      CloseTo (simulateConversation simulate y) (simulateConversation simulate' y) (δsim : ℝ≥0∞))
+    (src' : SimCoinSource Y T C Z simulate') (admissible : Y → Bool)
+    {A : NIZKSimProver X Y T C Z} {Qp Qro : ℕ} (hA : A.CallBounded Qp Qro) :
+    (Game.succProbability (fiatShamirNIZKRealExtGameOn admissible P valid A) : ℝ) ≤
+      Qp * (Qp + Qro) * δ + Qp * δsim + (Qro + 1) / Fintype.card C +
+        √((Qro + 1) * Game.succProbability
+          (fiatShamirNIZKSimExtractGame R admissible
+            (fiatShamirNIZKSimExtractWith P src' extract valid admissible A Qp Qro))) := by
+  have hhop₁ : fiatShamirNIZKRealExtGameOn admissible P valid A true ≤
+      fiatShamirNIZKSimExtGameOn admissible P simulate valid A true +
+        (Qp * (Qp + Qro) : ℕ) * (δ : ℝ≥0∞) := by
+    simp only [fiatShamirNIZKRealExtGameOn, fiatShamirNIZKSimExtGameOn, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure]
+    exact Probability.PMF.bind_apply_le_add_const_on_support _ _ fun s _ =>
+      extHandlers_bind_apply_le hvalid hHVZK hUnpred (hA s) _ true
+  have hhop₂ : fiatShamirNIZKSimExtGameOn admissible P simulate valid A true ≤
+      fiatShamirNIZKSimExtGameOn admissible P simulate' valid A true +
+        (Qp : ℝ≥0∞) * (δsim : ℝ≥0∞) := by
+    simpa only [PMF.toOuterMeasure_apply_singleton] using
+      closeTo_fiatShamirNIZKSimExtGameOn admissible P simulate simulate' valid hclose hA {true}
+  have hsim := succProbability_fiatShamirNIZKSimExtGameOn_le hsound src' valid admissible hA
+  ennreal_to_real at hhop₁ hhop₂
+  push_cast at hhop₁ hhop₂
+  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hsim ⊢
+  linarith
+
+/-- Concrete adaptive simulation-extraction bound against real proofs targeting an approximate
+simulator `simulate'` over finite statement and transcript types (`admissible = true`), via
+`fiatShamirNIZKSimExtract`. -/
+theorem succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo [DecidableEq Y] [DecidableEq T]
+    [Fintype Y] [Finite T] [Finite Z] [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
+    {P : SigmaProtocol X Y T C Z} {R_honest : X → Y → Prop} {R : W → Y → Prop}
+    [∀ w y, Decidable (R w y)] {simulate simulate' : Y → C → PMF (T × Z)}
+    {extract : Y → T → C → Z → C → Z → W} {valid : X → Y → Bool} {δ δsim : ℝ≥0}
+    (hvalid : ∀ x y, valid x y = true → R_honest x y)
+    (hsound : P.SpecialSoundness R extract)
+    (hHVZK : P.SpecialHVZK R_honest simulate)
+    (hUnpred : P.UnpredictableCommitments R_honest δ)
+    (hclose : ∀ x y, valid x y = true →
+      CloseTo (simulateConversation simulate y) (simulateConversation simulate' y) (δsim : ℝ≥0∞))
+    {A : NIZKSimProver X Y T C Z} {Qp Qro : ℕ} (hA : A.CallBounded Qp Qro) :
+    (Game.succProbability (fiatShamirNIZKRealExtGame P valid A) : ℝ) ≤
+      Qp * (Qp + Qro) * δ + Qp * δsim + (Qro + 1) / Fintype.card C +
+        √((Qro + 1) * Game.succProbability
+          (fiatShamirNIZKSimExtractGame R (fun _ => true)
+            (fiatShamirNIZKSimExtract P simulate' extract valid A Qp Qro))) :=
+  succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo hvalid hsound hHVZK hUnpred hclose
+    (SimCoinSource.ofFintype simulate') (fun _ => true) hA
 
 /-- Concrete adaptive simulation-extraction bound against real proofs for one Sigma protocol,
 derived here and not a result of [BonehShoup2023] (general `SimCoinSource` and `admissible` form,
@@ -1181,22 +1325,8 @@ theorem succProbability_fiatShamirNIZKRealExtGameOn_le [DecidableEq Y] [Decidabl
         √((Qro + 1) * Game.succProbability
           (fiatShamirNIZKSimExtractGame R admissible
             (fiatShamirNIZKSimExtractWith P src extract valid admissible A Qp Qro))) := by
-  have hhop : fiatShamirNIZKRealExtGameOn admissible P valid A true ≤
-      fiatShamirNIZKSimExtGameOn admissible P simulate valid A true +
-        (Qp * (Qp + Qro) : ℕ) * (δ : ℝ≥0∞) := by
-    simp only [fiatShamirNIZKRealExtGameOn, fiatShamirNIZKSimExtGameOn, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure]
-    exact Probability.PMF.bind_apply_le_add_const_on_support _ _ fun s _ =>
-      extHandlers_bind_apply_le hvalid hHVZK hUnpred (hA s) _ true
-  have hsim := succProbability_fiatShamirNIZKSimExtGameOn_le hsound src valid admissible hA
-  have htop : ((Qp * (Qp + Qro) : ℕ) : ℝ≥0∞) * (δ : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, htop⟩) hhop
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) htop, ENNReal.toReal_mul,
-    ENNReal.toReal_natCast, ENNReal.coe_toReal] at hle
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hsim ⊢
-  push_cast at hle
-  linarith
+  simpa using succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo (δsim := 0)
+    hvalid hsound hHVZK hUnpred (fun _ _ _ => CloseTo.refl _) src admissible hA
 
 /-- The concrete simulation-extraction bound of `succProbability_fiatShamirNIZKRealExtGameOn_le`
 against real proofs, over finite statement and transcript types, with every final statement

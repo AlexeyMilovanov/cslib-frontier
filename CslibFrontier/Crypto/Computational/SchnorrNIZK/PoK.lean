@@ -38,9 +38,10 @@ Arbitrary query bitstrings `w : List Bool` from a native prover
 
 This certification is instance-scoped to deterministic group-description families
 `description : ℕ → F.Desc` and uniform oracle-PPT single-channel word provers in
-`wordNIZKPokGame`; non-Schnorr protocols, probabilistic setups, auxiliary-input extraction, and the
-adaptive simulation-extractability extractors `fiatShamirNIZKSimExtract` /
-`fiatShamirNIZKSimExtractWith` remain open (`#5293`).
+`wordNIZKPokGame`; non-Schnorr protocols, probabilistic setups, and auxiliary-input extraction
+remain open (`#5293`), while adaptive simulation-extractability (`fiatShamirNIZKSimExtract` /
+`fiatShamirNIZKSimExtractWith`) is certified in
+`CslibFrontier.Crypto.Computational.SchnorrNIZK.Security`.
 
 ## Main definitions
 

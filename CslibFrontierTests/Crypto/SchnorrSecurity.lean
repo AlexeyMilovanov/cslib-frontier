@@ -7,15 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
-import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security
 import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
-import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -173,6 +168,28 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
       (fun n => primeFields.schnorrNativeROMScheme n (bertrandPrime n) n) :=
   hDL.eufCma_schnorrNativeROMScheme polynomiallyBounded_bertrandPrime (width := fun n => n)
     (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
+
+/-! ### Schnorr Fiat–Shamir NIZK adaptive simulation-extractability clients -/
+
+-- Over decodable Schnorr groups, both asymptotic NIZK simulation-extractability steps apply in
+-- `module` mode to the concrete `IsOraclePPT` adaptive word prover `nativeForger`.
+example (description : ℕ → schnorrDecodableGroups.Desc)
+    (hdescription :
+      PolynomiallyBounded fun n => (schnorrDecodableGroups.encDesc (description n)).length)
+    (hwq : ∀ n, 2 ^ n ≤ schnorrDecodableGroups.order (description n))
+    (hDL : schnorrDecodableGroups.DiscreteLog fun n => PMF.pure (description n)) :
+    Negligible (fun n => Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKRealExtGameOn n (description n) n
+          (nativeForger n))) ∧
+      Negligible (fun n => Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKRealExtGame n (description n) n
+          (nativeForger n))) :=
+  ⟨DecodablePrimeOrderGroupFamily.DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn hDL
+      hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
+      nativeForger_ppt,
+    DecodablePrimeOrderGroupFamily.DiscreteLog.negligible_schnorrNativeNIZKRealExtGame hDL
+      hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
+      nativeForger_ppt⟩
 
 end CslibFrontierTests.Crypto.SchnorrSecurity
 
