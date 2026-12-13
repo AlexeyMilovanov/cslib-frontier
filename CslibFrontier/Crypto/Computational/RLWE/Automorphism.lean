@@ -60,8 +60,10 @@ this API.
 * `Cslib.Crypto.RLWE.galoisAutomorph_comp`, `Cslib.Crypto.RLWE.negacyclicEquiv_galoisAutomorph`:
   composition of `τ_k` and agreement with `AdjoinRoot.lift` along `Cslib.Crypto.negacyclicEquiv`.
 * `Cslib.Crypto.RLWE.coeffs_galoisAutomorph`, `Cslib.Crypto.RLWE.mapPoly_galoisAutomorph`,
+  `Cslib.Crypto.RLWE.coeffs_zero_galoisAutomorph_conj_mul`,
   `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, coefficient
-  ring-map commutation, and `ℓ_∞` bound preservation (`≤ B`) when `Nat.Coprime k d`.
+  ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`, and `ℓ_∞`
+  bound preservation (`≤ B`) when `Nat.Coprime k d`.
 * `Cslib.Crypto.RLWE.zmod_twoMulPow_units_gen`: unique `5^e * (-1)^s` decomposition modulo `2 * d`
   for `d = 2 ^ m`, `1 ≤ m`.
 * `Cslib.Crypto.RLWE.halfTrace_cancel`, `Cslib.Crypto.RLWE.halfTrace_cancel_of_support`:
@@ -337,6 +339,50 @@ theorem exists_coeffs_galoisAutomorph {R : Type*} [CommRing R] {d : ℕ}
   refine ⟨j, congrArg Fin.val hj, ?_⟩
   rw [← hj]
   exact coeffs_galoisAutomorph hk hcop p j
+
+/-- Constant-coefficient inner-product identity for the conjugation automorphism `τ_{2d - 1}`
+(`X ↦ X⁻¹` mod `X^d + 1`): the constant term of `τ_{2d - 1}(a) * b` equals the coefficientwise
+dot product `∑ j, a.coeffs j * b.coeffs j`. -/
+theorem coeffs_zero_galoisAutomorph_conj_mul {R : Type*} [CommRing R] {d : ℕ} [NeZero d]
+    (a b : Negacyclic R d) :
+    (galoisAutomorph (2 * d - 1) (Nat.odd_iff.mpr (by have := NeZero.pos d; omega)) a * b).coeffs
+        0 =
+      ∑ j : Fin d, a.coeffs j * b.coeffs j := by
+  have hd : 0 < d := NeZero.pos d
+  have hk : Odd (2 * d - 1) := Nat.odd_iff.mpr (by omega)
+  have hcop : Nat.Coprime (2 * d - 1) d := by
+    refine Nat.eq_one_of_dvd_one ?_
+    have hsub := Nat.dvd_sub (dvd_mul_of_dvd_right (Nat.gcd_dvd_right (2 * d - 1) d) 2)
+      (Nat.gcd_dvd_left (2 * d - 1) d)
+    rwa [show 2 * d - (2 * d - 1) = 1 by omega] at hsub
+  simp only [Negacyclic.coeffs_mul, negacyclicMul, Matrix.mulVec, dotProduct, rotMatrix,
+    Matrix.of_apply, Fin.val_zero]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  have hcj := coeffs_galoisAutomorph hk hcop a j
+  by_cases hj : j.val = 0
+  · have hj0 : j = 0 := Fin.ext hj
+    subst hj0
+    simp only [Fin.val_zero, le_refl, ↓reduceDIte]
+    simp only [Fin.val_zero, zero_mul, Nat.zero_mod, Nat.zero_div, pow_zero, one_mul] at hcj
+    exact congrArg (· * b.coeffs 0) hcj
+  · have hle : ¬ j.val ≤ 0 := by omega
+    have hlt := j.isLt
+    have hdiv_eq : j.val * (2 * d - 1) = d * (2 * j.val - 1) + (d - j.val) := by
+      have hm : d * (2 * j.val) = d * (2 * j.val - 1) + d := by
+        rw [← Nat.mul_succ]
+        exact congrArg (d * ·) (by omega)
+      calc j.val * (2 * d - 1) = j.val * (2 * d) - j.val := by rw [Nat.mul_sub, mul_one]
+        _ = d * (2 * j.val) - j.val := by rw [show j.val * (2 * d) = d * (2 * j.val) by ring]
+        _ = d * (2 * j.val - 1) + (d - j.val) := by omega
+    have hmod : j.val * (2 * d - 1) % d = d - j.val := by
+      rw [hdiv_eq, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+    have hq : j.val * (2 * d - 1) / d = 2 * j.val - 1 := by
+      rw [hdiv_eq, Nat.mul_add_div hd, Nat.div_eq_of_lt (by omega), add_zero]
+    have hidx : (⟨j.val * (2 * d - 1) % d, Nat.mod_lt _ hd⟩ : Fin d) =
+        ⟨d + 0 - j.val, by omega⟩ := Fin.ext (by dsimp only; omega)
+    rw [hidx, hq, (Nat.odd_iff.mpr (by omega) : Odd (2 * j.val - 1)).neg_one_pow,
+      neg_one_mul] at hcj
+    simp only [hle, ↓reduceDIte, hcj, neg_neg]
 
 /-- `ℓ_∞` bound preservation of Galois automorphisms: over `ℤ`, when `Nat.Coprime k d`, every
 coefficient of `τ_k p` has absolute value bounded by the `ℓ_∞` bound of `p`. -/
