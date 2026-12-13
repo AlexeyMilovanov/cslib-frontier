@@ -120,21 +120,21 @@ theorem realizes_deletePrepGen :
       (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
       SearchMicroChainGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [searchMicroChainGenPre_mk, SearchMicroChainPre, lmEntryBase, lmEntryBucket,
+  realizeDictWith [searchMicroChainGenPre_mk, lmEntryBase, lmEntryBucket,
     searchBucketGenProg_mk, searchResFound, bucketCallBase, bucketCallBucket] using
     [realizes_searchBucketGen, realizesBounded_gmLastSlotOf.toRealizes, realizes_readQuotGen]
   all_goals rcases d with ⟨⟨⟨base, b⟩, q_target⟩, m⟩
   · exact h
-  · exact fits_const_of_dictEnv h.1 (by decide)
-  · exact h.1.toGmEnv
+  · exact fits_const_of_dictEnv h.env (by decide)
+  · exact h.env.toGmEnv
   · rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
     rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
     exact hslot
-  · exact h.2.1
+  · exact h.bucket_lt
   · rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
     rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
     exact searchBucketProg_found_imp_pos_bCount ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩ hc
-  · exact h.1
+  · exact h.env
   · rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
     rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
     have hbc := searchBucketProg_found_imp_pos_bCount ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩ hc

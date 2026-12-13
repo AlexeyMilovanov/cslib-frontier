@@ -703,14 +703,14 @@ theorem realizes_searchBucketGen :
       (fun _ _ => 0) := by
   have hm := realizes_searchMicroChainGen
   have ho := realizes_searchOverflowGen
-  realizeDictWith [searchMicroChainGenPre_mk, SearchMicroChainPre, lmEntryBase, lmEntryBucket,
+  realizeDictWith [searchMicroChainGenPre_mk, lmEntryBase, lmEntryBucket,
     searchMicroChainGenProg_mk, searchOverflowGenPre_mk, SearchOverflowPre,
     searchOverflowGenProg_mk, microSearchFound, microSearchIdx, searchBucketGenQuery]
   · exact h
-  · exact fits_const_of_dictEnv h.1 (by decide)
-  · obtain ⟨L, hchain, hc_lt⟩ := h.2.2.2.2
-    rw [(searchMicroChainProg_spec h.1 h.2.1 h.2.2.1 h.2.2.2.1 hchain hc_lt).1]
-    exact ⟨h.1, h.2.1, h.2.2.2.1⟩
+  · exact fits_const_of_dictEnv h.env (by decide)
+  · obtain ⟨L, hchain, hc_lt⟩ := h.chain_exists
+    rw [(searchMicroChainProg_spec h.env h.bucket_lt h.micro_lt h.slotStoreInv hchain hc_lt).1]
+    exact ⟨h.env, h.bucket_lt, h.slotStoreInv⟩
 
 /-- Parameter-free dictionary lookup body `queryBodyGenProg`
 (`d = (dp, (((base, b), q_target), m))`):
@@ -801,20 +801,21 @@ theorem realizes_queryBodyGen :
       (WordEncoding.encode (α := Option ℕ))
       SearchMicroChainGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [searchMicroChainGenPre_mk, SearchMicroChainPre, searchBucketGenProg_mk,
+  realizeDictWith [searchMicroChainGenPre_mk, searchBucketGenProg_mk,
     ovfSearchFound, ovfQueryBase] using
     [realizes_searchBucketGen, realizes_readValGen]
   · exact h
-  · exact fits_const_of_dictEnv h.1 (by decide)
-  · exact h.1
-  · obtain ⟨L, hchain, hc_lt⟩ := h.2.2.2.2
-    have hspec := (searchBucketProg_spec h.1 h.2.1 h.2.2.1 h.2.2.2.1 hchain hc_lt).2.2
+  · exact fits_const_of_dictEnv h.env (by decide)
+  · exact h.env
+  · obtain ⟨L, hchain, hc_lt⟩ := h.chain_exists
+    have hspec :=
+      (searchBucketProg_spec h.env h.bucket_lt h.micro_lt h.slotStoreInv hchain hc_lt).2.2
     dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound,
       ovfSearchIdx] at hspec
     split_ifs at hspec
     · rw [hspec.2.2.2.2]
-      exact (slotOf_lt_and_injective h.2.2.2.1).1 d.1.1.2 h.2.1 _ hspec.2.1
+      exact (slotOf_lt_and_injective h.slotStoreInv).1 d.1.1.2 h.bucket_lt _ hspec.2.1
     · omega
-  · exact fits_const_of_dictEnv h.1 (by decide)
+  · exact fits_const_of_dictEnv h.env (by decide)
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

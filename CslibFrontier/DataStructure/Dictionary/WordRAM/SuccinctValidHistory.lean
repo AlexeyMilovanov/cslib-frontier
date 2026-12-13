@@ -666,27 +666,29 @@ theorem validProg_searchBucket {U V w n_max h_space : ℕ}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
     ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (searchBucketProg U V w n_max h_space d) := by
-  have hw := (dictEnvGen_mk_bounds hpre.1).1
-  obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
+  have hw := (dictEnvGen_mk_bounds hpre.env).1
+  obtain ⟨L, hchain, hc_lt⟩ := hpre.chain_exists
   simp only [searchBucketProg, searchBucketGenProg, searchBucketGenQuery,
     searchMicroChainGenProg_mk, searchOverflowGenProg_mk, pure_bind]
   refine validProg_bind (validProg_searchMicroChain hw hpre) ?_
-  rw [(searchMicroChainProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).1]
+  rw [(searchMicroChainProg_spec hpre.env hpre.bucket_lt hpre.micro_lt
+    hpre.slotStoreInv hchain hc_lt).1]
   exact validProg_ite (fun _ => validProg_pure _)
-    (fun _ => validProg_searchOverflow (d := d.1) hw ⟨hpre.1, hpre.2.1, hpre.2.2.2.1⟩)
+    (fun _ => validProg_searchOverflow (d := d.1) hw ⟨hpre.env, hpre.bucket_lt, hpre.slotStoreInv⟩)
 
 private theorem searchBucket_found_slot_lt {U V w n_max h_space : ℕ}
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s)
     (hf1 : ((Memory.spec 0).clientResult s (searchBucketProg U V w n_max h_space d)).1.1 = 1) :
     ((Memory.spec 0).clientResult s (searchBucketProg U V w n_max h_space d)).2 < n_max := by
-  obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
-  have hspec := (searchBucketProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).2.2
+  obtain ⟨L, hchain, hc_lt⟩ := hpre.chain_exists
+  have hspec := (searchBucketProg_spec hpre.env hpre.bucket_lt hpre.micro_lt
+    hpre.slotStoreInv hchain hc_lt).2.2
   dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound,
     ovfSearchIdx] at hspec
   split_ifs at hspec with hex
   · rw [hspec.2.2.2.2]
-    exact (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _ hspec.2.1
+    exact (slotOf_lt_and_injective hpre.slotStoreInv).1 d.1.1.2 hpre.bucket_lt _ hspec.2.1
   · omega
 
 theorem validProg_queryBody {U V w n_max h_space : ℕ}
@@ -694,10 +696,11 @@ theorem validProg_queryBody {U V w n_max h_space : ℕ}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
     ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (queryBodyProg U V w n_max h_space d) := by
-  obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
+  obtain ⟨L, hchain, hc_lt⟩ := hpre.chain_exists
   simp only [queryBodyProg, queryBodyGenProg, searchBucketGenProg_mk, readValGenProg_mk, pure_bind]
   refine validProg_bind (validProg_searchBucket hpre) ?_
-  rw [(searchBucketProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).1]
+  rw [(searchBucketProg_spec hpre.env hpre.bucket_lt hpre.micro_lt
+    hpre.slotStoreInv hchain hc_lt).1]
   exact validProg_ite
     (fun hf1 => validProg_bind (validProg_readVal hw (searchBucket_found_slot_lt hpre hf1))
       (validProg_pure _))
@@ -794,15 +797,17 @@ theorem validProg_insertBody {U V w n_max h_space : ℕ}
     ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
       (insertBodyProg U V w n_max h_space d) := by
   rcases hpre with ⟨hsb_pre, hq_lt, hv_lt⟩
-  obtain ⟨L, hchain, hc_lt⟩ := hsb_pre.2.2.2.2
+  obtain ⟨L, hchain, hc_lt⟩ := hsb_pre.chain_exists
   simp only [insertBodyProg, insertBodyGenProg, searchBucketGenProg_mk, writeValGenProg_mk,
     insertNewGenProg_mk, pure_bind]
   refine validProg_bind (validProg_searchBucket (d := (d.1.1, d.2)) hsb_pre) ?_
-  rw [(searchBucketProg_spec hsb_pre.1 hsb_pre.2.1 hsb_pre.2.2.1 hsb_pre.2.2.2.1 hchain hc_lt).1]
+  rw [(searchBucketProg_spec hsb_pre.env hsb_pre.bucket_lt hsb_pre.micro_lt
+    hsb_pre.slotStoreInv hchain hc_lt).1]
   exact validProg_ite
     (fun hf1 => validProg_writeVal hw hV (searchBucket_found_slot_lt hsb_pre hf1))
     (fun _ => validProg_insertNew (d := d) hw hnU hU hV
-      ⟨hsb_pre.1, hsb_pre.2.1, hsb_pre.2.2.1, hq_lt, hv_lt, hsb_pre.2.2.2.1, hchain.head_le_cap⟩)
+      ⟨hsb_pre.env, hsb_pre.bucket_lt, hsb_pre.micro_lt, hq_lt, hv_lt,
+        hsb_pre.slotStoreInv, hchain.head_le_cap⟩)
 
 theorem validProg_deletePrep {U V w n_max h_space : ℕ}
     (hw : 0 < w) {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}

@@ -193,13 +193,13 @@ theorem lmUnlinkProg_allChainsValid {U V w n_max h_space base b m j_del : ℕ}
           (fun x hx => ?_) (fun x hx => ?_)
         · rw [hprev b' hb' x (hchain.lt_cap_of_mem hx), ite_eq_left rfl]
           split_ifs with hn_pos
-          · have hn_mem := ((hvalid.1 b' hb' m hm).2.next_sub_one_mem hmem hn_pos).1
+          · have hn_mem := ((hvalid.1 b' hb' m hm).aux.next_sub_one_mem hmem hn_pos).1
             rw [Function.update_of_ne (fun heq : x = _ =>
               hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hn_mem)))]
           · rfl
         · rw [hnext b' hb' x (hchain.lt_cap_of_mem hx), ite_eq_left rfl]
           split_ifs with hp_pos
-          · rcases (hvalid.1 b' hb' m hm).2.prev_sub_one_mem hmem hp_pos with hp0 | hp_mem
+          · rcases (hvalid.1 b' hb' m hm).aux.prev_sub_one_mem hmem hp_pos with hp0 | hp_mem
             · omega
             · rw [Function.update_of_ne (fun heq : x = _ =>
                 hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hp_mem)))]
@@ -293,7 +293,7 @@ theorem realizes_prependIfIndexedGen :
     rcases d with ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     simpDictParamsWith [prependIfIndexedGenPre_mk, PrependIfIndexedPre, prependIfIndexedGenProg_mk,
-      lmPrependGenPre_mk, LMPrependPre, lmPrependGenProg_mk]
+      lmPrependGenPre_mk, lmPrependGenProg_mk]
   )
   · exact ⟨h.1, h.2.1, h.2.2.1, by omega, by omega, h.2.2.2⟩
 
@@ -412,7 +412,7 @@ theorem realizes_unlinkIfIndexedGen :
     rcases d with ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     simpDictParamsWith [unlinkIfIndexedGenPre_mk, UnlinkIfIndexedPre, unlinkIfIndexedGenProg_mk,
-      lmUnlinkGenPre_mk, LMUnlinkPre, lmUnlinkGenProg_mk]
+      lmUnlinkGenPre_mk, lmUnlinkGenProg_mk]
   )
   · have hj_cap : d2 < effBucketCap n_max := by omega
     exact ⟨h.1, h.2.1, h.2.2.1, hj_cap, (h.2.2.2 hj_cap).1, (h.2.2.2 hj_cap).2⟩

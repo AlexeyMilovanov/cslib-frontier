@@ -5717,6 +5717,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Write
 public import CslibFrontier.DataStructure.Dictionary.FeistelPerm
 public import CslibFrontier.Tactic.FinsetCard
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain.Search
 public import CslibFrontier.MachineLearning.PACBayes.KL
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Soundness
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
@@ -10132,6 +10133,7 @@ public import CslibFrontier.Foundations.Data.Finset.Quantile
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Incidence
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain.Chain
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDLattice
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Cyclic
@@ -10801,6 +10803,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderS
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.UpperBound
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.OrderPolyTime
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain.Ops
 public import CslibFrontier.GameTheory.Cooperative.FacilityLocationLowerBound
 public import CslibFrontier.Algorithms.Lean.StableMatching.Lattice
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotForm
@@ -11314,6 +11317,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotDiscardCoun
 public import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Density
 public import CslibFrontier.MachineLearning.Rademacher.Margin
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain.Access
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Defs
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Repetition

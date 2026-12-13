@@ -762,9 +762,9 @@ theorem realizes_queryWithHashGen :
     rcases d with ⟨dp, d⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
     simpDictParamsWith [QueryWithHashGenPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, queryBodyGenProg_mk]
+      searchMicroChainGenPre_mk, queryBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.env d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -840,9 +840,9 @@ theorem realizes_insertWithHashGen :
     rcases d with ⟨dp, d⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
     simpDictParamsWith [InsertWithHashGenPre,
-      insertBodyGenPre_mk, InsertBodyPre, SearchMicroChainPre, insertBodyGenProg_mk]
+      insertBodyGenPre_mk, InsertBodyPre, insertBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1.1 d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1.env d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -900,9 +900,9 @@ theorem realizes_deletePrepWithHashGen :
     rcases d with ⟨dp, d⟩
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
     simpDictParamsWith [QueryWithHashGenPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, deletePrepGenProg_mk]
+      searchMicroChainGenPre_mk, deletePrepGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.env d.hashVal d.key
   · exact h.2.2.2
 
 section
