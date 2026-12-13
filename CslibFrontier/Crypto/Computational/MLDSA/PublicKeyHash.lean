@@ -33,7 +33,7 @@ open scoped ENNReal
 private abbrev keyBits (s : Level) := 8 * (32 + 320 * s.params.k)
 
 private abbrev KeyCell (s : Level) (a b : ℕ) :=
-  {p : Xofs.RawWord a × Fin b // p.1.1.val = keyBits s}
+  {p : Xofs.RawWord a × Fin b // p.1.len.val = keyBits s}
 
 private noncomputable def replaceRows {s : Level} {a b : ℕ}
     (t : Xofs.PrefixTable a b) (g : KeyCell s a b → Byte) : Xofs.PrefixTable a b :=

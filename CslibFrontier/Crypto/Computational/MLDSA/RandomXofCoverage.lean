@@ -242,9 +242,11 @@ private theorem forgeryGame_eq (C : QuantumSigningForger) {m a b : ℕ} {s : Lev
 
 private def cellEmbedding {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B) :
     Xofs.RawWord a × Fin b ↪ Xofs.RawWord A × Fin B :=
-  (Function.Embedding.sigmaMap (β := fun i : Fin (a + 1) => BitString i.val)
-    (β' := fun i : Fin (A + 1) => BitString i.val) (Fin.castLEEmb (Nat.succ_le_succ ha))
-    (fun _ => Function.Embedding.refl _)).prodMap (Fin.castLEEmb hb)
+  (show Xofs.RawWord a ↪ Xofs.RawWord A from
+    ⟨fun w => { len := w.len.castLE (Nat.succ_le_succ ha), bits := w.bits }, by
+      rintro ⟨⟨n, hn⟩, x⟩ ⟨⟨m, hm⟩, y⟩ h
+      cases h
+      rfl⟩).prodMap (Fin.castLEEmb hb)
 
 private theorem read_restrict {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B)
     (t : Xofs.PrefixTable A B) (lo hi : ExtendableOutput) (x : List Bool) (hx : x.length ≤ a)

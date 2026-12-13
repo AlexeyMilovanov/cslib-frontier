@@ -120,7 +120,7 @@ private def maskPoint {s : Level} {a b : ℕ} (ha : 528 ≤ a) (hb : maskPolyByt
 private theorem maskPoint_injective {s : Level} {a b : ℕ} (ha : 528 ≤ a)
     (hb : maskPolyBytes s ≤ b) : Function.Injective (maskPoint ha hb) := by
   intro p q h
-  have raw := congrArg (fun v : Xofs.RawWord a × Fin b => List.ofFn v.1.2) h
+  have raw := congrArg (fun v : Xofs.RawWord a × Fin b => List.ofFn v.1.bits) h
   simp only [maskPoint, Xofs.rawWord, BitString.ofFn_ofList rfl] at raw
   exact Prod.ext (List.ofFn_inj.mp raw) (Fin.ext (congrArg (fun v => v.2.val) h))
 

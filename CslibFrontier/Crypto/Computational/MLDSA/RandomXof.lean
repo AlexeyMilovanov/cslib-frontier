@@ -201,12 +201,37 @@ background supplies longer inputs and bytes beyond these prefixes. -/
       if h : x.length ≤ a then some ((T (queryAddress a strength x h)).toList) else none
     ⟨background.h128.withPrefixes (row false), background.h256.withPrefixes (row true)⟩
 
+@[expose] section
+
 /-- A raw bit-string input of length at most `a`, packaged with its exact length. -/
-abbrev RawWord (a : ℕ) := (n : Fin (a + 1)) × BitString n.val
+structure RawWord (a : ℕ) : Type where
+  /-- The exact bit length, at most `a`. -/
+  len : Fin (a + 1)
+  /-- The bit string of length `len`. -/
+  bits : BitString len.val
+
+instance RawWord.instDecidableEq {a : ℕ} : DecidableEq (RawWord a)
+  | ⟨n₁, x₁⟩, ⟨n₂, x₂⟩ =>
+    match decEq n₁ n₂ with
+    | isFalse hn => isFalse fun h => hn (congrArg RawWord.len h)
+    | isTrue hn =>
+      match n₂, hn, x₂ with
+      | _, rfl, x₂ =>
+        decidable_of_iff (x₁ = x₂)
+          ⟨fun hx => hx ▸ rfl, fun h => eq_of_heq (RawWord.mk.inj h).2⟩
+
+instance RawWord.instFintype {a : ℕ} : Fintype (RawWord a) :=
+  Fintype.ofEquiv ((n : Fin (a + 1)) × BitString n.val)
+    { toFun := fun ⟨n, x⟩ => { len := n, bits := x }
+      invFun := fun w => ⟨w.len, w.bits⟩
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun _ => rfl }
+
+end
 
 /-- Package a raw bit list of length at most `a` as a `RawWord a`. -/
 @[expose] def rawWord {a : ℕ} (x : List Bool) (h : x.length ≤ a) : RawWord a :=
-  ⟨⟨x.length, by lia⟩, BitString.ofList x.length x⟩
+  { len := ⟨x.length, by lia⟩, bits := BitString.ofList x.length x }
 
 /-- A finite prefix byte table assigning `b` bytes to every raw bit string of length at most `a`. -/
 abbrev PrefixTable (a b : ℕ) := RawWord a × Fin b → Byte
@@ -221,7 +246,7 @@ abbrev PrefixTable (a b : ℕ) := RawWord a × Fin b → Byte
 theorem rawWord_inj {a : ℕ} {x y : List Bool} {hx : x.length ≤ a} {hy : y.length ≤ a}
     (h : rawWord x hx = rawWord y hy) : x = y := by
   simpa only [rawWord, BitString.ofFn_ofList rfl] using
-    congrArg (fun w : RawWord a => List.ofFn w.2) h
+    congrArg (fun w : RawWord a => List.ofFn w.bits) h
 
 end Xofs
 
@@ -233,9 +258,9 @@ private def rows (a b : ℕ) :
   right_inv f := by funext ⟨tag, w⟩; cases tag <;> rfl
 
 private def addressOf (a : ℕ) (w : Bool × Xofs.RawWord a) : BitString (a + 2) :=
-  Xofs.queryAddress a w.1 (List.ofFn w.2.2) (by
+  Xofs.queryAddress a w.1 (List.ofFn w.2.bits) (by
     rw [List.length_ofFn]
-    exact Nat.le_of_lt_succ w.2.1.isLt)
+    exact Nat.le_of_lt_succ w.2.len.isLt)
 
 private theorem addressOf_word {a : ℕ} (tag : Bool) (x : List Bool) (hx : x.length ≤ a) :
     addressOf a (tag, Xofs.rawWord x hx) = Xofs.queryAddress a tag x hx := by
@@ -247,11 +272,11 @@ private theorem addressOf_injective (a : ℕ) : Function.Injective (addressOf a)
   have ht : t = u := congrFun h 0
   subst u
   let decode (v : BitString (a + 2)) := Xofs.unpad (List.ofFn fun i : Fin (a + 1) => v i.succ)
-  have dec (w : Xofs.RawWord a) : decode (addressOf a (t, w)) = some (List.ofFn w.2) := by
+  have dec (w : Xofs.RawWord a) : decode (addressOf a (t, w)) = some (List.ofFn w.bits) := by
     unfold addressOf decode
-    exact Xofs.unpad_queryAddress a t (List.ofFn w.2) (by
+    exact Xofs.unpad_queryAddress a t (List.ofFn w.bits) (by
       rw [List.length_ofFn]
-      exact Nat.le_of_lt_succ w.1.isLt)
+      exact Nat.le_of_lt_succ w.len.isLt)
   have he := congrArg decode h
   rw [dec, dec] at he
   have words : List.ofFn x = List.ofFn y := Option.some.inj he

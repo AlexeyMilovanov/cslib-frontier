@@ -215,6 +215,20 @@ example :
       Xofs.prefixLookup 1 (0 : BitString 4) = 0 := by
   decide
 
+-- Computable `DecidableEq` and `Fintype.card` on `Xofs.RawWord 3` across strict `module` opacity:
+-- `rawWord` agrees with explicit structure fields, distinguishes differing lengths and bitstrings,
+-- and `Fintype.card (Xofs.RawWord 3) = 1 + 2 + 4 + 8 = 15`.
+example :
+    let w := Xofs.rawWord (a := 3) [true, false] (by decide)
+    w = { len := ⟨2, by decide⟩, bits := fun i => decide (i.val = 0) } ∧
+      w.len.val = 2 ∧
+      List.ofFn w.bits = [true, false] ∧
+      w ≠ Xofs.rawWord (a := 3) [false, true] (by decide) ∧
+      w ≠ Xofs.rawWord (a := 3) [true, false, false] (by decide) ∧
+      Xofs.rawWord (a := 3) [] (by decide) ≠ Xofs.rawWord (a := 3) [false] (by decide) ∧
+      Fintype.card (Xofs.RawWord 3) = 15 := by
+  decide
+
 private def zeroStream : ExtendableOutput where
   read _ n := List.replicate n 0
   length_read _ _ := List.length_replicate
