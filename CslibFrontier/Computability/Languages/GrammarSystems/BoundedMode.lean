@@ -31,9 +31,9 @@ self-loop `S' → S'`.
 
 For `k ≥ 2`, the strict separations `CD_1(=k) ⊂ CD_2(=k)` and `CD_1(≥k) ⊂ CD_2(≥k)` hold over
 every nontrivial terminal alphabet (`[Nontrivial T]`), witnessed simultaneously in both modes by a
-single 2-component system generating `Cslib.Language.aba a b = {a^n b^n a^n | n ≥ 1}`. The upper
-bound `CD_∞(f) ⊆ MAT` (matrix grammars) and parallel communicating grammar systems (§4) remain
-tracked as later extensions in #14863.
+single 2-component system generating `Cslib.Language.aba a b = {a^n b^n a^n | n ≥ 1}`. The matrix
+grammar upper bounds `CD_∞(f) ⊆ L(M, CF)` (`f ≠ t`) and `CD_∞(t) = ET0L ⊆ L(M, CF, ac)` are proved
+in `CslibFrontier.Computability.Languages.GrammarSystems.MatrixBound`.
 
 ## Main results
 
@@ -63,28 +63,6 @@ variable {T : Type*}
 
 section DegreeOneBounded
 
-/-- Lift a symbol to `Option N` by wrapping nonterminals in `some`. -/
-private def liftSym {N : Type} : Symbol T N → Symbol T (Option N)
-  | .terminal a => .terminal a
-  | .nonterminal A => .nonterminal (some A)
-
-private theorem liftSym_injective {N : Type} : Function.Injective (liftSym (T := T) (N := N)) := by
-  intro s₁ s₂ heq
-  cases s₁ <;> cases s₂ <;> simp_all [liftSym]
-
-/-- Lift a rule of `g` to `Option g.NT` by wrapping nonterminals in `some`. -/
-private def liftRule {g : ContextFreeGrammar T} (r : ContextFreeRule T g.NT) :
-    ContextFreeRule T (Option g.NT) where
-  input := some r.input
-  output := r.output.map liftSym
-
-private def liftWord {N : Type} (u : List (Symbol T N)) : List (Symbol T (Option N)) :=
-  u.map liftSym
-
-private theorem liftWord_map_terminal {N : Type} (w : List T) :
-    liftWord (w.map (Symbol.terminal : T → Symbol T N)) = w.map Symbol.terminal := by
-  simp [liftWord, liftSym]
-
 open Classical in
 /-- Add a fresh start symbol `none` with a self-loop `none → none` and `none → some g.initial`. -/
 private noncomputable abbrev startLoopCFG (g : ContextFreeGrammar T) : ContextFreeGrammar T where
@@ -92,21 +70,24 @@ private noncomputable abbrev startLoopCFG (g : ContextFreeGrammar T) : ContextFr
   initial := none
   rules :=
     insert ⟨none, [.nonterminal none]⟩
-      (insert ⟨none, [.nonterminal (some g.initial)]⟩ (g.rules.image liftRule))
+      (insert ⟨none, [.nonterminal (some g.initial)]⟩
+        (g.rules.image (ContextFreeRule.map id Option.some)))
 
 private theorem startLoopCFG_relatesInSteps_lift {g : ContextFreeGrammar T}
     {u v : List (Symbol T g.NT)} {n : ℕ} (h : Relation.RelatesInSteps g.Produces u v n) :
-    Relation.RelatesInSteps (startLoopCFG g).Produces (liftWord u) (liftWord v) n := by
+    Relation.RelatesInSteps (startLoopCFG g).Produces
+      (u.map (Symbol.map id Option.some)) (v.map (Symbol.map id Option.some)) n := by
   classical
   induction h with
   | refl => exact .refl _
   | tail _ _ _ _ hp ih =>
     obtain ⟨r, hr, hrw⟩ := hp
     obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
-    refine .tail _ _ _ _ ih ⟨liftRule r,
+    refine .tail _ _ _ _ ih ⟨r.map id Option.some,
       Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ hr)), ?_⟩
-    simpa [liftWord, liftRule, liftSym, List.map_append] using
-      ContextFreeRule.rewrites_of_exists_parts (liftRule r) (liftWord p) (liftWord q)
+    simpa [ContextFreeRule.map, Symbol.map, List.map_append] using
+      ContextFreeRule.rewrites_of_exists_parts (r.map id Option.some)
+        (p.map (Symbol.map id Option.some)) (q.map (Symbol.map id Option.some))
 
 private theorem startLoopCFG_self_loop (g : ContextFreeGrammar T) :
     ∀ d : ℕ, Relation.RelatesInSteps (startLoopCFG g).Produces
@@ -131,64 +112,39 @@ private theorem startLoopCFG_pad_derives {g : ContextFreeGrammar T} {w : List T}
       ContextFreeRule.Rewrites.input_output⟩
   have hlift : Relation.RelatesInSteps (startLoopCFG g).Produces
       [.nonterminal (some g.initial)] (w.map Symbol.terminal) m := by
-    have h := startLoopCFG_relatesInSteps_lift hm
-    rw [liftWord_map_terminal] at h
-    exact h
+    simpa [Symbol.map, Function.comp_def] using startLoopCFG_relatesInSteps_lift hm
   exact ((startLoopCFG_self_loop g d).trans hstep1).trans hlift
 
 private theorem startLoopCFG_language_le (g : ContextFreeGrammar T) :
     (startLoopCFG g).language ≤ g.language := by
   classical
   intro w hw
-  have hinv : ∀ {v : List (Symbol T (Option g.NT))},
-      (startLoopCFG g).Derives [.nonterminal none] v →
-      v = [.nonterminal none] ∨
-      ∃ u : List (Symbol T g.NT), v = liftWord u ∧ g.Derives [.nonterminal g.initial] u := by
-    intro v hv
-    induction hv with
-    | refl => exact Or.inl rfl
-    | tail _ hprod ih =>
-      obtain ⟨r, hr, hrw⟩ := hprod
-      rcases ih with rfl | ⟨u, rfl, hu⟩
-      · obtain ⟨r', hr', hri, rfl⟩ :=
-          ContextFreeGrammar.produces_nonterminal_iff.mp ⟨r, hr, hrw⟩
-        simp only [startLoopCFG, Finset.mem_insert, Finset.mem_image] at hr'
-        rcases hr' with rfl | rfl | ⟨r₀, _, rfl⟩
-        · exact Or.inl rfl
-        · exact Or.inr ⟨[.nonterminal g.initial], rfl, .refl _⟩
-        · cases hri
-      · obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-        simp only [startLoopCFG, Finset.mem_insert, Finset.mem_image] at hr
-        rcases hr with rfl | rfl | ⟨r₀, hr₀, rfl⟩
-        · exfalso
-          have hmem : Symbol.nonterminal (none : Option g.NT) ∈ liftWord u := by rw [hpq]; simp
-          simp only [liftWord, List.mem_map] at hmem
-          obtain ⟨s, -, hs⟩ := hmem; cases s <;> cases hs
-        · exfalso
-          have hmem : Symbol.nonterminal (none : Option g.NT) ∈ liftWord u := by rw [hpq]; simp
-          simp only [liftWord, List.mem_map] at hmem
-          obtain ⟨s, -, hs⟩ := hmem; cases s <;> cases hs
-        · obtain ⟨u₁, u₂, rfl, hp1, hq1⟩ := List.map_eq_append_iff.mp hpq
-          obtain ⟨u₁₁, u₁₂, rfl, hp11, hmid⟩ := List.map_eq_append_iff.mp hp1
-          cases u₁₂ with
-          | nil => simp at hmid
-          | cons s rest =>
-            cases rest with
-            | nil =>
-              simp only [List.map_cons, List.map_nil, List.cons.injEq] at hmid
-              have hs : s = .nonterminal r₀.input := liftSym_injective hmid.1
-              subst hs
-              refine Or.inr ⟨u₁₁ ++ r₀.output ++ u₂,
-                by simp [liftWord, liftRule, hp11, hq1],
-                hu.trans_produces ⟨r₀, hr₀, ContextFreeRule.rewrites_of_exists_parts r₀ u₁₁ u₂⟩⟩
-            | cons _ _ => simp at hmid
-  rcases hinv hw with heq | ⟨u, hu, hder⟩
-  · cases w <;> simp at heq
-  · have hterm : u = w.map Symbol.terminal :=
-      List.map_injective_iff.mpr liftSym_injective (by
-        change liftWord u = liftWord (w.map Symbol.terminal)
-        rw [← hu, liftWord_map_terminal])
-    rwa [hterm] at hder
+  have hinv : ∀ {u}, (startLoopCFG g).Derives u (w.map Symbol.terminal) →
+      u = [.nonterminal none] →
+      (startLoopCFG g).Derives [.nonterminal (some g.initial)] (w.map Symbol.terminal) := by
+    intro u hu
+    induction hu using Relation.ReflTransGen.head_induction_on with
+    | refl =>
+      intro heq
+      cases w <;> simp at heq
+    | head hprod hrest ih =>
+      rintro rfl
+      obtain ⟨r', hr', hri, rfl⟩ := ContextFreeGrammar.produces_nonterminal_iff.mp hprod
+      simp only [startLoopCFG, Finset.mem_insert, Finset.mem_image] at hr'
+      rcases hr' with rfl | rfl | ⟨r₀, _, rfl⟩
+      · exact ih rfl
+      · exact hrest
+      · cases hri
+  exact (ContextFreeGrammar.derives_map_terminal_iff_of_closed (g₁ := g) (g₂ := startLoopCFG g)
+    (Option.some_injective _)
+    (fun r₁ hr₁ => Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
+      (Finset.mem_image_of_mem _ hr₁)))
+    (fun r₂ hr₂ _ hA => by
+      simp only [startLoopCFG, Finset.mem_insert, Finset.mem_image] at hr₂
+      rcases hr₂ with rfl | rfl | ⟨r₁, hr₁, rfl⟩
+      · cases hA
+      · cases hA
+      · exact ⟨r₁, hr₁, rfl⟩)).mp (hinv hw rfl)
 
 private theorem relatesInSteps_mul_phases {α : Type*} {r : α → α → Prop} {k : ℕ} :
     ∀ (q : ℕ) {a b : α}, Relation.RelatesInSteps r a b (q * k) →
