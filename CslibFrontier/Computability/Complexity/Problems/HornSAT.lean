@@ -11,16 +11,13 @@ public import CslibFrontier.Logics.Propositional.CNF.Horn
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import Mathlib.Data.Finset.Card
 
 /-!
 # Horn satisfiability by forward chaining
 
 The state lists forced variables in their input occurrence order. Each pass filters the input
 variable list, so even exponentially large binary variable labels require no dense array.
+The polynomial-time bounds hold for arbitrary encodings of variable names.
 After at most the number of distinct occurring variables plus one passes, the state is closed under
 all positive Horn implications. Evaluating the original formula under this least assignment
 also checks negative-only constraints, including the empty clause.
@@ -177,41 +174,43 @@ theorem solve_eq_true_iff (φ : CNF V) : solve φ = true ↔ φ.IsHorn ∧ φ.Sa
   exact ⟨fun ⟨hφ, heval⟩ => ⟨hφ, assignment φ, heval⟩,
     fun ⟨hφ, hsat⟩ => ⟨hφ, eval_assignment_of_satisfiable hφ hsat⟩⟩
 
-/-- One pass is a native polynomial-time computation on binary variable labels. -/
+section
+
+variable {W : Type} [DecidableEq W] {enc : W ↪ List Bool}
+
+/-- A forward pass is polynomial-time for any encoding of the variable names. -/
 @[fun_prop]
 theorem computableInPolyTime_step :
-    ComputableInPolyTime (fun p : CNF ℕ × List ℕ => step p.1 p.2)
-      (encProd encCNF (encList encNat)) (encList encNat) := by
-  simp only [step, enabled, List.contains_eq_mem]
-  fun_prop
+    ComputableInPolyTime (fun p : CNF W × List W => step p.1 p.2)
+      (encProd (encCNFOver enc) (encList enc)) (encList enc) := by
+  fun_prop [step, enabled]
 
 /-- The entire forward-chaining loop is polynomial-time. Every state is a filtered copy of the
 occurring-variable list, whose encoding length is polynomially bounded by the input encoding. -/
 @[fun_prop]
 theorem computableInPolyTime_forced :
-    ComputableInPolyTime (fun φ : CNF ℕ => forced φ (φ.numVars + 1))
-      encCNF (encList encNat) := by
-  have hcount : ComputableInPolyTime (fun φ : CNF ℕ => φ.numVars + 1)
-      encCNF encUnary := by fun_prop
+    ComputableInPolyTime (fun φ : CNF W => forced φ (φ.numVars + 1))
+      (encCNFOver enc) (encList enc) := by
+  have hcount : ComputableInPolyTime (fun φ : CNF W => φ.numVars + 1)
+      (encCNFOver enc) encUnary := by fun_prop
   exact ComputableInPolyTime.iterateWith .id' hcount (.const [])
-    computableInPolyTime_step SAT.computableInPolyTime_vars.polyBounded_length
-    (fun φ n _ => length_encList_sublist encNat (forced_sublist φ n))
+    computableInPolyTime_step (CNF.computableInPolyTime_vars enc).polyBounded_length
+    (fun φ n _ => length_encList_sublist enc (forced_sublist φ n))
 
-/-- Reading a variable from the least-model candidate is polynomial-time, even for a label
-larger than every label occurring in the formula. -/
+/-- Reading the least-model candidate is polynomial-time, including names absent from the input. -/
 @[fun_prop]
 theorem computableInPolyTime_assignment :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => assignment p.1 p.2)
-      (encProd encCNF encNat) encBool := by
-  simp only [assignment, List.contains_eq_mem]
-  exact ComputableInPolyTime.decide_mem
-    (computableInPolyTime_forced.comp (.fst encCNF encNat)) (.snd encCNF encNat)
+    ComputableInPolyTime (fun p : CNF W × W => assignment p.1 p.2)
+      (encProd (encCNFOver enc) enc) encBool :=
+  ComputableInPolyTime.contains (computableInPolyTime_forced.comp (.fst _ _)) (.snd _ _)
 
 /-- Native polynomial-time certificate for the total HornSAT decider. -/
 @[fun_prop]
 theorem computableInPolyTime_solve :
-    ComputableInPolyTime (solve (V := ℕ)) encCNF encBool := by
+    ComputableInPolyTime (solve (V := W)) (encCNFOver enc) encBool := by
   fun_prop [solve]
+
+end
 
 /-- Ordinary HornSAT is in native multi-tape polynomial time under `encCNF`. -/
 theorem mem_P : HornSAT ∈ P encCNF :=

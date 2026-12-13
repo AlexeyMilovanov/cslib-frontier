@@ -29,11 +29,16 @@ Mathlib's `FirstOrder.Language.Term` for term rewriting and unification [Jantzen
 * `Cslib.TermRewriting.Context`: single-hole first-order term contexts, instantiating
   `Cslib.HasContext (L.Term α)`.
 * `Cslib.TermRewriting.substComp`: composition of first-order term substitutions.
+* `Cslib.TermRewriting.root`, `Cslib.TermRewriting.children`: the symbol at a term's root and
+  its ordered list of immediate arguments.
 * `Cslib.TermRewriting.termSize`, `Cslib.TermRewriting.termVars`: term node count and variable set.
 
 ## Main results
 
 * `Cslib.TermRewriting.prefix_or_prefix_or_disjointPos`: position trichotomy.
+* `Cslib.TermRewriting.eq_of_root_eq_of_children_eq`: the root and ordered children determine
+  a term.
+* `Cslib.TermRewriting.getElem?_children`: looking up child `i` is extraction at position `[i]`.
 * `Cslib.TermRewriting.atPos?_replaceAt?_of_disjointPos`,
   `Cslib.TermRewriting.replaceAt?_comm_of_disjointPos`: independence and commutation of
   replacements at disjoint positions.
@@ -107,6 +112,36 @@ theorem prefix_or_prefix_or_disjointPos (p q : Position) :
 @[simp] theorem isVar_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) :
     isVar (.func f ts) = false := rfl
 
+/-- The root symbol, distinguishing a variable from a nullary function. -/
+@[expose] def root : L.Term α → α ⊕ (Σ n, L.Functions n)
+  | .var x => .inl x
+  | .func f _ => .inr ⟨_, f⟩
+
+@[simp] theorem root_var (x : α) : root (L := L) (.var x) = .inl x := rfl
+
+@[simp] theorem root_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) :
+    root (.func f ts) = .inr ⟨n, f⟩ := rfl
+
+/-- The arguments of an application in order. Variables have no arguments. -/
+@[expose] def children : L.Term α → List (L.Term α)
+  | .var _ => []
+  | .func _ ts => List.ofFn ts
+
+@[simp] theorem children_var (x : α) : children (L := L) (.var x) = [] := rfl
+
+@[simp] theorem children_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) :
+    children (.func f ts) = List.ofFn ts := rfl
+
+/-- The root and ordered list of children determine the term. -/
+theorem eq_of_root_eq_of_children_eq {t u : L.Term α} (hr : root t = root u)
+    (hc : children t = children u) : t = u := by
+  cases t <;> cases u <;> simp only [root_var, root_func, Sum.inl.injEq, Sum.inr.injEq,
+    Sigma.mk.inj_iff, reduceCtorEq] at hr
+  · rw [hr]
+  · obtain ⟨rfl, rfl⟩ := hr
+    congr 1
+    exact List.ofFn_injective hc
+
 /-- Total number of nodes (variables and function symbols) in a term. -/
 @[expose] def termSize : L.Term α → ℕ
   | .var _ => 1
@@ -116,6 +151,22 @@ theorem prefix_or_prefix_or_disjointPos (p q : Position) :
 
 @[simp] theorem termSize_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) :
     termSize (.func f ts) = 1 + ∑ i, termSize (ts i) := rfl
+
+private theorem termSize_lt_termSize_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α)
+    (i : Fin n) : termSize (ts i) < termSize (.func f ts) := by
+  rw [termSize_func, Nat.add_comm]
+  exact Nat.lt_succ_of_le (Finset.single_le_sum (f := fun j => termSize (ts j))
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ i))
+
+/-- Each child is strictly smaller than its parent. -/
+theorem termSize_lt_of_mem_children {t u : L.Term α} (h : u ∈ children t) :
+    termSize u < termSize t := by
+  cases t with
+  | var => simp at h
+  | func f ts =>
+    simp only [children_func, List.mem_ofFn] at h
+    obtain ⟨i, rfl⟩ := h
+    exact termSize_lt_termSize_func f ts i
 
 /-- Every term has positive size. -/
 theorem termSize_pos (t : L.Term α) : 1 ≤ termSize t := by
@@ -239,14 +290,9 @@ theorem termSize_le_termSize_subst_of_mem_termVars {t : L.Term α} {σ : α → 
   | var y =>
     cases hx
     exact le_rfl
-  | func _ ts ih =>
+  | func f ts ih =>
     obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hx
-    have hle : termSize (σ x) ≤ termSize ((ts i).subst σ) := ih i hi
-    have hsum : termSize ((ts i).subst σ) ≤ ∑ j, termSize ((ts j).subst σ) :=
-      Finset.single_le_sum (f := fun j => termSize ((ts j).subst σ))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-    simp only [Term.subst, termSize_func]
-    omega
+    exact (ih i hi).trans (termSize_lt_termSize_func f (fun j => (ts j).subst σ) i).le
 
 /-- Substituting into a non-variable term containing `x` strictly increases the size of `σ x`. -/
 theorem termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar {t : L.Term α} {σ : α → L.Term β}
@@ -254,14 +300,10 @@ theorem termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar {t : L.Term α} 
     termSize (σ x) < termSize (t.subst σ) := by
   cases t with
   | var _ => simp at hnv
-  | func _ ts =>
+  | func f ts =>
     obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hx
-    have hle := termSize_le_termSize_subst_of_mem_termVars (σ := σ) hi
-    have hsum : termSize ((ts i).subst σ) ≤ ∑ j, termSize ((ts j).subst σ) :=
-      Finset.single_le_sum (f := fun j => termSize ((ts j).subst σ))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-    simp only [Term.subst, termSize_func]
-    omega
+    exact lt_of_le_of_lt (termSize_le_termSize_subst_of_mem_termVars hi)
+      (termSize_lt_termSize_func f (fun j => (ts j).subst σ) i)
 
 /-! ### Subterm Extraction and Replacement -/
 
@@ -283,6 +325,19 @@ termination_by structural p
 theorem atPos?_func_cons {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α)
     (i : ℕ) (p : Position) :
     atPos? (.func f ts) (i :: p) = if h : i < n then atPos? (ts ⟨i, h⟩) p else none := rfl
+
+/-- Child indices agree with one-step positions, including out-of-bounds indices. -/
+theorem getElem?_children (t : L.Term α) (i : ℕ) :
+    (children t)[i]? = atPos? t [i] := by
+  cases t with
+  | var => simp
+  | @func n f ts =>
+    by_cases hi : i < n <;> simp [atPos?_func_cons, hi]
+
+/-- The children of a term are precisely its subterms at one-step positions. -/
+theorem mem_children_iff_atPos? {t u : L.Term α} :
+    u ∈ children t ↔ ∃ i, atPos? t [i] = some u := by
+  simp only [List.mem_iff_getElem?, getElem?_children]
 
 /-- Replace the subterm of `t` at position `p` with `u`, returning `none` if out of bounds. -/
 @[expose] def replaceAt? (t : L.Term α) (p : Position) (u : L.Term α) : Option (L.Term α) :=
