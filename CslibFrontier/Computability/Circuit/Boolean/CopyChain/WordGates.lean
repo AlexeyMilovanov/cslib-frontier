@@ -26,6 +26,8 @@ row and retains both its label and its port bit.
   implements that row's operation.
 * `Cslib.Circuits.Boolean.copyChainWordSupply_at`: decoding the injective word supplier
   recovers the row's supplying port.
+* `Cslib.Circuits.Boolean.copyChainWordGate_equations_iff`: the word equations are
+  exactly the emitted row equations under the indexing equivalence.
 -/
 
 public section
@@ -118,6 +120,59 @@ theorem copyChainWordSupply_at {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 
         BitString.bitEquiv (BitString.bitEquiv.symm source.2)) = source
       simp
     _ = _ := congrArg (fun j : Fin rows.length => rows[j.val].supply (BitString.bitEquiv pin)) hslot
+
+/-- Evaluating words by their numeric labels satisfies the word gate equations exactly
+when the numeric valuation satisfies every emitted row. -/
+theorem copyChainWordGate_equations_iff {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
+    (inputs : ℕ) (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hroom : inputs + 5 * gates.length ≤ 2 ^ w) (val : ℕ → Bool) :
+    let rows := copyChainGateRows inputs gates
+    let gate := copyChainWordGate index inputs rows
+    let supply := copyChainWordSupply index inputs gates hargs hroom
+    (∀ g f (hf : gate g = some f),
+      val (index g).val =
+        f (val (index (supply (⟨g, congrArg Option.isSome hf⟩, 0)).1).val)
+          (val (index (supply (⟨g, congrArg Option.isSome hf⟩, 1)).1).val)) ↔
+    ∀ r : Fin rows.length, let row := rows[r.val]
+      val (inputs + r.val) = row.eval (val row.inputZero.1) (val row.inputOne.1) := by
+  intro rows gate supply
+  have hrows : inputs + rows.length ≤ 2 ^ w := by
+    change inputs + (copyChainGateRows inputs gates).length ≤ _
+    rw [length_copyChainGateRows]
+    omega
+  let word (r : Fin rows.length) := index.symm ((Fin.natAdd inputs r).castLE hrows)
+  have hgate (r : Fin rows.length) : gate (word r) = some rows[r.val].eval :=
+    copyChainWordGate_at index inputs rows hrows r
+  have hindex (r : Fin rows.length) : (index (word r)).val = inputs + r.val := by
+    simp [word]
+  have hport (r : Fin rows.length) (b : ZMod 2) :
+      (index (supply (⟨word r, congrArg Option.isSome (hgate r)⟩, b)).1).val =
+        (rows[r.val].supply (BitString.bitEquiv b)).1 :=
+    congrArg Prod.fst (copyChainWordSupply_at index inputs gates hargs hroom r b)
+  have hrow (r : Fin rows.length) :
+      (val (index (word r)).val =
+        rows[r.val].eval
+          (val (index (supply (⟨word r, congrArg Option.isSome (hgate r)⟩, 0)).1).val)
+          (val (index (supply (⟨word r, congrArg Option.isSome (hgate r)⟩, 1)).1).val)) ↔
+      val (inputs + r.val) =
+        rows[r.val].eval (val rows[r.val].inputZero.1) (val rows[r.val].inputOne.1) := by
+    rw [hindex, hport, hport]
+    rfl
+  constructor
+  · intro hg r
+    exact (hrow r).mp (hg _ _ (hgate r))
+  · intro hr g f hf
+    have hg : (gate g).isSome := congrArg Option.isSome hf
+    have hb := (copyChainWordGate_isSome_iff index inputs rows g).mp hg
+    let r : Fin rows.length := ⟨(index g).val - inputs, hb.2⟩
+    have hw : word r = g := index.injective (Fin.ext (by
+      rw [hindex]
+      exact Nat.add_sub_of_le hb.1))
+    obtain ⟨r', rfl⟩ : ∃ r', word r' = g := ⟨r, hw⟩
+    have he : rows[r'.val].eval = f := Option.some.inj ((hgate r').symm.trans hf)
+    subst f
+    exact (hrow r').mpr (hr r')
 
 /-- The input and spare have no gate. The original AND uses both inputs, while a copy
 keeps its first input even when the second is false. -/
