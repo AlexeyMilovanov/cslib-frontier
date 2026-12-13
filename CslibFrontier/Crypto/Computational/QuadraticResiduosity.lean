@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.Factoring
+public import CslibFrontier.Crypto.Computational.Factoring.NonUnitFraction
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 public import Mathlib.Algebra.Group.Subgroup.Even
@@ -67,8 +68,10 @@ computational quadratic residuosity assumption.
   `Cslib.Crypto.computableInPolyTime_isQuadResidueNat`: polynomial-time `ModulusDesc` projections
   and Euler-criterion quadratic-residuosity test.
 * `Cslib.Crypto.advantage_qrGame_factorToQR`,
-  `Cslib.Crypto.QuadraticResiduosityHard.modulusFactoringHard`: quadratic residuosity hardness
-  implies integer factoring hardness.
+  `Cslib.Crypto.QuadraticResiduosityHard.modulusFactoringHard`,
+  `Cslib.Crypto.QuadraticResiduosityHard.negligible_expectedNonUnitFraction`: quadratic
+  residuosity hardness implies integer factoring hardness and negligibility of the expected
+  non-unit fraction.
 
 ## Implementation notes
 
@@ -686,5 +689,17 @@ theorem QuadraticResiduosityHard.modulusFactoringHard {setup : ℕ → PMF Modul
   intro F hF
   refine (h (factorToQR F) (isPPTOn_factorToQR hF)).congr fun n => ?_
   exact advantage_qrGame_factorToQR setup F n
+
+/-- **Expected non-unit fraction is negligible under `QuadraticResiduosityHard`**: if `setup`
+satisfies `QuadraticResiduosityHard`, then the expected non-unit fraction
+`expectedNonUnitFraction ((setup n).map ModulusDesc.modulus)` is negligible, with no separate
+lower-bound hypothesis on the prime bit-lengths. -/
+theorem QuadraticResiduosityHard.negligible_expectedNonUnitFraction
+    {setup : ℕ → PMF ModulusDesc} (h : QuadraticResiduosityHard setup) :
+    Negligible fun n => expectedNonUnitFraction ((setup n).map ModulusDesc.modulus) := by
+  refine h.modulusFactoringHard.negligible_expectedNonUnitFraction fun n N hN => ?_
+  rw [PMF.mem_support_map_iff] at hN
+  obtain ⟨d, _, rfl⟩ := hN
+  exact ⟨d.one_lt_mul, Nat.not_prime_mul d.prime_p.one_lt.ne' d.prime_q.one_lt.ne'⟩
 
 end Cslib.Crypto

@@ -51,6 +51,9 @@ is always a unit, and the replacement is computable in polynomial time.
   units changes the advantage of any continuation by at most `(N - φ(N)) / N`.
 * `Cslib.Crypto.sub_totient_div_lt`: for distinct `n`-bit primes `p` and `q`, the non-units modulo
   `p * q` are strictly less than a `4 / 2 ^ n` fraction of the residues.
+* `Cslib.Crypto.Game.advantage_sampleModNat_units_le_nonUnits`: for any positive modulus `N`,
+  replacing `ProbComp.sampleModNat (n + |N|) N` by a uniform unit changes the advantage of any
+  continuation by at most `1 / 2 ^ n + (N - φ(N)) / N`.
 * `Cslib.Crypto.Game.advantage_sampleModNat_units_le`: for `N = p * q` with `n`-bit primes,
   replacing `ProbComp.sampleModNat (n + |N|) N` by a uniform unit changes the advantage of any
   continuation by at most `5 / 2 ^ n`.
@@ -136,6 +139,19 @@ theorem sub_totient_div_lt {p q n : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p 
       (by positivity)]
   exact_mod_cast hnat
 
+/-- For any positive modulus `N`, drawing `r ← ProbComp.sampleModNat (n + |N|) N` instead of a
+uniform unit `u` modulo `N` changes the advantage of any continuation `k` by at most
+`1 / 2 ^ n + (N - φ(N)) / N`: at most `1 / 2 ^ n` from the residue sampler and at most
+`(N - φ(N)) / N` from the non-units. -/
+theorem Game.advantage_sampleModNat_units_le_nonUnits (N n : ℕ) [NeZero N] (k : ℕ → Game) :
+    Game.advantage
+      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat N).length) N)).bind k)
+      ((PMF.uniformOfFintype (ZMod N)ˣ).bind fun u => k u.val.val) ≤
+      1 / 2 ^ n + ((N - N.totient : ℕ) : ℝ≥0) / N :=
+  (Game.advantage_triangle _ ((PMF.uniformOfFintype (ZMod N)).bind fun x => k x.val) _).trans
+    (add_le_add (Game.advantage_sampleModNat_zmod_le N n k)
+      (Game.advantage_bind_units_le N fun x => k x.val))
+
 /-- For `N = p * q` with distinct primes `p` and `q` of at least `n` bits, drawing
 `r ← ProbComp.sampleModNat (n + |N|) N` instead of a uniform unit `u` modulo `N` changes the
 advantage of any continuation `k` by at most `5 / 2 ^ n`: at most `1 / 2 ^ n` from the residue
@@ -145,12 +161,10 @@ theorem Game.advantage_sampleModNat_units_le {p q n : ℕ} [NeZero (p * q)] (hp 
     Game.advantage
       ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (p * q)).length) (p * q))).bind k)
       ((PMF.uniformOfFintype (ZMod (p * q))ˣ).bind fun u => k u.val.val) ≤ 5 / 2 ^ n := by
-  calc _ ≤ _ := Game.advantage_triangle _ ((PMF.uniformOfFintype (ZMod (p * q))).bind
-        fun x => k x.val) _
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + 4 / 2 ^ n := add_le_add
-      (Game.advantage_sampleModNat_zmod_le (p * q) n k)
-      ((Game.advantage_bind_units_le (p * q) fun x => k x.val).trans
-        (sub_totient_div_lt hp hq hpq hpn hqn).le)
+  calc _ ≤ 1 / 2 ^ n + ((p * q - (p * q).totient : ℕ) : ℝ≥0) / (p * q : ℕ) :=
+        Game.advantage_sampleModNat_units_le_nonUnits (p * q) n k
+    _ ≤ (1 : ℝ≥0) / 2 ^ n + 4 / 2 ^ n :=
+        add_le_add le_rfl (sub_totient_div_lt hp hq hpq hpn hqn).le
     _ = 5 / 2 ^ n := by ring
 
 /-! ### Replacing a non-unit draw -/

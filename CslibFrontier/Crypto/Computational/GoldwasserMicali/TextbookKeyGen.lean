@@ -94,7 +94,8 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   deterministic and statistical round-trip decryption correctness.
 * `Cslib.Crypto.GoldwasserMicali.closeTo_textbookKeyGen_publicKeyLaw`: `1 / 2 ^ n` statistical
   closeness between `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` and `publicKeyLaw`.
-* `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr`,
+* `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr_nonUnits`,
+  `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr`,
   `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali`,
   `Cslib.Crypto.GoldwasserMicali.length_textbookPublicKey_le`,
   `Cslib.Crypto.GoldwasserMicali.advantage_textbookWordGame_le_qr`,
@@ -633,6 +634,31 @@ theorem closeTo_decryptWord_encryptWord_textbookKeyGen (gen : ℕ → ProbComp M
 
 /-! ### Single-bit and multi-bit IND-CPA security from `QuadraticResiduosityHard` alone -/
 
+/-- Quantitative single-bit IND-CPA bound for `(textbookKeyGen gen, encrypt)` without a prime
+bit-length hypothesis: every adversary's IND-CPA advantage is at most twice
+`qrDistinguisher adversary`'s QR advantage plus
+`4 / 2 ^ n + 2 * expectedNonUnitFraction ((ProbComp.eval (gen n)).map ModulusDesc.modulus)`
+(`2 / 2 ^ n + 2 * E[nonUnitFraction]` from unit sampling and `2 / 2 ^ n` from capped `QNR_N^{+1}`
+key generation). -/
+theorem advantage_textbookGame_le_qr_nonUnits {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
+    (adversary : Encryption.Adversary) :
+    Encryption.advantage (Encryption.game (textbookKeyGen gen) encrypt adversary) n ≤
+      2 * Game.advantage
+        (qrRealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n)
+        (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n) +
+      4 / 2 ^ n +
+      2 * expectedNonUnitFraction ((ProbComp.eval (gen n)).map ModulusDesc.modulus) := by
+  let ideal (bit : Bool) :=
+    Encryption.publicKeyGame (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
+      encrypt adversary bit n
+  have hhop (bit : Bool) :
+      Game.advantage
+        (ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary bit n))
+        (ideal bit) ≤ 1 / 2 ^ n := by
+    rw [Encryption.eval_game_eq_publicKeyGame]
+    exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
+  game_trans using [hhop false, advantage_idealPublicKeyGame_le_qr_nonUnits adversary, hhop true]
+
 /-- Quantitative single-bit IND-CPA step for `(textbookKeyGen gen, encrypt)` (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified): when `gen n` draws
 distinct odd primes of at least `n` bits, every adversary's IND-CPA advantage is at most twice
@@ -645,17 +671,10 @@ theorem advantage_textbookGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : �
       2 * Game.advantage
         (qrRealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n)
         (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n) +
-      12 / 2 ^ n := by
-  let ideal (bit : Bool) :=
-    Encryption.publicKeyGame (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
-      encrypt adversary bit n
-  have hhop (bit : Bool) :
-      Game.advantage
-        (ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary bit n))
-        (ideal bit) ≤ 1 / 2 ^ n := by
-    rw [Encryption.eval_game_eq_publicKeyGame]
-    exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
-  game_trans using [hhop false, advantage_idealPublicKeyGame_le_qr hsize adversary, hhop true]
+      12 / 2 ^ n :=
+  (advantage_textbookGame_le_qr_nonUnits adversary).trans
+    ((add_le_add le_rfl (mul_le_mul_of_nonneg_left
+      (expectedNonUnitFraction_modulusDesc_le_of_size hsize) zero_le)).trans_eq (by ring))
 
 /-- Single-bit IND-CPA step toward #5293 for textbook Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encrypt`) from `QuadraticResiduosityHard` alone, parameterized by a modulus
