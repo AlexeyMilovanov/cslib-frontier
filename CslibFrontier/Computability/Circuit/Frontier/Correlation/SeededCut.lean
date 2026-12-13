@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 import CslibFrontier.Computability.Circuit.Frontier.Projection
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # A fixed circuit cut for seeded quadratic forms
@@ -21,6 +23,8 @@ conditioning on them. Both the data partition and the crossing wires stay fixed.
 
 * `sq_correlation_quadForm_mul_le_of_fixedSuffix` uses the output and the crossing
   trace to partition the data cube into rectangles at an arbitrary vertex cut.
+* `abs_correlation_le_of_append_of_average` averages seed-dependent slice errors and
+  charges an exceptional set of seeds by its density.
 * `abs_correlation_le_of_seededCut` charges the fraction of seeds with insufficient rank
   at that one cut.
 * `abs_correlation_le_of_seededLayout` chooses the cut from a graph layout. If every
@@ -39,7 +43,9 @@ open Set Matrix
 variable {n k : ℕ} {σ : Signature} (c : Circuit σ (n + k) 1)
   (I : Interpretation σ Bool) (Acc : Set Bool)
 
-private theorem eqOn_append_of_preimage {x y : Fin n → Bool} (z : Fin k → Bool)
+/-- Appending the same suffix preserves equality on a full-domain set when the prefixes agree
+on its preimage. -/
+theorem eqOn_append_right_of_eqOn_preimage {x y : Fin n → Bool} (z : Fin k → Bool)
     {D : Set (Fin (n + k))} (h : EqOn x y (Fin.castAdd k ⁻¹' D)) :
     EqOn (Fin.append x z) (Fin.append y z) D := by
   intro i
@@ -94,10 +100,11 @@ theorem sq_correlation_quadForm_mul_le_of_fixedSuffix (L : Set (Compiler.Vertex 
     have ht : E.domRestrict (tr a) = E.domRestrict (tr b) :=
       congrArg Prod.snd ((show msg a = msg x from ha).trans (show msg b = msg x from hb).symm)
     obtain ⟨_, hb', hu⟩ := adjust_unread (L := L) (hs b hb)
-      (eqOn_append_of_preimage z ((domRestrict_eq_domRestrict_iff.mp hbu.symm).mono hr))
+      (eqOn_append_right_of_eqOn_preimage z ((domRestrict_eq_domRestrict_iff.mp hbu.symm).mono hr))
     obtain ⟨γ, hγ, hleft, _⟩ := (hs a ha).splice (L := L) hb'
       (domRestrict_eq_domRestrict_iff.mp ht)
-      (eqOn_append_of_preimage z ((domRestrict_eq_domRestrict_iff.mp hau.symm).mono hl)) hu
+      (eqOn_append_right_of_eqOn_preimage z
+        ((domRestrict_eq_domRestrict_iff.mp hau.symm).mono hl)) hu
     obtain ⟨ho, he⟩ := Compiler.satisfies_iff.mp hγ
     refine Prod.ext (ho 0) ?_
     have heq : γ = tr u := he
@@ -109,14 +116,17 @@ theorem sq_correlation_quadForm_mul_le_of_fixedSuffix (L : Set (Compiler.Vertex 
       Fintype.card_bool, Nat.card_coe_set_eq] at h
     exact_mod_cast h
 
-/-- For a uniform seed, a bound `ε` off a set of bad seeds costs at most their density.
-The target and circuit may both depend on the seed. -/
-private theorem abs_correlation_le_of_append (S T : Set (Fin (n + k) → Bool))
-    (B : Set (Fin k → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
-    (h : ∀ z ∉ B, |correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T}| ≤ ε) :
-    |correlation S T| ≤ ε + B.ncard / (2 : ℝ) ^ k := by
+/-- Average seed-dependent correlation bounds over the suffix. Outside `B`, the slice at
+`z` may cost a nonnegative error `e z` plus the uniform residual `r`. The mean of `e` costs
+only `ε`, while the exceptional seeds cost their density. -/
+theorem abs_correlation_le_of_append_of_average (S T : Set (Fin (n + k) → Bool))
+    (B : Set (Fin k → Bool)) (e : (Fin k → Bool) → ℝ) {ε r : ℝ}
+    (he : ∀ z, 0 ≤ e z) (hr : 0 ≤ r) (havg : ∑ z, e z ≤ ε * 2 ^ k)
+    (h : ∀ z ∉ B,
+      |correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T}| ≤ e z + r) :
+    |correlation S T| ≤ ε + r + B.ncard / (2 : ℝ) ^ k := by
   classical
-  let r := fun z : Fin k → Bool =>
+  let q := fun z : Fin k → Bool =>
     correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T}
   have hk : (Fintype.card (Fin k → Bool) : ℝ) = 2 ^ k := by
     simp [Fintype.card_bool]
@@ -124,24 +134,41 @@ private theorem abs_correlation_le_of_append (S T : Set (Fin (n + k) → Bool))
   have hc := correlation_mul_card_slice S T
     ((Equiv.prodComm _ _).trans (Fin.appendEquiv (α := Bool) n k))
   rw [hk] at hc
-  rw [add_mul, div_mul_cancel₀ _ (by positivity)]
-  change correlation S T * 2 ^ k = ∑ z, r z at hc
-  have hs : |correlation S T| * 2 ^ k ≤ ∑ z, |r z| := by
+  rw [add_mul, add_mul, div_mul_cancel₀ _ (by positivity)]
+  change correlation S T * 2 ^ k = ∑ z, q z at hc
+  have hs : |correlation S T| * 2 ^ k ≤ ∑ z, |q z| := by
     simpa only [← hc, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ k)]
-      using Finset.abs_sum_le_sum_abs r Finset.univ
-  refine hs.trans ?_
+      using Finset.abs_sum_le_sum_abs q Finset.univ
+  have hsum : (∑ z, |q z|) ≤
+      ∑ z : Fin k → Bool, (e z + r + if z ∈ B then (1 : ℝ) else 0) := by
+    refine Finset.sum_le_sum fun z _ => ?_
+    by_cases hz : z ∈ B
+    · simpa only [ite_eq_left hz] using (abs_correlation_le_one _ _).trans
+        (show (1 : ℝ) ≤ e z + r + 1 by linarith [he z])
+    · simpa only [ite_eq_right hz, add_zero] using h z hz
+  refine hs.trans (hsum.trans ?_)
+  have hbad : (∑ z : Fin k → Bool, if z ∈ B then (1 : ℝ) else 0) = B.ncard := by
+    rw [Finset.sum_boole, ← ncard_coe_finset, Finset.coe_filter_univ]
+    rfl
   calc
-    _ ≤ ∑ z : Fin k → Bool, (ε + if z ∈ B then 1 else 0) := by
-      refine Finset.sum_le_sum fun z _ => ?_
-      by_cases hz : z ∈ B
-      · rw [ite_eq_left hz]
-        exact (abs_correlation_le_one _ _).trans (le_add_of_nonneg_left hε)
-      · rw [ite_eq_right hz, add_zero]
-        exact h z hz
-    _ = _ := by
-      rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, Finset.card_univ, hk,
-        mul_comm, Finset.sum_boole, ← ncard_coe_finset, Finset.coe_filter_univ]
-      rfl
+    ∑ z : Fin k → Bool, (e z + r + if z ∈ B then (1 : ℝ) else 0)
+        = (∑ z, e z) + r * 2 ^ k + B.ncard := by
+          rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const,
+            nsmul_eq_mul, Finset.card_univ, hk, hbad, mul_comm r]
+    _ ≤ (ε + r) * 2 ^ k + B.ncard := by
+      rw [add_mul]
+      linarith
+    _ = ε * 2 ^ k + r * 2 ^ k + B.ncard := by ring
+
+/-- For a uniform seed, a bound `ε` off a set of bad seeds costs at most their density.
+The target and circuit may both depend on the seed. -/
+private theorem abs_correlation_le_of_append (S T : Set (Fin (n + k) → Bool))
+    (B : Set (Fin k → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
+    (h : ∀ z ∉ B, |correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T}| ≤ ε) :
+    |correlation S T| ≤ ε + B.ncard / (2 : ℝ) ^ k := by
+  simpa only [zero_add] using abs_correlation_le_of_append_of_average S T B (fun _ => 0)
+    (ε := 0) (r := ε) (fun _ => le_rfl) hε (by simp)
+    (fun z hz => by simpa only [zero_add] using h z hz)
 
 /-- A circuit on the data and seed bits has small correlation if few seeds have low
 polar rank at the data cut picked by this circuit. Other cuts may have different bad seeds. -/

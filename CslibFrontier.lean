@@ -1803,6 +1803,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAn
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.RootPass
 public import CslibFrontier.Foundations.Analysis.Convex.ApproximateCaratheodory
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankelWitnessGates
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Random
 public import CslibFrontier.Crypto.Computational.Kilian.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.O2P
@@ -7746,6 +7747,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Trace
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankelWitnessTail
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.DirectedTalagrand
 public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
@@ -12398,6 +12400,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BatcherPayload
 public import CslibFrontier.Algorithms.Reachability.SavitchWalk
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededBinomialTail
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsert
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim

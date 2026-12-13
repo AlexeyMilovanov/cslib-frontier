@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.HankelCut
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ShiftedBlocks
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.Circuit
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -172,31 +173,82 @@ theorem ncard_bad_shiftedHankel_seeds_mul_le (X : Set (Fin (m * 2 ^ b))) (r t : 
           ncard_image_of_injective _ (shiftedHankelGrid m b).injective] using hY)
         (ncard_bad_hankel_ratio_le (m := m) u r t)
 
-private theorem shiftedHankelTarget_append (x : BitString (m * 2 ^ b))
+/-- Membership in the shifted-Hankel target after splitting the data prefix from the visible
+seed suffix is the quadratic form selected by that suffix. -/
+theorem mem_shiftedHankelTarget_append_iff (x : BitString (m * 2 ^ b))
     (z : BitString (m * b + (m + m - 1 + u))) :
     Fin.append x z ∈ shiftedHankelTarget m b u ↔
       BitString.quadForm (shiftedHankelMatrix m b u z) x :=
     by simp [shiftedHankelTarget, Function.comp_def]
 
-private theorem abs_correlation_shiftedHankelTarget_le_of_unread_aux {σ : Signature}
-    (c : Circuit σ (m * 2 ^ b + (m * b + (m + m - 1 + u))) 1)
-    (I : Interpretation σ Bool) (Acc : Set Bool)
-    {ε R : ℝ} (hε : 0 ≤ ε) (r d : ℕ)
+private theorem abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_aux
+    {T : Set (BitString (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    {R : Set (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    (hdep : DependsOn (· ∈ T) R)
+    {ε E : ℝ} (hε : 0 ≤ ε) (r d : ℕ)
     (hd : d ≤ m * 2 ^ b / 2)
     (hunread : d ≤ (Fin.castAdd (m * b + (m + m - 1 + u)) ⁻¹'
-      (Compiler.network c I fun _ => Acc).read)ᶜ.ncard)
+      R)ᶜ.ncard)
     (hgap : 2 ≤ ε ^ 2 * 2 ^ (2 ^ b * r))
     (hb : ∀ X : Set (Fin (m * 2 ^ b)), X.ncard = d → d ≤ Xᶜ.ncard →
       ({z | (shiftedHankelMatrix m b u z + (shiftedHankelMatrix m b u z)ᵀ).cutRank X <
-        2 ^ b * r}.ncard : ℝ) ≤ (2 : ℝ) ^ (m * b + (m + m - 1 + u)) * R) :
-    |correlation (shiftedHankelTarget m b u) {x | c.eval I x 0 ∈ Acc}| ≤ ε + R := by
+        2 ^ b * r}.ncard : ℝ) ≤ (2 : ℝ) ^ (m * b + (m + m - 1 + u)) * E) :
+    |correlation (shiftedHankelTarget m b u) T| ≤ ε + E := by
   obtain ⟨X, hx, he⟩ := exists_subset_card_eq hunread
   have hc : X.ncard + Xᶜ.ncard = m * 2 ^ b := (ncard_add_ncard_compl X).trans (Nat.card_fin _)
-  refine (abs_correlation_le_of_seededCut c I Acc ∅ X (by simp)
-    (fun _ hi hiX => hx hiX hi.1) _ _ shiftedHankelTarget_append hε (ρ := 2 ^ b * r)
-    (by simpa using hgap)).trans (add_le_add le_rfl ?_)
-  rw [div_le_iff₀ (by positivity), mul_comm (_ : ℝ) ((2 : ℝ) ^ (m * b + (m + m - 1 + u)))]
-  exact hb X he (by omega)
+  let Q := shiftedHankelMatrix m b u
+  let B := {z | (Q z + (Q z)ᵀ).cutRank X < 2 ^ b * r}
+  refine (abs_correlation_le_of_append_of_average (shiftedHankelTarget m b u) T B
+    (fun _ => 0) (ε := 0) (fun _ => le_rfl) hε (by simp) ?_).trans ?_
+  · intro z hz
+    simp only [zero_add, mem_shiftedHankelTarget_append_iff]
+    apply abs_le_of_sq_le_sq _ hε
+    apply le_of_mul_le_mul_right _ (by positivity : (0 : ℝ) < 2 ^ (Q z + (Q z)ᵀ).cutRank X)
+    refine (sq_correlation_quadForm_mul_le_of_dependsOn (Q z) _ (D := X) ?_).trans
+      (hgap.trans ?_)
+    · intro x y hxy
+      exact hdep (eqOn_append_right_of_eqOn_preimage z
+        (fun i hi => hxy i (fun hiX => hx hiX hi)))
+    · exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) (le_of_not_gt hz))
+        (sq_nonneg _)
+  · rw [zero_add]
+    apply add_le_add le_rfl
+    rw [div_le_iff₀ (by positivity),
+      mul_comm (_ : ℝ) ((2 : ℝ) ^ (m * b + (m + m - 1 + u)))]
+    simpa [B, Q] using hb X he (by omega)
+
+/-- Multiplicative sparse-cut shifted-Hankel bound for an arbitrary predicate depending
+only on `R`. This is the reusable form underlying the circuit-specific unread bound. -/
+theorem abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_mul
+    {T : Set (BitString (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    {R : Set (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    (hdep : DependsOn (· ∈ T) R) {ε : ℝ} (hε : 0 ≤ ε) (r t d : ℕ)
+    (hd : d ≤ m * 2 ^ b / 2)
+    (hunread : d ≤ (Fin.castAdd (m * b + (m + m - 1 + u)) ⁻¹' R)ᶜ.ncard)
+    (hsize : (2 * (r + t) : ℝ) * (2 : ℝ) ^ b ≤ d)
+    (hgap : 2 ≤ ε ^ 2 * 2 ^ (2 ^ b * r)) :
+    |correlation (shiftedHankelTarget m b u) T| ≤
+      ε + 2 ^ b * (2 * Real.exp (-(↑(r + t) : ℝ) / 4) + (2 ^ t)⁻¹) :=
+  abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_aux hdep hε r d hd hunread hgap
+    fun X he hXc => ncard_bad_shiftedHankel_seeds_mul_le (u := u) X r t
+      (by exact_mod_cast he.symm ▸ hsize) (by exact_mod_cast hsize.trans (Nat.cast_le.mpr hXc))
+
+/-- Shifted-Hankel unread-coordinate bound for an arbitrary predicate depending only
+on `R`. This separates the analytic estimate from any particular circuit compiler. -/
+theorem abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread
+    {T : Set (BitString (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    {R : Set (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u))))}
+    (hdep : DependsOn (· ∈ T) R)
+    {γ ε : ℝ} (hγ : 0 ≤ γ) (hε : 0 ≤ ε) (r t d : ℕ)
+    (hd : d ≤ m * 2 ^ b / 2)
+    (hunread : d ≤ (Fin.castAdd (m * b + (m + m - 1 + u)) ⁻¹' R)ᶜ.ncard)
+    (hsize : (↑(r + t) + m * γ) * (2 : ℝ) ^ b ≤ d)
+    (hgap : 2 ≤ ε ^ 2 * 2 ^ (2 ^ b * r)) :
+    |correlation (shiftedHankelTarget m b u) T| ≤
+      ε + 2 ^ b * (2 * Real.exp (-2 * m * γ ^ 2) + (2 ^ t)⁻¹) :=
+  abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_aux hdep hε r d hd hunread hgap
+    fun X he hXc => ncard_bad_shiftedHankel_seeds_le (u := u) X hγ r t
+      (he.symm ▸ hsize) (hsize.trans (Nat.cast_le.mpr hXc))
 
 /-- Multiplicative sparse-cut version of
 `abs_correlation_shiftedHankelTarget_le_of_unread`. If the circuit leaves at least
@@ -212,9 +264,12 @@ theorem abs_correlation_shiftedHankelTarget_le_of_unread_mul {σ : Signature}
     (hgap : 2 ≤ ε ^ 2 * 2 ^ (2 ^ b * r)) :
     |correlation (shiftedHankelTarget m b u) {x | c.eval I x 0 ∈ Acc}| ≤
       ε + 2 ^ b * (2 * Real.exp (-(↑(r + t) : ℝ) / 4) + (2 ^ t)⁻¹) :=
-  abs_correlation_shiftedHankelTarget_le_of_unread_aux c I Acc hε r (2 * (r + t) * 2 ^ b)
-    hsize hunread hgap fun X he hXc =>
-      ncard_bad_shiftedHankel_seeds_mul_le (u := u) X r t he.ge hXc
+  by
+    simpa only [accepted_network_eq_eval] using
+      abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_mul
+        (Compiler.network c I fun _ => Acc).dependsOn_read hε r t (2 * (r + t) * 2 ^ b)
+          hsize hunread (by exact_mod_cast le_rfl :
+            (2 * (r + t) : ℝ) * (2 : ℝ) ^ b ≤ (2 * (r + t) * 2 ^ b : ℕ)) hgap
 
 /-- If the circuit leaves enough data positions unread, use them as one side of
 the cut. This needs no bound on the circuit's layout width. -/
@@ -229,9 +284,10 @@ theorem abs_correlation_shiftedHankelTarget_le_of_unread {σ : Signature}
     (hgap : 2 ≤ ε ^ 2 * 2 ^ (2 ^ b * r)) :
     |correlation (shiftedHankelTarget m b u) {x | c.eval I x 0 ∈ Acc}| ≤
       ε + 2 ^ b * (2 * Real.exp (-2 * m * γ ^ 2) + (2 ^ t)⁻¹) :=
-  abs_correlation_shiftedHankelTarget_le_of_unread_aux c I Acc hε r d hd hunread hgap
-    fun X he hXc => ncard_bad_shiftedHankel_seeds_le (u := u) X hγ r t
-      (he.symm ▸ hsize) (hsize.trans (Nat.cast_le.mpr hXc))
+  by
+    simpa only [accepted_network_eq_eval] using
+      abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread
+        (Compiler.network c I fun _ => Acc).dependsOn_read hγ hε r t d hd hunread hsize hgap
 
 /-- A layout bound with `m * b + (m + m - 1 + u)` visible suffix bits.
 The layout of the full circuit is chosen before the seed is fixed. -/
@@ -253,7 +309,7 @@ theorem abs_correlation_shiftedHankelTarget_le {σ : Signature}
     apply Nat.le_floor
     exact ncard_bad_shiftedHankel_seeds_le (u := u) X hγ r t (hx.symm ▸ hsize)
       (hsize.trans (Nat.cast_le.mpr (by omega)))
-  refine (abs_correlation_le_of_seededLayout c I Acc π _ _ shiftedHankelTarget_append
+  refine (abs_correlation_le_of_seededLayout c I Acc π _ _ mem_shiftedHankelTarget_append_iff
     (Nat.div_le_self _ _) hb hε hgap).trans (add_le_add le_rfl ?_)
   change _ / (2 : ℝ) ^ k ≤ D
   rw [div_le_iff₀ (by positivity), mul_comm D]
