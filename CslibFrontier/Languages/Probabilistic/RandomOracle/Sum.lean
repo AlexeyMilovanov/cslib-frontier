@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Languages.Probabilistic.Sum
-import CslibFrontier.Languages.Probabilistic.Simulation
 
 /-!
 # Random-oracle caches on a sum of interfaces
@@ -103,35 +102,39 @@ theorem Cache.update_sum_inr (c₁ : Cache spec₁) (c₂ : Cache spec₂) (q : 
     · subst h; simp
     · simp [Function.update_of_ne h, Function.update_of_ne (Sum.inr_injective.ne h)]
 
+private theorem answer_sum_side {ι ι' : Type u} [DecidableEq ι] [DecidableEq ι']
+    {spec' : OracleSpec.{u, u} ι'} (d' : (q : ι') → PMF (spec' q))
+    (inj : ι → ι') (mapCache : Cache (fun q => spec' (inj q)) → Cache spec')
+    (c : Cache (fun q => spec' (inj q))) (q : ι)
+    (hc : mapCache c (inj q) = c q)
+    (hupd : ∀ v, Function.update (mapCache c) (inj q) (some v) =
+      mapCache (Function.update c q (some v))) :
+    answer d' (inj q) (mapCache c) =
+      (answer (fun q => d' (inj q)) q c).map fun z => (z.1, mapCache z.2) := by
+  cases h : c q with
+  | none =>
+    rw [answer_of_none (fun q => d' (inj q)) c q h,
+      answer_of_none d' (mapCache c) (inj q) (hc.trans h), PMF.map_comp]
+    exact congrArg (PMF.map · (d' (inj q))) (funext fun v => Prod.ext rfl (hupd v))
+  | some v =>
+    rw [answer_of_some (fun q => d' (inj q)) c q v h,
+      answer_of_some d' (mapCache c) (inj q) v (hc.trans h), PMF.pure_map]
+
 /-- A lazy call on the left side of a joined cache is a lazy call on the left cache. -/
 theorem answer_sum_inl (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι₂) → PMF (spec₂ q))
     (c₁ : Cache spec₁) (c₂ : Cache spec₂) (q : ι₁) :
     answer (OracleComp.sumHandler d₁ d₂) (.inl q) (Cache.sum c₁ c₂) =
-      (answer d₁ q c₁).map fun z => (z.1, Cache.sum z.2 c₂) := by
-  cases h : c₁ q with
-  | none =>
-    rw [answer_of_none d₁ c₁ q h,
-      answer_of_none (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inl q) h, PMF.map_comp]
-    exact congrArg (PMF.map · (d₁ q))
-      (funext fun v => Prod.ext rfl (Cache.update_sum_inl c₁ c₂ q v))
-  | some v =>
-    rw [answer_of_some d₁ c₁ q v h,
-      answer_of_some (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inl q) v h, PMF.pure_map]
+      (answer d₁ q c₁).map fun z => (z.1, Cache.sum z.2 c₂) :=
+  answer_sum_side (OracleComp.sumHandler d₁ d₂) Sum.inl (Cache.sum · c₂) c₁ q rfl
+    (Cache.update_sum_inl c₁ c₂ q)
 
 /-- A lazy call on the right side of a joined cache is a lazy call on the right cache. -/
 theorem answer_sum_inr (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι₂) → PMF (spec₂ q))
     (c₁ : Cache spec₁) (c₂ : Cache spec₂) (q : ι₂) :
     answer (OracleComp.sumHandler d₁ d₂) (.inr q) (Cache.sum c₁ c₂) =
-      (answer d₂ q c₂).map fun z => (z.1, Cache.sum c₁ z.2) := by
-  cases h : c₂ q with
-  | none =>
-    rw [answer_of_none d₂ c₂ q h,
-      answer_of_none (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inr q) h, PMF.map_comp]
-    exact congrArg (PMF.map · (d₂ q))
-      (funext fun v => Prod.ext rfl (Cache.update_sum_inr c₁ c₂ q v))
-  | some v =>
-    rw [answer_of_some d₂ c₂ q v h,
-      answer_of_some (OracleComp.sumHandler d₁ d₂) (Cache.sum c₁ c₂) (.inr q) v h, PMF.pure_map]
+      (answer d₂ q c₂).map fun z => (z.1, Cache.sum c₁ z.2) :=
+  answer_sum_side (OracleComp.sumHandler d₁ d₂) Sum.inr (Cache.sum c₁) c₂ q rfl
+    (Cache.update_sum_inr c₁ c₂ q)
 
 end Cache
 

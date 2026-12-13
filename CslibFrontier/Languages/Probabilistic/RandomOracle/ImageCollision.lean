@@ -31,9 +31,8 @@ answers. -/
   ∃ e ∈ cache, ∃ e' ∈ cache, e.1 ≠ e'.1 ∧ φ e.1 = φ e'.1
 
 instance [DecidableEq M] [DecidableEq Y] (φ : M → Y) (cache : List (M × Z)) :
-    Decidable (HasImageCollision φ cache) := by
-  unfold HasImageCollision
-  infer_instance
+    Decidable (HasImageCollision φ cache) :=
+  inferInstanceAs (Decidable (∃ e ∈ cache, ∃ e' ∈ cache, e.1 ≠ e'.1 ∧ φ e.1 = φ e'.1))
 
 /-- `HasImageCollision` depends only on the list of cached queries. -/
 theorem hasImageCollision_iff (φ : M → Y) (cache : List (M × Z)) :

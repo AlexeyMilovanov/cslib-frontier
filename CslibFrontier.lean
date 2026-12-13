@@ -5023,6 +5023,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.Concrete
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
 public import CslibFrontier.Crypto.Computational.Paillier.Statistical
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Packing
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday
 public import CslibFrontier.Computability.TreeEval.Encoding
 public import CslibFrontier.Foundations.Data.List.IdxOfIdentification
 public import CslibFrontier.GameTheory.RandomAssignment.RandomSerialDictatorship

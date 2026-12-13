@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday -- shake: keep
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -18,28 +17,21 @@ import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Random-oracle min-entropy programming and birthday collision bounds
+# Random-oracle min-entropy programming bounds
 
-Two quantitative patterns recur throughout random-oracle security proofs:
+An oracle handler (such as a Fiat–Shamir signer or NIZK simulator) samples pre-challenge coins
+`ts` whose hash query `point req ts` has guessing probability at most `δ`, and programs
+`(point req ts) ↦ c` with a fresh `c ← dist` instead of querying the lazy random oracle
+`memoize (fun _ => dist)`. By `withBadFlag` and the two-cost triangular union bound
+`OracleComp.toOuterMeasure_bad_choose_two_cost_le`, an adaptive program making at most `q_S`
+programming calls and `q_H` direct random-oracle calls hits an already-cached point during
+programming with probability at most `(q_S * cache.length + q_S * q_H + q_S.choose 2) * δ` (hence
+`(q_S * q_H + q_S.choose 2) * δ ≤ q_S * (q_S + q_H) * δ` from an empty cache), bounding the
+`CloseTo` distance between lazy and programmed executions for both `OracleComp` and
+`ProbOracleComp.runWith`.
 
-1. **Min-entropy programming (`toOuterMeasure_exists_mem_fst_eq_le`, `lazyProgramHandler`,
-   `overwriteProgramHandler`)**: an oracle handler (such as a Fiat–Shamir signer or NIZK simulator)
-   samples pre-challenge coins `ts` whose hash query `point req ts` has guessing probability at most
-   `δ`, and programs `(point req ts) ↦ c` with a fresh `c ← dist` instead of querying the lazy
-   random oracle `memoize (fun _ => dist)`. By `withBadFlag` and the two-cost triangular union bound
-   `OracleComp.toOuterMeasure_bad_choose_two_cost_le`, an adaptive program making at most `q_S`
-   programming calls and `q_H` direct random-oracle calls hits an already-cached point during
-   programming with probability at most `(q_S * cache.length + q_S * q_H + q_S.choose 2) * δ` (hence
-   `(q_S * q_H + q_S.choose 2) * δ ≤ q_S * (q_S + q_H) * δ` from an empty cache), bounding the
-   `CloseTo` distance between lazy and programmed executions for both `OracleComp` and
-   `ProbOracleComp.runWith`.
-2. **Random-function output-collision birthday bound (`HasOutputCollision`,
-   `toOuterMeasure_collision_memoize_uniform_le`,
-   `toOuterMeasure_hasOutputCollision_memoize_uniform_le`)**: an adaptive `q`-query `OracleComp` or
-   `ProbOracleComp` interacting with `memoize (fun _ => PMF.uniformOfFintype Digest)` from an empty
-   cache observes two distinct queried keys with the same digest (`HasOutputCollision`, equivalent
-   on duplicate-free key caches to `¬(cache.map Prod.snd).Nodup`) with probability at most
-   `q.choose 2 / Fintype.card Digest`.
+Output-collision birthday bounds (`HasOutputCollision`) are in
+`CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday` (re-exported here).
 
 ## Main definitions
 
@@ -47,8 +39,6 @@ Two quantitative patterns recur throughout random-oracle security proofs:
   `Cslib.RandomOracle.flaggedLazyProgramHandler`,
   `Cslib.RandomOracle.flaggedOverwriteProgramHandler`: two-channel lazy vs. fresh-overwrite
   random-oracle programming handlers and their monotone-flag collision wrappers.
-* `Cslib.RandomOracle.HasOutputCollision`: existence of two cache entries with distinct keys and
-  equal digests.
 
 ## Main results
 
@@ -69,15 +59,6 @@ Two quantitative patterns recur throughout random-oracle security proofs:
   `Cslib.RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`,
   `Cslib.RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler`: adaptive
   random-oracle programming collision and `CloseTo` bounds for `OracleComp` and `ProbOracleComp`.
-* `Cslib.RandomOracle.nodup_fst_of_mem_support_run_memoize`,
-  `Cslib.RandomOracle.hasOutputCollision_iff_not_nodup_snd`,
-  `Cslib.RandomOracle.toOuterMeasure_not_nodup_snd_memoize_le`,
-  `Cslib.RandomOracle.toOuterMeasure_not_nodup_snd_runWith_memoize_le`,
-  `Cslib.RandomOracle.toOuterMeasure_collision_memoize_uniform_le`,
-  `Cslib.RandomOracle.toOuterMeasure_collision_runWith_memoize_uniform_le`,
-  `Cslib.RandomOracle.toOuterMeasure_hasOutputCollision_memoize_uniform_le`,
-  `Cslib.RandomOracle.toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le`: `q`-query
-  random-oracle output-collision birthday bounds.
 
 ## References
 
@@ -703,162 +684,5 @@ theorem closeTo_runWith_lazyProgramHandler_overwriteProgramHandler
     (choose_two_bound_le_mul q_S cache.length q_H δ)
 
 end Programming
-
-/-! ### Random-function output-collision birthday bounds -/
-
-section Birthday
-
-/-- A random-oracle association-list cache contains an *output collision* when two entries with
-distinct keys map to the same digest. -/
-@[expose] def HasOutputCollision {Query Digest : Type*} (cache : List (Query × Digest)) : Prop :=
-  ∃ e₁ ∈ cache, ∃ e₂ ∈ cache, e₁.1 ≠ e₂.1 ∧ e₁.2 = e₂.2
-
-/-- `memoize` preserves key distinctness `(cache.map Prod.fst).Nodup` across every adaptive
-execution, because cache hits reuse existing entries without prepending a duplicate key. -/
-theorem nodup_fst_of_mem_support_run_memoize {Query Digest α : Type}
-    [BEq Query] [LawfulBEq Query] (distribution : Query → PMF Digest)
-    (program : OracleComp (fun _ : Query => Digest) α)
-    {cache cache' : List (Query × Digest)} (hcache : (cache.map Prod.fst).Nodup)
-    {result : α}
-    (hmem : (result, cache') ∈ ((interpret (memoize distribution) program).run cache).support) :
-    (cache'.map Prod.fst).Nodup :=
-  run_interpret_invariant (memoize distribution) (fun c => (c.map Prod.fst).Nodup)
-    (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize distribution q hc hstep)
-    program cache hcache result cache' hmem
-
-/-- On any cache with distinct keys (`(cache.map Prod.fst).Nodup`), `HasOutputCollision cache` is
-equivalent to `¬(cache.map Prod.snd).Nodup`. -/
-theorem hasOutputCollision_iff_not_nodup_snd {Query Digest : Type*}
-    {cache : List (Query × Digest)} (hfst : (cache.map Prod.fst).Nodup) :
-    HasOutputCollision cache ↔ ¬(cache.map Prod.snd).Nodup := by
-  rw [List.nodup_map_iff_inj_on (hfst.of_map Prod.fst)]
-  have hinj := (List.nodup_map_iff_inj_on (hfst.of_map Prod.fst)).mp hfst
-  refine ⟨fun ⟨e₁, he₁, e₂, he₂, hne, heq⟩ h => hne (congrArg Prod.fst (h e₁ he₁ e₂ he₂ heq)),
-    fun h => ?_⟩
-  push Not at h
-  obtain ⟨e₁, he₁, e₂, he₂, heq, hne⟩ := h
-  exact ⟨e₁, he₁, e₂, he₂, fun hk => hne (hinj e₁ he₁ e₂ he₂ hk), heq⟩
-
-private theorem step_not_nodup_snd_memoize_le {Query Digest : Type} [BEq Query]
-    (dist : PMF Digest) {δ : ℝ≥0∞} (hdist : ∀ y, dist y ≤ δ)
-    (key : Query) (cache : List (Query × Digest)) (hgood : ¬¬(cache.map Prod.snd).Nodup) :
-    (memoize (fun _ => dist) key cache).toOuterMeasure
-      {x | ¬(x.2.map Prod.snd).Nodup} ≤ cache.length * δ := by
-  have hnodup := not_not.mp hgood
-  cases hlookup : cache.lookup key with
-  | some v =>
-    simp [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, hnodup]
-  | none =>
-    have hmap : (dist >>= fun y => pure (y, (key, y) :: cache)) =
-        dist.map fun y => (y, (key, y) :: cache) := PMF.bind_pure_comp _ dist
-    rw [memoize_of_none _ _ _ hlookup, hmap, PMF.toOuterMeasure_map_apply]
-    have hsub : (fun y => (y, (key, y) :: cache)) ⁻¹' {x | ¬(x.2.map Prod.snd).Nodup} ⊆
-        {y | ∃ e' ∈ cache.map Prod.swap, e'.1 = id y} := fun y hy => by
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp
-        (Classical.not_not.mp fun hnot => hy (List.nodup_cons.mpr ⟨hnot, hnodup⟩))
-      exact ⟨e.swap, List.mem_map_of_mem he, rfl⟩
-    refine (MeasureTheory.measure_mono hsub).trans ?_
-    simpa only [List.length_map] using toOuterMeasure_exists_mem_fst_eq_le (f := id)
-      (by simpa only [PMF.map_id] using hdist) (cache.map Prod.swap)
-
-/-- **Min-entropy random-oracle output-collision bound (`OracleComp`)**: if `∀ y, dist y ≤ δ` and
-`program` makes at most `q` queries starting from `cache` with `(cache.map Prod.snd).Nodup`, then
-`¬(cache'.map Prod.snd).Nodup` occurs with probability at most
-`(q * cache.length + q.choose 2) * δ`. -/
-theorem toOuterMeasure_not_nodup_snd_memoize_le {Query Digest α : Type} [BEq Query]
-    (dist : PMF Digest) {δ : ℝ≥0∞} (hdist : ∀ y, dist y ≤ δ)
-    {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q)
-    {cache : List (Query × Digest)} (hcache : (cache.map Prod.snd).Nodup) :
-    ((interpret (memoize (fun _ => dist)) program).run cache).toOuterMeasure
-      {x | ¬(x.2.map Prod.snd).Nodup} ≤ (q * cache.length + q.choose 2 : ℕ) * δ :=
-  OracleComp.toOuterMeasure_bad_choose_two_le
-    (bad := fun c : List (Query × Digest) => ¬(c.map Prod.snd).Nodup) List.length δ
-    (step_not_nodup_snd_memoize_le dist hdist)
-    (fun key c _ _ hx _ => length_le_of_mem_support_memoize _ key c hx)
-    hq (not_not.mpr hcache)
-
-/-- **Min-entropy random-oracle output-collision bound (`ProbOracleComp.runWith`)**: lifts
-`toOuterMeasure_not_nodup_snd_memoize_le` to adversaries with private randomness. -/
-theorem toOuterMeasure_not_nodup_snd_runWith_memoize_le {Query Digest α : Type} [BEq Query]
-    (dist : PMF Digest) {δ : ℝ≥0∞} (hdist : ∀ y, dist y ≤ δ)
-    {program : ProbOracleComp (fun _ : Query => Digest) α} {q : ℕ}
-    (hq : program.IsQueryBounded q)
-    {cache : List (Query × Digest)} (hcache : (cache.map Prod.snd).Nodup) :
-    (ProbOracleComp.runWith (memoize (fun _ => dist)) program cache).toOuterMeasure
-      {x | ¬(x.2.map Prod.snd).Nodup} ≤ (q * cache.length + q.choose 2 : ℕ) * δ :=
-  ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (bad := fun c : List (Query × Digest) => ¬(c.map Prod.snd).Nodup) List.length δ
-    (step_not_nodup_snd_memoize_le dist hdist)
-    (fun key c _ _ hx _ => length_le_of_mem_support_memoize _ key c hx)
-    hq (not_not.mpr hcache)
-
-/-- **Random-oracle birthday bound (`OracleComp`, `Nodup` form)**: a `q`-query adaptive program
-against `memoize (fun _ => PMF.uniformOfFintype Digest)` starting from `[]` produces duplicate
-stored digests with probability at most `q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_collision_memoize_uniform_le {Query Digest α : Type} [BEq Query]
-    [Fintype Digest] [Nonempty Digest]
-    {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q) :
-    ((interpret (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program).run
-      []).toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  have h := toOuterMeasure_not_nodup_snd_memoize_le (PMF.uniformOfFintype Digest)
-    (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
-  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using h
-
-/-- **Random-oracle birthday bound (`ProbOracleComp.runWith`, `Nodup` form)**: a `q`-query adaptive
-randomized program against `memoize (fun _ => PMF.uniformOfFintype Digest)` starting from `[]`
-produces duplicate stored digests with probability at most `q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_collision_runWith_memoize_uniform_le {Query Digest α : Type} [BEq Query]
-    [Fintype Digest] [Nonempty Digest]
-    {program : ProbOracleComp (fun _ : Query => Digest) α} {q : ℕ}
-    (hq : program.IsQueryBounded q) :
-    (ProbOracleComp.runWith (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program
-      []).toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  have h := toOuterMeasure_not_nodup_snd_runWith_memoize_le (PMF.uniformOfFintype Digest)
-    (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
-  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using h
-
-private theorem toOuterMeasure_hasOutputCollision_eq_not_nodup_snd {Query Digest α : Type}
-    (μ : PMF (α × List (Query × Digest)))
-    (hnodup : ∀ res cache', (res, cache') ∈ μ.support → (cache'.map Prod.fst).Nodup) :
-    μ.toOuterMeasure {x | HasOutputCollision x.2} =
-      μ.toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} :=
-  Cslib.Probability.PMF.toOuterMeasure_congr_on_support μ fun ⟨res, cache'⟩ hmem =>
-    hasOutputCollision_iff_not_nodup_snd (hnodup res cache' hmem)
-
-/-- **Random-oracle birthday bound (`OracleComp`, distinct-key `HasOutputCollision` form)**: a
-`q`-query adaptive program against `memoize (fun _ => PMF.uniformOfFintype Digest)` from `[]`
-observes two distinct queried keys with the same digest with probability at most
-`q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_hasOutputCollision_memoize_uniform_le {Query Digest α : Type}
-    [BEq Query] [LawfulBEq Query] [Fintype Digest] [Nonempty Digest]
-    {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q) :
-    ((interpret (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program).run
-      []).toOuterMeasure {x | HasOutputCollision x.2} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun _ _ hmem =>
-    nodup_fst_of_mem_support_run_memoize _ program (cache := []) List.nodup_nil hmem]
-  exact toOuterMeasure_collision_memoize_uniform_le hq
-
-/-- **Random-oracle birthday bound (`ProbOracleComp.runWith`, distinct-key `HasOutputCollision`
-form)**: a `q`-query adaptive randomized program against
-`memoize (fun _ => PMF.uniformOfFintype Digest)` from `[]` observes two distinct queried keys with
-the same digest with probability at most `q.choose 2 / Fintype.card Digest`. -/
-theorem toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le {Query Digest α : Type}
-    [BEq Query] [LawfulBEq Query] [Fintype Digest] [Nonempty Digest]
-    {program : ProbOracleComp (fun _ : Query => Digest) α} {q : ℕ}
-    (hq : program.IsQueryBounded q) :
-    (ProbOracleComp.runWith (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program
-      []).toOuterMeasure {x | HasOutputCollision x.2} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun res cache' hmem =>
-    ProbOracleComp.runWith_invariant (memoize (fun _ => PMF.uniformOfFintype Digest))
-      (fun c => (c.map Prod.fst).Nodup)
-      (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize _ q hc hstep)
-      program [] List.nodup_nil res cache' hmem]
-  exact toOuterMeasure_collision_runWith_memoize_uniform_le hq
-
-end Birthday
 
 end Cslib.RandomOracle

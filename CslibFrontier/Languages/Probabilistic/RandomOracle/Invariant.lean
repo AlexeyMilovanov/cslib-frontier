@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -48,7 +47,7 @@ initial association lists without requiring `Nodup` keys or support invariants.
   deterministic replay for `memoize` on arbitrary initial traces.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

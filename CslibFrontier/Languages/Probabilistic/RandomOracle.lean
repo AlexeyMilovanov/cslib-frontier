@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Memoize
 public import CslibFrontier.Probability.Product
 
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Semantics
 
 /-!
 # Lazy sampling of random functions
@@ -55,7 +54,7 @@ Adapted from Languages/Probabilistic/RandomOracle.lean on the cslib `crypto` bra
 monad morphisms.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.RandomOracle
 
@@ -69,7 +68,8 @@ variable {Query : Type u} {Response : Query → Type u} {α : Type u}
 abbrev Cache (Response : Query → Type u) := (q : Query) → Option (Response q)
 
 /-- Return a cached answer, or sample and store one fresh answer. -/
-noncomputable def answer [DecidableEq Query] (distribution : (q : Query) → PMF (Response q))
+@[expose] noncomputable def answer [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q))
     (q : Query) : StateT (Cache Response) PMF (Response q) := fun cache =>
   match cache q with
   | some value => PMF.pure (value, cache)
@@ -180,7 +180,7 @@ theorem memoize_cache_bounds (distribution : Query → PMF Value)
 
 /-- Interpret a finite association list as a partial function. The first occurrence of a key
 determines its value, so arbitrary initial lists are supported without a uniqueness invariant. -/
-def ofList (cache : List (Query × Value)) : Cache (fun _ : Query => Value) :=
+@[expose] def ofList (cache : List (Query × Value)) : Cache (fun _ : Query => Value) :=
   fun q => cache.lookup q
 
 /-- The empty list represents the empty cache. -/
@@ -244,7 +244,7 @@ section Finite
 variable [Fintype Query] [∀ q, Finite (Response q)]
 
 /-- Independently fill all missing entries while retaining the previously assigned answers. -/
-noncomputable def complete (distribution : (q : Query) → PMF (Response q))
+@[expose] noncomputable def complete (distribution : (q : Query) → PMF (Response q))
     (cache : Cache Response) : PMF ((q : Query) → Response q) :=
   PMF.pi (fun q => (cache q).elim (distribution q) PMF.pure)
 
@@ -442,7 +442,7 @@ theorem eval_run_interpret_memoize_eq_eager [Fintype Key] [Finite Value]
   simpa only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, ofList_nil] using h
 
 /-- Lift a stateful computation on a component cache `C` into a composite state `S`. -/
-def zoomStateT {S C α : Type} {m : Type → Type} [Monad m]
+@[expose] def zoomStateT {S C α : Type} {m : Type → Type} [Monad m]
     (get : S → C) (set : S → C → S) (act : StateT C m α) : StateT S m α := fun s => do
   let (a, c') ← act (get s)
   return (a, set s c')
