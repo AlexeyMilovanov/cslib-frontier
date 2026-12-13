@@ -8277,6 +8277,7 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput.Basic
 public import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityAndHypergrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Equality
 public import CslibFrontier.Crypto.Protocols.FNPPSI.Security
+public import CslibFrontier.Crypto.Protocols.FuzzyMapping.LpThreshold
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 public import CslibFrontier.Crypto.Computational.GMW.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Instance
