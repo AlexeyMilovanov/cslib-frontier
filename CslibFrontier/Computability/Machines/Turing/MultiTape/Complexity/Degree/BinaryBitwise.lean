@@ -99,15 +99,17 @@ theorem natXor :
     congrArg encNat <| Nat.eq_of_testBit_eq fun i => by
       rw [Nat.testBit_bitwise rfl, Nat.testBit_xor]
 
+/-- Convert a unary input to binary in linear time and space. -/
+theorem unaryToNat : ComputableInDegree (fun n : ℕ => n) encUnary encNat 1 1 :=
+  ComputableInO.unaryToNat.computableInDegree
+    ⟨1, fun _ => by simp [encUnary_apply]⟩ ⟨1, fun _ => by simp [encUnary_apply]⟩ le_rfl
+
 /-- Compare in binary before writing the smaller number in unary. -/
 theorem binaryMinUnary :
     ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2)
       (encProd encUnary encNat) encUnary 1 1 := by
-  have hconv : ComputableInDegree (fun n : ℕ => n) encUnary encNat 1 1 :=
-    ComputableInO.unaryToNat.computableInDegree
-      ⟨1, fun _ => by simp [encUnary_apply]⟩ ⟨1, fun _ => by simp [encUnary_apply]⟩ le_rfl
   have hl : ComputableInDegree (fun p : ℕ × ℕ => p.1) (encProd encUnary encNat) encNat 1 1 :=
-    (hconv.comp (fst encUnary encNat)).mono
+    (unaryToNat.comp (fst encUnary encNat)).mono
   have hr := snd encUnary encNat
   have hc := natLt.comp (hl.prod hr)
   have hm : ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2)

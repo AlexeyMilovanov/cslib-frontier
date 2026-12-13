@@ -16971,6 +16971,7 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.Unit
 public import CslibFrontier.Foundations.NumberTheory.ModularWeights
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Sentinel
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
+public import CslibFrontier.Computability.WordRAM.ExactDegree
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.GridSampling
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
 public import CslibFrontier.DataStructure.BPlusTree.NodeAccess.Basic
