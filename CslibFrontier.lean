@@ -4132,6 +4132,7 @@ public import CslibFrontier.Computability.Communication.Asymmetric.Richness
 public import CslibFrontier.GameTheory.Mechanism.Scheduling.UnrelatedMachines
 public import CslibFrontier.Probability.PMF.Bind
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
+public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.TreeCubeLowerBound
 public import CslibFrontier.GameTheory.Congestion.WeightedAffine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayTraversal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
@@ -7364,6 +7365,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.LineTest
 public import CslibFrontier.Foundations.Combinatorics.BinomialTail
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ContractSpec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
+public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.FractionalCovering
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSExistence
 public import CslibFrontier.Computability.Complexity.BkSequencePolyTime
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG
@@ -14815,6 +14817,7 @@ public import CslibFrontier.MachineLearning.PACBayes.Basic
 public import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 public import CslibFrontier.Crypto.Protocols.UndeniableSig.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.BankScalar
+public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.FractionalLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Invisible
 public import CslibFrontier.Computability.Complexity.Classes.EXP.SuccinctTableau
@@ -15098,6 +15101,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature.Routed
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.HalfspacePRG.QuantileROBP
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Certificates
 public import CslibFrontier.Computability.Languages.ControlledGrammar.RegularControl
+public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.RandomizedSetCover
 public import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Derandomization
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
