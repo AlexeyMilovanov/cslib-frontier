@@ -661,58 +661,68 @@ the birthday probability of the 512-bit mask seeds. The reference game still com
 commitment digests and sparse challenges using the shared FIPS hash stream. -/
 theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n m : ℕ} (ha : 528 ≤ a) (hb : 32 * (s.params.γ₁.log2 + 1) ≤ b)
-    (hn : C.SigningCallsLe n) (hsize : n ≤ 2 ^ 512) (hm : C.XofCallsLe m) :
+    (hn : C.SigningCallsLe n) (hm : C.XofCallsLe m) :
     (Game.succProbability (C.privateMaskSeedGame s base a b) : ℝ) ≤
       (√(Game.succProbability (C.freshExpansionGame s base a b) : ℝ) +
         2 * m * √(n / 2 ^ 512)) ^ 2 + 2 * n / 2 ^ 512 +
         ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 513 := by
-  let _ := maskSeedEmbedding hsize
-  let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
-  let ideal := C.freshExpansionGame s base a b
-  let shared := C.maskExpansionGame s base (b := b) ha hsize
-  let middle := expansionSetup (n := n) fun (T₁ T₂ : Xofs.PrefixTable a b) rows seed =>
-    let H := base.withPrefixTables T₁ T₂
-    tapes.bind fun t => C.expansionScore (maskStreams base ha t T₁ T₂ rows) H s seed
-      (List.ofFn (slotRow hb rows))
-  have collide : dist (C.privateMaskSeedGame s base a b) shared ≤ _ :=
-    C.dist_privateMaskSeedGame_maskExpansionGame s base ha hn hsize
-  have setup : (Game.advantage shared middle : ℝ) ≤ 2 * n / 2 ^ 512 := by
-    have reord : shared = expansionSetup (a := a) (b := b) (n := n) fun T₁ T₂ rows seed =>
-        tapes.bind fun t =>
-          let G := maskStreams base ha t T₁ T₂ rows
-          scoreTranscript G s SignedMatrixTrial.newDigestWin (G.keyGen s seed)
-            (fun keys => C.seedTapeTranscript G s keys (List.ofFn t)) := by
-      simp only [shared, maskExpansionGame, maskTapeScore, expansionSetup]
-      pmf_swap
-    rw [reord]
-    simp only [middle, expansionSetup, PMF.monad_bind_eq_bind]
-    peel_binds T₁ T₂ rows seed
-    exact setup_advantage_le C s base ha hb hn T₁ T₂ rows seed
-  let loss : ℝ := 2 * m * √(n / 2 ^ 512)
-  have sq : PMF.sqSqrtDiffAt true middle ideal ≤ loss ^ 2 := by
-    simp only [middle, ideal, C.freshExpansionGame_eq_setup (a := a) s base hb hn, expansionSetup,
-      PMF.monad_bind_eq_bind]
-    refine PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₁ =>
-      PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₂ =>
-        PMF.sqSqrtDiffAt_bind_le _ true _ _ fun rows =>
-          PMF.sqSqrtDiffAt_bind_le _ true _ _ fun seed =>
-            (expansionScore_gap_le C s base ha hb hm T₁ T₂ rows seed).trans_eq ?_
-    let rate : ℝ := n / 2 ^ 512
-    have hr : 0 ≤ rate := div_nonneg (Nat.cast_nonneg _) (pow_nonneg zero_le_two _)
-    have h2 : (2 : ℝ) ^ 2 = 4 := by norm_num
-    change 4 * m * m * rate = (2 * m * √rate) ^ 2
-    rw [mul_pow, mul_pow, Real.sq_sqrt hr, h2, sq, ← mul_assoc]
-  have hl : 0 ≤ loss := by dsimp [loss]; positivity
-  have root : √(Game.succProbability middle : ℝ) ≤ √(Game.succProbability ideal : ℝ) + loss := by
-    rw [← sub_le_iff_le_add', Game.coe_succProbability, Game.coe_succProbability]
-    exact (le_abs_self _).trans ((sq_le_sq₀ (abs_nonneg _) hl).mp
-      (by simpa only [sq_abs, PMF.sqSqrtDiffAt] using sq))
-  have prob := pow_le_pow_left₀ (Real.sqrt_nonneg _) root 2
-  rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at prob
-  rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at collide
-  exact (Game.coe_succProbability_le_add_of_advantage_le collide).trans
-    (add_le_add ((Game.coe_succProbability_le_add_of_advantage_le setup).trans
-      (add_le_add prob le_rfl)) le_rfl)
+  by_cases hsize : n ≤ 2 ^ 512
+  · let _ := maskSeedEmbedding hsize
+    let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
+    let ideal := C.freshExpansionGame s base a b
+    let shared := C.maskExpansionGame s base (b := b) ha hsize
+    let middle := expansionSetup (n := n) fun (T₁ T₂ : Xofs.PrefixTable a b) rows seed =>
+      let H := base.withPrefixTables T₁ T₂
+      tapes.bind fun t => C.expansionScore (maskStreams base ha t T₁ T₂ rows) H s seed
+        (List.ofFn (slotRow hb rows))
+    have collide : dist (C.privateMaskSeedGame s base a b) shared ≤ _ :=
+      C.dist_privateMaskSeedGame_maskExpansionGame s base ha hn hsize
+    have setup : (Game.advantage shared middle : ℝ) ≤ 2 * n / 2 ^ 512 := by
+      have reord : shared = expansionSetup (a := a) (b := b) (n := n) fun T₁ T₂ rows seed =>
+          tapes.bind fun t =>
+            let G := maskStreams base ha t T₁ T₂ rows
+            scoreTranscript G s SignedMatrixTrial.newDigestWin (G.keyGen s seed)
+              (fun keys => C.seedTapeTranscript G s keys (List.ofFn t)) := by
+        simp only [shared, maskExpansionGame, maskTapeScore, expansionSetup]
+        pmf_swap
+      rw [reord]
+      simp only [middle, expansionSetup, PMF.monad_bind_eq_bind]
+      peel_binds T₁ T₂ rows seed
+      exact setup_advantage_le C s base ha hb hn T₁ T₂ rows seed
+    let loss : ℝ := 2 * m * √(n / 2 ^ 512)
+    have sq : PMF.sqSqrtDiffAt true middle ideal ≤ loss ^ 2 := by
+      simp only [middle, ideal, C.freshExpansionGame_eq_setup (a := a) s base hb hn, expansionSetup,
+        PMF.monad_bind_eq_bind]
+      refine PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₁ =>
+        PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₂ =>
+          PMF.sqSqrtDiffAt_bind_le _ true _ _ fun rows =>
+            PMF.sqSqrtDiffAt_bind_le _ true _ _ fun seed =>
+              (expansionScore_gap_le C s base ha hb hm T₁ T₂ rows seed).trans_eq ?_
+      let rate : ℝ := n / 2 ^ 512
+      have hr : 0 ≤ rate := div_nonneg (Nat.cast_nonneg _) (pow_nonneg zero_le_two _)
+      have h2 : (2 : ℝ) ^ 2 = 4 := by norm_num
+      change 4 * m * m * rate = (2 * m * √rate) ^ 2
+      rw [mul_pow, mul_pow, Real.sq_sqrt hr, h2, sq, ← mul_assoc]
+    have hl : 0 ≤ loss := by dsimp [loss]; positivity
+    have root : √(Game.succProbability middle : ℝ) ≤ √(Game.succProbability ideal : ℝ) + loss := by
+      rw [← sub_le_iff_le_add', Game.coe_succProbability, Game.coe_succProbability]
+      exact (le_abs_self _).trans ((sq_le_sq₀ (abs_nonneg _) hl).mp
+        (by simpa only [sq_abs, PMF.sqSqrtDiffAt] using sq))
+    have prob := pow_le_pow_left₀ (Real.sqrt_nonneg _) root 2
+    rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at prob
+    rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at collide
+    exact (Game.coe_succProbability_le_add_of_advantage_le collide).trans
+      (add_le_add ((Game.coe_succProbability_le_add_of_advantage_le setup).trans
+        (add_le_add prob le_rfl)) le_rfl)
+  · have h1 : (Game.succProbability (C.privateMaskSeedGame s base a b) : ℝ) ≤
+        (n : ℝ) / 2 ^ 512 :=
+      (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)).trans
+        ((one_le_div (by positivity)).mpr (by exact_mod_cast le_of_not_ge hsize))
+    have h2 : (n : ℝ) / 2 ^ 512 ≤ 2 * (n : ℝ) / 2 ^ 512 := by
+      rw [mul_div_assoc]
+      exact le_mul_of_one_le_left (by positivity) one_le_two
+    exact (h1.trans h2).trans
+      ((le_add_of_nonneg_left (sq_nonneg _)).trans (le_add_of_nonneg_right (by positivity)))
 
 /-- Strong-forgery bound for the original finite random-XOF ML-DSA experiment, with both
 Algorithm 7's private mask seed and Algorithm 34's secondary expansions removed from the
@@ -720,7 +730,7 @@ fresh-digest term. Signing in that term still reads its commitment digest from t
 oracle and retains all 814 retry attempts. -/
 theorem randomPrefixGame_forgery_le_freshExpansionGame (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n m : ℕ} (ha : 1024 ≤ a) (hb : 894 ≤ b)
-    (hn : C.SigningCallsLe n) (hsize : n ≤ 2 ^ 256) (hm : C.XofCallsLe m) :
+    (hn : C.SigningCallsLe n) (hm : C.XofCallsLe m) :
     let R := base.uniformPrefixes a b
     let trial := R.bind (C.matrixTrial s)
     let expansion : ℝ := (√(Game.succProbability (C.freshExpansionGame s base a b) : ℝ) +
@@ -737,8 +747,8 @@ theorem randomPrefixGame_forgery_le_freshExpansionGame (C : QuantumSigningForger
   have width : 32 * (s.params.γ₁.log2 + 1) ≤ 894 := by cases s <;> decide
   have fresh : (Game.succProbability (C.privateMaskSeedGame s base a b) : ℝ) ≤ expansion :=
     C.privateMaskSeedGame_le_freshExpansionGame s base ((by decide : 528 ≤ 1024).trans ha)
-      (width.trans hb) hn (hsize.trans (pow_le_pow_right₀ (by decide) (by decide))) hm
-  exact (C.randomPrefixGame_forgery_le_of_query_budget s base ha hb hn hsize hm).trans (by gcongr)
+      (width.trans hb) hn hm
+  exact (C.randomPrefixGame_forgery_le_of_query_budget s base ha hb hn hm).trans (by gcongr)
 
 end QuantumSigningForger
 

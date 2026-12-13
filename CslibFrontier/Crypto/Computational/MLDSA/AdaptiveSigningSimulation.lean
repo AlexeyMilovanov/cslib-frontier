@@ -406,7 +406,7 @@ adaptive signature. The fresh-digest term uses only the generated full lattice p
 The other two terms score the raw hash collision and the constructed Hermite-MSIS solver. -/
 theorem randomPrefixGame_forgery_le_publicPairSigning (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n qH : ℕ} (ha : s.commitmentInputBits ≤ a) (hb : 894 ≤ b)
-    (calls : C.SigningCallsLe n) (size : n ≤ 2 ^ 256) (hash : C.XofCallsLe qH) :
+    (calls : C.SigningCallsLe n) (hash : C.XofCallsLe qH) :
     let R := base.uniformPrefixes a b
     let trial := R.bind (C.matrixTrial s)
     let publicGame := R.bind fun H => H.fullPairExperiment s fun rho pair =>
@@ -431,7 +431,7 @@ theorem randomPrefixGame_forgery_le_publicPairSigning (C : QuantumSigningForger)
     change |_ - (Game.succProbability publicGame : ℝ)| ≤ _ at gap
     exact sub_le_iff_le_add'.mp (abs_le.mp gap).2
   apply (C.randomPrefixGame_forgery_le_freshExpansionGame s base (width.trans ha) hb
-    calls size hash).trans
+    calls hash).trans
   dsimp only [expansion, seedLoss]
   gcongr
 

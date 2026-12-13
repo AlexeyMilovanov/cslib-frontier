@@ -258,7 +258,7 @@ collision and repeated-digest Hermite MSIS extraction. The two budgets count cla
 calls and coherent XOF calls, respectively. -/
 theorem randomPrefixGame_forgery_le_of_query_budget (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n m : ℕ} (ha : 1024 ≤ a) (hb : 894 ≤ b)
-    (hn : C.SigningCallsLe n) (hsize : n ≤ 2 ^ 256) (hm : C.XofCallsLe m) :
+    (hn : C.SigningCallsLe n) (hm : C.XofCallsLe m) :
     let R := base.uniformPrefixes a b
     let trial := R.bind (C.matrixTrial s)
     let loss : ℝ := 2 * m * √(2 * n / 2 ^ 256) * (√(2 / 2 ^ 256) + m * (2 / 2 ^ 128))
@@ -271,26 +271,41 @@ theorem randomPrefixGame_forgery_le_of_query_budget (C : QuantumSigningForger) (
           (ModuleSIS.hermiteMatrix A)
           (max (2 * (s.params.γ₁ - s.params.β)) (4 * s.params.γ₂ + 2)) v)) := by
   intro R trial loss
-  let fresh := trial.map (·.any SignedMatrixTrial.newDigestWin)
-  let priv := C.privateMaskSeedGame s base a b
-  let view (shared : Bool) := C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb)
-    hsize shared SignedMatrixTrial.newDigestWin
-  have birthday : dist fresh (view true) ≤ ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 :=
-    C.dist_matrixTrial_sharedMaskSeedGame s base ha hb hn hsize _
-  have ref : dist (view false) priv ≤ n / 2 ^ 256 :=
-    C.dist_maskSeedGame_privateMaskSeedGame s base ha _ hn hsize
-  rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at birthday ref
-  have amp : √(Game.succProbability (view true) : ℝ) ≤
-      √((Game.succProbability priv : ℝ) + n / 2 ^ 256) + loss :=
-    (C.sqrt_maskSeedGame_le s base ha ((by decide : 128 ≤ 894).trans hb)
-      hn hsize hm SignedMatrixTrial.newDigestWin).trans
-      (add_le_add (Real.sqrt_le_sqrt (Game.coe_succProbability_le_add_of_advantage_le ref)) le_rfl)
-  have primary := pow_le_pow_left₀ (Real.sqrt_nonneg _) amp 2
-  rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at primary
-  have branch := NNReal.coe_le_coe.mpr
-    (C.randomPrefixGame_forgery_le s base ((by decide : 272 ≤ 1024).trans ha) hb)
-  simp only [NNReal.coe_add] at branch
-  exact branch.trans ((add_le_add ((Game.coe_succProbability_le_add_of_advantage_le
-    birthday).trans (add_le_add primary le_rfl)) le_rfl).trans_eq (add_assoc ..).symm)
+  by_cases hsize : n ≤ 2 ^ 256
+  · let fresh := trial.map (·.any SignedMatrixTrial.newDigestWin)
+    let priv := C.privateMaskSeedGame s base a b
+    let view (shared : Bool) := C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb)
+      hsize shared SignedMatrixTrial.newDigestWin
+    have birthday : dist fresh (view true) ≤ ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 :=
+      C.dist_matrixTrial_sharedMaskSeedGame s base ha hb hn hsize _
+    have ref : dist (view false) priv ≤ n / 2 ^ 256 :=
+      C.dist_maskSeedGame_privateMaskSeedGame s base ha _ hn hsize
+    rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at birthday ref
+    have amp : √(Game.succProbability (view true) : ℝ) ≤
+        √((Game.succProbability priv : ℝ) + n / 2 ^ 256) + loss :=
+      (C.sqrt_maskSeedGame_le s base ha ((by decide : 128 ≤ 894).trans hb)
+        hn hsize hm SignedMatrixTrial.newDigestWin).trans
+        (add_le_add (Real.sqrt_le_sqrt (Game.coe_succProbability_le_add_of_advantage_le ref))
+          le_rfl)
+    have primary := pow_le_pow_left₀ (Real.sqrt_nonneg _) amp 2
+    rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at primary
+    have branch := NNReal.coe_le_coe.mpr
+      (C.randomPrefixGame_forgery_le s base ((by decide : 272 ≤ 1024).trans ha) hb)
+    simp only [NNReal.coe_add] at branch
+    exact branch.trans ((add_le_add ((Game.coe_succProbability_le_add_of_advantage_le
+      birthday).trans (add_le_add primary le_rfl)) le_rfl).trans_eq (add_assoc ..).symm)
+  · let priv : ℝ := Game.succProbability (C.privateMaskSeedGame s base a b)
+    have h1 : (Game.succProbability (C.randomPrefixGame s base a b) : ℝ) ≤ (n : ℝ) / 2 ^ 256 :=
+      (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)).trans
+        ((one_le_div (by positivity)).mpr (by exact_mod_cast le_of_not_ge hsize))
+    have hsq : priv + (n : ℝ) / 2 ^ 256 ≤ (√(priv + (n : ℝ) / 2 ^ 256) + loss) ^ 2 :=
+      calc priv + (n : ℝ) / 2 ^ 256
+          = √(priv + (n : ℝ) / 2 ^ 256) ^ 2 := (Real.sq_sqrt (by positivity)).symm
+        _ ≤ (√(priv + (n : ℝ) / 2 ^ 256) + loss) ^ 2 :=
+            pow_le_pow_left₀ (Real.sqrt_nonneg _) (le_add_of_nonneg_right (by positivity)) 2
+    exact ((h1.trans (le_add_of_nonneg_left (NNReal.coe_nonneg _))).trans hsq).trans
+      (((le_add_of_nonneg_right (by positivity)).trans
+        (le_add_of_nonneg_right (NNReal.coe_nonneg _))).trans
+        (le_add_of_nonneg_right (NNReal.coe_nonneg _)))
 
 end Cslib.Crypto.MLDSA.FIPS204.QuantumSigningForger
