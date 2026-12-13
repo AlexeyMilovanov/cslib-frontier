@@ -1157,33 +1157,10 @@ theorem exists_fw_lower_ctx (F : MixedOpFamily)
           (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
       ∀ {w : ℕ}, wMin ≤ w →
         w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w := by
-  let ε : ℝ := min δ 1 / (max Cw 1 : ℕ)
-  have hε : 0 < ε := div_pos (lt_min hδ zero_lt_one) (by positivity)
-  obtain ⟨L₀, ha1⟩ := F.exists_lowering_widthOne StorageBackend.wordAligned hfull hε
-  obtain ⟨C_sum, hsum⟩ := L₀.size_bound
-  let B := mixedBankSpec L₀
-  let mScr := max B.buildScr L₀.nScr
-  let hmB : B.buildScr ≤ mScr := le_max_left _ _
-  let hmS : L₀.nScr ≤ mScr := le_max_right _ _
-  let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K 1 L₀.w₀ := ⟨B, L₀.emitOp,
-    L₀.not_readsWidth, fun bank env i rk rx dst scr d v ho hc hok hrep haw' =>
-      L₀.execBounded bank env i rk rx dst scr d v ho (by
-        rw [hc]
-        funext t
-        exact (L₀.subCap_eq _ _ t).symm) hok hrep (by simpa only [ha1, one_mul] using haw')⟩
-  let extraBuild := bankSpanTime L₀.qTab + mScr + 4
-  have hbd := sum_pow_bound_extra_build L₀ hsum extraBuild
-  refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.w₀, L, mScr,
-    3 * (2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild), mixedWMin L₀,
-    hmB, hmS, fun hc => compileMixedSubCode_not_readsWidth hmS L₀.not_readsWidth hc,
-    fun _ => Nat.le_add_right _ _, fun {w M} hw_log => ?_, fun {w} hwm => ?_⟩
-  · obtain ⟨hex_bd, hbd_bd⟩ := hbd 0 w
-    exact ⟨bound_of_logWidth hδ hw_log (by
-        simpa only [L, B, extraBuild, ε, Nat.mul_zero, pow_zero] using hex_bd),
-      bound_of_logWidth hδ hw_log (by
-        simpa only [L, B, extraBuild, ε, Nat.mul_zero, pow_zero, Nat.add_assoc] using hbd_bd)⟩
-  · obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ hwm
-    exact ⟨hw0, hw0B, hprog⟩
+  obtain ⟨qTab, nScr, K₀, w₀, L, mScr, C_bd, wMin, hmB, _, hmS, _, htab, hbd_log, hbounds⟩ :=
+    exists_fw_lower F hfull Cw hδ 4
+  exact ⟨qTab, nScr, K₀, w₀, L, mScr, C_bd, wMin, hmB, hmS,
+    fun hc => compileMixedSubCode_not_readsWidth hmS L.hnw hc, htab, hbd_log, hbounds⟩
 
 /-- Prefix initialization certificate for `wrapSubroutineFullWord`. -/
 theorem fw_initPrefix_core {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}

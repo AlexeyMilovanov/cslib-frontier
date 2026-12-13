@@ -7167,6 +7167,7 @@ public import CslibFrontier.DataStructure.BallsToSlots.Spec
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.SymplecticBasic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restoration
 public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm.Basic
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFriendly
 public import CslibFrontier.Logics.Propositional.Resolution.ExactWidth
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledTwoBlockDecision
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ClaimVerifier

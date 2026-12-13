@@ -11,6 +11,7 @@ module
 public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -60,8 +61,8 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
   `compileMixedSubCode_not_readsWidth`: deterministic and distributional lowering (plus width
   independence) for memory-confined capped code.
 - `initFullWordParamsCode_execWithin`, `wrapAllocSpanBody_execWithin`,
-  `wrapInitPrefix_execWithin`: parameter-setup, allocation-span, and prefix-initialization lowering
-  lemmas.
+  `wrapInitPrefix_execWithin`, `exists_fw_lower`: parameter-setup, allocation-span,
+  prefix-initialization, and shared `L = w` lowering-context lemmas.
 -/
 
 public section
@@ -1441,6 +1442,50 @@ theorem wrapInitPrefix_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr : �
     hpres₃ hm₅ hp₅ hz₅
   refine ⟨y₄, ?_, hy₄m ▸ hrep₂, hy₄_bd, hy₄b, hy₄f, hy₄p, hy₄m ▸ hz₂, hy₄m ▸ hmod₂⟩
   exact heq ▸ (hx₂.seq (hx₃.seq (hx₄.seq (hy₄.seq hx₅.toExecWithin)))).mono (by omega)
+
+/-- Shared full-word `L = w` lowering context construction parameterized by `buildOff`
+(constant overhead added to `buildTime 0 w + bankSpanTime qTab + mScr`). -/
+theorem exists_fw_lower (F : MixedOpFamily) (hfull : ∀ j, FullWordFriendly (F.friendly j))
+    (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) (buildOff : ℕ) :
+    ∃ (qTab nScr K₀ w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ 1 w₀)
+      (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : 1 ≤ mScr) (_ : nScr ≤ mScr),
+      1 ≤ C_bd ∧ (∀ w, L.B.tableWords 0 w ≤ L.B.extraWords 0 w) ∧
+      (∀ {w M : ℕ}, w ≤ logWidth Cw M →
+        ((L.B.extraWords 0 w : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ δ ∧
+        ((L.B.buildTime 0 w + bankSpanTime qTab + mScr + buildOff : ℕ) : ℝ) ≤
+          (C_bd : ℝ) * (max M 1 : ℝ) ^ δ) ∧
+      ∀ {w : ℕ}, wMin ≤ w → w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w := by
+  let ε : ℝ := min δ 1 / (max Cw 1 : ℕ)
+  have hε : 0 < ε := div_pos (lt_min hδ zero_lt_one) (by positivity)
+  obtain ⟨L₀, ha1⟩ := F.exists_lowering_widthOne StorageBackend.wordAligned hfull hε
+  obtain ⟨C_sum, hsum⟩ := L₀.size_bound
+  let B := mixedBankSpec L₀
+  let mScr := max B.buildScr L₀.nScr
+  have hmB : B.buildScr ≤ mScr := le_max_left _ _
+  have hm1 : 1 ≤ mScr := Nat.le_trans (by decide : 1 ≤ 16) ((Nat.le_add_left 16 _).trans hmB)
+  let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K 1 L₀.w₀ := ⟨B, L₀.emitOp,
+    L₀.not_readsWidth, fun bank env i rk rx dst scr d v ho hc hok hrep haw' =>
+      L₀.execBounded bank env i rk rx dst scr d v ho (by
+        rw [hc]
+        exact funext fun t => (L₀.subCap_eq _ _ t).symm)
+        hok hrep (by simpa only [ha1, one_mul] using haw')⟩
+  let extraBuild := bankSpanTime L₀.qTab + mScr + buildOff
+  let C₀ := 2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild
+  have hc1 : 1 ≤ 3 * (C₀ + 1) := by omega
+  have hbd := sum_pow_bound_extra_build L₀ hsum extraBuild
+  refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.w₀, L, mScr, 3 * (C₀ + 1), mixedWMin L₀, hmB, hm1,
+    le_max_right _ _, hc1, fun _ => Nat.le_add_right _ _, fun {w M} hw_log => ?_,
+    fun {w} hwm => ?_⟩
+  · obtain ⟨hex_bd, hbd_bd⟩ := hbd 0 w
+    have hstep {y : ℕ} (hy : (y : ℝ) ≤ (C₀ : ℝ) * (1 + (2 : ℝ) ^ (ε * w))) :
+        (y : ℝ) ≤ ((3 * (C₀ + 1) : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ :=
+      bound_of_logWidth hδ hw_log (hy.trans (mul_le_mul_of_nonneg_right
+        (by exact_mod_cast Nat.le_succ C₀) (by positivity)))
+    exact ⟨hstep (by simpa only [L, B, ε, Nat.mul_zero, pow_zero] using hex_bd),
+      hstep (by simpa only [L, B, C₀, extraBuild, ε, Nat.mul_zero, pow_zero,
+        Nat.add_assoc] using hbd_bd)⟩
+  · obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ hwm
+    exact ⟨hw0, hw0B, hprog⟩
 
 /-! ## Inline Non-Vacuous Sanity Checks -/
 

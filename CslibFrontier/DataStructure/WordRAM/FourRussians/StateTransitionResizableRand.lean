@@ -54,6 +54,12 @@ K_init * extra Lc Lf` (`K_init = 9`).
   randomized Four-Russians elimination under `ResizableRandInitAbove` / `ResizableRandStepAbove`.
 * `Cslib.DataStructure.WordRAM.FourRussians.elimMixed_resizableRandStateTransition_reloc_zero`:
   zero-base relocated randomized Four-Russians elimination.
+
+## Implementation notes
+
+`liftedRandImpl`, `rand_step_bridge`, `unshiftedRand_step_exec`, and `relocZeroRand_step_exec` are
+exported so downstream elimination modules (`StateTransitionFriendly`) share the exact same
+randomized step lifting without duplicating step-compilation proofs.
 -/
 
 public section
@@ -198,7 +204,10 @@ private theorem rand_step_amort {Seed : Type} {State : Type u} {r_ds rAux K : �
     ← ENNReal.tsum_mul_left]
   exact tsum_congr fun t => by simp only [proj, Nat.cast_mul, mul_add, mul_left_comm]
 
-private theorem rand_step_bridge {D : StateTransitionSpec.{u, v, z}} {Seed : Type}
+/-- Step-lifting bridge from projected data-structure steps (`RData r_ds`) to embedded
+Four-Russians steps (`RData (r_ds + rAux)`), scaling expected time and amortized potential by `K`.
+Exported solely as an implementation helper for `@[expose] noncomputable def liftedRandImpl`. -/
+theorem rand_step_bridge {D : StateTransitionSpec.{u, v, z}} {Seed : Type}
     {r_ds rAux w : ℕ} {K : ℕ} {P'_code : RCode .standard (r_ds + rAux)}
     (singleState : Prop) (seedLaw : D.State → PMF Seed)
     (seedSlack : ℝ≥0∞) (rep' : Seed → D.State → RData (r_ds + rAux) → Prop)
@@ -313,7 +322,9 @@ private theorem rand_step_bridge {D : StateTransitionSpec.{u, v, z}} {Seed : Typ
       simp only [ν_ds, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, embState]
     simpa only [hmap] using hseed' s' hs'' θ'
 
-private noncomputable def liftedRandImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ}
+/-- Build a standard-basis randomized `Resizable.StateTransitionImpl` over `P'` from lifted
+init and step executions, shared by resizable and full-word elimination theorems. -/
+@[expose] noncomputable def liftedRandImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ}
     (B : BankSpec qTab)
     (P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) k')
@@ -522,7 +533,8 @@ private theorem unshiftedRand_init_exec {F : MixedOpFamily}
       Nat.mul_le_mul_left K hpotC,
     fun addr hlt => (hdist.mem_agree y hym addr (by omega)).trans (hxm_mem addr hlt)⟩
 
-private theorem unshiftedRand_step_exec {F : MixedOpFamily}
+/-- Lift a randomized `ResizableRandStepAbove` specification across unshifted compilation. -/
+theorem unshiftedRand_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
@@ -732,7 +744,8 @@ private theorem relocZeroRand_init_exec {F : MixedOpFamily}
       Nat.mul_le_mul_left K hpotC,
     fun _ hlt => absurd hlt (Nat.not_lt_zero _)⟩
 
-private theorem relocZeroRand_step_exec {F : MixedOpFamily}
+/-- Lift a randomized `ResizableRandStepAbove` specification across zero-base relocation. -/
+theorem relocZeroRand_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hm1 : 1 ≤ mScr) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}

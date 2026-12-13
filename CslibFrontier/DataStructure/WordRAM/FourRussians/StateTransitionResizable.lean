@@ -58,8 +58,10 @@ Internal subroutine wrappers (`wrapInitParams`, `wrapInitParams_castAdd`, `wrapR
 (`exists_mixed_resiz_ctx`, `fits_lc_of_aux`, `fits_lc_of_wrapInit`, `lifted_arguments_fit`,
 `lifted_encode_matches`, `lifted_frontier_le`, `lifted_proj_noninput_eq`, `lifted_rep_supported`,
 `unshifted_rep_of_embed`, `reloc_rep_of_emb`, `mixed_resiz_bank_ok`,
-`mixed_resiz_init_pref`) are exported so downstream elimination modules
-(`StateTransitionResizableRand`) share the exact same prefix and parameter infrastructure.
+`mixed_resiz_init_pref`, `liftedDetImpl`, `unshiftedDet_step_exec`,
+`relocZeroDet_step_exec`) are exported so downstream elimination modules
+(`StateTransitionResizableRand`, `StateTransitionFriendly`) share the exact same prefix and
+parameter infrastructure.
 -/
 
 public section
@@ -484,7 +486,9 @@ end SharedInfrastructure
 
 section DetElim
 
-private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (B : BankSpec qTab)
+/-- Build a standard-basis deterministic `Resizable.StateTransitionImpl` over `P'` from lifted
+init and step executions, shared by resizable and full-word elimination theorems. -/
+@[expose] def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (B : BankSpec qTab)
     (P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (P' : Resizable.SubroutineCode .standard (r_ds + subAuxCount qTab mScr) k')
     (hb_eq : P'.baseReg = subBaseReg r_ds qTab mScr)
@@ -571,7 +575,8 @@ private def liftedDetImpl {F : MixedOpFamily} {qTab mScr r_ds k_init k' : ℕ} (
         hstep o hfe ⟨hx1, hx2, hx3, hx4, hx5⟩ hv harg hfit
       ⟨y, s', a, n, he, hs, hd, ⟨hy1, hy2, hy3, hy4, hy5, hfe⟩, hm, ham⟩ }
 
-private theorem unshiftedDet_step_exec {F : MixedOpFamily}
+/-- Lift a deterministic `ResizableDetStepAbove` specification across unshifted compilation. -/
+theorem unshiftedDet_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
@@ -716,7 +721,8 @@ theorem elimMixed_resizableStateTransition (F : MixedOpFamily) {r_ds k_init : �
       exact RData.comap_frontier _ _ ▸ And.left (And.right (C.frontier_le hrep)),
     le_rfl, rfl, fun _ _ => rfl, rfl, rfl, fun _ => rfl⟩
 
-private theorem relocZeroDet_step_exec {F : MixedOpFamily}
+/-- Lift a deterministic `ResizableDetStepAbove` specification across zero-base relocation. -/
+theorem relocZeroDet_step_exec {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init k' : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hm1 : 1 ≤ mScr) (hmS : nScr ≤ mScr)
     {P : Resizable.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
