@@ -2374,6 +2374,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Probability.PMF.Event
 public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalLabelDeterminantSign
+public import CslibFrontier.Computability.Streaming.SeedChargedMomentLowerBound
 public import CslibFrontier.Probability.KWiseIndependent.CountSketch
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonBreakdown
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.SingleOracle
@@ -8332,6 +8333,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteTanner
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesData
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Matrix
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.Normalization
+public import CslibFrontier.Computability.Streaming.HeavyHittersLowerBound
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInvariant
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointVariance

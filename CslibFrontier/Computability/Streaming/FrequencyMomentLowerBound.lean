@@ -102,16 +102,7 @@ section DisjointnessReduction
 
 private theorem count_positions {n : ℕ} (v : BitString n) (i : Fin n) :
     (BitString.positions v).count i = if v i = true then 1 else 0 := by
-  cases hv : v i with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact List.count_eq_zero.2 fun hmem =>
-      Bool.noConfusion (hv.symm.trans (BitString.mem_positions.1 hmem))
-  | true =>
-    simp only [↓reduceIte]
-    exact Nat.le_antisymm
-      (List.nodup_iff_count_le_one.1 (BitString.nodup_positions v) i)
-      (List.count_pos_iff.2 (BitString.mem_positions.2 hv))
+  simp only [List.Nodup.count (BitString.nodup_positions v), BitString.mem_positions]
 
 private theorem count_disjStream {t n : ℕ} (x : Fin t → BitString n) (i : Fin n) :
     (disjStream x).count i = (Finset.univ.filter fun j : Fin t => x j i = true).card := by
@@ -122,6 +113,10 @@ private theorem count_disjStream {t n : ℕ} (x : Fin t → BitString n) (i : Fi
     rw [← Fin.sum_univ_def]
     refine Finset.sum_congr rfl fun j _ => count_positions (x j) i
   rw [hmap, Finset.sum_boole, Nat.cast_id]
+
+private theorem count_disjStream_eq_t {t n : ℕ} {x : Fin t → BitString n} {i : Fin n}
+    (hi : ∀ j : Fin t, x j i = true) : (disjStream x).count i = t := by
+  simp [count_disjStream, hi]
 
 private theorem count_disjStream_le_one {t n : ℕ} {x : Fin t → BitString n}
     (hx : x ∈ NIH.UniqueDisjointDomain t n) {i : Fin n} (hne : ¬ ∀ j : Fin t, x j i = true) :
@@ -145,12 +140,12 @@ theorem length_disjStream_le_of_mem_uniqueDisjoint {t n : ℕ} (ht : 1 ≤ t)
   by_cases hall : ∃ i₀ : Fin n, ∀ j : Fin t, x j i₀ = true
   · obtain ⟨i₀, hi₀⟩ := hall
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-    have hc0 : (disjStream x).count i₀ = t := by simp [count_disjStream, hi₀]
+    have hc0 := count_disjStream_eq_t hi₀
     have hrest : ∑ i ∈ Finset.univ.erase i₀, (disjStream x).count i ≤ n - 1 := by
       refine (Finset.sum_le_sum fun i hi => count_disjStream_le_one hx fun hall_i =>
         (Finset.mem_erase.1 hi).1 (hx.2 i i₀ hall_i hi₀)).trans_eq ?_
       simp [Finset.card_erase_of_mem]
-    have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => by subst h0; exact i₀.elim0
+    have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => Fin.elim0 (h0 ▸ i₀)
     omega
   · have hle : ∑ i : Fin n, (disjStream x).count i ≤ n :=
       (Finset.sum_le_sum fun i _ => count_disjStream_le_one hx (not_exists.1 hall i)).trans_eq
@@ -188,12 +183,7 @@ theorem pow_le_freqMoment_disjStream_of_not_disjoint {t n k : ℕ} (hk : 1 ≤ k
   have hsingle : (disjStream x).count i₀ ^ k ≤ ∑ i : Fin n, (disjStream x).count i ^ k :=
     Finset.single_le_sum (f := fun i => (disjStream x).count i ^ k)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ i₀)
-  have hc : (disjStream x).count i₀ = t := by
-    rw [count_disjStream]
-    have : (Finset.univ.filter fun j : Fin t => x j i₀ = true) = Finset.univ := by
-      ext j; simp [hi₀ j]
-    rw [this, Finset.card_univ, Fintype.card_fin]
-  rwa [hc] at hsingle
+  rwa [count_disjStream_eq_t hi₀] at hsingle
 
 end DisjointnessReduction
 
@@ -261,7 +251,9 @@ theorem freqMoment_multiPass_space_lower_bound {σ : Type*} {n k p t m b : ℕ}
     (n : ℝ) * ((Real.sqrt (1 - δ) - Real.sqrt δ) ^ 2 / (4 * t)) ≤
       ((p * t - 1) * b + 1 : ℕ) := by
   by_cases hn0 : n = 0
-  · subst hn0; simp only [Nat.cast_zero, zero_mul]; positivity
+  · subst hn0
+    simp only [Nat.cast_zero, zero_mul]
+    positivity
   have hcc := nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment
     (Nat.pos_of_ne_zero hn0) hk hp ht htk hm hε₀ hε μ hSpace hSolves
   obtain ⟨π, hπ, hdepth⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp hcc
