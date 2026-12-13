@@ -140,7 +140,9 @@ private theorem Trace.move_symm {i n : ℕ} (t : Trace i n) (h : i + n ≤ 256)
       (FixedAbove.ext <| Equiv.ext fun j => ?_)
     simp [rebuild, Trace.move, FixedAbove.step, FixedAbove.symm, out, q]
 
-private def Trace.pattern {i n : ℕ} : Trace i n → List (Option Byte)
+/-- Candidate-byte retention pattern of a challenge trace: accepted positions become holes (`none`),
+while rejected bytes and the unconsumed suffix retain their exact byte values (`some b`). -/
+@[expose] def Trace.pattern {i n : ℕ} : Trace i n → List (Option Byte)
   | .done tail => tail.map some
   | .reject b _ t => some b :: t.pattern
   | .accept _ _ t => none :: t.pattern
@@ -382,11 +384,25 @@ theorem exchangeSampleInBall_involutive (s : Level) :
     Function.Involutive (exchangeSampleInBall s) :=
   exchange_involutive s
 
+/-- The inverse of `exchangeSampleInBall s` is `exchangeSampleInBall s` itself. -/
+@[simp]
+theorem exchangeSampleInBall_symm (s : Level) :
+    (exchangeSampleInBall s).symm = exchangeSampleInBall s := by
+  rfl
+
 /-- Exactly the candidate bytes untouched by Algorithm 29 programming. On a successful row,
-accepted positions are holes, while rejected positions and the unused suffix retain their bytes
-at their original offsets. An exhausted row has no successful pattern. -/
-def retainedCandidates (s : Level) (row : FixedBytes 221) : Option (List (Option Byte)) :=
-  (decode s row.toList).map fun x => x.trace.pattern
+accepted positions are holes (`none`), while rejected positions and the unused suffix retain their
+bytes (`some b`) at their original offsets. An exhausted row has no successful pattern (`none`). -/
+@[expose] def retainedCandidates (s : Level) (row : FixedBytes 221) :
+    Option (List (Option Byte)) :=
+  (parse (256 - s.params.τ) s.params.τ (row.toList.drop 8)).map Trace.pattern
+
+/-- `retainedCandidates s row` is `none` if and only if `sampleInBallBytes s row.toList` is
+`none`. -/
+theorem retainedCandidates_eq_none_iff (s : Level) (row : FixedBytes 221) :
+    retainedCandidates s row = none ↔ sampleInBallBytes s row.toList = none := by
+  simp only [retainedCandidates, sampleInBallBytes]
+  cases parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) <;> simp
 
 /-- On an exhausted row, programming changes no bytes and returns the still unused challenge. -/
 theorem exchangeSampleInBall_of_none {s : Level} {row : FixedBytes 221}
@@ -413,7 +429,7 @@ theorem exchangeSampleInBall_of_some {s : Level} {row : FixedBytes 221} {c : Pol
 /-- The permutation restricted to successful rows gives an explicit bijection from the
 preimages of any signed challenge to the preimages of any other. The inverse programs the
 original challenge back into the row. -/
-def fiberEquiv {s : Level} (c d : Target s) :
+@[expose] def fiberEquiv {s : Level} (c d : Target s) :
     {r : FixedBytes 221 // sampleInBallBytes s r.toList = some c.val} ≃
     {r : FixedBytes 221 // sampleInBallBytes s r.toList = some d.val} :=
   let fiber (a : Target s) := {r : FixedBytes 221 // sampleInBallBytes s r.toList = some a.val}
@@ -442,8 +458,13 @@ theorem exchangeSampleInBall_retains (s : Level) (row : FixedBytes 221) (d : Tar
   | some x =>
     have hr := x.raw_of_decode (by simp) hx
     have len : (x.program d).raw.length = 221 := by rw [x.length_program, hr]; simp
+    have hparse_row : parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) = some x.trace := by
+      rw [← hr, Success.raw, List.drop_left' (length_signBytes _), Trace.parse_raw]
+    have hparse_new : parse (256 - s.params.τ) s.params.τ ((x.program d).raw.drop 8) =
+        some (x.program d).trace := by
+      rw [Success.raw, List.drop_left' (length_signBytes _), Trace.parse_raw]
     simp only [exchangeSampleInBall, Function.Involutive.toPerm, Equiv.coe_fn_mk, exchange, hx,
-      toList_bytesOfList len, retainedCandidates, Success.decode_raw, Option.map_some,
+      toList_bytesOfList len, retainedCandidates, hparse_row, hparse_new, Option.map_some,
       Option.some.injEq]
     refine ⟨?_, x.trace.pattern_move ..⟩
     rw [← hr]
