@@ -65,6 +65,8 @@ When `p` is a prime with `p % 4 = 3`, `-1` is a quadratic non-residue modulo `p`
 * `ZMod.finEquiv_eq_natCast`: `ZMod.finEquiv m i = (i.val : ZMod m)`.
 * `ZMod.val_finEquiv_symm`: valuation preservation under `(ZMod.finEquiv m).symm`.
 * `ZMod.val_sub_eq_mod`: residue subtraction on values.
+* `ZMod.toNat_emod_eq_val`: nonnegative integer remainder `(z % (m : ℤ)).toNat` equals
+  `(z : ZMod m).val`.
 * `ZMod.sum_range_eq_sum_zmod`: a sum over `List.range m` is a sum over `ZMod m`.
 * `ZMod.abs_valMinAbs_intCast_le`: the centered representative of an integer modulo `q` has no
   greater magnitude than that integer.
@@ -125,6 +127,12 @@ lemma val_sub_eq_mod (u v : ZMod m) :
   have hv := v.val_lt
   rw [← ZMod.val_natCast, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self,
     ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, add_zero]
+
+/-- The nonnegative integer remainder `(z % (m : ℤ)).toNat` equals the canonical residue
+`(z : ZMod m).val`. -/
+lemma toNat_emod_eq_val (z : ℤ) :
+    (z % (m : ℤ)).toNat = (z : ZMod m).val := by
+  rw [← ZMod.val_intCast, Int.toNat_natCast]
 
 /-- `ZMod.unitOfCoprime` recovers a unit from its canonical residue: the rewriting form of
 `ZMod.unitsEquivCoprime.left_inv`. -/

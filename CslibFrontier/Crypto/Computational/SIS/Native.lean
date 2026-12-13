@@ -77,6 +77,13 @@ theorem negacyclicMulResidues_ofFn {n q : ℕ} (hq : 0 < q)
 @[expose] def polyResidues {n m : ℕ} (f : Fin n → ZMod m) : List ℕ :=
   List.ofFn fun i => (f i).val
 
+/-- Canonical residue lists determine a polynomial in coefficient form when `m ≠ 0`. -/
+theorem polyResidues_injective {n m : ℕ} [NeZero m] :
+    Function.Injective (polyResidues (n := n) (m := m)) := by
+  intro f g h
+  funext i
+  exact ZMod.val_injective m (congrFun (List.ofFn_inj.mp h) i)
+
 /-- The residue lists of the polynomials of a vector, in order. -/
 @[expose] def polyVecResidues {k n m : ℕ} (v : Fin k → Fin n → ZMod m) : List (List ℕ) :=
   List.ofFn fun j => polyResidues (v j)

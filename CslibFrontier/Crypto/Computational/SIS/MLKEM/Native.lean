@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Crypto.Computational.SIS.Native
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -190,10 +190,6 @@ theorem messageResidues_eq (P : Params) (m : List Bool) :
   simp only [List.getElem_map, List.getElem_range, polyResidues, List.getElem_ofFn]
   cases m.getD i false <;> rfl
 
-private theorem toNat_emod_eq_val {q : ℕ} [NeZero q] (z : ℤ) :
-    (z % (q : ℤ)).toNat = (z : ZMod q).val := by
-  rw [← ZMod.val_intCast, Int.toNat_natCast]
-
 /-- `SamplePolyCBD_η` from fair bits: decoding `n * (2 * η)` uniform bits with `cbdResidues` gives
 the law of the polyResidues of `samplePolyCBD n q η`. -/
 theorem uniformList_map_cbdResidues (n q η : ℕ) [NeZero q] :
@@ -207,7 +203,7 @@ theorem uniformList_map_cbdResidues (n q η : ℕ) [NeZero q] :
   unfold cbdResidues
   rw [← hmap, samplePolyCBD, ProbComp.eval_bind]
   simp only [ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-    List.map_ofFn, polyResidues, toNat_emod_eq_val]
+    List.map_ofFn, polyResidues, ZMod.toNat_emod_eq_val]
 
 /-- A vector of `k` independent `SamplePolyCBD_η` polynomials from `k * (n * (2 * η))` fair
 bits. -/

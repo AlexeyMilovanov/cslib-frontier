@@ -124,12 +124,6 @@ abbrev encSelfTargetCandidateWords :
     List Bool × (List (List ℕ) × (List (List ℕ) × List ℕ)) ↪ List Bool :=
   encProd encBits (encProd encPolyVecResidues encSignatureResidues)
 
-private theorem polyResidues_injective {n q : ℕ} [NeZero q] :
-    Function.Injective (polyResidues (n := n) (m := q)) := by
-  intro f g h
-  funext i
-  exact ZMod.val_injective q (by simpa [polyResidues] using congrFun (List.ofFn_inj.mp h) i)
-
 private theorem polyVecResidues_injective {k n q : ℕ} [NeZero q] :
     Function.Injective (polyVecResidues (k := k) (n := n) (m := q)) := by
   intro u v h
@@ -298,7 +292,7 @@ end Interfaces
 /-- Centered representative of a natural number `r` modulo `m`, returning `r` when `m = 0` and the
 unique value in `(-m/2, m/2]` congruent to `r` modulo `m` when `m > 0`. Matches `ZMod.valMinAbs`
 for every `m : ℕ` (`valMinAbsResidue_eq`). -/
-private def valMinAbsResidue (m r : ℕ) : ℤ :=
+def valMinAbsResidue (m r : ℕ) : ℤ :=
   if m = 0 then (r : ℤ)
   else
     let x := r % m
@@ -306,7 +300,7 @@ private def valMinAbsResidue (m r : ℕ) : ℤ :=
 
 /-- Native `Decompose` on a canonical natural residue `r` modulo `q` with rounding parameter `γ₂`.
 Matches `decompose` for every `q, γ₂ : ℕ` (`decomposeResidue_eq`). -/
-private def decomposeResidue (q γ₂ r : ℕ) : ℤ × ℤ :=
+def decomposeResidue (q γ₂ r : ℕ) : ℤ × ℤ :=
   let r₀ := valMinAbsResidue (2 * γ₂) r
   if (r : ℤ) - r₀ = (q : ℤ) - 1 then (0, r₀ - 1)
   else (((r : ℤ) - r₀) / ((2 * γ₂ : ℕ) : ℤ), r₀)
@@ -336,11 +330,11 @@ private def forgeryLowPartResidues (P : Params) (w : List (List ℕ)) : List (Li
   w.map (List.map fun r => ((-lowBitsResidue P.q P.γ₂ r) % (P.q : ℤ)).toNat)
 
 /-- Native response-shortness check `‖z‖_∞ < γ₁ - β` on residue lists. -/
-private def responseShortResidues (P : Params) (z : List (List ℕ)) : Bool :=
+def responseShortResidues (P : Params) (z : List (List ℕ)) : Bool :=
   z.all fun poly => poly.all fun r => decide (|valMinAbsResidue P.q r| < (P.γ₁ : ℤ) - P.β)
 
 /-- Native challenge-ball check `c ∈ B_τ` on a residue list. -/
-private def inBallResidues (P : Params) (c : List ℕ) : Bool :=
+def inBallResidues (P : Params) (c : List ℕ) : Bool :=
   (c.all fun r => decide (|valMinAbsResidue P.q r| ≤ 1)) &&
     ((c.map fun r => if r == 0 then 0 else 1).sum == P.τ)
 
@@ -378,7 +372,7 @@ private def verifyWord (P : Params) (hWord : List (List ℤ) × List Bool → Li
 /-! ### Exact agreement with typed operations -/
 
 /-- `valMinAbsResidue` computes `ZMod.valMinAbs` for every modulus `m` (including `m = 0`). -/
-private theorem valMinAbsResidue_eq (m r : ℕ) :
+theorem valMinAbsResidue_eq (m r : ℕ) :
     valMinAbsResidue m r = ((r : ℤ) : ZMod m).valMinAbs := by
   cases m with
   | zero => rfl
@@ -391,7 +385,7 @@ private theorem valMinAbsResidue_val {q : ℕ} [NeZero q] (z : ZMod q) :
   rw [valMinAbsResidue_eq, Int.cast_natCast, ZMod.natCast_zmod_val]
 
 /-- `decomposeResidue` computes `decompose` for every `q, γ₂ : ℕ`. -/
-private theorem decomposeResidue_eq (q γ₂ : ℕ) (r : ZMod q) :
+theorem decomposeResidue_eq (q γ₂ : ℕ) (r : ZMod q) :
     decomposeResidue q γ₂ r.val = decompose q γ₂ r := by
   simp only [decomposeResidue, decompose, valMinAbsResidue_eq]
 
@@ -451,7 +445,7 @@ private theorem forgeryLowPartResidues_eq {P : Params} [NeZero P.q] (pk : Public
   rw [← ZMod.val_intCast, Int.toNat_natCast, Int.cast_neg]
 
 /-- `responseShortResidues` decides `ResponseShort` on residue lists. -/
-private theorem responseShortResidues_eq {P : Params} [NeZero P.q]
+theorem responseShortResidues_eq {P : Params} [NeZero P.q]
     (z : Fin P.ℓ → Fin P.n → ZMod P.q) :
     responseShortResidues P (polyVecResidues z) = decide (ResponseShort P z) := by
   apply Bool.eq_iff_iff.mpr
@@ -461,7 +455,7 @@ private theorem responseShortResidues_eq {P : Params} [NeZero P.q]
     decide_eq_true_eq, valMinAbsResidue_val]
 
 /-- `inBallResidues` decides `InBall` on a residue list. -/
-private theorem inBallResidues_eq {P : Params} [NeZero P.q] (c : Fin P.n → ZMod P.q) :
+theorem inBallResidues_eq {P : Params} [NeZero P.q] (c : Fin P.n → ZMod P.q) :
     inBallResidues P (polyResidues c) = decide (InBall P.τ c) := by
   have hcnt : ((polyResidues c).map fun r => if r == 0 then 0 else 1).sum =
       (Finset.univ.filter fun i => c i ≠ 0).card := by
@@ -498,7 +492,9 @@ private theorem verifyWord_encode {P : Params} [NeZero P.q] (H : Hash P)
   congr 1
   exact Bool.eq_iff_iff.mpr (by simp [polyResidues_injective.eq_iff])
 
-private theorem intVecLists_of_shape {k n : ℕ} {w : List (List ℤ)} (hk : w.length = k)
+/-- Reading back a nested integer list of exact shape `k × n` via `intVecLists` recovers the list
+verbatim. -/
+theorem intVecLists_of_shape {k n : ℕ} {w : List (List ℤ)} (hk : w.length = k)
     (hn : ∀ row ∈ w, row.length = n) :
     intVecLists (fun (i : Fin k) (j : Fin n) => (w.getD i.val []).getD j.val 0) = w := by
   refine List.ext_getElem (by simp [intVecLists, hk]) fun i hi _ => ?_
@@ -521,14 +517,16 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-@[local fun_prop]
-private theorem cpt_valMinAbsResidue {m r : α → ℕ}
+/-- Centered reduction modulo a computed binary modulus is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_valMinAbsResidue {m r : α → ℕ}
     (hm : ComputableInPolyTime m input encNat) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => valMinAbsResidue (m x) (r x)) input encIntBin := by
   realize_ppt [valMinAbsResidue]
 
-@[local fun_prop]
-private theorem cpt_decomposeResidue {q γ₂ r : α → ℕ}
+/-- Native `Decompose` on computed binary residues is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_decomposeResidue {q γ₂ r : α → ℕ}
     (hq : ComputableInPolyTime q input encNat) (hγ : ComputableInPolyTime γ₂ input encNat)
     (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => decomposeResidue (q x) (γ₂ x) (r x)) input
@@ -574,8 +572,9 @@ private theorem cpt_forgeryLowPartResidues {P : α → Params} {w : α → List 
       input encPolyVecResidues := by
   realize_ppt [forgeryLowPartResidues, lowBitsResidue]
 
-@[local fun_prop]
-private theorem cpt_responseShortResidues {P : α → Params} {z : α → List (List ℕ)}
+/-- Native response-shortness check on computed parameters and residue lists is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_responseShortResidues {P : α → Params} {z : α → List (List ℕ)}
     (hP : ComputableInPolyTime P input encParams)
     (hz : ComputableInPolyTime z input encPolyVecResidues) :
     ComputableInPolyTime (fun x => responseShortResidues (P x) (z x)) input encBool := by
@@ -583,8 +582,9 @@ private theorem cpt_responseShortResidues {P : α → Params} {z : α → List (
   simp only [Int.abs_eq_natAbs]
   realize_ppt
 
-@[local fun_prop]
-private theorem cpt_inBallResidues {P : α → Params} {c : α → List ℕ}
+/-- Native challenge-ball check on computed parameters and residue lists is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_inBallResidues {P : α → Params} {c : α → List ℕ}
     (hP : ComputableInPolyTime P input encParams)
     (hc : ComputableInPolyTime c input (encList encNat)) :
     ComputableInPolyTime (fun x => inBallResidues (P x) (c x)) input encBool := by
@@ -608,7 +608,7 @@ end PolyTime
 section Certificates
 
 attribute [local fun_prop] cpt_sampleKeyResidues cpt_verifierCommitmentResidues
-  cpt_highBitsVecResidues cpt_responseShortResidues cpt_inBallResidues cpt_ofForgeryWord
+  cpt_highBitsVecResidues cpt_ofForgeryWord
 
 variable {P : ℕ → Params}
 

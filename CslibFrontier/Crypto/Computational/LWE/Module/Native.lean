@@ -40,6 +40,11 @@ claim.
   the encoded polynomials.
 * `Turing.MultiTapeTM.ComputableInPolyTime.entryResidues`,
   `Turing.MultiTapeTM.ComputableInPolyTime.chunkResidues`: their certificates.
+* `Cslib.Crypto.ModuleLWE.Input.computableInPolyTime_secParam`,
+  `Cslib.Crypto.ModuleLWE.Input.computableInPolyTime_sampleDecoded`,
+  `Cslib.Crypto.ModuleLWE.Input.computableInPolyTime_matrixResidues`,
+  `Cslib.Crypto.ModuleLWE.Input.computableInPolyTime_targetResidues`: polynomial-time decoding of
+  `ModuleLWE.Input` fields from `ModuleLWE.encInput`.
 -/
 
 public section
@@ -132,3 +137,75 @@ theorem chunkResidues {k n : α → ℕ} {flat : α → List ℕ}
   realize_ppt [Cslib.Crypto.ModuleLWE.chunkResidues]
 
 end Turing.MultiTapeTM.ComputableInPolyTime
+
+namespace Cslib.Crypto.ModuleLWE
+
+open Turing.MultiTapeTM
+
+/-- Extracting the unary security parameter from a computed Module-LWE input. -/
+@[fun_prop]
+theorem Input.computableInPolyTime_secParam {α : Type} {input : α ↪ List Bool}
+    {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {g : α → Input m d n q}
+    (hg : ComputableInPolyTime g input (encInput m d n q)) :
+    ComputableInPolyTime (fun x => (g x).secParam) input encUnary :=
+  ((ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl).comp hg).fst'
+
+/-- Decoding the sample word `(encodeMatrix (g x).matrix, flattened (g x).target)` of a computed
+Module-LWE input. -/
+@[fun_prop]
+theorem Input.computableInPolyTime_sampleDecoded {α : Type} {input : α ↪ List Bool}
+    {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {g : α → Input m d n q}
+    (hg : ComputableInPolyTime g input (encInput m d n q)) :
+    ComputableInPolyTime
+      (fun x => sampleDecoder.decode (encodeSample ((g x).matrix, (g x).target)))
+      input (encProd encBits (encList encNat)) := by
+  have hwords : ComputableInPolyTime
+      (fun x => ((g x).secParam, encodeSample ((g x).matrix, (g x).target)))
+      input (encProd encUnary encBits) :=
+    (ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl).comp hg
+  have _ := hwords.snd'
+  realize_ppt
+
+/-- Reading the row-major residue lists of `(g x).matrix` from a computed Module-LWE input when the
+unary dimensions `m`, `d`, `n` are polynomial-time computable. -/
+@[fun_prop]
+theorem Input.computableInPolyTime_matrixResidues {α : Type} {input : α ↪ List Bool}
+    {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {g : α → Input m d n q}
+    (hg : ComputableInPolyTime g input (encInput m d n q))
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hn : ComputableInPolyTime n encUnary encUnary) :
+    ComputableInPolyTime
+      (fun x => List.ofFn fun i => polyVecResidues ((g x).matrix i))
+      input (encList encPolyVecResidues) := by
+  have _ := Input.computableInPolyTime_secParam hg
+  have _ := Input.computableInPolyTime_sampleDecoded hg
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun x => entryResidues (m (g x).secParam) (d (g x).secParam) (n (g x).secParam)
+        ((Decoder.list (Decoder.list Decoder.nat)).decode
+          (sampleDecoder.decode (encodeSample ((g x).matrix, (g x).target))).1))
+      input (encList encPolyVecResidues)).of_enc_eq fun x =>
+    congrArg (encList encPolyVecResidues) ?_
+  simpa only [encodeSample, sampleDecoder.decode_enc] using
+    (entryResidues_encodeMatrix (g x).matrix).symm
+
+/-- Reading the polynomial residue lists of `(g x).target` from a computed Module-LWE input when the
+unary dimensions `m`, `n` are polynomial-time computable. -/
+@[fun_prop]
+theorem Input.computableInPolyTime_targetResidues {α : Type} {input : α ↪ List Bool}
+    {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {g : α → Input m d n q}
+    (hg : ComputableInPolyTime g input (encInput m d n q))
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hn : ComputableInPolyTime n encUnary encUnary) :
+    ComputableInPolyTime (fun x => polyVecResidues (g x).target)
+      input encPolyVecResidues := by
+  have _ := Input.computableInPolyTime_secParam hg
+  have _ := Input.computableInPolyTime_sampleDecoded hg
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun x => chunkResidues (m (g x).secParam) (n (g x).secParam)
+        (sampleDecoder.decode (encodeSample ((g x).matrix, (g x).target))).2)
+      input encPolyVecResidues).of_enc_eq fun x => congrArg encPolyVecResidues ?_
+  simpa only [encodeSample, sampleDecoder.decode_enc] using
+    (chunkResidues_flattenPolyVec (g x).target).symm
+
+end Cslib.Crypto.ModuleLWE

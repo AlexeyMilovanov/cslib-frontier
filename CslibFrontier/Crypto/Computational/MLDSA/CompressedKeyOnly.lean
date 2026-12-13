@@ -214,7 +214,7 @@ theorem isSelfTargetSolution_of_compressedVerify (hP : P.Valid) (hγq : 4 * P.γ
 variable (P)
 
 /-- The compressed key-only forgery experiment for a fixed public key. -/
-def compressedKoaExperiment (d : ℕ) (H : Hash P) (pk : PublicKey P)
+@[expose] def compressedKoaExperiment (d : ℕ) (H : Hash P) (pk : PublicKey P)
     (adv : PublicKey P → ProbComp (List Bool × CompressedSignature P)) : ProbComp Bool := do
   let (msg, σ) ← adv pk
   return compressedVerify P d H pk msg σ
@@ -225,14 +225,14 @@ noncomputable def compressedKoaGame (d : ℕ) (keys : PMF (PublicKey P)) (H : Ha
   keys.bind fun pk => (compressedKoaExperiment P d H pk adv).eval
 
 /-- The Module-LWE distinguisher induced by a compressed key-only forger. -/
-def compressedForgeryDistinguisher (d : ℕ) (H : Hash P)
+@[expose] def compressedForgeryDistinguisher (d : ℕ) (H : Hash P)
     (adv : PublicKey P → ProbComp (List Bool × CompressedSignature P))
     (A : Matrix (Fin P.k) (Fin P.ℓ) (Fin P.n → ZMod P.q))
     (t : Fin P.k → Fin P.n → ZMod P.q) : ProbComp Bool :=
   compressedKoaExperiment P d H ⟨A, t⟩ adv
 
 /-- The self-target solver induced by a compressed key-only forger. -/
-def compressedSelfTargetReduction (d : ℕ)
+@[expose] def compressedSelfTargetReduction (d : ℕ)
     (adv : PublicKey P → ProbComp (List Bool × CompressedSignature P))
     (pk : PublicKey P) : ProbComp (SelfTargetCandidate P) := do
   let (msg, σ) ← adv pk
