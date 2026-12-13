@@ -5,11 +5,13 @@ Authors: Anthropic, Christian Reitwiessner
 -/
 
 import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
+import CslibFrontier.Foundations.GroupTheory.SLTower.Tower
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 
 /-! Tests of the covering-tower interface: a one-level tower with two chambers joined by one
-typed edge, and its routes. -/
+typed edge and its routes, plus non-vacuous multi-level, multi-type `SLTower` instances exercising
+all covering, near-pair, host, and route fields. -/
 
 namespace CslibFrontierTests.CoveringTower
 
@@ -108,5 +110,68 @@ example : twoChambersRoutes.pn 0 1 0 (twoChambersRoutes.pl 0 1 0) = 1 ∧
   refine ⟨twoChambersRoutes.pn_pl 0 1 0, fun s hs => ?_⟩
   obtain ⟨e, h1, h2, -⟩ := twoChambersRoutes.exists_edge 0 1 0 hs
   exact ⟨e, h1, h2⟩
+
+/-! ### Multi-level, multi-type non-vacuity (`Cslib.SLTower.tower`) -/
+
+/-- `Cslib.SLTower.tower 2 1` is a genuine multi-type (`h = 2`), multi-level (`J = 3`),
+degree-`D = 2` covering tower whose near-pair (`Nr`, `n_ne`, `nr`, `nr_vx0`, `nr_vx1`, `nr_co`),
+covering-step (`π_ends`, `π_ty`, `card_X`, `fibre`, `π_vx`, `π_co`), and host (`host_inj`,
+`host_vx`) fields are all non-vacuously inhabited. -/
+example :
+    let T := Cslib.SLTower.tower 2 1 (by decide)
+    Cslib.SLTower.ee 2 = 1 ∧ 2 ^ Cslib.SLTower.ee 2 = 2 ∧ Cslib.SLTower.JJ 2 1 = 3 ∧
+      (∃ ν : T.Nr, T.cN ν ≠ T.dN ν) ∧
+      (∃ (e : {e : T.Ed 0 // T.ty e ≠ (0 : Fin 2)}),
+        let hj : 0 ≤ Cslib.SLTower.JJ 2 1 := by decide
+        let p := T.nr hj 0 e
+        T.vx 0 (T.e0 e.val) = p.1 ∧ T.vx 0 (T.e1 e.val) = p.1 ∧
+          s(T.co 0 (T.e0 e.val), T.co 0 (T.e1 e.val)) = s(T.cN p.2, T.dN p.2) ∧
+          s(T.e0 (T.πE e.val), T.e1 (T.πE e.val)) = s(T.π (T.e0 e.val), T.π (T.e1 e.val)) ∧
+          T.ty (T.πE e.val) = T.ty e.val ∧
+          1 ≤ (Finset.univ.filter fun e' : T.Ed 0 => T.πE e' = T.πE e.val).card ∧
+          (Finset.univ.filter fun e' : T.Ed 0 => T.πE e' = T.πE e.val).card ≤ 2) ∧
+      (0 < Fintype.card (T.X 1) ∧ Fintype.card (T.X 0) = 2 * Fintype.card (T.X 1)) ∧
+      (∃ c : T.X 0, T.vx 0 (T.π c) = T.πV (T.vx 0 c) ∧ T.co 0 (T.π c) = T.co 0 c) ∧
+      (∃ v₁ v₂ : T.V 0 0, v₁ ≠ v₂ ∧ T.host 0 v₁ ≠ T.host 0 v₂ ∧
+        T.vx 0 (T.host 0 v₁) = T.πV v₁) := by
+  intro T
+  have hj : 0 ≤ Cslib.SLTower.JJ 2 1 := by decide
+  have hjlt : 0 < Cslib.SLTower.JJ 2 1 := by decide
+  let c₀ : T.X 0 := QuotientGroup.mk 1
+  let e₁ : T.Ed 0 := Cslib.SLTower.edge (h := 2) (n := 1) (by decide) (1 : Fin 2) c₀
+  have hty : T.ty e₁ ≠ (0 : Fin 2) := by
+    change (Cslib.SLTower.edge (h := 2) (n := 1) (by decide) (1 : Fin 2) c₀).kind ≠ 0
+    rw [Cslib.SLTower.edge_type]
+    decide
+  let e₁' : {e : T.Ed 0 // T.ty e ≠ (0 : Fin 2)} := ⟨e₁, hty⟩
+  have hfib : 1 ≤ (Finset.univ.filter fun e' : T.Ed 0 => T.πE e' = T.πE e₁).card :=
+    Finset.card_pos.2 ⟨e₁, Finset.mem_filter.2 ⟨Finset.mem_univ _, rfl⟩⟩
+  have hpos1 : 0 < Fintype.card (T.X 1) :=
+    Fintype.card_pos_iff.2 ⟨(QuotientGroup.mk 1 : T.X 1)⟩
+  have hcardV : 1 < Fintype.card (T.V 0 0) := by
+    have hc0 : Fintype.card (T.X 0) = 2 * Fintype.card (T.X 1) := T.card_X 0 hjlt
+    have hc1 : Fintype.card (T.X 1) = 2 * Fintype.card (T.X 2) := T.card_X 1 (by decide)
+    have hpos2 : 0 < Fintype.card (T.X 2) :=
+      Fintype.card_pos_iff.2 ⟨(QuotientGroup.mk 1 : T.X 2)⟩
+    have hvc : Fintype.card (T.X 0) = Fintype.card (T.V 0 0) * 2 := by
+      simpa [Fintype.card_prod, T.card_fl, show 2 ^ Cslib.SLTower.ee 2 = 2 by decide] using
+        Fintype.card_congr (Equiv.ofBijective _ (T.vx_co hj 0))
+    omega
+  obtain ⟨v₁, v₂, hvne⟩ := Fintype.exists_pair_of_one_lt_card hcardV
+  refine ⟨by decide, by decide, by decide,
+    ⟨(T.nr hj 0 e₁').2, T.n_ne _⟩,
+    ⟨e₁', T.nr_vx0 hj 0 e₁', T.nr_vx1 hj 0 e₁', T.nr_co hj 0 e₁',
+      T.π_ends hjlt e₁, T.π_ty hjlt e₁, hfib, T.fibre hjlt (T.πE e₁)⟩,
+    ⟨hpos1, T.card_X 0 hjlt⟩,
+    ⟨c₀, T.π_vx hjlt 0 c₀, T.π_co hjlt 0 c₀⟩,
+    ⟨v₁, v₂, hvne, fun h => hvne (T.host_inj hjlt 0 h), T.host_vx hjlt 0 v₁⟩⟩
+
+/-- `Cslib.SLTower.tower 3 1` (`h = 3`, `b = D = 8`, `J = 2`) also admits routes via
+`Cslib.SLTower.exists_diam` and `Cslib.SLTower.exists_routes`. -/
+example :
+    Cslib.SLTower.JJ 3 1 = 2 ∧
+      ∃ m Uu, Nonempty (Routes (Cslib.SLTower.tower 3 1 (by decide)) m Uu) := by
+  obtain ⟨C, hC⟩ := Cslib.SLTower.exists_diam 3 (by decide) (by decide)
+  exact ⟨by decide, _, _, Cslib.SLTower.exists_routes (by decide) (hC 1)⟩
 
 end CslibFrontierTests.CoveringTower

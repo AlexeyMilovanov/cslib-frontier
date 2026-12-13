@@ -8,8 +8,6 @@ module
 
 import CslibFrontier.Computability.PolyTime.BitString.TannerSearch
 import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteTanner
-import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
-import CslibFrontier.Probability.SmallBias.Random
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -308,42 +306,52 @@ example :
         linarith
       exact Nat.cast_le.2 hn
 
-/-- Asymmetric bipartite Tanner distance bound combining `[3, 2, 2]` on the left (`kL = 2`) and the
-`[3, 1, 3]` repetition code on the right (`kR = 3`). -/
+/-- Non-vacuous asymmetric bipartite Tanner distance bound combining the full `[3, 3, 1]` code `⊤`
+on the left (`kL = 1`) and the `[3, 1, 3]` repetition code on the right (`kR = 3`) over
+`parallelBipartite` (`σ₂ = 1 / 3`): the global Tanner code contains a nonzero weight-`3` codeword
+(so `2 ≤ Nat.card C`), the asymmetric lower bound `√3 * (√3 - 1) * 2` is strictly positive,
+and every pair of distinct codewords satisfies `√3 * (√3 - 1) * 2 ≤ 3 * hammingDist x y`. -/
 example :
     let C := BipartiteTanner.submodule parallelBipartite
-      (Code.parityCheckCode spcMatrix) (Code.parityCheckCode repMatrix)
-    ∀ x ∈ C, ∀ y ∈ C, x ≠ y →
-      √6 * (√6 - 1) * 2 ≤ 3 * hammingDist x y := by
-  intro C x hx y hy hxy
-  have hL : ∀ w₁ ∈ (Code.parityCheckCode spcMatrix : Set (Fin 3 → Bool)),
-      ∀ w₂ ∈ (Code.parityCheckCode spcMatrix : Set (Fin 3 → Bool)), w₁ ≠ w₂ →
-        (2 : ℝ) ≤ hammingDist w₁ w₂ := by
-    intro w₁ hw₁ w₂ hw₂ hne
-    have h := (Code.le_minDist_iff_hammingNorm (Code.parityCheckCode spcMatrix) (d := 2)).2
-      (fun w hw hw0 => by
-        have hm := spcMatrix_minWeight w hw0 (Code.mem_parityCheckCode.1 hw)
-        rw [Fintype.card_fin] at hm
-        exact Nat.cast_le.2 (Nat.cast_le.1 (by norm_num at hm; exact hm)))
-    rw [Code.le_minDist_iff] at h
-    exact Nat.cast_le.2 (ENat.natCast_le_natCast.1 (h w₁ hw₁ w₂ hw₂ hne))
+      (⊤ : Submodule Bool (Fin 3 → Bool)) (Code.parityCheckCode repMatrix)
+    (∃ x ∈ C, x ≠ 0 ∧ hammingNorm x = 3) ∧
+      2 ≤ Nat.card C ∧
+      (0 : ℝ) < √3 * (√3 - 1) * 2 ∧
+      ∀ x ∈ C, ∀ y ∈ C, x ≠ y →
+        √3 * (√3 - 1) * 2 ≤ 3 * hammingDist x y := by
+  intro C
+  let w : Bool × Fin 3 → Bool := fun (u, i) => (!u && (i == 0 || i == 1)) || (u && i == 2)
+  have hw_mem : w ∈ C := by
+    rw [BipartiteTanner.mem_submodule]
+    refine ⟨fun _ => Submodule.mem_top, fun v => Code.mem_parityCheckCode.2 ?_⟩
+    fin_cases v <;> funext k <;> fin_cases k <;> decide
+  have hw_ne : w ≠ 0 := fun h => by
+    have := congrFun h (false, 0)
+    simp [w] at this
+  have hw_norm : hammingNorm w = 3 := by decide
+  have hcard : 2 ≤ Nat.card C := by
+    classical
+    rw [Nat.card_eq_fintype_card]
+    exact Fintype.one_lt_card_iff.2 ⟨⟨w, hw_mem⟩, 0, by simpa [Subtype.ext_iff] using hw_ne⟩
+  have hsqrt : (1 : ℝ) < √3 := by
+    rw [Real.lt_sqrt (by norm_num)]
+    norm_num
+  refine ⟨⟨w, hw_mem, hw_ne, hw_norm⟩, hcard, by nlinarith, fun x hx y hy hxy => ?_⟩
+  have hL : ∀ w₁ ∈ ((⊤ : Submodule Bool (Fin 3 → Bool)) : Set (Fin 3 → Bool)),
+      ∀ w₂ ∈ ((⊤ : Submodule Bool (Fin 3 → Bool)) : Set (Fin 3 → Bool)), w₁ ≠ w₂ →
+        (1 : ℝ) ≤ hammingDist w₁ w₂ := fun _ _ _ _ hne => by
+    exact_mod_cast Nat.one_le_iff_ne_zero.2 (mt hammingDist_eq_zero.1 hne)
   have hR : ∀ w₁ ∈ (Code.parityCheckCode repMatrix : Set (Fin 3 → Bool)),
       ∀ w₂ ∈ (Code.parityCheckCode repMatrix : Set (Fin 3 → Bool)), w₁ ≠ w₂ →
         (3 : ℝ) ≤ hammingDist w₁ w₂ := by
     intro w₁ hw₁ w₂ hw₂ hne
     rw [SetLike.mem_coe, Code.mem_parityCheckCode] at hw₁ hw₂
     exact_mod_cast repMatrix_minDist w₁ w₂ hw₁ hw₂ hne
-  have hx' : x ∈ BipartiteTanner.code parallelBipartite
-      (Code.parityCheckCode spcMatrix : Set (Fin 3 → Bool))
-      (Code.parityCheckCode repMatrix : Set (Fin 3 → Bool)) := hx
-  have hy' : y ∈ BipartiteTanner.code parallelBipartite
-      (Code.parityCheckCode spcMatrix : Set (Fin 3 → Bool))
-      (Code.parityCheckCode repMatrix : Set (Fin 3 → Bool)) := hy
   have h := BipartiteTanner.sqrt_mul_sub_card_le_of_hammingDist parallelBipartite
-    (by norm_num : (0 : ℝ) ≤ 2) (by norm_num : (0 : ℝ) ≤ 3) hL hR
-    parallelBipartite_singularValue_le hx' hy' hxy
+    (by norm_num : (0 : ℝ) ≤ 1) (by norm_num : (0 : ℝ) ≤ 3) hL hR
+    parallelBipartite_singularValue_le hx hy hxy
   simp only [Fintype.card_bool, Fintype.card_fin] at h
-  push_cast at h
+  norm_num at h
   linarith
 
 /-! ### 5. Unconditional M20 constructive search & parity tests (`TannerSearch`) -/
