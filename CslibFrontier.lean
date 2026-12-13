@@ -10232,6 +10232,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Initial
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Body
 public import CslibFrontier.Crypto.Computational.FROST.Scheme
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Algorithms.WordRAM.Hungarian
