@@ -12,13 +12,9 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Crypto.Protocols.KZG
 public import CslibFrontier.Crypto.Protocols.Plookup.SubgroupIOP
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
@@ -852,7 +848,7 @@ one evaluation slot. -/
 
 /-- The Plookup KZG transcript evaluation-binding game at SRS degree `deg n` over `(P, setup)`:
 samples `d ← setup n` and uniform trapdoor `τ : ZMod (P.G₀.order d)`, hands the adversary the
-word-level SRS `⟨d, qsdhPowers P d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩`, and accepts
+word-level SRS `⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩`, and accepts
 iff `IsEncodedPlookupKZGTranscriptBreak` holds. -/
 @[expose] noncomputable def plookupKZGTranscriptBindGame (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (adversary : PlookupKZGTranscriptBindAdversary P) (n : ℕ) :
@@ -860,7 +856,7 @@ iff `IsEncodedPlookupKZGTranscriptBreak` holds. -/
   let d ← setup n
   let τ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let inp : QSDHInput P :=
-    ⟨d, qsdhPowers P d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
+    ⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
   let out ← ProbComp.eval (adversary n inp)
   letI := Classical.propDecidable
   return decide (IsEncodedPlookupKZGTranscriptBreak P d (deg n) τ out)
@@ -1066,7 +1062,7 @@ theorem succProbability_plookupKZGTranscriptBindGame_le_qsdhGame (P : PairingGro
   refine PMF.bind_apply_mono_on_support (PMF.uniformOfFintype (ZMod (P.G₀.order d))) true
     fun τ _ => ?_
   let inp : QSDHInput P :=
-    ⟨d, qsdhPowers P d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
+    ⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
   have hmap : (do
         let res ← (plookupTranscriptExtractQSDH P d <$> adversary n inp).eval
         pure (decide (τ + (res.1 : ZMod (P.G₀.order d)) ≠ 0 ∧

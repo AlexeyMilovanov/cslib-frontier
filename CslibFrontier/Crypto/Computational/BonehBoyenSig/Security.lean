@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -405,7 +404,7 @@ private noncomputable def weakCmaIdealExperiment (P : DecodablePairingGroupFamil
 private noncomputable def qsdhIdealInner (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (A : WeakForger P) (n : ℕ) (d : P.G₀.Desc) (x : ZMod (P.G₀.order d))
     (msgs : List ℕ) (st : A.State) : PMF Bool :=
-  let powers := qsdhPowers P d (deg n) x
+  let powers := P.G₀.powerTable d (deg n) x
   let uWord := P.G₁.encode d (x • P.G₁.generator d)
   if deg n < msgs.length then
     PMF.pure (decide (x + (0 : ZMod (P.G₀.order d)) ≠ 0 ∧
@@ -484,9 +483,9 @@ private theorem advantage_weakCmaGame_weakCmaIdealGame_le (P : DecodablePairingG
 
 private theorem qsdhFindZero_some_iff (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (x : ZMod (P.G₀.order d)) (msgs : List ℕ) (hle : msgs.length ≤ deg) :
-    (∀ m, qsdhFindZero P d (qsdhPowers P d deg x) msgs = some m →
+    (∀ m, qsdhFindZero P d (P.G₀.powerTable d deg x) msgs = some m →
       x + (m : ZMod (P.G₀.order d)) = 0) ∧
-    (qsdhFindZero P d (qsdhPowers P d deg x) msgs = none →
+    (qsdhFindZero P d (P.G₀.powerTable d deg x) msgs = none →
       ∀ m ∈ msgs, x + (m : ZMod (P.G₀.order d)) ≠ 0) := by
   by_cases hempty : msgs = []
   · subst hempty
@@ -494,11 +493,11 @@ private theorem qsdhFindZero_some_iff (P : PairingGroupFamily) (d : P.G₀.Desc)
   · have hpos : 1 ≤ deg := by
       have : 0 < msgs.length := List.length_pos_of_ne_nil hempty
       omega
-    have hp0 := getD_qsdhPowers P d deg x (Nat.zero_le deg)
-    have hp1 := getD_qsdhPowers P d deg x hpos
+    have hp0 := P.G₀.getD_powerTable d deg x (Nat.zero_le deg)
+    have hp1 := P.G₀.getD_powerTable d deg x hpos
     have hpred : ∀ m : ℕ,
-        (P.G₀.add (d, (qsdhPowers P d deg x).getD 1 [],
-          P.G₀.smul (d, m, (qsdhPowers P d deg x).getD 0 [])) == P.G₀.encode d 0) =
+        (P.G₀.add (d, (P.G₀.powerTable d deg x).getD 1 [],
+          P.G₀.smul (d, m, (P.G₀.powerTable d deg x).getD 0 [])) == P.G₀.encode d 0) =
           decide (x + (m : ZMod (P.G₀.order d)) = 0) := by
       intro m
       rw [hp0, hp1, pow_zero, pow_one, one_smul, P.G₀.smul_encode, P.G₀.add_encode]
@@ -520,14 +519,14 @@ private theorem qsdhFindZero_some_iff (P : PairingGroupFamily) (d : P.G₀.Desc)
 private theorem evalPowers_polyDivLinear_powers (P : PairingGroupFamily) (d : P.G₀.Desc)
     (deg : ℕ) (x : ZMod (P.G₀.order d)) (f : List ℕ) (m : ℕ) (hf_len : f.length ≤ deg + 1) :
     P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear (P.G₀.order d) m f).1
-        (qsdhPowers P d deg x) =
+        (P.G₀.powerTable d deg x) =
       P.G₀.encode d (Polynomial.evalCoeffList x
         ((polyDivLinear (P.G₀.order d) m f).1.map Nat.cast) • P.G₀.generator d) := by
   have hdiv_len : (polyDivLinear (P.G₀.order d) m f).1.length ≤ deg + 1 :=
     (polyDivLinear_quot_length_le f).trans hf_len
   exact P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
-    (polyDivLinear (P.G₀.order d) m f).1 (qsdhPowers P d deg x) x (P.G₀.generator d)
-    (by simpa using hdiv_len) fun i hi => getElem_qsdhPowers P d deg x _
+    (polyDivLinear (P.G₀.order d) m f).1 (P.G₀.powerTable d deg x) x (P.G₀.generator d)
+    (by simpa using hdiv_len) fun i hi => P.G₀.getElem_powerTable d deg x _
 
 private theorem qsdhSimSignatures_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (x : ZMod (P.G₀.order d)) (msgs : List ℕ) (hle : msgs.length ≤ deg)
@@ -537,7 +536,7 @@ private theorem qsdhSimSignatures_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
       ((polyProd (P.G₀.order d) (β : ZMod (P.G₀.order d)).val msgs).map Nat.cast) =
       (α : ZMod (P.G₀.order d))) :
     let q := P.G₀.order d
-    let powers := qsdhPowers P d deg x
+    let powers := P.G₀.powerTable d deg x
     let f := polyProd q (β : ZMod q).val msgs
     qsdhSimSignatures P (P.G₀.elemLenBound d) d powers f msgs =
       List.map (fun m : ℕ =>
@@ -579,7 +578,7 @@ private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.
       ⟨d, P.G₀.encode d ((α : ZMod (P.G₀.order d)) • P.G₀.generator d),
         P.G₁.encode d (x • P.G₁.generator d)⟩ mStar σWord = true) :
     let q := P.G₀.order d
-    let powers := qsdhPowers P.toPairingGroupFamily d deg x
+    let powers := P.G₀.powerTable d deg x
     let f := polyProd q (β : ZMod q).val msgs
     let res := qsdhFinish P.toPairingGroupFamily (P.G₀.elemLenBound d) d powers f mStar σWord
     x + (res.1 : ZMod q) ≠ 0 ∧
@@ -625,7 +624,7 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (x : ZMod (P.G₀.order d))
     (msgs : List ℕ) (st : A.State) (hle : msgs.length ≤ deg n)
     (hnone : ∀ m ∈ msgs, x + (m : ZMod (P.G₀.order d)) ≠ 0)
-    (hfind : qsdhFindZero P.toPairingGroupFamily d (qsdhPowers P.toPairingGroupFamily d (deg n) x)
+    (hfind : qsdhFindZero P.toPairingGroupFamily d (P.G₀.powerTable d (deg n) x)
       msgs = none) :
     ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun α =>
         weakCmaIdealInner P A n d msgs st α x) true ≤
@@ -644,7 +643,7 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
   rw [← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.mulRight prodUnit)]
   refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun β _ => ?_
   let α : (ZMod q)ˣ := β * prodUnit
-  let powers := qsdhPowers P.toPairingGroupFamily d (deg n) x
+  let powers := P.G₀.powerTable d (deg n) x
   let cap := P.G₀.elemLenBound d
   let f := polyProd q (β : ZMod q).val msgs
   have hf_len : f.length ≤ deg n + 1 := (polyProd_length_le q _ msgs).trans (Nat.succ_le_succ hle)
@@ -654,8 +653,8 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
   have hg₀_eq : P.G₀.evalPowers cap d f powers =
       P.G₀.encode d ((α : ZMod q) • P.G₀.generator d) := by
     rw [P.G₀.evalPowers_eq_encode cap d (P.G₀.length_encode_le_elemLenBound d) f powers x
-      (P.G₀.generator d) (by simpa [powers] using hf_len) fun i _ => getElem_qsdhPowers _ _ _ _ _,
-      hf_eval]
+      (P.G₀.generator d) (by simpa [powers] using hf_len)
+      (fun i _ => P.G₀.getElem_powerTable _ _ _ _), hf_eval]
   have hsigs_eq :=
     qsdhSimSignatures_eq P.toPairingGroupFamily d (deg n) x msgs hle hnone β α hf_eval
   dsimp only [weakCmaIdealInner]
@@ -687,7 +686,7 @@ private theorem succProbability_weakCmaIdealGame_le_qsdhIdealGame
   rw [PMF.bind_comm]
   refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun x _ => ?_
   have hfz := qsdhFindZero_some_iff P.toPairingGroupFamily d (deg n) x msgs hle
-  cases hf : qsdhFindZero P.toPairingGroupFamily d (qsdhPowers P.toPairingGroupFamily d (deg n) x)
+  cases hf : qsdhFindZero P.toPairingGroupFamily d (P.G₀.powerTable d (deg n) x)
       msgs with
   | some m =>
     have hm0 := hfz.1 m hf
@@ -700,7 +699,7 @@ private theorem succProbability_weakCmaIdealGame_le_qsdhIdealGame
         have := List.mem_of_find?_eq_some hf
         have hlen : 0 < msgs.length := List.length_pos_of_mem this
         omega
-      have hp0 := getD_qsdhPowers P.toPairingGroupFamily d (deg n) x (Nat.zero_le _)
+      have hp0 := P.G₀.getD_powerTable d (deg n) x (Nat.zero_le _)
       have hne1 : x + ((m + 1 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 := by
         rw [Nat.cast_add, Nat.cast_one, ← add_assoc, hm0, zero_add]
         have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -721,7 +720,7 @@ private theorem advantage_qsdhIdealInner_le (P : PairingGroupFamily) (deg : ℕ 
     (x : ZMod (P.G₀.order d)) :
     Game.advantage (qsdhIdealInner P deg A n d x msgs st)
       (let inp : QSDHInput P :=
-        ⟨d, qsdhPowers P d (deg n) x, P.G₁.encode d (x • P.G₁.generator d)⟩
+        ⟨d, P.G₀.powerTable d (deg n) x, P.G₁.encode d (x • P.G₁.generator d)⟩
       let rest : ProbComp (ℕ × List Bool) :=
         if deg n < msgs.length then return (0, [])
         else
@@ -744,7 +743,7 @@ private theorem advantage_qsdhIdealInner_le (P : PairingGroupFamily) (deg : ℕ 
   by_cases hlt : deg n < msgs.length
   · simp [qsdhIdealInner, hlt]
   · simp only [qsdhIdealInner, hlt, ↓reduceIte]
-    cases hf : qsdhFindZero P d (qsdhPowers P d (deg n) x) msgs with
+    cases hf : qsdhFindZero P d (P.G₀.powerTable d (deg n) x) msgs with
     | some m => simp
     | none =>
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -752,7 +751,7 @@ private theorem advantage_qsdhIdealInner_le (P : PairingGroupFamily) (deg : ℕ 
       let kβ : ZMod (P.G₀.order d) → Game := fun β =>
         let q := P.G₀.order d
         let cap := P.G₀.elemLenBound d
-        let powers := qsdhPowers P d (deg n) x
+        let powers := P.G₀.powerTable d (deg n) x
         let f := polyProd q β.val msgs
         let g₀Word := P.G₀.evalPowers cap d f powers
         let sigs := qsdhSimSignatures P cap d powers f msgs

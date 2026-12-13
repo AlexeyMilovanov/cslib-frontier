@@ -72,30 +72,6 @@ private theorem isPPT_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
     (by fun_prop)).congr fun x => ?_
   simp [ddhZeroDistinguisher, (F.encode_injective _).eq_iff]
 
-private theorem uniform_mul_decide_eq_zero_apply (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-        PMF.pure (decide (α * β = 0))) true =
-      (F.order d : ℝ≥0∞)⁻¹ +
-        ((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) := by
-  let _ : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  have hinner (α : ZMod (F.order d)) :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-        PMF.pure (decide (α * β = 0))) true =
-        if α = 0 then 1 else (F.order d : ℝ≥0∞)⁻¹ := by
-    by_cases hα : α = 0
-    · subst hα
-      simp [PMF.bind_const]
-    · simp only [hα, ↓reduceIte, mul_eq_zero, false_or]
-      simpa only [eq_comm, ZMod.card] using uniformOfFintype_bind_decide_eq_apply_true
-        (0 : ZMod (F.order d))
-  rw [PMF.bind_apply, tsum_fintype]
-  simp only [hinner, PMF.uniformOfFintype_apply, ZMod.card]
-  rw [← Finset.sum_erase_add _ _ (Finset.mem_univ (0 : ZMod (F.order d))),
-    Finset.sum_congr (g := fun _ => (F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) rfl
-      fun x hx => by simp [Finset.ne_of_mem_erase hx]]
-  simp [Finset.card_erase_of_mem (Finset.mem_univ _), ZMod.card, add_comm]
-
 /-- If `f d` accepts with probability exceeding `g d` by at least `(c * F.order d)⁻¹` (written
 without division as `(c : ℝ≥0∞) * g d true + (F.order d : ℝ≥0∞)⁻¹ ≤ (c : ℝ≥0∞) * f d true`) on
 every supported group description `d`, then the expected inverse group order
@@ -161,13 +137,14 @@ private theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroup
       2 * Game.advantage (F.ddhRealGame setup (ddhZeroDistinguisher F) n)
         (F.ddhRandomGame setup (ddhZeroDistinguisher F) n) := by
   refine F.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
+  let _ : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   have hreal : ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
       (ddhZeroDistinguisher F n d)) true =
-      (F.order d : ℝ≥0∞)⁻¹ +
-        ((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) := by
-    simp only [ddhRealExperiment, ddhZeroDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, smul_eq_zero, F.generator_ne_zero, or_false]
-    exact uniform_mul_decide_eq_zero_apply F d
+      (2 * (F.order d : ℝ≥0∞) - 1) / (F.order d : ℝ≥0∞) ^ 2 := by
+    simpa only [ddhRealExperiment, ddhZeroDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, smul_eq_zero, F.generator_ne_zero, or_false, mul_eq_zero,
+      ZMod.card] using
+      uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod (F.order d)) (0 : ZMod (F.order d))
   have hideal : ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
       (ddhZeroDistinguisher F n d)) true = (F.order d : ℝ≥0∞)⁻¹ := by
     simp only [ddhRandomExperiment, ddhZeroDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
@@ -176,19 +153,24 @@ private theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroup
       (0 : ZMod (F.order d))
   rw [hreal, hideal]
   have hq2 : 2 ≤ F.order d := (F.prime_order d).two_le
-  have hnat : (F.order d : ℝ≥0∞) ≤ 2 * ((F.order d - 1 : ℕ) : ℝ≥0∞) := by
-    exact_mod_cast (show F.order d ≤ 2 * (F.order d - 1) by omega)
-  have hgap : (F.order d : ℝ≥0∞)⁻¹ ≤
-      2 * (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹)) := by
-    calc (F.order d : ℝ≥0∞)⁻¹
-        = ((F.order d : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) * (F.order d : ℝ≥0∞)⁻¹ := by
-          rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (by omega)) (ENNReal.natCast_ne_top _),
-            one_mul]
-      _ ≤ (2 * ((F.order d - 1 : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) * (F.order d : ℝ≥0∞)⁻¹ := by
-          gcongr
-      _ = 2 * (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹)) := by
-          ring
-  simpa only [ENNReal.coe_ofNat, mul_add] using add_le_add_right hgap (2 * (F.order d : ℝ≥0∞)⁻¹)
+  have hq0 : (F.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hqtop : (F.order d : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have h21 : 2 * (F.order d : ℝ≥0∞) - 1 = ((2 * F.order d - 1 : ℕ) : ℝ≥0∞) := by
+    refine (ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_).symm
+    norm_cast
+    omega
+  have hnum : 3 * (F.order d : ℝ≥0∞) ≤ 2 * (2 * (F.order d : ℝ≥0∞) - 1) := by
+    rw [h21]
+    exact_mod_cast (by omega : 3 * F.order d ≤ 2 * (2 * F.order d - 1))
+  calc ((2 : ℝ≥0) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ + (F.order d : ℝ≥0∞)⁻¹
+      = (3 * (F.order d : ℝ≥0∞)) / (F.order d : ℝ≥0∞) ^ 2 := by
+        rw [ENNReal.coe_ofNat, div_eq_mul_inv, sq, ENNReal.mul_inv (Or.inl hq0) (Or.inl hqtop),
+          mul_assoc, ← mul_assoc (F.order d : ℝ≥0∞) _ _, ENNReal.mul_inv_cancel hq0 hqtop, one_mul]
+        ring
+    _ ≤ (2 * (2 * (F.order d : ℝ≥0∞) - 1)) / (F.order d : ℝ≥0∞) ^ 2 :=
+        ENNReal.div_le_div_right hnum _
+    _ = ((2 : ℝ≥0) : ℝ≥0∞) * ((2 * (F.order d : ℝ≥0∞) - 1) / (F.order d : ℝ≥0∞) ^ 2) := by
+        rw [ENNReal.coe_ofNat, mul_div_assoc']
 
 /-- **Expected inverse group order is negligible under `DDH`** (original): if `F.DDH setup` holds,
 then `n ↦ (∑' d, setup n d * (F.order d)⁻¹).toNNReal` is negligible. -/

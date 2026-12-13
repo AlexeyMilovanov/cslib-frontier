@@ -116,7 +116,8 @@ private example :
       primeFields.evalPowers 1 d5 [2] pWords = [] := by
   refine ⟨rfl, ?_⟩
   unfold PrimeOrderGroupFamily.evalPowers
-  rw [List.zip_cons_cons, List.foldl_cons, List.zip_nil_left, List.foldl_nil,
+  rw [List.zip_cons_cons, List.map_cons, PrimeOrderGroupFamily.cappedAddFold_cons,
+    List.zip_nil_left, List.map_nil, PrimeOrderGroupFamily.cappedAddFold_nil,
     PrimeOrderGroupFamily.smul_encode, PrimeOrderGroupFamily.add_encode]
   decide
 

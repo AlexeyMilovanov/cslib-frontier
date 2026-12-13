@@ -23,8 +23,10 @@ import CslibFrontier.Tactic.RealizePPT
 Word-level modulo-`q` monic linear products (`polyProd`, built from
 `PrimeOrderGroupFamily.polyMulLinear`), synthetic division by `X + m` (`polyDivLinear`, evaluated
 via `Polynomial.evalCoeffList`), and the degree-bounded `q`-Strong Diffie–Hellman (`q`-SDH) game
-and assumption `QSDHHard`. Clamped power-table evaluation `PrimeOrderGroupFamily.evalPowers` lives
-in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
+and assumption `QSDHHard`. Encoded generator power tables `PrimeOrderGroupFamily.powerTable` live
+in `CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable`, and clamped power-table
+evaluation `PrimeOrderGroupFamily.evalPowers` lives in
+`CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
 
 ## Main definitions
 
@@ -354,30 +356,6 @@ abbrev QSDHAdversary (P : PairingGroupFamily) := ℕ → QSDHInput P → ProbCom
   IsPPTOn (encProd encUnary (encQSDHInput P)) (encProd encNat encBits)
     (fun input => A input.1 input.2)
 
-/-- The `deg`-power table `[g₀, x•g₀, …, x^deg•g₀]` encoded as `G₀` bit strings. -/
-@[expose] noncomputable def qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) : List (List Bool) :=
-  (List.range (deg + 1)).map fun i => P.G₀.encode d (x ^ i • P.G₀.generator d)
-
-/-- `qsdhPowers` produces `deg + 1` encoded group elements. -/
-@[simp] theorem length_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) : (qsdhPowers P d deg x).length = deg + 1 := by
-  simp [qsdhPowers]
-
-/-- Indexing into `qsdhPowers` at `i ≤ deg` yields `P.G₀.encode d (x ^ i • P.G₀.generator d)`. -/
-theorem getElem_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) {i : ℕ} (hi : i < (qsdhPowers P d deg x).length) :
-    (qsdhPowers P d deg x)[i] = P.G₀.encode d (x ^ i • P.G₀.generator d) := by
-  simp [qsdhPowers]
-
-/-- `getD` into `qsdhPowers` at `i ≤ deg` yields `P.G₀.encode d (x ^ i • P.G₀.generator d)`. -/
-theorem getD_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) {i : ℕ} (hi : i ≤ deg) :
-    (qsdhPowers P d deg x).getD i [] = P.G₀.encode d (x ^ i • P.G₀.generator d) := by
-  have hlt : i < (qsdhPowers P d deg x).length := by simp [qsdhPowers]; omega
-  rw [List.getD_eq_getElem?_getD]
-  simp [qsdhPowers, Nat.lt_succ_of_le hi]
-
 /-- The `q`-SDH game at degree bound `deg n`: draw `d ← setup n` and uniform `x : ZMod q`
 (including `x = 0`), hand the adversary `(d, [g₀, …, x^(deg n)•g₀], x•g₁)`, and accept `(c, σWord)`
 when `x + c ≠ 0` and `σWord = encode d ((x + c)⁻¹ • g₀)`. -/
@@ -386,7 +364,7 @@ when `x + c ≠ 0` and `σWord = encode d ((x + c)⁻¹ • g₀)`. -/
   let d ← setup n
   let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let inp : QSDHInput P :=
-    ⟨d, qsdhPowers P d (deg n) x, P.G₁.encode d (x • P.G₁.generator d)⟩
+    ⟨d, P.G₀.powerTable d (deg n) x, P.G₁.encode d (x • P.G₁.generator d)⟩
   let (c, σWord) ← ProbComp.eval (adversary n inp)
   return decide (x + (c : ZMod (P.G₀.order d)) ≠ 0 ∧
     σWord = P.G₀.encode d ((x + (c : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d))

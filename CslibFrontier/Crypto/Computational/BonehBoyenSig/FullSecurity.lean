@@ -226,7 +226,7 @@ private theorem evalPowers_polyProd_dedupMod (P : PairingGroupFamily) (d : P.G�
     let q := P.G₀.order d
     let S := (ws.map (Nat.cast : ℕ → ZMod q)).toFinset
     P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyProd q μ (dedupMod q ws))
-      (qsdhPowers P d deg α) =
+      (P.G₀.powerTable d deg α) =
       P.G₀.encode d (simG₀ (SDHInput.setup P d deg α) S (μ : ZMod q)) := by
   dsimp only
   let q := P.G₀.order d
@@ -237,7 +237,7 @@ private theorem evalPowers_polyProd_dedupMod (P : PairingGroupFamily) (d : P.G�
   have hS : (ws.map (Nat.cast : ℕ → ZMod q)).toFinset.card ≤ deg :=
     (List.toFinset_card_le _).trans (by simp [hws])
   rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
-      _ _ α (P.G₀.generator d) (by simpa using hflen) fun i _ => getElem_qsdhPowers _ _ _ _ _,
+      _ _ α (P.G₀.generator d) (by simpa using hflen) fun i _ => P.G₀.getElem_powerTable _ _ _ _,
     evalCoeffList_polyProd_dedupMod hpos μ ws α, simG₀_setup α hS (μ : ZMod q)]
 
 private theorem evalPowers_polyDivLinear_simSig (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
@@ -246,7 +246,7 @@ private theorem evalPowers_polyDivLinear_simSig (P : PairingGroupFamily) (d : P.
     let q := P.G₀.order d
     let S := (ws.map (Nat.cast : ℕ → ZMod q)).toFinset
     P.G₀.evalPowers (P.G₀.elemLenBound d) d
-      (polyDivLinear q (w % q) (polyProd q μ (dedupMod q ws))).1 (qsdhPowers P d deg α) =
+      (polyDivLinear q (w % q) (polyProd q μ (dedupMod q ws))).1 (P.G₀.powerTable d deg α) =
       P.G₀.encode d (simSig (SDHInput.setup P d deg α) S (μ : ZMod q) (w : ZMod q)) := by
   dsimp only
   let q := P.G₀.order d
@@ -262,7 +262,7 @@ private theorem evalPowers_polyDivLinear_simSig (P : PairingGroupFamily) (d : P.
   have hS : S.card ≤ deg := (List.toFinset_card_le _).trans (by simp [hws])
   have hwS : (w : ZMod q) ∈ S := List.mem_toFinset.mpr (List.mem_map.mpr ⟨w, hw, rfl⟩)
   rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
-      _ _ α (P.G₀.generator d) (by simpa using hqlen) fun i _ => getElem_qsdhPowers _ _ _ _ _,
+      _ _ α (P.G₀.generator d) (by simpa using hqlen) fun i _ => P.G₀.getElem_powerTable _ _ _ _,
     simSig_setup α hS (μ : ZMod q) hwS hαw, weakSignVal, simG₀_setup α hS (μ : ZMod q),
     smul_smul]
   congr 2
@@ -285,7 +285,7 @@ private theorem polyDivLinear_dedupMod_extract (P : PairingGroupFamily) (d : P.G
     let S := (ws.map (Nat.cast : ℕ → ZMod q)).toFinset
     let f := polyProd q μ (dedupMod q ws)
     ((polyDivLinear q c f).2 : ZMod q) = (μ : ZMod q) * (shiftedProdPoly S).eval (-(c : ZMod q)) ∧
-    P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear q c f).1 (qsdhPowers P d deg α) =
+    P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear q c f).1 (P.G₀.powerTable d deg α) =
       P.G₀.encode d (((μ : ZMod q) *
         ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-(c : ZMod q)))).eval α) •
           P.G₀.generator d) := by
@@ -304,7 +304,7 @@ private theorem polyDivLinear_dedupMod_extract (P : PairingGroupFamily) (d : P.G
     (polyDivLinear_quot_length_le f).trans
       ((polyProd_length_le q μ _).trans (Nat.succ_le_succ (hspec.2.2.1.trans hws)))
   rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
-      _ _ α (P.G₀.generator d) (by simpa using hqlen) fun i _ => getElem_qsdhPowers _ _ _ _ _]
+      _ _ α (P.G₀.generator d) (by simpa using hqlen) fun i _ => P.G₀.getElem_powerTable _ _ _ _]
   congr 2
   have hev := evalCoeffList_polyDivLinear (m := c) hpos f α
   rw [evalCoeffList_polyProd_dedupMod hpos μ ws α, hrem] at hev
@@ -647,12 +647,12 @@ private theorem decide_qsdhRootHit_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
     (α : ZMod (P.G₀.order d)) (cNat : ℕ) (cZ : ZMod (P.G₀.order d))
     (hc : (cNat : ZMod (P.G₀.order d)) = cZ) :
     decide (α + (cNat : ZMod (P.G₀.order d)) ≠ 0 ∧
-      (qsdhPowers P d deg α).getD 0 [] =
+      (P.G₀.powerTable d deg α).getD 0 [] =
         P.G₀.encode d ((α + (cNat : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)) =
     @decide (IsSDHSolution P d α (cZ, (SDHInput.setup P d deg α).g0Pow 0))
       (Classical.propDecidable _) := by
   classical
-  rw [getD_qsdhPowers P d deg α (Nat.zero_le _), Bool.eq_iff_iff, decide_eq_true_eq,
+  rw [P.G₀.getD_powerTable d deg α (Nat.zero_le _), Bool.eq_iff_iff, decide_eq_true_eq,
     decide_eq_true_eq]
   simp only [IsSDHSolution, SDHInput.setup, hc, (P.G₀.encode_injective d).eq_iff, Fin.val_zero,
     pow_zero, one_smul]
@@ -743,9 +743,9 @@ private theorem fullTypeRun_extract_eq {P : DecodablePairingGroupFamily} {Entry 
       let q := P.G₀.order d
       let f := polyProd q μNat (dedupMod q ws)
       let g₀Word := P.G₀.evalPowers (P.G₀.elemLenBound d) d f
-        (qsdhPowers P.toPairingGroupFamily d deg α)
+        (P.G₀.powerTable d deg α)
       let caller : FullTypeCaller P.toPairingGroupFamily :=
-        ⟨n, d, qsdhPowers P.toPairingGroupFamily d deg α,
+        ⟨n, d, P.G₀.powerTable d deg α,
           P.G₁.encode d (α • P.G₁.generator d), scalarNat, f, g₀Word, ws⟩
       mkPK caller = ⟨d, g₀Word, P.G₁.encode d uT, P.G₁.encode d vT⟩)
     (hA : ∀ pk : FullPublicKey P.toPairingGroupFamily d,
@@ -754,7 +754,7 @@ private theorem fullTypeRun_extract_eq {P : DecodablePairingGroupFamily} {Entry 
     (hstep : ∀ (w : ℕ) (_ : w ∈ ws) (mNat : ℕ) (logRev : List Entry)
       (logT : FullLog P.toPairingGroupFamily d), entryRel logRev logT →
       ∃ sigT : FullSig (P.G₀.Carrier d) (P.G₀.order d),
-        replyFn d (qsdhPowers P.toPairingGroupFamily d deg α) scalarNat
+        replyFn d (P.G₀.powerTable d deg α) scalarNat
           (polyProd (P.G₀.order d) μNat (dedupMod (P.G₀.order d) ws)) w (mNat % P.G₀.order d) =
           ⟨P.G₀.encode d sigT.sig, sigT.salt.val⟩ ∧
         simStep (toTape w) (mNat : ZMod (P.G₀.order d)) logT =
@@ -775,9 +775,9 @@ private theorem fullTypeRun_extract_eq {P : DecodablePairingGroupFamily} {Entry 
     let inpT := SDHInput.setup P.toPairingGroupFamily d deg α
     let f := polyProd q μNat (dedupMod q ws)
     let g₀Word := P.G₀.evalPowers (P.G₀.elemLenBound d) d f
-      (qsdhPowers P.toPairingGroupFamily d deg α)
+      (P.G₀.powerTable d deg α)
     let caller : FullTypeCaller P.toPairingGroupFamily :=
-      ⟨n, d, qsdhPowers P.toPairingGroupFamily d deg α,
+      ⟨n, d, P.G₀.powerTable d deg α,
         P.G₁.encode d (α • P.G₁.generator d), scalarNat, f, g₀Word, ws⟩
     let pkT : FullPublicKey P.toPairingGroupFamily d :=
       ⟨simG₀ inpT S (natToUnit q μNat : ZMod q), uT, vT⟩
@@ -798,9 +798,9 @@ private theorem fullTypeRun_extract_eq {P : DecodablePairingGroupFamily} {Entry 
   set inpT := SDHInput.setup P.toPairingGroupFamily d deg α
   set f := polyProd q μNat (dedupMod q ws)
   set g₀Word := P.G₀.evalPowers (P.G₀.elemLenBound d) d f
-    (qsdhPowers P.toPairingGroupFamily d deg α)
+    (P.G₀.powerTable d deg α)
   set caller : FullTypeCaller P.toPairingGroupFamily :=
-    ⟨n, d, qsdhPowers P.toPairingGroupFamily d deg α,
+    ⟨n, d, P.G₀.powerTable d deg α,
       P.G₁.encode d (α • P.G₁.generator d), scalarNat, f, g₀Word, ws⟩
   set pkT : FullPublicKey P.toPairingGroupFamily d :=
     ⟨simG₀ inpT S (natToUnit q μNat : ZMod q), uT, vT⟩
@@ -890,7 +890,7 @@ private theorem qsdhFindRoot_match_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
       noneT.bind fun sol =>
         @PMF.pure Bool (@decide (IsSDHSolution P d α sol) (Classical.propDecidable _))) :
     (ProbComp.eval (match fullFindRoot P d (P.G₁.encode d (α • P.G₁.generator d)) ws with
-      | some w => pure (1 + w, (qsdhPowers P d deg α).getD 0 [])
+      | some w => pure (1 + w, (P.G₀.powerTable d deg α).getD 0 [])
       | none => noneW)).bind (fun sol =>
         PMF.pure (decide (α + (sol.1 : ZMod (P.G₀.order d)) ≠ 0 ∧
           sol.2 = P.G₀.encode d ((α + (sol.1 : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)))) =
@@ -938,7 +938,7 @@ private theorem type1_log_extract_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
       (fun p => ((p.1 : ZMod (P.G₀.order d)), (p.2 : ZMod (P.G₀.order d)))) =
       logT.map (fun p => (p.1, p.2.salt))) :
     let q := P.G₀.order d
-    let resW := fullType1LogExtractWord P d (qsdhPowers P d deg α)
+    let resW := fullType1LogExtractWord P d (P.G₀.powerTable d deg α)
       (P.G₁.encode d (α • P.G₁.generator d)) mStar rStar logRev
     let resT := type1LogExtract (SDHInput.setup P d deg α) (mStar : ZMod q)
       ⟨sigT, (rStar : ZMod q)⟩ logT
@@ -989,7 +989,7 @@ private theorem type1_log_extract_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
     · rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, ZMod.natCast_sub_mod_eq_neg,
         fullType1RecoverYNat_cast hq pW.1 pW.2 mStar rStar hrne, hm, hr, fullType1Extract,
         sub_eq_add_neg]
-    · rw [getD_qsdhPowers P d deg α (Nat.zero_le deg), fullType1Extract, SDHInput.setup]
+    · rw [P.G₀.getD_powerTable d deg α (Nat.zero_le deg), fullType1Extract, SDHInput.setup]
       simp only [Fin.val_zero, pow_zero, one_smul]
 
 private theorem fullType1Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
@@ -1006,7 +1006,8 @@ private theorem fullType1Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.De
       else
         let r := ((xNat : ZMod q) + mZ) * (natToUnit q w : ZMod q)⁻¹
         ⟨r⁻¹ • simSig inpT S (natToUnit q μNat : ZMod q) (natToUnit q w : ZMod q), r⟩
-    fullType1Reply P d (qsdhPowers P d deg α) xNat (polyProd q μNat (dedupMod q ws)) w (mNat % q) =
+    fullType1Reply P d (P.G₀.powerTable d deg α) xNat (polyProd q μNat (dedupMod q ws)) w
+        (mNat % q) =
       ⟨P.G₀.encode d sT.sig, sT.salt.val⟩ := by
   dsimp only
   let q := P.G₀.order d
@@ -1110,7 +1111,7 @@ private theorem qsdhGame_fullType1QSDHAdversary_eq (P : DecodablePairingGroupFam
       (type1SimStep (SDHInput.setup P.toPairingGroupFamily d (deg n) α)
         ((List.ofFn wsFn).map (Nat.cast : ℕ → ZMod q)).toFinset (xNat : ZMod q) (natToUnit q μNat))
       (fun m s log => fullType1LogExtractWord P.toPairingGroupFamily d
-        (qsdhPowers P.toPairingGroupFamily d (deg n) α)
+        (P.G₀.powerTable d (deg n) α)
         (P.G₁.encode d (α • P.G₁.generator d)) m s.salt log)
       (type1LogExtract (SDHInput.setup P.toPairingGroupFamily d (deg n) α))
       (fun logRev logT => logRev.reverse.map (fun p => ((p.1 : ZMod q), (p.2 : ZMod q))) =
@@ -1137,7 +1138,7 @@ private theorem type2_log_extract_eq (P : DecodablePairingGroupFamily) (d : P.G�
     let q := P.G₀.order d
     let S := (ws.map (Nat.cast : ℕ → ZMod q)).toFinset
     let f := polyProd q μNat (dedupMod q ws)
-    let resW := fullType2LogExtractWord P d (qsdhPowers P.toPairingGroupFamily d deg α)
+    let resW := fullType2LogExtractWord P d (P.G₀.powerTable d deg α)
       (P.G₁.encode d (α • P.G₁.generator d)) f yNat mStar sStar logRev
     let resT := type2LogExtract (SDHInput.setup P.toPairingGroupFamily d deg α) S
       (natToUnit q yNat) (natToUnit q μNat) (mStar : ZMod q)
@@ -1216,7 +1217,8 @@ private theorem fullType2Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.De
     let sT : FullSig (P.G₀.Carrier d) q :=
       ⟨simSig inpT S (natToUnit q μNat : ZMod q) (w : ZMod q),
         ((w : ZMod q) - (mNat : ZMod q)) * (natToUnit q yNat : ZMod q)⁻¹⟩
-    fullType2Reply P d (qsdhPowers P d deg α) yNat (polyProd q μNat (dedupMod q ws)) w (mNat % q) =
+    fullType2Reply P d (P.G₀.powerTable d deg α) yNat (polyProd q μNat (dedupMod q ws)) w
+        (mNat % q) =
       ⟨P.G₀.encode d sT.sig, sT.salt.val⟩ := by
   let q := P.G₀.order d
   have hq : q.Prime := P.G₀.prime_order d
@@ -1283,7 +1285,7 @@ private theorem qsdhGame_fullType2QSDHAdversary_eq (P : DecodablePairingGroupFam
     ((natToUnit q yNat : ZMod q) • P.G₁.generator d)
     (type2SimStep (SDHInput.setup P.toPairingGroupFamily d (deg n) α)
       ((List.ofFn wsFn).map (Nat.cast : ℕ → ZMod q)).toFinset (natToUnit q yNat) (natToUnit q μNat))
-    (fullType2LogExtractWord P d (qsdhPowers P.toPairingGroupFamily d (deg n) α)
+    (fullType2LogExtractWord P d (P.G₀.powerTable d (deg n) α)
       (P.G₁.encode d (α • P.G₁.generator d)) (polyProd q μNat (dedupMod q (List.ofFn wsFn))) yNat)
     (type2LogExtract (SDHInput.setup P.toPairingGroupFamily d (deg n) α)
       ((List.ofFn wsFn).map (Nat.cast : ℕ → ZMod q)).toFinset (natToUnit q yNat) (natToUnit q μNat))
