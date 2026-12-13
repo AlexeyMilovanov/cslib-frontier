@@ -1528,6 +1528,7 @@ public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Basic
 public import CslibFrontier.Computability.Complexity.Parameterized.Distillation
 public import CslibFrontier.Foundations.Probability.FourierFooling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
+public import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
 public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent.Trinomial
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Incentives
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CoordinateCharacteristicPolynomial
