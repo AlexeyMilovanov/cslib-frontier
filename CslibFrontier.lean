@@ -3640,6 +3640,7 @@ public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Foundations.LinearAlgebra.UnitarySpectrum
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
+public import CslibFrontier.Computability.Distributed.ByzantineGraph.PurifiedOM
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Compiler
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Basic
@@ -10455,6 +10456,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Redu
 public import CslibFrontier.Probability.Freivalds
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.SigmaProofs
+public import CslibFrontier.Computability.Distributed.BenOr.Phase
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.GateClosure
 public import CslibFrontier.Computability.Communication.TopDown.Correlation
