@@ -14,8 +14,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
 
-import Mathlib.Analysis.MeanInequalitiesPow
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -492,10 +490,11 @@ theorem queryProb_le_one [DecidableEq ι] (P : BranchingProgram ι α) {T k : �
   refine div_le_one_of_le₀ ?_ (by positivity)
   exact_mod_cast Finset.card_filter_le A _
 
-/-- Law of total probability decomposing `queryProb` over boundary-trace fibers. -/
+/-- Law of total probability decomposing `queryProb` over boundary-trace fibers for any nonempty
+input set `A`. -/
 theorem queryProb_eq_sum_traceWeight_mul_condQueryProb [DecidableEq ι]
     (P : BranchingProgram ι α) {T k : ℕ} (sched : SegmentSchedule T k)
-    (A : Finset (ι → α)) (j : Fin k) (i : ι) :
+    {A : Finset (ι → α)} (hA : A.Nonempty) (j : Fin k) (i : ι) :
     P.queryProb sched A j i =
       ∑ τ : Fin k → Fin P.size, P.traceWeight sched A τ * P.condQueryProb sched A τ j i := by
   have hterm : ∀ τ : Fin k → Fin P.size,
@@ -511,8 +510,7 @@ theorem queryProb_eq_sum_traceWeight_mul_condQueryProb [DecidableEq ι]
         mul_div_mul_left _ _ hne]
   rw [Finset.sum_congr rfl fun τ _ => hterm τ, ← Finset.sum_div]
   unfold queryProb
-  congr 1
-  rw [← Nat.cast_sum]
+  rw [div_left_inj₀ (Nat.cast_ne_zero.mpr hA.card_pos.ne'), ← Nat.cast_sum]
   congr 1
   simp_rw [Finset.card_filter]
   exact (P.sum_over_traceFiber sched A fun x => if i ∈ P.segQueries sched x j then 1 else 0).symm
@@ -531,29 +529,27 @@ private theorem sum_queryProb_eq_avg_card [Fintype ι] [DecidableEq ι]
   rw [Finset.sum_comm]
   simp
 
-/-- First-moment bound: the sum of conditional query probabilities in segment `j` is at most
-`sched.segLen j`. -/
+/-- First-moment bound: for any nonempty trace fiber `τ`, the sum of conditional query
+probabilities in segment `j` is at most `sched.segLen j`. -/
 theorem sum_condQueryProb_le_segLen [Fintype ι] [DecidableEq ι] (P : BranchingProgram ι α)
     {T k : ℕ} (sched : SegmentSchedule T k) (A : Finset (ι → α))
-    (τ : Fin k → Fin P.size) (j : Fin k) :
+    (τ : Fin k → Fin P.size) (hτ : (P.traceFiber sched A τ).Nonempty) (j : Fin k) :
     ∑ i : ι, P.condQueryProb sched A τ j i ≤ (sched.segLen j : ℝ) := by
   unfold condQueryProb
   rw [P.sum_queryProb_eq_avg_card sched (P.traceFiber sched A τ) j]
-  by_cases hcard : (P.traceFiber sched A τ).card = 0
-  · simp [hcard]
-  · have hpos : (0 : ℝ) < ((P.traceFiber sched A τ).card : ℝ) :=
-      Nat.cast_pos.mpr (Nat.pos_of_ne_zero hcard)
-    rw [div_le_iff₀ hpos]
-    calc
-      ∑ x ∈ P.traceFiber sched A τ, ((P.segQueries sched x j).card : ℝ)
-        ≤ ∑ _x ∈ P.traceFiber sched A τ, (sched.segLen j : ℝ) :=
-          Finset.sum_le_sum fun x _ => by exact_mod_cast P.card_segQueries_le sched x j
-      _ = (sched.segLen j : ℝ) * ((P.traceFiber sched A τ).card : ℝ) := by simp [mul_comm]
+  have hpos : (0 : ℝ) < ((P.traceFiber sched A τ).card : ℝ) := Nat.cast_pos.mpr hτ.card_pos
+  rw [div_le_iff₀ hpos]
+  calc
+    ∑ x ∈ P.traceFiber sched A τ, ((P.segQueries sched x j).card : ℝ)
+      ≤ ∑ _x ∈ P.traceFiber sched A τ, (sched.segLen j : ℝ) :=
+        Finset.sum_le_sum fun x _ => by exact_mod_cast P.card_segQueries_le sched x j
+    _ = (sched.segLen j : ℝ) * ((P.traceFiber sched A τ).card : ℝ) := by simp [mul_comm]
 
-/-- Markov bound on the number of `η`-heavy coordinates in segment `j` conditioned on trace `τ`. -/
+/-- Markov bound on the number of `η`-heavy coordinates in segment `j` conditioned on a nonempty
+trace fiber `τ`. -/
 theorem card_heavyCoords_le [Fintype ι] [DecidableEq ι] (P : BranchingProgram ι α) {T k : ℕ}
     (sched : SegmentSchedule T k) (A : Finset (ι → α)) (τ : Fin k → Fin P.size)
-    (j : Fin k) (η : ℝ) :
+    (hτ : (P.traceFiber sched A τ).Nonempty) (j : Fin k) (η : ℝ) :
     η * ((P.heavyCoords sched A τ j η).card : ℝ) ≤ (sched.segLen j : ℝ) := by
   calc
     η * ((P.heavyCoords sched A τ j η).card : ℝ)
@@ -564,7 +560,7 @@ theorem card_heavyCoords_le [Fintype ι] [DecidableEq ι] (P : BranchingProgram 
     _ ≤ ∑ i : ι, P.condQueryProb sched A τ j i :=
         Finset.sum_le_univ_sum_of_nonneg fun i =>
           P.queryProb_nonneg sched (P.traceFiber sched A τ) j i
-    _ ≤ (sched.segLen j : ℝ) := P.sum_condQueryProb_le_segLen sched A τ j
+    _ ≤ (sched.segLen j : ℝ) := P.sum_condQueryProb_le_segLen sched A τ hτ j
 
 /-- Coordinates queried in segment `j` simultaneously by every input in an `m`-tuple `xs`. -/
 @[expose] def commonQueries [Fintype ι] [DecidableEq ι] (P : BranchingProgram ι α) {T k m : ℕ}
@@ -593,17 +589,22 @@ private theorem sum_card_commonQueries_eq_sum_pow [Fintype ι] [DecidableEq ι]
     simp
   simpa using congrArg (Nat.cast : ℕ → ℝ) h
 
-/-- Expected `m`-fold query-intersection cardinality over a trace fiber equals the `m`-th moment of
-the conditional query probabilities. -/
+/-- Expected `m`-fold query-intersection cardinality over a nonempty trace fiber equals the `m`-th
+moment of the conditional query probabilities. -/
 theorem avg_card_commonQueries_eq_sum_condQueryProb_pow [Fintype ι] [DecidableEq ι]
     (P : BranchingProgram ι α) {T k m : ℕ} (sched : SegmentSchedule T k)
-    (A : Finset (ι → α)) (τ : Fin k → Fin P.size) (j : Fin k) :
+    (A : Finset (ι → α)) (τ : Fin k → Fin P.size) (hτ : (P.traceFiber sched A τ).Nonempty)
+    (j : Fin k) :
     (∑ xs ∈ Fintype.piFinset (fun _ : Fin m => P.traceFiber sched A τ),
         ((P.commonQueries sched j xs).card : ℝ)) /
         ((P.traceFiber sched A τ).card : ℝ) ^ m =
       ∑ i : ι, P.condQueryProb sched A τ j i ^ m := by
-  rw [P.sum_card_commonQueries_eq_sum_pow sched (P.traceFiber sched A τ) j, Finset.sum_div]
-  exact Finset.sum_congr rfl fun _ _ => (div_pow _ _ _).symm
+  have hne : ((P.traceFiber sched A τ).card : ℝ) ^ m ≠ 0 :=
+    pow_ne_zero m (Nat.cast_ne_zero.mpr hτ.card_pos.ne')
+  rw [div_eq_iff hne, P.sum_card_commonQueries_eq_sum_pow sched (P.traceFiber sched A τ) j,
+    Finset.sum_mul]
+  exact Finset.sum_congr rfl fun _ _ => by
+    rw [condQueryProb, queryProb, div_pow, div_mul_cancel₀ _ hne]
 
 /-- Conditioning on boundary state traces does not decrease the `m`-th moment of coordinate query
 probabilities (Jensen's inequality). -/
@@ -617,7 +618,7 @@ theorem sum_queryProb_pow_le_trace_avg [Fintype ι] [DecidableEq ι] (P : Branch
       P.queryProb sched A j i ^ m ≤
         ∑ τ : Fin k → Fin P.size,
           P.traceWeight sched A τ * P.condQueryProb sched A τ j i ^ m := fun i => by
-    rw [P.queryProb_eq_sum_traceWeight_mul_condQueryProb sched A j i]
+    rw [P.queryProb_eq_sum_traceWeight_mul_condQueryProb sched hA j i]
     exact Real.pow_arith_mean_le_arith_mean_pow Finset.univ
       (fun τ => P.traceWeight sched A τ) (fun τ => P.condQueryProb sched A τ j i)
       (fun τ _ => P.traceWeight_nonneg sched A τ) (P.sum_traceWeight sched hA)
@@ -644,21 +645,24 @@ theorem trace_avg_condQueryProb_pow_le_segLen [Fintype ι] [DecidableEq ι]
     ∑ τ : Fin k → Fin P.size,
         P.traceWeight sched A τ * ∑ i : ι, P.condQueryProb sched A τ j i ^ m
       ≤ ∑ τ : Fin k → Fin P.size, P.traceWeight sched A τ * (sched.segLen j : ℝ) := by
-        refine Finset.sum_le_sum fun τ _ =>
-          mul_le_mul_of_nonneg_left ?_ (P.traceWeight_nonneg sched A τ)
-        exact (Finset.sum_le_sum fun i _ =>
-          pow_le_pow_of_le_one (P.queryProb_nonneg sched (P.traceFiber sched A τ) j i)
-            (P.queryProb_le_one sched (P.traceFiber sched A τ) j i) hm).trans
-          (by simpa only [pow_one, condQueryProb] using P.sum_condQueryProb_le_segLen sched A τ j)
+        refine Finset.sum_le_sum fun τ _ => ?_
+        by_cases hτ : (P.traceFiber sched A τ).Nonempty
+        · refine mul_le_mul_of_nonneg_left
+            ((Finset.sum_le_sum fun i _ =>
+              pow_le_pow_of_le_one (P.queryProb_nonneg sched (P.traceFiber sched A τ) j i)
+                (P.queryProb_le_one sched (P.traceFiber sched A τ) j i) hm).trans ?_)
+            (P.traceWeight_nonneg sched A τ)
+          simpa only [pow_one, condQueryProb] using P.sum_condQueryProb_le_segLen sched A τ hτ j
+        · simp [traceWeight, Finset.not_nonempty_iff_eq_empty.mp hτ]
     _ = (sched.segLen j : ℝ) := by
         rw [← Finset.sum_mul, P.sum_traceWeight sched hA, one_mul]
 
-/-- After removing `η`-heavy coordinates (`η ≥ 0`), the `m`-th moment (`m ≥ 1`) of conditional
-query probabilities decays by `η ^ (m - 1)`. -/
+/-- After removing `η`-heavy coordinates (`η ≥ 0`) on a nonempty trace fiber `τ`, the `m`-th
+moment (`m ≥ 1`) of conditional query probabilities decays by `η ^ (m - 1)`. -/
 theorem sum_condQueryProb_pow_compl_heavy_le [Fintype ι] [DecidableEq ι]
     (P : BranchingProgram ι α) {T k : ℕ} (sched : SegmentSchedule T k)
-    (A : Finset (ι → α)) (τ : Fin k → Fin P.size) (j : Fin k)
-    {η : ℝ} (hη : 0 ≤ η) {m : ℕ} (hm : 1 ≤ m) :
+    (A : Finset (ι → α)) (τ : Fin k → Fin P.size) (hτ : (P.traceFiber sched A τ).Nonempty)
+    (j : Fin k) {η : ℝ} (hη : 0 ≤ η) {m : ℕ} (hm : 1 ≤ m) :
     ∑ i ∈ Finset.univ \ P.heavyCoords sched A τ j η, P.condQueryProb sched A τ j i ^ m ≤
       η ^ (m - 1) * (sched.segLen j : ℝ) := by
   have hle : ∀ i ∈ Finset.univ \ P.heavyCoords sched A τ j η,
@@ -686,7 +690,7 @@ theorem sum_condQueryProb_pow_compl_heavy_le [Fintype ι] [DecidableEq ι]
             fun i _ _ => P.queryProb_nonneg sched (P.traceFiber sched A τ) j i)
           (pow_nonneg hη (m - 1))
     _ ≤ η ^ (m - 1) * (sched.segLen j : ℝ) :=
-        mul_le_mul_of_nonneg_left (P.sum_condQueryProb_le_segLen sched A τ j)
+        mul_le_mul_of_nonneg_left (P.sum_condQueryProb_le_segLen sched A τ hτ j)
           (pow_nonneg hη (m - 1))
 
 /-- Summing across all `k` segments, the trace-averaged `m`-th moment of conditional query
@@ -737,68 +741,68 @@ private theorem sum_subsetQueryProb_powersetCard_eq [Fintype ι] [DecidableEq ι
   simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and]
   exact and_comm
 
-/-- Conditioned on any trace `τ`, the sum over all `r`-subsets `R` of the probability that every
-coordinate of `R` is queried in segment `j` is at most `(sched.segLen j).choose r`. -/
+/-- Conditioned on any nonempty trace fiber `τ`, the sum over all `r`-subsets `R` of the
+probability that every coordinate of `R` is queried in segment `j` is at most
+`(sched.segLen j).choose r`. -/
 theorem sum_cond_subsetQueryProb_powersetCard_le [Fintype ι] [DecidableEq ι]
     (P : BranchingProgram ι α) {T k : ℕ} (sched : SegmentSchedule T k)
-    (A : Finset (ι → α)) (τ : Fin k → Fin P.size) (j : Fin k) (r : ℕ) :
+    (A : Finset (ι → α)) (τ : Fin k → Fin P.size) (hτ : (P.traceFiber sched A τ).Nonempty)
+    (j : Fin k) (r : ℕ) :
     ∑ R ∈ (Finset.univ : Finset ι).powersetCard r,
         P.subsetQueryProb sched (P.traceFiber sched A τ) j R ≤
       ((sched.segLen j).choose r : ℝ) := by
   rw [P.sum_subsetQueryProb_powersetCard_eq]
   set F := P.traceFiber sched A τ
-  by_cases hF : F.card = 0
-  · simp [hF]
-  · have hFpos : (0 : ℝ) < (F.card : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hF)
-    rw [div_le_iff₀ hFpos]
-    calc
-      ∑ x ∈ F, ((P.segQueries sched x j).card.choose r : ℝ)
-        ≤ ∑ _x ∈ F, ((sched.segLen j).choose r : ℝ) :=
-          Finset.sum_le_sum fun x _ => by
-            exact_mod_cast Nat.choose_le_choose r (P.card_segQueries_le sched x j)
-      _ = ((sched.segLen j).choose r : ℝ) * (F.card : ℝ) := by
-          rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
+  have hFpos : (0 : ℝ) < (F.card : ℝ) := Nat.cast_pos.mpr hτ.card_pos
+  rw [div_le_iff₀ hFpos]
+  calc
+    ∑ x ∈ F, ((P.segQueries sched x j).card.choose r : ℝ)
+      ≤ ∑ _x ∈ F, ((sched.segLen j).choose r : ℝ) :=
+        Finset.sum_le_sum fun x _ => by
+          exact_mod_cast Nat.choose_le_choose r (P.card_segQueries_le sched x j)
+    _ = ((sched.segLen j).choose r : ℝ) * (F.card : ℝ) := by
+        rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
 
-/-- Conditioned on any trace `τ`, the sum over all ordered `r`-tuples `u : Fin r → ι` of the
-probability that every coordinate of `u` is queried in segment `j` is at most
+/-- Conditioned on any nonempty trace fiber `τ`, the sum over all ordered `r`-tuples `u : Fin r → ι`
+of the probability that every coordinate of `u` is queried in segment `j` is at most
 `(sched.segLen j : ℝ) ^ r`. -/
 theorem sum_cond_tupleQueryProb_le [Fintype ι] [DecidableEq ι] (P : BranchingProgram ι α)
     {T k : ℕ} (sched : SegmentSchedule T k) (A : Finset (ι → α))
-    (τ : Fin k → Fin P.size) (j : Fin k) (r : ℕ) :
+    (τ : Fin k → Fin P.size) (hτ : (P.traceFiber sched A τ).Nonempty) (j : Fin k) (r : ℕ) :
     ∑ u : Fin r → ι,
         (((P.traceFiber sched A τ).filter fun x => ∀ l : Fin r, u l ∈ P.segQueries sched x j).card :
             ℝ) /
           ((P.traceFiber sched A τ).card : ℝ) ≤
       (sched.segLen j : ℝ) ^ r := by
   set F := P.traceFiber sched A τ
-  by_cases hF : F.card = 0
-  · simp [hF]
-  · have hFpos : (0 : ℝ) < (F.card : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hF)
-    rw [← Finset.sum_div, div_le_iff₀ hFpos]
-    have hswap :
-        ∑ u : Fin r → ι,
-            (F.filter fun x => ∀ l : Fin r, u l ∈ P.segQueries sched x j).card =
-          ∑ x ∈ F, (P.segQueries sched x j).card ^ r := by
-      simp_rw [Finset.card_filter]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [← Finset.card_filter]
-      have hset :
-          (Finset.univ.filter fun u : Fin r → ι => ∀ l : Fin r, u l ∈ P.segQueries sched x j) =
-            Fintype.piFinset (fun _ : Fin r => P.segQueries sched x j) := by
-        ext u
-        simp [Fintype.mem_piFinset]
-      rw [hset, Fintype.card_piFinset]
-      simp
-    rw [show (∑ u : Fin r → ι,
-          ((F.filter fun x => ∀ l : Fin r, u l ∈ P.segQueries sched x j).card : ℝ)) =
-        ∑ x ∈ F, ((P.segQueries sched x j).card : ℝ) ^ r by exact_mod_cast hswap]
-    calc
-      ∑ x ∈ F, ((P.segQueries sched x j).card : ℝ) ^ r
-        ≤ ∑ _x ∈ F, (sched.segLen j : ℝ) ^ r :=
-          Finset.sum_le_sum fun x _ => by gcongr; exact_mod_cast P.card_segQueries_le sched x j
-      _ = (sched.segLen j : ℝ) ^ r * (F.card : ℝ) := by
-          rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
+  have hFpos : (0 : ℝ) < (F.card : ℝ) := Nat.cast_pos.mpr hτ.card_pos
+  rw [← Finset.sum_div, div_le_iff₀ hFpos]
+  have hswap :
+      ∑ u : Fin r → ι,
+          (F.filter fun x => ∀ l : Fin r, u l ∈ P.segQueries sched x j).card =
+        ∑ x ∈ F, (P.segQueries sched x j).card ^ r := by
+    simp_rw [Finset.card_filter]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [← Finset.card_filter]
+    have hset :
+        (Finset.univ.filter fun u : Fin r → ι => ∀ l : Fin r, u l ∈ P.segQueries sched x j) =
+          Fintype.piFinset (fun _ : Fin r => P.segQueries sched x j) := by
+      ext u
+      simp [Fintype.mem_piFinset]
+    rw [hset, Fintype.card_piFinset]
+    simp
+  rw [show (∑ u : Fin r → ι,
+        ((F.filter fun x => ∀ l : Fin r, u l ∈ P.segQueries sched x j).card : ℝ)) =
+      ∑ x ∈ F, ((P.segQueries sched x j).card : ℝ) ^ r by exact_mod_cast hswap]
+  calc
+    ∑ x ∈ F, ((P.segQueries sched x j).card : ℝ) ^ r
+      ≤ ∑ _x ∈ F, (sched.segLen j : ℝ) ^ r :=
+        Finset.sum_le_sum fun x _ => by
+          gcongr
+          exact_mod_cast P.card_segQueries_le sched x j
+    _ = (sched.segLen j : ℝ) ^ r * (F.card : ℝ) := by
+        rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
 
 /-! ## Unified Balanced `k`-Segment Decomposition -/
 
@@ -823,7 +827,7 @@ theorem uniform_segment_decomposition_bounds [Fintype ι] [DecidableEq ι]
       ∑ τ : Fin k → Fin P.size,
           P.traceWeight sched A τ * ∑ i : ι, P.condQueryProb sched A τ j i ^ m ≤
         (((T + k - 1) / k : ℕ) : ℝ)) ∧
-    (∀ (τ : Fin k → Fin P.size) (j : Fin k),
+    (∀ (τ : Fin k → Fin P.size), (P.traceFiber sched A τ).Nonempty → ∀ (j : Fin k),
       ∑ R ∈ (Finset.univ : Finset ι).powersetCard r,
           P.subsetQueryProb sched (P.traceFiber sched A τ) j R ≤
         (((T + k - 1) / k).choose r : ℝ)) := by
@@ -836,7 +840,7 @@ theorem uniform_segment_decomposition_bounds [Fintype ι] [DecidableEq ι]
     fun j => P.sum_queryProb_pow_le_trace_avg sched hA j m,
     fun j => (P.trace_avg_condQueryProb_pow_le_segLen sched hA j hm).trans
       (Nat.cast_le.mpr (SegmentSchedule.segLen_uniform_le T k hk j)),
-    fun τ j => (P.sum_cond_subsetQueryProb_powersetCard_le sched A τ j r).trans
+    fun τ hτ j => (P.sum_cond_subsetQueryProb_powersetCard_le sched A τ hτ j r).trans
       (Nat.cast_le.mpr (Nat.choose_le_choose r (SegmentSchedule.segLen_uniform_le T k hk j)))⟩
 
 end BranchingProgram
