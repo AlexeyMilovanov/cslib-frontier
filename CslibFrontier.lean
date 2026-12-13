@@ -8003,6 +8003,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P.FirstOrder
 public import CslibFrontier.Computability.Complexity.Problems.Primes.MillerRabin
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Model
+public import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.PolyRounds
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice.P
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Communication
