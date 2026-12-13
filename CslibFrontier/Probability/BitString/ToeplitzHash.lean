@@ -1,15 +1,16 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
-import CslibFrontier.Probability.PairwiseIndependentHash.Shift
+public import CslibFrontier.Probability.UniversalHash
 
 /-!
 # Toeplitz hashing of bit strings
@@ -24,12 +25,28 @@ surjectivity of `a ↦ toeplitz a *ᵥ d` for `d ≠ 0` transfers from `ZMod 2` 
 `m` bits, its seeds have `n + 2 m - 1` bits, against `m n + m` for the affine family
 `Cslib.BitString.LinearHash.affineHash`.
 
+Without the offset, the linear maps `w ↦ T w` (`Cslib.BitString.toeplitzMul`, seed `L + M - 1`
+bits) map every nonzero input uniformly (`Cslib.BitString.uniform_toeplitzMul_nonzero`) and are
+`2 ^ (-L)`-Δ-universal (`Cslib.BitString.isDeltaUniversalHash_toeplitzMul`) and two-universal
+(`Cslib.BitString.isTwoUniversal_toeplitzMul`). Both families are images of the shared additive
+seed map `Cslib.Probability.toeplitzMulVecHom`.
+
+## Main definitions
+
+* `Cslib.BitString.toeplitzMul`: the binary linear map `w ↦ Matrix.toeplitz a *ᵥ w` from
+  `BitString M` to `BitString L`, seeded by `a : BitString (L + M - 1)`.
+
 ## Main results
 
 * `Cslib.BitString.toeplitz_mulVec_surjective_bool`: Boolean Toeplitz matrices reach every vector
   from a nonzero vector.
 * `Cslib.BitString.isPairwiseIndependentHash_toeplitzHash_bool`: Toeplitz hashing of bit strings
   is pairwise independent.
+* `Cslib.BitString.uniform_toeplitzMul_nonzero`: `toeplitzMul a w` is uniform on `BitString L` for
+  every nonzero `w : BitString M`.
+* `Cslib.BitString.isDeltaUniversalHash_toeplitzMul`: `toeplitzMul` is `2 ^ (-L)`-Δ-universal.
+* `Cslib.BitString.isTwoUniversal_toeplitzMul`: linear Toeplitz hashing of bit strings is
+  two-universal.
 
 ## References
 
@@ -40,7 +57,8 @@ public section
 
 namespace Cslib.BitString
 
-open Cslib.Probability Matrix
+open Cslib.Probability Cslib.Probability.PMF Matrix
+open scoped ENNReal
 
 variable {m n : ℕ}
 
@@ -63,10 +81,48 @@ Lindell, Exercise 4.26][KatzLindell2020]. -/
 theorem isPairwiseIndependentHash_toeplitzHash_bool :
     IsPairwiseIndependentHash
       (toeplitzHash : (Fin (m + n - 1) → Bool) × (Fin m → Bool) → (Fin n → Bool) → Fin m → Bool) :=
-  isPairwiseIndependentHash_add_of_surjective
-    (AddMonoidHom.mk' (fun (a : Fin (m + n - 1) → Bool) (x : Fin n → Bool) => toeplitz a *ᵥ x)
-      fun a b => funext fun x => by rw [Pi.add_apply, toeplitz_add, add_mulVec])
+  isPairwiseIndependentHash_add_of_surjective toeplitzMulVecHom
     fun _ _ hx c => (toeplitz_mulVec_surjective_bool (m := m) (sub_ne_zero.2 hx) c).imp
-      fun _ ha => by simpa only [AddMonoidHom.mk'_apply, mulVec_sub] using ha
+      fun _ ha => by simpa only [toeplitzMulVecHom_apply, mulVec_sub] using ha
+
+/-- The binary linear Toeplitz hash `w ↦ Matrix.toeplitz a *ᵥ w` from `M`-bit strings to
+`L`-bit strings, seeded by `a : BitString (L + M - 1)`. -/
+@[expose] def toeplitzMul {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) : BitString L :=
+  toeplitz a *ᵥ w
+
+/-- Applying `toeplitzMul a` to `w` computes `Matrix.toeplitz a *ᵥ w`. -/
+@[simp] theorem toeplitzMul_apply {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
+    toeplitzMul a w = toeplitz a *ᵥ w :=
+  rfl
+
+/-- For every nonzero `w : BitString M`, `toeplitzMul a w` is uniformly distributed on `BitString L`
+when `a` is uniform. -/
+theorem uniform_toeplitzMul_nonzero {L M : ℕ} {w : BitString M} (hw : w ≠ 0) :
+    (PMF.uniformOfFintype (BitString (L + M - 1))).map (fun a => toeplitzMul a w) =
+      PMF.uniformOfFintype (BitString L) :=
+  uniformOfFintype_map_addHom
+    ((Pi.evalAddMonoidHom (fun _ : Fin M → Bool => Fin L → Bool) w).comp toeplitzMulVecHom)
+    (toeplitz_mulVec_surjective_bool (m := L) hw)
+
+/-- The binary Toeplitz family `toeplitzMul` is `2 ^ (-L)`-Δ-universal. -/
+theorem isDeltaUniversalHash_toeplitzMul (L M : ℕ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype (BitString (L + M - 1)))
+      (toeplitzMul (L := L) (M := M)) (Fintype.card (BitString L) : ℝ≥0∞)⁻¹ := by
+  refine IsDeltaUniversalHash.of_map_sub_eq_uniform fun w w' hne => ?_
+  have hsub (a : BitString (L + M - 1)) :
+      toeplitzMul a w - toeplitzMul a w' = toeplitzMul a (w - w') := by
+    simp [toeplitzMul, mulVec_sub]
+  simp_rw [hsub]
+  exact uniform_toeplitzMul_nonzero (sub_ne_zero.2 hne)
+
+/-- **Linear Boolean Toeplitz hashing is two-universal**: without an additive offset, multiplying
+`w : BitString M` by a uniformly random `L × M` Boolean Toeplitz matrix has collision probability
+at most `2⁻ᴸ` on distinct inputs (via `isDeltaUniversalHash_toeplitzMul`). At the all-zero input a
+linear Toeplitz hash always returns zero, so the affine sibling's uniform-marginal conclusion
+requires the random offset [Katz and Lindell, 3rd ed., Exercise 4.26, p. 144 (locator not verified
+against primary PDF)][KatzLindell2020]. -/
+theorem isTwoUniversal_toeplitzMul (L M : ℕ) :
+    IsTwoUniversal (PMF.uniformOfFintype (BitString (L + M - 1))) (toeplitzMul (L := L) (M := M)) :=
+  (isDeltaUniversalHash_toeplitzMul L M).isTwoUniversal
 
 end Cslib.BitString

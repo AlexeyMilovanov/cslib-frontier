@@ -5453,7 +5453,8 @@ Carl Hierholzer.
 
 Johan Håstad, Russell Impagliazzo, Leonid A. Levin, Michael Luby.
 “A Pseudorandom Generator from Any One-Way Function.”
-*SIAM Journal on Computing* 28(4), 1364–1396, 1999. https://doi.org/10.1137/S0097539793244708 . Publisher abstract checked; full article not independently audited.
+*SIAM Journal on Computing* 28(4), 1364–1396, 1999. https://doi.org/10.1137/S0097539793244708 . Verified against the 1999 SIAM edition PDF at https://www.cs.bu.edu/fac/lnd/pdf/hill.pdf#page=15 (SHA-256 `bed322a1729a8241791c7031e4aa1294982f95b7cc0d70445674b2c30b2e6eef`): Definitions 2.1 and 2.4 (pp. 1368–1369, statistical distance in the half-`L¹` convention and collision/Rényi entropy), Definition 4.6 (p. 1377, efficient pairwise-independent family with a uniform bit seed), and Section 4.5, Lemma 4.8 (starts on printed p. 1378; proof continues on p. 1379).
+Cited in [MinEntropy/LeftoverHash.lean](../CslibFrontier/Probability/MinEntropy/LeftoverHash.lean) (`IsTwoUniversal.leftover_hash_two_pow`) and [CslibFrontierTests/Probability/LeftoverHash.lean](../CslibFrontierTests/Probability/LeftoverHash.lean) as a comparison of the numerical bound when `m = k - 2e` (positive integer `e`): HILL swaps the two output coordinates and assumes collision entropy and an efficient pairwise-independent family with a uniform bit seed, whereas `leftover_hash_two_pow` is a min-entropy corollary for a two-universal family under the supplied seed distribution (`IsTwoUniversal.leftover_hash` has the collision-probability scope).
 
 <a id="hirahara2018"></a>
 ## hirahara2018

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.PairwiseIndependentHash
-import CslibFrontier.Probability.PairwiseIndependentHash.Shift
+import CslibFrontier.Probability.PairwiseIndependentHash.Affine
 import CslibFrontier.Probability.PairwiseIndependentHash.Universal
 
 /-!
@@ -71,7 +71,7 @@ with `m' ≠ m`).
   `Cslib.Crypto.Primitives.AuthCodes.affineAuthCode_subCondProb`: pairwise-independent Cartesian
   codes have nonempty consistent key sets and achieve exact `|T|⁻¹` impersonation and substitution
   probabilities, instantiated by `affineAuthCode F` via
-  `isPairwiseIndependentHash_add_of_surjective`.
+  `Cslib.Probability.isPairwiseIndependentHash_mul_add`.
 
 ## Scope
 
@@ -598,17 +598,11 @@ and tag `a * s + b`. -/
 @[expose] def affineAuthCode (F : Type*) [Mul F] [Add F] : CartesianAuthCode F F (F × F) where
   tag k s := Prod.fst k * s + Prod.snd k
 
-/-- `affineAuthCode F` is pairwise independent over any finite field `F`, proved directly via
-`Cslib.Probability.isPairwiseIndependentHash_add_of_surjective`. -/
+/-- `affineAuthCode F` is pairwise independent over any finite field `F`: its tags are the scalar
+affine maps `Cslib.Probability.isPairwiseIndependentHash_mul_add`. -/
 theorem isPairwiseIndependentHash_affineAuthCode (F : Type*) [Field F] [Fintype F]
     [DecidableEq F] : IsPairwiseIndependentHash (affineAuthCode F).tag :=
-  isPairwiseIndependentHash_add_of_surjective
-    { toFun := fun a s => a * s
-      map_zero' := by ext s; simp
-      map_add' := fun a₁ a₂ => by ext s; simp [add_mul] }
-    fun s₁ s₂ hs c => ⟨c / (s₁ - s₂), by
-      change c / (s₁ - s₂) * s₁ - c / (s₁ - s₂) * s₂ = c
-      rw [← mul_sub, div_mul_cancel₀ _ (sub_ne_zero.mpr hs)]⟩
+  isPairwiseIndependentHash_mul_add
 
 /-- Impersonation probability in `affineAuthCode F` is exact `(Fintype.card F)⁻¹`. -/
 theorem affineAuthCode_impProb (F : Type*) [Field F] [Fintype F] (s t : F) :

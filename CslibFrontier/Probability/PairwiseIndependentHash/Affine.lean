@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Matrix.Mul
-import Mathlib.Algebra.Group.Pi.Lemmas
 
 /-!
 # The affine hash family
@@ -23,7 +22,8 @@ the map `A ↦ A x₁ - A x₂` is onto for `x₁ ≠ x₂`, so the shift criter
 `Cslib.Probability.isPairwiseIndependentHash_add_of_surjective` applies. Over `F = ZMod 2` these
 are the affine maps of bit vectors used for the set lower bound protocol and in the lemma of
 Valiant and Vazirani; the linear maps `x ↦ A x` over `ZMod 2` form one of the universal classes of
-Carter and Wegman [CarterWegman1979].
+Carter and Wegman [CarterWegman1979]. The scalar case, the maps `x ↦ a x + b` of `F` with seed
+`(a, b)`, is pairwise independent (`Cslib.Probability.isPairwiseIndependentHash_mul_add`).
 
 ## Main definitions
 
@@ -33,6 +33,8 @@ Carter and Wegman [CarterWegman1979].
 
 * `Cslib.Probability.isPairwiseIndependentHash_affineHash`: the affine maps over a finite field
   form a pairwise independent hash family.
+* `Cslib.Probability.isPairwiseIndependentHash_mul_add`: the scalar affine maps `x ↦ a x + b`
+  over a finite field form a pairwise independent hash family.
 
 ## References
 
@@ -81,5 +83,16 @@ theorem isPairwiseIndependentHash_affineHash :
       simp only [Matrix.mulVec, dotProduct, Matrix.of_apply, Pi.sub_apply, ite_mul, zero_mul,
         sum_ite_eq', mem_univ, ite_true]
       exact div_mul_cancel₀ _ (sub_ne_zero.2 hk)
+
+/-- **The scalar affine family is pairwise independent**: over a finite field `F`, the maps
+`x ↦ a x + b`, for uniformly random `a` and `b`, form a pairwise independent hash family. For
+`x₁ ≠ x₂` the slope `c / (x₁ - x₂)` reaches the difference `c`. -/
+theorem isPairwiseIndependentHash_mul_add :
+    IsPairwiseIndependentHash fun (p : F × F) (x : F) => p.1 * x + p.2 :=
+  isPairwiseIndependentHash_add_of_surjective
+    (AddMonoidHom.pi fun x : F => AddMonoidHom.mulRight x)
+    fun x₁ x₂ hx c => ⟨c / (x₁ - x₂), by
+      simp only [AddMonoidHom.pi_apply, AddMonoidHom.mulRight_apply, ← mul_sub,
+        div_mul_cancel₀ c (sub_ne_zero.2 hx)]⟩
 
 end Cslib.Probability

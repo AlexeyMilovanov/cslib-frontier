@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Probability.BitString.ToeplitzHash
 public import CslibFrontier.Probability.UniversalHash
-public import CslibFrontier.Probability.PairwiseIndependentHash.Universal
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.PairwiseIndependentHash.Universal
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -24,12 +22,8 @@ import Mathlib.Tactic.Positivity
 
 This module proves the general coverage and preimage-hash Cauchy–Schwarz bounds for any
 two-universal (and hence any pairwise independent) hash family under a uniform seed, and
-specializes them to the binary linear Toeplitz family `Cslib.BitString.toeplitzMul`.
-
-## Main definitions
-
-* `Cslib.BitString.toeplitzMul`: the binary linear map `w ↦ Matrix.toeplitz a *ᵥ w` from
-  `BitString M` to `BitString L` seeded by `a : BitString (L + M - 1)`.
+specializes them to the binary linear Toeplitz family `Cslib.BitString.toeplitzMul` (defined in
+`CslibFrontier.Probability.BitString.ToeplitzHash`).
 
 ## Main results
 
@@ -42,10 +36,9 @@ specializes them to the binary linear Toeplitz family `Cslib.BitString.toeplitzM
 * `Cslib.Probability.IsPairwiseIndependentHash.one_sub_div_lt_dens_exists_apply_eq`,
   `Cslib.Probability.IsPairwiseIndependentHash.preimage_sq_le`: bridges from
   `IsPairwiseIndependentHash`.
-* `Cslib.BitString.isDeltaUniversalHash_toeplitzMul`,
-  `Cslib.BitString.isTwoUniversal_toeplitzMul`, `Cslib.BitString.dens_filter_toeplitzMul_eq`,
-  `Cslib.BitString.toeplitzMul_coverage_gt`, `Cslib.BitString.toeplitzMul_preimage_sq_le`,
-  `Cslib.BitString.toeplitzMul_preimage_support_le`: specializations to binary Toeplitz matrices.
+* `Cslib.BitString.dens_filter_toeplitzMul_eq`, `Cslib.BitString.toeplitzMul_coverage_gt`,
+  `Cslib.BitString.toeplitzMul_preimage_sq_le`, `Cslib.BitString.toeplitzMul_preimage_support_le`:
+  specializations to binary Toeplitz matrices.
 
 ## References
 
@@ -311,46 +304,6 @@ end Cslib.Probability
 namespace Cslib.BitString
 
 open Cslib Cslib.Probability Matrix Finset
-open scoped ENNReal
-
-/-- The binary linear Toeplitz hash `w ↦ Matrix.toeplitz a *ᵥ w` from `M`-bit strings to
-`L`-bit strings, seeded by `a : BitString (L + M - 1)`. -/
-@[expose] def toeplitzMul {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) : BitString L :=
-  toeplitz a *ᵥ w
-
-@[simp] theorem toeplitzMul_apply {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
-    toeplitzMul a w = toeplitz a *ᵥ w :=
-  rfl
-
-private noncomputable def toeplitzMulHom (L M : ℕ) (w : BitString M) :
-    BitString (L + M - 1) →+ BitString L where
-  toFun a := toeplitzMul a w
-  map_zero' := by ext i; simp [toeplitzMul]
-  map_add' a b := by ext i; simp [toeplitzMul, toeplitz_add, add_mulVec]
-
-/-- For every nonzero `w : BitString M`, `toeplitzMul a w` is uniformly distributed on `BitString L`
-when `a` is uniform. -/
-theorem uniform_toeplitzMul_nonzero {L M : ℕ} {w : BitString M} (hw : w ≠ 0) :
-    (PMF.uniformOfFintype (BitString (L + M - 1))).map (fun a => toeplitzMul a w) =
-      PMF.uniformOfFintype (BitString L) :=
-  PMF.uniformOfFintype_map_addHom (toeplitzMulHom L M w)
-    (toeplitz_mulVec_surjective_bool (m := L) hw)
-
-/-- The binary Toeplitz family `toeplitzMul` is `2 ^ (-L)`-Δ-universal. -/
-theorem isDeltaUniversalHash_toeplitzMul (L M : ℕ) :
-    IsDeltaUniversalHash (PMF.uniformOfFintype (BitString (L + M - 1)))
-      (toeplitzMul (L := L) (M := M)) (Fintype.card (BitString L) : ℝ≥0∞)⁻¹ := by
-  refine IsDeltaUniversalHash.of_map_sub_eq_uniform fun w w' hne => ?_
-  have hsub (a : BitString (L + M - 1)) :
-      toeplitzMul a w - toeplitzMul a w' = toeplitzMul a (w - w') := by
-    simp [toeplitzMul, mulVec_sub]
-  simp_rw [hsub]
-  exact uniform_toeplitzMul_nonzero (sub_ne_zero.2 hne)
-
-/-- The binary Toeplitz family `toeplitzMul` is two-universal. -/
-theorem isTwoUniversal_toeplitzMul (L M : ℕ) :
-    IsTwoUniversal (PMF.uniformOfFintype (BitString (L + M - 1))) (toeplitzMul (L := L) (M := M)) :=
-  (isDeltaUniversalHash_toeplitzMul L M).isTwoUniversal
 
 /-- **Exact 2-universality of binary Toeplitz matrices**: for distinct `w, w' : BitString M`,
 `Pr_a[toeplitzMul a w = toeplitzMul a w'] = 2 ^ (-L)`. -/

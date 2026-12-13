@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AltExt
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
 public meta import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -40,10 +38,11 @@ private theorem minEntropy_uniformOfFintype_bitString (n : ℕ) :
 
 /-! ### 1. Linear Toeplitz extractor, RRV weak designs, RS–Hadamard code, and Trevisan–RRV -/
 
-/-- Unconditional concrete `IsLinearStrongExtractor` witness via `toeplitzLinearExt` on `n = 8`,
+/-- Unconditional concrete `IsLinearStrongExtractor` witness via `toeplitzMul` on `n = 8`,
 `m = 2`, `k = 6`, seed length `9 < 16` (`δ = 1 / 4`, error `1 / 8`). -/
 theorem isLinearStrongExtractor_toeplitz_8_2 :
-    IsLinearStrongExtractor (toeplitzLinearExt 8 2) 6 (1 / 8) := by
+    IsLinearStrongExtractor
+      (fun (x : BitString 8) (a : BitString (2 + 8 - 1)) => toeplitzMul a x) 6 (1 / 8) := by
   have h := isLinearStrongExtractor_toeplitz 8 2 (δ := 1 / 4) (by norm_num) (k := 6) (by
     have hlog : Real.logb 2 ((1 / 4 : ℝ)⁻¹) = 2 := by
       rw [show (1 / 4 : ℝ)⁻¹ = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
@@ -54,9 +53,9 @@ theorem isLinearStrongExtractor_toeplitz_8_2 :
   norm_num at h
   exact h
 
-/-- Boundary/linearity check for `toeplitzLinearExt`: `𝔽₂`-linear in `x` for any seed `a`. -/
+/-- Boundary/linearity check for `toeplitzMul`: `𝔽₂`-linear in `x` for any seed `a`. -/
 example (x₁ x₂ : BitString 8) (a : BitString (2 + 8 - 1)) :
-    toeplitzLinearExt 8 2 (x₁ + x₂) a = toeplitzLinearExt 8 2 x₁ a + toeplitzLinearExt 8 2 x₂ a :=
+    toeplitzMul (L := 2) a (x₁ + x₂) = toeplitzMul a x₁ + toeplitzMul a x₂ :=
   isLinearStrongExtractor_toeplitz_8_2.2 a x₁ x₂
 
 -- Concrete nontrivial `WeakDesign` overlap witnesses for `rrvWeakDesignTwo`, strictly below
@@ -167,7 +166,7 @@ uniform) has statistical distance at most `2 * (1 / 8) = 1 / 4` from uniform joi
 seed. -/
 theorem dist_toeplitz_weakSeed_witness :
     let Seed := BitString (2 + 8 - 1)
-    let ext : BitString 8 → Seed → BitString 2 := toeplitzLinearExt 8 2
+    let ext : BitString 8 → Seed → BitString 2 := fun x a => toeplitzMul a x
     ∀ (X : PMF (BitString 8)) (S : PMF Seed),
       6 ≤ minEntropy X → 8 ≤ minEntropy S →
       dist (X.bind fun x => S.map fun s => (s, ext x s))
@@ -190,9 +189,10 @@ theorem dist_toeplitz_weakSeed_witness :
 /-- Per-round active-source linearity check for `altExtR` via `altExtR_add_source`. -/
 example (x₁ x₂ : BitString 8) (y : BitString 2) (ext2 : BitString 2 → BitString 2 → BitString 9)
     (s0 : BitString (2 + 8 - 1)) (k : ℕ) :
-    altExtR (toeplitzLinearExt 8 2) ext2 (x₁ + x₂) y s0 k =
-      toeplitzLinearExt 8 2 x₁ (altExtS (toeplitzLinearExt 8 2) ext2 (x₁ + x₂) y s0 k) +
-      toeplitzLinearExt 8 2 x₂ (altExtS (toeplitzLinearExt 8 2) ext2 (x₁ + x₂) y s0 k) :=
+    let ext : BitString 8 → BitString (2 + 8 - 1) → BitString 2 := fun x a => toeplitzMul a x
+    altExtR ext ext2 (x₁ + x₂) y s0 k =
+      ext x₁ (altExtS ext ext2 (x₁ + x₂) y s0 k) +
+      ext x₂ (altExtS ext ext2 (x₁ + x₂) y s0 k) :=
   altExtR_add_source ext2 isLinearStrongExtractor_toeplitz_8_2 x₁ x₂ y s0 k
 
 /-- Concrete two-source round-1 look-ahead witness (`k = 1`, `r = 1`, `ε = 1 / 16`, `δ = 1 / 32`,

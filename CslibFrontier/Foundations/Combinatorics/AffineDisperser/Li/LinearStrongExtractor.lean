@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Toeplitz
+public import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
@@ -18,18 +18,10 @@ import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Fin.ProdGraph
-import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.Extractor.LeftoverHash
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Data.Finset.Sort
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Logic.Function.DependsOn
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -40,9 +32,10 @@ This module constructs unconditional explicit `𝔽₂`-linear strong seeded ext
 (`Cslib.AffineDisperser.Li.IsLinearStrongExtractor`) toward #7793, reusing existing Toeplitz
 matrix, binary field, Reed–Solomon, Hadamard, and binary Johnson machinery:
 
-1. **Linear Toeplitz hashing (`toeplitzLinearExt`)**: multiplying `x : BitString n` by a random
-   `m × n` Boolean Toeplitz matrix (without an additive offset) is a two-universal family
-   (`isTwoUniversal_toeplitzLinear`) and hence an `IsLinearStrongExtractor` with seed length
+1. **Linear Toeplitz hashing (`Cslib.BitString.toeplitzMul`)**: multiplying
+   `x : BitString n` by a random `m × n` Boolean Toeplitz matrix (without an additive offset) is a
+   two-universal family (`Cslib.BitString.isTwoUniversal_toeplitzMul`, next to the affine
+   Toeplitz hash) and hence an `IsLinearStrongExtractor` with seed length
    `m + n - 1` whenever `m + 2 log₂ δ⁻¹ ≤ k` (`isLinearStrongExtractor_toeplitz`), improving on the
    `m * n`-bit seed of `BitString.LinearHash` while preserving `𝔽₂`-linearity in `x`.
 
@@ -70,7 +63,6 @@ matrix, binary field, Reed–Solomon, Hadamard, and binary Johnson machinery:
 
 ## Main definitions
 
-* `Cslib.AffineDisperser.Li.toeplitzLinearExt`: linear Toeplitz strong seeded extractor.
 * `Cslib.AffineDisperser.Li.WeakDesign`: weak combinatorial designs for Trevisan–RRV extraction.
 * `Cslib.AffineDisperser.Li.rrvWeakDesign`, `Cslib.AffineDisperser.Li.rrvWeakDesignTwo`: explicit
   computable RRV weak designs via conditional expectations.
@@ -112,36 +104,14 @@ open scoped ENNReal
 
 section Toeplitz
 
-/-- **Linear Toeplitz extractor**: multiplies `x : BitString n` by the `m × n` Boolean Toeplitz
-matrix with diagonals `a : BitString (m + n - 1)`. -/
-@[expose] def toeplitzLinearExt (n m : ℕ) (x : BitString n) (a : BitString (m + n - 1)) :
-    BitString m :=
-  Matrix.toeplitz a *ᵥ x
-
-/-- Linear Boolean Toeplitz hashing is `2⁻ᵐ`-Δ-universal (and hence two-universal). -/
-theorem isTwoUniversal_toeplitzLinear (n m : ℕ) :
-    IsTwoUniversal (PMF.uniformOfFintype (BitString (m + n - 1)))
-      (fun a x => toeplitzLinearExt n m x a) := by
-  refine (IsDeltaUniversalHash.of_map_sub_eq_uniform fun x y hxy => ?_).isTwoUniversal
-  have hsub : (fun a : BitString (m + n - 1) =>
-      toeplitzLinearExt n m x a - toeplitzLinearExt n m y a) =
-      fun a => Matrix.toeplitz a *ᵥ (x - y) :=
-    funext fun a => (Matrix.mulVec_sub (Matrix.toeplitz a) x y).symm
-  rw [hsub]
-  let hom : BitString (m + n - 1) →+ BitString m :=
-    { toFun := fun a => Matrix.toeplitz a *ᵥ (x - y)
-      map_zero' := by simp [Matrix.toeplitz_zero]
-      map_add' := fun a b => by rw [Matrix.toeplitz_add, Matrix.add_mulVec] }
-  exact uniformOfFintype_map_addHom hom
-    (BitString.toeplitz_mulVec_surjective_bool (m := m) (sub_ne_zero.mpr hxy))
-
 /-- **Linear Toeplitz hashing is an `𝔽₂`-linear strong seeded extractor**: with seed length
-`m + n - 1`, `toeplitzLinearExt n m` extracts `m` bits with error `δ / 2` from any source of
+`m + n - 1`, `fun x a => toeplitzMul a x` extracts `m` bits with error `δ / 2` from any source of
 min-entropy at least `m + 2 log₂ δ⁻¹`. -/
 theorem isLinearStrongExtractor_toeplitz (n m : ℕ) {δ : ℝ} (hδ : 0 < δ) {k : ℝ}
     (hk : m + 2 * Real.logb 2 δ⁻¹ ≤ k) :
-    IsLinearStrongExtractor (toeplitzLinearExt n m) k (δ / 2) := by
-  refine ⟨(isTwoUniversal_toeplitzLinear n m).isStrongExtractor_of_logb_le hδ ?_, fun a x y => ?_⟩
+    IsLinearStrongExtractor
+      (fun (x : BitString n) (a : BitString (m + n - 1)) => toeplitzMul a x) k (δ / 2) := by
+  refine ⟨(isTwoUniversal_toeplitzMul m n).isStrongExtractor_of_logb_le hδ ?_, fun a x y => ?_⟩
   · rwa [BitString.logb_card]
   · exact Matrix.mulVec_add (Matrix.toeplitz a) x y
 

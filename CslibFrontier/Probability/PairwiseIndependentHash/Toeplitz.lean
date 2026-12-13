@@ -20,14 +20,16 @@ form a pairwise independent hash family (`Cslib.Probability.isPairwiseIndependen
 [Katz and Lindell, Exercise 4.26][KatzLindell2020]. This is the affine family
 `Cslib.Probability.affineHash` restricted to Toeplitz matrices, with seeds of `n + 2 m - 1`
 field elements instead of `m n + m` (`Cslib.Probability.card_toeplitzHash_seed`). The proof
-uses the shift criterion `Cslib.Probability.isPairwiseIndependentHash_add_of_surjective`: for
-every nonzero `d : F^n`, the Toeplitz matrices `T` reach every vector `T d`
-(`Matrix.toeplitz_mulVec_surjective`).
+uses the shift criterion `Cslib.Probability.isPairwiseIndependentHash_add_of_surjective` applied to
+the seed-to-map homomorphism `Cslib.Probability.toeplitzMulVecHom`: for every nonzero `d : F^n`,
+the Toeplitz matrices `T` reach every vector `T d` (`Matrix.toeplitz_mulVec_surjective`).
 
 ## Main definitions
 
 * `Cslib.Probability.toeplitzHash`: the map `x ↦ T x + v` with seed a Toeplitz matrix `T` and a
   vector `v`.
+* `Cslib.Probability.toeplitzMulVecHom`: the additive map sending Toeplitz diagonals `a` to
+  `x ↦ Matrix.toeplitz a *ᵥ x`.
 
 ## Main results
 
@@ -68,6 +70,21 @@ theorem toeplitzHash_eq_affineHash [NonUnitalNonAssocSemiring F]
     toeplitzHash p = affineHash (toeplitz p.1, p.2) :=
   rfl
 
+/-- The Toeplitz matrix-vector product as an additive map of seeds: the seed
+`a : Fin (m + n - 1) → F` goes to the map `x ↦ T x` for the `m × n` Toeplitz matrix `T` with
+diagonals `a`. -/
+def toeplitzMulVecHom [NonUnitalNonAssocSemiring F] :
+    (Fin (m + n - 1) → F) →+ (Fin n → F) → Fin m → F where
+  toFun a x := toeplitz a *ᵥ x
+  map_zero' := funext fun _ => by rw [toeplitz_zero, zero_mulVec]; rfl
+  map_add' a b := funext fun x => by rw [Pi.add_apply, toeplitz_add, add_mulVec]
+
+/-- Evaluating `toeplitzMulVecHom` at diagonals `a` and input `x` gives `toeplitz a *ᵥ x`. -/
+@[simp]
+theorem toeplitzMulVecHom_apply [NonUnitalNonAssocSemiring F] (a : Fin (m + n - 1) → F)
+    (x : Fin n → F) : toeplitzMulVecHom a x = toeplitz a *ᵥ x :=
+  rfl
+
 /-- **Toeplitz hashing is pairwise independent**: over a finite field `F`, the maps `x ↦ T x + v`
 from `F^n` to `F^m`, for a uniformly random `m × n` Toeplitz matrix `T` and an independent
 uniformly random vector `v`, form a pairwise independent hash family [Katz and Lindell,
@@ -75,13 +92,10 @@ Exercise 4.26][KatzLindell2020]. -/
 theorem isPairwiseIndependentHash_toeplitzHash [Field F] [Fintype F] [DecidableEq F] :
     IsPairwiseIndependentHash
       (toeplitzHash : (Fin (m + n - 1) → F) × (Fin m → F) → (Fin n → F) → Fin m → F) :=
-  isPairwiseIndependentHash_add_of_surjective
-    (AddMonoidHom.mk' (fun (a : Fin (m + n - 1) → F) (x : Fin n → F) => toeplitz a *ᵥ x)
-      fun a b => funext fun x => by rw [Pi.add_apply, toeplitz_add, add_mulVec])
-    fun x₁ x₂ hx c => by
+  isPairwiseIndependentHash_add_of_surjective (toeplitzMulVecHom (F := F) (m := m) (n := n))
+    fun _ _ hx c => by
       obtain ⟨a, ha⟩ := toeplitz_mulVec_surjective (m := m) (sub_ne_zero.2 hx) c
-      refine ⟨a, ?_⟩
-      simpa only [AddMonoidHom.mk'_apply, mulVec_sub] using ha
+      exact ⟨a, by simpa only [toeplitzMulVecHom_apply, mulVec_sub] using ha⟩
 
 /-- **The seed length of Toeplitz hashing**: the Toeplitz hash family from `F^n` to `F^m` has
 `|F| ^ (n + 2 m - 1)` seeds, `m + n - 1` field elements for the matrix and `m` for the offset.
