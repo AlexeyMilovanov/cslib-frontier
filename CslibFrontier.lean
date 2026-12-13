@@ -4154,6 +4154,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Foundations.Data.Fintype.Sum
 public import CslibFrontier.Foundations.Analysis.NewmanRational.PolyLowerBound
 public import CslibFrontier.Computability.Streaming.Nondeterministic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Computability.PolyTime.SparseMonomialJet.AffineInput
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.OneAddRpow
