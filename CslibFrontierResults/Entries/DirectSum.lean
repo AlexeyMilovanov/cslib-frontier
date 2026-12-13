@@ -24,12 +24,14 @@ register_result "jain-klauck-santha-decision-tree-direct-sum" where
         and Section 4 Theorem 2 (p. 5)" }
   ]
   theorems := [
-    Cslib.QueryComplexity.sum_relComplexity_relProj_le,
-    Cslib.QueryComplexity.relComplexity_tensorRel,
-    Cslib.DecisionTree.complexity_tensor,
     Cslib.QueryComplexity.le_relRandComplexity_tensorRel,
     Cslib.QueryComplexity.le_randomizedComplexity_tensor,
     Cslib.QueryComplexity.le_randomizedComplexityOn_tensor
+  ]
+  corollaries := [
+    Cslib.QueryComplexity.sum_relComplexity_relProj_le,
+    Cslib.QueryComplexity.relComplexity_tensorRel,
+    Cslib.DecisionTree.complexity_tensor
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \

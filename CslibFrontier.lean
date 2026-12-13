@@ -5519,6 +5519,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLower
 public import CslibFrontier.DataStructure.Dictionary.UniformProbing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ParityWires
 public import CslibFrontier.Crypto.Protocols.SecretSharing.RampScheme.NestedCode
+public import CslibFrontier.Computability.QueryComplexity.DirectSum.Deterministic
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.ShrinkageBarrier
@@ -10374,6 +10375,7 @@ public import CslibFrontier.Computability.Communication.QuantumFingerprinting.Sw
 public import CslibFrontier.Computability.QueryComplexity.Simon
 public import CslibFrontier.Algorithms.Lean.Query.Arith.BulkOps
 public import CslibFrontier.Computability.Complexity.Classes.IP.GameTree
+public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise.Basic
 public import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.SiftDown
 public import CslibFrontier.Computability.Languages.AFL
