@@ -69,10 +69,6 @@ _THM_HEAD_RE = re.compile(
 )
 _THM_END_RE = re.compile(r":=|\bwhere\b")
 _ENC_START_RE = re.compile(r"^enc_structure\s+([A-Za-z_][A-Za-z0-9_.']*)", re.MULTILINE)
-_STRUCT_DEF_RE = re.compile(
-    r"^structure\s+([A-Za-z0-9_']+)[^\n]*\bwhere\b\n((?:(?:[ \t]+.*|)\n)*?)(?=^(?:deriving|end|section|namespace|/--|@|public|private|def|abbrev|theorem|structure|enc_structure|\Z))",
-    re.MULTILINE,
-)
 
 
 def _iter_thm_headers(text: str):
@@ -347,31 +343,31 @@ def _module_problem_hint(rel: str) -> str:
 def _parse_struct_field_types(text: str) -> dict[str, dict[str, tuple[str, str]]]:
     """Return `{StructName: {field: (lean_type, field_doc)}}` within one file."""
     out: dict[str, dict[str, tuple[str, str]]] = {}
-    for m in _STRUCT_DEF_RE.finditer(text):
-        sname, body = m.group(1), m.group(2)
-        fields: dict[str, tuple[str, str]] = {}
-        doc_buf = ""
-        for raw in body.splitlines():
+    sname: str | None = None
+    fields: dict[str, tuple[str, str]] = {}
+    doc_buf = ""
+    for raw in text.splitlines():
+        if sname is not None:
             s = raw.strip()
-            if s.startswith("deriving "):
-                break
-            dm = re.match(r"^/--\s*(.*?)\s*-/$", s)
-            if dm:
-                doc_buf = dm.group(1)
+            if s.startswith("deriving ") or (raw and not raw[0].isspace()):
+                if fields:
+                    out[sname] = fields
+                sname = None
+            else:
+                if (dm := re.match(r"^/--\s*(.*?)\s*-/$", s)):
+                    doc_buf = dm.group(1)
+                elif s.startswith("/--"):
+                    doc_buf = s[3:].strip()
+                elif doc_buf and "-/" in s and ":" not in s.split("-/", 1)[-1]:
+                    doc_buf += " " + s.split("-/", 1)[0].strip()
+                elif (fm := re.match(r"^([a-zA-Z_][a-zA-Z0-9_']*)\s*:\s*(.+)$", s)) and fm.group(1) != "deriving":
+                    fields[fm.group(1)] = (fm.group(2).split(":=")[0].strip(), doc_buf)
+                    doc_buf = ""
                 continue
-            if s.startswith("/--"):
-                doc_buf = s[3:].strip()
-                continue
-            if doc_buf and "-/" in s and ":" not in s.split("-/", 1)[-1]:
-                doc_buf += " " + s.split("-/", 1)[0].strip()
-                continue
-            fm = re.match(r"^([a-zA-Z_][a-zA-Z0-9_']*)\s*:\s*(.+)$", s)
-            if fm and fm.group(1) != "deriving":
-                ftype = fm.group(2).split(":=")[0].strip()
-                fields[fm.group(1)] = (ftype, doc_buf)
-                doc_buf = ""
-        if fields:
-            out[sname] = fields
+        if (sm := re.match(r"^structure\s+([A-Za-z0-9_']+)[^\n]*\bwhere\s*$", raw)):
+            sname, fields, doc_buf = sm.group(1), {}, ""
+    if sname is not None and fields:
+        out[sname] = fields
     return out
 
 
