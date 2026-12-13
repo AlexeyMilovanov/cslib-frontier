@@ -44,7 +44,7 @@ the exp-concavity curvature term, and combining the dual-norm sum with
 `elliptical_potential_le` yields:
 
 * `ons_regret_le`: exact closed-form regret bound
-  `(β * ε / 2) * D ^ 2 + (d / (2 * β)) * log (1 + T * G ^ 2 / (d * ε))` for all `d, T : ℕ`.
+  `(β * ε / 2) * D ^ 2 + (d / (2 * β)) * log (1 + T * G ^ 2 / (d * ε))` for `0 < d` and `T : ℕ`.
 * `ons_regret_le_log`: for `β = (1 / 2) * min (1 / (4 * G * D)) α` and `ε = 1 / (β ^ 2 * D ^ 2)`,
   regret at most `5 * (1 / α + G * D) * d * log (T + 1)` for all `d, T : ℕ`.
 
@@ -470,10 +470,10 @@ private theorem ons_omd_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : 
 
 /-- **Closed-form regret bound for Online Newton Step** [Hazan2022, HazanAgarwalKale2007]: for
 `α`-exp-concave differentiable losses on a nonempty closed convex set `K ⊆ EuclideanSpace ℝ (Fin d)`
-of diameter at most `D`, gradients of norm at most `G`, and parameters `β, ε > 0` satisfying
-`2 * β ≤ α` and `β * G * D ≤ 3 / 8`, the regret after `T` rounds against every `u ∈ K` is at most
-`(β * ε / 2) * D ^ 2 + (d / (2 * β)) * Real.log (1 + T * G ^ 2 / (d * ε))`. -/
-theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) (hK : Convex ℝ K)
+(`0 < d`) of diameter at most `D`, gradients of norm at most `G`, and parameters `β, ε > 0`
+satisfying `2 * β ≤ α` and `β * G * D ≤ 3 / 8`, the regret after `T` rounds against every `u ∈ K`
+is at most `(β * ε / 2) * D ^ 2 + (d / (2 * β)) * Real.log (1 + T * G ^ 2 / (d * ε))`. -/
+theorem ons_regret_le (hd : 0 < d) {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K)
     {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ}
     {grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)}
     {α β ε D G : ℝ} (hβ : 0 < β) (hε : 0 < ε) (h2β : 2 * β ≤ α) (hβGD : β * G * D ≤ 3 / 8)
@@ -484,11 +484,8 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
     ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u) ≤
       β * ε / 2 * D ^ 2 +
         (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
+  have hK : Convex ℝ K := (hEC 0).2.1
   set x := ons K grad β ε x₀
-  rcases Nat.eq_zero_or_pos d with rfl | hd
-  · have hsub : ∀ t, x t = u := fun t => Subsingleton.elim _ _
-    simp only [hsub, sub_self, sum_const_zero, Nat.cast_zero, zero_div, zero_mul, add_zero]
-    positivity
   have homd := ons_omd_regret_le hcl hK hβ hε hu T fun t _ => by
     have hxt : x t ∈ K := ons_mem hcl hK grad β hε hx₀ t
     have hql := (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD hxt hu
@@ -527,10 +524,10 @@ private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
 of diameter at most `D > 0` and gradients of norm at most `G > 0`, tuning
 `β = (1 / 2) * min (1 / (4 * G * D)) α` and `ε = 1 / (β ^ 2 * D ^ 2)` guarantees regret at most
 `5 * (1 / α + G * D) * d * Real.log (T + 1)` against every `u ∈ K` and for every `d, T : ℕ`. -/
-theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) (hK : Convex ℝ K)
+theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K)
     {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ}
     {grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)}
-    {α D G : ℝ} (hα : 0 < α) (hD0 : 0 < D) (hG0 : 0 < G)
+    {α D G : ℝ} (hD0 : 0 < D) (hG0 : 0 < G)
     (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) (hG : ∀ t, ∀ x ∈ K, ‖grad t x‖ ≤ G)
     (hEC : ∀ t, IsExpConcaveOn K α (f t))
     (hgrad : ∀ t, ∀ x ∈ K, HasGradientWithinAt (f t) (grad t x) K x)
@@ -543,6 +540,7 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · have hsub : ∀ t, ons K grad β ε x₀ t = u := fun t => Subsingleton.elim _ _
     simp [hsub]
+  have hα : 0 < α := (hEC 0).1
   have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
   have hβ : 0 < β := mul_pos (by norm_num) (lt_min (by positivity) hα)
   have hε : 0 < ε := by positivity
@@ -563,7 +561,7 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
       have h5d : (1 : ℝ) ≤ 5 * (d : ℝ) * Real.log 2 := by nlinarith [Real.log_two_gt_d9]
       rw [show (1 : ℝ) + 1 = 2 by norm_num]
       nlinarith [(abs_le.mp hcs).1, div_pos one_pos hα, mul_pos hG0 hD0]
-  · have hb := ons_regret_le hcl hK hβ hε h2β (hβGD.trans (by norm_num)) hD hG hEC hgrad hx₀ hu T
+  · have hb := ons_regret_le hd hcl hβ hε h2β (hβGD.trans (by norm_num)) hD hG hEC hgrad hx₀ hu T
     have hterm1 : β * ε / 2 * D ^ 2 = 1 / (2 * β) := by
       dsimp only [ε]
       field_simp

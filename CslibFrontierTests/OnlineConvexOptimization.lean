@@ -265,7 +265,7 @@ example (c : ℕ → EuclideanSpace ℝ (Fin 2)) (hc : ∀ t, ‖c t‖ ≤ 1)
     have hcomp := hfd_sq.comp x hfd_sub
     rw [ContinuousLinearMap.comp_id] at hcomp
     exact hasGradientWithinAt_iff_hasFDerivWithinAt.mpr hcomp.hasFDerivWithinAt
-  exact ons_regret_le_log hcl hcvx (by norm_num : (0 : ℝ) < 1 / 8) two_pos (by norm_num)
+  exact ons_regret_le_log hcl two_pos (by norm_num)
     hD hG hEC hgrad (Metric.mem_closedBall_self zero_le_one) hu T
 
 end CslibFrontierTests.OnlineConvexOptimization
