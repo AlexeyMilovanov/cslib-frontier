@@ -1853,6 +1853,7 @@ public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.ConstantSpace
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.DiagonalHypersurface
+public import CslibFrontier.Computability.Circuit.Boolean.RegularXorThreshold
 public import CslibFrontier.Logics.SecondOrder.Coloring
 public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.BorderAlgebra
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
@@ -14447,6 +14448,7 @@ public import CslibFrontier.Crypto.Computational.PietrzakVDF.Security
 public import CslibFrontier.Computability.Communication.UniversalComposition.Adversary
 public import CslibFrontier.DataStructure.SplayTree.WordRAMPatternLinear
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingScoping
+public import CslibFrontier.Computability.Circuit.Boolean.RegularXorDegree
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 public import CslibFrontier.Computability.Circuit.Frontier.Sweep
 public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherMolien.Molien

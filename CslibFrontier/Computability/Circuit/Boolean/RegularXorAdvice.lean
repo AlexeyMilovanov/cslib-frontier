@@ -71,7 +71,7 @@ private theorem card_image_eval_append_le {n a : ℕ}
 at most `2^k` full binary circuits needs at least `40 ⌊log₂ m⌋ m⁴ - k` gates. The family can
 depend on all lists. The circuit, advice and shift can depend on the matrix as well. -/
 theorem exists_small_exceptional_set_regularXor_advice {m n b a k : ℕ}
-    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 4096 * m ^ 2 ≤ b)
+    (hm : 2 ^ 16 ≤ m) (hn : n ^ 2 ≤ m ^ 3) (hb : 2048 * m ^ 2 ≤ b)
     (family : (Fin m → Fin b → Fin n → Bool) → Finset (Circuit (fullSignature 2 Bool) (n + a) 1))
     (hk : ∀ g, #(family g) ≤ 2 ^ k) :
     ∃ bad : Finset ((Fin m → Fin b → Fin n → Bool) × Matrix (Fin n) (Fin m × Fin b) Bool),
