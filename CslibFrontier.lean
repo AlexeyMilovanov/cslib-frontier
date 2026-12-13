@@ -14194,6 +14194,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Borell
 public import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 public import CslibFrontier.DataStructure.FenwickTree.Basic
+public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Kernel
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyCorrect
