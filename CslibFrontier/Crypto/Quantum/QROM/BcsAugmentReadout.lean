@@ -29,6 +29,8 @@ compressed databases ([CMS2019]; [Zhandry2019]).
   `bcsVerifyFromAcc` and `Cslib.Crypto.Protocols.BCS.bcsVerify`.
 * `Cslib.Crypto.QROM.bcsVerifyAugment_hsupp`: unconditional oracle-readout support consistency for
   `bcsVerifyAugment`.
+* `Cslib.Crypto.QROM.bcsAug_opening_valid`: variable-depth (`dp ≤ d`) Merkle opening validity and
+  `PathQueriedInTrace` from recorded active accumulator slots.
 * `Cslib.Crypto.QROM.bcsAug_haccept_iop`: collision-free `iopVerify` acceptance on compressed
   Merkle traces.
 
@@ -51,7 +53,7 @@ section MerkleStep
 
 /-- Sequential Merkle hash input at level `n` (`0 ≤ n ≤ path.length`) for `(leaf, idx, path)`
 under deterministic hash function `hTree`. -/
-private def merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool) (idx : ℕ)
+@[expose] def merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool) (idx : ℕ)
     (path : List (List Bool)) : ℕ → List Bool
   | 0 => leaf
   | n + 1 =>
@@ -99,7 +101,7 @@ private theorem merkleInputs_take_eq_merkleInputAt (hTree : List Bool → List B
       exact ⟨l, Nat.le_succ_of_le hl, rfl⟩
 
 /-- `merkleRootOfPath` equals `hTree (merkleInputAt ... d)` when `path.length = d`. -/
-private theorem merkleRootOfPath_eq_merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool)
+theorem merkleRootOfPath_eq_merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool)
     (idx : ℕ) {path : List (List Bool)} {d : ℕ} (hlen : path.length = d) :
     merkleRootOfPath (fun _ => hTree) [] leaf idx path =
       hTree (merkleInputAt hTree leaf idx path d) := by
@@ -114,7 +116,8 @@ section BcsAugReadout
 variable {r d σ K : ℕ} {Stmt Wit Sym Chal : Type}
 variable {ι_MT ι_FS W : Type*}
 
-private theorem bcsMtIdx_lt {i K lvl d : ℕ} (hiK : i < K) (hlvl : lvl < d + 1) :
+/-- Accumulator slot-index bound `i * (d + 1) + lvl < K * (d + 1)`. -/
+theorem bcsMtIdx_lt {i K lvl d : ℕ} (hiK : i < K) (hlvl : lvl < d + 1) :
     i * (d + 1) + lvl < K * (d + 1) :=
   calc i * (d + 1) + lvl < i * (d + 1) + (d + 1) := Nat.add_lt_add_left hlvl _
     _ = (i + 1) * (d + 1) := (Nat.succ_mul i (d + 1)).symm
@@ -130,7 +133,7 @@ private theorem bcsMtIdx_mod (i : ℕ) {lvl d : ℕ} (hlvl : lvl < d + 1) :
 
 /-- Shared level-by-level correspondence between `bcsMtStepInput` / `mt_acc` and `merkleInputAt`
 under any deterministic hash function `hTree` matching each active step output. -/
-private theorem bcsMtStepInput_eq_merkleInputAt
+theorem bcsMtStepInput_eq_merkleInputAt
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
@@ -255,61 +258,62 @@ theorem bcsVerifyAugment_hsupp
   exact ⟨fun j => bcsChallenge_chainedFS_eq (H₂ ∘ fsEnc) (stmt a) (prf a).roots j,
     fun m => (bcsTrueMt_apply iop encSym stmt prf mtEnc fsEnc H₁ H₂ a m).symm⟩
 
-private theorem bcsAug_opening_leaf_eq [Fintype ι_MT]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym)
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)
+/-- Variable-depth (`dp ≤ d`) Merkle opening validity and trace membership from recorded active
+accumulator slots of `bcsVerifyAugment`. -/
+theorem bcsAug_opening_valid [Fintype ι_MT]
+    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
     (hmt_leaf : ∀ val : Sym, toBits (mtEnc (encSym val)) = encSym val)
-    (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
+    {dp : ℕ}
+    (hmt_node : dp ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
       toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
     (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
     (chals_acc : Fin r → Chal) (mt_acc : Fin (K * (d + 1)) → BitString σ)
     (D_MT : OracleDB ι_MT (BitString σ))
-    (hfree : TraceCollisionFree (dbToTrace toBits D_MT))
     (hmt : ∀ m : Fin (K * (d + 1)), bcsMtStepActive iop stmt prf a chals_acc m →
       D_MT (mtEnc (bcsMtStepInput iop encSym stmt prf a chals_acc mt_acc m)) = some (mt_acc m))
-    {i : ℕ} (hi : i < ((iop.queries (stmt a) chals_acc).zip (prf a).openings).length) (hiK : i < K)
-    {j : Fin r} {idx : Fin (2 ^ d)} {val : Sym} {path : List (List Bool)}
+    {i : ℕ} (hiK : i < K) (hdp : dp ≤ d) {j : Fin r} {pos : Fin (2 ^ d)} {val : Sym}
+    {path : List (List Bool)}
     (hget : ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[i]? =
-      some ((j, idx), ⟨val, path⟩))
-    (hplen : path.length = d)
+      some ((j, pos), ⟨val, path⟩))
+    (hpos : pos.val < 2 ^ dp) (hplen : path.length = dp)
     (hpath_len : ∀ s ∈ path, s.length = ((prf a).roots j).length)
-    (hrt_eq : List.ofFn (mt_acc ⟨i * (d + 1) + d, bcsMtIdx_lt hiK (Nat.lt_succ_self d)⟩) =
+    (hrt_eq : List.ofFn (mt_acc ⟨i * (d + 1) + dp, bcsMtIdx_lt hiK (Nat.lt_succ_of_le hdp)⟩) =
       (prf a).roots j) :
-    bcsExtractTable decSym defaultSym (dbToTrace toBits D_MT) d ((prf a).roots j) idx = val := by
-  let hLoc : List Bool → List Bool := fun b =>
-    match D_MT (mtEnc b) with | some y => List.ofFn y | none => []
+    let hLoc : List Bool → List Bool := fun b =>
+      match D_MT (mtEnc b) with | some y => List.ofFn y | none => []
+    merkleVerify (fun _ => hLoc) [] dp ((prf a).roots j) pos.val (encSym val) path = true ∧
+      PathQueriedInTrace (fun _ => hLoc) [] (dbToTrace toBits D_MT) pos.val (encSym val) path := by
+  intro hLoc
+  have hi := (List.getElem?_eq_some_iff.mp hget).1
   have hDm (lvl : ℕ) (hlvl : lvl < d + 1) :=
     hmt ⟨i * (d + 1) + lvl, bcsMtIdx_lt hiK hlvl⟩
       (by simpa only [bcsMtStepActive, bcsMtIdx_div i hlvl] using hi)
   have hlevels := bcsMtStepInput_eq_merkleInputAt iop encSym stmt prf a chals_acc mt_acc hLoc
     hiK hget (fun lvl hlvl => by simp only [hLoc, hDm lvl hlvl])
-  have hpath_in : PathQueriedInTrace (fun _ => hLoc) [] (dbToTrace toBits D_MT) idx.val
-      (encSym val) path := fun q hq => by
-    rw [show path = path.take d by rw [← hplen, List.take_length]] at hq
-    obtain ⟨l, hl, rfl⟩ := (merkleInputs_take_eq_merkleInputAt hLoc (encSym val) idx.val path d
+  refine ⟨?_, fun q hq => ?_⟩
+  · simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+    exact ⟨⟨⟨hplen, decide_eq_true hpos⟩, hpath_len⟩, by
+      rw [merkleRootOfPath_eq_merkleInputAt hLoc (encSym val) pos.val hplen,
+        ← (hlevels dp (Nat.lt_succ_of_le hdp)).2, hrt_eq]⟩
+  · rw [show path = path.take dp by rw [← hplen, List.take_length]] at hq
+    obtain ⟨l, hl, rfl⟩ := (merkleInputs_take_eq_merkleInputAt hLoc (encSym val) pos.val path dp
       hplen.ge).2 q hq
-    have hl' : l < d + 1 := Nat.lt_succ_of_le hl
+    have hl' : l < d + 1 := Nat.lt_succ_of_le (hl.trans hdp)
     obtain ⟨hin, hdig⟩ := hlevels l hl'
     refine (mem_dbToTrace_iff toBits D_MT _).mpr ⟨_, _, hin ▸ hDm l hl', Prod.ext ?_ hdig⟩
     cases l with
     | zero => exact hmt_leaf val
     | succ t =>
-      have hnode : (hLoc (merkleInputAt hLoc (encSym val) idx.val path t)).length = σ := by
+      have hnode : (hLoc (merkleInputAt hLoc (encSym val) pos.val path t)).length = σ := by
         rw [← (hlevels t (Nat.lt_of_succ_lt hl')).2, List.length_ofFn]
       have hsib : (path.getD t []).length = σ := by
         rw [List.getD_eq_getElem path [] (by omega), hpath_len _ (List.getElem_mem _),
           ← hrt_eq, List.length_ofFn]
       simp only [merkleInputAt]
       split_ifs <;> exact hmt_node (by omega) _ _ (by assumption) (by assumption)
-  refine bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in ?_
-  simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
-  exact ⟨⟨⟨hplen, decide_eq_true idx.isLt⟩, hpath_len⟩, by
-    rw [merkleRootOfPath_eq_merkleInputAt hLoc (encSym val) idx.val hplen,
-      ← (hlevels d (Nat.lt_succ_self d)).2, hrt_eq]⟩
 
 /-- If `bcsVerifyFromAcc` accepts, the compressed Merkle trace is collision-free, and every active
 verifier Merkle query is recorded in `D_MT`, then `iopVerify` accepts `bcsExtractOracles`. -/
@@ -358,9 +362,10 @@ theorem bcsAug_haccept_iop [Fintype ι_MT]
         obtain ⟨⟨⟨hplen, _⟩, hpath_len⟩, hrt_eq⟩ := hitem
         simp only [iopAnswers, List.getElem_map, bcsExtractOracles, hop,
           show (iop.queries (stmt a) chals_acc)[i]'hi₁ = (j, idx) from hq]
-        exact bcsAug_opening_leaf_eq iop encSym decSym hdec defaultSym stmt prf toBits mtEnc
-          hmt_leaf hmt_node a chals_acc mt_acc D_MT hfree hmt hi_p hiK
-          (by rw [List.getElem?_eq_getElem hi_p, hpair]) hplen hpath_len hrt_eq]
+        obtain ⟨hver, hpath_in⟩ := bcsAug_opening_valid iop encSym stmt prf toBits mtEnc
+          hmt_leaf hmt_node a chals_acc mt_acc D_MT hmt hiK le_rfl
+          (by rw [List.getElem?_eq_getElem hi_p, hpair]) idx.isLt hplen hpath_len hrt_eq
+        exact bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in hver]
   exact hdec_iop
 
 /-- `BcsVerifierReadout` instance for `bcsVerifyAugment`. -/

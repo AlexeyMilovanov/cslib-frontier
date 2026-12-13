@@ -488,7 +488,7 @@ theorem heapBcsExtractTable_eq_of_heapMerkleVerify {H : List Bool → List Bool 
 
 /-- If all opened paths verify and are recorded in a collision-free trace `trMT`, then `iopVerify`
 accepts `heapBcsExtractOracles`. -/
-private theorem iopVerify_heapBcsExtractOracles_of_openings {H : List Bool → List Bool → List Bool}
+theorem iopVerify_heapBcsExtractOracles_of_openings {H : List Bool → List Bool → List Bool}
     {key : List Bool} {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {sizes : Fin r → ℕ}
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym)

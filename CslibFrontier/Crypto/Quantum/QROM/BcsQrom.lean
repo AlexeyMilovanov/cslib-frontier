@@ -100,7 +100,9 @@ section BcsQromHelpers
 variable {r d σ K : ℕ} {Stmt Wit Sym Chal : Type}
 variable {ι_MT ι_FS W : Type*}
 
-private theorem cms_sq_expand {σ : ℕ} (Q_MT' Q_FS' r : ℕ) {ε : ℝ} (hε : 0 ≤ ε) :
+/-- Polynomial expansion `(u + v)² ≤ 2 u² + 2 v²` for the two-channel CMS19 square-root error
+term. -/
+theorem cms_sq_expand {σ : ℕ} (Q_MT' Q_FS' r : ℕ) {ε : ℝ} (hε : 0 ≤ ε) :
     ((Q_MT' : ℝ) * Real.sqrt (6 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ) +
       (Q_FS' : ℝ) * Real.sqrt (6 * ε)) ^ 2 ≤
       12 * (Q_FS' : ℝ) ^ 2 * ε +

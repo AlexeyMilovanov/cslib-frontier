@@ -83,7 +83,7 @@ private theorem lt_two_pow_heapDepth_succ (n idx : ℕ) : n + idx < 2 ^ (heapDep
   Nat.lt_pow_succ_log_self Nat.one_lt_two (n + idx)
 
 /-- The level offset `heapPos n idx` lies strictly below `2 ^ heapDepth n idx`. -/
-private theorem heapPos_lt_two_pow (n idx : ℕ) : heapPos n idx < 2 ^ heapDepth n idx := by
+theorem heapPos_lt_two_pow (n idx : ℕ) : heapPos n idx < 2 ^ heapDepth n idx := by
   have hlt := lt_two_pow_heapDepth_succ n idx
   rw [pow_succ'] at hlt
   unfold heapPos
