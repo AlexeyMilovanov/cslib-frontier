@@ -136,11 +136,14 @@ noncomputable abbrev observe {C : QuantumSigningForger} (M : ReadoutTest C) (d :
 acceptance-probability bound `4 * √δ`. -/
 theorem mean_query_gap_of_root {C : QuantumSigningForger} {ι : Type} [Fintype ι]
     (μ : PMF ι) (base : Xofs) (write : ι → Xofs) (d : Device C) (M : ι → ReadoutTest C)
-    {δ : ℝ} (hn : 0 ≤ δ)
+    {δ : ℝ}
     (bound : let p y (H : Xofs) := (M y).densityProb (queryStep H d).density true
       ∑ y, (μ y).toReal * (√(p y (write y)) - √(p y base)) ^ 2 ≤ 4 * δ) :
     PMF.meanAbsDiffAt μ true (fun y => observe (M y) (queryStep (write y) d))
       (fun y => observe (M y) (queryStep base d)) ≤ 4 * √δ := by
+  have h4 : 0 ≤ 4 * δ :=
+    (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).trans bound
+  have hn : 0 ≤ δ := by linarith
   refine (mean_abs_of_root μ _ _ (2 * √δ) (by positivity) ?_).trans_eq (by ring)
   have born (T : Xofs) (y) : prob (observe (M y) (queryStep T d)) =
       (M y).densityProb (queryStep T d).density true := by
@@ -153,7 +156,7 @@ theorem mean_query_gap_of_root {C : QuantumSigningForger} {ι : Type} [Fintype �
 theorem device_meanGap_le {C : QuantumSigningForger} {ι σ : Type} [Fintype ι]
     (μ : PMF ι) (base : Xofs) (write : ι → Xofs) (cmd : DeviceRequest (Width C) Empty)
     (a b : ι → List Bool → Device C → Game) (d : Device C) (s : σ) {Q B : ℝ}
-    (readout : ∀ y r, ∃ M : ReadoutTest C, ∀ st, a y r st = observe M st)
+    (readout : ∀ y, ∃ M : ReadoutTest C, ∀ st, a y [] st = observe M st)
     (coherent : ∀ M : ι → ReadoutTest C,
       PMF.meanAbsDiffAt μ true (fun y => observe (M y) (queryStep (write y) d))
         (fun y => observe (M y) (queryStep base d)) ≤ Q)
@@ -175,7 +178,7 @@ theorem device_meanGap_le {C : QuantumSigningForger} {ι σ : Type} [Fintype ι]
       isXofQuery, Bool.toNat_false, Nat.cast_zero, zero_mul, zero_add]
     exact PMF.meanAbsDiffAt_bind_le μ ν true _ _ fun v => tail [v] (next v)
   | query =>
-    choose M law using fun y => readout y []
+    choose M law using readout
     have one : PMF.meanAbsDiffAt μ true (fun y => a y [] (queryStep (write y) d))
         (fun y => a y [] (queryStep base d)) ≤ Q := by simpa only [law] using coherent M
     simp only [deviceCommand, deviceHandler_query, pmf_norm, isXofQuery, Bool.toNat_true,
@@ -190,7 +193,7 @@ theorem scored_meanGap_le {C : QuantumSigningForger} {α V ι : Type} [Zero V] [
     (sign : V → SigningQuery → Option (List Byte))
     (sign' : ι → V → SigningQuery → Option (List Byte))
     (test test' : ι → α → List Forgery → List V → ReadoutTest C)
-    {Q S T : ℝ} (nonQ : 0 ≤ Q) (nonS : 0 ≤ S)
+    {Q S T : ℝ}
     (coherent : ∀ (d : Device C) (M : ι → ReadoutTest C),
       PMF.meanAbsDiffAt μ true (fun y => observe (M y) (queryStep (write y) d))
         (fun y => observe (M y) (queryStep base d)) ≤ Q)
@@ -204,6 +207,10 @@ theorem scored_meanGap_le {C : QuantumSigningForger} {α V ι : Type} [Zero V] [
     PMF.meanAbsDiffAt μ true (fun y => scored prog (write y) (sign' y) (test' y) d log tape)
       (fun y => scored prog base sign (test y) d log tape) ≤ m * Q + n * S + T := by
   classical
+  have nonQ : 0 ≤ Q :=
+    (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (abs_nonneg _)).trans
+      (coherent d fun _ => POVM.const false)
+  have nonS : 0 ≤ S := ENNReal.toReal_nonneg.trans (signing 0 ⟨[], []⟩)
   induction cost generalizing n d log tape with
   | pure x m =>
     simpa only [scored, interp_norm, pmf_norm, observe] using
@@ -222,7 +229,7 @@ theorem scored_meanGap_le {C : QuantumSigningForger} {α V ι : Type} [Zero V] [
       let left y r dev := scored (k r) (write y) (sign' y) (test' y) dev log tape
       let right y r dev := scored (k r) base sign (test y) dev log tape
       refine (device_meanGap_le μ base write cmd left right d (log, tape)
-        (B := m * Q + n * S + T) (fun _ _ => scored_readout ..) (coherent d)
+        (B := m * Q + n * S + T) (fun _ => scored_readout ..) (coherent d)
         fun r st => ?_).trans_eq (by rw [Nat.cast_add]; ring)
       simpa only [left, right, isSigningCall, Sum.elim_inr, Sum.elim_inl, Bool.toNat_false,
         Nat.sub_zero] using ih r (cont r) st log tape
@@ -320,9 +327,7 @@ theorem mean_expansionContinuation_gap_le (C : QuantumSigningForger) (s : Level)
     (fun y f history _ => POVM.const (SignedMatrixTrial.newDigestWin
       ⟨write y, A, keys.publicKey, f, history⟩))
     (Q := 4 * √δ) (S := 815 * δ) (T := 2 * δ)
-    (mul_nonneg (by norm_num) (Real.sqrt_nonneg δ))
-    (mul_nonneg (by norm_num) ENNReal.toReal_nonneg)
-    (fun dev M => mean_query_gap_of_root μ base write dev M ENNReal.toReal_nonneg
+    (fun dev M => mean_query_gap_of_root μ base write dev M
       (H.sq_sqrt_readout_after_maskCommitment_le s A m D replacement C.addressBits
         C.responseBytes C.workQubits dev M true)) ?_
     (fun f history _ _ => by

@@ -177,10 +177,10 @@ private theorem before_gap {C : QuantumSigningForger} {α : Type} (s : Level) (H
     (fun y row q => (new y).signWithExpansionRow s keys.secretKey q row)
     (fun y x l t => after y x l t (OracleComp.evalPure D (probe x t)))
     (fun y x l t => after y x l t (OracleComp.evalPure (replaceSuffix s A y D E) (probe x t)))
-    (Q := 4 * √δ) (S := 815 * δ) (T := K * δ) (by positivity) (by positivity)
+    (Q := 4 * √δ) (S := 815 * δ) (T := K * δ)
     ?_ ?_ ?_ hash calls dev log rows)
   · exact le_of_eq (by ring)
-  · exact fun d M => mean_query_gap_of_root μ base new d M ENNReal.toReal_nonneg
+  · exact fun d M => mean_query_gap_of_root μ base new d M
       (mean_query_sqrt_le μ base new d M true fun x =>
         ENNReal.toReal_mono finite (suffix_query_event s H A D E _ _ x))
   · intro row q
