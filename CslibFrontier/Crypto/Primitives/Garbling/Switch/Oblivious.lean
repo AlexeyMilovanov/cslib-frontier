@@ -63,14 +63,16 @@ switch has control label `K ctrl + Δ`, and its source and output labels differ 
 With the keyed oracle the reduction outputs the real view exactly; with the fresh oracle it
 outputs the simulated view.
 
-No hardness assumption is applied and no obliviousness bound is concluded: the system, input,
-assignment, hash and distinguisher are fixed, the simulator is given the input-dependent control
-bits `S.controls σ`, and running time / PPT efficiency is not tracked. Reaching [Heath2024]
-Theorem 4 obliviousness (#5293) requires randomized oblivious switch systems whose control-bit
-distribution is statistically close to an input-independent distribution, the statistical-distance
-hop removing `S.controls σ` from the simulator, a scheme family with adversary-chosen `(S, x)`,
-PPT certificates for the simulator and reduction, and either Boolean CCR (Definition 1) or a
-separate `Prop`-valued asymptotic arithmetic CCR assumption.
+Within this module, no hardness assumption is applied and no obliviousness bound is concluded:
+the system, input, assignment, hash and distinguisher are fixed, the simulator is given the
+input-dependent control bits `S.controls σ`, and running time is not tracked.
+`CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic` lifts `Switch.reduction` to a
+uniform strict PPT control-bit simulator `switchSimWord`, a uniform strict oracle-PPT reduction
+`switchReduction`, and asymptotic control-bit-conditioned security under the separate
+`Prop`-valued assumption `ArithmeticCCR`. Reaching full [Heath2024] Theorem 4 obliviousness
+(#5293) further requires randomized oblivious switch systems whose control-bit distribution is
+statistically close to an input-independent distribution, together with the statistical-distance hop
+removing `S.controls σ` from the simulator.
 
 The source is Heath's Appendix A (ePrint 2024/139): Theorem 4 is the obliviousness theorem, and
 the hybrids of Figure 4 replace the hash of each open switch's control label by a fresh label,
@@ -172,7 +174,7 @@ structure SwitchView (L : Type) (n : ℕ) where
 
 /-- The reduction's step at gate position `i`, given the active labels so far: an open switch
 asks the oracle for the difference of its source and output labels. -/
-def reduceGate [DecidableEq R] (H : L → ℕ → L) (col : L →+ ZMod 2)
+@[expose] def reduceGate [DecidableEq R] (H : L → ℕ → L) (col : L →+ ZMod 2)
     (σ : Fin n ⊕ Fin N → R) (i : ℕ) (A : Fin n ⊕ Fin N → L) : SwitchGate n N R →
       ProbOracleComp (fun _ : CCR.Arithmetic.Query L R => L)
         (Material L × (Fin n ⊕ Fin N → L))
@@ -185,7 +187,7 @@ def reduceGate [DecidableEq R] (H : L → ℕ → L) (col : L →+ ZMod 2)
   | join x y => pure (.shift (A y - A x), A)
 
 /-- The reduction's steps through the gates `gs`, the first at position `i`. -/
-def reduceGates [DecidableEq R] (H : L → ℕ → L) (col : L →+ ZMod 2)
+@[expose] def reduceGates [DecidableEq R] (H : L → ℕ → L) (col : L →+ ZMod 2)
     (σ : Fin n ⊕ Fin N → R) :
     ℕ → List (SwitchGate n N R) → (Fin n ⊕ Fin N → L) →
       ProbOracleComp (fun _ : CCR.Arithmetic.Query L R => L) (List (Material L))
@@ -197,7 +199,7 @@ def reduceGates [DecidableEq R] (H : L → ℕ → L) (col : L →+ ZMod 2)
 
 /-- The CCR adversary built from a distinguisher `D` of views: sample uniform input labels,
 compute the material gate by gate with the oracle's help at open switches, and run `D`. -/
-noncomputable def reduction [DecidableEq R] [Fintype L] (S : SwitchSystem n m N R)
+@[expose] noncomputable def reduction [DecidableEq R] [Fintype L] (S : SwitchSystem n m N R)
     (H : L → ℕ → L) (col : L →+ ZMod 2) (σ : Fin n ⊕ Fin N → R)
     (D : SwitchView L n → ProbComp Bool) :
     ProbOracleComp (fun _ : CCR.Arithmetic.Query L R => L) Bool := do
@@ -374,7 +376,7 @@ private theorem interpret_reduceGates_real [DecidableEq R] (H : L → ℕ → L)
         (fun g' hg' => hσ g' (List.mem_cons_of_mem _ hg'))]
 
 /-- With the keyed oracle the reduction runs `D` on the real view. -/
-private theorem realGame_reduction [DecidableEq R] [Fintype L] {S : SwitchSystem n m N R}
+theorem realGame_reduction [DecidableEq R] [Fintype L] {S : SwitchSystem n m N R}
     (hS : S.WellFormed) {x : Fin n → R} {σ : Fin n ⊕ Fin N → R} (hσ : S.Satisfies x σ)
     (H : L → ℕ → L) (col : L →+ ZMod 2) [Nonempty {Δ : L // col Δ = 1}]
     (D : SwitchView L n → ProbComp Bool) :
