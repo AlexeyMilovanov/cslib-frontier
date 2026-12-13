@@ -3928,6 +3928,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.Glob
 public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.QueryMeasurement
 public import CslibFrontier.Crypto.Protocols.MAC.OneTime
 public import CslibFrontier.Computability.Automata.DPDA.StoreLanguage
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
@@ -5329,6 +5330,7 @@ public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Augment
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.AlmostEverywhere
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.FirstHit
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeRehash
 public import CslibFrontier.DataStructure.Memory.Frame
 public import CslibFrontier.Foundations.TermRewriting.WordRewrite
@@ -12140,6 +12142,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Red
 public import CslibFrontier.Probability.Extractor.Trevisan
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.WordProblem
 public import CslibFrontier.Computability.Automata.AFA
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.OperatorBound
 public import CslibFrontier.Computability.WordRAM.Realization.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsWords
 public import CslibFrontier.DataStructure.Memory.BitSlice
