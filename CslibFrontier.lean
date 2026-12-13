@@ -16129,6 +16129,7 @@ public import CslibFrontier.Computability.QueryComplexity.OneSided
 public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 public import CslibFrontier.Computability.PostCorrespondence.OfTM0
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.DarbouxNormalForm
+public import CslibFrontier.Computability.Languages.RegularSubstitution
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Gadget
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Latch
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.OrderCount
