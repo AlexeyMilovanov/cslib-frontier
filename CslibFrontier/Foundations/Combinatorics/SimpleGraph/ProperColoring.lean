@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Dan Borkhus. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Dan Borkhus
 -/
 
 module
@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GreedyColoring
+import Mathlib.Data.Fintype.CardEmbedding
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Proper colorings as functions
@@ -25,6 +27,12 @@ proper coloring with an allowed color keeps it proper
 (`SimpleGraph.IsProperColoring.update_of_mem`). The proper colorings agreeing with a fixed coloring
 `b` off a vertex set `U`, `SimpleGraph.frozenColorings`, are the state spaces of the approximate
 counting algorithm of [LevinPeres2017], Section 14.4.2.
+
+For bundled `SimpleGraph.Coloring` over any finite color set `α`, when `G` has an edge the proper
+colorings are equidistributed among the ordered pairs of distinct colors on that edge by permuting
+colors (`SimpleGraph.recolorOfEquiv`), so `Fintype.card α * (Fintype.card α - 1)` divides
+`Fintype.card (G.Coloring α)` (`SimpleGraph.mul_sub_dvd_card_coloring`). This elementary counting
+statement is not registered as a cited theorem.
 
 ## Main definitions
 
@@ -43,6 +51,8 @@ counting algorithm of [LevinPeres2017], Section 14.4.2.
 * `SimpleGraph.frozenColorings_univ`, `SimpleGraph.frozenColorings_empty`,
   `SimpleGraph.frozenColorings_erase`: nothing frozen, everything frozen, and freezing one more
   vertex.
+* `SimpleGraph.mul_sub_dvd_card_coloring`: if `G` has an edge,
+  `Fintype.card α * (Fintype.card α - 1)` divides `Fintype.card (G.Coloring α)`.
 
 ## References
 
@@ -208,5 +218,73 @@ theorem IsProperColoring.update_of_mem {x : V → Fin q} (hx : G.IsProperColorin
   · rcases eq_or_ne v w with rfl | hv
     · simpa [Function.update_of_ne hu] using hc u huv.symm
     · simpa [Function.update_of_ne hu, Function.update_of_ne hv] using hx u v huv
+
+section Divisibility
+
+omit [DecidableEq V] [DecidableRel G.Adj]
+
+/-- If `G` has an edge, then `Fintype.card α * (Fintype.card α - 1)` divides the number of proper
+vertex colorings `G.Coloring α`.
+
+Restricting a proper coloring to the endpoints of the edge gives an embedding `Bool ↪ α`, and
+permuting colors via `SimpleGraph.recolorOfEquiv` and `Equiv.Perm.exists_extending_pair` places all
+fibers in bijection. With fewer than two colors `Bool ↪ α` is empty, so there are no proper
+colorings and the product divides `0`. This elementary counting statement is not registered as a
+cited theorem. -/
+theorem mul_sub_dvd_card_coloring {α : Type*} {u v : V} [Fintype α] (huv : G.Adj u v) :
+    Fintype.card α * (Fintype.card α - 1) ∣ Fintype.card (G.Coloring α) := by
+  classical
+  let φ : G.Coloring α → (Bool ↪ α) := fun C =>
+    ⟨fun b => bif b then C u else C v, by
+      intro a b
+      cases a <;> cases b <;> simp [C.valid huv, (C.valid huv).symm]⟩
+  cases isEmpty_or_nonempty (Bool ↪ α) with
+  | inl _ =>
+    have := Function.isEmpty φ
+    simp
+  | inr h =>
+    obtain ⟨e₀⟩ := h
+    rw [← Fintype.card_congr (Equiv.sigmaFiberEquiv φ), Fintype.card_sigma]
+    have hfiber (e : Bool ↪ α) :
+        Fintype.card {C // φ C = e} = Fintype.card {C // φ C = e₀} := by
+      obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair e e₀ e.injective e₀.injective
+      have hφ (C : G.Coloring α) (b : Bool) : φ (G.recolorOfEquiv σ C) b = σ (φ C b) := by
+        cases b <;> simp [φ]
+      refine Fintype.card_congr ((G.recolorOfEquiv σ).subtypeEquiv fun C => ?_)
+      simp only [Function.Embedding.ext_iff, hφ]
+      exact ⟨fun h b => (congrArg σ (h b)).trans (hσ b),
+        fun h b => σ.injective ((h b).trans (hσ b).symm)⟩
+    simp only [hfiber, Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_embedding_eq,
+      Fintype.card_bool, Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.sub_zero, mul_one]
+    rw [mul_comm (Fintype.card α - 1)]
+    exact dvd_mul_right _ _
+
+-- One color admits no proper coloring of an edge (`1 * (1 - 1) = 0` forces `card = 0`).
+private example : IsEmpty ((⊤ : SimpleGraph (Fin 2)).Coloring (Fin 1)) :=
+  Fintype.card_eq_zero_iff.mp <| zero_dvd_iff.mp <| by
+    simpa using mul_sub_dvd_card_coloring (G := (⊤ : SimpleGraph (Fin 2))) (α := Fin 1)
+      (show (⊤ : SimpleGraph (Fin 2)).Adj 0 1 by decide)
+
+-- Exhibiting a single proper coloring forces at least `|α| * (|α| - 1)` colorings on `K₂`.
+private example :
+    2 ≤ Fintype.card ((⊤ : SimpleGraph (Fin 2)).Coloring Bool) ∧
+      6 ≤ Fintype.card ((⊤ : SimpleGraph (Fin 2)).Coloring (Fin 3)) :=
+  have hadj : (⊤ : SimpleGraph (Fin 2)).Adj 0 1 := by decide
+  ⟨Nat.le_of_dvd (Fintype.card_pos_iff.mpr ⟨Coloring.mk (· == 1) (by decide)⟩)
+      (mul_sub_dvd_card_coloring hadj),
+    Nat.le_of_dvd (Fintype.card_pos_iff.mpr ⟨Coloring.mk Fin.castSucc (by decide)⟩)
+      (mul_sub_dvd_card_coloring hadj)⟩
+
+-- The edge hypothesis is essential: an edgeless vertex has `3` proper `Fin 3`-colorings (`6 ∤ 3`).
+private example : ¬ 3 * (3 - 1) ∣ Fintype.card ((⊥ : SimpleGraph (Fin 1)).Coloring (Fin 3)) := by
+  have hcard : Fintype.card ((⊥ : SimpleGraph (Fin 1)).Coloring (Fin 3)) = 3 :=
+    (Fintype.card_congr
+      { toFun := fun C : (⊥ : SimpleGraph (Fin 1)).Coloring (Fin 3) => C 0
+        invFun := fun c : Fin 3 => Coloring.mk (fun _ => c) (by simp)
+        left_inv := fun C => DFunLike.ext _ _ fun x => congrArg C (Subsingleton.elim 0 x)
+        right_inv := fun _ => rfl }).trans (Fintype.card_fin 3)
+  omega
+
+end Divisibility
 
 end SimpleGraph
