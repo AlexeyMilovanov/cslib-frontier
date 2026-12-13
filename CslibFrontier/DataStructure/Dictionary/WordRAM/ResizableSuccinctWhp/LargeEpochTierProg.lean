@@ -54,8 +54,9 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
 
 Auxiliary helper lemmas kept public outside `## Main results` for downstream probe modules:
 `shadowRoleOf_lt_and_ne`, `tryRoleOf_lt_and_ne` (`< 3` and distinctness bounds for rotated
-B+-tree roles), `FastEpochInvGen.ready`, `FastEpochInvGen.no_bktSlot_of_none`, and
-`trie_inFrontier`.
+B+-tree roles), `FastEpochInvGen.ready`, `FastEpochInvGen.no_bktSlot_of_none`,
+`trie_inFrontier`, and `FastEpochInv.exists_zero_witness` (reusable zero-state `FastEpochInv`
+witness for `private example` non-vacuity checks).
 
 ## References
 
@@ -1242,16 +1243,14 @@ theorem fastCheckBTreeProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
 
 /-! ## Section 3: Unconditional Non-Vacuity & Per-Tier Check Witness -/
 
-private example :
+/-- Reusable non-vacuous zero-state witness for `FastEpochInv`, exposing zeroed metadata
+words in `[offBktMeta, offPageDir)` for downstream non-vacuity examples. -/
+theorem FastEpochInv.exists_zero_witness :
     ∃ (w : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)
       (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (s : Memory.State),
       fl.Valid w s.frontier ∧ FastEpochInv fl bp 0 θ_bkt θ_fp s.mem (fun _ => none) ∧
-      Memory.FramedTriple w s
-        (fastCheckBTreeProg ⟨fl.pBase, 0,
-          feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) 0,
-          keyQuotient (bWhp fl.N) 0⟩)
-        (365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) ∅ fun res t =>
-          t = s ∧ res = ⟨0, 0, 0⟩ := by
+      ∀ a, fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ a →
+        a < fl.metaBase + offPageDir fl.c fl.w fl.N → s.mem a = 0 := by
   obtain ⟨w, fl, frW, hp0, hmb, hup, _, _, hv⟩ := FastEpochLayout.exists_valid_witness
   let m₀ : ℕ → ℕ := fun a =>
     if a < 64 then fl.paramWord a else if a = 64 then fl.N
@@ -1297,19 +1296,31 @@ private example :
     (hm_zero _ (by omega) (by omega) (by omega) (by omega) (by omega))
     (hm_zero _ (by omega) (by omega) (by omega) (by omega) (by omega)) hge
     (by simpa only [SlotIoLayout.StateInvWithSlack, hup, ↓reduceIte] using Nat.zero_le _)
+  exact ⟨w, fl, _, θ_bkt, θ_fp, ⟨m₀, frW⟩, hv, hinv, hge⟩
+
+private example :
+    ∃ (w : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)
+      (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (s : Memory.State),
+      fl.Valid w s.frontier ∧ FastEpochInv fl bp 0 θ_bkt θ_fp s.mem (fun _ => none) ∧
+      Memory.FramedTriple w s
+        (fastCheckBTreeProg ⟨fl.pBase, 0,
+          feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) 0,
+          keyQuotient (bWhp fl.N) 0⟩)
+        (365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) ∅ fun res t =>
+          t = s ∧ res = ⟨0, 0, 0⟩ := by
+  obtain ⟨w, fl, bp, θ_bkt, θ_fp, s₀, hv, hinv, hge⟩ := FastEpochInv.exists_zero_witness
   let u₀ : Fin fl.U := ⟨0, (whpThreshold_pos fl.c).trans_le (hv.thresh_le.trans hv.N_le_U)⟩
   let b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
   have hb₀ : b₀ < numBucketsWhp fl.N := feistelBucket_lt (bWhp fl.N) _ 0
   have hbm0 : ∀ j < 16 * numBucketsWhp fl.N,
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w m₀ j = 0 :=
+      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₀.mem j = 0 :=
     fun j hj => readPacked_eq_zero_of_zero_range (hv.w_eq ▸ hv.io_valid.hw) hj fun _ _ ha2 =>
       hge _ (by omega) (Nat.lt_of_lt_of_le ha2 (by wram_omega))
-  have hbt0 := empty_bt_slice_inv (bp := BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs)
-    (θ_bkt := θ_bkt) (θ_fp := θ_fp) hv hb₀
+  have hbt0 := empty_bt_slice_inv (bp := bp) (θ_bkt := θ_bkt) (θ_fp := θ_fp) hv hb₀
     (by simp only [extractFastMeta, hb₀, ↓reduceIte, hbm0 (16 * b₀ + 12) (by omega)])
     (by simp only [extractFastMeta, hb₀, ↓reduceIte, hbm0 (16 * b₀ + 13) (by omega)])
     hge (hinv.bkt_meta_bounds b₀ hb₀).bktSalt_lt
-  exact ⟨w, fl, _, θ_bkt, θ_fp, ⟨m₀, frW⟩, hv, hinv,
+  exact ⟨w, fl, bp, θ_bkt, θ_fp, s₀, hv, hinv,
     (fastCheckBTreeProg_framedTriple hv hinv u₀ (mapCur := fun _ => none) (mapOld := fun _ => none)
       (mapBTree := fun _ _ => none) hbt0).mono le_rfl fun _ _ h => h⟩
 

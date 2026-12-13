@@ -5814,6 +5814,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
 public import CslibFrontier.Foundations.Geometry.CAT0.LampCertificate
 public import CslibFrontier.Crypto.Protocols.MPC.Yao
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Compile
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochProbeProg
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.OrderAcceptance
 public import CslibFrontier.Crypto.Primitives.HORS.Concrete
 public import CslibFrontier.Computability.TreeEval.Ary.Descending
