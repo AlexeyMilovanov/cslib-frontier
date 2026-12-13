@@ -29,6 +29,8 @@ imports this module, while value-level clients can import it directly.
 * `Cslib.Circuits.Synthesis.arith_add`: adding two available functions costs one gate.
 * `Cslib.Circuits.Synthesis.arith_mul`: multiplying two available functions costs one gate.
 * `Cslib.Circuits.Synthesis.arith_sum`: synthesize a finite sum from its summands and zero.
+* `Cslib.Circuits.Synthesis.arith_pow_two_pow`: repeated squaring computes `f ^ 2 ^ t` with `t`
+  multiplications.
 -/
 
 public section
@@ -64,5 +66,17 @@ theorem Synthesis.arith_sum {ι : Type*} [AddCommMonoid R] [Mul R] (indices : Fi
   have := Synthesis.finset_fold (· + ·) 1 (fun f g => Synthesis.arith_add (Set.mem_insert f {g})
     (Set.mem_insert_of_mem f rfl)) indices (Synthesis.of_mem hzero) h
   simpa only [Finset.sum_eq_fold, Nat.add_zero] using this
+
+/-- Repeated squaring: the power `f ^ 2 ^ t` of an available function costs `t` gates, and no
+constants. -/
+theorem Synthesis.arith_pow_two_pow [Add R] [Monoid R] (hf : f ∈ s) (t : ℕ) :
+    Synthesis (arithInterpretationWith K constant) s {fun x => f x ^ 2 ^ t} t := by
+  induction t with
+  | zero => simpa using Synthesis.of_mem (I := arithInterpretationWith K constant) hf
+  | succ t ih =>
+    have hsq : (fun x => f x ^ 2 ^ (t + 1)) = fun x => f x ^ 2 ^ t * f x ^ 2 ^ t :=
+      funext fun x => by rw [pow_succ, pow_mul, sq]
+    exact hsq ▸ ih.trans
+      (Synthesis.arith_mul (Set.mem_union_right _ rfl) (Set.mem_union_right _ rfl))
 
 end Cslib.Circuits

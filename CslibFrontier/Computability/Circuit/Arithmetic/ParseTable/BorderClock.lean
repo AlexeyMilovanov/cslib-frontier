@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 
 /-!
 # The input reservation and clock for the border program
@@ -27,24 +28,6 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open Filter Real
 
-private theorem eventually_poly_le_two_pow_ceil {f : ℕ → ℕ} (hf : PolynomiallyBounded f)
-    {σ : ℝ} (hσ : 0 < σ) : ∀ᶠ n : ℕ in atTop, f n ≤ 2 ^ ⌈(n : ℝ) ^ σ⌉₊ := by
-  obtain ⟨d, hd⟩ := hf
-  filter_upwards [hd, Nat.eventually_mul_log_add_pow_le_rpow Nat.one_lt_two 0 1 1
-    (show (0 : ℝ) < (d : ℝ) + 1 by positivity) hσ] with n hn hl
-  apply hn.trans
-  calc n ^ d ≤ (2 ^ (Nat.log 2 n + 1)) ^ d := by
-         exact Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le _
-       _ = 2 ^ ((Nat.log 2 n + 1) * d) := (pow_mul _ _ _).symm
-       _ ≤ 2 ^ ⌈(n : ℝ) ^ σ⌉₊ := by
-         apply Nat.pow_le_pow_right (by decide)
-         have h := (le_trans hl (Nat.le_ceil ((n : ℝ) ^ σ)))
-         push_cast at h
-         have h' : ((Nat.log 2 n : ℕ) + 1 : ℝ) * d ≤ ⌈(n : ℝ) ^ σ⌉₊ := by
-           simp only [Nat.add_zero, pow_one] at h
-           nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.log 2 n)]
-         exact_mod_cast h'
-
 /-- Each polynomial resource of the border program, including the stored advice and entry
 clock, occupies at most `1/C` of the reservation for every fixed positive integer `C`. -/
 theorem eventually_border_resource_le {σ ρ : ℝ} (hσ : 0 < σ) (hσρ : σ < ρ)
@@ -53,8 +36,8 @@ theorem eventually_border_resource_le {σ ρ : ℝ} (hσ : 0 < σ) (hσρ : σ <
       2 ^ ⌈(n : ℝ) ^ ρ⌉₊ := by
   obtain ⟨d, hd⟩ : PolynomiallyBounded (fun M => C * p M) := by fun_prop
   obtain ⟨N, hN⟩ := eventually_atTop.1 hd
-  have hsmall := eventually_poly_le_two_pow_ceil
-    (show PolynomiallyBounded (fun n => n + w n) by fun_prop) hσ
+  have hsmall :=
+    (show PolynomiallyBounded (fun n => n + w n) by fun_prop).eventually_le_two_pow_ceil_rpow hσ
   filter_upwards [hsmall, eventually_ge_atTop N, eventually_ge_atTop 1,
     eventually_mul_rpow_le_rpow hσρ (3 * (d : ℝ))] with n hn hnN hn1 hcomp
   let x := (n : ℝ) ^ σ

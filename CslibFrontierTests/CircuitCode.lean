@@ -5,6 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
+import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
+import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
@@ -19,7 +21,9 @@ import CslibFrontier.Computability.Probabilistic.Sampling.F4
 
 Concrete codes, decoding boundaries, evaluation, certificates, CircuitValue, CircuitSAT, MCSP,
 generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiability, plus the
-restricted-axiom guard for `Circuit.ofCode_code`.
+restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit codes: checking
+and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
+modulus, and a family without circuits of polynomial bit size.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
@@ -275,3 +279,84 @@ example :
   decide
 
 end CslibFrontierTests.CircuitTseitin
+
+namespace CslibFrontierTests.IntArithCircuitCode
+
+open Cslib Cslib.Circuits Cslib.Circuits.Arithmetic Turing.MultiTapeTM
+
+/-! ### Integer arithmetic circuit codes -/
+
+-- Integer constants of any bit length pass the gate check; the carrier is not finite.
+example : codeCheck (arithSignature ℤ) 1 [(.const (-2 ^ 100), []), (.mul, [0, 1])] = true := by
+  decide
+example : ComputableInPolyTime
+    (fun p : ℕ × List (ArithOp ℤ × List ℕ) => codeCheck (arithSignature ℤ) p.1 p.2)
+    (encProd encUnary (encList (Circuit.encGate (ArithOp.encoding encIntBin)))) encBool :=
+  Arithmetic.computableInPolyTime_codeCheck (.fst _ _) (.snd _ _)
+
+-- A complete raw code decodes exactly when its outputs are `m` wires of the program.
+example :
+    (Circuit.ofCode (σ := arithSignature ℤ) 1 1
+        ([(.const (-3), []), (.mul, [0, 1])], [2])).isSome = true ∧
+      (Circuit.ofCode (σ := arithSignature ℤ) 1 1
+        ([(.const (-3), []), (.mul, [0, 1])], [3])).isSome = false ∧
+      (Circuit.ofCode (σ := arithSignature ℤ) 1 1
+        ([(.const (-3), []), (.mul, [0, 1])], [])).isSome = false ∧
+      (Circuit.ofCode (σ := arithSignature ℤ) 1 1
+        ([(.const (-3), [0]), (.mul, [0, 1])], [2])).isSome = false :=
+  ⟨by decide, by decide, by decide, by decide⟩
+
+-- The strict decoder recovers a concrete encoded raw code and rejects the empty malformed word.
+example :
+    let sampleCode : List (ArithOp ℤ × List ℕ) × List ℕ :=
+      ([(.const (-3), []), (.mul, [0, 1])], [2])
+    partialDecoderIntCode.decode (encIntArithCode sampleCode) = some sampleCode ∧
+      partialDecoderIntCode.decode [] = none := by
+  intro sampleCode
+  refine ⟨partialDecoderIntCode.decode_enc sampleCode, ?_⟩
+  rw [PartialDecoder.decode_eq_none_iff]
+  rintro ⟨c, hc⟩
+  have hlen := congrArg List.length hc
+  rw [encIntArithCode, Circuit.encCode, length_encProd] at hlen
+  simp only [List.length_nil] at hlen
+  omega
+
+/-- The circuit `x₀ + x₀ * (-1)` on one input: three gates computing the zero polynomial. -/
+private def cancel : Circuit (arithSignature ℤ) 1 1 :=
+  (Circuit.oneGate (σ := arithSignature ℤ) .add ![0, 1]).comp
+    (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+      (Circuit.oneGate (σ := arithSignature ℤ) .mul ![0, 1]).comp
+        (Circuit.pi ![Circuit.wiring _ fun _ => 0, Circuit.oneGate (.const (-1)) Fin.elim0])])
+
+private theorem eval_cancel (x : Fin 1 → ℤ) (j : Fin 1) :
+    cancel.eval (arithInterpretation ℤ) x j = 0 := by
+  simp [cancel, arithInterpretation, arithInterpretationWith]
+
+-- `IntPIT` holds for a circuit with gates that computes zero, and fails for the identity wiring.
+example : (⟨1, cancel⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∈ IntPIT :=
+  (mem_IntPIT_iff_forall_eval_zero cancel).mpr fun x => eval_cancel x 0
+example : (⟨1, Circuit.wiring _ id⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∉ IntPIT := fun h =>
+  one_ne_zero ((mem_IntPIT_iff_forall_eval_zero _).mp h fun _ => 1)
+
+-- Negative and long constants are reduced before evaluation: `5 * (-3) + 2 ^ 70 ≡ 1 (mod 7)`.
+example : intModularOutputs 7 [5]
+    ([(.const (-3), []), (.mul, [0, 1]), (.const (2 ^ 70), []), (.add, [2, 3])], [4]) = [1] := by
+  decide
+-- Modulus zero uses modulus one, and an output index beyond the trace reads zero.
+example : intModularOutputs 0 [5] ([(.const (-3), []), (.mul, [0, 1])], [2]) = [0] := by decide
+example : intModularOutputs 7 [5] ([(.const (-3), []), (.mul, [0, 1])], [2, 9]) = [6, 0] := by
+  decide
+
+-- On the code of a typed circuit the evaluator returns the residues of its integer outputs.
+example (x : Fin 1 → ℤ) :
+    intModularOutputs 7 (List.ofFn fun i => ((x i : ℤ) : ZMod 7).val) cancel.code = [0] := by
+  rw [intModularOutputs_code]
+  simp [eval_cancel]
+
+-- A family in exponentially many variables has no circuits of polynomial bit size.
+example : ¬ (⟨fun n => 2 ^ n, fun _ => 0⟩ : PolynomialFamily ℤ).HasPolyBitSizeIntCircuits :=
+  fun h => by
+    obtain ⟨n, hn⟩ := h.polynomiallyBounded_vars.eventually_lt_two_pow.exists
+    exact lt_irrefl _ hn
+
+end CslibFrontierTests.IntArithCircuitCode

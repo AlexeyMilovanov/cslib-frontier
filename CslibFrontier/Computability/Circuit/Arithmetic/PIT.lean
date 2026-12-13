@@ -37,6 +37,9 @@ and derandomization.
 
 ## Main results
 
+* `Cslib.Circuits.Circuit.polynomial_eq_zero_iff_forall_eval_eq_zero`: over an infinite integral
+  domain, an output of an arithmetic circuit is the zero polynomial if and only if it evaluates
+  to `0` on every input vector.
 * `Cslib.Circuits.Arithmetic.mem_PIT_iff_forall_eval_zero`: a rational arithmetic circuit lies in
   `PIT` if and only if it evaluates to `0` on every rational input vector.
 
@@ -49,6 +52,22 @@ and derandomization.
 -/
 
 public section
+
+namespace Cslib.Circuits
+
+/-- Over an infinite integral domain, an arithmetic circuit computes the formal zero polynomial at
+output `j` if and only if that output evaluates to `0` at every input vector. -/
+theorem Circuit.polynomial_eq_zero_iff_forall_eval_eq_zero {K : Type*} [CommRing K] [IsDomain K]
+    [Infinite K] {n m : ℕ} (c : Circuit (arithSignature K) n m) (j : Fin m) :
+    c.polynomial j = 0 ↔ ∀ x : Fin n → K, c.eval (arithInterpretation K) x j = 0 := by
+  constructor
+  · intro h x
+    rw [← c.eval_polynomial x j, h, map_zero]
+  · intro h
+    refine MvPolynomial.funext fun x => ?_
+    rw [c.eval_polynomial x j, h x, map_zero]
+
+end Cslib.Circuits
 
 namespace Cslib.Circuits.Arithmetic
 
@@ -75,13 +94,7 @@ in deterministic polynomial time under the binary encoding `encRatArithCircuit 1
 if and only if it evaluates to `0` at every rational input vector. -/
 theorem mem_PIT_iff_forall_eval_zero {n : ℕ} (c : Circuit (arithSignature ℚ) n 1) :
     (⟨n, c⟩ : Σ m, Circuit (arithSignature ℚ) m 1) ∈ PIT ↔
-      ∀ x : Fin n → ℚ, c.eval (arithInterpretation ℚ) x 0 = 0 := by
-  constructor
-  · intro h x
-    rw [← c.eval_polynomial x 0, h, map_zero]
-  · intro h
-    change c.polynomial 0 = 0
-    refine MvPolynomial.funext fun x => ?_
-    rw [c.eval_polynomial x 0, h x, map_zero]
+      ∀ x : Fin n → ℚ, c.eval (arithInterpretation ℚ) x 0 = 0 :=
+  c.polynomial_eq_zero_iff_forall_eval_eq_zero 0
 
 end Cslib.Circuits.Arithmetic

@@ -1371,6 +1371,7 @@ public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Gener
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 public import CslibFrontier.Logics.FirstOrder.Ordered.Division
 public import CslibFrontier.Computability.PCP.Approximation.BinPacking
+public import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivision
 public import CslibFrontier.GameTheory.Graphical.ExchangeEconomy
@@ -8860,6 +8861,7 @@ public import CslibFrontier.Computability.Complexity.HPV.BlockTrajectory
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixReduction
 public import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Represents
+public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 public import CslibFrontier.DataStructure.BTree.Insert
 public import CslibFrontier.Algorithms.WordRAM.Auction.Solve
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodrigues
@@ -12567,6 +12569,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.AllCharacteristics
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
+public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.MapOp
 public import CslibFrontier.Foundations.Data.Finset.Finpartition
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPolyTime
@@ -16686,6 +16689,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystemConverse
 public import CslibFrontier.Computability.Complexity.CookLevin.Witness
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.Baranyai
 public import CslibFrontier.GameTheory.FairDivision.Basic
+public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.GapLToPL
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Probability.MoserTardos.Witness

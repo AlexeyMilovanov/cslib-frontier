@@ -29,6 +29,8 @@ output-count agreement are separate checks.
 
 * `Cslib.Circuits.codeCheck_eq_true_iff`: exact agreement with `Program.IsCodeFrom`.
 * `Cslib.Circuits.computableInPolyTime_codeCheck`: uniform validation given certified binary arity.
+* `Cslib.Circuits.computableInPolyTime_isSome_ofCode`: deciding whether a raw code, output wires
+  included, is the code of a circuit with given unary input and output counts.
 -/
 
 @[expose] public section
@@ -74,5 +76,30 @@ protected theorem computableInPolyTime_codeCheck {σ : Signature} {eOp : σ.Op �
     (hgates : ComputableInPolyTime gates encIn (encList (Circuit.encGate eOp))) :
     ComputableInPolyTime (fun a => codeCheck σ (n a) (gates a)) encIn encBool := by
   polytime [codeCheck]
+
+/-- Whether a raw code is the code of a circuit with `n` inputs and `m` outputs
+(`Circuit.isSome_ofCode_iff`: the gate list passes `codeCheck`, and there are `m` output wires, each
+an input or a gate) is decided in polynomial time in the full encoded input, for unary `n` and `m`
+and binary wire numbers, when computing an operation's binary arity is polynomial-time. -/
+protected theorem computableInPolyTime_isSome_ofCode {σ : Signature} {eOp : σ.Op ↪ List Bool}
+    (harity : ComputableInPolyTime σ.Arity eOp encNat)
+    {γ : Type} {encIn : γ ↪ List Bool} {n m : γ → ℕ}
+    {code : γ → List (σ.Op × List ℕ) × List ℕ}
+    (hn : ComputableInPolyTime n encIn encUnary) (hm : ComputableInPolyTime m encIn encUnary)
+    (hcode : ComputableInPolyTime code encIn (Circuit.encCode eOp)) :
+    ComputableInPolyTime (fun a => (Circuit.ofCode (σ := σ) (n a) (m a) (code a)).isSome)
+      encIn encBool := by
+  have hck := Circuits.computableInPolyTime_codeCheck harity hn hcode.fst'
+  have hlen : ComputableInPolyTime (fun a => decide ((code a).2.length = m a)) encIn encBool := by
+    polytime
+  have hall : ComputableInPolyTime
+      (fun a => (code a).2.all (· < n a + (code a).1.length)) encIn encBool :=
+    allWithInput hcode.snd' (binary_lt' (snd _ _)
+      ((unary_to_binary.comp
+        (unary_add' hn ((length (enc := Circuit.encGate eOp)).comp hcode.fst'))).comp (fst _ _)))
+  refine ((hck.bool_and' hlen).bool_and' hall).of_enc_eq fun a => congrArg encBool ?_
+  rw [Bool.eq_iff_iff, Circuit.isSome_ofCode_iff, Bool.and_eq_true, Bool.and_eq_true,
+    codeCheck_eq_true_iff, decide_eq_true_eq, List.all_eq_true]
+  simp only [decide_eq_true_eq, and_assoc]
 
 end Cslib.Circuits

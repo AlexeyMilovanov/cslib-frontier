@@ -9,17 +9,15 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
-import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -218,12 +216,13 @@ theorem length_enc_modular_code_le {p N M : ℕ} [NeZero p]
     (Circuit.encCode (ArithOp.encoding encNat) (c.mapOp (ArithOp.map ZMod.val)).code).length ≤
       2 * (G * (2 * (2 * P + 1 + 2 * (2 * W + 1)) + 1)) + 1 + M * (2 * W + 1) := by
   intro W P
-  let e := ArithOp.encoding encNat
-  let d := c.mapOp (ArithOp.map ZMod.val)
-  have hw {w : ℕ} (hw : w < N + c.size) : (encNat w).length ≤ W :=
-    length_encNat_le_of_lt_two_pow (hw.trans_le ((Nat.add_le_add_left hG N).trans
+  have hw (w : Wire N c.size) : (encNat w.toNat).length ≤ W :=
+    length_encNat_le_of_lt_two_pow (w.toNat_lt.trans_le ((Nat.add_le_add_left hG N).trans
       ((Nat.le_succ _).trans (Nat.le_pow_clog Nat.one_lt_two _))))
-  have hop (op : ArithOp (ZMod p)) : (e (ArithOp.map ZMod.val op)).length ≤ P := by
+  have hop (g : ArithOp ℕ × List ℕ) (hg : g ∈ (c.mapOp (ArithOp.map ZMod.val)).code.1) :
+      (ArithOp.encoding encNat g.1).length ≤ P := by
+    rw [Circuit.code_mapOp] at hg
+    obtain ⟨⟨op, args⟩, -, rfl⟩ := List.mem_map.mp hg
     cases op with
     | add | mul =>
       change 2 ≤ Nat.clog 2 p + 2
@@ -234,28 +233,8 @@ theorem length_enc_modular_code_le {p N M : ℕ} [NeZero p]
         length_encNat_le_of_lt_two_pow ((ZMod.val_lt a).trans_le
           (Nat.le_pow_clog Nat.one_lt_two p))
       omega
-  have hline (gate : ArithOp ℕ × List ℕ) (hgate : gate ∈ d.code.1) :
-      (Circuit.encGate e gate).length ≤ 2 * P + 1 + 2 * (2 * W + 1) := by
-    change gate ∈ (c.mapOp (ArithOp.map ZMod.val)).code.1 at hgate
-    rw [Circuit.code_mapOp] at hgate
-    obtain ⟨source, hsource, rfl⟩ := List.mem_map.mp hgate
-    change source ∈ c.program.code at hsource
-    rw [Program.code_eq_ofFn_lines] at hsource
-    obtain ⟨line, rfl⟩ := List.mem_ofFn.mp hsource
-    let L := c.program.lines line
-    have hlen : (encList encNat L.code.2).length ≤ 2 * (2 * W + 1) :=
-      (Boolean.length_encList_encNat_wires_le (L := W) L.wires
-        (fun j => hw ((L.wires j).toNat_lt))).trans
-        (Nat.mul_le_mul_right _ (by cases L.op <;> simp))
-    have hr := hop L.code.1
-    change (Circuit.encGate e (ArithOp.map ZMod.val L.code.1, L.code.2)).length ≤ _
-    enc_len [Circuit.encGate]
-  have hgsize : d.code.1.length ≤ G := by
-    exact (Circuit.length_code_fst d).trans_le hG
-  have hg := length_encList_le_mul (Circuit.encGate e) hgsize hline
-  have ho : (encList encNat d.code.2).length ≤ M * (2 * W + 1) :=
-    Boolean.length_encList_encNat_wires_le d.outputs (fun j => hw ((d.outputs j).toNat_lt))
-  change (Circuit.encCode e d.code).length ≤ _
-  enc_len [Circuit.encCode]
+  refine (length_encCode_le encNat (c.mapOp (ArithOp.map ZMod.val)) hop hw).trans ?_
+  rw [Circuit.size_mapOp]
+  gcongr
 
 end Cslib.Circuits.Arithmetic
