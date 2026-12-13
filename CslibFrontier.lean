@@ -10852,6 +10852,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilist
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Outer
 public import CslibFrontier.Computability.TreeEval.Ary.IncrementalAddEval
 public import CslibFrontier.Computability.Circuit.Arithmetic.Formula
+public import CslibFrontier.MachineLearning.StatisticalQuery.NoisySimulation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGate
 public import CslibFrontier.Crypto.Protocols.PIR.Concrete
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.HiltonMilner
