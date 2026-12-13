@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryptionConcrete
 
 /-!
@@ -259,10 +260,15 @@ private def distinguishEnv :
     let c? ← qReal (.inr (.inr .deliverSend))
     return decide (c? = Sum.inr (some [true, true, false]))
 
-/-- Distinguisher checking whether the emitted ciphertext equals `true :: [true, false]` achieves
-advantage `1` on the non-hiding `taggedCipher`, matched identically by `ucToAEAdversary` via
-`advantage_uc_ae_eq_realIdealAE`. -/
-example :
+/-- Real/ideal unit-advantage equality for `distinguishEnv` on the non-hiding `taggedCipher` at
+`κ = 2`, `C = ∅`, both in UC execution and through `ucToAEAdversary`. -/
+private theorem distinguishEnv_uc_and_ae_advantage :
+    Game.advantage
+      (Computational.sampled (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) ∅
+        distinguishEnv) (fun _ => pure []) 2)
+      (Computational.sampled (exec faeFixedLen.toProtocol
+        (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)) ∅ distinguishEnv)
+        (fun _ => pure []) 2) = 1 ∧
     Game.advantage
       (ProbComp.eval (taggedCipher.aeRealGame
         (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
@@ -270,7 +276,6 @@ example :
       (ProbComp.eval (taggedCipher.aeIdealGame
         (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
           (fun _ => pure [])) 2)) = 1 := by
-  rw [← advantage_uc_ae_eq_realIdealAE taggedCipher (fun n => n + 1) taggedCipher_ctLenLE]
   have hReal : Computational.sampled
       (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) ∅ distinguishEnv)
       (fun _ => pure []) 2 = PMF.pure true := by
@@ -298,7 +303,29 @@ example :
       Option.map_some, Machine.liftRightProgram_map, List.lookup_nil, Option.isSome_none,
       Sum.inr.injEq, Option.some.injEq, List.cons.injEq, and_true, and_false,
       Machine.closeProgram_pure, ProbComp.eval_pure]
-  rw [hReal, hIdeal]; simp [Game.advantage, Game.succProbability]
+  have hUC : Game.advantage
+      (Computational.sampled (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) ∅
+        distinguishEnv) (fun _ => pure []) 2)
+      (Computational.sampled (exec faeFixedLen.toProtocol
+        (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)) ∅ distinguishEnv)
+        (fun _ => pure []) 2) = 1 := by
+    rw [hReal, hIdeal]; simp [Game.advantage, Game.succProbability]
+  refine ⟨hUC, ?_⟩
+  rw [← advantage_uc_ae_eq_realIdealAE taggedCipher (fun n => n + 1) taggedCipher_ctLenLE]
+  exact hUC
+
+/-- Distinguisher checking whether the emitted ciphertext equals `true :: [true, false]` achieves
+advantage `1` on the non-hiding `taggedCipher`, matched identically by `ucToAEAdversary` via
+`advantage_uc_ae_eq_realIdealAE`. -/
+example :
+    Game.advantage
+      (ProbComp.eval (taggedCipher.aeRealGame
+        (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
+          (fun _ => pure [])) 2))
+      (ProbComp.eval (taggedCipher.aeIdealGame
+        (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
+          (fun _ => pure [])) 2)) = 1 :=
+  distinguishEnv_uc_and_ae_advantage.2
 
 /-! ### Corrupted-party concrete execution (`C = {0}`) -/
 
@@ -446,6 +473,37 @@ example (E : SymmetricCipher) (hAE : E.RealIdealAE)
   obtain ⟨S, hW⟩ := emulatesOn_aeProtocol E unitNetControlPort hAE keyProbeAdv
     ⟨keyProbeAdv_isPPT, trivial⟩
   exact ⟨S, hW.close C Z ⟨hZ, fun _ => keyProbeAdv_cap C Z⟩⟩
+
+/-! ### Concrete `1:1` query-bounded UC bounds and `C = ∅` non-vacuity -/
+
+private theorem distinguishEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
+    (distinguishEnv κ z).IsQueryBounded 2 := by
+  unfold distinguishEnv qReal
+  refine ((ProbOracleComp.IsQueryBounded.query _).bind (m := 1) fun _ =>
+    ((ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
+
+/-- Applying `uc_ae_indistinguishableWithin_of_queryWithin` on `C = ∅` with the evaluated
+`2`-query tester `distinguishEnv` gives a `2`-query `ucToAEAdversary` for arbitrary `aux` and
+refutes `1 / 2`-security for `taggedCipher`. -/
+example (aux : List Bool) :
+    (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
+      (fun _ => pure []) 2 aux).IsQueryBounded 2 ∧
+    ¬ Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (taggedCipher.aeRealGame adversary n))
+      (fun adversary n => ProbComp.eval (taggedCipher.aeIdealGame adversary n))
+      (Game.WithinQueries (α := Bool)) (fun _ _ => (1 / 2 : NNReal)) := by
+  have hqA : ∀ z ∈ (ProbComp.eval (pure [] : ProbComp (List Bool))).support,
+      (absorbAdversary ∅ (dummyAdversary 2 _ _) distinguishEnv 2 z).IsQueryBounded 2 :=
+    fun z _ => by simpa only [absorbAdversary_dummy] using distinguishEnv_isQueryBounded 2 z
+  refine ⟨isQueryBounded_ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _)
+      distinguishEnv (fun _ => pure []) 2 2 aux hqA, fun hAE => ?_⟩
+  have huc := uc_ae_indistinguishableWithin_of_queryWithin hAE (dummyAdversary 2 _ _) ∅
+    2 2 (distinguishEnv, fun _ => pure []) (fun _ => hqA)
+  dsimp only at huc
+  rw [distinguishEnv_uc_and_ae_advantage.1] at huc
+  have hlt : (1 : ℝ) ≤ 1 / 2 := by simpa using NNReal.coe_le_coe.mpr huc
+  norm_num at hlt
 
 /-- External-`module` unfolding witness for `@[expose]` on `aeConfAttack` and `aeForgeAttack` in
 `AuthenticatedEncryptionConcrete.lean`: under plain `import`, both two-query attack environments

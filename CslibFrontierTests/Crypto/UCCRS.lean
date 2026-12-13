@@ -13,9 +13,9 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
@@ -570,6 +570,27 @@ private theorem crsCommit_constD23_corruptBoth_readCRS (κ : ℕ) (z : List Bool
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
       StateT.run]
   exact ⟨hreal, heq.symm.trans hreal⟩
+
+/-- Unconditional concrete corrupt-committer (`C = {0}`) bound on `constD23` (`order = 11`):
+`(11 : NNReal)⁻¹ + 1 / 2 ^ κ`, strictly `< 1` at `κ = 2`. -/
+example (κ : ℕ) :
+    let Z : Environment 2 CommitmentInput CommitmentOutput
+        (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+        (RoutedNetR CommitmentOutput CRSCommitFullNetR) :=
+      fun _ _ => (fun r => decide (r = some .receipt)) <$> queryParty (1 : Fin 2) .query
+    Game.advantage
+      (Computational.sampled (exec (crsCommitProtocol schnorrGroups constD23)
+        (dummyAdversary 2 _ _) {0} Z) (fun _ => pure []) κ)
+      (Computational.sampled (exec fcom.toProtocol
+        (compSim (crsCommitSim schnorrGroups constD23) (dummyAdversary 2 _ _))
+        {0} Z) (fun _ => pure []) κ) ≤ (11 : NNReal)⁻¹ + 1 / (2 : NNReal) ^ κ ∧
+      ((11 : NNReal)⁻¹ + 1 / (2 : NNReal) ^ 2 : ℝ) < 1 := by
+  intro Z
+  have h := crsCommit_corrupt_indistinguishableWithin (F := schnorrGroups) constD23
+    (dummyAdversary 2 _ _) (C := {0}) (by decide) (fun _ (_ : Unit) _ => True) κ ()
+    (Z, fun _ => pure []) trivial
+  refine ⟨?_, by norm_num⟩
+  simpa [constD23, d23, schnorrGroups] using h
 
 end CslibFrontierTests.Crypto.UCCRS
 

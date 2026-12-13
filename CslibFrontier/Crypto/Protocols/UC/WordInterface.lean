@@ -739,6 +739,15 @@ theorem isQueryBounded_normalizeRequests {ι α : Type} {E : ι → Type}
     (I.normalizeRequests program).IsQueryBounded n :=
   I.isCostBounded_normalizeRequests (fun _ => le_rfl) h
 
+/-- Lowering a typed program to words preserves external query budgets. -/
+theorem isQueryBounded_lowerWith {ι α : Type} {E : ι → Type}
+    (I : WordInterface E) (limit : ℕ) {program : ProbOracleComp E α} {n : ℕ}
+    (h : program.IsQueryBounded n) :
+    (program.lowerWith I limit).IsQueryBounded n := by
+  refine ProbOracleComp.IsQueryBounded.simulate (fun q => ?_) h
+  simp only [lowerQuery, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
+
 /-- Canonical-request normalization preserves uniform strict oracle PPT for arbitrary word
 adversaries, with no extra reply-length assumption: a polynomial-time realizing machine running for
 `T` steps cannot inspect beyond the first `T` bits of any oracle reply

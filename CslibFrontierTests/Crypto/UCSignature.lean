@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certificates
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Converse
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
 import CslibFrontier.Tactic.PPT
@@ -368,6 +369,63 @@ example (S : WordSignatureScheme)
       (sigProtocol S) fsig.toProtocol) :
     S.toSignatureScheme.EUFCMA :=
   (eufCma_of_emulatesOn S h).toSignatureScheme
+
+/-! ### Concrete query preservation and corrupt-signer UC bounds -/
+
+private theorem freshForger_isQueryBounded (κ : ℕ) (pk : List Bool) :
+    (freshForger κ pk).IsQueryBounded 1 := by
+  unfold freshForger
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.IsQueryBounded.query _)).bind (m := 0) fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+
+/-- `sigForgerEnv` issues at most `3 * 1 + 6 = 9` UC queries on `freshForger` and `3 * 0 + 6 = 6`
+on `badSigForger`, matching the real-world vs ideal-world evaluation separation (`= 1`) on
+`echoScheme`. -/
+example (κ : ℕ) (z : List Bool) :
+    (sigForgerEnv freshForger κ z).IsQueryBounded 9 ∧
+    (sigForgerEnv badSigForger κ z).IsQueryBounded 6 ∧
+    Game.advantage
+      (ProbComp.eval (exec (sigProtocol echoScheme) (dummyAdversary 2 _ _) ∅
+        (sigForgerEnv freshForger) κ z))
+      (ProbComp.eval (exec fsig.toProtocol forceAcceptSim ∅ (sigForgerEnv freshForger) κ z)) =
+      1 := by
+  refine ⟨sigForgerEnv_isQueryBounded freshForger κ 1 (freshForger_isQueryBounded κ) z,
+    sigForgerEnv_isQueryBounded badSigForger κ 0 (fun _ => OracleComp.IsCostBounded.pure _ 0) z,
+    ?_⟩
+  rw [(eval_exec_sigProtocol_sigForgerEnv echoScheme freshForger κ z).trans
+      (echoScheme_eufCma_fresh κ),
+    eval_exec_fsig_sigForgerEnv forceAcceptSim freshForger κ z]
+  simp [Game.advantage, Game.succProbability]
+
+/-- `1:1` query upper bound for `ucForger` on an input-reading environment (issuing `1` query on
+`z = []` and `2` queries on nonempty `z`, exercising support-scoped `isQueryBounded_ucForger`) and
+unconditional `0`-error concrete UC signature bound when signer `0 ∈ C`. -/
+example (κ : ℕ) (pk : List Bool) :
+    let Z1 : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
+        (RoutedNetR SigOutput Unit) :=
+      fun _ z => match z with
+        | [] => queryParty (0 : Fin 2) .keyGen >>= fun _ => pure true
+        | _ :: _ =>
+          queryParty (0 : Fin 2) .keyGen >>= fun _ =>
+            queryParty (0 : Fin 2) .keyGen >>= fun _ => pure true
+    (ucForger echoScheme ∅ Z1 (fun _ => pure []) κ pk).IsQueryBounded 1 ∧
+    Game.advantage
+      (Computational.sampled (exec (sigProtocol echoScheme) (dummyAdversary 2 _ _) {0}
+        (sigForgerEnv freshForger)) (fun _ => pure []) κ)
+      (Computational.sampled (exec fsig.toProtocol
+        (compSim (sigSim echoScheme) (dummyAdversary 2 _ _)) {0}
+        (sigForgerEnv freshForger)) (fun _ => pure []) κ) ≤ 0 := by
+  intro Z1
+  refine ⟨isQueryBounded_ucForger echoScheme ∅ Z1 (fun _ => pure []) κ 1 pk fun z hz => ?_,
+    ?_⟩
+  · have hz' : z = [] := by simpa [ProbComp.eval_pure] using hz
+    subst hz'
+    exact ((ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  · simpa using sig_corrupt_indistinguishableWithin echoScheme (dummyAdversary 2 _ _)
+      (C := {0}) (by decide) (fun _ (_ : Unit) _ => True) κ ()
+      (sigForgerEnv freshForger, fun _ => pure []) trivial
 
 end Cslib.Crypto.Protocols.UC.SignatureConverseTests
 
