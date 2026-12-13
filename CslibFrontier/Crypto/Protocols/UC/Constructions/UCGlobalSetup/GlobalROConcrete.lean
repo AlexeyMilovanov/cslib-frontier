@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -244,10 +243,7 @@ private theorem gRO_run_link_shareRight_isQueryBounded (outLen : ℕ → ℕ) (�
       (ucAbsorbBound qE qM) := by
   refine gRO_run_isQueryBounded outLen κ _ ?_
   have hrc := (isBounded_routeCorrupt C hM).mono (Nat.le_succ qM)
-  have hShare : (shareRight (routeCorrupt C M)).IsBounded (qM + 1) :=
-    ⟨hrc.1, fun q s => match q with
-      | .inl e => hrc.2 e s
-      | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query i s).mono (Nat.le_add_left 1 qM)⟩
+  have hShare := isBounded_shareRight hrc
   refine (Machine.isQueryBounded_link hShare hE).mono (le_of_eq ?_)
   dsimp only [ucAbsorbBound]
 

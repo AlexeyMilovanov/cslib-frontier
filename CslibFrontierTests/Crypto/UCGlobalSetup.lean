@@ -7,7 +7,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -19,6 +19,7 @@ Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`:
   `coinReaderProto` returns `true` with probability `1`, whereas composing `xorWithCoin` with
   `indepCoinFunc.toGlobalProtocol` returns `true` with probability `1/2`, separating the two and
   witnessing non-vacuity of `GEmulates.compose`).
+- Authenticated oracle reads, repeated programs, cache bounds and zero-error replacement.
 - Direct setup access by corrupted parties, a separation using a
   flag writable only by one party, and failures of emulation under forgery or overlap.
 - Authenticated call order and disjoint reservations in a hierarchy of session identifiers.
@@ -707,5 +708,306 @@ example (p : Path) (i : Bool) : ¬ Disjoint (p.child i).subtree p.subtree := by
   exact Set.disjoint_left.mp hd hm (p.subtree_child_subset i hm)
 
 end Positions
+
+section Oracle
+
+open ProgrammableRO GlobalPort
+
+private abbrev Addr := ℕ
+private abbrev Values := fun _ : Addr => Bool
+private abbrev Oracle := Reply Bool Values
+private abbrev Place := Position Bool 2
+private abbrev controller (s : Bool) : Place := ⟨s, none⟩
+private abbrev held := ({controller false, ⟨false, some 0⟩} : Set Place)
+private abbrev parent := ({controller true} : Set Place)
+
+-- Exercise a fresh read, a cache hit and an overwrite. The first of two conflicting
+-- entries wins. The second batch restores the old bit.
+example :
+    (do
+      let (v, s) ← read false 0 (empty : State Bool Values)
+      let (w, t) ← read false 0 s
+      let c := Caller.component (controller false)
+      let (ok, r) := program c [⟨0, !v⟩, ⟨0, v⟩] t
+      let (x, u) ← read false 0 r
+      let (again, t') := program c [⟨0, v⟩] u
+      let (y, _) ← read false 0 t'
+      return (v == w && ok && x == !v && again && y == v)) =
+    (fun _ => true) <$> ProbComp.uniform Bool := by
+  let store (v : Bool) : State Bool Values :=
+    ⟨Function.update (empty : State Bool Values).cells false
+      (Function.update ((empty : State Bool Values).cells false) 0 (some v))⟩
+  have miss : read false 0 (empty : State Bool Values) =
+      (fun v => (v, store v)) <$> ProbComp.uniform Bool := rfl
+  rw [miss, bind_map_left, ← bind_pure_comp]
+  congr 1
+  funext v
+  cases v <;> rfl
+
+-- The child writes false, then overwrites it with true.
+private def childWriter : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle) :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl _ => StateT.lift (do
+          let c : ↥held := ⟨controller false, by simp [held]⟩
+          let ok ← ProbOracleComp.query (spec := Inside held Oracle)
+            (c, .program [⟨0, false⟩])
+          let again ← ProbOracleComp.query (spec := Inside held Oracle)
+            (c, .program [⟨0, true⟩])
+          return some (ok && again))
+      | .inr _ => pure () }
+
+-- The parent writes false at the same address under its own session identifier.
+private def parentWriter :
+    GlobalHybridProtocol 2 Unit Bool Unit Unit Unit Bool (Inside parent Oracle) :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl _ => StateT.lift (do
+          let c : ↥parent := ⟨controller true, rfl⟩
+          let ok ← ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside parent Oracle)
+            (.inr (c, .program [⟨0, false⟩]))
+          let r ← ProbOracleComp.query (spec := partySpec 2 Unit Bool ⊕ₒ Inside parent Oracle)
+            (.inl (1, ()))
+          return some (ok && r.getD false))
+      | .inr _ => pure () }
+
+-- The adversary tries to program the session through corrupted party zero's position.
+private def tryWrite :
+    ScopedAdv (held ∪ parent) Position.party Unit Bool parentQ parentR Oracle :=
+  fun _ C => {
+    State := Unit
+    init := pure ()
+    handle := fun _ => if h : 0 ∈ C then
+      StateT.lift (ProbOracleComp.query (spec := netSpec parentQ parentR ⊕ₒ
+        Inside (access (held ∪ parent) Position.party C) Oracle) (.inr
+        (⟨.component ⟨false, some 0⟩, Or.inl (by simp [held, controller]), 0, h, rfl⟩,
+          .program [⟨0, false⟩])))
+      else pure false }
+
+private def inspectBoth : GlobalEnvironment 2 Unit Bool Unit Bool Oracle := fun _ _ => do
+  let forged ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inl (.inr ()))
+  let r ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inl (.inl (1, ())))
+  let a ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inr (.read false 0))
+  let b ← ProbOracleComp.query (spec := execSpec 2 Unit Bool Unit Bool ⊕ₒ Oracle)
+    (.inr (.read true 0))
+  return !forged && r.getD false && a && !b
+
+-- Both sessions share one live setup. The environment observes the different answers.
+example (κ : ℕ) (z : List Bool) :
+    Disjoint held parent ∧
+    GlobalExec (resource 2 Bool Values)
+      (bindTarget (inside (held ∪ parent)) (GlobalPort.compose parentWriter childWriter))
+      (routeAccess tryWrite) {0} (bindEnv (Prod.mk .environment) inspectBoth) κ z =
+        pure true := by
+  constructor
+  · simp [held, parent, controller]
+  · let M := gExecMachine (resource 2 Bool Values)
+      (bindTarget (inside (held ∪ parent)) (GlobalPort.compose parentWriter childWriter))
+      (routeAccess tryWrite) κ {0}
+    let s : M.State := (((), ((), ())), empty)
+    let t : M.State := (((), ((), ())), commit false [⟨0, true⟩]
+      (commit false [⟨0, false⟩] (commit true [⟨0, false⟩] empty)))
+    have denied : (M.handle (.inl (.inr ()))).run s = pure (false, s) := by rfl
+    have both : (M.handle (.inl (.inl (1, ())))).run s = pure (some true, t) := by rfl
+    have visible (i : Bool) :
+        (M.handle (.inr (.environment, .read i 0))).run t = pure (!i, t) := by cases i <;> rfl
+    change M.run (bindEnv (B := Stamped Place Oracle) (Prod.mk .environment) inspectBoth κ z) = _
+    have hi : M.init = pure s := rfl
+    simp only [Machine.run, Machine.link, hi, ProbOracleComp.sample_pure, pure_bind,
+      bindEnv, inspectBoth, GlobalPort.rename, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, onRight,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+      denied, both, visible]
+    rfl
+
+-- A real reader has no controller connection. Its ideal replacement reinstalls exactly
+-- the value returned by the live resource, even on an address read before activation.
+private abbrev unprivileged := held \ {controller false}
+
+private def reader : GlobalProtocol 2 Unit Bool Unit Unit (Inside unprivileged Oracle) :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl _ => StateT.lift (do
+          let p : ↥unprivileged := ⟨⟨false, some 0⟩, by simp [unprivileged, held, controller]⟩
+          let b ← ProbOracleComp.query (spec := Inside unprivileged Oracle) (p, .read false 0)
+          return some b)
+      | .inr _ => pure () }
+
+-- A denied write would force the ideal output to false.
+private def reinstall : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle) :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl _ => StateT.lift (do
+          let c : ↥held := ⟨controller false, by simp [held]⟩
+          let b ← ProbOracleComp.query (spec := Inside held Oracle) (c, .read false 0)
+          let ok ← ProbOracleComp.query (spec := Inside held Oracle) (c, .program [⟨0, b⟩])
+          return some (ok && b))
+      | .inr _ => pure () }
+
+private abbrev realReader := reserve (D := held) false reader
+private abbrev deployed (π : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle)) :=
+  bindTarget (B := Stamped Place Oracle) (inside held) π
+
+private theorem same_step (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (s : State Bool Values) :
+    let G := resource 2 Bool Values κ
+    G.runFrom (((deployed realReader κ C).handle (.inl (i, ()))).run ()) s =
+      G.runFrom (((deployed reinstall κ C).handle (.inl (i, ()))).run ()) s := by
+  let G := resource 2 Bool Values κ
+  let Q := Stamped Place Oracle
+  let ask (p : Place) : ProbOracleComp Q Bool :=
+    ProbOracleComp.query (spec := Q) (.component p, .read false 0)
+  let write (b : Bool) : ProbOracleComp Q Bool :=
+    ProbOracleComp.query (spec := Q) (.component (controller false), .program [⟨0, b⟩])
+  change G.runFrom ((ask ⟨false, some 0⟩ >>= fun b => pure (some b)) >>= fun x =>
+      pure (x, ())) s =
+    G.runFrom ((ask (controller false) >>= fun b => write b >>= fun ok => pure (some (ok && b))) >>=
+      fun x => pure (x, ())) s
+  have hw (b : Bool) (r : State Bool Values) :
+      G.runFrom (write b) r = pure (true, commit false [⟨0, b⟩] r) := by
+    erw [Machine.runFrom_query]
+    rfl
+  conv_lhs => erw [Machine.runFrom_bind, Machine.runFrom_bind]
+  conv_rhs => erw [Machine.runFrom_bind, Machine.runFrom_bind]
+  have hr (p : Place) : G.runFrom (ask p) s = ProbOracleComp.sample (read false 0 s) := by
+    erw [Machine.runFrom_query]
+    rfl
+  simp only [hr, Machine.runFrom_pure]
+  let draw : ProbOracleComp OracleSpec.empty (Bool × State Bool Values) :=
+    ProbOracleComp.sample (read false 0 s)
+  have post (x : Bool × State Bool Values) :
+      G.runFrom (write x.1 >>= fun ok => pure (some (ok && x.1))) x.2 =
+        pure (some x.1, commit false [⟨0, x.1⟩] x.2) := by
+    erw [Machine.runFrom_bind, hw]
+    rfl
+  have eq : (draw >>= fun x => pure (some x.1, x.2)) =
+      (draw >>= fun x => pure (some x.1, commit false [⟨0, x.1⟩] x.2)) := by
+    unfold draw
+    cases h : s.cells false 0 with
+    | some b =>
+      rw [read_hit _ _ _ _ h]
+      simp [commit, patch, ← h]
+    | none =>
+      simp [ProgrammableRO.read, h, commit, patch, Function.update_idem]
+  have step : (draw >>= fun x => pure (some x.1, x.2)) =
+      (draw >>= fun x => G.runFrom (write x.1 >>= fun ok => pure (some (ok && x.1))) x.2) := by
+    simp only [post]
+    exact eq
+  erw [step]
+  rfl
+
+private theorem same_machine (κ : ℕ) (C : Finset (Fin 2)) :
+    let M := fun π => (shareRight (routeCorrupt C (deployed π κ C))).comp
+      (resource 2 Bool Values κ)
+    M realReader = M reinstall := by
+  dsimp only [Machine.comp]
+  congr 1
+  funext q s
+  rcases s with ⟨u, st⟩
+  rcases q with (⟨i, _⟩ | ⟨i, _⟩ | _) | _
+  · by_cases h : i ∈ C
+    · simp only [shareRight, routeCorrupt, h, ↓reduceIte]; rfl
+    · simp only [shareRight, routeCorrupt, h, ↓reduceIte]
+      erw [same_step κ C i st]
+      rfl
+  · by_cases h : i ∈ C
+    · simp only [shareRight, routeCorrupt, routeNet, h, ↓reduceIte]
+      erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
+        same_step κ C i st]
+      rfl
+    · simp only [shareRight, routeCorrupt, routeNet, h, ↓reduceIte]; rfl
+  · rfl
+  · rfl
+
+private theorem reader_secure :
+    AuthEmulatesWithin (resource 2 Bool Values) Position.party realReader reinstall
+      (Polynomial.X * (1 + 2) + (1 + 1)) (fun _ _ _ => 0) := by
+  suffices h : AuthEmulatesDummyWithin (resource 2 Bool Values) Position.party
+      realReader reinstall 1 (fun _ _ => 0) from h.emulates
+  let S : ScopedAdv held Position.party networkQ networkR networkQ networkR Oracle :=
+    fun k c => gDummyAdversary 2 _ _ (Inside (access held Position.party c) Oracle) k c
+  refine ⟨S, fun k c => gDummyAdversary_polyBounded 2 _ _
+    (Inside (access held Position.party c) Oracle) k c, ?_⟩
+  intro C Z pZ hZ κ z
+  have hd : routeAccess S = gDummyAdversary 2 networkQ networkR (Stamped Place Oracle) := by
+    funext k c
+    exact congrFun (congrFun (bindAdv_dummy (n := 2) (U := networkQ) (V := networkR)
+      (B := Stamped Place Oracle) (install (access held Position.party c))) k) c
+  rw [hd, gAdvantage]
+  apply no_gap
+  rw [gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp, ← Machine.run_comp]
+  exact congrArg (fun M => Machine.run M _) (same_machine κ C)
+
+-- The parent writes to its own session and then reads through the child.
+example : ∃ g, AuthEmulatesWithin (resource 2 Bool Values) Position.party
+    (GlobalPort.compose parentWriter realReader)
+    (GlobalPort.compose parentWriter reinstall) g (fun _ _ _ => 0) := by
+  have hp : parentWriter.PolyBounded 2 := by
+    intro κ C
+    rw [Polynomial.eval_ofNat]
+    refine ⟨.pure _ _, ?_⟩
+    rintro (p | _) s
+    · dsimp only [parentWriter]
+      erw [StateT.run_lift, bind_pure_comp]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).bind fun _ =>
+          (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0)
+    · exact .pure _ _
+  let root : Path := ⟨0, []⟩
+  refine ⟨_, reader_secure.compose_children (p := root) (i := false) (j := true)
+    hp (fun i => root.child i.sid) (by decide) ?_ ?_⟩
+  · rintro _ (rfl | h)
+    · exact SessionPath.mem_subtree _
+    · cases Set.mem_singleton_iff.mp h
+      exact SessionPath.mem_subtree _
+  · rintro _ rfl
+    exact SessionPath.mem_subtree _
+
+-- Retain the real execution's output and cache together. The address space is infinite.
+-- After a controller batch, an arbitrary continuation without the controller preserves
+-- the installed answers and increases the cover by at most its own query budget.
+example (A : ScopedAdv held Position.party Unit Bool networkQ networkR Oracle)
+    (C : Finset (Fin 2))
+    (Z : GlobalEnvironment 2 Unit Bool Unit Bool (Inside (outside held Position.party C) Oracle))
+    (κ : ℕ) (z : List Bool) {qA qZ : ℕ}
+    (ha : (A κ C).IsBounded qA) (hz : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    let K := kernel 2 false Values κ
+    let joint := ProbOracleComp.runWith K (realClient (D := held) (t := false)
+      (by simp [held, controller]) reader A C Z κ z) empty
+    let k := ucAbsorbBound (ucAbsorbBound qZ qA) 1
+    (GlobalExec (resource 2 Bool Values) (deployed realReader) (routeAccess A) C
+      (bindEnv (install (outside held Position.party C)) Z) κ z).eval = joint.map Prod.fst ∧
+    ∀ b s, (b, s) ∈ joint.support → Covered false k s ∧
+      ∀ (w : Writes Values) (P : ProbOracleComp (Inside (others 2 false) Oracle) Bool)
+        q, ProbOracleComp.IsQueryBounded P q → ∀ y t,
+        (y, t) ∈ (ProbOracleComp.runWith K P (commit false w s)).support →
+        Covered false (k + w.length + q) t ∧
+        ∀ x v, (commit false w s).cells false x = some v → t.cells false x = some v := by
+  have ht : (⟨false, none⟩ : Place) ∈ held := by simp [held, controller]
+  have hp : (reader κ C).IsBounded 1 := by
+    refine ⟨.pure _ _, ?_⟩
+    rintro (p | _) s
+    · dsimp only [reader]
+      erw [StateT.run_lift, bind_pure_comp]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0)
+    · exact .pure _ _
+  refine ⟨globalExec_eq ht reader A C Z κ z, ?_⟩
+  intro b s hs
+  have h := globalExec_covered ht reader A C Z κ z hp ha hz hs
+  exact ⟨h, fun w P q hq y t hy => ⟨(h.commit w).run κ q P hq y t hy,
+    preserves_cached false κ P _ y t hy⟩⟩
+
+end Oracle
 
 end CslibFrontierTests.Crypto.UCGlobalSetup

@@ -644,7 +644,8 @@ private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E :
     | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr i) s).mono
         (Nat.le_add_left 1 t)⟩
 
-private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+/-- Forwarding calls to the shared setup preserves an activation budget of at least one. -/
+theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
