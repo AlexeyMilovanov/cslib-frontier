@@ -33,6 +33,8 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
   `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_inv_order`: `F.DDH` implies that the expected
   inverse group order (and along a deterministic schedule `d`, `(F.order (d n) : ℝ≥0)⁻¹`) is
   negligible.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.toCDH`: unconditional `F.DDH setup → F.CDH setup`
+  without a uniform group-order lower-bound floor.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_expected_inv_order`: `F.CDH setup` implies
   that the expected inverse group order is negligible.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_inv_order`: deterministic-schedule corollary
@@ -291,5 +293,26 @@ theorem advantage_bind_le_expected_inv_order (F : PrimeOrderGroupFamily)
   simpa only [one_mul] using
     F.advantage_bind_le_mul_expected_inv_order setup 1 f g fun d _ => by
       simpa only [one_div] using h d
+
+/-- Unconditional **DDH implies CDH** over an arbitrary setup distribution `setup`: combines
+`DDH.negligible_expected_inv_order` with the setup-averaged CDH-to-DDH bound, avoiding any uniform
+group-order lower-bound hypothesis (original). -/
+theorem DDH.toCDH {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) :
+    F.CDH setup := by
+  intro A hA
+  have hddh := hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)
+  have hord := hDDH.negligible_expected_inv_order
+  refine negligible_of_le (hddh.add hord) fun n => ?_
+  have hrand : Game.succProbability
+      (F.ddhRandomGame setup (F.cdhToDDHDistinguisher A) n) ≤
+      1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    refine F.succProbability_bind_le_mul_expected_inv_order (setup n) 1 _ fun d _ => ?_
+    rw [← NNReal.coe_le_coe]
+    push_cast
+    exact probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _
+  rw [one_mul] at hrand
+  rw [← Game.advantage_pure_false, ← F.ddhRealGame_cdhToDDHDistinguisher setup A n]
+  exact (Game.advantage_triangle _ (F.ddhRandomGame setup (F.cdhToDDHDistinguisher A) n) _).trans
+    (add_le_add_right (by simpa only [Game.advantage_pure_false] using hrand) _)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
