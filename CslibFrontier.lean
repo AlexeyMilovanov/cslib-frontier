@@ -3694,6 +3694,7 @@ public import CslibFrontier.Probability.KLocality.ColumnCounts
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetCyclic
 public import CslibFrontier.Computability.DecisionTree.InnerProduct
 public import CslibFrontier.Computability.PCP.SelectedComposition
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCount
 public import CslibFrontier.Foundations.Combinatorics.Additive.DigitSums
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearity
 public import CslibFrontier.Foundations.Analysis.Complex.Area
