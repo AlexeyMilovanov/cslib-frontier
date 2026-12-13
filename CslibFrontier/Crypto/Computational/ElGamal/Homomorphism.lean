@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -153,17 +154,6 @@ theorem elGamalAddCiphertext_encodeElGamalEncrypt (d : F.Desc) (u m₁ m₂ : F.
         (F.encodeElGamalEncrypt (d, F.encode d u, F.encode d (m₁ + m₂), b₁ + b₂)) := by
   simp only [encodeElGamalEncrypt_encode, elGamalAddCiphertext_encode, ← Prod.fst_add,
     ← Prod.snd_add, elGamalEncrypt_add, Nat.cast_add]
-
-/-- Every canonical exponent `r < F.order d` lies in the support of `F.sampleExp n d`, because
-`F.order d < 2 ^ |encNat (F.order d)| ≤ 2 ^ (n + |encNat (F.order d)|)` and `r % F.order d = r`. -/
-private theorem mem_support_sampleExp_of_lt (n : ℕ) (d : F.Desc) {r : ℕ} (hr : r < F.order d) :
-    r ∈ (ProbComp.eval (F.sampleExp n d)).support := by
-  have hord : F.order d < 2 ^ (encNat (F.order d)).length := by
-    simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.lt_size_self (F.order d)
-  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff]
-  exact ⟨r, (ProbComp.mem_support_sampleBinaryNat_iff _ r).mpr
-    ((hr.trans hord).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))),
-    Nat.mod_eq_of_lt hr⟩
 
 /-- **Homomorphic support closure on `elGamalEncryptProb`** ([BonehShoup2023], Exercise 11.5(c),
 p. 459): for any honest key pair `(pk, sk)` in the support of `elGamalKeyGenProb d n` and any

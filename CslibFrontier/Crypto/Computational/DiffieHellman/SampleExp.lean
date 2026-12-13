@@ -41,8 +41,9 @@ nested binds, the shape their clients use.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
   game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
   `sampleExp`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp`: every exponent in the
-  support of `sampleExp n d` is strictly less than `F.order d`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.mem_support_sampleExp_of_lt`: the support of
+  `sampleExp n d` is exactly the canonical residues `< F.order d`.
 -/
 
 public section
@@ -193,5 +194,17 @@ theorem lt_order_of_mem_support_sampleExp {n : ℕ} {d : F.Desc} {a : ℕ}
     (ha : a ∈ (ProbComp.eval (F.sampleExp n d)).support) :
     a < F.order d :=
   ProbComp.lt_of_mem_support_sampleModNat (F.prime_order d).pos ha
+
+/-- Every canonical exponent `r < F.order d` lies in the support of `F.sampleExp n d`, because
+`F.order d < 2 ^ |encNat (F.order d)| ≤ 2 ^ (n + |encNat (F.order d)|)` and `r % F.order d = r`. -/
+theorem mem_support_sampleExp_of_lt (n : ℕ) (d : F.Desc) {r : ℕ} (hr : r < F.order d) :
+    r ∈ (ProbComp.eval (F.sampleExp n d)).support := by
+  have hord : F.order d < 2 ^ (Turing.MultiTapeTM.encNat (F.order d)).length := by
+    simpa only [Turing.MultiTapeTM.encNat_apply, ← Nat.size_eq_bits_len] using
+      Nat.lt_size_self (F.order d)
+  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff]
+  exact ⟨r, (ProbComp.mem_support_sampleBinaryNat_iff _ r).mpr
+    ((hr.trans hord).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))),
+    Nat.mod_eq_of_lt hr⟩
 
 end Cslib.Crypto.PrimeOrderGroupFamily
