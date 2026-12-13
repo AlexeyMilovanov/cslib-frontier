@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run CI's locally reproducible source and Lean validation; `scripts/check.sh` calls this.
 
-Usage: python3 scripts/full_check.py [--base REF]
+Usage: python3 scripts/full_check.py [--base REF] [--advisories | --advisory-only]
+           [--pr-body FILE | --pr N]
 
 `ci-checks` in `.github/workflows/lean_action_ci.yml` is the repository's only required status
 check. It requires source checks and the selected Lean validation. `STEPS` repeats
@@ -34,6 +35,7 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 from typing import TextIO
@@ -238,6 +240,240 @@ CI_ONLY = {
 }
 
 
+@dataclass(frozen=True)
+class AdvisoryStep:
+    """A local mirror of one CI advisory notice from `CI_ONLY` (never part of `STEPS`)."""
+    name: str
+    ci_step: str
+    commands: tuple[str, ...]
+    requires: str = "source"  # "source", "lean_build", "frontier_lint", or "pr_body"
+    pr_commands: tuple[str, ...] = ()
+
+
+ADVISORY_STEPS = (
+    AdvisoryStep(
+        "Repeated-proof-block notice",
+        "Repeated-proof-block notice (advisory)",
+        ('python3 -B scripts/proof_copies.py --base "$BASE"',),
+    ),
+    AdvisoryStep(
+        "Long-proof notice",
+        "Long-proof notice (advisory)",
+        ('python3 -B scripts/proof_lengths.py --base "$BASE"',),
+    ),
+    AdvisoryStep(
+        "High-fan-in module impact",
+        "High-fan-in module impact (advisory)",
+        ('python3 -B scripts/check_hub_impact.py --base "$BASE"',),
+    ),
+    AdvisoryStep(
+        "Parallel-definition notice",
+        "Parallel-definition and duplicate-statement notices (advisory)",
+        ('python3 -B scripts/parallel_defs.py --base "$BASE" --no-build-check',),
+        requires="lean_build",
+    ),
+    AdvisoryStep(
+        "Duplicate-statement notice",
+        "Parallel-definition and duplicate-statement notices (advisory)",
+        ('python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --no-build-check',),
+        requires="lean_build",
+    ),
+    AdvisoryStep(
+        "Tactic adoption and hygiene notice",
+        "Tactic adoption and hygiene notice (advisory)",
+        ('python3 -B scripts/frontier_lint.py tactics --base "$BASE"',),
+        requires="frontier_lint",
+    ),
+    AdvisoryStep(
+        "Unused private and pure-lemma imports",
+        "Unused private and pure-lemma imports (advisory)",
+        ('python3 -B scripts/frontier_lint.py dead-code --pure-imports --base "$BASE"',),
+        requires="frontier_lint",
+    ),
+    AdvisoryStep(
+        "PR description names",
+        "PR description names (advisory)",
+        ('python3 -B scripts/check_pr_names.py --file "$PR_BODY" --base "$BASE"',),
+        requires="pr_body",
+        pr_commands=('python3 -B scripts/check_pr_names.py --pr "$PR_NUMBER" --base "$BASE"',),
+    ),
+    AdvisoryStep(
+        "Quality pass notice",
+        "Quality pass notice (advisory)",
+        ('python3 -B scripts/check_quality_pass.py --file "$PR_BODY" --base "$BASE"',),
+        requires="pr_body",
+        pr_commands=('python3 -B scripts/check_quality_pass.py --pr "$PR_NUMBER" --base "$BASE"',),
+    ),
+)
+
+
+def _resolve_merge_base(root: Path, base: str) -> str:
+    """Resolve the merge base of `HEAD` and `base`, falling back to `base` when unavailable
+    (for example, in shallow clones or non-git test fixtures)."""
+    result = subprocess.run(
+        ["git", "merge-base", "HEAD", base],
+        cwd=root, capture_output=True, text=True,
+    )
+    merged = result.stdout.strip()
+    return merged if result.returncode == 0 and merged else base
+
+
+def _has_fresh_frontier_lint(root: Path) -> bool:
+    """Return True when `.lake/build/bin/frontier_lint` exists, is executable, and is not older
+    than `scripts/FrontierLint.lean`, matching `scripts/frontier_lint.py:resolve_binary`."""
+    binary = root / ".lake/build/bin/frontier_lint"
+    if not (binary.is_file() and os.access(binary, os.X_OK)):
+        return False
+    source = root / "scripts/FrontierLint.lean"
+    return not source.is_file() or binary.stat().st_mtime_ns >= source.stat().st_mtime_ns
+
+
+def _changed_outputs_skip_reason(
+    root: Path, base: str, roots: tuple[str, ...], *, need_ilean: bool
+) -> str | None:
+    """Return a skip reason if any changed `.lean` file under `roots` lacks fresh build outputs."""
+    result = subprocess.run(
+        ["git", "diff", "--name-only", "--no-renames", "--diff-filter=d", base, "--", *roots],
+        cwd=root, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        return f"cannot list changed Lean files against {base!r} to verify output freshness"
+    lib_dir = root / ".lake/build/lib/lean"
+    stale: list[str] = []
+    for rel_str in result.stdout.splitlines():
+        if not rel_str.endswith(".lean"):
+            continue
+        rel = Path(rel_str)
+        src = root / rel
+        if not src.is_file():
+            continue
+        src_mtime = src.stat().st_mtime_ns
+        olean = lib_dir / rel.with_suffix(".olean")
+        required = [olean]
+        server = Path(f"{olean}.server")
+        private = Path(f"{olean}.private")
+        if os.path.lexists(server) or os.path.lexists(private):
+            required.extend((server, private))
+        if need_ilean:
+            required.append(lib_dir / rel.with_suffix(".ilean"))
+        if any(not path.is_file() or path.stat().st_mtime_ns < src_mtime for path in required):
+            stale.append(rel_str)
+    if stale:
+        return (f"missing or stale build outputs for {len(stale)} changed module(s), "
+                f"e.g. {stale[0]}; rebuild changed modules first")
+    return None
+
+
+def _advisory_skip_reason(
+    step: AdvisoryStep,
+    root: Path,
+    base: str,
+    *,
+    pr_body: Path | None,
+    pr_number: int | None,
+    fresh_build: bool,
+) -> str | None:
+    if step.requires == "source":
+        return None
+    if step.requires == "lean_build":
+        if not (root / ".lake/packages").is_dir() or not (root / ".lake/build/lib/lean").is_dir():
+            return "no .lake/packages or .lake/build/lib/lean; build changed modules first"
+        if fresh_build:
+            return None
+        return _changed_outputs_skip_reason(root, base, ("CslibFrontier",), need_ilean=False)
+    if step.requires == "frontier_lint":
+        if not (root / ".lake/build/lib/lean").is_dir():
+            return "no .lake/build/lib/lean; build changed modules first"
+        if not _has_fresh_frontier_lint(root):
+            return "no current .lake/build/bin/frontier_lint; run `lake build @/frontier_lint`"
+        if fresh_build:
+            return None
+        return _changed_outputs_skip_reason(
+            root, base, ("CslibFrontier", "CslibFrontierTests"), need_ilean=True
+        )
+    if step.requires == "pr_body":
+        if pr_body is None and pr_number is None:
+            return "pass --pr-body FILE or --pr N"
+        return None
+    raise ValueError(f"unknown advisory requirement: {step.requires!r}")
+
+
+def run_advisories(
+    steps: tuple[AdvisoryStep, ...],
+    base: str,
+    root: Path = ROOT,
+    out: TextIO = sys.stdout,
+    *,
+    pr_body: Path | None = None,
+    pr_number: int | None = None,
+    fresh_build: bool = False,
+) -> int:
+    """Run CI's advisory notice scripts locally, surfacing stdout without triggering a build."""
+    if pr_body is not None and pr_number is not None:
+        raise ValueError("pass at most one of pr_body and pr_number")
+    if pr_number is not None:
+        for step in steps:
+            if step.requires == "pr_body" and not step.pr_commands:
+                raise ValueError(f"advisory step {step.name!r} has no pr_commands for --pr mode")
+    # Resolve the merge base once so scripts like `check_pr_names.py` (which treats an explicit
+    # `--base` as a literal commit rather than computing `git merge-base`) match `--base`'s contract.
+    resolved_base = _resolve_merge_base(root, base)
+    log_dir = Path(tempfile.mkdtemp(prefix="cslib-frontier-advisory."))
+    passed = skipped = failed = 0
+    for number, step in enumerate(steps, 1):
+        reason = _advisory_skip_reason(
+            step, root, resolved_base,
+            pr_body=pr_body, pr_number=pr_number, fresh_build=fresh_build,
+        )
+        if reason is not None:
+            skipped += 1
+            out.write(f"skip  {step.name} ({reason})\n")
+            out.flush()
+            continue
+        commands = step.commands
+        extra_env: dict[str, str] = {"BASE": resolved_base}
+        if step.requires == "pr_body":
+            if pr_body is not None:
+                extra_env["PR_BODY"] = str(pr_body)
+            else:
+                assert pr_number is not None
+                commands = step.pr_commands
+                extra_env["PR_NUMBER"] = str(pr_number)
+        log = log_dir / f"{number}.log"
+        with log.open("wb") as stream:
+            result = run_logged(
+                ["bash", "-e", "-c", "\n".join(commands)],
+                cwd=root,
+                env={**os.environ, **extra_env},
+                log=stream,
+            )
+        text = log.read_text(errors="replace")
+        if result.returncode:
+            failed += 1
+            out.write(f"FAIL  {step.name}\n")
+            if text:
+                out.write(text if text.endswith("\n") else text + "\n")
+        else:
+            passed += 1
+            out.write(f"ok    {step.name}\n")
+            if text.strip():
+                out.write(text if text.endswith("\n") else text + "\n")
+        out.flush()
+    out.write(f"Advisory summary: {passed} ok, {skipped} skipped, {failed} failed\n")
+    if failed:
+        out.write(f"Full logs: {log_dir}\n")
+        return 1
+    shutil.rmtree(log_dir)
+    return 0
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("PR number must be positive")
+    return number
+
+
 def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
               out: TextIO = sys.stdout) -> int:
     """Run every step, as GitHub runs a `run` script (`bash -e`), with `BASE` set; report each."""
@@ -271,10 +507,42 @@ def main(argv: list[str] | None = None) -> int:
                         help="comparison ref; changes are taken from its merge base with HEAD")
     parser.add_argument("--skip-map-count-check", action="store_true",
                         help="skip the Linux vm.max_map_count preflight for whole-library imports")
+    advisory_mode = parser.add_mutually_exclusive_group()
+    advisory_mode.add_argument(
+        "--advisories", action="store_true",
+        help="also run CI's advisory notice checks after the required steps")
+    advisory_mode.add_argument(
+        "--advisory-only", action="store_true",
+        help="run only CI's advisory notice checks (without building or running required steps)")
+    pr_source = parser.add_mutually_exclusive_group()
+    pr_source.add_argument(
+        "--pr-body", type=Path, default=None, metavar="FILE",
+        help="Markdown PR description file for PR-name and quality-pass advisory checks")
+    pr_source.add_argument(
+        "--pr", type=_positive_int, default=None, metavar="N",
+        help="GitHub PR number for PR-name and quality-pass advisory checks")
     args = parser.parse_args(argv)
+    if (args.pr_body is not None or args.pr is not None) and not (
+        args.advisories or args.advisory_only
+    ):
+        parser.error("--pr-body and --pr require --advisories or --advisory-only")
+    pr_body: Path | None = None
+    if args.pr_body is not None:
+        pr_body = args.pr_body.resolve()
+        if not pr_body.is_file():
+            parser.error(f"--pr-body file does not exist: {args.pr_body}")
+    if args.advisory_only:
+        return run_advisories(ADVISORY_STEPS, args.base, pr_body=pr_body, pr_number=args.pr)
     if not args.skip_map_count_check and check_vm_map_count.preflight(ROOT, sys.stdout) != 0:
         return 1
-    return run_steps(STEPS + LOCAL_STEPS, args.base)
+    status = run_steps(STEPS + LOCAL_STEPS, args.base)
+    if args.advisories:
+        advisory_status = run_advisories(
+            ADVISORY_STEPS, args.base, pr_body=pr_body, pr_number=args.pr,
+            fresh_build=(status == 0),
+        )
+        return 1 if (status or advisory_status) else 0
+    return status
 
 
 if __name__ == "__main__":
