@@ -6621,6 +6621,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Projection
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Reparameterisation
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.ToOT
 public import CslibFrontier.Probability.PairwiseIndependent
+public import CslibFrontier.Foundations.Analysis.Convex.TriangleSupportMeasure
 public import CslibFrontier.Foundations.GroupTheory.Perm.FiveCycle
 public import CslibFrontier.Computability.USTCON.Reader.Defs
 public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction
