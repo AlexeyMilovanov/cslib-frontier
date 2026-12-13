@@ -14339,6 +14339,7 @@ public import CslibFrontier.Computability.Kolmogorov.Incompleteness
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public import CslibFrontier.Probability.PMF.RestrictSupport
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyContraction
 public import CslibFrontier.Computability.Communication.SymmetricPatternSignRank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler
 public import CslibFrontier.Computability.Complexity.Problems.SAT.GeometryData
