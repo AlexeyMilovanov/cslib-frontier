@@ -15883,6 +15883,7 @@ public import CslibFrontier.GameTheory.Strategic.Dominance
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.PSPACE
 public import CslibFrontier.Computability.RAM.Input
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
+public import CslibFrontier.Foundations.Combinatorics.HalfShareDesign
 public import CslibFrontier.Computability.Circuit.Monotone.Tardos.Separation
 public import CslibFrontier.Computability.Circuit.Local
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteGadget
