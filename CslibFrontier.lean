@@ -12181,6 +12181,7 @@ public import CslibFrontier.Computability.WangTile.Robinson.Carrier.BorderCertif
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.OriginCount
 public import CslibFrontier.Foundations.Data.Code.LocalDecoding
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Numbering
+public import CslibFrontier.Foundations.Geometry.CAT0.FlatGram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.RiceDispatch
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.ScatterList
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.LoopFree
