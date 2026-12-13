@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Control.Except
-import CslibFrontier.Languages.Electrical.NoiseFloor
+import CslibFrontier.Languages.Electrical.NoiseBudget
 
 /-!
 # A certified noise floor at an ADC tap, from netlist text
@@ -160,3 +160,73 @@ theorem noise_floor {T I A : ℝ} (hT : 273 ≤ T) (hI : 1 / 10000 ≤ |I|) (hA 
       (by simpa [NoiseSource.InBox] using hI)
 
 end CslibFrontierTests.NoiseFloor
+
+/-! ## Band-by-band noise budget on a flicker source with a low-frequency floor -/
+
+namespace CslibFrontierTests.NoiseBudget
+
+open Set Polynomial Cslib.LinearAlgebra Cslib.RealRoot Cslib.Electrical
+
+/-- A flicker source `S f ≤ 10⁻¹⁶ (1 + 1000 / |f|)` declared on `[0, ∞)` paired with a floor
+`S f ≥ 2 · 10⁻¹⁶` on `|f| ≤ 1`, through the low-pass `1 / (1 + s / 600)`. -/
+def flicker : ShapedSource where
+  tf := ⟨[[1]], [[1, 1 / 600]]⟩
+  upper := ⟨[⟨⟨0, none⟩, [1 / 10 ^ 16, 1 / 10 ^ 13]⟩]⟩
+  floors := [⟨⟨0, some 1⟩, 2 / 10 ^ 16⟩]
+
+/-- A requirement `portPSD ≤ 3 · 10⁻¹⁸` on `1 kHz ≤ |f| ≤ 10 kHz`, with `‖H‖² ≤ 1/100`. -/
+def flickerRow : BudgetRow 1 :=
+  ⟨⟨1000, some 10000⟩, 3 / 10 ^ 18, fun _ => ⟨0, 1 / 100, .leaf, .leaf⟩, none⟩
+
+/-- `budgetCheck` proves `flickerRow` on `1–10 kHz`, while on `|f| ≤ 1` the limit `10⁻¹⁷` is
+refuted (`violated 0`) with lower data and `inconclusive` without it (`envOk` rejects the
+inverse-power envelope at `0`). -/
+theorem flicker_checks :
+    budgetCheck (fun _ : Fin 1 => flicker) 0 1 [flickerRow] = true ∧
+      rowVerdict (fun _ : Fin 1 => flicker) 0 1
+        ⟨⟨0, some 1⟩, 1 / 10 ^ 17, fun _ => ⟨0, 2, .leaf, .leaf⟩,
+          some fun _ => ⟨0, 1 / 2, .leaf, .leaf⟩⟩ = .violated 0 ∧
+      rowVerdict (fun _ : Fin 1 => flicker) 0 1
+        ⟨⟨0, some 1⟩, 1 / 10 ^ 17, fun _ => ⟨0, 2, .leaf, .leaf⟩, none⟩ = .inconclusive := by
+  decide +kernel
+
+/-- `flicker` admits a density supported on `|f| ≤ 1` despite `p.band` containing `f = 0` (while a
+constant piece on `|f| ≤ 1` still bounds `f = 0`), and `portPSD_le_of_budgetCheck` applies directly
+from an external `module`. -/
+theorem flicker_admits_and_budget :
+    let S : ℝ → ℝ := fun f => if |f| ≤ 1 then 2 / 10 ^ 16 else 0
+    flicker.Admits S ∧
+      ¬ (⟨⟨0, some 1⟩, [1]⟩ : EnvPiece).Bounds (fun f => if f = 0 then 2 else 0) ∧
+      ∀ f, flickerRow.band.Mem f →
+        portPSD (fun _ : Fin 1 => flicker.tf.eval 0) (fun _ => S) f ≤ (3 / 10 ^ 18 : ℚ) := by
+  intro S
+  have hS0 : ∀ f, 0 ≤ S f := fun f => by
+    dsimp only [S]
+    split_ifs
+    · positivity
+    · exact le_rfl
+  have hAdm : flicker.Admits S := by
+    refine ⟨hS0, fun p hp f _ hnz => ?_, fun F hF f hf => ?_⟩
+    · simp only [flicker, List.mem_singleton] at hp
+      subst hp
+      have hpos : 0 < |f| := abs_pos.2 (hnz.resolve_left (by decide))
+      simp only [envVal, ofCoeffList_cons, ofCoeffList_nil, map_zero, map_add, map_mul, aeval_C,
+        aeval_X, eq_ratCast, S]
+      split_ifs with hle
+      · have hinv : (1 : ℝ) ≤ |f|⁻¹ := (one_le_inv₀ hpos).2 hle
+        norm_num
+        linarith
+      · positivity
+    · simp only [flicker, List.mem_singleton] at hF
+      subst hF
+      have hle : |f| ≤ 1 := by simpa using hf.2 1 rfl
+      simp only [S, hle, ↓reduceIte]
+      norm_num
+  have hConst : ¬ (⟨⟨0, some 1⟩, [1]⟩ : EnvPiece).Bounds (fun f => if f = 0 then 2 else 0) := by
+    intro hB
+    have h0 := hB 0 (by simp [FreqBand.Mem]) (Or.inl le_rfl)
+    norm_num [envVal, ofCoeffList_cons] at h0
+  exact ⟨hAdm, hConst, portPSD_le_of_budgetCheck flicker_checks.1 (fun _ => hAdm) (κ := 0)
+    (by norm_num) (fun _ _ _ _ _ _ => rfl) flickerRow List.mem_cons_self⟩
+
+end CslibFrontierTests.NoiseBudget

@@ -402,7 +402,7 @@ and `lsectionOk` accepts the row's region with the shunt bounds of the piece's b
     (p : LPiece) : Bool :=
   decide (0 < p.lo) && decide (p.lo ≤ p.hi) &&
   match T[p.row]? with
-  | some r => r.band.subBand p.lo p.hi && lsectionOk r.region (shunt p.band) g p.cr p.ci γ
+  | some r => p.band.within r.band && lsectionOk r.region (shunt p.band) g p.cr p.ci γ
   | none => false
 
 /-- **The band check** of `‖v_out‖ ≤ γ ‖v_in‖` on `[lo, hi]`: the pieces cover the band and each
@@ -436,12 +436,9 @@ theorem norm_le_of_lsectionBandCheck {T : ImpedanceTable} {shunt : FreqBand → 
   have hp0' : (0 : ℝ) < p.lo := by exact_mod_cast hp0
   have hf0 : 0 ≤ f := hp0'.le.trans hplo
   have hfm : p.band.Mem f := FreqBand.mem_of_nonneg hf0 hplo fun b hb => by
-    obtain rfl := Option.mem_some_iff.1 hb; exact hphi
-  simp only [FreqBand.subBand, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at hsub
-  have hrm : r.band.Mem f := FreqBand.mem_of_nonneg hf0
-    ((by exact_mod_cast hsub.1 : (r.band.lo : ℝ) ≤ p.lo).trans hplo)
-    fun b hb => hphi.trans (by exact_mod_cast hsub.2 b hb)
-  exact norm_le_of_lsectionOk hok (hZ r (List.mem_of_getElem? hr) f hf0 hrm)
+    obtain rfl := Option.mem_some_iff.1 hb
+    exact hphi
+  exact norm_le_of_lsectionOk hok (hZ r (List.mem_of_getElem? hr) f hf0 (hfm.of_within hsub))
     (hZc p hp hp0 f hf0 hfm) hL
 
 end Cslib.Electrical

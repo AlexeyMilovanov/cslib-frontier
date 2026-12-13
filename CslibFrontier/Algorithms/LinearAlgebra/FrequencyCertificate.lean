@@ -120,8 +120,8 @@ singleton `[[v]]`, this gives `H 0 = v`, sign included
   data and its check.
 * `Cslib.LinearAlgebra.mulConjParts`, `Cslib.LinearAlgebra.sqAbsImag`,
   `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
-* `Cslib.LinearAlgebra.FreqBand`, `FreqBand.ofHertz`, `Cslib.LinearAlgebra.coverBands`,
-  `Cslib.LinearAlgebra.piecesCover`, `RatLTI.gainLe`,
+* `Cslib.LinearAlgebra.FreqBand`, `FreqBand.within`, `FreqBand.ofHertz`,
+  `Cslib.LinearAlgebra.coverBands`, `Cslib.LinearAlgebra.piecesCover`, `RatLTI.gainLe`,
   `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`, `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`,
   `RatLTI.dcCheck`.
 * `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.HoldsWhere`, `GainVerdict.Holds`,
@@ -675,10 +675,19 @@ theorem mem_of_nonneg {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hlo : (B.lo : �
   rw [Mem, abs_of_nonneg h0]
   exact ⟨hlo, hhi⟩
 
-/-- Whether the band `⟨lo, some hi⟩` lies in the band `B`: `B.lo ≤ lo`, and `hi` is at most the
-upper edge of `B` if there is one. -/
-@[expose] def subBand (B : FreqBand) (lo hi : ℚ) : Bool :=
-  decide (B.lo ≤ lo) && B.hi.all fun h => decide (hi ≤ h)
+/-- Whether the band `B` lies in the band `B'`: `B'.lo ≤ B.lo`, and if `B'` has an upper edge,
+`B` has one at most that edge. -/
+@[expose] def within (B B' : FreqBand) : Bool :=
+  decide (B'.lo ≤ B.lo) && B'.hi.all fun h' => B.hi.any fun h => decide (h ≤ h')
+
+/-- A frequency of a band lies in every band that contains it. -/
+theorem Mem.of_within {B B' : FreqBand} (h : B.within B' = true) {f : ℝ} (hf : B.Mem f) :
+    B'.Mem f := by
+  simp only [within, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true,
+    Option.any_eq_true] at h
+  refine ⟨le_trans (by exact_mod_cast h.1) hf.1, fun b hb => ?_⟩
+  obtain ⟨c, hc, hcb⟩ := h.2 b hb
+  exact (hf.2 c hc).trans (by exact_mod_cast hcb)
 
 /-! #### Bands in hertz -/
 
