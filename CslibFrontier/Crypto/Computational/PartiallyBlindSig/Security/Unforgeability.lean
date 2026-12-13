@@ -971,7 +971,8 @@ private theorem constGroupForger_complete (d₀ : F.Desc) (width : ℕ → ℕ) 
           ((ProbComp.eval (F.pbsSampleSignerCoins n d₀)).map fun sc =>
             (ofBits sc.u, ofBits sc.s, ofBits sc.d)))
         (encPbsKeyPairWord (F.encScalar d₀ x, z)))
-      (runLoggedForger (liftOracleForger ((fun eps => ([], encPbsSignatureWord (sigOf eps))) <$>
+      (runLoggedForger (liftOracleForger
+        ((fun eps => (([] : List Bool), encPbsSignatureWord (sigOf eps))) <$>
         OracleComp.query (spec := ForgerSpec (List Bool) (List Bool) (List Bool)
           (BitString (width n))) (.inr q)))) [] =
       (PMF.uniformOfFintype (BitString (width n))).map fun eps =>

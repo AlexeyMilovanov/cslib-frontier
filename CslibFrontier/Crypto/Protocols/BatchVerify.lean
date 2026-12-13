@@ -129,7 +129,8 @@ batch Schnorr verification and batch bilinear-pairing (BLS-style) verification.
   `Cslib.Crypto.Protocols.BatchVerify.eval_batchVerifySchnorr_le_inv_q`,
   `Cslib.Crypto.Protocols.BatchVerify.eval_batchVerifySchnorr_eq_inv_q`,
   `Cslib.Crypto.Protocols.BatchVerify.batchVerifySchnorrSmall_iff_batchCheckMul`,
-  `Cslib.Crypto.Protocols.BatchVerify.eval_batchVerifySchnorrSmall_le_inv`: batch Schnorr
+  `Cslib.Crypto.Protocols.BatchVerify.eval_batchVerifySchnorrSmall_le_inv`,
+  `Cslib.Crypto.Protocols.BatchVerify.eval_batchVerifySchnorrSmall_le_inv_q_add_inv`: batch Schnorr
   completeness and soundness.
 * `Cslib.Crypto.Protocols.BatchVerify.batchVerifyPairing_iff_batchCheckAdd`,
   `Cslib.Crypto.Protocols.BatchVerify.batchVerifyPairing_of_forall_valid`,
@@ -708,6 +709,75 @@ theorem eval_batchVerifySchnorrSmall_le_inv [Fact q.Prime] {L : ℕ} [NeZero L] 
     rw [Ne, ZMod.natCast_eq_zero_iff]
     exact Nat.not_dvd_of_pos_of_lt hdPos (hdLt.trans_le hL)
   exact sub_ne_zero.mpr hi ((smul_eq_zero.mp hzmod).resolve_left hdNe)
+
+/-- **Unconditional small-exponent batch Schnorr soundness**: for prime `q` and any `L > 0`
+(even when `L > q`), if any entry is invalid, uniform `s : Fin m → Fin L` passes
+`batchVerifySchnorrSmall` with probability at most `(q : ℝ≥0∞)⁻¹ + (L : ℝ≥0∞)⁻¹`. -/
+theorem eval_batchVerifySchnorrSmall_le_inv_q_add_inv [Fact q.Prime] {L : ℕ} [NeZero L]
+    [DecidableEq G] (g : G) {entries : Fin m → SchnorrEntry q G}
+    (hbad : ∃ i : Fin m, ¬ (entries i).valid g) :
+    ((PMF.uniformOfFintype (Fin m → Fin L)).map fun s =>
+      decide (batchVerifySchnorrSmall g s entries)) true ≤ (q : ℝ≥0∞)⁻¹ + (L : ℝ≥0∞)⁻¹ := by
+  obtain ⟨i, hi⟩ := hbad
+  have hiff : ∀ s : Fin m → Fin L, batchVerifySchnorrSmall g s entries ↔
+      ∑ j, ((s j).val : ZMod q) •
+        ((entries j).z • g - ((entries j).R + (entries j).c • (entries j).pk)) = 0 := fun s => by
+    rw [← batchCheckAdd_iff_sum_sub_eq_zero, ← batchVerifySchnorr_iff_batchCheckAdd]
+    simp only [batchVerifySchnorrSmall, batchVerifySchnorr, ← nsmul_eq_mul,
+      ← Nat.cast_smul_eq_nsmul (ZMod q)]
+  let f : (Fin m → Fin L) → ({j : Fin m // j ≠ i} → Fin L) × Fin (L / q + 1) :=
+    fun s => (fun j => s j.val,
+      ⟨(s i).val / q, Nat.lt_succ_of_le (Nat.div_le_div_right (s i).isLt.le)⟩)
+  have hinj : Set.InjOn f
+      (Finset.univ.filter fun s : Fin m → Fin L => batchVerifySchnorrSmall g s entries :
+        Finset (Fin m → Fin L)) := by
+    intro s hs s' hs' hss'
+    have hoff : ∀ j, j ≠ i → s j = s' j := fun j hj => congrFun (congrArg Prod.fst hss') ⟨j, hj⟩
+    have hs0 := (hiff s).mp (Finset.mem_filter.mp (Finset.mem_coe.mp hs)).right
+    have hs'0 := (hiff s').mp (Finset.mem_filter.mp (Finset.mem_coe.mp hs')).right
+    have hsub : ∑ j, (((s j).val : ZMod q) - ((s' j).val : ZMod q)) •
+        ((entries j).z • g - ((entries j).R + (entries j).c • (entries j).pk)) = 0 := by
+      simp only [sub_smul, Finset.sum_sub_distrib, hs0, hs'0, sub_self]
+    rw [Finset.sum_eq_single i (fun j _ hj => by rw [hoff j hj, sub_self, zero_smul])
+      (fun hni => absurd (Finset.mem_univ i) hni)] at hsub
+    have hmod : (s i).val % q = (s' i).val % q := by
+      simpa only [ZMod.val_natCast] using congrArg ZMod.val
+        (sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right (sub_ne_zero.mpr hi)))
+    have hdiv : (s i).val / q = (s' i).val / q := congrArg Fin.val (congrArg Prod.snd hss')
+    have hsi : s i = s' i := Fin.ext <| by
+      rw [← Nat.div_add_mod (s i).val q, ← Nat.div_add_mod (s' i).val q, hdiv, hmod]
+    exact funext fun j => if hj : j = i then hj ▸ hsi else hoff j hj
+  have hcard : (Finset.univ.filter fun s : Fin m → Fin L =>
+      batchVerifySchnorrSmall g s entries).card ≤ L ^ (m - 1) * (L / q + 1) := by
+    simpa only [Finset.card_univ, Fintype.card_prod, Fintype.card_fun,
+      Fintype.card_subtype_compl, Fintype.card_subtype_eq, Fintype.card_fin] using
+      Finset.card_le_card_of_injOn f (fun _ _ => Finset.mem_univ _) hinj
+  have hL0 : (L : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne L)
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
+  have hLm0 : (L : ℝ≥0∞) ^ (m - 1) ≠ 0 := pow_ne_zero _ hL0
+  have hLmt : (L : ℝ≥0∞) ^ (m - 1) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top L)
+  have hdivLe : ((L / q : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞)⁻¹ ≤ (q : ℝ≥0∞)⁻¹ := by
+    have hmul : ((L / q : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞) ≤ (L : ℝ≥0∞) := by
+      exact_mod_cast Nat.div_mul_le_self L q
+    calc ((L / q : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞)⁻¹
+        = ((L / q : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (L : ℝ≥0∞)⁻¹ := by
+            rw [mul_assoc _ (q : ℝ≥0∞), ENNReal.mul_inv_cancel hq0 (ENNReal.natCast_ne_top q),
+              mul_one]
+      _ ≤ (L : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (L : ℝ≥0∞)⁻¹ := by gcongr
+      _ = (q : ℝ≥0∞)⁻¹ := by
+            rw [mul_right_comm, ENNReal.mul_inv_cancel hL0 (ENNReal.natCast_ne_top L), one_mul]
+  simp only [PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, Set.mem_ofPred_eq,
+    Fintype.card_fun, Fintype.card_fin]
+  have hpow : (L ^ m : ℝ≥0∞) = (L : ℝ≥0∞) ^ (m - 1) * (L : ℝ≥0∞) := by
+    rw [← pow_succ, Nat.sub_add_cancel i.pos]
+  calc ((Finset.univ.filter fun s : Fin m → Fin L =>
+          batchVerifySchnorrSmall g s entries).card : ℝ≥0∞) * ((L ^ m : ℕ) : ℝ≥0∞)⁻¹
+      ≤ ((L ^ (m - 1) * (L / q + 1) : ℕ) : ℝ≥0∞) * ((L ^ m : ℕ) : ℝ≥0∞)⁻¹ := by gcongr
+    _ = ((L / q : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞)⁻¹ + (L : ℝ≥0∞)⁻¹ := by
+          rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one, Nat.cast_pow, hpow,
+            ENNReal.mul_inv (Or.inl hLm0) (Or.inl hLmt), mul_mul_mul_comm,
+            ENNReal.mul_inv_cancel hLm0 hLmt, one_mul, add_mul, one_mul]
+    _ ≤ (q : ℝ≥0∞)⁻¹ + (L : ℝ≥0∞)⁻¹ := by gcongr
 
 end SchnorrBatch
 

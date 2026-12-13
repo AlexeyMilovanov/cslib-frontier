@@ -9108,6 +9108,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
 public import CslibFrontier.Computability.PCP.Completeness
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric.Tuple
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
+public import CslibFrontier.Crypto.Computational.BatchVerify.Security
 public import CslibFrontier.Algorithms.Sorting.NonDominated.OrdinalRankSort
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
@@ -15199,6 +15200,7 @@ public import CslibFrontier.Logics.Propositional.CSP.ToCNF
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborFinal
+public import CslibFrontier.Crypto.Computational.BatchVerify.Scheme
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Basic
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroBatchIOP

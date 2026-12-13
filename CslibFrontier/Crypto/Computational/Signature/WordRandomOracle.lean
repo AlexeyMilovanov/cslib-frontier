@@ -45,6 +45,8 @@ certify their native realization or the complete forking reduction.
 
 * `Cslib.Crypto.Protocols.ROMSignature.wordQuery`: exact Boolean channel routing.
 * `Cslib.Crypto.Protocols.ROMSignature.routeWordProgram`: retain private sampling while routing.
+* `Cslib.Crypto.Protocols.ROMSignature.wordLoggedHandler`: combined signing-log and lazy
+  random-oracle word-channel handler.
 * `Cslib.Crypto.Protocols.ROMSignature.wordEufCmaGame`: the EUF-CMA game of a native word forger.
 * `Cslib.Crypto.Protocols.ROMSignature.wordSufCmaGame`: the SUF-CMA game of a native word forger.
 * `Cslib.Crypto.Protocols.ROMSignature.EUFCMA`: EUF-CMA security in the random-oracle model
@@ -60,6 +62,9 @@ certify their native realization or the complete forking reduction.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.ROMSignature.runWith_runLogged_routeWordProgram`: running
+  `runLoggedForger (routeWordProgram digestEncoding prog)` in `forgerWorldImpl` agrees with running
+  `prog` directly under `wordLoggedHandler`.
 * `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedRawWordReplay`,
   `Cslib.Crypto.Protocols.ROMSignature.isOraclePPTOn_savedWordReplay`: native efficiency of the
   full guarded, truncated (and decoded) replay input.
@@ -139,6 +144,55 @@ theorem run_interpret_routeWordProgram (digestEncoding : Digest ↪ List Bool)
   refine congrArg (ProbOracleComp.runWith · program s) ?_
   funext _ state
   exact OracleComp.runWith_eq_run_interpret handler _ state
+
+/-- Word-channel handler combining the signing oracle (recording every `(message, signature)` pair)
+on channel `false` and the lazy random oracle (encoded via `digestEncoding`) on channel `true`. -/
+noncomputable def wordLoggedHandler {SK : Type} [Fintype Digest] [Nonempty Digest]
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest) (sk : SK) :
+    Bool × List Bool →
+      StateT (List (List Bool × List Bool) × List (List Bool × Digest)) PMF (List Bool)
+  | (false, msg), (pairs, cache) => do
+      let (sig, cache') ← forgerWorldImpl scheme sk (.inl msg) cache
+      return (sig, ((msg, sig) :: pairs, cache'))
+  | (true, q), (pairs, cache) => do
+      let (d, cache') ← oracle Digest q cache
+      return (digestEncoding d, (pairs, cache'))
+
+/-- Running `runLoggedForger (routeWordProgram digestEncoding prog)` in `forgerWorldImpl` agrees
+with running `prog` directly under `wordLoggedHandler`. -/
+theorem runWith_runLogged_routeWordProgram {SK : Type} [Fintype Digest] [Nonempty Digest]
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest) (sk : SK)
+    (prog : FunctionOracleComp Bool α) :
+    ProbOracleComp.runWith (forgerWorldImpl scheme sk)
+      (runLoggedForger (routeWordProgram digestEncoding prog)) [] =
+      (ProbOracleComp.runWith (wordLoggedHandler digestEncoding scheme sk) prog ([], [])).map
+        fun (a, pairs, cache) => ((a, pairs), cache) := by
+  simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret]
+  have hrew : ProbOracleComp.runWith
+      (fun (q : List Bool ⊕ List Bool) (st : List (List Bool × List Bool) ×
+          List (List Bool × Digest)) =>
+        (ProbOracleComp.runWith (forgerWorldImpl scheme sk)
+          (logSigning q st.1) st.2).map fun ((a, p'), c') => (a, (p', c')))
+      (routeWordProgram digestEncoding prog) ([], []) =
+      ProbOracleComp.runWith (wordLoggedHandler digestEncoding scheme sk) prog ([], []) := by
+    rw [run_interpret_routeWordProgram]
+    refine congrArg (ProbOracleComp.runWith · prog ([], [])) ?_
+    funext ⟨op, word⟩ ⟨pairs, cache⟩
+    cases op with
+    | false =>
+      simp only [wordLoggedHandler, wordQuery, logSigning, forgerWorldImpl,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        OracleComp.interpret_query, pmf_norm, StateT.run]
+    | true =>
+      dsimp only [wordLoggedHandler, wordQuery, logSigning, forgerWorldImpl]
+      rw [map_eq_bind_pure_comp]
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
+        runWith_norm, Function.comp_def]
+      simp only [Bind.bind, Pure.pure, StateT.bind, StateT.pure, pmf_norm]
+  rw [← hrew]
+  rfl
 
 /-- Native replay and typed routing commute as programs, before choosing any oracle world. -/
 theorem routeWordProgram_runCoins {k : ℕ} {Control : Type}

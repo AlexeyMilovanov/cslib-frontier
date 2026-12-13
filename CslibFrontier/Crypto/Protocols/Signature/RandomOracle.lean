@@ -273,11 +273,11 @@ def logSigning :
     let d ← ProbOracleComp.query (spec := ForgerSpec M Query Sig Digest) (.inr x)
     return (d, pairs)
 
-/-- Run an adaptive `ProbOracleComp` forger while recording the list of `(message, signature)`
-pairs returned by the signing oracle. -/
-def runLoggedForger
-    (forger : ProbOracleComp (ForgerSpec M Query Sig Digest) (M × Sig)) :
-    ProbOracleComp (ForgerSpec M Query Sig Digest) ((M × Sig) × List (M × Sig)) :=
+/-- Run an adaptive `ProbOracleComp` program producing an arbitrary output `α` while recording the
+list of `(message, signature)` pairs returned by the signing oracle. -/
+def runLoggedForger {α : Type}
+    (forger : ProbOracleComp (ForgerSpec M Query Sig Digest) α) :
+    ProbOracleComp (ForgerSpec M Query Sig Digest) (α × List (M × Sig)) :=
   (interpret
     (sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) logSigning)
     forger).run []
