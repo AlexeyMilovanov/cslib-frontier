@@ -56,7 +56,7 @@ public section
 
 namespace Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.HashFamily.WordRAM Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise
 open Cslib.Probability

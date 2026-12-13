@@ -32,7 +32,7 @@ Concrete end-to-end checks for Milestone M1 of the word-granular **Resizable Wor
 3. Randomized `while` termination via `ExecRCodeDist.loop_geometric`.
 4. Soundness check `not_execRProgramDist_halt` confirming `[.halt out]` cannot satisfy any
    state-changing or frontier-growing transition.
-5. `Memory.Resizable.spec_refines_demonicSpec`, `demonicStep_growDirty_of_demonicGrow`, zeroed
+5. `Memory.Resizable.spec_refines_demonicSpec`, `demonicStep_growDirty_of_mem`, zeroed
    `demonicStep` on `.grow`, `charge s (.growDirty k) = max k 1`, and
    `Block.realizes_of_unchangedOutside`.
 -/
@@ -562,7 +562,7 @@ theorem memoryResizable_demonicGrow_and_zeroedGrow {w k : ℕ} {s s_zero s_dirty
     (∀ a, s.frontier ≤ a → a < s.frontier + k → s_zero.mem a = 0) ∧
       Memory.Resizable.demonicStep w s (.growDirty k) s_dirty s.frontier ∧
       Memory.Resizable.charge s (.growDirty k) = max k 1 := by
-  refine ⟨?_, Memory.Resizable.demonicStep_growDirty_of_demonicGrow hs hfront hg, rfl⟩
+  refine ⟨?_, Memory.Resizable.demonicStep_growDirty_of_mem hs hfront hg.1 hg.2.1 hg.2.2, rfl⟩
   rcases hz with ⟨rfl, -⟩
   intro a hlo hhi
   exact clear_of_owns ⟨hlo, hhi⟩

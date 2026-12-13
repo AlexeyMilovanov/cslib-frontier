@@ -240,7 +240,7 @@ end Cslib.DataStructure.WordRAM.Randomized
 
 namespace Cslib.DataStructure.WordRAM.WordSize
 
-open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Resizable Cslib.WordRAM.RegisterReduce
+open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.RegisterReduce
 open Cslib.DataStructure Cslib.DataStructure.WordRAM
 open Cslib.DataStructure.SeedCoupled (CoupledState LatentState StepOutcome SeqOutcome)
 open Cslib.DataStructure.WordRAM.RegisterReduce (InitParamsCompat SubroutineLayout

@@ -97,7 +97,6 @@ namespace Cslib.WordRAM.WordSize
 open Cslib.WordRAM
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
 open Cslib.WordRAM.Multiword.Exact (divModRegs)
-open Cslib.WordRAM.Resizable
 open scoped ENNReal
 
 
