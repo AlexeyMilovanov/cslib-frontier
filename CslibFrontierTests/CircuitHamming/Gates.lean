@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Hamming
 import CslibFrontier.Computability.Circuit.Pointwise
 import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
 import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 

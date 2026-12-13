@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteTanner
 import CslibFrontier.Foundations.Combinatorics.Expander.Power
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.Varshamov
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Nat.Choose.Sum
@@ -102,15 +103,6 @@ private theorem hammingNorm_comp_equiv {ι ι' α : Type*} [Fintype ι] [Fintype
       Equiv.apply_symm_apply] at hj ⊢
     exact hj
 
-private theorem hammingNorm_sum {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂]
-    [Zero α] [DecidableEq α] (v : ι₁ ⊕ ι₂ → α) :
-    hammingNorm v = hammingNorm (fun i => v (.inl i)) + hammingNorm (fun j => v (.inr j)) := by
-  simp only [hammingNorm, Finset.card_filter, Fintype.sum_sum_type]
-
-private theorem zmod2_add_eq_zero_iff (a b : ZMod 2) : a + b = 0 ↔ a = b := by
-  revert a b
-  decide
-
 /-! ### Section 1: Hypergraph product block matrices, CSS orthogonality, and LDPC weights -/
 
 section BlockMatrices
@@ -164,7 +156,7 @@ theorem hgpHX_mul_hgpHZ_transpose (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     Fintype.sum_prod_type, hgpHX, hgpHZ, Matrix.of_apply, ite_mul, mul_ite, zero_mul, mul_zero,
     Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   rw [mul_comm (H₂ i₂ j₂') (H₁ i₁ j₁')]
-  exact (zmod2_add_eq_zero_iff _ _).mpr rfl
+  exact CharTwo.add_eq_zero.mpr rfl
 
 /-- **CSS orthogonality** of the `Fin`-indexed hypergraph product: `H_X * H_Zᵀ = 0`. -/
 theorem hgpHXFin_mul_hgpHZFin_transpose (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
@@ -189,7 +181,7 @@ theorem hammingNorm_hgpHX_row (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)) (i₁ : Fin r₁) (j₂' : Fin n₂) :
     hammingNorm (hgpHX H₁ H₂ (i₁, j₂')) =
       hammingNorm (H₁ i₁) + hammingNorm (fun i₂ => H₂ i₂ j₂') := by
-  rw [hammingNorm_sum]
+  rw [hammingNorm_sum_type]
   congr 1
   · simp_rw [hammingNorm, Finset.card_filter]
     simp only [hgpHX, Matrix.of_apply, Fintype.sum_prod_type]
@@ -226,7 +218,7 @@ theorem hammingNorm_hgpHZ_row (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (H₂ : Matrix (Fin r₂) (Fin n₂) (ZMod 2)) (j₁' : Fin n₁) (i₂ : Fin r₂) :
     hammingNorm (hgpHZ H₁ H₂ (j₁', i₂)) =
       hammingNorm (H₂ i₂) + hammingNorm (fun i₁ => H₁ i₁ j₁') := by
-  rw [hammingNorm_sum]
+  rw [hammingNorm_sum_type]
   congr 1
   · simp_rw [hammingNorm, Finset.card_filter]
     simp only [hgpHZ, Matrix.of_apply, Fintype.sum_prod_type]
@@ -838,7 +830,7 @@ private theorem mem_range_hgpHX_transpose_rankDiag_iff {ρ₁ ρ₂ : ℕ}
       · simp only [C', Matrix.of_apply]
         split_ifs with hi₁
         · have h0 := hker_pt ⟨i₁.val, by omega⟩ i₂
-          simp only [hi₂, hi₁, ↓reduceDIte, zmod2_add_eq_zero_iff] at h0
+          simp only [hi₂, hi₁, ↓reduceDIte, CharTwo.add_eq_zero] at h0
           exact h0.symm
         · rfl
       · by_cases hi₁ : i₁.val < ρ₁
@@ -1323,7 +1315,7 @@ theorem hgp_distZ (H₁ : Matrix (Fin r₁) (Fin n₁) (ZMod 2))
     (mem_parityCheckCode_hgpHZ_iff H₁ H₂ v).mp hv
   have hkerAB_eq : (hgpVecEquiv r₁ n₁ r₂ n₂ v).1 * H₂ᵀ = H₁ᵀ * (hgpVecEquiv r₁ n₁ r₂ n₂ v).2 := by
     ext i j
-    exact (zmod2_add_eq_zero_iff _ _).mp (congrFun (congrFun hkerAB i) j)
+    exact CharTwo.add_eq_zero.mp (congrFun (congrFun hkerAB i) j)
   have hker' := (hgp_nf_ker_iff hQ₁T hQ₁T' hP₂T' hP₂T hH₁T hH₂T v).mp hv
   have hnot_range' : ¬ (∃ C' : Matrix (Fin r₁) (Fin n₂) (ZMod 2),
       Q₁ᵀ * (hgpVecEquiv r₁ n₁ r₂ n₂ v).1 * Q₂'ᵀ = (rankDiag r₁ n₁ H₁.rank)ᵀ * C' ∧
@@ -1930,7 +1922,7 @@ private theorem hammingNorm_checkMatrix_col_le {L R D ιL ιR : Type*}
     (p : L × D) :
     hammingNorm (fun r => BipartiteTanner.checkMatrix B HL HR r p) ≤
       Fintype.card ιL + Fintype.card ιR := by
-  rw [hammingNorm_sum]
+  rw [hammingNorm_sum_type]
   refine Nat.add_le_add ?_ ?_
   · rw [hammingNorm]
     refine (Finset.card_le_card_of_injOn (t := (Finset.univ : Finset ιL)) Prod.snd

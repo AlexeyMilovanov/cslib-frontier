@@ -32,9 +32,12 @@ Two functions are at Hamming distance one when they differ at exactly one coordi
 distance one (`hammingDist_update_of_ne`), and two functions at distance at most one that differ
 at a coordinate differ only there (`update_eq_of_hammingDist_le_one`). Updating two functions at
 the same coordinate changes their distance only through that coordinate
-(`hammingDist_update_update`). The pairs of `A × B` at Hamming distance one are the edges of the
-Hamming graph between `A` and `B` (`hammingEdges`); counting them from either side gives the same
-number (`card_hammingEdges_comm`, `card_hammingEdges_eq_sum_card_filter`).
+(`hammingDist_update_update`). Translating two functions by a common function keeps their
+distance (`hammingDist_add_left`), and the distance between functions on `ι₁ ⊕ ι₂` is the sum of
+the distances between their halves (`hammingDist_sum_type`). The pairs of `A × B` at Hamming
+distance one are the edges of the Hamming graph between `A` and `B` (`hammingEdges`); counting
+them from either side gives the same number (`card_hammingEdges_comm`,
+`card_hammingEdges_eq_sum_card_filter`).
 
 ## Main definitions
 
@@ -50,6 +53,9 @@ number (`card_hammingEdges_comm`, `card_hammingEdges_eq_sum_card_filter`).
 * `update_eq_of_hammingDist_le_one`, `update_not_eq_of_hammingDist_le_one`: functions at distance
   at most one differ at most at one coordinate.
 * `hammingDist_update_update`: updating two functions at the same coordinate.
+* `hammingDist_add_left`, `hammingDist_add_right`: translations are isometries.
+* `hammingNorm_sum_type`, `hammingDist_sum_type`: the Hamming norm and distance on `ι₁ ⊕ ι₂` add
+  over the two halves.
 * `card_hammingEdges_eq_sum_card_filter`: counting the edges of the Hamming graph.
 -/
 
@@ -158,6 +164,34 @@ theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) 
     sum_apply_update_of_notMem (notMem_erase i univ) (fun j v => if x j ≠ v then 1 else 0),
     ← add_sum_erase _ (fun j => if x j ≠ y j then 1 else 0) (mem_univ i)]
   ac_rfl
+
+/-! ### Translations and disjoint unions -/
+
+/-- Translating two functions by the same function on the left keeps their Hamming distance. -/
+@[simp] theorem hammingDist_add_left [∀ i, Add (β i)] [∀ i, IsLeftCancelAdd (β i)]
+    (a x y : ∀ i, β i) :
+    hammingDist (a + x) (a + y) = hammingDist x y :=
+  hammingDist_comp (fun i b => a i + b) fun i => add_right_injective (a i)
+
+/-- Translating two functions by the same function on the right keeps their Hamming distance. -/
+@[simp] theorem hammingDist_add_right [∀ i, Add (β i)] [∀ i, IsRightCancelAdd (β i)]
+    (x y a : ∀ i, β i) :
+    hammingDist (x + a) (y + a) = hammingDist x y :=
+  hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
+
+/-- The Hamming norm of a function on `ι₁ ⊕ ι₂` is the sum of the norms of its two halves. -/
+theorem hammingNorm_sum_type {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂] [Zero α]
+    [DecidableEq α] (v : ι₁ ⊕ ι₂ → α) :
+    hammingNorm v = hammingNorm (fun i => v (.inl i)) + hammingNorm (fun j => v (.inr j)) := by
+  simp only [hammingNorm, card_filter, Fintype.sum_sum_type]
+
+/-- The Hamming distance between functions on `ι₁ ⊕ ι₂` is the sum of the distances between their
+two halves. -/
+theorem hammingDist_sum_type {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂] [DecidableEq α]
+    (v w : ι₁ ⊕ ι₂ → α) :
+    hammingDist v w = hammingDist (fun i => v (.inl i)) (fun i => w (.inl i)) +
+      hammingDist (fun j => v (.inr j)) (fun j => w (.inr j)) := by
+  simp only [hammingDist, card_filter, Fintype.sum_sum_type]
 
 /-- The pairs of `A × B` at Hamming distance one: the edges of the Hamming graph between `A` and
 `B`. -/

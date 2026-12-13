@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Pi
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Parity.Complete
+import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -27,6 +28,11 @@ A *linear code* is a submodule `C` of the words `ι → M`, usually with `M = F`
 is the Hamming weight `hammingNorm` of their difference, and the difference of two codewords is a
 codeword, so the minimum distance of a linear code is the least weight of a nonzero codeword
 (`Cslib.Code.le_minDist_iff_hammingNorm`, `Cslib.Code.minDist_eq_iInf_hammingNorm`).
+
+Plotkin's `(u | u + v)` construction puts a word `u` of a code `C₁` beside `u + v` for a word `v`
+of a code `C₂`, both of length `n`, giving words of length `2 n` on `ι ⊕ ι`. When `v` is fixed the
+distance doubles, and otherwise it is at least the distance between the `v`s, so the new code has
+minimum distance exactly `min (2 d₁) d₂` (`Cslib.Code.minDist_image2_sumElim_add`).
 
 This module also provides the finite-code `rate` (`log_|α| |C| / |ι|`, equal to `finrank F C / |ι|`
 for linear codes over a finite field `F`), coordinate restriction / puncturing (`Code.puncture`,
@@ -56,6 +62,8 @@ code, `A(n, 2 t + 1) = A(n + 1, 2 t + 2)`
   are lower bounds on the weights of its nonzero codewords.
 * `Cslib.Code.minDist_eq_iInf_hammingNorm`: the minimum distance of a linear code is the least
   weight of a nonzero codeword.
+* `Cslib.Code.minDist_image2_sumElim_add`: the `(u | u + v)` construction has minimum distance
+  `min (2 d₁) d₂`.
 * `Cslib.Code.card_linearCode_eq_pow_finrank`, `Cslib.Code.rate_linearCode_eq_finrank_div_card`:
   cardinality and rate of linear codes over finite fields.
 * `Cslib.Code.hammingNorm_extend`, `Cslib.Code.le_minDist_shorten`: shortening preserves Hamming
@@ -100,6 +108,58 @@ theorem minDist_eq_iInf_hammingNorm (C : Submodule R (ι → M)) :
     ((le_minDist_iff_hammingNorm C).2 fun _ hx hx0 => iInf₂_le_of_le _ hx (iInf_le _ hx0))
 
 end Distance
+
+section PlotkinSum
+
+variable {ι M : Type*} [Fintype ι] [DecidableEq M] [Add M] [IsCancelAdd M]
+
+/-- **Plotkin's `(u | u + v)` construction.** Putting each word `u` of a code `C₁` beside `u + v`
+for each word `v` of a code `C₂` gives a code on `ι ⊕ ι` of minimum distance
+`min (2 d(C₁)) d(C₂)`. The two codes need not be linear, only nonempty. Two words built from the
+same `v` are at distance `2 d(u, u')`. Otherwise their distance `d(u, u') + d(u + v, u' + v')`
+is at least `d(v, v')` by the triangle inequality. Both values are attained, at a closest pair of
+`C₁` with a common `v` and a closest pair of `C₂` with a common `u`. -/
+theorem minDist_image2_sumElim_add {C₁ C₂ : Set (ι → M)} (h₁ : C₁.Nonempty) (h₂ : C₂.Nonempty) :
+    minDist (Set.image2 (fun u v => Sum.elim u (u + v)) C₁ C₂) =
+      min (2 * minDist C₁) (minDist C₂) := by
+  refine le_antisymm (le_min ?_ ?_) (le_minDist_iff.2 ?_)
+  · obtain ⟨v, hv⟩ := h₂
+    by_cases h : C₁.Nontrivial
+    · obtain ⟨u, hu, u', hu', huu', hd⟩ := exists_hammingDist_eq_minDist h
+      refine (minDist_le_hammingDist (Set.mem_image2_of_mem hu hv) (Set.mem_image2_of_mem hu' hv)
+        fun h => huu' (by simpa using congrArg (fun w => w ∘ Sum.inl) h)).trans_eq ?_
+      simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr]
+      rw [hammingDist_add_right, ← hd]
+      push_cast
+      ring
+    · rw [minDist_eq_top_iff.2 (Set.not_nontrivial_iff.1 h)]
+      simp
+  · obtain ⟨u, hu⟩ := h₁
+    by_cases h : C₂.Nontrivial
+    · obtain ⟨v, hv, v', hv', hvv', hd⟩ := exists_hammingDist_eq_minDist h
+      refine (minDist_le_hammingDist (Set.mem_image2_of_mem hu hv) (Set.mem_image2_of_mem hu hv')
+        fun h => hvv' (by simpa using congrArg (fun w => w ∘ Sum.inr) h)).trans_eq ?_
+      simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr]
+      rw [hammingDist_self, zero_add, hammingDist_add_left, hd]
+    · rw [minDist_eq_top_iff.2 (Set.not_nontrivial_iff.1 h)]
+      exact le_top
+  · rintro _ ⟨u, hu, v, hv, rfl⟩ _ ⟨u', hu', v', hv', rfl⟩ hne
+    simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr]
+    by_cases hvv : v = v'
+    · subst hvv
+      have huu : u ≠ u' := by rintro rfl; exact hne rfl
+      rw [hammingDist_add_right]
+      have := minDist_le_hammingDist hu hu' huu
+      push_cast
+      exact (min_le_left _ _).trans (two_mul (minDist C₁) ▸ add_le_add this this)
+    · refine (min_le_right _ _).trans ((minDist_le_hammingDist hv hv' hvv).trans ?_)
+      have h3 : hammingDist (u' + v') (u + v') = hammingDist u u' := by
+        rw [hammingDist_add_right, hammingDist_comm]
+      have := hammingDist_triangle (u + v) (u' + v') (u + v')
+      rw [hammingDist_add_left, h3] at this
+      exact_mod_cast this.trans_eq (add_comm _ _)
+
+end PlotkinSum
 
 section Rate
 

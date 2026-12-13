@@ -26,7 +26,7 @@ geometry is exact. For `f g h : ι → Bool` on a finite set `ι`:
   (`Cslib.BitString.hammingDist_add_hammingDist_and`,
   `Cslib.BitString.hammingDist_add_hammingDist_or`), and both are `1`-Lipschitz in each argument;
 * adding a fixed point, which is the coordinatewise exclusive or, and negation are isometries
-  (`Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_not`);
+  (the general `hammingDist_add_right`, and `Cslib.BitString.hammingDist_not`);
 * the cube is a median algebra for the coordinatewise majority
   `m(f,g,h) = (f ∧ g) ∨ (g ∧ h) ∨ (h ∧ f)` (`Cslib.BitString.median`), the lattice median of the
   distributive lattice `ι → Bool`: it satisfies the majority law, symmetry and the associative law,
@@ -52,9 +52,8 @@ is.
 * `Cslib.BitString.hammingDist_add_hammingDist_and`,
   `Cslib.BitString.hammingDist_add_hammingDist_or`: geodesics.
 * `Cslib.BitString.hammingDist_and_le`, `Cslib.BitString.hammingDist_or_le`: Lipschitz gates.
-* `Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_add_left`,
-  `Cslib.BitString.hammingDist_not`, `Cslib.BitString.hammingDist_eq_hammingNorm_add`,
-  `Cslib.BitString.hammingNorm_add_le`: isometries and Hamming-norm laws.
+* `Cslib.BitString.hammingDist_not`, `Cslib.BitString.hammingDist_eq_hammingNorm_add`,
+  `Cslib.BitString.hammingNorm_add_le`: negation is an isometry, and Hamming-norm laws.
 * `Cslib.BitString.median_self_left`, `Cslib.BitString.median_swap_left`,
   `Cslib.BitString.median_swap_right`, `Cslib.BitString.median_assoc`: the median algebra laws.
 * `Cslib.BitString.median_median_distrib`: distributivity.
@@ -182,16 +181,6 @@ theorem hammingDist_or_le (f f' g g' : ι → Bool) :
     (hammingDist_comp_le_hammingDist fun i b => f' i || b))
 
 /-! ### Isometries -/
-
-/-- Adding a fixed point, coordinatewise the exclusive or, is an isometry. -/
-@[simp] theorem hammingDist_add_right (f g a : ι → Bool) :
-    hammingDist (f + a) (g + a) = hammingDist f g :=
-  hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
-
-/-- Adding a fixed point on the left is an isometry. -/
-@[simp] theorem hammingDist_add_left (a f g : ι → Bool) :
-    hammingDist (a + f) (a + g) = hammingDist f g :=
-  hammingDist_comp (fun i b => a i + b) fun i => add_right_injective (a i)
 
 /-- Negation is an isometry. -/
 @[simp] theorem hammingDist_not (f g : ι → Bool) :

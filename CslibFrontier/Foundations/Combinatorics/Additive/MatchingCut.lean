@@ -176,10 +176,6 @@ private lemma zmod_two_add_eq_one_iff (x y : ZMod 2) :
   revert x y
   decide
 
-private lemma zmod_two_add_eq_zero_iff (x y : ZMod 2) : x + y = 0 ↔ x = y := by
-  revert x y
-  decide
-
 /-- A `ZMod 2`-valued function partitions a finite set `S` into its `0`- and `1`-fibers. -/
 private lemma cut_partition_card_add {V : Type*} (S : Finset V) (f : V → ZMod 2) :
     (S.filter (fun v => f v = 0)).card + (S.filter (fun v => f v = 1)).card = S.card := by
@@ -232,7 +228,7 @@ private lemma monochromatic_matching_card_split {V : Type*} [DecidableEq V] (S :
     simp only [Finset.mem_union, Finset.mem_filter]
     refine ⟨fun h => h.elim And.left And.left, fun he => ?_⟩
     refine Sym2.inductionOn e (fun u v huv => ?_) he
-    have hfg : f u = f v := (zmod_two_add_eq_zero_iff (f u) (f v)).mp (hmono u v huv)
+    have hfg : f u = f v := CharTwo.add_eq_zero.mp (hmono u v huv)
     have hside (b : ZMod 2) (hb : f u = b) :
         s(u, v).toFinset ⊆ S.filter (fun v => f v = b) := by
       intro w hw

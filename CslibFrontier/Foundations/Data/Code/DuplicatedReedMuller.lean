@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.Concatenation
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 import CslibFrontier.Foundations.Data.BitString.Sign
+import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Data.Finset.Max
 
 /-!

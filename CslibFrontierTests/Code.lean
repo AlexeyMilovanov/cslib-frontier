@@ -16,7 +16,8 @@ import Mathlib.FieldTheory.Finite.Basic
 /-!
 # Tests: algebraic codes
 
-The minimum distance of the binary repetition code and of codes with at most one word; the
+The minimum distance of the binary repetition code, of codes with at most one word, and of
+Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
 bound; the minimum distance of a Hadamard code; the size and perfection of the `[7, 4, 3]`
 binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
@@ -75,6 +76,15 @@ example :
       simpa using exists_le_minDist_and_pow_le_card_mul_sum_choose (β := fun _ : Fin 3 => Bool)
         (q := 2) (fun _ => rfl) (d := 2) (by norm_num),
     by simpa using BitString.minDist_range_hadamardCode (ι := Fin 3)⟩
+
+/-- Plotkin's `(u | u + v)` construction on two copies of the repetition code of length three gives
+four words of length six at minimum distance `min (2 * 3) 3 = 3`. -/
+example :
+    minDist (Set.image2 (fun u v => Sum.elim u (u + v)) (repetition : Set (Fin 3 → Bool))
+      repetition) = 3 := by
+  have hne : (repetition : Set (Fin 3 → Bool)).Nonempty := ⟨fun _ => true, by simp [repetition]⟩
+  rw [minDist_image2_sumElim_add hne hne, minDist_repetition]
+  rfl
 
 /-! ### The binary Hamming code -/
 
