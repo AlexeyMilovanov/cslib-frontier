@@ -14457,6 +14457,7 @@ public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.GarblerSetup
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.Mul
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageParameters
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity
 public import CslibFrontier.Crypto.Computational.SNOVA.SigningAttempts
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
