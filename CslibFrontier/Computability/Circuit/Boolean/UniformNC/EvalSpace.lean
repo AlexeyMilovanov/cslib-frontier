@@ -223,6 +223,24 @@ private theorem encList_take_succ {ε : Type} (encE : ε ↪ List Bool) (l : Lis
       (encList encE (l.take k)).length + 2 * (encE l[k]).length + 1 := by
   enc_len [List.take_succ_eq_append_getElem hk, encList_append, List.append_nil]
 
+private theorem encList_chunk_end_le {ε : Type} (encE : ε ↪ List Bool) (l : List ε)
+    {idx : ℕ} (hlt : idx < l.length) :
+    (encList encE (l.take idx)).length + (2 * (encE l[idx]).length + 1) ≤
+      (encList encE l).length := by
+  have hdecomp := encList_split_at encE l hlt
+  have hlen : (encList encE l).length =
+      (encList encE (l.take idx)).length + (2 * (encE l[idx]).length + 1) +
+        (encList encE (l.drop (idx + 1))).length := by
+    rw [hdecomp, List.length_append, List.length_append, length_delimit]
+  omega
+
+private theorem encList_getElem?_chunk {ε : Type} (encE : ε ↪ List Bool) (l : List ε)
+    {idx t : ℕ} (hlt : idx < l.length) (ht : t < (delimit (encE l[idx])).length) :
+    (encList encE l)[(encList encE (l.take idx)).length + t]? = (delimit (encE l[idx]))[t]? := by
+  rw [encList_split_at encE l hlt, List.append_assoc,
+    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+    List.getElem?_append_left ht]
+
 private def listScanFinal {ε : Type} (encE : ε ↪ List Bool) (p : ℕ × List ε) : ListScanState :=
   match p.2[p.1]? with
   | none => ⟨(encList encE p.2).length, p.2.length, p.1, [], false, false, true⟩
@@ -262,33 +280,20 @@ private theorem listScan_step_inData {ε : Type} (encE : ε ↪ List Bool) (p : 
       st.acc = if st.idx = p.1 then (encE p.2[st.idx]).take j else [])
     (hst' : listScanStep (st, (p.1, encList encE p.2)) = some st') :
     ∃ m' < m, ListScanInv encE p m' st' := by
-  have hdecomp := encList_split_at encE p.2 hlt
-  set off := (encList encE (p.2.take st.idx)).length with hoff
-  set w := encE p.2[st.idx] with hw
-  have hlen_raw : (encList encE p.2).length =
-      off + (2 * w.length + 1) + (encList encE (p.2.drop (st.idx + 1))).length := by
-    rw [hdecomp, List.length_append, List.length_append, length_delimit]
+  have hbound := encList_chunk_end_le encE p.2 hlt
   obtain ⟨j, hj, hpos_eq, hacc_eq⟩ := hjex
-  have hread : (encList encE p.2)[st.pos]? = some w[j] := by
-    rw [hpos_eq, hdecomp, List.append_assoc, List.getElem?_append_right (by omega),
-      show off + 2 * j + 1 - off = 2 * j + 1 by omega,
-      List.getElem?_append_left (by enc_len),
+  have hread : (encList encE p.2)[st.pos]? = some (encE p.2[st.idx])[j] := by
+    rw [hpos_eq, Nat.add_assoc, encList_getElem?_chunk encE p.2 hlt (by enc_len),
       getElem?_delimit_two_mul_add_one hj, List.getElem?_eq_getElem hj]
   simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte, hread, hin, htgt] at hst'
   cases hst'
   refine ⟨2 * ((encList encE p.2).length + 1 - (st.pos + 1)) + 1, by omega,
-    rfl, ?_, hidx, rfl, ?_⟩
-  · dsimp only
-    omega
+    rfl, by dsimp only; omega, hidx, rfl, ?_⟩
   simp only [Bool.false_eq_true, ↓reduceIte, hfound, hidx_le, hlt, ↓reduceDIte, true_and]
-  refine ⟨j + 1, ?_, ?_, ?_⟩
-  · rw [← hw]
-    omega
-  · rw [← hoff]
-    omega
-  · split_ifs with heq
-    · rw [hacc_eq, ite_eq_left heq, List.take_succ_eq_append_getElem hj]
-    · rfl
+  refine ⟨j + 1, by omega, by omega, ?_⟩
+  split_ifs with heq
+  · rw [hacc_eq, ite_eq_left heq, List.take_succ_eq_append_getElem hj]
+  · rfl
 
 private theorem listScan_step_tag {ε : Type} (encE : ε ↪ List Bool) (p : ℕ × List ε)
     {m : ℕ} {st st' : ListScanState}
@@ -302,33 +307,21 @@ private theorem listScan_step_tag {ε : Type} (encE : ε ↪ List Bool) (p : ℕ
       st.acc = if st.idx = p.1 then (encE p.2[st.idx]).take j else [])
     (hst' : listScanStep (st, (p.1, encList encE p.2)) = some st') :
     ∃ m' < m, ListScanInv encE p m' st' := by
-  have hdecomp := encList_split_at encE p.2 hlt
-  set off := (encList encE (p.2.take st.idx)).length with hoff
-  set w := encE p.2[st.idx] with hw
-  have hlen_raw : (encList encE p.2).length =
-      off + (2 * w.length + 1) + (encList encE (p.2.drop (st.idx + 1))).length := by
-    rw [hdecomp, List.length_append, List.length_append, length_delimit]
+  have hbound := encList_chunk_end_le encE p.2 hlt
   obtain ⟨j, hj, hpos_eq, hacc_eq⟩ := hjex
-  by_cases hjlt : j < w.length
+  by_cases hjlt : j < (encE p.2[st.idx]).length
   · have hread : (encList encE p.2)[st.pos]? = some true := by
-      rw [hpos_eq, hdecomp, List.append_assoc, List.getElem?_append_right (by omega),
-        show off + 2 * j - off = 2 * j by omega,
-        List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul hjlt]
+      rw [hpos_eq, encList_getElem?_chunk encE p.2 hlt (by enc_len), getElem?_delimit_two_mul hjlt]
     simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte, hread, hin] at hst'
     cases hst'
     refine ⟨2 * ((encList encE p.2).length + 1 - (st.pos + 1)) + 1, by omega,
-      htgt, ?_, hidx, rfl, ?_⟩
-    · dsimp only
-      omega
-    · simp only [Bool.false_eq_true, ↓reduceIte, hfound, hidx_le, hlt, ↓reduceDIte, true_and]
-      refine ⟨j, hjlt, ?_, hacc_eq⟩
-      rw [← hoff]
-      omega
-  · have hjeq : j = w.length := by omega
+      htgt, by dsimp only; omega, hidx, rfl, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, hfound, hidx_le, hlt, ↓reduceDIte, true_and]
+    exact ⟨j, hjlt, by omega, hacc_eq⟩
+  · have hjeq : j = (encE p.2[st.idx]).length := by omega
     have hread : (encList encE p.2)[st.pos]? = some false := by
-      rw [hpos_eq, hjeq, hdecomp, List.append_assoc, List.getElem?_append_right (by omega),
-        show off + 2 * w.length - off = 2 * w.length by omega,
-        List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul_length]
+      rw [hpos_eq, hjeq, encList_getElem?_chunk encE p.2 hlt (by enc_len),
+        getElem?_delimit_two_mul_length]
     simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte, hread, hin, htgt] at hst'
     by_cases heq : st.idx = p.1
     · simp only [heq, ↓reduceIte] at hst'
@@ -338,25 +331,22 @@ private theorem listScan_step_tag {ε : Type} (encE : ε ↪ List Bool) (p : ℕ
       have hget : p.2[p.1]? = some p.2[st.idx] := by
         rw [← heq]
         exact List.getElem?_eq_getElem hlt
-      have hacc_w : st.acc = w := by rw [hacc_eq, ite_eq_left heq, hjeq, List.take_length]
+      have hacc_w : st.acc = encE p.2[st.idx] := by
+        rw [hacc_eq, ite_eq_left heq, hjeq, List.take_length]
       simp only [↓reduceIte, listScanFinal, hget, ListScanState.mk.injEq, and_true, true_and]
-      exact ⟨by rw [hpos_eq, hjeq, ← heq, hoff, hw], hacc_w⟩
+      exact ⟨by rw [hpos_eq, hjeq, ← heq], hacc_w⟩
     · simp only [heq, ↓reduceIte] at hst'
       cases hst'
       have hoff_succ := encList_take_succ encE p.2 hlt
       refine ⟨2 * ((encList encE p.2).length + 1 - (st.pos + 1)) + 1, by omega,
-        rfl, ?_, ?_, rfl, ?_⟩
-      · dsimp only
-        omega
-      · dsimp only
-        omega
+        rfl, by dsimp only; omega, by dsimp only; omega, rfl, ?_⟩
       simp only [Bool.false_eq_true, ↓reduceIte, hfound, show st.idx + 1 ≤ p.1 by omega, true_and]
       by_cases hlt' : st.idx + 1 < p.2.length
       · simp only [hlt', ↓reduceDIte]
         exact ⟨0, Nat.zero_le _, by rw [hpos_eq, hjeq, hoff_succ], by simp⟩
       · simp only [hlt', ↓reduceDIte, and_true]
         have htake : p.2.take (st.idx + 1) = p.2 := List.take_of_length_le (by omega)
-        exact ⟨by omega, by rw [hpos_eq, hjeq, ← htake, hoff_succ]⟩
+        exact ⟨by omega, by rw [hpos_eq, hjeq, ← hoff_succ, htake]⟩
 
 private theorem listScan_step_inv {ε : Type} (encE : ε ↪ List Bool) (p : ℕ × List ε)
     {m : ℕ} {st st' : ListScanState} (hinv : ListScanInv encE p m st)
@@ -441,7 +431,7 @@ private theorem listScan_stop_inv {ε : Type} (encE : ε ↪ List Bool) (p : ℕ
     simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte] at hnone
     cases hget : (encList encE p.2)[st.pos]? with
     | none => simp [hget] at hnone
-    | some b =>
+    | some _ =>
       simp only [hget] at hnone
       split_ifs at hnone
 
@@ -574,6 +564,12 @@ private theorem inputCount_inSpace :
   rw [one_mul]
   exact length_encNat_le_log2
     ((le_length_encCircuit a.circ).trans (by simp [encEvalInput_apply, encEvalInputFields]))
+
+private theorem inputCount_inSpace_ctx {R : Type} (encR : R ↪ List Bool) :
+    ComputableInSpace (fun p : R × EvalInput => p.2.circ.1)
+      (encProd encR encEvalInput) encNat
+      fun p => (encR p.1).length + Nat.log2 (encEvalInput p.2).length :=
+  budget_ofInput inputCount_inSpace (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
 
 private theorem outWire_inSpace :
     ComputableInSpace (fun a : EvalInput => (a.circ.2.outputs 0).toNat) encEvalInput encNat
@@ -716,9 +712,7 @@ private theorem wireStep_inSpace :
     fun p => (encWireStepArg p.1).length + Nat.log2 (encEvalInput p.2).length
   have : ComputableInSpace (fun p : WireStepArg × EvalInput => p.1)
       (encProd encWireStepArg encEvalInput) encWireStepArg B := budget_registers (.refl _)
-  have : ComputableInSpace (fun p : WireStepArg × EvalInput => p.2.circ.1)
-      (encProd encWireStepArg encEvalInput) encNat B :=
-    budget_ofInput inputCount_inSpace (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
+  have := inputCount_inSpace_ctx encWireStepArg
   have : ComputableInSpace
       (fun p : WireStepArg × EvalInput => p.2.circ.2.code.1[p.1.wire - p.2.circ.1]?)
       (encProd encWireStepArg encEvalInput) (encSilentOption encGate) B :=
@@ -850,7 +844,7 @@ private theorem walkPath_inSpace :
       | nil =>
         simp only [List.foldl_nil] at hfold
         exact congrArg (WalkState.mk []) hfold
-      | cons f rest => simp [walkStep] at hnone)
+      | cons _ _ => simp [walkStep] at hnone)
     (fun p _ r hinv => walkPath_budget_inv p r hinv.2.1 hinv.2.2.1)
   have hwire : ComputableInSpace WalkState.wire encWalkState encNat
       fun st => (encWalkState st).length := by space
@@ -925,8 +919,7 @@ private theorem evalStep_readGate_inSpace {p : EvalState × EvalInput → List E
       evalStepBudget) :
     ComputableInSpace (fun q => q.2.circ.2.code.1[walkPath (p q, q.2) - q.2.circ.1]?)
       (encProd encEvalState encEvalInput) (encOption encGate) evalStepBudget := by
-  have := budget_ofInput (encR := encEvalState) inputCount_inSpace (.refl _)
-    (.of_le fun _ => Nat.le_add_left _ _)
+  have := inputCount_inSpace_ctx encEvalState
   have := bindWith_context (encR := encEvalState) (encA := encEvalInput) hp walkPath_inSpace
   exact bindWith_context (encR := encEvalState) (encA := encEvalInput)
     (by space : ComputableInSpace (fun q => walkPath (p q, q.2) - q.2.circ.1)
@@ -937,9 +930,7 @@ private theorem evalStepDesc_inSpace :
       evalStepBudget := by
   have : ComputableInSpace (fun q : EvalState × EvalInput => q.1)
       (encProd encEvalState encEvalInput) encEvalState evalStepBudget := budget_registers (.refl _)
-  have : ComputableInSpace (fun q : EvalState × EvalInput => q.2.circ.1)
-      (encProd encEvalState encEvalInput) encNat evalStepBudget :=
-    budget_ofInput inputCount_inSpace (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
+  have := inputCount_inSpace_ctx encEvalState
   have hpath : ComputableInSpace (fun q : EvalState × EvalInput => q.1.path)
       (encProd encEvalState encEvalInput) (encList encEvalFrame) evalStepBudget := by space
   have hw := bindWith_context (encR := encEvalState) (encA := encEvalInput) hpath walkPath_inSpace
@@ -1036,10 +1027,7 @@ private def wireTreeSteps {n : ℕ} (c : Circuit signature n 1) (w : Wire n c.si
     | .const _ => 1
     | .not =>
       1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1
-    | .and =>
-      1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
-        wireTreeSteps c ((c.program.lines k).wires ⟨1, by simp [h]⟩) + 1
-    | .or =>
+    | .and | .or =>
       1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
         wireTreeSteps c ((c.program.lines k).wires ⟨1, by simp [h]⟩) + 1
 termination_by c.program.wireDepths w
@@ -1051,9 +1039,7 @@ private theorem wireTreeSteps_gate {n : ℕ} (c : Circuit signature n 1) (k : Fi
       match h : (c.program.lines k).op with
       | .const _ => 1
       | .not => 1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1
-      | .and => 1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
-          wireTreeSteps c ((c.program.lines k).wires ⟨1, by simp [h]⟩) + 1
-      | .or => 1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
+      | .and | .or => 1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
           wireTreeSteps c ((c.program.lines k).wires ⟨1, by simp [h]⟩) + 1 := by
   rw [wireTreeSteps]
 
@@ -1104,13 +1090,13 @@ private theorem ValidPath.walkPath_eq {n : ℕ} {c : Circuit signature n 1} {x :
     walkPath (path, ⟨xs, ⟨n, c⟩⟩) = w.toNat := by
   induction h with
   | nil => rfl
-  | @left_not rest k anc hrest hop ih =>
+  | @left_not _ k _ _ hop ih =>
     rw [walkPath_cons, ih]
     exact wireStep_gate_eq k .left 0 rfl (by simp [hop])
-  | @left_bin rest k anc hrest hop ih =>
+  | @left_bin _ k _ _ hop ih =>
     rw [walkPath_cons, ih]
     exact wireStep_gate_eq k .left 0 rfl (by rcases hop with h | h <;> simp [h])
-  | @right_bin rest k anc b hrest hop _ ih =>
+  | @right_bin _ k _ b _ hop _ ih =>
     rw [walkPath_cons, ih]
     exact wireStep_gate_eq k (if b then .rightWithTrue else .rightWithFalse) 1
       (by cases b <;> rfl) (by rcases hop with h | h <;> simp [h])
@@ -1120,18 +1106,13 @@ private theorem ValidPath.length_add_depth_le {n : ℕ} {c : Circuit signature n
     path.length + c.program.wireDepths w ≤ c.depth := by
   induction h with
   | nil => simpa [Circuit.outputDepths] using c.depth_le_iff.mp le_rfl 0
-  | @left_not rest k anc hrest hop ih =>
-    have hlt := c.program.wireDepths_lines_lt k ⟨0, by simp [hop]⟩
-    simp only [List.length_cons, Program.wireDepths_gateWire] at ih ⊢
-    omega
-  | @left_bin rest k anc hrest hop ih =>
-    have hlt := c.program.wireDepths_lines_lt k ⟨0, by rcases hop with h | h <;> simp [h]⟩
-    simp only [List.length_cons, Program.wireDepths_gateWire] at ih ⊢
-    omega
-  | @right_bin rest k anc b hrest hop hleft ih =>
-    have hlt := c.program.wireDepths_lines_lt k ⟨1, by rcases hop with h | h <;> simp [h]⟩
-    simp only [List.length_cons, Program.wireDepths_gateWire] at ih ⊢
-    omega
+  | @left_not rest k _ _ _ ih | @left_bin rest k _ _ _ ih | @right_bin rest k _ _ _ _ _ ih =>
+    have hstep (idx) :
+        rest.length + 1 + c.program.wireDepths ((c.program.lines k).wires idx) ≤ c.depth := by
+      have hlt := c.program.wireDepths_lines_lt k idx
+      rw [Program.wireDepths_gateWire] at ih
+      omega
+    exact hstep _
 
 /-- Evaluate a single-output De Morgan circuit on a bit word; returns `false` if the word length
 does not match the circuit's input count. -/
@@ -1160,7 +1141,7 @@ private theorem trace_gate_const {n : ℕ} (c : Circuit signature n 1) (x : Fin 
   rw [Program.trace_gate]
   generalize c.program.lines k = line at hop ⊢
   cases line with
-  | mk op wires =>
+  | mk op _ =>
     dsimp only at hop
     subst hop
     rfl
@@ -1172,7 +1153,7 @@ private theorem trace_gate_not {n : ℕ} (c : Circuit signature n 1) (x : Fin n 
   rw [Program.trace_gate]
   generalize c.program.lines k = line at hop ⊢
   cases line with
-  | mk op wires =>
+  | mk op _ =>
     dsimp only at hop ⊢
     subst hop
     rfl
@@ -1191,7 +1172,7 @@ private theorem trace_gate_bin {n : ℕ} (c : Circuit signature n 1) (x : Fin n 
   rw [Program.trace_gate]
   generalize c.program.lines k = line at hop ⊢
   cases line with
-  | mk op wires =>
+  | mk _ _ =>
     dsimp only at hop ⊢
     rcases hop with rfl | rfl <;> rfl
 
@@ -1319,7 +1300,7 @@ private theorem evalLoop_budget_inv (a : EvalInput) {m : ℕ} {st : EvalState}
       exact Nat.zero_le _
     · simp only [Bool.not_eq_true] at hdone
       simp only [EvalInv, hdone, Bool.false_eq_true, ↓reduceIte] at hinv
-      obtain ⟨w, anc, hvp, -⟩ := hinv
+      obtain ⟨_, _, hvp, -⟩ := hinv
       have := hvp.length_add_depth_le
       omega
   have hlen_path := (length_encList_encEvalFrame_le st.path).trans
@@ -1351,17 +1332,17 @@ private theorem evalCircuitLoop_inSpace :
     (fun a => ⟨wireTreeSteps a.circ.2 (a.circ.2.outputs 0) + 1, by
       simp only [EvalInv, Bool.false_eq_true, ↓reduceIte]
       exact ⟨a.circ.2.outputs 0, 1, .nil, rfl⟩⟩)
-    (fun a m st st' hinv hstep_eq => by
+    (fun a _ st st' hinv hstep_eq => by
       by_cases hdone : st.done = true
       · simp [evalStep, hdone] at hstep_eq
       · simp only [Bool.not_eq_true] at hdone
         simp only [EvalInv, hdone, Bool.false_eq_true, ↓reduceIte] at hinv
-        obtain ⟨w, anc, hvp, hret⟩ := hinv
+        obtain ⟨_, _, hvp, hret⟩ := hinv
         cases hsr : st.ret with
         | none =>
           simp only [hsr] at hret
           exact evalLoop_step_none a hdone hsr hvp hret hstep_eq
-        | some b =>
+        | some _ =>
           simp only [hsr] at hret
           exact evalLoop_step_some a hdone hsr hvp hret.1 hret.2 hstep_eq)
     (fun a _ st hinv hnone => by
