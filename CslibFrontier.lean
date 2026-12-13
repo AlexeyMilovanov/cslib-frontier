@@ -2701,6 +2701,7 @@ public import CslibFrontier.Foundations.Analysis.Normed.Coercive
 public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation.CuckooPseudoforest
 public import CslibFrontier.Foundations.Probability.Gaussian.Standard
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.AntiHadamard
+public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.ROM
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill
 public import CslibFrontier.Foundations.Data.Nat.Prime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
