@@ -1318,6 +1318,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Oracle
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Bins
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DeterminantBounds
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierExteriorValue
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ValueInstance
 public import CslibFrontier.Foundations.BooleanAnalysis.DeterministicEstimation
