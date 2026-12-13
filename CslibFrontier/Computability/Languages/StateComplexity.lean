@@ -112,6 +112,22 @@ theorem stateComplexity_le_of_forall_exists {ι : Type*} (g : ι → Language α
         rw [← Set.image_univ]
         exact (Set.encard_image_le _ _).trans (Set.encard_univ ι).le
 
+/-- The empty language has state complexity `1`. -/
+@[simp]
+theorem stateComplexity_zero : (0 : Language α).stateComplexity = 1 := by
+  refine le_antisymm ?_ (one_le_stateComplexity _)
+  have := stateComplexity_le_of_forall_exists (L := 0) (fun _ : Unit => (0 : Language α))
+    fun x => ⟨(), by ext y; exact ⟨fun h => h, fun h => h⟩⟩
+  simpa using this
+
+/-- The language of all words has state complexity `1`. -/
+@[simp]
+theorem stateComplexity_top : (⊤ : Language α).stateComplexity = 1 := by
+  refine le_antisymm ?_ (one_le_stateComplexity _)
+  have := stateComplexity_le_of_forall_exists (L := ⊤) (fun _ : Unit => (⊤ : Language α))
+    fun x => ⟨(), by ext y; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
+  simpa using this
+
 @[simp] theorem leftQuotient_compl (x : List α) : Lᶜ.leftQuotient x = (L.leftQuotient x)ᶜ :=
   rfl
 

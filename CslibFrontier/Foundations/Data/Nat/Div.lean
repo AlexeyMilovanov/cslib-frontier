@@ -37,6 +37,8 @@ and exact quotient identities for division by `m` with remainder strictly below 
 * `Nat.add_sub_mod_mod_eq_ite`: difference of remainders modulo `d`, in the form
   `(a + d - b % d) % d`.
 * `Nat.add_sub_mod_mod_eq_of_modEq`: a modular difference is determined by its congruence.
+* `Nat.add_sub_one_sub_mod_eq_sub_one_iff`: for `i, i' < k`, adding `k - 1 - i` to `i'` gives
+  `k - 1` modulo `k` exactly when `i' = i`.
 * `Nat.sum_range_mul_ite_mod`: sums over `< n * ℓ` filtered by `q % ℓ = i` (for `i < ℓ`) equal sums
   of `k * ℓ + i` over `k < n`.
 -/
@@ -166,5 +168,15 @@ theorem sum_range_mul_ite_mod {M : Type*} [AddCommMonoid M] (n : ℕ) {i ℓ : �
   have hmod (r : Fin ℓ) : (k * ℓ + r.val) % ℓ = i ↔ r = r₀ := by
     rw [Nat.mul_comm k ℓ, Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt, Fin.ext_iff]
   simp only [hmod, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, r₀]
+
+/-- For `i, i' < k`, adding `k - 1 - i` to `i'` gives `k - 1` modulo `k` exactly when `i' = i`:
+the rotation of `ℤ/k` taking `i` to `k - 1` is injective. -/
+theorem add_sub_one_sub_mod_eq_sub_one_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
+    (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
+  rcases le_or_gt i' i with h | h
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
 
 end Nat

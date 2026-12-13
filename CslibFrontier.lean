@@ -6077,6 +6077,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.BenesButte
 public import CslibFrontier.Foundations.GroupTheory.SymplecticGroupsIwasawaPSLAndBruhatBNPair
 public import CslibFrontier.Computability.Complexity.Gradel.Tableau
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMerge
+public import CslibFrontier.Computability.Languages.StateComplexity.Concat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero

@@ -13,6 +13,7 @@ public import Mathlib.Computability.NFA
 public import Mathlib.Data.Fintype.Card
 import Mathlib.GroupTheory.Perm.Closure
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State Complexity of Reversal and Quotients
@@ -301,20 +302,10 @@ open Language Equiv
 
 variable {α : Type u}
 
-private theorem add_mod_eq_pred_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
-    (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
-  rcases le_or_gt i' i with h | h
-  · rw [Nat.mod_eq_of_lt (by omega)]
-    omega
-  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    omega
-
-private theorem pos_of_two_le {n : ℕ} (hn : 2 ≤ n) : 0 < n := by omega
-
 private theorem pred_lt_of_two_le {n : ℕ} (hn : 2 ≤ n) : n - 1 < n := by omega
 
 /-- The state `0`. -/
-private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, pos_of_two_le hn⟩
+private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, Nat.zero_lt_of_lt hn⟩
 
 /-- The state `n - 1`. -/
 private def last {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨n - 1, pred_lt_of_two_le hn⟩
@@ -362,7 +353,7 @@ private theorem replicate_mem_acceptsFrom_iff (p q : Fin n) :
   rw [mem_acceptsFrom]
   change _ = last hn ↔ _
   rw [Fin.ext_iff, val_evalFrom_replicate_a, Fin.ext_iff]
-  exact add_mod_eq_pred_iff p.isLt q.isLt
+  exact Nat.add_sub_one_sub_mod_eq_sub_one_iff p.isLt q.isLt
 
 private theorem eval_replicate_a (q : Fin n) :
     (dfa a b hn).eval (List.replicate q.val a) = q := Fin.ext <| by
@@ -626,14 +617,10 @@ theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab
   classical
   rcases Nat.lt_or_ge n 2 with h1 | h2
   · obtain rfl : n = 1 := by omega
-    have hle := stateComplexity_le_of_forall_exists (L := (⊤ : Language α))
-      (fun _ : Unit => ⊤) fun x => ⟨(), by ext; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
-    have htop : (⊤ : Language α).stateComplexity = 1 :=
-      le_antisymm (by simpa using hle) (one_le_stateComplexity _)
     have hq : (⊤ : Language α).leftQuotientBy ⊤ = ⊤ := by
       ext y
       exact ⟨fun _ => trivial, fun _ => ⟨[], trivial, trivial⟩⟩
-    exact ⟨⊤, ⊤, by rw [htop]; rfl, by rw [hq, htop]; rfl⟩
+    exact ⟨⊤, ⊤, by rw [stateComplexity_top]; rfl, by rw [hq, stateComplexity_top]; rfl⟩
   exact ⟨⊤, (dfa a b h2).accepts, stateComplexity_dfa,
     stateComplexity_leftQuotientBy_dfa hab hca hcb⟩
 

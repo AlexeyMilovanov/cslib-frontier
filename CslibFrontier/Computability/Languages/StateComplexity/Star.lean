@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.StateComplexity
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State Complexity of the Kleene Star
@@ -789,14 +790,6 @@ private theorem leftQuotient_kstar_eq_starQuot {x : List α} (hx : x ≠ []) :
       ((dfa n hn a).starStates x) :=
   leftQuotient_kstar_eq hx
 
-private theorem eq_of_add_mod_eq_pred {q i : ℕ} (hq : q < n) (hi : i < n)
-    (h : (q + (n - 1 - i)) % n = n - 1) : q = i := by
-  rcases Nat.lt_or_ge (q + (n - 1 - i)) n with hlt | hge
-  · rw [Nat.mod_eq_of_lt hlt] at h
-    omega
-  · rw [Nat.mod_eq_sub_mod hge, Nat.mod_eq_of_lt (by omega)] at h
-    omega
-
 /-- Distinct star-state sets give distinct quotients [Yu1997, §5.1.2, proof of Theorem 5.5,
 part (II)]: if `i ∈ P \ P'`, then `a^(n-1-i)` separates them. -/
 private theorem replicate_separates {P P' : Set (Fin n)} (hP' : ∀ q ∈ P', q.val = n - 1 →
@@ -812,7 +805,7 @@ private theorem replicate_separates {P P' : Set (Fin n)} (hP' : ∀ q ∈ P', q.
     rcases Nat.eq_zero_or_pos (n - 1 - i.val - s) with h0 | hpos
     · have : s = n - 1 - i.val := by omega
       subst this
-      exact hi' (Fin.ext (eq_of_add_mod_eq_pred hqn hin hqs) ▸ hq)
+      exact hi' (Fin.ext ((Nat.add_sub_one_sub_mod_eq_sub_one_iff hin hqn).mp hqs) ▸ hq)
     · have := le_of_replicate_mem_kstar hpos hy
       have hi0 : i.val = 0 := by omega
       have hs0 : s = 0 := by omega
@@ -850,7 +843,7 @@ private theorem stateComplexity_dfa : (dfa n hn a).accepts.stateComplexity = n :
         replicate_mem_accepts_iff] at h
       have hi := i.isLt
       have := h.mp (by rw [Nat.add_sub_cancel' (by omega), Nat.mod_eq_of_lt (by omega)])
-      exact Fin.ext (eq_of_add_mod_eq_pred i'.isLt hi this).symm
+      exact Fin.ext ((Nat.add_sub_one_sub_mod_eq_sub_one_iff hi i'.isLt).mp this).symm
   simpa using this
 
 /-- Valid star state sets with equal quotients are equal. -/
