@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.QIP
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -533,35 +532,15 @@ theorem exists_strategy_ofVerifierFamily (V : UniformVerifierFamily) (x : List B
     (ψ : Qubits (V.witnessLength x.length)) (hψ : ‖ψ‖ = 1) :
     ∃ strategy : (ofVerifierFamily V).Strategy x.length 0,
       (ofVerifierFamily V).acceptProb x strategy = V.acceptProb x ψ := by
-  let w := V.witnessLength x.length
-  let M : Matrix (Fin w → Bool) Unit ℂ := fun b _ => ψ.ofLp b
-  have hM : M.conjTranspose * M = 1 := by
-    ext ⟨⟩ ⟨⟩
-    have hmul : (M.conjTranspose * M) () () = ∑ b : Fin w → Bool, star (ψ.ofLp b) * ψ.ofLp b :=
-      rfl
-    have hnorm : ∑ b : Fin w → Bool, ‖ψ.ofLp b‖ ^ 2 = 1 := by
-      rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
-    have hsum : (∑ b : Fin w → Bool, star (ψ.ofLp b) * ψ.ofLp b) =
-        ((∑ b : Fin w → Bool, ‖ψ.ofLp b‖ ^ 2 : ℝ) : ℂ) := by
-      push_cast
-      refine Finset.sum_congr rfl fun b _ => ?_
-      change (starRingEnd ℂ) (ψ.ofLp b) * ψ.ofLp b = _
-      rw [RCLike.conj_mul]
-      norm_cast
-    rw [hmul, hsum, hnorm, Complex.ofReal_one, Matrix.one_apply_eq]
-  obtain ⟨U, hU, hcol⟩ :=
-    Matrix.exists_unitary_extension M hM (j := fun _ => fun _ => false) fun _ _ _ => rfl
-  let strategy : (ofVerifierFamily V).Strategy x.length 0 := fun _ => ⟨U, hU⟩
+  obtain ⟨U, hU⟩ := exists_gate_prep ψ hψ
+  let strategy : (ofVerifierFamily V).Strategy x.length 0 := fun _ => U
   refine ⟨strategy, ?_⟩
-  rw [acceptProb_ofVerifierFamily]
-  have hslice (z : Fin 0 → Bool) : proverSlice (strategy (firstTurnIdx V x.length)) z = ψ := by
-    ext b
-    have happ : Fin.append b z = b := funext fun i => Fin.append_left b z i
-    change U (Fin.append b z) (fun _ => false) = M b ()
-    rw [happ]
-    exact hcol b ()
-  rw [Fintype.sum_unique]
-  exact congrArg (V.acceptProb x) (hslice _)
+  rw [acceptProb_ofVerifierFamily, Fintype.sum_unique]
+  refine congrArg (V.acceptProb x) ?_
+  ext b
+  have happ (z : Fin 0 → Bool) : Fin.append b z = b := funext fun i => Fin.append_left b z i
+  have hb := congrArg (fun φ : Qubits (V.witnessLength x.length) => φ.ofLp b) hU
+  simpa [proverSlice, strategy, happ, unitaryEquiv_apply, Matrix.mulVec, dotProduct] using hb
 
 /-- **Soundness against every prover**: a bound `s` on the acceptance probability of a `QMA`
 verifier `V` over unit witness states bounds the acceptance probability of `ofVerifierFamily V`

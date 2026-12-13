@@ -204,6 +204,17 @@ theorem Circuit.mapWires_mapWires {k : ℕ} (e₁ : Fin k ↪ Fin m) (e₂ : Fin
     simp only [Function.comp_apply, PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
     exact Function.Embedding.ext fun _ => rfl
 
+/-- Placing a gate along `e₁` and then along `e₂` is the same as placing it along `e₁.trans e₂`. -/
+theorem place_place {k : ℕ} (e₁ : Fin k ↪ Fin m) (e₂ : Fin m ↪ Fin N) (U : Gate k) :
+    place e₂ (place e₁ U) = place (e₁.trans e₂) U := by
+  apply Subtype.ext
+  ext y x
+  have h := PlacedGate.matrix_mapWires e₂ (⟨k, U, e₁⟩ : PlacedGate m) y x
+  change (place e₂ (place e₁ U) : Matrix _ _ ℂ) y x =
+    (((⟨k, U, e₁⟩ : PlacedGate m).mapWires e₂).matrix : Matrix _ _ ℂ) y x
+  rw [place_apply, h]
+  exact if_congr (forall_congr' fun _ => imp_congr_left not_exists) rfl rfl
+
 /-- **The entries of a circuit on part of a register** are those of the circuit on the qubits `e`,
 when the basis strings agree off `e`. -/
 theorem Circuit.matrix_mapWires (e : Fin m ↪ Fin N) (C : Circuit m) (y x : Fin N → Bool) :

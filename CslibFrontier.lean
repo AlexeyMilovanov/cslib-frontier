@@ -4961,6 +4961,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Model
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Construction
 public import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
 public import CslibFrontier.Crypto.Primitives.VRF
+public import CslibFrontier.Computability.Circuit.Quantum.Multiprover
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.ObjLift
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Palindrome
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification.Concrete
@@ -7730,6 +7731,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.PlessAndDelsarte
 public import CslibFrontier.Crypto.Computational.MerkleTree.Concrete
 public import CslibFrontier.Foundations.Data.Nat.Primrec
+public import CslibFrontier.Computability.Complexity.Classes.QMIP
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.VariableFibers
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 public import CslibFrontier.Foundations.Geometry.CAT0.TableSubclass

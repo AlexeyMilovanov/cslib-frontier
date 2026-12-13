@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 
 /-!
 # Uniform quantum interactions
@@ -42,6 +43,13 @@ qubits that start in the zero state, and its erasure gates are qubits that the v
   operations on the joint registers.
 * `Cslib.Quantum.UniformInteractiveVerifier.acceptProb`: the probability that the verifier
   accepts against a prover strategy.
+
+## Main results
+
+* `Cslib.Quantum.exists_gate_prep`: every unit `p`-qubit state can be prepared from `|0⟩` by a
+  `p`-qubit gate.
+* `Cslib.Quantum.measureProb_unitaryEquiv_place_of_agreeOff`: a gate acting on wires `e`
+  preserves the measurement probability of any event depending only on wires off `e`.
 
 Embedding a `QMA` verifier family as a one-message prover-first interactive verifier is
 `Cslib.Quantum.UniformInteractiveVerifier.ofVerifierFamily` in
@@ -121,4 +129,54 @@ theorem acceptProb_le_one (x : List Bool) {p : ℕ} (strategy : V.Strategy x.len
   rw [measureProb_univ, Circuit.norm_run, one_pow]
 
 end UniformInteractiveVerifier
+
+/-- Every unit `p`-qubit state can be prepared from the all-zero basis state by a `p`-qubit gate. -/
+theorem exists_gate_prep {p : ℕ} (ψ : Qubits p) (hψ : ‖ψ‖ = 1) :
+    ∃ U : Gate p, unitaryEquiv U (ket fun _ => false) = ψ := by
+  let M : Matrix (Fin p → Bool) Unit ℂ := fun b _ => ψ.ofLp b
+  have hM : M.conjTranspose * M = 1 := by
+    ext ⟨⟩ ⟨⟩
+    rw [Matrix.mul_apply, Matrix.one_apply_eq]
+    have hterm (b : Fin p → Bool) :
+        M.conjTranspose () b * M b () = ((‖ψ.ofLp b‖ ^ 2 : ℝ) : ℂ) := by
+      rw [Matrix.conjTranspose_apply]
+      change (starRingEnd ℂ) (ψ.ofLp b) * ψ.ofLp b = _
+      rw [RCLike.conj_mul]
+      norm_cast
+    simp only [hterm, ← Complex.ofReal_sum, ← EuclideanSpace.norm_sq_eq, hψ, one_pow,
+      Complex.ofReal_one]
+  obtain ⟨U, hU, hcol⟩ :=
+    Matrix.exists_unitary_extension M hM (j := fun _ => fun _ => false) fun _ _ _ => rfl
+  refine ⟨⟨U, hU⟩, ?_⟩
+  ext b
+  simpa [unitaryEquiv_apply, Matrix.mulVec, dotProduct] using hcol b ()
+
+/-- Applying a gate on wires `e` preserves the measurement probability of any event `S`
+depending only on wires off `e`. -/
+theorem measureProb_unitaryEquiv_place_of_agreeOff {p N : ℕ} (e : Fin p ↪ Fin N)
+    (U : Gate p) (φ : Qubits N) {S : Finset (Fin N → Bool)}
+    (hS : ∀ y x, AgreeOff e y x → (y ∈ S ↔ x ∈ S)) :
+    measureProb (unitaryEquiv (place e U) φ) S = measureProb φ S := by
+  let proj (ψ : Qubits N) : Qubits N :=
+    WithLp.toLp 2 fun y => if y ∈ S then ψ.ofLp y else 0
+  have hnorm (ψ : Qubits N) : measureProb ψ S = ‖proj ψ‖ ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq, measureProb, ← Finset.univ_inter S,
+      ← Finset.filter_mem_eq_inter, Finset.sum_filter]
+    refine Finset.sum_congr rfl fun y _ => ?_
+    by_cases hy : y ∈ S <;> simp [proj, hy]
+  have hcomm : proj (unitaryEquiv (place e U) φ) = unitaryEquiv (place e U) (proj φ) := by
+    ext y
+    simp only [proj, unitaryEquiv_apply, Matrix.mulVec, dotProduct, place_apply]
+    rw [show (if y ∈ S then _ else (0 : ℂ)) =
+        ∑ x, if y ∈ S then
+          (if ∀ j, (¬∃ i, e i = j) → y j = x j then
+            (U : Matrix _ _ ℂ) (y ∘ e) (x ∘ e) else 0) * φ.ofLp x else 0 from by
+          split_ifs <;> simp]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    by_cases h : AgreeOff e y x
+    · simp [hS y x h]
+    · rw [AgreeOff] at h
+      simp [h]
+  rw [hnorm, hcomm, LinearIsometryEquiv.norm_map, hnorm]
+
 end Cslib.Quantum

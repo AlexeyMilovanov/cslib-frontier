@@ -6,13 +6,15 @@ Authors: Christian Reitwiessner
 
 import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.QMA
+import CslibFrontier.Computability.Complexity.Classes.QMIP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontierTests.QMA
 
 /-! Quantum interactive proofs: a direct one-message verifier where acceptance depends on the
-prover's action, languages in `QIP` via `QMA ⊆ QIP`, and the interactive verifier of a `QMA`
-verifier on the empty input (where qubit `0` is a witness qubit) and on a no-instance against
-provers with arbitrary finite private workspace. -/
+prover's action, languages in `QIP` via `QMA ⊆ QIP`, the interactive verifier of a `QMA` verifier
+on the empty input (where qubit `0` is a witness qubit) and on a no-instance against provers with
+arbitrary finite private workspace, and two-prover `QMIP` wire indexing, two-prover exchange, and
+`QIP ⊆ QMIP`. -/
 
 namespace CslibFrontierTests.QuantumInteractiveProofs
 
@@ -132,5 +134,83 @@ example (p : ℕ) (strategy : readMessage.Strategy 1 p) :
       (fun ψ _ => le_of_eq (UniformVerifierFamily.acceptProb_eq_zero_of_forall_ket _ _
         (fun z => by rw [acceptProb_readWitness_ket]; rfl) ψ)) strategy)
     (UniformInteractiveVerifier.acceptProb_nonneg _ _ _)
+
+/-! ### Multiprover wire layout, two-prover exchange, and `QIP ⊆ QMIP` -/
+
+/-- A two-prover verifier with one message qubit per prover and one exchange turn; the final turn
+applies a Toffoli gate controlled on both provers' message qubits targeting verifier qubit `0`. -/
+private abbrev twoProvers : UniformMultiproverVerifier where
+  privateWidth n := n + 1
+  messageWidth _ := 2
+  exchangeTurns _ := [[]]
+  finalTurn _ := [⟨false, ⟨false, 0, [1, 2]⟩⟩]
+  computableInPolyTime_privateWidth := .unary_succ
+  computableInPolyTime_messageWidth := .const 2
+  computableInPolyTime_exchangeTurns := .const _
+  computableInPolyTime_finalTurn := .const _
+  le_privateWidth n := Nat.le_succ n
+  privateWidth_pos n := Nat.succ_pos n
+  wellFormed n gs hgs g hg := by
+    simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hgs
+    rcases hgs with rfl | rfl
+    · simp at hg
+    · simp only [List.mem_singleton] at hg
+      subst g
+      simp [PhaseGateCode.WellFormed, GateCode.WellFormed]
+  proverCount _ := 2
+  messagePerProver _ := 1
+  computableInPolyTime_proverCount := .const 2
+  computableInPolyTime_messagePerProver := .const 1
+  proverCount_pos _ := by decide
+  messageWidth_eq _ := rfl
+
+/-- The two local registers have interleaved message and private indices in the joint register. -/
+example : (twoProvers.proverWires 0 1 0 0 : Fin 5) = 1 ∧
+    twoProvers.proverWires 0 1 0 1 = 3 ∧
+    twoProvers.proverWires 0 1 1 0 = 2 ∧
+    twoProvers.proverWires 0 1 1 1 = 4 := by decide
+
+/-- Both provers flipping their message qubits triggers the final Toffoli gate and is accepted. -/
+example : twoProvers.acceptProb [] (p := 0) (ket fun _ => false) (fun _ _ => Gate.not) = 1 := by
+  have hV : twoProvers.verifierWires 0 0 = Function.Embedding.refl (Fin 3) := by
+    ext i
+    rfl
+  have hP0 : twoProvers.proverWires 0 0 0 =
+      (⟨![1], fun i j _ => Subsingleton.elim i j⟩ : Fin 1 ↪ Fin 3) := by
+    ext i
+    fin_cases i
+    rfl
+  have hP1 : twoProvers.proverWires 0 0 1 =
+      (⟨![2], fun i j _ => Subsingleton.elim i j⟩ : Fin 1 ↪ Fin 3) := by
+    ext i
+    fin_cases i
+    rfl
+  have hinter : twoProvers.interaction 0 (p := 0) (fun _ _ => Gate.not) =
+      Circuit.ofCodes 3 [⟨false, 1, []⟩, ⟨false, 2, []⟩, ⟨false, 0, [1, 2]⟩] := by
+    change [⟨1, Gate.not, twoProvers.proverWires 0 0 0⟩,
+        ⟨1, Gate.not, twoProvers.proverWires 0 0 1⟩] ++
+      (Circuit.ofPhaseCodes 3 [⟨false, ⟨false, 0, [1, 2]⟩⟩]).mapWires
+        (twoProvers.verifierWires 0 0) = _
+    rw [hV, hP0, hP1]
+    simp [Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?, Circuit.ofCodes,
+      GateCode.toPlacedGate?, Circuit.mapWires, PlacedGate.mapWires]
+  have hinit : embedState (Fin.natAddEmb 3) (inputState 3 []) (ket fun _ : Fin 0 => false) =
+      ket (inputState 3 []) := by
+    rw [embedState_ket]
+    congr 1
+  have hclass : GateCode.IsClassical 3 [⟨false, 1, []⟩, ⟨false, 2, []⟩, ⟨false, 0, [1, 2]⟩] := by
+    simp [GateCode.IsClassical, GateCode.WellFormed]
+  change measureProb ((twoProvers.interaction 0 (p := 0) (fun _ _ => Gate.not)).eval
+    (embedState (Fin.natAddEmb 3) (inputState 3 []) (ket fun _ : Fin 0 => false)))
+    (accepting 3) = 1
+  rw [hinter, hinit, ← Circuit.run, Circuit.run_ofCodes hclass, measureProb_ket]
+  have hmem : GateCode.classicalRun [⟨false, 1, []⟩, ⟨false, 2, []⟩, ⟨false, 0, [1, 2]⟩]
+      (inputState 3 []) ∈ accepting 3 := by
+    rw [mem_accepting (by decide)]
+    decide
+  simp only [hmem, ↓reduceIte]
+
+-- `QIP ⊆ QMIP`, yielding a witness language in `QMIP`.
+example : HeadOrEmpty ∈ QMIP encBits := QIP_subset_QMIP (QMA_subset_QIP headOrEmpty_mem_QMA)
 
 end CslibFrontierTests.QuantumInteractiveProofs
