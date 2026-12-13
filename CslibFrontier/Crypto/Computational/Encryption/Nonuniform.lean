@@ -40,14 +40,17 @@ These are definitions, not assertions that secure schemes exist.
   family.
 * `Cslib.Crypto.Encryption.INDCPAOnWithAdvice`: `INDCPAOn` against advised adversaries for one
   advice family.
-* `Cslib.Crypto.Encryption.NonuniformINDCPAOn`, `Cslib.Crypto.Encryption.NonuniformWordINDCPA`:
+* `Cslib.Crypto.Encryption.NonuniformINDCPAOn`, `Cslib.Crypto.Encryption.NonuniformINDCPA`,
+  `Cslib.Crypto.Encryption.NonuniformWordINDCPA`:
   security with every polynomially bounded advice family.
 
 ## Main results
 
 * `Cslib.Crypto.Encryption.indcpaOn_iff_indcpaOnWithAdvice_nil`: uniform security is the
   empty-advice case.
-* `Cslib.Crypto.Encryption.NonuniformINDCPAOn.toINDCPAOn`: nonuniform security implies uniform
+* `Cslib.Crypto.Encryption.NonuniformINDCPAOn.toINDCPAOn`,
+  `Cslib.Crypto.Encryption.NonuniformINDCPA.toINDCPA`,
+  `Cslib.Crypto.Encryption.NonuniformWordINDCPA.toWordINDCPA`: nonuniform security implies uniform
   security.
 
 ## References
@@ -143,6 +146,15 @@ constant ciphertext and failed by a scheme that leaks its plaintext (the inline 
   ∀ advice : ℕ → List Bool, PolynomiallyBounded (fun n => (advice n).length) →
     INDCPAOnWithAdvice valid encMsg advice keyGen encrypt
 
+/-- Nonuniform single-challenge IND-CPA for single-bit encryption, novel to this library:
+`NonuniformINDCPAOn` with unrestricted bit challenges ([BonehShoup2023], Section 11.2, p. 436, the
+closest source). Admitting adversaries with polynomially bounded advice strengthens `INDCPA`,
+which it implies (`NonuniformINDCPA.toINDCPA`); the converse is not claimed. Plausible: met by a
+constant ciphertext and failed by sending the plaintext bit (the inline examples below). -/
+abbrev NonuniformINDCPA (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)) : Prop :=
+  NonuniformINDCPAOn (fun _ _ _ _ => true) encBool keyGen encrypt
+
 /-- Nonuniform single-challenge IND-CPA for bit-word encryption, novel to this library:
 `NonuniformINDCPAOn` under Attack Game 11.1's equal-length rule ([BonehShoup2023], Section 11.2,
 p. 436, the closest source). It implies `WordINDCPA` (`NonuniformWordINDCPA.toWordINDCPA`). -/
@@ -172,11 +184,41 @@ theorem NonuniformINDCPAOn.toINDCPAOn {Msg : Type}
     INDCPAOn valid encMsg keyGen encrypt :=
   indcpaOn_iff_indcpaOnWithAdvice_nil.mpr (h _ (PolynomiallyBounded.const 0))
 
+/-- Nonuniform single-bit IND-CPA implies uniform single-bit IND-CPA. -/
+theorem NonuniformINDCPA.toINDCPA {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    (h : NonuniformINDCPA keyGen encrypt) : INDCPA keyGen encrypt :=
+  NonuniformINDCPAOn.toINDCPAOn h
+
 /-- Nonuniform word IND-CPA implies uniform word IND-CPA. -/
 theorem NonuniformWordINDCPA.toWordINDCPA {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     (h : NonuniformWordINDCPA keyGen encrypt) : WordINDCPA keyGen encrypt :=
   NonuniformINDCPAOn.toINDCPAOn h
+
+/- A constant ciphertext is nonuniformly single-bit IND-CPA, while sending the plaintext bit
+fails it against an advised adversary that challenges with its advice bit against `false`. -/
+private example : NonuniformINDCPA (fun _ => pure ([], [])) (fun _ _ _ => pure []) :=
+  fun _ _ _ _ => negligible_zero.congr fun n => by
+    simp [gameOn, Game.advantage]
+
+private example : ¬ NonuniformINDCPA (fun _ => pure ([], [])) (fun _ _ b => pure [b]) := by
+  intro h
+  let A : AdvisedAdversaryOf Bool :=
+    { choose := fun ⟨⟨_, advice⟩, _⟩ =>
+        pure { msg₀ := advice.headD false, msg₁ := false, state := [] }
+      guess := fun _ _ ct => pure (ct.headD false) }
+  have hA : A.IsPPT encBool := by
+    refine ⟨?_, ?_⟩
+    · unfold encAdvisedInput encAdvisedInputWith
+      dsimp only [A]
+      realize_ppt
+    · unfold encGuessInput
+      dsimp only [A]
+      realize_ppt
+  refine not_negligible_const one_ne_zero
+    ((h (fun _ => [true]) (PolynomiallyBounded.const 1) A hA).congr fun n => ?_)
+  simp [A, eval_gameOn, AdvisedAdversaryOf.withAdvice, Game.succProbability]
 
 /- A constant ciphertext is nonuniformly word IND-CPA: every advised adversary sees the same
 ciphertext on both sides. -/
