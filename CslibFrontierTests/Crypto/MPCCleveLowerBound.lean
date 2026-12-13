@@ -7,9 +7,11 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic
 import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
 import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -793,5 +795,114 @@ example :
   · norm_num [seqXor3Schedule]
   · intro _
     rfl
+
+/-! ### Computational bit-selection witnesses (`CleveComputational.Basic`) -/
+
+private noncomputable def seqXorParty : InteractiveParty where
+  State := Bool × Bool
+  encState := Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+  init _ := (·, false) <$> ProbComp.uniform Bool
+  send _ _ st := (st, [st.1])
+  recv _ _ st msg := (st.1, msg.getD 0 false)
+  output _ st := st.1 ^^ st.2
+
+private noncomputable def seqXorScheme : BitSelectionScheme where
+  rounds _ := 1
+  partyA := seqXorParty
+  partyB := seqXorParty
+
+private theorem isPPT_seqXorParty : seqXorParty.IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · intro _ _ st
+    exact Nat.le_add_right _ _
+  · intro _ _ ⟨a, b⟩
+    change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+      (a, false)).length ≤
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (a, b)).length + 0
+    simp [Turing.MultiTapeTM.encBool_apply]
+
+private theorem isPPT_seqXorScheme : seqXorScheme.IsPPT := by
+  refine ⟨?_, isPPT_seqXorParty, isPPT_seqXorParty⟩
+  dsimp only [seqXorScheme]
+  realize_ppt
+
+/-- Concrete 1-round sequential XOR `BitSelectionScheme` witness: proves `IsPPT`,
+`IsEpsConsistent (1 / 2)`, `length_encAbortAdvice`, and instantiates both uniform PPT aborting
+strategy certificates `isPPT_cleveFaultyA` and `isPPT_cleveFaultyB` across the `module` boundary.
+-/
+example :
+    seqXorScheme.IsPPT ∧ seqXorScheme.IsEpsConsistent (1 / 2) ∧
+      (cleveFaultyA seqXorScheme).IsPPT ∧ (cleveFaultyB seqXorScheme).IsPPT ∧
+      (encAbortAdvice ⟨true, 1, false⟩).length = 7 := by
+  refine ⟨isPPT_seqXorScheme, ?_, isPPT_cleveFaultyA seqXorScheme isPPT_seqXorScheme,
+    isPPT_cleveFaultyB seqXorScheme isPPT_seqXorScheme,
+    length_encAbortAdvice ⟨true, 1, false⟩⟩
+  intro n
+  have heval : (((ProbComp.eval (seqXorScheme.honestRun n)).map
+      fun ab => decide (ab.1 = ab.2)) true).toReal = 1 := by
+    simp only [BitSelectionScheme.honestRun, execInteractive, seqXorScheme, seqXorParty,
+      execRounds, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, PMF.pure_map,
+      Function.comp_def, List.getD_cons_zero]
+    have hcomm : ∀ a b : Bool, decide ((a ^^ b) = (b ^^ a)) = true := by decide
+    simp_rw [hcomm, PMF.bind_const]
+    simp
+  rw [heval]
+  norm_num
+
+private noncomputable def indepFairParty : InteractiveParty where
+  State := Bool
+  encState := Turing.MultiTapeTM.encBool
+  init _ := ProbComp.uniform Bool
+  send _ _ st := (st, [])
+  recv _ _ st _ := st
+  output _ st := st
+
+private noncomputable def indepFairScheme : BitSelectionScheme where
+  rounds _ := 0
+  partyA := indepFairParty
+  partyB := indepFairParty
+
+private theorem isPPT_indepFairParty : indepFairParty.IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · intro _ _ _
+    exact Nat.le_add_right _ _
+  · intro _ _ _
+    exact Nat.le_add_right _ _
+
+/-- Concrete `0`-round independent fair-coin `BitSelectionScheme` witness: proves `IsPPT` and
+`IsSecure` (with identically zero bias against every `FaultyParty`), demonstrating that `IsSecure`
+is satisfiable when `ε = 0`. -/
+example : indepFairScheme.IsPPT ∧ indepFairScheme.IsSecure := by
+  refine ⟨⟨?_, isPPT_indepFairParty, isPPT_indepFairParty⟩, ?_⟩
+  · dsimp only [indepFairScheme]
+    realize_ppt
+  intro F _ B _
+  refine ⟨fun _ => 0, Cslib.Crypto.negligible_zero, fun n adv _ => ⟨?_, ?_⟩⟩
+  · simp only [BitSelectionScheme.biasAgainstA, execInteractive, indepFairScheme, indepFairParty,
+      execRounds, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
+      PMF.pure_map, PMF.bind_const]
+    simp
+  · simp only [BitSelectionScheme.biasAgainstB, execInteractive, indepFairScheme, indepFairParty,
+      execRounds, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
+      PMF.pure_map, PMF.bind_const]
+    simp
 
 end CslibFrontierTests.Crypto.MPCCleveLowerBound
