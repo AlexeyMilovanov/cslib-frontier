@@ -13296,6 +13296,7 @@ public import CslibFrontier.Logics.SecondOrder.Alternation
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.ErrorReduction
 public import CslibFrontier.Foundations.Geometry.SegmentSign
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
+public import CslibFrontier.Computability.Automata.Weighted.DigitalImage.Polynomial
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableRO
 public import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Cochain

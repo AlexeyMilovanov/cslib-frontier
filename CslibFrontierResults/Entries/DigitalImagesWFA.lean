@@ -8,10 +8,12 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Automata.Weighted.Transducer
+import CslibFrontier.Computability.Automata.Weighted.Hankel
 import CslibFrontier.Computability.Automata.Weighted.DigitalImage
+import CslibFrontier.Computability.Automata.Weighted.DigitalImage.Polynomial
 
 /-!
-# Collected results: Digital images via weighted finite automata and transducers
+# Collected results: Minimal Hankel-rank WFAs, transducers, and digital images
 -/
 
 register_result "culik-kari-wft-closure-and-composition" where
@@ -79,3 +81,107 @@ register_result "culik-kari-multiresolution-digital-image-wfa" where
     `Rep.ofDA`. Deferred: lossy WFA inference/compression heuristics and continuous measure-limit \
     convergence on `[0, 1]²`. Primary Springer PDF pagination and internal theorem numbering of \
     CulikKari1997 (pp. 599–616) were not locally inspected, so internal locators remain unverified."
+
+register_result "culik-kari-polynomial-digital-image-wfa" where
+  title := "Arbitrary-degree bivariate polynomial weighted finite automata for digital images"
+  topic := "automata theory"
+  sources := [
+    { paper := CulikKari1997,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Automata.Weighted.DigitalImage.card_polyState,
+    Cslib.Automata.Weighted.DigitalImage.polyRep_isAveragePreserving,
+    Cslib.Automata.Weighted.DigitalImage.polyRep_series,
+    Cslib.Automata.Weighted.DigitalImage.render_polyRep
+  ]
+  corollaries := [
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep,
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep_const,
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep_x_eq_render_rampX,
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep_y_eq_render_rampY,
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep_xy,
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep_xSq,
+    Cslib.Automata.Weighted.DigitalImage.render_monomialRep_ySq,
+    Cslib.Automata.Weighted.DigitalImage.hankelRank_polyRep_le
+  ]
+  scope := "Over any field `K` of characteristic zero (`[Field K] [CharZero K]`) and any total \
+    degree `d : ℕ`, constructs the explicit average-preserving WFA `polyRep d c` on the \
+    `(d + 1) * (d + 2) / 2`-state space `PolyState d` (equivalent to `{(i, j) | i + j ≤ d}`) \
+    whose rendering at every resolution `k` and pixel `(x, y)` equals the exact dyadic subsquare \
+    average integral of `∑ c_{i,j} x^i y^j`. Recovers constants (`d = 0`), linear ramps (`rampX`, \
+    `rampY` at `d = 1`), bilinear (`x * y`), and quadratic (`x²`, `y²`) closed forms, and bounds \
+    the Hankel rank by `(d + 1) * (d + 2) / 2`. Primary Springer PDF pagination and internal \
+    theorem numbering of CulikKari1997 (pp. 599–616) were not locally inspected, so internal \
+    locators remain unverified."
+
+register_result "fliess-minimal-linear-representation" where
+  title := "Fliess's minimal linear representation theorem from finite Hankel rank"
+  topic := "automata theory"
+  sources := [
+    { paper := Fliess1974,
+      theorem := unverified,
+      locator := unverified },
+    { paper := FijalkowLagardeOhlmann2018,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Automata.Weighted.Series.exists_minimal_rep,
+    Cslib.Automata.Weighted.Series.hankelRank_ne_top_iff_exists_rep,
+    Cslib.Automata.Weighted.Series.hankelRank_eq_finrank_hankelRowSpace
+  ]
+  corollaries := [
+    Cslib.Automata.Weighted.Rep.hankelRank_le,
+    Cslib.Automata.Weighted.Series.hankelRank_eq_finrank_of_finiteDimensional
+  ]
+  scope := "Completes Fliess's theorem (Fliess1974) over any field `K` and arbitrary alphabet `Ω` \
+    (extending `Rep.cRank_hankel_le`): a series `f : List Ω → K` has finite Hankel rank `n` (in \
+    `ℕ∞`, via `Matrix.eRank`) if and only if it is realized by a finite-state linear \
+    representation, its Hankel row space (spanned by all left shifts) has finite dimension `n`, \
+    and choosing a basis constructs an `n`-state minimal linear representation realizing `f` \
+    whose state suffix series all belong to `f.hankelRowSpace`. FijalkowLagardeOhlmann2018 is \
+    retained as a secondary expository source reflecting the proof structure. Primary PDFs for \
+    Fliess1974 and FijalkowLagardeOhlmann2018 were not locally inspected in this change, so \
+    internal theorem numbers and locators remain unverified."
+
+register_result "culik-kari-minimal-hankel-digital-image-wfa" where
+  title := "Minimal Hankel-rank average-preserving WFA realization for digital images and \
+    picture-language bridge"
+  topic := "automata theory"
+  sources := [
+    { paper := CulikKari1997,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Automata.Weighted.DigitalImage.exists_minimal_averagePreserving_rep,
+    Cslib.Automata.Weighted.DigitalImage.hankelRowSpace_gridSeries,
+    Cslib.Automata.Weighted.DigitalImage.hankelRank_gridSeries_eq_finrank_subblocks,
+    Cslib.Automata.Weighted.DigitalImage.exists_minimal_averagePreserving_rep_grid
+  ]
+  corollaries := [
+    Cslib.Automata.Weighted.DigitalImage.hankelRank_gridSeries_const_eq_one,
+    Cslib.Automata.Weighted.DigitalImage.hankelRank_rampX,
+    Cslib.Automata.Weighted.DigitalImage.hankelRank_rampY,
+    Cslib.Automata.Weighted.DigitalImage.card_gridState,
+    Cslib.Automata.Weighted.DigitalImage.gridOfPicture_rectangleToPicture,
+    Cslib.Automata.Weighted.DigitalImage.pictureOfGrid_render_pictureRep,
+    Cslib.Automata.Weighted.DigitalImage.render_pictureRep_flipV,
+    Cslib.Automata.Weighted.DigitalImage.pictureRep_series_eq_sum_indicator
+  ]
+  scope := "Applies Fliess's minimal linear representation theorem to average-preserving digital \
+    images over a field `K`: shows that minimal Hankel-rank representations of average-preserving \
+    series are automatically average-preserving (`exists_minimal_averagePreserving_rep`), \
+    identifies the Hankel row space of `gridSeries k P` with the span of its quadtree subblock \
+    shifts, and under `[NeZero (2 : K)]` yields a minimal-state average-preserving WFA realizing \
+    every `2 ^ k × 2 ^ k` finite picture `P` (`exists_minimal_averagePreserving_rep_grid`) with \
+    exact state count `hankelRank (gridSeries k P) ≤ Fintype.card (GridState k)`. Under \
+    `[NeZero (2 : K)]`, proves exact Hankel rank `1` for nonzero constant images \
+    (`hankelRank_gridSeries_const_eq_one`) and `2` for `rampX`/`rampY` (`hankelRank_rampX`, \
+    `hankelRank_rampY`), strictly separating minimal WFAs from `repOfGrid` for `k ≥ 1`, and \
+    establishes the exact coordinate-reversing bijection and indicator-WFA recovery bridge to \
+    `Cslib.Picture` and `Cslib.WangTile.Rectangle` (`gridOfPicture_rectangleToPicture`). Primary \
+    Springer PDF pagination and internal theorem numbering of CulikKari1997 (pp. 599–616) were \
+    not locally inspected, so internal locators remain unverified."

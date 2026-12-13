@@ -57,8 +57,12 @@ Vol. 3, Ch. 10, pp. 599–616):
   sum identity across arbitrary depth `d`.
 * `Cslib.Automata.Weighted.Series.IsAveragePreserving.eq_of_eq_on_length`: uniqueness of coarser
   resolutions from a finer resolution over an integral domain with `(|Ω| : K) ≠ 0`.
-* `Cslib.Automata.Weighted.Rep.IsAveragePreserving.series`: every average-preserving WFA realizes
-  an average-preserving series.
+* `Cslib.Automata.Weighted.Series.IsAveragePreserving.zero`, `add`, `smul`, `sum`, `shift`:
+  closure of average-preserving series under linear combinations and left shifts.
+* `Cslib.Automata.Weighted.Rep.IsAveragePreserving.series`,
+  `Cslib.Automata.Weighted.Rep.IsAveragePreserving.of_tail`: every average-preserving WFA realizes
+  an average-preserving series, and conversely any WFA whose state suffix series are all
+  average-preserving is itself average-preserving.
 * `Cslib.Automata.Weighted.Rep.applyRep_series`: WFA-realizable series are closed under
   length-preserving WFT transformations.
 * `Cslib.Automata.Weighted.Rep.compTransducer_series`,
@@ -170,6 +174,40 @@ theorem Series.IsAveragePreserving.eq_of_eq_on_length {K : Type*} [CommRing K] [
   simp only [List.length_append, List.length_ofFn]
   omega
 
+/-- The zero series is average-preserving. -/
+theorem Series.IsAveragePreserving.zero [Fintype Ω] : (0 : Series F Ω).IsAveragePreserving := by
+  intro w
+  simp
+
+/-- The sum of two average-preserving series is average-preserving. -/
+theorem Series.IsAveragePreserving.add [Fintype Ω] {f g : Series F Ω}
+    (hf : f.IsAveragePreserving) (hg : g.IsAveragePreserving) :
+    (f + g).IsAveragePreserving := by
+  intro w
+  simp only [Pi.add_apply, Finset.sum_add_distrib, hf w, hg w, mul_add]
+
+/-- Any scalar multiple of an average-preserving series is average-preserving. -/
+theorem Series.IsAveragePreserving.smul [Fintype Ω] (c : F) {f : Series F Ω}
+    (hf : f.IsAveragePreserving) : (c • f).IsAveragePreserving := by
+  intro w
+  simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hf w]
+  ring
+
+/-- Any finite sum of average-preserving series is average-preserving. -/
+theorem Series.IsAveragePreserving.sum [Fintype Ω] {ι : Type*} (s : Finset ι)
+    {f : ι → Series F Ω} (h : ∀ i ∈ s, (f i).IsAveragePreserving) :
+    (∑ i ∈ s, f i).IsAveragePreserving := by
+  intro w
+  simp only [Finset.sum_apply, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun i hi => h i hi w
+
+/-- Left word shift preserves `Series.IsAveragePreserving`. -/
+theorem Series.IsAveragePreserving.shift [Fintype Ω] (u : List Ω) {f : Series F Ω}
+    (hf : f.IsAveragePreserving) : Series.IsAveragePreserving (fun w => f (u ++ w)) := by
+  intro w
+  simpa only [List.append_assoc] using hf (u ++ w)
+
 /-- A linear representation `r` is *average-preserving* if its final vector `r.gam` is an
 eigenvector of `∑ a, r.mu a` with eigenvalue `|Ω|` ([CulikKari1997]). -/
 @[expose] def Rep.IsAveragePreserving [Fintype Ω] [Fintype Q] (r : Rep F Ω Q) : Prop :=
@@ -191,6 +229,14 @@ theorem Rep.IsAveragePreserving.series [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
   intro w
   simp only [Rep.series, ← dotProduct_sum, hr.sum_tail_append_singleton w, dotProduct_smul,
     smul_eq_mul]
+
+/-- Conversely, a linear representation whose state suffix series `fun w => r.tail w q` are all
+average-preserving satisfies `Rep.IsAveragePreserving`. -/
+theorem Rep.IsAveragePreserving.of_tail [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
+    (h : ∀ q : Q, Series.IsAveragePreserving (fun w => r.tail w q)) :
+    r.IsAveragePreserving := by
+  ext q
+  simpa [Rep.tail, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using h q []
 
 /-- The sum of two average-preserving representations is average-preserving. -/
 theorem Rep.IsAveragePreserving.add [Fintype Ω] [Fintype Q₁] [Fintype Q₂]
