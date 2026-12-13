@@ -1159,6 +1159,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.GoldreichTwise.Hypergraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Index
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Compress
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Structure
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Vals
