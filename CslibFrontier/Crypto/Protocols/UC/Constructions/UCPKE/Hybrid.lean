@@ -64,6 +64,8 @@ The admissible-tester UC emulation theorems over `PKEReplyFit` and `pkeSourcePro
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.wordPKEScheme_validPair`: equivalence of default
+  `WordPKEScheme.validPair` and bit-length equality `m₀.length == m₁.length`.
 * `Cslib.Crypto.Protocols.UC.eval_run_pkeProtocol_eq_runWith_hybrid_zero`: exact lowered endpoint
   equality between `pkeProtocol E` and `hybridOracle E 0` under `E.Correct` and `RepliesFitOn`.
 * `Cslib.Crypto.Protocols.UC.eval_run_ideal_eq_runWith_hybrid_of_queryBounded`: exact lowered
@@ -89,6 +91,19 @@ open Cslib.Probability Turing.MultiTapeTM
 share the same leakage representative `E.dummy`. -/
 @[expose] def WordPKEScheme.validPair (E : WordPKEScheme) (n : ℕ) (_pk m₀ m₁ : List Bool) : Bool :=
   E.validMsg n m₀ && E.validMsg n m₁ && (E.dummy n m₀ == E.dummy n m₁)
+
+/-- Equivalence of `({ keyGen, encrypt, decrypt } : WordPKEScheme).validPair` and bit-length
+equality `m₀.length == m₁.length`. -/
+theorem wordPKEScheme_validPair
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
+    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)} :
+    ({ keyGen, encrypt, decrypt } : WordPKEScheme).validPair =
+      fun _ _ m₀ m₁ => m₀.length == m₁.length := by
+  funext _ _ m₀ m₁
+  simp only [WordPKEScheme.validPair, Bool.true_and]
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
+  exact ⟨fun h => by simpa using congrArg List.length h, fun h => by rw [h]⟩
 
 /-- Perfect decryption correctness of `E` on all supported key pairs, valid messages, and supported
 honest-key ciphertexts. -/

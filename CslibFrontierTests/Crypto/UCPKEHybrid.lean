@@ -7,16 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 import CslibFrontier.Tactic.PolyTime
 
@@ -418,7 +410,7 @@ example (κ : ℕ) :
               table := [([false], [true, false])], encCount := 1 }
   have hhyb0 : hybridWordGame idPKE ∅ draw clk machine 0 κ = PMF.pure true := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 0 κ]
+      0 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 0 κ ∅))
         (prog (κ, [])) {} = PMF.pure (true, s4_0) := by
@@ -431,7 +423,7 @@ example (κ : ℕ) :
     rw [hr, PMF.pure_map]
   have hhyb1 : hybridWordGame idPKE ∅ draw clk machine 1 κ = PMF.pure false := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 1 κ]
+      1 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 1 κ ∅))
         (prog (κ, [])) {} = PMF.pure (false, s4_1) := by
@@ -442,8 +434,9 @@ example (κ : ℕ) :
         runWith_qStep_bind _ _ s4_1 (r := some (.ciphertext [false])) rfl (by decide)]
       exact ProbOracleComp.runWith_pure _ false s4_1
     rw [hr, PMF.pure_map]
-  have hgap := (succProbability_hybridWordGame_sub_eq idPKE_leakagePPT ∅ draw clk decBound machine
-    (fun _ _ _ ct => by simp [idPKE, decBound]) 0 κ).symm
+  have hgap := (succProbability_hybridWordGame_sub_eq idPKE ∅ draw clk decBound machine 0 κ
+    (idPKE_leakagePPT.dummy_valid κ) (idPKE_leakagePPT.dummy_idem κ)
+    (fun _ _ ct => by simp [idPKE, decBound])).symm
   rw [hhyb0, hhyb1] at hgap
   simp only [Game.coe_succProbability, PMF.pure_apply, ↓reduceIte, Bool.true_eq_false,
     ENNReal.toReal_one, ENNReal.toReal_zero, sub_zero] at hgap
@@ -532,7 +525,7 @@ example (κ : ℕ) :
   let s6_1 : HybridPKEState := { s4_1 with ready0 := some (.decryptTable [false]) }
   have hhyb0 : hybridWordGame idPKE ∅ draw clk machine 0 κ = PMF.pure true := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 0 κ]
+      0 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 0 κ ∅))
         (prog (κ, [])) {} = PMF.pure (true, s6_0) := by
@@ -545,7 +538,7 @@ example (κ : ℕ) :
     rw [hr, PMF.pure_map]
   have hhyb1 : hybridWordGame idPKE ∅ draw clk machine 1 κ = PMF.pure false := by
     rw [← eval_runWith_hybridOracle_eq_hybridWordGame idPKE ∅ draw clk machine prog
-      (fun n aux => hsaved (n, aux)) 1 κ]
+      1 κ (fun aux _ => hsaved (κ, aux))]
     simp only [draw, ProbComp.eval_pure, PMF.pure_bind]
     have hr : ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE 1 κ ∅))
         (prog (κ, [])) {} = PMF.pure (false, s6_1) := by
@@ -556,8 +549,9 @@ example (κ : ℕ) :
         runWith_qStep_bind _ _ s6_1 (r := some (.plaintext (some [true, false]))) rfl (by decide)]
       exact ProbOracleComp.runWith_pure _ false s6_1
     rw [hr, PMF.pure_map]
-  have hgap := (succProbability_hybridWordGame_sub_eq idPKE_leakagePPT ∅ draw clk decBound machine
-    (fun _ _ _ ct => by simp [idPKE, decBound]) 0 κ).symm
+  have hgap := (succProbability_hybridWordGame_sub_eq idPKE ∅ draw clk decBound machine 0 κ
+    (idPKE_leakagePPT.dummy_valid κ) (idPKE_leakagePPT.dummy_idem κ)
+    (fun _ _ ct => by simp [idPKE, decBound])).symm
   rw [hhyb0, hhyb1] at hgap
   simp only [Game.coe_succProbability, PMF.pure_apply, ↓reduceIte, Bool.true_eq_false,
     ENNReal.toReal_one, ENNReal.toReal_zero, sub_zero] at hgap

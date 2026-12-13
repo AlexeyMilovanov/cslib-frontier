@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
 import Mathlib.Tactic.NormNum.Prime
 
@@ -330,5 +331,145 @@ example :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> fun_prop
 
 end PortsAndCodecs
+
+/-! ### Concrete DDH transfer helpers over `d23` (`UCObliviousTransfer.Concrete`) -/
+
+section ConcreteDDHTransfer
+
+open scoped NNReal
+
+private abbrev dConst : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
+
+private abbrev sampleMsgs : OTMessages Bool := ⟨false, true⟩
+
+/-- Three-query corrupted-receiver environment (`C = {1}`) over `d23`: honest sender `0` submits
+`sampleMsgs`, the adversary delivers canonical key `(encode 0, encode 0)`, reads `senderCT`, and
+checks that a ciphertext pair was produced. -/
+private def corruptRecvOTEnv : PVWEnvironment := fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (0, .send sampleMsgs))
+  let pk : PVWRecvMsg := { a := sg.encode d23 0, b := sg.encode d23 0 }
+  let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inr (.inr (.inl (.deliverPK pk))))
+  let rct ← ProbOracleComp.query (spec := PVWExecSpec) (.inr (.inr (.inl .readCT)))
+  match rct with
+  | .inr (.inl (.ct (some _))) => return true
+  | _ => return false
+
+private theorem ddh_adv_zero_of_const_true {D : sg.DDHDistinguisher}
+    (hconst : ∀ κ h a b, (D κ d23 h a b).eval = PMF.pure true) (κ : ℕ) :
+    Game.advantage (sg.ddhRealGame (fun _ => PMF.pure d23) D κ)
+      (sg.ddhRandomGame (fun _ => PMF.pure d23) D κ) = 0 := by
+  have hR : sg.ddhRealGame (fun _ => PMF.pure d23) D κ = PMF.pure true := by
+    simp [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
+      ProbComp.eval_bind, hconst, PMF.bind_const]
+  have hRand : sg.ddhRandomGame (fun _ => PMF.pure d23) D κ = PMF.pure true := by
+    simp [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ddhRandomExperiment,
+      ProbComp.eval_bind, hconst, PMF.bind_const]
+  rw [hR, hRand, Game.advantage_self]
+
+private theorem pvwDDHDistinguisher_honest_const (draw : Computational.Sampler)
+    (κ : ℕ) (h a b : sg.Carrier d23) :
+    (pvwDDHDistinguisher schnorrDecodableGroups ∅ (honestPVWOTEnv sampleMsgs true) draw
+      κ d23 h a b).eval = PMF.pure true := by
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  simp only [pvwDDHDistinguisher, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_bind]
+  suffices hrun : ∀ (crs : CRSTriple) (pk₀ : PVWRecvMsg) (z : List Bool),
+      ((pvwBothHonestMachine sg d23 crs pk₀ false).run
+        (honestPVWOTEnv sampleMsgs true κ z)).eval = PMF.pure true by
+    simp only [hrun, PMF.bind_const]
+  intro crs pk₀ z
+  change Machine.closeEval
+    ((pvwBothHonestMachine sg d23 crs pk₀ false).link (honestPVWOTEnv sampleMsgs true κ z)) = _
+  simp only [Machine.link, honestPVWOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, pvwBothHonestMachine, h10, ↓reduceIte, StateT.run, pure_bind, bind_assoc,
+    Option.isNone_none, Option.isSome_some, beq_self_eq_true, Bool.and_self,
+    Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
+    Machine.closeEval_map, ProbComp.eval_pure, PMF.pure_bind,
+    PMF.map_bind, PMF.pure_map, decide_true, PMF.bind_const]
+
+private theorem pvwDDHDistinguisher_corruptRecv_const (draw : Computational.Sampler)
+    (κ : ℕ) (h u v : sg.Carrier d23) :
+    (pvwDDHDistinguisher schnorrDecodableGroups {1} corruptRecvOTEnv draw
+      κ d23 h u v).eval = PMF.pure true := by
+  have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have h11 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
+  have his : schnorrDecodableGroups.isElem (d23, sg.encode d23 0) = true :=
+    (schnorrDecodableGroups.isElem_eq_true_iff d23 _).mpr ⟨0, rfl⟩
+  simp only [pvwDDHDistinguisher, h11, ↓reduceIte, ProbComp.eval_bind]
+  suffices hrun : ∀ (crs : CRSTriple) (z : List Bool),
+      ((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {1}).run
+        (corruptRecvOTEnv κ z)).eval = PMF.pure true by
+    simp only [hrun, PMF.bind_const]
+  intro crs z
+  change Machine.closeEval
+    ((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {1}).link (corruptRecvOTEnv κ z)) = _
+  simp only [Machine.link, corruptRecvOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, pvwFixedCRSMachine, h01, h11, his, ↓reduceIte, Bool.and_self,
+    StateT.run, pure_bind, Machine.closeEval_bind, Machine.closeEval_sample,
+    Machine.closeEval_pure, Machine.closeEval_map, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map, PMF.bind_const]
+
+/-- Non-vacuous `< 1` concrete transfer checks over `d23` (`order = 11`) exercising all three
+`UCObliviousTransfer.Concrete` theorems on query-making environments (`honestPVWOTEnv` and
+`corruptRecvOTEnv`): `0` error for `C = {0}` and `C = {0, 1}`, and non-vacuous bound
+`(11 : ℝ≥0)⁻¹ < 1` for `C = {1}` and `C = ∅`. -/
+example (draw : Computational.Sampler) (κ : ℕ) :
+    (11 : ℝ≥0)⁻¹ < 1 ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {0} (honestPVWOTEnv sampleMsgs true)) draw κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (compSim (pvwOTSimIdeal schnorrDecodableGroups dConst) (dummyAdversary 2 _ _))
+            {0} (honestPVWOTEnv sampleMsgs true)) draw κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {0, 1} (honestPVWOTEnv sampleMsgs true)) draw κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (compSim (pvwOTSimIdeal schnorrDecodableGroups dConst) (dummyAdversary 2 _ _))
+            {0, 1} (honestPVWOTEnv sampleMsgs true)) draw κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {1} corruptRecvOTEnv) draw κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (compSim (pvwOTSimIdeal schnorrDecodableGroups dConst) (dummyAdversary 2 _ _))
+            {1} corruptRecvOTEnv) draw κ) ≤ (11 : ℝ≥0)⁻¹ ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) ∅ (honestPVWOTEnv sampleMsgs true)) draw κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (pvwOTSimIdeal schnorrDecodableGroups dConst) ∅
+            (honestPVWOTEnv sampleMsgs true)) draw κ) ≤ (11 : ℝ≥0)⁻¹ := by
+  let WithinDDH : ℕ → Unit → sg.DDHDistinguisher → Prop := fun n _ D =>
+    Game.advantage (sg.ddhRealGame (fun _ => PMF.pure d23) D n)
+      (sg.ddhRandomGame (fun _ => PMF.pure d23) D n) = 0
+  have hDDH : Game.IndistinguishableWithin
+      (sg.ddhRealGame fun _ => PMF.pure d23) (sg.ddhRandomGame fun _ => PMF.pure d23)
+      WithinDDH (fun _ _ => 0) := fun _ _ _ hD => hD.le
+  have h0 := pvwOTIdeal_corruptSender_indistinguishableWithin schnorrDecodableGroups dConst
+    (C := {0}) (by decide) (dummyAdversary 2 _ _) draw (fun _ (_ : Unit) _ => True)
+    κ () (honestPVWOTEnv sampleMsgs true) trivial
+  have h01 := pvwOTIdeal_corruptSender_indistinguishableWithin schnorrDecodableGroups dConst
+    (C := {0, 1}) (by decide) (dummyAdversary 2 _ _) draw (fun _ (_ : Unit) _ => True)
+    κ () (honestPVWOTEnv sampleMsgs true) trivial
+  have h1 := pvwOTIdeal_indistinguishableWithin_of_reduction_within schnorrDecodableGroups dConst
+    {1} (dummyAdversary 2 _ _) draw hDDH (fun _ (_ : Unit) Z => Z = corruptRecvOTEnv)
+    (fun _ _ => ())
+    (fun _ n _ Z hZ => by
+      subst hZ
+      rw [absorbAdversary_dummy]
+      exact ddh_adv_zero_of_const_true (pvwDDHDistinguisher_corruptRecv_const draw) n)
+    κ () corruptRecvOTEnv rfl
+  have hEmpty := pvwOTIdeal_dummy_indistinguishableWithin_of_reduction_within
+    schnorrDecodableGroups dConst ∅ draw hDDH
+    (fun _ (_ : Unit) Z => Z = honestPVWOTEnv sampleMsgs true) (fun _ _ => ())
+    (fun _ n _ Z hZ => by
+      subst hZ
+      exact ddh_adv_zero_of_const_true (pvwDDHDistinguisher_honest_const draw) n)
+    κ () (honestPVWOTEnv sampleMsgs true) rfl
+  have hord : sg.order d23 = 11 := rfl
+  refine ⟨by norm_num, le_antisymm h0 zero_le, le_antisymm h01 zero_le, ?_, ?_⟩
+  · simpa [dConst, hord, show ¬ (0 : Fin 2) ∈ ({1} : Finset (Fin 2)) from by decide] using h1
+  · simpa [dConst, hord, Finset.notMem_empty] using hEmpty
+
+end ConcreteDDHTransfer
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer
