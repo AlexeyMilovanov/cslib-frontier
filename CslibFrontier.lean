@@ -1640,6 +1640,7 @@ public import CslibFrontier.MachineLearning.PACLearning.Compression.Agnostic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.DualCertificate
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.Basic
 public import CslibFrontier.Crypto.Computational.BBGHIBE
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyWidths
 public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.Probability.PMF.WithoutReplacement
 public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
