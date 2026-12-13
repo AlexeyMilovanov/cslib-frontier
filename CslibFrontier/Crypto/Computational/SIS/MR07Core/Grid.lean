@@ -39,6 +39,8 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction ([MicciancioRegev2007], §
 
 * `Cslib.Crypto.SIS.MR07.isZLattice_intLattice`, `finrank_intLattice`, `isZLattice_gridLattice`:
   full-rank `ℤ`-lattice instances and ambient rank equality.
+* `Cslib.Crypto.SIS.MR07.mem_intLattice_iff`, `mem_dual_intLattice_iff`, `mem_gridLattice_iff`:
+  primal, dual, and fine-grid basis membership characterizations.
 * `Cslib.Crypto.SIS.MR07.gaussianMass_dual_gridLattice_le`: dual-mass monotonicity from
   `intLattice B` to `gridLattice n q`.
 * `Cslib.Crypto.SIS.MR07.modParallelepiped_idemp`, `modParallelepiped_mem_of_le`,
@@ -255,6 +257,24 @@ theorem mem_intLattice_iff (B : Matrix (Fin n) (Fin n) ℤ) (x : EuclideanSpace 
     ext i
     simp [intCol, Matrix.mulVec, dotProduct, mul_comm]
   rw [eq_comm, hsum]
+
+/-- Dual-lattice basis characterization: for any full-rank integer matrix `B`, the inner-product
+dual `(intLattice B)*` consists precisely of `(matR B)⁻¹ᵀ *ᵥ c` for `c : Fin n → ℤ`. -/
+theorem mem_dual_intLattice_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
+    (x : EuclideanSpace ℝ (Fin n)) :
+    x ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B) ↔
+      ∃ c : Fin n → ℤ, WithLp.ofLp x = (matR B)⁻¹ᵀ *ᵥ fun j => (c j : ℝ) := by
+  rw [show intLattice B =
+        Submodule.span ℤ (Set.range fun j : Fin n => WithLp.toLp 2 fun i => matR B i j) from rfl,
+    ZLattice.dualSubmodule_span_matrix_cols (B := matR B) (isUnit_matR_det hB).ne_zero,
+    Submodule.mem_span_range_iff_exists_fun]
+  refine exists_congr fun c => ?_
+  have hsum : WithLp.toLp 2 ((matR B)⁻¹ᵀ *ᵥ fun j => (c j : ℝ)) =
+      ∑ j : Fin n, c j • WithLp.toLp 2 fun i => (matR B)⁻¹ᵀ i j := by
+    ext i
+    simp [Matrix.mulVec, dotProduct, mul_comm]
+  rw [← hsum, eq_comm]
+  exact ⟨congrArg WithLp.ofLp, fun h => by ext i; exact congrFun h i⟩
 
 /-- Characterization of membership in `gridLattice n q`. -/
 theorem mem_gridLattice_iff {q : ℕ} (x : EuclideanSpace ℝ (Fin n)) :

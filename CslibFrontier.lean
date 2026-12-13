@@ -10579,6 +10579,7 @@ public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Window
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Positions
 public import CslibFrontier.Crypto.Protocols.MPC.Malicious
@@ -16751,6 +16752,7 @@ public import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.SublinearAverageCase
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoefficientSign
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeFreeLabel
+public import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 public import CslibFrontier.Computability.PropertyTesting.LinearityLowerBound
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Overmars
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel

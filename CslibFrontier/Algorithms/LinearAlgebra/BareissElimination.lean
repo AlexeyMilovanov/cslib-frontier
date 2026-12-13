@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
-public import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import CslibFrontier.Foundations.Data.Rat.Basic
+public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.List
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.NodupEquivFin
-import Mathlib.LinearAlgebra.Matrix.Diagonal
-import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -59,7 +57,9 @@ equivalent to the minor-scaled Bareiss–Jordan matrix `Matrix.bareissMatrix` fr
 * `rationalElim_spec`, `ratRref_isReducedRowEchelon`, `ratRank_eq`: `rationalElim` produces a
   genuine `Matrix.IsPivotedBy` / `Matrix.IsReducedRowEchelon` matrix over `ℚ` preserving row space
   and rank, with linearly independent spanning row and kernel bases.
-* `ratSolve_spec`: `ratSolve` returns a canonical solution vector iff `A *ᵥ x = b` is consistent.
+* `ratSolve_spec`, `ratSolve_ofMatrix_eq_inv_mulVec`: `ratSolve` returns a canonical solution
+  vector iff `A *ᵥ x = b` is consistent, and returns `some (List.ofFn (M⁻¹ *ᵥ b))` for invertible
+  `M`.
 * `bareissInv_entry_bound`, `size_stageEntryBound_le`, `rationalElim_entry_bounds`,
   `ratSolve_entry_bounds`: polynomial Hadamard/factorial entry magnitude and `Nat.size`
   bit-length bounds for all intermediate states and rational outputs.
@@ -975,6 +975,31 @@ theorem ratSolve_spec (sys : LinearSystemInput) :
   · split_ifs with hcons
     · exact ⟨False.elim, fun h => h ⟨_, hsolved hcons⟩⟩
     · exact ⟨fun _ hex => hcons (hcons_of hex), fun _ => rfl⟩
+
+/-- For an invertible rational square matrix `M`, `ratSolve` on `(RowTable.ofMatrix M, rhs)`
+returns `some (List.ofFn (M⁻¹ *ᵥ fun r => rhs.getD r.val 0))`. -/
+theorem ratSolve_ofMatrix_eq_inv_mulVec {n : ℕ} (M : Matrix (Fin n) (Fin n) ℚ)
+    (hM : M.det ≠ 0) (rhs : List ℚ) :
+    (ratSolve ⟨RowTable.ofMatrix M, rhs⟩).solution =
+      some (List.ofFn (M⁻¹ *ᵥ fun r : Fin n => rhs.getD r.val 0)) := by
+  have hunit : IsUnit M.det := isUnit_iff_ne_zero.mpr hM
+  have hto : (RowTable.ofMatrix M).toMatrix = M := RowTable.toMatrix_ofMatrix M
+  have hspec := ratSolve_spec ⟨RowTable.ofMatrix M, rhs⟩
+  dsimp only [RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix] at hspec
+  have hcons : ∃ x : Fin n → ℚ, M *ᵥ x = fun r : Fin n => rhs.getD r.val 0 :=
+    ⟨M⁻¹ *ᵥ _, by rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv M hunit, Matrix.one_mulVec]⟩
+  obtain ⟨sol, hsol⟩ := Option.ne_none_iff_exists'.mp fun hnone =>
+    (hspec.2.mp hnone) (by rwa [hto])
+  have hlen : sol.length = n := (hspec.1 sol hsol).1
+  have hmul : M *ᵥ (fun j : Fin n => sol.getD j.val 0) = fun i : Fin n => rhs.getD i.val 0 :=
+    hto ▸ (hspec.1 sol hsol).2
+  have h : (fun j : Fin n => sol.getD j.val 0) = M⁻¹ *ᵥ fun i : Fin n => rhs.getD i.val 0 := by
+    have := congrArg (M⁻¹ *ᵥ ·) hmul
+    rwa [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M hunit, Matrix.one_mulVec] at this
+  rw [hsol]
+  congr 1
+  refine List.ext_getElem (by simp [hlen]) fun j hj _ => ?_
+  simpa only [List.getElem_ofFn, List.getD_eq_getElem sol 0 hj] using congrFun h ⟨j, hlen ▸ hj⟩
 
 end ScaleAndCorrectness
 
