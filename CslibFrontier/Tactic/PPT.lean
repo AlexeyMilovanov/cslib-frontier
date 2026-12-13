@@ -357,70 +357,44 @@ private meta def unfoldOracleParameter : TacticM Unit := withMainContext do
 /-- Whether `type` is an oracle PPT goal (possibly under binders or conjunctions) whose `List.take`
 reply prefixes must not be rewritten by `@[simp]` lemmas such as `Functor.map_map` or
 `bind_map_left`. -/
-private meta partial def hasOraclePPTGoal (type : Expr) : Bool :=
-  match type.consumeMData with
-  | .forallE _ _ body _ => hasOraclePPTGoal body
-  | .letE _ _ _ body _ => hasOraclePPTGoal body
-  | e =>
-    if e.isAppOfArity ``And 2 then
-      hasOraclePPTGoal e.getAppArgs[0]! || hasOraclePPTGoal e.getAppArgs[1]!
-    else
-      let fn := e.getAppFn
-      fn.isConstOf ``IsOraclePPTOn || fn.isConstOf `Cslib.Probability.IsOraclePPT
+private meta def hasOraclePPTGoal (type : Expr) : Bool :=
+  Cslib.Tactic.PolyTime.Internal.hasGoalHead (fun n =>
+    n == ``IsOraclePPTOn || n == `Cslib.Probability.IsOraclePPT) type
 
-/-- Delegate a non-oracle subgoal to a `PolyTime` `TacticM Unit` rule identified by suffix. -/
-private meta def runNonOraclePolyTimeSimp (suffix : Name) : Aesop.RuleTac := fun input =>
+/-- Delegate a non-oracle subgoal to the `PolyTime` `TacticM Unit` rule `decl`. -/
+private meta def runNonOraclePolyTimeSimp (decl : Name) : Aesop.RuleTac := fun input =>
   input.goal.withContext do
     if hasOraclePPTGoal (← instantiateMVars (← input.goal.getType)) then
       throwError "oracle PPT goals preserve query structure"
-    let (ext, _, _, _, _) ← Aesop.Frontend.getGlobalRuleSetData `PolyTime
-    let state := ext.getState (← getEnv)
-    let some decl := state.ruleNames.foldl (init := none) fun found name _ =>
-        if suffix.isSuffixOf name then some name else found
-      | throwError "expected PolyTime rule `{suffix}`"
     Aesop.RuleTac.tacticM decl input
 
 /-- `PolyTime` normalization simp skipped on oracle PPT goals so charged queries stay intact. -/
 meta def Internal.nonOracleNormSimp : Aesop.RuleTac :=
-  runNonOraclePolyTimeSimp `polytimeNormSimp
+  runNonOraclePolyTimeSimp ``Cslib.Tactic.PolyTime.Internal.polytimeNormSimp
 
 /-- `PolyTime` fallback simp skipped on oracle PPT goals so charged queries stay intact. -/
 meta def Internal.nonOracleSimpFallback : Aesop.RuleTac :=
-  runNonOraclePolyTimeSimp `polytimeSimpFallback
+  runNonOraclePolyTimeSimp ``Cslib.Tactic.PolyTime.Internal.polytimeSimpFallback
 
 /-- Guard `PolyTime`'s custom simp rules against rewriting oracle PPT goals during oracle search,
 while keeping full normalization on deterministic, closed PPT and arithmetic side goals. -/
 private meta def oraclePolyTimeEnvironment (env : Environment) : MetaM Environment := do
   let (ext, _, _, _, _) ← Aesop.Frontend.getGlobalRuleSetData `PolyTime
   let state := ext.getState env
-  let initNorm := (({} : Aesop.Index Aesop.NormRuleInfo), ({} : Std.HashSet Aesop.RuleName))
-  let (normRules, matchedNorm) := state.normRules.fold (init := initNorm)
-    fun (index, matched) rule =>
-      let isTarget := (`polytimeNormSimp).isSuffixOf rule.name.name
-      let matched := if isTarget then matched.insert rule.name else matched
-      let rule := if isTarget then
-        { rule with tac := .ruleTac ``Internal.nonOracleNormSimp } else rule
-      (index.add rule rule.indexingMode, matched)
-  unless matchedNorm.size == 1 do throwError "expected one PolyTime norm simp rule"
-  let initUnsafe := (({} : Aesop.Index Aesop.UnsafeRuleInfo), ({} : Std.HashSet Aesop.RuleName))
-  let (unsafeRules, matchedUnsafe) := state.unsafeRules.fold (init := initUnsafe)
-    fun (index, matched) rule =>
-      let isTarget := (`polytimeSimpFallback).isSuffixOf rule.name.name
-      let matched := if isTarget then matched.insert rule.name else matched
-      let rule := if isTarget then
-        { rule with tac := .ruleTac ``Internal.nonOracleSimpFallback } else rule
-      (index.add rule rule.indexingMode, matched)
-  unless matchedUnsafe.size == 1 do throwError "expected one PolyTime fallback simp rule"
+  let normRules ← Cslib.Tactic.PolyTime.Internal.patchUniqueRuleTac state.normRules
+    (fun rule => rule.name.name == ``Cslib.Tactic.PolyTime.Internal.polytimeNormSimp)
+    ``Internal.nonOracleNormSimp
+    "expected one PolyTime norm simp rule"
+  let unsafeRules ← Cslib.Tactic.PolyTime.Internal.patchUniqueRuleTac state.unsafeRules
+    (fun rule => rule.name.name == ``Cslib.Tactic.PolyTime.Internal.polytimeSimpFallback)
+    ``Internal.nonOracleSimpFallback
+    "expected one PolyTime fallback simp rule"
   return Cslib.Tactic.modifyLocalScopedState ext env fun state =>
     { state with normRules, unsafeRules }
 
-/-- Mark the PPT predicates irreducible in the search's environment copy. When a rule, certificate
-or hypothesis fails to match an `IsPPTOn` or `IsOraclePPTOn` goal on its arguments, unification
-otherwise compares the two machine-realization statements and unfolds their output distributions.
-Every other definition unfolds as before, so encodings and programs still match. -/
-private meta def foldedPredicateEnvironment (env : Environment) : Environment :=
-  Cslib.Tactic.modifyLocalScopedState reducibilityExtraExt env fun status =>
-    (status.insert ``IsPPTOn .irreducible).insert ``IsOraclePPTOn .irreducible
+/-- PPT predicates kept irreducible during search so unification does not unfold machine
+realizations when a rule, certificate, or hypothesis fails to match on its arguments. -/
+private meta def foldedPPTPredicates : Array Name := #[``IsPPTOn, ``IsOraclePPTOn]
 
 /-- Certify a closed or oracle probabilistic program using proved sampling, composition and
 deterministic rules. Goals may be `IsPPTOn`, `IsPPT`, `IsOraclePPTOn` or `IsOraclePPT`.
@@ -456,9 +430,9 @@ built-in `norm simp` disabled so monad-map fusion does not rewrite encoded sampl
   unfoldOracleParameter
   let oracle := hasOraclePPTGoal (← instantiateMVars (← getMainTarget))
   Cslib.Tactic.PolyTime.Internal.withFailureHint "ppt" <|
-      Cslib.Tactic.PolyTime.Internal.withPlainRuleMemo do
-    let env := foldedPredicateEnvironment (← getEnv)
-    withEnv env <| Cslib.Tactic.withEncodingGuard <|
+      Cslib.Tactic.PolyTime.Internal.withPlainRuleMemo <|
+      Cslib.Tactic.withIrreducibleConsts foldedPPTPredicates <|
+      Cslib.Tactic.withEncodingGuard <|
       Cslib.Tactic.PolyTime.Internal.withFunPropFastPath pptFastEligible
           (fun ranRoot => do
             ranRoot.set true

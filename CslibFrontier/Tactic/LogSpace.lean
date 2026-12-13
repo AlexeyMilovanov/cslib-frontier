@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.CertificatePreparation
 public import CslibFrontier.Tactic.LogSpace.Init
-public import CslibFrontier.Tactic.PolyTime.Init
+public import CslibFrontier.Tactic.PolyTime.CertificateRules
 
 /-!
 # Synthesizing bounded logspace computations
@@ -154,7 +154,7 @@ syntax (name := logspaceTactic) "logspace" (" [" ident,* "]")? : tactic
 open Lean Meta Elab Tactic in
 elab_rules : tactic
   | `(tactic| logspace $[[$defs,*]]?) => withMainContext do
-    let target := (← instantiateMVars (← getMainTarget)).consumeMData
+    let target := Cslib.Tactic.stripLets (← instantiateMVars (← getMainTarget))
     unless target.isAppOf ``Turing.MultiTapeTM.ComputableInLogSpace do
       throwError "logspace expects a goal `ComputableInLogSpace f encIn encOut`, \
         got{indentExpr target}"

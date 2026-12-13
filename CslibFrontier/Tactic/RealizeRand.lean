@@ -228,9 +228,7 @@ private partial def tryRandCall (ctx : Ctx) (env : Env) (d : Expr) (atoms : Arra
     (body : Expr) (output? : Option Expr) : TermElabM (Option ROut) := do
   for (cert, args) in ← localCerts ``RealizesRand 11 ctx.basis do
     if let some out ← tryBacktrack? (do
-      -- `matchMethodCall` reads the environment type at index 2 and the client at index 5.
-      let certArgs := #[args[2]!, args[3]!, args[0]!, args[1]!, args[4]!, args[5]!]
-      let some arg ← matchMethodCall certArgs body | return none
+      let some arg ← matchMethodCall args[0]! args[5]! body | return none
       if let some o := output? then
         unless ← isDefEq o args[7]! do return none
       let enc := args[6]!
@@ -272,13 +270,7 @@ def elabRealizeRand (historyName? : Option Name) : TacticM Unit := withMainConte
   let p := args[5]!
   let input := args[6]!
   let output := args[7]!
-  let k ← encodingWidth input
-  let exact ← withNewMCtxDepth (isDefEq B (mkConst ``Cslib.WordRAM.Basis.exact))
-  let standard ← withNewMCtxDepth (isDefEq B (mkConst ``Cslib.WordRAM.Basis.standard))
-  let atoms ← withLocalDeclD `d δ fun d => do
-    (← encodingAtoms input d k).mapM (mkLambdaFVars #[d] ·)
-  let env : Env := { ty := δ, k, input, atoms }
-  let ctx : Ctx := { comb := unboundedCombinators, basis := B, exact, standard }
+  let (env, ctx) ← mkInitialEnvCtx unboundedCombinators δ B input
   let out ← Term.withSynthesize <| realizeR ctx env p (some output)
   let proof ← instantiateMVars out.proof
   let g ← goal.assert `hcert (← inferType proof) proof
@@ -298,26 +290,10 @@ def elabRealizeRand (historyName? : Option Name) : TacticM Unit := withMainConte
   -- the same presentation as the deterministic entry: conditions common to both branches of an
   -- `if` once, named projections, and conditions closed by numerals or by the domain `h`
   let hoist ← realizeOption realize.hoistBranchGoals
-  let domain ← (← getGoals).flatMapM fun g => liftMetaM (splitDomain g hoist)
-  let domain ← domain.mapM fun g => g.withContext do
-    g.replaceTargetDefEq (← normalizeEntryExpr (← g.getType))
-  -- with `realize.closeNumerals`, a support-quantified condition `∀ a s', … → True` (a
-  -- continuation without a domain) is closed
   let closeTrivial ← randOption realize.closeNumerals
-  let domain ← domain.filterM fun g => g.withContext do
-    let t ← instantiateMVars (← g.getType)
-    if closeTrivial && t.isForall && t.getForallBody.isConstOf ``True then
-      let pf ← forallTelescope t fun xs _ => mkLambdaFVars xs (mkConst ``True.intro)
-      g.assign pf
-      return false
-    return true
   let fromDomain ← randOption realize.closeFromDomain
-  let domain ← domain.filterM fun g => do
-    -- (a nested `←` would run the closers unconditionally)
-    if closeTrivial then if ← liftMetaM (closeNumeral g) then return false
-    if fromDomain then if ← liftMetaM (closeFromDomain g) then return false
-    return true
-  let kept ← dedupDomainGoals domain
+  let kept ← finishDomainGoals hoist closeTrivial fromDomain
+    (normalizeTargets := true) (closeForallTrue := true)
   let mut grades : Array MVarId := #[]
   for g in [gt, gc] do
     -- grades with named projections too (`e.replicas`, not `e.2`)

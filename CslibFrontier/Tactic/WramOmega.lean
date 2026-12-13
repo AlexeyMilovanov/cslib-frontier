@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Tactic.WramOmega.Init
+public meta import CslibFrontier.Tactic.WramOmega.Arith
 public meta import CslibFrontier.Tactic.WramOmega.Prove
 public meta import Lean.Elab.Tactic.Omega
 
@@ -62,35 +63,6 @@ register_option linter.unnecessaryWramOmega : Bool := {
   descr := "warn when `wram_omega` unfolds no `@[wram_arith]` definition: `omega` proves the goal"
 }
 
-/-- Whether `omega` compares numbers of type `α`. -/
-private def isNumberType (α : Expr) : Bool :=
-  α.isConstOf ``Nat || α.isConstOf ``Int || α.isAppOfArity ``Fin 1
-
-/-- Whether `omega` reads a hypothesis of type `type` once the tagged predicates are unfolded: a
-comparison of numbers, a tagged predicate, or a propositional combination that contains one. -/
-private partial def isArithmetic (tagged : NameMap Kind) (type : Expr) : Bool :=
-  match_expr type with
-  | Eq α _ _ => isNumberType α
-  | Ne α _ _ => isNumberType α
-  | LE.le α _ _ _ => isNumberType α
-  | LT.lt α _ _ _ => isNumberType α
-  | GE.ge α _ _ _ => isNumberType α
-  | GT.gt α _ _ _ => isNumberType α
-  | Dvd.dvd α _ _ _ => isNumberType α
-  | Not p => isArithmetic tagged p
-  | And p q => isArithmetic tagged p || isArithmetic tagged q
-  | Or p q => isArithmetic tagged p || isArithmetic tagged q
-  | Iff p q => isArithmetic tagged p || isArithmetic tagged q
-  | _ =>
-    match type with
-    | .forallE _ p q _ =>
-      !q.hasLooseBVars && (isArithmetic tagged p || isArithmetic tagged q)
-    | .mdata _ b => isArithmetic tagged b
-    | _ =>
-      match type.getAppFn with
-      | .const name _ => tagged.find? name == some .predicate
-      | _ => false
-
 /-- What `wram_omega` unfolds. -/
 private structure Context where
   /-- The active `@[wram_arith]` definitions. -/
@@ -132,28 +104,6 @@ private def localDefinitions (tagged : NameMap Kind) : MetaM (FVarIdSet × FVarI
     if ctx.mentions (← instantiateMVars value) then
       ctx := { ctx with locals := ctx.locals.insert d.fvarId }
   return (ctx.locals, all)
-
-/-- `e` with the reducible definitions at its head unfolded. Unlike `whnfR`, this accepts a term
-under binders, where bound variables are loose. -/
-private partial def unfoldReducibleHead (e : Expr) : MetaM Expr := do
-  let .const name us := e.getAppFn | return e
-  unless ← isReducible name do return e
-  let info ← getConstInfo name
-  unless info.hasValue && info.levelParams.length == us.length do return e
-  unfoldReducibleHead ((← instantiateValueLevelParams info us).betaRev e.getAppRevArgs)
-
-/-- `t` with a field read from a constructor, as in `(Block.mk base n).base`, replaced by its
-value. A tagged definition over a structure reads its fields, and `omega` does not reduce them. The
-structure may be an abbreviation of a constructor application, as `L.keys` for
-`abbrev keys (L : Layout) : Block := ⟨L.base, L.n⟩`. -/
-private def reduceField? (t : Expr) : MetaM (Option Expr) := do
-  let .const name _ := t.getAppFn | return none
-  let some info ← getProjectionFnInfo? name | return none
-  if info.fromClass then return none
-  let args := t.getAppArgs
-  let some struct := args[info.numParams]? | return none
-  let some field ← projectCore? (← unfoldReducibleHead struct) info.i | return none
-  return some (mkAppN field (args.extract (info.numParams + 1) args.size))
 
 /-- Unfold in `e` the tagged definitions, those in their bodies, and the local definitions of the
 context, read the fields of constructors, and reduce the `let`s that remain. -/
@@ -261,12 +211,8 @@ private def powerFacts : UnfoldM (Array Expr) :=
   return (← get).powers.toArray.map fun t => mkApp (mkConst ``Nat.two_pow_pos) t.appArg!
 
 /-- Whether `omega` reads a hypothesis of type `type`, up to unfolding reducible definitions. -/
-private def readByOmega (type : Expr) : UnfoldM Bool := do
-  let tagged := (← read).tagged
-  if isArithmetic tagged type then return true
-  let .const name _ := type.getAppFn | return false
-  unless ← isReducible name do return false
-  return isArithmetic tagged (← whnfR type)
+private def readByOmegaCtx (type : Expr) : UnfoldM Bool := do
+  readByOmega (← read).tagged type
 
 /-- Close the goal `g` with `omega`, run on `facts` and on the hypotheses other than `replaced`.
 When `omega` fails, the state is restored and its error is returned. -/
@@ -354,7 +300,7 @@ elab_rules : tactic
         let mono₁Candidates := (← get).monoPowers
         if mono₁Candidates.size ≥ 2 then
           let savedMono₁ ← Meta.saveState
-          let hyps₁ ← (← getLocalHyps).filterM fun h => do readByOmega (← inferType h)
+          let hyps₁ ← (← getLocalHyps).filterM fun h => do readByOmegaCtx (← inferType h)
           let mono₁ ← powerMonoFacts mono₁Candidates mono₁Candidates.size
             (hyps₁ ++ facts ++ pos₁).toList
           if !mono₁.isEmpty then
@@ -373,7 +319,7 @@ elab_rules : tactic
           for d in ← getLCtx do
             if d.isImplementationDetail then continue
             let type ← instantiateMVars d.type
-            unless ← readByOmega type do continue
+            unless ← readByOmegaCtx type do continue
             if ctx.mentions type then
               let type ← unfoldTagged type
               recordPowers type
@@ -421,9 +367,7 @@ def tryProve (g : MVarId) (maxHeartbeats : ℕ := 20000) (extra : Array Expr := 
   let saved ← saveState
   let ok ← g.withContext do
     let tgt ← instantiateMVars (← g.getType)
-    let tgtArith ← if isArithmetic tagged tgt then pure true else do
-      let .const name _ := tgt.getAppFn | pure false
-      if ← isReducible name then pure (isArithmetic tagged (← whnfR tgt)) else pure false
+    let tgtArith ← readByOmega tagged tgt
     unless tgtArith do return false
     let (locals, allLocals) ← localDefinitions tagged
     let hasTagOrPow (e : Expr) : Bool :=
@@ -471,7 +415,7 @@ def tryProve (g : MVarId) (maxHeartbeats : ℕ := 20000) (extra : Array Expr := 
           for d in ← getLCtx do
             if d.isImplementationDetail then continue
             let type ← instantiateMVars d.type
-            unless ← readByOmega type do continue
+            unless ← readByOmegaCtx type do continue
             if ctx.mentions type then
               let type ← unfoldTagged type
               recordPowers type
