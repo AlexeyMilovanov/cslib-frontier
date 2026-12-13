@@ -223,7 +223,7 @@ theorem NPMVWithOracle.exists_FNPWithOracle {R : α → List Bool → Prop}
     obtain ⟨c, hc⟩ := this
     have hw' := hp x w hw
     have hc' := hq _ _ hc
-    simp only [length_encProd, encBits, Function.Embedding.refl_apply] at hc'
+    simp only [length_encProd, encBits_apply] at hc'
     have hmono := q.eval_mono (show 2 * (enc x).length + 1 + w.length ≤
       2 * (enc x).length + 1 + p.eval (enc x).length by omega)
     refine ⟨delimit w ++ c, ⟨?_, by simpa [undelimit_delimit_append,
@@ -280,9 +280,9 @@ private theorem exists_firstBit_verifier {R : List Bool → List Bool → Prop}
     · have : (firstBitCert w).length ≤ (2 * q + 2).eval x.length := by
         simp only [firstBitCert, List.length_cons, length_delimit, Polynomial.eval_add,
           Polynomial.eval_mul, Polynomial.eval_ofNat]
-        simp only [encBits, Function.Embedding.refl_apply] at hwq
+        simp only [encBits_apply] at hwq
         omega
-      simp only [encBits, Function.Embedding.refl_apply, List.length_append,
+      simp only [encBits_apply, List.length_append,
         List.length_replicate]
       omega
     · simp only [certSolution_firstBitCert_append, Bool.and_eq_true, beq_iff_eq]
@@ -432,7 +432,7 @@ theorem propositionQ'_iff_NPbV :
       refine mem_FNPWithOracle.2 ⟨⟨1 + q.comp (2 * Polynomial.X + 2), fun x z ⟨hz, hc⟩ => ?_⟩,
         fun xz => !xz.2.isEmpty && VH ((xz.1, [xz.2.headD false]), xz.2.tail), ?_, fun x z => ?_⟩
       · have hc' := hq _ _ hc
-        simp only [encBits, Function.Embedding.refl_apply, length_encProd, List.length_singleton,
+        simp only [encBits_apply, length_encProd, List.length_singleton,
           List.length_tail] at hc' ⊢
         simp only [Polynomial.eval_add, Polynomial.eval_one, Polynomial.eval_comp,
           Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X]
@@ -470,7 +470,7 @@ theorem propositionQ'_iff_NPbV :
         fun xus => decide (xus.1.2.length = 1) && W (xus.1.1, xus.2) &&
           (xus.2.isEmpty || decide (xus.2.take 1 = xus.1.2)), ?_, fun xu s => ?_⟩
       · refine (hp _ _ hs).trans (p.eval_mono ?_)
-        simp only [encBits, Function.Embedding.refl_apply, length_encProd]
+        simp only [encBits_apply, length_encProd]
         omega
       · exact (hW.preprocess (input := encProd (encProd encBits encBits) encBits)
           (g := fun xus : (List Bool × List Bool) × List Bool => (xus.1.1, xus.2))

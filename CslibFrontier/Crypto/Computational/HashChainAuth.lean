@@ -135,7 +135,7 @@ private theorem computableInPolyTime_iter_length_eq {α : Type} {enc : α ↪ Li
     (hx : ComputableInPolyTime x enc encBits) :
     ComputableInPolyTime (fun a => f^[k a] (x a)) enc encBits :=
   ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) hk hx hf
-    (fun _ => by simp [encBits, hlen])
+    (fun _ => by simp [hlen])
 
 section PolyTime
 

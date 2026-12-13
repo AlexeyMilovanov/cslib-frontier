@@ -126,7 +126,7 @@ theorem runWith_lowerWith_limit_three :
   intro q s x hx
   simp only [tripleOracle, PMF.support_pure, Set.mem_singleton_iff] at hx
   rcases hx with rfl
-  simp [tripleInterface, WordInterface.net, bitsPort, encBits]
+  simp [tripleInterface, WordInterface.net, bitsPort, encBits_apply]
 
 end TruncationWitness
 

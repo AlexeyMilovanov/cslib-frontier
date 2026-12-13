@@ -68,12 +68,12 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
     | succ k ih =>
       refine (((of_linear (.of_tail (f := List.tail) (encIn := encBits) (encMid := encBits)
         fun _ => rfl)).comp ih).of_enc_eq (g := fun s => (dropDelimited (encS s)).drop (k + 1))
-        fun s => by simp [encBits]).mono 2 (fun s => ?_) (fun s => ?_) <;>
+        fun s => by simp).mono 2 (fun s => ?_) (fun s => ?_) <;>
       · have : ((dropDelimited (encS s)).drop k).length ≤ (encS s).length := by
           obtain ⟨u, hs, -⟩ := hh s
           rw [hs, dropDelimited_delimit_append, List.length_drop, List.length_append]
           omega
-        simp only [encBits, Function.Embedding.refl_apply]
+        simp only [encBits_apply]
         omega
   have h₂ : ComputableInO (fun s => (h s).2) encS encA (fun s => (encS s).length)
       (fun s => (encS s).length) :=

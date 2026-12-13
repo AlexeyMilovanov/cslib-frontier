@@ -146,7 +146,7 @@ theorem ComputableInPolySpaceWithOracle.comp_embedding {A : Set (List Bool)}
   obtain ⟨c, d, hS_le⟩ := hS.exists_le
   refine ⟨k, State, hfin, machine, fun a => S (enc a),
     PolyBounded.of_forall_le c d (fun a => hS_le (enc a)), fun a => ?_⟩
-  simpa only [encBits, Function.Embedding.refl_apply] using hrun (enc a)
+  simpa only [encBits_apply] using hrun (enc a)
 
 /-! ### Unrelativized lower bound and `PSPACE`-oracle upper bound -/
 

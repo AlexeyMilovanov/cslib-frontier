@@ -470,7 +470,7 @@ theorem query_take_pair [Finite Operation] (op : Operation) :
           (op, request.1)) :=
   of_computesTidily (queryTakePTM op) fun request =>
     (runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.congr fun _ _ _ => by
-      simp only [encBits, Function.Embedding.coe_refl, id_map]
+      simp only [coe_encBits, id_map]
 
 -- Unconditional `ComputesOracleInTimeOn.bind` at `2 * t₁ a + t₂' a + 4` does not hold because
 -- `ComputesOracleInTimeOn` allows `m₁` to halt with unsubmitted symbols in `queryBuffer`, which
@@ -690,7 +690,7 @@ theorem computesOracleInTimeOn_iff_encoded {Operation α β : Type} [DecidableEq
     {program : α → FunctionOracleComp Operation β} :
     ComputesOracleInTimeOn input output t program ↔
       ComputesOracleInTimeOn input encBits t (fun a => output <$> program a) := by
-  simp only [ComputesOracleInTimeOn, encBits, Function.Embedding.coe_refl, id_map]
+  simp only [ComputesOracleInTimeOn, coe_encBits, id_map]
 
 /-- Lift a closed halting realization to an open oracle realization via `ProbOracleComp.sample`,
 preserving the exact step schedule `t`. -/

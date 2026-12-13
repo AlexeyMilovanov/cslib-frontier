@@ -54,7 +54,7 @@ theorem bits_ofBits (w : List Bool) : (ofBits w).bits = w.rdropWhile (!·) := by
       by_cases h₀ : ofBits w = 0
       · obtain rfl : b = true := by simpa [h₀] using h
         simp [h₀, List.rdropWhile_singleton]
-      · simp only [Nat.bits_eq_nil_iff, h₀, ↓reduceIte]
+      · simp only [Nat.bits_eq_nil, h₀, ↓reduceIte]
         rfl
 
 /-- A word read as a number has at most as many binary digits as the word. -/

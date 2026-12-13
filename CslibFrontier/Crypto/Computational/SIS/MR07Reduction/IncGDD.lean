@@ -445,7 +445,7 @@ private theorem isPPTOn_callSISSolver {P : SISParams} (hP : MR07ParamPolyTime P)
       (fun x => List.ofFn <$> F x.secParam x.matrix) := by
     obtain ⟨k, State, hfin, tm, c, d, hrun⟩ := hF
     refine ⟨k, State, hfin, tm, c, d, fun x => ?_⟩
-    simpa only [SIS.encodeVec, encBits, Function.Embedding.refl_apply,
+    simpa only [SIS.encodeVec, encBits_apply,
       ProbComp.eval_map, PMF.map_comp, Function.comp_def] using hrun x
   exact (hF_list.preprocess (makeSISInput_polytime hP)).congr fun _ => rfl
 

@@ -268,7 +268,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
       (fun final => encode (0, (a, final)))
   have hprep_tidy (a : α) :
       prepM.ComputesTidily (input a) (tp a) (ProbOracleComp.sample (pure (start a))) := by
-    simpa only [encBits, Function.Embedding.coe_refl, id_eq, map_pure, Function.comp_apply,
+    simpa only [coe_encBits, id_eq, map_pure, Function.comp_apply,
       ProbOracleComp.sample_pure] using hprepM a
   have hword_len {a : α} {c n : ℕ} {state : σ} (hc : c ≤ count a) (hn : n ≤ count a)
       (hs : invariant a n state) : (encode (c, (a, state))).length ≤ bound a := by
@@ -290,7 +290,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
       have hlen := hlength n hn.le _ ⟨state, rfl, hstate⟩
       refine ((hbodyM (count a - n, (a, state))).mono ?_).congr fun _ _ _ => ?_
       · exact Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dB)
-      · simp only [encBits, Function.Embedding.coe_refl, id_map]
+      · simp only [coe_encBits, id_map]
     have hpreserve' : ∀ n < count a, ∀ w, inv n w → ∀ (OracleState : Type) (oracle : _)
         (s s' : OracleState) (w' : List Bool),
         (w', s') ∈ (ProbOracleComp.runWith oracle (wordStep w) s).support →
@@ -310,7 +310,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
       have hlen := hlength (count a) le_rfl _ ⟨state, rfl, hstate⟩
       refine ((hbodyM (count a - count a, (a, state))).mono ?_).congr fun _ _ _ => ?_
       · exact Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dB)
-      · simp only [body, Nat.sub_self, ↓reduceIte, encBits, Function.Embedding.coe_refl, id_map]
+      · simp only [body, Nat.sub_self, ↓reduceIte, coe_encBits, id_map]
     have hword_sample : OracleComp.iterate (count a) wordStep (start a) =
         ProbOracleComp.sample
           ((fun final => encode (0, (a, final))) <$>
@@ -346,7 +346,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     have h0 : extM.ComputesTidily (encode (0, (a, final)))
         (ce * ((encode (0, (a, final))).length + 1) ^ de)
         (ProbOracleComp.sample (pure (stateEncoding final))) := by
-      simpa only [encBits, Function.Embedding.coe_refl, id_eq, map_pure, Function.comp_apply,
+      simpa only [coe_encBits, id_eq, map_pure, Function.comp_apply,
         ProbOracleComp.sample_pure] using hextM (0, (a, final))
     exact h0.mono (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) de))
   let decodeOut : List Bool → List Bool :=

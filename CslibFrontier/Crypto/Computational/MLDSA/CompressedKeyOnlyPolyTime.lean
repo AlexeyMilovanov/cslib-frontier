@@ -491,8 +491,8 @@ private theorem computable_compressedVerifyPost {d : ℕ → ℕ} {H : (κ : ℕ
     hraw.of_enc_eq fun p => by
       have hsh := length_useHintVecResidues (P p.1.secParam) (d p.1.secParam)
         (compressedMatrixResidues p.1.matrix) (polyVecResidues p.1.target) p.2
-      simp only [hIn, encHashInput_apply, encodeHashInput, encProd, encBits,
-        Function.Embedding.coe_refl, id_eq, Function.Embedding.coeFn_mk]
+      simp only [hIn, encHashInput_apply, encodeHashInput, encProd, coe_encBits, id_eq,
+        Function.Embedding.coeFn_mk]
       rw [show intVecLists (ofIntVecList _ _ _) = _ from intVecLists_of_shape hsh.1 hsh.2]
   have _ := hH.comp hhIn
   polytime [compressedVerifyPost]

@@ -4947,7 +4947,7 @@ private lemma natDouble_inLogSpace :
     ComputableInLogSpace (fun n : ℕ => 2 * n) encNat encNat :=
   ComputableInLogSpace.of_isEmpty_ite 0
     (fun n hn => by
-      rw [encNat_apply, Nat.bits_eq_nil_iff] at hn
+      rw [encNat_apply, Nat.bits_eq_nil] at hn
       simp [hn])
     (ComputableInLogSpace.append (ComputableInLogSpace.const (encMid := encBool) false)
       (ComputableInLogSpace.of_eq fun n : {n : ℕ // (encNat n).isEmpty = false} => rfl)

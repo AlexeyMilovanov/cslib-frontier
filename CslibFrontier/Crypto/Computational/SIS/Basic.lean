@@ -239,7 +239,7 @@ def encInput : P.Input ↪ List Bool :=
 /-- The SIS input layout. -/
 theorem encInput_apply (x : P.Input) :
     P.encInput x = delimit (encUnary x.secParam) ++ SIS.encodeMatrix x.matrix := by
-  simp [encInput, Input.words, encProd, encBits]
+  simp [encInput, Input.words, encProd, encBits_apply]
 
 variable {P} in
 /-- The security parameter of a SIS input is computable in polynomial time from its encoding. -/

@@ -379,11 +379,11 @@ private theorem mtWitness_node (l₁ l₂ : List Bool) (hl₁ : l₁.length = 10
     mtWitnessToBits (mtWitnessEnc (encProd encBits encBits (l₁, l₂))) =
       encProd encBits encBits (l₁, l₂) := by
   have hge : 10 ≤ (encProd encBits encBits (l₁, l₂)).length := by
-    simpa only [encBits, Function.Embedding.refl_apply, hl₁] using
+    simpa only [encBits_apply, hl₁] using
       length_le_encProd_left encBits encBits (l₁, l₂)
   simp only [mtWitnessEnc, show (encProd encBits encBits (l₁, l₂)).length ≠ 1 by omega,
     ↓reduceIte, mtWitnessToBits]
-  simp only [encProd_apply, encBits, Function.Embedding.refl_apply,
+  simp only [encProd_apply, encBits_apply,
     Cslib.Encoding.undelimit_delimit_append, Cslib.Encoding.dropDelimited_delimit_append,
     Cslib.BitString.ofFn_ofList hl₁, Cslib.BitString.ofFn_ofList hl₂]
 

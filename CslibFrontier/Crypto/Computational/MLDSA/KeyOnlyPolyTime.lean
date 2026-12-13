@@ -628,8 +628,8 @@ private theorem enc_hashInput_shape (κ : ℕ) (w₁ : List (List ℤ)) (msg : L
     (hk : w₁.length = (P κ).k) (hn : ∀ row ∈ w₁, row.length = (P κ).n) :
     encHashInput P ⟨κ, fun i j => (w₁.getD i.val []).getD j.val 0, msg⟩ =
       encProd encUnary encBits (κ, encHashInputWords (w₁, msg)) := by
-  simp only [encHashInput_apply, encodeHashInput, encProd, encBits,
-    Function.Embedding.coe_refl, id_eq, Function.Embedding.coeFn_mk]
+  simp only [encHashInput_apply, encodeHashInput, encProd, coe_encBits, id_eq,
+    Function.Embedding.coeFn_mk]
   rw [intVecLists_of_shape hk hn]
 
 private theorem cpt_verifyWordOf {α : Type} {input : α ↪ List Bool}

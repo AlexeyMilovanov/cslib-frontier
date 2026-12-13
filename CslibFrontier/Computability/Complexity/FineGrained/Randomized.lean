@@ -508,8 +508,8 @@ theorem solvesWithErrorInTimeO_deterministic_iff {Q : PromiseProblem α} {T : α
     refine ⟨fun _ => 0, fun p => g p.1, _, _, _, _, cg + 4, ComputableInO.constZero 0,
       hgO.comp (ComputableInO.fst enc encBits), fun a w hw => ?_,
       fun a ha => ?_, fun a ha => ?_⟩
-    · simp only [List.length_eq_zero_iff.mp hw, length_encProd, encBits,
-        Function.Embedding.refl_apply, List.length_nil, add_zero]
+    · simp only [List.length_eq_zero_iff.mp hw, length_encProd, encBits_apply, List.length_nil,
+        add_zero]
       have h1 := hL a; have h2 := htg a; have h3 := hT_nn a
       push_cast; linarith
     · simp [acceptCount_zero, hQ.1 a ha, ErrorModel.deterministic]
@@ -610,7 +610,7 @@ private theorem exists_reducedSeedClock {γ : Type} {encOut : γ ↪ List Bool}
       (mul_le_mul_of_nonneg_left hℓ_time (Nat.cast_nonneg cℓ))
   have hpairZ : ((encProd enc encBits (a, w)).length : ℝ) ≤ 2 * Z + cℓ * Z := by
     dsimp only [Function.comp_apply] at hw
-    simp only [length_encProd, encBits, Function.Embedding.refl_apply, hw]
+    simp only [length_encProd, encBits_apply, hw]
     push_cast
     linarith [hP a]
   have htotal : ((enc a).length : ℝ) + ((t a : ℝ) + Tℓ (r a)) +
@@ -1093,7 +1093,7 @@ private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
     subst hw0
     have hb := hbase_bound a
     have hTℓ_nn : (0 : ℝ) ≤ Tℓ a := Nat.cast_nonneg _
-    simp only [length_encProd, encBits, Function.Embedding.refl_apply, List.length_nil, add_zero]
+    simp only [length_encProd, encBits_apply, List.length_nil, add_zero]
     push_cast; linarith
   | succ K ih =>
     obtain ⟨TK, SK, MK, hKO, hMK⟩ := ih
@@ -1114,7 +1114,7 @@ private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
       exact (by exact_mod_cast hw : (w.length : ℝ) ≤ (K + 1 : ℕ) * (ℓ a : ℝ)).trans <|
         hw2.trans_eq (by dsimp only [Z, W]; push_cast; ring)
     have hp_le : ((encProd enc encBits (a, w)).length : ℝ) ≤ 4 * Z + W := by
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply]
+      simp only [length_encProd, encBits_apply]
       push_cast; linarith
     have hpad : (Tpad (a, w) : ℝ) ≤ 18 * Z + 4 * W := by
       have htp : (Tpad (a, w) : ℝ) ≤
@@ -1172,7 +1172,7 @@ private theorem solvesWithErrorInTimeO_aggVotesConst {Q : PromiseProblem α} {E 
   have hZ_le : (2 + (K : ℝ) + Mvotes) * Z ≤ (2 + K + Mvotes) * ((c + 1) * T a + (c + 1)) :=
     mul_le_mul_of_nonneg_left (by have := hT a; dsimp only [Z]; linarith) (by positivity)
   have hagg_T : (0 : ℝ) ≤ ((K : ℝ) + 1) ^ dagg * T a := mul_nonneg (by positivity) (hT a)
-  simp only [encBits, Function.Embedding.refl_apply]
+  simp only [encBits_apply]
   rw [hTℓ'_eq a, length_collectVotesConst]
   push_cast at htv ⊢
   linarith [show ((2 + (K : ℝ) + Mvotes) * ((c + 1) * T a + (c + 1))) =
@@ -1373,7 +1373,7 @@ theorem computableInO_amplifySeededMajority {ℓ r : α → ℕ} {V : α × List
             4 * (encProd enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1 := by omega
     have hclock := Nat.mul_le_mul_left (2 * r p.1 + 1)
       (Nat.add_le_add_right (Nat.pow_le_pow_left hsetup e) (R p.1))
-    simp only [Function.comp_def, encBits, Function.Embedding.refl_apply, length_repeatVotes,
+    simp only [Function.comp_def, encBits_apply, length_repeatVotes,
       Nat.one_mul]
     exact (Nat.add_le_add_right hclock _).trans (Nat.le_succ _)
   · intro a truth ε hε0 hε1 herr

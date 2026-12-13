@@ -77,7 +77,7 @@ theorem exists_computesOracleInTimeOn_runOracle {Operation α : Type} [Decidable
       _ padding s (hprepare a)
   refine ⟨?_, fun final hfinal => ?_⟩
   · simp only [MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map, hrun, PMF.map_comp,
-      encBits, Function.Embedding.coe_refl, Prod.map_comp_map, Function.id_comp, Function.comp_id]
+      coe_encBits, Prod.map_comp_map, Function.id_comp, Function.comp_id]
     rfl
   · rw [hrun] at hfinal
     obtain ⟨result, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal

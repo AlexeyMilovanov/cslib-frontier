@@ -273,14 +273,14 @@ theorem computableInO_diagonal :
   set K := 65 + 100 * (cO + 1) ^ 2 with hK
   have hbounds (x : List Bool) := by
     have hE := hcO x
-    simp only [Function.comp_apply, encBits, Function.Embedding.refl_apply] at hE
+    simp only [Function.comp_apply, encBits_apply] at hE
     exact bounds_aux
       (I := (eIn (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)).length) Nat.one_le_two_pow
       (hcD x) (length_encList_map_eBit_le x) (length_encNat_two_pow x.length)
       (by rw [length_encProd, length_encProd]; rfl) rfl hK hE
   refine h.mono (K * C) (fun x => ?_) fun x => ?_
   · obtain ⟨h₁, -⟩ := hbounds x
-    simp only [encBits, Function.Embedding.refl_apply] at h₁ ⊢
+    simp only [encBits_apply] at h₁ ⊢
     have hJ4 : 2 ^ (4 * x.length) = 2 ^ x.length * (2 ^ x.length) ^ 3 := by
       ring
     have := hC x.length
@@ -288,7 +288,7 @@ theorem computableInO_diagonal :
       _ ≤ K * (C * 2 ^ x.length * (2 ^ x.length) ^ 3) := by gcongr
       _ ≤ K * C * (2 ^ (4 * x.length) + 1) := by rw [hJ4]; nlinarith
   · obtain ⟨-, h₂⟩ := hbounds x
-    simp only [encBits, Function.Embedding.refl_apply] at h₂ ⊢
+    simp only [encBits_apply] at h₂ ⊢
     have hJ2 : 2 ^ (2 * x.length) = 2 ^ x.length * 2 ^ x.length := by rw [two_mul, pow_add]
     have := hC x.length
     calc _ ≤ K * (_ ^ 5 * 2 ^ x.length) := h₂

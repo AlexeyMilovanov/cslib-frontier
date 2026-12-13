@@ -29,22 +29,22 @@ theorem bits_degree : ComputableInDegree id encBits encBits 1 1 :=
 /-- The unary decoder counts every symbol, including malformed false symbols. -/
 theorem unary_degree : ComputableInDegree List.length encBits encUnary 1 1 := by
   refine ⟨⟨fun w => 2 * w.length + 3, fun _ => 0,
-    ⟨3, fun _ => by simp only [pow_one, encBits, Function.Embedding.refl_apply]; omega⟩,
+    ⟨3, fun _ => by simp only [pow_one, encBits_apply]; omega⟩,
     DegreeBounded.const 0, 0, _, inferInstance, unaryLengthT.toTM, fun w => ?_⟩,
     ⟨1, fun w => by simp⟩⟩
   simpa only [show unaryLengthT.q₀ = () from rfl, unaryLengthT_run, encUnary_apply,
-    encBits, Function.Embedding.refl_apply] using
+    encBits_apply] using
     unaryLengthT.computesInTimeAndSpace_toTM w
 
 /-- The Boolean decoder returns false on empty input and the first symbol otherwise. -/
 theorem bool_degree : ComputableInDegree (fun w : List Bool => w.headD false)
     encBits encBool 1 1 := by
   refine ⟨⟨fun w => 2 * w.length + 3, fun _ => 0,
-    ⟨3, fun _ => by simp only [pow_one, encBits, Function.Embedding.refl_apply]; omega⟩,
+    ⟨3, fun _ => by simp only [pow_one, encBits_apply]; omega⟩,
     DegreeBounded.const 0, 0, _, inferInstance, (headDefaultT false).toTM, fun w => ?_⟩,
     ⟨1, fun w => by simp⟩⟩
   simpa only [show (headDefaultT false).q₀ = false from rfl, headDefaultT_run,
-    encBool_apply, encBits, Function.Embedding.refl_apply] using
+    encBool_apply, encBits_apply] using
     (headDefaultT false).computesInTimeAndSpace_toTM w
 
 /-- The existing bit-list codec machine drops one symbol, including on empty input. -/
@@ -61,14 +61,14 @@ private theorem readFrameT_degree (keep : Bool) {f : List Bool → List Bool}
   let τ := Internal.FrameMachines.readFrameT keep
   have htm (w : List Bool) := τ.computesInTimeAndSpace_toTM w
   refine ⟨⟨fun w => 2 * w.length + 3, fun _ => 0,
-    ⟨3, fun _ => by simp only [pow_one, encBits, Function.Embedding.refl_apply]; omega⟩,
+    ⟨3, fun _ => by simp only [pow_one, encBits_apply]; omega⟩,
     DegreeBounded.const 0, 0, _, inferInstance, τ.toTM, fun w => ?_⟩,
     ⟨3, fun w => ?_⟩⟩
   · simpa only [τ, show (Internal.FrameMachines.readFrameT keep).q₀ = .marker from rfl, hf,
-      encBits, Function.Embedding.refl_apply] using htm w
+      encBits_apply] using htm w
   · have hlen := (htm w).length_output_le
     simpa only [τ, show (Internal.FrameMachines.readFrameT keep).q₀ = .marker from rfl, hf,
-      encBits, Function.Embedding.refl_apply, pow_one] using hlen.trans
+      encBits_apply, pow_one] using hlen.trans
         (by omega : 2 * w.length + 3 ≤ 3 * (w.length + 1))
 
 /-- Read the initial frame on every word, including incomplete frames. -/

@@ -118,7 +118,7 @@ private theorem countdownZero_tidy {σ Operation : Type} [DecidableEq Operation]
   refine ((hM x).mono ?_).congr fun State oracle s => ?_
   · simp only [ite_self]
     nlinarith
-  · simp [encBits, decide_eq_true_eq]
+  · simp [decide_eq_true_eq]
 
 private theorem computesOracleInTimeOn_of_tidy {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool} {t : α → ℕ}

@@ -250,7 +250,7 @@ private theorem length_encLHSWordPublicKey_le (P : DecodablePairingGroupFamily)
   have hlist : (encList encBits gs).length ≤ d * (2 * L₀ + 1) := by
     rw [← hlen]
     exact Turing.MultiTapeTM.length_encList_le encBits gs fun g hg => by
-      simpa only [encBits, Function.Embedding.refl_apply] using hgs g hg
+      simpa only [encBits_apply] using hgs g hg
   enc_len [encLHSWordPublicKey_apply]
 
 private theorem exists_queryBound_lhsPK (P : DecodablePairingGroupFamily)

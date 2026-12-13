@@ -82,7 +82,7 @@ theorem compressorTallySource_length (p : ℕ) (terms : List CompressorTallyTerm
           + 1) := by
   simp only [compressorTallySource, encCompressorTally_apply, encCompressorTallyFields,
     encCompressorTallyTerm_apply, encCompressorTallyTermFields, Cslib.Encoding.length_encProd,
-    Turing.MultiTapeTM.length_encList, Turing.MultiTapeTM.encBits, Function.Embedding.refl_apply,
+    Turing.MultiTapeTM.length_encList, Turing.MultiTapeTM.encBits_apply,
     List.length_nil, Nat.add_zero]
 
 /-- Product of the powers of the compressor scalars in the residue ring. -/

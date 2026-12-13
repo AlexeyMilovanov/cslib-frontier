@@ -159,10 +159,10 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
       (Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (Nat.add_le_add_right (hlen a v).2 1) dB))
     have hretry : ∀ w ∈ ({w₀} : Set (List Bool)), bodyM.ComputesTidily w (cB * (L a + 1) ^ dB)
         (ProbOracleComp.sample ((fun v => encode (a, v)) <$> sv a)) := fun _ hw =>
-      hw ▸ (hbodyAt none).congr fun _ _ _ => by simp [body, encBits, ProbOracleComp.sample_map]
+      hw ▸ (hbodyAt none).congr fun _ _ _ => by simp [body, ProbOracleComp.sample_map]
     have hanswer : ∀ w ∈ ({ans} : Set (List Bool)),
         bodyM.ComputesTidily w (cB * (L a + 1) ^ dB) (pure []) := fun _ hw =>
-      hw ▸ (hbodyAt (some _)).congr fun _ _ _ => by simp [body, encBits]
+      hw ▸ (hbodyAt (some _)).congr fun _ _ _ => by simp [body]
     have hsupport : ∀ w ∈ ({w₀} : Set (List Bool)),
         ∀ w' ∈ (ProbComp.eval ((fun v => encode (a, v)) <$> sv a)).support,
           w' ∈ ({w₀} : Set (List Bool)) ∨ w' ∈ ({ans} : Set (List Bool)) := by
@@ -194,7 +194,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
       {r | r.tapes.state = none ∧ r.tapes.output = ans}
     have hprep : ProbComp.eval (prepM.runClosedConfigFrom (tp a) (prepM.initialConfig (enc a))) =
         PMF.pure { tapes := wordsCfg (enc a) none (fun _ => []) w₀, channels := Empty.elim } :=
-      eval_runClosedConfigFrom_of_computesTidily_pure (by simpa [encBits] using hprepM a)
+      eval_runClosedConfigFrom_of_computesTidily_pure (by simpa [encBits_apply] using hprepM a)
     have hmid (s : ℕ) :
         (ProbComp.eval (mid.runClosedConfigFrom ((tp a + (tp a + 4)) + s)
           (mid.initialConfig (enc a)))).toOuterMeasure good₁ᶜ ≤
@@ -226,7 +226,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
         (fun r hr final hfinal => ?_) s
       have hspec : extM.ComputesTidily r.tapes.output (te a) (pure [MultiTapeTM.indicator A a]) :=
         hr.2.symm ▸ ((hextM (a, some _)).mono (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left
-          (Nat.add_le_add_right (hlen a _).2 1) de))).congr fun _ _ _ => by simp [encBits]
+          (Nat.add_le_add_right (hlen a _).2 1) de))).congr fun _ _ _ => by simp
       rw [eval_runClosedConfigFrom_of_computesTidily_pure hspec, PMF.mem_support_pure_iff] at hfinal
       exact hfinal ▸ ⟨rfl, rfl⟩
     -- the sums

@@ -180,7 +180,7 @@ theorem ComputesTidilyInTimeOn.map_with_retained {α β γ σ δ Operation : Typ
   let outProg := (fun b => (keep a, b)) <$> prog src
   have hpair : (appendPTM F (N.tidyComp P true)).ComputesTidily (input a) total
       (encProd frame result <$> outProg) := by
-    simpa only [outProg, total, copyTime, encBits, Function.Embedding.coe_refl, id_eq,
+    simpa only [outProg, total, copyTime, coe_encBits, id_eq,
       pure_bind, Functor.map_map, encProd_apply, Function.comp_def] using hboth
   have hlast := ComputesTidily.comp_encoded (encProd frame result) true hpair (tm₂ := E)
     (prog₂ := fun ab => pure (output (post ab))) (t₂ := ce * (finish a + 1))
@@ -237,7 +237,7 @@ theorem congr {program program' : α → FunctionOracleComp Operation γ}
 theorem iff_encoded {program : α → FunctionOracleComp Operation γ} :
     IsTidyOraclePPTOn input output program ↔
       IsTidyOraclePPTOn input encBits (fun a => output <$> program a) := by
-  simp only [IsTidyOraclePPTOn, encBits, Function.Embedding.coe_refl, id_map]
+  simp only [IsTidyOraclePPTOn, coe_encBits, id_map]
 
 /-- Every supported encoded output has polynomial length, independently of all oracle replies. -/
 theorem length_le {program : α → FunctionOracleComp Operation γ}
@@ -258,7 +258,7 @@ theorem query_take [Finite Operation] (op : Operation) :
   refine ⟨inferInstance, 0, QueryTakeState ⊕ RewindState, inferInstance, queryTakePTM op, 4, 1,
     fun request =>
       ((runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.mono ?_).congr
-        fun State oracle s => by simp [encBits]⟩
+        fun State oracle s => by simp⟩
   simp only [encProd_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
     List.length_replicate]
   lia
@@ -312,7 +312,7 @@ theorem pair {program : α → FunctionOracleComp Operation γ} {f : α → β}
     (time := fun a => cp * ((input a).length + 1) ^ dp + c * ((input a).length + 1) ^ d)
     (by growth_poly) fun a => ?_
   have h := (hprepare a).append fun _ _ _ _ _ _ => hsource a
-  simp only [encBits, Function.Embedding.coe_refl, id_eq, pure_bind] at h
+  simp only [coe_encBits, id_eq, pure_bind] at h
   rw [Functor.map_map] at h ⊢
   exact h
 

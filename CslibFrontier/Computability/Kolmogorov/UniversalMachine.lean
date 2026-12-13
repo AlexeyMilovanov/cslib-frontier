@@ -123,7 +123,7 @@ theorem exists_ecomplexity_le (hU : U.IsUniversal) {k' : ℕ} {State : Type} [Fi
   obtain ⟨τ, ⟨S⟩⟩ := exists_simulation_of_produces (M := ofMultiTapeTM M)
     (N := ofMultiTapeTM U) (c := 2 * w.length + 1)
     (fun p => encProd encBits encBits (w, p))
-    (fun p => by rw [length_encProd]; simp [encBits]; omega)
+    (fun p => by rw [length_encProd]; simp [encBits_apply]; omega)
     fun {p x} h => ofMultiTapeTM_produces_iff.mpr
       ((hU.computes_iff eS M _ _).mpr (ofMultiTapeTM_produces_iff.mp h))
   exact ⟨_, S.ecomplexity_le⟩

@@ -95,7 +95,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
   let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (⟨·.raw⟩))
   let ref (s : String) := applied (suffix eT.getId s)
   let computableInO := tmConst `ComputableInO
-  let encBits := tmConst `encBits
+  let encBits := encConst `encBits
   -- Constructor equations and native assembly: frame the scalar token once, then copy children.
   let mut rests : Array Term := #[payloadEncs.back!]
   for p in payloadEncs.pop.reverse do
@@ -386,7 +386,7 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
     let n := cs.size
     let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (⟨·.raw⟩))
     let ref (s : String) := applied (suffix eT.getId s)
-    let encBits := tmConst `encBits
+    let encBits := encConst `encBits
     let encUnary := tmConst `encUnary
     let pdList := tmConst `PartialDecoder.list
     let scalarEncs := (Array.range n).map fun i =>

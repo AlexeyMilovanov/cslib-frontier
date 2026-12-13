@@ -193,7 +193,7 @@ private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
         by
           simp only [readProofBit, OracleComp.support, OracleComp.mem_supportWith_map_iff] at hnext
           rcases hnext with ⟨reply, -, rfl⟩
-          simp [encBits]
+          simp
   realize_ppt [npVerifier]
 
 private theorem run_iterate_readProofBit (m : ℕ) (P : Prover Unit) (state : P.State)

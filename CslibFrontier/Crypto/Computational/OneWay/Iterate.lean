@@ -95,7 +95,7 @@ theorem computableInPolyTime_iterateByLength (hf : ComputableInPolyTime f encBit
     ComputableInPolyTime (iterateByLength f k) encBits encBits :=
   ComputableInPolyTime.iterate_of_bounded_growth (growth := 0)
     (hk.comp ComputableInPolyTime.length_bits) ComputableInPolyTime.id' hf
-    fun _ => by simp [encBits, hlen]
+    fun _ => by simp [hlen]
 
 /-- The derived inverter is uniform strict PPT when the iterate's inverter is. -/
 theorem isPPT_iterateInverter (hf : ComputableInPolyTime f encBits encBits)
@@ -104,7 +104,7 @@ theorem isPPT_iterateInverter (hf : ComputableInPolyTime f encBits encBits)
     (hadversary : IsPPT encBits adversary) : IsPPT encBits (iterateInverter f k adversary) :=
   hadversary.preprocess (by realize_ppt)
     (ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt)
-      (by realize_ppt) hf fun _ => by simp [encBits, hlen])
+      (by realize_ppt) hf fun _ => by simp [hlen])
 
 /-- **The reduction is exact.** At every length `n` with `k n ≠ 0`, the derived inverter inverts
 `f` exactly as often as the given inverter inverts the iterate. -/

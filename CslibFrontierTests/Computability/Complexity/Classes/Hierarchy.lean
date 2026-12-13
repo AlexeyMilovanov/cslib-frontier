@@ -88,8 +88,8 @@ theorem encBool_not_mem_InfinitelyOften (C : Set (Set Bool)) (A : Set Bool) :
 theorem evenLen_mem_InfinitelyOften : evenLen ∈ InfinitelyOften encBits {Set.univ} := by
   refine ⟨Set.univ, rfl, frequently_atTop.mpr fun N => ?_⟩
   refine ⟨2 * N, by omega, ⟨List.replicate (2 * N) false, ?_⟩, fun x hx => ?_⟩
-  · simp [encBits]
-  · simp only [encBits, Function.Embedding.refl_apply] at hx
+  · simp
+  · simp only [encBits_apply] at hx
     simp [evenLen, hx]
 
 /-- `ofSet_mem_InfinitelyOftenPromise` on `evenLen`. -/
@@ -105,7 +105,7 @@ theorem univ_not_mem_InfinitelyOften_empty :
   rintro ⟨B, hB, hio⟩
   subst hB
   obtain ⟨n, -, -, hagree⟩ := (frequently_atTop.mp hio) 0
-  exact (hagree (List.replicate n false) (by simp [encBits])).mp (Set.mem_univ _)
+  exact (hagree (List.replicate n false) (by simp)).mp (Set.mem_univ _)
 
 /-- The empty language belongs to `SUBEXP encBits`. -/
 theorem empty_mem_SUBEXP : (∅ : Set (List Bool)) ∈ SUBEXP encBits := by

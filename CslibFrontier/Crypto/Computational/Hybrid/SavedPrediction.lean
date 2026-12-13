@@ -95,13 +95,13 @@ theorem decode_encoding (desc : Description) : decode (encoding desc) = desc := 
   cases desc
   simp only [decode, encoding_apply, encodingFields, encProd_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, encBool_apply, List.headD_cons,
-    encBits, Function.Embedding.refl_apply]
+    encBits_apply]
 
 /-- The encoded length of a description in terms of its fragment and coin lengths. -/
 theorem length_encoding (desc : Description) :
     (encoding desc).length =
       2 * (desc.front.length + desc.back.length) + desc.coins.length + 8 := by
-  enc_len [encoding_apply, List.length_singleton, encBits, Function.Embedding.refl_apply]
+  enc_len [encoding_apply, List.length_singleton, encBits_apply]
 
 /-- Insert a labeled example directly into the saved encoded input. -/
 def input (desc : Description) (observation : List Bool) : List Bool :=
@@ -111,7 +111,7 @@ def input (desc : Description) (observation : List Bool) : List Bool :=
 @[simp] theorem length_input (desc : Description) (observation : List Bool) :
     (desc.input observation).length =
       desc.front.length + desc.back.length + 4 * observation.length + 5 := by
-  enc_len [input, List.length_singleton, encBits, Function.Embedding.refl_apply]
+  enc_len [input, List.length_singleton, encBits_apply]
 
 end Description
 
@@ -323,7 +323,7 @@ theorem length_splice_le (encoding : α ↪ List Bool) (base : List Bool)
       (encProd encBits (encList (encProd encoding encBool))
         (base, front)).length + (encList (encProd encoding encBool) back).length ≤
       contextBound base.length (before + after) width := by
-    simp only [length_encProd, encBits, Function.Embedding.refl_apply]
+    simp only [length_encProd, encBits_apply]
     unfold contextBound
     rw [hfrontLength] at hfrontSize
     rw [hbackLength] at hbackSize

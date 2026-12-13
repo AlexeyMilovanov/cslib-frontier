@@ -134,7 +134,7 @@ theorem intBin_signMagnitude :
     bitsCons (bool_and' (fst encBool encNat) (bool_not.comp (bitsIsEmpty.comp hbits))) hbits
   refine h.of_enc_eq fun ⟨s, n⟩ => ?_
   have hbits : n.bits.isEmpty = decide (n = 0) := by
-    rw [Bool.eq_iff_iff, List.isEmpty_iff, decide_eq_true_eq, Nat.bits_eq_nil_iff]
+    rw [Bool.eq_iff_iff, List.isEmpty_iff, decide_eq_true_eq, Nat.bits_eq_nil]
   cases s <;> simp [hbits, Nat.pos_iff_ne_zero]
 
 /-- A unary natural as a binary integer, through `unary_to_binary`. -/
@@ -219,7 +219,7 @@ theorem intBin_isZero :
     ComputableInPolyTime (fun z : ℤ => decide (z = 0)) encIntBin encBool := by
   refine (bitsIsEmpty.comp (natBits.comp intBin_natAbs)).of_enc_eq fun z => congrArg encBool ?_
   rw [Function.comp_apply, Function.comp_apply, Bool.eq_iff_iff, decide_eq_true_eq,
-    List.isEmpty_iff, Nat.bits_eq_nil_iff, Int.natAbs_eq_zero]
+    List.isEmpty_iff, Nat.bits_eq_nil, Int.natAbs_eq_zero]
 
 /-- Test whether a binary integer is positive. -/
 @[fun_prop]

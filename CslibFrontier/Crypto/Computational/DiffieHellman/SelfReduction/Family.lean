@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Probability.PMF.Event
@@ -393,7 +392,7 @@ theorem ne_nil_of_mem_support_dlSelfReduceAdversary
     OracleComp.supportWith_pure, Set.mem_singleton_iff] at hout
   obtain ⟨σ, -, guess, -, rfl⟩ := hout
   have hσ := Nat.mod_lt σ (F.prime_order d).pos
-  rw [Ne, Nat.bits_eq_nil_iff]
+  rw [Ne, Nat.bits_eq_nil]
   omega
 
 /-- An answer that the loop can return is nonempty and passes its test: on the input word `w`, it

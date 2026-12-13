@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
 # The successor, predecessor and zero test in binary
@@ -149,7 +148,7 @@ public lemma run_isZeroTransducer_q₀ (n : ℕ) :
   change isZeroTransducer.run true n.bits = [decide (n = 0)]
   rw [run_isZeroTransducer]
   congr 1
-  rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil_iff,
+  rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil,
     decide_eq_true_iff]
 
 end NatPred
@@ -202,7 +201,7 @@ public theorem computableInTimeAndSpace_isZero :
   ⟨0, _, inferInstance, isZeroTransducer.toTM, fun n => by
     beta_reduce
     rw [encNat_apply, encBool_apply, show decide (n = 0) = (true && n.bits.isEmpty) by
-      rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil_iff,
+      rw [Bool.true_and, Bool.eq_iff_iff, List.isEmpty_iff, Nat.bits_eq_nil,
         decide_eq_true_iff], ← run_isZeroTransducer]
     exact isZeroTransducer.computesInTimeAndSpace_toTM n.bits⟩
 

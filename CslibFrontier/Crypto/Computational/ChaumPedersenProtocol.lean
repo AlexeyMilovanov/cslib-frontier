@@ -275,8 +275,8 @@ theorem eval_chaumPedersenCommitWord (i : ℕ × F.Desc) (β : ZMod (F.order i.2
   rw [← PMF.bind_pure_comp]
   congr 1 with s : 1
   simp only [Function.comp_apply, Prod.map, chaumPedersenEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits,
-    Function.Embedding.refl_apply, LinearMap.prod_apply]
+    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits_apply,
+    LinearMap.prod_apply]
   rfl
 
 /-- `chaumPedersenCommitWord` is uniform strict PPT in the security parameter, the group
@@ -323,8 +323,7 @@ theorem eval_chaumPedersenSimulateWord (i : ℕ × F.Desc)
   rw [← PMF.bind_pure_comp]
   congr 1 with a : 1
   simp only [Function.comp_apply, Prod.map, chaumPedersenEncoding, encodeEmbedding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits,
-    Function.Embedding.refl_apply]
+    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast, encProd_apply, encBits_apply]
 
 /-- `chaumPedersenSimulateWord` is uniform strict PPT in the security parameter, the description
 and the encoded statement and challenge. -/

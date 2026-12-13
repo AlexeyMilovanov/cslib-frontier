@@ -87,7 +87,7 @@ example :
           (encUnaryTape p).length)) S := by
   exact computableInO_repeatVotes (ComputableInO.const true) (ComputableInO.fst encUnary encBits)
     (ComputableInO.const 0) fun p row hrow => by
-      simp only [encUnaryTape, length_encProd, encBits, Function.Embedding.refl_apply, hrow]
+      simp only [encUnaryTape, length_encProd, encBits_apply, hrow]
       omega
 
 end CslibFrontierTests.RepeatedTrials

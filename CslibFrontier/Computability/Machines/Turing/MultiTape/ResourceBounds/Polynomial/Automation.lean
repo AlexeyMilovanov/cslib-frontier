@@ -314,7 +314,7 @@ private def reduceComp (e : Expr) : CoreM Expr :=
 `f (g a)`. -/
 private def normalizeFact (ty : Expr) : CoreM Expr := do
   let ty := ty.replace fun e =>
-    if e.isAppOfArity ``DFunLike.coe 6 && e.getArg! 4 == mkConst `Turing.MultiTapeTM.encBits then
+    if e.isAppOfArity ``DFunLike.coe 6 && e.getArg! 4 == mkConst `Cslib.Encoding.encBits then
       some e.appArg!
     else if e.isAppOfArity ``Function.uncurry 4 then
       match e.getAppFn with
@@ -334,7 +334,7 @@ private def normalizeFact (ty : Expr) : CoreM Expr := do
 /-- Primitive encodings whose structure is handled directly rather than through `_apply`. -/
 private def isPrimitiveEnc (c : Name) : Bool :=
   c == `Cslib.Encoding.encProd || c == `Cslib.Encoding.encList ||
-  c == `Turing.MultiTapeTM.encUnary || c == `Turing.MultiTapeTM.encBits ||
+  c == `Turing.MultiTapeTM.encUnary || c == `Cslib.Encoding.encBits ||
   c == `Cslib.Encoding.encDelimited || c == `Cslib.Encoding.encNat ||
   c == `Cslib.Encoding.encBool || c == `Cslib.Encoding.encSubsingleton ||
   c == `Turing.MultiTapeTM.encSilentOption || c == `Cslib.Encoding.encSum
@@ -439,8 +439,7 @@ private partial def decomposeEncBound (facts : Facts) (origPf pf size u : Expr) 
         let repLen ← mkAppOptM ``List.length_replicate
           #[some (mkConst ``Bool), some val, some (mkConst ``Bool.true)]
         return ← pushSub facts val (← mkAppM ``Nat.le_of_eq #[← mkAppM ``Eq.symm #[repLen]]) false
-      if encWhnf.isConstOf `Turing.MultiTapeTM.encBits &&
-          env.contains `Turing.MultiTapeTM.encBits_apply then
+      if encWhnf.isConstOf `Cslib.Encoding.encBits then
         let sub ← mkAppM ``List.length #[val]
         return ← pushSub facts sub (← mkAppM ``Nat.le_refl #[sub]) false
       if let some (eFields, fieldsTuple, eqPf) ← structEncApply? encWhnf val then
@@ -649,8 +648,7 @@ private def encLengthBound? (body : Expr) : MetaM (Option (Expr × Expr)) := do
       #[some (mkConst ``Bool), some arg, some (mkConst ``Bool.true)])
   if encWhnf.isConstOf `Cslib.Encoding.encBool then
     return ← fromEq (← mkAppOptM ``List.length_singleton #[some (mkConst ``Bool), some arg])
-  if encWhnf.isConstOf `Turing.MultiTapeTM.encBits &&
-      env.contains `Turing.MultiTapeTM.encBits_apply then
+  if encWhnf.isConstOf `Cslib.Encoding.encBits then
     let rhs ← mkAppM ``List.length #[arg]
     return some (rhs, ← mkAppM ``Nat.le_refl #[rhs])
   if encWhnf.isConstOf `Cslib.Encoding.encNat then

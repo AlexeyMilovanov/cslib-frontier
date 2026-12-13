@@ -73,7 +73,7 @@ example {L : Language Bool} (hL : (L : Set (List Bool)) ∈ E encBits)
   have hinh : ∀ᶠ N : ℕ in atTop,
       ∃ a : List Bool, (a ∈ Q.yes ∨ a ∈ Q.no) ∧ (encBits a).length = N := by
     refine eventually_atTop.mpr ⟨1, fun N hN => ?_⟩
-    refine ⟨List.replicate N true, Or.inl ⟨?_, ?_⟩, by simp [encBits]⟩
+    refine ⟨List.replicate N true, Or.inl ⟨?_, ?_⟩, by simp⟩
     · intro h
       have := congrArg List.length h
       simp at this

@@ -85,7 +85,7 @@ theorem lastBit_inSpace :
         have := Nat.log2_le_self (encNat n).length
         dsimp only
         omega⟩
-  simp only [S, length_encProd, encBits, Function.Embedding.refl_apply] at hu ⊢
+  simp only [S, length_encProd, encBits_apply] at hu ⊢
   omega
 
 end CslibFrontierTests.BitGame

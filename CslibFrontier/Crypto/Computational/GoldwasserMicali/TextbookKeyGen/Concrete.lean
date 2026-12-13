@@ -287,7 +287,7 @@ theorem advantage_wordJacobiAttackAdversary_eq_one (maxLen : ℕ → ℕ) (d : M
         Encryption.validBoundedWords, List.length_singleton, beq_self_eq_true,
         decide_eq_true hlen, Bool.true_and, Bool.false_eq_true, ↓reduceIte, encryptWord,
         encryptBits, List.mapM_cons, List.mapM_nil, frames_encList, List.map_cons, List.map_nil,
-        List.headD_cons, encBits, Function.Embedding.refl_apply]
+        List.headD_cons, encBits_apply]
   rw [hrel false, hrel true]
   exact advantage_jacobiAttackAdversary_eq_one d z hz n
 

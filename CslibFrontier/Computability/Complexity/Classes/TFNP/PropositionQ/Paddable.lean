@@ -112,7 +112,7 @@ theorem PropositionQ.polyTimeLengthIncreasingOneOneReducible {O : Set (List Bool
     refine ⟨mem_FNPWithOracle.2
         ⟨⟨2 * Polynomial.X + 4, fun w v h => ?_⟩, fun wv => decide (R wv.1 wv.2), ?_,
       fun w v => by simp⟩, fun w => ?_⟩
-    · simp only [encBits, Function.Embedding.refl_apply, Polynomial.eval_add,
+    · simp only [encBits_apply, Polynomial.eval_add,
         Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat]
       rcases h with h | h <;> omega
     · refine ComputableInPolyTime.computableInPolyTimeWithOracle ?_ O

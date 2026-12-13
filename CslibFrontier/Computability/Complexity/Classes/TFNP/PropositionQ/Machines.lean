@@ -109,7 +109,7 @@ private theorem translate_mem_TFNPWithOracle {pM pN : Polynomial ℕ}
         decide (yd.2.length = pN.eval (undelimit yd.1).length) &&
           (!(decide ((dropDelimited yd.1).length = pM.eval (undelimit yd.1).length) && bb.1) ||
             bb.2)) (by fun_prop)
-  · simp only [verifierSearch, encBits, Function.Embedding.refl_apply, Bool.and_eq_true,
+  · simp only [verifierSearch, encBits_apply, Bool.and_eq_true,
       Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not,
       decide_eq_true_eq]
     constructor

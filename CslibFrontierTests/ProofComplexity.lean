@@ -31,7 +31,7 @@ def wordsProofSystem : ProofSystem encBits Set.univ where
 example : wordsProofSystem [true, false] = [true, false] := rfl
 
 example : wordsProofSystem.PolynomiallyBounded :=
-  ⟨.X, fun a _ => ⟨a, rfl, by simp [encBits]⟩⟩
+  ⟨.X, fun a _ => ⟨a, rfl, by simp [encBits_apply]⟩⟩
 
 example : wordsProofSystem.PSimulates wordsProofSystem := .refl
 

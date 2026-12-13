@@ -37,7 +37,7 @@ example {f g : List Bool → List Bool} {S W : List Bool → ℕ}
 -- An arbitrary-length identity cannot be charged to constant space.
 example : ¬ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun _ => 0) := by
   rintro ⟨t, c, -, hl⟩
-  simpa [encBits] using hl (List.replicate (c + 1) true)
+  simpa [encBits_apply] using hl (List.replicate (c + 1) true)
 
 -- Use the actual binary reader after two ordinary projections and a conditional.
 example : ComputableInSpace

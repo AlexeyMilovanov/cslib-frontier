@@ -187,6 +187,7 @@ example (bit : Bool) (n : ℕ) :
       (FixedKey.zeroAdversary forgetful stateful) bit n) = PMF.pure false := by
   rw [FixedKey.eval_zeroAdversary forgetful stateful bit n 1 (secret_width n)]
   simp [Encryption.circularPublicKey, FixedKey.publicKeyGame, forgetful, keyGen, stateful,
-    FixedKey.encPublicKey, Encryption.encCircularPublicKey, encProd, encBits, encList, delimit]
+    FixedKey.encPublicKey, Encryption.encCircularPublicKey, encProd, encBits_apply, encList,
+    delimit]
 
 end CslibFrontierTests.Crypto.FixedKeySecurity

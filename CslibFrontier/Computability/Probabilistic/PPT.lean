@@ -101,7 +101,7 @@ theorem isPPTOn_iff_encoded : IsPPTOn input output program ↔
   have hmap (a : α) : ProbComp.eval (output <$> program a) =
       (ProbComp.eval (program a)).map output := by
     rw [ProbComp.eval_map]
-  simp only [IsPPTOn, hmap, Turing.MultiTapeTM.encBits, Function.Embedding.coe_refl, PMF.map_id]
+  simp only [IsPPTOn, hmap, Turing.MultiTapeTM.coe_encBits, PMF.map_id]
 
 end Cslib.Probability
 

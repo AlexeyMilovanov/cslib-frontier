@@ -415,7 +415,7 @@ private theorem exists_halfDense_blocks_notMem_PWithOracle :
   obtain ⟨n, hn⟩ := hb c
   apply hn
   have hcn := hc (List.replicate n true)
-  simp only [encBits, Function.Embedding.refl_apply] at hcn
+  simp only [encBits_apply] at hcn
   rw [hcn]
   have hwords : (∃ w ∈ oracleSet fun m => (b m).val, w.length = n) ↔
       ∃ w ∈ (b n).val.words, w.length = n :=
@@ -472,7 +472,7 @@ private theorem unaryLengthLanguage_mem_RPWithOracle {B : Set (List Bool)}
       2 ^ n ≤ 2 * (Finset.univ.filter fun z : Fin n → Bool => List.ofFn z ∈ B).card) :
     unaryLengthLanguage B ∈ RPWithOracle B encBits := by
   refine ⟨Polynomial.X, _, computableInPolyTimeWithOracle_all_and_mem B, fun x => ?_⟩
-  have hlen : Polynomial.X.eval (encBits x).length = x.length := by simp [encBits]
+  have hlen : Polynomial.X.eval (encBits x).length = x.length := by simp
   rw [hlen]
   refine ⟨fun ⟨hall, hw⟩ => ?_, fun hx r => ?_⟩
   · refine (h _ hw).trans (Nat.mul_le_mul_left 2 (Finset.card_le_card fun z hz => ?_))

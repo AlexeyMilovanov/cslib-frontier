@@ -220,7 +220,7 @@ private theorem exists_am_stage (i : ClockedOracleMachine × Polynomial ℕ × P
   have hlen (r : Fin R → Bool) (y : Fin Q → Bool) :
       (encProd encBits encBits (List.replicate n true, List.ofFn r ++ List.ofFn y)).length =
         2 * n + 1 + (R + Q) := by
-    simp [encBits]
+    simp
   have hreq (r : Fin R → Bool) (y : Fin Q → Bool) (q : Unit × List Bool)
       (hq : q ∈ OracleComp.queriesWith (languageOracle S) (amRun i n r y)) :
       q.2.length ≤ max n T :=

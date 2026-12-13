@@ -96,8 +96,8 @@ theorem unaryIntersectionLanguage_mem_NPWithOracle (A : Set (List Bool)) :
   refine mem_NPWithOracle.2 ⟨Polynomial.X, _,
     ((hquery false).prod (hquery true)).map ComputableInPolyTime.bool_and,
     fun x => ?_⟩
-  simp only [unaryIntersectionLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits,
-    Function.Embedding.refl_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
+  simp only [unaryIntersectionLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits_apply,
+    Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
   exact ⟨fun ⟨hall, u, hu, h0, h1⟩ => ⟨u, hu, ⟨hall, h0⟩, hall, h1⟩,
     fun ⟨u, hu, ⟨hall, h0⟩, _, h1⟩ => ⟨hall, u, hu, h0, h1⟩⟩
 
@@ -303,11 +303,11 @@ private theorem eventually_exists_not_boundedErrorAt (candidate : ClockedOracleM
   by_contra hall
   push Not at hall
   set L := candidate.clock (2 * n + 1 + p.eval n) with hL
-  have hlength : p.eval (encBits (List.replicate n true)).length = p.eval n := by simp [encBits]
+  have hlength : p.eval (encBits (List.replicate n true)).length = p.eval n := by simp
   have hword (r : Fin (p.eval n) → Bool) :
       (encProd encBits encBits (List.replicate n true, List.ofFn r)).length =
         2 * n + 1 + p.eval n := by
-    simp [encBits]
+    simp
   choose P hdepth hrun using fun r : Fin (p.eval n) → Bool =>
     exists_protocol_language ν b n L L
       (candidate.accept (encProd encBits encBits (List.replicate n true, List.ofFn r)))
@@ -388,7 +388,7 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
           (by simpa only [ClockedOracleMachine.queriesWith_accept] using hq)).trans_eq ?_
         rw [hL]
         congr 1
-        simp [encBits]
+        simp
       exact mem_language_oracleOf_congr ν₀ q.2 fun e he => hc _
         ((he ▸ e.length_point_le_length).trans (hq'.trans (le_max_right _ _)))
   refine ⟨oracleOf b, fun ν hmem => ?_⟩

@@ -192,7 +192,7 @@ theorem HasOracleLearner.of_computesOracleInTimeOn {C : ∀ n, Set (BooleanFunct
     exact h (final, ()) ((PMF.mem_support_map_iff _ _ _).2 ⟨final, hfinal, rfl⟩)
   · rw [← eval_run_eq_of_runWith_eq f
       (hmachine n Unit (fun q => StateT.lift (ProbComp.eval (membershipOracle f q))) ()).1]
-    simpa only [encBits, Function.Embedding.coe_refl, id_map] using hn f hf
+    simpa only [coe_encBits, id_map] using hn f hf
 
 /-! ### The distinguisher -/
 

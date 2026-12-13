@@ -287,7 +287,7 @@ example : ¬ IsOraclePPTOn encBits encBits
   let reply := List.replicate (c + 1) false
   have hlength := hbound [] Unit (fun _ s => PMF.pure (reply, s)) () () reply (by
     simp)
-  simp only [encBits, Function.Embedding.coe_refl, id_eq, List.length_nil, Nat.zero_add, one_pow,
+  simp only [coe_encBits, id_eq, List.length_nil, Nat.zero_add, one_pow,
     Nat.mul_one, reply, List.length_replicate] at hlength
   lia
 

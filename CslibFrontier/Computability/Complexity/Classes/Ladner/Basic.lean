@@ -119,7 +119,7 @@ otherwise the word with index `j` would itself be the binary digits of `j + 1`, 
 `log₂ (j + 1)`. -/
 @[simp]
 theorem index_word (j : ℕ) : index (word j) = j := by
-  have hne : (j + 1).bits ≠ [] := by rw [Ne, Nat.bits_eq_nil_iff]; omega
+  have hne : (j + 1).bits ≠ [] := by rw [Ne, Nat.bits_eq_nil]; omega
   have h := Nat.foldr_bit_bits (j + 1)
   rw [← List.dropLast_append_getLast hne, List.foldr_append, List.foldr_cons,
     List.foldr_nil] at h

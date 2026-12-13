@@ -282,8 +282,7 @@ private theorem lwrRomWordDistinguisher_entry_le
       · simp only [hslot, ↓reduceIte]
         refine Or.inr ⟨(req.2, cache.length), rfl, ?_⟩
         have hflat := length_flat_le_encInput x
-        enc_len [encProd, encBits, encUnary_apply, Function.Embedding.coeFn_mk,
-          Function.Embedding.coe_refl, id_eq]
+        enc_len
       · simp [hslot]
     · simp
   · simp [hlen]

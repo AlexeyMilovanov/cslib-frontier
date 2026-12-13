@@ -173,7 +173,7 @@ private theorem exists_coNP_stage (i : ClockedOracleMachine × Polynomial ℕ)
   set run := fun w : List Bool => i.1.accept (encProd encBits encBits (List.replicate n true, w))
   have hlength {w : List Bool} (hw : w.length = i.2.eval n) :
       (encProd encBits encBits (List.replicate n true, w)).length = 2 * n + 1 + i.2.eval n := by
-    simp [encBits, hw]
+    simp [hw]
   have hrequest {w : List Bool} (hw : w.length = i.2.eval n) :
       ∀ q ∈ OracleComp.queriesWith (languageOracle S) (run w), q.2.length ≤ max n T :=
     fun q hq => by
@@ -237,8 +237,8 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
   obtain ⟨n, hn⟩ := hb (candidate, p)
   apply hn
   have hspec := hV (List.replicate n true)
-  simp only [Set.mem_compl_iff, replicate_mem_unaryLengthLanguage, encBits,
-    Function.Embedding.refl_apply, List.length_replicate] at hspec
+  simp only [Set.mem_compl_iff, replicate_mem_unaryLengthLanguage, encBits_apply,
+    List.length_replicate] at hspec
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcandidate (List.replicate n true, w)]
 

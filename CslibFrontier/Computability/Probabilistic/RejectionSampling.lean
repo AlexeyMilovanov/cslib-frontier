@@ -142,7 +142,7 @@ private theorem computableInPolyTime_decodeRows {α β : Type} {input : α ↪ L
     have hw_le : (spec p.1).width ≤ cw * ((input p.1).length + 1) ^ dw := by
       simpa only [encUnary_apply, List.length_replicate] using hw p.1
     have ha_le := ha (p.1, row)
-    simp only [length_encProd, encBits, Function.Embedding.coe_refl, id_eq, hrow_len] at ha_le
+    simp only [length_encProd, coe_encBits, id_eq, hrow_len] at ha_le
     have hbase : 2 * (input p.1).length + 1 + (spec p.1).width + 1 ≤
         2 * (input p.1).length + cw * ((input p.1).length + 1) ^ dw + 3 := by omega
     have hg : (encSilentOption output ((spec p.1).attempt row)).length ≤ growth p :=

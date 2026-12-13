@@ -452,7 +452,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
             rw [List.length_take] at hj
             rw [List.take_take, Nat.min_eq_left (by omega), List.getElem_take]
             exact htr j (by omega)).2
-        simpa only [encBits, Function.Embedding.refl_apply] using (hpR _ _ (htr i hi)).trans
+        simpa only [encBits_apply] using (hpR _ _ (htr i hi)).trans
           (hM a _ hsi)
   exact ⟨by simpa only [true_and, Bool.true_eq_false, false_and, or_false, Set.ofPred_mem_eq]
       using hmem true,

@@ -84,7 +84,7 @@ example (msg t : List Bool) : encProd encBits encBits (msg, t) ≠ [] := by
 
 example (msg t : List Bool) : encProd encBits encBits (msg, t) ≠ [true] := by
   cases msg with
-  | nil => simp [encProd_apply, encBits, delimit]
+  | nil => simp [encProd_apply, encBits_apply, delimit]
   | cons b msg =>
     have h := length_encProd (enc₁ := encBits) (enc₂ := encBits) (b :: msg, t)
     intro he
