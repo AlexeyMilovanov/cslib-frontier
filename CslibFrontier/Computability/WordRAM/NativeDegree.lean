@@ -84,7 +84,7 @@ theorem fits_degree :
   rw [fits_iff, encNat_apply, Nat.size_eq_bits_len, ← Nat.size_le]; omega
 
 /-- For `d ≥ 2`, checking the unary width preserves degree `d` and linear output length. -/
-private theorem checkFits_degree {k d : ℕ} {val : ℕ × (Fin k → ℕ) → ℕ}
+theorem checkFits_degree {k d : ℕ} {val : ℕ × (Fin k → ℕ) → ℕ}
     (hd : 2 ≤ d) (hval : ComputableInDegree val encWidthOperands encNat d 1) :
     ComputableInDegree
       (fun p : ℕ × (Fin k → ℕ) => if decide (Fits p.1 (val p)) then some (val p) else none)
@@ -97,7 +97,7 @@ private theorem checkFits_degree {k d : ℕ} {val : ℕ × (Fin k → ℕ) → �
     (const none) (by omega) (by omega)
 
 /-- An operand register of a binary operation, read in linear time. -/
-private theorem operand_degree (i : Fin 2) :
+theorem operand_degree (i : Fin 2) :
     ComputableInDegree (fun p : ℕ × (Fin 2 → ℕ) => p.2 i) encWidthOperands
       encNat 1 1 :=
   ((degree_of_linear (ComputableInO.pi_apply encNat i)).comp
