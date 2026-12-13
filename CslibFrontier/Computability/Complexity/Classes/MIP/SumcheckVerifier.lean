@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckProof
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -44,15 +44,6 @@ def verifyRounds (p : ℕ) (external : List ℕ) (d width : ℕ) (rs : List ℕ)
   OracleComp.iterate rs.length
     (fun s => advance p external d width (rs.getD s.challenges.length 0) s) ⟨[], 0, true⟩
 
-private theorem length_getD_le (rs : List ℕ) (i : ℕ) :
-    (encNat (rs.getD i 0)).length ≤ (encList encNat rs).length := by
-  by_cases hi : i < rs.length
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-    exact SizedListEncoding.length_elem_le rs _ (List.getElem_mem hi)
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_gt hi),
-      Option.getD_none]
-    exact Nat.zero_le _
-
 /-- The transcript verifier is strict oracle polynomial time, including against arbitrary
 stateful oracles. Its parameters and complete challenge tape may depend on the original input. -/
 theorem isOraclePPTOn_verifyRounds {α : Type} {e : α ↪ List Bool} {p d width : α → ℕ}
@@ -72,7 +63,8 @@ theorem isOraclePPTOn_verifyRounds {α : Type} {e : α ↪ List Bool} {p d width
   · intro a s next hnext
     obtain ⟨cs, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     let r := (rs a).getD s.challenges.length 0
-    have hlen := length_getD_le (rs a) s.challenges.length
+    have hlen := SizedListEncoding.length_getD_le (encA := encNat) (encL := encList encNat)
+      (rs a) s.challenges.length 0 (by simp [encNat_apply])
     have hval := Polynomial.evalCoeffListMod_lt (p a) r cs
     have hclaim := length_encNat_mono (show Polynomial.evalCoeffListMod (p a) r cs ≤ p a by omega)
     have hlist : (encList encNat (s.challenges ++ [r])).length =

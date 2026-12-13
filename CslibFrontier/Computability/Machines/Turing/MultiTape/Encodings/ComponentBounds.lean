@@ -36,3 +36,22 @@ attribute [enc_component] Turing.MultiTapeTM.length_le_encProd_left
   Turing.MultiTapeTM.SizedListEncoding.length_elem_le
 
 attribute [enc_component] Turing.MultiTapeTM.length_le_encPi
+
+namespace Turing.MultiTapeTM
+
+/-- For any `SizedListEncoding`, accessing an element via `List.getD` with a zero-length default
+(such as `0 : ℕ` under `encNat` or `[]` under `encBits`) has encoding length at most that of the
+encoded list. -/
+public theorem SizedListEncoding.length_getD_le {α : Type*} {encA : α ↪ List Bool}
+    {encL : List α ↪ List Bool} [SizedListEncoding encA encL]
+    (l : List α) (i : ℕ) (d : α) (hd : (encA d).length = 0) :
+    (encA (l.getD i d)).length ≤ (encL l).length := by
+  cases h : l[i]? with
+  | none =>
+    rw [List.getD_eq_getElem?_getD, h, Option.getD_none, hd]
+    exact Nat.zero_le _
+  | some a =>
+    rw [List.getD_eq_getElem?_getD, h, Option.getD_some]
+    exact SizedListEncoding.length_elem_le l a (List.mem_of_getElem? h)
+
+end Turing.MultiTapeTM

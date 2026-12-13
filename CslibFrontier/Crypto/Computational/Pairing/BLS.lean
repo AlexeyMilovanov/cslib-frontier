@@ -69,6 +69,8 @@ strict-PPT co-CDH reductions and exact law equality are proved in
   `Cslib.Crypto.PairingGroupFamily.blsBankedReduction`: shared presampled banked-oracle layer and
   Coron co-CDH reduction parameterized by coin law `coin` and exponent law `expLaw` (defaulting to
   uniform on `ZMod q`).
+* `Cslib.Crypto.PairingGroupFamily.blsLoggedWordHandler`: logged BLS word-channel handler matching
+  `ROMSignature.runLoggedForger` over `blsNativeROMScheme`.
 * `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsWordVerify`: native word-level BLS scheme and
@@ -91,6 +93,7 @@ strict-PPT co-CDH reductions and exact law equality are proved in
   uniform (`(Qs + Qro + 1) * δ` loss; library infrastructure, not a source inequality).
 * `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.runWith_runLogged_routeWord_blsNativeROMScheme`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme_correct`,
   `Cslib.Crypto.DecodablePairingGroupFamily.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`:
   efficiency, correctness, and strong/existential equivalence for native word BLS.
@@ -1120,6 +1123,21 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le
   rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     Nat.cast_succ]
 
+/-- Logged BLS word-channel handler on `(pairs, cache)` matching `ROMSignature.runLoggedForger`
+over `DecodablePairingGroupFamily.blsNativeROMScheme` at secret scalar `α`: `(false, m)` signs `m`
+with `α` and logs `(m, σ)` in `pairs`, while `(true, m)` queries the `G₀` random oracle and
+encodes the digest. -/
+@[expose] noncomputable def blsLoggedWordHandler (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (α : ZMod (P.G₀.order d)) :
+    Bool × List Bool →
+      StateT (List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)) PMF (List Bool)
+  | (false, m), (pairs, cache) =>
+      (ROMSignature.oracle (P.G₀.Carrier d) m cache).map fun p =>
+        (P.G₀.encode d (α • p.1), ((m, P.G₀.encode d (α • p.1)) :: pairs, p.2))
+  | (true, m), (pairs, cache) =>
+      (ROMSignature.oracle (P.G₀.Carrier d) m cache).map fun p =>
+        (P.G₀.encode d p.1, (pairs, p.2))
+
 end PairingGroupFamily
 
 namespace DecodablePairingGroupFamily
@@ -1212,6 +1230,49 @@ private theorem ofBits_encScalar_eq (d : P.G₀.Desc) (α : ZMod (P.G₀.order d
     (ofBits (P.G₁.toFamily.encScalar d α) : ZMod (P.G₀.order d)) = α :=
   (congrArg (Nat.cast : ℕ → ZMod _) (Turing.MultiTapeTM.Decoder.nat.decode_enc α.val)).trans
     (ZMod.natCast_zmod_val α)
+
+/-- Running `ROMSignature.runLoggedForger (routeWordProgram digestEnc prog)` in the native BLS
+signing world at `sk = P.G₁.toFamily.encScalar d α` agrees with running `prog` directly against
+`P.blsLoggedWordHandler d α` (reassociating `(a, pairs, cache)` to `((a, pairs), cache)`). -/
+theorem runWith_runLogged_routeWord_blsNativeROMScheme (n : ℕ) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)] (α : ZMod (P.G₀.order d))
+    (prog : FunctionOracleComp Bool (List Bool × List Bool)) :
+    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+    ProbOracleComp.runWith
+        (forgerWorldImpl (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α))
+        (runLoggedForger (routeWordProgram digestEnc prog)) [] =
+      (ProbOracleComp.runWith (P.blsLoggedWordHandler d α) prog ([], [])).map
+        fun (a, pairs, cache) => ((a, pairs), cache) := by
+  intro digestEnc
+  simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret]
+  have hrew : ProbOracleComp.runWith
+      (fun (q : List Bool ⊕ List Bool)
+          (st : List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)) =>
+        (ProbOracleComp.runWith
+          (forgerWorldImpl (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α))
+          (logSigning q st.1) st.2).map fun ((a, p'), c') => (a, (p', c')))
+      (routeWordProgram digestEnc prog) ([], []) =
+      ProbOracleComp.runWith (P.blsLoggedWordHandler d α) prog ([], []) := by
+    rw [run_interpret_routeWordProgram]
+    refine congrArg (ProbOracleComp.runWith · prog ([], [])) ?_
+    funext ⟨op, word⟩ ⟨pairs, cache⟩
+    cases op with
+    | false =>
+      simp only [PairingGroupFamily.blsLoggedWordHandler, wordQuery, logSigning, forgerWorldImpl,
+        blsNativeROMScheme, OracleComp.interpret_map, OracleComp.interpret_query, runWith_norm,
+        interp_norm, pmf_norm, StateT.run, P.G₀.smul_encode, P.ofBits_encScalar_eq]
+      simp only [Functor.map, StateT.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp]
+      rfl
+    | true =>
+      simp only [PairingGroupFamily.blsLoggedWordHandler, wordQuery, logSigning, forgerWorldImpl,
+        OracleComp.interpret_map, OracleComp.interpret_query, runWith_norm, interp_norm, pmf_norm,
+        StateT.run]
+      simp only [Functor.map, StateT.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp]
+      rfl
+  rw [← hrew]
+  rfl
 
 private theorem blsNativeROMScheme_sign_verifies (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (α : ZMod (P.G₀.order d)) (m : List Bool)

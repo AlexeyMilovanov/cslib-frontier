@@ -1702,6 +1702,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBo
 public import CslibFrontier.Logics.SecondOrder.Horn.LeastFixedPoint
 public import CslibFrontier.Crypto.Protocols.ProxySignature.Word
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.FiniteDomain
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
 public import CslibFrontier.Foundations.Probability.SpectralPayment
@@ -10361,6 +10362,7 @@ public import CslibFrontier.Foundations.Algebra.HurwitzRadon.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
+public import CslibFrontier.Crypto.Protocols.HessIBS.Security
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage01
@@ -16875,6 +16877,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Un
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputFlag
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds
+public import CslibFrontier.Crypto.Protocols.HessIBS.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Step
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.WordRAM
 public import CslibFrontier.Foundations.Probability.Gaussian.Polar
