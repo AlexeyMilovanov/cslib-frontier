@@ -13799,6 +13799,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchL
 public import CslibFrontier.GameTheory.Strategic.Stability
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.CurveHilbert
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
 public import CslibFrontier.Foundations.Data.Nat.ChooseLog
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Numbering
