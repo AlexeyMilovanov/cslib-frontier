@@ -17,22 +17,17 @@ public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Matrix.Basic
 
 /-!
 # Polynomial-time construction of auxiliary exchange matrices and replacement rows
@@ -77,7 +72,7 @@ unencoded semantic bridges to `CslibFrontier.Foundations.LinearAlgebra.ExchangeR
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], §§4.1–4.3 and §4.6
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearAlgebra
 
@@ -88,18 +83,19 @@ open Finset Matrix Polynomial Turing.MultiTapeTM
 /-- Decode `idx` in base `r` into two length-`Q` digit lists `(u₁, u₂)` via `Cslib.Radix.digit`.
 Total for all `r, idx`: extracts the low `2 * Q` digits `idx / r ^ i % r` when `idx ≥ r ^ (2 * Q)`
 (`0` digits at `r = 1`; at `r = 0`, slot `0` is `idx` when `0 < Q` and higher slots are `0`). -/
-def decodeAuxDigits (Q r idx : ℕ) : List ℕ × List ℕ :=
+@[expose] def decodeAuxDigits (Q r idx : ℕ) : List ℕ × List ℕ :=
   ((List.range Q).map (Cslib.Radix.digit r idx),
    (List.range Q).map fun s => Cslib.Radix.digit r idx (Q + s))
 
 /-- Pack a pair of base-`r` digit lists `(u₁, u₂)` into a natural number via `Nat.ofDigits`. -/
-def encodeAuxDigits (r : ℕ) (u : List ℕ × List ℕ) : ℕ := Nat.ofDigits r (u.1 ++ u.2)
+@[expose] def encodeAuxDigits (r : ℕ) (u : List ℕ × List ℕ) : ℕ := Nat.ofDigits r (u.1 ++ u.2)
 
 /-- Convert `u : AuxLabel Q r` to its pair of length-`Q` natural-number digit lists. -/
-def auxLabelToDigits {Q r : ℕ} (u : AuxLabel Q r) : List ℕ × List ℕ :=
+@[expose] def auxLabelToDigits {Q r : ℕ} (u : AuxLabel Q r) : List ℕ × List ℕ :=
   (List.ofFn (fun s => (u.1 s).val), List.ofFn (fun s => (u.2 s).val))
 
 /-- Pack `u : AuxLabel Q r` into its mixed-radix index `< r ^ (2 * Q)`. -/
+@[expose]
 def encodeAuxLabel {Q r : ℕ} (u : AuxLabel Q r) : ℕ := encodeAuxDigits r (auxLabelToDigits u)
 
 private theorem pos_of_pow_two_mul_pos {Q r : ℕ} (hD : 0 < r ^ (2 * Q)) (s : Fin Q) : 0 < r := by
@@ -235,6 +231,16 @@ def auxLabelEquivFin (Q r : ℕ) : AuxLabel Q r ≃ Fin (r ^ (2 * Q)) where
   left_inv u := decodeAuxLabel_encodeAuxLabel (Nat.zero_lt_of_lt (encodeAuxLabel_lt u)) u
   right_inv i := Fin.ext (encodeAuxLabel_decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.isLt)
 
+/-- Forward evaluation of `auxLabelEquivFin` in terms of `encodeAuxLabel`. -/
+@[simp] theorem auxLabelEquivFin_apply (Q r : ℕ) (u : AuxLabel Q r) :
+    (auxLabelEquivFin Q r u).val = encodeAuxLabel u := by
+  rfl
+
+/-- Inverse evaluation of `auxLabelEquivFin` in terms of `decodeAuxLabel`. -/
+@[simp] theorem auxLabelEquivFin_symm_apply {Q r : ℕ} (i : Fin (r ^ (2 * Q))) :
+    (auxLabelEquivFin Q r).symm i = decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.val := by
+  rfl
+
 /-! ### 2. Common denominator bit-length bounds (`commonDenom`) -/
 
 /-- Binary bit-length bound for `commonDenom Q R = (R - 1)! * Q!` (Lemma 4.6, p. 33). -/
@@ -251,39 +257,39 @@ theorem length_encIntBin_commonDenom_le (Q R : ℕ) :
 /-! ### 3. Executable `{0, 1, -1}` measurement matrix `C^B` -/
 
 /-- Executable 1-slot `{0, 1, -1}` basis value on natural-number digits `α δ x y : ℕ`. -/
-def pairBasisNat (α δ x y : ℕ) : ℤ :=
+@[expose] def pairBasisNat (α δ x y : ℕ) : ℤ :=
   if α = δ then (if x = α ∧ y = α then 1 else 0)
   else if α < δ then (if x = α ∧ y = δ then 1 else 0) + (if x = δ ∧ y = α then 1 else 0)
   else (if x = δ ∧ y = α then 1 else 0) - (if x = α ∧ y = δ then 1 else 0)
 
 /-- Executable `{0, 1, -1}` entry `ψ_β(u)` on digit lists `β, u` (missing digits read as `0`). -/
-def eigenvecDigits (Q : ℕ) (β u : List ℕ × List ℕ) : ℤ :=
+@[expose] def eigenvecDigits (Q : ℕ) (β u : List ℕ × List ℕ) : ℤ :=
   ((List.range Q).map fun s =>
     pairBasisNat (β.1.getD s 0) (β.2.getD s 0) (u.1.getD s 0) (u.2.getD s 0)).prod
 
 /-- Antisymmetric slot count `#{s < Q | β.2[s] < β.1[s]}` on digits `β` (missing digits `0`). -/
-def antisymCountDigits (Q : ℕ) (β : List ℕ × List ℕ) : ℕ :=
+@[expose] def antisymCountDigits (Q : ℕ) (β : List ℕ × List ℕ) : ℕ :=
   (List.range Q).countP fun s => decide (β.2.getD s 0 < β.1.getD s 0)
 
 /-- Measurement row indices outside `Ico A₀ (A₀ + R)`, truncated to `< min D_cap (r ^ (2 * Q))`. -/
-def auxMeasurementIndicesBounded (D_cap Q r A₀ R : ℕ) : List ℕ :=
+@[expose] def auxMeasurementIndicesBounded (D_cap Q r A₀ R : ℕ) : List ℕ :=
   (List.range (min D_cap (r ^ (2 * Q)))).filter fun b_idx =>
     let j := antisymCountDigits Q (decodeAuxDigits Q r b_idx)
     !(decide (A₀ ≤ j) && decide (j < A₀ + R))
 
 /-- Full list of measurement row indices `< r ^ (2 * Q)` outside `Finset.Ico A₀ (A₀ + R)`. -/
-def auxMeasurementIndices (Q r A₀ R : ℕ) : List ℕ :=
+@[expose] def auxMeasurementIndices (Q r A₀ R : ℕ) : List ℕ :=
   auxMeasurementIndicesBounded (r ^ (2 * Q)) Q r A₀ R
 
 /-- Executable `{0, 1, -1}` measurement matrix `C^B` truncated below `min D_cap (r ^ (2 * Q))`. -/
-def auxMeasurementRowsBounded (D_cap Q r A₀ R : ℕ) : List (List ℤ) :=
+@[expose] def auxMeasurementRowsBounded (D_cap Q r A₀ R : ℕ) : List (List ℤ) :=
   let D_len := min D_cap (r ^ (2 * Q))
   (auxMeasurementIndicesBounded D_cap Q r A₀ R).map fun b_idx =>
     (List.range D_len).map fun u_idx =>
       eigenvecDigits Q (decodeAuxDigits Q r b_idx) (decodeAuxDigits Q r u_idx)
 
 /-- Executable `{0, 1, -1}` measurement matrix `C^B` of Lemma 4.1 (p. 28). -/
-def auxMeasurementRows (Q r A₀ R : ℕ) : List (List ℤ) :=
+@[expose] def auxMeasurementRows (Q r A₀ R : ℕ) : List (List ℤ) :=
   auxMeasurementRowsBounded (r ^ (2 * Q)) Q r A₀ R
 
 private theorem pairBasisNat_fin {r : ℕ} (α δ x y : Fin r) :
@@ -326,7 +332,8 @@ theorem auxMeasurementRowsBounded_eq_auxMeasurementRows {D_cap Q r A₀ R : ℕ}
   simp only [auxMeasurementRows, auxMeasurementRowsBounded, auxMeasurementIndicesBounded,
     Nat.min_eq_right h, Nat.min_self]
 
-private theorem mem_auxMeasurementIndices_lt {Q r A₀ R b_idx : ℕ}
+/-- Every index listed in `auxMeasurementIndices Q r A₀ R` is strictly less than `r ^ (2 * Q)`. -/
+theorem mem_auxMeasurementIndices_lt {Q r A₀ R b_idx : ℕ}
     (hb : b_idx ∈ auxMeasurementIndices Q r A₀ R) : b_idx < r ^ (2 * Q) := by
   unfold auxMeasurementIndices auxMeasurementIndicesBounded at hb
   rw [Nat.min_self] at hb; exact List.mem_range.1 (List.mem_of_mem_filter hb)
@@ -370,6 +377,12 @@ theorem isTableShape_auxMeasurementRows (Q r A₀ R : ℕ) :
           decodeAuxLabel_encodeAuxLabel]
   · simp only [auxMeasurementRows, auxMeasurementRowsBounded, Nat.min_self, List.mem_map] at hrow
     rcases hrow with ⟨_, _, rfl⟩; simp only [List.length_map, List.length_range]
+
+/-- Number of measurement rows in `auxMeasurementIndices Q r A₀ R`. -/
+theorem length_auxMeasurementIndices (Q r A₀ R : ℕ) :
+    (auxMeasurementIndices Q r A₀ R).length = #(measurementIndices Q r A₀ R) := by
+  simpa only [auxMeasurementRows, auxMeasurementRowsBounded, auxMeasurementIndices,
+    List.length_map] using (isTableShape_auxMeasurementRows Q r A₀ R).1
 
 /-- Every entry of `auxMeasurementRowsBounded D_cap Q r A₀ R` belongs to `{0, 1, -1}`. -/
 theorem mem_auxMeasurementRowsBounded_mem {D_cap Q r A₀ R : ℕ} {row : List ℤ} {c : ℤ}
@@ -436,33 +449,33 @@ theorem measurementMatrix_mulVec_eq_zero_iff_auxMeasurementRows (Q r A₀ R : �
 /-! ### 4. Executable cleared integer replacement rows (`auxReplacementRowCoeffs`) -/
 
 /-- Whether `y` lies in the swap orbit of `(u.2, u.1)` across slots `< Q` (missing digits `0`). -/
-def isSwapOrbitDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
+@[expose] def isSwapOrbitDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
   (List.range Q).all fun s =>
     decide ((y.1.getD s 0 = u.2.getD s 0 ∧ y.2.getD s 0 = u.1.getD s 0) ∨
       (y.1.getD s 0 = u.1.getD s 0 ∧ y.2.getD s 0 = u.2.getD s 0))
 
 /-- Number of off-diagonal slots `s < Q` where `u.2[s] ≠ u.1[s]` (missing digits read as `0`). -/
-def offDiagCountDigits (Q : ℕ) (u : List ℕ × List ℕ) : ℕ :=
+@[expose] def offDiagCountDigits (Q : ℕ) (u : List ℕ × List ℕ) : ℕ :=
   (List.range Q).countP fun s => decide (u.2.getD s 0 ≠ u.1.getD s 0)
 
 /-- Number of mismatch slots `s < Q` where `y.1[s] ≠ u.2[s]` (missing digits read as `0`). -/
-def mismatchCountDigits (Q : ℕ) (u y : List ℕ × List ℕ) : ℕ :=
+@[expose] def mismatchCountDigits (Q : ℕ) (u y : List ℕ × List ℕ) : ℕ :=
   (List.range Q).countP fun s => decide (y.1.getD s 0 ≠ u.2.getD s 0)
 
 /-- One factor `(2 W_0 - c I)` on the `(m + 1)`-state Hamming-weight vector `f` of a swap orbit. -/
-def orbitWeightStep (m : ℕ) (c : ℤ) (f : List ℤ) : List ℤ :=
+@[expose] def orbitWeightStep (m : ℕ) (c : ℤ) (f : List ℤ) : List ℤ :=
   (List.range (m + 1)).map fun d =>
     ((m : ℤ) - c) * f.getD d 0 - (if 0 < d then (d : ℤ) * f.getD (d - 1) 0 else 0) -
       (if d < m then ((m - d : ℕ) : ℤ) * f.getD (d + 1) 0 else 0)
 
 /-- Weight profile after multiplying `∏_{a < j} (2 W_0 - 2 (A₀ + a) I)` on a swap orbit. -/
-def fallingOrbitWeights (m A₀ j : ℕ) : List ℤ :=
+@[expose] def fallingOrbitWeights (m A₀ j : ℕ) : List ℤ :=
   (List.range j).foldl (fun f (a : ℕ) => orbitWeightStep m (2 * ((A₀ : ℤ) + (a : ℤ))) f)
     (1 :: List.replicate m 0)
 
 /-- Executable `(R - 1)! M_0[u, y]` entry summing `j < R` runs of the `(m + 1)`-state 1D
 swap-orbit DP `fallingOrbitWeights` (`0` at `R = 0`; missing digits read as `0`). -/
-def m0ScaledIntDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : ℤ :=
+@[expose] def m0ScaledIntDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : ℤ :=
   if isSwapOrbitDigits Q u y then
     let m := offDiagCountDigits Q u; let d := mismatchCountDigits Q u y
     ((List.range R).map fun j =>
@@ -471,31 +484,31 @@ def m0ScaledIntDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : ℤ :=
   else 0
 
 /-- Multiply a polynomial coefficient list `p` (constant term first) by `(t - X)`. -/
-def mulLinearSub (p : List ℤ) (t : ℤ) : List ℤ :=
+@[expose] def mulLinearSub (p : List ℤ) (t : ℤ) : List ℤ :=
   (List.range (p.length + 1)).map fun k =>
     t * p.getD k 0 - (if 0 < k then p.getD (k - 1) 0 else 0)
 
 /-- Executable integer coefficient list of `Q! φ_{u,y}(T) = mismatchAnnihilatorScaledInt u y`
 (missing digits at slots `s ≥ length` read as `0`). -/
-def mismatchAnnihilatorCoeffsDigits (Q : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
+@[expose] def mismatchAnnihilatorCoeffsDigits (Q : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
   (List.range Q).foldl (fun p s =>
     if y.1.getD s 0 = u.2.getD s 0 then p.map (((s : ℤ) + 1) * ·)
     else mulLinearSub p ((s : ℤ) + 1)) [1]
 
 /-- Whether two digit-list pairs agree on their first `Q` slots (missing digits read as `0`). -/
-def eqAuxDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
+@[expose] def eqAuxDigits (Q : ℕ) (u y : List ℕ × List ℕ) : Bool :=
   (List.range Q).all fun s => decide (u.1.getD s 0 = y.1.getD s 0 ∧ u.2.getD s 0 = y.2.getD s 0)
 
 /-- Executable dense coefficient list (length `max R 1`) of `d_den · P⃗_u(T)_y` on digit lists,
 cleared by `commonDenom Q R = (R - 1)! * Q! > 0` (at `R = 0`, `(R - 1)! = 1` and length is `1`;
 missing digits read as `0`). -/
-def auxReplacementRowCoeffsDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
+@[expose] def auxReplacementRowCoeffsDigits (Q A₀ R : ℕ) (u y : List ℕ × List ℕ) : List ℤ :=
   let m0 := m0ScaledIntDigits Q A₀ R u y; let phi := mismatchAnnihilatorCoeffsDigits Q u y
   let c0 := (Q.factorial : ℤ) * ((if eqAuxDigits Q u y then ((R - 1).factorial : ℤ) else 0) - m0)
   (List.range (max R 1)).map fun k => (if k = 0 then c0 else 0) + m0 * phi.getD k 0
 
 /-- Executable cleared integer replacement polynomial coefficients from mixed-radix indices. -/
-def auxReplacementRowCoeffsIdx (Q r A₀ R u_idx y_idx : ℕ) : List ℤ :=
+@[expose] def auxReplacementRowCoeffsIdx (Q r A₀ R u_idx y_idx : ℕ) : List ℤ :=
   auxReplacementRowCoeffsDigits Q A₀ R (decodeAuxDigits Q r u_idx) (decodeAuxDigits Q r y_idx)
 
 /-- Executable dense coefficient list (length `max R 1`) of `auxReplacementRowScaledInt`, cleared
@@ -505,13 +518,13 @@ def auxReplacementRowCoeffs (Q r A₀ R : ℕ) (u y : AuxLabel Q r) : List ℤ :
 
 /-- Executable `D_len × D_len × max R 1` table of cleared replacement polynomials guarded by unary
 cap `D_cap` (truncating row and column indices to `< D_len = min D_cap (r ^ (2 * Q))`). -/
-def auxReplacementTableBounded (D_cap Q r A₀ R : ℕ) : List (List (List ℤ)) :=
+@[expose] def auxReplacementTableBounded (D_cap Q r A₀ R : ℕ) : List (List (List ℤ)) :=
   let D_len := min D_cap (r ^ (2 * Q))
   (List.range D_len).map fun u_idx =>
     (List.range D_len).map fun y_idx => auxReplacementRowCoeffsIdx Q r A₀ R u_idx y_idx
 
 /-- Full `D × D × max R 1` table of cleared integer replacement polynomials. -/
-def auxReplacementTable (Q r A₀ R : ℕ) : List (List (List ℤ)) :=
+@[expose] def auxReplacementTable (Q r A₀ R : ℕ) : List (List (List ℤ)) :=
   auxReplacementTableBounded (r ^ (2 * Q)) Q r A₀ R
 
 /-! #### 4.1 Correctness of the 1D swap-orbit DP for `M0ScaledInt` -/
@@ -1053,7 +1066,7 @@ private theorem er_decodeAuxDigits_unary {Q r idx : α → ℕ}
   fun_prop [commonDenom]
 
 /-- `(commonDenom Q R : ℤ)` is computable in polynomial time in `encIntBin` from unary `(Q, R)`. -/
-theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
+@[fun_prop] theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
     (hQ : ComputableInPolyTime Q input encUnary) (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => (commonDenom (Q a) (R a) : ℤ)) input encIntBin := by
   fun_prop

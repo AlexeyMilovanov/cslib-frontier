@@ -1976,7 +1976,6 @@ public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockDecider
 public import CslibFrontier.DataStructure.BTree.Rank
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend
-public import CslibFrontier.Computability.PolyTime.LinearAlgebra.BitMatrixPrinter
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceMCA
 public import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound

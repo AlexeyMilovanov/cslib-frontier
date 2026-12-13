@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzComplexity
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
-public import CslibFrontier.Computability.PolyTime.LinearAlgebra.BitMatrixPrinter
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Foundations.Data.Matrix.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -68,11 +69,35 @@ open scoped Topology _root_.Matrix
 @[expose] def binaryToeplitz (m : ℕ) : Matrix (Fin m) (Fin m) (ZMod 2) :=
   Matrix.of fun i j => BitString.bitEquiv.symm (entryBit m i.val j.val)
 
+/-- Print every bit of a rectangular matrix in row-major order by enumerating the unary row
+and column indices. The output is the canonical width-one matrix encoding. -/
+private theorem matrixToBinary_one {α : Type} {input : α ↪ List Bool} {rows cols : α → ℕ}
+    (M : (a : α) → Matrix (Fin (rows a)) (Fin (cols a)) (ZMod 2))
+    {entry : α → ℕ → ℕ → Bool}
+    (hr : ComputableInPolyTime rows input encUnary)
+    (hc : ComputableInPolyTime cols input encUnary)
+    (he : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
+      (encProd (encProd input encUnary) encUnary) encBool)
+    (hentry : ∀ a (i : Fin (rows a)) (j : Fin (cols a)),
+      entry a i.val j.val = (M a i j).val.testBit 0) :
+    ComputableInPolyTime (fun a => Cslib.Matrix.toBinary (w := 1) (M a)) input encBits := by
+  have ht : ComputableInPolyTime (fun a =>
+      (List.range (rows a)).flatMap (fun i => (List.range (cols a)).map (entry a i)))
+      input encBits :=
+    ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hr)
+      (ComputableInPolyTime.mapToBitsWithInput
+        (ComputableInPolyTime.unary_range' (hc.comp (ComputableInPolyTime.fst input encUnary)))
+        he)
+  convert ht using 1; funext a; rw [Cslib.Matrix.toBinary_eq]
+  simp only [List.ofFn_succ, List.ofFn_zero, Fin.val_zero]; simp_rw [← hentry]
+  simp only [List.ofFn_eq_map, ← List.flatMap_def, ← List.map_eq_flatMap,
+    ← List.map_coe_finRange_eq_range, List.flatMap_map, List.map_map, Function.comp_def]
+
 /-- A polynomial-time multitape machine prints all `m²` bits in row-major order on unary input. -/
 theorem binaryToeplitz_polyTime :
     ComputableInPolyTime (fun m => Cslib.Matrix.toBinary (w := 1) (binaryToeplitz m))
       encUnary encBits := by
-  apply ComputableInPolyTime.matrixToBinary_one binaryToeplitz
+  apply matrixToBinary_one binaryToeplitz
     (by polytime) (by polytime) (entryBit_polyTime (by polytime) (by polytime) (by polytime))
   intro m i j
   change entryBit m i.val j.val = (BitString.bitEquiv.symm (entryBit m i.val j.val)).val.testBit 0

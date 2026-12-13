@@ -36,6 +36,8 @@ Divide-and-conquer multiplication of coefficient lists uses these splits.
 
 * `Polynomial.eval_ofCoeffList`: evaluation is Horner's rule.
 * `Polynomial.evalCoeffList_headD_add_tail`: peeling the constant term from `evalCoeffList`.
+* `Polynomial.evalCoeffList_eq_sum_range`, `Polynomial.evalCoeffList_map_eq_sum_range`:
+  converting Horner evaluation (and mapped coefficient lists) to a finite sum over lookups.
 * `Polynomial.natDegree_ofCoeffList_le`: the degree is at most the length of the list less one.
 * `Polynomial.ofCoeffList_coeffsBelow`: low coefficients determine a polynomial of small degree.
 * `Polynomial.ofCoeffList_append`: concatenation is a shifted sum.
@@ -141,5 +143,26 @@ theorem ofCoeffList_takeD_add (l : List R) (m k : ℕ) :
     rw [Nat.add_right_comm, List.takeD_succ, List.takeD_succ, ofCoeffList_cons, ofCoeffList_cons,
       ih, List.drop_tail, pow_succ']
     simp only [mul_add, mul_assoc, add_assoc]
+
+/-- Evaluating a coefficient list at `t` equals the range sum over `0, …, n - 1` whenever
+`coeffs.length ≤ n`. -/
+theorem evalCoeffList_eq_sum_range {R : Type*} [CommSemiring R]
+    (t : R) (coeffs : List R) {n : ℕ} (hlen : coeffs.length ≤ n) :
+    evalCoeffList t coeffs = ∑ k ∈ Finset.range n, coeffs.getD k 0 * t ^ k := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)]
+  · rw [← eval_ofCoeffList, eval_eq_sum_range' ((natDegree_ofCoeffList_le coeffs).trans_lt
+        ((Nat.sub_le_sub_right hlen 1).trans_lt (Nat.sub_one_lt hn.ne')))]
+    exact Finset.sum_congr rfl fun k _ => by rw [coeff_ofCoeffList]
+
+/-- Evaluating a mapped coefficient list `coeffs.map f` at `t` over a `CommSemiring` equals the
+range sum over `0, …, n - 1` whenever `f d = 0` and `coeffs.length ≤ n`. -/
+theorem evalCoeffList_map_eq_sum_range {α R : Type*} [CommSemiring R]
+    (f : α → R) (d : α) (hf : f d = 0) (t : R) (coeffs : List α) {n : ℕ}
+    (hlen : coeffs.length ≤ n) :
+    evalCoeffList t (coeffs.map f) =
+      ∑ k ∈ Finset.range n, f (coeffs.getD k d) * t ^ k := by
+  rw [evalCoeffList_eq_sum_range t _ (by simpa only [List.length_map])]
+  exact Finset.sum_congr rfl fun k _ => by rw [← hf, List.getD_map coeffs d f]
 
 end Polynomial
