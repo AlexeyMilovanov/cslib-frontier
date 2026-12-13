@@ -14613,6 +14613,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Co
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Enumeration
 public import CslibFrontier.Computability.Circuit.Monotone.MatrixMult.LowerBound
 public import CslibFrontier.Crypto.Protocols.FRI.BatchSoundness
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyEnergy
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Bounds
 public import CslibFrontier.Computability.WordRAM.Defs
