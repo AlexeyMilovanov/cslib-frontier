@@ -727,7 +727,7 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
       rw [Compiler.read_network] at hi hj
       simpa [v_in, Compiler.site_of_reach hi, Compiler.site_of_reach hj] using h
     obtain ⟨col₀, hbal₀, hcut₀⟩ :=
-      hcut3 G Compiler.loopless (Compiler.connected c) (Compiler.maxDegreeLE le_rfl hfan) A_in
+      hcut3 G (Compiler.connected c) (Compiler.maxDegreeLE le_rfl hfan) A_in
     let p₀ (i : Fin n) : Fin 3 := col₀ (v_in i)
     have hcompat₀ : ∀ i v, Compiler.site c i = some v → p₀ i = col₀ v :=
       fun i v hs => by simp [p₀, v_in, hs]

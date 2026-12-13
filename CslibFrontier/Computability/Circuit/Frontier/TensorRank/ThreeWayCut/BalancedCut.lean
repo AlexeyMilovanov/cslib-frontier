@@ -20,7 +20,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Global balanced `3`-way cut of connected loopless subcubic multigraphs
+# Global balanced `3`-way cut of connected subcubic multigraphs
 
 Combines weight-capped multigraph compression (`CappedCompression`), the `Z₃`-symmetric planar
 Gaussian quotient coloring, and local Chebyshev concentration (`WeightedSecondMoment`) to prove
@@ -120,14 +120,14 @@ private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintyp
     Finset.sum_const, nsmul_eq_mul]
   ring
 
-/-- **Balanced `3`-way cut of a connected loopless subcubic multigraph.** For every `ξ > 0` there is
-a constant `C₀ : ℕ` such that every finite connected loopless multigraph `G` of maximum degree at
+/-- **Balanced `3`-way cut of a connected subcubic multigraph.** For every `ξ > 0` there is
+a constant `C₀ : ℕ` such that every finite connected multigraph `G` of maximum degree at
 most `3` and every subset `A ⊆ V` admit a vertex `3`-coloring `col : V → Fin 3` balancing `A` up to
 `ξ |V| + C₀` on all three parts while keeping all three pairwise edge cuts at most
 `(2 / 3) · threeWayCapCoefficient · β₁(G) + ξ |V| + C₀`. -/
 theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
     ∃ C₀ : ℕ, ∀ {V E : Type*} [Finite V] [Finite E] (G : Multigraph V E),
-      G.Loopless → G.toSimpleGraph.Connected → G.MaxDegreeLE 3 →
+      G.toSimpleGraph.Connected → G.MaxDegreeLE 3 →
       ∀ A : Set V, ∃ col : V → Fin 3,
         (∀ c : Fin 3,
           |((A ∩ {v | col v = c}).ncard : ℝ) - 1 / 3 * (A.ncard : ℝ)| ≤
@@ -141,7 +141,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
   set D_edg := vertexOverlap 3 (R + 1)
   set B_conc : ℝ := 3 * (M : ℝ) ^ 2 * D_blk + 9 * D_edg
   set C₀ : ℕ := max M ⌈B_conc / η ^ 2⌉₊
-  refine ⟨C₀, fun {V E} _ _ G hloop hconn hdeg A => ?_⟩
+  refine ⟨C₀, fun {V E} _ _ G hconn hdeg A => ?_⟩
   classical
   have := Fintype.ofFinite V
   have := Fintype.ofFinite E
@@ -163,13 +163,6 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
     obtain ⟨cmp, hsat⟩ := CappedCompression.exists_saturated (G := G) (w := fun _ => 1)
       (d := 3) (M := M) hdeg fun _ => hM1
     set Q := cmp.quotient
-    have htwo : 1 < Nat.card cmp.blocks := by
-      by_contra! hle1
-      have hsum := cmp.sum_blockWeight_univ
-      have hleM := Finset.sum_le_card_nsmul Finset.univ _ M fun B _ => cmp.blockWeight_le B
-      simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
-        ← Nat.card_eq_fintype_card] at hsum hleM
-      nlinarith only [hsum, hleM, hle1, hM_lt_V]
     set h : ℝ := (Nat.card V : ℝ)
     have hh_pos : 0 < h := Nat.cast_pos.mpr (Nat.zero_lt_of_lt hM_lt_V)
     set P := Measure.pi fun _ : cmp.blocks => blockMeasure
@@ -194,7 +187,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
         have h12 : (Finset.univ.filter fun B : cmp.blocks => (Q.incidenceSet B).ncard = 1).card ≤
             Q12.card := Finset.card_le_card fun B hB => by
           simp only [Q12, Finset.mem_filter, Finset.mem_univ, true_and] at hB ⊢; omega
-        exact_mod_cast (cmp.card_deg_three_le_of_connected hloop hconn htwo).trans
+        exact_mod_cast (cmp.card_deg_three_le_of_connected hconn).trans
           (Nat.add_le_add_left h12 _)
       have hβ : (G.cycleRank : ℝ) ≤ 3 * h := by
         have := G.card_le_mul_card hdeg
