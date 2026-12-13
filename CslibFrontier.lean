@@ -12520,6 +12520,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolatio
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1
 public import CslibFrontier.Computability.BranchingProgram.Erasure.PairPacking
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
+public import CslibFrontier.Computability.WordRAM.RegisterRow
 public import CslibFrontier.Foundations.Data.ZMod.DotProduct
 public import CslibFrontier.Computability.Distributed.ApproxAgreement.TrimmedMidpoint
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RelativeWordCriterion
