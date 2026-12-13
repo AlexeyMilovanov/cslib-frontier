@@ -6462,6 +6462,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflowNorm
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTagScan
 public import CslibFrontier.Computability.Communication.OneOutLowerBound
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalLabelDeterminantEvaluation
 public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.EdmondsOutEntry

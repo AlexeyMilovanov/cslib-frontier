@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
@@ -1218,3 +1219,45 @@ example :
       simp [Q, r, PMF.pure_map, winningAnchorMiss, hm]
   exact ⟨hpos Prod.snd (Sum.inl ∘ Prod.fst) (by decide),
     hpos Prod.fst (Sum.inr ∘ Prod.snd) (by decide)⟩
+
+/-- The fixed-right-tag estimate acts on Alice's original two-dimensional local system
+and allows division by the alignment scale at anchor rate one half. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C S
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let Q := T.filter W hW
+      let Label := Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C ×
+        ((C → Bool) × (C → Bool))
+      ∃ V : Fin 1 → Label → Option Bool → Matrix (Fin 2) (Fin 2) ℂ,
+        (∀ i t x, V i t x ∈ Matrix.unitaryGroup (Fin 2) ℂ) ∧
+        taggedPairScore C acceptingGame half Q Prod.fst (fun _ => Sum.inr none) e
+          (fun i label x =>
+            let (t, a, b) := label
+            let v u := checkedVectorGivenAlice acceptingGame half C S (e i) t u a b
+            localUnitaryErrorSq (V i label x) (v none) (v x)) ≤
+          anchoredAlignmentBound half 1 4 1 / ((half : ℝ) * anchoredAlignmentScale half) := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C S
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨V, hV, hbound⟩ :=
+    exists_alice_anchorLocalUnitary_le C acceptingGame half S e hW
+  refine ⟨hW, V, hV, ?_⟩
+  have hp : 0 < (half : ℝ) * anchoredAlignmentScale half := by
+    norm_num [anchoredAlignmentScale, half]
+  rw [le_div_iff₀ hp, mul_comm]
+  have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C S).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  simpa only [C, hc, hmass, ENNReal.toReal_one] using hbound
