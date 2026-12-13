@@ -1035,6 +1035,7 @@ public import CslibFrontier.Computability.Circuit.Decomposable
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Ramsey.Basic
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Program
 public import CslibFrontier.Foundations.Combinatorics.Expander.FourthMoment
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedRetainedCopy
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible
 public import CslibFrontier.Computability.WordRAM.Sequence
