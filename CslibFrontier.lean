@@ -12712,6 +12712,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 public import CslibFrontier.Crypto.Protocols.BellareMicaliOT.Concrete
+public import CslibFrontier.Crypto.Computational.Benaloh.KeyGen
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceContraction
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
@@ -15226,6 +15227,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.D
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster.Op
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Program
 public import CslibFrontier.Crypto.Quantum.QROM.O2H
+public import CslibFrontier.Crypto.Computational.Benaloh.Security
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Query
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ScheduledMoment
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
