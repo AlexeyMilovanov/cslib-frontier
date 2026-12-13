@@ -247,6 +247,7 @@ public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.HenselModEval
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalRootLabelEvaluation
+public import CslibFrontier.Computability.Circuit.Boolean.HardDistribution
 public import CslibFrontier.Computability.Automata.Weighted.Transducer
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Labeling
