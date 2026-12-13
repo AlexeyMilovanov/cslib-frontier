@@ -25,7 +25,7 @@ This module provides the scheme record and zero-error decryption correctness def
 predicates (such as forbidding zero components in BBG '05) are passed via the `ValidId` parameter
 rather than fixed in the record, so both bounded-depth and unbounded-depth HIBE schemes share the
 same interface. Security games and reductions live in scheme- or model-specific modules (for
-example `CslibFrontier.Crypto.Computational.BBGHIBE.Concrete`, tracked toward `#4088`, `#5285`,
+example `CslibFrontier.Crypto.Computational.BBGHIBE.Security`, tracked toward `#4088`, `#5285`,
 `#5293`, and `#5739`).
 
 ## Main definitions

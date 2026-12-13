@@ -26,8 +26,9 @@ It achieves **constant 3-element ciphertexts** `BBGCT P d` (`c₀, c₁ ∈ G₁
 **constant 2-pairing decryption** regardless of the maximum hierarchy depth `ℓ` or the identity
 depth `k ≤ ℓ`.
 
-The fixed-group asymmetric Decision `ℓ`-BDHE experiments and exact typed selective-ID reduction
-step live in `CslibFrontier.Crypto.Computational.BBGHIBE.Concrete`.
+The word-level scheme, uniform strict-PPT selective-ID reduction, and intermediate selective-ID
+IND-sID-CPA step under the novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` assumption live in
+`CslibFrontier.Crypto.Computational.BBGHIBE.Scheme` and `.Security`.
 
 ## Soundness guard on identities
 
@@ -44,8 +45,9 @@ internal section, theorem, or page locators are asserted):
 - Groups are written additively over an asymmetric `PairingGroupFamily` (recovering the symmetric
   form when `P.G₁ = P.G₀.self`).
 - `bbgTypedHIBE` samples exact uniform exponents in `ZMod (P.G₀.order d)` at the `PMF` level;
-  word-level encodings and strict-PPT key-generation/encryption certification remain open
-  (`#5293`, `#5739`).
+  the word-level PPT scheme, explicit selective-ID-to-`BGWBroadcastEnc.DecisionBDHEHard`
+  reduction, and uniform strict-PPT certificate live in `BBGHIBE.Scheme` and `BBGHIBE.Security`
+  (`#5293`).
 - Depth-1 comparison with Boneh–Boyen `BB₁` IBE is omitted here to avoid duplicating ongoing
   Boneh–Boyen IBE formalizations (`#5739`).
 

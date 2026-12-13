@@ -1888,7 +1888,7 @@ Cited in [BonehBoyenIBE.lean](../CslibFrontier/Crypto/Computational/BonehBoyenIB
 Dan Boneh, Xavier Boyen, and Eu-Jin Goh.
 "Hierarchical Identity Based Encryption with Constant Size Ciphertext."
 *Advances in Cryptology – EUROCRYPT 2005*, LNCS 3494, Springer, 2005, pp. 440–456 (bibliography key `BonehBoyenGoh2005`). https://doi.org/10.1007/11426639_27 . Bibliographic metadata checked via web/DOI summaries on 2026-12-09 UTC; full proceedings PDF not inspected firsthand on disk, so no internal section, theorem, or page locators are asserted.
-Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean) and [BBGHIBE/Concrete.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Concrete.lean) for the constant-size-ciphertext HIBE construction and fixed-group selective-ID reduction step.
+Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean), [BBGHIBE/Scheme.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Scheme.lean), and [BBGHIBE/Security.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Security.lean) for the constant-size-ciphertext HIBE construction, word-level scheme, and certified selective-ID reduction step to `BGWBroadcastEnc.DecisionBDHEHard`.
 
 <a id="bonehboyenshacham2004"></a>
 ## bonehboyenshacham2004
