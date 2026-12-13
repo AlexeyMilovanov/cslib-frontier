@@ -11118,6 +11118,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.Computability.WordRAM.RegisterReduceRand.Flat
 public import CslibFrontier.MachineLearning.InductiveInference.Patterns
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.Syzygy
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.GroupFirstTwo
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability.Experiment
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpDecode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Interpreter
