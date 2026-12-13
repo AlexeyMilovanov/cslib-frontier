@@ -473,7 +473,7 @@ theorem packetShape_of_net_eq_rootNet {x : Call T} {G : DescribedNetwork T}
   cases hd
 
 /-- **The root has no packets.** -/
-theorem packetShape_root (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : PacketShape (root q) :=
+theorem packetShape_root (q : ExplicitTensorNetwork.ContractionInput) : PacketShape (root q) :=
   packetShape_of_net_eq_rootNet rfl
 
 /-- **The packet shape passes to the native children** of a well-formed active call: a retained

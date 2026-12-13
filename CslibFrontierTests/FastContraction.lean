@@ -42,9 +42,9 @@ def tiny : ℕ × ExplicitTensorNetwork ℕ := (1, ⟨1, [([0], [1, 2]), ([0], [
 -- The guard holds: rows first, full tables, degree `1 ≤ degreeBound 1 = 4`.
 example : fastGuard tiny = true := by decide
 
--- The root of `(P, r, G)` at `P = 3`: scale `1`, depth `0`, bound `2`, capped precision `3`.
-example : (root (3, tiny)).scale = 1 ∧ (root (3, tiny)).depth = 0 ∧
-    (root (3, tiny)).bound = 2 ∧ (root (3, tiny)).prec = 3 := by decide
+-- The root of `⟨P, r, G⟩` at `P = 3`: scale `1`, depth `0`, bound `2`, capped precision `3`.
+example : (root ⟨3, tiny.1, tiny.2⟩).scale = 1 ∧ (root ⟨3, tiny.1, tiny.2⟩).depth = 0 ∧
+    (root ⟨3, tiny.1, tiny.2⟩).bound = 2 ∧ (root ⟨3, tiny.1, tiny.2⟩).prec = 3 := by decide
 
 -- `encParams`, `encCall`, and `encFrame` agree bit-for-bit with the former tuple encodings.
 example (p : Params) :
@@ -76,7 +76,7 @@ example (f : Frame) :
         (f.cursor, f.acc) := rfl
 
 -- A call this small is a leaf: `leafSize 1 = 1`, so it has no more edges than the leaf size.
-example : active (root (3, tiny)) = false := by decide
+example : active (root ⟨3, tiny.1, tiny.2⟩) = false := by decide
 
 -- The contraction of `tiny` is `1 ⬝ 3 + 2 ⬝ 4 = 11`, and the machine's result is `11 mod 2 ^ P`
 -- whenever its root is well-formed (`fastValue_eq`).
@@ -98,7 +98,8 @@ def tiny : ℕ × ExplicitTensorNetwork ℕ := (1, ⟨1, [([0], [1, 2]), ([0], [
 example : fastGuard tiny = true := by decide
 
 /-- The root of `tiny` at precision `3`. -/
-abbrev tinyRoot : Call (List ℕ) := root (ExplicitTensorNetwork.capPrecision (3, tiny))
+abbrev tinyRoot : Call (List ℕ) :=
+  root (ExplicitTensorNetwork.capPrecision ⟨3, tiny.1, tiny.2⟩)
 
 -- The root is reached, and it is the only reached call at depth `0`.
 example : Reach nativeMk tinyRoot tinyRoot := .root
@@ -155,19 +156,21 @@ open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.FastContraction
 def pair : ℕ × ExplicitTensorNetwork ℕ :=
   (2, ⟨2, [([0], [1, 2]), ([1], [3, 4]), ([0], [1, 1]), ([1], [1, 0])]⟩)
 
--- The root of `(1, pair)`: scale `2`, two edges, precision `1`.
-example : (root (1, pair)).scale = 2 ∧ (root (1, pair)).edges = 2 ∧
-    (root (1, pair)).prec = 1 := by decide
+-- The root of `⟨1, pair.1, pair.2⟩`: scale `2`, two edges, precision `1`.
+example : (root ⟨1, pair.1, pair.2⟩).scale = 2 ∧ (root ⟨1, pair.1, pair.2⟩).edges = 2 ∧
+    (root ⟨1, pair.1, pair.2⟩).prec = 1 := by decide
 
 -- The root has the packet shape: its vertices are tables.
-example : PacketShape (root (1, pair)) := packetShape_root _
+example : PacketShape (root ⟨1, pair.1, pair.2⟩) := packetShape_root _
 
 -- At `s = 2`, the root meets every hypothesis of `exists_leafCertificate_le` with `C = 1` and
 -- `c = 2`, for every `s₀`: `leafSize 2 = 2` and `1 ≤ 2 ^ 2`.
-example (s₀ : ℕ) : 2 ≤ 2 ∧ 2 ≤ (root (1, pair)).scale ∧ (root (1, pair)).scale ≤ 1 * 2 ∧
-    PacketShape (root (1, pair)) ∧ (root (1, pair)).edges ≤ 2 * (root (1, pair)).scale ∧
-    (s₀ ≤ 2 → (root (1, pair)).edges ≤ leafSize (root (1, pair)).scale ∧
-      (root (1, pair)).prec ≤ (root (1, pair)).scale ^ 2) :=
+example (s₀ : ℕ) : 2 ≤ 2 ∧ 2 ≤ (root ⟨1, pair.1, pair.2⟩).scale ∧
+    (root ⟨1, pair.1, pair.2⟩).scale ≤ 1 * 2 ∧
+    PacketShape (root ⟨1, pair.1, pair.2⟩) ∧
+    (root ⟨1, pair.1, pair.2⟩).edges ≤ 2 * (root ⟨1, pair.1, pair.2⟩).scale ∧
+    (s₀ ≤ 2 → (root ⟨1, pair.1, pair.2⟩).edges ≤ leafSize (root ⟨1, pair.1, pair.2⟩).scale ∧
+      (root ⟨1, pair.1, pair.2⟩).prec ≤ (root ⟨1, pair.1, pair.2⟩).scale ^ 2) :=
   ⟨le_rfl, by decide, by decide, packetShape_root _, by decide, fun _ => by decide⟩
 
 /-- A packet context with `a = 1` slot bit, `i = 0`, two tiles, precision `1` and one exponent per
@@ -233,14 +236,14 @@ def tiny : ExplicitTensorNetwork ℕ := ⟨1, [([0], [1, 2]), ([0], [3, 4])]⟩
 
 -- The number of rows is stored in binary, so a call may claim `2 ^ 100` rows; the cap keeps the
 -- two vertices, and on the rows-first root it is inactive.
-example : rowCap (root (3, 2 ^ 100, tiny)) = 2 := by decide
-example : rowCap (root (3, 1, tiny)) = 1 := by decide
+example : rowCap (root ⟨3, 2 ^ 100, tiny⟩) = 2 := by decide
+example : rowCap (root ⟨3, 1, tiny⟩) = 1 := by decide
 
 -- The packing of the root: one packet of `2 ^ 0` slots, within the bound `M (2 ^ a) ^ 12`.
-example : slots (root (3, 1, tiny)) = 0 := by decide
-example : (packing (root (3, 1, tiny))).2.1 = 1 := by decide
-example : (packing (root (3, 1, tiny))).2.1 ≤
-    (root (3, 1, tiny)).edges * (2 ^ slots (root (3, 1, tiny))) ^ 12 :=
+example : slots (root ⟨3, 1, tiny⟩) = 0 := by decide
+example : (packing (root ⟨3, 1, tiny⟩)).2.1 = 1 := by decide
+example : (packing (root ⟨3, 1, tiny⟩)).2.1 ≤
+    (root ⟨3, 1, tiny⟩).edges * (2 ^ slots (root ⟨3, 1, tiny⟩)) ^ 12 :=
   NativeChild.numPackets_nativeParentPacking_le _ _ _
 
 -- On every call, `2 ^ a ≤ s + 1`, and the levels are at most `a + 1`.
@@ -280,13 +283,13 @@ def pair : ℕ × ExplicitTensorNetwork ℕ :=
 example : fastGuard pair = true := by decide
 
 -- The root of a guarded input is reached, well-formed, and has the packet shape.
-example : WF (root (ExplicitTensorNetwork.capPrecision (1, pair))) ∧
-    PacketShape (root (ExplicitTensorNetwork.capPrecision (1, pair))) :=
+example : WF (root (ExplicitTensorNetwork.capPrecision ⟨1, pair.1, pair.2⟩)) ∧
+    PacketShape (root (ExplicitTensorNetwork.capPrecision ⟨1, pair.1, pair.2⟩)) :=
   (Reach.root (mk := nativeMk)).wf_packetShape (wf_root 1 (by decide)) (packetShape_root _)
 
 -- Reached calls have at most twice the scale in edges, on every input.
 example (P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) (x : Call (List ℕ))
-    (hx : Reach nativeMk (root (ExplicitTensorNetwork.capPrecision (P, G))) x) :
+    (hx : Reach nativeMk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) x) :
     x.edges ≤ 2 * x.scale :=
   hx.edges_le_two_mul_scale rfl rfl
 

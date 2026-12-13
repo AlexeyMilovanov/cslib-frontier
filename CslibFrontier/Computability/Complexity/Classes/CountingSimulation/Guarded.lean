@@ -69,6 +69,19 @@ private theorem absorb_le {n c₁ c₂ e₁ e₂ K x : ℕ} (hc : c₁ + c₂ �
     _ ≤ K * ((n + 1) ^ K * 2 ^ x) := Nat.mul_le_mul_right _ hc
     _ = K * (n + 1) ^ K * 2 ^ x := by ring
 
+/-- Pull `directContractionBinaryCertificate` back to the `ContractionAlgorithm` input pair
+`(P, (r, G))` without changing encoded words or resource bounds. -/
+private noncomputable def directContractionOnPair :
+    NativeCertificate
+      (fun p : ℕ × (ℕ × ExplicitTensorNetwork ℕ) => let (P, _, G) := p; G.contraction % 2 ^ P)
+      (encProd encNat encExplicitRowNetwork) encNat :=
+  let toIn (p : ℕ × (ℕ × ExplicitTensorNetwork ℕ)) : ContractionInput :=
+    let (P, r, G) := p
+    ⟨P, r, G⟩
+  { time := directContractionBinaryCertificate.time ∘ toIn
+    space := directContractionBinaryCertificate.space ∘ toIn
+    computes := directContractionBinaryCertificate.computes.of_encIn_eq toIn fun _ => rfl }
+
 private theorem ofGuarded_bound
     {Adm : ℕ → ℕ → ℕ × ExplicitTensorNetwork ℕ → Prop}
     {guard : ℕ × ExplicitTensorNetwork ℕ → Bool}
@@ -89,7 +102,7 @@ private theorem ofGuarded_bound
         (fun p : ℕ × (ℕ × ExplicitTensorNetwork ℕ) => p.2.2.contraction % 2 ^ p.1)
         (encProd encNat encExplicitRowNetwork) encNat :=
       (NativeCertificate.branch (NativeCertificate.ofPolyTime hguardSnd)
-        fast directContractionBinaryCertificate).congr fun p => by
+        fast directContractionOnPair).congr fun p => by
           split
           · next h => exact hcorrect p.1 p.2 h
           · rfl
@@ -110,22 +123,23 @@ private theorem ofGuarded_bound
   set K := ct + cs + dt + ds + K₁ + K₂ * 2 ^ (C * s₀) + K₂
   have hct' := hct (P, G)
   have hcs' := hcs (P, G)
-  obtain ⟨hdt, hds⟩ := hK₂ (P, G)
+  obtain ⟨hdt, hds⟩ := hK₂ ⟨P, G.1, G.2⟩
   have hfast := hK₁ s P G hs hP hPD hA
   set n := (encProd encNat encExplicitRowNetwork (P, G)).length
+  rw [show (encBinaryInput ⟨P, G.1, G.2⟩).length = n from rfl] at hdt hds
   change (NativeCertificate.ofPolyTime hguardSnd).time (P, G) +
       (if guard G = true then fast.time (P, G)
-        else directContractionBinaryCertificate.time (P, G)) ≤ _ ∧
+        else directContractionBinaryCertificate.time ⟨P, G.1, G.2⟩) ≤ _ ∧
     (NativeCertificate.ofPolyTime hguardSnd).space (P, G) +
       (if guard G = true then fast.space (P, G)
-        else directContractionBinaryCertificate.space (P, G)) ≤ _
+        else directContractionBinaryCertificate.space ⟨P, G.1, G.2⟩) ≤ _
   cases hg : guard G
   · have hsm := hs₀ s G hA hg
     have hm : G.2.numEdges ≤ C * s₀ :=
       (hedges C s G hA).trans (Nat.mul_le_mul_left _ hsm)
     simp only [Bool.false_eq_true, ite_false]
     have h2m : 2 ^ G.2.numEdges ≤ 2 ^ (C * s₀) := Nat.pow_le_pow_right (by norm_num) hm
-    have hdt' : directContractionBinaryCertificate.time (P, G) ≤
+    have hdt' : directContractionBinaryCertificate.time ⟨P, G.1, G.2⟩ ≤
         K₂ * 2 ^ (C * s₀) * (n + 1) ^ K₂ * 2 ^ 0 := by
       refine hdt.trans ?_
       rw [pow_zero, Nat.mul_one]
@@ -181,7 +195,7 @@ noncomputable def ContractionAlgorithm.ofGuarded
     (NativeCertificate.branch
       (NativeCertificate.ofPolyTime
         (hguard.comp (ComputableInPolyTime.snd encNat encExplicitRowNetwork)))
-      fast directContractionBinaryCertificate).congr fun p => by
+      fast directContractionOnPair).congr fun p => by
         split
         · next h => exact hcorrect p.1 p.2 h
         · rfl

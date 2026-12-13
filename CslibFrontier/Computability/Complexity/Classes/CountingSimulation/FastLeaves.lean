@@ -94,11 +94,11 @@ edges, and for each `C` and `D`, from some size on, every reached leaf has at mo
 edges and precision at most the fourth power of its scale. -/
 theorem fastLeaves_of (hS : FastSizes)
     (hE : ∀ (P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) (x : Call (List ℕ)),
-      Reach nativeMk (root (ExplicitTensorNetwork.capPrecision (P, G))) x →
+      Reach nativeMk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) x →
         x.edges ≤ 2 * x.scale)
     (hbig : ∀ C D : ℕ, ∃ s₀ : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s → 1 ≤ P →
       P ≤ D * s → ExplicitAdmissible C s G → fastGuard G = true → s₀ ≤ s →
-      ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision (P, G))) x →
+      ∀ x, Reach nativeMk (root (ExplicitTensorNetwork.capPrecision ⟨P, G.1, G.2⟩)) x →
         active x = false → x.edges ≤ leafSize x.scale ∧ x.prec ≤ x.scale ^ 4) :
     FastLeaves := by
   intro C D
@@ -107,7 +107,7 @@ theorem fastLeaves_of (hS : FastSizes)
   obtain ⟨s₀, hs₀⟩ := hbig C D
   obtain ⟨KB, hKB⟩ := exists_leafCertificate_le C 4 s₀
   refine ⟨KB * (KS + 1) ^ KB + KS * KB + KB, fun s P G hs hP hPD hA hg x hx hl => ?_⟩
-  set n := (FastContraction.encInput (P, G)).length with hn
+  set n := (ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length with hn
   have hscale : x.scale = G.2.numEdges := hx.scale_eq
   have hsm : s ≤ x.scale := hscale ▸ hA.2.2.2.2.2
   have hmC : x.scale ≤ C * s := hscale ▸ hA.2.1
