@@ -131,39 +131,25 @@ variable {R : Type v} {ι X : Type*} [Fintype ι] [DecidableEq X] {M : (ι → X
 `(k ε, ∑ i < k, exp (i ε) · δ)`-private for datasets at Hamming distance at most `k`. -/
 theorem hammingDist_le (h : DifferentiallyPrivate HammingAdjacent M ε δ) (k : ℕ) :
     DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε)
-      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) := by
-  induction k with
-  | zero =>
-    rintro x y hxy S
-    obtain rfl := hammingDist_eq_zero.mp (Nat.le_zero.mp hxy)
-    simp
-  | succ k ih =>
-    convert ((ih.trans h).mono_adj fun _ _ => exists_hammingDist_le_and_hammingAdjacent) using 1
-    · push_cast
-      ring
-    · rw [Finset.sum_range_succ]
+      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) :=
+  h.dist_le (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
 
 /-- Group privacy for pure privacy: an `(ε, 0)`-private mechanism for Hamming adjacency is
 `(k ε, 0)`-private for datasets at Hamming distance at most `k` (the Hamming-distance form of
 [DworkRoth2014, Theorem 2.2]). -/
 theorem hammingDist_le_of_pure (h : DifferentiallyPrivate HammingAdjacent M ε 0) (k : ℕ) :
-    DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε) 0 := by
-  simpa using h.hammingDist_le k
+    DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε) 0 :=
+  h.dist_le_of_pure (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
 
 /-- Group privacy with the additive term `k exp ((k - 1) ε) δ` of the footnote to
 [DworkRoth2014, Theorem 2.2], for `0 ≤ ε`. -/
 theorem hammingDist_le' (h : DifferentiallyPrivate HammingAdjacent M ε δ) (hε : 0 ≤ ε) (k : ℕ) :
     DifferentiallyPrivate (fun x y => hammingDist x y ≤ k) M (k * ε)
-      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) := by
-  refine (h.hammingDist_le k).mono le_rfl ?_
-  calc ∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ
-      ≤ ∑ _i ∈ Finset.range k, ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        refine Finset.sum_le_sum fun i hi => ?_
-        have hi' : i ≤ k - 1 := by
-          have := Finset.mem_range.mp hi; omega
-        gcongr
-    _ = k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
-        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_assoc]
+      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) :=
+  h.dist_le' (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) hε k
 
 end DifferentiallyPrivate
 

@@ -2404,6 +2404,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierBounds
 public import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Memory
 public import CslibFrontier.Computability.Circuit.Rational.Runtime
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity

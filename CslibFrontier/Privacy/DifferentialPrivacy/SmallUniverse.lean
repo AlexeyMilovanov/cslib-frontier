@@ -66,7 +66,9 @@ Scope, relative to [DworkRoth2014, Theorem 8.8]:
   this covers their range `ε ≤ 1 / 40`, with noise `min (k, d) / (2048 ε)`. The transfer also
   needs `F` extended from histograms of weight `n` to all of `ℕ ^ d`: on weight `n`, a query that
   is invariant under reordering and `1`-Lipschitz in Hamming distance is `1 / 2`-Lipschitz in
-  `ℓ₁`, and McShane's extension keeps that constant. The transfer is not formalized here.
+  `ℓ₁`, and McShane's extension keeps that constant. The transfer to add/remove histogram
+  adjacency is formalized in `CslibFrontier.Privacy.DifferentialPrivacy.Histogram`
+  (`Cslib.Privacy.exists_histogram_query_forall_exists_half_lt`).
 * The theorem needs `k ≥ 2` and `d ≥ 33`. Dwork and Roth's proof needs `min (k, d) ≥ 400` for its
   code to have more than one word. It assumes `ε ≤ 1 / 18`, which Dwork and Roth's `ε ≤ 1 / 40`
   implies.
