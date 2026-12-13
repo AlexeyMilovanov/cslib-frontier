@@ -57,6 +57,9 @@ Layer 2 tools rather than the full general-protocol endpoint.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eveTruncatedOracleComp_isQueryBounded`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eveTruncatedOracleComp_eq_of_card_le`:
   strict `IsQueryBounded` certification and exact agreement below the query budget.
+* `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.evePhaseLoop_stopping_and_le`:
+  single-phase stopping-time bound `lam * Pr[S E'] ≤ Pr[Bad ∧ S E']` on a prefix fiber for the
+  final cache `E'` of `evePhaseLoop`, given a per-extension conditional lower bound on `Bad`.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.evePrefix_expectation_le_of_fiber`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.adaptiveEve_expected_queries_le`:
   potential-function expected-query upper bound `P.totalBudget / δ`.
@@ -766,6 +769,171 @@ private theorem fullPrefix_fiber_split_query (P : ROMKeyAgreement Query Digest M
   by_cases h1 : roAgreesCache H (Function.update E0 q (some d))
   · simp [h1, h1 q d (by simp)]
   · simp [h1]
+
+/-! ### Single-Phase Stopping-Time Bound -/
+
+/-- Split a conjunctive prefix-fiber sum on `E0` by the answer `H q = d`. -/
+private theorem fullPrefix_fiber_split_query_and (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Fintype Msg]
+    [Fintype P.StateA] [Fintype P.StateB]
+    (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg)
+    (E0 : ROCache Query Digest) (q : Query) (hq : E0 q = none)
+    (Q : ROCache Query Digest → (Query → Digest) → (Query → Digest) × (Fin P.rounds → Msg) ×
+      PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl → Prop)
+    (w : (Query → Digest) × (Fin P.rounds → Msg) ×
+      PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl → ℝ) :
+    open scoped Classical in
+    (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+        PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+      let (H, T, _, _) := x
+      open Classical in
+      if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
+        Q (Function.update E0 q (some (H q))) H x then w x else 0) =
+    ∑ d : Digest, ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+        PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+      let (H, T, _, _) := x
+      open Classical in
+      if roAgreesCache H (Function.update E0 q (some d)) ∧
+        truncateTranscript hk T = T_k ∧ Q (Function.update E0 q (some d)) H x
+        then w x else 0 := by
+  classical
+  have h1 := fullPrefix_fiber_split_query P k hk T_k E0 q hq
+    (fun E x => if Q E x.1 x then w x else 0)
+  refine Eq.trans ?_ (h1.trans ?_)
+  · refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
+    dsimp only
+    by_cases hE : roAgreesCache H E0 <;> by_cases hT : truncateTranscript hk T = T_k <;>
+      by_cases hQ : Q (Function.update E0 q (some (H q))) H (H, T, vA, vB) <;>
+      simp [hE, hT, hQ]
+  · refine Finset.sum_congr rfl fun d _ => Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
+    dsimp only
+    by_cases hE : roAgreesCache H (Function.update E0 q (some d)) <;>
+      by_cases hT : truncateTranscript hk T = T_k <;>
+      by_cases hQ : Q (Function.update E0 q (some d)) H (H, T, vA, vB) <;>
+      simp [hE, hT, hQ]
+
+/-- `evePhaseLoop_stopping_and_le` when the loop leaves `E0` unchanged for every oracle. -/
+private theorem evePhaseLoop_stopping_and_le_const (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    [Fintype Msg] [Fintype P.StateA] [Fintype P.StateB]
+    (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg)
+    (Bad : (Query → Digest) × (Fin P.rounds → Msg) ×
+      PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl → Prop)
+    (S : ROCache Query Digest → Prop) (pick : ROCache Query Digest → Option Query) (lam : ℝ)
+    (fuel : ℕ) (E0 : ROCache Query Digest)
+    (hS : ∀ E, (∀ q d, E0 q = some d → E q = some d) → S E →
+      lam * realPrefixCacheProb P k hk E T_k ≤
+        ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+            PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+          let (H, T, _, _) := x
+          open Classical in
+          if roAgreesCache H E ∧ truncateTranscript hk T = T_k ∧ Bad x then
+            (fullPrefixLaw P P.rounds le_rfl x).toReal else 0)
+    (hconst : ∀ H, evePhaseLoop pick H fuel E0 = E0) :
+    open scoped Classical in
+    lam * (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+          PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+        let (H, T, _, _) := x
+        if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
+          S (evePhaseLoop pick H fuel E0) then (fullPrefixLaw P P.rounds le_rfl x).toReal
+        else 0) ≤
+      ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+          PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+        let (H, T, _, _) := x
+        if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
+          (Bad x ∧ S (evePhaseLoop pick H fuel E0)) then
+          (fullPrefixLaw P P.rounds le_rfl x).toReal else 0 := by
+  classical
+  by_cases hS0 : S E0
+  · have h1 := hS E0 (fun _ _ h => h) hS0
+    rw [realPrefixCacheProb] at h1
+    refine le_trans (le_of_eq (congrArg (lam * ·) ?_)) (h1.trans_eq ?_)
+    · refine Finset.sum_congr rfl fun ⟨H, _, _, _⟩ _ => ?_
+      simp [hconst H, hS0]
+    · refine Finset.sum_congr rfl fun ⟨H, _, _, _⟩ _ => ?_
+      simp [hconst H, hS0]
+  · have h0 (H) : ¬ S (evePhaseLoop pick H fuel E0) := by
+      rw [hconst H]
+      exact hS0
+    simp [h0]
+
+/-- Single-phase stopping-time bound for `evePhaseLoop`: if every extension `E` of `E0`
+satisfying `S` has conditional probability at least `lam` of `Bad` on its `(E, T_k)` fiber, then
+on the `(E0, T_k)` fiber `lam * Pr[S E'] ≤ Pr[Bad ∧ S E']` for the final cache
+`E' := evePhaseLoop pick H fuel E0`. -/
+theorem evePhaseLoop_stopping_and_le (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    [Fintype Msg] [Fintype P.StateA] [Fintype P.StateB]
+    (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg)
+    (Bad : (Query → Digest) × (Fin P.rounds → Msg) ×
+      PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl → Prop)
+    (S : ROCache Query Digest → Prop) (pick : ROCache Query Digest → Option Query) (lam : ℝ)
+    (fuel : ℕ) (E0 : ROCache Query Digest)
+    (hS : ∀ E, (∀ q d, E0 q = some d → E q = some d) → S E →
+      lam * realPrefixCacheProb P k hk E T_k ≤
+        ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+            PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+          let (H, T, _, _) := x
+          open Classical in
+          if roAgreesCache H E ∧ truncateTranscript hk T = T_k ∧ Bad x then
+            (fullPrefixLaw P P.rounds le_rfl x).toReal else 0) :
+    open scoped Classical in
+    lam * (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+          PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+        let (H, T, _, _) := x
+        if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
+          S (evePhaseLoop pick H fuel E0) then (fullPrefixLaw P P.rounds le_rfl x).toReal
+        else 0) ≤
+      ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+          PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+        let (H, T, _, _) := x
+        if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
+          (Bad x ∧ S (evePhaseLoop pick H fuel E0)) then
+          (fullPrefixLaw P P.rounds le_rfl x).toReal else 0 := by
+  classical
+  induction fuel generalizing E0 with
+  | zero =>
+    exact evePhaseLoop_stopping_and_le_const P k hk T_k Bad S pick lam 0 E0 hS fun _ => rfl
+  | succ fuel ih =>
+    cases hp : pick E0 with
+    | none =>
+      exact evePhaseLoop_stopping_and_le_const P k hk T_k Bad S pick lam (fuel + 1) E0 hS
+        fun _ => by simp [evePhaseLoop, hp]
+    | some q =>
+      by_cases hq : E0 q = none
+      · have hstep (H : Query → Digest) : evePhaseLoop pick H (fuel + 1) E0 =
+            evePhaseLoop pick H fuel (Function.update E0 q (some (H q))) := by
+          simp [evePhaseLoop, hp, hq]
+        have hih (d : Digest) := ih (Function.update E0 q (some d)) fun E hE hSE =>
+          hS E (fun y d' hy => by
+            have hne : y ≠ q := fun heq => by
+              rw [heq, hq] at hy
+              cases hy
+            exact hE y d' (by simp [Function.update_of_ne hne, hy])) hSE
+        have hsum := Finset.sum_le_sum fun d (_ : d ∈ Finset.univ) => hih d
+        rw [← Finset.mul_sum] at hsum
+        refine (le_of_eq (congrArg (lam * ·) ?_)).trans (hsum.trans (le_of_eq ?_))
+        · refine Eq.trans ?_ ((fullPrefix_fiber_split_query_and P k hk T_k E0 q hq
+            (fun E H _ => S (evePhaseLoop pick H fuel E))
+            (fun x => (fullPrefixLaw P P.rounds le_rfl x).toReal)).trans ?_)
+          · refine Finset.sum_congr rfl fun ⟨H, _, _, _⟩ _ => ?_
+            dsimp only
+            rw [hstep H]
+          · refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => ?_
+            dsimp only
+        · symm
+          refine Eq.trans ?_ ((fullPrefix_fiber_split_query_and P k hk T_k E0 q hq
+            (fun E H x => Bad x ∧ S (evePhaseLoop pick H fuel E))
+            (fun x => (fullPrefixLaw P P.rounds le_rfl x).toReal)).trans ?_)
+          · refine Finset.sum_congr rfl fun ⟨H, _, _, _⟩ _ => ?_
+            dsimp only
+            rw [hstep H]
+            split_ifs <;> rfl
+          · refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => ?_
+            dsimp only
+            split_ifs <;> rfl
+      · exact evePhaseLoop_stopping_and_le_const P k hk T_k Bad S pick lam (fuel + 1) E0 hS
+          fun _ => by simp [evePhaseLoop, hp, hq]
 
 /-- One-step change in the potential `|(Q_A ∪ Q_B) ∩ E| - δ * |E|` when querying uncached `q`. -/
 private theorem potential_step_diff [Fintype Query] [DecidableEq Query]
