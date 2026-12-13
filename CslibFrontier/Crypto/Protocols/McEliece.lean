@@ -142,7 +142,9 @@ end Definitions
 
 section Helpers
 
-private theorem permMatrix_mul_transpose {n : ℕ} (F : Type*) [CommRing F]
+/-- Permuting coordinates produces an orthogonal matrix:
+`P.permMatrix F * (P.permMatrix F)ᵀ = 1`. -/
+theorem permMatrix_mul_transpose {n : ℕ} (F : Type*) [CommRing F]
     (P : Equiv.Perm (Fin n)) : P.permMatrix F * (P.permMatrix F)ᵀ = 1 := by
   rw [Matrix.transpose_permMatrix, ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
 
@@ -150,7 +152,8 @@ end Helpers
 
 section AlgebraicCore
 
-private theorem hammingNorm_comp_perm {ι F : Type*} [Fintype ι] [Zero F] [DecidableEq F]
+/-- Composing with a permutation on a finite index type preserves Hamming weight. -/
+theorem hammingNorm_comp_perm {ι F : Type*} [Fintype ι] [Zero F] [DecidableEq F]
     (e : ι → F) (P : Equiv.Perm ι) : hammingNorm (e ∘ P) = hammingNorm e := by
   simp only [hammingNorm, Finset.card_filter, Function.comp_apply]
   exact Equiv.sum_comp P fun i => if e i ≠ 0 then 1 else 0

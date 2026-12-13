@@ -7334,6 +7334,14 @@ Author's complete PDF dated February 7, 2012: https://homepages.inf.ed.ac.uk/lib
 Checked firsthand on 2026-11-29 UTC across all 14 chapters (278 numbered definitions, theorems, propositions, lemmas, corollaries, and claims plus 208 end-of-chapter exercises including all 10 starred open problems).
 Statement-level coverage audit: [results/libkin-2004.md](../results/libkin-2004.md).
 
+<a id="lidengwang1994"></a>
+## lidengwang1994
+
+Yuan-Xing Li, Robert H. Deng, and Xin-Mei Wang.
+"On the Equivalence of McEliece's and Niederreiter's Public-Key Cryptosystems."
+*IEEE Transactions on Information Theory* 40(1), 271–273, 1994 (bibliography key `LiDengWang1994`). https://doi.org/10.1109/18.272496 . Bibliographic metadata checked via search records only; the paywalled IEEE full text was not inspected locally, so internal section and theorem locators are not claimed.
+Cited in [WordEquivalence.lean](../CslibFrontier/Crypto/Protocols/McEliece/WordEquivalence.lean) and registered in [McElieceNiederreiterEquivalence.lean](../CslibFrontierResults/Entries/McElieceNiederreiterEquivalence.lean) for `wordMcElieceOWCPA_iff_wordNiederreiterOWCPA`.
+
 <a id="liebrobinson1972"></a>
 ## liebrobinson1972
 
