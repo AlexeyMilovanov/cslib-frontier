@@ -6042,6 +6042,7 @@ public import CslibFrontier.Probability.HashFamily.UniformOffset
 public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.PCP.QueryOverlap
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Hybrid
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchTime
 public import CslibFrontier.Computability.Distributed.ABD.Basic
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.NodeLayout
@@ -13286,6 +13287,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ba
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.Primitives
 public import CslibFrontier.Computability.Communication.Lifting.LogarithmicLifting
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Reduction
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Constants
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Concrete
@@ -14442,6 +14444,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoe
 public import CslibFrontier.Computability.Circuit.Rectifier.ComplementSeparation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 public import CslibFrontier.Computability.Circuit.Boolean.NativeEvaluation
 public import CslibFrontier.Crypto.Protocols.PIR.CommunicationBounds.TwoServerAlgebra
