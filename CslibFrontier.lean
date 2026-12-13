@@ -11559,6 +11559,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOrac
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.DataStructure.CountMin.Probability
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous.Impossibility
+public import CslibFrontier.Crypto.Protocols.FuzzyVOLEPSI.QueryView
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Initialize

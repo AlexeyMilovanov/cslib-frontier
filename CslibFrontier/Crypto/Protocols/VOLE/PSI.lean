@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.OKVS
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.LinearCombination
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -94,6 +95,8 @@ zero-error semi-honest receiver privacy.
   `Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF_collision_prob`,
   `Cslib.Crypto.Protocols.VOLE.PSI.voleOPRF_falsePositive_le`,
   `Cslib.Crypto.Protocols.VOLE.PSI.voleIdealDist_senderOPRF_eq_receiverOPRF_prob`,
+  `Cslib.Crypto.Protocols.VOLE.PSI.voleIdealDist_receiverOPRF_eq_receiverOPRF_prob`,
+  `Cslib.Crypto.Protocols.VOLE.PSI.voleIdealDist_senderOPRF_eq_senderOPRF_prob`,
   `Cslib.Crypto.Protocols.VOLE.PSI.volePSIReceiverOutput_ne_inter_prob_le`,
   `Cslib.Crypto.Protocols.VOLE.PSI.volePSIReceiverOutput_ne_inter_prob_le_of_encodeDist`:
   uniformity of non-encoded evaluations, exact `1 / |F|` collision laws over `Δ` and
@@ -285,6 +288,51 @@ private theorem receiverOPRF_collision_prob {x y : K} (hrow : O.row x ≠ O.row 
   rw [hset, ← PMF.toOuterMeasure_map_apply, PMF.uniformOfFintype_map_addHom φ hsurj,
     PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
 
+/-- **Receiver self-collision under `voleIdealDist`**: two keys with distinct OKVS rows get equal
+receiver evaluations with probability exactly `1 / |F|`. -/
+theorem voleIdealDist_receiverOPRF_eq_receiverOPRF_prob {x y : K} (hrow : O.row x ≠ O.row y) :
+    (voleIdealDist F m).toOuterMeasure {c | receiverOPRF O c x = receiverOPRF O c y} =
+      (Fintype.card F : ℝ≥0∞)⁻¹ := by
+  have hmapv : (voleIdealDist F m).map VOLECorrelation.v = PMF.uniformOfFintype (Fin m → F) := by
+    simp only [pmf_norm, voleIdealDist, voleSample_v, PMF.bind_const]
+  rw [show {c | receiverOPRF O c x = receiverOPRF O c y} =
+      VOLECorrelation.v ⁻¹' {v | O.decode v x = O.decode v y} from rfl,
+    ← PMF.toOuterMeasure_map_apply, hmapv]
+  exact receiverOPRF_collision_prob O hrow
+
+/-- **Sender self-collision.** For any store `P` and keys `x₁, x₂` with distinct rows, the sender's
+outputs at `x₁` and `x₂` agree with probability exactly `1 / |F|` over `c ← voleIdealDist F m`. -/
+theorem voleIdealDist_senderOPRF_eq_senderOPRF_prob {P : Fin m → F} {x₁ x₂ : K}
+    (hrow : O.row x₁ ≠ O.row x₂) :
+    (voleIdealDist F m).toOuterMeasure {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} =
+      (Fintype.card F : ℝ≥0∞)⁻¹ := by
+  obtain ⟨j, hj⟩ := Function.ne_iff.mp hrow
+  have hswap : voleIdealDist F m =
+      (PMF.uniformOfFintype (Fin m → F)).bind fun u => (PMF.uniformOfFintype F).bind fun Δ =>
+        (PMF.uniformOfFintype (Fin m → F)).map fun v => voleSample u v Δ := by
+    simp only [voleIdealDist, pmf_norm, PMF.map]
+    pmf_swap
+  have hv (u : Fin m → F) (Δ : F) :
+      ((PMF.uniformOfFintype (Fin m → F)).map (fun v => voleSample u v Δ)).toOuterMeasure
+          {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+    rw [PMF.toOuterMeasure_map_apply]
+    have hset : (fun v => voleSample u v Δ) ⁻¹'
+        {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} =
+        {v | ∑ i, v i * (O.row x₁ i - O.row x₂ i) =
+          Δ * ((O.decode P x₂ - H x₂) - (O.decode P x₁ - H x₁))} := by
+      ext v
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq,
+        senderOPRF_eq O H (valid_voleSample u v Δ), receiverOPRF, voleSample_v, voleSample_delta,
+        LinearOKVS.decode]
+      rw [dotProduct_comm (O.row x₁) v, dotProduct_comm (O.row x₂) v]
+      simp only [dotProduct, mul_sub, Finset.sum_sub_distrib]
+      exact ⟨fun h => by linear_combination h, fun h => by linear_combination h⟩
+    rw [hset,
+      toOuterMeasure_uniform_linearComb_eq (d := fun i => O.row x₁ i - O.row x₂ i)
+        (sub_ne_zero.mpr hj), one_div]
+  rw [hswap]
+  simp only [PMF.toOuterMeasure_bind_apply, hv, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
 /-- **Pair collision probability under `voleIdealDist`**: for any pair `(x, y)` such that either
 `O.decode P x ≠ H x` (collision randomness from `Δ`) or `O.row x ≠ O.row y` (collision randomness
 from `v` when `O.decode P x = H x`), the sender's evaluation at `x` equals the receiver's
@@ -295,21 +343,16 @@ theorem voleIdealDist_senderOPRF_eq_receiverOPRF_prob {P : Fin m → F} {x y : K
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
   by_cases hx : O.decode P x = H x
   · have hrow : O.row x ≠ O.row y := hxy.resolve_left (not_not.mpr hx)
-    have hmapv : (voleIdealDist F m).map VOLECorrelation.v =
-        PMF.uniformOfFintype (Fin m → F) := by
-      simp only [pmf_norm, voleIdealDist, voleSample_v, PMF.bind_const]
     have heq : (voleIdealDist F m).toOuterMeasure
         {c | senderOPRF O H c P x = receiverOPRF O c y} =
         (voleIdealDist F m).toOuterMeasure
-          (VOLECorrelation.v ⁻¹' {v | O.decode v x = O.decode v y}) := by
+          {c | receiverOPRF O c x = receiverOPRF O c y} := by
       refine (voleIdealDist F m).toOuterMeasure_apply_eq_of_inter_support_eq ?_
       ext c
-      simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_preimage]
+      simp only [Set.mem_inter_iff, Set.mem_ofPred_eq]
       refine and_congr_left fun hc => ?_
       rw [voleOPRF_eq_of_decode_eq O H (valid_of_mem_support_voleIdealDist hc) hx]
-      rfl
-    rw [heq, ← PMF.toOuterMeasure_map_apply, hmapv]
-    exact receiverOPRF_collision_prob O hrow
+    exact heq.trans (voleIdealDist_receiverOPRF_eq_receiverOPRF_prob O hrow)
   · have hΔ : ∀ u v : Fin m → F,
         ((PMF.uniformOfFintype F).bind fun Δ => PMF.pure (voleSample u v Δ)).toOuterMeasure
             {c | senderOPRF O H c P x = receiverOPRF O c y} =

@@ -60,6 +60,8 @@ Tracked under `#14000`:
 * `prob_senderEval_eq_le`: it hits any fixed value with probability at most `(2 * δ + 2) / |F|`.
 * `prob_matchOutput_falsePositive_le`: some non-matching pair enters `matchOutput` with
   probability at most `#(non-matching pairs) * (2 * δ + 2) / |F|`.
+* `toOuterMeasure_round1Dist_le`, `execDist_map_query`: lifting one coordinate's VOLE event to
+  round 1, and factoring a per-query statistic through rounds 1 and 2.
 
 ## References
 
@@ -81,6 +83,41 @@ sender's cell keys and the receiver's window keys `⟨G k, coordWindow δ (Y k j
   ∀ j, Set.InjOn O_P.row (Set.range (senderCellKeys δ X j) ∪
     Set.range fun p : Fin nY × Fin (2 * δ + 1) ↦ ⟨G p.1, coordWindow δ (Y p.1 j) p.2⟩)
 
+section Execution
+
+variable {R : Type} [CommRing R] [Fintype R] {d mP mQ nX nY : ℕ}
+  {O_P : LinearOKVS (CellKey d) R mP} {H : CellKey d → R} {O_Q : LinearOKVS R R mQ} {δ : ℕ}
+  {X : Fin nX → Fin d → ℤ} {Y G : Fin nY → Fin d → ℤ} {targets : Fin nY → R}
+
+/-- An event of one coordinate's store and correlation that has probability at most `ε` under the
+ideal VOLE functionality, for every store, has probability at most `ε` under `round1Dist`. -/
+theorem toOuterMeasure_round1Dist_le (j : Fin d)
+    {E : (Fin mP → R) → VOLECorrelation R mP → Prop} {ε : ℝ≥0∞}
+    (h : ∀ P, (voleIdealDist R mP).toOuterMeasure {c | E P c} ≤ ε) :
+    (round1Dist O_P H δ X).toOuterMeasure {pc | E (pc.1 j) (pc.2 j)} ≤ ε := by
+  refine PMF.toOuterMeasure_bind_le _ _ _ fun P ↦ ?_
+  rw [PMF.toOuterMeasure_map_apply, show (P, ·) ⁻¹' {pc : (Fin d → Fin mP → R) ×
+      (Fin d → VOLECorrelation R mP) | E (pc.1 j) (pc.2 j)} = (fun c ↦ c j) ⁻¹' {c | E (P j) c}
+      from rfl, ← PMF.toOuterMeasure_map_apply, PMF.pi_map_eval]
+  exact h (P j)
+
+/-- Any statistic of an execution that reads only round 1 and query `k` factors through round 1 and
+round 2 of query `k`. -/
+theorem execDist_map_query {β : Type*} (k : Fin nY)
+    (f : (Fin d → Fin mP → R) × (Fin d → VOLECorrelation R mP) →
+      (Fin d → R) × (Fin d → Fin mQ → R) → β) :
+    (execDist O_P H O_Q δ X Y G targets).map
+        (fun e ↦ f (e.storeP, e.vole) (e.shares k, e.storeQ k)) =
+      (round1Dist O_P H δ X).bind fun pc ↦
+        (queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2).map (f pc) := by
+  rw [execDist, PMF.map_bind]
+  refine congrArg _ (funext fun pc ↦ ?_)
+  rw [PMF.map_comp, ← PMF.pi_map_eval
+    (fun k ↦ queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2) k, PMF.map_comp]
+  rfl
+
+end Execution
+
 section Soundness
 
 variable {F : Type} [Field F] [Fintype F] {d mP mQ nX nY : ℕ}
@@ -98,22 +135,6 @@ private theorem exists_cellKey_ne_of_not_mem {a : Fin nX} {k : Fin nY}
     exact (exists_coordWindow_eq_iff δ (Y k j) (X a j)).1 ⟨i, (congrArg CellKey.coord hi).symm⟩
   · obtain ⟨j, _⟩ := Function.ne_iff.1 hcell
     exact ⟨j, fun _ hi ↦ hcell (congrArg CellKey.cell hi)⟩
-
-/-- Over round 1, the sender's OPRF key at `x` collides with the receiver's `i`-th key at a key
-with a different row with probability at most `1 / |F|`. -/
-private theorem round1_keyHit_le {x : Fin d → ℤ} {g : Fin d → ℤ} {t : ℤ} {j : Fin d}
-    {i : Fin (2 * δ + 1)} (hrow : O_P.row ⟨g, coordWindow δ t i⟩ ≠ O_P.row (cellKey δ x j)) :
-    (round1Dist O_P H δ X).toOuterMeasure {pc |
-      receiverOPRFKeys O_P H δ (pc.2 j) (pc.1 j) g t i = senderOPRFKey O_P δ (pc.2 j) x j} ≤
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  refine PMF.toOuterMeasure_bind_le _ _ _ fun P ↦ ?_
-  rw [PMF.toOuterMeasure_map_apply]
-  have hpre : (P, ·) ⁻¹' {pc : (Fin d → Fin mP → F) × (Fin d → VOLECorrelation F mP) |
-      receiverOPRFKeys O_P H δ (pc.2 j) (pc.1 j) g t i = senderOPRFKey O_P δ (pc.2 j) x j} =
-      (fun c ↦ c j) ⁻¹' {cj | senderOPRF O_P H cj (P j) ⟨g, coordWindow δ t i⟩ =
-        receiverOPRF O_P cj (cellKey δ x j)} := rfl
-  rw [hpre, ← PMF.toOuterMeasure_map_apply, PMF.pi_map_eval]
-  exact (voleIdealDist_senderOPRF_eq_receiverOPRF_prob O_P H (Or.inr hrow)).le
 
 /-- If one coordinate of an independent product is uniform after `f jStar`, then the sum
 `∑ j, f j (x j)` is uniform. -/
@@ -150,18 +171,6 @@ private theorem queryDist_map_sum_eq_uniform (hOQ : O_Q.HasSlack (2 * δ + 1))
   exact pi_map_sum_eq_uniform _ (fun j Q ↦ O_Q.decode Q (senderOPRFKey O_P δ (c j) x j)) jStar
     (encodeDist_decode_eq_uniform O_Q _ _ _ (hOQ _ _ fun ⟨i, hi⟩ ↦ hmiss i hi))
 
-/-- The sender's evaluation of query `k` factors through round 1 and round 2 of query `k`. -/
-private theorem execDist_map_senderEval (x : Fin d → ℤ) (k : Fin nY) :
-    (execDist O_P H O_Q δ X Y G targets).map (fun e ↦ senderEval O_P O_Q δ e x k) =
-      (round1Dist O_P H δ X).bind fun pc ↦
-        (queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2).map fun sq ↦
-          ∑ j, O_Q.decode (sq.2 j) (senderOPRFKey O_P δ (pc.2 j) x j) := by
-  rw [execDist, PMF.map_bind]
-  refine congrArg _ (funext fun pc ↦ ?_)
-  rw [PMF.map_comp, ← PMF.pi_map_eval
-    (fun k ↦ queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2) k, PMF.map_comp]
-  rfl
-
 /-- **Out-of-ball uniformity in the ideal-VOLE hybrid.** If `(a, k)` is not a cell-aligned match,
 the sender's evaluation of query `k` at `X a` is within `(2 * δ + 1) / |F|` of uniform, whatever
 the targets, provided the first-layer rows separate the active keys and the second-layer OKVS has
@@ -184,9 +193,21 @@ theorem dist_senderEval_uniform_le (hOP : ActiveRowsInjective O_P δ X Y G)
     · simpa [good] using hpc
     · have hrow : O_P.row ⟨G k, coordWindow δ (Y k j) i⟩ ≠ O_P.row (cellKey δ (X a) j) :=
         fun heq ↦ hj i (hOP j (Or.inl ⟨a, rfl⟩) (Or.inr ⟨(k, i), rfl⟩) heq.symm)
-      ennreal_to_real using round1_keyHit_le (H := H) (X := X) hrow
+      have h : (round1Dist O_P H δ X).toOuterMeasure {pc |
+          receiverOPRFKeys O_P H δ (pc.2 j) (pc.1 j) (G k) (Y k j) i =
+            senderOPRFKey O_P δ (pc.2 j) (X a) j} ≤ (Fintype.card F : ℝ≥0∞)⁻¹ :=
+        toOuterMeasure_round1Dist_le j (E := fun P c ↦ senderOPRF O_P H c P
+            ⟨G k, coordWindow δ (Y k j) i⟩ = receiverOPRF O_P c (cellKey δ (X a) j))
+          fun _ ↦ (voleIdealDist_senderOPRF_eq_receiverOPRF_prob O_P H (Or.inr hrow)).le
+      ennreal_to_real using h
     · simp [div_eq_mul_inv]
-  rw [execDist_map_senderEval, ← PMF.bind_const (round1Dist O_P H δ X) (PMF.uniformOfFintype F)]
+  have hmap : (execDist O_P H O_Q δ X Y G targets).map (fun e ↦ senderEval O_P O_Q δ e (X a) k) =
+      (round1Dist O_P H δ X).bind fun pc ↦
+        (queryDist O_P H O_Q δ (Y k) (G k) (targets k) pc.1 pc.2).map fun sq ↦
+          ∑ j, O_Q.decode (sq.2 j) (senderOPRFKey O_P δ (pc.2 j) (X a) j) :=
+    execDist_map_query k fun pc sq ↦
+      ∑ j, O_Q.decode (sq.2 j) (senderOPRFKey O_P δ (pc.2 j) (X a) j)
+  rw [hmap, ← PMF.bind_const (round1Dist O_P H δ X) (PMF.uniformOfFintype F)]
   refine (PMF.dist_bind_le_of_compl_le _ _ _ good le_rfl hbad fun pc hpc _ ↦ ?_).trans_eq
     (add_zero _)
   rw [queryDist_map_sum_eq_uniform hOQ hpc, dist_self]
