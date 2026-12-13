@@ -90,6 +90,7 @@ import CslibFrontierResults.Entries.UniversalTraversal
 import CslibFrontierResults.Entries.AlonIndependentTransversal
 import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
+import CslibFrontierResults.Entries.StateComplexity
 import CslibFrontierResults.Entries.SeparatingWordsHorner
 import CslibFrontierResults.Entries.ABY
 import CslibFrontierResults.Entries.TimeHierarchy

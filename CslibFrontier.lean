@@ -3552,6 +3552,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Conc
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentFactorization
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+public import CslibFrontier.Computability.Languages.StateComplexity
 public import CslibFrontier.Computability.Communication.DirectProduct.Gamma2Dual
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PlaceExpansion
