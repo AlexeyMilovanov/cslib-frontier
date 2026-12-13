@@ -23,8 +23,8 @@ accelerator (`prop_approx_acc_next`) and the passage from an approximate acceler
 (`prop_approx_acc_exact`).
 
 These are the two steps of the proof of Proposition N.4, not the proposition itself: that no
-approximate accelerators exist (`Paper.prop_approx_acc` in the source) follows from them and from
-the absence of exact accelerators, in a later module.
+approximate accelerators exist (`Interpreter.prop_approx_acc`, in `Interpreter.ApproxScales`)
+follows from them and from the absence of exact accelerators.
 
 ## Main results
 

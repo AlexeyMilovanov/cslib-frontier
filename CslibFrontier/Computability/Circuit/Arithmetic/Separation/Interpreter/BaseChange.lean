@@ -206,6 +206,27 @@ end Logs
 theorem lg_ge_two {u : ℕ} (hu : 4 ≤ u) : 2 ≤ lg u := le_trans (by decide)
     (le_lg_of_two_pow_le (k := 2) (by omega))
 
+theorem mul_lg_le_two_lg_pow {v α : ℕ} (hv : 4 ≤ v) : α * lg v ≤ 2 * lg (v ^ α) := by
+  have hl2 := lg_ge_two hv
+  have h1 := le_lg_pow (n := v) (k := α) (by omega)
+  have h2 : α * (lg v - 1) = α * lg v - α := by rw [Nat.mul_sub, Nat.mul_one]
+  have h3 : α * 2 ≤ α * lg v := Nat.mul_le_mul_left _ hl2
+  omega
+
+theorem two_pow_mul_lg_le {u : ℕ} (hu : 2 ≤ u) (k : ℕ) : 2 ^ (k * lg u) ≤ u ^ (2 * k) := by
+  rw [Nat.mul_comm k, pow_mul, pow_mul]
+  refine Nat.pow_le_pow_left ?_ k
+  have h1 := two_pow_lg_le (n := u) (by omega)
+  have h3 : 2 ^ lg u = 2 * 2 ^ (lg u - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel (show 1 ≤ lg u by simp [lg])]
+  calc 2 ^ lg u = 2 * 2 ^ (lg u - 1) := h3
+    _ ≤ u * u := Nat.mul_le_mul hu h1
+    _ = u ^ 2 := (pow_two u).symm
+
+theorem lg_max_pow_le {v m a k : ℕ} (hv : 1 ≤ v) (hk : 1 ≤ k) (hm : m ≤ k) (ha : a ≤ k) :
+    lg (max (v ^ m) (v ^ a)) ≤ k * lg v :=
+  (lg_mono (max_le (Nat.pow_le_pow_right hv hm) (Nat.pow_le_pow_right hv ha))).trans (lg_pow_le hk)
+
 /-- There is an accelerator of size `s` at the scale `V = v ^ H` over `R`: a trie of at most `s`
 nodes with constants of `R`, and a program of size at most `s` that has the values of the universal
 plain sums of `V` steps on all instances of size `V ^ (1 - 2 η)` in `V ^ (1 - η)` steps,

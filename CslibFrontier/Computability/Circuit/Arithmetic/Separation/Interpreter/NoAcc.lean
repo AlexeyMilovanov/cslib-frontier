@@ -266,12 +266,9 @@ private theorem thm_noacc_all_scales {h : ℕ} (hh : 17 ≤ h)
       simpa [hl] using hn5 v (by omega)
   obtain ⟨P, hP⟩ : ∃ P, P = h * α * l := ⟨_, rfl⟩
   have hVs : lg (max (v ^ (16 * h)) (v ^ a)) ≤ 16 * P := by
-    have hmax : max (v ^ (16 * h)) (v ^ a) ≤ v ^ (16 * h * α) := by
-      apply max_le
-      · exact Nat.pow_le_pow_right hv1 (Nat.le_mul_of_pos_right _ (by omega))
-      · exact Nat.pow_le_pow_right hv1 (haα.trans (Nat.le_mul_of_pos_left _ (by omega)))
-    refine (lg_mono hmax).trans
-        ((lg_pow_le (Nat.mul_pos (by omega) (by omega))).trans (le_of_eq ?_))
+    refine (lg_max_pow_le hv1 (Nat.mul_pos (by omega) (by omega))
+      (Nat.le_mul_of_pos_right _ (by omega))
+      (haα.trans (Nat.le_mul_of_pos_left _ (by omega)))).trans_eq ?_
     rw [hP, ← hl]
     ring
   have hPpos : 1 ≤ P := hP ▸ Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (by omega)
@@ -300,12 +297,7 @@ private theorem thm_noacc_all_scales {h : ℕ} (hh : 17 ≤ h)
             _ ≤ 51 * (h * h * (α ^ 2 * (l * l))) := Nat.mul_le_mul_left _ this
             _ = _ := by ring
       _ ≤ 51 * P ^ 3 := hP ▸ Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (hP ▸ hPpos) (by norm_num))
-  have hlgα : α * l ≤ 2 * lg (v ^ α) := by
-    have h1 := le_lg_pow (n := v) (k := α) (by omega)
-    have h2 : α * (l - 1) = α * l - α := by rw [Nat.mul_sub, Nat.mul_one]
-    have h3 : α * 2 ≤ α * l := Nat.mul_le_mul_left _ hl2
-    rw [← hl] at h1
-    omega
+  have hlgα : α * l ≤ 2 * lg (v ^ α) := hl ▸ mul_lg_le_two_lg_pow (by omega)
   have hcBP : 12500 * P ^ 3 ≤ 100000 * h ^ 3 * lg (v ^ α) ^ 3 := by
     calc 12500 * P ^ 3 = 12500 * h ^ 3 * (α * l) ^ 3 := by rw [hP]; ring
       _ ≤ 12500 * h ^ 3 * (2 * lg (v ^ α)) ^ 3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlgα 3)

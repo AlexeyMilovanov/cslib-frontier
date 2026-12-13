@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.GridSum
+public import CslibFrontier.Computability.Circuit.Arithmetic.Border
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxScales
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxAccel
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Iterate
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.LowDegProg
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Automaton
@@ -35,16 +38,25 @@ other code lies below the code of a word (`MvPolynomial.eval_indicator_monomialE
 two of the words of instances are set to `0` (`Tape.letterSubst`), and Lemma K.2 (`lem_lowdeg`)
 with `d = n` turns the circuit into the accelerator.
 
+The same construction applies to approximating circuits, as in the proof of Theorem N.5: their
+constants are truncated to Laurent polynomials in `ε`
+(`ApproximatedWithin.exists_laurentPolynomial`), and the program of Lemma K.2 over `F[ε, ε⁻¹]`
+gives values in `pv z + ε F[ε]` (`Interpreter.orderGE_sum_coeff_sub`), an approximate accelerator
+(`Contracting.exists_hasAccA_of_approximatedWithin`).
+
 ## Main results
 
 * `Contracting.exists_hasAcc_of_computedWithin`: Lemma K.3, for every family complete for grid
   sums.
+* `Contracting.exists_hasAccA_of_approximatedWithin`: the same for approximating circuits and
+  approximate accelerators.
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Definition K.1 (p. 55), Lemma K.3 (p. 56) and its proof (p. 57); modules `Paper.CircuitPhi`
-  (`lem_circuit_phi`) and `Paper.Circuit`
+  (`lem_circuit_phi`) and `Paper.Circuit`; Appendix N (Theorem N.5) of the paper, module
+  `Paper.ApproxScales` (`lem_circuit_approx`)
 -/
 
 public section
@@ -176,28 +188,27 @@ end ClauseSum
 
 variable {A : Type} [CommRing A] {θ : List Bool → A}
 
-/-- **Accelerators from small circuits** (Lemma K.3 of [AnthropicVPVNP2026], p. 56). Let `θ` have
-finite support and `H ≥ 32`. For every `κ` there are `B₀ > 0`, `C` and `v₀` such that for every
-field `F` that is an `A`-algebra and every family `G` over `F` complete for grid sums with blow-up
-`κ`: if `v ≥ v₀`, `(lg v) ^ (C a) ≤ v`, `m ≥ v ^ B₀` and `G.poly m` is computed within `v ^ a`
-nodes, then `F` has an accelerator of size `v ^ (C (a + 1))` at the scale `v`. -/
-theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H : ℕ}
+/-- **The clause sum with its letters named by bits** (proof of Lemma K.3, p. 57). For `v ≥ v₀`,
+`m ≥ v ^ (27 H + 19)` and `n = v ^ (H - 32) + 1` there is a polynomial `Ψ` in the bits of `n`
+letters, an affine projection of an affine projection of `G.poly m`, of degree at most `n`, whose
+value at the code of every plain instance `z` of size at most `v ^ (H - 32)` is `pv z`. -/
+private theorem exists_letterProjection (hθ : (Function.support θ).Finite) {H : ℕ}
     (hH : 32 ≤ H) (κ : ℕ) :
-    ∃ B₀ C v₀ : ℕ, 0 < B₀ ∧ ∀ (F : Type) [Field F] [Algebra A F] (G : PolynomialFamily F),
-      GridComplete G κ → ∀ v, v₀ ≤ v → ∀ a, lg v ^ (C * a) ≤ v → ∀ m, v ^ B₀ ≤ m →
-        ComputedWithin (G.poly m) (v ^ a) → HasAcc θ F H v (v ^ (C * (a + 1))) := by
+    ∃ v₀ : ℕ, ∀ (F : Type) [Field F] [Algebra A F] (G : PolynomialFamily F), GridComplete G κ →
+      ∀ v, v₀ ≤ v → ∀ m, v ^ (27 * H + 19) ≤ m →
+        ∃ (σ : Type) (Φ : MvPolynomial σ F)
+          (Ψ : MvPolynomial (Fin (v ^ (H - 32) + 1) × Option Bool) F),
+          IsAffineProjection Φ (G.poly m) ∧ IsAffineProjection Ψ Φ ∧
+          Ψ.totalDegree ≤ v ^ (H - 32) + 1 ∧ ∀ z : Tree, z.size ≤ v ^ (H - 32) → Plain θ (v ^ H) z →
+            eval (codeB F (v ^ (H - 32) + 1) (tbits z)) Ψ = algebraMap A F (pv θ z) := by
   obtain ⟨S, Γ, Q, _, _, _, _, _, _, mu, i, e, bt, Cu, hbt, huni⟩ :=
     Uni.exists_universal_automaton θ hθ
-  obtain ⟨c, hc⟩ := lem_lowdeg
-  obtain ⟨l₀, hl₀⟩ := poly_lg ((3 * c + 6000) * (H + 2)) 2
-  refine ⟨27 * H + 19, 8 * (H + 1), l₀ + 1600 * κ + 8 * Cu + Fintype.card Q + Fintype.card S +
-    Fintype.card Γ + 10000, by omega, fun F _ _ G hG v hv a ha m hm hcomp => ?_⟩
+  refine ⟨1600 * κ + 8 * Cu + Fintype.card Q + Fintype.card S + Fintype.card Γ + 10000,
+    fun F _ _ G hG v hv m hm => ?_⟩
   set n := v ^ (H - 32) + 1 with hn
   have hv1 : 1 ≤ v := by omega
-  have hY : 1 ≤ v ^ (H - 32) := Nat.one_le_pow _ _ hv1
   have hYH : v ^ (H - 32) ≤ v ^ H := Nat.pow_le_pow_right hv1 (by omega)
   have hvH : v ≤ v ^ H := Nat.le_self_pow (by omega) v
-  -- the clause sum `Φ` of the universal automaton, and its letters named by bits
   obtain ⟨Φ, hΦ, hdeg, hval⟩ := exists_isAffineProjection_runVal hG
     (fun a => (mu a).map (algebraMap A F)) i e (t := v ^ (3 * H + 1)) (N := n)
     (B := v ^ (3 * H + 2)) (by
@@ -210,102 +221,156 @@ theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H 
       _ ≤ v * v ^ (27 * H + 18) := Nat.mul_le_mul_right _ (by omega)
       _ = v ^ (27 * H + 19) := by ring
       _ ≤ m := hm)
-  let Ψ := aeval (letterSubst F bt n) Φ
-  have hΨ : ComputedWithin Ψ (5 * (5 * v ^ a)) :=
-    (hcomp.of_isAffineProjection hΦ).of_isAffineProjection ⟨_, isAffine_letterSubst bt n, rfl⟩
-  have hΨdeg : Ψ.totalDegree ≤ n :=
+  refine ⟨_, Φ, aeval (letterSubst F bt n) Φ, hΦ, ⟨_, isAffine_letterSubst bt n, rfl⟩,
     (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
-      (fun b => (isAffine_letterSubst bt n b).totalDegree_le) Φ).trans hdeg
-  have hΨval (z : Tree) (hz : z.size ≤ v ^ (H - 32)) (hpl : Plain θ (v ^ H) z) :
-      eval (codeB F n (tbits z)) Ψ = algebraMap A F (pv θ z) := by
-    have hcode : codeB F n (tbits z) = fun b => if wordCode n (tbits z) b then 1 else 0 :=
-      funext fun b => by simp [codeB, wordCode]
-    rw [hcode, eval_aeval_letterSubst hbt, hval _ (by rw [List.length_map, length_tbits]; omega),
-      runVal_map, huni _ z _ hpl]
-    have hlg : lg (z.size + v ^ H) ≤ z.size + v ^ H := Nat.log_lt_self 2 (by omega)
-    calc Cu * (z.size + v ^ H) * lg (z.size + v ^ H) ^ 2
-        ≤ Cu * (2 * v ^ H) * (2 * v ^ H) ^ 2 := by gcongr <;> omega
-      _ = 8 * Cu * v ^ (3 * H) := by ring
-      _ ≤ v * v ^ (3 * H) := Nat.mul_le_mul_right _ (by omega)
-      _ = v ^ (3 * H + 1) := by ring
-  -- the program of Lemma K.2, with `M = lg X` bits for the nodes and the places
-  obtain ⟨X, hX⟩ : ∃ X, v ^ (a + H + 1) = X := ⟨_, rfl⟩
-  obtain ⟨M, hM⟩ : ∃ M, lg X = M := ⟨_, rfl⟩
-  have hL : 2 ≤ lg v := lg_ge_two (by omega)
-  have haL : a ≤ lg v := (Nat.le_mul_of_pos_left a (by omega)).trans
-    (le_lg_of_lg_pow_le (by omega) ha)
-  have hMv : (3 * c + 6000) * M ≤ v :=
-    calc (3 * c + 6000) * M ≤ (3 * c + 6000) * ((H + 2) * lg v * lg v) := by
-          refine Nat.mul_le_mul_left _ ?_
-          rw [← hM, ← hX]
-          exact (lg_pow_le (by omega)).trans (Nat.mul_le_mul_right _ (by nlinarith))
-      _ = (3 * c + 6000) * (H + 2) * lg v ^ 2 := by ring
-      _ ≤ v := hl₀ v (by omega)
-  have hMv' : 6000 * M ≤ v := (Nat.mul_le_mul_right _ (by omega)).trans hMv
-  have hvX : v ^ (H + 1) ≤ X := hX ▸ Nat.pow_le_pow_right hv1 (by omega)
+      (fun b => (isAffine_letterSubst bt n b).totalDegree_le) Φ).trans hdeg, fun z hz hpl => ?_⟩
+  have hcode : codeB F n (tbits z) = fun b => if wordCode n (tbits z) b then 1 else 0 :=
+    funext fun b => by simp [codeB, wordCode]
+  rw [hcode, eval_aeval_letterSubst hbt, hval _ (by rw [List.length_map, length_tbits]; omega),
+    runVal_map, huni _ z _ hpl]
+  have hlg : lg (z.size + v ^ H) ≤ z.size + v ^ H := Nat.log_lt_self 2 (by omega)
+  calc Cu * (z.size + v ^ H) * lg (z.size + v ^ H) ^ 2
+      ≤ Cu * (2 * v ^ H) * (2 * v ^ H) ^ 2 := by gcongr <;> omega
+    _ = 8 * Cu * v ^ (3 * H) := by ring
+    _ ≤ v * v ^ (3 * H) := Nat.mul_le_mul_right _ (by omega)
+    _ = v ^ (3 * H + 1) := by ring
+
+/-- The sizes of the program of Lemma K.2 at the scale `v` (proof of Lemma K.3, p. 57): with
+`M = lg X` bits, `X = v ^ (a + H + 1)`, its trie, its code and the names of its constants fit an
+accelerator of size `X ^ 8 ≤ v ^ (8 (H + 1) (a + 1))`. -/
+private theorem lowDegree_size_le {nds ht sz H v a c M : ℕ}
+    (hH : 32 ≤ H) (hv : 10000 ≤ v) (hM : lg (v ^ (a + H + 1)) = M) (hMv : (3 * c + 6000) * M ≤ v)
+    (hnds : nds ≤ 2 ^ (3 * M + 1) + 2 ^ (M + M + 3) + 3) (hht : ht ≤ 3 * M + M + 4)
+    (hsize : sz ≤ c * (M + M + 1) + 2 * (v ^ (H - 32) + 1 + 1)) :
+    nds ≤ v ^ (8 * (H + 1) * (a + 1)) ∧ sz ≤ v ^ (8 * (H + 1) * (a + 1)) ∧
+      ht ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) ^ 2 := by
+  set X := v ^ (a + H + 1)
+  have hvX : v ^ (H + 1) ≤ X := Nat.pow_le_pow_right (by omega) (by omega)
   have hvX' : v ≤ X := (Nat.le_self_pow (by omega) v).trans hvX
-  have hXM : X < 2 ^ M := hM ▸ lt_two_pow_lg X
   have hM5 : 5 ≤ M := hM ▸ le_lg_of_two_pow_le (k := 4) (by omega)
-  obtain ⟨K, D, hnds, hht, hsize, hrun⟩ := hc F M M n n (5 * (5 * v ^ a)) Ψ hΨ (by
-    have : 25 * v ^ a ≤ X :=
-      calc 25 * v ^ a ≤ v * v ^ a := Nat.mul_le_mul_right _ (by omega)
-        _ = v ^ (a + 1) := by ring
-        _ ≤ X := hX ▸ Nat.pow_le_pow_right hv1 (by omega)
-    omega) (by
-      have : v ^ (H - 32) < v ^ H := Nat.pow_lt_pow_right (by omega) (by omega)
-      have : v ^ H ≤ v ^ (H + 1) := Nat.pow_le_pow_right hv1 (by omega)
-      omega)
-  -- the bounds of an accelerator of size `X ^ 8 ≤ v ^ (C (a + 1))`
-  have hX8 : X ^ 8 ≤ v ^ (8 * (H + 1) * (a + 1)) := by
-    rw [← hX, ← pow_mul]
-    exact Nat.pow_le_pow_right hv1 (by nlinarith)
-  have hsz := le_max_right (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))
-  refine ⟨K, 1, D, ⟨fun z hz => ?_, fun z hz hpl => ?_⟩, ?_, ?_, ?_, Nat.one_le_pow _ _ (by
-    simp [lg])⟩
-  · obtain ⟨h1, h2, -⟩ := hrun A θ z (by omega)
-    refine ⟨h1, fun r hr => ⟨(h2 r hr).1.trans ?_, (h2 r hr).2⟩⟩
-    have hn7 : n + z.size + 4 ≤ 7 * v ^ (H - 32) := by omega
-    calc (n + 1) * (800 * (M + M) + 4000) + (z.size + 2) * (40 * M + 60) + 10 * M + 100
-        ≤ (n + 1) * v + (z.size + 2) * v + v := by
-          rw [add_assoc (_ * _ + _ * _)]
-          refine Nat.add_le_add (Nat.add_le_add
-            (Nat.mul_le_mul_left _ ?_) (Nat.mul_le_mul_left _ ?_)) ?_ <;> omega
-      _ = (n + z.size + 4) * v := by ring
-      _ ≤ v * v ^ (H - 32) * v :=
-          Nat.mul_le_mul_right _ (hn7.trans (Nat.mul_le_mul_right _ (by omega)))
-      _ = v ^ (H - 32 + 2) := by ring
-      _ ≤ v ^ (H - 16) := Nat.pow_le_pow_right hv1 (by omega)
-  · rw [(hrun A θ z (by omega)).2.2, ← hΨval z hz hpl]
-    exact (sum_congr rfl fun i _ => (coeff_line _ Ψ i).symm).trans
-      (sum_coeff_line_eq_eval _ _ hΨdeg n.lt_succ_self)
+  have hX8 : X ^ 8 ≤ v ^ (8 * (H + 1) * (a + 1)) :=
+    (pow_mul v (a + H + 1) 8).symm.le.trans (Nat.pow_le_pow_right (by omega) (by nlinarith))
+  refine ⟨?_, ?_, ?_⟩
   · have h2M : 2 ^ M ≤ 2 * X := by
       have := hM ▸ two_pow_lg_le (n := X) (by omega)
-      rw [← Nat.sub_add_cancel (m := 1) (Nat.one_le_of_lt hM5), pow_succ]
+      rw [← Nat.sub_add_cancel (show 1 ≤ M by omega), pow_succ]
       omega
-    have hX : 51 ≤ X := by omega
-    calc K.nds ≤ 2 * (2 ^ M) ^ 3 + 8 * (2 ^ M) ^ 2 + 3 := hnds.trans_eq (by ring)
+    have hX2 : X ^ 2 ≤ X ^ 3 := Nat.pow_le_pow_right (by omega) (by decide)
+    have hX3 : 1 ≤ X ^ 3 := Nat.one_le_pow 3 X (by omega)
+    calc nds ≤ 2 * (2 ^ M) ^ 3 + 8 * (2 ^ M) ^ 2 + 3 := hnds.trans_eq (by ring)
       _ ≤ 2 * (2 * X) ^ 3 + 8 * (2 * X) ^ 2 + 3 := by gcongr
-      _ = 16 * X ^ 3 + 32 * X ^ 2 + 3 := by ring
-      _ ≤ X * X ^ 3 := by
-        have := Nat.pow_le_pow_right (i := 2) (j := 3) (hv1.trans hvX') (by norm_num)
-        have := Nat.one_le_pow 3 X (hv1.trans hvX')
-        have := Nat.mul_le_mul_right (X ^ 3) hX
-        omega
-      _ ≤ X ^ 8 := by rw [← pow_succ']; exact Nat.pow_le_pow_right (by omega) (by norm_num)
+      _ ≤ X ^ 4 := by nlinarith
+      _ ≤ X ^ 8 := Nat.pow_le_pow_right (by omega) (by decide)
       _ ≤ _ := hX8
-  · have hcM : c * (M + M + 1) ≤ v :=
-      calc c * (M + M + 1) ≤ c * (3 * M) := Nat.mul_le_mul_left c (by omega)
-        _ ≤ (3 * c + 6000) * M := by rw [← mul_assoc]; exact Nat.mul_le_mul_right _ (by omega)
-        _ ≤ v := hMv
-    calc D.size ≤ c * (M + M + 1) + 2 * (n + 1) := hsize
-      _ ≤ 5 * v ^ H := by omega
-      _ ≤ v * v ^ H := Nat.mul_le_mul_right _ (by omega)
-      _ ≤ X := by rw [← pow_succ']; exact hvX
-      _ ≤ X ^ 8 := Nat.le_self_pow (by norm_num) X
+  · have hvH : v ^ (H - 32) ≤ v ^ H := Nat.pow_le_pow_right (by omega) (by omega)
+    have hv1 : v ≤ v ^ H := Nat.le_self_pow (by omega) v
+    calc sz ≤ v * v ^ H := by nlinarith
+      _ ≤ X ^ 8 := ((pow_succ' v H).symm.le.trans hvX).trans (Nat.le_self_pow (by decide) X)
       _ ≤ _ := hX8
-  · calc K.ht ≤ 8 * (M - 1) + 1 := by omega
+  · calc ht ≤ 8 * (M - 1) + 1 := by omega
       _ ≤ lg (X ^ 8) := hM ▸ le_lg_pow (by omega)
-      _ ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) := lg_mono (hX8.trans hsz)
-      _ ≤ _ := Nat.le_self_pow (by norm_num) _
+      _ ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) := lg_mono (hX8.trans (le_max_right _ _))
+      _ ≤ _ := Nat.le_self_pow (by decide) _
+
+/-- **The program of Lemma K.2 at the scale `v`** (proof of Lemma K.3, p. 57). For `v ≥ v₀` and
+`a ≤ lg v`, a polynomial `Ψ` over any commutative `A`-algebra `R` in the bits of
+`n = v ^ (H - 32) + 1` letters that is computed within `25 v ^ a` nodes gives a program whose value
+on every instance of size at most `v ^ (H - 32)` is the sum of the parts of degree at most `n` of
+`Ψ` along the code of the instance, within the time and sizes of an accelerator of size
+`v ^ (8 (H + 1) (a + 1))`. -/
+private theorem exists_lowDegree_program {H : ℕ} (hH : 32 ≤ H) :
+    ∃ v₀ : ℕ, ∀ v, v₀ ≤ v → ∀ a, a ≤ lg v → ∀ (R : Type) [CommRing R] [Algebra A R]
+      (Ψ : MvPolynomial (Fin (v ^ (H - 32) + 1) × Option Bool) R),
+      ComputedWithin Ψ (5 * (5 * v ^ a)) → ∃ (K : KT R) (D : Tree),
+        K.nds ≤ v ^ (8 * (H + 1) * (a + 1)) ∧ D.size ≤ v ^ (8 * (H + 1) * (a + 1)) ∧
+        K.ht ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) ^ 2 ∧
+        ∀ z : Tree, z.size ≤ v ^ (H - 32) →
+          (Hl θ (Fm.ofTree D) z ∧ ∀ r ∈ evl θ (Fm.ofTree D) z,
+            r.cost ≤ v ^ (H - 16) ∧ ∀ q ∈ r.bill, K.InB 1 q) ∧
+          val K.lk (evl θ (Fm.ofTree D) z) = ∑ i ∈ range (v ^ (H - 32) + 1 + 1),
+            (line (codeB R (v ^ (H - 32) + 1) (tbits z)) Ψ).coeff i := by
+  obtain ⟨c, hc⟩ := lem_lowdeg
+  obtain ⟨l₀, hl₀⟩ := poly_lg ((3 * c + 6000) * (H + 2)) 2
+  refine ⟨l₀ + 10000, fun v hv a haL R _ _ Ψ hΨ => ?_⟩
+  set X := v ^ (a + H + 1)
+  set M := lg X
+  have hl1 : 1 ≤ lg v := by simp [lg]
+  have hMv : (3 * c + 6000) * M ≤ v :=
+    calc (3 * c + 6000) * M ≤ (3 * c + 6000) * ((H + 2) * lg v * lg v) :=
+          Nat.mul_le_mul_left _
+            ((lg_pow_le (by omega)).trans (Nat.mul_le_mul_right _ (by nlinarith)))
+      _ = (3 * c + 6000) * (H + 2) * lg v ^ 2 := by ring
+      _ ≤ v := hl₀ v (by omega)
+  have hXM : X < 2 ^ M := lt_two_pow_lg X
+  obtain ⟨K, D, hnds, hht, hsize, hrun⟩ :=
+    hc R M M (v ^ (H - 32) + 1) (v ^ (H - 32) + 1) (5 * (5 * v ^ a)) Ψ hΨ
+      ((Nat.mul_assoc 5 5 (v ^ a)).symm.le.trans
+        ((Nat.mul_le_mul_right _ (show 5 * 5 ≤ v by omega)).trans
+          ((pow_succ' v a).symm.le.trans ((Nat.pow_le_pow_right (by omega) (by omega)).trans
+            hXM.le))))
+      ((Nat.pow_lt_pow_right (by omega) (show H - 32 < H by omega)).trans_le
+        ((Nat.pow_le_pow_right (by omega) (by omega)).trans hXM.le))
+  obtain ⟨h1, h2, h3⟩ := lowDegree_size_le hH (by omega) rfl hMv hnds hht hsize
+  refine ⟨K, D, h1, h2, h3, fun z hz => ⟨?_, ?_⟩⟩
+  · obtain ⟨hl, hr, -⟩ := hrun A θ z (by omega)
+    refine ⟨hl, fun r hr' => ⟨(hr r hr').1.trans ?_, (hr r hr').2⟩⟩
+    have hY : 1 ≤ v ^ (H - 32) := Nat.one_le_pow _ _ (by omega)
+    have hMv' : 6000 * M ≤ v := (Nat.mul_le_mul_right _ (by omega)).trans hMv
+    calc _ ≤ (v ^ (H - 32) + 1 + z.size + 4) * v := by nlinarith
+      _ ≤ v * v ^ (H - 32) * v := Nat.mul_le_mul_right v (by nlinarith)
+      _ = v ^ (H - 32 + 2) := by ring
+      _ ≤ v ^ (H - 16) := Nat.pow_le_pow_right (by omega) (by omega)
+  · rw [(hrun A θ z (by omega)).2.2]
+    exact sum_congr rfl fun i _ => (coeff_line _ Ψ i).symm
+
+/-- **Accelerators from small circuits** (Lemma K.3 of [AnthropicVPVNP2026], p. 56). Let `θ` have
+finite support and `H ≥ 32`. For every `κ` there are `B₀ > 0`, `C` and `v₀` such that for every
+field `F` that is an `A`-algebra and every family `G` over `F` complete for grid sums with blow-up
+`κ`: if `v ≥ v₀`, `(lg v) ^ (C a) ≤ v`, `m ≥ v ^ B₀` and `G.poly m` is computed within `v ^ a`
+nodes, then `F` has an accelerator of size `v ^ (C (a + 1))` at the scale `v`. -/
+theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H : ℕ}
+    (hH : 32 ≤ H) (κ : ℕ) :
+    ∃ B₀ C v₀ : ℕ, 0 < B₀ ∧ ∀ (F : Type) [Field F] [Algebra A F] (G : PolynomialFamily F),
+      GridComplete G κ → ∀ v, v₀ ≤ v → ∀ a, lg v ^ (C * a) ≤ v → ∀ m, v ^ B₀ ≤ m →
+        ComputedWithin (G.poly m) (v ^ a) → HasAcc θ F H v (v ^ (C * (a + 1))) := by
+  obtain ⟨v₁, hproj⟩ := exists_letterProjection (θ := θ) hθ hH κ
+  obtain ⟨v₂, hprog⟩ := exists_lowDegree_program (θ := θ) hH
+  refine ⟨27 * H + 19, 8 * (H + 1), v₁ + v₂ + 4, by omega,
+    fun F _ _ G hG v hv a ha m hm hcomp => ?_⟩
+  obtain ⟨σ, Φ, Ψ, hΦ, hΨ, hdeg, hval⟩ := hproj F G hG v (by omega) m hm
+  obtain ⟨K, D, hnds, hsize, hht, hrun⟩ := hprog v (by omega) a
+    ((Nat.le_mul_of_pos_left a (by omega)).trans (le_lg_of_lg_pow_le (by omega) ha)) F Ψ
+    ((hcomp.of_isAffineProjection hΦ).of_isAffineProjection hΨ)
+  refine ⟨K, 1, D, ⟨fun z hz => (hrun z hz).1, fun z hz hpl => ?_⟩, hnds, hsize, hht,
+    Nat.one_le_pow _ _ (by simp [lg])⟩
+  rw [(hrun z hz).2, ← hval z hz hpl]
+  exact sum_coeff_line_eq_eval _ _ hdeg (Nat.lt_succ_self _)
+
+/-- **Approximate accelerators from small approximating circuits** (proof of Theorem N.5 of
+[AnthropicVPVNP2026], Lemma K.3 for approximating circuits). With the constants of
+`exists_hasAcc_of_computedWithin`: if `G.poly m` is approximated within `v ^ a` nodes, then `F` has
+an approximate accelerator of size `v ^ (C (a + 1))` at the scale `v`. The output `Ψ + ε g` of the
+circuit may have a large degree, but the program gives its part of degree at most `n`, which is `Ψ`
+plus `ε` times that part of `g` (`Interpreter.orderGE_sum_coeff_sub`). -/
+theorem exists_hasAccA_of_approximatedWithin (hθ : (Function.support θ).Finite) {H : ℕ}
+    (hH : 32 ≤ H) (κ : ℕ) :
+    ∃ B₀ C v₀ : ℕ, 0 < B₀ ∧ ∀ (F : Type) [Field F] [Algebra A F] (G : PolynomialFamily F),
+      GridComplete G κ → ∀ v, v₀ ≤ v → ∀ a, lg v ^ (C * a) ≤ v → ∀ m, v ^ B₀ ≤ m →
+        ApproximatedWithin (G.poly m) (v ^ a) → HasAccA θ F H v (v ^ (C * (a + 1))) := by
+  obtain ⟨v₁, hproj⟩ := exists_letterProjection (θ := θ) hθ hH κ
+  obtain ⟨v₂, hprog⟩ := exists_lowDegree_program (θ := θ) hH
+  refine ⟨27 * H + 19, 8 * (H + 1), v₁ + v₂ + 4, by omega,
+    fun F _ _ G hG v hv a ha m hm happ => ?_⟩
+  obtain ⟨σ, Φ, Ψ, hΦ, hΨ, hdeg, hval⟩ := hproj F G hG v (by omega) m hm
+  obtain ⟨P, hP, hPΨ⟩ :=
+    ((happ.of_isAffineProjection hΦ).of_isAffineProjection hΨ).exists_laurentPolynomial
+  obtain ⟨K, D, hnds, hsize, hht, hrun⟩ := hprog v (by omega) a
+    ((Nat.le_mul_of_pos_left a (by omega)).trans (le_lg_of_lg_pow_le (by omega) ha)) _ P hP
+  refine ⟨K, 1, D, ⟨fun z hz => (hrun z hz).1, fun z hz hpl => ?_⟩, hnds, hsize, hht,
+    Nat.one_le_pow _ _ (by simp [lg])⟩
+  rw [(hrun z hz).2]
+  refine orderGE_sum_coeff_sub (fun d i hi => ?_) hdeg (Nat.lt_succ_self _) _ _ (hval z hz hpl)
+  have := hPΨ d i hi
+  rwa [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at this
 
 end Cslib.Circuits.Arithmetic.Separation.Contracting

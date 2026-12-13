@@ -10892,6 +10892,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Selecto
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxScales
 public import CslibFrontier.Computability.LogSpaceDerandomization.StochasticAtom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaConstruction
