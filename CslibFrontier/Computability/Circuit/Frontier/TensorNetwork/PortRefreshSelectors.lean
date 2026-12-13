@@ -30,6 +30,7 @@ by two copies of the port labels needs a loopless vertex.
 ## Main results
 
 * `portArcNumbers` identifies the two local banks with the incident directed arcs.
+* `readPortSelectors_iff` separates header comparison, decoding and width checks.
 * `contract_portMap` counts each selector sequence and its shared fields once.
 -/
 
@@ -94,6 +95,42 @@ variable [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D] {N u s : ℕ}
       if h : payloadWidth w seq = payload then some ⟨seq, h⟩ else none
   else none
 
+section
+
+variable (v : V) (i₀ : D) (width : Fin N → V × D → ℕ) (payload : V × D → ℕ)
+  (fields : (e : G.PortArcs v) → SelectorField u s (payload e.val))
+
+/-- The selector header at the distinguished outgoing incident arc. -/
+@[expose] def anchorHeader : Fin u → BitString s := (fields ⟨(v, i₀), Or.inl rfl⟩).header
+
+omit [DecidableEq D] in
+/-- Local decoding succeeds exactly when headers agree, the anchor decodes and the
+selected sequence has the declared payload widths. -/
+theorem readPortSelectors_iff :
+    (G.readPortSelectors i₀ width payload v fields).isSome ↔
+      (∀ e, (fields e).header = anchorHeader G v i₀ payload fields) ∧
+        ∃ selector, decodeSelectors N (anchorHeader G v i₀ payload fields) = some selector ∧
+          payloadWidth width selector = payload := by
+  unfold readPortSelectors anchorHeader
+  dsimp only
+  split
+  next agrees =>
+    cases hs : decodeSelectors N (fields ⟨(v, i₀), Or.inl rfl⟩).header with
+    | none => simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true,
+        reduceCtorEq, false_and, exists_false, and_false]
+    | some selector =>
+      by_cases valid : payloadWidth width selector = payload
+      · simp only [Option.bind_some, dite_eq_left valid, Option.isSome_some,
+          Option.some.injEq, true_iff]
+        exact ⟨agrees, selector, rfl, valid⟩
+      · simp only [Option.bind_some, dite_eq_right valid, Option.isSome_none,
+          Bool.false_eq_true, Option.some.injEq, false_iff]
+        rintro ⟨_, q, rfl, h⟩
+        exact valid h
+  next disagrees => simp only [Option.isSome_none, Bool.false_eq_true, disagrees, false_and]
+
+end
+
 omit [DecidableEq D] in
 private theorem read_packed (i₀ : D) (w : Fin N → V × D → ℕ) (p : V × D → ℕ)
     (hN : N ≤ 2 ^ s) (x : SequenceFields (u := u) w p) (v : V) :
@@ -108,18 +145,8 @@ private theorem valid_of_reads (conn : G.toSimpleGraph.Connected) (i₀ : D)
     ValidPacked w p hN x := by
   have hl (v) : (∀ e : G.PortArcs v, (x e.val).header = (x (v, i₀)).header) ∧
       ∃ seq : Sequences (u := u) w p, decodeSelectors N (x (v, i₀)).header = some seq.val := by
-    have h := hx v
-    unfold readPortSelectors at h
-    dsimp only at h
-    split at h
-    next ha =>
-      cases hseq : decodeSelectors N (x (v, i₀)).header with
-      | none => simp [hseq] at h
-      | some seq =>
-        by_cases he : payloadWidth w seq = p
-        · exact ⟨ha, ⟨seq, he⟩, rfl⟩
-        · simp [hseq, he] at h
-    next => simp at h
+    obtain ⟨agree, seq, dec, fits⟩ := (G.readPortSelectors_iff v i₀ w p _).mp (hx v)
+    exact ⟨agree, ⟨seq, fits⟩, dec⟩
   obtain ⟨root⟩ := conn.nonempty
   obtain ⟨seq, hs⟩ := (hl root).2
   refine ⟨seq, fun e => ?_⟩
