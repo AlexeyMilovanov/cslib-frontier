@@ -16070,6 +16070,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Profiles
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Logics.Polymorphism
