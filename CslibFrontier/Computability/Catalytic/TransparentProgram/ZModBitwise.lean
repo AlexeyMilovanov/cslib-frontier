@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.TransparentProgram.Basic
+public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.BigOperators.Fin
@@ -29,6 +30,10 @@ requiring prime moduli:
 * `Cslib.Catalytic.zmod_ne_zero_iff_exists_testBit_add_ne`, `Cslib.Catalytic.extractCarry`,
   `Cslib.Catalytic.extractBit`, `Cslib.Catalytic.extractBit_zmod_add`: 1-clean-bit zero test and
   1-clean-carry-bit streaming LSB-to-MSB extractor.
+* `Cslib.Catalytic.flatMatAddr`, `Cslib.Catalytic.flatMatEntryBits`,
+  `Cslib.Catalytic.decodeMatRegFile`, `Cslib.Catalytic.cat_eq_of_decodeMatRegFile_eq`:
+  offset-parameterized flat bit-level register-file codec for `2 * d + 1` catalytic `n × n`
+  matrices over `ZMod (2 ^ m)`.
 
 ## References
 
@@ -182,6 +187,24 @@ theorem ofBits_rippleSubBit (m : ℕ) (p : ℕ) (bits : Fin m → Bool) :
   simpa only [rippleSubBit, signedOne_false, neg_mul, one_mul, sub_eq_add_neg] using
     ofBits_rippleBit m false p bits
 
+/-- One-bit unfolding of signed ripple-carry/borrow at index `p < m`. -/
+theorem rippleAddSub_step_eq {m p : ℕ} (hp : p < m) (sign : Bool) (bits : Fin m → Bool) :
+    let b := bits ⟨p, hp⟩
+    let bits' := Function.update bits ⟨p, hp⟩ (!b)
+    (if sign then rippleAddBit m p bits else rippleSubBit m p bits) =
+      if b = sign then
+        (if sign then rippleAddBit m (p + 1) bits' else rippleSubBit m (p + 1) bits')
+      else bits' := by
+  cases sign <;> cases hb : bits ⟨p, hp⟩
+  · rw [ite_eq_right Bool.false_ne_true, rippleSubBit_eq, dite_eq_left hp]
+    simp [hb]
+  · rw [ite_eq_right Bool.false_ne_true, rippleSubBit_eq, dite_eq_left hp]
+    simp [hb]
+  · rw [ite_eq_left rfl, rippleAddBit_eq, dite_eq_left hp]
+    simp [hb]
+  · rw [ite_eq_left rfl, rippleAddBit_eq, dite_eq_left hp]
+    simp [hb]
+
 /-- Schoolbook bitwise multiply-accumulate `dst ← dst + signedOne sign * (a * b)` in `ZMod (2 ^ m)`,
 modifying `dst` purely via `rippleAddBit` / `rippleSubBit`. -/
 @[expose] def addMulBits (m : ℕ) (sign : Bool) (a b dst : Fin m → Bool) : Fin m → Bool :=
@@ -309,5 +332,160 @@ theorem extractBit_zmod_add {m : ℕ} (τ x : ZMod (2 ^ m)) (i : Fin m) :
   rcases Nat.mod_two_eq_zero_or_one (x.val / 2 ^ i.val) with h1 | h1 <;>
   by_cases hc : 2 ^ i.val ≤ τ.val % 2 ^ i.val + x.val % 2 ^ i.val <;>
   simp [Nat.add_mod, h0, h1, hc]
+
+/-- Exact bit-level threshold criterion for any `x < 2 ^ m`: `2 ^ thr < x` iff either some bit
+`j ∈ (thr, m)` is set, or bit `thr` is set together with some lower bit `j < thr`. -/
+theorem two_pow_lt_iff_testBit {m thr x : ℕ} (hx : x < 2 ^ m) :
+    2 ^ thr < x ↔
+      (∃ j < m, thr < j ∧ x.testBit j = true) ∨
+        (x.testBit thr = true ∧ ∃ j < thr, x.testBit j = true) := by
+  have hgt_iff : (∃ j < m, thr < j ∧ x.testBit j = true) ↔ 2 ^ (thr + 1) ≤ x := by
+    refine ⟨fun ⟨j, _, hj, htb⟩ =>
+      (Nat.pow_le_pow_right (by decide) (by omega)).trans (Nat.ge_two_pow_of_testBit htb),
+      fun hle => ?_⟩
+    have htb := Nat.testBit_log2 (Nat.div_pos hle (Nat.two_pow_pos _)).ne'
+    rw [Nat.testBit_div_two_pow] at htb
+    have hlt_m : (x / 2 ^ (thr + 1)).log2 + (thr + 1) < m :=
+      (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+        (lt_of_le_of_lt (Nat.ge_two_pow_of_testBit htb) hx)
+    exact ⟨(x / 2 ^ (thr + 1)).log2 + (thr + 1), hlt_m, by omega, htb⟩
+  have hlo_iff : (∃ j < thr, x.testBit j = true) ↔ 0 < x % 2 ^ thr := by
+    refine ⟨fun ⟨j, hj, htb⟩ => Nat.pos_of_ne_zero fun h0 => ?_, fun hpos => ?_⟩
+    · have h : (x % 2 ^ thr).testBit j = true := by
+        rwa [Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
+      simp [h0] at h
+    · have htb := Nat.testBit_log2 hpos.ne'
+      rw [Nat.testBit_mod_two_pow, Bool.and_eq_true, decide_eq_true_eq] at htb
+      exact ⟨(x % 2 ^ thr).log2, htb.1, htb.2⟩
+  rw [hgt_iff, hlo_iff]
+  have hdiv : x = 2 ^ thr * (x / 2 ^ thr) + x % 2 ^ thr := (Nat.div_add_mod x (2 ^ thr)).symm
+  have hrem : x % 2 ^ thr < 2 ^ thr := Nat.mod_lt x (Nat.two_pow_pos thr)
+  have htb_thr : x.testBit thr = true ↔ (x / 2 ^ thr) % 2 = 1 := by
+    rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
+    rcases Nat.mod_two_eq_zero_or_one (x / 2 ^ thr) with h | h <;> simp [h]
+  rw [htb_thr, pow_succ]
+  constructor
+  · intro hlt
+    by_cases hge : 2 ^ thr * 2 ≤ x
+    · exact Or.inl hge
+    · right
+      have hq : x / 2 ^ thr = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
+      exact ⟨by simp [hq], by rw [hq, mul_one] at hdiv; omega⟩
+  · rintro (hge | ⟨hq, hmod⟩)
+    · have := Nat.two_pow_pos thr
+      omega
+    · have hqpos : 1 ≤ x / 2 ^ thr := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hq
+      have : 2 ^ thr * 1 ≤ 2 ^ thr * (x / 2 ^ thr) := Nat.mul_le_mul_left _ hqpos
+      omega
+
+/-! ### Flat bit-level layout of `2 * d + 1` catalytic `n × n` matrices over `ZMod (2 ^ m)` -/
+
+/-- Flat bit address `((r * n + u) * n + v) * m + base + j` of bit `j` of entry `(u, v)` in matrix
+register `r`, starting at catalytic tape offset `base`. With `base = 0` this reduces definitionally
+to `((r * n + u) * n + v) * m + j`, and `flatMatAddr base n m r u v 0 + j` reduces definitionally
+to `flatMatAddr base n m r u v j`. -/
+@[expose] def flatMatAddr (base n m r u v j : ℕ) : ℕ :=
+  ((r * n + u) * n + v) * m + base + j
+
+theorem flatMatAddr_ge (base n m r u v j : ℕ) :
+    base ≤ flatMatAddr base n m r u v j := by
+  unfold flatMatAddr
+  omega
+
+theorem flatMatAddr_le_end {base n d m r u v : ℕ}
+    (hr : r < 2 * d + 1) (hu : u < n) (hv : v < n) :
+    flatMatAddr base n m r u v 0 + m ≤ (2 * d + 1) * n * n * m + base := by
+  have h1 : r * n + u + 1 ≤ (2 * d + 1) * n := by
+    have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt hr)
+    rw [Nat.succ_mul] at this
+    omega
+  have h2 : (r * n + u) * n + v + 1 ≤ (2 * d + 1) * n * n := by
+    have := Nat.mul_le_mul_right n h1
+    rw [Nat.add_mul, Nat.one_mul] at this
+    omega
+  have h3 : ((r * n + u) * n + v) * m + m ≤ (2 * d + 1) * n * n * m := by
+    have := Nat.mul_le_mul_right m h2
+    rw [Nat.add_mul, Nat.one_mul] at this
+    exact this
+  unfold flatMatAddr
+  omega
+
+theorem flatMatAddr_lt {base n d m r u v j : ℕ}
+    (hr : r < 2 * d + 1) (hu : u < n) (hv : v < n) (hj : j < m) :
+    flatMatAddr base n m r u v j < (2 * d + 1) * n * n * m + base := by
+  have hle := flatMatAddr_le_end (base := base) (d := d) (m := m) hr hu hv
+  change flatMatAddr base n m r u v 0 + j < _
+  omega
+
+theorem flatMatAddr_inj {base n m r₁ u₁ v₁ j₁ r₂ u₂ v₂ j₂ : ℕ}
+    (hu₁ : u₁ < n) (hv₁ : v₁ < n) (hj₁ : j₁ < m)
+    (hu₂ : u₂ < n) (hv₂ : v₂ < n) (hj₂ : j₂ < m)
+    (h : flatMatAddr base n m r₁ u₁ v₁ j₁ = flatMatAddr base n m r₂ u₂ v₂ j₂) :
+    r₁ = r₂ ∧ u₁ = u₂ ∧ v₁ = v₂ ∧ j₁ = j₂ := by
+  have split {a b c d k : ℕ} (hb : b < k) (hd : d < k) (heq : a * k + b = c * k + d) :
+      a = c ∧ b = d := by
+    have hk : 0 < k := by omega
+    have hq : a = c := by
+      have h1 := congrArg (· / k) heq
+      rwa [Nat.mul_comm a k, Nat.mul_add_div hk, Nat.div_eq_of_lt hb, Nat.add_zero,
+        Nat.mul_comm c k, Nat.mul_add_div hk, Nat.div_eq_of_lt hd, Nat.add_zero] at h1
+    exact ⟨hq, by rw [hq] at heq; omega⟩
+  unfold flatMatAddr at h
+  have hsub : ((r₁ * n + u₁) * n + v₁) * m + j₁ = ((r₂ * n + u₂) * n + v₂) * m + j₂ := by omega
+  obtain ⟨h1, hj⟩ := split hj₁ hj₂ hsub
+  obtain ⟨h2, hv⟩ := split hv₁ hv₂ h1
+  obtain ⟨hr, hu⟩ := split hu₁ hu₂ h2
+  exact ⟨hr, hu, hv, hj⟩
+
+/-- `m`-bit vector of matrix entry `(r, u, v)` stored at catalytic offset `base`. -/
+@[expose] def flatMatEntryBits (base n m : ℕ) (cat : List Bool) (r u v : ℕ) : Fin m → Bool :=
+  fun j => cat.getD (flatMatAddr base n m r u v j.val) false
+
+/-- Decoded `(2 * d + 1)`-register matrix file over `ZMod (2 ^ m)` stored in `[base .. base +
+(2 * d + 1) * n * n * m)`. -/
+@[expose] def decodeMatRegFile (base n d m : ℕ) (cat : List Bool) :
+    Fin (2 * d + 1) → Matrix (Fin n) (Fin n) (ZMod (2 ^ m)) :=
+  fun r => Matrix.of fun u v => ofBits (flatMatEntryBits base n m cat r.val u.val v.val)
+
+/-- Two equal-length catalytic tapes agree everywhere if their decoded matrix register files agree
+and they agree on every index outside `[base .. base + (2 * d + 1) * n * n * m)`. -/
+theorem cat_eq_of_decodeMatRegFile_eq {base n d m : ℕ}
+    {cat₁ cat₂ : List Bool} (hlen : cat₁.length = cat₂.length)
+    (hmat : decodeMatRegFile base n d m cat₁ = decodeMatRegFile base n d m cat₂)
+    (hout : ∀ idx < cat₁.length,
+      (idx < base ∨ (2 * d + 1) * n * n * m + base ≤ idx) →
+        cat₁.getD idx false = cat₂.getD idx false) :
+    cat₁ = cat₂ := by
+  refine List.ext_getElem hlen fun idx h1 h2 => ?_
+  have hgetD : cat₁.getD idx false = cat₂.getD idx false := by
+    by_cases hin : base ≤ idx ∧ idx < (2 * d + 1) * n * n * m + base
+    · let off := idx - base
+      let j := off % m
+      let q1 := off / m
+      let v := q1 % n
+      let q2 := q1 / n
+      let u := q2 % n
+      let r := q2 / n
+      have hoff_lt : off < (2 * d + 1) * n * n * m := by omega
+      have hm : 0 < m := Nat.pos_of_ne_zero fun h => by simp [h] at hoff_lt
+      have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hoff_lt
+      have hq1_lt : q1 < (2 * d + 1) * n * n :=
+        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hoff_lt (Nat.mul_comm _ m))
+      have hq2_lt : q2 < (2 * d + 1) * n :=
+        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq1_lt (Nat.mul_comm _ n))
+      have hr : r < 2 * d + 1 :=
+        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq2_lt (Nat.mul_comm _ n))
+      have hidx : flatMatAddr base n m r u v j = idx := by
+        unfold flatMatAddr
+        have hq : ((r * n + u) * n + v) * m + j = off := by
+          rw [Nat.mul_comm r n, Nat.div_add_mod q2 n, Nat.mul_comm q2 n, Nat.div_add_mod q1 n,
+            Nat.mul_comm q1 m, Nat.div_add_mod off m]
+        omega
+      have hme := congrFun (congrFun (congrFun hmat ⟨r, hr⟩) ⟨u, Nat.mod_lt _ hn⟩)
+        ⟨v, Nat.mod_lt _ hn⟩
+      have hbits := ofBits_injective (by simpa [decodeMatRegFile] using hme)
+      simpa [flatMatEntryBits, hidx] using congrFun hbits ⟨j, Nat.mod_lt _ hm⟩
+    · exact hout idx h1 (by omega)
+  simpa [List.getD_eq_getElem?_getD, h1, h2] using hgetD
 
 end Cslib.Catalytic

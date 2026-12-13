@@ -307,6 +307,21 @@ theorem computableInSpace_stepAction_cont {α σ : Type} {encIn : α ↪ List Bo
   refine h6.of_enc_eq fun a => ?_
   rfl
 
+/-- Evaluate a fixed natural-number polynomial on a space-bounded natural-number output within
+the same space budget `Bs`. -/
+theorem budget_polyEval {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+    (p : Polynomial ℕ) {f : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs) :
+    ComputableInSpace (fun x => p.eval (f x)) encIn encNat Bs := by
+  have hsum : ∀ k : ℕ, ComputableInSpace
+      (fun x => ∑ i ∈ Finset.range k, p.coeff i * f x ^ i) encIn encNat Bs := by
+    intro k
+    induction k with
+    | zero => simpa using (by space : ComputableInSpace (fun _ => 0) encIn encNat Bs)
+    | succ k ih =>
+      simp only [Finset.sum_range_succ]
+      space
+  simpa only [Polynomial.eval_eq_sum_range] using hsum (p.natDegree + 1)
+
 /-! ### Abstract `CatalyticStepMachine` semantics -/
 
 /-- Flip cell `z` of a `ℤ`-indexed tape if it holds `some b`; leave `none` unchanged. -/
@@ -379,7 +394,8 @@ structure CatalyticStepCfg (σ : Type*) (w : List Bool) : Type _ where
 
 /-! ### Compositional `MultiTapeTM` compiler for `CatalyticStepMachine` -/
 
-private theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
+/-- `inputSymAt` agrees with `Turing.inputSymbolAt` (and hence `Turing.inputAt`). -/
+theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
     inputSymAt w p = inputSymbolAt w p := by
   dsimp only [inputSymAt, inputSymbolAt]
   by_cases h0 : p.val = 0
@@ -1932,6 +1948,50 @@ theorem catalyticTape_flipBitList (cat : List Bool) (j : ℕ) :
       | none => rfl
       | some b => simp [List.getElem?_set_ne hne.symm]
     · rfl
+
+/-- Reading `catalyticTape cat` at an in-range natural index returns `some (cat.getD j false)`. -/
+theorem catalyticTape_at_nat {cat : List Bool} {j : ℕ} (hj : j < cat.length) :
+    catalyticTape cat (j : ℤ) = some (cat.getD j false) := by
+  simp [catalyticTape, List.getD_eq_getElem?_getD, hj]
+
+/-- Conditionally flipping one bit preserves the length of a catalytic tape list. -/
+theorem length_ite_flipBitList (cat : List Bool) (j : ℕ) (fl : Bool) :
+    (if fl then flipBitList cat j else cat).length = cat.length := by
+  cases fl <;> simp
+
+/-- Reading bit `j` after conditionally flipping `idx < cat.length` XORs index `idx` by `fl`. -/
+theorem getD_ite_flipBitList {cat : List Bool} {idx j : ℕ} {fl : Bool} (hidx : idx < cat.length) :
+    (if fl then flipBitList cat idx else cat).getD j false =
+      if j = idx then (cat.getD j false) ^^ fl else cat.getD j false := by
+  cases fl
+  · simp
+  · simp only [↓reduceIte, getD_flipBitList hidx]
+    by_cases h : j = idx
+    · subst h
+      simp
+    · simp [h]
+
+/-- Two equal-length lists agree if their defaulted lookups with `d` agree on all valid indices. -/
+theorem list_eq_of_length_and_getD {α : Type*} (d : α) {l₁ l₂ : List α}
+    (hlen : l₁.length = l₂.length)
+    (hget : ∀ j < l₁.length, l₁.getD j d = l₂.getD j d) : l₁ = l₂ := by
+  refine List.ext_getElem hlen fun i hi₁ hi₂ => ?_
+  have h := hget i hi₁
+  simpa [List.getD_eq_getElem?_getD, hi₁, hi₂] using h
+
+/-- Flipping the same index twice restores the catalytic tape list. -/
+theorem flipBitList_flipBitList (cat : List Bool) (idx : ℕ) :
+    flipBitList (flipBitList cat idx) idx = cat := by
+  by_cases hidx : idx < cat.length
+  · refine list_eq_of_length_and_getD false (by simp) fun j _ => ?_
+    rw [getD_flipBitList (by simpa using hidx)]
+    by_cases h : j = idx
+    · subst h
+      rw [ite_eq_left rfl, getD_flipBitList hidx, ite_eq_left rfl]
+      simp
+    · rw [ite_eq_right h, getD_flipBitList hidx, ite_eq_right h]
+  · have hge : cat.length ≤ idx := Nat.le_of_not_lt hidx
+    simp [flipBitList, List.getElem?_eq_none hge]
 
 /-- One high-level step of `P` on read-only input word `w`. -/
 @[expose] def CatalyticCounterProgram.exec (P : CatalyticCounterProgram) (w : List Bool)

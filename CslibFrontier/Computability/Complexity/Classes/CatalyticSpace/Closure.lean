@@ -52,21 +52,6 @@ open Cslib.Complexity.CatalyticStep
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 
-/-! ### Polynomial `ComputableInSpace` evaluation -/
-
-private theorem budget_polyEval {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    (p : Polynomial ℕ) {f : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs) :
-    ComputableInSpace (fun x => p.eval (f x)) encIn encNat Bs := by
-  have hsum : ∀ k : ℕ, ComputableInSpace
-      (fun x => ∑ i ∈ Finset.range k, p.coeff i * f x ^ i) encIn encNat Bs := by
-    intro k
-    induction k with
-    | zero => simpa using (by space : ComputableInSpace (fun _ => 0) encIn encNat Bs)
-    | succ k ih =>
-      simp only [Finset.sum_range_succ]
-      space
-  simpa only [Polynomial.eval_eq_sum_range] using hsum (p.natDegree + 1)
-
 /-! ### Stripped universal interface for the clean tapes of a catalytic machine -/
 
 private def optBoolCode : Option Bool → Fin 3

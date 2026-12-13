@@ -47,7 +47,8 @@ public section
 
 namespace Cslib.Complexity
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.NondeterministicQueryMachine
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
+  _root_.Turing.NondeterministicQueryMachine
 
 /-! ### Abstract query-machine acceptance probability -/
 
@@ -80,65 +81,10 @@ section CoinCounts
 
 variable {k : ℕ} {State : Type} {input : List Bool}
 
-/-- Coin-string acceptance count starting from an arbitrary configuration `c`. -/
-private noncomputable def acceptCoinsFrom (P : MultiTapePTM k Bool State)
-    (c : Cfg k Bool State input) (m : ℕ) : ℕ :=
-  open scoped Classical in
-  (Finset.univ.filter fun w : Fin m → Bool =>
-    (P.stepCoins (List.ofFn w) c).Halted ∧ (P.stepCoins (List.ofFn w) c).output = [true]).card
-
 /-- Every coin string of length `m` halts `P` from configuration `c`. -/
 private def RunsInTimeFrom (P : MultiTapePTM k Bool State)
     (c : Cfg k Bool State input) (m : ℕ) : Prop :=
   ∀ w : List Bool, w.length = m → (P.stepCoins w c).Halted
-
-private theorem acceptCoinsFrom_of_halted (P : MultiTapePTM k Bool State)
-    {c : Cfg k Bool State input} (hh : c.Halted) (m : ℕ) :
-    acceptCoinsFrom P c m = if c.output = [true] then 2 ^ m else 0 := by
-  classical
-  unfold acceptCoinsFrom
-  have hstep (w : Fin m → Bool) : P.stepCoins (List.ofFn w) c = c :=
-    MultiTapePTM.stepCoins_of_halted P hh (List.ofFn w)
-  simp only [hstep]
-  split_ifs with hout
-  · rw [Finset.filter_true_of_mem fun _ _ => ⟨hh, hout⟩]
-    simp
-  · rw [Finset.filter_false_of_mem fun _ _ h => hout h.2]
-    simp
-
-private theorem acceptCoinsFrom_succ (P : MultiTapePTM k Bool State)
-    (c : Cfg k Bool State input) (m : ℕ) :
-    acceptCoinsFrom P c (m + 1) =
-      acceptCoinsFrom P ((P.withCoin false).toTM.step c) m +
-        acceptCoinsFrom P ((P.withCoin true).toTM.step c) m := by
-  classical
-  unfold acceptCoinsFrom
-  let e : (Fin (m + 1) → Bool) ≃ Bool × (Fin m → Bool) :=
-    (Fin.consEquiv fun _ => Bool).symm
-  rw [← Finset.card_map e.toEmbedding]
-  have hset : (Finset.univ.filter fun w : Fin (m + 1) → Bool =>
-      (P.stepCoins (List.ofFn w) c).Halted ∧
-        (P.stepCoins (List.ofFn w) c).output = [true]).map e.toEmbedding =
-      ({false} : Finset Bool) ×ˢ (Finset.univ.filter fun w : Fin m → Bool =>
-        (P.stepCoins (List.ofFn w) ((P.withCoin false).toTM.step c)).Halted ∧
-          (P.stepCoins (List.ofFn w) ((P.withCoin false).toTM.step c)).output = [true]) ∪
-      ({true} : Finset Bool) ×ˢ (Finset.univ.filter fun w : Fin m → Bool =>
-        (P.stepCoins (List.ofFn w) ((P.withCoin true).toTM.step c)).Halted ∧
-          (P.stepCoins (List.ofFn w) ((P.withCoin true).toTM.step c)).output = [true]) := by
-    ext ⟨b, w⟩
-    simp only [Finset.mem_map_equiv, Equiv.symm_symm, Finset.mem_filter, Finset.mem_univ,
-      true_and, Finset.mem_union, Finset.mem_product, Finset.mem_singleton, e]
-    have hcons : List.ofFn (Fin.cons b w : Fin (m + 1) → Bool) = b :: List.ofFn w := by
-      rw [List.ofFn_succ]
-      rfl
-    rw [Fin.consEquiv_apply, hcons, MultiTapePTM.stepCoins_cons]
-    cases b <;> simp
-  rw [hset, Finset.card_union_of_disjoint, Finset.card_product, Finset.card_product]
-  · simp
-  · rw [Finset.disjoint_left]
-    intro x hx hy
-    simp only [Finset.mem_product, Finset.mem_singleton] at hx hy
-    exact Bool.false_ne_true (hx.1.symm.trans hy.1)
 
 private theorem runsInTimeFrom_step (P : MultiTapePTM k Bool State)
     {c : Cfg k Bool State input} {m : ℕ}
