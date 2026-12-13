@@ -1678,6 +1678,7 @@ public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.BenderK
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveSimulation
 public import CslibFrontier.Foundations.Computability.RecursiveInClockedJoin
+public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.Compile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.RepeatRound
 public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.ImmRank
@@ -4934,6 +4935,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Algorithms.Algebra.CantorZassenhaus
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint.Tuple.Semantics
+public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.OrScan
 public import CslibFrontier.DataStructure.BTree.NodeAccess.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoPartyTightness
 public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent
@@ -5938,6 +5940,7 @@ public import CslibFrontier.Computability.Streaming.Basic
 public import CslibFrontier.Computability.PropertyTesting.BoundedDegree.BogdanovObataTrevisan
 public import CslibFrontier.Foundations.NumberTheory.Primality.StrongLiars
 public import CslibFrontier.Computability.Complexity.Problems.TMSigmaSAT
+public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.StateBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.TablePolyTime
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Cost
@@ -9083,6 +9086,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Exists
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Mahaney
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.BandwidthPSPACE
 public import CslibFrontier.Tactic.LinarithCast
+public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.Dfs
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Basic
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSpec
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decomposition
@@ -12513,6 +12517,7 @@ public import CslibFrontier.Crypto.Protocols.MAC.VariableLength.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.SL2F4OreCommutator
 public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.AlgebraicValueBounds
+public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 public import CslibFrontier.Crypto.Protocols.BellareMicaliOT.Concrete
@@ -13474,6 +13479,7 @@ public import CslibFrontier.Computability.BlumComplexity.Cancellation
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressProg
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Determinant
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedEntry
+public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.OuterLoop
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.LayeredReachability
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
