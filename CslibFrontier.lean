@@ -6511,6 +6511,7 @@ public import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.EdgeToEdge
 public import CslibFrontier.Crypto.Protocols.FAEST.VoleHashExt
+public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Base
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 public import CslibFrontier.DataStructure.StateTransition.Amortized
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
@@ -10379,6 +10380,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Discharge
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
+public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Simulation
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
 public import CslibFrontier.Computability.Complexity.Classes.PP.Time
