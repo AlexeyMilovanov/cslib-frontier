@@ -13027,6 +13027,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracl
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateEvaluation
 public import CslibFrontier.DataStructure.FusionTree.Capacity
 public import CslibFrontier.Computability.Communication.Nondeterministic.Functions
+public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.WielandtSuborbit
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedSpeedup
 public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.UpdateWorkConc
@@ -14754,6 +14755,7 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Crypto.Computational.LubyRackoff
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Majorant.PlanarCert
+public import CslibFrontier.Foundations.GroupTheory.CompositionFactors
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Canonical
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.Soundness
 public import CslibFrontier.Foundations.Data.List.AllSome
