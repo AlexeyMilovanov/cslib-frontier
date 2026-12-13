@@ -5082,6 +5082,7 @@ public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
 public import CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 public import CslibFrontier.Probability.KLocality.Addition
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorPotential
 public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Approximation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
