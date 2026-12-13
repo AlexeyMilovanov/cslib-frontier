@@ -16150,6 +16150,7 @@ public import CslibFrontier.Logics.Polymorphism
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 public import CslibFrontier.Crypto.Computational.RLWE.Automorphism
+public import CslibFrontier.Crypto.Protocols.UnbalancedFuzzyPSI
 public import CslibFrontier.Tactic.GameHop
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization
