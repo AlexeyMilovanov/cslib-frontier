@@ -8198,6 +8198,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.State
 public import CslibFrontier.Computability.Automata.MPDA.HoleDerivation
 public import CslibFrontier.Foundations.Data.List.IdxOfInjective
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyLayers
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteSupplier
 public import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 public import CslibFrontier.Foundations.BooleanAnalysis.AaronsonAmbainis.UniversalKonigAntiCorr
