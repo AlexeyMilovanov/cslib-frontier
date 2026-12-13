@@ -11826,6 +11826,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Crypto.Protocols.Quantum.KeyLowerBound
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
+public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB.DAGBuilder
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Thresholds
 public import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Size
