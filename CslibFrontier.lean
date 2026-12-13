@@ -15906,6 +15906,7 @@ public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.W
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Exact
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.HasseDavenport
 public import CslibFrontier.Foundations.Data.Code.Singleton
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Operations
 public import CslibFrontier.Algorithms.WordRAM.ZFunction
 public import CslibFrontier.GameTheory.InterdomainRouting.PolicyConsistency
