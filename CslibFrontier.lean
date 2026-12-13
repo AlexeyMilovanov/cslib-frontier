@@ -522,6 +522,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSu
 public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbits
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Choose
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductTensor
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Concrete
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
