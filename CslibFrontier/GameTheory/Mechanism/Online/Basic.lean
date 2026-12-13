@@ -427,7 +427,7 @@ private theorem Policy.criticalMechanism_hasCriticalPay (π : Policy ι τ)
   simp only [Mechanism.payAt, hv, ↓reduceDIte, criticalMechanism, criticalPayment, hwin, ↓reduceIte,
     Function.update_self]
   rw [criticalValue_update, criticalValue_eq_ecriticalVal]
-  exact CriticalValue.ecriticalVal_toReal (Policy.servedAt π θ i) q
+  exact CriticalValue.ecriticalVal_toReal (q := q) ⟨v, hv, hv, hwin⟩
 
 end CriticalValueBridge
 
@@ -551,7 +551,8 @@ theorem IsDSIC.payment_eq_criticalPayment {M : Mechanism ι τ} (hdsic : M.IsDSI
     change M.payment (Function.update θ i (θ i)) i = _ at hcp
     rw [Function.update_eq_self] at hcp
     simp only [Policy.criticalPayment, h, Option.isSome_some, ↓reduceIte,
-      Policy.criticalValue_eq_ecriticalVal, CriticalValue.ecriticalVal_toReal]
+      Policy.criticalValue_eq_ecriticalVal,
+      CriticalValue.ecriticalVal_toReal ⟨(θ i).value, (θ i).value_nonneg, hwin⟩]
     exact hcp
 
 end Mechanism

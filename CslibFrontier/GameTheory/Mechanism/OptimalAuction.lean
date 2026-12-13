@@ -133,7 +133,11 @@ feasible on nonnegative profiles has expected revenue at most that of Myerson's 
 (`myerson_isDSIC_of_isVirtualWelfareMaximizing`), and for nonnegative feasible allocations it is
 individually rational (`myerson_isIR_of_isVirtualWelfareMaximizing`); for a single item under
 `IsRegular` alone, see `Vickrey.integral_sum_payment_le_reserve` and
-`Vickrey.isMonotone_reserveAllocation`. The inequality itself does not use regularity. -/
+`Vickrey.isMonotone_reserveAllocation`. The inequality itself does not use regularity. As in
+`Mechanism.IsDSIC.integral_sum_payment_le`, no `Integrable` hypothesis is required on `M.payment`:
+if `fun v => ∑ i, M.payment v i` is not integrable (for example, due to a non-integrable negative
+subsidy), the Bochner integral on the left is `0` by `MeasureTheory.integral_undef` and the bound
+still holds because the right-hand side is nonnegative and integrable. -/
 theorem integral_sum_payment_le_myerson (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {X : Set (ι → ℝ)} (hX : ∀ y ∈ X, ∀ i, 0 ≤ y i ∧ y i ≤ 1) {x : (ι → ℝ) → ι → ℝ}
     (hx : IsVirtualWelfareMaximizing (fun i => virtualValue (μ i) (f i)) X x)
@@ -357,7 +361,9 @@ revenue at most that of deterministically awarding the item to the highest bidde
 positive and its virtual valuation is nonnegative, and charging Myerson's payments (which is itself
 DSIC by `isMonotone_reserveAllocation` and `myerson_isDSIC`, and individually rational by
 `myerson_isIR`). By `myersonPayment_reserveAllocation` and `IsRegular.isReserveThreshold` this is
-the Vickrey auction with reserve price `reservePrice (virtualValue μ f)`. -/
+the Vickrey auction with reserve price `reservePrice (virtualValue μ f)`. As in
+`integral_sum_payment_le_myerson`, if `fun v => ∑ i, M.payment v i` is not integrable, the Bochner
+integral on the left is `0` by `MeasureTheory.integral_undef` and the bound still holds. -/
 theorem integral_sum_payment_le_reserve {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {M : Mechanism ι}
     (hM : M.IsDSIC) (hIR : M.IsIR) (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
@@ -399,7 +405,9 @@ theorem myersonPayment_reserveAllocation {φ : ℝ → ℝ} (hφ : MonotoneOn φ
 has density `f` on `[0, h]`, and `r = reservePrice (virtualValue μ f)`. Every DSIC, individually
 rational (possibly randomized) single-item mechanism with allocations in `singleItemSimplex` has
 expected revenue at most that of deterministically selling to the highest bidder, if its bid is
-positive with nonnegative virtual valuation, at price `max(r, highest other bid)`. -/
+positive with nonnegative virtual valuation, at price `max(r, highest other bid)`. As in
+`integral_sum_payment_le_myerson`, if `fun v => ∑ i, M.payment v i` is not integrable, the Bochner
+integral on the left is `0` by `MeasureTheory.integral_undef` and the bound still holds. -/
 theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h)
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)

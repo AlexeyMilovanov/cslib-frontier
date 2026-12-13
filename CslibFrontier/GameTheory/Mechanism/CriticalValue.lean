@@ -34,8 +34,9 @@ This original shared infrastructure unifies three mechanism-design models in thi
 
 The real critical value `criticalVal served q : ℝ` is the infimum of nonnegative winning values
 (defaulting to `0` when empty), while `ecriticalVal served q : ℝ≥0∞` is the extended critical value
-(defaulting to `⊤` when empty). They satisfy `(ecriticalVal served q).toReal = criticalVal served q`
-unconditionally, and coincide via `ENNReal.ofReal` whenever `q` can win.
+(defaulting to `⊤` when empty). Whenever `q` can win at some nonnegative value, they coincide via
+`ecriticalVal_eq_ofReal` and `ecriticalVal_toReal` (whereas when the winning set is empty,
+`ecriticalVal served q = ⊤` while `criticalVal served q = 0`).
 
 ## Main definitions
 
@@ -48,8 +49,8 @@ unconditionally, and coincide via `ENNReal.ofReal` whenever `q` can win.
 
 ## Main results
 
-* `criticalVal_eq_of_threshold`, `ecriticalVal_toReal`, `ecriticalVal_eq_of_threshold`: threshold
-  characterizations and the `ℝ≥0∞` → `ℝ` bridge.
+* `criticalVal_eq_of_threshold`, `ecriticalVal_eq_ofReal`, `ecriticalVal_toReal`,
+  `ecriticalVal_eq_of_threshold`: threshold characterizations and the `ℝ≥0∞` ↔ `ℝ` bridge.
 * `served_of_ecriticalVal_lt`, `served_of_criticalVal_lt`, `ecriticalVal_antitone`: threshold
   crossing and antitonicity in the qualifying parameter `q`.
 * `isNPT_of_hasCriticalPay`, `isIR_of_hasCriticalPay`, `isDSIC_of_isMonotone`,
@@ -116,7 +117,9 @@ private theorem ecriticalVal_le {served : Q → ℝ → Prop} {q : Q} {v : ℝ} 
     (h : served q v) : ecriticalVal served q ≤ ENNReal.ofReal v :=
   sInf_le ⟨v, hv, rfl, h⟩
 
-private theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
+/-- Whenever `q` is served at some nonnegative value, the extended critical value equals the
+`ENNReal.ofReal` embedding of the real critical value. -/
+theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
     (hne : ∃ v, 0 ≤ v ∧ served q v) :
     ecriticalVal served q = ENNReal.ofReal (criticalVal served q) := by
   apply le_antisymm
@@ -131,18 +134,14 @@ private theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
   · exact le_sInf fun _ ⟨z, hz, heq, hwin⟩ =>
       heq ▸ ENNReal.ofReal_le_ofReal (criticalVal_le hz hwin)
 
-/-- Taking `.toReal` of the extended critical value unconditionally recovers the real critical
-value (mapping `⊤` to `0` when the winning set is empty). -/
-theorem ecriticalVal_toReal (served : Q → ℝ → Prop) (q : Q) :
+/-- Whenever `q` is served at some nonnegative value, taking `.toReal` of the extended critical
+value recovers the real critical value. When the winning set is empty, `ecriticalVal served q = ⊤`
+whereas `criticalVal served q = 0`, so this identity requires a winning witness rather than relying
+on the junk-value collision `ENNReal.toReal ⊤ = 0 = Real.sInf ∅`. -/
+theorem ecriticalVal_toReal {served : Q → ℝ → Prop} {q : Q}
+    (hne : ∃ v, 0 ≤ v ∧ served q v) :
     (ecriticalVal served q).toReal = criticalVal served q := by
-  by_cases hne : ∃ v, 0 ≤ v ∧ served q v
-  · rw [ecriticalVal_eq_ofReal hne, ENNReal.toReal_ofReal (criticalVal_nonneg served q)]
-  · have hemp_r : {z : ℝ | 0 ≤ z ∧ served q z} = ∅ :=
-      Set.eq_empty_iff_forall_notMem.mpr fun z hz => hne ⟨z, hz⟩
-    have hemp_e : {v : ℝ≥0∞ | ∃ z, 0 ≤ z ∧ ENNReal.ofReal z = v ∧ served q z} = ∅ :=
-      Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨z, hz, _, hwin⟩ => hne ⟨z, hz, hwin⟩
-    simp only [ecriticalVal, criticalVal, hemp_r, hemp_e, sInf_empty, ENNReal.toReal_top,
-      Real.sInf_empty]
+  rw [ecriticalVal_eq_ofReal hne, ENNReal.toReal_ofReal (criticalVal_nonneg served q)]
 
 /-- If `q` is served at every nonnegative value strictly above `t ≥ 0` and only at values at least
 `t`, then `ecriticalVal served q = ENNReal.ofReal t`. -/
@@ -151,6 +150,22 @@ theorem ecriticalVal_eq_of_threshold {served : Q → ℝ → Prop} {q : Q} {t : 
     ecriticalVal served q = ENNReal.ofReal t := by
   rw [ecriticalVal_eq_ofReal ⟨t + 1, by linarith, hlt _ (by linarith) (by linarith)⟩,
     criticalVal_eq_of_threshold ht (fun z hz => hlt z (ht.trans hz.le) hz) hle]
+
+-- Boundary witness: on an empty winning set, `ecriticalVal` is `⊤` while `criticalVal` is `0`;
+-- on a nonempty threshold curve `v ≥ 1`, `ecriticalVal_eq_ofReal` and `ecriticalVal_toReal` match.
+private example :
+    let never : Unit → ℝ → Prop := fun _ _ => False
+    let atLeastOne : Unit → ℝ → Prop := fun _ v => (1 : ℝ) ≤ v
+    ecriticalVal never () = ⊤ ∧
+    criticalVal never () = 0 ∧
+    ecriticalVal atLeastOne () = ENNReal.ofReal 1 ∧
+    criticalVal atLeastOne () = 1 ∧
+    (ecriticalVal atLeastOne ()).toReal = criticalVal atLeastOne () := by
+  refine ⟨?_, ?_, ?_, ?_, ecriticalVal_toReal ⟨1, zero_le_one, le_rfl⟩⟩
+  · simp [ecriticalVal]
+  · simp [criticalVal]
+  · exact ecriticalVal_eq_of_threshold zero_le_one (fun _ _ h => h.le) (fun _ _ h => h)
+  · exact criticalVal_eq_of_threshold zero_le_one (fun _ h => h.le) (fun _ _ h => h)
 
 section Monotone
 
@@ -184,8 +199,11 @@ theorem ecriticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone 
 private theorem criticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone served)
     {q₁ q₂ : Q} (hq : q₁ ≤ q₂) {v₁ : ℝ} (hv₁ : 0 ≤ v₁) (hwin : served q₁ v₁) :
     criticalVal served q₂ ≤ criticalVal served q₁ := by
-  rw [← ecriticalVal_toReal, ← ecriticalVal_toReal]
-  exact ENNReal.toReal_mono (ecriticalVal_eq_ofReal ⟨v₁, hv₁, hwin⟩ ▸ ENNReal.ofReal_ne_top)
+  have hne₁ : ∃ v, 0 ≤ v ∧ served q₁ v := ⟨v₁, hv₁, hwin⟩
+  have hne₂ : ∃ v, 0 ≤ v ∧ served q₂ v :=
+    ⟨v₁ + 1, add_nonneg hv₁ zero_le_one, hmono hv₁ hq (lt_add_one v₁) hwin⟩
+  rw [← ecriticalVal_toReal hne₂, ← ecriticalVal_toReal hne₁]
+  exact ENNReal.toReal_mono (ecriticalVal_eq_ofReal hne₁ ▸ ENNReal.ofReal_ne_top)
     (ecriticalVal_antitone hmono hq)
 
 end Monotone

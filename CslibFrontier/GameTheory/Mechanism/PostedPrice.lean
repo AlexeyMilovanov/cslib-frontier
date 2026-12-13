@@ -808,7 +808,12 @@ with densities `f i` on `[0, h i]`.
 Conclusion: the sequential posted-price mechanism `postedPrice (virtualPostedPrices μ f)` (which is
 DSIC, individually rational, normalized, and group strategy-proof) collects expected revenue at
 least `1/2` of `∫ posVirtualSurplus`, and hence at least `1/2` of the expected revenue of *every*
-DSIC, individually rational, measurable single-item mechanism `M` (in any fixed arrival order). -/
+DSIC, individually rational, measurable single-item mechanism `M` (in any fixed arrival order).
+As in `Mechanism.IsDSIC.integral_sum_payment_le`, no `Integrable` hypothesis is required on
+`M.payment`: if `fun v => ∑ i, M.payment v i` is not integrable (for example, due to a
+non-integrable negative subsidy), the Bochner integral on the left is `0` by
+`MeasureTheory.integral_undef` and the bound still holds because the right-hand side is
+nonnegative and integrable. -/
 theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
     [∀ i, IsProbabilityMeasure (μ i)]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))

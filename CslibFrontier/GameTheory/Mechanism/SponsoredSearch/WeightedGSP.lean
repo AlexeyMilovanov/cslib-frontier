@@ -1168,7 +1168,11 @@ rational slot mechanism `M` with measurable feasible allocations in `slotFeasibl
 expected revenue at most that of
 `myerson (myersonSlotAlloc μ β (fun j => virtualValue (ν j) (f j)))`
 (which is itself DSIC and IR when each `ν j` is regular, by `myersonSlotMechanism_isDSIC` and
-`myersonSlotMechanism_isIR`). -/
+`myersonSlotMechanism_isIR`). As in `Mechanism.IsDSIC.integral_sum_payment_le`, no `Integrable`
+hypothesis is required on `M.payment`: if `fun v => ∑ j, M.payment v j` is not integrable (for
+example, due to a non-integrable negative subsidy), the Bochner integral on the left is `0` by
+`MeasureTheory.integral_undef` and the bound still holds because the right-hand side is
+nonnegative and integrable. -/
 theorem integral_sum_payment_le_myersonSlot {μ : Fin k → ℝ} {β : ι → ℝ}
     {ν : ι → Measure ℝ} [∀ j, IsProbabilityMeasure (ν j)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
     (hμ : Antitone μ) (hμ01 : ∀ i, 0 ≤ μ i ∧ μ i ≤ 1) (hβ01 : ∀ j, 0 ≤ β j ∧ β j ≤ 1)
