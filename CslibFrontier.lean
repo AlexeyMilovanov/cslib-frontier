@@ -13343,6 +13343,7 @@ public import CslibFrontier.Computability.Automata.DA.Brzozowski
 public import CslibFrontier.DataStructure.RMQ.CartesianTree
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Multiplication
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RowLetters
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 public import CslibFrontier.Foundations.Data.Finset.InteriorCharge
 public import CslibFrontier.Probability.MoserTardos.Coupling
