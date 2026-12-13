@@ -7324,6 +7324,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMulti
 public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow64
 public import CslibFrontier.Computability.Complexity.FineGrained.GapETH
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
+public import CslibFrontier.Logics.FirstOrder.Locality.BoundedDegree
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Diag
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SecondMoment

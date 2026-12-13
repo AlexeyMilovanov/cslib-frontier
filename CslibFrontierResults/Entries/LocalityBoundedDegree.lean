@@ -1,0 +1,56 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Logics.FirstOrder.Locality.BoundedDegree
+
+/-! # Collected results: bounded-degree locality and BNDP -/
+
+register_result "locality-bounded-degree-bndp" where
+  title := "Hanf-to-Gaifman locality rank bound and BNDP for Gaifman-local and FO queries"
+  topic := "descriptive complexity"
+  sources := [
+    { paper := Libkin2004,
+      theorem := "Definitions 4.6–4.7, Theorem 4.11, Definitions 4.14–4.16, Lemma 4.15, \
+        Theorem 4.17, Claim 4.18, and Corollary 4.19",
+      locator := "Chapter 4, §§4.1, 4.3–4.4, printed pp. 47–49, 51, 55–57 / PDF pp. 59–61, 63, \
+        67–69" }
+  ]
+  theorems := [
+    Cslib.Logic.FO.Locality.IsHanfLocalAt.isGaifmanLocalAt,
+    Cslib.Logic.FO.Locality.gaifmanRank_le_of_isHanfLocal,
+    Cslib.Logic.FO.Locality.exists_hasBoundedGaifmanDegree_of_relDegree,
+    Cslib.Logic.FO.Locality.exists_hasBoundedRelDegree_of_gaifmanDegree,
+    Cslib.Logic.FO.Locality.NbhdIso.exists_append_tupleEquiv,
+    Cslib.Logic.FO.Locality.NbhdIso.exists_tupleEquiv,
+    Cslib.Logic.FO.Locality.IsGaifmanLocalAt.hasBNDP,
+    Cslib.Logic.FO.Locality.IsGaifmanLocal.hasBNDP,
+    Cslib.Logic.FO.Locality.Formula.hasBNDP
+  ]
+  review := .recorded
+  reviewNote := "Not yet checked against fmt.pdf directly by a non-author. Locators match \
+    results/libkin-2004.md and manual/sources.md (firsthand audit of fmt.pdf on 2026-11-29 UTC)."
+  scope := "Finite structures (and finite nonempty structures for IsHanfLocalAt to avoid nullary \
+    empty-carrier counterexamples, matching Locality.Hanf) for locality ranks, Claim 4.18, and \
+    BNDP; degree definitions (relDeg, degreeSet, structDegreeSet, HasBoundedRelDegree, \
+    HasBoundedGaifmanDegree) take cardinalities in ℕ∞ via ENat.card so infinite-degree structures \
+    are not assigned degree 0, and Lemma 4.15 (exists_hasBoundedGaifmanDegree_of_relDegree, \
+    exists_hasBoundedRelDegree_of_gaifmanDegree) holds on arbitrary (possibly infinite) structures \
+    without [Finite M]. Arity k = 0 is permitted, \
+    so IsGaifmanLocalAt L 0 Q (gaifmanRank = 0) and HasBNDP L Q (degreeSet = ∅) hold vacuously for \
+    every 0-ary Boolean query (Libkin restricts to m > 0); queries also omit IsoClosed \
+    (Libkin Definition 2.7), making Theorems 4.11 and 4.17 slightly stronger. Theorem 4.11 proves \
+    IsHanfLocalAt L d Q → IsGaifmanLocalAt L (3 * d + 1) Q and gaifmanRank ≤ 3 * hanfRank + 1. \
+    Lemma 4.15, Theorem 4.17, and hasBNDP_iff_gaifman assume Finite (Σ m, L.Relations m); \
+    Corollary 4.19 (Formula.hasBNDP) additionally assumes L.IsRelational. gaifmanGraph is \
+    loopless (shifting nonempty vertex degrees by 1 relative to Libkin Definition 4.1 \
+    self-loops, leaving Lemma 4.15 and hasBNDP_iff_gaifman equivalent). Claim 4.18 \
+    (NbhdIso.exists_append_tupleEquiv) handles arbitrary base tuples a b : Fin n → M and \
+    extension length m : ℕ; NbhdIso.exists_tupleEquiv specializes it to singleton base tuples \
+    ![x], ![y] : Fin 1 → M fixing coordinate i : Fin k (m = k - 1), yielding output-degree \
+    equality relDeg (Q M) i x = relDeg (Q M) i y for Theorem 4.17."
