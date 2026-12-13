@@ -14883,6 +14883,7 @@ public import CslibFrontier.Computability.Circuit.Rational.IntegralLift
 public import CslibFrontier.Foundations.Geometry.EdgeMinimax
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.LowerBound
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyBaseEquations
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Crypto.Protocols.VOLE.World
