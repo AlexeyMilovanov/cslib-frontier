@@ -281,6 +281,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHP
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ProperColoring
 public import CslibFrontier.Computability.Circuit.Simulation
 public import CslibFrontier.Foundations.Probability.CoordinateExpectation
+public import CslibFrontier.Computability.Circuit.Encoding.ArgumentSlots
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowTasks
 public import CslibFrontier.Computability.Distributed.SetAgreement.Involution
 public import CslibFrontier.Computability.WangTile.Robinson.Carrier.Borders
