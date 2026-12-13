@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
-public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
@@ -16,13 +15,15 @@ import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
 /-!
 # Binomial witness tails after fixing visible seed bits
 
-A circuit cut and its crossing states are chosen before the last visible inputs are fixed.
+The cut may be chosen from the visible seed before the remaining data inputs are fixed.
 On every fixed suffix, feasible crossing states still define rectangles on the remaining data
 coordinates. This lets the average witness-tail estimate be applied slice by slice without
 specializing or rebuilding the circuit.
 
 ## Main results
 
+* `Network.abs_correlation_seededQuadForms_le_of_stateMoments` allows a different cut and
+  degree on each seed and charges the average factorial moments of feasible states.
 * `abs_correlation_seededQuadForms_le_of_witnessTail` averages the accepting-witness tail over
   visible seeds while keeping both the circuit cut and genuinely hidden inputs fixed.
 * `abs_correlation_seededQuadForms_le_of_witnessTailSecondMoment` uses a second witness-tail
@@ -336,5 +337,54 @@ theorem abs_correlation_seededQuadForms_le_of_witnessTail {σ : Signature}
     √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * (r / √((2 : ℝ) ^ (d + 3))) ≤
         √((2 : ℝ) ^ (d + 3)) * (r / √((2 : ℝ) ^ (d + 3))) := by gcongr
     _ = r := mul_div_cancel₀ r (Real.sqrt_ne_zero'.mpr hpow)
+
+/-- The cut and truncation degree may depend on the visible suffix, before the data are read.
+Count distinct feasible states, so multiple witnesses realizing one state incur no extra cost.
+Both moment budgets are averaged over all data and seeds. Only the rank test excludes bad
+seeds. -/
+theorem Network.abs_correlation_seededQuadForms_le_of_stateMoments {n k : ℕ}
+    (N : Network Bool (Fin (n + k)) V E) (L : (Fin k → Bool) → Set V)
+    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
+    (S : Set (Fin (n + k) → Bool))
+    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
+    (B : Set (Fin k → Bool)) (d : (Fin k → Bool) → ℕ) (hd : ∀ z, 0 < d z)
+    {δ μ r : ℝ} (hr : 0 ≤ r)
+    (ht : (𝔼 z, (∑ x : Fin n → Bool,
+      (((N.feasibleCutStates (L z) (Fin.append x z)).ncard - 1).choose (d z) : ℝ)) /
+        (2 : ℝ) ^ n) ≤ δ)
+    (hm : (𝔼 z, (∑ x : Fin n → Bool, ∑ j ∈ Finset.range (d z),
+      ((N.feasibleCutStates (L z) (Fin.append x z)).ncard.choose (j + 1) : ℝ)) /
+        (2 : ℝ) ^ n) ≤ μ)
+    (hgap : ∀ z ∉ B, (2 : ℝ) ^ (((N.edgeCut (L z)).ncard + 1) * d z) ≤
+      r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank (Fin.castAdd k ⁻¹' N.readIn (L z))) :
+    |correlation S N.accepted| ≤ 2 * δ + √(1 + 4 * μ) * r + B.ncard / (2 : ℝ) ^ k := by
+  let a := fun (z : Fin k → Bool) (x : Fin n → Bool) =>
+    (N.feasibleCutStates (L z) (Fin.append x z)).ncard
+  let e := fun z => (∑ x, ((a z x - 1).choose (d z) : ℝ)) / (2 : ℝ) ^ n
+  let f := fun z => (∑ x, ∑ j ∈ Finset.range (d z), ((a z x).choose (j + 1) : ℝ)) /
+    (2 : ℝ) ^ n
+  have he : (𝔼 z, e z) ≤ δ := ht
+  have hf : (𝔼 z, f z) ≤ μ := hm
+  refine abs_correlation_le_of_append_of_averageSecondMoment S N.accepted B
+    (fun z => 2 * e z) (fun z => 1 + 4 * f z)
+    (fun z => by unfold e; positivity) (fun z => by unfold f; positivity) hr ?_ ?_ ?_
+  · rw [← Finset.mul_expect]
+    gcongr
+  · rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect]
+    gcongr
+  intro z hz
+  have hs : {x | Fin.append x z ∈ S} = {x | BitString.quadForm (Q z) x} :=
+    Set.ext fun x => hS x z
+  rw [hs]
+  refine (N.fixSuffix z).abs_correlation_le_of_binomialFactorialMoments (L z) (Q z)
+    (hd z) hr ?_ ?_ (hgap z hz)
+  · rw [Fintype.card_fin]
+    unfold e
+    rw [div_mul_cancel₀ _ (by positivity)]
+    exact le_rfl
+  · rw [Fintype.card_fin]
+    unfold f
+    rw [div_mul_cancel₀ _ (by positivity)]
+    exact le_rfl
 
 end Cslib.Circuits.Frontier
