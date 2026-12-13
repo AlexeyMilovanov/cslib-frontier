@@ -99,7 +99,8 @@ theorem exists_densityStep (g : Fin m → Fin m → Bool) (τ σ : ℝ)
   let safe := X.filter (IsSafe g σ F Y)
   let b := bigHalf safe send
   let W := safe.filter fun x => send x = b
-  have hhalf : (#safe : ℝ) ≤ 2 * #W := card_le_two_mul_card_filter_bigHalf safe send
+  have hhalf : (#safe : ℝ) ≤ 2 * #W := by
+    exact_mod_cast card_le_two_mul_card_filter_bigHalf safe send
   have hW : W.Nonempty := by
     rw [← card_pos, ← Nat.cast_pos (α := ℝ)]
     have hXpos : (0 : ℝ) < #X := Nat.cast_pos.mpr (card_pos.mpr hX)

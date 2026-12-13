@@ -1516,6 +1516,7 @@ public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent.Trinomial
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Incentives
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CoordinateCharacteristicPolynomial
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.PaddedKt
+public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
 public import CslibFrontier.Foundations.GroupTheory.SL2F4Fourier
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPorts
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
@@ -5332,6 +5333,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Pad
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Leaf
 public import CslibFrontier.Logics.Propositional.Frege
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Initial
+public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Reindex
 public import CslibFrontier.Algorithms.Lean.KMP.Search
 public import CslibFrontier.Crypto.Computational.DiffieHellman

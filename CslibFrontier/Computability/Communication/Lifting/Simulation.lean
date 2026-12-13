@@ -355,7 +355,7 @@ variable {τ : ℝ} {c : ℕ} {R : (Fin n → Bool) → O → Prop}
 private theorem SimState.Good.afterBob {st : SimState n m} {send : (Fin n → Fin m → Bool) → Bool}
     {p₀ p₁ : Protocol _ _ O} (h : st.Good τ c R (.bob send p₀ p₁)) (hτ : 0 < τ) :
     (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
-  h.bob hτ _ (card_le_two_mul_card_filter_bigHalf _ _)
+  h.bob hτ _ (by exact_mod_cast card_le_two_mul_card_filter_bigHalf _ _)
 
 /-- The Alice step: the state after the query keeps the invariants. -/
 theorem SimState.Good.afterAlice {st : SimState n m} {send : (Fin n → Fin m) → Bool}
@@ -367,7 +367,7 @@ theorem SimState.Good.afterAlice {st : SimState n m} {send : (Fin n → Fin m) �
   have hL := isPartition_partitionOf hτ st.Jᶜ (st.X.filter fun x => send x = bigHalf st.X send)
   have hIJ : q.I ⊆ st.Jᶜ := hL.I_subset q hq
   have hspec := (exists_fix_blocks st.Y q.I q.α (mergeAnswers q.I ρ' st.ρ)).choose_spec
-  exact h.alice hτ _ (card_le_two_mul_card_filter_bigHalf _ _) hL hq hgood _
+  exact h.alice hτ _ (by exact_mod_cast card_le_two_mul_card_filter_bigHalf _ _) hL hq hgood _
     (fun i hi => ite_eq_right fun h' => mem_compl.mp (hIJ h') hi) _ hspec.1 hspec.2
 
 /-- Under the invariants, some piece of the partition is good. -/
@@ -377,7 +377,8 @@ theorem SimState.Good.exists_goodPiece {st : SimState n m} {send : (Fin n → Fi
     ∃ q ∈ partitionOf τ st.Jᶜ (st.X.filter fun x => send x = bigHalf st.X send),
       GoodPiece τ st.Y q := by
   have hτ : 0 < τ := by linarith only [hτ4]
-  have hb := card_le_two_mul_card_filter_bigHalf st.X send
+  have hb : (#st.X : ℝ) ≤ 2 * #(st.X.filter fun x => send x = bigHalf st.X send) := by
+    exact_mod_cast card_le_two_mul_card_filter_bigHalf st.X send
   have hne : (st.X.filter fun x => send x = bigHalf st.X send).Nonempty :=
     card_pos.1 (Nat.cast_pos.1 (by cast_linarith only [card_pos.mpr h.X_nonempty, hb] :
       (0 : ℝ) < #(st.X.filter fun x => send x = bigHalf st.X send)))
