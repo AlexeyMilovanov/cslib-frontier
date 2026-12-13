@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -302,6 +303,50 @@ where
     if word.testBit target = bitGateLoopingColor orbit origin (flip.getD origin 0) then word
     else flip.getD word 0
 
+/-- Each table in a split has the input table's length, even for an arbitrary input list. -/
+theorem length_bitGateSplitTables (perm : List ℕ) (target : ℕ) :
+    let split := bitGateSplitTables perm target
+    split.before.length = perm.length ∧ split.middle.length = perm.length ∧
+      split.after.length = perm.length := by
+  simp [bitGateSplitTables]
+
+/-- Split entries fit in `width` bits when the table length and target fit that width.
+This holds for arbitrary values in the input table. -/
+theorem bitGateSplitTables_lt_two_pow (perm : List ℕ) {target width : ℕ}
+    (hlen : perm.length ≤ 2 ^ width) (htarget : target < width) :
+    let split := bitGateSplitTables perm target
+    ∀ table ∈ [split.before, split.middle, split.after], ∀ j ∈ table, j < 2 ^ width := by
+  let flip := bitGateFlipTable perm.length target
+  let orbit := bitGateLoopingTable perm flip
+  have hflip (k : ℕ) : flip.getD k 0 < 2 ^ width := by
+    rcases List.getD_mem_or flip k 0 with hk | hk
+    · obtain ⟨i, hi, heq⟩ := List.mem_map.mp hk
+      rw [← heq]
+      exact Nat.xor_lt_two_pow ((List.mem_range.mp hi).trans_le hlen)
+        (Nat.pow_lt_pow_right Nat.one_lt_two htarget)
+    · rw [hk]
+      positivity
+  have houter (origin : ℕ → ℕ) {j : ℕ}
+      (hj : j ∈ (List.range perm.length).map
+        (fun k => bitGateSplitTables.row flip orbit target k (origin k))) :
+      j < 2 ^ width := by
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hj
+    unfold bitGateSplitTables.row
+    split
+    · exact (List.mem_range.mp hk).trans_le hlen
+    · exact hflip k
+  dsimp only [bitGateSplitTables]
+  intro table htable j hj
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at htable
+  rcases htable with rfl | rfl | rfl
+  · exact houter id hj
+  · obtain ⟨k, _, rfl⟩ := List.mem_map.mp hj
+    rcases List.getD_mem_or _ (perm.getD k 0) 0 with hi | hi
+    · exact houter perm.idxOf hi
+    · rw [hi]
+      positivity
+  · exact houter perm.idxOf hj
+
 private theorem bitGateSplitRow_polyTime {α : Type} {enc : α ↪ List Bool}
     {flip orbit : α → List ℕ} {target word origin : α → ℕ}
     (hf : ComputableInPolyTime flip enc (encList encNat))
@@ -378,8 +423,8 @@ theorem bitGateSplitTables_spec {n : ℕ} (π : Equiv.Perm (Fin n → ZMod 2)) (
     (fun w he => hcolor.1 w (BitString.bitEquiv.symm.injective he))
     (fun w he => hcolor.2 w (BitString.bitEquiv.symm.injective he))
   obtain ⟨hA, hC, hB, hkeep, hkept, hcompose⟩ := hsplit
-  refine ⟨A, B, C, hA, hC, hB, hkeep, hkept, hcompose, by simp [bitGateSplitTables],
-    by simp [bitGateSplitTables], by simp [bitGateSplitTables],
+  obtain ⟨hlenC, hlenB, hlenA⟩ := length_bitGateSplitTables perm i.val
+  refine ⟨A, B, C, hA, hC, hB, hkeep, hkept, hcompose, hlenC, hlenB, hlenA,
     fun w => ⟨hbefore w, ?_, hafter w⟩⟩
   change (before.map fun j => after.getD (perm.getD j 0) 0).getD (idx w).val 0 = (idx (B w)).val
   have hw : (idx w).val < before.length := by simpa [before] using hbound w
