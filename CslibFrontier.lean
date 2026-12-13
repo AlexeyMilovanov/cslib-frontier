@@ -8400,6 +8400,7 @@ public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFitWeight
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ScopeReindex
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Decision
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDrainProg
 public import CslibFrontier.DataStructure.AVLTree.Erase
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.UniformProbing
 public import CslibFrontier.Probability.MarkovChain.PathCoupling
