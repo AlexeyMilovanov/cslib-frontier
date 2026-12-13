@@ -423,6 +423,7 @@ public import CslibFrontier.Crypto.Protocols.Ligero.Soundness
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCorrectness
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Bareiss.Elim
 public import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 public import CslibFrontier.Algorithms.WordRAM.Histogram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputSweep
@@ -2179,6 +2180,7 @@ public import CslibFrontier.Algorithms.Lean.KCenter.DominatingSet
 public import CslibFrontier.Foundations.Data.List.FlatMapPositions
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Bareiss.ActiveReach
 public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisScore
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Covering
@@ -7625,6 +7627,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 public import CslibFrontier.Computability.Complexity.Problems.Clique.OfAdj
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Convolution
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.GaleCircuits
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Bareiss.MatrixInit
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Basic
