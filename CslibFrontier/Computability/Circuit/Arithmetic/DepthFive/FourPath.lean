@@ -141,68 +141,69 @@ private theorem layer_mul {X : Type*} [DecidableEq X] {L : X → Prop} {M M' : X
     exact ⟨⟨rfl, rfl⟩, by ring⟩
 
 /-- The paths `P` and `Q` map the exponent vectors `M` and `M'` to a common image. -/
-private def Link (PQ : Path p.n × Path p.n) (M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ) : Prop :=
-  M + PQ.1.uPart p + PQ.2.vPart p = M' + PQ.2.uPart p + PQ.1.vPart p
+private def Link (P Q : Path p.n) (M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ) : Prop :=
+  M + P.uPart p + Q.vPart p = M' + Q.uPart p + P.vPart p
 
-private noncomputable instance (PQ : Path p.n × Path p.n)
-    (M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ) : Decidable (Link PQ M M') := by
+private noncomputable instance (P Q : Path p.n)
+    (M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ) : Decidable (Link P Q M M') := by
   unfold Link
   infer_instance
 
-private theorem link_apply {PQ : Path p.n × Path p.n} {M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ}
-    (h : Link PQ M M') (x : Fin p.n × Fin p.n × Fin p.n) :
-    M x + ((if ¬ p.isV x.1 ∧ PQ.1.edge x.1 = x then 1 else 0) +
-        if p.isV x.1 ∧ PQ.2.edge x.1 = x then 1 else 0) =
-      M' x + ((if ¬ p.isV x.1 ∧ PQ.2.edge x.1 = x then 1 else 0) +
-        if p.isV x.1 ∧ PQ.1.edge x.1 = x then 1 else 0) := by
+private theorem link_apply {P Q : Path p.n} {M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ}
+    (h : Link P Q M M') (x : Fin p.n × Fin p.n × Fin p.n) :
+    M x + ((if ¬ p.isV x.1 ∧ P.edge x.1 = x then 1 else 0) +
+        if p.isV x.1 ∧ Q.edge x.1 = x then 1 else 0) =
+      M' x + ((if ¬ p.isV x.1 ∧ Q.edge x.1 = x then 1 else 0) +
+        if p.isV x.1 ∧ P.edge x.1 = x then 1 else 0) := by
   have := DFunLike.congr_fun h x
   simpa [Path.uPart, Path.vPart, Path.part_apply, add_assoc] using this
 
 /-- If `P, Q` and `R, S` both link `M` to `M'`, the four paths have a type and the product of
 their four coefficients is the square of the product of the local polynomials. -/
 private theorem local_sq (W : Quad p.n) {M M' : Fin p.n × Fin p.n × Fin p.n →₀ ℕ}
-    (h₁ : Link W.1 M M') (h₂ : Link W.2 M M') :
-    W.HasType W.type ∧ W.1.1.coeff p M * W.1.2.coeff p M' *
-      (W.2.1.coeff p M * W.2.2.coeff p M') = (∏ t, W.local p M t) ^ 2 := by
+    (h₁ : Link W.P W.Q M M') (h₂ : Link W.R W.S M M') :
+    W.HasType W.type ∧ W.P.coeff p M * W.Q.coeff p M' *
+      (W.R.coeff p M * W.S.coeff p M') = (∏ t, W.local p M t) ^ 2 := by
   have key (t : Fin p.n) :
-      (if W.1.1.edge t = W.1.2.edge t then W.2.1.edge t = W.2.2.edge t
-        else W.1.1.edge t = W.2.1.edge t ∧ W.1.2.edge t = W.2.2.edge t) ∧
-      (if p.isV t then M (W.1.1.edge t) else M (W.1.1.edge t) + 1) *
-          (if p.isV t then M' (W.1.2.edge t) else M' (W.1.2.edge t) + 1) *
-        ((if p.isV t then M (W.2.1.edge t) else M (W.2.1.edge t) + 1) *
-          (if p.isV t then M' (W.2.2.edge t) else M' (W.2.2.edge t) + 1)) =
+      (if W.P.edge t = W.Q.edge t then W.R.edge t = W.S.edge t
+        else W.P.edge t = W.R.edge t ∧ W.Q.edge t = W.S.edge t) ∧
+      (if p.isV t then M (W.P.edge t) else M (W.P.edge t) + 1) *
+          (if p.isV t then M' (W.Q.edge t) else M' (W.Q.edge t) + 1) *
+        ((if p.isV t then M (W.R.edge t) else M (W.R.edge t) + 1) *
+          (if p.isV t then M' (W.S.edge t) else M' (W.S.edge t) + 1)) =
         W.local p M t ^ 2 := by
-    have e (PQ : Path p.n × Path p.n) (h : Link PQ M M') (x : Fin p.n × Fin p.n × Fin p.n)
+    have e (P Q : Path p.n) (h : Link P Q M M') (x : Fin p.n × Fin p.n × Fin p.n)
         (hx : x.1 = t) :
-        M x + ((if ¬ p.isV t ∧ PQ.1.edge t = x then 1 else 0) +
-            if p.isV t ∧ PQ.2.edge t = x then 1 else 0) =
-          M' x + ((if ¬ p.isV t ∧ PQ.2.edge t = x then 1 else 0) +
-            if p.isV t ∧ PQ.1.edge t = x then 1 else 0) := hx ▸ link_apply h x
+        M x + ((if ¬ p.isV t ∧ P.edge t = x then 1 else 0) +
+            if p.isV t ∧ Q.edge t = x then 1 else 0) =
+          M' x + ((if ¬ p.isV t ∧ Q.edge t = x then 1 else 0) +
+            if p.isV t ∧ P.edge t = x then 1 else 0) := hx ▸ link_apply h x
     by_cases ht : p.isV t
-    · have := layer_diff (L := fun x => x.1 = t) (M := M) (M' := M') (a := W.1.1.edge t)
-        (b := W.1.2.edge t) (c := W.2.1.edge t) (d := W.2.2.edge t) rfl rfl rfl
-        (fun x hx => by simpa [ht] using e W.1 h₁ x hx)
-        (fun x hx => by simpa [ht] using e W.2 h₂ x hx)
+    · have := layer_diff (L := fun x => x.1 = t) (M := M) (M' := M') (a := W.P.edge t)
+        (b := W.Q.edge t) (c := W.R.edge t) (d := W.S.edge t) rfl rfl rfl
+        (fun x hx => by simpa [ht] using e W.P W.Q h₁ x hx)
+        (fun x hx => by simpa [ht] using e W.R W.S h₂ x hx)
       simp only [Quad.local, Quad.mate, Quad.shift, ht, iff_true, ite_true, add_zero]
       refine ⟨this.1, this.2.trans ?_⟩
       split_ifs <;> rfl
-    · have := layer_mul (L := fun x => x.1 = t) (M := M) (M' := M') (a := W.1.1.edge t)
-        (b := W.1.2.edge t) (c := W.2.1.edge t) (d := W.2.2.edge t) rfl rfl rfl
-        (fun x hx => by simpa [ht] using e W.1 h₁ x hx)
-        (fun x hx => by simpa [ht] using e W.2 h₂ x hx)
+    · have := layer_mul (L := fun x => x.1 = t) (M := M) (M' := M') (a := W.P.edge t)
+        (b := W.Q.edge t) (c := W.R.edge t) (d := W.S.edge t) rfl rfl rfl
+        (fun x hx => by simpa [ht] using e W.P W.Q h₁ x hx)
+        (fun x hx => by simpa [ht] using e W.R W.S h₂ x hx)
       simp only [Quad.local, Quad.mate, Quad.shift, ht]
       refine ⟨this.1, this.2.trans ?_⟩
       split_ifs <;> simp_all
   refine ⟨fun t => ?_, ?_⟩
   · have := (key t).1
-    by_cases h : W.1.1.edge t = W.1.2.edge t <;> simpa [Quad.HasType, Quad.type, h] using this
+    by_cases h : W.P.edge t = W.Q.edge t <;> simpa [Quad.HasType, Quad.type, h] using this
   · simp only [Path.coeff, ← Finset.prod_mul_distrib, ← Finset.prod_pow]
     exact Finset.prod_congr rfl fun t _ => (key t).2
 
 /-- The entry of `Fᵀ * F` is at most the sum over the pairs of paths that link its indices. -/
 private theorem gram_le (M M' : Slice p (p.a, p.b)) :
     ((pathMatrix p)ᵀ * pathMatrix p) M M' ≤ ∑ PQ : Path p.n × Path p.n,
-      if Link PQ M.val M'.val then √(PQ.1.coeff p M.val) * √(PQ.2.coeff p M'.val) else 0 := by
+      if Link PQ.1 PQ.2 M.val M'.val then √(PQ.1.coeff p M.val) * √(PQ.2.coeff p M'.val)
+      else 0 := by
   classical
   simp only [Matrix.mul_apply, Matrix.transpose_apply, pathMatrix, Matrix.of_apply, pathEntry,
     Finset.sum_mul_sum, ← Finset.sum_product']
@@ -212,7 +213,7 @@ private theorem gram_le (M M' : Slice p (p.a, p.b)) :
   by_cases h : ∃ N : Slice p (p.a - p.k, p.b + p.m),
       N.val + PQ.1.vPart p = M.val + PQ.1.uPart p ∧ N.val + PQ.2.vPart p = M'.val + PQ.2.uPart p
   · obtain ⟨N, hN₁, hN₂⟩ := h
-    have hl : Link PQ M.val M'.val := by
+    have hl : Link PQ.1 PQ.2 M.val M'.val := by
       rw [Link, ← hN₁, ← hN₂]
       abel
     rw [Finset.sum_eq_single N (fun N' _ hN' => ?_) (fun h => absurd (Finset.mem_univ _) h),
@@ -247,19 +248,23 @@ theorem second_trace_le_sum_local :
   refine Finset.sum_le_sum fun M _ => ?_
   calc ∑ M', ((pathMatrix p)ᵀ * pathMatrix p) M M' * ((pathMatrix p)ᵀ * pathMatrix p) M' M
       ≤ ∑ M' : Slice p (p.a, p.b), ∑ W : Quad p.n,
-          (if Link W.1 M.val M'.val then √(W.1.1.coeff p M.val) * √(W.1.2.coeff p M'.val) else 0) *
-            if Link W.2 M.val M'.val then
-              √(W.2.1.coeff p M.val) * √(W.2.2.coeff p M'.val)
+          (if Link W.P W.Q M.val M'.val then √(W.P.coeff p M.val) * √(W.Q.coeff p M'.val) else 0) *
+            if Link W.R W.S M.val M'.val then
+              √(W.R.coeff p M.val) * √(W.S.coeff p M'.val)
             else 0 := by
         refine Finset.sum_le_sum fun M' _ => ?_
         rw [hsymm M M']
         refine (mul_le_mul (gram_le M M') (gram_le M M') (gram_nonneg M M')
           ((gram_nonneg M M').trans (gram_le M M'))).trans_eq ?_
         rw [Finset.sum_mul_sum, ← Finset.sum_product', Finset.univ_product_univ]
+        exact Finset.sum_equiv ⟨fun ((P, Q), (R, S)) => ⟨P, Q, R, S⟩,
+          fun W => ((W.P, W.Q), (W.R, W.S)), fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl, fun _ => rfl⟩
+          (fun _ => by simp) fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ _ => rfl
     _ ≤ _ := by
         rw [Finset.sum_comm]
         refine Finset.sum_le_sum fun W _ => ?_
-        by_cases h : ∃ M' : Slice p (p.a, p.b), Link W.1 M.val M'.val ∧ Link W.2 M.val M'.val
+        by_cases h : ∃ M' : Slice p (p.a, p.b),
+            Link W.P W.Q M.val M'.val ∧ Link W.R W.S M.val M'.val
         · obtain ⟨M', h₁, h₂⟩ := h
           obtain ⟨hty, hsq⟩ := local_sq W h₁ h₂
           rw [Finset.sum_eq_single M' (fun N' _ hN' => ?_) (fun h => absurd (Finset.mem_univ _) h),
@@ -270,13 +275,13 @@ theorem second_trace_le_sum_local :
             refine le_of_eq (congrArg Real.sqrt ?_)
             rw [mul_mul_mul_comm]
             exact_mod_cast hsq
-          · have hcancel (h' : Link W.1 M.val N'.val) : N' = M' := by
-              refine Subtype.ext (add_right_cancel (b := W.1.2.uPart p + W.1.1.vPart p) ?_)
+          · have hcancel (h' : Link W.P W.Q M.val N'.val) : N' = M' := by
+              refine Subtype.ext (add_right_cancel (b := W.Q.uPart p + W.P.vPart p) ?_)
               rw [← add_assoc, ← add_assoc]
               exact h'.symm.trans h₁
             rw [ite_eq_right fun h' => hN' (hcancel h'), zero_mul]
         · refine (Finset.sum_eq_zero fun M' _ => ?_).le.trans (by split_ifs <;> positivity)
-          by_cases h₁ : Link W.1 M.val M'.val
+          by_cases h₁ : Link W.P W.Q M.val M'.val
           · rw [ite_eq_right fun h₂ => h ⟨M', h₁, h₂⟩, mul_zero]
           · rw [ite_eq_right h₁, zero_mul]
 

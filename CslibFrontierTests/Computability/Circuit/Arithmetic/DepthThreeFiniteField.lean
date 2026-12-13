@@ -8,7 +8,7 @@ Authors: Karn Seth, Samuel Schlesinger, Aviv Bar Natan, Dmitry Novikov, Alexey C
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
+import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathCount
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFour.IdentityRank
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree.NewtonHomogenize
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField
@@ -183,6 +183,22 @@ def params₉ : Params := ⟨9, 3, 3, 6, 0, 0, rfl, rfl⟩
 /-- The balanced schedule for nine layers is `VUUVUUVUU`. -/
 theorem isV_params₉ : (List.finRange 9).map params₉.isV =
     [true, false, false, true, false, false, true, false, false] := by decide
+
+-- Computable `DecidableEq`, `Quad.HasType`, and `Fintype.card` on `Quad` across strict `module`
+-- opacity: field separation on `P`/`Q`/`R`/`S`, positive and negative type-word checks, and
+-- `Fintype.card (Quad 2) = 16`.
+example :
+    let p₀ : Path 2 := ⟨fun _ => 0, ⟨rfl, rfl⟩⟩
+    let p₁ : Path 2 := ⟨fun i => if i.val = 1 then 1 else 0, ⟨rfl, rfl⟩⟩
+    let W₀ : Quad 2 := ⟨p₀, p₀, p₀, p₀⟩
+    let W_N : Quad 2 := ⟨p₀, p₀, p₁, p₁⟩
+    let W_D : Quad 2 := ⟨p₀, p₁, p₀, p₁⟩
+    W₀ ≠ ⟨p₁, p₀, p₀, p₀⟩ ∧ W₀ ≠ ⟨p₀, p₁, p₀, p₀⟩ ∧
+      W₀ ≠ ⟨p₀, p₀, p₁, p₀⟩ ∧ W₀ ≠ ⟨p₀, p₀, p₀, p₁⟩ ∧
+      W_N.HasType (fun _ => false) ∧ ¬ W_N.HasType (fun _ => true) ∧
+      W_D.HasType (fun _ => true) ∧ ¬ W_D.HasType (fun _ => false) ∧
+      Fintype.card (Quad 1) = 1 ∧ Fintype.card (Quad 2) = 16 := by
+  decide
 
 end CslibFrontierTests.DepthFive
 

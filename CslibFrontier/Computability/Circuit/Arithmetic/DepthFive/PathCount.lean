@@ -45,20 +45,37 @@ namespace Cslib.Circuits.DepthFive
 
 variable {n : ℕ} [NeZero n]
 
-/-- Four paths `((P, Q), (R, S))`. -/
-abbrev Quad (n : ℕ) [NeZero n] := (Path n × Path n) × (Path n × Path n)
+/-- Four paths `P, Q, R, S` through the `n` matrix layers. -/
+@[ext]
+structure Quad (n : ℕ) [NeZero n] where
+  /-- The first path `P`. -/
+  P : Path n
+  /-- The second path `Q`. -/
+  Q : Path n
+  /-- The third path `R`. -/
+  R : Path n
+  /-- The fourth path `S`. -/
+  S : Path n
 
-/-- The first path `P` of four paths `((P, Q), (R, S))`. -/
-abbrev Quad.P (W : Quad n) : Path n := W.1.1
+instance : DecidableEq (Quad n) := fun W W' =>
+  decidable_of_iff (W.P = W'.P ∧ W.Q = W'.Q ∧ W.R = W'.R ∧ W.S = W'.S)
+    ⟨fun ⟨hP, hQ, hR, hS⟩ => Quad.ext hP hQ hR hS, fun h => h ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
 
-/-- The second path `Q` of four paths `((P, Q), (R, S))`. -/
-abbrev Quad.Q (W : Quad n) : Path n := W.1.2
-
-/-- The third path `R` of four paths `((P, Q), (R, S))`. -/
-abbrev Quad.R (W : Quad n) : Path n := W.2.1
-
-/-- The fourth path `S` of four paths `((P, Q), (R, S))`. -/
-abbrev Quad.S (W : Quad n) : Path n := W.2.2
+instance : Fintype (Quad n) :=
+  Fintype.ofEquiv (Fin 4 → Path n)
+    { toFun := fun f => ⟨f 0, f 1, f 2, f 3⟩
+      invFun := fun W i => match i with
+        | 0 => W.P
+        | 1 => W.Q
+        | 2 => W.R
+        | 3 => W.S
+      left_inv := fun f => funext fun ⟨i, hi⟩ => by
+        match i, hi with
+        | 0, _ => rfl
+        | 1, _ => rfl
+        | 2, _ => rfl
+        | 3, _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- The four paths have type `τ`: in a layer of type `𝒩` (`false`) the edges of `P, Q` agree and
 those of `R, S` agree; in a layer of type `𝒟` (`true`) those of `P, R` agree and those of `Q, S`
@@ -76,15 +93,15 @@ private abbrev Label (n : ℕ) := (Fin n × Fin n) × (Fin n × Fin n)
 
 /-- The labels of four paths at the vertex `j`. -/
 private def Quad.label (W : Quad n) (j : Fin (n + 1)) : Label n :=
-  ((W.1.1.val j, W.1.2.val j), (W.2.1.val j, W.2.2.val j))
+  ((W.P.val j, W.Q.val j), (W.R.val j, W.S.val j))
 
 private theorem Quad.label_injective : Function.Injective (Quad.label (n := n)) := by
   intro W W' h
   have h' := fun j => congrFun h j
   simp only [Quad.label, Prod.mk.injEq] at h'
-  exact Prod.ext
-    (Prod.ext (Subtype.ext (funext fun j => (h' j).1.1)) (Subtype.ext (funext fun j => (h' j).1.2)))
-    (Prod.ext (Subtype.ext (funext fun j => (h' j).2.1)) (Subtype.ext (funext fun j => (h' j).2.2)))
+  exact Quad.ext
+    (Subtype.ext (funext fun j => (h' j).1.1)) (Subtype.ext (funext fun j => (h' j).1.2))
+    (Subtype.ext (funext fun j => (h' j).2.1)) (Subtype.ext (funext fun j => (h' j).2.2))
 
 private theorem edge_eq_iff (P Q : Path n) (t : Fin n) :
     P.edge t = Q.edge t ↔ P.val t.castSucc = Q.val t.castSucc ∧ P.val t.succ = Q.val t.succ := by
@@ -104,14 +121,14 @@ private noncomputable def vset (τ : Fin n → Bool) (S : Finset (Fin n)) (j : F
     ∀ t : Fin n, (t.castSucc = j ∨ t.succ = j) → LayerOK τ S t x
 
 private theorem Quad.label_mem {W : Quad n} {τ : Fin n → Bool} {S : Finset (Fin n)}
-    (h : W.HasType τ) (hS : ∀ t ∈ S, W.1.1.edge t = W.2.1.edge t) (j : Fin (n + 1)) :
+    (h : W.HasType τ) (hS : ∀ t ∈ S, W.P.edge t = W.R.edge t) (j : Fin (n + 1)) :
     W.label j ∈ vset τ S j := by
   classical
   simp only [vset, mem_filter, mem_univ, true_and]
   refine ⟨?_, fun t ht => ⟨?_, fun htS => ?_⟩⟩
   · rintro (rfl | rfl)
-    · simp [Quad.label, W.1.1.property.1, W.1.2.property.1, W.2.1.property.1, W.2.2.property.1]
-    · simp [Quad.label, W.1.1.property.2, W.1.2.property.2, W.2.1.property.2, W.2.2.property.2]
+    · simp [Quad.label, W.P.property.1, W.Q.property.1, W.R.property.1, W.S.property.1]
+    · simp [Quad.label, W.P.property.2, W.Q.property.2, W.R.property.2, W.S.property.2]
   · have := h t
     simp only [edge_eq_iff] at this
     rcases ht with rfl | rfl <;> split_ifs at this ⊢ <;>
@@ -255,7 +272,7 @@ private theorem card_quad_le (p : Params) [NeZero p.n]
     (hadj : ∀ t t' : Fin p.n, (t : ℕ) + 1 = t' → p.isV t → p.isV t' → False)
     (τ : Fin p.n → Bool) {S : Finset (Fin p.n)} (hS : ∀ t ∈ S, p.isV t ∧ τ t = false) :
     ((univ.filter fun W : Quad p.n =>
-        W.HasType τ ∧ ∀ t ∈ S, W.1.1.edge t = W.2.1.edge t).card : ℝ) ≤
+        W.HasType τ ∧ ∀ t ∈ S, W.P.edge t = W.R.edge t).card : ℝ) ≤
       (p.n : ℝ) ^ (2 * (p.n - 1)) * ((p.n : ℝ)⁻¹) ^ p.switches τ *
         ∏ t ∈ S, ((p.n : ℝ)⁻¹) ^ p.nbrN τ t := by
   classical
@@ -263,7 +280,7 @@ private theorem card_quad_le (p : Params) [NeZero p.n]
   have hinv : (p.n : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hn
   have hinv0 : (0 : ℝ) ≤ (p.n : ℝ)⁻¹ := by positivity
   have hcard : (univ.filter fun W : Quad p.n =>
-      W.HasType τ ∧ ∀ t ∈ S, W.1.1.edge t = W.2.1.edge t).card ≤
+      W.HasType τ ∧ ∀ t ∈ S, W.P.edge t = W.R.edge t).card ≤
         ∏ j, (vset τ S j).card := by
     rw [← Fintype.card_piFinset]
     refine card_le_card_of_injOn Quad.label (fun W hW => ?_) Quad.label_injective.injOn
@@ -279,7 +296,7 @@ private theorem card_quad_le (p : Params) [NeZero p.n]
     rw [filter_ne' univ (0 : Fin p.n), card_erase_of_mem (mem_univ _), card_univ,
       Fintype.card_fin]
   calc ((univ.filter fun W : Quad p.n =>
-        W.HasType τ ∧ ∀ t ∈ S, W.1.1.edge t = W.2.1.edge t).card : ℝ)
+        W.HasType τ ∧ ∀ t ∈ S, W.P.edge t = W.R.edge t).card : ℝ)
       ≤ ∏ j : Fin p.n, ((vset τ S j.castSucc).card : ℝ) := by
         refine (Nat.cast_le.2 hcard).trans ?_
         rw [Fin.prod_univ_castSucc, Nat.cast_mul, Nat.cast_prod]
@@ -310,9 +327,9 @@ theorem sum_quad_le (p : Params) [NeZero p.n]
       (p.n : ℝ) ^ (2 * (p.n - 1)) * ((p.n : ℝ)⁻¹) ^ p.switches τ *
         ∏ t with p.isV t ∧ τ t = false, (1 + x * ((p.n : ℝ)⁻¹) ^ p.nbrN τ t) := by
   have hterm (W : Quad p.n) : (if W.HasType τ then
-        ∏ t with p.isV t ∧ τ t = false, (1 + x * if W.1.1.edge t = W.2.1.edge t then 1 else 0)
+        ∏ t with p.isV t ∧ τ t = false, (1 + x * if W.P.edge t = W.R.edge t then 1 else 0)
       else 0) = ∑ S ∈ (univ.filter fun t => p.isV t ∧ τ t = false).powerset,
-        x ^ S.card * if W.HasType τ ∧ ∀ t ∈ S, W.1.1.edge t = W.2.1.edge t then 1 else 0 := by
+        x ^ S.card * if W.HasType τ ∧ ∀ t ∈ S, W.P.edge t = W.R.edge t then 1 else 0 := by
     by_cases hW : W.HasType τ
     · simp only [hW, ↓reduceIte, true_and]
       rw [prod_one_add]
