@@ -7494,6 +7494,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Contra
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Params
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
+public import CslibFrontier.Crypto.Protocols.HDWallet
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalLayout
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionDerivation
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.FactoringPPA
