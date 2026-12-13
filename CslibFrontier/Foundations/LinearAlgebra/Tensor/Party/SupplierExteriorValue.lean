@@ -97,7 +97,8 @@ theorem score_shift (F : SpectralPoint K (Fin n)) (r : ℝ) (θ : Fin n → ℝ)
   field_simp [Nat.ne_of_gt w.copies_pos]
   ring
 
-private theorem price_bounds (F : SpectralPoint K (Fin n)) :
+/-- Every nonzero sector has price at least one and log price bounded by its bit count. -/
+theorem price_bounds (F : SpectralPoint K (Fin n)) :
     1 ≤ F w.tensor ∧
     Real.log (F w.tensor) ≤ ∑ i, (w.copies * finrank K (A i) : ℕ) * Real.log 2 := by
   obtain rfl | hn := eq_or_ne n 0

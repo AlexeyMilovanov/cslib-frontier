@@ -28,6 +28,7 @@ law for families is proved, once.
 
 ## Main results
 
+* `Cslib.PartyTensor.antisymmRel_withEntry_mul`: absorbing a unit on a nonempty set of legs.
 * `Cslib.PartyTensor.antisymmRel_of_equiv`: tensors with matching legs and entries.
 * `Cslib.PartyTensor.antisymmRel_mul`: products of equivalent tensors are equivalent.
 * `Cslib.PartyTensor.antisymmRel_mul_comm`, `Cslib.PartyTensor.antisymmRel_mul_assoc`,
@@ -56,6 +57,24 @@ namespace Cslib.PartyTensor
 
 variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J]
+
+/-- An invertible scalar can be absorbed into one leg of a tensor. -/
+theorem antisymmRel_withEntry_mul [Nonempty I] (T : PartyTensor K I) {c : K} (hc : IsUnit c) :
+    AntisymmRel (· ≤ ·) (T.withEntry fun x => c * T.entry x) T := by
+  obtain ⟨i⟩ := ‹Nonempty I›
+  obtain ⟨b, hb⟩ := hc.exists_left_inv
+  have hp (a : K) : (∏ j : I, if j = i then a else 1) = a := by simp
+  constructor
+  · apply le_of_map (s := T.withEntry (fun x => c * T.entry x)) (t := T)
+      (fun j _ => if j = i then c else 1) (fun _ x => x)
+    intro x
+    change c * T.entry x = (∏ j, if j = i then c else 1) * T.entry x
+    rw [hp]
+  · apply le_of_map (s := T) (t := T.withEntry (fun x => c * T.entry x))
+      (fun j _ => if j = i then b else 1) (fun _ x => x)
+    intro x
+    change T.entry x = (∏ j, if j = i then b else 1) * (c * T.entry x)
+    rw [hp, ← mul_assoc, hb, one_mul]
 
 /-- Tensors whose index sets correspond to one another, leg by leg, with equal entries are
 equivalent. -/
