@@ -277,15 +277,10 @@ theorem payload_halves {a b t r : ℕ} (left : Circuit signature (t * r) (a * 2 
     (payload (halves left right)).code = ((payload left).parallel (payload right)).code := by
   unfold halves Circuit.parallel
   rw [payload_collect, Circuit.code_append, Circuit.code_append, payload_comp, payload_comp]
-  have hLo (i : Fin (t * r)) : (bitonicMergeCircuit.firstHalf t r i).val = i.val := by
-    obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [bitonicMergeCircuit.firstHalf, finProdFinEquiv_apply_val]
-  have hHi (i : Fin (t * r)) : (bitonicMergeCircuit.secondHalf t r i).val = t * r + i.val := by
-    obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [bitonicMergeCircuit.secondHalf, finProdFinEquiv_apply_val, Nat.mul_add,
-      Nat.mul_comm, Nat.add_comm, Nat.add_left_comm]
-  have hlo := Circuit.code_wiring_eq_map (σ := signature) (g := id) hLo
-  have hhi := Circuit.code_wiring_eq_map (σ := signature) (g := (t * r + ·)) hHi
+  have hlo := Circuit.code_wiring_eq_map (σ := signature) (g := id)
+    (bitonicMergeCircuit.firstHalf_val t r)
+  have hhi := Circuit.code_wiring_eq_map (σ := signature) (g := (t * r + ·))
+    (bitonicMergeCircuit.secondHalf_val t r)
   have hright : (Circuit.wiring signature (Fin.natAdd (t * r) :
       Fin (t * r) → Fin (t * r + t * r))).code =
         ([], (List.range (t * r)).map (t * r + ·)) :=

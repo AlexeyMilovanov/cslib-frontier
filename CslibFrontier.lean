@@ -2722,6 +2722,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.BinomialProduc
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveRepair
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Theorem
+public import CslibFrontier.Computability.Circuit.Boolean.Sorting.StepEncoding
 public import CslibFrontier.Probability.StochasticBlockModel.Recovery
 public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann.AdaptiveRound
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.RingArithmetic

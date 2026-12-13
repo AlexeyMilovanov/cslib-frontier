@@ -124,6 +124,17 @@ def secondHalf (n r : ℕ) : Fin (n * r) → Fin ((n + n) * r) :=
   fun i => finProdFinEquiv (Fin.natAdd n (finProdFinEquiv.symm i).1,
     (finProdFinEquiv.symm i).2)
 
+/-- The first half uses the original flat bit indices. -/
+theorem firstHalf_val (n r : ℕ) (i : Fin (n * r)) : (firstHalf n r i).val = i.val := by
+  obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
+  simp [firstHalf, finProdFinEquiv_apply_val]
+
+/-- The second half starts exactly one block of records later. -/
+theorem secondHalf_val (n r : ℕ) (i : Fin (n * r)) : (secondHalf n r i).val = n * r + i.val := by
+  obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
+  simp [secondHalf, finProdFinEquiv_apply_val, Nat.mul_add, Nat.mul_comm, Nat.add_comm,
+    Nat.add_left_comm]
+
 end bitonicMergeCircuit
 
 open bitonicMergeCircuit

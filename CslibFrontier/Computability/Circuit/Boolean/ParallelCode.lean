@@ -30,6 +30,8 @@ table.
 ## Main results
 
 * `Cslib.Circuits.Boolean.parallelCode_code` identifies the code of a binary parallel circuit.
+* `Cslib.Circuits.Boolean.computableInPolyTime_parallelCode` generates a binary parallel code
+  from the two codes and their binary input widths.
 * `Cslib.Circuits.Boolean.parallelFamilyCode_code`: exact agreement with
   `Circuit.parallelFamily` for every finite family.
 * `Cslib.Circuits.Boolean.computableInPolyTime_parallelFamilyCodeStep`: polynomial-time
@@ -79,6 +81,36 @@ theorem parallelCode_code {n m p q : ℕ}
       (σ := signature) (f := Fin.natAdd n) (g := (n + ·)) (fun _ => rfl)]
   rw [compCode_code, compCode_code, appendCode_code]
 
+/-- Relocate each side directly. The formulas also agree on out-of-range references
+because composition treats every such reference as a gate wire. -/
+private theorem parallelCode_eq_shift (n p : ℕ) (l r : Code) :
+    parallelCode n p l r =
+      appendCode (n + p) (Circuit.shiftCode n p l) (Circuit.shiftCode 0 n r) := by
+  have left : Circuit.compCodeWire (Op := Op) (n + p) ([], List.range n) =
+      Circuit.shiftCodeWire n p := by
+    funext i
+    by_cases hi : i < n <;>
+      simp [Circuit.compCodeWire, Circuit.shiftCodeWire, List.getD_eq_getElem?_getD, hi]
+    omega
+  have right : Circuit.compCodeWire (Op := Op) (n + p) ([], (List.range p).map (n + ·)) =
+      Circuit.shiftCodeWire 0 n := by
+    funext i
+    by_cases hi : i < p <;>
+      simp [Circuit.compCodeWire, Circuit.shiftCodeWire, List.getD_eq_getElem?_getD, hi] <;> omega
+  simp only [parallelCode, compCode, Circuit.compCode, List.nil_append, left, right,
+    Circuit.shiftCode]
+
+/-- Emit a disjoint-input parallel composition from its two codes and binary input widths. -/
+@[fun_prop] theorem computableInPolyTime_parallelCode {α : Type} {enc : α ↪ List Bool}
+    {n p : α → ℕ} {l r : α → List (Op × List ℕ) × List ℕ}
+    (hn : ComputableInPolyTime n enc encNat) (hp : ComputableInPolyTime p enc encNat)
+    (hl : ComputableInPolyTime l enc encCode) (hr : ComputableInPolyTime r enc encCode) :
+    ComputableInPolyTime (fun a => parallelCode (n a) (p a) (l a) (r a)) enc encCode := by
+  simp only [parallelCode_eq_shift]
+  exact computableInPolyTime_appendCode (by polytime)
+    (Circuit.computableInPolyTime_shiftCode hn hp hl)
+    (Circuit.computableInPolyTime_shiftCode (const 0) hn hr)
+
 /-- Extend a disjoint-input parallel-family prefix by one raw circuit code. The parameter pair is
 the common input and output width. -/
 @[expose] def parallelFamilyCodeStep (par : ℕ × ℕ) (state : ℕ × Code) (code : Code) :
@@ -86,10 +118,7 @@ the common input and output width. -/
   let k := state.1
   let inputCount := (k + 1) * par.1
   let outputCount := (k + 1) * par.2
-  let combined := appendCode (k * par.1 + par.1)
-    (compCode (k * par.1 + par.1) state.2 ([], List.range (k * par.1)))
-    (compCode (k * par.1 + par.1) code
-      ([], (List.range par.1).map (k * par.1 + ·)))
+  let combined := parallelCode (k * par.1) par.1 state.2 code
   (k + 1,
     compCode inputCount ([], List.range outputCount)
       (compCode inputCount combined ([], List.range inputCount)))
@@ -103,17 +132,13 @@ the common input and output width. -/
       (encProd encUnary encCode) := by
   let stepEnc := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode
   have := range_binary
-  have hblock : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
-      p.1.2.1 * p.1.1.1 + p.1.1.1) stepEnc encNat := by polytime
   have hin : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
       (p.1.2.1 + 1) * p.1.1.1) stepEnc encNat := by polytime
   dsimp only [parallelFamilyCodeStep]
   refine ComputableInPolyTime.prod (by polytime)
     (computableInPolyTime_compCode hin (by polytime)
       (computableInPolyTime_compCode hin ?_ (by polytime)))
-  exact computableInPolyTime_appendCode hblock
-    (computableInPolyTime_compCode hblock (by polytime) (by polytime))
-    (computableInPolyTime_compCode hblock (by polytime) (by polytime))
+  polytime
 
 /-- Run a list of raw `n`-input, `m`-output circuit codes on consecutive disjoint input blocks,
 preserving the list order in the output blocks. -/
@@ -140,17 +165,7 @@ theorem foldl_parallelFamilyCodeStep_code {k n m : ℕ}
         ([], List.range ((k + 1) * n)) := by
       simpa [Nat.succ_eq_add_one, Nat.succ_mul] using Circuit.code_wiring_eq_map
         (σ := signature) (f := Fin.cast (Nat.succ_mul k n).symm) (g := id) fun _ => rfl
-    have hparallel :
-        appendCode (k * n + n)
-          (compCode (k * n + n) (Circuit.parallelFamily fun j => cs j.castSucc).code
-            ([], List.range (k * n)))
-          (compCode (k * n + n) (cs (Fin.last k)).code
-            ([], (List.range n).map (k * n + ·))) =
-          ((Circuit.parallelFamily fun j => cs j.castSucc).parallel
-            (cs (Fin.last k))).code := by
-      simpa only [parallelCode] using parallelCode_code
-        (Circuit.parallelFamily fun j => cs j.castSucc) (cs (Fin.last k))
-    rw [← hout, ← hin, hparallel, compCode_code, compCode_code]
+    rw [← hout, ← hin, parallelCode_code, compCode_code, compCode_code]
     rfl
 
 /-- Compiling the codes of a typed finite family gives exactly the code of its disjoint-input
