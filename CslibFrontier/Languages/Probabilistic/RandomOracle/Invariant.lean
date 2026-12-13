@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -40,6 +43,9 @@ initial association lists without requiring `Nodup` keys or support invariants.
 * `Cslib.OracleComp.mem_support_runWith_answer_invariant`: the cache invariant of supported runs.
 * `Cslib.OracleComp.map_fst_runWith_answer_eq_pure`: oracle programs that are constant on the
   support of `dist` are deterministic under the lazy random oracle.
+* `Cslib.OracleComp.map_fst_runWith_answer_eq_of_evalPure`: two oracle programs with equal
+  `evalPure` on the pointwise support of `dist` have the same output marginal under
+  `RandomOracle.answer dist` from any support-valid cache.
 * `Cslib.RandomOracle.mem_support_memoize_lookup`,
   `Cslib.RandomOracle.nodup_fst_of_mem_support_memoize`,
   `Cslib.RandomOracle.mem_support_run_memoize_lookup`: single-step key-distinctness preservation
@@ -164,6 +170,70 @@ theorem map_fst_runWith_answer_eq_pure [DecidableEq ι] (dist : (q : ι) → PMF
   have heq := heval (cacheOracle dist cache')
     (fun _ _ h => cacheOracle_eq_of_eq_some dist cache' h)
   exact heq.trans (hprog (cacheOracle dist cache') (cacheOracle_mem_support dist hsupp'))
+
+/-- Dropping a single unused lazy-RO query leaves the output marginal of `prog` unchanged. -/
+private theorem runWith_answer_drop_query {β : Type u} [DecidableEq ι]
+    (dist : (q : ι) → PMF (spec q)) (q : ι) (prog : OracleComp spec β)
+    (cache : RandomOracle.Cache spec) :
+    ((RandomOracle.answer dist q cache).bind fun p =>
+        (runWith (RandomOracle.answer dist) prog p.2).map Prod.fst) =
+      (runWith (RandomOracle.answer dist) prog cache).map Prod.fst := by
+  induction prog using OracleComp.induction generalizing cache with
+  | pure _ =>
+    simp only [runWith_pure, PMF.pure_map]
+    exact PMF.bind_const _ _
+  | query_bind q' cont ih =>
+    simp only [runWith_freeMBind, runWith_query, PMF.map_bind]
+    have hc := congrArg (PMF.bind · fun (z : (spec q × spec q') × RandomOracle.Cache spec) =>
+        match z with
+        | ((_, v₂), c₂) => (runWith (RandomOracle.answer dist) (cont v₂) c₂).map Prod.fst)
+      (RandomOracle.answer_comm dist q q' cache)
+    simp only [pmf_norm] at hc
+    rw [hc]
+    exact congrArg _ (funext fun p => ih p.1 p.2)
+
+/-- Dropping an unused preceding lazy-RO program leaves the output marginal of `prog₂` unchanged. -/
+private theorem runWith_answer_drop_left {β : Type u} [DecidableEq ι]
+    (dist : (q : ι) → PMF (spec q)) (prog₁ : OracleComp spec α) (prog₂ : OracleComp spec β)
+    (cache : RandomOracle.Cache spec) :
+    ((runWith (RandomOracle.answer dist) prog₁ cache).bind fun p =>
+        (runWith (RandomOracle.answer dist) prog₂ p.2).map Prod.fst) =
+      (runWith (RandomOracle.answer dist) prog₂ cache).map Prod.fst := by
+  induction prog₁ using OracleComp.induction generalizing cache with
+  | pure _ => simp only [runWith_pure, PMF.pure_bind]
+  | query_bind q cont ih =>
+    simp only [runWith_freeMBind, runWith_query, PMF.bind_bind]
+    simp_rw [fun p : spec q × RandomOracle.Cache spec => ih p.1 p.2]
+    exact runWith_answer_drop_query dist q prog₂ cache
+
+/-- Lazy-RO extensionality: two oracle programs with equal `evalPure` on every deterministic oracle
+drawn from the pointwise support of `dist` induce the same output marginal under
+`RandomOracle.answer dist` from any support-valid initial cache. -/
+theorem map_fst_runWith_answer_eq_of_evalPure [DecidableEq ι]
+    (dist : (q : ι) → PMF (spec q)) {prog₁ prog₂ : OracleComp spec α}
+    (cache : RandomOracle.Cache spec)
+    (hsupp : ∀ q v, cache q = some v → v ∈ (dist q).support)
+    (heq : ∀ h : (q : ι) → spec q, (∀ q, h q ∈ (dist q).support) →
+      evalPure h prog₁ = evalPure h prog₂) :
+    (runWith (RandomOracle.answer dist) prog₁ cache).map Prod.fst =
+      (runWith (RandomOracle.answer dist) prog₂ cache).map Prod.fst := by
+  calc (runWith (RandomOracle.answer dist) prog₁ cache).map Prod.fst
+      = (runWith (RandomOracle.answer dist) prog₁ cache).bind fun p₁ =>
+          (runWith (RandomOracle.answer dist) prog₂ p₁.2).map (Function.const _ p₁.1) := by
+        simp only [PMF.map_const]
+        rfl
+    _ = (runWith (RandomOracle.answer dist) prog₁ cache).bind fun p₁ =>
+          (runWith (RandomOracle.answer dist) prog₂ p₁.2).map Prod.fst := by
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, c₁⟩ hm₁ => ?_
+        rcases mem_support_runWith_answer_invariant dist prog₁ hsupp hm₁ with ⟨_, hs₁, hv₁⟩
+        refine Probability.PMF.map_congr_on_support _ _ _ fun ⟨b, c₂⟩ hm₂ => ?_
+        rcases mem_support_runWith_answer_invariant dist prog₂ hs₁ hm₂ with ⟨hext, hs₂, hv₂⟩
+        let h := cacheOracle dist c₂
+        exact (hv₁ h fun q v hv => cacheOracle_eq_of_eq_some dist c₂ (hext q v hv)).trans
+          ((heq h (cacheOracle_mem_support dist hs₂)).trans
+            (hv₂ h fun q v hv => cacheOracle_eq_of_eq_some dist c₂ hv).symm)
+    _ = (runWith (RandomOracle.answer dist) prog₂ cache).map Prod.fst :=
+        runWith_answer_drop_left dist prog₁ prog₂ cache
 
 end OracleComp
 

@@ -38,6 +38,8 @@ calls hold after every run (`mem_support_run_interpret_memoizeSum`).
 
 * `Cslib.RandomOracle.answer_sum_inl`, `Cslib.RandomOracle.answer_sum_inr`: a lazy call on one side
   of a joined cache is a lazy call on that side's cache.
+* `Cslib.RandomOracle.runWith_answer_sum_liftLeft`: a left-lifted program runs on the left cache and
+  leaves the right cache unchanged.
 * `Cslib.RandomOracle.Cache.update_sum_inl`, `Cslib.RandomOracle.Cache.update_sum_inr`: recording
   an answer in a joined cache records it on its side.
 * `Cslib.RandomOracle.mem_support_memoizeSum_inl`, `Cslib.RandomOracle.mem_support_memoizeSum_inr`:
@@ -135,6 +137,22 @@ theorem answer_sum_inr (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι�
       (answer d₂ q c₂).map fun z => (z.1, Cache.sum c₁ z.2) :=
   answer_sum_side (OracleComp.sumHandler d₁ d₂) Sum.inr (Cache.sum c₁) c₂ q rfl
     (Cache.update_sum_inr c₁ c₂ q)
+
+/-- Running a left-lifted program under `answer (sumHandler d₁ d₂)` runs it under `answer d₁` on
+the left cache and leaves the right cache unchanged. -/
+theorem runWith_answer_sum_liftLeft {α : Type u}
+    (d₁ : (q : ι₁) → PMF (spec₁ q)) (d₂ : (q : ι₂) → PMF (spec₂ q))
+    (prog : OracleComp spec₁ α) (c₁ : Cache spec₁) (c₂ : Cache spec₂) :
+    OracleComp.runWith (answer (OracleComp.sumHandler d₁ d₂))
+        (OracleComp.liftLeft (spec₂ := spec₂) prog) (Cache.sum c₁ c₂) =
+      (OracleComp.runWith (answer d₁) prog c₁).map fun p => (p.1, Cache.sum p.2 c₂) := by
+  induction prog using OracleComp.induction generalizing c₁ with
+  | pure _ => simp only [OracleComp.liftLeft_pure, OracleComp.runWith_pure, PMF.pure_map]
+  | query_bind q cont ih =>
+    rw [OracleComp.liftLeft_freeMBind, OracleComp.liftLeft_query, OracleComp.runWith_freeMBind,
+      OracleComp.runWith_query, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
+      answer_sum_inl, PMF.bind_map, PMF.map_bind]
+    exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
 
 end Cache
 

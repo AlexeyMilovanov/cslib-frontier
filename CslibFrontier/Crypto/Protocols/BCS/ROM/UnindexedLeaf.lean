@@ -242,6 +242,17 @@ theorem idxCache_self {ι : Type*} {Query Value : Type u}
   hinj.extend_apply (some ∘ vs) (fun _ => none) i
 
 universe u in
+/-- Any `some v` entry returned by `idxCache ks vs` comes from some index `i` with `ks i = q` and
+`vs i = v` (no injectivity assumption required). -/
+theorem idxCache_eq_some {ι : Type*} {Query Value : Type u}
+    {ks : ι → Query} {vs : ι → Value} {q : Query} {v : Value}
+    (h : idxCache ks vs q = some v) : ∃ i, ks i = q ∧ vs i = v := by
+  classical
+  rw [idxCache, Function.extend_def] at h
+  split_ifs at h with hex
+  exact ⟨hex.choose, hex.choose_spec, Option.some.inj h⟩
+
+universe u in
 /-- Split an injective `idxCache` into an opened subset `S` and a hidden complement overlay. -/
 theorem idxCache_split {ι : Type*} {Query Value : Type u}
     (S : Finset ι) (ks : ι → Query) (vs : ι → Value)
