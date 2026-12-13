@@ -3824,6 +3824,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.MAC.OneTime
 public import CslibFrontier.Computability.Automata.DPDA.StoreLanguage
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapBuild
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastInsertClean
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Pushforward
 public import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
