@@ -447,20 +447,6 @@ private theorem waitWrite3_outside {w : ℕ} {e : WaitListEnv} (hew : e.w = w) (
     readBitsAt_writeBitsAt_of_disjoint hw_pos
       (hdisj.elim Or.inr (fun h => Or.inl (by wram_omega)))]
 
-private theorem wait_readBits_bind {w totalBits c₂ : ℕ} {e : WaitListEnv} {s : Memory.State}
-    {S : Set ℕ} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
-    (hew : e.w = w) (hw_pos : 0 < w) (bitPos width : ℕ) (hpos : bitPos < totalBits)
-    (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier)
-    (hk : Memory.FramedTriple w s (k (readBitsAt e.streamBase bitPos width w s.mem)) c₂ S Q) :
-    Memory.FramedTriple w s
-      (readBitsAtGenProg ⟨e.streamBase, bitPos, width, e.w⟩ >>= k) (2 + c₂) S Q := by
-  subst hew
-  refine ((readBitsAtGenProg_framedTriple rfl hw_pos hpos hfr).mono le_rfl
-    fun r t ⟨hr, ht⟩ => by
-      dsimp only at hr
-      exact hr ▸ ht ▸ hk).bind.frame_mono
-    (Set.union_subset (Set.empty_subset _) Set.Subset.rfl)
-
 private theorem waitWrite3_framedTriple {w totalBits : ℕ} {e : WaitListEnv} {s : Memory.State}
     (hew : e.w = w) (hw_pos : 0 < w) (hwf : Memory.WellFormed w s)
     (hc_w : e.cntBits ≤ w) (hk_w : e.cap * (e.idCurBits + 4) ≤ w) (hv_w : e.cap * e.idPrevBits ≤ w)
@@ -884,10 +870,11 @@ private theorem wait_find_prefix_framedTriple {w totalBits : ℕ} {e : WaitListE
   dsimp only [waitFindGenProg]
   simp only [bind_assoc, pure_bind]
   rw [show c + 4 = 2 + (2 + c) by omega]
-  refine wait_readBits_bind rfl hw_pos e.waitBitOff e.cntBits (by omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind hw_pos e.streamBase e.waitBitOff e.cntBits (by omega)
+    hfr ?_
   rw [hrep.cnt_eq]
-  refine wait_readBits_bind rfl hw_pos (waitKeysOff e) (e.cap * (e.idCurBits + 4))
-    (by wram_omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind hw_pos e.streamBase (waitKeysOff e)
+    (e.cap * (e.idCurBits + 4)) (by wram_omega) hfr ?_
   rw [swarFindEqGenProg_eq_pure, pure_bind]
   rcases wait_findEq_bounds rfl hrep k.isLt with ⟨hfe, hnone⟩ | ⟨j₀, hj₀, hfe, hmj⟩
   · rw [hfe]
@@ -935,8 +922,8 @@ theorem waitLookup_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
     rw [hlkp]
     exact (Memory.FramedTriple.pure ⟨rfl, rfl⟩).mono (Nat.zero_le _) fun _ _ h => h
   · rw [ite_eq_right Nat.one_ne_zero]
-    refine wait_readBits_bind (c₂ := 0) rfl hw_pos (waitValsOff e) (e.cap * e.idPrevBits)
-      (by wram_omega) hfr ?_
+    refine readBitsAtGenProg_framedTriple_bind (c₂ := 0) hw_pos e.streamBase (waitValsOff e)
+      (e.cap * e.idPrevBits) (by wram_omega) hfr ?_
     rw [laneGetGenProg_eq_pure, pure_bind, hrep.val_lane_eq j₀ hj₀]
     have hmem : (k, (wl.entries[j₀]).2) ∈ wl.entries := by
       have hk_eq : (wl.entries[j₀]).1 = k := Fin.ext (by
@@ -1016,11 +1003,12 @@ theorem waitPush_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
     rw [Nat.pow_add]
     omega
   dsimp only [waitPushGenProg]
-  refine wait_readBits_bind (c₂ := 16) rfl hw_pos e.waitBitOff e.cntBits (by omega) hfr ?_
-  refine wait_readBits_bind (c₂ := 14) rfl hw_pos (waitKeysOff e) (e.cap * (e.idCurBits + 4))
-    (by wram_omega) hfr ?_
-  refine wait_readBits_bind (c₂ := 12) rfl hw_pos (waitValsOff e) (e.cap * e.idPrevBits)
-    (by wram_omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 16) hw_pos e.streamBase e.waitBitOff e.cntBits
+    (by omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 14) hw_pos e.streamBase (waitKeysOff e)
+    (e.cap * (e.idCurBits + 4)) (by wram_omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw_pos e.streamBase (waitValsOff e)
+    (e.cap * e.idPrevBits) (by wram_omega) hfr ?_
   rw [hrep.cnt_eq, wordInsertAtGenProg_eq_pure, pure_bind, wordInsertAtGenProg_eq_pure, pure_bind]
   refine (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
     hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length + 1) _ _).mono le_rfl
@@ -1205,8 +1193,8 @@ theorem waitRemove_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
   case hhit =>
     intro j₀ hj₀ hmj
     rw [ite_eq_right Nat.one_ne_zero, show (14 : ℕ) = 2 + 12 from rfl]
-    refine wait_readBits_bind (c₂ := 12) rfl hw_pos (waitValsOff e) (e.cap * e.idPrevBits)
-      (by wram_omega) hfr ?_
+    refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw_pos e.streamBase (waitValsOff e)
+      (e.cap * e.idPrevBits) (by wram_omega) hfr ?_
     rw [wordDeleteAtGenProg_eq_pure, pure_bind, wordDeleteAtGenProg_eq_pure, pure_bind]
     set kw := readBitsAt e.streamBase (waitKeysOff e) (e.cap * (e.idCurBits + 4)) e.w s.mem
     set vw := readBitsAt e.streamBase (waitValsOff e) (e.cap * e.idPrevBits) e.w s.mem
@@ -1323,12 +1311,13 @@ theorem waitPop_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
   rw [hpop] at hhd_eq hentries
   dsimp only at hhd_eq hentries ⊢
   dsimp only [waitPopGenProg]
-  refine wait_readBits_bind (c₂ := 16) rfl hw_pos e.waitBitOff e.cntBits (by omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 16) hw_pos e.streamBase e.waitBitOff e.cntBits
+    (by omega) hfr ?_
   rw [hrep.cnt_eq]
-  refine wait_readBits_bind (c₂ := 14) rfl hw_pos (waitKeysOff e) (e.cap * (e.idCurBits + 4))
-    (by wram_omega) hfr ?_
-  refine wait_readBits_bind (c₂ := 12) rfl hw_pos (waitValsOff e) (e.cap * e.idPrevBits)
-    (by wram_omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 14) hw_pos e.streamBase (waitKeysOff e)
+    (e.cap * (e.idCurBits + 4)) (by wram_omega) hfr ?_
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw_pos e.streamBase (waitValsOff e)
+    (e.cap * e.idPrevBits) (by wram_omega) hfr ?_
   rw [laneGetGenProg_eq_pure, pure_bind, laneGetGenProg_eq_pure, pure_bind,
     wordDeleteAtGenProg_eq_pure, pure_bind, wordDeleteAtGenProg_eq_pure, pure_bind,
     hrep.key_lane_eq 0 hcnt_pos, hrep.val_lane_eq 0 hcnt_pos]

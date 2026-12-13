@@ -64,9 +64,9 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
   bitstream primitives.
-* `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`,
-  `writeBitsAtGenProg_framedTriple_unit`: `Memory.FramedTriple` specifications of
-  `readBitsAtGenProg` and `writeBitsAtGenProg`.
+* `readBitsAtGenProg_framedTriple`, `readBitsAtGenProg_framedTriple_bind`,
+  `writeBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple_unit`: `Memory.FramedTriple`
+  specifications of `readBitsAtGenProg` and `writeBitsAtGenProg`.
 * `realizes_readBitsAtGen`, `realizes_writeBitsAtGen`: uniform parameter-free `Realizes .exact`
   certificates with zero residual local work.
 
@@ -289,6 +289,22 @@ theorem readBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {s : 
   refine Memory.FramedTriple.of_readOnly ?_ (clientState_readBitsAtGenProg a s)
     (clientResult_readBitsAtGenProg a s) (by simp)
   exact validHistory_readBitSliceGen (by omega)
+
+/-- Sequential bind combinator for `readBitsAtGenProg_framedTriple`: reads `width` bits at
+`(base, bitPos)` inside `[0, totalBits)` and passes the result to `k` with empty frame
+overhead. -/
+theorem readBitsAtGenProg_framedTriple_bind {w totalBits c₂ : ℕ} {s : Memory.State}
+    {S : Set ℕ} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
+    (hw_pos : 0 < w) (base bitPos width : ℕ) (hpos : bitPos < totalBits)
+    (hfr : base + packedWords totalBits 1 w ≤ s.frontier)
+    (hk : Memory.FramedTriple w s (k (readBitsAt base bitPos width w s.mem)) c₂ S Q) :
+    Memory.FramedTriple w s
+      (readBitsAtGenProg ⟨base, bitPos, width, w⟩ >>= k) (2 + c₂) S Q := by
+  refine ((readBitsAtGenProg_framedTriple rfl hw_pos hpos hfr).mono le_rfl
+    fun r t ⟨hr, ht⟩ => by
+      dsimp only at hr
+      exact hr ▸ ht ▸ hk).bind.frame_mono
+    (Set.union_subset (Set.empty_subset _) Set.Subset.rfl)
 
 /-- `Memory.FramedTriple` specification for `writeBitsAtGenProg` confined to
 `[a.base, a.base + packedWords totalBits 1 w)`, requiring the supported field width `a.width ≤ w`
