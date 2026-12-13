@@ -693,40 +693,6 @@ private noncomputable def idealCipherGame (n m w : ℕ) (adversary : Encryption.
   ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
     (serializeCiphertext c))
 
-private theorem uniform_split_publicKey {m n w : ℕ} :
-    (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))).map
-      (fun B => (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w)) =
-        PMF.uniformOfFintype (PublicKey n m w) := by
-  relabel_uniform (fun (B : _root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w))) =>
-    (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w))
-  · intro B₁ B₂ h
-    ext i j
-    refine Fin.cases (congrFun (congrArg PublicKey.syndrome h) j)
-      (fun k => congrFun (congrFun (congrArg PublicKey.matrix h) k) j) i
-  · simp only [Fintype.ofEquiv_card, Fintype.card_prod]
-    rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
-    simp [pow_succ]
-
-private theorem uniform_split_lweMatrix {m n w : ℕ} :
-    ((PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
-      (PMF.uniformOfFintype (Ciphertext m w)).map fun c =>
-        (_root_.Matrix.of (Fin.cons (Fin.cons c.scalar pk.syndrome)
-          (fun i => Fin.cons (c.vector i) (pk.matrix i))) :
-            _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) =
-      PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) := by
-  relabel_uniform
-    (Equiv.mk
-      (fun p : PublicKey n m w × Ciphertext m w =>
-        _root_.Matrix.of (Fin.cons (Fin.cons p.2.scalar p.1.syndrome)
-          (fun i => Fin.cons (p.2.vector i) (p.1.matrix i))))
-      (fun M => (⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩,
-        ⟨fun i => M i.succ 0, M 0 0⟩))
-      (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by ext <;> simp)
-      (fun M => by
-        ext i j
-        refine Fin.cases (Fin.cases rfl (fun _ => rfl) j)
-          (fun _ => Fin.cases rfl (fun _ => rfl) j) i))
-
 private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
     (adversary : Encryption.Adversary) (security : ℕ) :
     distinguishingGame
