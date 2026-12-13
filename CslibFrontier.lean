@@ -3348,6 +3348,7 @@ public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Origin
 public import CslibFrontier.GameTheory.Congestion.GeneralCostSharing
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshWidths
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CrossInterpolation
 public import CslibFrontier.Computability.Circuit.NNF.Rectangle
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Transfer
