@@ -9751,6 +9751,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.ChainSupport
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
 public import CslibFrontier.Computability.Circuit.Boolean.DeterministicDecomposableArithmetic
+public import CslibFrontier.Computability.Interactive.GKR.BooleanLayering
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
 public import CslibFrontier.Algorithms.IntegerPower.Basic
 public import CslibFrontier.Foundations.Geometry.LampGraph
