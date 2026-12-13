@@ -120,8 +120,9 @@ convention.
   error interval recovers the errors from their residues.
 
 Only the offsets of the fractional spurs follow from these results: a sequence of period `P`
-has spectral lines at multiples of `f_PFD / P` only. Their amplitudes and dithering are outside
-this module; #10441 tracks them.
+has spectral lines at multiples of `f_PFD / P` only (`MASH.dft_output_eq_zero` in
+`CslibFrontier.Languages.Electrical.DeltaSigmaSpur`). Their amplitudes and dithering are
+outside this module; #10441 tracks them.
 
 ## References
 
@@ -273,8 +274,10 @@ private theorem runState_nil (M : ℕ) (x : ℕ → ℕ) (n : ℕ) : runState (s
   | zero => rfl
   | succ n ih => rw [runState_succ, ih]; rfl
 
-private theorem runOutput_nil (M : ℕ) (x : ℕ → ℕ) (n : ℕ) : runOutput (step M) x [] n = 0 := by
-  rw [runOutput, runState_nil]; rfl
+/-- From the empty state (order `0`, `reset 0 = []`), the modulator outputs `0` in every cycle. -/
+@[simp] theorem runOutput_nil (M : ℕ) (x : ℕ → ℕ) (n : ℕ) : runOutput (step M) x [] n = 0 := by
+  rw [runOutput, runState_nil]
+  rfl
 
 private theorem length_step (M x : ℕ) (ss : List Stage) : (step M x ss).2.length = ss.length := by
   induction ss generalizing x with
