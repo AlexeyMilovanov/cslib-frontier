@@ -38,6 +38,9 @@ alongside their behavioral theorems.
 
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_not_readsWidth`: width-blindness
   preservation for `compileMixedRCode`.
+* `Cslib.DataStructure.WordRAM.FourRussians.rdemonicExecAbove_mem_agree`,
+  `Cslib.DataStructure.WordRAM.FourRussians.ExecRCodeDistAbove.mem_agree`: memory preservation
+  strictly below `base'` under `RDemonicExecAbove` and `ExecRCodeDistAbove`.
 * `Cslib.DataStructure.WordRAM.FourRussians.subRStep_alu_inr`,
   `Cslib.DataStructure.WordRAM.FourRussians.alu_inl_eval_embed`: single-step ALU simulation lemmas.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_demonicExecAbove`,
@@ -141,6 +144,61 @@ theorem RDemonicExecAbove.toRDemonicExec {base' w L_peak T : ℕ} {c : RCode B r
   | loopUntil_exit hf _ hc hp => exact .loopUntil_exit hf hc hp
   | loopUntil_iter hc _ _ ih₁ ih₂ => exact .loopUntil_iter hc ih₁ ih₂
   | mono _ hT hPQ ih => exact .mono ih hT hPQ
+
+/-- `RDemonicExecAbove base'` preserves all memory cells strictly below `base'`. -/
+theorem rdemonicExecAbove_mem_agree {B : Basis} {r base' w L_peak T : ℕ}
+    {c : RCode B r} {x y : RData r} (h : RDemonicExecAbove base' w L_peak c x T (· = y)) :
+    ∀ addr < base', y.mem addr = x.mem addr := by
+  have hs {c : RCode B r} {x : RData r} {T : ℕ} {P : RData r → Prop}
+      (h' : RDemonicExecAbove base' w L_peak c x T P) :
+      RDemonicExecAbove base' w L_peak c x T (fun z => P z ∧ ∀ a < base', z.mem a = x.mem a) := by
+    induction h' with
+    | skip hpk hb hp => exact .skip hpk hb ⟨hp, fun _ _ => rfl⟩
+    | @op o x z P hpk hb ho he hp =>
+      refine .op hpk hb ho he ⟨hp, fun a ha => ?_⟩
+      · cases o with
+        | const _ _ | load _ _ =>
+          simp only [evalResizable, RData.put] at he
+          split_ifs at he
+          rw [← Option.some.inj he]
+          rfl
+        | copy _ _ =>
+          simp only [evalResizable] at he
+          rw [← Option.some.inj he]
+          rfl
+        | alu _ _ _ =>
+          rcases Option.bind_eq_some_iff.mp he with ⟨_, _, hr⟩
+          simp only [RData.put] at hr
+          split_ifs at hr
+          rw [← Option.some.inj hr]
+          rfl
+        | store a' _ =>
+          simp only [evalResizable] at he
+          split_ifs at he
+          rw [← Option.some.inj he]
+          dsimp only [RData.write]
+          exact Function.update_of_ne
+            (fun (h : a = x.regs a') => Nat.not_lt_of_le (h ▸ ho) ha) _ _
+    | grow hpk hb hf hp =>
+      exact .grow hpk hb hf fun _ hm => ⟨hp _ hm, fun a ha => hm.1 a (ha.trans_le hb)⟩
+    | shrink hpk hb hp =>
+      exact .shrink hpk hb ⟨hp, fun a ha => ite_eq_right_iff.mpr fun h => by omega⟩
+    | seq _ _ ih₁ ih₂ =>
+      exact .seq ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
+        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+    | branch_pos hc _ ih => exact .branch_pos hc ih
+    | branch_neg hc _ ih => exact .branch_neg hc ih
+    | loop_exit hpk hb hc hp => exact .loop_exit hpk hb hc ⟨hp, fun _ _ => rfl⟩
+    | loop_iter hc _ _ ih₁ ih₂ =>
+      exact .loop_iter hc ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
+        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+    | loopUntil_exit hpk hb hc hp => exact .loopUntil_exit hpk hb hc ⟨hp, fun _ _ => rfl⟩
+    | loopUntil_iter hc _ _ ih₁ ih₂ =>
+      exact .loopUntil_iter hc ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
+        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+    | mono _ hT hPQ ih => exact ih.mono hT fun _ ⟨hp, hm⟩ => ⟨hPQ _ hp, hm⟩
+  obtain ⟨_, ⟨rfl, hm⟩, _⟩ := (hs h).toRDemonicExec.exists_post_frontier_le
+  exact hm
 
 /-- Sequential composition of `RDemonicExecAbove` with a singleton postcondition `(· = y)`. -/
 theorem RDemonicExecAbove.seq_eq {base' w L_peak T₁ T₂ : ℕ} {c₁ c₂ : RCode B r}
@@ -266,6 +324,49 @@ theorem ExecRCodeDistAbove.toExecRCodeDist {base' w L_peak : ℕ} {c : RCode B r
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hfr hx ih_body =>
     exact .loop_geometric I Q hp_pos hp_top ih_body hB hinv hp_exit
       (fun z hc hq => (hfr z hc hq).1) hx
+
+/-- `ExecRCodeDistAbove base'` preserves memory at all addresses strictly below `base'` across
+every state in `μ.support`. -/
+theorem ExecRCodeDistAbove.mem_agree {base' w L_peak : ℕ} {c : RCode B r} {x : RData r}
+    {μ : PMF (RData r)} {T : ℝ≥0∞} (h : ExecRCodeDistAbove base' w c x μ T L_peak) :
+    ∀ y ∈ μ.support, ∀ a < base', y.mem a = x.mem a := by
+  induction h with
+  | of_demonicExec hd =>
+    intro y hy a ha
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hy
+    subst hy
+    exact rdemonicExecAbove_mem_agree hd a ha
+  | rand =>
+    intro y hy a _
+    simp only [PMF.mem_support_map_iff] at hy
+    obtain ⟨_, _, rfl⟩ := hy
+    rfl
+  | mono _ _ ih => exact ih
+  | mono_peak _ _ ih => exact ih
+  | seq _ _ ih₁ ih₂ =>
+    intro y hy a ha
+    simp only [PMF.mem_support_bind_iff] at hy
+    obtain ⟨z, hzm, hyz⟩ := hy
+    exact (ih₂ z hzm y hyz a ha).trans (ih₁ z hzm a ha)
+  | branch_pos _ _ ih => exact ih
+  | branch_neg _ _ ih => exact ih
+  | loop_iter _ _ _ ih₁ ih₂ =>
+    intro y hy a ha
+    simp only [PMF.mem_support_bind_iff] at hy
+    obtain ⟨z, hzm, hyz⟩ := hy
+    exact (ih₂ z hzm y hyz a ha).trans (ih₁ z hzm a ha)
+  | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    intro y hy a ha
+    simp only [PMF.mem_support_bind_iff] at hy
+    obtain ⟨z, hzm, hyz⟩ := hy
+    exact (ih₂ z hzm y hyz a ha).trans (ih₁ z hzm a ha)
+  | @loop_geometric _ _ _ I Q _ _ _ _ x₀ hp_pos _ _ _ hinv hp_exit _ hx ih_body =>
+    intro y hy a ha
+    obtain ⟨_, K, hK⟩ := Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx hy
+    exact Probability.PMF.loopIter_support_of_preserves
+      (S := fun z : RData r => ∀ a' < base', z.mem a' = x₀.mem a') hinv
+      (fun z hIz hcz hzx u hu a' ha' => (ih_body z hIz hcz u hu a' ha').trans (hzx a' ha'))
+      K hx (fun _ _ => rfl) y hK a ha
 
 end CapAndAbove
 

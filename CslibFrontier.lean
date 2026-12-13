@@ -5683,6 +5683,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Contraction
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.Closure
 public import CslibFrontier.Computability.Circuit.Cyclic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceExpConcavity
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionResizableRand
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.SylvesterCRT
 public import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 public import CslibFrontier.Computability.DecisionTree.SubcubeSearch

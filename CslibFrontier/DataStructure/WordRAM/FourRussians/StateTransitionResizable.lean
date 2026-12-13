@@ -8,12 +8,10 @@ module
 
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableLower
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
-import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Deterministic Resizable Four-Russians Elimination for `StateTransitionImpl`
@@ -51,6 +49,17 @@ hold independently of `Fits`, with `initTime ≤ K * C.initTime + build Lc Lf + 
   deterministic Four-Russians elimination under `ResizableDetInitAbove` / `ResizableDetStepAbove`.
 * `Cslib.DataStructure.WordRAM.FourRussians.elimMixed_resizableStateTransition_reloc_zero`:
   zero-base relocated deterministic Four-Russians elimination.
+
+## Implementation notes
+
+Internal subroutine wrappers (`wrapInitParams`, `wrapInitParams_castAdd`, `wrapRSubroutine`,
+`wrapRSubroutineReloc`, `wrapRSubroutine_initParams_ne_baseReg`,
+`wrapRSubroutine_init_not_readsWidth`) and shared bank/lowering infrastructure
+(`exists_mixed_resiz_ctx`, `fits_lc_of_aux`, `fits_lc_of_wrapInit`, `lifted_arguments_fit`,
+`lifted_encode_matches`, `lifted_frontier_le`, `lifted_proj_noninput_eq`, `lifted_rep_supported`,
+`unshifted_rep_of_embed`, `reloc_rep_of_emb`, `mixed_resiz_bank_ok`,
+`mixed_resiz_init_pref`) are exported so downstream elimination modules
+(`StateTransitionResizableRand`) share the exact same prefix and parameter infrastructure.
 -/
 
 public section
@@ -81,39 +90,39 @@ private theorem subAuxInit_val (r_ds qTab mScr : ℕ) (j : Fin 3) :
       r_ds + if j.val = 2 then 3 else j.val := by
   fin_cases j <;> rfl
 
-private theorem wrapInitParams_inj (r_ds qTab mScr : ℕ) {k_init : ℕ}
-    (initP : Fin k_init ↪ Fin r_ds) :
-    Function.Injective (Fin.addCases (fun j => Fin.castAdd (subAuxCount qTab mScr) (initP j))
-      ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, subWReg r_ds qTab mScr]) := by
-  intro a b h
-  have hv := congrArg Fin.val h
-  dsimp only at hv
-  cases a using Fin.addCases with
-  | left i =>
-    cases b using Fin.addCases with
-    | left j =>
-      simp only [Fin.addCases_left, Fin.val_castAdd] at hv
-      exact congrArg (Fin.castAdd 3) (initP.injective (Fin.ext hv))
-    | right j =>
-      simp only [Fin.addCases_left, Fin.addCases_right, Fin.val_castAdd, subAuxInit_val] at hv
-      omega
-  | right i =>
-    cases b using Fin.addCases with
-    | left j =>
-      simp only [Fin.addCases_left, Fin.addCases_right, Fin.val_castAdd, subAuxInit_val] at hv
-      omega
-    | right j =>
-      simp only [Fin.addCases_right, subAuxInit_val] at hv
-      split_ifs at hv <;> exact congrArg (Fin.natAdd k_init) (Fin.ext (by omega))
-
-private def wrapInitParams (r_ds qTab mScr : ℕ) {k_init : ℕ}
+/-- Parameter-register embedding placing caller initialization parameters in `Fin r_ds` slots and
+`(Lc, Lf, w)` in the trailing auxiliary registers. -/
+@[expose] def wrapInitParams (r_ds qTab mScr : ℕ) {k_init : ℕ}
     (initP : Fin k_init ↪ Fin r_ds) :
     Fin (k_init + 3) ↪ Fin (r_ds + subAuxCount qTab mScr) where
   toFun := Fin.addCases (fun j => Fin.castAdd _ (initP j))
     ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, subWReg r_ds qTab mScr]
-  inj' := wrapInitParams_inj r_ds qTab mScr initP
+  inj' := fun a b h => by
+    have hsub (j : Fin 3) : (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr,
+        subWReg r_ds qTab mScr] j).val = r_ds + if j.val = 2 then 3 else j.val := by
+      fin_cases j <;> rfl
+    have hv := congrArg Fin.val h
+    dsimp only at hv
+    cases a using Fin.addCases with
+    | left i =>
+      cases b using Fin.addCases with
+      | left j =>
+        simp only [Fin.addCases_left, Fin.val_castAdd] at hv
+        exact congrArg (Fin.castAdd 3) (initP.injective (Fin.ext hv))
+      | right j =>
+        simp only [Fin.addCases_left, Fin.addCases_right, Fin.val_castAdd, hsub] at hv
+        omega
+    | right i =>
+      cases b using Fin.addCases with
+      | left j =>
+        simp only [Fin.addCases_left, Fin.addCases_right, Fin.val_castAdd, hsub] at hv
+        omega
+      | right j =>
+        simp only [Fin.addCases_right, hsub] at hv
+        split_ifs at hv <;> exact congrArg (Fin.natAdd k_init) (Fin.ext (by omega))
 
-private theorem wrapInitParams_castAdd (r_ds qTab mScr : ℕ) {k_init : ℕ}
+/-- Embedding `wrapInitParams` maps `Fin.castAdd 3 i` to `Fin.castAdd _ (initP i)`. -/
+theorem wrapInitParams_castAdd (r_ds qTab mScr : ℕ) {k_init : ℕ}
     (initP : Fin k_init ↪ Fin r_ds) (i : Fin k_init) :
     wrapInitParams r_ds qTab mScr initP (Fin.castAdd 3 i) =
       Fin.castAdd (subAuxCount qTab mScr) (initP i) := by
@@ -133,15 +142,9 @@ private theorem wrapInitParams_natAdd (r_ds qTab mScr : ℕ) {k_init : ℕ}
       (Fin.natAdd k_init b) from rfl]
   exact Fin.addCases_right b
 
-private theorem wrapRSubroutine_input_baseReg_false {r_ds qTab mScr : ℕ}
-    (P_in : Fin r_ds → Bool) :
-    Fin.addCases P_in (fun _ : Fin (subAuxCount qTab mScr) => false)
-      (subBaseReg r_ds qTab mScr) = false := by
-  rw [show subBaseReg r_ds qTab mScr = Fin.natAdd r_ds ⟨2, by
-    dsimp only [subAuxCount]
-    omega⟩ from Fin.ext rfl, Fin.addCases_right]
-
-private def wrapRSubroutine {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
+/-- Unshifted wrapped `SubroutineCode` prepending `wrapRInitPrefixBody` and lowering mixed ops via
+`compileMixedRCode`. -/
+@[expose] def wrapRSubroutine {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
     (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
@@ -150,11 +153,15 @@ private def wrapRSubroutine {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
   baseReg := subBaseReg r_ds qTab mScr
   initParams := wrapInitParams r_ds qTab mScr P.initParams
   input := Fin.addCases P.input (fun _ => false)
-  input_baseReg_false := wrapRSubroutine_input_baseReg_false P.input
+  input_baseReg_false := by
+    rw [show subBaseReg r_ds qTab mScr = Fin.natAdd r_ds ⟨2, by
+      dsimp only [subAuxCount]
+      omega⟩ from Fin.ext rfl, Fin.addCases_right]
   initCode := .seq (wrapRInitPrefixBody r_ds B mScr hmB) (compileMixedRCode hmS emitOp P.initCode)
   code := compileMixedRCode hmS emitOp P.code
 
-private def wrapRSubroutineReloc {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
+/-- Zero-base relocated wrapped `SubroutineCode` lowering mixed ops via `compileMixedRCodeReloc`. -/
+@[expose] def wrapRSubroutineReloc {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
     (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
@@ -167,7 +174,8 @@ private def wrapRSubroutineReloc {F : MixedOpFamily} {qTab nScr r_ds k_init : �
       (compileMixedRCodeReloc hmS hm1 emitOp P.initCode)
     code := compileMixedRCodeReloc hmS hm1 emitOp P.code }
 
-private theorem wrapRSubroutine_initParams_ne_baseReg {F : MixedOpFamily}
+/-- Wrapped initialization parameter registers are disjoint from `baseReg`. -/
+theorem wrapRSubroutine_initParams_ne_baseReg {F : MixedOpFamily}
     {qTab nScr r_ds k_init : ℕ} (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr)
     (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
@@ -189,7 +197,8 @@ private theorem wrapRSubroutine_initParams_ne_baseReg {F : MixedOpFamily}
     rw [wrapInitParams_natAdd, subAuxInit_val]
     split_ifs <;> omega
 
-private theorem wrapRSubroutine_init_not_readsWidth {F : MixedOpFamily}
+/-- Width-blindness preservation for `wrapRSubroutine`'s `initCode`. -/
+theorem wrapRSubroutine_init_not_readsWidth {F : MixedOpFamily}
     {qTab nScr mScr r_ds k_init : ℕ} {B : BankSpec qTab}
     (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
@@ -238,7 +247,8 @@ end CallerConfinement
 
 section SharedInfrastructure
 
-private theorem exists_mixed_resiz_ctx (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) :
+/-- Lowering and overhead bounds shared by deterministic and randomized elimination. -/
+theorem exists_mixed_resiz_ctx (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) :
     ∃ (qTab nScr K₀ aMax cMax w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ aMax w₀)
       (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : nScr ≤ mScr),
       (∀ Lc Lf, L.B.tableWords Lc Lf ≤ max 1 (L.B.extraWords Lc Lf) ∧
@@ -282,7 +292,8 @@ private theorem exists_mixed_resiz_ctx (F : MixedOpFamily) {ε : ℝ} (hε : 0 <
       ((Nat.le_mul_of_pos_left Lf L₀.one_le_aMax).trans
         ((le_max_left _ _).trans haw)).trans_lt Nat.lt_two_pow_self⟩
 
-private theorem fits_lc_of_aux {qTab mScr r_ds w tabBase space' Lc Lf : ℕ}
+/-- Extract `Fits w Lc` from the auxiliary parameter register invariant. -/
+theorem fits_lc_of_aux {qTab mScr r_ds w tabBase space' Lc Lf : ℕ}
     {B : BankSpec qTab} {x : RData (r_ds + subAuxCount qTab mScr)} (hx : x.Bounded w)
     (haux : ∀ j, x.regs (Fin.natAdd r_ds j) = subAuxRegs B mScr tabBase space' w Lc Lf j) :
     Fits w Lc := by
@@ -291,7 +302,8 @@ private theorem fits_lc_of_aux {qTab mScr r_ds w tabBase space' Lc Lf : ℕ}
     omega⟩) = Lc := haux _
   exact h ▸ hx.regs_fits _
 
-private theorem fits_lc_of_wrapInit {r_ds qTab mScr k_init w Lc Lf : ℕ}
+/-- Extract `Fits w Lc` from wrapped initialization register agreement. -/
+theorem fits_lc_of_wrapInit {r_ds qTab mScr k_init w Lc Lf : ℕ}
     {initP : Fin k_init ↪ Fin r_ds} {params : Fin k_init → ℕ}
     {x₀ : RData (r_ds + subAuxCount qTab mScr)} (hx₀ : x₀.Bounded w)
     (hpar : ∀ j, x₀.regs (wrapInitParams r_ds qTab mScr initP j) =
@@ -300,7 +312,8 @@ private theorem fits_lc_of_wrapInit {r_ds qTab mScr k_init w Lc Lf : ℕ}
   rw [wrapInitParams_natAdd, Fin.append_right, Matrix.cons_val_zero, Matrix.cons_val_zero] at h
   exact h ▸ hx₀.regs_fits _
 
-private theorem lifted_arguments_fit {r_ds rAux w : ℕ} {D : StateTransitionSpec.{u, v, z}}
+/-- Lift input-argument width bounds across `Fin.addCases`. -/
+theorem lifted_arguments_fit {r_ds rAux w : ℕ} {D : StateTransitionSpec.{u, v, z}}
     {in_p : Fin r_ds → Bool} {in_p' : Fin (r_ds + rAux) → Bool}
     (hin_eq : in_p' = Fin.addCases in_p (fun _ => false)) {enc : D.Op → Fin r_ds → ℕ}
     (hfit : ∀ {s} (o : D.Op), D.valid s o → ∀ i, in_p i = true → Fits w (enc o i))
@@ -313,7 +326,8 @@ private theorem lifted_arguments_fit {r_ds rAux w : ℕ} {D : StateTransitionSpe
   | right b =>
     simp only [hin_eq, Fin.addCases_right, Bool.false_eq_true] at hi
 
-private theorem lifted_encode_matches {r_ds rAux : ℕ} {D : StateTransitionSpec.{u, v, z}}
+/-- Lift `encode_matches` across padded input flags. -/
+theorem lifted_encode_matches {r_ds rAux : ℕ} {D : StateTransitionSpec.{u, v, z}}
     {in_p : Fin r_ds → Bool} {in_p' : Fin (r_ds + rAux) → Bool}
     (hin_eq : in_p' = Fin.addCases in_p (fun _ => false)) {enc : D.Op → Fin r_ds → ℕ}
     {am : D.Op → (Fin r_ds → ℕ) → Prop}
@@ -329,7 +343,8 @@ private theorem lifted_encode_matches {r_ds rAux : ℕ} {D : StateTransitionSpec
   rw [Function.comp_def, h]
   exact henc o (regs ∘ Fin.castAdd rAux)
 
-private theorem lifted_frontier_le {qTab mScr r_ds w base' tabW Lc Lf sb extra : ℕ}
+/-- Lift resting frontier and `baseReg` invariants for wrapped implementations. -/
+theorem lifted_frontier_le {qTab mScr r_ds w base' tabW Lc Lf sb extra : ℕ}
     {B : BankSpec qTab} {baseReg' : Fin (r_ds + subAuxCount qTab mScr)}
     (hb_eq : baseReg' = subBaseReg r_ds qTab mScr)
     (htab : tabW ≤ extra) {x : RData (r_ds + subAuxCount qTab mScr)}
@@ -342,7 +357,8 @@ private theorem lifted_frontier_le {qTab mScr r_ds w base' tabW Lc Lf sb extra :
     omega⟩ from Fin.ext rfl, haux]
   rfl
 
-private theorem lifted_proj_noninput_eq {r_ds rAux : ℕ} {in_p : Fin r_ds → Bool}
+/-- Project non-input register preservation from wrapped registers to caller registers. -/
+theorem lifted_proj_noninput_eq {r_ds rAux : ℕ} {in_p : Fin r_ds → Bool}
     {in_p' : Fin (r_ds + rAux) → Bool} (hin_eq : in_p' = Fin.addCases in_p (fun _ => false))
     {proj : RData (r_ds + rAux) → RData r_ds}
     (hproj : ∀ x : RData (r_ds + rAux), (proj x).regs = x.regs ∘ Fin.castAdd rAux)
@@ -351,7 +367,8 @@ private theorem lifted_proj_noninput_eq {r_ds rAux : ℕ} {in_p : Fin r_ds → B
   rw [hproj x', hproj x]
   exact hreg (Fin.castAdd rAux i) (by simpa only [hin_eq, Fin.addCases_left] using hi)
 
-private theorem lifted_rep_supported {qTab mScr r_ds w base' Lc Lf : ℕ}
+/-- Lift bank and auxiliary-register representation support across outside writes. -/
+theorem lifted_rep_supported {qTab mScr r_ds w base' Lc Lf : ℕ}
     {B : BankSpec qTab} {in_p : Fin r_ds → Bool}
     {in_p' : Fin (r_ds + subAuxCount qTab mScr) → Bool}
     (hin_eq : in_p' = Fin.addCases in_p (fun _ => false))
@@ -371,7 +388,8 @@ private theorem lifted_rep_supported {qTab mScr r_ds w base' Lc Lf : ℕ}
       hmem a ha1 (ha2.trans_le hfrx),
     fun j => (hreg (Fin.natAdd r_ds j) (by simp only [hin_eq, Fin.addCases_right])).trans (haux j)⟩
 
-private theorem unshifted_rep_of_embed {qTab mScr r_ds w base Lc Lf : ℕ} {B : BankSpec qTab}
+/-- Package embedded unshifted state invariants after `compileMixedRCode` lowering. -/
+theorem unshifted_rep_of_embed {qTab mScr r_ds w base Lc Lf : ℕ} {B : BankSpec qTab}
     (hok : (B.bank base w Lc Lf).Ok w) (hflc : Fits w Lc) (hflf : Fits w Lf)
     (hfsp : Fits w (base + B.tableWords Lc Lf))
     {y : RData r_ds} (hyb : y.Bounded w) (hyf : base + B.tableWords Lc Lf ≤ y.frontier)
@@ -384,7 +402,8 @@ private theorem unshifted_rep_of_embed {qTab mScr r_ds w base Lc Lf : ℕ} {B : 
   ⟨subAuxRegs_rBounded hok hflc hflf hfsp hyb, hyf, hyr,
     fun j => Fin.append_right _ _ j, (comap_embedRData _ y).symm ▸ hyc⟩
 
-private theorem reloc_rep_of_emb {qTab mScr r_ds w Lc Lf bd : ℕ} {B : BankSpec qTab}
+/-- Package zero-base relocated state invariants after `compileMixedRCodeReloc` lowering. -/
+theorem reloc_rep_of_emb {qTab mScr r_ds w Lc Lf bd : ℕ} {B : BankSpec qTab}
     (hok : (B.bank 0 w Lc Lf).Ok w) (hflc : Fits w Lc) (hflf : Fits w Lf)
     {tabMem : ℕ → ℕ}
     (hrepB : (B.bank 0 w Lc Lf).Rep tabMem) (htb : ∀ a < B.tableWords Lc Lf, Fits w (tabMem a))
@@ -401,61 +420,8 @@ private theorem reloc_rep_of_emb {qTab mScr r_ds w Lc Lf bd : ℕ} {B : BankSpec
     fun j => Fin.append_right _ _ j,
     (unrelocRData_relocEmbRMixed B tabMem y).symm ▸ hyc⟩
 
-private theorem rdemonicExecAbove_mem_agree {B : Basis} {r base' w L_peak T : ℕ}
-    {c : RCode B r} {x y : RData r} (h : RDemonicExecAbove base' w L_peak c x T (· = y)) :
-    ∀ addr < base', y.mem addr = x.mem addr := by
-  have hs {c : RCode B r} {x : RData r} {T : ℕ} {P : RData r → Prop}
-      (h' : RDemonicExecAbove base' w L_peak c x T P) :
-      RDemonicExecAbove base' w L_peak c x T (fun z => P z ∧ ∀ a < base', z.mem a = x.mem a) := by
-    induction h' with
-    | skip hpk hb hp => exact .skip hpk hb ⟨hp, fun _ _ => rfl⟩
-    | @op o x z P hpk hb ho he hp =>
-      refine .op hpk hb ho he ⟨hp, fun a ha => ?_⟩
-      · cases o with
-        | const _ _ | load _ _ =>
-          simp only [evalResizable, RData.put] at he
-          split_ifs at he
-          rw [← Option.some.inj he]
-          rfl
-        | copy _ _ =>
-          simp only [evalResizable] at he
-          rw [← Option.some.inj he]
-          rfl
-        | alu _ _ _ =>
-          rcases Option.bind_eq_some_iff.mp he with ⟨_, _, hr⟩
-          simp only [RData.put] at hr
-          split_ifs at hr
-          rw [← Option.some.inj hr]
-          rfl
-        | store a' _ =>
-          simp only [evalResizable] at he
-          split_ifs at he
-          rw [← Option.some.inj he]
-          dsimp only [RData.write]
-          exact Function.update_of_ne
-            (fun (h : a = x.regs a') => Nat.not_lt_of_le (h ▸ ho) ha) _ _
-    | grow hpk hb hf hp =>
-      exact .grow hpk hb hf fun _ hm => ⟨hp _ hm, fun a ha => hm.1 a (ha.trans_le hb)⟩
-    | shrink hpk hb hp =>
-      exact .shrink hpk hb ⟨hp, fun a ha => ite_eq_right_iff.mpr fun h => by omega⟩
-    | seq _ _ ih₁ ih₂ =>
-      exact .seq ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
-        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
-    | branch_pos hc _ ih => exact .branch_pos hc ih
-    | branch_neg hc _ ih => exact .branch_neg hc ih
-    | loop_exit hpk hb hc hp => exact .loop_exit hpk hb hc ⟨hp, fun _ _ => rfl⟩
-    | loop_iter hc _ _ ih₁ ih₂ =>
-      exact .loop_iter hc ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
-        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
-    | loopUntil_exit hpk hb hc hp => exact .loopUntil_exit hpk hb hc ⟨hp, fun _ _ => rfl⟩
-    | loopUntil_iter hc _ _ ih₁ ih₂ =>
-      exact .loopUntil_iter hc ih₁ fun _ ⟨hq, hm₁⟩ => (ih₂ _ hq).mono le_rfl fun _ ⟨hp, hm₂⟩ =>
-        ⟨hp, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
-    | mono _ hT hPQ ih => exact ih.mono hT fun _ ⟨hp, hm⟩ => ⟨hPQ _ hp, hm⟩
-  obtain ⟨_, ⟨rfl, hm⟩, _⟩ := (hs h).toRDemonicExec.exists_post_frontier_le
-  exact hm
-
-private theorem mixed_resiz_bank_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : ℕ}
+/-- Derive lowering bounds, `TableBank.Ok`, `Fits w Lf`, and table-end fit from `extra` fit. -/
+theorem mixed_resiz_bank_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) {wMin w base Lc Lf : ℕ}
     (hpar : max (aMax * Lf) wMin ≤ w →
       max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
@@ -475,7 +441,8 @@ private theorem mixed_resiz_bank_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w�
     (L.B.cMax_mul_cap_add_one_lt_of_fits_scr hfit_scr t).le
   exact ⟨haw, L.B.bank_ok base w Lc Lf hfsp hcap, hflf, hfsp⟩
 
-private theorem mixed_resiz_init_pref {F : MixedOpFamily}
+/-- Shared initialization-prefix certificate building the lookup bank and auxiliary registers. -/
+theorem mixed_resiz_init_pref {F : MixedOpFamily}
     {qTab nScr K₀ aMax w₀ r_ds k_init : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) {mScr wMin w base Lc Lf sb : ℕ}
     (hmB : L.B.buildScr ≤ mScr)
@@ -941,345 +908,5 @@ theorem elimMixed_resizableStateTransition_reloc_zero (F : MixedOpFamily) {r_ds 
     le_rfl, rfl, fun _ _ => rfl, rfl, rfl, fun _ => rfl⟩
 
 end DetElim
-
-section NonVacuity
-
-private def dblOp : BitOp := fun _ x => x.val + x.val
-
-private def dblProg : Program .standard 2 :=
-  [.op (.const 0 2), .op (.load 0 0), .op (.bin .add 0 0 0), .halt 0]
-
-private theorem dblProg_not_readsWidth : ¬dblProg.ReadsWidth := by
-  rintro ⟨_, hw, hr⟩
-  simp only [dblProg, List.mem_cons, List.not_mem_nil, or_false] at hw
-  rcases hw with rfl | rfl | rfl | rfl <;> cases hr
-
-private theorem dblProg_eval (k : ℕ) (x : Fin (2 ^ k)) :
-    ∃ t ≤ 2 ^ (3 * (k + 1)),
-      WordRAM.Executes (3 * (k + 1)) dblProg (.init [k, x.val]) (dblOp k x) t := by
-  have h2f : Fits (3 * (k + 1)) 2 :=
-    lt_of_lt_of_le (by decide : 2 < 2 ^ 3) (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  have hlt : Fits (3 * (k + 1)) (x.val + x.val) :=
-    (show x.val + x.val < 2 * 2 ^ k by omega).trans_le (by
-      rw [← pow_succ']
-      exact Nat.pow_le_pow_right Nat.two_pos (by omega))
-  let d1 := (Data.init (r := 2) [k, x.val]).set 0 2
-  let d2 := d1.set 0 x.val
-  have h01 : step (3 * (k + 1)) dblProg ⟨0, .init [k, x.val]⟩ = .next ⟨1, d1⟩ := by
-    dsimp only [step, dblProg, List.getElem?_cons_zero, Op.eval, Data.put, d1]
-    simp only [h2f, ↓reduceIte]
-  have h12 : step (3 * (k + 1)) dblProg ⟨1, d1⟩ = .next ⟨2, d2⟩ := by
-    dsimp only [step, dblProg, List.getElem?_cons_zero, List.getElem?_cons_succ, Op.eval, d1, d2]
-    rw [show d1.regs 0 = 2 from by simp only [d1, Data.set_regs, Function.update_self]]
-    rfl
-  have h23 : step (3 * (k + 1)) dblProg ⟨2, d2⟩ = .next ⟨3, d2.set 0 (x.val + x.val)⟩ := by
-    dsimp only [step, dblProg, List.getElem?_cons_zero, List.getElem?_cons_succ, Op.eval, Op.bin,
-      StandardOp.eval, BinOp.eval, Function.comp_def, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Data.put, Bind.bind, Option.bind]
-    have hr0 : d2.regs 0 = x.val := by update_simp [d2]
-    simp only [hr0, hlt, ↓reduceIte]
-  have hrun : WordRAM.run (3 * (k + 1)) dblProg 4 (.init [k, x.val]) = some (dblOp k x, 4) := by
-    simp only [run, State.init, h01, h12, h23]
-    rfl
-  exact ⟨4, le_trans (by decide : 4 ≤ 8)
-    (Nat.pow_le_pow_right Nat.two_pos (by omega : 3 ≤ 3 * (k + 1))),
-    WordRAM.Executes.of_run hrun⟩
-
-private theorem dblFamily_compat_ok :
-    ∀ j : Fin 1, LookupTableCompatible (![dblOp] j) :=
-  Fin.forall_fin_one.mpr ⟨3, by decide, 2, dblProg, dblProg_not_readsWidth, dblProg_eval⟩
-
-private abbrev dblFamily : MixedOpFamily where
-  qCompat := 1
-  qFriendly := 0
-  compat := ![dblOp]
-  friendly := Fin.elim0
-  compat_ok := dblFamily_compat_ok
-  friendly_ok j := j.elim0
-
-private theorem dblSubCode_initParams_inj : Function.Injective ![ (3 : Fin 4) ] := by
-  intro a b _
-  fin_cases a
-  fin_cases b
-  rfl
-
-private abbrev dblSubCode :
-    Resizable.SubroutineCode (dblFamily.toBasis .standard none none) 4 1 where
-  baseReg := 0
-  initParams := ⟨![3], dblSubCode_initParams_inj⟩
-  input := ![false, true, true, false]
-  input_baseReg_false := rfl
-  initCode := .op (.copy 0 3)
-  code := .seq (.op (.alu (.inr 0) 2 ![1, 2])) (.seq (.grow 3) (.op (.store 3 2)))
-
-private abbrev dblSpec : StateTransitionSpec where
-  State := ℕ
-  Op := Unit
-  Result _ := ℕ
-  valid _ _ := True
-  step s _ s' a := s' = s + 1 ∧ a = 2
-
-private theorem dbl_initAbove {w base' : ℕ} (hfit : Fits w base') {x₀ : RData 4}
-    (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base')
-    (hpar : ∀ j, x₀.regs (dblSubCode.initParams j) = ![base'] j) :
-    ∃ y : RData 4, RDemonicExecAbove base' w (base' + 0)
-        (capRSubroutine 1 1 dblSubCode).initCode x₀ 1 (· = y) ∧
-      (y.Bounded w ∧ y.frontier = base' + 0 ∧ y.regs 0 = base') ∧ 0 ≤ 0 := by
-  have hp0 : x₀.regs 3 = base' := hpar 0
-  exact ⟨x₀.set 0 (x₀.regs 3), RDemonicExecAbove.op (by omega) (by omega) trivial rfl rfl,
-    ⟨hx₀.set (hp0 ▸ hfit), hfr₀, by simp only [RData.set, Function.update_self, hp0]⟩, le_rfl⟩
-
-private theorem dbl_alu_step {w base' s : ℕ} {x : RData 4} (hw2 : Fits w 2)
-    (hfr : x.frontier = base' + s) (harg : x.regs 1 = 1 ∧ x.regs 2 = 1) :
-    RDemonicExecAbove base' w (base' + (s + 1))
-      (.op (capMixedOp 1 1 (.alu (B := dblFamily.toBasis .standard none none) (.inr 0) 2
-        ![1, 2]))) x 1 (· = x.set 2 2) := by
-  refine RDemonicExecAbove.op (by omega) (by omega) trivial ?_ rfl
-  change (dblFamily.toBasis .standard (some 1) (some 1)).interp w (.inr 0)
-      (x.regs ∘ ![1, 2]) >>= RData.put w x 2 = some (x.set 2 2)
-  have h0 : x.regs (![(1 : Fin 4), 2] 0) = 1 := harg.1
-  have h1 : x.regs (![(1 : Fin 4), 2] 1) = 1 := harg.2
-  rw [show (dblFamily.toBasis .standard (some 1) (some 1)).interp w (.inr 0)
-      (x.regs ∘ ![1, 2]) = some 2 from by
-    dsimp only [dblFamily, MixedOpFamily.toBasis, extendBitOps, Function.comp_apply]
-    rw [show (0 : Fin (1 + 0)) = Fin.castAdd 0 (0 : Fin 1) from rfl]
-    simp only [Fin.addCases_left, Option.all_some, decide_eq_true_eq, h0, h1]
-    split_ifs with hc
-    · simp only [Matrix.cons_val_zero, dblOp]
-    · exact absurd ⟨le_rfl, by decide⟩ hc]
-  simp only [Bind.bind, Option.bind, RData.put, hw2, ↓reduceIte]
-
-private theorem dbl_grow_store_step {w base' s : ℕ} {x x1 : RData 4}
-    (hbd : x.Bounded w) (hx_fr : x.frontier = base' + s) (hx1_fr : x1.frontier = base' + s)
-    (hx1_mem : x1.mem = x.mem) (hx1_r2 : x1.regs 2 = 2) (hfit : Fits w (base' + (s + 1))) :
-    RDemonicExecAbove (B := dblFamily.toBasis .standard (some 1) (some 1)) base' w
-      (base' + (s + 1)) (.seq (.grow 3) (.op (.store 3 2))) x1 2
-      (· = ⟨Function.update x1.regs 3 (base' + s),
-        fun a => if a = base' + s then 2 else x.mem a, base' + s + 1⟩) := by
-  have hgrow : RDemonicExecAbove (B := dblFamily.toBasis .standard (some 1) (some 1)) base' w
-      (base' + (s + 1)) (.grow 3) x1 1 (fun z => ∃ m, DemonicGrow w x1.frontier 1 x1.mem m ∧
-        z = ⟨Function.update x1.regs 3 x1.frontier, m, x1.frontier + 1⟩) :=
-    RDemonicExecAbove.grow (by omega) (by omega) (hx1_fr ▸ hfit) fun m hm => ⟨m, hm, rfl⟩
-  refine hgrow.seq (T₂ := 1) fun z ⟨m, hm, hz⟩ => ?_
-  subst hz
-  let x2 : RData 4 := ⟨Function.update x1.regs 3 x1.frontier, m, x1.frontier + 1⟩
-  have hx2_r3 : x2.regs 3 = base' + s := by simp only [x2, Function.update_self, hx1_fr]
-  have hx2_r2 : x2.regs 2 = 2 := by
-    dsimp only [x2]
-    rw [Function.update_of_ne (by decide), hx1_r2]
-  have hst := RDemonicExecAbove.store (B := dblFamily.toBasis .standard (some 1) (some 1))
-    (base' := base') (w := w) (L_peak := base' + (s + 1)) (x := x2) 3 2
-    (show x1.frontier + 1 ≤ base' + (s + 1) from by omega)
-    (hx2_r3 ▸ show base' + s < x1.frontier + 1 from by omega) (hx2_r3 ▸ Nat.le_add_right base' s)
-  refine hst.mono le_rfl fun _ hu => hu.trans (RData.ext
-    (by simp only [RData.write, x2, hx1_fr]) (funext fun a => ?_)
-    (by simp only [RData.write, x2, hx1_fr]))
-  simp only [RData.write, Function.update_apply, hx2_r3, hx2_r2]
-  split_ifs with ha
-  · rfl
-  · rcases lt_or_gt_of_ne ha with hlt | hgt
-    · exact (hm.1 a (hx1_fr ▸ hlt)).trans (congrFun hx1_mem a)
-    · exact (hm.2.2 a (hx1_fr ▸ hgt)).trans (hbd.zero_above (by
-        rw [hx_fr]
-        omega)).symm
-
-private theorem dbl_stepAbove {w base' : ℕ} (hw2 : Fits w 2) {s : ℕ} {x : RData 4}
-    (hrep : x.Bounded w ∧ x.frontier = base' + s ∧ x.regs 0 = base')
-    (harg : x.regs 1 = 1 ∧ x.regs 2 = 1) (hfit : Fits w (base' + (s + 1))) :
-    ∃ (y : RData 4) (s' a n : ℕ),
-      RDemonicExecAbove base' w (base' + (s + 1)) (capRSubroutine 1 1 dblSubCode).code x n
-          (· = y) ∧
-        (s' = s + 1 ∧ a = 2) ∧ some (y.regs 2) = some a ∧
-        (y.Bounded w ∧ y.frontier = base' + s' ∧ y.regs 0 = base') ∧ n + 0 ≤ 3 + 0 := by
-  obtain ⟨hbd, hfr, hr0⟩ := hrep
-  let x1 := x.set 2 2
-  have hbd1 : x1.Bounded w := hbd.set hw2
-  have hx1_r2 : x1.regs 2 = 2 := by simp only [x1, RData.set, Function.update_self]
-  let yMem : ℕ → ℕ := fun a => if a = base' + s then 2 else x.mem a
-  let y : RData 4 := ⟨Function.update x1.regs 3 (base' + s), yMem, base' + s + 1⟩
-  have he23 := dbl_grow_store_step (x1 := x1) hbd hfr hfr rfl hx1_r2 hfit
-  have hy_bd : y.Bounded w := by
-    refine ⟨⟨fun i => ?_, fun a => ?_⟩, hfit, fun a ha => ?_⟩
-    · dsimp only [y, RData.toData]
-      by_cases hi : i = 3
-      · rw [hi, Function.update_self]
-        fits
-      · simpa only [Function.update_of_ne hi] using hbd1.regs_fits i
-    · dsimp only [y, yMem, RData.toData]
-      split_ifs
-      · exact hw2
-      · exact hbd.mem_fits a
-    · dsimp only [y, yMem, RData.toData] at ha ⊢
-      rw [ite_eq_right_iff.mpr (fun heq => by omega)]
-      exact hbd.zero_above (by omega)
-  exact ⟨y, s + 1, 2, 3, (dbl_alu_step hw2 hfr harg).seq_eq he23, ⟨rfl, rfl⟩, rfl,
-    ⟨hy_bd, Nat.add_assoc base' s 1, by
-      dsimp only [y, x1, RData.set]
-      update_simp
-      exact hr0⟩, le_rfl⟩
-
-private theorem dblDetImpl_frontier_le {w base' s : ℕ} {x : RData 4}
-    (h : x.Bounded w ∧ x.frontier = base' + s ∧ x.regs 0 = base') :
-    base' ≤ x.frontier ∧ x.frontier ≤ base' + s ∧ x.regs 0 = base' :=
-  ⟨by omega, by omega, h.2.2⟩
-
-private theorem dblDetImpl_arguments_fit {w : ℕ} (hw2 : Fits w 2)
-    (_s : ℕ) (_o : Unit) (_ : True) (i : Fin 4) :
-    (capRSubroutine 1 1 dblSubCode).input i = true → Fits w (![0, 1, 1, 0] i) := by
-  intro hi
-  fin_cases i
-  · contradiction
-  · exact (by fits : Fits w 1)
-  · exact (by fits : Fits w 1)
-  · contradiction
-
-private noncomputable def dblDetImpl (w base' : ℕ) (hw2 : Fits w 2) (hfit : Fits w base') :
-    Resizable.StateTransitionImpl (capRSubroutine 1 1 dblSubCode) dblSpec w base' ![base'] 0 where
-  spaceBound s := s
-  peakSpaceBound s _ := s + 1
-  initTime := 1
-  charge _ _ := 3
-  rep s x := x.Bounded w ∧ x.frontier = base' + s ∧ x.regs 0 = base'
-  encode _ := ![0, 1, 1, 0]
-  argMatch _ regs := regs 1 = 1 ∧ regs 2 = 1
-  decode _ regs := some (regs 2)
-  bounded h := h.1
-  frontier_le := dblDetImpl_frontier_le
-  rep_supported := fun hreg hfr _ hx ⟨_, hfrx, hr0⟩ =>
-    ⟨hx, hfr.trans hfrx, (hreg 0 rfl).trans hr0⟩
-  potential_supported _ _ _ _ := rfl
-  arguments_fit := fun {s} => dblDetImpl_arguments_fit hw2 s
-  encode_matches _ _ := ⟨rfl, rfl⟩
-  init_exec := fun hx₀ hfr₀ hpar _ =>
-    let ⟨y, he, hr, hp⟩ := dbl_initAbove hfit hx₀ hfr₀ hpar
-    ⟨y, he.toRDemonicExec, hr, hp, rdemonicExecAbove_mem_agree he⟩
-  step_exec := fun _o hrep _ harg hfitp =>
-    let ⟨y, s', a, n, he, hst, hdec, hr', ham⟩ := dbl_stepAbove hw2 hrep harg hfitp
-    ⟨y, s', a, n, he.toRDemonicExec, hst, hdec, hr', rdemonicExecAbove_mem_agree he, ham⟩
-
-private theorem dblSub_not_rw :
-    ¬dblSubCode.initCode.ReadsWidth ∧ ¬dblSubCode.code.ReadsWidth :=
-  ⟨by simp only [RCode.ReadsWidth, Op.ReadsWidth, not_false_eq_true], by
-    simp only [RCode.ReadsWidth, Op.ReadsWidth, MixedOpFamily.toBasis, extendBitOps, not_or,
-      not_false_eq_true, and_self]⟩
-
-private noncomputable def initDataFor {r n : ℕ} (p : Fin n ↪ Fin r) (par : Fin n → ℕ)
-    (mem : ℕ → ℕ) (base : ℕ) : RData r :=
-  ⟨Function.extend p par (fun _ => 0), mem, base⟩
-
-private theorem initDataFor_bounded {r n w : ℕ} (p : Fin n ↪ Fin r) (par : Fin n → ℕ)
-    (mem : ℕ → ℕ) (base : ℕ) (hpar : ∀ j, Fits w (par j))
-    (hmem : ∀ a, Fits w (mem a)) (hz : ∀ a ≥ base, mem a = 0) (hfr : Fits w base) :
-    (initDataFor p par mem base).Bounded w := by
-  refine ⟨⟨fun i => ?_, hmem⟩, hfr, hz⟩
-  dsimp only [initDataFor, RData.toData]
-  by_cases hi : ∃ j, p j = i
-  · obtain ⟨j, rfl⟩ := hi
-    rw [p.injective.extend_apply]
-    exact hpar j
-  · rw [Function.extend_apply' _ _ _ hi]
-    exact fits_zero w
-
-private theorem dblRun_step {rAux w base b : ℕ} (hw2 : Fits w 2) (hfit_b : Fits w b)
-    (hfit_base : Fits w base) {P' : Resizable.SubroutineCode .standard (4 + rAux) 4}
-    (C' : Resizable.StateTransitionImpl P' dblSpec w base (Fin.append ![b] ![1, 1, w]) 0)
-    (hdec_eq : C'.decode = fun o regs => (dblDetImpl w b hw2 hfit_b).decode o
-      (regs ∘ Fin.castAdd rAux))
-    (mem₀ : ℕ → ℕ) (hmem : ∀ a, Fits w (mem₀ a)) (hz : ∀ a ≥ base, mem₀ a = 0)
-    (hfit_init : Fits w (base + C'.spaceBound 0))
-    (hfit_pk : Fits w (base + C'.peakSpaceBound 0 ())) :
-    ∃ y : RData (4 + rAux), C'.decode () y.regs = some 2 ∧ y.regs (Fin.castAdd rAux 2) = 2 ∧
-      (∀ addr < base, y.mem addr = mem₀ addr) ∧ C'.rep 1 y := by
-  let par := Fin.append ![b] ![1, 1, w]
-  let x₀ := initDataFor P'.initParams par mem₀ base
-  have h1 : Fits w 1 := by fits
-  have hx₀ : x₀.Bounded w := initDataFor_bounded P'.initParams par mem₀ base (fun j => by
-    fin_cases j
-    · exact hfit_b
-    · exact h1
-    · exact h1
-    · exact Nat.lt_two_pow_self) hmem hz hfit_base
-  have hpar₀ : ∀ j, x₀.regs (P'.initParams j) = par j := fun j =>
-    P'.initParams.injective.extend_apply par (fun _ => 0) j
-  obtain ⟨x₁, _, hrep₁, _, hm₁⟩ := C'.init_exec hx₀ rfl hpar₀ hfit_init
-  let x₁' := P'.prepare C'.encode () x₁
-  have hx₁' : x₁'.Bounded w :=
-    P'.prepare_bounded (C'.bounded hrep₁) (fun i hi => C'.arguments_fit (s := 0) () trivial i hi)
-  have hrep₁' : C'.rep 0 x₁' :=
-    C'.rep_supported (fun _ hi => P'.prepare_regs_of_not_input hi () x₁) rfl
-      (fun _ _ _ => rfl) hx₁' hrep₁
-  obtain ⟨y, s', _, _, _, hst, hdec, hrep', hm₂, _⟩ :=
-    C'.step_exec () hrep₁' trivial (C'.encode_matches () x₁.regs) hfit_pk
-  rw [hst.2] at hdec
-  rw [hst.1] at hrep'
-  have hreg2 : y.regs (Fin.castAdd rAux 2) = 2 := by
-    have h := hdec
-    rw [hdec_eq] at h
-    exact Option.some.inj h
-  exact ⟨y, hdec, hreg2, fun a ha => (hm₂ a ha).trans (hm₁ a ha), hrep'⟩
-
-private example :
-    ∃ (rAux K K_init : ℕ) (tabW extra build : ℕ → ℕ → ℕ)
-      (P' : Resizable.SubroutineCode .standard (4 + rAux) 4) (w : ℕ)
-      (C' : Resizable.StateTransitionImpl P' dblSpec w 1
-        (Fin.append ![1 + tabW 1 1] ![1, 1, w]) 0),
-      (¬P'.initCode.ReadsWidth ∧ ¬P'.code.ReadsWidth) ∧ tabW 1 1 ≤ extra 1 1 ∧
-      C'.initTime ≤ K * 1 + build 1 1 + K_init * extra 1 1 ∧
-      ∃ y : RData (4 + rAux), C'.decode () y.regs = some 2 ∧
-        y.regs (Fin.castAdd rAux 2) = 2 ∧ y.mem 0 = 77 := by
-  obtain ⟨rAux, aMax, _, wMin, K, _, K_init, tabW, extra, build, P', _, _, _, hnw1, hnw2, hbd,
-    helim⟩ := elimMixed_resizableStateTransition dblFamily dblSubCode (ε := 1) one_pos
-  let w := max (max 7 wMin) (max (aMax * 1) (extra 1 1 + 4))
-  have hw7 : 7 ≤ w := (le_max_left 7 wMin).trans (le_max_left _ _)
-  have hw2 : Fits w 2 := by fits
-  have hfit_1 : Fits w 1 := by fits
-  have htab : tabW 1 1 ≤ extra 1 1 := (hbd 1 1).1
-  have hfit : Fits w (1 + 0 + extra 1 1) := by fits
-  have hfit_b : Fits w (1 + tabW 1 1) := by fits
-  let C := dblDetImpl w (1 + tabW 1 1) hw2 hfit_b
-  obtain ⟨C', hsp, hpk, _, hit, _, _, _, hdec_eq, _⟩ := helim (base := 1) (Lc := 1) (Lf := 1) C
-    (by omega) (fun hx hf hp _ => dbl_initAbove hfit_b hx hf hp)
-    (fun o hr _ ha hf => dbl_stepAbove hw2 hr ha hf)
-  let mem₀ : ℕ → ℕ := fun a => if a = 0 then 77 else 0
-  have hfit_pk : Fits w (1 + (tabW 1 1 + 1)) := by fits
-  obtain ⟨y, hy1, hy2, hym, _⟩ := dblRun_step hw2 hfit_b hfit_1 C' hdec_eq mem₀
-    (fun a => by
-      dsimp only [mem₀]
-      split_ifs <;> fits)
-    (fun _ ha => ite_eq_right_iff.mpr fun h => by omega)
-    (by simpa only [hsp, C, dblDetImpl, add_assoc] using hfit)
-    (by simpa only [hpk, C, dblDetImpl] using hfit_pk)
-  exact ⟨rAux, K, K_init, tabW, extra, build, P', w, C',
-    ⟨hnw1 dblSub_not_rw.1, hnw2 dblSub_not_rw.2⟩, htab, hit, y, hy1, hy2, hym 0 (by decide)⟩
-
-private example :
-    ∃ (rAux K K_init : ℕ) (tabW extra build : ℕ → ℕ → ℕ)
-      (P' : Resizable.SubroutineCode .standard (4 + rAux) 4) (w : ℕ)
-      (C' : Resizable.StateTransitionImpl P' dblSpec w 0 (Fin.append ![0] ![1, 1, w]) 0),
-      (¬P'.initCode.ReadsWidth ∧ ¬P'.code.ReadsWidth) ∧ tabW 1 1 ≤ extra 1 1 ∧
-      C'.initTime ≤ K * 1 + build 1 1 + K_init * extra 1 1 ∧
-      ∃ y : RData (4 + rAux), C'.decode () y.regs = some 2 ∧
-        y.regs (Fin.castAdd rAux 2) = 2 ∧ y.frontier ≤ tabW 1 1 + 1 := by
-  obtain ⟨rAux, aMax, _, wMin, K, _, K_init, tabW, extra, build, P', _, _, _, hnw1, hnw2, hbd,
-    helim⟩ := elimMixed_resizableStateTransition_reloc_zero dblFamily dblSubCode
-      (ε := 1) one_pos
-  let w := max (max 7 wMin) (max (aMax * 1) (extra 1 1 + 3))
-  have hw7 : 7 ≤ w := (le_max_left 7 wMin).trans (le_max_left _ _)
-  have hw2 : Fits w 2 := by fits
-  have htab : tabW 1 1 ≤ extra 1 1 := (hbd 1 1).1
-  have hfit : Fits w (0 + extra 1 1) := by fits
-  let C := dblDetImpl w 0 hw2 (fits_zero w)
-  obtain ⟨C', hsp, hpk, hfr, hit, _, _, _, hdec_eq, _⟩ := helim (Lc := 1) (Lf := 1) C (by omega)
-  have hfit_pk : Fits w (0 + (tabW 1 1 + 1)) := by fits
-  obtain ⟨y, hy1, hy2, _, hrep'⟩ := dblRun_step hw2 (fits_zero w) (fits_zero w) C'
-    hdec_eq (fun _ => 0) (fun _ => fits_zero w) (fun _ _ => rfl)
-    (by simpa only [hsp, zero_add, C, dblDetImpl] using hfit)
-    (by simpa only [hpk, C, dblDetImpl] using hfit_pk)
-  exact ⟨rAux, K, K_init, tabW, extra, build, P', w, C',
-    ⟨hnw1 dblSub_not_rw.1, hnw2 dblSub_not_rw.2⟩, htab, hit, y, hy1, hy2, by
-      have hyfr := hfr 1 y hrep'
-      simpa only [C, dblDetImpl] using hyfr⟩
-
-end NonVacuity
 
 end Cslib.DataStructure.WordRAM.FourRussians
