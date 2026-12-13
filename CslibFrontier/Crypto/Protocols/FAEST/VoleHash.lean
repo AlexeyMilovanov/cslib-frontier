@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Probability.HashFamily.Polynomial
+import CslibFrontier.Probability.HashFamily.Transport
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import Mathlib.Tactic.Positivity
@@ -565,29 +566,6 @@ private theorem toOuterMeasure_le_of_twoBranch_fibers
       mul_left_comm,
       ENNReal.mul_inv_cancel (Nat.cast_pos.mpr hgood).ne' (ENNReal.natCast_ne_top _), mul_one]
 
-private theorem isUniversalHash_add_tail {ι X Y : Type} [AddCommGroup Y] {μ : PMF ι}
-    {core : ι → X → Y} {ε : ℝ≥0∞} (haxu : IsDeltaUniversalHash μ core ε) :
-    IsUniversalHash μ (fun k (p : X × Y) => core k p.1 + p.2) ε := by
-  intro x y hxy
-  by_cases hx1 : x.1 = y.1
-  · have hx2 : x.2 ≠ y.2 := fun h2 => hxy (Prod.ext hx1 h2)
-    have hempty : {k : ι | core k x.1 + x.2 = core k y.1 + y.2} = ∅ := by
-      ext k
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, hx1]
-      exact fun h => hx2 (add_left_cancel h)
-    rw [hempty, PMF.toOuterMeasure_apply]
-    simp only [Set.indicator_empty, tsum_zero, zero_le]
-  · have heq : {k : ι | core k x.1 + x.2 = core k y.1 + y.2} =
-        {k : ι | core k x.1 - core k y.1 = y.2 - x.2} := by
-      ext k
-      simp only [Set.mem_ofPred_eq]
-      exact ⟨fun h => sub_eq_sub_iff_add_eq_add.mpr (by
-          rw [add_comm y.2]
-          simpa only [add_comm] using h),
-        fun h => by simpa only [add_comm] using sub_eq_sub_iff_add_eq_add.mp h⟩
-    rw [heq]
-    exact haxu x.1 y.1 hx1 (y.2 - x.2)
-
 /-! ### 4. Exact, Single-Block, Spec, and Scaled AXU / Universality Bounds for `voleHash` -/
 
 /-- **Exact two-branch AXU theorem for `voleHashCore`**:
@@ -793,7 +771,7 @@ theorem voleHash_isUniversalHash_of_axu
       (voleHashCore (lHat := lHat) enc₁ enc₂ emb trunc) ε) :
     IsUniversalHash (PMF.uniformOfFintype (VoleHashKey F₁ F₂))
       (voleHash (lHat := lHat) enc₁ enc₂ emb trunc) ε :=
-  isUniversalHash_add_tail haxu
+  haxu.isUniversalHash_add_tail
 
 /-- **Tight bounded-width universality of full `voleHash` (`lHat ≤ 2 ^ 13`)**: achieves the sharp
 bound `(2 ^ (p.lambdaBits + p.tailBitsB))⁻¹ + (2 ^ (p.lambdaBits + 51))⁻¹`. -/
@@ -975,7 +953,7 @@ theorem zkHashEval_isUniversalHash {F₁ F₂ : Type} [Field F₁]
     funext k p
     exact zkHashEval_eq_coeffPolyHash emb k.r0 k.r1 k.s k.t p.1 p.2
   rw [heq]
-  exact isUniversalHash_add_tail (zkHashCore_isDeltaUniversalHash_exact emb hemb n)
+  exact (zkHashCore_isDeltaUniversalHash_exact emb hemb n).isUniversalHash_add_tail
 
 /-- Extension-field `leafHash`: `u * emb(x0) + x1` over `E` (e.g. `GF(2^{3λ})`). -/
 @[expose] def leafHash {F E : Type} [AddCommGroup F] [Field E] (emb : F →+ E)
@@ -1004,6 +982,6 @@ theorem leafHash_isUniversalHash {F E : Type} [AddCommGroup F] [Field E] [Fintyp
           fun h => by rw [h, mul_assoc, inv_mul_cancel₀ ha, mul_one]⟩
       rw [hset, Finset.card_singleton]
     simpa only [Nat.cast_one, one_div] using hcard
-  exact isUniversalHash_add_tail haxu
+  exact haxu.isUniversalHash_add_tail
 
 end Cslib.Crypto.FAEST

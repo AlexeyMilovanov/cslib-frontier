@@ -28,6 +28,8 @@ For a smaller modulus, a union bound counts the possible source differences.
 
 * `Cslib.Probability.IsDeltaUniversalHash.postcompose`: an injective additive map on digests
   preserves `ε`-Δ-universality.
+* `Cslib.Probability.IsDeltaUniversalHash.isUniversalHash_add_tail`: adding an unhashed blinding
+  tail lifts an `ε`-Δ-universal hash into an `ε`-universal hash.
 * `Cslib.Probability.IsDeltaUniversalHash.zmod_cast`: a sufficiently large target modulus
   preserves `ε`-Δ-universality when canonical residues are reinterpreted in it.
 * `Cslib.Probability.IsDeltaUniversalHash.zmod_cast_bound` and
@@ -52,6 +54,26 @@ theorem postcompose (hh : IsDeltaUniversalHash seed hash ε) (f : Y →+ Z)
   · obtain ⟨d', rfl⟩ := hd
     simpa only [← map_sub, hf.eq_iff] using hh x x' hx d'
   · simp [← map_sub, not_exists.mp hd]
+
+/-- Adding an unhashed blinding tail `p.2` lifts any `ε`-Δ-universal core into an `ε`-universal
+hash `(x, tail) ↦ core k x + tail` over a commutative additive group. -/
+theorem isUniversalHash_add_tail {ι X Y : Type*} [AddCommGroup Y] {seed : PMF ι}
+    {core : ι → X → Y} {ε : ℝ≥0∞} (haxu : IsDeltaUniversalHash seed core ε) :
+    IsUniversalHash seed (fun k (p : X × Y) => core k p.1 + p.2) ε := by
+  intro x y hxy
+  by_cases hx1 : x.1 = y.1
+  · have hx2 : x.2 ≠ y.2 := fun h2 => hxy (Prod.ext hx1 h2)
+    have hempty : {k : ι | core k x.1 + x.2 = core k y.1 + y.2} = ∅ := by
+      ext k
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, hx1]
+      exact fun h => hx2 (add_left_cancel h)
+    simp [hempty]
+  · have heq : {k : ι | core k x.1 + x.2 = core k y.1 + y.2} =
+        {k : ι | core k x.1 - core k y.1 = y.2 - x.2} := by
+      ext k
+      simp only [Set.mem_ofPred_eq, sub_eq_sub_iff_add_eq_add, add_comm y.2]
+    rw [heq]
+    exact haxu x.1 y.1 hx1 (y.2 - x.2)
 
 private theorem intCast_val_sub {p q : ℕ} (a b : ZMod p) :
     (((a.val : ℤ) - b.val : ℤ) : ZMod q) = (a.val : ZMod q) - b.val := by

@@ -573,20 +573,9 @@ theorem isUniversalHash_polyHashMod {p N : ℕ} [Fact p.Prime] [NeZero N]
   have hdegree : (((ℓ - 1 : ℕ) : ℝ≥0∞) + 1) = (ℓ : ℝ≥0∞) := by
     rw [← Nat.cast_add_one, Nat.sub_add_cancel hℓ]
   rw [hdegree, ZMod.card p] at h
-  have hbound := h.zmod_cast_div hNp
-  by_cases hp : (encode m).1 = (encode m').1
-  · have hlast : (encode m).2 ≠ (encode m').2 := fun h => hne (hinj (Prod.ext hp h))
-    have he : {k : ZMod p | polyHashMod k m.val = polyHashMod k m'.val} = ∅ := by
-      ext k
-      simp [heval, hp, hlast]
-    simp [he]
-  · refine ((PMF.uniformOfFintype (ZMod p)).toOuterMeasure.mono ?_).trans
-      (hbound _ _ hp ((encode m').2 - (encode m).2))
-    intro k hk
-    simp only [Set.mem_ofPred_eq, heval] at hk
-    change (ZMod.cast (k * (encode m).1.val.eval k) : ZMod N) -
-      ZMod.cast (k * (encode m').1.val.eval k) = (encode m').2 - (encode m).2
-    rwa [sub_eq_sub_iff_add_eq_add, add_comm (encode m').2]
+  simpa only [heval] using
+    (h.zmod_cast_div hNp).isUniversalHash_add_tail (encode m) (encode m')
+      (fun heq => hne (hinj heq))
 
 /-- Boneh and Shoup's `Hpoly` fails `ε`-difference universality for every `ε < 1` as soon
 as one-block messages are allowed ([BonehShoup2023], v0.6, Section 7.4, p. 269). The hashes of

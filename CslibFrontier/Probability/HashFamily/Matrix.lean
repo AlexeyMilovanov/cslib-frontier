@@ -40,7 +40,7 @@ namespace Cslib.Probability
 
 open scoped Matrix ENNReal
 
-variable {ι κ F : Type} [Fintype ι] [Fintype κ] [Field F] [Fintype F]
+variable {ι κ F : Type*} [Fintype ι] [Fintype κ] [Field F] [Fintype F]
   [DecidableEq ι] [DecidableEq κ]
 
 /-- A uniform finite-field matrix sends a fixed nonzero vector to a uniform vector. -/
