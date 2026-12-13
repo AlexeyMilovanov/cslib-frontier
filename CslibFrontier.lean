@@ -544,6 +544,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.St
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BerkowitzDeterminant
 public import CslibFrontier.Algorithms.PlantedClique.Directional
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Budget
+public import CslibFrontier.Computability.Complexity.Problems.Unification.Hardness
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 public import CslibFrontier.Crypto.Protocols.UC.JointState
 public import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence.PolyTime
@@ -8177,6 +8178,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Selection
 public import CslibFrontier.Computability.Circuit.Inputization
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.InputProgram
 public import CslibFrontier.Foundations.Combinatorics.Expander.Replacement
+public import CslibFrontier.Computability.Complexity.Problems.Unification
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.SeparationWitnesses
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Foundations.FieldTheory.FiniteOfFiniteType

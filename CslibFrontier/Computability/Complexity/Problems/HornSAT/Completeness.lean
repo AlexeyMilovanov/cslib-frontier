@@ -12,22 +12,14 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue
-import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Circuit.Encoding.MapOp
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue.Completeness
 import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Layout
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.List.GetD
 
 /-!
 # Logspace `P`-completeness of `HornSAT` and `DualHornSAT`
@@ -92,6 +84,8 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 
 namespace HornSAT
 
+open MonotoneCircuitValueInstance
+
 /-- Clauses encoding one monotone gate (read in the De Morgan basis) at output wire `w`. -/
 private def gateClausesOf (w : ℕ) (g : Boolean.Op × List ℕ) : CNF ℕ :=
   if decide (g.1 = .const false) then [[(w, false)]]
@@ -117,7 +111,7 @@ at wire `w = x.arity + j` is encoded by `[(w, b)]` for `.const b`, `[(a, false),
 (w, true)]` for `.and a b`, and `[(a, false), (w, true)]`, `[(b, false), (w, true)]` for `.or a b`,
 and the output wire is denied by `[(out, false)]`. -/
 @[expose] def mcvToHornCNF (x : MonotoneCircuitValueInstance) : CNF ℕ :=
-  (((x.circuit.mapOp Monotone.toDeMorgan).code.1.zipIdx x.arity).flatMap fun
+  ((x.gateList.zipIdx x.arity).flatMap fun
       | ((.const b, _), w) => [[(w, b)]]
       | ((.and, args), w) => [[(args.getD 0 0, false), (args.getD 1 0, false), (w, true)]]
       | ((.or, args), w) =>
@@ -128,7 +122,7 @@ and the output wire is denied by `[(out, false)]`. -/
 
 private theorem mcvToHornCNF_eq_parts (x : MonotoneCircuitValueInstance) :
     mcvToHornCNF x =
-      gateClauses x.arity (x.circuit.mapOp Monotone.toDeMorgan).code.1 ++
+      gateClauses x.arity x.gateList ++
         [[((x.circuit.outputs 0).toNat, false)]] ++
         inputClauses (List.ofFn x.input) := by
   unfold mcvToHornCNF gateClauses inputClauses
@@ -182,16 +176,7 @@ theorem mcvToHornCNF_mem_HornSAT_iff (x : MonotoneCircuitValueInstance) :
   change (mcvToHornCNF x).IsHorn ∧ (mcvToHornCNF x).Satisfiable ↔ _
   rw [and_iff_right (isHorn_mcvToHornCNF x), mcvToHornCNF_eq_parts]
   set p := x.circuit.program
-  set gates := (x.circuit.mapOp Monotone.toDeMorgan).code.1
   set tr := p.trace Monotone.interpretation x.input
-  have hgates_len : gates.length = x.circuit.size := Circuit.length_code_fst _
-  have hgates_get (k : Fin x.circuit.size) :
-      gates[k.val]'(hgates_len.symm ▸ k.isLt) =
-        (Monotone.toDeMorgan (p.lines k).op, List.ofFn fun a => ((p.lines k).wires a).toNat) := by
-    simp only [gates, congrArg Prod.fst (Circuit.code_mapOp Monotone.toDeMorgan x.circuit),
-      Circuit.code, Program.code_eq_ofFn_lines, List.map_ofFn, Function.comp_def,
-      List.getElem_ofFn, Line.code]
-    rfl
   have hgate_ok (op : Monotone.Op) (args : Fin (Monotone.signature.Arity op) → ℕ)
       (w : ℕ) (σ : ℕ → Bool) :
       (∀ cl ∈ gateClausesOf w (Monotone.toDeMorgan op, List.ofFn args), cl.eval σ = true) ↔
@@ -214,7 +199,7 @@ theorem mcvToHornCNF_mem_HornSAT_iff (x : MonotoneCircuitValueInstance) :
           [((List.ofFn args).getD 1 0, false), (w, true)]], _) ↔ _
       simp [Clause.eval, Literal.eval]
       grind
-  change (gateClauses x.arity gates ++ [[((x.circuit.outputs 0).toNat, false)]] ++
+  change (gateClauses x.arity x.gateList ++ [[((x.circuit.outputs 0).toNat, false)]] ++
       inputClauses (List.ofFn x.input)).Satisfiable ↔ tr (x.circuit.outputs 0) ≠ true
   constructor
   · rintro ⟨σ, hσ⟩ htrue
@@ -231,7 +216,8 @@ theorem mcvToHornCNF_mem_HornSAT_iff (x : MonotoneCircuitValueInstance) :
           have hcl := (hgate_ok (p.lines k).op (fun a => ((p.lines k).wires a).toNat)
             (x.arity + k.val) σ).mp fun cl hcl =>
               hgates cl (List.mem_flatMap.mpr ⟨(_, x.arity + k.val),
-                List.mem_iff_getElem.mpr ⟨k.val, by simp [hgates_len], by simp [hgates_get k]⟩,
+                List.mem_iff_getElem.mpr ⟨k.val, by simp [x.gateList_length],
+                  by simp [x.getElem_gateList k, p]⟩,
                 hcl⟩)
           rw [show tr (.gate k) = _ from p.trace_gate _ _ k] at htk
           rcases hline : p.lines k with ⟨op, ws⟩
@@ -243,25 +229,23 @@ theorem mcvToHornCNF_mem_HornSAT_iff (x : MonotoneCircuitValueInstance) :
           | or => exact hcl ((Bool.or_eq_true_iff.mp htk).imp (ih 0) (ih 1))
     simpa [Clause.eval, Literal.eval, hmono _ htrue] using hout_cl _ (List.mem_singleton_self _)
   · intro hfalse
-    let val (w : ℕ) : Bool :=
-      (List.ofFn x.input ++ List.ofFn (p.eval Monotone.interpretation x.input)).getD w false
-    have hval (w : Wire x.arity x.circuit.size) : val w.toNat = tr w :=
-      Wire.getD_append_toNat x.input (p.eval Monotone.interpretation x.input) false w
-    refine ⟨val, ?_⟩
+    have hval (w : Wire x.arity x.circuit.size) : x.trace w.toNat = tr w := x.trace_toNat w
+    refine ⟨x.trace, ?_⟩
     simp only [CNF.eval_append, Bool.and_eq_true, CNF.eval_eq_true_iff]
     refine ⟨⟨fun cl hcl => ?_, fun cl hcl => ?_⟩, fun cl hcl => ?_⟩
     · obtain ⟨⟨g, w⟩, hgw, hclg⟩ := List.mem_flatMap.mp hcl
-      simp only [List.mem_iff_getElem, List.length_zipIdx, hgates_len, List.getElem_zipIdx] at hgw
+      simp only [List.mem_iff_getElem, List.length_zipIdx, x.gateList_length,
+        List.getElem_zipIdx] at hgw
       obtain ⟨j, hj, hget⟩ := hgw
       set k : Fin x.circuit.size := ⟨j, hj⟩
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hget
-      have hvk : val (x.arity + k.val) =
+      have hvk : x.trace (x.arity + k.val) =
           Monotone.interpretation (p.lines k).op fun a => tr ((p.lines k).wires a) :=
         (hval (.gate k)).trans (p.trace_gate Monotone.interpretation x.input k)
       rcases hline : p.lines k with ⟨op, ws⟩
       rw [hline] at hvk
-      rw [hgates_get k, hline] at hclg
-      refine (hgate_ok op (fun a => (ws a).toNat) (x.arity + k.val) val).mpr ?_ cl hclg
+      rw [x.getElem_gateList k, hline] at hclg
+      refine (hgate_ok op (fun a => (ws a).toNat) (x.arity + k.val) x.trace).mpr ?_ cl hclg
       cases op with
       | const b => exact hvk
       | and =>
@@ -374,17 +358,16 @@ private theorem gateClausesOf_inSpace :
 
 private theorem length_encMonotoneCircuitValue_ge (x : MonotoneCircuitValueInstance) :
     2 * x.arity + 1 +
-        (encList encGate (x.circuit.mapOp Monotone.toDeMorgan).code.1).length +
-        (List.ofFn x.input).length ≤
+        (encList encGate x.gateList).length + (List.ofFn x.input).length ≤
       (encMonotoneCircuitValue x).length := by
   have h1 : encMonotoneCircuitValue x =
       encProd (encProd encUnary (encProd (encList encGate) (encList encNat))) encBits
         ((x.arity, (x.circuit.mapOp Monotone.toDeMorgan).code), List.ofFn x.input) := rfl
-  rw [h1]
+  rw [h1, gateList]
   enc_len
 
 private theorem listMax_encGate_le (x : MonotoneCircuitValueInstance) :
-    listMax (fun g => (encGate g).length) (x.circuit.mapOp Monotone.toDeMorgan).code.1 ≤
+    listMax (fun g => (encGate g).length) x.gateList ≤
       15 + 4 * Nat.log2 (encMonotoneCircuitValue x).length := by
   set cm := x.circuit.mapOp Monotone.toDeMorgan
   have hlen_x : 2 * x.arity + 1 + (encList encGate cm.code.1).length + (List.ofFn x.input).length ≤
@@ -393,6 +376,7 @@ private theorem listMax_encGate_le (x : MonotoneCircuitValueInstance) :
     rw [← Circuit.length_code_fst cm]
     exact SizedListEncoding.length_le (encA := encGate) (encL := encList encGate) cm.code.1
   refine listMax_le fun g hg => ?_
+  change g ∈ cm.code.1 at hg
   rw [Circuit.code, Program.code_eq_ofFn_lines] at hg
   obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hg
   set line := cm.program.lines j
@@ -416,17 +400,6 @@ private theorem listMax_encGate_le (x : MonotoneCircuitValueInstance) :
 `encMonotoneCircuitValue` to `encCNF`. -/
 theorem computableInLogSpace_mcvToHornCNF :
     ComputableInLogSpace mcvToHornCNF encMonotoneCircuitValue encCNF := by
-  have hraw : ComputableInLogSpace
-      (fun x : MonotoneCircuitValueInstance =>
-        ((x.arity, (x.circuit.mapOp Monotone.toDeMorgan).code), List.ofFn x.input))
-      encMonotoneCircuitValue (encProd (encProd encUnary encCode) encBits) :=
-    ComputableInLogSpace.of_eq fun _ => rfl
-  have hnc := hraw.fst'
-  have hnBin := ComputableInLogSpace.unaryToBinary hnc.fst'
-  have hcode := hnc.snd'
-  have hgates := hcode.fst'
-  have houts := hcode.snd'
-  have hbits := hraw.snd'
   obtain ⟨_, Cg, hgateStream⟩ := exists_stream_zipIdx
     (encA := encGate) (encL := encList encGate) (encB := encList (encProd encNat encBool))
     frameValueReader (fun g => delimit (encGate g)) (fun g => delimit_ne_nil (encGate g))
@@ -434,15 +407,15 @@ theorem computableInLogSpace_mcvToHornCNF :
     gateClausesOf_inSpace (aMax := listMax fun g => (encGate g).length)
     (fun _ _ hj => le_listMax (f := fun g => (encGate g).length) (List.getElem_mem hj))
   have hgc : ComputableInLogSpace
-      (fun x : MonotoneCircuitValueInstance =>
-        gateClauses x.arity (x.circuit.mapOp Monotone.toDeMorgan).code.1)
+      (fun x : MonotoneCircuitValueInstance => gateClauses x.arity x.gateList)
       encMonotoneCircuitValue encCNF :=
-    (ComputableInLogSpace.pair hnBin hgates).comp_of_workSpace hgateStream ⟨Cg * 20, fun x => by
+    (ComputableInLogSpace.pair (arity_logSpace .id).unaryToBinary
+      (gateList_logSpace .id)).comp_of_workSpace hgateStream ⟨Cg * 20, fun x => by
       have hlen_x := length_encMonotoneCircuitValue_ge x
       have hg_le := SizedListEncoding.length_le (encA := encGate) (encL := encList encGate)
-        (x.circuit.mapOp Monotone.toDeMorgan).code.1
+        x.gateList
       have hsum_len :
-          (encNat (x.arity + (x.circuit.mapOp Monotone.toDeMorgan).code.1.length)).length ≤
+          (encNat (x.arity + x.gateList.length)).length ≤
           Nat.log2 (encMonotoneCircuitValue x).length + 1 := length_encNat_le_log2 (by omega)
       have hmax := listMax_encGate_le x
       rw [Nat.mul_assoc]
@@ -457,18 +430,14 @@ theorem computableInLogSpace_mcvToHornCNF :
   have hin : ComputableInLogSpace
       (fun x : MonotoneCircuitValueInstance => inputClauses (List.ofFn x.input))
       encMonotoneCircuitValue encCNF :=
-    ((ComputableInLogSpace.pair (ComputableInLogSpace.const 0) hbits).comp_of_workSpace
-      hinpStream ⟨Ci * 3, fun x => by
+    ((ComputableInLogSpace.pair (ComputableInLogSpace.const 0)
+      (input_logSpace .id)).comp_of_workSpace hinpStream ⟨Ci * 3, fun x => by
         have hlen_x := length_encMonotoneCircuitValue_ge x
         have hlen_in : (encNat (0 + (List.ofFn x.input).length)).length ≤
             Nat.log2 (encMonotoneCircuitValue x).length + 1 := length_encNat_le_log2 (by omega)
         rw [Nat.mul_assoc]
         exact Nat.mul_le_mul_left Ci (by dsimp only [Function.comp_apply]; omega)⟩).congr_fun
       fun x => by simp only [inputClauses, Function.comp_apply, List.map_eq_flatMap]
-  have houtW : ComputableInLogSpace
-      (fun x : MonotoneCircuitValueInstance => (x.circuit.outputs 0).toNat)
-      encMonotoneCircuitValue encNat :=
-    ((ComputableInLogSpace.listHeadD 0).comp houts).congr_fun fun x => by simp [Circuit.code]
   refine ComputableInLogSpace.congr_fun ?_ fun x => mcvToHornCNF_eq_parts x
   logspace
 

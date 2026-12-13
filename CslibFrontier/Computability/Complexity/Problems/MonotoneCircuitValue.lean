@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
 /-!
 # The monotone circuit value problem
@@ -37,6 +38,11 @@ reductions
 * `Cslib.Complexity.MonotoneCircuitValue`: the instances whose monotone circuit outputs true.
 * `Cslib.Complexity.MonotoneCircuitValue.toDeMorgan`: an instance read in the De Morgan basis.
 * `Cslib.Complexity.encMonotoneCircuitValue`: the encoding of instances.
+* `Cslib.Complexity.MonotoneCircuitValueInstance.gateList` lists gates in program order.
+  `Cslib.Complexity.MonotoneCircuitValueInstance.gateList_length` gives the gate count and
+  `Cslib.Complexity.MonotoneCircuitValueInstance.getElem_gateList` identifies each entry.
+* `Cslib.Complexity.MonotoneCircuitValueInstance.trace` reads a wire by number.
+  `Cslib.Complexity.MonotoneCircuitValueInstance.trace_toNat` relates it to the typed wire.
 
 ## Main results
 
@@ -45,6 +51,11 @@ reductions
 * `Cslib.Complexity.MonotoneCircuitValue.logSpaceReducible_circuitValue`: the monotone problem
   reduces to the circuit value problem.
 * `Cslib.Complexity.MonotoneCircuitValue.mem_P`: the monotone circuit value problem is in `P`.
+* `Cslib.Complexity.MonotoneCircuitValueInstance.arity_logSpace`,
+  `Cslib.Complexity.MonotoneCircuitValueInstance.gateList_logSpace`,
+  `Cslib.Complexity.MonotoneCircuitValueInstance.input_logSpace` and
+  `Cslib.Complexity.MonotoneCircuitValueInstance.output_logSpace`: access to the parts of
+  an instance in logarithmic space.
 
 ## References
 
@@ -126,5 +137,62 @@ theorem mem_P : MonotoneCircuitValue ∈ P encMonotoneCircuitValue :=
   logSpaceReducible_circuitValue.polyTimeReducible.mem_P CircuitValue.mem_P
 
 end MonotoneCircuitValue
+
+namespace MonotoneCircuitValueInstance
+
+/-- Encoded gates in program order. Gate `j` has wire number `x.arity + j`. -/
+@[expose] def gateList (x : MonotoneCircuitValueInstance) : List (Boolean.Op × List ℕ) :=
+  (x.circuit.mapOp Monotone.toDeMorgan).code.1
+
+theorem gateList_length (x : MonotoneCircuitValueInstance) :
+    x.gateList.length = x.circuit.size := Circuit.length_code_fst _
+
+/-- The encoded gate records the operation and the wire numbers of the corresponding line. -/
+theorem getElem_gateList (x : MonotoneCircuitValueInstance) (k : Fin x.circuit.size) :
+    x.gateList[k.val]'(x.gateList_length.symm ▸ k.isLt) =
+      (Monotone.toDeMorgan (x.circuit.program.lines k).op,
+        List.ofFn fun a => ((x.circuit.program.lines k).wires a).toNat) := by
+  simp only [gateList, Circuit.code_mapOp]
+  simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_map,
+    List.getElem_ofFn, Line.code]
+
+/-- The Boolean carried by a wire, defaulting to `false` beyond the last wire. -/
+@[expose] def trace (x : MonotoneCircuitValueInstance) (i : ℕ) : Bool :=
+  (List.ofFn x.input ++ List.ofFn (x.circuit.program.eval Monotone.interpretation x.input)).getD
+    i false
+
+theorem trace_toNat (x : MonotoneCircuitValueInstance) (i : Wire x.arity x.circuit.size) :
+    x.trace i.toNat = x.circuit.program.trace Monotone.interpretation x.input i :=
+  Wire.getD_append_toNat x.input (x.circuit.program.eval Monotone.interpretation x.input) false i
+
+private theorem raw_logSpace :
+    ComputableInLogSpace (fun x : MonotoneCircuitValueInstance =>
+      ((x.arity, (x.circuit.mapOp Monotone.toDeMorgan).code), List.ofFn x.input))
+      encMonotoneCircuitValue (encProd (encProd encUnary encCode) encBits) :=
+  .of_eq fun _ => rfl
+
+variable {α : Type} {enc : α ↪ List Bool} {x : α → MonotoneCircuitValueInstance}
+
+@[fun_prop]
+theorem arity_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => (x a).arity) enc encUnary :=
+  raw_logSpace.fst'.fst'.comp' hx
+
+@[fun_prop]
+theorem gateList_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => (x a).gateList) enc (encList encGate) :=
+  raw_logSpace.fst'.snd'.fst'.comp' hx
+
+@[fun_prop]
+theorem input_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => List.ofFn (x a).input) enc encBits :=
+  raw_logSpace.snd'.comp' hx
+
+@[fun_prop]
+theorem output_logSpace (hx : ComputableInLogSpace x enc encMonotoneCircuitValue) :
+    ComputableInLogSpace (fun a => ((x a).circuit.outputs 0).toNat) enc encNat :=
+  (ComputableInLogSpace.listHeadD 0).comp' (raw_logSpace.fst'.snd'.snd'.comp' hx)
+
+end MonotoneCircuitValueInstance
 
 end Cslib.Complexity

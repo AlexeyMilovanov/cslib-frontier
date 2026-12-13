@@ -13,26 +13,29 @@ import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
-# Streaming Boolean range maps in logarithmic space
+# Streaming range maps in logarithmic space
 
-Unlike `Turing.MultiTapeTM.ComputableInLogSpace.map_range` (which restricts the input encoding to a
-tuple of unary numbers so it can be retained in binary on a work tape), this module tabulates a
-polynomially long `List Bool` over an **arbitrary** input encoding `encA : α ↪ List Bool`. A
-`QueryMachine` keeps only the binary loop counter `i`, the binary bound `count a`, the framed prefix
-`delimit (encNat i)` and the simulated configuration of the callback machine, answering reads past
-the prefix directly from the read-only input tape holding `encA a`.
+Tabulate a sequence of variable-length output fragments over an arbitrary input encoding
+`encA`. Each callback can read the full input, even when it cannot fit on the work tape.
+A `QueryMachine` keeps only the binary loop counter `i`, the binary bound `count a`, the framed
+prefix `delimit (encNat i)` and the simulated configuration of the callback machine. It answers
+reads past the prefix directly from the read-only input tape holding `encA a`.
+
+The unary index version works for any input encoding. The earlier
+`ComputableInLogSpace.map_range` in `Tabulation` takes a tuple of unary parameters.
 
 ## Main results
 
+* `Turing.MultiTapeTM.computableInLogSpace_flatMapRangeBits` concatenates bit words over
+  a polynomially bounded range with a binary index.
+* `Turing.MultiTapeTM.ComputableInLogSpace.flatMapBits_range` takes a unary count and index.
+* `Turing.MultiTapeTM.ComputableInLogSpace.flatMap_range_of_logSpace` concatenates a computed
+  list per unary index. Each list can depend on the full input and may be empty.
 * `Turing.MultiTapeTM.computableInLogSpace_mapRangeBool`: tabulates a logspace Boolean callback
   `f : ℕ × α → Bool` (with binary index `encNat`) over `List.range (count a)` for any
   polynomially bounded, logspace-computable binary count.
@@ -190,22 +193,22 @@ private theorem srMachine_run_spec (d : Universal.Desc) (w : List Bool) (bound :
       srMachine_runFrom_inner d w hi (hrun_f i) t ht]⟩
 
 private theorem srMachine_output_eq (d : Universal.Desc) (w : List Bool) (bound : ℕ)
-    (f : ℕ → Bool) (τ : ℕ → ℕ)
+    (f : ℕ → List Bool) (τ : ℕ → ℕ)
     (hrun_f : ∀ i t, t < τ i →
       ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ w) t).state.isNone = false)
     (hhalt_f : ∀ i,
       ((VirtualWord.Native.machine d).run (delimit (encNat i) ++ w) (τ i)).state.isNone = true)
     (hout_f : ∀ i,
-      (VirtualWord.Native.machine d).output (delimit (encNat i) ++ w) (τ i) = [f i])
+      (VirtualWord.Native.machine d).output (delimit (encNat i) ++ w) (τ i) = f i)
     (hrun_any : ∀ i < bound, ∀ t ≤ τ i,
       (srMachine d).runFrom w (srStageState d w bound 0 0)
         ((∑ j ∈ Finset.range i, (τ j + 1)) + t) = srStageState d w bound i t) :
     (srMachine d).outputFrom w (srStageState d w bound 0 0)
-      (∑ j ∈ Finset.range bound, (τ j + 1)) = (List.range bound).map f := by
+      (∑ j ∈ Finset.range bound, (τ j + 1)) = (List.range bound).flatMap f := by
   let M := srMachine d
   let s₀ := srStageState d w bound 0 0
   let pT (m : ℕ) : ℕ := ∑ j ∈ Finset.range m, (τ j + 1)
-  suffices ∀ m ≤ bound, M.outputFrom w s₀ (pT m) = (List.range m).map f from this bound le_rfl
+  suffices ∀ m ≤ bound, M.outputFrom w s₀ (pT m) = (List.range m).flatMap f from this bound le_rfl
   intro m hm
   induction m with
   | zero => simp [QueryMachine.outputFrom, QueryMachine.output, pT, M, srMachine]
@@ -219,9 +222,9 @@ private theorem srMachine_output_eq (d : Universal.Desc) (w : List Bool) (bound 
         pT, Finset.sum_range_succ, List.range_add, List.map_append, List.flatten_append,
         List.map_map]
       rfl
-    rw [hsplit, ih hm_lt.le, List.range_succ, List.map_append, List.map_singleton,
-      List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
-      List.flatten_singleton]
+    rw [hsplit, ih hm_lt.le, List.range_succ, List.map_append, List.flatten_append,
+      List.map_singleton, List.flatten_singleton, List.range_succ, List.flatMap_append,
+      List.flatMap_singleton]
     have hlast : (let s := M.runFrom w s₀ (pT m + τ m);
         if M.halted s then [] else M.emit (s, M.read w s)) = [] := by
       dsimp only [M, s₀, pT]
@@ -290,16 +293,15 @@ private theorem srStageState_length_le (d : Universal.Desc) (w : List Bool)
     encBits_apply, length_delimit]
   nlinarith
 
-/-- **Tabulating a Boolean callback over a polynomial range in logarithmic space** (binary index,
-arbitrary input encoding): given a logspace, polynomially bounded count `count` in binary and a
-logspace callback `f : ℕ × α → Bool` on `encProd encNat encA`, the bit word
-`(List.range (count a)).map fun i => f (i, a)` is computable in logarithmic space. -/
-theorem computableInLogSpace_mapRangeBool {α : Type} {encA : α ↪ List Bool}
-    {count : α → ℕ} {f : ℕ × α → Bool}
+/-- Concatenate the bit words produced by a logspace callback on the binary index and
+the original input. The logspace binary count must be polynomial in the input length. -/
+theorem computableInLogSpace_flatMapRangeBits {α : Type} {encA : α ↪ List Bool}
+    {count : α → ℕ} {f : ℕ × α → List Bool}
     (hcount : ComputableInLogSpace count encA encNat)
     (hpoly : PolyBounded (fun a => (encA a).length) count)
-    (hf : ComputableInLogSpace f (encProd encNat encA) encBool) :
-    ComputableInLogSpace (fun a => (List.range (count a)).map fun i => f (i, a)) encA encBits := by
+    (hf : ComputableInLogSpace f (encProd encNat encA) encBits) :
+    ComputableInLogSpace (fun a => (List.range (count a)).flatMap fun i => f (i, a))
+      encA encBits := by
   classical
   obtain ⟨Ac, Dc, hAc⟩ := hpoly.exists_le
   obtain ⟨tf, cf, k, Q, _, tm, htm⟩ := hf
@@ -317,7 +319,7 @@ theorem computableInLogSpace_mapRangeBool {α : Type} {encA : α ↪ List Bool}
     (VirtualWord.Native.halted_native eS tm _ (τ a i)).trans
       (Option.isNone_iff_eq_none.mpr (hτ a i).halted)
   have hout_f (a : α) (i : ℕ) :
-      (VirtualWord.Native.machine d).output (delimit (encNat i) ++ encA a) (τ a i) = [f (i, a)] :=
+      (VirtualWord.Native.machine d).output (delimit (encNat i) ++ encA a) (τ a i) = f (i, a) :=
     (VirtualWord.Native.output_native eS tm _ _).trans (output_haltsAt (htm (i, a)).1 (hτ a i))
   have hspec (a : α) := srMachine_run_spec d (encA a) (count a) (τ a) (hrun_f a) (hhalt_f a)
   obtain ⟨hq, hnext, hemit, hhlt, hfin⟩ := sr_parts_inSpace d
@@ -353,15 +355,14 @@ theorem computableInLogSpace_mapRangeBool {α : Type} {encA : α ↪ List Bool}
     exact srStageState_length_le d (encA a) (hlen_cnt a le_rfl) (hlen_cnt a le_rfl)
       (hcfg_nat a (count a) 0 (hlen_cnt a le_rfl))
 
-/-- **Tabulating a Boolean callback over a unary-counted range in logarithmic space** (arbitrary
-input encoding): given a logspace unary count `count` and a logspace callback `f : α × ℕ → Bool` on
-`encProd encA encUnary`, the bit word `(List.range (count a)).map fun i => f (a, i)` is computable
-in logarithmic space. -/
-theorem ComputableInLogSpace.mapToBits_range {α : Type} {encA : α ↪ List Bool}
-    {count : α → ℕ} {f : α × ℕ → Bool}
+/-- Concatenate the bit words produced by a logspace callback on the original input and
+each unary index below a logspace unary count. -/
+theorem ComputableInLogSpace.flatMapBits_range {α : Type} {encA : α ↪ List Bool}
+    {count : α → ℕ} {f : α × ℕ → List Bool}
     (hcount : ComputableInLogSpace count encA encUnary)
-    (hf : ComputableInLogSpace f (encProd encA encUnary) encBool) :
-    ComputableInLogSpace (fun a => (List.range (count a)).map fun i => f (a, i)) encA encBits := by
+    (hf : ComputableInLogSpace f (encProd encA encUnary) encBits) :
+    ComputableInLogSpace (fun a => (List.range (count a)).flatMap fun i => f (a, i))
+      encA encBits := by
   have hpoly : PolyBounded (fun a => (encA a).length) count := by
     simpa only [encUnary_apply, List.length_replicate] using hcount.polyBounded_length
   let clamp (p : ℕ × α) : ℕ := if (encNat p.1).length ≤ (count p.2).size then p.1 else 0
@@ -393,11 +394,49 @@ theorem ComputableInLogSpace.mapToBits_range {α : Type} {encA : α ↪ List Boo
       exact hle_two.trans (Nat.mul_le_mul_left 2 hcnt)
     · exact Nat.zero_le _
   have hf' := hf.comp' (pair (snd encNat encA) (hclampN.toUnary_of_polyBounded hclamp_poly))
-  refine (computableInLogSpace_mapRangeBool hcount.unaryToBinary hpoly hf').congr_fun fun a =>
-    List.map_congr_left fun i hi => ?_
+  refine (computableInLogSpace_flatMapRangeBits hcount.unaryToBinary hpoly hf').congr_fun fun a =>
+    List.flatMap_congr fun i hi => ?_
   have hle : (encNat i).length ≤ (count a).size := by
     rw [encNat_apply, Nat.size_eq_bits_len]
     exact Nat.size_le_size (List.mem_range.mp hi).le
   simp only [clamp, hle, ↓reduceIte]
+
+/-- **Tabulating a Boolean callback over a polynomial range in logarithmic space** (binary index,
+arbitrary input encoding): given a logspace, polynomially bounded count `count` in binary and a
+logspace callback `f : ℕ × α → Bool` on `encProd encNat encA`, the bit word
+`(List.range (count a)).map fun i => f (i, a)` is computable in logarithmic space. -/
+theorem computableInLogSpace_mapRangeBool {α : Type} {encA : α ↪ List Bool}
+    {count : α → ℕ} {f : ℕ × α → Bool}
+    (hcount : ComputableInLogSpace count encA encNat)
+    (hpoly : PolyBounded (fun a => (encA a).length) count)
+    (hf : ComputableInLogSpace f (encProd encNat encA) encBool) :
+    ComputableInLogSpace (fun a => (List.range (count a)).map fun i => f (i, a)) encA encBits := by
+  simpa only [encBool_apply, List.map_eq_flatMap] using
+    computableInLogSpace_flatMapRangeBits hcount hpoly hf.encoding_comp
+
+/-- **Tabulating a Boolean callback over a unary-counted range in logarithmic space** (arbitrary
+input encoding): given a logspace unary count `count` and a logspace callback `f : α × ℕ → Bool` on
+`encProd encA encUnary`, the bit word `(List.range (count a)).map fun i => f (a, i)` is computable
+in logarithmic space. -/
+theorem ComputableInLogSpace.mapToBits_range {α : Type} {encA : α ↪ List Bool}
+    {count : α → ℕ} {f : α × ℕ → Bool}
+    (hcount : ComputableInLogSpace count encA encUnary)
+    (hf : ComputableInLogSpace f (encProd encA encUnary) encBool) :
+    ComputableInLogSpace (fun a => (List.range (count a)).map fun i => f (a, i)) encA encBits := by
+  simpa only [encBool_apply, List.map_eq_flatMap] using
+    hcount.flatMapBits_range hf.encoding_comp
+
+/-- Concatenate a logspace-computable list for each index below a logspace unary count.
+Each callback reads the original input and its unary index. The framed element encoding
+allows the machine to emit the lists consecutively without storing intermediate results. -/
+theorem ComputableInLogSpace.flatMap_range_of_logSpace {α β : Type}
+    {encA : α ↪ List Bool} {enc : β ↪ List Bool} {count : α → ℕ} {f : α × ℕ → List β}
+    (hcount : ComputableInLogSpace count encA encUnary)
+    (hf : ComputableInLogSpace f (encProd encA encUnary) (encList enc)) :
+    ComputableInLogSpace (fun a => (List.range (count a)).flatMap fun i => f (a, i))
+      encA (encList enc) := by
+  refine (hcount.flatMapBits_range hf.encoding_comp).congr fun a => ?_
+  exact List.flatMap_assoc (l := List.range (count a)) (f := fun i => f (a, i))
+    (g := Cslib.Encoding.delimit ∘ enc)
 
 end Turing.MultiTapeTM
