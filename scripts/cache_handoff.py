@@ -55,6 +55,9 @@ MAX_FILES = 750_000
 MAX_BYTES = 48 * 1024 ** 3
 MAX_ARCHIVE_BYTES = 16 * 1024 ** 3
 MAX_METADATA_BYTES = 64 * 1024
+# Early-warning percentages (exact integer comparison) before growth hits a hard cap (#15237).
+WARN_LIMIT_PERCENT = 75
+HIGH_WARN_LIMIT_PERCENT = 90
 # Download budget for an archive of up to MAX_ARCHIVE_BYTES, inside the step's 10 minutes.
 DOWNLOAD_SECONDS = 480
 # The part of that budget that parallel range requests may use before `gh run download` gets the
@@ -443,6 +446,36 @@ def _scan_build_outputs(build: Path) -> tuple[list[tuple[str, str, os.stat_resul
     return files, omitted_files, omitted_bytes
 
 
+def _format_warning(title: str, message: str, env: dict) -> str:
+    """Format a warning line, using a GitHub Actions annotation when running in Actions."""
+    if env.get("GITHUB_ACTIONS") == "true":
+        # A workflow warning shows on the run summary; the step still succeeds.
+        data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return f"::warning title={title}::{data}"
+    return message
+
+
+def _warn_near_limit(label: str, used: int, limit: int, unit: str, env: dict) -> None:
+    """Print a warning when `used` reaches 75% or 90% of `limit`."""
+    if limit <= 0 or used * 100 < limit * WARN_LIMIT_PERCENT:
+        return
+    pct = used * 100 / limit
+    if used * 100 >= limit * HIGH_WARN_LIMIT_PERCENT:
+        title = f"Build handoff critically near {label} limit"
+        threshold = HIGH_WARN_LIMIT_PERCENT
+        severity = "CRITICAL"
+    else:
+        title = f"Build handoff approaching {label} limit"
+        threshold = WARN_LIMIT_PERCENT
+        severity = "WARNING"
+    message = (
+        f"Build handoff {severity}: {label} is {used} / {limit} {unit} "
+        f"({pct:.1f}%, >= {threshold}% threshold); raise the cap in "
+        "scripts/cache_handoff.py before merge-group handoffs start skipping."
+    )
+    print(_format_warning(title, message, env))
+
+
 def pack(root: Path, output: Path, env: dict) -> str:
     context = source_context(root, env, "merge_group")
     outcome = env.get("PACKAGES_CACHE_OUTCOME", "")
@@ -518,6 +551,10 @@ def pack(root: Path, output: Path, env: dict) -> str:
     print(f"Build handoff packed: {len(files)} files / {total} bytes, "
           f"{compressed} compressed bytes; omitted {omitted_files} setup/archive files / "
           f"{omitted_bytes} bytes ({name})")
+    _warn_near_limit("file count (MAX_FILES)", len(files), MAX_FILES, "files", env)
+    _warn_near_limit("unpacked size (MAX_BYTES)", total, MAX_BYTES, "bytes", env)
+    _warn_near_limit("archive size (MAX_ARCHIVE_BYTES)", compressed, MAX_ARCHIVE_BYTES,
+                     "bytes", env)
     return name
 
 
@@ -1311,11 +1348,7 @@ def main() -> int:
     except (Rejected, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError,
             tarfile.TarError, EOFError) as error:
         message = f"Build handoff unavailable: {error}; continuing without this optional cache"
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            # A workflow warning shows on the run summary; the step still succeeds.
-            data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-            message = f"::warning title=Build handoff unavailable::{data}"
-        print(message)
+        print(_format_warning("Build handoff unavailable", message, os.environ))
     return 0
 
 
