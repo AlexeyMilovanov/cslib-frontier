@@ -6055,6 +6055,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Source
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageDirection
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Probability.JohnsonLindenstraussLowerBound
