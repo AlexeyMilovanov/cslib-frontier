@@ -9902,6 +9902,7 @@ public import CslibFrontier.Computability.Languages.Picture.WangSystem
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Crossover
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsCorrect
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.Sp4ZMod2
+public import CslibFrontier.Crypto.Protocols.BBS04GroupSig
 public import CslibFrontier.Probability.MarkovChain.Coloring.Count
 public import CslibFrontier.DataStructure.VanEmdeBoas.Erase
 public import CslibFrontier.Computability.Complexity.Reduction.TuringAutoreducible
