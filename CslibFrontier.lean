@@ -14180,6 +14180,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingData
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.CASCounter
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkEndpointCounts
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.WideClauses
 public import CslibFrontier.Computability.BranchingProgram.Erasure.Peak
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WeightedMainLemma
