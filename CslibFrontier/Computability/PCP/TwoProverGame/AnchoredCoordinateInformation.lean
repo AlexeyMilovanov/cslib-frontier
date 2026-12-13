@@ -7,11 +7,12 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 public import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerInformation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.Product.Split
 
 /-!
@@ -37,6 +38,9 @@ the reduction to an averaged branch used in the purification step of Claims 5.15
 * `quantumMarginalGivenMap_bobTranscriptProjection` and
   `quantumMarginalGivenMap_aliceTranscriptProjection`: the supported conditional state
   is the normalized marginal of the branch computed with the prior question fiber.
+* `checkedVectorGivenBob_purifies_winningMarginal` and
+  `checkedVectorGivenAlice_purifies_winningMarginal`: the noisy vectors, normalized
+  on supported selected-question observations, purify the corresponding reduced states.
 -/
 
 public section
@@ -60,16 +64,6 @@ local notation "PairQ" => (Option X × Option Y)
 local notation "Answer" => ((C → A) × (C → B))
 local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n → Option Y)
   (Fin n → A) (Fin n → B) ι κ
-
-private def appendQuestions {Q : Type*} (checked : C → Q) (free : Free → Q) : Fin n → Q :=
-  (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Q).symm (checked, free)
-
-omit [Fintype X] [Fintype Y] in
-private theorem project_combine {Q : Type*} (f : PairQ → Q) (t : Info) (u : Free → PairQ) :
-    f ∘ t.combine u = appendQuestions C (f ∘ t.questions) (f ∘ u) := by
-  funext i
-  by_cases hi : i ∈ C <;>
-    simp [appendQuestions, Revealed.combine, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 /-- Alice's full-question law, conditional on the shared questions and noisy messages. -/
 @[expose] noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) :=
@@ -101,23 +95,76 @@ theorem completeBobQuestions_apply_notMem (e : Fin m ≃ Free) (t : Info)
   simp [completeBobQuestions, appendQuestions, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 omit [Fintype A] [Fintype B] in
+private theorem pairGiven_eq_independent_of_support (t : Info)
+    (ht : t ∈ (infoLaw G α C).support) (j : Free) :
+    pairGiven G α C j t = (aliceGivenMessage G.questions α (t.halves j)).bind
+      (fun x => (bobQuestionGivenInfo G α C t j).map (x, ·)) := by
+  have hm : t.halves j ∈ ((law G.questions α).map Prod.fst).support := by
+    simp only [infoLaw, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ht
+    obtain ⟨_, -, halves, hhalves, rfl⟩ := ht
+    exact (mem_support_pi_iff _ _).mp hhalves j
+  unfold pairGiven bobQuestionGivenInfo
+  conv_lhs => rw [law_eq_bind_messages]
+  exact conditionalSnd_bind_pair _ _ _ hm
+
+omit [Fintype A] [Fintype B] in
 private theorem splitFree_givenInfo (t : Info) (ht : t ∈ (infoLaw G α C).support) :
     (pi fun j : Free => pairGiven G α C j t).map
       (fun (u : Free → PairQ) => (Prod.fst ∘ u, Prod.snd ∘ u)) =
         (pi fun j : Free => aliceGivenMessage G.questions α (t.halves j)).bind fun x =>
           (pi fun j : Free => bobQuestionGivenInfo G α C t j).map (x, ·) := by
-  have hm (j : Free) : t.halves j ∈ ((law G.questions α).map Prod.fst).support := by
-    simp only [infoLaw, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ht
-    obtain ⟨_, -, halves, hhalves, rfl⟩ := ht
-    exact (mem_support_pi_iff _ _).mp hhalves j
-  have hp (j : Free) :
-      pairGiven G α C j t = (aliceGivenMessage G.questions α (t.halves j)).bind
-        (fun x => (bobQuestionGivenInfo G α C t j).map (x, ·)) := by
-    unfold pairGiven bobQuestionGivenInfo
-    conv_lhs => rw [law_eq_bind_messages]
-    exact conditionalSnd_bind_pair _ _ _ (hm j)
-  simp_rw [hp]
+  simp_rw [pairGiven_eq_independent_of_support G α C t ht]
   exact pi_bind_pair _ _
+
+omit [Fintype A] [Fintype B] in
+private theorem map_questionsGivenRest_omit {U : Type*} [Finite U] (f : PairQ → U)
+    (j : Free) (t : Info) (z : PairQ) :
+    (questionsGivenRest G α C j (omitMessage C j t) z).map (fun q => f ∘ q) =
+      (pi (Function.update (fun i => (pairGiven G α C i t).map f) j (PMF.pure (f z)))).map
+        (appendQuestions C (f ∘ t.questions)) := by
+  rw [questionsGivenRest_omit, map_pi_update_combine]
+
+omit [Fintype A] [Fintype B] in
+private theorem aliceQuestionsGivenInfo_eq_bind_rest (t : Info)
+    (ht : t ∈ (infoLaw G α C).support) (j : Free) (y : Option Y) :
+    aliceQuestionsGivenInfo G α C t =
+      (aliceGivenMessage G.questions α (t.halves j)).bind fun x =>
+        aliceQuestionsGivenRest G α C j (omitMessage C j t) (x, y) := by
+  have hleft (i : Free) : (pairGiven G α C i t).map Prod.fst =
+      aliceGivenMessage G.questions α (t.halves i) := by
+    rw [pairGiven_eq_independent_of_support G α C t ht, map_fst_bind_pair]
+  simp only [aliceQuestionsGivenRest, map_questionsGivenRest_omit, hleft]
+  unfold aliceQuestionsGivenInfo
+  rw [← PMF.map_bind, pi_bind_update
+    (α := fun _ : Free => Option X) (fun i => aliceGivenMessage G.questions α (t.halves i)) j]
+  rfl
+
+omit [Fintype A] [Fintype B] in
+private theorem bobQuestionsGivenRest_eq_priorFiber (t : Info) (ht : t ∈ (infoLaw G α C).support)
+    (e : Fin m ≃ Free) (i : Fin m) (y : Option Y)
+    (hy : y ∈ (bobQuestionGivenInfo G α C t (e i)).support) :
+    bobQuestionsGivenRest G α C (e i) (omitMessage C (e i) t) (none, y) =
+      (conditionalSnd ((pi fun j : Fin m => bobQuestionGivenInfo G α C t (e j)).map
+        (fun z => (z i, z))) y).map (completeBobQuestions C e t) := by
+  have hright (j : Free) : (pairGiven G α C j t).map Prod.snd =
+      bobQuestionGivenInfo G α C t j := by
+    rw [pairGiven_eq_independent_of_support G α C t ht, map_snd_bind_pair_const]
+  let p := bobQuestionGivenInfo G α C t
+  let u := Function.update (fun j => p (e j)) i (PMF.pure y)
+  let v := Function.update p (e i) (PMF.pure y)
+  rw [conditionalSnd_pi_eval (fun j : Fin m => p (e j)) i y hy]
+  simp only [bobQuestionsGivenRest, map_questionsGivenRest_omit, hright]
+  change (pi v).map (appendQuestions C (Prod.snd ∘ t.questions)) =
+    (pi u).map (appendQuestions C (Prod.snd ∘ t.questions) ∘ (fun z => z ∘ e.symm))
+  rw [← PMF.map_comp]
+  change _ = ((pi u).map (fun z j => z (e.symm j))).map
+    (appendQuestions C (Prod.snd ∘ t.questions))
+  rw [pi_map_comp_injective (α := fun _ : Fin m => Option Y) u e.symm.injective]
+  have huv : (fun j => u (e.symm j)) = v := by
+    change Function.update (p ∘ e) i (PMF.pure y) ∘ e.symm = Function.update p (e i) (PMF.pure y)
+    rw [Function.update_comp_equiv (p ∘ e) e.symm]
+    simp only [Function.comp_assoc, Equiv.self_comp_symm, Function.comp_id, Equiv.symm_symm]
+  rw [huv]
 
 /-- Forget Alice's free questions and split the checked answers by player. The original
 transcript, projected to this data, is the checked-answer sampler with Bob's independent
@@ -305,26 +352,78 @@ theorem quantumMarginalGivenMap_bobTranscriptProjection [DecidableEq Y] {U : Typ
   rw [hP] at h
   exact h
 
+/-- On a supported winning observation of Bob's selected question, the normalized noisy
+checked-answer vector purifies Alice's conditional reduced state. -/
+theorem checkedVectorGivenBob_purifies_winningMarginal [DecidableEq Y]
+    (S : RepeatedStrategy) (e : Fin m ≃ Free)
+    (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
+    {ρ : (Fin m → Option Y) → Matrix ι ι ℂ}
+    (t : Info) (a : C → A) (b : C → B)
+    (hbranch : ∀ y : Fin m → Option Y,
+      ((t, a, b), y) ∈ (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+        (bobTranscriptProjection C e)).support →
+      ρ y = normalizeDensity (partialTraceRight (pureState
+        (S.averagedCheckedVector C (aliceQuestionsGivenInfo G α C t)
+          (PMF.pure (completeBobQuestions C e t y)) a b))))
+    (i : Fin m) (y : Option Y)
+    (ht : (t, a, b) ∈ ((((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+      (bobTranscriptProjection C e)).map Prod.fst).support)
+    (hy : y ∈ ((conditionalSnd
+      (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+        (bobTranscriptProjection C e)) (t, a, b)).map fun z => z i).support) :
+    let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+      (bobTranscriptProjection C e)
+    let j := e i
+    let v := checkedVectorGivenBob G α C S j (omitMessage C j t) (t.halves j) y a b
+    let ψ := ‖v‖⁻¹ • v
+    ‖ψ‖ = 1 ∧
+      quantumMarginalGivenMap (conditionalSnd P (t, a, b)) ρ
+        (fun z => z i) y = partialTraceRight (pureState ψ) := by
+  classical
+  intro P j v ψ
+  obtain ⟨z, hz, hzi⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  obtain ⟨hwin, hP, _⟩ := checkedWinTranscriptLaw_eq_anchored_filter G α C S e hs
+  have hzP := hP ▸ (mem_support_conditionalSnd_iff _ (t, a, b) ht z).mp hz
+  obtain ⟨htInfo, hprior, hans⟩ := S.prior_mem_support_of_checkedWinTranscriptLaw C
+    (fun _ : Fin m => Option Y) (aliceQuestionsGivenInfo G α C) (infoLaw G α C)
+    (fun t k => bobQuestionGivenInfo G α C t (e k))
+    (fun t z => PMF.pure (completeBobQuestions C e t z)) (anchoredInfoWins G α C)
+    hwin t a b z hzP
+  have hyPrior : y ∈ (bobQuestionGivenInfo G α C t (e i)).support :=
+    hzi ▸ (mem_support_pi_iff _ _).mp hprior i
+  have hfiber := bobQuestionsGivenRest_eq_priorFiber G α C t htInfo e i y hyPrior
+  have hq_mem : completeBobQuestions C e t z ∈
+      (bobQuestionsGivenRest G α C j (omitMessage C j t) (none, y)).support := by
+    rw [hfiber, conditionalSnd_pi_eval (fun k => bobQuestionGivenInfo G α C t (e k)) i y hyPrior,
+      PMF.mem_support_map_iff]
+    refine ⟨z, (mem_support_pi_iff _ _).mpr fun k => ?_, rfl⟩
+    by_cases hk : k = i
+    · simpa only [hk, Function.update_self, PMF.mem_support_pure_iff] using hzi
+    · simpa only [Function.update_of_ne hk] using (mem_support_pi_iff _ _).mp hprior k
+  have hv_ne : ‖v‖ ≠ 0 := by
+    simp only [PMF.pure_bind, PMF.mem_support_bind_iff] at hans
+    obtain ⟨x, hx, hab⟩ := hans
+    have hsupp : (a, b) ∈ ((aliceQuestionsGivenInfo G α C t).bind fun x =>
+        (bobQuestionsGivenRest G α C j (omitMessage C j t) (none, y)).bind fun y' =>
+          S.checkedAnswers C x y').support :=
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨x, hx,
+        (PMF.mem_support_bind_iff _ _ _).mpr ⟨completeBobQuestions C e t z, hq_mem, hab⟩⟩
+    have hpos := ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hsupp) (PMF.apply_ne_top _ _)
+    rw [← S.norm_averagedCheckedVector_sq, aliceQuestionsGivenInfo_eq_bind_rest G α C t htInfo j y,
+      ← checkedVectorGivenBob_eq] at hpos
+    exact sq_pos_iff.mp hpos
+  have he := quantumMarginalGivenMap_bobTranscriptProjection G α C S e hs t a b hbranch
+    (fun z => z i) y ht hy
+  dsimp only at he
+  rw [← hfiber, aliceQuestionsGivenInfo_eq_bind_rest G α C t htInfo j y,
+    ← checkedVectorGivenBob_eq, normalizeDensity_partialTraceRight_pureState] at he
+  refine ⟨?_, he⟩
+  rw [show ψ = ‖v‖⁻¹ • v from rfl, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ hv_ne]
+
 local notation "SwappedInfo" => Revealed (Option Y) (Option X) C
 local notation "Raw" => ((Info × (C → A × B)) × (Free → PairQ))
 local notation "SwappedRaw" => ((SwappedInfo × (C → B × A)) ×
   (Free → Option Y × Option X))
-
-private def swapRevealed (t : Info) : SwappedInfo :=
-  ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩
-
-omit [Fintype X] [Fintype Y] in
-private theorem swapRevealed_swapRevealed (t : Info) :
-    swapRevealed C (swapRevealed C t) = t := by
-  cases t with
-  | mk qs ms =>
-    exact congrArg (Revealed.mk qs) (funext fun i => Sum.swap_swap (ms i))
-
-private def swapInfo : Info ≃ SwappedInfo where
-  toFun := swapRevealed C
-  invFun := swapRevealed C
-  left_inv := swapRevealed_swapRevealed C
-  right_inv := swapRevealed_swapRevealed C
 
 private def swapTranscript (z : Raw) : SwappedRaw :=
   let ((t, a), u) := z
@@ -341,7 +440,7 @@ private theorem completeTranscript_swap (S : RepeatedStrategy) (qs : C → PairQ
   have hcombine : (swapInfo C t).combine (Prod.swap ∘ u) = Prod.swap ∘ t.combine u := by
     funext i
     by_cases hi : i ∈ C <;>
-      simp [swapInfo, swapRevealed, Revealed.combine, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
+      simp [swapInfo, Revealed.combine, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
   change (checkedAnswerLaw C S.swap ((swapInfo C t).combine (Prod.swap ∘ u))).map
       (fun v => ((swapInfo C t, v), Prod.swap ∘ u)) =
     ((checkedAnswerLaw C S (t.combine u)).map (fun v => ((t, v), u))).map (swapTranscript C)
@@ -547,6 +646,58 @@ theorem exists_bob_anchored_coordinateInformation_le_after_wins
         (↑((P.map Prod.fst) t).toReal : WithTop ℝ) * _
       rw [hz, ENNReal.toReal_zero, WithTop.coe_zero, zero_mul, zero_mul]
 
+private theorem aliceTranscriptProjection_swap_transport
+    (S : RepeatedStrategy) (e : Fin m ≃ Free)
+    (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
+    {ρ : (Fin m → Option X) → Matrix κ κ ℂ}
+    (t : Info) (a : C → A) (b : C → B)
+    (hbranch : ∀ x : Fin m → Option X,
+      ((t, a, b), x) ∈ (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+        (aliceTranscriptProjection C e)).support →
+      ρ x = normalizeDensity (partialTraceLeft (pureState
+        (S.averagedCheckedVector C (PMF.pure (completeAliceQuestions C e t x))
+          (bobQuestionsGivenInfo G α C t) a b))))
+    (ht : (t, a, b) ∈ ((((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+      (aliceTranscriptProjection C e)).map Prod.fst).support) :
+    ∃ hss : ∃ z ∈ winsOnChecked G.swap α C, z ∈ (transcriptLaw G.swap α C S.swap).support,
+      let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+        (aliceTranscriptProjection C e)
+      let Ps := ((transcriptLaw G.swap α C S.swap).filter (winsOnChecked G.swap α C) hss).map
+        (bobTranscriptProjection C e)
+      (swapInfo C t, b, a) ∈ (Ps.map Prod.fst).support ∧
+      conditionalSnd Ps (swapInfo C t, b, a) = conditionalSnd P (t, a, b) ∧
+      ∀ x : Fin m → Option X, ((swapInfo C t, b, a), x) ∈ Ps.support →
+        ρ x = normalizeDensity (partialTraceRight (pureState
+          (S.swap.averagedCheckedVector C (aliceQuestionsGivenInfo G.swap α C (swapInfo C t))
+            (PMF.pure (completeBobQuestions C e (swapInfo C t) x)) b a))) := by
+  classical
+  let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+    (aliceTranscriptProjection C e)
+  let labelSwap := swapLabel (X := X) (Y := Y) (A := A) (B := B) C
+  let g := labelSwap.prodCongr (Equiv.refl (Fin m → Option X))
+  obtain ⟨hss, hPs, _⟩ := winning_questionProjections_swap G α C S e hs
+  let Ps := ((transcriptLaw G.swap α C S.swap).filter (winsOnChecked G.swap α C) hss).map
+    (bobTranscriptProjection C e)
+  change Ps = P.map g at hPs
+  have hmarg : Ps.map Prod.fst = (P.map Prod.fst).map labelSwap := by
+    simp only [hPs, PMF.map_comp]
+    rfl
+  have hts : (swapInfo C t, b, a) ∈ (Ps.map Prod.fst).support := by
+    rw [hmarg, PMF.mem_support_map_iff]
+    exact ⟨(t, a, b), ht, rfl⟩
+  have hcond := conditionalSnd_prodCongr_left P labelSwap ht
+  rw [← hPs] at hcond
+  refine ⟨hss, hts, hcond, fun x hx => ?_⟩
+  have hx' : ((t, a, b), x) ∈ P.support := by
+    change Ps (g ((t, a, b), x)) ≠ 0 at hx
+    rw [hPs, map_equiv_apply, Equiv.symm_apply_apply] at hx
+    exact hx
+  rw [hbranch x hx', aliceQuestionsGivenInfo_swap]
+  change _ = normalizeDensity (partialTraceRight (pureState
+    (S.swap.averagedCheckedVector C (bobQuestionsGivenInfo G α C t)
+      (PMF.pure (completeAliceQuestions C e t x)) b a)))
+  rw [QuantumStrategy.partialTraceRight_averagedCheckedVector_swap]
+
 /-- The Bob state conditioned under the winning law on an observation of Alice's free
 tuple is the normalized marginal of the averaged checked branch in the prior fiber. -/
 theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : Type*}
@@ -575,38 +726,12 @@ theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : T
         (S.averagedCheckedVector C q (bobQuestionsGivenInfo G α C t) a b))) := by
   classical
   intro P p q
-  let labelSwap := swapLabel (X := X) (Y := Y) (A := A) (B := B) C
-  let g := labelSwap.prodCongr (Equiv.refl (Fin m → Option X))
-  obtain ⟨hss, hPs, _⟩ := winning_questionProjections_swap G α C S e hs
-  let Ps := ((transcriptLaw G.swap α C S.swap).filter (winsOnChecked G.swap α C) hss).map
-    (bobTranscriptProjection C e)
-  change Ps = P.map g at hPs
-  have hbranch_s (x : Fin m → Option X) (hx : ((swapInfo C t, b, a), x) ∈ Ps.support) :
-      ρ x = normalizeDensity (partialTraceRight (pureState
-        (S.swap.averagedCheckedVector C (aliceQuestionsGivenInfo G.swap α C (swapInfo C t))
-          (PMF.pure (completeBobQuestions C e (swapInfo C t) x)) b a))) := by
-    have hx' : ((t, a, b), x) ∈ P.support := by
-      change Ps (g ((t, a, b), x)) ≠ 0 at hx
-      rw [hPs, map_equiv_apply, Equiv.symm_apply_apply] at hx
-      exact hx
-    rw [hbranch x hx', aliceQuestionsGivenInfo_swap]
-    change _ = normalizeDensity (partialTraceRight (pureState
-      (S.swap.averagedCheckedVector C (bobQuestionsGivenInfo G α C t)
-        (PMF.pure (completeAliceQuestions C e t x)) b a)))
-    rw [QuantumStrategy.partialTraceRight_averagedCheckedVector_swap]
-  have hmarg : Ps.map Prod.fst = (P.map Prod.fst).map labelSwap := by
-    simp only [hPs, PMF.map_comp]
-    rfl
-  have hts : ((swapInfo C t, b, a)) ∈ (Ps.map Prod.fst).support := by
-    rw [hmarg, PMF.mem_support_map_iff]
-    exact ⟨(t, a, b), ht, rfl⟩
-  have hcond := conditionalSnd_prodCongr_left P labelSwap ht
-  rw [← hPs] at hcond
-  change conditionalSnd Ps (swapInfo C t, b, a) = conditionalSnd P (t, a, b) at hcond
-  have hus : u ∈ ((conditionalSnd Ps (swapInfo C t, b, a)).map f).support := hcond.symm ▸ hu
+  obtain ⟨hss, hts, hcond, hbranch_s⟩ :=
+    aliceTranscriptProjection_swap_transport G α C S e hs t a b hbranch ht
+  have hus := hcond.symm ▸ hu
   have he := quantumMarginalGivenMap_bobTranscriptProjection G.swap α C S.swap e hss
     (swapInfo C t) b a hbranch_s f u hts hus
-  change quantumMarginalGivenMap (conditionalSnd Ps (swapInfo C t, b, a)) ρ f u = _ at he
+  dsimp only at he
   rw [hcond, aliceQuestionsGivenInfo_swap] at he
   have hk (i : Fin m) : bobQuestionGivenInfo G.swap α C (swapInfo C t) (e i) =
       aliceGivenMessage G.questions α (t.halves (e i)) := by
@@ -618,5 +743,42 @@ theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : T
     (S.swap.averagedCheckedVector C (bobQuestionsGivenInfo G α C t) q b a))) at he
   rw [QuantumStrategy.partialTraceRight_averagedCheckedVector_swap] at he
   exact he
+
+/-- On a supported winning observation of Alice's selected question, the normalized
+noisy checked-answer vector purifies Bob's conditional reduced state. -/
+theorem checkedVectorGivenAlice_purifies_winningMarginal [DecidableEq X]
+    (S : RepeatedStrategy) (e : Fin m ≃ Free)
+    (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
+    {ρ : (Fin m → Option X) → Matrix κ κ ℂ}
+    (t : Info) (a : C → A) (b : C → B)
+    (hbranch : ∀ x : Fin m → Option X,
+      ((t, a, b), x) ∈ (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+        (aliceTranscriptProjection C e)).support →
+      ρ x = normalizeDensity (partialTraceLeft (pureState
+        (S.averagedCheckedVector C (PMF.pure (completeAliceQuestions C e t x))
+          (bobQuestionsGivenInfo G α C t) a b))))
+    (i : Fin m) (x : Option X)
+    (ht : (t, a, b) ∈ ((((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+      (aliceTranscriptProjection C e)).map Prod.fst).support)
+    (hx : x ∈ ((conditionalSnd
+      (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+        (aliceTranscriptProjection C e)) (t, a, b)).map fun z => z i).support) :
+    let P := ((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
+      (aliceTranscriptProjection C e)
+    let v := checkedVectorGivenAlice G α C S (e i) t x a b
+    let ψ := ‖v‖⁻¹ • v
+    ‖ψ‖ = 1 ∧
+      quantumMarginalGivenMap (conditionalSnd P (t, a, b)) ρ
+        (fun z => z i) x = partialTraceRight (pureState ψ) := by
+  classical
+  intro P v ψ
+  obtain ⟨hss, hts, hcond, hbranch_s⟩ :=
+    aliceTranscriptProjection_swap_transport G α C S e hs t a b hbranch ht
+  have hxs := hcond.symm ▸ hx
+  have h := checkedVectorGivenBob_purifies_winningMarginal G.swap α C S.swap e hss
+    (swapInfo C t) b a hbranch_s i x hts hxs
+  dsimp only at h
+  rw [hcond, ← checkedVectorGivenAlice_eq] at h
+  exact h
 
 end Cslib.PCP.AnchoredDependency

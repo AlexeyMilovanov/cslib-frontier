@@ -18,6 +18,11 @@ weight in the original transcript with just those observations. For a left messa
 the noisy-anchor case of [Bavarian, Vidick and Yuen, Proposition 4.9][BavarianVidickYuen2022],
 equation (22).
 
+## Main definitions
+
+* `checkedVectorGivenBob`: average the hidden Alice question and keep Alice's system first.
+* `checkedVectorGivenAlice`: average the hidden Bob question and keep Bob's system first.
+
 ## Main results
 
 * `norm_checkedVectorGivenBob_sq`: the noisy branch weight agrees with the original conditional
@@ -53,24 +58,7 @@ private theorem map_questionsGivenRest_congr {T : Type*} [Finite T] (f : PairQ �
     (j : Free) (t : Saved j) (q q' : PairQ) (h : f q = f q') :
     (questionsGivenRest G α C j t q).map (fun u => f ∘ u) =
       (questionsGivenRest G α C j t q').map (fun u => f ∘ u) := by
-  let full := restoreMessage C j t
-  let p (s : PairQ) := Function.update (fun i => pairGiven G α C i full) j (PMF.pure s)
-  let join (u : Free → T) :=
-    (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => T).symm (f ∘ t.questions, u)
-  have hc : (fun u => f ∘ u) ∘ full.combine = join ∘ (fun u : Free → PairQ => f ∘ u) := by
-    funext u i
-    unfold Revealed.combine
-    by_cases hi : i ∈ C <;>
-      simp [Equiv.piEquivPiSubtypeProd_symm_apply, hi, join, full, restoreMessage]
-  have hpi (s : PairQ) : ((pi (p s)).map full.combine).map (fun u => f ∘ u) =
-      (pi fun i => (p s i).map f).map join := by
-    rw [PMF.map_comp, hc, ← PMF.map_comp]
-    exact congrArg (PMF.map join) (pi_map (p s) (fun _ => f)).symm
-  change ((pi (p q)).map full.combine).map (fun u => f ∘ u) =
-    ((pi (p q')).map full.combine).map (fun u => f ∘ u)
-  rw [hpi q, hpi q']
-  congr 2 with i
-  by_cases hi : i = j <;> simp [p, hi, h]
+  simp only [questionsGivenRest, map_pi_update_combine, h]
 
 omit [Fintype A] [Fintype B] in
 /-- Keeping Bob's selected question fixed keeps his entire conditional question law fixed. -/
@@ -122,6 +110,34 @@ noncomputable def checkedVectorGivenBob (S : RepeatedStrategy) (j : Free) (t : S
   S.averagedCheckedVector C
     ((aliceGivenMessage G.questions α m).bind fun x => aliceQuestionsGivenRest G α C j t (x, y))
     (bobQuestionsGivenRest G α C j t (none, y)) a b
+
+/-- The noisy checked branch uses the selected-message mixture for Alice and fixes
+Bob's selected question. -/
+theorem checkedVectorGivenBob_eq (S : RepeatedStrategy) (j : Free) (t : Saved j)
+    (m : Message) (y : Option Y) (a : C → A) (b : C → B) :
+    checkedVectorGivenBob G α C S j t m y a b =
+      S.averagedCheckedVector C
+        ((aliceGivenMessage G.questions α m).bind fun x => aliceQuestionsGivenRest G α C j t (x, y))
+        (bobQuestionsGivenRest G α C j t (none, y)) a b := by
+  unfold checkedVectorGivenBob
+  rfl
+
+/-- The noisy branch at a selected Alice question, with Bob's system in the first
+tensor factor so that the retained state is its right partial trace. -/
+noncomputable def checkedVectorGivenAlice (S : RepeatedStrategy) (j : Free)
+    (t : Revealed (Option X) (Option Y) C) (x : Option X) (a : C → A) (b : C → B) :
+    EuclideanSpace ℂ (κ × ι) :=
+  let ts := swapInfo C t
+  checkedVectorGivenBob G.swap α C S.swap j (omitMessage C j ts) (ts.halves j) x b a
+
+/-- The noisy branch for Alice is the Bob-question construction after exchanging players. -/
+theorem checkedVectorGivenAlice_eq (S : RepeatedStrategy) (j : Free)
+    (t : Revealed (Option X) (Option Y) C) (x : Option X) (a : C → A) (b : C → B) :
+    let ts := swapInfo C t
+    checkedVectorGivenAlice G α C S j t x a b =
+      checkedVectorGivenBob G.swap α C S.swap j (omitMessage C j ts) (ts.halves j) x b a := by
+  unfold checkedVectorGivenAlice
+  rfl
 
 /-- The branch has the correct checked-answer probability in the original transcript
 when Alice's question is hidden and the selected message and Bob's question are fixed. -/

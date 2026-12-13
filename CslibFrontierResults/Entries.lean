@@ -12033,6 +12033,26 @@ register_result "anchored-supported-winning-conditional-marginals" where
     Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985."
 
+register_result "anchored-noisy-question-purifications" where
+  title := "Noisy checked-answer purifications for supported selected questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Supported selected-question purification step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenBob_purifies_winningMarginal,
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenAlice_purifies_winningMarginal
+  ]
+  scope := "Fix the winning transcript label with its noisy messages and observe one question \
+    of either player at an unchecked coordinate. On support, the unit normalization of \
+    the noisy checked-answer vector purifies the other player's reduced conditional state. \
+    Each vector places the retained player first. Null observations under the independent \
+    prior redraw and the ensuing averaged local-unitary estimates are outside this result. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205."
+
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
   topic := "quantum information"

@@ -145,11 +145,11 @@ private noncomputable def anchoredSteering :
   alice _ := POVM.const (fun _ => false)
   bob y := (POVM.basis : POVM Bool Bool).map (fun b _ => if (y 1).isSome then !b else b)
 
-private theorem acceptingGame_winsOnChecked :
-    winsOnChecked acceptingGame half ({0} : Finset (Fin 2)) = Set.univ := by
+private theorem acceptingGame_winsOnChecked {n : ℕ} {C : Finset (Fin n)} :
+    winsOnChecked acceptingGame half C = Set.univ := by
   rw [Set.eq_univ_iff_forall]
   rintro ⟨⟨t, a⟩, u⟩
-  change ∀ i : ({0} : Finset (Fin 2)),
+  change ∀ i : C,
     (acceptingGame.anchored half).accepts (t.questions i).1 (t.questions i).2 (a i).1 (a i).2
   intro i
   rw [anchored_accepts]
@@ -1113,3 +1113,48 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   have hn := congrArg Complex.re htrace
   exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp
     (by simpa only [Complex.ofReal_re, Complex.one_re, one_pow] using hn)
+
+/-- On three copies with one checked coordinate (`C = {0}`, two free coordinates),
+the noisy vector at a supported Alice question retains the density-matrix and pointwise
+`partialTraceLeft` characterization and purifies Bob's three-dimensional state while
+averaging over the remaining free coordinate. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 3 → Option Bool) (Fin 3 → Option Bool)
+    (Fin 3 → Bool) (Fin 3 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 3) := {0}
+    let e : Fin 2 ≃ {i : Fin 3 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C S
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let P := (T.filter W hW).map (aliceTranscriptProjection C e)
+      ∃ ρ : _ → Matrix (Fin 3) (Fin 3) ℂ,
+        (∀ z, IsDensityMatrix (ρ z)) ∧
+        (∀ t a b x, ((t, a, b), x) ∈ P.support →
+          ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+            (S.averagedCheckedVector C
+              (PMF.pure (completeAliceQuestions C e t x))
+              (bobQuestionsGivenInfo acceptingGame half C t) a b)))) ∧
+        ∀ label (_ : label ∈ (P.map Prod.fst).support) (u : Option Bool),
+          u ∈ ((conditionalSnd P label).map (fun x => x 0)).support →
+          let (t, a, b) := label
+          let v : EuclideanSpace ℂ (Fin 3 × Fin 2) :=
+            checkedVectorGivenAlice acceptingGame half C S (e 0) t u a b
+          let ψ := ‖v‖⁻¹ • v
+          ‖ψ‖ = 1 ∧
+            Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P label)
+              (fun x => ρ (label, x)) (fun x => x 0) u =
+              partialTraceRight (pureState ψ) := by
+  dsimp only
+  let C : Finset (Fin 3) := {0}
+  let e : Fin 2 ≃ {i : Fin 3 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C S
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨ρ, hρ, hbranch, _⟩ := exists_bob_anchored_coordinateInformation_le_after_wins
+    acceptingGame half C S e hW
+  refine ⟨hW, ρ, hρ, hbranch, ?_⟩
+  rintro ⟨t, a, b⟩ ht u hu
+  exact checkedVectorGivenAlice_purifies_winningMarginal acceptingGame half C S e
+    hW t a b (hbranch t a b) 0 u ht hu

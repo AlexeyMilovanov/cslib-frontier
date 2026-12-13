@@ -37,6 +37,8 @@ constant, and the other coordinates stay uniform.
   map injective on that subset preserves an i.i.d. product law.
 * `Cslib.Probability.PMF.pi_map_sumPiEquivProdPi`, `Cslib.Probability.PMF.bind_pi_sum`: an
   independent product over `ι ⊕ κ` is a pair of independent products over `ι` and `κ`.
+* `Cslib.Probability.PMF.conditionalSnd_pi_eval`: conditioning an independent tuple on one
+  supported coordinate fixes that coordinate and preserves the other factors.
 * `Cslib.Probability.PMF.filter_uniformOfFintype_eval_eq`: conditioning a uniform tuple on one
   coordinate sets that coordinate.
 * `Cslib.Probability.PMF.uniformOfFintype_map_comp_dep`: a uniform dependent function read
@@ -163,6 +165,14 @@ theorem bind_pi_sum {γ : Type*} (p : ∀ i, PMF (β i))
   exact h
 
 end Sum
+
+/-- Conditioning an independent tuple on a supported coordinate fixes that coordinate
+and preserves the other factors. -/
+theorem conditionalSnd_pi_eval [DecidableEq ι] (p : ∀ i, PMF (α i)) (i : ι)
+    (u : α i) (hu : u ∈ (p i).support) :
+    conditionalSnd ((pi p).map fun y => (y i, y)) u =
+      pi (Function.update p i (PMF.pure u)) := by
+  rw [← pi_bind_update_pair p i, conditionalSnd_bind_pair _ _ _ hu]
 
 /-- Conditioning a uniform tuple on the value `c` of its coordinate `j` sets that coordinate to `c`
 and keeps the other coordinates uniform. -/
