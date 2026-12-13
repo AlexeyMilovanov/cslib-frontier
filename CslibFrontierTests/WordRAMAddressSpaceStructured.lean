@@ -760,8 +760,9 @@ example {w : ℕ} {x : Data ThreeAddressSpacePort 2}
         ∀ i, peak i = (x.addressSpaces i).frontier) 1 := by
   have hb := ExecBounded.store (B := .exact) (w := w) (L := 1) (a := 0) (s := 1)
     (x := x.toWordRAMData .state) (by simp [Data.toWordRAMData, ha])
-  refine (CodeExecPeak.of_execBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl hw h1
-    hregs (fun a ha1 => Nat.lt_one_iff.mp ha1 ▸ hm0) hb).mono ?_ le_rfl
+  refine (CodeExecPeak.of_execBounded (σ := sig3) (t := ThreeAddressSpacePort.state) rfl
+    (fun _ => hw) h1 (fun _ => hregs) (fun a ha1 => Nat.lt_one_iff.mp ha1 ▸ hm0) hb).mono ?_
+    le_rfl
   rintro _ peak ⟨rfl, hpk⟩
   refine ⟨by simp [Data.toWordRAMData, ha], ?_, ?_, hpk⟩
   · exact Data.embedWordRAM_addressSpaces_ne (by simp) _ _
@@ -872,7 +873,7 @@ example {w : ℕ} {x : Data ThreeAddressSpacePort 3} (hx : x.Bounded w)
   have hlift := CodeExecDist.of_execCodeDistBounded (σ := sig3)
     (t := ThreeAddressSpacePort.state) (x := x.comap emb)
     (peakBound := fun i => (x.addressSpaces i).frontier) rfl
-    (fun _ => le_rfl) hw.ge h1 (fun i => hx.1 (emb i))
+    (fun _ => le_rfl) (fun _ => hw.ge) h1 (fun _ i => hx.1 (emb i))
     (fun a _ => (hx.toWordRAMData hw.le).2 a) hd
   refine ⟨_, hlift.rename (Fin.castSucc_injective 2), fun z hz => ?_⟩
   obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz

@@ -278,13 +278,13 @@ theorem eval_fits_of_boundedAccess {w L : ℕ} {o : WordRAM.Op B r} {u y : WordR
     · simpa [Function.update_of_ne hne] using hmem b hbL
 
 /-- Bridge a successful `L`-bounded flat data step on `x.toWordRAMData t` to `liftSingleOp` on `x`
-when port `t` has width at least `w`, frontier at least `L`, and fitting registers and `< L`
-cells. -/
+when port `t` has frontier at least `L` with fitting `< L` cells, and (for `0 < L`, when stores are
+reachable) width at least `w` and fitting registers. -/
 theorem liftSingleOp_eval [DecidableEq ι] {w L : ℕ} {t : ι} {ht : (σ t).canWrite = true}
     {o : WordRAM.Op B r} {x : Data ι r} {y : WordRAM.Data r}
-    (hw : w ≤ (x.addressSpaces t).width)
+    (hw : 0 < L → w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
-    (hregs : ∀ i, Fits w (x.regs i))
+    (hregs : 0 < L → ∀ i, Fits w (x.regs i))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
     (hb : o.BoundedAccess L (x.toWordRAMData t))
     (he : o.eval w (x.toWordRAMData t) = some y) :
@@ -308,8 +308,9 @@ theorem liftSingleOp_eval [DecidableEq ι] {w L : ℕ} {t : ι} {ht : (σ t).can
       by simp [AddressSpace.read?, ha], Data.put_eq_some.mpr ⟨hmem _ hb, hset d _⟩⟩
   | store a s =>
     cases he
+    have hLp : 0 < L := Nat.zero_lt_of_lt hb
     have ha : x.regs a < (x.addressSpaces t).frontier := lt_of_lt_of_le hb hL
-    have hs : Fits (x.addressSpaces t).width (x.regs s) := (hregs s).mono hw
+    have hs : Fits (x.addressSpaces t).width (x.regs s) := (hregs hLp s).mono (hw hLp)
     simp [liftSingleOp, Op.eval, AddressSpace.write?, ha, hs, Data.embedWordRAM,
       Data.toWordRAMData]
 
@@ -321,31 +322,31 @@ theorem liftSingleOp_eval [DecidableEq ι] {w L : ℕ} {t : ι} {ht : (σ t).can
 theorem CodeExecPeak.of_execBoundedExact [DecidableEq ι] {w L n : ℕ}
     {t : ι} (ht : (σ t).canWrite = true) {c : WordRAM.Code B r}
     {x : Data ι r} {y : WordRAM.Data r}
-    (hw : w ≤ (x.addressSpaces t).width)
+    (hw : 0 < L → w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
-    (hregs : ∀ i, Fits w (x.regs i))
+    (hregs : 0 < L → ∀ i, Fits w (x.regs i))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
     (h : ExecBoundedExact w L c (x.toWordRAMData t) y n) :
     CodeExecPeak w (Code.ofCode t ht c) x
       (fun z peak => z = x.embedWordRAM t y ∧ ∀ i, peak i = (x.addressSpaces i).frontier) n := by
   let P (x₀ : Data ι r) (y₀ : WordRAM.Data r) (z : Data ι r) (peak : ι → ℕ) : Prop :=
     z = x₀.embedWordRAM t y₀ ∧ (∀ i, peak i = (x₀.addressSpaces i).frontier) ∧
-      (∀ i, Fits w (z.regs i)) ∧ ∀ a < L, Fits w ((z.addressSpaces t).mem a)
-  have hrefl (x₀ : Data ι r) (hr : ∀ i, Fits w (x₀.regs i))
+      (0 < L → ∀ i, Fits w (z.regs i)) ∧ ∀ a < L, Fits w ((z.addressSpaces t).mem a)
+  have hrefl (x₀ : Data ι r) (hr : 0 < L → ∀ i, Fits w (x₀.regs i))
       (hm : ∀ a < L, Fits w ((x₀.addressSpaces t).mem a)) :
       P x₀ (x₀.toWordRAMData t) x₀ (fun i => (x₀.addressSpaces i).frontier) :=
     ⟨(Data.embedWordRAM_toWordRAMData t x₀).symm, fun _ => rfl, hr, hm⟩
   have join {x₀ : Data ι r} {y₁ y₂ : WordRAM.Data r} {c₂ : Code σ B r} {n₂ : ℕ}
-      (hw₀ : w ≤ (x₀.addressSpaces t).width) (hL₀ : L ≤ (x₀.addressSpaces t).frontier)
-      (ih₂ : ∀ {x' : Data ι r}, w ≤ (x'.addressSpaces t).width →
-        L ≤ (x'.addressSpaces t).frontier → (∀ i, Fits w (x'.regs i)) →
+      (hw₀ : 0 < L → w ≤ (x₀.addressSpaces t).width) (hL₀ : L ≤ (x₀.addressSpaces t).frontier)
+      (ih₂ : ∀ {x' : Data ι r}, (0 < L → w ≤ (x'.addressSpaces t).width) →
+        L ≤ (x'.addressSpaces t).frontier → (0 < L → ∀ i, Fits w (x'.regs i)) →
         (∀ a < L, Fits w ((x'.addressSpaces t).mem a)) →
         x'.toWordRAMData t = y₁ → CodeExecPeak w c₂ x' (P x' y₂) n₂) :
       ∀ z₁ pk₁, P x₀ y₁ z₁ pk₁ →
         CodeExecPeak w c₂ z₁ (fun z₂ pk₂ => P x₀ y₂ z₂ (fun i => max (pk₁ i) (pk₂ i))) n₂ := by
     rintro _ _ ⟨rfl, hpk₁, hrz, hmz⟩
-    exact (ih₂ (by simp [hw₀]) (by simp [hL₀]) hrz hmz (Data.toWordRAMData_embedWordRAM t x₀ y₁)
-      ).mono (fun _ _ ⟨hz₂, hpk₂, hr₂, hm₂⟩ =>
+    exact (ih₂ (fun hLp => by simp [hw₀ hLp]) (by simp [hL₀]) hrz hmz
+        (Data.toWordRAMData_embedWordRAM t x₀ y₁)).mono (fun _ _ ⟨hz₂, hpk₂, hr₂, hm₂⟩ =>
         ⟨by simpa using hz₂, fun i => by simp [hpk₁ i, hpk₂ i], hr₂, hm₂⟩) le_rfl
   suffices hsuff : CodeExecPeak w (Code.ofCode t ht c) x (P x y) n from
     hsuff.mono (fun _ _ ⟨hz, hp, _⟩ => ⟨hz, hp⟩) le_rfl
@@ -353,9 +354,10 @@ theorem CodeExecPeak.of_execBoundedExact [DecidableEq ι] {w L n : ℕ}
   induction h generalizing x with subst hx₀
   | skip => exact .skip (hrefl _ hregs hmem)
   | op hb he =>
-    obtain ⟨hr', hm'⟩ := eval_fits_of_boundedAccess hregs hmem hb he
+    have hf (hLp : 0 < L) := eval_fits_of_boundedAccess (hregs hLp) hmem hb he
     exact .op (liftSingleOp_eval hw hL hregs hmem hb he)
-      ⟨rfl, fun _ => rfl, hr', fun a ha => by simpa using hm' a ha⟩
+      ⟨rfl, fun _ => rfl, fun hLp => (hf hLp).1,
+        fun a ha => by simpa using (hf (Nat.zero_lt_of_lt ha)).2 a ha⟩
   | seq _ _ ih₁ ih₂ =>
     exact .seq (ih₁ hw hL hregs hmem rfl) (join hw hL @ih₂)
   | branch_pos hc _ ih =>
@@ -377,9 +379,9 @@ theorem CodeExecPeak.of_execBoundedExact [DecidableEq ι] {w L n : ℕ}
 theorem CodeExecPeak.of_execBounded [DecidableEq ι] {w L T : ℕ}
     {t : ι} (ht : (σ t).canWrite = true) {c : WordRAM.Code B r}
     {x : Data ι r} {y : WordRAM.Data r}
-    (hw : w ≤ (x.addressSpaces t).width)
+    (hw : 0 < L → w ≤ (x.addressSpaces t).width)
     (hL : L ≤ (x.addressSpaces t).frontier)
-    (hregs : ∀ i, Fits w (x.regs i))
+    (hregs : 0 < L → ∀ i, Fits w (x.regs i))
     (hmem : ∀ a < L, Fits w ((x.addressSpaces t).mem a))
     (h : ExecBounded w L c (x.toWordRAMData t) y T) :
     CodeExecPeak w (Code.ofCode t ht c) x
@@ -395,29 +397,10 @@ theorem CodeExecPeak.of_execWithin_regOnly [DecidableEq ι] {w T : ℕ}
     {x : Data ι r} {y : WordRAM.Data r}
     (hc : IsRegOnlyCode c) (h : ExecWithin w c (x.toWordRAMData t) y T) :
     CodeExecPeak w (Code.ofCode t ht c) x
-      (fun z peak => z = x.embedWordRAM t y ∧ ∀ i, peak i = (x.addressSpaces i).frontier) T := by
-  obtain ⟨n, hn, hex⟩ := ExecBounded.of_execWithin_regOnly (L := 0) hc h
-  have hex' : Cslib.Program.Exec (instructionSet w σ B r) (Code.ofCode t ht c)
-      (x.embedWordRAM t (x.toWordRAMData t)) (x.embedWordRAM t y) n := by
-    refine Cslib.Program.Exec.map (I := boundedInstructionSet w 0 B r)
-      (J := instructionSet w σ B r) (state := x.embedWordRAM t) ?_
-      (fun cd u => cond_holds_congr_mem cd u.regs u.mem) hex
-    rintro (o | _) u v huv
-    · obtain ⟨hb, he⟩ := boundedInstructionSet_eval_eq_some.mp huv
-      cases o with
-      | const d val =>
-        obtain ⟨hfit, rfl⟩ := WordRAM.Data.put_eq_some.mp he
-        exact Data.put_eq_some.mpr ⟨hfit, rfl⟩
-      | copy d s =>
-        cases he
-        rfl
-      | alu f d args =>
-        obtain ⟨val, hinterp, hfit, rfl⟩ := WordRAM.Op.eval_alu_eq_some.mp he
-        exact Option.bind_eq_some_iff.mpr ⟨val, hinterp, Data.put_eq_some.mpr ⟨hfit, rfl⟩⟩
-      | load | store => exact absurd hb (Nat.not_lt_zero _)
-    · cases huv
-  rw [Data.embedWordRAM_toWordRAMData] at hex'
-  exact (of_program_exec hex').mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, congrFun hp⟩) hn
+      (fun z peak => z = x.embedWordRAM t y ∧ ∀ i, peak i = (x.addressSpaces i).frontier) T :=
+  of_execBounded (L := 0) ht (fun h => absurd h (Nat.lt_irrefl 0)) (Nat.zero_le _)
+    (fun h => absurd h (Nat.lt_irrefl 0)) (fun _ h => absurd h (Nat.not_lt_zero _))
+    (ExecBounded.of_execWithin_regOnly hc h)
 
 /-- Bridge a frontier-bounded `Realizes.SpecBounded` emitter directly into `CodeExecPeak` on any
 writable port `t` of width at least `w` whose hardware frontier bounds the post-execution logical
@@ -457,9 +440,9 @@ theorem CodeExecPeak.of_realizesBounded [DecidableEq ι] {w k l n C : ℕ} {δ �
       ∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i := by
   obtain ⟨_, hrun⟩ := hspec frontier src tmp hi hd hf hs
   obtain ⟨y, hy, hm, hout, hframe⟩ := hrun w d (x.toWordRAMData t) hx hin hsafe hv
-  exact ⟨y, of_execBounded ht hw
+  exact ⟨y, of_execBounded ht (fun _ => hw)
     (hm ▸ hnoalloc : (Realization.memoryState frontier y).frontier ≤ (x.addressSpaces t).frontier)
-    hx.1 (fun a _ => hx.2 a) hy, hm, hout, hframe⟩
+    (fun _ => hx.1) (fun a _ => hx.2 a) hy, hm, hout, hframe⟩
 
 end Cslib.WordRAM.AddressSpace
 

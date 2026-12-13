@@ -222,20 +222,16 @@ example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
 
 example {w L_peak a : ℕ} {x : AddressSpace.Data Unit 4}
     (hL : (x.addressSpaces ()).frontier ≤ L_peak)
-    (hw : w ≤ (x.addressSpaces ()).width)
-    (hregs : ∀ i, Fits w (x.regs i))
-    (ha : x.regs regA = a) :
+    (ha : x.regs regA = a) (hfit : Fits w a) :
     AddressSpace.CodeExecDist (σ := AddressSpace.singleResizableSig) (B := .exact) w
       (AddressSpace.Code.ofCode () rfl (.rand regC regA)) x (fun _ => L_peak) 1
       ((ProbComp.unifFin a).eval.map fun k => x.set regC k.val) := by
-  have hb : ExecRandBounded (B := .exact) w 0 (.rand regC regA) (x.toWordRAMData ()) (do
-      let k ← ProbComp.unifFin a
-      pure ((x.toWordRAMData ()).set regC k.val, 1)) := by
-    have h0 := ExecRandBounded.rand (B := .exact) (w := w) (L := 0)
-      (dst := regC) (src := regA) (x := x.toWordRAMData ()) (hregs regA)
-    rwa [show (x.toWordRAMData ()).regs regA = a from ha] at h0
+  subst ha
+  have hb := ExecRandBounded.rand (B := .exact) (w := w) (L := 0)
+    (dst := regC) (src := regA) (x := x.toWordRAMData ()) hfit
   refine (AddressSpace.CodeExecDist.of_execRandBounded (σ := AddressSpace.singleResizableSig)
-    (t := ()) rfl (fun () => hL) hw (Nat.zero_le _) hregs
+    (t := ()) rfl (fun () => hL) (fun hc => absurd hc (Nat.lt_irrefl 0)) (Nat.zero_le _)
+    (fun hc => absurd hc (Nat.lt_irrefl 0))
     (fun _ hc => absurd hc (Nat.not_lt_zero _)) hb).congr_dist ?_ ?_
   · simp only [ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_pure, PMF.pure_map,
       AddressSpace.Data.embedWordRAM_set, AddressSpace.Data.embedWordRAM_toWordRAMData]
