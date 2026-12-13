@@ -276,19 +276,19 @@ private theorem ipFsAugment_mismatch_sum_le (x₀ : ι_FS) (w₀ : W)
     let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
     ∑ j : Fin r, measureProb (compJointRun A_aug (A.queries + r))
         (univ.filter fun p =>
-          p.2 (ipFsQuerySlot stmt msgs fsEnc (ipFsAugOrig p.1) (ipFsAugChals p.1) j) ≠
-            some (ipFsAugChals p.1 j)) ≤
+          p.2 (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig p.1) (seqAugAcc p.1) j) ≠
+            some (seqAugAcc p.1 j)) ≤
       2 * (r : ℝ) / (Fintype.card Chal : ℝ) := by
   let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
-  let slotOf (j : Fin r) (e : IPFsAugReg r ι_FS Chal W) : ι_FS :=
-    ipFsQuerySlot stmt msgs fsEnc (ipFsAugOrig e) (ipFsAugChals e) j
+  let slotOf (j : Fin r) (e : SeqAugReg r ι_FS Chal W) : ι_FS :=
+    ipFsQuerySlot stmt msgs fsEnc (seqAugOrig e) (seqAugAcc e) j
   have hsn : ‖stdJointRun A_aug (A.queries + r)‖ ≤ 1 := by
     rw [stdJointRun_eq_decompAll_compJointRun, decompAll.norm_map, norm_compJointRun]
     exact (norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit
   calc ∑ j : Fin r, measureProb (compJointRun A_aug (A.queries + r))
-          (univ.filter fun p => p.2 (slotOf j p.1) ≠ some (ipFsAugChals p.1 j))
+          (univ.filter fun p => p.2 (slotOf j p.1) ≠ some (seqAugAcc p.1 j))
       ≤ ∑ _j : Fin r, (2 / (Fintype.card Chal : ℝ)) := sum_le_sum fun j _ => by
-        have hrec := (norm_mismatch_decompAll_le (slotOf j) (fun e => ipFsAugChals e j)
+        have hrec := (norm_mismatch_decompAll_le (slotOf j) (fun e => seqAugAcc e j)
           (stdJointRun A_aug (A.queries + r)) fun e D hne => by
             rw [stdJointRun_apply_eq]
             split_ifs with hfull
@@ -343,9 +343,9 @@ theorem fiat_shamir_rbr_qrom_soundness
   by_cases hne : Nonempty (ι_FS × Chal × W)
   · obtain ⟨⟨x₀, _, w₀⟩⟩ := hne
     let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
-    let Win (e : IPFsAugReg r ι_FS Chal W) : Prop :=
-      stmt (ipFsAugOrig e) ∉ lang ∧
-        ip.decide (stmt (ipFsAugOrig e)) (msgs (ipFsAugOrig e)) (ipFsAugChals e) = true
+    let Win (e : SeqAugReg r ι_FS Chal W) : Prop :=
+      stmt (seqAugOrig e) ∉ lang ∧
+        ip.decide (stmt (seqAugOrig e)) (msgs (seqAugOrig e)) (seqAugAcc e) = true
     have haug : (𝔼 H : ι_FS → Chal, measureProb (A.run addStep H)
           (univ.filter fun a => stmt a ∉ lang ∧
             ipFSVerify ip (H ∘ fsEnc) (stmt a) (msgs a) = true)) =
@@ -355,16 +355,16 @@ theorem fiat_shamir_rbr_qrom_soundness
         (measureProb_ipFsAugment_run_eq x₀ w₀ stmt msgs fsEnc A H
           (fun a c => stmt a ∉ lang ∧ ip.decide (stmt a) (msgs a) c = true)).symm
     let Bad := ipFsBadDB r fsDecode doomed goodStep
-    let Mis (j : Fin r) (p : IPFsAugReg r ι_FS Chal W × OracleDB ι_FS Chal) : Prop :=
-      p.2 (ipFsQuerySlot stmt msgs fsEnc (ipFsAugOrig p.1) (ipFsAugChals p.1) j) ≠
-        some (ipFsAugChals p.1 j)
+    let Mis (j : Fin r) (p : SeqAugReg r ι_FS Chal W × OracleDB ι_FS Chal) : Prop :=
+      p.2 (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig p.1) (seqAugAcc p.1) j) ≠
+        some (seqAugAcc p.1 j)
     have hcov := measureProb_le_add_sum_cover (compJointRun A_aug (A.queries + r))
       (fun p => Win p.1) (fun p => Bad p.2) Mis fun ⟨e, D⟩ ⟨hnl, hacc⟩ => by
         by_contra hnone
         push Not at hnone
-        have hf := ip_decide_false_of_not_ipFsBadDB hrbr hnl (msgs (ipFsAugOrig e))
-          (ipFsAugChals e) (ipFsQuerySlot stmt msgs fsEnc (ipFsAugOrig e) (ipFsAugChals e))
-          (hfs_inv (ipFsAugOrig e) · (ipFsAugChals e)) hnone.1
+        have hf := ip_decide_false_of_not_ipFsBadDB hrbr hnl (msgs (seqAugOrig e))
+          (seqAugAcc e) (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig e) (seqAugAcc e))
+          (hfs_inv (seqAugOrig e) · (seqAugAcc e)) hnone.1
           (fun j => by simpa only [Mis, not_not] using hnone.2 j)
         rw [hf] at hacc
         cases hacc

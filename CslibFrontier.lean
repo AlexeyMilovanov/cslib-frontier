@@ -11198,6 +11198,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNon
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 public import CslibFrontier.GameTheory.Polymatrix.Basic
 public import CslibFrontier.Languages.SQL.Query
+public import CslibFrontier.Crypto.Quantum.QROM.SeqAugment
 public import CslibFrontier.Foundations.LinearAlgebra.MultiplicationForm
 public import CslibFrontier.DataStructure.PriorityQueue.Spec
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
@@ -15477,6 +15478,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.PointGap
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Bounds
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveJointZero
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Bounded
+public import CslibFrontier.Crypto.Quantum.QROM.MerkleQrom
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 public import CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete
