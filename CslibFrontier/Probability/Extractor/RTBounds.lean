@@ -22,6 +22,7 @@ import CslibFrontier.Probability.Product.Estimator
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.StatisticalDistance.L2Uniformity
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -38,17 +39,24 @@ Non-asymptotic lower bounds for dispersers and seeded weak/strong randomness ext
 corresponding to Radhakrishnan and Ta-Shma [RadhakrishnanTaShma2000] (*SIAM J. Discrete Math.*
 13(1), 2–24, 2000):
 
-1. **Disperser predicate and seed lower bound (`IsDisperser`, `isExtractor_isDisperser`,
-   `disperser_choose_bound`, `disperser_seed_lower_bound_t`, `disperser_seed_lower_bound`):**
+1. **Disperser predicate, seed bounds, and entropy-loss bound (`IsDisperser`,
+   `isExtractor_isDisperser`, `disperser_choose_bound`, `disperser_seed_lower_bound_t`,
+   `disperser_seed_lower_bound`, `disperser_seed_lower_bound_high_error`,
+   `disperser_entropy_loss_lower_bound`):**
    `IsDisperser` uses non-strict `(1 - ε) * M ≤ |Γ(A)|` over `Input → Seed → Output` (`D = |Seed|`,
    `M = |Output|`) to match `Cslib.Probability.IsExtractor`'s non-strict `dist ≤ ε` (whereas
    [RadhakrishnanTaShma2000, Def. 1.2, p. 3] uses strict `>` and [Prop. 1.4, p. 4] sets
    `K = 2 ^ k`). Setting `t = ⌊ε * M⌋₊ + 1` gives `N * C(M - D, t) ≤ (K - 1) * C(M, t)`
-   ([eq. (2.2), p. 6]) and `D ≥ log (N / K) / (32 * ε)` for the full `1 / M ≤ ε < 1 / 2` branch of
-   [Theorem 1.5(a), p. 4; App. A, pp. 15–16] (`disperser_seed_lower_bound_t` keeps the stronger
-   guard `2 * (⌊ε * M⌋₊ + 1) ≤ M`, forcing `ε < ⌊M / 2⌋ / M`; `ε = 1 / 2` fails under non-strict
-   `IsDisperser`, and the `ε > 1 / 2` branch of Theorem 1.5(a) and Theorem 1.5(b) are not covered
-   and are tracked in #13959).
+   ([eq. (2.2), p. 6]). For [Theorem 1.5(a), p. 4; App. A, pp. 15–16],
+   `disperser_seed_lower_bound` gives `D ≥ log (N / K) / (32 * ε)` on the full `1 / M ≤ ε < 1 / 2`
+   branch under `2 * D ≤ M` (`disperser_seed_lower_bound_t` keeps the stronger guard
+   `2 * (⌊ε * M⌋₊ + 1) ≤ M`, forcing `ε < ⌊M / 2⌋ / M`), and
+   `disperser_seed_lower_bound_high_error` gives `D > log (N / K) / log (2 / (1 - ε))` for all
+   `0 ≤ ε < 1` under `D ≤ (1 - ε) * M / 2` (covering the entire `1 / 2 ≤ ε < 1` branch, where
+   `log (2 / (1 - ε)) ≤ 2 * log (1 / (1 - ε))`). For [Theorem 1.5(b), p. 4; §2.1, p. 6],
+   `disperser_entropy_loss_lower_bound` reverses the bipartite graph on the Markov low-degree
+   sub-output set `H` (`|H| ≥ M / 2`) to give `D * K / M ≥ log (1 / ε) / 64` under `2 * K ≤ N`
+   and `4 * D ≤ M` (`0 < ε` is derived).
 2. **Extractor seed lower bound (`extractor_seed_lower_bound`):**
    Formalizes [Theorem 1.9(a), p. 5] over the full open range **`0 < ε < 1 / 2`**: for
    `ε ≤ 1 / 16` via a Rademacher / KL change-of-measure proof, and for `1 / 16 < ε < 1 / 2`
@@ -58,12 +66,12 @@ corresponding to Radhakrishnan and Ta-Shma [RadhakrishnanTaShma2000] (*SIAM J. D
    `D = 1`, `M = 2`).
 3. **Extractor entropy-loss lower bound (`extractor_entropy_loss_lower_bound`,
    `extractor_entropy_loss_log_lower_bound`):**
-   Formalizes [Theorem 1.9(b), p. 5] on the restricted range **`131072 ≤ K`** (`k ≥ 17`, an extra
-   floor not present in Theorem 1.9(b), used to absorb the `Bern(2K/N)` empty-subset Chebyshev
-   failure term via Bernoulli symmetrization, Khintchine–Kahane, and Chebyshev rather than
-   §2.2.3's dual-graph argument; lifting `131072 ≤ K` to `1 ≤ K` is tracked in #13959):
-   `4 * K ≤ N`, `2 * D ≤ M`, and `ε ≤ 1 / 2` imply `M ≤ 262144 * K * D * ε²` (and
-   `log₂ M ≤ k + log₂ D - 2 log₂ (1 / ε) + 19` for `131072 ≤ 2 ^ k`, `8 * 2 ^ k ≤ N`).
+   Formalizes [Theorem 1.9(b), p. 5] for all **`1 ≤ K`** (`0 ≤ k` in the base-2 logarithmic form)
+   under `4 * K ≤ N` (respectively `8 * 2 ^ k ≤ N`), `2 * D ≤ M`, and `ε ≤ 1 / 2`, giving
+   `M ≤ 262144 * K * D * ε²` (and `log₂ M ≤ k + log₂ D - 2 log₂ (1 / ε) + 19`). For `24 ≤ K`,
+   the proof combines Bernoulli symmetrization, Khintchine–Kahane, and the exponential Chernoff
+   under-half-mean bound `(2 / e)^K`; for `1 ≤ K < 24`, single-element swaps yield
+   `1 / 2 ≤ (2 * K - 1) * ε`.
 4. **Strong-extractor corollaries (`strongExtractor_seed_lower_bound`,
    `strongExtractor_entropy_loss_lower_bound`, `strongExtractor_entropy_loss_log_lower_bound`):**
    Immediate corollaries derived from the weak-extractor theorems via the revealed-seed map
@@ -71,7 +79,8 @@ corresponding to Radhakrishnan and Ta-Shma [RadhakrishnanTaShma2000] (*SIAM J. D
    `2 * D ≤ M` by `2 ≤ M` and cancelling `D`.
 5. **Seed-length and threshold sharpness (inline boundary examples):**
    `ext x s = s` (`M = D`) is a `(0, 0)`-extractor, showing `D < M` is necessary for weak bounds,
-   and `ext x () = true` (`D = 1`, `M = 2`) shows non-strict `ε = 1 / 2` escapes both lower bounds.
+   and `ext x () = true` (`D = 1`, `M = 2`, where `2 * D ≤ M` holds while `D ≤ (1 - ε) * M / 2`
+   and `4 * D ≤ M` fail) shows non-strict `ε = 1 / 2` escapes the `2 * D ≤ M` seed bounds.
 
 ## Main definitions
 
@@ -82,8 +91,12 @@ corresponding to Radhakrishnan and Ta-Shma [RadhakrishnanTaShma2000] (*SIAM J. D
 * `Cslib.Probability.isExtractor_isDisperser`: every `(k, ε)`-extractor with `k ≤ log₂ K` is a
   `(K, ε)`-disperser.
 * `Cslib.Probability.disperser_choose_bound`, `Cslib.Probability.disperser_seed_lower_bound_t`,
-  `Cslib.Probability.disperser_seed_lower_bound`: binomial and logarithmic disperser bounds for
-  the `1 / M ≤ ε < 1 / 2` regime.
+  `Cslib.Probability.disperser_seed_lower_bound`,
+  `Cslib.Probability.disperser_seed_lower_bound_high_error`: binomial and logarithmic disperser
+  seed lower bounds covering both the `1 / M ≤ ε < 1 / 2` and `0 ≤ ε < 1` (`ε ≥ 1 / 2`) regimes
+  of Theorem 1.5(a).
+* `Cslib.Probability.disperser_entropy_loss_lower_bound`: disperser entropy-loss lower bound
+  `D * K / M ≥ log (1 / ε) / 64` (Theorem 1.5(b)).
 * `Cslib.Probability.extractor_seed_lower_bound`,
   `Cslib.Probability.strongExtractor_seed_lower_bound`: seed lower bounds for weak extractors
   (`ε < 1 / 2`) and their strong-extractor corollaries.
@@ -91,7 +104,8 @@ corresponding to Radhakrishnan and Ta-Shma [RadhakrishnanTaShma2000] (*SIAM J. D
   `Cslib.Probability.strongExtractor_entropy_loss_lower_bound`,
   `Cslib.Probability.extractor_entropy_loss_log_lower_bound`,
   `Cslib.Probability.strongExtractor_entropy_loss_log_lower_bound`: polynomial and base-2
-  logarithmic entropy-loss lower bounds (`131072 ≤ K`) and their strong-extractor corollaries.
+  logarithmic entropy-loss lower bounds for all `1 ≤ K` (`0 ≤ k`) and their strong-extractor
+  corollaries.
 
 ## References
 
@@ -462,9 +476,8 @@ theorem disperser_seed_lower_bound_t [Fintype Input] [Nonempty Input] [Fintype S
 
 /-- Explicit non-asymptotic disperser seed lower bound `D ≥ log (N / K) / (32 * ε)` for the full
 `1 / M ≤ ε < 1 / 2` branch of [RadhakrishnanTaShma2000, Theorem 1.5(a), p. 4; App. A, pp. 15–16],
-assuming `1 ≤ ε * M`, `2 * D ≤ M`, and `ε < 1 / 2` (`ε = 1 / 2` fails under non-strict
-`IsDisperser`; the `ε > 1 / 2` branch of Theorem 1.5(a) and Theorem 1.5(b) are not covered and are
-tracked in #13959). -/
+assuming `1 ≤ ε * M`, `2 * D ≤ M`, and `ε < 1 / 2` (for the complementary `1 / 2 ≤ ε < 1` regime
+under `D ≤ (1 - ε) * M / 2`, see `disperser_seed_lower_bound_high_error`). -/
 theorem disperser_seed_lower_bound [Fintype Input] [Nonempty Input] [Fintype Seed]
     [Fintype Output] [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
     (hdisp : IsDisperser disp K ε) (hεM : 1 ≤ ε * Fintype.card Output)
@@ -515,6 +528,190 @@ theorem disperser_seed_lower_bound [Fintype Input] [Nonempty Input] [Fintype See
     have hlog := Real.log_lt_log (div_pos hNpos hKpos) (hratio_lt.trans_le hexp)
     rw [Real.log_exp] at hlog
     exact (div_le_iff₀ (by positivity : (0 : ℝ) < 32 * ε)).mpr (by linarith)
+
+private lemma disperser_one_sub_mul_le [Fintype Input] [Fintype Seed] [Fintype Output]
+    [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
+    (hdisp : IsDisperser disp K ε) (hKN : K ≤ Fintype.card Input) :
+    (1 - ε) * Fintype.card Output ≤ (K : ℝ) * Fintype.card Seed := by
+  obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
+    (by simpa only [Finset.card_univ] using hKN : K ≤ (Finset.univ : Finset Input).card)
+  have hlb := hdisp A hAcard.ge
+  have hub_nat : (A.biUnion fun x => Finset.univ.image (disp x)).card ≤ K * Fintype.card Seed := by
+    calc (A.biUnion fun x => Finset.univ.image (disp x)).card
+        ≤ ∑ x ∈ A, (Finset.univ.image (disp x)).card := Finset.card_biUnion_le
+      _ ≤ ∑ _x ∈ A, Fintype.card Seed :=
+          Finset.sum_le_sum fun x _ => Finset.card_image_le.trans
+            (by simp only [Finset.card_univ, le_refl])
+      _ = K * Fintype.card Seed := by rw [Finset.sum_const, hAcard, smul_eq_mul]
+  exact hlb.trans (by exact_mod_cast hub_nat)
+
+/-- Non-asymptotic disperser seed lower bound `log (N / K) / log (2 / (1 - ε)) < D` for the
+`0 ≤ ε < 1` regime under `D ≤ (1 - ε) * M / 2`, covering the `1 / 2 ≤ ε < 1` high-error branch of
+[RadhakrishnanTaShma2000, Theorem 1.5(a), p. 4; App. A, pp. 15–16] (where
+`log (2 / (1 - ε)) ≤ 2 * log (1 / (1 - ε))`). -/
+theorem disperser_seed_lower_bound_high_error [Fintype Input] [Nonempty Input] [Fintype Seed]
+    [Fintype Output] [Nonempty Output] [DecidableEq Output]
+    {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
+    (hdisp : IsDisperser disp K ε) (hε0 : 0 ≤ ε) (hε1 : ε < 1)
+    (hDM : (Fintype.card Seed : ℝ) ≤ (1 - ε) * Fintype.card Output / 2) :
+    Real.log ((Fintype.card Input : ℝ) / K) / Real.log (2 / (1 - ε)) < Fintype.card Seed := by
+  set M := Fintype.card Output
+  set D := Fintype.card Seed
+  set N := Fintype.card Input
+  have hMpos : (0 : ℝ) < M := by cast_linarith [Fintype.card_pos (α := Output)]
+  have hNpos : (0 : ℝ) < N := by cast_linarith [Fintype.card_pos (α := Input)]
+  have h1sub : 0 < 1 - ε := by linarith
+  have hden_pos : 0 < Real.log (2 / (1 - ε)) :=
+    Real.log_pos ((one_lt_div h1sub).mpr (by linarith))
+  rcases Nat.eq_zero_or_pos D with hD0 | hDpos
+  · have hNK : N < K := by
+      by_contra hle
+      have h := disperser_one_sub_mul_le hdisp (not_lt.mp hle)
+      rw [show Fintype.card Seed = 0 from hD0, Nat.cast_zero, mul_zero] at h
+      nlinarith [mul_pos h1sub hMpos]
+    have hlog_neg : Real.log ((N : ℝ) / K) < 0 :=
+      Real.log_neg (div_pos hNpos (by cast_linarith))
+        ((div_lt_one (by cast_linarith)).mpr (by exact_mod_cast hNK))
+    rw [hD0, Nat.cast_zero]
+    exact div_neg_of_neg_of_pos hlog_neg hden_pos
+  · set t := ⌊ε * M⌋₊ + 1
+    have hfl_le : (⌊ε * M⌋₊ : ℝ) ≤ ε * M := Nat.floor_le (mul_nonneg hε0 hMpos.le)
+    have hDtM : D + t ≤ M := by
+      have hD1 : (1 : ℝ) ≤ D := by exact_mod_cast hDpos
+      have ht_eq : (t : ℝ) = (⌊ε * M⌋₊ : ℝ) + 1 := by
+        push_cast [t]
+        rfl
+      exact_mod_cast (by linarith : (D : ℝ) + t ≤ M)
+    obtain ⟨hK_ge2, hratio_lt⟩ := disperser_ratio_lt hdisp (by omega : t ≤ M - D)
+    have hKpos : (0 : ℝ) < K := by cast_linarith
+    have hpow := choose_div_choose_le_pow_of_sub hDtM
+    have hsub_ge : (1 - ε) * M / 2 ≤ ((M - t + 1 - D : ℕ) : ℝ) := by
+      have hcast : ((M - t + 1 - D : ℕ) : ℝ) = (M : ℝ) - (⌊ε * M⌋₊ : ℝ) - D := by
+        rw [Nat.cast_sub (by omega), Nat.cast_add, Nat.cast_sub (by omega), Nat.cast_one]
+        push_cast [t]
+        ring
+      linarith
+    have hbase : (M : ℝ) / ((M - t + 1 - D : ℕ) : ℝ) ≤ 2 / (1 - ε) := by
+      rw [div_le_div_iff₀ (by exact_mod_cast (by omega : 0 < M - t + 1 - D)) h1sub]
+      linarith
+    have hlt_pow : (N : ℝ) / K < (2 / (1 - ε)) ^ D :=
+      (hratio_lt.trans_le hpow).trans_le
+        (pow_le_pow_left₀ (by positivity) hbase D)
+    have hlog := Real.log_lt_log (div_pos hNpos hKpos) hlt_pow
+    rw [Real.log_pow] at hlog
+    exact (div_lt_iff₀ hden_pos).mpr hlog
+
+private lemma disperser_dual_choose_bound [Fintype Input] [Fintype Seed] [Fintype Output]
+    [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
+    (hdisp : IsDisperser disp K ε) (hMpos : 1 ≤ Fintype.card Output) :
+    Fintype.card Output *
+        Nat.choose (Fintype.card Input - 2 * Fintype.card Input * Fintype.card Seed /
+          Fintype.card Output) K ≤
+      2 * ⌊ε * Fintype.card Output⌋₊ * Nat.choose (Fintype.card Input) K := by
+  classical
+  set N := Fintype.card Input
+  set D := Fintype.card Seed
+  set M := Fintype.card Output
+  set D' := 2 * N * D / M
+  let nbr : Output → Finset Input := fun y =>
+    Finset.univ.filter fun x : Input => y ∈ Finset.univ.image (disp x)
+  have hedge : ∑ y : Output, (nbr y).card ≤ N * D := by
+    simp only [nbr, Finset.card_filter]
+    rw [Finset.sum_comm]
+    refine (Finset.sum_le_card_nsmul _ _ D fun x _ => ?_).trans_eq (by simp [N])
+    rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    exact Finset.card_image_le.trans (by simp only [Finset.card_univ, le_refl, D])
+  set H := Finset.univ.filter fun y : Output => (nbr y).card ≤ D'
+  have hcomp : Hᶜ.card * (D' + 1) ≤ N * D := by
+    have h := Finset.card_nsmul_le_sum Hᶜ (fun y => (nbr y).card) (D' + 1)
+      fun y hy => not_le.mp (by simpa [H] using hy)
+    rw [smul_eq_mul] at h
+    exact h.trans ((Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans hedge)
+  have hlt : 2 * N * D < M * (D' + 1) := Nat.lt_mul_div_succ _ (by omega)
+  have hH_ge : M ≤ 2 * H.card := by nlinarith [Finset.card_add_card_compl H]
+  set P := (Finset.univ : Finset Input).powersetCard K
+  have hupper : ∑ T ∈ P, (H.filter fun y => Disjoint (nbr y) T).card ≤
+      ⌊ε * M⌋₊ * Nat.choose N K := by
+    refine (Finset.sum_le_card_nsmul _ _ ⌊ε * M⌋₊ fun T hT => ?_).trans_eq
+      (by simp [P, N, mul_comm])
+    refine ((Finset.card_le_card (fun y hy => by
+      rw [Finset.mem_compl, Finset.mem_biUnion]
+      rintro ⟨x, hxT, hxy⟩
+      exact Finset.disjoint_left.mp (Finset.mem_filter.mp hy).2
+        (Finset.mem_filter.mpr ⟨Finset.mem_univ x, hxy⟩) hxT :
+      _ ⊆ (T.biUnion fun x => Finset.univ.image (disp x))ᶜ)).trans_eq
+      (Finset.card_compl _)).trans (Nat.le_floor ?_)
+    rw [Nat.cast_sub (Finset.card_le_univ _)]
+    linarith [hdisp T (Finset.mem_powersetCard.mp hT).2.ge]
+  have hlower : H.card * Nat.choose (N - D') K ≤
+      ∑ T ∈ P, (H.filter fun y => Disjoint (nbr y) T).card := by
+    simp only [Finset.card_filter]
+    rw [Finset.sum_comm, ← smul_eq_mul]
+    refine Finset.card_nsmul_le_sum _ _ _ fun y hy => ?_
+    rw [← Finset.card_filter, show (P.filter fun T => Disjoint (nbr y) T) =
+        (nbr y)ᶜ.powersetCard K by
+      ext T
+      simp only [P, Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+        Finset.subset_compl_iff_disjoint_left, and_comm],
+      Finset.card_powersetCard, Finset.card_compl]
+    exact Nat.choose_le_choose K (Nat.sub_le_sub_left (Finset.mem_filter.mp hy).2 N)
+  nlinarith
+
+/-- Non-asymptotic disperser entropy-loss lower bound `log (1 / ε) / 64 ≤ D * K / M` for any
+`(K, ε)`-disperser with `2 * K ≤ N` and `4 * D ≤ M` ([RadhakrishnanTaShma2000, Theorem 1.5(b),
+p. 4; §2.1, p. 6]; `0 < ε` is derived). -/
+theorem disperser_entropy_loss_lower_bound [Fintype Input] [Fintype Seed] [Fintype Output]
+    [Nonempty Output] [DecidableEq Output] {disp : Input → Seed → Output} {K : ℕ} {ε : ℝ}
+    (hdisp : IsDisperser disp K ε) (hKN : 2 * K ≤ Fintype.card Input)
+    (hDM : 4 * Fintype.card Seed ≤ Fintype.card Output) :
+    Real.log (1 / ε) / 64 ≤ (Fintype.card Seed : ℝ) * K / Fintype.card Output := by
+  set N := Fintype.card Input
+  set D := Fintype.card Seed
+  set M := Fintype.card Output
+  have hMpos_nat : 1 ≤ M := Fintype.card_pos
+  have hMpos : (0 : ℝ) < M := by cast_linarith
+  by_cases hε4 : 1 / 4 < ε
+  · rcases le_or_gt 1 ε with hε1 | hε1
+    · have := Real.log_nonpos (by positivity) ((div_le_one (by linarith)).mpr hε1)
+      linarith [show (0 : ℝ) ≤ D * K / M by positivity]
+    have h1sub_le : 1 - ε ≤ (D : ℝ) * K / M :=
+      (le_div_iff₀ hMpos).mpr (by linarith [disperser_one_sub_mul_le hdisp (by omega)])
+    have h1 := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 1 / ε by positivity)
+    have h2 : 1 / ε - 1 ≤ 4 * (1 - ε) := by
+      rw [div_sub_one (by linarith), div_le_iff₀ (by linarith)]
+      nlinarith
+    linarith
+  have hKpos_nat : 1 ≤ K := by
+    by_contra h0
+    have h := hdisp ∅ (by omega)
+    simp only [Finset.biUnion_empty, Finset.card_empty, Nat.cast_zero] at h
+    nlinarith
+  set D' := 2 * N * D / M
+  have hMD' : M * D' ≤ 2 * N * D := Nat.mul_div_le (2 * N * D) M
+  have h2D' : 2 * D' ≤ N := Nat.le_of_mul_le_mul_left (by nlinarith) hMpos_nat
+  have hdual : (M : ℝ) * Nat.choose (N - D') K ≤ 2 * ⌊ε * M⌋₊ * Nat.choose N K := by
+    exact_mod_cast disperser_dual_choose_bound hdisp hMpos_nat
+  have hden_pos : (0 : ℝ) < Nat.choose (N - D') K := by exact_mod_cast Nat.choose_pos (by omega)
+  have hε0 : 0 < ε := by
+    by_contra h
+    rw [Nat.floor_eq_zero.mpr (by nlinarith)] at hdual
+    simp only [Nat.cast_zero, mul_zero, zero_mul] at hdual
+    nlinarith [mul_pos hMpos hden_pos]
+  have hfl_le : (⌊ε * M⌋₊ : ℝ) ≤ ε * M := Nat.floor_le (by positivity)
+  have hratio : 1 / ε ≤ Real.exp (32 * ((D : ℝ) * K / M)) ^ 2 := by
+    refine (show 1 / ε ≤ (1 / (2 * ε)) ^ 2 by
+      rw [div_pow, one_pow, div_le_div_iff₀ hε0 (by positivity)]
+      nlinarith).trans (pow_le_pow_left₀ (by positivity) ?_ 2)
+    refine (show 1 / (2 * ε) ≤ (Nat.choose N K : ℝ) / Nat.choose (N - D') K by
+      rw [div_le_div_iff₀ (by positivity) hden_pos]
+      nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.choose N K)]).trans
+      ((choose_div_choose_le_exp h2D' hKN).trans (Real.exp_le_exp.mpr ?_))
+    rw [show 32 * ((D : ℝ) * K / M) = 32 * (D : ℝ) * K / M by ring,
+      div_le_div_iff₀ (by cast_linarith) hMpos]
+    cast_nlinarith [hMD']
+  have hlog := Real.log_le_log (by positivity) hratio
+  rw [Real.log_pow, Real.log_exp, Nat.cast_ofNat] at hlog
+  linarith
 
 end Dispersers
 
@@ -934,19 +1131,83 @@ private lemma extractor_output_le_two_mul [Fintype Input] [Fintype Seed] [Nonemp
     (hKN : K ≤ Fintype.card Input) (hε1 : ε ≤ 1 / 2) :
     (Fintype.card Output : ℝ) ≤ 2 * K * Fintype.card Seed := by
   classical
-  have hdisp := isExtractor_isDisperser hext hK hk
-  obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
-    (by simpa only [Finset.card_univ] using hKN : K ≤ (Finset.univ : Finset Input).card)
-  have hlb := hdisp A hAcard.ge
-  have hub_nat : (A.biUnion fun x => Finset.univ.image (ext x)).card ≤ K * Fintype.card Seed := by
-    calc (A.biUnion fun x => Finset.univ.image (ext x)).card
-        ≤ ∑ x ∈ A, (Finset.univ.image (ext x)).card := Finset.card_biUnion_le
-      _ ≤ ∑ _x ∈ A, Fintype.card Seed :=
-          Finset.sum_le_sum fun x _ => Finset.card_image_le.trans
-            (by simp only [Finset.card_univ, le_refl])
-      _ = K * Fintype.card Seed := by rw [Finset.sum_const, hAcard, smul_eq_mul]
+  have h := disperser_one_sub_mul_le (isExtractor_isDisperser hext hK hk) hKN
   have hMnn : (0 : ℝ) ≤ Fintype.card Output := Nat.cast_nonneg _
-  cast_nlinarith [hub_nat]
+  nlinarith
+
+private lemma extractor_one_le_mul_eps_of_small [Fintype Input] [Fintype Seed] [Nonempty Seed]
+    [Fintype Output] [Nonempty Output]
+    {ext : Input → Seed → Output} {k ε : ℝ} {K : ℕ}
+    (hext : IsExtractor ext k ε) (hK : 1 ≤ K) (hk : k ≤ Real.logb 2 K)
+    (hKN : K + 1 ≤ Fintype.card Input) (hDM : 2 * Fintype.card Seed ≤ Fintype.card Output) :
+    1 / 2 ≤ (2 * (K : ℝ) - 1) * ε := by
+  classical
+  have hKpos : (0 : ℝ) < K := by cast_linarith
+  have hMpos : (0 : ℝ) < Fintype.card Output := by cast_linarith [Fintype.card_pos (α := Output)]
+  obtain ⟨A, -, hAcard⟩ := Finset.exists_subset_card_eq
+    (by simpa only [Finset.card_univ] using (by omega : K ≤ Fintype.card Input) :
+      K ≤ (Finset.univ : Finset Input).card)
+  obtain ⟨x₀, hx₀A⟩ := Finset.card_pos.mp (by omega : 0 < A.card)
+  set S₀ := Finset.univ.image (ext x₀)
+  set g : Input → ℝ := fun x => radTest ext x fun y => decide (y ∉ S₀)
+  have hg₀ : 1 ≤ g x₀ := by
+    have hpt (y : Output) : extBias ext x₀ y * signVal (decide (y ∉ S₀)) = extProb ext x₀ y +
+        (1 - 2 * if y ∈ S₀ then 1 else 0) / Fintype.card Output := by
+      by_cases hy : y ∈ S₀
+      · simp only [extBias, hy, not_true_eq_false, decide_false, signVal_false, ↓reduceIte]
+        ring
+      · have h0 : extDeg ext x₀ y = 0 := Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr
+          fun s _ h => hy (h ▸ Finset.mem_image_of_mem _ (Finset.mem_univ s)))
+        simp only [extBias, extProb, h0, hy, not_false_eq_true, decide_true, signVal_true,
+          ↓reduceIte]
+        ring
+    have hS₀ : (S₀.card : ℝ) ≤ Fintype.card Seed := by
+      exact_mod_cast Finset.card_image_le.trans (by simp only [Finset.card_univ, le_refl])
+    have hg : g x₀ = 1 + (Fintype.card Output - 2 * S₀.card) / Fintype.card Output := by
+      simp only [g, radTest, hpt, Finset.sum_add_distrib, sum_extProb, ← Finset.sum_div,
+        Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_boole, Finset.sum_const,
+        Finset.card_univ, nsmul_eq_mul, mul_one, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    exact hg ▸ le_add_of_nonneg_right (div_nonneg (by cast_linarith) hMpos.le)
+  have hsum (B : Finset Input) (hB : B.card = K) : |∑ x ∈ B, g x| ≤ 2 * ε * K := by
+    have h := extractor_radTest_sum_le hext hK hk hB.ge fun y => decide (y ∉ S₀)
+    rwa [hB] at h
+  have hpair (x : Input) (hx : x ≠ x₀) : g x₀ - g x ≤ 4 * ε * K := by
+    obtain ⟨S, hSsub, hScard⟩ := Finset.exists_subset_card_eq
+      (show K - 1 ≤ ((Finset.univ.erase x₀).erase x).card by finset_card)
+    have hx₀S : x₀ ∉ S := fun h => (Finset.mem_erase.mp (Finset.mem_erase.mp (hSsub h)).2).1 rfl
+    have hxS : x ∉ S := fun h => (Finset.mem_erase.mp (hSsub h)).1 rfl
+    have h₁ := hsum _ ((Finset.card_insert_of_notMem hx₀S).trans (hScard ▸ Nat.sub_add_cancel hK))
+    have h₂ := hsum _ ((Finset.card_insert_of_notMem hxS).trans (hScard ▸ Nat.sub_add_cancel hK))
+    rw [Finset.sum_insert hx₀S] at h₁
+    rw [Finset.sum_insert hxS] at h₂
+    linarith [(abs_le.mp h₁).2, (abs_le.mp h₂).1]
+  have hdiff : ∑ x ∈ A, (g x₀ - g x) ≤ ((K : ℝ) - 1) * (4 * ε * K) := by
+    rw [← Finset.add_sum_erase A _ hx₀A, sub_self, zero_add]
+    refine (Finset.sum_le_sum fun x hx => hpair x (Finset.mem_erase.mp hx).1).trans_eq ?_
+    rw [Finset.sum_const, Finset.card_erase_of_mem hx₀A, hAcard, nsmul_eq_mul, Nat.cast_sub hK,
+      Nat.cast_one]
+  rw [Finset.sum_sub_distrib, Finset.sum_const, hAcard, nsmul_eq_mul] at hdiff
+  nlinarith [(abs_le.mp (hsum A hAcard)).2]
+
+private lemma mul_two_div_exp_pow_le {K : ℕ} (hK : 24 ≤ K) :
+    2 * (K : ℝ) * (2 / Real.exp 1) ^ K ≤ (1 / 128 : ℝ) * Real.sqrt (2 * (K : ℝ)) := by
+  have hstep : ∀ n : ℕ, 24 ≤ n → 32768 * (n : ℝ) * (9 / 16 : ℝ) ^ n ≤ 1 := by
+    intro n hn
+    induction n, hn using Nat.le_induction with
+    | base => norm_num
+    | succ m hm ih =>
+        rw [pow_succ]
+        nlinarith [show ((m + 1 : ℕ) : ℝ) * (9 / 16 : ℝ) ≤ m by cast_linarith,
+          pow_nonneg (by norm_num : (0 : ℝ) ≤ 9 / 16) m]
+  have hpow : ((2 / Real.exp 1) ^ K) ^ 2 ≤ (9 / 16 : ℝ) ^ K := by
+    rw [← pow_mul, mul_comm, pow_mul]
+    refine pow_le_pow_left₀ (by positivity) ?_ K
+    rw [div_pow, div_le_iff₀ (by positivity)]
+    nlinarith [Real.exp_one_gt_d9]
+  refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).mp ?_
+  rw [mul_pow, mul_pow (1 / 128 : ℝ), Real.sq_sqrt (by positivity)]
+  nlinarith [mul_le_mul_of_nonneg_left (hstep K hK) (Nat.cast_nonneg (α := ℝ) K),
+    mul_le_mul_of_nonneg_left hpow (sq_nonneg (2 * (K : ℝ)))]
 
 private lemma sum_abs_subsetDev_le [Fintype Input] [Fintype Seed] [Nonempty Seed]
     [Fintype Output] [Nonempty Output] [DecidableEq Output]
@@ -1010,7 +1271,8 @@ private lemma entropyLoss_upper_expectation [Fintype Input] [DecidableEq Input]
     let p := halfMeanCoin Input hK hKN
     ∑ f : Input → Bool, ((PMF.pi fun _ : Input => PMF.coin p) f).toReal *
         ∑ y : Output, |subsetDev ext y f| ≤
-      4 * ε * Fintype.card Seed * K + 4 * Fintype.card Seed := by
+      4 * ε * Fintype.card Seed * K +
+        2 * Fintype.card Seed * K * (2 / Real.exp 1) ^ K := by
   intro p
   set π := PMF.pi fun _ : Input => PMF.coin p
   have hε_nn := extractor_eps_nonneg hext hK hk (by omega)
@@ -1027,19 +1289,22 @@ private lemma entropyLoss_upper_expectation [Fintype Input] [DecidableEq Input]
         Finset.sum_le_sum fun f _ =>
           mul_le_mul_of_nonneg_left (sum_abs_subsetDev_le hext hK hk hε_nn f) ENNReal.toReal_nonneg
     _ = 2 * ε * Fintype.card Seed * (∑ f, (π f).toReal * ∑ x : Input, bitVal ℝ (f x)) +
-          2 * (Fintype.card Seed : ℝ) * ((K : ℝ) * ∑ f, (π f).toReal *
-            (if (Finset.univ.filter fun x => f x = true).card < K then (1 : ℝ) else 0)) := by
+          (2 * (Fintype.card Seed : ℝ) * K) * ∑ f, (π f).toReal *
+            (if (Finset.univ.filter fun x => f x = true).card < K then (1 : ℝ) else 0) := by
         simp_rw [mul_add, Finset.sum_add_distrib]
         congr 1
-        · rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun f _ => by ring
-        · rw [Finset.mul_sum, Finset.mul_sum]
+        · rw [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun f _ => by ring
+        · rw [Finset.mul_sum]
           exact Finset.sum_congr rfl fun f _ => by
             by_cases h : (Finset.univ.filter fun x => f x = true).card < K
-            · simp only [h, ↓reduceIte]; ring
+            · simp only [h, ↓reduceIte]
+              ring
             · simp only [h, ↓reduceIte, mul_zero]
-    _ ≤ 4 * ε * Fintype.card Seed * K + 4 * Fintype.card Seed := by
+    _ ≤ 4 * ε * Fintype.card Seed * K +
+          2 * Fintype.card Seed * K * (2 / Real.exp 1) ^ K := by
         rw [hmean]
-        have hDnn : (0 : ℝ) ≤ Fintype.card Seed := Nat.cast_nonneg _
+        have hDK : (0 : ℝ) ≤ 2 * (Fintype.card Seed : ℝ) * K := by positivity
         nlinarith
 
 private lemma entropyLoss_coord_lower [Fintype Input] [DecidableEq Input]
@@ -1197,61 +1462,70 @@ private lemma entropyLoss_good_sum_lower [Fintype Input] [Nonempty Input] [Decid
   linarith
 
 /-- Explicit non-asymptotic entropy-loss lower bound `M ≤ 262144 * K * D * ε²` for any
-`(k, ε)`-extractor with `131072 ≤ K`, `k ≤ log₂ K`, `4 * K ≤ N`, `2 * D ≤ M`, and `ε ≤ 1 / 2`
-(restricted form of [RadhakrishnanTaShma2000, Theorem 1.9(b), p. 5; §2.2.3, pp. 9–10] with
-the extra min-entropy floor `131072 ≤ K`, i.e., `k ≥ 17`, to absorb the empty-subset Chebyshev
-failure term; Theorem 1.9(b) holds for all `1 ≤ K`, tracked in #13959). -/
+`(k, ε)`-extractor with `1 ≤ K`, `k ≤ log₂ K`, `4 * K ≤ N`, `2 * D ≤ M`, and `ε ≤ 1 / 2`
+([RadhakrishnanTaShma2000, Theorem 1.9(b), p. 5; §2.2.3, pp. 9–10]). -/
 theorem extractor_entropy_loss_lower_bound [Fintype Input] [Fintype Seed] [Nonempty Seed]
     [Fintype Output] [Nonempty Output]
     {ext : Input → Seed → Output} {k ε : ℝ} {K : ℕ}
-    (hext : IsExtractor ext k ε) (hK : 131072 ≤ K) (hk : k ≤ Real.logb 2 K)
+    (hext : IsExtractor ext k ε) (hK : 1 ≤ K) (hk : k ≤ Real.logb 2 K)
     (hKN : 4 * K ≤ Fintype.card Input) (hDM : 2 * Fintype.card Seed ≤ Fintype.card Output)
     (hε1 : ε ≤ 1 / 2) :
     (Fintype.card Output : ℝ) ≤ 262144 * K * Fintype.card Seed * ε ^ 2 := by
   classical
-  have hK1 : 1 ≤ K := by omega
-  have hM_le_2KD := extractor_output_le_two_mul hext hK1 hk (by omega) hε1
+  have hM_le_2KD := extractor_output_le_two_mul hext hK hk (by omega) hε1
   by_cases hε_big : 1 / 4 < ε
-  · have h16 : (1 / 16 : ℝ) ≤ ε ^ 2 := by nlinarith
-    have hKD_nn : (0 : ℝ) ≤ K * Fintype.card Seed := by positivity
-    nlinarith [show (2 : ℝ) ≤ 262144 * ε ^ 2 by linarith]
-  · have hε_le : ε ≤ 1 / 4 := not_lt.mp hε_big
-    have : Nonempty Input := Fintype.card_pos_iff.mp (by omega)
-    have hDpos : (0 : ℝ) < Fintype.card Seed := by cast_linarith [Fintype.card_pos (α := Seed)]
-    have hKpos : (0 : ℝ) < K := by cast_linarith
-    have hup := entropyLoss_upper_expectation hext hK1 hk hKN
-    have hG := entropyLoss_good_sum_lower hext hK1 hk hKN hDM hε_le
-    set p := halfMeanCoin Input hK1 hKN
-    set π := PMF.pi fun _ : Input => PMF.coin p
-    have hlo : (1 / 64 : ℝ) * Real.sqrt ((Fintype.card Output : ℝ) * K * Fintype.card Seed) ≤
-        ∑ f : Input → Bool, (π f).toReal * ∑ y : Output, |subsetDev ext y f| := by
-      have hswap : ∑ f : Input → Bool, (π f).toReal * ∑ y : Output, |subsetDev ext y f| =
-          ∑ y : Output, ∑ f : Input → Bool, (π f).toReal * |subsetDev ext y f| := by
-        simp_rw [Finset.mul_sum]; exact Finset.sum_comm
-      rw [hswap]
-      exact hG.trans (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-        fun _ _ _ => Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (abs_nonneg _))
-    set M := (Fintype.card Output : ℝ)
-    set D := (Fintype.card Seed : ℝ)
-    set KR := (K : ℝ)
-    have habsorb : 4 * D ≤ (1 / 128 : ℝ) * Real.sqrt (M * KR * D) := by
-      have h1 := Real.sqrt_le_sqrt (show (512 * D) ^ 2 ≤ M * KR * D by cast_nlinarith)
-      rw [Real.sqrt_sq (by positivity)] at h1
-      linarith
-    have hsqrt_ub : Real.sqrt (M * KR * D) ≤ 512 * ε * D * KR := by linarith
-    have hsq_ub : M * KR * D ≤ (512 * ε * D * KR) ^ 2 := by
-      calc M * KR * D = (Real.sqrt (M * KR * D)) ^ 2 := (Real.sq_sqrt (by positivity)).symm
-        _ ≤ (512 * ε * D * KR) ^ 2 := pow_le_pow_left₀ (Real.sqrt_nonneg _) hsqrt_ub 2
-    have hKD_pos : 0 < KR * D := mul_pos hKpos hDpos
-    nlinarith
+  · have hKD_nn : (0 : ℝ) ≤ K * Fintype.card Seed := by positivity
+    nlinarith [show (2 : ℝ) ≤ 262144 * ε ^ 2 by nlinarith]
+  · by_cases hK24 : K < 24
+    · have hsm := extractor_one_le_mul_eps_of_small hext hK hk (by omega) hDM
+      have hε_nn := extractor_eps_nonneg hext hK hk (by omega)
+      have hle : 2 * (K : ℝ) - 1 ≤ 45 := by cast_linarith
+      have hKD_nn : (0 : ℝ) ≤ K * Fintype.card Seed := by positivity
+      have h2_le : (2 : ℝ) ≤ 262144 * ε ^ 2 := by nlinarith
+      nlinarith
+    · have hε_le : ε ≤ 1 / 4 := not_lt.mp hε_big
+      have : Nonempty Input := Fintype.card_pos_iff.mp (by omega)
+      have hDpos : (0 : ℝ) < Fintype.card Seed := by cast_linarith [Fintype.card_pos (α := Seed)]
+      have hKpos : (0 : ℝ) < K := by cast_linarith
+      have hup := entropyLoss_upper_expectation hext hK hk hKN
+      have hG := entropyLoss_good_sum_lower hext hK hk hKN hDM hε_le
+      set p := halfMeanCoin Input hK hKN
+      set π := PMF.pi fun _ : Input => PMF.coin p
+      have hlo : (1 / 64 : ℝ) * Real.sqrt ((Fintype.card Output : ℝ) * K * Fintype.card Seed) ≤
+          ∑ f : Input → Bool, (π f).toReal * ∑ y : Output, |subsetDev ext y f| := by
+        rw [show ∑ f : Input → Bool, (π f).toReal * ∑ y : Output, |subsetDev ext y f| =
+            ∑ y : Output, ∑ f : Input → Bool, (π f).toReal * |subsetDev ext y f| by
+          simp_rw [Finset.mul_sum]
+          exact Finset.sum_comm]
+        exact hG.trans (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+          fun _ _ _ => Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (abs_nonneg _))
+      set M := (Fintype.card Output : ℝ)
+      set D := (Fintype.card Seed : ℝ)
+      set KR := (K : ℝ)
+      have habsorb :
+          2 * D * KR * (2 / Real.exp 1) ^ K ≤ (1 / 128 : ℝ) * Real.sqrt (M * KR * D) := by
+        have hch := mul_two_div_exp_pow_le (not_lt.mp hK24)
+        have hsq_le : Real.sqrt (2 * KR) * D ≤ Real.sqrt (M * KR * D) := by
+          conv_lhs =>
+            arg 2
+            rw [← Real.sqrt_sq hDpos.le]
+          rw [← Real.sqrt_mul (by positivity)]
+          exact Real.sqrt_le_sqrt (by cast_nlinarith)
+        nlinarith [hDpos.le]
+      have hsqrt_ub : Real.sqrt (M * KR * D) ≤ 512 * ε * D * KR := by linarith
+      have hsq_ub : M * KR * D ≤ (512 * ε * D * KR) ^ 2 := by
+        simpa only [Real.sq_sqrt (by positivity : 0 ≤ M * KR * D)] using
+          pow_le_pow_left₀ (Real.sqrt_nonneg _) hsqrt_ub 2
+      have hKD_pos : 0 < KR * D := mul_pos hKpos hDpos
+      nlinarith
 
 /-- **Strong-extractor entropy-loss lower bound corollary**: applying
-`extractor_entropy_loss_lower_bound` to `s ↦ (s, ext x s)` (`2 ≤ |Output|`, `131072 ≤ K`,
+`extractor_entropy_loss_lower_bound` to `s ↦ (s, ext x s)` (`2 ≤ |Output|`, `1 ≤ K`,
 `k ≤ log₂ K`, `4 * K ≤ N`, `ε ≤ 1 / 2`) gives `M ≤ 262144 * K * ε²`. -/
 theorem strongExtractor_entropy_loss_lower_bound [Fintype Input] [Fintype Seed] [Nonempty Seed]
     [Fintype Output] [Nonempty Output]
     {ext : Input → Seed → Output} {k ε : ℝ} {K : ℕ}
-    (hext : IsStrongExtractor ext k ε) (hK : 131072 ≤ K) (hk : k ≤ Real.logb 2 K)
+    (hext : IsStrongExtractor ext k ε) (hK : 1 ≤ K) (hk : k ≤ Real.logb 2 K)
     (hKN : 4 * K ≤ Fintype.card Input) (hM : 2 ≤ Fintype.card Output) (hε1 : ε ≤ 1 / 2) :
     (Fintype.card Output : ℝ) ≤ 262144 * K * ε ^ 2 := by
   have h := extractor_entropy_loss_lower_bound (ext := fun x s => (s, ext x s))
@@ -1261,24 +1535,24 @@ theorem strongExtractor_entropy_loss_lower_bound [Fintype Input] [Fintype Seed] 
   nlinarith
 
 /-- Base-2 logarithmic entropy-loss bound for weak extractors (`k : ℝ`):
-`log₂ M ≤ k + log₂ D - 2 log₂ (1 / ε) + 19` under `131072 ≤ 2 ^ k`, `8 * 2 ^ k ≤ N`,
-`2 * D ≤ M`, and `ε ≤ 1 / 2` (restricted form of [RadhakrishnanTaShma2000, Theorem 1.9(b), p. 5]
-with the `131072 ≤ 2 ^ k` min-entropy floor; lifting it to `1 ≤ 2 ^ k` is tracked in #13959). -/
+`log₂ M ≤ k + log₂ D - 2 log₂ (1 / ε) + 19` under `0 ≤ k`, `8 * 2 ^ k ≤ N`,
+`2 * D ≤ M`, and `ε ≤ 1 / 2` ([RadhakrishnanTaShma2000, Theorem 1.9(b), p. 5]). -/
 theorem extractor_entropy_loss_log_lower_bound [Fintype Input] [Fintype Seed]
     [Nonempty Seed] [Fintype Output] [Nonempty Output]
     {ext : Input → Seed → Output} {k ε : ℝ}
-    (hext : IsExtractor ext k ε) (hk_lo : (131072 : ℝ) ≤ (2 : ℝ) ^ k)
+    (hext : IsExtractor ext k ε) (hk_lo : 0 ≤ k)
     (hk_hi : 8 * (2 : ℝ) ^ k ≤ Fintype.card Input)
     (hDM : 2 * Fintype.card Seed ≤ Fintype.card Output) (hε1 : ε ≤ 1 / 2) :
     Real.logb 2 (Fintype.card Output) ≤
       k + Real.logb 2 (Fintype.card Seed) - 2 * Real.logb 2 (1 / ε) + 19 := by
   set K := ⌈(2 : ℝ) ^ k⌉₊
-  have h2k_pos : (0 : ℝ) < (2 : ℝ) ^ k := Real.rpow_pos_of_pos (by norm_num) k
+  have h2k_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ k := Real.one_le_rpow (by norm_num) hk_lo
+  have h2k_pos : (0 : ℝ) < (2 : ℝ) ^ k := by linarith
   have hK_ge : (2 : ℝ) ^ k ≤ K := Nat.le_ceil _
   have hK_le : (K : ℝ) ≤ 2 * (2 : ℝ) ^ k := by
     have hlt := Nat.ceil_lt_add_one h2k_pos.le
     linarith
-  have hK_nat : 131072 ≤ K := by exact_mod_cast (hk_lo.trans hK_ge)
+  have hK_nat : 1 ≤ K := by exact_mod_cast (h2k_ge1.trans hK_ge)
   have hKN : 4 * K ≤ Fintype.card Input := by cast_linarith
   have hk_le : k ≤ Real.logb 2 K := by
     have := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) h2k_pos hK_ge
@@ -1289,12 +1563,13 @@ theorem extractor_entropy_loss_log_lower_bound [Fintype Input] [Fintype Seed]
       Real.logb_rpow (by norm_num) (by norm_num)] at h
     linarith
   have hmul := extractor_entropy_loss_lower_bound hext hK_nat hk_le hKN hDM hε1
-  have hε_nn := extractor_eps_nonneg hext (by omega) hk_le (by omega)
+  have hε_nn := extractor_eps_nonneg hext hK_nat hk_le (by omega)
   have hMpos : (0 : ℝ) < Fintype.card Output := by cast_linarith [Fintype.card_pos (α := Output)]
   have hDpos : (0 : ℝ) < Fintype.card Seed := by cast_linarith [Fintype.card_pos (α := Seed)]
   have hKpos : (0 : ℝ) < K := by cast_linarith
   have hε0 : 0 < ε := lt_of_le_of_ne hε_nn fun h0 => by
-    rw [← h0, zero_pow (by norm_num : 2 ≠ 0), mul_zero] at hmul; linarith
+    rw [← h0, zero_pow (by norm_num : 2 ≠ 0), mul_zero] at hmul
+    linarith
   have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hMpos hmul
   have hpow : Real.logb 2 262144 = 18 := by
     rw [show (262144 : ℝ) = (2 : ℝ) ^ (18 : ℕ) by norm_num, Real.logb_pow,
@@ -1307,12 +1582,12 @@ theorem extractor_entropy_loss_log_lower_bound [Fintype Input] [Fintype Seed]
   cast_linarith
 
 /-- **Strong-extractor logarithmic entropy-loss corollary**: applying
-`extractor_entropy_loss_log_lower_bound` to `s ↦ (s, ext x s)` (`2 ≤ |Output|`, `131072 ≤ 2 ^ k`,
+`extractor_entropy_loss_log_lower_bound` to `s ↦ (s, ext x s)` (`2 ≤ |Output|`, `0 ≤ k`,
 `8 * 2 ^ k ≤ N`, `ε ≤ 1 / 2`) gives `log₂ M ≤ k - 2 log₂ (1 / ε) + 19`. -/
 theorem strongExtractor_entropy_loss_log_lower_bound [Fintype Input] [Fintype Seed]
     [Nonempty Seed] [Fintype Output] [Nonempty Output]
     {ext : Input → Seed → Output} {k ε : ℝ}
-    (hext : IsStrongExtractor ext k ε) (hk_lo : (131072 : ℝ) ≤ (2 : ℝ) ^ k)
+    (hext : IsStrongExtractor ext k ε) (hk_lo : 0 ≤ k)
     (hk_hi : 8 * (2 : ℝ) ^ k ≤ Fintype.card Input) (hM : 2 ≤ Fintype.card Output)
     (hε1 : ε ≤ 1 / 2) :
     Real.logb 2 (Fintype.card Output) ≤ k - 2 * Real.logb 2 (1 / ε) + 19 := by
