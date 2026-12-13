@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Pi
 
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.UniformPattern
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Positivity
 
@@ -41,8 +40,9 @@ tracked at https://github.com/cslib-community/cslib-frontier/issues/13735):
 
 ## Main results
 
-* `Cslib.Crypto.KeyExchange.RandomOracle.roAgreesCache_prob_toReal`: exact agreement probability
-  `(|Digest| ^ |dom(E)|)⁻¹` under a uniform random oracle.
+* `Cslib.Crypto.KeyExchange.RandomOracle.roAgreesCache_prob_toReal`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.roAgreesCache_prob_toReal_pos`: exact agreement probability
+  `(|Digest| ^ |dom(E)|)⁻¹` and positivity under a uniform random oracle.
 * `Cslib.Crypto.KeyExchange.RandomOracle.roAgreesLog_prod_factorization`: exact product
   factorization under `RandomOracle.complete` when `Q_A ∩ Q_B ⊆ dom(E)`.
 * `Cslib.Crypto.KeyExchange.RandomOracle.eval_runLog_sample_bind`,
@@ -189,6 +189,15 @@ theorem roAgreesCache_prob_toReal {Query Digest : Type} [Fintype Query] [Decidab
       fun h x d hd => by simpa [hd] using h x (by simp [hd])⟩
   rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_eqOn]
   ennreal_to_real
+
+/-- `roAgreesCache` probability is strictly positive for any nonempty digest type. -/
+theorem roAgreesCache_prob_toReal_pos {Query Digest : Type} [Fintype Query] [DecidableEq Query]
+    [Fintype Digest] [Nonempty Digest] (E : ROCache Query Digest) :
+    0 < ((PMF.uniformOfFintype (Query → Digest)).toOuterMeasure
+      {H | roAgreesCache H E}).toReal := by
+  rw [roAgreesCache_prob_toReal]
+  have hd : (0 : ℝ) < Fintype.card Digest := Nat.cast_pos.mpr Fintype.card_pos
+  positivity
 
 /-- Construct a joint witness oracle from consistent Alice and Bob witnesses when their query
 intersection lies inside `dom(E)`. -/

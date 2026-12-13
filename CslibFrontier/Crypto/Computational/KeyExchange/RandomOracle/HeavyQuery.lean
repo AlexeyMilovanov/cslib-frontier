@@ -269,29 +269,6 @@ theorem heavyQueryPick_valid_no_heavy (P : ROMKeyAgreement Query Digest Msg Key)
       some (Classical.choose hex) := by unfold heavyQueryPick; simp [hex]
   exact hhalted _ hpick (Classical.choose_spec hex).1
 
-/-- Expand `realRunWithCacheProb` at prefix length `k` into a finite sum over agreeing
-oracles `H`. -/
-private theorem realRunWithCacheProb_eq_sum_H (P : ROMKeyAgreement Query Digest Msg Key)
-    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    [Finite Msg] [Finite P.StateA] [Finite P.StateB]
-    (k : ℕ) (hk : k ≤ P.rounds) (T_k : Fin k → Msg) (E : ROCache Query Digest)
-    (vA : PartyRun P false k hk) (vB : PartyRun P true k hk) :
-    realRunWithCacheProb P k hk E T_k vA vB =
-      ∑ H : Query → Digest,
-        open Classical in
-        if roAgreesCache H E then (fullPrefixLaw P k hk (H, T_k, vA, vB)).toReal
-          else 0 := by
-  classical
-  have := Fintype.ofFinite Msg
-  have := Fintype.ofFinite P.StateA
-  have := Fintype.ofFinite P.StateB
-  unfold realRunWithCacheProb
-  rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  rw [Finset.sum_eq_single (T_k, vA, vB) (fun _ _ hy => by simp [hy])
-    (fun h => absurd (Finset.mem_univ _) h)]
-  simp only [Set.mem_ofPred_eq, and_true]
-
 /-- Relating Bob's query-hit sum on fiber `(T, E)` to `realPrefixQueryProb`. -/
 private theorem bob_query_sum_le_realPrefixQueryProb (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
