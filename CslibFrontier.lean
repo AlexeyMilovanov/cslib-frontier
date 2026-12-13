@@ -8812,6 +8812,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCro
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.PaleyZygmund
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafTally
 public import CslibFrontier.Computability.Languages.D0L.Algebraic
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.Combine
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery

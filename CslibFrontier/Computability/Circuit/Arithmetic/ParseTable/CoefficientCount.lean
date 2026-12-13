@@ -63,10 +63,14 @@ open Derivations
 
 variable {m s n : ℕ}
 
+/-- The leaf count used by the parse-table certificate, ignoring split records. -/
+noncomputable abbrev inputHistogram (xs : List (Param m s n)) : Fin m →₀ ℕ :=
+  Multiset.toFinsupp (xs.filterMap (Sum.elim (fun a => some a.2) (fun _ => none)) :
+    Multiset (Fin m))
+
 /-- Input exponents contributed by the leaf records of an ordered derivation. -/
 noncomputable abbrev Derivations.inputs (D : Derivations m s n) (t : D.Choice) : Fin m →₀ ℕ :=
-  Multiset.toFinsupp ((D.preorder t).filterMap (Sum.elim (fun a => some a.2) (fun _ => none)) :
-    Multiset (Fin m))
+  inputHistogram (D.preorder t)
 
 /-- Parameter exponents contributed by an ordered derivation. -/
 abbrev Derivations.params (D : Derivations m s n) (t : D.Choice) : Param m s n →₀ ℕ :=
@@ -108,7 +112,8 @@ private theorem expansion_leaves (g : Fin (s + 1)) : (leaves (m := m) (n := n) g
   apply sum_congr rfl
   intro i _
   change Fin m at i
-  simp only [leaves, Derivations.inputs, Derivations.params, List.filterMap, Sum.elim_inl,
+  simp only [leaves, Derivations.inputs, inputHistogram, Derivations.params,
+    List.filterMap, Sum.elim_inl,
     Multiset.coe_singleton, Multiset.toFinsupp_singleton, X, C_mul_monomial, mul_one]
 
 private theorem expansion_branches (d : ℕ) (g : Fin (s + 1))
@@ -127,7 +132,8 @@ private theorem expansion_branches (d : ℕ) (g : Fin (s + 1))
   rw [Finset.mul_sum]
   apply sum_congr rfl
   intro r _
-  simp only [Derivations.inputs, Derivations.params, List.filterMap_cons, Sum.elim_inr,
+  simp only [Derivations.inputs, inputHistogram, Derivations.params,
+    List.filterMap_cons, Sum.elim_inr,
     List.filterMap_append, ← Multiset.cons_coe, ← Multiset.singleton_add, ← Multiset.coe_add,
     Multiset.toFinsupp_add, Multiset.toFinsupp_singleton, X, C_mul_monomial, monomial_mul_monomial,
     mul_one, add_assoc]

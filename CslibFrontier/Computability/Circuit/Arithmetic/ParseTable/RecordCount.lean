@@ -123,8 +123,7 @@ over all processors. The assignment type and the input queries are arbitrary. -/
     Finset (A × (P → Fin (2 * n - 1) → Param m s n)) :=
   univ.filter fun w =>
     (∀ p, scan [⟨n, Fin.last s⟩] (List.ofFn (w.2 p)) = some [] ∧
-      Multiset.toFinsupp ((List.ofFn (w.2 p)).filterMap
-        (Sum.elim (fun a => some a.2) (fun _ => none)) : Multiset (Fin m)) = query w.1 p) ∧
+      inputHistogram (List.ofFn (w.2 p)) = query w.1 p) ∧
     ∑ p, Multiset.toFinsupp (List.ofFn (w.2 p) : Multiset (Param m s n)) = ν
 
 /-- A successful check accounts for exactly one parameter per record. -/
