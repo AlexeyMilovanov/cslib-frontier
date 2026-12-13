@@ -192,6 +192,31 @@ structure Valid (wM : ℕ) : Prop where
   ∀ b < L.M, ∀ s, 5 ≤ s → s < L.bktStride →
     L.rdBktMeta m₂ (L.bktStride * b + s) = L.rdBktMeta m₁ (L.bktStride * b + s)
 
+/-- Six regions of `L : BlockPoolLayout` (`hdrReg`, `bktMetaReg`, `slabOfReg`, `tailRingReg`,
+`blkReg`, `tailOwnerReg`) are pairwise disjoint whenever each region's end address precedes the
+next region's base. -/
+theorem hdisj_of_le
+    (h01 : L.hdrBase + 8 ≤ L.bktMetaBase)
+    (h12 : L.endOf L.bktMetaBase (L.bktStride * L.M) ≤ L.slabOfBase)
+    (h23 : L.endOf L.slabOfBase (L.M * L.maxSlabs) ≤ L.tailRingBase)
+    (h34 : L.endOf L.tailRingBase L.tailRingCap ≤ L.blkBase)
+    (h45 : L.endOf L.blkBase (4 * L.maxBlks) ≤ L.tailOwnerBase) :
+    List.Pairwise Disjoint
+      [L.hdrReg, L.bktMetaReg, L.slabOfReg, L.tailRingReg, L.blkReg, L.tailOwnerReg] := by
+  have hb1 : L.bktMetaBase ≤ L.endOf L.bktMetaBase (L.bktStride * L.M) := Nat.le_add_right _ _
+  have hb2 : L.slabOfBase ≤ L.endOf L.slabOfBase (L.M * L.maxSlabs) := Nat.le_add_right _ _
+  have hb3 : L.tailRingBase ≤ L.endOf L.tailRingBase L.tailRingCap := Nat.le_add_right _ _
+  have hb4 : L.blkBase ≤ L.endOf L.blkBase (4 * L.maxBlks) := Nat.le_add_right _ _
+  have disj : ∀ {a₁ b₁ a₂ b₂ : ℕ}, b₁ ≤ a₂ → Disjoint (Set.Ico a₁ b₁) (Set.Ico a₂ b₂) :=
+    fun h => Set.Ico_disjoint_Ico.mpr (by omega)
+  simp only [hdrReg, bktMetaReg, slabOfReg, tailRingReg, blkReg, tailOwnerReg, reg,
+    List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  exact ⟨⟨disj (by omega), disj (by omega), disj (by omega), disj (by omega), disj (by omega)⟩,
+    ⟨disj (by omega), disj (by omega), disj (by omega), disj (by omega)⟩,
+    ⟨disj (by omega), disj (by omega), disj (by omega)⟩,
+    ⟨disj (by omega), disj (by omega)⟩,
+    disj (by omega), fun _ h => False.elim h, List.Pairwise.nil⟩
+
 end Helpers
 
 end BlockPoolLayout

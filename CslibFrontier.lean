@@ -2753,6 +2753,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.Countable
 public import CslibFrontier.Languages.Imp.Syntax
 public import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.FreeToggleAndEpoch
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochLayout
 public import CslibFrontier.Computability.Circuit.Boolean.DepthThreeConjecture
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
 public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences

@@ -41,21 +41,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
-private theorem ico_disj_list :
-    ∀ {rs : List (ℕ × ℕ)},
-      rs.Pairwise (fun x y => x.2 ≤ y.1) →
-      List.Pairwise Disjoint (rs.map fun x => Set.Ico x.1 x.2)
-  | [], _ => List.Pairwise.nil
-  | _ :: _, .cons h₀ hrest =>
-    List.Pairwise.cons
-      (fun _ hm => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hm
-        exact Set.disjoint_left.mpr fun _ hx₁ hx₂ => by
-          have := h₀ y hy
-          simp only [Set.mem_Ico] at hx₁ hx₂
-          omega)
-      (ico_disj_list hrest)
-
 /-- 2-bucket SOSA-stride ground-term `BlockPoolLayout` (`bktStride = 16`, `w = 14`). -/
 @[expose] def appendTestLayout : BlockPoolLayout :=
   { M := 2, K := 64, maxSlabs := 2, maxBlks := 2, bktStride := 16, ptrBits := 11, w := 14,
@@ -66,12 +51,8 @@ private theorem ico_disj_list :
 theorem appendTestLayout_valid : appendTestLayout.Valid 14 := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, ?_, ?_⟩
-  · dsimp only [appendTestLayout, BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg,
-      BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg,
-      BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
-      BlockPoolLayout.tailRingCap, packedWords]
-    exact ico_disj_list (rs := [(0, 8), (8, 36), (36, 42), (42, 673), (673, 682), (682, 2294)])
-      (by decide)
+  · dsimp only [appendTestLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
+    exact appendTestLayout.hdisj_of_le (by decide) (by decide) (by decide) (by decide) (by decide)
   · dsimp only [appendTestLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 

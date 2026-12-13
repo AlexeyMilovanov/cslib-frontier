@@ -43,33 +43,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
-private theorem ico_disjoint_of_le {a₁ b₁ a₂ b₂ : ℕ} (h : b₁ ≤ a₂) :
-    Disjoint (Set.Ico a₁ b₁) (Set.Ico a₂ b₂) :=
-  Set.disjoint_left.mpr fun _ hx₁ hx₂ => by
-    simp only [Set.mem_Ico] at hx₁ hx₂
-    omega
-
-private theorem pairwise_disjoint_ico :
-    ∀ {rs : List (ℕ × ℕ)},
-      rs.Pairwise (fun x y => x.2 ≤ y.1) →
-      List.Pairwise Disjoint (rs.map fun x => Set.Ico x.1 x.2)
-  | [], _ => List.Pairwise.nil
-  | _ :: _, .cons h₀ hrest =>
-    List.Pairwise.cons
-      (fun _ hm => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hm
-        exact ico_disjoint_of_le (h₀ y hy))
-      (pairwise_disjoint_ico hrest)
-
-private theorem six_ico_disjoint {a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 : ℕ}
-    (h : [(a0, b0), (a1, b1), (a2, b2), (a3, b3), (a4, b4), (a5, b5)].Pairwise
-      (fun x y => x.2 ≤ y.1)) :
-    List.Pairwise Disjoint
-      [Set.Ico a0 b0, Set.Ico a1 b1, Set.Ico a2 b2,
-        Set.Ico a3 b3, Set.Ico a4 b4, Set.Ico a5 b5] :=
-  pairwise_disjoint_ico
-    (rs := [(a0, b0), (a1, b1), (a2, b2), (a3, b3), (a4, b4), (a5, b5)]) h
-
 /-- Tight SODA-stride ground-term `BlockPoolLayout` (`bktStride = 5`, `w = 11`). -/
 @[expose] def tightSodaLayout : BlockPoolLayout :=
   { M := 1, K := 64, maxSlabs := 1, maxBlks := 1, bktStride := 5, ptrBits := 9, w := 11,
@@ -80,11 +53,8 @@ private theorem six_ico_disjoint {a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 : ℕ}
 theorem tightSodaLayout_valid : tightSodaLayout.Valid 11 := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, ?_, ?_⟩
-  · dsimp only [tightSodaLayout, BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg,
-      BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg,
-      BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
-      BlockPoolLayout.tailRingCap, packedWords]
-    exact six_ico_disjoint (by decide)
+  · dsimp only [tightSodaLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
+    exact tightSodaLayout.hdisj_of_le (by decide) (by decide) (by decide) (by decide) (by decide)
   · dsimp only [tightSodaLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
@@ -102,11 +72,8 @@ theorem tightSodaLayout_fits_encode : ∀ i, Fits 11 (encBlockPoolLayout tightSo
 theorem sosaStrideLayout_valid : sosaStrideLayout.Valid 13 := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, ?_, ?_⟩
-  · dsimp only [sosaStrideLayout, BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg,
-      BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg,
-      BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
-      BlockPoolLayout.tailRingCap, packedWords]
-    exact six_ico_disjoint (by decide)
+  · dsimp only [sosaStrideLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
+    exact sosaStrideLayout.hdisj_of_le (by decide) (by decide) (by decide) (by decide) (by decide)
   · dsimp only [sosaStrideLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 

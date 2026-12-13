@@ -44,31 +44,12 @@ open Cslib.WordRAM.Realization
     hdrBase := 0, bktMetaBase := 16, slabOfBase := 64, tailRingBase := 80,
     blkBase := 1472, tailOwnerBase := 1504 }
 
-private theorem ico_disj_list :
-    ∀ {rs : List (ℕ × ℕ)},
-      rs.Pairwise (fun x y => x.2 ≤ y.1) →
-      List.Pairwise Disjoint (rs.map fun x => Set.Ico x.1 x.2)
-  | [], _ => List.Pairwise.nil
-  | _ :: _, .cons h₀ hrest =>
-    List.Pairwise.cons
-      (fun _ hm => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hm
-        exact Set.disjoint_left.mpr fun _ hx₁ hx₂ => by
-          have := h₀ y hy
-          simp only [Set.mem_Ico] at hx₁ hx₂
-          omega)
-      (ico_disj_list hrest)
-
 /-- Unconditional ground-term `BlockPoolLayout.Valid 14` proof for `popTestLayout`. -/
 theorem popTestLayout_valid : popTestLayout.Valid 14 := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, ?_, ?_⟩
-  · dsimp only [popTestLayout, BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg,
-      BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg,
-      BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
-      BlockPoolLayout.tailRingCap, packedWords]
-    exact ico_disj_list
-      (rs := [(0, 8), (16, 44), (64, 70), (80, 711), (1472, 1487), (1504, 3116)]) (by decide)
+  · dsimp only [popTestLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
+    exact popTestLayout.hdisj_of_le (by decide) (by decide) (by decide) (by decide) (by decide)
   · dsimp only [popTestLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 

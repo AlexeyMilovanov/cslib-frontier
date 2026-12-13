@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 /-!
 # Client Tests for In-Place `SuccinctWhpBufferTrieProg`
@@ -21,7 +20,7 @@ Exercises:
    `BufRt` at `w = 5` with `fits_encode` and empty `BufRt.MemRep`).
 1. Dual-buffer `BufRt` (`rt₀`, `rt₁`) `FramedTriple`, `ItemsTailFrame` (`dirtyBuckets`
    preservation), and `BufRt.MemRep.congr` across all six operations.
-2. SOSA `epochMetaWordsWhp` layout witness (header slots `18..21`) discharging `rt₀.Valid w`,
+2. SOSA `epochMetaWordsWhp` layout witness (header slots `32..35`) discharging `rt₀.Valid w`,
    `rt₁.Valid w`, and `Disjoint rt₀.ownedSet rt₁.ownedSet`.
 3. Composing all six `realizesBounded_buf*Rt` certificates via `realize`.
 -/
@@ -226,12 +225,12 @@ theorem dual_buf_framedTriple {w rKey id b loc k : ℕ} {rt₀ rt₁ : BufRt} {t
 
 end DualBuffer
 
-/-! ## 2. SOSA `epochMetaWordsWhp` alignment (`header 18..21`) -/
+/-! ## 2. SOSA `epochMetaWordsWhp` alignment (`header 32..35`) -/
 
 section SosaParams
 
 @[expose] def sosaPreWords (c w N : ℕ) : ℕ :=
-  32 +
+  36 +
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (bWhp N) +
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (fpBitsWhp N) +
   packedWords (16 * numBucketsWhp N) (globalPtrBits N) w +
@@ -266,8 +265,8 @@ section SosaParams
     offChild := if ep = 0 then offC0 else offC1
     offMeta := if ep = 0 then offM0 else offM1
     offItems := if ep = 0 then offI0 else offI1
-    hdrNA := if ep = 0 then 18 else 20
-    hdrIA := if ep = 0 then 19 else 21 }
+    hdrNA := if ep = 0 then 32 else 34
+    hdrIA := if ep = 0 then 33 else 35 }
 
 private theorem sosaBufRt_endAddr_le {c w N metaBase ep : ℕ}
     (hth : whpThreshold c ≤ N) (hep : ep = 0 ∨ ep = 1) :
@@ -305,7 +304,7 @@ private theorem sosaBufRt_valid {c U w N metaBase ep : ℕ}
     (htc_n.trans hNU).trans_lt hU
   have hfit_end : Fits w (sosaBufRt c w N metaBase ep).endAddr :=
     hfit.of_le (sosaBufRt_endAddr_le hth hep)
-  have hpre32 : 32 ≤ sosaPreWords c w N := by
+  have hpre36 : 36 ≤ sosaPreWords c w N := by
     dsimp only [sosaPreWords]
     omega
   rcases hep with rfl | rfl <;>
@@ -326,7 +325,7 @@ theorem sosa_dual_buf_valid_and_disjoint {c U w N metaBase : ℕ}
     Disjoint (sosaBufRt c w N metaBase 0).ownedSet (sosaBufRt c w N metaBase 1).ownedSet := by
   refine ⟨sosaBufRt_valid hth hNU hU hfit (Or.inl rfl),
     sosaBufRt_valid hth hNU hU hfit (Or.inr rfl), ?_⟩
-  have hpre32 : 32 ≤ sosaPreWords c w N := by
+  have hpre36 : 36 ≤ sosaPreWords c w N := by
     unfold sosaPreWords
     omega
   rw [Set.disjoint_left]
