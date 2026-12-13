@@ -5224,6 +5224,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DaBit
 public import CslibFrontier.Computability.Languages.SyntacticSemigroup
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterMethods
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.StickelbergerSwan
+public import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
 public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound.Certificate
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 public import CslibFrontier.Foundations.RepresentationTheory.SchurMackeyBrauer.FrobeniusSchur
