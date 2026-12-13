@@ -13684,6 +13684,7 @@ public import CslibFrontier.DataStructure.Stack.Spec
 public import CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredLanguage
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.PrimeField
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Assembly
 public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Computability.Complexity.Classes.HardTable
