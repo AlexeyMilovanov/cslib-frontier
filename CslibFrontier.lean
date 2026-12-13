@@ -1428,6 +1428,7 @@ public import CslibFrontier.MachineLearning.InductiveInference.Pauses
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
 public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
+public import CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring.CoverFree
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Implements
 public import CslibFrontier.Computability.QueryComplexity.OrBlocks
@@ -3379,6 +3380,7 @@ public import CslibFrontier.Computability.DecisionTree.NormalForm
 public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.ReconnectContext
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Hintikka
+public import CslibFrontier.Computability.Distributed.LocalGraph.Coloring.Reduction
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct.PolyTime
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.ScopeReindex
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Uncountability
