@@ -7093,6 +7093,7 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.SudanHadamard
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Counter
 public import CslibFrontier.Computability.Complexity.Classes.AWPP
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorPolyTime
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.WitnessStateCollisions
 public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore
 public import CslibFrontier.Crypto.Computational.RainbowTable.RunCost
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.EvalTable
