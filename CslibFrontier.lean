@@ -3547,6 +3547,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Fam
 public import CslibFrontier.Algorithms.Lean.Knapsack.ApproximationSchemes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Encode
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.SemanticReadK
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalClockBounds
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Satisfiability
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.FreeAlg
