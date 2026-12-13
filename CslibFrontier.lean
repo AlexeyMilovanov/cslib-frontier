@@ -8357,6 +8357,7 @@ public import CslibFrontier.Computability.Kolmogorov.UniversalMachine
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
 public import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 public import CslibFrontier.Computability.Circuit.Fusion.Converse
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Rank
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Expressiveness
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ExpandSpec
 public import CslibFrontier.Computability.Communication.Forster
