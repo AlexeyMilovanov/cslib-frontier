@@ -5780,6 +5780,7 @@ public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticRe
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
 public import CslibFrontier.Foundations.Data.Nat.ConstantDivision
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption
+public import CslibFrontier.Crypto.Computational.BBSSig
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Operators
 public import CslibFrontier.Probability.MedianOfMeans
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.DomDfsInvariant

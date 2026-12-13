@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.BBSPlusSig
 import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
+import CslibFrontier.Crypto.Computational.BBSSig
 import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
@@ -23,7 +24,7 @@ import CslibFrontierTests.Crypto.PrimeFieldGroups
 # Executable signature, blind-signature, and chameleon-hash tests
 
 Consolidated executable `decide` checks, concrete `Game.IndistinguishableWithin`/`Game.SuccWithin`
-and `ControlProfile` witnesses, and negative boundary separations for Boneh–Boyen, BBS+,
+and `ControlProfile` witnesses, and negative boundary separations for Boneh–Boyen, BBS+, BBS,
 Camenisch–Lysyanskaya, Blind Schnorr, Chaum Blind RSA, and discrete-log chameleon hash.
 -/
 
@@ -367,6 +368,114 @@ theorem bbsPlusSD_zero_h0_breaks_specialHVZK :
 end CslibFrontierTests.Crypto.BBSPlusSelectiveDisclosure
 
 end BBSPlusSelectiveDisclosureSection
+
+/-! ## BBSSig -/
+
+section BBSSigSection
+
+namespace CslibFrontierTests.Crypto.BBSSig
+
+open Cslib.Crypto.BBSSig Cslib.Probability
+open CslibFrontierTests.Crypto.BBSPlusSig (zmodMulPair)
+
+local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Concrete `ZMod 7` (`r = 2`) BBS parameters (no blinding generator `h₀`). -/
+private def params7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 :=
+  ⟨1, ![2, 5], 2, zmodMulPair 7⟩
+
+/-- Concrete `ZMod 7` public key for secret scalar `x = 3`. -/
+private def pk7 : ZMod 7 := publicKey params7 3
+
+/-- Concrete `ZMod 7` two-message vector `![2, 5]`. -/
+private def m7 : Fin 2 → ZMod 7 := ![2, 5]
+
+/-- Second distinct `ZMod 7` two-message vector `![1, 4]` for cross-message unlinkability. -/
+private def m7' : Fin 2 → ZMod 7 := ![1, 4]
+
+/-- Concrete `ZMod 7` message vector with `msgCommit params7 mZero7 = 0` (`1 + 3 * 2 = 0`). -/
+private def mZero7 : Fin 2 → ZMod 7 := ![3, 0]
+
+/-- Concrete `ZMod 7` honest BBS signature on `m7` with `e = 2`. -/
+private def sig7 : Sig (ZMod 7) 7 := signVal params7 3 m7 2
+
+/-- Concrete `ZMod 7` honest BBS signature on `m7'` with `e = 5`. -/
+private def sig7' : Sig (ZMod 7) 7 := signVal params7 3 m7' 5
+
+/-- Concrete `ZMod 11` (`r = 0`) empty-message BBS parameters. -/
+private def params11₀ : Params (ZMod 11) (ZMod 11) (ZMod 11) 11 0 :=
+  ⟨2, Fin.elim0, 4, zmodMulPair 11⟩
+
+/-- Degenerate zero-pairing `ZMod 7` parameters for negative uniqueness/nonce checks. -/
+private def zeroParams7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 :=
+  ⟨1, ![2, 5], 2, 0⟩
+
+/-- Over `ZMod 7` (`r = 2`) and `ZMod 11` (`r = 0`), deterministic signing, verification,
+`A`-uniqueness, and randomized presentation completeness + recovery all hold concretely via
+`decide +kernel`. -/
+private theorem zmod7_sign_and_presentation_decide :
+    sign params7 3 m7 2 = some sig7 ∧
+      Verify params7 pk7 m7 sig7 ∧
+      sig7.A ≠ 0 ∧
+      (∀ A : ZMod 7, Verify params7 pk7 m7 ⟨A, 2⟩ → A = sig7.A) ∧
+      (∀ e : ZMod 7, (3 : ZMod 7) + e ≠ 0 →
+        sign params7 3 m7 e = some (signVal params7 3 m7 e) ∧
+          Verify params7 pk7 m7 (signVal params7 3 m7 e)) ∧
+      RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5) ∧
+      PresentationRelation params7 ({0} : Finset (Fin 2)) m7
+        (randomizeSig params7 m7 sig7 5) (5 : ZMod 7)⁻¹ ((5 : ZMod 7)⁻¹ * sig7.e) m7 ∧
+      Verify params11₀ (publicKey params11₀ 5) Fin.elim0
+        (signVal params11₀ 5 Fin.elim0 3) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- Negative and degenerate boundaries: (1) `e = -x` (`4` mod `7`) gives `sign = none` and fails
+`Verify` for every `A`; (2) tampering with `m`, `A`, or `e` breaks `Verify`; (3) a zero-commitment
+message `mZero7` (`msgCommit = 0`) accepts `⟨0, 4⟩` even at `e = -x`, while `RandomizedVerify`
+rejects `Abar = 0`; and (4) the zero pairing breaks uniqueness and accepts `e = -x`. -/
+private theorem negative_and_zero_commit_boundaries_decide :
+    sign params7 3 m7 4 = none ∧
+      (∀ A : ZMod 7, ¬ Verify params7 pk7 m7 ⟨A, 4⟩) ∧
+      ¬ Verify params7 pk7 ![2, 6] sig7 ∧
+      ¬ Verify params7 pk7 m7 ⟨sig7.A + 1, sig7.e⟩ ∧
+      ¬ Verify params7 pk7 m7 ⟨sig7.A, sig7.e + 1⟩ ∧
+      msgCommit params7 mZero7 = 0 ∧
+      Verify params7 pk7 mZero7 ⟨0, 4⟩ ∧
+      ¬ RandomizedVerify params7 pk7 (randomizeSig params7 mZero7 ⟨0, 2⟩ 5) ∧
+      Verify zeroParams7 pk7 m7 ⟨0, 2⟩ ∧
+      Verify zeroParams7 pk7 m7 ⟨1, 2⟩ ∧
+      Verify zeroParams7 pk7 m7 ⟨0, 4⟩ := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- External-`module` witness instantiating `scheme_correct`, `verify_recoverSig_of_randomized`,
+and cross-message unlinkability (`map_randomizeSig_eq_map_randomizeSig` on distinct `m7 ≠ m7'`). -/
+private theorem zmod7_scheme_recovery_and_unlinkability :
+    (scheme params7).Correct ∧
+      (∃ mFull sigRec, sigRec.A ≠ 0 ∧ Verify params7 pk7 mFull sigRec ∧ mFull 0 = m7 0) ∧
+      m7 ≠ m7' ∧
+      (PMF.uniformOfFintype (ZMod 7)ˣ).map
+          (fun r₁ : (ZMod 7)ˣ => randomizeSig params7 m7 sig7 (r₁ : ZMod 7)) =
+        (PMF.uniformOfFintype (ZMod 7)ˣ).map
+          (fun r₁ : (ZMod 7)ˣ => randomizeSig params7 m7' sig7' (r₁ : ZMod 7)) := by
+  have hnd : ∀ a : ZMod 7, params7.pair a params7.g₂ = 0 → a = 0 := by decide
+  have hgen : ∀ a : ZMod 7, ∃ u : ZMod 7, a = u • params7.g₁ := fun a => ⟨a, by simp [params7]⟩
+  have h1 : Verify params7 (publicKey params7 3) m7 sig7 := by decide +kernel
+  have hA1 : sig7.A ≠ 0 := by decide +kernel
+  have h2 : Verify params7 (publicKey params7 3) m7' sig7' := by decide +kernel
+  have hA2 : sig7'.A ≠ 0 := by decide +kernel
+  have hrv : RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5) := by decide +kernel
+  have hrel : PresentationRelation params7 ({0} : Finset (Fin 2)) m7
+      (randomizeSig params7 m7 sig7 5) (5 : ZMod 7)⁻¹ ((5 : ZMod 7)⁻¹ * sig7.e) m7 := by
+    decide +kernel
+  have hrec := verify_recoverSig_of_randomized params7 pk7 ({0} : Finset (Fin 2)) m7
+    (randomizeSig params7 m7 sig7 5) hrv (inv_ne_zero (by decide)) hrel
+  exact ⟨scheme_correct params7,
+    ⟨_, _, hrec.1, hrec.2.1, hrec.2.2 0 (by decide)⟩,
+    by decide,
+    map_randomizeSig_eq_map_randomizeSig params7 hnd hgen 3 h1 hA1 h2 hA2⟩
+
+end CslibFrontierTests.Crypto.BBSSig
+
+end BBSSigSection
 
 /-! ## CamenischLysyanskayaSig -/
 
