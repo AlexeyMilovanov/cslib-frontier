@@ -11363,6 +11363,14 @@ Salil P. Vadhan.
 *Foundations and Trends in Theoretical Computer Science* 7(1–3), 1–336, 2012 (bibliography key `Vadhan2012`). https://doi.org/10.1561/0400000010 ; author-hosted published PDF: https://people.seas.harvard.edu/~salil/pseudorandomness/pseudorandomness-published-Dec12.pdf . Checked firsthand against the author-hosted PDF (SHA-256 `bf2ce542208824ebf39ce132aae2d26a3b90bc04d3496a4ec05361f27e62118c`) on 2026-12-07 UTC: §7.2 Theorem 7.19 (printed p. 232 / PDF p. 235, Nisan–Wigderson PRG from a design and hard Boolean function), Definition 7.21 and Construction 7.23 (printed pp. 233–234 / PDF pp. 236–237, explicit polynomial-evaluation design over a finite field `𝔽_q`), and Theorems 7.62–7.63 (printed p. 259 / PDF p. 262, worst-case hardness to PRGs).
 Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/PolyDesignNW.lean) for the explicit polynomial-evaluation Nisan–Wigderson design and polynomial-time NW generator.
 
+<a id="vadhan2016"></a>
+## vadhan2016
+
+Salil Vadhan.
+"The Complexity of Differential Privacy."
+Tutorial manuscript, August 9, 2016, https://privacytools.seas.harvard.edu/files/privacytools/files/complexityprivacy_1.pdf ; published in *Tutorials on the Foundations of Cryptography*, edited by Yehuda Lindell, Information Security and Cryptography, Springer, 2017, pp. 347–450, https://doi.org/10.1007/978-3-319-57048-8_7 (bibliography key `Vadhan2016`).
+Cited in [RandomizedResponse.lean](../CslibFrontier/Privacy/DifferentialPrivacy/RandomizedResponse.lean) (§1.5, p. 6, randomized response with general bias `(1 ± ε) / 2` and `O(1 / (√n · ε))` additive accuracy).
+
 <a id="valiant1976"></a>
 ## valiant1976
 
