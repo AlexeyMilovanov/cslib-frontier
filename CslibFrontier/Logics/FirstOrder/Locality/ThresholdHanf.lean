@@ -97,21 +97,40 @@ private theorem ncard_eq_sum_fibers {α Q : Type*} [Finite α]
 
 variable (L) in
 /-- Two `L`-structures `M` and `N` are **threshold-`t` Hanf-equivalent at radius `R`** when
-every radius-`R` singleton neighborhood isomorphism class has the same cardinality up to
-threshold `t` in `M` and in `N`. -/
+every radius-`R` singleton neighborhood isomorphism class has the same extended cardinality
+(`Set.encard : Set _ → ℕ∞`) up to threshold `t` in `M` and in `N`. Using `Set.encard` assigns
+cardinality `⊤` rather than `0` to infinite classes, so the predicate remains faithful on infinite
+structures as well as finite ones. -/
 def ThresholdHanf (R t : ℕ) (M : Type w) (N : Type w') [L.Structure M] [L.Structure N] : Prop :=
-  (∀ c : M, min ({x : M | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => x)}.ncard) t =
-            min ({y : N | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => y)}.ncard) t) ∧
-  (∀ d : N, min ({x : M | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => x)}.ncard) t =
-            min ({y : N | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => y)}.ncard) t)
+  (∀ c : M, min ({x : M | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => x)}.encard) (t : ℕ∞) =
+            min ({y : N | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => y)}.encard) (t : ℕ∞)) ∧
+  (∀ d : N, min ({x : M | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => x)}.encard) (t : ℕ∞) =
+            min ({y : N | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => y)}.encard) (t : ℕ∞))
 
 theorem thresholdHanf_iff {R t : ℕ} :
+    ThresholdHanf L R t M N ↔
+      (∀ c : M,
+          min ({x : M | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => x)}.encard) (t : ℕ∞) =
+          min ({y : N | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => y)}.encard) (t : ℕ∞)) ∧
+      (∀ d : N,
+          min ({x : M | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => x)}.encard) (t : ℕ∞) =
+          min ({y : N | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => y)}.encard) (t : ℕ∞)) :=
+  Iff.rfl
+
+private theorem min_encard_eq_iff_ncard {α β : Type*} [Finite α] [Finite β]
+    {s : Set α} {u : Set β} {t : ℕ} :
+    min s.encard (t : ℕ∞) = min u.encard (t : ℕ∞) ↔ min s.ncard t = min u.ncard t := by
+  rw [← (Set.toFinite s).cast_ncard_eq, ← (Set.toFinite u).cast_ncard_eq]
+  exact ENat.natCast_inj
+
+/-- On finite structures, `ThresholdHanf` agrees with comparing truncated `Set.ncard` counts. -/
+theorem thresholdHanf_iff_ncard [Finite M] [Finite N] {R t : ℕ} :
     ThresholdHanf L R t M N ↔
       (∀ c : M, min ({x : M | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => x)}.ncard) t =
                 min ({y : N | NbhdIso L R (fun _ : Fin 1 => c) (fun _ : Fin 1 => y)}.ncard) t) ∧
       (∀ d : N, min ({x : M | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => x)}.ncard) t =
-                min ({y : N | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => y)}.ncard) t) :=
-  Iff.rfl
+                min ({y : N | NbhdIso L R (fun _ : Fin 1 => d) (fun _ : Fin 1 => y)}.ncard) t) := by
+  simp only [thresholdHanf_iff, min_encard_eq_iff_ncard]
 
 theorem ThresholdHanf.symm {R t : ℕ} (h : ThresholdHanf L R t M N) : ThresholdHanf L R t N M :=
   ⟨fun d => (h.2 d).symm, fun c => (h.1 c).symm⟩
@@ -172,7 +191,7 @@ theorem ThresholdHanf.of_refinement {Q : Type*} [Finite M] [Finite N]
       NbhdIso L R (fun _ : Fin 1 => x) (fun _ : Fin 1 => y))
     (hcnt : ∀ q : Q, min ({x : M | κM x = q}.ncard) t = min ({y : N | κN y = q}.ncard) t) :
     ThresholdHanf L R t M N := by
-  refine ⟨min_ncard_nbhdIso_of_refinement κM κN hMN hcnt, fun d => ?_⟩
+  refine thresholdHanf_iff_ncard.2 ⟨min_ncard_nbhdIso_of_refinement κM κN hMN hcnt, fun d => ?_⟩
   exact (min_ncard_nbhdIso_of_refinement κN κM
     (fun y x h => letI : Nonempty M := ⟨x⟩; (hMN x y h.symm).symm)
     (fun q => (hcnt q).symm) d).symm
@@ -188,8 +207,9 @@ private def nbhdSetoid (R : ℕ) : Setoid M where
 theorem ThresholdHanf.mono [Finite M] [Finite N]
     {d R t : ℕ} (hdR : d ≤ R) (h : ThresholdHanf L R t M N) :
     ThresholdHanf L d t M N := by
+  rw [thresholdHanf_iff_ncard] at h
   by_cases ht : t = 0
-  · exact ⟨fun _ => by simp [ht], fun _ => by simp [ht]⟩
+  · exact thresholdHanf_iff_ncard.2 ⟨fun _ => by simp [ht], fun _ => by simp [ht]⟩
   let Q := Quotient (nbhdSetoid (L := L) (M := M) R)
   let κM : M → Q := Quotient.mk _
   have hmatch : ∀ y : N, ∃ x : M, NbhdIso L R (fun _ : Fin 1 => y) (fun _ : Fin 1 => x) := by
@@ -274,7 +294,7 @@ private theorem threshold_step [Finite M] [Finite N]
           (fun x hx => hx.2.trans (hnbhd x hx.1))
           (fun x hx => ⟨hx.1, hx.2.trans (hnbhd x hx.1).symm⟩)
     have hEqInt : (S ∩ AM).ncard = (T ∩ AN).ncard := hbij.ncard_eq
-    have hcount := hH.1 c
+    have hcount := (thresholdHanf_iff_ncard.1 hH).1 c
     have hposDiff : 0 < (AN \ T).ncard := by
       have h1 := Set.ncard_inter_add_ncard_sdiff_eq_ncard AM S
       have h2 := Set.ncard_inter_add_ncard_sdiff_eq_ncard AN T
@@ -348,7 +368,7 @@ theorem ThresholdHanf.duplicatorWins [Finite M] [Finite N] [Nonempty M]
   have hMpos : 0 < ({x : M | NbhdIso L ((3 ^ n - 1) / 2) (fun _ : Fin 1 => c₀)
       (fun _ : Fin 1 => x)}).ncard :=
     (Set.ncard_pos (Set.toFinite _)).2 ⟨c₀, NbhdIso.refl _ _⟩
-  have hmin := hH.1 c₀
+  have hmin := (thresholdHanf_iff_ncard.1 hH).1 c₀
   have hNpos : 0 < ({y : N | NbhdIso L ((3 ^ n - 1) / 2) (fun _ : Fin 1 => c₀)
       (fun _ : Fin 1 => y)}).ncard := by omega
   obtain ⟨d₀, hcd⟩ := (Set.ncard_pos (Set.toFinite _)).1 hNpos
@@ -372,5 +392,56 @@ theorem ThresholdHanf.realize_sentence_iff [L.IsRelational] [Finite M] [Finite N
     {φ : L.Sentence} (hφ : quantifierRank φ ≤ n) :
     M ⊨ φ ↔ N ⊨ φ :=
   (hH.duplicatorWins hB_M hT).realize_iff hφ
+
+/-! ### Checked boundary and non-vacuity examples -/
+
+private theorem ball_empty_zero {α : Type*} [Language.empty.Structure α] (a : α) :
+    ball Language.empty (fun _ : Fin 1 => a) 0 = {a} := by
+  ext x
+  rw [mem_ball_const, Nat.cast_zero, nonpos_iff_eq_zero, SimpleGraph.edist_eq_zero_iff, eq_comm]
+  rfl
+
+private theorem nbhdIso_empty_zero {α : Type w} {β : Type w'}
+    [Language.empty.Structure α] [Language.empty.Structure β] (c : α) (y : β) :
+    NbhdIso Language.empty 0 (fun _ : Fin 1 => c) (fun _ : Fin 1 => y) := by
+  refine IsNbhdIso.nbhdIso (h := fun _ => y) ⟨?_, fun _ => rfl, fun R _ _ => R.elim⟩
+  rw [ball_empty_zero c, ball_empty_zero y]
+  exact Set.bijOn_singleton.2 rfl
+
+/-- Infinite structures are not threshold-`1` Hanf-equivalent to the empty structure. -/
+private example :
+    letI : FirstOrder.Language.empty.Structure ℕ := FirstOrder.Language.emptyStructure
+    letI : FirstOrder.Language.empty.Structure Empty := FirstOrder.Language.emptyStructure
+    ¬ ThresholdHanf FirstOrder.Language.empty 0 1 ℕ Empty := by
+  let : FirstOrder.Language.empty.Structure ℕ := FirstOrder.Language.emptyStructure
+  let : FirstOrder.Language.empty.Structure Empty := FirstOrder.Language.emptyStructure
+  intro h
+  have h0 := (thresholdHanf_iff.1 h).1 0
+  have hM : {x : ℕ | NbhdIso FirstOrder.Language.empty 0
+      (fun _ : Fin 1 => (0 : ℕ)) (fun _ : Fin 1 => x)} = Set.univ :=
+    Set.eq_univ_of_forall fun x => nbhdIso_empty_zero 0 x
+  have hN : {y : Empty | NbhdIso FirstOrder.Language.empty 0
+      (fun _ : Fin 1 => (0 : ℕ)) (fun _ : Fin 1 => y)} = ∅ :=
+    Set.eq_empty_of_isEmpty _
+  rw [hM, hN, Set.infinite_univ.encard_eq, Set.encard_empty] at h0
+  simp at h0
+
+/-- Non-isomorphic finite structures of cardinalities `2` and `3` agree at threshold `2` and
+disagree at threshold `3`. -/
+private example :
+    letI : FirstOrder.Language.empty.Structure (Fin 2) := FirstOrder.Language.emptyStructure
+    letI : FirstOrder.Language.empty.Structure (Fin 3) := FirstOrder.Language.emptyStructure
+    ThresholdHanf FirstOrder.Language.empty 0 2 (Fin 2) (Fin 3) ∧
+      ¬ ThresholdHanf FirstOrder.Language.empty 0 3 (Fin 2) (Fin 3) := by
+  let : FirstOrder.Language.empty.Structure (Fin 2) := FirstOrder.Language.emptyStructure
+  let : FirstOrder.Language.empty.Structure (Fin 3) := FirstOrder.Language.emptyStructure
+  have hset : ∀ {α β : Type} [Language.empty.Structure α] [Language.empty.Structure β] (a : α),
+      {x : β | NbhdIso Language.empty 0 (fun _ : Fin 1 => a) (fun _ : Fin 1 => x)} = Set.univ :=
+    fun a => Set.eq_univ_of_forall fun x => nbhdIso_empty_zero a x
+  refine ⟨?_, fun h => ?_⟩
+  · rw [thresholdHanf_iff_ncard]
+    simp [hset]
+  · have h0 := (thresholdHanf_iff_ncard.1 h).1 0
+    simp [hset] at h0
 
 end Cslib.Logic.FO.Locality
