@@ -37,6 +37,12 @@ of an empirical mean; this is the exponential-moment step of McAllester's PAC-Ba
 * `ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_sq_le`: the exponential moment of `s X²`.
 * `ProbabilityTheory.HasSubgaussianMGF.variance_le`: variance of a `c`-sub-Gaussian variable is at
   most `c`.
+* `ProbabilityTheory.HasSubgaussianMGF.measure_abs_ge_le`: two-sided Chernoff tail bound from a
+  sub-Gaussian MGF.
+* `ProbabilityTheory.hasSubgaussianMGF_sum_mul_measurePi`,
+  `ProbabilityTheory.measurePi_abs_sum_mul_ge_le`: additive variance proxy and two-sided Chernoff
+  bound for weighted sums of independent coordinatewise sub-Gaussian random variables on
+  `Measure.pi`.
 * `Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div`: the empirical mean of bounded
   i.i.d. samples is sub-Gaussian about its expectation.
 
@@ -206,6 +212,49 @@ theorem HasSubgaussianMGF.variance_le {Ω : Type*} [MeasurableSpace Ω] {P : Mea
   exact (variance_le_expectation_sq h.aestronglyMeasurable).trans
     (ge_of_tendsto (htend.comp hsq_tend)
       (Filter.Eventually.of_forall fun n => hbound (((n : ℝ) + 1)⁻¹) (by positivity)))
+
+/-- Two-sided Chernoff tail bound `μ.real {ω | t ≤ |X ω|} ≤ 2 * exp (-t² / (2 * c))` from
+`HasSubgaussianMGF X c μ`. -/
+theorem HasSubgaussianMGF.measure_abs_ge_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {X : Ω → ℝ} {c : ℝ≥0} (h : HasSubgaussianMGF X c μ) {t : ℝ} (ht : 0 ≤ t) :
+    μ.real {ω | t ≤ |X ω|} ≤ 2 * Real.exp (-t ^ 2 / (2 * (c : ℝ))) := by
+  have : IsFiniteMeasure μ := by simpa [integrable_const_iff] using h.integrable_exp_mul 0
+  have hsub : {ω | t ≤ |X ω|} ⊆ {ω | t ≤ X ω} ∪ {ω | t ≤ (-X) ω} :=
+    fun ω hω => (Set.mem_union ω _ _).mpr (le_abs.mp (Set.mem_ofPred_eq.mp hω))
+  linarith [(measureReal_mono (μ := μ) hsub).trans (measureReal_union_le _ _),
+    h.measure_ge_le ht, h.neg.measure_ge_le ht]
+
+/-- Weighted sum of independent coordinatewise sub-Gaussian random variables on `Measure.pi μ`:
+variance proxies add weighted by squared coefficients `w i ^ 2`. -/
+theorem hasSubgaussianMGF_sum_mul_measurePi {ι : Type*} [Fintype ι] {α : ι → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {f : ∀ i, α i → ℝ} {c : ι → ℝ≥0} (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (μ i))
+    (w : ι → ℝ) :
+    HasSubgaussianMGF (fun x : ∀ i, α i => ∑ i, w i * f i (x i))
+      (∑ i, NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) := by
+  have hind : iIndepFun (fun i (x : ∀ j, α j) => w i * f i (x i)) (Measure.pi μ) :=
+    iIndepFun_pi fun i => ((hf i).aemeasurable.const_mul (w i))
+  have hcoord (i : ι) :
+      HasSubgaussianMGF (fun x : ∀ j, α j => w i * f i (x i))
+        (NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) := by
+    have hmap : HasSubgaussianMGF (fun x : ∀ j, α j => f i (x i)) (c i) (Measure.pi μ) :=
+      HasSubgaussianMGF.of_map (Y := Function.eval i) (measurable_pi_apply i).aemeasurable
+        (by
+          rw [(measurePreserving_eval μ i).map_eq]
+          exact hf i)
+    exact hmap.const_mul (w i)
+  exact HasSubgaussianMGF.sum_of_iIndepFun hind fun i _ => hcoord i
+
+/-- Two-sided Chernoff tail bound for a weighted sum of independent coordinatewise sub-Gaussian
+random variables on `Measure.pi μ`. -/
+theorem measurePi_abs_sum_mul_ge_le {ι : Type*} [Fintype ι] {α : ι → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {f : ∀ i, α i → ℝ} {c : ι → ℝ≥0} (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (μ i))
+    (w : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
+    (Measure.pi μ).real {x : ∀ i, α i | t ≤ |∑ i, w i * f i (x i)|} ≤
+      2 * Real.exp (-t ^ 2 / (2 * ∑ i, w i ^ 2 * (c i : ℝ))) := by
+  have h := (hasSubgaussianMGF_sum_mul_measurePi hf w).measure_abs_ge_le ht
+  simpa only [NNReal.coe_sum, NNReal.coe_mul, NNReal.coe_mk] using h
 
 end ProbabilityTheory
 

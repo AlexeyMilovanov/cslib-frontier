@@ -20,6 +20,10 @@ together with:
 * `Cslib.Probability.PMF.piFintype_apply`: pointwise mass formula `∏ x, μ x (w x)`.
 * `Cslib.Probability.PMF.piFintype_eq_map_piFin`: identification with pushing `PMF.piFin (μ ∘ σ)`
   along any arrival bijection `σ : Fin n ≃ E`.
+* `Cslib.Probability.PMF.iid_eq_piFintype`: identification of `iid μ k` with `piFintype` of a
+  constant family.
+* `Cslib.Probability.PMF.toMeasure_piFintype`: `piFintype μ` induces the product measure
+  `Measure.pi (fun i => (μ i).toMeasure)` on any measurable codomain.
 * `Cslib.Probability.PMF.tsum_piFintype_decouple`: swapping one coordinate with an independent copy
   leaves expectations invariant when `g w y` is insensitive to `w e`.
 * `Cslib.Probability.PMF.combineFinsetElem`, `Cslib.Probability.PMF.piFintype_finset_eq_bind_erase`:
@@ -59,6 +63,58 @@ theorem piFintype_eq_map_piFin (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) 
     piFintype μ = (piFin (fun i => μ (σ i))).map fun v x => v (σ.symm x) := by
   ext w
   rw [piFintype_apply, map_piFin_apply]
+
+/-- `iid μ k` agrees with `piFintype` of the constant family `fun _ : Fin k => μ`. -/
+theorem iid_eq_piFintype (μ : PMF α) (k : ℕ) :
+    iid μ k = piFintype (fun _ : Fin k => μ) := by
+  ext w
+  simp [iid_apply]
+
+private theorem tsum_prod_fin :
+    ∀ {n : ℕ} (f : Fin n → α → ℝ≥0∞),
+      ∑' w : Fin n → α, ∏ i : Fin n, f i (w i) = ∏ i : Fin n, ∑' a : α, f i a
+  | 0, _ => by simp
+  | n + 1, f => by
+    let e : (Fin (n + 1) → α) ≃ α × (Fin n → α) :=
+      { toFun := fun w => (w 0, Fin.tail w)
+        invFun := fun p => Fin.cons p.1 p.2
+        left_inv := fun w => Fin.cons_self_tail w
+        right_inv := fun ⟨a, v⟩ => Prod.ext (by simp) (by simp) }
+    rw [← e.symm.tsum_eq, tsum_prod']
+    simp only [e, Equiv.coe_fn_symm_mk, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
+      ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, tsum_prod_fin (fun i => f i.succ)]
+
+/-- The measure induced by `piFintype μ` is the product measure
+`Measure.pi (fun i => (μ i).toMeasure)`, without requiring `α` to be countable or have measurable
+singletons. -/
+theorem toMeasure_piFintype [MeasurableSpace α] (μ : E → PMF α) :
+    (piFintype μ).toMeasure = MeasureTheory.Measure.pi (fun i => (μ i).toMeasure) := by
+  refine (MeasureTheory.Measure.pi_eq fun s hs => ?_).symm
+  rw [PMF.toMeasure_apply _ (MeasurableSet.univ_pi hs)]
+  have hind (w : E → α) :
+      (Set.univ.pi s).indicator (piFintype μ) w =
+        ∏ i : E, (s i).indicator (μ i) (w i) := by
+    by_cases hw : w ∈ Set.univ.pi s
+    · rw [Set.indicator_of_mem hw, piFintype_apply]
+      exact Finset.prod_congr rfl fun i _ =>
+        (Set.indicator_of_mem (hw i (Set.mem_univ i)) _).symm
+    · rw [Set.indicator_of_notMem hw]
+      simp only [Set.mem_univ_pi, not_forall] at hw
+      obtain ⟨i₀, hi₀⟩ := hw
+      exact (Finset.prod_eq_zero (Finset.mem_univ i₀) (Set.indicator_of_notMem hi₀ _)).symm
+  simp only [hind, PMF.toMeasure_apply _ (hs _)]
+  let σ : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
+  calc ∑' w : E → α, ∏ i : E, (s i).indicator (μ i) (w i)
+      = ∑' w : Fin (Fintype.card E) → α, ∏ i : E, (s i).indicator (μ i) (w (σ.symm i)) :=
+        ((Equiv.arrowCongr σ (Equiv.refl α)).tsum_eq
+          (fun w : E → α => ∏ i : E, (s i).indicator (μ i) (w i))).symm
+    _ = ∑' w : Fin (Fintype.card E) → α,
+          ∏ j : Fin (Fintype.card E), (s (σ j)).indicator (μ (σ j)) (w j) :=
+        tsum_congr fun w => (Fintype.prod_equiv σ _ _ fun j => by simp).symm
+    _ = ∏ j : Fin (Fintype.card E), ∑' a : α, (s (σ j)).indicator (μ (σ j)) a :=
+        tsum_prod_fin (fun j a => (s (σ j)).indicator (μ (σ j)) a)
+    _ = ∏ i : E, ∑' a : α, (s i).indicator (μ i) a :=
+        Fintype.prod_equiv σ _ _ fun _ => rfl
 
 /-- **Decoupling one coordinate** of independent draws: if `g w y` ignores the coordinate `w e`,
 then replacing `w e` by the same coordinate of an independent copy `w'` does not change the

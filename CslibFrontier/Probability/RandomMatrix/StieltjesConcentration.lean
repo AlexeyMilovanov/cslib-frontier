@@ -607,22 +607,6 @@ theorem hasSubgaussianMGF_empiricalCDF_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m 
     field_simp [hm']; ring
   exact hpar ▸ hsub
 
-/-- Two-sided tail bound `P(|X| ≥ t) ≤ 2 exp(-t² / (2 c))` from `HasSubgaussianMGF X c P`. -/
-private theorem measureReal_abs_ge_le_of_hasSubgaussianMGF {Ω : Type*} [MeasurableSpace Ω]
-    {P : Measure Ω} [IsProbabilityMeasure P] {X : Ω → ℝ} {c : ℝ≥0}
-    (hsg : HasSubgaussianMGF X c P) {t : ℝ} (ht : 0 ≤ t) :
-    P.real {v | t ≤ |X v|} ≤ 2 * exp (-t ^ 2 / (2 * (c : ℝ))) := by
-  have hsub : {v | t ≤ |X v|} ⊆ {v | t ≤ X v} ∪ {v | t ≤ -X v} := fun v hv => by
-    change t ≤ |X v| at hv
-    simp only [Set.mem_union, Set.mem_ofPred_eq]
-    exact le_abs.mp hv
-  calc P.real {v | t ≤ |X v|}
-      ≤ P.real {v | t ≤ X v} + P.real {v | t ≤ -X v} :=
-        (measureReal_mono hsub).trans (measureReal_union_le _ _)
-    _ ≤ exp (-t ^ 2 / (2 * (c : ℝ))) + exp (-t ^ 2 / (2 * (c : ℝ))) :=
-        add_le_add (hsg.measure_ge_le ht) (hsg.neg.measure_ge_le ht)
-    _ = 2 * exp (-t ^ 2 / (2 * (c : ℝ))) := by ring
-
 /-- Two-sided exponential tail bound `P(|F_H(x) - 𝔼 F_H(x)| ≥ t) ≤ 2 exp(-2 m t²)` for the
 empirical CDF of any independent-row Hermitian random matrix. -/
 theorem measure_abs_empiricalCDF_sub_mean_ge_le {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} (hm : 0 < m)
@@ -638,8 +622,7 @@ theorem measure_abs_empiricalCDF_sub_mean_ge_le {𝕜 : Type*} [RCLike 𝕜] {m 
     field_simp [hm']
     ring
   rw [← hexp]
-  exact measureReal_abs_ge_le_of_hasSubgaussianMGF
-    (hasSubgaussianMGF_empiricalCDF_sub_mean (μ := μ) hm s x) ht
+  exact (hasSubgaussianMGF_empiricalCDF_sub_mean (μ := μ) hm s x).measure_abs_ge_le ht
 
 /-- **Distribution-free sub-Gaussian concentration of closed-interval eigenvalue counts**
 `eigCount · (Icc a b)` with variance proxy `m`. -/
@@ -669,8 +652,7 @@ theorem measure_abs_eigCount_Icc_sub_mean_ge_le {𝕜 : Type*} [RCLike 𝕜] {m 
     (Measure.pi μ).real {v | u ≤ |N v - ∫ w, N w ∂Measure.pi μ|} ≤
       2 * exp (-u ^ 2 / (2 * (m : ℝ))) := by
   have _ := hm
-  exact measureReal_abs_ge_le_of_hasSubgaussianMGF
-    (hasSubgaussianMGF_eigCount_Icc_sub_mean (μ := μ) s a b) hu
+  exact (hasSubgaussianMGF_eigCount_Icc_sub_mean (μ := μ) s a b).measure_abs_ge_le hu
 
 private theorem continuous_empiricalStieltjes_smul {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (s : ℝ) {z : ℂ} (hz : 0 < z.im) :
