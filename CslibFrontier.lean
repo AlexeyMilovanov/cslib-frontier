@@ -8582,6 +8582,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.DivisibleVCG
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT.Tractable
 public import CslibFrontier.Computability.WangTile.Undecidable
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkBasePlacement
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.StepFacts
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
