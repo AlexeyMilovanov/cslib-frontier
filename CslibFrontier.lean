@@ -8454,6 +8454,7 @@ public import CslibFrontier.Algorithms.WordRAM.PPZ.Amplify
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.ToPrefix
 public import CslibFrontier.Computability.Circuit.Rational.Certificates
 public import CslibFrontier.Logics.FirstOrder.Raw.FinSat
+public import CslibFrontier.Probability.PMF.FilteredKernel
 public import CslibFrontier.Crypto.Computational.OneTimeSignature.DominationFree
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace
 public import CslibFrontier.Foundations.Data.List.KeyedFlatMap
@@ -14063,6 +14064,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Tot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Boundary
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BalancedCut
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 public import CslibFrontier.Logics.Propositional.CSP.HastadTest
 public import CslibFrontier.Foundations.BooleanAnalysis.ReverseHypercontractivity
 public import CslibFrontier.Logics.SecondOrder.S2S

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 -- The steering fixture computes the internal `checkedAlice` and `checkedBob` effects.
 import all CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
@@ -1272,6 +1273,13 @@ private theorem acceptingGame_win_supported
   obtain ⟨z, hz⟩ := (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) S).support_nonempty
   exact ⟨z, Set.mem_univ _, hz⟩
 
+private theorem acceptingGame_win_mass
+    (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+      (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) S).toOuterMeasure
+      (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) = 1 := by
+  rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply, Set.indicator_univ, PMF.tsum_coe]
+
 /-- With a failure bound below one, the sole unchecked coordinate admits all three
 unitary choices on the original, unequal-dimensional local systems. -/
 example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
@@ -1335,3 +1343,31 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
         using hprob
     exact (not_le_of_gt ((div_lt_one hdenom).mpr hsmall)) hle
   exact ⟨VA, VB, VAB, hVA, hVB, hVAB, hmean 0 hgood⟩
+
+open Finset in
+/-- The ordinary and noisy ratio estimates use the actual winning law of a two-copy
+accepting game with one checked coordinate and unequal local dimensions. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 2) := {0}
+    let w := (half : ℝ) ^ 2 / 2
+    let ε₁ := Real.sqrt ((1 : ℝ) * Real.log (1 / 1) / 2)
+    let ε₂ := Real.sqrt ((1 : ℝ) * Real.log (4 / 1) / 2)
+    let B := (2 * w + 1 / 2) * ε₁ + 2 * ((1 + w) * (2 * ε₁ + ε₂))
+    w * (∑ j : {i : Fin 2 // i ∉ C}, restNormalizationRatioLoss acceptingGame half C S j) ≤ B ∧
+      w * ((half : ℝ) * ∑ j : {i : Fin 2 // i ∉ C},
+        leftNoisyNormalizationRatioLoss acceptingGame half C S j) ≤ ((half : ℝ) + 1) * B := by
+  intro C w ε₁ ε₂ B
+  have hcard : Fintype.card {i : Fin 2 // i ∉ ({0} : Finset (Fin 2))} = 1 := by decide
+  have hanswers : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  constructor
+  · have h := sum_restNormalizationRatioLoss_le acceptingGame half C S
+      (acceptingGame_win_supported S)
+    simpa only [C, B, w, ε₁, ε₂, hcard, hanswers, acceptingGame_win_mass,
+      ENNReal.toReal_one, Nat.cast_one,
+      Nat.cast_ofNat, one_mul] using h
+  · have h := sum_leftNoisyNormalizationRatioLoss_le acceptingGame half C S
+      (acceptingGame_win_supported S)
+    simpa only [C, B, w, ε₁, ε₂, hcard, hanswers, acceptingGame_win_mass,
+      ENNReal.toReal_one, Nat.cast_one,
+      Nat.cast_ofNat, one_mul] using h
