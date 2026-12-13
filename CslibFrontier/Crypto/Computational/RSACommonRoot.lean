@@ -105,7 +105,7 @@ theorem commonRoot_lt {n : ℕ} (hn : 0 < n) (e f w y : ℕ) : commonRoot n e f 
 
 /-- For `2 ≤ f` and `e` coprime to `f`, `s = modInv e f` and `t = (e * s - 1) / f` satisfy
 `e * s = f * t + 1`. -/
-private theorem mul_modInv_eq_mul_div_add_one {e f : ℕ} (hf : 2 ≤ f) (hef : Nat.Coprime e f) :
+theorem mul_modInv_eq_mul_div_add_one {e f : ℕ} (hf : 2 ≤ f) (hef : Nat.Coprime e f) :
     e * BinaryGcd.modInv e f = f * ((e * BinaryGcd.modInv e f - 1) / f) + 1 := by
   have hf1 : 1 < f := by omega
   have hmod : e * BinaryGcd.modInv e f % f = 1 :=
