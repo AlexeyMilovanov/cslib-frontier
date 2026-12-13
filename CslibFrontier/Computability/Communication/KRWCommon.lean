@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
+import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -91,7 +91,7 @@ theorem formulaDepth_le_of_literal_sub {n m : ℕ} {f : BooleanFunction m}
   have hcomp : (F.bind s).Computes Cslib.Circuits.Boolean.interpretation f := fun x => by
     rw [Cslib.Circuits.Formula.eval_bind, hF, heval]
   exact (formulaDepth_le hcomp).trans
-    ((Cslib.Circuits.Formula.depthWith_bind_le_of_eq_zero binaryCost F hs0).trans_eq hdF)
+    ((Cslib.Circuits.Formula.depthWith_bind_le (c := 0) (fun i => (hs0 i).le) F).trans_eq hdF)
 
 /-- Dropping `off` entries and taking `len` entries from `List.ofFn x` yields the corresponding
 shifted slice as `List.ofFn`. -/

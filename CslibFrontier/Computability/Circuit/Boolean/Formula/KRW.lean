@@ -18,12 +18,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Archimedean.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -286,19 +280,6 @@ theorem depthWith_iterBlockCompose_le (cost : σ.Op → ℕ) (F : Formula σ m) 
       rw [Nat.succ_mul]
       exact (depthWith_blockCompose_le cost _ F).trans
         (Nat.add_le_add_right (depthWith_iterBlockCompose_le cost F k) _)
-
-/-- Substituting zero-cost formulas (`const` or `input`) into `F` does not increase weighted
-depth. -/
-theorem depthWith_bind_le_of_eq_zero {n k : ℕ} (cost : σ.Op → ℕ) (F : Formula σ n)
-    {s : Fin n → Formula σ k} (hs : ∀ i, (s i).depthWith cost = 0) :
-    (F.bind s).depthWith cost ≤ F.depthWith cost := by
-  induction F with
-  | input i => simp only [input_bind, depthWith_input, hs i, le_rfl]
-  | gate op args ih =>
-      rw [gate_bind, depthWith_gate, depthWith_gate]
-      exact Nat.add_le_add_right
-        (Finset.sup_le fun j _ => (ih j).trans
-          (Finset.le_sup (f := fun j => (args j).depthWith cost) (Finset.mem_univ j))) _
 
 end Formula
 
@@ -1261,7 +1242,7 @@ theorem formulaDepth_iterBlockCompose_le_krwSlice {n : ℕ} (hn : 2 ≤ n)
     split_ifs <;> simp only [Formula.const, Formula.depthWith_gate, binaryCost_const,
       Finset.univ_eq_empty, Finset.sup_empty, Nat.bot_eq_zero, add_zero, Formula.depthWith_input]
   exact (formulaDepth_le hcomp).trans
-    ((Formula.depthWith_bind_le_of_eq_zero binaryCost F hs0).trans_eq hdF)
+    ((Formula.depthWith_bind_le (c := 0) (fun i => (hs0 i).le) F).trans_eq hdF)
 
 /-- One bottom-up block-evaluation layer on raw bit lists. -/
 private def krwListStep (m : ℕ) (table cur : List Bool) : List Bool :=

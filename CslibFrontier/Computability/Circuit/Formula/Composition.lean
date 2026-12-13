@@ -49,10 +49,12 @@ depth of iterated or composed functions remains open and is not claimed here.
   evaluation and computation of block-composed formulas.
 * `Cslib.Circuits.Formula.leafSize_blockCompose`, `Cslib.Circuits.Formula.cost_blockCompose`,
   `Cslib.Circuits.Formula.size_blockCompose`: exact leaf-size and operation-cost laws.
-* `Cslib.Circuits.Formula.depthWith_blockCompose_le`,
+* `Cslib.Circuits.Formula.depthWith_bind_le`,
+  `Cslib.Circuits.Formula.depthWith_blockCompose_le`,
   `Cslib.Circuits.Formula.depthWith_blockCompose_of_noNullary`,
-  `Cslib.Circuits.Formula.NoNullary.blockCompose`: weighted-depth upper bound, exactness
-  without nullary gates, and closure of `NoNullary` under block composition.
+  `Cslib.Circuits.Formula.NoNullary.blockCompose`: substitution and block-composition weighted-depth
+  upper bounds, exactness without nullary gates, and closure of `NoNullary` under block
+  composition.
 * `Cslib.Circuits.Boolean.formulaDepth_blockCompose_le`,
   `Cslib.Circuits.Boolean.formulaSize_blockCompose_le`,
   `Cslib.Circuits.Monotone.eformulaDepth_blockCompose_le`: unconditional depth and size upper
@@ -181,20 +183,25 @@ theorem Computes.blockCompose {I : Interpretation σ Bool} {F : Formula σ m} {G
     (F.blockCompose G).size = F.size + F.leafSize * G.size := by
   simpa only [cost_one] using cost_blockCompose (fun _ => 1) F G
 
+/-- Substituting formulas of weighted depth at most `c` for the inputs raises the weighted depth by
+at most `c`. -/
+theorem depthWith_bind_le {cost : σ.Op → ℕ} {s : Fin n → Formula σ m} {c : ℕ}
+    (hs : ∀ i, (s i).depthWith cost ≤ c) (F : Formula σ n) :
+    (F.bind s).depthWith cost ≤ F.depthWith cost + c := by
+  induction F with
+  | input i => simpa using hs i
+  | gate op args ih =>
+    rw [gate_bind, depthWith_gate, depthWith_gate]
+    have : (Finset.univ.sup fun j => ((args j).bind s).depthWith cost) ≤
+        (Finset.univ.sup fun j => (args j).depthWith cost) + c :=
+      Finset.sup_le fun j _ => (ih j).trans (Nat.add_le_add_right
+        (Finset.le_sup (f := fun j => (args j).depthWith cost) (Finset.mem_univ j)) c)
+    omega
+
 /-- Block composition increases weighted depth by at most the inner formula's weighted depth. -/
 theorem depthWith_blockCompose_le (cost : σ.Op → ℕ) (F : Formula σ m) (G : Formula σ k) :
-    (F.blockCompose G).depthWith cost ≤ F.depthWith cost + G.depthWith cost := by
-  induction F with
-  | input =>
-    simp only [blockCompose_input, depthWith_rename, depthWith_input, Nat.zero_add, le_rfl]
-  | gate op args ih =>
-    rw [blockCompose_gate, depthWith_gate, depthWith_gate]
-    have hsup : (Finset.univ.sup fun j => ((args j).blockCompose G).depthWith cost) ≤
-        (Finset.univ.sup fun j => (args j).depthWith cost) + G.depthWith cost :=
-      Finset.sup_le fun j _ => (ih j).trans
-        (Nat.add_le_add_right
-          (Finset.le_sup (f := fun j => (args j).depthWith cost) (Finset.mem_univ j)) _)
-    omega
+    (F.blockCompose G).depthWith cost ≤ F.depthWith cost + G.depthWith cost :=
+  depthWith_bind_le (fun _ => by simp) F
 
 /-- Block composition increases unweighted formula depth by at most `G.depth`. -/
 theorem depth_blockCompose_le (F : Formula σ m) (G : Formula σ k) :

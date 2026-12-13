@@ -13,16 +13,11 @@ public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
-import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick
-import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
-import CslibFrontier.Computability.Circuit.Boolean.Spira
 import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
-import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
@@ -217,7 +212,7 @@ theorem formulaDepth_le_of_parityBlock_nonempty {m k : ℕ} {f : BooleanFunction
     rw [Formula.eval_bind, hF]
     exact hσ_eval z
   exact (formulaDepth_le hcomp).trans
-    ((Formula.depthWith_bind_le_of_eq_zero binaryCost F hσ_depth).trans hFd.le)
+    ((Formula.depthWith_bind_le (c := 0) (fun p => (hσ_depth p).le) F).trans hFd.le)
 
 /-! ### Step 2: Pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) parity-block composition -/
 
@@ -533,12 +528,13 @@ private theorem formulaDepth_parity_le_blockCompose_of_surjective {m k : ℕ} (h
     have hdn : (F.bind σ).not.depthWith binaryCost = (F.bind σ).depthWith binaryCost := by
       simp only [Formula.depthWith_not, binaryCost_not, add_zero]
     exact (formulaDepth_le hcomp).trans
-      (hdn.le.trans ((Formula.depthWith_bind_le_of_eq_zero binaryCost F hσ_depth).trans hFd.le))
+      (hdn.le.trans ((Formula.depthWith_bind_le (c := 0) (fun p => (hσ_depth p).le) F).trans
+        hFd.le))
   · have hcomp : (F.bind σ).Computes interpretation (parity k) := fun w => by
       rw [heval w]
       cases parity k w <;> simp only [ht, hfl]
     exact (formulaDepth_le hcomp).trans
-      ((Formula.depthWith_bind_le_of_eq_zero binaryCost F hσ_depth).trans hFd.le)
+      ((Formula.depthWith_bind_le (c := 0) (fun p => (hσ_depth p).le) F).trans hFd.le)
   · exact absurd (ht.trans hfl.symm) hsens
 
 private theorem logb_add_depth_parity_le_of_hastad {δ C₁ A : ℝ} (hC₁pos : 0 < C₁) (hA : 0 < A)

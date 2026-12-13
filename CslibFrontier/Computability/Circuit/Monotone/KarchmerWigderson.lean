@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
+import CslibFrontier.Computability.Circuit.Formula.Composition
 
 /-!
 # The monotone Karchmer–Wigderson theorem
@@ -331,19 +332,6 @@ theorem ecomplexity_kw_le_of_projection {m N : ℕ} [NeZero m]
     · rw [depth_pullbackKWProtocol]
       exact_mod_cast hpc
 
-/-- Substituting depth-zero formulas (input leaves and constants) does not increase weighted
-depth. -/
-private theorem depthWith_bind_le_of_eq_zero {σ : Signature} {m N : ℕ} {cost : σ.Op → ℕ}
-    {s : Fin N → Formula σ m} (hs : ∀ j, (s j).depthWith cost = 0) (F : Formula σ N) :
-    (F.bind s).depthWith cost ≤ F.depthWith cost := by
-  induction F with
-  | input j => simp [hs j]
-  | gate op args ih =>
-    rw [Formula.gate_bind, Formula.depthWith_gate, Formula.depthWith_gate]
-    exact Nat.add_le_add_right
-      (Finset.sup_le fun a _ => (ih a).trans (Finset.le_sup (f := fun a => (args a).depthWith cost)
-        (Finset.mem_univ a))) _
-
 /-- **Monotone formula depth projection transfer:** if `f` is a monotone projection of `g`, then
 `eformulaDepth f ≤ eformulaDepth g`. -/
 theorem Monotone.eformulaDepth_le_of_projection {m N : ℕ}
@@ -367,7 +355,7 @@ theorem Monotone.eformulaDepth_le_of_projection {m N : ℕ}
     rw [harg, hFg]
     exact hproj x
   have hdepth : (F.bind s).depthWith Monotone.binaryCost ≤ F.depthWith Monotone.binaryCost :=
-    depthWith_bind_le_of_eq_zero (fun j => by cases hπ : π j <;> simp [s, hπ]) F
+    Formula.depthWith_bind_le (c := 0) (fun j => by cases hπ : π j <;> simp [s, hπ]) F
   exact (Formula.minDepthWith_le hcomp).trans (by exact_mod_cast hdepth)
 
 end Cslib.Circuits

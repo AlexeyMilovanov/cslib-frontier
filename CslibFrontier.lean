@@ -1081,6 +1081,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryDe
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadget
 public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
+public import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.MaioranaMcFarland
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
@@ -1513,6 +1514,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 public import CslibFrontier.Computability.Probabilistic.ExponentialIterate
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Foundations.Data.BitString.Graph
+public import CslibFrontier.Foundations.Combinatorics.HalvingCover
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter.Semantics
 public import CslibFrontier.MachineLearning.InductiveInference.Diagonal
 public import CslibFrontier.Foundations.Quantum.QuantumLLL
@@ -11967,6 +11969,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PsdRank
 public import CslibFrontier.Foundations.Data.Fin.Third
 public import CslibFrontier.Probability.PMF.EmbeddingPerm
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact.PolyTime
+public import CslibFrontier.Computability.Circuit.Formula.RestrictionCount
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hitting

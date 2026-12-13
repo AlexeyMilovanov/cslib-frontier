@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontier.Computability.Circuit.Boolean.Agreement
+import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
 import CslibFrontier.Computability.Communication.OneOutEveryArity
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Communication.OneOutLowerBound
@@ -87,3 +88,24 @@ register_result "agreement-formula-depth" where
     contains at least k inputs, the original depth is also at most 19 times the agreement depth \
     plus 11 floor(log₂ n), with zero additive loss at n = 1. The agreement KW game and the \
     one-out KW game have equal communication complexity."
+
+register_result "agreement-two-instances" where
+  title := "Formula depth and size bounds for agreement on two distinct instances"
+  topic := "circuit complexity"
+  sources := [
+    { paper := ChukhinKulikovMihajlinSmal2026,
+      theorem := "Theorem 1.5",
+      locator := "STOC submission 865, §1.1 printed p. 2 (PDF p. 3), \
+        §4 printed pp. 8–9 (PDF pp. 9–10)" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.partialFormulaDepth_le_agreement_two,
+    Cslib.Circuits.Boolean.partialFormulaSize_le_agreement_two
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.exists_computesPartial_of_agreement_two
+  ]
+  scope := "Partial Boolean functions on n bits. Depth counts binary De Morgan gates (AND, OR) \
+    with negations and constants free, and size counts input leaves (partialFormulaSize, agreeing \
+    with formulaSize on total functions). Gives D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1 unconditionally \
+    and L(f) ≤ 2 n L(Agr₂(f)) whenever |f⁻¹(0)|, |f⁻¹(1)| ≥ 2, with explicit constants."

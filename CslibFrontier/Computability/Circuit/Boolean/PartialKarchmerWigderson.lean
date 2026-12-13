@@ -7,15 +7,18 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 
 /-!
-# Formula depth of partial functions
+# Formula depth and size of partial functions
 
 A *partial* Boolean function `f : BitString n → Option Bool` is `none` outside its domain. A De
 Morgan formula computes it (`Formula.ComputesPartial`) when it agrees with `f` wherever `f` is
-defined, and `partialFormulaDepth f` is the least depth of such a formula, with negations and
-constants free. For a total function this is `formulaDepth` (`partialFormulaDepth_some`).
+defined. `partialFormulaDepth f` is the least depth of such a formula, with negations and constants
+free, and `partialFormulaSize f` is the least input-leaf count (`Formula.leafSize`). For a total
+function these agree with `formulaDepth` (`partialFormulaDepth_some`) and `formulaSize`
+(`partialFormulaSize_some`).
 
 The Karchmer–Wigderson game of `f` (`kwRelation f`) gives Alice an input in `f⁻¹(1)` and Bob one
 in `f⁻¹(0)`, as elements of the subtypes, and asks for a coordinate where they differ. The
@@ -29,11 +32,14 @@ Karchmer–Wigderson theorem holds for partial functions as well
 * `Cslib.Circuits.Formula.ComputesPartial`: a formula agrees with a partial function on its
   domain.
 * `Cslib.Circuits.Boolean.partialFormulaDepth`: the formula depth of a partial function.
+* `Cslib.Circuits.Boolean.partialFormulaSize`: the least leaf size of a formula computing a
+  partial function.
 * `Cslib.Circuits.Boolean.kwRelation`: the Karchmer–Wigderson game of a partial function.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.partialFormulaDepth_some`: on total functions it is `formulaDepth`.
+* `Cslib.Circuits.Boolean.partialFormulaSize_some`: on total functions it is `formulaSize`.
 * `Cslib.Circuits.Boolean.exists_computesPartial_const_of_isEmpty`: a constant formula computes a
   function that is nowhere `true` or nowhere `false`.
 * `Cslib.Circuits.Boolean.natCast_partialFormulaDepth_eq_ecomplexity`: the Karchmer–Wigderson
@@ -104,6 +110,32 @@ theorem partialFormulaDepth_some (g : BooleanFunction n) :
     exact (partialFormulaDepth_le hF.computesPartial).trans hd.le
   · obtain ⟨F, hF, hd⟩ := exists_computesPartial_depthWith_eq fun x => some (g x)
     exact (formulaDepth_le fun x => hF x _ rfl).trans hd.le
+
+/-- The least leaf size of a De Morgan formula computing the partial function `f`, the source's
+`L(f)`. -/
+noncomputable def partialFormulaSize (f : BitString n → Option Bool) : ℕ :=
+  sInf {L | ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = L}
+
+/-- The partial formula size is at most the leaf size of every formula computing the function. -/
+theorem partialFormulaSize_le {F : Formula signature n} (hF : F.ComputesPartial f) :
+    partialFormulaSize f ≤ F.leafSize :=
+  Nat.sInf_le ⟨F, hF, rfl⟩
+
+/-- Some formula attains the partial formula size. -/
+theorem exists_computesPartial_leafSize_eq (f : BitString n → Option Bool) :
+    ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = partialFormulaSize f :=
+  Nat.sInf_mem (s := {L | ∃ F : Formula signature n, F.ComputesPartial f ∧ F.leafSize = L}) <|
+    let ⟨F, hF⟩ := exists_computesPartial f
+    ⟨_, F, hF, rfl⟩
+
+/-- On a total function, the partial formula size is the formula size. -/
+theorem partialFormulaSize_some (g : BooleanFunction n) :
+    partialFormulaSize (fun x => some (g x)) = formulaSize g := by
+  refine le_antisymm ?_ ?_
+  · obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq g
+    exact (partialFormulaSize_le hF.computesPartial).trans hL.le
+  · obtain ⟨F, hF, hL⟩ := exists_computesPartial_leafSize_eq fun x => some (g x)
+    exact (formulaSize_le fun x => hF x _ rfl).trans hL.le
 
 /-- The Karchmer–Wigderson game of a partial function: Alice holds an input in `f⁻¹(1)`, Bob one
 in `f⁻¹(0)`, and they must name a coordinate where the two differ. -/
