@@ -7778,6 +7778,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan
 public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Probability.BernoulliComparison
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Flag
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.ReadHeader
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.PlessAndDelsarte
