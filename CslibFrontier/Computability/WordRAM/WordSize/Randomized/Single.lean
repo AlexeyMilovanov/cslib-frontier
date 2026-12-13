@@ -621,7 +621,7 @@ theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : 
   set wSlot := Fin.castAdd r (multiScratch r D ⟨0, Nat.succ_pos _⟩)
   set t₁ := tgt.set wSlot w₂
   obtain ⟨h1, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := L) htb hrel
-  obtain ⟨u, ⟨nu, hnu, heu⟩, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle ht₁b hrel₁
+  obtain ⟨u, ⟨nu, hnu, heu⟩, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle hrel₁
   obtain ⟨ms, hms, hts, hds, hes⟩ :=
     single_execRandBounded (by omega) hle hfit (fun _ _ => rfl) hru h
   obtain ⟨packFn, packOne, hpo, hpeq, hptr, hpds⟩ :=
@@ -827,7 +827,7 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
   set t₁ := tgt.set wSlot w₂
   have hinj := bidirSingleMap_injective r cap
   obtain ⟨h1, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := L) htb hrel
-  obtain ⟨u, heu, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle ht₁b hrel₁
+  obtain ⟨u, heu, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle hrel₁
   obtain ⟨μs, hμs, hss, hms⟩ :=
     single_execCodeDistBounded (by omega) hle hfit (fun _ _ => rfl) h
       (u.comap (bidirSingleMap r cap)) hru

@@ -45,7 +45,7 @@ theorem ExecRCodeDist.rename {B : Basis} {r r' w L_peak : ℕ} {f : Fin r → Fi
       {μ₂ : RData r → PMF (RData r)} {T₂ : RData r → ℝ≥0∞}
       (ih₂ : ∀ y ∈ μ₁.support, ∀ {x' : RData r'}, x'.comap f = y →
         ExecRCodeDist w c' x' ((μ₂ y).map (emb x')) (T₂ y) L_p) :=
-    ExecRCodeDist.lift_bind (hemb_inj x₀) (emb x₀) fun y hy => by
+    ExecRCodeDist.lift_bind (hemb_inj x₀).injOn (emb x₀) fun y hy => by
       simpa only [emb, RData.extend_extend hf] using ih₂ y hy (RData.comap_extend hf y x₀)
   generalize hx0 : x.comap f = xc at h
   induction h generalizing x with subst hx0
@@ -76,12 +76,14 @@ theorem ExecRCodeDist.rename {B : Basis} {r r' w L_peak : ℕ} {f : Fin r → Fi
       have hcm : (emb x z).toData.comap f = z.toData :=
         congrArg RData.toData (RData.comap_extend hf z x)
       simpa only [hcm] using Cond.holds_rename (f := f) cond (emb x z).toData
-    have hloop := (ExecRCodeDist.loop_geometric_map (emb x) (hemb_inj x) (fun _ => True) I Q
-      hc_iff hp_pos hp_top
+    have hloop := (ExecRCodeDist.loop_geometric_map (emb x) (fun _ => True) I Q (hemb_inj x).injOn
+      (fun z _ => hc_iff z) hp_pos hp_top
       (fun z hIz hcz _ => by
         simpa only [emb, RData.extend_extend hf] using
           ih_body z hIz hcz (RData.comap_extend hf z x))
-      hB hinv (fun _ _ _ _ _ _ => trivial) hp_exit (fun z hcz hQz _ => hfr z hcz hQz) hx trivial).1
+      (fun z hI hc _ => hB z hI hc) (fun z hI hc _ => hinv z hI hc)
+      (fun _ _ _ _ _ _ => trivial) (fun z hI hc _ => hp_exit z hI hc)
+      (fun z hcz hQz _ => hfr z hcz hQz) hx trivial).1
     dsimp only [emb] at hloop
     rwa [RData.extend_comap hf] at hloop
 

@@ -623,6 +623,24 @@ theorem RDemonicExec.post_frontier_le {w L_peak T : ℕ} {c : RCode B r} {x : RD
   | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb fun y ⟨hy, _⟩ => ihl y hy
   | mono _ hT hPQ ih => exact .mono ih hT fun y ⟨hp, hf⟩ => ⟨hPQ y hp, hf⟩
 
+/-- Strengthen any `RDemonicExec w L_peak` postcondition with `y.Bounded w` given `x.Bounded w`. -/
+theorem RDemonicExec.post_bounded {w L_peak T : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (hx : x.Bounded w) (h : RDemonicExec w L_peak c x T P) :
+    RDemonicExec w L_peak c x T fun y => P y ∧ y.Bounded w := by
+  induction h with
+  | skip hL hp => exact .skip hL ⟨hp, hx⟩
+  | op hL he hp => exact .op hL he ⟨hp, hx.evalResizable he⟩
+  | grow hL hfit hp => exact .grow hL hfit fun m hm => ⟨hp m hm, hx.grow hfit hm⟩
+  | shrink hL hpos hp => exact .shrink hL hpos ⟨hp, hx.shrink hpos⟩
+  | seq _ _ ih₁ ih₂ => exact (ih₁ hx).seq fun _ ⟨hq, hb⟩ => ih₂ _ hq hb
+  | branch_pos hc _ ih => exact .branch_pos hc (ih hx)
+  | branch_neg hc _ ih => exact .branch_neg hc (ih hx)
+  | loop_exit hL hc hp => exact .loop_exit hL hc ⟨hp, hx⟩
+  | loopUntil_exit hL hc hp => exact .loopUntil_exit hL hc ⟨hp, hx⟩
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc (ihb hx) fun _ ⟨hq, hb⟩ => ihl _ hq hb
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc (ihb hx) fun _ ⟨hq, hb⟩ => ihl _ hq hb
+  | mono _ hT hPQ ih => exact (ih hx).mono hT fun _ ⟨hq, hb⟩ => ⟨hPQ _ hq, hb⟩
+
 namespace RDemonicExec
 
 variable {w L_peak : ℕ} {x : RData r}

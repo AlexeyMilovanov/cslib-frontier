@@ -43,9 +43,8 @@ and startup/IO wrappers built on `CslibFrontier.Computability.WordRAM.WordSize.C
   with exact live frontier `base + packedWords src.frontier w₁ w₂` and peak frontier
   `base + packedWords S_peak w₁ w₂`, reusing `growWordCode` and `shrinkWordCode`. The
   `WithRand` hooks, their constructor `@[simp]` equations, `compileRCodeWithRand_def`,
-  `rSingle_set_reg`, `rBidir_exactWidth_exec`, `rBidir_unpackAllRegs_exec`, and
-  `rBidir_packAllRegs_exec` remain public for randomized clients that inject custom `RCode.rand`
-  gadgets.
+  `rBidir_exactWidth_exec`, `rBidir_unpackAndClear_exec`, and `rBidir_packAndClear_exec` remain
+  public for randomized clients that inject custom `RCode.rand` gadgets.
 * **Startup and I/O wrappers**: fixed source width (`compileBakeWidthCode`, initializes `w₁`;
   caller still supplies `base`), custom width initializers (`compileWithWidthRule`, initializes `w₁`
   via `initW`; caller still supplies `base`), doubling (`compileDoubleCode`, sets `w₁ = 2 * w₂`;
@@ -72,9 +71,14 @@ the source program (and `0` when none appear).
 * `Cslib.WordRAM.WordSize.NextBounded`, `RunsBounded`, `ExecutesBounded`, `programMapSimulates`
 * `Cslib.WordRAM.WordSize.compileProgram`, `flatBlockLen`, `flatOffset` (with `flatOffset_zero`,
   `flatOffset_succ`), `flatOutLimbs`, `flatOutReg`, `programMaxConstBits`
-* `Cslib.WordRAM.WordSize.rSingleRegs`, `rSingleSizeReg`, `rSingleStepFactor`,
-  `RSingleRel`, `rMultiRegs`, `rMultiSizeReg`, `RMultiRel`, `rBidirRegs`, `rBidirMultiMap` (with
-  `rBidirMultiMap_injective`), `rBidirSingleMap` (with `rBidirSingleMap_injective`)
+* `Cslib.WordRAM.WordSize.packedRMem`, `rSingleRegs`, `rSingleSizeReg`, `rSingleResizeMap`,
+  `rSingleStepFactor`, `RSingleScratchZero`, `clearRSingleScratch`, `RSingleRel`, `rMultiRegs`,
+  `rMultiSizeReg`, `rMultiStepFactor`, `rMultiFlag`, `RMultiWorkZero`, `RMultiScratchZero`,
+  `clearRMultiFlags`, `clearRMultiAll`, `rMultiCondClean`, `rMultiEncodeWith` (with
+  `rMultiEncodeWith_size`), `rMultiEncode`,
+  `RMultiRel`, `rBidirRegs`, `rBidirMultiMap` (with `rBidirMultiMap_injective`), `rBidirSingleMap`
+  (with `rBidirSingleMap_injective`), `RBidirScratchZero`, `clearRBidirScratch`, `rBidirOverhead`,
+  `rBidirEncode`
 * `Cslib.WordRAM.WordSize.compileRCodeSingleWithRand` (with `@[simp]` constructor equations
   `compileRCodeSingleWithRand_*`), `compileRCodeMultiWithRand` (with `@[simp]` constructor equations
   `compileRCodeMultiWithRand_*`), `compileRCodeWithRand` (with `compileRCodeWithRand_def`),
@@ -90,11 +94,15 @@ the source program (and `0` when none appear).
   `Cslib.WordRAM.WordSize.compileProgram_executesBounded_of_lt`,
   `Cslib.WordRAM.WordSize.RunsBounded.mapSimulates`,
   `Cslib.WordRAM.WordSize.ExecutesBounded.mapSimulates`
-* `Cslib.WordRAM.WordSize.rSingleCond_holds`,
-  `Cslib.WordRAM.WordSize.rSingle_set_reg`,
-  `Cslib.WordRAM.WordSize.rBidir_exactWidth_exec`,
-  `Cslib.WordRAM.WordSize.rBidir_unpackAllRegs_exec`,
-  `Cslib.WordRAM.WordSize.rBidir_packAllRegs_exec`
+* `Cslib.WordRAM.WordSize.packedRMem_spec`, `Cslib.WordRAM.WordSize.packedRMem_eq`
+* `Cslib.WordRAM.WordSize.clearRMultiFlags_exec`, `Cslib.WordRAM.WordSize.clearRMultiAll_exec`,
+  `Cslib.WordRAM.WordSize.rMultiCondClean_exec`, `Cslib.WordRAM.WordSize.rMultiRel_eq_encodeWith`,
+  `Cslib.WordRAM.WordSize.clearRBidirScratch_exec`,
+  `Cslib.WordRAM.WordSize.rBidirRel_eq_encode`, `Cslib.WordRAM.WordSize.rBidirEncode_comap_multi`,
+  `Cslib.WordRAM.WordSize.rBidirEncode_extend_multi`, `Cslib.WordRAM.WordSize.rBidirEncode_spec`
+* `Cslib.WordRAM.WordSize.rBidir_exactWidth_exec`,
+  `Cslib.WordRAM.WordSize.rBidir_unpackAndClear_exec`,
+  `Cslib.WordRAM.WordSize.rBidir_packAndClear_exec`
 * `Cslib.WordRAM.WordSize.compileRCodeSingleWithRand_exec`,
   `Cslib.WordRAM.WordSize.compileRCodeMultiWithRand_exec`,
   `Cslib.WordRAM.WordSize.compileRCodeMultiWithRand_exec_loop`,
@@ -695,7 +703,8 @@ abbrev rSingleRegs (r : ℕ) : ℕ := singleRegs r + 3
 abbrev rSingleSizeReg (r : ℕ) : Fin (rSingleRegs r) :=
   ⟨singleRegs r, by dsimp [rSingleRegs]; omega⟩
 
-private abbrev rSingleResizeMap (r : ℕ) (k : Fin 12) : Fin (rSingleRegs r) :=
+/-- Injective map placing the twelve single-register resize scratch lanes in `rSingleRegs r`. -/
+abbrev rSingleResizeMap (r : ℕ) (k : Fin 12) : Fin (rSingleRegs r) :=
   if hk : k.val < 10 then Fin.castAdd 3 (singleScratch r ⟨k.val, hk⟩)
   else if k.val = 10 then ⟨singleRegs r + 1, by dsimp [rSingleRegs]; omega⟩
   else ⟨singleRegs r + 2, by dsimp [rSingleRegs]; omega⟩
@@ -707,8 +716,88 @@ private theorem rSingleResizeMap_injective (r : ℕ) : Function.Injective (rSing
   split_ifs at hv <;> simp only [Fin.val_castAdd, singleScratch, singleRegs] at hv <;>
     exact Fin.ext (by omega)
 
+/-- Canonical packed resizable memory storing `src.mem[0, src.frontier)` in
+`[base, base + packedWords src.frontier w₁ w₂)`, retaining `bgMem` strictly below `base`, and
+zeroing all addresses at or above `base + packedWords src.frontier w₁ w₂`. -/
+@[expose] def packedRMem {r : ℕ} (base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ) (src : RData r) (a : ℕ) : ℕ :=
+  let bg := fun k => if k < base then bgMem k else 0
+  if a < base + packedWords src.frontier w₁ w₂ then
+    packMemPrefix base src.frontier w₁ w₂ src.mem bg src.frontier a
+  else 0
+
+/-- Specification of `packedRMem`: `PackedMem` image, `w₂`-boundedness, preserved `< base` prefix,
+and zeroed addresses at or above `base + packedWords src.frontier w₁ w₂`. -/
+theorem packedRMem_spec {r base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {bgMem : ℕ → ℕ}
+    {src : RData r} (hsrc : ∀ i < src.frontier, Fits w₁ (src.mem i)) :
+    PackedMem base src.frontier w₁ w₂ src.mem (packedRMem base w₁ w₂ bgMem src) ∧
+      ((∀ a < base, Fits w₂ (bgMem a)) → ∀ a, Fits w₂ (packedRMem base w₁ w₂ bgMem src a)) ∧
+      (∀ a < base, packedRMem base w₁ w₂ bgMem src a = bgMem a) ∧
+      ∀ a, base + packedWords src.frontier w₁ w₂ ≤ a → packedRMem base w₁ w₂ bgMem src a = 0 := by
+  let bg := fun k => if k < base then bgMem k else 0
+  obtain ⟨hp, hf, hout⟩ := packMemPrefix_spec (base := base) (bgMem := bg) hw₂ src.frontier le_rfl
+    hsrc
+  have hp' : PackedMem base src.frontier w₁ w₂
+      (fun i => if i < src.frontier then src.mem i else 0)
+      (packedRMem base w₁ w₂ bgMem src) :=
+    hp.congr hw₂ fun a _ hhi => by simp [packedRMem, bg, hhi]
+  refine ⟨packedMem_congr_src hp' fun i hi => by simp [hi],
+    fun hbg a => by
+      have hbg' : ∀ k, k < base ∨ base + packedWords src.frontier w₁ w₂ ≤ k → Fits w₂ (bg k) :=
+        fun k _ => by dsimp only [bg]; split_ifs with h; exacts [hbg k h, fits_zero w₂]
+      dsimp only [packedRMem]
+      split_ifs
+      · exact hf hbg' a
+      · exact fits_zero w₂,
+    fun a ha => by
+      have hlt : a < base + packedWords src.frontier w₁ w₂ :=
+        Nat.lt_of_lt_of_le ha (Nat.le_add_right _ _)
+      simpa [packedRMem, bg, hlt, ha] using hout a (.inl ha),
+    fun a ha => by simp [packedRMem, Nat.not_lt.mpr ha]⟩
+
+/-- Uniqueness of `packedRMem` given a matching `PackedMem` image, preserved `< base` prefix,
+matching frontier, and zeros at or above the frontier. -/
+theorem packedRMem_eq {r base w₁ w₂ n : ℕ} (hw₂ : 0 < w₂) {bgMem : ℕ → ℕ}
+    {src : RData r} {y : RData n}
+    (hzero : ∀ a, y.frontier ≤ a → y.mem a = 0)
+    (hfr : y.frontier = base + packedWords src.frontier w₁ w₂)
+    (hpack : PackedMem base src.frontier w₁ w₂ src.mem y.mem)
+    (hpre : ∀ a < base, y.mem a = bgMem a) :
+    y.mem = packedRMem base w₁ w₂ bgMem src := by
+  obtain ⟨hp, _, hpr, hhi⟩ := packedRMem_spec (bgMem := bgMem) hw₂
+    fun i hi => hpack.read_eq i hi ▸ readWord_lt base w₁ w₂ y.mem i
+  funext a
+  by_cases ha : a < base
+  · exact (hpre a ha).trans (hpr a ha).symm
+  · by_cases hb : a < base + packedWords src.frontier w₁ w₂
+    · exact hpack.unique hp (Nat.not_lt.mp ha) hb
+    · exact (hzero a (hfr ▸ Nat.not_lt.mp hb)).trans (hhi a (Nat.not_lt.mp hb)).symm
+
+private theorem rdemonic_clearCode {n w L_peak : ℕ} (ds : List (Fin n)) {x : RData n}
+    (hxb : x.Bounded w) (hL : x.frontier ≤ L_peak) :
+    ∃ y : RData n, RDemonicExec w L_peak (RCode.ofCode (clearCode ds)) x ds.length (· = y) ∧
+      y.Bounded w ∧ y.frontier = x.frontier ∧ y.mem = x.mem ∧
+      (∀ d ∈ ds, y.regs d = 0) ∧ ∀ i ∉ ds, y.regs i = x.regs i := by
+  obtain ⟨yd, hyd, hy0, hym, hyf⟩ := exec_clearCode (w := w) ds x.toData
+  let y : RData n := ⟨yd.regs, yd.mem, x.frontier⟩
+  refine ⟨y, RDemonicExec.of_execWithin_regOnly hL (isRegOnly_clearCode ds) hyd,
+    ⟨⟨fun i => by
+        by_cases hi : i ∈ ds
+        · exact (hy0 i hi).symm ▸ fits_zero w
+        · exact (hyf i hi).symm ▸ hxb.regs_fits i,
+      fun a => (congrFun hym a).symm ▸ hxb.mem_fits a⟩,
+      hxb.frontier_fits, fun a ha => (congrFun hym a).trans (hxb.zero_above ha)⟩,
+    rfl, hym, hy0, hyf⟩
+
 /-- Per-step constant dilation factor of the resizable single-register compiler. -/
-abbrev rSingleStepFactor : ℕ := 67
+abbrev rSingleStepFactor : ℕ := 79
+
+/-- All twelve temporary scratch lanes of `rSingleRegs r` are zero. -/
+@[expose] def RSingleScratchZero (r : ℕ) (tgt : RData (rSingleRegs r)) : Prop :=
+  ∀ k : Fin 12, tgt.regs (rSingleResizeMap r k) = 0
+
+/-- Register-only gadget zeroing all twelve scratch lanes of `rSingleRegs r` in `12` steps. -/
+def clearRSingleScratch (r : ℕ) : RCode .exact (rSingleRegs r) :=
+  RCode.ofCode (clearCode (List.ofFn (rSingleResizeMap r)))
 
 /-- Simulation invariant for the resizable single-register compiler (`w₁ ≤ w₂`), locking the target
 hardware frontier to the exact tight ceiling `base + packedWords src.frontier w₁ w₂`. -/
@@ -735,18 +824,21 @@ def compileRCodeSingleWithRand (isExact : Bool) {r : ℕ}
     (compileRand : Fin r → Fin r → RCode .exact (rSingleRegs r)) :
     RCode (wordBasis isExact) r → RCode .exact (rSingleRegs r)
   | .skip => .skip
-  | .op o => (RCode.ofCode (compileOpSingle isExact o)).rename (Fin.castAdd 3)
+  | .op o =>
+    .seq ((RCode.ofCode (compileOpSingle isExact o)).rename (Fin.castAdd 3)) (clearRSingleScratch r)
   | .grow dst =>
     .seq (rSingleSetupResize r) <|
     .seq (growWordCode.rename (rSingleResizeMap r)) <|
     .seq (.op (.copy (Fin.castAdd 3 (singleReg r dst)) (rSingleSizeReg r))) <|
-    .seq (.op (.const (rSingleResizeMap r 0) 1)) <|
-    .op (.exactBin .add (rSingleSizeReg r) (rSingleSizeReg r) (rSingleResizeMap r 0))
+    .seq (.seq (.op (.const (rSingleResizeMap r 0) 1))
+      (.op (.exactBin .add (rSingleSizeReg r) (rSingleSizeReg r) (rSingleResizeMap r 0)))) <|
+    clearRSingleScratch r
   | .shrink =>
     .seq (rSingleSetupResize r) <|
     .seq (shrinkWordCode.rename (rSingleResizeMap r)) <|
-    .seq (.op (.const (rSingleResizeMap r 0) 1)) <|
-    .op (.exactBin .sub (rSingleSizeReg r) (rSingleSizeReg r) (rSingleResizeMap r 0))
+    .seq (.seq (.op (.const (rSingleResizeMap r 0) 1))
+      (.op (.exactBin .sub (rSingleSizeReg r) (rSingleSizeReg r) (rSingleResizeMap r 0)))) <|
+    clearRSingleScratch r
   | .rand d s => compileRand d s
   | .seq c₁ c₂ =>
     .seq (compileRCodeSingleWithRand isExact compileRand c₁)
@@ -804,8 +896,7 @@ def compileRCodeSingleWithRand (isExact : Bool) {r : ℕ}
         (compileRCodeSingleWithRand isExact f body) := by
   conv_lhs => unfold compileRCodeSingleWithRand
 
-/-- A source condition matches its single-word renamed condition under `RSingleRel`. -/
-theorem rSingleCond_holds {r base w₁ w₂ : ℕ} {src : RData r}
+private theorem rSingleCond_holds {r base w₁ w₂ : ℕ} {src : RData r}
     {tgt : RData (rSingleRegs r)} (hrel : RSingleRel r base w₁ w₂ src tgt) (t : Cond r) :
     (t.rename (Fin.castAdd 3 ∘ singleReg r)).Holds tgt.toData ↔ t.Holds src.toData := by
   cases t <;> simp only [Cond.rename, Cond.Holds, Function.comp_apply,
@@ -864,9 +955,7 @@ private theorem rSingleSetupResize_exec {r base w₁ w₂ L_peak : ℕ} {src : R
       ((Function.update_of_ne (hneS 0 9 (by decide)) _ _).trans (by simp)),
     (Function.update_of_ne (hneS 9 10 (by decide)) _ _).trans (by simp), by simp⟩
 
-/-- Update source register `d` and its mirrored single-word lane in `rSingleRegs r` with a `w₁`-bit
-value `v` when `w₁ ≤ w₂`, preserving `RSingleRel`. -/
-theorem rSingle_set_reg {r base w₁ w₂ : ℕ} {src : RData r} {tgt : RData (rSingleRegs r)}
+private theorem rSingle_set_reg {r base w₁ w₂ : ℕ} {src : RData r} {tgt : RData (rSingleRegs r)}
     (hle : w₁ ≤ w₂) (hrel : RSingleRel r base w₁ w₂ src tgt) (d : Fin r) {v : ℕ} (hv : Fits w₁ v) :
     RSingleRel r base w₁ w₂ (src.set d v) (tgt.set (Fin.castAdd 3 (singleReg r d)) v) where
   src_bounded := hrel.src_bounded.set hv
@@ -944,15 +1033,71 @@ private theorem rSingle_afterBump_rel {r base w₁ w₂ S' : ℕ} {src : RData r
       rw [Function.update_of_ne (by fin_index [rSingleSizeReg, singleRegs]),
         Function.update_of_ne (by fin_index [rSingleResizeMap, singleScratch])]⟩
 
+/-- Execute `clearRSingleScratch r` in `12` steps, preserving `RSingleRel` and memory while zeroing
+all twelve scratch lanes. -/
+private theorem clearRSingleScratch_exec {r base w₁ w₂ Lp : ℕ} {src : RData r}
+    {x : RData (rSingleRegs r)} (hL : x.frontier ≤ Lp) (hsrc : src.Bounded w₁)
+    (hdata : SingleRel r base src.frontier w₁ w₂ src.toData (x.toData.comap (Fin.castAdd 3)))
+    (hfr : x.frontier = base + packedWords src.frontier w₁ w₂)
+    (hfr_fit : Fits w₂ x.frontier) (hzero : ∀ a, x.frontier ≤ a → x.mem a = 0)
+    (hsz : x.regs (rSingleSizeReg r) = src.frontier)
+    (hsz_fit : Fits w₂ (x.regs (rSingleSizeReg r))) :
+    ∃ y : RData (rSingleRegs r), RDemonicExec w₂ Lp (clearRSingleScratch r) x 12 (· = y) ∧
+      RSingleRel r base w₁ w₂ src y ∧ RSingleScratchZero r y ∧ y.mem = x.mem := by
+  let ds := List.ofFn (rSingleResizeMap r)
+  obtain ⟨yd, hyd, hy0, hym, hyf⟩ := exec_clearCode (w := w₂) ds x.toData
+  let y : RData (rSingleRegs r) := ⟨yd.regs, yd.mem, x.frontier⟩
+  have hy := RDemonicExec.of_execWithin_regOnly hL (isRegOnly_clearCode ds) hyd
+  have hkeep (j : Fin (rSingleRegs r)) (hj : j.val ≤ r + 1 ∨ j.val = r + 12) :
+      y.regs j = x.regs j := hyf j fun hm => by
+    obtain ⟨k, hk⟩ := List.mem_ofFn.mp hm
+    have hv := congrArg Fin.val hk
+    unfold rSingleResizeMap at hv
+    split_ifs at hv <;> simp only [Fin.val_castAdd, singleScratch, singleRegs] at hv <;> omega
+  have hyb : y.Bounded w₂ := ⟨⟨fun j => by
+    change Fits w₂ (yd.regs j)
+    by_cases hj : j.val < singleRegs r
+    · by_cases hm : j ∈ ds
+      · exact (hy0 j hm).symm ▸ fits_zero w₂
+      · rw [hyf j hm]
+        exact hdata.tgt_bounded.1 ⟨j.val, hj⟩
+    · by_cases h12 : j = rSingleSizeReg r
+      · subst h12
+        exact show Fits w₂ (y.regs (rSingleSizeReg r)) from
+          (hkeep (rSingleSizeReg r) (.inr (by simp [singleRegs]))).symm ▸ hsz_fit
+      · have hmem : j ∈ ds := List.mem_ofFn.mpr <| by
+          have := j.isLt
+          dsimp [rSingleRegs, rSingleSizeReg, singleRegs] at this hj h12
+          by_cases h13 : j.val = r + 13
+          · exact ⟨10, Fin.ext (by simp [rSingleResizeMap, singleRegs, h13])⟩
+          · exact ⟨11, Fin.ext (by
+              have hne12 : j.val ≠ r + 12 := fun h => h12 (Fin.ext h)
+              simp [rSingleResizeMap, singleRegs]; omega)⟩
+        exact (hy0 j hmem).symm ▸ fits_zero w₂,
+    fun a => (congrFun hym a).symm ▸ hdata.tgt_bounded.2 a⟩,
+    hfr_fit, fun a ha => (congrFun hym a).trans (hzero a ha)⟩
+  exact ⟨y, by simpa [clearRSingleScratch, ds] using hy,
+    ⟨hsrc, hyb,
+      ⟨hyb.1.comap _, hdata.src_regs_lt,
+        (hkeep _ (.inl (by simp [singleBaseReg]))).trans hdata.base_eq,
+        (hkeep _ (.inl (by simp [singleWidthReg]))).trans hdata.width_eq,
+        fun i => (hkeep _ (.inl (by simp [singleReg]; omega))).trans (hdata.reg_eq i),
+        show PackedMem base src.frontier w₁ w₂ src.mem yd.mem from hym ▸ hdata.packed⟩,
+      hfr, (hkeep _ (.inr (by simp [singleRegs]))).trans hsz⟩,
+    fun k => hy0 _ (List.mem_ofFn.mpr ⟨k, rfl⟩), hym⟩
+
 private theorem rSingle_seq_cont {r base w₁ w₂ Lp T : ℕ} {c : RCode .exact (rSingleRegs r)}
     {t : RData (rSingleRegs r)} {Q R : RData r → Prop}
     (ih : ∀ x₁, Q x₁ → ∀ u, RSingleRel r base w₁ w₂ x₁ u → RDemonicExec w₂ Lp c u T fun y =>
-      ∃ x₂, R x₂ ∧ RSingleRel r base w₁ w₂ x₂ y ∧ ∀ a < base, y.mem a = u.mem a) :
-    ∀ u, (∃ x₁, Q x₁ ∧ RSingleRel r base w₁ w₂ x₁ u ∧ ∀ a < base, u.mem a = t.mem a) →
+      ∃ x₂, R x₂ ∧ RSingleRel r base w₁ w₂ x₂ y ∧
+        (RSingleScratchZero r u → RSingleScratchZero r y) ∧ ∀ a < base, y.mem a = u.mem a) :
+    ∀ u, (∃ x₁, Q x₁ ∧ RSingleRel r base w₁ w₂ x₁ u ∧
+        (RSingleScratchZero r t → RSingleScratchZero r u) ∧ ∀ a < base, u.mem a = t.mem a) →
       RDemonicExec w₂ Lp c u T fun y =>
-        ∃ x₂, R x₂ ∧ RSingleRel r base w₁ w₂ x₂ y ∧ ∀ a < base, y.mem a = t.mem a :=
-  fun _ ⟨x₁, hq, hru, hm₁⟩ => (ih x₁ hq _ hru).mono le_rfl fun _ ⟨x₂, hp, hry, hm₂⟩ =>
-    ⟨x₂, hp, hry, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
+        ∃ x₂, R x₂ ∧ RSingleRel r base w₁ w₂ x₂ y ∧
+          (RSingleScratchZero r t → RSingleScratchZero r y) ∧ ∀ a < base, y.mem a = t.mem a :=
+  fun _ ⟨x₁, hq, hru, hsu, hm₁⟩ => (ih x₁ hq _ hru).mono le_rfl fun _ ⟨x₂, hp, hry, hsy, hm₂⟩ =>
+    ⟨x₂, hp, hry, fun ht => hsy (hsu ht), fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩
 
 private theorem rSingle_grow_rel {r base w₁ w₂ : ℕ} {x : RData r} {nv : ℕ}
     {u3 : RData (rSingleRegs r)} {gz : RData 12} (dst : Fin r) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
@@ -979,6 +1124,20 @@ private theorem rSingle_grow_rel {r base w₁ w₂ : ℕ} {x : RData r} {nv : �
     rw [Function.update_comm h3.symm, Function.update_comm (rSingleSize_ne_reg r dst).symm]
   exact ⟨hsz, hsw ▸ rSingle_set_reg hle hpre dst (by fits)⟩
 
+private theorem rSingle_clear_step {r base w₁ w₂ Lp : ℕ} {x' : RData r}
+    {tgt u : RData (rSingleRegs r)} {Q : RData r → Prop} (hL : u.frontier ≤ Lp)
+    (hp : Q x') (hru : RSingleRel r base w₁ w₂ x' u)
+    (hmu : ∀ a < base, u.mem a = tgt.mem a) :
+    RDemonicExec w₂ Lp (clearRSingleScratch r) u 12 fun y =>
+      ∃ src', Q src' ∧ RSingleRel r base w₁ w₂ src' y ∧
+        (RSingleScratchZero r tgt → RSingleScratchZero r y) ∧
+        ∀ a < base, y.mem a = tgt.mem a :=
+  let ⟨_, hyc, hry, hsy, hym⟩ := clearRSingleScratch_exec hL hru.src_bounded hru.data_rel
+    hru.frontier_eq hru.tgt_bounded.frontier_fits (fun _ => hru.tgt_bounded.zero_above)
+    hru.size_eq (hru.tgt_bounded.regs_fits _)
+  hyc.mono le_rfl fun _ hz =>
+    hz ▸ ⟨x', hp, hry, fun _ => hsy, fun a ha => (congrFun hym a).trans (hmu a ha)⟩
+
 /-- Demonic frontier-bounded simulation of `compileRCodeSingleWithRand` for `w₁ ≤ w₂` and `0 < w₂`,
 keeping live target frontier at `base + packedWords src'.frontier w₁ w₂` and peak frontier at
 `base + packedWords S_peak w₁ w₂`. -/
@@ -991,13 +1150,14 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
     RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
       (compileRCodeSingleWithRand isExact compileRand c) tgt (rSingleStepFactor * T)
       fun y => ∃ src', P src' ∧ RSingleRel r base w₁ w₂ src' y ∧
+        (RSingleScratchZero r tgt → RSingleScratchZero r y) ∧
         ∀ addr < base, y.mem addr = tgt.mem addr := by
   dsimp only [rSingleStepFactor]
   let Lp := base + packedWords S_peak w₁ w₂
   have hleLp S (hS : S ≤ S_peak) : base + packedWords S w₁ w₂ ≤ Lp :=
     Nat.add_le_add_left (packedWords_mono hS le_rfl) base
   induction h generalizing tgt with
-  | skip hL hp => exact .skip (hrel.frontier_eq ▸ hleLp _ hL) ⟨_, hp, hrel, fun _ _ => rfl⟩
+  | skip hL hp => exact .skip (hrel.frontier_eq ▸ hleLp _ hL) ⟨_, hp, hrel, id, fun _ _ => rfl⟩
   | @op o x x' Q hL he hp =>
     obtain ⟨hb, hop, hfr⟩ := evalResizable_eq_some he
     have hfp := hleLp _ hL
@@ -1006,8 +1166,9 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
     have hrx := (RDemonicExec.of_execBounded (x := tgt.comap (Fin.castAdd 3))
       (hrel.frontier_eq ▸ hfp) (le_of_eq hrel.frontier_eq.symm) hyd).rename_eq
       (Fin.castAdd_injective _ _)
-    refine hrx.mono (by decide) fun y hy => hy ▸
-      ⟨x', hp, ⟨hrel.src_bounded.evalResizable he,
+    have hrm : RSingleRel r base w₁ w₂ x'
+        (RData.extend (Fin.castAdd 3) ⟨yd.regs, yd.mem, tgt.frontier⟩ tgt) :=
+      ⟨hrel.src_bounded.evalResizable he,
         rdata_bounded_extend_data (Fin.castAdd_injective _ _) hryd.tgt_bounded hrel.tgt_bounded
           fun a ha => let ⟨_, _, hex⟩ := hyd
             (hex.mem_eq_of_ge (hrel.frontier_eq ▸ ha)).trans (hrel.tgt_bounded.zero_above ha),
@@ -1016,7 +1177,9 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
           exact hryd,
         hrel.frontier_eq.trans (by rw [hfr]),
         (RData.extend_regs_of_forall_ne _ _ _ fun j hj => by fin_index).trans
-          (hrel.size_eq.trans hfr.symm)⟩, hmem⟩
+          (hrel.size_eq.trans hfr.symm)⟩
+    exact (hrx.seq_eq (rSingle_clear_step (hrel.frontier_eq ▸ hfp) hp hrm hmem)).mono
+      (by decide) fun _ => id
   | @grow dst x Q hL hfitS hp =>
     have hfp := hleLp _ hL
     obtain ⟨hsu, hru, hu0, hu9, hu10⟩ :=
@@ -1025,14 +1188,15 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
       hru.data_rel.packed (hfitS.mono hle) (hfitEnd.of_le hfp)).mono_peak hfp).rename
       (rSingleResizeMap_injective r)
     have hd := packedWords_succ_le (S := x.frontier) (w₁ := w₁) (w₂ := w₂) (C := 1) (by omega)
-    refine (hsu.seq_eq (hgr.seq (T₂ := 3) fun _ hgz => ?_)).mono (by omega) fun _ => id
+    refine (hsu.seq_eq (hgr.seq (T₂ := 15) fun _ hgz => ?_)).mono (by omega) fun _ => id
     rcases hgz with ⟨gz, ⟨hgzb, hgzfr, _, _, _, ⟨nv, hnv, hpack⟩, hgzm⟩, rfl⟩
     obtain ⟨hdem, hsb0⟩ := demonicGrow_bounded hrel.src_bounded hfitS hnv
     obtain ⟨hsz, hpost⟩ := rSingle_grow_rel dst hw₂ hle hru hsb0 hgzb hgzfr hpack hfitS
     exact (rdemonic_copy_eq (d := Fin.castAdd 3 (singleReg r dst)) (hgzfr ▸ hfp) hsz).seq_eq
       ((rdemonic_bumpSize_exec true hw₂ _ _ (rSingleSize_ne_zero r) (hgzfr ▸ hfp)
         ((Function.update_of_ne (rSingleSize_ne_reg r dst) _ _).trans hsz) rfl nofun
-        (hfitS.mono hle)).mono le_rfl fun _ hy' => hy' ▸ ⟨_, hp _ hdem, hpost, hgzm⟩)
+        (hfitS.mono hle)).seq_eq
+        (rSingle_clear_step (hpost.frontier_eq ▸ hfp) (hp _ hdem) hpost hgzm))
   | @shrink x Q hL hpos hp =>
     have hfp := hleLp _ hL
     obtain ⟨S, hS⟩ := Nat.exists_eq_succ_of_ne_zero (show x.frontier ≠ 0 by omega)
@@ -1042,7 +1206,7 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
       (hru.frontier_eq.trans (by rw [hS])) (hS ▸ hru.data_rel.packed)).mono_peak (hS ▸ hfp)).rename
       (rSingleResizeMap_injective r)
     have hd := packedWords_succ_le (S := S) (w₁ := w₁) (w₂ := w₂) (C := 1) (by omega)
-    refine (hsu.seq_eq (hsh.seq (T₂ := 2) fun _ hgz => ?_)).mono (by omega) fun _ => id
+    refine (hsu.seq_eq (hsh.seq (T₂ := 14) fun _ hgz => ?_)).mono (by omega) fun _ => id
     rcases hgz with ⟨gz, ⟨hgzb, hgzfr, _, _, _, hpack, hgzm⟩, rfl⟩
     have hfit' : Fits w₂ (x.frontier - 1) :=
       (hrel.src_bounded.frontier_fits.of_le (by omega)).mono hle
@@ -1051,8 +1215,8 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
     obtain ⟨hsz, hpost⟩ := rSingle_afterBump_rel (S' := x.frontier - 1) hw₂ hru
       (hrel.src_bounded.shrink hpos) hgzb (by rw [hS]; exact hgzfr) (by rw [hS]; exact hpack') hfit'
     exact (rdemonic_bumpSize_exec false hw₂ _ _ (rSingleSize_ne_zero r)
-      (hgzfr ▸ hleLp S (by omega)) hsz rfl (fun _ => hpos) hfit').mono le_rfl fun _ hy' =>
-        hy' ▸ ⟨_, hp, hpost, hgzm⟩
+      (hgzfr ▸ hleLp S (by omega)) hsz rfl (fun _ => hpos) hfit').seq_eq
+      (rSingle_clear_step (hpost.frontier_eq ▸ hleLp (x.frontier - 1) (by omega)) hp hpost hgzm)
   | seq _ _ ih₁ ih₂ =>
     exact ((ih₁ hrel).seq
       (rSingle_seq_cont (t := tgt) fun x₁ hq u => ih₂ x₁ hq)).mono
@@ -1065,21 +1229,21 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
       (ih hrel)).mono (by omega) fun _ => id
   | loop_exit hL hc hp =>
     exact (RDemonicExec.loop_exit (hrel.frontier_eq ▸ hleLp _ hL)
-      (mt (rSingleCond_holds hrel _).mp hc) ⟨_, hp, hrel, fun _ _ => rfl⟩).mono (by decide)
+      (mt (rSingleCond_holds hrel _).mp hc) ⟨_, hp, hrel, id, fun _ _ => rfl⟩).mono (by decide)
       fun _ => id
   | loop_iter hc _ _ ihb ihl =>
     exact (RDemonicExec.loop_iter ((rSingleCond_holds hrel _).mpr hc) (ihb hrel)
       (rSingle_seq_cont (t := tgt) fun x₁ hq u => ihl x₁ hq)).mono (by omega) fun _ => id
   | loopUntil_exit hL hc hp =>
     exact (RDemonicExec.loopUntil_exit (hrel.frontier_eq ▸ hleLp _ hL)
-      ((rSingleCond_holds hrel _).mpr hc) ⟨_, hp, hrel, fun _ _ => rfl⟩).mono (by decide)
+      ((rSingleCond_holds hrel _).mpr hc) ⟨_, hp, hrel, id, fun _ _ => rfl⟩).mono (by decide)
       fun _ => id
   | loopUntil_iter hc _ _ ihb ihl =>
     exact (RDemonicExec.loopUntil_iter (mt (rSingleCond_holds hrel _).mp hc) (ihb hrel)
       (rSingle_seq_cont (t := tgt) fun x₁ hq u => ihl x₁ hq)).mono (by omega) fun _ => id
   | mono _ hT hPQ ih =>
-    exact (ih hrel).mono (Nat.mul_le_mul_left _ hT) fun _ ⟨x', hq, hr, hm⟩ =>
-      ⟨x', hPQ x' hq, hr, hm⟩
+    exact (ih hrel).mono (Nat.mul_le_mul_left _ hT) fun _ ⟨x', hq, hr, hs, hm⟩ =>
+      ⟨x', hPQ x' hq, hr, hs, hm⟩
 
 /-- Register count of the resizable multi-limb compiler (`multiRegs r d` plus the logical frontier
 slot `S`). -/
@@ -1123,40 +1287,109 @@ private def rMultiGrowCode (r d : ℕ) (dst : Fin r) : RCode .exact (rMultiRegs 
   .seq (.op (.const (rMultiResizeMap r d 0) 1)) <|
   .op (.exactBin .add (rMultiSizeReg r d) (rMultiSizeReg r d) (rMultiResizeMap r d 0))
 
+/-- Per-step dilation factor of the resizable multi-limb compiler, including trailing scratch and
+flag clearing (`7 * (3 * C) + 16` instructions). -/
+@[expose] def rMultiStepFactor (C maxBits : ℕ) : ℕ :=
+  multiStepFactor C maxBits + (7 * (3 * C) + 16)
+
+/-- Loop-header flag comparison `multiCondReg = multiOneReg` in `rMultiRegs r d`. -/
+abbrev rMultiFlag (r d : ℕ) : Cond (rMultiRegs r d) :=
+  .eq (Fin.castAdd 1 (multiCondReg r d)) (Fin.castAdd 1 (multiOneReg r d))
+
+/-- All `7 * d + 14` working scratch registers of `rMultiRegs r d` are zero (leaving `multiCondReg`
+and `multiOneReg` unconstrained). -/
+@[expose] def RMultiWorkZero (r d : ℕ) (tgt : RData (rMultiRegs r d)) : Prop :=
+  ∀ k : Fin (multiScratchCount d), tgt.regs (Fin.castAdd 1 (multiScratch r d k)) = 0
+
+/-- Both condition-flag registers and all working scratch registers of `rMultiRegs r d` are zero. -/
+@[expose] def RMultiScratchZero (r d : ℕ) (tgt : RData (rMultiRegs r d)) : Prop :=
+  tgt.regs (Fin.castAdd 1 (multiCondReg r d)) = 0 ∧
+    tgt.regs (Fin.castAdd 1 (multiOneReg r d)) = 0 ∧ RMultiWorkZero r d tgt
+
+/-- Zero `multiCondReg` and `multiOneReg` in `rMultiRegs r d` (`2` instructions). -/
+def clearRMultiFlags (r d : ℕ) : RCode .exact (rMultiRegs r d) :=
+  RCode.ofCode (clearCode [Fin.castAdd 1 (multiCondReg r d), Fin.castAdd 1 (multiOneReg r d)])
+
+private def clearRMultiScratch (r d : ℕ) : RCode .exact (rMultiRegs r d) :=
+  RCode.ofCode (clearCode (List.ofFn (Fin.castAdd 1 ∘ scratchEmbed r d (7 * d + 14) le_rfl)))
+
+/-- Zero both flag registers and all working scratch registers in `rMultiRegs r d`. -/
+def clearRMultiAll (r d : ℕ) : RCode .exact (rMultiRegs r d) :=
+  .seq (clearRMultiFlags r d) (clearRMultiScratch r d)
+
+/-- Evaluate condition `t` into canonical `0`/`1` flag `multiCondReg` (with `multiOneReg = 1`)
+and wipe all working scratch registers (`13 * d + 22` steps). -/
+def rMultiCondClean (r d : ℕ) (t : Cond r) : RCode .exact (rMultiRegs r d) :=
+  .seq ((RCode.ofCode (compileCondMulti r d t)).rename (Fin.castAdd 1)) <|
+  .seq (.branch (rMultiFlag r d) .skip (.op (.const (Fin.castAdd 1 (multiCondReg r d)) 0))) <|
+  clearRMultiScratch r d
+
+/-- Canonical multi-limb resizable state encoding `src` with explicit flag values `(cVal, oVal)`,
+zeroed working scratch registers, and prefix memory `bgMem` strictly below `base`. -/
+@[expose] def rMultiEncodeWith (r d base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ) (cVal oVal : ℕ)
+    (src : RData r) : RData (rMultiRegs r d) where
+  regs j :=
+    if j.val = r * d + 2 then cVal
+    else if j.val = r * d + 3 then oVal
+    else if j.val = multiRegs r d then src.frontier
+    else multiEncodeRegs r d base w₁ w₂ src.regs j.val
+  mem := packedRMem base w₁ w₂ bgMem src
+  frontier := base + packedWords src.frontier w₁ w₂
+
+/-- `rMultiEncodeWith` stores `src.frontier` in `rMultiSizeReg r d`. -/
+@[simp] theorem rMultiEncodeWith_size (r d base w₁ w₂ cVal oVal : ℕ) (bgMem : ℕ → ℕ)
+    (src : RData r) :
+    (rMultiEncodeWith r d base w₁ w₂ bgMem cVal oVal src).regs (rMultiSizeReg r d) =
+      src.frontier := by
+  dsimp only [rMultiEncodeWith, rMultiSizeReg, multiRegs, multiScratchCount, Fin.val_last]
+  split_ifs <;> first | rfl | omega
+
+/-- Canonical multi-limb resizable state with all scratch and flag registers zeroed. -/
+abbrev rMultiEncode (r d base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ) (src : RData r) :
+    RData (rMultiRegs r d) :=
+  rMultiEncodeWith r d base w₁ w₂ bgMem 0 0 src
+
 /-- Compile a structured resizable program onto the multi-limb layout (`3 * C` digits per source
-register), delegating `RCode.rand` to `compileRand`. -/
+register), clearing temporary scratch and flag registers and delegating `RCode.rand` to
+`compileRand`. -/
 def compileRCodeMultiWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
     (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) :
     RCode (wordBasis isExact) r → RCode .exact (rMultiRegs r (3 * C))
   | .skip => .skip
-  | .op o => (RCode.ofCode (compileOpMulti isExact C o)).rename (Fin.castAdd 1)
-  | .grow dst => rMultiGrowCode r (3 * C) dst
+  | .op o =>
+    .seq ((RCode.ofCode (compileOpMulti isExact C o)).rename (Fin.castAdd 1))
+      (clearRMultiAll r (3 * C))
+  | .grow dst => .seq (rMultiGrowCode r (3 * C) dst) (clearRMultiAll r (3 * C))
   | .shrink =>
-    .seq (rMultiSetupResize r (3 * C)) <|
-    .seq (shrinkWordCode.rename (rMultiResizeMap r (3 * C))) <|
-    .seq (.op (.const (rMultiResizeMap r (3 * C) 0) 1)) <|
-    .op (.exactBin .sub (rMultiSizeReg r (3 * C)) (rMultiSizeReg r (3 * C))
-      (rMultiResizeMap r (3 * C) 0))
+    .seq (.seq (rMultiSetupResize r (3 * C)) <|
+      .seq (shrinkWordCode.rename (rMultiResizeMap r (3 * C))) <|
+      .seq (.op (.const (rMultiResizeMap r (3 * C) 0) 1))
+        (.op (.exactBin .sub (rMultiSizeReg r (3 * C)) (rMultiSizeReg r (3 * C))
+          (rMultiResizeMap r (3 * C) 0))))
+      (clearRMultiAll r (3 * C))
   | .rand dst s => compileRand dst s
   | .seq c₁ c₂ =>
     .seq (compileRCodeMultiWithRand isExact C compileRand c₁)
       (compileRCodeMultiWithRand isExact C compileRand c₂)
   | .branch t p q =>
-    .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)) <|
-      .branch (.eq (Fin.castAdd 1 (multiCondReg r (3 * C))) (Fin.castAdd 1 (multiOneReg r (3 * C))))
-        (compileRCodeMultiWithRand isExact C compileRand p)
-        (compileRCodeMultiWithRand isExact C compileRand q)
+    .seq (rMultiCondClean r (3 * C) t) <|
+      .branch (rMultiFlag r (3 * C))
+        (.seq (clearRMultiFlags r (3 * C)) (compileRCodeMultiWithRand isExact C compileRand p))
+        (.seq (clearRMultiFlags r (3 * C)) (compileRCodeMultiWithRand isExact C compileRand q))
   | .loop t body =>
-    .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)) <|
-      .loop (.eq (Fin.castAdd 1 (multiCondReg r (3 * C))) (Fin.castAdd 1 (multiOneReg r (3 * C))))
-        (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-          ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))
+    .seq (rMultiCondClean r (3 * C) t) <|
+      .seq (.loop (rMultiFlag r (3 * C))
+        (.seq (clearRMultiFlags r (3 * C))
+          (.seq (compileRCodeMultiWithRand isExact C compileRand body)
+            (rMultiCondClean r (3 * C) t))))
+        (clearRMultiFlags r (3 * C))
   | .loopUntil t body =>
-    .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)) <|
-      .loopUntil (.eq (Fin.castAdd 1 (multiCondReg r (3 * C)))
-          (Fin.castAdd 1 (multiOneReg r (3 * C))))
-        (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-          ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))
+    .seq (rMultiCondClean r (3 * C) t) <|
+      .seq (.loopUntil (rMultiFlag r (3 * C))
+        (.seq (clearRMultiFlags r (3 * C))
+          (.seq (compileRCodeMultiWithRand isExact C compileRand body)
+            (rMultiCondClean r (3 * C) t))))
+        (clearRMultiFlags r (3 * C))
 
 /-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.rand`. -/
 @[simp] theorem compileRCodeMultiWithRand_rand (isExact : Bool) (C : ℕ) {r : ℕ}
@@ -1178,11 +1411,10 @@ def compileRCodeMultiWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
     (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (t : Cond r)
     (p q : RCode (wordBasis isExact) r) :
     compileRCodeMultiWithRand isExact C f (.branch t p q) =
-      .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1))
-        (.branch (.eq (Fin.castAdd 1 (multiCondReg r (3 * C)))
-            (Fin.castAdd 1 (multiOneReg r (3 * C))))
-          (compileRCodeMultiWithRand isExact C f p)
-          (compileRCodeMultiWithRand isExact C f q)) := by
+      .seq (rMultiCondClean r (3 * C) t)
+        (.branch (rMultiFlag r (3 * C))
+          (.seq (clearRMultiFlags r (3 * C)) (compileRCodeMultiWithRand isExact C f p))
+          (.seq (clearRMultiFlags r (3 * C)) (compileRCodeMultiWithRand isExact C f q))) := by
   conv_lhs => unfold compileRCodeMultiWithRand
 
 /-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.loop`. -/
@@ -1190,11 +1422,12 @@ def compileRCodeMultiWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
     (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (t : Cond r)
     (body : RCode (wordBasis isExact) r) :
     compileRCodeMultiWithRand isExact C f (.loop t body) =
-      .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1))
-        (.loop (.eq (Fin.castAdd 1 (multiCondReg r (3 * C)))
-            (Fin.castAdd 1 (multiOneReg r (3 * C))))
-          (.seq (compileRCodeMultiWithRand isExact C f body)
-            ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))) := by
+      .seq (rMultiCondClean r (3 * C) t)
+        (.seq (.loop (rMultiFlag r (3 * C))
+          (.seq (clearRMultiFlags r (3 * C))
+            (.seq (compileRCodeMultiWithRand isExact C f body)
+              (rMultiCondClean r (3 * C) t))))
+          (clearRMultiFlags r (3 * C))) := by
   conv_lhs => unfold compileRCodeMultiWithRand
 
 /-- `@[simp]` equation for `compileRCodeMultiWithRand` on `.loopUntil`. -/
@@ -1202,11 +1435,12 @@ def compileRCodeMultiWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
     (f : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (t : Cond r)
     (body : RCode (wordBasis isExact) r) :
     compileRCodeMultiWithRand isExact C f (.loopUntil t body) =
-      .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1))
-        (.loopUntil (.eq (Fin.castAdd 1 (multiCondReg r (3 * C)))
-            (Fin.castAdd 1 (multiOneReg r (3 * C))))
-          (.seq (compileRCodeMultiWithRand isExact C f body)
-            ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))) := by
+      .seq (rMultiCondClean r (3 * C) t)
+        (.seq (.loopUntil (rMultiFlag r (3 * C))
+          (.seq (clearRMultiFlags r (3 * C))
+            (.seq (compileRCodeMultiWithRand isExact C f body)
+              (rMultiCondClean r (3 * C) t))))
+          (clearRMultiFlags r (3 * C))) := by
   conv_lhs => unfold compileRCodeMultiWithRand
 
 private theorem rMultiRel_of_limbs {r d base S w₁ w₂ : ℕ} {src : Data r}
@@ -1469,56 +1703,189 @@ private theorem rMultiGrowCode_exec {r C base S_peak w₁ w₂ : ℕ} (dst : Fin
       fun a ha => (congrFun (hcbm.trans hspm) a).trans (hgzm a ha)⟩)))).mono
     (by omega) fun _ => id
 
-private theorem rMulti_cond_step {r C base S_peak w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (t : Cond r)
-    {x : RData r} {u : RData (rMultiRegs r (3 * C))} (hL : x.frontier ≤ S_peak)
-    (hru : RMultiRel r (3 * C) base w₁ w₂ x u) :
-    let d := 3 * C
-    RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-      ((RCode.ofCode (compileCondMulti r d t)).rename (Fin.castAdd 1)) u (6 * d + 5) fun v =>
-        RMultiRel r d base w₁ w₂ x v ∧ v.mem = u.mem ∧
-          v.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
-          (v.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds x.toData) := by
-  have hfp : base + packedWords x.frontier w₁ w₂ ≤ base + packedWords S_peak w₁ w₂ :=
-    Nat.add_le_add_left (packedWords_mono hL le_rfl) base
+private theorem rMulti_clear_list {r d base w₁ w₂ Lp : ℕ} (ds : List (Fin (rMultiRegs r d)))
+    (hhi : ∀ q ∈ ds, r * d + 2 ≤ q.val ∧ q ≠ rMultiSizeReg r d)
+    {src : RData r} {x : RData (rMultiRegs r d)} (hL : x.frontier ≤ Lp)
+    (hrel : RMultiRel r d base w₁ w₂ src x) :
+    ∃ y : RData (rMultiRegs r d), RDemonicExec w₂ Lp (RCode.ofCode (clearCode ds)) x ds.length
+        (· = y) ∧ RMultiRel r d base w₁ w₂ src y ∧ y.mem = x.mem ∧
+      (∀ q ∈ ds, y.regs q = 0) ∧ ∀ q ∉ ds, y.regs q = x.regs q := by
+  obtain ⟨y, hy, hyb, hyfr, hym, hy0, hyf⟩ := rdemonic_clearCode ds hrel.tgt_bounded hL
+  refine ⟨y, hy, ⟨hrel.src_bounded, hyb, multiRel_frame_ge hrel.data_rel (hyb.1.comap _)
+      (fun j hj => hyf (Fin.castAdd 1 j) fun hm => by have := (hhi _ hm).1; simp at this; omega)
+      hym, hyfr.trans hrel.frontier_eq,
+      (hyf _ fun hm => (hhi _ hm).2 rfl).trans hrel.size_eq⟩, hym, hy0, hyf⟩
+
+/-- Zero `multiCondReg` and `multiOneReg` in `2` steps, preserving `RMultiRel`, memory, and
+`RMultiWorkZero`. -/
+theorem clearRMultiFlags_exec {r d base w₁ w₂ Lp : ℕ} {src : RData r}
+    {x : RData (rMultiRegs r d)} (hL : x.frontier ≤ Lp) (hrel : RMultiRel r d base w₁ w₂ src x) :
+    ∃ y : RData (rMultiRegs r d), RDemonicExec w₂ Lp (clearRMultiFlags r d) x 2 (· = y) ∧
+      RMultiRel r d base w₁ w₂ src y ∧ y.mem = x.mem ∧
+      y.regs (Fin.castAdd 1 (multiCondReg r d)) = 0 ∧
+      y.regs (Fin.castAdd 1 (multiOneReg r d)) = 0 ∧
+      (RMultiWorkZero r d x → RMultiScratchZero r d y) := by
+  let ds : List (Fin (rMultiRegs r d)) :=
+    [Fin.castAdd 1 (multiCondReg r d), Fin.castAdd 1 (multiOneReg r d)]
+  obtain ⟨y, hy, hry, hym, hy0, hyf⟩ := rMulti_clear_list ds (fun q hq => by
+    simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hq
+    rcases hq with rfl | rfl <;>
+      exact ⟨by dsimp [multiCondReg, multiOneReg]; omega,
+        by fin_index [multiRegs, multiScratchCount]⟩)
+    hL hrel
+  have hc0 : y.regs (Fin.castAdd 1 (multiCondReg r d)) = 0 := hy0 _ (by simp [ds])
+  have ho0 : y.regs (Fin.castAdd 1 (multiOneReg r d)) = 0 := hy0 _ (by simp [ds])
+  refine ⟨y, hy, hry, hym, hc0, ho0,
+    fun hw => ⟨hc0, ho0, fun k => (hyf _ fun hm => ?_).trans (hw k)⟩⟩
+  simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hm
+  rcases hm with h | h <;> have := congrArg Fin.val h <;>
+    simp [multiScratch, multiCondReg, multiOneReg] at this <;> omega
+
+private theorem clearRMultiScratch_exec {r d base w₁ w₂ Lp : ℕ} {src : RData r}
+    {x : RData (rMultiRegs r d)} (hL : x.frontier ≤ Lp) (hrel : RMultiRel r d base w₁ w₂ src x) :
+    ∃ y : RData (rMultiRegs r d), RDemonicExec w₂ Lp (clearRMultiScratch r d) x (7 * d + 14)
+        (· = y) ∧ RMultiRel r d base w₁ w₂ src y ∧ y.mem = x.mem ∧ RMultiWorkZero r d y ∧
+      y.regs (Fin.castAdd 1 (multiCondReg r d)) = x.regs (Fin.castAdd 1 (multiCondReg r d)) ∧
+      y.regs (Fin.castAdd 1 (multiOneReg r d)) = x.regs (Fin.castAdd 1 (multiOneReg r d)) := by
+  let ds := List.ofFn (Fin.castAdd 1 ∘ scratchEmbed r d (7 * d + 14) le_rfl)
+  obtain ⟨y, hy, hry, hym, hy0, hyf⟩ := rMulti_clear_list ds (fun q hq => by
+    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hq
+    exact ⟨by dsimp [scratchEmbed, multiScratch]; omega,
+      fun h => by
+        have hv := congrArg Fin.val h
+        dsimp [scratchEmbed, multiScratch, rMultiSizeReg, multiRegs, multiScratchCount] at hv
+        omega⟩) hL hrel
+  have hkeep (q : Fin (rMultiRegs r d)) (hq : q.val < r * d + 4) : y.regs q = x.regs q :=
+    hyf q fun hm => by
+      obtain ⟨k, hk⟩ := List.mem_ofFn.mp hm
+      have := congrArg Fin.val hk; simp [scratchEmbed] at this; omega
+  exact ⟨y, by simpa [clearRMultiScratch, ds] using hy, hry, hym,
+    fun k => hy0 _ (List.mem_ofFn.mpr ⟨⟨k.val, k.isLt⟩, rfl⟩),
+    hkeep _ (by simp [multiCondReg]), hkeep _ (by simp [multiOneReg])⟩
+
+/-- Zero both flag registers and all working scratch registers of `rMultiRegs r d` in `7 * d + 16`
+steps, preserving `RMultiRel` and memory. -/
+theorem clearRMultiAll_exec {r d base w₁ w₂ Lp : ℕ} {src : RData r}
+    {x : RData (rMultiRegs r d)} (hL : x.frontier ≤ Lp) (hrel : RMultiRel r d base w₁ w₂ src x) :
+    ∃ y : RData (rMultiRegs r d), RDemonicExec w₂ Lp (clearRMultiAll r d) x (7 * d + 16) (· = y) ∧
+      RMultiRel r d base w₁ w₂ src y ∧ RMultiScratchZero r d y ∧ y.mem = x.mem := by
+  obtain ⟨u, hu, hru, hum, huc, huo, _⟩ := clearRMultiFlags_exec hL hrel
+  obtain ⟨y, hy, hry, hym, hyw, hyc, hyo⟩ :=
+    clearRMultiScratch_exec (hru.frontier_eq.trans hrel.frontier_eq.symm ▸ hL) hru
+  exact ⟨y, (hu.seq_eq hy).mono (by omega) fun _ h => h, hry,
+    ⟨hyc.trans huc, hyo.trans huo, hyw⟩, hym.trans hum⟩
+
+/-- Evaluate condition `t` into canonical `0`/`1` `multiCondReg` (with `multiOneReg = 1`) and zero
+all working scratch registers in `13 * d + 22` steps. -/
+theorem rMultiCondClean_exec {r d base w₁ w₂ Lp : ℕ} (hw₂ : 1 ≤ w₂) (t : Cond r)
+    {x : RData r} {u : RData (rMultiRegs r d)} (hfp : u.frontier ≤ Lp)
+    (hru : RMultiRel r d base w₁ w₂ x u) :
+    let cVal := if t.Holds x.toData then 1 else 0
+    RDemonicExec w₂ Lp (rMultiCondClean r d t) u (13 * d + 22)
+      fun v => RMultiRel r d base w₁ w₂ x v ∧ v.mem = u.mem ∧
+        v.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
+        v.regs (Fin.castAdd 1 (multiCondReg r d)) = cVal ∧ RMultiWorkZero r d v := by
   obtain ⟨v, hv, hrv, hvm, hv1, hviff⟩ :=
-    compileCondMulti_execBounded (L := 0) (by omega) t hru.data_rel
+    compileCondMulti_execBounded (L := 0) hw₂ t hru.data_rel
   obtain ⟨hlift, hvb, hvd, hvsz⟩ :=
-    rMulti_lift_execBounded hru.tgt_bounded (hru.frontier_eq ▸ hfp) (Nat.zero_le _) hv hrv
-  exact hlift.mono le_rfl fun y hy => by
-    subst hy
-    exact ⟨⟨hru.src_bounded, hvb, hvd, hru.frontier_eq, hvsz.trans hru.size_eq⟩, hvm,
-      (RData.extend_regs_apply (Fin.castAdd_injective _ _) _ _ _).trans hv1,
-      by rwa [RData.extend_regs_apply (Fin.castAdd_injective _ _)]⟩
+    rMulti_lift_execBounded hru.tgt_bounded hfp (Nat.zero_le _) hv hrv
+  set v' := RData.extend (Fin.castAdd 1) ⟨v.regs, v.mem, u.frontier⟩ u
+  have hrv' : RMultiRel r d base w₁ w₂ x v' :=
+    ⟨hru.src_bounded, hvb, hvd, hru.frontier_eq, hvsz.trans hru.size_eq⟩
+  have h1' : v'.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 :=
+    (RData.extend_regs_apply (Fin.castAdd_injective _ _) _ _ _).trans hv1
+  have hiff' : v'.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds x.toData := by
+    rwa [RData.extend_regs_apply (Fin.castAdd_injective _ _)]
+  have hnorm : ∃ w : RData (rMultiRegs r d), RDemonicExec w₂ Lp
+      (.branch (B := .exact) (rMultiFlag r d) .skip
+        (.op (.const (Fin.castAdd 1 (multiCondReg r d)) 0))) v' 3
+      (· = w) ∧ RMultiRel r d base w₁ w₂ x w ∧ w.mem = v'.mem ∧
+      w.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
+      w.regs (Fin.castAdd 1 (multiCondReg r d)) = if t.Holds x.toData then 1 else 0 := by
+    by_cases hc : t.Holds x.toData
+    · refine ⟨v', (RDemonicExec.branch_pos
+        (show (rMultiFlag r d).Holds v'.toData by
+          change v'.regs _ = v'.regs _; rw [h1', hiff'.mpr hc])
+        (.skip hfp rfl)).mono (by decide : 0 + 1 ≤ 3) fun _ h => h.symm,
+        hrv', rfl, h1', by rw [ite_eq_left hc]; exact hiff'.mpr hc⟩
+    · let w := v'.set (Fin.castAdd 1 (multiCondReg r d)) 0
+      refine ⟨w, RDemonicExec.branch_neg
+        (show ¬(rMultiFlag r d).Holds v'.toData by
+          change v'.regs _ ≠ v'.regs _; rw [h1']; exact mt hiff'.mp hc)
+        (RDemonicExec.op hfp (by simp [evalResizable, RData.put, fits_zero, w]) rfl),
+        ⟨hru.src_bounded, hvb.set (fits_zero w₂),
+          multiRel_frame_ge hvd ((hvb.set (fits_zero w₂)).1.comap _)
+          (fun j hj => Function.update_of_ne (by fin_index [multiCondReg]) _ _) rfl,
+          hru.frontier_eq,
+          (Function.update_of_ne (by fin_index [multiRegs, multiScratchCount]) _ _).trans
+            hrv'.size_eq⟩,
+        rfl, (Function.update_of_ne (by fin_index [multiOneReg, multiCondReg]) _ _).trans h1',
+        by simp [w, hc]⟩
+  obtain ⟨w, hw, hrw, hwm, hw1, hwc⟩ := hnorm
+  obtain ⟨z, hz, hrz, hzm, hzw, hzc, hzo⟩ :=
+    clearRMultiScratch_exec (hrw.frontier_eq.trans hru.frontier_eq.symm ▸ hfp) hrw
+  exact (hlift.seq_eq (hw.seq_eq hz)).mono (by omega) fun _ he =>
+    he ▸ ⟨hrz, hzm.trans (hwm.trans hvm), hzo.trans hw1, hzc.trans hwc, hzw⟩
 
-private theorem rMulti_post_wrap {r d base w₁ w₂ Lp T₁ T₂ : ℕ}
-    {c₁ c₂ : RCode .exact (rMultiRegs r d)}
-    {t : Cond r} {x : RData r} {tgt : RData (rMultiRegs r d)} {Q : RData r → Prop}
-    (h₁ : RDemonicExec w₂ Lp c₁ tgt T₁ fun u => RMultiRel r d base w₁ w₂ x u ∧ u.mem = tgt.mem ∧
-      u.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
-      (u.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds x.toData))
-    (h₂ : ∀ u, RMultiRel r d base w₁ w₂ x u → u.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 →
-      (u.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds x.toData) →
-      RDemonicExec w₂ Lp c₂ u T₂ fun y =>
-        ∃ x', Q x' ∧ RMultiRel r d base w₁ w₂ x' y ∧ ∀ a < base, y.mem a = u.mem a) :
-    RDemonicExec w₂ Lp (.seq c₁ c₂) tgt (T₁ + T₂) fun y =>
-      ∃ x', Q x' ∧ RMultiRel r d base w₁ w₂ x' y ∧ ∀ a < base, y.mem a = tgt.mem a :=
-  h₁.seq fun u ⟨hru, hmu, h1, hiff⟩ => (h₂ u hru h1 hiff).mono le_rfl fun _ ⟨x', hp, hry, hmy⟩ =>
-    ⟨x', hp, hry, fun a ha => (hmy a ha).trans (congrFun hmu a)⟩
+/-- Any `RMultiRel` state with zeroed working scratch and fixed flags equals `rMultiEncodeWith`. -/
+theorem rMultiRel_eq_encodeWith {r d base w₁ w₂ cVal oVal : ℕ} {bgMem : ℕ → ℕ} {src : RData r}
+    {y : RData (rMultiRegs r d)} (hw₂ : 0 < w₂) (hrel : RMultiRel r d base w₁ w₂ src y)
+    (hwork : RMultiWorkZero r d y) (hc : y.regs (Fin.castAdd 1 (multiCondReg r d)) = cVal)
+    (ho : y.regs (Fin.castAdd 1 (multiOneReg r d)) = oVal)
+    (hpre : ∀ a < base, y.mem a = bgMem a) :
+    y = rMultiEncodeWith r d base w₁ w₂ bgMem cVal oVal src := by
+  refine RData.ext (funext fun j => ?_)
+    (packedRMem_eq hw₂
+      (fun _ => hrel.tgt_bounded.zero_above) hrel.frontier_eq hrel.data_rel.packed hpre)
+    hrel.frontier_eq
+  dsimp only [rMultiEncodeWith, multiEncodeRegs]
+  split_ifs with h4 h5 h6 h1 h2 h3
+  · exact (congrArg y.regs (Fin.ext (by simpa [multiCondReg] using h4))).trans hc
+  · exact (congrArg y.regs (Fin.ext (by simpa [multiOneReg] using h5))).trans ho
+  · exact (congrArg y.regs (Fin.ext (by simpa [rMultiSizeReg] using h6))).trans hrel.size_eq
+  · have hd_pos : 0 < d := Nat.pos_of_ne_zero fun h0 => by simp [h0] at h1
+    let i : Fin r := ⟨j.val / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h1)⟩
+    let k : Fin d := ⟨j.val % d, Nat.mod_lt _ hd_pos⟩
+    have hj : Fin.castAdd 1 (multiLimb r d i k) = j :=
+      Fin.ext (by dsimp [multiLimb, i, k]; stride_omega)
+    refine (congrArg y.regs hj.symm).trans ?_
+    change y.regs (Fin.castAdd 1 (multiLimb r d i k)) =
+      (src.toData.regs i / radix w₂ ^ k.val) % radix w₂
+    rw [← hrel.data_rel.reg_eq i]
+    simpa only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs,
+      RData.toData_regs] using (Nat.ofDigits_ofFn_div_mod (B := radix w₂)
+      (fun m => y.regs (Fin.castAdd 1 (multiLimb r d i m)))
+      (fun m => hrel.data_rel.limbs_bounded i _ (List.mem_ofFn.mpr ⟨m, rfl⟩)) k).symm
+  · exact (congrArg y.regs (Fin.ext (by simpa [multiBaseReg] using h2))).trans hrel.data_rel.base_eq
+  · exact (congrArg y.regs (Fin.ext (by simpa [multiWidthReg] using h3))).trans
+      hrel.data_rel.width_eq
+  · have hj := j.isLt
+    dsimp only [rMultiRegs, multiRegs, multiScratchCount] at h6 hj
+    exact (congrArg y.regs (Fin.ext (by dsimp [multiScratch]; omega))).trans
+      (hwork ⟨j.val - (r * d + 4), by dsimp [multiScratchCount]; omega⟩)
 
-private abbrev rMultiFlag (r d : ℕ) : Cond (rMultiRegs r d) :=
-  .eq (Fin.castAdd 1 (multiCondReg r d)) (Fin.castAdd 1 (multiOneReg r d))
+private abbrev rMultiSyncedPred {r : ℕ} (d base w₁ w₂ : ℕ) (t : Cond r) (x : RData r)
+    (v : RData (rMultiRegs r d)) : Prop :=
+  RMultiRel r d base w₁ w₂ x v ∧ v.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
+    v.regs (Fin.castAdd 1 (multiCondReg r d)) = (if t.Holds x.toData then 1 else 0) ∧
+    RMultiWorkZero r d v
+
+private abbrev rMultiLoopBody {isExact : Bool} (C : ℕ) {r : ℕ}
+    (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (t : Cond r)
+    (body : RCode (wordBasis isExact) r) : RCode .exact (rMultiRegs r (3 * C)) :=
+  .seq (clearRMultiFlags r (3 * C))
+    (.seq (compileRCodeMultiWithRand isExact C compileRand body) (rMultiCondClean r (3 * C) t))
 
 private abbrev rMultiLoopSpec {isExact : Bool} (C r base S_peak w₁ w₂ maxBits : ℕ)
     (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))) (isU : Bool) (t : Cond r)
     (body : RCode (wordBasis isExact) r) (x : RData r) (steps : ℕ) (Q : RData r → Prop) : Prop :=
   let d := 3 * C
-  ∀ tgt, RMultiRel r d base w₁ w₂ x tgt → tgt.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 →
-    (tgt.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds x.toData) →
-    ∃ m, m + (6 * d + 5) ≤ multiStepFactor C maxBits * steps ∧
+  ∀ tgt, rMultiSyncedPred d base w₁ w₂ t x tgt →
+    ∃ m, m + (13 * d + 24) ≤ rMultiStepFactor C maxBits * steps ∧
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-        (rMkLoop isU (rMultiFlag r d) (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-          ((RCode.ofCode (compileCondMulti r d t)).rename (Fin.castAdd 1)))) tgt m
-        fun y => ∃ src', Q src' ∧ RMultiRel r d base w₁ w₂ src' y ∧ ∀ a < base, y.mem a = tgt.mem a
+        (rMkLoop isU (rMultiFlag r d) (rMultiLoopBody C compileRand t body)) tgt m
+        fun y => ∃ src', Q src' ∧ rMultiSyncedPred d base w₁ w₂ t src' y ∧
+          ∀ a < base, y.mem a = tgt.mem a
 
 private theorem rMulti_loop_wrap {isExact : Bool} {C r base S_peak w₁ w₂ maxBits steps : ℕ}
     {compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))} (hw₂ : 2 ≤ w₂)
@@ -1528,26 +1895,34 @@ private theorem rMulti_loop_wrap {isExact : Bool} {C r base S_peak w₁ w₂ max
     (∀ tgt, RMultiRel r (3 * C) base w₁ w₂ x tgt →
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
         (compileRCodeMultiWithRand isExact C compileRand (rMkLoop isU t body)) tgt
-        (multiStepFactor C maxBits * steps) fun y =>
+        (rMultiStepFactor C maxBits * steps) fun y =>
           ∃ src', Q src' ∧ RMultiRel r (3 * C) base w₁ w₂ src' y ∧
+            (RMultiScratchZero r (3 * C) tgt → RMultiScratchZero r (3 * C) y) ∧
             ∀ a < base, y.mem a = tgt.mem a) ∧
     (∀ isU' t' body', rMkLoop isU t body = rMkLoop isU' t' body' →
       rMultiLoopSpec C r base S_peak w₁ w₂ maxBits compileRand isU' t' body' x steps Q) := by
   refine ⟨fun tgt hr => ?_, fun isU' t' body' heq => by
     cases isU <;> cases isU' <;> cases heq <;> exact hinner⟩
-  have hKc : 6 * (3 * C) + 7 ≤ multiStepFactor C maxBits := by wram_omega
-  have hKs := Nat.mul_le_mul_left (multiStepFactor C maxBits) hposS
+  let d := 3 * C
+  let K := rMultiStepFactor C maxBits
+  have hKc : 13 * d + 26 ≤ K := by dsimp only [K, rMultiStepFactor, d]; wram_omega
+  have hKs := Nat.mul_le_mul_left K hposS
   have hcode : compileRCodeMultiWithRand isExact C compileRand (rMkLoop isU t body) =
-      .seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1))
-        (rMkLoop isU (rMultiFlag r (3 * C))
-          (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-            ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))) := by
+      .seq (rMultiCondClean r d t) (.seq (rMkLoop isU (rMultiFlag r d)
+        (rMultiLoopBody C compileRand t body)) (clearRMultiFlags r d)) := by
     cases isU <;> rfl
   rw [hcode]
-  exact (rMulti_post_wrap (rMulti_cond_step hw₂ t hL hr) fun u hru h1 hiff =>
-    let ⟨_, hm, he⟩ := hinner u hru h1 hiff
-    he.mono (show _ ≤ multiStepFactor C maxBits * steps - (6 * (3 * C) + 5) by omega)
-      fun _ h => h).mono (by omega) fun _ h => h
+  have hfp : tgt.frontier ≤ base + packedWords S_peak w₁ w₂ :=
+    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hL le_rfl) base
+  refine ((rMultiCondClean_exec (by omega) t hfp hr).seq fun u ⟨hru, hmu, hu1, huc, huw⟩ => ?_).mono
+    (show 13 * d + 22 + (K * steps - (13 * d + 24) + 2) ≤ K * steps by omega) fun _ h => h
+  obtain ⟨m, hm, he⟩ := hinner u ⟨hru, hu1, huc, huw⟩
+  refine (he.mono (show m ≤ K * steps - (13 * d + 24) by dsimp only [K, d] at hm ⊢; omega)
+    fun _ h => h).post_frontier_le.seq
+    fun v ⟨⟨x', hq, ⟨hrv, _, _, hvw⟩, hvm⟩, hvfr⟩ => ?_
+  obtain ⟨y, hy, hry, hym, _, _, hys⟩ := clearRMultiFlags_exec hvfr hrv
+  exact hy.mono le_rfl fun _ hz => hz ▸ ⟨x', hq, hry, fun _ => hys hvw,
+    fun a ha => (congrFun hym a).trans ((hvm a ha).trans (congrFun hmu a))⟩
 
 private theorem rMulti_loop_iter {isExact : Bool} {C r base S_peak w₁ w₂ maxBits T₁ T₂ : ℕ}
     {compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C))} (hw₂ : 2 ≤ w₂)
@@ -1557,80 +1932,124 @@ private theorem rMulti_loop_iter {isExact : Bool} {C r base S_peak w₁ w₂ max
     (ihb : ∀ tgt, RMultiRel r (3 * C) base w₁ w₂ x tgt →
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
         (compileRCodeMultiWithRand isExact C compileRand body) tgt
-        (multiStepFactor C maxBits * T₁) fun u =>
-          ∃ x₁, Q x₁ ∧ RMultiRel r (3 * C) base w₁ w₂ x₁ u ∧ ∀ a < base, u.mem a = tgt.mem a)
+        (rMultiStepFactor C maxBits * T₁) fun u =>
+          ∃ x₁, Q x₁ ∧ RMultiRel r (3 * C) base w₁ w₂ x₁ u ∧
+            (RMultiScratchZero r (3 * C) tgt → RMultiScratchZero r (3 * C) u) ∧
+            ∀ a < base, u.mem a = tgt.mem a)
     (ihl : ∀ x₁, Q x₁ →
       rMultiLoopSpec C r base S_peak w₁ w₂ maxBits compileRand isU t body x₁ T₂ R)
-    (hmk : ∀ {tgt Mid m₂}, tgt.regs (Fin.castAdd 1 (multiOneReg r (3 * C))) = 1 →
-      (tgt.regs (Fin.castAdd 1 (multiCondReg r (3 * C))) = 1 ↔ t.Holds x.toData) →
+    (hmk : ∀ {tgt Mid m₂}, rMultiSyncedPred (3 * C) base w₁ w₂ t x tgt →
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-        (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-          ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1))) tgt
-        (multiStepFactor C maxBits * T₁ + (6 * (3 * C) + 5)) Mid →
+        (rMultiLoopBody C compileRand t body) tgt
+        (rMultiStepFactor C maxBits * T₁ + (13 * (3 * C) + 24)) Mid →
       (∀ v, Mid v → RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-        (rMkLoop isU (rMultiFlag r (3 * C))
-          (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-            ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))) v m₂
-        fun y => ∃ src', R src' ∧ RMultiRel r (3 * C) base w₁ w₂ src' y ∧
+        (rMkLoop isU (rMultiFlag r (3 * C)) (rMultiLoopBody C compileRand t body)) v m₂
+        fun y => ∃ src', R src' ∧ rMultiSyncedPred (3 * C) base w₁ w₂ t src' y ∧
           ∀ a < base, y.mem a = tgt.mem a) →
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-        (rMkLoop isU (rMultiFlag r (3 * C))
-          (.seq (compileRCodeMultiWithRand isExact C compileRand body)
-            ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1)))) tgt
-        (multiStepFactor C maxBits * T₁ + (6 * (3 * C) + 5) + 2 + m₂)
-        fun y => ∃ src', R src' ∧ RMultiRel r (3 * C) base w₁ w₂ src' y ∧
+        (rMkLoop isU (rMultiFlag r (3 * C)) (rMultiLoopBody C compileRand t body)) tgt
+        (rMultiStepFactor C maxBits * T₁ + (13 * (3 * C) + 24) + 2 + m₂)
+        fun y => ∃ src', R src' ∧ rMultiSyncedPred (3 * C) base w₁ w₂ t src' y ∧
           ∀ a < base, y.mem a = tgt.mem a) :
     (∀ tgt, RMultiRel r (3 * C) base w₁ w₂ x tgt →
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
         (compileRCodeMultiWithRand isExact C compileRand (rMkLoop isU t body)) tgt
-        (multiStepFactor C maxBits * (T₁ + 2 + T₂)) fun y =>
+        (rMultiStepFactor C maxBits * (T₁ + 2 + T₂)) fun y =>
           ∃ src', R src' ∧ RMultiRel r (3 * C) base w₁ w₂ src' y ∧
+            (RMultiScratchZero r (3 * C) tgt → RMultiScratchZero r (3 * C) y) ∧
             ∀ a < base, y.mem a = tgt.mem a) ∧
     (∀ isU' t' body', rMkLoop isU t body = rMkLoop isU' t' body' →
       rMultiLoopSpec C r base S_peak w₁ w₂ maxBits compileRand isU' t' body' x (T₁ + 2 + T₂) R) :=
-  rMulti_loop_wrap hw₂ isU t body (steps := T₁ + 2 + T₂) (by omega) hL fun tgt hr h1 hiff => by
+  rMulti_loop_wrap hw₂ isU t body (steps := T₁ + 2 + T₂) (by omega) hL fun tgt hsy => by
     let d := 3 * C
-    let K := multiStepFactor C maxBits
-    have hKc : 6 * d + 7 ≤ K := by dsimp only [K, d]; wram_omega
-    let Mid v := ∃ x₁, Q x₁ ∧ RMultiRel r d base w₁ w₂ x₁ v ∧
-      (∀ a < base, v.mem a = tgt.mem a) ∧ v.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
-      (v.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds x₁.toData)
-    have hstep : RDemonicExec w₂ _ _ tgt (K * T₁ + (6 * d + 5)) Mid :=
-      (ihb tgt hr).seq fun u ⟨x₁, hq, hru, hmu⟩ =>
-        (rMulti_cond_step hw₂ t (hfl x₁ hq) hru).mono le_rfl fun v ⟨hrv, hmv, hv1, hviff⟩ =>
-          ⟨x₁, hq, hrv, fun a ha => (congrFun hmv a).trans (hmu a ha), hv1, hviff⟩
-    refine ⟨K * T₁ + (6 * d + 5) + 2 + (K * T₂ - (6 * d + 5)),
+    let K := rMultiStepFactor C maxBits
+    have hKc : 13 * d + 26 ≤ K := by dsimp only [K, rMultiStepFactor, d]; wram_omega
+    have hfp : tgt.frontier ≤ base + packedWords S_peak w₁ w₂ :=
+      hsy.1.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hL le_rfl) base
+    obtain ⟨t0, ht0, hrt0, ht0m, _, _, ht0s⟩ := clearRMultiFlags_exec hfp hsy.1
+    let Mid v := ∃ x₁, Q x₁ ∧ rMultiSyncedPred d base w₁ w₂ t x₁ v ∧ ∀ a < base, v.mem a = tgt.mem a
+    have hstep : RDemonicExec w₂ _ (rMultiLoopBody C compileRand t body) tgt
+        (K * T₁ + (13 * d + 24)) Mid :=
+      (ht0.seq_eq ((ihb t0 hrt0).seq fun u ⟨x₁, hq, hru, _, hmu⟩ =>
+        (rMultiCondClean_exec (by omega) t
+          (hru.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hfl x₁ hq) le_rfl) base)
+          hru).mono le_rfl
+          fun v ⟨hrv, hmv, hv1, hvc, hvw⟩ =>
+            ⟨x₁, hq, ⟨hrv, hv1, hvc, hvw⟩,
+              fun a ha => (congrFun hmv a).trans ((hmu a ha).trans (congrFun ht0m a))⟩)).mono
+        (by dsimp only [K, d]; omega) fun _ h => h
+    refine ⟨K * T₁ + (13 * d + 24) + 2 + (K * T₂ - (13 * d + 24)),
       by dsimp only [K, d] at hKc ⊢; rw [Nat.mul_add, Nat.mul_add]; omega,
-      hmk h1 hiff hstep fun v ⟨x₁, hq, hrv, hmv, hv1, hviff⟩ => ?_⟩
+      hmk hsy hstep fun v ⟨x₁, hq, hsyv, hmv⟩ => ?_⟩
     have := Nat.mul_le_mul_left K (hposT x₁ hq)
-    obtain ⟨_, hm₂, he₂⟩ := ihl x₁ hq v hrv hv1 hviff
-    exact he₂.mono (by dsimp only [K, d] at hKc this ⊢; omega) fun y ⟨x₂, hp, hry, hmy⟩ =>
-      ⟨x₂, hp, hry, fun a ha => (hmy a ha).trans (hmv a ha)⟩
+    obtain ⟨_, hm₂, he₂⟩ := ihl x₁ hq v hsyv
+    exact he₂.mono (by dsimp only [K, d] at hKc this ⊢; omega) fun y ⟨x₂, hp, hsyy, hmy⟩ =>
+      ⟨x₂, hp, hsyy, fun a ha => (hmy a ha).trans (hmv a ha)⟩
 
-private theorem rMulti_flag_holds {r d : ℕ} {u : RData (rMultiRegs r d)} {Q : Prop}
+private theorem rMulti_flag_holds {r d : ℕ} {u : RData (rMultiRegs r d)} {Q : Prop} [Decidable Q]
     (h1 : u.regs (Fin.castAdd 1 (multiOneReg r d)) = 1)
-    (hiff : u.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ Q) :
+    (hc : u.regs (Fin.castAdd 1 (multiCondReg r d)) = if Q then 1 else 0) :
     (rMultiFlag r d).Holds u.toData ↔ Q := by
   change u.regs (Fin.castAdd 1 (multiCondReg r d)) = u.regs (Fin.castAdd 1 (multiOneReg r d)) ↔ Q
-  rw [h1, hiff]
+  rw [h1, hc]
+  split_ifs with h <;> simp [h]
 
-private theorem rMulti_branch_exec {r C base S_peak w₁ w₂ maxBits T k : ℕ} (hw₂ : 2 ≤ w₂)
-    (hk : 1 ≤ k) (t : Cond r) {pos neg : RCode .exact (rMultiRegs r (3 * C))} {x : RData r}
+private theorem rMulti_branch_exec (takePos : Bool) {r C base S_peak w₁ w₂ maxBits T : ℕ}
+    (hw₂ : 2 ≤ w₂) (t : Cond r) {pos neg : RCode .exact (rMultiRegs r (3 * C))} {x : RData r}
     {tgt : RData (rMultiRegs r (3 * C))} {Q : RData r → Prop} (hL : x.frontier ≤ S_peak)
     (hr : RMultiRel r (3 * C) base w₁ w₂ x tgt)
+    (hc : if takePos then t.Holds x.toData else ¬t.Holds x.toData)
     (hbr : ∀ u, RMultiRel r (3 * C) base w₁ w₂ x u →
-      u.regs (Fin.castAdd 1 (multiOneReg r (3 * C))) = 1 →
-      (u.regs (Fin.castAdd 1 (multiCondReg r (3 * C))) = 1 ↔ t.Holds x.toData) →
-      RDemonicExec w₂ (base + packedWords S_peak w₁ w₂) (.branch (rMultiFlag r (3 * C)) pos neg) u
-        (multiStepFactor C maxBits * T + k) fun y =>
-          ∃ x', Q x' ∧ RMultiRel r (3 * C) base w₁ w₂ x' y ∧ ∀ a < base, y.mem a = u.mem a) :
+      RDemonicExec w₂ (base + packedWords S_peak w₁ w₂) (if takePos then pos else neg) u
+        (rMultiStepFactor C maxBits * T) fun y => ∃ x', Q x' ∧
+          RMultiRel r (3 * C) base w₁ w₂ x' y ∧
+          (RMultiScratchZero r (3 * C) u → RMultiScratchZero r (3 * C) y) ∧
+          ∀ a < base, y.mem a = u.mem a) :
     RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-      (.seq ((RCode.ofCode (compileCondMulti r (3 * C) t)).rename (Fin.castAdd 1))
-        (.branch (rMultiFlag r (3 * C)) pos neg)) tgt (multiStepFactor C maxBits * (T + k)) fun y =>
-          ∃ x', Q x' ∧ RMultiRel r (3 * C) base w₁ w₂ x' y ∧ ∀ a < base, y.mem a = tgt.mem a := by
-  have hKc : 6 * (3 * C) + 7 ≤ multiStepFactor C maxBits := by wram_omega
-  exact (rMulti_post_wrap (rMulti_cond_step hw₂ t hL hr) hbr).mono
-    (by rw [Nat.mul_add]; nlinarith) fun _ h => h
+      (.seq (rMultiCondClean r (3 * C) t)
+        (.branch (rMultiFlag r (3 * C)) (.seq (clearRMultiFlags r (3 * C)) pos)
+          (.seq (clearRMultiFlags r (3 * C)) neg))) tgt
+      (rMultiStepFactor C maxBits * (T + if takePos then 1 else 2))
+      fun y => ∃ x', Q x' ∧ RMultiRel r (3 * C) base w₁ w₂ x' y ∧
+        (RMultiScratchZero r (3 * C) tgt → RMultiScratchZero r (3 * C) y) ∧
+        ∀ a < base, y.mem a = tgt.mem a := by
+  have hKc : 13 * (3 * C) + 26 ≤ rMultiStepFactor C maxBits := by
+    dsimp only [rMultiStepFactor]
+    wram_omega
+  have hfp : tgt.frontier ≤ base + packedWords S_peak w₁ w₂ :=
+    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hL le_rfl) base
+  refine ((rMultiCondClean_exec (by omega) t hfp hr).seq
+    (T₂ := 2 + rMultiStepFactor C maxBits * T + if takePos then 1 else 2)
+    fun u ⟨hru, hmu, hu1, huc, huw⟩ => ?_).mono
+    (by rw [Nat.mul_add]; split_ifs <;> nlinarith)
+    fun _ h => h
+  obtain ⟨u0, hu0, hru0, hu0m, _, _, hu0s⟩ :=
+    clearRMultiFlags_exec (hru.frontier_eq.trans hr.frontier_eq.symm ▸ hfp) hru
+  have harm : RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
+      (.seq (clearRMultiFlags r (3 * C)) (if takePos then pos else neg)) u
+      (2 + rMultiStepFactor C maxBits * T) fun y => ∃ x', Q x' ∧
+        RMultiRel r (3 * C) base w₁ w₂ x' y ∧
+        (RMultiScratchZero r (3 * C) tgt → RMultiScratchZero r (3 * C) y) ∧
+        ∀ a < base, y.mem a = tgt.mem a :=
+    (hu0.seq_eq (hbr u0 hru0)).mono le_rfl fun _ ⟨x', hp, hry, hsy', hm⟩ =>
+      ⟨x', hp, hry, fun _ => hsy' (hu0s huw), fun a ha =>
+        (hm a ha).trans ((congrFun hu0m a).trans (congrFun hmu a))⟩
+  cases takePos
+  · exact .branch_neg (mt (rMulti_flag_holds hu1 huc).mp hc) harm
+  · exact .branch_pos ((rMulti_flag_holds hu1 huc).mpr hc) harm
+
+private theorem rMulti_clear_step {r d base w₁ w₂ Lp T : ℕ} {c : RCode .exact (rMultiRegs r d)}
+    {tgt : RData (rMultiRegs r d)} {Q : RData r → Prop}
+    (hd : RDemonicExec w₂ Lp c tgt T fun u =>
+      ∃ x', Q x' ∧ RMultiRel r d base w₁ w₂ x' u ∧ ∀ a < base, u.mem a = tgt.mem a) :
+    RDemonicExec w₂ Lp (.seq c (clearRMultiAll r d)) tgt (T + (7 * d + 16)) fun y =>
+      ∃ x', Q x' ∧ RMultiRel r d base w₁ w₂ x' y ∧
+        (RMultiScratchZero r d tgt → RMultiScratchZero r d y) ∧
+        ∀ a < base, y.mem a = tgt.mem a :=
+  hd.post_frontier_le.seq fun _ ⟨⟨x', hq, hru, hmu⟩, hufr⟩ =>
+    let ⟨_, hy, hry, hsy, hym⟩ := clearRMultiAll_exec hufr hru
+    hy.mono le_rfl fun _ hz =>
+      hz ▸ ⟨x', hq, hry, fun _ => hsy, fun a ha => (congrFun hym a).trans (hmu a ha)⟩
 
 private theorem compileRCodeMulti_exec_aux {isExact : Bool} {C r base S_peak w₁ w₂ maxBits T : ℕ}
     (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C)))
@@ -1639,34 +2058,25 @@ private theorem compileRCodeMulti_exec_aux {isExact : Bool} {C r base S_peak w�
     (hbits : rMaxConstBits c ≤ maxBits)
     (h : RDemonicExec w₁ S_peak c src T P) :
     let d := 3 * C
-    let K := multiStepFactor C maxBits
+    let K := rMultiStepFactor C maxBits
     let Lp := base + packedWords S_peak w₁ w₂
     let cc := compileRCodeMultiWithRand isExact C compileRand
-    let flag : Cond (rMultiRegs r d) :=
-      .eq (Fin.castAdd 1 (multiCondReg r d)) (Fin.castAdd 1 (multiOneReg r d))
     (∀ tgt, RMultiRel r d base w₁ w₂ src tgt →
       RDemonicExec w₂ Lp (cc c) tgt (K * T) fun y =>
-        ∃ src', P src' ∧ RMultiRel r d base w₁ w₂ src' y ∧ ∀ a < base, y.mem a = tgt.mem a) ∧
-    (∀ (isUntil : Bool) t body, c = rMkLoop isUntil t body → ∀ tgt,
-      RMultiRel r d base w₁ w₂ src tgt → tgt.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 →
-      (tgt.regs (Fin.castAdd 1 (multiCondReg r d)) = 1 ↔ t.Holds src.toData) →
-      ∃ m, m + (6 * d + 5) ≤ K * T ∧
-        RDemonicExec w₂ Lp (rMkLoop isUntil flag
-          (.seq (cc body) ((RCode.ofCode (compileCondMulti r d t)).rename (Fin.castAdd 1)))) tgt m
-          fun y => ∃ src', P src' ∧ RMultiRel r d base w₁ w₂ src' y ∧
-            ∀ a < base, y.mem a = tgt.mem a) := by
+        ∃ src', P src' ∧ RMultiRel r d base w₁ w₂ src' y ∧
+          (RMultiScratchZero r d tgt → RMultiScratchZero r d y) ∧
+          ∀ a < base, y.mem a = tgt.mem a) ∧
+    (∀ (isUntil : Bool) t body, c = rMkLoop isUntil t body →
+      rMultiLoopSpec C r base S_peak w₁ w₂ maxBits compileRand isUntil t body src T P) := by
   let d := 3 * C
-  let K := multiStepFactor C maxBits
+  let K := rMultiStepFactor C maxBits
   let Lp := base + packedWords S_peak w₁ w₂
-  let cc := compileRCodeMultiWithRand isExact C compileRand
-  have hKc : 6 * d + 7 ≤ K := by
-    dsimp only [K, d]
-    wram_omega
+  have hKc : 13 * d + 26 ≤ K := by dsimp only [K, rMultiStepFactor, d]; wram_omega
   have hleLp S (hS : S ≤ S_peak) : base + packedWords S w₁ w₂ ≤ Lp :=
     Nat.add_le_add_left (packedWords_mono hS le_rfl) base
   induction h with
   | skip hL hp =>
-    exact ⟨fun tgt hr => .skip (hr.frontier_eq ▸ hleLp _ hL) ⟨_, hp, hr, fun _ _ => rfl⟩,
+    exact ⟨fun tgt hr => .skip (hr.frontier_eq ▸ hleLp _ hL) ⟨_, hp, hr, id, fun _ _ => rfl⟩,
       fun b _ _ h => by cases b <;> cases h⟩
   | @op o x x' Q hL he hp =>
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
@@ -1675,11 +2085,14 @@ private theorem compileRCodeMulti_exec_aux {isExact : Bool} {C r base S_peak w�
       (le_trans (hleLp _ hL) hfitEnd.le) (by cases o <;> exact hbits) hr.data_rel hb hop
     obtain ⟨hlift, hvb, hvd, hvsz⟩ := rMulti_lift_execBounded hr.tgt_bounded
       (hr.frontier_eq ▸ hleLp _ hL) (le_of_eq hr.frontier_eq.symm) hyd (hfr ▸ hryd)
-    exact hlift.mono (by omega) fun _ hy => hy ▸ ⟨x', hp, ⟨hr.src_bounded.evalResizable he, hvb,
-      hvd, hr.frontier_eq.trans (by rw [hfr]), hvsz.trans (hr.size_eq.trans hfr.symm)⟩, hmem⟩
+    exact (rMulti_clear_step (hlift.mono le_rfl fun _ hy => hy ▸ ⟨x', hp,
+      ⟨hr.src_bounded.evalResizable he, hvb, hvd, hr.frontier_eq.trans (by rw [hfr]),
+        hvsz.trans (hr.size_eq.trans hfr.symm)⟩, hmem⟩)).mono
+      (by simp [rMultiStepFactor]) fun _ h => h
   | @grow dst x Q hL hfitS hp =>
-    exact ⟨fun tgt hr =>
-        (Nat.mul_one K).symm ▸ rMultiGrowCode_exec dst hw₂ hC hfitEnd hL hfitS hr hp maxBits,
+    exact ⟨fun tgt hr => (rMulti_clear_step
+        (rMultiGrowCode_exec dst hw₂ hC hfitEnd hL hfitS hr hp maxBits)).mono
+        (by simp [rMultiStepFactor]) fun _ h => h,
       fun b _ _ h => by cases b <;> cases h⟩
   | @shrink x Q hL hpos hp =>
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
@@ -1691,8 +2104,9 @@ private theorem compileRCodeMulti_exec_aux {isExact : Bool} {C r base S_peak w�
       (hru.frontier_eq.trans (by rw [hS])) (hS ▸ hru.data_rel.packed)).mono_peak (hS ▸ hfp)).rename
       (rMultiResizeMap_injective r d)
     have hdelta := packedWords_succ_le (S := S) hC
-    have hstep : 4 * C + 3 * d + 69 ≤ K := rMultiStep_ge C maxBits
-    refine (hsu.seq_eq (hsh.seq (T₂ := 2) fun _ hgz => ?_)).mono (by omega) fun _ => id
+    have hstep : 4 * C + 3 * d + 69 ≤ multiStepFactor C maxBits := rMultiStep_ge C maxBits
+    refine (rMulti_clear_step (hsu.seq_eq (hsh.seq (T₂ := 2) fun _ hgz => ?_))).mono
+      (show _ ≤ K * 1 by dsimp only [K, rMultiStepFactor, d] at hstep ⊢; omega) fun _ => id
     rcases hgz with ⟨gz, ⟨hgzb, hgzfr, _, _, _, hpack, hgzm⟩, rfl⟩
     have hpack' : PackedMem base S w₁ w₂ (clear x.mem S 1) gz.mem :=
       packedMem_congr_src hpack fun a ha => (clear_of_not_owns (by wram_omega)).symm
@@ -1706,53 +2120,48 @@ private theorem compileRCodeMulti_exec_aux {isExact : Bool} {C r base S_peak w�
           (hS ▸ hgzfr) hw₂ hfit', hgzm⟩
   | seq _ _ ih₁ ih₂ =>
     simp only [rMaxConstBits, Nat.max_le] at hbits
-    exact ⟨fun tgt hr => ((ih₁ hbits.1).1
-      tgt hr).seq (fun u ⟨x₁, hq, hru, hm₁⟩ =>
-      ((ih₂ x₁ hq hbits.2).1 u hru).mono
-        le_rfl fun _ ⟨x₂, hp, hry, hm₂⟩ => ⟨x₂, hp, hry, fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩)
+    exact ⟨fun tgt hr => ((ih₁ hbits.1).1 tgt hr).seq (fun u ⟨x₁, hq, hru, hsu, hm₁⟩ =>
+      ((ih₂ x₁ hq hbits.2).1 u hru).mono le_rfl fun _ ⟨x₂, hp, hry, hsy, hm₂⟩ =>
+        ⟨x₂, hp, hry, fun ht => hsy (hsu ht), fun a ha => (hm₂ a ha).trans (hm₁ a ha)⟩)
       |>.mono (by rw [Nat.mul_add]) fun _ h => h, fun b _ _ h => by cases b <;> cases h⟩
   | branch_pos hc hbr ih =>
     simp only [rMaxConstBits, Nat.max_le] at hbits
-    exact ⟨fun _ hr => rMulti_branch_exec hw₂ (k := 1) (by omega) _ hbr.frontier_le hr
-      fun u hru h1 hiff => .branch_pos ((rMulti_flag_holds h1 hiff).mpr hc)
-        ((ih hbits.1).1 u hru),
+    exact ⟨fun _ hr => rMulti_branch_exec true hw₂ _ hbr.frontier_le hr hc (ih hbits.1).1,
       fun b _ _ h => by cases b <;> cases h⟩
   | branch_neg hc hbr ih =>
     simp only [rMaxConstBits, Nat.max_le] at hbits
-    exact ⟨fun _ hr => rMulti_branch_exec hw₂ (k := 2) (by omega) _ hbr.frontier_le hr
-      fun u hru h1 hiff => .branch_neg (mt (rMulti_flag_holds h1 hiff).mp hc)
-        ((ih hbits.2).1 u hru),
+    exact ⟨fun _ hr => rMulti_branch_exec false hw₂ _ hbr.frontier_le hr hc (ih hbits.2).1,
       fun b _ _ h => by cases b <;> cases h⟩
   | @loop_exit t body x Q hL hc hp =>
-    exact rMulti_loop_wrap hw₂ false t body (by omega) hL fun _ hr h1 hiff =>
-      ⟨2, by omega, .loop_exit (hr.frontier_eq ▸ hleLp _ hL)
-        (mt (rMulti_flag_holds h1 hiff).mp hc) ⟨x, hp, hr, fun _ _ => rfl⟩⟩
+    exact rMulti_loop_wrap hw₂ false t body (by omega) hL fun _ hsy =>
+      ⟨2, by omega, .loop_exit (hsy.1.frontier_eq ▸ hleLp _ hL)
+        (mt (rMulti_flag_holds hsy.2.1 hsy.2.2.1).mp hc) ⟨x, hp, hsy, fun _ _ => rfl⟩⟩
   | @loopUntil_exit t body x Q hL hc hp =>
-    exact rMulti_loop_wrap hw₂ true t body (by omega) hL fun _ hr h1 hiff =>
-      ⟨1, by omega, .loopUntil_exit (hr.frontier_eq ▸ hleLp _ hL)
-        ((rMulti_flag_holds h1 hiff).mpr hc) ⟨x, hp, hr, fun _ _ => rfl⟩⟩
+    exact rMulti_loop_wrap hw₂ true t body (by omega) hL fun _ hsy =>
+      ⟨1, by omega, .loopUntil_exit (hsy.1.frontier_eq ▸ hleLp _ hL)
+        ((rMulti_flag_holds hsy.2.1 hsy.2.2.1).mpr hc) ⟨x, hp, hsy, fun _ _ => rfl⟩⟩
   | @loop_iter t body _ _ _ _ _ hc hb hl ihb ihl =>
     exact rMulti_loop_iter hw₂ false t body hb.frontier_le
       (fun x₁ hq => rdemonic_loopMode_pos false (hl x₁ hq)) (fun x₁ hq => (hl x₁ hq).frontier_le)
       (ihb hbits).1 (fun x₁ hq => (ihl x₁ hq hbits).2 false t body rfl)
-      fun h1 hiff => .loop_iter ((rMulti_flag_holds h1 hiff).mpr hc)
+      fun hsy => .loop_iter ((rMulti_flag_holds hsy.2.1 hsy.2.2.1).mpr hc)
   | @loopUntil_iter t body _ _ _ _ _ hc hb hl ihb ihl =>
     exact rMulti_loop_iter hw₂ true t body hb.frontier_le
       (fun x₁ hq => rdemonic_loopMode_pos true (hl x₁ hq)) (fun x₁ hq => (hl x₁ hq).frontier_le)
       (ihb hbits).1 (fun x₁ hq => (ihl x₁ hq hbits).2 true t body rfl)
-      fun h1 hiff => .loopUntil_iter (mt (rMulti_flag_holds h1 hiff).mp hc)
+      fun hsy => .loopUntil_iter (mt (rMulti_flag_holds hsy.2.1 hsy.2.2.1).mp hc)
   | mono _ hT hPQ ih =>
     have hmul : K * _ ≤ K * _ := Nat.mul_le_mul_left K hT
-    exact ⟨fun tgt hr => ((ih hbits).1 tgt hr).mono hmul fun _ ⟨x', hq, hrx, hm⟩ =>
-        ⟨x', hPQ x' hq, hrx, hm⟩,
-      fun isU t body heq tgt hr h1 hiff =>
-        let ⟨m, hm, he⟩ := (ih hbits).2 isU t body heq tgt hr h1 hiff
-        ⟨m, le_trans hm hmul, he.mono le_rfl fun _ ⟨x', hq, hrx, hmem⟩ =>
-          ⟨x', hPQ x' hq, hrx, hmem⟩⟩⟩
+    exact ⟨fun tgt hr => ((ih hbits).1 tgt hr).mono hmul fun _ ⟨x', hq, hrx, hs, hm⟩ =>
+        ⟨x', hPQ x' hq, hrx, hs, hm⟩,
+      fun isU t body heq tgt hsy =>
+        let ⟨m, hm, he⟩ := (ih hbits).2 isU t body heq tgt hsy
+        ⟨m, le_trans hm hmul, he.mono le_rfl fun _ ⟨x', hq, hsy', hmem⟩ =>
+          ⟨x', hPQ x' hq, hsy', hmem⟩⟩⟩
 
 /-- Demonic frontier-bounded simulation of `compileRCodeMultiWithRand` for `2 ≤ w₂` and
-`w₁ ≤ C * w₂`, preserving exact live frontier `base + packedWords src'.frontier w₁ w₂` and peak
-frontier `base + packedWords S_peak w₁ w₂`. -/
+`w₁ ≤ C * w₂`, preserving exact live frontier `base + packedWords src'.frontier w₁ w₂`, peak
+frontier `base + packedWords S_peak w₁ w₂`, and zeroed scratch/flag registers. -/
 theorem compileRCodeMultiWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T : ℕ}
     (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C)))
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
@@ -1761,14 +2170,15 @@ theorem compileRCodeMultiWithRand_exec {isExact : Bool} {C r base S_peak w₁ w�
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src tgt) (h : RDemonicExec w₁ S_peak c src T P) :
     RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
       (compileRCodeMultiWithRand isExact C compileRand c) tgt
-      (multiStepFactor C (rMaxConstBits c) * T)
+      (rMultiStepFactor C (rMaxConstBits c) * T)
       fun y => ∃ src', P src' ∧ RMultiRel r (3 * C) base w₁ w₂ src' y ∧
+        (RMultiScratchZero r (3 * C) tgt → RMultiScratchZero r (3 * C) y) ∧
         ∀ addr < base, y.mem addr = tgt.mem addr :=
   (compileRCodeMulti_exec_aux compileRand hw₂ hC hfitEnd le_rfl h).1 tgt hrel
 
 /-- Synced-loop demonic simulation of `compileRCodeMultiWithRand` when the loop-header condition
-flag is already loaded in `multiCondReg` / `multiOneReg`, saving the initial `6 * (3 * C) + 5`
-condition-evaluation steps. -/
+flag is already normalized in `multiCondReg` / `multiOneReg` with zeroed working scratch, saving the
+initial `rMultiCondClean` and trailing `clearRMultiFlags` steps (`13 * (3 * C) + 24` total). -/
 theorem compileRCodeMultiWithRand_exec_loop {isExact : Bool} {C r base S_peak w₁ w₂ T : ℕ}
     (compileRand : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C)))
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
@@ -1776,21 +2186,31 @@ theorem compileRCodeMultiWithRand_exec_loop {isExact : Bool} {C r base S_peak w�
     {src : RData r} {tgt : RData (rMultiRegs r (3 * C))} {P : RData r → Prop}
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src tgt)
     (h1 : tgt.regs (Fin.castAdd 1 (multiOneReg r (3 * C))) = 1)
-    (hiff : tgt.regs (Fin.castAdd 1 (multiCondReg r (3 * C))) = 1 ↔ t.Holds src.toData)
+    (hc : tgt.regs (Fin.castAdd 1 (multiCondReg r (3 * C))) = if t.Holds src.toData then 1 else 0)
+    (hwork : RMultiWorkZero r (3 * C) tgt)
     (h : RDemonicExec w₁ S_peak (if isUntil then .loopUntil t body else .loop t body) src T P) :
     let d := 3 * C
-    let flag : Cond (rMultiRegs r d) :=
-      .eq (Fin.castAdd 1 (multiCondReg r d)) (Fin.castAdd 1 (multiOneReg r d))
-    let step := RCode.seq (compileRCodeMultiWithRand isExact C compileRand body)
-      ((RCode.ofCode (compileCondMulti r d t)).rename (Fin.castAdd 1))
-    ∃ m, m + (6 * d + 5) ≤ multiStepFactor C (rMaxConstBits body) * T ∧
+    let step := RCode.seq (clearRMultiFlags r d)
+      (.seq (compileRCodeMultiWithRand isExact C compileRand body) (rMultiCondClean r d t))
+    ∃ m, m + (13 * d + 24) ≤ rMultiStepFactor C (rMaxConstBits body) * T ∧
       RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
-        (if isUntil then .loopUntil flag step else .loop flag step) tgt m
+        (if isUntil then .loopUntil (rMultiFlag r d) step else .loop (rMultiFlag r d) step) tgt m
         fun y => ∃ src', P src' ∧ RMultiRel r d base w₁ w₂ src' y ∧
-          ∀ addr < base, y.mem addr = tgt.mem addr :=
-  (compileRCodeMulti_exec_aux compileRand hw₂ hC hfitEnd
-    (by cases isUntil <;> exact le_rfl) h).2 isUntil t body (by cases isUntil <;> rfl) tgt hrel h1
-    hiff
+          y.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
+          y.regs (Fin.castAdd 1 (multiCondReg r d)) = (if t.Holds src'.toData then 1 else 0) ∧
+          RMultiWorkZero r d y ∧ ∀ addr < base, y.mem addr = tgt.mem addr :=
+  by
+    cases isUntil
+    · obtain ⟨m, hm, he⟩ :=
+        (compileRCodeMulti_exec_aux (c := .loop t body) (maxBits := rMaxConstBits body)
+          compileRand hw₂ hC hfitEnd le_rfl h).2 false t body rfl tgt ⟨hrel, h1, hc, hwork⟩
+      exact ⟨m, hm, he.mono le_rfl fun _ ⟨s', hp, ⟨hr, h1', hc', hw'⟩, hm'⟩ =>
+        ⟨s', hp, hr, h1', hc', hw', hm'⟩⟩
+    · obtain ⟨m, hm, he⟩ :=
+        (compileRCodeMulti_exec_aux (c := .loopUntil t body) (maxBits := rMaxConstBits body)
+          compileRand hw₂ hC hfitEnd le_rfl h).2 true t body rfl tgt ⟨hrel, h1, hc, hwork⟩
+      exact ⟨m, hm, he.mono le_rfl fun _ ⟨s', hp, ⟨hr, h1', hc', hw'⟩, hm'⟩ =>
+        ⟨s', hp, hr, h1', hc', hw', hm'⟩⟩
 
 /-- Runtime-dispatched bidirectional resizable compiler accepting custom `RCode.rand` handlers.
 Register layout appends one frontier register `S` and two single-path resize scratch lanes after
@@ -1844,8 +2264,244 @@ theorem rBidirSingleMap_injective (r C : ℕ) : Function.Injective (rBidirSingle
   · have hv := congrArg Fin.val h
     exact Fin.ext (by dsimp only at hv; omega)
 
-/-- Runtime-dispatched bidirectional resizable compiler reading `w₂` via `Op.exactWidth` and
-routing `w₁ ≤ w₂` to `compileRCodeSingleWithRand` and `w₂ < w₁` to `compileRCodeMultiWithRand`. -/
+/-- All non-persistent registers of `rBidirRegs r C` (outside the multi-limb register bank,
+`base`, `w₁`, and the shared frontier register `bidirRegs r C`) are zero. -/
+@[expose] def RBidirScratchZero (r C : ℕ) (tgt : RData (rBidirRegs r C)) : Prop :=
+  ∀ j : Fin (rBidirRegs r C), r * (3 * C) + 2 ≤ j.val → j.val ≠ bidirRegs r C → tgt.regs j = 0
+
+private def rBidirScratchList (r C : ℕ) : List (Fin (rBidirRegs r C)) :=
+  let d := 3 * C
+  List.ofFn (fun k : Fin (r + 7 * d + 16) =>
+    ⟨r * d + 2 + k.val,
+      by dsimp [rBidirRegs, bidirRegs, multiRegs, multiScratchCount, d]; omega⟩) ++
+  [⟨bidirRegs r C + 1, by dsimp [rBidirRegs]; omega⟩,
+   ⟨bidirRegs r C + 2, by dsimp [rBidirRegs]; omega⟩]
+
+/-- Register-only gadget zeroing all `r + 7 * (3 * C) + 18` non-persistent registers in
+`rBidirRegs r C`. -/
+def clearRBidirScratch (r C : ℕ) : RCode .exact (rBidirRegs r C) :=
+  RCode.ofCode (clearCode (rBidirScratchList r C))
+
+/-- One-time dispatch, register-file conversion, and canonical scratch-clearing overhead of
+`compileRCodeWithRand`. -/
+@[expose] def rBidirOverhead (r C w₁ w₂ : ℕ) : ℕ :=
+  let d := 3 * C
+  if w₁ ≤ w₂ then r * (13 * d + 25) + r + 7 * d + 33 else r + 7 * d + 20
+
+/-- Canonical bidirectional resizable state representing `src : RData r` with zeroed non-persistent
+registers and prefix memory `bgMem` strictly below `base`. -/
+@[expose] def rBidirEncode (r C base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ) (src : RData r) :
+    RData (rBidirRegs r C) where
+  regs j :=
+    if j.val = bidirRegs r C then src.frontier
+    else multiEncodeRegs r (3 * C) base w₁ w₂ src.regs j.val
+  mem := packedRMem base w₁ w₂ bgMem src
+  frontier := base + packedWords src.frontier w₁ w₂
+
+/-- Execute `clearRBidirScratch r C` in `r + 7 * (3 * C) + 18` steps, establishing full
+word-boundedness and zeroing every non-persistent register while preserving `RMultiRel` and
+memory. -/
+theorem clearRBidirScratch_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
+    {x : RData (rBidirRegs r C)} (hL : x.frontier ≤ Lp)
+    (hrel : RMultiRel r (3 * C) base w₁ w₂ src (x.comap (rBidirMultiMap r C))) :
+    ∃ y : RData (rBidirRegs r C),
+      RDemonicExec w₂ Lp (clearRBidirScratch r C) x (r + 7 * (3 * C) + 18) (· = y) ∧
+      y.Bounded w₂ ∧ RMultiRel r (3 * C) base w₁ w₂ src (y.comap (rBidirMultiMap r C)) ∧
+      RBidirScratchZero r C y ∧ y.mem = x.mem := by
+  let d := 3 * C
+  let ds := rBidirScratchList r C
+  obtain ⟨yd, hyd, hy0, hym, hyf⟩ := exec_clearCode (w := w₂) ds x.toData
+  let y : RData (rBidirRegs r C) := ⟨yd.regs, yd.mem, x.frontier⟩
+  have hy := RDemonicExec.of_execWithin_regOnly hL (isRegOnly_clearCode ds) hyd
+  have hkeep (j : Fin (rBidirRegs r C)) (hj : j.val < r * d + 2 ∨ j.val = bidirRegs r C) :
+      y.regs j = x.regs j := hyf j fun hm => by
+    simp only [ds, rBidirScratchList, List.mem_append, List.mem_ofFn, List.mem_cons,
+      List.not_mem_nil, or_false] at hm
+    rcases hm with ⟨k, rfl⟩ | rfl | rfl <;> wram_omega
+  have hmem_scr (j : Fin (rBidirRegs r C)) (hlo : r * d + 2 ≤ j.val) (hne : j.val ≠ bidirRegs r C) :
+      j ∈ ds := by
+    have hj := j.isLt
+    simp only [ds, rBidirScratchList, List.mem_append, List.mem_ofFn, List.mem_cons,
+      List.not_mem_nil, or_false]
+    by_cases hlt : j.val < bidirRegs r C
+    · exact .inl ⟨⟨j.val - (r * d + 2), by
+        dsimp only [bidirRegs, multiRegs, multiScratchCount, d] at hlt ⊢; omega⟩,
+        Fin.ext (by dsimp only [Fin.val_mk, d] at hlo ⊢; omega)⟩
+    · dsimp only [rBidirRegs] at hj
+      by_cases h1 : j.val = bidirRegs r C + 1
+      · exact .inr (.inl (Fin.ext h1))
+      · exact .inr (.inr (Fin.ext (by dsimp only [Fin.val_mk]; omega)))
+  have hyb : y.Bounded w₂ := ⟨⟨fun j => by
+    change Fits w₂ (y.regs j)
+    by_cases h1 : j.val < r * d + 2
+    · have hjlt : j.val < multiRegs r d := by dsimp only [multiRegs, multiScratchCount]; omega
+      rw [hkeep j (.inl h1)]
+      simpa [RData.comap, rBidirMultiMap, hjlt, d] using
+        hrel.tgt_bounded.regs_fits ⟨j.val, Nat.lt_succ_of_lt hjlt⟩
+    · by_cases h2 : j.val = bidirRegs r C
+      · rw [hkeep j (.inr h2)]
+        have hj : rBidirMultiMap r C (rMultiSizeReg r d) = j :=
+          Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg, h2, d])
+        exact hj ▸ hrel.tgt_bounded.regs_fits (rMultiSizeReg r d)
+      · change Fits w₂ (yd.regs j)
+        exact (hy0 j (hmem_scr j (by omega) h2)).symm ▸ fits_zero w₂,
+    fun a => (congrFun hym a).symm ▸ hrel.tgt_bounded.mem_fits a⟩,
+    hrel.tgt_bounded.frontier_fits,
+    fun a ha => (congrFun hym a).trans (hrel.tgt_bounded.zero_above ha)⟩
+  refine ⟨y, by simpa [clearRBidirScratch, ds, rBidirScratchList, d] using hy, hyb,
+    ⟨hrel.src_bounded, hyb.comap _, multiRel_frame_ge hrel.data_rel (hyb.1.comap _)
+      (fun j hj => hkeep (rBidirMultiMap r C (Fin.castAdd 1 j))
+        (.inl (by simpa [rBidirMultiMap, d, j.isLt] using hj))) hym,
+      hrel.frontier_eq,
+      (hkeep (rBidirMultiMap r C (rMultiSizeReg r d)) (.inr (by
+        simp only [rBidirMultiMap, rMultiSizeReg, d, Fin.val_last, lt_self_iff_false,
+          ↓reduceDIte]))).trans
+        hrel.size_eq⟩,
+    fun j hlo hne => hy0 j (hmem_scr j hlo hne), hym⟩
+
+private theorem rBidirScratchZero_multi {r C : ℕ} {y : RData (rBidirRegs r C)}
+    (hscr : RBidirScratchZero r C y) :
+    RMultiScratchZero r (3 * C) (y.comap (rBidirMultiMap r C)) := by
+  have hof (k : Fin (rMultiRegs r (3 * C))) (hlo : r * (3 * C) + 2 ≤ k.val)
+      (hlt : k.val < multiRegs r (3 * C)) : (y.comap (rBidirMultiMap r C)).regs k = 0 :=
+    hscr _ (by simp [rBidirMultiMap, hlt, hlo])
+      (by simp [rBidirMultiMap, hlt, bidirRegs]; omega)
+  exact ⟨hof _ (by dsimp [multiCondReg]; omega)
+      (by dsimp [multiCondReg, multiRegs, multiScratchCount]; omega),
+    hof _ (by dsimp [multiOneReg]; omega)
+      (by dsimp [multiOneReg, multiRegs, multiScratchCount]; omega),
+    fun k => hof _ (by dsimp [multiScratch]; omega)
+      (by dsimp [multiScratch, multiRegs, multiScratchCount]; omega)⟩
+
+private theorem rBidirScratchZero_extend_multi {r C : ℕ} {mv : RData (rMultiRegs r (3 * C))}
+    {t2 : RData (rBidirRegs r C)} (hs : RMultiScratchZero r (3 * C) mv)
+    (hscr2 : RBidirScratchZero r C t2) :
+    RBidirScratchZero r C (mv.extend (rBidirMultiMap r C) t2) := by
+  intro j hlo hne
+  by_cases hj : j.val < multiRegs r (3 * C)
+  · have hk : rBidirMultiMap r C ⟨j.val, Nat.lt_succ_of_lt hj⟩ = j := by
+      apply Fin.ext
+      dsimp [rBidirMultiMap]
+      simp only [hj, ↓reduceIte]
+    rw [← hk, RData.extend_regs_apply (rBidirMultiMap_injective r C)]
+    by_cases hc : j.val = r * (3 * C) + 2
+    · exact (congrArg mv.regs (Fin.ext (by simpa [multiCondReg] using hc))).trans hs.1
+    · by_cases ho : j.val = r * (3 * C) + 3
+      · exact (congrArg mv.regs (Fin.ext (by simpa [multiOneReg] using ho))).trans hs.2.1
+      · exact (congrArg mv.regs (Fin.ext (by dsimp [multiScratch]; omega))).trans
+          (hs.2.2 ⟨j.val - (r * (3 * C) + 4), by
+            dsimp [multiRegs, multiScratchCount] at hj ⊢; omega⟩)
+  · rw [RData.extend_regs_of_forall_ne _ _ _ fun k hk => by
+      have hv := congrArg Fin.val hk
+      dsimp only [rBidirMultiMap] at hv
+      split_ifs at hv <;> simp only at hv <;> omega]
+    exact hscr2 j hlo hne
+
+/-- Any `RMultiRel` state in `rBidirRegs r C` with zeroed non-persistent registers equals
+`rBidirEncode`. -/
+theorem rBidirRel_eq_encode {r C base w₁ w₂ : ℕ} {bgMem : ℕ → ℕ} {src : RData r}
+    {y : RData (rBidirRegs r C)} (hw₂ : 0 < w₂)
+    (hrel : RMultiRel r (3 * C) base w₁ w₂ src (y.comap (rBidirMultiMap r C)))
+    (hscr : RBidirScratchZero r C y) (hpre : ∀ a < base, y.mem a = bgMem a) :
+    y = rBidirEncode r C base w₁ w₂ bgMem src := by
+  have hms := rBidirScratchZero_multi hscr
+  have hm := rMultiRel_eq_encodeWith (cVal := 0) (oVal := 0) hw₂ hrel hms.2.2 hms.1 hms.2.1 hpre
+  have hmem : y.mem = packedRMem base w₁ w₂ bgMem src := congrArg RData.mem hm
+  refine RData.ext (funext fun j => ?_) hmem hrel.frontier_eq
+  dsimp only [rBidirEncode]
+  by_cases h1 : j.val < r * (3 * C) + 2
+  · have hjlt : j.val < multiRegs r (3 * C) := by wram_omega
+    have h := congrArg (fun u => u.regs ⟨j.val, Nat.lt_succ_of_lt hjlt⟩) hm
+    dsimp only [RData.comap_regs, Function.comp_apply, rBidirMultiMap, rMultiEncodeWith] at h
+    simp only [hjlt, ↓reduceDIte, show j.val ≠ r * (3 * C) + 2 by omega,
+      show j.val ≠ r * (3 * C) + 3 by omega, show j.val ≠ multiRegs r (3 * C) by omega,
+      show j.val ≠ bidirRegs r C by dsimp [bidirRegs]; omega, ↓reduceIte] at h ⊢
+    exact h
+  · by_cases hsz : j.val = bidirRegs r C
+    · have h := (congrArg (fun u => u.regs (rMultiSizeReg r (3 * C))) hm).trans
+        (rMultiEncodeWith_size r (3 * C) base w₁ w₂ 0 0 bgMem src)
+      have hjb : rBidirMultiMap r C (rMultiSizeReg r (3 * C)) = j := Fin.ext (by
+        simp [rBidirMultiMap, rMultiSizeReg, hsz])
+      simpa only [RData.comap_regs, Function.comp_apply, hjb, hsz, ↓reduceIte] using h
+    · simp only [hsz, multiEncodeRegs, show ¬j.val < r * (3 * C) by omega,
+        show j.val ≠ r * (3 * C) by omega, show j.val ≠ r * (3 * C) + 1 by omega,
+        ↓reduceDIte, ↓reduceIte]
+      exact hscr j (by omega) hsz
+
+/-- `rBidirEncode` restricts along `rBidirMultiMap` to `rMultiEncode`. -/
+theorem rBidirEncode_comap_multi (r C base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ) (src : RData r) :
+    (rBidirEncode r C base w₁ w₂ bgMem src).comap (rBidirMultiMap r C) =
+      rMultiEncode r (3 * C) base w₁ w₂ bgMem src := by
+  refine RData.ext (funext fun j => ?_) rfl rfl
+  by_cases hlt : j.val < multiRegs r (3 * C)
+  · dsimp only [RData.comap_regs, Function.comp_apply, rBidirEncode, rMultiEncode, rMultiEncodeWith,
+      rBidirMultiMap]
+    simp only [hlt, ↓reduceDIte, show j.val ≠ multiRegs r (3 * C) by omega,
+      show j.val ≠ bidirRegs r C by dsimp [bidirRegs]; omega, ↓reduceIte]
+    split_ifs with h2 h3
+    · simp [multiEncodeRegs, h2]
+    · simp [multiEncodeRegs, h3]
+    · rfl
+  · have hj : j = rMultiSizeReg r (3 * C) :=
+      Fin.ext (by have := j.isLt; dsimp [rMultiRegs] at *; omega)
+    subst hj
+    rw [rMultiEncodeWith_size]
+    simp [rBidirEncode, rBidirMultiMap, rMultiSizeReg]
+
+/-- Extending `rMultiEncode y` over `rBidirEncode src` yields `rBidirEncode y`. -/
+theorem rBidirEncode_extend_multi (r C base w₁ w₂ : ℕ) (bgMem : ℕ → ℕ) (src y : RData r) :
+    (rMultiEncode r (3 * C) base w₁ w₂ bgMem y).extend (rBidirMultiMap r C)
+      (rBidirEncode r C base w₁ w₂ bgMem src) = rBidirEncode r C base w₁ w₂ bgMem y := by
+  refine RData.ext (funext fun j => ?_) rfl rfl
+  by_cases hm : ∃ k, rBidirMultiMap r C k = j
+  · obtain ⟨k, rfl⟩ := hm
+    rw [RData.extend_regs_apply (rBidirMultiMap_injective r C)]
+    exact (congrArg (fun u => u.regs k) (rBidirEncode_comap_multi r C base w₁ w₂ bgMem y)).symm
+  · rw [RData.extend_regs_of_forall_ne _ _ _ fun k hk => hm ⟨k, hk⟩]
+    have hj1 : ¬j.val < multiRegs r (3 * C) := fun hlt =>
+      hm ⟨⟨j.val, Nat.lt_succ_of_lt hlt⟩, Fin.ext (by simp [rBidirMultiMap, hlt])⟩
+    have hj2 : j.val ≠ bidirRegs r C := fun heq =>
+      hm ⟨rMultiSizeReg r (3 * C), Fin.ext (by simp [rBidirMultiMap, heq])⟩
+    simp [rBidirEncode, multiEncodeRegs, hj2,
+      show ¬j.val < r * (3 * C) by dsimp [multiRegs, multiScratchCount] at hj1; omega,
+      show j.val ≠ r * (3 * C) by dsimp [multiRegs, multiScratchCount] at hj1; omega,
+      show j.val ≠ r * (3 * C) + 1 by dsimp [multiRegs, multiScratchCount] at hj1; omega]
+
+/-- `rBidirEncode` satisfies `Bounded w₂`, `RMultiRel`, `RBidirScratchZero`, and preserves `bgMem`
+strictly below `base`. -/
+theorem rBidirEncode_spec {r C base w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hw₁ : Fits w₂ w₁) {bgMem : ℕ → ℕ} (hbg : ∀ a < base, Fits w₂ (bgMem a))
+    {src : RData r} (hsrc : src.Bounded w₁)
+    (hfr : Fits w₂ (base + packedWords src.frontier w₁ w₂)) :
+    let e := rBidirEncode r C base w₁ w₂ bgMem src
+    e.Bounded w₂ ∧ RMultiRel r (3 * C) base w₁ w₂ src (e.comap (rBidirMultiMap r C)) ∧
+      RBidirScratchZero r C e ∧ ∀ a < base, e.mem a = bgMem a := by
+  have hbase : Fits w₂ base := hfr.of_le le_self_add
+  obtain ⟨hp, hmf, hpre, hhi⟩ :=
+    packedRMem_spec (base := base) (w₁ := w₁) (w₂ := w₂) (bgMem := bgMem) (by omega)
+      fun i _ => hsrc.mem_fits i
+  have hbd : (rBidirEncode r C base w₁ w₂ bgMem src).Bounded w₂ :=
+    ⟨⟨fun j => by
+        change Fits w₂ ((rBidirEncode r C base w₁ w₂ bgMem src).regs j)
+        dsimp only [rBidirEncode]
+        split_ifs
+        · exact fits_frontier_w₂ (by omega) hfr le_rfl hsrc.frontier_fits
+        · exact multiEncodeRegs_fits hbase hw₁ src.regs j.val,
+      hmf hbg⟩, hfr, hhi⟩
+  refine ⟨hbd, ⟨hsrc, hbd.comap _, multiEncodeRegs_multiRel
+      (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)) (hbd.1.comap _) hsrc.regs_fits
+      (fun j hj => by
+        have hlt := j.isLt
+        simp [RData.comap, rBidirMultiMap, hlt, rBidirEncode,
+          show j.val ≠ bidirRegs r C by dsimp [bidirRegs]; omega]) hp,
+      rfl, by simp [rBidirEncode, rBidirMultiMap, rMultiSizeReg]⟩,
+    fun j hlo hne => by
+      simp [rBidirEncode, multiEncodeRegs, hne, show ¬j.val < r * (3 * C) by omega,
+        show j.val ≠ r * (3 * C) by omega, show j.val ≠ r * (3 * C) + 1 by omega], hpre⟩
+
+/-- Runtime-dispatched bidirectional resizable compiler reading `w₂` via `Op.exactWidth`, routing
+`w₁ ≤ w₂` to `compileRCodeSingleWithRand` and `w₂ < w₁` to `compileRCodeMultiWithRand`, and zeroing
+all non-persistent registers on both branches. -/
 def compileRCodeWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
     (randSingle : Fin r → Fin r → RCode .exact (rSingleRegs r))
     (randMulti : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C)))
@@ -1855,10 +2511,13 @@ def compileRCodeWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
   .branch (.lt (Fin.castAdd 3 (Fin.castAdd r
         (multiScratch r (3 * C) ⟨0, by dsimp [multiScratchCount]; omega⟩)))
       (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r (3 * C)))))
-    ((compileRCodeMultiWithRand isExact C randMulti c).rename (rBidirMultiMap r C))
+    (.seq (clearRBidirScratch r C)
+      ((compileRCodeMultiWithRand isExact C randMulti c).rename (rBidirMultiMap r C)))
     (.seq ((RCode.ofCode (unpackAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) <|
+      .seq ((clearRSingleScratch r).rename (rBidirSingleMap r C)) <|
       .seq ((compileRCodeSingleWithRand isExact randSingle c).rename (rBidirSingleMap r C)) <|
-      (RCode.ofCode (packAllRegsCode r (3 * C))).rename (Fin.castAdd 3))
+      .seq ((RCode.ofCode (packAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) <|
+      clearRBidirScratch r C)
 
 /-- Unfolding equation exposing the runtime dispatch body of `compileRCodeWithRand` for
 plain-import module clients. -/
@@ -1872,10 +2531,13 @@ theorem compileRCodeWithRand_def (isExact : Bool) (C : ℕ) {r : ℕ}
         (.branch (.lt (Fin.castAdd 3 (Fin.castAdd r
             (multiScratch r (3 * C) ⟨0, by dsimp [multiScratchCount]; omega⟩)))
           (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r (3 * C)))))
-        ((compileRCodeMultiWithRand isExact C randMulti c).rename (rBidirMultiMap r C))
+        (.seq (clearRBidirScratch r C)
+          ((compileRCodeMultiWithRand isExact C randMulti c).rename (rBidirMultiMap r C)))
         (.seq ((RCode.ofCode (unpackAllRegsCode r (3 * C))).rename (Fin.castAdd 3))
-          (.seq ((compileRCodeSingleWithRand isExact randSingle c).rename (rBidirSingleMap r C))
-            ((RCode.ofCode (packAllRegsCode r (3 * C))).rename (Fin.castAdd 3))))) := by
+          (.seq ((clearRSingleScratch r).rename (rBidirSingleMap r C))
+            (.seq ((compileRCodeSingleWithRand isExact randSingle c).rename (rBidirSingleMap r C))
+              (.seq ((RCode.ofCode (packAllRegsCode r (3 * C))).rename (Fin.castAdd 3))
+                (clearRBidirScratch r C)))))) := by
   unfold compileRCodeWithRand
   rfl
 
@@ -1888,172 +2550,276 @@ def compileRCode (isExact : Bool) (C : ℕ) {r : ℕ} (c : RCode (wordBasis isEx
 
 private theorem rBidir_lift_regOnly {r C w₂ Lp T : ℕ} {code : Code .exact (bidirRegs r C)}
     (hreg : IsRegOnlyCode code) {s : RData (rBidirRegs r C)} {d : Data (bidirRegs r C)}
-    (hsb : s.Bounded w₂) (hfr : s.frontier ≤ Lp)
+    (hfr : s.frontier ≤ Lp) (hfr_fit : Fits w₂ s.frontier)
+    (hzero : ∀ a, s.frontier ≤ a → s.mem a = 0)
     (hex : ExecWithin w₂ code (s.toData.comap (Fin.castAdd 3)) d T)
     (hdb : d.Bounded w₂) (hdm : d.mem = s.mem) :
     let u := RData.extend (Fin.castAdd 3) ⟨d.regs, d.mem, s.frontier⟩ s
     RDemonicExec w₂ Lp ((RCode.ofCode code).rename (Fin.castAdd 3)) s T (· = u) ∧
-      u.Bounded w₂ ∧
+      (u.comap (Fin.castAdd 3)).Bounded w₂ ∧
       u.regs ⟨bidirRegs r C, Nat.lt_add_of_pos_right (by decide)⟩ =
         s.regs ⟨bidirRegs r C, Nat.lt_add_of_pos_right (by decide)⟩ :=
   ⟨(RDemonicExec.of_execWithin_regOnly (L_peak := Lp) (x := s.comap (Fin.castAdd 3)) hfr hreg
     hex).rename_eq (Fin.castAdd_injective _ _),
-    rdata_bounded_extend_data (Fin.castAdd_injective _ _) hdb hsb fun a ha =>
-      (congrFun hdm a).trans (hsb.zero_above ha),
+    by
+      rw [RData.comap_extend (Fin.castAdd_injective _ _)]
+      exact ⟨hdb, hfr_fit, fun a ha => (congrFun hdm a).trans (hzero a ha)⟩,
     RData.extend_regs_of_forall_ne _ _ _ fun k hk => by fin_index⟩
 
+/-- Extending a `w₂`-bounded single-register state over a `rBidirRegs r C` state bounded on its
+`bidirRegs r C` prefix keeps that prefix `w₂`-bounded. -/
+private theorem rBidir_extend_single_bounded {r C w₂ : ℕ} {s : RData (rSingleRegs r)}
+    {u : RData (rBidirRegs r C)} (hs : s.Bounded w₂) (hu : (u.comap (Fin.castAdd 3)).Bounded w₂) :
+    ((s.extend (rBidirSingleMap r C) u).comap (Fin.castAdd 3)).Bounded w₂ := by
+  refine ⟨⟨fun q => ?_, hs.mem_fits⟩, hs.frontier_fits, fun _ => hs.zero_above⟩
+  change Fits w₂ ((s.extend (rBidirSingleMap r C) u).regs (Fin.castAdd 3 q))
+  by_cases hm : ∃ k, rBidirSingleMap r C k = Fin.castAdd 3 q
+  · obtain ⟨k, hk⟩ := hm
+    rw [← hk, RData.extend_regs_apply (rBidirSingleMap_injective r C)]
+    exact hs.regs_fits k
+  · rw [RData.extend_regs_of_forall_ne _ _ _ fun k h => hm ⟨k, h⟩]
+    exact hu.regs_fits q
+
 /-- Execute the leading `.exactWidth` probe into scratch slot 0 of `rBidirRegs r C`, preserving
-word-boundedness and `RMultiRel` and returning the equality witnesses for target width `w₂` and
-stored source width `w₁`. -/
+`RMultiRel` and returning the equality witnesses for target width `w₂` and stored source width
+`w₁`. -/
 theorem rBidir_exactWidth_exec {r C base w₁ w₂ Lp : ℕ} {src : RData r}
-    {tgt : RData (rBidirRegs r C)} (htb : tgt.Bounded w₂) (hfr0 : tgt.frontier ≤ Lp)
+    {tgt : RData (rBidirRegs r C)} (hfr0 : tgt.frontier ≤ Lp)
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src (tgt.comap (rBidirMultiMap r C))) :
     let d := 3 * C
     let wSlot := Fin.castAdd 3 (Fin.castAdd r (multiScratch r d ⟨0, by wram_omega⟩))
     let t₁ := tgt.set wSlot w₂
     RDemonicExec (B := .exact) w₂ Lp (.op (.exactWidth wSlot)) tgt 1 (· = t₁) ∧
-      t₁.Bounded w₂ ∧
       RMultiRel r d base w₁ w₂ src (t₁.comap (rBidirMultiMap r C)) ∧
       t₁.regs wSlot = w₂ ∧
       t₁.regs (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r d))) = w₁ := by
   intro d wSlot t₁
-  have ht₁b : t₁.Bounded w₂ := htb.set (fits_self w₂)
+  have ht₁cb : (t₁.comap (rBidirMultiMap r C)).Bounded w₂ :=
+    ⟨⟨fun k => by
+        change Fits w₂ (t₁.regs (rBidirMultiMap r C k))
+        by_cases hk : rBidirMultiMap r C k = wSlot
+        · simpa [t₁, hk] using fits_self w₂
+        · simpa [t₁, hk] using hrel.tgt_bounded.regs_fits k,
+      hrel.tgt_bounded.mem_fits⟩, hrel.tgt_bounded.frontier_fits,
+      fun _ => hrel.tgt_bounded.zero_above⟩
   have hrel₁ : RMultiRel r d base w₁ w₂ src (t₁.comap (rBidirMultiMap r C)) :=
-    rMultiRel_frame hrel (ht₁b.comap _)
+    rMultiRel_frame hrel ht₁cb
       (fun k hk => Function.update_of_ne (by
         fin_index [rBidirMultiMap, wSlot, multiScratch, d]) _ _)
       (Function.update_of_ne (by
         fin_index [rBidirMultiMap, rMultiSizeReg, wSlot, multiScratch, multiRegs,
           multiScratchCount, bidirRegs, d]) _ _) rfl rfl
   have hlt := (multiWidthReg r d).isLt
-  exact ⟨.op hfr0 (RData.put_of_fits (fits_self w₂)) rfl, ht₁b, hrel₁, by simp [t₁],
+  exact ⟨.op hfr0 (RData.put_of_fits (fits_self w₂)) rfl, hrel₁, by simp [t₁],
     (congrArg t₁.regs (Fin.ext (by simp [rBidirMultiMap, hlt, d]))).symm.trans
       hrel₁.data_rel.width_eq⟩
 
 /-- Unpack multi-word source registers in `rBidirRegs r C` into the single-word layout via
-`unpackAllRegsCode` when `w₁ ≤ w₂`, returning a lifted `RDemonicExec` step preserving memory and
-word-boundedness and establishing `RSingleRel`. -/
-theorem rBidir_unpackAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂)
-    {src : RData r} {t : RData (rBidirRegs r C)} (htb : t.Bounded w₂) (hfr : t.frontier ≤ Lp)
+`unpackAllRegsCode` when `w₁ ≤ w₂`, returning a lifted `RDemonicExec` step preserving memory,
+establishing word-boundedness on `bidirRegs r C`, `SingleRel`, and the logical frontier slot. -/
+private theorem rBidir_unpackAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂)
+    {src : RData r} {t : RData (rBidirRegs r C)} (hfr : t.frontier ≤ Lp)
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src (t.comap (rBidirMultiMap r C))) :
     ∃ u : RData (rBidirRegs r C),
       RDemonicExec w₂ Lp ((RCode.ofCode (unpackAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) t
         (r * (10 * (3 * C) + 17)) (· = u) ∧
-      u.Bounded w₂ ∧ u.mem = t.mem ∧
-      RSingleRel r base w₁ w₂ src (u.comap (rBidirSingleMap r C)) := by
+      (u.comap (Fin.castAdd 3)).Bounded w₂ ∧ u.mem = t.mem ∧
+      u.frontier = base + packedWords src.frontier w₁ w₂ ∧
+      SingleRel r base src.frontier w₁ w₂ src.toData
+        ((u.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3)) ∧
+      (u.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r) = src.frontier ∧
+      Fits w₂ ((u.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r)) := by
   have hdm1 : (t.comap (rBidirMultiMap r C)).toData.comap (Fin.castAdd 1) =
       (t.comap (Fin.castAdd 3)).toData.comap (Fin.castAdd r) :=
     Data.ext (funext fun k => congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, k.isLt]))) rfl
   obtain ⟨up, hup, hupb, hupm, huprel⟩ :=
-    unpackAllRegsCode_exec hw₂ hle (htb.1.comap (Fin.castAdd 3)) (hdm1 ▸ hrel.data_rel)
-  obtain ⟨hrup, hub, husz⟩ := rBidir_lift_regOnly (unpackAllRegsCode_isRegOnlyCode r (3 * C)) htb
-    hfr hup hupb hupm
+    unpackAllRegsCode_exec hw₂ hle (hdm1 ▸ hrel.data_rel)
+  obtain ⟨hrup, hub, husz⟩ := rBidir_lift_regOnly (unpackAllRegsCode_isRegOnlyCode r (3 * C))
+    hfr hrel.tgt_bounded.frontier_fits (fun _ => hrel.tgt_bounded.zero_above) hup hupb hupm
   set u := RData.extend (Fin.castAdd 3) ⟨up.regs, up.mem, t.frontier⟩ t
   have hsu_data : (u.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3) =
       up.comap (bidirSingleMap r C) :=
     Data.ext (funext fun k => (congrArg u.regs (Fin.ext (by simp [rBidirSingleMap, k.isLt]))).trans
       (RData.extend_regs_apply (Fin.castAdd_injective (bidirRegs r C) 3) _ _ _)) rfl
-  exact ⟨u, hrup, hub, hupm, hrel.src_bounded, hub.comap _, hsu_data ▸ huprel, hrel.frontier_eq,
+  have hsz_eq : (u.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r) =
+      (t.comap (rBidirMultiMap r C)).regs (rMultiSizeReg r (3 * C)) :=
     (congrArg u.regs (Fin.ext (by dsimp [rBidirSingleMap, rSingleSizeReg]; simp))).trans <|
-      husz.trans <| (congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).symm.trans
-        hrel.size_eq⟩
+      husz.trans (congrArg t.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).symm
+  exact ⟨u, hrup, hub, hupm, hrel.frontier_eq, hsu_data ▸ huprel, hsz_eq.trans hrel.size_eq,
+    hsz_eq ▸ hrel.tgt_bounded.regs_fits (rMultiSizeReg r (3 * C))⟩
 
 /-- Pack single-word source registers in `rBidirRegs r C` back into the multi-word layout via
-`packAllRegsCode`, returning a lifted `RDemonicExec` step preserving memory and word-boundedness
-and establishing `RMultiRel`. -/
-theorem rBidir_packAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    {src : RData r} {v : RData (rBidirRegs r C)} (hvb : v.Bounded w₂) (hfr : v.frontier ≤ Lp)
+`packAllRegsCode`, returning a lifted `RDemonicExec` step preserving memory and establishing
+`RMultiRel`. -/
+private theorem rBidir_packAllRegs_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    {src : RData r} {v : RData (rBidirRegs r C)} (hvb : (v.comap (Fin.castAdd 3)).Bounded w₂)
+    (hfr : v.frontier ≤ Lp)
     (hrel : RSingleRel r base w₁ w₂ src (v.comap (rBidirSingleMap r C))) :
     ∃ y : RData (rBidirRegs r C),
       RDemonicExec w₂ Lp ((RCode.ofCode (packAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) v
         (r * (3 * (3 * C) + 8)) (· = y) ∧
-      y.Bounded w₂ ∧ y.mem = v.mem ∧
+      y.mem = v.mem ∧
       RMultiRel r (3 * C) base w₁ w₂ src (y.comap (rBidirMultiMap r C)) := by
   have hdm : (v.comap (rBidirSingleMap r C)).toData.comap (Fin.castAdd 3) =
       (v.comap (Fin.castAdd 3)).toData.comap (bidirSingleMap r C) :=
     Data.ext (funext fun k => by simp [rBidirSingleMap, k.isLt]) rfl
   obtain ⟨pk, hpk, hpkb, hpkm, hpkrel⟩ :=
-    packAllRegsCode_exec hw₂ hC (hvb.1.comap (Fin.castAdd 3)) (hdm ▸ hrel.data_rel)
+    packAllRegsCode_exec hw₂ hC hvb.1 (hdm ▸ hrel.data_rel)
   obtain ⟨hrpk, hyb, hysz⟩ :=
-    rBidir_lift_regOnly (packAllRegsCode_isRegOnlyCode r (3 * C)) hvb hfr hpk hpkb hpkm
+    rBidir_lift_regOnly (packAllRegsCode_isRegOnlyCode r (3 * C)) hfr hvb.frontier_fits
+      (fun _ => hvb.zero_above) hpk hpkb hpkm
   set y := RData.extend (Fin.castAdd 3) ⟨pk.regs, pk.mem, v.frontier⟩ v
   have hpk_data : pk.comap (Fin.castAdd r) =
       (y.comap (rBidirMultiMap r C)).toData.comap (Fin.castAdd 1) :=
     Data.ext (funext fun k => ((congrArg y.regs (Fin.ext (by simp [rBidirMultiMap, k.isLt]))).trans
       (RData.extend_regs_apply (Fin.castAdd_injective (bidirRegs r C) 3) _ _ _)).symm) rfl
-  exact ⟨y, hrpk, hyb, hpkm, hrel.src_bounded, hyb.comap _, hpk_data ▸ hpkrel, hrel.frontier_eq,
+  have hsz : (y.comap (rBidirMultiMap r C)).regs (rMultiSizeReg r (3 * C)) =
+      (v.comap (rBidirSingleMap r C)).regs (rSingleSizeReg r) :=
     (congrArg y.regs (Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg]))).trans <|
-      hysz.trans <| (congrArg v.regs (Fin.ext (by
-        dsimp [rBidirSingleMap, rSingleSizeReg]; simp))).symm.trans hrel.size_eq⟩
+      hysz.trans (congrArg v.regs (Fin.ext (by simp [rBidirSingleMap]))).symm
+  have hymb : (y.comap (rBidirMultiMap r C)).Bounded w₂ :=
+    ⟨⟨fun k => by
+        by_cases hk : k.val < multiRegs r (3 * C)
+        · simpa [RData.comap, rBidirMultiMap, hk] using hyb.regs_fits (Fin.castAdd r ⟨k.val, hk⟩)
+        · have hk' : k = rMultiSizeReg r (3 * C) := Fin.ext (by
+            have := k.isLt
+            dsimp [rMultiRegs, rMultiSizeReg] at *
+            omega)
+          subst hk'
+          change Fits w₂ ((y.comap (rBidirMultiMap r C)).regs (rMultiSizeReg r (3 * C)))
+          exact hsz ▸ hrel.tgt_bounded.regs_fits (rSingleSizeReg r),
+      hyb.mem_fits⟩, hyb.frontier_fits, fun _ => hyb.zero_above⟩
+  exact ⟨y, hrpk, hpkm, hrel.src_bounded, hymb, hpk_data ▸ hpkrel, hrel.frontier_eq,
+    hsz.trans hrel.size_eq⟩
+
+/-- Unpack multi-word source registers in `rBidirRegs r C` into the single-word layout via
+`unpackAllRegsCode` and clear all twelve single-path scratch registers when `w₁ ≤ w₂`. -/
+theorem rBidir_unpackAndClear_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂)
+    {src : RData r} {t : RData (rBidirRegs r C)} (hfr : t.frontier ≤ Lp)
+    (hrel : RMultiRel r (3 * C) base w₁ w₂ src (t.comap (rBidirMultiMap r C))) :
+    ∃ u₀ u₁ : RData (rBidirRegs r C),
+      RDemonicExec w₂ Lp ((RCode.ofCode (unpackAllRegsCode r (3 * C))).rename (Fin.castAdd 3)) t
+        (r * (10 * (3 * C) + 17)) (· = u₀) ∧
+      RDemonicExec w₂ Lp ((clearRSingleScratch r).rename (rBidirSingleMap r C)) u₀ 12 (· = u₁) ∧
+      (u₁.comap (Fin.castAdd 3)).Bounded w₂ ∧ u₁.mem = t.mem ∧
+      RSingleRel r base w₁ w₂ src (u₁.comap (rBidirSingleMap r C)) ∧
+      RSingleScratchZero r (u₁.comap (rBidirSingleMap r C)) := by
+  obtain ⟨u, hrup, hub, hupm, hufr, hsu, husz, husz_fit⟩ :=
+    rBidir_unpackAllRegs_exec hw₂ hle hfr hrel
+  obtain ⟨uS, huSc, huSrel, huSscr, huSm⟩ := clearRSingleScratch_exec
+    (hufr.trans hrel.frontier_eq.symm ▸ hfr) hrel.src_bounded hsu hufr hub.frontier_fits
+    (fun _ => hub.zero_above) husz husz_fit
+  refine ⟨u, uS.extend (rBidirSingleMap r C) u, hrup,
+    huSc.rename_eq (rBidirSingleMap_injective r C),
+    rBidir_extend_single_bounded huSrel.tgt_bounded hub, huSm.trans hupm, ?_, ?_⟩
+  · rwa [RData.comap_extend (rBidirSingleMap_injective r C)]
+  · rwa [RData.comap_extend (rBidirSingleMap_injective r C)]
+
+/-- Pack single-word source registers in `rBidirRegs r C` back into the multi-word layout via
+`packAllRegsCode` and clear all non-persistent bidirectional scratch registers. -/
+theorem rBidir_packAndClear_exec {r C base w₁ w₂ Lp : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    {src : RData r} {s : RData (rSingleRegs r)} {u : RData (rBidirRegs r C)}
+    (hub : (u.comap (Fin.castAdd 3)).Bounded w₂) (hfr : s.frontier ≤ Lp)
+    (hrel : RSingleRel r base w₁ w₂ src s) :
+    ∃ y : RData (rBidirRegs r C),
+      RDemonicExec w₂ Lp
+        (.seq ((RCode.ofCode (packAllRegsCode r (3 * C))).rename (Fin.castAdd 3))
+          (clearRBidirScratch r C))
+        (s.extend (rBidirSingleMap r C) u)
+        (r * (3 * (3 * C) + 8) + (r + 7 * (3 * C) + 18)) (· = y) ∧
+      y.Bounded w₂ ∧ y.mem = s.mem ∧
+      RMultiRel r (3 * C) base w₁ w₂ src (y.comap (rBidirMultiMap r C)) ∧
+      RBidirScratchZero r C y := by
+  obtain ⟨yPk, hrpk, hpkm, hyrel⟩ := rBidir_packAllRegs_exec hw₂ hC
+    (rBidir_extend_single_bounded hrel.tgt_bounded hub) hfr
+    (by rwa [RData.comap_extend (rBidirSingleMap_injective r C)])
+  obtain ⟨yClr, hclr, hcb, hcrel, hcscr, hcm⟩ :=
+    clearRBidirScratch_exec (hyrel.frontier_eq.trans hrel.frontier_eq.symm ▸ hfr) hyrel
+  exact ⟨yClr, hrpk.seq_eq hclr, hcb, hcm.trans hpkm, hcrel, hcscr⟩
 
 /-- Bidirectional demonic frontier-bounded simulation of `compileRCodeWithRand` across both
-`w₁ ≤ w₂` and `w₂ < w₁ ≤ C * w₂`. -/
+`w₁ ≤ w₂` and `w₂ < w₁ ≤ C * w₂`, zeroing all non-persistent registers on exit. -/
 theorem compileRCodeWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T : ℕ}
     (randSingle : Fin r → Fin r → RCode .exact (rSingleRegs r))
     (randMulti : Fin r → Fin r → RCode .exact (rMultiRegs r (3 * C)))
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
     {c : RCode (wordBasis isExact) r} {src : RData r} {tgt : RData (rBidirRegs r C)}
-    {P : RData r → Prop} (htb : tgt.Bounded w₂)
+    {P : RData r → Prop}
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src (tgt.comap (rBidirMultiMap r C)))
     (h : RDemonicExec w₁ S_peak c src T P) :
-    let cost := if w₁ ≤ w₂ then rSingleStepFactor * T + r * (13 * (3 * C) + 25) + 3
-      else multiStepFactor C (rMaxConstBits c) * T + 2
+    let cost := (if w₁ ≤ w₂ then rSingleStepFactor else rMultiStepFactor C (rMaxConstBits c)) * T +
+      rBidirOverhead r C w₁ w₂
     RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
       (compileRCodeWithRand isExact C randSingle randMulti c) tgt cost
       fun y => ∃ src', P src' ∧ y.Bounded w₂ ∧
         RMultiRel r (3 * C) base w₁ w₂ src' (y.comap (rBidirMultiMap r C)) ∧
-        ∀ addr < base, y.mem addr = tgt.mem addr := by
+        RBidirScratchZero r C y ∧ ∀ addr < base, y.mem addr = tgt.mem addr := by
   let d := 3 * C
   let Lp := base + packedWords S_peak w₁ w₂
-  let wSlot := Fin.castAdd 3 (Fin.castAdd r (multiScratch r d ⟨0, by wram_omega⟩))
   have hfr0 : tgt.frontier ≤ Lp := hrel.frontier_eq ▸
     Nat.add_le_add_left (packedWords_mono h.frontier_le le_rfl) base
-  let t1 := tgt.set wSlot w₂
-  obtain ⟨h1, ht1b, hrel1, ht1_w, hw_eq⟩ := rBidir_exactWidth_exec htb hfr0 hrel
+  obtain ⟨h1, hrel1, ht1_w, hw_eq⟩ := rBidir_exactWidth_exec hfr0 hrel
   rw [compileRCodeWithRand_def]
   by_cases hle : w₁ ≤ w₂
   · rw [ite_eq_left hle]
-    obtain ⟨u, hrup, hub, hupm, hsu_rel⟩ := rBidir_unpackAllRegs_exec hw₂ hle ht1b hfr0 hrel1
-    have hsim := (compileRCodeSingleWithRand_exec randSingle (by omega) hle hfitEnd
-      hsu_rel h.post_frontier_le).rename (rBidirSingleMap_injective r C)
-    refine (h1.seq_eq (RDemonicExec.branch_neg
-      (by simp only [Cond.Holds, RData.toData_regs]; rw [ht1_w, hw_eq]; omega)
-      (hrup.seq_eq (hsim.seq (T₂ := r * (3 * d + 8)) fun v ⟨sv, ⟨x', ⟨hp, hx'f⟩, hsvr, hsvm⟩, hv⟩ =>
-        ?_)))).mono (by dsimp only [rSingleStepFactor, d]; ring_nf; omega) fun _ h => h
+    obtain ⟨_, u1, hrup, huSc, hu1b, hu1m, hu1rel, _⟩ :=
+      rBidir_unpackAndClear_exec hw₂ hle (t := _) (by exact hfr0) hrel1
+    have hsim := (compileRCodeSingleWithRand_exec randSingle (by omega) hle hfitEnd hu1rel
+      h.post_frontier_le).rename (rBidirSingleMap_injective r C)
+    refine (h1.seq_eq (RDemonicExec.branch_neg (by
+        simp only [Cond.Holds, RData.toData_regs]
+        rw [ht1_w, hw_eq]
+        omega) (hrup.seq_eq (huSc.seq_eq
+      (hsim.seq (T₂ := r * (3 * d + 8) + (r + 7 * d + 18))
+        fun v ⟨sv, ⟨x', ⟨hp, hx'f⟩, hsvr, _, hsvm⟩, hv⟩ => ?_))))).mono (by
+      dsimp only [rBidirOverhead, rSingleStepFactor, d]
+      rw [ite_eq_left hle]
+      ring_nf
+      omega) fun _ h => h
     subst hv
-    set v0 := sv.extend (rBidirSingleMap r C) u
-    have hv0b : v0.Bounded w₂ := hsvr.tgt_bounded.extend (rBidirSingleMap_injective r C) hub
-    have hv0fr : v0.frontier ≤ Lp :=
+    have hv0fr : sv.frontier ≤ Lp :=
       hsvr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx'f le_rfl) base
-    obtain ⟨yFin, hrpk, hyb, hpkm, hyrel⟩ := rBidir_packAllRegs_exec hw₂ hC hv0b hv0fr
-      (by rwa [RData.comap_extend (rBidirSingleMap_injective r C)])
-    exact hrpk.mono le_rfl fun y hy => hy ▸ ⟨x', hp, hyb, hyrel,
-      fun a ha => (congrFun hpkm a).trans ((hsvm a ha).trans (congrFun hupm a))⟩
+    obtain ⟨yClr, hpc, hcb, hcm, hcrel, hcscr⟩ :=
+      rBidir_packAndClear_exec hw₂ hC hu1b hv0fr hsvr
+    exact hpc.mono le_rfl fun y hy => hy ▸ ⟨x', hp, hcb, hcrel, hcscr,
+      fun a ha => (congrFun hcm a).trans ((hsvm a ha).trans (congrFun hu1m a))⟩
   · rw [ite_eq_right hle]
-    have hsim := (compileRCodeMultiWithRand_exec randMulti hw₂ hC hfitEnd hrel1
+    obtain ⟨t2, hclr, ht2b, hrel2, hscr2, ht2m⟩ :=
+      clearRBidirScratch_exec (x := _) (by exact hfr0) hrel1
+    have hms2 : RMultiScratchZero r d (t2.comap (rBidirMultiMap r C)) :=
+      rBidirScratchZero_multi hscr2
+    have hsim := (compileRCodeMultiWithRand_exec randMulti hw₂ hC hfitEnd hrel2
       h).rename (rBidirMultiMap_injective r C)
-    refine (h1.seq_eq (RDemonicExec.branch_pos
-      (by simp only [Cond.Holds, RData.toData_regs]; rw [ht1_w, hw_eq]; omega)
-      (hsim.mono le_rfl fun y ⟨mv, ⟨x', hp, hmvr, hmvm⟩, hy⟩ =>
-        hy ▸ ⟨x', hp, hmvr.tgt_bounded.extend (rBidirMultiMap_injective r C) ht1b,
-          by rwa [RData.comap_extend (rBidirMultiMap_injective r C)], hmvm⟩))).mono
-      (by omega) fun _ h => h
+    refine (h1.seq_eq (RDemonicExec.branch_pos (by
+        simp only [Cond.Holds, RData.toData_regs]
+        rw [ht1_w, hw_eq]
+        omega)
+      (hclr.seq_eq (hsim.mono le_rfl fun y ⟨mv, ⟨x', hp, hmvr, hmvs, hmvm⟩, hy⟩ => ?_)))).mono (by
+      dsimp only [rBidirOverhead, d]
+      rw [ite_eq_right hle]
+      omega) fun _ h => h
+    subst hy
+    exact ⟨x', hp, hmvr.tgt_bounded.extend (rBidirMultiMap_injective r C) ht2b,
+      by rwa [RData.comap_extend (rBidirMultiMap_injective r C)],
+      rBidirScratchZero_extend_multi (hmvs hms2) hscr2,
+      fun a ha => (hmvm a ha).trans (congrFun ht2m a)⟩
 
 /-- Deterministic bidirectional demonic simulation of `compileRCode`, preserving exact live frontier
-`base + packedWords src'.frontier w₁ w₂` and peak frontier `base + packedWords S_peak w₁ w₂`. -/
+`base + packedWords src'.frontier w₁ w₂`, peak frontier `base + packedWords S_peak w₁ w₂`, and
+zeroing all non-persistent registers on exit. -/
 theorem compileRCode_exec {isExact : Bool} {C r base S_peak w₁ w₂ T : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
     {c : RCode (wordBasis isExact) r} {src : RData r}
-    {tgt : RData (rBidirRegs r C)} {P : RData r → Prop} (htb : tgt.Bounded w₂)
+    {tgt : RData (rBidirRegs r C)} {P : RData r → Prop}
     (hrel : RMultiRel r (3 * C) base w₁ w₂ src (tgt.comap (rBidirMultiMap r C)))
     (h : RDemonicExec w₁ S_peak c src T P) :
-    let cost := if w₁ ≤ w₂ then rSingleStepFactor * T + r * (13 * (3 * C) + 25) + 3
-      else multiStepFactor C (rMaxConstBits c) * T + 2
+    let cost := (if w₁ ≤ w₂ then rSingleStepFactor else rMultiStepFactor C (rMaxConstBits c)) * T +
+      rBidirOverhead r C w₁ w₂
     RDemonicExec w₂ (base + packedWords S_peak w₁ w₂) (compileRCode isExact C c) tgt cost
       fun y => ∃ src', P src' ∧ y.Bounded w₂ ∧
         RMultiRel r (3 * C) base w₁ w₂ src' (y.comap (rBidirMultiMap r C)) ∧
-        ∀ addr < base, y.mem addr = tgt.mem addr :=
-  compileRCodeWithRand_exec _ _ hw₂ hC hfitEnd htb hrel h
+        RBidirScratchZero r C y ∧ ∀ addr < base, y.mem addr = tgt.mem addr :=
+  compileRCodeWithRand_exec _ _ hw₂ hC hfitEnd hrel h
 
 /-! ## Section 5: Startup wrappers and input/output helpers -/
 

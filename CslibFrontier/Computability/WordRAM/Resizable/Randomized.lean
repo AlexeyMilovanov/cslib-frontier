@@ -172,6 +172,36 @@ theorem post_frontier_le (h : ExecRCodeDist w c x μ T L_peak) :
         Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx hz
       hfr z hcz hQz
 
+/-- Every state in the support of `μ` inherits `w`-bit boundedness from the entry state `x`. -/
+theorem post_bounded (hx : x.Bounded w) (h : ExecRCodeDist w c x μ T L_peak) :
+    ∀ y ∈ μ.support, y.Bounded w := by
+  induction h with
+  | of_demonicExec hd =>
+    obtain ⟨_, ⟨rfl, hb⟩, _⟩ := (hd.post_bounded hx).exists_post_frontier_le
+    intro y hy
+    obtain rfl := (PMF.mem_support_pure_iff ..).mp hy
+    exact hb
+  | rand _ hfit =>
+    intro y hy
+    supp_cases hy with ⟨k, _, rfl⟩
+    exact hx.set (hfit.of_le (Nat.le_of_lt_succ k.isLt))
+  | mono _ _ ih | mono_peak _ _ ih | branch_pos _ _ ih | branch_neg _ _ ih => exact ih hx
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    intro y hy
+    obtain ⟨u, hu, huy⟩ := (PMF.mem_support_bind_iff ..).mp hy
+    exact ih₂ u hu (ih₁ hx u hu) y huy
+  | @loop_geometric _ cond _ I Q _ _ _ _ _ hp_pos _ _ _ hinv hp_exit _ hx_inv ih_body =>
+    have hinv' : ∀ z, (I z ∧ z.Bounded w) → cond.Holds z.toData → ∀ y ∈ _,
+        Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) (fun u => I u ∧ u.Bounded w)
+          (fun u => Q u ∧ u.Bounded w) y := fun z ⟨hI, hbz⟩ hc y hy =>
+      (hinv z hI hc y hy).elim (fun ⟨h1, h2⟩ => .inl ⟨h1, h2, ih_body z hI hc hbz y hy⟩)
+        (fun ⟨h1, h2⟩ => .inr ⟨h1, h2, ih_body z hI hc hbz y hy⟩)
+    have hx' : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData)
+        (fun u => I u ∧ u.Bounded w) (fun u => Q u ∧ u.Bounded w) _ :=
+      hx_inv.elim (fun ⟨h1, h2⟩ => .inl ⟨h1, h2, hx⟩) (fun ⟨h1, h2⟩ => .inr ⟨h1, h2, hx⟩)
+    exact fun y hy => (Probability.PMF.mem_support_loopExit hp_pos hinv'
+      (fun z h => hp_exit z h.1) hx' hy).1.2.2
+
 theorem loop_exit (hL : x.frontier ≤ L_peak) (hc : ¬cond.Holds x.toData) :
     ExecRCodeDist w (.loop cond body) x (PMF.pure x) 2 L_peak :=
   .of_demonicExec (RDemonicExec.loop_exit hL hc rfl)
@@ -736,105 +766,125 @@ theorem ExecRCodeDist.of_execRandBounded_rename_le {r' w L_peak L T : ℕ}
     (ProbComp.expect_mono_on_support fun z hz => Nat.cast_le.mpr (hT z hz)).trans_eq
       (ProbComp.expect_const m T)
 
-/-- Extend a family of `ExecRCodeDist` continuations along an injective state embedding `e`,
-producing a post-distribution equal to `(μ₁.bind μ₂).map e₂` and matching expected step sum. -/
-theorem ExecRCodeDist.lift_bind {α β : Type} {r' w L : ℕ}
-    {e : α → RData r'} (he : Function.Injective e) (e₂ : β → RData r')
-    {c : RCode B r'} {μ₁ : PMF α} {μ₂ : α → PMF β} {T₂ : α → ℝ≥0∞}
+/-- Extend a family of `ExecRCodeDist` continuations along a state embedding `e` injective on
+`μ₁.support`, yielding post-distribution `(μ₁.bind μ₂).map e₂` and matching expected step sum. -/
+theorem ExecRCodeDist.lift_bind {α β : Type*} {r' w L : ℕ}
+    {e : α → RData r'} {μ₁ : PMF α} (he : Set.InjOn e μ₁.support) (e₂ : β → RData r')
+    {c : RCode B r'} {μ₂ : α → PMF β} {T₂ : α → ℝ≥0∞}
     (hstep : ∀ y ∈ μ₁.support, ExecRCodeDist w c (e y) ((μ₂ y).map e₂) (T₂ y) L) :
     ∃ (μ₂' : RData r' → PMF (RData r')) (T₂' : RData r' → ℝ≥0∞),
       (∀ z ∈ (μ₁.map e).support, ExecRCodeDist w c z (μ₂' z) (T₂' z) L) ∧
       (μ₁.map e).bind μ₂' = (μ₁.bind μ₂).map e₂ ∧
       (∑' z, (μ₁.map e) z * T₂' z) = ∑' y, μ₁ y * T₂ y := by
   classical
-  refine ⟨Function.extend e (fun y => (μ₂ y).map e₂) PMF.pure,
-    Function.extend e T₂ (fun _ => 0), ?_, ?_, ?_⟩
+  let eS (y : {a : α // a ∈ μ₁.support}) : RData r' := e y.val
+  have heS : Function.Injective eS := fun a b hab => Subtype.ext (he a.property b.property hab)
+  refine ⟨Function.extend eS (fun y => (μ₂ y.val).map e₂) PMF.pure,
+    Function.extend eS (fun y => T₂ y.val) (fun _ => 0), ?_, ?_, ?_⟩
   · intro z hz
     obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
-    rw [he.extend_apply _ _ y, he.extend_apply _ _ y]
+    rw [show e y = eS ⟨y, hy⟩ from rfl, heS.extend_apply, heS.extend_apply]
     exact hstep y hy
-  · simp only [PMF.bind_map, PMF.map_bind, Function.comp_def, he.extend_apply]
+  · rw [PMF.bind_map, PMF.map_bind]
+    ext z
+    simp only [PMF.bind_apply, Function.comp_apply]
+    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun y hy =>
+      congrArg (fun p : PMF (RData r') => p z) (heS.extend_apply _ _ ⟨y, hy⟩)
   · rw [Cslib.Probability.PMF.tsum_map_mul]
-    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun y _ => he.extend_apply _ _ y
+    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun y hy =>
+      heS.extend_apply _ _ ⟨y, hy⟩
 
 private theorem loop_geometric_embed {α : Type*} {r' w L_p : ℕ}
     {g₁ : α → Prop} {c₂ : Cond r'} {body' : RCode B r'}
-    (e : α → RData r') (he : Function.Injective e) (Inv I Q : α → Prop)
-    (hc : ∀ z, c₂.Holds (e z).toData ↔ g₁ z)
+    (e : α → RData r') (Inv I Q : α → Prop) (he : Set.InjOn e {z | Inv z})
+    (hc : ∀ z, Inv z → (c₂.Holds (e z).toData ↔ g₁ z))
     {μ₁ : α → PMF α} {T_body' : α → ℝ≥0∞} {B_body' p_exit : ℝ≥0∞}
     {x : α} (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
     (hbody : ∀ z, I z → g₁ z → Inv z →
       ExecRCodeDist w body' (e z) ((μ₁ z).map e) (T_body' z) L_p)
-    (hB : ∀ z, I z → g₁ z → T_body' z ≤ B_body')
-    (hinv : ∀ z, I z → g₁ z → ∀ y ∈ (μ₁ z).support, Probability.PMF.LoopStateInv g₁ I Q y)
+    (hB : ∀ z, I z → g₁ z → Inv z → T_body' z ≤ B_body')
+    (hinv : ∀ z, I z → g₁ z → Inv z →
+      ∀ y ∈ (μ₁ z).support, Probability.PMF.LoopStateInv g₁ I Q y)
     (hInv : ∀ z, I z → g₁ z → Inv z → ∀ y ∈ (μ₁ z).support, Inv y)
-    (hp : ∀ z, I z → g₁ z → p_exit ≤ (μ₁ z).toOuterMeasure {y : α | ¬g₁ y})
+    (hp : ∀ z, I z → g₁ z → Inv z → p_exit ≤ (μ₁ z).toOuterMeasure {y : α | ¬g₁ y})
     (hfr : ∀ z, ¬g₁ z → Q z → Inv z → (e z).frontier ≤ L_p)
     (hx : Probability.PMF.LoopStateInv g₁ I Q x) (hix : Inv x) :
     ExecRCodeDist w (.loop c₂ body') (e x)
       ((Probability.PMF.loopExit g₁ μ₁ x).map e) ((B_body' + 2) / p_exit + 2) L_p ∧
     ∀ y ∈ (Probability.PMF.loopExit g₁ μ₁ x).support, Inv y := by
   classical
-  let g₂ : RData r' → Prop := fun u => c₂.Holds u.toData
-  let μ' := Function.extend e (fun z => (μ₁ z).map e) PMF.pure
-  let T' := Function.extend e T_body' (fun _ => 0)
+  let g₂ (u : RData r') := c₂.Holds u.toData
   let I₁ (z : α) := I z ∧ Inv z
   let Q₁ (z : α) := Q z ∧ Inv z
-  let I' (z' : RData r') := ∃ z, z' = e z ∧ I₁ z
-  let Q' (z' : RData r') := ∃ z, z' = e z ∧ Q₁ z
-  have lift₁ {z} (hs : Probability.PMF.LoopStateInv g₁ I Q z) (hi : Inv z) :
-      Probability.PMF.LoopStateInv g₁ I₁ Q₁ z :=
-    hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, h2, hi⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, h2, hi⟩)
-  have lift' {z} (hs : Probability.PMF.LoopStateInv g₁ I₁ Q₁ z) :
-      Probability.PMF.LoopStateInv g₂ I' Q' (e z) :=
-    hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨(hc z).mpr h1, z, rfl, h2⟩)
-      (fun ⟨h1, h2⟩ => Or.inr ⟨mt (hc z).mp h1, z, rfl, h2⟩)
   have hinv₁ : ∀ z, I₁ z → g₁ z →
       ∀ y ∈ (μ₁ z).support, Probability.PMF.LoopStateInv g₁ I₁ Q₁ y :=
-    fun z ⟨hIz, hiz⟩ hcz y hy => lift₁ (hinv z hIz hcz y hy) (hInv z hIz hcz hiz y hy)
+    fun z ⟨hIz, hiz⟩ hcz y hy =>
+      (hinv z hIz hcz hiz y hy).elim (fun ⟨h1, h2⟩ => .inl ⟨h1, h2, hInv z hIz hcz hiz y hy⟩)
+        (fun ⟨h1, h2⟩ => .inr ⟨h1, h2, hInv z hIz hcz hiz y hy⟩)
+  let eS (u : {z : α // Inv z}) : RData r' := e u.val
+  have heS : Function.Injective eS := fun a b h => Subtype.ext (he a.property b.property h)
+  let μ' := Function.extend eS (fun u => (μ₁ u.val).map e) PMF.pure
+  let T' := Function.extend eS (fun u => T_body' u.val) fun _ => 0
+  let I' (z' : RData r') := ∃ z, z' = e z ∧ I₁ z
+  let Q' (z' : RData r') := ∃ z, z' = e z ∧ Q₁ z
+  let hx₁ : Probability.PMF.LoopStateInv g₁ I₁ Q₁ x :=
+    hx.elim (fun ⟨h1, h2⟩ => .inl ⟨h1, h2, hix⟩) fun ⟨h1, h2⟩ => .inr ⟨h1, h2, hix⟩
+  have hμ' {z} (hiz : Inv z) : μ' (e z) = (μ₁ z).map e := heS.extend_apply _ _ ⟨z, hiz⟩
+  have hT' {z} (hiz : Inv z) : T' (e z) = T_body' z := heS.extend_apply _ _ ⟨z, hiz⟩
+  have heq : Probability.PMF.loopExit g₂ μ' (e x) = (Probability.PMF.loopExit g₁ μ₁ x).map e :=
+    Probability.PMF.loopExit_map_inv (g := e) (cond' := g₂) hinv₁
+      (fun u hu => hc u (hu.elim (·.2.2) (·.2.2))) (fun u hI₁ _ => hμ' hI₁.2) hx₁
   have hinv' : ∀ z', I' z' → g₂ z' →
       ∀ y' ∈ (μ' z').support, Probability.PMF.LoopStateInv g₂ I' Q' y' := by
     rintro _ ⟨z, rfl, hI₁⟩ hcz y' hy'
-    simp only [μ', he.extend_apply] at hy'
+    rw [hμ' hI₁.2] at hy'
     supp_cases hy' with ⟨y, hy, rfl⟩
-    exact lift' (hinv₁ z hI₁ ((hc z).mp hcz) y hy)
+    exact (hinv₁ z hI₁ ((hc z hI₁.2).mp hcz) y hy).elim
+      (fun ⟨h1, h2⟩ => .inl ⟨(hc y h2.2).mpr h1, y, rfl, h2⟩)
+      fun ⟨h1, h2⟩ => .inr ⟨mt (hc y h2.2).mp h1, y, rfl, h2⟩
   have hp' : ∀ z', I' z' → g₂ z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬g₂ y'} := by
-    rintro _ ⟨z, rfl, hIz, _⟩ hcz
-    have hpre : e ⁻¹' {y' | ¬g₂ y'} = {y | ¬g₁ y} := Set.ext fun y => not_congr (hc y)
-    simpa only [μ', he.extend_apply, PMF.toOuterMeasure_map_apply, hpre] using
-      hp z hIz ((hc z).mp hcz)
-  have heq := Probability.PMF.loopExit_map (cond := g₁) (cond' := g₂) (μ_body := μ₁) (μ_body' := μ')
-    hc (fun z _ => he.extend_apply _ _ z) x
+    rintro _ ⟨z, rfl, hI₁⟩ hcz
+    have hg : g₁ z := (hc z hI₁.2).mp hcz
+    rw [hμ' hI₁.2, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    refine (hp z hI₁.1 hg hI₁.2).trans_eq (by
+      rw [PMF.toOuterMeasure_apply]
+      refine tsum_congr fun y => ?_
+      by_cases hy : y ∈ (μ₁ z).support
+      · simp [Set.indicator, g₂, hc y (hInv z hI₁.1 hg hI₁.2 y hy)]
+      · simp [Set.indicator, (PMF.apply_eq_zero_iff (μ₁ z) y).mpr hy])
   refine ⟨heq ▸ ExecRCodeDist.loop_geometric (μ_body := μ') (T_body := T') I' Q' hp_pos hp_top
-    (fun _ ⟨z, hz, hIz, hiz⟩ hcz => by
+    (fun _ ⟨z, hz, hI₁⟩ hcz => by
       subst hz
-      simpa only [μ', T', he.extend_apply] using hbody z hIz ((hc z).mp hcz) hiz)
-    (fun _ ⟨z, hz, hIz, _⟩ hcz => by
+      rw [hμ' hI₁.2, hT' hI₁.2]
+      exact hbody z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2)
+    (fun _ ⟨z, hz, hI₁⟩ hcz => by
       subst hz
-      simpa only [T', he.extend_apply] using hB z hIz ((hc z).mp hcz))
+      rw [hT' hI₁.2]
+      exact hB z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2)
     hinv' hp'
-    (fun _ hcz ⟨z, hz, hQz, hiz⟩ => by
+    (fun _ hcz ⟨z, hz, hQ₁⟩ => by
       subst hz
-      exact hfr z (mt (hc z).mpr hcz) hQz hiz)
-    (lift' (lift₁ hx hix)),
-    fun y hy => (Probability.PMF.mem_support_loopExit hp_pos hinv₁ (fun z h => hp z h.1)
-      (lift₁ hx hix) hy).1.2.2⟩
+      exact hfr z (mt (hc z hQ₁.2).mpr hcz) hQ₁.1 hQ₁.2)
+    (hx₁.elim (fun ⟨h1, h2⟩ => .inl ⟨(hc x hix).mpr h1, x, rfl, h2⟩)
+      fun ⟨h1, h2⟩ => .inr ⟨mt (hc x hix).mp h1, x, rfl, h2⟩),
+    fun y hy => (Probability.PMF.mem_support_loopExit hp_pos hinv₁
+      (fun z h hcz => hp z h.1 hcz h.2) hx₁ hy).1.2.2⟩
 
-/-- Lift a geometric `while` loop step in `ExecRCodeDist` along an injective guard-preserving
-embedding `e : RData r → RData r'` while propagating a side invariant `Inv` to the exit support. -/
+/-- Lift a geometric `while` loop step in `ExecRCodeDist` along a guard-preserving embedding
+`e : RData r → RData r'` injective on `{z | Inv z}`, propagating `Inv` to the exit support. -/
 theorem ExecRCodeDist.loop_geometric_map {r' w L_p : ℕ}
     {c₁ : Cond r} {c₂ : Cond r'} {body' : RCode B r'}
-    (e : RData r → RData r') (he : Function.Injective e) (Inv I Q : RData r → Prop)
-    (hc : ∀ z, c₂.Holds (e z).toData ↔ c₁.Holds z.toData)
+    (e : RData r → RData r') (Inv I Q : RData r → Prop) (he : Set.InjOn e {z | Inv z})
+    (hc : ∀ z, Inv z → (c₂.Holds (e z).toData ↔ c₁.Holds z.toData))
     {μ₁ : RData r → PMF (RData r)} {T_body' : RData r → ℝ≥0∞} {B_body' p_exit : ℝ≥0∞}
     {x : RData r} (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
     (hbody : ∀ z, I z → c₁.Holds z.toData → Inv z →
       ExecRCodeDist w body' (e z) ((μ₁ z).map e) (T_body' z) L_p)
-    (hB : ∀ z, I z → c₁.Holds z.toData → T_body' z ≤ B_body')
-    (hinv : ∀ z, I z → c₁.Holds z.toData →
+    (hB : ∀ z, I z → c₁.Holds z.toData → Inv z → T_body' z ≤ B_body')
+    (hinv : ∀ z, I z → c₁.Holds z.toData → Inv z →
       ∀ y ∈ (μ₁ z).support, Probability.PMF.LoopStateInv (fun u => c₁.Holds u.toData) I Q y)
     (hInv : ∀ z, I z → c₁.Holds z.toData → Inv z → ∀ y ∈ (μ₁ z).support, Inv y)
-    (hp : ∀ z, I z → c₁.Holds z.toData →
+    (hp : ∀ z, I z → c₁.Holds z.toData → Inv z →
       p_exit ≤ (μ₁ z).toOuterMeasure {y : RData r | ¬c₁.Holds y.toData})
     (hfr : ∀ z, ¬c₁.Holds z.toData → Q z → Inv z → (e z).frontier ≤ L_p)
     (hx : Probability.PMF.LoopStateInv (fun u => c₁.Holds u.toData) I Q x) (hix : Inv x) :
@@ -842,7 +892,7 @@ theorem ExecRCodeDist.loop_geometric_map {r' w L_p : ℕ}
       ((Probability.PMF.loopExit (fun u => c₁.Holds u.toData) μ₁ x).map e)
       ((B_body' + 2) / p_exit + 2) L_p ∧
     ∀ y ∈ (Probability.PMF.loopExit (fun u => c₁.Holds u.toData) μ₁ x).support, Inv y :=
-  loop_geometric_embed e he Inv I Q hc hp_pos hp_top hbody hB hinv hInv hp hfr hx hix
+  loop_geometric_embed e Inv I Q he hc hp_pos hp_top hbody hB hinv hInv hp hfr hx hix
 
 /-- Lift a frontier-bounded distributional execution `ExecCodeDistBounded w L c x.toData μ T`
 (including `loopUntil_iter` and unbounded `loop_geometric`) directly into `ExecRCodeDist` on
@@ -871,7 +921,7 @@ theorem ExecRCodeDist.of_execCodeDistBounded {w L_peak L : ℕ} {c : Code B r} {
   | @seq _ c₂ _ _ _ _ _ _ _ ih₁ ih₂ =>
     subst hx0
     obtain ⟨μ₂', T₂', hcont, hμ, hT⟩ :=
-      lift_bind (hemb x.frontier) (emb x.frontier) (c := RCode.ofCode c₂) fun y hy =>
+      lift_bind (hemb x.frontier).injOn (emb x.frontier) (c := RCode.ofCode c₂) fun y hy =>
         ih₂ y hy (x := emb x.frontier y) hL_peak hL rfl
     exact (ExecRCodeDist.seq (ih₁ hL_peak hL rfl) hcont).congr_dist hμ (by rw [hT])
   | branch_pos hc _ ih =>
@@ -884,7 +934,7 @@ theorem ExecRCodeDist.of_execCodeDistBounded {w L_peak L : ℕ} {c : Code B r} {
   | @loopUntil_iter cond body _ _ _ _ _ hc _ _ ihb ihl =>
     subst hx0
     obtain ⟨μl', Tl', hcont, hμ, hT⟩ :=
-      lift_bind (hemb x.frontier) (emb x.frontier) fun y hy =>
+      lift_bind (hemb x.frontier).injOn (emb x.frontier) fun y hy =>
         ihl y hy (x := emb x.frontier y) hL_peak hL rfl
     first
       | exact (ExecRCodeDist.loop_iter hc (ihb hL_peak hL rfl) hcont).congr_dist hμ (by rw [hT])
@@ -897,8 +947,10 @@ theorem ExecRCodeDist.of_execCodeDistBounded {w L_peak L : ℕ} {c : Code B r} {
       cases x
       rfl
     rw [← hxe]
-    exact (loop_geometric_embed (emb x.frontier) (hemb x.frontier) (fun _ => True) I Q
-      (fun _ => Iff.rfl) hp_pos hp_top (fun z hIz hcz _ => ihb z hIz hcz hL_peak hL rfl) hB hinv
-      (fun _ _ _ _ _ _ => trivial) hp_exit (fun _ _ _ _ => hL_peak) hx trivial).1
+    exact (loop_geometric_embed (emb x.frontier) (fun _ => True) I Q (hemb x.frontier).injOn
+      (fun _ _ => Iff.rfl) hp_pos hp_top (fun z hIz hcz _ => ihb z hIz hcz hL_peak hL rfl)
+      (fun z hI hc _ => hB z hI hc) (fun z hI hc _ => hinv z hI hc)
+      (fun _ _ _ _ _ _ => trivial) (fun z hI hc _ => hp_exit z hI hc)
+      (fun _ _ _ _ => hL_peak) hx trivial).1
 
 end Cslib.WordRAM.Resizable

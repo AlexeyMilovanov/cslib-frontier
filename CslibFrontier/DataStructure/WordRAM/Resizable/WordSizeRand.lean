@@ -28,28 +28,27 @@ Word RAM** (`Cslib.WordRAM.Resizable`), mapping source word width `w₁` to any 
 with `2 ≤ w₂` and `w₁ ≤ C * w₂` (and `Fits w₂ w₁` when initializing `RMultiRel` via
 `rInitMultiData`).
 
-Raw adversary-independent `ExecRCodeDist` cannot hold in general for `compileRCodeRand` across
-`.grow` because newly grown adversary-chosen words can survive in dead scratch registers. Instead,
-this module lifts multi-operation executions of `Resizable.Randomized.StateTransitionImpl` and
-`Resizable.Randomized.ObliviousSequenceImpl` (starting at `srcBase = 0`) to the compiled flat
+This module currently lifts multi-operation executions of `Resizable.Randomized.StateTransitionImpl`
+and `Resizable.Randomized.ObliviousSequenceImpl` (starting at `srcBase = 0`) to the compiled flat
 `RProgram`s produced by `compileRCodeRand isExact C a` under arbitrary adaptive growth adversaries,
-preserving exact limiting halting probabilities modulo `rBidirHaltedFiber`, caller memory
-`[0, base)`, tight resting and peak frontiers `base + packedWords S w₁ w₂`, seed-marginal bounds,
-`S.Contract ops`, and width-uniform expected step dilation (with factors depending on `C`, `a`,
-`r_ds`, and `rMaxConstBits`).
+via the compatibility corollary `compileRCodeRand_program`, preserving exact limiting halting
+probabilities modulo `rBidirHaltedFiber`, caller memory `[0, base)`, tight resting and peak
+frontiers `base + packedWords S w₁ w₂`, seed-marginal bounds, `S.Contract ops`, and width-uniform
+expected step dilation (with factors depending on `C`, `a`, `r_ds`, and `rMaxConstBits`).
 
-Unlike the deterministic wrapper in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSize` (and
-the fixed-memory sibling in `CslibFrontier.DataStructure.WordRAM.WordSizeRand`), these theorems
-expose flat-program lifting predicates rather than target `Resizable.Randomized.StateTransitionImpl`
-or `ObliviousSequenceImpl` records—a model boundary inherited from `compileRCodeRand_program`
-because raw target `ExecRCodeDist` fails when demonic `.grow` retains adversary-chosen scratch
-residue. In addition, they do not prepend a compiled initialization prefix or compile single-word
-lane packing/unpacking: callers pass a pre-encoded multi-limb initial state `tgt₀` satisfying
-`RMultiRel` (e.g. via `rInitMultiData`), each operation injects inputs via the uncharged
-mathematical multi-limb overwrite `rPrepareMulti`, and outputs are decoded via the uncharged
-multi-limb map `rRandDecode` rather than from caller lanes or `halt out` return values; adding
-compiled initialization/lane-I/O wrappers and fiber-based target implementation records is tracked
-on `#13297`. Source-width space fit bounds `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →`
+`compileRCodeRand_execRCodeDist` now provides unconditional direct target `ExecRCodeDist` lifting
+to canonical scratch-cleared `rBidirEncode` states across `.grow`. This module has not yet been
+migrated off `compileRCodeRand_program` and its flat-program fiber wrappers
+(`FiberExecRProgramDist`, `haltedDataPMF`, `FiberStateSteps`, `FiberOblivSteps`); unlike the
+deterministic wrapper in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSize` (and the
+fixed-memory sibling in `CslibFrontier.DataStructure.WordRAM.WordSizeRand`), these theorems still
+take a pre-encoded
+multi-limb initial state `tgt₀` (e.g. via `rInitMultiData`), inject inputs via the uncharged
+overwrite `rPrepareMulti`, and decode outputs via `rRandDecode`. Replacing these flat-program fiber
+wrappers (and deleting `compileRCodeRand_program` and `rBidirHaltedFiber`) with drop-in compiled
+`Resizable.Randomized.StateTransitionImpl` and `ObliviousSequenceImpl` certificates using uniform
+runtime initialization and lane packing/unpacking is tracked in `#13297` for the immediate
+follow-up PR. Source-width space fit bounds `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →`
 (they follow from `hfit₀_w₂` and `hpeak_w₂` whenever `w₂ ≤ w₁`).
 
 ## Main definitions
@@ -100,11 +99,11 @@ universe u v z
 
 /-- Per-source-step expected instruction dilation of `compileRCodeRand`. -/
 abbrev rRandStepFactor (C a w₁ w₂ maxBits : ℕ) : ℕ :=
-  if w₁ ≤ w₂ then rSingleStepFactor else randMultiStepFactor C a maxBits
+  if w₁ ≤ w₂ then rSingleStepFactor else rRandMultiStepFactor C a maxBits
 
 /-- Per-call additive expected overhead of flat `(compileRCodeRand isExact C a c).program out`. -/
 abbrev rRandBodyOverhead (r C a w₁ w₂ : ℕ) : ℕ :=
-  (if w₁ ≤ w₂ then randBidirOverhead r C a else 2) + 1
+  rBidirOverhead r (oversampleCap C a) w₁ w₂ + 1
 
 /-- Decode the logical resizable machine state held inside `RData (rRandBidirRegs r C a)`. -/
 abbrev rRandDecode (r C a base w₁ w₂ : ℕ) (z : RData (rRandBidirRegs r C a)) : RData r :=
@@ -482,7 +481,7 @@ private theorem liftFiberInit {isExact : Bool} {α β : Type*} {r C a base w₁ 
             ((getData b).comap (rBidirMultiMap r (oversampleCap C a))) ∧
           ∀ addr < base, (getData b).mem addr = tgt.mem addr := by
   have hprog := compileRCodeRand_program (isExact := isExact) (C := C) (a := a) (base := base)
-    (S_peak := S_peak) hw₂ hC hfit out htb hrel hex
+    (S_peak := S_peak) hw₂ hC hfit out hrel hex
   have hfib : FiberExecRProgramDist C a base w₁ w₂ ((compileRCodeRand isExact C a c).program out)
       tgt (μ_s.map proj)
       ((rRandStepFactor C a w₁ w₂ (rMaxConstBits c) : ℝ≥0∞) * T +
@@ -726,13 +725,12 @@ tight resting and peak frontiers `base + packedWords S w₁ w₂`, caller prefix
 single-state seed-marginal bounds, separate initialization cost `T_init'` (inside `hfib₀`), and
 operation-sequence expected amortized dilation. Source-width fit bounds `hfit₀_w₁` and `hpeak_w₁`
 are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂` and `hpeak_w₂` whenever `w₂ ≤ w₁`). Unlike
-deterministic `adjustRStateTransition`, this produces a flat-`RProgram` fiber lifting (matching
-`compileRCodeRand_program`, since demonic `.grow` can retain scratch residue blocking raw target
-`ExecRCodeDist`) without a compiled initialization prefix or single-word lane packing/unpacking:
-callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs enter each step via the
-uncharged overwrite `rPrepareMulti`, and outputs are decoded via the uncharged map `rRandDecode`
-(compiled initialization/lane-I/O wrappers and fiber-based target implementation records are tracked
-on `#13297`). -/
+deterministic `adjustRStateTransition`, this legacy wrapper still produces a flat-`RProgram` fiber
+lifting (via `compileRCodeRand_program`) without a compiled initialization prefix or single-word
+lane packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs
+enter each step via the uncharged overwrite `rPrepareMulti`, and outputs are decoded via the
+uncharged map `rRandDecode`. Migrating onto direct `compileRCodeRand_execRCodeDist` for drop-in
+compiled `StateTransitionImpl` records is tracked in `#13297` for the immediate follow-up PR. -/
 theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -973,12 +971,12 @@ post-initialization and post-sequence), caller prefix `[0, base)`, separate init
 `T_init'` (inside `hfib₀`), and operation-sequence expected step dilation. Source-width fit bounds
 `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂` and `hpeak_w₂`
 whenever `w₂ ≤ w₁`). Unlike deterministic `adjustRStateTransition`, this produces a flat-`RProgram`
-fiber lifting (matching `compileRCodeRand_program`, since demonic `.grow` can retain scratch residue
-blocking raw target `ExecRCodeDist`) without a compiled initialization prefix or single-word lane
-packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs enter
-each step via the uncharged overwrite `rPrepareMulti`, and outputs are decoded via the uncharged map
-`rRandDecode` (compiled initialization/lane-I/O wrappers and fiber-based target implementation
-records are tracked on `#13297`). -/
+fiber lifting (via `compileRCodeRand_program`) without a compiled initialization prefix or
+single-word lane packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying
+`RMultiRel`, inputs enter each step via the uncharged overwrite `rPrepareMulti`, and outputs are
+decoded via the uncharged map `rRandDecode`. Migrating onto direct `compileRCodeRand_execRCodeDist`
+for drop-in compiled `ObliviousSequenceImpl` records is tracked in `#13297` for the immediate
+follow-up PR. -/
 theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
     {S : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}

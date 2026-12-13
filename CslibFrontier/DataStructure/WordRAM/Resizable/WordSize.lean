@@ -14,7 +14,6 @@ public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Deterministic Resizable Word RAM Data-Structure Word-Size Adjustment
@@ -45,9 +44,10 @@ and preserving caller memory `[0, base)`.
    `adjustRStateTransitionBaseZero`):** Wraps
    `Resizable.SubroutineCode (wordBasis isExact) r_ds k_init` and `Resizable.StateTransitionImpl`
    (starting at `srcBase = 0`) using `compileRCode` over `Basis.exact` (compose with
-   `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`), zeroing non-kept registers
-   after unpacking `outRegs` so demonic `.grow` residue never violates the unique post-state
-   contract `RDemonicExec ... (· = y)`.
+   `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`); `compileRCode` already clears
+   every non-persistent register on exit, so `rBidirRel_eq_encode` fixes the compiled post-state
+   uniquely (and deterministic `unpackSelectedRegs` preserves uniqueness) with no trailing cleanup
+   pass.
    - **Uniform runtime `initCode`:** Both `initCode` and `code` are completely independent of
      `(w₁, w₂, base)`, reading `w₁` from the trailing runtime initialization parameter
      `rWidthReg r_ds C` (`k_init + 1` parameters, `Fin.snoc params w₁`), reusing
@@ -334,21 +334,6 @@ private theorem rDecode_congr {r cap base w₁ w₂ : ℕ} (hw₂ : 0 < w₂)
     · rfl
   · exact hsz
 
-private theorem rMultiRel_frame_low {r cap base w₁ w₂ : ℕ} {src : RData r}
-    {z z' : RData (rBidirRegs r cap)}
-    (hrel : RMultiRel r (3 * cap) base w₁ w₂ src (z.comap (rBidirMultiMap r cap)))
-    (hz'b : z'.Bounded w₂)
-    (hlow : ∀ j : Fin (multiRegs r (3 * cap)), j.val < r * (3 * cap) + 2 →
-      z'.regs (Fin.castAdd 3 (Fin.castAdd r j)) = z.regs (Fin.castAdd 3 (Fin.castAdd r j)))
-    (hsz : z'.regs (rSizeReg r cap) = z.regs (rSizeReg r cap))
-    (hfr : z'.frontier = z.frontier) (hmem : z'.mem = z.mem) :
-    RMultiRel r (3 * cap) base w₁ w₂ src (z'.comap (rBidirMultiMap r cap)) := by
-  have hd := rData_comap_castAdd r cap z ▸ hrel.data_rel
-  refine ⟨hrel.src_bounded, hz'b.comap _, ?_, hfr.trans hrel.frontier_eq, ?_⟩
-  · rw [rData_comap_castAdd]
-    exact multiRel_frame_ge hd (hz'b.1.comap _) hlow hmem
-  · simpa only [RData.comap, Function.comp_apply, rBidirMultiMap_size, hsz] using hrel.size_eq
-
 private theorem rMultiRel_congr_mem {r cap base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {src : RData r}
     {z z' : RData (rBidirRegs r cap)}
     (hrel : RMultiRel r (3 * cap) base w₁ w₂ src (z.comap (rBidirMultiMap r cap)))
@@ -374,12 +359,11 @@ private theorem rMultiRel_congr_mem {r cap base w₁ w₂ : ℕ} (hw₂ : 0 < w�
 
 /-- Per-source-step instruction dilation of deterministic `compileRCode`. -/
 abbrev rDetStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
-  if w₁ ≤ w₂ then rSingleStepFactor else multiStepFactor C maxBits
+  if w₁ ≤ w₂ then rSingleStepFactor else rMultiStepFactor C maxBits
 
-/-- Per-call runtime-dispatch, lane I/O, and canonical register-clearing overhead of
-`adjustRSubroutineCode`. -/
+/-- Per-call runtime-dispatch and lane I/O overhead of `adjustRSubroutineCode`. -/
 abbrev rDetBodyOverhead (r C w₁ w₂ k_in k_out : ℕ) : ℕ :=
-  detBodyOverhead r C w₁ w₂ + ioOverhead (3 * C) k_in k_out + rBidirRegs r C
+  rBidirOverhead r C w₁ w₂ + ioOverhead (3 * C) k_in k_out
 
 /-- Instruction count of the uniform initialization prefix recording `base` (`1` step via
 `const` when `baseZero = true`, `2` steps via `.grow`/`.shrink` when `baseZero = false`), zeroing
@@ -391,7 +375,7 @@ abbrev rDetInitPrefixSteps (r C k_init : ℕ) (baseZero : Bool := false) : ℕ :
 /-- Additive initialization instruction overhead of `adjustRSubroutineCode` (`baseZero = false`)
 and `adjustRSubroutineCodeBaseZero` (`baseZero = true`), independent of `base`. -/
 abbrev rDetInitOverhead (r C k_init w₁ w₂ : ℕ) (baseZero : Bool := false) : ℕ :=
-  rDetInitPrefixSteps r C k_init baseZero + detBodyOverhead r C w₁ w₂ + rBidirRegs r C
+  rDetInitPrefixSteps r C k_init baseZero + rBidirOverhead r C w₁ w₂
 
 private def liftBidirR {r C : ℕ} (c : Code .exact (bidirRegs r C)) :
     RCode .exact (rBidirRegs r C) :=
@@ -405,92 +389,6 @@ private theorem liftBidirR_exec {r C w₂ L_peak T : ℕ} {c : Code .exact (bidi
       (· = ⟨(y.extend (Fin.castAdd 3) x.toData).regs, y.mem, x.frontier⟩) :=
   RDemonicExec.of_execWithin_regOnly hL (isRegOnlyCode_rename _ _ hc)
     (hx.rename (Fin.castAdd_injective (bidirRegs r C) 3))
-
-private def isKeptR (r C : ℕ) (outRegs : List (Fin r)) (q : Fin (rBidirRegs r C)) : Bool :=
-  decide (q.val < r * (3 * C) + 2 ∨ q.val = bidirRegs r C ∨ ∃ i ∈ outRegs, rLane r C i = q)
-
-private def nonKeptRegsR (r C : ℕ) (outRegs : List (Fin r)) : List (Fin (rBidirRegs r C)) :=
-  (List.finRange (rBidirRegs r C)).filter fun q => !isKeptR r C outRegs q
-
-private def canonicalRData (r C base w₁ w₂ : ℕ) (outRegs : List (Fin r))
-    (bgMem : ℕ → ℕ) (src : RData r) : RData (rBidirRegs r C) where
-  regs q :=
-    if h : q.val < r * (3 * C) then
-      let i : Fin r := ⟨q.val / (3 * C), Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-      (src.regs i / radix w₂ ^ (q.val % (3 * C))) % radix w₂
-    else if q.val = r * (3 * C) then base
-    else if q.val = r * (3 * C) + 1 then w₁
-    else if q.val = bidirRegs r C then src.frontier
-    else if h₂ : multiRegs r (3 * C) ≤ q.val ∧ q.val < bidirRegs r C then
-      let i : Fin r := ⟨q.val - multiRegs r (3 * C), by dsimp [bidirRegs] at h₂; omega⟩
-      if i ∈ outRegs then min (src.regs i) (2 ^ w₂ - 1) else 0
-    else 0
-  mem a :=
-    if a < base + packedWords src.frontier w₁ w₂ then
-      packMemPrefix base src.frontier w₁ w₂ src.mem bgMem src.frontier a
-    else 0
-  frontier := base + packedWords src.frontier w₁ w₂
-
-private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fin r)}
-    {bgMem : ℕ → ℕ} {src : RData r} {y : RData (rBidirRegs r C)} (hw₂ : 2 ≤ w₂)
-    (hyb : y.Bounded w₂)
-    (hrel : RMultiRel r (3 * C) base w₁ w₂ src (y.comap (rBidirMultiMap r C)))
-    (hbg : ∀ a < base, y.mem a = bgMem a)
-    (hout : ∀ i ∈ outRegs, y.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1))
-    (hclr : ∀ q, isKeptR r C outRegs q = false → y.regs q = 0) :
-    y = canonicalRData r C base w₁ w₂ outRegs (fun a => if a < base then bgMem a else 0) src := by
-  have hd := rData_comap_castAdd r C y ▸ hrel.data_rel
-  have hbg_fit (a : ℕ) : Fits w₂ (if a < base then bgMem a else 0) := by
-    split_ifs with ha
-    · exact hbg a ha ▸ hyb.mem_fits a
-    · exact fits_zero w₂
-  obtain ⟨hpm, _, hpre⟩ := packMemPrefix_spec (base := base) (by omega)
-    (fun i _ => hrel.src_bounded.mem_fits i) hbg_fit src.frontier le_rfl
-  ext q
-  · dsimp only [canonicalRData]
-    split_ifs with h1 h2 h3 h4 h5 hi
-    · have hd_pos : 0 < 3 * C := Nat.pos_of_ne_zero fun h0 => by simp [h0] at h1
-      let i : Fin r := ⟨q.val / (3 * C), Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-      let k : Fin (3 * C) := ⟨q.val % (3 * C), Nat.mod_lt _ hd_pos⟩
-      have hq : Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * C) i k)) = q :=
-        Fin.ext (by
-          dsimp [multiLimb, i, k]
-          stride_omega)
-      change y.regs q = (src.toData.regs i / radix w₂ ^ k.val) % radix w₂
-      rw [← hq, ← hd.reg_eq i]
-      simpa only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs,
-        RData.toData_regs] using (Nat.ofDigits_ofFn_div_mod (B := radix w₂)
-        (fun m => y.regs (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * C) i m))))
-        (fun m => hd.limbs_bounded i _ (List.mem_ofFn.mpr ⟨m, rfl⟩)) k).symm
-    · exact (congrArg y.regs (Fin.ext (by simpa [rBaseReg, multiBaseReg] using h2))).trans
-        hd.base_eq
-    · exact (congrArg y.regs (Fin.ext (by simpa [rWidthReg, multiWidthReg] using h3))).trans
-        hd.width_eq
-    · have hq : q = rSizeReg r C := Fin.ext h4
-      exact (congrArg y.regs hq).trans
-        (by simpa [RData.comap, rBidirMultiMap_size] using hrel.size_eq)
-    · let i : Fin r := ⟨q.val - multiRegs r (3 * C), by fin_index [bidirRegs]⟩
-      exact (congrArg y.regs (Fin.ext (by fin_index [rLane, lane, i]))).trans (hout i hi)
-    · refine hclr q (decide_eq_false fun hk => ?_)
-      rcases hk with ha | ha | ⟨j, hj, rfl⟩
-      · fin_index [multiRegs]
-      · omega
-      · exact hi (by
-          convert hj using 1
-          fin_index [rLane, lane])
-    · refine hclr q (decide_eq_false fun hk => ?_)
-      rcases hk with ha | ha | ⟨j, _, rfl⟩
-      · omega
-      · omega
-      · fin_index [rLane, lane, bidirRegs]
-  · dsimp only [canonicalRData]
-    split_ifs with hlt
-    · by_cases hlo : q < base
-      · exact (hbg q hlo).trans (by simpa [hlo] using (hpre q (Or.inl hlo)).symm)
-      · exact hd.packed.unique ⟨fun i hi => by simpa [hi] using hpm.read_eq i hi,
-          hpm.mem_lt, hpm.trailing⟩ (by omega) hlt
-    · exact hyb.zero_above (hrel.frontier_eq ▸ Nat.not_lt.mp hlt)
-  · exact hrel.frontier_eq
 
 /-- Lift a `w₂`-bounded `Data (bidirRegs r C)` satisfying `MultiRel` to `RData (rBidirRegs r C)`
 satisfying `RMultiRel` by extending across the three trailing resizable auxiliary registers. -/
@@ -603,19 +501,16 @@ constant prefix length `rDetInitPrefixSteps` independent of `(base, w₁, w₂)`
 def rInitCode (baseZero isExact : Bool) (C k_init : ℕ) {r : ℕ}
     (initParams : Fin k_init → Fin r) (initCode : RCode (wordBasis isExact) r) :
     RCode .exact (rBidirRegs r C) :=
-  .seq (rInitPrefixCode baseZero r C k_init initParams) <|
-  .seq (compileRCode isExact C initCode) <|
-  RCode.ofCode (clearCode (nonKeptRegsR r C []))
+  .seq (rInitPrefixCode baseZero r C k_init initParams) (compileRCode isExact C initCode)
 
 /-- Compiled operation body wrapper for `adjustRSubroutineCode` (uniform in `(w₁, w₂, base)`).
-Packs `inRegs` from caller-facing lanes, executes `compileRCode isExact C c`, unpacks `outRegs`,
-and zeroes non-kept registers. Specified by `rDetStep_exec`. -/
+Packs `inRegs` from caller-facing lanes, executes `compileRCode isExact C c` (which zeroes all
+non-persistent registers on exit), and unpacks `outRegs`. Specified by `rDetStep_exec`. -/
 def wrapRBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
     (c : RCode (wordBasis isExact) r) : RCode .exact (rBidirRegs r C) :=
   .seq (liftBidirR (packSelectedRegs r (3 * C) inRegs)) <|
-  .seq (compileRCode isExact C c) <|
-  .seq (liftBidirR (unpackSelectedRegs r (3 * C) outRegs)) <|
-  RCode.ofCode (clearCode (nonKeptRegsR r C outRegs))
+  .seq (compileRCode isExact C c)
+    (liftBidirR (unpackSelectedRegs r (3 * C) outRegs))
 
 /-- Input-register mask over `rBidirRegs r C` marking caller-facing `rLane` argument slots. -/
 @[expose] def rLaneInput (r C : ℕ) (input : Fin r → Bool) (q : Fin (rBidirRegs r C)) : Bool :=
@@ -667,40 +562,6 @@ step via `const` instead of probing `base` with `.grow`/`.shrink` (avoiding the
     RMultiRel r (3 * C) base w₁ w₂ (rDecode r C base w₁ w₂ z) (z.comap (rBidirMultiMap r C)) ∧
     rep s (rDecode r C base w₁ w₂ z)
 
-private theorem clearNonKept_exec {r C base w₁ w₂ L_peak : ℕ} (outRegs : List (Fin r))
-    {bgMem : ℕ → ℕ} {src : RData r} {v : RData (rBidirRegs r C)} (hw₂ : 2 ≤ w₂)
-    (hvb : v.Bounded w₂) (hvfr : v.frontier ≤ L_peak)
-    (hvr : RMultiRel r (3 * C) base w₁ w₂ src (v.comap (rBidirMultiMap r C)))
-    (hbg : ∀ a < base, v.mem a = bgMem a)
-    (hout : ∀ i ∈ outRegs, v.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1)) :
-    let yCan := canonicalRData r C base w₁ w₂ outRegs (fun a => if a < base then bgMem a else 0) src
-    RDemonicExec w₂ L_peak (RCode.ofCode (clearCode (nonKeptRegsR r C outRegs))) v
-      (rBidirRegs r C) fun z =>
-      z = yCan ∧ z.Bounded w₂ ∧
-        RMultiRel r (3 * C) base w₁ w₂ src (z.comap (rBidirMultiMap r C)) ∧
-        (∀ i ∈ outRegs, z.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1)) ∧
-        ∀ a < base, z.mem a = bgMem a := by
-  let qs := nonKeptRegsR r C outRegs
-  obtain ⟨zD, hzD, hz0, hzm, hzf⟩ := exec_clearCode (w := w₂) qs v.toData
-  have hlen : qs.length ≤ rBidirRegs r C := (List.length_filter_le _ _).trans (by simp)
-  refine (RDemonicExec.of_execWithin_regOnly hvfr (isRegOnly_clearCode qs) hzD).mono hlen ?_
-  rintro z rfl
-  have hzb : (⟨zD.regs, zD.mem, v.frontier⟩ : RData (rBidirRegs r C)).Bounded w₂ :=
-    ⟨⟨fun q => by
-      by_cases hq : q ∈ qs
-      · simpa only [RData.toData_regs, hz0 q hq] using fits_zero w₂
-      · simpa only [RData.toData_regs, hzf q hq] using hvb.regs_fits q,
-      hzm ▸ hvb.1.2⟩, hvb.2.1, fun a ha => hzm ▸ hvb.2.2 a ha⟩
-  have hzr := rMultiRel_frame_low hvr hzb
-    (fun j hj => hzf _ (by simp [qs, nonKeptRegsR, isKeptR, hj]))
-    (hzf _ (by simp [qs, nonKeptRegsR, isKeptR])) rfl hzm
-  have hzout : ∀ i ∈ outRegs, zD.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1) := fun i hi =>
-    (hzf _ (by simp [qs, nonKeptRegsR, isKeptR, hi])).trans (hout i hi)
-  have hmem : ∀ a < base, zD.mem a = bgMem a := fun a ha => (congrFun hzm a).trans (hbg a ha)
-  exact ⟨eq_canonicalRData hw₂ hzb hzr hmem hzout fun q hq =>
-      hz0 q (by simp [qs, nonKeptRegsR, hq]),
-    hzb, hzr, hzout, hmem⟩
-
 /-- Tight frontier-bounded demonic initialization specification for `rInitCode`, backing
 `adjustRStateTransition` (`baseZero = false`, requiring `1 ≤ cert.spaceBound s₀`, which together
 with `hw₂` and `hfit₀_w₁` implies `1 ≤ w₁`) and `adjustRStateTransitionBaseZero` (`baseZero = true`,
@@ -745,17 +606,24 @@ theorem rDetInit_exec {baseZero isExact : Bool} {C r_ds k_init base w₁ w₂ : 
   obtain ⟨ySrc, hyExec, hyRep, hyPot, _⟩ := cert.init_exec hru.src_bounded hsfr₀ hspar₀
     (by simpa using hfit₀')
   have hcomp := compileRCode_exec (isExact := isExact) (C := C) (base := base)
-    (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hub hru (by simpa using hyExec)
-  have hstrong := (hpre.seq_eq (hcomp.post_frontier_le.seq fun v ⟨⟨_, hs', hvb, hvr, hvm⟩, hvfr⟩ =>
-    clearNonKept_exec [] hw₂ hvb hvfr (hs' ▸ hvr)
-      (fun a ha => (hvm a ha).trans (congrFun hmu a)) (fun _ h => nomatch h))).mono
-    (T₂ := rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
-      rDetInitOverhead r_ds C k_init w₁ w₂ baseZero)
-    (by
-      dsimp only [rDetStepFactor, rDetInitOverhead, rDetInitPrefixSteps]
-      split_ifs <;> omega)
-    (fun _ h => h)
-  obtain ⟨z, ⟨hz, hzb, hzr, _, hzm⟩, _⟩ := hstrong.exists_post_frontier_le
+    (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hru (by simpa using hyExec)
+  have hstrong : RDemonicExec w₂ (base + packedWords (cert.spaceBound s₀) w₁ w₂)
+      (rInitCode baseZero isExact C k_init P.initParams P.initCode) x₀
+      (rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
+        rDetInitOverhead r_ds C k_init w₁ w₂ baseZero)
+      fun v => v = rBidirEncode r_ds C base w₁ w₂ x₀.mem ySrc ∧ v.Bounded w₂ ∧
+        RMultiRel r_ds (3 * C) base w₁ w₂ ySrc (v.comap (rBidirMultiMap r_ds C)) ∧
+        ∀ a < base, v.mem a = x₀.mem a :=
+    (hpre.seq_eq hcomp).mono
+      (by
+        dsimp only [rDetStepFactor, rDetInitOverhead, rDetInitPrefixSteps]
+        split_ifs <;> omega)
+      fun v ⟨_, hs', hvb, hvr, hvscr, hvm⟩ => by
+        subst hs'
+        have hpre_m : ∀ a < base, v.mem a = x₀.mem a :=
+          fun a ha => (hvm a ha).trans (congrFun hmu a)
+        exact ⟨rBidirRel_eq_encode (by omega) hvr hvscr hpre_m, hvb, hvr, hpre_m⟩
+  obtain ⟨z, ⟨hz, hzb, hzr, hzm⟩, _⟩ := hstrong.exists_post_frontier_le
   have hdec := rDecode_eq hzr
   exact ⟨z, hstrong.mono le_rfl fun _ h => h.1.trans hz.symm, ⟨hzb, hdec ▸ hzr, hdec ▸ hyRep⟩,
     hdec ▸ Nat.mul_le_mul_left _ hyPot, hzm⟩
@@ -819,30 +687,44 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     (by simpa [RData.comap, rBidirMultiMap_size] using hr.2.1.size_eq)
   have h1 := liftBidirR_exec hfr_le (packSelectedRegs_isRegOnlyCode r_ds (3 * C) inRegs) hpD
   have h2 := compileRCode_exec (isExact := isExact) (C := C) (base := base)
-    (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hub hru (by simpa using hex)
+    (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hru (by simpa using hex)
+  let vCan := rBidirEncode r_ds C base w₁ w₂ z.mem ySrc
+  have h2info : RDemonicExec w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂)
+      (compileRCode isExact C P.code) _ _
+      fun v => v = vCan ∧ v.Bounded w₂ ∧
+        RMultiRel r_ds (3 * C) base w₁ w₂ ySrc (v.comap (rBidirMultiMap r_ds C)) ∧
+        ∀ a < base, v.mem a = z.mem a :=
+    h2.mono le_rfl fun v ⟨_, ht', hvb, hvr, hvscr, hvm⟩ =>
+      ⟨rBidirRel_eq_encode (by omega) (ht' ▸ hvr) hvscr fun a ha =>
+          (hvm a ha).trans (congrFun hpDm a),
+        hvb, ht' ▸ hvr, fun a ha => (hvm a ha).trans (congrFun hpDm a)⟩
+  have h2can := h2info.mono le_rfl fun _ h => h.1
+  obtain ⟨v, ⟨hv_eq, hvb, hvr, hvm⟩, hvfr⟩ := h2info.exists_post_frontier_le
+  subst hv_eq
+  obtain ⟨qD, hqD, hqDb, hqDm, hqDr, hqOut, _⟩ := unpackSelectedRegs_exec hw₂ outRegs
+    (hvb.1.comap _) (rData_comap_castAdd r_ds C vCan ▸ hvr.data_rel)
+  obtain ⟨hyb, hyr⟩ := rMultiRel_of_extend hvr.src_bounded hvb hqDb hqDm hqDr hvr.frontier_eq
+    (by simpa [RData.comap, rBidirMultiMap_size] using hvr.size_eq)
+  let y : RData (rBidirRegs r_ds C) :=
+    ⟨(qD.extend (Fin.castAdd 3) vCan.toData).regs, qD.mem, vCan.frontier⟩
   let n' := rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * n +
     rDetBodyOverhead r_ds C w₁ w₂ inRegs.length outRegs.length
-  have hstrong := (h1.seq_eq (h2.post_frontier_le.seq fun v ⟨⟨_, ht', hvb, hvr, hvm⟩, hvfr⟩ => by
-    rw [ht'] at hvr
-    obtain ⟨qD, hqD, hqDb, hqDm, hqDr, hqOut, _⟩ := unpackSelectedRegs_exec hw₂ outRegs
-      (hvb.1.comap _) (rData_comap_castAdd r_ds C v ▸ hvr.data_rel)
-    obtain ⟨hwb, hwr⟩ := rMultiRel_of_extend hvr.src_bounded hvb hqDb hqDm hqDr hvr.frontier_eq
-      (by simpa [RData.comap, rBidirMultiMap_size] using hvr.size_eq)
-    exact (liftBidirR_exec hvfr (unpackSelectedRegs_isRegOnlyCode r_ds (3 * C) outRegs) hqD).seq_eq
-      (clearNonKept_exec outRegs hw₂ hwb hvfr hwr
-        (fun a ha => (congrFun hqDm a).trans ((hvm a ha).trans (congrFun hpDm a)))
-        fun i hi => ((Fin.castAdd_injective _ _).extend_apply qD.regs v.regs _).trans
-          (hqOut i hi)))).mono
-    (T₂ := n')
-    (by
-      dsimp only [n', rDetStepFactor, rDetBodyOverhead, ioOverhead]
-      split_ifs <;> omega)
-    (fun _ h => h)
-  obtain ⟨y, ⟨hy, hyb, hyr, hyout, hym⟩, _⟩ := hstrong.exists_post_frontier_le
+  have hex_all : RDemonicExec w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂)
+      (wrapRBidirBody isExact C inRegs outRegs P.code) z n' (· = y) :=
+    (h1.seq_eq (h2can.seq_eq (liftBidirR_exec hvfr
+      (unpackSelectedRegs_isRegOnlyCode r_ds (3 * C) outRegs) hqD))).mono
+      (by
+        dsimp only [n', rDetStepFactor, rDetBodyOverhead, ioOverhead]
+        split_ifs <;> omega)
+      fun _ h => h
+  have hyout : ∀ i ∈ outRegs, y.regs (rLane r_ds C i) = min (ySrc.regs i) (2 ^ w₂ - 1) :=
+    fun i hi => ((Fin.castAdd_injective _ _).extend_apply qD.regs vCan.regs _).trans (hqOut i hi)
+  have hym : ∀ addr < base, y.mem addr = z.mem addr :=
+    fun a ha => (congrFun hqDm a).trans (hvm a ha)
   have hdec_y := rDecode_eq hyr
   have hF := Nat.mul_le_mul_left (rDetStepFactor C w₁ w₂ (rMaxConstBits P.code)) hpot
   simp only [Nat.mul_add] at hF
-  refine ⟨y, s', a, n', hstrong.mono le_rfl fun _ h => h.1.trans hy.symm, hstep,
+  refine ⟨y, s', a, n', hex_all, hstep,
     (laneDecode_eq (O := Unit) (Result := fun _ => D.Result o) (decode := fun _ => cert.decode o)
       (fun _ => hout_cov) (o := ()) hyout fun i hi => (le_or_gt w₁ w₂).elim
         (fun h => ((cert.bounded hrep').regs_fits i).mono h)
