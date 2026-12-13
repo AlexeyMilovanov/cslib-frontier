@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Entropy
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Set.Card
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 
@@ -26,6 +27,7 @@ and the family of all scopes is finite.
 
 * `Cslib.BitString.SameMarginals` compares full marginal tables, including their zeros.
 * `Cslib.BitString.IsKLocal` uses Shannon entropy in bits.
+* `Cslib.BitString.LocalLift` packages a local joint law with its visible marginal.
 * `Cslib.BitString.localizationComplexity` is the hidden bit minimum `Lₖ(P)`. Joint laws may
   have zeros and hidden bits may interact. The value is infinite if no lift exists.
 
@@ -139,25 +141,38 @@ theorem IsKLocal.reindex [Finite κ] (hp : IsKLocal k p) (e : κ ≃ ι) :
     (e.symm.arrowCongr (Equiv.refl Bool)).injective
   rwa [entropy_map_of_injective q hq, ← entropy_map_of_injective p hp'] at hle
 
-/-- Fewest auxiliary bits in a `k`-local joint distribution with visible marginal `p`.
-An empty feasible set has cost `⊤`. -/
+/-- A local joint law extending `p`. The index type `H` names the hidden bits.
+A visible word can have many extensions, and hidden bits may interact. -/
+structure LocalLift (k : ℕ) (p : PMF (ι → Bool)) (H : Type*) [Finite H] where
+  /-- The joint law on visible and hidden bits. -/
+  joint : PMF ((ι ⊕ H) → Bool)
+  /-- The entire joint law maximizes entropy for its small marginals. -/
+  isKLocal : IsKLocal k joint
+  /-- Forgetting the hidden coordinates recovers the prescribed law. -/
+  marginal : joint.map (fun z => z ∘ Sum.inl) = p
+
+/-- Minimum number of hidden bits in a local lift of `p`, or `⊤` if no lift exists. -/
 noncomputable def localizationComplexity (k : ℕ) (p : PMF (ι → Bool)) : ℕ∞ :=
-  ⨅ (m : ℕ) (_ : ∃ q : PMF ((ι ⊕ Fin m) → Bool),
-    IsKLocal k q ∧ q.map (fun x => x ∘ Sum.inl) = p), (m : ℕ∞)
+  ⨅ (m : ℕ) (_ : LocalLift k p (Fin m)), (m : ℕ∞)
+
+/-- To prove a lower bound, prove it for the size of every lift.
+This also handles an empty family of lifts. -/
+theorem le_localizationComplexity_iff {c : ℕ∞} :
+    c ≤ localizationComplexity k p ↔ ∀ m : ℕ, LocalLift k p (Fin m) → c ≤ m := by
+  unfold localizationComplexity
+  simp only [le_iInf_iff]
 
 /-- A finite budget is feasible exactly when some lift uses at most that many bits. -/
 theorem localizationComplexity_le_iff :
     localizationComplexity k p ≤ m ↔ ∃ l ≤ m, ∃ q : PMF ((ι ⊕ Fin l) → Bool),
       IsKLocal k q ∧ q.map (fun x => x ∘ Sum.inl) = p := by
   unfold localizationComplexity
+  simp only [ENat.iInf_le_natCast_iff, ENat.natCast_le_natCast]
   constructor
-  · intro h
-    have hlt := lt_of_le_of_lt h (Nat.cast_lt.mpr (Nat.lt_succ_self m) : (m : ℕ∞) < ↑(m + 1))
-    simp only [iInf_lt_iff] at hlt
-    obtain ⟨l, hl, hlt⟩ := hlt
-    exact ⟨l, Nat.le_of_lt_succ (Nat.cast_lt.mp hlt), hl⟩
-  · rintro ⟨l, hl, hq⟩
-    exact iInf_le_of_le l (iInf_le_of_le hq (Nat.cast_le.mpr hl))
+  · rintro ⟨l, L, hl⟩
+    exact ⟨l, hl, L.joint, L.isKLocal, L.marginal⟩
+  · rintro ⟨l, hl, q, hq, he⟩
+    exact ⟨l, ⟨q, hq, he⟩, hl⟩
 
 /-- A joint law with arbitrary finite hidden wire names gives a bound by their cardinality. -/
 theorem IsKLocal.localizationComplexity_map_inl_le {H : Type*} [Finite H]
@@ -184,8 +199,8 @@ theorem localizationComplexity_eq_zero_iff : localizationComplexity k p = 0 ↔ 
 theorem localizationComplexity_antitone (p : PMF (ι → Bool)) :
     Antitone (fun k => localizationComplexity k p) := by
   intro a b hab
-  unfold localizationComplexity
-  refine le_iInf fun l => le_iInf fun ⟨q, hq, hp⟩ => ?_
-  exact iInf_le_of_le l (iInf_le_of_le ⟨q, hq.mono hab, hp⟩ le_rfl)
+  refine le_localizationComplexity_iff.mpr fun l L => ?_
+  exact localizationComplexity_le_iff.mpr
+    ⟨l, le_rfl, L.joint, L.isKLocal.mono hab, L.marginal⟩
 
 end Cslib.BitString

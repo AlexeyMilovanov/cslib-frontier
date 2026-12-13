@@ -177,16 +177,19 @@ theorem IsKLocal.of_bindBlocks (h : IsKLocal k (bindBlocks p g)) {x : ι → Boo
   simp only [f, ite_true]
   exact mul_lt_mul_of_pos_left hlt (ENNReal.toReal_pos hx (p.apply_ne_top x))
 
-private theorem cost_of_lift {H : Type} [Finite H] {r : PMF (((ι ⊕ κ) ⊕ H) → Bool)}
-    (hr : IsKLocal k r) (he : r.map (fun z => z ∘ Sum.inl) = bindBlocks p g)
-    {x : ι → Bool} (hx : x ∈ p.support) :
-    localizationComplexity k (g x) ≤ (Nat.card H : ℕ∞) := by
+/-- Fixing a possible visible block cannot increase the minimum number of hidden bits. -/
+theorem localizationComplexity_le_bindBlocks {x : ι → Bool} (hx : x ∈ p.support)
+    (g : (ι → Bool) → PMF (κ → Bool)) :
+    localizationComplexity k (g x) ≤ localizationComplexity k (bindBlocks p g) := by
+  refine le_localizationComplexity_iff.mpr fun m L => ?_
+  let H := Fin m
   let e := (Equiv.sumAssoc ι κ H).symm
-  let r' := r.map fun z => z ∘ e
+  let r' := L.joint.map fun z => z ∘ e
   let P := r'.map (Equiv.sumArrowEquivProdArrow ι (κ ⊕ H) Bool)
   let f := conditionalSnd P
   have heq : bindBlocks (r'.map fun z => z ∘ Sum.inl) f = r' := bindBlocks_conditionalSnd r'
-  have hl : IsKLocal k (bindBlocks (r'.map fun z => z ∘ Sum.inl) f) := heq.symm ▸ hr.reindex e
+  have hl : IsKLocal k (bindBlocks (r'.map fun z => z ∘ Sum.inl) f) :=
+    heq.symm ▸ L.isKLocal.reindex e
   let read (z : (ι ⊕ κ ⊕ H) → Bool) (i : ι ⊕ κ) := z (e.symm (Sum.inl i))
   have hv : bindBlocks (r'.map fun z => z ∘ Sum.inl) (fun a => (f a).map fun z => z ∘ Sum.inl) =
       bindBlocks p g := by
@@ -199,27 +202,14 @@ private theorem cost_of_lift {H : Type} [Finite H] {r : PMF (((ι ⊕ κ) ⊕ H)
         funext z i
         cases i <;> rfl
       _ = _ := by
-        rw [heq, ← he]
+        rw [heq, ← L.marginal]
         unfold r'
         rw [PMF.map_comp]
         congr 1
         funext z i
         exact congrArg z (e.apply_symm_apply (Sum.inl i))
   obtain ⟨ha, hg⟩ := bindBlocks_congr hv hx
-  rw [← hg]
-  exact (hl.of_bindBlocks ha).localizationComplexity_map_inl_le
-
-/-- Fixing a possible visible block cannot increase the minimum number of hidden bits. -/
-theorem localizationComplexity_le_bindBlocks {x : ι → Bool} (hx : x ∈ p.support)
-    (g : (ι → Bool) → PMF (κ → Bool)) :
-    localizationComplexity k (g x) ≤ localizationComplexity k (bindBlocks p g) := by
-  by_cases ht : localizationComplexity k (bindBlocks p g) = ⊤
-  · rw [ht]
-    exact le_top
-  obtain ⟨l, hl, r, hr, he⟩ := localizationComplexity_le_iff.mp (ENat.natCast_toNat ht).symm.le
-  refine (cost_of_lift hr he hx).trans ?_
-  rw [Nat.card_fin]
-  exact (Nat.cast_le.mpr hl).trans_eq (ENat.natCast_toNat ht)
+  exact localizationComplexity_le_iff.mpr ⟨m, le_rfl, f x, hl.of_bindBlocks ha, hg⟩
 
 private theorem entropy_split_le (r : PMF ((ι ⊕ κ) → Bool)) :
     entropy r ≤ entropy (r.map fun z => z ∘ Sum.inl) + entropy (r.map fun z => z ∘ Sum.inr) := by
@@ -266,11 +256,9 @@ theorem localizationComplexity_eq_top_iff_of_le_one (hk : k ≤ 1) :
     rw [localizationComplexity_eq_zero_iff.mpr hp] at h
     simp at h
   intro h
-  apply ENat.eq_top_iff_forall_gt.mpr
-  intro m
-  by_contra! hm
-  obtain ⟨_, _, r, hr, rfl⟩ := localizationComplexity_le_iff.mp hm
-  exact h (hr.map_inl_of_le_one hk)
+  apply top_unique
+  refine le_localizationComplexity_iff.mpr fun m L => ?_
+  exact (h (L.marginal ▸ L.isKLocal.map_inl_of_le_one hk)).elim
 
 /-- Independent local blocks stay local at the same order. -/
 theorem IsKLocal.independentBlocks (hp : IsKLocal k p) (hq : IsKLocal k q) :
@@ -285,34 +273,12 @@ theorem IsKLocal.independentBlocks (hp : IsKLocal k p) (hq : IsKLocal k q) :
 
 private theorem localizationComplexity_reindex_le (e : κ ≃ ι) (p : PMF (ι → Bool)) :
     localizationComplexity k (p.map fun z => z ∘ e) ≤ localizationComplexity k p := by
-  by_cases ht : localizationComplexity k p = ⊤
-  · rw [ht]
-    exact le_top
-  obtain ⟨l, hl, r, hr, he⟩ := localizationComplexity_le_iff.mp (ENat.natCast_toNat ht).symm.le
-  refine le_trans ?_ (ENat.natCast_toNat ht).le
-  refine localizationComplexity_le_iff.mpr
-    ⟨l, hl, _, hr.reindex (Equiv.sumCongr e (Equiv.refl (Fin l))), ?_⟩
-  rw [← he, PMF.map_comp, PMF.map_comp]
+  refine le_localizationComplexity_iff.mpr fun m L => ?_
+  refine localizationComplexity_le_iff.mpr ⟨m, le_rfl,
+    _, L.isKLocal.reindex (Equiv.sumCongr e (Equiv.refl (Fin m))), ?_⟩
+  refine Eq.trans ?_ (congrArg (PMF.map fun z : ι → Bool => z ∘ e) L.marginal)
+  rw [PMF.map_comp, PMF.map_comp]
   rfl
-
-private theorem independent_upper {a b : ℕ}
-    (hp : localizationComplexity k p ≤ a) (hq : localizationComplexity k q ≤ b) :
-    localizationComplexity k (bindBlocks p fun _ => q) ≤ (a : ℕ∞) + b := by
-  obtain ⟨l, hl, u, hu, rfl⟩ := localizationComplexity_le_iff.mp hp
-  obtain ⟨j, hj, v, hv, rfl⟩ := localizationComplexity_le_iff.mp hq
-  let e := Equiv.sumSumSumComm ι κ (Fin l) (Fin j)
-  have hb := ((hu.independentBlocks hv).reindex e).localizationComplexity_map_inl_le
-  rw [Nat.card_sum, Nat.card_fin, Nat.card_fin, Nat.cast_add] at hb
-  refine le_trans ?_ (add_le_add (Nat.cast_le.mpr hl) (Nat.cast_le.mpr hj))
-  convert hb using 1
-  congr 1
-  simp only [bindBlocks, PMF.bind_map, PMF.map_bind, PMF.map_comp]
-  congr 1
-  funext x
-  dsimp only [Function.comp_apply]
-  congr 1
-  funext y i
-  cases i <;> rfl
 
 /-- **Product bounds.** Conditioning recovers either factor. In the other direction,
 separate lifts work with disjoint hidden registers. Both bounds allow infinite cost. -/
@@ -335,12 +301,23 @@ theorem localizationComplexity_independent_bounds (k : ℕ) (p : PMF (ι → Boo
     refine le_trans ?_ (localizationComplexity_reindex_le (Equiv.sumComm κ ι) _)
     rw [he]
     exact localizationComplexity_le_bindBlocks q.support_nonempty.choose_spec (fun _ => p)
-  by_cases hp : localizationComplexity k p = ⊤
-  · simp [hp]
-  by_cases hq : localizationComplexity k q = ⊤
-  · simp [hq]
-  have hp' := ENat.natCast_toNat hp
-  have hq' := ENat.natCast_toNat hq
-  exact (independent_upper hp'.symm.le hq'.symm.le).trans_eq (congrArg₂ (· + ·) hp' hq')
+  -- Test the upper bound on an arbitrary lift of each factor, even at infinite cost.
+  rw [← tsub_le_iff_right, le_localizationComplexity_iff]
+  intro l L
+  rw [tsub_le_iff_right, ← tsub_le_iff_left, le_localizationComplexity_iff]
+  intro j M
+  rw [tsub_le_iff_left, ← L.marginal, ← M.marginal]
+  let e := Equiv.sumSumSumComm ι κ (Fin l) (Fin j)
+  have hb := ((L.isKLocal.independentBlocks M.isKLocal).reindex e).localizationComplexity_map_inl_le
+  rw [Nat.card_sum, Nat.card_fin, Nat.card_fin, Nat.cast_add] at hb
+  convert hb using 1
+  congr 1
+  simp only [bindBlocks, PMF.bind_map, PMF.map_bind, PMF.map_comp]
+  congr 1
+  funext x
+  dsimp only [Function.comp_apply]
+  congr 1
+  funext y i
+  cases i <;> rfl
 
 end Cslib.BitString
