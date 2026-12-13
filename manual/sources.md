@@ -6887,7 +6887,8 @@ Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boo
 
 Vladimir Kolesnikov, Thomas Schneider.
 "Improved Garbled Circuit: Free XOR Gates and Applications."
-*Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf . Cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
+*Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf (12 pp., SHA-256 `ab39cc31828f753cc761cce7d6825c203ca330d1c8c3c39c7e579eb59e202b89`, inspected 2026-12-12 UTC: §4 "Application of our SFE constructions — Integer Adder and Multiplier", pp. 10–11, Fig. 3 chaining `n` Free-XOR full-adder blocks from `c₀ = 0`, cited in [RippleCircuit.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/RippleCircuit.lean)).
+Also cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
 
 <a id="kufleitner2014"></a>
 ## kufleitner2014
