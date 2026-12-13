@@ -819,6 +819,7 @@ public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Thr
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Asymptotic
 public import CslibFrontier.Algorithms.WordRAM.CSR
 public import CslibFrontier.Tactic.StrideOmega.Facts
+public import CslibFrontier.Computability.WordRAM.DescriptionAppend
 public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit
 public import CslibFrontier.DataStructure.Rope.Join
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Composition
