@@ -8658,6 +8658,7 @@ public import CslibFrontier.Computability.MCSP.Magnification.GapAndXor
 public import CslibFrontier.Foundations.Data.BitString.Parity.Circulant
 public import CslibFrontier.Foundations.Data.Code.EliasBassalygo
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Sample
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Declarations
 public import CslibFrontier.Algorithms.WordRAM.BinarySearch
 public import CslibFrontier.Tactic.SumRing
