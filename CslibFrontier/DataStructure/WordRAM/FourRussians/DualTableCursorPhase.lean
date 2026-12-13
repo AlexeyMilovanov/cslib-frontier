@@ -29,8 +29,9 @@ Implements `CursorCtx` and the phase-0 bounded execution invariant on top of
 ## Implementation notes
 
 Context accessors and `CursorInv` helpers (`CursorCtx.hq`, `CursorCtx.hw1`, `CursorCtx.hcap`,
-`cursorPrev_of_mem_tab`, `cursor_end_reg`, `cursorInv_active_mk`) support the deferred phase-1
-and tick-assembly follow-up modules under `#12928` (`CursorCtx.hw1` holds even when `qTab = 0`).
+`cursorPrev_of_mem_tab`, `cursorPres_inputs`, `cursor_end_reg`, `cursorInv_active_mk`) support the
+phase-1 and tick-assembly follow-up modules under `#12928` (`CursorCtx.hw1` holds even when
+`qTab = 0`).
 -/
 
 public section
@@ -130,7 +131,8 @@ theorem cursorPrev_of_mem_tab {qTab : ℕ} (B : BankSpec qTab) (shadowBase Lc Lf
   · dsimp only [prefixIndex] at hm ⊢
     exact (hm _ (by omega)).trans (hprev3 x' hx')
 
-private theorem cursorPres_inputs {qTab r w shadowBase Lc Lf : ℕ} (B : BankSpec qTab)
+/-- Framing lemma preserving static context inputs across register-disjoint execution. -/
+theorem cursorPres_inputs {qTab r w shadowBase Lc Lf : ℕ} (B : BankSpec qTab)
     (C : CursorRegs B r) (rShadowBase rLc rLf rW : Fin r)
     (hdis : C.DisjointInputs rShadowBase rLc rLf rW) {x y : Data r}
     (hsb : x.regs rShadowBase = shadowBase) (hlc : x.regs rLc = Lc) (hlf : x.regs rLf = Lf)

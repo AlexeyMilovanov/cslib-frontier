@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
+import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursor
 import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorPhase1
 
 /-!
@@ -20,8 +21,9 @@ for the non-constant operation `idBitOp`) by building concrete `StorageBackend.w
 banks, checking the table-size bounds, and executing `L.emitOp` via `L.execBounded` to recover
 exact bit-op outputs; also exercises `DualTableCursor` initialization (`cursorInitCode_execBounded`,
 `clearScrRegs_execBounded`, width-blindness), phase-0 clearing (`cursorPhase0Code_execBounded`),
-and phase-1 evaluation/writeback (`cursorPhase1Aux_execBounded`) against a shared concrete cursor
-fixture.
+phase-1 evaluation/writeback (`cursorPhase1Aux_execBounded`), single-tick/full-build completion
+(`cursorTickCode_execBounded`, `cursorStepKCode_execBounded`, `cursorTicks_complete`,
+`DualBankSlot.activeRep_of_shadowUpdate`, and `copyBank_execBounded`) against cursor fixtures.
 -/
 
 set_option linter.privateModule false
@@ -713,6 +715,135 @@ example :
   exact ⟨⟨z₂, tl₂, hz₂, htl₂, hout₂ 25 (Or.inr (by decide)), hi₂⟩, ⟨z₃, tl₃, hz₃, htl₃, h11,
     hout₃ 25 (Or.inr (by decide)),
     fun h => absurd (h11.symm.trans (congrFun h 11)) (show (3 : ℕ) ≠ 0 by decide)⟩⟩
+
+private def dcpRegs40 : CursorRegs dcpBank 40 where
+  emb := Fin.castLEEmb (by decide)
+
+private def dcpInit40 : Data 40 where
+  regs r :=
+    if r.val = 33 then 10 else if r.val = 36 then 8 else if r.val = 37 then 32 else 0
+  mem a := if a = 3 then 3 else 0
+
+private def dcpSlot : DualBankSlot dcpBank where
+  activeBase := 2
+  wordWidth := 8
+  activeLc := 0
+  activeLf := 0
+  shadowBase := 10
+  shadowLc := 0
+  shadowLf := 0
+
+private def dcpReg40 (k : ℕ) (hk : k < 40 := by decide) : Fin 40 := ⟨k, hk⟩
+
+example :
+    ∃ yDone : Data 40,
+      yDone.regs dcpRegs40.rDone = 1 ∧ yDone.mem 11 = 3 ∧ yDone.mem 12 = 0 ∧
+      yDone.mem ≠ dcpInit40.mem ∧ dcpSlot.activeBank.Rep yDone.mem := by
+  have hdis : dcpRegs40.DisjointInputs (dcpReg40 33) (dcpReg40 34) (dcpReg40 35) (dcpReg40 36) :=
+    fun i =>
+      have hi : i.val < 33 := Nat.lt_of_lt_of_le i.isLt (by decide)
+      ⟨Fin.ne_of_val_ne (Nat.ne_of_lt hi),
+        Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_trans hi (by decide))),
+        Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_trans hi (by decide))),
+        Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_trans hi (by decide)))⟩
+  have hact_init : dcpSlot.activeBank.Rep dcpInit40.mem := fun t k x hk => by
+    obtain rfl : t = 0 := Fin.ext (by omega)
+    obtain rfl : k = 0 := Nat.eq_zero_of_le_zero hk
+    obtain rfl : x = 0 := Fin.ext (by omega)
+    dsimp only [DualBankSlot.activeBank, BankSpec.bank, dcpSlot]
+    rw [StorageBackend.wordAligned_read, show dcpBank.tableOffset 0 0 0 = 0 from by decide]
+    decide
+  have hx : dcpInit40.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun a => by
+    dsimp only [dcpInit40]
+    split_ifs <;> decide⟩
+  obtain ⟨y0, tl0, _, _, htl0_tot, hy0_inv, hy0_reg⟩ := cursorInitCode_execBounded dcpBank
+    dcpRegs40 (dcpReg40 33) (dcpReg40 34) (dcpReg40 35) (dcpReg40 36) (w := 8) (L := 16)
+    (shadowBase := 10) (Lc := 0) (Lf := 0) (by decide) (by decide)
+    (Fin.forall_fin_one.mpr (by decide)) hdis hx rfl rfl rfl rfl fun a _ _ => by
+      dsimp only [dcpInit40]
+      split_ifs <;> omega
+  have hprog : ∀ s, (dcpBank.prog s).length ≤ 2 ^ 8 := Fin.forall_fin_one.mpr (by decide)
+  obtain ⟨y1, tl1, _, htl1, hy1_inv, hy1_reg⟩ := cursorTickCode_execBounded (L := 16)
+    dcpBank dcpRegs40 (dcpReg40 33) (dcpReg40 34) (dcpReg40 35) (dcpReg40 36)
+    (by decide) (by decide) (by decide) hprog hdis hy0_inv
+  have haux_in : ∀ reg ∈ [dcpReg40 38, dcpReg40 39],
+      reg ≠ dcpReg40 33 ∧ reg ≠ dcpReg40 34 ∧ reg ≠ dcpReg40 35 ∧ reg ≠ dcpReg40 36 :=
+    fun reg hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl <;> decide
+  have haux_emb : ∀ reg ∈ [dcpReg40 37, dcpReg40 38, dcpReg40 39],
+      ∀ i, dcpRegs40.emb i ≠ reg := fun reg hr i => by
+    have hi : i.val < 33 := Nat.lt_of_lt_of_le i.isLt (by decide)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl <;>
+      exact Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_trans hi (by decide)))
+  have htot_le : dcpBank.totalTicks 0 0 ≤ 32 := by decide
+  have h37_emb := haux_emb (dcpReg40 37) (by simp only [List.mem_cons, true_or])
+  have hy1_steps : y1.regs (dcpReg40 37) = 32 :=
+    (hy1_reg _ h37_emb).trans ((hy0_reg _ h37_emb).trans (by decide))
+  obtain ⟨y2, tl2, _, htl2, hy2_inv, hy2_reg⟩ := cursorStepKCode_execBounded (L := 16)
+    dcpBank dcpRegs40 (dcpReg40 33) (dcpReg40 34) (dcpReg40 35) (dcpReg40 36)
+    (dcpReg40 37) (dcpReg40 38) (dcpReg40 39) (by decide) (by decide) (by decide) hprog hdis
+    (by decide) haux_in haux_emb hy1_steps hy1_inv
+  have hy2_steps : y2.regs (dcpReg40 37) = 32 :=
+    (hy2_reg _ h37_emb (by decide) (by decide)).trans hy1_steps
+  obtain ⟨yDone, _, hyDone_rep, hyDone_done, hyDone_zero, hyDone_frame, _⟩ := cursorTicks_complete
+    (L := 16) dcpBank dcpRegs40 (dcpReg40 33) (dcpReg40 34) (dcpReg40 35) (dcpReg40 36)
+    (dcpReg40 37) (dcpReg40 38) (dcpReg40 39) (by decide) (by decide) (by decide) hprog hdis
+    (by decide) haux_in haux_emb hy2_steps (by split_ifs at htl1 <;> omega) hy2_inv
+  have hm11 : yDone.mem 11 = 3 := by
+    have h := hyDone_rep 0 0 0 (by decide)
+    dsimp only [BankSpec.bank] at h
+    rw [StorageBackend.wordAligned_read, (by decide : dcpBank.tableOffset 0 0 0 = 0)] at h
+    exact h
+  exact ⟨yDone, hyDone_done, hm11, hyDone_zero 12 (by decide) (by decide),
+    fun heq => absurd (hm11.symm.trans (congrFun heq 11)) (by decide),
+    dcpSlot.activeRep_of_shadowUpdate (Or.inl (by decide)) hact_init hyDone_frame⟩
+
+private def dcpSwapActiveEnv : Fin 5 → Fin 12 := fun u => ⟨u.val, by omega⟩
+private def dcpSwapShadowEnv : Fin 5 → Fin 12 := fun u => ⟨5 + u.val, by omega⟩
+
+private def dcpSwapInitData : Data 12 where
+  regs r :=
+    if h : 5 ≤ r.val ∧ r.val < 10 then
+      dcpSlot.shadowBank.env ⟨r.val - 5, by omega⟩
+    else 0
+  mem a := if a = 11 then 3 else 0
+
+example :
+    ¬(copyBank (B := .standard) dcpSwapShadowEnv dcpSwapActiveEnv (dcpSwapActiveEnv 0)).ReadsWidth ∧
+    ((copyBank (B := .standard) dcpSwapShadowEnv dcpSwapActiveEnv (dcpSwapActiveEnv 0)).eval
+        8 20 dcpSwapInitData).map
+      (fun p => (p.2, List.ofFn (fun u : Fin 5 => p.1.regs (dcpSwapActiveEnv u)),
+        p.1.mem 11)) = some (6, [10, 2, 2, 8, 12], 3) ∧
+    ∃ y, ExecBounded 8 20
+        (copyBank (B := .standard) dcpSwapShadowEnv dcpSwapActiveEnv (dcpSwapActiveEnv 0))
+        dcpSwapInitData y 6 ∧ y.mem = dcpSwapInitData.mem ∧
+        y.regs ∘ dcpSwapActiveEnv = dcpSlot.shadowBank.env ∧
+        dcpSlot.shadowBank.Rep y.mem ∧ y.regs ≠ dcpSwapInitData.regs := by
+  have hact_inj : Function.Injective dcpSwapActiveEnv := fun a b hab =>
+    Fin.ext (congrArg (Fin.val (n := 12)) hab)
+  have hdis : ∀ u v, dcpSwapShadowEnv u ≠ dcpSwapActiveEnv v := fun u v heq => by
+    have := congrArg Fin.val heq
+    dsimp only [dcpSwapActiveEnv, dcpSwapShadowEnv] at this
+    omega
+  have hx_env : dcpSwapInitData.regs ∘ dcpSwapShadowEnv = dcpSlot.shadowBank.env :=
+    funext fun u => by fin_cases u <;> decide
+  have hx_rep : dcpSlot.shadowBank.Rep dcpSwapInitData.mem := fun t k x hk => by
+    obtain rfl : t = 0 := Fin.ext (by omega)
+    obtain rfl : k = 0 := Nat.eq_zero_of_le_zero hk
+    obtain rfl : x = 0 := Fin.ext (by omega)
+    dsimp only [DualBankSlot.shadowBank, BankSpec.bank, dcpSlot]
+    rw [StorageBackend.wordAligned_read, show dcpBank.tableOffset 0 0 0 = 0 from by decide]
+    decide
+  obtain ⟨y, hy_ex, hy_mem, hy_env, _⟩ := copyBank_execBounded (B := .standard)
+    dcpSwapShadowEnv dcpSwapActiveEnv (dcpSwapActiveEnv 0) hact_inj hdis 8 20 dcpSwapInitData
+  have hy_env' : y.regs ∘ dcpSwapActiveEnv = dcpSlot.shadowBank.env :=
+    (funext hy_env).trans hx_env
+  have h10 : y.regs (dcpSwapActiveEnv 0) = 10 := (congrFun hy_env' 0).trans (by decide)
+  have h0 : dcpSwapInitData.regs (dcpSwapActiveEnv 0) = 0 := by decide
+  exact ⟨copyBank_not_readsWidth _ _ _, by decide, y, hy_ex, hy_mem, hy_env',
+    hy_mem ▸ hx_rep, fun heq => absurd (congrFun heq (dcpSwapActiveEnv 0)) (by omega)⟩
 
 end CursorTests
 

@@ -12408,6 +12408,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.ExteriorPair
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceBoundedTruthTable
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursor
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
 public import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
