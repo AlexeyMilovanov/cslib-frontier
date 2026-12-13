@@ -25,10 +25,15 @@ discrete Gaussian `D_{G_q, s, t}` on the fine grid `G_q = (1 / q) ℤⁿ` throug
 
 ## Main definitions
 
+* `Cslib.Crypto.SIS.MR07.gridSplit`: bijection splitting a fine-grid point `r ∈ G_q` into
+  `(c, y) ∈ GridRep B q × intLattice B` with `c = (-r) mod P(B)` and `y = r + c`.
 * `Cslib.Crypto.SIS.MR07.idealGridSample`: ideal discrete-grid sampler producing `(c, y)` with
   `c ∈ G_q ∩ P(B)` and `y ∈ L(B)`.
 
 ## Main results
+
+* `Cslib.Crypto.SIS.MR07.gridSplit_fst_toVec`, `Cslib.Crypto.SIS.MR07.gridSplit_snd_val`:
+  component specifications `c = (-r) mod P(B)` and `y = r + c` of `gridSplit`.
 
 * `Cslib.Crypto.SIS.MR07.idealGridSample_eq_map`: characterization of `idealGridSample` as
   pushing `D_{G_q, s, t}` through any splitting map satisfying `c = (-r) mod P(B)` and
@@ -180,7 +185,7 @@ variable {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) (q : ℕ)
 
 /-- Map a grid point `r ∈ G_q` to its parallelepiped representative `c = (-r) mod P(B)`
 and lattice point `y = r + c ∈ L(B)`. -/
-private noncomputable def gridSplit (r : gridLattice n q) : GridRep B q × intLattice B :=
+noncomputable def gridSplit (r : gridLattice n q) : GridRep B q × intLattice B :=
   let c := mkGridRep B hB q hq (-r.val) (Submodule.neg_mem _ r.property)
   have hy : r.val + c.toVec ∈ intLattice B := by
     have heq : r.val + c.toVec = -(-r.val - modParallelepiped B (-r.val)) := by
@@ -189,9 +194,16 @@ private noncomputable def gridSplit (r : gridLattice n q) : GridRep B q × intLa
     exact heq ▸ Submodule.neg_mem _ (sub_modParallelepiped_mem hB (-r.val))
   (c, ⟨r.val + c.toVec, hy⟩)
 
-private theorem gridSplit_fst_toVec (r : gridLattice n q) :
-    (gridSplit B hB q hq r).1.toVec = modParallelepiped B (-r.val) :=
-  mkGridRep_toVec B hB q hq (-r.val) (Submodule.neg_mem _ r.property)
+/-- The parallelepiped component of `gridSplit` satisfies `c = (-r) mod P(B)`. -/
+theorem gridSplit_fst_toVec (r : gridLattice n q) :
+    (gridSplit B hB q hq r).1.toVec = modParallelepiped B (-r.val) := by
+  exact mkGridRep_toVec B hB q hq (-r.val) (Submodule.neg_mem _ r.property)
+
+/-- The lattice component of `gridSplit` satisfies `y = r + c`. -/
+theorem gridSplit_snd_val (r : gridLattice n q) :
+    ((gridSplit B hB q hq r).2 : EuclideanSpace ℝ (Fin n)) =
+      r.val + (gridSplit B hB q hq r).1.toVec := by
+  rfl
 
 private theorem gridSplit_bijective : Function.Bijective (gridSplit B hB q hq) := by
   refine ⟨fun r₁ r₂ h => ?_, fun ⟨c, y⟩ => ?_⟩

@@ -29,7 +29,6 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
 # Strict-PPT `GIVP` Reduction from `ℓ₂`-SIS (Micciancio–Regev Finite-Parameter Step)
@@ -160,44 +159,9 @@ theorem computableInPolyTime_mr07GIVPSchedules {P : SISParams} (hP : MR07ParamPo
 /-- Exact dyadic-precision side condition `8 * (2 * tail + 6) ≤ 2 ^ prec` for
 `closeTo_eval_singleIncGDDCall_idealIncGDDStep`. -/
 theorem mr07_hprec_ok {n m β : ℕ} (κ c : ℕ) (hn : 1 ≤ n) (hm : 1 ≤ m) (hβ : 1 ≤ β) :
-    8 * (2 * mr07ErrBits n m β κ c + 6) ≤ 2 ^ mr07Prec n m β κ c := by
-  set t := mr07ErrBits n m β κ c
-  have h1 : 1 ≤ 48 * m ^ 2 * n * β * (κ + 1) ^ c := Nat.succ_le_of_lt (by positivity)
-  have hclog : 48 * m ^ 2 * n * β * (κ + 1) ^ c * (8 * t + 24) + 1 ≤
-      2 ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * (8 * t + 24) + 1) :=
-    Nat.le_pow_clog (by decide : 1 < 2) _
-  have hprec_eq : 2 ^ mr07Prec n m β κ c =
-      16 * 2 ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * (8 * t + 24) + 1) := by
-    unfold mr07Prec
-    rw [pow_add]
-    ring
-  rw [hprec_eq]
-  have hmul : 8 * t + 24 ≤ 48 * m ^ 2 * n * β * (κ + 1) ^ c * (8 * t + 24) :=
-    Nat.le_mul_of_pos_left _ h1
-  omega
-
-private lemma mr07_clog_term_le {n m β : ℕ} (κ c k fn : ℕ) (f : ℝ)
-    (hm : 1 ≤ m) (hβ : 1 ≤ β) (hf0 : 0 < f) (hf : f ≤ fn) (hk : 4 ≤ 2 ^ k) :
-    (m : ℝ) * (n : ℝ) *
-        (f / (2 : ℝ) ^ (Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1) + k)) ≤
-      1 / (96 * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c))) := by
-  have hclog := Nat.le_pow_clog (by decide : 1 < 2) (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1)
-  have hkR : (4 : ℝ) ≤ (2 : ℝ) ^ k := by exact_mod_cast hk
-  have hA : (48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c)) * f ≤
-      (2 : ℝ) ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1) :=
-    (mul_le_mul_of_nonneg_left hf (by positivity)).trans (by cast_linarith only [hclog])
-  have hden : 96 * (m : ℝ) * (n : ℝ) * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)) * f ≤
-      (2 : ℝ) ^ (Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1) + k) := by
-    rw [show 96 * (m : ℝ) * (n : ℝ) * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)) * f =
-        4 * ((48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c)) * f) by ring,
-      pow_add, mul_comm ((2 : ℝ) ^ _)]
-    exact mul_le_mul hkR hA (by positivity) (by positivity)
-  have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hβR : (0 : ℝ) < β := Nat.cast_pos.mpr hβ
-  rw [← mul_div_assoc, div_le_div_iff₀ (by positivity) (by positivity)]
-  linarith only [hden, show (m : ℝ) * (n : ℝ) * f *
-      (96 * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c))) =
-    96 * (m : ℝ) * (n : ℝ) * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)) * f by ring]
+    8 * (2 * mr07ErrBits n m β κ c + 6) ≤ 2 ^ mr07Prec n m β κ c :=
+  sampleGridGaussian_hprec_ok (W := 48 * m ^ 2 * n * β * (κ + 1) ^ c)
+    (Nat.succ_le_of_lt (by positivity))
 
 /-- Complete 5-term `CloseTo` error bound for one `singleIncGDDCall`:
 `mr07SingleCallErr ≤ 6 / (96 K) = 1 / (16 K) ≤ 1 / (12 K)` where `K = 2 β m (κ + 1)^c`. -/
@@ -211,16 +175,26 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     mr07SingleCallErr n m L prec maxTrials L ε ≤ 1 / (12 * K) := by
   intro L prec maxTrials ε K
   unfold mr07SingleCallErr
+  set W : ℕ := 48 * m ^ 2 * n * β * (κ + 1) ^ c
+  have hW : 1 ≤ W := Nat.succ_le_of_lt (by positivity)
   have hKpos : 0 < K := by
     dsimp only [K]
     positivity
-  have hL_ge2 : 2 ≤ L := by
-    dsimp only [L, mr07ErrBits]
-    omega
+  have hW_eq : (W : ℝ) = 24 * (m : ℝ) * (n : ℝ) * K := by
+    dsimp only [W, K]
+    push_cast
+    ring
   have hmn_div_2L : (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ L ≤ 1 / (96 * K) := by
-    have h := mr07_clog_term_le (n := n) κ c 2 1 1 hm hβ one_pos (by norm_num) (by norm_num)
-    rw [mul_one, ← mul_div_assoc, mul_one] at h
-    exact h
+    have hclog := Nat.le_pow_clog (by decide : 1 < 2) (W + 1)
+    have hpow : (2 : ℝ) ^ L = 4 * (2 : ℝ) ^ Nat.clog 2 (W + 1) := by
+      dsimp only [L, mr07ErrBits, W]
+      rw [pow_add]
+      ring
+    have hden : 4 * (W : ℝ) ≤ (2 : ℝ) ^ L := by
+      rw [hpow]
+      cast_linarith only [hclog]
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith only [hden, hW_eq]
   have ht1 : 2 * (2 : ℝ) ^ (-(L : ℤ)) ≤ 2 / (96 * K) := by
     have h1 := (div_le_div_of_nonneg_right (by cast_nlinarith only [hm, hn] :
       (1 : ℝ) ≤ (m : ℝ) * (n : ℝ)) (by positivity)).trans hmn_div_2L
@@ -228,52 +202,28 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     exact (mul_le_mul_of_nonneg_left h1 (by norm_num : (0 : ℝ) ≤ 2)).trans_eq (by ring)
   have ht2 : (m : ℝ) * ((n : ℝ) / (2 : ℝ) ^ L) ≤ 1 / (96 * K) := by
     simpa only [mul_div_assoc'] using hmn_div_2L
-  have ht3 :
-      (m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials ≤ 1 / (96 * K) := by
-    have hpow : (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials ≤ 1 / (2 : ℝ) ^ L :=
-      (Real.one_sub_pow_le_exp (div_le_one_of_le₀ (by cast_linarith only [hL_ge2])
-          (by positivity)) (le_of_eq <| by
-            dsimp only [maxTrials, mr07MaxTrials, L]
-            push_cast
-            field_simp)).trans
-        ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow]))
-    exact ((mul_le_mul_of_nonneg_left hpow (by positivity)).trans_eq (by ring)).trans hmn_div_2L
-  have ht4 : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) ≤ 1 / (96 * K) := by
-    simpa only [prec, mr07Prec, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
-      mr07_clog_term_le κ c 4 (8 * L + 24) (8 * (L : ℝ) + 24) hm hβ (by positivity)
-        (by exact_mod_cast le_rfl) (by norm_num)
-  have ht5 : (m : ℝ) * (n : ℝ) *
-      ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))) ≤ 1 / (96 * K) := by
-    have hε_le : ε ≤ 1 / 400 :=
-      div_le_div_of_nonneg_left (by norm_num) (by norm_num) (by
-        have : 0 < β * m ^ 2 * (κ + 1) ^ c := by positivity
-        cast_linarith only [this])
-    have hfrac : (1 + ε) / (1 - ε) ≤ 3 / 2 := by
-      rw [div_le_iff₀ (by linarith only [hε_le])]
-      linarith only [hε_le]
-    have hsq : 2 * (L : ℝ) ≤ (L : ℝ) ^ 2 := by cast_nlinarith only [hL_ge2]
-    have harg : -Real.pi * (L : ℝ) ^ 2 ≤ -2 + -(L : ℝ) := by
-      cast_nlinarith only [Real.pi_gt_three, hL_ge2, hsq]
-    have hexp : Real.exp (-Real.pi * (L : ℝ) ^ 2) ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ L) :=
-      ((Real.exp_le_exp.mpr harg).trans_eq (Real.exp_add _ _)).trans <|
-        mul_le_mul Real.exp_neg_two_le_one_third
-          ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow]))
-          (Real.exp_pos _).le (by norm_num)
-    exact ((mul_le_mul_of_nonneg_left (mul_le_mul hfrac
-      (mul_le_mul_of_nonneg_left hexp (by norm_num)) (by positivity) (by norm_num))
-      (by positivity)).trans_eq (by ring)).trans hmn_div_2L
+  have hε_le : ε ≤ 1 / 400 :=
+    div_le_div_of_nonneg_left (by norm_num) (by norm_num) (by
+      have : 0 < β * m ^ 2 * (κ + 1) ^ c := by positivity
+      cast_linarith only [this])
+  have h3 := sampleGridGaussian_threeTermErr_le hW hε_le
+  have hmid : (m : ℝ) * ((n : ℝ) * ((1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials +
+      (8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec +
+      (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)))) ≤ 3 / (96 * K) := by
+    have hmul : (m : ℝ) * ((n : ℝ) * (3 / (4 * (W : ℝ)))) = 3 / (96 * K) := by
+      rw [hW_eq]
+      have hm0 : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+      have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+      field_simp [hm0, hn0, hKpos.ne']
+      ring
+    exact (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left h3 (Nat.cast_nonneg n))
+      (Nat.cast_nonneg m)).trans_eq hmul
   calc 2 * (2 : ℝ) ^ (-(L : ℤ)) +
         (m : ℝ) * ((n : ℝ) * ((1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials +
           (8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec +
           (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)))) +
         (m : ℝ) * ((n : ℝ) / (2 : ℝ) ^ L)
-      = 2 * (2 : ℝ) ^ (-(L : ℤ)) +
-          ((m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials +
-           (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) +
-           (m : ℝ) * (n : ℝ) * ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)))) +
-          (m : ℝ) * ((n : ℝ) / (2 : ℝ) ^ L) := by ring
-    _ ≤ 2 / (96 * K) + (1 / (96 * K) + 1 / (96 * K) + 1 / (96 * K)) + 1 / (96 * K) := by
-          gcongr
+      ≤ 2 / (96 * K) + 3 / (96 * K) + 1 / (96 * K) := by gcongr
     _ = 1 / (16 * K) := by ring
     _ ≤ 1 / (12 * K) :=
       div_le_div_of_nonneg_left (by norm_num) (by positivity) (by linarith only [hKpos])

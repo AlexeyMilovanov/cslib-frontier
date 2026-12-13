@@ -2009,6 +2009,7 @@ public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockDecider
 public import CslibFrontier.DataStructure.BTree.Rank
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend
+public import CslibFrontier.Foundations.Probability.Gaussian.DiscreteShift
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceMCA
 public import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
@@ -2023,6 +2024,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordMoves
 public import CslibFrontier.Foundations.Combinatorics.Digraph.MatrixTree
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceCounts
+public import CslibFrontier.Crypto.Computational.Lattice.BDD
 public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 public import CslibFrontier.Foundations.Probability.CDF
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzUchiyama
@@ -14887,6 +14889,7 @@ public import CslibFrontier.Probability.Distinguishing
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.HamPathIPUpper
+public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
 public import CslibFrontier.DataStructure.AVLTree.Side
 public import CslibFrontier.Languages.Electrical.NetlistPrint
 public import CslibFrontier.Crypto.Primitives.IdealCipher.CompressionVariants

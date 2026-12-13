@@ -34,8 +34,11 @@ import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -96,12 +99,19 @@ list samplers directly to `idealGridSample` on `GridRep B q × intLattice B` (vi
   `Cslib.Crypto.SIS.MR07.gridReduceInt_spec`,
   `Cslib.Crypto.SIS.MR07.quotientReduceInt_spec`: exact `IntTable` / `WellFormed`
   specifications connecting executable list reductions to `MR07Core` lattice geometry.
+* `Cslib.Crypto.SIS.MR07.gridPairToLists_fst`,
+  `Cslib.Crypto.SIS.MR07.gridPairToLists_fst_getD_div`,
+  `Cslib.Crypto.SIS.MR07.gridPairToLists_snd_getD`: coordinate specifications of
+  `gridPairToLists`.
 * `Cslib.Crypto.SIS.MR07.piFin_discreteGaussianInt_map_gridEmbed`,
   `Cslib.Crypto.SIS.MR07.map_gridReduceInt_piFin_eq_map_idealGridSample`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_idealGridSample`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le`,
-  `Cslib.Crypto.SIS.MR07.mem_support_sampleGridGaussian_exists_gridRep`: typed-law bridge and
-  lossless support recovery from `sampleGridGaussian` to `idealGridSample`.
+  `Cslib.Crypto.SIS.MR07.sampleGridGaussian_hprec_ok`,
+  `Cslib.Crypto.SIS.MR07.sampleGridGaussian_threeTermErr_le`,
+  `Cslib.Crypto.SIS.MR07.mem_support_sampleGridGaussian_exists_gridRep`: typed-law bridge,
+  parameter-schedule error bounds, and lossless support recovery from `sampleGridGaussian` to
+  `idealGridSample`.
 * `Cslib.Crypto.SIS.MR07.quotientReduceInt_eq_quotientHom`,
   `Cslib.Crypto.SIS.MR07.map_quotientReduceInt_piFin_eq_map_uniform`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleQuotientModS_uniform`,
@@ -823,6 +833,27 @@ noncomputable def gridPairToLists {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} {q 
     GridRep B q × intLattice B → List ℤ × List ℤ
   | (g, y) => (List.ofFn g.val, List.ofFn fun i => Int.floor ((y : EuclideanSpace ℝ (Fin n)) i))
 
+/-- The first list of `gridPairToLists gy` is the integer coordinate list of `gy.1`. -/
+theorem gridPairToLists_fst {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) :
+    (gridPairToLists gy).1 = List.ofFn gy.1.val := by
+  rfl
+
+/-- The `i`-th entry of `(gridPairToLists gy).1` divided by `q` equals `gy.1.toVec i`. -/
+theorem gridPairToLists_fst_getD_div {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) (i : Fin n) :
+    ((gridPairToLists gy).1.getD i.val 0 : ℝ) / (q : ℝ) = gy.1.toVec i := by
+  simp only [gridPairToLists, getD_ofFn_eq, GridRep.toVec, PiLp.smul_apply, smul_eq_mul,
+    div_eq_inv_mul]
+
+/-- The `i`-th entry of `(gridPairToLists gy).2` casts to the `i`-th real coordinate of `gy.2`. -/
+theorem gridPairToLists_snd_getD {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) (i : Fin n) :
+    ((gridPairToLists gy).2.getD i.val 0 : ℝ) = (gy.2 : EuclideanSpace ℝ (Fin n)) i := by
+  obtain ⟨m, hm⟩ := (mem_intLattice_iff B gy.2.val).1 gy.2.property
+  have hi : gy.2.val i = ((B *ᵥ m) i : ℝ) := congrArg (fun v : EuclideanSpace ℝ (Fin n) => v i) hm
+  simp only [gridPairToLists, getD_ofFn_eq, hi, Int.floor_intCast]
+
 /-- `gridPairToLists` is injective on `GridRep B q × intLattice B`. -/
 theorem gridPairToLists_injective {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} {q : ℕ} :
     Function.Injective (gridPairToLists (B := B) (q := q)) := by
@@ -1084,6 +1115,87 @@ theorem closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le
           + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2))))) :=
   closeTo_eval_sampleGridGaussian_idealGridSample inp B hrows hcols hmat hB hsSq hq hqs1 ht
     hε.le hε_le ((ZLattice.smoothingParameter_le_iff intLatticeReal (by positivity) hε).mp hη) hprec
+
+/-- Dyadic-precision side condition `8 * (2 * tail + 6) ≤ 2 ^ prec` for the standard
+`sampleGridGaussian` parameter schedule keyed by a positive weight `W ≥ 1`. -/
+theorem sampleGridGaussian_hprec_ok {W : ℕ} (hW : 1 ≤ W) :
+    let t := Nat.clog 2 (W + 1) + 2
+    8 * (2 * t + 6) ≤ 2 ^ (Nat.clog 2 (W * (8 * t + 24) + 1) + 4) := by
+  intro t
+  have hclog : W * (8 * t + 24) + 1 ≤ 2 ^ Nat.clog 2 (W * (8 * t + 24) + 1) :=
+    Nat.le_pow_clog (by decide : 1 < 2) _
+  have hmul : 8 * t + 24 ≤ W * (8 * t + 24) := Nat.le_mul_of_pos_left _ hW
+  rw [pow_add]
+  omega
+
+/-- Standard per-coordinate 3-term `sampleGridGaussian` error bound: with `t = ⌈log₂(W + 1)⌉ + 2`,
+`prec = ⌈log₂(W * (8 t + 24) + 1)⌉ + 4`, `maxTrials = 16 * (2 t + 6) * t`, and
+`ε ≤ 1 / 400`, the per-coordinate 3-term error in
+`closeTo_eval_sampleGridGaussian_idealGridSample` is at most `3 / (4 * W)`. -/
+theorem sampleGridGaussian_threeTermErr_le {W : ℕ} (hW : 1 ≤ W) {ε : ℝ}
+    (hε : ε ≤ 1 / 400) :
+    let t := Nat.clog 2 (W + 1) + 2
+    let prec := Nat.clog 2 (W * (8 * t + 24) + 1) + 4
+    let maxTrials := 16 * (2 * t + 6) * t
+    (1 - 1 / (16 * (2 * (t : ℝ) + 6))) ^ maxTrials
+      + (8 * (t : ℝ) + 24) / (2 : ℝ) ^ prec
+      + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2))
+    ≤ 3 / (4 * (W : ℝ)) := by
+  intro t prec maxTrials
+  have hWR : (0 : ℝ) < (W : ℝ) := Nat.cast_pos.mpr hW
+  have ht2 : 2 ≤ t := Nat.le_add_left 2 _
+  have h2t_ge : 4 * (W : ℝ) ≤ (2 : ℝ) ^ t := by
+    have hclog := Nat.le_pow_clog (by decide : 1 < 2) (W + 1)
+    have hpow : (2 : ℝ) ^ t = 4 * (2 : ℝ) ^ Nat.clog 2 (W + 1) := by
+      dsimp only [t]
+      rw [pow_add]
+      ring
+    rw [hpow]
+    cast_linarith only [hclog]
+  have h1t : 1 / (2 : ℝ) ^ t ≤ 1 / (4 * (W : ℝ)) :=
+    one_div_le_one_div_of_le (by positivity) h2t_ge
+  have ht1 : (1 - 1 / (16 * (2 * (t : ℝ) + 6))) ^ maxTrials ≤ 1 / (4 * (W : ℝ)) := by
+    have hpow : (1 - 1 / (16 * (2 * (t : ℝ) + 6))) ^ maxTrials ≤ 1 / (2 : ℝ) ^ t :=
+      (Real.one_sub_pow_le_exp
+        (div_le_one_of_le₀ (by cast_linarith only [ht2]) (by positivity))
+        (le_of_eq <| by
+          dsimp only [maxTrials]
+          push_cast
+          field_simp)).trans
+        ((Real.exp_le_half_pow t le_rfl).trans_eq (by rw [one_div_pow]))
+    exact hpow.trans h1t
+  have ht2_le : (8 * (t : ℝ) + 24) / (2 : ℝ) ^ prec ≤ 1 / (4 * (W : ℝ)) := by
+    have hclog : (W : ℝ) * (8 * (t : ℝ) + 24) + 1 ≤
+        (2 : ℝ) ^ Nat.clog 2 (W * (8 * t + 24) + 1) := by
+      exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (W * (8 * t + 24) + 1)
+    have hpow : (2 : ℝ) ^ prec = 16 * (2 : ℝ) ^ Nat.clog 2 (W * (8 * t + 24) + 1) := by
+      dsimp only [prec]
+      rw [pow_add]
+      ring
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    have hmul : (8 * (t : ℝ) + 24) * (4 * (W : ℝ)) = 4 * ((W : ℝ) * (8 * (t : ℝ) + 24)) := by ring
+    nlinarith only [hclog, hpow, hmul, hWR, show (0 : ℝ) < 8 * (t : ℝ) + 24 by positivity]
+  have ht3 : (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2)) ≤ 1 / (4 * (W : ℝ)) := by
+    have hfrac : (1 + ε) / (1 - ε) ≤ 3 / 2 := by
+      rw [div_le_iff₀ (by linarith only [hε])]
+      linarith only [hε]
+    have hsq : 2 * (t : ℝ) ≤ (t : ℝ) ^ 2 := by cast_nlinarith only [ht2]
+    have harg : -Real.pi * (t : ℝ) ^ 2 ≤ -2 + -(t : ℝ) := by
+      cast_nlinarith only [Real.pi_gt_three, ht2, hsq]
+    have hexp : Real.exp (-Real.pi * (t : ℝ) ^ 2) ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ t) :=
+      ((Real.exp_le_exp.mpr harg).trans_eq (Real.exp_add _ _)).trans <|
+        mul_le_mul Real.exp_neg_two_le_one_third
+          ((Real.exp_le_half_pow t le_rfl).trans_eq (by rw [one_div_pow]))
+          (Real.exp_pos _).le (by norm_num)
+    have hmul : (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2)) ≤ 1 / (2 : ℝ) ^ t := by
+      calc
+        (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (t : ℝ) ^ 2))
+            ≤ (3 / 2 : ℝ) * (2 * ((1 / 3 : ℝ) * (1 / (2 : ℝ) ^ t))) :=
+              mul_le_mul hfrac (mul_le_mul_of_nonneg_left hexp (by norm_num))
+                (by positivity) (by norm_num)
+        _ = 1 / (2 : ℝ) ^ t := by ring
+    exact hmul.trans h1t
+  exact (add_le_add (add_le_add ht1 ht2_le) ht3).trans_eq (by ring)
 
 /-! #### 5.2 HNF-free quotient sampler ↔ `PMF.uniformOfFintype (SublatticeQuot B S)` -/
 

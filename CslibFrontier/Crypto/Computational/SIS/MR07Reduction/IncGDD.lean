@@ -917,83 +917,7 @@ private theorem combineOutputInt_eq_combineOutput_sub {n m q : ℕ} (hq : 0 < q)
   simp only [PiLp.sub_apply, PiLp.add_apply]
   ring
 
-/-! #### Coordinatewise specs of `gridPairToLists` and `sublatticeQuotToList` -/
-
-private theorem modParallelepiped_sub_mem {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
-    {x y : EuclideanSpace ℝ (Fin n)} (hy : y ∈ intLattice B) :
-    modParallelepiped B (x - y) = modParallelepiped B x := by
-  obtain ⟨m, hm⟩ := (mem_intLattice_iff B y).mp hy
-  let BR : Matrix (Fin n) (Fin n) ℝ := B.map Int.cast
-  have hy_vec : WithLp.ofLp y = BR *ᵥ fun j => (m j : ℝ) := by
-    rw [hm]
-    funext i
-    simp [BR, Matrix.mulVec, dotProduct]
-  have hinv : BR⁻¹ *ᵥ WithLp.ofLp (x - y) = BR⁻¹ *ᵥ WithLp.ofLp x + fun k => (-m k : ℝ) := by
-    change BR⁻¹ *ᵥ (WithLp.ofLp x - WithLp.ofLp y) = _
-    rw [Matrix.mulVec_sub, hy_vec, Matrix.mulVec_mulVec, matR_inv_mul hB, Matrix.one_mulVec]
-    funext k
-    simp [sub_eq_add_neg]
-  unfold modParallelepiped
-  dsimp only
-  change WithLp.toLp 2 (BR *ᵥ fun k =>
-    (BR⁻¹ *ᵥ WithLp.ofLp (x - y)) k - (Int.floor ((BR⁻¹ *ᵥ WithLp.ofLp (x - y)) k) : ℝ)) = _
-  rw [hinv]
-  congr 2
-  funext k
-  rw [Pi.add_apply, show ((-m k : ℝ)) = ((-m k : ℤ) : ℝ) by simp, Int.floor_add_intCast]
-  push_cast
-  ring
-
-private theorem gridPairToLists_spec {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
-    (hB : B.det ≠ 0) (hq : 0 < q) (gy : GridRep B q × intLattice B) (r : Fin n) :
-    ((gridPairToLists gy).1.getD r.val 0 : ℝ) / (q : ℝ) = WithLp.ofLp gy.1.toVec r ∧
-    ((gridPairToLists gy).2.getD r.val 0 : ℝ) =
-      WithLp.ofLp (gy.2 : EuclideanSpace ℝ (Fin n)) r := by
-  rcases gy with ⟨g, y⟩
-  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
-  let r' : List ℤ :=
-    List.ofFn fun i : Fin n => (q : ℤ) * Int.floor (WithLp.ofLp y.val i) - g.val i
-  have hr'_vec :
-      ((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 (fun i : Fin n => (r'.getD i.val 0 : ℝ)) =
-        y.val - g.toVec := by
-    ext i
-    have hi : r'.getD i.val 0 = (q : ℤ) * Int.floor (WithLp.ofLp y.val i) - g.val i := by
-      simp [r', List.getD_eq_getElem?_getD, i.isLt]
-    simp only [PiLp.smul_apply, PiLp.sub_apply, smul_eq_mul, GridRep.toVec, hi, Int.cast_sub,
-      Int.cast_mul, Int.cast_natCast, intLattice_coord_eq_floor B y.property i]
-    field_simp [hqR.ne']
-  obtain ⟨gy', hlist, hfst, hsnd⟩ :=
-    gridReduceInt_exists_gridRep (RowTable.ofMatrix B) B rfl rfl
-      (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hq r'
-  rw [hr'_vec] at hfst hsnd
-  have hg'_vec : gy'.1.toVec = g.toVec := by
-    rw [hfst, neg_sub, modParallelepiped_sub_mem hB y.property]
-    exact g.property.2
-  have hg'_eq : gy'.1 = g := by
-    apply Subtype.ext
-    funext i
-    have hi := congrArg (fun v : EuclideanSpace ℝ (Fin n) => v i) hg'_vec
-    simp only [GridRep.toVec, PiLp.smul_apply, smul_eq_mul] at hi
-    exact Int.cast_injective (mul_left_cancel₀ (inv_ne_zero hqR.ne') hi)
-  have hy'_eq : gy'.2 = y := by
-    apply Subtype.ext
-    rw [hsnd, hg'_vec, sub_add_cancel]
-  have hgy'_eq : gy' = (g, y) := Prod.ext hg'_eq hy'_eq
-  rw [hgy'_eq] at hlist
-  obtain ⟨_, _, hu_spec, hy_spec, _⟩ :=
-    gridReduceInt_spec (RowTable.ofMatrix B) B rfl rfl
-      (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hq r'
-  dsimp only at hu_spec hy_spec
-  have hg_idemp : modParallelepiped B g.toVec = g.toVec := g.property.2
-  rw [hr'_vec, neg_sub, modParallelepiped_sub_mem hB y.property, hg_idemp] at hu_spec
-  rw [hr'_vec, hu_spec, sub_add_cancel] at hy_spec
-  rw [← hlist]
-  constructor
-  · have h1 := congrArg (fun v : EuclideanSpace ℝ (Fin n) => v r) hu_spec
-    simp only [PiLp.smul_apply, smul_eq_mul] at h1
-    rw [div_eq_inv_mul]
-    exact h1
-  · exact congrArg (fun v : EuclideanSpace ℝ (Fin n) => v r) hy_spec
+/-! #### Coordinatewise spec of `sublatticeQuotToList` -/
 
 private theorem sublatticeQuotToList_spec {n : ℕ} {B S : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B)
@@ -1107,8 +1031,8 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
       obtain ⟨cy, hlist, _⟩ :=
         mem_support_sampleGridGaussian_exists_gridRep _ B rfl rfl
           (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hq h
-      exact ⟨cy, fun r => (hlist ▸ gridPairToLists_spec hB hq cy r).1,
-        fun r => (hlist ▸ gridPairToLists_spec hB hq cy r).2⟩
+      exact ⟨cy, fun r => hlist ▸ gridPairToLists_fst_getD_div cy r,
+        fun r => hlist ▸ gridPairToLists_snd_getD cy r⟩
     have hv_ex : ∀ c : Fin (P.m inp.secParam),
         ∃ vr : SublatticeQuot B S,
           ∀ r : Fin (P.n inp.secParam),
@@ -1280,11 +1204,11 @@ private lemma realCombineCont_listOfFn_eq (P : SISParams) (F : P.Solver) (inp : 
   have hus : ∀ c r, ((us.getD c.val []).getD r.val 0 : ℝ) / (P.q inp.secParam : ℝ) =
       WithLp.ofLp (CY c).1.toVec r := fun c r => by
     simpa [us, cys, List.getD_eq_getElem?_getD, c.isLt] using
-      (gridPairToLists_spec hB hq (CY c) r).1
+      gridPairToLists_fst_getD_div (CY c) r
   have hys : ∀ c r, ((ys.getD c.val []).getD r.val 0 : ℝ) =
       WithLp.ofLp ((CY c).2 : EuclideanSpace ℝ (Fin (P.n inp.secParam))) r := fun c r => by
     simpa [ys, cys, List.getD_eq_getElem?_getD, c.isLt] using
-      (gridPairToLists_spec hB hq (CY c) r).2
+      gridPairToLists_snd_getD (CY c) r
   have hfst (c : ℕ) : us.getD c [] = (cys.getD c ([], [])).1 :=
     List.getD_map (l := cys) (n := c) (d := ([], [])) Prod.fst
   let cols := (List.range (P.m inp.secParam)).map fun c =>

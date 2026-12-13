@@ -17,15 +17,10 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.Convex.Jensen
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
 # Chi-square divergence for discrete distributions
@@ -55,7 +50,8 @@ Note that the reference/denominator distribution `q` is the **second** argument,
   `one_add_echiSquare_iid`, `one_add_chiSquare_iid`: product and `iid` tensorization
   `1 + χ²(p^{\otimes n} ‖ q^{\otimes n}) = (1 + χ²(p ‖ q)) ^ n`.
 * `Cslib.Probability.PMF.ofReal_four_mul_dist_sq_le_echiSquare`, `dist_le_sqrt_chiSquare_div_two`,
-  `tvDist_le_sqrt_chiSquare`: `TV ≤ √(χ²) / 2` (for half-`L¹` `dist` and full-`L¹` `tvDist`).
+  `tvDist_le_sqrt_chiSquare`, `closeTo_of_echiSquare_le`: `TV ≤ √(χ²) / 2` (for half-`L¹` `dist`,
+  full-`L¹` `tvDist`, and countable `CloseTo`).
 * `Cslib.Probability.PMF.echiSquare_eq_efDiv`: identification as a Csiszár `f`-divergence.
 * `Cslib.Probability.PMF.echiSquare_bind_le`, `chiSquare_bind_le`, `chiSquare_map_le`:
   data processing via `FDivergence`.
@@ -343,6 +339,70 @@ theorem tvDist_le_sqrt_chiSquare [Finite α] [MeasurableSpace α] [MeasurableSin
     MeasureTheory.tvDist p.toMeasure q.toMeasure ≤ Real.sqrt (chiSquare p q) := by
   let := Fintype.ofFinite α
   linarith [dist_le_sqrt_chiSquare_div_two h, dist_eq_tvDist_toMeasure_div_two p q]
+
+/-- Countable `CloseTo` bound from extended `χ²` divergence without any finiteness assumption:
+if `echiSquare p q ≤ ENNReal.ofReal c` with `0 ≤ c`, then
+`CloseTo p q (ENNReal.ofReal (Real.sqrt c / 2))`. -/
+theorem closeTo_of_echiSquare_le {p q : PMF α} {c : ℝ} (hc : 0 ≤ c)
+    (h : echiSquare p q ≤ ENNReal.ofReal c) :
+    CloseTo p q (ENNReal.ofReal (Real.sqrt c / 2)) := by
+  rcases hc.eq_or_lt with rfl | hcpos
+  · rw [ENNReal.ofReal_zero, nonpos_iff_eq_zero, echiSquare_eq_zero_iff] at h
+    exact h ▸ (CloseTo.refl _).mono zero_le
+  set lam : ℝ := Real.sqrt c
+  have hlam : 0 < lam := Real.sqrt_pos.mpr hcpos
+  have hlam_sq : lam ^ 2 = c := Real.sq_sqrt hc
+  have hpt (a : α) :
+      ENNReal.ofReal |(p a).toReal - (q a).toReal| ≤
+        (ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a) / ENNReal.ofReal (2 * lam) +
+          ENNReal.ofReal (lam / 2) * q a := by
+    rcases eq_or_ne (q a) 0 with hqa | hqa
+    · rcases eq_or_ne (p a) 0 with hpa | hpa
+      · simp [hqa, hpa]
+      · have hppos := ENNReal.toReal_pos hpa (p.apply_ne_top a)
+        rw [hqa, ENNReal.toReal_zero, sub_zero,
+          ENNReal.div_zero (ENNReal.ofReal_pos.mpr (sq_pos_of_pos hppos)).ne',
+          ENNReal.top_div_of_ne_top ENNReal.ofReal_ne_top, top_add]
+        exact le_top
+    · have hqpos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
+      have hreal : |(p a).toReal - (q a).toReal| ≤
+          (((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal) / (2 * lam) +
+            (lam / 2) * (q a).toReal := by
+        have hden : 0 < 2 * lam * (q a).toReal := by positivity
+        rw [show (((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal) / (2 * lam) +
+              (lam / 2) * (q a).toReal =
+            (((p a).toReal - (q a).toReal) ^ 2 + lam ^ 2 * (q a).toReal ^ 2) /
+              (2 * lam * (q a).toReal) by
+          field_simp [hqpos.ne', hlam.ne'], le_div_iff₀ hden]
+        nlinarith [sq_nonneg (|(p a).toReal - (q a).toReal| - lam * (q a).toReal),
+          sq_abs ((p a).toReal - (q a).toReal)]
+      have hqa_top := q.apply_ne_top a
+      ennreal_to_real using hreal
+  rw [closeTo_iff_tsum_tsub_le]
+  refine (ENNReal.mul_le_mul_iff_right two_ne_zero ENNReal.ofNat_ne_top).mp ?_
+  calc
+    2 * ∑' a, (p a - q a)
+        = ∑' a, ENNReal.ofReal |(p a).toReal - (q a).toReal| := by
+          rw [two_mul]
+          nth_rw 2 [PMF.tsum_tsub_comm p q]
+          rw [← tsum_add]
+          exact tsum_congr fun a =>
+            (PMF.ofReal_abs_toReal_sub (p.apply_ne_top a) (q.apply_ne_top a)).symm
+    _ ≤ ∑' a, ((ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a) /
+            ENNReal.ofReal (2 * lam) + ENNReal.ofReal (lam / 2) * q a) := tsum_le_tsum hpt
+    _ = echiSquare p q / ENNReal.ofReal (2 * lam) + ENNReal.ofReal (lam / 2) := by
+          rw [tsum_add, ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
+          congr 1
+          simp_rw [div_eq_mul_inv (b := ENNReal.ofReal (2 * lam))]
+          rw [ENNReal.tsum_mul_right, echiSquare]
+    _ ≤ ENNReal.ofReal c / ENNReal.ofReal (2 * lam) + ENNReal.ofReal (lam / 2) := by gcongr
+    _ = 2 * ENNReal.ofReal (lam / 2) := by
+          rw [← ENNReal.ofReal_div_of_pos (by positivity),
+            ← ENNReal.ofReal_add (by positivity) (by positivity),
+            ← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul zero_le_two]
+          congr 1
+          field_simp [hlam.ne']
+          linarith [hlam_sq]
 
 /-- Unconditional data processing inequality for extended `χ²` divergence under a Markov kernel,
 specialized from `efDiv_bind_le`. -/
