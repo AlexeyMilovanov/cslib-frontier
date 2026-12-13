@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
 
 /-! # Checked named native compiler construction -/
 
@@ -158,5 +159,19 @@ example : ComputableInTimeAndSpace (fun b : Bool => (b, true)) encBool
 
 example : encProd encBool encBool (false, true) ≠ encProd encBool encBool (true, true) := by
   decide
+
+-- All 4 explicit transition tables in `WorkCursor` unfold across strict `module` boundaries.
+example :
+    (Turing.MultiTapeMachine.forwardWork Bool).initial = () ∧
+    (Turing.MultiTapeMachine.rewindWork Bool).initial = .start ∧
+    (Turing.MultiTapeMachine.markWork Bool (some true)).initial = .start ∧
+    (Turing.MultiTapeMachine.clearWork Bool).initial = Sum.inl () ∧
+    ((Turing.MultiTapeMachine.forwardWork Bool).tr () none (fun _ => some true) Empty.elim) =
+      .step ⟨0, fun _ => (none, 1), none, some ()⟩ Empty.elim Empty.elim ∧
+    ((Turing.MultiTapeMachine.rewindWork Bool).tr .scan none (fun _ => some true) Empty.elim) =
+      .step ⟨0, fun _ => (none, -1), none, some .scan⟩ Empty.elim Empty.elim ∧
+    ((Turing.MultiTapeMachine.markWork Bool (some true)).tr .put none (fun _ => none) Empty.elim) =
+      .step ⟨0, fun _ => (some (some true), 1), none, none⟩ Empty.elim Empty.elim :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Internal.NativeCompilerWitness
