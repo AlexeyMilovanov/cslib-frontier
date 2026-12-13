@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Crypto.Computational.AggregateMAC.Concrete
 
 /-!
 # Tests for Fixed-Sender Signing-Only XOR Aggregate MAC Security
@@ -319,5 +320,68 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     AggMacMultiEUFCMA family 2 :=
   hprf.aggMacMultiEufCma 2
+
+/-- Concrete `(0, 1)`-query non-trivial `< 1` regime for `aggXorFamily` at `n = 4` (`1 / 16 < 1`),
+single key and `3` senders, plus `0`-batch and `0`-sender boundary collapses. -/
+private example (adv1 : AggMacForger) (hw1 : WithinAggMacQueries 4 ⟨0, 1⟩ adv1)
+    (adv3 : MultiAggMacForger 3) (hw3 : WithinMultiAggMacQueries 3 4 ⟨0, 1⟩ adv3) :
+    Game.succProbability (ProbComp.eval (aggMacEufCmaGame aggXorFamily adv1 4)) ≤ 1 / 16 ∧
+      Game.succProbability (ProbComp.eval (aggMacMultiEufCmaGame aggXorFamily 3 adv3 4)) ≤
+        1 / 16 ∧
+      (1 / 16 : ℝ≥0) < 1 := by
+  have h1 := aggMacEufCma_aggXorFamily_zeroOne_succWithin 4 () adv1 hw1
+  have h3 := aggMacMultiEufCma_aggXorFamily_zeroOne_succWithin 3 4 () adv3 hw3
+  norm_num at h1 h3 ⊢
+  exact ⟨h1, h3⟩
+
+private example :
+    Game.succProbability
+        (ProbComp.eval (prfIdealGame id id (prfToAggMacDistinguisher zeroGuessForger) 4)) =
+      1 / 16 := by
+  rw [succProbability_prfIdealGame_zeroGuessForger_eq 4]
+  norm_num
+
+private example (family : List Bool → List Bool → List Bool) (adv : AggMacForger)
+    {n q : ℕ} (hw : WithinAggMacQueries n ⟨q, 0⟩ adv) :
+    Game.succProbability (ProbComp.eval (aggMacEufCmaGame family adv n)) = 0 :=
+  succProbability_aggMacEufCmaGame_eq_zero_of_batchLength_zero family hw
+
+private example (family : List Bool → List Bool → List Bool) :
+    Game.SuccWithin (fun adv n => ProbComp.eval (aggMacMultiEufCmaGame family 0 adv n))
+      (WithinMultiAggMacQueries 0) (fun _ _ => 0) :=
+  aggMacMultiEufCma_zero_succWithin family (WithinMultiAggMacQueries 0)
+
+/-- Concrete `⟨1, 1⟩` separation for `aggXorFamily` and `⟨0, 1⟩` refutation for constant-zero,
+plus `aggMacEufCma_succWithin_queries` / `aggMacMultiEufCma_succWithin_queries` instantiation. -/
+private example :
+    ¬ Game.SuccWithin (fun adv m => ProbComp.eval (aggMacEufCmaGame aggXorFamily adv m))
+        WithinAggMacQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin (fun adv m => ProbComp.eval (aggMacMultiEufCmaGame aggXorFamily 3 adv m))
+        (WithinMultiAggMacQueries 3) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (fun adv m => ProbComp.eval
+          (aggMacEufCmaGame (fun key _ => List.replicate key.length false) adv m))
+        WithinAggMacQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨not_aggMacEufCma_succWithin_aggXorFamily (n := 4) (by decide) (by norm_num),
+    not_aggMacMultiEufCma_succWithin_aggXorFamily (t := 3) (n := 4) (by decide) (by decide)
+      (by norm_num),
+    not_aggMacEufCma_succWithin_constZero (n := 4) (by norm_num)⟩
+
+private example {family : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    {εPRF : ℕ → ℕ → ℝ≥0}
+    (hPRF : Game.IndistinguishableWithin
+      (fun D n => ProbComp.eval (prfRealGame id family D n))
+      (fun D n => ProbComp.eval (prfIdealGame id id D n))
+      Game.WithinQueries εPRF)
+    (adv1 : AggMacForger) (hw1 : WithinAggMacQueries 4 ⟨2, 3⟩ adv1)
+    (adv3 : MultiAggMacForger 3) (hw3 : WithinMultiAggMacQueries 3 4 ⟨2, 3⟩ adv3) :
+    Game.succProbability (ProbComp.eval (aggMacEufCmaGame family adv1 4)) ≤ εPRF 4 5 + 1 / 16 ∧
+      Game.succProbability (ProbComp.eval (aggMacMultiEufCmaGame family 3 adv3 4)) ≤
+        3 * εPRF 4 5 + 1 / 16 := by
+  have h1 := aggMacEufCma_succWithin_queries hlen hPRF 4 ⟨2, 3⟩ adv1 hw1
+  have h3 := aggMacMultiEufCma_succWithin_queries hlen 3 hPRF 4 ⟨2, 3⟩ adv3 hw3
+  norm_num at h1 h3 ⊢
+  exact ⟨h1, h3⟩
 
 end CslibFrontierTests.Crypto.AggregateMACSecurity

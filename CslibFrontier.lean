@@ -11108,6 +11108,7 @@ public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Cells
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound
+public import CslibFrontier.Crypto.Computational.AggregateMAC.Concrete
 public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Permute
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyOracle
