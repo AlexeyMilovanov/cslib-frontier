@@ -123,6 +123,19 @@ private theorem binomialSignWeight_sq_choose_sum (m d : ℕ) :
     rw [← pow_mul, mul_comm (j + 1) 2, pow_mul]
     norm_num
 
+/-- On counts at most the truncation degree, the binomial sign polynomial is exact. -/
+theorem sum_binomialSignWeight_choose_eq_of_le {m d : ℕ} (hmd : m ≤ d) :
+    (∑ j ∈ Finset.range (d + 1),
+      binomialSignWeight j * (m.choose j : ℝ)) = if m = 0 then -1 else 1 := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · have hm : m = 0 := Nat.eq_zero_of_le_zero hmd
+    subst hm
+    norm_num [binomialSignWeight]
+  · have h := binomialSignWeight_error m d hd
+    have htail : (m - 1).choose d = 0 := Nat.choose_eq_zero_of_lt (by omega)
+    rw [htail, Nat.cast_zero, mul_zero] at h
+    exact (sub_eq_zero.mp (abs_eq_zero.mp h)).symm
+
 open Classical in
 private theorem abs_sub_binomialSign_eq (T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
     (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0) {d : ℕ} (hd : 0 < d) (x : ι → Bool) :
