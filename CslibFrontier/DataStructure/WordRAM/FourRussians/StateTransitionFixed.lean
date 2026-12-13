@@ -38,6 +38,15 @@ confinement outside the table footprint `[base, base + tabW)`.
   `elimFriendly_fullWord_stateTransition`: deterministic fixed-capacity table elimination.
 * `elimMixed_randStateTransition`, `elimFriendly_space_randStateTransition`,
   `elimFriendly_fullWord_randStateTransition`: randomized fixed-capacity table elimination.
+
+## Implementation notes
+
+Section 2 and the setup/parameter wrappers (`wrapSubroutine`, `wrapSubroutineFullWord`,
+`aux_mem_footprint_sub`, `rand_setup_time_le`, `wrap_initParams_props`,
+`wrap_fw_initParams_props`, `exists_mixed_lower_ctx`, `exists_fw_lower_ctx`,
+`mixed_wrap_initPrefix`, `fw_initPrefix_core`, `mixed_setup_ok`, `fw_setup_ok`,
+`sub_span_exec_wrap`, `sub_span_exec_fw`, and auxiliary register lemmas) are exposed as shared
+plumbing for `ObliviousFixed` (21 promoted declarations).
 -/
 
 public section
@@ -186,7 +195,8 @@ theorem DetStepWritesOutside.toRandomized {B : Basis} {r_ds k_init w base lo hi 
 
 /-! ## §2. Shared Fixed-Capacity Lowering Helpers -/
 
-private theorem hm7_of_buildScr {qTab mScr : ℕ} {B : BankSpec qTab} (hmB : B.buildScr ≤ mScr) :
+/-- Derive `7 ≤ mScr` from `B.buildScr ≤ mScr`. -/
+theorem hm7_of_buildScr {qTab mScr : ℕ} {B : BankSpec qTab} (hmB : B.buildScr ≤ mScr) :
     7 ≤ mScr :=
   Nat.le_trans (by decide : 7 ≤ 16) ((Nat.le_add_left 16 _).trans hmB)
 
@@ -194,7 +204,7 @@ private theorem hm7_of_buildScr {qTab mScr : ℕ} {B : BankSpec qTab} (hmB : B.b
 `k_init + 3` initialization parameters `(params, Lc, Lf, w)`. Sets `incCur` directly to standard
 `curReg ← curReg + oneReg` so `incCur_eval` holds unconditionally without requiring
 `P.incCur.IsStandard`. -/
-private def wrapSubroutine {F : MixedOpFamily} {r_ds k_init qTab nScr : ℕ} (B : BankSpec qTab)
+@[expose] def wrapSubroutine {F : MixedOpFamily} {r_ds k_init qTab nScr : ℕ} (B : BankSpec qTab)
     (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
@@ -217,7 +227,7 @@ private def wrapSubroutine {F : MixedOpFamily} {r_ds k_init qTab nScr : ℕ} (B 
 
 /-- Full-word `L = w` wrapper keeping exact `k_init` initialization parameters via `Op.width`; uses
 standard `curReg ← curReg + oneReg` for `incCur` (matching `wrapSubroutine`). -/
-private def wrapSubroutineFullWord {F : MixedOpFamily} {r_ds k_init qTab nScr : ℕ}
+@[expose] def wrapSubroutineFullWord {F : MixedOpFamily} {r_ds k_init qTab nScr : ℕ}
     (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
@@ -289,7 +299,9 @@ private theorem castAdd_ne_aux {r_ds qTab mScr : ℕ} (a : Fin r_ds)
     rw [Fin.val_castAdd]
     omega)
 
-private theorem sub_clear_nodup {B : Basis} {r_ds k_init qTab mScr : ℕ}
+/-- Distinctness of the clear registers `(curReg, zeroReg, oneReg, baseReg, frontierReg)` after
+wrapping into `r_ds + subAuxCount qTab mScr`. -/
+theorem sub_clear_nodup {B : Basis} {r_ds k_init qTab mScr : ℕ}
     {P : Cslib.WordRAM.SubroutineCode B r_ds k_init}
     (hclear : [P.curReg, P.zeroReg, P.oneReg, P.baseReg, P.frontierReg].Nodup) :
     [Fin.castAdd (subAuxCount qTab mScr) P.curReg,
@@ -311,7 +323,8 @@ private theorem sub_clear_nodup {B : Basis} {r_ds k_init qTab mScr : ℕ}
     ⟨hzo, castAdd_ne_aux _ _ hb_ge, castAdd_ne_aux _ _ hf_ge⟩,
     ⟨castAdd_ne_aux _ _ hb_ge, castAdd_ne_aux _ _ hf_ge⟩, hbf, not_false, List.nodup_nil⟩
 
-private theorem sub_incCur_eval {r_ds qTab mScr w : ℕ}
+/-- Evaluation of the wrapped `incCur` instruction `curReg ← curReg + oneReg`. -/
+theorem sub_incCur_eval {r_ds qTab mScr w : ℕ}
     {inc : Op .standard (r_ds + subAuxCount qTab mScr)}
     {cur' one' : Fin (r_ds + subAuxCount qTab mScr)}
     (curReg oneReg : Fin r_ds)
@@ -325,7 +338,9 @@ private theorem sub_incCur_eval {r_ds qTab mScr w : ℕ}
   subst hinc hcur hone
   simp only [Op.eval_bin, BinOp.eval.eq_def, h1, Data.put_of_fits hfit]
 
-private theorem aux_mem_footprint_sub {base tabW C_space space' : ℕ}
+/-- Inclusion of the client memory footprint `[base + tabW, base + tabW + C_space)` inside
+`[base, base + space')`. -/
+theorem aux_mem_footprint_sub {base tabW C_space space' : ℕ}
     (hle : tabW + C_space ≤ space') :
     (Block.mk (base + tabW) C_space).footprint ⊆ (Block.mk base space').footprint := by
   intro a ha
@@ -388,7 +403,8 @@ private theorem sub_rep_supported {qTab r_ds w base space space' Lc Lf : ℕ} (B
       exact Nat.add_le_add_left (le_max_left _ _) _) ha))
     (hz'.comap _) hrepC
 
-private theorem sub_params_not_clear_fw {B : Basis} {r_ds k_init qTab mScr : ℕ}
+/-- Lifted initialization parameters avoid the clear registers under `wrapSubroutineFullWord`. -/
+theorem sub_params_not_clear_fw {B : Basis} {r_ds k_init qTab mScr : ℕ}
     {P : Cslib.WordRAM.SubroutineCode B r_ds k_init}
     (hnc : ∀ j, P.initParams j ∉ [P.curReg, P.zeroReg, P.oneReg]) (j : Fin k_init) :
     Fin.castAdd (subAuxCount qTab mScr) (P.initParams j) ∉
@@ -419,7 +435,8 @@ private theorem wrapPar_aux_eq {r_ds k_init qTab mScr Lc Lf w : ℕ}
   have h := hpar (Fin.natAdd k_init b)
   rwa [Fin.addCases_right, Fin.append_right] at h
 
-private theorem sub_params_not_clear_wrap {B : Basis} {r_ds k_init qTab mScr : ℕ}
+/-- Lifted initialization parameters avoid the clear registers under `wrapSubroutine`. -/
+theorem sub_params_not_clear_wrap {B : Basis} {r_ds k_init qTab mScr : ℕ}
     {P : Cslib.WordRAM.SubroutineCode B r_ds k_init}
     (hnc : ∀ j, P.initParams j ∉ [P.curReg, P.zeroReg, P.oneReg]) (j : Fin (k_init + 3)) :
     Fin.addCases (fun i => Fin.castAdd (subAuxCount qTab mScr) (P.initParams i))
@@ -452,7 +469,8 @@ private theorem sub_params_not_clear_wrap {B : Basis} {r_ds k_init qTab mScr : �
   · simp only [Fin.addCases_right]
     exact not_mem h3 z3 o3
 
-private theorem sub_span_exec_wrap {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
+/-- `allocSpan` simulation for `wrapSubroutine`. -/
+theorem sub_span_exec_wrap {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (hstd : Code.AllOps Op.IsStandard P.allocSpan) (hpar_fr : ∀ j, P.initParams j ≠ P.frontierReg)
@@ -507,7 +525,8 @@ private theorem subAux_ne_init3 {r_ds qTab mScr : ℕ}
       dsimp only [subWReg]
       omega)⟩
 
-private theorem sub_span_exec_fw {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
+/-- `allocSpan` simulation for `wrapSubroutineFullWord`. -/
+theorem sub_span_exec_fw {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (hstd : Code.AllOps Op.IsStandard P.allocSpan) (hpar_fr : ∀ j, P.initParams j ≠ P.frontierReg)
@@ -585,7 +604,8 @@ private theorem sub_initPrefix_step {F : MixedOpFamily} {r_ds k_init qTab mScr :
   have := le_max_left space0 (B.scrWords Lc Lf)
   exact hzy a ha.1 (by omega)
 
-private theorem subFrontier_embedRegs {r_ds qTab mScr : ℕ} (aux : Fin (subAuxCount qTab mScr) → ℕ)
+/-- Frontier register value after `embedData` into the wrapped register file. -/
+theorem subFrontier_embedRegs {r_ds qTab mScr : ℕ} (aux : Fin (subAuxCount qTab mScr) → ℕ)
     (y : Data r_ds) :
     (embedData aux y).regs (subFrontierReg r_ds qTab mScr) =
       aux ⟨4, by
@@ -1034,7 +1054,8 @@ private theorem elimMixed_rand_core {F : MixedOpFamily} {qTab nScr K₀ aMax w�
       (max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)) _).trans_eq (Nat.add_left_comm _ _ _),
     rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl, HEq.rfl⟩
 
-private theorem exists_mixed_lower_ctx (F : MixedOpFamily) {r_ds k_init : ℕ}
+/-- Lowering context construction for fixed-capacity `(Lc, Lf)` table elimination. -/
+theorem exists_mixed_lower_ctx (F : MixedOpFamily) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ (qTab nScr K₀ aMax cMax w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ aMax w₀)
@@ -1079,7 +1100,8 @@ private theorem exists_mixed_lower_ctx (F : MixedOpFamily) {r_ds k_init : ℕ}
     ((Nat.le_mul_of_pos_left Lf L₀.one_le_aMax).trans
       ((le_max_left _ _).trans haw)).trans_lt Nat.lt_two_pow_self⟩
 
-private theorem mixed_wrap_initPrefix {F : MixedOpFamily} {qTab nScr K₀ aMax w₀
+/-- Prefix initialization certificate for `wrapSubroutine`. -/
+theorem mixed_wrap_initPrefix {F : MixedOpFamily} {qTab nScr K₀ aMax w₀
     r_ds k_init mScr : ℕ} (L : MixedSubLower F qTab nScr K₀ aMax w₀)
     (hmB : L.B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
@@ -1119,7 +1141,8 @@ private theorem mixed_wrap_initPrefix {F : MixedOpFamily} {qTab nScr K₀ aMax w
       simpa only [wrapSubroutine, Fin.addCases_left, Fin.append_left] using hpar (Fin.castAdd 3 j))
     hz hspan
 
-private theorem exists_fw_lower_ctx (F : MixedOpFamily)
+/-- Lowering context construction for full-word `L = w` table elimination. -/
+theorem exists_fw_lower_ctx (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -1162,7 +1185,8 @@ private theorem exists_fw_lower_ctx (F : MixedOpFamily)
   · obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ hwm
     exact ⟨hw0, hw0B, hprog⟩
 
-private theorem fw_initPrefix_core {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
+/-- Prefix initialization certificate for `wrapSubroutineFullWord`. -/
+theorem fw_initPrefix_core {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
@@ -1217,7 +1241,8 @@ private theorem fw_initPrefix_core {F : MixedOpFamily} {r_ds k_init qTab nScr mS
 
 /-! ## §3. Fixed-Capacity Table-Elimination Theorems -/
 
-private theorem mixed_setup_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : ℕ}
+/-- Derive fixed-capacity word-width and bank validity obligations from `Fits` headroom. -/
+theorem mixed_setup_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : ℕ}
     {L : MixedSubLower F qTab nScr K₀ aMax w₀} {wMin w base space0 Lc Lf : ℕ}
     (hbounds : ∀ {w Lf : ℕ}, max (aMax * Lf) wMin ≤ w →
       max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf)
@@ -1234,7 +1259,8 @@ private theorem mixed_setup_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : �
   have hfit_sp := fit_table_space L.B hfit
   exact ⟨haw, hw0, hprog, hflf, hcap_all, hfit_sp, L.B.bank_ok base w Lc Lf (by fits) hcap_all⟩
 
-private theorem fw_setup_ok {F : MixedOpFamily} {qTab nScr K₀ w₀ : ℕ}
+/-- Derive full-word `L = w` word-width and bank validity obligations from `Fits` headroom. -/
+theorem fw_setup_ok {F : MixedOpFamily} {qTab nScr K₀ w₀ : ℕ}
     {L : MixedSubLower F qTab nScr K₀ 1 w₀} {wMin w base space0 : ℕ}
     (hbounds : ∀ {w : ℕ}, wMin ≤ w →
       w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w)
@@ -1251,13 +1277,14 @@ private theorem fw_setup_ok {F : MixedOpFamily} {qTab nScr K₀ w₀ : ℕ}
   have hfit_sp := fit_table_space L.B hfit
   exact ⟨hw0', hw0, hprog, hcap_all, hfit_sp, L.B.bank_ok base w 0 w (by fits) hcap_all⟩
 
-private theorem rand_setup_time_le {a b c d K : ℕ} {s : ℝ≥0∞} (h : a ≤ b + c + d) :
+/-- Combine `ENNReal` setup-time bounds from an integer component inequality. -/
+theorem rand_setup_time_le {a b c d K : ℕ} {s : ℝ≥0∞} (h : a ≤ b + c + d) :
     (a : ℝ≥0∞) + (K : ℝ≥0∞) * s ≤ (K : ℝ≥0∞) * s + b + c + d := by
-  have hr : (a : ℝ≥0∞) ≤ ((b + c + d : ℕ) : ℝ≥0∞) := by exact_mod_cast h
   rw [add_comm (a : ℝ≥0∞) _]
-  simpa only [add_assoc, Nat.cast_add] using add_le_add le_rfl hr
+  simpa only [add_assoc, Nat.cast_add] using add_le_add_right (Nat.cast_le (α := ℝ≥0∞).mpr h) _
 
-private theorem wrap_initParams_props {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
+/-- Disjointness from `frontierReg` and injectivity preservation for `wrapSubroutine`. -/
+theorem wrap_initParams_props {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}
@@ -1311,7 +1338,9 @@ private theorem wrap_initParams_props {F : MixedOpFamily} {r_ds k_init qTab nScr
         | 2, 0 => absurd (congrArg Fin.val hab) (show r_ds + 3 ≠ r_ds by omega)
         | 2, 1 => absurd (congrArg Fin.val hab) (show r_ds + 3 ≠ r_ds + 1 by omega))
 
-private theorem wrap_fw_initParams_props {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
+/-- Disjointness from `frontierReg` and injectivity preservation for `wrapSubroutineFullWord`.
+-/
+theorem wrap_fw_initParams_props {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}
@@ -1324,7 +1353,8 @@ private theorem wrap_fw_initParams_props {F : MixedOpFamily} {r_ds k_init qTab n
       castAdd_ne_aux (P.initParams j) (subFrontierReg r_ds qTab mScr) (Nat.le_add_right r_ds 4),
     fun hinj => (Fin.castAdd_injective _ _).comp hinj⟩
 
-private theorem fits_lc_of_wrapPar {F : MixedOpFamily} {r_ds k_init qTab nScr mScr w Lc Lf : ℕ}
+/-- Extract `Fits w Lc` from a bounded wrapped data state holding parameter registers. -/
+theorem fits_lc_of_wrapPar {F : MixedOpFamily} {r_ds k_init qTab nScr mScr w Lc Lf : ℕ}
     {B : BankSpec qTab} {hmB : B.buildScr ≤ mScr} {hmS : nScr ≤ mScr}
     {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}

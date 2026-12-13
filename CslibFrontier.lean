@@ -2644,6 +2644,7 @@ public import CslibFrontier.Computability.Communication.NOF.BNSChung
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenRoundCallback
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ObliviousFixed
 public import CslibFrontier.Algorithms.Lean.ChordalColoring.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget
