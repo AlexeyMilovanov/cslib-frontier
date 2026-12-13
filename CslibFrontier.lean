@@ -4905,6 +4905,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridChallenge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Spencer
 public import CslibFrontier.Computability.Automata.Weighted.Rep
+public import CslibFrontier.Probability.JohnsonLindenstrauss.ModularUpperTail
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Input
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
