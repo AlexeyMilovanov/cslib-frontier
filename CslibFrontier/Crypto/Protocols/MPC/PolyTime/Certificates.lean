@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Tactic.PMFSwap
@@ -1005,7 +1004,7 @@ private theorem runSharedMulSteps_gmwCircuitSteps {m coins n k : ℕ} [NeZero m]
       encodeViewsAndOutputs (encGMWPartyView m coins n k C) (fun _ y => List.ofFn y)
         (fun i =>
           ⟨x i,
-           (r i, ((c₁ i, unitSubCoins (gmwCircuitSchedule m (n + coins) k D) i), res.1 i)),
+           (r i, ((c₁ i, Schedule.unitSubCoins (gmwCircuitSchedule m (n + coins) k D) i), res.1 i)),
            res.2.1 i⟩,
          res.2.2)) <$>
       runSharedMulSteps (gmwCircuitProtocol m (n + coins) k D).steps
@@ -1066,7 +1065,7 @@ private theorem eval_pi_gmwSampleCoins {m coins n k : ℕ} [NeZero m]
         pure fun i =>
           (rc.1 i,
            ((rc.2 i,
-             unitSubCoins
+             Schedule.unitSubCoins
                (gmwCircuitSchedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) i),
             c_ot i))) := by
   dsimp only [gmwOT14RandomizedProtocol, Protocol.randomizedWrapper, Protocol.mapInput,
@@ -1101,7 +1100,7 @@ private theorem runWith_realRunWord_eq_runEncoded {α : Type} (m : ℕ) [NeZero 
   refine congrArg (PMF.bind _) (funext fun ⟨c₁, s₂⟩ => ?_)
   let st₂ : (i : Fin m) → _ := fun i =>
     (Fin.append (x i) (r i),
-     (c₁ i, unitSubCoins (gmwCircuitSchedule m (n a + coins a) (k a) D) i))
+     (c₁ i, Schedule.unitSubCoins (gmwCircuitSchedule m (n a + coins a) (k a) D) i))
   rw [← runSharedMulSteps_gmwCircuitSteps (C a) x r c₁, ProbOracleComp.runWith_map,
     ← runWith_sample_runEncoded_compose_sharedMul oracle
       (gmwCircuitProtocol m (n a + coins a) (k a) D).steps
@@ -1209,7 +1208,8 @@ private theorem eval_simSharedMulSteps_gmwCircuitSim {m coins n k : ℕ} [NeZero
         (fun i =>
           ⟨xI i,
            (rI i,
-            ((c₁ i.val, unitSubCoins (gmwCircuitSchedule m (n + coins) k D) i.val), (sub i).1)),
+            ((c₁ i.val, Schedule.unitSubCoins (gmwCircuitSchedule m (n + coins) k D) i.val),
+              (sub i).1)),
            (sub i).2⟩)) =
     ProbComp.eval (do
       let acc2 ← List.foldlM (flip (simGateStep m I))

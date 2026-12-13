@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
@@ -514,19 +513,11 @@ private theorem joinPairsOTSubCoins_joinSubCoins2 {m : ℕ} {α : Type}
       joinPairsOTSubCoins, joinSubCoins2] at ih ⊢
     rw [ih c_tail]
 
-/-- Canonical unit subcoin record for `multiPartyMulProtocol m` (whose `Coins` type is `Unit`). -/
-def unitSubCoins {m : ℕ} :
-    (sc : Schedule m (sharedMulSpec m)) → (i : Fin m) →
-      Schedule.SubCoins (spec₁ := sharedMulSpec m) (fun _ _ => Unit) sc i
-  | [], _ => ()
-  | .message _ _ _ :: sc, i => unitSubCoins sc i
-  | .oracle () _ :: sc, i => (fun _ _ => (), unitSubCoins sc i)
-
 private theorem eval_sampleSubCoins_multiPartyMul {m : ℕ}
     (sc : Schedule m (sharedMulSpec m)) (i : Fin m) :
     ProbComp.eval
       (Composition.sampleSubCoins (fun _ : Unit => multiPartyMulProtocol m) sc i) =
-    ProbComp.eval (pure (unitSubCoins sc i)) := by
+    ProbComp.eval (pure (Schedule.unitSubCoins sc i)) := by
   induction sc with
   | nil => rfl
   | cons r sc ih =>
@@ -538,14 +529,14 @@ private theorem eval_sampleSubCoins_multiPartyMul {m : ℕ}
         rw [Composition.sampleSlotCoins, ProbComp.eval_pi_congr (q := fun _ => pure fun _ => ())
           fun s => by by_cases h : parties s = i <;> simp [h, multiPartyMulProtocol],
           eval_pi_pure, ProbComp.eval_pure]
-      simp [Composition.sampleSubCoins, hslot, ih, unitSubCoins]
+      simp [Composition.sampleSubCoins, hslot, ih, Schedule.unitSubCoins]
 
 theorem eval_pi_sampleSubCoins_multiPartyMul {m : ℕ}
     (sc : Schedule m (sharedMulSpec m)) :
     ProbComp.eval
       (OracleComp.pi
         (Composition.sampleSubCoins (fun _ : Unit => multiPartyMulProtocol m) sc)) =
-    ProbComp.eval (pure (unitSubCoins sc)) := by
+    ProbComp.eval (pure (Schedule.unitSubCoins sc)) := by
   rw [ProbComp.eval_pi_congr (eval_sampleSubCoins_multiPartyMul sc),
     eval_pi_pure, ProbComp.eval_pure]
 
@@ -563,7 +554,7 @@ noncomputable def runSharedMulSteps {m : ℕ} {State Out : Fin m → Type}
        ((i : Fin m) → Out i)) :=
   runOTSteps
     (Composition.Steps.compose (fun _ => multiPartyMulProtocol m) steps)
-    (fun i => (st i, unitSubCoins sc i))
+    (fun i => (st i, Schedule.unitSubCoins sc i))
 
 /-- Running `steps` composed with `multiPartyMulProtocol m` (through a state map `f`) and
 `twoPartyMulProtocol` under `Steps.runEncoded` with freshly sampled `twoPartyMulProtocol` subcoins
@@ -575,7 +566,7 @@ theorem runWith_sample_runEncoded_compose_sharedMul {m : ℕ} {OState : Type}
     (f : (i : Fin m) → State' i →
       State i × Schedule.SubCoins (spec₁ := sharedMulSpec m) (fun _ _ => Unit) sc i)
     (st : (i : Fin m) → State i) (st' : (i : Fin m) → State' i)
-    (hf : ∀ i, f i (st' i) = (st i, unitSubCoins sc i)) (s : OState) :
+    (hf : ∀ i, f i (st' i) = (st i, Schedule.unitSubCoins sc i)) (s : OState) :
     let steps₂ := (Composition.Steps.compose (fun _ => multiPartyMulProtocol m) steps).mapState f
     ProbOracleComp.runWith oracle (do
       let c_ot ← ProbOracleComp.sample
@@ -622,7 +613,7 @@ private theorem runOTSteps_embed {k m : ℕ} (parties : Fin k ↪ Fin m)
     have hih := ih (fun i p => (f i p.1, p.2))
       (fun i => (st i, Round.deliverMessage (send (f _ (st _))) i))
     simp only [runSharedMulSteps, Steps.mapState, Composition.Steps.compose,
-      unitSubCoins, runOTSteps, runOTSteps_mapState] at hih ⊢
+      Schedule.unitSubCoins, runOTSteps, runOTSteps_mapState] at hih ⊢
     exact congrArg (Bind.bind · _) hih
   | @oracle _ _ op parties rest query next ih =>
     cases op
@@ -635,7 +626,7 @@ private theorem runOTSteps_embed {k m : ℕ} (parties : Fin k ↪ Fin m)
             (query s (hs.symm ▸ f i (st i)), ())) :=
       funext fun i => Prod.ext rfl (funext fun s => funext fun hs => by subst hs; rfl)
     simp only [runSharedMulSteps, Steps.mapState, Composition.Steps.compose,
-      unitSubCoins, runOTSteps_append, runOTSteps_mapState]
+      Schedule.unitSubCoins, runOTSteps_append, runOTSteps_mapState]
     conv_lhs => arg 1; rw [runOTSteps_embed]
     conv_rhs => arg 1; rw [runOTSteps_embed]
     simp only [hst, bind_map_left]
@@ -657,12 +648,12 @@ theorem runSharedMulSteps_append {m : ℕ} {State Mid Out : Fin m → Type}
   induction steps₁ with
   | done =>
     rw [Steps.append, runSharedMulSteps_mapState]
-    dsimp only [runSharedMulSteps, Composition.Steps.compose, unitSubCoins, runOTSteps,
+    dsimp only [runSharedMulSteps, Composition.Steps.compose, Schedule.unitSubCoins, runOTSteps,
       joinOTSubCoins, joinOTMulCompose]
     simp only [List.nil_append, pure_bind, Prod.mk.eta, bind_pure]
   | message send next ih =>
     dsimp only [Steps.append, List.append_eq, List.cons_append, runSharedMulSteps,
-      Composition.Steps.compose, unitSubCoins, runOTSteps,
+      Composition.Steps.compose, Schedule.unitSubCoins, runOTSteps,
       joinOTSubCoins, joinOTMulCompose] at ih ⊢
     simp only [runOTSteps_mapState, bind_assoc, pure_bind] at ih ⊢
     rw [ih]
@@ -670,7 +661,7 @@ theorem runSharedMulSteps_append {m : ℕ} {State Mid Out : Fin m → Type}
   | @oracle _ _ op _ _ _ _ ih =>
     cases op
     dsimp only [Steps.append, List.append_eq, List.cons_append, runSharedMulSteps,
-      Composition.Steps.compose, unitSubCoins, joinOTSubCoins, joinOTMulCompose] at ih ⊢
+      Composition.Steps.compose, Schedule.unitSubCoins, joinOTSubCoins, joinOTMulCompose] at ih ⊢
     simp only [runOTSteps_append, runOTSteps_mapState, bind_assoc] at ih ⊢
     conv_lhs => arg 1; rw [runOTSteps_embed]
     conv_rhs => arg 1; rw [runOTSteps_embed]
@@ -1040,7 +1031,7 @@ theorem runSharedMulSteps_oracle_done {m : ℕ} {S β : Type} {Out : Fin m → T
       g (fun i => finish i (st i) (bits i)) otC otA) <$>
       realPairsCalls m (fun s => query s (st s)) (orderedPairs m) := by
   let x : Fin m → Bool × Bool := fun s => query s (st s)
-  simp only [runSharedMulSteps, Composition.Steps.compose, unitSubCoins,
+  simp only [runSharedMulSteps, Composition.Steps.compose, Schedule.unitSubCoins,
     runOTSteps_append, runOTSteps_mapState, multiPartyMulProtocol]
   rw [runOTSteps_embed]
   simp only [runOTSteps_embed_mapState, runOTSteps, map_pure, bind_pure_comp, Functor.map_map]
@@ -1220,7 +1211,7 @@ def receivedOTMsgScheduleOfInbox {m : ℕ} {Msg : Type}
         Round.deliverMessage (spec := ot14Spec) (sender := s₀) (receiver := r₀) (send (st s₀))
       let (sub, recv, out) ← runSharedMulSteps next (fun i => (st i, r_head i))
       return (sub, fun i => (r_head i, recv i), out)) := by
-  simp only [runSharedMulSteps, Composition.Steps.compose, unitSubCoins, runOTSteps,
+  simp only [runSharedMulSteps, Composition.Steps.compose, Schedule.unitSubCoins, runOTSteps,
     runOTSteps_mapState]
   rfl
 

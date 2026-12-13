@@ -76,30 +76,6 @@ theorem finRange_two_filterMap_eq {α : Type} (i : Fin 2)
       [f i rfl] := by
   fin_cases i <;> rfl
 
-/-- In the restricted push of a transcript along the identity embedding, party `i` receives the
-words of slot `i`. -/
-theorem receivedWords_pushRestrict_refl {spec : MultiOracleSpec} (I : Finset (Fin 2))
-    (i : I) :
-    (sc : Schedule 2 spec) → (e : sc.MessageEncodings) →
-      (recv : (s : subCoalition (Function.Embedding.refl (Fin 2)) I) → sc.Received s.val) →
-      Schedule.receivedWords (i := i.val) (sc.map (Round.embed (Function.Embedding.refl (Fin 2))))
-          (Schedule.MessageEncodings.embed _ sc e)
-          (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I sc recv i) =
-        Schedule.receivedWords sc e (recv ⟨i.val, mem_subCoalition.2 i.property⟩)
-  | [], _, _ => rfl
-  | .message _ receiver _ :: rest, e, recv => by
-    have ih := receivedWords_pushRestrict_refl I i rest e.2 fun s => (recv s).2
-    by_cases hi : i.val = receiver
-    · obtain ⟨i, hi'⟩ := i
-      subst hi
-      refine (dite_eq_left rfl).trans ?_
-      simp only [Schedule.receivedWords, dite_true]
-      exact congrArg _ ih
-    · refine (dite_eq_right hi).trans ?_
-      simp only [Schedule.receivedWords, hi, dite_false]
-      exact ih
-  | .oracle _ _ :: _, e, _ => Empty.elim e
-
 variable (inner : (J : Finset (Fin 2)) → CoalitionSimulator sc₂ (OTIn M) Coins₂ (OTOut M) J)
   (e : sc₂.MessageEncodings) (ec : (s : Fin 2) → Coins₂ s ↪ List Bool)
 
@@ -155,7 +131,8 @@ private theorem eval_words_expandSimSteps_seqOTSteps {Out : Fin 2 → Type} (I :
       rw [finRange_two_filterMap_eq i.val]
       rfl
     · exact (Schedule.receivedWords_append _ _ _ _ _).trans
-        (congrArg (· ++ _) (receivedWords_pushRestrict_refl I i sc₂ e (fun s => (v s).received)))
+        (congrArg (· ++ _) (Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
+          I i i.val rfl sc₂ e (fun s => (v s).received)))
 
 end Engine
 
@@ -165,11 +142,8 @@ end Engine
 noncomputable abbrev otMsgEnc (F : PrimeOrderGroupFamily) (d : F.Desc) :
     (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
       (maskedOTSchedule (F.Carrier d) (List Bool))).MessageEncodings :=
-  let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
-  Schedule.MessageEncodings.append _
-    (Schedule.MessageEncodings.embed (Function.Embedding.refl (Fin 2))
-      (ddhOTSchedule (F.Carrier d)) (g, encProd g g, encProd (encProd g g) (encProd g g), ()))
-    (encProd encBits encBits, ())
+  Schedule.MessageEncodings.compose (fun _ => ddhOTMessageEncodings F d)
+    (maskedOTSchedule (F.Carrier d) (List Bool)) (encProd encBits encBits, ())
 
 /-- The coin encoding of party `s` in one masked-DDH transfer at group parameters `d`. -/
 noncomputable abbrev otCoinsEnc (F : PrimeOrderGroupFamily) (d : F.Desc) (s : Fin 2) :
@@ -179,9 +153,7 @@ noncomputable abbrev otCoinsEnc (F : PrimeOrderGroupFamily) (d : F.Desc) (s : Fi
   Schedule.encComposedCoins (Coins₁ := MaskedOTCoins (F.Carrier d))
     (Fin.cases (motive := fun s => MaskedOTCoins (F.Carrier d) s ↪ List Bool) (encProd g g)
       (fun _ => encUnit) s)
-    fun _ (s : Fin 2) => Fin.cases
-      (motive := fun s => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
-      encDDHOTSenderBitCoins (fun _ => encBits) s
+    (fun _ => ddhOTSlotCoinsEnc)
 
 /-- Encoding of one transfer's `(coinsWord, recvWords)` pair: the party's encoded coin word
 (`encBits`) framed before the list of encoded received message words (`encList encBits`). -/
@@ -243,15 +215,15 @@ theorem encView_kdfDDHProbEncoding_singleton {Fn : Type} {Gs : Scheme Fn}
       exact (Schedule.receivedWords_append
         (sc₁ := (Schedule.compose _ (seqBatchOTSchedule (c n).evaluatorLen (List Bool))).map _)
         (Schedule.MessageEncodings.embed _ _ _) _ _ _).trans
-        (congrArg (· ++ _) (receivedWords_pushRestrict_refl {0}
-          ⟨0, Finset.mem_singleton_self 0⟩ _ _ _))
+        (congrArg (· ++ _) (Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
+          {0} ⟨0, Finset.mem_singleton_self 0⟩ 0 rfl _ _ _))
     · simp only [Fin.mk_one, show (1 : Fin 2) ≠ 0 by decide, dite_false, dite_true,
         List.singleton_append, List.append_nil]
       exact congrArg (encMessage _ :: ·) (((Schedule.receivedWords_append
         (sc₁ := (Schedule.compose _ (seqBatchOTSchedule (c n).evaluatorLen (List Bool))).map _)
         (Schedule.MessageEncodings.embed _ _ _) _ _ _).trans
-        (congrArg (· ++ _) (receivedWords_pushRestrict_refl {1}
-          ⟨1, Finset.mem_singleton_self 1⟩ _ _ _))).trans (List.append_nil _))
+        (congrArg (· ++ _) (Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
+          {1} ⟨1, Finset.mem_singleton_self 1⟩ 1 rfl _ _ _))).trans (List.append_nil _))
 
 /-- Evaluating a simulator family at a coalition equal to `I₀` replaces it by its known value. -/
 private theorem eval_sim_of_eq {spec : MultiOracleSpec} {sc : Schedule 2 spec}

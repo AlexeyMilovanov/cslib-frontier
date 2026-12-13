@@ -29,7 +29,7 @@ open).
 * the public parameters, a group description of `F`, by `F.encDesc`;
 * each party's input as the word of its bits and each output verbatim, as `Yao.inputEncoding` and
   `Yao.outputEncoding` do for the oblivious-transfer hybrid family;
-* each party's view as the record `Yao.PlainViewWords` of its input word, the word of its coins
+* each party's view as the record `PlainViewWords` of its input word, the word of its coins
   (`Yao.kdfDDHProbCoinsEnc`) and the words of the messages it receives, in the order of the rounds
   (`Schedule.receivedWords` with `Yao.kdfDDHProbMessageEncodings`).
 
@@ -46,8 +46,6 @@ level.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.Yao.PlainViewWords`,
-  `Cslib.Crypto.Protocols.MPC.Yao.encPlainViewWords`: the words of a view and their encoding.
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbEncoding`: the encoding of the plain-model family.
 
 ## References
@@ -71,30 +69,14 @@ and the decoding information in turn, all but the last framed. -/
 enc_structure encMessage : Message where
   fn : encBits, labels : (encList encBits), decInfo : encBits
 
-/-- The words of a party's view in the plain-model protocol `Yao.kdfDDHProbFamily`: its input bits,
-the word of its coins and the words of the messages it receives. -/
-structure PlainViewWords where
-  /-- The party's input bits. -/
-  input : List Bool
-  /-- The word of the party's coins (`Yao.kdfDDHProbCoinsEnc`). -/
-  coins : List Bool
-  /-- The words of the messages that the party receives, in the order of the rounds. -/
-  received : List (List Bool)
-
-/-- The encoding of a party's view words: `input` and `coins` framed, then the list of the received
-words. -/
-enc_structure encPlainViewWords : PlainViewWords where
-  input : encBits, coins : encBits, received : (encList encBits)
-
 /-- The word encodings of the messages of `k` sequential transfers, each run by a protocol with
 the schedule `sc`: those of `sc` for each transfer, in order. -/
 @[expose] def seqBatchOTMessageEncodings {spec₂ : MultiOracleSpec} {M : Type}
-    {sc : Schedule 2 spec₂} (e : sc.MessageEncodings) :
-    (k : ℕ) → Schedule.MessageEncodings
-      (Schedule.compose (fun _ => sc) (seqBatchOTSchedule k M))
-  | 0 => ()
-  | k + 1 => Schedule.MessageEncodings.append _ (Schedule.MessageEncodings.embed _ _ e)
-      (seqBatchOTMessageEncodings e k)
+    {sc : Schedule 2 spec₂} (e : sc.MessageEncodings) (k : ℕ) :
+    Schedule.MessageEncodings (Schedule.compose (fun _ => sc) (seqBatchOTSchedule k M)) :=
+  Schedule.MessageEncodings.compose (fun _ => e) (seqBatchOTSchedule k M)
+    (Schedule.OuterMessageEncodings.ofReplicateOracle (spec := otSpec M) ()
+      (Function.Embedding.refl (Fin 2)) k)
 
 /-- The word encodings of the messages of `Yao.kdfDDHProbFamily Gs F H c` at `n` and `d`, in the
 order of the rounds, with a group element written as its `F.encode d` word:
@@ -108,14 +90,14 @@ order of the rounds, with a group element written as its `F.encode d` word:
 @[expose] noncomputable def kdfDDHProbMessageEncodings (Gs : Scheme Fn)
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs) (n : ℕ)
     (d : F.Desc) : ((kdfDDHProbFamily Gs F H c).sc n d).MessageEncodings :=
-  let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
   (encMessage,
     Schedule.MessageEncodings.append _
       (Schedule.MessageEncodings.embed _ _
         (seqBatchOTMessageEncodings
           (sc := Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
             (maskedOTSchedule (F.Carrier d) (List Bool)))
-          (g, encProd g g, encProd (encProd g g) (encProd g g), encProd encBits encBits, ())
+          (Schedule.MessageEncodings.compose (fun _ => ddhOTMessageEncodings F d)
+            (maskedOTSchedule (F.Carrier d) (List Bool)) (encProd encBits encBits, ()))
           (c n).evaluatorLen))
       (encBits, ()))
 
@@ -140,9 +122,7 @@ order of the rounds, with a group element written as its `F.encode d` word:
       fun _ (s : Fin 2) => Schedule.encComposedCoins (Coins₁ := MaskedOTCoins (F.Carrier d))
         (Fin.cases (motive := fun s => MaskedOTCoins (F.Carrier d) s ↪ List Bool) (encProd g g)
           (fun _ => encUnit) s)
-        fun _ (s : Fin 2) => Fin.cases
-          (motive := fun s => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
-          encDDHOTSenderBitCoins (fun _ => encBits) s
+        (fun _ => ddhOTSlotCoinsEnc)
 
 /-- The words of party `i`'s view in `Yao.kdfDDHProbFamily Gs F H c` at `n` and `d`: its input
 bits (`Yao.inputEncoding`), the word of its coins (`Yao.kdfDDHProbCoinsEnc`) and the words of the

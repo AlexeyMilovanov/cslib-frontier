@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
@@ -67,6 +68,9 @@ world, giving `advantage_ddhOTReceiverGame_le` (`≤ ddhAdv + 9 / 2 ^ n`).
   `Cslib.Crypto.Protocols.MPC.DDHOTReceiverViewWords`, their encodings, and
   `Cslib.Crypto.Protocols.MPC.DDHOTViewWords`: a party's view as words, preserving raw coin bit
   strings.
+* `Cslib.Crypto.Protocols.MPC.ddhOTMessageEncodings`,
+  `Cslib.Crypto.Protocols.MPC.ddhOTSlotCoinsEnc`: plain-model schedule message encodings and
+  per-slot coin encodings for `ddhOTProbProtocol`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.sampleExpBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.sampleDDHOTSenderBitCoins`: raw fair-coin bit-string samplers
   for one exponent and for the sender's five exponents.
@@ -197,6 +201,20 @@ enc_structure encDDHOTReceiverViewWords : DDHOTReceiverViewWords where
 abbrev DDHOTViewWords : Fin 2 → Type :=
   fun i => Fin.cases (motive := fun _ => Type) DDHOTSenderViewWords
     (fun _ => DDHOTReceiverViewWords) i
+
+/-- Plain-model message encodings for `ddhOTSchedule (F.Carrier d)` using `F.encode d`. -/
+@[expose] noncomputable def ddhOTMessageEncodings (F : PrimeOrderGroupFamily) (d : F.Desc) :
+    (ddhOTSchedule (F.Carrier d)).MessageEncodings :=
+  let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
+  (g, encProd g g, encProd (encProd g g) (encProd g g), ())
+
+/-- Per-slot coin encodings for `ddhOTProbProtocol`: `encDDHOTSenderBitCoins` for slot `0`
+(sender) and `encBits` for slot `1` (receiver). -/
+@[expose] def ddhOTSlotCoinsEnc :
+    (s : Fin 2) → DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool :=
+  Fin.cases
+    (motive := fun s => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
+    encDDHOTSenderBitCoins (fun _ => encBits)
 
 end Cslib.Crypto.Protocols.MPC
 

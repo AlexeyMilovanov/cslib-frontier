@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -28,6 +28,8 @@ framing (`IsPPTOn.pi`) directly certify fixed-length tuple sampling.
 * `Cslib.Probability.IsPPTOn.replicateFin`: collect `n` independent runs in `Fin n → β`.
 * `Cslib.Probability.IsPPTOn.pi`: collect `m` heterogeneous independent runs in `Fin m → β` under
   `encFinFn`.
+* `Cslib.Probability.IsPPTOn.dpi`: collect `m` dependent independent runs in `(j : Fin m) → β j`
+  under `encDPi`.
 -/
 
 public section
@@ -76,5 +78,21 @@ theorem IsPPTOn.pi {α β : Type} {input : α ↪ List Bool} {output : β ↪ Li
     simp only [OracleComp.pi_succ, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind,
       PMF.map_comp, Function.comp_def, encFinFn_apply, List.ofFn_succ, encList_cons,
       Fin.cons_zero, Fin.cons_succ]
+
+/-- Independently sampling a fixed-length dependent tuple of uniform strict-PPT programs is
+uniform strict-PPT under `encDPi`. -/
+@[program_certificate]
+theorem IsPPTOn.dpi {α : Type} {m : ℕ} {β : Fin m → Type} {input : α ↪ List Bool}
+    {output : (j : Fin m) → β j ↪ List Bool} {f : (j : Fin m) → α → ProbComp (β j)}
+    (hf : ∀ j, IsPPTOn input (output j) (f j)) :
+    IsPPTOn input (encDPi output) (fun a => OracleComp.pi fun j => f j a) := by
+  have hpi := IsPPTOn.pi (output := encBits) fun j => isPPTOn_iff_encoded.mp (hf j)
+  have hconv : ComputableInPolyTime (fun v : Fin m → List Bool => v)
+      (encFinFn m encBits) (encPi encBits) :=
+    ComputableInPolyTime.pi fun j => ComputableInPolyTime.finFn_apply encBits j
+  rw [isPPTOn_iff_encoded]
+  refine (hpi.map hconv.encoding_comp).congr fun a => ?_
+  simp only [ProbComp.eval_map, ProbComp.eval_pi_map, PMF.map_comp]
+  rfl
 
 end Cslib.Probability

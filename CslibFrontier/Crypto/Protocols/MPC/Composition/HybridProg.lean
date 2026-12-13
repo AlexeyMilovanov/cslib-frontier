@@ -43,6 +43,9 @@ is claimed for any of these programs, and the asymptotic composition theorem is 
   `Protocol.realJointProg` is `Protocol.realJoint`.
 * `Cslib.Crypto.Protocols.MPC.Composition.eval_roundEnvProg`: the distribution of
   `Composition.roundEnvProg` is `Composition.roundEnv` on the distributions of the kernel.
+* `Cslib.Crypto.Protocols.MPC.Composition.kernelProg_mapState`,
+  `Cslib.Crypto.Protocols.MPC.Composition.roundEnvProg_mapState`: running `kernelProg` or
+  `roundEnvProg` on `Steps.mapState f` equals running it on the mapped initial states.
 * `Cslib.Crypto.Protocols.MPC.eval_composeRoundEnvProg`: for a kernel of programs with the real
   joint distributions of the subprotocols, the distribution of `composeRoundEnvProg` is
   `composeRoundEnv`.
@@ -185,6 +188,61 @@ theorem eval_roundEnvProg (W₁ : MultiOracleWorld spec₁)
     cases j with
     | zero => simp only [roundEnvProg, roundEnv, ProbComp.eval_pure]
     | succ j => simp only [roundEnvProg, roundEnv, ProbComp.eval_bind, ih]
+
+/-- Running `kernelProg` on `steps.mapState f` from `st` equals running `kernelProg` on `steps`
+from the mapped states `fun i => f i (st i)`. -/
+theorem kernelProg_mapState
+    (κ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      ((s : Fin (spec₁.arity op)) → spec₁.Query op s) →
+      ProbComp (((s : J) → PartyView (spec₁.Query op) (Coins₂ op) (sc₂ op) s) ×
+        ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
+    (I : Finset (Fin m)) {State State' Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) (f : (i : Fin m) → State' i → State i)
+    (st : (i : Fin m) → State' i) :
+    kernelProg κ I (steps.mapState f) st = kernelProg κ I steps (fun i => f i (st i)) := by
+  induction steps generalizing State' st with
+  | done _ => rfl
+  | message _ _ ih =>
+    simp only [Steps.mapState, kernelProg]
+    rw [ih]
+  | oracle _ _ ih =>
+    simp only [Steps.mapState, kernelProg]
+    refine congrArg _ (funext fun _ => ?_)
+    rw [ih]
+
+/-- Running `roundEnvProg` on `steps.mapState f` from `st` equals running `roundEnvProg` on `steps`
+from the mapped states `fun i => f i (st i)`. -/
+theorem roundEnvProg_mapState (W₁ : MultiOracleWorld spec₁)
+    (S₂ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      CoalitionSimulator (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op) J)
+    (ν : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      ((s : Fin (spec₁.arity op)) → spec₁.Query op s) →
+      ProbComp (((s : J) → PartyView (spec₁.Query op) (Coins₂ op) (sc₂ op) s) ×
+        ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
+    (I : Finset (Fin m)) {State State' Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) (f : (i : Fin m) → State' i → State i) (j : ℕ)
+    (st : (i : Fin m) → State' i)
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
+        ProbComp Bool) :
+    roundEnvProg W₁ S₂ ν I (steps.mapState f) j st D =
+      roundEnvProg W₁ S₂ ν I steps j (fun i => f i (st i)) D := by
+  induction steps generalizing State' j st with
+  | done _ => rfl
+  | message _ _ ih =>
+    simp only [Steps.mapState, roundEnvProg]
+    exact ih _ j _ _
+  | oracle _ _ ih =>
+    cases j with
+    | zero =>
+      simp only [Steps.mapState, roundEnvProg]
+      refine congrArg (pure ∘ Sum.inr) ?_
+      congr 1
+      funext r
+      simp only [roundDistinguisher, kernelProg_mapState]
+    | succ j =>
+      simp only [Steps.mapState, roundEnvProg]
+      exact congrArg _ (funext fun _ => ih _ j _ _)
 
 end Composition
 

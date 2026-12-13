@@ -760,7 +760,8 @@ private theorem subCoins_receivedWords_cons {spec₂ : MultiOracleSpec} {sc₂ :
      rw [finRange_two_filterMap_eq i.val]
      rfl,
    (Schedule.receivedWords_append _ _ _ _ _).trans
-     (congrArg (· ++ _) (receivedWords_pushRestrict_refl I i sc₂ e (fun s => (v s).received)))⟩
+     (congrArg (· ++ _) (Schedule.receivedWords_pushRestrict (Function.Embedding.refl (Fin 2))
+       I i i.val rfl sc₂ e (fun s => (v s).received)))⟩
 
 /-- Running `kernelProg (otWorld (List Bool)) (fun _ => S₂)` on `seqOTSteps k` and extracting party
 `i`'s coin and received words plus all outputs equals mapping a per-transfer word sampler `simStep`
