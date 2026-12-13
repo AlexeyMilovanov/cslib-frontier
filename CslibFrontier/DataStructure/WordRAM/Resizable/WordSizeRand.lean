@@ -10,1062 +10,1204 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
 public import CslibFrontier.DataStructure.WordRAM.Resizable.WordSize
+public import CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequence
 
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Pullback
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Randomized Resizable Word RAM Adaptive-Adversary Flat-Program Lifting
+# Randomized Resizable Word RAM Data-Structure Word-Size Adjustment
 
-Bidirectional word-size adjustment for randomized data structures on the word-granular **Resizable
-Word RAM** (`Cslib.WordRAM.Resizable`), mapping source word width `w₁` to any target width `w₂`
-with `2 ≤ w₂` and `w₁ ≤ C * w₂` (and `Fits w₂ w₁` when initializing `RMultiRel` via
-`rInitMultiData`).
+Drop-in bidirectional word-size adjustment for randomized data structures on the word-granular
+**Resizable Word RAM** (`Cslib.WordRAM.Resizable`), mapping source word width `w₁` to any target
+width `w₂` with `2 ≤ w₂`, `w₁ ≤ C * w₂`, and `Fits w₂ w₁` (`w₁ < 2 ^ w₂`, implicit for non-vacuity)
+while tightly packing every logical prefix `[0, S)` into
+`packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words starting at `base` (zero
+trailing slack words) and preserving caller memory `[0, base)`.
 
-This module currently lifts multi-operation executions of `Resizable.Randomized.StateTransitionImpl`
-and `Resizable.Randomized.ObliviousSequenceImpl` (starting at `srcBase = 0`) to the compiled flat
-`RProgram`s produced by `compileRCodeRand isExact C a` under arbitrary adaptive growth adversaries,
-via the compatibility corollary `compileRCodeRand_program`, preserving exact limiting halting
-probabilities modulo `rBidirHaltedFiber`, caller memory `[0, base)`, tight resting and peak
-frontiers `base + packedWords S w₁ w₂`, seed-marginal bounds, `S.Contract ops`, and width-uniform
-expected step dilation (with factors depending on `C`, `a`, `r_ds`, and `rMaxConstBits`).
-
-`compileRCodeRand_execRCodeDist` now provides unconditional direct target `ExecRCodeDist` lifting
-to canonical scratch-cleared `rBidirEncode` states across `.grow`. This module has not yet been
-migrated off `compileRCodeRand_program` and its flat-program fiber wrappers
-(`FiberExecRProgramDist`, `haltedDataPMF`, `FiberStateSteps`, `FiberOblivSteps`); unlike the
-deterministic wrapper in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSize` (and the
-fixed-memory sibling in `CslibFrontier.DataStructure.WordRAM.WordSizeRand`), these theorems still
-take a pre-encoded
-multi-limb initial state `tgt₀` (e.g. via `rInitMultiData`), inject inputs via the uncharged
-overwrite `rPrepareMulti`, and decode outputs via `rRandDecode`. Replacing these flat-program fiber
-wrappers (and deleting `compileRCodeRand_program` and `rBidirHaltedFiber`) with drop-in compiled
-`Resizable.Randomized.StateTransitionImpl` and `ObliviousSequenceImpl` certificates using uniform
-runtime initialization and lane packing/unpacking is tracked in `#13297` for the immediate
-follow-up PR. Source-width space fit bounds `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →`
-(they follow from `hfit₀_w₂` and `hpeak_w₂` whenever `w₂ ≤ w₁`).
+1. **Trailing-parameter binding (`Resizable.Randomized.StateTransitionImpl.bindLastInitParam`,
+   `Resizable.Randomized.ObliviousSequenceImpl.bindLastInitParam`):** Basis-parametric combinators
+   eliminating `Fin.last k_init` via any register-only 2-register initializer rule (such as
+   `doubleWidthInit`), reusing `rBindLastInitParam_prefix` from `Resizable.WordSize`.
+2. **Uniform compiled `SubroutineCode` (`rRandInitCode`, `wrapRRandBidirBody`,
+   `adjustRRandSubroutineCode`, `adjustRRandSubroutineCodeBaseZero`):** Independent of
+   `(w₁, w₂, base)`, reading `w₁` from the trailing runtime initialization parameter
+   `rWidthReg r_ds (oversampleCap C a)` (`Fin.snoc params w₁`), reusing `rInitPrefixCode` (with
+   2-step `.grow`/`.shrink` base probing for general `base` under `1 ≤ spaceBound`, or 1-step
+   `const 0` for `base = 0` without that guard), `packSelectedRegs`, `compileRCodeRand`, and
+   `unpackSelectedRegs`, with additive overheads `rDetInitOverhead` and `rDetBodyOverhead` and
+   decoder `rDecode` reused directly at capacity `oversampleCap C a`.
+3. **Drop-in randomized certificates (`adjustRRandStateTransitionWith`,
+   `adjustRRandStateTransition`, `adjustRRandStateTransitionBaseZero`,
+   `adjustRObliviousSequenceWith`, `adjustRObliviousSequence`,
+   `adjustRObliviousSequenceBaseZero`):** Lift `Resizable.Randomized.StateTransitionImpl` and
+   `Resizable.Randomized.ObliviousSequenceImpl` certificates (starting at `srcBase = 0`) directly
+   via `compileRCodeRand_execRCodeDist`, supporting full `ExecRCodeDist` including `.grow`,
+   `.shrink`, `.rand`, `RCode.loopUntil`, and unbounded `loop_geometric` retry loops with no
+   finite-depth restriction. Because `compileRCodeRand_execRCodeDist` targets canonical
+   scratch-cleared `rBidirEncode` states and `unpackSelectedRegs` is deterministic, both
+   initialization and operation steps push source distributions forward directly by `PMF.map`,
+   preserving `Seed`, `seedLaw`, `seedSlack`, `singleState`, `Latent`, and `S.Contract` verbatim
+   (leaving `.toStandard`, `seq_expected_amortized`, `seq_expected`, `seq_toExecRProgramDist`, and
+   `not_execProgramSteps_halt` directly usable).
+   - **Regime- and peak-fit-guarded width hypotheses:** `hparams_w₁`, `hfit₀_w₁`, and `hpeak_w₁`
+     are guarded by `w₁ < w₂ →` (derived from packed `w₂`-fits and `x₀.Bounded w₂` whenever
+     `w₂ ≤ w₁`); `hin_fit_w₂` is guarded by `w₂ < w₁ →`. Per-step `hpeak_w₁` and `hout_sat` (and
+     oblivious `hpeak_w₁`, `hin_fit_w₂`, and `hout_sat`) are further scoped to states or valid
+     sequences whose packed target peak fits in `w₂` bits.
+   - **Reached-state masked/saturated decoding (`hout_sat`):** Both wrappers take a single
+     `hout_sat` hypothesis requiring `cert.decode o` to stay equal to the produced result after
+     zeroing registers outside `outRegs` and saturating each register in `outRegs` to `2 ^ w₂ - 1`,
+     scoped to reached post-states (with full `ExecRCodeDist`, `D.step`, and `cert.rep` context for
+     `StateTransitionImpl`, and `cert.initInv`, prefix/full `ExecSteps`, `S.Contract`, per-step
+     `ExecRCodeDist`, resting frontier bound, and transcript membership for
+     `ObliviousSequenceImpl`). This replaces a global `hout_cov` premise in both regimes and covers
+     total decoders (such as nonzero-to-`Bool`), non-injective decoders whose reached outputs fit in
+     `w₂`, and per-operation unused `outRegs` lanes.
+4. **Base-zero register-count reduction chaining (`adjustAndReduceRRandStateTransitionBaseZero`,
+   `adjustAndReduceRRandStateTransitionBaseZeroWithWidthRule`,
+   `adjustAndReduceRObliviousSequenceBaseZero`,
+   `adjustAndReduceRObliviousSequenceBaseZeroWithWidthRule`):** Composes the base-zero wrappers
+   (and their `bindLastInitParam` specializations using `scratch := rBaseReg`) with
+   `reduceResizableRandStateTransitionBaseZero` and `reduceResizableObliviousSequenceBaseZero`,
+   shifting resting and peak frontiers by `+ (rRandBidirRegs r_ds C a + 1)` and forwarding the
+   base-zero peak-fit-scoped hypotheses of `adjustRRandStateTransitionBaseZero` /
+   `adjustRObliviousSequenceBaseZero`. General-`base` chaining (awaiting `compileRCode_execAbove`)
+   is tracked on `#13297`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rRandStepFactor`, `rRandBodyOverhead`: expected
-  step dilation and additive overhead constants for compiled flat `RProgram`s.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rInitMultiData`, `rPrepareMulti`, `rRandDecode`:
-  multi-limb state initialization, operation-input preparation, and decoding helpers for
-  `rRandBidirRegs`.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberExecRProgramDist`, `haltedDataPMF`,
-  `FiberStateSteps`, `FiberOblivSteps` (specializing `SeedCoupled.PrefixExecSteps`):
-  adaptive-adversary flat `RProgram` execution predicates and limiting halted-state distribution
-  modulo `rBidirHaltedFiber`.
-
-## Main results
-
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rInitMultiData_rel`: initial `RMultiRel` witness
-  for `rInitMultiData`.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.haltedDataPMF_apply`, `haltedDataPMF_spec`:
-  point-mass formula, decoded pushforward, and support invariants for `haltedDataPMF`.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberStateSteps.caller_mem`: preserves the caller
-  memory prefix `[0, base)` across `FiberStateSteps`.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.not_fiberExecRProgramDist_halt`,
-  `not_fiberStateSteps_halt`, `not_fiberOblivSteps_halt`: soundness checks rejecting trivial
-  one-instruction `[.halt out]` stubs.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustRRandStateTransition_seq_program`:
-  end-to-end adaptive-adversary flat-`RProgram` sequence lifting for
-  `Resizable.Randomized.StateTransitionImpl`.
-* `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustRObliviousSequence_seq_program`:
-  end-to-end adaptive-adversary flat-`RProgram` sequence lifting for
-  `Resizable.Randomized.ObliviousSequenceImpl`, preserving `S.Contract ops`.
+* `Cslib.DataStructure.WordRAM.Resizable.Randomized.StateTransitionImpl.bindLastInitParam`,
+  `Cslib.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequenceImpl.bindLastInitParam`:
+  basis-parametric trailing initialization-parameter binding combinators.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rRandStepFactor`: expected step dilation of
+  `compileRCodeRand`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rRandInitCode`, `wrapRRandBidirBody`,
+  `adjustRRandSubroutineCode`, `adjustRRandSubroutineCodeBaseZero`: uniform compiled randomized
+  subroutine wrappers (general `base` and `base = 0`).
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustRRandStateTransitionWith`,
+  `adjustRRandStateTransition`, `adjustRRandStateTransitionBaseZero`: drop-in bidirectional
+  wrappers for `Resizable.Randomized.StateTransitionImpl`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustRObliviousSequenceWith`,
+  `adjustRObliviousSequence`, `adjustRObliviousSequenceBaseZero`: drop-in bidirectional wrappers
+  for `Resizable.Randomized.ObliviousSequenceImpl`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustAndReduceRRandStateTransitionBaseZero`,
+  `adjustAndReduceRRandStateTransitionBaseZeroWithWidthRule`,
+  `adjustAndReduceRObliviousSequenceBaseZero`,
+  `adjustAndReduceRObliviousSequenceBaseZeroWithWidthRule`: base-zero combined word-size and
+  register-count reduction wrappers (with and without a 2-register width rule).
 -/
 
 public section
 
 open scoped ENNReal
 
-namespace Cslib.DataStructure.WordRAM.Resizable.WordSize
+namespace Cslib.DataStructure.WordRAM.Resizable.Randomized
 
-open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Multiword Cslib.WordRAM.Resizable
-open Cslib.DataStructure Cslib.DataStructure.WordRAM.WordSize
-open Cslib.DataStructure.WordRAM.Resizable Cslib.DataStructure.SeedCoupled
-open Cslib.Probability.PMF (pmfPullback pmfPullback_map_fst pmfPullback_map_snd
-  pmfPullback_support map_congr_on_support bind_congr_on_support tsum_mul_affine tsum_map_mul
-  tsum_mul_le_of_support)
+open Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.DataStructure
+open Cslib.DataStructure.WordRAM.Resizable
 
 universe u v z
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of a randomized resizable
+`StateTransitionImpl` via a register-only 2-register initializer rule `initRule`, preserving
+`Seed`, `seedLaw`, `seedSlack`, `singleState`, `spaceBound`, `peakSpaceBound`, `charge`, `rep`,
+and `code`. -/
+@[expose] noncomputable def StateTransitionImpl.bindLastInitParam
+    {B : Basis} {r_ds k_init w base v T_init : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (C : StateTransitionImpl P D w base (Fin.snoc params v) s₀)
+    (scratch : Fin r_ds) (initRule : Code B 2) (hreg : IsRegOnlyCode initRule)
+    (hscratch : ∀ j, P.initParams j ≠ scratch)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.regs 0 = v) :
+    StateTransitionImpl (P.bindLastInitParam scratch initRule) D w base params s₀ where
+  Seed := C.Seed
+  seedLaw := C.seedLaw
+  seedSlack := C.seedSlack
+  seedSlack_ne_top := C.seedSlack_ne_top
+  spaceBound := C.spaceBound
+  peakSpaceBound := C.peakSpaceBound
+  initTime := (T_init : ℝ≥0∞) + C.initTime
+  initPotential := C.initPotential
+  charge := C.charge
+  rep := C.rep
+  potential := C.potential
+  encode := C.encode
+  argMatch := C.argMatch
+  decode := C.decode
+  singleState := C.singleState
+  bounded := C.bounded
+  frontier_le := C.frontier_le
+  rep_supported := C.rep_supported
+  potential_supported := C.potential_supported
+  arguments_fit := C.arguments_fit
+  encode_matches := C.encode_matches
+  init_exec {x₀} hx₀ hfr₀ hpar hfit₀ := by
+    obtain ⟨r', hpre, hr'b, hfr', hm', hpar'⟩ :=
+      rBindLastInitParam_prefix hreg hscratch hinit hx₀ hfr₀ (Nat.le_add_right _ _) hpar
+    obtain ⟨ν₀, he, hseed, hsupp⟩ := C.init_exec hr'b hfr' hpar' hfit₀
+    exact ⟨ν₀, (ExecRCodeDist.of_demonicExec hpre).seq_pure he, hseed, fun p hp =>
+      let ⟨hr, hpot, hmem⟩ := hsupp p hp
+      ⟨hr, hpot, fun a ha => (hmem a ha).trans (congrFun hm' a)⟩⟩
+  step_exec := C.step_exec
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of a randomized resizable
+`ObliviousSequenceImpl` via a register-only 2-register initializer rule `initRule`, preserving
+`Latent`, `spaceBound`, `peakSpaceBound`, `initPotential`, `charge`, `initInv`, and `code`. -/
+@[expose] noncomputable def ObliviousSequenceImpl.bindLastInitParam
+    {B : Basis} {r_ds k_init w base v T_init : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {params : Fin k_init → ℕ}
+    (C : ObliviousSequenceImpl.{u, v, z} P S w base (Fin.snoc params v))
+    (scratch : Fin r_ds) (initRule : Code B 2) (hreg : IsRegOnlyCode initRule)
+    (hscratch : ∀ j, P.initParams j ≠ scratch)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.regs 0 = v) :
+    ObliviousSequenceImpl.{u, v, z} (P.bindLastInitParam scratch initRule) S w base params where
+  Latent := C.Latent
+  spaceBound := C.spaceBound
+  peakSpaceBound := C.peakSpaceBound
+  initTime := (T_init : ℝ≥0∞) + C.initTime
+  initPotential := C.initPotential
+  charge := C.charge
+  initInv := C.initInv
+  encode := C.encode
+  decode := C.decode
+  bounded := C.bounded
+  frontier_le := C.frontier_le
+  init_exec {x₀} hx₀ hfr₀ hpar hfit₀ := by
+    obtain ⟨r', hpre, hr'b, hfr', hm', hpar'⟩ :=
+      rBindLastInitParam_prefix hreg hscratch hinit hx₀ hfr₀ (Nat.le_add_right _ _) hpar
+    obtain ⟨ν₀, he, hinv, hmem⟩ := C.init_exec hr'b hfr' hpar' hfit₀
+    exact ⟨ν₀, (ExecRCodeDist.of_demonicExec hpre).seq_pure he, hinv, fun t ht a ha =>
+      (hmem t ht a ha).trans (congrFun hm' a)⟩
+  steps_exec := C.steps_exec
+
+end Cslib.DataStructure.WordRAM.Resizable.Randomized
+
+namespace Cslib.DataStructure.WordRAM.Resizable.WordSize
+
+open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Resizable
+open Cslib.WordRAM.RegisterReduce (exactAdditiveSimExact arity_le_two_exact)
+open Cslib.DataStructure Cslib.DataStructure.WordRAM.WordSize
+open Cslib.DataStructure.WordRAM.Resizable Cslib.DataStructure.SeedCoupled
+open Cslib.Probability.PMF (tsum_mul_affine tsum_map_mul tsum_mul_congr_support)
+
+universe u v z
+
+/-! ## Step Factor and Uniform Compiled `SubroutineCode` -/
 
 /-- Per-source-step expected instruction dilation of `compileRCodeRand`. -/
 abbrev rRandStepFactor (C a w₁ w₂ maxBits : ℕ) : ℕ :=
   if w₁ ≤ w₂ then rSingleStepFactor else rRandMultiStepFactor C a maxBits
 
-/-- Per-call additive expected overhead of flat `(compileRCodeRand isExact C a c).program out`. -/
-abbrev rRandBodyOverhead (r C a w₁ w₂ : ℕ) : ℕ :=
-  rBidirOverhead r (oversampleCap C a) w₁ w₂ + 1
+/-- Uniform compiled randomized initialization routine for `adjustRRandSubroutineCode`
+(`baseZero = false`, recording `base` in `2` steps via `.grow`/`.shrink`) and
+`adjustRRandSubroutineCodeBaseZero` (`baseZero = true`, writing `0` in `1` step via `const`),
+reading `w₁` from `rWidthReg r (oversampleCap C a)`. -/
+@[expose] def rRandInitCode (baseZero isExact : Bool) (C a k_init : ℕ) {r : ℕ}
+    (initParams : Fin k_init → Fin r) (initCode : RCode (wordBasis isExact) r) :
+    RCode .exact (rRandBidirRegs r C a) :=
+  .seq (rInitPrefixCode baseZero r (oversampleCap C a) k_init initParams)
+    (compileRCodeRand isExact C a initCode)
 
-/-- Decode the logical resizable machine state held inside `RData (rRandBidirRegs r C a)`. -/
-abbrev rRandDecode (r C a base w₁ w₂ : ℕ) (z : RData (rRandBidirRegs r C a)) : RData r :=
-  rDecode r (oversampleCap C a) base w₁ w₂ z
+/-- Uniform compiled randomized operation body wrapper for `adjustRRandSubroutineCode`: packs
+`inRegs` from caller-facing lanes, executes `compileRCodeRand isExact C a c` (clearing all
+non-persistent scratch registers on exit), and unpacks `outRegs`. -/
+@[expose] def wrapRRandBidirBody (isExact : Bool) (C a : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
+    (c : RCode (wordBasis isExact) r) : RCode .exact (rRandBidirRegs r C a) :=
+  let cap := oversampleCap C a
+  .seq (liftBidirR (packSelectedRegs r (3 * cap) inRegs)) <|
+  .seq (compileRCodeRand isExact C a c)
+    (liftBidirR (unpackSelectedRegs r (3 * cap) outRegs))
 
-private theorem digit_fits_word {w₂ x k : ℕ} (hw₂ : 2 ≤ w₂) :
-    Fits w₂ ((x / radix w₂ ^ k) % radix w₂) :=
-  lt_trans (Nat.mod_lt _ (Nat.zero_lt_of_lt (one_lt_radix hw₂)))
-    (Nat.pow_lt_pow_right (by omega) (Nat.div_lt_self (by omega) (by decide)))
+/-- Uniform bidirectionally word-size-adjusted randomized Resizable Word RAM `SubroutineCode` for
+arbitrary `base`, completely independent of `(w₁, w₂, base)`. Reads `w₁` from its trailing
+initialization parameter `rWidthReg r_ds (oversampleCap C a)` and probes `base` in `2` steps via
+`.grow`/`.shrink`. Compose with `Resizable.SubroutineCode.bindLastInitParam` to drop `w₁`. -/
+@[expose] def adjustRRandSubroutineCode (isExact : Bool) (C a : ℕ) {r_ds k_init : ℕ}
+    (P : SubroutineCode (wordBasis isExact) r_ds k_init) (inRegs outRegs : List (Fin r_ds)) :
+    SubroutineCode .exact (rRandBidirRegs r_ds C a) (k_init + 1) :=
+  { adjustRSubroutineCode isExact (oversampleCap C a) P inRegs outRegs with
+    initCode := rRandInitCode false isExact C a k_init P.initParams P.initCode
+    code := wrapRRandBidirBody isExact C a inRegs outRegs P.code }
 
-private theorem ofDigits_div_mod_eq {w₂ d v : ℕ} (hv : v < radix w₂ ^ d) :
-    Nat.ofDigits (radix w₂) (List.ofFn fun k : Fin d => (v / radix w₂ ^ k.val) % radix w₂) = v := by
-  obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn hv
-  simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval
+/-- Uniform base-zero variant of `adjustRRandSubroutineCode`, writing `0` into `rBaseReg` in `1`
+step via `const` instead of probing `base` with `.grow`/`.shrink`. -/
+@[expose] def adjustRRandSubroutineCodeBaseZero (isExact : Bool) (C a : ℕ) {r_ds k_init : ℕ}
+    (P : SubroutineCode (wordBasis isExact) r_ds k_init) (inRegs outRegs : List (Fin r_ds)) :
+    SubroutineCode .exact (rRandBidirRegs r_ds C a) (k_init + 1) :=
+  { adjustRRandSubroutineCode isExact C a P inRegs outRegs with
+    initCode := rRandInitCode true isExact C a k_init P.initParams P.initCode }
 
-private theorem peakFitsOpSeq_of_packed {D : StateTransitionSpec.{u, v, z}}
-    {base w₁ w₂ : ℕ} {peak : D.State → D.Op → ℕ} {s : D.State} {ops : List D.Op}
-    (hw₂ : 2 ≤ w₂) (hge : w₂ ≤ w₁)
-    (h : PeakFitsOpSeq w₂ base (fun st o => packedWords (peak st o) w₁ w₂) s ops) :
-    PeakFitsOpSeq w₁ 0 peak s ops := by
-  induction ops generalizing s with
-  | nil => trivial
-  | cons o os ih =>
-    refine ⟨?_, fun s' a hst => ih (h.2 s' a hst)⟩
-    simpa using fits_src_of_packed_guard (by omega) h.1
-      (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
+/-! ## Shared Initialization and Body Lifting Helpers -/
 
-private theorem obliviousPeakFits_of_packed {Op : Type u}
-    {base w₁ w₂ : ℕ} {peak : List Op → Op → ℕ} {pref ops : List Op}
-    (hw₂ : 2 ≤ w₂) (hge : w₂ ≤ w₁)
-    (h : Resizable.Randomized.ObliviousPeakFits w₂ base
-      (fun ps o => packedWords (peak ps o) w₁ w₂) pref ops) :
-    Resizable.Randomized.ObliviousPeakFits w₁ 0 peak pref ops := by
+private def rBidirValid (r cap base w₁ w₂ : ℕ) (v : RData (rBidirRegs r cap)) : Prop :=
+  v.Bounded w₂ ∧
+    RMultiRel r (3 * cap) base w₁ w₂ (rDecode r cap base w₁ w₂ v)
+      (v.comap (rBidirMultiMap r cap))
+
+open Classical in
+private noncomputable def rUnpackExit {r cap base w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
+    (outRegs : List (Fin r)) (v : RData (rBidirRegs r cap)) : RData (rBidirRegs r cap) :=
+  if h : rBidirValid r cap base w₁ w₂ v then
+    (rUnpackLanes_exec outRegs hw₂ h.1 h.2 le_rfl).choose
+  else v
+
+private theorem rUnpackExit_spec {r cap base w₁ w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
+    (outRegs : List (Fin r)) {v : RData (rBidirRegs r cap)} (hv : rBidirValid r cap base w₁ w₂ v)
+    (hL : v.frontier ≤ L_peak) :
+    let y := rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs v
+    RDemonicExec w₂ L_peak (liftBidirR (unpackSelectedRegs r (3 * cap) outRegs)) v
+      (unpackSteps (3 * cap) outRegs.length) (· = y) ∧
+    y.Bounded w₂ ∧
+    RMultiRel r (3 * cap) base w₁ w₂ (rDecode r cap base w₁ w₂ v)
+      (y.comap (rBidirMultiMap r cap)) ∧
+    y.mem = v.mem ∧
+    ∀ i ∈ outRegs,
+      y.regs (rLane r cap i) = min ((rDecode r cap base w₁ w₂ v).regs i) (2 ^ w₂ - 1) := by
+  have hex := rUnpackLanes_exec outRegs hw₂ hv.1 hv.2 le_rfl
+  obtain ⟨h3, hyb, hym, hyr, hyout⟩ := hex.choose_spec
+  have hy_eq : rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs v = hex.choose := by
+    simp only [rUnpackExit, hv, ↓reduceDIte]
+  exact ⟨hy_eq ▸ h3.mono_peak hL, hy_eq ▸ hyb, hy_eq ▸ hyr, hy_eq ▸ hym, hy_eq ▸ hyout⟩
+
+private theorem rRandInit_exec {α : Type*} {baseZero isExact : Bool}
+    {C a r_ds k_init base w₁ w₂ S₀ : ℕ}
+    (initParams : Fin k_init ↪ Fin r_ds) (params : Fin k_init → ℕ)
+    (initCode : RCode (wordBasis isExact) r_ds) (proj : α → RData r_ds)
+    (P_inv : PMF α → Prop) {T_init : ℝ≥0∞}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hbase : if baseZero then base = 0 else 1 ≤ S₀)
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hfit₀_w₁ : w₁ < w₂ → Fits w₁ S₀)
+    (hinit : ∀ {src₀ : RData r_ds}, src₀.Bounded w₁ → src₀.frontier = 0 →
+      (∀ j, src₀.regs (initParams j) = params j) → Fits w₁ S₀ →
+      ∃ ν : PMF α, ExecRCodeDist w₁ initCode src₀ (ν.map proj) T_init S₀ ∧ P_inv ν)
+    {x₀ : RData (rRandBidirRegs r_ds C a)} (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
+    (hpar : ∀ j, x₀.regs (rUniformInitParams (oversampleCap C a) initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j)
+    (hfit₀ : Fits w₂ (base + packedWords S₀ w₁ w₂)) :
+    let cap := oversampleCap C a
+    let enc := rBidirEncode r_ds cap base w₁ w₂ x₀.mem
+    ∃ ν : PMF α,
+      ExecRCodeDist w₂ (rRandInitCode baseZero isExact C a k_init initParams initCode) x₀
+        ((ν.map proj).map enc)
+        ((rRandStepFactor C a w₁ w₂ (rMaxConstBits initCode) : ℝ≥0∞) * T_init +
+          (rDetInitOverhead r_ds cap k_init w₁ w₂ baseZero : ℝ≥0∞))
+        (base + packedWords S₀ w₁ w₂) ∧
+      P_inv ν ∧
+      ∀ q ∈ ν.support,
+        let e := enc (proj q)
+        e.Bounded w₂ ∧
+          RMultiRel r_ds (3 * cap) base w₁ w₂ (proj q) (e.comap (rBidirMultiMap r_ds cap)) ∧
+          rDecode r_ds cap base w₁ w₂ e = proj q ∧
+          ∀ addr < base, e.mem addr = x₀.mem addr := by
+  let cap := oversampleCap C a
+  have hfit₀' := fits_src_of_packed_guard (by omega) hfit₀ hfit₀_w₁
+  have hbase' := rBaseProbe_bounds (by omega) hbase hfit₀_w₁ hfit₀
+  obtain ⟨u, src₀, hpre, _, hmu, _, hru, hsfr₀, hspar₀⟩ :=
+    rInitPrefixCode_exec initParams params hw₂ (cap_mul_le (a := a) hC) hparams_w₁ hx₀ hfr₀
+      hbase' hpar
+  obtain ⟨ν, hyExec, hinv⟩ := hinit hru.src_bounded hsfr₀ hspar₀ hfit₀'
+  have hcomp := compileRCodeRand_execRCodeDist (isExact := isExact) (C := C) (a := a) hw₂ hC
+    hfit₀ hru hyExec
+  rw [hmu] at hcomp
+  have hw₁ : Fits w₂ w₁ := hru.data_rel.width_eq ▸ hru.tgt_bounded.regs_fits _
+  have hbg : ∀ j < base, Fits w₂ (x₀.mem j) := fun j _ => hx₀.mem_fits j
+  refine ⟨ν, ((ExecRCodeDist.of_demonicExec hpre).seq_pure hcomp).mono (le_of_eq (by
+      dsimp only [rRandStepFactor, rDetInitOverhead]
+      split_ifs <;> simp only [Nat.cast_add] <;> ring)), hinv, fun q hq => ?_⟩
+  have hqm : proj q ∈ (ν.map proj).support := (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩
+  have hfy := hfit₀.of_le
+    (Nat.add_le_add_left (packedWords_mono (hyExec.post_frontier_le _ hqm) le_rfl) base)
+  obtain ⟨heb, her, _, hem⟩ := rBidirEncode_spec hw₂ (cap_mul_le (a := a) hC) hw₁ hbg
+    (hyExec.post_bounded hru.src_bounded _ hqm) hfy
+  exact ⟨heb, her, rDecode_eq her, hem⟩
+
+private theorem rRandBody_exec {isExact : Bool} {C a r base S_peak w₁ w₂ : ℕ}
+    (inRegs outRegs : List (Fin r)) {c : RCode (wordBasis isExact) r}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    {src : RData r} {z : RData (rRandBidirRegs r C a)} (hzb : z.Bounded w₂)
+    (hrel : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src
+      (z.comap (rBidirMultiMap r (oversampleCap C a))))
+    (hfit_in : ∀ i ∈ inRegs,
+      Fits w₁ ((z.toData.comap (Fin.castAdd 3)).regs (lane r (3 * oversampleCap C a) i)))
+    (hfit : Fits w₂ (base + packedWords S_peak w₁ w₂)) {μ : PMF (RData r)} {T : ℝ≥0∞}
+    (hex : ExecRCodeDist w₁ c
+      ⟨(updateFromLanes r (3 * oversampleCap C a) inRegs
+          (z.toData.comap (Fin.castAdd 3)).regs src.toData).regs,
+        src.mem, src.frontier⟩
+      μ T S_peak) :
+    let cap := oversampleCap C a
+    let exit := fun y => rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs
+      (rBidirEncode r cap base w₁ w₂ z.mem y)
+    ExecRCodeDist w₂ (wrapRRandBidirBody isExact C a inRegs outRegs c) z (μ.map exit)
+      ((rRandStepFactor C a w₁ w₂ (rMaxConstBits c) : ℝ≥0∞) * T +
+        (rDetBodyOverhead r cap w₁ w₂ inRegs.length outRegs.length : ℝ≥0∞))
+      (base + packedWords S_peak w₁ w₂) ∧
+    ∀ y ∈ μ.support,
+      let z' := exit y
+      z'.Bounded w₂ ∧
+        RMultiRel r (3 * cap) base w₁ w₂ y (z'.comap (rBidirMultiMap r cap)) ∧
+        rDecode r cap base w₁ w₂ z' = y ∧
+        (∀ i ∈ outRegs, z'.regs (rLane r cap i) = min (y.regs i) (2 ^ w₂ - 1)) ∧
+        ∀ addr < base, z'.mem addr = z.mem addr := by
+  let cap := oversampleCap C a
+  let enc := rBidirEncode r cap base w₁ w₂ z.mem
+  have hfr_le := (packed_frontier_bounds (S := S_peak) hrel hex.frontier_le).2
+  obtain ⟨u, h1, _, hpDm, hru⟩ :=
+    rPackLanes_exec inRegs hw₂ (cap_mul_le (a := a) hC) hzb hrel hfr_le hfit_in
+  have h2 := compileRCodeRand_execRCodeDist (isExact := isExact) (C := C) (a := a) hw₂ hC
+    hfit hru hex
+  rw [hpDm] at h2
+  have hw₁ : Fits w₂ w₁ := hrel.data_rel.width_eq ▸ hrel.tgt_bounded.regs_fits _
+  have hbg : ∀ j < base, Fits w₂ (z.mem j) := fun j _ => hzb.mem_fits j
+  have hspec : ∀ y ∈ μ.support,
+      rBidirValid r cap base w₁ w₂ (enc y) ∧ rDecode r cap base w₁ w₂ (enc y) = y ∧
+        (enc y).frontier ≤ base + packedWords S_peak w₁ w₂ ∧
+        ∀ addr < base, (enc y).mem addr = z.mem addr := by
+    intro y hy
+    have hfl : base + packedWords y.frontier w₁ w₂ ≤ base + packedWords S_peak w₁ w₂ :=
+      Nat.add_le_add_left (packedWords_mono (hex.post_frontier_le y hy) le_rfl) base
+    obtain ⟨hvb, hvr, _, hvm⟩ := rBidirEncode_spec hw₂ (cap_mul_le (a := a) hC) hw₁ hbg
+      (hex.post_bounded hru.src_bounded y hy) (hfit.of_le hfl)
+    have hdec := rDecode_eq hvr
+    exact ⟨⟨hvb, by rw [hdec]; exact hvr⟩, hdec, hvr.frontier_eq ▸ hfl, hvm⟩
+  have h23 := h2.seq_const
+    (μ₂ := fun v => PMF.pure (rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs v))
+    (B₂ := (unpackSteps (3 * cap) outRegs.length : ℝ≥0∞))
+    (fun v hv => by
+      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hv
+      exact ExecRCodeDist.of_demonicExec
+        (rUnpackExit_spec hw₂ outRegs (hspec y hy).1 (hspec y hy).2.2.1).1)
+    fun _ _ => le_rfl
+  refine ⟨((ExecRCodeDist.of_demonicExec h1).seq_pure h23).congr_dist (by rw [PMF.bind_map]; rfl)
+    (le_of_eq (by
+      dsimp only [rRandStepFactor, rDetBodyOverhead, ioOverhead]
+      split_ifs <;> simp only [Nat.cast_add] <;> ring)), fun y hy => ?_⟩
+  obtain ⟨hv, hdec, hfl, hvm⟩ := hspec y hy
+  obtain ⟨_, hyb, hyr, hym, hyout⟩ := rUnpackExit_spec hw₂ outRegs hv hfl
+  rw [hdec] at hyr hyout
+  exact ⟨hyb, hyr, rDecode_eq hyr, hyout, fun a ha => (congrFun hym a).trans (hvm a ha)⟩
+
+private theorem laneDecode_sat_eq {O : Type*} {Result : O → Type*} {r cap w₂ : ℕ}
+    {outRegs : List (Fin r)} {decode : (o : O) → (Fin r → ℕ) → Option (Result o)} {o : O}
+    {phys : Fin (bidirRegs r cap) → ℕ} {virt : Fin r → ℕ} {res : Result o}
+    (hmatch : ∀ i ∈ outRegs, phys (lane r (3 * cap) i) = min (virt i) (2 ^ w₂ - 1))
+    (hsat : decode o (fun i => if i ∈ outRegs then min (virt i) (2 ^ w₂ - 1) else 0) = some res) :
+    laneDecode r (3 * cap) outRegs decode o phys = some res :=
+  (congrArg (decode o) (funext fun i => by
+    split_ifs with hi
+    · exact hmatch i hi
+    · rfl)).trans hsat
+
+/-! ## Uniform `Resizable.Randomized.StateTransitionImpl` -/
+
+private theorem rRandState_amort_le {Seed State DataSrc DataTgt : Type*} {F ov : ℕ}
+    (decodeData : DataTgt → DataSrc) (potential : Seed → DataSrc → ℕ) (charge : State → ℕ)
+    (lower : CoupledState Seed State DataTgt → CoupledState Seed State DataSrc)
+    (exitOf : DataTgt → DataSrc → DataTgt) (ν' : PMF (CoupledState Seed State DataTgt))
+    (μ_step : CoupledState Seed State DataSrc → PMF (CoupledState Seed State DataSrc))
+    (T_step : CoupledState Seed State DataSrc → ℝ≥0∞)
+    (hpot_in : ∀ t' ∈ ν'.support,
+      potential (lower t').seed (lower t').data = potential t'.seed (decodeData t'.data))
+    (hdec_out : ∀ t' ∈ ν'.support, ∀ q ∈ (μ_step (lower t')).support,
+      decodeData (exitOf t'.data q.data) = q.data)
+    (hstate : ∀ t', (lower t').state = t'.state)
+    (hamort : (∑' t, (ν'.map lower) t *
+        (T_step t + ∑' q, μ_step t q * (potential q.seed q.data : ℝ≥0∞))) ≤
+      ∑' t, (ν'.map lower) t * ((charge t.state : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞))) :
+    let μ' (t' : CoupledState Seed State DataTgt) : PMF (CoupledState Seed State DataTgt) :=
+      (μ_step (lower t')).map fun q => ⟨q.seed, q.state, exitOf t'.data q.data⟩
+    (∑' t', ν' t' * (((F : ℝ≥0∞) * T_step (lower t') + (ov : ℝ≥0∞)) +
+        ∑' q', μ' t' q' * ((F * potential q'.seed (decodeData q'.data) : ℕ) : ℝ≥0∞))) ≤
+      ∑' t', ν' t' * (((F * charge t'.state + ov : ℕ) : ℝ≥0∞) +
+        ((F * potential t'.seed (decodeData t'.data) : ℕ) : ℝ≥0∞)) := by
+  have hstep_eq := tsum_mul_congr_support ν' fun t' ht' => by
+    have ha := tsum_mul_affine (μ_step (lower t'))
+      (fun q => (potential q.seed q.data : ℝ≥0∞)) (F : ℝ≥0∞) 0
+    simp only [add_zero] at ha
+    have h1 : (∑' q', ((μ_step (lower t')).map fun q =>
+          (⟨q.seed, q.state, exitOf t'.data q.data⟩ : CoupledState Seed State DataTgt)) q' *
+          ((F * potential q'.seed (decodeData q'.data) : ℕ) : ℝ≥0∞)) =
+        (F : ℝ≥0∞) * ∑' q, μ_step (lower t') q * (potential q.seed q.data : ℝ≥0∞) :=
+      (tsum_map_mul ..).trans <| (tsum_mul_congr_support (μ_step (lower t')) fun q hq => by
+        rw [hdec_out t' ht' q hq, Nat.cast_mul]).trans ha
+    exact (congrArg _ h1).trans ((add_right_comm ((F : ℝ≥0∞) * T_step (lower t')) _ _).trans
+      (congrArg (· + (ov : ℝ≥0∞)) (mul_add ..).symm))
+  change (∑' t', ν' t' * (((F : ℝ≥0∞) * T_step (lower t') + (ov : ℝ≥0∞)) + _)) ≤ _
+  rw [hstep_eq, tsum_mul_affine ν' _ (F : ℝ≥0∞) (ov : ℝ≥0∞),
+    ← tsum_map_mul (p := ν') (g := lower)
+      (k := fun t => T_step t + ∑' q, μ_step t q * (potential q.seed q.data : ℝ≥0∞))]
+  refine (add_le_add_left (mul_le_mul_right hamort (F : ℝ≥0∞)) (ov : ℝ≥0∞)).trans_eq ?_
+  rw [tsum_map_mul (p := ν') (g := lower), ← tsum_mul_affine]
+  exact tsum_mul_congr_support ν' fun t' ht' => by
+    simp only [hpot_in t' ht', hstate t', Nat.cast_add, Nat.cast_mul]
+    ring
+
+section AdjustRRandStateTransition
+
+variable {isExact : Bool} {C a r_ds k_init w₁ w₂ : ℕ}
+  {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+  {params : Fin k_init → ℕ} {s₀ : D.State}
+  (cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀)
+  (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+  (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+  (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
+  (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+  (hin_only : ∀ i ∈ inRegs, P.input i = true)
+  (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true →
+    Fits w₂ (cert.encode o i))
+
+include hw₂ hC hin_cov hin_only in
+private theorem rRandState_step_exec {base : ℕ}
+    (hpeak_w₁ : w₁ < w₂ → ∀ {θ s x} (o), cert.rep θ s x → D.valid s o →
+      Fits w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      Fits w₁ (cert.peakSpaceBound s o))
+    (hout_sat : ∀ {θ s x} (o) {μ T θ' s' y a_res},
+      cert.rep θ s x → D.valid s o → cert.argMatch o x.regs →
+      Fits w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      ExecRCodeDist w₁ P.code x μ T (cert.peakSpaceBound s o) → y ∈ μ.support →
+      D.step s o s' a_res → cert.decode o y.regs = some a_res → cert.rep θ' s' y →
+      cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) =
+        some a_res)
+    (o : D.Op) (ν' : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))))
+    (hsingle : cert.singleState → ∃ s, ∀ t' ∈ ν'.support, t'.state = s)
+    (hseed : ∀ s, (∀ t' ∈ ν'.support, t'.state = s) →
+      ∀ θ, (ν'.map CoupledState.seed) θ ≤ cert.seedSlack * cert.seedLaw s θ)
+    (hsupp : ∀ t' ∈ ν'.support, D.valid t'.state o ∧
+      rBidirRep base w₁ w₂ (cert.rep t'.seed) t'.state t'.data ∧
+      laneArgMatch r_ds (3 * oversampleCap C a) w₁ P.input cert.encode cert.argMatch o
+        (t'.data.toData.comap (Fin.castAdd 3)).regs ∧
+      Fits w₂ (base + packedWords (cert.peakSpaceBound t'.state o) w₁ w₂)) :
+    let cap := oversampleCap C a
+    let F := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code)
+    let ov := rDetBodyOverhead r_ds cap w₁ w₂ inRegs.length outRegs.length
+    ∃ (μ' : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)) →
+        PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))))
+      (T' : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)) → ℝ≥0∞),
+      (∀ t' ∈ ν'.support,
+        ExecRCodeDist w₂ (wrapRRandBidirBody isExact C a inRegs outRegs P.code) t'.data
+          ((μ' t').map CoupledState.data) (T' t')
+          (base + packedWords (cert.peakSpaceBound t'.state o) w₁ w₂) ∧
+        ∀ q' ∈ (μ' t').support, ∃ res : D.Result o,
+          D.step t'.state o q'.state res ∧
+          laneDecode r_ds (3 * cap) outRegs cert.decode o (q'.data.regs ∘ Fin.castAdd 3) =
+            some res ∧
+          rBidirRep base w₁ w₂ (cert.rep q'.seed) q'.state q'.data ∧
+          ∀ addr < base, q'.data.mem addr = t'.data.mem addr) ∧
+      (∀ s', (∀ q' ∈ (ν'.bind μ').support, q'.state = s') →
+        ∀ θ', ((ν'.bind μ').map CoupledState.seed) θ' ≤ cert.seedSlack * cert.seedLaw s' θ') ∧
+      (cert.singleState → ∃ s', ∀ q' ∈ (ν'.bind μ').support, q'.state = s') ∧
+      (∑' t', ν' t' * (T' t' + ∑' q', μ' t' q' *
+          ((F * cert.potential q'.seed (rDecode r_ds cap base w₁ w₂ q'.data) : ℕ) : ℝ≥0∞))) ≤
+        ∑' t', ν' t' * (((F * cert.charge t'.state o + ov : ℕ) : ℝ≥0∞) +
+          ((F * cert.potential t'.seed (rDecode r_ds cap base w₁ w₂ t'.data) : ℕ) : ℝ≥0∞)) := by
+  let cap := oversampleCap C a
+  let lower (t' : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))) :
+      CoupledState cert.Seed D.State (RData r_ds) :=
+    let src := rDecode r_ds cap base w₁ w₂ t'.data
+    ⟨t'.seed, t'.state, ⟨(updateFromLanes r_ds (3 * cap) inRegs
+      (t'.data.toData.comap (Fin.castAdd 3)).regs src.toData).regs, src.mem, src.frontier⟩⟩
+  have hlow {t'} (ht' : t' ∈ ν'.support) :=
+    let ⟨hv, hr, harg, hfit⟩ := hsupp t' ht'
+    let hfi := laneArgMatch_fits harg (cert.arguments_fit o hv) hin_only
+    let ⟨hp, hd⟩ := updateFromLanes_frame_bounded hin_only hfi (cert.bounded hr.2.2).1
+    let hb : (lower t').data.Bounded w₁ :=
+      ⟨hd, (cert.bounded hr.2.2).2.1, (cert.bounded hr.2.2).2.2⟩
+    And.intro hv <| And.intro
+      (cert.rep_supported (x := rDecode r_ds cap base w₁ w₂ t'.data) (x' := (lower t').data)
+        hp rfl (fun _ _ _ => rfl) hb hr.2.2) <|
+    And.intro (laneArgMatch_update harg hin_cov (rDecode r_ds cap base w₁ w₂ t'.data).toData) <|
+    And.intro (fits_src_of_packed_guard (by omega) hfit fun hlt => hpeak_w₁ hlt o hr.2.2 hv hfit) <|
+    And.intro hfi <|
+      cert.potential_supported (x := rDecode r_ds cap base w₁ w₂ t'.data)
+        (x' := (lower t').data) hp rfl (fun _ _ _ => rfl) hr.2.2
+  have hmem_low {t'} (ht' : t' ∈ ν'.support) :=
+    (PMF.mem_support_map_iff (p := ν') (f := lower) (b := lower t')).mpr ⟨t', ht', rfl⟩
+  obtain ⟨μ_step, T_step, hstep, hseed', hsingle', hamort⟩ := cert.step_exec o (ν'.map lower)
+    (fun hs => let ⟨s, h⟩ := hsingle hs
+      ⟨s, fun _ ht => by supp_cases ht with ⟨t', ht', rfl⟩; exact h t' ht'⟩)
+    (fun s hs θ =>
+      (show (ν'.map lower).map CoupledState.seed = ν'.map CoupledState.seed by
+        rw [PMF.map_comp]; rfl) ▸
+      hseed s (fun t' ht' => hs _ (hmem_low ht')) θ)
+    (fun _ ht => by
+      supp_cases ht with ⟨t', ht', rfl⟩
+      let ⟨hv, hr, ha, hf, _⟩ := hlow ht'
+      exact ⟨hv, hr, ha, by simpa using hf⟩)
+  let exitOf (z : RData (rRandBidirRegs r_ds C a)) (y : RData r_ds) :=
+    rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs (rBidirEncode r_ds cap base w₁ w₂ z.mem y)
+  let hbody {t'} (ht' : t' ∈ ν'.support) :=
+    rRandBody_exec (isExact := isExact) (C := C) (a := a) inRegs outRegs hw₂ hC (hsupp t' ht').2.1.1
+      (hsupp t' ht').2.1.2.1 (hlow ht').2.2.2.2.1 (hsupp t' ht').2.2.2
+      (by simpa using (hstep _ (hmem_low ht')).1)
+  refine ⟨fun t' => (μ_step (lower t')).map fun q =>
+      (⟨q.seed, q.state, exitOf t'.data q.data⟩ :
+        CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))),
+    fun t' => (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞) * T_step (lower t') +
+      (rDetBodyOverhead r_ds cap w₁ w₂ inRegs.length outRegs.length : ℝ≥0∞),
+    fun t' ht' => ⟨by simpa only [PMF.map_comp, Function.comp_def, exitOf, cap] using (hbody ht').1,
+      fun q' hq' => by
+        obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq'
+        have hqm := (PMF.mem_support_map_iff (p := μ_step (lower t')) (f := CoupledState.data)
+          (b := q.data)).mpr ⟨q, hq, rfl⟩
+        obtain ⟨res, hst, hdec, hrep_q, _⟩ := (hstep _ (hmem_low ht')).2 q hq
+        obtain ⟨hyb, hyr, hdy, hyout, hym⟩ := (hbody ht').2 q.data hqm
+        let ⟨hv, hri, hai, _⟩ := hlow ht'
+        exact ⟨res, hst, laneDecode_sat_eq hyout
+          (hout_sat o hri hv hai (hsupp t' ht').2.2.2 (by simpa using (hstep _ (hmem_low ht')).1)
+            hqm hst hdec hrep_q),
+          ⟨hyb, by dsimp only [exitOf]; rw [hdy]; exact hyr,
+            by dsimp only [exitOf]; rw [hdy]; exact hrep_q⟩, hym⟩⟩,
+    fun s' hs' θ' => by
+      simpa [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def] using
+        hseed' s' (fun q hq => by
+          obtain ⟨t, ht, hqt⟩ := (PMF.mem_support_bind_iff ..).mp hq
+          obtain ⟨t', ht', rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+          exact hs' _ ((PMF.mem_support_bind_iff ..).mpr
+            ⟨t', ht', (PMF.mem_support_map_iff ..).mpr ⟨q, hqt, rfl⟩⟩)) θ',
+    fun hs => let ⟨s', h⟩ := hsingle' hs
+      ⟨s', fun q' hq' => by
+        obtain ⟨t', ht', hqt'⟩ := (PMF.mem_support_bind_iff ..).mp hq'
+        obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hqt'
+        exact h q ((PMF.mem_support_bind_iff ..).mpr ⟨lower t', hmem_low ht', hq⟩)⟩,
+    rRandState_amort_le (rDecode r_ds cap base w₁ w₂) cert.potential (fun s => cert.charge s o)
+      lower exitOf ν' μ_step T_step (fun _ ht' => (hlow ht').2.2.2.2.2)
+      (fun _ ht' q hq =>
+        ((hbody ht').2 q.data ((PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)).2.2.1)
+      (fun _ => rfl) hamort⟩
+
+include hw₂ hC hparams_w₁ hfit₀_w₁ in
+private theorem rRandState_init_exec {base : ℕ} (baseZero : Bool)
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
+    {x₀ : RData (rRandBidirRegs r_ds C a)} (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
+    (hpar : ∀ j, x₀.regs (rUniformInitParams (oversampleCap C a) P.initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j)
+    (hfit₀ : Fits w₂ (base + packedWords (cert.spaceBound s₀) w₁ w₂)) :
+    ∃ ν' : PMF (cert.Seed × RData (rRandBidirRegs r_ds C a)),
+      ExecRCodeDist w₂ (rRandInitCode baseZero isExact C a k_init P.initParams P.initCode) x₀
+        (ν'.map Prod.snd)
+        ((rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
+          (rDetInitOverhead r_ds (oversampleCap C a) k_init w₁ w₂ baseZero : ℝ≥0∞))
+        (base + packedWords (cert.spaceBound s₀) w₁ w₂) ∧
+      (∀ θ, (ν'.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw s₀ θ) ∧
+      ∀ q ∈ ν'.support, rBidirRep base w₁ w₂ (cert.rep q.1) s₀ q.2 ∧
+        rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) *
+          cert.potential q.1 (rDecode r_ds (oversampleCap C a) base w₁ w₂ q.2) ≤
+          rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) * cert.initPotential ∧
+        ∀ addr < base, q.2.mem addr = x₀.mem addr := by
+  let cap := oversampleCap C a
+  obtain ⟨ν, hex, ⟨hseed, hsp⟩, henc⟩ := rRandInit_exec (baseZero := baseZero) P.initParams params
+    P.initCode Prod.snd
+    (fun ν => (∀ θ, (ν.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw s₀ θ) ∧
+      ∀ p ∈ ν.support, cert.rep p.1 s₀ p.2 ∧ cert.potential p.1 p.2 ≤ cert.initPotential)
+    hw₂ hC hbase hparams_w₁ hfit₀_w₁
+    (fun hxb hfr hp hf => let ⟨ν, he, hs, hq⟩ := cert.init_exec hxb hfr hp (by simpa using hf)
+      ⟨ν, by simpa using he, hs, fun p hp' => ⟨(hq p hp').1, (hq p hp').2.1⟩⟩)
+    hx₀ hfr₀ hpar hfit₀
+  refine ⟨ν.map fun p => (p.1, rBidirEncode r_ds cap base w₁ w₂ x₀.mem p.2),
+    by simpa only [PMF.map_comp, Function.comp_def] using hex,
+    by simpa only [PMF.map_comp, Function.comp_def] using hseed, fun q hq => ?_⟩
+  supp_cases hq with ⟨p, hp, rfl⟩
+  obtain ⟨heb, her, hdec, hem⟩ := henc p hp
+  obtain ⟨hr, hpot⟩ := hsp p hp
+  exact ⟨⟨heb, by dsimp only; rw [hdec]; exact her, by dsimp only; rw [hdec]; exact hr⟩,
+    by dsimp only; rw [hdec]; exact Nat.mul_le_mul_left _ hpot, hem⟩
+
+include hw₂ hC hparams_w₁ hfit₀_w₁ hin_cov hin_only hin_fit_w₂ in
+/-- Shared `baseZero`-indexed drop-in uniform wrapper lifting a randomized Resizable Word RAM
+`StateTransitionImpl` (starting at `srcBase = 0`) bidirectionally from width `w₁` to `w₂`
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`, arbitrary oversampling exponent `a : ℕ`) over `Basis.exact`,
+specializing to `adjustRRandStateTransition` (`baseZero = false`, requiring
+`1 ≤ cert.spaceBound s₀`) and `adjustRRandStateTransitionBaseZero` (`baseZero = true`, requiring
+`base = 0`). `Fits w₂ w₁` is implicit for non-vacuity. Lifts full `ExecRCodeDist` directly with
+no finite-depth restriction, preserving `Seed`, `seedLaw`, `seedSlack`, and `singleState`
+verbatim. -/
+@[expose] noncomputable def adjustRRandStateTransitionWith {base : ℕ} (baseZero : Bool)
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
+    (hpeak_w₁ : w₁ < w₂ → ∀ {θ s x} (o), cert.rep θ s x → D.valid s o →
+      Fits w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      Fits w₁ (cert.peakSpaceBound s o))
+    (hout_sat : ∀ {θ s x} (o) {μ T θ' s' y a_res},
+      cert.rep θ s x → D.valid s o → cert.argMatch o x.regs →
+      Fits w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      ExecRCodeDist w₁ P.code x μ T (cert.peakSpaceBound s o) → y ∈ μ.support →
+      D.step s o s' a_res → cert.decode o y.regs = some a_res → cert.rep θ' s' y →
+      cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) =
+        some a_res) :
+    Resizable.Randomized.StateTransitionImpl
+      (if baseZero then adjustRRandSubroutineCodeBaseZero isExact C a P inRegs outRegs
+        else adjustRRandSubroutineCode isExact C a P inRegs outRegs)
+      D w₂ base (Fin.snoc params w₁) s₀ where
+  Seed := cert.Seed
+  seedLaw := cert.seedLaw
+  seedSlack := cert.seedSlack
+  seedSlack_ne_top := cert.seedSlack_ne_top
+  spaceBound s := packedWords (cert.spaceBound s) w₁ w₂
+  peakSpaceBound s o := packedWords (cert.peakSpaceBound s o) w₁ w₂
+  initTime := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
+    (rDetInitOverhead r_ds (oversampleCap C a) k_init w₁ w₂ baseZero : ℝ≥0∞)
+  initPotential := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) * cert.initPotential
+  charge s o := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) * cert.charge s o +
+    rDetBodyOverhead r_ds (oversampleCap C a) w₁ w₂ inRegs.length outRegs.length
+  rep θ := rBidirRep base w₁ w₂ (cert.rep θ)
+  potential θ z := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) *
+    cert.potential θ (rDecode r_ds (oversampleCap C a) base w₁ w₂ z)
+  encode := rLaneEncode r_ds (oversampleCap C a) cert.encode
+  argMatch o regs := laneArgMatch r_ds (3 * oversampleCap C a) w₁ P.input cert.encode cert.argMatch
+    o (regs ∘ Fin.castAdd 3)
+  decode o regs := laneDecode r_ds (3 * oversampleCap C a) outRegs cert.decode o
+    (regs ∘ Fin.castAdd 3)
+  singleState := cert.singleState
+  bounded hr := hr.1
+  frontier_le hr := by
+    obtain ⟨_, hfr, _⟩ := cert.frontier_le hr.2.2
+    have hd := rData_comap_castAdd r_ds (oversampleCap C a) _ ▸ hr.2.1.data_rel
+    obtain ⟨hlo, hhi⟩ := packed_frontier_bounds (S := cert.spaceBound _) hr.2.1 (by simpa using hfr)
+    cases baseZero <;> exact ⟨hlo, hhi, hd.base_eq⟩
+  rep_supported hreg hfr hmem hb' hr := by
+    cases baseZero <;>
+      · obtain ⟨hd, hlow, hsz, hmem'⟩ :=
+          rDecode_congr_of_input (by omega) hr.2.1.frontier_eq.ge hreg hmem
+        exact ⟨hb', hd ▸ rMultiRel_congr_mem (by omega) hr.2.1 hlow hsz hfr
+          (fun a _ => hb'.mem_fits a) hmem' (fun a ha => hb'.zero_above (hfr ▸ ha)), hd ▸ hr.2.2⟩
+  potential_supported hreg _ hmem hr := by
+    cases baseZero <;>
+      rw [(rDecode_congr_of_input (by omega) hr.2.1.frontier_eq.ge hreg hmem).1]
+  arguments_fit o hv _ hq := by
+    cases baseZero <;>
+      exact rLane_arguments_fit (cert.arguments_fit o hv) (fun h => hin_fit_w₂ h o hv) hq
+  encode_matches o regs := by
+    cases baseZero <;> exact rLane_encode_matches cert.encode_matches o regs
+  init_exec hx₀ hfr₀ hpar hfit₀ := by
+    cases baseZero <;>
+      exact rRandState_init_exec cert hw₂ hC hparams_w₁ hfit₀_w₁ _ hbase hx₀ hfr₀ hpar hfit₀
+  step_exec o ν' hsingle hseed hsupp := by
+    cases baseZero <;> exact rRandState_step_exec cert inRegs outRegs hw₂ hC hin_cov hin_only
+      hpeak_w₁ hout_sat o ν' hsingle hseed hsupp
+
+/-- Drop-in uniform bidirectional wrapper lifting a `Resizable.Randomized.StateTransitionImpl`
+(at `srcBase = 0`) from width `w₁` to `w₂` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, oversampling exponent `a`)
+at arbitrary `base`, achieving tight resting and peak frontiers `base + packedWords S w₁ w₂` over
+`Basis.exact` with full `ExecRCodeDist` support (including unbounded `loop_geometric` retry loops).
+`initCode` reads `w₁` from `rWidthReg` (`Fin.snoc params w₁`) and discovers `base` in `2` steps via
+`.grow`/`.shrink` under `hpos : 1 ≤ cert.spaceBound s₀`; use `adjustRRandStateTransitionBaseZero`
+for `base = 0` without `hpos`. `Fits w₂ w₁` is implicit for non-vacuity. Compose with
+`Resizable.Randomized.StateTransitionImpl.bindLastInitParam` to bind `w₁` via a 2-register width
+rule, and with `.toStandard` for `Basis.standard`. -/
+noncomputable abbrev adjustRRandStateTransition {base : ℕ} (hpos : 1 ≤ cert.spaceBound s₀)
+    (hpeak_w₁ : w₁ < w₂ → ∀ {θ s x} (o), cert.rep θ s x → D.valid s o →
+      Fits w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      Fits w₁ (cert.peakSpaceBound s o))
+    (hout_sat : ∀ {θ s x} (o) {μ T θ' s' y a_res},
+      cert.rep θ s x → D.valid s o → cert.argMatch o x.regs →
+      Fits w₂ (base + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+      ExecRCodeDist w₁ P.code x μ T (cert.peakSpaceBound s o) → y ∈ μ.support →
+      D.step s o s' a_res → cert.decode o y.regs = some a_res → cert.rep θ' s' y →
+      cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) =
+        some a_res) :
+    Resizable.Randomized.StateTransitionImpl
+      (adjustRRandSubroutineCode isExact C a P inRegs outRegs)
+      D w₂ base (Fin.snoc params w₁) s₀ :=
+  adjustRRandStateTransitionWith (base := base) cert inRegs outRegs hw₂ hC hparams_w₁ hfit₀_w₁
+    hin_cov hin_only hin_fit_w₂ false hpos hpeak_w₁ hout_sat
+
+section BaseZero
+
+variable
+  (hpeak_w₁ : w₁ < w₂ → ∀ {θ s x} (o), cert.rep θ s x → D.valid s o →
+    Fits w₂ (0 + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+    Fits w₁ (cert.peakSpaceBound s o))
+  (hout_sat : ∀ {θ s x} (o) {μ T θ' s' y a_res},
+    cert.rep θ s x → D.valid s o → cert.argMatch o x.regs →
+    Fits w₂ (0 + packedWords (cert.peakSpaceBound s o) w₁ w₂) →
+    ExecRCodeDist w₁ P.code x μ T (cert.peakSpaceBound s o) → y ∈ μ.support →
+    D.step s o s' a_res → cert.decode o y.regs = some a_res → cert.rep θ' s' y →
+    cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) = some a_res)
+
+/-- Base-zero counterpart of `adjustRRandStateTransition` targeting
+`adjustRRandSubroutineCodeBaseZero`, writing `0` into `rBaseReg` via `const` and dropping
+`1 ≤ cert.spaceBound s₀`. `Fits w₂ w₁` is implicit for non-vacuity. -/
+noncomputable abbrev adjustRRandStateTransitionBaseZero :
+    Resizable.Randomized.StateTransitionImpl
+      (adjustRRandSubroutineCodeBaseZero isExact C a P inRegs outRegs)
+      D w₂ 0 (Fin.snoc params w₁) s₀ :=
+  adjustRRandStateTransitionWith (base := 0) cert inRegs outRegs hw₂ hC hparams_w₁ hfit₀_w₁
+    hin_cov hin_only hin_fit_w₂ true rfl hpeak_w₁ hout_sat
+
+/-- Compose `adjustRRandStateTransitionBaseZero` with
+`reduceResizableRandStateTransitionBaseZero` (`2 ≤ w₂`, `w₁ ≤ C * w₂`), yielding
+`resPhysRegs (k_init + 1) inRegs.length outRegs.length` physical registers with resting and peak
+frontiers shifted by `+ (rRandBidirRegs r_ds C a + 1)`. General-`base` chaining (awaiting
+`compileRCode_execAbove`) is tracked on `#13297`. -/
+noncomputable abbrev adjustAndReduceRRandStateTransitionBaseZero (hin_nd : inRegs.Nodup) :=
+  let cap := oversampleCap C a
+  let adj := adjustRRandStateTransitionBaseZero (C := C) (a := a) cert inRegs outRegs hw₂ hC
+    hparams_w₁ hfit₀_w₁ hin_cov hin_only hin_fit_w₂ hpeak_w₁ hout_sat
+  Resizable.RegisterReduce.reduceResizableRandStateTransitionBaseZero
+    exactAdditiveSimExact arity_le_two_exact adj
+    (inRegs.map (rLane r_ds cap)) (outRegs.map (rLane r_ds cap))
+    (hin_nd.map (rLaneEmb r_ds cap).injective)
+    (rLane_argMatch adj.encode_matches _ fun _ hq => rLane_input_cov hin_cov hq)
+    (fun _ => rLane_input_only rfl hin_only)
+    (rLane_decode_congr outRegs cert.decode rfl)
+
+/-- Width-rule counterpart of `adjustAndReduceRRandStateTransitionBaseZero`, binding `w₁` via a
+register-only 2-register initializer rule `initRule` (using `rBaseReg` as scratch) before
+register-count reduction to keep `k_init` initialization parameters and
+`resPhysRegs k_init inRegs.length outRegs.length` physical registers. -/
+noncomputable abbrev adjustAndReduceRRandStateTransitionBaseZeroWithWidthRule {T_init : ℕ}
+    (initRule : Code .exact 2) (hin_nd : inRegs.Nodup) (hreg : IsRegOnlyCode initRule)
+    (hinit : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initRule x y T_init ∧ y.regs 0 = w₁) :=
+  let cap := oversampleCap C a
+  let adj := (adjustRRandStateTransitionBaseZero (C := C) (a := a) cert inRegs outRegs hw₂ hC
+    hparams_w₁ hfit₀_w₁ hin_cov hin_only hin_fit_w₂ hpeak_w₁ hout_sat).bindLastInitParam
+    (rBaseReg r_ds cap) initRule hreg (rUniformInitParams_ne_rBaseReg cap P.initParams) hinit
+  Resizable.RegisterReduce.reduceResizableRandStateTransitionBaseZero
+    exactAdditiveSimExact arity_le_two_exact adj
+    (inRegs.map (rLane r_ds cap)) (outRegs.map (rLane r_ds cap))
+    (hin_nd.map (rLaneEmb r_ds cap).injective)
+    (rLane_argMatch adj.encode_matches _ fun _ hq => rLane_input_cov hin_cov hq)
+    (fun _ => rLane_input_only rfl hin_only)
+    (rLane_decode_congr outRegs cert.decode rfl)
+
+end BaseZero
+
+end AdjustRRandStateTransition
+
+/-! ## Uniform `Resizable.Randomized.ObliviousSequenceImpl` -/
+
+private theorem obliviousPeakFits_of_packed {Op : Type u} {base w₁ w₂ : ℕ}
+    {peak : List Op → Op → ℕ} {pref ops : List Op} (hw₂ : 0 < w₂)
+    (h : Randomized.ObliviousPeakFits w₂ base (fun p o => packedWords (peak p o) w₁ w₂) pref ops)
+    (hg : w₁ < w₂ → Randomized.ObliviousPeakFits w₁ 0 peak pref ops) :
+    Randomized.ObliviousPeakFits w₁ 0 peak pref ops := by
   induction ops generalizing pref with
   | nil => trivial
   | cons o os ih =>
-    refine ⟨?_, ih h.2⟩
-    simpa using fits_src_of_packed_guard (by omega) h.1
-      (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
+    refine ⟨?_, ih h.2 fun hlt => (hg hlt).2⟩
+    simpa using fits_src_of_packed_guard hw₂ h.1 fun hlt => by simpa using (hg hlt).1
 
-/-- Canonical initial empty-frontier target state encoding `srcRegs : Fin r → ℕ` in multi-limb
-form above `bgMem` on `[0, base)`, delegating to `initBidirData` at `S = 0`. -/
-@[expose] def rInitMultiData {r : ℕ} (C a base w₁ w₂ : ℕ)
-    (srcRegs : Fin r → ℕ) (bgMem : ℕ → ℕ := fun _ => 0) : RData (rRandBidirRegs r C a) :=
-  let bg := fun addr => if addr < base then bgMem addr else 0
-  let z := initBidirData r (3 * oversampleCap C a) base 0 w₁ w₂ ⟨srcRegs, fun _ => 0⟩ bg
-  ⟨fun q => if h : q.val < bidirRegs r (oversampleCap C a) then z.regs ⟨q.val, h⟩ else 0,
-    z.mem, base⟩
-
-/-- `rInitMultiData` is `w₂`-bounded and satisfies `RMultiRel` for `⟨srcRegs, fun _ => 0, 0⟩`. -/
-theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r → ℕ} {bgMem : ℕ → ℕ}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hbase : Fits w₂ base)
-    (hsrc : ∀ i, Fits w₁ (srcRegs i)) (hbg : ∀ addr < base, Fits w₂ (bgMem addr)) :
-    let tgt₀ := rInitMultiData C a base w₁ w₂ srcRegs bgMem
-    tgt₀.Bounded w₂ ∧
-      RMultiRel r (3 * oversampleCap C a) base w₁ w₂ ⟨srcRegs, fun _ => 0, 0⟩
-        (tgt₀.comap (rBidirMultiMap r (oversampleCap C a))) ∧
-      ∀ addr < base, tgt₀.mem addr = bgMem addr := by
+private theorem rObliv_prepare_rel {isExact : Bool} {C a r_ds k_init base w₁ w₂ : ℕ}
+    {O : Type u} (P : SubroutineCode (wordBasis isExact) r_ds k_init)
+    (inRegs outRegs : List (Fin r_ds)) (encode : O → Fin r_ds → ℕ) (o : O)
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, P.input i = true)
+    (hfit₁ : ∀ i, P.input i = true → Fits w₁ (encode o i))
+    (hfit₂ : w₂ < w₁ → ∀ i, P.input i = true → Fits w₂ (encode o i))
+    {z : RData (rRandBidirRegs r_ds C a)} (hz : rBidirValid r_ds (oversampleCap C a) base w₁ w₂ z) :
+    let cap := oversampleCap C a
+    let P' := adjustRRandSubroutineCode isExact C a P inRegs outRegs
+    let zP := P'.prepare (rLaneEncode r_ds cap encode) o z
+    let src := rDecode r_ds cap base w₁ w₂ z
+    (∀ q, P'.input q = true → Fits w₂ (rLaneEncode r_ds cap encode o q)) ∧
+    zP.Bounded w₂ ∧
+    RMultiRel r_ds (3 * cap) base w₁ w₂ src (zP.comap (rBidirMultiMap r_ds cap)) ∧
+    (∀ i ∈ inRegs, Fits w₁ ((zP.toData.comap (Fin.castAdd 3)).regs (lane r_ds (3 * cap) i))) ∧
+    ⟨(updateFromLanes r_ds (3 * cap) inRegs (zP.toData.comap (Fin.castAdd 3)).regs src.toData).regs,
+      src.mem, src.frontier⟩ = P.prepare encode o src := by
   let cap := oversampleCap C a
-  let bg := fun addr => if addr < base then bgMem addr else 0
-  let z := initBidirData r (3 * cap) base 0 w₁ w₂ ⟨srcRegs, fun _ => 0⟩ bg
-  have hw₁' : Fits w₂ w₁ := (le_or_gt w₁ w₂).elim (fun h => lt_of_le_of_lt h Nat.lt_two_pow_self)
-    hw₁_fit
-  have hbg' : ∀ addr, Fits w₂ (bg addr) := fun addr => by
-    dsimp only [bg]
-    split_ifs with h
-    · exact hbg addr h
-    · exact fits_zero w₂
-  have hcap : 2 ^ w₁ ≤ radix w₂ ^ (3 * cap) :=
-    two_pow_le_radix_pow (width_le_three_mul_half hw₂ (cap_mul_le (a := a) hC))
-  obtain ⟨hzb, hzr, hzm⟩ := initBidirData_multiRel (x₀ := ⟨srcRegs, fun _ => 0⟩) hw₂ hcap hbase
-    hw₁' ⟨hsrc, fun _ => fits_zero w₁⟩ hbg'
-  have hzmem : z.mem = bg := funext fun a => hzm a (by
-    rw [packedWords_zero, Nat.add_zero]
-    exact lt_or_ge a base)
-  obtain ⟨hub, hru⟩ := rMultiRel_of_extend (C := cap) (src := ⟨srcRegs, fun _ => 0, 0⟩)
-    (x := ⟨fun _ => 0, bg, base⟩) (z := z)
-    ⟨⟨hsrc, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩
-    ⟨⟨fun _ => fits_zero w₂, hbg'⟩, hbase, fun addr ha => ite_eq_right (Nat.not_lt.mpr ha)⟩
-    hzb hzmem hzr (by simp [packedWords_zero]) rfl
-  have hext : rInitMultiData C a base w₁ w₂ srcRegs bgMem =
-      ⟨(z.extend (Fin.castAdd 3) ⟨fun _ => 0, bg⟩).regs, z.mem, base⟩ := by
-    refine RData.ext (funext fun q => ?_) rfl rfl
-    dsimp only [rInitMultiData, z, bg]
-    split_ifs with h
-    · exact ((Fin.castAdd_injective _ 3).extend_apply z.regs (fun _ => 0) ⟨q.val, h⟩).symm
-    · symm
-      exact Data.extend_regs_of_forall_ne _ _ _ fun j hj => by
-        subst hj
-        exact h j.isLt
-  rw [hext]
-  exact ⟨hub, hru, fun addr ha => (hzm addr (Or.inl ha)).trans (ite_eq_left ha)⟩
+  let P' := adjustRRandSubroutineCode isExact C a P inRegs outRegs
+  let zLo := (z.toData.comap (Fin.castAdd 3)).prepare (laneInput r_ds (3 * cap) P.input)
+    (laneEncode r_ds (3 * cap) encode o)
+  have hcm : (P'.prepare (rLaneEncode r_ds cap encode) o z).toData.comap (Fin.castAdd 3) = zLo := by
+    ext q
+    · simp [SubroutineCode.prepare, SubroutineCode.prepareRegs, Data.prepare, P',
+        adjustRRandSubroutineCode, adjustRSubroutineCode, rLaneInput, rLaneEncode, q.isLt, zLo, cap]
+    · rfl
+  obtain ⟨_, hrelLo, hupd⟩ := prepare_lane_spec hin_cov hin_only o (hz.1.1.comap _)
+    (rData_comap_castAdd r_ds cap z ▸ hz.2.data_rel) fun i hi =>
+      (le_or_gt w₁ w₂).elim (fun h => (hfit₁ i hi).mono h) fun h => hfit₂ h i hi
+  have hfl : ∀ q, P'.input q = true → Fits w₂ (rLaneEncode r_ds cap encode o q) :=
+    fun _ hq => rLane_arguments_fit hfit₁ hfit₂ hq
+  have hpb : (P'.prepare (rLaneEncode r_ds cap encode) o z).Bounded w₂ :=
+    P'.prepare_bounded hz.1 hfl
+  have hrelP : RMultiRel r_ds (3 * cap) base w₁ w₂ (rDecode r_ds cap base w₁ w₂ z)
+      ((P'.prepare (rLaneEncode r_ds cap encode) o z).comap (rBidirMultiMap r_ds cap)) :=
+    ⟨hz.2.src_bounded, hpb.comap _, by
+      rw [rData_comap_castAdd]
+      exact (congrArg (Data.comap (Fin.castAdd r_ds)) hcm).symm ▸ hrelLo, hz.2.frontier_eq, by
+      simpa [RData.comap, rBidirMultiMap_size, SubroutineCode.prepare, SubroutineCode.prepareRegs,
+        P', adjustRRandSubroutineCode, adjustRSubroutineCode, rLaneInput, cap] using hz.2.size_eq⟩
+  refine ⟨hfl, hpb, hrelP, fun i hi => ?_, by rw [hcm, hupd]; rfl⟩
+  rw [hcm]
+  simpa [Data.prepare, zLo, laneInput, laneEncode, lane, hin_only i hi, cap] using
+    hfit₁ i (hin_only i hi)
 
-/-- Uncharged mathematical operation-input replacement overwriting the `3 * oversampleCap C a`
-limbs of every `input i = true` source register with the canonical `radix w₂` digits of
-`encode o i`, mirroring `SubroutineCode.prepare` on the multi-limb layout. -/
-@[expose] def rPrepareMulti {O : Type*} {r : ℕ} (C a w₂ : ℕ) (input : Fin r → Bool)
-    (encode : O → Fin r → ℕ) (o : O) (tgt : RData (rRandBidirRegs r C a)) :
-    RData (rRandBidirRegs r C a) where
-  regs q :=
-    let d := 3 * oversampleCap C a
-    if h : q.val < r * d then
-      let i : Fin r := ⟨q.val / d, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-      if input i = true then (encode o i / radix w₂ ^ (q.val % d)) % radix w₂ else tgt.regs q
-    else tgt.regs q
-  mem := tgt.mem
-  frontier := tgt.frontier
-
-private theorem rPrepareMulti_rel {O : Type*} {B : Basis} {r k_init C a base w₁ w₂ : ℕ}
-    (P : SubroutineCode B r k_init) {encode : O → Fin r → ℕ} {o : O} {src : RData r}
-    {tgt : RData (rRandBidirRegs r C a)} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (htb : tgt.Bounded w₂)
-    (hrel : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src
-      (tgt.comap (rBidirMultiMap r (oversampleCap C a))))
-    (hfit : ∀ i, P.input i = true → Fits w₁ (encode o i)) :
-    let tgt' := rPrepareMulti C a w₂ P.input encode o tgt
-    tgt'.Bounded w₂ ∧
-      RMultiRel r (3 * oversampleCap C a) base w₁ w₂ (P.prepare encode o src)
-        (tgt'.comap (rBidirMultiMap r (oversampleCap C a))) := by
-  let cap := oversampleCap C a
-  let d := 3 * cap
-  have hcap : 2 ^ w₁ ≤ radix w₂ ^ d :=
-    two_pow_le_radix_pow (width_le_three_mul_half hw₂ (cap_mul_le (a := a) hC))
-  have htb' : (rPrepareMulti C a w₂ P.input encode o tgt).Bounded w₂ :=
-    ⟨⟨fun q => by
-      dsimp only [rPrepareMulti, RData.toData]
-      split_ifs
-      · exact digit_fits_word hw₂
-      · exact htb.regs_fits q
-      · exact htb.regs_fits q, htb.1.2⟩, htb.2.1, htb.2.2⟩
-  have hdig (i : Fin r) (k : Fin (3 * oversampleCap C a)) :
-      (rPrepareMulti C a w₂ P.input encode o tgt).regs
-          (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * oversampleCap C a) i k))) =
-        if P.input i = true then (encode o i / radix w₂ ^ k.val) % radix w₂
-        else tgt.regs
-          (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * oversampleCap C a) i k))) := by
-    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
-    simp [rPrepareMulti, multiLimb, multiLimb_lt r d i k, d, cap, hdiv, hmod]
-  have hd := rData_comap_castAdd r cap tgt ▸ hrel.data_rel
-  refine ⟨htb', P.prepare_bounded hrel.src_bounded hfit, htb'.comap _, ?_, hrel.frontier_eq, ?_⟩
-  · rw [rData_comap_castAdd]
-    refine ⟨htb'.1.comap _, (P.prepare_bounded hrel.src_bounded hfit).regs_fits,
-      by simpa [rPrepareMulti, multiBaseReg, d, cap] using hd.base_eq,
-      by simpa [rPrepareMulti, multiWidthReg, d, cap] using hd.width_eq, fun i j hj => by
-        obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-        simp only [Data.comap_regs, Function.comp_apply, RData.toData_regs, hdig i k]
-        split_ifs
-        · exact Nat.mod_lt _ (Nat.zero_lt_of_lt (one_lt_radix hw₂))
-        · exact hd.limbs_bounded i _ hj,
-      fun i => by
-        by_cases hi : P.input i = true
-        · simpa only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs,
-            RData.toData_regs, SubroutineCode.prepare, SubroutineCode.prepareRegs, hdig, hi,
-            ↓reduceIte] using ofDigits_div_mod_eq (lt_of_lt_of_le (hfit i hi) hcap)
-        · dsimp only [SubroutineCode.prepare, SubroutineCode.prepareRegs, RData.toData]
-          rw [ite_eq_right_iff.mpr fun h => absurd h hi]
-          refine (value_congr fun j hj => ?_).trans (hd.reg_eq i)
-          obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-          simp only [Data.comap_regs, Function.comp_apply, RData.toData_regs, hdig i k, hi,
-            Bool.false_eq_true, ↓reduceIte], hd.packed⟩
-  · have hge : ¬bidirRegs r cap < r * d := by
-      dsimp [bidirRegs, multiRegs, d]
-      omega
-    simpa [RData.comap, rBidirMultiMap_size, rSizeReg, rPrepareMulti, d, cap, hge] using
-      hrel.size_eq
-
-/-- Adaptive-adversary flat `RProgram` execution contract matching `compileRCodeRand_program`:
-fault-free, peak frontier `≤ base + packedWords S_peak w₁ w₂`, almost surely halting, expected time
-`≤ T`, and limiting halting mass on every `rBidirHaltedFiber` equal to `μ y`. -/
-@[expose] def FiberExecRProgramDist {B : Basis} {r : ℕ} (C a base w₁ w₂ : ℕ)
-    (p : RProgram B (rRandBidirRegs r C a)) (tgt : RData (rRandBidirRegs r C a))
-    (μ : PMF (RData r)) (T : ℝ≥0∞) (S_peak : ℕ) : Prop :=
-  let Lp := base + packedWords S_peak w₁ w₂
-  RDemonicFaultFree w₂ p ⟨0, tgt⟩ ∧
-  PeakFrontierLe w₂ Lp p ⟨0, tgt⟩ ∧
-  AlmostSurelyHaltsDemonic w₂ p ⟨0, tgt⟩ ∧
-  expectedTimeDemonic w₂ p ⟨0, tgt⟩ ≤ T ∧
-  ∀ (adv : RAdv (rRandBidirRegs r C a)) (y : RData r),
-    (⨆ t : ℕ, (evalRandDemonic w₂ adv p t ⟨0, tgt⟩).toOuterMeasure
-      (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)) = μ y
-
-open scoped Classical in
-private theorem haltedPair_mass_eq_one {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
-    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) :
-    let f : ℕ × RData (rRandBidirRegs r C a) → ℝ≥0∞ :=
-      fun q => ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2)
-    HasSum f 1 ∧
-      (∀ q, f q ≠ 0 →
-        RMultiRel r (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r C a base w₁ w₂ q.2)
-          (q.2.comap (rBidirMultiMap r (oversampleCap C a))) ∧
-        ∀ addr < base, q.2.mem addr = tgt.mem addr) ∧
-      ∀ y, (∑' q, if rRandDecode r C a base w₁ w₂ q.2 = y then f q else 0) = μ y := by
-  let mkH : ℕ × RData (rRandBidirRegs r C a) → RCfg (rRandBidirRegs r C a) :=
-    fun q => .halted q.1 q.2
-  have hinj : Function.Injective mkH := fun ⟨_, _⟩ ⟨_, _⟩ h => by
-    cases h
-    rfl
-  let f (q : ℕ × RData (rRandBidirRegs r C a)) : ℝ≥0∞ :=
-    ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (mkH q)
-  let good (d : RData (rRandBidirRegs r C a)) : Prop :=
-    RMultiRel r (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r C a base w₁ w₂ d)
-      (d.comap (rBidirMultiMap r (oversampleCap C a))) ∧
-    ∀ addr < base, d.mem addr = tgt.mem addr
-  have hmono (q) : Monotone fun t => evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (mkH q) :=
-    evalRandDemonic_halted_mono w₂ adv p ⟨0, tgt⟩ q.1 q.2
-  have hle_one : (∑' q, f q) ≤ 1 := by
-    rw [ENNReal.tsum_iSup_of_monotone hmono]
-    exact iSup_le fun t => (tsum_comp_le_tsum_of_injective hinj _).trans (PMF.tsum_coe _).le
-  have hby_y (y) : (∑' q, if good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y then f q else 0) =
-      μ y := by
-    rw [← hfib.2.2.2.2 adv y]
-    have hiff (q : ℕ × RData (rRandBidirRegs r C a)) :
-        mkH q ∈ rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y ↔
-          good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y :=
-      ⟨fun ⟨_, _, h, hrel, hmem⟩ => by
-          cases h
-          have hd : rRandDecode r C a base w₁ w₂ q.2 = y := rDecode_eq hrel
-          exact ⟨⟨hd.symm ▸ hrel, hmem⟩, hd⟩,
-        fun hq => ⟨q.1, q.2, rfl, hq.2 ▸ hq.1.1, hq.1.2⟩⟩
-    have hstep (t) : (evalRandDemonic w₂ adv p t ⟨0, tgt⟩).toOuterMeasure
-        (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y) =
-        ∑' q, if good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y then
-          evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (mkH q) else 0 := by
-      rw [PMF.toOuterMeasure_apply, ← hinj.tsum_eq fun cfg hne => by
-        obtain ⟨v, d, h, _⟩ := Set.mem_of_indicator_ne_zero hne
-        exact ⟨(v, d), h.symm⟩]
-      exact tsum_congr fun q => by simp [Set.indicator, hiff q]
-    simp_rw [hstep]
-    rw [← ENNReal.tsum_iSup_of_monotone fun q => by
-      split_ifs <;> [exact hmono q; exact monotone_const]]
-    exact tsum_congr fun q => by split_ifs <;> [rfl; exact iSup_const.symm]
-  have hgood_sum : (∑' q, if good q.2 then f q else 0) = 1 :=
-    (tsum_congr fun q => by by_cases hg : good q.2 <;> simp [hg]).trans <|
-      tsum_comm.trans ((tsum_congr hby_y).trans (PMF.tsum_coe μ))
-  have hsplit : (∑' q, f q) = 1 + ∑' q, if ¬good q.2 then f q else 0 := by
-    rw [← hgood_sum, ← CompleteLattice.summable.tsum_add CompleteLattice.summable]
-    exact tsum_congr fun q => by split_ifs <;> simp
-  have hbad_zero : (∑' q, if ¬good q.2 then f q else 0) = 0 := by_contra fun hne =>
-    not_lt_of_ge (hsplit ▸ hle_one) (ENNReal.lt_add_right ENNReal.one_ne_top hne)
-  have hsupp_good (q) (hne : f q ≠ 0) : good q.2 := by_contra fun hng =>
-    hne (by simpa [hng] using tsum_eq_zero_iff.mp hbad_zero q)
-  exact ⟨CompleteLattice.summable.hasSum_iff.mpr (by rw [hsplit, hbad_zero, add_zero]),
-    hsupp_good, fun y => (tsum_congr fun q =>
-      if hg : good q.2 then by simp [f, mkH, hg]
-      else by
-        have h0 : f q = 0 := by_contra fun hne => hg (hsupp_good q hne)
-        simpa [f, mkH, hg] using fun _ => ENNReal.iSup_eq_zero.mp h0).trans (hby_y y)⟩
-
-private noncomputable def haltedPairPMF {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
-    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) : PMF (ℕ × RData (rRandBidirRegs r C a)) :=
-  ⟨fun q => ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
-    (haltedPair_mass_eq_one hfib adv).1⟩
-
-/-- Limiting halted physical-state distribution of `p` under adaptive adversary `adv` for any
-`FiberExecRProgramDist` witness. -/
-noncomputable def haltedDataPMF {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
-    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) : PMF (RData (rRandBidirRegs r C a)) :=
-  (haltedPairPMF hfib adv).map Prod.snd
-
-/-- Point-mass formula for `haltedDataPMF`: the mass at physical state `d` sums the limiting
-halting probability over all halted return values `v : ℕ`. -/
-theorem haltedDataPMF_apply {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
-    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) (d : RData (rRandBidirRegs r C a)) :
-    haltedDataPMF hfib adv d =
-      ∑' v : ℕ, ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted v d) := by
-  classical
-  change ((haltedPairPMF hfib adv).map Prod.snd) d = _
-  rw [PMF.map_apply, tsum_prod']
-  exact tsum_congr fun v => tsum_ite_eq' d _
-
-open scoped Classical in
-/-- Decoding `haltedDataPMF hfib adv` via `rRandDecode` recovers the target logical distribution
-`μ`, and every supported physical state is `w₂`-bounded, satisfies `RMultiRel`, and preserves caller
-prefix memory `[0, base)`. -/
-theorem haltedDataPMF_spec {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ} (htb : tgt.Bounded w₂)
-    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) :
-    (haltedDataPMF hfib adv).map (rRandDecode r C a base w₁ w₂) = μ ∧
-      ∀ d ∈ (haltedDataPMF hfib adv).support, d.Bounded w₂ ∧
-        RMultiRel r (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r C a base w₁ w₂ d)
-          (d.comap (rBidirMultiMap r (oversampleCap C a))) ∧
-        ∀ addr < base, d.mem addr = tgt.mem addr := by
-  obtain ⟨_, hgood, hmap⟩ := haltedPair_mass_eq_one hfib adv
-  refine ⟨?_, fun d hd => ?_⟩
-  · ext y
-    change (((haltedPairPMF hfib adv).map Prod.snd).map (rRandDecode r C a base w₁ w₂)) y = μ y
-    rw [PMF.map_comp, PMF.map_apply, ← hmap y]
-    exact tsum_congr fun q => by
-      by_cases h : rRandDecode r C a base w₁ w₂ q.2 = y
-      · simp only [Function.comp_apply, h, ↓reduceIte]
-        rfl
-      · simp [h, Ne.symm h]
-  · obtain ⟨⟨v, d'⟩, hvd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hd
-    have hne : (⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted v d')) ≠ 0 := hvd
-    obtain ⟨t, ht⟩ : ∃ t, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted v d') ≠ 0 := by
-      by_contra hall
-      push Not at hall
-      exact hne (by simp [hall])
-    exact ⟨evalRandDemonic_halted_bounded adv p t htb ht, hgood (v, d') hne⟩
-
-private theorem haltedDataPMF_cast {B : Basis} {r C a base w₁ w₂ : ℕ}
-    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ₁ μ₂ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ} (h : μ₁ = μ₂)
-    (hf : FiberExecRProgramDist C a base w₁ w₂ p tgt μ₁ T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) :
-    haltedDataPMF (h ▸ hf) adv = haltedDataPMF hf adv := by
-  subst h
-  rfl
-
-/-- **Soundness check (`not_fiberExecRProgramDist_halt`):** a trivial one-instruction `[.halt out]`
-stub cannot satisfy `FiberExecRProgramDist` when `μ.support` contains a logical state distinct from
-`rRandDecode r C a base w₁ w₂ tgt`. -/
-theorem not_fiberExecRProgramDist_halt {B : Basis} {r C a base w₁ w₂ S_peak : ℕ}
-    {out : Fin (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} {y : RData r} (hy : y ∈ μ.support)
-    (hne : rRandDecode r C a base w₁ w₂ tgt ≠ y) :
-    ¬FiberExecRProgramDist (B := B) C a base w₁ w₂ [.halt out] tgt μ T S_peak := by
-  intro hfib
-  have hsup : (⨆ t : ℕ, (evalRandDemonic (B := B) w₂ (fun _ _ _ => 0) [.halt out] t
-      ⟨0, tgt⟩).toOuterMeasure (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)) = 0 := by
-    refine ENNReal.iSup_eq_zero.mpr fun t => ?_
-    cases t with
-    | zero =>
-      simp only [evalRandDemonic, runRandResizable, ProbComp.eval_pure,
-        PMF.toOuterMeasure_pure_apply, ite_eq_right_iff, one_ne_zero, imp_false]
-      rintro ⟨_, _, h, _⟩
-      cases h
-    | succ =>
-      rw [evalRandDemonic, runRandResizable_succ, stepRandResizable_halt (s := ⟨0, tgt⟩) rfl,
-        pure_bind, runRandResizable_halted, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply]
-      simp only [ite_eq_right_iff, one_ne_zero, imp_false]
-      rintro ⟨_, _, heq, hrel, _⟩
-      cases heq
-      exact hne (rDecode_eq hrel)
-  exact (PMF.mem_support_iff _ _).mp hy ((hfib.2.2.2.2 (fun _ _ _ => 0) y).symm.trans hsup)
-
-private theorem liftFiberInit {isExact : Bool} {α β : Type*} {r C a base w₁ w₂ S_peak : ℕ}
-    {c : RCode (wordBasis isExact) r} {src : RData r} {tgt : RData (rRandBidirRegs r C a)}
-    {μ_s : PMF α} {T : ℝ≥0∞} (proj : α → RData r)
-    (mk : α → RData (rRandBidirRegs r C a) → β) (dec : β → α)
-    (getData : β → RData (rRandBidirRegs r C a))
-    (hdec : ∀ x d, proj x = rRandDecode r C a base w₁ w₂ d → dec (mk x d) = x)
-    (hdata : ∀ x d, getData (mk x d) = d)
-    (hproj : ∀ q, rRandDecode r C a base w₁ w₂ (getData q) = proj (dec q))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hfit : Fits w₂ (base + packedWords S_peak w₁ w₂)) (out : Fin (rRandBidirRegs r C a))
-    (htb : tgt.Bounded w₂)
-    (hrel : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src
-      (tgt.comap (rBidirMultiMap r (oversampleCap C a))))
-    (hex : ExecRCodeDist w₁ c src (μ_s.map proj) T S_peak)
-    (adv : RAdv (rRandBidirRegs r C a)) :
-    ∃ ν : PMF β, ν.map dec = μ_s ∧
-      ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ ((compileRCodeRand isExact C a c).program out)
-          tgt (ν.map (rRandDecode r C a base w₁ w₂ ∘ getData))
-          ((rRandStepFactor C a w₁ w₂ (rMaxConstBits c) : ℝ≥0∞) * T +
-            (rRandBodyOverhead r C a w₁ w₂ : ℝ≥0∞)) S_peak,
-        ν.map getData = haltedDataPMF hfib adv ∧
-        ∀ b ∈ ν.support, (getData b).Bounded w₂ ∧
-          RMultiRel r (3 * oversampleCap C a) base w₁ w₂
-            (rRandDecode r C a base w₁ w₂ (getData b))
-            ((getData b).comap (rBidirMultiMap r (oversampleCap C a))) ∧
-          ∀ addr < base, (getData b).mem addr = tgt.mem addr := by
-  have hprog := compileRCodeRand_program (isExact := isExact) (C := C) (a := a) (base := base)
-    (S_peak := S_peak) hw₂ hC hfit out hrel hex
-  have hfib : FiberExecRProgramDist C a base w₁ w₂ ((compileRCodeRand isExact C a c).program out)
-      tgt (μ_s.map proj)
-      ((rRandStepFactor C a w₁ w₂ (rMaxConstBits c) : ℝ≥0∞) * T +
-        (rRandBodyOverhead r C a w₁ w₂ : ℝ≥0∞)) S_peak :=
-    ⟨hprog.1, hprog.2.1, hprog.2.2.1, hprog.2.2.2.1.trans (le_of_eq (by
-      dsimp only [rRandStepFactor, rRandBodyOverhead]
-      split_ifs <;> simp only [Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, add_assoc])),
-      hprog.2.2.2.2⟩
-  obtain ⟨hdmap, hdsupp⟩ := haltedDataPMF_spec htb hfib adv
-  let pb := pmfPullback μ_s (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂)
-  let ν := pb.map fun q => mk q.1 q.2
-  have hmd : ν.map dec = μ_s := by
-    rw [PMF.map_comp, ← pmfPullback_map_fst μ_s (haltedDataPMF hfib adv) proj _ hdmap]
-    exact map_congr_on_support pb _ _ fun q hq => hdec q.1 q.2 (pmfPullback_support hdmap hq).2.2
-  have hmu_eq : ν.map (rRandDecode r C a base w₁ w₂ ∘ getData) = μ_s.map proj := by
-    rw [congrArg (fun f => ν.map f) (funext hproj :
-      (rRandDecode r C a base w₁ w₂ ∘ getData) = proj ∘ dec), ← PMF.map_comp, hmd]
-  have hmdata : ν.map getData = haltedDataPMF hfib adv := by
-    simpa only [ν, PMF.map_comp, Function.comp_def, hdata] using
-      pmfPullback_map_snd μ_s (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂)
-  refine ⟨ν, hmd, hmu_eq.symm ▸ hfib,
-    hmdata.trans (haltedDataPMF_cast hmu_eq.symm hfib _).symm, fun b hb => ?_⟩
-  supp_cases hb [ν] with ⟨q, hq, rfl⟩
-  rw [hdata]
-  exact hdsupp q.2 (pmfPullback_support hdmap hq).2.1
-
-private theorem liftFiberStep {isExact : Bool} {α β γ δ O : Type*}
-    {r_ds k_init C a base w₁ w₂ : ℕ} {P : SubroutineCode (wordBasis isExact) r_ds k_init}
-    (encode : O → Fin r_ds → ℕ) (o : O) (out : Fin (rRandBidirRegs r_ds C a))
-    (advOp : RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (getIn : α → RData (rRandBidirRegs r_ds C a)) (decIn : α → β)
-    (getOut : γ → RData (rRandBidirRegs r_ds C a)) (proj : δ → RData r_ds)
-    (mk : δ → RData (rRandBidirRegs r_ds C a) → γ) (decOut : γ → δ)
-    (hdecOut : ∀ x d, proj x = rRandDecode r_ds C a base w₁ w₂ d → decOut (mk x d) = x)
-    (hdataOut : ∀ x d, getOut (mk x d) = d)
-    (hprojDec : ∀ q, rRandDecode r_ds C a base w₁ w₂ (getOut q) = proj (decOut q))
-    (peak : α → ℕ) {ν_t : PMF α} {μ_s : β → PMF δ} {T_st : β → ℝ≥0∞}
-    (hvalid : ∀ t ∈ ν_t.support,
-      let tgt := getIn t
-      tgt.Bounded w₂ ∧
-      RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ tgt)
-        (tgt.comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
-      (∀ i, P.input i = true → Fits w₁ (encode o i)) ∧
-      Fits w₂ (base + packedWords (peak t) w₁ w₂) ∧
-      ExecRCodeDist w₁ P.code (P.prepare encode o (rRandDecode r_ds C a base w₁ w₂ tgt))
-        ((μ_s (decIn t)).map proj) (T_st (decIn t)) (peak t)) :
-    let opProg := (compileRCodeRand isExact C a P.code).program out
-    let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-    let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    ∃ μ_t : α → PMF γ, ∀ t ∈ ν_t.support,
-      let tgtIn := rPrepareMulti C a w₂ P.input encode o (getIn t)
-      (μ_t t).map decOut = μ_s (decIn t) ∧
-      ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
-          ((μ_t t).map (rRandDecode r_ds C a base w₁ w₂ ∘ getOut))
-          (F * T_st (decIn t) + ov) (peak t),
-        (μ_t t).map getOut = haltedDataPMF hfib (advOp tgtIn) ∧
-        ∀ q ∈ (μ_t t).support, (getOut q).Bounded w₂ ∧
-          RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
-            (rRandDecode r_ds C a base w₁ w₂ (getOut q))
-            ((getOut q).comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
-          ∀ addr < base, (getOut q).mem addr = (getIn t).mem addr := by
-  classical
-  let hone (t) (ht : t ∈ ν_t.support) :=
-    let ⟨htb, hrel, harg, hpf, hex⟩ := hvalid t ht
-    let hprep := rPrepareMulti_rel P hw₂ hC htb hrel harg
-    liftFiberInit proj mk decOut getOut hdecOut hdataOut hprojDec hw₂ hC hpf out hprep.1 hprep.2
-      hex (advOp (rPrepareMulti C a w₂ P.input encode o (getIn t)))
-  refine ⟨fun t => if ht : t ∈ ν_t.support then (hone t ht).choose
-    else (μ_s (decIn t)).map fun q => mk q (getIn t), fun t ht => ?_⟩
-  simpa only [ht, ↓reduceDIte, rPrepareMulti] using (hone t ht).choose_spec
-
-private theorem tsum_affine_cons {α β : Type*} (ν_t : PMF α) (ν : PMF β) (dec : α → β)
-    (hmap : ν_t.map dec = ν) (T_st : β → ℝ≥0∞) (F ov T_r : ℝ≥0∞) (len : ℕ) :
-    (∑' t, ν_t t * (F * T_st (dec t) + ov)) + (F * T_r + (len : ℝ≥0∞) * ov) =
-      F * ((∑' t, ν t * T_st t) + T_r) + ((len + 1 : ℕ) : ℝ≥0∞) * ov := by
-  rw [tsum_mul_affine ν_t (fun t => T_st (dec t)) F ov, ← tsum_map_mul ν_t dec T_st, hmap,
-    Nat.cast_succ, add_mul, one_mul, mul_add]
-  ac_rfl
-
-/-- Multi-operation adaptive-adversary flat-`RProgram` execution relation lifting
-`Resizable.Randomized.StateTransitionImpl` modulo `rBidirHaltedFiber`. -/
-inductive FiberStateSteps {B B_src : Basis} {r_ds k_init C a w₁ : ℕ} (base w₂ : ℕ)
-    {P : SubroutineCode B_src r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀)
-    (opProg : RProgram B (rRandBidirRegs r_ds C a))
-    (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)) :
-    ℕ → List D.Op → PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))) →
-      PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))) → ℝ≥0∞ →
-      ℝ≥0∞ → Prop where
-  | nil (idx : ℕ) (ν : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))) :
-      FiberStateSteps base w₂ cert opProg advOp idx [] ν ν 0 0
-  | cons {idx : ℕ} {o : D.Op} {ops : List D.Op}
-      {ν ν_final : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))}
-      {μ_step : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)) →
-        PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))}
-      {T_step : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)) → ℝ≥0∞}
-      {T_rest C_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        let tgtIn := rPrepareMulti C a w₂ P.input cert.encode o t.data
-        ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
-            ((μ_step t).map (rRandDecode r_ds C a base w₁ w₂ ∘ CoupledState.data))
-            (T_step t) (cert.peakSpaceBound t.state o),
-          (μ_step t).map CoupledState.data = haltedDataPMF hfib (advOp idx tgtIn) ∧
-          ∀ q ∈ (μ_step t).support, ∃ res : D.Result o,
-            D.step t.state o q.state res ∧
-            cert.decode o (rRandDecode r_ds C a base w₁ w₂ q.data).regs = some res ∧
-            cert.rep q.seed q.state (rRandDecode r_ds C a base w₁ w₂ q.data) ∧
-            ∀ addr < base, q.data.mem addr = t.data.mem addr) →
-      FiberStateSteps base w₂ cert opProg advOp (idx + 1) ops (ν.bind μ_step) ν_final
-        T_rest C_rest →
-      FiberStateSteps base w₂ cert opProg advOp idx (o :: ops) ν ν_final
-        ((∑' t, ν t * T_step t) + T_rest)
-        ((∑' t, ν t * (cert.charge t.state o : ℝ≥0∞)) + C_rest)
-
-/-- **Soundness check (`not_fiberStateSteps_halt`):** `[.halt out]` cannot satisfy
-`FiberStateSteps` on `o :: ops` whenever some `t ∈ ν.support` has no valid post-outcome represented
-by the prepared state `rPrepareMulti C a w₂ P.input cert.encode o t.data`. -/
-theorem not_fiberStateSteps_halt {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
-    {P : SubroutineCode B_src r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀)
-    (out : Fin (rRandBidirRegs r_ds C a))
-    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
-    {idx : ℕ} {o : D.Op} {ops : List D.Op}
-    {ν ν_final : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))}
-    {T_ops C_ops : ℝ≥0∞}
-    {t : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))} (ht : t ∈ ν.support)
-    (hbad :
-      let srcIn := rRandDecode r_ds C a base w₁ w₂
-        (rPrepareMulti C a w₂ P.input cert.encode o t.data)
-      ∀ θ' s' res, D.step t.state o s' res → ¬(cert.decode o srcIn.regs = some res ∧
-        cert.rep θ' s' srcIn)) :
-    ¬FiberStateSteps (B := B) base w₂ cert [.halt out] advOp idx (o :: ops) ν ν_final T_ops
-      C_ops := by
-  intro h
-  cases h with
-  | @cons _ _ _ _ _ μ_step _ _ _ hstep _ =>
-    obtain ⟨hfib, _, hq_all⟩ := hstep t ht
-    obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
-    obtain ⟨res, hst, hdec, hrep, _⟩ := hq_all q hq
-    by_cases hdeq : rRandDecode r_ds C a base w₁ w₂
-        (rPrepareMulti C a w₂ P.input cert.encode o t.data) =
-        rRandDecode r_ds C a base w₁ w₂ q.data
-    · exact hbad q.seed q.state res hst ⟨hdeq ▸ hdec, hdeq ▸ hrep⟩
-    · exact not_fiberExecRProgramDist_halt
-        ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hdeq hfib
-
-/-- Every physical state reachable through `FiberStateSteps` preserves caller prefix memory on
-`[0, base)`. -/
-theorem FiberStateSteps.caller_mem {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
-    {P : SubroutineCode B_src r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    {cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀}
-    {opProg : RProgram B (rRandBidirRegs r_ds C a)}
-    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
-    {bg : ℕ → ℕ} {idx : ℕ} {ops : List D.Op}
-    {ν₁ ν₂ : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))}
-    {T₁ C₁ : ℝ≥0∞} (h : FiberStateSteps base w₂ cert opProg advOp idx ops ν₁ ν₂ T₁ C₁)
-    (h₀ : ∀ t ∈ ν₁.support, ∀ addr < base, t.data.mem addr = bg addr) :
-    ∀ q ∈ ν₂.support, ∀ addr < base, q.data.mem addr = bg addr := by
-  induction h with
-  | nil _ _ => exact h₀
-  | cons hs _ ih =>
-    refine ih fun q hq => ?_
-    supp_cases hq with ⟨t, ht, hqt⟩
-    obtain ⟨_, _, hq'⟩ := hs t ht
-    obtain ⟨_, _, _, _, hcm⟩ := hq' q hqt
-    exact fun addr ha => (hcm addr ha).trans (h₀ t ht addr ha)
-
-private theorem lift_fiberStateSteps {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
-    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀)
-    (out : Fin (rRandBidirRegs r_ds C a))
-    (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {ops : List D.Op} (idx : ℕ)
-    {ν_s ν_sf : PMF (CoupledState cert.Seed D.State (RData r_ds))} {T_s C_s : ℝ≥0∞}
-    (hsteps : cert.ExecSteps ops ν_s ν_sf T_s C_s)
-    {ν_t : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))}
-    (hmap : ν_t.map (fun t => ⟨t.seed, t.state, rRandDecode r_ds C a base w₁ w₂ t.data⟩) = ν_s)
-    (hsupp : ∀ t ∈ ν_t.support, t.data.Bounded w₂ ∧
-      RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ t.data)
-        (t.data.comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
-      D.ValidOpSeq t.state ops ∧ PeakFitsOpSeq w₂ base
-        (fun s o => packedWords (cert.peakSpaceBound s o) w₁ w₂) t.state ops) :
-    let opProg := (compileRCodeRand isExact C a P.code).program out
-    let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-    let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    ∃ ν_tf, FiberStateSteps base w₂ cert opProg advOp idx ops ν_t ν_tf
-        (F * T_s + (ops.length : ℝ≥0∞) * ov) C_s ∧
-      ν_tf.map (fun t => ⟨t.seed, t.state, rRandDecode r_ds C a base w₁ w₂ t.data⟩) = ν_sf ∧
-      ∀ q ∈ ν_tf.support, q.data.Bounded w₂ ∧
-        RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ q.data)
-          (q.data.comap (rBidirMultiMap r_ds (oversampleCap C a))) := by
-  let decCS (t : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))) :
-      CoupledState cert.Seed D.State (RData r_ds) :=
-    ⟨t.seed, t.state, rRandDecode r_ds C a base w₁ w₂ t.data⟩
-  let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-  let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-  induction hsteps generalizing idx ν_t with
-  | nil _ => exact ⟨ν_t, by simpa using FiberStateSteps.nil idx ν_t, hmap,
-      fun q hq => ⟨(hsupp q hq).1, (hsupp q hq).2.1⟩⟩
-  | @cons o os ν _ μ_s T_st T_r C_r hst _ ih =>
-    have hts {t} (ht : t ∈ ν_t.support) : decCS t ∈ ν.support :=
-      hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
-    obtain ⟨μ_t, hμ⟩ := liftFiberStep cert.encode o out (advOp idx) hw₂ hC
-      CoupledState.data decCS CoupledState.data CoupledState.data
-      (fun x d => ⟨x.seed, x.state, d⟩) decCS
-      (fun ⟨_, _, _⟩ _ h => by simpa [decCS] using h.symm) (fun _ _ => rfl) (fun _ => rfl)
-      (fun t => cert.peakSpaceBound t.state o) (ν_t := ν_t) (μ_s := μ_s) (T_st := T_st)
-      fun t ht => ⟨(hsupp t ht).1, (hsupp t ht).2.1, cert.arguments_fit o (hsupp t ht).2.2.1.1,
-        (hsupp t ht).2.2.2.1, by
-          simpa [Resizable.Randomized.StateTransitionImpl.prepare] using (hst _ (hts ht)).1⟩
-    have hbind : (ν_t.bind μ_t).map decCS = ν.bind μ_s := by
-      rw [← hmap, PMF.map_bind, PMF.bind_map]
-      exact bind_congr_on_support ν_t _ _ fun t ht => (hμ t ht).1
-    have hq_src {t q} (ht : t ∈ ν_t.support) (hq : q ∈ (μ_t t).support) :=
-      (hst _ (hts ht)).2 (decCS q) ((hμ t ht).1 ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
-    obtain ⟨ν_tf, hrest, hfmap, hfsupp⟩ := ih (idx + 1) hbind fun q hq => by
-      supp_cases hq with ⟨t, ht, hqt⟩
-      obtain ⟨_, hst_d, _⟩ := hq_src ht hqt
-      have hqd := (hμ t ht).2.choose_spec.2 q hqt
-      exact ⟨hqd.1, hqd.2.1, (hsupp t ht).2.2.1.2 _ _ hst_d, (hsupp t ht).2.2.2.2 _ _ hst_d⟩
-    have hcons := FiberStateSteps.cons (T_step := fun t => F * T_st (decCS t) + ov) (fun t ht => by
-      obtain ⟨_, hfib, hdm, hqd⟩ := hμ t ht
-      refine ⟨hfib, hdm, fun q hq => ?_⟩
-      obtain ⟨res, hst_d, hdec, hrep', _⟩ := hq_src ht hq
-      exact ⟨res, hst_d, hdec, hrep', (hqd q hq).2.2⟩) hrest
-    have hC_eq : (∑' t, ν_t t * (cert.charge t.state o : ℝ≥0∞)) + C_r =
-        (∑' t, ν t * (cert.charge t.state o : ℝ≥0∞)) + C_r := by
-      rw [← hmap, tsum_map_mul ν_t decCS fun u => (cert.charge u.state o : ℝ≥0∞)]
-    exact ⟨ν_tf, tsum_affine_cons ν_t ν decCS hmap T_st F ov T_r os.length ▸ hC_eq ▸ hcons,
-      hfmap, hfsupp⟩
-
-/-- End-to-end adaptive-adversary flat-`RProgram` sequence lifting for
-`Resizable.Randomized.StateTransitionImpl` (starting at `srcBase = 0`) modulo `rBidirHaltedFiber`
-(`2 ≤ w₂`, `w₁ ≤ C * w₂`, with `Fits w₂ w₁` needed to satisfy `RMultiRel` on `tgt₀`), preserving
-tight resting and peak frontiers `base + packedWords S w₁ w₂`, caller prefix `[0, base)`,
-single-state seed-marginal bounds, separate initialization cost `T_init'` (inside `hfib₀`), and
-operation-sequence expected amortized dilation. Source-width fit bounds `hfit₀_w₁` and `hpeak_w₁`
-are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂` and `hpeak_w₂` whenever `w₂ ≤ w₁`). Unlike
-deterministic `adjustRStateTransition`, this legacy wrapper still produces a flat-`RProgram` fiber
-lifting (via `compileRCodeRand_program`) without a compiled initialization prefix or single-word
-lane packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs
-enter each step via the uncharged overwrite `rPrepareMulti`, and outputs are decoded via the
-uncharged map `rRandDecode`. Migrating onto direct `compileRCodeRand_execRCodeDist` for drop-in
-compiled `StateTransitionImpl` records is tracked in `#13297` for the immediate follow-up PR. -/
-theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
-    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀)
-    (out : Fin (rRandBidirRegs r_ds C a))
-    (advInit : RAdv (rRandBidirRegs r_ds C a))
-    (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
-    {src₀ : RData r_ds} {tgt₀ : RData (rRandBidirRegs r_ds C a)} (ops : List D.Op)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (htb₀ : tgt₀.Bounded w₂)
-    (hrel₀ : RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ src₀
-      (tgt₀.comap (rBidirMultiMap r_ds (oversampleCap C a))))
-    (hsfr₀ : src₀.frontier = 0) (hpar₀ : ∀ j, src₀.regs (P.initParams j) = params j)
-    (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
-    (hfit₀_w₂ : Fits w₂ (base + packedWords (cert.spaceBound s₀) w₁ w₂))
-    (hv : D.ValidOpSeq s₀ ops)
-    (hpeak_w₁ : w₁ < w₂ → PeakFitsOpSeq w₁ 0 cert.peakSpaceBound s₀ ops)
-    (hpeak_w₂ : PeakFitsOpSeq w₂ base
-      (fun s o => packedWords (cert.peakSpaceBound s o) w₁ w₂) s₀ ops) :
-    let initProg := (compileRCodeRand isExact C a P.initCode).program out
-    let opProg := (compileRCodeRand isExact C a P.code).program out
-    let T_init' := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
-      (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    let F_op := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-    let ov_op := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    ∃ (ν₀ : PMF (cert.Seed × RData (rRandBidirRegs r_ds C a)))
-      (ν_final : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))))
-      (T_ops' C_ops : ℝ≥0∞)
-      (hfib₀ : FiberExecRProgramDist C a base w₁ w₂ initProg tgt₀
-        (ν₀.map (rRandDecode r_ds C a base w₁ w₂ ∘ Prod.snd)) T_init' (cert.spaceBound s₀)),
-      ν₀.map Prod.snd = haltedDataPMF hfib₀ advInit ∧
-      (∀ p ∈ ν₀.support, p.2.Bounded w₂ ∧
-        cert.rep p.1 s₀ (rRandDecode r_ds C a base w₁ w₂ p.2) ∧
-        base ≤ p.2.frontier ∧ p.2.frontier ≤ base + packedWords (cert.spaceBound s₀) w₁ w₂ ∧
-        ∀ addr < base, p.2.mem addr = tgt₀.mem addr) ∧
-      FiberStateSteps base w₂ cert opProg advOp 0 ops (ν₀.map fun p => ⟨p.1, s₀, p.2⟩) ν_final
-        T_ops' C_ops ∧
-      (∀ s_fin, (∀ q ∈ ν_final.support, q.state = s_fin) →
-        ∀ θ, (ν_final.map CoupledState.seed) θ ≤ cert.seedSlack * cert.seedLaw s_fin θ) ∧
-      (∀ q ∈ ν_final.support, q.data.Bounded w₂ ∧
-        cert.rep q.seed q.state (rRandDecode r_ds C a base w₁ w₂ q.data) ∧
-        base ≤ q.data.frontier ∧
-        q.data.frontier ≤ base + packedWords (cert.spaceBound q.state) w₁ w₂ ∧
-        ∀ addr < base, q.data.mem addr = tgt₀.mem addr) ∧
-      T_ops' +
-          F_op * ∑' q, ν_final q * (cert.potential q.seed (rRandDecode r_ds C a base w₁ w₂ q.data) :
-            ℝ≥0∞) ≤
-        F_op * ((cert.initPotential : ℝ≥0∞) + C_ops) + (ops.length : ℝ≥0∞) * ov_op := by
-  have hpeak' := (lt_or_ge w₁ w₂).elim hpeak_w₁ fun hge => peakFitsOpSeq_of_packed hw₂ hge hpeak_w₂
-  obtain ⟨ν₀_s, he_init, hseed₀_s, hsupp₀_all⟩ := cert.init_exec hrel₀.src_bounded hsfr₀ hpar₀
-    (by simpa using fits_src_of_packed_guard (by omega) hfit₀_w₂ hfit₀_w₁)
-  obtain ⟨_, ν_sf, T_ops, C_ops, hsteps, hseed, hrep_f, hamort⟩ :=
-    SeedCoupled.steps_expected_amortized_of_single (.stateConditional cert.seedLaw cert.seedSlack)
-      cert.rep cert.potential cert.ExecSteps cert.singleState ops ν₀_s hseed₀_s
-      (fun p hp => (hsupp₀_all p hp).1) fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
-        cert.steps_expected_amortized ops ν_rel (fun t ht => (hs₀ t ht).symm ▸ hv)
-          (fun t ht => (hs₀ t ht).symm ▸ hpeak') hseed_r hrep_r hsingle_r
-  obtain ⟨ν₀, hν₀_fst, hfib₀, hν₀_snd, hν₀_raw⟩ := liftFiberInit
-    (proj := (Prod.snd : cert.Seed × RData r_ds → RData r_ds))
-    (fun p d => (p.1, d)) (fun p => (p.1, rRandDecode r_ds C a base w₁ w₂ p.2)) Prod.snd
-    (fun ⟨_, _⟩ _ h => Prod.ext rfl h.symm) (fun _ _ => rfl) (fun _ => rfl)
-    hw₂ hC hfit₀_w₂ out htb₀ hrel₀ (by simpa using he_init) advInit
-  obtain ⟨ν_final, hsteps_t, hfmap, hfsupp⟩ := lift_fiberStateSteps cert out advOp hw₂ hC 0 hsteps
-    (show (ν₀.map (CoupledState.lift s₀)).map
-      (fun t => (⟨t.seed, t.state, rRandDecode r_ds C a base w₁ w₂ t.data⟩ : CoupledState _ _ _)) =
-      ν₀_s.map (CoupledState.lift s₀) from
-      (PMF.map_comp ..).trans ((PMF.map_comp _ ν₀ (CoupledState.lift s₀)).symm.trans
-        (congrArg _ hν₀_fst)))
-    fun _ ht => by
-      supp_cases ht with ⟨p, hp, rfl⟩
-      exact ⟨(hν₀_raw p hp).1, (hν₀_raw p hp).2.1, hv, hpeak_w₂⟩
-  have hcaller_f := hsteps_t.caller_mem fun _ ht => by
-    supp_cases ht with ⟨p, hp, rfl⟩
-    exact (hν₀_raw p hp).2.2
-  have mkInv {θ s d} (hb : d.Bounded w₂)
-      (hr : RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ d)
-        (d.comap (rBidirMultiMap r_ds (oversampleCap C a))))
-      (hrep : cert.rep θ s (rRandDecode r_ds C a base w₁ w₂ d))
-      (hm : ∀ addr < base, d.mem addr = tgt₀.mem addr) :=
-    let hfb := packed_frontier_bounds (S := cert.spaceBound s) hr
-      (by simpa using (cert.frontier_le hrep).2.1)
-    And.intro hb (And.intro hrep (And.intro hfb.1 (And.intro hfb.2 hm)))
-  refine ⟨ν₀, ν_final, _, C_ops, hfib₀, hν₀_snd, fun p hp => ?_, hsteps_t,
-    fun s_fin hsf θ => ?_, fun q hq => ?_, ?_⟩
-  · exact mkInv (hν₀_raw p hp).1 (hν₀_raw p hp).2.1
-      (hsupp₀_all _ (hν₀_fst ▸ (PMF.mem_support_map_iff ..).mpr ⟨p, hp, rfl⟩)).1 (hν₀_raw p hp).2.2
-  · have hsf' := hseed s_fin (fun _ hq =>
-      ((PMF.mem_support_map_iff ..).mp (hfmap ▸ hq)).elim fun t ⟨ht, h⟩ => h ▸ hsf t ht) θ
-    rwa [← hfmap, PMF.map_comp] at hsf'
-  · exact mkInv (hfsupp q hq).1 (hfsupp q hq).2
-      (hrep_f _ (hfmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)) (hcaller_f q hq)
-  · have hpot_eq : (∑' q, ν_final q *
-        (cert.potential q.seed (rRandDecode r_ds C a base w₁ w₂ q.data) : ℝ≥0∞)) =
-        ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞) :=
-      (tsum_map_mul ν_final _ (fun u : CoupledState _ _ _ =>
-        (cert.potential u.seed u.data : ℝ≥0∞))).symm.trans (by rw [hfmap])
-    have hinit_pot := tsum_mul_le_of_support ν₀_s fun p hp =>
-      Nat.cast_le.mpr (hsupp₀_all p hp).2.1
-    rw [hpot_eq, add_right_comm, ← mul_add]
-    exact add_le_add_left (mul_le_mul_right ((hamort.trans (add_le_add_right hinit_pot _)).trans_eq
-      (add_comm _ _)) _) _
-
-/-- Multi-operation adaptive-adversary flat-`RProgram` execution relation lifting
-`Resizable.Randomized.ObliviousSequenceImpl` modulo `rBidirHaltedFiber`, specializing
-`SeedCoupled.PrefixExecSteps` with step index `prefOps.length`. -/
-abbrev FiberOblivSteps {B B_src : Basis} {r_ds k_init C a : ℕ} (base w₁ w₂ : ℕ)
-    (P : SubroutineCode B_src r_ds k_init)
-    (S : DataStructure.ObliviousSequenceSpec.{u, v})
-    (Latent : Type z) (spaceBound : List S.Op → ℕ) (peakSpaceBound : List S.Op → S.Op → ℕ)
-    (encode : S.Op → Fin r_ds → ℕ)
-    (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o))
-    (opProg : RProgram B (rRandBidirRegs r_ds C a))
-    (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)) :
-    List S.Op → List S.Op →
-      PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) →
-      PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) → ℝ≥0∞ → Prop :=
-  SeedCoupled.PrefixExecSteps fun prefOps o x μ T =>
-    let tgtIn := rPrepareMulti C a w₂ P.input encode o x
-    ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
-        (μ.map (rRandDecode r_ds C a base w₁ w₂ ∘ StepOutcome.data))
-        T (peakSpaceBound prefOps o),
-      μ.map StepOutcome.data = haltedDataPMF hfib (advOp prefOps.length tgtIn) ∧
-      ∀ q ∈ μ.support, q.data.Bounded w₂ ∧
-        base ≤ q.data.frontier ∧
-        q.data.frontier ≤ base + packedWords (spaceBound (prefOps ++ [o])) w₁ w₂ ∧
-        decode o (rRandDecode r_ds C a base w₁ w₂ q.data).regs = some q.result ∧
-        ∀ addr < base, q.data.mem addr = x.mem addr
-
-/-- **Soundness check (`not_fiberOblivSteps_halt`):** `[.halt out]` cannot satisfy
-`FiberOblivSteps` on `o :: ops` whenever some `t ∈ ν.support` has no decoded observation from the
-prepared state `rPrepareMulti C a w₂ P.input encode o t.data`. -/
-theorem not_fiberOblivSteps_halt {B B_src : Basis} {r_ds k_init C a : ℕ} {base w₁ w₂ : ℕ}
-    {P : SubroutineCode B_src r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
-    {Latent : Type z} {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
-    {encode : S.Op → Fin r_ds → ℕ}
-    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
-    (out : Fin (rRandBidirRegs r_ds C a))
-    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
-    {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
-    {ν ν_final : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))}
-    {T_ops : ℝ≥0∞}
-    {t : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))} (ht : t ∈ ν.support)
-    (hbad :
-      let srcIn := rRandDecode r_ds C a base w₁ w₂
-        (rPrepareMulti C a w₂ P.input encode o t.data)
-      ∀ res, decode o srcIn.regs = some res → False) :
-    ¬FiberOblivSteps (B := B) base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode
-      [.halt out] advOp prefOps (o :: ops) ν ν_final T_ops := by
-  intro h
-  cases h with
-  | @cons _ _ _ _ _ μ_step _ _ hstep _ =>
-    obtain ⟨hfib, _, hq_all⟩ := hstep t ht
-    obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
-    obtain ⟨_, _, _, hdec, _⟩ := hq_all q hq
-    by_cases hdeq : rRandDecode r_ds C a base w₁ w₂
-        (rPrepareMulti C a w₂ P.input encode o t.data) =
-        rRandDecode r_ds C a base w₁ w₂ q.data
-    · exact hbad q.result (hdeq ▸ hdec)
-    · exact not_fiberExecRProgramDist_halt
-        ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hdeq hfib
-
-private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
+private theorem rObliv_steps_exec {isExact : Bool} {C a r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
     {S : DataStructure.ObliviousSequenceSpec.{u, v}} {Latent : Type z}
     {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
-    {encode : S.Op → Fin r_ds → ℕ}
-    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
-    (out : Fin (rRandBidirRegs r_ds C a))
-    (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {prefOps remOps : List S.Op}
-    {ν_s ν_sf : PMF (SeqOutcome Latent S.Result (RData r_ds))} {T_s : ℝ≥0∞}
-    (hsteps : Resizable.Randomized.ExecSteps P S Latent w₁ 0 spaceBound peakSpaceBound encode
-      decode prefOps remOps ν_s ν_sf T_s)
-    {ν_t : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))}
-    (hmap : ν_t.map (fun t => ⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩) =
-      ν_s)
-    (hsupp : ∀ t ∈ ν_t.support, t.data.Bounded w₂ ∧
-      RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ t.data)
-        (t.data.comap (rBidirMultiMap r_ds (oversampleCap C a))))
-    (hpeak_w₂ : Resizable.Randomized.ObliviousPeakFits w₂ base
-      (fun ps o => packedWords (peakSpaceBound ps o) w₁ w₂) prefOps remOps) :
-    let opProg := (compileRCodeRand isExact C a P.code).program out
-    let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-    let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    ∃ ν_tf, FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg
-        advOp prefOps remOps ν_t ν_tf (F * T_s + (remOps.length : ℝ≥0∞) * ov) ∧
-      ν_tf.map (fun t => ⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩) = ν_sf ∧
-      ∀ q ∈ ν_tf.support, q.data.Bounded w₂ ∧
-        RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ q.data)
-          (q.data.comap (rBidirMultiMap r_ds (oversampleCap C a))) := by
-  let decSO (t : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) :
-      SeqOutcome Latent S.Result (RData r_ds) :=
-    ⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩
-  let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-  let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-  induction hsteps generalizing ν_t with
-  | nil pref _ => exact ⟨ν_t, by simpa using SeedCoupled.PrefixExecSteps.nil pref ν_t, hmap, hsupp⟩
-  | @cons pref o os ν _ μ_s T_st T_r hst _ ih =>
-    let decSt (q : StepOutcome Latent (S.Result o) (RData (rRandBidirRegs r_ds C a))) :
-        StepOutcome Latent (S.Result o) (RData r_ds) :=
-      ⟨q.latent, rRandDecode r_ds C a base w₁ w₂ q.data, q.result⟩
-    have hts {t} (ht : t ∈ ν_t.support) : decSO t ∈ ν.support :=
-      hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
-    obtain ⟨μ_t, hμ⟩ := liftFiberStep encode o out (advOp pref.length) hw₂ hC
-      SeqOutcome.data decSO StepOutcome.data StepOutcome.data
-      (fun x d => ⟨x.latent, d, x.result⟩) decSt
-      (fun ⟨_, _, _⟩ _ h => by simpa [decSt] using h.symm) (fun _ _ => rfl) (fun _ => rfl)
-      (fun _ => peakSpaceBound pref o) (ν_t := ν_t) (μ_s := μ_s) (T_st := T_st)
-      fun t ht => ⟨(hsupp t ht).1, (hsupp t ht).2, (hst _ (hts ht)).2.1, hpeak_w₂.1,
-        by simpa using (hst _ (hts ht)).2.2.2.1⟩
-    have hbind : (ν_t.bind fun t => (μ_t t).map (t.appendStep o)).map decSO =
-        ν.bind fun t => (μ_s t).map (t.appendStep o) := by
-      rw [← hmap, PMF.map_bind, PMF.bind_map]
-      exact bind_congr_on_support ν_t _ _ fun t ht => by
-        dsimp only [Function.comp_apply]
-        rw [← (hμ t ht).1, PMF.map_comp, PMF.map_comp]
-        rfl
-    obtain ⟨ν_tf, hrest, hfmap, hfsupp⟩ := ih hbind (fun q hq => by
-      supp_cases hq with ⟨t, ht, ⟨s, hs, rfl⟩⟩
-      exact ⟨((hμ t ht).2.choose_spec.2 s hs).1, ((hμ t ht).2.choose_spec.2 s hs).2.1⟩) hpeak_w₂.2
-    have hcons : FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode _
-        advOp pref (o :: os) ν_t ν_tf
-        ((∑' t, ν_t t * (F * T_st (decSO t) + ov)) + (F * T_r + (os.length : ℝ≥0∞) * ov)) :=
-      SeedCoupled.PrefixExecSteps.cons (fun t ht => by
-        obtain ⟨hmd, hfib, hdm, hqd⟩ := hμ t ht
-        refine ⟨hfib, hdm, fun q hq => ?_⟩
-        obtain ⟨_, ⟨_, hfr, _⟩, hdec, _⟩ := (hst _ (hts ht)).2.2.2.2 (decSt q)
-          (hmd ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
-        obtain ⟨hqb, hqr, hcm⟩ := hqd q hq
-        have hfb := packed_frontier_bounds (S := spaceBound (pref ++ [o])) hqr (by simpa using hfr)
-        exact ⟨hqb, hfb.1, hfb.2, hdec, hcm⟩) hrest
-    exact ⟨ν_tf, tsum_affine_cons ν_t ν decSO hmap T_st F ov T_r os.length ▸ hcons, hfmap, hfsupp⟩
+    {encode : S.Op → Fin r_ds → ℕ} {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, P.input i = true)
+    {ν₀ : PMF (LatentState Latent (RData r_ds))} {prefOps remOps : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (RData r_ds))} {T_pref T_ops : ℝ≥0∞}
+    (hin_fit_w₂ : w₂ < w₁ → ∀ o ∈ remOps, ∀ i, P.input i = true → Fits w₂ (encode o i))
+    (hout_sat : ∀ {pref o rest ν_cur T_p t μ T y r tr},
+      prefOps ++ remOps = pref ++ o :: rest →
+      Randomized.ExecSteps P S Latent w₁ 0 spaceBound peakSpaceBound encode decode
+        [] pref (ν₀.map SeqOutcome.ofLatentState) ν_cur T_p →
+      t ∈ ν_cur.support →
+      ExecRCodeDist w₁ P.code (P.prepare encode o t.data) μ T (peakSpaceBound pref o) →
+      y ∈ μ.support → y.Bounded w₁ → y.frontier ≤ spaceBound (pref ++ [o]) →
+      decode o y.regs = some r → tr ∈ (ν_final.map SeqOutcome.transcript).support → ⟨o, r⟩ ∈ tr →
+      decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) = some r)
+    (hpre_steps : Randomized.ExecSteps P S Latent w₁ 0 spaceBound peakSpaceBound encode decode
+      [] prefOps (ν₀.map SeqOutcome.ofLatentState) ν T_pref)
+    (hpeak : Randomized.ObliviousPeakFits w₂ base
+      (fun p o => packedWords (peakSpaceBound p o) w₁ w₂) prefOps remOps)
+    (hex : Randomized.ExecSteps P S Latent w₁ 0 spaceBound peakSpaceBound encode decode
+      prefOps remOps ν ν_final T_ops)
+    {ν' : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))}
+    (hmap : ν'.map (fun t' => (⟨t'.latent, rDecode r_ds (oversampleCap C a) base w₁ w₂ t'.data,
+      t'.transcript⟩ : SeqOutcome Latent S.Result (RData r_ds))) = ν)
+    (hsupp' : ∀ t' ∈ ν'.support, rBidirValid r_ds (oversampleCap C a) base w₁ w₂ t'.data) :
+    let cap := oversampleCap C a
+    let ov := rDetBodyOverhead r_ds cap w₁ w₂ inRegs.length outRegs.length
+    ∃ ν_final',
+      Randomized.ExecSteps (adjustRRandSubroutineCode isExact C a P inRegs outRegs) S Latent w₂ base
+        (fun p => packedWords (spaceBound p) w₁ w₂)
+        (fun p o => packedWords (peakSpaceBound p o) w₁ w₂)
+        (rLaneEncode r_ds cap encode)
+        (fun o regs => laneDecode r_ds (3 * cap) outRegs decode o (regs ∘ Fin.castAdd 3))
+        prefOps remOps ν' ν_final'
+        ((rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞) * T_ops +
+          ((remOps.length * ov : ℕ) : ℝ≥0∞)) ∧
+      ν_final'.map SeqOutcome.transcript = ν_final.map SeqOutcome.transcript := by
+  let cap := oversampleCap C a
+  let F := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code)
+  let ov := rDetBodyOverhead r_ds cap w₁ w₂ inRegs.length outRegs.length
+  let lowerS (t' : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) :=
+    (⟨t'.latent, rDecode r_ds cap base w₁ w₂ t'.data, t'.transcript⟩ :
+      SeqOutcome Latent S.Result (RData r_ds))
+  induction hex generalizing ν' T_pref with
+  | nil _ =>
+    exact ⟨ν', by simpa using Randomized.ExecSteps.nil _ ν', by rw [← hmap, PMF.map_comp]; rfl⟩
+  | @cons pref o rest ν_cur ν_end μ_step T_step T_rest hstep hrest ih =>
+    let exitOf (z : RData (rRandBidirRegs r_ds C a)) (y : RData r_ds) :=
+      rUnpackExit (base := base) (w₁ := w₁) hw₂ outRegs (rBidirEncode r_ds cap base w₁ w₂ z.mem y)
+    let μ' t' := (μ_step (lowerS t')).map fun q =>
+      (⟨q.latent, exitOf t'.data q.data, q.result⟩ : StepOutcome ..)
+    have hmem {t'} (ht' : t' ∈ ν'.support) :=
+      hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩
+    have hqm {t' q} (hq : q ∈ (μ_step (lowerS t')).support) :=
+      (PMF.mem_support_map_iff (p := μ_step (lowerS t')) (f := StepOutcome.data)
+        (b := q.data)).mpr ⟨q, hq, rfl⟩
+    have hts {t'} (ht' : t' ∈ ν'.support) := hstep (lowerS t') (hmem ht')
+    have hprep {t'} (ht' : t' ∈ ν'.support) := rObliv_prepare_rel (isExact := isExact) (C := C)
+      (a := a) P inRegs outRegs encode o hin_cov hin_only (hts ht').2.1
+      (fun hlt => hin_fit_w₂ hlt o List.mem_cons_self) (hsupp' t' ht')
+    have hbody {t'} (ht' : t' ∈ ν'.support) :=
+      let ⟨_, hpb, hrelP, hfi, hupd⟩ := hprep ht'
+      rRandBody_exec (isExact := isExact) (C := C) (a := a) inRegs outRegs hw₂ hC hpb hrelP hfi
+        hpeak.1 (by simpa [hupd] using (hts ht').2.2.2.1)
+    have hmap' : (ν'.bind fun t' => (μ' t').map (t'.appendStep o)).map lowerS =
+        ν_cur.bind fun t => (μ_step t).map (t.appendStep o) := by
+      rw [← hmap, PMF.bind_map, PMF.map_bind]
+      refine Cslib.Probability.PMF.bind_congr_on_support ν' _ _ fun t' ht' => by
+        simp only [Function.comp_apply, PMF.map_comp, μ']
+        exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun q hq =>
+          congrArg (SeqOutcome.mk q.latent · (t'.transcript ++ [⟨o, q.result⟩]))
+            ((hbody ht').2 q.data (hqm hq)).2.2.1
+    obtain ⟨νf', hrest', htr⟩ := ih (fun h o' ho => hin_fit_w₂ h o' (List.mem_cons_of_mem _ ho))
+      (fun h => hout_sat (by simpa only [List.append_assoc, List.singleton_append] using h))
+      (hpre_steps.snoc fun t ht => by simpa only [List.nil_append] using hstep t ht)
+      hpeak.2 hmap' fun u hu => by
+        supp_cases hu [μ'] with ⟨t', ht', ⟨q', ⟨q, hq, rfl⟩, rfl⟩⟩
+        obtain ⟨hyb, hyr, hdy, _⟩ := (hbody ht').2 q.data (hqm hq)
+        exact ⟨hyb, hdy.symm ▸ hyr⟩
+    refine ⟨νf', ?_, htr⟩
+    convert Randomized.ExecSteps.cons (μ_step := μ')
+      (T_step := fun t' => (F : ℝ≥0∞) * T_step (lowerS t') + (ov : ℝ≥0∞))
+      (fun t' ht' => ⟨(hsupp' t' ht').1, (hprep ht').1, (hprep ht').2.1,
+        by simpa only [μ', PMF.map_comp, Function.comp_def, exitOf, adjustRRandSubroutineCode,
+          SubroutineCode.prepare, F, ov] using (hbody ht').1,
+        fun q' hq' => by
+          supp_cases hq' [μ'] with ⟨q, hq, rfl⟩
+          obtain ⟨hyb, hyr, _, hyout, hym⟩ := (hbody ht').2 q.data (hqm hq)
+          obtain ⟨hqb, ⟨_, hfr, _⟩, hdec, _⟩ := (hts ht').2.2.2.2 q hq
+          obtain ⟨hlo, hhi⟩ :=
+            packed_frontier_bounds (S := spaceBound (pref ++ [o])) hyr (by simpa using hfr)
+          obtain ⟨u, hu, hpf⟩ := hrest.transcript_prefix <| (PMF.mem_support_bind_iff ..).mpr
+            ⟨lowerS t', hmem ht', (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩⟩
+          exact ⟨hyb, ⟨hlo, hhi, (rData_comap_castAdd r_ds cap _ ▸ hyr.data_rel).base_eq⟩,
+            laneDecode_sat_eq (phys := (exitOf t'.data q.data).regs ∘ Fin.castAdd 3) hyout <|
+              hout_sat rfl hpre_steps (hmem ht') (by simpa using (hts ht').2.2.2.1) (hqm hq) hqb
+                (by simpa using hfr) hdec ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)
+                (hpf.subset (List.mem_append.mpr (.inr List.mem_cons_self))), hym⟩⟩) hrest'
+      using 1
+    rw [show ∑' t', ν' t' * ((F : ℝ≥0∞) * T_step (lowerS t') + (ov : ℝ≥0∞)) =
+      (F : ℝ≥0∞) * (∑' t, ν_cur t * T_step t) + (ov : ℝ≥0∞) by
+      simpa only [← hmap, tsum_map_mul, Function.comp_apply] using
+        tsum_mul_affine ν' (T_step ∘ lowerS) (F : ℝ≥0∞) (ov : ℝ≥0∞)]
+    simp only [cap, F, ov, List.length_cons, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
+    ring
 
-/-- End-to-end adaptive-adversary flat-`RProgram` sequence lifting for
-`Resizable.Randomized.ObliviousSequenceImpl` (starting at `srcBase = 0`) modulo `rBidirHaltedFiber`
-(`2 ≤ w₂`, `w₁ ≤ C * w₂`, with `Fits w₂ w₁` needed to satisfy `RMultiRel` on `tgt₀`), preserving
-`S.Contract ops` verbatim alongside tight resting/peak frontiers `base + packedWords S w₁ w₂` (both
-post-initialization and post-sequence), caller prefix `[0, base)`, separate initialization cost
-`T_init'` (inside `hfib₀`), and operation-sequence expected step dilation. Source-width fit bounds
-`hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂ →` (they follow from `hfit₀_w₂` and `hpeak_w₂`
-whenever `w₂ ≤ w₁`). Unlike deterministic `adjustRStateTransition`, this produces a flat-`RProgram`
-fiber lifting (via `compileRCodeRand_program`) without a compiled initialization prefix or
-single-word lane packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying
-`RMultiRel`, inputs enter each step via the uncharged overwrite `rPrepareMulti`, and outputs are
-decoded via the uncharged map `rRandDecode`. Migrating onto direct `compileRCodeRand_execRCodeDist`
-for drop-in compiled `ObliviousSequenceImpl` records is tracked in `#13297` for the immediate
-follow-up PR. -/
-theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
-    {P : SubroutineCode (wordBasis isExact) r_ds k_init}
-    {S : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
-    (cert : Resizable.Randomized.ObliviousSequenceImpl.{u, v, z} P S w₁ 0 params)
-    (out : Fin (rRandBidirRegs r_ds C a))
-    (advInit : RAdv (rRandBidirRegs r_ds C a))
-    (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
-    {src₀ : RData r_ds} {tgt₀ : RData (rRandBidirRegs r_ds C a)} (ops : List S.Op)
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (htb₀ : tgt₀.Bounded w₂)
-    (hrel₀ : RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ src₀
-      (tgt₀.comap (rBidirMultiMap r_ds (oversampleCap C a))))
-    (hsfr₀ : src₀.frontier = 0) (hpar₀ : ∀ j, src₀.regs (P.initParams j) = params j)
-    (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound []))
-    (hfit₀_w₂ : Fits w₂ (base + packedWords (cert.spaceBound []) w₁ w₂))
-    (hv : S.ValidOpSeq ops)
-    (hpeak_w₁ : w₁ < w₂ → Resizable.Randomized.ObliviousPeakFits w₁ 0 cert.peakSpaceBound [] ops)
-    (hpeak_w₂ : Resizable.Randomized.ObliviousPeakFits w₂ base
-      (fun ps o => packedWords (cert.peakSpaceBound ps o) w₁ w₂) [] ops) :
-    let initProg := (compileRCodeRand isExact C a P.initCode).program out
-    let opProg := (compileRCodeRand isExact C a P.code).program out
-    let T_init' := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
-      (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    let F_op := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
-    let ov_op := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    ∃ (ν₀ : PMF (LatentState cert.Latent (RData (rRandBidirRegs r_ds C a))))
-      (ν_final : PMF (SeqOutcome cert.Latent S.Result (RData (rRandBidirRegs r_ds C a))))
-      (T_ops' : ℝ≥0∞)
-      (hfib₀ : FiberExecRProgramDist C a base w₁ w₂ initProg tgt₀
-        (ν₀.map (rRandDecode r_ds C a base w₁ w₂ ∘ LatentState.data)) T_init'
-        (cert.spaceBound [])),
-      ν₀.map LatentState.data = haltedDataPMF hfib₀ advInit ∧
-      (∀ t ∈ ν₀.support, t.data.Bounded w₂ ∧
-        base ≤ t.data.frontier ∧
-        t.data.frontier ≤ base + packedWords (cert.spaceBound []) w₁ w₂ ∧
-        ∀ addr < base, t.data.mem addr = tgt₀.mem addr) ∧
-      FiberOblivSteps base w₁ w₂ P S cert.Latent cert.spaceBound cert.peakSpaceBound cert.encode
-        cert.decode opProg advOp [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops' ∧
-      (∀ t ∈ ν_final.support, t.data.Bounded w₂ ∧
-        base ≤ t.data.frontier ∧
-        t.data.frontier ≤ base + packedWords (cert.spaceBound ops) w₁ w₂ ∧
-        ∀ addr < base, t.data.mem addr = tgt₀.mem addr) ∧
-      S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
-      T_ops' ≤
-        F_op * ((cert.initPotential : ℝ≥0∞) + (cert.totalCharge ops : ℝ≥0∞)) +
-          (ops.length : ℝ≥0∞) * ov_op := by
-  have hfit₀' := fits_src_of_packed_guard (by omega) hfit₀_w₂ hfit₀_w₁
-  have hpeak' := (lt_or_ge w₁ w₂).elim hpeak_w₁ fun hge =>
-    obliviousPeakFits_of_packed hw₂ hge hpeak_w₂
-  obtain ⟨ν₀_s, he_init, hinv₀, _⟩ := cert.init_exec hrel₀.src_bounded hsfr₀ hpar₀
-    (by simpa using hfit₀')
-  obtain ⟨ν_sf, T_ops, hsteps, hcontract, hcost⟩ := cert.steps_exec ops ν₀_s hv hpeak' hinv₀
-  obtain ⟨ν₀, hν₀_fst, hfib₀, hν₀_snd, hν₀_supp⟩ := liftFiberInit LatentState.data
-    (fun p d => (⟨p.latent, d⟩ : LatentState cert.Latent _))
-    (fun t => (⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data⟩ : LatentState cert.Latent _))
-    LatentState.data (fun ⟨_, _⟩ _ h => by simpa using h.symm) (fun _ _ => rfl) (fun _ => rfl)
-    hw₂ hC hfit₀_w₂ out htb₀ hrel₀ (by simpa using he_init) advInit
-  have hso_map : (ν₀.map SeqOutcome.ofLatentState).map
-      (fun t => (⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩ :
-        SeqOutcome cert.Latent S.Result (RData r_ds))) = ν₀_s.map SeqOutcome.ofLatentState := by
-    rw [← hν₀_fst, PMF.map_comp, PMF.map_comp]
-    rfl
-  obtain ⟨ν_final, hsteps_t, hfmap, hfsupp⟩ := lift_fiberOblivSteps out advOp hw₂ hC hsteps
-    hso_map (fun t ht => by
-      supp_cases ht with ⟨u, hu, rfl⟩
-      exact ⟨(hν₀_supp u hu).1, (hν₀_supp u hu).2.1⟩) hpeak_w₂
-  have hfr_src := hsteps.frontier_le fun t ht => by
-    supp_cases ht with ⟨u, hu, rfl⟩
-    exact cert.frontier_le hinv₀ u hu
-  have hcaller_f := hsteps_t.preserve (fun _ d => ∀ addr < base, d.mem addr = tgt₀.mem addr)
-    (fun h₀ ⟨_, _, hq'⟩ q hq addr ha => (hq' q hq).2.2.2.2 addr ha |>.trans (h₀ addr ha))
-    fun t ht => by
-      supp_cases ht with ⟨u, hu, rfl⟩
-      exact (hν₀_supp u hu).2.2
-  have htr : ν_final.map SeqOutcome.transcript = ν_sf.map SeqOutcome.transcript := by
-    rw [← hfmap, PMF.map_comp]
-    rfl
-  refine ⟨ν₀, ν_final, _, hfib₀, hν₀_snd, fun t ht => ?_, hsteps_t, fun t ht => ?_,
-    htr ▸ hcontract, ?_⟩
-  · obtain ⟨hb, hr, hm⟩ := hν₀_supp t ht
-    have hfr := (cert.frontier_le hinv₀ _
-      (hν₀_fst ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩)).2.1
-    have hfb := packed_frontier_bounds (S := cert.spaceBound []) hr (by simpa using hfr)
-    exact ⟨hb, hfb.1, hfb.2, hm⟩
-  · obtain ⟨hb, hr⟩ := hfsupp t ht
-    have hfr := (hfr_src _ (hfmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩)).2.1
-    have hfb := packed_frontier_bounds (S := cert.spaceBound ops) hr (by simpa using hfr)
-    exact ⟨hb, hfb.1, hfb.2, hcaller_f t ht⟩
-  · gcongr
-    simpa [Resizable.Randomized.ObliviousSequenceImpl.totalCharge] using hcost
+section AdjustRObliviousSequence
+
+variable {isExact : Bool} {C a r_ds k_init w₁ w₂ : ℕ}
+  {P : SubroutineCode (wordBasis isExact) r_ds k_init}
+  {S : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
+  (cert : Resizable.Randomized.ObliviousSequenceImpl.{u, v, z} P S w₁ 0 params)
+  (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+  (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+  (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound []))
+  (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+  (hin_only : ∀ i ∈ inRegs, P.input i = true)
+
+include hw₂ hC hparams_w₁ hfit₀_w₁ in
+private theorem rObliv_init_exec {base : ℕ} (baseZero : Bool)
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound [])
+    {x₀ : RData (rRandBidirRegs r_ds C a)} (hx₀ : x₀.Bounded w₂) (hfr₀ : x₀.frontier = base)
+    (hpar : ∀ j, x₀.regs (rUniformInitParams (oversampleCap C a) P.initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j)
+    (hfit₀ : Fits w₂ (base + packedWords (cert.spaceBound []) w₁ w₂)) :
+    ∃ ν₀' : PMF (LatentState cert.Latent (RData (rRandBidirRegs r_ds C a))),
+      ExecRCodeDist w₂ (rRandInitCode baseZero isExact C a k_init P.initParams P.initCode) x₀
+        (ν₀'.map LatentState.data)
+        ((rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
+          (rDetInitOverhead r_ds (oversampleCap C a) k_init w₁ w₂ baseZero : ℝ≥0∞))
+        (base + packedWords (cert.spaceBound []) w₁ w₂) ∧
+      ((∀ t' ∈ ν₀'.support, t'.data.Bounded w₂ ∧
+        RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
+          (rDecode r_ds (oversampleCap C a) base w₁ w₂ t'.data)
+          (t'.data.comap (rBidirMultiMap r_ds (oversampleCap C a)))) ∧
+        cert.initInv (ν₀'.map fun t' =>
+          ⟨t'.latent, rDecode r_ds (oversampleCap C a) base w₁ w₂ t'.data⟩)) ∧
+      ∀ t' ∈ ν₀'.support, ∀ addr < base, t'.data.mem addr = x₀.mem addr := by
+  let cap := oversampleCap C a
+  obtain ⟨ν, hex, hinv, henc⟩ := rRandInit_exec (baseZero := baseZero) P.initParams params
+    P.initCode LatentState.data cert.initInv hw₂ hC hbase hparams_w₁ hfit₀_w₁
+    (fun hxb hfr hp hf => let ⟨ν, he, hi, _⟩ := cert.init_exec hxb hfr hp (by simpa using hf)
+      ⟨ν, by simpa using he, hi⟩)
+    hx₀ hfr₀ hpar hfit₀
+  refine ⟨ν.map fun t => ⟨t.latent, rBidirEncode r_ds cap base w₁ w₂ x₀.mem t.data⟩,
+    by simpa only [PMF.map_comp, Function.comp_def] using hex,
+    ⟨fun t' ht' => by
+      supp_cases ht' with ⟨t, ht, rfl⟩
+      obtain ⟨heb, her, hdec, _⟩ := henc t ht
+      exact ⟨heb, by dsimp only; rw [hdec]; exact her⟩,
+    by
+      rw [PMF.map_comp, Cslib.Probability.PMF.map_congr_on_support ν _ id fun t ht => by
+        rcases t with ⟨tl, td⟩
+        dsimp only [Function.comp_apply, id_eq]
+        rw [(henc _ ht).2.2.1], PMF.map_id]
+      exact hinv⟩,
+    fun t' ht' => by
+      supp_cases ht' with ⟨t, ht, rfl⟩
+      exact (henc t ht).2.2.2⟩
+
+include hw₂ hC hparams_w₁ hfit₀_w₁ hin_cov hin_only in
+/-- Shared `baseZero`-indexed drop-in uniform wrapper lifting a randomized Resizable Word RAM
+`ObliviousSequenceImpl` (starting at `srcBase = 0`) bidirectionally from width `w₁` to `w₂`
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`, arbitrary oversampling exponent `a : ℕ`) over `Basis.exact`,
+specializing to `adjustRObliviousSequence` (`baseZero = false`, requiring `1 ≤ cert.spaceBound []`)
+and `adjustRObliviousSequenceBaseZero` (`baseZero = true`, requiring `base = 0`). `Fits w₂ w₁` is
+implicit for non-vacuity. Lifts full `ExecRCodeDist` directly with no finite-depth restriction,
+preserving `Latent` and `S.Contract` verbatim. -/
+@[expose] noncomputable def adjustRObliviousSequenceWith {base : ℕ} (baseZero : Bool)
+    (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound [])
+    (hpeak_w₁ : w₁ < w₂ → ∀ {ops}, S.ValidOpSeq ops →
+      Randomized.ObliviousPeakFits w₂ base
+        (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+      Randomized.ObliviousPeakFits w₁ 0 cert.peakSpaceBound [] ops)
+    (hin_fit_w₂ : w₂ < w₁ → ∀ {ops}, S.ValidOpSeq ops →
+      Randomized.ObliviousPeakFits w₂ base
+        (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+      ∀ o ∈ ops, ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
+    (hout_sat : ∀ {ops ν₀ ν_final T_ops pref o rest ν_cur T_pref t μ T y r tr},
+      S.ValidOpSeq ops →
+      Randomized.ObliviousPeakFits w₂ base
+        (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+      cert.initInv ν₀ →
+      Randomized.ExecSteps P S cert.Latent w₁ 0 cert.spaceBound cert.peakSpaceBound
+        cert.encode cert.decode [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops →
+      S.Contract ops (ν_final.map SeqOutcome.transcript) →
+      ops = pref ++ o :: rest →
+      Randomized.ExecSteps P S cert.Latent w₁ 0 cert.spaceBound cert.peakSpaceBound
+        cert.encode cert.decode [] pref (ν₀.map SeqOutcome.ofLatentState) ν_cur T_pref →
+      t ∈ ν_cur.support →
+      ExecRCodeDist w₁ P.code (P.prepare cert.encode o t.data) μ T (cert.peakSpaceBound pref o) →
+      y ∈ μ.support → y.Bounded w₁ → y.frontier ≤ cert.spaceBound (pref ++ [o]) →
+      cert.decode o y.regs = some r →
+      tr ∈ (ν_final.map SeqOutcome.transcript).support → ⟨o, r⟩ ∈ tr →
+      cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) = some r) :
+    Resizable.Randomized.ObliviousSequenceImpl.{u, v, z}
+      (if baseZero then adjustRRandSubroutineCodeBaseZero isExact C a P inRegs outRegs
+        else adjustRRandSubroutineCode isExact C a P inRegs outRegs)
+      S w₂ base (Fin.snoc params w₁) where
+  Latent := cert.Latent
+  spaceBound p := packedWords (cert.spaceBound p) w₁ w₂
+  peakSpaceBound p o := packedWords (cert.peakSpaceBound p o) w₁ w₂
+  initTime := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
+    (rDetInitOverhead r_ds (oversampleCap C a) k_init w₁ w₂ baseZero : ℝ≥0∞)
+  initPotential := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) * cert.initPotential
+  charge o := rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) * cert.charge o +
+    rDetBodyOverhead r_ds (oversampleCap C a) w₁ w₂ inRegs.length outRegs.length
+  initInv ν₀' :=
+    (∀ t' ∈ ν₀'.support, t'.data.Bounded w₂ ∧
+      RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
+        (rDecode r_ds (oversampleCap C a) base w₁ w₂ t'.data)
+        (t'.data.comap (rBidirMultiMap r_ds (oversampleCap C a)))) ∧
+      cert.initInv (ν₀'.map fun t' =>
+        ⟨t'.latent, rDecode r_ds (oversampleCap C a) base w₁ w₂ t'.data⟩)
+  encode := rLaneEncode r_ds (oversampleCap C a) cert.encode
+  decode o regs := laneDecode r_ds (3 * oversampleCap C a) outRegs cert.decode o
+    (regs ∘ Fin.castAdd 3)
+  bounded hinv t' ht' := (hinv.1 t' ht').1
+  frontier_le hinv t' ht' := by
+    obtain ⟨_, hfr, _⟩ :=
+      cert.frontier_le hinv.2 _ ((PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
+    have hr := (hinv.1 t' ht').2
+    obtain ⟨hlo, hhi⟩ := packed_frontier_bounds (S := cert.spaceBound []) hr (by simpa using hfr)
+    cases baseZero <;>
+      exact ⟨hlo, hhi, (rData_comap_castAdd r_ds (oversampleCap C a) _ ▸ hr.data_rel).base_eq⟩
+  init_exec hx₀ hfr₀ hpar hfit₀ := by
+    cases baseZero <;>
+      exact rObliv_init_exec cert hw₂ hC hparams_w₁ hfit₀_w₁ _ hbase hx₀ hfr₀ hpar hfit₀
+  steps_exec ops ν₀' hv hpeak hinv' := by
+    obtain ⟨νf, T, hex, hc, hT⟩ := cert.steps_exec ops _ hv
+      (obliviousPeakFits_of_packed (by omega) hpeak fun hlt => hpeak_w₁ hlt hv hpeak) hinv'.2
+    obtain ⟨νf', hex', htr⟩ := rObliv_steps_exec (isExact := isExact) (C := C) (a := a) inRegs
+      outRegs hw₂ hC hin_cov hin_only (fun hlt => hin_fit_w₂ hlt hv hpeak)
+      (fun heq => hout_sat hv hpeak hinv'.2 hex hc (by simpa using heq))
+      (Randomized.ExecSteps.nil [] _) hpeak hex
+      (ν' := ν₀'.map SeqOutcome.ofLatentState)
+      (by simp [PMF.map_comp, Function.comp_def, SeqOutcome.ofLatentState])
+      fun _ ht' => by supp_cases ht'; exact hinv'.1 _ ‹_›
+    cases baseZero <;>
+      · refine ⟨νf', _, hex', htr ▸ hc, ?_⟩
+        rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate,
+          smul_eq_mul]
+        simp only [Nat.cast_add, Nat.cast_mul]
+        exact (add_le_add_left (mul_le_mul_right hT _) _).trans_eq (by rw [mul_add, add_assoc])
+
+/-- Drop-in uniform bidirectional wrapper lifting a `Resizable.Randomized.ObliviousSequenceImpl`
+(at `srcBase = 0`) from width `w₁` to `w₂` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, oversampling exponent `a`)
+at arbitrary `base`, preserving `Latent` and `S.Contract` verbatim at tight packed frontiers
+`base + packedWords S w₁ w₂` over `Basis.exact` with full `ExecRCodeDist` support. `Fits w₂ w₁` is
+implicit for non-vacuity. Requires `hpos : 1 ≤ cert.spaceBound []`; use
+`adjustRObliviousSequenceBaseZero` for `base = 0` without `hpos`. Compose with
+`Resizable.Randomized.ObliviousSequenceImpl.bindLastInitParam` to bind `w₁` via a 2-register width
+rule, and with `.toStandard` for `Basis.standard`. -/
+noncomputable abbrev adjustRObliviousSequence {base : ℕ} (hpos : 1 ≤ cert.spaceBound [])
+    (hpeak_w₁ : w₁ < w₂ → ∀ {ops}, S.ValidOpSeq ops →
+      Randomized.ObliviousPeakFits w₂ base
+        (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+      Randomized.ObliviousPeakFits w₁ 0 cert.peakSpaceBound [] ops)
+    (hin_fit_w₂ : w₂ < w₁ → ∀ {ops}, S.ValidOpSeq ops →
+      Randomized.ObliviousPeakFits w₂ base
+        (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+      ∀ o ∈ ops, ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
+    (hout_sat : ∀ {ops ν₀ ν_final T_ops pref o rest ν_cur T_pref t μ T y r tr},
+      S.ValidOpSeq ops →
+      Randomized.ObliviousPeakFits w₂ base
+        (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+      cert.initInv ν₀ →
+      Randomized.ExecSteps P S cert.Latent w₁ 0 cert.spaceBound cert.peakSpaceBound
+        cert.encode cert.decode [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops →
+      S.Contract ops (ν_final.map SeqOutcome.transcript) →
+      ops = pref ++ o :: rest →
+      Randomized.ExecSteps P S cert.Latent w₁ 0 cert.spaceBound cert.peakSpaceBound
+        cert.encode cert.decode [] pref (ν₀.map SeqOutcome.ofLatentState) ν_cur T_pref →
+      t ∈ ν_cur.support →
+      ExecRCodeDist w₁ P.code (P.prepare cert.encode o t.data) μ T (cert.peakSpaceBound pref o) →
+      y ∈ μ.support → y.Bounded w₁ → y.frontier ≤ cert.spaceBound (pref ++ [o]) →
+      cert.decode o y.regs = some r →
+      tr ∈ (ν_final.map SeqOutcome.transcript).support → ⟨o, r⟩ ∈ tr →
+      cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) = some r) :
+    Resizable.Randomized.ObliviousSequenceImpl.{u, v, z}
+      (adjustRRandSubroutineCode isExact C a P inRegs outRegs)
+      S w₂ base (Fin.snoc params w₁) :=
+  adjustRObliviousSequenceWith (base := base) cert inRegs outRegs hw₂ hC hparams_w₁ hfit₀_w₁
+    hin_cov hin_only false hpos hpeak_w₁ hin_fit_w₂ hout_sat
+
+section BaseZero
+
+variable
+  (hpeak_w₁ : w₁ < w₂ → ∀ {ops}, S.ValidOpSeq ops →
+    Randomized.ObliviousPeakFits w₂ 0
+      (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+    Randomized.ObliviousPeakFits w₁ 0 cert.peakSpaceBound [] ops)
+  (hin_fit_w₂ : w₂ < w₁ → ∀ {ops}, S.ValidOpSeq ops →
+    Randomized.ObliviousPeakFits w₂ 0
+      (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+    ∀ o ∈ ops, ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
+  (hout_sat : ∀ {ops ν₀ ν_final T_ops pref o rest ν_cur T_pref t μ T y r tr},
+    S.ValidOpSeq ops →
+    Randomized.ObliviousPeakFits w₂ 0
+      (fun p o => packedWords (cert.peakSpaceBound p o) w₁ w₂) [] ops →
+    cert.initInv ν₀ →
+    Randomized.ExecSteps P S cert.Latent w₁ 0 cert.spaceBound cert.peakSpaceBound
+      cert.encode cert.decode [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops →
+    S.Contract ops (ν_final.map SeqOutcome.transcript) →
+    ops = pref ++ o :: rest →
+    Randomized.ExecSteps P S cert.Latent w₁ 0 cert.spaceBound cert.peakSpaceBound
+      cert.encode cert.decode [] pref (ν₀.map SeqOutcome.ofLatentState) ν_cur T_pref →
+    t ∈ ν_cur.support →
+    ExecRCodeDist w₁ P.code (P.prepare cert.encode o t.data) μ T (cert.peakSpaceBound pref o) →
+    y ∈ μ.support → y.Bounded w₁ → y.frontier ≤ cert.spaceBound (pref ++ [o]) →
+    cert.decode o y.regs = some r →
+    tr ∈ (ν_final.map SeqOutcome.transcript).support → ⟨o, r⟩ ∈ tr →
+    cert.decode o (fun i => if i ∈ outRegs then min (y.regs i) (2 ^ w₂ - 1) else 0) = some r)
+
+/-- Base-zero counterpart of `adjustRObliviousSequence` targeting
+`adjustRRandSubroutineCodeBaseZero`, writing `0` into `rBaseReg` via `const` and dropping
+`1 ≤ cert.spaceBound []`. `Fits w₂ w₁` is implicit for non-vacuity. -/
+noncomputable abbrev adjustRObliviousSequenceBaseZero :
+    Resizable.Randomized.ObliviousSequenceImpl.{u, v, z}
+      (adjustRRandSubroutineCodeBaseZero isExact C a P inRegs outRegs)
+      S w₂ 0 (Fin.snoc params w₁) :=
+  adjustRObliviousSequenceWith (base := 0) cert inRegs outRegs hw₂ hC hparams_w₁ hfit₀_w₁
+    hin_cov hin_only true rfl hpeak_w₁ hin_fit_w₂ hout_sat
+
+/-- Compose `adjustRObliviousSequenceBaseZero` with
+`reduceResizableObliviousSequenceBaseZero` (`2 ≤ w₂`, `w₁ ≤ C * w₂`), preserving `Latent` and
+`S.Contract` verbatim with `resPhysRegs (k_init + 1) inRegs.length outRegs.length` physical
+registers and frontiers shifted by `+ (rRandBidirRegs r_ds C a + 1)`. General-`base` chaining
+(awaiting `compileRCode_execAbove`) is tracked on `#13297`. -/
+noncomputable abbrev adjustAndReduceRObliviousSequenceBaseZero :=
+  let cap := oversampleCap C a
+  Resizable.RegisterReduce.reduceResizableObliviousSequenceBaseZero
+    exactAdditiveSimExact arity_le_two_exact
+    (adjustRObliviousSequenceBaseZero (C := C) (a := a) cert inRegs outRegs hw₂ hC
+      hparams_w₁ hfit₀_w₁ hin_cov hin_only hpeak_w₁ hin_fit_w₂ hout_sat)
+    (inRegs.map (rLane r_ds cap)) (outRegs.map (rLane r_ds cap))
+    (fun _ hq => rLane_input_cov hin_cov hq)
+    (fun _ => rLane_input_only rfl hin_only)
+    (rLane_decode_congr outRegs cert.decode rfl)
+
+/-- Width-rule counterpart of `adjustAndReduceRObliviousSequenceBaseZero`, binding `w₁` via a
+register-only 2-register initializer rule `initRule` (using `rBaseReg` as scratch) before
+register-count reduction to keep `k_init` initialization parameters and
+`resPhysRegs k_init inRegs.length outRegs.length` physical registers. -/
+noncomputable abbrev adjustAndReduceRObliviousSequenceBaseZeroWithWidthRule {T_init : ℕ}
+    (initRule : Code .exact 2) (hreg : IsRegOnlyCode initRule)
+    (hinit : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initRule x y T_init ∧ y.regs 0 = w₁) :=
+  let cap := oversampleCap C a
+  Resizable.RegisterReduce.reduceResizableObliviousSequenceBaseZero
+    exactAdditiveSimExact arity_le_two_exact
+    ((adjustRObliviousSequenceBaseZero (C := C) (a := a) cert inRegs outRegs hw₂ hC
+      hparams_w₁ hfit₀_w₁ hin_cov hin_only hpeak_w₁ hin_fit_w₂ hout_sat).bindLastInitParam
+      (rBaseReg r_ds cap) initRule hreg (rUniformInitParams_ne_rBaseReg cap P.initParams) hinit)
+    (inRegs.map (rLane r_ds cap)) (outRegs.map (rLane r_ds cap))
+    (fun _ hq => rLane_input_cov hin_cov hq)
+    (fun _ => rLane_input_only rfl hin_only)
+    (rLane_decode_congr outRegs cert.decode rfl)
+
+end BaseZero
+
+end AdjustRObliviousSequence
 
 end Cslib.DataStructure.WordRAM.Resizable.WordSize
 

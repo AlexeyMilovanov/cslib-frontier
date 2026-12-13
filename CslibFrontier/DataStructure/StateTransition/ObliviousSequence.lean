@@ -36,9 +36,10 @@ Shared by the fixed-capacity and resizable randomized Word-RAM `ObliviousSequenc
 
 * `forall_support_map_ofLatentState`, `traceInitInv_map_init`, `traceInit_lift`: initial support
   transfer and `TraceInitInv` construction on an initialized `PMF (Seed × Machine)`.
-* `PrefixExecSteps.mono`, `PrefixExecSteps.preserve`, `PrefixExecSteps.add_one`,
-  `PrefixExecSteps.transcript_prefix`: generic monotonicity, support-invariant preservation,
-  per-step `+ 1` compilation cost, and transcript-prefix lemmas.
+* `PrefixExecSteps.mono`, `PrefixExecSteps.snoc`, `PrefixExecSteps.preserve`,
+  `PrefixExecSteps.add_one`, `PrefixExecSteps.transcript_prefix`: generic monotonicity,
+  single-step appending, support-invariant preservation, per-step `+ 1` compilation cost, and
+  transcript-prefix lemmas.
 * `toOblivious_steps_exec`: lifts a relational `ExecSteps` expected-amortized telescope into a
   model's oblivious-sequence execution relation, certifying both
   `(D.toObliviousSequenceSpec s₀).Contract` and the state-independent `opCharge` bound.
@@ -147,6 +148,24 @@ theorem PrefixExecSteps.mono {Op : Type u} {Result : Op → Type v}
   induction h with
   | nil prefOps ν => exact .nil prefOps ν
   | cons hs _ ih => exact .cons (fun t ht => himp (hs t ht)) ih
+
+/-- Append one valid step distribution to the right end of a `PrefixExecSteps` derivation. -/
+theorem PrefixExecSteps.snoc {Op : Type u} {Result : Op → Type v}
+    {Latent : Type z} {Machine : Type w}
+    {stepCond : List Op → (o : Op) → Machine →
+      PMF (StepOutcome Latent (Result o) Machine) → ℝ≥0∞ → Prop}
+    {prefOps remOps : List Op} {o : Op} {ν₀ ν₁ : PMF (SeqOutcome Latent Result Machine)}
+    {μ_step : SeqOutcome Latent Result Machine → PMF (StepOutcome Latent (Result o) Machine)}
+    {T_ops : ℝ≥0∞} {T_step : SeqOutcome Latent Result Machine → ℝ≥0∞}
+    (h : PrefixExecSteps stepCond prefOps remOps ν₀ ν₁ T_ops)
+    (hs : ∀ t ∈ ν₁.support, stepCond (prefOps ++ remOps) o t.data (μ_step t) (T_step t)) :
+    PrefixExecSteps stepCond prefOps (remOps ++ [o]) ν₀
+      (ν₁.bind fun t => (μ_step t).map (t.appendStep o)) (T_ops + ∑' t, ν₁ t * T_step t) := by
+  induction h with
+  | nil _ _ => simpa using PrefixExecSteps.cons hs (.nil _ _)
+  | cons hst _ ih =>
+    simpa only [List.cons_append, List.append_assoc, add_assoc] using
+      PrefixExecSteps.cons hst (ih (by simpa [List.append_assoc] using hs))
 
 /-- Preserve a prefix-indexed machine-state invariant across a `PrefixExecSteps` derivation. -/
 theorem PrefixExecSteps.preserve {Op : Type u} {Result : Op → Type v}

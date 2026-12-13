@@ -40,6 +40,12 @@ represented states `cert.rep s x` and valid operations `D.valid s o` at fixed so
   `Resizable.RegisterReduce.reduceResizableStateTransitionBaseZero`, paired with
   `adjustAndReduceRStateTransitionBaseZeroWithWidthRule` (eliminating the trailing `w₁` parameter
   back to `k_init`).
+
+## Main results
+
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.rLane_input_cov`, `rLane_argMatch`,
+  `rLane_input_only`, `rLane_decode_congr`: shared `rLane` calling-convention adapter lemmas reused
+  by `Resizable.WordSizeRand`.
 -/
 
 public section
@@ -52,6 +58,55 @@ open Cslib.DataStructure Cslib.DataStructure.WordRAM.WordSize
 open Cslib.DataStructure.WordRAM.Resizable
 
 universe u v z
+
+/-- Every active `rLaneInput` slot lies in `inRegs.map (rLane r_ds C)` when `inRegs` covers
+`input`. -/
+theorem rLane_input_cov {C r_ds : ℕ} {input : Fin r_ds → Bool} {inRegs : List (Fin r_ds)}
+    (hin_cov : ∀ i, input i = true → i ∈ inRegs) {q : Fin (rBidirRegs r_ds C)}
+    (hq : rLaneInput r_ds C input q = true) : q ∈ inRegs.map (rLane r_ds C) := by
+  dsimp only [rLaneInput] at hq
+  split_ifs at hq with hlt
+  dsimp only [laneInput] at hq
+  split_ifs at hq with hge
+  let i : Fin r_ds := ⟨q.val - multiRegs r_ds (3 * C), by
+    dsimp [bidirRegs] at hlt
+    omega⟩
+  have hqi : rLane r_ds C i = q := Fin.ext (by
+    dsimp [rLane, lane, i]
+    omega)
+  exact hqi ▸ List.mem_map_of_mem (hin_cov i hq)
+
+/-- Derive `argMatch` from `encode_matches` and agreement on a list `inList` covering `qIn`. -/
+theorem rLane_argMatch {ι O : Type*} {qIn : ι → Bool} {encode : O → ι → ℕ}
+    {argMatch : O → (ι → ℕ) → Prop}
+    (henc : ∀ o (regs : ι → ℕ), argMatch o (fun q => if qIn q then encode o q else regs q))
+    (inList : List ι) (hcov : ∀ q, qIn q = true → q ∈ inList) (o : O) (rv : ι → ℕ)
+    (hrv : ∀ v ∈ inList, rv v = encode o v) : argMatch o rv := by
+  convert henc o rv using 1
+  funext q
+  split_ifs with hq
+  · exact hrv q (hcov q hq)
+  · rfl
+
+/-- Every slot in `inRegs.map (rLane r_ds C)` is marked active by `rLaneInput`. -/
+theorem rLane_input_only {C r_ds : ℕ} {qIn : Fin (rBidirRegs r_ds C) → Bool}
+    {input : Fin r_ds → Bool} {inRegs : List (Fin r_ds)} (hQ_in : qIn = rLaneInput r_ds C input)
+    (hin_only : ∀ i ∈ inRegs, input i = true) {v : Fin (rBidirRegs r_ds C)}
+    (hv : v ∈ inRegs.map (rLane r_ds C)) : qIn v = true := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
+  simpa [hQ_in, rLaneInput, rLane, laneInput] using hin_only i hi
+
+/-- `laneDecode` lifted along `Fin.castAdd 3` depends only on `outRegs.map (rLane r_ds C)`. -/
+theorem rLane_decode_congr {O : Type*} {Result : O → Type*} {C r_ds : ℕ}
+    (outRegs : List (Fin r_ds)) (decode : (o : O) → (Fin r_ds → ℕ) → Option (Result o))
+    {dec' : (o : O) → (Fin (rBidirRegs r_ds C) → ℕ) → Option (Result o)}
+    (hdec : dec' = fun o regs => laneDecode r_ds (3 * C) outRegs decode o (regs ∘ Fin.castAdd 3))
+    (o : O) (r₁ r₂ : Fin (rBidirRegs r_ds C) → ℕ)
+    (h : ∀ v ∈ outRegs.map (rLane r_ds C), r₁ v = r₂ v) : dec' o r₁ = dec' o r₂ :=
+  hdec ▸ congrArg (decode o) (funext fun i => by
+    split_ifs with hi
+    · exact h (rLane r_ds C i) (List.mem_map_of_mem hi)
+    · rfl)
 
 /-- Base-zero register-count reduction for any `rLane`-bridged certificate over `rBidirRegs r_ds C`,
 deriving `argMatch` directly from `adj.encode_matches` (shared by
@@ -72,30 +127,9 @@ abbrev reduceRLaneBaseZero {C r_ds k' w₂ : ℕ}
     exactAdditiveSimExact arity_le_two_exact adj
     (inRegs.map (rLane r_ds C)) (outRegs.map (rLane r_ds C))
     (hin_nd.map (rLaneEmb r_ds C).injective)
-    (fun o rv hrv => by
-      convert adj.encode_matches o rv using 1
-      funext q
-      split_ifs with hq
-      · have hq' : rLaneInput r_ds C input q = true := hQ_in ▸ hq
-        dsimp only [rLaneInput] at hq'
-        split_ifs at hq' with hlt
-        dsimp only [laneInput] at hq'
-        split_ifs at hq' with hge
-        let i : Fin r_ds := ⟨q.val - multiRegs r_ds (3 * C), by
-          dsimp [bidirRegs] at hlt
-          omega⟩
-        have hqi : rLane r_ds C i = q := Fin.ext (by
-          dsimp [rLane, lane, i]
-          omega)
-        exact hqi ▸ hrv (rLane r_ds C i) (List.mem_map_of_mem (hin_cov i hq'))
-      · rfl)
-    (fun _ hv => by
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
-      simpa [hQ_in, rLaneInput, rLane, laneInput] using hin_only i hi)
-    (fun o r₁ r₂ h => hadj_dec ▸ congrArg (decode o) (funext fun i => by
-      split_ifs with hi
-      · exact h (rLane r_ds C i) (List.mem_map_of_mem hi)
-      · rfl))
+    (rLane_argMatch adj.encode_matches _ fun _ hq => rLane_input_cov hin_cov (hQ_in ▸ hq))
+    (fun _ => rLane_input_only hQ_in hin_only)
+    (rLane_decode_congr outRegs decode hadj_dec)
 
 /-- Compose `adjustRStateTransitionBaseZero` with
 `Resizable.RegisterReduce.reduceResizableStateTransitionBaseZero` (`2 ≤ w₂`, `w₁ ≤ C * w₂`),

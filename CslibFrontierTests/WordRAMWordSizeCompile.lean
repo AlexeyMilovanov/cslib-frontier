@@ -26,7 +26,7 @@ growing and shrinking; `standalonePackedCode` and `compileBakeWidthCode` decode;
 `compileCodeRand_execCodeDist` (including shrinking `Code.loopUntil`, `a = 0` exact halting-fiber
 equality, growing `compileCodeRandExpected`, and unbounded Las Vegas
 `ExecCodeDistBounded.loop_geometric` retry loops in both shrinking and growing regimes);
-adaptive-adversary resizable `compileRCodeRand_program` / `compileRCodeRandExpected` on a
+adaptive-adversary resizable `compileRCodeRand_execRCodeDist` / `compileRCodeRandExpected` on a
 `grow`–`rand`–`shrink` program in shrinking (`a = 0`) and growing (`a = 1`) regimes;
 and negative `NextBounded` and `ExecutesBounded` boundaries.
 -/
@@ -807,38 +807,6 @@ private theorem exec_growRandShrink (isExact : Bool) {w₁ : ℕ} (hw : 3 ≤ w�
       exact htail).mono (T' := 5) (by
         simp
         norm_num)
-
-example (out : Fin (rRandBidirRegs 1 2 0)) :
-    let tgt := initRandRBidir 1 2 0 1 5
-    let p := (compileRCodeRand false 2 0 (growRandShrinkCode false)).program out
-    let μ : PMF (RData 1) :=
-      (ProbComp.unifFin 2).eval.map fun k => ⟨fun _ => k.val, fun _ => 0, 0⟩
-    RDemonicFaultFree 3 p ⟨0, tgt⟩ ∧
-      PeakFrontierLe 3 (1 + packedWords 1 5 3) p ⟨0, tgt⟩ ∧
-      AlmostSurelyHaltsDemonic 3 p ⟨0, tgt⟩ ∧
-      ∀ adv y, (⨆ t, (evalRandDemonic 3 adv p t ⟨0, tgt⟩).toOuterMeasure
-        (rBidirHaltedFiber 1 2 0 1 5 3 (fun _ => 0) y)) = μ y := by
-  obtain ⟨_, hrel⟩ := zero_randRBidir (r := 1) (C := 2) (a := 0) (base := 1) (w₁ := 5) (w₂ := 3)
-    (by omega) (by decide) (by decide)
-  obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
-    (hfitEnd := by decide) out hrel (exec_growRandShrink false (by omega))
-  exact ⟨hff, hpeak, hhalt, hfib⟩
-
-example (out : Fin (rRandBidirRegs 1 1 1)) :
-    let tgt := initRandRBidir 1 1 1 1 3
-    let p := (compileRCodeRandExpected true 1 (growRandShrinkCode true)).program out
-    let μ : PMF (RData 1) :=
-      (ProbComp.unifFin 2).eval.map fun k => ⟨fun _ => k.val, fun _ => 0, 0⟩
-    RDemonicFaultFree 4 p ⟨0, tgt⟩ ∧
-      PeakFrontierLe 4 (1 + packedWords 1 3 4) p ⟨0, tgt⟩ ∧
-      AlmostSurelyHaltsDemonic 4 p ⟨0, tgt⟩ ∧
-      ∀ adv y, (⨆ t, (evalRandDemonic 4 adv p t ⟨0, tgt⟩).toOuterMeasure
-        (rBidirHaltedFiber 1 1 1 1 3 4 (fun _ => 0) y)) = μ y := by
-  obtain ⟨_, hrel⟩ := zero_randRBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
-    (by omega) (by decide) (by decide)
-  obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
-    (hfitEnd := by decide) out hrel (exec_growRandShrink true le_rfl)
-  exact ⟨hff, hpeak, hhalt, hfib⟩
 
 example :
     let tgt := initRandRBidir 1 2 0 1 5

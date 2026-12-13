@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Randomized -- shake: 
 public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.FlatLift
 public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.MultiSim
 import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Flat-program and resizable randomized word-size lifting
@@ -26,21 +24,16 @@ adaptive adversaries.
 * **Flat fixed-memory lifting (`compileCodeRand_program`):** re-exported from `FlatLift`.
 * **Direct resizable distributional lifting (`compileRCodeRand_execRCodeDist`):** lifts arbitrary
   `ExecRCodeDist` derivations (including `of_demonicExec` with `.grow` and `.shrink`, `.rand`,
-  `.loopUntil`, and unbounded `.loop_geometric`) unconditionally into target `ExecRCodeDist` on
+  `.loopUntil`, and unbounded `.loop_geometric`) directly into target `ExecRCodeDist` on
   `compileRCodeRand isExact C a c` with exact canonical output distribution
   `μ.map (rBidirEncode r (oversampleCap C a) base w₁ w₂ tgt.mem)` and peak frontier
   `base + packedWords S_peak w₁ w₂`. Every primitive clears temporary scratch registers, eliminating
-  adversary-dependent residue from `.grow`.
-* **Flat resizable compatibility wrapper (`compileRCodeRand_program`, `rBidirHaltedFiber`):**
-  retained temporarily via `ExecRCodeDist.toExecRProgramDist` for
-  `CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRand` until that module migrates to
-  direct `compileRCodeRand_execRCodeDist` lifting in the immediate follow-up PR (`#13297`).
+  adversary-dependent residue from `.grow`. Callers targeting flat `RProgram`s compose directly with
+  `ExecRCodeDist.toExecRProgramDist`.
 
 ## Main definitions
 
 * `Cslib.WordRAM.WordSize.rRandBidirRegs`: physical register count of `compileRCodeRand`.
-* `Cslib.WordRAM.WordSize.rBidirHaltedFiber`: disjoint halted resizable target fibers decoding to a
-  given logical `RData r` (temporary compatibility definition tracked for removal in `#13297`).
 * `Cslib.WordRAM.WordSize.compileRCodeRand`: parameterized bidirectional randomized compiler for
   `RCode`.
 * `Cslib.WordRAM.WordSize.compileRCodeRandExpected`: transparent `abbrev` front door fixing `a = 1`
@@ -50,11 +43,8 @@ adaptive adversaries.
 
 * `Cslib.WordRAM.WordSize.compileCodeRand_program`: flat-program expected-time, `expectedRandCalls`,
   packed-frontier safety, almost-sure halting, and halting-fiber theorem for full `Code`.
-* `Cslib.WordRAM.WordSize.compileRCodeRand_execRCodeDist`: unconditional resizable `ExecRCodeDist`
-  lifting to canonical `rBidirEncode` target states.
-* `Cslib.WordRAM.WordSize.compileRCodeRand_program`: temporary adaptive-adversary flat-program
-  compatibility corollary on `(compileRCodeRand isExact C a c).program out` (tracked for removal in
-  `#13297`).
+* `Cslib.WordRAM.WordSize.compileRCodeRand_execRCodeDist`: direct adversary-independent resizable
+  `ExecRCodeDist` lifting to canonical `rBidirEncode` target states.
 
 ## References
 
@@ -75,17 +65,6 @@ open scoped ENNReal
 
 /-- Physical register count of `compileRCodeRand isExact C a`. -/
 abbrev rRandBidirRegs (r C a : ℕ) : ℕ := rBidirRegs r (oversampleCap C a)
-
-/-- Disjoint set of halted resizable target configurations decoding to logical state `y` under
-`RMultiRel` (hence with live frontier `base + packedWords y.frontier w₁ w₂`) and preserving
-`tgtMem` strictly below `base`. Temporary compatibility predicate retained solely for
-`DataStructure.WordRAM.Resizable.WordSizeRand` (tracked for removal in `#13297`). -/
-@[expose] def rBidirHaltedFiber (r C a base w₁ w₂ : ℕ) (tgtMem : ℕ → ℕ) (y : RData r) :
-    Set (RCfg (rRandBidirRegs r C a)) :=
-  {cfg | ∃ v d, cfg = .halted v d ∧
-    RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y
-      (d.comap (rBidirMultiMap r (oversampleCap C a))) ∧
-    ∀ addr < base, d.mem addr = tgtMem addr}
 
 private def rSingleRandCode (r : ℕ) (d s : Fin r) : RCode .exact (rSingleRegs r) :=
   .rand (Fin.castAdd 3 (singleReg r d)) (Fin.castAdd 3 (singleReg r s))
@@ -342,9 +321,9 @@ private theorem rSingle_execRCodeDist {isExact : Bool} {r base S_peak w₁ w₂ 
     rw [mul_left_comm]
     exact mul_le_mul_right (by norm_num [rSingleStepFactor]) _
 
-/-- Unconditional adaptive-adversary resizable `ExecRCodeDist` lifting for `compileRCodeRand` across
-both `w₁ ≤ w₂` and `w₂ < w₁ ≤ C * w₂` (no initial scratch-zero or extra-register boundedness
-hypothesis needed). Output states always equal canonical
+/-- Direct adaptive-adversary resizable `ExecRCodeDist` lifting for `compileRCodeRand` across both
+`w₁ ≤ w₂` and `w₂ < w₁ ≤ C * w₂` (requiring no initial scratch-zero hypothesis and no boundedness
+on registers outside `rBidirMultiMap`'s image). Output states always equal canonical
 `rBidirEncode r (oversampleCap C a) base w₁ w₂ tgt.mem y`. -/
 theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
@@ -452,73 +431,6 @@ theorem compileRCodeRand_execRCodeDist {isExact : Bool} {C a r base S_peak w₁ 
       rw [ite_eq_right hle]
       push_cast
       ring_nf)
-
-/-- Adaptive-adversary resizable bidirectional randomized lifting on flat
-`(compileRCodeRand isExact C a c).program out`, derived directly from
-`compileRCodeRand_execRCodeDist`. Temporary compatibility corollary retained solely for
-`DataStructure.WordRAM.Resizable.WordSizeRand` (tracked for removal in `#13297`). -/
-theorem compileRCodeRand_program {isExact : Bool} {C a r base S_peak w₁ w₂ : ℕ}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
-    {c : RCode (wordBasis isExact) r} {src : RData r} {tgt : RData (rRandBidirRegs r C a)}
-    {μ : PMF (RData r)} {T : ℝ≥0∞} (out : Fin (rRandBidirRegs r C a))
-    (hrel : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src
-      (tgt.comap (rBidirMultiMap r (oversampleCap C a))))
-    (h : ExecRCodeDist w₁ c src μ T S_peak) :
-    let cap := oversampleCap C a
-    let Lp := base + packedWords S_peak w₁ w₂
-    let p := (compileRCodeRand isExact C a c).program out
-    let T_tgt : ℝ≥0∞ :=
-      ((if w₁ ≤ w₂ then (rSingleStepFactor : ℝ≥0∞)
-        else (rRandMultiStepFactor C a (rMaxConstBits c) : ℝ≥0∞)) * T +
-        (rBidirOverhead r cap w₁ w₂ : ℝ≥0∞)) + 1
-    RDemonicFaultFree w₂ p ⟨0, tgt⟩ ∧
-    PeakFrontierLe w₂ Lp p ⟨0, tgt⟩ ∧
-    AlmostSurelyHaltsDemonic w₂ p ⟨0, tgt⟩ ∧
-    expectedTimeDemonic w₂ p ⟨0, tgt⟩ ≤ T_tgt ∧
-    ∀ (adv : RAdv (rRandBidirRegs r C a)) (y : RData r),
-      (⨆ t : ℕ, (evalRandDemonic w₂ adv p t ⟨0, tgt⟩).toOuterMeasure
-        (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)) = μ y := by
-  let cap := oversampleCap C a
-  let enc := rBidirEncode r cap base w₁ w₂ tgt.mem
-  have hw₁ : Fits w₂ w₁ := hrel.data_rel.width_eq ▸ hrel.tgt_bounded.regs_fits _
-  have hbg : ∀ j < base, Fits w₂ (tgt.mem j) := fun j _ => hrel.tgt_bounded.mem_fits j
-  have hpost := h.post_bounded hrel.src_bounded
-  have hprog := (compileRCodeRand_execRCodeDist hw₂ hC hfitEnd hrel h).toExecRProgramDist out
-  have hdisj : Pairwise fun y₁ y₂ => Disjoint (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y₁)
-      (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y₂) := fun _ _ hne =>
-    Set.disjoint_left.mpr <| by
-      rintro _ ⟨_, _, rfl, hr₁, _⟩ ⟨_, _, h2, hr₂, _⟩
-      injection h2 with _ hd
-      subst hd
-      have hfr := hr₁.size_eq.symm.trans hr₂.size_eq
-      exact hne (RData.ext
-        (funext fun i => (hr₁.data_rel.reg_eq i).symm.trans (hr₂.data_rel.reg_eq i))
-        (funext fun i => if hi : i < _ then
-            (hr₁.data_rel.packed.read_eq i hi).symm.trans
-              (hr₂.data_rel.packed.read_eq i (hfr ▸ hi))
-          else (hr₁.src_bounded.zero_above (Nat.not_lt.mp hi)).trans
-            (hr₂.src_bounded.zero_above (hfr ▸ Nat.not_lt.mp hi)).symm) hfr)
-  have hfib adv := Cslib.Probability.PMF.iSup_disjoint_fiber_eq μ
-    (fun t => evalRandDemonic w₂ adv ((compileRCodeRand isExact C a c).program out) t ⟨0, tgt⟩)
-    (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem) (RCfg.haltedSet _)
-    (fun _ => evalRandDemonic_toOuterMeasure_mono w₂ adv _ _ fun _ ⟨v, d, hc, _⟩ => ⟨v, d, hc⟩)
-    (fun _ _ ⟨v, d, hc, _⟩ => ⟨v, d, hc⟩) hdisj fun y => by
-      by_cases hy : y ∈ μ.support
-      · have hfy := hfitEnd.of_le
-          (Nat.add_le_add_left (packedWords_mono (h.post_frontier_le y hy) le_rfl) _)
-        obtain ⟨_, hry, _, hpy⟩ :=
-          rBidirEncode_spec hw₂ (cap_mul_le (a := a) hC) hw₁ hbg (hpost y hy) hfy
-        exact (Cslib.Probability.PMF.le_map_apply μ enc y).trans
-          ((hprog.halted_le adv (enc y)).trans <| iSup_mono fun t => by
-            rw [← PMF.toOuterMeasure_apply_singleton]
-            exact PMF.toOuterMeasure_mono _ (Set.inter_subset_left.trans <|
-              Set.singleton_subset_iff.mpr (show RCfg.halted ((enc y).regs out) (enc y) ∈
-                rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y from
-                ⟨(enc y).regs out, enc y, rfl, hry, hpy⟩)))
-      · simp [(PMF.apply_eq_zero_iff ..).mpr hy]
-  exact ⟨hprog.faultFree, hprog.peakFrontierLe, ⟨hprog.faultFree, fun adv => (hfib adv).1⟩,
-    hprog.expectedTime_le, fun adv => (hfib adv).2⟩
 
 end Cslib.WordRAM.WordSize
 
