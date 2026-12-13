@@ -6664,6 +6664,7 @@ public import CslibFrontier.Probability.KWiseIndependent.TugOfWarProduct
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEval
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Ancestry
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg.Augmented
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 public import CslibFrontier.Foundations.BooleanAnalysis.FriedgutJunta
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
@@ -7993,6 +7994,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FinsetGates
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
 public import CslibFrontier.GameTheory.Bimatrix.Existence
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency
 public import CslibFrontier.Computability.DecisionTree.PartitionSearch
 public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Program
