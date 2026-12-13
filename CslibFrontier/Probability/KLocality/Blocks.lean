@@ -266,8 +266,8 @@ theorem IsKLocal.independentBlocks (hp : IsKLocal k p) (hq : IsKLocal k q) :
   intro r h
   have hl := h.comp Sum.inl
   have hr := h.comp Sum.inr
-  rw [map_inl_bindBlocks] at hl
-  rw [map_inr_bindBlocks, PMF.bind_const] at hr
+  erw [map_inl_bindBlocks] at hl
+  erw [map_inr_bindBlocks, PMF.bind_const] at hr
   rw [entropy_independent]
   exact (entropy_split_le r).trans (add_le_add (hp _ hl) (hq _ hr))
 

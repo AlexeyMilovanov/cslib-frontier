@@ -9,18 +9,18 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
-public import CslibFrontier.Probability.KLocality
+public import CslibFrontier.Probability.KLocality.Factorization
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Constraint
-import CslibFrontier.Probability.KLocality.Factorization
 
 /-!
-# Localization bounds from Boolean tensor networks
+# Typed factors and localization bounds from tensor networks
 
 Take one hidden bit per internal edge. A joint assignment now determines the product of
 the local tables. Its visible marginal is the contraction divided by the partition function.
 
 ## Main results
 
+* `TensorNetwork.contraction_eq_sum_weight` interprets ordinary networks as scoped factors.
 * `OpenBitNetwork.localizationComplexity_le` applies to real networks whose normalized
   assignment weights are nonnegative, including trivalent networks at order three.
 * `Network.localizationComplexity_le_of_counts` applies to the law proportional to the
@@ -34,6 +34,32 @@ namespace Cslib.Circuits.Frontier
 open Cslib.BitString
 
 variable {I V E : Type*} [Finite I] {k : ℕ} {Z : ℝ} {p : PMF (I → Bool)}
+
+section Scoped
+
+variable {R U : Type*}
+
+/-- The scope of a graph tensor is its incident edge set. Ordinary networks have
+one common alphabet and each edge belongs to the scopes of its endpoints. -/
+@[expose] noncomputable def TensorNetwork.scopedTensor [Nonempty R] (N : TensorNetwork R U V E)
+    (v : V) : ScopedTensor (fun _ : E => U) R :=
+  ScopedTensor.ofDependsOn (w := N.tensor v) (s := N.incidenceSet v)
+    (fun x y h => N.tensor_congr v x y h)
+
+/-- A graph tensor evaluated on its incident edges gives its original value. -/
+@[simp] theorem TensorNetwork.scopedTensor_eval [Nonempty R] (N : TensorNetwork R U V E)
+    (v : V) (z : E → U) : (N.scopedTensor v).eval z = N.tensor v z :=
+  ScopedTensor.eval_ofDependsOn (A := fun _ : E => U) (w := N.tensor v) (s := N.incidenceSet v)
+    (fun x y h => N.tensor_congr v x y h) z
+
+/-- Graph contraction is the total weight of the corresponding scoped tensors.
+The equality holds over any commutative semiring, without normalization. -/
+theorem TensorNetwork.contraction_eq_sum_weight [CommSemiring R] [Fintype U]
+    [Fintype V] [Fintype E] [DecidableEq E] (N : TensorNetwork R U V E) :
+    N.contraction = ∑ z, ScopedTensor.weight N.scopedTensor z := by
+  simp only [contraction, ScopedTensor.weight, scopedTensor_eval]
+
+end Scoped
 
 private theorem scope_bound [Finite E] {S : Set I} {T : Set E} {w : ((I ⊕ E) → Bool) → ℝ}
     (h : T.ncard + S.ncard ≤ k)
