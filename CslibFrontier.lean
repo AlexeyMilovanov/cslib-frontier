@@ -15986,6 +15986,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Produ
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputToTape
 public import CslibFrontier.Computability.DecisionTree.MonotoneBound
 public import CslibFrontier.Foundations.RelationAlgebra.Game
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Winnow2
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Locality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork
 public import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
@@ -16542,6 +16543,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Superset
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Fsub.Determinism
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Transform
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 public import CslibFrontier.Foundations.Combinatorics.Young.Durfee
 public import CslibFrontier.Computability.Circuit.Linear.Basic

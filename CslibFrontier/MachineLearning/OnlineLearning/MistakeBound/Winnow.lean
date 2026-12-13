@@ -203,14 +203,16 @@ theorem winnow_apply (α θ : ℝ) (tie : Bool) (h : List ((Fin n → Bool) × B
     (x : Fin n → Bool) : winnow α θ tie h x = winnowPredict θ tie (winnowWeight α θ tie h) x := by
   rw [winnow]
 
-private theorem winnowScore_le_of_winnowPredict_eq_false {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
+/-- If `winnowPredict` returns `false`, the score is at most the threshold `θ`. -/
+theorem winnowScore_le_of_winnowPredict_eq_false {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
     {x : Fin n → Bool} (h : winnowPredict θ tie w x = false) : winnowScore w x ≤ θ := by
   unfold winnowPredict at h
   split_ifs at h with he
   · exact he.le
   · simpa using h
 
-private theorem le_winnowScore_of_winnowPredict_eq_true {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
+/-- If `winnowPredict` returns `true`, the score is at least the threshold `θ`. -/
+theorem le_winnowScore_of_winnowPredict_eq_true {θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
     {x : Fin n → Bool} (h : winnowPredict θ tie w x = true) : θ ≤ winnowScore w x := by
   unfold winnowPredict at h
   split_ifs at h with he
@@ -222,25 +224,26 @@ theorem winnowScore_nonneg {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) (x : Fin 
   Finset.sum_nonneg fun i _ => by split <;> simp [hw i]
 
 /-- An active weight is at most the score. -/
-private theorem le_winnowScore {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) {x : Fin n → Bool} {i : Fin n}
+theorem le_winnowScore {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i) {x : Fin n → Bool} {i : Fin n}
     (hi : x i = true) : w i ≤ winnowScore w x := by
   simpa only [winnowScore, hi, ↓reduceIte] using Finset.single_le_sum
     (f := fun j => if x j then w j else 0) (fun j _ => by split <;> simp [hw j])
     (Finset.mem_univ i)
 
+/-- Scaling active weights by `c` shifts the total weight by `(c - 1) * winnowScore w x`. -/
+theorem sum_winnowScale (c : ℝ) (w : Fin n → ℝ) (x : Fin n → Bool) :
+    ∑ i, (if x i then c * w i else w i) = ∑ i, w i + (c - 1) * winnowScore w x := by
+  rw [winnowScore_def, Finset.mul_sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun i _ => by split <;> ring
+
 private theorem sum_winnowPromote (α : ℝ) (w : Fin n → ℝ) (x : Fin n → Bool) :
     ∑ i, winnowPromote α w x i = ∑ i, w i + (α - 1) * winnowScore w x := by
-  rw [winnowScore, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  unfold winnowPromote
-  split <;> ring
+  simpa only [winnowPromote_apply] using sum_winnowScale α w x
 
 private theorem sum_winnowEliminate (w : Fin n → ℝ) (x : Fin n → Bool) :
     ∑ i, winnowEliminate w x i = ∑ i, w i - winnowScore w x := by
-  rw [winnowScore, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  unfold winnowEliminate
-  split <;> ring
+  simpa only [winnowEliminate_apply, zero_mul, zero_sub, neg_one_mul, ← sub_eq_add_neg] using
+    sum_winnowScale 0 w x
 
 private theorem winnowPromote_nonneg {α : ℝ} (hα : 0 ≤ α) {w : Fin n → ℝ} (hw : ∀ i, 0 ≤ w i)
     (x : Fin n → Bool) (i : Fin n) : 0 ≤ winnowPromote α w x i := by
