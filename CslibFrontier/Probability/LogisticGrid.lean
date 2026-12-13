@@ -53,6 +53,15 @@ open scoped BigOperators
 @[expose] noncomputable def midpointGrid (n : ℕ) (M : ℝ) (ℓ : Fin n) : ℝ :=
   -M + (2 * ℓ + 1) * M / n
 
+/-- Express the midpoint as an integer displacement times the half-spacing. -/
+theorem midpointGrid_eq_int {n : ℕ} (M : ℝ) (j : Fin n) :
+    midpointGrid n M j = M * (((2 * (j : ℕ) + 1 : ℤ) - n : ℤ) : ℝ) / n := by
+  have hn : (0 : ℝ) < n := Nat.cast_pos.mpr (Fin.pos j)
+  rw [midpointGrid]
+  push_cast
+  field_simp
+  ring
+
 /-- The midpoints of `[-M, M]` lie in it. -/
 theorem abs_midpointGrid_le {n : ℕ} {M : ℝ} (hM : 0 ≤ M) (ℓ : Fin n) :
     |midpointGrid n M ℓ| ≤ M := by
@@ -85,15 +94,10 @@ theorem sum_exp_neg_abs_midpointGrid_le {n : ℕ} {M c : ℝ} (hM : 0 < M) (hc :
   let δ := 2 * c * M / n
   have hδ : 0 < δ := by unfold δ; positivity
   have hterm (j : Fin n) : exp (-(c * |midpointGrid n M j|)) ≤ exp (-δ) ^ rank j := by
-    have hdist : midpointGrid n M j = M * (((2 * (j : ℕ) + 1 : ℤ) - n : ℤ) : ℝ) / n := by
-      rw [midpointGrid]
-      push_cast
-      field_simp
-      ring
     have hr : (rank j : ℝ) * 2 ≤ (((2 * (j : ℕ) + 1 : ℤ) - n).natAbs : ℝ) := by
       unfold rank
       exact_mod_cast Nat.div_mul_le_self ((2 * (j : ℕ) + 1 : ℤ) - n).natAbs 2
-    rw [hdist, abs_div, abs_mul, abs_of_pos hM, abs_of_pos hn', ← exp_natCast_mul,
+    rw [midpointGrid_eq_int, abs_div, abs_mul, abs_of_pos hM, abs_of_pos hn', ← exp_natCast_mul,
       exp_le_exp, ← Int.cast_abs, ← Nat.cast_natAbs]
     unfold δ
     field_simp

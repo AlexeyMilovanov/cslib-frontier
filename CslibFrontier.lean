@@ -3918,6 +3918,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.ZPPNP
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import CslibFrontier.GameTheory.Cooperative.Scarf
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.Protocol
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RetainedIndex
 public import CslibFrontier.Probability.HashFamily.Uniform
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.IndexedSelection
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity.VariationalBound
