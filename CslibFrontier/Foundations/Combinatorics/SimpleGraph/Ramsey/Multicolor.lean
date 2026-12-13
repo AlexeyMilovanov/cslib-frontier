@@ -246,6 +246,29 @@ theorem exists_monochromatic_isNClique {c n : ℕ} [Fintype V]
     ∃ (i : Fin c) (S : Finset V), (C.labelGraph i).IsNClique n S :=
   multicolorRamsey_le_card_iff.mp h C
 
+/-- **Ramsey's theorem for ordered pairs**: if a linearly ordered finite set has at least the
+`|C|`-colour Ramsey number of `n` elements, every colouring of its ordered pairs by `C` is constant
+on the pairs of some `n`-subset. -/
+theorem exists_monochromatic_ordered_pairs [Fintype V] [LinearOrder V] {C : Type*}
+    [Fintype C] {n : ℕ} (h : multicolorRamsey (Fintype.card C) n ≤ Fintype.card V)
+    (χ : V → V → C) :
+    ∃ (k : C) (S : Finset V), S.card = n ∧ ∀ x ∈ S, ∀ y ∈ S, x < y → χ x y = k := by
+  set e := Fintype.equivFin C
+  let L : TopEdgeLabeling V (Fin (Fintype.card C)) :=
+    EdgeLabeling.mk (fun x y _ => e (if x < y then χ x y else χ y x)) fun x y H => by
+      have hxy : x ≠ y := H
+      rcases lt_or_gt_of_ne hxy with h | h
+      · simp [h, not_lt.2 h.le]
+      · simp [h, not_lt.2 h.le]
+  obtain ⟨i, S, hS⟩ := exists_monochromatic_isNClique h L
+  refine ⟨e.symm i, S, hS.card_eq, fun x hx y hy hxy => ?_⟩
+  have hadj := hS.isClique hx hy (ne_of_lt hxy)
+  rw [TopEdgeLabeling.labelGraph_adj] at hadj
+  obtain ⟨H, hH⟩ := hadj
+  rw [EdgeLabeling.get_mk] at hH
+  simp only [hxy, ↓reduceIte] at hH
+  rw [← hH, Equiv.symm_apply_apply]
+
 /-- Negated characterization `Fintype.card V < multicolorRamsey c n`. -/
 theorem card_lt_multicolorRamsey_iff {c n : ℕ} [Fintype V] :
     Fintype.card V < multicolorRamsey c n ↔
