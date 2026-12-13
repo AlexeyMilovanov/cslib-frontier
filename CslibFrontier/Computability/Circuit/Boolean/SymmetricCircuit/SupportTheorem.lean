@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.Basic
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.GroupTheory.Perm.BlocksWreath
 import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.GroupTheory.GroupAction.Jordan
-import Mathlib.GroupTheory.Index
-import Mathlib.GroupTheory.Perm.Cycle.Concrete
-import Mathlib.GroupTheory.Perm.MaximalSubgroups
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 
 /-!
@@ -34,8 +29,9 @@ alternating group (`alternatingGroup.normal_subgroup_eq_bot_or_eq_top`):
 1. **Bochert's bound** ([DixonMortimer1996], private): if `G ≤ Equiv.Perm Ω` acts
    preprimitively on a finite type `Ω` and does not contain `alternatingGroup Ω`, then
    `((Fintype.card Ω + 1) / 2)! ≤ G.index`.
-2. **Imprimitive wreath bound** (private): if `Q ≤ Equiv.Perm Ω` is transitive and imprimitive
-   with block size `a ≥ 2` and `b ≥ 2` blocks (`a * b = |Ω|`), then `Nat.card Q ≤ a! ^ b * b!`,
+2. **Imprimitive index bound** (private): if `Q ≤ Equiv.Perm Ω` is transitive and imprimitive
+   with block size `a ≥ 2` and `b ≥ 2` blocks (`a * b = |Ω|`), then
+   `Cslib.GroupTheory.Perm.card_le_wreath_of_nonempty` gives `Nat.card Q ≤ a! ^ b * b!`,
    whence `3 ^ ((|Ω| - 1) / 2) ≤ Q.index`.
 3. **Intransitive reduction & simplicity (`exists_altSupport_of_index_lt_choose`)**: if
    `13 * r ≤ n` and `H : Subgroup (Equiv.Perm (Fin n))` has `H.index < Nat.choose n r`, then the
@@ -439,77 +435,6 @@ end Bochert
 
 section Transitive
 
-/-- Wreath-product cardinality bound: a pretransitive subgroup `Q ≤ Equiv.Perm Ω` preserving a
-nonempty block `B` has `|Q| ≤ |B|! ^ |orbit Q B| * |orbit Q B|!`. -/
-private theorem card_le_wreath_of_isBlock {Ω : Type*} [Finite Ω] (Q : Subgroup (Equiv.Perm Ω))
-    [MulAction.IsPretransitive Q Ω] {B : Set Ω} (hB_ne : B.Nonempty) :
-    Nat.card Q ≤ B.ncard.factorial ^ (MulAction.orbit Q B).ncard *
-      (MulAction.orbit Q B).ncard.factorial := by
-  classical
-  let _ : Fintype Ω := Fintype.ofFinite Ω
-  let ℬ : Set (Set Ω) := MulAction.orbit Q B
-  let _ : Fintype ℬ := Fintype.ofFinite ℬ
-  have hℬ_card : Fintype.card ℬ = ℬ.ncard := by
-    rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
-  let φ : Q →* Equiv.Perm ℬ :=
-    { toFun := fun q =>
-        { toFun := fun C => ⟨(q : Equiv.Perm Ω) • C.val, by
-            obtain ⟨q₀, hq₀⟩ := C.property
-            exact ⟨q * q₀, by dsimp only at hq₀ ⊢; rw [mul_smul, hq₀]; rfl⟩⟩
-          invFun := fun C => ⟨(q⁻¹ : Equiv.Perm Ω) • C.val, by
-            obtain ⟨q₀, hq₀⟩ := C.property
-            exact ⟨q⁻¹ * q₀, by dsimp only at hq₀ ⊢; rw [mul_smul, hq₀]; rfl⟩⟩
-          left_inv := fun C => Subtype.ext (by simp [inv_smul_smul])
-          right_inv := fun C => Subtype.ext (by simp [smul_inv_smul]) }
-      map_one' := by ext C x; simp
-      map_mul' := fun q₁ q₂ => by ext C x; simp [mul_smul] }
-  let ψ : φ.ker → (C : ℬ) → Equiv.Perm C.val := fun q C =>
-    { toFun := fun x => ⟨(q.val : Equiv.Perm Ω) x.val, by
-        have hfix : (q.val : Equiv.Perm Ω) • C.val = C.val :=
-          congrArg Subtype.val (by simpa [φ] using Equiv.Perm.congr_fun q.property C)
-        have hmem : (q.val : Equiv.Perm Ω) x.val ∈ (q.val : Equiv.Perm Ω) • C.val :=
-          ⟨x.val, x.property, rfl⟩
-        rwa [hfix] at hmem⟩
-      invFun := fun x => ⟨((q.val : Equiv.Perm Ω)⁻¹) x.val, by
-        have hfix : (q.val : Equiv.Perm Ω) • C.val = C.val :=
-          congrArg Subtype.val (by simpa [φ] using Equiv.Perm.congr_fun q.property C)
-        obtain ⟨y, hy, hyx⟩ : x.val ∈ (q.val : Equiv.Perm Ω) • C.val := hfix.symm ▸ x.property
-        have : ((q.val : Equiv.Perm Ω)⁻¹) x.val = y := by
-          rw [← hyx, Equiv.Perm.inv_def]
-          exact (q.val : Equiv.Perm Ω).symm_apply_apply y
-        rwa [this]⟩
-      left_inv := fun x => Subtype.ext (by simp [Equiv.Perm.inv_def])
-      right_inv := fun x => Subtype.ext (by simp [Equiv.Perm.inv_def]) }
-  have hψ_inj : Function.Injective ψ := by
-    intro q₁ q₂ hEq
-    apply Subtype.ext
-    apply Subtype.ext
-    ext x
-    obtain ⟨b₀, hb₀⟩ := hB_ne
-    obtain ⟨g, hg⟩ := MulAction.exists_smul_eq Q b₀ x
-    let C : ℬ := ⟨g • B, ⟨g, rfl⟩⟩
-    have hxC : x ∈ C.val := ⟨b₀, hb₀, hg⟩
-    simpa [ψ] using congrArg (fun f => (f C ⟨x, hxC⟩).val) hEq
-  have hker_le : Fintype.card φ.ker ≤ B.ncard.factorial ^ ℬ.ncard := by
-    have hle := Fintype.card_le_of_injective ψ hψ_inj
-    rw [Fintype.card_pi] at hle
-    have hC_card : ∀ C : ℬ, Fintype.card (Equiv.Perm C.val) = B.ncard.factorial := fun C => by
-      rw [Fintype.card_perm]
-      congr 1
-      obtain ⟨g, hg⟩ := C.property
-      rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, ← hg]
-      exact Set.ncard_image_of_injective B (MulAction.injective g)
-    simpa [hC_card, Finset.prod_const, Finset.card_univ, hℬ_card] using hle
-  have hrange_le : Fintype.card φ.range ≤ ℬ.ncard.factorial := by
-    have hle := Fintype.card_subtype_le (fun x : Equiv.Perm ℬ => x ∈ φ.range)
-    simpa [Fintype.card_perm, hℬ_card] using hle
-  have h1 := Subgroup.card_eq_card_quotient_mul_card_subgroup φ.ker
-  have h2 : Fintype.card (Q ⧸ φ.ker) = Fintype.card φ.range :=
-    Fintype.card_congr (QuotientGroup.quotientKerEquivRange φ).toEquiv
-  rw [Nat.card_eq_fintype_card (α := Q ⧸ φ.ker), Nat.card_eq_fintype_card (α := φ.ker), h2] at h1
-  rw [h1, mul_comm]
-  exact Nat.mul_le_mul hker_le hrange_le
-
 /-- **Imprimitive index bound**: if `Q ≤ Equiv.Perm Ω` acts pretransitively and imprimitively on
 `Ω`, then `3 ^ ((Fintype.card Ω - 1) / 2) ≤ Q.index`. -/
 private theorem imprimitive_index_bound {Ω : Type*} [Fintype Ω] (Q : Subgroup (Equiv.Perm Ω))
@@ -549,7 +474,8 @@ private theorem imprimitive_index_bound {Ω : Type*} [Fintype Ω] (Q : Subgroup 
     · rw [hb1, mul_one] at hmul_card
       omega
   have hQ_card : Fintype.card Q ≤ B.ncard.factorial ^ ℬ.ncard * ℬ.ncard.factorial := by
-    simpa [ℬ, Nat.card_eq_fintype_card] using card_le_wreath_of_isBlock Q hB_ne
+    have h := Cslib.GroupTheory.Perm.card_le_wreath_of_nonempty Q hB_ne
+    rwa [Nat.card_coe_set_eq, Nat.card_coe_set_eq, Nat.card_eq_fintype_card] at h
   have hidx_mul : Q.index * Fintype.card Q = (Fintype.card Ω).factorial := by
     simpa [Nat.card_eq_fintype_card, Fintype.card_perm] using Subgroup.index_mul_card Q
   have h3 := three_pow_half_mul_wreath_le_factorial ha2 hb2

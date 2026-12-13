@@ -1464,6 +1464,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviderLabels
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.EntropicUncertainty
 public import CslibFrontier.Computability.Circuit.Boolean.TopDown
+public import CslibFrontier.Foundations.GroupTheory.Perm.BlocksWreath
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CSPNetworkPolyTime
