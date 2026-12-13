@@ -85,6 +85,14 @@ theorem regularWord_eq_true_iff {chunks chunkSize : ℕ}
     regularWord positions (i, j) = true ↔ j = positions i := by
   by_cases h : j = positions i <;> simp [regularWord, h]
 
+/-- The selected positions are recovered uniquely from the regular word. -/
+theorem regularWord_injective {chunks chunkSize : ℕ} :
+    Function.Injective (regularWord (chunks := chunks) (chunkSize := chunkSize)) := by
+  intro p q h
+  funext i
+  exact regularWord_eq_true_iff.mp
+    ((congrFun h (i, p i)).symm.trans (regularWord_eq_true_iff.mpr rfl))
+
 /-- Total Hamming weight is the sum of the Hamming weights of the chunks. -/
 theorem hammingNorm_eq_sum_chunks {chunks chunkSize : ℕ}
     (x : Fin chunks × Fin chunkSize → Bool) :

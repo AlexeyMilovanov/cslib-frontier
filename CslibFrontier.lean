@@ -6146,6 +6146,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Iterative
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityDiagonal
 public import CslibFrontier.Computability.Circuit.Frontier.Incidence
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
+public import CslibFrontier.Computability.Circuit.FullCounting
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Expansion
@@ -10934,6 +10935,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Yap
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshRouting
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFTAndUncertaintyPincer
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
+public import CslibFrontier.Computability.Circuit.Boolean.RegularSyndrome
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Immune
 public import CslibFrontier.Foundations.Data.Nat.OfDigits

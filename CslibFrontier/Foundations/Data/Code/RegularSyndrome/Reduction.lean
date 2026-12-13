@@ -300,16 +300,7 @@ private theorem regularCombination_injective {chunks chunkSize : ℕ} :
       (Fin chunks → Fin chunkSize) → Set.powersetCard (Fin chunks × Fin chunkSize) chunks) := by
   intro positions positions' h
   have hsupport : regularSupport positions = regularSupport positions' := congrArg Subtype.val h
-  have hword : regularWord positions = regularWord positions' :=
-    boolSupport_injective hsupport
-  funext i
-  have hvalue := congrFun hword (i, positions i)
-  have htrue : regularWord positions' (i, positions i) = true := by
-    calc
-      regularWord positions' (i, positions i) = regularWord positions (i, positions i) :=
-        hvalue.symm
-      _ = true := regularWord_eq_true_iff.mpr rfl
-  exact regularWord_eq_true_iff.mp htrue
+  exact regularWord_injective (boolSupport_injective hsupport)
 
 /-- All fixed-cardinality supports containing exactly one coordinate from every chunk. -/
 def regularCombinations (chunks chunkSize : ℕ) :
