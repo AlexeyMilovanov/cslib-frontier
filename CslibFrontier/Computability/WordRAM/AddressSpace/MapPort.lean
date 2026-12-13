@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
-import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Injective port embeddings for address-space word RAMs
@@ -50,7 +49,6 @@ this module stays independent of `CslibFrontier.DataStructure` and
 public section
 
 open scoped ENNReal
-open Cslib.Probability.PMF (LoopStateInv loopExit loopExit_map tsum_map_mul)
 
 namespace Cslib.WordRAM.AddressSpace
 
@@ -188,76 +186,6 @@ theorem CodeExecPeak.mapPort [DecidableEq ι₁] [DecidableEq ι₂]
         simp only [Data.embedPort, Data.set, Data.setAddressSpace, hf.extend_update]⟩)
     (fun _ _ => Iff.rfl)
 
-private theorem bind_embedPort [DecidableEq ι₂] {w : ℕ} {c : Code σ₂ B r}
-    {x : Data ι₂ r} {peakBound : ι₂ → ℕ} {prefixTime : ℝ≥0∞}
-    {emb : Data ι₁ r → Data ι₂ r} (hemb : emb.Injective)
-    {μ₁ : PMF (Data ι₁ r)} {μ₂ : Data ι₁ r → PMF (Data ι₁ r)} {T₂ : Data ι₁ r → ℝ≥0∞}
-    (mk : ∀ (T₂' : Data ι₂ r → ℝ≥0∞) (μ₂' : Data ι₂ r → PMF (Data ι₂ r)),
-      (∀ z ∈ (μ₁.map emb).support, ∃ u ∈ μ₁.support, z = emb u ∧ T₂' z = T₂ u ∧
-        μ₂' z = (μ₂ u).map emb) →
-      CodeExecDist w c x peakBound (prefixTime + ∑' z, (μ₁.map emb) z * T₂' z)
-        ((μ₁.map emb).bind μ₂')) :
-    CodeExecDist w c x peakBound (prefixTime + ∑' u, μ₁ u * T₂ u) ((μ₁.bind μ₂).map emb) := by
-  let T₂' := Function.extend emb T₂ 0
-  let μ₂' := Function.extend emb (fun u => (μ₂ u).map emb) (fun _ => PMF.pure x)
-  refine (mk T₂' μ₂' fun z hz => ?_).congr_dist ?_ ?_
-  · obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
-    exact ⟨u, hu, rfl, hemb.extend_apply .., hemb.extend_apply ..⟩
-  · rw [PMF.bind_map, PMF.map_bind]
-    exact congrArg (μ₁.bind ·) (funext fun u =>
-      hemb.extend_apply (fun v => (μ₂ v).map emb) (fun _ => PMF.pure x) u)
-  · rw [tsum_map_mul]
-    simp only [T₂', hemb.extend_apply, le_rfl]
-
-private theorem loop_geometric_mapPort [DecidableEq ι₂]
-    (f : ι₁ → ι₂) (hf : f.Injective) (hle : ∀ i, σ₁ i ≤ σ₂ (f i))
-    (base : AddressSpaceStore ι₂) {w : ℕ} {cond : Cond r} {body : Code σ₁ B r}
-    {peakBound : ι₁ → ℕ} {I Q : Data ι₁ r → Prop}
-    {μ_body : Data ι₁ r → PMF (Data ι₁ r)} {T_body : Data ι₁ r → ℝ≥0∞}
-    {B_body p_exit : ℝ≥0∞} {x : Data ι₁ r}
-    (hp_pos : 0 < p_exit)
-    (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      CodeExecDist w (body.mapPort f hle) (z.embedPort f base) (embedPeak f base peakBound)
-        (T_body z) ((μ_body z).map (Data.embedPort f base)))
-    (hB : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      ∀ y ∈ (μ_body z).support,
-        LoopStateInv (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q y)
-    (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
-      p_exit ≤ (μ_body z).toOuterMeasure {y : Data ι₁ r | ¬cond.Holds ⟨y.regs, fun _ => 0⟩})
-    (hfr : ¬cond.Holds ⟨x.regs, fun _ => 0⟩ → ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hx : LoopStateInv (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q x) :
-    CodeExecDist w (.loop cond (body.mapPort f hle)) (x.embedPort f base)
-      (embedPeak f base peakBound) ((B_body + 2) / p_exit + 2)
-      ((loopExit (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) μ_body x).map
-        (Data.embedPort f base)) := by
-  let emb : Data ι₁ r → Data ι₂ r := Data.embedPort f base
-  have hemb : emb.Injective := Data.embedPort_injective hf base
-  let g₁ (u : Data ι₁ r) := cond.Holds ⟨u.regs, fun _ => 0⟩
-  let g₂ (z : Data ι₂ r) := cond.Holds ⟨z.regs, fun _ => 0⟩
-  let I' (z : Data ι₂ r) := ∃ u, I u ∧ z = emb u
-  let Q' (z : Data ι₂ r) := ∃ u, Q u ∧ z = emb u
-  let T' := Function.extend emb T_body 0
-  let μ' := Function.extend emb (fun u => (μ_body u).map emb) (fun _ => PMF.pure (emb x))
-  have lift {u} (hu : LoopStateInv g₁ I Q u) : LoopStateInv g₂ I' Q' (emb u) :=
-    hu.imp (fun ⟨hc, hI⟩ => ⟨hc, u, hI, rfl⟩) (fun ⟨hc, hQ⟩ => ⟨hc, u, hQ, rfl⟩)
-  have hinv' : ∀ z, I' z → g₂ z → ∀ y ∈ (μ' z).support, LoopStateInv g₂ I' Q' y := by
-    rintro _ ⟨u, hIu, rfl⟩ hcu y hy
-    simp only [μ', hemb.extend_apply] at hy
-    obtain ⟨v, hv, rfl⟩ := (PMF.mem_support_map_iff ..).mp hy
-    exact lift (hinv u hIu hcu v hv)
-  have hpe' : ∀ z, I' z → g₂ z → p_exit ≤ (μ' z).toOuterMeasure {y | ¬g₂ y} := by
-    rintro _ ⟨u, hIu, rfl⟩ hcu
-    simpa only [μ', hemb.extend_apply, PMF.toOuterMeasure_map_apply] using
-      show p_exit ≤ (μ_body u).toOuterMeasure (emb ⁻¹' {y | ¬g₂ y}) from hp_exit u hIu hcu
-  refine (CodeExecDist.loop_geometric I' Q' (T_body := T') hp_pos ?_ ?_ hinv' hpe'
-    (fun hcx => extend_frontier_le f base (hfr hcx)) (lift hx)).congr_dist
-    (loopExit_map (fun _ => Iff.rfl) (fun u _ => hemb.extend_apply _ _ u) x) le_rfl
-  · rintro _ ⟨u, hIu, rfl⟩ hcu
-    simpa only [T', μ', hemb.extend_apply] using ih_body u hIu hcu
-  · rintro _ ⟨u, hIu, rfl⟩ hcu
-    simpa only [T', hemb.extend_apply] using hB u hIu hcu
-
 /-- Lift a `CodeExecDist` derivation along an injective port embedding `f`, keeping every port
 outside `Set.range f` fixed at `base` with identical peak mapping and expected step bound `T`. -/
 theorem CodeExecDist.mapPort [DecidableEq ι₁] [DecidableEq ι₂]
@@ -281,21 +209,24 @@ theorem CodeExecDist.mapPort [DecidableEq ι₁] [DecidableEq ι₂]
         (Data.embedPort f base)).symm le_rfl
   | mono _ hT ih => exact ih.mono hT
   | seq _ _ ih₁ ih₂ =>
-    exact bind_embedPort hemb fun T₂' μ₂' hm => ih₁.seq fun z hz => by
-      obtain ⟨u, hu, rfl, hT, hμ⟩ := hm z hz
-      exact hT ▸ hμ ▸ ih₂ u hu
+    obtain ⟨_, _, hcont, hμ, hT⟩ := CodeExecDist.lift_bind hemb.injOn _ ih₂
+    exact (ih₁.seq hcont).congr_dist hμ (by rw [hT])
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
   | loop_iter hc _ _ ihb ihr =>
-    exact bind_embedPort hemb fun T₂' μ₂' hm => .loop_iter hc ihb fun z hz => by
-      obtain ⟨u, hu, rfl, hT, hμ⟩ := hm z hz
-      exact hT ▸ hμ ▸ ihr u hu
+    obtain ⟨_, _, hcont, hμ, hT⟩ := CodeExecDist.lift_bind hemb.injOn _ ihr
+    rw [← hμ, ← hT]
+    exact .loop_iter hc ihb hcont
   | loopUntil_iter hc _ _ ihb ihr =>
-    exact bind_embedPort hemb fun T₂' μ₂' hm => .loopUntil_iter hc ihb fun z hz => by
-      obtain ⟨u, hu, rfl, hT, hμ⟩ := hm z hz
-      exact hT ▸ hμ ▸ ihr u hu
-  | loop_geometric _ _ hp_pos _ hB hinv hp_exit hfr hx ih_body =>
-    exact loop_geometric_mapPort f hf hle base hp_pos ih_body hB hinv hp_exit hfr hx
+    obtain ⟨_, _, hcont, hμ, hT⟩ := CodeExecDist.lift_bind hemb.injOn _ ihr
+    rw [← hμ, ← hT]
+    exact .loopUntil_iter hc ihb hcont
+  | loop_geometric I Q hp_pos _ hB hinv hp_exit hfr hx ih_body =>
+    exact (CodeExecDist.loop_geometric_map (Data.embedPort f base) (fun _ => True) I Q hemb.injOn
+      (fun _ _ => Iff.rfl) hp_pos (fun z hI hc _ => ih_body z hI hc)
+      (fun z hI hc _ => hB z hI hc) (fun z hI hc _ => hinv z hI hc)
+      (fun _ _ _ _ _ _ => trivial) (fun z hI hc _ => hp_exit z hI hc)
+      (fun hc => extend_frontier_le f base (hfr hc)) hx trivial).1
 
 end Cslib.WordRAM.AddressSpace
 

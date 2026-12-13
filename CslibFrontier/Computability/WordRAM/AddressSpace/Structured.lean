@@ -70,6 +70,10 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.contains_loop_body`,
   `Cslib.WordRAM.AddressSpace.contains_loop_back`,
   `Cslib.WordRAM.AddressSpace.contains_loopUntil_back`: assembled-block layout projection lemmas.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_le`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.exists_post`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.post_bounded`: final-frontier dominance, non-vacuity of
+  postconditions, and boundedness preservation on `CodeExecPeak`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.assemble_sound`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.program_halts`: sound embedding into any containing flat
   program with continuation composition and specialization to `Code.program`.
@@ -231,6 +235,11 @@ theorem readsWidth_of_mapSimulates (φ : B.Simulates B') {c : Code σ B r}
 end Code
 
 /-! ## Generic `Cslib.Program` adapters and compilation -/
+
+/-- Register-only `Cond.Holds` evaluation is independent of the backing memory function. -/
+theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → ℕ) :
+    c.Holds ⟨regs, fun _ => 0⟩ ↔ c.Holds ⟨regs, mem⟩ := by
+  cases c <;> rfl
 
 /-- Deterministic `Cslib.Program.InstructionSet` at CPU width `w`. Growth and random atoms have no
 deterministic transition and evaluate to `none`. -/
@@ -507,7 +516,9 @@ private theorem assemble_sound_iter [DecidableEq ι] {w pc bodyPc n₁ n₂ cont
   rw [hgo]
   exact ihb fun y peak₁ hy => .jump hback (ihl y peak₁ hy)
 
-private theorem CodeExecPeak.frontier_le [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+/-- Strengthen a `CodeExecPeak` postcondition with per-address-space dominance of final frontiers
+by `peak`. -/
+theorem CodeExecPeak.frontier_le [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hc : CodeExecPeak w c x post bound) :
     CodeExecPeak w c x
@@ -612,7 +623,9 @@ theorem CodeExecPeak.program_halts [DecidableEq ι] {w bound : ℕ} {c : Code σ
   exact ⟨y, rfl, by rwa [show (fun t => max (peak t) (y.addressSpaces t).frontier) = peak from
     funext fun t => Nat.max_eq_left (hle t)]⟩
 
-private theorem CodeExecPeak.exists_post [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+/-- Every `CodeExecPeak` derivation has at least one reachable post state and peak vector (using
+`0` as the fill word for any growth step). -/
+theorem CodeExecPeak.exists_post [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop} (h : CodeExecPeak w c x post bound) :
     ∃ y peak, post y peak := by
   induction h with
@@ -626,6 +639,28 @@ private theorem CodeExecPeak.exists_post [DecidableEq ι] {w bound : ℕ} {c : C
   | mono _ hpost _ ih =>
     obtain ⟨y, peak, hy⟩ := ih
     exact ⟨y, peak, hpost y peak hy⟩
+
+/-- Strengthen a `CodeExecPeak` postcondition with `Data.Bounded w` when the entry state `x` is
+bounded. -/
+theorem CodeExecPeak.post_bounded [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+    {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
+    (hx : x.Bounded w) (hc : CodeExecPeak w c x post bound) :
+    CodeExecPeak w c x (fun y peak => post y peak ∧ y.Bounded w) bound := by
+  induction hc with
+  | skip hp => exact .skip ⟨hp, hx⟩
+  | op he hp => exact .op he ⟨hp, Op.eval_bounded hx he⟩
+  | @grow _ t _ _ _ hfit hp =>
+    exact .grow hfit fun v t' hpush => ⟨hp v t' hpush,
+      (hx.setAddressSpace ((hx.2 t).push? hpush)).set (hfit.of_le (Nat.le_succ _))⟩
+  | seq _ _ ih₁ ih₂ => exact .seq (ih₁ hx) fun y p ⟨hy, hby⟩ => ih₂ y p hy hby
+  | branch_pos hc _ ih => exact .branch_pos hc (ih hx)
+  | branch_neg hc _ ih => exact .branch_neg hc (ih hx)
+  | loop_exit hc hp => exact .loop_exit hc ⟨hp, hx⟩
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc (ihb hx) fun y p ⟨hy, hby⟩ => ihl y p hy hby
+  | loopUntil_exit hc hp => exact .loopUntil_exit hc ⟨hp, hx⟩
+  | loopUntil_iter hc _ _ ihb ihl =>
+    exact .loopUntil_iter hc (ihb hx) fun y p ⟨hy, hby⟩ => ihl y p hy hby
+  | mono _ hpost hb ih => exact (ih hx).mono (fun y p ⟨hy, hby⟩ => ⟨hpost y p hy, hby⟩) hb
 
 /-- Decreasing-measure invariant rule for `Code.loop` bounded pointwise by `peakBound`. -/
 theorem CodeExecPeak.loop_invariant [DecidableEq ι] {w stepBound : ℕ}

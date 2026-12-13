@@ -44,14 +44,18 @@ registers inside halted payloads).
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.mono_peak`,
   `Cslib.WordRAM.AddressSpace.CodeExecDist.congr_dist`,
   `Cslib.WordRAM.AddressSpace.CodeExecDist.frontier_le`,
-  `Cslib.WordRAM.AddressSpace.CodeExecDist.post_frontier_le`: congruence and entry/exit
-  per-address-space frontier bounds.
+  `Cslib.WordRAM.AddressSpace.CodeExecDist.post_frontier_le`,
+  `Cslib.WordRAM.AddressSpace.CodeExecDist.post_bounded`: congruence, entry/exit
+  per-address-space frontier bounds, and boundedness preservation.
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.loop_exit`,
   `Cslib.WordRAM.AddressSpace.CodeExecDist.loopUntil_exit`,
   `Cslib.WordRAM.AddressSpace.CodeExecDist.branch`,
   `Cslib.WordRAM.AddressSpace.CodeExecDist.seq_const`,
   `Cslib.WordRAM.AddressSpace.CodeExecDist.seq_pure`,
-  `Cslib.WordRAM.AddressSpace.CodeExecDist.loop_bounded`: derived structured combinators.
+  `Cslib.WordRAM.AddressSpace.CodeExecDist.loop_bounded`,
+  `Cslib.WordRAM.AddressSpace.CodeExecDist.lift_bind`,
+  `Cslib.WordRAM.AddressSpace.CodeExecDist.loop_geometric_map`: derived structured combinators and
+  injective-embedding lifting for bind and geometric loops.
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.mapSimulates`: zero-overhead transport along any
   defined-evaluation basis simulation `Basis.Simulates`.
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.supExpectedStepsWithin_assemble`,
@@ -204,13 +208,10 @@ theorem frontier_le (h : CodeExecDist w c x peakBound T μ) :
 theorem post_frontier_le (h : CodeExecDist w c x peakBound T μ) :
     ∀ z ∈ μ.support, ∀ t, (z.addressSpaces t).frontier ≤ peakBound t := by
   induction h with
-  | @of_codeExecPeak c₀ _ _ _ _ hd =>
+  | of_codeExecPeak hd =>
+    obtain ⟨_, _, ⟨rfl, hpk⟩, hle⟩ := hd.frontier_le.exists_post
     intro z hz t
-    obtain ⟨k, _, _, _, ⟨rfl, hpk⟩, hrun, hsteps⟩ :=
-      hd.runRand_pure_of_adv (p := c₀.assemble 0) ⟨[], [], by simp, rfl⟩ (fun _ _ _ => 0)
-    obtain ⟨_, hs, hy⟩ := hsteps k le_rfl
-    cases (PFunctor.FreeM.pure_inj _ _).mp (hs.symm.trans hrun)
-    exact (PMF.mem_support_pure_iff _ _).mp hz ▸ (hy t).trans (hpk t)
+    exact (PMF.mem_support_pure_iff _ _).mp hz ▸ (hle t).trans (hpk t)
   | rand hfr _ =>
     intro z hz t
     obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
@@ -226,6 +227,28 @@ theorem post_frontier_le (h : CodeExecDist w c x peakBound T μ) :
     exact Cslib.Probability.PMF.loopIter_support_of_preserves hinv
       (fun u hIu hcu _ => ih_body u hIu hcu) K hx
       (hx.elim (fun ⟨hc, hI⟩ => (hbody _ hI hc).frontier_le) (fun ⟨hc, _⟩ => hfr hc)) z hK
+
+/-- Every state in the support of `μ` inherits `Data.Bounded w` from a bounded entry state `x`. -/
+theorem post_bounded (hx : x.Bounded w) (h : CodeExecDist w c x peakBound T μ) :
+    ∀ z ∈ μ.support, z.Bounded w := by
+  induction h with
+  | of_codeExecPeak hd =>
+    obtain ⟨_, _, ⟨rfl, _⟩, hb⟩ := (hd.post_bounded hx).exists_post
+    intro z hz
+    exact (PMF.mem_support_pure_iff _ _).mp hz ▸ hb
+  | rand _ hfit =>
+    intro z hz
+    obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
+    exact hx.set (hfit.of_le (Nat.le_of_lt_succ k.isLt))
+  | mono _ _ ih | branch_pos _ _ ih | branch_neg _ _ ih => exact ih hx
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    intro z hz
+    obtain ⟨u, hu, hzu⟩ := (PMF.mem_support_bind_iff _ _ _).mp hz
+    exact ih₂ u hu (ih₁ hx u hu) z hzu
+  | loop_geometric _ _ hp_pos _ _ hinv hp_exit _ hx_inv ih_body =>
+    intro z hz
+    obtain ⟨_, K, hK⟩ := Cslib.Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx_inv hz
+    exact Cslib.Probability.PMF.loopIter_support_of_preserves hinv ih_body K hx_inv hx z hK
 
 /-- Exit a `Code.loop` immediately when its guard is false (`2` steps). -/
 theorem loop_exit (hfr : ∀ t, (x.addressSpaces t).frontier ≤ peakBound t)
@@ -314,6 +337,101 @@ theorem mapSimulates (φ : B.Simulates B') (h : CodeExecDist w c x peakBound T �
   | loopUntil_iter hc _ _ ihb ihr => exact .loopUntil_iter hc ihb ihr
   | loop_geometric I Q hp_pos _ hB hinv hp_exit hfr hx ih_body =>
     exact .loop_geometric I Q hp_pos ih_body hB hinv hp_exit hfr hx
+
+/-- Extend a family of `CodeExecDist` continuations along a state embedding `e` injective on
+`ν₁.support`, yielding post-distribution `(ν₁.bind ν₂).map e₂` and matching expected step sum. -/
+theorem lift_bind {α β : Type*} {e : α → Data ι r} {ν₁ : PMF α}
+    (he : Set.InjOn e ν₁.support) (e₂ : β → Data ι r)
+    {ν₂ : α → PMF β} {T₂' : α → ℝ≥0∞}
+    (hstep : ∀ u ∈ ν₁.support, CodeExecDist w c (e u) peakBound (T₂' u) ((ν₂ u).map e₂)) :
+    ∃ (μ₂ : Data ι r → PMF (Data ι r)) (T₂ : Data ι r → ℝ≥0∞),
+      (∀ z ∈ (ν₁.map e).support, CodeExecDist w c z peakBound (T₂ z) (μ₂ z)) ∧
+      (ν₁.map e).bind μ₂ = (ν₁.bind ν₂).map e₂ ∧
+      (∑' z, (ν₁.map e) z * T₂ z) = ∑' u, ν₁ u * T₂' u := by
+  let eS (u : {a : α // a ∈ ν₁.support}) : Data ι r := e u.val
+  have heS : Function.Injective eS := fun a b hab => Subtype.ext (he a.property b.property hab)
+  refine ⟨Function.extend eS (fun u => (ν₂ u.val).map e₂) PMF.pure,
+    Function.extend eS (fun u => T₂' u.val) (fun _ => 0), ?_, ?_, ?_⟩
+  · intro z hz
+    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
+    rw [show e u = eS ⟨u, hu⟩ from rfl, heS.extend_apply, heS.extend_apply]
+    exact hstep u hu
+  · rw [PMF.bind_map, PMF.map_bind]
+    ext z
+    simp only [PMF.bind_apply, Function.comp_apply]
+    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun u hu =>
+      congrArg (fun p : PMF (Data ι r) => p z) (heS.extend_apply _ _ ⟨u, hu⟩)
+  · rw [Cslib.Probability.PMF.tsum_map_mul]
+    exact Cslib.Probability.PMF.tsum_mul_congr_support _ fun u hu =>
+      heS.extend_apply _ _ ⟨u, hu⟩
+
+/-- Lift a geometric `Code.loop` step in `CodeExecDist` along a guard-preserving embedding
+`e : α → Data ι r` injective on `{z | Inv z}`, propagating `Inv` to the loop-exit support. -/
+theorem loop_geometric_map {α : Type*} {g₁ : α → Prop}
+    (e : α → Data ι r) (Inv I Q : α → Prop) (he : Set.InjOn e {z | Inv z})
+    (hc : ∀ z, Inv z → (cond.Holds ⟨(e z).regs, fun _ => 0⟩ ↔ g₁ z))
+    {μ_b : α → PMF α} {T_b : α → ℝ≥0∞} {B_body p_exit : ℝ≥0∞} {a : α}
+    (hp_pos : 0 < p_exit)
+    (hbody : ∀ z, I z → g₁ z → Inv z →
+      CodeExecDist w body (e z) peakBound (T_b z) ((μ_b z).map e))
+    (hB : ∀ z, I z → g₁ z → Inv z → T_b z ≤ B_body)
+    (hinv : ∀ z, I z → g₁ z → Inv z → ∀ u ∈ (μ_b z).support, LoopStateInv g₁ I Q u)
+    (hInv : ∀ z, I z → g₁ z → Inv z → ∀ u ∈ (μ_b z).support, Inv u)
+    (hp : ∀ z, I z → g₁ z → Inv z → p_exit ≤ (μ_b z).toOuterMeasure {u : α | ¬g₁ u})
+    (hfr : ¬g₁ a → ∀ t, ((e a).addressSpaces t).frontier ≤ peakBound t)
+    (ha : LoopStateInv g₁ I Q a) (hia : Inv a) :
+    CodeExecDist w (.loop cond body) (e a) peakBound ((B_body + 2) / p_exit + 2)
+      ((loopExit g₁ μ_b a).map e) ∧
+    ∀ u ∈ (loopExit g₁ μ_b a).support, Inv u := by
+  let g₂ (u : Data ι r) := cond.Holds ⟨u.regs, fun _ => 0⟩
+  let I₁ (z : α) := I z ∧ Inv z
+  let Q₁ (z : α) := Q z ∧ Inv z
+  have hinv₁ : ∀ z, I₁ z → g₁ z → ∀ u ∈ (μ_b z).support, LoopStateInv g₁ I₁ Q₁ u :=
+    fun z ⟨hIz, hiz⟩ hcz u hu =>
+      (hinv z hIz hcz hiz u hu).imp (fun h => ⟨h.1, h.2, hInv z hIz hcz hiz u hu⟩)
+        (fun h => ⟨h.1, h.2, hInv z hIz hcz hiz u hu⟩)
+  let eS (u : {z : α // Inv z}) : Data ι r := e u.val
+  have heS : Function.Injective eS := fun u v huv => Subtype.ext (he u.property v.property huv)
+  let μ_b' := Function.extend eS (fun u => (μ_b u.val).map e) PMF.pure
+  let T_b' := Function.extend eS (fun u => T_b u.val) fun _ => 0
+  let I' (z' : Data ι r) := ∃ z, z' = e z ∧ I₁ z
+  let Q' (z' : Data ι r) := ∃ z, z' = e z ∧ Q₁ z
+  have ha₁ : LoopStateInv g₁ I₁ Q₁ a :=
+    ha.imp (fun h => ⟨h.1, h.2, hia⟩) (fun h => ⟨h.1, h.2, hia⟩)
+  have hμ' {z} (hiz : Inv z) : μ_b' (e z) = (μ_b z).map e := heS.extend_apply _ _ ⟨z, hiz⟩
+  have hT' {z} (hiz : Inv z) : T_b' (e z) = T_b z := heS.extend_apply _ _ ⟨z, hiz⟩
+  have lift {u} (hu : LoopStateInv g₁ I₁ Q₁ u) : LoopStateInv g₂ I' Q' (e u) :=
+    hu.imp (fun ⟨h1, h2⟩ => ⟨(hc u h2.2).mpr h1, u, rfl, h2⟩)
+      (fun ⟨h1, h2⟩ => ⟨mt (hc u h2.2).mp h1, u, rfl, h2⟩)
+  have heq : loopExit g₂ μ_b' (e a) = (loopExit g₁ μ_b a).map e :=
+    Cslib.Probability.PMF.loopExit_map_inv (g := e) (cond' := g₂) hinv₁
+      (fun u hu => hc u (hu.elim (·.2.2) (·.2.2))) (fun u hI₁ _ => hμ' hI₁.2) ha₁
+  have hinv' : ∀ z', I' z' → g₂ z' → ∀ u' ∈ (μ_b' z').support, LoopStateInv g₂ I' Q' u' := by
+    rintro _ ⟨z, rfl, hI₁⟩ hcz u' hu'
+    rw [hμ' hI₁.2] at hu'
+    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu'
+    exact lift (hinv₁ z hI₁ ((hc z hI₁.2).mp hcz) u hu)
+  have hp' : ∀ z', I' z' → g₂ z' → p_exit ≤ (μ_b' z').toOuterMeasure {u' | ¬g₂ u'} := by
+    rintro _ ⟨z, rfl, hI₁⟩ hcz
+    have hg : g₁ z := (hc z hI₁.2).mp hcz
+    rw [hμ' hI₁.2, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    refine (hp z hI₁.1 hg hI₁.2).trans_eq ?_
+    rw [PMF.toOuterMeasure_apply]
+    refine tsum_congr fun u => ?_
+    classical
+    by_cases hu : u ∈ (μ_b z).support
+    · simp [Set.indicator, g₂, hc u (hInv z hI₁.1 hg hI₁.2 u hu)]
+    · simp [Set.indicator, (PMF.apply_eq_zero_iff (μ_b z) u).mpr hu]
+  refine ⟨(loop_geometric (μ_body := μ_b') (T_body := T_b') I' Q' hp_pos ?_ ?_ hinv' hp'
+      (fun hcx => hfr (mt (hc a hia).mpr hcx)) (lift ha₁)).congr_dist heq le_rfl,
+    fun u hu => (Cslib.Probability.PMF.mem_support_loopExit hp_pos hinv₁
+      (fun z hz hcz => hp z hz.1 hcz hz.2) ha₁ hu).1.2.2⟩
+  · rintro _ ⟨z, rfl, hI₁⟩ hcz
+    rw [hμ' hI₁.2, hT' hI₁.2]
+    exact hbody z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2
+  · rintro _ ⟨z, rfl, hI₁⟩ hcz
+    rw [hT' hI₁.2]
+    exact hB z hI₁.1 ((hc z hI₁.2).mp hcz) hI₁.2
 
 /-! ## Subprogram assembly and compilation soundness -/
 

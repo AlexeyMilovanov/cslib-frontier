@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests of randomized symbolic execution)
 
+public import CslibFrontier.Computability.WordRAM.AddressSpace.LiftRand
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -211,7 +211,7 @@ example {w a : ℕ} {x : Data 4} (ha : x.regs regA = a) (hfit : Fits w (a + 1)) 
     refine congrArg ((ProbComp.unifFin a).eval.bind ·) (funext fun k => ?_)
     ext z; simp [ProbComp.eval_pure, PMF.map]
 
-/-! ## `ExecRandBounded` → `ExecRCodeDist` bridge -/
+/-! ## `ExecRandBounded` → `AddressSpace.CodeExecDist` bridge -/
 
 example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
     ¬ ∃ m, ExecRandBounded (B := .exact) w L (.op (.store regA regC)) x m := by
@@ -220,21 +220,26 @@ example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
   induction h <;> cases he
   case op hb _ => simp [Op.BoundedAccess, ha] at hb
 
-example {w L_peak a : ℕ} {x : Resizable.RData 4}
-    (hL : x.frontier ≤ L_peak) (ha : x.regs regA = a) (hfit : Fits w a) :
-    Resizable.ExecRCodeDist (B := .exact) w
-      (Resizable.RCode.ofCode (.rand regC regA)) x
-      ((ProbComp.unifFin a).eval.map fun k => x.set regC k.val) 1 L_peak := by
-  have hfit' : Fits w (x.toData.regs regA) := by simpa [Resizable.RData.toData, ha] using hfit
-  have hb : ExecRandBounded (B := .exact) w 0 (.rand regC regA) x.toData
-      (do let k ← ProbComp.unifFin a; pure (x.toData.set regC k.val, 1)) := by
+example {w L_peak a : ℕ} {x : AddressSpace.Data Unit 4}
+    (hL : (x.addressSpaces ()).frontier ≤ L_peak)
+    (hw : w ≤ (x.addressSpaces ()).width)
+    (hregs : ∀ i, Fits w (x.regs i))
+    (ha : x.regs regA = a) :
+    AddressSpace.CodeExecDist (σ := AddressSpace.singleResizableSig) (B := .exact) w
+      (AddressSpace.Code.ofCode () rfl (.rand regC regA)) x (fun _ => L_peak) 1
+      ((ProbComp.unifFin a).eval.map fun k => x.set regC k.val) := by
+  have hb : ExecRandBounded (B := .exact) w 0 (.rand regC regA) (x.toWordRAMData ()) (do
+      let k ← ProbComp.unifFin a
+      pure ((x.toWordRAMData ()).set regC k.val, 1)) := by
     have h0 := ExecRandBounded.rand (B := .exact) (w := w) (L := 0)
-      (dst := regC) (src := regA) (x := x.toData) hfit'
-    rwa [show x.toData.regs regA = a from ha] at h0
-  refine (Resizable.ExecRCodeDist.of_execRandBounded hL (Nat.zero_le _) hb).congr_dist ?_ ?_
-  · rw [ProbComp.eval_bind, PMF.map_bind]
-    refine congrArg ((ProbComp.unifFin a).eval.bind ·) (funext fun k => ?_)
-    ext z; simp [ProbComp.eval_pure, PMF.map, Resizable.RData.set, Data.set]
+      (dst := regC) (src := regA) (x := x.toWordRAMData ()) (hregs regA)
+    rwa [show (x.toWordRAMData ()).regs regA = a from ha] at h0
+  refine (AddressSpace.CodeExecDist.of_execRandBounded (σ := AddressSpace.singleResizableSig)
+    (t := ()) rfl (fun () => hL) hw (Nat.zero_le _) hregs
+    (fun _ hc => absurd hc (Nat.not_lt_zero _)) hb).congr_dist ?_ ?_
+  · simp only [ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_pure, PMF.pure_map,
+      AddressSpace.Data.embedWordRAM_set, AddressSpace.Data.embedWordRAM_toWordRAMData]
+    rfl
   · rw [ProbComp.expect_bind]
     simp only [ProbComp.expect_pure, Nat.cast_one, ProbComp.expect_const, le_rfl]
 

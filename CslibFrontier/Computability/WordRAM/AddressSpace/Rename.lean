@@ -41,6 +41,10 @@ the address space index type `ι`, and stays completely independent of `Cslib.Da
   round-trip, override, and register-update laws for `Data.comap` and `Data.extend`.
 * `Cslib.WordRAM.AddressSpace.Data.Bounded.comap`,
   `Cslib.WordRAM.AddressSpace.Data.Bounded.extend`: preservation of CPU word-width boundedness.
+* `Cslib.WordRAM.AddressSpace.Op.rename_comp`, `Cslib.WordRAM.AddressSpace.Instr.rename_comp`,
+  `Cslib.WordRAM.AddressSpace.Program.rename_comp`, `Cslib.WordRAM.AddressSpace.Atom.rename_comp`,
+  `Cslib.WordRAM.AddressSpace.Code.rename_comp`: functoriality of register renaming under function
+  composition.
 * `Cslib.WordRAM.AddressSpace.Program.readsWidth_rename`,
   `Cslib.WordRAM.AddressSpace.Code.readsWidth_rename`,
   `Cslib.WordRAM.AddressSpace.Code.assemble_rename`,
@@ -196,6 +200,38 @@ variable {σ : AddressSpaceSig ι} {B : Basis}
 @[simp] theorem Code.size_rename (f : Fin r₁ → Fin r₂) (c : Code σ B r₁) :
     (c.rename f).size = c.size :=
   Cslib.Program.Code.size_map _ _ _
+
+/-- Composing two register renamings on a data instruction renames by `g ∘ f`. -/
+theorem Op.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃) (o : Op σ B r₁) :
+    (o.rename f).rename g = o.rename (g ∘ f) := by
+  cases o <;> rfl
+
+/-- Composing two register renamings on a flat instruction renames by `g ∘ f`. -/
+theorem Instr.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
+    (i : Instr σ B r₁) : (i.rename f).rename g = i.rename (g ∘ f) := by
+  cases i with
+  | op o => exact congrArg Instr.op (o.rename_comp f g)
+  | branch cd _ => cases cd <;> rfl
+  | grow | jump | halt | rand => rfl
+
+/-- Composing two register renamings on a flat program renames by `g ∘ f`. -/
+theorem Program.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
+    (p : Program σ B r₁) : (p.rename f).rename g = p.rename (g ∘ f) := by
+  simp [Program.rename, Instr.rename_comp]
+
+/-- Composing two register renamings on a primitive atom renames by `g ∘ f`. -/
+theorem Atom.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
+    (a : Atom σ B r₁) : (a.rename f).rename g = a.rename (g ∘ f) := by
+  cases a with
+  | op o => exact congrArg Atom.op (o.rename_comp f g)
+  | grow | rand => rfl
+
+/-- Composing two register renamings on structured code renames by `g ∘ f`. -/
+theorem Code.rename_comp {r₃ : ℕ} (f : Fin r₁ → Fin r₂) (g : Fin r₂ → Fin r₃)
+    (c : Code σ B r₁) : (c.rename f).rename g = c.rename (g ∘ f) := by
+  have hcd (cd : Cond r₁) : (cd.rename f).rename g = cd.rename (g ∘ f) := by
+    cases cd <;> rfl
+  induction c <;> simp_all [Code.rename, Cslib.Program.Code.map, Atom.rename_comp]
 
 /-- Renaming registers does not affect whether a data instruction reads CPU register width. -/
 @[simp] theorem Op.readsWidth_rename (f : Fin r₁ → Fin r₂) (o : Op σ B r₁) :
