@@ -1026,6 +1026,21 @@ private theorem word_frequency {α : Type*} {t : ℕ} (x : Fin t → α) (a : α
     Fintype.card {i // (x ∘ σ) i = a} = Fintype.card {i // x i = a} :=
   Fintype.card_congr (Equiv.subtypeEquiv (q := fun i => x i = a) σ fun _ => Iff.rfl)
 
+/-- A bounded histogram is a complete invariant for the action of coordinate permutations. -/
+public theorem word_profile (α : Type*) (t : ℕ) :
+    ∃ c : (Fin t → α) → α → Fin (t + 1), ∀ x y, c y = c x ↔
+      ∃ σ : Equiv.Perm (Fin t), x ∘ σ = y := by
+  classical
+  let count (x : Fin t → α) (a : α) : Fin (t + 1) :=
+    ⟨Fintype.card {i // x i = a}, Nat.lt_succ_of_le (by
+      simpa using Fintype.card_subtype_le (fun i => x i = a))⟩
+  refine ⟨count, fun x y => ⟨fun he => ?_, ?_⟩⟩
+  · let e (a : α) : {i // y i = a} ≃ {i // x i = a} :=
+      Fintype.equivOfCardEq (congrArg Fin.val (congrFun he a))
+    exact ⟨Equiv.ofFiberEquiv e, funext (Equiv.ofFiberEquiv_map e)⟩
+  · rintro ⟨σ, rfl⟩
+    exact funext fun a => Fin.ext (word_frequency x a σ)
+
 /-- Choose a whole permutation orbit by pigeonholing the letter counts. -/
 public theorem word_orbit {α : Type*} [Fintype α] {t : ℕ} (E : Finset (Fin t → α))
     (hne : E.Nonempty) (hE : ∀ x ∈ E, ∀ σ : Equiv.Perm (Fin t), x ∘ σ ∈ E) :
@@ -1033,9 +1048,7 @@ public theorem word_orbit {α : Type*} [Fintype α] {t : ℕ} (E : Finset (Fin t
       (∀ x ∈ J, ∀ σ : Equiv.Perm (Fin t), x ∘ σ ∈ J) ∧
       ∀ x ∈ J, ∀ y ∈ J, ∃ σ : Equiv.Perm (Fin t), x ∘ σ = y := by
   classical
-  let count (x : Fin t → α) (a : α) : Fin (t + 1) :=
-    ⟨Fintype.card {i // x i = a}, Nat.lt_succ_of_le (by
-      simpa using Fintype.card_subtype_le (fun i => x i = a))⟩
+  obtain ⟨count, eq⟩ := word_profile α t
   let U b := E.filter fun x => count x = b
   obtain ⟨b, hb, hmax⟩ := (E.image count).exists_max_image (fun b => #(U b)) (hne.image _)
   refine ⟨U b, filter_subset _ _, ?_, ?_, ?_, ?_⟩
@@ -1048,13 +1061,9 @@ public theorem word_orbit {α : Type*} [Fintype α] {t : ℕ} (E : Finset (Fin t
   · intro x hx σ
     obtain ⟨he, hb⟩ := mem_filter.mp hx
     refine mem_filter.mpr ⟨hE _ he σ, Eq.trans ?_ hb⟩
-    funext a
-    exact Fin.ext (word_frequency x a σ)
+    exact (eq _ _).mpr ⟨σ, rfl⟩
   · intro x hx y hy
-    have he := (mem_filter.mp hy).2.trans (mem_filter.mp hx).2.symm
-    let e (a : α) : {i // y i = a} ≃ {i // x i = a} :=
-      Fintype.equivOfCardEq (congrArg Fin.val (congrFun he a))
-    exact ⟨Equiv.ofFiberEquiv e, funext (Equiv.ofFiberEquiv_map e)⟩
+    exact (eq x y).mp ((mem_filter.mp hy).2.trans (mem_filter.mp hx).2.symm)
 
 private theorem hist_bound (m t : ℕ) :
     ∃ S : Finset (Fin t → Fin m), (∀ u ∈ S, ∀ v ∈ S, hist u = hist v) ∧

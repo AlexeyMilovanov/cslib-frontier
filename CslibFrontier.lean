@@ -1142,6 +1142,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Compact.Relabel
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.SelfReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
+public import CslibFrontier.Foundations.Combinatorics.Additive.FourTriangleTransfer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Finite
 public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.HenselPrep
