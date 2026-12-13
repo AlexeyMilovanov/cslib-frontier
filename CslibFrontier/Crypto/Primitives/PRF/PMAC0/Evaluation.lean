@@ -392,10 +392,16 @@ parameter. -/
 @[expose] def pmac0MaskKeyWidth (modulus n : ℕ) : ℕ :=
   modulus.size + n
 
-/-- The encoded PMAC0 mask with a fair-bit key, interpreted modulo the level's modulus. -/
+/-- Apply the encoded PMAC0 mask using a modulus, block cap and width computed from the
+input. The fair-bit key is interpreted as a binary natural and reduced modulo the modulus. -/
+@[expose] def pmac0MaskWordHashOn {α : Type} (p ℓ width : α → ℕ) (input : α)
+    (key request : List Bool) : List Bool :=
+  pmac0MaskedWord ⟨p input, ℓ input, width input, BitString.binaryValue key % p input, request⟩
+
+/-- The encoded PMAC0 mask specialized to parameters scheduled by security level. -/
 @[expose] def pmac0MaskWordHash (p ℓ width : ℕ → ℕ) (n : ℕ)
     (key request : List Bool) : List Bool :=
-  pmac0MaskedWord ⟨p n, ℓ n, width n, BitString.binaryValue key % p n, request⟩
+  pmac0MaskWordHashOn p ℓ width n key request
 
 /-- With a positive modulus that fits the declared width, the masked word encodes a residue
 in exactly that width. -/
@@ -404,20 +410,30 @@ theorem pmac0MaskWordHash_width_and_residue {p ℓ width : ℕ → ℕ} {n : ℕ
     (pmac0MaskWordHash p ℓ width n key word).length = width n ∧
       BitString.binaryValue (pmac0MaskWordHash p ℓ width n key word) < p n := by
   refine ⟨length_pmac0MaskedWord _ hp hfit, ?_⟩
-  simp only [pmac0MaskWordHash, pmac0MaskedWord, pmac0MaskedBlockWord,
+  simp only [pmac0MaskWordHash, pmac0MaskWordHashOn, pmac0MaskedWord, pmac0MaskedBlockWord,
     BitString.binaryValue_binaryWord]
   exact Nat.mod_lt _ hp
 
-/-- The deterministic hash for the scheduled PMAC0 mask is polynomial time in the
-framed security parameter, fair-bit key and tagged query. -/
+/-- The PMAC0 hash runs in polynomial time from its explicitly encoded parameters,
+fair-bit key and tagged query. -/
+theorem computableInPolyTime_pmac0MaskWordHashOn {α : Type} {enc : α ↪ List Bool}
+    {p ℓ width : α → ℕ}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary) :
+    ComputableInPolyTime (fun x => pmac0MaskWordHashOn p ℓ width x.1 x.2.1 x.2.2)
+      (encKeyedWordInput enc) encBits := by
+  realize_ppt [pmac0MaskWordHashOn]
+
+/-- Polynomial-time PMAC0 masking for parameters scheduled by security level. -/
 @[fun_prop]
 theorem computableInPolyTime_pmac0MaskWordHash {p ℓ width : ℕ → ℕ}
     (hp : ComputableInPolyTime p encUnary encNat)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     ComputableInPolyTime (fun x => pmac0MaskWordHash p ℓ width x.1 x.2.1 x.2.2)
-      (encKeyedInput encBits) encBits := by
-  realize_ppt [pmac0MaskWordHash]
+      (encKeyedInput encBits) encBits :=
+  computableInPolyTime_pmac0MaskWordHashOn hp hℓ hwidth
 
 /-- The prime-field mask draw can be approximated by the actual fair-bit key of the
 wrapper. The bound holds for any positive modulus. -/
@@ -594,7 +610,7 @@ private theorem pmac0DigestFromTable_masked_eq {p ℓ width digestWidth : ℕ} [
           UHF.randomFunctionOracle_xorHashTaggedWord table (BitString.ofList width block) i
       change randomFunctionOracle (ℓ + width) table request = List.ofFn (masked (b, i))
       rw [hreply]
-      simp only [table, masked, BitString.ofFn_ofList hlen, pmac0MaskWordHash]
+      simp only [table, masked, BitString.ofFn_ofList hlen, pmac0MaskWordHash, pmac0MaskWordHashOn]
       dsimp only [request, block]
       rw [← ZMod.val_natCast, pmac0MaskedWord_tagged]
   exact List.ofFn_injective ((PFunctor.FreeM.pure_inj _ _).mp (hword.symm.trans htyped))

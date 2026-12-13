@@ -86,21 +86,33 @@ namespace Cslib.Crypto.PRF
 open Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-- Sample a `keyLen n`-bit hash key and run the adversary. Each valid query is hashed and
-forwarded, and the reply prefix of length at most `outLen n` is returned to the adversary. -/
+/-- Encode the context and key word in that order, each framed by `encProd`,
+followed by the raw query word. -/
+abbrev encKeyedWordInput {α : Type} (enc : α ↪ List Bool) :
+    α × List Bool × List Bool ↪ List Bool :=
+  encProd enc (encProd encBits encBits)
+
+/-- Sample a private hash key at the supplied width. On accepted requests, pass the
+hash to the challenger and return only the declared reply prefix. -/
+noncomputable def hashThenPRFWordReductionAt (keyLen outLen : ℕ)
+    (valid : List Bool → Bool) (H : List Bool → List Bool → List Bool)
+    (A : FunctionOracleComp Unit Bool) : FunctionOracleComp Unit Bool := do
+  let key ← ProbOracleComp.sample (BitString.sampleList keyLen)
+  ProbOracleComp.simulate
+    (precomposeFunctionOracleQuery valid (H key) (List.take outLen)) A
+
+/-- The hash-then-PRF reduction with parameters scheduled by unary security level. -/
 noncomputable def hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
-    (A : OracleDistinguisher) : OracleDistinguisher := fun n aux => do
-  let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-  ProbOracleComp.simulate
-    (precomposeFunctionOracleQuery (valid n) (H n key) (List.take (outLen n))) (A n aux)
+    (A : OracleDistinguisher) : OracleDistinguisher :=
+  fun n aux => hashThenPRFWordReductionAt (keyLen n) (outLen n) (valid n) (H n) (A n aux)
 
 /-- The reduction's query budget is at most that of the original adversary. -/
 theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     {A : OracleDistinguisher} {n Q : ℕ} {aux : List Bool} (hQ : (A n aux).IsQueryBounded Q) :
     (hashThenPRFWordReduction keyLen outLen valid H A n aux).IsQueryBounded Q := by
-  rw [hashThenPRFWordReduction, ← Nat.zero_add Q]
+  rw [hashThenPRFWordReduction, hashThenPRFWordReductionAt, ← Nat.zero_add Q]
   refine (ProbOracleComp.IsQueryBounded.sample _).bind fun key => hQ.simulate fun request => ?_
   unfold precomposeFunctionOracleQuery
   split_ifs
@@ -109,14 +121,12 @@ theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
 
 /-- A property of the hash outputs on valid requests holds for every query of the
 word reduction, independently of the challenger's replies. -/
-theorem queriesSatisfy_hashThenPRFWordReduction
-    (keyLen outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    (H : ℕ → List Bool → List Bool → List Bool)
-    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) {P : List Bool → Prop}
-    (hH : ∀ key word, key.length = keyLen n → valid n word = true → P (H n key word)) :
-    (hashThenPRFWordReduction keyLen outLen valid H A n aux).QueriesSatisfy
-      (fun q => P q.2) := by
-  rw [hashThenPRFWordReduction]
+theorem queriesSatisfy_hashThenPRFWordReductionAt (keyLen outLen : ℕ)
+    (valid : List Bool → Bool) (H : List Bool → List Bool → List Bool)
+    (A : FunctionOracleComp Unit Bool) {P : List Bool → Prop}
+    (hH : ∀ key word, key.length = keyLen → valid word = true → P (H key word)) :
+    (hashThenPRFWordReductionAt keyLen outLen valid H A).QueriesSatisfy (fun q => P q.2) := by
+  rw [hashThenPRFWordReductionAt]
   change OracleComp.IsCostBounded _ _ (0 + 0)
   let good (q : Unit × List Bool) := P q.2
   refine (ProbOracleComp.QueriesSatisfy.sample (p := good) _).bind_on_support ?_
@@ -126,8 +136,39 @@ theorem queriesSatisfy_hashThenPRFWordReduction
   exact ProbOracleComp.queriesSatisfy_simulate
     (fun request => queriesSatisfy_precomposeFunctionOracleQuery (hH key request.2 hlen)) _
 
-/-- The word reduction is uniform strict oracle PPT when the hash evaluator, domain test and
-unary width schedules are polynomial-time, and the original adversary is strict oracle PPT. -/
+/-- The scheduled reduction preserves a property of the hash outputs at its security level. -/
+theorem queriesSatisfy_hashThenPRFWordReduction
+    (keyLen outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    (H : ℕ → List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) {P : List Bool → Prop}
+    (hH : ∀ key word, key.length = keyLen n → valid n word = true → P (H n key word)) :
+    (hashThenPRFWordReduction keyLen outLen valid H A n aux).QueriesSatisfy (fun q => P q.2) :=
+  queriesSatisfy_hashThenPRFWordReductionAt (keyLen n) (outLen n) (valid n) (H n) (A n aux) hH
+
+/-- The hash-then-PRF reduction is strict oracle PPT in the explicit input encoding.
+The hash evaluator, guard and unary widths are computed from that same input. -/
+theorem isOraclePPTOn_hashThenPRFWordReductionOn {α : Type} {enc : α ↪ List Bool}
+    {keyLen outLen : α → ℕ} {valid : α → List Bool → Bool}
+    {H : α → List Bool → List Bool → List Bool}
+    (hkeyLen : ComputableInPolyTime keyLen enc encUnary)
+    (houtLen : ComputableInPolyTime outLen enc encUnary)
+    (hvalid : ComputableInPolyTime (fun x => valid x.1 x.2) (encProd enc encBits) encBool)
+    (hH : ComputableInPolyTime (fun x => H x.1 x.2.1 x.2.2)
+      (encKeyedWordInput enc) encBits)
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
+    IsOraclePPTOn enc encBool (fun input =>
+      hashThenPRFWordReductionAt (keyLen input) (outLen input) (valid input) (H input)
+        (A input)) := by
+  have hrun : IsOraclePPTOn (encProd enc encBits) encBool (fun x => ProbOracleComp.simulate
+      (precomposeFunctionOracleQuery (valid x.1) (H x.1 x.2) (List.take (outLen x.1)))
+      (A x.1)) :=
+    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
+      (by realize_ppt)
+      (IsOraclePPTOn.ite (by realize_ppt)
+        (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)) (by realize_ppt))
+  realize_ppt [hashThenPRFWordReductionAt]
+
+/-- Strict oracle-PPT certification for the version scheduled by security level. -/
 theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
     {valid : ℕ → List Bool → Bool} {H : ℕ → List Bool → List Bool → List Bool}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
@@ -137,15 +178,11 @@ theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
       (encKeyedInput encBits) encBits)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (hashThenPRFWordReduction keyLen outLen valid H A) := by
-  have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
-      (fun p => ProbOracleComp.simulate
-        (precomposeFunctionOracleQuery (valid p.1.1) (H p.1.1 p.2) (List.take (outLen p.1.1)))
-        (A p.1.1 p.1.2)) :=
-    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
-      (by realize_ppt)
-      (IsOraclePPTOn.ite (by realize_ppt)
-        (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)) (by realize_ppt))
-  realize_ppt [hashThenPRFWordReduction]
+  have hlevel := ComputableInPolyTime.fst encUnary encBits
+  have hc := isOraclePPTOn_hashThenPRFWordReductionOn (hkeyLen.comp hlevel) (houtLen.comp hlevel)
+    (valid := fun x => valid x.1) (H := fun x => H x.1)
+    (by realize_ppt) (by realize_ppt) hA.on
+  exact hc.isOraclePPT
 
 /-- The word real game for (7.18) in [BonehShoup2023], v0.6, §7.3, printed pp. 262–264.
 Sample independent uniform hash and PRF keys, giving empty replies to invalid requests. -/
@@ -168,7 +205,30 @@ theorem computableInPolyTime_hashThenPRFWord
       (encProd encUnary (encProd (encProd encBits encBits) encBits)) encBits := by
   realize_ppt [hashThenPRF]
 
-private theorem run_hashThenPRFWordReduction_capped (keyLen outLen : ℕ → ℕ)
+/-- Running the reduction samples one key, forwards guarded hash queries and
+returns the specified prefix of each challenger reply. -/
+theorem run_hashThenPRFWordReductionAt (keyLen outLen : ℕ)
+    (valid : List Bool → Bool) (H : List Bool → List Bool → List Bool)
+    (A : FunctionOracleComp Unit Bool)
+    (oracle : Unit × List Bool → ProbComp (List Bool)) :
+    (hashThenPRFWordReductionAt keyLen outLen valid H A).run oracle = (do
+      let hashKey ← BitString.sampleList keyLen
+      A.run fun request =>
+        if valid request.2 then
+          List.take outLen <$> oracle ((), H hashKey request.2)
+        else pure []) := by
+  simp only [hashThenPRFWordReductionAt, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbOracleComp.run_simulate]
+  congr 1 with hashKey
+  apply congrArg (A.run)
+  funext request
+  unfold precomposeFunctionOracleQuery
+  split_ifs
+  · simp only [ProbOracleComp.run_map, ProbOracleComp.run_query]
+  · exact ProbOracleComp.run_pure _ _
+
+/-- The execution law specialized to parameters scheduled by security level. -/
+theorem run_hashThenPRFWordReduction_capped (keyLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (A : OracleDistinguisher) (n : ℕ) (aux : List Bool)
     (oracle : Unit × List Bool → ProbComp (List Bool)) :
@@ -176,16 +236,8 @@ private theorem run_hashThenPRFWordReduction_capped (keyLen outLen : ℕ → ℕ
       let hashKey ← BitString.sampleList (keyLen n)
       (A n aux).run fun request =>
         if valid n request.2 then List.take (outLen n) <$> oracle ((), H n hashKey request.2)
-        else pure []) := by
-  simp only [hashThenPRFWordReduction, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbOracleComp.run_simulate]
-  congr 1 with hashKey
-  apply congrArg ((A n aux).run)
-  funext request
-  unfold precomposeFunctionOracleQuery
-  split_ifs
-  · simp only [ProbOracleComp.run_map, ProbOracleComp.run_query]
-  · exact ProbOracleComp.run_pure _ _
+        else pure []) :=
+  run_hashThenPRFWordReductionAt (keyLen n) (outLen n) (valid n) (H n) (A n aux) oracle
 
 /-- The word reduction observes only the capped prefix of each real PRF reply.
 Capping the keyed evaluator before running the reduction preserves the experiment. -/
