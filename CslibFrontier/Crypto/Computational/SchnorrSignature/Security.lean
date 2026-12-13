@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
@@ -172,101 +169,51 @@ section Law
 
 variable {F}
 
-/-- A query named by the typed forking algorithm was answered with the forgery's challenge. -/
-private theorem forkingAlgorithm_challenge {m q : ℕ} (d : F.Desc)
-    (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
-    (s : F.Carrier d × A.Coins × List (List Bool × BitString m × List Bool))
-    (answers : Fin q → BitString m) (default : BitString m) {j : Fin q}
-    (hj : (OracleComp.forkingAlgorithm default q (FiatShamir.forkingProgram
-      (encProd encBits encBits) (F.schnorrWordSigma d m) A) s answers).1 = some j) :
-    (OracleComp.forkingAlgorithm default q (FiatShamir.forkingProgram
-      (encProd encBits encBits) (F.schnorrWordSigma d m) A) s answers).2.1.2.challenge =
-      answers j := by
-  obtain ⟨y, coins, transcripts⟩ := s
-  simp only [OracleComp.forkingAlgorithm] at hj ⊢
-  generalize hrun : OracleComp.runWithAnswers default (FiatShamir.forkingProgram
-    (encProd encBits encBits) (F.schnorrWordSigma d m) A (y, coins, transcripts))
-    (List.ofFn answers) = run at hj ⊢
-  obtain ⟨⟨position, outcome⟩, queries⟩ := run
-  obtain ⟨hposition, -⟩ := OracleComp.validIndex_eq_some hj
-  have h := (ForkingReduction.runWithAnswers_program default
-    (FiatShamir.signer (Z := List Bool) (encProd encBits encBits))
-    (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d m) y)
-    (FiatShamir.rejectsProgrammed (encProd encBits encBits) _ y) (A.forge y coins) transcripts
-    (List.ofFn answers) hrun).2 j hposition
-  rw [← h.2.1, List.getD_ofFn]
-
-private theorem forkRunWords_eq {q m : ℕ}
-    (r : Option (Fin q) × ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool)
-      (BitString m) (List Bool)) × List (List Bool))) :
+private theorem forkRunWords_eq {q m : ℕ} {M T Z Query : Type}
+    (r : Option (Fin q) ×
+      ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) × List Query)) :
     forkRunWords r = (forkIndexCode r.1, List.ofFn r.2.1.2.challenge, r.2.1.2.response) := by
   obtain ⟨_, ⟨_, _⟩, _⟩ := r
   rfl
 
-/-- The second pass's answers are the two banks spliced at the index that the first pass names. -/
-private theorem take_append_drop_forkRunWords {q m : ℕ}
-    (r : Option (Fin (q + 1)) × ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool)
-      (BitString m) (List Bool)) × List (List Bool)))
-    (answers answers' : Fin (q + 1) → BitString m) :
-    ((List.ofFn answers).map List.ofFn).take ((forkRunWords r).1 - 1) ++
-        ((List.ofFn answers').map List.ofFn).drop ((forkRunWords r).1 - 1) =
-      (List.ofFn (Probability.Forking.splice (r.1.getD 0) answers answers')).map List.ofFn := by
-  obtain ⟨index, _, _⟩ := r
-  rw [Probability.Forking.ofFn_splice, List.map_append, List.map_take, List.map_drop]
-  cases index <;> simp [forkRunWords, forkIndexCode]
-
-/-- Two-pass native-to-typed equivalence at fixed `(tape, transcripts, answers, answers')`: for
-any pass agreeing with `eval_schnorrForkPass_of_raw`, splicing at the first pass's returned index
-and reading `schnorrForkOutput` as a scalar agrees pointwise with `Probability.Forking.onTapes` of
-`FiatShamir.forkingProgram`. -/
-theorem eval_schnorrTwoPassFork_of_pass {m B : ℕ} (d : F.Desc)
-    (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
-    (u : F.Carrier d) (tape : A.Coins)
-    (transcripts : Fin (B + B) → List Bool × BitString m × List Bool)
-    (answers answers' : Fin (B + 1) → BitString m)
+/-- Two-pass native-to-typed equivalence at fixed `(s, answers, answers')`: for any deterministic
+forking algorithm `alg` and any native pass whose evaluation on `(List.ofFn ans).map List.ofFn` is
+`forkRunWords (alg s ans)`, splicing at the first pass's returned index and reading
+`schnorrForkOutput` as a scalar agrees pointwise with `Probability.Forking.onTapes alg` followed by
+`extractNat`. -/
+theorem eval_schnorrTwoPassFork_of_pass {m B : ℕ} {Coins M T Query : Type} (d : F.Desc)
+    (alg : Coins → (Fin (B + 1) → BitString m) →
+      Option (Fin (B + 1)) ×
+        ((Option ℕ × ForkingReduction.Outcome M T (BitString m) (List Bool)) × List Query))
+    (s : Coins) (answers answers' : Fin (B + 1) → BitString m)
     (pass : List (List Bool) → ProbComp (ℕ × List Bool × List Bool))
     (hpass : ∀ ans : Fin (B + 1) → BitString m,
-      ProbComp.eval (pass ((List.ofFn ans).map List.ofFn)) =
-        PMF.pure (forkRunWords (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m))
-          (B + 1) (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m) A)
-          (u, tape, List.ofFn transcripts) ans))) :
+      ProbComp.eval (pass ((List.ofFn ans).map List.ofFn)) = PMF.pure (forkRunWords (alg s ans))) :
     ((ProbComp.eval (pass ((List.ofFn answers).map List.ofFn))).bind fun first =>
       (ProbComp.eval (pass (((List.ofFn answers).map List.ofFn).take (first.1 - 1) ++
         ((List.ofFn answers').map List.ofFn).drop (first.1 - 1)))).bind fun second =>
       PMF.pure (ofBits (F.schnorrForkOutput d ((List.ofFn answers).map List.ofFn)
         ((List.ofFn answers').map List.ofFn) first second) : ZMod (F.order d))) =
-      PMF.pure (match Probability.Forking.onTapes (OracleComp.forkingAlgorithm
-          (Classical.arbitrary (BitString m)) (B + 1)
-          (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m) A))
-          (u, tape, List.ofFn transcripts) answers answers' with
+      PMF.pure (match Probability.Forking.onTapes alg s answers answers' with
         | none => 0
         | some (_, ((_, outcome), _), ((_, outcome'), _)) =>
-          F.schnorrWordExtract d u outcome.commitment outcome.challenge outcome.response
-            outcome'.challenge outcome'.response) := by
-  let prog := FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m) A
-  let dflt := Classical.arbitrary (BitString m)
+          extractNat (F.order d) (ofBits (List.ofFn outcome.challenge)) (ofBits outcome.response)
+            (ofBits (List.ofFn outcome'.challenge)) (ofBits outcome'.response)) := by
   rw [hpass answers, PMF.pure_bind, take_append_drop_forkRunWords, hpass _, PMF.pure_bind]
   congr 1
   simp only [Probability.Forking.onTapes, forkRunWords_eq, schnorrForkOutput]
-  rcases hidx : (OracleComp.forkingAlgorithm dflt (B + 1) prog
-      (u, tape, List.ofFn transcripts) answers).1 with _ | j
+  rcases hidx : (alg s answers).1 with _ | j
   · simp [forkIndexCode, ofBits]
-  · have hc₁ := forkingAlgorithm_challenge d A (u, tape, List.ofFn transcripts) answers dflt
-      (j := j) hidx
-    have hget (a : Fin (B + 1) → BitString m) :
+  · have hget (a : Fin (B + 1) → BitString m) :
         ((List.ofFn a).map List.ofFn).getD (forkIndexCode (some j) - 1) [] = List.ofFn (a j) := by
       simp only [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD,
         List.getElem?_map, List.getElem?_ofFn, j.isLt, dite_true, Option.map_some,
         Option.getD_some]
     simp only [Option.getD_some, hget]
-    rcases hidx₂ : (OracleComp.forkingAlgorithm dflt (B + 1) prog (u, tape, List.ofFn transcripts)
-        (Probability.Forking.splice j answers answers')).1 with _ | j'
+    rcases hidx₂ : (alg s (Probability.Forking.splice j answers answers')).1 with _ | j'
     · simp [forkIndexCode, ofBits]
     · by_cases hcond : j' = j ∧ answers j ≠ answers' j
       · obtain ⟨rfl, hne⟩ := hcond
-        have hc₂ := forkingAlgorithm_challenge d A (u, tape, List.ofFn transcripts)
-          (Probability.Forking.splice j' answers answers') dflt (j := j') hidx₂
-        simp only [Probability.Forking.splice, lt_irrefl, ↓reduceIte] at hc₂
         have hne' : List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
           fun h => hne (List.ofFn_injective h)
         have hlhs : forkIndexCode (some j') ≠ 0 ∧ forkIndexCode (some j') =
@@ -274,9 +221,6 @@ theorem eval_schnorrTwoPassFork_of_pass {m B : ℕ} (d : F.Desc)
           ⟨by simp [forkIndexCode], rfl, hne'⟩
         rw [ite_eq_left_of_eq_true _ _ (eq_true hlhs),
           ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, hne⟩), ofBits_bits]
-        dsimp only
-        rw [hc₁, hc₂]
-        rfl
       · have hl : ¬(forkIndexCode (some j) ≠ 0 ∧ forkIndexCode (some j') =
             forkIndexCode (some j) ∧ List.ofFn (answers j) ≠ List.ofFn (answers' j)) :=
           fun ⟨_, h₂, h₃⟩ =>
@@ -306,8 +250,12 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
   refine congrArg _ (funext fun tape => congrArg _ (funext fun transcripts =>
     congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_))))
   rw [eval_schnorrTwoPassFork_of_pass d
-    (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n)) c e keyC keyD n))
-    u tape transcripts answers answers'
+    (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
+      (savedCoinBudget c e keyC keyD n + 1)
+      (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+        (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n))
+          c e keyC keyD n))))
+    (u, tape, List.ofFn transcripts) answers answers'
     (fun bank : List (List Bool) => F.schnorrForkPass machine c e keyC keyD d
       ⟨n, F.encode d u, tape, ⟨(List.ofFn transcripts).map transcriptWords, bank⟩⟩)
     (fun ans => eval_schnorrForkPass F machine c e keyC keyD n d u tape

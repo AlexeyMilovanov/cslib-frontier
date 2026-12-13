@@ -11,13 +11,9 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 
 /-!
 # One native pass of the Schnorr forking reduction
@@ -52,13 +48,15 @@ theorem are separate steps (#2568).
 
 ## Main definitions
 
-* `SchnorrForkEntry`, `SchnorrForkState`, `SchnorrForkBanks`, `SchnorrForkPassInput`: the table
-  entries, state, banks and input of a native pass, with `enc_structure` encodings.
+* `SchnorrForkEntry`, `SchnorrForkState`, `SchnorrForkBanks`, `SchnorrForkPassInput`,
+  `encSchnorrForkPassOutput`: the table entries, state, banks, input, and output encoding of a
+  native pass, with `enc_structure` encodings.
 * `SchnorrTypedState`, `schnorrTypedRawStep`, `schnorrForkHandler`: typed-to-raw adapter state and
   step handlers.
 * `ForkInvariant`: invariant bounding table challenge lengths by the encoded banks.
 * `schnorrForkStep`: one call of a native pass.
 * `schnorrForkRun`: the guarded replay run against `schnorrForkStep`.
+* `schnorrForkResolve`: shared table lookup, Schnorr verification, and tag-validity tail.
 * `schnorrForkFinish`: the final check.
 * `schnorrForkPass`: one native pass.
 * `forkIndexCode`, `forkRunWords`: the native code of a named fork index and the words a pass
@@ -66,11 +64,14 @@ theorem are separate steps (#2568).
 
 ## Main results
 
-* `computableInPolyTime_schnorrForkStep`, `computableInPolyTime_schnorrForkFinish`: the step and
-  the final check run in polynomial time.
+* `computableInPolyTime_schnorrForkStep`, `computableInPolyTime_schnorrForkResolve`,
+  `computableInPolyTime_schnorrForkFinish`: the step, shared resolver, and final check run in
+  polynomial time.
 * `isPPTOn_schnorrForkRun`, `isPPTOn_schnorrForkPass`: the run and the pass are strict PPT in
   their full inputs, for every replay machine.
 * `forkInvariant_schnorrForkStep`: step-wise invariant preservation and length growth bounds.
+* `forkIndexCode_validIndex`, `take_append_drop_forkRunWords`: native-tag characterization of
+  `OracleComp.validIndex` and bank-splicing identity for `forkRunWords`.
 * `eval_schnorrForkPass`: the pass agrees exactly with the typed forking program.
 * `eval_schnorrForkPass_of_raw`: generic native-to-typed agreement for any raw query-bounded
   forger program.
@@ -382,10 +383,29 @@ theorem isPPTOn_schnorrForkRun {k : ℕ} {Control : Type} [Finite Control]
 
 variable (F : PrimeOrderGroupFamily)
 
+/-- The encoding of a native forking pass output `(index, challenge, response)`: the `1`-based
+query tag in unary, followed by the challenge and response words. -/
+abbrev encSchnorrForkPassOutput : ℕ × List Bool × List Bool ↪ List Bool :=
+  encProd encUnary (encProd encBits encBits)
+
+/-- Resolve the final check of a native Schnorr forking pass at hash point `point`, commitment
+`t`, response `z`, and freshness flag `fresh`: look up `point` in `state.table` (falling back to
+`answers.getD state.count []`), check `encodeSchnorrVerify d pk t challenge z && fresh`, and
+return the winning `1`-based query tag (or `0`), the challenge word, and `z`. -/
+@[expose] def schnorrForkResolve (d : F.Desc) (pk : List Bool) (answers : List (List Bool))
+    (point t z : List Bool) (fresh : Bool) (state : SchnorrForkState) :
+    ℕ × List Bool × List Bool :=
+  let (challenge, tag, queries) :=
+    (state.table.find? (fun entry => entry.point == point)).elim
+      (answers.getD state.count [], state.count + 1, state.count + 1)
+      fun entry => (entry.challenge, entry.tag, state.count)
+  let won := F.encodeSchnorrVerify d pk t challenge z && fresh
+  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, z)
+
 /-- The final check of a native pass on the forger's output `(msg, sig)`. The signature word is
 decoded to `(t, z)` with the existing total pair decoder. The challenge of the point `(msg, t)` is
 the table's, or else the next unused answer, which then counts as the pass's last own query. The
-forgery wins when `schnorrSigVerifyBits` accepts and `msg` was never signed.
+forgery wins when `encodeSchnorrVerify` accepts and `msg` was never signed.
 
 The result is the named index, the challenge word and the response word. The index is `j + 1`
 when the forgery wins and its point is the pass's own query number `j`, with `j` below both the
@@ -395,117 +415,39 @@ applied to `ForkingReduction.verdict`. -/
     (out : (List Bool × List Bool) × SchnorrForkState) : ℕ × List Bool × List Bool :=
   let ((msg, sig), state) := out
   let (t, z) := (Decoder.bits.pair Decoder.bits).decode sig
-  let point := encProd encBits encBits (msg, t)
-  let (challenge, tag, queries) :=
-    (state.table.find? (fun entry => entry.point == point)).elim
-      (answers.getD state.count [], state.count + 1, state.count + 1)
-      fun entry => (entry.challenge, entry.tag, state.count)
-  let won := F.schnorrSigVerifyBits (d, pk, [], (t, z), challenge) && !state.log.contains msg
-  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, z)
+  F.schnorrForkResolve d pk answers (encProd encBits encBits (msg, t)) t z
+    (!state.log.contains msg) state
 
-/-- The input of `schnorrForkFinish`. -/
-private abbrev FinishInput (F : PrimeOrderGroupFamily) :=
-  (F.Desc × List Bool × List (List Bool)) × ((List Bool × List Bool) × SchnorrForkState)
-
-/-- The challenge, tag and own-query count of the final check, in projection form. -/
-private def forkFinishLookup (x : FinishInput F) : List Bool × ℕ × ℕ :=
-  (x.2.2.table.find? (fun entry => entry.point ==
-      encProd encBits encBits (x.2.1.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1))).elim
-    (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1)
-    fun entry => (entry.challenge, entry.tag, x.2.2.count)
-
-/-- `schnorrForkFinish` after the lookup, in projection form. -/
-private def forkFinishFrom (p : FinishInput F × (List Bool × ℕ × ℕ)) :
-    ℕ × List Bool × List Bool :=
-  (if (F.schnorrSigVerifyBits (p.1.1.1, p.1.1.2.1, [],
-        (Decoder.bits.pair Decoder.bits).decode p.1.2.1.2, p.2.1) &&
-      !p.1.2.2.log.contains p.1.2.1.1) && decide (0 < p.2.2.1) &&
-      decide (p.2.2.1 ≤ p.1.1.2.2.length) && decide (p.2.2.1 ≤ p.2.2.2) then p.2.2.1 else 0,
-    p.2.1, ((Decoder.bits.pair Decoder.bits).decode p.1.2.1.2).2)
-
-private theorem schnorrForkFinish_eq_proj (x : FinishInput F) :
-    F.schnorrForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2 =
-      forkFinishFrom F (x, forkFinishLookup F x) := by
-  obtain ⟨⟨d, pk, answers⟩, ⟨msg, sig⟩, state⟩ := x
-  rfl
-
-private abbrev encFinishInput : FinishInput F ↪ List Bool :=
-  encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-    (encProd (encProd encBits encBits) encSchnorrForkState)
-
-/-- `computableInPolyTime_schnorrForkFinish` in projection form. -/
-private theorem computableInPolyTime_schnorrForkFinish_proj :
+/-- The shared final resolver `schnorrForkResolve` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_schnorrForkResolve :
     ComputableInPolyTime
-      (fun x : FinishInput F => F.schnorrForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2)
-      (encFinishInput F) (encProd encUnary (encProd encBits encBits)) := by
-  have h : (fun x : FinishInput F => F.schnorrForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2) =
-      fun x => forkFinishFrom F (x, forkFinishLookup F x) := funext (schnorrForkFinish_eq_proj F)
-  rw [h]
-  have hdecode := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  have htz : ComputableInPolyTime
-      (fun x : FinishInput F => (Decoder.bits.pair Decoder.bits).decode x.2.1.2)
-      (encFinishInput F) (encProd encBits encBits) := hdecode.comp (by fun_prop)
-  have hpoint : ComputableInPolyTime
-      (fun x : FinishInput F =>
-        encProd encBits encBits (x.2.1.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1))
-      (encFinishInput F) encBits := by
-    apply ComputableInPolyTime.encoding_comp
-    exact (show ComputableInPolyTime (fun x : FinishInput F => x.2.1.1)
-      (encFinishInput F) encBits by fun_prop).prod htz.fst'
-  have htable : ComputableInPolyTime (fun x : FinishInput F => x.2.2.table) (encFinishInput F)
-      (encList encSchnorrForkEntry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : FinishInput F × SchnorrForkEntry => p.2.point ==
-        encProd encBits encBits (p.1.2.1.1, ((Decoder.bits.pair Decoder.bits).decode p.1.2.1.2).1))
-      (encProd (encFinishInput F) encSchnorrForkEntry) encBool := by
-    have hfst : ComputableInPolyTime
-        (fun p : FinishInput F × SchnorrForkEntry => p.1)
-        (encProd (encFinishInput F) encSchnorrForkEntry)
-        (encFinishInput F) := by fun_prop
-    exact (show ComputableInPolyTime (fun p : FinishInput F × SchnorrForkEntry =>
-      p.2.point) _ encBits by fun_prop).beq (hpoint.comp hfst)
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : SchnorrForkEntry) => entry.point ==
-      encProd encBits encBits (x.2.1.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1))
-    htable htest
-  have hanswers : ComputableInPolyTime (fun x : FinishInput F => x.1.2.2)
-      (encFinishInput F) (encList encBits) := by fun_prop
-  have hcount : ComputableInPolyTime (fun x : FinishInput F => x.2.2.count)
-      (encFinishInput F) encUnary := by fun_prop
-  have hfresh := ComputableInPolyTime.listGetDWithInput hanswers hcount []
-  have hmiss : ComputableInPolyTime
-      (fun x : FinishInput F => (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1,
-        x.2.2.count + 1)) (encFinishInput F) (encProd encBits (encProd encUnary encUnary)) := by
-    fun_prop
-  have hhit : ComputableInPolyTime
-      (fun p : FinishInput F × SchnorrForkEntry => (p.2.challenge, p.2.tag, p.1.2.2.count))
-      (encProd (encFinishInput F) encSchnorrForkEntry)
-      (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  have hlookup : ComputableInPolyTime (forkFinishLookup F) (encFinishInput F)
-      (encProd encBits (encProd encUnary encUnary)) := by
-    unfold forkFinishLookup
-    exact ComputableInPolyTime.optionElimWithInput hfind hmiss
-      (body := fun x entry => (entry.challenge, entry.tag, x.2.2.count)) hhit
-  let encP := encProd (encFinishInput F) (encProd encBits (encProd encUnary encUnary))
-  have htzP : ComputableInPolyTime
-      (fun p : FinishInput F × (List Bool × ℕ × ℕ) =>
-        (Decoder.bits.pair Decoder.bits).decode p.1.2.1.2) encP (encProd encBits encBits) :=
-    hdecode.comp (by fun_prop)
-  have hfrom : ComputableInPolyTime (forkFinishFrom F) encP
-      (encProd encUnary (encProd encBits encBits)) := by
-    unfold forkFinishFrom
-    fun_prop
-  have hid : ComputableInPolyTime (fun x : FinishInput F => x) (encFinishInput F)
-      (encFinishInput F) := by fun_prop
-  exact hfrom.comp (hid.prod hlookup)
+      (fun (d, pk, answers, point, t, z, fresh, state) =>
+        F.schnorrForkResolve d pk answers point t z fresh state)
+      (encProd F.encDesc (encProd encBits (encProd (encList encBits)
+        (encProd encBits (encProd encBits (encProd encBits
+          (encProd encBool encSchnorrForkState)))))))
+      encSchnorrForkPassOutput := by
+  have hverify : ComputableInPolyTime
+      (fun (d, pk, t, c, z) => F.encodeSchnorrVerify d pk t c z)
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+      encBool :=
+    F.computableInPolyTime_schnorrSigVerifyBits.comp
+      (show ComputableInPolyTime (fun (d, pk, t, c, z) =>
+        (d, pk, ([] : List Bool), (t, z), c)) _ _ by fun_prop)
+  unfold schnorrForkResolve
+  realize_ppt
 
 /-- The final check of a native pass is computable in polynomial time. -/
 theorem computableInPolyTime_schnorrForkFinish :
     ComputableInPolyTime (fun ((d, pk, answers), out) => F.schnorrForkFinish d pk answers out)
       (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
         (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encProd encUnary (encProd encBits encBits)) :=
-  computableInPolyTime_schnorrForkFinish_proj F
+      encSchnorrForkPassOutput := by
+  have hdecode := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  have hres := F.computableInPolyTime_schnorrForkResolve
+  unfold schnorrForkFinish
+  realize_ppt
 
 /-- **One native pass of the Schnorr forking reduction**: run the forger's guarded saved-coin
 replay against `schnorrForkStep`, then make the final check `schnorrForkFinish`. -/
@@ -519,19 +461,12 @@ replay against `schnorrForkStep`, then make the final check `schnorrForkFinish`.
 security parameter, public-key word, saved tape and both banks. -/
 theorem isPPTOn_schnorrForkPass {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn (encProd F.encDesc encSchnorrForkPassInput) (encProd encUnary (encProd encBits encBits))
+    IsPPTOn (encProd F.encDesc encSchnorrForkPassInput) encSchnorrForkPassOutput
       (fun (d, input) => F.schnorrForkPass machine c e keyC keyD d input) := by
-  have hrun := (isPPTOn_schnorrForkRun machine c e keyC keyD).preprocess
-    (input := encProd F.encDesc encSchnorrForkPassInput)
-    (prepare := fun x : F.Desc × SchnorrForkPassInput => x.2) (by fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (F.Desc × SchnorrForkPassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
-        ((p.1.1, p.1.2.publicKey, p.1.2.banks.answers), p.2))
-      (encProd (encProd F.encDesc encSchnorrForkPassInput)
-        (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encFinishInput F) := by fun_prop
-  exact (hrun.map_with ((computableInPolyTime_schnorrForkFinish_proj F).comp hprep)).congr
-    fun _ => rfl
+  have hrun := isPPTOn_schnorrForkRun machine c e keyC keyD
+  have hfin := F.computableInPolyTime_schnorrForkFinish
+  unfold schnorrForkPass
+  realize_ppt
 
 /-! ### Agreement with the typed forking program -/
 
@@ -756,8 +691,20 @@ named index, the forgery's challenge as a word, and its response. -/
       ℕ × List Bool × Z
   | (index, (_, outcome), _) => (forkIndexCode index, List.ofFn outcome.challenge, outcome.response)
 
+/-- The second pass's answers are the two banks spliced at the index that the first pass names. -/
+theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
+    (r : Option (Fin (q + 1)) ×
+      ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) × List Query))
+    (answers answers' : Fin (q + 1) → BitString m) :
+    ((List.ofFn answers).map List.ofFn).take ((forkRunWords r).1 - 1) ++
+        ((List.ofFn answers').map List.ofFn).drop ((forkRunWords r).1 - 1) =
+      (List.ofFn (Probability.Forking.splice (r.1.getD 0) answers answers')).map List.ofFn := by
+  obtain ⟨index, _, _⟩ := r
+  rw [Probability.Forking.ofFn_splice, List.map_append, List.map_take, List.map_drop]
+  cases index <;> simp [forkRunWords, forkIndexCode]
+
 /-- The code of a valid named index, as the native final check computes it. -/
-private theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
+theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
     forkIndexCode (OracleComp.validIndex q count (if won = true then some j else none)) =
       if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) && decide (j + 1 ≤ count)) = true
       then j + 1 else 0 := by
@@ -791,7 +738,7 @@ private theorem schnorrForkFinish_nativeState (d : F.Desc)
   generalize htz : (Decoder.bits.pair Decoder.bits).decode sig = tz
   obtain ⟨t, z⟩ := tz
   have hfind := find?_nativeTable st.table (encProd encBits encBits (msg, t))
-  simp only [schnorrForkFinish, htz, nativeState]
+  simp only [schnorrForkFinish, schnorrForkResolve, htz, nativeState]
   cases hlookup : @List.lookup _ _ instBEqOfDecidableEq (encProd encBits encBits (msg, t))
       st.table with
   | some entry =>
@@ -804,8 +751,7 @@ private theorem schnorrForkFinish_nativeState (d : F.Desc)
       simp only [ForkingReduction.finish, FiatShamir.check, hlookup]
     simp only [hfind, Option.map_some, Option.elim_some, nativeEntry, hrun,
       OracleComp.runWithAnswers_pure, List.append_nil]
-    simp only [ForkingReduction.verdict, FiatShamir.check, schnorrWordSigma, schnorrSigVerifyBits,
-      hcontains]
+    simp only [ForkingReduction.verdict, FiatShamir.check, schnorrWordSigma, hcontains]
     cases position with
     | none => simp [positionTag, forkIndexCode, OracleComp.validIndex]
     | some j =>
@@ -828,7 +774,7 @@ private theorem schnorrForkFinish_nativeState (d : F.Desc)
       simp only [ForkingReduction.finish, FiatShamir.check, hlookup]
     simp only [hfind, Option.map_none, Option.elim_none, hrun, OracleComp.runWithAnswers_map_query,
       hnext, hget]
-    simp only [ForkingReduction.verdict, FiatShamir.check, schnorrWordSigma, schnorrSigVerifyBits,
+    simp only [ForkingReduction.verdict, FiatShamir.check, schnorrWordSigma,
       hcontains, List.length_map, List.length_append, List.length_singleton, ← hcount,
       forkIndexCode_validIndex]
 

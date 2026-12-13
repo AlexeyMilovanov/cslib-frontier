@@ -606,7 +606,7 @@ namespace FiatShamirNIZK
 /-- The final check on a candidate proof `(y, (t, z))`: its point is `(y, t)`, and it wins when
 `admissible y`, `(t, c, z)` is accepting for `y`, and `(y, t)` was not returned by a valid prove
 call. -/
-private def check [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol X Y T C Z)
+@[expose] def check [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol X Y T C Z)
     (admissible : Y → Bool) : ForkingReduction.Check Y T C Z (Y × T) (Y × T) where
   point y t := (y, t)
   accepts y t c z := admissible y && P.verify y t c z
@@ -615,15 +615,16 @@ private def check [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol X Y T C Z)
 /-- Proving without a witness, from one presampled value per call: a valid prove call on `(x, y)`
 evaluates `simEval` to a transcript `(t, c, z)`, returns `(t, z)`, programs the oracle at `(y, t)`
 with `c` and logs `(y, t)`; an invalid call returns `none`. -/
-private def signer {S : Type} (valid : X → Y → Bool) (fallback : S)
+@[expose] def signer {S : Type} (valid : X → Y → Bool) (fallback : S)
     (simEval : S → ∀ x y, valid x y = true → T × C × Z) :
     ForkingReduction.Signer (X × Y) (Option (T × Z)) (Y × T) C (Y × T) S where
   fallback := fallback
-  step s q :=
-    if hv : valid q.1 q.2 = true then
-      let v := simEval s q.1 q.2 hv
-      (some (v.1, v.2.2), some ((q.2, v.1), v.2.1, (q.2, v.1)))
-    else (none, none)
+  step s
+    | (x, y) =>
+      if hv : valid x y = true then
+        let (t, c, z) := simEval s x y hv
+        (some (t, z), some ((y, t), c, (y, t)))
+      else (none, none)
 
 /-- A candidate at a point programmed by a valid prove call is not fresh once that call's pair is
 logged. -/
@@ -631,15 +632,16 @@ private theorem rejectsProgrammed [DecidableEq Y] [DecidableEq T] {S W : Type}
     (P : SigmaProtocol W Y T C Z) (valid : X → Y → Bool) (fallback : S)
     (simEval : S → ∀ x y, valid x y = true → T × C × Z) (admissible : Y → Bool) :
     ForkingReduction.RejectsProgrammed (signer valid fallback simEval) (check P admissible) := by
-  rintro s q _ c l hr y t log (rfl : (y, t) = _) hl
+  rintro s ⟨x, y⟩ _ c l hr y' t log (rfl : (y', t) = _) hl
   simp only [signer] at hr
   split_ifs at hr with hv
+  rcases simEval s x y hv with ⟨t₁, c₁, z₁⟩
   obtain ⟨h1, -, rfl⟩ := Prod.mk.inj (Option.some.inj hr)
   simp [check, ← h1, hl]
 
 /-- The signer of the plain proof-of-knowledge experiment, which has no prove calls. -/
-private abbrev plainSigner : ForkingReduction.Signer (Empty × Y) (Option (T × Z)) (Y × T) C (Y × T)
-    Unit :=
+abbrev plainSigner :
+    ForkingReduction.Signer (Empty × Y) (Option (T × Z)) (Y × T) C (Y × T) Unit :=
   signer (fun e _ => e.elim) () (fun _ e => e.elim)
 
 end FiatShamirNIZK
@@ -669,7 +671,7 @@ shared cache. -/
 
 /-- Lift a plain `NIZKHashSpec` prover run on statement `y` into `NIZKDistinguisherSpec` with an
 empty prove-query domain. -/
-private def liftPlainProve (y : Y) (prog : OracleComp (NIZKHashSpec Y T C) (T × Z)) :
+@[expose] def liftPlainProve (y : Y) (prog : OracleComp (NIZKHashSpec Y T C) (T × Z)) :
     OracleComp (NIZKDistinguisherSpec Empty Y T C Z) (Y × (T × Z)) :=
   (fun prf => (y, prf)) <$>
     interpret (fun yt =>
@@ -683,7 +685,7 @@ private theorem isCostBounded_liftPlainProve {y : Y}
   exact .liftBind (Sum.inr yt : (Empty × Y) ⊕ (Y × T)) _ 0 fun _ => .pure _ 0
 
 /-- Plain ROM forking program for `A` on statement `y`. -/
-private def plainForkingProg [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol X Y T C Z)
+@[expose] def plainForkingProg [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol X Y T C Z)
     (A : NIZKProver Y T C Z) (y : Y) (s : A.Coins) :
     OracleComp (NIZKHashSpec Y T C) (Option ℕ × ForkingReduction.Outcome Y T C Z) :=
   ForkingReduction.program FiatShamirNIZK.plainSigner
@@ -693,7 +695,7 @@ private def plainForkingProg [DecidableEq Y] [DecidableEq T] (P : SigmaProtocol 
 [BellareNeven2006], Lemma 1 (no efficiency certificate; `#5293`): fork `A` across its at most
 `Qro + 1` hash queries on statement `y` and apply `extract` to the two accepting transcripts when
 the fork succeeds. -/
-noncomputable def fiatShamirNIZKExtract [DecidableEq Y] [DecidableEq T] [Fintype C]
+@[expose] noncomputable def fiatShamirNIZKExtract [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] [DecidableEq C] {W : Type}
     (P : SigmaProtocol X Y T C Z) (extract : Y → T → C → Z → C → Z → W)
     (A : NIZKProver Y T C Z) (Qro : ℕ) (y : Y) : PMF (Option W) :=
@@ -798,30 +800,28 @@ theorem succProbability_fiatShamirNIZKPokGame_le [DecidableEq Y] [DecidableEq T]
   push_cast at h ⊢
   linarith [ENNReal.toReal_zero]
 
-/-- Concrete extraction bound against a key generator (`oneWayGame` form), a step like
-`succProbability_fiatShamirNIZKPokGame_le`, with no efficiency claim for the extractor (#5293):
-averaging over `(x, y) ← keyGen`, a cheating prover making at most `Qro` hash calls yields a
-`oneWayGame` adversary via `fiatShamirNIZKExtract`. -/
+/-- Concrete extraction bound against a key generator (`oneWayGame` form) with an explicit
+fallback value on failed forks, a step like `succProbability_fiatShamirNIZKPokGame_le`, with no
+efficiency claim for the extractor (#5293): averaging over `(x, y) ← keyGen`, a cheating prover
+making at most `Qro` hash calls yields a `oneWayGame` adversary via `fiatShamirNIZKExtract`. -/
 theorem succProbability_fiatShamirNIZKPokKeyGen_le [DecidableEq Y] [DecidableEq T] [Fintype C]
-    [Nonempty C] [DecidableEq C] [Nonempty X] {P : SigmaProtocol X Y T C Z}
+    [Nonempty C] [DecidableEq C] {P : SigmaProtocol X Y T C Z}
     {keyGen : PMF (X × Y)} {R : X → Y → Prop} [∀ x y, Decidable (R x y)]
     {extract : Y → T → C → Z → C → Z → X}
     (hsound : P.SpecialSoundOn keyGen R extract)
-    (A : NIZKProver Y T C Z) {Qro : ℕ}
+    (fallback : X) (A : NIZKProver Y T C Z) {Qro : ℕ}
     (hQro : ∀ y s, IsQueryBounded (A.prove y s) Qro) :
     (Game.succProbability (keyGen.bind fun (_, y) => fiatShamirNIZKPokGame P A y) : ℝ) ≤
       (Qro + 1) / Fintype.card C +
         √((Qro + 1) * Game.succProbability
           (oneWayGame keyGen R fun y =>
-            (fiatShamirNIZKExtract P extract A Qro y).map
-              (fun w => w.getD (Classical.arbitrary X)))) := by
+            (fiatShamirNIZKExtract P extract A Qro y).map (fun w => w.getD fallback))) := by
   set first : PMF ((X × Y) × A.Coins) :=
     keyGen.bind fun key => A.coins.map fun s => (key, s)
   have hD : (Forking.fork first (forkingAlgorithm (Classical.arbitrary C) (Qro + 1)
       fun ks => plainForkingProg P A ks.1.2 ks.2)).map Option.isSome true ≤
       oneWayGame keyGen R (fun y =>
-        (fiatShamirNIZKExtract P extract A Qro y).map
-          (fun w => w.getD (Classical.arbitrary X))) true := by
+        (fiatShamirNIZKExtract P extract A Qro y).map (fun w => w.getD fallback)) true := by
     have hfork : Forking.fork first (forkingAlgorithm (Classical.arbitrary C) (Qro + 1)
         fun ks => plainForkingProg P A ks.1.2 ks.2) =
         keyGen.bind fun key => Forking.fork A.coins

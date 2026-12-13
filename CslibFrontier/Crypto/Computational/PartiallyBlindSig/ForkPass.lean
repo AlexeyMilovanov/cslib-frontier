@@ -609,20 +609,6 @@ private theorem run_interpret_handler_forge {m k : ℕ} {Control : Type}
     StateT.run_map]
   rfl
 
-private theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
-    forkIndexCode (OracleComp.validIndex q count (if won = true then some j else none)) =
-      if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) && decide (j + 1 ≤ count)) = true
-      then j + 1 else 0 := by
-  cases won
-  · simp [OracleComp.validIndex, forkIndexCode]
-  · by_cases h : j < q ∧ j < count
-    · simp [OracleComp.validIndex, forkIndexCode, h]
-    · simp only [OracleComp.validIndex, ↓reduceIte, Option.bind_some, h, ↓reduceDIte,
-        forkIndexCode, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
-      split_ifs with hcond
-      · exact False.elim (h ⟨by omega, by omega⟩)
-      · rfl
-
 private theorem pbsForkFinish_nativeState {m : ℕ} (F : PrimeOrderGroupFamily) (d : F.Desc)
     (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (answers : List (BitString m))
     (default : BitString m) (msg rawSig : List Bool) (st : TypedState F m d) (used : ℕ)

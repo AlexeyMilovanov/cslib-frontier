@@ -469,8 +469,11 @@ private theorem map_eval_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFam
   refine congrArg _ (funext fun transcripts =>
     congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
   rw [eval_schnorrTwoPassFork_of_pass d
-    (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
-      pkLen clock q n)) u tape transcripts answers answers'
+    (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
+      (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+        (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
+          pkLen clock q n))))
+    (u, tape, List.ofFn transcripts) answers answers'
     (fun bank : List (List Bool) => F.schnorrConcreteForkPass machine d
       ⟨n, clock, q, pkLen, F.encode d u, tape,
         ⟨(List.ofFn transcripts).map transcriptWords, bank⟩⟩)

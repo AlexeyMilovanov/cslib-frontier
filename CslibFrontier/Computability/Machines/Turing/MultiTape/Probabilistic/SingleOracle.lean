@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
@@ -23,7 +24,12 @@ The embedding preserves every machine step and the complete stateful interaction
 
 ## Main results
 
+* `Turing.MultiTapePTM.runConfigFrom_singleOracle`: one clocked run under any coin program
+  forwards every query on the selected channel while preserving `embedSingleConfig`.
 * `Turing.MultiTapePTM.runOracle_singleOracle`: the embedded run interprets each query on the
+  selected channel.
+* `Turing.MultiTapePTM.runConfigFromCoins_singleOracle`,
+  `Turing.MultiTapePTM.runCoins_singleOracle`: saved-coin replay forwards every query on the
   selected channel.
 -/
 
@@ -86,6 +92,44 @@ theorem embedSingleConfig_receive {input : List Symbol} (i₀ : ι)
       embedSingleConfig i₀ (cfg.receive () next answer) := by
   tm_step [Config.receive, embedSingleConfig]
 
+/-- Running `singleOracle i₀ machine` with any coin program forwards every query `((), word)` to
+`(i₀, word)` and preserves `embedSingleConfig i₀` at every step. -/
+theorem runConfigFrom_singleOracle {Query : Type} {spec : OracleSpec Query}
+    (i₀ : ι) (machine : MultiTapePTM k Symbol State Unit)
+    (coin : OracleComp spec Bool)
+    (query : ι → List Symbol → OracleComp spec (List Symbol))
+    (fuel : ℕ) {input : List Symbol}
+    (cfg : Config k Symbol State Unit input) :
+    (machine.singleOracle i₀).runConfigFrom coin query fuel (embedSingleConfig i₀ cfg) =
+      embedSingleConfig i₀ <$>
+        machine.runConfigFrom coin (fun _ word => query i₀ word) fuel cfg := by
+  refine MultiTapeMachine.runConfigFrom_map machine (machine.singleOracle i₀)
+    (fun choices => choices <$> coin) (fun choices => choices <$> coin)
+    (fun _ word => query i₀ word) query (embedSingleConfig i₀) (fun cfg => ?_) fuel cfg
+  cases hs : cfg.tapes.state with
+  | none =>
+    simp only [MultiTapeMachine.runConfigFrom, embedSingleConfig, hs, map_pure]
+  | some state =>
+    have hanswer : (fun _ : Unit => (embedSingleConfig i₀ cfg).answerSymbols i₀) =
+        cfg.answerSymbols := by
+      funext u
+      cases u
+      exact embedSingleConfig_answerSymbols i₀ cfg
+    have hch : ((embedSingleConfig i₀ cfg).channels i₀).queryBuffer =
+        (cfg.channels ()).queryBuffer := by
+      simp only [embedSingleConfig, ↓reduceIte]
+    simp only [MultiTapeMachine.runConfigFrom, embedSingleConfig_tapes, hs, bind_map_left,
+      map_bind]
+    congr 1 with bit : 1
+    simp only [singleOracle, hanswer]
+    cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+        cfg.answerSymbols bit with
+    | step action symbol move =>
+      simp only [map_pure, embedSingleConfig_step]
+    | query oracle next =>
+      cases oracle
+      simp only [hch, bind_pure_comp, Functor.map_map, embedSingleConfig_receive]
+
 /-- Running `singleOracle i₀ machine` forwards every query `((), word)` to `(i₀, word)`. -/
 theorem runOracle_singleOracle (i₀ : ι) (machine : MultiTapePTM k Symbol State Unit)
     (fuel : ℕ) (input : List Symbol) :
@@ -98,49 +142,19 @@ theorem runOracle_singleOracle (i₀ : ι) (machine : MultiTapePTM k Symbol Stat
             ProbOracleComp.query
               (spec := fun _ : ι × List Symbol => List Symbol) (i₀, q.2)))
         (machine.runOracle fuel input) := by
-  have hsim := MultiTapeMachine.runConfigFrom_map machine (machine.singleOracle i₀)
-    (fun choices => choices <$> ProbOracleComp.sample
-      (spec := fun _ : ι × List Symbol => List Symbol) (ProbComp.uniform Bool))
-    (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-    (fun _ word => ProbOracleComp.query
-      (spec := fun _ : ι × List Symbol => List Symbol) (i₀, word))
-    (fun op word => ProbOracleComp.query (op, word))
-    (embedSingleConfig i₀)
-    (fun cfg => by
-      cases hs : cfg.tapes.state with
-      | none =>
-        simp only [MultiTapeMachine.runConfigFrom, embedSingleConfig, hs, map_pure]
-      | some state =>
-        have hanswer : (fun _ : Unit => (embedSingleConfig i₀ cfg).answerSymbols i₀) =
-            cfg.answerSymbols := by
-          funext u
-          cases u
-          exact embedSingleConfig_answerSymbols i₀ cfg
-        have hch : ((embedSingleConfig i₀ cfg).channels i₀).queryBuffer =
-            (cfg.channels ()).queryBuffer := by
-          simp only [embedSingleConfig, ↓reduceIte]
-        simp only [MultiTapeMachine.runConfigFrom, embedSingleConfig_tapes, hs, bind_map_left,
-          map_bind]
-        congr 1 with bit : 1
-        simp only [singleOracle, hanswer]
-        cases htr : machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-            cfg.answerSymbols bit with
-        | step action symbol move =>
-          simp only [map_pure, embedSingleConfig_step]
-        | query oracle next =>
-          cases oracle
-          simp only [hch, bind_pure_comp, Functor.map_map, embedSingleConfig_receive])
-    fuel (machine.initialConfig input)
+  have hsim := runConfigFrom_singleOracle i₀ machine
+    (ProbOracleComp.sample (spec := fun _ : ι × List Symbol => List Symbol) (ProbComp.uniform Bool))
+    (fun op word => ProbOracleComp.query (op, word)) fuel (machine.initialConfig input)
   calc (machine.singleOracle i₀).runOracle fuel input
-      = (fun final => final.tapes.output) <$> MultiTapeMachine.runConfigFrom
-          (machine.singleOracle i₀)
-          (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
+      = (fun final => final.tapes.output) <$> (machine.singleOracle i₀).runConfigFrom
+          (ProbOracleComp.sample (spec := fun _ : ι × List Symbol => List Symbol)
+            (ProbComp.uniform Bool))
           (fun op word => ProbOracleComp.query (op, word)) fuel
           (embedSingleConfig i₀ (machine.initialConfig input)) := by
         rw [embedSingleConfig_initial]; rfl
-    _ = (fun final => final.tapes.output) <$> MultiTapeMachine.runConfigFrom machine
-          (fun choices => choices <$> ProbOracleComp.sample
-            (spec := fun _ : ι × List Symbol => List Symbol) (ProbComp.uniform Bool))
+    _ = (fun final => final.tapes.output) <$> machine.runConfigFrom
+          (ProbOracleComp.sample (spec := fun _ : ι × List Symbol => List Symbol)
+            (ProbComp.uniform Bool))
           (fun _ word => ProbOracleComp.query (i₀, word)) fuel
           (machine.initialConfig input) := by
         rw [hsim, Functor.map_map]; rfl
@@ -149,5 +163,35 @@ theorem runOracle_singleOracle (i₀ : ι) (machine : MultiTapePTM k Symbol Stat
           OracleComp.interpret_map, MultiTapeMachine.interpret_runConfigFrom,
           ProbOracleComp.interpret_sample, ProbOracleComp.interpret_query]
         rfl
+
+/-- Replaying `singleOracle i₀ machine` with saved coins forwards every query `((), word)` to
+`(i₀, word)`, preserving `embedSingleConfig i₀`. -/
+theorem runConfigFromCoins_singleOracle {Query : Type} {spec : OracleSpec Query}
+    (i₀ : ι) (machine : MultiTapePTM k Symbol State Unit)
+    (query : ι → List Symbol → OracleComp spec (List Symbol))
+    (coins : List Bool) {input : List Symbol}
+    (cfg : Config k Symbol State Unit input) :
+    (machine.singleOracle i₀).runConfigFromCoins query coins (embedSingleConfig i₀ cfg) =
+      embedSingleConfig i₀ <$>
+        machine.runConfigFromCoins (fun _ word => query i₀ word) coins cfg := by
+  induction coins generalizing cfg with
+  | nil => rfl
+  | cons bit coins ih =>
+    rw [runConfigFromCoins_cons, runConfigFrom_singleOracle, bind_map_left,
+      runConfigFromCoins_cons, map_bind]
+    congr 1 with cfg' : 1
+    exact ih cfg'
+
+/-- Replaying `singleOracle i₀ machine` from blank tapes with saved coins produces the same output
+program as replaying `machine` with queries routed through `i₀`. -/
+theorem runCoins_singleOracle {Query : Type} {spec : OracleSpec Query}
+    (i₀ : ι) (machine : MultiTapePTM k Symbol State Unit)
+    (query : ι → List Symbol → OracleComp spec (List Symbol))
+    (coins : List Bool) (input : List Symbol) :
+    (machine.singleOracle i₀).runCoins query coins input =
+      machine.runCoins (fun _ word => query i₀ word) coins input := by
+  simp only [runCoins, runFromCoins, ← embedSingleConfig_initial,
+    runConfigFromCoins_singleOracle, Functor.map_map]
+  rfl
 
 end Turing.MultiTapePTM

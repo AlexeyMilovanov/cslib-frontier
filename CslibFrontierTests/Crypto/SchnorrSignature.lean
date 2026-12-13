@@ -735,16 +735,16 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
     F.schnorrForkFinish d pk [c] (forgery F d pk msg c z, ⟨[], [], 0, 0⟩) = (1, c, z) := by
   have hdec := (Decoder.bits.pair Decoder.bits).decode_enc
     (F.schnorrRecoverCommitBits (d, pk, c, z), z)
-  simp only [forgery, schnorrForkFinish, hdec]
-  simp [schnorrSigVerifyBits_eq_decide_recover]
+  simp only [forgery, schnorrForkFinish, schnorrForkResolve, hdec]
+  simp [encodeSchnorrVerify]
 
 -- The same forgery on a signed message names nothing.
 example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
     F.schnorrForkFinish d pk [c] (forgery F d pk msg c z, ⟨[], [msg], 0, 0⟩) = (0, c, z) := by
   have hdec := (Decoder.bits.pair Decoder.bits).decode_enc
     (F.schnorrRecoverCommitBits (d, pk, c, z), z)
-  simp only [forgery, schnorrForkFinish, hdec]
-  simp [schnorrSigVerifyBits_eq_decide_recover]
+  simp only [forgery, schnorrForkFinish, schnorrForkResolve, hdec]
+  simp [encodeSchnorrVerify]
 
 -- An accepting forgery at a point programmed by a signing call (tag `0`) names nothing.
 example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
@@ -754,8 +754,8 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg c z : List Bool) :
           [], 0, 1⟩) = (0, c, z) := by
   have hdec := (Decoder.bits.pair Decoder.bits).decode_enc
     (F.schnorrRecoverCommitBits (d, pk, c, z), z)
-  simp only [forgery, schnorrForkFinish, hdec]
-  simp [schnorrSigVerifyBits_eq_decide_recover]
+  simp only [forgery, schnorrForkFinish, schnorrForkResolve, hdec]
+  simp [encodeSchnorrVerify]
 
 -- `[true, true]` is not a pair encoding, but the total pair decoder reads it as `([true], [])`.
 example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) ∧

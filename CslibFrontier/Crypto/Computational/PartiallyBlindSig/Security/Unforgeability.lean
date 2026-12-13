@@ -236,17 +236,6 @@ private theorem forkingAlgorithm_win_accepts {m q : ℕ} (d : F.Desc) (hm : 2 ^ 
   rw [← hchal, List.getD_ofFn] at hver
   exact hver
 
-private theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
-    (r : Option (Fin (q + 1)) × ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) ×
-      List Query))
-    (answers answers' : Fin (q + 1) → BitString m) :
-    ((List.ofFn answers).map List.ofFn).take ((forkRunWords r).1 - 1) ++
-        ((List.ofFn answers').map List.ofFn).drop ((forkRunWords r).1 - 1) =
-      (List.ofFn (Probability.Forking.splice (r.1.getD 0) answers answers')).map List.ofFn := by
-  obtain ⟨index, _, _⟩ := r
-  rw [Probability.Forking.ofFn_splice, List.map_append, List.map_take, List.map_drop]
-  cases index <;> simp [forkRunWords, forkIndexCode]
-
 private theorem eval_replicate_pbsSampledTranscript (n : ℕ) (d : F.Desc) {m : ℕ}
     (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (count : ℕ) :
     ProbComp.eval (OracleComp.replicate count
