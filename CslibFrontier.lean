@@ -11529,6 +11529,7 @@ public import CslibFrontier.Crypto.Protocols.Threshold.Decryption
 public import CslibFrontier.Algorithms.WordRAM.HamiltonianCount
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Simulation
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaBinary
+public import CslibFrontier.Crypto.Quantum.QROM.BcsQrom
 public import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerInformation
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.BitPolynomial
