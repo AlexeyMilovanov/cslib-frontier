@@ -294,11 +294,8 @@ private theorem vertexWidths_inSpace (hB : ComputableInSpace B encA encNat S)
       rcases eq_or_ne (f a) 0 with h | h
       · simp [h]
       · rw [Nat.size_eq_log_two_add_one h, Nat.add_sub_cancel]
-  have hmax {f : α → ℕ} (hf : ComputableInSpace f encA encNat S) :
-      ComputableInSpace (fun a => max 1 (f a)) encA encNat S :=
-    (by space : ComputableInSpace (fun a => if f a = 0 then 1 else f a) encA encNat S).of_enc_eq
-      fun a => congrArg encNat (by split_ifs <;> omega)
-  have hq₁ : ComputableInSpace (fun a => outerChunkBits (B a)) encA encNat S := hmax (hlog hB)
+  have hq₁ : ComputableInSpace (fun a => outerChunkBits (B a)) encA encNat S :=
+    budget_natMax (budget_const 1) (hlog hB)
   have hd₁ : ComputableInSpace (fun a => outerDigits (B a) (n a)) encA encNat S :=
     (by space : ComputableInSpace (fun a => (n a + outerChunkBits (B a) - 1) / outerChunkBits (B a))
       encA encNat S).of_enc_eq fun _ => rfl
@@ -306,7 +303,7 @@ private theorem vertexWidths_inSpace (hB : ComputableInSpace B encA encNat S)
   have hk₁ : ComputableInSpace (fun a => outerAccBits (B a) (n a)) encA encNat S := by
     space [outerAccBits]
   have hq₂ : ComputableInSpace (fun a => innerChunkBits (B a)) encA encNat S :=
-    hmax (by space : ComputableInSpace (fun a => outerChunkBits (B a) / 2) encA encNat S)
+    budget_natMax (budget_const 1) (budget_natDiv hq₁ (budget_const 2))
   have hd₂ : ComputableInSpace (fun a => innerDigits (B a) (n a)) encA encNat S :=
     (by space : ComputableInSpace (fun a =>
       (outerAccBits (B a) (n a) + innerChunkBits (B a) - 1) / innerChunkBits (B a))

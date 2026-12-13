@@ -7,15 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 import CslibFrontier.Computability.Interactive.GKR.Verifier
+import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Tactic.LogSpace
 import Mathlib.Data.List.OfFn
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -114,6 +114,137 @@ example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation �
     exact ⟨fun hg => ⟨hg, hab, hac⟩, And.left⟩
   · simp [LineEquation.Correct, deep, LayeredCircuit.combine]
   · simp [LineEquation.Correct, deep]
+
+private def parCircuit (n : ℕ) : LayeredCircuit where
+  depth := n + 1
+  width _ := 1
+  gate _ a := if a 0 then .mul else .add
+  left _ a := fun _ => !a 0
+  right _ a := a
+
+private def parWiring (q : WiringQuery ℕ) : Bool :=
+  decide (q.outGate = if q.gate = Gate.mul then [true] else [false]) &&
+    decide (q.leftGate = if q.gate = Gate.add then [true] else [false]) &&
+    decide (q.rightGate = if q.gate = Gate.mul then [true] else [false])
+
+private theorem parWiring_eq :
+    ∀ n g i, i < (parCircuit n).depth →
+      ∀ (a : Fin ((parCircuit n).width (i + 1)) → Bool)
+        (b c : Fin ((parCircuit n).width i) → Bool),
+        parWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (parCircuit n).isWiring g i a b c := by
+  intro n g i _ a b c
+  dsimp only [parCircuit] at a b c
+  cases g <;> cases ha : a 0 <;> cases hb : b 0 <;> cases hc : c 0 <;>
+    simp [parWiring, parCircuit, LayeredCircuit.isWiring, List.ofFn_succ, List.ofFn_zero,
+      ha, hb, hc, funext_iff, Fin.forall_fin_one]
+
+private theorem parWiring_logSpace :
+    ComputableInLogSpace parWiring (encWiringQuery ℕ encUnary encNat) encBool := by
+  logspace [parWiring]
+
+private theorem parLine_correct_iff (n i : ℕ) (hi : i < n + 1) (claim atZero atOne : ℕ) :
+    (⟨n, i, 7, [2], [3], [4], claim, atZero, atOne⟩ : LineEquation ℕ).Correct parCircuit ↔
+      (claim : ZMod 7) = 2 * ((atZero : ZMod 7) + (atOne : ZMod 7)) +
+        5 * ((atZero : ZMod 7) * (atOne : ZMod 7)) := by
+  have hadd : MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).addPred (R := ZMod 7) i)) = 2 := by
+    rw [LayeredCircuit.addPred, (parCircuit n).eval_multilinearExtension_wiringPred]
+    simp_rw [eval_indicatorPoly_apply]
+    change (∑ a : Fin 1 → Bool,
+      if (if a 0 = true then Gate.mul else Gate.add) = Gate.add then
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [2] x else 1 - vecOfList 7 1 [2] x) *
+        (∏ x : Fin 1, if (!a 0) = true then vecOfList 7 1 [3] x else 1 - vecOfList 7 1 [3] x) *
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [4] x else 1 - vecOfList 7 1 [4] x)
+      else 0) = 2
+    decide
+  have hmul : MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).multPred (R := ZMod 7) i)) = 5 := by
+    rw [LayeredCircuit.multPred, (parCircuit n).eval_multilinearExtension_wiringPred]
+    simp_rw [eval_indicatorPoly_apply]
+    change (∑ a : Fin 1 → Bool,
+      if (if a 0 = true then Gate.mul else Gate.add) = Gate.mul then
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [2] x else 1 - vecOfList 7 1 [2] x) *
+        (∏ x : Fin 1, if (!a 0) = true then vecOfList 7 1 [3] x else 1 - vecOfList 7 1 [3] x) *
+        (∏ x : Fin 1, if a x = true then vecOfList 7 1 [4] x else 1 - vecOfList 7 1 [4] x)
+      else 0) = 5
+    decide
+  simp only [LineEquation.Correct, LayeredCircuit.combine, parCircuit, hi, Nat.zero_lt_succ,
+    true_and]
+  change (claim : ZMod 7) =
+    MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).addPred (R := ZMod 7) i)) *
+        ((atZero : ZMod 7) + (atOne : ZMod 7)) +
+    MvPolynomial.eval (Sum.elim (vecOfList 7 ((parCircuit n).width (i + 1)) [2])
+      (Sum.elim (vecOfList 7 ((parCircuit n).width i) [3])
+        (vecOfList 7 ((parCircuit n).width i) [4])))
+      (multilinearExtension ((parCircuit n).multPred (R := ZMod 7) i)) *
+        ((atZero : ZMod 7) * (atOne : ZMod 7)) ↔ _
+  rw [hadd, hmul]
+
+private local instance : Fact (7 : ℕ).Prime := ⟨by norm_num⟩
+
+example :
+    (∃ dec : LineEquation ℕ → Bool,
+      ComputableInSpace dec (encLineEquation ℕ encNat) encBool
+        (lineSpaceBound encNat parCircuit) ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 74, 26, 20⟩ = true ∧
+      dec ⟨2, 1, 7, [2], [3], [4], 3, 5, 6⟩ = false ∧
+      dec ⟨2, 1, 0, [2], [3], [4], 0, 0, 0⟩ = false ∧
+      dec ⟨2, 3, 7, [2], [3], [4], 4, 5, 6⟩ = false ∧
+      dec ⟨2 ^ 64, 2 ^ 64, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
+      dec ⟨2 ^ 64, 2 ^ 64 + 1, 7, [2], [3], [4], 4, 5, 6⟩ = false) ∧
+    ComputableInPolyTime (lineSpaceBound encNat parCircuit)
+      (encLineEquation ℕ encNat) encUnary ∧
+    ∃ K : ℕ, ∀ (n i : ℕ), i < (parCircuit n).depth →
+      ∀ (x : SumcheckEnd (parCircuit n) (ZMod 7) i) (linePoly : Polynomial (ZMod 7)),
+        lineSpaceBound encNat parCircuit
+          (LineEquation.ofSumcheckEnd parCircuit n i 7 x linePoly) ≤
+          K * ((n + 2).log2 + 1) := by
+  have hid : ComputableInSpace id encNat encNat (fun n => n.size + (n + 1).size) :=
+    (ComputableInSpace.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
+      (encMid := encNat) fun _ => rfl).inO_one).mono_le fun n => by
+        rw [length_encNat_eq_size]
+        omega
+  have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
+      fun n => n.size + ((parCircuit n).depth).size :=
+    (ComputableInSpace.budget_natAdd hid (ComputableInSpace.budget_const 1)).mono_le fun _ => le_rfl
+  have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
+      (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
+    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+      fun _ => Nat.zero_le _
+  obtain ⟨dec, hspace, hiff⟩ := exists_computableInSpace_lineEquation_of_unaryWiring
+    hdepthS hwidthS parWiring_logSpace parWiring_eq
+  obtain ⟨K, hK⟩ := exists_lineSpaceBound_ofSumcheckEnd_le (C := parCircuit)
+    (S := fun n => n + 2) (p := fun _ => 7) (fun n => by omega)
+    (PolyBounded.self.mono fun _ => by dsimp only [parCircuit]; omega)
+    (fun n _ _ => by change 2 ^ 1 ≤ n + 2; omega) (PolyBounded.const 7)
+  refine ⟨⟨dec, hspace, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    computableInPolyTime_lineSpaceBound_unary
+      (ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.const 1),
+    K, fun n i hi x linePoly => hK n i hi x linePoly⟩
+  · exact (hiff _).mpr ((parLine_correct_iff 2 1 (by omega) 4 5 6).mpr (by decide))
+  · exact (hiff _).mpr ((parLine_correct_iff 2 1 (by omega) 74 26 20).mpr (by decide))
+  · exact Bool.eq_false_iff.mpr fun h =>
+      absurd ((parLine_correct_iff 2 1 (by omega) 3 5 6).mp ((hiff _).mp h)) (by decide)
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct] at this
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct, parCircuit] at this
+  · exact (hiff _).mpr ((parLine_correct_iff (2 ^ 64) (2 ^ 64) (by omega) 4 5 6).mpr (by decide))
+  · exact Bool.eq_false_iff.mpr fun h => by
+      have := (hiff _).mp h
+      simp [LineEquation.Correct, parCircuit] at this
 
 end WiringDelegation
 

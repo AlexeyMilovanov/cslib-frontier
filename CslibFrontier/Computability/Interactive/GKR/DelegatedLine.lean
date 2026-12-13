@@ -65,7 +65,7 @@ structure LineEquation (I : Type) where
   atOne : ℕ
 
 /-- Encode the layer, scalars and coordinate entries in binary. -/
-enc_structure encLineEquation (I : Type) (encI : I ↪ List Bool) : LineEquation I where
+enc_structure encLineEquation (I : Type) (encI : I ↪ List Bool) : LineEquation I logspace where
   index : encI,
   layer : encNat,
   modulus : encNat,
@@ -137,6 +137,38 @@ theorem LineEquation.correct_ofSumcheckEnd_iff {I : Type} (C : I → LayeredCirc
   erw [ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
   with_unfolding_all rfl
 
+/-- A line equation holds exactly when the layer is in range, the modulus is positive, and the
+claimed residue matches the enumerated wiring combination modulo `q.modulus`. -/
+theorem LineEquation.correct_iff_evalWiringByEnumeration {I : Type} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} (q : LineEquation I)
+    (hc : ∀ g, q.layer < (C q.index).depth →
+      ∀ (a : Fin ((C q.index).width (q.layer + 1)) → Bool)
+        (b c : Fin ((C q.index).width q.layer) → Bool),
+        wiring ⟨q.index, g, q.layer, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (C q.index).isWiring g q.layer a b c) :
+    q.Correct C ↔ q.layer < (C q.index).depth ∧ 0 < q.modulus ∧
+      q.claim % q.modulus =
+        (evalWiringByEnumeration C wiring
+            ⟨q.index, .add, q.layer, q.modulus, q.point, q.left, q.right⟩ *
+            (q.atZero + q.atOne) +
+          evalWiringByEnumeration C wiring
+            ⟨q.index, .mul, q.layer, q.modulus, q.point, q.left, q.right⟩ *
+            (q.atZero * q.atOne)) % q.modulus := by
+  by_cases hi : q.layer < (C q.index).depth
+  · by_cases hm : 0 < q.modulus
+    · let : NeZero q.modulus := ⟨hm.ne'⟩
+      let inst (g : Gate) : NeZero (q.wiring g q.layer).modulus := ⟨hm.ne'⟩
+      have hcast (g : Gate) := natCast_evalWiringByEnumeration C wiring (q.wiring g q.layer)
+        (hc g hi)
+      simp only [LineEquation.wiring] at hcast
+      simp only [LineEquation.Correct, hi, hm, true_and]
+      rw [← ZMod.natCast_eq_natCast_iff']
+      simp only [Nat.cast_add, Nat.cast_mul]
+      erw [hcast .add, hcast .mul]
+      with_unfolding_all rfl
+    · simp [LineEquation.Correct, hm]
+  · simp [LineEquation.Correct, hi]
+
 variable {I : Type} {C : I → LayeredCircuit} {encI : I ↪ List Bool}
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
@@ -181,20 +213,10 @@ private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I →
     evalWiringByEnumeration C wiring (q.wiring .mul layer) * (q.atZero * q.atOne)
   change q.Correct C ↔ (decide (q.layer < (C q.index).depth) && decide (0 < q.modulus) &&
     decide (q.claim % q.modulus = rhs % q.modulus)) = true
-  simp only [LineEquation.Correct, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  rw [LineEquation.correct_iff_evalWiringByEnumeration q (fun g hi => hc q.index g q.layer hi)]
   by_cases hi : q.layer < (C q.index).depth
-  · by_cases hm : 0 < q.modulus
-    · let : NeZero q.modulus := ⟨hm.ne'⟩
-      let inst (g : Gate) : NeZero (q.wiring g q.layer).modulus := ⟨hm.ne'⟩
-      have hcast (g : Gate) := natCast_evalWiringByEnumeration C wiring (q.wiring g q.layer)
-        (hc q.index g q.layer hi)
-      simp only [LineEquation.wiring] at hcast
-      simp only [hi, hm, true_and]
-      rw [← ZMod.natCast_eq_natCast_iff']
-      simp only [rhs, layer, Nat.cast_add, Nat.cast_mul, LineEquation.wiring, min_eq_right hi.le]
-      erw [hcast .add, hcast .mul]
-      with_unfolding_all rfl
-    · simp [hm]
+  · simp only [rhs, layer, LineEquation.wiring, min_eq_right hi.le, hi, true_and]
   · simp [hi]
 
 /-- The line predicate of a family with unary depth and log-space wiring is in PSPACE. -/

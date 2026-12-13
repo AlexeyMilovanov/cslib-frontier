@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -121,6 +122,7 @@ theorem vecOfList_ofFn {p k : ℕ} [NeZero p] (v : Fin k → ZMod p) :
   simp [vecOfList, List.getD_eq_getElem?_getD]
 
 /-- Modular subtraction `(a - b) mod p` on natural representatives, returning `0` when `p = 0`. -/
+@[expose]
 def subModNat (p a b : ℕ) : ℕ :=
   if p = 0 then 0 else (a % p + (p - b % p)) % p
 
@@ -188,7 +190,7 @@ structure WiringQuery (I : Type) where
 
 /-- Tuple encoding with the given index and layer encodings and raw gate labels. -/
 enc_structure encWiringQuery (I : Type) (encI : I ↪ List Bool) (encLayer : ℕ ↪ List Bool) :
-    WiringQuery I where
+    WiringQuery I logspace where
   index : encI,
   gate : encGate,
   layer : encLayer,
@@ -293,7 +295,7 @@ structure WiringMLEQuery (I : Type) where
 
 /-- Tuple encoding with the given index and layer encodings and binary modulus and coordinates. -/
 enc_structure encWiringMLEQuery (I : Type) (encI : I ↪ List Bool) (encLayer : ℕ ↪ List Bool) :
-    WiringMLEQuery I where
+    WiringMLEQuery I logspace where
   index : encI,
   gate : encGate,
   layer : encLayer,
@@ -383,8 +385,13 @@ def LayeredCircuit.ofClauses (depth : ℕ) (width : ℕ → ℕ) (clauses : ℕ 
 /-! ### Executable modular indicator evaluator and polynomial-time certificates -/
 
 /-- Natural representative of `WireLit.litFactor b r` modulo `p` (unreduced when `b = true`). -/
+@[expose]
 def litFactorNat (p : ℕ) (b : Bool) (r : ℕ) : ℕ :=
   if b then r % p else subModNat p 1 r
+
+theorem litFactorNat_mod (p : ℕ) (b : Bool) (r : ℕ) :
+    litFactorNat p b (r % p) = litFactorNat p b r := by
+  cases b <;> simp [litFactorNat, subModNat]
 
 theorem natCast_litFactorNat {p : ℕ} [NeZero p] (b : Bool) (r : ℕ) :
     ((litFactorNat p b r : ℕ) : ZMod p) = WireLit.litFactor b (r : ZMod p) := by
@@ -446,6 +453,26 @@ theorem computableInPolyTime_evalIndicatorMod {α : Type} {enc : α ↪ List Boo
   realize_ppt [evalIndicatorMod]
 
 end PolyTime
+
+section Space
+
+@[fun_prop]
+theorem computableInSpace_subModNat {γ : Type} {encIn : γ ↪ List Bool} {S p a b : γ → ℕ}
+    (hp : ComputableInSpace p encIn encNat S)
+    (ha : ComputableInSpace a encIn encNat S)
+    (hb : ComputableInSpace b encIn encNat S) :
+    ComputableInSpace (fun x => subModNat (p x) (a x) (b x)) encIn encNat S := by
+  space [subModNat]
+
+@[fun_prop]
+theorem computableInSpace_litFactorNat {γ : Type} {encIn : γ ↪ List Bool} {S p r : γ → ℕ}
+    {b : γ → Bool} (hp : ComputableInSpace p encIn encNat S)
+    (hb : ComputableInSpace b encIn encBool S)
+    (hr : ComputableInSpace r encIn encNat S) :
+    ComputableInSpace (fun x => litFactorNat (p x) (b x) (r x)) encIn encNat S := by
+  space [litFactorNat]
+
+end Space
 
 /-! ### Concrete exponential-width uniform GKR family: fan-out + squaring + tree sum -/
 

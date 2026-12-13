@@ -43,6 +43,7 @@ adds them when a first search without them fails; a direct `fun_prop` client can
   conditions, which `space` tries after the registered rules.
 * `budget_boolNot`, `budget_boolAnd`, `budget_boolOr`, `budget_optionIsNone`: Boolean connectives
   and option emptiness within the budget.
+* `budget_natMax`: the maximum of two binary naturals within the budget.
 * `budget_bitsAppend`, `budget_listAppend`: concatenating bit words and framed lists within the
   budget.
 -/
@@ -106,6 +107,15 @@ theorem budget_optionIsNone {o : α → Option β}
     (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
     ComputableInSpace (fun x => (o x).isNone) encIn encBool Bs :=
   (budget_boolNot (budget_optionIsSome ho)).of_enc_eq fun x => by cases o x <;> rfl
+
+/-- The maximum of two binary naturals, within the budget. -/
+@[fun_prop]
+theorem budget_natMax {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
+    (hb : ComputableInSpace b encIn encNat Bs) :
+    ComputableInSpace (fun x => max (a x) (b x)) encIn encNat Bs :=
+  (budget_ite (budget_natLt ha hb) hb ha).of_enc_eq fun x => congrArg encNat <| by
+    simp only [decide_eq_true_eq]
+    split_ifs <;> omega
 
 /-- Concatenating two bit words within the budget. -/
 @[fun_prop high]
