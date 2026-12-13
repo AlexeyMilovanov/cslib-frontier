@@ -47,7 +47,8 @@ theorem final_order (F : Formula n) : orderAt F (columns F) = grouped F := by
 private theorem order_all (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
   (route_perm _ _).mem_iff.mpr (occurrences_all F o)
 
-private theorem order_len (F : Formula n) (k : Nat) : (orderAt F k).length = 3 * F.length := by
+/-- Every column order has one lane for each of the three literal occurrences per clause. -/
+theorem orderAt_length (F : Formula n) (k : Nat) : (orderAt F k).length = 3 * F.length := by
   rw [orderAt, (route_perm _ _).length_eq]
   simp [occurrences, List.length_flatMap, List.map_const', Nat.mul_comm]
 
@@ -63,7 +64,8 @@ private theorem order_len (F : Formula n) (k : Nat) : (orderAt F k).length = 3 *
 
 theorem relay_count (F : Formula n) : (relayNames F).length = columns F * (3 * F.length) := by
   have row (j) : (serpent F j).length = 3 * F.length := by
-    dsimp [serpent];split <;> simp [order_len]
+    unfold serpent
+    split <;> simp [orderAt_length]
   simp [relayNames, List.length_flatMap, row, List.map_const']
 
 /-- Branch labels for the clause, relay, variable and spare stations of the routed graph. -/
