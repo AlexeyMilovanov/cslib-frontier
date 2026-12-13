@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import Cslib.Computability.Circuit.Boolean.Complexity
-import CslibFrontier.Computability.Circuit.Complexity
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Computability.Circuit.Boolean.Comparison
 import CslibFrontier.Computability.Circuit.Boolean.Equality
@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 
 /-!
 # Sorted-list membership by binary search
@@ -49,7 +50,8 @@ from the comparison bits.
 
 * `Cslib.Circuits.Boolean.lexLE_iff`: `lexLE` is lexicographic order with index `0` most
   significant. `lexLE_refl`, `lexLE_trans`, `lexLE_total` and `lexLE_antisymm` say it is a total
-  order.
+  order. `lexLE_iff_binaryValue_ofFn_le` compares the rows' binary values, most significant bit
+  first.
 * `Cslib.Circuits.Boolean.complexity_lexLE_le`: one comparison costs `5 n + 1` gates.
 * `Cslib.Circuits.Boolean.search_mem_iff`: binary search finds a row if and only if the query
   occurs.
@@ -87,12 +89,25 @@ private def reverse {n : ℕ} (x : BitString n) : BitString n :=
 private def lexKey {n : ℕ} (x : BitString n) : ℕ :=
   BitString.equivFin n (reverse x)
 
+/-- The numeric key of a row is the most-significant-first value of its bits. -/
+private lemma binaryValue_ofFn_eq_lexKey {n : ℕ} (x : BitString n) :
+    BitString.binaryValue (List.ofFn x) = lexKey x := by
+  change _ = (BitString.equivFin n (fun i => x i.rev)).val
+  rw [← BitString.binaryValue_reverse_ofFn, ← Cslib.ForMathlib.List.reverse_ofFn,
+    List.reverse_reverse]
+
 /-- Lexicographic order on bit strings, index `0` most significant. -/
 def lexLE {n : ℕ} (x y : BitString n) : Prop :=
   lexKey x ≤ lexKey y
 
 @[no_expose] instance (n : ℕ) : DecidableRel (lexLE (n := n)) :=
   fun x y => inferInstanceAs (Decidable (lexKey x ≤ lexKey y))
+
+/-- `lexLE` compares the most-significant-first binary values of two rows. -/
+theorem lexLE_iff_binaryValue_ofFn_le {n : ℕ} {x y : BitString n} :
+    lexLE x y ↔ BitString.binaryValue (List.ofFn x) ≤ BitString.binaryValue (List.ofFn y) := by
+  rw [binaryValue_ofFn_eq_lexKey, binaryValue_ofFn_eq_lexKey]
+  exact Iff.rfl
 
 private lemma reverse_reverse {n : ℕ} (x : BitString n) : reverse (reverse x) = x := by
   funext i

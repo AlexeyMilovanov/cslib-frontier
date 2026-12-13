@@ -3853,6 +3853,7 @@ public import CslibFrontier.Computability.Complexity.Problems.UGraph.USTCONWrite
 public import CslibFrontier.Computability.GenericRAM.Native.Certificate
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Certificates
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Model
+public import CslibFrontier.Computability.Complexity.Magnification.SparseWitness
 public import CslibFrontier.Algorithms.Lean.TSP.Walk
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingValid
@@ -4039,6 +4040,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HoffmanKruskalTotal
 public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Evaln
 public import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
+public import CslibFrontier.Computability.Languages.QSparse
 public import CslibFrontier.Computability.Probabilistic.Selection
 public import CslibFrontier.Foundations.BooleanAnalysis.DiscreteMajorityIsStablest
 public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
@@ -7015,6 +7017,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColoring
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.BoundedDepth
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindow
+public import CslibFrontier.Computability.Complexity.Magnification.SparseWitnessNE
 public import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
@@ -11306,6 +11309,7 @@ public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Repetition
 public import CslibFrontier.Logics.FirstOrder.KPTWitnessing
 public import CslibFrontier.Logics.FirstOrder.Locality.Gaifman
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching
+public import CslibFrontier.Computability.Circuit.Boolean.SizeAtTop
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Exec
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Disjoint
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS

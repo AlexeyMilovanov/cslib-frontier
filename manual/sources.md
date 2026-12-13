@@ -849,9 +849,11 @@ Cited in [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositio
 
 Albert Atserias and Moritz Müller.
 *Simple General Magnification of Circuit Lower Bounds*. arXiv:2503.24061, 2025 (bibliography key `AtseriasMuller2025`). https://arxiv.org/abs/2503.24061 ; v1 PDF https://arxiv.org/pdf/2503.24061v1 (SHA-256 `d9d62db075e2e5fff4b3f7a22dd0e2dcae1ee91c67059607b276ff149ac2f670`).
-Checked directly on 2026-12-11 UTC against v1: Theorem 12 (Section 2, pp. 6–7, attributed there to Chen, McKay, Murray and Williams, CCC 2019), whose binary-search step over a lexicographically sorted list the circuit layer formalizes; v2 was checked only for the theorem's numbering, which is unchanged.
-Only the circuit-side binary search is formalized here; the step placing the witness language in `NE` is open and tracked in cslib-frontier#798.
-Cited by [SortedSearch.lean](../CslibFrontier/Computability/Circuit/Boolean/SortedSearch.lean).
+Checked directly on 2026-12-11 UTC against v1: the definition of `q`-sparse (Section 1.1, p. 2) and Theorem 12 (Section 2, pp. 6–7, attributed there to Chen, McKay, Murray and Williams, CCC 2019), whose binary-search step over a lexicographically sorted list the circuit layer formalizes; v2 was checked only for the theorem's numbering, which is unchanged.
+For every real `γ`, [SparseWitnessNE.lean](../CslibFrontier/Computability/Complexity/Magnification/SparseWitnessNE.lean) proves that the witness language belongs to `NE` and combines this with the circuit bound (registered in [AtseriasMullerSparseMagnification.lean](../CslibFrontierResults/Entries/AtseriasMullerSparseMagnification.lean)).
+The input field width sets the row-certificate length.
+At the canonical width the source time bound guarantees that accepted rows are exactly the length-`n` members of `Q`.
+Cited by [QSparse.lean](../CslibFrontier/Computability/Languages/QSparse.lean), [SortedSearch.lean](../CslibFrontier/Computability/Circuit/Boolean/SortedSearch.lean), [SparseWitness.lean](../CslibFrontier/Computability/Complexity/Magnification/SparseWitness.lean), [SparseWitnessNE.lean](../CslibFrontier/Computability/Complexity/Magnification/SparseWitnessNE.lean) and [SizeAtTop.lean](../CslibFrontier/Computability/Circuit/Boolean/SizeAtTop.lean).
 The Chen–McKay–Murray–Williams paper itself was not inspected and has no bibliography entry.
 
 <a id="attiyabarnoydolev1995"></a>
