@@ -11903,6 +11903,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
 public import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
 public import CslibFrontier.Computability.DecisionTree.CanonicalTree
 public import CslibFrontier.Foundations.Data.Nat.BinaryRuns
+public import CslibFrontier.Crypto.Protocols.FAEST.VoleItHSecurity
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
 public import CslibFrontier.Languages.Digital.Linear
 public import CslibFrontier.DataStructure.Rope.WordRAM.Get
