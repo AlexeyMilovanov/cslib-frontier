@@ -51,32 +51,60 @@ UNIFORM: dict[str, str] = {
     "RL": "RL",
     "BPL": "BPL",
     "NL": "NL",
+    # The native catalytic Turing-machine model; the dotted token keeps the name scan from picking up
+    # theorems about the separate `Cslib.Complexity.CL` model. Its theorems enter through `EXTRA`.
+    "CL": "CatalyticStep.CL",
+    "LogCFL": "LogCFL",
+    "SC": "SC",
+    "PolyL": "PolyL",
     "P": "P",
     "ZPP": "ZPP",
     "RP": "RP",
     "coRP": "coRP",
     "BPP": "BPP",
     "UP": "UP",
+    "FewP": "FewP",
     "NP": "NP",
     "coNP": "coNP",
     "PCP[log,1]": "PCP_log",
+    "US": "US",
+    "DP": "DP",
+    "BH": "BooleanHierarchy",
+    "P^NP[log]": "PNPLog",
     "NIPZK": "NIPZK",
     "NISZK": "NISZK",
+    "CZK": "CZK",
     "MA": "MA",
+    "SBP": "SBP",
     "AM": "AM",
+    "O₂ᵖ": "O2P",
+    "S₂ᵖ": "S2P",
     "Σ₂ᵖ": "SigmaP_two",
     "Π₂ᵖ": "PiP_two",
     "PH": "PH",
+    "SPP": "SPP",
+    "LWPP": "LWPP",
+    "WPP": "WPP",
+    "AWPP": "AWPP",
     "⊕P": "ParityP",
+    "C=P": "CeqP",
+    "BPP_path": "BPPpath",
     "BQP": "BQP",
+    "StoqMA": "StoqMA",
     "QMA": "QMA",
+    "A₀PP": "A0PP",
     "PP": "PP",
     "PostBQP": "PostBQP",
     "P^PP": "PWithPPOracle",
     "P^#P": "PWithSharpPOracle",
+    "∃ℝ": "ExistsReal",
     "PSPACE": "PSPACE",
     "IP": "IP",
+    "NQuasiP": "NQuasiP",
+    "E": "E",
+    "NE": "NE",
     "EXP": "EXP",
+    "MAEXP": "MAEXP",
     "NEXP": "NEXP",
     "MIP": "MIP",
     "EXPSPACE": "EXPSPACE",
@@ -111,6 +139,56 @@ ALGEBRAIC: dict[str, str] = {
     "VNP": "VNP",
 }
 
+DESCRIPTIVE: dict[str, str] = {
+    "FO": "FO",
+    "FO(DTC)": "FO_DTC",
+    "FO(pos-TC)": "FO_posTC",
+    "FO(TC)": "FO_TC",
+    "SO-Krom": "SO_Krom",
+    "FO(LFP)": "FO_LFP",
+    "FO(IFP)": "FO_IFP",
+    "SO-Horn": "SO_Horn",
+    "SO∃": "SO_E",
+    "Π₁¹": "Pi11",
+    "Σ₂¹": "Sigma21",
+    "Π₂¹": "Pi21",
+    "SO": "SO",
+    "FO(PFP)": "FO_PFP",
+}
+
+# Complexity classes captured by descriptive-complexity nodes on ordered finite structures, shown as
+# `= C` badges: label -> (captured class, library characterization or "", cited source). Library
+# characterizations are stated for the source-only encoding of ordered structures over a finite
+# relational vocabulary (`[L.IsRelational] (v : Vocabulary L)`).
+CAPTURES: dict[str, tuple[str, str, str]] = {
+    "FO": ("FO-uniform AC⁰", "",
+           "Barrington–Immerman–Straubing 1990 (FO[≤, BIT] = DLOGTIME-uniform AC⁰)"),
+    "FO(DTC)": ("L", "Cslib.Logic.FO.Ordered.dtcDefinable_iff_encodedLanguage_mem_L", "Immerman 1987"),
+    "FO(pos-TC)": ("NL", "Cslib.Logic.FO.Ordered.posTCDefinable_iff_encodedLanguage_mem_NL",
+                   "Immerman 1987"),
+    "FO(TC)": ("NL", "Cslib.Logic.FO.Ordered.tcDefinable_iff_encodedLanguage_mem_NL",
+               "Immerman 1987, 1988"),
+    "SO-Krom": ("NL", "Cslib.Logic.FO.Ordered.kromDefinable_iff_encodedLanguage_mem_NL", "Grädel 1992"),
+    "FO(LFP)": ("P", "Cslib.Logic.FO.Ordered.lfpDefinable_iff_encodedLanguage_mem_P",
+                "Immerman 1986; Vardi 1982"),
+    "FO(IFP)": ("P", "", "Gurevich–Shelah 1986 (FO(IFP) = FO(LFP)) with Immerman 1986; Vardi 1982"),
+    "SO-Horn": ("P", "Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P", "Grädel 1992"),
+    "SO∃": ("NP", "Cslib.Logic.FO.Ordered.esoDefinable_iff_encodedLanguage_mem_NP", "Fagin 1974"),
+    "Π₁¹": ("coNP", "Cslib.Logic.SO.Ordered.piOneDefinable_iff_encodedLanguage_mem_PiP",
+            "Fagin 1974 (complement); Stockmeyer 1976"),
+    "Σ₂¹": ("Σ₂ᵖ", "Cslib.Logic.SO.Ordered.sigmaOneDefinable_iff_encodedLanguage_mem_SigmaP",
+            "Stockmeyer 1976"),
+    "Π₂¹": ("Π₂ᵖ", "Cslib.Logic.SO.Ordered.piOneDefinable_iff_encodedLanguage_mem_PiP",
+            "Stockmeyer 1976"),
+    "SO": ("PH", "Cslib.Logic.SO.Ordered.soDefinable_iff_encodedLanguage_mem_PH", "Stockmeyer 1976"),
+    "FO(PFP)": ("PSPACE", "Cslib.Logic.FO.Ordered.pfpDefinable_iff_encodedLanguage_mem_PSPACE",
+                "Abiteboul–Vianu 1991; Vardi 1982"),
+}
+
+# Grids with more than this many classes render a highlighted-class two-list inspector instead of
+# a full N x N matrix.
+LARGE_GRID_THRESHOLD = 16
+
 # Family metadata for color-coded Hasse diagram nodes and search index subtitles.
 CLASS_META: dict[str, tuple[str, str, str]] = {
     # Uniform classes: (family, Lean declaration, concise description)
@@ -119,35 +197,62 @@ CLASS_META: dict[str, tuple[str, str, str]] = {
     "RL": ("space", "Cslib.Complexity.RL", "One-sided-error randomized logarithmic space"),
     "BPL": ("space", "Cslib.Complexity.BPL", "Bounded-error randomized logarithmic space"),
     "NL": ("space", "Cslib.Complexity.NL", "Nondeterministic logarithmic workspace"),
+    "CL": ("space", "Cslib.Complexity.CatalyticStep.CL",
+           "Catalytic logarithmic space: logspace plus a polynomial full tape that must be restored"),
+    "LogCFL": ("space", "Cslib.Complexity.LogCFL", "Languages logspace-reducible to context-free languages (= SAC¹, Venkateswaran 1991)"),
+    "SC": ("space", "Cslib.Complexity.SC", "Steve's class: simultaneous polynomial time and polylogarithmic space"),
+    "PolyL": ("space", "Cslib.Complexity.PolyL", "Polylogarithmic deterministic workspace ⋃ₖ DSPACE(logᵏ n)"),
     "P": ("time", "Cslib.Complexity.P", "Deterministic polynomial time"),
     "ZPP": ("rand", "Cslib.Complexity.ZPP", "Zero-error probabilistic polynomial time"),
     "RP": ("rand", "Cslib.Complexity.RP", "One-sided-error randomized polynomial time"),
     "coRP": ("rand", "Cslib.Complexity.coRP", "Complements of RP languages"),
     "BPP": ("rand", "Cslib.Complexity.BPP", "Bounded-error probabilistic polynomial time"),
     "UP": ("nondet", "Cslib.Complexity.UP", "Unambiguous nondeterministic polynomial time (≤ 1 witness)"),
+    "FewP": ("nondet", "Cslib.Complexity.FewP", "Nondeterministic polynomial time with polynomially many accepting paths"),
     "NP": ("nondet", "Cslib.Complexity.NP", "Nondeterministic polynomial time"),
     "coNP": ("nondet", "Cslib.Complexity.coNP", "Complements of NP languages"),
     "PCP[log,1]": ("nondet", "Cslib.Complexity.PCP",
                    "Probabilistically checkable proofs: O(log n) random bits, O(1) queries"),
+    "US": ("nondet", "Cslib.Complexity.US", "Unique-solution polynomial time (exactly one accepting witness)"),
+    "DP": ("ph", "Cslib.Complexity.DP", "Difference polynomial time (L₁ \\ L₂ for L₁, L₂ ∈ NP)"),
+    "BH": ("ph", "Cslib.Complexity.BooleanHierarchy", "Boolean hierarchy over NP"),
+    "P^NP[log]": ("ph", "Cslib.Complexity.PNPLog", "Polynomial time with O(log n) adaptive NP queries (= P^{∥NP})"),
     "NIPZK": ("interactive", "Cslib.Complexity.NIPZK",
               "Noninteractive perfect zero knowledge in the common random string model"),
     "NISZK": ("interactive", "Cslib.Complexity.NISZK",
               "Noninteractive statistical zero knowledge in the common random string model"),
+    "CZK": ("interactive", "Cslib.Complexity.CZK", "Computational zero-knowledge interactive proofs"),
     "MA": ("interactive", "Cslib.Complexity.MA", "Merlin–Arthur one-message proofs"),
+    "SBP": ("rand", "Cslib.Complexity.SBP", "Small bounded-error probability (exponentially small threshold)"),
     "AM": ("interactive", "Cslib.Complexity.AM", "Arthur–Merlin public-coin proofs"),
+    "O₂ᵖ": ("ph", "Cslib.Complexity.O2P", "Oblivious symmetric alternation"),
+    "S₂ᵖ": ("ph", "Cslib.Complexity.S2P", "Symmetric alternation (two competing provers)"),
     "Σ₂ᵖ": ("ph", "Cslib.Complexity.SigmaP", "Second existential level Σ₂ᵖ of the polynomial hierarchy"),
     "Π₂ᵖ": ("ph", "Cslib.Complexity.PiP", "Second universal level Π₂ᵖ of the polynomial hierarchy"),
     "PH": ("ph", "Cslib.Complexity.PH", "Polynomial-time hierarchy ⋃ₖ Σₖᵖ"),
+    "SPP": ("counting", "Cslib.Complexity.SPP", "Stoic PP: GapP-definable with gap ∈ {0, 1}"),
+    "LWPP": ("counting", "Cslib.Complexity.LWPP", "Length-dependent wide PP: GapP-definable with gap ∈ {0, f(|x|)}"),
+    "WPP": ("counting", "Cslib.Complexity.WPP", "Wide PP: GapP-definable with gap ∈ {0, f(x)}"),
+    "AWPP": ("counting", "Cslib.Complexity.AWPP", "Almost-wide PP (bounded-error gap threshold)"),
     "⊕P": ("counting", "Cslib.Complexity.ParityP", "Parity polynomial time (odd witness count)"),
+    "C=P": ("counting", "Cslib.Complexity.CeqP", "Exact-counting polynomial time (GapP value equals zero)"),
+    "BPP_path": ("rand", "Cslib.Complexity.BPPpath", "Postselected BPP / bounded-error polynomial time with unequal path lengths"),
     "BQP": ("quantum", "Cslib.Complexity.BQP", "Bounded-error quantum polynomial time"),
+    "StoqMA": ("quantum", "Cslib.Complexity.StoqMA", "Stoquastic Merlin–Arthur (classical reversible verifier with |+⟩ ancillas)"),
     "QMA": ("quantum", "Cslib.Complexity.QMA", "Quantum Merlin–Arthur"),
+    "A₀PP": ("counting", "Cslib.Complexity.A0PP", "Vyalyi's one-sided gap threshold class containing SBP and QMA"),
     "PP": ("counting", "Cslib.Complexity.PP", "Probabilistic polynomial time (unbounded majority error)"),
     "PostBQP": ("quantum", "Cslib.Complexity.PostBQP", "Postselected bounded-error quantum polynomial time"),
     "P^PP": ("counting", "Cslib.Complexity.PWithPPOracle", "Polynomial time with a PP oracle"),
     "P^#P": ("counting", "Cslib.Complexity.PWithSharpPOracle", "Polynomial time with a #P counting oracle"),
+    "∃ℝ": ("nondet", "Cslib.Complexity.ExistsReal", "Existential theory of the reals (polynomial-time reducible to ETR)"),
     "PSPACE": ("high", "Cslib.Complexity.PSPACE", "Deterministic polynomial workspace"),
     "IP": ("interactive", "Cslib.Complexity.IP", "Single-prover interactive proofs"),
+    "NQuasiP": ("high", "Cslib.Complexity.NQuasiP", "Nondeterministic quasi-polynomial time NTIME(2^{polylog(n)})"),
+    "E": ("high", "Cslib.Complexity.E", "Linear exponential deterministic time DTIME(2^{O(n)})"),
+    "NE": ("high", "Cslib.Complexity.NE", "Linear exponential nondeterministic time NTIME(2^{O(n)})"),
     "EXP": ("high", "Cslib.Complexity.EXP", "Deterministic exponential time DTIME(2^{poly(n)})"),
+    "MAEXP": ("interactive", "Cslib.Complexity.MAEXP", "Exponential-time Merlin–Arthur proofs"),
     "NEXP": ("high", "Cslib.Complexity.NEXP", "Nondeterministic exponential time NTIME(2^{poly(n)})"),
     "MIP": ("interactive", "Cslib.Complexity.MIP", "Classical multiprover interactive proofs"),
     "EXPSPACE": ("high", "Cslib.Complexity.EXPSPACE", "Deterministic exponential workspace DSPACE(2^{poly(n)})"),
@@ -177,21 +282,55 @@ CLASS_META: dict[str, tuple[str, str, str]] = {
            "Border VP: p-families approximated to arbitrary order over F⟦ε⟧[ε⁻¹] by poly-size circuits"),
     "VNP": ("algebraic", "Cslib.Circuits.Arithmetic.VNP",
             "Valiant's exponential Boolean-hypercube sums of VP p-families over a field F"),
+    # Descriptive complexity on ordered finite structures (Immerman's hierarchy)
+    "FO": ("desc-fo", "Cslib.Logic.FO.Ordered.Definable",
+           "First-order logic FO[≤, BIT] on ordered finite structures"),
+    "FO(DTC)": ("desc-tc", "Cslib.Logic.FO.Ordered.DTCDefinable",
+                "First-order logic with deterministic transitive closure (= L on ordered structures)"),
+    "FO(pos-TC)": ("desc-tc", "Cslib.Logic.FO.Ordered.PosTCDefinable",
+                   "First-order logic with positive transitive closure (= NL on ordered structures)"),
+    "FO(TC)": ("desc-tc", "Cslib.Logic.FO.Ordered.TCDefinable",
+               "First-order logic with transitive closure (= NL on ordered structures)"),
+    "SO-Krom": ("desc-tc", "Cslib.Logic.FO.Ordered.KromDefinable",
+                "Existential second-order Krom logic (= NL on ordered structures, Grädel 1992)"),
+    "FO(LFP)": ("desc-fp", "Cslib.Logic.FO.Ordered.LFPDefinable",
+                "First-order logic with least fixed point (= P on ordered structures, Immerman–Vardi)"),
+    "FO(IFP)": ("desc-fp", "Cslib.Logic.FO.IFP.Formula",
+                "First-order logic with inflationary fixed point (formula-level; = FO(LFP), Gurevich–Shelah 1986)"),
+    "SO-Horn": ("desc-fp", "Cslib.Logic.FO.Ordered.HornDefinable",
+                "Existential second-order Horn logic (= P on ordered structures, Grädel 1992)"),
+    "SO∃": ("desc-so", "Cslib.Logic.FO.Ordered.ESODefinable",
+            "Existential second-order logic Σ₁¹ (= NP, Fagin 1974)"),
+    "Π₁¹": ("desc-so", "Cslib.Logic.SO.Ordered.PiOneDefinable",
+            "Universal second-order logic Π₁¹ (`PiOneDefinable 1`; = coNP on ordered structures)"),
+    "Σ₂¹": ("desc-so", "Cslib.Logic.SO.Ordered.SigmaOneDefinable",
+            "Second-order prenex level Σ₂¹ (`SigmaOneDefinable 2`; = Σ₂ᵖ on ordered structures)"),
+    "Π₂¹": ("desc-so", "Cslib.Logic.SO.Ordered.PiOneDefinable",
+            "Second-order prenex level Π₂¹ (`PiOneDefinable 2`; = Π₂ᵖ on ordered structures)"),
+    "SO": ("desc-so", "Cslib.Logic.SO.Ordered.SODefinable",
+           "Full second-order logic (= PH, Stockmeyer 1976)"),
+    "FO(PFP)": ("desc-high", "Cslib.Logic.FO.Ordered.PFPDefinable",
+                "First-order logic with partial fixed point (= PSPACE on ordered structures, Abiteboul–Vianu)"),
 }
 
 FAMILY_LABELS: dict[str, str] = {
-    "space": "Logspace",
+    "space": "Logspace & Space",
     "time": "Deterministic P",
     "rand": "Randomized",
     "nondet": "Nondet & PCP",
     "interactive": "Interactive & ZK",
     "ph": "Poly Hierarchy",
-    "counting": "Counting",
+    "counting": "Counting & Gap",
     "quantum": "Quantum",
     "high": "PSPACE & Exp",
     "circuit": "Boolean Circuits",
     "search": "Total Search",
     "algebraic": "Algebraic Circuits",
+    "desc-fo": "First-Order",
+    "desc-tc": "Transitive Closure (L / NL)",
+    "desc-fp": "Fixed Point / Horn (P)",
+    "desc-so": "Second-Order (NP / PH)",
+    "desc-high": "Partial Fixed Point (PSPACE)",
 }
 
 # Classes equal to their complement, with citation, and symmetric complement pairs.
@@ -200,11 +339,24 @@ CO_CLOSED: dict[str, str] = {
     "SL": "SL = L (Reingold 2008), which is deterministic",
     "BPL": "the two-sided error bound is symmetric",
     "NL": "Immerman 1988; Szelepcsényi 1987 (NL = coNL)",
+    "CL": "deterministic catalytic machine; negate the output bit while restoring the catalyst",
+    "LogCFL": "Borodin–Cook–Dymond–Ruzzo–Tompa 1989 (LogCFL = coLogCFL)",
+    "SC": "deterministic; swap accepting and rejecting states",
+    "PolyL": "deterministic; swap accepting and rejecting states",
     "P": "deterministic; swap accepting and rejecting states",
     "ZPP": "swap the two definite answers",
     "BPP": "the two-sided error bound is symmetric",
+    "BH": "Boolean closure of NP is closed under complement by definition",
+    "P^NP[log]": "deterministic oracle machine; negate its final output",
+    "O₂ᵖ": "symmetric oblivious two-player game; swap the two players",
+    "S₂ᵖ": "symmetric two-player game; swap the two provers (Canetti 1996; Russell–Sundaram 1998)",
     "PH": "each level Σₖᵖ has complement Πₖᵖ ⊆ Σₖ₊₁ᵖ",
+    "SPP": "subtract the GapP witness function from 1 (Fenner–Fortnow–Kurtz 1994)",
+    "LWPP": "subtract the GapP witness function from the length-dependent target (Fenner–Fortnow–Kurtz 1994)",
+    "WPP": "subtract the GapP witness function from the polytime target (Fenner–Fortnow–Kurtz 1994)",
+    "AWPP": "the two-sided gap threshold is symmetric (Fenner–Fortnow–Kurtz–Li 2003; Fenner 2003)",
     "⊕P": "add one accepting path to flip the witness parity (Papadimitriou–Zachos 1983)",
+    "BPP_path": "the two-sided error bound over valid paths is symmetric (Han–Hemaspaandra–Thierauf 1997)",
     "BQP": "the two-sided error bound is symmetric",
     "PP": "Gill 1977, after making the acceptance probability never exactly one half",
     "PostBQP": "PostBQP = PP (Aaronson 2005), or negate the output qubit under identical postselection",
@@ -212,13 +364,27 @@ CO_CLOSED: dict[str, str] = {
     "P^#P": "deterministic machine with an oracle; negate its final output",
     "PSPACE": "deterministic; swap accepting and rejecting states",
     "IP": "IP = PSPACE (Shamir 1992), which is closed under complement",
+    "E": "deterministic; swap accepting and rejecting states",
     "EXP": "deterministic; swap accepting and rejecting states",
     "EXPSPACE": "deterministic; swap accepting and rejecting states",
+    # Descriptive complexity on ordered finite structures
+    "FO": "closed under negation by definition",
+    "FO(DTC)": "FO(DTC) = L on ordered structures (Immerman 1987); also closed under negation",
+    "FO(pos-TC)": "FO(pos-TC) = FO(TC) = NL on ordered structures (Immerman 1988; Szelepcsényi 1987)",
+    "FO(TC)": "closed under negation by definition (and captures NL = coNL)",
+    "SO-Krom": "SO-Krom = NL on ordered structures (Grädel 1992), which is closed under complement",
+    "FO(LFP)": "closed under negation on finite structures (Immerman 1986; Vardi 1982)",
+    "FO(IFP)": "FO(IFP) = FO(LFP) on finite structures (Gurevich–Shelah 1986)",
+    "SO-Horn": "SO-Horn = FO(LFP) = P on ordered structures (Grädel 1992)",
+    "SO": "closed under negation by definition (captures PH)",
+    "FO(PFP)": "closed under negation on finite structures (Abiteboul–Vianu 1991)",
 }
 COMPLEMENT: dict[str, str] = {
     "NP": "coNP", "coNP": "NP",
     "RP": "coRP", "coRP": "RP",
     "Σ₂ᵖ": "Π₂ᵖ", "Π₂ᵖ": "Σ₂ᵖ",
+    "SO∃": "Π₁¹", "Π₁¹": "SO∃",
+    "Σ₂¹": "Π₂¹", "Π₂¹": "Σ₂¹",
 }
 
 # Instances of parametric theorems: (A, relation, B, applied declaration). Every head identifier
@@ -245,19 +411,74 @@ EXTRA: list[tuple] = [
     ("Σ₂ᵖ", "subset", "PSPACE", "SigmaP_subset_PSPACE 2", True),
     ("Σ₂ᵖ", "subset", "EXP", "SigmaP_subset_EXP 2", True),
     ("Σ₂ᵖ", "subset", "NEXP", "SigmaP_subset_NEXP 2", True),
+    ("DP", "subset", "Σ₂ᵖ", "DP_subset_SigmaP_two_inter_PiP_two", True),
+    ("DP", "subset", "Π₂ᵖ", "DP_subset_SigmaP_two_inter_PiP_two", True),
+    ("BH", "subset", "Σ₂ᵖ", "BooleanHierarchy_subset_SigmaP_two_inter_PiP_two", True),
+    ("BH", "subset", "Π₂ᵖ", "BooleanHierarchy_subset_SigmaP_two_inter_PiP_two", True),
+    ("P^NP[log]", "subset", "Σ₂ᵖ", "PNPLog_subset_SigmaP_two_inter_PiP_two", True),
+    ("P^NP[log]", "subset", "Π₂ᵖ", "PNPLog_subset_SigmaP_two_inter_PiP_two", True),
+    # Native catalytic logspace (`CatalyticStep.CL`), referenced by full name.
+    ("L", "subset", "CL", "Cslib.Complexity.CatalyticStep.L_subset_CL", True),
+    ("RL", "subset", "CL", "Cslib.Complexity.CatalyticStep.RL_subset_CL", True),
+    ("NL", "subset", "CL", "Cslib.Complexity.CatalyticStep.NL_subset_CL", True),
+    ("BPL", "subset", "CL", "Cslib.Complexity.CatalyticStep.BPL_subset_CL", True),
+    ("CL", "subset", "ZPP", "Cslib.Complexity.CatalyticStep.CL_subset_ZPP", True),
+    ("CL", "subset", "RP", "Cslib.Complexity.CatalyticStep.CL_subset_RP", True),
+    ("CL", "subset", "coRP", "Cslib.Complexity.CatalyticStep.CL_subset_coRP", True),
+    ("CL", "subset", "BPP", "Cslib.Complexity.CatalyticStep.CL_subset_BPP", True),
+    ("CL", "subset", "NP", "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", True),
+    ("CL", "subset", "coNP", "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", True),
+    ("CL", "subset", "PSPACE", "Cslib.Complexity.CatalyticStep.CL_subset_PSPACE", True),
+    # Descriptive complexity on ordered finite structures. Theorems taking `(v : Vocabulary L)` hold
+    # for finite relational vocabularies `[L.IsRelational]`.
+    ("FO", "subset", "FO(DTC)", "Cslib.Logic.FO.Ordered.Definable.dtcDefinable", True),
+    ("FO", "subset", "FO(pos-TC)", "Cslib.Logic.FO.Ordered.Definable.posTCDefinable", True),
+    ("FO", "subset", "FO(LFP)", "Cslib.Logic.FO.Ordered.Definable.lfpDefinable", True),
+    ("FO", "subset", "SO∃", "Cslib.Logic.FO.Ordered.Definable.esoDefinable", True),
+    ("FO(DTC)", "subset", "FO(TC)", "Cslib.Logic.FO.Ordered.DTCDefinable.tcDefinable", True),
+    ("FO(pos-TC)", "subset", "FO(TC)", "Cslib.Logic.FO.Ordered.PosTCDefinable.tcDefinable", True),
+    ("FO(TC)", "eq", "FO(pos-TC)", "Cslib.Logic.FO.Ordered.tcDefinable_iff_posTCDefinable v", True),
+    ("SO-Krom", "eq", "FO(TC)", "Cslib.Logic.FO.Ordered.kromDefinable_iff_tcDefinable v", True),
+    ("SO-Krom", "subset", "SO-Horn", "Cslib.Logic.FO.Ordered.KromDefinable.hornDefinable v", True),
+    ("SO-Krom", "subset", "SO∃", "Cslib.Logic.FO.Ordered.KromDefinable.esoDefinable", True),
+    ("SO-Horn", "subset", "FO(LFP)", "Cslib.Logic.FO.Ordered.HornDefinable.lfpDefinable", True),
+    ("SO-Horn", "subset", "SO∃", "Cslib.Logic.FO.Ordered.HornDefinable.esoDefinable", True),
+    ("FO(IFP)", "subset", "FO(LFP)", "Cslib.Logic.FO.IFP.exists_lfp_iff_ifp", True),
+    ("FO(LFP)", "subset", "FO(IFP)", "Cslib.Logic.FO.IFP.realize_lfp_eq_ifp", True),
+    ("FO(LFP)", "subset", "FO(PFP)", "Cslib.Logic.FO.Ordered.LFPDefinable.pfpDefinable", True),
+    ("Π₁¹", "subset", "Σ₂¹", "Cslib.Logic.SO.Ordered.PiOneDefinable.to_sigmaOneDefinable_succ (k := 1)", True),
+    ("Π₁¹", "subset", "Π₂¹", "Cslib.Logic.SO.Ordered.PiOneDefinable.mono (k := 1) (k' := 2)", True),
+    ("Σ₂¹", "subset", "SO", "Cslib.Logic.SO.Ordered.SigmaOneDefinable.toSODefinable (k := 2)", True),
+    ("Π₂¹", "subset", "SO", "Cslib.Logic.SO.Ordered.PiOneDefinable.toSODefinable (k := 2)", True),
 ]
 
-# Two-theorem transport instances: (A, relation, B, primary_decl, transport_decl, display).
-# Included when both head declarations exist in the index (for example rewriting `SigmaP 1 = NP`).
-COMPOUND_EXTRA: list[tuple[str, str, str, str, str, str]] = [
-    ("NP", "subset", "Σ₂ᵖ", "SigmaP_subset_SigmaP_succ", "SigmaP_one",
-     "SigmaP_one ▸ SigmaP_subset_SigmaP_succ 1"),
-    ("NP", "subset", "Π₂ᵖ", "SigmaP_subset_PiP_succ", "SigmaP_one",
-     "SigmaP_one ▸ SigmaP_subset_PiP_succ 1"),
-    ("coNP", "subset", "Σ₂ᵖ", "PiP_subset_SigmaP_succ", "PiP_one_eq_coNP",
-     "PiP_one_eq_coNP ▸ PiP_subset_SigmaP_succ 1"),
-    ("coNP", "subset", "Π₂ᵖ", "PiP_subset_PiP_succ", "PiP_one_eq_coNP",
-     "PiP_one_eq_coNP ▸ PiP_subset_PiP_succ 1"),
+# Multi-theorem instances: (A, relation, B, displayed proof term, declarations). Included when every
+# declaration is a theorem in the index; the first declaration is the step's primary link.
+COMPOUND_EXTRA: list[tuple[str, str, str, str, tuple[str, ...]]] = [
+    ("NP", "subset", "Σ₂ᵖ", "SigmaP_one ▸ SigmaP_subset_SigmaP_succ 1",
+     ("SigmaP_subset_SigmaP_succ", "SigmaP_one")),
+    ("NP", "subset", "Π₂ᵖ", "SigmaP_one ▸ SigmaP_subset_PiP_succ 1",
+     ("SigmaP_subset_PiP_succ", "SigmaP_one")),
+    ("coNP", "subset", "Σ₂ᵖ", "PiP_one_eq_coNP ▸ PiP_subset_SigmaP_succ 1",
+     ("PiP_subset_SigmaP_succ", "PiP_one_eq_coNP")),
+    ("coNP", "subset", "Π₂ᵖ", "PiP_one_eq_coNP ▸ PiP_subset_PiP_succ 1",
+     ("PiP_subset_PiP_succ", "PiP_one_eq_coNP")),
+    ("P^NP[log]", "subset", "S₂ᵖ",
+     "(PNPLog_subset_PWithOracle enc).trans (iUnion_PWithOracle_NP_subset_S2P enc)",
+     ("Cslib.Complexity.iUnion_PWithOracle_NP_subset_S2P", "Cslib.Complexity.PNPLog_subset_PWithOracle")),
+    ("FO(LFP)", "subset", "SO-Horn",
+     "(hornDefinable_iff_encodedLanguage_mem_P v K).2 ∘ (lfpDefinable_iff_encodedLanguage_mem_P v K).1",
+     ("Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P", "Cslib.Logic.FO.Ordered.lfpDefinable_iff_encodedLanguage_mem_P")),
+    ("SO∃", "subset", "Σ₂¹",
+     "SigmaOneDefinable.mono (k := 1) (k' := 2) ∘ sigmaOneDefinable_one_iff_eso.2",
+     ("Cslib.Logic.SO.Ordered.SigmaOneDefinable.mono", "Cslib.Logic.SO.Ordered.sigmaOneDefinable_one_iff_eso")),
+    ("SO∃", "subset", "Π₂¹",
+     "SigmaOneDefinable.to_piOneDefinable_succ (k := 1) ∘ sigmaOneDefinable_one_iff_eso.2",
+     ("Cslib.Logic.SO.Ordered.SigmaOneDefinable.to_piOneDefinable_succ", "Cslib.Logic.SO.Ordered.sigmaOneDefinable_one_iff_eso")),
+    ("SO", "subset", "FO(PFP)",
+     "PFPDefinable.of_encodedLanguage_mem_PSPACE v ∘ PH_subset_PSPACE ∘ SODefinable.encodedLanguage_mem_PH v",
+     ("Cslib.Logic.FO.Ordered.PFPDefinable.of_encodedLanguage_mem_PSPACE", "Cslib.Complexity.PH_subset_PSPACE",
+      "Cslib.Logic.SO.Ordered.SODefinable.encodedLanguage_mem_PH")),
 ]
 
 # Unconditional results in the literature: (A, relation, B, cited source). Closed to a fixed point
@@ -340,6 +561,126 @@ LITERATURE: list[tuple[str, str, str, str]] = [
      "nondeterministic time hierarchy theorem (Cook 1973; Seiferas–Fischer–Meyer 1978; Žák 1983)"),
     ("NEXP", "not_subset", "coNP",
      "NEXP ⊆ coNP would give NP ⊆ coNP, so NP = coNP ⊇ NEXP, contradicting NP ⊊ NEXP"),
+    # Further logspace, polylog-space and catalytic classes
+    ("L", "subset", "CL", "by definition (ignore the catalytic tape)"),
+    ("NL", "subset", "CL",
+     "NL ⊆ TC¹ ⊆ CL (Buhrman–Cleve–Koucký–Loff–Speelman, STOC 2014)"),
+    ("BPL", "subset", "CL",
+     "BPL ⊆ PL ⊆ TC¹ via integer matrix powering (Allender–Ogihara 1996) and TC¹ ⊆ CL "
+     "(Buhrman–Cleve–Koucký–Loff–Speelman, STOC 2014)"),
+    ("CL", "subset", "ZPP", "Buhrman–Cleve–Koucký–Loff–Speelman, STOC 2014"),
+    ("NL", "subset", "LogCFL", "Sudborough 1978 (J. ACM 25(3))"),
+    ("LogCFL", "subset", "P", "Sudborough 1978 (logspace reductions to CFLs, which are in P)"),
+    ("LogCFL", "subset", "CL",
+     "LogCFL = SAC¹ (Venkateswaran 1991) ⊆ TC¹ ⊆ CL (Buhrman–Cleve–Koucký–Loff–Speelman, STOC 2014)"),
+    ("LogCFL", "subset", "PolyL",
+     "LogCFL ⊆ DSPACE(log² n) (Lewis–Stearns–Hartmanis 1965; Sudborough 1978)"),
+    ("L", "subset", "SC", "by definition"),
+    ("BPL", "subset", "SC", "Nisan 1994 (Comput. Complexity 4: RL ⊆ SC; the proof covers BPL)"),
+    ("BPL", "subset", "L",
+     "[OpenAI2026LogSpace] Exact Derandomization of Logarithmic Space (OpenAI preprint, 2026-09-23, with a "
+     "Lean proof in `openai/math`; not peer reviewed), hence `L = RL = BPL`; native formalization tracked "
+     "in cslib-frontier #9624"),
+    ("SC", "subset", "P", "by definition"),
+    ("SC", "subset", "PolyL", "by definition"),
+    ("NL", "subset", "PolyL", "NL ⊆ DSPACE(log² n) (Savitch 1970)"),
+    ("PolyL", "subset", "PSPACE", "by definition"),
+    ("PolyL", "subset", "NQuasiP", "DSPACE(logᵏ n) ⊆ DTIME(2^{O(logᵏ n)}) by counting configurations"),
+    ("PolyL", "subset", "E", "DSPACE(logᵏ n) ⊆ DTIME(2^{O(logᵏ n)}) ⊆ DTIME(2^{O(n)})"),
+    ("PolyL", "not_subset", "LogCFL",
+     "LogCFL ⊆ DSPACE(log² n) ⊊ DSPACE(log³ n) ⊆ PolyL by the space hierarchy theorem "
+     "(Stearns–Hartmanis–Lewis 1965)"),
+    ("PolyL", "not_subset", "BPL",
+     "BPL ⊆ DSPACE(log^{3/2} n) (Saks–Zhou 1999) ⊊ DSPACE(log² n) ⊆ PolyL by the space hierarchy theorem"),
+    ("PSPACE", "not_subset", "PolyL", "space hierarchy theorem (Stearns–Hartmanis–Lewis 1965)"),
+    # Exponential and quasi-polynomial time
+    ("P", "subset", "E", "by definition"),
+    ("E", "subset", "EXP", "by definition"),
+    ("E", "subset", "NE", "by definition"),
+    ("NP", "subset", "NQuasiP", "by definition"),
+    ("NQuasiP", "subset", "NE", "NTIME(2^{logᵏ n}) ⊆ NTIME(2^{O(n)})"),
+    ("NE", "subset", "NEXP", "by definition"),
+    ("E", "not_subset", "P", "deterministic time hierarchy theorem (Hartmanis–Stearns 1965)"),
+    ("EXP", "not_subset", "E", "deterministic time hierarchy theorem (Hartmanis–Stearns 1965)"),
+    ("NQuasiP", "not_subset", "NP",
+     "nondeterministic time hierarchy theorem (Cook 1973; Seiferas–Fischer–Meyer 1978; Žák 1983)"),
+    ("NE", "not_subset", "NQuasiP",
+     "NQuasiP ⊆ NTIME(2^{n/2}) ⊊ NTIME(2ⁿ) ⊆ NE by the nondeterministic time hierarchy theorem (Žák 1983)"),
+    ("E", "not_subset", "PolyL",
+     "PolyL ⊆ DTIME(2^{O(logᵏ n)}) ⊆ DTIME(2^{n/2}) ⊊ DTIME(2ⁿ) ⊆ E by the deterministic time hierarchy "
+     "theorem (Hartmanis–Stearns 1965)"),
+    ("MAEXP", "not_subset", "MA",
+     "MAEXP ⊆ MA would give EXP ⊆ MAEXP ⊆ MA ⊆ Σ₂ᵖ ⊆ EXP, so EXP ⊆ MA, and padding gives "
+     "EEXP ⊆ MAEXP ⊆ MA ⊆ EXP, contradicting the deterministic time hierarchy theorem"),
+    ("NEXP", "not_subset", "NE",
+     "nondeterministic time hierarchy theorem (Cook 1973; Seiferas–Fischer–Meyer 1978; Žák 1983)"),
+    ("NEXP", "subset", "MAEXP", "by definition (Merlin's message is the witness; Arthur ignores coins)"),
+    ("MA", "subset", "MAEXP", "by definition (padding the verifier's polynomial resources)"),
+    ("MAEXP", "subset", "EXPSPACE",
+     "enumerate Merlin's exponential message and average over Arthur's coins in exponential space"),
+    # Boolean hierarchy and bounded NP queries
+    ("NP", "subset", "DP", "by definition (intersect with Σ*)"),
+    ("coNP", "subset", "DP", "by definition (intersect Σ* with a coNP language)"),
+    ("DP", "subset", "BH", "by definition (DP = BH₂, Papadimitriou–Yannakakis 1984)"),
+    ("BH", "subset", "P^NP[log]",
+     "each level BHₖ ⊆ P^NP[k] (k adaptive queries suffice), so BH ⊆ P^NP[O(1)] ⊆ P^NP[log] "
+     "(Köbler–Schöning–Wagner 1987)"),
+    ("P", "subset", "P^NP[log]", "by definition"),
+    ("P^NP[log]", "subset", "S₂ᵖ", "P^{NP} ⊆ S₂ᵖ (Russell–Sundaram 1998)"),
+    ("P^NP[log]", "subset", "PP", "Beigel–Hemachandra–Wechsung 1991"),
+    ("P^NP[log]", "subset", "BPP_path", "Han–Hemaspaandra–Thierauf 1997 (SIAM J. Comput. 26(1))"),
+    # Unique, few and gap-definable counting classes
+    ("UP", "subset", "FewP", "by definition (Allender 1986)"),
+    ("FewP", "subset", "NP", "by definition (Allender 1986)"),
+    ("FewP", "subset", "SPP",
+     "Köbler–Schöning–Torán 1992; Fenner–Fortnow–Kurtz 1994 (J. CSS 48(1))"),
+    ("UP", "subset", "US", "by definition (Blass–Gurevich 1982)"),
+    ("coNP", "subset", "US", "Blass–Gurevich 1982 (Inform. Control 55)"),
+    ("US", "subset", "DP", "Blass–Gurevich 1982 (at least one and not at least two witnesses)"),
+    ("US", "subset", "C=P", "exactly one witness: the GapP function #acc − 1 vanishes"),
+    ("SPP", "subset", "LWPP", "by definition (Fenner–Fortnow–Kurtz 1994)"),
+    ("LWPP", "subset", "WPP", "by definition (Fenner–Fortnow–Kurtz 1994)"),
+    ("WPP", "subset", "C=P", "Fenner–Fortnow–Kurtz 1994 (J. CSS 48(1))"),
+    ("SPP", "subset", "⊕P", "Fenner–Fortnow–Kurtz 1994 (SPP ⊆ Modₖ P for every k)"),
+    ("WPP", "subset", "AWPP",
+     "Fenner–Fortnow–Kurtz–Li 2003 (An oracle builder's toolkit, Inform. Comput. 182(2)): scale the gap "
+     "by ⌊2^q / f(x)⌋"),
+    ("BQP", "subset", "AWPP", "Fortnow–Rogers 1999 (J. CSS 59(2))"),
+    ("AWPP", "subset", "PP", "Li 1993; Fenner 2003 (PP-lowness and a simple definition of AWPP)"),
+    ("coNP", "subset", "C=P", "Simon 1975; Wagner 1986 (NP ⊆ coC=P)"),
+    ("C=P", "subset", "PP", "Simon 1975; Wagner 1986"),
+    # Symmetric alternation
+    ("P", "subset", "O₂ᵖ", "by definition"),
+    ("O₂ᵖ", "subset", "S₂ᵖ", "by definition (Chakaravarthy–Roy 2006)"),
+    ("BPP", "subset", "O₂ᵖ",
+     "Chakaravarthy–Roy (STACS 2006; Comput. Complexity 20, 2011): after amplification the "
+     "Lautemann shifts can be fixed per input length"),
+    ("MA", "subset", "S₂ᵖ", "Russell–Sundaram 1998 (Comput. Complexity 7(2))"),
+    ("S₂ᵖ", "subset", "Σ₂ᵖ", "Canetti 1996; Russell–Sundaram 1998 (S₂ᵖ ⊆ Σ₂ᵖ ∩ Π₂ᵖ)"),
+    ("S₂ᵖ", "subset", "Π₂ᵖ", "Canetti 1996; Russell–Sundaram 1998 (S₂ᵖ ⊆ Σ₂ᵖ ∩ Π₂ᵖ)"),
+    # Small-bias, path-counting and quantum Merlin–Arthur variants
+    ("MA", "subset", "SBP", "Böhler–Glaßer–Meister 2006 (J. CSS 72(6))"),
+    ("SBP", "subset", "AM", "Böhler–Glaßer–Meister 2006 (J. CSS 72(6))"),
+    ("SBP", "subset", "BPP_path", "Böhler–Glaßer–Meister 2006 (J. CSS 72(6))"),
+    ("MA", "subset", "BPP_path", "Han–Hemaspaandra–Thierauf 1997 (SIAM J. Comput. 26(1))"),
+    ("BPP_path", "subset", "PP", "Han–Hemaspaandra–Thierauf 1997 (SIAM J. Comput. 26(1))"),
+    ("BPP_path", "subset", "PH",
+     "BPP_path ⊆ BPP^NP ⊆ Σ₃ᵖ (Han–Hemaspaandra–Thierauf 1997; Sipser–Gács–Lautemann relativized)"),
+    ("MA", "subset", "StoqMA", "Bravyi–Bessen–Terhal 2006 (MA ⊆ StoqMA ⊆ SBP)"),
+    ("StoqMA", "subset", "SBP", "Bravyi–Bessen–Terhal 2006 (MA ⊆ StoqMA ⊆ SBP)"),
+    ("StoqMA", "subset", "QMA", "by definition (a stoquastic verifier is a quantum verifier)"),
+    ("SBP", "subset", "A₀PP",
+     "immediate from the definitions (an SBP machine's acceptance count is a GapP function above a "
+     "polynomial-time threshold); cf. Kuperberg 2015 (Theory Comput. 11, SBP ⊆ SBQP = A₀PP)"),
+    ("QMA", "subset", "A₀PP", "Vyalyi 2003 (ECCC TR03-021)"),
+    ("A₀PP", "subset", "PP", "Vyalyi 2003 (ECCC TR03-021)"),
+    # Zero knowledge and the existential theory of the reals
+    ("BPP", "subset", "CZK", "by definition (the verifier ignores the prover)"),
+    ("NISZK", "subset", "CZK",
+     "NISZK ⊆ SZK (Goldreich–Sahai–Vadhan 1999) ⊆ CZK (statistical zero knowledge is computational)"),
+    ("CZK", "subset", "IP", "by definition"),
+    ("NP", "subset", "∃ℝ", "SAT reduces to ETR by encoding each Boolean variable x as x(x − 1) = 0"),
+    ("∃ℝ", "subset", "PSPACE", "Canny 1988 (STOC: some algebraic and geometric computations in PSPACE)"),
     # Nonuniform Boolean circuit classes
     ("AC⁰", "subset", "AC⁰[2]", "by definition (MOD₂ gates allowed)"),
     ("AC⁰[2]", "subset", "ACC⁰", "by definition (MOD₂ is a case of MODₘ)"),
@@ -374,13 +715,48 @@ LITERATURE: list[tuple[str, str, str, str]] = [
     ("VNP", "not_subset", "VP",
      "VP F ⊊ VNP F over every field F via HC_m ∉ VP F ([AnthropicVPVNP2026], Theorem M.3 & Corollary M.4; "
      "2026 AI-authored manuscript and Lean 4 formalization, not checked by a human mathematician)"),
+    # Descriptive complexity on ordered finite structures (Immerman 1999, Descriptive Complexity)
+    ("FO", "subset", "FO(DTC)", "by definition"),
+    ("FO", "subset", "FO(pos-TC)", "by definition"),
+    ("FO", "subset", "FO(LFP)", "by definition"),
+    ("FO", "subset", "SO∃", "by definition"),
+    ("FO(DTC)", "subset", "FO(TC)", "DTC is TC of a first-order definable deterministic edge relation (Immerman 1987)"),
+    ("FO(pos-TC)", "subset", "FO(TC)", "by definition"),
+    ("FO(TC)", "subset", "FO(pos-TC)",
+     "both capture NL on ordered structures (Immerman 1987), using NL = coNL (Immerman 1988; Szelepcsényi 1987)"),
+    ("SO-Krom", "eq", "FO(TC)", "both capture NL on ordered structures (Grädel 1992; Immerman 1987)"),
+    ("FO(TC)", "subset", "FO(LFP)", "transitive closure is a positive least fixed point (Immerman 1987)"),
+    ("SO-Krom", "subset", "SO∃", "by definition"),
+    ("SO-Horn", "subset", "SO∃", "by definition"),
+    ("SO-Horn", "eq", "FO(LFP)",
+     "both capture P on ordered structures (Grädel 1992; Immerman 1986; Vardi 1982)"),
+    ("FO(LFP)", "eq", "FO(IFP)", "Gurevich–Shelah 1986 (Ann. Pure Appl. Logic 32)"),
+    ("FO(LFP)", "subset", "FO(PFP)", "least fixed points of positive formulas are partial fixed points "
+     "(Abiteboul–Vianu 1991)"),
+    ("SO∃", "subset", "Σ₂¹", "by definition (vacuous universal block)"),
+    ("SO∃", "subset", "Π₂¹", "by definition (vacuous leading universal block)"),
+    ("Π₁¹", "subset", "Σ₂¹", "by definition (vacuous leading existential block)"),
+    ("Π₁¹", "subset", "Π₂¹", "by definition (vacuous existential block)"),
+    ("Σ₂¹", "subset", "SO", "by definition"),
+    ("Π₂¹", "subset", "SO", "by definition"),
+    ("SO", "subset", "FO(PFP)",
+     "SO = PH (Stockmeyer 1976) ⊆ PSPACE = FO(PFP) (Abiteboul–Vianu 1991; Vardi 1982)"),
+    ("FO(DTC)", "not_subset", "FO",
+     "PARITY of a unary relation is in L = FO(DTC) (Immerman 1987) but not in FO[≤, BIT] = "
+     "DLOGTIME-uniform AC⁰ (Barrington–Immerman–Straubing 1990; Furst–Saxe–Sipser 1984; Ajtai 1983)"),
+    ("FO(PFP)", "not_subset", "FO(TC)",
+     "FO(PFP) = PSPACE (Abiteboul–Vianu 1991) and FO(TC) = NL (Immerman 1987); "
+     "NL ⊆ DSPACE(log² n) (Savitch 1970) ⊊ PSPACE by the space hierarchy theorem"),
 ]
 
 GRID_SPECS = [
     ("uniform", "Uniform classes", UNIFORM,
      "Bit-string languages at `encBits` (most proved inclusion theorems are polymorphic over every "
      "injective encoding `enc : α ↪ List Bool`; hierarchy separations hold at `encBits`). Interactive "
-     "`SZK` is not yet defined in `CslibFrontier`; noninteractive `NIPZK` and `NISZK` (CRS model) are included."),
+     "`SZK` is not yet defined in `CslibFrontier`; noninteractive `NIPZK` and `NISZK` (CRS model) are included. "
+     "Note on provenance: `L = SL = RL = BPL` rests on `BPL ⊆ L` from `[OpenAI2026LogSpace]` (OpenAI preprint, "
+     "2026-09-23, with its own Lean proof), which is not peer reviewed and not yet formalized here "
+     "(cslib-frontier #9624)."),
     ("circuit", "Nonuniform Boolean circuits", CIRCUIT,
      "Nonuniform circuit families on `{0, 1}ⁿ`, kept separate from uniform classes because nonuniform "
      "`AC⁰` already decides undecidable unary languages. Includes Furst–Saxe–Sipser (`AC⁰ ⊊ AC⁰[2]`), "
@@ -397,7 +773,18 @@ GRID_SPECS = [
      "Note on provenance: `[AnthropicVPVNP2026]` (AI-authored paper and Lean 4 formalization, commit "
      "`11b6c7e3c9`, 2026-11-23) and `[OpenAI2026ETH]` (2026 manuscript, rev. `7ef5c0cc5c`, 2026-10-25) are "
      "machine-checked in Lean 4 here and have not been peer-reviewed by human mathematicians."),
+    ("descriptive", "Descriptive complexity", DESCRIPTIVE,
+     "Immerman-style logics as classes of queries on ordered finite structures (`FO.Ordered.Query`: "
+     "universe `{0, …, n − 1}` with `n ≥ 2`, the canonical order, `BIT`, and constants), each node "
+     "labelled with the complexity class it captures. Badges and several inclusions use the library's "
+     "capture theorems for the source-only encoding over finite relational vocabularies "
+     "(`[L.IsRelational] (v : Vocabulary L)`). `FO(IFP)` has no separate ordered-query predicate; its "
+     "edges are the formula-level Gurevich–Shelah translations on all finite structures. Unordered "
+     "structures, where `FO(LFP)` cannot express parity and captures no class, are out of scope."),
 ]
+
+# Grids whose literature closure uses `CO_CLOSED` and `COMPLEMENT`.
+COMPLEMENT_TABS = frozenset({"uniform", "descriptive"})
 
 # Legacy 2-tuple list kept for backward compatibility with callers and tests.
 GRIDS = [(title, grid) for _, title, grid, _ in GRID_SPECS]
@@ -458,11 +845,13 @@ def _is_top_level_class_theorem(full_name: str) -> bool:
 
 
 def load_theorems(index: dict) -> dict[str, tuple[str, str]]:
-    """Short theorem name -> (full name, link relative to this page), from a doc-gen4 index.
+    """Theorem name -> (full name, link relative to this page), from a doc-gen4 index.
 
-    Restricts to top-level class namespaces (`ALLOWED_PARENTS`) so dot-notation helpers on
-    predicates such as `IsVNPComplete.VNP_subset_VP` are never mistaken for unconditional theorems.
-    When several qualifying theorems share a short name, the alphabetically first full name wins.
+    Short names are registered only for top-level class namespaces (`ALLOWED_PARENTS`), so
+    dot-notation helpers on predicates such as `IsVNPComplete.VNP_subset_VP` are never mistaken for
+    unconditional theorems by the name scan; when several share a short name, the alphabetically
+    first full name wins. Every local theorem is also registered under its full name (which contains
+    a dot and so never matches the scan) for explicit references in `EXTRA` and `COMPOUND_EXTRA`.
     """
     found: dict[str, tuple[str, str]] = {}
     declarations = index.get("declarations", {})
@@ -471,9 +860,10 @@ def load_theorems(index: dict) -> dict[str, tuple[str, str]]:
         link = info.get("docLink", "")
         if info.get("kind") != "theorem" or not link.startswith(LOCAL_PREFIXES):
             continue
-        if not _is_top_level_class_theorem(name):
-            continue
-        found.setdefault(name.rsplit(".", 1)[-1], (name, "../" + link.removeprefix("./")))
+        entry = (name, "../" + link.removeprefix("./"))
+        found[name] = entry
+        if _is_top_level_class_theorem(name):
+            found.setdefault(name.rsplit(".", 1)[-1], entry)
     return found
 
 
@@ -493,6 +883,8 @@ def library_facts(grid: dict[str, str], theorems: dict[str, tuple[str, str]]):
     sep_re = re.compile(r"_(%s)_" % "|".join(re.escape(rel) for rel in RELATIONS))
     facts = []
     for name in sorted(theorems):
+        if theorems[name][0] == name:  # full-name entries are for explicit references only
+            continue
         match = sep_re.search(name, 1)
         if not match:
             continue
@@ -509,10 +901,14 @@ def library_facts(grid: dict[str, str], theorems: dict[str, tuple[str, str]]):
                     continue
                 raise ValueError(f"`{name}` (in EXTRA) is not a theorem in the declaration index")
             facts.append((a, relation, b, applied))
-    for a, relation, b, primary, transport, display in COMPOUND_EXTRA:
-        if a in grid and b in grid and primary in theorems and transport in theorems:
+    for a, relation, b, display, decls in COMPOUND_EXTRA:
+        if a in grid and b in grid and all(d in theorems for d in decls):
             facts.append((a, relation, b, display))
     return facts
+
+
+# Displayed proof term -> declarations, for multi-theorem `COMPOUND_EXTRA` steps.
+COMPOUND_DECLS: dict[str, tuple[str, ...]] = {e[3]: e[4] for e in COMPOUND_EXTRA}
 
 
 def _co_partner(x: str) -> str | None:
@@ -692,11 +1088,13 @@ def hasse_reduction(
         all_eq_proved = all((x, y) in proved and (y, x) in proved
                             for x in members for y in members if x != y)
         fam = CLASS_META.get(a, ("time", "", ""))[0]
+        captured = sorted({CAPTURES[m][0] for m in members if m in CAPTURES})
         clusters.append({
             "id": a,
             "members": members,
             "family": fam,
             "eqProved": all_eq_proved,
+            "badge": "= " + " = ".join(captured) if captured else "",
         })
 
     cids = [c["id"] for c in clusters]
@@ -750,26 +1148,88 @@ def hasse_reduction(
         if not dominated and (u, v) in known:
             min_seps.append({"low": u, "high": v})
 
-    # Longest-path layering from minimal elements (rank 0 = smallest classes).
-    rank: dict[str, int] = {u: 0 for u in cids}
-    changed = True
-    while changed:
-        changed = False
-        for e in covers:
-            if rank[e["to"]] < rank[e["from"]] + 1:
-                rank[e["to"]] = rank[e["from"]] + 1
-                changed = True
+    rank = layer_ranks(clusters, covers)
     for c in clusters:
         c["rank"] = rank[c["id"]]
 
     return {"clusters": clusters, "edges": covers, "separations": min_seps}
 
 
+def layer_ranks(clusters: list[dict], covers: list[dict]) -> dict[str, int]:
+    """Vertical layers for the Hasse diagram (rank 0 = smallest classes at the bottom).
+
+    Every cover edge goes strictly upward, and clusters containing a complement pair (`NP`/`coNP`,
+    `Σ₂ᵖ`/`Π₂ᵖ`, ...) share one layer. Each group starts midway between its earliest (longest path
+    from below) and latest (longest path from above) feasible layer; violated edges are then repaired
+    by pushing upward.
+    """
+    cids = [c["id"] for c in clusters]
+    of: dict[str, str] = {m: c["id"] for c in clusters for m in c["members"]}
+    up: dict[str, set[str]] = {u: set() for u in cids}
+    for e in covers:
+        up[e["from"]].add(e["to"])
+
+    def reachable(u: str, v: str) -> bool:
+        seen, stack = {u}, [u]
+        while stack:
+            for w in up[stack.pop()]:
+                if w == v:
+                    return True
+                if w not in seen:
+                    seen.add(w)
+                    stack.append(w)
+        return False
+
+    group: dict[str, frozenset[str]] = {u: frozenset({u}) for u in cids}
+    for c in clusters:
+        for m in c["members"]:
+            partner = of.get(COMPLEMENT.get(m, ""))
+            u = c["id"]
+            if partner and partner != u and not reachable(u, partner) and not reachable(partner, u):
+                merged = group[u] | group[partner]
+                for w in merged:
+                    group[w] = merged
+    groups = list(dict.fromkeys(group[u] for u in cids))
+
+    def settle(out: dict[str, int], pairs: list[tuple[str, str]]) -> dict[str, int]:
+        """Raise `out` until every pair `(u, v)` has `out[v] > out[u]` and each group shares a layer."""
+        for _ in range(len(cids) + 1):
+            changed = False
+            for u, v in pairs:
+                if out[v] < out[u] + 1:
+                    out[v] = out[u] + 1
+                    changed = True
+            for g in groups:
+                top = max(out[u] for u in g)
+                for u in g:
+                    if out[u] != top:
+                        out[u] = top
+                        changed = True
+            if not changed:
+                return out
+        raise ValueError("Hasse layering: complement-pair constraints are unsatisfiable")
+
+    upward = [(e["from"], e["to"]) for e in covers]
+    earliest = settle({u: 0 for u in cids}, upward)
+    height = max(earliest.values(), default=0)
+    from_top = settle({u: 0 for u in cids}, [(v, u) for u, v in upward])
+    # Place every group midway in its feasible window, so loosely constrained classes such as `E`,
+    # `NE` or `PolyL` sit between their neighbours instead of hugging one end, then repair upward.
+    rank = {}
+    for g in groups:
+        lo = max(earliest[u] for u in g)
+        hi = min(height - from_top[u] for u in g)
+        for u in g:
+            rank[u] = (lo + hi) // 2
+    settle(rank, upward)
+    low = min(rank.values(), default=0)
+    return {u: r - low for u, r in rank.items()}
+
+
 def _decl_tokens(applied: str) -> list[str]:
-    """Extract primary theorem token (supporting `A ▸ B args` compound entries)."""
-    if "▸" in applied:
-        lhs, rhs = [s.strip() for s in applied.split("▸", 1)]
-        return [rhs.split()[0], lhs.split()[0]]
+    """Theorem names behind a step: the primary link first, then any auxiliary declarations."""
+    if applied in COMPOUND_DECLS:
+        return list(COMPOUND_DECLS[applied])
     return [applied.split()[0]]
 
 
@@ -783,11 +1243,10 @@ def _enrich_lib_step(step: dict, theorems: dict[str, tuple[str, str]]) -> dict:
         primary = toks[0]
         if primary in theorems:
             full, href = theorems[primary]
-            if "▸" in ref:
+            if ref in COMPOUND_DECLS:
                 out["decl"] = ref
-                if len(toks) > 1 and toks[1] in theorems:
-                    out["auxDecl"] = theorems[toks[1]][0]
-                    out["auxHref"] = theorems[toks[1]][1]
+                out["aux"] = [{"decl": theorems[t][0], "href": theorems[t][1]}
+                              for t in toks[1:] if t in theorems]
             else:
                 out["decl"] = full + ref[len(primary):]
             out["href"] = href
@@ -842,6 +1301,7 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                theorems: dict[str, tuple[str, str]], exact_links: dict[str, str],
                problems: list[str]) -> tuple[str, dict]:
     nodes = list(grid)
+    large = len(nodes) > LARGE_GRID_THRESHOLD  # inspector lists instead of an N × N matrix
     facts = library_facts(grid, theorems)
 
     def href(declaration: str) -> str:
@@ -863,7 +1323,7 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
 
     proved, refuted = close_with_witnesses(nodes, facts, complements=False)
     literature = [f for f in LITERATURE if f[0] in grid and f[2] in grid]
-    known, false = close_with_witnesses(nodes, literature, complements=grid is UNIFORM)
+    known, false = close_with_witnesses(nodes, literature, complements=tab_id in COMPLEMENT_TABS)
 
     # Guard against internal inconsistency in the literature table itself.
     for pair in set(known) & set(false):
@@ -877,13 +1337,18 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
         fam_a = CLASS_META.get(a, ("time", "", ""))[0]
         cells = [f'<th scope="row" data-cls="{html.escape(a)}" data-fam="{fam_a}">'
                  f"{html.escape(a)}</th>"]
+
+        def add(cell_html: str) -> None:
+            if not large:
+                cells.append(cell_html)
+
         for b in nodes:
             pair = (a, b)
             key = f"{a}:{b}"
             if (pair in proved and pair not in known) or (pair in refuted and pair not in false):
                 problems.append(f"{a} vs {b}: the library proves what the literature layer does not")
             if a == b:
-                cells.append(f'<td class="same" data-a="{html.escape(a)}" '
+                add(f'<td class="same" data-a="{html.escape(a)}" '
                              f'data-b="{html.escape(b)}" data-status="same">·</td>')
             elif pair in proved:
                 is_eq = (b, a) in proved
@@ -904,10 +1369,10 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                     entry["litStrict"] = True
                 cells_data[key] = entry
                 if is_dir:
-                    cells.append(mark("proved", text, f"{a} ⊆ {b}: {direct[pair]} (click for derivation)",
+                    add(mark("proved", text, f"{a} ⊆ {b}: {direct[pair]} (click for derivation)",
                                       a, b, status, href(direct[pair])))
                 else:
-                    cells.append(mark("chained", text,
+                    add(mark("chained", text,
                                       f"{a} ⊆ {b}, in {len(proved[pair])} proved steps (click to inspect)",
                                       a, b, status))
             elif pair in refuted:
@@ -917,11 +1382,11 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                 counts[status] += 1
                 cells_data[key] = {"s": status, "m": text, "non": _enrich_non(refuted[pair], theorems)}
                 if is_dir:
-                    cells.append(mark("refuted", "✗",
+                    add(mark("refuted", "✗",
                                       f"{a} ⊄ {b}: {direct_non[pair]} (click for derivation)",
                                       a, b, status, href(direct_non[pair])))
                 else:
-                    cells.append(mark("refuted chained", "✗*",
+                    add(mark("refuted chained", "✗*",
                                       f"{a} ⊄ {b}, propagated from {refuted[pair]['z']} ⊄ {refuted[pair]['y']}",
                                       a, b, status))
             elif pair in known:
@@ -935,13 +1400,13 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                     entry["litEq"] = True
                     entry["litRev"] = [_enrich_lit_step(s) for s in known[(b, a)]]
                 cells_data[key] = entry
-                cells.append(mark("known", "(✓)",
+                add(mark("known", "(✓)",
                                   f"{a} ⊆ {b}: known in literature, open formalization target",
                                   a, b, "known"))
             elif pair in false:
                 counts["false"] += 1
                 cells_data[key] = {"s": "false", "m": "(✗)", "litNon": _enrich_non(false[pair], None)}
-                cells.append(mark("false", "(✗)",
+                add(mark("false", "(✗)",
                                   f"{a} ⊄ {b}: known non-inclusion, open formalization target",
                                   a, b, "false"))
             else:
@@ -951,20 +1416,18 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                              "refuted" if (b, a) in refuted else
                              "false" if (b, a) in false else "open")
                 cells_data[key] = {"s": "open", "m": "?", "converse": rev_state}
-                cells.append(mark("open", "?", f"{a} ⊆ {b}: open problem in complexity theory",
+                add(mark("open", "?", f"{a} ⊆ {b}: open problem in complexity theory",
                                   a, b, "open"))
-        rows.append(f'<tr data-row="{html.escape(a)}">' + "".join(cells) + "</tr>")
+        if not large:
+            rows.append(f'<tr data-row="{html.escape(a)}">' + "".join(cells) + "</tr>")
 
-    head = ('<tr><th scope="col">⊆</th>'
-            + "".join(f'<th scope="col" data-cls="{html.escape(b)}">{html.escape(b)}</th>'
-                      for b in nodes) + "</tr>")
     used = sorted({(a, r, b, d) for a, r, b, d in facts},
                   key=lambda f: (nodes.index(f[0]), nodes.index(f[2]), f[3]))
     theorem_rows = []
     for a, relation, b, declaration in used:
         prim = _decl_tokens(declaration)[0]
         full = theorems[prim][0]
-        shown = declaration if "▸" in declaration else full + declaration[len(prim):]
+        shown = declaration if declaration in COMPOUND_DECLS else full + declaration[len(prim):]
         theorem_rows.append(
             f"<tr><td>{html.escape(f'{a} {SYMBOL[relation]} {b}')}</td>"
             f'<td><a href="{html.escape(href(declaration))}"><code>{html.escape(shown)}</code>'
@@ -992,6 +1455,28 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
 source-verification status.</p>
 <div class="zoo-highlights">{"".join(cards)}</div>"""
 
+    if large:
+        options = "".join(f'<option value="{html.escape(n)}">{html.escape(n)}</option>' for n in nodes)
+        matrix_html = f"""<div class="zoo-inspector" id="insp-{tab_id}" data-insp="{tab_id}">
+<div class="zoo-insp-head"><label>Class <select class="zoo-insp-select" aria-label="Class to inspect">
+<option value="">— choose —</option>{options}</select></label>
+<span class="zoo-insp-hint">Hover or click a class in the diagram (or choose one here) to list how it
+compares with every other class; click an entry for its theorem or literature derivation. The search
+box above narrows these lists and fades non-matching classes in the diagram.</span></div>
+<div class="zoo-insp-body"></div>
+</div>"""
+    else:
+        head = ('<tr><th scope="col">⊆</th>'
+                + "".join(f'<th scope="col" data-cls="{html.escape(b)}">{html.escape(b)}</th>'
+                          for b in nodes) + "</tr>")
+        matrix_html = f"""<p class="grid-caption">Row class ⊆ column class — click any cell to inspect its theorem or literature derivation chain.</p>
+<div class="table-scroll grid-scroll"><table class="grid" data-grid="{tab_id}">
+<thead>{head}</thead>
+<tbody>
+{chr(10).join(rows)}
+</tbody></table></div>"""
+
+    split_open, split_close = ('<div class="zoo-split">', "</div>") if large else ("", "")
     total_pairs = len(nodes) * (len(nodes) - 1)
     formalized = (counts["proved"] + counts["eq"] + counts["chained"]
                   + counts["refuted"] + counts["refuted_chained"])
@@ -1008,7 +1493,7 @@ source-verification status.</p>
   </div>
 </div>
 <p class="zoo-note">{inline(intro)}</p>
-<div class="zoo-hasse-box" data-hasse="{tab_id}">
+{split_open}<div class="zoo-hasse-box" data-hasse="{tab_id}">
   <div class="zoo-hasse-bar">
     <span class="zoo-hasse-title">Interactive Hasse diagram (smaller at bottom → larger at top)</span>
     <span class="zoo-hasse-legend">
@@ -1020,12 +1505,7 @@ source-verification status.</p>
   <div class="zoo-hasse-svg" id="hasse-{tab_id}" role="region" aria-label="{html.escape(title)} Hasse diagram"></div>
   <div class="zoo-family-bar" id="fam-{tab_id}"></div>
 </div>
-<p class="grid-caption">Row class ⊆ column class — click any cell to inspect its theorem or literature derivation chain.</p>
-<div class="table-scroll grid-scroll"><table class="grid" data-grid="{tab_id}">
-<thead>{head}</thead>
-<tbody>
-{chr(10).join(rows)}
-</tbody></table></div>
+{matrix_html}{split_close}
 {extra_html}
 <details><summary>Direct library theorems used ({len(used)})</summary>
 <div class="table-scroll"><table class="list"><thead><tr><th scope="col">Statement</th><th scope="col">Declaration</th></tr></thead>
@@ -1037,7 +1517,13 @@ source-verification status.</p>
     classes_meta = {}
     for n in nodes:
         fam, full_decl, desc = CLASS_META.get(n, ("time", "", ""))
+        capture: dict = {}
+        if n in CAPTURES:
+            cap_cls, cap_decl, cap_src = CAPTURES[n]
+            capture = {"cls": cap_cls, "decl": cap_decl if cap_decl in exact_links else "",
+                       "href": exact_links.get(cap_decl, ""), "source": cap_src}
         classes_meta[n] = {
+            "capture": capture,
             "family": fam,
             "familyLabel": FAMILY_LABELS.get(fam, fam),
             "decl": full_decl,
@@ -1059,6 +1545,7 @@ source-verification status.</p>
         "classes": classes_meta,
         "cells": cells_data,
         "counts": counts,
+        "large": large,
         "hasse": hasse_reduction(nodes, proved, refuted, known, false),
     }
     return section_html, tab_data
@@ -1184,6 +1671,29 @@ html[data-csf-surface="docgen"] .zoo-crossnav{display:none}
 .zoo-badge{display:inline-block;padding:.12em .55em;border-radius:999px;font-size:.8em;font-weight:600;margin-bottom:.35em}
 .zoo-badge-fam{border:1px solid var(--fam-col,var(--code-bg));background:color-mix(in srgb,var(--fam-col,var(--code-bg)) 18%,var(--body-bg))}
 .zoo-sub{font-size:.85em;opacity:.88;margin:.3em 0}
+.zoo-inspector{border:1px solid var(--code-bg);border-radius:10px;padding:.65em .8em;margin:.8em 0 1em}
+.zoo-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30em);gap:0 1em;align-items:start}
+.zoo-split .zoo-inspector{position:sticky;top:calc(var(--header-height,3em) + .5em);max-height:calc(100vh - var(--header-height,3em) - 1.5em);overflow:auto}
+@media (max-width:1100px){.zoo-split{grid-template-columns:minmax(0,1fr)}.zoo-split .zoo-inspector{position:static;max-height:none}}
+.zoo-insp-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5em 1em;font-size:.88em}
+.zoo-insp-select{font:inherit;padding:.25em .5em;border:1px solid var(--code-bg);border-radius:6px;background:var(--body-bg);color:inherit;margin-left:.3em}
+.zoo-insp-hint{opacity:.8;flex:1;min-width:16em}
+.zoo-insp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:.6em 1.4em;margin-top:.6em}
+.zoo-insp-cols h4{margin:.2em 0 .35em;font-size:.95em}
+.zoo-insp-group{margin:.3em 0 .55em}
+.zoo-insp-group[hidden]{display:none}
+.zoo-insp-glabel{font-size:.78em;text-transform:uppercase;letter-spacing:.03em;opacity:.75;font-weight:650;margin-bottom:.2em}
+.zoo-insp-items{display:flex;flex-wrap:wrap;gap:.3em}
+.zoo-insp-item{border:1px solid var(--code-bg);border-radius:6px;padding:.12em .5em;font:inherit;font-size:.85em;color:inherit;cursor:pointer;display:inline-flex;gap:.35em;align-items:center}
+.zoo-insp-item[hidden]{display:none}
+.zoo-insp-item b{font-weight:700;min-width:1.4em;text-align:center}
+.zoo-insp-item.cell-selected{outline:2.5px solid currentColor;outline-offset:-1px}
+.zoo-insp-empty{opacity:.7;font-size:.85em;font-style:italic}
+.zoo-insp-pick h4{margin:.6em 0 .35em;font-size:.95em}
+.zoo-insp-cls{border:1px solid var(--code-bg);border-radius:6px;padding:.12em .5em;font:inherit;font-size:.85em;color:inherit;background:none;cursor:pointer}
+.zoo-insp-cls:hover,.zoo-insp-item:hover{border-color:currentColor}
+.zoo-insp-cls[hidden]{display:none}
+.zoo-hasse-svg .h-node.q-miss{opacity:.22}
 """
 
 LEGEND = [
@@ -1237,6 +1747,8 @@ def render(index: dict) -> str:
         f"<tr><td>{html.escape(name)}</td><td>{inline(source)}</td></tr>"
         for name, source in CO_CLOSED.items()
     )
+    pairs = ", ".join(f"<code>{html.escape(a)}</code>/<code>{html.escape(b)}</code>"
+                      for a, b in COMPLEMENT.items() if list(COMPLEMENT).index(a) < list(COMPLEMENT).index(b))
     payload = {"tabs": tabs_payload, "familyLabels": FAMILY_LABELS}
     root = "../"
     return f"""<!doctype html>
@@ -1272,7 +1784,7 @@ documentation deployment; the build fails if any proved theorem disagrees with t
     <button type="button" class="zoo-btn" data-filter="separations" aria-pressed="false">Strict separations</button>
     <button type="button" class="zoo-btn" data-filter="open" aria-pressed="false">Open questions ?</button>
   </div>
-  <input type="search" class="zoo-search" id="zoo-search" placeholder="Filter classes (e.g. BPP, QMA, Σ₂ᵖ, VP)…" aria-label="Filter classes"/>
+  <input type="search" class="zoo-search" id="zoo-search" placeholder="Filter classes (e.g. BPP, QMA, Σ₂ᵖ, VP, FO(LFP))…" aria-label="Filter classes"/>
 </div>
 {chr(10).join(sections)}
 <details><summary>Model notes, literature axioms ({len(LITERATURE)}) &amp; complement closures ({len(CO_CLOSED)})</summary>
@@ -1280,9 +1792,8 @@ documentation deployment; the build fails if any proved theorem disagrees with t
 implies <code>A ⊄ B</code> whenever <code>Z ⊆ A</code> and <code>B ⊆ Y</code>. In the uniform grid,
 the proved strict separations behind <code>✗</code> and <code>✗*</code> ({strict}) hold at the
 canonical bit-string encoding <code>encBits</code>; on a subsingleton type every class collapses.
-Complements are used in the literature closure for the uniform classes listed below and for the
-symmetric pairs <code>NP</code>/<code>coNP</code>, <code>RP</code>/<code>coRP</code>, and
-<code>Σ₂ᵖ</code>/<code>Π₂ᵖ</code>.</p>
+Complements are used in the literature closure of the uniform and descriptive grids for the classes
+listed below and for the symmetric pairs {pairs}.</p>
 <div class="table-scroll"><table class="list"><thead><tr><th scope="col">Literature fact</th><th scope="col">Cited source</th></tr></thead>
 <tbody>{sources}</tbody></table></div>
 <div class="table-scroll"><table class="list"><thead><tr><th scope="col">Class</th><th scope="col">Complement closure reason</th></tr></thead>
@@ -1300,14 +1811,33 @@ symmetric pairs <code>NP</code>/<code>coNP</code>, <code>RP</code>/<code>coRP</c
 """
 
 
+def full_name_references() -> list[str]:
+    """Fully qualified theorem names the page cites outside the auto-scanned `A_subset_B` names."""
+    refs = [e[3].split()[0] for e in EXTRA if e[3].startswith("Cslib.")]
+    refs += [d for e in COMPOUND_EXTRA for d in e[4] if d.startswith("Cslib.")]
+    refs += [decl for _, decl, _ in CAPTURES.values() if decl]
+    return sorted(set(refs))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--index", type=Path, required=True,
                         help="doc-gen4 declarations/declaration-data.bmp")
     parser.add_argument("--output", type=Path, default=HERE / "_site",
                         help="directory to write index.html, zoo.js and search-index.json into")
+    parser.add_argument("--strict-references", action="store_true",
+                        help="fail unless every full-name reference is a local theorem in the index "
+                             "(for the real doc-gen4 index; synthetic test indexes omit them)")
     args = parser.parse_args(argv)
     index = json.loads(args.index.read_text(encoding="utf-8"))
+    if args.strict_references:
+        # The same lookup the renderer uses: a local theorem with a doc-gen4 link.
+        usable = load_theorems(index)
+        missing = [name for name in full_name_references() if name not in usable]
+        if missing:
+            print("class_inclusions: references that are not local theorems in the index: "
+                  f"{', '.join(missing)}", file=sys.stderr)
+            return 1
     try:
         page = render(index)
     except ValueError as error:

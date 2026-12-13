@@ -2005,8 +2005,14 @@ def parse_class_inclusions(docs: Path) -> dict[str, object]:
     theorems: list[tuple[str, str, str]] = []
     if page.is_file():
         text = page.read_text(encoding="utf-8")
-        for match in re.finditer(r'<th scope="row"(?:\s[^>]*)?>(.*?)</th>', text, re.DOTALL):
-            label = clean_html_text(match.group(1))
+        # Small tabs list classes as grid row headers; large tabs only in the inspector's dropdown.
+        selects = "".join(re.findall(
+            r'<select class="zoo-insp-select"[^>]*>(.*?)</select>', text, re.DOTALL))
+        labels = [m.group(1) for m in re.finditer(
+            r'<th scope="row"(?:\s[^>]*)?>(.*?)</th>', text, re.DOTALL)]
+        labels += re.findall(r'<option value="[^"]+">(.*?)</option>', selects, re.DOTALL)
+        for raw_label in labels:
+            label = clean_html_text(raw_label)
             if label and label not in seen:
                 seen.add(label)
                 classes.append(label)

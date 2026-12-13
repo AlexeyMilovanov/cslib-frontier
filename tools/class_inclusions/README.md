@@ -9,20 +9,27 @@ Each run generates `index.html`, `zoo.js`, and `search-index.json` directly from
 `doc-gen4` declaration index (`declarations/declaration-data.bmp`), with zero external Python or
 JavaScript dependencies:
 
-* **Four curated grids:** *Uniform classes* (34 classes from `L = SL`, `RL`, `BPL`, `NL` through
-  `PCP[log,1]`, `NIPZK`/`NISZK`, `Σ₂ᵖ`/`Π₂ᵖ`, `⊕P`, `BQP`, `QMA`, `PP = PostBQP`, `P^PP = P^#P`,
-  `PSPACE = IP`, `EXP`, `NEXP = MIP`, `EXPSPACE`), *Nonuniform Boolean circuits* (`AC⁰`, `AC⁰[2]`,
-  `ACC⁰`, `TC⁰`, `Formula = NC¹`, `AC¹`, `NC²`, `P/poly`), *Total search (`TFNP`)* (`EOPL`, `SOPL`,
-  `PLS`, `PPAD`, `PPADS`, `PPA`, `PPP`, `TFNP`), and *Algebraic & fine-grained* (`VP`, border `VP̄`,
-  `VNP` with `VP ⊊ VNP`, plus formalized fine-grained `k`-SAT and `#k`-SAT hypothesis refutations
-  with exact model scope and source-review disclosures).
+* **Five curated grids:** *Uniform classes* (60 classes from `L = SL`, `RL`, `BPL`, `NL`, `CL`,
+  `LogCFL`, `SC`, `PolyL` through the Boolean hierarchy, `P^NP[log]`, `S₂ᵖ`/`O₂ᵖ`, `Σ₂ᵖ`/`Π₂ᵖ`,
+  gap-definable counting classes (`SPP`, `LWPP`, `WPP`, `AWPP`, `C=P`), `SBP`, `BPP_path`, `StoqMA`,
+  `A₀PP`, `∃ℝ`, `PSPACE = IP`, `E`, `NE`, `NQuasiP`, `EXP`, `NEXP = MIP`, `MAEXP`, `EXPSPACE`),
+  *Nonuniform Boolean circuits* (`AC⁰`, `AC⁰[2]`, `ACC⁰`, `TC⁰`, `Formula = NC¹`, `AC¹`, `NC²`,
+  `P/poly`), *Total search (`TFNP`)* (`EOPL`, `SOPL`, `PLS`, `PPAD`, `PPADS`, `PPA`, `PPP`, `TFNP`),
+  *Algebraic & fine-grained* (`VP`, border `VP̄`, `VNP` with `VP ⊊ VNP`, plus formalized fine-grained
+  `k`-SAT and `#k`-SAT hypothesis refutations with exact model scope and source-review disclosures),
+  and *Descriptive complexity* (Immerman's logics on ordered finite structures: `FO`, `FO(DTC)`,
+  `FO(TC) = FO(pos-TC) = SO-Krom`, `FO(LFP) = FO(IFP) = SO-Horn`, `SO∃`, `Π₁¹`, `Σ₂¹`, `Π₂¹`, `SO`,
+  `FO(PFP)`, each labelled with the class it captures, e.g. `= P`, linked to the library's capture
+  theorem). Grids with more than `LARGE_GRID_THRESHOLD` classes show a two-list inspector for the
+  highlighted class instead of the full matrix.
 * **Two-layer soundness guard with explicit witness chains.** Both library theorems and the
   `LITERATURE` / `CO_CLOSED` / `COMPLEMENT` tables are closed under shortest-path transitivity and
   outward non-inclusion propagation (`Z ⊄ Y` with `Z ⊆ A` and `B ⊆ Y` yields `A ⊄ B`). If the
   library proves anything the literature layer considers open or false, `build.py` exits non-zero
   and blocks publication.
 * **Client-side exploration (`zoo.js`):** coupled SVG Hasse diagram (quotient transitive reduction,
-  hover/click upward and downward cones), click-any-cell proof and literature derivation drawer,
+  layered with complement pairs such as `Σ₂ᵖ`/`Π₂ᵖ` at equal height, dummy points routing long edges
+  between boxes, hover/click upward and downward cones), click-any-cell proof and literature derivation drawer,
   open-target and separation filters, class search, and deep-linkable URL hashes
   (`#tab=uniform&cell=L:PSPACE&filter=open-targets`).
 

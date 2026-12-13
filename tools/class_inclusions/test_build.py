@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import pathlib
 import re
@@ -91,10 +93,25 @@ class CloseTests(unittest.TestCase):
 
 
 class LiteratureTests(unittest.TestCase):
-    def test_literature_layer_is_consistent(self) -> None:
-        for _, grid in ci.GRIDS:
+    def test_layer_ranks_go_upward_and_align_complements(self) -> None:
+        for tab_id, title, grid, intro in ci.GRID_SPECS:
+            nodes = list(grid)
             literature = [f for f in ci.LITERATURE if f[0] in grid and f[2] in grid]
-            known, false = ci.close(list(grid), literature, complements=grid is ci.UNIFORM)
+            known, false = ci.close_with_witnesses(nodes, literature,
+                                                   complements=tab_id in ci.COMPLEMENT_TABS)
+            h = ci.hasse_reduction(nodes, {}, {}, known, false)
+            rank = {c["id"]: c["rank"] for c in h["clusters"]}
+            of = {m: c["id"] for c in h["clusters"] for m in c["members"]}
+            for e in h["edges"]:
+                self.assertLess(rank[e["from"]], rank[e["to"]], f"{tab_id}: {e}")
+            for a, b in ci.COMPLEMENT.items():
+                if a in grid and b in grid:
+                    self.assertEqual(rank[of[a]], rank[of[b]], f"{tab_id}: {a}/{b}")
+
+    def test_literature_layer_is_consistent(self) -> None:
+        for tab_id, _, grid, _ in ci.GRID_SPECS:
+            literature = [f for f in ci.LITERATURE if f[0] in grid and f[2] in grid]
+            known, false = ci.close(list(grid), literature, complements=tab_id in ci.COMPLEMENT_TABS)
             self.assertEqual(known & false, set())
 
     def test_key_uniform_relations_and_open_problems(self) -> None:
@@ -105,7 +122,7 @@ class LiteratureTests(unittest.TestCase):
         # Confirmed inclusions and equalities (including NIPZK ⊆ coSBP ⊆ PP = PostBQP).
         for pair in [
             ("NP", "EXPSPACE"), ("SL", "L"), ("L", "SL"), ("RL", "BPL"), ("RL", "NL"),
-            ("BPL", "P"), ("NP", "PCP[log,1]"), ("PCP[log,1]", "NP"), ("PCP[log,1]", "Π₂ᵖ"),
+            ("BPL", "P"), ("BPL", "L"), ("RL", "L"), ("BPL", "NL"), ("NP", "PCP[log,1]"), ("PCP[log,1]", "NP"), ("PCP[log,1]", "Π₂ᵖ"),
             ("NIPZK", "PP"), ("NIPZK", "PostBQP"),
             ("NISZK", "AM"), ("NISZK", "Σ₂ᵖ"), ("NISZK", "Π₂ᵖ"), ("MA", "Σ₂ᵖ"), ("AM", "Π₂ᵖ"),
             ("UP", "⊕P"), ("⊕P", "P^#P"), ("PP", "PostBQP"), ("PostBQP", "PP"),
@@ -121,7 +138,7 @@ class LiteratureTests(unittest.TestCase):
         # Famous open problems must remain undecided (including NISZK ⊆ PP and NISZK ⊆ PostBQP).
         for pair in [
             ("EXPSPACE", "EXP"), ("EXPSPACE", "NEXP"), ("EXPSPACE", "MIP"),
-            ("NP", "P"), ("BPP", "P"), ("BPL", "NL"), ("NL", "BPL"),
+            ("NP", "P"), ("BPP", "P"), ("NL", "BPL"), ("NL", "L"),
             ("AM", "Σ₂ᵖ"), ("BQP", "PH"), ("PH", "BQP"), ("⊕P", "PP"), ("PP", "⊕P"),
             ("NEXP", "BPP"), ("NEXP", "⊕P"), ("NISZK", "PP"), ("NISZK", "PostBQP"),
             ("NISZK", "NIPZK"), ("ZPP", "⊕P"),
@@ -155,7 +172,7 @@ class LiteratureTests(unittest.TestCase):
             self.skipTest("CslibFrontier/ not present")
         # Gather every short declaration token declared across complexity, circuit, and WordRAM files.
         roots = [lib / "Computability" / "Complexity", lib / "Computability" / "Circuit",
-                 lib / "Computability" / "PCP"]
+                 lib / "Computability" / "PCP", lib / "Logics"]
         import re
         decl_re = re.compile(r"\b(def|abbrev|theorem)\s+([A-Za-z0-9_']+)\b")
         defs: set[str] = set()
@@ -170,6 +187,72 @@ class LiteratureTests(unittest.TestCase):
         for _, _, full_decl, _, _ in ci.FRONTIER_HIGHLIGHTS:
             short = full_decl.rsplit(".", 1)[-1]
             self.assertIn(short, thms, f"missing frontier highlight theorem {full_decl}")
+
+
+    def test_full_name_references_exist_in_repository_source(self) -> None:
+        # Optional EXTRA / COMPOUND_EXTRA / CAPTURES references would silently vanish if renamed, so
+        # each must be the exact full name of a theorem (`--strict-references` re-checks the
+        # doc-gen4 index on deploy).
+        lib = REPO / "CslibFrontier"
+        if not lib.is_dir():
+            self.skipTest("CslibFrontier/ not present")
+        names: set[str] = set()
+        for path in lib.rglob("*.lean"):
+            names |= lean_theorem_full_names(path.read_text(encoding="utf-8"))
+        self.assertGreater(len(ci.full_name_references()), 30)
+        for full in ci.full_name_references():
+            self.assertIn(full, names, f"{full} is not a theorem declared in CslibFrontier/")
+        # A real short name under a wrong namespace must not pass.
+        self.assertIn("Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", names)
+        self.assertNotIn("Cslib.Complexity.CL_subset_NP_inter_coNP", names)
+
+    def test_lean_theorem_full_names_tracks_namespaces_and_sections(self) -> None:
+        src = """namespace Cslib.A
+noncomputable section Foo
+mutual
+theorem x : True := trivial
+end
+end Foo
+namespace B
+@[simp] protected theorem y : True := trivial
+theorem C.z : True := trivial
+end B
+private theorem hidden : True := trivial
+theorem _root_.top : True := trivial
+end Cslib.A
+lemma w : True := trivial
+"""
+        self.assertEqual(lean_theorem_full_names(src),
+                         {"Cslib.A.x", "Cslib.A.B.y", "Cslib.A.B.C.z", "top", "w"})
+
+
+def lean_theorem_full_names(text: str) -> set[str]:
+    """Fully qualified names of the public theorems and lemmas declared in Lean source `text`."""
+    scopes: list[list[str]] = []
+    out: set[str] = set()
+    text = re.sub(r"/-.*?-/", "", text, flags=re.S)
+    for line in text.splitlines():
+        line = line.split("--", 1)[0].strip()
+        m = re.match(r"(namespace|(?:(?:public|noncomputable)\s+)*section|mutual|end)\b\s*([^\s]*)", line)
+        if m:
+            kw, arg = m.groups()
+            if kw == "namespace":
+                scopes.append(arg.split("."))
+            elif kw.endswith("section") or kw == "mutual":
+                scopes.append([])
+            elif scopes:
+                scopes.pop()
+            continue
+        m = re.match(r"(?:@\[[^\]]*\]\s*)?((?:private|protected)\s+)?(?:theorem|lemma)\s+([^\s:({\[]+)",
+                     line)
+        if not m or (m.group(1) or "").strip() == "private":
+            continue
+        name = m.group(2)
+        if name.startswith("_root_."):
+            out.add(name[len("_root_."):])
+        else:
+            out.add(".".join([p for scope in scopes for p in scope] + [name]))
+    return out
 
 
 class IndexTests(unittest.TestCase):
@@ -278,6 +361,72 @@ class IndexTests(unittest.TestCase):
             psharp = next(e for e in entries if e["title"].startswith("P^#P "))
             self.assertIn("cls=P%5E%23P", psharp["url"])
 
+    def test_cli_strict_references_rejects_missing_or_unusable_full_names(self) -> None:
+        name = "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP"
+        complete = _base_extra_index()
+        for ref in ci.full_name_references():
+            complete["declarations"][ref] = theorem("Complexity/Refs", ref)
+        wrong_kind = json.loads(json.dumps(complete))
+        wrong_kind["declarations"][name]["kind"] = "def"
+        nonlocal_link = json.loads(json.dumps(complete))
+        nonlocal_link["declarations"][name]["docLink"] = "./Mathlib/Foo.html#x"
+        missing = json.loads(json.dumps(complete))
+        del missing["declarations"][name]
+        for label, index, rc_expected in [("complete", complete, 0), ("missing", missing, 1),
+                                          ("def", wrong_kind, 1), ("nonlocal", nonlocal_link, 1)]:
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                t = pathlib.Path(tmp)
+                idx_path = t / "declaration-data.bmp"
+                idx_path.write_text(json.dumps(index), encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = ci.main(["--strict-references", "--index", str(idx_path), "--output", str(t / "o")])
+                self.assertEqual(rc, rc_expected, err.getvalue())
+                if rc_expected:
+                    self.assertIn(name, err.getvalue())
+
+    def test_inspector_navigation_follows_the_url(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            page = pathlib.Path(tmp) / "index.html"
+            page.write_text(ci.render(_base_extra_index()), encoding="utf-8")
+
+            def run(steps: list[dict]) -> list[dict]:
+                proc = subprocess.run([node, str(HERE / "dom_harness.js"), str(page), str(HERE / "zoo.js")],
+                                      input=json.dumps(steps), capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                return json.loads(proc.stdout)
+
+            fresh = lambda h: run([{"load": h}])[0]  # noqa: E731
+            pinned, cleared, cell_only, clicked, closed, other_tab, back, search = run([
+                {"load": "#tab=uniform&cls=NP&cell=PP%3ANP"},
+                {"hash": "#tab=uniform"},
+                {"hash": "#tab=uniform&cell=PP%3ANP"},
+                {"click": 'g.h-node[data-primary="QMA"]'},
+                {"key": "Escape"},
+                {"hash": "#tab=circuit"},
+                {"hash": "#tab=uniform"},
+                {"q": "QMA"},
+            ])
+            self.assertEqual((pinned["select"], pinned["selectedCells"], pinned["drawerOpen"]), ("NP", ["PP:NP"], True))
+            # Clearing the selection in the URL clears drawer, dropdown and lists alike.
+            self.assertEqual((cleared["select"], cleared["lists"], cleared["drawerOpen"]), ("", 0, False))
+            self.assertEqual(len(cleared["picker"]), len(ci.UNIFORM))
+            # Navigating to a URL behaves exactly like loading it.
+            self.assertEqual(cell_only, fresh("#tab=uniform&cell=PP%3ANP"))
+            self.assertEqual(cell_only["select"], "PP")
+            self.assertEqual(clicked["hash"], "#tab=uniform&cls=QMA")
+            # Closing the drawer keeps the lists, and the URL says so.
+            self.assertEqual((closed["hash"], closed["select"], closed["drawerOpen"]), ("#tab=uniform&insp=QMA", "QMA", False))
+            self.assertEqual(closed, fresh(closed["hash"]))
+            self.assertEqual((other_tab["select"], back["select"], back["lists"]), ("", "", 0))
+            # Search on a fresh tab narrows the class picker and fades the diagram.
+            self.assertIn("QMA", search["picker"])
+            self.assertLess(len(search["picker"]), 5)
+            self.assertGreater(search["faded"], 20)
+
     def test_uniform_separation_paths_clear_unrelated_nodes(self) -> None:
         js_bin = shutil.which("node") or shutil.which("gjs")
         if not js_bin:
@@ -301,7 +450,8 @@ class IndexTests(unittest.TestCase):
             "const hosts = {};\n"
             "const mkEl = (id) => ({ id, innerHTML: '', hidden: false, value: '', dataset: {},\n"
             "  classList: { add(){}, remove(){}, toggle(){} },\n"
-            "  setAttribute(){}, addEventListener(){}, querySelectorAll(){ return []; } });\n"
+            "  setAttribute(){}, addEventListener(){}, querySelector(){ return null; },\n"
+            "  querySelectorAll(){ return []; } });\n"
             "const location = { hash: '', pathname: '/', search: '' };\n"
             "const history = { replaceState(){} };\n"
             "const window = { addEventListener(){} };\n"
