@@ -231,7 +231,7 @@ section Converse
 
 /-- Realize the `(inl, inr)` block of any real positive semidefinite matrix `M` with unit diagonal
 by unit vectors in `EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))`. -/
-private theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] [Fintype n]
+theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] [Fintype n]
     {M : Matrix (m ⊕ n) (m ⊕ n) ℝ} (hM : M.PosSemidef) (hdiag : ∀ p, M p p = 1) :
     ∃ (u' : m → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n))))
       (v' : n → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))),
@@ -247,7 +247,7 @@ private theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] 
 
 /-- Realize the inner-product table `⟪u i, v j⟫` of vectors of norm at most `1` in an arbitrary
 real inner product space `H` by unit vectors in `EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))`. -/
-private theorem exists_fin_unit_vectors_of_norm_le_one {m n : Type*} [Fintype m] [Fintype n]
+theorem exists_fin_unit_vectors_of_norm_le_one {m n : Type*} [Fintype m] [Fintype n]
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
     ∃ (u' : m → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n))))

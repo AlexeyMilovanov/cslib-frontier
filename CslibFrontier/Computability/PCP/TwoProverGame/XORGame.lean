@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
-public import CslibFrontier.Foundations.Quantum.Clifford
+public import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 public import CslibFrontier.Foundations.Data.BitString.Sign
+public import CslibFrontier.Foundations.Quantum.Clifford
+import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
@@ -59,7 +60,7 @@ This module formalizes:
   strategies*][CleveHoyerTonerWatrous2004]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -115,6 +116,16 @@ private theorem hermitian_quadForm_eq_ofReal_re {α : Type*} [Fintype α]
   Complex.ext (Complex.ofReal_re _).symm <| by
     rw [Complex.ofReal_im, Matrix.isHermitian_iff_im_dotProduct_mulVec_eq_zero_of_complex.mp hH x]
 
+private theorem inner_kronecker_one_one_kronecker {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] {A : Matrix ι ι ℂ} {B : Matrix κ κ ℂ}
+    (hA : A.IsHermitian) (ψ : ι × κ → ℂ) :
+    inner ℂ (WithLp.toLp 2 ((A ⊗ₖ (1 : Matrix κ κ ℂ)) *ᵥ ψ) : EuclideanSpace ℂ (ι × κ))
+        (WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ B) *ᵥ ψ) : EuclideanSpace ℂ (ι × κ)) =
+      star ψ ⬝ᵥ ((A ⊗ₖ B) *ᵥ ψ) := by
+  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm, WithLp.ofLp_toLp, WithLp.ofLp_toLp,
+    star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, conjTranspose_kronecker, hA.eq,
+    conjTranspose_one, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
+
 /-- **Tsirelson's correspondence, `(1) ⇒ (2)`** ([Cirel'son][Cirelson1980];
 [Cleve, Høyer, Toner, Watrous, §5.3, Theorem 4][CleveHoyerTonerWatrous2004]): `±1` observables
 `A_s, B_t` on `ℂ^ι` and a unit state `ψ ∈ ℂ^(ι × ι)` yield real unit vectors in
@@ -154,12 +165,8 @@ theorem tsirelson_vectors_of_observables {S T ι : Type*} [Fintype ι] [Decidabl
     fun t => (reindex_euclideanSpace_norm e _).trans ((norm_complexToRealLp _).trans (hδ_norm t)),
     fun s t => ?_⟩
   rw [reindex_euclideanSpace_inner, inner_complexToRealLp]
-  have hinner : inner ℂ (γ s) (δ t) = star ψ.ofLp ⬝ᵥ (((A s) ⊗ₖ (B t)) *ᵥ ψ.ofLp) := by
-    rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
-    dsimp only [γ, δ]
-    rw [WithLp.ofLp_toLp, WithLp.ofLp_toLp, star_mulVec, ← dotProduct_mulVec, mulVec_mulVec,
-      conjTranspose_kronecker, (hA_herm s).eq, conjTranspose_one, ← mul_kronecker_mul,
-      Matrix.mul_one, Matrix.one_mul]
+  have hinner : inner ℂ (γ s) (δ t) = star ψ.ofLp ⬝ᵥ (((A s) ⊗ₖ (B t)) *ᵥ ψ.ofLp) :=
+    inner_kronecker_one_one_kronecker (hA_herm s) ψ.ofLp
   rw [hinner]
   exact hermitian_quadForm_eq_ofReal_re (by
     rw [IsHermitian, conjTranspose_kronecker, (hA_herm s).eq, (hB_herm t).eq]) ψ.ofLp
@@ -277,16 +284,13 @@ theorem exists_unit_vectors_correlation {S T ι κ : Type*} [Fintype ι] [Decida
   rw [hinl]
   simp only [uPad, vPad, Sum.elim_inr, Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte,
     RCLike.inner_apply, conj_trivial, mul_zero, zero_mul, add_zero]
-  rw [inner_complexToRealLp, EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
-  dsimp only [γ, δ]
-  rw [WithLp.ofLp_toLp, WithLp.ofLp_toLp, star_mulVec, ← dotProduct_mulVec, mulVec_mulVec,
-    conjTranspose_kronecker, (POVM.isHermitian_observable (strat.alice s)).eq, conjTranspose_one,
-    ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
+  rw [inner_complexToRealLp, inner_kronecker_one_one_kronecker
+    (POVM.isHermitian_observable (strat.alice s)) ψ.ofLp]
   rfl
 
 /-- Synthesize a projective quantum strategy on `⌈m / 2⌉` shared EPR pairs whose correlations equal
 the real inner products `⟪u s, v t⟫`. -/
-noncomputable def ofUnitVectors {S T : Type*} {m : ℕ}
+@[expose] noncomputable def ofUnitVectors {S T : Type*} {m : ℕ}
     (u : S → EuclideanSpace ℝ (Fin m)) (hu : ∀ s, ‖u s‖ = 1)
     (v : T → EuclideanSpace ℝ (Fin m)) (hv : ∀ t, ‖v t‖ = 1) :
     QuantumStrategy S T Bool Bool (Fin ((m + 1) / 2) → Bool) (Fin ((m + 1) / 2) → Bool) where
@@ -388,110 +392,7 @@ theorem tsirelson_iff {S T : Type*} (c : S → T → ℝ) :
     refine ⟨2 ^ ((m + 1) / 2), hn, ψ, A, B, hψ, hA, hB, fun s t => ?_⟩
     rw [hobs s t, huv s t]
 
-/-! ### Elementary Gram–Schmidt dimension reduction to `min(|S|, |T|)` -/
-
-private theorem inner_sum_proj_orthonormal {M r : ℕ} {e : Fin r → EuclideanSpace ℝ (Fin M)}
-    (horth : ∀ i j, i ≠ j → inner ℝ (e i) (e j) = 0)
-    (hnorm : ∀ i, ‖e i‖ = 1 ∨ e i = 0) (x : EuclideanSpace ℝ (Fin M)) (i : Fin r) :
-    inner ℝ (e i) (∑ k : Fin r, inner ℝ (e k) x • e k) = inner ℝ (e i) x := by
-  rw [inner_sum, Finset.sum_eq_single i]
-  · rw [inner_smul_right]
-    rcases hnorm i with hi | hi
-    · rw [real_inner_self_eq_norm_sq, hi, one_pow, mul_one]
-    · simp [hi]
-  · intro k _ hki
-    rw [inner_smul_right, horth i k hki.symm, mul_zero]
-  · intro hi
-    exact absurd (Finset.mem_univ i) hi
-
-private theorem exists_orthonormal_expansion {M : ℕ} :
-    ∀ (r : ℕ) (v : Fin r → EuclideanSpace ℝ (Fin M)),
-      ∃ e : Fin r → EuclideanSpace ℝ (Fin M),
-        (∀ i j, i ≠ j → inner ℝ (e i) (e j) = 0) ∧
-        (∀ i, ‖e i‖ = 1 ∨ e i = 0) ∧
-        (∀ j, v j = ∑ i : Fin r, inner ℝ (e i) (v j) • e i)
-  | 0, _ => ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun j => j.elim0⟩
-  | r + 1, v => by
-    obtain ⟨e₀, horth₀, hnorm₀, hexp₀⟩ :=
-      exists_orthonormal_expansion r (fun j : Fin r => v j.castSucc)
-    let w : EuclideanSpace ℝ (Fin M) :=
-      v (Fin.last r) - ∑ i : Fin r, inner ℝ (e₀ i) (v (Fin.last r)) • e₀ i
-    let elast : EuclideanSpace ℝ (Fin M) := if w = 0 then 0 else ‖w‖⁻¹ • w
-    let e : Fin (r + 1) → EuclideanSpace ℝ (Fin M) := Fin.snoc e₀ elast
-    have horth_w (i : Fin r) : inner ℝ (e₀ i) w = 0 := by
-      rw [inner_sub_right, inner_sum_proj_orthonormal horth₀ hnorm₀, sub_self]
-    have horth_elast (i : Fin r) : inner ℝ (e₀ i) elast = 0 := by
-      dsimp only [elast]
-      split_ifs
-      · simp
-      · rw [inner_smul_right, horth_w i, mul_zero]
-    have horth : ∀ i j : Fin (r + 1), i ≠ j → inner ℝ (e i) (e j) = 0 := fun i j => by
-      refine Fin.lastCases (Fin.lastCases (fun h => absurd rfl h) (fun j₀ _ => ?_) j)
-        (fun i₀ => Fin.lastCases (fun _ => ?_) (fun j₀ hij => ?_) j) i
-      · simp only [e, Fin.snoc_last, Fin.snoc_castSucc, real_inner_comm, horth_elast j₀]
-      · simp only [e, Fin.snoc_castSucc, Fin.snoc_last, horth_elast i₀]
-      · simp only [e, Fin.snoc_castSucc]
-        exact horth₀ i₀ j₀ fun h => hij (congrArg Fin.castSucc h)
-    have hnorm : ∀ i : Fin (r + 1), ‖e i‖ = 1 ∨ e i = 0 := fun i => by
-      refine Fin.lastCases ?_ (fun i₀ => by simpa only [e, Fin.snoc_castSucc] using hnorm₀ i₀) i
-      simp only [e, Fin.snoc_last, elast]
-      split_ifs with hw
-      · exact Or.inr rfl
-      · left
-        rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg w)),
-          inv_mul_cancel₀ (norm_ne_zero_iff.mpr hw)]
-    refine ⟨e, horth, hnorm, fun j => ?_⟩
-    refine Fin.lastCases ?_ (fun j₀ => ?_) j
-    · rw [Fin.sum_univ_castSucc]
-      simp only [e, Fin.snoc_castSucc, Fin.snoc_last]
-      have helast_v : inner ℝ elast (v (Fin.last r)) • elast = w := by
-        have hv_eq : v (Fin.last r) =
-            (∑ i : Fin r, inner ℝ (e₀ i) (v (Fin.last r)) • e₀ i) + w := by
-          dsimp only [w]; abel
-        dsimp only [elast]
-        split_ifs with hw
-        · simp [hw]
-        · have hne : ‖w‖ ≠ 0 := norm_ne_zero_iff.mpr hw
-          have hin : inner ℝ (‖w‖⁻¹ • w) (v (Fin.last r)) = ‖w‖ := by
-            rw [hv_eq, inner_add_right, inner_sum]
-            have hz : ∑ i : Fin r, inner ℝ (‖w‖⁻¹ • w)
-                (inner ℝ (e₀ i) (v (Fin.last r)) • e₀ i) = 0 := by
-              refine Finset.sum_eq_zero fun i _ => ?_
-              rw [inner_smul_left, inner_smul_right, RCLike.conj_to_real,
-                real_inner_comm (e₀ i) w, horth_w i, mul_zero, mul_zero]
-            rw [hz, zero_add, inner_smul_left, RCLike.conj_to_real, real_inner_self_eq_norm_sq, sq,
-              ← mul_assoc, inv_mul_cancel₀ hne, one_mul]
-          rw [hin, smul_smul, mul_inv_cancel₀ hne, one_smul]
-      rw [helast_v]
-      dsimp only [w]
-      abel
-    · rw [Fin.sum_univ_castSucc]
-      simp only [e, Fin.snoc_castSucc, Fin.snoc_last]
-      have hlast0 : inner ℝ elast (v j₀.castSucc) = 0 := by
-        rw [hexp₀ j₀, inner_sum]
-        refine Finset.sum_eq_zero fun i _ => ?_
-        rw [inner_smul_right, real_inner_comm (e₀ i) elast, horth_elast i, mul_zero]
-      rw [hlast0, zero_smul, add_zero]
-      exact hexp₀ j₀
-
-private theorem bessel_sum_sq_le {M r : ℕ} (e : Fin r → EuclideanSpace ℝ (Fin M))
-    (horth : ∀ i j, i ≠ j → inner ℝ (e i) (e j) = 0)
-    (hnorm : ∀ i, ‖e i‖ = 1 ∨ e i = 0) (x : EuclideanSpace ℝ (Fin M)) :
-    (∑ i : Fin r, inner ℝ (e i) x ^ 2) ≤ ‖x‖ ^ 2 := by
-  let p : EuclideanSpace ℝ (Fin M) := ∑ i : Fin r, inner ℝ (e i) x • e i
-  have hp_sq : ‖p‖ ^ 2 = ∑ i : Fin r, inner ℝ (e i) x ^ 2 := by
-    rw [← real_inner_self_eq_norm_sq, sum_inner]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [inner_smul_left, RCLike.conj_to_real, inner_sum_proj_orthonormal horth hnorm, sq]
-  have hxp : inner ℝ x p = ∑ i : Fin r, inner ℝ (e i) x ^ 2 := by
-    rw [inner_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [inner_smul_right, real_inner_comm (e i) x, sq]
-  have hdiff : 0 ≤ ‖x - p‖ ^ 2 := sq_nonneg _
-  rw [← real_inner_self_eq_norm_sq, inner_sub_left, inner_sub_right, inner_sub_right,
-    real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq, real_inner_comm x p, hxp, hp_sq]
-    at hdiff
-  linarith
+/-! ### Subspace projection dimension reduction to `min(|S|, |T|)` -/
 
 private theorem exists_unit_vectors_dim_le_right {S T : Type*} [Fintype S] [Fintype T]
     {m M : ℕ} (hm_pos : 0 < m) (hTm : Fintype.card T ≤ m)
@@ -502,38 +403,41 @@ private theorem exists_unit_vectors_dim_le_right {S T : Type*} [Fintype S] [Fint
       (∀ s, ‖u' s‖ = 1) ∧ (∀ t, ‖v' t‖ = 1) ∧
       ∑ s : S, ∑ t : T, W s t * inner ℝ (u s) (v t) ≤
         ∑ s : S, ∑ t : T, W s t * inner ℝ (u' s) (v' t) := by
-  let r := Fintype.card T
-  let eT : T ≃ Fin r := Fintype.equivFin T
-  obtain ⟨e, horth, hnorm, hexp⟩ := exists_orthonormal_expansion r (fun j => v (eT.symm j))
-  let proj (x : EuclideanSpace ℝ (Fin M)) : EuclideanSpace ℝ (Fin m) :=
-    WithLp.toLp 2 fun k : Fin m => if hk : k.val < r then inner ℝ (e ⟨k.val, hk⟩) x else 0
-  let emb : Fin r ↪ Fin m := ⟨fun j => ⟨j.val, by omega⟩, fun a b h => Fin.ext (Fin.mk.inj h)⟩
-  have hproj_inner (x y : EuclideanSpace ℝ (Fin M)) :
-      inner ℝ (proj x) (proj y) = ∑ j : Fin r, inner ℝ (e j) x * inner ℝ (e j) y := by
-    rw [PiLp.inner_apply]
-    have hsub : (∑ k ∈ Finset.univ.map emb, inner ℝ ((proj x).ofLp k) ((proj y).ofLp k)) =
-        ∑ k : Fin m, inner ℝ ((proj x).ofLp k) ((proj y).ofLp k) := by
+  let K : Submodule ℝ (EuclideanSpace ℝ (Fin M)) := Submodule.span ℝ (Set.range v)
+  let r := Module.finrank ℝ K
+  have hcard_range : (Set.range v).toFinset.card ≤ Fintype.card T := by
+    rw [Set.toFinset_range]
+    exact Finset.card_image_le
+  have hr : r ≤ m := (finrank_span_le_card (R := ℝ) (Set.range v)).trans (hcard_range.trans hTm)
+  let e : K ≃ₗᵢ[ℝ] EuclideanSpace ℝ (Fin r) := (stdOrthonormalBasis ℝ K).repr
+  let pad (z : EuclideanSpace ℝ (Fin r)) : EuclideanSpace ℝ (Fin m) :=
+    WithLp.toLp 2 fun k : Fin m => if hk : k.val < r then z.ofLp ⟨k.val, hk⟩ else 0
+  let emb : Fin r ↪ Fin m := Fin.castLEEmb hr
+  have hpad_inner (z₁ z₂ : EuclideanSpace ℝ (Fin r)) :
+      inner ℝ (pad z₁) (pad z₂) = inner ℝ z₁ z₂ := by
+    rw [PiLp.inner_apply, PiLp.inner_apply]
+    have hsub : (∑ k ∈ Finset.univ.map emb, inner ℝ ((pad z₁).ofLp k) ((pad z₂).ofLp k)) =
+        ∑ k : Fin m, inner ℝ ((pad z₁).ofLp k) ((pad z₂).ofLp k) := by
       refine Finset.sum_subset (Finset.subset_univ _) fun k _ hk_not => ?_
       have hge : ¬ k.val < r := fun hlt =>
-        hk_not (Finset.mem_map.mpr ⟨⟨k.val, hlt⟩, Finset.mem_univ _, rfl⟩)
-      simp [proj, hge]
+        hk_not (Finset.mem_map.mpr ⟨⟨k.val, hlt⟩, Finset.mem_univ _, Fin.ext rfl⟩)
+      simp [pad, hge]
     rw [← hsub, Finset.sum_map]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have hlt : (emb j).val < r := j.isLt
-    simp only [proj, hlt, ↓reduceDIte, RCLike.inner_apply, conj_trivial]
-    exact mul_comm _ _
-  have hproj_norm_le (x : EuclideanSpace ℝ (Fin M)) : ‖proj x‖ ≤ ‖x‖ := by
-    apply (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
-    rw [← real_inner_self_eq_norm_sq, hproj_inner]
-    simpa only [← sq] using bessel_sum_sq_le e horth hnorm x
+    simp [pad, emb, j.isLt]
+  have hpad_norm (z : EuclideanSpace ℝ (Fin r)) : ‖pad z‖ = ‖z‖ := by
+    apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
+    rw [← real_inner_self_eq_norm_sq, ← real_inner_self_eq_norm_sq, hpad_inner]
+  let proj (x : EuclideanSpace ℝ (Fin M)) : EuclideanSpace ℝ (Fin m) :=
+    pad (e (K.orthogonalProjectionOnto x))
+  have hproj_norm_le (x : EuclideanSpace ℝ (Fin M)) : ‖proj x‖ ≤ ‖x‖ :=
+    ((hpad_norm _).trans (e.norm_map _)).trans_le (K.norm_orthogonalProjectionOnto_apply_le x)
   have hproj_v (x : EuclideanSpace ℝ (Fin M)) (t : T) :
       inner ℝ (proj x) (proj (v t)) = inner ℝ x (v t) := by
-    have hvt : v t = ∑ i : Fin r, inner ℝ (e i) (v t) • e i := by
-      simpa only [Equiv.symm_apply_apply] using hexp (eT t)
-    conv_rhs => rw [hvt]
-    rw [inner_sum, hproj_inner]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [inner_smul_right, real_inner_comm x (e i), mul_comm]
+    have hvt : v t ∈ K := Submodule.subset_span ⟨t, rfl⟩
+    rw [hpad_inner, e.inner_map_map,
+      K.orthogonalProjectionOnto_mem_subspace_eq_self ⟨v t, hvt⟩]
+    exact K.inner_orthogonalProjectionOnto_eq_of_mem_right ⟨v t, hvt⟩ x
   let v' (t : T) : EuclideanSpace ℝ (Fin m) := proj (v t)
   have hv' (t : T) : ‖v' t‖ = 1 := by
     apply (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp
@@ -541,8 +445,7 @@ private theorem exists_unit_vectors_dim_le_right {S T : Type*} [Fintype S] [Fint
   let w (s : S) : EuclideanSpace ℝ (Fin m) := ∑ t : T, W s t • v' t
   let d0 : EuclideanSpace ℝ (Fin m) := EuclideanSpace.single ⟨0, hm_pos⟩ 1
   have hd0 : ‖d0‖ = 1 := by simp [d0]
-  let u' (s : S) : EuclideanSpace ℝ (Fin m) :=
-    if w s = 0 then d0 else ‖w s‖⁻¹ • w s
+  let u' (s : S) : EuclideanSpace ℝ (Fin m) := if w s = 0 then d0 else ‖w s‖⁻¹ • w s
   have hu' (s : S) : ‖u' s‖ = 1 := by
     dsimp only [u']
     split_ifs with hws
@@ -551,14 +454,10 @@ private theorem exists_unit_vectors_dim_le_right {S T : Type*} [Fintype S] [Fint
         inv_mul_cancel₀ (norm_ne_zero_iff.mpr hws)]
   refine ⟨u', v', hu', hv', Finset.sum_le_sum fun s _ => ?_⟩
   have hlhs : (∑ t : T, W s t * inner ℝ (u s) (v t)) = inner ℝ (proj (u s)) (w s) := by
-    dsimp only [w]
-    rw [inner_sum]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    rw [inner_smul_right, ← hproj_v (u s) t]
+    simp only [w, inner_sum, inner_smul_right]
+    refine Finset.sum_congr rfl fun t _ => by rw [hproj_v]
   have hrhs : (∑ t : T, W s t * inner ℝ (u' s) (v' t)) = inner ℝ (u' s) (w s) := by
-    dsimp only [w]
-    rw [inner_sum]
-    refine Finset.sum_congr rfl fun t _ => (inner_smul_right _ _ _).symm
+    simp only [w, inner_sum, inner_smul_right]
   have hu'_ws : inner ℝ (u' s) (w s) = ‖w s‖ := by
     dsimp only [u']
     split_ifs with hws
@@ -606,12 +505,12 @@ variable {X Y : Type*}
 
 /-- A binary game is an **XOR game** when its acceptance predicate depends only on `a ^^ b`
 ([Cleve, Høyer, Toner, Watrous, §5][CleveHoyerTonerWatrous2004]). -/
-def IsXORGame (G : TwoProverGame X Y Bool Bool) : Prop :=
+@[expose] def IsXORGame (G : TwoProverGame X Y Bool Bool) : Prop :=
   ∀ x y a b, G.accepts x y a b ↔ G.accepts x y (a ^^ b) false
 
 /-- The canonical **XOR game** with question distribution `μ` and target parity `f x y`, accepted
 when `(a ^^ b) = f x y`. -/
-noncomputable def xorGame (μ : PMF (X × Y)) (f : X → Y → Bool) :
+@[expose] noncomputable def xorGame (μ : PMF (X × Y)) (f : X → Y → Bool) :
     TwoProverGame X Y Bool Bool where
   questions := μ
   accepts x y a b := (a ^^ b) = f x y
@@ -636,7 +535,12 @@ output independent uniform bits
 noncomputable def trivialWinProb (G : TwoProverGame X Y Bool Bool) : ℝ :=
   G.answersWinProb (fun _ _ => uniformOfFintype (Bool × Bool))
 
+theorem trivialWinProb_eq (G : TwoProverGame X Y Bool Bool) :
+    G.trivialWinProb = G.answersWinProb (fun _ _ => uniformOfFintype (Bool × Bool)) := by
+  rfl
+
 /-- The XOR bias coefficient `V(0 | x, y) - V(1 | x, y)` in `{ -1, 0, 1 }`. -/
+@[expose]
 def xorCoeff (G : TwoProverGame X Y Bool Bool) [∀ x y a b, Decidable (G.accepts x y a b)]
     (x : X) (y : Y) : ℝ :=
   (if G.accepts x y false false then 1 else 0) - (if G.accepts x y true false then 1 else 0)
@@ -774,17 +678,6 @@ theorem value_sub_trivialWinProb {G : TwoProverGame X Y Bool Bool}
     rw [← winProb_sub_trivialWinProb hG ha₁ hb₁]
     linarith [G.winProb_le_value ha₁ hb₁]
 
-private theorem continuous_finset_sum_real {ι α : Type*} [TopologicalSpace α]
-    (s : Finset ι) {f : ι → α → ℝ} (hf : ∀ i ∈ s, Continuous (f i)) :
-    Continuous (fun a => ∑ i ∈ s, f i a) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using continuous_const
-  | @insert b s hb ih =>
-    have hadd : Continuous (fun a => f b a + ∑ c ∈ s, f c a) :=
-      (hf b (Finset.mem_insert_self b s)).add (ih fun c hc => hf c (Finset.mem_insert_of_mem hc))
-    simpa only [Finset.sum_insert hb] using hadd
-
 /-- **Proposition 5 (attainment form)** of
 [Cleve, Høyer, Toner, Watrous, §5.3][CleveHoyerTonerWatrous2004]: for every XOR game `G` on
 nonempty finite question sets and `m = min(|X|, |Y|)`, there exist real unit vectors in `ℝ^m`
@@ -813,8 +706,8 @@ theorem exists_max_unit_vectors_xorGame [Nonempty X] [Nonempty Y]
   let F (uv : Dom) : ℝ :=
     ∑ x : X, ∑ y : Y, W x y * inner ℝ (uv.1 x : EuclideanSpace ℝ (Fin m)) (uv.2 y)
   have hF_cont : Continuous F := by
-    refine continuous_finset_sum_real Finset.univ fun x _ =>
-      continuous_finset_sum_real Finset.univ fun y _ => ?_
+    refine continuous_finsetSum Finset.univ fun x _ =>
+      continuous_finsetSum Finset.univ fun y _ => ?_
     exact continuous_const.mul <| Continuous.inner
       (continuous_subtypeVal.comp ((continuous_apply x).comp continuous_fst))
       (continuous_subtypeVal.comp ((continuous_apply y).comp continuous_snd))
@@ -928,15 +821,33 @@ section OddCycle
 noncomputable def oddCycleQuestions (n : ℕ) [NeZero n] : PMF (ZMod n × ZMod n) :=
   (uniformOfFintype (ZMod n × Bool)).map fun sb => bif sb.2 then (sb.1, sb.1 + 1) else (sb.1, sb.1)
 
+theorem oddCycleQuestions_eq (n : ℕ) [NeZero n] :
+    oddCycleQuestions n =
+      (uniformOfFintype (ZMod n × Bool)).map
+        fun sb => bif sb.2 then (sb.1, sb.1 + 1) else (sb.1, sb.1) := by
+  rfl
+
+theorem oddCycleQuestions_one_apply_toReal (s t : ZMod 1) :
+    (oddCycleQuestions 1 (s, t)).toReal = 1 := by
+  have hsum := (oddCycleQuestions 1).tsum_coe
+  rw [tsum_fintype, Finset.sum_eq_single (s, t)
+    (fun q _ hq => (hq (Subsingleton.elim q (s, t))).elim)
+    (fun h => absurd (Finset.mem_univ (s, t)) h)] at hsum
+  simp [hsum]
+
 /-- The **Odd-Cycle XOR game** on `ZMod n`
 ([Cleve, Høyer, Toner, Watrous, §3.2][CleveHoyerTonerWatrous2004]): answers must agree when `s = t`
 and differ when `s + 1 = t`. -/
-noncomputable def oddCycleGame (n : ℕ) [NeZero n] : TwoProverGame (ZMod n) (ZMod n) Bool Bool :=
+@[expose] noncomputable def oddCycleGame (n : ℕ) [NeZero n] :
+    TwoProverGame (ZMod n) (ZMod n) Bool Bool :=
   xorGame (oddCycleQuestions n) (fun s t => decide (s + 1 = t))
 
 instance (n : ℕ) [NeZero n] (x y : ZMod n) (a b : Bool) :
     Decidable ((oddCycleGame n).accepts x y a b) :=
   inferInstanceAs (Decidable ((a ^^ b) = decide (x + 1 = y)))
+
+@[simp] theorem oddCycleGame_questions (n : ℕ) [NeZero n] :
+    (oddCycleGame n).questions = oddCycleQuestions n := by rfl
 
 theorem isXORGame_oddCycleGame (n : ℕ) [NeZero n] : (oddCycleGame n).IsXORGame :=
   isXORGame_xorGame _ _
@@ -945,7 +856,7 @@ theorem isXORGame_oddCycleGame (n : ℕ) [NeZero n] : (oddCycleGame n).IsXORGame
     (oddCycleGame n).xorCoeff s t = signVal (decide (s + 1 = t)) := by
   by_cases h : s + 1 = t <;> simp [xorCoeff, oddCycleGame, xorGame, signVal, h]
 
-private theorem zmod_add_one_ne_self {n : ℕ} (hn3 : 3 ≤ n) (s : ZMod n) :
+private theorem zmod_add_one_ne_self {n : ℕ} (hn2 : 2 ≤ n) (s : ZMod n) :
     s + 1 ≠ s := by
   intro h
   have h10 : (1 : ZMod n) = 0 := by linear_combination h
@@ -953,6 +864,22 @@ private theorem zmod_add_one_ne_self {n : ℕ} (hn3 : 3 ≤ n) (s : ZMod n) :
   have : Fact (1 < n) := ⟨by omega⟩
   simp only [ZMod.val_one, ZMod.val_zero] at hval
   omega
+
+theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn2 : 2 ≤ n) (s t : ZMod n) :
+    (oddCycleQuestions n (s, t)).toReal =
+      if s = t ∨ s + 1 = t then (2 * (n : ℝ))⁻¹ else 0 := by
+  rw [oddCycleQuestions, _root_.PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
+  simp_rw [Fintype.sum_bool]
+  simp only [Bool.cond_true, Bool.cond_false, Prod.mk.injEq, uniformOfFintype_apply,
+    Fintype.card_prod, ZMod.card, Fintype.card_bool]
+  rw [Finset.sum_eq_single s (fun x _ hxs => by simp [hxs.symm])
+    (fun h => absurd (Finset.mem_univ s) h)]
+  have hne := zmod_add_one_ne_self hn2 s
+  by_cases hst : s = t
+  · subst t; simp [hne.symm, ENNReal.toReal_inv, mul_comm]
+  · by_cases hsucc : s + 1 = t
+    · subst t; simp [hne, ENNReal.toReal_inv, mul_comm]
+    · simp [hst, hsucc, Ne.symm hst, Ne.symm hsucc]
 
 /-- Explicit winning probability of a deterministic strategy `(ha, hb)` on `oddCycleGame n`. -/
 theorem winProb_oddCycleGame {n : ℕ} [NeZero n] (ha hb : ZMod n → Bool) :
@@ -982,7 +909,7 @@ theorem winProb_oddCycleGame_parity {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 �
   intro color
   rw [winProb_oddCycleGame, Fintype.sum_prod_type]
   have hfalse (s : ZMod n) : decide (s + 1 = s) = false :=
-    decide_eq_false (zmod_add_one_ne_self hn3 s)
+    decide_eq_false (zmod_add_one_ne_self (by omega) s)
   simp only [Fintype.sum_bool, Bool.cond_true, Bool.cond_false, decide_true, hfalse, Bool.xor_self,
     ↓reduceIte]
   let last : ZMod n := ((n - 1 : ℕ) : ZMod n)
@@ -1037,7 +964,7 @@ theorem value_oddCycleGame {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 ≤ n) :
       intro hall
       have hsame (s : ZMod n) : ha s = hb s := by
         have h0 := hall (s, false)
-        simp only [Bool.cond_false, decide_eq_false (zmod_add_one_ne_self hn3 s)] at h0
+        simp only [Bool.cond_false, decide_eq_false (zmod_add_one_ne_self (by omega) s)] at h0
         simpa using h0
       have hflip (s : ZMod n) : ha (s + 1) = !(ha s) := by
         have h1 := hall (s, true)
@@ -1082,12 +1009,12 @@ theorem value_oddCycleGame {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 ≤ n) :
 `oddCycleGame n`. (Note: [Cleve, Høyer, Toner, Watrous, §3.2][CleveHoyerTonerWatrous2004] print
 `+ π/(4n)`, which corresponds to the reversed edge orientation `t + 1 ≡ s`; for `s + 1 ≡ t`,
 `- π/(4n)` gives `α_s - β_{s+1} = -π/2 + π/(4n)` and `sin²(α_s - β_{s+1}) = cos²(π/(4n))`.) -/
-noncomputable def oddCycleAliceAngle (n : ℕ) (s : ZMod n) : ℝ :=
+@[expose] noncomputable def oddCycleAliceAngle (n : ℕ) (s : ZMod n) : ℝ :=
   (π / 2 - π / (2 * (n : ℝ))) * (s.val : ℝ) - π / (4 * (n : ℝ))
 
 /-- Bob's measurement angle `(π/2 - π/(2n)) t` in the Braunstein–Caves strategy for
 `oddCycleGame n`. -/
-noncomputable def oddCycleBobAngle (n : ℕ) (t : ZMod n) : ℝ :=
+@[expose] noncomputable def oddCycleBobAngle (n : ℕ) (t : ZMod n) : ℝ :=
   (π / 2 - π / (2 * (n : ℝ))) * (t.val : ℝ)
 
 /-- The **Braunstein–Caves EPR rotation strategy** for `oddCycleGame n`
@@ -1099,7 +1026,52 @@ noncomputable def oddCycleStrategy (n : ℕ) :
   alice s := chshRotatedMeasurement (oddCycleAliceAngle n s)
   bob t := chshRotatedMeasurement (oddCycleBobAngle n t)
 
-private theorem correlation_oddCycleStrategy (n : ℕ) (s t : ZMod n) :
+@[simp] theorem oddCycleStrategy_state (n : ℕ) : (oddCycleStrategy n).state = bell := by
+  rfl
+
+theorem oddCycle_angle_diff_self (n : ℕ) (s : ZMod n) :
+    2 * (oddCycleAliceAngle n s - oddCycleBobAngle n s) = -(π / (2 * (n : ℝ))) := by
+  unfold oddCycleAliceAngle oddCycleBobAngle
+  ring
+
+theorem cos_two_mul_oddCycle_succ {n : ℕ} (hn : Odd n) (s : ZMod n) :
+    cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1))) =
+      -cos (π / (2 * (n : ℝ))) := by
+  obtain ⟨k, hk⟩ := hn
+  have : NeZero n := ⟨by omega⟩
+  have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  by_cases hlt : s.val + 1 < n
+  · have : Fact (1 < n) := ⟨by omega⟩
+    have hval : ((s + 1).val : ℝ) = s.val + 1 := by
+      exact_mod_cast (by rw [ZMod.val_add, ZMod.val_one, Nat.mod_eq_of_lt hlt] :
+        (s + 1).val = s.val + 1)
+    have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
+        -(π - π / (2 * (n : ℝ))) := by
+      unfold oddCycleAliceAngle oddCycleBobAngle
+      rw [hval]
+      field_simp
+      ring
+    rw [hang, cos_neg, cos_pi_sub]
+  · have hsv : s.val = n - 1 := by have := s.val_lt; omega
+    have hval0 : (s + 1).val = 0 := by
+      rcases eq_or_ne n 1 with rfl | hne1
+      · exact Nat.lt_one_iff.mp (s + 1).val_lt
+      · have : Fact (1 < n) := ⟨by omega⟩
+        rw [ZMod.val_add, ZMod.val_one, hsv, show n - 1 + 1 = n by omega, Nat.mod_self]
+    have hn_eq : (n : ℝ) = 2 * (k : ℝ) + 1 := by exact_mod_cast hk
+    have hn_sub : ((n - 1 : ℕ) : ℝ) = 2 * (k : ℝ) := by
+      exact_mod_cast (by omega : n - 1 = 2 * k)
+    have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
+        -(π - π / (2 * (n : ℝ))) + (k : ℝ) * (2 * π) := by
+      unfold oddCycleAliceAngle oddCycleBobAngle
+      rw [hsv, hval0, Nat.cast_zero, mul_zero, sub_zero, hn_sub]
+      field_simp
+      rw [hn_eq]
+      ring
+    rw [hang, cos_add_nat_mul_two_pi _ k, cos_neg, cos_pi_sub]
+
+/-- Correlation of the Braunstein–Caves strategy on `oddCycleGame n`. -/
+theorem correlation_oddCycleStrategy (n : ℕ) (s t : ZMod n) :
     (oddCycleStrategy n).correlation s t =
       cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n t)) := by
   have hS : (oddCycleStrategy n).state = maxEntangled Bool := bell_eq_maxEntangled
@@ -1125,31 +1097,13 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
     (oddCycleGame n).quantumWinProb (oddCycleStrategy n) = cos (π / (4 * (n : ℝ))) ^ 2 := by
   have hsub := quantumWinProb_sub_trivialWinProb (isXORGame_oddCycleGame n) (oddCycleStrategy n)
   rw [show (oddCycleGame n).trivialWinProb = 1 / 2 from trivialWinProb_xorGame _ _] at hsub
-  have hn_ne : (n : ℝ) ≠ 0 := by positivity
-  -- Evaluate the question-weighted correlation sum by pulling back along `oddCycleQuestions`:
-  have hprob (s t : ZMod n) :
-      ((oddCycleGame n).questions (s, t)).toReal =
-        if s = t ∨ s + 1 = t then (2 * (n : ℝ))⁻¹ else 0 := by
-    change (oddCycleQuestions n (s, t)).toReal = _
-    rw [oddCycleQuestions, _root_.PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
-    simp_rw [Fintype.sum_bool]
-    simp only [Bool.cond_true, Bool.cond_false, Prod.mk.injEq, uniformOfFintype_apply,
-      Fintype.card_prod, ZMod.card, Fintype.card_bool]
-    rw [Finset.sum_eq_single s (fun x _ hxs => by simp [hxs.symm])
-      (fun h => absurd (Finset.mem_univ s) h)]
-    have hne := zmod_add_one_ne_self hn3 s
-    by_cases hst : s = t
-    · subst t
-      simp [hne.symm, ENNReal.toReal_inv, mul_comm]
-    · by_cases hsucc : s + 1 = t
-      · subst t
-        simp [hne, ENNReal.toReal_inv, mul_comm]
-      · simp [hst, hsucc, Ne.symm hst, Ne.symm hsucc]
+  have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hn2 : 2 ≤ n := by omega
   have hrow (s : ZMod n) :
       (∑ t : ZMod n, ((oddCycleGame n).questions (s, t)).toReal *
           (oddCycleGame n).xorCoeff s t * (oddCycleStrategy n).correlation s t) =
         (n : ℝ)⁻¹ * cos (π / (2 * (n : ℝ))) := by
-    have hne : s + 1 ≠ s := zmod_add_one_ne_self hn3 s
+    have hne : s + 1 ≠ s := zmod_add_one_ne_self hn2 s
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ s),
       ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩)]
     have hrest : (∑ t ∈ (Finset.univ.erase s).erase (s + 1),
@@ -1158,55 +1112,26 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
       refine Finset.sum_eq_zero fun t ht => ?_
       have ht1 : s + 1 ≠ t := (Finset.mem_erase.mp ht).1.symm
       have ht0 : s ≠ t := (Finset.mem_erase.mp (Finset.mem_erase.mp ht).2).1.symm
-      simp [hprob, ht0, ht1]
-    rw [hrest, add_zero, hprob, hprob, xorCoeff_oddCycleGame, xorCoeff_oddCycleGame,
+      simp [oddCycleGame_questions, oddCycleQuestions_apply_toReal hn2, ht0, ht1]
+    rw [hrest, add_zero, oddCycleGame_questions, oddCycleQuestions_apply_toReal hn2,
+      oddCycleQuestions_apply_toReal hn2, xorCoeff_oddCycleGame, xorCoeff_oddCycleGame,
       correlation_oddCycleStrategy, correlation_oddCycleStrategy]
     simp only [true_or, or_true, ↓reduceIte, decide_eq_false hne, decide_true, signVal,
       Bool.false_eq_true]
     have hcos0 : cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n s)) =
         cos (π / (2 * (n : ℝ))) := by
-      have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n s) =
-          -(π / (2 * (n : ℝ))) := by
-        unfold oddCycleAliceAngle oddCycleBobAngle
-        ring
-      rw [hang, cos_neg]
-    have : Fact (1 < n) := ⟨by omega⟩
-    -- Show `-cos (2 * (α_s - β_{s+1})) = cos (π / (2n))`:
+      rw [oddCycle_angle_diff_self, cos_neg]
     have hcos1 : -cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1))) =
         cos (π / (2 * (n : ℝ))) := by
-      by_cases hlt : s.val + 1 < n
-      · have hval : (s + 1).val = s.val + 1 := by
-          rw [ZMod.val_add, ZMod.val_one, Nat.mod_eq_of_lt hlt]
-        have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
-            -(π - π / (2 * (n : ℝ))) := by
-          unfold oddCycleAliceAngle oddCycleBobAngle
-          rw [hval, Nat.cast_add, Nat.cast_one]
-          field_simp; ring
-        rw [hang, cos_neg, cos_pi_sub, neg_neg]
-      · have hsv : s.val = n - 1 := by have := s.val_lt; omega
-        have hval0 : (s + 1).val = 0 := by
-          rw [ZMod.val_add, ZMod.val_one, hsv, show n - 1 + 1 = n by omega, Nat.mod_self]
-        obtain ⟨k, hk⟩ := hn
-        have hn_eq : (n : ℝ) = 2 * (k : ℝ) + 1 := by exact_mod_cast hk
-        have hn_sub : ((n - 1 : ℕ) : ℝ) = 2 * (k : ℝ) := by
-          rw [hk, show 2 * k + 1 - 1 = 2 * k by omega]
-          push_cast
-          rfl
-        have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
-            -(π - π / (2 * (n : ℝ))) + (k : ℝ) * (2 * π) := by
-          unfold oddCycleAliceAngle oddCycleBobAngle
-          rw [hsv, hval0, Nat.cast_zero, mul_zero, sub_zero, hn_sub]
-          field_simp
-          rw [hn_eq]
-          ring
-        rw [hang, cos_add_nat_mul_two_pi _ k, cos_neg, cos_pi_sub, neg_neg]
+      rw [cos_two_mul_oddCycle_succ hn, neg_neg]
     simp only [hcos0, mul_inv]
     linear_combination (2⁻¹ * (n : ℝ)⁻¹) * hcos1
   simp_rw [hrow] at hsub
   rw [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
     mul_inv_cancel_left₀ hn_ne] at hsub
   have hhalf : 1 / 2 + (1 / 2 : ℝ) * cos (π / (2 * (n : ℝ))) = cos (π / (4 * (n : ℝ))) ^ 2 := by
-    rw [show π / (2 * (n : ℝ)) = 2 * (π / (4 * (n : ℝ))) by ring, cos_two_mul]; ring
+    rw [show π / (2 * (n : ℝ)) = 2 * (π / (4 * (n : ℝ))) by ring, cos_two_mul]
+    ring
   linarith
 
 /-- Entanglement strictly helps in every Odd-Cycle game (`n ≥ 3` odd):

@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Foundations.Quantum.Bell
-public import CslibFrontier.Foundations.Quantum.Pauli
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.Quantum.Algebra.Involution
+import CslibFrontier.Foundations.Quantum.Pauli
 
 /-!
 # Tsirelson's bound for the CHSH game
@@ -77,7 +77,7 @@ covers every POVM directly.
   strategies*][CleveHoyerTonerWatrous2004]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -90,6 +90,7 @@ variable {X Y ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [Decidab
 
 /-- The **correlation** `⟨ψ|A_x ⊗ B_y|ψ⟩` of a strategy with binary answers on questions `(x, y)`,
 where `A_x` and `B_y` are the observables `E_false - E_true` of the two measurements. -/
+@[expose]
 noncomputable def correlation (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) : ℝ :=
   (star S.state.ofLp ⬝ᵥ (((S.alice x).observable ⊗ₖ (S.bob y).observable) *ᵥ S.state.ofLp)).re
 
@@ -149,6 +150,26 @@ on question `1`. -/
 noncomputable def chshBobObservable (y : Bool) : Matrix Bool Bool ℂ :=
   ((√2 / 2 : ℝ) : ℂ) • bif y then pauliZ - pauliX else pauliZ + pauliX
 
+theorem chshAliceObservable_apply (x a b : Bool) :
+    chshAliceObservable x a b =
+      bif x then (if a = !b then 1 else 0) else (if a = b then (if a then -1 else 1) else 0) := by
+  cases x
+  · simp [chshAliceObservable]
+  · simp [chshAliceObservable]
+
+theorem chshAliceObservable_anticommute :
+    chshAliceObservable false * chshAliceObservable true =
+      -(chshAliceObservable true * chshAliceObservable false) := by
+  rw [chshAliceObservable, chshAliceObservable]
+  exact pauliZ_mul_pauliX
+
+theorem chshBobObservable_eq (y : Bool) :
+    chshBobObservable y =
+      ((√2 / 2 : ℝ) : ℂ) •
+        bif y then chshAliceObservable false - chshAliceObservable true
+        else chshAliceObservable false + chshAliceObservable true := by
+  rfl
+
 theorem isHermitian_chshAliceObservable (x : Bool) : (chshAliceObservable x).IsHermitian := by
   cases x
   exacts [pauliZ_isHermitian, pauliX_isHermitian]
@@ -172,7 +193,7 @@ theorem chshBobObservable_mul_self (y : Bool) :
 /-- The **optimal CHSH strategy** [Cleve, Høyer, Toner, Watrous, §3.1][CleveHoyerTonerWatrous2004]:
 the EPR pair `(|00⟩ + |11⟩)/√2` (`Cslib.Quantum.bell`), with Alice measuring `Z` or `X` and Bob
 measuring `(Z ± X)/√2`. These are the measurements at angles `0, π/4` and `±π/8` of the source. -/
-noncomputable def chshEPR : QuantumStrategy Bool Bool Bool Bool Bool Bool where
+@[expose] noncomputable def chshEPR : QuantumStrategy Bool Bool Bool Bool Bool Bool where
   state := bell
   norm_state := norm_bell
   alice x := POVM.ofObservable (chshAliceObservable x) (isHermitian_chshAliceObservable x)
