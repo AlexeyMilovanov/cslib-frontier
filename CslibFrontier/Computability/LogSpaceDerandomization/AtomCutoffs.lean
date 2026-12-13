@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.SmoothSwitch
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Smooth cutoffs of the stochastic atoms
@@ -58,27 +57,33 @@ public section
 namespace Cslib
 
 /-- The preparatory factor `h_ϑ = χ_{ϑ/2, 3ϑ/4}` [OpenAI2026LogSpace, (5.5)]. -/
-noncomputable def prepCutoff (ϑ v : ℝ) : ℝ :=
+@[expose] noncomputable def prepCutoff (ϑ v : ℝ) : ℝ :=
   smoothSwitch (ϑ / 2) (3 * ϑ / 4) v
 
 /-- The row gate `R_ϑ = 1 - χ_{ϑ/1000, ϑ/500}`, applied to the `K`-th rank of a row
 [OpenAI2026LogSpace, (5.5)]. -/
-noncomputable def rowCutoff (ϑ r : ℝ) : ℝ :=
+@[expose] noncomputable def rowCutoff (ϑ r : ℝ) : ℝ :=
   1 - smoothSwitch (ϑ / 1000) (ϑ / 500) r
 
 /-- The auxiliary score `I_ϑ(v, r) = χ_{ϑ/8, ϑ/4}(v) (1 - χ_{ϑ/100, ϑ/50}(r))` of an entry `v` with
 row rank `r` [OpenAI2026LogSpace, (5.5)]. -/
-noncomputable def auxCutoff (ϑ v r : ℝ) : ℝ :=
+@[expose] noncomputable def auxCutoff (ϑ v r : ℝ) : ℝ :=
   smoothSwitch (ϑ / 8) (ϑ / 4) v * (1 - smoothSwitch (ϑ / 100) (ϑ / 50) r)
 
 /-- The incoming cutoff `1 - χ_{1/4, 1/2}`, applied to the `K_c`-th auxiliary rank of a column
 [OpenAI2026LogSpace, (5.12)]. -/
-noncomputable def incomingCutoff (r : ℝ) : ℝ :=
+@[expose] noncomputable def incomingCutoff (r : ℝ) : ℝ :=
   1 - smoothSwitch (1 / 4) (1 / 2) r
 
 variable {ϑ v r : ℝ}
 
 /-! ### Thresholds -/
+
+theorem prepCutoff_nonneg (ϑ v : ℝ) : 0 ≤ prepCutoff ϑ v :=
+  smoothSwitch_nonneg _ _ _
+
+theorem prepCutoff_le_one (ϑ v : ℝ) : prepCutoff ϑ v ≤ 1 :=
+  smoothSwitch_le_one _ _ _
 
 theorem prepCutoff_eq_one (hϑ : 0 < ϑ) (hv : 3 * ϑ / 4 ≤ v) : prepCutoff ϑ v = 1 :=
   smoothSwitch_of_ge (by linarith) hv
@@ -110,6 +115,9 @@ theorem auxCutoff_le_one (ϑ v r : ℝ) : auxCutoff ϑ v r ≤ 1 :=
 
 theorem auxCutoff_eq_zero (hϑ : 0 < ϑ) (hv : v ≤ ϑ / 8) : auxCutoff ϑ v r = 0 := by
   rw [auxCutoff, smoothSwitch_of_le (by linarith) hv, zero_mul]
+
+theorem auxCutoff_eq_zero_of_rank_ge (hϑ : 0 < ϑ) (hr : ϑ / 50 ≤ r) : auxCutoff ϑ v r = 0 := by
+  rw [auxCutoff, smoothSwitch_of_ge (by linarith) hr, sub_self, mul_zero]
 
 theorem auxCutoff_eq_one (hϑ : 0 < ϑ) (hv : ϑ / 4 ≤ v) (hr : r ≤ ϑ / 100) :
     auxCutoff ϑ v r = 1 := by

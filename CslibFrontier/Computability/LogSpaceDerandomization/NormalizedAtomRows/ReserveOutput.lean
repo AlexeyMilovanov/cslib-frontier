@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.OutputContext
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ActualMoment
-import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FiniteEnvelopePayment
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.CommonEnvelope
 
 /-!
 # Conditional finite output from actual lower-child cost reserves
@@ -67,6 +67,34 @@ private lemma allocation_max_le (m : ℕ) {a b ε : ℝ} (ha : 0 ≤ a) (hb : 0 
       ring
     _ ≤ ε ^ 4 := (div_le_iff₀ (by positivity)).mpr
       (by nlinarith [mul_le_mul_of_nonneg_right hm4 (pow_nonneg hε 4)])
+
+/-- Actual finite once-negative residual payment on a `ResidualStage`, deriving both common-`B`
+row moments from actual conditional lower-child costs and a numerical RAW spectral payment.
+Correction `s.midpointExponent` and parent rank/normalization `s.terminalExponent` remain
+distinct. -/
+private theorem actualEstimatedResidual_common_envelope_payment
+    {HP : FourthRootHierarchyParams 16 1 16 32 8}
+    (s : ResidualStage HP P J) (children : ReserveOutputChildren HP P J)
+    (steps : ℕ → ℕ) (ku : ℕ) (husage : s.terminalExponent ≤ ku)
+    {Lh Lρ : ℝ} (hLh : 0 ≤ Lh) (hLρ : 0 ≤ Lρ) (ζ : ℝ) (m : ℕ)
+    (childBudget rawBudget : ℝ)
+    (hc : ∀ i < m, rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
+      (fun _ => s.cost children i) ≤ childBudget)
+    (hz : ∀ i < m, 32 * walkContraction J ^ (2 * steps (i + 1)) * s.payment ≤ rawBudget)
+    (ν : Fin 2) :
+    rowNormPow 4 P (rate s.sourceExponent) s.sourceMask
+      (s.terminalMaskAt (if ν = 0 then s.terminalExponent else ku))
+      (fun _ => commonMeanEnvelope s.roles s.direction s.sourceSuffix s.terminalSuffix
+        s.sourceExponent s.terminalExponent ku m Lh Lρ ζ (s.input children)
+        (s.walkSteps children steps) s.residual ν) ≤
+      m * max ((rate s.terminalExponent)⁻¹ ^ 4 * childBudget)
+        (P * (|ζ| * (Lh + Lρ) / rate s.terminalExponent) ^ 4 *
+          (8 * (rawBudget + childBudget))) :=
+  commonMeanEnvelope_moment_le_cost s.roles s.direction s.sourceSuffix s.terminalSuffix
+    s.sourceExponent s.terminalExponent ku m husage hLh hLρ ζ (s.input children)
+    (s.walkSteps children steps) s.residual s.residual_nonneg (s.cost children)
+    (fun j _ => s.mean_sub_le children j) (by positivity) hc
+    (fun i hi => (s.input_noise_le children steps (i + 1)).trans (hz i hi)) ν
 
 /-- Actual finite output at the genuine canonical residual, under explicit conditional
 lower-child cost reserves. Common B, both endpoint ROW noises, nonnegativity, row mass

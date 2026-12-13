@@ -7,8 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ClippedTail
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.TwoMask
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 
 /-!

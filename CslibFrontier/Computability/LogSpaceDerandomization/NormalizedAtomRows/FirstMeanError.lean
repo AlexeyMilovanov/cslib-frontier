@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyEstimatedMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstSignal
 
 /-!
 # First deterministic mean error after the completed raw walk

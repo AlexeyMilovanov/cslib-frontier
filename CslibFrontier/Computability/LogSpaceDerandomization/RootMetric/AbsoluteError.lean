@@ -5,9 +5,10 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
-public import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
+public import CslibFrontier.Foundations.Data.Finset.KthLargest
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 
 /-!
 # Absolute row errors and conditional maximum envelopes

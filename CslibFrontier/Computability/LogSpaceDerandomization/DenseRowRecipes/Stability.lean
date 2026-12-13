@@ -7,7 +7,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
-public import CslibFrontier.Foundations.Analysis.RootError
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 
 /-!

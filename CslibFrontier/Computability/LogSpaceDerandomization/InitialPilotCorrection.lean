@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDirectCorrection
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyPilotStability
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity -- shake: keep
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 
 /-!

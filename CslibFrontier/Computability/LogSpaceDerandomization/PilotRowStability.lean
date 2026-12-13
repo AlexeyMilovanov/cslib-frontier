@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability -- shak
 import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCutoffs
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 
 /-!
 # Accuracy of the actual pilot score, detector and maximum recipes

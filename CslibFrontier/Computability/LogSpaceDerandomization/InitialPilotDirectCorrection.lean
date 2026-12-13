@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDetector
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 
 /-!
 # Direct first positive pilot correction and RAW allocation

@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Request
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
 
 /-!
@@ -26,7 +26,42 @@ open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompr
 open Matrix.FourthRootHierarchyParams
 open Matrix.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
-variable {P J : ℕ} [Fact P.Prime] {V : Type*} [Fintype V]
+variable {P J : ℕ} [Fact P.Prime]
+
+/-- The actual request's second channel is the uncentered, narrower usage-masked mean. -/
+@[expose] noncomputable def requestSignals {V : Type*} {k : ℕ}
+    (ζ : ℝ) (D : ZMod P) (ident : V → ZMod P)
+    (r : HierarchyTask.Request k (Fin J) (ZMod P))
+    (raw prep : Environment P J → Matrix V V ℝ) (σ : Environment P J) (x y : V) (ν : Fin 2) : ℝ :=
+  if ν = 0 then raw σ x y / r.terminal.rate else
+    ζ * (if r.usage.retains (channels D) σ (ident y) then
+      rowSliceMean (fun τ v => r.source.retains (channels D) τ (ident v))
+        (fun τ v => r.usage.retains (channels D) τ (ident v)) prep x y else 0)
+
+/-- The exact same arbitrary-child normalized request, with raw terminal rank. -/
+theorem normalizedRequest_eq_output {V : Type*} [Fintype V] {k : ℕ}
+    (HP : FourthRootHierarchyParams 16 1 16 32 8) {ζ : ℝ} (hζ : 0 < ζ)
+    (D : ZMod P) (ident : V → ZMod P) (r : HierarchyTask.Request k (Fin J) (ZMod P))
+    (hr : Admissible r) (raw prep : Environment P J → Matrix V V ℝ)
+    (σ : Environment P J) (x y : V) :
+    normalizedRequest D ident r HP.toHierarchyParams.atomCutoff HP.ρ HP.K raw prep σ x y =
+      if r.usage.retains (channels D) σ (ident y) then
+        Matrix.FourthRootHierarchyParams.NormalizedRow.output HP ζ (requestSignals ζ D ident r
+          raw prep σ x y 0)
+          (requestSignals ζ D ident r raw prep σ x y 1)
+          (firstRank {z | r.terminal.retains (channels D) σ (ident z)} HP.K 0
+            (requestSignals ζ D ident r raw prep σ x)) else 0 := by
+  classical
+  rw [normalizedRequest_formula D ident r hr]
+  by_cases hy : r.usage.retains (channels D) σ (ident y)
+  · simp only [hy, ↓reduceIte, requestSignals, Fin.isValue, one_ne_zero,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.output,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.entryOutput,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.clip, mul_div_cancel_left₀ _ hζ.ne',
+      firstRank, max_eq_right kthLargest_nonneg, rowGate]
+  · simp only [hy, ↓reduceIte]
+
+variable {V : Type*} [Fintype V]
 
 /-- Actual full-environment output comparison on the no-overflow event. The final
 coefficient is fixed before choosing compressionScale; no lower prep-mean bound is required. -/

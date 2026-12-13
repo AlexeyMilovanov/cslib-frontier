@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Moment
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
 
 /-!

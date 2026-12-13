@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.SlackNoise
-import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Stationarity
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The prefix of a schedule of walked differences

@@ -94,6 +94,16 @@ theorem expect_retainedPairSlice (x y : V) (f : Ω → ℝ) :
       𝔼 σ ∈ ({σ | X σ x ∧ Y σ y} : Finset Ω), f σ := by
   simp only [expect_eq_sum_div_card, card_univ, Fintype.card_coe, sum_coe_sort]
 
+/-- Stationarity of the genuine conditional walk, also on an empty retained slice. -/
+theorem rowSliceMean_conditionalWalk [Fintype D] [Nonempty D]
+    (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) D) (t : V → V → ℕ)
+    (F : Ω → V → V → ℝ) (x y : V) :
+    rowSliceMean X Y (conditionalWalk X Y G t F) x y = rowSliceMean X Y F x y := by
+  unfold rowSliceMean
+  rw [← expect_retainedPairSlice X Y x y, ← expect_retainedPairSlice X Y x y]
+  simp only [conditionalWalk_coe]
+  exact (G x y).expect_walk_pow (2 * t x y) (fun σ => F σ.val x y)
+
 /-- The existing graph theorem supplies the actual conditional fourth-moment contraction.
 No positivity or nonemptiness assumption on the retained slice is required. -/
 theorem expect_conditionalWalk_sub_mean_pow_four_le [Fintype D] [Nonempty D]

@@ -82,7 +82,7 @@ section Density
 variable (P H r) in
 /-- The **frame density** `q_fr`: the probability that a uniformly random family of `r` vectors
 in `ZMod P ^ H` is a frame [OpenAI2026LogSpace, proof of Lemma 3.1]. -/
-noncomputable def frameDensity [NeZero P] : ℝ :=
+@[expose] noncomputable def frameDensity [NeZero P] : ℝ :=
   Fintype.card (Frame P H r) / Fintype.card (Fin r → Fin H → ZMod P)
 
 /-- The frame density is nonnegative. -/
@@ -150,7 +150,7 @@ section Unrestricted
 
 /-- The value `∑ j, y ^ (j + 1) • M j + a₀` at `y` of the polynomial channel with unrestricted
 coefficient columns `M` and constant column `a₀`, for the seed `s = (M, a₀)`. -/
-def polyChannelEval (s : (Fin r → Fin H → ZMod P) × (Fin H → ZMod P)) (y : ZMod P) :
+@[expose] def polyChannelEval (s : (Fin r → Fin H → ZMod P) × (Fin H → ZMod P)) (y : ZMod P) :
     Fin H → ZMod P :=
   ∑ j : Fin r, y ^ (j.val + 1) • s.1 j + s.2
 

@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondSignal
-public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
+import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 
 /-!
 # Actual preparation mean bias from absolute residual errors

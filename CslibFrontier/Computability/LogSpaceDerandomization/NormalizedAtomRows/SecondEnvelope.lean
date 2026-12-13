@@ -7,7 +7,8 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstMeanError
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstPayment
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 
 /-!
 # Second deterministic envelopes from actual raw child errors

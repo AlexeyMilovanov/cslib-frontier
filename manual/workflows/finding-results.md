@@ -113,7 +113,7 @@ actual bounded atom cutoff, core rank gate and `clip (v / ζ)`.
 `RowFunction.sharp_compression` bounds the fourth-root error of the compressed row by the raw
 clipped errors, for nonnegative truth on the full rank set and outside false first overflow.
 There is no upper bound on true first entries. For a single full H4 environment,
-[NormalizedAtomRows/Request](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Request.lean)'s
+[NormalizedAtomRows/RequestSharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RequestSharp.lean)'s
 `normalizedRequest_eq_output` identifies the existing request, preserving the narrower
 usage mask and full terminal rank. The [actual-output regressions](../../CslibFrontierTests/NormalizedAtomRows.lean)
 check off-usage rank closure, unbounded-loss failure and positive output after an increment
@@ -243,10 +243,10 @@ The library declaration is the reusable API, and its statement is the authoritat
 
 For actual output from per-request rooted moments, use
 [RootReserveOutput](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RootReserveOutput.lean)
-and its [child reserve payment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ChildRootReserve.lean).
+and its [child reserve payment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RootReserveOutput.lean).
 The full-environment finite allocation is explicit and conservative; it supplies no recursive
 accuracy or parameter/workspace closure. The source-reset guard and exact coefficients are documented in
-`ChildRootReserve` and exercised in
+`RootReserveOutput` and exercised in
 [ChildRootReserve tests](../../CslibFrontierTests/ChildRootReserve.lean).
 
 The two reserve-output theorems choose their output constant after the fixed hierarchy,

@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtom
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
 import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Saturation
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SaturatedRoot
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Relative stability of actual polynomial row outputs

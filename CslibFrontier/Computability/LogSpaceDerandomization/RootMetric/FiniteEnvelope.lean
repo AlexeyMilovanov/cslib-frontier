@@ -5,7 +5,9 @@ Authors: Christian Reitwiessner
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
+public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
+public import CslibFrontier.Foundations.Data.Finset.KthLargest
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 
 /-!
 # Common envelopes for finitely many row tables

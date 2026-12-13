@@ -25,7 +25,6 @@ open scoped BigOperators
 noncomputable section
 
 namespace Cslib
-attribute [local instance] Classical.propDecidable
 variable {Ω V : Type*} [Fintype Ω] [Fintype V]
 
 /-- A finite-domain rooted moment controls a retained entry, with the entire finite
@@ -136,7 +135,6 @@ theorem rowNormPow_sliceMean_fourth_le {N u : ℝ} (hNu : 0 ≤ N * u)
   · simp [hs]
   · rwa [expect_const hs, one_mul]
 
-set_option backward.isDefEq.respectTransparency false in
 /-- Bounded root error pays bias after conditional averaging on the identical slice.
 No pointwise error, independence, or environment-cardinality factor is needed. -/
 theorem rowNormPow_sliceMean_sub_le_rootDistPow {N u B : ℝ} (hNu : 0 ≤ N * u)

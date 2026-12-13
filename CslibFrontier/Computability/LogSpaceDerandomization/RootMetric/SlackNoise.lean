@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.DyadicEnvelope
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
