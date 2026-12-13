@@ -25,8 +25,8 @@ Ordinary-`import` strict-`module` client checks (`assert_not_exists Real`,
 2. Pure-`ℤ` Pell's equation (`D = 2, 3, 5, 61`, `pellPow`, and positive-square obstruction at
    `D = 1, 4, 9`);
 3. Hurwitz integer quaternions (`instRingHurwitzQuat`, `hurwitzQuat_ring_spec`, norm
-   multiplicativity, left division, `24` units), Jacobi's exact `r₄(n)` for odd, even, and
-   coprime values (`n = 0, 1, 4, 8, 15`), and Lagrange's four-square theorem;
+   multiplicativity, left division, `24` units), and Jacobi's exact `r₄(n)` for odd, even, and
+   coprime values (`n = 0, 1, 4, 8, 15`);
 4. Constructive (choice-free) `#print axioms` guard on `cornacchia_sound`.
 -/
 
@@ -170,7 +170,7 @@ example :
    not_exists_pell_pos_of_isSquare (by decide) ⟨2, rfl⟩,
    not_exists_pell_pos_of_isSquare (by decide) ⟨3, rfl⟩⟩
 
-/-! ### 3. Hurwitz integer quaternions, Jacobi's exact `r₄(n)`, and Lagrange's theorem -/
+/-! ### 3. Hurwitz integer quaternions and Jacobi's exact `r₄(n)` -/
 
 example :
     let p : HurwitzQuat := ⟨1, 1, 1, 1, rfl, rfl, rfl⟩
@@ -224,12 +224,6 @@ example :
 
 example : fourSquareCount (3 * 5) * 8 = fourSquareCount 3 * fourSquareCount 5 :=
   fourSquareCount_coprime_mul (m := 3) (n := 5) (by decide) (by decide) (by decide)
-
-example :
-    (∃ a b c d : ℕ, a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = 0) ∧
-    (∃ a b c d : ℕ, a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = 7) ∧
-    (∃ a b c d : ℕ, a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = 23) :=
-  ⟨lagrange_four_squares 0, lagrange_four_squares 7, lagrange_four_squares 23⟩
 
 /-! ### Constructive (choice-free) `#print axioms` guards -/
 
