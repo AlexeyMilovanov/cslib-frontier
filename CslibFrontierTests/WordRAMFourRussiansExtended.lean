@@ -9,15 +9,19 @@ module
 
 import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
+import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorPhase1
 
 /-!
-# Concrete Lowering and `FullWordFriendly` Client Tests
+# Concrete Lowering, `FullWordFriendly`, and `DualTableCursor` Client Tests
 
 Exercises `LookupTableFriendly.toLookupTableCompatible`, `MixedOpFamily.exists_lowering`,
 `FullWordFriendly`, and `MixedOpFamily.exists_lowering_widthOne` (in the `Lf = w` width-1 regime
 for the non-constant operation `idBitOp`) by building concrete `StorageBackend.wordAligned` table
 banks, checking the table-size bounds, and executing `L.emitOp` via `L.execBounded` to recover
-exact bit-op outputs.
+exact bit-op outputs; also exercises `DualTableCursor` initialization (`cursorInitCode_execBounded`,
+`clearScrRegs_execBounded`, width-blindness), phase-0 clearing (`cursorPhase0Code_execBounded`),
+and phase-1 evaluation/writeback (`cursorPhase1Aux_execBounded`) against a shared concrete cursor
+fixture.
 -/
 
 set_option linter.privateModule false
@@ -420,5 +424,296 @@ example :
     ⟨L.size_bound.choose, L.size_bound.choose_spec 0 w⟩,
     exec_mixed_client L ⟨1, by decide⟩ w ⟨13, h13w⟩ haw hcw hw_q hwf h13w hi13,
     exec_mixed_client L ⟨1, by decide⟩ w ⟨5, h5w⟩ haw hcw hw_q hwf h5w hi5⟩
+
+section CursorTests
+
+open Cslib.DataStructure.WordRAM.FourRussians
+
+private def dcpProg : Program .standard 1 :=
+  [.op (.const 0 3), .halt 0]
+
+private theorem dcpBank_hnw (_ : Fin 1) : ¬dcpProg.ReadsWidth := fun ⟨_, hi, hrw⟩ => by
+  rcases List.mem_cons.mp hi with rfl | hi'
+  · exact hrw
+  · rcases List.mem_singleton.mp hi' with rfl
+    exact hrw
+
+private theorem dcpBank_hrun (_ : Fin 1) (k : ℕ) (x : Fin (2 ^ k)) :
+    ∃ time ≤ 2 ^ (2 * (k + 1)),
+      Executes (2 * (k + 1)) dcpProg (State.init [k, x.val]) 3 time := by
+  have h4 : 4 ≤ 2 ^ (2 * (k + 1)) :=
+    (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have hf3 : Fits (2 * (k + 1)) 3 := lt_of_lt_of_le (by decide) h4
+  refine ⟨2, by omega, Executes.of_run (fuel := 2) ?_⟩
+  simp only [run, step, State.init, dcpProg, List.getElem?_cons_zero,
+    List.getElem?_cons_succ, Op.eval, Data.put, hf3, ↓reduceIte, Data.set_regs,
+    Function.update_self]
+  rfl
+
+private def dcpBank : BankSpec 1 where
+  cMax := 2
+  hc2 := by decide
+  rSplit := 1
+  w₀ := 2
+  hr1 := by decide
+  hrw := by decide
+  isCompat := ![true]
+  slack := ![0]
+  hsl := by decide
+  subOps := fun _ _ _ => 3
+  nRegs := fun _ => 1
+  prog := fun _ => dcpProg
+  hnw := dcpBank_hnw
+  hrun := dcpBank_hrun
+
+private def dcpRegs : CursorRegs dcpBank 37 where
+  emb := Fin.castLEEmb (by decide)
+
+private theorem dcpCtx_hdis :
+    dcpRegs.DisjointInputs ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩ :=
+  fun i =>
+    have hi : i.val < 33 := i.isLt
+    ⟨Fin.ne_of_val_ne (show i.val ≠ 33 by omega), Fin.ne_of_val_ne (show i.val ≠ 34 by omega),
+      Fin.ne_of_val_ne (show i.val ≠ 35 by omega), Fin.ne_of_val_ne (show i.val ≠ 36 by omega)⟩
+
+private def dcpCtx : CursorCtx dcpBank dcpRegs 8 30 10 0 0 where
+  rShadowBase := ⟨33, by decide⟩
+  rLc := ⟨34, by decide⟩
+  rLf := ⟨35, by decide⟩
+  rW := ⟨36, by decide⟩
+  hw0 := by decide
+  hle := by decide
+  hfit := by decide
+  hprog := fun s => (Fin.eq_zero s).symm ▸ by decide
+  hdis := dcpCtx_hdis
+
+private def dcpScratchData : Data 37 where
+  regs r :=
+    if r = ⟨33, by decide⟩ then 10
+    else if r = ⟨36, by decide⟩ then 8
+    else if r = dcpRegs.scr ⟨0, by decide⟩ then 99
+    else 0
+  mem a := if a = 20 then 5 else 0
+
+private def dcpEmptyBankSpec : BankSpec 0 where
+  cMax := 2
+  hc2 := by decide
+  rSplit := 1
+  w₀ := 2
+  hr1 := by decide
+  hrw := by decide
+  isCompat := Fin.elim0
+  slack := Fin.elim0
+  hsl := fun i => i.elim0
+  subOps := fun i => i.elim0
+  nRegs := fun i => i.elim0
+  prog := fun i => i.elim0
+  hnw := fun i => i.elim0
+  hrun := fun i => i.elim0
+
+private def dcpEmptyRegs : CursorRegs dcpEmptyBankSpec 32 where
+  emb := Fin.castLEEmb (by decide)
+
+private def dcpState (phase pc r0 mem12 : ℕ) : Data 37 where
+  regs r :=
+    if r = dcpRegs.rPhase then phase
+    else if r = (dcpRegs.scr ∘ bankEmb dcpBank ⟨0, by decide⟩) (Fin.natAdd 1 0) then pc
+    else if r = (dcpRegs.scr ∘ bankEmb dcpBank ⟨0, by decide⟩) (Fin.castAdd 16 ⟨0, by decide⟩)
+      then r0
+    else if r = dcpRegs.env 0 then 10
+    else if r = dcpRegs.env 1 then 2
+    else if r = dcpRegs.env 2 then 2
+    else if r = dcpRegs.env 3 then 8
+    else if r = dcpRegs.env 4 then 12
+    else if r = ⟨33, by decide⟩ then 10
+    else if r = ⟨36, by decide⟩ then 8
+    else if r = dcpRegs.rPowK then 1
+    else if r = dcpRegs.rScrLen then 4
+    else 0
+  mem a := if a = 12 then mem12 else if a = 25 then 7 else 0
+
+private theorem dcpPhase1Run (initM : ℕ → ℕ) (pc r0 rem : ℕ) (ev : Data 1) (hev : ev.Bounded 2)
+    (hpc : pc < 2) (hrem : rem ≤ 4)
+    (hrr0 : (dcpState 1 pc r0 2).regs ((dcpRegs.scr ∘ bankEmb dcpBank 0)
+      (Fin.castAdd 16 (0 : Fin 1))) = ev.regs 0) (hem : ev.mem = (Data.init (r := 1) [0, 0]).mem)
+    (hr : Runs 2 dcpProg ⟨pc, ev⟩ ⟨1, (Data.init (r := 1) [0, 0]).set 0 3⟩ rem)
+    (hrpc : (dcpState 1 pc r0 2).regs
+      ((dcpRegs.scr ∘ bankEmb dcpBank 0) (Fin.natAdd 1 0)) = pc) (hr08 : r0 < 256)
+    (hinit : ∀ a, a < 10 ∨ 16 ≤ a → (dcpState 1 pc r0 2).mem a = initM a) :
+    ∃ z tl, ExecBounded 8 30 (cursorPhase1Aux dcpBank dcpRegs 1 le_rfl)
+        (dcpState 1 pc r0 2) z 46 ∧
+      tl + 1 ≤ cursorTicksLeft dcpBank 0 0 0 0 0 1 rem 0 ∧ dcpCtx.inv initM tl z := by
+  have hif {p : Prop} [Decidable p] {a b : ℕ} (hb : b < 2 ^ 8) (ha : a < 2 ^ 8 := by decide) :
+      (if p then a else b) < 2 ^ 8 := by split_ifs <;> assumption
+  have hb : (dcpState 1 pc r0 2).Bounded 8 :=
+    ⟨fun _ => hif (hif (hif (hif (hif (hif (hif (hif (hif (hif (hif (hif
+      (by decide)))))))))) hr08) (by omega)), fun _ => hif (hif (by decide))⟩
+  have hm0 : ∀ a < 4, (dcpState 1 pc r0 2).mem (12 + a) = ev.mem a := fun a ha => by
+    rw [hem]
+    rcases (by omega : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3) with rfl | rfl | rfl | rfl <;> rfl
+  have hinv := cursorInv_active_mk (initMem := initM) (t := 0) (k := 0) (xVal := 0) (phase := 1)
+    (remEval := rem) (clearCur := 0) dcpCtx hb rfl rfl rfl rfl
+    (funext fun u => by fin_cases u <;> rfl) hinit (fun _ _ _ => rfl)
+    rfl rfl rfl rfl rfl rfl rfl rfl (by decide) (by decide)
+    (fun _ _ => by omega) (fun _ _ _ => by omega) (fun _ _ => by omega)
+    (Or.inr (Or.inl ⟨rfl, ev, pc, hev, hpc, hrem, hrpc, rfl, Fin.forall_fin_one.mpr hrr0,
+      hm0, fun _ (h1 : 16 ≤ _) (h2 : _ < 16) => by omega, ⟨_, _⟩, hr, rfl⟩))
+  exact (cursorPhase1Aux_execBounded dcpCtx (t := 0) 1 le_rfl (by decide) hinv rfl rfl rfl).imp
+    fun _ ⟨tl, hz, htl, hi⟩ => ⟨tl, hz.mono (by decide), htl, hi⟩
+
+example :
+    ∃ y, ExecBounded 8 20
+        ((clearRangeCode (B := .standard) (N := dcpBank.buildScr) 0
+          dcpBank.buildScr (Nat.zero_add _).le).rename dcpRegs.scr)
+        dcpScratchData y dcpBank.buildScr ∧
+      y.regs (dcpRegs.scr ⟨0, by decide⟩) = 0 ∧
+      y.regs ⟨33, by decide⟩ = 10 ∧ y.mem 20 = 5 ∧ y.regs ≠ dcpScratchData.regs := by
+  obtain ⟨y, hy, hmy, hy0, hyp⟩ :=
+    clearScrRegs_execBounded dcpBank dcpRegs dcpScratchData (w := 8) (L := 20)
+  have hkeep : y.regs ⟨33, by decide⟩ = 10 := (hyp ⟨33, by decide⟩ fun j => by
+    have hj : j.val < 17 := j.isLt
+    exact Fin.ne_of_val_ne (by
+      change 4 * 1 + 1 + 11 + j.val ≠ 33
+      omega)).trans (by decide)
+  exact ⟨y, hy, hy0 ⟨0, by decide⟩, hkeep, hmy ▸ rfl, fun heq =>
+    absurd ((hy0 ⟨0, by decide⟩).symm.trans (congrFun heq _)) (show (0 : ℕ) ≠ 99 by decide)⟩
+
+example :
+    ¬(cursorInitCode dcpBank dcpRegs
+      ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩).ReadsWidth ∧
+    ¬(cursorTickCode dcpBank dcpRegs ⟨34, by decide⟩ ⟨35, by decide⟩).ReadsWidth ∧
+    ¬(cursorStepKCode dcpBank dcpRegs ⟨34, by decide⟩ ⟨35, by decide⟩
+      dcpRegs.rTmp0 dcpRegs.rTmp1 dcpRegs.rTmp2).ReadsWidth ∧
+    ∃ y ticksLeft,
+      ExecBounded 8 16 (cursorInitCode dcpBank dcpRegs
+        ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩) dcpScratchData y 24 ∧
+      y.regs (dcpRegs.env 0) = 10 ∧ y.regs (dcpRegs.env 1) = 2 ∧
+      y.regs (dcpRegs.env 4) = 12 ∧ y.mem = dcpScratchData.mem ∧ y.mem 20 = 5 ∧
+      y.regs ≠ dcpScratchData.regs ∧
+      ticksLeft ≤ dcpBank.totalTicks 0 0 ∧
+      CursorInv dcpBank dcpRegs
+        ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩
+        ⟨10, 8, 0, 0⟩ dcpScratchData.mem ticksLeft y := by
+  have hx : dcpScratchData.Bounded 8 :=
+    ⟨fun i => by fin_cases i <;> decide, fun a => by
+      dsimp only [dcpScratchData]
+      split_ifs <;> decide⟩
+  have hzero : ∀ a, 10 + dcpBank.tableWords 0 0 ≤ a →
+      a < 10 + dcpBank.extraWords 0 0 → dcpScratchData.mem a = 0 := fun a _ ha => by
+    have hlt : a < 16 := ha
+    exact ite_eq_right_iff.mpr fun h => absurd h (by omega)
+  obtain ⟨y, tl, hy, hym, htl, hinv, _⟩ := cursorInitCode_execBounded dcpBank dcpRegs
+    ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩
+    (w := 8) (L := 16) (shadowBase := 10) (Lc := 0) (Lf := 0) (by decide) (by decide)
+    (fun t => by
+      fin_cases t
+      decide) dcpCtx_hdis hx rfl rfl rfl rfl hzero
+  have ⟨_, _, _, _, _, henv, _, _⟩ := hinv
+  have he0 : y.regs (dcpRegs.env 0) = 10 :=
+    (congrFun henv (Fin.castAdd 1 ⟨0, by decide⟩)).trans ((dcpBank.bank 10 8 0 0).env_layout 0 0)
+  have he1 : y.regs (dcpRegs.env 1) = 2 :=
+    (congrFun henv (Fin.castAdd 1 ⟨1, by decide⟩)).trans ((dcpBank.bank 10 8 0 0).env_layout 0 1)
+  have he4 : y.regs (dcpRegs.env 4) = 12 :=
+    (congrFun henv (Fin.natAdd 4 0)).trans (dcpBank.bank 10 8 0 0).env_end
+  exact ⟨cursorInitCode_not_readsWidth _ _ _ _ _ _, cursorTickCode_not_readsWidth _ _ _ _,
+    cursorStepKCode_not_readsWidth _ _ _ _ _ _ _, y, tl, hy, he0, he1, he4,
+    hym, hym ▸ rfl,
+    fun heq => absurd (he0.symm.trans (congrFun heq _)) (show (10 : ℕ) ≠ 0 by decide), htl, hinv⟩
+
+example :
+    let d0 : Data 32 :=
+      { regs := fun r => if r = ⟨28, by decide⟩ then 10 else if r = ⟨31, by decide⟩ then 8 else 0,
+        mem := fun _ => 0 }
+    ∃ y ticksLeft,
+      ExecBounded 8 16 (cursorInitCode dcpEmptyBankSpec dcpEmptyRegs
+        ⟨28, by decide⟩ ⟨29, by decide⟩ ⟨30, by decide⟩ ⟨31, by decide⟩) d0 y 11 ∧
+      ticksLeft = 0 ∧ y.regs dcpEmptyRegs.rDone = 1 ∧ y.regs ≠ d0.regs ∧
+      CursorInv dcpEmptyBankSpec dcpEmptyRegs
+        ⟨28, by decide⟩ ⟨29, by decide⟩ ⟨30, by decide⟩ ⟨31, by decide⟩
+        ⟨10, 8, 0, 0⟩ d0.mem ticksLeft y := by
+  intro d0
+  have hdis : dcpEmptyRegs.DisjointInputs ⟨28, by decide⟩ ⟨29, by decide⟩ ⟨30, by decide⟩
+      ⟨31, by decide⟩ := fun i => by
+    have hi : i.val < 28 := i.isLt
+    exact ⟨Fin.ne_of_val_ne (show i.val ≠ 28 by omega), Fin.ne_of_val_ne (show i.val ≠ 29 by omega),
+      Fin.ne_of_val_ne (show i.val ≠ 30 by omega), Fin.ne_of_val_ne (show i.val ≠ 31 by omega)⟩
+  have hx : d0.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun _ => Nat.two_pow_pos 8⟩
+  obtain ⟨y, tl, hy, _, htl, hinv, _⟩ := cursorInitCode_execBounded dcpEmptyBankSpec dcpEmptyRegs
+    ⟨28, by decide⟩ ⟨29, by decide⟩ ⟨30, by decide⟩ ⟨31, by decide⟩
+    (w := 8) (L := 16) (shadowBase := 10) (Lc := 0) (Lf := 0)
+    (by decide) (by decide) (fun t => t.elim0) hdis hx rfl rfl rfl rfl (fun _ _ _ => rfl)
+  have ⟨_, _, _, _, _, _, _, hdoneOr⟩ := hinv
+  have hdone : y.regs dcpEmptyRegs.rDone = 1 :=
+    hdoneOr.elim (fun h => h.1) fun ⟨_, t, _⟩ => t.elim0
+  exact ⟨y, tl, hy, Nat.eq_zero_of_le_zero (htl.trans_eq (Fin.sum_univ_zero _)), hdone,
+    fun heq => absurd (hdone.symm.trans (congrFun heq _)) (show (1 : ℕ) ≠ 0 by decide), hinv⟩
+
+example :
+    let initM : ℕ → ℕ := fun a => if a = 25 then 7 else 0
+    ∃ z₁ tl₁, ExecBounded 8 30 (cursorPhase0Code dcpBank dcpRegs) (dcpState 0 0 0 0) z₁
+        (dcpBank.buildScr + 12) ∧ tl₁ + 1 ≤ 10 ∧ z₁.mem 25 = 7 ∧ dcpCtx.inv initM tl₁ z₁ := by
+  intro initM
+  have hb : (dcpState 0 0 0 0).Bounded 8 :=
+    ⟨fun i => by fin_cases i <;> decide, fun a => by
+      dsimp only [dcpState]
+      split_ifs <;> decide⟩
+  have hzero : ∀ a, 10 + dcpBank.tableWords 0 0 ≤ a → a < 10 + dcpBank.extraWords 0 0 →
+      (dcpState 0 0 0 0).mem a = 0 := fun a _ ha => by
+    have : dcpBank.extraWords 0 0 = 6 := by decide
+    dsimp only [dcpState]
+    split_ifs <;> omega
+  have hinit0 : ∀ a, a < 10 ∨ 16 ≤ a → (dcpState 0 0 0 0).mem a = initM a := fun a _ => by
+    dsimp only [dcpState, initM]
+    split_ifs <;> omega
+  have hinv := cursorInv_active_mk (initMem := initM) (t := 0) (k := 0) (xVal := 0) (phase := 0)
+    (remEval := 0) (clearCur := 0) dcpCtx hb rfl rfl rfl rfl
+    (funext fun u => by fin_cases u <;> rfl) hinit0
+    (fun _ _ _ => rfl) rfl rfl rfl rfl rfl rfl rfl rfl (by decide) (by decide)
+    (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ h => absurd h (Nat.not_lt_zero _))
+    (fun _ h => absurd h (Nat.not_lt_zero _)) (Or.inl ⟨rfl, hzero⟩)
+  obtain ⟨z₁, tl₁, hz₁, htl₁, hi₁⟩ := cursorPhase0Code_execBounded dcpCtx hinv rfl rfl
+  have ⟨_, _, _, _, _, _, hout, _⟩ := hi₁
+  exact ⟨z₁, tl₁, hz₁, htl₁, hout 25 (Or.inr (by decide)), hi₁⟩
+
+example :
+    let initM : ℕ → ℕ := fun a => if a = 25 then 7 else 0
+    (∃ z₂ tl₂, ExecBounded 8 30 (cursorPhase1Aux dcpBank dcpRegs 1 le_rfl) (dcpState 1 0 0 2) z₂
+        46 ∧ tl₂ + 1 ≤ 6 ∧ z₂.mem 25 = 7 ∧ dcpCtx.inv initM tl₂ z₂) ∧
+    (∃ z₃ tl₃, ExecBounded 8 30 (cursorPhase1Aux dcpBank dcpRegs 1 le_rfl) (dcpState 1 1 3 2) z₃
+        46 ∧ tl₃ + 1 ≤ 5 ∧ z₃.mem 11 = 3 ∧ z₃.mem 25 = 7 ∧
+        z₃.mem ≠ (dcpState 1 1 3 2).mem) := by
+  intro initM
+  let d0 : Data 1 := Data.init [0, 0]
+  let d1 : Data 1 := d0.set 0 3
+  have hd0 : d0.Bounded 2 := initPair_bounded (cMax := 2) (k := 0) (by decide) (by decide)
+  have hstep : Next 2 dcpProg ⟨0, d0⟩ ⟨1, d1⟩ := by
+    simp only [Next, step, dcpProg, List.getElem?_cons_zero, Op.eval, Data.put,
+      show Fits 2 3 by decide, ↓reduceIte, d1]
+  have hinit (pc r0 : ℕ) a (ha : a < 10 ∨ 16 ≤ a) : (dcpState 1 pc r0 2).mem a = initM a := by
+    dsimp only [dcpState, initM]
+    split_ifs <;> omega
+  obtain ⟨z₂, tl₂, hz₂, htl₂, hi₂⟩ := dcpPhase1Run initM 0 0 1 d0 hd0 (by decide) (by decide)
+    rfl rfl (.single hstep) rfl (by decide) (hinit 0 0)
+  obtain ⟨z₃, tl₃, hz₃, htl₃, hi₃⟩ := dcpPhase1Run initM 1 3 0 d1 (hd0.set (by decide))
+    (by decide) (by decide) rfl rfl (.refl _) rfl (by decide) (hinit 1 3)
+  have ⟨_, _, _, _, _, _, hout₂, _⟩ := hi₂
+  have ⟨_, _, _, _, _, _, hout₃, hd₃⟩ := hi₃
+  have h11 : z₃.mem 11 = 3 := by
+    rcases hd₃ with ⟨_, _, hrep, _⟩ | ⟨_, t, k, xv, _, r', _, _, _, _, _, _, _, _, hk, hx, hte,
+        _, _, _, hbd⟩
+    · exact (StorageBackend.wordAligned_read _ _ _).symm.trans (hrep 0 0 0 (by decide))
+    · have h0 := Nat.le_zero.mp ((by decide : dcpBank.cap 0 0 0 = 0) ▸ Fin.eq_zero t ▸ hk)
+      obtain ⟨rfl, rfl, rfl⟩ : _ ∧ _ ∧ _ := ⟨Fin.eq_zero t, h0, Nat.lt_one_iff.mp (h0 ▸ hx)⟩
+      have : cursorTicksLeft dcpBank 0 0 0 0 0 1 0 0 = 5 := by decide
+      have hlt (n : ℕ) : 5 ≤ n → n ≤ tl₃ → z₃.mem 11 = 3 := fun _ _ => by omega
+      rcases hbd with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _, hm11, _⟩
+      · exact hlt 10 (by decide) (hte ▸ (Nat.le_add_right 10 _).trans (Nat.le_add_right _ _))
+      · exact hlt (r' + 5) (by omega) (hte ▸ (Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+      · exact hm11
+  exact ⟨⟨z₂, tl₂, hz₂, htl₂, hout₂ 25 (Or.inr (by decide)), hi₂⟩, ⟨z₃, tl₃, hz₃, htl₃, h11,
+    hout₃ 25 (Or.inr (by decide)),
+    fun h => absurd (h11.symm.trans (congrFun h 11)) (show (3 : ℕ) ≠ 0 by decide)⟩⟩
+
+end CursorTests
 
 end CslibFrontierTests.WordRAMFourRussiansExtended

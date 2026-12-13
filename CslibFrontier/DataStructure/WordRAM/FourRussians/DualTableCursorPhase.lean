@@ -100,9 +100,9 @@ abbrev CursorCtx.inv {qTab r w L shadowBase Lc Lf : ℕ} {B : BankSpec qTab}
 
 /-- Preserving the table region preserves all previously written table entries. -/
 theorem cursorPrev_of_mem_tab {qTab : ℕ} (B : BankSpec qTab) (shadowBase Lc Lf : ℕ)
-    {t : Fin qTab} {k xVal : ℕ} (hk : k ≤ B.cap Lc Lf t) (hx_lt : xVal < 2 ^ k)
+    {t : Fin qTab} {k xVal : ℕ} (hx_lt : xVal < 2 ^ k)
     {m₁ m₂ : ℕ → ℕ}
-    (hm : ∀ a < shadowBase + B.tableWords Lc Lf, m₂ a = m₁ a)
+    (hm : ∀ a < shadowBase + B.tableOffset Lc Lf t + prefixIndex k xVal, m₂ a = m₁ a)
     (hprev1 : ∀ s : Fin qTab, s.val < t.val → ∀ k' (x' : Fin (2 ^ k')), k' ≤ B.cap Lc Lf s →
       m₁ (shadowBase + B.tableOffset Lc Lf s + prefixIndex k' x'.val) = B.subOps s k' x')
     (hprev2 : ∀ k' (x' : Fin (2 ^ k')), k' < k →
@@ -117,15 +117,17 @@ theorem cursorPrev_of_mem_tab {qTab : ℕ} (B : BankSpec qTab) (shadowBase Lc Lf
     (∀ x' (hx' : x' < xVal),
       m₂ (shadowBase + B.tableOffset Lc Lf t + prefixIndex k x') =
         B.subOps t k ⟨x', hx'.trans hx_lt⟩) := by
+  have hp : 2 ^ k ≤ prefixIndex k xVal := Nat.le_add_right _ _
   refine ⟨fun s hs k' x' hk' => ?_, fun k' x' hk' => ?_, fun x' hx' => ?_⟩
   · have := prefixIndex_lt hk' x'.isLt
-    have := B.tableOffset_add_le Lc Lf s
+    have := B.tableOffset_add_le_of_lt Lc Lf hs
     exact (hm _ (by omega)).trans (hprev1 s hs k' x' hk')
-  · have := prefixIndex_lt (hk'.le.trans hk) x'.isLt
-    have := B.tableOffset_add_le Lc Lf t
+  · have := x'.isLt
+    have : 2 ^ (k' + 1) ≤ 2 ^ k := Nat.pow_le_pow_right two_pos hk'
+    rw [Nat.pow_succ'] at this
+    dsimp only [prefixIndex] at *
     exact (hm _ (by omega)).trans (hprev2 k' x' hk')
-  · have := prefixIndex_lt hk (hx'.trans hx_lt)
-    have := B.tableOffset_add_le Lc Lf t
+  · dsimp only [prefixIndex] at hm ⊢
     exact (hm _ (by omega)).trans (hprev3 x' hx')
 
 private theorem cursorPres_inputs {qTab r w shadowBase Lc Lf : ℕ} (B : BankSpec qTab)
@@ -281,8 +283,10 @@ theorem cursorPhase0Code_execBounded {qTab r w L shadowBase Lc Lf ticksLeft : �
     obtain ⟨hinit_mem, hy_zero, hy_out⟩ := initPairMem_eq (r_p := B.nRegs t)
       (mem := y.mem) (baseMem := x.mem) (by rw [Data.set_mem, hz2_mem, hz1_mem]) hx_zero
       (by omega)
-    obtain ⟨hp1', hp2', hp3'⟩ := cursorPrev_of_mem_tab B shadowBase Lc Lf hk hx_lt
-      (fun a ha => hy_out a (Or.inl ha)) hp1 hp2 hp3
+    have := B.tableOffset_add_le Lc Lf t
+    have := prefixIndex_lt hk hx_lt
+    obtain ⟨hp1', hp2', hp3'⟩ := cursorPrev_of_mem_tab B shadowBase Lc Lf hx_lt
+      (fun a ha => hy_out a (Or.inl (by omega))) hp1 hp2 hp3
     have hy_pres : ∀ reg, (∀ j : Fin B.buildScr, C.scr j ≠ reg) →
         reg ≠ C.rTmp0 → reg ≠ C.rTmp1 → reg ≠ C.rTmp2 → reg ≠ C.rPhase →
         y.regs reg = x.regs reg := fun reg hrs h0 h1 h2 hp => by
@@ -311,103 +315,5 @@ theorem cursorPhase0Code_execBounded {qTab r w L shadowBase Lc Lf ticksLeft : �
           fun a ha1 ha2 => hy_zero a (by omega) ha2, finalS, hruns, hhalt⟩))⟩
   · exact absurd h1 (by decide)
   · exact absurd h2 (by decide)
-
-/-! ## Inline Non-Vacuous Sanity Checks -/
-
-private def dcpProg : Program .standard 1 :=
-  [.op (.const 0 3), .halt 0]
-
-private theorem dcpBank_hnw (_ : Fin 1) : ¬dcpProg.ReadsWidth := fun ⟨_, hi, hrw⟩ => by
-  rcases List.mem_cons.mp hi with rfl | hi'
-  · exact hrw
-  · rcases List.mem_singleton.mp hi' with rfl
-    exact hrw
-
-private theorem dcpBank_hrun (_ : Fin 1) (k : ℕ) (x : Fin (2 ^ k)) :
-    ∃ time ≤ 2 ^ (2 * (k + 1)),
-      WordRAM.Executes (2 * (k + 1)) dcpProg (State.init [k, x.val]) 3 time := by
-  have h4 : 4 ≤ 2 ^ (2 * (k + 1)) :=
-    (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by omega))
-  have hf3 : Fits (2 * (k + 1)) 3 := lt_of_lt_of_le (by decide) h4
-  refine ⟨2, by omega, WordRAM.Executes.of_run (fuel := 2) ?_⟩
-  simp only [run, step, State.init, dcpProg, List.getElem?_cons_zero,
-    List.getElem?_cons_succ, Op.eval, Data.put, hf3, ↓reduceIte, Data.set_regs,
-    Function.update_self]
-  rfl
-
-private def dcpBank : BankSpec 1 where
-  cMax := 2
-  hc2 := by decide
-  rSplit := 1
-  w₀ := 2
-  hr1 := by decide
-  hrw := by decide
-  isCompat := ![true]
-  slack := ![0]
-  hsl := by decide
-  subOps := fun _ _ _ => 3
-  nRegs := fun _ => 1
-  prog := fun _ => dcpProg
-  hnw := dcpBank_hnw
-  hrun := dcpBank_hrun
-
-private def dcpRegs : CursorRegs dcpBank 37 where
-  emb := Fin.castLEEmb (by decide)
-
-private theorem dcpCtx_hdis :
-    dcpRegs.DisjointInputs ⟨33, by decide⟩ ⟨34, by decide⟩ ⟨35, by decide⟩ ⟨36, by decide⟩ :=
-  fun i =>
-    have hi : i.val < 33 := i.isLt
-    ⟨Fin.ne_of_val_ne (show i.val ≠ 33 by omega), Fin.ne_of_val_ne (show i.val ≠ 34 by omega),
-      Fin.ne_of_val_ne (show i.val ≠ 35 by omega), Fin.ne_of_val_ne (show i.val ≠ 36 by omega)⟩
-
-private def dcpCtx : CursorCtx dcpBank dcpRegs 8 30 10 0 0 where
-  rShadowBase := ⟨33, by decide⟩
-  rLc := ⟨34, by decide⟩
-  rLf := ⟨35, by decide⟩
-  rW := ⟨36, by decide⟩
-  hw0 := by decide
-  hle := by decide
-  hfit := by decide
-  hprog := fun s => (Fin.eq_zero s).symm ▸ by decide
-  hdis := dcpCtx_hdis
-
-private def dcpInitData : Data 37 where
-  regs r :=
-    if r = dcpRegs.env 0 then 10
-    else if r = dcpRegs.env 1 then 2
-    else if r = dcpRegs.env 2 then 2
-    else if r = dcpRegs.env 3 then 8
-    else if r = dcpRegs.env 4 then 12
-    else if r = ⟨33, by decide⟩ then 10
-    else if r = ⟨36, by decide⟩ then 8
-    else if r = dcpRegs.rPowK then 1
-    else if r = dcpRegs.rScrLen then 4
-    else 0
-  mem a := if a = 25 then 7 else 0
-
-private example :
-    let initM : ℕ → ℕ := fun a => if a = 25 then 7 else 0
-    ∃ z₁ tl₁, ExecBounded 8 30 (cursorPhase0Code dcpBank dcpRegs) dcpInitData z₁
-        (dcpBank.buildScr + 12) ∧ tl₁ + 1 ≤ 10 ∧ z₁.mem 25 = 7 ∧ dcpCtx.inv initM tl₁ z₁ := by
-  intro initM
-  have hb : dcpInitData.Bounded 8 :=
-    ⟨fun i => by fin_cases i <;> decide, fun a => by
-      dsimp only [dcpInitData]
-      split_ifs <;> decide⟩
-  have hzero : ∀ a, 10 + dcpBank.tableWords 0 0 ≤ a → a < 10 + dcpBank.extraWords 0 0 →
-      dcpInitData.mem a = 0 := fun a _ ha => by
-    have : dcpBank.extraWords 0 0 = 6 := by decide
-    dsimp only [dcpInitData]
-    split_ifs <;> omega
-  have hinv := cursorInv_active_mk (initMem := initM) (t := 0) (k := 0) (xVal := 0) (phase := 0)
-    (remEval := 0) (clearCur := 0) dcpCtx hb rfl rfl rfl rfl
-    (funext fun u => by fin_cases u <;> rfl) (fun _ _ => rfl)
-    (fun _ _ _ => rfl) rfl rfl rfl rfl rfl rfl rfl rfl (by decide) (by decide)
-    (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ h => absurd h (Nat.not_lt_zero _))
-    (fun _ h => absurd h (Nat.not_lt_zero _)) (Or.inl ⟨rfl, hzero⟩)
-  obtain ⟨z₁, tl₁, hz₁, htl₁, hi₁⟩ := cursorPhase0Code_execBounded dcpCtx hinv rfl rfl
-  have ⟨_, _, _, _, _, _, hout, _⟩ := hi₁
-  exact ⟨z₁, tl₁, hz₁, htl₁, hout 25 (Or.inr (by decide)), hi₁⟩
 
 end Cslib.DataStructure.WordRAM.FourRussians

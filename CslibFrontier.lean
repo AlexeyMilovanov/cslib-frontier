@@ -9644,6 +9644,7 @@ public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm.
 public import CslibFrontier.Foundations.Data.List.FixedWidth
 public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchPrice
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorPhase1
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.CellProbe
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitFromArithmetic.PowTwoWitness
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
