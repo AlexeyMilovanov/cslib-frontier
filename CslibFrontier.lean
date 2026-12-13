@@ -12011,6 +12011,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.
 public import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Sampler
 public import CslibFrontier.Tactic.CircuitBound
+public import CslibFrontier.Crypto.Computational.BGN.SubgroupDecision
 public import CslibFrontier.Probability.OptimalStopping.SampleSplit
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.BorderConstantDepth
@@ -14656,6 +14657,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Random
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Efficient
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
 public import CslibFrontier.Foundations.Combinatorics.MaximaVectors
+public import CslibFrontier.Crypto.Computational.BGN.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds

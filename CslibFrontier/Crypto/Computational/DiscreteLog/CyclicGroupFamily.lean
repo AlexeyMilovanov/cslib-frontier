@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Cyclic group families of arbitrary order
@@ -35,9 +35,11 @@ drops the restriction that the order is prime from the DDH attack game.
 * `Cslib.Crypto.CyclicGroupFamily.computableInPolyTime_order_comp`,
   `Cslib.Crypto.CyclicGroupFamily.computableInPolyTime_encode_generator`,
   `Cslib.Crypto.CyclicGroupFamily.computableInPolyTime_encode_zero`,
+  `Cslib.Crypto.CyclicGroupFamily.computableInPolyTime_add_comp`,
+  `Cslib.Crypto.CyclicGroupFamily.computableInPolyTime_smul_comp`,
   `Cslib.Crypto.CyclicGroupFamily.computableInPolyTime_encode_natCast_smul`: `fun_prop` rules for
-  the order, the encoded generator, the encoded identity and the encoded multiple by a natural
-  number, on computed group parameters.
+  the order, the encoded generator, the encoded identity, group-word addition, scalar
+  multiplication, and the encoded multiple by a natural number, on computed group parameters.
 
 ## Implementation notes
 
@@ -166,6 +168,27 @@ variable {F} in
   .of_enc_eq (F.computableInPolyTime_smul.comp
       (hd.prod ((ComputableInPolyTime.const 0).prod (computableInPolyTime_encode_generator hd))))
     fun a => by simp [F.smul_encode]
+
+variable {F} in
+/-- Word-level addition of computed group-element words is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_add_comp {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.encDesc)
+    (hx : ComputableInPolyTime x enc encBits)
+    (hy : ComputableInPolyTime y enc encBits) :
+    ComputableInPolyTime (fun a => F.add (d a, x a, y a)) enc encBits := by
+  have := F.computableInPolyTime_add
+  polytime
+
+variable {F} in
+/-- Word-level scalar multiplication of a computed group-element word by a computed natural
+number is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_smul_comp {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {k : α → ℕ} {x : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat)
+    (hx : ComputableInPolyTime x enc encBits) :
+    ComputableInPolyTime (fun a => F.smul (d a, k a, x a)) enc encBits := by
+  have := F.computableInPolyTime_smul
+  polytime
 
 variable {F} in
 /-- The encoded multiple of a computed element by a computed natural number. -/
