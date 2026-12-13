@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FiniteWireTables
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthRounding
@@ -22,6 +23,8 @@ rotation-map arcs for supply. Dividing all masses by the old arc mass assigns
 
 `tieSrc` and `tieDst` give the endpoints.
 `eventually_exists_refresh_cover` packs the rounded widths for a finite menu of demands.
+`eventually_exists_refresh_tables` realizes all the covers in one coefficient field
+for each sufficiently large power. The same tables satisfy the selector and energy bounds.
 See “Restoring the degree” in [OpenAI2026EuclideanSpectrum].
 -/
 
@@ -99,7 +102,7 @@ theorem eventually_exists_refresh_cover [DecidableEq V] [DecidableEq D] {G : Rot
     {γ : ℝ} (hγ : 0 ≤ γ) (hG : G.HasWirePoincareBound K γ) {d₀ : ℕ} (hd : 0 < d₀)
     {H : ℝ} (hH : 2 * γ * d₀ / Fintype.card D < H) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (directions : Finset (Fin 2 × V × V → ℕ)) (ε : ℝ), 0 < ε →
-      ∀ᶠ n : ℕ in atTop, ∀ b ∈ directions, ∃ (m : ℕ) (w : Fin m → V × D → ℕ),
+      ∀ᶠ n : ℕ in Filter.atTop, ∀ b ∈ directions, ∃ (m : ℕ) (w : Fin m → V × D → ℕ),
         (m : ℝ) ≤ 2 ^ (ε * n) ∧
         (∀ k, ∑ a, (w k a : ℝ) ^ 2 / ((Fintype.card V : ℝ) / d₀) ≤
           (n : ℝ) ^ 2 * (H * (∑ a, (b a : ℝ) ^ 2) + C)) ∧
@@ -119,5 +122,34 @@ theorem eventually_exists_refresh_cover [DecidableEq V] [DecidableEq D] {G : Rot
   obtain ⟨m, v, hm, _, hv, hcov⟩ := hN n hn
   refine ⟨m, _, hm, fun k => ?_, pack_width_cover _ _ _ _ b (fun w : W => w.val) v hcov⟩
   simpa only [Nat.cast_sum, Nat.cast_mul] using hv k
+
+/-- A spectral port graph over the ambient field yields physical
+base identities over a common coefficient field for all the selected directions.
+The field index may depend on the fixed base power and directions. -/
+theorem eventually_exists_refresh_tables [DecidableEq V] [DecidableEq D] (𝒯 : TableFields K)
+    {G : RotationMap V D}
+    {γ : ℝ} (hγ : 0 ≤ γ) (hG : G.HasWirePoincareBound K γ)
+    {d₀ : ℕ} (hd : 0 < d₀) {H : ℝ} (hH : 2 * γ * d₀ / Fintype.card D < H) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (dirs : Finset (Fin 2 × V × V → ℕ)) (ε : ℝ), 0 < ε →
+      ∀ᶠ n : ℕ in Filter.atTop, ∃ (d : ℕ) (m : dirs → ℕ) (w : (b : dirs) → Fin (m b) → V × D → ℕ),
+        0 < d ∧ (∀ b, (m b : ℝ) ≤ 2 ^ (ε * n)) ∧
+        (∀ b k, ∑ a, (w b k a : ℝ) ^ 2 / ((Fintype.card V : ℝ) / d₀) ≤
+          (n : ℝ) ^ 2 * (H * (∑ a, (b.val a : ℝ) ^ 2) + C)) ∧
+        ∃ L : (b : dirs) → (k : Fin (m b)) → (v : V) →
+            WireEnds tieSrc tieDst
+              (fun a => n * b.val a) v →
+            ((e : {e : V × D // e.1 = v ∨ (G.rot e).1 = v}) → BitString (w b k e.val)) →
+              𝒯.carrier d,
+          ∀ b x, wireKernel tieSrc tieDst
+            (fun a => n * b.val a) x =
+            ∑ k, ∑ y : (a : V × D) → BitString (w b k a),
+              ∏ v, L b k v (x v) (fun e => y e.val) := by
+  classical
+  obtain ⟨C, hC, hc⟩ := eventually_exists_refresh_cover hγ hG hd hH
+  refine ⟨C, hC, fun dirs ε hε => (hc dirs ε hε).mono fun n hn => ?_⟩
+  choose m w hm hw hcov using fun b : dirs => hn b.val b.property
+  obtain ⟨d, hd, L, hL⟩ := exists_finite_wire_tables 𝒯 tieSrc
+    tieDst Prod.fst (fun a => (G.rot a).1) (fun (b : dirs) a => n * b.val a) w hcov
+  exact ⟨d, m, w, hd, hm, hw, L, hL⟩
 
 end Cslib.Circuits.Frontier.PortRefresh
