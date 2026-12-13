@@ -27,6 +27,8 @@ Fourier transform `QromRange.fourierEquiv` and standard instances for `BitString
 
 * `Cslib.Crypto.QROM.QromRange`: finite additive oracle range with a symmetric orthonormal character
   basis diagonalizing `addStep`.
+* `Cslib.Crypto.QROM.QromRange.ofAddEquiv`: pullback of a `QromRange` along an additive
+  equivalence `Y₁ ≃+ Y₂`.
 * `Cslib.Crypto.QROM.QromRange.fourierEquiv`: unitary Fourier transform on `ℂ^Y`.
 * `Cslib.Crypto.QROM.bitStringQromRange`: Walsh–Hadamard `QromRange` on `BitString m`.
 * `Cslib.Crypto.QROM.zModQromRange`: QFT `QromRange` on `ZMod M` (`[NeZero M]`).
@@ -38,8 +40,9 @@ Fourier transform `QromRange.fourierEquiv` and standard instances for `BitString
   orthogonality derived from the character axioms.
 * `Cslib.Crypto.QROM.QromRange.fourierEquiv_addStep`: `fourierEquiv` diagonalizes `addStep h` with
   eigenvalues `ω(u, h)`.
-* `Cslib.Crypto.QROM.bitStringQromRange_char`, `Cslib.Crypto.QROM.zModQromRange_char`: defining
-  character formulas for the `BitString` and `ZMod` instances.
+* `Cslib.Crypto.QROM.QromRange.ofAddEquiv_char`, `Cslib.Crypto.QROM.bitStringQromRange_char`,
+  `Cslib.Crypto.QROM.zModQromRange_char`: defining character formulas for `ofAddEquiv` and the
+  `BitString` and `ZMod` instances.
 
 ## References
 
@@ -74,6 +77,23 @@ structure QromRange (Y : Type*) [Fintype Y] [AddCommGroup Y] where
   sum_char_eq_zero : ∀ u : Y, u ≠ 0 → ∑ h : Y, char u h = 0
 
 namespace QromRange
+
+/-- Pull back a `QromRange` along an additive equivalence `e : Y₁ ≃+ Y₂`. -/
+def ofAddEquiv {Y₁ Y₂ : Type*} [Fintype Y₁] [AddCommGroup Y₁] [Fintype Y₂] [AddCommGroup Y₂]
+    (e : Y₁ ≃+ Y₂) (R : QromRange Y₂) : QromRange Y₁ where
+  char u h := R.char (e u) (e h)
+  char_zero_left h := by rw [map_zero]; exact R.char_zero_left (e h)
+  char_comm u h := R.char_comm (e u) (e h)
+  char_add_right u h₁ h₂ := by rw [map_add]; exact R.char_add_right (e u) (e h₁) (e h₂)
+  sum_char_eq_zero u hu :=
+    (Fintype.sum_equiv e.toEquiv _ (fun h' => R.char (e u) h') (fun _ => rfl)).trans
+      (R.sum_char_eq_zero (e u) (fun h => hu (e.injective (h.trans (map_zero e).symm))))
+
+/-- Character values of `QromRange.ofAddEquiv e R` are `R.char (e u) (e h)`. -/
+@[simp] theorem ofAddEquiv_char {Y₁ Y₂ : Type*} [Fintype Y₁] [AddCommGroup Y₁]
+    [Fintype Y₂] [AddCommGroup Y₂] (e : Y₁ ≃+ Y₂) (R : QromRange Y₂) (u h : Y₁) :
+    (QromRange.ofAddEquiv e R).char u h = R.char (e u) (e h) := by
+  rfl
 
 variable {Y : Type*} [Fintype Y] [AddCommGroup Y] (R : QromRange Y)
 

@@ -11468,6 +11468,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Oper
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary.ProgressCore
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryIrreducible
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlanarEuler
+public import CslibFrontier.Crypto.Protocols.Ligero.ComposedQromBCS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Native
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 public import CslibFrontier.Crypto.Protocols.MPC.DCF
