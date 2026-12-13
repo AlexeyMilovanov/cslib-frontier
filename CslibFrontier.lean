@@ -2264,6 +2264,7 @@ public import CslibFrontier.Computability.PointerMachine.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.PathSum
 public import CslibFrontier.Algorithms.Lean.HousingMarket.TopTradingCycles
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
 public import CslibFrontier.Foundations.Data.Finset.Rank
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Padding
 public import CslibFrontier.Computability.WordRAM.Realization.Function
@@ -6618,6 +6619,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Formu
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketTerms
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.TaoUncertainty
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Unary
+public import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 public import CslibFrontier.Logics.Propositional.Pigeonhole

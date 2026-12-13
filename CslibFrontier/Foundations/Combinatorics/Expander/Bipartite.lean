@@ -101,6 +101,48 @@ theorem mem_uniqueNeighbors {S : Finset ι} {j : κ} :
     j ∈ uniqueNeighbors G S ↔ #(S.bipartiteBelow G j) = 1 := by
   simp [uniqueNeighbors]
 
+/-- A right vertex is a unique neighbour of `S` exactly when it is adjacent to a unique vertex of
+`S`. -/
+theorem mem_uniqueNeighbors_iff {S : Finset ι} {j : κ} :
+    j ∈ uniqueNeighbors G S ↔ ∃ i ∈ S, G i j ∧ ∀ i' ∈ S, G i' j → i' = i := by
+  rw [mem_uniqueNeighbors, card_eq_one]
+  constructor
+  · rintro ⟨i, hi⟩
+    have hmem : i ∈ S.bipartiteBelow G j := hi ▸ mem_singleton_self i
+    rw [mem_bipartiteBelow] at hmem
+    refine ⟨i, hmem.1, hmem.2, fun i' hi' hij => ?_⟩
+    have : i' ∈ S.bipartiteBelow G j := (mem_bipartiteBelow G).2 ⟨hi', hij⟩
+    rwa [hi, mem_singleton] at this
+  · rintro ⟨i, hi, hij, huniq⟩
+    refine ⟨i, eq_singleton_iff_unique_mem.2
+      ⟨(mem_bipartiteBelow G).2 ⟨hi, hij⟩, fun i' hi' => ?_⟩⟩
+    rw [mem_bipartiteBelow] at hi'
+    exact huniq i' hi'.1 hi'.2
+
+/-- A unique neighbour of `S'` whose unique neighbour lies in a subset `S ⊆ S'` is a unique
+neighbour of `S`. -/
+theorem mem_uniqueNeighbors_of_subset {S S' : Finset ι} {i : ι} {j : κ} (hS : S ⊆ S')
+    (hi : i ∈ S) (hij : G i j) (huniq : ∀ i' ∈ S', G i' j → i' = i) :
+    j ∈ uniqueNeighbors G S :=
+  mem_uniqueNeighbors_iff.2 ⟨i, hi, hij, fun i' hi' => huniq i' (hS hi')⟩
+
+/-- The unique neighbours of a union lie in the union of the unique neighbours. -/
+theorem uniqueNeighbors_union_subset [DecidableEq ι] [DecidableEq κ] (S₁ S₂ : Finset ι) :
+    uniqueNeighbors G (S₁ ∪ S₂) ⊆ uniqueNeighbors G S₁ ∪ uniqueNeighbors G S₂ := by
+  intro j hj
+  obtain ⟨i, hi, hij, huniq⟩ := mem_uniqueNeighbors_iff.1 hj
+  rcases mem_union.1 hi with hi | hi
+  · exact mem_union_left _ (mem_uniqueNeighbors_of_subset subset_union_left hi hij huniq)
+  · exact mem_union_right _ (mem_uniqueNeighbors_of_subset subset_union_right hi hij huniq)
+
+@[simp] theorem neighbors_empty : neighbors G (∅ : Finset ι) = ∅ := by
+  ext j
+  simp
+
+@[simp] theorem uniqueNeighbors_empty : uniqueNeighbors G (∅ : Finset ι) = ∅ := by
+  ext j
+  simp [mem_uniqueNeighbors_iff]
+
 /-- Unique neighbours are neighbours. -/
 theorem uniqueNeighbors_subset_neighbors (S : Finset ι) : uniqueNeighbors G S ⊆ neighbors G S := by
   intro j hj
