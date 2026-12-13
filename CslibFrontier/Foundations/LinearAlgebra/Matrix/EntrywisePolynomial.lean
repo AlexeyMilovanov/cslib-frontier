@@ -27,7 +27,8 @@ row because scaling the rows of each Hadamard power acts linearly on its column 
 * `Matrix.rank_row_eval_le_choose`: row-dependent polynomial evaluation of degree at most `d`
   produces a matrix of rank at most `(M.rank + d).choose d`.
 * `Matrix.rank_row_col_sign_le`: a product of row and column polynomials with a common
-  constant term on either side gives a sign test bounded by a sum over degree pairs.
+  constant term on either side evaluates a sign test on an entrywise product. The cost
+  for degrees `s,t` is the product of the two homogeneous monomial counts at degree `s + t`.
 -/
 
 namespace Matrix
@@ -66,19 +67,23 @@ public theorem rank_row_eval_le_choose {K α β : Type*} [Field K] [Finite β]
 /-- Rank bound for twice a product of row and column evaluations minus one.
 When either side has a common constant term, the degree-zero coefficient matrix
 remains an outer product after subtracting one. Each other degree pair scales
-a Hadamard power by an outer product. -/
+the product of two Hadamard powers by an outer product. We count homogeneous
+monomials separately in each factor of the entrywise product. -/
 public theorem rank_row_col_sign_le {K α β : Type*} [Field K] [Finite β]
-    (M : Matrix α β K) (p : α → Polynomial K) (q : β → Polynomial K) {a b : ℕ}
+    (M G : Matrix α β K) (p : α → Polynomial K) (q : β → Polynomial K) {a b : ℕ}
     (hp : ∀ i, (p i).natDegree ≤ a) (hq : ∀ j, (q j).natDegree ≤ b)
     (h0 : (∃ c, ∀ i, (p i).coeff 0 = c) ∨ (∃ c, ∀ j, (q j).coeff 0 = c)) :
-    (Matrix.of fun i j => 2 * ((p i).eval (M i j) * (q j).eval (M i j)) - 1).rank ≤
-      ∑ k ∈ Finset.range (a + 1), ∑ l ∈ Finset.range (b + 1), M.rank.multichoose (k + l) := by
+    let N := Matrix.of fun i j => M i j * G i j
+    (Matrix.of fun i j => 2 * ((p i).eval (N i j) * (q j).eval (N i j)) - 1).rank ≤
+      ∑ k ∈ Finset.range (a + 1), ∑ l ∈ Finset.range (b + 1),
+        M.rank.multichoose (k + l) * G.rank.multichoose (k + l) := by
+  intro N
   let C (k l : ℕ) := Matrix.of fun i j =>
     2 * (p i).coeff k * (q j).coeff l - (if k = 0 ∧ l = 0 then 1 else 0)
-  let A (k l : ℕ) := M.map fun x => x ^ (k + l)
+  let A (k l : ℕ) := N.map fun x => x ^ (k + l)
   let B (k l : ℕ) := Matrix.of fun i j => C k l i j * A k l i j
   have hentry (i : α) (j : β) (k l : ℕ) :
-      B k l i j = 2 * ((p i).coeff k * M i j ^ k * ((q j).coeff l * M i j ^ l)) -
+      B k l i j = 2 * ((p i).coeff k * N i j ^ k * ((q j).coeff l * N i j ^ l)) -
         (if k = 0 then if l = 0 then 1 else 0 else 0) := by
     simp only [A, B, C, Matrix.of_apply, Matrix.map_apply, pow_add]
     by_cases hk : k = 0
@@ -88,7 +93,7 @@ public theorem rank_row_col_sign_le {K α β : Type*} [Field K] [Finite β]
         ring
     simp [hk]
     ring
-  have he : (Matrix.of fun i j => 2 * ((p i).eval (M i j) * (q j).eval (M i j)) - 1) =
+  have he : (Matrix.of fun i j => 2 * ((p i).eval (N i j) * (q j).eval (N i j)) - 1) =
       ∑ k ∈ Finset.range (a + 1), ∑ l ∈ Finset.range (b + 1), B k l := by
     ext i j
     simp only [Matrix.of_apply, Matrix.sum_apply]
@@ -108,8 +113,14 @@ public theorem rank_row_col_sign_le {K α β : Type*} [Field K] [Finite β]
       · simpa [C, hc] using
           rank_outer_le_one (fun i => 2 * (p i).coeff 0 * c - 1) (fun _ : β => (1 : K))
     simpa [C, h] using rank_outer_le_one (fun i => 2 * (p i).coeff k) (fun j => (q j).coeff l)
-  rw [Nat.multichoose_eq]
   refine (Cslib.ForMathlib.Matrix.rank_hadamard_le (C k l) (A k l)).trans ?_
-  exact (Nat.mul_le_mul_right _ hC).trans (by rw [one_mul]; exact rank_hadamardPow_le_choose M)
+  refine (Nat.mul_le_mul_right _ hC).trans ?_
+  have hA : A k l = Matrix.of fun i j =>
+      (M.map fun x => x ^ (k + l)) i j * (G.map fun x => x ^ (k + l)) i j := by
+    ext i j
+    exact mul_pow (M i j) (G i j) (k + l)
+  rw [one_mul, hA, Nat.multichoose_eq, Nat.multichoose_eq]
+  exact (Cslib.ForMathlib.Matrix.rank_hadamard_le _ _).trans
+    (Nat.mul_le_mul (rank_hadamardPow_le_choose M) (rank_hadamardPow_le_choose G))
 
 end Matrix

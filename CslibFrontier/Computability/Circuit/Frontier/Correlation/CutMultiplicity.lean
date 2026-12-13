@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EntrywisePolynomial
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedMarginal
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.NormNum
@@ -45,12 +47,19 @@ For example, a selector choosing between the tests `h < x` and `h < y` gives cou
 covered by the singletons `{x}` and `{y}`, even with long rows and columns of distinct counts.
 With unit weights this test recognizes existential acceptance.
 
-For approximate interpolation, choosing a separate finite spectrum on each row charges only
-the first two moments of the explicit off-spectrum product tail via the
-real-rank/Frobenius bound (`Correlation.RealRank`).
+Before interpolation one may multiply each witness sum by an entry of a scale matrix
+`G`. If positive counts factor as `x(i) * y(j)`, scaling by the product of their inverses
+makes every positive count one. We bound the two Hadamard powers separately. For example,
+at degree two and both ranks equal to two, the cost drops from ten to nine.
+
+In the approximate version for witnesses, a zero scale may discard any input at the
+cost of an error only on acceptance. The rank term uses the exact second moment of the
+approximating sign. The feasible-state version uses the first two moments of the product
+tail via the real-rank/Frobenius bound (`Correlation.RealRank`).
 
 ## Main definitions
 
+* `Cslib.Circuits.Frontier.spectrumRankBound` counts pairs of homogeneous monomials.
 * `Cslib.Circuits.Frontier.Network.feasibleCutStates`: crossing-wire assignments extending to a
   satisfying assignment on a given input.
 * `Cslib.Circuits.Frontier.weightedWitnessCount` sums products of bit weights over witnesses.
@@ -68,9 +77,11 @@ real-rank/Frobenius bound (`Correlation.RealRank`).
 * `Cslib.Circuits.Frontier.rank_weightedWitnessCount_le` bounds the rank by two to the
   number of crossing wires, independently of the number of hidden variables.
 * `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_of_weightedWitnesses` charges
-  row and column lists covering nonzero sums for nonvanishing acceptance.
+  row and column lists covering scaled nonzero sums for nonvanishing acceptance.
 * `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_of_witnessCounts` charges
-  row and column lists covering positive counts for existential acceptance.
+  row and column lists covering scaled positive counts for existential acceptance.
+* `Cslib.Circuits.Frontier.abs_correlation_quadForm_le_of_witnessResidual` bounds ordinary
+  existential acceptance even with cancellation and interpolation errors.
 
 The circuit criteria combine the polynomial method with the frontier compiler. The approximation
 and arbitrary-spectrum criteria are original to this library.
@@ -188,51 +199,80 @@ private theorem abs_countSpectrumPolynomial_error (D : Finset ℝ) (t : ℝ) :
     simp [countSpectrumPolynomial_eval_zero]
   · simp [countSpectrumPolynomial, spectrumProduct, Polynomial.eval_prod, ht, abs_mul]
 
+/-- Rank budget for two lists of degrees `a,b` after scaling a rank-`r` matrix entrywise
+by a rank-`h` matrix. Each degree pair uses the same total degree in both factors. -/
+@[expose] def spectrumRankBound (r h a b : ℕ) : ℕ :=
+  ∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
+    r.multichoose (s + t) * h.multichoose (s + t)
+
+/-- A rank-one scale and an empty column list recover the ordinary monomial count. -/
+theorem spectrumRankBound_one_zero (r a : ℕ) :
+    spectrumRankBound r 1 a 0 = (r + a).choose a := by
+  unfold spectrumRankBound
+  simp only [Nat.multichoose_one, mul_one, Nat.zero_add, Finset.sum_range_one, Nat.add_zero]
+  rw [Nat.sum_range_multichoose, Nat.add_comm a r]
+  exact Nat.choose_symm_of_eq_add rfl
+
+private theorem rank_spectrumSign_le {α β : Type*} [Finite β]
+    (M G : Matrix α β ℝ) {r h a b : ℕ} (hr : M.rank ≤ r) (hg : G.rank ≤ h)
+    (D : α → Finset ℝ) (E : β → Finset ℝ)
+    (hd : ∀ i, (D i).card ≤ a) (he : ∀ j, (E j).card ≤ b) :
+    (Matrix.of fun i j =>
+      2 * ((spectrumProduct (D i)).eval (M i j * G i j) *
+        (spectrumProduct (E j)).eval (M i j * G i j)) - 1).rank ≤
+      spectrumRankBound r h a b := by
+  refine (M.rank_row_col_sign_le G (fun i => spectrumProduct (D i)) (fun j => spectrumProduct (E j))
+    (fun i => (spectrumProduct_natDegree_le _).trans (hd i))
+    (fun j => (spectrumProduct_natDegree_le _).trans (he j))
+    (.inl ⟨1, fun _ => spectrumProduct_coeff_zero _⟩)).trans ?_
+  unfold spectrumRankBound
+  refine Finset.sum_le_sum fun s _ => Finset.sum_le_sum fun t _ => ?_
+  simp only [Nat.multichoose_eq]
+  exact Nat.mul_le_mul
+    (Nat.choose_le_choose _ (Nat.sub_le_sub_right (Nat.add_le_add_right hr _) _))
+    (Nat.choose_le_choose _ (Nat.sub_le_sub_right (Nat.add_le_add_right hg _) _))
+
 open Classical in
 private theorem sq_correlation_of_values {ι : Type*} [Fintype ι]
     (Q : Matrix ι ι (ZMod 2)) (X : Set ι) (f : (ι → Bool) → ℝ)
     (T : Set (ι → Bool)) (ha : ∀ x, x ∈ T ↔ f x ≠ 0)
+    (G : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ) {h : ℕ} (hg : G.rank ≤ h)
     {a b : ℕ} (D : (X → Bool) → Finset ℝ) (E : (↥Xᶜ → Bool) → Finset ℝ)
     (hd : ∀ i, (D i).card ≤ a) (he : ∀ j, (E j).card ≤ b)
-    (hcover : ∀ x, f x ≠ 0 → f x ∈ D (X.domRestrict x) ∨ f x ∈ E (Xᶜ.domRestrict x))
+    (hcover : ∀ x, f x ≠ 0 →
+      let z := f x * G (X.domRestrict x) (Xᶜ.domRestrict x)
+      z ≠ 0 ∧ (z ∈ D (X.domRestrict x) ∨ z ∈ E (Xᶜ.domRestrict x)))
     {r : ℕ}
     (hr : let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
           (Matrix.of fun (u : X → Bool) (v : ↥Xᶜ → Bool) => f (e.symm (u, v))).rank ≤ r) :
     correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
-      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
-        r.multichoose (s + t) : ℕ) : ℝ) := by
+      spectrumRankBound r h a b := by
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
   let M := Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) => f (e.symm (i, j))
-  have hrM : M.rank ≤ r := hr
   have hmat : Communication.signMatrix ℝ (cutFun T X) =
       Matrix.of fun i j =>
-        2 * ((spectrumProduct (D i)).eval (M i j) * (spectrumProduct (E j)).eval (M i j)) - 1 := by
+        2 * ((spectrumProduct (D i)).eval (M i j * G i j) *
+          (spectrumProduct (E j)).eval (M i j * G i j)) - 1 := by
     ext i j
     let x := e.symm (i, j)
     simp only [Communication.signMatrix_apply, cutFun_eq_true_iff, Matrix.of_apply]
     change (if x ∈ T then (-1 : ℝ) else 1) =
-      2 * ((spectrumProduct (D i)).eval (f x) * (spectrumProduct (E j)).eval (f x)) - 1
-    by_cases h : f x = 0
-    · rw [ite_eq_right (mt (ha x).mp (not_not.mpr h))]
-      norm_num [h, spectrumProduct, Polynomial.eval_prod]
-    rw [ite_eq_left ((ha x).mpr h)]
+      2 * ((spectrumProduct (D i)).eval (f x * G i j) *
+        (spectrumProduct (E j)).eval (f x * G i j)) - 1
+    by_cases hz : f x = 0
+    · rw [ite_eq_right (mt (ha x).mp (not_not.mpr hz))]
+      norm_num [hz, spectrumProduct, Polynomial.eval_prod]
+    rw [ite_eq_left ((ha x).mpr hz)]
     have hi : X.domRestrict x = i := congrArg Prod.fst (e.apply_symm_apply (i, j))
     have hj : Xᶜ.domRestrict x = j := congrArg Prod.snd (e.apply_symm_apply (i, j))
-    have hx := hcover x h
+    have hx := hcover x hz
     rw [hi, hj] at hx
-    rcases hx with h₁ | h₂
-    · rw [spectrumProduct_eval_of_mem h₁ h, zero_mul, mul_zero, zero_sub]
-    · rw [spectrumProduct_eval_of_mem h₂ h, mul_zero, mul_zero, zero_sub]
-  have H := sq_correlation_quadForm_mul_le_rank_signMatrix Q T X
-  rw [hmat] at H
-  refine H.trans (Nat.cast_le.mpr ?_)
-  refine (M.rank_row_col_sign_le (fun i => spectrumProduct (D i)) (fun j => spectrumProduct (E j))
-    (fun i => (spectrumProduct_natDegree_le _).trans (hd i))
-    (fun j => (spectrumProduct_natDegree_le _).trans (he j))
-    (.inl ⟨1, fun _ => spectrumProduct_coeff_zero _⟩)).trans ?_
-  refine Finset.sum_le_sum fun s _ => Finset.sum_le_sum fun t _ => ?_
-  rw [Nat.multichoose_eq, Nat.multichoose_eq]
-  exact Nat.choose_le_choose _ (Nat.sub_le_sub_right (Nat.add_le_add_right hrM _) _)
+    rcases hx with ⟨hn, h₁ | h₂⟩
+    · rw [spectrumProduct_eval_of_mem h₁ hn, zero_mul, mul_zero, zero_sub]
+    · rw [spectrumProduct_eval_of_mem h₂ hn, mul_zero, mul_zero, zero_sub]
+  refine (sq_correlation_quadForm_mul_le_rank_signMatrix Q T X).trans ?_
+  rw [hmat]
+  exact Nat.cast_le.mpr (rank_spectrumSign_le M G hr hg D E hd he)
 
 namespace Network
 
@@ -311,18 +351,17 @@ theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
   have ha (x) : x ∈ N.accepted ↔ a x ≠ 0 := by
     unfold a
     rw [Nat.cast_ne_zero, ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
-  have h := sq_correlation_of_values Q (N.readIn L) a N.accepted ha
-    (a := d) (b := 0) (fun u => (D u).image Nat.cast) (fun _ => ∅)
-    (fun u => Finset.card_image_le.trans (hd u)) (fun _ => le_rfl)
-    (fun x hx => Or.inl (Finset.mem_image_of_mem _ (hD x ((ha x).mpr hx))))
-    (N.rank_cutMultiplicity L)
-  refine h.trans (Nat.cast_le.mpr ?_)
-  let r : ℕ := 2 ^ (N.edgeCut L).ncard
-  change (∑ s ∈ Finset.range (d + 1), ∑ t ∈ Finset.range 1, r.multichoose (s + t)) ≤
-    (r + d).choose d
-  simp only [Finset.sum_range_one, Nat.add_zero]
-  rw [Nat.sum_range_multichoose, Nat.add_comm d r]
-  exact (Nat.choose_symm_of_eq_add rfl).le
+  rw [← spectrumRankBound_one_zero]
+  let G := Matrix.of fun (_ : N.readIn L → Bool) (_ : ↥(N.readIn L)ᶜ → Bool) => (1 : ℝ)
+  have hg : G.rank ≤ 1 := by
+    simpa only [mul_one] using Matrix.rank_outer_le_one
+      (fun _ : N.readIn L → Bool => (1 : ℝ)) (fun _ : ↥(N.readIn L)ᶜ → Bool => (1 : ℝ))
+  refine sq_correlation_of_values Q (N.readIn L) a N.accepted ha G hg
+    (fun u => (D u).image Nat.cast) (fun _ => ∅)
+    (fun u => Finset.card_image_le.trans (hd u)) (fun _ => le_rfl) ?_ (N.rank_cutMultiplicity L)
+  intro x hx
+  simp only [G, Matrix.of_apply, mul_one]
+  exact ⟨hx, Or.inl (Finset.mem_image_of_mem _ (hD x ((ha x).mpr hx)))⟩
 
 end Network
 
@@ -450,44 +489,47 @@ theorem rank_weightedWitnessCount_le (L : Set (Compiler.Vertex c)) (w : Fin k �
   simp_rw [weightedWitnessCount_eq c I Acc L w]
   exact N.rank_weightedStates L w
 
-/-- **Two-sided weighted witnesses.** Each nonzero sum must lie in the list of its row
-or its column. The choice of side may vary with the entire visible input. Signed weights
-and cancellations are allowed. -/
+/-- **Scaled weighted witnesses.** Multiply the witness sum at a cut entry by the
+corresponding entry of `G`. Every nonzero sum must stay nonzero and land on its row or
+column list. The list may be chosen using the whole input. Signed weights are allowed. -/
 theorem sq_correlation_quadForm_mul_le_of_weightedWitnesses {a b : ℕ}
     (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
     (w : Fin k → Bool → ℝ) :
     let X := (Compiler.hiddenNetwork c I Acc).readIn L
     let f := weightedWitnessCount c I Acc w
     let r : ℕ := 2 ^ ((Compiler.graph c).edgeCut L).ncard
-    ∀ (D : (X → Bool) → Finset ℝ) (E : (↥Xᶜ → Bool) → Finset ℝ),
+    ∀ (G : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ)
+      (D : (X → Bool) → Finset ℝ) (E : (↥Xᶜ → Bool) → Finset ℝ),
     (∀ i, (D i).card ≤ a) → (∀ j, (E j).card ≤ b) →
-    (∀ x, f x ≠ 0 → f x ∈ D (X.domRestrict x) ∨ f x ∈ E (Xᶜ.domRestrict x)) →
+    (∀ x, f x ≠ 0 →
+      let z := f x * G (X.domRestrict x) (Xᶜ.domRestrict x)
+      z ≠ 0 ∧ (z ∈ D (X.domRestrict x) ∨ z ∈ E (Xᶜ.domRestrict x))) →
     correlation {x | BitString.quadForm Q x} {x | f x ≠ 0} ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
-      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
-        r.multichoose (s + t) : ℕ) : ℝ) := by
+      spectrumRankBound r G.rank a b := by
   classical
-  intro X f r D E hd he hcover
-  exact sq_correlation_of_values Q X f _ (fun _ => Iff.rfl) D E hd he hcover
+  intro X f r G D E hd he hcover
+  exact sq_correlation_of_values Q X f _ (fun _ => Iff.rfl) G le_rfl D E hd he hcover
     (rank_weightedWitnessCount_le c I Acc L w)
 
-/-- **Two-sided witness counts.** Cover each positive witness count by either endpoint's
-list. Neither the total number of distinct counts nor their magnitudes are bounded. -/
+/-- **Scaled witness counts.** The scale matrix must preserve nonzero counts and may
+be arbitrary on rejections. A single rank-one scale can eliminate both local multiplicities
+when the positive counts are a product of two local counts. -/
 theorem sq_correlation_quadForm_mul_le_of_witnessCounts {a b : ℕ}
     (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2)) :
     let X := (Compiler.hiddenNetwork c I Acc).readIn L
     let W := fun x => {y : Fin k → Bool | ∀ o, c.eval I (Fin.append x y) o ∈ Acc o}
     let r : ℕ := 2 ^ ((Compiler.graph c).edgeCut L).ncard
-    ∀ (D : (X → Bool) → Finset ℕ) (E : (↥Xᶜ → Bool) → Finset ℕ),
+    ∀ (G : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ)
+      (D : (X → Bool) → Finset ℝ) (E : (↥Xᶜ → Bool) → Finset ℝ),
     (∀ i, (D i).card ≤ a) → (∀ j, (E j).card ≤ b) →
-    (∀ x, (W x).Nonempty → (W x).ncard ∈ D (X.domRestrict x) ∨
-      (W x).ncard ∈ E (Xᶜ.domRestrict x)) →
+    (∀ x, (W x).Nonempty →
+      let z := ((W x).ncard : ℝ) * G (X.domRestrict x) (Xᶜ.domRestrict x)
+      z ≠ 0 ∧ (z ∈ D (X.domRestrict x) ∨ z ∈ E (Xᶜ.domRestrict x))) →
     correlation {x | BitString.quadForm Q x}
         {x | ∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o} ^ 2 *
-        2 ^ (Q + Qᵀ).cutRank X ≤
-      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
-        r.multichoose (s + t) : ℕ) : ℝ) := by
+        2 ^ (Q + Qᵀ).cutRank X ≤ spectrumRankBound r G.rank a b := by
   classical
-  intro X W r D E hd he hcover
+  intro X W r G D E hd he hcover
   let w := fun (_ : Fin k) (_ : Bool) => (1 : ℝ)
   have hw (x) : weightedWitnessCount c I Acc w x = ((W x).ncard : ℝ) := by
     simp [weightedWitnessCount, W, w, ncard_eq_toFinset_card', Set.toFinset_ofPred]
@@ -496,15 +538,67 @@ theorem sq_correlation_quadForm_mul_le_of_witnessCounts {a b : ℕ}
     rw [hw, Nat.cast_ne_zero, ← Nat.pos_iff_ne_zero, Set.ncard_pos]
     rfl
   have h := sq_correlation_quadForm_mul_le_of_weightedWitnesses c I Acc (a := a) (b := b) L Q w
-    (fun u => (D u).image Nat.cast) (fun v => (E v).image Nat.cast)
-    (fun u => Finset.card_image_le.trans (hd u))
-    (fun v => Finset.card_image_le.trans (he v))
-    (fun x hx => by
-      rw [hw]
-      exact (hcover x ((hs x).mp hx)).imp (Finset.mem_image_of_mem _)
-        (Finset.mem_image_of_mem _))
+    G D E hd he (fun x hx => by rw [hw]; exact hcover x ((hs x).mp hx))
   simp_rw [hs] at h
   exact h
+
+open Classical in
+/-- **Scaled witness sums with exceptions.** Bound correlation of ordinary existential
+acceptance using product weights and an arbitrary entrywise scale `G`. On accepted inputs
+charge the absolute product of the two interpolation residuals. Complete cancellation or
+a zero scale costs one unit of residual regardless of the number of witnesses. Keep the
+exact second moment of the approximating sign in the rank term. -/
+theorem abs_correlation_quadForm_le_of_witnessResidual {a b : ℕ}
+    (L : Set (Compiler.Vertex c)) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    (w : Fin k → Bool → ℝ) :
+    let X := (Compiler.hiddenNetwork c I Acc).readIn L
+    let T := {x | ∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o}
+    let r : ℕ := 2 ^ ((Compiler.graph c).edgeCut L).ncard
+    ∀ (G : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ)
+      (D : (X → Bool) → Finset ℝ) (E : (↥Xᶜ → Bool) → Finset ℝ),
+    (∀ i, (D i).card ≤ a) → (∀ j, (E j).card ≤ b) →
+    let z := fun x => weightedWitnessCount c I Acc w x * G (X.domRestrict x) (Xᶜ.domRestrict x)
+    let R := fun x => (∏ u ∈ D (X.domRestrict x), (1 - u⁻¹ * z x)) *
+      ∏ v ∈ E (Xᶜ.domRestrict x), (1 - v⁻¹ * z x)
+    let err := ∑ x, if x ∈ T then |R x| else 0
+    let mass := ∑ x, (1 - 2 * R x) ^ 2
+    let K : ℝ := spectrumRankBound r G.rank a b
+    |correlation {x | BitString.quadForm Q x} T| * 2 ^ n ≤
+      2 * err + √(K * mass * 2 ^ n / 2 ^ (Q + Qᵀ).cutRank X) := by
+  intro X T r G D E hd he z R err mass K
+  let F := fun x => 1 - 2 * R x
+  let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+  let M := Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) =>
+    weightedWitnessCount c I Acc w (e.symm (i, j))
+  have hr : M.rank ≤ r := rank_weightedWitnessCount_le c I Acc L w
+  have hrank : ((Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) =>
+      F (e.symm (i, j))).rank : ℝ) ≤ K := by
+    have hm : (Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) => F (e.symm (i, j))) =
+        -(Matrix.of fun i j =>
+          2 * ((spectrumProduct (D i)).eval (M i j * G i j) *
+            (spectrumProduct (E j)).eval (M i j * G i j)) - 1) := by
+      ext i j
+      have hi : X.domRestrict (e.symm (i, j)) = i := congrArg Prod.fst (e.apply_symm_apply (i, j))
+      have hj : Xᶜ.domRestrict (e.symm (i, j)) = j := congrArg Prod.snd (e.apply_symm_apply (i, j))
+      simp [F, R, z, hi, hj, M, spectrumProduct, Polynomial.eval_prod]
+    rw [hm, Cslib.ForMathlib.Matrix.rank_neg]
+    exact Nat.cast_le.mpr (rank_spectrumSign_le M G hr le_rfl D E hd he)
+  have H := abs_correlation_quadForm_mul_card_le_of_weightedRank Q T X F
+  dsimp only at H
+  rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] at H
+  refine H.trans ?_
+  refine add_le_add (le_of_eq ?_) ?_
+  · unfold err
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    by_cases hx : x ∈ T
+    · simp [hx, F, abs_mul]
+    have hw : weightedWitnessCount c I Acc w x = 0 := by
+      unfold weightedWitnessCount
+      exact Finset.sum_eq_zero fun y _ => ite_eq_right fun hy => hx ⟨y, hy⟩
+    norm_num [hx, F, R, z, hw]
+  change _ ≤ √(K * (∑ x, F x ^ 2) * 2 ^ n / 2 ^ (Q + Qᵀ).cutRank X)
+  gcongr
 
 end Witnesses
 
