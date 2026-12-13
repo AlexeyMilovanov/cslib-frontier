@@ -6174,6 +6174,7 @@ public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.PCP.QueryOverlap
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Hybrid
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchTime
+public import CslibFrontier.Foundations.Analysis.ODE.TransferFunctionDegree
 public import CslibFrontier.Computability.Distributed.ABD.Basic
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.NodeLayout
 public import CslibFrontier.Logics.Propositional.CNF.Moser.Probability
@@ -8339,6 +8340,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Ts
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 public import CslibFrontier.Computability.WordRAM.Invariance
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.HeawoodColoring
+public import CslibFrontier.Languages.Electrical.ReactiveOrder
 public import CslibFrontier.Probability.KLocality.Exposure
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Basic
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
