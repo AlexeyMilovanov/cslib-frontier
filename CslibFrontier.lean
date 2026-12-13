@@ -15182,6 +15182,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonHelpers
 public import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 public import CslibFrontier.Computability.MCSP.Magnification.MergeTree.Locality
+public import CslibFrontier.Computability.WordRAM.Turing.ExactOverhead
 public import CslibFrontier.Foundations.Analysis.ODE.StepResponse
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoefficients
 public import CslibFrontier.Computability.Circuit.Rectifier.ComplementSeparation
