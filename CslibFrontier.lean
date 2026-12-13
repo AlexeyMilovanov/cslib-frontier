@@ -14171,6 +14171,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.WideClau
 public import CslibFrontier.Computability.BranchingProgram.Erasure.Peak
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WeightedMainLemma
 public import CslibFrontier.Probability.Uniform
+public import CslibFrontier.Computability.Interactive.Debate.Verifier
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
 public import CslibFrontier.Logics.Propositional.ExtendedFrege
