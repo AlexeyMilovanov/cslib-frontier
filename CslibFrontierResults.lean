@@ -91,6 +91,7 @@ import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal
 import CslibFrontierResults.Entries.UniversalTraversal
 import CslibFrontierResults.Entries.AlonIndependentTransversal
 import CslibFrontierResults.Entries.UniversalTuringMachine
+import CslibFrontierResults.Entries.AFAMinStates
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.StateComplexity
 import CslibFrontierResults.Entries.SeparatingWordsHorner

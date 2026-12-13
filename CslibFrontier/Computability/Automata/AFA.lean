@@ -53,11 +53,14 @@ therefore deterministic, which gives Yu's link between AFA and reversal:
 * `AFA.accepts_normalize`, `AFA.normalize_accept_subset`: at most one final state
   [Yu1997, Theorem 2.9].
 * `AFA.two_le_stateComplexity_reverse_startsWith`: the "if" part of [Yu1997, Theorem 2.14]
-  fails as stated for `k = 0`.
+  fails as stated for `k = 0`, and so does the lower bound of [Yu1997, Theorem 4.10].
+* `Language.exists_isSAFA_clog_of_stateComplexity_reverse_le`: a language whose reversal has
+  state complexity at most `k` is accepted by an s-AFA with `⌈log₂ k⌉ + 1` states
+  [Yu1997, Theorem 4.10, upper bound].
 
 ## References
 
-* [S. Yu, *Regular Languages*, Handbook of Formal Languages, Vol. 1, Ch. 2, §2.3][Yu1997]
+* [S. Yu, *Regular Languages*, Handbook of Formal Languages, Vol. 1, Ch. 2, §2.3, §4.3][Yu1997]
 -/
 
 public section
@@ -285,3 +288,32 @@ theorem exists_isSAFA_clog [Fintype σ] :
   M.exists_isSAFA_accepts_eq_reverse (Nat.le_pow_clog one_lt_two _)
 
 end DFA
+
+namespace Language
+
+variable {α : Type u}
+
+/-- **Minimal s-AFA, upper bound** [Yu1997, §4.3, Theorem 4.10]: if the reversal of `L` has state
+complexity at most `k`, then `L` is accepted by an s-AFA with `⌈log₂ k⌉ + 1` states. The chapter
+also claims the matching lower bound for `k > 1`, but it fails: the one-state s-AFA
+`AFA.startsWith a` accepts a language whose reversal has state complexity at least `2`
+(`AFA.two_le_stateComplexity_reverse_startsWith`), while `⌈log₂ 2⌉ + 1 = 2`. What remains true is
+the lower bound `⌈log₂ k⌉` from Theorem 2.13 (`AFA.stateComplexity_reverse_accepts_le`). -/
+theorem exists_isSAFA_clog_of_stateComplexity_reverse_le {L : Language α} {k : ℕ}
+    (h : L.reverse.stateComplexity ≤ k) :
+    ∃ A : AFA α (Option (Fin (Nat.clog 2 k))), A.IsSAFA ∧ A.accepts = L := by
+  classical
+  have hle : ENat.card (Set.range L.reverse.leftQuotient) ≤ k :=
+    (le_stateComplexity_of_injective (Set.rangeSplitting _) fun q q' hq =>
+      Subtype.ext (by simpa only [Function.comp_apply, Set.apply_rangeSplitting] using hq)).trans h
+  have : Finite (Set.range L.reverse.leftQuotient) :=
+    ENat.card_lt_top.mp (hle.trans_lt (ENat.natCast_lt_top k))
+  have := Fintype.ofFinite (Set.range L.reverse.leftQuotient)
+  have hcard : Fintype.card (Set.range L.reverse.leftQuotient) ≤ k := by
+    rw [ENat.card_eq_coe_fintype_card] at hle
+    exact_mod_cast hle
+  obtain ⟨A, hA, hAL⟩ := L.reverse.toDFA.exists_isSAFA_accepts_eq_reverse
+    (hcard.trans (Nat.le_pow_clog one_lt_two k))
+  exact ⟨A, hA, by rw [hAL, accepts_toDFA, reverse_reverse]⟩
+
+end Language
