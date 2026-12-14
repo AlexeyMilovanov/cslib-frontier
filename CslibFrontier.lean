@@ -769,6 +769,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann.Subroutines
 public import CslibFrontier.GameTheory.Strategic.Hedge
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
+public import CslibFrontier.Probability.MarkovChain.PairEntropyComparison
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Clique
 public import CslibFrontier.Foundations.Quantum.PhaseWalsh
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Derandomization
