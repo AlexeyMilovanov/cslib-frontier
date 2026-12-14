@@ -384,6 +384,7 @@ public import CslibFrontier.Probability.MarkovChain.PairLaw
 public import CslibFrontier.Algorithms.CommunityDetection.Spectral
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayoutScore
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.Checker
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalInequality
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
