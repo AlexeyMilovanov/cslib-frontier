@@ -12059,6 +12059,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.Pullback
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PPADS
 public import CslibFrontier.Foundations.BooleanAnalysis.PeresBlockMoments.SparseKhintchine
 public import CslibFrontier.Computability.Circuit.Boolean.Advice
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineLinearSlice
 public import CslibFrontier.Crypto.Primitives.PRP.BirthdayAttack
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.SearchAugment
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TracePreservation
