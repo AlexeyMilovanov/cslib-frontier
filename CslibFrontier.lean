@@ -10613,6 +10613,7 @@ public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
 public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.TreeExtract
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyConversion
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations.Degree
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocol
