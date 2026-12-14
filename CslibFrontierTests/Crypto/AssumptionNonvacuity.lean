@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.Commitment.Basic
 import CslibFrontier.Crypto.Computational.CompositeResiduosity
+import CslibFrontier.Crypto.Computational.CompositeResiduosity.Nonuniform
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
@@ -306,6 +307,11 @@ theorem not_dcr_const (d : BalancedModulus.Desc) : ¬ DCR (fun _ => PMF.pure d) 
   have hmod := h.modulusFactoringHard
   simp only [PMF.pure_map] at hmod
   exact not_modulusFactoringHard_const d.property.prime_fst.one_lt d.property.prime_snd.one_lt hmod
+
+/-- `NonuniformDCR` fails for a fixed balanced modulus, since it implies `DCR`. -/
+theorem not_nonuniformDCR_const (d : BalancedModulus.Desc) :
+    ¬ NonuniformDCR (fun _ => PMF.pure d) :=
+  fun h => not_dcr_const d h.toDCR
 
 /-- **`TotientHard` fails for a fixed RSA descriptor**, since it implies factoring hardness. -/
 theorem not_totientHard_const (desc : RSADesc) : ¬ TotientHard (fun _ => PMF.pure desc) := by
