@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.Basic
 public import Mathlib.Logic.Relation
+import CslibFrontier.Foundations.Analysis.ENNRealTsum
 
 /-!
 # Expected hitting and return times of finite Markov chains
@@ -302,15 +303,6 @@ theorem hittingTime_ne_top {S : Set V}
 
 /-! ### The triangle inequality -/
 
-/-- The Cauchy product formula in `ℝ≥0∞`, where every family is summable. -/
-private theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
-    (∑' n, f n) * ∑' n, g n = ∑' n, ∑ k ∈ range (n + 1), f k * g (n - k) := by
-  simp_rw [← Nat.sum_antidiagonal_eq_sum_range_succ fun k l => f k * g l,
-    ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_left]
-  rw [← tsum_prod' (f := fun p : ℕ × ℕ => f p.1 * g p.2),
-    ← HasAntidiagonal.sigmaAntidiagonalEquivProd.tsum_eq, tsum_sigma']
-  exact tsum_congr fun _ => Finset.tsum_subtype _ fun ij : ℕ × ℕ => f ij.1 * g ij.2
-
 theorem firstHit_self_succ (v : V) (t : ℕ) : firstHit P v (t + 1) v = 0 := by
   simp [firstHit]
 
@@ -370,7 +362,7 @@ theorem tsum_le_hittingTime_add {v x : V} {a b : ℕ → ℝ≥0∞}
       ≤ ∑' t, (survival P v t x + ∑ j ∈ range (t + 1), firstHit P v j x * b (t - j)) :=
         tsum_le_tsum h
     _ = hittingTime P v x + (∑' j, firstHit P v j x) * ∑' t, b t := by
-        rw [tsum_add, hittingTime, tsum_mul_tsum_eq_tsum_sum_range]
+        rw [tsum_add, hittingTime, ENNReal.tsum_mul_tsum_eq_tsum_sum_range]
     _ ≤ hittingTime P v x + 1 * ∑' t, b t :=
         add_le_add_right (mul_le_mul_left (tsum_firstHit_le_one v x) _) _
     _ = hittingTime P v x + ∑' t, b t := by rw [one_mul]

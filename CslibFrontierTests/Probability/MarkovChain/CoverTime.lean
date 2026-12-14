@@ -7,14 +7,20 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Probability.MarkovChain.CoverTime
+import CslibFrontier.Probability.MarkovChain.Matthews
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 
 /-!
-# Tests for Cover Time and Commute Time
+# Tests for Cover Time, Commute Time, and Matthews' Bounds
 
-Concrete random-walk commute-time, cover-time, and visit-time evaluations on complete graphs
-`K₂ = completeGraph (Fin 2)` and `K₃ = completeGraph (Fin 3)`.
+Concrete random-walk commute-time, cover-time, visit-time, and Matthews upper/lower bound
+evaluations on complete graphs `K₂ = completeGraph (Fin 2)` and `K₃ = completeGraph (Fin 3)`,
+including tightness witnesses and a proper-subset witness starting outside `{0, 1}`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Probability.MarkovChain.CoverTime
 
@@ -71,5 +77,102 @@ example :
   ⟨visitTime_empty (P := randomWalk (SimpleGraph.completeGraph (Fin 2))) 0,
     visitTime_singleton_self (P := randomWalk (SimpleGraph.completeGraph (Fin 2))) 0,
     visitTime_insert_self (P := randomWalk (SimpleGraph.completeGraph (Fin 2))) {1} 0⟩
+
+private abbrev K₂ : SimpleGraph (Fin 2) := SimpleGraph.completeGraph (Fin 2)
+private abbrev K₃ : SimpleGraph (Fin 3) := SimpleGraph.completeGraph (Fin 3)
+
+private theorem hittingTime_K₂_of_ne {x y : Fin 2} (hxy : x ≠ y) :
+    hittingTime (randomWalk K₂) y x = 1 := by
+  have hdeg : K₂.degree x = 1 := by fin_cases x <;> decide
+  have hstep := hittingTime_eq_of_ne (P := randomWalk K₂) hxy
+  rw [Fin.sum_univ_two] at hstep
+  have hself : randomWalk K₂ x x = 0 :=
+    randomWalk_apply_of_not_adj (show 0 < K₂.degree x by omega) (K₂.loopless.irrefl x)
+  have hadj : randomWalk K₂ x y = 1 := by
+    rw [randomWalk_apply_of_adj hxy, hdeg]
+    simp
+  fin_cases x <;> fin_cases y <;> simp_all
+
+/-- On `K₂`, Matthews' upper and lower bounds coincide and pin down `coverTime = 1` and
+`maxCoverTime = 1`. -/
+example :
+    coverTime (randomWalk K₂) 0 = 1 ∧ maxCoverTime (randomWalk K₂) = 1 := by
+  have hmax : maxHittingTime (randomWalk K₂) ≤ 1 :=
+    maxHittingTime_le_iff.mpr fun x y => by
+      rcases eq_or_ne x y with rfl | hxy
+      · simp
+      · rw [hittingTime_K₂_of_ne hxy]
+  have hup : maxCoverTime (randomWalk K₂) ≤ 1 := by
+    have h := (maxCoverTime_le_harmonic_mul_maxHittingTime (randomWalk K₂)).trans
+      (mul_le_mul_right hmax _)
+    simpa [harmonic] using h
+  have hlo : 1 ≤ coverTime (randomWalk K₂) 0 := by
+    have h := harmonic_mul_le_visitTime_of_le (P := randomWalk K₂) (A := Finset.univ) (m := 1)
+      (fun a _ b _ hab => (hittingTime_K₂_of_ne hab).ge) (0 : Fin 2)
+    simpa [coverTime, harmonic] using h
+  exact ⟨le_antisymm ((coverTime_le_maxCoverTime _ 0).trans hup) hlo,
+    le_antisymm hup (hlo.trans (coverTime_le_maxCoverTime _ 0))⟩
+
+private theorem hittingTime_K₃_of_ne {x y : Fin 3} (hxy : x ≠ y) :
+    hittingTime (randomWalk K₃) y x = 2 := by
+  have hstep (a b c : Fin 3) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+      hittingTime (randomWalk K₃) b a = 1 + (2 : ℝ≥0∞)⁻¹ * hittingTime (randomWalk K₃) b c := by
+    have hdeg : K₃.degree a = 2 := by fin_cases a <;> decide
+    have huniv : (Finset.univ : Finset (Fin 3)) = {a, b, c} := by
+      fin_cases a <;> fin_cases b <;> fin_cases c <;>
+        first | exact absurd rfl hab | exact absurd rfl hac | exact absurd rfl hbc | decide
+    rw [hittingTime_eq_of_ne hab, huniv,
+      Finset.sum_insert (by simp [hab, hac]), Finset.sum_insert (by simp [hbc]),
+      Finset.sum_singleton,
+      randomWalk_apply_of_not_adj (show 0 < K₃.degree a by omega) (K₃.loopless.irrefl a),
+      zero_mul, zero_add, hittingTime_self, mul_zero, zero_add, randomWalk_apply_of_adj hac, hdeg]
+    simp only [Nat.cast_ofNat]
+  have hex : ∃ z : Fin 3, x ≠ z ∧ y ≠ z := by
+    fin_cases x <;> fin_cases y <;> first | exact absurd rfl hxy | decide
+  obtain ⟨z, hxz, hyz⟩ := hex
+  have h1 := hstep x y z hxy hxz hyz
+  have h2 := hstep z y x hyz.symm hxz.symm hxy.symm
+  have hf1 : hittingTime (randomWalk K₃) y x ≠ ⊤ :=
+    hittingTime_randomWalk_ne_top SimpleGraph.connected_top y x
+  have hf2 : hittingTime (randomWalk K₃) y z ≠ ⊤ :=
+    hittingTime_randomWalk_ne_top SimpleGraph.connected_top y z
+  ennreal_to_real at h1 h2 ⊢
+  linarith
+
+/-- On `K₃`, `t_hit = 2` and `H₂ = 3 / 2`, so Matthews' upper and lower bounds coincide at `3`
+and pin down `coverTime (randomWalk K₃) 0 = 3` and `maxCoverTime (randomWalk K₃) = 3`.
+Proposition 11.4 on the proper subset `{0, 1}` starting outside at `2` also gives
+`2 ≤ visitTime (randomWalk K₃) {0, 1} 2`. -/
+example :
+    coverTime (randomWalk K₃) 0 = 3 ∧
+      maxCoverTime (randomWalk K₃) = 3 ∧
+      2 ≤ visitTime (randomWalk K₃) {0, 1} 2 := by
+  have hmax : maxHittingTime (randomWalk K₃) ≤ 2 :=
+    maxHittingTime_le_iff.mpr fun x y => by
+      rcases eq_or_ne x y with rfl | hxy
+      · simp
+      · rw [hittingTime_K₃_of_ne hxy]
+  have hH2 : ENNReal.ofReal (harmonic (Fintype.card (Fin 3) - 1) : ℝ) * 2 = 3 := by
+    have hval : (harmonic (Fintype.card (Fin 3) - 1) : ℝ) = 3 / 2 := by
+      simp only [Fintype.card_fin, Nat.reduceSub, harmonic, Finset.sum_range_succ,
+        Finset.range_zero, Finset.sum_empty]
+      norm_num
+    rw [hval, ← ENNReal.ofReal_ofNat (n := 2), ← ENNReal.ofReal_mul (by norm_num)]
+    rw [show (3 / 2 : ℝ) * 2 = 3 by norm_num, ENNReal.ofReal_ofNat]
+  have hup : maxCoverTime (randomWalk K₃) ≤ 3 :=
+    ((maxCoverTime_le_harmonic_mul_maxHittingTime _).trans (mul_le_mul_right hmax _)).trans_eq hH2
+  have hlo : 3 ≤ coverTime (randomWalk K₃) 0 := by
+    have h := harmonic_mul_le_visitTime_of_le (P := randomWalk K₃) (A := Finset.univ) (m := 2)
+      (fun a _ b _ hab => (hittingTime_K₃_of_ne hab).ge) (0 : Fin 3)
+    rw [Finset.card_univ, hH2] at h
+    exact h
+  have hsub : 2 ≤ visitTime (randomWalk K₃) {0, 1} 2 := by
+    have hcard : ({0, 1} : Finset (Fin 3)).card = 2 := by decide
+    have h := harmonic_mul_le_visitTime_of_le (P := randomWalk K₃) (A := ({0, 1} : Finset (Fin 3)))
+      (m := 2) (fun a _ b _ hab => (hittingTime_K₃_of_ne hab).ge) (2 : Fin 3)
+    rw [hcard] at h
+    simpa [harmonic] using h
+  exact ⟨le_antisymm ((coverTime_le_maxCoverTime _ 0).trans hup) hlo,
+    le_antisymm hup (hlo.trans (coverTime_le_maxCoverTime _ 0)), hsub⟩
 
 end CslibFrontierTests.Probability.MarkovChain.CoverTime
