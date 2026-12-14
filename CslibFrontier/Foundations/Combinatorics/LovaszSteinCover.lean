@@ -9,32 +9,53 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
 /-!
-# The Sapozhenko–Lovász–Stein greedy covering bound
+# The Stein–Lovász greedy covering and transversal bounds
 
-If every element `w ∈ W` of a nonempty finite ground set is hit by at least a `p`-fraction (`p > 0`)
-of the tests in a nonempty finite family `S`, the greedy set-cover algorithm — repeatedly choosing
-a test hitting as many remaining elements as possible — shrinks the uncovered set by at least a
-factor `1 - p < exp (-p)` per step and covers `W` using at most `(1 + ln |W|) / p` tests
-(`Cslib.exists_cover_card_le_of_mul_le_card_hit`) [Jukna2011, §1.2 and §2.6].
+If every element `w ∈ W` of a finite ground set is hit by at least a `p`-fraction (`p > 0`) of
+the tests in a nonempty finite family `S`, then for any integer threshold `a ≥ 1` (not required to
+bound the test degrees), Stein's degree-descent induction produces a cover `G ⊆ S` of `W` of size
+at most `|W| / a + (H_a - 1) / p` (`Cslib.exists_cover_card_le_card_div_add_harmonic_sub_one_div`).
+Combining this with `H_a ≤ 1 + ln a` gives the primary bound `|W| / a + (ln a) / p` of the
+Lovász–Stein covering theorem (`Cslib.exists_cover_card_le_card_div_add_log_div`, [Jukna2012,
+Theorem 13.39]). When in addition each test `s ∈ S` hits at most `a` elements of `W`, double
+counting `p * |W| ≤ a` yields the harmonic bound `H_a / p`
+(`Cslib.exists_cover_card_le_harmonic_div`, valid for all `a : ℕ`) and the second inequality
+`(1 + ln a) / p` of [Jukna2012, Theorem 13.39] (`Cslib.exists_cover_card_le_one_add_log_div`,
+using `Real.log 0 = 0` at `a = 0`).
 
-When every element of `W` is hit the same number of times (`hconst`), double counting equates the
-per-element hit fraction with the average covered weight per test divided by `|W|`, yielding a
-cover of size at most `(1 + ln |W|) |W| |S| / M` for any positive lower bound `M` on the total
-number of incidences (`Cslib.exists_cover_card_le_of_const_hit`). Specializing to a uniform set
-family `F ⊆ 2 ^ X` gives Lemma 2 of [Sergeev2026UniqueDisjointness, §3, p. 4]
-(`Cslib.exists_subset_cover_card_le_of_uniform`): `F` contains a cover of `X` of size at most
-`(1 + ln |X|) |X| / s`, where `s` is the average cardinality of a set in `F`.
+Specializing `S := X`, `W := F ⊆ 2 ^ X`, and `p := v / |X|` gives the Lovász–Stein transversal
+bound without uniformity ([Jukna2012, Corollary 13.40]): if every set in `F` has size at least
+`v ≥ 1` and every element of `X` belongs to at most `a` sets in `F`, then `F` has a transversal
+`T ⊆ X` of size at most `(|X| / v) * H_a` (`Cslib.exists_transversal_card_le_harmonic`) and at
+most `(|X| / v) * (1 + ln a)` (`Cslib.exists_transversal_card_le_one_add_log`).
+
+When every element of `W` is hit equally often (`hconst`), taking `a := |W|` and double counting
+yields a cover of size at most `(1 + ln |W|) |W| |S| / M` for any positive lower bound `M` on
+total incidences (`Cslib.exists_cover_card_le_of_const_hit`, [Jukna2011, §1.2 and §2.6]).
+Specializing to a uniform set family `F ⊆ 2 ^ X` gives Lemma 2 of
+[Sergeev2026UniqueDisjointness, §3, p. 4] (`Cslib.exists_subset_cover_card_le_of_uniform`): `F`
+contains a cover of `X` of size at most `(1 + ln |X|) |X| / s`, where `s` is the average
+cardinality of a set in `F`.
 
 ## Main results
 
-* `Cslib.exists_cover_card_le_of_mul_le_card_hit`: greedy covering from a fractional hit bound `p`.
+* `Cslib.exists_cover_card_le_card_div_add_harmonic_sub_one_div`: sharp Stein–Lovász harmonic
+  covering bound `|W| / a + (H_a - 1) / p` for `1 ≤ a` ([Jukna2012, Theorem 13.39], harmonic form).
+* `Cslib.exists_cover_card_le_card_div_add_log_div`: primary Lovász–Stein covering bound
+  `|W| / a + (ln a) / p` for `1 ≤ a` ([Jukna2012, Theorem 13.39]).
+* `Cslib.exists_cover_card_le_harmonic_div`, `Cslib.exists_cover_card_le_one_add_log_div`:
+  Lovász–Stein covering bounds `H_a / p` and `(1 + ln a) / p` ([Jukna2012, Theorem 13.39]).
+* `Cslib.exists_transversal_card_le_harmonic`, `Cslib.exists_transversal_card_le_one_add_log`:
+  Lovász–Stein transversal bounds `(|X| / v) * H_a` and `(|X| / v) * (1 + ln a)` without
+  uniformity ([Jukna2012, Corollary 13.40]).
 * `Cslib.exists_cover_card_le_of_const_hit`: greedy covering from uniform degree and total
   incidences.
 * `Cslib.exists_subset_cover_card_le_of_uniform`: Lemma 2 of [Sergeev2026UniqueDisjointness]
@@ -44,6 +65,8 @@ family `F ⊆ 2 ^ X` gives Lemma 2 of [Sergeev2026UniqueDisjointness, §3, p. 4]
 
 * [S. Jukna, *Extremal Combinatorics: With Applications in Computer Science*, 2nd ed.][Jukna2011],
   §1.2 and §2.6
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012], Theorem 13.39
+  and Corollary 13.40, p. 390
 * [I. S. Sergeev, *Upper Bounds for the Monotone Rank of the Unique Disjointness Matrix*]
   [Sergeev2026UniqueDisjointness], §3, Lemma 2, p. 4
 -/
@@ -61,111 +84,190 @@ private theorem sum_card_filter_hit_comm {S β : Type*} [Fintype S] (U : Finset 
   exact_mod_cast sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
     (s := U) (t := univ) (fun w s => hit s w)
 
-/-- **Greedy covering from fractional density**: if every `w ∈ W` (`W` nonempty) is hit by at least
-`p * |S|` elements of `S` (`p > 0`), some subset `G ⊆ S` covers `W` with
-`|G| ≤ (1 + ln |W|) / p` [Jukna2011, §1.2]. -/
-theorem exists_cover_card_le_of_mul_le_card_hit {S β : Type*} [Fintype S] [Nonempty S]
-    {W : Finset β} (hW : W.Nonempty) (hit : S → β → Prop) [DecidableRel hit] {p : ℝ}
-    (hp : 0 < p) (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ)) :
-    ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
-      (G.card : ℝ) ≤ (1 + Real.log W.card) / p := by
-  classical
-  have hScard : (0 : ℝ) < Fintype.card S := by exact_mod_cast Fintype.card_pos (α := S)
-  have hp1 : p ≤ 1 := by
-    obtain ⟨w₀, hw₀⟩ := hW
-    cast_nlinarith [hdeg w₀ hw₀, (card_filter_le (univ : Finset S) (hit · w₀)).trans_eq card_univ]
-  let pick (U : Finset β) : S :=
-    (exists_max_image (univ : Finset S) (fun s => (U.filter (hit s ·)).card) univ_nonempty).choose
-  have hpick (U : Finset β) (s : S) :
-      (U.filter (hit s ·)).card ≤ (U.filter (hit (pick U) ·)).card :=
-    (exists_max_image (univ : Finset S) (fun s => (U.filter (hit s ·)).card)
-      univ_nonempty).choose_spec.2 s (mem_univ s)
-  let U : ℕ → Finset β :=
-    fun k => Nat.rec W (fun _ Ui => Ui.filter fun w => ¬ hit (pick Ui) w) k
-  have hU_sub : ∀ i, U i ⊆ W := by
-    intro i
-    induction i with
-    | zero => exact Subset.rfl
-    | succ i ih => exact (filter_subset _ (U i)).trans ih
-  have hU_cov : ∀ k, ∀ w ∈ W, w ∈ U k ∨ ∃ i < k, hit (pick (U i)) w := by
-    intro k
-    induction k with
-    | zero => intro w hw; exact Or.inl hw
-    | succ k ih =>
-      intro w hw
-      rcases ih w hw with hwUk | ⟨i, hi, hhit⟩
-      · by_cases hh : hit (pick (U k)) w
-        · exact Or.inr ⟨k, Nat.lt_succ_self k, hh⟩
-        · exact Or.inl (mem_filter.2 ⟨hwUk, hh⟩)
-      · exact Or.inr ⟨i, Nat.lt_succ_of_lt hi, hhit⟩
-  have hU_step : ∀ i, ((U (i + 1)).card : ℝ) ≤ (U i).card * (1 - p) := by
-    intro i
-    have hsum : (U i).card * (p * Fintype.card S) ≤
-        (Fintype.card S : ℝ) * ((U i).filter (hit (pick (U i)) ·)).card := by
-      simpa only [nsmul_eq_mul, card_univ] using
-        (card_nsmul_le_card_nsmul (s := U i) (t := univ) (fun w s => hit s w)
-          (fun w hw => hdeg w (hU_sub i hw))
-          (fun s _ => by exact_mod_cast hpick (U i) s))
-    have hhit_ge : (U i).card * p ≤ ((U i).filter (hit (pick (U i)) ·)).card := by
-      nlinarith
-    cast_linarith [card_filter_add_card_filter_not (p := fun w => hit (pick (U i)) w) (s := U i)]
-  have hU_pow : ∀ k, ((U k).card : ℝ) ≤ W.card * (1 - p) ^ k := by
-    intro k
-    induction k with
-    | zero =>
-      simp only [pow_zero, mul_one]
-      exact le_rfl
-    | succ k ih =>
-      rw [pow_succ, ← mul_assoc]
-      exact (hU_step k).trans (mul_le_mul_of_nonneg_right ih (by linarith))
-  have hempty (k : ℕ) (h : ((U k).card : ℝ) < 1) : U k = ∅ :=
-    card_eq_zero.1 (Nat.lt_one_iff.1 (by exact_mod_cast h))
-  have hWreal : (1 : ℝ) ≤ W.card := by exact_mod_cast hW.card_pos
-  have hlog_nonneg : 0 ≤ Real.log W.card := Real.log_nonneg hWreal
-  obtain ⟨k, hUk, hk⟩ : ∃ k : ℕ, U k = ∅ ∧ (k : ℝ) ≤ (1 + Real.log W.card) / p := by
-    by_cases hsmall : W.card = 1 ∨ p = 1
-    · refine ⟨1, hempty 1 ?_, ?_⟩
-      · have h1 := hU_pow 1
-        rw [pow_one] at h1
-        rcases hsmall with hW1 | rfl
-        · rw [hW1, Nat.cast_one] at h1
-          linarith
-        · linarith
-      · rw [Nat.cast_one, le_div_iff₀ hp]
-        linarith
-    push Not at hsmall
-    have hWgt1 : (1 : ℝ) < W.card := by
-      exact_mod_cast (show 1 < W.card by have := hW.card_pos; omega)
-    have hlog_pos : 0 < Real.log W.card := Real.log_pos hWgt1
-    let k : ℕ := Nat.ceil (Real.log W.card / p)
-    refine ⟨k, hempty k ?_, ?_⟩
-    · have hpow_lt : (1 - p) ^ k < Real.exp (-p) ^ k :=
-        pow_lt_pow_left₀ (by linarith [Real.add_one_lt_exp (neg_ne_zero.2 hp.ne')])
-          (by linarith [lt_of_le_of_ne hp1 hsmall.2])
-          (Nat.ceil_pos.2 (div_pos hlog_pos hp)).ne'
-      have hkp : Real.log W.card ≤ (k : ℝ) * p := (div_le_iff₀ hp).1 (Nat.le_ceil _)
-      have hexp_le : Real.exp (-p) ^ k ≤ (W.card : ℝ)⁻¹ := by
-        rw [← Real.exp_natCast_mul, ← Real.exp_log (by positivity : (0 : ℝ) < W.card),
-          ← Real.exp_neg]
-        exact Real.exp_le_exp.2 (by linarith)
-      calc ((U k).card : ℝ)
-          ≤ W.card * (1 - p) ^ k := hU_pow k
-        _ < W.card * (W.card : ℝ)⁻¹ :=
-              mul_lt_mul_of_pos_left (hpow_lt.trans_le hexp_le) (by positivity)
-        _ = 1 := mul_inv_cancel₀ (by positivity)
-    · have hk_lt : (k : ℝ) < Real.log W.card / p + 1 := Nat.ceil_lt_add_one (by positivity)
-      have hone_le : 1 ≤ 1 / p := (one_le_div hp).2 hp1
-      calc (k : ℝ) ≤ Real.log W.card / p + 1 / p := by linarith
-        _ = (1 + Real.log W.card) / p := by ring
-  refine ⟨(range k).image fun i => pick (U i), fun w hw => ?_, ?_⟩
-  · rcases hU_cov k w hw with hwk | ⟨i, hi, hhit⟩
-    · simp [hUk] at hwk
-    · exact ⟨pick (U i), mem_image.2 ⟨i, mem_range.2 hi, rfl⟩, hhit⟩
-  · exact (show _ ≤ (k : ℝ) by exact_mod_cast card_image_le.trans_eq (card_range k)).trans hk
+/-- Double counting: if every `w ∈ U` is hit by at least `p * |S|` tests and every test hits at
+most `b` elements of `U`, then `p * |U| ≤ b`. -/
+private theorem mul_card_le_of_forall_card_filter_le {S β : Type*} [Fintype S] [Nonempty S]
+    {U : Finset β} {hit : S → β → Prop} [DecidableRel hit] {p : ℝ} {b : ℕ}
+    (hdeg : ∀ w ∈ U, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ))
+    (hbound : ∀ s : S, (U.filter (hit s ·)).card ≤ b) :
+    p * (U.card : ℝ) ≤ b := by
+  have hSpos : (0 : ℝ) < Fintype.card S := Nat.cast_pos.2 Fintype.card_pos
+  have hsum : (U.card : ℝ) * (p * Fintype.card S) ≤ (Fintype.card S : ℝ) * b := by
+    simpa only [nsmul_eq_mul, card_univ] using
+      (card_nsmul_le_card_nsmul (s := U) (t := univ) (fun w s => hit s w)
+        hdeg fun s _ => by exact_mod_cast hbound s)
+  nlinarith
 
-/-- **Greedy covering from constant hit count and total incidences**: if every element of `W` (`W`
-nonempty) is hit by the same number of tests in `S` and the total number of incidences is at least
-`M > 0`, some subset `G ⊆ S` covers `W` with `|G| ≤ (1 + ln |W|) |W| |S| / M`. -/
+/-- **Stein–Lovász degree-descent covering bound** (harmonic form of [Jukna2012], Theorem 13.39):
+if every `w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`), then
+for any integer threshold `a ≥ 1` (without assuming an upper bound on test degrees), some subset
+`G ⊆ S` covers `W` with `|G| ≤ |W| / a + (H_a - 1) / p`. -/
+theorem exists_cover_card_le_card_div_add_harmonic_sub_one_div
+    {S β : Type*} [Fintype S] [Nonempty S]
+    {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
+    (hp : 0 < p) (ha : 1 ≤ a)
+    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ)) :
+    ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
+      (G.card : ℝ) ≤ (W.card : ℝ) / a + ((harmonic a : ℝ) - 1) / p := by
+  classical
+  rcases W.eq_empty_or_nonempty with rfl | hWne
+  · have hH : (1 : ℝ) ≤ (harmonic a : ℝ) := by exact_mod_cast one_le_harmonic (by omega)
+    exact ⟨∅, by simp, by simpa using div_nonneg (sub_nonneg.2 hH) hp.le⟩
+  obtain ⟨s₀, -, hs₀⟩ := exists_max_image (univ : Finset S) (fun s => (W.filter (hit s ·)).card)
+    univ_nonempty
+  set d := (W.filter (hit s₀ ·)).card
+  have hd_ge : p * (W.card : ℝ) ≤ d :=
+    mul_card_le_of_forall_card_filter_le hdeg fun s => hs₀ s (mem_univ s)
+  have hd_pos : 0 < d := Nat.cast_pos.1 ((mul_pos hp (Nat.cast_pos.2 hWne.card_pos)).trans_le hd_ge)
+  rcases lt_or_ge d a with hd_lt | hd_ge_a
+  · set a' := a - 1
+    have ha_eq : a = a' + 1 := by omega
+    obtain ⟨G, hGcov, hGcard⟩ :=
+      exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp (by omega : 1 ≤ a') hdeg
+    refine ⟨G, hGcov, hGcard.trans ?_⟩
+    have hWa' : p * (W.card : ℝ) ≤ a' := hd_ge.trans (by exact_mod_cast (by omega : d ≤ a'))
+    have ha'_rpos : (0 : ℝ) < a' := Nat.cast_pos.2 (by omega)
+    rw [ha_eq, harmonic_succ, Rat.cast_add, Rat.cast_inv, Rat.cast_natCast, Nat.cast_add,
+      Nat.cast_one, add_sub_right_comm, add_div]
+    have hdiff : (W.card : ℝ) / a' ≤ (W.card : ℝ) / ((a' : ℝ) + 1) + ((a' : ℝ) + 1)⁻¹ / p := by
+      field_simp
+      nlinarith
+    linarith
+  · set W' := W.filter fun w => ¬ hit s₀ w
+    have hsplit : d + W'.card = W.card := card_filter_add_card_filter_not (hit s₀ ·)
+    have hW'_lt : W'.card < W.card := by omega
+    obtain ⟨G', hG'cov, hG'card⟩ :=
+      exists_cover_card_le_card_div_add_harmonic_sub_one_div (W := W') hit hp ha
+        fun w hw => hdeg w (mem_filter.1 hw).1
+    refine ⟨insert s₀ G', fun w hw => ?_, ?_⟩
+    · by_cases h : hit s₀ w
+      · exact ⟨s₀, mem_insert_self s₀ G', h⟩
+      · obtain ⟨s, hs, hsw⟩ := hG'cov w (mem_filter.2 ⟨hw, h⟩)
+        exact ⟨s, mem_insert_of_mem hs, hsw⟩
+    · have hcard : ((insert s₀ G').card : ℝ) ≤ G'.card + 1 := by exact_mod_cast card_insert_le s₀ G'
+      have hW_ge : (W'.card : ℝ) + a ≤ W.card := by exact_mod_cast (by omega : W'.card + a ≤ W.card)
+      have ha_pos : (0 : ℝ) < a := Nat.cast_pos.2 ha
+      have hdiv : (W'.card : ℝ) / a + 1 ≤ (W.card : ℝ) / a := by
+        rw [← div_self ha_pos.ne', ← add_div]
+        exact div_le_div_of_nonneg_right hW_ge ha_pos.le
+      linarith
+termination_by (a, W.card)
+decreasing_by
+  · exact Prod.Lex.left _ _ (by omega)
+  · exact Prod.Lex.right a hW'_lt
+
+/-- **Stein–Lovász covering theorem** ([Jukna2012], Theorem 13.39, primary bound): if every
+`w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`), then for any
+integer threshold `a ≥ 1` (without assuming an upper bound on test degrees), some subset `G ⊆ S`
+covers `W` with `|G| ≤ |W| / a + (ln a) / p`. -/
+theorem exists_cover_card_le_card_div_add_log_div
+    {S β : Type*} [Fintype S] [Nonempty S]
+    {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
+    (hp : 0 < p) (ha : 1 ≤ a)
+    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ)) :
+    ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
+      (G.card : ℝ) ≤ (W.card : ℝ) / a + Real.log a / p := by
+  obtain ⟨G, hGcov, hGcard⟩ :=
+    exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp ha hdeg
+  have hHlog : (harmonic a : ℝ) - 1 ≤ Real.log a := by linarith [harmonic_le_one_add_log a]
+  exact ⟨G, hGcov, hGcard.trans (add_le_add le_rfl (div_le_div_of_nonneg_right hHlog hp.le))⟩
+
+/-- **Lovász–Stein harmonic covering theorem** ([Jukna2012], Theorem 13.39, harmonic form): if
+every `w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`) and
+every test hits at most `a` elements of `W`, then some subset `G ⊆ S` covers `W` with
+`|G| ≤ H_a / p`. -/
+theorem exists_cover_card_le_harmonic_div {S β : Type*} [Fintype S] [Nonempty S]
+    {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
+    (hp : 0 < p)
+    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ))
+    (hmax : ∀ s : S, (W.filter (hit s ·)).card ≤ a) :
+    ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
+      (G.card : ℝ) ≤ (harmonic a : ℝ) / p := by
+  have hWa : p * (W.card : ℝ) ≤ a := mul_card_le_of_forall_card_filter_le hdeg hmax
+  rcases Nat.eq_zero_or_pos a with rfl | ha
+  · have hW0 : W = ∅ := card_eq_zero.1 <| Nat.eq_zero_of_not_pos fun hpos =>
+      not_lt_of_ge hWa (by simpa using mul_pos hp (Nat.cast_pos.2 hpos))
+    exact ⟨∅, by simp [hW0], by simp⟩
+  obtain ⟨G, hGcov, hGcard⟩ :=
+    exists_cover_card_le_card_div_add_harmonic_sub_one_div hit hp ha hdeg
+  refine ⟨G, hGcov, hGcard.trans ?_⟩
+  have hdiv : (W.card : ℝ) / a ≤ 1 / p := (div_le_div_iff₀ (Nat.cast_pos.2 ha) hp).2 (by linarith)
+  have hsum : 1 / p + ((harmonic a : ℝ) - 1) / p = (harmonic a : ℝ) / p := by
+    rw [← add_div, add_sub_cancel]
+  linarith
+
+/-- **Lovász–Stein covering theorem** ([Jukna2012], Theorem 13.39, second inequality): if every
+`w ∈ W` is hit by at least `p * |S|` tests in a nonempty finite family `S` (`p > 0`) and every
+test hits at most `a` elements of `W`, then some subset `G ⊆ S` covers `W` with
+`|G| ≤ (1 + ln a) / p` (valid for all `a : ℕ`, using Lean's `Real.log 0 = 0` convention at
+`a = 0`; see `exists_cover_card_le_harmonic_div` for the exact `0` bound at `a = 0`). -/
+theorem exists_cover_card_le_one_add_log_div {S β : Type*} [Fintype S] [Nonempty S]
+    {W : Finset β} (hit : S → β → Prop) [DecidableRel hit] {p : ℝ} {a : ℕ}
+    (hp : 0 < p)
+    (hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ))
+    (hmax : ∀ s : S, (W.filter (hit s ·)).card ≤ a) :
+    ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
+      (G.card : ℝ) ≤ (1 + Real.log a) / p := by
+  obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_harmonic_div hit hp hdeg hmax
+  exact ⟨G, hGcov, hGcard.trans (div_le_div_of_nonneg_right (harmonic_le_one_add_log a) hp.le)⟩
+
+/-- **Lovász–Stein harmonic transversal bound** ([Jukna2012], Corollary 13.40, harmonic form): if
+every set `A ∈ F` (`F ⊆ 2 ^ X`) has size at least `v ≥ 1` and every element `x ∈ X` belongs to at
+most `a` sets in `F`, then `F` has a transversal `T ⊆ X` meeting every set in `F` with
+`|T| ≤ (|X| / v) * H_a`. -/
+theorem exists_transversal_card_le_harmonic {α : Type*} [DecidableEq α]
+    {X : Finset α} {F : Finset (Finset α)} (hF : F ⊆ X.powerset)
+    {v a : ℕ} (hv : 1 ≤ v) (hsize : ∀ A ∈ F, v ≤ A.card)
+    (hdeg : ∀ x ∈ X, (F.filter (x ∈ ·)).card ≤ a) :
+    ∃ T ⊆ X, (∀ A ∈ F, (T ∩ A).Nonempty) ∧
+      (T.card : ℝ) ≤ (X.card : ℝ) / v * (harmonic a : ℝ) := by
+  rcases F.eq_empty_or_nonempty with rfl | ⟨A₀, hA₀⟩
+  · exact ⟨∅, empty_subset X, by simp,
+      by simpa using mul_nonneg (by positivity) (Rat.cast_nonneg.2 (harmonic_nonneg a))⟩
+  have hXne : X.Nonempty := card_pos.1 <|
+    (hv.trans (hsize A₀ hA₀)).trans (card_le_card (mem_powerset.1 (hF hA₀)))
+  let _ : Nonempty X := hXne.coe_sort
+  let hit : X → Finset α → Prop := fun x A => x.val ∈ A
+  have hXpos : (0 : ℝ) < X.card := Nat.cast_pos.2 hXne.card_pos
+  have hvpos : (0 : ℝ) < v := Nat.cast_pos.2 hv
+  let p : ℝ := (v : ℝ) / X.card
+  have hp : 0 < p := div_pos hvpos hXpos
+  have hdeg_hit : ∀ A ∈ F, p * Fintype.card X ≤ ((univ.filter (hit · A)).card : ℝ) := by
+    intro A hA
+    have hcard : (univ.filter (hit · A)).card = A.card :=
+      card_bij (fun x _ => x.val) (fun _ hx => (mem_filter.1 hx).2)
+        (fun _ _ _ _ h => Subtype.ext h) fun x hx =>
+          ⟨⟨x, mem_powerset.1 (hF hA) hx⟩, mem_filter.2 ⟨mem_univ _, hx⟩, rfl⟩
+    rw [hcard, Fintype.card_coe, div_mul_cancel₀ _ hXpos.ne']
+    exact_mod_cast hsize A hA
+  obtain ⟨G, hGcov, hGcard⟩ :=
+    exists_cover_card_le_harmonic_div hit hp hdeg_hit fun x => hdeg x.val x.property
+  refine ⟨G.image Subtype.val, image_subset_iff.2 fun x _ => x.property, fun A hA => ?_, ?_⟩
+  · obtain ⟨x, hxG, hxA⟩ := hGcov A hA
+    exact ⟨x.val, mem_inter.2 ⟨mem_image_of_mem _ hxG, hxA⟩⟩
+  · refine ((Nat.cast_le.2 card_image_le).trans hGcard).trans_eq ?_
+    simp only [p]
+    field_simp
+
+/-- **Lovász–Stein transversal bound** ([Jukna2012], Corollary 13.40): if every set `A ∈ F`
+(`F ⊆ 2 ^ X`) has size at least `v ≥ 1` and every element `x ∈ X` belongs to at most `a` sets in
+`F`, then `F` has a transversal `T ⊆ X` meeting every set in `F` with
+`|T| ≤ (|X| / v) * (1 + ln a)` (valid for all `a : ℕ`, using Lean's `Real.log 0 = 0` convention at
+`a = 0`; see `exists_transversal_card_le_harmonic` for the exact `0` bound at `a = 0`). -/
+theorem exists_transversal_card_le_one_add_log {α : Type*} [DecidableEq α]
+    {X : Finset α} {F : Finset (Finset α)} (hF : F ⊆ X.powerset)
+    {v a : ℕ} (hv : 1 ≤ v) (hsize : ∀ A ∈ F, v ≤ A.card)
+    (hdeg : ∀ x ∈ X, (F.filter (x ∈ ·)).card ≤ a) :
+    ∃ T ⊆ X, (∀ A ∈ F, (T ∩ A).Nonempty) ∧
+      (T.card : ℝ) ≤ (X.card : ℝ) / v * (1 + Real.log a) := by
+  obtain ⟨T, hTX, hTcov, hTcard⟩ := exists_transversal_card_le_harmonic hF hv hsize hdeg
+  exact ⟨T, hTX, hTcov, hTcard.trans (mul_le_mul_of_nonneg_left (harmonic_le_one_add_log a)
+    (by positivity))⟩
+
+/-- **Greedy covering from constant hit count and total incidences** ([Jukna2011, §1.2 and §2.6]):
+if every element of `W` (`W` nonempty) is hit by the same number of tests in `S` and the total
+number of incidences is at least `M > 0`, some subset `G ⊆ S` covers `W` with
+`|G| ≤ (1 + ln |W|) |W| |S| / M`. -/
 theorem exists_cover_card_le_of_const_hit {S β : Type*} [Fintype S] [Nonempty S]
     {W : Finset β} (hW : W.Nonempty) (hit : S → β → Prop) [DecidableRel hit]
     (hconst : ∀ w₁ ∈ W, ∀ w₂ ∈ W,
@@ -174,15 +276,12 @@ theorem exists_cover_card_le_of_const_hit {S β : Type*} [Fintype S] [Nonempty S
     ∃ G : Finset S, (∀ w ∈ W, ∃ s ∈ G, hit s w) ∧
       (G.card : ℝ) ≤ (1 + Real.log W.card) * W.card * Fintype.card S / M := by
   obtain ⟨w₀, hw₀⟩ := id hW
-  let d : ℕ := (univ.filter (hit · w₀)).card
-  have hd (w : β) (hw : w ∈ W) : ((univ.filter (hit · w)).card : ℝ) = d := by
-    exact_mod_cast hconst w hw w₀ hw₀
-  have hWpos : (0 : ℝ) < W.card := by exact_mod_cast hW.card_pos
-  have hSpos : (0 : ℝ) < Fintype.card S := by exact_mod_cast Fintype.card_pos (α := S)
-  have hdouble : M ≤ W.card * (d : ℝ) := by
+  have hWpos : (0 : ℝ) < W.card := Nat.cast_pos.2 hW.card_pos
+  have hSpos : (0 : ℝ) < Fintype.card S := Nat.cast_pos.2 Fintype.card_pos
+  have hdouble : M ≤ W.card * ((univ.filter (hit · w₀)).card : ℝ) := by
     refine (hM.trans_eq (sum_card_filter_hit_comm W hit).symm).trans_eq ?_
     rw [← nsmul_eq_mul, ← sum_const]
-    exact sum_congr rfl hd
+    exact sum_congr rfl fun w hw => by exact_mod_cast hconst w hw w₀ hw₀
   let p : ℝ := M / (W.card * Fintype.card S)
   have hp : 0 < p := by positivity
   have hdeg : ∀ w ∈ W, p * Fintype.card S ≤ ((univ.filter (hit · w)).card : ℝ) := by
@@ -190,9 +289,10 @@ theorem exists_cover_card_le_of_const_hit {S β : Type*} [Fintype S] [Nonempty S
     have hpS : p * Fintype.card S = M / W.card := by
       simp only [p]
       field_simp
-    rw [hd w hw, hpS, div_le_iff₀ hWpos]
+    rw [hconst w hw w₀ hw₀, hpS, div_le_iff₀ hWpos]
     linarith
-  obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_of_mul_le_card_hit hW hit hp hdeg
+  obtain ⟨G, hGcov, hGcard⟩ :=
+    exists_cover_card_le_one_add_log_div hit hp hdeg fun s => card_filter_le W (hit s ·)
   refine ⟨G, hGcov, hGcard.trans_eq ?_⟩
   simp only [p]
   field_simp
@@ -208,22 +308,15 @@ theorem exists_subset_cover_card_le_of_uniform {α : Type*} [DecidableEq α]
     ∃ G ⊆ F, X ⊆ G.biUnion id ∧
       (G.card : ℝ) ≤ (1 + Real.log X.card) * X.card / ((∑ A ∈ F, (A.card : ℝ)) / F.card) := by
   obtain ⟨x₀, hx₀⟩ := id hX
-  have hpos₀ : 0 < (F.filter (x₀ ∈ ·)).card := by
-    rw [hunif x₀ hx₀]
-    omega
-  have hFne : F.Nonempty := by
-    obtain ⟨A, hA⟩ := card_pos.1 hpos₀
-    exact ⟨A, (mem_filter.1 hA).1⟩
+  have hpos₀ : 0 < (F.filter (x₀ ∈ ·)).card := (hunif x₀ hx₀).symm ▸ hd
+  obtain ⟨A₀, hA₀⟩ := card_pos.1 hpos₀
+  have hFne : F.Nonempty := ⟨A₀, (mem_filter.1 hA₀).1⟩
   let _ : Nonempty F := hFne.coe_sort
   let hit : F → α → Prop := fun A x => x ∈ A.val
-  have hcard_hit : ∀ x, (univ.filter (hit · x)).card = (F.filter (x ∈ ·)).card := by
-    intro x
-    refine card_bij (fun A _ => A.val) (fun A hA => ?_) (fun A₁ _ A₂ _ h => Subtype.ext h)
-      (fun B hB => ?_)
-    · rw [mem_filter] at hA
-      exact mem_filter.2 ⟨A.property, hA.2⟩
-    · rw [mem_filter] at hB
-      exact ⟨⟨B, hB.1⟩, mem_filter.2 ⟨mem_univ _, hB.2⟩, rfl⟩
+  have hcard_hit : ∀ x, (univ.filter (hit · x)).card = (F.filter (x ∈ ·)).card := fun x =>
+    card_bij (fun A _ => A.val) (fun A hA => mem_filter.2 ⟨A.property, (mem_filter.1 hA).2⟩)
+      (fun _ _ _ _ h => Subtype.ext h) fun B hB =>
+        ⟨⟨B, (mem_filter.1 hB).1⟩, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hB).2⟩, rfl⟩
   have hconst : ∀ x₁ ∈ X, ∀ x₂ ∈ X,
       (univ.filter (hit · x₁)).card = (univ.filter (hit · x₂)).card := by
     intro x₁ hx₁ x₂ hx₂
@@ -234,25 +327,17 @@ theorem exists_subset_cover_card_le_of_uniform {α : Type*} [DecidableEq α]
     refine (sum_congr rfl fun A _ => ?_).trans (sum_attach F fun A => (A.card : ℝ))
     change ((X.filter (· ∈ A.val)).card : ℝ) = _
     rw [filter_mem_eq_inter, inter_eq_right.2 (mem_powerset.1 (hF A.property))]
-  have hM0 : 0 < M := by
-    obtain ⟨A₀, hA₀⟩ := card_pos.1 hpos₀
-    rw [mem_filter] at hA₀
-    exact sum_pos' (fun _ _ => by positivity) ⟨A₀, hA₀.1, by exact_mod_cast card_pos.2 ⟨x₀, hA₀.2⟩⟩
+  have hM0 : 0 < M :=
+    sum_pos' (fun _ _ => by positivity)
+      ⟨A₀, (mem_filter.1 hA₀).1, Nat.cast_pos.2 (card_pos.2 ⟨x₀, (mem_filter.1 hA₀).2⟩)⟩
   obtain ⟨G', hG'cov, hG'card⟩ :=
     exists_cover_card_le_of_const_hit hX hit hconst hM0 (le_of_eq hsum_eq.symm)
-  let G : Finset (Finset α) := G'.image Subtype.val
-  refine ⟨G, ?_, ?_, ?_⟩
-  · intro A hA
-    obtain ⟨A', _, rfl⟩ := mem_image.1 hA
-    exact A'.property
-  · intro x hx
-    obtain ⟨A', hA'G, hxA'⟩ := hG'cov x hx
-    exact mem_biUnion.2 ⟨A'.val, mem_image.2 ⟨A', hA'G, rfl⟩, hxA'⟩
-  · have hG_le : (G.card : ℝ) ≤ G'.card := by exact_mod_cast card_image_le
-    have hFcard : (Fintype.card F : ℝ) = F.card := by exact_mod_cast Fintype.card_coe F
-    have hFpos : (0 : ℝ) < F.card := by exact_mod_cast hFne.card_pos
-    refine (hG_le.trans hG'card).trans_eq ?_
-    rw [hFcard]
+  refine ⟨G'.image Subtype.val, image_subset_iff.2 fun A _ => A.property, fun x hx => ?_, ?_⟩
+  · obtain ⟨A', hA'G, hxA'⟩ := hG'cov x hx
+    exact mem_biUnion.2 ⟨A'.val, mem_image_of_mem _ hA'G, hxA'⟩
+  · have hFpos : (0 : ℝ) < F.card := Nat.cast_pos.2 hFne.card_pos
+    refine ((Nat.cast_le.2 card_image_le).trans hG'card).trans_eq ?_
+    rw [Fintype.card_coe]
     change (1 + Real.log X.card) * X.card * F.card / M =
       (1 + Real.log X.card) * X.card / (M / F.card)
     field_simp
