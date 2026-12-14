@@ -77,7 +77,8 @@ private theorem five_cases (p : Fin 5 → Prop) :
     | 4 => exact e
     | _ + 5 => omega
 
-private theorem mini_diff (across : Coupling V) : ∀ j, (mini across j).1 ≠ (mini across j).2 := by
+/-- Each horizontal attachment in the crossing uses distinct slots. -/
+theorem mini_diff (across : Coupling V) : ∀ j, (mini across j).1 ≠ (mini across j).2 := by
   rw [five_cases]
   refine ⟨?_,?_,?_,?_,?_⟩ <;> intro eq <;> cases eq
 

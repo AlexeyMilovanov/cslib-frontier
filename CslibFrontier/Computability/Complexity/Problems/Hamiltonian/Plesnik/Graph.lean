@@ -95,7 +95,8 @@ private theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
   · rintro ⟨b, hb⟩
     exact List.mem_map.mpr ⟨((u, b), v), (mem_arcs _ _ _ _).mpr hb, rfl⟩
 
-private theorem mem_listed_vertex {g : SlotGraph (Fin k)} {v : Nat} :
+/-- The listed vertices are exactly the labels below the size of the slot graph. -/
+theorem mem_listed_vertex {g : SlotGraph (Fin k)} {v : Nat} :
     v ∈ (listed g).vertices ↔ v < k := by
   constructor
   · rintro h
@@ -164,7 +165,7 @@ private theorem listed_mem_iff (g : SlotGraph (Fin k)) :
       simpa only [List.map_append, List.map_cons, List.map_nil] using hm
 
 /-- The directed graph of the routed construction, with ordinal vertex labels. -/
-def directedGraph (F : Formula n) : Graph := listed (numberedGraph F)
+@[expose] def directedGraph (F : Formula n) : Graph := listed (numberedGraph F)
 
 /-- Emitting the routed graph's numbered destination rows gives the reduction's graph. -/
 theorem emitGraph_numberedGraph (F : Formula n) :

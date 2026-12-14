@@ -45,6 +45,12 @@ instance expandedDecidable (n : Nat) (V : Type) [DecidableEq V] : DecidableEq (e
 @[expose] def liftPair : Coupling V → Coupling (Sum V (Fin 8))
   | ((u, a), (v, b)) => ((.inl u, a), (.inl v, b))
 
+/-- Lifting a coupling preserves distinctness of its two slot tags. -/
+theorem liftPair_ne {c : Coupling V} (h : c.1 ≠ c.2) :
+    (liftPair c).1 ≠ (liftPair c).2 := by
+  rcases c with ⟨⟨u, a⟩, ⟨v, b⟩⟩
+  simpa only [liftPair, ne_eq, Prod.mk.injEq, Sum.inl.injEq] using h
+
 /-- Attach named XOR couplings in the specified order. Repetitions of the
     same named slot in different couplings are allowed. The corresponding
     entry slot remains available at its original outside vertex. -/
@@ -71,10 +77,7 @@ theorem wireAll_fixed_iff {V : Type} [DecidableEq V] (g : SlotGraph V)
   | n + 1 =>
     let rest := fun i : Fin n => liftPair (couple i.succ)
     let g' := g.xor (couple 0).1 (couple 0).2
-    have diff (i : Fin n) : (rest i).1 ≠ (rest i).2 := by
-      intro e
-      have es := congrArg (Prod.snd : Tag (Sum V (Fin 8)) → Bool) e
-      exact different i.succ (Prod.ext (Sum.inl.inj (congrArg Prod.fst e)) es)
+    have diff (i : Fin n) : (rest i).1 ≠ (rest i).2 := liftPair_ne (different i.succ)
     have ih (p' : Sum V (Fin 8) → Bool) := wireAll_fixed_iff g' n rest diff p'
     constructor
     · rintro ⟨out, h, keep⟩

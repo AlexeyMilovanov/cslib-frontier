@@ -89,7 +89,8 @@ theorem install_fixed [DecidableEq V] (g : SlotGraph V) (op : Patch V) (valid : 
       exact ⟨Sum.elim p tail, used, fun _ => rfl⟩
   | crossing a b => exact crossed_fixed_iff g a b valid p
 
-private theorem map_valid (f : V → W) (inj : ∀ {a b}, f a = f b → a = b) (op : Patch V) (v :
+/-- Injectively relabelling a patch preserves distinctness of its primary slots. -/
+theorem map_valid (f : V → W) (inj : ∀ {a b}, f a = f b → a = b) (op : Patch V) (v :
   op.Valid) :
     (op.map f).Valid := by
   cases op <;> intro same <;> apply v
