@@ -8709,6 +8709,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshFamily
 public import CslibFrontier.GameTheory.ResourceAllocation.DivisibleVCG
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT.Tractable
