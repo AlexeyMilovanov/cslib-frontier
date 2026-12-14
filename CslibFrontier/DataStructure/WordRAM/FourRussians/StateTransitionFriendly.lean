@@ -44,6 +44,13 @@ constructs a concrete resizable popcount-stack witness using `popcountFamily`.
   implementations.
 * `Cslib.DataStructure.WordRAM.FourRussians.popcountStackResizable`: concrete end-to-end witness
   compiling `popcountStackSpec` to `Basis.standard`.
+
+## Implementation notes
+
+* `wrapRSubroutineFullWord`, `wrapRSubroutineFullWordReloc`,
+  `wrapRSubroutineFullWord_initParams_ne_baseReg`, `exists_fw_ctx`, `fw_lift_par`,
+  `fw_initPrefix_demonicExec`, and `space_logWidth_bounds` expose the shared full-word (`L = w`)
+  wrapper and initialization-prefix plumbing for downstream resizable elimination modules.
 -/
 
 public section
@@ -60,7 +67,7 @@ section Friendly
 
 /-- Factor `bound_of_logWidth` for `(extra L, build L)` in the friendly `L ≤ logWidth Cw M`
 specializations. -/
-private theorem space_logWidth_bounds {Cw C₀ : ℕ} {extra build : ℕ → ℕ} {δ : ℝ} (hδ : 0 < δ)
+theorem space_logWidth_bounds {Cw C₀ : ℕ} {extra build : ℕ → ℕ} {δ : ℝ} (hδ : 0 < δ)
     (hbd : ∀ L : ℕ, ((extra L : ℕ) : ℝ) ≤ (C₀ : ℝ) * (1 + 2 ^ (min δ 1 / (max Cw 1 : ℕ) * L)) ∧
       ((build L : ℕ) : ℝ) ≤ (C₀ : ℝ) * (1 + 2 ^ (min δ 1 / (max Cw 1 : ℕ) * L)))
     {L M : ℕ} (hL : L ≤ logWidth Cw M) :
@@ -213,7 +220,9 @@ theorem elimFriendly_space_resizableRandStateTransition_reloc_zero (F : MixedOpF
     fun L => (hbd 0 L).1, space_logWidth_bounds hδ fun L => by
       simpa only [Nat.mul_zero, pow_zero] using (hbd 0 L).2, helim⟩
 
-private def wrapRSubroutineFullWord {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
+/-- Full-word (`Lc = 0`, `Lf = w`) wrapped unshifted `SubroutineCode` prepending
+`initFullWordParamsCode` and `wrapRInitPrefixBody`. -/
+@[expose] def wrapRSubroutineFullWord {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
     (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
@@ -233,7 +242,9 @@ private def wrapRSubroutineFullWord {F : MixedOpFamily} {qTab nScr r_ds k_init :
     (compileMixedRCode hmS emitOp P.initCode)
   code := compileMixedRCode hmS emitOp P.code
 
-private def wrapRSubroutineFullWordReloc {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
+/-- Zero-base relocated full-word (`Lc = 0`, `Lf = w`) wrapped `SubroutineCode` lowering mixed
+operations via `compileMixedRCodeReloc`. -/
+@[expose] def wrapRSubroutineFullWordReloc {F : MixedOpFamily} {qTab nScr r_ds k_init : ℕ}
     (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr) (hm1 : 1 ≤ mScr)
     (hmS : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
@@ -246,7 +257,8 @@ private def wrapRSubroutineFullWordReloc {F : MixedOpFamily} {qTab nScr r_ds k_i
       (compileMixedRCodeReloc hmS hm1 emitOp P.initCode)
     code := compileMixedRCodeReloc hmS hm1 emitOp P.code }
 
-private theorem wrapRSubroutineFullWord_initParams_ne_baseReg {F : MixedOpFamily}
+/-- Full-word wrapped initialization parameter registers are disjoint from `baseReg`. -/
+theorem wrapRSubroutineFullWord_initParams_ne_baseReg {F : MixedOpFamily}
     {qTab nScr r_ds k_init : ℕ} (B : BankSpec qTab) (mScr : ℕ) (hmB : B.buildScr ≤ mScr)
     (hmS : nScr ≤ mScr) (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') →
       Fin (F.qCompat + F.qFriendly) → Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') →
@@ -260,7 +272,8 @@ private theorem wrapRSubroutineFullWord_initParams_ne_baseReg {F : MixedOpFamily
     rw [Fin.val_castAdd]
     omega)
 
-private theorem exists_fw_ctx (F : MixedOpFamily)
+/-- Full-word (`L = w`) lowering witness and `logWidth` overhead bounds from `FullWordFriendly`. -/
+theorem exists_fw_ctx (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (qTab nScr K₀ w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ 1 w₀)
       (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : 1 ≤ mScr) (_ : nScr ≤ mScr),
@@ -282,7 +295,8 @@ private theorem exists_fw_ctx (F : MixedOpFamily)
   · obtain ⟨hw0, hw0B, hprog⟩ := hpar ((le_max_right _ _).trans hwm)
     exact ⟨max_le ((le_max_left _ _).trans hwm) hw0, hw0B, hprog⟩
 
-private theorem fw_lift_par {F : MixedOpFamily} {qTab nScr K₀ w₀ wMin w : ℕ}
+/-- Augment `exists_fw_ctx`'s word-width consequences with `Fits w w`. -/
+theorem fw_lift_par {F : MixedOpFamily} {qTab nScr K₀ w₀ wMin w : ℕ}
     {L : MixedSubLower F qTab nScr K₀ 1 w₀}
     (hpar : max (1 * w) wMin ≤ w →
       max (1 * w) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w) :
@@ -290,7 +304,9 @@ private theorem fw_lift_par {F : MixedOpFamily} {qTab nScr K₀ w₀ wMin w : �
       max (1 * w) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w w :=
   fun h => ⟨(hpar h).1, (hpar h).2.1, (hpar h).2.2, Nat.lt_two_pow_self⟩
 
-private theorem fw_initPrefix_demonicExec {F : MixedOpFamily} {qTab nScr K₀ w₀ r_ds mScr wMin
+/-- Execute the full-word parameter setup (`initFullWordParamsCode`) followed by
+`wrapRInitPrefixBody`, establishing table representation and auxiliary registers. -/
+theorem fw_initPrefix_demonicExec {F : MixedOpFamily} {qTab nScr K₀ w₀ r_ds mScr wMin
     w base L_peak : ℕ} (L : MixedSubLower F qTab nScr K₀ 1 w₀) (hmB : L.B.buildScr ≤ mScr)
     (hpar : max (1 * w) wMin ≤ w →
       max (1 * w) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧ ∀ t, (L.B.prog t).length ≤ 2 ^ w)
