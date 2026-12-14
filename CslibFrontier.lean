@@ -2064,6 +2064,7 @@ public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzU
 public import CslibFrontier.Probability.KLocality.CubicProduct
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
 public import CslibFrontier.GameTheory.PredictionMarket.QSR
+public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedSum
 public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing.Operation
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 public import CslibFrontier.Computability.PolyTime.CSP.OneHotOrder
@@ -3446,6 +3447,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.De
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.GaussianDecoupling
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Unsymmetrize
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 public import CslibFrontier.Languages.SQL.Expr
 public import CslibFrontier.Computability.Streaming.FrequencyMomentLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition

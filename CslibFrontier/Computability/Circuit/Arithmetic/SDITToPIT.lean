@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.PIT
 public import CslibFrontier.Computability.Circuit.Arithmetic.SDIT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 public import CslibFrontier.Computability.Complexity.Reduction
+import CslibFrontier.Computability.Circuit.Arithmetic.BalancedSum
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
@@ -1008,66 +1009,15 @@ private theorem computableInPolyTime_code_sditTermCircuit {α : Type} {enc : α 
 /-- Balanced-addition circuit summing the linear terms of `A` at cell `(row, col)`. -/
 private def sditEntryCircuit (A : SymbolicLinearMatrix) (row col : ℕ) :
     Circuit (arithSignature ℚ) A.vars.length 1 :=
-  Circuit.balanced
-    (Circuit.oneGate (σ := arithSignature ℚ) ArithOp.add _root_.id)
-    (Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0)
-    (A.terms.map fun t =>
-      if t.row = row ∧ t.col = col then
-        sditTermCircuit A.vars.length (A.vars.idxOf t.var) (t.coeff : ℚ)
-      else
-        Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0)
-
-private instance {σ : Type*} :
-    Std.Associative (· + · : MvPolynomial σ ℚ → MvPolynomial σ ℚ → _) :=
-  ⟨add_assoc⟩
-
-private instance {σ : Type*} :
-    Std.LawfulIdentity (· + · : MvPolynomial σ ℚ → MvPolynomial σ ℚ → _) 0 where
-  left_id := zero_add
-  right_id := add_zero
-
-private theorem foldr_add_eq_sum {σ : Type*} (l : List (MvPolynomial σ ℚ)) :
-    l.foldr (· + ·) 0 = l.sum := by
-  induction l with
-  | nil => rfl
-  | cons p ps ih => simp [ih]
+  sumCircuit (A.terms.map fun t =>
+    if t.row = row ∧ t.col = col then
+      sditTermCircuit A.vars.length (A.vars.idxOf t.var) (t.coeff : ℚ)
+    else
+      Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0)
 
 private theorem polynomial_sditEntryCircuit (A : SymbolicLinearMatrix) (i j : Fin A.dim) :
     (sditEntryCircuit A i.val j.val).polynomial 0 = A.toRatFinMatrix i j := by
-  dsimp only [sditEntryCircuit, Circuit.polynomial]
-  let I := arithInterpretationWith ℚ (C : ℚ → MvPolynomial (Fin A.vars.length) ℚ)
-  let addG := Circuit.oneGate (σ := arithSignature ℚ) ArithOp.add _root_.id
-  let zeroG :=
-    Circuit.oneGate (σ := arithSignature ℚ) (n := A.vars.length) (ArithOp.const 0) Fin.elim0
-  have heval := congrFun (Circuit.eval_balanced I addG zeroG
-    (A.terms.map fun t =>
-      if t.row = i.val ∧ t.col = j.val then
-        sditTermCircuit A.vars.length (A.vars.idxOf t.var) (t.coeff : ℚ)
-      else zeroG)
-    X) 0
-  rw [heval]
-  have hop_add (u v : Fin 1 → MvPolynomial (Fin A.vars.length) ℚ) :
-      addG.eval I (Fin.append u v) 0 = u 0 + v 0 := by
-    dsimp only [addG, I]
-    simp only [Circuit.eval_oneGate, arithInterpretationWith_add, id_eq]
-    rw [show (0 : Fin 2) = Fin.castAdd 1 (0 : Fin 1) from rfl,
-      show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl,
-      Fin.append_left, Fin.append_right]
-  have hhom := List.balancedFold_hom (fun f : Fin 1 → MvPolynomial (Fin A.vars.length) ℚ => f 0)
-    (op := fun u v => addG.eval I (Fin.append u v))
-    (e := zeroG.eval I X)
-    (f := fun c => c.eval I X)
-    (op' := (· + ·))
-    hop_add
-    (A.terms.map fun t =>
-      if t.row = i.val ∧ t.col = j.val then
-        sditTermCircuit A.vars.length (A.vars.idxOf t.var) (t.coeff : ℚ)
-      else zeroG)
-  rw [hhom]
-  have he0 : zeroG.eval I X 0 = 0 := by
-    dsimp only [zeroG, I]
-    simp
-  rw [he0, List.balancedFold_eq_foldr, foldr_add_eq_sum, List.map_map]
+  rw [sditEntryCircuit, polynomial_sumCircuit, List.map_map]
   simp only [SymbolicLinearMatrix.toRatFinMatrix, Matrix.of_apply]
   refine congrArg List.sum (List.map_congr_left fun t _ => ?_)
   dsimp only [Function.comp_apply]
@@ -1075,7 +1025,7 @@ private theorem polynomial_sditEntryCircuit (A : SymbolicLinearMatrix) (i j : Fi
   · rw [ite_eq_left hrc, ite_eq_left hrc]
     exact polynomial_sditTermCircuit A.vars.length (A.vars.idxOf t.var) (t.coeff : ℚ)
   · rw [ite_eq_right hrc, ite_eq_right hrc]
-    exact he0
+    simp [Circuit.polynomial]
 
 private theorem computableInPolyTime_code_zeroGate {α : Type} {enc : α ↪ List Bool}
     {m : α → ℕ} (hm : ComputableInPolyTime m enc encNat) :
