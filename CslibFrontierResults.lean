@@ -396,6 +396,7 @@ import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.Pfaffian
 import CslibFrontierResults.Entries.InvertingOntoFunctionsOnto
 import CslibFrontierResults.Entries.ExtractorRTBounds
+import CslibFrontierResults.Entries.MarkovCanonicalPaths
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.WeightedRichardsonPRG
 import CslibFrontierResults.Entries.MatrixBernstein

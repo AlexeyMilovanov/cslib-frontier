@@ -472,7 +472,9 @@ theorem IsReversible.dirichletForm_le_two_mul {P : MarkovChain S} {π : PMF S}
 
 /-! ### Spectral contraction `λ_*`, absolute spectral gap `γ_*`, and spectral gap `γ` -/
 
-private theorem nonempty_meanZeroPos_of_support_nontrivial {π : PMF S}
+/-- A finite distribution with nontrivial support admits a `π`-mean-zero function of positive
+`ℓ²(π)` second moment. -/
+theorem nonempty_meanZeroPos_of_support_nontrivial {π : PMF S}
     (hπ : π.support.Nontrivial) :
     Nonempty {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
   classical

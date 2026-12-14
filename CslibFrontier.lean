@@ -14829,6 +14829,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedStat
 public import CslibFrontier.Probability.HashFamily.Collisions
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep
 public import CslibFrontier.DataStructure.BTree.Comparisons.Range
+public import CslibFrontier.Probability.MarkovChain.CanonicalPaths
 public import CslibFrontier.Probability.IID.Birthday
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree.Cell
