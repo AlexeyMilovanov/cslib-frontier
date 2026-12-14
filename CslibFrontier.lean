@@ -7995,6 +7995,7 @@ public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import CslibFrontier.Computability.WordRAM.MemoryWindow
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Model
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotCorrection
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerSlots
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Entry
 public import CslibFrontier.MachineLearning.Boosting.Margin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
