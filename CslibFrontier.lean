@@ -1168,6 +1168,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
 public import CslibFrontier.Crypto.Computational.GPVIBE.IBEEager
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Occurrences
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshPhysicalSlots
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Table
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
