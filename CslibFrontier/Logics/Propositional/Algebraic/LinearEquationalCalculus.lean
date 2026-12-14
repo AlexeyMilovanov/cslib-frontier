@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
+public import CslibFrontier.Logics.Propositional.LinearEquationalCalculus
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.ResLin
@@ -22,6 +23,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
+import CslibFrontier.Logics.Propositional.LinearEquationalCalculus.Interpolation
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 import CslibFrontier.Logics.Propositional.Resolution.SemanticDerivation
 import Mathlib.Algebra.BigOperators.Fin
@@ -60,28 +62,31 @@ This module closes the remaining feasible-interpolation clients of
      at most `1` shared literal, `⌈log₂ (n + 1)⌉` bits in general), and derives general,
      `𝒜`-positive monotone, and `ℬ`-negative monotone feasible interpolation directly through
      `SemanticDerivation.lean`.
-3. **Linear Equational Calculus (`LEC`) and Bounded Multi-Variable Width `Res(lin_R)` Feasible
-   Interpolation ([Krajíček][Krajicek1997]) over `ℤ`, `ℚ`, and finite rings `ZMod p`:**
-   - Reuses the library's canonical `ResLin.LinEq`, `ResLin.LinClause`, and `ResLin.IsProof`
-     (`CslibFrontier/Logics/Propositional/Resolution/ResLin.lean`) with zero duplicate equation
-     or clause proof-system definitions.
-   - Formalizes pure single-equation Gaussian Linear Equational Calculus `LEC.IsEqProof` (`hyp`,
-     `add`, `smul` on `ResLin.LinEq V R`, refuting when `ResLin.LinEq.ofConst 1 ∈ ls`) and proves
-     soundness and translation to `IsSemanticRefutation`, together with
-     `ResLin.IsProof.isSemanticRefutation` for the complete 2-premise disjunctive system
-     `ResLin.IsProof`.
+3. **Linear Equational Calculus (`LEC`) over `ℤ`/`ℚ` and Bounded Multi-Variable Width `Res(lin_R)`
+   Feasible Interpolation ([Krajíček][Krajicek1997]) over `ℤ`, `ℚ`, and finite rings `ZMod p`:**
+   - Reuses the library's canonical single-equation linear equational calculus
+     `LinearEquation` and `LinearEquationalCalculus.rules`
+     (`CslibFrontier/Logics/Propositional/LinearEquationalCalculus.lean`), whose finite-semiring
+     feasible interpolation ([Krajíček, Theorem 6.3][Krajicek1997]) is proved in
+     `CslibFrontier/Logics/Propositional/LinearEquationalCalculus/Interpolation.lean`, together
+     with the canonical disjunctive system `ResLin.LinEq`, `ResLin.LinClause`, and `ResLin.IsProof`
+     (`CslibFrontier/Logics/Propositional/Resolution/ResLin.lean`).
+   - Extends canonical `LinearEquationalCalculus` (`LineProof (LinearEquationalCalculus.rules R V)`)
+     to bounded-weight `ℤ` and cleared-integer-weight `ℚ` refutations
+     (`LinearEquationalCalculus.exists_circuit_int`,
+     `LinearEquationalCalculus.exists_circuit_rat`), and translates `ResLin.IsProof` into
+     `IsSemanticRefutation` (`ResLin.IsProof.isSemanticRefutation`).
    - Splits each `ResLin.LinClause C` into single-variable/constant equations
      (`e.coeff.support.card ≤ 1`, whose `MemRight`/`MemLeft` disjunction costs at most `1` bit from
      the sender regardless of how many literals appear in `C`) and multi-variable linear equations
      (`C_lin := C.filter fun e => 2 ≤ e.coeff.support.card`), proving exact communication bounds:
-     * Over any finite ring `R` (in particular `ZMod p`, `p ≥ 2`): `⌈log₂ |R|⌉ + 1` bits per
-       equation (`C_lin.card · ⌈log₂ |R|⌉ + 2` for a linear clause `C`) and
-       `⌈log₂ n⌉ · (⌈log₂ |R|⌉ + 1)` bits for binary search on `≠` over `Fin n`.
-     * Over `ℤ` (coefficients `|a_v| ≤ M` on multi-variable equations) and `ℚ` (cleared integer
-       coefficients `|a_v| ≤ M` on multi-variable equations): `⌈log₂ (2 M |Y| + 1)⌉ + 1` bits per
-       equation (`C_lin.card · ⌈log₂ (2 M |Y| + 1)⌉ + 2` for a linear clause `C`) and
-       `⌈log₂ n⌉ · (⌈log₂ (2 M₀ n + 1)⌉ + 1)` bits for binary search.
-   - Proves feasible interpolation for pure `LEC.IsEqProof` over `ZMod p`, `ℤ`, and `ℚ`, and
+     * Over any finite ring `R` (in particular `ZMod p`, `p ≥ 2`):
+       `C_lin.card · ⌈log₂ |R|⌉ + 2` bits for a linear clause `C`.
+     * Over `ℤ` (coefficients `|a_v| ≤ M`) and `ℚ` (cleared integer coefficients `|a_v| ≤ M`):
+       `⌈log₂ (2 M |Y| + 1)⌉ + 1` bits per single `LinearEquation`
+       (`C_lin.card · ⌈log₂ (2 M |Y| + 1)⌉ + 2` for a linear clause `C`) and
+       `⌈log₂ n⌉ · (⌈log₂ (2 M₀ n + 1)⌉ + 1)` bits for binary search on `≠` over `Fin n`.
+   - Proves feasible interpolation for canonical `LinearEquationalCalculus` over `ℤ` and `ℚ`, and
      general plus monotone (`𝒜`-side & `ℬ`-side) feasible interpolation for `ResLin.IsProof`
      (and arbitrary 2-premise semantic refutations whose lines are `ResLin.LinClause`s over
      `ZMod p`).
@@ -100,19 +105,22 @@ This module closes the remaining feasible-interpolation clients of
 
 ## Scope and citation note
 
-Pure single-equation `LEC` (`LEC.IsEqProof`, single `ResLin.LinEq` lines) admits non-monotone
-feasible interpolation over `ZMod p`, `ℤ`, and `ℚ`; because a single equality `c + ∑ a_i x_i = 0`
-with `a_i ≠ 0` is never upward-closed in `x_i`, monotone feasible interpolation and exponential
-`CNF.cliqueColoring` lower bounds apply to disjunctive / semantic linear-equation refutations of
-CNFs (`ResLin.IsProof` or 2-premise semantic derivations with
+Pure single-equation `LEC` (`LineProof (LinearEquationalCalculus.rules R V)`) admits non-monotone
+feasible interpolation over finite semirings
+(`CslibFrontier/Logics/Propositional/LinearEquationalCalculus/Interpolation.lean`,
+[Krajíček, Theorem 6.3][Krajicek1997]) and, with bounded integer or cleared-integer weights, over
+`ℤ` and `ℚ` (`LinearEquationalCalculus.exists_circuit_int`,
+`LinearEquationalCalculus.exists_circuit_rat`, following the remark after Theorem 6.3); because a
+single equality `∑ a_i x_i = b` with `a_i ≠ 0` is never upward-closed in `x_i`, monotone feasible
+interpolation and exponential `CNF.cliqueColoring` lower bounds apply to disjunctive / semantic
+linear-equation refutations of CNFs (`ResLin.IsProof` or 2-premise semantic derivations with
 `(C.filter fun e => 2 ≤ e.coeff.support.card).card ≤ d`) whose initial clauses have positive-only
 (`𝒜`) or negative-only (`ℬ`) shared occurrences, in the bounded multi-variable width and
 bounded-coefficient (or bounded-modulus) regime `4 * t + 2 < ⌊n^{1/4}⌋ / 2`. Theorem-level
-locators verified in this library (`Definition 4.3`, `Theorem 5.1`, `Theorem 6.1`, `Theorem 6.4`,
-`Section 7`, `Corollary 7.3`) follow `SemanticDerivation.lean` and
-`CslibFrontier/Logics/Propositional/CuttingPlanes/Interpolation.lean`; for the linear equational
-calculus sections of `[Krajicek1997]`, only the paper citation is given since theorem-level
-locators were not directly consulted.
+locators verified in this library (`Definition 4.3`, `Theorem 5.1`, `Theorem 6.1`, `Theorem 6.3`,
+`Theorem 6.4`, `Section 7`, `Corollary 7.3`) follow `SemanticDerivation.lean`,
+`CslibFrontier/Logics/Propositional/LinearEquationalCalculus/Interpolation.lean`, and
+`CslibFrontier/Logics/Propositional/CuttingPlanes/Interpolation.lean`.
 
 ## Main definitions
 
@@ -121,8 +129,6 @@ locators were not directly consulted.
   monotone communication complexity `MCC_V` [Krajíček, Definition 4.3][Krajicek1997].
 * `Cslib.Logic.PL.ResLin.LinEq.relabel`, `Cslib.Logic.PL.ResLin.LinEq.HasClearedWeight`: variable
   relabelling and cleared-integer-weight predicate on `ResLin.LinEq`.
-* `Cslib.Logic.PL.LEC.IsEqProof`: pure single-equation linear equational calculus (`hyp`, `add`,
-  `smul`) over `[CommRing R]` on `ResLin.LinEq V R`.
 
 ## Main results
 
@@ -137,9 +143,9 @@ locators were not directly consulted.
   `Cslib.Logic.PL.CNF.IsProof.exists_monotone_circuit_of_positive_via_semanticDerivation`,
   `Cslib.Logic.PL.CNF.IsProof.exists_monotone_circuit_of_negative_via_semanticDerivation`:
   Krajíček Theorem 6.1 Resolution feasible interpolation via `SemanticDerivation.lean`.
-* `Cslib.Logic.PL.LEC.IsEqProof.exists_circuit_of_fintype`,
-  `Cslib.Logic.PL.LEC.IsEqProof.exists_circuit_int`,
-  `Cslib.Logic.PL.LEC.IsEqProof.exists_circuit_rat`: feasible interpolation for pure `LEC`.
+* `Cslib.Logic.PL.LinearEquationalCalculus.exists_circuit_int`,
+  `Cslib.Logic.PL.LinearEquationalCalculus.exists_circuit_rat`: bounded-weight feasible
+  interpolation for canonical `LinearEquationalCalculus` over `ℤ` and `ℚ`.
 * `Cslib.Logic.PL.ResLin.IsProof.exists_circuit_of_fintype`,
   `Cslib.Logic.PL.ResLin.IsProof.exists_monotone_circuit_of_fintype`,
   `Cslib.Logic.PL.ResLin.IsProof.exists_monotone_circuit_right_of_fintype`,
@@ -1002,10 +1008,6 @@ theorem eval_eq_sum [Fintype V] [CommRing R] (σ : V → Bool) (e : LinEq V R) :
   congr 1
   refine Finset.sum_congr rfl fun v _ => by cases σ v <;> simp
 
-private theorem not_holds_ofConst_one [Semiring R] [Nontrivial R] (σ : V → Bool) :
-    ¬ (ofConst (1 : R) : LinEq V R).Holds σ := by
-  simp [Holds, eval_ofConst]
-
 /-- A rational linear equation `e : LinEq V ℚ` has **cleared integer weight at most `M`** on a
 predicate `P : V → Prop` if there exists an integer equation `eZ : LinEq V ℤ` with the exact same
 Boolean solution set and `|eZ.coeff v| ≤ M` for all `v` with `P v`. -/
@@ -1013,19 +1015,20 @@ Boolean solution set and `|eZ.coeff v| ≤ M` for all `v` with `P v`. -/
   ∃ eZ : LinEq V ℤ, (∀ σ, eZ.Holds σ ↔ e.Holds σ) ∧ ∀ v, P v → |eZ.coeff v| ≤ M
 
 /-- Clearing denominators of `e : LinEq V ℚ` by a common positive multiple `D` of all coefficient
-and constant denominators yields an exact integer equation `eZ : LinEq V ℤ` with the same Boolean
-solution set. -/
+denominators yields an exact integer equation `eZ : LinEq V ℤ` with the same Boolean solution set
+and `|eZ.coeff v| ≤ M` on `P` (using `ofConst 1` when `¬ e.const.den ∣ D`, in which case `e` has
+no 0/1 solutions). -/
 theorem hasClearedWeight_of_den_dvd (e : LinEq V ℚ) {D M : ℕ} (hD : 0 < D)
     {P : V → Prop}
-    (hden_c : ∀ v, (e.coeff v).den ∣ D) (hden_r : e.const.den ∣ D)
+    (hden_c : ∀ v, (e.coeff v).den ∣ D)
     (hbd : ∀ v, P v → (D : ℚ) * |e.coeff v| ≤ M) :
     e.HasClearedWeight P M := by
   let scale : ℚ → ℤ := fun q => q.num * (D / q.den : ℕ)
+  have hq_eq : ∀ q : ℚ, (q.den : ℚ) * q = q.num := fun q => by
+    have h : (q.den : ℚ) * ((q.num : ℚ) / q.den) = q.num :=
+      mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr q.den_nz)
+    rwa [Rat.num_div_den] at h
   have hscale : ∀ q : ℚ, q.den ∣ D → (scale q : ℚ) = (D : ℚ) * q := fun q hq => by
-    have hd : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-    have hq_eq : (q.den : ℚ) * q = q.num := by
-      conv_lhs => arg 2; rw [← Rat.num_div_den q]
-      exact mul_div_cancel₀ _ hd
     have hD_eq : (D : ℚ) = (q.den : ℚ) * ((D / q.den : ℕ) : ℚ) := by
       exact_mod_cast (Nat.mul_div_cancel' hq).symm
     calc (scale q : ℚ) = (q.num : ℚ) * ((D / q.den : ℕ) : ℚ) := by
@@ -1033,24 +1036,43 @@ theorem hasClearedWeight_of_den_dvd (e : LinEq V ℚ) {D M : ℕ} (hD : 0 < D)
       _ = ((q.den : ℚ) * q) * ((D / q.den : ℕ) : ℚ) := by rw [hq_eq]
       _ = (q.den : ℚ) * ((D / q.den : ℕ) : ℚ) * q := by ring
       _ = (D : ℚ) * q := by rw [← hD_eq]
-  let eZ : LinEq V ℤ := ⟨e.coeff.mapRange scale (by simp [scale]), scale e.const⟩
-  refine ⟨eZ, fun σ => ?_, fun v hv => ?_⟩
-  · have hDne : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
-    have heval : (Int.cast (eZ.eval σ) : ℚ) = (D : ℚ) * e.eval σ := by
-      simp only [LinEq.eval, eZ, Int.cast_add, mul_add, hscale e.const hden_r]
-      rw [Finsupp.sum_mapRange_index (by simp), Finsupp.sum, Finsupp.sum, Int.cast_sum,
-        Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun v _ => ?_
-      cases σ v <;> simp [hscale _ (hden_c v)]
-    simp only [LinEq.Holds]
-    rw [← @Int.cast_eq_zero ℚ, heval, mul_eq_zero]
-    exact ⟨fun h => h.resolve_left hDne, Or.inr⟩
-  · have hQ : (|eZ.coeff v| : ℚ) ≤ (M : ℚ) := by
-      rw [show (|eZ.coeff v| : ℚ) = |(eZ.coeff v : ℚ)| by exact_mod_cast (Int.cast_abs ..).symm]
-      simpa only [eZ, Finsupp.mapRange_apply, hscale _ (hden_c v), abs_mul,
-        abs_of_nonneg (Nat.cast_nonneg (α := ℚ) D)] using hbd v hv
-    exact_mod_cast hQ
+  let coeffZ : V →₀ ℤ := e.coeff.mapRange scale (by simp [scale])
+  have hsum (σ : V → Bool) :
+      ((coeffZ.sum fun v a => if σ v then a else 0 : ℤ) : ℚ) =
+        (D : ℚ) * e.coeff.sum (fun v a => if σ v then a else 0) := by
+    rw [Finsupp.sum_mapRange_index (by simp), Finsupp.sum, Finsupp.sum, Int.cast_sum,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun v _ => ?_
+    cases σ v <;> simp [hscale _ (hden_c v)]
+  by_cases hden_r : e.const.den ∣ D
+  · refine ⟨⟨coeffZ, scale e.const⟩, fun σ => ?_, fun v hv => ?_⟩
+    · have hDne : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
+      have heval : (((⟨coeffZ, scale e.const⟩ : LinEq V ℤ).eval σ : ℤ) : ℚ) =
+          (D : ℚ) * e.eval σ := by
+        simp only [LinEq.eval, Int.cast_add, mul_add, hscale e.const hden_r, hsum σ]
+      simp only [LinEq.Holds]
+      rw [← @Int.cast_eq_zero ℚ, heval, mul_eq_zero]
+      exact ⟨fun h => h.resolve_left hDne, Or.inr⟩
+    · have hQ : (|coeffZ v| : ℚ) ≤ (M : ℚ) := by
+        rw [show (|coeffZ v| : ℚ) = |(coeffZ v : ℚ)| by exact_mod_cast (Int.cast_abs ..).symm]
+        simpa only [coeffZ, Finsupp.mapRange_apply, hscale _ (hden_c v), abs_mul,
+          abs_of_nonneg (Nat.cast_nonneg (α := ℚ) D)] using hbd v hv
+      exact_mod_cast hQ
+  · refine ⟨ofConst 1, fun σ => iff_of_false (by simp [Holds]) fun hH => hden_r ?_,
+      fun _ _ => by simp [ofConst]⟩
+    set s : ℤ := -(coeffZ.sum fun v a => if σ v then a else 0)
+    have hmul : (D : ℚ) * e.const = (s : ℚ) := by
+      have h0 : (D : ℚ) * e.eval σ = 0 := by rw [hH, mul_zero]
+      simp only [LinEq.eval, mul_add, ← hsum σ] at h0
+      simpa only [s, Int.cast_neg] using eq_neg_of_add_eq_zero_left h0
+    have hint : (D : ℤ) * e.const.num = s * (e.const.den : ℤ) := by
+      have hrat : ((D : ℤ) * e.const.num : ℚ) = (s * (e.const.den : ℤ) : ℚ) := by
+        push_cast
+        rw [← hq_eq e.const, mul_left_comm, hmul, mul_comm]
+      exact_mod_cast hrat
+    have hnat : D * e.const.num.natAbs = s.natAbs * e.const.den := by
+      simpa only [Int.natAbs_mul, Int.natAbs_natCast] using congrArg Int.natAbs hint
+    exact e.const.reduced.symm.dvd_of_dvd_mul_right ⟨s.natAbs, hnat.trans (mul_comm _ _)⟩
 
 end LinEq
 
@@ -1077,23 +1099,7 @@ theorem IsProof.isSemanticRefutation {X Y Z R : Type*} [DecidableEq X] [Decidabl
   · exact Or.inr ⟨_, ⟨c₀, hc₀, rfl⟩, Set.ext fun σ => by
       simp [holds_clauseToLinClause_iff, Clause.eval_relabel, rightCylinder]⟩
 
-/-! #### Communication complexity of `ResLin.LinEq` and `ResLin.LinClause` (`ZMod p`, `ℤ`, `ℚ`) -/
-
-/-- Binary search for a coordinate where two `R`-valued sums differ (`[AddCommMonoid R]`), taking
-`⌈log₂ |l|⌉ · c` bits when comparing sublist sums takes `c` bits. -/
-private theorem exists_search_ne {X Y ι R : Type*} [AddCommMonoid R] (f : X → ι → R)
-    (g : Y → ι → R) (L c : ℕ)
-    (hcmp : ∀ l : List ι, l.length ≤ L → ∃ p : Protocol X Y Bool, p.depth ≤ c ∧
-      ∀ x y, p.run x y = true ↔ (l.map (g y)).sum ≠ (l.map (f x)).sum)
-    (l : List ι) (hl : l.length ≤ L) :
-    ∃ p : Protocol X Y (Option ι), p.depth ≤ Nat.clog 2 l.length * c ∧
-      ∀ x y, (l.map (g y)).sum ≠ (l.map (f x)).sum → ∃ i ∈ p.run x y, g y i ≠ f x i := by
-  obtain ⟨p, hd, hp⟩ := Protocol.exists_search_append
-    (fun x y l => (l.map (g y)).sum ≠ (l.map (f x)).sum) (fun _ _ h => h rfl)
-    (fun x y l₁ l₂ h h₁ h₂ => h (by
-      simp only [List.map_append, List.sum_append]
-      rw [not_ne_iff.mp h₁, h₂])) L c hcmp l hl
-  exact ⟨p, hd, fun x y h => by simpa only [List.map_singleton, List.sum_singleton] using hp x y h⟩
+/-! #### Communication complexity of `ResLin.LinClause` (`ZMod p`, `ℤ`, `ℚ`) -/
 
 /-- Split `LinEq.Holds` across `Fin n ⊕ (Y ⊕ Z)`. -/
 private theorem linEq_holds_sum_elim_sum_elim_iff {n : ℕ} {Y Z R : Type*} [Fintype Y] [Fintype Z]
@@ -1106,92 +1112,6 @@ private theorem linEq_holds_sum_elim_sum_elim_iff {n : ℕ} {Y Z R : Type*} [Fin
   simp only [Sum.elim_inl, Sum.elim_inr]
   rw [← add_assoc, ← add_assoc]
   rfl
-
-/-- Split `LinEq.Holds` across `Fin n ⊕ Y`. -/
-private theorem linEq_holds_sum_elim_iff {n : ℕ} {Y R : Type*} [Fintype Y] [CommRing R]
-    (e : LinEq (Fin n ⊕ Y) R) (u : Fin n → Bool) (q : Y → Bool) :
-    e.Holds (Sum.elim u q) ↔
-      e.const + (∑ i : Fin n, e.coeff (.inl i) * (if u i then (1 : R) else 0)) +
-        (∑ y : Y, e.coeff (.inr y) * (if q y then (1 : R) else 0)) = 0 := by
-  rw [LinEq.Holds, LinEq.eval_eq_sum, Fintype.sum_sum_type]
-  simp only [Sum.elim_inl, Sum.elim_inr]
-  rw [← add_assoc]
-  rfl
-
-private theorem ecomplexity_memRight_linEq_le_finset {n : ℕ} {Y Z R : Type*} [Fintype Y] [Finite Z]
-    [CommRing R] (e : LinEq (Fin n ⊕ (Y ⊕ Z)) R) (S : Finset R)
-    (hS : ∀ q : Y → Bool,
-      (∑ y : Y, e.coeff (.inr (.inl y)) * (if q y then (1 : R) else 0)) ∈ S)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
-    Protocol.ecomplexity (Decides (MemRight {σ | e.Holds σ})) A B ≤
-      Nat.clog 2 S.card + 1 := by
-  classical
-  have := Fintype.ofFinite Z
-  have h := Protocol.ecomplexityFun_le_clog_card_finset_succ S
-    (fun a : (Fin n → Bool) × (Y → Bool) =>
-      ∑ y : Y, e.coeff (.inr (.inl y)) * (if a.2 y then (1 : R) else 0))
-    (fun a => hS a.2)
-    (fun w (b : (Fin n → Bool) × (Z → Bool)) => decide (
-      e.const + (∑ i : Fin n, e.coeff (.inl i) * (if b.1 i then (1 : R) else 0)) + w +
-        (∑ z : Z, e.coeff (.inr (.inr z)) * (if b.2 z then (1 : R) else 0)) = 0))
-  refine Protocol.ecomplexity_decides_le.trans (le_of_eq_of_le ?_ h)
-  congr 1 with a b : 2
-  simp only [MemRight, Set.mem_ofPred_eq, linEq_holds_sum_elim_sum_elim_iff]
-
-/-- **Deciding `MemRight` for a single `ResLin.LinEq` over a finite ring `R`** (e.g., `ZMod p`):
-`≤ ⌈log₂ |R|⌉ + 1` bits, independent of `n` and `|Y|`. -/
-theorem ecomplexity_memRight_linEq_le_card {n : ℕ} {Y Z R : Type*} [Finite Y] [Finite Z]
-    [CommRing R] [Fintype R] (e : LinEq (Fin n ⊕ (Y ⊕ Z)) R)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
-    Protocol.ecomplexity (Decides (MemRight {σ | e.Holds σ})) A B ≤
-      Nat.clog 2 (Fintype.card R) + 1 := by
-  have := Fintype.ofFinite Y
-  simpa only [Finset.card_univ] using
-    ecomplexity_memRight_linEq_le_finset e Finset.univ (fun _ => Finset.mem_univ _) A B
-
-private theorem ecomplexity_search_linEq_of_cmp {n c : ℕ} {Y Z R : Type*} [Finite Y] [CommRing R]
-    (e : LinEq (Fin n ⊕ Y) R)
-    (hcmp : ∀ l : List (Fin n), l.length ≤ n → ∃ p : Protocol
-      ((Fin n → Bool) × (Y → Bool)) ((Fin n → Bool) × (Z → Bool)) Bool,
-      p.depth ≤ c ∧ ∀ a b, p.run a b = true ↔
-        (l.map fun i => e.coeff (.inl i) * (if b.1 i then (1 : R) else 0)).sum ≠
-          (l.map fun i => e.coeff (.inl i) * (if a.1 i then (1 : R) else 0)).sum)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
-    Protocol.ecomplexity (Search {σ | e.Holds σ} DiffersAt) A B ≤ Nat.clog 2 n * c := by
-  have := Fintype.ofFinite Y
-  set f : (Fin n → Bool) × (Y → Bool) → Fin n → R :=
-    fun a i => e.coeff (.inl i) * (if a.1 i then (1 : R) else 0)
-  set g : (Fin n → Bool) × (Z → Bool) → Fin n → R :=
-    fun b i => e.coeff (.inl i) * (if b.1 i then (1 : R) else 0)
-  obtain ⟨p, hd, hp⟩ := exists_search_ne f g n _ hcmp (List.finRange n) (by simp)
-  rw [List.length_finRange] at hd
-  refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hd)
-  intro a _ b _ h1 h2
-  simp only [Set.mem_ofPred_eq, linEq_holds_sum_elim_iff] at h1 h2
-  have hne : ((List.finRange n).map (g b)).sum ≠ ((List.finRange n).map (f a)).sum := by
-    simp only [f, g, ← Fin.sum_univ_def]
-    intro heq; apply h2; rw [heq]; exact h1
-  obtain ⟨i, hi, hgi⟩ := hp a b hne
-  exact ⟨i, hi, fun heq => hgi (by simp [f, g, heq])⟩
-
-/-- **Binary search on a `ResLin.LinEq` over a finite ring `R`**:
-`≤ ⌈log₂ n⌉ · (⌈log₂ |R|⌉ + 1)` bits. -/
-theorem ecomplexity_search_linEq_le_card {n : ℕ} {Y Z R : Type*} [Finite Y] [CommRing R] [Fintype R]
-    (e : LinEq (Fin n ⊕ Y) R)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
-    Protocol.ecomplexity (Search {σ | e.Holds σ} DiffersAt) A B ≤
-      Nat.clog 2 n * (Nat.clog 2 (Fintype.card R) + 1) := by
-  classical
-  refine ecomplexity_search_linEq_of_cmp e (fun l _ => ?_) A B
-  have h := Protocol.ecomplexityFun_le_clog_card_finset_succ (Finset.univ : Finset R)
-    (fun a : (Fin n → Bool) × (Y → Bool) =>
-      (l.map fun i => e.coeff (.inl i) * (if a.1 i then (1 : R) else 0)).sum)
-    (fun _ => Finset.mem_univ _)
-    fun w (b : (Fin n → Bool) × (Z → Bool)) =>
-      decide ((l.map fun i => e.coeff (.inl i) * (if b.1 i then (1 : R) else 0)).sum ≠ w)
-  rw [Finset.card_univ] at h
-  obtain ⟨p, hp, hd⟩ := Protocol.ecomplexityFun_le_iff.1 (by exact_mod_cast h)
-  exact ⟨p, hd, fun a b => by simp [hp]⟩
 
 private theorem clog_two_mul_pow_le (c m : ℕ) :
     Nat.clog 2 (2 * m ^ c) ≤ c * Nat.clog 2 m + 1 := by
@@ -1375,32 +1295,6 @@ theorem ecomplexity_memLeft_linClause_le {n : ℕ} {Y Z R : Type*} [Finite Y] [F
   simpa only [hcard, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
     ecomplexity_memLeft_of_memRight_swap hiff (ecomplexity_memRight_linClause_le C' B A)
 
-/-- **Deciding `MemRight` for a single integer `ResLin.LinEq`** with `|e.coeff y| ≤ M`:
-`≤ ⌈log₂ (2 M |Y| + 1)⌉ + 1` bits. -/
-theorem ecomplexity_memRight_linEq_int_le {n M : ℕ} {Y Z : Type*} [Fintype Y] [Finite Z]
-    (e : LinEq (Fin n ⊕ (Y ⊕ Z)) ℤ) (hM : ∀ y, |e.coeff (.inr (.inl y))| ≤ M)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
-    Protocol.ecomplexity (Decides (MemRight {σ | e.Holds σ})) A B ≤
-      Nat.clog 2 (2 * M * Fintype.card Y + 1) + 1 := by
-  simpa only [card_Icc_neg_mul] using
-    ecomplexity_memRight_linEq_le_finset e
-      (Finset.Icc (-((M * Fintype.card Y : ℕ) : ℤ)) ((M * Fintype.card Y : ℕ) : ℤ))
-      (sum_coeff_ite_mem_Icc hM) A B
-
-/-- **Binary search on an integer `ResLin.LinEq`**:
-`≤ ⌈log₂ n⌉ · (⌈log₂ (2 M₀ n + 1)⌉ + 1)` bits. -/
-theorem ecomplexity_search_linEq_int_le {n M₀ : ℕ} {Y Z : Type*} [Finite Y]
-    (e : LinEq (Fin n ⊕ Y) ℤ) (hM₀ : ∀ i, |e.coeff (.inl i)| ≤ M₀)
-    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
-    Protocol.ecomplexity (Search {σ | e.Holds σ} DiffersAt) A B ≤
-      Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) := by
-  classical
-  refine ecomplexity_search_linEq_of_cmp e (fun l hl =>
-    exists_sublist_rel_Icc
-      (fun (a : (Fin n → Bool) × (Y → Bool)) i => e.coeff (.inl i) * (if a.1 i then (1 : ℤ) else 0))
-      (fun (b : (Fin n → Bool) × (Z → Bool)) i => e.coeff (.inl i) * (if b.1 i then (1 : ℤ) else 0))
-      (fun a i => by simp only [abs_mul]; cases a.1 i <;> simp [hM₀ i]) (· ≠ ·) l hl) A B
-
 /-- **Deciding `MemRight` for an integer `ResLin.LinClause`** with `|e.coeff y| ≤ M` on
 multi-variable equations (`2 ≤ e.coeff.support.card`):
 `≤ (C.filter fun e => 2 ≤ e.coeff.support.card).card * ⌈log₂ (2 M |Y| + 1)⌉ + 2` bits. -/
@@ -1452,176 +1346,190 @@ theorem ecomplexity_memRight_linClause_rat_le {n M : ℕ} {Y Z : Type*} [Fintype
 
 end ResLin
 
-/-! #### Pure Linear Equational Calculus (`LEC.IsEqProof`) and feasible interpolation -/
+/-! #### Bounded-weight `ℤ` and `ℚ` interpolation for canonical `LinearEquationalCalculus` -/
 
-namespace LEC
+namespace LinearEquation
 
-open ResLin
+private theorem holds_iff_linEq {V R : Type*} [CommRing R] (coeff : V →₀ R) (rhs : R)
+    (σ : V → Bool) :
+    (LinearEquation.mk coeff rhs).Holds σ ↔ (ResLin.LinEq.mk coeff (-rhs)).Holds σ := by
+  have hsum : (LinearEquation.mk coeff rhs).lhs σ =
+      coeff.sum fun v a => if σ v then a else 0 := by
+    rw [LinearEquation.lhs_eq_finsuppSum]
+    refine Finsupp.sum_congr fun v _ => by cases σ v <;> simp
+  simp only [LinearEquation.Holds, ResLin.LinEq.Holds, ResLin.LinEq.eval, hsum, neg_add_eq_zero]
+  exact eq_comm
 
-/-- **Pure Linear Equational Calculus (`LEC.IsEqProof`)** [Krajíček][Krajicek1997]: 2-premise
-linear derivations of single equations (`hyp`, `add`, `smul`) over `[CommRing R]` on
-`ResLin.LinEq V R`, refuting a system when `1 = 0` (`ResLin.LinEq.ofConst 1`) is derived. -/
-inductive IsEqProof {V R : Type*} [CommRing R] (Γ : Set (LinEq V R)) : List (LinEq V R) → Prop
-  | nil : IsEqProof Γ []
-  | hyp {ls : List (LinEq V R)} {e : LinEq V R} : IsEqProof Γ ls → e ∈ Γ → IsEqProof Γ (e :: ls)
-  | add {ls : List (LinEq V R)} {e₁ e₂ : LinEq V R} :
-      IsEqProof Γ ls → e₁ ∈ ls → e₂ ∈ ls → IsEqProof Γ ((e₁ + e₂) :: ls)
-  | smul {ls : List (LinEq V R)} {e : LinEq V R} (c : R) :
-      IsEqProof Γ ls → e ∈ ls → IsEqProof Γ ((c • e) :: ls)
+/-- Clearing denominators of `E : LinearEquation ℚ V` by a common positive multiple `D` of all
+coefficient denominators yields an exact integer `LinearEquation ℤ V` with the same Boolean
+solution set and `|EZ.coeff v| ≤ M` on `P` (using `0 = 1` when `¬ E.rhs.den ∣ D`, in which case
+`E` has no 0/1 solutions). -/
+theorem exists_int_holds_iff_of_den_dvd {V : Type*} (E : LinearEquation ℚ V) {D M : ℕ} (hD : 0 < D)
+    {P : V → Prop} (hden_c : ∀ v, (E.coeff v).den ∣ D)
+    (hbd : ∀ v, P v → (D : ℚ) * |E.coeff v| ≤ M) :
+    ∃ EZ : LinearEquation ℤ V, (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ v, P v → |EZ.coeff v| ≤ M := by
+  obtain ⟨eZ, heZ_iff, heZ_M⟩ := ResLin.LinEq.hasClearedWeight_of_den_dvd
+    (ResLin.LinEq.mk E.coeff (-E.rhs)) hD hden_c hbd
+  refine ⟨⟨eZ.coeff, -eZ.const⟩, fun σ => ?_, heZ_M⟩
+  have h1 := holds_iff_linEq eZ.coeff (-eZ.const) σ
+  rw [neg_neg] at h1
+  exact h1.trans ((heZ_iff σ).trans (holds_iff_linEq E.coeff E.rhs σ).symm)
 
-theorem IsEqProof.holds {V R : Type*} [CommRing R] {Γ : Set (LinEq V R)} {ls : List (LinEq V R)}
-    (h : IsEqProof Γ ls) {σ : V → Bool} (hΓ : ∀ e ∈ Γ, e.Holds σ) :
-    ∀ e ∈ ls, e.Holds σ := by
-  induction h with
-  | nil => intro _ hm; cases hm
-  | hyp _ he ih =>
-    intro e hm
-    rcases List.mem_cons.mp hm with rfl | hm'
-    · exact hΓ _ he
-    · exact ih e hm'
-  | add _ h1 h2 ih =>
-    intro e hm
-    rcases List.mem_cons.mp hm with rfl | hm'
-    · rw [LinEq.Holds, LinEq.eval_add, ih _ h1, ih _ h2, add_zero]
-    · exact ih e hm'
-  | smul c _ h1 ih =>
-    intro e hm
-    rcases List.mem_cons.mp hm with rfl | hm'
-    · rw [LinEq.Holds, LinEq.eval_smul, ih _ h1, mul_zero]
-    · exact ih e hm'
+/-- **Deciding `MemRight` for a single integer `LinearEquation`** with
+`|E.coeff (.inr (.inl y))| ≤ M`: `≤ ⌈log₂ (2 M |Y| + 1)⌉ + 1` bits. -/
+theorem ecomplexity_memRight_int_le {M : ℕ} {X Y Z : Type*} [Fintype Y]
+    (E : LinearEquation ℤ (X ⊕ (Y ⊕ Z))) (hM : ∀ y, |E.coeff (.inr (.inl y))| ≤ M)
+    (A : Set ((X → Bool) × (Y → Bool))) (B : Set ((X → Bool) × (Z → Bool))) :
+    Protocol.ecomplexity (Decides (MemRight {σ | E.Holds σ})) A B ≤
+      Nat.clog 2 (2 * M * Fintype.card Y + 1) + 1 := by
+  classical
+  have hY (q : Y → Bool) :
+      E.lhs (Sum.elim (fun _ => false) (Sum.elim q fun _ => false)) =
+        ∑ y : Y, E.coeff (.inr (.inl y)) * ((q y).toNat : ℤ) := by
+    let E' : LinearEquation ℤ (Y ⊕ Z) := ⟨E.coeff.comapDomain Sum.inr Sum.inr_injective.injOn, 0⟩
+    have hR : E.lhs (Sum.elim (fun _ => false) (Sum.elim q fun _ => false)) =
+        E'.lhs (Sum.elim q fun _ => false) := by
+      conv_lhs => rw [lhs_eq_finsuppSum, ← E.coeff.comapDomain_sumElim_comapDomain]
+      rw [Finsupp.sum_sumElim]
+      simp [E', lhs_eq_finsuppSum, Function.comp_def]
+    rw [hR, E'.lhs_sumElim q (fun _ => false)]
+    simp [E', lhs_eq_finsuppSum]
+  have h := Protocol.ecomplexityFun_le_clog_card_finset_succ
+    (Finset.Icc (-((M * Fintype.card Y : ℕ) : ℤ)) ((M * Fintype.card Y : ℕ) : ℤ))
+    (fun a : (X → Bool) × (Y → Bool) =>
+      ∑ y : Y, E.coeff (.inr (.inl y)) * ((a.2 y).toNat : ℤ))
+    (fun a => by
+      convert sum_coeff_mem_Icc hM a.2 using 2 with y
+      cases a.2 y <;> rfl)
+    (fun w (b : (X → Bool) × (Z → Bool)) =>
+      decide (w + E.lhs (Sum.elim b.1 (Sum.elim (fun _ => false) b.2)) = E.rhs))
+  rw [card_Icc_neg_mul] at h
+  refine Protocol.ecomplexity_decides_le.trans (le_of_eq_of_le ?_ h)
+  congr 1 with a b : 2
+  have hadd := E.lhs_eq_add (σ := Sum.elim b.1 (Sum.elim a.2 b.2))
+    (τ := Sum.elim (fun _ => false) (Sum.elim a.2 fun _ => false))
+    (ρ := Sum.elim b.1 (Sum.elim (fun _ => false) b.2)) (by rintro (_ | _ | _) <;> simp)
+  rw [hY a.2] at hadd
+  exact decide_eq_decide.2 (iff_of_eq (congrArg (· = E.rhs) hadd))
 
-/-- Soundness of pure `LEC`: deriving `1 = 0` certifies no Boolean solution exists. -/
-theorem IsEqProof.not_exists_holds {V R : Type*} [CommRing R] [Nontrivial R]
-    {Γ : Set (LinEq V R)} {ls : List (LinEq V R)} (h : IsEqProof Γ ls)
-    (hc : LinEq.ofConst (1 : R) ∈ ls) :
-    ¬ ∃ σ : V → Bool, ∀ e ∈ Γ, e.Holds σ := by
-  rintro ⟨σ, hσ⟩
-  exact LinEq.not_holds_ofConst_one σ (h.holds hσ _ hc)
+/-- **Binary search on an integer `LinearEquation`**:
+`≤ ⌈log₂ n⌉ · (⌈log₂ (2 M₀ n + 1)⌉ + 1)` bits. -/
+theorem ecomplexity_search_int_le {n M₀ : ℕ} {Y Z : Type*}
+    (E : LinearEquation ℤ (Fin n ⊕ Y)) (hM₀ : ∀ i, |E.coeff (.inl i)| ≤ M₀)
+    (A : Set ((Fin n → Bool) × (Y → Bool))) (B : Set ((Fin n → Bool) × (Z → Bool))) :
+    Protocol.ecomplexity (Search {σ | E.Holds σ} DiffersAt) A B ≤
+      Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) := by
+  classical
+  set f : (Fin n → Bool) × (Y → Bool) → Fin n → ℤ :=
+    fun a i => E.coeff (.inl i) * ((a.1 i).toNat : ℤ)
+  set g : (Fin n → Bool) × (Z → Bool) → Fin n → ℤ :=
+    fun b i => E.coeff (.inl i) * ((b.1 i).toNat : ℤ)
+  have hf : ∀ a i, |f a i| ≤ M₀ := fun a i => by
+    simp only [f, abs_mul]
+    cases a.1 i <;> simp [hM₀ i]
+  obtain ⟨p, hd, hp⟩ := Protocol.exists_search_append
+    (fun a b l => (l.map (g b)).sum ≠ (l.map (f a)).sum) (fun _ _ h => h rfl)
+    (fun a b l₁ l₂ h h₁ h₂ => h (by
+      simp only [List.map_append, List.sum_append]
+      rw [not_ne_iff.mp h₁, h₂]))
+    n _ (fun l hl => exists_sublist_rel_Icc f g hf (· ≠ ·) l hl) (List.finRange n) (by simp)
+  rw [List.length_finRange] at hd
+  refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hd)
+  intro a _ b _ h1 h2
+  have hne : ((List.finRange n).map (g b)).sum ≠ ((List.finRange n).map (f a)).sum := by
+    simp only [f, g, ← Fin.sum_univ_def]
+    intro heq
+    apply h2
+    change E.lhs (Sum.elim b.1 a.2) = E.rhs
+    rw [E.lhs_sumElim b.1 a.2, heq, ← E.lhs_sumElim a.1 a.2]
+    exact h1
+  obtain ⟨i, hi, hgi⟩ := hp a b hne
+  simp only [List.map_singleton, List.sum_singleton] at hgi
+  exact ⟨i, hi, fun heq => hgi (by simp [f, g, heq])⟩
 
-/-- Pure `LEC` refutations translate directly into `IsSemanticRefutation` of the same length. -/
-theorem IsEqProof.isSemanticRefutation {X Y Z R : Type*} [CommRing R] [Nontrivial R]
-    {ΓA : Set (LinEq (X ⊕ Y) R)} {ΓB : Set (LinEq (X ⊕ Z) R)}
-    {ls : List (LinEq (X ⊕ (Y ⊕ Z)) R)}
-    (h : IsEqProof (LinEq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      LinEq.relabel (Sum.map id Sum.inr) '' ΓB) ls)
-    (hc : LinEq.ofConst (1 : R) ∈ ls) :
-    IsSemanticRefutation (initSets ((fun e => {σ | e.Holds σ}) '' ΓA)
-      ((fun e => {σ | e.Holds σ}) '' ΓB))
-      fun j : Fin ls.reverse.length => {σ | ls.reverse[j].Holds σ} := by
-  let rules : Set (LineRule (LinEq (X ⊕ (Y ⊕ Z)) R)) :=
-    {r | r.premises.length ≤ 2 ∧ ∀ σ, (∀ p ∈ r.premises, p.Holds σ) → r.concl.Holds σ}
-  have hlp : LineProof rules (LinEq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      LinEq.relabel (Sum.map id Sum.inr) '' ΓB) ls := by
-    clear hc
-    induction h with
-    | nil => exact .nil
-    | hyp _ he ih => exact ih.hyp he
-    | @add _ e₁ e₂ _ h1 h2 ih =>
-      refine ih.step (r := ⟨[e₁, e₂], _⟩)
-        ⟨by simp, fun σ hp => by
-          rw [LinEq.Holds, LinEq.eval_add, hp e₁ (by simp), hp e₂ (by simp), add_zero]⟩
-        fun p hp => by
-          rcases List.mem_cons.mp hp with rfl | hp'
-          · exact h1
-          · exact List.mem_singleton.mp hp' ▸ h2
-    | @smul _ e c _ h1 ih =>
-      exact ih.step (r := ⟨[e], _⟩)
-        ⟨by simp, fun σ hp => by rw [LinEq.Holds, LinEq.eval_smul, hp e (by simp), mul_zero]⟩
-        (by simpa using h1)
-  refine hlp.toSemanticRefutation (models := fun e => {σ | e.Holds σ}) (fun e he => ?_)
-    (fun _ hr => hr.1) (fun _ hr σ hp => hr.2 σ hp) hc LinEq.not_holds_ofConst_one
-  rcases he with ⟨e₀, he₀, rfl⟩ | ⟨e₀, he₀, rfl⟩
-  · exact Or.inl ⟨_, ⟨e₀, he₀, rfl⟩, Set.ext fun _ => by simp [leftCylinder, LinEq.holds_relabel]⟩
-  · exact Or.inr ⟨_, ⟨e₀, he₀, rfl⟩, Set.ext fun _ => by simp [rightCylinder, LinEq.holds_relabel]⟩
+end LinearEquation
 
-private theorem IsEqProof.exists_circuit_of_comm {n t : ℕ} {Y Z R : Type*}
-    [CommRing R] [Nontrivial R]
-    {ΓA : Set (LinEq (Fin n ⊕ Y) R)} {ΓB : Set (LinEq (Fin n ⊕ Z) R)}
-    {ls : List (LinEq (Fin n ⊕ (Y ⊕ Z)) R)}
-    (h : IsEqProof (LinEq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      LinEq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : LinEq.ofConst (1 : R) ∈ ls)
-    (hmem : ∀ e ∈ ls, Protocol.ecomplexity (Decides (MemRight {σ | e.Holds σ}))
-      (Models ((fun e => {σ | e.Holds σ}) '' ΓA)) (Models ((fun e => {σ | e.Holds σ}) '' ΓB)) ≤ t)
-    (hsearch : ∀ e ∈ ΓA, Protocol.ecomplexity (Search {σ | e.Holds σ} DiffersAt)
-      (Models ((fun e => {σ | e.Holds σ}) '' ΓA)) (Models ((fun e => {σ | e.Holds σ}) '' ΓB)) ≤ t) :
+namespace LinearEquationalCalculus
+
+private theorem exists_circuit_of_comm {n t : ℕ} {Y Z R : Type*} [Semiring R] [Nontrivial R]
+    {ΓA : Set (LinearEquation R (Fin n ⊕ Y))} {ΓB : Set (LinearEquation R (Fin n ⊕ Z))}
+    {ls : List (LinearEquation R (Fin n ⊕ (Y ⊕ Z)))}
+    (h : LineProof (rules R (Fin n ⊕ (Y ⊕ Z)))
+      (LinearEquation.relabel (Sum.map id Sum.inl) '' ΓA ∪
+        LinearEquation.relabel (Sum.map id Sum.inr) '' ΓB) ls)
+    (hc : LinearEquation.contra ∈ ls)
+    (hmem : ∀ E ∈ ls, Protocol.ecomplexity (Decides (MemRight {σ | E.Holds σ}))
+      (Models ((fun E => {σ | E.Holds σ}) '' ΓA))
+      (Models ((fun E => {σ | E.Holds σ}) '' ΓB)) ≤ t)
+    (hsearch : ∀ E ∈ ΓA, Protocol.ecomplexity (Search {σ | E.Holds σ} DiffersAt)
+      (Models ((fun E => {σ | E.Holds σ}) '' ΓA))
+      (Models ((fun E => {σ | E.Holds σ}) '' ΓB)) ≤ t) :
     ∃ C : Circuit Boolean.signature n 1,
       C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
-      (∀ u q, (∀ e ∈ ΓA, e.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
-      ∀ v r, (∀ e ∈ ΓB, e.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false := by
-  obtain ⟨C, hsize, hU, hV⟩ := (h.isSemanticRefutation hc).exists_circuit (t := t)
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
+      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false := by
+  obtain ⟨C, hsize, hU, hV⟩ := (isSemanticRefutation h hc).exists_circuit (t := t)
     (fun j => hmem _ (List.mem_reverse.1 (List.getElem_mem j.isLt)))
-    (by rintro _ _ ⟨e, he, rfl⟩ _; exact hsearch e he)
+    (fun _ _ hS _ => by
+      obtain ⟨E, hE, rfl⟩ := hS
+      exact hsearch E hE)
   rw [List.length_reverse] at hsize
   exact ⟨C, hsize, fun u q hq => hU u q (by simpa [Models] using hq),
     fun v r hr => hV v r (by simpa [Models] using hr)⟩
 
-/-- **Feasible interpolation for pure `LEC` over a finite ring `R`** [Krajíček][Krajicek1997]
-(e.g., `ZMod p`): every `s`-line `LEC.IsEqProof` refutation of `Γ_A ∪ Γ_B` over `Fin n ⊕ (Y ⊕ Z)`
-yields a Boolean circuit of size at most `(s · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` with
-`t = max (Nat.clog 2 (Fintype.card R) + 1) (Nat.clog 2 n * (Nat.clog 2 (Fintype.card R) + 1))`. -/
-theorem IsEqProof.exists_circuit_of_fintype {n t : ℕ} {Y Z R : Type*} [Finite Y] [Finite Z]
-    [CommRing R] [Nontrivial R] [Fintype R]
-    {ΓA : Set (LinEq (Fin n ⊕ Y) R)} {ΓB : Set (LinEq (Fin n ⊕ Z) R)}
-    {ls : List (LinEq (Fin n ⊕ (Y ⊕ Z)) R)}
-    (h : IsEqProof (LinEq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      LinEq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : LinEq.ofConst (1 : R) ∈ ls)
-    (ht₂ : Nat.clog 2 (Fintype.card R) + 1 ≤ t)
-    (ht₃ : Nat.clog 2 n * (Nat.clog 2 (Fintype.card R) + 1) ≤ t) :
-    ∃ C : Circuit Boolean.signature n 1,
-      C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
-      (∀ u q, (∀ e ∈ ΓA, e.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
-      ∀ v r, (∀ e ∈ ΓB, e.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false :=
-  h.exists_circuit_of_comm hc
-    (fun e _ => (ecomplexity_memRight_linEq_le_card e _ _).trans (by exact_mod_cast ht₂))
-    (fun e _ => (ecomplexity_search_linEq_le_card e _ _).trans (by exact_mod_cast ht₃))
-
-/-- **Feasible interpolation for pure `LEC` over `ℤ`** with bounded coefficients (`≤ M₀` on shared
-variables in `Γ_A` and `≤ M` on `Y`-variables in `ls`). -/
-theorem IsEqProof.exists_circuit_int {n M₀ M t : ℕ} {Y Z : Type*} [Fintype Y] [Finite Z]
-    {ΓA : Set (LinEq (Fin n ⊕ Y) ℤ)} {ΓB : Set (LinEq (Fin n ⊕ Z) ℤ)}
-    {ls : List (LinEq (Fin n ⊕ (Y ⊕ Z)) ℤ)}
-    (h : IsEqProof (LinEq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      LinEq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : LinEq.ofConst (1 : ℤ) ∈ ls)
-    (hM₀ : ∀ e ∈ ΓA, ∀ i, |e.coeff (.inl i)| ≤ M₀)
-    (hM : ∀ e ∈ ls, ∀ y, |e.coeff (.inr (.inl y))| ≤ M)
+/-- **Feasible interpolation for canonical `LinearEquationalCalculus` over `ℤ`** with bounded
+coefficients (`≤ M₀` on shared variables in `Γ_A` and `≤ M` on `Y`-variables in `ls`). -/
+theorem exists_circuit_int {n M₀ M t : ℕ} {Y Z : Type*} [Fintype Y]
+    {ΓA : Set (LinearEquation ℤ (Fin n ⊕ Y))} {ΓB : Set (LinearEquation ℤ (Fin n ⊕ Z))}
+    {ls : List (LinearEquation ℤ (Fin n ⊕ (Y ⊕ Z)))}
+    (h : LineProof (rules ℤ (Fin n ⊕ (Y ⊕ Z)))
+      (LinearEquation.relabel (Sum.map id Sum.inl) '' ΓA ∪
+        LinearEquation.relabel (Sum.map id Sum.inr) '' ΓB) ls)
+    (hc : LinearEquation.contra ∈ ls)
+    (hM₀ : ∀ E ∈ ΓA, ∀ i, |E.coeff (.inl i)| ≤ M₀)
+    (hM : ∀ E ∈ ls, ∀ y, |E.coeff (.inr (.inl y))| ≤ M)
     (ht₂ : Nat.clog 2 (2 * M * Fintype.card Y + 1) + 1 ≤ t)
     (ht₃ : Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) ≤ t) :
     ∃ C : Circuit Boolean.signature n 1,
       C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
-      (∀ u q, (∀ e ∈ ΓA, e.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
-      ∀ v r, (∀ e ∈ ΓB, e.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false :=
-  h.exists_circuit_of_comm hc
-    (fun e he => (ecomplexity_memRight_linEq_int_le e (hM e he) _ _).trans (by exact_mod_cast ht₂))
-    (fun e he => (ecomplexity_search_linEq_int_le e (hM₀ e he) _ _).trans (by exact_mod_cast ht₃))
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
+      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false :=
+  exists_circuit_of_comm h hc
+    (fun E hE => (LinearEquation.ecomplexity_memRight_int_le E (hM E hE) _ _).trans
+      (by exact_mod_cast ht₂))
+    (fun E hE => (LinearEquation.ecomplexity_search_int_le E (hM₀ E hE) _ _).trans
+      (by exact_mod_cast ht₃))
 
-/-- **Feasible interpolation for pure `LEC` over `ℚ`** with cleared integer weight `≤ M₀` on shared
-variables in `Γ_A` and `≤ M` on `Y`-variables in `ls`. -/
-theorem IsEqProof.exists_circuit_rat {n M₀ M t : ℕ} {Y Z : Type*} [Fintype Y] [Finite Z]
-    {ΓA : Set (LinEq (Fin n ⊕ Y) ℚ)} {ΓB : Set (LinEq (Fin n ⊕ Z) ℚ)}
-    {ls : List (LinEq (Fin n ⊕ (Y ⊕ Z)) ℚ)}
-    (h : IsEqProof (LinEq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      LinEq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : LinEq.ofConst (1 : ℚ) ∈ ls)
-    (hM₀ : ∀ e ∈ ΓA, e.HasClearedWeight (fun w => ∃ i, w = .inl i) M₀)
-    (hM : ∀ e ∈ ls, e.HasClearedWeight (fun w => ∃ y, w = .inr (.inl y)) M)
+/-- **Feasible interpolation for canonical `LinearEquationalCalculus` over `ℚ`** with cleared
+integer weight (`≤ M₀` on shared variables in `Γ_A` and `≤ M` on `Y`-variables in `ls`). -/
+theorem exists_circuit_rat {n M₀ M t : ℕ} {Y Z : Type*} [Fintype Y]
+    {ΓA : Set (LinearEquation ℚ (Fin n ⊕ Y))} {ΓB : Set (LinearEquation ℚ (Fin n ⊕ Z))}
+    {ls : List (LinearEquation ℚ (Fin n ⊕ (Y ⊕ Z)))}
+    (h : LineProof (rules ℚ (Fin n ⊕ (Y ⊕ Z)))
+      (LinearEquation.relabel (Sum.map id Sum.inl) '' ΓA ∪
+        LinearEquation.relabel (Sum.map id Sum.inr) '' ΓB) ls)
+    (hc : LinearEquation.contra ∈ ls)
+    (hM₀ : ∀ E ∈ ΓA, ∃ EZ : LinearEquation ℤ (Fin n ⊕ Y),
+      (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ i, |EZ.coeff (.inl i)| ≤ M₀)
+    (hM : ∀ E ∈ ls, ∃ EZ : LinearEquation ℤ (Fin n ⊕ (Y ⊕ Z)),
+      (∀ σ, EZ.Holds σ ↔ E.Holds σ) ∧ ∀ y, |EZ.coeff (.inr (.inl y))| ≤ M)
     (ht₂ : Nat.clog 2 (2 * M * Fintype.card Y + 1) + 1 ≤ t)
     (ht₃ : Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) ≤ t) :
     ∃ C : Circuit Boolean.signature n 1,
       C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
-      (∀ u q, (∀ e ∈ ΓA, e.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
-      ∀ v r, (∀ e ∈ ΓB, e.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false :=
-  h.exists_circuit_of_comm hc
-    (fun e he => by
-      obtain ⟨eZ, heZ_iff, heZ_M⟩ := hM e he
-      rw [show ({σ | e.Holds σ} : Set _) = {σ | eZ.Holds σ} from Set.ext fun σ => (heZ_iff σ).symm]
-      exact (ecomplexity_memRight_linEq_int_le eZ (fun y => heZ_M _ ⟨y, rfl⟩) _ _).trans
-        (by exact_mod_cast ht₂))
-    (fun e he => by
-      obtain ⟨eZ, heZ_iff, heZ_M⟩ := hM₀ e he
-      rw [show ({σ | e.Holds σ} : Set _) = {σ | eZ.Holds σ} from Set.ext fun σ => (heZ_iff σ).symm]
-      exact (ecomplexity_search_linEq_int_le eZ (fun i => heZ_M _ ⟨i, rfl⟩) _ _).trans
-        (by exact_mod_cast ht₃))
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Boolean.interpretation u 0 = true) ∧
+      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Boolean.interpretation v 0 = false :=
+  exists_circuit_of_comm h hc
+    (fun E hE => by
+      obtain ⟨EZ, hEZ_iff, hEZ_M⟩ := hM E hE
+      rw [show ({σ | E.Holds σ} : Set _) = {σ | EZ.Holds σ} from Set.ext fun σ => (hEZ_iff σ).symm]
+      exact (LinearEquation.ecomplexity_memRight_int_le EZ hEZ_M _ _).trans (by exact_mod_cast ht₂))
+    (fun E hE => by
+      obtain ⟨EZ, hEZ_iff, hEZ_M⟩ := hM₀ E hE
+      rw [show ({σ | E.Holds σ} : Set _) = {σ | EZ.Holds σ} from Set.ext fun σ => (hEZ_iff σ).symm]
+      exact (LinearEquation.ecomplexity_search_int_le EZ hEZ_M _ _).trans (by exact_mod_cast ht₃))
 
-end LEC
+end LinearEquationalCalculus
 
 /-! #### General and monotone feasible interpolation for bounded multi-variable width `Res(lin_R)`
 -/

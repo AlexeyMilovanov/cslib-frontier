@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.LinearEquationalCalculus
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.BinarySearch
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
-import Mathlib.Data.Finsupp.Basic
 
 /-!
 # Feasible interpolation for the linear equational calculus
@@ -100,25 +99,6 @@ end LinearEquationalCalculus
 namespace LinearEquation
 
 /-! ### The communication complexity of a linear equation -/
-
-/-- The left-hand side is additive in assignments whose values add up. -/
-private theorem lhs_eq_add {V : Type*} (E : LinearEquation R V) {σ τ ρ : V → Bool}
-    (h : ∀ v, (σ v).toNat = (τ v).toNat + (ρ v).toNat) : E.lhs σ = E.lhs τ + E.lhs ρ := by
-  simp only [lhs_eq_finsuppSum, h, Nat.cast_add, mul_add, Finsupp.sum_add]
-
-/-- The left-hand side splits into the contribution of the first block of variables and that of the
-second. -/
-private theorem lhs_sumElim {W : Type*} [Fintype X] (E : LinearEquation R (X ⊕ W)) (u : X → Bool)
-    (w : W → Bool) : E.lhs (Sum.elim u w) =
-      ∑ x, E.coeff (.inl x) * ((u x).toNat : R) + E.lhs (Sum.elim (fun _ => false) w) := by
-  have h (u' : X → Bool) : E.lhs (Sum.elim u' w) = ∑ x, E.coeff (.inl x) * ((u' x).toNat : R) +
-      (E.coeff.comapDomain Sum.inr Sum.inr_injective.injOn).sum
-        fun y a => a * ((w y).toNat : R) := by
-    conv_lhs => rw [lhs_eq_finsuppSum, ← E.coeff.comapDomain_sumElim_comapDomain]
-    rw [Finsupp.sum_sumElim, Finsupp.sum_fintype _ _ (by simp)]
-    simp [Function.comp_def]
-  rw [h u, h fun _ => false]
-  simp
 
 omit [Semiring R] in
 /-- Alice sends an element `m a` of a finite `R` and Bob answers: a property that depends on her

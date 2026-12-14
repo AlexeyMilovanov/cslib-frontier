@@ -101,6 +101,25 @@ theorem lhs_eq_finsuppSum (σ : V → Bool) (E : LinearEquation R V) :
     (c • E).lhs σ = c * E.lhs σ :=
   map_smul (Finsupp.linearCombination R fun v => ((σ v).toNat : R)) c E.coeff
 
+/-- The left-hand side is additive in assignments whose values add up. -/
+theorem lhs_eq_add (E : LinearEquation R V) {σ τ ρ : V → Bool}
+    (h : ∀ v, (σ v).toNat = (τ v).toNat + (ρ v).toNat) : E.lhs σ = E.lhs τ + E.lhs ρ := by
+  simp only [lhs_eq_finsuppSum, h, Nat.cast_add, mul_add, Finsupp.sum_add]
+
+/-- The left-hand side splits into the contribution of the first block of variables and that of the
+second. -/
+theorem lhs_sumElim {X : Type*} [Fintype X] (E : LinearEquation R (X ⊕ W)) (u : X → Bool)
+    (w : W → Bool) : E.lhs (Sum.elim u w) =
+      ∑ x, E.coeff (.inl x) * ((u x).toNat : R) + E.lhs (Sum.elim (fun _ => false) w) := by
+  have h (u' : X → Bool) : E.lhs (Sum.elim u' w) = ∑ x, E.coeff (.inl x) * ((u' x).toNat : R) +
+      (E.coeff.comapDomain Sum.inr Sum.inr_injective.injOn).sum
+        fun y a => a * ((w y).toNat : R) := by
+    conv_lhs => rw [lhs_eq_finsuppSum, ← E.coeff.comapDomain_sumElim_comapDomain]
+    rw [Finsupp.sum_sumElim, Finsupp.sum_fintype _ _ (by simp)]
+    simp [Function.comp_def]
+  rw [h u, h fun _ => false]
+  simp
+
 /-- The contradiction `0 = 1`. -/
 @[expose] def contra : LinearEquation R V := ⟨0, 1⟩
 
