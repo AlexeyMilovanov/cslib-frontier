@@ -12071,6 +12071,7 @@ public import CslibFrontier.Crypto.Protocols.Quantum.OneTimePadConcrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingClauseVertices
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyStationary
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond
