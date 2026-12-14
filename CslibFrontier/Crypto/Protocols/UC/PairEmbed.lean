@@ -47,8 +47,10 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
   `Cslib.Crypto.Protocols.UC.EmulatesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.RealizesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.Emulates.embedPair`,
-  `Cslib.Crypto.Protocols.UC.Realizes.embedPair`: lifting of concrete and asymptotic UC emulation
-  and realization.
+  `Cslib.Crypto.Protocols.UC.Realizes.embedPair`,
+  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise`,
+  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise_unbounded`: lifting of concrete and
+  asymptotic UC emulation and realization.
 
 ## References
 
@@ -258,17 +260,15 @@ private def restrictPairEnv {n : ℕ} {In Out NQ NR : Type} (p0 p1 : Fin n) (hne
         (restrictQuery p0 p1 hne))
       (Z κ z)
 
-private theorem embedDummySim_polyBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
+private theorem embedDummySim_isBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
     (p0 p1 : Fin n) (hne : p0 ≠ p1)
     {S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
-    {pD : Polynomial ℕ} (hS : S_D.PolyBounded pD) :
-    (embedDummySim p0 p1 hne S_D).PolyBounded pD := by
-  intro κ C
-  have hM := hS κ (pairCorrupt p0 p1 hne C)
+    {κ qD : ℕ} {C : Finset (Fin n)} (hM : (S_D κ (pairCorrupt p0 p1 hne C)).IsBounded qD) :
+    ((embedDummySim p0 p1 hne S_D) κ C).IsBounded qD := by
   have hlift : ∀ {α : Type} {prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ₂)
-      (RoutedNetR Out NR₂)) α}, prog.IsQueryBounded (pD.eval κ) →
-      (liftRoutedProgram p0 p1 hne prog).IsQueryBounded (pD.eval κ) := fun h =>
+      (RoutedNetR Out NR₂)) α}, prog.IsQueryBounded qD →
+      (liftRoutedProgram p0 p1 hne prog).IsQueryBounded qD := fun h =>
     h.interpret fun | .inl _ => .query _ | .inr _ => .query _
   refine ⟨hM.1, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | nq
@@ -278,13 +278,20 @@ private theorem embedDummySim_polyBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR
     | some j => exact hlift (hM.2 (.inl (j, x)) s)
   · exact hlift (hM.2 (.inr nq) s)
 
-private theorem restrictPairEnv_polyBounded {n : ℕ} {In Out NQ NR : Type}
+private theorem embedDummySim_polyBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+    {S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
+      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
+    {pD : Polynomial ℕ} (hS : S_D.PolyBounded pD) :
+    (embedDummySim p0 p1 hne S_D).PolyBounded pD := fun κ C =>
+  embedDummySim_isBounded p0 p1 hne (hS κ (pairCorrupt p0 p1 hne C))
+
+private theorem restrictPairEnv_isQueryBounded {n : ℕ} {In Out NQ NR : Type}
     (p0 p1 : Fin n) (hne : p0 ≠ p1)
     {Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)}
-    {pZ : Polynomial ℕ} (hZ : Z.PolyBounded pZ) :
-    (restrictPairEnv p0 p1 hne Z).PolyBounded pZ := by
-  intro κ z
-  refine (hZ κ z).interpret fun q => ?_
+    {κ qZ : ℕ} {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (restrictPairEnv p0 p1 hne Z κ z) qZ := by
+  refine hZ.interpret fun q => ?_
   rcases q with k | ⟨⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩⟩
   · exact .query _
   · dsimp only [sumHandler, restrictQuery]
@@ -296,6 +303,13 @@ private theorem restrictPairEnv_polyBounded {n : ℕ} {In Out NQ NR : Type}
     | none => exact .pure _ 1
     | some _ => exact .query _
   · exact .query _
+
+private theorem restrictPairEnv_polyBounded {n : ℕ} {In Out NQ NR : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+    {Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)}
+    {pZ : Polynomial ℕ} (hZ : Z.PolyBounded pZ) :
+    (restrictPairEnv p0 p1 hne Z).PolyBounded pZ := fun κ z =>
+  restrictPairEnv_isQueryBounded p0 p1 hne (hZ κ z)
 
 private theorem run_eq_restrict {n : ℕ} {In Out NQ NR S : Type}
     (p0 p1 : Fin n) (hne : p0 ≠ p1) (init : ProbComp S)
@@ -515,6 +529,55 @@ private theorem exec_embedPair_sim {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : T
     (execMachine_embedPair_handle_eq p0 p1 hne φ S_D κ C) Z κ z
 
 /-! ### Lifting UC emulation and realization -/
+
+/-- Pointwise concrete dummy-adversary lifting for `embedPair`: if a simulator `S_D` of
+per-activation budget `qD` achieves advantage `≤ ν C₂ κ qZ` whenever `hadv` holds over all
+two-party corruption sets `C₂ : Finset (Fin 2)` and uniformly `qZ`-bounded two-party environments
+`Z₂` (`∀ κ z, OracleComp.IsQueryBounded (Z₂ κ z) qZ`), then the lifted simulator preserves
+per-activation budget `qD` and achieves advantage `≤ ν (pairCorrupt p0 p1 hne C) κ qZ` at `C`
+against every `n`-party environment `Z` satisfying `OracleComp.IsQueryBounded (Z κ z) qZ`. -/
+theorem exists_embedPair_dummy_of_pointwise {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+    {π : Protocol 2 In Out NQ₁ NR₁} {φ : Protocol 2 In Out NQ₂ NR₂}
+    (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
+      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂))
+    {qD : ℕ → ℕ} (hS : ∀ κ C, (S_D κ C).IsBounded (qD κ))
+    {ν : Finset (Fin 2) → ℕ → ℕ → ℝ≥0}
+    (hadv : ∀ C₂ Z₂ qZ, (∀ κ z, OracleComp.IsQueryBounded (Z₂ κ z) qZ) →
+      ∀ κ z, advantage π φ (dummyAdversary 2 _ _) S_D C₂ Z₂ κ z ≤ ν C₂ κ qZ) :
+    ∃ S_out : Adversary n (RoutedNetQ n In NQ₁) (RoutedNetR Out NR₁)
+        (RoutedNetQ n In NQ₂) (RoutedNetR Out NR₂),
+      (∀ κ C, (S_out κ C).IsBounded (qD κ)) ∧
+        ∀ C Z qZ κ z, OracleComp.IsQueryBounded (Z κ z) qZ →
+          advantage (π.embedPair p0 p1 hne) (φ.embedPair p0 p1 hne) (dummyAdversary n _ _) S_out
+            C Z κ z ≤ ν (pairCorrupt p0 p1 hne C) κ qZ := by
+  refine ⟨embedDummySim p0 p1 hne S_D, fun κ C =>
+      embedDummySim_isBounded p0 p1 hne (hS κ (pairCorrupt p0 p1 hne C)),
+    fun C Z qZ κ z hZ => ?_⟩
+  rw [advantage, exec_embedPair_dummy, exec_embedPair_sim]
+  exact hadv (pairCorrupt p0 p1 hne C) (fun _ _ => restrictPairEnv p0 p1 hne Z κ z) qZ
+    (fun _ _ => restrictPairEnv_isQueryBounded p0 p1 hne hZ) κ z
+
+/-- Pointwise dummy-adversary lifting under `Protocol.embedPair` without an environment query
+bound: preserves simulator budget `qD` and maps corruption sets along `pairCorrupt p0 p1 hne`. -/
+theorem exists_embedPair_dummy_of_pointwise_unbounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+    {π : Protocol 2 In Out NQ₁ NR₁} {φ : Protocol 2 In Out NQ₂ NR₂}
+    (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
+      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂))
+    {qD : ℕ → ℕ} (hS : ∀ κ C, (S_D κ C).IsBounded (qD κ))
+    {ν : Finset (Fin 2) → ℕ → ℝ≥0}
+    (hadv : ∀ C₂ Z₂ κ z, advantage π φ (dummyAdversary 2 _ _) S_D C₂ Z₂ κ z ≤ ν C₂ κ) :
+    ∃ S_out : Adversary n (RoutedNetQ n In NQ₁) (RoutedNetR Out NR₁)
+        (RoutedNetQ n In NQ₂) (RoutedNetR Out NR₂),
+      (∀ κ C, (S_out κ C).IsBounded (qD κ)) ∧
+        ∀ C Z κ z, advantage (π.embedPair p0 p1 hne) (φ.embedPair p0 p1 hne)
+          (dummyAdversary n _ _) S_out C Z κ z ≤ ν (pairCorrupt p0 p1 hne C) κ := by
+  refine ⟨embedDummySim p0 p1 hne S_D, fun κ C =>
+      embedDummySim_isBounded p0 p1 hne (hS κ (pairCorrupt p0 p1 hne C)),
+    fun C Z κ z => ?_⟩
+  rw [advantage, exec_embedPair_dummy, exec_embedPair_sim]
+  exact hadv (pairCorrupt p0 p1 hne C) (restrictPairEnv p0 p1 hne Z) κ z
 
 /-- Pairwise lifting preserves concrete dummy-adversary UC emulation with unchanged simulator call
 budget and error bound. -/

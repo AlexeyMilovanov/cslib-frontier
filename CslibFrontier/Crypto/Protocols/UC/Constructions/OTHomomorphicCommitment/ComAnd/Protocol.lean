@@ -1155,6 +1155,15 @@ theorem hcom2_stepBackdoor_bits (b : HCom2State) (q : HCom2Backdoor) (s : Fin 2)
       split_ifs <;> rfl
   · simp [e]
 
+theorem hcom2_stepBackdoor_opened (b : HCom2State) (q : HCom2Backdoor) (s : Fin 2) :
+    ((b.stepBackdoor q).2.bank s).opened = (b.bank s).opened := by
+  dsimp only [HCom2State.stepBackdoor]
+  by_cases e : s = q.sender
+  · subst e
+    cases q.cmd <;> simp only [Function.update_self, HComState.stepBackdoor] <;>
+      split_ifs <;> rfl
+  · simp [e]
+
 theorem hcom2_stepInput_openLin_bits (b : HCom2State) (i s : Fin 2) (ids : List ℕ) :
     ((b.stepInput i (.openLin ids)).2.bank s).bits = (b.bank s).bits := by
   dsimp only [HCom2State.stepInput, HComState.stepSender]
