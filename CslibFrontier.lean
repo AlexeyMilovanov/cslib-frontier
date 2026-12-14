@@ -12680,6 +12680,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.Finite
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.CorruptReceiver
 public import CslibFrontier.Computability.Complexity.Classes.S2P
 public import CslibFrontier.Foundations.Quantum.POVM.Mixture
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.UniformSignedReplay
 public import CslibFrontier.Computability.Circuit.SignedTropical.Basic
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Primality
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
