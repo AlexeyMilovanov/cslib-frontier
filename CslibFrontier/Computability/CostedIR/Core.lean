@@ -56,8 +56,8 @@ model.
 - `Ty`, `Var`, `OpSig`: types, de Bruijn variables, and atomic operation signatures.
 - `Expr`, `Expr.v0`, `Expr.v1`: pure expressions and de Bruijn variable shorthands.
 - `MapKeyOrd`, `MapKeyOrd.nat`: bundled key comparators and the built-in comparator on `.nat`.
-- `mapGetOverhead`, `mapSetOverhead`, `Expr.IsStatic`, `Expr.cost`: static cost annotations,
-  loop-free fragment predicate, and map overhead formulas.
+- `mapGetOverhead`, `mapSetOverhead`, `Expr.IsStatic`, `Expr.cost`, `Expr.staticWidth`: static
+  cost and width annotations, loop-free fragment predicate, and map overhead formulas.
 - `SortInterp`, `Ty.denote`, `Env`, `Env.get`, `OpsInterp`: semantic interpretations and typed
   environments.
 - `whileEval`, `Expr.eval`, `mapLookup`, `mSetVal`: expression evaluation, bounded state-machine
@@ -72,6 +72,8 @@ model.
 - `Expr.costAt_le_cost`: on loop-free expressions (`Expr.IsStatic`), `Expr.costAt` never exceeds
   `Expr.cost`.
 - `Expr.costAt_pos`: every expression has a positive specialized cost annotation.
+- `Expr.le_staticWidth`, `Expr.staticWidth_mono`, `Expr.staticWidth_le_add_cost`: monotonicity
+  and cost upper bound for `Expr.staticWidth`.
 -/
 
 public section
@@ -123,6 +125,13 @@ structure OpSig (B : Type) where
   cod : Op → Ty B
   /-- Declared syntactic cost annotation of each operation. -/
   cost : Op → ℕ
+  /-- Declared upper bound on how much each atomic operation can increase `Ty.Fits` bit-width.
+  Defaults to `cost` so operations that do not specify a tighter width bound inherit their time
+  cost; operations whose outputs fit within the input width (or grow by `O(1)` / `O(log n)`) can
+  set a smaller `widthDelta` without reducing `cost`. -/
+  widthDelta : Op → ℕ := cost
+  /-- Width growth cannot exceed the declared time cost annotation. -/
+  widthDelta_le_cost : ∀ o, widthDelta o ≤ cost o := by intro _; omega
 
 /-! ## 2. Pure Expressions (`Expr`) and Static Annotations -/
 
@@ -259,6 +268,27 @@ path-copying insertion and rebalancing). -/
 @[expose] def mapSetOverhead (cap eqCost ltCost : ℕ) : ℕ :=
   2 * (2 * RAM.bitLength cap + 1) * (eqCost + ltCost + 8) + 1
 
+/-- `mapGetOverhead` dominates the sum of the two comparator costs. -/
+theorem add_le_mapGetOverhead (cap eqCost ltCost : ℕ) :
+    eqCost + ltCost ≤ mapGetOverhead cap eqCost ltCost := by
+  have hmul : 1 * (eqCost + ltCost + 4) ≤
+      (2 * RAM.bitLength cap + 1) * (eqCost + ltCost + 4) :=
+    Nat.mul_le_mul_right _ (by omega)
+  simp only [mapGetOverhead]
+  omega
+
+/-- `mapSetOverhead` dominates `RAM.bitLength cap + (eqCost + ltCost)`. -/
+theorem bitLength_add_le_mapSetOverhead (cap eqCost ltCost : ℕ) :
+    RAM.bitLength cap + (eqCost + ltCost) ≤ mapSetOverhead cap eqCost ltCost := by
+  have h1 : (2 * RAM.bitLength cap + 1) * 1 ≤
+      (2 * RAM.bitLength cap + 1) * (eqCost + ltCost + 8) :=
+    Nat.mul_le_mul_left _ (by omega)
+  have h2 : 1 * (eqCost + ltCost + 8) ≤
+      (2 * RAM.bitLength cap + 1) * (eqCost + ltCost + 8) :=
+    Nat.mul_le_mul_right _ (by omega)
+  simp only [mapSetOverhead, Nat.mul_assoc]
+  omega
+
 /-- Whether an expression and its embedded map comparators belong to the static-cost fragment
 (without `take`, `appendL`, `findB`, `anyB`, `mapB`, `foldrB`, or `whileB`). For these expressions,
 `Expr.costAt OI ρ ≤ e.cost` holds for every environment `ρ` (`Expr.costAt_le_cost`). -/
@@ -327,6 +357,149 @@ to the cost of its subexpressions. This is a declared annotation, not a running-
       m.cost + key.cost + mapGetOverhead cap eqE.cost ltE.cost
   | _, _, .mSet (cap := cap) eqE ltE m key val =>
       m.cost + key.cost + val.cost + mapSetOverhead cap eqE.cost ltE.cost
+
+/-- Static width annotation from starting environment width `W`. On static expressions
+(`Expr.IsStatic`), this upper-bounds `Expr.widthAt` (`Expr.widthAt_le_staticWidth`), tracking width
+growth via `O.widthDelta` so operations and key comparators with `widthDelta = 0` and literals
+fitting in `W` add zero width growth across arbitrary loops. On non-static expressions (`take`,
+`appendL`, `findB`, `anyB`, `mapB`, `foldrB`, `whileB`) it returns the syntactic annotation
+`W + e.cost` rather than a bound on dynamic `Expr.widthAt`. -/
+@[expose] def Expr.staticWidth {B : Type} {O : OpSig B} :
+    {Γ : List (Ty B)} → {t : Ty B} → ℕ → Expr O Γ t → ℕ
+  | _, _, W, .var _ | _, _, W, .unit | _, _, W, .bool _ | _, _, W, .none => W
+  | _, _, W, .nil | _, _, W, .mEmpty => max W 1
+  | _, _, W, .nat n => max W (RAM.bitLength n)
+  | _, _, W, .add a b => max (a.staticWidth W) (b.staticWidth W) + 1
+  | _, _, W, .sub a b | _, _, W, .lt a b | _, _, W, .eqN a b | _, _, W, .and a b
+  | _, _, W, .pair a b => max (a.staticWidth W) (b.staticWidth W)
+  | _, _, W, .mulK k a => a.staticWidth W + RAM.bitLength k
+  | _, _, W, .divK k a | _, _, W, .modK k a => max (a.staticWidth W) (RAM.bitLength k)
+  | _, _, W, .not a | _, _, W, .fst a | _, _, W, .snd a | _, _, W, .inl a
+  | _, _, W, .inr a | _, _, W, .some a | _, _, W, .len a => a.staticWidth W
+  | _, _, W, .ite c a b => max (c.staticWidth W) (max (a.staticWidth W) (b.staticWidth W))
+  | _, _, W, .caseOpt e n s =>
+      let W₁ := e.staticWidth W
+      max (n.staticWidth W₁) (s.staticWidth W₁)
+  | _, _, W, .caseSum e l r =>
+      let W₁ := e.staticWidth W
+      max (l.staticWidth W₁) (r.staticWidth W₁)
+  | _, _, W, .caseList e n c =>
+      let W₁ := e.staticWidth W
+      max (n.staticWidth W₁) (c.staticWidth W₁)
+  | _, _, W, .letE e b => b.staticWidth (e.staticWidth W)
+  | _, _, W, .op o a => a.staticWidth W + O.widthDelta o
+  | _, _, W, .cons x l => max (x.staticWidth W) (l.staticWidth W) + 1
+  | _, _, W, .mGet eqE ltE m key =>
+      let W₀ := max (m.staticWidth W) (key.staticWidth W)
+      max (eqE.staticWidth W₀) (ltE.staticWidth W₀)
+  | _, _, W, .mSet (cap := cap) eqE ltE m key val =>
+      let W₁ := max (max (m.staticWidth W) (key.staticWidth W)) (val.staticWidth W)
+      max (max (eqE.staticWidth W₁) (ltE.staticWidth W₁)) (RAM.bitLength cap)
+  | _, _, W, e@(.take _ _) | _, _, W, e@(.appendL _ _) | _, _, W, e@(.findB _ _)
+  | _, _, W, e@(.anyB _ _) | _, _, W, e@(.mapB _ _) | _, _, W, e@(.foldrB _ _ _)
+  | _, _, W, e@(.whileB _ _ _) => W + e.cost
+
+/-- `Expr.staticWidth` never drops below the starting width `W`. -/
+theorem Expr.le_staticWidth {B : Type} {O : OpSig B} {Γ : List (Ty B)} {t : Ty B}
+    (e : Expr O Γ t) (W : ℕ) : W ≤ e.staticWidth W := by
+  induction e generalizing W with
+    simp only [Expr.staticWidth]
+  | var | unit | bool | none => exact le_rfl
+  | nil | mEmpty | nat => exact le_max_left ..
+  | not _ ih | fst _ ih | snd _ ih | inl _ ih | inr _ ih | some _ ih | len _ ih => exact ih W
+  | divK _ _ ih | modK _ _ ih | ite _ _ _ ih _ _ => exact (ih W).trans (le_max_left ..)
+  | mulK _ _ ih | op _ _ ih => exact (ih W).trans (Nat.le_add_right ..)
+  | sub _ _ iha _ | lt _ _ iha _ | eqN _ _ iha _ | and _ _ iha _ | pair _ _ iha _ =>
+      exact (iha W).trans (le_max_left ..)
+  | add _ _ iha _ | cons _ _ iha _ =>
+      exact ((iha W).trans (le_max_left ..)).trans (Nat.le_succ _)
+  | letE _ _ ihe ihb => exact (ihe W).trans (ihb _)
+  | caseOpt _ _ _ ihe ihn _ | caseSum _ _ _ ihe ihn _ | caseList _ _ _ ihe ihn _ =>
+      exact ((ihe W).trans (ihn _)).trans (le_max_left ..)
+  | mGet _ _ _ _ iheq _ ihm _ =>
+      exact ((ihm W).trans (le_max_left ..)).trans ((iheq _).trans (le_max_left ..))
+  | mSet _ _ _ _ _ iheq _ ihm _ _ =>
+      exact (((ihm W).trans (le_max_left ..)).trans (le_max_left ..)).trans
+        (((iheq _).trans (le_max_left ..)).trans (le_max_left ..))
+  | take | appendL | findB | anyB | mapB | foldrB | whileB => exact Nat.le_add_right ..
+
+/-- `Expr.staticWidth` is monotone in the starting width `W`. -/
+theorem Expr.staticWidth_mono {B : Type} {O : OpSig B} {Γ : List (Ty B)} {t : Ty B}
+    (e : Expr O Γ t) {W₁ W₂ : ℕ} (h : W₁ ≤ W₂) : e.staticWidth W₁ ≤ e.staticWidth W₂ := by
+  induction e generalizing W₁ W₂ with
+    simp only [Expr.staticWidth]
+  | var | unit | bool | none => exact h
+  | nil | mEmpty | nat => exact max_le_max_right _ h
+  | not _ ih | fst _ ih | snd _ ih | inl _ ih | inr _ ih | some _ ih | len _ ih => exact ih h
+  | divK _ _ ih | modK _ _ ih => exact max_le_max_right _ (ih h)
+  | mulK _ _ ih | op _ _ ih => exact Nat.add_le_add_right (ih h) _
+  | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb | and _ _ iha ihb | pair _ _ iha ihb =>
+      exact max_le_max (iha h) (ihb h)
+  | add _ _ iha ihb | cons _ _ iha ihb => exact Nat.add_le_add_right (max_le_max (iha h) (ihb h)) 1
+  | ite _ _ _ ihc iha ihb => exact max_le_max (ihc h) (max_le_max (iha h) (ihb h))
+  | letE _ _ ihe ihb => exact ihb (ihe h)
+  | caseOpt _ _ _ ihe ihn ihs | caseSum _ _ _ ihe ihn ihs | caseList _ _ _ ihe ihn ihs =>
+      exact max_le_max (ihn (ihe h)) (ihs (ihe h))
+  | mGet _ _ _ _ iheq ihlt ihm ihk =>
+      have h0 := max_le_max (ihm h) (ihk h)
+      exact max_le_max (iheq h0) (ihlt h0)
+  | mSet _ _ _ _ _ iheq ihlt ihm ihk ihv =>
+      have h1 := max_le_max (max_le_max (ihm h) (ihk h)) (ihv h)
+      exact max_le_max_right _ (max_le_max (iheq h1) (ihlt h1))
+  | take | appendL | findB | anyB | mapB | foldrB | whileB => exact Nat.add_le_add_right h _
+
+/-- `Expr.staticWidth W` never exceeds `W + e.cost`. -/
+theorem Expr.staticWidth_le_add_cost {B : Type} {O : OpSig B} {Γ : List (Ty B)} {t : Ty B}
+    (e : Expr O Γ t) (W : ℕ) : e.staticWidth W ≤ W + e.cost := by
+  induction e generalizing W with
+    simp only [Expr.staticWidth, Expr.cost]
+  | var | unit | bool | none | nil | mEmpty | nat => omega
+  | not _ ih | fst _ ih | snd _ ih | inl _ ih | inr _ ih | some _ ih | len _ ih =>
+      exact (ih W).trans (Nat.le_succ _)
+  | mulK _ _ ih | divK _ _ ih | modK _ _ ih =>
+      have := ih W
+      omega
+  | op o _ ih =>
+      have := ih W
+      have := O.widthDelta_le_cost o
+      omega
+  | add _ _ iha ihb | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb | and _ _ iha ihb
+  | pair _ _ iha ihb | cons _ _ iha ihb =>
+      have := iha W
+      have := ihb W
+      omega
+  | ite _ _ _ ihc iha ihb =>
+      have := ihc W
+      have := iha W
+      have := ihb W
+      omega
+  | letE e _ ihe ihb =>
+      have := ihe W
+      have := ihb (e.staticWidth W)
+      omega
+  | caseOpt e _ _ ihe ihn ihs | caseSum e _ _ ihe ihn ihs | caseList e _ _ ihe ihn ihs =>
+      have := ihe W
+      have := ihn (e.staticWidth W)
+      have := ihs (e.staticWidth W)
+      omega
+  | mGet eqE ltE m key iheq ihlt ihm ihk =>
+      refine le_trans ?_ (Nat.add_le_add_left (Nat.add_le_add_left
+        (add_le_mapGetOverhead _ eqE.cost ltE.cost) _) _)
+      have := ihm W
+      have := ihk W
+      have := iheq (max (m.staticWidth W) (key.staticWidth W))
+      have := ihlt (max (m.staticWidth W) (key.staticWidth W))
+      omega
+  | mSet eqE ltE m key val iheq ihlt ihm ihk ihv =>
+      refine le_trans ?_ (Nat.add_le_add_left (Nat.add_le_add_left
+        (bitLength_add_le_mapSetOverhead _ eqE.cost ltE.cost) _) _)
+      have := ihm W
+      have := ihk W
+      have := ihv W
+      have := iheq (max (max (m.staticWidth W) (key.staticWidth W)) (val.staticWidth W))
+      have := ihlt (max (max (m.staticWidth W) (key.staticWidth W)) (val.staticWidth W))
+      omega
+  | take | appendL | findB | anyB | mapB | foldrB | whileB => exact le_rfl
 
 /-! ## 3. Semantic Interpretations, Environments, and Evaluation -/
 

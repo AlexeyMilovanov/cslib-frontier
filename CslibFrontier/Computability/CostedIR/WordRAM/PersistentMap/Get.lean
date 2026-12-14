@@ -244,7 +244,8 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     {k₀ : k.denote S} {v₀ : v.denote S} {h : ℕ} {l r : MapAVL (k.denote S) (v.denote S)}
     (key : k.denote S) (x₂ : Data (11 + rOrd))
     (hpos : 1 ≤ x₂.regs 0) (hone : x₂.regs 5 = 1)
-    (hW : W + max eqE.cost ltE.cost ≤ w) (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
+    (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
+    (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
     (hSpace : Fits w (x₂.regs 0 + R.ltSpace))
     (hkeyRep : ValRep BRep (x₂.regs 0) x₂.mem k key (x₂.regs 3))
     (hk0Rep : ValRep BRep (x₂.regs 0) x₂.mem k k₀ (x₂.regs 8))
@@ -271,7 +272,7 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     (mGetHpReg rOrd) (mGetOneReg rOrd) (mGetKeyReg rOrd) (mGetCurPtr rOrd) (mGetNodeK rOrd)
     (mGetCmp rOrd) key x₂ (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
     (by fin_get) (by fin_get) (by fin_get) (hg0 ▸ hpos) (hg5 ▸ hone)
-    (Nat.le_trans (Nat.add_le_add_left (le_max_right _ _) _) hW) hkFits hk0Fits (hg0 ▸ hSpace)
+    ((le_max_right _ _).trans hW) hkFits hk0Fits (hg0 ▸ hSpace)
     ((show mGetKeyReg rOrd = 3 from by fin_get) ▸ hg0 ▸ hkeyRep)
     ((show mGetNodeK rOrd = 8 from by fin_get) ▸ hg0 ▸ hk0Rep) (hg0 ▸ hg7 ▸ hcur₂)
   rw [hg0] at hext₃ hsp₃ hcur₃
@@ -302,7 +303,8 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
     {k₀ : k.denote S} {v₀ : v.denote S} {h : ℕ} {l r : MapAVL (k.denote S) (v.denote S)}
     (key : k.denote S) (x : Data (11 + rOrd))
     (hpos : 1 ≤ x.regs 0) (hzero : x.regs 4 = 0) (hone : x.regs 5 = 1)
-    (hW : W + max eqE.cost ltE.cost ≤ w) (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
+    (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
+    (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
     (hSpace : Fits w (x.regs 0 + R.eqSpace + R.ltSpace + 1))
     (hkeyRep : ValRep BRep (x.regs 0) x.mem k key (x.regs 3))
     (hcur : MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
@@ -332,7 +334,7 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
       (mGetCurPtr rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) key x (by fin_get) (by fin_get)
       (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
       (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
-      (hg0 ▸ hpos) (hg5 ▸ hone) (Nat.le_trans (Nat.add_le_add_left (le_max_left _ _) _) hW)
+      (hg0 ▸ hpos) (hg5 ▸ hone) ((le_max_left _ _).trans hW)
       hkFits hk0Fits (hg0 ▸ hSpace.of_le (by omega)) (hg0 ▸ hg3 ▸ hkeyRep) (hg0 ▸ hg7 ▸ hcur)
   rw [hg0] at hext₂' hsp2' hx₂k0 hcur₂
   rw [hg10] at hcmp₂
@@ -373,7 +375,7 @@ private def MGetLoopInv {B : Type} {S : SortInterp B} {O : OpSig B}
     (key : k.denote S) (cur : MapAVL (k.denote S) (v.denote S)) : Prop :=
   ∀ (x : Data (11 + rOrd)),
     1 ≤ x.regs 0 → x.regs 1 = 0 → x.regs 4 = 0 → x.regs 5 = 1 →
-    W + max eqE.cost ltE.cost ≤ w → k.Fits S W key →
+    max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w → k.Fits S W key →
     (∀ p ∈ MapAVL.toList cur, k.Fits S W p.1) → cur.HeightConsistent →
     Fits w (x.regs 0 + cur.cachedHeight * (R.eqSpace + R.ltSpace) + 1) →
     ValRep BRep (x.regs 0) x.mem k key (x.regs 3) →
@@ -397,7 +399,7 @@ private theorem mGetLoop_descend {B : Type} {S : SortInterp B} {O : OpSig B}
     (hpos : 1 ≤ x.regs 0) (hres : x.regs 1 = 0) (hzero : x.regs 4 = 0) (hone : x.regs 5 = 1)
     (hy1 : y₁.regs 1 = x.regs 1)
     (hykeep : ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 → y₁.regs j = x.regs j)
-    (hW : W + max eqE.cost ltE.cost ≤ w) (hkFits : k.Fits S W key)
+    (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w) (hkFits : k.Fits S W key)
     (hSpace : Fits w (x.regs 0 +
       (max l.cachedHeight r.cachedHeight * (R.eqSpace + R.ltSpace) + (R.eqSpace + R.ltSpace)) + 1))
     (hkRep₁ : ValRep BRep (y₁.regs 0) y₁.mem k key (y₁.regs 3))
@@ -477,7 +479,7 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
     {t : MapAVL (k.denote S) (v.denote S)} (ht : MapAVL.Valid OI ltE t) (hcap : t.numNodes ≤ cap)
     (x : Data (11 + rOrd))
     (hpos : 1 ≤ x.regs (mGetHpReg rOrd)) (hzero : x.regs (mGetZeroReg rOrd) = 0)
-    (hone : x.regs (mGetOneReg rOrd) = 1) (hW : W + max eqE.cost ltE.cost ≤ w)
+    (hone : x.regs (mGetOneReg rOrd) = 1) (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
     (hkFits : k.Fits S W key) (hkeys : ∀ p ∈ MapAVL.toList t, k.Fits S W p.1)
     (hSpace : Fits w (x.regs (mGetHpReg rOrd) + mGetSpaceBudget cap R.eqSpace R.ltSpace))
     (hkeyRep : ValRep BRep (x.regs (mGetHpReg rOrd)) x.mem k key (x.regs (mGetKeyReg rOrd)))

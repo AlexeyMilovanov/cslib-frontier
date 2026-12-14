@@ -396,7 +396,7 @@ structure UniformOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     1 ≤ x.regs hpReg →
     x.regs oneReg = 1 →
     (O.dom o).Fits S W a →
-    W + O.cost o ≤ w →
+    W + O.widthDelta o ≤ w →
     ValRep (BRep w) (x.regs hpReg) x.mem (O.dom o) a (x.regs argReg) →
     Fits w (x.regs hpReg + spaceFactor * (O.cost o + 1)) →
     ∃ y,
@@ -466,7 +466,7 @@ theorem UniformOpsRealization.ofRealizes {B : Type} {S : SortInterp B} {O : OpSi
       Memory.WellFormed w s →
       1 ≤ s.frontier →
       (O.dom o).Fits S W a →
-      W + O.cost o ≤ w →
+      W + O.widthDelta o ≤ w →
       ValRep (BRep w) s.frontier s.mem (O.dom o) a ptr →
       Fits w (s.frontier + spaceFactor * (O.cost o + 1)) →
       safe o w ptr s ∧
@@ -554,7 +554,7 @@ theorem UniformOpsRealization.ofRealizesExact {B : Type} {S : SortInterp B} {O :
       Memory.WellFormed w s →
       1 ≤ s.frontier →
       (O.dom o).Fits S W a →
-      W + O.cost o ≤ w →
+      W + O.widthDelta o ≤ w →
       ValRep (BRep w) s.frontier s.mem (O.dom o) a ptr →
       Fits w (s.frontier + spaceFactor * (O.cost o + 1)) →
       safe o w ptr s ∧
@@ -622,7 +622,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     x.Bounded w → 1 ≤ x.regs hpReg → x.regs zeroReg = 0 → x.regs oneReg = 1 →
     WellFormedVal OI keyOrd (.map cap k v) l →
     (Ty.map cap k v).Fits S W l → k.Fits S W key →
-    W + mapGetOverhead cap ord.eqE.cost ord.ltE.cost ≤ w →
+    max (ord.eqE.staticWidth W) (ord.ltE.staticWidth W) ≤ w →
     ValRep (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValMapValid OI keyOrd (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValRep (BRep w) (x.regs hpReg) x.mem k key (x.regs keyReg) →
@@ -634,7 +634,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * mapGetOverhead cap ord.eqE.cost ord.ltE.cost ∧
       WellFormedVal OI keyOrd (.opt v) res ∧
       SemEquiv OI keyOrd (.opt v) res (mapLookup OI ord.eqE (l.take cap) key) ∧
-      (Ty.opt v).Fits S (W + mapGetOverhead cap ord.eqE.cost ord.ltE.cost) res ∧
+      (Ty.opt v).Fits S W res ∧
       ValRep (BRep w) (y.regs hpReg) y.mem (.opt v) res (y.regs resReg)
   /-- Update execution certificate up to `SemEquiv`, preserving `ValMapValid`. -/
   set_exec : ∀ (w cap : ℕ) (k v : Ty B) (ord : MapKeyOrd O k) (h : keyOrd k = some ord)
@@ -644,7 +644,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     x.Bounded w → 1 ≤ x.regs hpReg → x.regs zeroReg = 0 → x.regs oneReg = 1 →
     WellFormedVal OI keyOrd (.map cap k v) l →
     (Ty.map cap k v).Fits S W l → k.Fits S W key → v.Fits S W val →
-    W + mapSetOverhead cap ord.eqE.cost ord.ltE.cost ≤ w →
+    max (max (ord.eqE.staticWidth W) (ord.ltE.staticWidth W)) (RAM.bitLength cap) ≤ w →
     ValRep (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValMapValid OI keyOrd (BRep w) (x.regs hpReg) x.mem (.map cap k v) l (x.regs mapReg) →
     ValRep (BRep w) (x.regs hpReg) x.mem k key (x.regs keyReg) →
@@ -657,7 +657,7 @@ structure MapOpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       y.regs hpReg ≤ x.regs hpReg + spaceFactor * mapSetOverhead cap ord.eqE.cost ord.ltE.cost ∧
       WellFormedVal OI keyOrd (.map cap k v) res ∧
       SemEquiv OI keyOrd (.map cap k v) res (mSetVal OI cap ord.eqE l key val) ∧
-      (Ty.map cap k v).Fits S (W + mapSetOverhead cap ord.eqE.cost ord.ltE.cost) res ∧
+      (Ty.map cap k v).Fits S (max W (RAM.bitLength cap)) res ∧
       ValRep (BRep w) (y.regs hpReg) y.mem (.map cap k v) res (y.regs resReg) ∧
       ValMapValid OI keyOrd (BRep w) (y.regs hpReg) y.mem (.map cap k v) res (y.regs resReg)
 

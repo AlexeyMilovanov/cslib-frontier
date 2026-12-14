@@ -497,3 +497,66 @@ example :
     rw [ht'Eq 30, mapLookup_mSetVal hord.toLawfulMapEq (t₁.numNodes_eq_length_toList ▸ by decide)]
     simp [t₁, eqE, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get]
   exact ⟨y, t', hy, hext, hval, hk20, hk30⟩
+
+/-- Fixed `w = 64` witness for `mSet_execWithin` at `W = 64` and `cap = 2 ^ 40`: both the
+cost-coupled comparator guard `64 + max eqE.cost ltE.cost ≤ 64` and the `MapOpsRealization` guard
+`mapSetOverhead cap eqE.cost ltE.cost ≤ 64` fail at `w = 64`, yet the decoupled `Expr.staticWidth`
+guard is satisfied. -/
+example :
+    let BRep : BaseRepr emptyS₀ 64 := emptyBRep
+    let R := natOrdRealization emptyOI₀ BRep
+    let eqE := (MapKeyOrd.nat emptyO₀).eqE
+    let ltE := (MapKeyOrd.nat emptyO₀).ltE
+    let cap : ℕ := 2 ^ 40
+    64 < 64 + max eqE.cost ltE.cost ∧
+      64 < mapSetOverhead cap eqE.cost ltE.cost ∧
+      ∃ (y : Data 47) (t' : MapAVL (Ty.nat.denote emptyS₀) (Ty.nat.denote emptyS₀)),
+        ExecWithin 64 (mSetCode cap R.toOrdCode) (mkSetData singleMem 22 16 30 300) y
+          (mSetTimeBudget cap R.eqTime R.ltTime) ∧
+        ValRep BRep (y.regs (mSetHpReg 5)) y.mem (.map cap .nat .nat) t'.toList
+          (y.regs (mSetResReg 5)) ∧
+        mapLookup (v := .nat) emptyOI₀ eqE t'.toList 30 = some 300 := by
+  intro BRep R eqE ltE cap
+  have hlog : RAM.bitLength cap = 41 := by
+    simp only [cap, RAM.bitLength, Nat.log_pow (by decide : 1 < 2)]
+  have hcost : 64 < 64 + max eqE.cost ltE.cost := by
+    simp only [eqE, ltE, MapKeyOrd.nat, Expr.cost, Expr.v0, Expr.v1]
+    omega
+  have hov : 64 < mapSetOverhead cap eqE.cost ltE.cost := by
+    simp only [mapSetOverhead, hlog, eqE, ltE, MapKeyOrd.nat, Expr.cost, Expr.v0, Expr.v1]
+    omega
+  let hord : LawfulMapOrd emptyOI₀ eqE ltE := LawfulMapOrd.nat emptyOI₀
+  let t₁ : MapAVL (Ty.nat.denote emptyS₀) (Ty.nat.denote emptyS₀) := .node (20, 200) 1 .nil .nil
+  have ht₁Rep : MapAVL.Rep 64 22 singleMem (ValRep BRep 22 singleMem .nat)
+      (ValRep BRep 22 singleMem .nat) t₁ 16 :=
+    .node (by decide) (by decide) (by decide) (by decide) (by decide) rfl
+      (by intro j; fin_cases j <;> simp [Block.read, singleMem])
+      ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ .nil .nil
+  have ht₁V : t₁.Valid emptyOI₀ ltE := ⟨by simp [t₁, MapAVL.Ordered],
+    by simp [t₁, AVLTree.HeightConsistent], by simp [t₁, AVLTree.Balanced]⟩
+  have ht₁Keys : ∀ p ∈ t₁.toList, (Ty.nat).Fits emptyS₀ 64 p.1 := fun p hp => by
+    simp only [t₁, MapAVL.toList_node, MapAVL.toList_nil, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl
+    change RAM.bitLength _ ≤ 64
+    decide
+  have hfitCap : Fits 64 cap := (RAM.bitLength_le_iff (by decide)).mp (by omega)
+  have hSp : Fits 64 (22 + mSetSpaceBudget cap R.eqSpace R.ltSpace) := by
+    simp only [mSetSpaceBudget, R, natOrdRealization, hlog]
+    decide
+  have hW : max (eqE.staticWidth 64) (ltE.staticWidth 64) ≤ 64 := by
+    simp only [eqE, ltE, MapKeyOrd.nat, Expr.staticWidth, Expr.v0, Expr.v1, max_self, le_refl]
+  have ht₁Num : t₁.numNodes = 1 := rfl
+  have hCapLe : t₁.numNodes ≤ cap := by
+    rw [ht₁Num]
+    decide
+  obtain ⟨y, t', hy, -, -, -, -, -, ht'Eq, -, hval⟩ :=
+    mSet_execWithin (cap := cap) (W := 64) R hord 30 300 ht₁V hCapLe
+      (mkSetData singleMem 22 16 30 300) (by decide) rfl rfl hW hfitCap
+      (by change RAM.bitLength 30 ≤ 64; decide) ht₁Keys hSp ⟨rfl, by decide⟩ ⟨rfl, by decide⟩
+      ht₁Rep
+  have hcap1 : 1 < cap := by decide
+  have hk30 : mapLookup (v := .nat) emptyOI₀ eqE t'.toList 30 = some 300 := by
+    rw [ht'Eq 30, mapLookup_mSetVal hord.toLawfulMapEq (t₁.numNodes_eq_length_toList ▸ hCapLe)]
+    simp [t₁, eqE, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get, hcap1]
+  exact ⟨hcost, hov, y, t', hy, hval, hk30⟩

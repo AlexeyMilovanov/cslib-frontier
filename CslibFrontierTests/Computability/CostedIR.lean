@@ -28,7 +28,9 @@ its interpretation are arbitrary (the variables `B`, `S`, `O`, `OI`). The exampl
 4. comparators: semantic laws and the static-fragment guard;
 5. `Expr.fits_eval_at` on a composite expression whose results are larger than its inputs;
 6. the collection width bound, including empty collections and maps over capacity;
-7. loop annotations for a bit-list sum, a stopping step, and a size-preserving atomic operation.
+7. loop annotations for a bit-list sum, a stopping step, and a size-preserving atomic operation;
+8. fixed-width `w = 64` decoupling of `OpSig.widthDelta` and `Expr.staticWidth` from `OpSig.cost`
+   and map cost overheads.
 -/
 
 open Cslib Cslib.Computability.CostedIR
@@ -316,3 +318,128 @@ example (n : ℕ) :
     (max (RAM.bitLength n) (max (RAM.bitLength n) (RAM.bitLength 0))) n 0 = _
   have hzero : RAM.bitLength 0 ≤ RAM.bitLength n := RAM.bitLength_mono (Nat.zero_le n)
   rw [max_eq_left hzero, max_self, hwidth]
+
+/-! ## 8. Decoupled `OpSig.widthDelta` and Fixed-Width (`w = 64`) Map/Macro-Op Loops -/
+
+/-- Setting `widthDelta := fun _ => 0` decouples an operation's bit-width growth from its declared
+time cost: a macro-op with `cost = 4096` iterated `n ≥ 1` times in `whileB` keeps `Expr.widthAt`
+fixed at `64` while `Expr.costAt` strictly exceeds `64`. -/
+example (n : ℕ) (hn1 : 1 ≤ n) :
+    let O₀ : OpSig B :=
+      { Op := Unit, dom := fun _ => .nat, cod := fun _ => .nat,
+        cost := fun _ => 4096, widthDelta := fun _ => 0 }
+    let OI₀ : OpsInterp S O₀ := { eval := fun _ a => a }
+    let e : Expr O₀ [.nat] .nat := .whileB .v0 (.nat 0) (.some (.op () .v0))
+    let ρ : Env S [.nat] := .cons n .nil
+    OI₀.SizeHonest ∧ e.eval OI₀ ρ = 0 ∧ 64 < e.costAt OI₀ ρ ∧ e.widthAt OI₀ 64 ρ = 64 := by
+  intro O₀ OI₀ e ρ
+  have hEval (k : ℕ) : whileEval some k (0 : ℕ) = 0 := by
+    induction k with
+    | zero => rfl
+    | succ _ ih => exact ih
+  have hwidth (k W : ℕ) : whileWidthAt (α := ℕ) some (fun w _ => w + 0) W k 0 = W := by
+    induction k generalizing W with
+    | zero => rfl
+    | succ _ ih => simpa only [whileWidthAt, Nat.add_zero] using ih W
+  have hcost : 64 < e.costAt OI₀ ρ := by
+    rcases Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0) with ⟨m, rfl⟩
+    change 64 < 1 + 1 + whileCostAt some (fun _ => 4099) (m + 1) 0 + 1
+    simp only [whileCostAt]
+    omega
+  have hw : e.widthAt OI₀ 64 ρ = 64 := by
+    change whileWidthAt (α := ℕ) some (fun w _ => w + 0)
+      (max 64 (max 64 (RAM.bitLength 0))) n 0 = 64
+    have hzero : RAM.bitLength 0 ≤ 64 := by decide
+    rw [max_eq_left hzero, max_self, hwidth]
+  exact ⟨fun _ _ W hx => hx, hEval n, hcost, hw⟩
+
+/-- Persistent map `mSet` and `mGet` at `cap = 2 ^ 40` with a high-cost, zero-`widthDelta` lawful
+key comparator stay at `Expr.widthAt = 64` across arbitrary `whileB` update loops, while
+`Expr.widthAt_le_staticWidth` certifies both comparators at `64`, even though both `mapGetOverhead`
+and `mapSetOverhead` strictly exceed `64`. -/
+example (n a b : ℕ) (ha : RAM.bitLength a ≤ 64) (hb : RAM.bitLength b ≤ 64) :
+    let O₀ : OpSig B :=
+      { Op := Bool, dom := fun _ => .prod .nat .nat, cod := fun _ => .bool,
+        cost := fun b => if b then 15 else 9, widthDelta := fun _ => 0 }
+    let OI₀ : OpsInterp S O₀ :=
+      { eval := fun b p => if b then decide (p.1 < p.2) else decide (p.1 = p.2) }
+    let eqE : Expr O₀ [.nat, .nat] .bool := .op false (.pair .v0 .v1)
+    let ltE : Expr O₀ [.nat, .nat] .bool := .op true (.pair .v0 .v1)
+    let cap : ℕ := 2 ^ 40
+    let e : Expr O₀ [.nat] (.opt .nat) :=
+      .mGet (cap := cap) eqE ltE
+        (.whileB .v0 (.mEmpty (cap := cap) (k := .nat) (v := .nat))
+          (.some (.mSet eqE ltE .v0 (.nat 7) (.nat 42))))
+        (.nat 7)
+    OI₀.SizeHonest ∧ LawfulMapOrd OI₀ eqE ltE ∧
+      64 < mapGetOverhead cap eqE.cost ltE.cost ∧
+      64 < mapSetOverhead cap eqE.cost ltE.cost ∧
+      eqE.widthAt OI₀ 64 (.cons a (.cons b .nil)) ≤ 64 ∧
+      ltE.widthAt OI₀ 64 (.cons a (.cons b .nil)) ≤ 64 ∧
+      e.widthAt OI₀ 64 (.cons n .nil) = 64 := by
+  intro O₀ OI₀ eqE ltE cap e
+  have hO : OI₀.SizeHonest := fun _ _ _ _ => trivial
+  have hord : LawfulMapOrd OI₀ eqE ltE :=
+    { eq_refl := fun x => by simp [eqE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get]
+      eq_symm := fun x y => by
+        simp only [eqE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get, Bool.false_eq_true, ↓reduceIte]
+        exact Bool.eq_iff_iff.mpr (by simp [eq_comm])
+      eq_trans := fun x y z hxy hyz => by
+        simp only [eqE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get, Bool.false_eq_true, ↓reduceIte,
+          decide_eq_true_eq] at hxy hyz ⊢
+        exact hxy.trans hyz
+      lt_irrefl := fun x => by simp [ltE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get]
+      lt_trans := fun x y z hxy hyz => by
+        simp only [ltE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get, ↓reduceIte,
+          decide_eq_true_eq] at hxy hyz ⊢
+        exact Nat.lt_trans hxy hyz
+      lt_congr_left := fun x x' y hxx' => by
+        simp only [eqE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get, Bool.false_eq_true, ↓reduceIte,
+          decide_eq_true_eq] at hxx'
+        subst hxx'
+        rfl
+      lt_congr_right := fun x y y' hyy' => by
+        simp only [eqE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get, Bool.false_eq_true, ↓reduceIte,
+          decide_eq_true_eq] at hyy'
+        subst hyy'
+        rfl
+      trichotomy := fun x y => by
+        simp only [eqE, ltE, Expr.eval, OI₀, Expr.v0, Expr.v1, Env.get, Bool.false_eq_true,
+          ↓reduceIte, decide_eq_true_eq]
+        exact Nat.lt_trichotomy x y }
+  have hcap : RAM.bitLength cap = 41 := by
+    simp only [cap, RAM.bitLength, Nat.log_pow (by decide : 1 < 2)]
+  have hget : 64 < mapGetOverhead cap eqE.cost ltE.cost := by
+    simp only [mapGetOverhead, hcap, eqE, ltE, Expr.cost, Expr.v0, Expr.v1, O₀]
+    omega
+  have hset : 64 < mapSetOverhead cap eqE.cost ltE.cost := by
+    simp only [mapSetOverhead, hcap, eqE, ltE, Expr.cost, Expr.v0, Expr.v1, O₀]
+    omega
+  have heqW : eqE.widthAt OI₀ 64 (.cons a (.cons b .nil)) ≤ 64 :=
+    (eqE.widthAt_le_staticWidth hO ⟨trivial, trivial⟩ 64 (.cons a (.cons b .nil))
+      ⟨ha, hb, trivial⟩).trans (by
+      simp only [eqE, Expr.staticWidth, Expr.v0, Expr.v1, O₀, max_self, Nat.add_zero, le_refl])
+  have hltW : ltE.widthAt OI₀ 64 (.cons a (.cons b .nil)) ≤ 64 :=
+    (ltE.widthAt_le_staticWidth hO ⟨trivial, trivial⟩ 64 (.cons a (.cons b .nil))
+      ⟨ha, hb, trivial⟩).trans (by
+      simp only [ltE, Expr.staticWidth, Expr.v0, Expr.v1, O₀, max_self, Nat.add_zero, le_refl])
+  refine ⟨hO, hord, hget, hset, heqW, hltW, ?_⟩
+  have h7 : RAM.bitLength 7 ≤ 64 := by decide
+  have h42 : RAM.bitLength 42 ≤ 64 := by decide
+  have hstep : max (max (max 64 (max 64 (RAM.bitLength 7))) (max 64 (RAM.bitLength 42)))
+      (RAM.bitLength cap) = 64 := by
+    omega
+  have hloop : ∀ (f : List (ℕ × ℕ) → Option (List (ℕ × ℕ))) k s,
+      whileWidthAt f
+        (fun W' _ => max (max (max W' (max W' (RAM.bitLength 7))) (max W' (RAM.bitLength 42)))
+          (RAM.bitLength cap)) 64 k s = 64 := fun f k => by
+    induction k with
+    | zero => intro _; rfl
+    | succ _ ih =>
+        intro s
+        simp only [whileWidthAt, hstep]
+        cases f s with
+        | none => rfl
+        | some s' => exact ih s'
+  simp only [e, Expr.widthAt, Expr.staticWidth, eqE, ltE, Expr.v0, Expr.v1, O₀, Nat.add_zero,
+    max_eq_left (by decide : 1 ≤ 64), max_self, max_eq_left h7, hloop]

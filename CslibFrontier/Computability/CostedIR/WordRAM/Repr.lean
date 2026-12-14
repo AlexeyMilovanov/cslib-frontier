@@ -1015,8 +1015,8 @@ end Constructors
 /-- Certified Word-RAM realization of an atomic operation signature `O : OpSig B` under
 `OI : OpsInterp S O` and word-functional base representation `BRep : BaseRepr S w`. Each operation
 `o : O.Op` compiles to a deterministic, width-independent routine `code o` whose `exec` certificate
-is required for every admissible represented input `a` fitting at `W` with `W + O.cost o ≤ w` and
-sufficient arena headroom, executing within `timeFactor * (O.cost o + 1)` instructions and
+is required for every admissible represented input `a` fitting at `W` with `W + O.widthDelta o ≤ w`
+and sufficient arena headroom, executing within `timeFactor * (O.cost o + 1)` instructions and
 allocating at most `spaceFactor * (O.cost o + 1)` arena words.
 
 **Register framing convention:** `exec` omits an explicit caller-register frame clause because
@@ -1052,7 +1052,7 @@ structure OpsRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     1 ≤ x.regs hpReg →
     x.regs oneReg = 1 →
     (O.dom o).Fits S W a →
-    W + O.cost o ≤ w →
+    W + O.widthDelta o ≤ w →
     ValRep BRep (x.regs hpReg) x.mem (O.dom o) a (x.regs argReg) →
     Fits w (x.regs hpReg + spaceFactor * (O.cost o + 1)) →
     ∃ y,

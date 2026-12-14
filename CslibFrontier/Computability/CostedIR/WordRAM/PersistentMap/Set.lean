@@ -642,7 +642,8 @@ private theorem mSetPhase1_step_ne (R : OrdRealization OI BRep eqE ltE rOrd)
     {stack : List (MapAVL.ZipperFrame (k.denote S) (v.denote S))}
     {origRoot : MapAVL (k.denote S) (v.denote S)} (x₂ : Data (42 + rOrd))
     (hpos : 1 ≤ x₂.regs 0) (hzero : x₂.regs 5 = 0) (hone : x₂.regs 6 = 1)
-    (hW : W + max eqE.cost ltE.cost ≤ w) (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
+    (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
+    (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
     (hSpace : Fits w (x₂.regs 0 + R.ltSpace + 3))
     (heqf : eqE.eval OI (.cons k₀ (.cons key .nil)) = false)
     (hz : MapAVL.ZipperValid OI ltE key stack (.node (k₀, v₀) h l r) origRoot)
@@ -677,7 +678,7 @@ private theorem mSetPhase1_step_ne (R : OrdRealization OI BRep eqE ltE rOrd)
   wram_call (descendLtCheck_execWithin R (mSetHpReg rOrd) (mSetOneReg rOrd) (mSetKeyReg rOrd)
     (mSetCurPtr rOrd) (mSetTmpL rOrd) (mSetCmp rOrd) key x₂ (by fin_set) (by fin_set) (by fin_set)
     (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set) (mSetHpReg_eq rOrd ▸ hpos)
-    (mSetOneReg_eq rOrd ▸ hone) (Nat.le_trans (Nat.add_le_add_left (le_max_right _ _) _) hW)
+    (mSetOneReg_eq rOrd ▸ hone) ((le_max_right _ _).trans hW)
     hkFits hk0Fits (mSetHpReg_eq rOrd ▸ (by fits))
     (mSetHpReg_eq rOrd ▸ mSetKeyReg_eq rOrd ▸ hkeyRep)
     (mSetHpReg_eq rOrd ▸ mSetTmpL_eq rOrd ▸ hk0Rep)
@@ -720,7 +721,8 @@ private theorem mSetPhase1_step (R : OrdRealization OI BRep eqE ltE rOrd)
     {stack : List (MapAVL.ZipperFrame (k.denote S) (v.denote S))}
     {origRoot : MapAVL (k.denote S) (v.denote S)} (x : Data (42 + rOrd))
     (hpos : 1 ≤ x.regs 0) (hzero : x.regs 5 = 0) (hone : x.regs 6 = 1)
-    (hW : W + max eqE.cost ltE.cost ≤ w) (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
+    (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
+    (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
     (hSpace : Fits w (x.regs 0 + R.eqSpace + R.ltSpace + 3))
     (hz : MapAVL.ZipperValid OI ltE key stack (.node (k₀, v₀) h l r) origRoot)
     (hcurV : MapAVL.Valid OI ltE (.node (k₀, v₀) h l r))
@@ -748,7 +750,7 @@ private theorem mSetPhase1_step (R : OrdRealization OI BRep eqE ltE rOrd)
     (mSetCurPtr rOrd) (mSetTmpL rOrd) (mSetCmp rOrd) key x (by fin_set) (by fin_set) (by fin_set)
     (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set)
     (by fin_set) (by fin_set) (by fin_set) (mSetHpReg_eq rOrd ▸ hpos) (mSetOneReg_eq rOrd ▸ hone)
-    (Nat.le_trans (Nat.add_le_add_left (le_max_left _ _) _) hW) hkFits hk0Fits
+    ((le_max_left _ _).trans hW) hkFits hk0Fits
     (mSetHpReg_eq rOrd ▸ (by fits)) (mSetHpReg_eq rOrd ▸ mSetKeyReg_eq rOrd ▸ hkeyRep)
     (mSetHpReg_eq rOrd ▸ mSetCurPtr_eq rOrd ▸ hcurRep))
     with x₂ ⟨hext₂, hsp₂, hcmp₂, hk0₂, hcur₂, hkeep₂⟩
@@ -794,7 +796,8 @@ private theorem mSetPhase1_loop (R : OrdRealization OI BRep eqE ltE rOrd)
       {stack : List (MapAVL.ZipperFrame (k.denote S) (v.denote S))}
       {origRoot : MapAVL (k.denote S) (v.denote S)} (x : Data (42 + rOrd)),
       1 ≤ x.regs 0 → x.regs 5 = 0 → x.regs 6 = 1 → x.regs 10 = 0 →
-      W + max eqE.cost ltE.cost ≤ w → k.Fits S W key → (∀ p ∈ t.toList, k.Fits S W p.1) →
+      max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w → k.Fits S W key →
+      (∀ p ∈ t.toList, k.Fits S W p.1) →
       MapAVL.ZipperValid OI ltE key stack t origRoot → MapAVL.Valid OI ltE t →
       Fits w (x.regs 0 + t.cachedHeight * (R.eqSpace + R.ltSpace + 3)) →
       ValRep BRep (x.regs 0) x.mem k key (x.regs 3) →
@@ -1301,7 +1304,7 @@ theorem mSet_execWithin (R : OrdRealization OI BRep eqE ltE rOrd)
     {t : MapAVL (k.denote S) (v.denote S)} (ht : MapAVL.Valid OI ltE t) (hcap : t.numNodes ≤ cap)
     (x : Data (42 + rOrd))
     (hpos : 1 ≤ x.regs (mSetHpReg rOrd)) (hzero : x.regs (mSetZeroReg rOrd) = 0)
-    (hone : x.regs (mSetOneReg rOrd) = 1) (hW : W + max eqE.cost ltE.cost ≤ w)
+    (hone : x.regs (mSetOneReg rOrd) = 1) (hW : max (eqE.staticWidth W) (ltE.staticWidth W) ≤ w)
     (hfitCap : Fits w cap) (hkFits : k.Fits S W key) (hkeys : ∀ p ∈ t.toList, k.Fits S W p.1)
     (hSpace : Fits w (x.regs (mSetHpReg rOrd) + mSetSpaceBudget cap R.eqSpace R.ltSpace))
     (hkeyRep : ValRep BRep (x.regs (mSetHpReg rOrd)) x.mem k key (x.regs (mSetKeyReg rOrd)))

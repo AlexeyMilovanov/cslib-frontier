@@ -1294,12 +1294,14 @@ theorem compile_mGet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       compileTimeFactor R M * (m.costAt OI ρ + key.costAt OI ρ) +
         compileTimeFactor R M * mapGetOverhead cap eqE.cost ltE.cost := Nat.mul_add ..
   have hSp' := hspSum ▸ hSp
+  have hW0 : max (m.widthAt OI W ρ) (key.widthAt OI W ρ) ≤ w :=
+    ((eqE.le_staticWidth _).trans (le_max_left ..)).trans hW
   obtain ⟨z, he, hpost⟩ := eval_two_seq_cont R M
     (Tpost := M.timeFactor * mapGetOverhead cap eqE.cost ltE.cost + 7) hnext hbelow
     specM specK _
     (P := fun y => CompilePost R M (.mGet eqE ltE m key) w W x y ρ)
     hbdd hpos hz ho hwf hfit hrep
-    (by simp only [Expr.widthAt] at hW; omega) (by simp only [Expr.widthAt] at hW; omega) (by fits)
+    (by omega) (by omega) (by fits)
     (fun y vm vk hbddy hposy hzy hoy hext hsp hwfm hwfk heqm heqk hfitm hfitk hrepm hvalm hrepk
         _ _ => by
       exact exec_mapBank_call M
@@ -1337,7 +1339,9 @@ theorem compile_mGet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
             by
               rw [hzHp, hspSum]
               omega,
-            hwfR, heqR.trans hsyn, hfitR, hzHp ▸ hzRes ▸ hzMem ▸ hrepR,
+            hwfR, heqR.trans hsyn,
+            Ty.fits_mono ((eqE.le_staticWidth _).trans (le_max_left ..)) _ _ hfitR,
+            hzHp ▸ hzRes ▸ hzMem ▸ hrepR,
             ValMapValid.of_mapFree (t := .opt v) hvf res (z.regs rRes)⟩⟩))
   have htm := Nat.mul_le_mul_right (mapGetOverhead cap eqE.cost ltE.cost) hTM
   exact ⟨z, he.mono (by
@@ -1380,13 +1384,15 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
   have hspSum := hcostMul (compileSpaceFactor R M)
   have htmSum := hcostMul (compileTimeFactor R M)
   have hSp' := hspSum ▸ hSp
+  have hW0 : max (max (m.widthAt OI W ρ) (key.widthAt OI W ρ)) (val.widthAt OI W ρ) ≤ w :=
+    ((eqE.le_staticWidth _).trans (le_max_left ..)).trans ((le_max_left ..).trans hW)
   obtain ⟨z, he, hpost⟩ := eval_two_seq_cont R M
     (Tpost := 1 + (compileTimeFactor R M * val.costAt OI ρ +
       (M.timeFactor * mapSetOverhead cap eqE.cost ltE.cost + 8))) hnext hbelow
     specM specK _
     (P := fun y => CompilePost R M (.mSet eqE ltE m key val) w W x y ρ)
     hbdd hpos hz ho hwf hfit hrep
-    (by simp only [Expr.widthAt] at hW; omega) (by simp only [Expr.widthAt] at hW; omega) (by fits)
+    (by omega) (by omega) (by fits)
     (fun y vm vk hbddy hposy hzy hoy hext hsp hwfm hwfk heqm heqk hfitm hfitk hrepm hvalm hrepk
         hvalk hrepy => by
       obtain ⟨heS1, hbddA, hyAHp, hyAz, hyAo, hyAMem, _, hs1Rep, _, hrepA, hyAslots⟩ :=
@@ -1395,7 +1401,7 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       have hyAs0 : yA.regs s0 = y.regs s0 := hyAslots next hnext (by omega)
       obtain ⟨yB, heV, vv, hextV, hspV, hwfv, heqv, hfitv, hrepv, _⟩ :=
         specV w W yA ρ (hbelow.mono (by omega)) hbddA (hyAHp ▸ hposy) hyAz hyAo hwf hfit hrepA
-          (by simp only [Expr.widthAt] at hW; omega) (by rw [hyAHp]; fits)
+          (by omega) (by rw [hyAHp]; fits)
       obtain ⟨hbddB, hyBz, hyBo, _, hslotsB⟩ :=
         compileExpr_post R M (hbelow.mono (by omega)) hbddA hyAz hyAo heV hextV hrepA
       have hextB := hext.trans_frontier (hyAHp ▸ hyAMem ▸ hextV)
@@ -1444,7 +1450,10 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
               rw [hzHp, hspSum]
               rw [hyAHp] at hspV
               omega,
-            hwfR, heqR.trans hsyn, hfitR, hzHp ▸ hzRes ▸ hzMem ▸ hrepR,
+            hwfR, heqR.trans hsyn,
+            Ty.fits_mono (max_le_max_right _ ((eqE.le_staticWidth _).trans (le_max_left ..)))
+              _ _ hfitR,
+            hzHp ▸ hzRes ▸ hzMem ▸ hrepR,
             hzHp ▸ hzRes ▸ hzMem ▸ hvalR⟩⟩)
       exact ⟨z, heS1.seq (heV.seq heCall), hPz⟩)
   have htm := Nat.mul_le_mul_right (mapSetOverhead cap eqE.cost ltE.cost) hTM
