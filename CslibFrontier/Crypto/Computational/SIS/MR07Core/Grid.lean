@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
+public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
 import Mathlib.LinearAlgebra.FreeModule.Finite.CardQuotient
 
@@ -48,6 +49,8 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction ([MicciancioRegev2007], §
   `P(B)`.
 * `Cslib.Crypto.SIS.MR07.card_gridRep`: exact cardinality `Fintype.card (GridRep B q) =
   q ^ n * |det B|`.
+* `Cslib.Crypto.SIS.MR07.covolume_intLattice`, `finrank_dual_intLattice`: covolume formula
+  `ZLattice.covolume (intLattice B) = |det B|` and dual-lattice rank equality.
 
 ## Implementation notes
 
@@ -207,6 +210,44 @@ theorem finrank_intLattice {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     Module.finrank ℤ (intLattice B) = n := by
   have := isZLattice_intLattice hB
   rw [ZLattice.rank ℝ (intLattice B), finrank_euclideanSpace_fin]
+
+/-- Rank of the dual of a full-rank integer lattice equals the ambient dimension `n`. -/
+theorem finrank_dual_intLattice {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
+    Module.finrank ℤ
+      (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) =
+      n := by
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule
+      (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) :=
+    ZLattice.discreteTopology_dualSubmodule (intLattice B)
+  have : IsZLattice ℝ (LinearMap.BilinForm.dualSubmodule
+      (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) :=
+    ZLattice.isZLattice_dualSubmodule (intLattice B)
+  rw [ZLattice.rank ℝ _, finrank_euclideanSpace_fin]
+
+/-- The covolume of a full-rank integer lattice equals `|det B|`. -/
+theorem covolume_intLattice {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
+    ZLattice.covolume (intLattice B) = |(B.det : ℝ)| := by
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  let b := intColBasis B hB
+  let e := EuclideanSpace.basisFun (Fin n) ℝ
+  have hfd : IsAddFundamentalDomain (intLattice B) (ZSpan.fundamentalDomain b) volume := by
+    rw [intLattice_eq_span_basis B hB]
+    exact ZSpan.isAddFundamentalDomain b volume
+  have hvol : volume.real (ZSpan.fundamentalDomain e.toBasis) = 1 := by
+    rw [measureReal_congr (ZSpan.fundamentalDomain_ae_parallelepiped e.toBasis volume),
+      Measure.real_def, OrthonormalBasis.coe_toBasis, e.volume_parallelepiped]
+    simp
+  rw [ZLattice.covolume_eq_measure_fundamentalDomain (intLattice B) volume hfd,
+    ZSpan.measureReal_fundamentalDomain b volume e.toBasis, hvol, mul_one]
+  have hdet : e.toBasis.det b = (matR B).det := by
+    rw [Module.Basis.det_apply]
+    congr 1
+    ext i j
+    simp [Module.Basis.toMatrix_apply, b, intColBasis, matR, e]
+  have hcast : (matR B).det = (B.det : ℝ) := by
+    simpa [matR] using ((Int.castRingHom ℝ).map_det B).symm
+  rw [hdet, hcast]
 
 /-- Transport the columns of `S` across `finrank_intLattice hB` to match `Fin (finrank ℤ L)`. -/
 @[expose] noncomputable def intColCast (B S : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :

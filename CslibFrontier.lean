@@ -14416,6 +14416,7 @@ public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.Native
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Composition
 public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
+public import CslibFrontier.Crypto.Computational.Lattice.TypicalRandomLattices
 public import CslibFrontier.Probability.Minimax.Dantzig
 public import CslibFrontier.Computability.WordRAM.Procedure.Runtime
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Concrete
