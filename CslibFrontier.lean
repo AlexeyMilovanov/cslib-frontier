@@ -3575,6 +3575,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Blocks
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.SupportEval
 public import CslibFrontier.Tactic.ValidProg.Core
 public import CslibFrontier.Computability.GenericRAM.Native.Combinators
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Specialization
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivityFeketeAndLoewnerWhitney
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStackLoop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.AuxiliaryTape
