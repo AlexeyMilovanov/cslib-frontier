@@ -3668,6 +3668,7 @@ public import CslibFrontier.DataStructure.SplayTree.WordRAM
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordTraversal
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Basic
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster
 public import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
