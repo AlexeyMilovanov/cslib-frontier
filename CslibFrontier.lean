@@ -3252,6 +3252,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
 public import CslibFrontier.Algorithms.Lean.MaxDicut.GoemansWilliamson
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BoundaryDescription
 public import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
