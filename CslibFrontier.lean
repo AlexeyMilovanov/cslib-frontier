@@ -9609,6 +9609,7 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Variable
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Generator
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxOrder
+public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentGuesses
 public import CslibFrontier.Crypto.Quantum.QROM.CollisionQrom
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Declarations
 public import CslibFrontier.Computability.Catalytic.VertexEqualityNative
