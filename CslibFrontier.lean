@@ -17169,6 +17169,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
 public import CslibFrontier.Computability.WordRAM.ExactDegree
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.GridSampling
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLawComparison
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
 public import CslibFrontier.DataStructure.BPlusTree.NodeAccess.Basic
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
