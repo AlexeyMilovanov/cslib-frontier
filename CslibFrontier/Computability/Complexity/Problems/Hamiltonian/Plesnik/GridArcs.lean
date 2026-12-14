@@ -12,11 +12,13 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 
 /-!
-# Internal tile arcs in the Plesník grid layout
+# Tile arcs in the Plesník grid layout
 
 The compiler appends the internal vertices of each patch in template order.
 An arc between two internal vertices of a placed tile appears in the output with the
-same offset used by the grid vertex coordinates.
+same offset used by the grid vertex coordinates. Each tile's exit connects to the slot's
+destination immediately before installation, even if later tiles replace the same slot.
+A port points to the entry of the last tile installed there.
 -/
 
 public section
@@ -156,6 +158,96 @@ theorem mem_directedGraph_internal_tile_arc_iff (F : Formula n) {i : ℕ}
   rw [plan, listed_program_append]
   simpa only [hOffset] using hArc
 
+/-- A patch exit in the complete numbered program points to the port's prior destination.
+Later patches can replace that port again, while the arc out of this exit persists. -/
+theorem mem_listed_program_head_port_exit {V W : Type} [DecidableEq W]
+    (g : SlotGraph W) (num : Numbering W) (loc : V → W) (op : Patch V) (after : List (Patch V))
+    (unique : Function.Injective (op.map loc).port)
+    (live : ∀ i, g.enabled ((op.map loc).port i).1 ((op.map loc).port i).2 = true)
+    (i : Fin (op.map loc).portCount) :
+    let p := op.map loc
+    let t := p.port i
+    let out := patchProgram g loc (op :: after)
+    let outNum := Numbering.program g loc num (op :: after)
+    (num.size + (p.exitOffset i).val, (num.encode (g.dest t.1 t.2)).val) ∈
+      (listed (outNum.renumber out.graph)).edges := by
+  let p := op.map loc
+  let t := p.port i
+  let step := patchProgram g loc [op]
+  let a := Numbering.program g loc num [op]
+  let exit : Fin a.size := ⟨num.size + (p.exitOffset i).val, by
+    change num.size + (p.exitOffset i).val < (Numbering.installNumbering g num p).size
+    rw [Numbering.install_size]
+    exact Nat.add_lt_add_left (p.exitOffset i).isLt _⟩
+  let x := a.decode exit
+  let y := step.original (g.dest t.1 t.2)
+  let incl := patchProgramInclusion g loc [op] after
+  let final := Numbering.program g loc num ([op] ++ after)
+  obtain ⟨_, enabled, dest⟩ := install_numbered_port_arcs g num p unique live i
+  have xLabel : (a.encode x).val = num.size + (p.exitOffset i).val :=
+    congrArg Fin.val (a.right exit)
+  have yLabel : (a.encode y).val = (num.encode (g.dest t.1 t.2)).val :=
+    Numbering.program_old_val g loc num [op] _
+  have arc : ((a.encode x, true), a.encode y) ∈ arcs (a.renumber step.graph) := by
+    rw [mem_arcs, show a.encode x = exit from a.right exit]
+    exact ⟨enabled, Fin.ext (dest.trans yLabel.symm)⟩
+  have fresh : num.size ≤ (a.encode x).val := xLabel ▸ Nat.le_add_right _ _
+  have persists := (mem_arcs_program_inclusion_iff g loc num [op] after x y true
+    (Or.inl fresh)).mpr arc
+  have xFinal : (final.encode (incl x)).val = num.size + (p.exitOffset i).val :=
+    (Numbering.program_prefix_val g loc num [op] after x).trans xLabel
+  have yFinal : (final.encode (incl y)).val = (num.encode (g.dest t.1 t.2)).val :=
+    (Numbering.program_prefix_val g loc num [op] after y).trans yLabel
+  dsimp only
+  rw [← xFinal, ← yFinal, mem_listed_arc]
+  exact ⟨true, (mem_arcs _ _ _ _).mp persists⟩
+
+/-- An original port points to the head patch's entry in the complete numbered program
+if no later patch replaces that same slot. -/
+theorem mem_listed_program_head_port_entry {V W : Type} [DecidableEq W]
+    (g : SlotGraph W) (num : Numbering W) (loc : V → W) (op : Patch V) (after : List (Patch V))
+    (unique : Function.Injective (op.map loc).port)
+    (live : ∀ i, g.enabled ((op.map loc).port i).1 ((op.map loc).port i).2 = true)
+    (i : Fin (op.map loc).portCount)
+    (last : ∀ q ∈ after, (op.map loc).port i ∉ (q.map loc).ports) :
+    let p := op.map loc
+    let t := p.port i
+    let out := patchProgram g loc (op :: after)
+    let outNum := Numbering.program g loc num (op :: after)
+    ((num.encode t.1).val, num.size + (p.entryOffset i).val) ∈
+      (listed (outNum.renumber out.graph)).edges := by
+  let p := op.map loc
+  let t := p.port i
+  let step := patchProgram g loc [op]
+  let a := Numbering.program g loc num [op]
+  let x := step.original t.1
+  let y := step.graph.dest x t.2
+  let incl := patchProgramInclusion g loc [op] after
+  let final := Numbering.program g loc num ([op] ++ after)
+  have xLabel : (a.encode x).val = (num.encode t.1).val :=
+    Numbering.program_old_val g loc num [op] t.1
+  have encoded := (install_numbered_port_arcs g num p unique live i).1
+  have yLabel : (a.encode y).val = num.size + (p.entryOffset i).val := by
+    change ((a.renumber step.graph).dest (a.encode x) t.2).val = _ at encoded
+    simpa only [Numbering.renumber, a.left] using encoded
+  have arc : ((a.encode x, t.2), a.encode y) ∈ arcs (a.renumber step.graph) := by
+    simp only [mem_arcs, Numbering.renumber, a.left]
+    exact ⟨(patchProgram_enabled g loc [op] t.1 t.2).trans (live i), rfl⟩
+  have untouched (q : Patch V) (hq : q ∈ after) :
+      (x, t.2) ∉ (q.map (step.original ∘ loc)).ports := by
+    change (step.original t.1, t.2) ∉ _
+    rw [← Patch.map_map, Patch.mem_ports_map_iff (fun _ _ => step.injective)]
+    exact last q hq
+  have persists := (mem_arcs_program_inclusion_iff g loc num [op] after x y t.2
+    (Or.inr untouched)).mpr arc
+  have xFinal : (final.encode (incl x)).val = (num.encode t.1).val :=
+    (Numbering.program_prefix_val g loc num [op] after x).trans xLabel
+  have yFinal : (final.encode (incl y)).val = num.size + (p.entryOffset i).val :=
+    (Numbering.program_prefix_val g loc num [op] after y).trans yLabel
+  dsimp only
+  rw [← xFinal, ← yFinal, mem_listed_arc]
+  exact ⟨t.2, (mem_arcs _ _ _ _).mp persists⟩
+
 -- Reusing both slots of a relay in a second patch preserves the orientation of the first tile.
 private example :
     let g := doubleStation.close
@@ -180,5 +272,31 @@ private example :
     rw [ExclusiveOr.slabGraph_eq_listed] at bad
     rcases (@mem_listed_arc 12 _ 8 4).mp bad with ⟨b, _, eq⟩
     cases b <;> contradiction
+
+-- The later tile's exit targets the earlier tile's entry when both replace that slot.
+private example :
+    let g := doubleStation.close
+    let op : Patch (Fin 2) := .single ((0, false), (0, true))
+    let out := patchProgram g id [op, op]
+    let num := Numbering.program g id (Numbering.fin 2) [op, op]
+    (0, 10) ∈ (listed (num.renumber out.graph)).edges ∧
+      (13, 2) ∈ (listed (num.renumber out.graph)).edges ∧
+      (5, 1) ∈ (listed (num.renumber out.graph)).edges := by
+  let g := doubleStation.close
+  let op : Patch (Fin 2) := .single ((0, false), (0, true))
+  let base := Numbering.fin 2
+  let first := patchProgram g id [op]
+  let firstNum := Numbering.program g id base [op]
+  let _ := first.decEq
+  let loc := first.original ∘ id
+  have unique : Function.Injective (op.map id).port := by decide
+  have live : ∀ i, g.enabled ((op.map id).port i).1 ((op.map id).port i).2 = true := by decide
+  have unique' : Function.Injective (op.map loc).port := by decide
+  have live' : ∀ i, first.graph.enabled ((op.map loc).port i).1 ((op.map loc).port i).2 = true :=
+    by decide
+  exact ⟨mem_listed_program_head_port_entry first.graph firstNum loc op [] unique' live'
+      ⟨0, by decide⟩ (by simp),
+    mem_listed_program_head_port_exit first.graph firstNum loc op [] unique' live' ⟨0, by decide⟩,
+    mem_listed_program_head_port_exit g base id op [op] unique live ⟨0, by decide⟩⟩
 
 end Cslib.Complexity.Plesnik.Layout

@@ -54,6 +54,11 @@ inductive Patch (V : Type)
   | .single a => .single (pair a)
   | .crossing a b => .crossing (pair a) (pair b)
 
+/-- Two consecutive patch relabellings compose on their original slot names. -/
+theorem Patch.map_map {U : Type} (op : Patch V) (f : V → W) (g : W → U) :
+    (op.map f).map g = op.map (g ∘ f) := by
+  cases op <;> rfl
+
 /-- Relabelling a patch preserves the order of its ports and their slot bits. -/
 theorem Patch.ports_map (op : Patch V) (f : V → W) :
     (op.map f).ports = op.ports.map (fun t => (f t.1, t.2)) := by
@@ -202,7 +207,8 @@ theorem patchProgram_enabled {V W : Type} [DecidableEq W] (g : SlotGraph W)
     exact (patchProgram_enabled step.graph (step.original ∘ loc) rest (step.original v) b).trans
       (install_enabled g (op.map loc) v b)
 
-private theorem mem_ports_map_iff {f : V → W} (hf : Function.Injective f)
+/-- Injective relabelling preserves and reflects whether a patch uses a slot. -/
+theorem Patch.mem_ports_map_iff {f : V → W} (hf : Function.Injective f)
     (op : Patch V) (t : Tag V) :
     (f t.1, t.2) ∈ (op.map f).ports ↔ t ∈ op.ports := by
   cases op <;> simp [Patch.ports, Patch.map, Prod.ext_iff, hf.eq_iff]
@@ -221,8 +227,7 @@ theorem patchProgram_dest_of_not_replaced {V W : Type} [DecidableEq W] (g : Slot
     have step := install_dest_of_not_replaced g (op.map loc) t (away _ (by simp))
     have restAway (p : Patch V) (hp : p ∈ rest) :
         (a.original t.1, t.2) ∉ (p.map (a.original ∘ loc)).ports := by
-      have hm : p.map (a.original ∘ loc) = (p.map loc).map a.original := by cases p <;> rfl
-      rw [hm, mem_ports_map_iff (fun _ _ => a.injective)]
+      rw [← Patch.map_map, Patch.mem_ports_map_iff (fun _ _ => a.injective)]
       exact away _ (List.mem_cons_of_mem _ hp)
     have ih := patchProgram_dest_of_not_replaced a.graph (a.original ∘ loc) rest
       (a.original t.1, t.2) restAway
