@@ -12113,6 +12113,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncod
 public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.CFToER
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
+public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCosts
 public import CslibFrontier.Computability.Communication.Protocol.AlternatingRounds
