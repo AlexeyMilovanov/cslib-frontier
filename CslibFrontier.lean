@@ -13610,6 +13610,7 @@ public import CslibFrontier.Crypto.Protocols.ShamirIBS
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Graph
 public import CslibFrontier.Probability.LampChart.Graph
 public import CslibFrontier.Probability.Product.Event
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.ManyListTransfer
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
 public import CslibFrontier.Probability.SmallBias.ViolaFiniteField
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.FixedQueries
