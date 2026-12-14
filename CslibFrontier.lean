@@ -16372,6 +16372,7 @@ public import CslibFrontier.Computability.Circuit.Approximation.Hamming
 public import CslibFrontier.Foundations.NumberTheory.AKS.Introspective
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Projection
 public import CslibFrontier.Logics.Propositional.CNF.Moser
+public import CslibFrontier.Crypto.Computational.LWE.ModulusSwitch
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIAsymptotic
 public import CslibFrontier.Crypto.Quantum.QROM.BcsTrace
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Challenges
