@@ -111,7 +111,7 @@ private def emptyOutput : Desc where
   table := []
 
 private def controlAt (outer inner : Desc) (input : List ℕ) (ticks : ℕ) : Ctl :=
-  (fun c : Ctl => cstep c (inputSymbol input c.1.2.2.inputPos))^[ticks] (ctl₀ outer inner)
+  (fun c : Ctl => cstep c (inputSymbol input c.inner.cfg.inputPos))^[ticks] (ctl₀ outer inner)
 
 private def composedOutput (outer inner : Desc) (input : List ℕ) (ticks : ℕ) : List Bool :=
   ((List.range ticks).map fun i => gEmit (controlAt outer inner input i)).flatten
@@ -121,32 +121,39 @@ example :
       composedOutput copyBits emitsAcrossSilence [] 3 = [] ∧
       composedOutput copyBits emitsAcrossSilence [] 4 = [false] ∧
       composedOutput copyBits emitsAcrossSilence [] 8 = [false, true] ∧
-      (controlAt copyBits emitsAcrossSilence [] 11).1.1.2.state.isNone = false ∧
-      (controlAt copyBits emitsAcrossSilence [] 12).1.1.2.state.isNone = true ∧
+      (controlAt copyBits emitsAcrossSilence [] 11).outer.cfg.state.isNone = false ∧
+      (controlAt copyBits emitsAcrossSilence [] 12).outer.cfg.state.isNone = true ∧
       composedOutput copyBits emitsAcrossSilence [] 20 = [false, true] ∧
       composedOutput firstBit emitsAcrossSilence [] 3 = [] ∧
       composedOutput firstBit emitsAcrossSilence [] 4 = [false] ∧
-      (controlAt firstBit emitsAcrossSilence [] 4).1.1.2.state.isNone = true ∧
+      (controlAt firstBit emitsAcrossSilence [] 4).outer.cfg.state.isNone = true ∧
       composedOutput firstBit emitsAcrossSilence [] 20 = [false] ∧
-      (controlAt copyBits emptyOutput [] 1).1.1.2.state.isNone = false ∧
-      (controlAt copyBits emptyOutput [] 2).1.1.2.state.isNone = true ∧
+      (controlAt copyBits emptyOutput [] 1).outer.cfg.state.isNone = false ∧
+      (controlAt copyBits emptyOutput [] 2).outer.cfg.state.isNone = true ∧
       composedOutput copyBits emptyOutput [] 8 = [] := by decide
 
 private def innerSymbolAt (position : ℕ) : Option ℕ :=
   let outer : SCfg := ⟨some copyBits.q₀, position, []⟩
   let c : Ctl :=
-    (((copyBits, outer), (emitsAcrossSilence, init emitsAcrossSilence)), (position, 0))
+    { outer := ⟨copyBits, outer⟩
+      inner := ⟨emitsAcrossSilence, init emitsAcrossSilence⟩
+      countdown := position
+      cur := 0 }
   gSym ((fun c : Ctl => cstep c none)^[3] c)
 
 private def scannedSymbolAt (position : ℕ) : Option ℕ :=
   let inner : SCfg := ⟨some copyBits.q₀, position, []⟩
-  let c : Ctl := (((copyBits, init copyBits), (copyBits, inner)), (1, 0))
-  xSym (streamState (c, (position, 0)) cNext [false, true] 2)
+  let c : Ctl :=
+    { outer := ⟨copyBits, init copyBits⟩
+      inner := ⟨copyBits, inner⟩
+      countdown := 1
+      cur := 0 }
+  xSym (streamState { ctl := c, countdown := position, cur := 0 } cNext [false, true] 2)
 
 private def passOutput (outer inner : Desc) (input : List Bool) (passes : ℕ) : List Bool :=
   ((List.range passes).map fun i =>
     gEmit (streamState (passState (cInit outer inner) cNext cEnd input i)
-      cNext input input.length).1).flatten
+      cNext input input.length).ctl).flatten
 
 example :
     [0, 1, 2, 3].map innerSymbolAt = [none, some 0, some 1, none] ∧
@@ -157,6 +164,53 @@ example :
       passOutput copyBits copyBits [false, true] 20 = [false, true] ∧
       passOutput firstBit copyBits [true, false] 20 = [true] ∧
       passOutput copyBits emptyOutput [] 8 = [] := by decide
+
+-- Wire-layout preservation for `eComposePair`, `eCtl`, and `eCSt` against the pre-migration
+-- nested-pair encodings.
+example (p : ComposePair) :
+    eComposePair p = encProd (encProd eDesc eCfg) (encProd eDesc eCfg)
+      ((p.outer.desc, p.outer.cfg), (p.inner.desc, p.inner.cfg)) := rfl
+
+example (c : Ctl) :
+    eCtl c = encProd (encProd (encProd eDesc eCfg) (encProd eDesc eCfg))
+      (encProd encNat encUnary)
+      (((c.outer.desc, c.outer.cfg), (c.inner.desc, c.inner.cfg)), (c.countdown, c.cur)) := rfl
+
+example (s : CSt) :
+    eCSt s = encProd eCtl (encProd encNat encUnary) (s.ctl, s.countdown, s.cur) := rfl
+
+example :
+    let w := [true, false]
+    let s₀ := cInit firstBit copyBits
+    let s₁ := streamState s₀ cNext w w.length
+    let s₂ := cEnd s₁
+    let s₃ := streamState s₂ cNext w w.length
+    let s₄ := cEnd s₃
+    let s₅ := streamState s₄ cNext w w.length
+    let s₆ := cEnd s₅
+    let s₇ := cEnd (streamState s₆ cNext w w.length)
+    xSym s₁ = some 1 ∧ gEmit s₁.ctl = [] ∧
+      s₂.countdown = 2 ∧ s₂.ctl.countdown = 0 ∧ s₂.ctl.cur = 1 ∧ gSym s₂.ctl = some 1 ∧
+      xSym s₃ = some 0 ∧ s₄.countdown = 3 ∧
+      xSym s₅ = none ∧ s₆.ctl.inner.cfg.state = none ∧ gEmit s₆.ctl = [true] ∧
+      s₇.ctl.outer.cfg.state = none ∧ s₇.ctl.inner.cfg.state = some copyBits.q₀ ∧
+      s₇.countdown = 1 := by
+  decide
+
+example :
+    let d : Desc := ⟨0, 0, []⟩
+    let c₀ : SCfg := ⟨none, 0, []⟩
+    let c₁ : SCfg := ⟨some 0, 1, []⟩
+    let base : Ctl := { outer := ⟨d, c₀⟩, inner := ⟨d, c₀⟩, countdown := 0, cur := 0 }
+    eCtl base ≠ eCtl { base with outer := ⟨d, c₁⟩ } ∧
+      eCtl base ≠ eCtl { base with inner := ⟨d, c₁⟩ } ∧
+      eCtl base ≠ eCtl { base with countdown := 1 } ∧
+      eCtl base ≠ eCtl { base with cur := 1 } ∧
+      eCSt { ctl := base, countdown := 0, cur := 0 } ≠
+        eCSt { ctl := base, countdown := 1, cur := 0 } ∧
+      eCSt { ctl := base, countdown := 0, cur := 0 } ≠
+        eCSt { ctl := base, countdown := 0, cur := 1 } := by
+  decide
 
 /-! ### Finite native machine realization of a concrete description -/
 
