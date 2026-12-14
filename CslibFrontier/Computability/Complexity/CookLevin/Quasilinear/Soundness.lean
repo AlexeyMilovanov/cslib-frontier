@@ -77,50 +77,37 @@ private def payload (σ : ℕ → Bool) (j ℓ w : ℕ) : ℕ → Bool :=
 
 private theorem payload_zero_time {σ : ℕ → Bool} (htt : σ vTT = true) (hff : σ vFF = false)
     {j t b : ℕ} (hb : b < Λ.τ) : Λ.payload σ j 0 t b = t.testBit b := by
-  unfold payload arrAt pay0
-  rw [ite_eq_left (by unfold P; omega), ite_eq_left rfl, ite_eq_left hb]
-  split_ifs with hbit
-  · rw [htt, hbit]
-  · rw [hff]
-    simpa using hbit
+  grind [payload]
 
 private theorem payload_zero_pos {σ : ℕ → Bool} {j t i : ℕ} (hi : i < Λ.W) :
     Λ.payload σ j 0 t (Λ.τ + i) = σ (Λ.vRec t (Λ.offPos j + i)) := by
-  unfold payload arrAt pay0
-  rw [ite_eq_left (by unfold P; omega), ite_eq_left rfl, ite_eq_right (by omega),
-    ite_eq_left (by omega), Nat.add_sub_cancel_left]
+  grind [payload]
 
 private theorem payload_zero_read {σ : ℕ → Bool} {j t i : ℕ} (hi : i < 2) :
     Λ.payload σ j 0 t (Λ.τ + Λ.W + i) = σ (Λ.vRec t (Λ.offTape j + i)) := by
-  unfold payload arrAt pay0
-  rw [ite_eq_left (by unfold P; omega), ite_eq_left rfl, ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left]
+  grind [payload]
 
 private theorem payload_zero_after {σ : ℕ → Bool} {j t i : ℕ} (hi : i < 2) :
     Λ.payload σ j 0 t (Λ.τ + Λ.W + 2 + i) = σ (Λ.vRec t (Λ.offTape j + 6 + i)) := by
-  unfold payload arrAt pay0
-  rw [ite_eq_left (by unfold P; omega), ite_eq_left rfl, ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel_left]
+  grind [payload]
 
 private theorem key_payload_zero {σ : ℕ → Bool} (htt : σ vTT = true) (hff : σ vFF = false) {j t : ℕ}
     (ht : t < Λ.N) :
     bitsVal (Λ.payload σ j 0 t) (Λ.τ + Λ.W) = t + 2 ^ Λ.τ * Λ.posVal σ t j := by
-  rw [bitsVal_add]
-  congr 1
-  · rw [bitsVal_congr fun b hb => Λ.payload_zero_time htt hff hb, bitsVal_testBit _ _ ht]
-  · congr 1
-    exact bitsVal_congr fun i hi => Λ.payload_zero_pos hi
+  rw [bitsVal_add, bitsVal_congr fun b hb => Λ.payload_zero_time htt hff hb,
+    bitsVal_testBit _ _ ht, bitsVal_congr fun i hi => Λ.payload_zero_pos hi, posVal]
 
 private theorem payload_lt {σ : ℕ → Bool} {j ℓ w b : ℕ} (hb : b < Λ.P) :
     Λ.payload σ j ℓ w b = σ (Λ.arrAt j ℓ w b) := by
-  unfold payload
-  rw [ite_eq_left hb]
+  simp [payload, hb]
 
 end Layout
 
 /-! ### The machine-specific part -/
 
 section Soundness
+
+open scoped Layout
 
 variable {k : ℕ} {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State} {κ : ℕ}
   {x : List Bool} {σ : ℕ → Bool}
@@ -133,108 +120,73 @@ private theorem pair_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t + 1 <
     ∃ c c' : Ctrl k State, Ctrl.Allowed ntm c c' ∧
       (∀ i < ctrlWidth k State, σ ((Λ).vRec t i) = ctrlBit c i) ∧
       ∀ i < ctrlWidth k State, σ ((Λ).vRec (t + 1) i) = ctrlBit c' i := by
-  have hm := (Λ).meaning_of_sat D _ h (fam := .step) (inst := t)
-    (by simp [Layout.count]; omega)
-  simp only [Layout.Meaning] at hm
-  obtain ⟨π, hπ, hlits⟩ := hm
-  simp only [Layout.stepPats, machineData, List.map_map, List.mem_map] at hπ
-  obtain ⟨⟨c, c'⟩, hcc, rfl⟩ := hπ
+  have hm := (Λ).meaning_of_sat D _ h (fam := .step) (inst := t) (by grind)
+  simp only [Layout.Meaning, Layout.stepPats, machineData, List.map_map, List.mem_map] at hm
+  obtain ⟨_, ⟨⟨c, c'⟩, hcc, rfl⟩, hlits⟩ := hm
   refine ⟨c, c', mem_allowedPairs.1 hcc, fun i hi => ?_, fun i hi => ?_⟩
-  · have := hlits _ (List.mem_map.2 ⟨i, List.mem_range.2 (by rw [layoutOf_C]; omega), rfl⟩)
-    simp only [layoutOf_C, ite_eq_left hi, pairBits,
-      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by omega : i < 2 *
-        ctrlWidth k State), Option.map_some, Option.getD_some] at this
-    simpa [hi] using this
-  · have := hlits _ (List.mem_map.2 ⟨ctrlWidth k State + i, List.mem_range.2
-      (by rw [layoutOf_C]; omega), rfl⟩)
-    simp only [layoutOf_C, show ¬ ctrlWidth k State + i < ctrlWidth k State by omega, ite_false,
-      pairBits, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range (by omega : ctrlWidth k State + i < 2 * ctrlWidth k State),
-      Option.map_some, Option.getD_some, Nat.add_sub_cancel_left] at this
-    exact this
+  · have := hlits _ (List.mem_map.2 ⟨i, List.mem_range.2 (by grind), rfl⟩)
+    grind
+  · have := hlits _ (List.mem_map.2 ⟨ctrlWidth k State + i, List.mem_range.2 (by grind), rfl⟩)
+    grind
 
 private theorem ctrlOf_eq {t : ℕ} {c : Ctrl k State}
     (h : ∀ i < ctrlWidth k State, σ ((Λ).vRec t i) = ctrlBit c i) : (Λ).ctrlOf σ t = c := by
-  unfold Layout.ctrlOf
-  rw [decCtrl_congr h, decCtrl_ctrlBit]
+  simp only [Layout.ctrlOf, decCtrl_congr h, decCtrl_ctrlBit]
 
 private theorem allowed_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t + 1 < (Λ).N) :
     Ctrl.Allowed ntm ((Λ).ctrlOf σ t) ((Λ).ctrlOf σ (t + 1)) := by
   obtain ⟨c, c', hcc, h1, h2⟩ := pair_of_sat h ht
-  rw [ctrlOf_eq h1, ctrlOf_eq h2]
-  exact hcc
+  rwa [ctrlOf_eq h1, ctrlOf_eq h2]
 
 /-- The bits of the finite part of every record are those of its decoding. -/
 private theorem ctrlBits_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t < (Λ).N) :
     ∀ i < ctrlWidth k State, σ ((Λ).vRec t i) = ctrlBit ((Λ).ctrlOf σ t : Ctrl k State) i := by
-  have h2 := (Λ).two_le_N
   rcases Nat.lt_or_ge (t + 1) (Λ).N with ht' | ht'
   · obtain ⟨c, c', -, h1, -⟩ := pair_of_sat h ht'
-    rw [ctrlOf_eq h1]
-    exact h1
-  · obtain ⟨c, c', -, -, h1⟩ := pair_of_sat h (t := t - 1) (by omega)
-    rw [show t - 1 + 1 = t by omega] at h1
-    rw [ctrlOf_eq h1]
-    exact h1
+    rwa [ctrlOf_eq h1]
+  · obtain ⟨c, c', -, -, h1⟩ := pair_of_sat h (t := t - 1) (by grind)
+    rw [show t - 1 + 1 = t by grind] at h1
+    rwa [ctrlOf_eq h1]
 
 /-- The state field of record `t` holds the state whose literals are written there. -/
 private theorem state_of_lits (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t < (Λ).N) {q : Option State}
     (hq : Layout.LitsHold σ ((Λ).fieldLits t 0 ((List.range (stWidth State)).map (stateBit q)))) :
     ((Λ).ctrlOf σ t : Ctrl k State).state = q := by
   have hb := ctrlBits_of_sat h ht
-  apply stateBit_injective
-  intro i hi
-  have h1 := ((Λ).litsHold_fieldLits).1 hq i (by simpa using hi)
-  have h1' : σ ((Λ).vRec t i) = stateBit q i := by
-    simpa [List.getD_eq_getElem?_getD, hi] using h1
-  have h2 := hb i (by unfold ctrlWidth; omega)
-  rw [ctrlBit_state _ hi] at h2
-  rw [← h2, h1']
+  simp only [Layout.litsHold_fieldLits, List.length_map, List.length_range, Nat.zero_add,
+    List.getD_eq_getElem?_getD] at hq
+  exact stateBit_injective fun i hi => by grind
 
 /-- The output field of record `t` holds the output view whose literals are written there. -/
 private theorem out_of_lits (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t < (Λ).N) {o : OutView}
     (hout : Layout.LitsHold σ ((Λ).fieldLits t ((Λ).S + 6) (Layout.two (outBit o)))) :
     ((Λ).ctrlOf σ t : Ctrl k State).out = o := by
   have hb := ctrlBits_of_sat h ht
-  apply outBit_injective
-  intro i hi
-  have h1 := ((Λ).litsHold_fieldLits).1 hout i (by simpa using hi)
-  have h2 := hb (stWidth State + 6 + i) (by unfold ctrlWidth; omega)
-  rw [ctrlBit_out _ hi] at h2
-  rw [← h2]
-  rw [layoutOf_S, Layout.getD_two _ hi] at h1
-  exact h1
+  simp only [Layout.litsHold_fieldLits, Layout.length_two, layoutOf_S] at hout
+  exact outBit_injective fun i hi => by grind
 
 /-! ### The first and the last record -/
 
 private theorem init_of_sat (h : (Λ).Sat D (x[·]?) σ) :
     ((Λ).ctrlOf σ 0 : Ctrl k State).state = some ntm.q₀ ∧
       (∀ j < k, (Λ).posVal σ 0 j = (Λ).N) ∧ ((Λ).ctrlOf σ 0 : Ctrl k State).out = .empty := by
-  have hm := (Λ).meaning_of_sat D _ h (fam := .init) (inst := 0) (by simp [Layout.count])
-  simp only [Layout.Meaning, Layout.initLits,
-    List.forall_mem_append] at hm
+  have hm := (Λ).meaning_of_sat D _ h (fam := .init) (inst := 0) (by grind)
+  simp only [Layout.Meaning, Layout.initLits, List.forall_mem_append] at hm
   obtain ⟨⟨hq, hpos⟩, hout⟩ := hm
-  have h0 : 0 < (Λ).N := by have := (Λ).two_le_N; omega
-  refine ⟨state_of_lits h h0 hq, ?_, out_of_lits h h0 hout⟩
-  intro j hj
+  refine ⟨state_of_lits h (Λ).N_pos hq, fun j hj => ?_, out_of_lits h (Λ).N_pos hout⟩
   have hj' := ((Λ).litsHold_fieldLits (t := 0) (off := (Λ).offPos j)
     (bs := BitString.lowBits (Λ).W (Λ).N)).1 fun l hl =>
       hpos l (List.mem_flatMap.2 ⟨j, List.mem_range.2 hj, hl⟩)
-  have hN4 : (Λ).N < 2 ^ (Λ).W := by
-    rw [← (Λ).four_mul_N_eq_two_pow_W]; have := (Λ).two_le_N; omega
-  rw [Layout.posVal, ← Layout.digits_iff hN4]
+  rw [Layout.posVal, ← Layout.digits_iff (by grind)]
   intro i hi
   rw [hj' i (by simpa using hi), BitString.getD_lowBits hi]
 
 private theorem final_of_sat (h : (Λ).Sat D (x[·]?) σ) :
     ((Λ).ctrlOf σ ((Λ).N - 1) : Ctrl k State).state = none ∧
       ((Λ).ctrlOf σ ((Λ).N - 1) : Ctrl k State).out = .one true := by
-  have hm := (Λ).meaning_of_sat D _ h (fam := .final) (inst := 0) (by simp [Layout.count])
-  simp only [Layout.Meaning,
-    Layout.finalLits, List.forall_mem_append] at hm
-  obtain ⟨hq, hout⟩ := hm
-  have hN : (Λ).N - 1 < (Λ).N := by have := (Λ).two_le_N; omega
-  exact ⟨state_of_lits h hN hq, out_of_lits h hN hout⟩
+  have hm := (Λ).meaning_of_sat D _ h (fam := .final) (inst := 0) (by grind)
+  simp only [Layout.Meaning, Layout.finalLits, List.forall_mem_append] at hm
+  exact ⟨state_of_lits h (by grind) hm.1, out_of_lits h (by grind) hm.2⟩
 
 /-! ### The input head -/
 
@@ -242,16 +194,10 @@ private theorem final_of_sat (h : (Λ).Sat D (x[·]?) σ) :
 private theorem inSym_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t < (Λ).N) :
     ((Λ).ctrlOf σ t : Ctrl k State).inSym = x[t]? := by
   have hm := (Λ).meaning_of_sat D _ h (fam := .inSym) (inst := t) ht
-  simp only [Layout.Meaning, Layout.inSymLits, Layout.litsHold_fieldLits] at hm
+  simp only [Layout.Meaning, Layout.inSymLits, Layout.litsHold_fieldLits, Layout.length_two,
+    layoutOf_S] at hm
   have hb := ctrlBits_of_sat h ht
-  apply symBit_injective
-  intro i hi
-  have h1 := hm i (by simpa using hi)
-  have h2 := hb (stWidth State + i) (by unfold ctrlWidth; omega)
-  rw [ctrlBit_inSym _ hi] at h2
-  rw [← h2]
-  rw [Layout.getD_two _ hi] at h1
-  exact h1
+  exact symBit_injective fun i hi => by grind
 
 /-- For a machine that sweeps its input, a record that has halted comes after the input. -/
 private theorem le_of_halted (hs : ntm.SweepsInput) (h : (Λ).Sat D (x[·]?) σ) :
@@ -259,11 +205,11 @@ private theorem le_of_halted (hs : ntm.SweepsInput) (h : (Λ).Sat D (x[·]?) σ)
   | 0, _, hn => by rw [(init_of_sat h).1] at hn; cases hn
   | t + 1, ht, hn => by
     have hal := allowed_of_sat h ht
-    unfold Ctrl.Allowed at hal
-    rcases hq : ((Λ).ctrlOf σ t : Ctrl k State).state with _ | q <;> rw [hq] at hal
+    rcases hq : ((Λ).ctrlOf σ t : Ctrl k State).state with _ | q
     · have := le_of_halted hs h t (by omega) hq
       omega
-    · have := (hs q _ _ _ hal.1).2 hn
+    · simp only [Ctrl.Allowed, hq] at hal
+      have := (hs q _ _ _ hal.1).2 hn
       rw [inSym_of_sat h (by omega), List.getElem?_eq_none_iff] at this
       omega
 
@@ -275,95 +221,40 @@ private theorem pos_succ_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t +
     (hlo : 1 ≤ (Λ).posVal σ t j) (hhi : (Λ).posVal σ t j + 2 ≤ 2 ^ (Λ).W) :
     ((Λ).posVal σ (t + 1) j : ℤ) =
       (Λ).posVal σ t j + ((((Λ).ctrlOf σ t : Ctrl k State).move j : SignType) : ℤ) := by
-  have hpk := And.intro (Nat.mul_add_div_of_lt t (m := k) j.isLt)
-      (Nat.mul_add_mod_of_lt (a := t) (b := k) j.isLt)
-  have hm := (Λ).meaning_of_sat D _ h (fam := .workMove) (inst := t * k + j)
-    (by
-      simp only [Layout.count, layoutOf_k]
-      exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) j.isLt)
-  simp only [Layout.Meaning, layoutOf_k, hpk.1, hpk.2,
-    Layout.length_posPairs] at hm
-  set f := fun i => σ ((Λ).vRec t ((Λ).offPos j + i)) with hf
-  set g := fun i => σ ((Λ).vRec (t + 1) ((Λ).offPos j + i)) with hg
+  have hm := (Λ).meaning_of_sat D _ h (fam := .workMove) (inst := t * k + j) (by
+    simp only [Layout.count, layoutOf_k]
+    exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) j.isLt)
+  simp only [Layout.Meaning, layoutOf_k, Nat.mul_add_div_of_lt t j.isLt,
+    Nat.mul_add_mod_of_lt (a := t) j.isLt, Layout.length_posPairs] at hm
   have hb := ctrlBits_of_sat h (t := t) (by omega)
-  set m := ((Λ).ctrlOf σ t : Ctrl k State).move j with hmv
-  have hM : ∀ b < 2, ∀ n, n = 4 + b → σ ((Λ).vRec t ((Λ).offTape j + n)) = moveBit m b := by
-    intro b hb2 n hn
-    subst hn
-    have := hb (tapeOff State j + 4 + b) (by unfold ctrlWidth tapeOff; have := j.isLt; omega)
-    rw [ctrlBit_move _ j hb2] at this
-    rw [layoutOf_offTape, ← Nat.add_assoc]
-    exact this
-  have hgf : ∀ i < (Λ).W, g i = addTarget (moveBit m 0) (moveBit m 1) f i := by
+  set m := ((Λ).ctrlOf σ t : Ctrl k State).move j
+  have hM : ∀ b < 2, σ ((Λ).vRec t ((Λ).offTape j + (4 + b))) = moveBit m b := fun b hb2 => by
+    rw [layoutOf_offTape, ← Nat.add_assoc, hb _ (by grind), ctrlBit_move _ j hb2]
+  have hgf : ∀ i < (Λ).W, σ ((Λ).vRec (t + 1) ((Λ).offPos j + i)) =
+      addTarget (moveBit m 0) (moveBit m 1) (fun i => σ ((Λ).vRec t ((Λ).offPos j + i))) i := by
     intro i hi
-    have := hm i hi
-    rw [(Λ).getD_posPairs hi, hM 0 (by omega) 4 rfl, hM 1 (by omega) 5 rfl] at this
-    change σ ((Λ).vRec (t + 1) ((Λ).offPos j + i)) = _
-    rw [this]
-    exact addTarget_congr fun j' hj' => by
-      change σ (((Λ).posPairs t j).getD j' (0, 0)).1 = σ ((Λ).vRec t ((Λ).offPos j + j'))
-      rw [(Λ).getD_posPairs (by omega)]
-  have hpos : (Λ).posVal σ t j = bitsVal f (Λ).W := rfl
-  have hpos' : (Λ).posVal σ (t + 1) j = bitsVal g (Λ).W := rfl
-  rw [hpos', hpos]
-  rw [hpos] at hlo hhi
-  rcases hm' : m with _ | _ | _
-  · -- stay
-    have hgf' : ∀ i < (Λ).W, g i = f i := fun i hi => by
-      rw [hgf i hi, hm']
-      simp [addTarget, moveBit]
-    rw [bitsVal_congr hgf']
-    have hc : ((SignType.zero : SignType) : ℤ) = 0 := rfl
-    rw [hc]
-    simp
-  · -- left
-    have hgf' : ∀ i < (Λ).W, g i = decDigit f i := fun i hi => by
-      rw [hgf i hi, hm']
-      simp [addTarget, moveBit]
-    have hd := bitsVal_decDigit_add_one f (Λ).W
-    rw [bitsVal_congr hgf']
-    have hne : ¬ ∀ j < (Λ).W, f j = false := fun hall => by
-      rw [bitsVal_congr hall, bitsVal_false] at hlo
-      omega
-    rw [ite_eq_right hne] at hd
-    have hc : ((SignType.neg : SignType) : ℤ) = -1 := rfl
-    rw [hc]
-    omega
-  · -- right
-    have hgf' : ∀ i < (Λ).W, g i = incDigit f i := fun i hi => by
-      rw [hgf i hi, hm']
-      simp [addTarget, moveBit]
-    have hd := bitsVal_incDigit f (Λ).W
-    rw [bitsVal_congr hgf', hd, Nat.mod_eq_of_lt (by omega)]
-    have hc : ((SignType.pos : SignType) : ℤ) = 1 := rfl
-    rw [hc]
-    push_cast
-    ring
+    have hi' := hm i hi
+    rw [(Λ).getD_posPairs hi, hM 0 (by omega), hM 1 (by omega)] at hi'
+    exact hi'.trans (addTarget_congr fun j' hj' => by
+      simp only [(Λ).getD_posPairs (by omega : j' < (Λ).W)])
+  simp only [Layout.posVal] at hlo hhi ⊢
+  rw [bitsVal_congr hgf]
+  exact Layout.bitsVal_addTarget_moveBit m _ hlo (by omega)
 
 /-- **The work heads stay in range**: the offset work-head position of record `t` is within `t` of
 `N`. -/
 private theorem bounds_of_sat (h : (Λ).Sat D (x[·]?) σ) :
     ∀ t < (Λ).N, ∀ j : Fin k, (Λ).N - t ≤ (Λ).posVal σ t j ∧ (Λ).posVal σ t j ≤ (Λ).N + t := by
-  intro t ht
+  intro t ht j
   induction t with
   | zero =>
-    obtain ⟨-, hpos, -⟩ := init_of_sat h
-    exact fun j => by rw [hpos j j.isLt]; omega
+    have := (init_of_sat h).2.1 j j.isLt
+    omega
   | succ t ih =>
-    intro j
-    obtain ⟨h1, h2⟩ := ih (by omega) j
-    have hW := (Λ).four_mul_N_eq_two_pow_W
-    have := pos_succ_of_sat h ht j (by omega) (by omega)
-    rcases hmv : (((Λ).ctrlOf σ t : Ctrl k State).move j) with _ | _ | _ <;> rw [hmv] at this
-    · have hc : ((SignType.zero : SignType) : ℤ) = 0 := rfl
-      rw [hc] at this
-      omega
-    · have hc : ((SignType.neg : SignType) : ℤ) = -1 := rfl
-      rw [hc] at this
-      omega
-    · have hc : ((SignType.pos : SignType) : ℤ) = 1 := rfl
-      rw [hc] at this
-      omega
+    have := ih (by omega)
+    have hstep := pos_succ_of_sat h ht j (by omega) (by grind)
+    rcases hmv : ((Λ).ctrlOf σ t : Ctrl k State).move j with _ | _ | _ <;>
+      simp [hmv] at hstep <;> omega
 
 /-! ### The work tapes -/
 
@@ -372,27 +263,19 @@ private theorem payload_succ (h : (Λ).Sat D (x[·]?) σ) {j ℓ w : ℕ} (hj : 
     (Λ).payload σ j (ℓ + 1) w =
       swapLayer ((Λ).expo ℓ) (fun w' => σ ((Λ).vFlag j ℓ w')) ((Λ).payload σ j ℓ) w := by
   funext b
-  unfold Layout.payload swapLayer
   by_cases hb : b < (Λ).P
-  · have hP := And.intro (Nat.mul_add_div_of_lt ((j * (Λ).L + ℓ) * (Λ).N + w) hb)
-      (Nat.mul_add_mod_of_lt (a := (j * (Λ).L + ℓ) * (Λ).N + w) hb)
-    have hN := And.intro (Nat.mul_add_div_of_lt (j * (Λ).L + ℓ) hw)
-        (Nat.mul_add_mod_of_lt (a := j * (Λ).L + ℓ) hw)
-    have hL := And.intro (Nat.mul_add_div_of_lt (j) hℓ) (Nat.mul_add_mod_of_lt (a := j) hℓ)
-    have hm := (Λ).meaning_of_sat D _ h (fam := .switch)
-      (inst := ((j * (Λ).L + ℓ) * (Λ).N + w) * (Λ).P + b)
-      (by
+  · have hm := (Λ).meaning_of_sat D _ h (fam := .switch)
+      (inst := ((j * (Λ).L + ℓ) * (Λ).N + w) * (Λ).P + b) (by
         simp only [Layout.count, layoutOf_k]
         exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
           (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
             (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hℓ) hw) hb)
-    simp only [Layout.Meaning, hP.1, hP.2,
-      hN.1, hN.2, hL.1, hL.2] at hm
-    rw [ite_eq_left hb, hm]
-    by_cases hf : σ ((Λ).vFlag j ℓ (low ((Λ).expo ℓ) w)) = true <;>
-      simp [hf, hb, swapSource]
-  · rw [ite_eq_right hb]
-    simp [hb]
+    simp only [Layout.Meaning, Nat.mul_add_div_of_lt _ hb, Nat.mul_add_mod_of_lt hb,
+      Nat.mul_add_div_of_lt _ hw, Nat.mul_add_mod_of_lt hw,
+      Nat.mul_add_div_of_lt _ hℓ, Nat.mul_add_mod_of_lt hℓ] at hm
+    simp only [Layout.payload, swapLayer, swapSource, hb, ite_true, hm]
+    by_cases hf : σ ((Λ).vFlag j ℓ (low ((Λ).expo ℓ) w)) = true <;> simp [hf]
+  · simp [Layout.payload, swapLayer, hb]
 
 private theorem payload_stage (h : (Λ).Sat D (x[·]?) σ) {j : ℕ} (hj : j < k) :
     ∀ ℓ ≤ (Λ).L, ∀ w < (Λ).N, (Λ).payload σ j ℓ w =
@@ -402,15 +285,10 @@ private theorem payload_stage (h : (Λ).Sat D (x[·]?) σ) {j : ℕ} (hj : j < k
   | zero => intro w _; rfl
   | succ ℓ ih =>
     intro w hw
-    have he := (Λ).expo_lt (ℓ := ℓ) (by omega)
-    rw [payload_succ h hj (by omega) hw, stage]
-    unfold swapLayer
-    have hpw := partner_lt he hw
-    have hs : swapSource ((Λ).expo ℓ) (fun w' => σ ((Λ).vFlag j ℓ w')) w < (Λ).N := by
-      unfold swapSource
-      split_ifs
-      exacts [hpw, hw]
-    rw [ih (by omega) _ hs]
+    rw [payload_succ h hj hℓ hw, stage]
+    have hpw : partner ((Λ).expo ℓ) w < (Λ).N := partner_lt ((Λ).expo_lt hℓ) hw
+    simp only [swapLayer]
+    rw [ih (by omega) _ (by simp only [swapSource]; split_ifs <;> assumption)]
     rfl
 
 /-- **Every symbol read is what the tape holds.** -/
@@ -419,158 +297,89 @@ private theorem reads_eq_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t <
       StepRecord.tapeAt ((Λ).recOf (State := State) x.length σ) j t
         (((Λ).recOf x.length σ t : StepRecord k State).pos j) := by
   obtain ⟨htt, hff⟩ := (Λ).consts_of_sat D _ h
-  have hsch : ∀ p ∈ schedule (Λ).τ, p.2 < (Λ).τ := fun p hp => by
-    have := mem_schedule hp
-    omega
-  obtain ⟨π, hπ⟩ : ∃ π : Equiv.Perm (Fin (Λ).N), ∀ w : Fin (Λ).N,
-      stage (schedule (Λ).τ) (fun ℓ w' => σ ((Λ).vFlag j ℓ w')) ((Λ).payload σ j 0) (Λ).L w =
-        (Λ).payload σ j 0 (π w) :=
-    exists_perm_stage hsch (fun ℓ w' => σ ((Λ).vFlag j ℓ w')) ((Λ).payload σ j 0) (Λ).L le_rfl
-  have hL : ∀ w : Fin (Λ).N, (Λ).payload σ j (Λ).L w = (Λ).payload σ j 0 (π w) := fun w =>
-    (payload_stage h j.isLt (Λ).L le_rfl w w.isLt).trans (hπ w)
-  set p : ℕ → ℕ := fun s => (Λ).posVal σ s j with hp
-  have hBv : ∀ w b, b < (Λ).P → σ ((Λ).arrAt j (Λ).L w b) = (Λ).payload σ j (Λ).L w b :=
-    fun w b hb => ((Λ).payload_lt hb).symm
-  -- the statement of the `.sorted` constraint at every slot `u` of tape `j`
-  have hdm : ∀ u < (Λ).N, (j * (Λ).N + u) / (Λ).N = j ∧ (j * (Λ).N + u) % (Λ).N = u :=
-    fun u hu => ⟨Nat.mul_add_div_of_lt ((j : ℕ)) hu, Nat.mul_add_mod_of_lt (a := (j : ℕ)) hu⟩
-  have hsortedAt : ∀ u (hu : u < (Λ).N), (Λ).Meaning D (x[·]?) σ .sorted (j * (Λ).N + u) :=
-    fun u hu => (Λ).meaning_of_sat D _ h (by
+  have hN : (Λ).N = 2 ^ (Λ).τ := rfl
+  obtain ⟨π, hπ⟩ := exists_perm_stage (fun p hp => (mem_schedule hp).1.trans_le (mem_schedule hp).2)
+    (fun ℓ w' => σ ((Λ).vFlag j ℓ w')) ((Λ).payload σ j 0) (Λ).L le_rfl
+  have hL : ∀ w : Fin (2 ^ (Λ).τ), (Λ).payload σ j (Λ).L w = (Λ).payload σ j 0 (π w) := fun w =>
+    (payload_stage h j.isLt (Λ).L le_rfl w (w.isLt.trans_eq hN.symm)).trans (hπ w)
+  set p : ℕ → ℕ := fun s => (Λ).posVal σ s j
+  have hBv : ∀ {w b}, b < (Λ).P → σ ((Λ).arrAt j (Λ).L w b) = (Λ).payload σ j (Λ).L w b :=
+    fun hb => ((Λ).payload_lt hb).symm
+  have hsortedAt : ∀ u < (Λ).N, (Λ).Meaning D (x[·]?) σ .sorted (j * (Λ).N + u) := fun u hu =>
+    (Λ).meaning_of_sat D _ h (by
       simp only [Layout.count, layoutOf_k]
       exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt j.isLt hu)
-  -- the sorted keys increase
+  -- the sorted keys strictly increase
   have hkey : ∀ u (hu : u < (Λ).N), 0 < u →
       (π ⟨u - 1, by omega⟩ : ℕ) + 2 ^ (Λ).τ * p (π ⟨u - 1, by omega⟩) <
-        π ⟨u, hu⟩ + 2 ^ (Λ).τ * p (π ⟨u, hu⟩) := by
+        π ⟨u, by omega⟩ + 2 ^ (Λ).τ * p (π ⟨u, by omega⟩) := by
     intro u hu h0
     have hm := hsortedAt u hu
-    simp only [Layout.Meaning, ite_false, (hdm u hu).1, (hdm u hu).2, show u ≠ 0 by omega,
-      Layout.length_keyPairs] at hm
-    have hk1 := hm.1
-    have e1 : ∀ i < (Λ).τ + (Λ).W,
-        σ (((Λ).keyPairs j u).getD i (0, 0)).1 = (Λ).payload σ j (Λ).L (u - 1) i := fun i hi => by
-      rw [(Λ).getD_keyPairs hi]
-      exact hBv _ _ (by unfold Layout.P; omega)
-    have e2 : ∀ i < (Λ).τ + (Λ).W,
-        σ (((Λ).keyPairs j u).getD i (0, 0)).2 = (Λ).payload σ j (Λ).L u i := fun i hi => by
-      rw [(Λ).getD_keyPairs hi]
-      exact hBv _ _ (by unfold Layout.P; omega)
-    rw [bitsVal_congr e1, bitsVal_congr e2, hL ⟨u - 1, by omega⟩, hL ⟨u, hu⟩,
-      (Λ).key_payload_zero htt hff (π _).isLt, (Λ).key_payload_zero htt hff (π _).isLt] at hk1
-    exact hk1
-  have hpeq : ∀ s < (Λ).N, ∀ t < (Λ).N, ((Λ).recOf x.length σ s : StepRecord k State).pos j =
-      ((Λ).recOf x.length σ t : StepRecord k State).pos j ↔ p s = p t := by
-    intro s _ t _
-    simp only [Layout.recOf, hp]
-    omega
-  have hsorted := StepRecord.tapeAt_of_sorted ((Λ).recOf x.length σ) j le_rfl π p hpeq hkey ⟨t, ht⟩
-  simp only at hsorted
-  rw [hsorted]
-  set u : ℕ := (π.symm ⟨t, ht⟩ : ℕ) with hu
-  have huN : u < (Λ).N := (π.symm ⟨t, ht⟩).isLt
-  have hπu : π ⟨u, huN⟩ = ⟨t, ht⟩ := by simp [hu]
-  have hb := ctrlBits_of_sat h ht
-  -- the bits read at time `t` are the read bits of the sorted payload at `u`
+    simp only [Layout.Meaning, Nat.mul_add_div_of_lt _ hu, Nat.mul_add_mod_of_lt hu,
+      show u ≠ 0 by omega, ite_false, Layout.length_keyPairs] at hm
+    have hk := hm.1
+    have hkl : bitsVal (fun i => σ (((Λ).keyPairs j u).getD i (0, 0)).1) ((Λ).τ + (Λ).W) =
+        bitsVal ((Λ).payload σ j (Λ).L (u - 1)) ((Λ).τ + (Λ).W) :=
+      bitsVal_congr fun i hi => by rw [(Λ).getD_keyPairs hi]; exact hBv (by grind)
+    have hkr : bitsVal (fun i => σ (((Λ).keyPairs j u).getD i (0, 0)).2) ((Λ).τ + (Λ).W) =
+        bitsVal ((Λ).payload σ j (Λ).L u) ((Λ).τ + (Λ).W) :=
+      bitsVal_congr fun i hi => by rw [(Λ).getD_keyPairs hi]; exact hBv (by grind)
+    rw [hkl, hkr, hL ⟨u - 1, by omega⟩, hL ⟨u, by omega⟩,
+      (Λ).key_payload_zero htt hff ((π _).isLt.trans_eq hN.symm),
+      (Λ).key_payload_zero htt hff ((π _).isLt.trans_eq hN.symm)] at hk
+    exact hk
+  rw [StepRecord.tapeAt_of_sorted ((Λ).recOf x.length σ) j le_rfl π p
+    (fun s _ t _ => by simp only [Layout.recOf, p]; omega) hkey ⟨t, ht⟩]
+  set u : ℕ := (π.symm ⟨t, by omega⟩ : ℕ) with hu
+  have huN : u < 2 ^ (Λ).τ := (π.symm ⟨t, by omega⟩).isLt
+  have hπu : π ⟨u, huN⟩ = ⟨t, by omega⟩ := by simp [hu]
   have hread : ∀ i < 2, (Λ).payload σ j (Λ).L u ((Λ).τ + (Λ).W + i) =
-      symBit (((Λ).ctrlOf σ t : Ctrl k State).read j) i := by
-    intro i hi
+      symBit (((Λ).ctrlOf σ t : Ctrl k State).read j) i := fun i hi => by
     rw [hL ⟨u, huN⟩, hπu, (Λ).payload_zero_read hi, layoutOf_offTape,
-      hb _ (by unfold ctrlWidth tapeOff; have := j.isLt; omega), ctrlBit_read _ j hi]
-  have hmeaning := hsortedAt u huN
-  simp only [Layout.Meaning, (hdm u huN).1, (hdm u huN).2] at hmeaning
-  have hposbits : ∀ (a b : Fin (Λ).N), p a = p b → ∀ i < (Λ).W,
-      σ ((Λ).vRec a ((Λ).offPos j + i)) = σ ((Λ).vRec b ((Λ).offPos j + i)) :=
-    fun a b hab => bitsVal_injective (f := fun i => σ ((Λ).vRec a ((Λ).offPos j + i)))
-      (g := fun i => σ ((Λ).vRec b ((Λ).offPos j + i))) hab
-  have hposeq : ∀ (a b : Fin (Λ).N), (∀ i < (Λ).W,
-      σ ((Λ).vRec a ((Λ).offPos j + i)) = σ ((Λ).vRec b ((Λ).offPos j + i))) → p a = p b :=
-    fun a b hab => bitsVal_congr hab
-  -- the position bits of the payloads at sorted positions `u - 1` and `u`
-  have eA : ∀ i < (Λ).W, σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + i)) =
-      σ ((Λ).vRec (π ⟨u - 1, by omega⟩ : ℕ) ((Λ).offPos j + i)) := fun i hi => by
-    rw [hBv _ _ (by unfold Layout.P; omega), hL ⟨u - 1, by omega⟩, (Λ).payload_zero_pos hi]
-  have eB : ∀ i < (Λ).W, σ ((Λ).arrAt j (Λ).L u ((Λ).τ + i)) =
-      σ ((Λ).vRec t ((Λ).offPos j + i)) := fun i hi => by
-    rw [hBv _ _ (by unfold Layout.P; omega), hL ⟨u, huN⟩, hπu, (Λ).payload_zero_pos hi]
-  -- equal position bits mean the same cell
+      ctrlBits_of_sat h ht _ (by grind), ctrlBit_read _ j hi]
+  have hmeaning := hsortedAt u (by omega)
+  simp only [Layout.Meaning, Nat.mul_add_div_of_lt _ (show u < (Λ).N by omega),
+    Nat.mul_add_mod_of_lt (show u < (Λ).N by omega)] at hmeaning
+  have hposBit : ∀ (w : Fin (2 ^ (Λ).τ)) {i}, i < (Λ).W →
+      σ ((Λ).arrAt j (Λ).L w ((Λ).τ + i)) = σ ((Λ).vRec (π w) ((Λ).offPos j + i)) := fun w i hi =>
+    by rw [hBv (by grind), hL w, (Λ).payload_zero_pos hi]
   have hsame_iff : (∀ q ∈ (Λ).samePairs j u, σ q.1 = σ q.2) ↔
-      p (π ⟨u - 1, by omega⟩ : ℕ) = p (⟨t, ht⟩ : Fin (Λ).N) := by
-    rw [forall_mem_iff_getD (d := (0, 0)) (P := fun q => σ q.1 = σ q.2),
-      Layout.length_samePairs]
-    have hg : ∀ i < (Λ).W, (σ (((Λ).samePairs j u).getD i (0, 0)).1 =
-        σ (((Λ).samePairs j u).getD i (0, 0)).2) ↔
-        σ ((Λ).vRec (π ⟨u - 1, by omega⟩ : ℕ) ((Λ).offPos j + i)) =
-          σ ((Λ).vRec t ((Λ).offPos j + i)) := fun i hi => by
-      rw [(Λ).getD_samePairs hi]
-      change σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + i)) = σ ((Λ).arrAt j (Λ).L u ((Λ).τ + i)) ↔ _
-      rw [eA i hi, eB i hi]
-    constructor
-    · exact fun h => hposeq _ _ fun i hi => (hg i hi).1 (h i hi)
-    · exact fun h i hi => (hg i hi).2 (hposbits _ _ h i hi)
+      p (π ⟨u - 1, by omega⟩ : ℕ) = p t := by
+    simp only [Layout.samePairs, List.mem_map, List.mem_range, forall_exists_index, and_imp,
+      forall_apply_eq_imp_iff₂, p, Layout.posVal]
+    refine ⟨fun hs => bitsVal_congr fun i hi => ?_, fun hp i hi => ?_⟩
+    · have := hs i hi
+      rwa [hposBit ⟨u - 1, by omega⟩ hi, hposBit ⟨u, huN⟩ hi, hπu] at this
+    · rw [hposBit ⟨u - 1, by omega⟩ hi, hposBit ⟨u, huN⟩ hi, hπu]
+      exact bitsVal_injective hp i hi
   split_ifs with hc
-  · -- the predecessor visits the same cell
-    obtain ⟨h0, hpp⟩ := hc
-    set t' := π ⟨u - 1, by omega⟩ with ht'
-    have hlt : (t' : ℕ) < t := by
-      have := hkey u huN h0
-      rw [hπu] at this
-      exact (StepRecord.lt_of_key_lt t'.isLt ht this).2 hpp
+  · obtain ⟨h0, hpp⟩ := hc
+    set t' := π ⟨u - 1, by omega⟩
+    have hlt : (t' : ℕ) < t :=
+      (StepRecord.lt_of_key_lt (t'.isLt.trans_eq hN.symm) ht
+        (by simpa [hπu, hN] using hkey u (by omega) h0)).2 hpp
     rw [ite_eq_right (by omega)] at hmeaning
-    have hsame : ∀ q ∈ (Λ).samePairs j u, σ q.1 = σ q.2 := hsame_iff.2 hpp
-    obtain ⟨h0', h1'⟩ := hmeaning.2.1 hsame
-    have hb' := ctrlBits_of_sat h t'.isLt
+    obtain ⟨h0', h1'⟩ := hmeaning.2.1 (hsame_iff.2 hpp)
+    have ha : ∀ i < 2, (Λ).payload σ j (Λ).L (u - 1) ((Λ).τ + (Λ).W + 2 + i) =
+        symBit (((Λ).ctrlOf σ t' : Ctrl k State).after j) i := fun i hi => by
+      rw [hL ⟨u - 1, by omega⟩, (Λ).payload_zero_after hi, layoutOf_offTape,
+        ctrlBits_of_sat h (t'.isLt.trans_eq hN.symm) _ (by grind), ctrlBit_after _ j hi]
     have hafter : ((Λ).ctrlOf σ t : Ctrl k State).read j =
-        ((Λ).ctrlOf σ t' : Ctrl k State).after j := by
-      apply symBit_injective
-      intro i hi
-      rw [← hread i hi, ← hBv _ _ (by unfold Layout.P; omega)]
-      have ha : ∀ i < 2, (Λ).payload σ j (Λ).L (u - 1) ((Λ).τ + (Λ).W + 2 + i) =
-          symBit (((Λ).ctrlOf σ t' : Ctrl k State).after j) i := by
-        intro i hi
-        rw [hL ⟨u - 1, by omega⟩, ← ht', (Λ).payload_zero_after hi, layoutOf_offTape,
-          hb' _ (by unfold ctrlWidth tapeOff; have := j.isLt; omega), ctrlBit_after _ j hi]
-      interval_cases i
-      · rw [Nat.add_zero, h0', hBv _ _ (by unfold Layout.P; omega)]
-        simpa using ha 0 (by omega)
-      · rw [h1', hBv _ _ (by unfold Layout.P; omega)]
-        exact ha 1 (by omega)
-    -- what the predecessor left
+        ((Λ).ctrlOf σ t' : Ctrl k State).after j := symBit_injective fun i hi => by
+      rw [← hread i hi, ← ha i hi, ← hBv (by grind), ← hBv (by grind)]
+      interval_cases i <;> [simpa using h0'; exact h1']
     have hal := allowed_of_sat h (t := t') (by omega)
-    change ((Λ).ctrlOf σ t : Ctrl k State).read j = StepRecord.cellAfter ((Λ).recOf x.length σ t') j
-    rw [hafter]
-    unfold Ctrl.Allowed at hal
-    unfold StepRecord.cellAfter
-    simp only [Layout.recOf]
-    rcases hs : ((Λ).ctrlOf σ t' : Ctrl k State).state with _ | q
-    · rw [hs] at hal
-      exact (hal.2.2.2.2 j).2.2
-    · rw [hs] at hal
-      exact hal.2.2 j
-  · -- no earlier visit: the bits read are blank
-    have hblank : ∀ i < 2, (Λ).payload σ j (Λ).L u ((Λ).τ + (Λ).W + i) = false := by
-      intro i hi
-      by_cases hu0 : u = 0
-      · rw [ite_eq_left hu0] at hmeaning
-        rw [← hBv _ _ (by unfold Layout.P; omega)]
-        interval_cases i
-        · simpa [hu0] using hmeaning.1
-        · simpa [hu0] using hmeaning.2
-      · rw [ite_eq_right hu0] at hmeaning
-        have hne : ¬ ∀ q ∈ (Λ).samePairs j u, σ q.1 = σ q.2 := by
-          intro hsame
-          apply hc
-          exact ⟨by omega, hsame_iff.1 hsame⟩
-        rw [← hBv _ _ (by unfold Layout.P; omega)]
-        interval_cases i
-        · by_contra hr
-          exact hne (hmeaning.2.2.1 (by simpa using hr))
-        · by_contra hr
-          exact hne (hmeaning.2.2.2 (by simpa using hr))
-    change ((Λ).ctrlOf σ t : Ctrl k State).read j = none
-    apply symBit_injective
-    intro i hi
-    rw [← hread i hi, hblank i hi]
-    rfl
+    simp only [Layout.recOf, StepRecord.cellAfter, hafter]
+    cases hs : ((Λ).ctrlOf σ t' : Ctrl k State).state <;> simp_all [Ctrl.Allowed, Ctrl.action]
+  · simp only [Layout.recOf]
+    refine symBit_injective fun i hi => ?_
+    rw [← hread i hi, ← hBv (by grind)]
+    by_cases hu0 : u = 0
+    · rw [ite_eq_left hu0] at hmeaning
+      interval_cases i <;> simp [hu0, hmeaning, symBit]
+    · rw [ite_eq_right hu0] at hmeaning
+      have hne : ¬ ∀ q ∈ (Λ).samePairs j u, σ q.1 = σ q.2 := fun hs => hc ⟨by omega, hsame_iff.1 hs⟩
+      interval_cases i <;> grind
 
 /-! ### Soundness -/
 
@@ -578,61 +387,38 @@ private theorem reads_eq_of_sat (h : (Λ).Sat D (x[·]?) σ) {t : ℕ} (ht : t <
 its input. -/
 theorem valid_of_sat (hs : ntm.SweepsInput) (h : (Λ).Sat D (x[·]?) σ) :
     StepRecord.Valid ntm x (Λ).N ((Λ).recOf x.length σ) := by
-  have hN := (Λ).two_le_N
   obtain ⟨hq0, hpos0, hout0⟩ := init_of_sat h
   obtain ⟨hhalt, hacc⟩ := final_of_sat h
   have hbd := bounds_of_sat h
-  refine ⟨hq0, ?_, fun j => ?_, hout0, fun t ht => ?_, fun t ht q hq => ?_,
-    fun t ht j => reads_eq_of_sat h ht j, hhalt, hacc⟩
-  · change StepRecord.sweepPos x.length 0 = 1
-    unfold StepRecord.sweepPos
-    omega
-  · change ((Λ).posVal σ 0 j : ℤ) - (Λ).N = 0
-    rw [hpos0 j j.isLt]
-    simp
+  refine ⟨hq0, by simp [Layout.recOf, StepRecord.sweepPos],
+    fun j => by simp [Layout.recOf, hpos0 j j.isLt], hout0,
+    fun t ht => ?_, fun t ht q hq => ?_, fun t ht j => reads_eq_of_sat h ht j, hhalt, hacc⟩
   · have hal := allowed_of_sat h ht
-    have hpos := hbd t (by omega)
-    have hW := (Λ).four_mul_N_eq_two_pow_W
     have hposS : ∀ j : Fin k, ((Λ).posVal σ (t + 1) j : ℤ) =
         (Λ).posVal σ t j + ((((Λ).ctrlOf σ t : Ctrl k State).move j : SignType) : ℤ) :=
-      fun j => pos_succ_of_sat h ht j (by have := hpos j; omega) (by have := hpos j; omega)
-    unfold StepRecord.Follows
-    unfold Ctrl.Allowed at hal
-    simp only [Layout.recOf]
-    rcases hq : ((Λ).ctrlOf σ t : Ctrl k State).state with _ | q
-    · rw [hq] at hal
-      obtain ⟨hq', -, -, hout, hw⟩ := hal
-      refine ⟨hq', StepRecord.sweepPos_succ_of_le (le_of_halted hs h t (by omega) hq), ?_, hout⟩
-      funext j
-      rw [hposS j, (hw j).2.1]
-      have hc : ((0 : SignType) : ℤ) = 0 := rfl
-      rw [hc]
-      ring
-    · rw [hq] at hal
-      obtain ⟨htr, hout, -⟩ := hal
-      refine ⟨rfl, ?_, ?_, hout⟩
-      · exact ((congrArg (StepRecord.moveIn x.length (StepRecord.sweepPos x.length t))
-          (hs q _ _ _ htr).1).trans (StepRecord.moveIn_sweepPos _ _)).symm
-      · funext j
-        rw [hposS j]
-        simp only [Ctrl.action]
-        ring
+      fun j => pos_succ_of_sat h ht j (by have := hbd t (by omega) j; omega)
+        (by have := hbd t (by omega) j; grind)
+    simp only [StepRecord.Follows, Layout.recOf]
+    rcases hq : ((Λ).ctrlOf σ t : Ctrl k State).state with _ | q <;>
+      simp only [Ctrl.Allowed, hq] at hal
+    · refine ⟨hal.1, StepRecord.sweepPos_succ_of_le (le_of_halted hs h t (by omega) hq),
+        funext fun j => by simp [hposS j, (hal.2.2.2.2 j).2.1], hal.2.2.2.1⟩
+    · refine ⟨rfl, ((congrArg (StepRecord.moveIn x.length (StepRecord.sweepPos x.length t))
+          (hs q _ _ _ hal.1).1).trans (StepRecord.moveIn_sweepPos _ _)).symm,
+        funext fun j => by simp only [hposS j, Ctrl.action]; ring, hal.2.1⟩
   · rcases Nat.lt_or_ge (t + 1) (Λ).N with ht' | ht'
     · have hal := allowed_of_sat h ht'
-      unfold Ctrl.Allowed at hal
       simp only [Layout.recOf] at hq ⊢
-      rw [hq] at hal
+      simp only [Ctrl.Allowed, hq] at hal
       rw [StepRecord.inSym_sweepPos, ← inSym_of_sat h ht]
       exact hal.1
     · have : t = (Λ).N - 1 := by omega
-      subst this
-      simp only [Layout.recOf, hhalt] at hq
-      cases hq
+      simp [this, Layout.recOf, hhalt] at hq
 
 /-- **Soundness of the quasilinear formula**: for a machine that sweeps its input, a satisfying
 assignment gives an accepting run. -/
 theorem accepts_of_sat (hs : ntm.SweepsInput) (h : (Λ).Sat D (x[·]?) σ) : ntm.Accepts x :=
-  StepRecord.accepts_of_valid (valid_of_sat hs h) (by have := (Λ).two_le_N; omega)
+  StepRecord.accepts_of_valid (valid_of_sat hs h) (by grind)
 
 end Soundness
 

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bounds
-import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Structure
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
 /-!
@@ -65,26 +64,30 @@ private def ctrlRec (t : ℕ) : Ctrl k State :=
       fun j => ((R t).action.workTapes j).2, fun j => (R t).cellAfter j⟩
 
 omit [Fintype State] in
+@[local simp, local grind =]
 private theorem ctrlRec_state (t : ℕ) : (ctrlRec x R t).state = (R t).state := by
-  unfold ctrlRec; split <;> simp_all
+  cases h : (R t).state <;> simp [ctrlRec, h]
 
 omit [Fintype State] in
+@[local simp, local grind =]
 private theorem ctrlRec_inSym (t : ℕ) : (ctrlRec x R t).inSym = StepRecord.inSym x (R t).inPos := by
-  unfold ctrlRec; split <;> rfl
+  cases h : (R t).state <;> simp [ctrlRec, h]
 
 omit [Fintype State] in
+@[local simp, local grind =]
 private theorem ctrlRec_out (t : ℕ) : (ctrlRec x R t).out = (R t).out := by
-  unfold ctrlRec; split <;> rfl
+  cases h : (R t).state <;> simp [ctrlRec, h]
 
 omit [Fintype State] in
+@[local simp, local grind =]
 private theorem ctrlRec_read (t : ℕ) : (ctrlRec x R t).read = (R t).reads := by
-  unfold ctrlRec; split <;> rfl
+  cases h : (R t).state <;> simp [ctrlRec, h]
 
 omit [Fintype State] in
+@[local simp, local grind =]
 private theorem ctrlRec_after (t : ℕ) (j : Fin k) :
     (ctrlRec x R t).after j = (R t).cellAfter j := by
-  unfold ctrlRec StepRecord.cellAfter
-  split <;> rename_i h <;> simp [h]
+  cases h : (R t).state <;> simp [ctrlRec, StepRecord.cellAfter, h]
 
 variable (Λ : Layout)
 
@@ -128,65 +131,42 @@ noncomputable def σ₀ (v : ℕ) : Bool :=
     Λ.netFlag x R (i / Λ.N / Λ.L) (i / Λ.N % Λ.L) (i % Λ.N)
   else Λ.σR x R v
 
-private theorem σ₀_vTT : Λ.σ₀ x R vTT = true := by
-  simp [σ₀, σR, vTT]
+private theorem σ₀_vTT : Λ.σ₀ x R vTT = true := by simp [σ₀, σR, vTT]
 
-private theorem σ₀_vFF : Λ.σ₀ x R vFF = false := by
-  simp [σ₀, σR, vFF]
+private theorem σ₀_vFF : Λ.σ₀ x R vFF = false := by simp [σ₀, σR, vFF]
 
 private theorem σR_vRec {t f : ℕ} (hf : f < Λ.RB) : Λ.σR x R (Λ.vRec t f) = Λ.recBit x R t f := by
-  have h := And.intro (Nat.mul_add_div_of_lt (t) hf) (Nat.mul_add_mod_of_lt (a := t) hf)
   unfold σR vRec
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
-  rw [show (2 + 8 * (t * Λ.RB + f) - 2) / 8 = t * Λ.RB + f by omega, h.1, h.2]
+  split_ifs <;> first | omega |
+    simp [Nat.mul_add_div_of_lt _ hf, Nat.mul_add_mod_of_lt hf]
 
 private theorem σ₀_vRec {t f : ℕ} (hf : f < Λ.RB) : Λ.σ₀ x R (Λ.vRec t f) = Λ.recBit x R t f := by
-  unfold σ₀
-  rw [ite_eq_right (by unfold vRec; omega), ite_eq_right (by unfold vRec; omega), σR_vRec x R Λ hf]
+  have := σR_vRec x R Λ (t := t) hf
+  grind [σ₀, vRec]
 
 private theorem σ₀_vArr {j ℓ w b : ℕ} (hℓ : ℓ < Λ.L) (hw : w < Λ.N) (hb : b < Λ.P) :
     Λ.σ₀ x R (Λ.vArr j ℓ w b) = Λ.netArr x R j (ℓ + 1) w b := by
-  have hP := And.intro (Nat.mul_add_div_of_lt ((j * Λ.L + ℓ) * Λ.N + w) hb)
-      (Nat.mul_add_mod_of_lt (a := (j * Λ.L + ℓ) * Λ.N + w) hb)
-  have hN := And.intro (Nat.mul_add_div_of_lt (j * Λ.L + ℓ) hw)
-      (Nat.mul_add_mod_of_lt (a := j * Λ.L + ℓ) hw)
-  have hL := And.intro (Nat.mul_add_div_of_lt (j) hℓ) (Nat.mul_add_mod_of_lt (a := j) hℓ)
   unfold σ₀ vArr
-  rw [ite_eq_left (by omega)]
-  simp only
-  rw [show (3 + 8 * (((j * Λ.L + ℓ) * Λ.N + w) * Λ.P + b) - 3) / 8 =
-    ((j * Λ.L + ℓ) * Λ.N + w) * Λ.P + b by omega, hP.1, hP.2, hN.1, hN.2, hL.1, hL.2]
+  split_ifs <;> first | omega |
+    simp [Nat.mul_add_div_of_lt _ hb, Nat.mul_add_mod_of_lt hb, Nat.mul_add_div_of_lt _ hw,
+      Nat.mul_add_mod_of_lt hw, Nat.mul_add_div_of_lt _ hℓ, Nat.mul_add_mod_of_lt hℓ]
 
 private theorem σ₀_vFlag {j ℓ w : ℕ} (hℓ : ℓ < Λ.L) (hw : w < Λ.N) :
     Λ.σ₀ x R (Λ.vFlag j ℓ w) = Λ.netFlag x R j ℓ w := by
-  have hN := And.intro (Nat.mul_add_div_of_lt (j * Λ.L + ℓ) hw)
-      (Nat.mul_add_mod_of_lt (a := j * Λ.L + ℓ) hw)
-  have hL := And.intro (Nat.mul_add_div_of_lt (j) hℓ) (Nat.mul_add_mod_of_lt (a := j) hℓ)
   unfold σ₀ vFlag
-  rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-  simp only
-  rw [show (4 + 8 * ((j * Λ.L + ℓ) * Λ.N + w) - 4) / 8 = (j * Λ.L + ℓ) * Λ.N + w by omega,
-    hN.1, hN.2, hL.1, hL.2]
+  split_ifs <;> first | omega |
+    simp [Nat.mul_add_div_of_lt _ hw, Nat.mul_add_mod_of_lt hw,
+      Nat.mul_add_div_of_lt _ hℓ, Nat.mul_add_mod_of_lt hℓ]
 
 private theorem σ₀_pay0 {j t b : ℕ} : Λ.σ₀ x R (Λ.pay0 j t b) = Λ.σR x R (Λ.pay0 j t b) := by
-  unfold σ₀
-  have : Λ.pay0 j t b % 8 ≠ 3 ∧ Λ.pay0 j t b % 8 ≠ 4 := by
-    unfold pay0
-    split_ifs <;> simp [vTT, vFF, vRec]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-
-private theorem netArr_zero (j : ℕ) : Λ.netArr x R j 0 = Λ.pay0Val x R j := rfl
+  grind [σ₀, pay0, vRec]
 
 /-- The variables of the networks hold the arrays of the comparator networks. -/
 private theorem σ₀_arrAt {j ℓ w b : ℕ} (hℓ : ℓ ≤ Λ.L) (hw : w < Λ.N) (hb : b < Λ.P) :
     Λ.σ₀ x R (Λ.arrAt j ℓ w b) = Λ.netArr x R j ℓ w b := by
-  unfold arrAt
-  split_ifs with h0
-  · subst h0
-    rw [σ₀_pay0, netArr_zero]
-    unfold pay0Val
-    rw [ite_eq_left hb]
-  · rw [σ₀_vArr x R Λ (by omega) hw hb, Nat.sub_add_cancel (by omega)]
+  cases ℓ with
+  | zero => simp [σ₀_pay0, netArr, cmpRun, pay0Val, hb]
+  | succ ℓ => simpa using σ₀_vArr x R Λ hℓ hw hb
 
 end Layout
 
@@ -202,69 +182,55 @@ variable {ntm : MultiTapeNTM k Bool State} {κ : ℕ} {x : List Bool} {R : ℕ �
 local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
-private theorem offTape_add_lt_C {j : ℕ} (hj : j < k) {r : ℕ} (hr : r < 8) :
-    (Λ).offTape j + r < (Λ).C := by
-  unfold Layout.offTape Layout.C
-  simp only [layoutOf_k, layoutOf_S]
-  omega
-
-private theorem offPos_add_lt_RB {j : ℕ} (hj : j < k) {i : ℕ} (hi : i < (Λ).W) :
-    (Λ).offPos j + i < (Λ).RB := by
-  have := (Λ).offPos_add_W_le_RB (by simpa only [layoutOf_k] using hj)
-  omega
-
 private theorem recBit_ctrl {t f : ℕ} (hf : f < (Λ).C) :
     (Λ).recBit x R t f = ctrlBit (Layout.ctrlRec x R t) f := by
-  unfold Layout.recBit
-  rw [ite_eq_left hf]
+  rw [layoutOf_C] at hf
+  simp [Layout.recBit, hf]
 
 private theorem recBit_pos {t j i : ℕ} (hi : i < (Λ).W) :
     (Λ).recBit x R t ((Λ).offPos j + i) = ((Λ).posNat R t j).testBit i := by
-  unfold Layout.recBit Layout.offPos
-  rw [ite_eq_right (by omega)]
-  have h := And.intro (Nat.mul_add_div_of_lt (j) hi) (Nat.mul_add_mod_of_lt (a := j) hi)
-  rw [show (Λ).C + (Λ).W * j + i - (Λ).C = j * (Λ).W + i by rw [Nat.mul_comm]; omega, h.1, h.2]
+  have h1 := Nat.mul_add_div_of_lt j hi
+  have h2 := Nat.mul_add_mod_of_lt (a := j) hi
+  grind [Layout.recBit]
 
 variable (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hσ
 
 /-- The constant `true` is true under any assignment that agrees with `Layout.σ₀` below `AUX`. -/
 theorem σ_vTT : σ vTT = true := by
-  rw [hσ _ (by unfold vTT Layout.AUX; omega), Layout.σ₀_vTT]
+  rw [hσ _ (by grind), Layout.σ₀_vTT]
 
 /-- The constant `false` is false under any assignment that agrees with `Layout.σ₀` below `AUX`. -/
 theorem σ_vFF : σ vFF = false := by
-  rw [hσ _ (by unfold vFF Layout.AUX; omega), Layout.σ₀_vFF]
+  rw [hσ _ (by grind), Layout.σ₀_vFF]
 
 private theorem σ_vRec {t f : ℕ} (ht : t < (Λ).N) (hf : f < (Λ).RB) :
     σ ((Λ).vRec t f) = (Λ).recBit x R t f := by
-  rw [hσ _ ((Λ).vRec_lt_AUX ht hf), Layout.σ₀_vRec x R _ hf]
+  rw [hσ _ (by grind), Layout.σ₀_vRec x R _ hf]
 
 private theorem σ_ctrl {t f : ℕ} (ht : t < (Λ).N) (hf : f < (Λ).C) :
     σ ((Λ).vRec t f) = ctrlBit (Layout.ctrlRec x R t) f := by
-  rw [σ_vRec hσ ht (lt_of_lt_of_le hf (Λ).C_le_RB), recBit_ctrl hf]
+  rw [σ_vRec hσ ht (by grind), recBit_ctrl hf]
 
 private theorem σ_pos {t j i : ℕ} (ht : t < (Λ).N) (hj : j < k) (hi : i < (Λ).W) :
     σ ((Λ).vRec t ((Λ).offPos j + i)) = ((Λ).posNat R t j).testBit i := by
-  rw [σ_vRec hσ ht (offPos_add_lt_RB hj hi), recBit_pos hi]
+  rw [σ_vRec hσ ht (by grind), recBit_pos hi]
 
 private theorem σ_arrAt {j ℓ w b : ℕ} (hj : j < k) (hℓ : ℓ ≤ (Λ).L) (hw : w < (Λ).N)
     (hb : b < (Λ).P) :
     σ ((Λ).arrAt j ℓ w b) = (Λ).netArr x R j ℓ w b := by
-  rw [hσ _ ((Λ).arrAt_lt_AUX hj hℓ hw hb), Layout.σ₀_arrAt x R _ hℓ hw hb]
+  rw [hσ _ (by grind), Layout.σ₀_arrAt x R _ hℓ hw hb]
 
 private theorem σ_vFlag {j ℓ w : ℕ} (hj : j < k) (hℓ : ℓ < (Λ).L) (hw : w < (Λ).N) :
     σ ((Λ).vFlag j ℓ w) = (Λ).netFlag x R j ℓ w := by
-  rw [hσ _ ((Λ).vFlag_lt_AUX hj hℓ hw), Layout.σ₀_vFlag x R _ hℓ hw]
+  rw [hσ _ (by grind), Layout.σ₀_vFlag x R _ hℓ hw]
 
 omit hσ in
 private theorem posNat_bounds (hR : StepRecord.Valid ntm x (Λ).N R) {t j : ℕ} (ht : t < (Λ).N)
     (hj : j < k) : (Λ).N - t ≤ (Λ).posNat R t j ∧ (Λ).posNat R t j ≤ (Λ).N + t ∧
       ((Λ).posNat R t j : ℤ) = (R t).pos ⟨j, hj⟩ + (Λ).N := by
-  have h := StepRecord.abs_pos_le hR t ht ⟨j, hj⟩
-  rw [abs_le] at h
-  unfold Layout.posNat
-  rw [dite_eq_left hj]
+  have h := abs_le.1 (StepRecord.abs_pos_le hR t ht ⟨j, hj⟩)
+  simp only [Layout.posNat, dite_eq_left hj]
   omega
 
 end Meanings
@@ -277,28 +243,6 @@ variable {ntm : MultiTapeNTM k Bool State} {κ : ℕ} {x : List Bool} {R : ℕ �
 local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
-omit [Fintype State] in
-private theorem action_eta (a : Action k Bool State) :
-    (⟨a.inputTape, fun j => ((a.workTapes j).1, (a.workTapes j).2), a.output, a.state⟩ :
-      Action k Bool State) = a := by
-  cases a
-  rfl
-
-omit [Fintype State] in
-private theorem ctrlRec_none {t : ℕ} (hs : (R t).state = none) :
-    Layout.ctrlRec x R t = ⟨none, StepRecord.inSym x (R t).inPos, 0, none, (R t).out, (R t).reads,
-      fun _ => none, fun _ => 0, (R t).reads⟩ := by
-  unfold Layout.ctrlRec
-  rw [hs]
-
-omit [Fintype State] in
-private theorem ctrlRec_some {t : ℕ} {q : State} (hs : (R t).state = some q) :
-    Layout.ctrlRec x R t = ⟨some q, StepRecord.inSym x (R t).inPos, (R t).action.inputTape,
-      (R t).action.output, (R t).out, (R t).reads, fun j => ((R t).action.workTapes j).1,
-      fun j => ((R t).action.workTapes j).2, fun j => (R t).cellAfter j⟩ := by
-  unfold Layout.ctrlRec
-  rw [hs]
-
 variable (hR : StepRecord.Valid ntm x (layoutOf k State κ).N R)
 include hR
 
@@ -306,201 +250,125 @@ include hR
 private theorem allowed_ctrlRec {t : ℕ} (ht : t + 1 < (Λ).N) :
     Ctrl.Allowed ntm (Layout.ctrlRec x R t) (Layout.ctrlRec x R (t + 1)) := by
   have hf := hR.follows t ht
-  unfold StepRecord.Follows at hf
-  unfold Ctrl.Allowed
   rcases hs : (R t).state with _ | q
-  · simp only [hs] at hf
-    rw [ctrlRec_none hs]
-    exact ⟨by rw [Layout.ctrlRec_state]; exact hf.1, rfl, rfl,
-      by rw [Layout.ctrlRec_out]; exact hf.2.2.2, fun _ => ⟨rfl, rfl, rfl⟩⟩
-  · simp only [hs] at hf
-    rw [ctrlRec_some hs]
-    refine ⟨?_, ?_, fun j => ?_⟩
-    · have htr := hR.trans t (by omega) q hs
-      simp only [Ctrl.action]
-      rw [Layout.ctrlRec_state, hf.1, action_eta]
-      exact htr
-    · rw [Layout.ctrlRec_out]
-      exact hf.2.2.2
-    · simp only [StepRecord.cellAfter, hs]
+  · simp only [StepRecord.Follows, hs] at hf
+    simp [Ctrl.Allowed, Layout.ctrlRec, hs, hf.1, hf.2.2.2]
+  · simp only [StepRecord.Follows, hs] at hf
+    have htr := hR.trans t (by omega) q hs
+    simp only [Ctrl.Allowed, Layout.ctrlRec_state, Layout.ctrlRec_out, hs, hf.1, hf.2.2.2]
+    simp only [Layout.ctrlRec, hs, Ctrl.action, StepRecord.cellAfter, implies_true, and_true]
+    exact htr
 
 private theorem pos_succ_ctrlRec {t : ℕ} (ht : t + 1 < (Λ).N) (j : Fin k) :
     (R (t + 1)).pos j = (R t).pos j + (((Layout.ctrlRec x R t).move j : SignType) : ℤ) := by
   have hf := hR.follows t ht
-  unfold StepRecord.Follows at hf
-  rcases hs : (R t).state with _ | q
-  · simp only [hs] at hf
-    rw [ctrlRec_none hs, hf.2.2.1]
-    simp
-  · simp only [hs] at hf
-    rw [ctrlRec_some hs, hf.2.2.1]
+  rcases hs : (R t).state with _ | q <;>
+    simp only [StepRecord.Follows, hs] at hf <;> simp [Layout.ctrlRec, hs, hf.2.2.1]
 
 variable (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hσ
 
 private theorem meaning_init : (Λ).Meaning D (x[·]?) σ .init 0 := by
-  simp only [Layout.Meaning, Layout.initLits,
-    List.forall_mem_append, Layout.litsHold_fieldLits]
-  have hN := (Λ).two_le_N
+  simp only [Layout.Meaning, Layout.initLits, List.forall_mem_append, Layout.litsHold_fieldLits]
   refine ⟨⟨fun i hi => ?_, fun l hl => ?_⟩, fun i hi => ?_⟩
   · have hS : i < stWidth State := by simpa [machineData] using hi
-    rw [Nat.zero_add, σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), ctrlBit_state _ hS,
+    rw [Nat.zero_add, σ_ctrl hσ (by grind) (by grind), ctrlBit_state _ hS,
       Layout.ctrlRec_state, hR.init_state]
     simp [machineData, List.getD_eq_getElem?_getD, hS]
   · obtain ⟨j, hj, hl⟩ := List.mem_flatMap.1 hl
     rw [List.mem_range, layoutOf_k] at hj
     refine ((Λ).litsHold_fieldLits.2 fun i hi => ?_) l hl
     rw [BitString.length_lowBits] at hi
-    rw [σ_pos hσ (by omega) hj hi, BitString.getD_lowBits hi]
-    obtain ⟨-, -, he⟩ := posNat_bounds hR (t := 0) (by omega) hj
+    rw [σ_pos hσ (by grind) hj hi, BitString.getD_lowBits hi]
+    have he := (posNat_bounds hR (t := 0) (by grind) hj).2.2
     rw [hR.init_pos] at he
-    rw [show (Λ).posNat R 0 j = (Λ).N by omega]
+    congr 1; omega
   · rw [Layout.length_two] at hi
-    rw [σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), layoutOf_S,
-      ctrlBit_out _ hi, Layout.ctrlRec_out, hR.init_out, Layout.getD_two _ hi]
+    rw [σ_ctrl hσ (by grind) (by grind), layoutOf_S, ctrlBit_out _ hi,
+      Layout.ctrlRec_out, hR.init_out, Layout.getD_two _ hi]
 
 private theorem meaning_final : (Λ).Meaning D (x[·]?) σ .final 0 := by
-  simp only [Layout.Meaning,
-    Layout.finalLits, List.forall_mem_append, Layout.litsHold_fieldLits]
-  have hN := (Λ).two_le_N
+  simp only [Layout.Meaning, Layout.finalLits, List.forall_mem_append, Layout.litsHold_fieldLits]
   refine ⟨fun i hi => ?_, fun i hi => ?_⟩
   · have hS : i < stWidth State := by simpa [machineData] using hi
-    rw [Nat.zero_add, σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), ctrlBit_state _ hS,
+    rw [Nat.zero_add, σ_ctrl hσ (by grind) (by grind), ctrlBit_state _ hS,
       Layout.ctrlRec_state, hR.final_state]
     simp [machineData, List.getD_eq_getElem?_getD, hS]
   · rw [Layout.length_two] at hi
-    rw [σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), layoutOf_S,
-      ctrlBit_out _ hi, Layout.ctrlRec_out, hR.final_out, Layout.getD_two _ hi]
+    rw [σ_ctrl hσ (by grind) (by grind), layoutOf_S, ctrlBit_out _ hi,
+      Layout.ctrlRec_out, hR.final_out, Layout.getD_two _ hi]
 
 private theorem meaning_step {t : ℕ} (ht : t + 1 < (Λ).N) : (Λ).Meaning D (x[·]?) σ .step t := by
-  simp only [Layout.Meaning]
   set c := Layout.ctrlRec x R t
   set c' := Layout.ctrlRec x R (t + 1)
   refine ⟨_, List.mem_map.2 ⟨pairBits c c', List.mem_map.2 ⟨(c, c'),
-    mem_allowedPairs.2 (allowed_ctrlRec hR ht), rfl⟩, rfl⟩, ?_⟩
-  intro l hl
+    mem_allowedPairs.2 (allowed_ctrlRec hR ht), rfl⟩, rfl⟩, fun l hl => ?_⟩
   obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hl
   rw [List.mem_range, layoutOf_C] at hi
-  simp only [layoutOf_C, pairBits, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range hi, Option.map_some, Option.getD_some]
-  by_cases hiC : i < ctrlWidth k State
+  simp only [layoutOf_C, getD_pairBits c c' hi]
+  split_ifs with hiC
   · simp only [hiC, ite_true]
-    exact σ_ctrl hσ (by omega) (by rw [layoutOf_C]; exact hiC)
+    exact σ_ctrl hσ (by omega) (by rwa [layoutOf_C])
   · simp only [hiC, ite_false]
     exact σ_ctrl hσ ht (by rw [layoutOf_C]; omega)
 
 private theorem meaning_inSym (hs : ntm.SweepsInput) {inst : ℕ} (hinst : inst < (Λ).count .inSym) :
     (Λ).Meaning D (x[·]?) σ .inSym inst := by
-  change inst < (Λ).N at hinst
-  simp only [Layout.Meaning, Layout.inSymLits, Layout.litsHold_fieldLits]
+  simp only [Layout.Meaning, Layout.inSymLits, Layout.litsHold_fieldLits, Layout.length_two]
   intro i hi
-  rw [Layout.length_two] at hi
-  rw [σ_ctrl hσ hinst (by unfold Layout.C; simp; omega), layoutOf_S, ctrlBit_inSym _ hi,
-    Layout.ctrlRec_inSym, (StepRecord.inPos_eq_sweepPos hs hR inst hinst).1,
-    StepRecord.inSym_sweepPos, Layout.getD_two _ hi]
+  rw [σ_ctrl hσ hinst (by grind), layoutOf_S, ctrlBit_inSym _ hi, Layout.ctrlRec_inSym,
+    (StepRecord.inPos_eq_sweepPos hs hR inst hinst).1, StepRecord.inSym_sweepPos,
+    Layout.getD_two _ hi]
 
 private theorem meaning_head {inst : ℕ} (hinst : inst < (Λ).count .workMove) :
     (Λ).Meaning D (x[·]?) σ .workMove inst := by
-  simp only [Layout.count] at hinst
+  simp only [Layout.count, layoutOf_k] at hinst
   simp only [Layout.Meaning, layoutOf_k, Layout.length_posPairs]
-  have hk : 0 < k := by
-    rcases Nat.eq_zero_or_pos k with h | h
-    · simp [h] at hinst
-    · exact h
+  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by simp [h] at hinst
   set t := inst / k
   set j := inst % k
-  have ht : t + 1 < (Λ).N := by
-    have h1 : t < (Λ).N - 1 := (Nat.div_lt_iff_lt_mul hk).2 hinst
-    have := (Λ).two_le_N
-    omega
+  have ht : t + 1 < (Λ).N := by have := (Nat.div_lt_iff_lt_mul hk).2 hinst; grind
   have hj : j < k := Nat.mod_lt _ hk
-  have hW := (Λ).four_mul_N_eq_two_pow_W
   obtain ⟨hlo, hhi, he⟩ := posNat_bounds hR (t := t) (by omega) hj
-  obtain ⟨-, -, he'⟩ := posNat_bounds hR (t := t + 1) ht hj
+  obtain ⟨-, hhi', he'⟩ := posNat_bounds hR (t := t + 1) ht hj
   have hpos := pos_succ_ctrlRec hR ht ⟨j, hj⟩
-  set m := (Layout.ctrlRec x R t).move ⟨j, hj⟩ with hm
-  set f := fun i => ((Λ).posNat R t j).testBit i with hf
-  have hM : ∀ b < 2, ∀ n, n = 4 + b → σ ((Λ).vRec t ((Λ).offTape j + n)) = moveBit m b := by
-    intro b hb n hn
-    subst hn
-    rw [σ_ctrl hσ (by omega) (offTape_add_lt_C hj (by omega))]
-    have := ctrlBit_move (Layout.ctrlRec x R t) ⟨j, hj⟩ (i := b) hb
-    rw [layoutOf_offTape, ← Nat.add_assoc]
-    exact this
+  set m := (Layout.ctrlRec x R t).move ⟨j, hj⟩
+  set f := fun i => ((Λ).posNat R t j).testBit i
+  have hfv : bitsVal f (Λ).W = (Λ).posNat R t j := bitsVal_testBit _ _ (by grind)
+  have hadd := Layout.bitsVal_addTarget_moveBit (w := (Λ).W) m f (by omega) (by grind)
+  have hdig : ∀ i < (Λ).W, addTarget (moveBit m 0) (moveBit m 1) f i =
+      ((Λ).posNat R (t + 1) j).testBit i :=
+    (Layout.digits_iff (by grind)).2 (by omega)
+  have hM : ∀ b < 2, σ ((Λ).vRec t ((Λ).offTape j + (4 + b))) = moveBit m b := fun b hb => by
+    rw [σ_ctrl hσ (by omega) (by grind), layoutOf_offTape, ← Nat.add_assoc,
+      ctrlBit_move _ ⟨j, hj⟩ hb]
   intro i hi
-  rw [(Λ).getD_posPairs hi, hM 0 (by omega) 4 rfl, hM 1 (by omega) 5 rfl]
-  simp only
-  rw [σ_pos hσ ht hj hi]
-  rw [addTarget_congr (f' := f) fun j' hj' => by
-    show σ (((Λ).posPairs t j).getD j' (0, 0)).1 = _
-    rw [(Λ).getD_posPairs (by omega), σ_pos hσ (by omega) hj (by omega)]]
-  have hfv : bitsVal f (Λ).W = (Λ).posNat R t j := bitsVal_testBit _ _ (by omega)
-  -- the new position in binary
-  rcases hmc : m with _ | _ | _
-  · have hnew : (Λ).posNat R (t + 1) j = (Λ).posNat R t j := by
-      rw [hmc] at hpos
-      have hc : ((SignType.zero : SignType) : ℤ) = 0 := rfl
-      rw [hc] at hpos
-      omega
-    rw [hnew]
-    simp [addTarget, moveBit, hf]
-  · have hnew : (Λ).posNat R (t + 1) j + 1 = (Λ).posNat R t j := by
-      rw [hmc] at hpos
-      have hc : ((SignType.neg : SignType) : ℤ) = -1 := rfl
-      rw [hc] at hpos
-      omega
-    have hd := bitsVal_decDigit_add_one f (Λ).W
-    have hne : ¬ ∀ j' < (Λ).W, f j' = false := fun hall => by
-      rw [bitsVal_congr hall, bitsVal_false] at hfv
-      omega
-    rw [ite_eq_right hne, hfv] at hd
-    have := (Layout.digits_iff (f := decDigit f) (by omega : (Λ).posNat R (t + 1) j <
-      2 ^ (Λ).W)).2 (by omega)
-    simp only [addTarget, moveBit]
-    norm_num
-    exact (this i hi).symm
-  · have hnew : (Λ).posNat R (t + 1) j = (Λ).posNat R t j + 1 := by
-      rw [hmc] at hpos
-      have hc : ((SignType.pos : SignType) : ℤ) = 1 := rfl
-      rw [hc] at hpos
-      omega
-    have hd := bitsVal_incDigit f (Λ).W
-    rw [hfv, Nat.mod_eq_of_lt (by omega)] at hd
-    have := (Layout.digits_iff (f := incDigit f) (by omega : (Λ).posNat R (t + 1) j <
-      2 ^ (Λ).W)).2 (by omega)
-    simp only [addTarget, moveBit]
-    norm_num
-    exact (this i hi).symm
+  rw [(Λ).getD_posPairs hi, hM 0 (by omega), hM 1 (by omega), σ_pos hσ ht hj hi, ← hdig i hi]
+  exact (addTarget_congr fun j' hj' => by
+    rw [(Λ).getD_posPairs (by omega : j' < (Λ).W),
+      σ_pos hσ (by omega) hj (by omega)]).symm
 
 omit hR in
 private theorem meaning_switch {inst : ℕ} (hinst : inst < (Λ).count .switch) :
     (Λ).Meaning D (x[·]?) σ .switch inst := by
-  simp only [Layout.count] at hinst
+  simp only [Layout.count, layoutOf_k] at hinst
   simp only [Layout.Meaning]
-  have hP : 0 < (Λ).P := (Λ).P_pos
-  have hN : 0 < (Λ).N := (Λ).N_pos
-  have hL : 0 < (Λ).L := (Λ).L_pos
   set b := inst % (Λ).P
   set w := inst / (Λ).P % (Λ).N
   set ℓ := inst / (Λ).P / (Λ).N % (Λ).L
   set j := inst / (Λ).P / (Λ).N / (Λ).L
-  have hb : b < (Λ).P := Nat.mod_lt _ hP
-  have hw : w < (Λ).N := Nat.mod_lt _ hN
-  have hℓ : ℓ < (Λ).L := Nat.mod_lt _ hL
-  have hj : j < k := by
-    have h1 := (Nat.div_lt_iff_lt_mul hP).2 hinst
-    have h2 := (Nat.div_lt_iff_lt_mul hN).2 h1
-    exact (Nat.div_lt_iff_lt_mul hL).2 h2
-  have he := (Λ).expo_lt hℓ
-  rw [σ_arrAt hσ hj (by omega) hw hb, σ_arrAt hσ hj (by omega) (partner_lt he hw) hb,
-    σ_arrAt hσ hj (by omega) hw hb,
-    σ_vFlag hσ hj hℓ (lt_of_le_of_lt (low_le _ _) hw)]
-  unfold Layout.netArr Layout.netFlag
-  rw [cmpRun_take_succ _ _ _ hℓ]
-  unfold swapLayer swapSource
-  simp only [Layout.expo]
-  generalize cmpFlags (Λ).keyOf (dirFn (Λ).τ true) (schedule (Λ).τ) ((Λ).pay0Val x R j) ℓ _ = c
-  cases c <;> rfl
+  have hb : b < (Λ).P := Nat.mod_lt _ (Λ).P_pos
+  have hw : w < (Λ).N := Nat.mod_lt _ (Λ).N_pos
+  have hℓ : ℓ < (Λ).L := Nat.mod_lt _ (Λ).L_pos
+  have hj : j < k := (Nat.div_lt_iff_lt_mul (Λ).L_pos).2
+    ((Nat.div_lt_iff_lt_mul (Λ).N_pos).2 ((Nat.div_lt_iff_lt_mul (Λ).P_pos).2 hinst))
+  rw [σ_arrAt hσ hj hℓ hw hb,
+    σ_arrAt hσ hj hℓ.le (partner_lt ((Λ).expo_lt hℓ) hw) hb,
+    σ_arrAt hσ hj hℓ.le hw hb,
+    σ_vFlag hσ hj hℓ ((low_le _ _).trans_lt hw)]
+  simp only [Layout.netArr, Layout.netFlag, cmpRun_take_succ _ _ _ hℓ, swapLayer, swapSource,
+    Layout.expo]
+  cases cmpFlags (Λ).keyOf (dirFn (Λ).τ true) (schedule (Λ).τ) ((Λ).pay0Val x R j) ℓ _ <;> rfl
 
 end Families
 
@@ -516,48 +384,34 @@ local notation "D" => machineData ntm
 
 private theorem pay0Val_time {j t b : ℕ} (hb : b < (Λ).τ) :
     (Λ).pay0Val x R j t b = t.testBit b := by
-  unfold Layout.pay0Val Layout.pay0
-  rw [ite_eq_left (by unfold Layout.P; omega), ite_eq_left hb]
-  split_ifs with h <;> simp [Layout.σR, vTT, vFF, h]
+  grind [Layout.pay0Val, Layout.σR]
 
-private theorem pay0Val_pos {j t i : ℕ} (hj : j < k) (_ht : t < (Λ).N) (hi : i < (Λ).W) :
+private theorem pay0Val_pos {j t i : ℕ} (hj : j < k) (hi : i < (Λ).W) :
     (Λ).pay0Val x R j t ((Λ).τ + i) = ((Λ).posNat R t j).testBit i := by
-  unfold Layout.pay0Val Layout.pay0
-  rw [ite_eq_left (by unfold Layout.P; omega), ite_eq_right (by omega), ite_eq_left (by omega),
-    Nat.add_sub_cancel_left, Layout.σR_vRec x R _ (offPos_add_lt_RB hj hi), recBit_pos hi]
+  rw [Layout.pay0Val, ite_eq_left (by grind), (Λ).pay0_pos _ _ hi,
+    Layout.σR_vRec x R _ (by grind), recBit_pos hi]
 
 private theorem pay0Val_read {j t i : ℕ} (hj : j < k) (hi : i < 2) :
     (Λ).pay0Val x R j t ((Λ).τ + (Λ).W + i) = symBit ((R t).reads ⟨j, hj⟩) i := by
-  have hC : (Λ).offTape j + i < (Λ).C := offTape_add_lt_C hj (by omega)
-  have hRB : (Λ).offTape j + i < (Λ).RB := lt_of_lt_of_le hC (Λ).C_le_RB
-  unfold Layout.pay0Val Layout.pay0
-  rw [ite_eq_left (by unfold Layout.P; omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_left (by omega), Nat.add_sub_cancel_left, Layout.σR_vRec x R _ hRB, recBit_ctrl hC,
-    layoutOf_offTape, ctrlBit_read _ ⟨j, hj⟩ hi, Layout.ctrlRec_read]
+  rw [Layout.pay0Val, ite_eq_left (by grind), (Λ).pay0_read _ _ hi,
+    Layout.σR_vRec x R _ (by grind), recBit_ctrl (by grind), layoutOf_offTape,
+    ctrlBit_read _ ⟨j, hj⟩ hi, Layout.ctrlRec_read]
 
 private theorem pay0Val_after {j t i : ℕ} (hj : j < k) (hi : i < 2) :
     (Λ).pay0Val x R j t ((Λ).τ + (Λ).W + 2 + i) = symBit ((R t).cellAfter ⟨j, hj⟩) i := by
-  have h' : (Λ).offTape j + (6 + i) < (Λ).C := offTape_add_lt_C hj (by omega)
-  have hC : (Λ).offTape j + 6 + i < (Λ).C := by omega
-  have hRB : (Λ).offTape j + 6 + i < (Λ).RB := lt_of_lt_of_le hC (Λ).C_le_RB
-  unfold Layout.pay0Val Layout.pay0
-  rw [ite_eq_left (by unfold Layout.P; omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), Nat.add_sub_cancel_left, Layout.σR_vRec x R _ hRB, recBit_ctrl hC,
-    layoutOf_offTape, ctrlBit_after _ ⟨j, hj⟩ hi, Layout.ctrlRec_after]
+  rw [Layout.pay0Val, ite_eq_left (by grind), (Λ).pay0_after,
+    Layout.σR_vRec x R _ (by grind), recBit_ctrl (by grind), layoutOf_offTape,
+    ctrlBit_after _ ⟨j, hj⟩ hi, Layout.ctrlRec_after]
 
 variable (hR : StepRecord.Valid ntm x (layoutOf k State κ).N R)
 include hR
 
 private theorem keyOf_pay0Val {j t : ℕ} (hj : j < k) (ht : t < (Λ).N) :
     (Λ).keyOf ((Λ).pay0Val x R j t) = t + 2 ^ (Λ).τ * (Λ).posNat R t j := by
-  unfold Layout.keyOf
-  rw [bitsVal_add]
-  have hW := (Λ).four_mul_N_eq_two_pow_W
-  obtain ⟨-, h2, -⟩ := posNat_bounds hR ht hj
-  congr 1
-  · rw [bitsVal_congr fun b hb => pay0Val_time hb, bitsVal_testBit _ _ ht]
-  · congr 1
-    rw [bitsVal_congr fun i hi => pay0Val_pos hj ht hi, bitsVal_testBit _ _ (by omega)]
+  have := posNat_bounds hR ht hj
+  rw [Layout.keyOf, bitsVal_add, bitsVal_congr fun _ hb => pay0Val_time hb,
+    bitsVal_testBit _ _ ht, bitsVal_congr fun _ hi => pay0Val_pos hj hi,
+    bitsVal_testBit _ _ (by grind)]
 
 /-- The end of the comparator network of tape `j` permutes the records, with increasing keys. -/
 private theorem netArr_sorted {j : ℕ} (hj : j < k) :
@@ -566,177 +420,106 @@ private theorem netArr_sorted {j : ℕ} (hj : j < k) :
       ∀ u (hu : u < (Λ).N), 0 < u →
         (π ⟨u - 1, by omega⟩ : ℕ) + 2 ^ (Λ).τ * (Λ).posNat R (π ⟨u - 1, by omega⟩) j <
           π ⟨u, hu⟩ + 2 ^ (Λ).τ * (Λ).posNat R (π ⟨u, hu⟩) j := by
-  have hsch : ∀ p ∈ schedule (Λ).τ, p.2 < (Λ).τ := fun p hp => by
-    have := mem_schedule hp
-    omega
-  obtain ⟨π, hπ⟩ : ∃ π : Equiv.Perm (Fin (Λ).N), ∀ w : Fin (Λ).N,
-      stage (schedule (Λ).τ) (cmpFlags (Λ).keyOf (dirFn (Λ).τ true) (schedule (Λ).τ)
-        ((Λ).pay0Val x R j)) ((Λ).pay0Val x R j) (Λ).L w = (Λ).pay0Val x R j (π w) :=
-    exists_perm_stage hsch _ _ _ le_rfl
-  have hfinal : ∀ w : Fin (Λ).N, (Λ).netArr x R j (Λ).L w = (Λ).pay0Val x R j (π w) := by
-    intro w
-    rw [← hπ w, stage_cmpFlags _ _ _ _ (Λ).L le_rfl]
-    rfl
+  have hN : (Λ).N = 2 ^ (Λ).τ := rfl
+  obtain ⟨π, hπ⟩ := exists_perm_stage (fun p hp => (mem_schedule hp).1.trans_le (mem_schedule hp).2)
+    (cmpFlags (Λ).keyOf (dirFn (Λ).τ true) (schedule (Λ).τ) ((Λ).pay0Val x R j))
+    ((Λ).pay0Val x R j) (Λ).L le_rfl
+  have hfinal : ∀ w : Fin (2 ^ (Λ).τ), (Λ).netArr x R j (Λ).L w = (Λ).pay0Val x R j (π w) :=
+    fun w => by rw [← hπ w, stage_cmpFlags _ _ _ _ (Λ).L le_rfl]; rfl
   refine ⟨π, hfinal, fun u hu h0 => ?_⟩
   have hmono := monotone_cmpRun_schedule (Λ).keyOf (Λ).τ ((Λ).pay0Val x R j)
   have hcmp : cmpRun (Λ).keyOf (dirFn (Λ).τ true) (schedule (Λ).τ) ((Λ).pay0Val x R j) =
-      (Λ).netArr x R j (Λ).L := by
-    unfold Layout.netArr Layout.L
-    rw [List.take_length]
-  rw [hcmp] at hmono
+      (Λ).netArr x R j (Λ).L := by simp [Layout.netArr, Layout.L]
   have hτ : arity (Λ).τ = (Λ).N := arity_eq_two_pow _
-  have hle := hmono (show (⟨u - 1, by rw [hτ]; omega⟩ : Fin (arity (Λ).τ)) ≤ ⟨u, by rw [hτ]; omega⟩
+  have hle := hmono (show (⟨u - 1, by omega⟩ : Fin (arity (Λ).τ)) ≤ ⟨u, by omega⟩
     from Fin.mk_le_mk.2 (by omega))
-  simp only [Function.comp_apply] at hle
-  have e1 : (Λ).netArr x R j (Λ).L (u - 1) = (Λ).pay0Val x R j (π ⟨u - 1, by omega⟩) :=
-    hfinal ⟨u - 1, by omega⟩
-  have e2 : (Λ).netArr x R j (Λ).L u = (Λ).pay0Val x R j (π ⟨u, hu⟩) := hfinal ⟨u, hu⟩
-  rw [e1, e2, keyOf_pay0Val hR hj (π _).isLt, keyOf_pay0Val hR hj (π _).isLt] at hle
-  rcases Nat.lt_or_eq_of_le hle with hlt | heq
-  · exact hlt
-  · exfalso
-    have hne : (π ⟨u - 1, by omega⟩ : ℕ) ≠ π ⟨u, hu⟩ := fun e =>
-      absurd (π.injective (Fin.ext e)) (by simp [Fin.ext_iff]; omega)
-    have h1 := congrArg (· % 2 ^ (Λ).τ) heq
-    simp only [Nat.add_mul_mod_self_left] at h1
-    rw [Nat.mod_eq_of_lt (show ((π ⟨u - 1, by omega⟩ : Fin (Λ).N) : ℕ) < 2 ^ (Λ).τ from
-      (π _).isLt), Nat.mod_eq_of_lt (show ((π ⟨u, hu⟩ : Fin (Λ).N) : ℕ) < 2 ^ (Λ).τ from
-      (π _).isLt)] at h1
-    exact hne h1
+  simp only [hcmp, Function.comp_apply, hfinal ⟨u - 1, by omega⟩, hfinal ⟨u, by omega⟩] at hle
+  rw [keyOf_pay0Val hR hj ((π _).isLt.trans_eq hN.symm),
+    keyOf_pay0Val hR hj ((π _).isLt.trans_eq hN.symm)] at hle
+  refine hle.lt_of_ne fun heq => ?_
+  have h1 := congrArg (· % 2 ^ (Λ).τ) heq
+  simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (π _).isLt] at h1
+  exact absurd (π.injective (Fin.ext h1)) (by simp [Fin.ext_iff]; omega)
 
 variable (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hσ
 
 private theorem meaning_sorted {inst : ℕ} (hinst : inst < (Λ).count .sorted) :
     (Λ).Meaning D (x[·]?) σ .sorted inst := by
-  simp only [Layout.count] at hinst
+  simp only [Layout.count, layoutOf_k] at hinst
   simp only [Layout.Meaning]
-  have hN : 0 < (Λ).N := by have := (Λ).two_le_N; omega
   set j := inst / (Λ).N
   set u := inst % (Λ).N
-  have hj : j < k := (Nat.div_lt_iff_lt_mul hN).2 hinst
-  have hu : u < (Λ).N := Nat.mod_lt _ hN
+  have hj : j < k := (Nat.div_lt_iff_lt_mul (Λ).N_pos).2 hinst
+  have hu : u < (Λ).N := Nat.mod_lt _ (Λ).N_pos
   obtain ⟨π, hfinal, hkey⟩ := netArr_sorted hR hj
-  have hP : ∀ b, b < (Λ).τ + (Λ).W + 4 → b < (Λ).P := fun b hb => by unfold Layout.P; omega
-  have hσA : ∀ w (hw : w < (Λ).N) b, b < (Λ).τ + (Λ).W + 4 →
-      σ ((Λ).arrAt j (Λ).L w b) = (Λ).pay0Val x R j (π ⟨w, hw⟩) b := fun w hw b hb => by
-    rw [σ_arrAt hσ hj le_rfl hw (hP b hb)]
-    exact congrFun (hfinal ⟨w, hw⟩) b
+  have hσA : ∀ (w : Fin (Λ).N) {b}, b < (Λ).P →
+      σ ((Λ).arrAt j (Λ).L w b) = (Λ).pay0Val x R j (π w) b := fun w b hb =>
+    (σ_arrAt hσ hj le_rfl w.isLt hb).trans (congrFun (hfinal w) b)
   set t := π ⟨u, hu⟩ with ht
-  -- what the record at sorted position `u` read
   have hpeq : ∀ s < (Λ).N, ∀ s' < (Λ).N, (R s).pos ⟨j, hj⟩ = (R s').pos ⟨j, hj⟩ ↔
-      (Λ).posNat R s j = (Λ).posNat R s' j := by
-    intro s hs s' hs'
-    obtain ⟨-, -, e1⟩ := posNat_bounds hR hs hj
-    obtain ⟨-, -, e2⟩ := posNat_bounds hR hs' hj
+      (Λ).posNat R s j = (Λ).posNat R s' j := fun s hs s' hs' => by
+    have := posNat_bounds hR hs hj
+    have := posNat_bounds hR hs' hj
     omega
-  have hsorted := StepRecord.tapeAt_of_sorted R ⟨j, hj⟩ (show (Λ).N ≤ 2 ^ (Λ).τ from le_rfl) π
-    (fun s => (Λ).posNat R s j) hpeq hkey t
+  have hreads := (hR.reads_eq t t.isLt ⟨j, hj⟩).trans
+    (StepRecord.tapeAt_of_sorted R ⟨j, hj⟩ le_rfl π (fun s => (Λ).posNat R s j) hpeq hkey t)
   have hsymm : (π.symm t : ℕ) = u := by simp [ht]
-  have hreads := hR.reads_eq t t.isLt ⟨j, hj⟩
-  rw [hsorted] at hreads
   have hreadBit : ∀ i < 2, σ ((Λ).arrAt j (Λ).L u ((Λ).τ + (Λ).W + i)) =
-      symBit ((R t).reads ⟨j, hj⟩) i := fun i hi => by
-    rw [hσA u hu _ (by omega), pay0Val_read hj hi]
+      symBit ((R t).reads ⟨j, hj⟩) i := fun i hi =>
+    (hσA ⟨u, hu⟩ (by grind)).trans (pay0Val_read hj hi)
   have hr0 : σ ((Λ).arrAt j (Λ).L u ((Λ).τ + (Λ).W)) = symBit ((R t).reads ⟨j, hj⟩) 0 := by
     simpa using hreadBit 0 (by omega)
   have hr1 := hreadBit 1 (by omega)
-  have hposBit : ∀ w (hw : w < (Λ).N), ∀ i < (Λ).W, σ ((Λ).arrAt j (Λ).L w ((Λ).τ + i)) =
-      ((Λ).posNat R (π ⟨w, hw⟩) j).testBit i := fun w hw i hi => by
-    rw [hσA w hw _ (by omega), pay0Val_pos hj (π _).isLt hi]
-  have hW := (Λ).four_mul_N_eq_two_pow_W
   split_ifs with hu0
-  · -- the first sorted record read a blank
-    have hnone : (R t).reads ⟨j, hj⟩ = none := by
-      rw [hreads, dite_eq_right]
-      intro h
-      have := h.1
-      rw [hsymm] at this
-      omega
-    rw [hnone] at hr0 hr1
-    simp only [hu0] at hr0 hr1
-    exact ⟨hr0, hr1⟩
-  · have hu1 : u - 1 < (Λ).N := by omega
-    set t' := π ⟨u - 1, hu1⟩ with ht'
-    -- equal positions in the payloads mean the same cell
+  · have hnone : (R t).reads ⟨j, hj⟩ = none := by
+      rw [hreads, dite_eq_right (fun h => by omega)]
+    simp [← hu0, hr0, hr1, hnone, symBit]
+  · set t' := π ⟨u - 1, by omega⟩ with ht'
+    have hposBit : ∀ (w : Fin (Λ).N) {i}, i < (Λ).W →
+        σ ((Λ).arrAt j (Λ).L w ((Λ).τ + i)) = ((Λ).posNat R (π w) j).testBit i := fun w i hi =>
+      (hσA w (by grind)).trans (pay0Val_pos hj hi)
     have hsame_iff : (∀ q ∈ (Λ).samePairs j u, σ q.1 = σ q.2) ↔
         (Λ).posNat R t' j = (Λ).posNat R t j := by
-      rw [forall_mem_iff_getD (d := (0, 0)) (P := fun q => σ q.1 = σ q.2),
-        Layout.length_samePairs]
-      obtain ⟨-, h1, -⟩ := posNat_bounds hR t'.isLt hj
-      obtain ⟨-, h2, -⟩ := posNat_bounds hR t.isLt hj
-      constructor
-      · intro h
-        rw [← bitsVal_testBit ((Λ).posNat R t' j) (Λ).W (by omega),
-          ← bitsVal_testBit ((Λ).posNat R t j) (Λ).W (by omega)]
-        refine bitsVal_congr fun i hi => ?_
-        have := h i hi
-        rw [(Λ).getD_samePairs hi] at this
-        change σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + i)) =
-          σ ((Λ).arrAt j (Λ).L u ((Λ).τ + i)) at this
-        rwa [hposBit _ hu1 i hi, hposBit _ hu i hi] at this
-      · intro h i hi
-        rw [(Λ).getD_samePairs hi]
-        change σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + i)) = σ ((Λ).arrAt j (Λ).L u ((Λ).τ + i))
-        rw [hposBit _ hu1 i hi, hposBit _ hu i hi]
-        exact congrArg (fun v => Nat.testBit v i) h
-    have hkeys := hkey u hu (by omega)
+      simp only [Layout.samePairs, List.mem_map, List.mem_range, forall_exists_index, and_imp,
+        forall_apply_eq_imp_iff₂]
+      have := posNat_bounds hR t'.isLt hj
+      have := posNat_bounds hR t.isLt hj
+      refine ⟨fun hs => ?_, fun hp i hi => ?_⟩
+      · rw [← bitsVal_testBit ((Λ).posNat R t' j) (Λ).W (by grind),
+          ← bitsVal_testBit ((Λ).posNat R t j) (Λ).W (by grind)]
+        exact bitsVal_congr fun i hi => by
+          simpa [hposBit ⟨u - 1, by omega⟩ hi, hposBit ⟨u, hu⟩ hi] using hs i hi
+      · rw [hposBit ⟨u - 1, by omega⟩ hi, hposBit ⟨u, hu⟩ hi, hp]
     have hidx : ∀ h, π ⟨(π.symm t : ℕ) - 1, h⟩ = t' := fun h => by
-      rw [ht']
-      congr 1
-      ext
-      simp only
-      rw [hsymm]
-    have hcase : (Λ).posNat R t' j = (Λ).posNat R t j →
-        (R t).reads ⟨j, hj⟩ = (R t').cellAfter ⟨j, hj⟩ := fun hp => by
-      rw [hreads, dite_eq_left ⟨by rw [hsymm]; omega, by rw [hidx]; exact hp⟩, hidx]
-    have hcase' : (Λ).posNat R t' j ≠ (Λ).posNat R t j → (R t).reads ⟨j, hj⟩ = none :=
-      fun hp => by
-        rw [hreads, dite_eq_right]
-        intro h
-        have := h.2
-        rw [hidx] at this
-        exact hp this
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · -- the keys increase
-      have e1 : ∀ b < (Λ).τ + (Λ).W, σ (((Λ).keyPairs j u).getD b (0, 0)).1 =
-          (Λ).pay0Val x R j t' b := fun b hb => by
-        rw [(Λ).getD_keyPairs hb]
-        exact hσA _ hu1 b (by omega)
-      have e2 : ∀ b < (Λ).τ + (Λ).W, σ (((Λ).keyPairs j u).getD b (0, 0)).2 =
-          (Λ).pay0Val x R j t b := fun b hb => by
-        rw [(Λ).getD_keyPairs hb]
-        exact hσA _ hu b (by omega)
-      rw [Layout.length_keyPairs, bitsVal_congr e1, bitsVal_congr e2]
-      have k1 := keyOf_pay0Val hR hj t'.isLt
-      have k2 := keyOf_pay0Val hR hj t.isLt
-      unfold Layout.keyOf at k1 k2
-      rw [k1, k2]
-      exact hkeys
-    · -- the same cell: what the previous visit left
-      intro hsame
-      have hcell := hcase (hsame_iff.1 hsame)
-      have ha0 : σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + (Λ).W + 2)) =
-          symBit ((R t').cellAfter ⟨j, hj⟩) 0 := by
-        rw [hσA _ hu1 _ (by omega)]
-        simpa using pay0Val_after (x := x) (R := R) (κ := κ) (t := t') hj (i := 0) (by omega)
-      have ha1 : σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + (Λ).W + 3)) =
-          symBit ((R t').cellAfter ⟨j, hj⟩) 1 := by
-        rw [hσA _ hu1 _ (by omega)]
-        exact pay0Val_after (x := x) (R := R) (κ := κ) (t := t') hj (i := 1) (by omega)
-      rw [hr0, hr1, ha0, ha1, hcell]
-      exact ⟨rfl, rfl⟩
-    · -- a symbol read means the same cell
-      intro hr
-      rw [hsame_iff]
-      by_contra hne
-      rw [hr0, hcase' hne] at hr
-      simp [symBit] at hr
-    · intro hr
-      rw [hsame_iff]
-      by_contra hne
-      rw [hr1, hcase' hne] at hr
-      simp [symBit] at hr
+      simp [ht', hsymm]
+    refine ⟨?_, fun hsame => ?_, fun hr => ?_, fun hr => ?_⟩
+    · have hkl : bitsVal (fun b => σ (((Λ).keyPairs j u).getD b (0, 0)).1) ((Λ).τ + (Λ).W) =
+          (Λ).keyOf ((Λ).pay0Val x R j t') :=
+        bitsVal_congr fun b hb => by
+          rw [(Λ).getD_keyPairs hb]; exact hσA ⟨u - 1, by omega⟩ (by grind)
+      have hkr : bitsVal (fun b => σ (((Λ).keyPairs j u).getD b (0, 0)).2) ((Λ).τ + (Λ).W) =
+          (Λ).keyOf ((Λ).pay0Val x R j t) :=
+        bitsVal_congr fun b hb => by
+          rw [(Λ).getD_keyPairs hb]; exact hσA ⟨u, hu⟩ (by grind)
+      rw [Layout.length_keyPairs, hkl, hkr, keyOf_pay0Val hR hj t'.isLt,
+        keyOf_pay0Val hR hj t.isLt]
+      exact hkey u hu (by omega)
+    · have hcell : (R t).reads ⟨j, hj⟩ = (R t').cellAfter ⟨j, hj⟩ := by
+        rw [hreads, dite_eq_left ⟨by omega, by rw [hidx]; exact hsame_iff.1 hsame⟩, hidx]
+      have ha : ∀ i < 2, σ ((Λ).arrAt j (Λ).L (u - 1) ((Λ).τ + (Λ).W + 2 + i)) =
+          symBit ((R t').cellAfter ⟨j, hj⟩) i := fun i hi =>
+        (hσA ⟨u - 1, by omega⟩ (by grind)).trans (pay0Val_after hj hi)
+      exact ⟨by simpa [hr0, hcell] using (ha 0 (by omega)).symm,
+        by rw [hr1, hcell, ha 1 (by omega)]⟩
+    · refine hsame_iff.2 (by_contra fun hne => ?_)
+      have hnone : (R t).reads ⟨j, hj⟩ = none := by
+        rw [hreads, dite_eq_right fun h => hne (by simpa [hidx] using h.2)]
+      simp [hr0, hnone, symBit] at hr
+    · refine hsame_iff.2 (by_contra fun hne => ?_)
+      have hnone : (R t).reads ⟨j, hj⟩ = none := by
+        rw [hreads, dite_eq_right fun h => hne (by simpa [hidx] using h.2)]
+      simp [hr1, hnone, symBit] at hr
 
 end Sorted
 
@@ -760,18 +543,10 @@ theorem meaning_of_valid (hs : ntm.SweepsInput) {fam : Family} {inst : ℕ}
     (hinst : inst < (Λ).count fam) :
     (Λ).Meaning D (x[·]?) σ fam inst := by
   cases fam
-  · have : inst = 0 := by simp [Layout.count] at hinst; omega
-    subst this
-    simp only [Layout.Meaning]
-    exact ⟨σ_vTT hσ, σ_vFF hσ⟩
-  · have : inst = 0 := by simp [Layout.count] at hinst; omega
-    subst this
-    exact meaning_init hR hσ
-  · have : inst = 0 := by simp [Layout.count] at hinst; omega
-    subst this
-    exact meaning_final hR hσ
-  · have := (Λ).two_le_N
-    exact meaning_step hR hσ (by simp [Layout.count] at hinst; omega)
+  · exact ⟨σ_vTT hσ, σ_vFF hσ⟩
+  · exact meaning_init hR hσ
+  · exact meaning_final hR hσ
+  · exact meaning_step hR hσ (by grind)
   · exact meaning_inSym hR hσ hs hinst
   · exact meaning_head hR hσ hinst
   · exact meaning_sorted hR hσ hinst
