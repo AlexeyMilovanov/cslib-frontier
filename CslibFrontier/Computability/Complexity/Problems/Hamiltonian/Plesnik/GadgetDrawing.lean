@@ -440,6 +440,9 @@ private def capRoute (e : ℕ × ℕ) : Route :=
 /-- The clause drawing with one of its literal pairs aligned to each of three relay lanes. -/
 def capDrawing : Graph.OrthogonalDrawing := gadgetDrawing capGraph capPosition capRoute
 
+/-- The first position is the host entry of the clause cap. -/
+theorem capDrawing_entry : capDrawing.positions[0]? = some (4, 8) := by decide +kernel
+
 /-- The opened clause fits in a three-lane rectangle for the left end of the relay array. -/
 theorem capDrawing_planar : Graph.IsPlanarOrthogonalDrawing capGraph capDrawing ∧
     Graph.drawingFits capDrawing 4 59 := by

@@ -53,6 +53,13 @@ def line [DecidableEq V] (a : Station V) (b : Station W) : (n : Nat) → Station
   | 0, w => w
   | n + 1, w => .inr (atTail n w)
 
+/-- The line exits at the exit of the final station. -/
+theorem line_exit [DecidableEq V] (a : Station V) (b : Station W) (k : ℕ) :
+    (line a b k).exit = atTail k b.exit := by
+  induction k with
+  | zero => rfl
+  | succ k ih => exact congrArg Sum.inr ih
+
 /-- A vertex in a repeated cell keeps its station's enabled slots. -/
 theorem enabled_atCell [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
     (i : Fin k) (v : V) (s : Bool) :
@@ -69,22 +76,58 @@ theorem enabled_atTail [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
   | zero => rfl
   | succ k ih => exact ih
 
+/-- No repeated cell contains the line's final exit. -/
+theorem atCell_ne_line_exit [DecidableEq V] (a : Station V) (b : Station W)
+    (k : ℕ) (i : Fin k) (v : V) : atCell k i v ≠ (line a b k).exit := by
+  induction k with
+  | zero => exact Fin.elim0 i
+  | succ k ih =>
+    exact Fin.cases Sum.inl_ne_inr (fun j e => ih j (Sum.inr.inj e)) i
+
+/-- At a repeated station's exit, the line goes to the next station's entry.
+After the last repeated station, it enters the terminal station. -/
+theorem dest_atCell_exit [DecidableEq V] (a : Station V) (b : Station W)
+    (k : ℕ) (i : Fin k) (s : Bool) :
+    (line a b k).dest (atCell k i a.exit) s =
+      if h : i.val + 1 < k then atCell k ⟨i.val + 1, h⟩ a.entry
+      else atTail k b.entry := by
+  induction k with
+  | zero => exact Fin.elim0 i
+  | succ k ih =>
+    refine Fin.cases ?_ (fun j => ?_) i
+    · change (a.append (line a b k)).dest (.inl a.exit) s = _
+      simp only [append, ite_true, eq_self]
+      cases k
+      · rfl
+      · rw [dite_eq_left (show (0 : Fin (_ + 1)).val + 1 < _ by simp)]
+        rfl
+    · change Sum.inr ((line a b k).dest (atCell k j a.exit) s) = _
+      rw [ih]
+      by_cases hj : j.val + 1 < k
+      · have hs : j.succ.val + 1 < k + 1 := by simpa only [Fin.val_succ,
+          Nat.succ_lt_succ_iff] using hj
+        rw [dite_eq_left hj, dite_eq_left hs]
+        rfl
+      · have hs : ¬j.succ.val + 1 < k + 1 := by simpa only [Fin.val_succ,
+          Nat.succ_lt_succ_iff] using hj
+        rw [dite_eq_right hj, dite_eq_right hs]
+        rfl
+
 /-- An internal arc of a repeated station keeps its destination and remains
 internal when included in the line. -/
 theorem internal_atCell [DecidableEq V] (a : Station V) (b : Station W) (k : ℕ)
     (i : Fin k) (v : V) (s : Bool) (inside : v ≠ a.exit) :
     (line a b k).dest (atCell k i v) s = atCell k i (a.dest v s) ∧
       atCell k i v ≠ (line a b k).exit := by
+  refine ⟨?_, atCell_ne_line_exit a b k i v⟩
   induction k with
   | zero => exact Fin.elim0 i
   | succ k ih =>
     refine Fin.cases ?_ (fun j => ?_) i
-    · refine ⟨?_, Sum.inl_ne_inr⟩
-      change (if v = a.exit then Sum.inr (line a b k).entry else Sum.inl (a.dest v s)) =
+    · change (if v = a.exit then Sum.inr (line a b k).entry else Sum.inl (a.dest v s)) =
         Sum.inl (a.dest v s)
       simp only [inside, ite_false]
-    · obtain ⟨hd, hn⟩ := ih j
-      exact ⟨congrArg Sum.inr hd, fun e => hn (Sum.inr.inj e)⟩
+    · exact congrArg Sum.inr (ih j)
 
 /-- An internal arc of the final station keeps its destination and remains
 internal when included in the line. -/

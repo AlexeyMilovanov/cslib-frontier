@@ -63,6 +63,19 @@ inductive Branch (m r n : Nat)
   | spare (positive : Bool)
 deriving DecidableEq, Repr
 
+/-- The signed branch in a variable pair, with the last pair reserved for the spare. -/
+@[expose] def signedVariable (i : Fin (n + 1)) (positive : Bool) : Branch m r n :=
+  Fin.lastCases (.spare positive) (fun v => .variable v positive) i
+
+/-- Signed branches of two different pairs are distinct. -/
+theorem signedVariable_pair_eq {i j : Fin (n + 1)} {p q : Bool}
+    (h : (signedVariable i p : Branch m r n) = signedVariable j q) : i = j := by
+  revert h
+  refine Fin.lastCases ?_ (fun x => ?_) i <;>
+    refine Fin.lastCases ?_ (fun y => ?_) j
+  all_goals simp [signedVariable, Fin.castSucc_inj]
+  tauto
+
 /-- The source vertex of each named branch in the base graph. -/
 @[expose] def vertex : Branch m r n → Vertex m r n
   | .literal j i => atCell m j (ThreeOr.site i)

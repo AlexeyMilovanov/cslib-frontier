@@ -491,6 +491,17 @@ theorem variableRailPoint_height (F : Formula n) (rank : ℕ) (exit : Bool)
   simp only [variableRailPoint]
   split <;> omega
 
+/-- Every station terminal fits the variable rail's linear-size rectangle. -/
+theorem variableRailPoint_bounds (F : Formula n) (rank : ℕ) (exit : Bool)
+    (hrank : rank ≤ 2 * n + 1) :
+    0 ≤ (variableRailPoint F rank exit).1 ∧
+      (variableRailPoint F rank exit).1 ≤ (288 * F.length + 92 : ℕ) ∧
+      0 ≤ (variableRailPoint F rank exit).2 ∧
+      (variableRailPoint F rank exit).2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+  have hx := variableRailPoint_column F rank exit
+  have hy := variableRailPoint_height F rank exit hrank
+  exact ⟨by omega, hx.le, by omega, hy.2⟩
+
 /-- The height of the final spare port, just inside the upper return corridor. -/
 theorem variableRailPoint_last_height (F : Formula n) :
     (variableRailPoint F (2 * n + 1) true).2 = (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -718,6 +729,17 @@ private theorem variableBridge_support (F : Formula n) (rank : ℕ)
   rw [variableBridge, support_pair, Orthogonal.segment] at hp
   simpa [realPoint, mem_vertical, hle', variableRailPoint] using hp
 
+/-- The straight bridges between adjacent stations fit in the variable rail's box. -/
+theorem variableBridge_point_bounds (F : Formula n) (rank : Fin (2 * n + 1))
+    {p : Point} (hp : p ∈ variableBridge F rank.val) :
+    0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
+      0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+  have h := rank.isLt
+  simp only [variableBridge, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · exact variableRailPoint_bounds F rank.val true (by omega)
+  · exact variableRailPoint_bounds F (rank.val + 1) false (by omega)
+
 private theorem station_entry_mono (F : Formula n) :
     Monotone (fun i => (variableRailPoint F i false).2) :=
   (strictMono_nat_of_lt_succ fun i =>
@@ -768,6 +790,24 @@ theorem variableBridge_disjoint_tile (F : Formula n) (rank : ℕ)
   · have hlt : (variableRailPoint F (rank + 1) false).2 < (fanHeight F lane upper : ℤ) :=
       (station_entry_mono F (Nat.lt_of_not_ge h)).trans_lt window.1
     cast_linarith [hlt]
+
+/-- A bridge between signed stations is disjoint from a fan rail within one station. -/
+theorem variableBridge_disjoint_fanRail (F : Formula n) (rank : ℕ)
+    {a b : Fin (grouped F).length} (hab : a < b)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
+    Disjoint (support (variableBridge F rank)) (support (fanRail F a b)) := by
+  let station := bucketRank (target F (grouped F)[a.val])
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨_, hlow, hhigh⟩ := variableBridge_support F rank hp
+  obtain ⟨_, hlo, hhi⟩ := fanRail_support F a b hab hq
+  by_cases h : station ≤ rank
+  · have win := (fanHeight_between_station_ends F b false).2
+    rw [← same] at win
+    have gap := win.trans_le (station_exit_mono F h)
+    cast_linarith only [gap, hlow, hhi]
+  · have win := (fanHeight_between_station_ends F a true).1
+    have gap := (station_entry_mono F (Nat.lt_of_not_ge h)).trans_lt win
+    cast_linarith only [gap, hhigh, hlo]
 
 private def laneRank (F : Formula n) (lane : Fin (grouped F).length) : ℕ :=
   bucketRank (target F (grouped F)[lane.val])
@@ -1068,6 +1108,17 @@ theorem variableComplement_bridge_contact (F : Formula n) (v : Fin (n + 1)) (ran
 theorem emptyStationRoute_valid (F : Formula n) (rank : ℕ) :
     IsOrthogonal (emptyStationRoute F rank) ∧ IsSimple (emptyStationRoute F rank) :=
   pair_valid ⟨Or.inl rfl, fun h => (variableRailPoint_order F rank).1.ne (congrArg Prod.snd h)⟩
+
+/-- An empty station's rail route stays inside the variable-station box. -/
+theorem emptyStationRoute_point_bounds (F : Formula n) (rank : Fin (2 * n + 2))
+    {p : Point} (hp : p ∈ emptyStationRoute F rank.val) :
+    0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
+      0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+  have h := rank.isLt
+  simp only [emptyStationRoute, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · exact variableRailPoint_bounds F rank.val false (by omega)
+  · exact variableRailPoint_bounds F rank.val true (by omega)
 
 private theorem emptyStationRoute_support (F : Formula n) (rank : ℕ)
     {p : ℝ × ℝ} (hp : p ∈ support (emptyStationRoute F rank)) :
