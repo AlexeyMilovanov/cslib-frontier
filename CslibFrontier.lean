@@ -6622,6 +6622,7 @@ public import CslibFrontier.Logics.Propositional.CSP.ToOneHotCNF
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique.Graph
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.AffineReduce
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Cutoff
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.RegisterReduce
 public import CslibFrontier.Computability.Distributed.SelfStabilization.DijkstraRing.Convergence
 public import CslibFrontier.Probability.Divergence.Pi
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Trial
@@ -13480,6 +13481,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 public import CslibFrontier.Probability.HashIsolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Connectivity
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.RegisterReduce
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStage
 public import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
