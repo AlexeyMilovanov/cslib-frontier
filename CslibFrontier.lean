@@ -8768,6 +8768,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Space
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Invariant
 public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
+public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianProjection
 public import CslibFrontier.GameTheory.LoadBalancing.PureNash
 public import CslibFrontier.Computability.MCSP.Magnification.GapAndXor
 public import CslibFrontier.Foundations.Data.BitString.Parity.Circulant
