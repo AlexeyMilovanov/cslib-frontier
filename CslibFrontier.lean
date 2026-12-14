@@ -3575,6 +3575,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.ApolarityAndBorder
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshHeader
 public import CslibFrontier.Crypto.Quantum.QROM.O2HCore
 public import CslibFrontier.Computability.Communication.SymmetricPatternSignRank.BinomialDual
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
