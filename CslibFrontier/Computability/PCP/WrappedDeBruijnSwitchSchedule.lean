@@ -391,14 +391,7 @@ private theorem route_word (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2) (�
   | succ t ih =>
     have htlt : t < m + 1 := ht
     rw [wordRoute, wrappedDeBruijnRoute, wrappedDeBruijnSuccessor, ih htlt.le, stageSwitch]
-    have hlayer : (wrappedDeBruijnRoute (stageSwitch η ℓ₀) ⟨w, ℓ₀⟩ t).layer =
-        ℓ₀ + Fin.ofNat (m + 1) t := by
-      apply Fin.ext
-      rw [val_wrappedDeBruijnRoute_layer, Fin.val_add, Fin.val_ofNat, Nat.mod_eq_of_lt htlt]
-    have hs : (((wrappedDeBruijnRoute (stageSwitch η ℓ₀) ⟨w, ℓ₀⟩ t).layer -
-        ℓ₀ : Fin (m + 1)) : ℕ) = t := by
-      rw [hlayer, add_sub_cancel_left, Fin.val_ofNat, Nat.mod_eq_of_lt htlt]
-    rw [hs, ih htlt.le]
+    rw [val_wrappedDeBruijnRoute_sub_start, Nat.mod_eq_of_lt htlt, ih htlt.le]
 
 private theorem stageSwitch_injective (η : ℕ → (Fin (k + 1) → ZMod 2) → ZMod 2)
     (ℓ₀ : Fin (m + 1)) (t : ℕ) (ht : t ≤ m + 1) (h : controlsIgnore η 0 t) :

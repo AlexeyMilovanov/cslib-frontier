@@ -107,6 +107,15 @@ theorem val_wrappedDeBruijnRoute_layer {k m : ℕ} (dir : WrappedDeBruijnVertex 
     ((wrappedDeBruijnRoute dir v t).layer : ℕ) = (v.layer + t) % (m + 1) := by
   rw [← wrappedDeBruijnWalk_routeBits, val_wrappedDeBruijnWalk_layer]
 
+/-- The layer reached by a route, measured relative to its starting layer. -/
+theorem val_wrappedDeBruijnRoute_sub_start {k m : ℕ} (dir : WrappedDeBruijnVertex k m → ZMod 2)
+    (v : WrappedDeBruijnVertex k m) (t : ℕ) :
+    ((wrappedDeBruijnRoute dir v t).layer - v.layer).val = t % (m + 1) := by
+  have h : (wrappedDeBruijnRoute dir v t).layer = v.layer + Fin.ofNat (m + 1) t := by
+    apply Fin.ext
+    rw [val_wrappedDeBruijnRoute_layer, Fin.val_add, Fin.val_ofNat, Nat.add_mod_mod]
+  rw [h, add_sub_cancel_left, Fin.val_ofNat]
+
 /-- Two routes that start in the same layer and meet within `m` steps meet at the same step. -/
 theorem eq_of_wrappedDeBruijnRoute_eq {k m : ℕ} {dir : WrappedDeBruijnVertex k m → ZMod 2}
     {v u : WrappedDeBruijnVertex k m} {s s' : ℕ} (hvu : v.layer = u.layer) (hs : s ≤ m)
