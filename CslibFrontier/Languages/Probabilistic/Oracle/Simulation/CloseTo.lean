@@ -27,6 +27,8 @@ joint `(output, finalState)` distributions within `Q * ε`.
 * `Cslib.ProbOracleComp.closeTo_runWith_of_isQueryBounded_of_inv`: invariant-guarded `id`-state
   case, retaining both the return value and final oracle state.
 * `Cslib.ProbOracleComp.closeTo_runWith_of_isQueryBounded`: global `id`-state case.
+* `Cslib.ProbOracleComp.closeTo_runWith_of_queriesSatisfy`: the pointwise version requiring step
+  closeness only on queries satisfying `prog.QueriesSatisfy P`.
 -/
 
 public section
@@ -121,5 +123,44 @@ theorem closeTo_runWith_of_isQueryBounded {Query S β : Type} {spec : Query → 
     CloseTo (runWith o₁ comp s) (runWith o₂ comp s) (Q * ε) :=
   closeTo_runWith_of_isQueryBounded_of_inv o₁ o₂ (fun _ => True)
     (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) hQ trivial
+
+/-- Adaptive statistical-distance bound for replacing one stateful PMF oracle by another across a
+`Q`-query-bounded `ProbOracleComp` whose queries satisfy `P`, requiring single-step closeness `ε`
+only on queries satisfying `P`. -/
+theorem closeTo_runWith_of_queriesSatisfy {Query S β : Type} {spec : Query → Type}
+    {o₁ o₂ : (q : Query) → StateT S PMF (spec q)} {P : Query → Prop} {ε : ℝ≥0∞}
+    (hstep : ∀ q, P q → ∀ st, CloseTo (o₁ q st) (o₂ q st) ε)
+    {comp : ProbOracleComp spec β} {Q : ℕ} (hQ : comp.IsQueryBounded Q)
+    (hP : comp.QueriesSatisfy P) (st : S) :
+    CloseTo (runWith o₁ comp st) (runWith o₂ comp st) (Q * ε) := by
+  induction hQ generalizing st with
+  | pure a m =>
+    simp only [runWith_pure]
+    exact (CloseTo.refl _).mono zero_le
+  | liftBind q cont m hm ih =>
+    obtain ⟨hp, hq'⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hP
+    change ∀ a, ProbOracleComp.QueriesSatisfy P (cont a) at hq'
+    rcases q with k | q
+    · have hstepL (o : (q : Query) → StateT S PMF (spec q)) :
+          runWith o (OracleComp.query (Sum.inl k) >>= cont) st =
+            (ProbComp.unifOracle k).bind fun a => runWith o (cont a) st := by
+        rw [runWith_bind]
+        change (((StateT.lift (ProbComp.unifOracle k) : StateT S PMF _) st).bind
+            PMF.pure).bind (fun x => runWith o (cont x.1) x.2) = _
+        simp only [StateT.lift, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+          PMF.bind_pure, PMF.bind_bind, PMF.pure_bind]
+      rw [hstepL o₁, hstepL o₂]
+      exact CloseTo.bind_right _ fun a _ => ih a (hq' a) st
+    · have hstepR (o : (q : Query) → StateT S PMF (spec q)) :
+          runWith o (OracleComp.query (Sum.inr q) >>= cont) st =
+            (o q st).bind fun x => runWith o (cont x.1) x.2 := by
+        rw [runWith_bind]
+        change ((o q st).bind PMF.pure).bind
+            (fun x => runWith o (cont x.1) x.2) = _
+        rw [PMF.bind_pure]
+      rw [hstepR o₁, hstepR o₂]
+      simp only [Sum.elim_inr]
+      refine ((hstep q hp st).bind fun x _ => ih x.1 (hq' x.1) x.2).mono ?_
+      rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
 end Cslib.ProbOracleComp

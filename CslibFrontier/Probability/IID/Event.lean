@@ -26,8 +26,9 @@ coordinate-dependent events.
 
 ## Main results
 
-* `Cslib.Probability.PMF.iid_map_eval`, `Cslib.Probability.PMF.toOuterMeasure_iid_eval`: each
-  coordinate is distributed as `μ`.
+* `Cslib.Probability.PMF.iid_map_eval`, `Cslib.Probability.PMF.iid_map_castLE`,
+  `Cslib.Probability.PMF.toOuterMeasure_iid_eval`: each coordinate is distributed as `μ`, and
+  prefix projections recover `iid μ k`.
 * `Cslib.Probability.PMF.toOuterMeasure_piFin_forall`,
   `Cslib.Probability.PMF.toOuterMeasure_iid_forall`: every draw lands in its event.
 * `Cslib.Probability.PMF.toOuterMeasure_piFin_exists_le`,
@@ -118,5 +119,22 @@ theorem toOuterMeasure_iid_exists (μ : PMF α) (E : Set α) (k : ℕ) :
   have h := toOuterMeasure_add_compl_ennreal (iid μ k) {v | ∀ i, v i ∈ Eᶜ}
   rw [toOuterMeasure_iid_forall, hE, add_comm] at h
   exact ENNReal.eq_sub_of_add_eq (ENNReal.pow_ne_top (ENNReal.sub_ne_top ENNReal.one_ne_top)) h
+
+/-- Taking only the first `k` coordinates of `m` i.i.d. draws (`k ≤ m`) recovers `iid μ k`. -/
+theorem iid_map_castLE {α : Type*} (μ : PMF α) :
+    ∀ {k m : ℕ} (hle : k ≤ m),
+      (iid μ m).map (fun v (i : Fin k) => v (Fin.castLE hle i)) = iid μ k
+  | 0, m, hle => by
+    have hsub : (fun (v : Fin m → α) (i : Fin 0) => v (Fin.castLE hle i)) =
+        Function.const (Fin m → α) Fin.elim0 := by
+      funext v i; exact i.elim0
+    rw [hsub, PMF.map_const, iid]
+  | k + 1, m + 1, hle => by
+    have hle' : k ≤ m := Nat.le_of_succ_le_succ hle
+    simp only [iid, monad_bind_eq_bind, PMF.map_bind]
+    refine congrArg (PMF.bind μ) (funext fun _ => ?_)
+    rw [PMF.map_comp, ← iid_map_castLE μ hle', PMF.map_comp]
+    refine congrArg (fun f => (iid μ m).map f) (funext fun v => funext fun i => ?_)
+    cases i using Fin.cases <;> rfl
 
 end Cslib.Probability.PMF

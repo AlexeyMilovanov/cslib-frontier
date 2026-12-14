@@ -122,18 +122,6 @@ theorem iid_bind_splitSample {β : Type*} (D : PMF X) (m₁ m₂ : ℕ)
   rw [hm, iid_map_splitSample]
   simp only [pmf_norm]
 
-/-- Taking only the first `m` coordinates of `m'` i.i.d. draws (`m ≤ m'`) recovers `iid D m`. -/
-theorem iid_map_castLE (D : PMF X) {m m' : ℕ} (h : m ≤ m') :
-    (Probability.PMF.iid D m').map (fun S i => S (Fin.castLE h i)) = Probability.PMF.iid D m := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  have hsub : (fun S : Fin (m + k) → X => fun i => S (Fin.castLE h i)) =
-      Prod.fst ∘ splitSample m k := rfl
-  rw [hsub, ← PMF.map_comp, iid_map_splitSample, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def]
-  change (Probability.PMF.iid D m).bind (fun S₁ => (Probability.PMF.iid D k).map
-    (Function.const _ S₁)) = _
-  simp only [PMF.map_const, PMF.bind_pure]
-
 /-- Splitting `k * m` i.i.d. draws into `k` blocks of size `m` gives `k` i.i.d. draws of
 `iid D m`. -/
 theorem iid_map_block (D : PMF X) (k m : ℕ) :
@@ -190,7 +178,7 @@ private theorem pairedOutput_eq_seed_bind {m : ℕ} (A : Algorithm X Ω α m) (D
 private theorem iid_bind_run_pad {m m' : ℕ} (A : Algorithm X Ω α m) (h : m ≤ m') (D : PMF X)
     (r : Ω) : ((Probability.PMF.iid D m').bind fun S => (A.pad h).run S r) =
       (Probability.PMF.iid D m).bind fun S => A.run S r := by
-  rw [← iid_map_castLE D h, PMF.bind_map]
+  rw [← Probability.PMF.iid_map_castLE D h, PMF.bind_map]
   rfl
 
 theorem marginal_pad {m m' : ℕ} (A : Algorithm X Ω α m) (h : m ≤ m') (D : PMF X) :

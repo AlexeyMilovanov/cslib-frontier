@@ -907,6 +907,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.DataStructure.HashFamily.Spec
 public import CslibFrontier.Computability.CellProbe.Randomized
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.RotationCertificate
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
@@ -4096,6 +4097,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
 public import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Finite
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
@@ -14517,6 +14519,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizatio
 public import CslibFrontier.Logics.Propositional.CSP.HastadTest
 public import CslibFrontier.Foundations.BooleanAnalysis.ReverseHypercontractivity
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Scheme
 public import CslibFrontier.Logics.SecondOrder.S2S
 public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge
 public import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput

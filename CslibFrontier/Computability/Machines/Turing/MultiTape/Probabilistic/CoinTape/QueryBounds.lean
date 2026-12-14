@@ -19,6 +19,8 @@ including tapes outside any intended sampling law, and for arbitrary oracle repl
 ## Main results
 
 * `Turing.MultiTapePTM.isCostBounded_runCoins`: a per-query cost bound gives a replay budget.
+* `Turing.MultiTapePTM.queriesSatisfy_runConfigFromCoins`: structural query-length bound for
+  replaying a fixed coin tape from any configuration.
 
 ## References
 
@@ -71,5 +73,65 @@ theorem isCostBounded_runCoins (machine : MultiTapePTM k Symbol Control Operatio
       (coins.length * budget) := by
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (machine.isCostBounded_runConfigFromCoins query budget hquery coins _)
+
+/-- Replaying a fixed coin tape from configuration `cfg` issues only external queries whose word
+length is at most `bound + coins.length`, provided every channel buffer in `cfg` has length at
+most `bound`. -/
+theorem queriesSatisfy_runConfigFromCoins (machine : MultiTapePTM k Symbol Control Operation)
+    (coins : List Bool) {input : List Symbol} :
+    ∀ (cfg : Config k Symbol Control Operation input) (bound : ℕ),
+      (∀ op, (cfg.channels op).queryBuffer.length ≤ bound) →
+      (machine.runConfigFromCoins
+        (fun op word =>
+          OracleComp.query (spec := fun _ : Operation × List Symbol => List Symbol) (op, word))
+        coins cfg).QueriesSatisfy (fun req => req.2.length ≤ bound + coins.length) := by
+  induction coins with
+  | nil =>
+    intro cfg bound _
+    rw [runConfigFromCoins_nil]
+    exact OracleComp.QueriesSatisfy.pure cfg
+  | cons bit rest ih =>
+    intro cfg bound hbuf
+    rw [runConfigFromCoins_cons]
+    dsimp only [runConfigFrom]
+    rw [show (1 : ℕ) = 0 + 1 from rfl, MultiTapeMachine.runConfigFrom.eq_2]
+    simp only [MultiTapeMachine.runConfigFrom_zero]
+    cases hs : cfg.tapes.state with
+    | none =>
+      simp only [pure_bind]
+      exact (ih cfg (bound + 1) fun op =>
+        (hbuf op).trans (Nat.le_succ _)).mono fun _ h => by
+          simp only [List.length_cons]; omega
+    | some control =>
+      simp only [bind_pure_comp, map_pure, pure_bind]
+      cases ha : machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+          cfg.answerSymbols bit with
+      | step action symbol move =>
+        simp only [pure_bind]
+        have hstep : ∀ op, ((cfg.step action symbol move).channels op).queryBuffer.length ≤
+            bound + 1 := fun op => by
+          simpa only [Config.step, List.length_append] using
+            Nat.add_le_add (hbuf op) (by cases symbol op <;> simp)
+        refine (ih _ (bound + 1) hstep).mono fun _ h => ?_
+        simp only [List.length_cons]; omega
+      | query op next =>
+        refine OracleComp.QueriesSatisfy.liftBind_iff.mpr
+          ⟨(hbuf op).trans (by simp only [List.length_cons]; omega), fun a => ?_⟩
+        change OracleComp.QueriesSatisfy _ (machine.runConfigFromCoins
+          (fun op word =>
+            OracleComp.query (spec := fun _ : Operation × List Symbol => List Symbol) (op, word))
+          rest (cfg.receive op next a))
+        have hrec : ∀ other,
+            ((cfg.receive op next a).channels other).queryBuffer.length ≤ bound + 1 := by
+          intro other
+          by_cases heq : other = op
+          · simp [Config.receive, heq]
+          · have hrec_eq : ((cfg.receive op next a).channels other).queryBuffer =
+                (cfg.channels other).queryBuffer := by
+              simp [Config.receive, heq]
+            rw [hrec_eq]
+            exact (hbuf other).trans (Nat.le_succ _)
+        refine (ih _ (bound + 1) hrec).mono fun _ h => ?_
+        simp only [List.length_cons]; omega
 
 end Turing.MultiTapePTM

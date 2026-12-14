@@ -133,7 +133,7 @@ theorem verify_of_cyclic (g h : G) (H : (Fin n → G) → G → M → G → G �
   rw [hwalk, Fin.natCast_self]
 
 /-- Positions other than `π` are reached before the chain from `π + 1` wraps around. -/
-private theorem val_sub_add_one {π i : Fin n} (hi : i ≠ π) :
+theorem val_sub_add_one {π i : Fin n} (hi : i ≠ π) :
     (i + 1 - (π + 1)).val = (i - (π + 1)).val + 1 := by
   obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, (Nat.succ_pred_eq_of_pos (NeZero.pos n)).symm⟩
   have hne : i - (π + 1) ≠ Fin.last n' := fun hx => hi (sub_eq_zero.mp (by
