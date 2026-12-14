@@ -9244,6 +9244,7 @@ public import CslibFrontier.Computability.Automata.Omega.UniversalTreesAndQuasiP
 public import CslibFrontier.Computability.Circuit.CriticalPath
 public import CslibFrontier.Computability.Distributed.Byzantine.GradecastPolyTime
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.HiddenValues
+public import CslibFrontier.Probability.PMF.Ext
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjectionProd
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IHAT
@@ -13996,6 +13997,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Fam
 public import CslibFrontier.Computability.Complexity.Classes.MIP.NEXP
 public import CslibFrontier.Foundations.Geometry.CAT0.MetricGraphConeCAT0
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Frame
+public import CslibFrontier.Probability.MarkovChain.Coloring.Metropolis
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner.Contract
 public import CslibFrontier.Languages.Electrical.CapacitanceRange.Netlist
 public import CslibFrontier.Computability.PCP.AssignmentTester

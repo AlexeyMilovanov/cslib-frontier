@@ -301,6 +301,7 @@ import CslibFrontierResults.Entries.ODonnellLowDegreeGranularity
 import CslibFrontierResults.Entries.HananiTutte
 import CslibFrontierResults.Entries.ODonnellMonotoneCoefficient
 import CslibFrontierResults.Entries.SparseRazShpilka
+import CslibFrontierResults.Entries.MarkovChainColoringMetropolis
 import CslibFrontierResults.Entries.TopDownCorrelation
 import CslibFrontierResults.Entries.VeriPBClique
 import CslibFrontierResults.Entries.QuantumCollisionLowerBound
