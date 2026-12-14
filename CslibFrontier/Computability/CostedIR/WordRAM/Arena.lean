@@ -43,8 +43,8 @@ expression compilation tracked under #2205), framed by the shared frontier-monot
 
 ## Main results
 
-- `prefixFrame_writeWords`: writing `k` words at frontier `hp` establishes
-  `Cslib.WordRAM.PrefixFrame hp hp (hp + k)`.
+- `prefixFrame_writeWords`, `fits_writeWords`: writing `k` fitting words at frontier `hp`
+  establishes `Cslib.WordRAM.PrefixFrame hp hp (hp + k)` and preserves word-boundedness.
 - `allocWords_exec`, `allocWords_preserves`, `allocWords_not_readsWidth`, `allocWords_isRandFree`:
   exact `2 * k + 3`-instruction execution, prefix frame, block realization, and register frame for
   `allocWords`.
@@ -69,6 +69,19 @@ theorem prefixFrame_writeWords (hp : ℕ) (mem : ℕ → ℕ) {k : ℕ} (words :
   PrefixFrame.of_modifies_ge le_rfl (Nat.le_add_right hp k)
     (fun _ ha => (Block.mem_footprint.1 ha).1)
     (modifies_writeWords mem hp words)
+
+/-- Writing `k` `w`-bit words at `hp` preserves word-boundedness across all memory addresses. -/
+theorem fits_writeWords {w hp k : ℕ} {mem : ℕ → ℕ} {words : Fin k → ℕ}
+    (hmem : ∀ a, Fits w (mem a)) (hw : ∀ i, Fits w (words i)) (a : ℕ) :
+    Fits w (writeWords mem hp words a) := by
+  by_cases ha : hp ≤ a ∧ a < hp + k
+  · have hidx : a = hp + (⟨a - hp, by omega⟩ : Fin k).val := by
+      dsimp only
+      omega
+    rw [hidx, writeWords_add_fin]
+    exact hw _
+  · rw [writeWords_of_not_owns (by simp [Block.Owns]; omega)]
+    exact hmem a
 
 /-! ## 2. Bump-Allocating `k`-Word Records (`allocWords`) -/
 

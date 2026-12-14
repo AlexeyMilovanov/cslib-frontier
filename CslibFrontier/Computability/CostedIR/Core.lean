@@ -503,13 +503,17 @@ theorem Expr.staticWidth_le_add_cost {B : Type} {O : OpSig B} {Γ : List (Ty B)}
 
 /-! ## 3. Semantic Interpretations, Environments, and Evaluation -/
 
-/-- Semantic interpretation of base-sort tags `B`: carrier types `den` and a size measure
-`words`. -/
+/-- Semantic interpretation of base-sort tags `B`: carrier types `den`, a bit-width measure
+`words` used by `Ty.Fits`, and an optional arena allocation footprint `heapWords` (in machine
+words, defaulting to `0` for immediate word-encoded base sorts). -/
 structure SortInterp (B : Type) where
   /-- Carrier type for each base sort tag. -/
   den : B → Type
-  /-- Size measure on each base sort carrier. -/
+  /-- Bit-width measure on each base sort carrier (used by `Ty.Fits`). -/
   words : (b : B) → den b → ℕ
+  /-- Arena heap-word footprint needed to materialize each base value in an append-only Word-RAM
+  arena (defaults to `0` for immediate single-word sorts). -/
+  heapWords : (b : B) → den b → ℕ := fun _ _ => 0
 
 /-- Denotation of a first-order type `t : Ty B` under `S : SortInterp B`. A map type
 `.map cap k v` denotes association lists `List (k.denote S × v.denote S)`. The capacity does not

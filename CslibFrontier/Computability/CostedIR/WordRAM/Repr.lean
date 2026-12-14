@@ -47,8 +47,11 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 
 ## Main definitions
 
-- `BaseRepr`: word-sized, prefix-frame-invariant, word-functional representation of opaque base
-  sorts `B`.
+- `ArenaMaterializes`, `BaseRepr`, `TotalBaseRepr`, `TotalBaseRepr.empty`: append-only arena
+  materializability, word-sized prefix-frame-invariant functional base representations, and their
+  total arena-materializing refinement with `1 ≤ S.words b x` and `S.heapWords`-bounded encoding.
+- `Ty.heapWords`, `ValKeysDistinct`: arena heap-word footprint across all `CostedIR` types and
+  the structural map-capacity and distinct-keys condition for `ValRep`.
 - `ListRep`: 3-word `[head, tail, length]` arena representation of finite lists.
 - `MapAVL`, `MapAVL.toList`, `MapAVL.Rep`: height-cached `AVLTree (α × β)` model, in-order
   traversal, and 6-word `[key, val, left, right, height, size]` arena tree representation.
@@ -64,6 +67,15 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 
 ## Main results
 
+- `fits_of_bitLength_le`: `RAM.bitLength n ≤ w → Fits w n`.
+- `ValRep.valKeysDistinct`, `ListRep.exists_of_encode`, `MapTreeRep.exists_of_encode`,
+  `TotalBaseRepr.exists_valRep`: necessity of `ValKeysDistinct` and constructive arena
+  materialization bounding allocation by `Ty.heapWords` (note: `.map` values materialize as
+  right-skewed `MapTreeRep` trees satisfying `ValRep`, not balanced `ValMapValid`).
+- `TotalBaseRepr.exists_injective_of_heapWords_le`, `TotalBaseRepr.card_le_of_heapWords_le`,
+  `TotalBaseRepr.card_le_of_heapWords_zero`: information-theoretic cardinality bounds ruling out
+  packing more than `(k + 1) * (2 ^ w) ^ (k + 1)` base values into `k` heap words (and `2 ^ w`
+  into `0` heap words without a separate `Fits w 1` guard, via `words_pos`).
 - `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapAVL.Rep.fits`, `MapAVL.Rep.frame`,
   `MapAVL.Rep.unique`, `MapAVL.Rep.heightConsistent`, `MapTreeRep.fits`, `MapTreeRep.frame`,
   `MapTreeRep.unique`, `ValRep.fits`, `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame
@@ -88,7 +100,19 @@ namespace Cslib.Computability.CostedIR
 open Cslib Cslib.WordRAM
 open Cslib.DataStructure (AVLTree)
 
-/-! ## 1. Base-Sort Representations -/
+/-! ## 1. Bit-Width Conversion and Base-Sort Representations -/
+
+/-- Any natural number whose `RAM.bitLength` fits within `w` bits satisfies `Fits w`. -/
+theorem fits_of_bitLength_le {w n : ℕ} (h : RAM.bitLength n ≤ w) : Fits w n :=
+  (RAM.bitLength_le_iff (by have := RAM.one_le_bitLength n; omega)).1 h
+
+/-- Arena materializability: any word-bounded arena with frontier `1 ≤ hp` and `n` words of
+headroom (`Fits w (hp + n)`) extends via `PrefixFrame` in at most `n` words to a word-bounded
+arena satisfying `R hp' mem' ptr`. -/
+@[expose] def ArenaMaterializes (w : ℕ) (R : ℕ → (ℕ → ℕ) → ℕ → Prop) (n : ℕ) : Prop :=
+  ∀ {hp : ℕ} {mem : ℕ → ℕ}, (∀ a, Fits w (mem a)) → 1 ≤ hp → Fits w (hp + n) →
+    ∃ hp' mem' ptr,
+      PrefixFrame hp hp hp' mem mem' ∧ hp' ≤ hp + n ∧ (∀ a, Fits w (mem' a)) ∧ R hp' mem' ptr
 
 /-- Word-RAM single-word representation of opaque base sorts `B` at word width `w`. Every
 represented value occupies one `w`-bit word, survives append-only prefix frames, and is uniquely
@@ -103,6 +127,27 @@ structure BaseRepr {B : Type} (S : SortInterp B) (w : ℕ) where
     PrefixFrame hp hp hp' mem mem' → Rep b hp mem x ptr → Rep b hp' mem' x ptr
   /-- Functionality on words: each `(hp, mem, ptr)` represents at most one base value. -/
   unique : ∀ {b hp mem x₁ x₂ ptr}, Rep b hp mem x₁ ptr → Rep b hp mem x₂ ptr → x₁ = x₂
+
+/-- Total arena-materializing refinement of `BaseRepr`: rules out vacuous `Rep := False` on every
+value with `S.words b x ≤ w` and `Fits w (1 + S.heapWords b x)` via `exists_rep`, and ensures
+`1 ≤ S.words b x` (`words_pos`, excluding `w = 0` for nonempty sets of fitting values). -/
+structure TotalBaseRepr {B : Type} (S : SortInterp B) (w : ℕ) extends BaseRepr S w where
+  /-- Every base value has positive bit-width measure (`1 ≤ S.words b x`). -/
+  words_pos : ∀ (b : B) (x : S.den b), 1 ≤ S.words b x
+  /-- Every fitting base value (`S.words b x ≤ w`) materializes into any word-bounded append-only
+  arena with `S.heapWords b x` words of headroom. -/
+  exists_rep : ∀ (b : B) (x : S.den b), S.words b x ≤ w →
+    ArenaMaterializes w (fun hp mem ptr => Rep b hp mem x ptr) (S.heapWords b x)
+
+/-- Trivial `TotalBaseRepr` when the base-sort tag type `B` is empty. -/
+def TotalBaseRepr.empty {B : Type} (hE : IsEmpty B) (S : SortInterp B) (w : ℕ) :
+    TotalBaseRepr S w where
+  Rep b := hE.elim b
+  fits := @fun b _ _ _ _ _ => False.elim (hE.false b)
+  frame := @fun b _ _ _ _ _ _ _ _ => False.elim (hE.false b)
+  unique := @fun b _ _ _ _ _ _ _ => False.elim (hE.false b)
+  words_pos b := hE.elim b
+  exists_rep b := hE.elim b
 
 /-! ## 2. Inductive Heap Layouts (`ListRep`, `MapTreeRep`) and `ValRep` -/
 
@@ -454,6 +499,358 @@ theorem ValRep.unique {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseRepr S
     (MapTreeRep.unique
       (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂)
       (fun _ _ p h₁ h₂ => ValRep.unique (hp := hp) (mem := mem) (ptr := p) h₁ h₂) hm₁ hm₂).1
+
+/-! ## 2a. Total Arena Materialization and Packing Bounds -/
+
+/-- Arena heap-word footprint required to materialize a typed `CostedIR` value in this layout
+(`0` for immediate scalars, `1` for `some`, `2` for pairs/sums, `3` per list cons cell, `6` per
+map tree node, and `S.heapWords` for base sorts). -/
+@[expose] def Ty.heapWords {B : Type} (S : SortInterp B) : (t : Ty B) → t.denote S → ℕ
+  | .base b, x => S.heapWords b x
+  | .unit, _ | .bool, _ | .nat, _ | .opt _, none => 0
+  | .opt t, some a => 1 + t.heapWords S a
+  | .prod t u, (a, b) => 2 + t.heapWords S a + u.heapWords S b
+  | .sum t _, .inl a => 2 + t.heapWords S a
+  | .sum _ u, .inr b => 2 + u.heapWords S b
+  | .list t, xs => (xs.map fun x => 3 + t.heapWords S x).sum
+  | .map _ k v, l => (l.map fun p => 6 + k.heapWords S p.1 + v.heapWords S p.2).sum
+
+/-- Structural capacity and key-distinctness condition for `ValRep`: every nested `.map cap k v`
+entry list has `l.length ≤ cap` and pairwise distinct keys. Necessary (`ValRep.valKeysDistinct`) and
+sufficient (`TotalBaseRepr.exists_valRep`) for arena materialization. -/
+@[expose] def ValKeysDistinct {B : Type} {S : SortInterp B} : (t : Ty B) → t.denote S → Prop
+  | .base _, _ | .unit, _ | .bool, _ | .nat, _ | .opt _, none => True
+  | .opt t, some a => ValKeysDistinct t a
+  | .prod t u, (a, b) => ValKeysDistinct t a ∧ ValKeysDistinct u b
+  | .sum t _, .inl a => ValKeysDistinct t a
+  | .sum _ u, .inr b => ValKeysDistinct u b
+  | .list t, xs => ∀ x ∈ xs, ValKeysDistinct t x
+  | .map cap k v, l =>
+      l.length ≤ cap ∧ l.Pairwise (fun a b => a.1 ≠ b.1) ∧
+      ∀ p ∈ l, ValKeysDistinct k p.1 ∧ ValKeysDistinct v p.2
+
+private theorem listRep_forall {α : Type} {w hp : ℕ} {mem : ℕ → ℕ} {R : α → ℕ → Prop}
+    {P : α → Prop} (hP : ∀ x p, R x p → P x) :
+    ∀ {xs : List α} {ptr : ℕ}, ListRep w hp mem R xs ptr → ∀ x ∈ xs, P x
+  | _, _, .nil, _, h => nomatch h
+  | _, _, .cons _ _ _ _ _ hhd htl, _, h => by
+      rcases List.mem_cons.1 h with rfl | h'
+      · exact hP _ _ hhd
+      · exact listRep_forall hP htl _ h'
+
+private theorem mapAVLRep_forall {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {Pk : α → Prop} {Pv : β → Prop}
+    (hPk : ∀ k p, Rk k p → Pk k) (hPv : ∀ v p, Rv v p → Pv v) :
+    ∀ {t : MapAVL α β} {ptr : ℕ},
+      MapAVL.Rep w hp mem Rk Rv t ptr → ∀ p ∈ MapAVL.toList t, Pk p.1 ∧ Pv p.2
+  | _, _, .nil, _, h => nomatch h
+  | _, _, .node _ _ _ _ _ _ _ hk hv hl hr, p, h => by
+      simp only [MapAVL.toList, List.mem_append, List.mem_cons] at h
+      rcases h with hL | rfl | hR
+      · exact mapAVLRep_forall hPk hPv hl p hL
+      · exact ⟨hPk _ _ hk, hPv _ _ hv⟩
+      · exact mapAVLRep_forall hPk hPv hr p hR
+
+/-- Every `ValRep`-represented value satisfies `ValKeysDistinct`. -/
+theorem ValRep.valKeysDistinct {B : Type} {S : SortInterp B} {w hp : ℕ} {mem : ℕ → ℕ}
+    {BRep : BaseRepr S w} :
+    ∀ {t : Ty B} {x : t.denote S} {ptr : ℕ}, ValRep BRep hp mem t x ptr → ValKeysDistinct t x
+  | .base _, _, _, _ | .unit, _, _, _ | .bool, _, _, _ | .nat, _, _, _ | .opt _, none, _, _ =>
+      trivial
+  | .opt t, some _, _, ⟨_, _, _, _, _, ha⟩ => ValRep.valKeysDistinct (t := t) ha
+  | .prod t u, (_, _), _, ⟨_, _, _, _, _, _, ha, hb⟩ =>
+      ⟨ValRep.valKeysDistinct (t := t) ha, ValRep.valKeysDistinct (t := u) hb⟩
+  | .sum t _, .inl _, _, ⟨_, _, _, _, _, ha⟩ => ValRep.valKeysDistinct (t := t) ha
+  | .sum _ u, .inr _, _, ⟨_, _, _, _, _, hb⟩ => ValRep.valKeysDistinct (t := u) hb
+  | .list t, _, _, h =>
+      listRep_forall (R := ValRep BRep hp mem t) (fun _ _ => ValRep.valKeysDistinct) h
+  | .map _ k v, _, _, ⟨hcap, hnd, _, _, hrep, hlist, _⟩ =>
+      ⟨hcap, hnd, hlist ▸ mapAVLRep_forall (Rk := ValRep BRep hp mem k)
+        (Rv := ValRep BRep hp mem v) (fun _ _ => ValRep.valKeysDistinct)
+        (fun _ _ => ValRep.valKeysDistinct) hrep⟩
+
+/-- Materialize any list `xs` into `ListRep` in at most `(xs.map fun x => 3 + itemWords x).sum`
+arena words, given a per-element arena materializer. -/
+theorem ListRep.exists_of_encode {α : Type} {w : ℕ} {R : ℕ → (ℕ → ℕ) → α → ℕ → Prop}
+    {itemWords : α → ℕ}
+    (hfitR : ∀ {hp mem x ptr}, R hp mem x ptr → Fits w ptr)
+    (hframeR : ∀ {hp hp' mem mem' x ptr},
+      PrefixFrame hp hp hp' mem mem' → R hp mem x ptr → R hp' mem' x ptr)
+    (xs : List α)
+    (henc : ∀ x ∈ xs, ArenaMaterializes w (fun hp mem ptr => R hp mem x ptr) (itemWords x))
+    (hfitLen : Fits w xs.length) :
+    ArenaMaterializes w (fun hp mem ptr => ListRep w hp mem (R hp mem) xs ptr)
+      (xs.map fun x => 3 + itemWords x).sum := by
+  intro hp mem hmem hpos hsp
+  induction xs generalizing hp mem with
+  | nil => exact ⟨hp, mem, 0, PrefixFrame.refl le_rfl, le_rfl, hmem, .nil⟩
+  | cons a tl ih =>
+    simp only [List.map_cons, List.sum_cons] at hsp ⊢
+    obtain ⟨hp₁, mem₁, hdW, hext₁, hle₁, hmem₁, ha⟩ :=
+      henc a List.mem_cons_self hmem hpos (by fits)
+    have htlLen : Fits w tl.length := by simp only [List.length_cons] at hfitLen; fits
+    obtain ⟨hp₂, mem₂, tlPtr, hext₂, hle₂, hmem₂, htl⟩ :=
+      ih (fun x hx => henc x (List.mem_cons_of_mem a hx)) htlLen hmem₁
+        (hpos.trans hext₁.le) (by fits)
+    let words : Fin 3 → ℕ := ![hdW, tlPtr, tl.length + 1]
+    have hwords : ∀ i, Fits w (words i) := fun i => by
+      fin_cases i
+      · exact hfitR ha
+      · exact htl.fits
+      · exact hfitLen
+    have hext₃ := prefixFrame_writeWords hp₂ mem₂ words
+    refine ⟨hp₂ + 3, writeWords mem₂ hp₂ words, hp₂,
+      (hext₁.trans_frontier hext₂).trans_frontier hext₃, by omega,
+      fits_writeWords hmem₂ hwords,
+      .cons (by have := hext₁.le; have := hext₂.le; omega) le_rfl (by fits)
+        hfitLen (Block.realizes_writeWords mem₂ hp₂ words)
+        (hframeR (hext₂.trans_frontier hext₃) ha) (htl.frame hext₃ fun _ _ => hframeR hext₃)⟩
+
+/-- Materialize any association list `l` into an unbalanced right-skewed `MapTreeRep` of height
+`l.length` in at most `(l.map fun p => 6 + kWords p.1 + vWords p.2).sum` arena words, given per-key
+and per-value arena materializers. This satisfies `MapTreeRep` / `ValRep` only (not balanced BST
+`MapAVL.Valid` / `ValMapValid`; balanced persistent map construction is tracked under #2205). -/
+theorem MapTreeRep.exists_of_encode {α β : Type} {w : ℕ}
+    {Rk : ℕ → (ℕ → ℕ) → α → ℕ → Prop} {Rv : ℕ → (ℕ → ℕ) → β → ℕ → Prop}
+    {kWords : α → ℕ} {vWords : β → ℕ}
+    (hfitK : ∀ {hp mem k ptr}, Rk hp mem k ptr → Fits w ptr)
+    (hfitV : ∀ {hp mem v ptr}, Rv hp mem v ptr → Fits w ptr)
+    (hframeK : ∀ {hp hp' mem mem' k ptr},
+      PrefixFrame hp hp hp' mem mem' → Rk hp mem k ptr → Rk hp' mem' k ptr)
+    (hframeV : ∀ {hp hp' mem mem' v ptr},
+      PrefixFrame hp hp hp' mem mem' → Rv hp mem v ptr → Rv hp' mem' v ptr)
+    (l : List (α × β))
+    (hencK : ∀ p ∈ l, ArenaMaterializes w (fun hp mem ptr => Rk hp mem p.1 ptr) (kWords p.1))
+    (hencV : ∀ p ∈ l, ArenaMaterializes w (fun hp mem ptr => Rv hp mem p.2 ptr) (vWords p.2))
+    (hfitLen : Fits w l.length) :
+    ArenaMaterializes w
+      (fun hp mem ptr => MapTreeRep w hp mem (Rk hp mem) (Rv hp mem) l l.length ptr)
+      (l.map fun p => 6 + kWords p.1 + vWords p.2).sum := by
+  intro hp mem hmem hpos hsp
+  induction l generalizing hp mem with
+  | nil => exact ⟨hp, mem, 0, PrefixFrame.refl le_rfl, le_rfl, hmem, MapTreeRep.nil⟩
+  | cons p tl ih =>
+    rcases p with ⟨key, val⟩
+    simp only [List.map_cons, List.sum_cons] at hsp ⊢
+    have hfitLen' : Fits w (tl.length + 1) := by simpa only [List.length_cons] using hfitLen
+    obtain ⟨hp₁, mem₁, kW, hext₁, hle₁, hmem₁, hk⟩ :=
+      hencK (key, val) List.mem_cons_self hmem hpos (by dsimp only; fits)
+    dsimp only at hle₁
+    obtain ⟨hp₂, mem₂, vW, hext₂, hle₂, hmem₂, hv⟩ :=
+      hencV (key, val) List.mem_cons_self hmem₁ (hpos.trans hext₁.le) (by dsimp only; fits)
+    dsimp only at hle₂
+    obtain ⟨hp₃, mem₃, rPtr, hext₃, hle₃, hmem₃, hr⟩ :=
+      ih (fun q hq => hencK q (List.mem_cons_of_mem _ hq))
+        (fun q hq => hencV q (List.mem_cons_of_mem _ hq)) (hfitLen.of_le (by simp)) hmem₂
+        ((hpos.trans hext₁.le).trans hext₂.le) (by fits)
+    let words : Fin 6 → ℕ :=
+      ![kW, vW, 0, rPtr, max 0 tl.length + 1, ([] : List (α × β)).length + 1 + tl.length]
+    have hwords : ∀ i, Fits w (words i) := fun i => by
+      fin_cases i
+      · exact hfitK hk
+      · exact hfitV hv
+      · exact fits_zero w
+      · exact hr.fits
+      · change Fits w (max 0 tl.length + 1)
+        simpa only [Nat.zero_max] using hfitLen'
+      · change Fits w (([] : List (α × β)).length + 1 + tl.length)
+        simpa only [List.length_nil, Nat.zero_add, Nat.add_comm] using hfitLen'
+    have hext₄ := prefixFrame_writeWords hp₃ mem₃ words
+    have hnode := MapTreeRep.node (l := []) (r := tl) (hl := 0) (hr := tl.length)
+      (by have := hext₁.le; have := hext₂.le; have := hext₃.le; omega) le_rfl
+      (by fits) (by simpa only [Nat.zero_max] using hfitLen')
+      (by simpa only [List.length_nil, Nat.zero_add, Nat.add_comm] using hfitLen')
+      (Block.realizes_writeWords mem₃ hp₃ words)
+      (hframeK ((hext₂.trans_frontier hext₃).trans_frontier hext₄) hk)
+      (hframeV (hext₃.trans_frontier hext₄) hv)
+      MapTreeRep.nil (hr.frame hext₄ (fun _ _ => hframeK hext₄) (fun _ _ => hframeV hext₄))
+    exact ⟨hp₃ + 6, writeWords mem₃ hp₃ words, hp₃,
+      ((hext₁.trans_frontier hext₂).trans_frontier hext₃).trans_frontier hext₄, by omega,
+      fits_writeWords hmem₃ hwords,
+      by simpa only [List.nil_append, Nat.zero_max, List.length_cons] using hnode⟩
+
+private theorem fits_writeWords_pair {w hp a b : ℕ} {mem : ℕ → ℕ}
+    (hmem : ∀ x, Fits w (mem x)) (ha : Fits w a) (hb : Fits w b) :
+    ∀ x, Fits w (writeWords mem hp ![a, b] x) :=
+  fits_writeWords hmem fun i => by
+    fin_cases i
+    · exact ha
+    · exact hb
+
+private theorem exists_valRep_prod {B : Type} {S : SortInterp B} {w : ℕ}
+    {BRep : BaseRepr S w} {t u : Ty B} {a : t.denote S} {b : u.denote S}
+    (haM : ArenaMaterializes w (fun hp mem ptr => ValRep BRep hp mem t a ptr) (t.heapWords S a))
+    (hbM : ArenaMaterializes w (fun hp mem ptr => ValRep BRep hp mem u b ptr) (u.heapWords S b)) :
+    ArenaMaterializes w (fun hp mem ptr => ValRep BRep hp mem (.prod t u) (a, b) ptr)
+      (2 + t.heapWords S a + u.heapWords S b) := by
+  intro hp mem hmem hpos hsp
+  have hw1 : Fits w 1 := by fits
+  obtain ⟨hp₁, mem₁, aW, hext₁, hle₁, hmem₁, ha⟩ := haM hmem hpos (by fits)
+  obtain ⟨hp₂, mem₂, bW, hext₂, hle₂, hmem₂, hb⟩ := hbM hmem₁ (hpos.trans hext₁.le) (by fits)
+  have hext₃ := prefixFrame_writeWords hp₂ mem₂ ![aW, bW]
+  exact ⟨hp₂ + 2, writeWords mem₂ hp₂ ![aW, bW], hp₂,
+    (hext₁.trans_frontier hext₂).trans_frontier hext₃, by omega,
+    fits_writeWords_pair hmem₂ (ValRep.fits hw1 ha) (ValRep.fits hw1 hb),
+    (hpos.trans hext₁.le).trans hext₂.le, le_rfl, by fits, aW, bW,
+    Block.realizes_writeWords mem₂ hp₂ ![aW, bW],
+    ValRep.frame (hext₂.trans_frontier hext₃) ha, ValRep.frame hext₃ hb⟩
+
+private theorem exists_valRep_tagged {w : ℕ} {P : ℕ → (ℕ → ℕ) → ℕ → Prop} {n tag : ℕ}
+    (htag : tag ≤ 1) (hfitP : ∀ {hp mem ptr}, P hp mem ptr → Fits w ptr)
+    (hframeP : ∀ {hp hp' mem mem' ptr},
+      PrefixFrame hp hp hp' mem mem' → P hp mem ptr → P hp' mem' ptr)
+    (hM : ArenaMaterializes w P n) :
+    ArenaMaterializes w
+      (fun hp mem ptr => 1 ≤ ptr ∧ ptr + 2 ≤ hp ∧ Fits w ptr ∧
+        ∃ payload, (Block.mk ptr 2).Realizes mem ![tag, payload] ∧ P hp mem payload) (2 + n) := by
+  intro hp mem hmem hpos hsp
+  obtain ⟨hp₁, mem₁, pW, hext₁, hle₁, hmem₁, hpv⟩ := hM hmem hpos (by fits)
+  have hext₂ := prefixFrame_writeWords hp₁ mem₁ ![tag, pW]
+  exact ⟨hp₁ + 2, writeWords mem₁ hp₁ ![tag, pW], hp₁, hext₁.trans_frontier hext₂, by omega,
+    fits_writeWords_pair hmem₁ (by fits) (hfitP hpv), hpos.trans hext₁.le, le_rfl, by fits,
+    pW, Block.realizes_writeWords mem₁ hp₁ ![tag, pW], hframeP hext₂ hpv⟩
+
+/-- **Constructive arena materialization for all `CostedIR` types.** Under a `TotalBaseRepr`,
+every fitting value `x : t.denote S` with `ValKeysDistinct t x` materializes into any word-bounded
+append-only arena in at most `t.heapWords S x` newly allocated words. Note: `.map` values are
+materialized as unbalanced right-skewed `MapTreeRep` trees satisfying `ValRep` only (not balanced
+BST `ValMapValid`; balanced map construction is tracked under #2205). -/
+theorem TotalBaseRepr.exists_valRep {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) :
+    ∀ {t : Ty B} (x : t.denote S), ValKeysDistinct t x → t.Fits S w x →
+      ArenaMaterializes w (fun hp mem ptr => ValRep BRep.toBaseRepr hp mem t x ptr)
+        (t.heapWords S x)
+  | .base b, x, _, hfit, hp, mem, hmem, hpos, hsp => BRep.exists_rep b x hfit hmem hpos hsp
+  | .unit, (), _, _, hp, mem, hmem, _, _ | .opt _, none, _, _, hp, mem, hmem, _, _ =>
+      ⟨hp, mem, 0, PrefixFrame.refl le_rfl, le_rfl, hmem, rfl⟩
+  | .bool, b, _, _, hp, mem, hmem, _, _ =>
+      ⟨hp, mem, if b then 1 else 0, PrefixFrame.refl le_rfl, le_rfl, hmem, rfl⟩
+  | .nat, n, _, hfit, hp, mem, hmem, _, _ =>
+      ⟨hp, mem, n, PrefixFrame.refl le_rfl, le_rfl, hmem, rfl, fits_of_bitLength_le hfit⟩
+  | .opt t, some a, hdist, hfit, hp, mem, hmem, hpos, hsp => by
+      simp only [Ty.heapWords] at hsp ⊢
+      have hw1 : Fits w 1 := by fits
+      obtain ⟨hp₁, mem₁, aW, hext₁, hle₁, hmem₁, ha⟩ :=
+        BRep.exists_valRep a hdist hfit hmem hpos (by fits)
+      have hext₂ := prefixFrame_writeWords hp₁ mem₁ ![aW]
+      exact ⟨hp₁ + 1, writeWords mem₁ hp₁ ![aW], hp₁, hext₁.trans_frontier hext₂, by omega,
+        fits_writeWords hmem₁ (fun i => by fin_cases i; exact ValRep.fits hw1 ha),
+        hpos.trans hext₁.le, le_rfl, by fits, aW,
+        Block.realizes_writeWords mem₁ hp₁ ![aW], ValRep.frame hext₂ ha⟩
+  | .prod _ _, (a, b), ⟨hdA, hdB⟩, ⟨hfA, hfB⟩, hp, mem, hmem, hpos, hsp =>
+      exists_valRep_prod (BRep.exists_valRep a hdA hfA) (BRep.exists_valRep b hdB hfB) hmem hpos hsp
+  | .sum t _, .inl a, hdist, hfit, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      exact exists_valRep_tagged (tag := 0) (by omega) (fun h => ValRep.fits hw1 h)
+        (fun he h => ValRep.frame he h) (BRep.exists_valRep a hdist hfit) hmem hpos hsp
+  | .sum _ u, .inr b, hdist, hfit, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      exact exists_valRep_tagged (tag := 1) le_rfl (fun h => ValRep.fits hw1 h)
+        (fun he h => ValRep.frame he h) (BRep.exists_valRep b hdist hfit) hmem hpos hsp
+  | .list t, xs, hdist, ⟨hlen, hxs⟩, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      exact ListRep.exists_of_encode (R := fun hp m => ValRep BRep.toBaseRepr hp m t)
+        (itemWords := t.heapWords S) (fun h => ValRep.fits hw1 h) (fun he h => ValRep.frame he h) xs
+        (fun x hx => BRep.exists_valRep x (hdist x hx) (hxs x hx))
+        (fits_of_bitLength_le hlen) hmem hpos hsp
+  | .map cap k v, l, ⟨hcap, hnd, hdist⟩, ⟨hlen, hl⟩, hp, mem, hmem, hpos, hsp => by
+      have hw1 : Fits w 1 := by fits
+      obtain ⟨hp', mem', ptr, hext, hle, hmem', hm⟩ :=
+        MapTreeRep.exists_of_encode (Rk := fun hp m => ValRep BRep.toBaseRepr hp m k)
+          (Rv := fun hp m => ValRep BRep.toBaseRepr hp m v) (kWords := k.heapWords S)
+          (vWords := v.heapWords S) (fun h => ValRep.fits hw1 h) (fun h => ValRep.fits hw1 h)
+          (fun he h => ValRep.frame he h) (fun he h => ValRep.frame he h) l
+          (fun p h => BRep.exists_valRep p.1 (hdist p h).1 (hl p h).1)
+          (fun p h => BRep.exists_valRep p.2 (hdist p h).2 (hl p h).2)
+          (fits_of_bitLength_le hlen) hmem hpos hsp
+      exact ⟨hp', mem', ptr, hext, hle, hmem', hcap, hnd, l.length, hm⟩
+
+/-- **Information-theoretic packing injection.** Because `BaseRepr.frame` depends only on memory
+strictly below `hp` and `BaseRepr.unique` makes `(hp, mem, ptr)` functional, any `TotalBaseRepr`
+injectively embeds all base values with `S.words b x ≤ w` and `S.heapWords b x ≤ k` into a finite
+tuple of `(k + 1)` frontier offsets, one `w`-bit pointer, and `k` `w`-bit heap words. -/
+theorem TotalBaseRepr.exists_injective_of_heapWords_le {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) (b : B) (k : ℕ) (hfit : Fits w (1 + k)) :
+    ∃ f : {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k} →
+          Fin (k + 1) × Fin (2 ^ w) × (Fin k → Fin (2 ^ w)),
+      Function.Injective f := by
+  have hEnc (x : {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k}) :=
+    BRep.exists_rep b x.val x.property.1 (hp := 1) (mem := fun _ => 0) (fun _ => fits_zero w)
+      le_rfl (by have := x.property.2; fits)
+  let hpOf (x) : ℕ := (hEnc x).choose
+  let memOf (x) : ℕ → ℕ := (hEnc x).choose_spec.choose
+  let ptrOf (x) : ℕ := (hEnc x).choose_spec.choose_spec.choose
+  have hSpec (x) :
+      PrefixFrame 1 1 (hpOf x) (fun _ => 0) (memOf x) ∧
+      hpOf x ≤ 1 + S.heapWords b x.val ∧
+      (∀ a, Fits w (memOf x a)) ∧
+      BRep.Rep b (hpOf x) (memOf x) x.val (ptrOf x) :=
+    (hEnc x).choose_spec.choose_spec.choose_spec
+  let f : {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k} →
+      Fin (k + 1) × Fin (2 ^ w) × (Fin k → Fin (2 ^ w)) := fun x =>
+    (⟨hpOf x - 1, by have := (hSpec x).2.1; have := x.property.2; omega⟩,
+     ⟨ptrOf x, BRep.fits (hSpec x).2.2.2⟩,
+     fun i => ⟨if i.val + 1 < hpOf x then memOf x (i.val + 1) else 0, by
+       split_ifs
+       · exact (hSpec x).2.2.1 _
+       · exact fits_zero w⟩)
+  refine ⟨f, fun x₁ x₂ hfeq => ?_⟩
+  have hhp1 : 1 ≤ hpOf x₁ := (hSpec x₁).1.le
+  have hhp2 : 1 ≤ hpOf x₂ := (hSpec x₂).1.le
+  have hhpEq : hpOf x₁ = hpOf x₂ := by
+    have h1 := congrArg (fun t => t.1.val) hfeq
+    dsimp only [f] at h1
+    omega
+  have hptrEq : ptrOf x₁ = ptrOf x₂ := by
+    have h2 := congrArg (fun t => t.2.1.val) hfeq
+    simpa only [f] using h2
+  have hpf : PrefixFrame (hpOf x₁) (hpOf x₁) (hpOf x₂) (memOf x₁) (memOf x₂) := by
+    refine ⟨le_rfl, hhpEq.le, fun a ha => ?_⟩
+    by_cases ha0 : a = 0
+    · subst ha0
+      exact ((hSpec x₂).1.read_eq Nat.zero_lt_one).trans ((hSpec x₁).1.read_eq Nat.zero_lt_one).symm
+    · have hi : a - 1 < k := by have := (hSpec x₁).2.1; have := x₁.property.2; omega
+      have h3 := congrArg (fun t => (t.2.2 ⟨a - 1, hi⟩).val) hfeq
+      dsimp only [f] at h3
+      have ha1 : a - 1 + 1 = a := by omega
+      simp only [ha1, ha, hhpEq ▸ ha, ↓reduceIte] at h3
+      exact h3.symm
+  have hrep1 : BRep.Rep b (hpOf x₂) (memOf x₂) x₁.val (ptrOf x₂) := by
+    rw [← hptrEq]
+    exact BRep.frame hpf (hSpec x₁).2.2.2
+  exact Subtype.ext (BRep.unique hrep1 (hSpec x₂).2.2.2)
+
+/-- **Information-theoretic cardinality bound for heap-bounded base sorts.** Any finite set `s` of
+base values with `S.words b x ≤ w` and `S.heapWords b x ≤ k` has at most
+`(k + 1) * (2 ^ w) ^ (k + 1)` elements under any `TotalBaseRepr S w`. -/
+theorem TotalBaseRepr.card_le_of_heapWords_le {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) (b : B) (k : ℕ) (hfit : Fits w (1 + k))
+    (s : Finset (S.den b)) (hs : ∀ x ∈ s, S.words b x ≤ w ∧ S.heapWords b x ≤ k) :
+    s.card ≤ (k + 1) * (2 ^ w) ^ (k + 1) := by
+  obtain ⟨f, hfinj⟩ := BRep.exists_injective_of_heapWords_le b k hfit
+  let Sub := {x : S.den b // S.words b x ≤ w ∧ S.heapWords b x ≤ k}
+  let T := Fin (k + 1) × Fin (2 ^ w) × (Fin k → Fin (2 ^ w))
+  have hle : s.attach.card ≤ (Finset.univ : Finset T).card :=
+    Finset.card_le_card_of_injOn (fun x => f ⟨x.val, hs x.val x.property⟩)
+      (fun _ _ => Finset.mem_univ _) fun _ _ _ _ h =>
+        Subtype.ext (congrArg (Subtype.val : Sub → S.den b) (hfinj h))
+  rw [Finset.card_attach, Finset.card_univ, Fintype.card_prod, Fintype.card_prod,
+    Fintype.card_fin, Fintype.card_fin, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at hle
+  simpa only [Nat.pow_succ, Nat.mul_comm (2 ^ w), Nat.mul_assoc] using hle
+
+/-- Immediate (`0`-heap-word) base sorts hold at most `2 ^ w` fitting values, requiring no separate
+`Fits w 1` hypothesis because `TotalBaseRepr.words_pos` excludes `w = 0` on any nonempty `s`. -/
+theorem TotalBaseRepr.card_le_of_heapWords_zero {B : Type} {S : SortInterp B} {w : ℕ}
+    (BRep : TotalBaseRepr S w) (b : B)
+    (s : Finset (S.den b)) (hs : ∀ x ∈ s, S.words b x ≤ w ∧ S.heapWords b x = 0) :
+    s.card ≤ 2 ^ w := by
+  rcases s.eq_empty_or_nonempty with rfl | ⟨x, hx⟩
+  · simp
+  · have hw1 : Fits w 1 :=
+      fits_of_bitLength_le ((BRep.words_pos b x).trans (hs x hx).1)
+    have h := BRep.card_le_of_heapWords_le b 0 (by simpa only [Nat.add_zero] using hw1) s
+      fun y hy => ⟨(hs y hy).1, le_of_eq (hs y hy).2⟩
+    simpa only [Nat.zero_add, Nat.one_mul, pow_one] using h
 
 /-! ## 3. Certified `O(1)` Constructors and Destructors -/
 
