@@ -532,7 +532,7 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
           cases hc.head.symm.trans ho⟩, hra, fun _ _ => rfl⟩
       | branch cond t =>
         cases hn
-        obtain ⟨tu, ⟨m, hm, hex⟩, hru, hmu, h1, hiff⟩ :=
+        obtain ⟨tu, ⟨m, hm, hex⟩, hru, hmu, h1, _, hiff⟩ :=
           compileCondMulti_execBounded (L := L) (by omega) cond hra
         have hbr : cp[off a.pc + (compileCondMulti r d cond).size]? =
             some (.branch (.eq (multiCondReg r d) (multiOneReg r d)) (off t)) := by
@@ -1786,7 +1786,7 @@ theorem rMultiCondClean_exec {r d base w₁ w₂ Lp : ℕ} (hw₂ : 1 ≤ w₂) 
       fun v => RMultiRel r d base w₁ w₂ x v ∧ v.mem = u.mem ∧
         v.regs (Fin.castAdd 1 (multiOneReg r d)) = 1 ∧
         v.regs (Fin.castAdd 1 (multiCondReg r d)) = cVal ∧ RMultiWorkZero r d v := by
-  obtain ⟨v, hv, hrv, hvm, hv1, hviff⟩ :=
+  obtain ⟨v, hv, hrv, hvm, hv1, _, hviff⟩ :=
     compileCondMulti_execBounded (L := 0) hw₂ t hru.data_rel
   obtain ⟨hlift, hvb, hvd, hvsz⟩ :=
     rMulti_lift_execBounded hru.tgt_bounded hfp (Nat.zero_le _) hv hrv

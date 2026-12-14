@@ -51,7 +51,7 @@ private theorem multi_two_pow_prepend_cond {r d base S w₁ w₂ L F K : ℕ} {t
         (∀ j < base, z'.1.mem j = tgt.mem j) ∧ z'.2 ≤ F * z.2 ∧ q' ≤ K * q) ∧
       (Prod.fst <$> m').eval.map (decodeMultiData r d base S w₁ w₂ tailMem) =
         (Prod.fst <$> m).eval := by
-  obtain ⟨yc, ⟨nc, hnc, hec⟩, hryc, hmyc, hone, hcond⟩ :=
+  obtain ⟨yc, ⟨nc, hnc, hec⟩, hryc, hmyc, hone, _, hcond⟩ :=
     compileCondMulti_execBounded (L := L) (by omega) cond hrel
   obtain ⟨m', hm', ht, hd⟩ := hinner yc hryc ⟨hone, hcond⟩
   have hseq := ExecRandBounded.seq (ExecRandBounded.of_execBoundedExact hec) (m₂ := fun _ => m')
@@ -101,7 +101,7 @@ private theorem multiTwoPow_branch {isExact : Bool} {C a r base S w₁ w₂ maxB
   let D := 3 * oversampleCap C a
   have hFcond : 6 * D + 7 ≤ randMultiFirstTryFactor C a maxBits :=
     randMultiFirstTryFactor_ge_cond C a maxBits
-  obtain ⟨yc, ⟨nc, hnc, hec⟩, hryc, hmyc, hone, hcond⟩ :=
+  obtain ⟨yc, ⟨nc, hnc, hec⟩, hryc, hmyc, hone, _, hcond⟩ :=
     compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hrel
   obtain ⟨m', hm', ht, hd⟩ := ih yc hryc
   let step : ℕ := if takePos then 1 else 2
@@ -216,7 +216,7 @@ private theorem multiTwoPow_bodyCond {isExact : Bool} {C a r base S w₁ w₂ F 
       MultiRel r D base S w₁ w₂ s y ∧ y.mem = u.mem ∧ MultiLoopSynced r D cond s y)
     (fun z u hzu => (decodeMulti_eq hzu.2 (tailOf z hzu.1)).symm)
     (fun z u hzu =>
-      let ⟨y, ⟨t, ht, hex⟩, hry, hym, hone, hcd⟩ :=
+      let ⟨y, ⟨t, ht, hex⟩, hry, hym, hone, _, hcd⟩ :=
         compileCondMulti_execBounded (L := L) (by omega) cond hzu.2
       ⟨pure (y, t), y, t, rfl, ht, hex, hry, hym, hone, hcd⟩)
     (fun u => pure (u, 0))

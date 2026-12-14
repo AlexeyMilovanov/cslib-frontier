@@ -27,8 +27,8 @@ width `w₂ ≥ 2`.
 
 ## Main results
 
-* `compileOpMulti_execBounded`, `compileCodeMultiWithRand_execBounded`,
-  `compileCodeMulti_execBounded`.
+* `compileOpMulti_load_storeFree`, `compileOpMulti_execBounded`,
+  `compileCodeMultiWithRand_execBounded`, `compileCodeMulti_execBounded`.
 -/
 
 public section
@@ -168,6 +168,25 @@ def compileOpMulti (isExact : Bool) (C : ℕ) {r : ℕ} :
     .seq (setupAddrMulti r d a) <|
     .seq (copyToScratch r d s 14 (by omega)) <|
     (writeWordLimbsCode d).rename (scratchEmbed r d (14 + d) (by omega))
+
+private theorem storeFree_of_isRegOnlyCode {B : Basis} {m : ℕ} {c : Code B m}
+    (h : IsRegOnlyCode c) : c.StoreFree := by
+  induction c with
+  | op o => cases o <;> trivial
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
+  | skip => trivial
+  | rand _ _ => exact h.elim
+
+/-- Compiling a source `load` via `compileOpMulti` emits no `store` instruction and therefore lifts
+onto read-only address-space ports. -/
+theorem compileOpMulti_load_storeFree (isExact : Bool) (C : ℕ) {r : ℕ} (dst a : Fin r) :
+    (compileOpMulti isExact C (.load dst a)).StoreFree :=
+  ⟨⟨storeFree_of_isRegOnlyCode (copyToScratch_isRegOnlyCode r (3 * C) a 9 (by omega)),
+    (storeFree_of_isRegOnlyCode (assembleLimbsCode_isRegOnlyCode (3 * C))).rename,
+    trivial, trivial, trivial⟩,
+   (readWordLimbsCode_storeFree (3 * C)).rename,
+   storeFree_of_isRegOnlyCode (copyFromScratch_isRegOnlyCode r (3 * C) 14 (by omega) dst)⟩
 
 private theorem copyWidthScratch_exec {r d base S w₁ w₂ L : ℕ} {src : Data r}
     {x : Data (multiRegs r d)} (hrel : MultiRel r d base S w₁ w₂ src x) :
@@ -778,7 +797,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         loopSpec isU' t' body' a b steps) := by
     refine ⟨fun tgt hr => ?_, fun isU' t' body' heq => by
       cases isU <;> cases isU' <;> cases heq <;> exact hinner⟩
-    obtain ⟨u, hu, hru, hmu, h1, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 t hr
+    obtain ⟨u, hu, hru, hmu, h1, _, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 t hr
     obtain ⟨y, m, hm, he, hry, hmy⟩ := hinner u hru h1 hiff
     have hcode : cc (mkLoop isU t body) = .seq (compileCondMulti r d t) (loopOf isU t body) := by
       cases isU <;> rfl
@@ -795,7 +814,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
         ExecBoundedExact w₂ L (loopOf isU t body) tgt y (s₁ + s₂ + 2)) :=
     hwrap isU t body (steps := n₀ + m₀ + 2) fun tgt hr h1 hiff => by
       obtain ⟨u, ⟨s₀, hs₀, he₀⟩, hru, hmu⟩ := ihb tgt hr
-      obtain ⟨v, ⟨s₁, hs₁, he₁⟩, hrv, hmv, hv1, hviff⟩ :=
+      obtain ⟨v, ⟨s₁, hs₁, he₁⟩, hrv, hmv, hv1, _, hviff⟩ :=
         compileCondMulti_execBounded (L := L) hw1 t hru
       obtain ⟨y, s₂, hs₂, he₂, hry, hmy⟩ := ihl v hrv hv1 hviff
       exact ⟨y, s₀ + s₁ + s₂ + 2, by dsimp only [K, d] at *; linarith,
@@ -818,7 +837,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
   | branch_pos ht _ ih =>
     simp only [maxConstBits, Nat.max_le] at hbits
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
-    obtain ⟨u, hu, hru, hmu, h1, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
+    obtain ⟨u, hu, hru, hmu, h1, _, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
     obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.1).1 u hru
     exact ⟨y, (hu.seq (.branch_pos (by simp [h1, hiff.mpr ht]) hy)).mono
         (by dsimp only [K, d] at hKc ⊢; nlinarith),
@@ -826,7 +845,7 @@ private theorem compileCodeMulti_exec_aux {isExact : Bool} {C r base S w₁ w₂
   | branch_neg ht _ ih =>
     simp only [maxConstBits, Nat.max_le] at hbits
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
-    obtain ⟨u, hu, hru, hmu, h1, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
+    obtain ⟨u, hu, hru, hmu, h1, _, hiff⟩ := compileCondMulti_execBounded (L := L) hw1 _ hr
     obtain ⟨y, hy, hry, hmy⟩ := (ih hbits.2).1 u hru
     exact ⟨y, (hu.seq (.branch_neg (by simp [h1, mt hiff.mp ht]) hy)).mono
         (by dsimp only [K, d] at hKc ⊢; nlinarith),

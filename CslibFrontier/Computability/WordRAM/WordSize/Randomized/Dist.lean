@@ -78,7 +78,7 @@ private theorem multiDist_branch (hw₂ : 2 ≤ w₂) (takePos : Bool) (cond : C
   set F := randMultiStepFactor C a maxBits
   set sC := 6 * D + 5
   have hFcond : sC + 2 ≤ F := randMultiStepFactor_ge_cond C a maxBits
-  obtain ⟨yc, hyc, hryc, hmyc, hone, hcond⟩ :=
+  obtain ⟨yc, hyc, hryc, hmyc, hone, _, hcond⟩ :=
     compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
   obtain ⟨μ, hμ, hsup, hmap⟩ := ih yc hryc
   let step : ℕ := if takePos then 1 else 2
@@ -134,7 +134,7 @@ private theorem multiDist_loopWrap (hw₂ : 2 ≤ w₂) (isU : Bool) (cond : Con
           ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀ - (6 * D + 5 : ℕ))) := by
   let D := 3 * oversampleCap C a
   refine ⟨fun tgt hr => ?_, fun u _ _ heq => by cases isU <;> cases u <;> cases heq <;> exact hin⟩
-  obtain ⟨yc, hyc, hryc, hmyc, hone, hcond⟩ :=
+  obtain ⟨yc, hyc, hryc, hmyc, hone, _, hcond⟩ :=
     compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
   obtain ⟨μ, hμ, hsup, hmap⟩ := hin yc hryc ⟨hone, hcond⟩
   have hcode : compileCodeMultiWithRand isExact (oversampleCap C a) (multiRandCode C a)
@@ -173,11 +173,11 @@ private theorem multiDist_bodyCond (hw₂ : 2 ≤ w₂) (cond : Cond r)
           (6 * D + 5) ∧
         MultiRel r D base S w₁ w₂ (dec u) (stepC u) ∧
         (stepC u).mem = u.mem ∧ MultiLoopSynced r D cond (dec u) (stepC u) := by
-    have hsp := (compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond
-      (hsb u hu).1).choose_spec
+    obtain ⟨hex, hr', hm', h1', _, hiff'⟩ := (compileCondMulti_execBounded
+      (L := base + packedWords S w₁ w₂) (by omega) cond (hsb u hu).1).choose_spec
     have heq : stepC u = (compileCondMulti_execBounded (L := base + packedWords S w₁ w₂)
         (by omega) cond (hsb u hu).1).choose := dite_eq_left (hsb u hu).1
-    exact ⟨heq ▸ hsp.1, heq ▸ hsp.2.1, heq ▸ hsp.2.2.1, heq ▸ ⟨hsp.2.2.2.1, hsp.2.2.2.2⟩⟩
+    exact ⟨heq ▸ hex, heq ▸ hr', heq ▸ hm', heq ▸ ⟨h1', hiff'⟩⟩
   refine ⟨μb.map stepC, hμb.seq_const (μ₂ := fun u => PMF.pure (stepC u))
       (T₂ := fun _ => (6 * D + 5 : ℕ))
       (fun u hu => ExecCodeDistBounded.of_execBounded (hsc_sp hu).1) (fun _ _ => le_rfl),

@@ -67,7 +67,8 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 * `readWordSingleCode_execBounded`, `writeWordSingleCode_execBounded`,
   `readWordLimbsCode_execBounded`, `writeWordLimbsCode_execBounded`: frontier-bounded `ExecBounded`
   specifications under the tight limit `base + packedWords S w₁ w₂`.
-* `readWordSingleCode_storeFree`: `readWordSingleCode` contains no `store` instruction.
+* `readWordSingleCode_storeFree`, `readWordLimbsCode_storeFree`: `readWordSingleCode` and
+  `readWordLimbsCode d` contain no `store` instruction.
 * `clearTailMem_spec`, `readWord_clearTailMem_eq`, `packedEndCode_execBounded`,
   `maskTailCode_execBounded`: tail-clearing invariants and `ExecBounded` boundary specifications.
 -/
@@ -1162,6 +1163,21 @@ private def seqLimbs {r : ℕ} (step : Fin r → Code .exact r) : List (Fin r) �
 little-endian `Multiword.radix w₂` digits in `limbRegs d`, preserving `mem` and regs `0, 1, 10`. -/
 def readWordLimbsCode (d : ℕ) : Code .exact (14 + d) :=
   .seq (limbsSetupCode d) (seqLimbs (readLimbStep d) (limbRegs d))
+
+/-- `readWordLimbsCode d` contains no `store` instruction and thus lifts onto read-only ports. -/
+theorem readWordLimbsCode_storeFree (d : ℕ) : (readWordLimbsCode d).StoreFree := by
+  have ⟨hwo, hrs⟩ : wideOffsetCode.StoreFree ∧ readSliceCode.StoreFree :=
+    readWordSingleCode_storeFree
+  have hsetup : (limbsSetupCode d).StoreFree :=
+    ⟨by simp [Code.StoreFree, Op.StoreFree, Op.exactBin, Op.exactWidth], hwo.rename⟩
+  have hstep (reg : Fin (14 + d)) : (readLimbStep d reg).StoreFree := by
+    simp [readLimbStep, limbStepCode, minRemCode, advanceCursorCode, Code.StoreFree, Op.StoreFree,
+      Op.exactBin, hrs.rename]
+  have hseq (gs : List (Fin (14 + d))) : (seqLimbs (readLimbStep d) gs).StoreFree := by
+    induction gs with
+    | nil => trivial
+    | cons g _ ih => exact ⟨hstep g, ih⟩
+  exact ⟨hsetup, hseq _⟩
 
 /-- Runtime-width `d`-limb store on `Data (14 + d)`. Given `reg 0 = base`, `reg 1 = idx`,
 `reg 10 = w₁` (`2 ≤ w₂`, `w₁ ≤ d * (w₂ / 2)`), and bounded `Multiword.radix w₂` digits in

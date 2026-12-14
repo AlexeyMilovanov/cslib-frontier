@@ -221,7 +221,7 @@ theorem multiFirstTry_loopPre {isExact : Bool} {C a r base S w₁ w₂ maxBits n
   let F := randMultiFirstTryFactor C a maxBits
   let sC := 6 * D + 5
   have hFs : sC + 2 ≤ F := randMultiFirstTryFactor_ge_cond C a maxBits
-  obtain ⟨yc, hyc, hryc, hmyc, hone, hcond⟩ :=
+  obtain ⟨yc, hyc, hryc, hmyc, hone, _, hcond⟩ :=
     compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
   have hc_eq : compileCodeMultiWithRand isExact cap (multiRandCode C a)
       (if isU then .loopUntil cond body else .loop cond body) =
@@ -401,7 +401,7 @@ private theorem multiFirstTry_loopIter_step {isExact : Bool} {C a r base S w₁ 
   rw [Program.Code.length_assemble, Program.Code.size_map] at hp_c
   have hFs : sC + 2 ≤ F := randMultiFirstTryFactor_ge_cond C a maxBits
   refine multiFirstTry_lift_step fun u ⟨hub, hur, hum⟩ => ?_
-  obtain ⟨yc, hyc, hryc, hmyc, hone', hcond'⟩ :=
+  obtain ⟨yc, hyc, hryc, hmyc, hone', _, hcond'⟩ :=
     compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hur
   have t_rem_ok : ∀ z₂ ∈ m₂.support, F * z₂.2 - sC ≤ t_tot - 1 - F * z₁.2 - sC - 1 :=
     fun z₂ hz₂ => by
@@ -631,7 +631,7 @@ theorem multiFirstTry_branch {isExact : Bool} {C a r base S w₁ w₂ maxBits n 
   let F := randMultiFirstTryFactor C a maxBits
   let step := if takePos then 1 else 2
   set sC := 6 * D + 5
-  obtain ⟨yc, hyc, hryc, hmyc, hone, hcond⟩ :=
+  obtain ⟨yc, hyc, hryc, hmyc, hone, _, hcond⟩ :=
     compileCondMulti_execBounded (L := base + packedWords S w₁ w₂) (by omega) cond hr
   let x₁ := yc.extend f x
   have hx₁b : x₁.Bounded w₂ := Data.Bounded.extend hf hryc.tgt_bounded hxb
