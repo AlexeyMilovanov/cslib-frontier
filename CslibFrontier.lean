@@ -9380,6 +9380,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 public import CslibFrontier.Computability.WordRAM.PermutationInverse
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.VNPComplete
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRecovery
 public import CslibFrontier.Logics.SecondOrder.Encoding
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.TernaryYates
 public import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
