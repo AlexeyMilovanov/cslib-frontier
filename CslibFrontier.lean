@@ -12945,6 +12945,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.PolyTi
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Flat
 public import CslibFrontier.Computability.Catalytic.TransparentProgram.Basic
 public import CslibFrontier.Foundations.Data.Fin.Decode
+public import CslibFrontier.Crypto.Computational.LWE.ThreeRuns
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 public import CslibFrontier.Computability.PointerMachine.Renaming
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
