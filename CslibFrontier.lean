@@ -3862,6 +3862,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.BitComposition
 public import CslibFrontier.Crypto.Computational.GGM.Concrete
 public import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 public import CslibFrontier.Foundations.Data.Rat.Approximation
+public import CslibFrontier.Crypto.Computational.LWE.Module.ControlUpTo
 public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildPrefix
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.SelfDual
 public import CslibFrontier.Foundations.Data.Code.ShellLift
@@ -9028,6 +9029,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Chain
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.MiniArraySlice
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.ParamResolvent
+public import CslibFrontier.Crypto.Computational.RLWE.BGV.Concrete
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle
 public import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation

@@ -54,9 +54,10 @@ becomes the dot product `⬝ᵥ` over `Negacyclic R n` (`Negacyclic.ofCoeffs_inn
   ring-map compatibility of `negacyclicMul`.
 * `Cslib.negacyclicMul_comm`, `Cslib.rotMatrix_negacyclicMul`, `Cslib.negacyclicMul_assoc`:
   commutativity, multiplicativity of `rotMatrix` and associativity over a commutative ring.
-* `Cslib.abs_negacyclicMul_le`, `Cslib.abs_negacyclicMul_le_sum_abs_mul`,
-  `Cslib.sum_sq_negacyclicMul_le`, `Cslib.abs_innerPoly_le`: `ℓ_∞`, `ℓ₁`-`ℓ_∞`, and `ℓ₁`-`ℓ₂`
-  coefficient bounds over `ℤ`.
+* `Cslib.abs_negacyclicMul_le`, `Cslib.negacyclicMul_attains_bound`,
+  `Cslib.abs_negacyclicMul_le_sum_abs_mul`, `Cslib.sum_sq_negacyclicMul_le`,
+  `Cslib.abs_innerPoly_le`: `ℓ_∞`, `ℓ₁`-`ℓ_∞`, and `ℓ₁`-`ℓ₂` coefficient bounds over `ℤ`, and
+  sharpness of `abs_negacyclicMul_le`.
 * `Cslib.Negacyclic.instCommRing`, `Cslib.Negacyclic.instAlgebra`: the commutative `R`-algebra
   structure, with `Negacyclic.coeffs_mul` and `Negacyclic.coeffs_one`.
 * `Cslib.Negacyclic.ofCoeffs_innerPoly`: `innerPoly` is the dot product over `Negacyclic R n`.
@@ -358,6 +359,25 @@ theorem abs_negacyclicMul_le {n α β : ℕ} {a b : Fin n → ℤ}
     _ = n * α * β := by
       simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       ring
+
+/-- **Sharpness of `abs_negacyclicMul_le`**: for every `n > 0` and bounds `α β : ℕ`, the
+constant vectors `fun _ => (α : ℤ)` and `fun _ => (β : ℤ)` attain exact magnitude `n * α * β` at
+index `⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩`. -/
+theorem negacyclicMul_attains_bound {n : ℕ} (hn : 0 < n) (α β : ℕ) :
+    let a : Fin n → ℤ := fun _ => (α : ℤ)
+    let b : Fin n → ℤ := fun _ => (β : ℤ)
+    (∀ i, |a i| ≤ α) ∧ (∀ j, |b j| ≤ β) ∧
+      |negacyclicMul a b ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩| = (n : ℤ) * α * β := by
+  refine ⟨fun _ => by simp only [Int.abs_natCast, le_rfl],
+    fun _ => by simp only [Int.abs_natCast, le_rfl], ?_⟩
+  have hsum : negacyclicMul (fun _ : Fin n => (α : ℤ))
+      (fun _ : Fin n => (β : ℤ)) ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩ =
+      (n : ℤ) * α * β := by
+    simp only [negacyclicMul, Matrix.mulVec, dotProduct, rotMatrix, Matrix.of_apply]
+    have hcond (j : Fin n) : j.val ≤ n - 1 := Nat.le_pred_of_lt j.isLt
+    simp only [hcond, ↓reduceDIte, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_assoc]
+  rw [hsum, abs_of_nonneg (by positivity)]
 
 /-- Each row of `rotMatrix a` is a signed rearrangement of `a`, so its absolute values sum to
 the `ℓ₁` norm of `a`. -/

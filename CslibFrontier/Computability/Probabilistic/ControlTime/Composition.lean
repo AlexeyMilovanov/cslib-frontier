@@ -40,8 +40,9 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: concrete finite-control profile and
   length-capped scalar budget predicates.
 * `Cslib.Probability.ControlTime.prepareSteps`,
-  `Cslib.Probability.ControlTime.prepareControlProfile`: deterministic polynomial-time preparation
-  step schedule and lifted `ControlProfile`.
+  `Cslib.Probability.ControlTime.prepareControlProfile`,
+  `Cslib.Probability.ControlTime.prepareControlBudget`: deterministic polynomial-time preparation
+  step schedule, lifted `ControlProfile`, and lifted scalar `StageControlBudget`.
 * `Cslib.Probability.ControlTime.samplePrepareSteps`,
   `Cslib.Probability.ControlTime.samplePrepareControlProfile`: two-stage `keep`-sampling and
   polynomial-time preparation step schedule and lifted `ControlProfile`.
@@ -65,9 +66,13 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.exists_prepare_controlTime`: constant-control overhead bounds for
   deterministic glue stages.
 * `Cslib.Probability.ControlTime.prepareSteps_mono`,
+  `Cslib.Probability.ControlTime.prepareSteps_le`,
   `Cslib.Probability.ControlTime.polynomiallyBounded_prepareSteps`,
-  `Cslib.Probability.ControlTime.exists_withinControlProfile_prepare`: monotonicity, polynomial
-  closure, and generic finite-control deterministic preparation lift.
+  `Cslib.Probability.ControlTime.prepareControlBudget_isPolynomial`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_prepare`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_prepare_upTo`: monotonicity,
+  polynomial closure, and generic finite-control deterministic preparation lifts (`ControlProfile`
+  and scalar `StageControlBudget` `UpTo`).
 * `Cslib.Probability.ControlTime.polynomiallyBounded_samplePrepareSteps`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_samplePrepare`: polynomial closure and
   generic finite-control two-stage `sample`/`prepare` composition lift.
@@ -500,6 +505,75 @@ theorem exists_withinControlProfile_prepare {α β γ : Type}
   refine ⟨t₀ + 2, s₀ + compOverheadStates, c, d, hc, hd, fun n B program hP => ?_⟩
   exact (hwrap hP).mono (by dsimp only [prepareControlProfile]; omega)
     (by dsimp only [prepareControlProfile]; omega) (fun _ => le_rfl)
+
+/-- Scalar finite-control `StageControlBudget` lifted across deterministic polynomial-time input
+preparation with reduction overheads `(kGlue, sGlue, c, d)` up to input length `maxLen n`. -/
+@[expose] def prepareControlBudget (kGlue sGlue c d : ℕ) (maxLen : ℕ → ℕ)
+    (b : StageControlBudget) (n : ℕ) : StageControlBudget where
+  tapes := b.tapes + kGlue
+  states := b.states + sGlue
+  steps := prepareSteps c d (fun _ => b.steps) (maxLen n)
+
+/-- Parameter and step-schedule monotonicity of `prepareSteps`. -/
+theorem prepareSteps_le {c₁ c₂ d₁ d₂ : ℕ} {t₁ t₂ : ℕ → ℕ}
+    (hc : c₁ ≤ c₂) (hd : d₁ ≤ d₂) (ht : ∀ m, t₁ m ≤ t₂ m) (m : ℕ) :
+    prepareSteps c₁ d₁ t₁ m ≤ prepareSteps c₂ d₂ t₂ m := by
+  have h₁ : gluePoly c₁ d₁ m ≤ gluePoly c₂ d₂ m := gluePoly_mono hc hd le_rfl
+  have h₂ : stepEnvelope t₁ (gluePoly c₁ d₁ m) ≤ stepEnvelope t₂ (gluePoly c₂ d₂ m) :=
+    stepEnvelope_le fun k hk => (ht k).trans (le_stepEnvelope t₂ (hk.trans h₁))
+  simp only [prepareSteps]
+  omega
+
+/-- Lifted scalar `StageControlBudget` families remain polynomial under `prepareControlBudget`
+when `b` is polynomial and `maxLen` is polynomially bounded. -/
+theorem prepareControlBudget_isPolynomial (kGlue sGlue c d : ℕ) {maxLen : ℕ → ℕ}
+    {b : ℕ → StageControlBudget} (hb : StageControlBudget.IsPolynomial b)
+    (hmax : PolynomiallyBounded maxLen) :
+    StageControlBudget.IsPolynomial fun n =>
+      prepareControlBudget kGlue sGlue c d maxLen (b n) n := by
+  refine ⟨fun n => by simp only [prepareControlBudget, hb.tapes_const],
+    fun n => by simp only [prepareControlBudget, hb.states_const], ?_⟩
+  have hg : PolynomiallyBounded fun n => gluePoly c d (maxLen n) :=
+    (polynomiallyBounded_gluePoly c d).comp hmax
+  have hsteps :
+      (fun n => (prepareControlBudget kGlue sGlue c d maxLen (b n) n).steps) =
+        fun n => 2 * gluePoly c d (maxLen n) + (b n).steps + 4 := by
+    funext n
+    simp only [prepareControlBudget, prepareSteps, stepEnvelope_const]
+  rw [hsteps]
+  exact (((PolynomiallyBounded.const 2).mul hg).add hb.steps_poly).add (.const 4)
+
+/-- **Unified finite-control deterministic preparation (`ControlProfile` and scalar
+`StageControlBudget` `UpTo`)**: fixed reduction overheads `(kGlue, sGlue, c, d)` lift both
+`WithinControlProfile` and bounded-length `WithinControlProfileUpTo` across deterministic
+polynomial-time preparation `prep : α → β`. -/
+theorem exists_withinControlProfile_prepare_upTo {α β γ : Type}
+    {input : α ↪ List Bool} {target : β ↪ List Bool} {output : γ ↪ List Bool}
+    {prep : α → β} (hprep : ComputableInPolyTime prep input target) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (∀ (n : ℕ) (B : ControlProfile) (program : β → ProbComp γ),
+        WithinControlProfile target output n B program →
+        WithinControlProfile input output n (prepareControlProfile kGlue sGlue c d B)
+          (fun a => program (prep a))) ∧
+      (∀ (maxLen : ℕ → ℕ) (n : ℕ) (b : StageControlBudget) (program : β → ProbComp γ),
+        WithinControlProfileUpTo target output (fun k => gluePoly c d (maxLen k)) n b program →
+        WithinControlProfileUpTo input output maxLen n
+          (prepareControlBudget kGlue sGlue c d maxLen b n)
+          (fun a => program (prep a))) := by
+  obtain ⟨t₀, s₀, c, d, hc, hd, hwrap⟩ := exists_prepare_controlTime hprep
+  refine ⟨t₀ + 2, s₀ + compOverheadStates, c, d, hc, hd,
+    fun n B program hP => (hwrap hP).mono (by dsimp only [prepareControlProfile]; omega)
+      (by dsimp only [prepareControlProfile]; omega) (fun _ => le_rfl),
+    fun maxLen n b program hw => ?_⟩
+  obtain ⟨T, hT, hctrl⟩ := hw
+  refine ⟨prepareSteps c d T, fun m hm => ?_, ?_⟩
+  · have hlen := gluePoly_mono_right c d hm
+    have hstep : stepEnvelope T (gluePoly c d m) ≤ b.steps :=
+      stepEnvelope_le fun j hj => hT j (hj.trans hlen)
+    simp only [prepareControlBudget, prepareSteps, stepEnvelope_const]
+    omega
+  · exact (hwrap hctrl).mono (by dsimp only [prepareControlBudget]; omega)
+      (by dsimp only [prepareControlBudget]; omega) fun _ => le_rfl
 
 /-- Step schedule achieved by sampling a `keep`-stage output followed by polynomial-time input
 preparation with reduction constants `(c, d)` ahead of a subroutine having step schedule `t`. -/

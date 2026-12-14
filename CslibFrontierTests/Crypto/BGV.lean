@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.BGV
+import CslibFrontier.Crypto.Computational.RLWE.BGV.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -41,7 +41,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.BGV
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.BGV Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.BGV Probability
+  Probability.ControlTime Turing.MultiTapeTM
 open scoped Matrix NNReal
 
 /-! ### Direct Computable Evaluations -/
@@ -366,5 +367,255 @@ example (errLaw secLaw : PMF (Negacyclic (ZMod 2) 1))
         (withEvalKeysLaw 1 1 1 ⟨0, rfl⟩ (polyLaw (zeroRank1Law 0)) (polyLaw (zeroRank1Law 0)) m).map
           fun x => encodeEvalAndSample x.1 (encodeCiphertext x.2)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl⟩
+
+/-! ### Concrete Finite-Control Security, Noise Margins, and Breaks (`BGV.Concrete`) -/
+
+/-- Dimensionless `< 1` noise-margin criteria on `leveledParams1` and `modSwitch`. -/
+example (s a : Negacyclic (ZMod 127) 4) (m : Negacyclic (ZMod 2) 4) :
+    leveledParams1.SatisfiesChain 1 10 ∧
+      ((PMF.pure (0 : Negacyclic ℤ 4)).toOuterMeasure
+        {e | decrypt 2 s (encrypt 2 s a e m) ≠ m}).toReal < 1 ∧
+      (∃ v' : Negacyclic ℤ 4,
+        (modSwitch 2 1021 127 (encrypt 2 (castPoly witnessS) (castPoly witnessE₂) witnessE₁
+          witnessM₁)).phase (castPoly (q := 127) witnessS) = castPoly (q := 127) v' ∧
+        castPoly (q := 2) v' = witnessM₁ ∧
+        (∀ i : Fin 4, |(v'.coeffs i : ℝ)| ≤ 25)) := by
+  refine ⟨⟨by norm_num, by norm_num [leveledParams1],
+      fun j hj => by interval_cases j; norm_num [leveledParams1],
+      fun j hj => by interval_cases j; norm_num [leveledParams1]⟩,
+    (decryptFailProb_le_mul_of_coordTail (B_e := 0) (p_coord := 0) (PMF.pure 0) s a m (by decide)
+      (fun i => by
+        rw [PMF.toOuterMeasure_apply, tsum_eq_single (0 : Negacyclic ℤ 4)]
+        · simp only [Set.mem_ofPred_eq, Negacyclic.coeffs_zero, Pi.zero_apply, abs_zero,
+            Nat.cast_zero, lt_irrefl, not_false_eq_true, Set.indicator_of_notMem,
+            ENNReal.toReal_zero, le_rfl]
+        · intro x hx
+          simp only [PMF.pure_apply, hx, ↓reduceIte, Set.indicator_apply, ite_self])).trans_lt
+      (by norm_num), ?_⟩
+  let ct := encrypt 2 (castPoly (q := 1021) witnessS) (castPoly witnessE₂) witnessE₁ witnessM₁
+  let v : Negacyclic ℤ 4 := centerLiftPoly witnessM₁ + ((2 : ℕ) : ℤ) • witnessE₁
+  obtain ⟨v', hph', hcast', hv', _⟩ := modSwitch_shrinks_of_margin (d := 4) (t := 2) (q := 1021)
+    (q' := 127) (B_s := 1) (by decide) (by decide) (by decide) (by decide) witnessS
+    (fun i => by fin_cases i <;> decide) ct v witnessM₁ (phase_encrypt 2 _ _ _ _)
+    (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero]) (B := 25)
+    (by norm_num) (fun i => by
+      have hi : |v.coeffs i| ≤ 25 := by fin_cases i <;> decide
+      exact_mod_cast hi) (by norm_num) (by norm_num)
+  exact ⟨v', hph', hcast', hv'⟩
+
+/-- Coupled leveled correctness (jointly over ternary secret and ternary error samples) and
+single-ciphertext finite-control privacy (`2 * ε < 1`) on `leveledParams1` (`q₁ = 15001`,
+`q₀ = 127`). -/
+example (m₀ m₁ : Negacyclic (ZMod 2) 4)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hlwe : let ternaryLaw : PMF (Negacyclic ℤ 4) :=
+        (PMF.uniformOfFintype (Fin 4 → Fin 3)).map fun v =>
+          Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
+      Game.IndistinguishableWithin
+        (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4)
+          (fun _ => 15001)) κ =>
+          ModuleLWE.realGame
+            (ternaryLaw.map fun s _ => (castPoly (q := 15001) s).coeffs)
+            (ternaryLaw.map fun e _ => (castPoly (q := 15001) e).coeffs) (D κ))
+        (fun D κ => ModuleLWE.randomGame (D κ))
+        (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 15001)) ε)
+    (hpriv_lt : ∀ κ prof, PolynomiallyBounded prof.profile → 2 * ε κ prof < 1) :
+    let ternaryLaw : PMF (Negacyclic ℤ 4) :=
+      (PMF.uniformOfFintype (Fin 4 → Fin 3)).map fun v =>
+        Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
+    let rlkFn :
+        Negacyclic ℤ 4 → ∀ j, KeySwitchKey 4 (leveledParams1.q j) (leveledParams1.ksLen j) :=
+      fun s_int j => ⟨fun r =>
+        let s : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly s_int
+        let a : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly witnessE₂
+        ⟨a, a * s + (2 ^ (r.val * leveledParams1.b j) : ZMod (leveledParams1.q j)) • (s ^ 2) +
+          (2 : ZMod (leveledParams1.q j)) • castPoly (q := leveledParams1.q j) witnessE₁⟩⟩
+    let inputs : Fin 2 → Negacyclic (ZMod 2) 4 := fun idx =>
+      if idx.val = 0 then witnessM₁ else witnessM₂
+    let inputsNat : ℕ → Negacyclic (ZMod 2) 4 := fun idx =>
+      inputs ⟨idx % 2, Nat.mod_lt idx (by decide)⟩
+    (0 < 1 - (2 : ℝ) * 4 * 0) ∧
+      (1 - (2 : ℝ) * 4 * 0 ≤
+        (((ternaryLaw).bind fun s_int =>
+            (Cslib.Probability.PMF.iid ternaryLaw 2).map fun e_vec =>
+              (s_int, e_vec)).toOuterMeasure
+          {p | ∀ c : Circuit 4 2 1 0, c.maxAddFactor ≤ 1 →
+            decrypt 2 (castPoly (q := leveledParams1.q 0) p.1)
+              (c.evalCt leveledParams1 (rlkFn p.1) fun idx =>
+                encrypt 2 (castPoly (q := leveledParams1.q 1) p.1) (castPoly witnessE₂)
+                  (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat idx)) =
+              c.evalPlain inputsNat}).toReal) ∧
+      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 15001) (fun _ => 2)
+              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
+              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
+              (fun _ => m₀) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 15001) (fun _ => 2)
+              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
+              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
+              (fun _ => m₁) κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
+        (∀ κ prof, PolynomiallyBounded prof.profile →
+          2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
+  let ternaryLaw : PMF (Negacyclic ℤ 4) :=
+    (PMF.uniformOfFintype (Fin 4 → Fin 3)).map fun v =>
+      Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
+  have hs_supp : ∀ s, s ∈ ternaryLaw.support → ∀ i : Fin 4,
+      |s.coeffs i| ≤ leveledParams1.secretBd := by
+    intro s hs i
+    rw [PMF.mem_support_map_iff] at hs
+    obtain ⟨v, -, rfl⟩ := hs
+    have hv := (v i).isLt
+    dsimp only [leveledParams1, Negacyclic.ofCoeffs]
+    exact abs_le.mpr ⟨by omega, by omega⟩
+  have htail : ∀ i : Fin 4,
+      (ternaryLaw.toOuterMeasure {e | ((1 : ℕ) : ℤ) < |e.coeffs i|}).toReal ≤ 0 := fun i => by
+    rw [PMF.toOuterMeasure_apply]
+    have hzero : ∀ e, {e : Negacyclic ℤ 4 | ((1 : ℕ) : ℤ) < |e.coeffs i|}.indicator
+        (fun x => ternaryLaw x) e = 0 := fun e => by
+      by_cases he : e ∈ {e : Negacyclic ℤ 4 | ((1 : ℕ) : ℤ) < |e.coeffs i|}
+      · rw [Set.indicator_of_mem he]
+        by_contra hne
+        have hmem : e ∈ ternaryLaw.support := (PMF.mem_support_iff _ _).mpr hne
+        rw [PMF.mem_support_map_iff] at hmem
+        obtain ⟨v, -, rfl⟩ := hmem
+        have hv := (v i).isLt
+        simp only [Set.mem_ofPred_eq, lt_abs] at he
+        omega
+      · exact Set.indicator_of_notMem he _
+    simp only [hzero, tsum_zero, ENNReal.toReal_zero, le_rfl]
+  have : NeZero (leveledParams1.q 1) := ⟨by decide⟩
+  have hreg := bgvRegime_lt_one_of_margins (N := fun _ => 2) (A := fun _ => 1) (B_e := fun _ => 1)
+    (P := fun _ => leveledParams1) (fun _ => ternaryLaw) (fun _ => ternaryLaw)
+    (fun _ => hs_supp)
+    (fun _ s_int j => ⟨fun r =>
+      let s : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly s_int
+      let a : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly witnessE₂
+      ⟨a, a * s + (2 ^ (r.val * leveledParams1.b j) : ZMod (leveledParams1.q j)) • (s ^ 2) +
+        (2 : ZMod (leveledParams1.q j)) • castPoly (q := leveledParams1.q j) witnessE₁⟩⟩)
+    (fun _ _ _ _ => witnessE₁)
+    (fun _ _ _ => ⟨fun j _ r => by
+        simp only [Ciphertext.phase]
+        rw [castPoly_smul_nat]
+        simp only [Nat.cast_ofNat]
+        abel,
+      fun _ _ _ i => by dsimp only [leveledParams1]; fin_cases i <;> decide⟩)
+    (fun _ => by decide) (fun _ idx => if idx.val = 0 then witnessM₁ else witnessM₂)
+    (fun _ _ => castPoly witnessE₂) (p_coord := fun _ => 0) (B := fun _ => 10)
+    (fun _ => by decide) (fun _ => htail) (fun _ => by norm_num)
+    (fun _ => ⟨by norm_num, by norm_num [leveledParams1],
+      fun j hj => by interval_cases j; norm_num [leveledParams1],
+      fun j hj => by interval_cases j; norm_num [leveledParams1]⟩)
+    (fun _ => by norm_num [leveledParams1])
+    (fun _ => m₀) (fun _ => m₁) (fun _ => by decide)
+    (ComputableInPolyTime.const (leveledParams1.q 1))
+    (ComputableInPolyTime.const 2) (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+    hlwe hpriv_lt
+  exact ⟨(hreg.1 0).1, (hreg.1 0).2, hreg.2⟩
+
+/-- Unconditional concrete finite-control breaks (non-coprime `t, q` under uniform secret and noise,
+zero secret/noise with coprime `(t = 2, q = 3)`, and uniform-secret zero noise with coprime
+`(t = 2, q = 3)`). -/
+example :
+    (¬ ComputationallyIndistinguishable
+      (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1))
+      (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+        (fun _ => polyLaw (PMF.uniformOfFintype _))
+        (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0))) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+            (fun _ => polyLaw (PMF.uniformOfFintype _))
+            (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1) k) (W k))
+          (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2)
+            (fun _ => polyLaw (PMF.uniformOfFintype _))
+            (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0) k) (W k))
+          WithinDistinguisherControl (fun _ _ => (4 : ℝ≥0)⁻¹)) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2))
+              k =>
+            ModuleLWE.realGame (PMF.pure 0) (PMF.pure 0) (D k))
+          (fun D k => ModuleLWE.randomGame (D k))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2))
+          (fun _ _ => (4 : ℝ≥0)⁻¹)) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 3) (fun _ => 2)
+            (fun _ => polyLaw (PMF.pure 0)) (fun _ => polyLaw (PMF.pure 0)) (fun _ => 0) k) (W k))
+          (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 3) (fun _ => 2)
+            (fun _ => polyLaw (PMF.pure 0)) (fun _ => polyLaw (PMF.pure 0)) (fun _ => 1) k) (W k))
+          WithinDistinguisherControl (fun _ _ => (2 : ℝ≥0)⁻¹)) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 3) (fun _ => 2)
+            (fun _ => polyLaw (PMF.uniformOfFintype _))
+            (fun _ => polyLaw (PMF.pure 0)) (fun _ => 0) k) (W k))
+          (fun W k => distinguishingGame (encodedEnsemble (fun _ => 1) (fun _ => 3) (fun _ => 2)
+            (fun _ => polyLaw (PMF.uniformOfFintype _))
+            (fun _ => polyLaw (PMF.pure 0)) (fun _ => 1) k) (W k))
+          WithinDistinguisherControl (fun _ _ => (6 : ℝ≥0)⁻¹)) := by
+  obtain ⟨Bnc, hBnc, hnc⟩ := not_bgvControlWithin_of_nonCoprime 2 (by decide)
+  obtain ⟨Bm, hBm, hm⟩ := not_moduleLWEControlWithin_zeroSecretError
+  obtain ⟨Bzs, hBzs, hzs⟩ := not_bgvControlWithin_zeroSecretError
+  obtain ⟨Bzn, hBzn, hzn⟩ := not_bgvControlWithin_zeroNoise
+  refine ⟨not_fixedMessage_of_nonCoprime 1 4 2 2
+      (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _)
+      (by decide) (by decide) (by decide) (by decide) (by decide),
+    ⟨Bnc, hBnc, hnc (fun _ => 1) (fun _ => 4) (fun _ => 2)
+      (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) 0
+      (by decide) (by decide) (by decide) (by decide) (by norm_num)⟩,
+    ⟨Bm, hBm, hm (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 2) 0
+      (by decide) (by decide) (by
+        rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]; norm_num)⟩,
+    ⟨Bzs, hBzs, hzs (fun _ => 1) (fun _ => 3) (fun _ => 2) 0 (by decide) (by decide) (by decide)
+      (by norm_num)⟩,
+    ⟨Bzn, hBzn, hzn (fun _ => 1) (fun _ => 3) (fun _ => 2)
+      (fun _ => PMF.uniformOfFintype _) 0 (by decide) (by decide) (by decide) (by norm_num)⟩⟩
+
+/-- Boundary sharpness witnesses: (1) `2 * (t / 2 + t * B_e) = q` decryption overflow at
+`t = 3, q = 8, d = 1, B_e = 1, m = 2, e = -1`; (2) failure of `modSwitch 3 8 7` with all other
+`modSwitch_correct` hypotheses satisfied (`Nat.Coprime 3 8`, `Nat.Coprime 3 7`, `B_s = 1`,
+`B_v = 0`, `2 * (0 + (3/2) * (1 + 1 * 1)) = 6 < 7`) isolating `q' ≡ q [MOD t]`; (3) attainment of
+`abs_negacyclicMul_le` at `d = 4, B₁ = 3, B₂ = 5`. -/
+example (s a : Negacyclic (ZMod 8) 1) :
+    let e : Negacyclic ℤ 1 := -1
+    let m : Negacyclic (ZMod 3) 1 := 2
+    let s_int : Negacyclic ℤ 1 := -1
+    let a_sw : Negacyclic (ZMod 8) 1 := 4
+    let m_sw : Negacyclic (ZMod 3) 1 := 0
+    let ct_sw := encrypt 3 (castPoly (q := 8) s_int) a_sw 0 m_sw
+    (Nat.Coprime 3 8 ∧ 2 * (3 / 2 + 3 * 1) = 8 ∧
+        (∀ i : Fin 1, |e.coeffs i| ≤ 1) ∧
+        2 * |(centerLiftPoly m + (3 : ℤ) • e).coeffs ⟨0, by decide⟩| = 8 ∧
+        decrypt 3 s (encrypt 3 s a e m) ≠ m) ∧
+      (Nat.Coprime 3 8 ∧ Nat.Coprime 3 7 ∧
+        (∀ i : Fin 1, |s_int.coeffs i| ≤ 1) ∧
+        (2 : ℝ) * (((7 : ℝ) / 8) * 0 + (3 / 2 : ℝ) * (1 + 1 * 1)) < 7 ∧
+        ¬ (7 ≡ 8 [MOD 3]) ∧
+        decrypt 3 (castPoly (q := 8) s_int) ct_sw = m_sw ∧
+        decrypt 3 (castPoly (q := 7) s_int) (modSwitch 3 8 7 ct_sw) ≠ m_sw) ∧
+      (|negacyclicMul (fun _ : Fin 4 => (3 : ℤ)) (fun _ : Fin 4 => (5 : ℤ)) ⟨3, by decide⟩| =
+        60) := by
+  refine ⟨⟨by decide, by decide, fun i => by fin_cases i; decide, by decide, fun hdec => ?_⟩,
+      ⟨by decide, by decide, fun i => by fin_cases i; decide, by norm_num, by decide,
+        by rw [decrypt_encrypt (B_e := 0)]; all_goals decide, fun h => ?_⟩,
+      (negacyclicMul_attains_bound (by decide : 0 < 4) 3 5).2.2⟩
+  · have hphase : (encrypt 3 s a (-1 : Negacyclic ℤ 1) (2 : Negacyclic (ZMod 3) 1)).phase s =
+        castPoly (q := 8) (-4 : Negacyclic ℤ 1) := by
+      rw [phase_encrypt]
+      congr 1
+      decide
+    rw [decrypt, hphase] at hdec
+    revert hdec
+    decide
+  · revert h
+    decide
 
 end CslibFrontierTests.Crypto.BGV
