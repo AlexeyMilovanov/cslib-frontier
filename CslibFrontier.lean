@@ -6803,6 +6803,7 @@ public import CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.DetCAPP
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.VSBR
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label

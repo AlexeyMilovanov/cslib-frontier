@@ -79,6 +79,7 @@ closeness-through-linking transfers are original library infrastructure building
   `Cslib.Crypto.Protocols.UC.Machine.eval_run_map_state`,
   `Cslib.Crypto.Protocols.UC.Machine.comp_right_eval_run_map_state`,
   `Cslib.Crypto.Protocols.UC.Machine.eval_run_eq_of_isQueryBounded_zero`,
+  `Cslib.Crypto.Protocols.UC.Machine.eval_run_eq_of_probQueryBounded_one`,
   `Cslib.Crypto.Protocols.UC.machineWinGame_comp`,
   `Cslib.Crypto.Protocols.UC.machineWinGame_map_state`,
   `Cslib.Crypto.Protocols.UC.machineWinGame_comp_assoc`: exact machine/game linking,
@@ -420,6 +421,50 @@ theorem eval_run_eq_of_isQueryBounded_zero (M₁ M₂ : Machine OracleSpec.empty
   rw [SSP.eval_run_eq_runWith, SSP.eval_run_eq_runWith]
   simp only [fun s₁ => hrun s₁ s₂₀, fun s₂ => (hrun s₁₀ s₂).symm.trans (hrun s₁₀ s₂₀),
     PMF.bind_const]
+
+/-- Two pure-init closed machines whose single-query marginals agree induce identical distributions
+on every `1`-external-query program (`ProbOracleComp.IsQueryBounded · 1`, allowing arbitrary
+private coins). -/
+theorem eval_run_eq_of_probQueryBounded_one (M₁ M₂ : Machine OracleSpec.empty E)
+    (s₁₀ : M₁.State) (s₂₀ : M₂.State)
+    (hi₁ : M₁.init = pure s₁₀) (hi₂ : M₂.init = pure s₂₀)
+    (h1 : ∀ q,
+      (closeEval ((M₁.handle q).run s₁₀)).map Prod.fst =
+        (closeEval ((M₂.handle q).run s₂₀)).map Prod.fst)
+    {prog : ProbOracleComp E α} (hp : ProbOracleComp.IsQueryBounded prog 1) :
+    (M₁.run prog).eval = (M₂.run prog).eval := by
+  have hrun : ∀ {n : ℕ} {p : ProbOracleComp E α},
+      ProbOracleComp.IsQueryBounded p n → n ≤ 1 →
+      (closeEval (M₁.runFrom p s₁₀)).map Prod.fst =
+        (closeEval (M₂.runFrom p s₂₀)).map Prod.fst := by
+    intro n p hn hle
+    induction hn with
+    | pure a m => simp
+    | liftBind q cont m hcont ih =>
+      rcases q with k | qE
+      · simp only [Sum.elim_inl, Nat.add_zero] at hle
+        erw [runFrom_bind, runFrom_query_inl, bind_map_left, runFrom_bind,
+          runFrom_query_inl, bind_map_left]
+        simp only [closeEval_bind, closeEval_sample, PMF.map_bind]
+        congr 1 with a : 1
+        exact ih a hle
+      · simp only [Sum.elim_inr] at hle
+        have hm : m = 0 := by omega
+        subst hm
+        erw [runFrom_bind, runFrom_query, runFrom_bind, runFrom_query]
+        simp only [closeEval_bind, PMF.map_bind]
+        have hf : ∀ (M : Machine OracleSpec.empty E) (s₀ : M.State),
+            ((closeEval ((M.handle qE).run s₀)).bind fun y =>
+              (closeEval (M.runFrom (cont y.1) y.2)).map Prod.fst) =
+            ((closeEval ((M.handle qE).run s₀)).map Prod.fst).bind fun r =>
+              (closeEval (M₁.runFrom (cont r) s₁₀)).map Prod.fst := fun M s₀ => by
+          rw [PMF.bind_map]
+          congr 1 with y : 1
+          rw [Function.comp_apply, closeEval_runFrom, closeEval_runFrom]
+          exact ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero _ _ (hcont y.1) y.2 s₁₀
+        rw [hf M₁ s₁₀, hf M₂ s₂₀, h1 qE]
+  rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval, hi₁, hi₂]
+  simpa only [ProbComp.eval_pure, PMF.pure_bind] using hrun hp le_rfl
 
 end Machine
 

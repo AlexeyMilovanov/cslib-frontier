@@ -7,20 +7,25 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROConcrete
 import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete UC Global-RO Checks
 
 Non-vacuous concrete finite-security checks for
-`CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete`:
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete` and
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROConcrete`:
 * exact `1 / 8` cache-miss probability mass (`gRO_closeEval_handle_miss_apply`), `0`-cost
   multi-query cached runs (`gRO_runFrom_isCostBounded_of_cached`), and tight composed `GlobalExec`
   call budgets;
 * `q = 1` query minimality (`ProbOracleComp.IsQueryBounded · 1`, including private coins,
   `advantage = 0`, at both `C = ∅` and `C = {(0 : Fin 1)}`) contrasted with `q = 2` concrete
   separations (`7 / 8` at `outLen 2 = 3`, `1` for `flipROProto` at `1 ≤ outLen 2`) and `< 1`
-  threshold refutations.
+  threshold refutations;
+* `ProgrammableROConcrete` plain-UC local realization and `1 / 3 < 1` drift sharpness at
+  `Val := Fin 3`, authenticated `progROReinstallProto` emulation and tight composition, and
+  `1`-vs-`2` authenticated separations (`0` at `q = 1`, `2 / 3` and `1` at `q = 2`).
 -/
 
 set_option linter.privateModule false
@@ -269,5 +274,178 @@ private theorem sharpness_one_vs_two_queries :
     (gRO_advantage_uncached_twoQueries_eq linearOutLen [false] 2).trans hval,
     not_indistinguishableWithin_gRO_uncached linearOutLen [false] 2 2
       (sameKeyCheckProg_isQueryBounded [false]) hsep⟩
+
+section ProgrammableROChecks
+
+open Cslib.Crypto.Protocols.UC.GlobalPort
+open Cslib.Crypto.Protocols.UC.Computational
+open Cslib.Crypto.Protocols.UC.ProgrammableRO
+
+private def progROCallProfile :
+    ConcreteProfile 1 Bool (Fin 3) Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) ℕ
+    where
+  adversary := fun A => ∀ κ C, (A κ C).IsBounded 1
+  tester := fun κ q _ _ Z _ => OracleComp.IsQueryBounded (Z κ []) q
+
+private def progRORelayHybrid :
+    GlobalHybridProtocol 1 Bool (Fin 3) Unit Unit Bool (Fin 3)
+      (Inside {p : Position Bool 1 | p.sid = false} (Reply Bool (fun _ : Bool => Fin 3))) :=
+  fun _ _ =>
+    { State := Unit
+      init := pure ()
+      handle := fun q _ => match q with
+        | .inl (i, x) => do
+          let v ← ProbOracleComp.query
+            (spec := partySpec 1 Bool (Fin 3) ⊕ₒ
+              Inside {p : Position Bool 1 | p.sid = false} (Reply Bool (fun _ : Bool => Fin 3)))
+            (.inl (i, x))
+          return (v, ())
+        | .inr () => pure ((), ()) }
+
+private def progROOneQueryGlobalEnv :
+    GlobalEnvironment 1 Bool (Fin 3) (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)
+      (Stamped (Position Bool 1) (Reply Bool (fun _ : Bool => Fin 3))) :=
+  fun _ _ => do
+    let r ← ProbOracleComp.query
+      (spec := execSpec 1 Bool (Fin 3) (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit) ⊕ₒ
+        Stamped (Position Bool 1) (Reply Bool (fun _ : Bool => Fin 3)))
+      (.inl (.inl ((0 : Fin 1), false)))
+    return r.isSome
+
+private theorem progROOneQueryGlobalEnv_bounded (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (progROOneQueryGlobalEnv κ z) 1 :=
+  (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+
+private theorem progRO_part3_drift_sharpness :
+    let p := progROCallProfile
+    let A₀ := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)
+    ConcreteEmulates p p (localProgROProto Bool (Fin 3)) (indepTypedROFunc Bool (Fin 3)).toProtocol
+        (fun _ r => r) (fun _ _ => 0) ∧
+      ConcreteEmulates p p (localProgROProto Bool (Fin 3))
+        (localProgRODriftProto Bool (Fin 3) false 0 1) (fun _ r => r) (fun _ _ => 1 / 3) ∧
+      advantage (localProgROProto Bool (Fin 3)) (localProgRODriftProto Bool (Fin 3) false 0 1)
+        A₀ A₀ ∅ (localProgRODriftCheckEnv Bool (Fin 3) false) 2 [] = 1 / 3 ∧
+      ¬ ConcreteWitness p p (localProgROProto Bool (Fin 3))
+        (localProgRODriftProto Bool (Fin 3) false 0 1)
+        A₀ A₀ (fun _ r => r) (fun _ _ => 1 / 4) := by
+  dsimp only
+  have hval : (Fintype.card (Fin 3) : ℝ≥0)⁻¹ = (1 / 3 : ℝ≥0) := by norm_num
+  have hlt : (1 / 4 : ℝ≥0) < (Fintype.card (Fin 3) : ℝ≥0)⁻¹ := by
+    rw [hval]
+    norm_num
+  have hv : (1 : Fin 3) ≠ 0 := by decide
+  have htest :
+      progROCallProfile.tester 2 2
+        (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR (Fin 3) Unit)) ∅
+        (localProgRODriftCheckEnv Bool (Fin 3) false) (fun _ => pure []) :=
+    localProgRODriftCheckEnv_isQueryBounded Bool (Fin 3) false 2 []
+  refine ⟨localProgROProto_concreteEmulates_indepTypedROFunc Bool (Fin 3) progROCallProfile,
+    ?_,
+    (localProgROProto_drift_advantage_eq Bool (Fin 3) false 0 1 hv _ _ 2 []).trans hval,
+    not_concreteWitness_localProgRO_drift_of_lt (p := progROCallProfile)
+      (t := progROCallProfile) Bool (Fin 3) false 0 1 hv _ _ 2 2 htest hlt⟩
+  convert localProgROProto_concreteEmulates_drift Bool (Fin 3) false 0 1 progROCallProfile using 2
+  simp only [hval]
+
+private theorem progRO_part4_auth_and_separations :
+    let D : Set (Position Bool 1) := {p | p.sid = true}
+    let f : Fin 3 → Fin 3 := fun v => v + 1
+    AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
+        (progROReinstallProto Bool (Fin 3) true D rfl fun _ => rfl)
+        (progROReaderProto Bool (Fin 3) true D fun _ => rfl)
+        Polynomial.X (fun _ _ _ => 0) ∧
+      AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
+        (GlobalPort.compose progRORelayHybrid
+          (progROReinstallProto Bool (Fin 3) true D rfl fun _ => rfl))
+        (GlobalPort.compose progRORelayHybrid
+          (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+        Polynomial.X (fun _ _ _ => 0) ∧
+      (∀ C : Finset (Fin 1),
+        gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
+          (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+          (bindTarget (inside D) ((indepTypedROFunc Bool (Fin 3)).toGlobalProtocol
+            (GSpec := Inside D (Reply Bool (fun _ : Bool => Fin 3)))))
+          (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _)
+          C progROOneQueryGlobalEnv 2 [] = 0 ∧
+        gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
+          (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+          (bindTarget (inside D) (progROFreshProgProto Bool (Fin 3) true D rfl rfl))
+          (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _)
+          C progROOneQueryGlobalEnv 2 [] = 0 ∧
+        gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
+          (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+          (bindTarget (inside D) (progRODerangeProgProto Bool (Fin 3) true D rfl rfl f))
+          (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _)
+          C progROOneQueryGlobalEnv 2 [] = 0) ∧
+      (∀ S : GlobalExecAdversary 1 Bool (Fin 3) Unit Unit (RoutedNetQ 1 Bool Unit)
+          (RoutedNetR (Fin 3) Unit)
+          (Stamped (Position Bool 1) (Reply Bool (fun _ : Bool => Fin 3))),
+        gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
+            (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+            (bindTarget (inside D) ((indepTypedROFunc Bool (Fin 3)).toGlobalProtocol
+              (GSpec := Inside D (Reply Bool (fun _ : Bool => Fin 3)))))
+            (gDummyAdversary 1 _ _ _)
+            S ∅ (progROMismatchEnv Bool (Fin 3) true false) 2 [] = 2 / 3 ∧
+          gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
+            (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+            (bindTarget (inside D) (progROFreshProgProto Bool (Fin 3) true D rfl rfl))
+            (gDummyAdversary 1 _ _ _)
+            S ∅ (progROMismatchEnv Bool (Fin 3) true false) 2 [] = 2 / 3 ∧
+          gAdvantage (resource 1 Bool (fun _ : Bool => Fin 3))
+            (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl))
+            (bindTarget (inside D) (progRODerangeProgProto Bool (Fin 3) true D rfl rfl f))
+            (gDummyAdversary 1 _ _ _)
+            S ∅ (progROMismatchEnv Bool (Fin 3) true false) 2 [] = 1 ∧
+          ¬ Game.IndistinguishableWithin
+              (gDummyGame (resource 1 Bool (fun _ : Bool => Fin 3))
+                (bindTarget (inside D) (progROReaderProto Bool (Fin 3) true D fun _ => rfl)))
+              (gGame (resource 1 Bool (fun _ : Bool => Fin 3))
+                (bindTarget (inside D) ((indepTypedROFunc Bool (Fin 3)).toGlobalProtocol
+                  (GSpec := Inside D (Reply Bool (fun _ : Bool => Fin 3))))) S)
+              gWithinCalls (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      ¬ AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
+        (progROReaderProto Bool (Fin 3) true D fun _ => rfl)
+        ((indepTypedROFunc Bool (Fin 3)).toGlobalProtocol
+          (GSpec := Inside D (Reply Bool (fun _ : Bool => Fin 3))))
+        1 (fun _ _ _ => 1 / 2) ∧
+      ¬ AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
+        (progROReaderProto Bool (Fin 3) true D fun _ => rfl)
+        (progROFreshProgProto Bool (Fin 3) true D rfl rfl) 1 (fun _ _ _ => 1 / 2) ∧
+      ¬ AuthEmulatesWithin (resource 1 Bool (fun _ : Bool => Fin 3)) Position.party
+        (progROReaderProto Bool (Fin 3) true D fun _ => rfl)
+        (progRODerangeProgProto Bool (Fin 3) true D rfl rfl f) 1 (fun _ _ _ => 3 / 4) := by
+  dsimp only
+  have hval : 1 - (Fintype.card (Fin 3) : ℝ≥0)⁻¹ = (2 / 3 : ℝ≥0) := by
+    have hcard : (Fintype.card (Fin 3) : ℝ≥0) = 3 := by norm_num
+    rw [hcard]
+    apply NNReal.coe_injective
+    have hle : (3 : ℝ≥0)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by norm_num)
+    rw [NNReal.coe_sub hle]
+    norm_num
+  have hlt23 : (1 / 2 : ℝ≥0) < 1 - (Fintype.card (Fin 3) : ℝ≥0)⁻¹ := by
+    rw [hval]
+    norm_num
+  have hlt1 : (3 / 4 : ℝ≥0) < 1 := by norm_num
+  have hf : ∀ v : Fin 3, v + 1 ≠ v := by decide
+  refine ⟨progROReinstall_authEmulatesWithin true _ rfl fun _ => rfl,
+    progROReinstall_compose true _ _ rfl (fun _ => rfl) progRORelayHybrid,
+    fun C =>
+      ⟨progRO_auth_indep_within_one_eq_zero true _ (fun _ => rfl) C progROOneQueryGlobalEnv 2 []
+          (progROOneQueryGlobalEnv_bounded 2 []),
+        progRO_auth_freshProg_within_one_eq_zero true _ rfl rfl C
+          progROOneQueryGlobalEnv 2 [] (progROOneQueryGlobalEnv_bounded 2 []),
+        progRO_auth_derangeProg_within_one_eq_zero true _ rfl rfl (fun v => v + 1)
+          C progROOneQueryGlobalEnv 2 [] (progROOneQueryGlobalEnv_bounded 2 [])⟩,
+    fun S =>
+      ⟨(gAdvantage_progROReader_indepTypedRO_eq true false _ (fun _ => rfl) _ S 2 []).trans hval,
+        (gAdvantage_progROReader_freshProg_eq true false _ rfl rfl _ S 2 []).trans
+          hval,
+        gAdvantage_progROReader_derangeProg_eq true false _ rfl rfl _ hf _ S 2 [],
+        not_gIndistinguishableWithin_progROReader_indepTypedRO true _ (fun _ => rfl) S 2 hlt23⟩,
+    not_authEmulatesWithin_progROReader_indepTypedRO true _ (fun _ => rfl) 2 hlt23,
+    not_authEmulatesWithin_progROReader_freshProg true _ rfl rfl 2 hlt23,
+    not_authEmulatesWithin_progROReader_derangeProg true _ rfl rfl _ hf 2 hlt1⟩
+
+end ProgrammableROChecks
 
 end CslibFrontierTests.Crypto.ConcreteUcGlobalRo

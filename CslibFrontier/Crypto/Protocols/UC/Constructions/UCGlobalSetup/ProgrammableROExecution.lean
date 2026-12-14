@@ -25,7 +25,8 @@ computation can use arbitrary foreign controllers. All three can read the target
 
 * `globalExec_eq` exposes the joint output and oracle state without any resource hypothesis.
 * `Covered.run` and `Covered.commit` track cache growth across reads and authorized batches.
-* `globalExec_covered` bounds the target cache under pointwise call budgets.
+* `realClient_isQueryBounded` and `globalExec_covered` bound client calls and target cache under
+  pointwise call budgets.
 * `preserves_cached` shows that other callers preserve the target's cached answers.
 
 In the real execution, the client's query budget bounds the number of cached target
@@ -263,15 +264,13 @@ theorem globalExec_eq :
     fun q => funext fun _ => ProbOracleComp.runWith_query _ _ _]
   rfl
 
-/-- In the joint execution of `globalExec_eq`, the component call bounds limit the
-number of cached target addresses. The activation bounds
-include private samples. The setup's work to process a batch is unrestricted. -/
-theorem globalExec_covered {qπ qA qZ : ℕ}
+omit [DecidableEq Sid] [DecidableEq X] [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)] in
+/-- Explicit concrete total-call bound on `realClient` under component call budgets. -/
+theorem realClient_isQueryBounded {qπ qA qZ : ℕ}
     (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)
-    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) {b : Bool} {s : State Sid V}
-    (hs : (b, s) ∈
-      (ProbOracleComp.runWith (kernel n t V κ) (realClient ht π A C Z κ z) empty).support) :
-    Covered t (ucAbsorbBound (ucAbsorbBound qZ qA) qπ) s := by
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (realClient ht π A C Z κ z)
+      (ucAbsorbBound (ucAbsorbBound qZ qA) qπ) := by
   let O := Inside (others n t) (Reply Sid V)
   have ha := bindAdv_isBounded (B := O) (A := fun k _ => A k C) (κ := κ) (C := C)
     (Prod.map (Set.inclusion (access_subset_others D t C)) id) hA
@@ -280,8 +279,20 @@ theorem globalExec_covered {qπ qA qZ : ℕ}
   have hp := bindTarget_isBounded (B := O) (π := π) (realPort D t) hπ
   have hpc := gAbsorbAdversary_isBounded_at C ha hz
   have hpr := isBounded_shareRight ((isBounded_routeCorrupt C hp).mono (Nat.le_succ _))
-  apply covered_prefix t κ _ _ _ b s hs
-  exact ((Machine.isQueryBounded_link hpr hpc).mono (le_of_eq (by dsimp [ucAbsorbBound]))).of_le
-    (fun q => by cases q <;> simp only [Sum.elim_inl, Sum.elim_inr, Nat.zero_le, le_refl])
+  exact (Machine.isQueryBounded_link hpr hpc).mono (le_of_eq (by dsimp [ucAbsorbBound]))
+
+/-- In the joint execution of `globalExec_eq`, the component call bounds limit the
+number of cached target addresses. The activation bounds
+include private samples. The setup's work to process a batch is unrestricted. -/
+theorem globalExec_covered {qπ qA qZ : ℕ}
+    (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) {b : Bool} {s : State Sid V}
+    (hs : (b, s) ∈
+      (ProbOracleComp.runWith (kernel n t V κ) (realClient ht π A C Z κ z) empty).support) :
+    Covered t (ucAbsorbBound (ucAbsorbBound qZ qA) qπ) s :=
+  covered_prefix t κ _ _
+    ((realClient_isQueryBounded ht π A C Z κ z hπ hA hZ).of_le
+      fun q => by cases q <;> simp only [Sum.elim_inl, Sum.elim_inr, Nat.zero_le, le_refl])
+    b s hs
 
 end Cslib.Crypto.Protocols.UC.ProgrammableRO
