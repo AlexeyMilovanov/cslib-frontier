@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run

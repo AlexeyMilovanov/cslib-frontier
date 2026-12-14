@@ -10,6 +10,7 @@ module
 import CslibFrontier.Init
 import CslibFrontier.DataStructure.FenwickTree.WordRAM
 import Mathlib.Algebra.Group.ULift
+import Mathlib.Tactic.FinCases
 
 /-!
 # Fenwick Tree Tests and Word-RAM Non-Vacuity Witnesses

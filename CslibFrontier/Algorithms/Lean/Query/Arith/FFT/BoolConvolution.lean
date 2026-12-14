@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Algorithms.Lean.Query.FreeM
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import Mathlib.Data.Nat.Log

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Automata.MPDA.Basic
 public import Mathlib.Computability.DFA
+import Cslib.Computability.Languages.Language
 import CslibFrontier.Computability.Automata.MPDA.WellNested
 import CslibFrontier.Computability.Languages.RegularLanguage
 

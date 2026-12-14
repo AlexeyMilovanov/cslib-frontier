@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Logics.FirstOrder.Operator.Relabel
+import Mathlib.Data.Set.Card
 
 /-!
 # First-order logic with inflationary fixed points and Gurevich–Shelah (`FO(IFP) = FO(LFP)`)

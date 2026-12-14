@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Communication
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.List.LengthCounting
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
 /-!

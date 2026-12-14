@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+public import Cslib.Computability.Languages.ExampleEventuallyZero
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 
 /-!

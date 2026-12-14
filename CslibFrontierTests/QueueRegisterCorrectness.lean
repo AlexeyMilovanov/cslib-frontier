@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
+import Mathlib.Tactic.FinCases
 
 /-! Logical clients of the physical-array source proofs. Native prepared-body regressions
 are in `QueueRegisterMethods`; raw initialization and persistent dispatch are separate. -/

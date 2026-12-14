@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.Restrictions
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Finset.SumAveraging

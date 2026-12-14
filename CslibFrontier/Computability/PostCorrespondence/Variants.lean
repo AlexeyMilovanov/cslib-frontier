@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.Morphism
 public import CslibFrontier.Computability.PostCorrespondence.Modified
 public import CslibFrontier.Foundations.Data.List.ListsUpTo
 
+import Cslib.Computability.Languages.Language
 import CslibFrontier.Computability.PostCorrespondence.Undecidable
 import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.List.Primrec

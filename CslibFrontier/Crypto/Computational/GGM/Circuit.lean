@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.GGM.Evaluation
 public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Cslib.Foundations.Data.Nat.PolynomialBound
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Word
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Synthesis

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection
 import CslibFrontier.Tactic.FirstOrder.Simp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tuple models and binary-tagged quantifier-free projections

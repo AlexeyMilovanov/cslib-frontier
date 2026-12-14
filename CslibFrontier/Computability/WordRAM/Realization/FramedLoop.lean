@@ -13,6 +13,7 @@ public import CslibFrontier.Tactic.Fits
 public import CslibFrontier.Tactic.WramOmega
 public meta import Lean.Elab.Tactic.Basic
 public meta import Lean.Elab.Tactic.Simp
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Loops, calls and a `do`-block driver for framed memory triples

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Synthesis
 import Cslib.Computability.Circuit.Composition
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Building circuits from available functions

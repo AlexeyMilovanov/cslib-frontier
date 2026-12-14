@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layou
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Set
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Find
 public import CslibFrontierTests.DataStructure.WordRAM.RadixFreeTree
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete and Native Word-RAM Tests for `RadixFreeTree.Find`

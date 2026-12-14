@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Invariants
+public import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Engagement-tree acyclicity and termination soundness of Dijkstra–Scholten

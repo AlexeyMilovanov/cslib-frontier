@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.Lean.Query.Submodular.Queyranne
 import Mathlib.Basic.Real.Basic
+import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Tests for Queyranne's Symmetric Submodular Minimization Algorithm

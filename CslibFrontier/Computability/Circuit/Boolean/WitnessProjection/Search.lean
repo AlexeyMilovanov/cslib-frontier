@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineMap
+import Cslib.Foundations.Data.BitString
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Foundations.Data.ZMod.Two
 

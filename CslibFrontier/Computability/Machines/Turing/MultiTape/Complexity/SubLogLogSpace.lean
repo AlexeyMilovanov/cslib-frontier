@@ -12,6 +12,7 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Space
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Computability.DFA
+import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.ConstantSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Tactic.LinarithCast

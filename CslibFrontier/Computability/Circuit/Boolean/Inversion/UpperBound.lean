@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
 public import CslibFrontier.Computability.Circuit.SourceComplexity
 import CslibFrontier.Computability.Circuit.Monotone.Formula

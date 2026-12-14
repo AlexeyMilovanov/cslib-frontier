@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
 import CslibFrontier.Computability.Circuit.Boolean.Minterms
 import CslibFrontier.Tactic.NatLog
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Sparse hardwired lookup

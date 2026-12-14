@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.CostedIR.WordRAM.Arena
 public import CslibFrontier.DataStructure.AVLTree.Basic
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Single-word arena representations and `O(1)` Word-RAM value operations for `CostedIR`

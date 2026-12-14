@@ -13,6 +13,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.List.UnaryCode
 public import Mathlib.Logic.Equiv.Fin.Basic
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import Cslib.Computability.Circuit.Full
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 

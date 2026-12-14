@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Solve
+import Mathlib.Tactic.FinCases
 
 /-!
 # Input states for the native matroid-intersection solver

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Probability.KWiseIndependent.Polynomial
 public import Mathlib.Algebra.BigOperators.Expect
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Sampling

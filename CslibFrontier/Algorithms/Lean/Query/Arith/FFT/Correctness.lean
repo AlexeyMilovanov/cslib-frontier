@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Foundations.Algebra.DFT
+public import Cslib.Algorithms.Lean.Query.FreeM
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
 
 /-!

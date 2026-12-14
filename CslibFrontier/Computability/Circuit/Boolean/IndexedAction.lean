@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Complexity
+public import Cslib.Foundations.Data.BitString
 public import Mathlib.InformationTheory.Hamming
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Minterms
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Synthesis

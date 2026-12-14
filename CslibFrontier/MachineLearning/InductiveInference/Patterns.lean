@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.InductiveInference.Effective
 import Mathlib.Data.Set.Finite.List
+import Mathlib.Order.Interval.Finset.Nat
 
 /-!
 # Pattern languages

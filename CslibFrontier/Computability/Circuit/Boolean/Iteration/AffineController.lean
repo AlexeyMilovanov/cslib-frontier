@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Probability.BitString.AffineHash
 import Cslib.Computability.Circuit.Boolean.Lupanov
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
 import Mathlib.Tactic.Positivity
 

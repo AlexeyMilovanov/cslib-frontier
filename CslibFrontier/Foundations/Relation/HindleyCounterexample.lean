@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Relation.Defs
 import Cslib.Foundations.Relation.Confluence
+import Cslib.Foundations.Relation.Termination
 
 /-!
 # Hindley's counterexample to Newman's lemma without termination

@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Set
 public import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete and Native Word-RAM Tests for `PageSlice` and `RadixFreeTree` (`Layout`, `Set`)

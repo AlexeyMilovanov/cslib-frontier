@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Digital.Netlist
 public import Cslib.Computability.Circuit.Boolean.Basic
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD

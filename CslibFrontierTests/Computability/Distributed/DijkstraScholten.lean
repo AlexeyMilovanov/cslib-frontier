@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Distributed.DijkstraScholten.Correctness
+import Mathlib.Data.Fintype.EquivFin
 
 /-! Checked `module` client tests for `Cslib.Distributed.DijkstraScholten` using ordinary imports:
 1. `Fin 4` diamond-and-cycle diffusing execution exercising tree attachment (`0 → 1 → 3`, `0 → 2`),

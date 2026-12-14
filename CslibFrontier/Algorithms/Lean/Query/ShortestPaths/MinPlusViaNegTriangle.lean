@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.Arith.MatMul
 public import CslibFrontier.Algorithms.ShortestPaths.NegativeTriangle
+public import Mathlib.Algebra.Order.Group.Int
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.Group.Abs
 

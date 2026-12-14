@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ResidueAdd
 public import Mathlib.Data.BitVec
 public import Mathlib.Data.FinEnum
 import Mathlib.Tactic.Linarith
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Sparse counter interval charts and live-time iteration circuits

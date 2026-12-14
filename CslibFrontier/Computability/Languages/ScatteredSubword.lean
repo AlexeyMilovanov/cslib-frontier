@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.StarFree
 public import Mathlib.Computability.MyhillNerode
+import Cslib.Computability.Languages.Language
 import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!

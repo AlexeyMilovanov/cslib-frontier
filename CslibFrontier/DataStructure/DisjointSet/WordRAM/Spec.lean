@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Execution semantics and step-cost transfer for Word-RAM Disjoint-Set

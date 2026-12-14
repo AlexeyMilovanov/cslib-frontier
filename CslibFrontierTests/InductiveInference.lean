@@ -12,6 +12,7 @@ import CslibFrontier.MachineLearning.InductiveInference.Effective
 import CslibFrontier.MachineLearning.InductiveInference.FormalLanguages
 import CslibFrontier.MachineLearning.InductiveInference.Informant
 import CslibFrontier.MachineLearning.InductiveInference.Patterns
+import Mathlib.Order.Interval.Finset.Nat
 
 /-! Boundary and concrete checks for inductive inference: telltales, locking sequences, informant
 non-vacuity and diagonalization, effective identification with repeated indices vs initial segments,

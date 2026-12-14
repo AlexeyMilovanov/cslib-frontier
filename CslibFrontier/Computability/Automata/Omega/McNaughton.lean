@@ -12,8 +12,11 @@ public import Cslib.Computability.Automata.DA.Basic
 public import Cslib.Computability.Automata.DA.ToNA
 public import Cslib.Computability.Automata.NA.Basic
 public import Cslib.Computability.Languages.OmegaRegularLanguage
+import Cslib.Computability.Automata.DA.Buchi
+import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 import CslibFrontier.Computability.Automata.Omega.Konig
+import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # McNaughton's Theorem and Safra's Determinization of Büchi Automata
@@ -1337,11 +1340,25 @@ theorem IsRegular.iff_da_rabin {Symbol : Type*} {p : ωLanguage Symbol} :
   · rintro ⟨State, hfin, na, rfl⟩
     have : Fintype State := Fintype.ofFinite State
     by_cases hn : 0 < Fintype.card State
-    · let A := na.reindex (Fintype.equivFin State)
+    · let e := Fintype.equivFin State
+      let A : NA.Buchi (Fin (Fintype.card State)) Symbol := {
+        Tr := fun s x t => na.Tr (e.symm s) x (e.symm t)
+        start := e.symm ⁻¹' na.start
+        accept := e.symm ⁻¹' na.accept
+      }
+      have hA : language A = language na := by
+        apply ωLanguage.mem_ext
+        intro xs
+        constructor
+        · rintro ⟨ss, ⟨h₀, hstep⟩, hacc⟩
+          exact ⟨ss.map e.symm, ⟨h₀, fun k => hstep k⟩, hacc⟩
+        · rintro ⟨ss, ⟨h₀, hstep⟩, hacc⟩
+          exact ⟨ss.map e, ⟨by simpa [A] using h₀, fun k => by simpa [A] using hstep k⟩,
+            by simpa [A] using hacc⟩
       refine ⟨Automata.Omega.Safra.SafraTree (Fintype.card State),
         Automata.Omega.Safra.finite_safraTree _,
         Automata.Omega.Safra.safraRabin A hn, ?_⟩
-      rw [Automata.Omega.Safra.safraRabin_language_eq A hn, NA.Buchi.reindex_language_eq]
+      rw [Automata.Omega.Safra.safraRabin_language_eq A hn, hA]
     · have hempty : IsEmpty State := Fintype.card_eq_zero_iff.mp (by omega)
       have hbot : language na = ⊥ := by
         apply ωLanguage.mem_ext

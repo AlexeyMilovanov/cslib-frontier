@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Transient depths by binary search

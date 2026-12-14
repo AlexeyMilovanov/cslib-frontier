@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Foundations.Relation.Confluence
 public import CslibFrontier.Foundations.Computability.WordRewrite
+import Cslib.Foundations.Relation.Termination
 
 /-!
 # Thue congruences and Church–Rosser string-rewriting systems

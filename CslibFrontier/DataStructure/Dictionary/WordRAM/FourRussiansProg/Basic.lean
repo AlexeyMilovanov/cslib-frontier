@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Pure Four-Russians Entries, Layout Parameters, and Representation Invariant

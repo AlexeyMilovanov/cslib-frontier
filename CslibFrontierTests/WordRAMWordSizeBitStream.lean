@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
+import Mathlib.Tactic.FinCases
 
 /-!
 # Boundary and non-vacuity witnesses for `WordSize.BitStream` and `WordSize.BitStreamResizable`

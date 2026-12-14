@@ -192,16 +192,30 @@ universe is regular. -/
 theorem IsRegular.of_nfa {State : Type*} [Finite State] (na : NA.FinAcc State Symbol) :
     (Acceptor.language na).IsRegular := by
   obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin State
+  let lts' : LTS (Fin n) Symbol := ⟨fun s a t => na.Tr (e.symm s) a (e.symm t)⟩
+  have hmtr : ∀ s t w, na.MTr s w t ↔ lts'.MTr (e s) w (e t) := by
+    intro s t w
+    induction w generalizing s with
+    | nil => simp
+    | cons a w ih =>
+      constructor
+      · intro h
+        cases h with
+        | stepL htr hrest => exact .stepL (by simpa [lts'] using htr) ((ih _).mp hrest)
+      · intro h
+        cases h with
+        | stepL htr hrest =>
+          exact .stepL (by simpa [lts'] using htr)
+            ((ih _).mpr (by simpa [e.apply_symm_apply] using hrest))
   refine IsRegular.iff_nfa.mpr ⟨Fin n, inferInstance,
-    ⟨⟨na.toLTS.reindex e, e '' na.start⟩, e '' na.accept⟩, ?_⟩
+    ⟨⟨lts', e '' na.start⟩, e '' na.accept⟩, ?_⟩
   ext w
   simp only [Acceptor.mem_language, Acceptor.Accepts]
   constructor
   · rintro ⟨_, ⟨s, hs, rfl⟩, _, ⟨t, ht, rfl⟩, h⟩
-    exact ⟨s, hs, t, ht, (LTS.reindex.bisim_trace_iff na.toLTS e s t w).mpr h⟩
+    exact ⟨s, hs, t, ht, (hmtr s t w).mpr h⟩
   · rintro ⟨s, hs, t, ht, h⟩
-    exact ⟨e s, ⟨s, hs, rfl⟩, e t, ⟨t, ht, rfl⟩,
-      (LTS.reindex.bisim_trace_iff na.toLTS e s t w).mp h⟩
+    exact ⟨e s, ⟨s, hs, rfl⟩, e t, ⟨t, ht, rfl⟩, (hmtr s t w).mp h⟩
 
 /-- The left quotient of a regular language by an arbitrary language is regular. -/
 theorem IsRegular.leftQuotient (v : Language Symbol) {l : Language Symbol} (h : l.IsRegular) :

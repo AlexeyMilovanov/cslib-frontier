@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Automata.MPDA.Basic
 public import Cslib.Computability.Automata.EpsilonNA.Basic
 import Mathlib.Basic.Finite.Sum
+import Mathlib.Data.List.ReduceOption
 
 /-!
 # Nondeterministic pushdown automata with ε-transitions

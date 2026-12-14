@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 import CslibFrontier.Computability.WordRAM.Realization.Reindex
+import Mathlib.Tactic.FinCases
 
 /-!
 # Compositional live-register wiring for `WordEncoding`

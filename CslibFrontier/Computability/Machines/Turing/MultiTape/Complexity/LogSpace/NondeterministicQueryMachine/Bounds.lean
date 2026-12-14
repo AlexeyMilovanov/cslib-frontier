@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Native
+import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 
 /-!
 # Common windows for all native query-loop prefixes

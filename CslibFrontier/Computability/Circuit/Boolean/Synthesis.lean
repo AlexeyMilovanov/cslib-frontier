@@ -9,9 +9,11 @@ module
 -- `Cslib/Computability/Circuit/Boolean/Complexity.lean`)
 
 public import Cslib.Computability.Circuit.Boolean.Complexity
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Complexity
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.BigOperators
 

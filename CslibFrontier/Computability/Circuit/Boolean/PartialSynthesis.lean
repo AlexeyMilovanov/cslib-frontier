@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import Cslib.Computability.Circuit.Boolean.Complexity
+public import Cslib.Foundations.Data.BitString
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesis

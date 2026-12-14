@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
 public import Mathlib.Data.Nat.Log
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Crossing sequences on a communication rectangle

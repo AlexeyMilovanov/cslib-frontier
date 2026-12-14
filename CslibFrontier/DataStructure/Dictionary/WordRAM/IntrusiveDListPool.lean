@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Card
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.Fits
+import Mathlib.Tactic.FinCases
 
 /-!
 # Intrusive Doubly-Linked List Pool on Word-RAM

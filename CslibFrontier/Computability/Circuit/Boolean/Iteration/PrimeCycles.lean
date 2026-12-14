@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCount
 public import Mathlib.Data.FinEnum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Permutations with one prime cycle per hash class

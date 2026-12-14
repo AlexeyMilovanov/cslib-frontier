@@ -1315,11 +1315,25 @@ theorem exists_fin_nba_complement_ge_pred_factorial {m : ℕ} (hm : 1 ≤ m) :
         dsimp only
         omega
   }
-  let A : NA.Buchi (Fin m) (Fin m) := ((michelNBA n).reindex e).preimage e.symm
+  let A₀ : NA.Buchi (Fin m) (Option (Fin n)) := {
+    Tr := fun s x t => (michelNBA n).Tr (e.symm s) x (e.symm t)
+    start := e.symm ⁻¹' (michelNBA n).start
+    accept := e.symm ⁻¹' (michelNBA n).accept
+  }
+  have hA₀ : language A₀ = language (michelNBA n) := by
+    apply ωLanguage.mem_ext
+    intro xs
+    constructor
+    · rintro ⟨ss, ⟨h₀, hstep⟩, hacc⟩
+      exact ⟨ss.map e.symm, ⟨h₀, fun k => hstep k⟩, hacc⟩
+    · rintro ⟨ss, ⟨h₀, hstep⟩, hacc⟩
+      exact ⟨ss.map e, ⟨by simpa [A₀] using h₀, fun k => by simpa [A₀] using hstep k⟩,
+        by simpa [A₀] using hacc⟩
+  let A : NA.Buchi (Fin m) (Fin m) := A₀.preimage e.symm
   refine ⟨A, fun Q _ B hB => ?_⟩
   have hB'_eq : language (B.preimage e) = (language (michelNBA n))ᶜ := by
     rw [NA.Buchi.preimage_language_eq, hB, NA.Buchi.preimage_language_eq,
-      NA.Buchi.reindex_language_eq, ωLanguage.preimage_compl, ← ωLanguage.preimage_comp,
+      hA₀, ωLanguage.preimage_compl, ← ωLanguage.preimage_comp,
       Equiv.symm_comp_self, ωLanguage.preimage_id]
   exact michel_complement_card_ge_factorial n (B.preimage e) hB'_eq
 

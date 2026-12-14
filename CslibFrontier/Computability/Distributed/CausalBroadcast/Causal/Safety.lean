@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal.Defs
+import Mathlib.Data.Nat.Find
 
 /-!
 # Single-Group Vector-Clock Asynchronous Causal Broadcast Safety Proofs

@@ -12,6 +12,7 @@ public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Logic.Function.Basic
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Wait-free shared-memory consensus and the critical-configuration engine

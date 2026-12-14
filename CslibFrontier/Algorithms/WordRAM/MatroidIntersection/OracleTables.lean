@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Candidate
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Record
 import Mathlib.Data.Fin.Embedding
+import Mathlib.Tactic.FinCases
 
 /-!
 # Enumerating exchange queries and writing their accepted records

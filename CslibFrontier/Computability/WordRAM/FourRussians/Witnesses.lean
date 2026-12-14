@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import Mathlib.Data.Nat.BitIndices
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete Four-Russians BitOp Witnesses and Non-Vacuity Separations

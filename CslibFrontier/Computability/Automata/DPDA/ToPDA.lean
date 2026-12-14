@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Automata.DPDA.Basic
 public import CslibFrontier.Computability.Automata.PDA.Basic
 public import Cslib.Foundations.Relation.RelatesInSteps
+import Mathlib.Data.List.ReduceOption
 
 /-!
 # Translation from deterministic to nondeterministic pushdown automata

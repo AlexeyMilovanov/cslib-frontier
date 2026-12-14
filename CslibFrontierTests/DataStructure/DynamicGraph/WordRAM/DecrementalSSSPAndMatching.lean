@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching
+import Mathlib.Tactic.FinCases
 
 set_option linter.privateModule false
 

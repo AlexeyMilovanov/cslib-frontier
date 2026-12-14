@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Table Initialization for Precomputed Four-Russians Word-RAM Lookup Tables

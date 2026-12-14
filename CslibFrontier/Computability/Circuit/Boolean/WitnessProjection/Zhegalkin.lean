@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Basis
 public import CslibFrontier.Foundations.Data.BitString.Sign

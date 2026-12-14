@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.FreeM
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Basic
 public import Mathlib.LinearAlgebra.Matrix.Defs
 import Mathlib.Algebra.BigOperators.Fin
 

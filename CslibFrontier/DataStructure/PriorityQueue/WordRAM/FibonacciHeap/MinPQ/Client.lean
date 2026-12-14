@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Mi
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Ops
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import Mathlib.Tactic.FinCases
 
 /-!
 # Fibonacci Heap with Handles: Certificates and Adaptive-Client Execution

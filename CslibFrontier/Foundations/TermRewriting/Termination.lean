@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.TermRewriting.CriticalPair
 public import Mathlib.ModelTheory.Semantics
+import Cslib.Foundations.Relation.Termination
 
 /-!
 # Termination of Term Rewriting Systems via Monotone Algebras

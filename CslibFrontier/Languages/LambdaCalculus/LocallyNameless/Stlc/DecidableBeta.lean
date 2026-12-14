@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.Normalization
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Stlc.Basic
+import Cslib.Foundations.Relation.Confluence
 import Cslib.Foundations.Relation.Preserves
 import Cslib.Languages.LambdaCalculus.LocallyNameless.Stlc.Safety
 import Cslib.Languages.LambdaCalculus.LocallyNameless.Stlc.StrongNorm

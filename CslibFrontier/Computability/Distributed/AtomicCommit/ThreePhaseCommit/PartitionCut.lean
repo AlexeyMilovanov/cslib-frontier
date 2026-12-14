@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit.Defs
+public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Partition-Cut Impossibility Step over `CommitProtocol`

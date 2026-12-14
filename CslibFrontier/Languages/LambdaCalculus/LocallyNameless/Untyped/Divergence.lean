@@ -12,6 +12,8 @@ public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.Fix
 public import Cslib.Foundations.Relation.Defs
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Stlc.Basic
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Untyped.FullBeta
+import Cslib.Foundations.Relation.Confluence
+import Cslib.Foundations.Relation.Termination
 import Cslib.Languages.LambdaCalculus.LocallyNameless.Stlc.StrongNorm
 import Cslib.Languages.LambdaCalculus.LocallyNameless.Untyped.FullBetaConfluence
 

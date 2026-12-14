@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import Cslib.Computability.Circuit.Boolean.Shannon
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue

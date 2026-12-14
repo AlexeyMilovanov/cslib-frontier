@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterProgram
+import Mathlib.Tactic.FinCases
 
 /-!
 The production finite family is fixed before every runtime count, base, capacity, width and memory.

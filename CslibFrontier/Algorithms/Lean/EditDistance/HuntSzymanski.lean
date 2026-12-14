@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Fintype.Prod
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.TermRewriting.Unification
 public import Cslib.Foundations.Relation.Confluence
 public import Cslib.Foundations.Syntax.Congruence
+import Cslib.Foundations.Relation.Termination
 
 /-!
 # Term Rewriting and the Critical-Pair Theorem

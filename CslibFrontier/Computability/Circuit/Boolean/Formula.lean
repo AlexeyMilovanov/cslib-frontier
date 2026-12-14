@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Formula
 public import Cslib.Computability.Circuit.Boolean.Basic
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Nat.Log

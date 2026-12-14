@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Primitives

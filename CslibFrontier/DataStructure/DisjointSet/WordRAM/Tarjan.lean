@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Spec
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native Word-RAM inverse-Ackermann amortized bounds for Union–Find

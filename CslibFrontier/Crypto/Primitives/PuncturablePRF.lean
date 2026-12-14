@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
 public import CslibFrontier.Crypto.Game
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Crypto.Game.Hybrid

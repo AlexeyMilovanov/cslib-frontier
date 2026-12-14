@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Std.Sat.CNF.Literal
+import Mathlib.Tactic.Ring
 
 /-!
 # Boolean features of configurations

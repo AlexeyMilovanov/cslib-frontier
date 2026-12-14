@@ -11,6 +11,7 @@ import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.SolveInput
 import Mathlib.Combinatorics.Matroid.Constructions
 import Mathlib.Data.Fin.Embedding
 import CslibFrontier.Algorithms.Lean.MaxFlow.LevelGraph
+import Mathlib.Tactic.FinCases
 
 /-! # Word-RAM matroid intersection end-to-end and stage regression tests -/
 

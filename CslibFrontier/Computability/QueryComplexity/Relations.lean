@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.QueryComplexity.OneSided
 import CslibFrontier.Computability.DecisionTree.Certificate
 import CslibFrontier.Computability.DecisionTree.Restrict
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Relations between block sensitivity, certificate and decision tree complexity

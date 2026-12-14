@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Module.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!

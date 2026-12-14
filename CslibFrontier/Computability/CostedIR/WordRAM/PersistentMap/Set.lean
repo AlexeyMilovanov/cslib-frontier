@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Path-copying persistent AVL insertion (`mSet`) for `CostedIR` on the word RAM

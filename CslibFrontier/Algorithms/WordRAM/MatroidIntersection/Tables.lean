@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.Foundations.Data.List.Filter
 import Mathlib.Data.Fin.Embedding
+import Mathlib.Tactic.FinCases
 
 /-!
 # Running the complete exchange-table builder

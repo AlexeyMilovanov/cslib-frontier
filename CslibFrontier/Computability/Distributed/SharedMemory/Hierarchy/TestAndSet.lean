@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.Core
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Level `2` `TestAndSet` consensus protocol and sharp characterization

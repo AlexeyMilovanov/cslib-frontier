@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Machines.Turing.MultiTape.Space
 public import Mathlib.Computability.Language
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Linear-bounded automata

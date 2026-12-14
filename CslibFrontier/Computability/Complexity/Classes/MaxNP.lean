@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.LinearApproximation
 public import CslibFrontier.Logics.SecondOrder.Encoding
 public import Mathlib.ModelTheory.Complexity
-import Mathlib.SetTheory.Cardinal.Finite
+public import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # MAX NP and MAX SNP

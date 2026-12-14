@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.SumOfTerms.Basic
 public import CslibFrontier.Computability.Circuit.Fusion.Counting
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Support coverage by dictionary circuits

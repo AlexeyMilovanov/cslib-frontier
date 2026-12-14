@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
 import CslibFrontier.Tactic.LinarithCast
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Circuits for first targets, halting, and eventual behaviour

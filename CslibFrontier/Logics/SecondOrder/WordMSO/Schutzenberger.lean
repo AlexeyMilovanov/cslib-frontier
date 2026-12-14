@@ -11,8 +11,10 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Languages.SyntacticMonoid
 public import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 public import CslibFrontier.Logics.SecondOrder.WordMSO.McNaughtonPapert
+import Cslib.Computability.Languages.Language
 import CslibFrontier.Computability.Languages.SyntacticMonoid
 import CslibFrontier.Foundations.Data.List.Append
+import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # Schützenberger's theorem: star-free languages are exactly the aperiodic ones

@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Group.Fin.Basic
+public import Mathlib.Data.Fintype.Basic
 import CslibFrontier.Foundations.Data.Fin.OfNat
+import Mathlib.Data.Fintype.Card
 
 /-!
 # Operational Model and Arc Geometry for Unidirectional FIFO Ring Election

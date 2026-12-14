@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
 public import Cslib.Foundations.Relation.Defs
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
+import Cslib.Foundations.Relation.Basic
 import Cslib.Foundations.Relation.Confluence
 
 /-!

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PagedSlabPool
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete and Native Word-RAM Tests for `IntrusiveDListPool` and `PagedSlabPool`

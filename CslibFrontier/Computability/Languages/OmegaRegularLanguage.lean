@@ -13,7 +13,13 @@ public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 public import CslibFrontier.Computability.Languages.OmegaLanguage
 public import Cslib.Computability.Languages.OmegaRegularLanguage
+import Cslib.Computability.Automata.DA.Buchi
+import Cslib.Computability.Automata.NA.Pair
+import Cslib.Computability.Languages.ExampleEventuallyZero
+import Cslib.Computability.Languages.RegularLanguage
+import Cslib.Foundations.Data.OmegaSequence.Temporal
 import CslibFrontier.Computability.Automata.NA.Map
+import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # Regular ω-languages: closure, deterministic hierarchy, quotients, and effective decisions

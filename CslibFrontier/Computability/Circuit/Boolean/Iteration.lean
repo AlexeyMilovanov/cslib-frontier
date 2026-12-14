@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Decoder
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Checkpoints
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Fintype.EquivFin
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith

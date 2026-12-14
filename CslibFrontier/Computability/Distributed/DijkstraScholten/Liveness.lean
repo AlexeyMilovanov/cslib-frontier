@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Invariants
+public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Computability.Distributed.DijkstraScholten.Safety
 import Mathlib.Data.Finset.Max
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Drain liveness of the Dijkstra–Scholten overlay

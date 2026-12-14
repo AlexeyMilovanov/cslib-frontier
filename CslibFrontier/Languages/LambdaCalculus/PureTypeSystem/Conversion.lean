@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
 public import Cslib.Foundations.Relation.Defs
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
 import Cslib.Foundations.Relation.Confluence
+import Cslib.Foundations.Relation.Termination
 
 /-!
 # Injectivity and discrimination for beta conversion

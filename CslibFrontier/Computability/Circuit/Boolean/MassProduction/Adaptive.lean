@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Selection
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Fine
 import CslibFrontier.Computability.DecisionTree.Circuit
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Mass production for adaptive and commuting table queries

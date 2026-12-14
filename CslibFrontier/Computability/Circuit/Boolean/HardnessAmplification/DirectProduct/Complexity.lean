@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Decode
 public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Foundations.Data.BitString.Block
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 
 /-!

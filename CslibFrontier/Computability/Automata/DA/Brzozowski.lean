@@ -12,6 +12,7 @@ public import Cslib.Computability.Automata.DA.Basic
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import Mathlib.Computability.RegularExpressions
 public import Mathlib.Data.Finset.Powerset
+import Cslib.Computability.Languages.Language
 
 /-!
 # Brzozowski derivatives and a certified residual automaton

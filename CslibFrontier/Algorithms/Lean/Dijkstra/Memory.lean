@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.AdjacencyList.Memory
 public import CslibFrontier.DataStructure.Dictionary.Memory
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Memory
 import CslibFrontier.Algorithms.WordRAM.Dijkstra.ListEncode
+import Mathlib.Analysis.Normed.Field.Basic
 
 /-!
 # Dijkstra's algorithm with a binary heap, over the memory oracle

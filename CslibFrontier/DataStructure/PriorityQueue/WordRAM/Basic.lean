@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.WordRAM.Subroutine
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
+import Mathlib.Tactic.FinCases
 
 /-!
 # Word-RAM interface for indexed min-priority queues

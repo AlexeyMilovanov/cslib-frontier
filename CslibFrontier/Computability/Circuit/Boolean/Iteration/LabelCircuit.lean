@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictio
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Circuits for canonical cycle labels

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Selection
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Equality
 import Mathlib.Tactic.Linarith
 

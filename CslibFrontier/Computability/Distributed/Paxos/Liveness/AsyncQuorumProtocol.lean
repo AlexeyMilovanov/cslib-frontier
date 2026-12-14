@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Tactic.FinsetCard
 
 /-!

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Word
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Rewiring words over the De Morgan basis

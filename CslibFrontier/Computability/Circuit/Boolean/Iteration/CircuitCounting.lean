@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Powers
 public import Cslib.Computability.Circuit.Counting
+public import Cslib.Computability.Circuit.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring

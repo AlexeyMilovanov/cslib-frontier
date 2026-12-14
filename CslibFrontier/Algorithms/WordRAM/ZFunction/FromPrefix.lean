@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.FinCases
 
 /-!
 # Converting a prefix table into a Z-table on the word RAM

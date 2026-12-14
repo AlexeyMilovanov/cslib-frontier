@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 import CslibFrontier.Computability.WordRAM.Realization.Backend
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Width
+import Mathlib.Tactic.FinCases
 
 /-!
 # Width-Uniform Realization Contracts and `Memory.Prog` Bridge for `CostedIR`

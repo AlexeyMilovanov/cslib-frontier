@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Algorithms.WordRAM.Dijkstra.ListEncode
 import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 /-!
 # Shared native `IndexedMinPQ` realization kernel for Dijkstra's algorithm

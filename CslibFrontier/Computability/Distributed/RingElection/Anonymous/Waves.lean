@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Algebra.Group.Fin.Basic
+public import Mathlib.Data.Fintype.Basic
 
 /-!
 # Asynchronous FIFO Anonymous Ring Protocols and Rotational Waves

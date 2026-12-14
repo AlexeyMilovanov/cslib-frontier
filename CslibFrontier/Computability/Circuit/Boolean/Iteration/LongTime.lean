@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Synthesis
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Long input times at additive cost

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog

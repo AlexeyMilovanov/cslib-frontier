@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DuplicateFlags
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Schedule
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
 import CslibFrontier.Computability.Circuit.Boolean.BatchOr
 import CslibFrontier.Computability.Circuit.Synthesis

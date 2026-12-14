@@ -11,6 +11,7 @@ import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
 import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
 meta import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
 meta import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests of `CostedIR.WordRAM.PersistentMap.{AVL, Get, Set}` through their public interface

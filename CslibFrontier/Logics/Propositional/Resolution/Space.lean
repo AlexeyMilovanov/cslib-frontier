@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Cslib.Foundations.Semantics.LTS.Basic
+import Mathlib.Data.Finset.Basic
 
 /-!
 # Clause space of resolution refutations

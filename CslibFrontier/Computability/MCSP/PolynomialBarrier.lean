@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.Affine
 public import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo

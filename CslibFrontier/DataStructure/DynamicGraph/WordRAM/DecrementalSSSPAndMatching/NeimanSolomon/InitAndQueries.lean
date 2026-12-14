@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAn
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Neiman–Solomon Dynamic Matching: DLL Operations, Framing, Initialization, and Queries

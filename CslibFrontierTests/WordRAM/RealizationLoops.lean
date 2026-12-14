@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.Realization.While
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Realize
 import Mathlib.Data.Nat.BinaryRec
+import Mathlib.Tactic.FinCases
 
 set_option linter.privateModule false
 

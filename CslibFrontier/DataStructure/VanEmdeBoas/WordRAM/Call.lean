@@ -19,6 +19,7 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import Mathlib.Tactic.FinCases
 
 /-!
 # Complete native van Emde Boas calls and Word-RAM `StateTransitionImpl` realizations

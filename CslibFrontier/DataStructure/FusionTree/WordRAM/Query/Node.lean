@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query.Program
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Preprocessing
 public import CslibFrontier.DataStructure.FusionTree.Routing
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import Mathlib.Tactic.FinCases
 
 /-!
 # Actual preprocessed-node calls from traversal

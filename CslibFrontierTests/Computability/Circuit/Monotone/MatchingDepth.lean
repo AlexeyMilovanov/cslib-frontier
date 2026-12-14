@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
+import Mathlib.Tactic.FinCases
 
 set_option linter.privateModule false
 

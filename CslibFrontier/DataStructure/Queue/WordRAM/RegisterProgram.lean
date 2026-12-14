@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
 public import CslibFrontier.Computability.WordRAM.Realization.Backend
+import Mathlib.Tactic.FinCases
 
 /-!
 # One fixed queue dispatcher over realized physical-array methods

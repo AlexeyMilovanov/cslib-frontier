@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Pigeonhole.Extension
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
+import Mathlib.Data.Fintype.Card
 
 /-!
 # Width and clause space of the extended pigeonhole formula

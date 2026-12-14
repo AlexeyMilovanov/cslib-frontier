@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.OmegaLanguage
 public import Mathlib.Topology.GDelta.Basic
+import Cslib.Computability.Languages.Language
 
 /-!
 # Topology, quotients, and ω-power algebra of ω-languages

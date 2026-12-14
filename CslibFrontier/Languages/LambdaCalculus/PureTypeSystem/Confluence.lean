@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
 public import Cslib.Foundations.Relation.Defs
+import Cslib.Foundations.Relation.Basic
 import Cslib.Foundations.Relation.Confluence
 
 /-!

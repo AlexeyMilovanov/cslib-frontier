@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Splicing.Basic
 public import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Languages.RegularLanguage
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Regularity of splicing languages and H-system characterizations

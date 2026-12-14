@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import Mathlib.Tactic.FinCases
 
 /-!
 # Rope traversal on the word RAM

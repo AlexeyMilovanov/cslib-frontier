@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Neiman–Solomon Dynamic Matching: Edge Deletion, Dispatch, and Headline Certificates

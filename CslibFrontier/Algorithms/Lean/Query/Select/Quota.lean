@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.Finset.Max
 import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Algebra.Order.Group.Nat
 
 /-!
 # Quota selection with admissibility tests

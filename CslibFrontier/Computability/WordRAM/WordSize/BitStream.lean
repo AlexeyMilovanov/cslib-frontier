@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!

@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
 public import Mathlib.ModelTheory.Graph
 import CslibFrontier.Foundations.Relation.Transport
 import CslibFrontier.Tactic.FinIndex
+import Mathlib.Tactic.FinCases
 
 /-!
 # Canonical ordered directed reachability

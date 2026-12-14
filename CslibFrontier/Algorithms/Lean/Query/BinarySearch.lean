@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.MasterTheorem
+import Mathlib.Algebra.Order.Group.Nat
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Order.Interval.Finset.Nat
 

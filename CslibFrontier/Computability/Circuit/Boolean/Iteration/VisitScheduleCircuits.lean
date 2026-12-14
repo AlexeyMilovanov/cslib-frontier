@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Synthesis
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Compressed-forest navigation, first hitting times, and complete visit-schedule circuits

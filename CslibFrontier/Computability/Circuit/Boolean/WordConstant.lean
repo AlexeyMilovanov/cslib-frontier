@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import Cslib.Computability.Circuit.Boolean.Basic
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.CompositionDepth
 public import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Boolean.Simps

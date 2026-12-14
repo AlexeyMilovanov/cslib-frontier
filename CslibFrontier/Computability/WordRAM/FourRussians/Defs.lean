@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
+import Mathlib.Tactic.FinCases
 
 /-!
 # Four-Russians Lookup-Table Predicates

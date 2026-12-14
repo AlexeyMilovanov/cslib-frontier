@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import Cslib.Computability.Circuit.Simulation
 public import Mathlib.Algebra.Ring.BooleanRing
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 

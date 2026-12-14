@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Memory
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
+import Mathlib.Data.Fintype.Basic
 import Mathlib.Tactic.FinCases
 
 /-!

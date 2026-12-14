@@ -11,6 +11,7 @@ public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineMap
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Foundations.Data.BitString.ZModTwo

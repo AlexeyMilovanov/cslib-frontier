@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Primitives.PRG.LeakageHybrid
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Probability.PMF
 import Cslib.Crypto.Primitives.PRG.Basic

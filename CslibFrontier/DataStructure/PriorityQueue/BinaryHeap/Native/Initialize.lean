@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Encoding
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Compact heap initialization primitives

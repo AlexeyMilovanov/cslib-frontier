@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Computability.WordRewrite
 public import CslibFrontier.Foundations.TermRewriting.CriticalPair
+import Cslib.Foundations.Relation.Termination
 import CslibFrontier.Foundations.TermRewriting.Termination
 
 /-!

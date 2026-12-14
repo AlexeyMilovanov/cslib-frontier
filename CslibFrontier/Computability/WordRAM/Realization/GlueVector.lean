@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.Glue
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 import CslibFrontier.Tactic.FinIndex
+import Mathlib.Tactic.FinCases
 
 /-!
 # Certified finite-result word glue

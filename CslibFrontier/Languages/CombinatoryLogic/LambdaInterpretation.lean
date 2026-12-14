@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Foundations.Relation.Defs
 public import Cslib.Languages.CombinatoryLogic.Defs
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Untyped.FullBeta
 import Cslib.Foundations.Relation.Termination

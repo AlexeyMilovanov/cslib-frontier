@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import Cslib.Algorithms.Lean.Query.Arith.Defs
+public import Cslib.Algorithms.Lean.Query.FreeM
 public import CslibFrontier.Init
 
 /-!

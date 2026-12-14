@@ -20,6 +20,7 @@ import Mathlib.Data.Set.Card.Arithmetic
 import Mathlib.Data.Set.Finite.Basic
 import Mathlib.SetTheory.Cardinal.Finite
 import Mathlib.SetTheory.Cardinal.NatCard
+import Mathlib.Tactic.FinCases
 
 /-!
 # Spectra of first-order and second-order sentences

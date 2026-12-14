@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Languages.RegularLanguage
+import Cslib.Computability.Languages.Language
 
 /-!
 # Star-free languages

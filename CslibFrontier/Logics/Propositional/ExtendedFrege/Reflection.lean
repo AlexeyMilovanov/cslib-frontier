@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Basic
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Complexity.ProofSystem
 public import CslibFrontier.Logics.Propositional.CNF.Compact
 public import CslibFrontier.Logics.Propositional.ExtendedFrege

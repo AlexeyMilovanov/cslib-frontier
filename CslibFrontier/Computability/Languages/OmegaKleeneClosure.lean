@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.OmegaRegularLanguage
+import Cslib.Computability.Automata.NA.Pair
+import Cslib.Computability.Languages.Language
+import Cslib.Foundations.Data.OmegaSequence.Temporal
 import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!

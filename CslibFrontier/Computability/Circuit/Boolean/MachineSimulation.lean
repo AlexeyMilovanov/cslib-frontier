@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Feature
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Circuits simulating multi-tape machines

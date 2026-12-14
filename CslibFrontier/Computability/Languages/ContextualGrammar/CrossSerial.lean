@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
 public import Mathlib.Computability.DFA
+import Cslib.Computability.Languages.Language
 import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Foundations.Data.List.Append
 

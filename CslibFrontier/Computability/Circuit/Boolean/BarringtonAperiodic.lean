@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.GroupTheory.Solvable
+public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Computability.Circuit.Boolean.ACC0
 import CslibFrontier.Computability.Circuit.Boolean.Majority
 import CslibFrontier.Computability.Circuit.CompositionDepth

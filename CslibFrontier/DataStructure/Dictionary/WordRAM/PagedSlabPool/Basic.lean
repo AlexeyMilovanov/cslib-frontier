@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.Branch
 import CslibFrontier.Computability.WordRAM.Realization.Glue
 import CslibFrontier.Computability.WordRAM.Realization.Primitive
 import CslibFrontier.Computability.WordRAM.Realization.Reindex
+import Mathlib.Tactic.FinCases
 
 set_option linter.privateModule false
 /-! ## WordRAMRealizationPrimitive -/

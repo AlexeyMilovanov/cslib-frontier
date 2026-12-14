@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Synthesis
 public import Mathlib.LinearAlgebra.Dimension.Finrank
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.AffineFiber
 import Mathlib.Algebra.Field.ZMod
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Log
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Tactic.Ring
 
 /-!

@@ -15,6 +15,7 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Batched fixed powers with one shared dictionary

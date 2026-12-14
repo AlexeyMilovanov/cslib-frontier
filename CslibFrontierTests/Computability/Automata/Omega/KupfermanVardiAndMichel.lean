@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import Cslib.Computability.Languages.ExampleEventuallyZero
 import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 
 public section
@@ -111,10 +112,15 @@ example : ((⊥ : ωLanguage PEmpty.{2})ᶜ).IsRegular :=
 
 /-- Lasso extensionality applied to `Example.eventuallyZeroNa` and its trivial reindexing. -/
 example : language Example.eventuallyZeroNa =
-    language (Example.eventuallyZeroNa.reindex (Equiv.refl (Fin 2))) := by
+    language ({
+      Tr := fun s x t => Example.eventuallyZeroNa.Tr ((Equiv.refl (Fin 2)).symm s) x
+        ((Equiv.refl (Fin 2)).symm t)
+      start := (Equiv.refl (Fin 2)).symm ⁻¹' Example.eventuallyZeroNa.start
+      accept := (Equiv.refl (Fin 2)).symm ⁻¹' Example.eventuallyZeroNa.accept
+    } : NA.Buchi (Fin 2) _) := by
   rw [NA.Buchi.language_eq_iff_lasso]
   intro u v hv
-  rw [NA.Buchi.reindex_language_eq]
+  rfl
 
 /-! ### Michel's factorial lower bound & tight pincer witnesses -/
 

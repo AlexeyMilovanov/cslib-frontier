@@ -23,6 +23,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Per-Slab Permutation Loop and Naive Slab-1 Fallback for `[Chan2008]` Zero-Weight Triangle

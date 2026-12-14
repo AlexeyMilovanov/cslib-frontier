@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 import Mathlib.Algebra.GCDMonoid.Nat
+import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.RingTheory.Coprime.Lemmas
 
 /-!

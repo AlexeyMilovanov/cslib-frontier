@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width
+import Mathlib.Tactic.FinCases
 
 /-!
 # Mapping a rope on the word RAM

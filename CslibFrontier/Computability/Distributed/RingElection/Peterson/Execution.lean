@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Distributed.RingElection.Peterson.Phas
 import CslibFrontier.Foundations.Data.Fin.OfNat
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Semantics.LTS.Terminal
+import Mathlib.Data.Fintype.Card
 
 /-!
 # Canonical Wave Execution and Main Correctness / Message Bounds

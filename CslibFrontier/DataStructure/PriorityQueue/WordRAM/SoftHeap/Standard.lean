@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Data.List.Forall2
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!

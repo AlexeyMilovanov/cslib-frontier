@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Circuits for transient depths

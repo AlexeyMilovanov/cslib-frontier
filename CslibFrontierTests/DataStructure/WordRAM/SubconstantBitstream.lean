@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete and Native Word-RAM Tests for `Bitstream`

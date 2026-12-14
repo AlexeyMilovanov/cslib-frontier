@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Probability.BitString.LinearHash
 public import Mathlib.Algebra.Order.Floor.Div
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Parity
 import CslibFrontier.Computability.Circuit.Boolean.Rectifier
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis

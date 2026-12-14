@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.Languages.StarFree
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Logics.SecondOrder.WordMSO.FirstOrder
 public import CslibFrontier.Logics.SecondOrder.WordMSO.McNaughtonPapert
+import Cslib.Computability.Automata.DA.ToNA
+import Cslib.Computability.Automata.EpsilonNA.ToNA
+import Cslib.Computability.Languages.Language
 import CslibFrontier.Foundations.Data.List.Extract
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.FinIndex

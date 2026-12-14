@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.TreiberStack
+import Mathlib.Data.Fintype.EquivFin
 
 /-! Herlihy–Wing linearizability, the non-blocking progress hierarchy, and Treiber's lock-free `CAS`
 stack (checked as a `module` client with ordinary imports):

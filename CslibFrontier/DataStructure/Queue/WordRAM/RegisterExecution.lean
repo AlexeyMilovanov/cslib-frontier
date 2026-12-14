@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterProgram
+import Mathlib.Tactic.FinCases
 
 /-!
 # Paid initialization and execution of the resident queue

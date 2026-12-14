@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Automata.Omega.LAR
 import CslibFrontier.Computability.Automata.Omega.PitermanDeterminization
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Complementation of Parity, Rabin, and Muller Infinite-Tree Automata

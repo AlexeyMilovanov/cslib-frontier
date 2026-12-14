@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Automata.DA.ToNA
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import Mathlib.Data.Finset.Basic

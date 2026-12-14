@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.SharedMemory.Basic
 public import Mathlib.Algebra.Group.Defs
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Core levels (`1`, `≤ 2` obstruction, and `∞`) of Herlihy's consensus hierarchy

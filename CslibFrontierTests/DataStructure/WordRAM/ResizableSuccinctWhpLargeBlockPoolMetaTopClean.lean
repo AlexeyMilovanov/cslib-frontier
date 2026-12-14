@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontierTests.DataStructure.ResizableSuccinctWhpBlockPool
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 
 /- Tests for `LargeBlockPoolMetaProg.OwnerOf` and `LargeBlockPoolMetaProg.TopClean`. -/

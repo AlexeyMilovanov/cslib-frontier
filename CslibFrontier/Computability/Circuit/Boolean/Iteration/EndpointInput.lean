@@ -24,6 +24,7 @@ import CslibFrontier.Probability.KWiseIndependent.Minwise
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Synthesis
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Endpoint-checkpoint circuits for fixed and binary-input powers

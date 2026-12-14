@@ -13,6 +13,7 @@ public import Cslib.Computability.Automata.DA.Basic
 public import Mathlib.Computability.MyhillNerode
 
 import Cslib.Computability.Languages.RegularLanguage
+import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.Set.Finite.List
 
 /-!

@@ -20,6 +20,7 @@ import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Adversary
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Powerset
 import Mathlib.SetTheory.Cardinal.Order

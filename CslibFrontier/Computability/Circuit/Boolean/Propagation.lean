@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Propagation
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import Cslib.Computability.Circuit.Simulation
+public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Ring
 

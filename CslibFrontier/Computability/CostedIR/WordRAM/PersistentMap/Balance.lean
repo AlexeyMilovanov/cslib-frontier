@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.AVLTree.Side
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.Width
+import Mathlib.Tactic.FinCases
 
 /-!
 # AVL rebalancing, search-path zippers, and `O(1)` Word-RAM rebalancing for `CostedIR`

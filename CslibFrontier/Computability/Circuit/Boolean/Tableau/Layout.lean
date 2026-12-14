@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Feature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.NormNum
 
 /-!
 # Block and wire layout of the uniform tableau circuit

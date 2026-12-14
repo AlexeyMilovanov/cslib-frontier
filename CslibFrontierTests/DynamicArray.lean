@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.DataStructure.DynamicArray.WordRAM.Basic
+import Mathlib.Tactic.FinCases
 
 /-!
 # Doubling-array execution tests

@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Spec
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Order.SuccPred.Nat
 
 /-!
 # Second smallest by a balanced knockout tournament

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Computability.Circuit.Iteration
 public import CslibFrontier.Foundations.Data.BitString.BitVec
 public import Init.Data.BitVec.Bitblast
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Word arithmetic over the De Morgan basis

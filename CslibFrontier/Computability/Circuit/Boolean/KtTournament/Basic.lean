@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import Cslib.Computability.Circuit.Boolean.Basic
+public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Card

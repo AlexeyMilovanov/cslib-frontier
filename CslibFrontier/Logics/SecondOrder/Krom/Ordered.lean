@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.SecondOrder.Krom.TransitiveClosure
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Krom
 public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
+import Mathlib.Tactic.FinCases
 
 /-!
 # SO∃-Krom definability of ordered queries

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.ContextFreeGrammar
 public import Mathlib.Computability.DFA
 public import Mathlib.Data.Finset.Union
+import Cslib.Computability.Automata.EpsilonNA.ToNA
 import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 

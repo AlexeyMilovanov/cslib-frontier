@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterTransfer
 public import CslibFrontier.Computability.WordRAM.Realization.Backend
+import Mathlib.Tactic.FinCases
 
 /-!
 One standard-basis body serves all prepared transfer inputs below. Argument installation is

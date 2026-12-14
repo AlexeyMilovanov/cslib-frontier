@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.CountingLoop
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Word-RAM Fenwick Trees (Binary Indexed Trees)

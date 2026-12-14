@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Bound
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Offset
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Pivot
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Quotient

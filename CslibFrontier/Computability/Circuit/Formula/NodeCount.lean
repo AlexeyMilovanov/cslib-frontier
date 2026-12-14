@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Formula
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # The number of nodes of a formula

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Word
 import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Foundations.Data.Nat.Div
 public import Mathlib.Data.Nat.ModEq
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Tactic.Synthesis
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.Basic
 import Mathlib.Data.Fintype.Pigeonhole
+import Mathlib.Data.Set.Finite.Basic
 
 /-!
 # Progress Hierarchy, Bounded-Shared-Change Lock-Freedom, and Atomic Increment

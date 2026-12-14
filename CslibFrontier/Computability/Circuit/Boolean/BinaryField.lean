@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Probability.HashFamily.Polynomial
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!

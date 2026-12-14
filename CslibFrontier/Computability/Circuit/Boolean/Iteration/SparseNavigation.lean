@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterChart
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.VisitScheduleCircuits
 
 import Mathlib.Tactic.Linarith
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Sparse-counter reachability, first hitting times, and visit schedules

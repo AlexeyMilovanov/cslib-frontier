@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Foundations.Data.BitString.Convolution
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Foundations.Combinatorics.Additive.SumsetCover
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets

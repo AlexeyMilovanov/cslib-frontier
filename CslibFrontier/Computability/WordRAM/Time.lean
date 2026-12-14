@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Defs
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import Mathlib.Analysis.Asymptotics.Basic
 
 /-!
 # Time-bounded decision on the word RAM

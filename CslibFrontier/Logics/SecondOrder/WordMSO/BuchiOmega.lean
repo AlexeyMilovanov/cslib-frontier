@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Logics.SecondOrder.WordMSO.OfRegular
+import Cslib.Computability.Languages.Congruences.BuchiCongruence
 import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 

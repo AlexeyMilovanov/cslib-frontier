@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
+import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!

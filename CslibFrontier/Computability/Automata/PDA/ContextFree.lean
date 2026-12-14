@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Automata.PDA.Basic
 public import Mathlib.Computability.ContextFreeGrammar
 import CslibFrontier.Computability.Automata.MPDA.Underapprox
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+import Mathlib.Data.List.ReduceOption
 
 /-!
 # Equivalence of context-free grammars and pushdown automata

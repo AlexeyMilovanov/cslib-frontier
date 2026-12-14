@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invaria
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 

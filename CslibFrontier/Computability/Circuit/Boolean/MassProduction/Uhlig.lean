@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import Cslib.Computability.Circuit.Boolean.Lupanov
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity.Composition

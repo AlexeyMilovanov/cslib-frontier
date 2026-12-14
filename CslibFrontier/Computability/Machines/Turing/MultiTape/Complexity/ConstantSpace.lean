@@ -14,6 +14,7 @@ public import Mathlib.Computability.DFA
 import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Constant-space multi-tape Turing machines and regular languages

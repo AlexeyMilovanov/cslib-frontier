@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.CostedIR.WordRAM.Repr
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests of `CostedIR.WordRAM.{Arena,Repr}` through their public interfaces

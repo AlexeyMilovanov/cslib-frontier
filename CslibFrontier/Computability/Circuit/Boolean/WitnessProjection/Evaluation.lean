@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Program
 public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Foundations.Data.BitString.Sign
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Iteration

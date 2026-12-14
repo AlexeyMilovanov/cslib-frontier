@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 public import Cslib.Computability.Circuit.Boolean.Complexity
+public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 
 /-!

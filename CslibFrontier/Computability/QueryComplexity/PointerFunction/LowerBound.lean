@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction.Grid
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Deterministic Query Lower Bound for the Pointer Function

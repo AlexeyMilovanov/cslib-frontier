@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulati
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.PointerMachine.SymbolicExec
 import Mathlib.Data.List.Sort
+import Mathlib.Tactic.FinCases
 
 /-!
 # Natural merge sort on the pointer machine

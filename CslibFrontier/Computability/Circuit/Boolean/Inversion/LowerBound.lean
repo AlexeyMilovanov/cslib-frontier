@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
 public import Cslib.Computability.Circuit.Simulation
+public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Monotone.Basic
 

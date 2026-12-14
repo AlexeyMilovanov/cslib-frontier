@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
+import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!
 # Sparse and unary languages have circuits of polynomial size
