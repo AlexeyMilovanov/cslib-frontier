@@ -16182,6 +16182,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWi
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearch
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong
+public import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystemSmoothing
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 public import CslibFrontier.MachineLearning.OnlineLearning.FTRL
 public import CslibFrontier.Computability.PCP.Encoded.ThreeSAT
