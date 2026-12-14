@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security
+import CslibFrontier.Crypto.Computational.ShamirIBS.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -371,5 +372,62 @@ theorem not_eufIdCma_rsa35 : ¬ EUFIDCMA (fun _ => PMF.pure desc35) (fun _ => 2)
       simp [Game.succProbability]
   simp_rw [hone] at hneg
   exact not_negligible_const one_ne_zero hneg
+
+private theorem shamirConcreteError_lt_one_sample :
+    shamirConcreteError 1 7 15 ((2 ^ 11 : ℝ≥0)⁻¹) < 1 := by
+  refine shamirConcreteError_lt_one (by decide) (by decide) ?_
+  norm_num
+
+private theorem not_eufIdCma_rsa35_zeroQueryOne :
+    ¬ EUFIDCMA (fun _ => PMF.pure desc35) (fun _ => 2) :=
+  not_eufIdCma_of_bounded_totient (fun _ => 2) 24
+    (Filter.Eventually.of_forall fun _ desc hdesc => by
+      simp only [PMF.mem_support_pure_iff] at hdesc
+      subst hdesc
+      decide).frequently
+
+private theorem not_eufIdCma_bertrand_const_challenge :
+    ¬ EUFIDCMA bertrandRSAGen (fun _ => 2) :=
+  not_eufIdCma_of_not_negligible_challenge (fun _ => 2) (by
+    simpa using not_negligible_const (show (1 / 2 ^ 2 : ℝ≥0) ≠ 0 by norm_num))
+
+private def desc35e1 : RSADesc where
+  p := 5
+  q := 7
+  e := 1
+  d := 1
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+private theorem not_eufIdCma_rsa35_e1 :
+    ¬ EUFIDCMA (fun _ => PMF.pure desc35e1) (fun _ => 2) :=
+  not_eufIdCma_of_e_eq_one (fun _ => 2)
+    (Filter.Eventually.of_forall fun _ desc hdesc => by
+      simp only [PMF.mem_support_pure_iff] at hdesc
+      subst hdesc
+      rfl).frequently
+
+private example {εRSA : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hrsa : Game.SuccWithin (rsaInversionGame bertrandRSAGen) WithinRSAInversionControl εRSA)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => εRSA n b) :
+    EUFIDCMA bertrandRSAGen id :=
+  shamirIBSEufIdCma_of_rsaControlWithin hrsa hneg (by fun_prop)
+    (by simpa using negligible_const_div_two_pow 1)
+    ⟨fun n => 5 * n + 13, by fun_prop, Filter.Eventually.of_forall fun n desc hdesc => by
+      simp only [bertrandRSAGen, PMF.mem_support_pure_iff] at hdesc
+      subst hdesc
+      exact bertrandRSADesc_pubKey_len n⟩
+    (Filter.Eventually.of_forall fun n desc hdesc => by
+      simp only [bertrandRSAGen, PMF.mem_support_pure_iff] at hdesc
+      subst hdesc
+      exact bertrandRSADesc_size n)
+    (Filter.Eventually.of_forall fun n desc hdesc => by
+      simp only [bertrandRSAGen, PMF.mem_support_pure_iff] at hdesc
+      subst hdesc
+      exact bertrandRSADesc_minFac n)
 
 end CslibFrontierTests.Crypto.ShamirIBSSecurity
