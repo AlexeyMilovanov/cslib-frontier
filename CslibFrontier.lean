@@ -1762,6 +1762,7 @@ public import CslibFrontier.Crypto.Protocols.ProxySignature.Word
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.FiniteDomain
 public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPadding
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
 public import CslibFrontier.Foundations.Probability.SpectralPayment
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
@@ -3799,6 +3800,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Gro
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation.FiniteBound
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.PartitionEval
+public import CslibFrontier.Computability.WordRAM.ClearExact
 public import CslibFrontier.Probability.KLocality.ColumnCounts
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetCyclic
 public import CslibFrontier.Computability.DecisionTree.InnerProduct
