@@ -118,6 +118,9 @@ under `#11037`.
   `Cslib.Distributed.Byzantine.GradedVSS.gradedVSS_verifiability`: static-fault intermediate steps
   toward Claim T2-3, Claim T2-4, and Definition 13(3) / Theorem 2 (pp. 897, 900, 902–905;
   `#11037`).
+* `Cslib.Distributed.Byzantine.GradedVSS.exists_gradedSV_secret_shift`: deterministic secret-shift
+  invariance of `F`'s Step-2 shares and `gradedSVAdvView`, reused by `gradedSVAdvView_dist_eq` and
+  concurrent `GradedSV` composition in `ObliviousCommonCoin`.
 * `Cslib.Distributed.Byzantine.GradedVSS.gradedSVAdvView_dist_eq`,
   `Cslib.Distributed.Byzantine.GradedVSS.gradedSV_unpredictability`: static-fault intermediate
   steps toward Definition 13(4)/(4') and Theorem 2 Unpredictability (Claims T2-5–T2-7, pp. 897,
@@ -1186,6 +1189,42 @@ private theorem gradedSVAdvView_eq_of_shares_eq {t : ℕ} (h3t : 3 * t < Fintype
   · simp [gradedSVAdvView, step9RecoverableHonest, step8Inbox,
       honestDealer_step8_false h3t α hF hd]
 
+/-- Deterministic secret-shift invariance for a single honest-dealer `GradedSV` execution: for any
+shift `δ : K`, there exists non-secret polynomial randomness `rΔ : BivarRandomness K t` (depending
+only on `α`, `F`, and `δ`) such that shifting `(s, r) ↦ (s + δ, r + rΔ)` leaves every faulty party
+`b ∈ F`'s Step-2 row and column shares unchanged and preserves `gradedSVAdvView` for every honest
+dealer `dealer ∉ F` and every Byzantine table `byz : GradedSVByz P K t`. -/
+theorem exists_gradedSV_secret_shift {t : ℕ} (h3t : 3 * t < Fintype.card P)
+    (α : P ↪ K) (hα₀ : ∀ i : P, α i ≠ 0) {F : Finset P} (hF : F.card ≤ t) (δ : K) :
+    ∃ rΔ : BivarRandomness K t,
+      ∀ (s : K) (r : BivarRandomness K t),
+        (∀ b ∈ F,
+          (BivarPoly.ofSecret (s + δ) (r + rΔ)).rowVec (α b) =
+            (BivarPoly.ofSecret s r).rowVec (α b) ∧
+          (BivarPoly.ofSecret (s + δ) (r + rΔ)).colVec (α b) =
+            (BivarPoly.ofSecret s r).colVec (α b)) ∧
+        ∀ {dealer : P}, dealer ∉ F → ∀ byz : GradedSVByz P K t,
+          gradedSVAdvView α F dealer ⟨BivarPoly.ofSecret (s + δ) (r + rΔ), byz⟩ =
+            gradedSVAdvView α F dealer ⟨BivarPoly.ofSecret s r, byz⟩ := by
+  let Δ : BivarPoly K t := δ • vanishBivar t α F
+  let rΔ : BivarRandomness K t := fun idx => Δ.coeff idx.val.1 idx.val.2
+  have hΔeq : BivarPoly.ofSecret δ rΔ = Δ := by
+    have hΔsec : Δ.secret = δ := by
+      change δ * (vanishBivar t α F).secret = δ
+      rw [secret_vanishBivar t α hα₀ F, mul_one]
+    simpa [← hΔsec] using BivarPoly.ofSecret_self Δ
+  refine ⟨rΔ, fun s r => ?_⟩
+  have hpoly : BivarPoly.ofSecret (s + δ) (r + rΔ) = BivarPoly.ofSecret s r + Δ := by
+    rw [BivarPoly.ofSecret_add, hΔeq]
+  have hrow : ∀ b ∈ F, (BivarPoly.ofSecret (s + δ) (r + rΔ)).rowVec (α b) =
+      (BivarPoly.ofSecret s r).rowVec (α b) := fun b hb => funext fun j => by
+    simp [hpoly, BivarPoly.rowVec_add, Δ, BivarPoly.rowVec_smul, rowVec_vanishBivar α hF hb]
+  have hcol : ∀ b ∈ F, (BivarPoly.ofSecret (s + δ) (r + rΔ)).colVec (α b) =
+      (BivarPoly.ofSecret s r).colVec (α b) := fun b hb => funext fun i => by
+    simp [hpoly, BivarPoly.colVec_add, Δ, BivarPoly.colVec_smul, colVec_vanishBivar α hF hb]
+  exact ⟨fun b hb => ⟨hrow b hb, hcol b hb⟩,
+    fun hd byz => gradedSVAdvView_eq_of_shares_eq h3t α hF hd hrow hcol byz⟩
+
 /-- Static-fault intermediate step toward exact view invariance (Definition 13(4') and Theorem 2
 Unpredictability, Claims T2-5–T2-7, [Feldman and Micali][FeldmanMicali1997], pp. 897, 900,
 905–909; adaptive corruption and expected polynomial time remain open under `#11037`): when
@@ -1208,13 +1247,7 @@ theorem gradedSVAdvView_dist_eq [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.car
           let f := BivarPoly.ofSecret s₂ r
           gradedSVAdvView α F dealer
             ⟨f, advByz fun b => ⟨f.rowVec (α b.val), f.colVec (α b.val)⟩⟩) := by
-  let Δ : BivarPoly K t := (s₂ - s₁) • vanishBivar t α F
-  let rΔ : BivarRandomness K t := fun idx => Δ.coeff idx.val.1 idx.val.2
-  have hΔeq : BivarPoly.ofSecret (s₂ - s₁) rΔ = Δ := by
-    have hΔsec : Δ.secret = s₂ - s₁ := by
-      change (s₂ - s₁) * (vanishBivar t α F).secret = s₂ - s₁
-      rw [secret_vanishBivar t α hα₀ F, mul_one]
-    simpa [← hΔsec] using BivarPoly.ofSecret_self Δ
+  obtain ⟨rΔ, hrΔ⟩ := exists_gradedSV_secret_shift h3t α hα₀ hF (s₂ - s₁)
   have hshift :
       (fun r =>
         let f := BivarPoly.ofSecret s₂ (r + rΔ)
@@ -1224,22 +1257,18 @@ theorem gradedSVAdvView_dist_eq [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.car
         let f := BivarPoly.ofSecret s₁ r
         gradedSVAdvView α F dealer
           ⟨f, advByz fun b => ⟨f.rowVec (α b.val), f.colVec (α b.val)⟩⟩) := funext fun r => by
-    have hpoly : BivarPoly.ofSecret s₂ (r + rΔ) = BivarPoly.ofSecret s₁ r + Δ := by
-      conv_lhs => rw [(add_sub_cancel s₁ s₂).symm, BivarPoly.ofSecret_add, hΔeq]
-    have hrow : ∀ b ∈ F, (BivarPoly.ofSecret s₂ (r + rΔ)).rowVec (α b) =
-        (BivarPoly.ofSecret s₁ r).rowVec (α b) := fun b hb => funext fun j => by
-      simp [hpoly, BivarPoly.rowVec_add, Δ, BivarPoly.rowVec_smul, rowVec_vanishBivar α hF hb]
-    have hcol : ∀ b ∈ F, (BivarPoly.ofSecret s₂ (r + rΔ)).colVec (α b) =
-        (BivarPoly.ofSecret s₁ r).colVec (α b) := fun b hb => funext fun i => by
-      simp [hpoly, BivarPoly.colVec_add, Δ, BivarPoly.colVec_smul, colVec_vanishBivar α hF hb]
+    obtain ⟨hrc, hview⟩ := hrΔ s₁ r
     have hshares : (fun b : F =>
-          SharePair.mk ((BivarPoly.ofSecret s₂ (r + rΔ)).rowVec (α b.val))
-            ((BivarPoly.ofSecret s₂ (r + rΔ)).colVec (α b.val))) =
+          SharePair.mk ((BivarPoly.ofSecret (s₁ + (s₂ - s₁)) (r + rΔ)).rowVec (α b.val))
+            ((BivarPoly.ofSecret (s₁ + (s₂ - s₁)) (r + rΔ)).colVec (α b.val))) =
         (fun b : F =>
           SharePair.mk ((BivarPoly.ofSecret s₁ r).rowVec (α b.val))
             ((BivarPoly.ofSecret s₁ r).colVec (α b.val))) :=
-      funext fun b => SharePair.ext (hrow b.val b.property) (hcol b.val b.property)
-    simpa only [hshares] using gradedSVAdvView_eq_of_shares_eq h3t α hF hd hrow hcol _
+      funext fun b => SharePair.ext (hrc b.val b.property).1 (hrc b.val b.property).2
+    have hstep := hview hd (advByz fun b => ⟨(BivarPoly.ofSecret s₁ r).rowVec (α b.val),
+      (BivarPoly.ofSecret s₁ r).colVec (α b.val)⟩)
+    rw [add_sub_cancel] at hshares hstep
+    simpa only [hshares] using hstep
   rw [← hshift]
   relabel_uniform (Equiv.addRight rΔ)
 
