@@ -45,6 +45,7 @@ Lemma 9.1].
 
 ## Main results
 
+* `SupplierValue.convexOn_val_affine` gives convexity along affine changes in the biases.
 * `SupplierValue.rank_nonneg` and `SupplierValue.rank_le` bound the threshold rank.
 * `SupplierValue.rank_mono` and `SupplierValue.rank_map` give monotonicity and invariance.
 
@@ -224,6 +225,25 @@ theorem val_add_redundant (A : σ → Submodule K E) (lab : σ → Y × ℝ) (hA
   exact V.val_add_redundant_list A lab hA (fun _ : PUnit.{v+1} => W)
     (fun _ => (y, θ)) (fun _ => θ') (fun _ => hθ) (fun _ => hW)
 
+/-- The value is convex along affine families of biases with fixed sites. -/
+theorem convexOn_val_affine
+    (A : τ → Submodule K E) (hA : ⨆ s, A s = ⊤)
+    (labf : ℝ → τ → Y × ℝ) (ys : τ → Y) (b v : τ → ℝ)
+    (h : ∀ x s, labf x s = (ys s, b s + x * v s)) :
+    ConvexOn ℝ univ fun x => V.val A (labf x) := by
+  refine ⟨convex_univ, fun x _ x' _ a a' ha ha' haa' => ?_⟩
+  have hc := V.val_convex A (labf x) (labf x') hA a' ha' (by linarith)
+  have hlab : (fun s => (C.geo (labf x s).1 (labf x' s).1 a', (1 - a') * (labf x s).2 +
+      a' * (labf x' s).2)) = labf (a • x + a' • x') := by
+    funext s
+    rw [h, h, h]
+    simp only [C.geo_self, smul_eq_mul]
+    ext <;> simp only
+    rw [show a = 1 - a' by linarith]
+    ring
+  rw [hlab, show 1 - a' = a by linarith] at hc
+  simpa [smul_eq_mul] using hc
+
 /-! ### The root supplier -/
 
 /-- The value `λ_L(s)` of the list with the root supplier `(E, 0, s)` adjoined. -/
@@ -242,27 +262,12 @@ theorem iSup_root (A : σ → Submodule K E) :
 
 variable (A : σ → Submodule K E) (lab : σ → Y × ℝ)
 
-theorem convexOn_rootVal : ConvexOn ℝ univ (V.rootVal A lab) := by
-  refine ⟨convex_univ, fun x _ y _ a b ha hb hab => ?_⟩
-  have h := V.val_convex (Sum.elim A fun _ : PUnit.{v+1} => (⊤ : Submodule K E))
-    (Sum.elim lab fun _ => (C.tip, x)) (Sum.elim lab fun _ => (C.tip, y)) (iSup_root A) b hb
-    (by linarith)
-  have hlab : (fun s : σ ⊕ PUnit.{v+1} => (C.geo ((Sum.elim lab fun _ => (C.tip, x)) s).1
-      ((Sum.elim lab fun _ => (C.tip, y)) s).1 b,
-        (1 - b) * ((Sum.elim lab fun _ => (C.tip, x)) s).2 +
-        b * ((Sum.elim lab fun _ => (C.tip, y)) s).2)) =
-      Sum.elim lab fun _ => (C.tip, a • x + b • y) := by
-    funext s
-    rcases s with s | s
-    · simp only [Sum.elim_inl, C.geo_self]
-      ext <;> simp only
-      ring
-    · simp only [Sum.elim_inr, C.geo_self, smul_eq_mul]
-      ext <;> simp only
-      rw [← hab]
-      ring
-  rw [hlab, show 1 - b = a by linarith] at h
-  simpa [rootVal, smul_eq_mul] using h
+theorem convexOn_rootVal : ConvexOn ℝ univ (V.rootVal A lab) :=
+  V.convexOn_val_affine _ (iSup_root A) _
+    (Sum.elim (fun s => (lab s).1) fun _ => C.tip)
+    (Sum.elim (fun s => (lab s).2) fun _ => 0)
+    (Sum.elim (fun _ => 0) fun _ => 1) fun x s => by
+      cases s <;> simp
 
 theorem rootVal_mono : Monotone (V.rootVal A lab) := fun s s' hss' =>
   V.val_mono_bias _ _ _ (iSup_root A) fun x => by
@@ -331,24 +336,14 @@ private theorem val_root_root {h : ℝ} (hh : 0 ≤ h) :
     (le_iSup₂_of_le (Sum.inr PUnit.unit) rfl le_rfl)
   rw [← this, val_swap]
 
-omit [Fintype σ] in
-/-- Comparing right derivatives through slopes. -/
-private theorem rightDeriv_le_of_slope_le {f g : ℝ → ℝ}
-    (hf : ConvexOn ℝ univ f) (hg : ConvexOn ℝ univ g)
-    (h : ∀ t > 0, f t - f 0 ≤ g t - g 0) :
-    derivWithin f (Ioi 0) 0 ≤ derivWithin g (Ioi 0) 0 := by
-  refine le_of_tendsto_of_tendsto (hf.tendsto_slope_right 0) (hg.tendsto_slope_right 0) ?_
-  filter_upwards [self_mem_nhdsWithin] with t ht
-  simp only [slope_def_field, sub_zero]
-  exact div_le_div_of_nonneg_right (h t ht) (le_of_lt ht)
-
 /-- **The threshold rank is monotone** under adding suppliers and enlarging their subspaces
 [OpenAI2026HamiltonianPermanent, Lemma 9.1]. -/
 theorem rank_mono {σ' : Type v} [Fintype σ'] (A' : σ' → Submodule K E) (lab' : σ' → Y × ℝ)
     (h : ∀ ℓ, labSum A lab ℓ ≤ labSum A' lab' ℓ) : V.rank A lab ≤ V.rank A' lab' := by
   rw [rank, rank, sub_le_sub_iff_left]
-  refine rightDeriv_le_of_slope_le (V.convexOn_rootVal A' lab') (V.convexOn_rootVal A lab)
+  refine (V.convexOn_rootVal A' lab').rightDeriv_le_of_slope_le (V.convexOn_rootVal A lab) 0
     fun t ht => ?_
+  simp only [zero_add]
   rw [← V.val_root_root A lab ht.le, ← V.val_root_root A' lab' ht.le]
   refine V.val_submod _ _ _ _ _ _ (iSup_root A) fun ℓ => ?_
   rw [labSum_sumElim, labSum_sumElim]

@@ -22,6 +22,8 @@ derivative `f'₋ x = derivWithin f (Iio x) x`.
 
 * `ConvexOn.tendsto_slope_right`: secant slopes with left endpoint `x` converge to `f'₊ x` as the
   right endpoint approaches `x`.
+* `ConvexOn.rightDeriv_le_of_slope_le` compares right derivatives by comparing the
+  increments from a common base point.
 * `ConvexOn.countable_kinks`: the *kinks* `{x | f'₋ x < f'₊ x}` form a countable set.
 * `ConvexOn.tendsto_rightDeriv_right`: the right derivative is right-continuous.
 * `ConvexOn.tendsto_rightDeriv_of_tendsto`: if convex functions converge pointwise to `f`, their
@@ -68,6 +70,18 @@ theorem tendsto_slope_right (x : ℝ) :
     Tendsto (slope f x) (𝓝[>] x) (𝓝 (derivWithin f (Ioi x) x)) :=
   (hasDerivWithinAt_iff_tendsto_slope' self_notMem_Ioi).mp
     (hf.hasDerivWithinAt_rightDeriv_of_mem_interior (by simp))
+
+/-- If every positive increment of `f` from `x` is at most the corresponding increment
+of `g`, then the same holds for their right derivatives at `x`. -/
+theorem rightDeriv_le_of_slope_le {g : ℝ → ℝ} (hg : ConvexOn ℝ univ g) (x : ℝ)
+    (h : ∀ t > 0, f (x + t) - f x ≤ g (x + t) - g x) :
+    derivWithin f (Ioi x) x ≤ derivWithin g (Ioi x) x := by
+  refine le_of_tendsto_of_tendsto (hf.tendsto_slope_right x) (hg.tendsto_slope_right x) ?_
+  filter_upwards [self_mem_nhdsWithin] with y hy
+  have hpos : 0 < y - x := sub_pos.mpr hy
+  simp only [slope_def_field]
+  apply div_le_div_of_nonneg_right _ hpos.le
+  simpa using h _ hpos
 
 private theorem tendsto_slope_left (x : ℝ) :
     Tendsto (slope f x) (𝓝[<] x) (𝓝 (derivWithin f (Iio x) x)) :=

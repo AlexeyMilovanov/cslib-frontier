@@ -12804,6 +12804,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Foundations.GroupTheory.SL2FpWeilRep
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Syntax
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmod
 public import CslibFrontier.Logics.Propositional.LinearEquationalCalculus.Interpolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Nondeterministic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCrossoverLayoutChecks
