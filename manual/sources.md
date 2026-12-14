@@ -2013,6 +2013,14 @@ I. Linear Operators Preserving Stability."
 *Inventiones Mathematicae* 177(3), 541–569, 2009 (bibliography key `BorceaBranden2009`). https://doi.org/10.1007/s00222-009-0189-3 ; arXiv:0809.0401, https://arxiv.org/abs/0809.0401 . Checked firsthand on 2026-12-07 UTC against `arXiv:0809.0401` (27 pp., SHA-256 `68fabaa5d6ca58be9091bbba281b78b28788b3de8f952ab43d75351c41bf9672`): Section 1.1 Theorems 1.1–1.4 (pp. 4–6, characterization of linear operators preserving multivariate stability) and Section 1.2 Lemmas 1.5–1.8 (pp. 6–7, fundamental properties of real and complex stable polynomials).
 Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) alongside [borceabranden2008](#borceabranden2008) and [gurvits2008](#gurvits2008).
 
+<a id="borgsbrautbarchayeslucier2016"></a>
+## borgsbrautbarchayeslucier2016
+
+Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
+*Maximizing Social Influence in Nearly Optimal Time*. arXiv:1212.0884v5, 22 June 2016 (bibliography key `BorgsBrautbarChayesLucier2016`).
+Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5#page=7) (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`), §2 (pp. 4–5, independent live edges and a uniform vertex) and §3 (p. 6, Algorithm 1 and Observation 3.2).
+[ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
+
 <a id="borodin1977"></a>
 ## borodin1977
 

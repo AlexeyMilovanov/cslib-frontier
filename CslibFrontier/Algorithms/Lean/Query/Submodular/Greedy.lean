@@ -126,17 +126,11 @@ private theorem length_filter_notMem_eq_sub
 private theorem length_sub_card_submodularGreedyStep
     (f : Finset α → β) {u : List α} (hu : u.Nodup) {S : Finset α} (hS : S ⊆ u.toFinset) :
     u.length - (submodularGreedyStep f u S).card = u.length - S.card - 1 := by
-  unfold submodularGreedyStep
-  cases hfilt : u.filter (· ∉ S) with
-  | nil =>
-    dsimp only
-    have hzero := length_filter_notMem_eq_sub hu hS
-    rw [hfilt, List.length_nil] at hzero; omega
-  | cons c₀ cs =>
-    have hmem : (scanCandidates f S c₀ (f (insert c₀ S)) cs).1 ∈ u.filter (· ∉ S) :=
-      hfilt ▸ scanCandidates_fst_mem f S c₀ (f (insert c₀ S)) cs
-    dsimp only
-    rw [Finset.card_insert_of_notMem (of_decide_eq_true (List.mem_filter.mp hmem).2)]; omega
+  rcases submodularGreedyStep_eq_or f u S with ⟨hall, heq⟩ | ⟨x, -, hx, heq⟩
+  · have h : S = u.toFinset :=
+      Finset.Subset.antisymm hS fun x hx => hall x (List.mem_toFinset.mp hx)
+    rw [heq, h, List.toFinset_card_of_nodup hu, Nat.sub_self, Nat.zero_sub]
+  · rw [heq, Finset.card_insert_of_notMem hx, Nat.sub_sub]
 
 private theorem countQueries_submodularGreedyLoopM_eq
     (oracle : {ι : Type} → ValueQuery α β ι → ι)

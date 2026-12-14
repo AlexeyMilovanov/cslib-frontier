@@ -133,7 +133,7 @@ theorem monotone_liveReachable {V : Type*} [DecidableEq V] [Fintype V] (H : Digr
 /-- Realized live-edge graph probability
 `∏_{(u, v)} p_{uv}^{[H.Adj u v]} (1 - p_{uv})^{[¬ H.Adj u v]}` under independent edge coin flips
 ([Kleinberg2007], Section 24.4, p. 625). -/
-noncomputable def liveGraphWeight {V : Type*} [Fintype V] {G : Digraph V}
+@[expose] noncomputable def liveGraphWeight {V : Type*} [Fintype V] {G : Digraph V}
     (IC : IndependentCascadeModel G) (H : Digraph V) : ℝ :=
   open scoped Classical in
   ∏ e : V × V, if H.Adj e.1 e.2 then IC.edgeProb e.1 e.2 else 1 - IC.edgeProb e.1 e.2
@@ -146,7 +146,8 @@ theorem liveGraphWeight_nonneg {V : Type*} [Fintype V] {G : Digraph V}
   split_ifs
   exacts [IC.edgeProb_nonneg e.1 e.2, sub_nonneg.mpr (IC.edgeProb_le_one e.1 e.2)]
 
-private theorem liveGraphWeight_eq_zero_of_not_le {V : Type*} [Fintype V] {G : Digraph V}
+/-- A realization containing an edge outside the original graph has zero mass. -/
+theorem liveGraphWeight_eq_zero_of_not_le {V : Type*} [Fintype V] {G : Digraph V}
     (IC : IndependentCascadeModel G) {H : Digraph V} (hnot : ¬ H ≤ G) :
     liveGraphWeight IC H = 0 := by
   classical
@@ -229,6 +230,10 @@ private theorem sum_liveGraphWeight_eq_measure (P : Digraph V → Prop) [Decidab
     Finset.mem_univ, true_and] using
     sum_measureReal_preimage_singleton (μ := Measure.pi (edgeLaw IC))
       (Finset.univ.filter P) (f := graphOfEdges) (fun _ _ => (Set.toFinite _).measurableSet)
+
+/-- The independent edge probabilities give total mass one over all live-edge graphs. -/
+@[simp] theorem sum_liveGraphWeight : ∑ H : Digraph V, liveGraphWeight IC H = 1 := by
+  simpa using IC.sum_liveGraphWeight_eq_measure (fun _ => True)
 
 open scoped Classical in
 private theorem liveGraphWeight_factor (F inE outE : Finset (V × V)) (P : Digraph V → Prop)
@@ -330,8 +335,8 @@ theorem activeSetProb_eq_sum_liveGraphWeight
               else liveGraphWeight_eq_zero_of_not_le IC hHG
         rw [hdrop, liveGraphWeight_factor IC Finset.univ ∅ outEdges (fun _ => True)
           (Finset.empty_subset _) (Finset.subset_univ _) (Finset.disjoint_empty_left _)
-          (fun _ _ _ => Iff.rfl), sum_liveGraphWeight_eq_measure]
-        simp only [Finset.prod_empty, one_mul, Set.ofPred_true, probReal_univ, mul_one]
+          (fun _ _ _ => Iff.rfl), Finset.filter_true, IC.sum_liveGraphWeight]
+        simp only [Finset.prod_empty, one_mul, mul_one]
         rw [Finset.prod_biUnion]
         · exact Finset.prod_congr rfl fun w _ =>
             (Finset.prod_map _ _ _).trans (IC.survivalProb_toCascadeModel w (tried w)).symm

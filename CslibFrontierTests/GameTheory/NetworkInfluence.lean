@@ -8,8 +8,10 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
+import CslibFrontier.GameTheory.Network.ReverseReachability
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Tests for Network Influence Models and Influence Submodularity
@@ -37,6 +39,8 @@ pp. 618–627):
 5. **Nonprogressive Oscillation vs Time-Layered DAG (`swapDigraph`)**: 2-cycle `0 ↔ 1` where seed
    `{0}` oscillates `{0} ↦ {1} ↦ {0}` across steps `0, 1, 2`, matching progressive activation on
    `timeLayeredDigraph swapDigraph 2` slice by slice with submodular `nonprogStepInfluence`.
+6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6):
+   singleton hit probabilities on a directed edge and greedy selection with repeated samples.
 -/
 
 public section
@@ -351,5 +355,80 @@ theorem swapThreshold_oscillation_and_layered :
   exact ⟨swapThreshold.nonprogActive_zero θ ({0} : Finset (Fin 2)), hstep1, hstep2,
     swapThreshold.mem_thresholdFinal_toTimeLayered_iff hθ0 ({0} : Finset (Fin 2)),
     swapThreshold.isSubmodular_nonprogStepInfluence isSubmodular_swapThreshold 2 2⟩
+
+/-! ## 6. Reverse reachability on a single arc and coverage with repeated samples -/
+
+private abbrev oneEdge : Digraph Bool :=
+  Digraph.mk' fun u v => !u && v
+
+private noncomputable def oneEdgeIC (p : Set.Icc (0 : ℝ) 1) :
+    IndependentCascadeModel oneEdge where
+  edgeProb u v := if !u && v then p else 0
+  edgeProb_nonneg _ _ := by split <;> simp [p.property.1]
+  edgeProb_le_one _ _ := by split <;> simp [p.property.2]
+  edgeProb_eq_zero_of_not_adj u v h := ite_eq_right_iff.mpr fun huv => (h huv).elim
+
+-- On false → true, the two singleton hit probabilities are (1 + p) / 2 and 1 / 2.
+example (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
+    ((oneEdgeIC p).rrLaw.toOuterMeasure {R | ({s} ∩ R).Nonempty}).toReal =
+      (if s then 1 else 1 + (p : ℝ)) / 2 := by
+  classical
+  have edge (u v) : oneEdge.Adj u v ↔ u = false ∧ v = true := by simp [oneEdge]
+  have hbot : liveReachable ⊥ {s} = {s} := by
+    ext u
+    simp only [mem_liveReachable, Finset.mem_singleton, exists_eq_left]
+    exact Relation.reflTransGen_iff_eq fun _ => id
+  have hedge : liveReachable oneEdge {s} = if s then {true} else Finset.univ := by
+    have : IsTrans Bool oneEdge.Adj := ⟨by decide⟩
+    ext u
+    simp only [mem_liveReachable, Finset.mem_singleton, exists_eq_left,
+      Relation.reflTransGen_eq_reflGen, Relation.reflGen_iff, edge]
+    cases s <;> cases u <;> decide
+  have h := (oneEdgeIC p).influence_eq_card_mul_rr_hit {s}
+  rw [Fintype.card_bool, Nat.cast_ofNat] at h
+  rw [eq_div_iff (by norm_num : (2 : ℝ) ≠ 0), mul_comm, ← h,
+    IndependentCascadeModel.influence_eq_sum_liveGraphWeight,
+    ← Finset.sum_subset (Finset.subset_univ ({oneEdge, ⊥} : Finset (Digraph Bool))) ?_]
+  · have hne : oneEdge ≠ ⊥ := by
+      intro e
+      have he := edge false true
+      simp [e] at he
+    rw [Finset.sum_pair hne, hbot, hedge]
+    cases s <;> norm_num [liveGraphWeight, Fintype.prod_prod_type, Fintype.prod_bool,
+      oneEdgeIC, oneEdge]
+    ring
+  · intro H _ hH
+    rw [liveGraphWeight_eq_zero_of_not_le, zero_mul]
+    intro hle
+    apply hH
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    by_cases he : H.Adj false true
+    · left
+      refine le_antisymm hle fun u v huv => ?_
+      obtain ⟨rfl, rfl⟩ := (edge u v).mp huv
+      exact he
+    · right
+      refine eq_bot_iff.mpr fun u v huv => ?_
+      obtain ⟨rfl, rfl⟩ := (edge u v).mp (hle huv)
+      exact he huv
+
+-- Vertex 0 appears last in the candidate list. It covers three indices, leaving
+-- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
+private def rrSamples : Fin 4 → Finset (Fin 3) := ![{0, 1}, {0}, {0}, {2}]
+
+example :
+    let f := rrCoverage rrSamples
+    let xs : List (Fin 3) := [1, 2, 0]
+    submodularGreedy f xs 1 = {0} ∧ f {0} = 3 ∧
+      marginalGain f {0} 1 = 0 ∧ marginalGain f {0} 2 = 1 ∧
+      submodularGreedy f xs 2 = {0, 2} ∧ f (submodularGreedy f xs 2) = 4 := by
+  intro f xs
+  have hu : xs.eraseDups = [1, 2, 0] := by decide
+  have h : submodularGreedy f xs 1 = {0} ∧ submodularGreedy f xs 2 = {0, 2} := by
+    simp +decide [f, submodularGreedy, submodularGreedyLoop, submodularGreedyStep,
+      scanCandidates, rrCoverage_eq_card_filter, hu]
+  rw [h.1, h.2]
+  simp only [f, rrCoverage_eq_card_filter, marginalGain_rrCoverage]
+  norm_cast
 
 end CslibFrontierTests.GameTheory.NetworkInfluence
