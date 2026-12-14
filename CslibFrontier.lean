@@ -8496,6 +8496,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Tardos.Invariant
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
 public import CslibFrontier.Probability.KWiseIndependent.Moments
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagMetric
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.IncidenceRoute
 public import CslibFrontier.Foundations.Combinatorics.KahnLovasz
 public import CslibFrontier.Crypto.Computational.CramerShoup.Concrete
