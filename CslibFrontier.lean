@@ -6432,6 +6432,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacke
 public import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.MatMap
 public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 public import CslibFrontier.Algorithms.Lean.Submodular.DoubleGreedy
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Layer
 public import CslibFrontier.Probability.PairwiseIndependentHash.Discrepancy
