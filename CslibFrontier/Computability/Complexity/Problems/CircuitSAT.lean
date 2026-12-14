@@ -53,6 +53,8 @@ clause and the conjunction of the finished clauses at fixed offsets from the end
 * `Cslib.Complexity.CircuitSAT.mem_NP`: circuit satisfiability is in `NP`.
 * `Cslib.Complexity.SAT.toCircuit_mem_CircuitSAT_iff`: the circuit of a formula is satisfiable
   exactly when the formula is.
+* `Cslib.Complexity.SAT.size_toCircuit`: the circuit uses three gates per literal occurrence,
+  three per clause, and three constant gates.
 * `Cslib.Complexity.SAT.exists_wordGatePorts`: the same circuit has an injective word-indexed
   port assignment on which satisfying valuations characterize satisfiability of the formula.
 * `Cslib.Complexity.SAT.computableInPolyTime_toCircuit`,
@@ -325,6 +327,14 @@ theorem toCircuit_mem_CircuitSAT_iff (φ : CNF ℕ) : toCircuit φ ∈ CircuitSA
   have hlt := List.idxOf_lt_length_iff.2 hv
   exact (List.getD_ofFn_of_lt _ hlt _).trans (congrArg τ (List.getElem_idxOf hlt))
 
+/-- The circuit uses three gates per literal occurrence, three per clause, and three constants. -/
+theorem size_toCircuit (φ : CNF ℕ) :
+    (toCircuit φ).2.size = 3 * (φ.vars.length + φ.length) + 3 := by
+  have hsteps : (circuitSteps φ).length = φ.vars.length + φ.length := by
+    simp [circuitSteps, List.length_flatMap, CNF.length_vars, List.sum_map_add, List.map_const']
+  rw [← Circuit.length_code_fst, code_toCircuit]
+  exact (length_circuitGates φ).trans (by rw [hsteps])
+
 /-- A CNF formula has a port-assigned Boolean circuit using logarithmically many label bits.
 Its gate equations admit a valuation that sets the designated output to true exactly when the
 formula is satisfiable. The width is chosen from the wire count of `SAT.toCircuit`. -/
@@ -339,15 +349,10 @@ theorem exists_wordGatePorts (φ : CNF ℕ) :
       φ ∈ SAT := by
   dsimp only
   have hn : (toCircuit φ).1 = φ.vars.length := rfl
-  have hsteps : (circuitSteps φ).length = φ.vars.length + φ.length := by
-    simp [circuitSteps, List.length_flatMap, CNF.length_vars, List.sum_map_add, List.map_const']
-  have hsize : (toCircuit φ).2.size = 3 * (φ.vars.length + φ.length) + 3 := by
-    rw [← Circuit.length_code_fst, code_toCircuit]
-    exact (length_circuitGates φ).trans (by rw [hsteps])
   have hroom := Nat.le_pow_clog Nat.one_lt_two
     (5 * (φ.vars.length + (3 * (φ.vars.length + φ.length) + 3)))
   obtain ⟨input, output, gate, supply, h⟩ := (toCircuit φ).2.exists_wordGatePorts interpretation
-    (toCircuit φ).2.fanInAtMost_two (by simpa only [hn, hsize] using hroom)
+    (toCircuit φ).2.fanInAtMost_two (by simpa only [hn, size_toCircuit] using hroom)
   refine ⟨gate, supply, output, ?_⟩
   rw [← toCircuit_mem_CircuitSAT_iff, mem_CircuitSAT]
   exact ⟨fun ⟨val, hv⟩ => ⟨val ∘ input, (h _).mp ⟨val, fun _ => rfl, hv⟩⟩,

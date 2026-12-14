@@ -8,22 +8,29 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.SAT
-public import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
-import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
-import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
+public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
+import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
 
 /-!
 # SAT clauses on the selected wrapped de Bruijn graph
 
-Apply the SAT circuit port assignment, route it on the selected padded clock, and impose the
-gate equations and true-output constraint as successor-supported CNF clauses.
+Compile the SAT circuit's copy-chain gates and wires on the selected padded clock and require
+its output wire to be true. Native runtime certification of this clause compiler and the gap
+reduction remain under #8457.
+
+## Main definitions
+
+* `Cslib.PCP.wrappedDeBruijnSATClauses`: the concrete clause list determined by a CNF input.
 
 ## Main results
 
 * `Cslib.PCP.exists_wrappedDeBruijnCNF_of_SAT`: every CNF has an equisatisfiable clause list
-  on the verifier's selected graph, with a clause bound linear in the label budget times
-  the layer request. This is the semantic placement step for #8457.
+  at the width given by the ceiling logarithm of the port-assignment budget.
+* `Cslib.PCP.satisfiable_wrappedDeBruijnSATClauses_iff`: satisfiability of the concrete
+  compiled clause list is equivalent to satisfiability of the input CNF.
+* `Cslib.PCP.length_wrappedDeBruijnSATClauses_le`: the clause count is linear in the
+  copy-chain label budget times the layer request.
 -/
 
 public section
@@ -74,5 +81,80 @@ theorem exists_wrappedDeBruijnCNF_of_SAT (φ : CNF ℕ) :
   · rintro ⟨val, hout, heqs⟩
     obtain ⟨color, _, htrue⟩ := (hcolor val).mpr ⟨heqs, hout⟩
     exact ⟨color, htrue⟩
+
+/-- The copy-chain label width for the circuit of a SAT formula. -/
+@[expose] def wrappedDeBruijnSATLabelWidth (φ : CNF ℕ) : ℕ :=
+  let c := SAT.toCircuit φ
+  wrappedDeBruijnCopyChainWidth c.1 c.2.program.code.length
+
+/-- Request enough layers for the full square routing segment and the final gate layer. -/
+@[expose] def wrappedDeBruijnSATLayerRequest (φ : CNF ℕ) : ℕ :=
+  (wrappedDeBruijnSATLabelWidth φ + 2) ^ 2 + 2
+
+/-- Compile a CNF through its Boolean circuit and require the circuit's designated output to
+be true on the selected clock's last layer. -/
+def wrappedDeBruijnSATClauses (φ : CNF ℕ) :
+    List (WrappedDeBruijnClause (wrappedDeBruijnSATLabelWidth φ + 1)
+      (wrappedDeBruijnClockOrder (wrappedDeBruijnSATLayerRequest φ))) :=
+  let c := SAT.toCircuit φ
+  wrappedDeBruijnCopyChainClauses c.1 c.2.program.code (c.2.outputs 0).toNat
+    (wrappedDeBruijnClockOrder (wrappedDeBruijnSATLayerRequest φ))
+
+private theorem wrappedDeBruijnSATClock_bounds (φ : CNF ℕ) :
+    let layers := wrappedDeBruijnSATLayerRequest φ
+    layers ≤ wrappedDeBruijnClockOrder layers + 1 ∧
+      wrappedDeBruijnClockOrder layers + 1 < 2 * layers := by
+  intro layers
+  have hmin : 2 ≤ layers := by
+    dsimp only [layers, wrappedDeBruijnSATLayerRequest]
+    omega
+  obtain ⟨_, _, _, _, _, horder, hlo, hhi, _⟩ := wrappedDeBruijnClockTail_spec layers
+  rw [horder, max_eq_left hmin] at hlo hhi
+  exact ⟨hlo, hhi⟩
+
+/-- The selected-clock clause list is satisfiable exactly when the input CNF is satisfiable. -/
+theorem satisfiable_wrappedDeBruijnSATClauses_iff (φ : CNF ℕ) :
+    (wrappedDeBruijnCNFOfClauses (wrappedDeBruijnSATClauses φ)).Satisfiable ↔ φ ∈ SAT := by
+  have hclock := Nat.le_of_succ_le_succ (wrappedDeBruijnSATClock_bounds φ).1
+  exact (satisfiable_wrappedDeBruijnCopyChainClauses_iff (SAT.toCircuit φ).2.program
+    ((SAT.toCircuit φ).2.outputs 0) hclock).trans
+      (mem_CircuitSAT.symm.trans (SAT.toCircuit_mem_CircuitSAT_iff φ))
+
+/-- The concrete clause count is at most eight per vertex plus eight for the output.
+The graph has at most `8 * labels + 4` words per layer and fewer than twice the requested
+number of layers. -/
+theorem length_wrappedDeBruijnSATClauses_le (φ : CNF ℕ) :
+    let labels := (SAT.toCircuit φ).1 + 5 * (3 * (φ.vars.length + φ.length) + 3)
+    (wrappedDeBruijnSATClauses φ).length ≤
+      16 * (8 * labels + 4) * wrappedDeBruijnSATLayerRequest φ + 8 := by
+  intro labels
+  let c := SAT.toCircuit φ
+  let layers := wrappedDeBruijnSATLayerRequest φ
+  let m := wrappedDeBruijnClockOrder layers
+  have hsize : c.2.program.code.length = 3 * (φ.vars.length + φ.length) + 3 :=
+    c.2.program.length_code.trans (SAT.size_toCircuit φ)
+  have hwords : 2 ^ (wrappedDeBruijnSATLabelWidth φ + 2) ≤ 8 * labels + 4 := by
+    change 2 ^ (wrappedDeBruijnCopyChainWidth c.1 c.2.program.code.length + 2) ≤
+      8 * (c.1 + 5 * (3 * (φ.vars.length + φ.length) + 3)) + 4
+    rw [← hsize]
+    exact (wrappedDeBruijnCopyChainWidth_spec c.1 c.2.program.code.length).2
+  have hclock := (wrappedDeBruijnSATClock_bounds φ).2
+  calc
+    (wrappedDeBruijnSATClauses φ).length ≤ _ :=
+      length_wrappedDeBruijnCopyChainClauses_le c.1 c.2.program.code (c.2.outputs 0).toNat m
+    _ ≤ ((8 * labels + 4) * (2 * layers) + 1) * 8 := by
+      rw [WrappedDeBruijnVertex.card]
+      exact Nat.mul_le_mul_right 8 (Nat.add_le_add_right
+        (Nat.mul_le_mul hwords hclock.le) 1)
+    _ = 16 * (8 * labels + 4) * layers + 8 := by ring
+
+/-- With no variables, the empty conjunction accepts and a conjunction with an empty clause
+rejects under the same executable construction. -/
+private example :
+    (wrappedDeBruijnCNFOfClauses (wrappedDeBruijnSATClauses [])).Satisfiable ∧
+      ¬ (wrappedDeBruijnCNFOfClauses (wrappedDeBruijnSATClauses [[]])).Satisfiable := by
+  rw [satisfiable_wrappedDeBruijnSATClauses_iff, satisfiable_wrappedDeBruijnSATClauses_iff,
+    mem_SAT, mem_SAT]
+  simp [CNF.Satisfiable]
 
 end Cslib.PCP
