@@ -8883,6 +8883,7 @@ public import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 public import CslibFrontier.Computability.Circuit.Fusion.Converse
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Rank
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Expressiveness
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.WordTape
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ExpandSpec
 public import CslibFrontier.Computability.WordRAM.StoreFree
 public import CslibFrontier.Computability.Communication.Forster

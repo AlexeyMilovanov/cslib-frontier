@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import CslibFrontier.Computability.Complexity.Classes.Time
 
 import CslibFrontier.Computability.Circuit.CastLE
-import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear

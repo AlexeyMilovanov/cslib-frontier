@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.FrameCheck
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.WordTape
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Tactic.EncLen
@@ -472,9 +473,6 @@ lemma encInOpFun_inj : Function.Injective encInOpFun := by
       simInTape raw rest (nextInPos raw p op.mov)
     else false
 
-private def rawTape (raw : List Bool) (z : ℤ) : Option Bool :=
-  if 1 ≤ z ∧ z ≤ raw.length then raw[(z - 1).toNat]? else none
-
 /-- Work-tape cell window `[0, |raw| + 1]` used while copying and replaying `raw`. -/
 private abbrev inTapeCells (raw : List Bool) : Finset ℤ :=
   Finset.Icc 0 (raw.length + 1 : ℕ)
@@ -544,44 +542,6 @@ private lemma inTapeCheckTM_tr (st : InState) (inp work : Option Bool) :
     inTapeCheckTM.tr st inp (fun _ => work) = inAct st inp work :=
   tr_ofTr ..
 
-private lemma rawTape_of_pos (raw : List Bool) {p : ℕ} (hp : 1 ≤ p) (hle : p ≤ raw.length) :
-    rawTape raw (p : ℤ) = some (raw[p - 1]'(by omega)) := by
-  have hcond : (1 : ℤ) ≤ (p : ℤ) ∧ (p : ℤ) ≤ (raw.length : ℤ) := by omega
-  have htoNat : ((p : ℤ) - 1).toNat = p - 1 := by omega
-  simp only [rawTape, hcond, and_self, ↓reduceIte, htoNat,
-    List.getElem?_eq_getElem (by omega : p - 1 < raw.length)]
-
-private lemma rawTape_update (pre : List Bool) (b : Bool) :
-    Function.update (rawTape pre) (pre.length + 1 : ℕ) (some b) = rawTape (pre ++ [b]) := by
-  funext z
-  by_cases hz : z = (pre.length + 1 : ℕ)
-  · subst hz
-    have hcond : (1 : ℤ) ≤ ((pre.length + 1 : ℕ) : ℤ) ∧
-        ((pre.length + 1 : ℕ) : ℤ) ≤ ((pre.length + 1 : ℕ) : ℤ) := by omega
-    have htoNat : (((pre.length + 1 : ℕ) : ℤ) - 1).toNat = pre.length := by omega
-    simp only [Function.update_self, rawTape, List.length_append, List.length_singleton,
-      hcond, and_self, ↓reduceIte, htoNat,
-      List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero]
-  · simp only [Function.update_of_ne hz, rawTape, List.length_append, List.length_singleton]
-    by_cases h1 : 1 ≤ z ∧ z ≤ pre.length
-    · have h2 : 1 ≤ z ∧ z ≤ (pre.length + 1 : ℕ) := by omega
-      have hlt : (z - 1).toNat < pre.length := by omega
-      simp only [h1, h2, List.getElem?_append_left hlt]
-    · have h2 : ¬ (1 ≤ z ∧ z ≤ (pre.length + 1 : ℕ)) := by omega
-      simp only [h1, h2, ↓reduceIte]
-
-private lemma rawTape_eq_if (raw : List Bool) (p : ℕ) :
-    rawTape raw (p : ℤ) = if p = 0 then none else raw[p - 1]? := by
-  by_cases hp0 : p = 0
-  · subst hp0
-    simp [rawTape]
-  · by_cases hple : p ≤ raw.length
-    · simp only [hp0, ↓reduceIte, rawTape_of_pos raw (by omega) hple,
-        List.getElem?_eq_getElem (by omega : p - 1 < raw.length)]
-    · have hge : raw.length ≤ p - 1 := by omega
-      have hnot : ¬ ((1 : ℤ) ≤ (p : ℤ) ∧ (p : ℤ) ≤ raw.length) := by omega
-      simp only [hp0, ↓reduceIte, rawTape, hnot, List.getElem?_eq_none hge]
-
 private lemma mem_inTapeCells_nat (raw : List Bool) {p : ℕ} (hp : p ≤ raw.length + 1) :
     (p : ℤ) ∈ inTapeCells raw := by
   simp only [inTapeCells, Finset.mem_Icc]
@@ -590,18 +550,18 @@ private lemma mem_inTapeCells_nat (raw : List Bool) {p : ℕ} (hp : p ≤ raw.le
 private lemma seg_inCopy_rewind (pre tail : List Bool) :
     ∀ m ≤ pre.length,
       Seg inTapeCheckTM (inTapeCells pre)
-        (cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2) (rawTape pre) (m : ℕ) [])
-        (cfgAt (delimit pre ++ tail) (some (.readExp0 false)) (2 * pre.length + 2) (rawTape pre) 1
+        (cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2) (wordTape pre) (m : ℕ) [])
+        (cfgAt (delimit pre ++ tail) (some (.readExp0 false)) (2 * pre.length + 2) (wordTape pre) 1
           [])
         (m + 1) := by
   intro m
   induction m with
   | zero =>
     intro _
-    have h0 : rawTape pre 0 = none := by simp [rawTape]
+    have h0 : wordTape pre 0 = none := wordTape_zero pre
     have hst : inTapeCheckTM.step
-        (cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2) (rawTape pre) 0 []) =
-        cfgAt (delimit pre ++ tail) (some (.readExp0 false)) (2 * pre.length + 2) (rawTape pre) 1
+        (cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2) (wordTape pre) 0 []) =
+        cfgAt (delimit pre ++ tail) (some (.readExp0 false)) (2 * pre.length + 2) (wordTape pre) 1
           [] := by
       rw [step_cfgAt inTapeCheckTM_tr, h0]
       simp only [inAct, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
@@ -612,13 +572,13 @@ private lemma seg_inCopy_rewind (pre tail : List Bool) :
       (mem_inTapeCells_nat pre (p := 1) (Nat.le_add_left 1 _))
   | succ m' ihm =>
     intro hm'
-    have hsome : (rawTape pre (m' + 1 : ℕ)).isSome = true := by
-      rw [rawTape_of_pos pre (by omega) hm', Option.isSome_some]
+    have hsome : (wordTape pre (m' + 1 : ℕ)).isSome = true := by
+      rw [wordTape_of_pos pre (by omega) hm', Option.isSome_some]
     have hst : inTapeCheckTM.step
         (cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2)
-          (rawTape pre) (m' + 1 : ℕ) []) =
+          (wordTape pre) (m' + 1 : ℕ) []) =
         cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2)
-          (rawTape pre) (m' : ℕ) [] := by
+          (wordTape pre) (m' : ℕ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr]
       simp only [inAct, hsome, ↓reduceIte, SignType.coe_neg_one, List.append_nil,
         Option.toList_none]
@@ -641,9 +601,9 @@ private lemma seg_inCopy (raw tail : List Bool) :
     ∀ (pre suf : List Bool), pre ++ suf = raw →
       Seg inTapeCheckTM (inTapeCells raw)
         (cfgAt (delimit raw ++ tail) (some (.copyTag (!pre.isEmpty)))
-          (2 * pre.length + 1) (rawTape pre) (pre.length + 1 : ℕ) [])
+          (2 * pre.length + 1) (wordTape pre) (pre.length + 1 : ℕ) [])
         (cfgAt (delimit raw ++ tail) (some (.readExp0 false))
-          (2 * raw.length + 2) (rawTape raw) 1 [])
+          (2 * raw.length + 2) (wordTape raw) 1 [])
         (2 * suf.length + raw.length + 2) := by
   intro pre suf
   induction suf generalizing pre with
@@ -662,8 +622,8 @@ private lemma seg_inCopy (raw tail : List Bool) :
       subst hnil
       simp only [List.length_nil, mul_zero, zero_add] at hin
       have hst : inTapeCheckTM.step
-          (cfgAt (delimit [] ++ tail) (some (.copyTag false)) 1 (rawTape []) 1 []) =
-          cfgAt (delimit [] ++ tail) (some (.readExp0 false)) 2 (rawTape []) 1 [] := by
+          (cfgAt (delimit [] ++ tail) (some (.copyTag false)) 1 (wordTape []) 1 []) =
+          cfgAt (delimit [] ++ tail) (some (.readExp0 false)) 2 (wordTape []) 1 [] := by
         rw [step_cfgAt inTapeCheckTM_tr, hin]
         simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
         exact cfgAt_congr min_moveInputPosNat_one rfl
@@ -671,9 +631,9 @@ private lemma seg_inCopy (raw tail : List Bool) :
       exact (Seg.single hmem hst hmem).mono (by omega)
     | false =>
       have hst0 : inTapeCheckTM.step
-          (cfgAt (delimit pre ++ tail) (some (.copyTag true)) (2 * pre.length + 1) (rawTape pre)
+          (cfgAt (delimit pre ++ tail) (some (.copyTag true)) (2 * pre.length + 1) (wordTape pre)
             (pre.length + 1 : ℕ) []) =
-          cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2) (rawTape pre)
+          cfgAt (delimit pre ++ tail) (some .rewind) (2 * pre.length + 2) (wordTape pre)
             (pre.length : ℕ) [] := by
         rw [step_cfgAt inTapeCheckTM_tr, hin]
         simp only [inAct, SignType.coe_neg_one, List.append_nil, Option.toList_none]
@@ -700,19 +660,20 @@ private lemma seg_inCopy (raw tail : List Bool) :
       omega
     have hst0 : inTapeCheckTM.step
         (cfgAt (delimit raw ++ tail) (some (.copyTag (!pre.isEmpty))) (2 * pre.length + 1)
-          (rawTape pre) (pre.length + 1 : ℕ) []) =
+          (wordTape pre) (pre.length + 1 : ℕ) []) =
         cfgAt (delimit raw ++ tail) (some .copyBit) (2 * pre.length + 2)
-          (rawTape pre) (pre.length + 1 : ℕ) [] := by
+          (wordTape pre) (pre.length + 1 : ℕ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin0]
       simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
       exact cfgAt_congr min_moveInputPosNat_one rfl
     have hst1 : inTapeCheckTM.step
         (cfgAt (delimit raw ++ tail) (some .copyBit) (2 * pre.length + 2)
-          (rawTape pre) (pre.length + 1 : ℕ) []) =
+          (wordTape pre) (pre.length + 1 : ℕ) []) =
         cfgAt (delimit raw ++ tail) (some (.copyTag true)) (2 * (pre ++ [b]).length + 1)
-          (rawTape (pre ++ [b])) ((pre ++ [b]).length + 1 : ℕ) [] := by
+          (wordTape (pre ++ [b])) ((pre ++ [b]).length + 1 : ℕ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin1]
-      simp only [inAct, SignType.coe_one, List.append_nil, Option.toList_none, rawTape_update]
+      simp only [inAct, SignType.coe_one, List.append_nil, Option.toList_none,
+        wordTape_update_append_nat]
       refine cfgAt_congr ?_ (by simp)
       rw [min_moveInputPosNat_one]
       simp only [List.length_append, List.length_singleton]
@@ -738,13 +699,13 @@ private lemma seg_inReplay_readExp_match {S : Finset ℤ} {exp : Option Bool} {e
     (hmem : (p : ℤ) ∈ S) (he_eq : encOptBool exp = [e0, e1])
     (hin0 : inputAt w (min pos (w.length + 1)) = some e0)
     (hin1 : inputAt w (min (pos + 1) (w.length + 1)) = some e1)
-    (hmatch : rawTape raw (p : ℤ) = exp) :
+    (hmatch : wordTape raw (p : ℤ) = exp) :
     Seg inTapeCheckTM S
-      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) [])
-      (cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) []) 2 := by
+      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (wordTape raw) (p : ℤ) [])
+      (cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (wordTape raw) (p : ℤ) []) 2 := by
   have hst0 : inTapeCheckTM.step
-      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
-      cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (rawTape raw) (p : ℤ) [] := by
+      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (wordTape raw) (p : ℤ) []) =
+      cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (wordTape raw) (p : ℤ) [] := by
     rw [step_cfgAt inTapeCheckTM_tr, hin0]
     cases exp <;> simp only [encOptBool, List.cons.injEq, and_true] at he_eq <;>
       obtain ⟨rfl, rfl⟩ := he_eq <;>
@@ -752,8 +713,8 @@ private lemma seg_inReplay_readExp_match {S : Finset ℤ} {exp : Option Bool} {e
         Option.toList_none] <;>
       exact cfgAt_congr min_moveInputPosNat_one rfl
   have hst1 : inTapeCheckTM.step
-      (cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (rawTape raw) (p : ℤ) []) =
-      cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) [] := by
+      (cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (wordTape raw) (p : ℤ) []) =
+      cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (wordTape raw) (p : ℤ) [] := by
     rw [step_cfgAt inTapeCheckTM_tr, hin1]
     cases exp <;> simp only [encOptBool, List.cons.injEq, and_true] at he_eq <;>
       obtain ⟨rfl, rfl⟩ := he_eq <;>
@@ -766,10 +727,10 @@ private lemma seg_inReplay_readExp_mismatch {S : Finset ℤ} {exp : Option Bool}
     (hmem : (p : ℤ) ∈ S) (he_eq : encOptBool exp = [e0, e1])
     (hin0 : inputAt w (min pos (w.length + 1)) = some e0)
     (hin1 : inputAt w (min (pos + 1) (w.length + 1)) = some e1)
-    (hmatch : rawTape raw (p : ℤ) ≠ exp) :
+    (hmatch : wordTape raw (p : ℤ) ≠ exp) :
     ∃ p' : ℕ, Seg inTapeCheckTM S
-      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) [])
-      (cfgAt w none p' (rawTape raw) (p : ℤ) [false]) 2 :=
+      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (wordTape raw) (p : ℤ) [])
+      (cfgAt w none p' (wordTape raw) (p : ℤ) [false]) 2 :=
   seg_readExp_mismatch inTapeCheckTM_tr (s1 := .readExp1 (decide (p = 0)) true)
     hmem he_eq hin0 hin1
     (fun h0 => by
@@ -785,9 +746,9 @@ private lemma seg_inReplay_move_pos {m0 m1 : Bool}
     (hdm : decodeMov2 m0 m1 = SignType.pos) :
     nextInPos raw p .pos ≤ raw.length + 1 ∧
     Seg inTapeCheckTM (inTapeCells raw)
-      (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) [])
+      (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) [])
       (cfgAt w (some (.readExp0 (decide (nextInPos raw p .pos = 0))))
-        (pos + 4) (rawTape raw) (nextInPos raw p .pos : ℤ) []) 2 := by
+        (pos + 4) (wordTape raw) (nextInPos raw p .pos : ℤ) []) 2 := by
   set p1 := nextInPos raw p .pos
   have hstep_pos := min_moveInputPosNat_one (n := w.length) (pos := pos + 3)
   have hmem_p := mem_inTapeCells_nat raw hp
@@ -802,9 +763,9 @@ private lemma seg_inReplay_move_pos {m0 m1 : Bool}
       · simp [h0, hs, hp]
   have hmem_p1 := mem_inTapeCells_nat raw hp1_le
   refine ⟨hp1_le, ?_⟩
-  have hcond : (decide (p = 0) || (rawTape raw (p : ℤ)).isSome) =
+  have hcond : (decide (p = 0) || (wordTape raw (p : ℤ)).isSome) =
       decide (p = 0 ∨ (if p = 0 then none else raw[p - 1]?).isSome) := by
-    rw [rawTape_eq_if]
+    rw [wordTape_eq_inputAt, inputAt]
     by_cases h0 : p = 0
     · simp [h0]
     · simp only [h0, decide_false, Bool.false_or, ↓reduceIte, false_or]
@@ -812,8 +773,8 @@ private lemma seg_inReplay_move_pos {m0 m1 : Bool}
   by_cases hc : p = 0 ∨ (if p = 0 then none else raw[p - 1]?).isSome
   · have hp1_eq : p1 = p + 1 := by simp [p1, nextInPos, hc]
     have hst : inTapeCheckTM.step
-        (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readExp0 false)) (pos + 4) (rawTape raw) (p1 : ℤ) [] := by
+        (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) []) =
+        cfgAt w (some (.readExp0 false)) (pos + 4) (wordTape raw) (p1 : ℤ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin3]
       simp only [inAct, hdm, hcond, hc, decide_true, ↓reduceIte, SignType.coe_one,
         List.append_nil, Option.toList_none]
@@ -829,8 +790,8 @@ private lemma seg_inReplay_move_pos {m0 m1 : Bool}
   · have hp1_eq : p1 = p := by simp [p1, nextInPos, hc]
     have hp_ne : p ≠ 0 := fun h => hc (Or.inl h)
     have hst : inTapeCheckTM.step
-        (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readExp0 false)) (pos + 4) (rawTape raw) (p1 : ℤ) [] := by
+        (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) []) =
+        cfgAt w (some (.readExp0 false)) (pos + 4) (wordTape raw) (p1 : ℤ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin3]
       simp only [inAct, hdm, hcond, hc, decide_false, Bool.false_eq_true, ↓reduceIte,
         SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
@@ -846,17 +807,17 @@ private lemma seg_inReplay_move {mov : SignType} {m0 m1 : Bool}
     (hdm : decodeMov2 m0 m1 = mov) :
     nextInPos raw p mov ≤ raw.length + 1 ∧
     Seg inTapeCheckTM (inTapeCells raw)
-      (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) [])
+      (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) [])
       (cfgAt w (some (.readExp0 (decide (nextInPos raw p mov = 0))))
-        (pos + 4) (rawTape raw) (nextInPos raw p mov : ℤ) []) 2 := by
+        (pos + 4) (wordTape raw) (nextInPos raw p mov : ℤ) []) 2 := by
   have hstep_pos := min_moveInputPosNat_one (n := w.length) (pos := pos + 3)
   have hmem_p := mem_inTapeCells_nat raw hp
   cases mov with
   | zero =>
     refine ⟨hp, ?_⟩
     have hst : inTapeCheckTM.step
-        (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readExp0 (decide (p = 0)))) (pos + 4) (rawTape raw) (p : ℤ) [] := by
+        (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) []) =
+        cfgAt w (some (.readExp0 (decide (p = 0)))) (pos + 4) (wordTape raw) (p : ℤ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin3]
       simp only [inAct, hdm, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
       exact cfgAt_congr hstep_pos rfl
@@ -874,32 +835,32 @@ private lemma seg_inReplay_move {mov : SignType} {m0 m1 : Bool}
     by_cases hp0 : p = 0
     · subst hp0
       have hst : inTapeCheckTM.step
-          (cfgAt w (some (.readMov1 (decide (0 = 0)) m0)) (pos + 3) (rawTape raw) 0 []) =
-          cfgAt w (some (.readExp0 true)) (pos + 4) (rawTape raw) 0 [] := by
+          (cfgAt w (some (.readMov1 (decide (0 = 0)) m0)) (pos + 3) (wordTape raw) 0 []) =
+          cfgAt w (some (.readExp0 true)) (pos + 4) (wordTape raw) 0 [] := by
         rw [step_cfgAt inTapeCheckTM_tr, hin3]
         simp only [inAct, hdm, decide_true, ↓reduceIte, SignType.coe_zero, add_zero,
           List.append_nil, Option.toList_none]
         exact cfgAt_congr hstep_pos rfl
       exact (Seg.single hmem_p hst hmem_p).mono (by omega)
     · have hstA : inTapeCheckTM.step
-          (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) []) =
-          cfgAt w (some .checkLeft) (pos + 4) (rawTape raw) (p1 : ℤ) [] := by
+          (cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) []) =
+          cfgAt w (some .checkLeft) (pos + 4) (wordTape raw) (p1 : ℤ) [] := by
         rw [step_cfgAt inTapeCheckTM_tr, hin3]
         simp only [inAct, hdm, hp0, decide_false, Bool.false_eq_true, ↓reduceIte,
           SignType.coe_neg_one, List.append_nil, Option.toList_none]
         refine cfgAt_congr hstep_pos ?_
         dsimp only [p1, nextInPos]
         omega
-      have hisNone : (rawTape raw (p1 : ℤ)).isNone = decide (p1 = 0) := by
+      have hisNone : (wordTape raw (p1 : ℤ)).isNone = decide (p1 = 0) := by
         by_cases h1 : p1 = 0
-        · rw [h1]
-          simp [rawTape]
+        · rw [h1, Nat.cast_zero, wordTape_zero]
+          rfl
         · have hp1_eq : p1 = p - 1 := rfl
-          have hsome := rawTape_of_pos raw (p := p1) (by omega) (by omega)
+          have hsome := wordTape_of_pos raw (p := p1) (by omega) (by omega)
           simp [hsome, h1]
       have hstB : inTapeCheckTM.step
-          (cfgAt w (some .checkLeft) (pos + 4) (rawTape raw) (p1 : ℤ) []) =
-          cfgAt w (some (.readExp0 (decide (p1 = 0)))) (pos + 4) (rawTape raw) (p1 : ℤ) [] := by
+          (cfgAt w (some .checkLeft) (pos + 4) (wordTape raw) (p1 : ℤ) []) =
+          cfgAt w (some (.readExp0 (decide (p1 = 0)))) (pos + 4) (wordTape raw) (p1 : ℤ) [] := by
         rw [step_cfgAt inTapeCheckTM_tr]
         simp only [inAct, hisNone, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
         rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
@@ -914,8 +875,8 @@ private lemma seg_inReplay (raw w : List Bool) :
       w.drop (pos - 1) = ops.flatMap (fun op => encInOp op) →
       ∃ (p' : ℕ) (h' : ℤ),
         Seg inTapeCheckTM (inTapeCells raw)
-          (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) [])
-          (cfgAt w none p' (rawTape raw) h' [simInTape raw ops p])
+          (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (wordTape raw) (p : ℤ) [])
+          (cfgAt w none p' (wordTape raw) h' [simInTape raw ops p])
           (5 * ops.length + 1) := by
   intro ops
   induction ops with
@@ -924,8 +885,8 @@ private lemma seg_inReplay (raw w : List Bool) :
     have hin := inputAt_of_drop_nil (by simpa using hdrop)
     refine ⟨pos, p, ?_⟩
     have hst : inTapeCheckTM.step
-        (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
-        cfgAt w none pos (rawTape raw) (p : ℤ) [true] := by
+        (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (wordTape raw) (p : ℤ) []) =
+        cfgAt w none pos (wordTape raw) (p : ℤ) [true] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin]
       simp only [inAct, SignType.coe_zero, add_zero, List.nil_append, Option.toList_some]
       rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
@@ -957,11 +918,11 @@ private lemma seg_inReplay (raw w : List Bool) :
     have hmem_p := mem_inTapeCells_nat raw hp
     -- Branch on whether the cell matches `exp`.
     by_cases hmatch : (if p = 0 then none else raw[p - 1]?) = exp
-    · have hmatch' : rawTape raw (p : ℤ) = exp := (rawTape_eq_if raw p).trans hmatch
+    · have hmatch' : wordTape raw (p : ℤ) = exp := (wordTape_eq_inputAt raw p).trans hmatch
       have hs01 := seg_inReplay_readExp_match hmem_p he_eq hin0 hin1 hmatch'
       have hs2 : inTapeCheckTM.step
-          (cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) []) =
-          cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (rawTape raw) (p : ℤ) [] := by
+          (cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (wordTape raw) (p : ℤ) []) =
+          cfgAt w (some (.readMov1 (decide (p = 0)) m0)) (pos + 3) (wordTape raw) (p : ℤ) [] := by
         rw [step_cfgAt inTapeCheckTM_tr, hin2]
         simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
         exact cfgAt_congr min_moveInputPosNat_one rfl
@@ -976,7 +937,7 @@ private lemma seg_inReplay (raw w : List Bool) :
         simp only [simInTape, hmatch, ↓reduceIte]
       rw [hsim_step]
       exact htot
-    · have hmatch' : rawTape raw (p : ℤ) ≠ exp := by rwa [rawTape_eq_if]
+    · have hmatch' : wordTape raw (p : ℤ) ≠ exp := by rwa [wordTape_eq_inputAt]
       obtain ⟨p', hseg⟩ := seg_inReplay_readExp_mismatch hmem_p he_eq hin0 hin1 hmatch'
       refine ⟨p', p, ?_⟩
       simpa only [simInTape, hmatch, ↓reduceIte] using hseg.mono (by omega)
@@ -1000,12 +961,12 @@ lemma simInTape_inO :
     refine ⟨1, InState, inferInstance, inTapeCheckTM, fun ⟨raw, ops⟩ => ?_⟩
     set w := encProd encBits encFlatIn (raw, ops)
     have hw_eq : w = delimit raw ++ ops.flatMap (fun op => encInOp op) := rfl
-    have hinit : inTapeCheckTM.initCfg w = cfgAt w (some .init) 1 (rawTape []) 0 [] := by
+    have hinit : inTapeCheckTM.initCfg w = cfgAt w (some .init) 1 (wordTape []) 0 [] := by
       refine Cfg.ext rfl (Fin.ext ?_) (funext fun _ => funext fun z => ?_) rfl rfl
       · simp [MultiTapeNTM.initCfg, Cfg.init, cfgAt]
-      · simp [MultiTapeNTM.initCfg, Cfg.init, cfgAt, rawTape]
-    have hs0 : inTapeCheckTM.step (cfgAt w (some .init) 1 (rawTape []) 0 []) =
-        cfgAt w (some (.copyTag false)) 1 (rawTape []) 1 [] := by
+      · simp only [MultiTapeNTM.initCfg, Cfg.init, cfgAt, wordTape_nil]
+    have hs0 : inTapeCheckTM.step (cfgAt w (some .init) 1 (wordTape []) 0 []) =
+        cfgAt w (some (.copyTag false)) 1 (wordTape []) 1 [] := by
       rw [step_cfgAt inTapeCheckTM_tr]
       simp only [inAct, SignType.coe_one, zero_add, List.append_nil, Option.toList_none]
       rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
@@ -1024,7 +985,7 @@ lemma simInTape_inO :
       (mem_inTapeCells_nat raw (p := 1) (by omega))).trans hcopy).trans hrep
     obtain ⟨n, hn, hrun_eq, hsp⟩ := hall
     have hrun' : inTapeCheckTM.runFrom (inTapeCheckTM.initCfg w) n =
-        cfgAt w none p' (rawTape raw) h' [simInTape raw ops 1] := by
+        cfgAt w none p' (wordTape raw) h' [simInTape raw ops 1] := by
       rw [hinit]
       exact hrun_eq
     have hhalt : (inTapeCheckTM.runFrom (inTapeCheckTM.initCfg w) n).Halted := by
