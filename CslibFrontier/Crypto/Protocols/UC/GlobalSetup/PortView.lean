@@ -228,6 +228,16 @@ theorem bindEnv_comp {P AQ AR : Type} (f : Q → R) (g : P → Q)
   funext κ z
   exact rename_comp (B := B) _ f g (Z κ z)
 
+/-- Binding an environment along `id` leaves it unchanged. -/
+theorem bindEnv_id {AQ AR : Type} (Z : GlobalEnvironment n In Out AQ AR B) :
+    bindEnv (B := B) id Z = Z := by
+  funext κ z
+  have hid : onRight (B := B) (execSpec n In Out AQ AR) id =
+      fun q => ProbOracleComp.query (spec := execSpec n In Out AQ AR ⊕ₒ B) q := by
+    funext q
+    cases q <;> rfl
+  simp only [bindEnv, rename, hid, ProbOracleComp.simulate_query_self]
+
 private theorem rename_isBounded {α : Type} (f : Q → R)
     (p : ProbOracleComp (L ⊕ₒ (fun q => B (f q))) α)
     {k : Nat} (hp : OracleComp.IsQueryBounded p k) :
@@ -416,6 +426,24 @@ theorem bindTarget_comp {P : Type} (f : Q → R) (g : P → Q)
   funext κ C
   simp only [bindTarget, StateT.run, ProbOracleComp.simulate_simulate,
     ProbOracleComp.simulate_query, Function.comp_def]
+
+/-- Binding a protocol along `id` leaves it unchanged. -/
+theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
+    bindTarget (B := B) id π = π := by
+  funext κ C
+  simp only [bindTarget, id_eq, ProbOracleComp.simulate_query_self]
+  rfl
+
+/-- An ideal functionality makes no direct global setup calls, so binding its view leaves
+`IdealFunctionality.toGlobalProtocol` unchanged. -/
+theorem bindTarget_toGlobalProtocol (f : Q → R) (F : IdealFunctionality n X Y U V) :
+    bindTarget (B := B) f (F.toGlobalProtocol (GSpec := fun x => B (f x))) =
+      F.toGlobalProtocol (GSpec := B) := by
+  funext κ C
+  simp only [bindTarget, IdealFunctionality.toGlobalProtocol]
+  congr 1
+  funext q s
+  rcases q with ⟨i, x⟩ | q <;> exact ProbOracleComp.simulate_sample _ _
 
 private theorem routed_step (f : Q → R) (π : GlobalProtocol n X Y U V (fun q => B (f q)))
     (κ : ℕ) (C : Finset (Fin n)) :
