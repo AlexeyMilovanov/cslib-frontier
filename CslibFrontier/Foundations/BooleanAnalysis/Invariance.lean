@@ -83,6 +83,7 @@ theorem integral_rademacher (g : ℝ → ℝ) : ∫ s, g s ∂rademacher = (g 1 
 /-- Uniform random signs satisfy Hypothesis 11.65 of [O'Donnell][ODonnell2014], with
 `E[s⁴] = 1`. -/
 theorem hasInvarianceMoments_rademacher : HasInvarianceMoments rademacher where
+  isProbabilityMeasure := inferInstance
   memLp_four := by
     refine (memLp_map_measure_iff aestronglyMeasurable_id
       (measurable_of_countable _).aemeasurable).2 ?_

@@ -64,10 +64,12 @@ open scoped ENNReal
 
 namespace ProbabilityTheory
 
-/-- **Hypothesis 11.65** of [O'Donnell][ODonnell2014]: the real random variable with law `μ` has
-`E[z] = 0`, `E[z²] = 1`, `E[z³] = 0`, and is `9`-reasonable, `E[z⁴] ≤ 9` (Definition 9.1). The
-fourth moment is assumed finite. -/
+/-- **Hypothesis 11.65** of [O'Donnell][ODonnell2014]: `μ` is a probability measure on `ℝ` with
+finite fourth moment, `E[z] = 0`, `E[z²] = 1`, `E[z³] = 0`, and `9`-reasonableness `E[z⁴] ≤ 9`
+(Definition 9.1). Bundling `IsProbabilityMeasure μ` ensures `MemLp id 4 μ` implies integrability
+of `z`, `z²`, `z³`, and `z⁴`, preventing Bochner `∫ = 0` collapse on infinite measures. -/
 structure HasInvarianceMoments (μ : Measure ℝ) : Prop where
+  isProbabilityMeasure : IsProbabilityMeasure μ
   memLp_four : MemLp id 4 μ
   integral_id : ∫ z, z ∂μ = 0
   integral_sq : ∫ z, z ^ 2 ∂μ = 1
@@ -76,6 +78,7 @@ structure HasInvarianceMoments (μ : Measure ℝ) : Prop where
 
 /-- Standard Gaussians satisfy Hypothesis 11.65, with `E[z⁴] = 3`. -/
 theorem hasInvarianceMoments_gaussianReal : HasInvarianceMoments (gaussianReal 0 1) where
+  isProbabilityMeasure := inferInstance
   memLp_four := by exact_mod_cast memLp_id_gaussianReal (μ := 0) (v := 1) 4
   integral_id := integral_id_gaussianReal
   integral_sq := integral_sq_gaussianReal
@@ -84,17 +87,19 @@ theorem hasInvarianceMoments_gaussianReal : HasInvarianceMoments (gaussianReal 0
 
 /-- A variable satisfying Hypothesis 11.65 is `9`-reasonable. -/
 theorem HasInvarianceMoments.isReasonable {m : Measure ℝ} (hm : HasInvarianceMoments m) :
-    IsReasonable 9 id m :=
-  ⟨hm.memLp_four, by simpa [hm.integral_sq] using hm.integral_pow_four_le⟩
+    IsReasonable 9 id m := by
+  have := hm.isProbabilityMeasure
+  exact ⟨hm.memLp_four, hm.memLp_four.mono_exponent (by norm_num),
+    by simpa [hm.integral_sq] using hm.integral_pow_four_le⟩
 
-/-- **Hypothesis 11.65** [O'Donnell, Section 11.6][ODonnell2014] is `9`-reasonableness of a
-variable with mean `0`, second moment `1` and third moment `0`. -/
-theorem hasInvarianceMoments_iff {ν : Measure ℝ} :
+/-- **Hypothesis 11.65** [O'Donnell, Section 11.6][ODonnell2014] on a probability measure `ν` is
+`9`-reasonableness of a variable with mean `0`, second moment `1`, and third moment `0`. -/
+theorem hasInvarianceMoments_iff {ν : Measure ℝ} [IsProbabilityMeasure ν] :
     HasInvarianceMoments ν ↔ IsReasonable 9 id ν ∧ ∫ z, z ∂ν = 0 ∧ ∫ z, z ^ 2 ∂ν = 1 ∧
       ∫ z, z ^ 3 ∂ν = 0 := by
   refine ⟨fun h => ⟨h.isReasonable, h.integral_id, h.integral_sq, h.integral_pow_three⟩, ?_⟩
-  rintro ⟨⟨h4, hle⟩, h1, h2, h3⟩
-  exact ⟨h4, h1, h2, h3, by simpa [h2] using hle⟩
+  rintro ⟨⟨h4, -, hle⟩, h1, h2, h3⟩
+  exact ⟨‹IsProbabilityMeasure ν›, h4, h1, h2, h3, by simpa [h2] using hle⟩
 
 variable {ι : Type*} [Fintype ι] (μ : ι → Measure ℝ)
   [∀ i, IsProbabilityMeasure (μ i)]
@@ -211,7 +216,8 @@ theorem isReasonable_multilinearEval {B : ℝ} (hμ : ∀ i, IsReasonable B id (
   classical
   have h4 : MemLp (multilinearEval c) (4 : ℕ) (Measure.pi μ) :=
     memLp_multilinearEval μ (by norm_num) (fun i => by exact_mod_cast (hμ i).memLp) c
-  exact ⟨by exact_mod_cast h4,
+  have h4' : MemLp (multilinearEval c) 4 (Measure.pi μ) := by exact_mod_cast h4
+  exact ⟨h4', h4'.mono_exponent (by norm_num),
     integral_multilinearEval_pow_four_le_aux μ (le_max_right B 9)
       (fun i => (hμ i).mono (le_max_left B 9)) h1 h3 univ k c
       (fun S hS => absurd (subset_univ S) hS) hc⟩

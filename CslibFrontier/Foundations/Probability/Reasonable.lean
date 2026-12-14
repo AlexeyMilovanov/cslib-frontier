@@ -68,11 +68,12 @@ namespace ProbabilityTheory
 
 variable {Ω : Type*} {mΩ : MeasurableSpace Ω} {μ : Measure Ω} {B C : ℝ} {X : Ω → ℝ}
 
-/-- A real random variable `X` on `(Ω, μ)` is **`B`-reasonable** when it has a finite fourth
-moment and `E[X⁴] ≤ B E[X²]²` [O'Donnell, Definition 9.1][ODonnell2014]. The integrability
-field makes the moments meaningful (a Bochner integral of a non-integrable function is `0`). The
-book also assumes `B ≥ 1`; that condition is dropped here. On a probability space it holds
-automatically unless `X = 0` almost everywhere, since `E[X²]² ≤ E[X⁴]` there.
+/-- A real random variable `X` on `(Ω, μ)` is **`B`-reasonable** when it has finite second and
+fourth moments and `E[X⁴] ≤ B E[X²]²` [O'Donnell, Definition 9.1][ODonnell2014]. Both integrability
+fields make the moments meaningful (a Bochner integral of a non-integrable function is `0`, and on
+an infinite measure space `MemLp X 4 μ` alone does not imply `MemLp X 2 μ`). The book also assumes
+`B ≥ 1`; that condition is dropped here. On a probability space it holds automatically unless
+`X = 0` almost everywhere, since `E[X²]² ≤ E[X⁴]` there.
 
 This is the measure-theoretic form of the definition. Under the uniform distribution on a finite
 type it is the inequality between finite averages `𝔼 X ^ 4 ≤ B (𝔼 X ^ 2) ^ 2`
@@ -80,18 +81,20 @@ type it is the inequality between finite averages `𝔼 X ^ 4 ≤ B (𝔼 X ^ 2)
 structure IsReasonable (B : ℝ) (X : Ω → ℝ) (μ : Measure Ω) : Prop where
   /-- A reasonable random variable has a finite fourth moment. -/
   memLp : MemLp X 4 μ
+  /-- A reasonable random variable has a finite second moment. -/
+  memLp_two : MemLp X 2 μ
   /-- The fourth moment is at most `B` times the square of the second moment. -/
   integral_pow_four_le : ∫ ω, X ω ^ 4 ∂μ ≤ B * (∫ ω, X ω ^ 2 ∂μ) ^ 2
 
 /-- A `B`-reasonable random variable is `C`-reasonable for every `C ≥ B`. -/
 theorem IsReasonable.mono (hX : IsReasonable B X μ) (hBC : B ≤ C) : IsReasonable C X μ :=
-  ⟨hX.memLp, hX.integral_pow_four_le.trans
+  ⟨hX.memLp, hX.memLp_two, hX.integral_pow_four_le.trans
     (mul_le_mul_of_nonneg_right hBC (sq_nonneg _))⟩
 
 /-- Reasonableness is invariant under scaling: if `X` is `B`-reasonable then so is `c X`. -/
 theorem IsReasonable.const_mul (hX : IsReasonable B X μ) (c : ℝ) :
     IsReasonable B (fun ω => c * X ω) μ := by
-  refine ⟨hX.memLp.const_mul c, ?_⟩
+  refine ⟨hX.memLp.const_mul c, hX.memLp_two.const_mul c, ?_⟩
   simp only [mul_pow, integral_const_mul]
   calc c ^ 4 * ∫ ω, X ω ^ 4 ∂μ = (c ^ 2) ^ 2 * ∫ ω, X ω ^ 4 ∂μ := by ring
     _ ≤ (c ^ 2) ^ 2 * (B * (∫ ω, X ω ^ 2 ∂μ) ^ 2) :=
@@ -114,8 +117,12 @@ theorem HasLaw.isReasonable_iff {ν : Measure ℝ} (hX : HasLaw X ν μ) :
     hX.integral_comp (f := fun x : ℝ => x ^ 2) (by fun_prop)
   have hm : MemLp X 4 μ ↔ MemLp id 4 ν :=
     hX.map_eq ▸ (memLp_map_measure_iff aestronglyMeasurable_id hX.aemeasurable).symm
-  exact ⟨fun h => ⟨hm.1 h.memLp, by simpa only [id_eq, ← h4, ← h2] using h.integral_pow_four_le⟩,
-    fun h => ⟨hm.2 h.memLp, by simpa only [id_eq, h4, h2] using h.integral_pow_four_le⟩⟩
+  have hm2 : MemLp X 2 μ ↔ MemLp id 2 ν :=
+    hX.map_eq ▸ (memLp_map_measure_iff aestronglyMeasurable_id hX.aemeasurable).symm
+  exact ⟨fun h => ⟨hm.1 h.memLp, hm2.1 h.memLp_two,
+      by simpa only [id_eq, ← h4, ← h2] using h.integral_pow_four_le⟩,
+    fun h => ⟨hm.2 h.memLp, hm2.2 h.memLp_two,
+      by simpa only [id_eq, h4, h2] using h.integral_pow_four_le⟩⟩
 
 section Uniform
 
@@ -134,7 +141,7 @@ theorem isReasonable_uniformOn_univ_iff {X : α → ℝ} :
     IsReasonable B X (uniformOn (Set.univ : Set α)) ↔
       𝔼 x, X x ^ 4 ≤ B * (𝔼 x, X x ^ 2) ^ 2 := by
   rw [← integral_uniformOn_univ, ← integral_uniformOn_univ]
-  exact ⟨fun h => h.integral_pow_four_le, fun h => ⟨.of_discrete, h⟩⟩
+  exact ⟨fun h => h.integral_pow_four_le, fun h => ⟨.of_discrete, .of_discrete, h⟩⟩
 
 end Uniform
 
@@ -142,7 +149,7 @@ section Gaussian
 
 /-- A standard Gaussian is `3`-reasonable [O'Donnell, Example 9.2][ODonnell2014]. -/
 theorem isReasonable_id_gaussianReal : IsReasonable 3 id (gaussianReal 0 1) :=
-  ⟨memLp_id_gaussianReal 4, by
+  ⟨memLp_id_gaussianReal 4, memLp_id_gaussianReal 2, by
     simp only [id_eq, integral_pow_four_gaussianReal, integral_sq_gaussianReal]
     norm_num⟩
 
@@ -177,8 +184,9 @@ theorem integral_sq_eq_one_of_sq_eq_one (h : ∀ᵐ ω ∂μ, X ω ^ 2 = 1) :
 [O'Donnell, Example 9.2][ODonnell2014] to any law on `{-1, 1}`. -/
 theorem isReasonable_one_of_sq_eq_one (hX : AEMeasurable X μ) (h : ∀ᵐ ω ∂μ, X ω ^ 2 = 1) :
     IsReasonable 1 X μ := by
-  refine ⟨MemLp.of_bound hX.aestronglyMeasurable 1 (h.mono fun _ hω => by
-    rw [Real.norm_eq_abs, ← sq_le_one_iff_abs_le_one, hω]), ?_⟩
+  have h4 : MemLp X 4 μ := MemLp.of_bound hX.aestronglyMeasurable 1 (h.mono fun _ hω => by
+    rw [Real.norm_eq_abs, ← sq_le_one_iff_abs_le_one, hω])
+  refine ⟨h4, h4.mono_exponent (by norm_num), ?_⟩
   have h4 : ∀ᵐ ω ∂μ, X ω ^ 4 = 1 := h.mono fun ω hω => by
     rw [show X ω ^ 4 = (X ω ^ 2) ^ 2 by ring, hω, one_pow]
   rw [integral_congr_ae h4, integral_sq_eq_one_of_sq_eq_one h]
