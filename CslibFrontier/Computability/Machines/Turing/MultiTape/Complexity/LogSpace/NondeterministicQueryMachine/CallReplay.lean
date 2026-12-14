@@ -15,6 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 A caller forwards the active callee's selectors on the original input. At first halt, one
 false selector returns the reply. The parser preserves the unused suffix for subsequent calls.
 The call decomposition relates this parser to first-halting replays of the caller.
+Every selector prefix either stays inside the wrapper along the callee's own replay or resumes
+after a first-halting callback prefix and one return selector.
 A common clock of the caller adds the clock of the callee, one return selector and a clock of the
 states entered by the return.
 -/
@@ -30,32 +32,6 @@ private theorem live_prefix {α : Type} (M : NondeterministicQueryMachine α)
   · rfl
   · rw [← List.take_append_drop n bits, M.replay_append, M.replay_of_halted _ hp, hp] at hlive
     cases hlive
-
-private theorem split_call {α β : Type} (outer : NondeterministicQueryMachine α)
-    (callee : NondeterministicQueryMachine β) (input : List Bool) (wrap : β → α)
-    (hwrap : ∀ s, outer.halted (wrap s) = false)
-    (hstep : ∀ s bit, callee.halted s = false →
-      outer.step input (wrap s) bit = wrap (callee.step input s bit))
-    (bits : List Bool) (s : β)
-    (hh : outer.halted (outer.replay input bits (wrap s)) = true) :
-    ∃ callBits selector rest, bits = callBits ++ selector :: rest ∧
-      callee.FirstHalting input callBits s ∧
-      outer.replay input callBits (wrap s) = wrap (callee.replay input callBits s) := by
-  have hc : callee.halted (callee.replay input bits s) = true := by
-    by_contra hn
-    have hlive := Bool.eq_false_iff.mpr hn
-    rw [outer.replay_map_of_live input callee wrap hstep bits s
-      (fun n _ => live_prefix callee input bits s hlive n), hwrap] at hh
-    cases hh
-  obtain ⟨callBits, ⟨⟨rest, he⟩, hfirst, _⟩, _⟩ := callee.existsUnique_firstHalting_prefix input hc
-  have hr := outer.replay_map_of_live input callee wrap hstep callBits s hfirst.2
-  cases rest with
-  | nil =>
-    rw [List.append_nil] at he
-    rw [← he, hr, hwrap] at hh
-    cases hh
-  | cons selector rest =>
-    exact ⟨callBits, selector, rest, he.symm, hfirst, hr⟩
 
 private theorem firstHalting_append_live_iff {α : Type} (M : NondeterministicQueryMachine α)
     (input before after : List Bool) (s : α)
@@ -161,6 +137,38 @@ theorem exists_firstHalting_prefix_with_next {β : Type}
     exact absurd (hsuffix ▸ hcl) hlen.not_ge
   · exact ⟨callBits, selector, rest, hsuffix.symm, hcl, hfirst⟩
 
+/-- **Prefix states of a call**: a property holds after every selector prefix from a caller
+suspended at a same-input callback if it holds on the wrapped replay of the callee and on every
+continuation after a first-halting callback prefix and one return selector. -/
+theorem replay_call {α β : Type} (outer : NondeterministicQueryMachine α)
+    (callee : NondeterministicQueryMachine β) (input : List Bool) (wrap : β → α)
+    (P : α → Prop)
+    (hlive : ∀ s bit, callee.halted s = false →
+      outer.step input (wrap s) bit = wrap (callee.step input s bit))
+    (s : β) (bits : List Bool)
+    (hcall : P (wrap (callee.replay input bits s)))
+    (hreturn : ∀ callBits bit rest, bits = callBits ++ bit :: rest →
+      callee.FirstHalting input callBits s →
+      P (outer.replay input rest
+        (outer.step input (wrap (callee.replay input callBits s)) bit))) :
+    P (outer.replay input bits (wrap s)) := by
+  cases hc : callee.halted (callee.replay input bits s) with
+  | false =>
+    rwa [outer.replay_map_of_live input callee wrap hlive bits s
+      (fun n _ => live_prefix callee input bits s hc n)]
+  | true =>
+    obtain ⟨callBits, ⟨⟨suffix, he⟩, hfirst, _⟩, _⟩ :=
+      callee.existsUnique_firstHalting_prefix input hc
+    have hr := outer.replay_map_of_live input callee wrap hlive callBits s hfirst.2
+    cases suffix with
+    | nil =>
+      rw [List.append_nil] at he
+      subst he
+      rwa [hr]
+    | cons bit rest =>
+      rw [← he, outer.replay_append, hr, outer.replay_cons]
+      exact hreturn callBits bit rest he.symm hfirst
+
 /-- A successful first halt of a caller suspended at a same-input callback decomposes into
 the callback's successful reply and a successful first halt of the resumed caller. -/
 theorem successful_call_iff {α β γ : Type}
@@ -189,8 +197,15 @@ theorem successful_call_iff {α β γ : Type}
       outer.replay_cons]
   constructor
   · rintro ⟨hfirst, hend⟩
-    obtain ⟨callBits, bit, rest, rfl, hc, _⟩ :=
-      split_call outer callee input wrap hwrap hlive bits s hfirst.1
+    obtain ⟨callBits, bit, rest, rfl, hc⟩ :
+        ∃ callBits bit rest, bits = callBits ++ bit :: rest ∧
+          callee.FirstHalting input callBits s :=
+      replay_call outer callee input wrap
+        (fun st => outer.halted st = true →
+          ∃ callBits bit rest, bits = callBits ++ bit :: rest ∧
+            callee.FirstHalting input callBits s)
+        hlive s bits (fun hh => Bool.noConfusion (hh.symm.trans (hwrap _)))
+        (fun callBits bit rest hbits hc _ => ⟨callBits, bit, rest, hbits, hc⟩) hfirst.1
     have hs := (finish callBits rest bit hc).mp ⟨hfirst, hend⟩
     rw [hreturn _ _ hc.1] at hs
     cases bit
