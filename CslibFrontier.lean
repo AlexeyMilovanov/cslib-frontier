@@ -15711,6 +15711,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Trace
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Amplify
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.DiagonalAscoli
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.Subadditivity
 public import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 public import CslibFrontier.DataStructure.BPlusTree.Insert
 public import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA.Word
