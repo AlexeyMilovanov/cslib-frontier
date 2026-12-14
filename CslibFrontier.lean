@@ -9010,6 +9010,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Minimize
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Simon
 public import CslibFrontier.GameTheory.Strategic.ThreePlayerZeroSum
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Chain
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.MiniArraySlice
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.ParamResolvent
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
