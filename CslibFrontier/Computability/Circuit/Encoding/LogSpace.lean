@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 public import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Computability.Circuit.Encoding.Combinators
+import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
@@ -381,115 +381,32 @@ private theorem shiftCodeWire_shiftCodeWire (n a b w : ℕ) :
     shiftCodeWire n a (shiftCodeWire n b w) = shiftCodeWire n (a + b) w := by
   simp only [shiftCodeWire]; split_ifs <;> omega
 
-private theorem pref_step_prefix {Op : Type*} {cs : List (List (Op × List ℕ) × List ℕ)}
-    {c : List (Op × List ℕ) × List ℕ} {pref : ℕ → ℕ}
-    (hstep : ∀ j (hj : j < (cs ++ [c]).length), pref (j + 1) = pref j + (cs ++ [c])[j].1.length)
-    (j : ℕ) (hj : j < cs.length) : pref (j + 1) = pref j + cs[j].1.length := by
-  have h := hstep j (by simp; omega)
-  rwa [List.getElem_append_left hj] at h
-
-private theorem length_appendCodes_eq_pref {Op : Type*} (n : ℕ)
-    (codes : List (List (Op × List ℕ) × List ℕ)) (pref : ℕ → ℕ)
-    (h0 : pref 0 = 0)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length) :
-    (appendCodes n codes).1.length = pref codes.length := by
-  induction codes using List.reverseRecOn with
-  | nil => simp [h0]
-  | append_singleton cs c ih =>
-    rw [appendCodes_append_singleton, length_appendCode, ih (pref_step_prefix hstep),
-      List.length_append, List.length_singleton]
-    simpa using (hstep cs.length (by simp)).symm
-
-private theorem pref_mono {Op : Type*} (codes : List (List (Op × List ℕ) × List ℕ))
-    (pref : ℕ → ℕ)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length)
-    {a b : ℕ} (hab : a ≤ b) (hb : b ≤ codes.length) : pref a ≤ pref b := by
-  induction b with
-  | zero =>
-    obtain rfl : a = 0 := by omega
-    exact le_rfl
-  | succ b ih =>
-    rcases eq_or_lt_of_le hab with rfl | hlt
-    · exact le_rfl
-    · have := hstep b (by omega); have := ih (by omega) (by omega); omega
-
-private theorem getElem?_appendCodes_fst {Op : Type*} (n : ℕ)
-    (codes : List (List (Op × List ℕ) × List ℕ)) (pref : ℕ → ℕ)
-    (h0 : pref 0 = 0)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length)
-    (i : ℕ) :
-    (∀ j (hj : j < codes.length), pref j ≤ i → i < pref (j + 1) →
-      (appendCodes n codes).1[i]? =
-        codes[j].1[i - pref j]?.map fun g => (g.1, g.2.map (shiftCodeWire n (pref j)))) ∧
-    (pref codes.length ≤ i → (appendCodes n codes).1[i]? = none) := by
-  induction codes using List.reverseRecOn with
-  | nil => exact ⟨fun _ hj => by simp at hj, fun _ => by simp⟩
-  | append_singleton codes code ih =>
-    have hstep' := pref_step_prefix hstep
-    have hlen_eq := length_appendCodes_eq_pref n codes pref h0 hstep'
-    have hlast : pref (codes.length + 1) = pref codes.length + code.1.length := by
-      simpa using hstep codes.length (by simp)
-    refine ⟨fun j hj hlo hhi => ?_, fun hi => ?_⟩
-    · rw [appendCodes_append_singleton, appendCode]
-      simp only [List.length_append, List.length_singleton] at hj
-      by_cases hlt : j < codes.length
-      · rw [List.getElem?_append_left (by
-            rw [hlen_eq]; exact hhi.trans_le (pref_mono codes pref hstep' (by omega) le_rfl)),
-          (ih hstep').1 j hlt hlo hhi, List.getElem_append_left hlt]
-      · obtain rfl : j = codes.length := by omega
-        rw [List.getElem?_append_right (by omega), List.getElem?_map, hlen_eq]; simp
-    · rw [appendCodes_append_singleton, appendCode]
-      simp only [List.length_append, List.length_singleton] at hi
-      exact List.getElem?_eq_none (by simp [hlen_eq]; omega)
-
 private theorem getD_appendCodes_snd {Op : Type*} (n m : ℕ)
-    (codes : List (List (Op × List ℕ) × List ℕ)) (pref : ℕ → ℕ)
-    (h0 : pref 0 = 0)
-    (hstep : ∀ j (hj : j < codes.length), pref (j + 1) = pref j + codes[j].1.length)
+    {codes : List (List (Op × List ℕ) × List ℕ)} {pref : ℕ → ℕ}
+    (hg : IsCodePrefix codes Prod.fst pref)
     (hout : ∀ c ∈ codes, c.2.length = m) (i : ℕ) :
     (appendCodes n codes).2.getD i 0 =
       if h : 0 < m ∧ i / m < codes.length then
         shiftCodeWire n (pref (i / m)) (codes[i / m].2.getD (i % m) 0)
       else 0 := by
-  induction codes using List.reverseRecOn with
-  | nil => simp
-  | append_singleton codes code ih =>
-    have hstep' := pref_step_prefix hstep
-    have hout' : ∀ c ∈ codes, c.2.length = m := fun c hc => hout c (List.mem_append_left _ hc)
-    have hcode_out : code.2.length = m := hout code (by simp)
-    have hlen_fst := length_appendCodes_eq_pref n codes pref h0 hstep'
-    have hlen_snd : (appendCodes n codes).2.length = codes.length * m := by
-      rw [length_appendCodes_outputs, List.length_flatMap,
-        show codes.map (fun x => x.2.length) = List.replicate codes.length m from
-          List.ext_getElem (by simp) fun j hj _ => by
-            have hj' : j < codes.length := by simpa using hj
-            simpa using hout' codes[j] (List.getElem_mem hj'),
-        List.sum_replicate, smul_eq_mul]
-    rw [appendCodes_append_singleton, appendCode]
-    simp only [List.getD_eq_getElem?_getD, List.length_append, List.length_singleton]
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · rw [List.getElem?_eq_none (by simp [hlen_snd, hcode_out])]; simp
-    · by_cases hlt : i < codes.length * m
-      · have hq : i / m < codes.length := (Nat.div_lt_iff_lt_mul hm).mpr hlt
-        rw [List.getElem?_append_left (by omega)]
-        have hih := ih hstep' hout'
-        simp only [List.getD_eq_getElem?_getD, hm, hq, and_self, ↓reduceDIte] at hih
-        rw [hih, dite_eq_left ⟨hm, Nat.lt_succ_of_lt hq⟩, List.getElem_append_left hq]
-      · rw [List.getElem?_append_right (by omega), hlen_snd]
-        by_cases hlt2 : i < (codes.length + 1) * m
-        · have hq : i / m = codes.length := Nat.le_antisymm
-            (Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hm).mpr hlt2))
-            ((Nat.le_div_iff_mul_le hm).mpr (by omega))
-          have hr : i - codes.length * m = i % m := by
-            have := Nat.div_add_mod i m; rw [hq, Nat.mul_comm] at this; omega
-          have hrlt : i % m < code.2.length := by rw [hcode_out]; exact Nat.mod_lt i hm
-          rw [List.getElem?_map, hr, hlen_fst]
-          simp only [hm, hq, Nat.lt_succ_self, and_self, ↓reduceDIte,
-            List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton,
-            List.getElem?_eq_getElem hrlt, Option.map_some, Option.getD_some]
-        · have hq : ¬ i / m < codes.length + 1 := fun h => hlt2 ((Nat.div_lt_iff_lt_mul hm).mp h)
-          rw [List.getElem?_eq_none (by simp [hcode_out]; rw [Nat.succ_mul] at hlt2; omega)]
-          simp [hq]
+  have hp : IsCodePrefix codes Prod.snd (fun j => j * m) := by
+    refine ⟨Nat.zero_mul _, fun j hj => ?_⟩
+    rw [Nat.succ_mul, hout _ (List.getElem_mem hj)]
+  obtain ⟨he, ho⟩ := getElem?_appendCodes_snd n hg hp i
+  rw [List.getD_eq_getElem?_getD]
+  split_ifs with h
+  · have hmod : i % m < codes[i / m].2.length := by
+      rw [hout _ (List.getElem_mem h.2)]
+      exact Nat.mod_lt i h.1
+    rw [he _ h.2 (Nat.div_mul_le_self i m) (by rw [Nat.succ_mul]; exact Nat.lt_div_mul_add h.1),
+      ← Nat.mod_eq_sub_div_mul, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmod]
+    rfl
+  · have hle : codes.length * m ≤ i := by
+      rcases Nat.eq_zero_or_pos m with rfl | hm
+      · simp
+      · exact le_of_not_gt fun hi => h ⟨hm, (Nat.div_lt_iff_lt_mul hm).mpr hi⟩
+    rw [ho hle]
+    rfl
 
 end Helpers
 
@@ -780,18 +697,18 @@ private theorem appendFamily_of_prefix {K : ℕ} (hArity : ∀ op : σ.Op, σ.Ar
         else 0)
       (encProd enc encNat) encNat (fun q => (encProd enc encNat q).length) := by
     space [shiftCodeWire]
-  have hstep_ofFn (a : α) (h : P a) j (hj : j < (List.ofFn fun j => (cs a h j).code).length) :
-      pref (a, j + 1) = pref (a, j) + (List.ofFn fun j => (cs a h j).code)[j].1.length := by
-    simp only [List.length_ofFn] at hj; simpa [hj] using hpref_step a h j hj
+  have hgate_pref (a : α) (h : P a) :
+      IsCodePrefix (List.ofFn fun j => (cs a h j).code) Prod.fst (fun j => pref (a, j)) := by
+    refine ⟨hpref0 a h, fun j hj => ?_⟩
+    simp only [List.length_ofFn] at hj
+    simpa [hj] using hpref_step a h j hj
   refine ⟨hn, budget_natMul hk hm,
     ⟨fun a => pref (a, k a), htot, fun a h => by
       rw [← length_code_fst, code_appendFamily,
-        length_appendCodes_eq_pref (n a) (List.ofFn fun j => (cs a h j).code)
-          (fun j => pref (a, j)) (hpref0 a h) (hstep_ofFn a h),
+        length_appendCodes_eq_pref (n a) (hgate_pref a h),
         List.length_ofFn]⟩,
     ⟨_, hgate, fun a h i => ?_⟩, ⟨_, hout, fun a h i => ?_⟩⟩
-  · have hcodes := getElem?_appendCodes_fst (n a) (List.ofFn fun j => (cs a h j).code)
-      (fun j => pref (a, j)) (hpref0 a h) (hstep_ofFn a h) i
+  · have hcodes := getElem?_appendCodes_fst (n a) (hgate_pref a h) i
     rw [code_appendFamily]
     by_cases hi : i < pref (a, k a)
     · obtain ⟨hj, hlo, hhi⟩ := hloc_spec a h i hi
@@ -799,8 +716,7 @@ private theorem appendFamily_of_prefix {K : ℕ} (hArity : ∀ op : σ.Op, σ.Ar
       rw [hcodes.1 (locate (a, i)) (by simpa using hj) hlo hhi, List.getElem_ofFn,
         hgceq (a, locate (a, i)) ⟨h, hj⟩ (i - pref (a, locate (a, i))), map_mapTake_gate hArity]
     · simp only [hi, ↓reduceIte]; exact (hcodes.2 (by simpa using Nat.le_of_not_lt hi)).symm
-  · rw [code_appendFamily, getD_appendCodes_snd (n a) (m a) (List.ofFn fun j => (cs a h j).code)
-      (fun j => pref (a, j)) (hpref0 a h) (hstep_ofFn a h)
+  · rw [code_appendFamily, getD_appendCodes_snd (n a) (m a) (hgate_pref a h)
       (fun c hc => by obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hc; exact length_code_snd _) i]
     simp only [List.length_ofFn]
     split_ifs with hc
