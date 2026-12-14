@@ -48,6 +48,11 @@ offsets, dynamic epoch operations, and dual-epoch migration remain deferred unde
   `Memory.FramedTriple` specifications pairing `BTreeSliceRef.MemRep`, `ValidWhpSlice`,
   cross-slice non-interference, and bucket-slot preservation.
 
+## Implementation notes
+
+`epoch_slice_setup` is kept public outside `## Main results` so downstream epoch realization
+modules can reuse the `ValidWhpSlice`-to-`BTreeSliceValid` bridge directly.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
@@ -388,7 +393,9 @@ end BTreeEpochLayout
 
 /-! ## Section 3: SOSA `ValidWhpSlice` & `FramedTriple` Specifications -/
 
-private theorem epoch_slice_setup {c w N b role insCount : ℕ} {L : BTreeEpochLayout}
+/-- Shared `ValidWhpSlice` to `BTreeSliceRef.Valid` / `BTreeSliceValid` bridge at
+`L.toSliceRef b role`. -/
+theorem epoch_slice_setup {c w N b role insCount : ℕ} {L : BTreeEpochLayout}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ}
     (hv : L.Valid w) (hm : L.MatchesWhp N) (hb : b < L.numBuckets) (hrole : role < 3)
     (hth : whpThreshold c ≤ N) (hins : insCount ≤ 8 * (slabScale N) ^ 12)

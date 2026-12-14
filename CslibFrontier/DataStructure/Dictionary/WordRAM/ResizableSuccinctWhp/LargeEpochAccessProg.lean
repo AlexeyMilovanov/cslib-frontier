@@ -55,6 +55,11 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
   `writeBktLane_preserves_io`, `writeBktLane_preserves_btree`, `writeBktLane_preserves_trie`:
   cross-structure preservation for per-bucket lane writes (`lane ∈ {5, 12..15}`).
 
+## Implementation notes
+
+Generic read-only loader bridge helpers `client_of_load_framedTriple` and `fast_load_call_ready`
+are factored here for downstream `pBase`-addressed wrapper modules.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
@@ -127,6 +132,41 @@ private theorem pow_w_ge_2048 {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid
 private theorem fastPre_param_lt {fl : FastEpochLayout} {w k : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hk : k < 64) : fl.pBase + k < s.frontier :=
   lt_of_lt_of_le (by omega) (fastPre_param_le_frontier hr)
+
+/-- Extracts `(clientResult, clientState)` equalities from a read-only `Memory.FramedTriple`
+whose postcondition pins the return value and leaves memory unchanged. -/
+theorem client_of_load_framedTriple {β : Type} {w c₁ : ℕ} {s₀ : Memory.State}
+    {load : Memory.Prog β} {v : β}
+    (hl : Memory.FramedTriple w s₀ load c₁ ∅ fun x t => x = v ∧ t = s₀) :
+    (Memory.spec 0).clientResult s₀ load = v ∧
+    (Memory.spec 0).clientState s₀ load = s₀ := by
+  obtain ⟨_, _, hr_eq, hs_eq, _, _, hl_res, hl_st⟩ := hl.exists_eq
+  exact ⟨hr_eq.trans hl_res, hs_eq.trans hl_st⟩
+
+/-- Chains a read-only loader `load : Memory.Prog β` into a continuation `k : β → Memory.Prog α`,
+framing `FastLayoutReady w fl` across writes confined to `S ⊆ fl.OwnsFastAddr`. -/
+theorem fast_load_call_ready {α β : Type} {w c₁ c₂ cOut : ℕ} {fl : FastEpochLayout}
+    {S : Set ℕ} {s₀ : Memory.State} {load : Memory.Prog β} {v : β}
+    (hr : FastLayoutReady w fl s₀)
+    (hl : Memory.FramedTriple w s₀ load c₁ ∅ fun x t => x = v ∧ t = s₀)
+    (k : β → Memory.Prog α) {Q : α → Memory.State → Prop}
+    (hk : Memory.FramedTriple w s₀ (k v) c₂ S fun r t =>
+      Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ Q r t)
+    (hS : ∀ a ∈ S, fl.OwnsFastAddr a) (hc : c₁ + c₂ ≤ cOut := by omega) :
+    Memory.FramedTriple w s₀ (do
+      let x ← load
+      k x) cOut S fun r t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧ Q r t := by
+  have hstep : Memory.FramedTriple w s₀ (do
+      let x ← load
+      k x) (c₁ + c₂) S fun r t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ Q r t := by
+    refine Memory.FramedTriple.bind_same (c₂ := c₂)
+      ((hl.frame_mono (Set.empty_subset S)).mono le_rfl fun _ _ ⟨hx, ht⟩ => ?_)
+    rw [hx, ht]
+    exact hk
+  exact Memory.Triple.mono hstep hc fun _ t ⟨hm, hwt, ft, hq⟩ =>
+    ⟨hm, hwt, ft, FastLayoutReady.of_modifies hr ft hS hm, hq⟩
 
 private theorem fastPre_param_fits_addr {fl : FastEpochLayout} {w k : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hwf : Memory.WellFormed w s) (hk : k < 64) :

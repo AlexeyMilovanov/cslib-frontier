@@ -144,14 +144,6 @@ private theorem append_nside_bounds {fl : FastEpochLayout} {w fr : ℕ} {bp : Bl
     stride_omega
   exact ⟨hle, hlt_blk, (hv.fits_U.of_le hv.N_le_U).of_le hle⟩
 
-private theorem load_sys_client {fl : FastEpochLayout} {w : ℕ} {s : Memory.State}
-    (hr : FastLayoutReady w fl s) :
-    (Memory.spec 0).clientResult s (loadBlockPoolSysCtxProg fl.pBase) = fl.sysL ∧
-    (Memory.spec 0).clientState s (loadBlockPoolSysCtxProg fl.pBase) = s := by
-  obtain ⟨_, _, hr_eq, hs_eq, _, _, hl_res, hl_st⟩ :=
-    (loadBlockPoolSysCtxProg_framedTriple hr).exists_eq
-  exact ⟨hr_eq.trans hl_res, hs_eq.trans hl_st⟩
-
 /-! ## Section 2: `O(1)` Initialization and Read-Only Queries -/
 
 /-- Initialize `BlockPool` metadata on a Phase-1 zeroed region in `O(1)` steps by setting
@@ -261,7 +253,8 @@ theorem realizesBounded_fastBpOwnerOfZero :
   all_goals
     obtain ⟨fl, bp, rfl, hr, hrep, hcv, hpos⟩ := h
     have hv := hr.1
-    obtain ⟨hl_res, hl_st⟩ := load_sys_client hr
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
@@ -305,34 +298,14 @@ theorem realizesBounded_fastReadBktCnt :
     rcases d with ⟨pBase, b⟩
     obtain ⟨fl, bp, rfl, hr, hrep, hcv, hb⟩ := h
     have hv := hr.1
-    obtain ⟨hl_res, hl_st⟩ := load_sys_client hr
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨bp, hv.mp_valid, hv.sys_inFrontier.1, hrep, hcv, hb⟩
 
 /-! ## Section 3: Mutating `BlockPool` Operations (`WriteAt`, `Append`, `PopBktBack`) -/
-
-private theorem fast_sys_call_ready {α : Type} {w c₂ : ℕ} {fl : FastEpochLayout}
-    {S : Set ℕ} {s₀ : Memory.State} (hr : FastLayoutReady w fl s₀)
-    (k : BlockPoolSysLayout → Memory.Prog α) {Q : α → Memory.State → Prop}
-    (hk : Memory.FramedTriple w s₀ (k fl.sysL) c₂ S fun r t =>
-      Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ Q r t)
-    (hS : ∀ a ∈ S, fl.OwnsFastAddr a) :
-    Memory.FramedTriple w s₀ (do
-      let sys ← loadBlockPoolSysCtxProg fl.pBase
-      k sys) (26 + c₂) S fun r t =>
-        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧ Q r t := by
-  have hl := loadBlockPoolSysCtxProg_framedTriple hr
-  have hstep : Memory.FramedTriple w s₀ (do
-      let sys ← loadBlockPoolSysCtxProg fl.pBase
-      k sys) (26 + c₂) S fun r t => Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ Q r t := by
-    refine Memory.FramedTriple.bind_same (c₂ := c₂)
-      ((hl.frame_mono (Set.empty_subset S)).mono le_rfl fun _ _ ⟨hsys, ht⟩ => ?_)
-    rw [hsys, ht]
-    exact hk
-  exact Memory.Triple.mono hstep le_rfl fun _ t ⟨hm, hwt, ft, hq⟩ =>
-    ⟨hm, hwt, ft, FastLayoutReady.of_modifies hr ft hS hm, hq⟩
 
 /-- Overwrite `(q, v)` at bucket `b`, slot `loc` in `BlockPool` via `pBase` (`cost ≤ 62`,
 `S = fl.io.ownedSet`, `¬ReadsWidth`). -/
@@ -370,7 +343,7 @@ theorem fastBpWriteAtProg_framedTriple {fl : FastEpochLayout} {w slack : ℕ} {b
   unfold fastBpWriteAtProg
   dsimp only
   rw [hp]
-  exact fast_sys_call_ready hr
+  exact fast_load_call_ready hr (loadBlockPoolSysCtxProg_framedTriple hr)
     (fun sys => bpWriteAtProg (sys, (args.b, (args.loc, (args.q, args.v)))))
     hwr fun _ ha => hv.sys_owns (Or.inr ha)
 
@@ -385,7 +358,8 @@ theorem realizesBounded_fastBpWriteAt :
     rcases d with ⟨pBase, b, loc, q, v⟩
     obtain ⟨fl, bp, rfl, hr, hrep, hcv, hb, hloc⟩ := h
     have hv := hr.1
-    obtain ⟨hl_res, hl_st⟩ := load_sys_client hr
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
@@ -442,7 +416,7 @@ theorem fastBpAppendProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {bp : Blo
   unfold fastBpAppendProg
   dsimp only
   rw [hp]
-  exact fast_sys_call_ready hr
+  exact fast_load_call_ready hr (loadBlockPoolSysCtxProg_framedTriple hr)
     (fun sys => bpAppendProg (sys, (args.b, (args.q, args.v))))
     hap fun _ ha => hv.sys_owns ha
 
@@ -458,7 +432,8 @@ theorem realizesBounded_fastBpAppend :
     obtain ⟨fl, bp, rfl, hr, hinv, hcap_io, hb, hcap_bkt, hq, hv_lt⟩ := h
     have hv := hr.1
     obtain ⟨_, hn_max, hn_fit⟩ := append_nside_bounds hv hinv hcap_io
-    obtain ⟨hl_res, hl_st⟩ := load_sys_client hr
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
@@ -506,7 +481,8 @@ theorem fastBpPopBktBackProg_framedTriple {fl : FastEpochLayout} {w b : ℕ} {bp
   have hp := bpPopBktBackProg_framedTriple hwf hv.sys_valid hv.sys_inFrontier hinv hb hcnt
   unfold fastBpPopBktBackProg
   dsimp only
-  exact fast_sys_call_ready hr (fun sys => bpPopBktBackProg (sys, b))
+  exact fast_load_call_ready hr (loadBlockPoolSysCtxProg_framedTriple hr)
+    (fun sys => bpPopBktBackProg (sys, b))
     hp fun _ ha => hv.sys_owns ha
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBpPopBktBackProg`. -/
@@ -520,7 +496,8 @@ theorem realizesBounded_fastBpPopBktBack :
     rcases d with ⟨pBase, b⟩
     obtain ⟨fl, bp, rfl, hr, hinv, hb, hcnt⟩ := h
     have hv := hr.1
-    obtain ⟨hl_res, hl_st⟩ := load_sys_client hr
+    obtain ⟨hl_res, hl_st⟩ :=
+      client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
     simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩

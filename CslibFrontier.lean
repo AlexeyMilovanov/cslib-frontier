@@ -2523,6 +2523,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Runtime
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Concrete
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBTreeOpsProg
 public import CslibFrontier.GameTheory.Security.SystemReliability
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipeStability
 public import CslibFrontier.Foundations.BooleanAnalysis.DegreeOneWeight

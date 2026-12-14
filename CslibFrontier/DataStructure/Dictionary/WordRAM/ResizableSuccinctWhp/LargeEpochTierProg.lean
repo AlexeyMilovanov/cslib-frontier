@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochAccessProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBTreeOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Lookup
 
@@ -55,8 +56,8 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
 Auxiliary helper lemmas kept public outside `## Main results` for downstream probe modules:
 `shadowRoleOf_lt_and_ne`, `tryRoleOf_lt_and_ne` (`< 3` and distinctness bounds for rotated
 B+-tree roles), `FastEpochInvGen.ready`, `FastEpochInvGen.no_bktSlot_of_none`,
-`trie_inFrontier`, and `FastEpochInv.exists_zero_witness` (reusable zero-state `FastEpochInv`
-witness for `private example` non-vacuity checks).
+`trie_inFrontier`, and `FastEpochInv.exists_zero_witness` (reusable zero-state
+`FastEpochInv` witness for `private example` non-vacuity checks).
 
 ## References
 
@@ -689,20 +690,6 @@ theorem trie_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
     epochTrieLayout]
   wram_omega
 
-private theorem bt_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
-    (hv : fl.Valid w fr) : fl.btL.inFrontier fr := by
-  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
-  have hbt : offBTreeVals fl.c fl.w fl.N +
-      packedWords (totalBTreeNodesWhp fl.N) (valsWordBitsWhp fl.N) fl.w ≤
-      offEpochEnd fl.c fl.w fl.N := by wram_omega
-  have hmf := hv.meta_frontier
-  rw [← hend] at hmf
-  dsimp only [BTreeEpochLayout.inFrontier, BTreeEpochLayout.endAddr, FastEpochLayout.btL,
-    epochBTreeLayout]
-  change fl.metaBase + offBTreeVals fl.c fl.w fl.N +
-    packedWords (totalBTreeNodesWhp fl.N) (valsWordBitsWhp fl.N) fl.w ≤ fr
-  omega
-
 /-- Parameter-free `FastEpoch` query precondition: a valid `FastEpochLayout` at `pBase`
 satisfying `FastEpochInv`. -/
 @[expose] def FastEpochQueryPre (w pBase : ℕ) (s : Memory.State) : Prop :=
@@ -1019,8 +1006,7 @@ private def FastCheckBTreeSlicePre (w : ℕ) (args : FastCheckBTreeSliceArgs)
 
 private def fastCheckBTreeSliceProg : FastCheckBTreeSliceArgs → Memory.Prog FastCheckBTreeResult
   | args => do
-    let sctx ← loadBTreeSliceRefProg (args.pBase, (args.b, args.role))
-    let (hit, loc) ← btreeLookupLayoutProg (sctx, args.fp)
+    let (hit, loc) ← fastBTreeLookupProg ⟨args.pBase, args.b, args.role, args.fp⟩
     if hit = 1 then do
       let (q', v') ← fastBpReadAtProg (args.pBase, (args.b, loc))
       if q' = args.qU then
@@ -1035,8 +1021,7 @@ private theorem realizesBounded_fastCheckBTreeSlice :
       (WordEncoding.encode (α := FastCheckBTreeSliceArgs))
       (WordEncoding.encode (α := FastCheckBTreeResult))
       FastCheckBTreeSlicePre (fun _ _ => 0) := by
-  have hls := realizesBounded_loadBTreeSliceRef
-  have hbl := realizesBounded_btreeLookupLayout
+  have hlu := realizesBounded_fastBTreeLookup
   have hra := realizesBounded_fastBpReadAt
   realize
   all_goals
@@ -1045,21 +1030,17 @@ private theorem realizesBounded_fastCheckBTreeSlice :
       hv_sl, hsnd⟩ := h
     obtain ⟨hw11, _⟩ := FastProgPre.pBase_bound ⟨fl, rfl, hr⟩
     have hpow2 : 2 ≤ 2 ^ w := (by decide : 2 ≤ 2 ^ 11).trans (Nat.pow_le_pow_right (by decide) hw11)
-    have hbtv : fl.btL.Valid w := hr.1.w_eq ▸ hr.1.bt_valid
-    have hm_bt : fl.btL.MatchesWhp fl.N := ⟨rfl, rfl, rfl, rfl⟩
-    have hbt_fr : fl.btL.inFrontier s.frontier := bt_inFrontier hr.1
-    obtain ⟨_, _, _, hl_res, hl_st⟩ :=
-      framedTriple_iff_realization.mp (loadBTreeSliceRefProg_framedTriple hr hb hrole)
-    obtain ⟨_, _, _, hbt_res, hbt_st⟩ := framedTriple_iff_realization.mp
-      (framedTriple_btreeLookup hbtv hm_bt hbt_fr hb hrole hr.1.thresh_le hins hrep_sl hv_sl hfp)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_st, hl_res,
-      hbt_st, hbt_res] at *
+    obtain ⟨_, _, hl_res, hl_st, _, _, hbt_res, hbt_st⟩ :=
+      (fastBTreeLookupProg_framedTriple (args := ⟨fl.pBase, b, role, fp⟩) hr rfl hb hrole hins
+        hrep_sl hv_sl hfp).exists_eq
+    have hres := hl_res.trans hbt_res
+    have hst := hl_st.trans hbt_st
+    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hres hst
+    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hres, hst] at *
     first
-    | exact ⟨fl, rfl, hr⟩
+    | exact ⟨fl, insCount, sl, mf, rfl, hr, hb, hrole, hins, hrep_sl, hv_sl, hfp⟩
     | wram_omega
     | omega
-    | (obtain ⟨_, hvalid⟩ := toBTreeSliceValid hr.1.thresh_le hins hv_sl
-       exact ⟨fl.btL.toPoolBounds, sl, mf, hbtv.toSliceRefValid hb hrole, hrep_sl, hvalid, hfp⟩)
     | (cases hmp : mf fp with
        | none =>
          simp only [hmp] at *
@@ -1203,12 +1184,9 @@ theorem fastCheckBTreeProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
   have hrl5 := fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 5 < 16)
   have hrl12 := fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 12 < 16)
   have hfp_ft := fastFpHashProg_framedTriple hr hinv.seed_fp salt_fin u
-  have hls := loadBTreeSliceRefProg_framedTriple hr hb_lt hrole_lt
   obtain ⟨sl, hrep_sl, hv_sl⟩ := hbt_tier.slice
-  have hbt : Memory.FramedTriple w s
-      (btreeLookupLayoutProg (fl.btL.toSliceRef b (fm.curRole b), fp_u)) 262 ∅ _ :=
-    framedTriple_btreeLookup (hv.w_eq ▸ hv.bt_valid) ⟨rfl, rfl, rfl, rfl⟩
-      (bt_inFrontier hv) hb_lt hrole_lt hv.thresh_le hbm.curIns_le hrep_sl hv_sl hfp_lt
+  have hbt := fastBTreeLookupProg_framedTriple (args := ⟨fl.pBase, b, fm.curRole b, fp_u⟩)
+    hr rfl hb_lt hrole_lt hbm.curIns_le hrep_sl hv_sl hfp_lt
   unfold fastCheckBTreeProg fastCheckBTreeSliceProg
   have hs5 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem
       (16 * b + 5) = fm.bktSalt b := by simp only [fm, extractFastMeta, hb_lt, ↓reduceIte]
