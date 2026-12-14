@@ -39,6 +39,10 @@ the word, which determines the endpoint adjustment needed for a longer clock.
   gives the desired endpoint permutation for the chosen number of physical steps.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnRotateTable`: native endpoint
   adjustment for a unary width and step count.
+* `Cslib.PCP.wrappedDeBruijnRoutingEndpoint_eq`: the compiled and traversed table
+  returns the little-endian bits of the desired destination.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnRoutingEndpoint`: native compilation
+  and traversal from the framed permutation table and unary step count.
 -/
 
 public section
@@ -50,6 +54,17 @@ open Turing.MultiTapeTM ComputableInPolyTime
 local notation "routingIndex" => (fun n : ℕ =>
   Equiv.trans (Equiv.piCongrRight fun _ : Fin n => RingEquiv.toEquiv BitString.bitEquiv)
     (BitString.equivFin n))
+
+private theorem lowBits_routingIndex_symm {n : ℕ} (x : Fin (2 ^ n)) :
+    BitString.lowBits n x.val =
+      List.ofFn (fun i => BitString.bitEquiv ((routingIndex n).symm x i)) := by
+  rw [BitString.lowBits_eq_ofFn]
+  apply congrArg List.ofFn
+  funext i
+  have h := BitString.testBit_equivFin
+    (fun j => BitString.bitEquiv ((routingIndex n).symm x j)) i
+  change ((routingIndex n) ((routingIndex n).symm x)).val.testBit i.val = _ at h
+  rwa [Equiv.apply_symm_apply] at h
 
 /-- Build the wrapped switch setting from a binary word table and a starting layer. -/
 def wrappedDeBruijnPermutationTableSwitch {k m : ℕ} (perm : List ℕ) (ℓ₀ : Fin (m + 1)) :
@@ -87,30 +102,34 @@ private theorem polyTime_rotateBits {α : Type} {inp : α ↪ List Bool}
   simp only [List.rotate_eq_drop_append_take_mod]
   polytime
 
+/-- A framed list of gate rows in stage order. Each row is a framed list of binary
+destination indices in word-index order. -/
+abbrev encWrappedDeBruijnRoutingTables : List (List ℕ) ↪ List Bool :=
+  encList (encList encNat)
+
 /-- Native switch lookup in framed binary gate rows, a unary stage, and a raw
 physical word. The algorithm is total on arbitrary tables and word lengths. -/
 theorem computableInPolyTime_wrappedDeBruijnTableBit :
     ComputableInPolyTime
       (fun p : List (List ℕ) × (ℕ × List Bool) => wrappedDeBruijnTableBit p.1 p.2.1 p.2.2)
-      (encProd (encList (encList encNat)) (encProd encUnary encBits)) encBool := by
-  let encRows := encList (encList encNat)
-  let input := encProd encRows (encProd encUnary encBits)
-  have hrows := ComputableInPolyTime.fst encRows (encProd encUnary encBits)
+      (encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)) encBool := by
+  let input := encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  have hrows := ComputableInPolyTime.fst encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
   have hstage : ComputableInPolyTime (fun p => p.2.1) input encUnary := by
-    polytime [input, encRows]
-  have hrotate := polyTime_rotateBits (by polytime [input, encRows] :
+    polytime [input]
+  have hrotate := polyTime_rotateBits (by polytime [input] :
     ComputableInPolyTime (fun p => p.2.2) input encBits) hstage
   have hkey := ComputableInPolyTime.bitsToNat.comp hrotate
   have hbit : ComputableInPolyTime
       (fun p => p.2.2.length - 1 - p.2.1 % p.2.2.length) input encUnary := by
-    polytime [input, encRows]
+    polytime [input]
   have hrow := ComputableInPolyTime.listGetDWithInput hrows hstage []
   have hout := ComputableInPolyTime.listGetD_binary (encA := encNat) 0 hrow hkey
   have hxor := ComputableInPolyTime.bool_xor.comp
     ((ComputableInPolyTime.binary_testBit hkey hbit).prod
       (ComputableInPolyTime.binary_testBit hout hbit))
   have htest : ComputableInPolyTime (fun p => decide (p.2.1 < p.1.length)) input encBool := by
-    polytime [input, encRows]
+    polytime [input]
   simpa only [wrappedDeBruijnTableBit, Function.comp_apply, ofBits_eq_lsbValue] using
     ComputableInPolyTime.ite_decide htest hxor (ComputableInPolyTime.const false)
 
@@ -167,20 +186,19 @@ tables, unary step count, and raw word. Each step keeps the word length. -/
 theorem computableInPolyTime_wrappedDeBruijnTableRouteWord :
     ComputableInPolyTime
       (fun p : List (List ℕ) × (ℕ × List Bool) => wrappedDeBruijnTableRouteWord p.1 p.2.1 p.2.2)
-      (encProd (encList (encList encNat)) (encProd encUnary encBits)) encBits := by
-  let encRows := encList (encList encNat)
-  let input := encProd encRows (encProd encUnary encBits)
-  have hrows := fst encRows (encProd encUnary encBits)
-  have hcount : ComputableInPolyTime (fun p => p.2.1) input encUnary := by polytime [input, encRows]
-  have hword : ComputableInPolyTime (fun p => p.2.2) input encBits := by polytime [input, encRows]
-  let encStep := encProd (encProd encRows encBits) encUnary
+      (encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)) encBits := by
+  let input := encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  have hrows := fst encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  have hcount : ComputableInPolyTime (fun p => p.2.1) input encUnary := by polytime [input]
+  have hword : ComputableInPolyTime (fun p => p.2.2) input encBits := by polytime [input]
+  let encStep := encProd (encProd encWrappedDeBruijnRoutingTables encBits) encUnary
   have hbit : ComputableInPolyTime
       (fun p => wrappedDeBruijnTableBit p.1.1 p.2 p.1.2) encStep encBool :=
     computableInPolyTime_wrappedDeBruijnTableBit.comp
-      (encIn := encStep) (g := fun p => (p.1.1, p.2, p.1.2)) (by polytime [encStep, encRows])
+      (encIn := encStep) (g := fun p => (p.1.1, p.2, p.1.2)) (by polytime [encStep])
   have hstep : ComputableInPolyTime
       (fun p => tableWordStep p.1.1 p.1.2 p.2) encStep encBits := by
-    polytime [tableWordStep, encStep, encRows]
+    polytime [tableWordStep, encStep]
   refine foldlWith_of_bounded_growth hrows (range.comp hcount) hword hstep
     (growth := fun _ => 0) (PolyBounded.const 0) ?_
   intro p word s _
@@ -193,13 +211,18 @@ physical route rotates it back to the desired endpoint. -/
 def wrappedDeBruijnRotateTable (width steps : ℕ) (perm : List ℕ) : List ℕ :=
   perm.map fun v => ofBits ((BitString.lowBits width v).rotate steps)
 
+/-- Compile the endpoint permutation to descending gate tables for the chosen horizon. -/
+def wrappedDeBruijnRoutingTables (width steps : ℕ) (perm : List ℕ) : List (List ℕ) :=
+  bitGateDownTables width (wrappedDeBruijnRotateTable width steps perm)
+
 /-- Compiling the adjusted table reaches the desired permutation exactly.
 Different starting words reach different vertices at each fixed step. -/
 theorem wrappedDeBruijnRoute_rotateTable {k m : ℕ} (perm : List ℕ)
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (t : ℕ)
     (hmin : (k + 1) ^ 2 ≤ t) (hmax : t ≤ m + 1) (hlen : perm.length = 2 ^ (k + 1))
     (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val) :
-    let dir := wrappedDeBruijnPermutationTableSwitch (wrappedDeBruijnRotateTable (k + 1) t perm) ℓ₀
+    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1))
+      (wrappedDeBruijnRoutingTables (k + 1) t perm) ℓ₀
     (∀ w, (wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ t).word = π w) ∧
       ∀ s ≤ t, Function.Injective fun w => wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s := by
   let δ := Fin.ofNat (k + 1) t
@@ -217,11 +240,7 @@ theorem wrappedDeBruijnRoute_rotateTable {k m : ℕ} (perm : List ℕ)
       _ = ofBits ((List.ofFn fun j => BitString.bitEquiv (π w j)).rotate t) := by
         have hbits : BitString.lowBits (k + 1) (index (π w)).val =
             List.ofFn (fun j => BitString.bitEquiv (π w j)) := by
-          rw [BitString.lowBits_eq_ofFn_equivFin_symm]
-          apply congrArg List.ofFn
-          funext j
-          simp only [index, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.piCongrRight_apply]
-          rfl
+          simpa only [index, Equiv.symm_apply_apply] using lowBits_routingIndex_symm (index (π w))
         exact congrArg (fun bits : List Bool => ofBits (bits.rotate t)) hbits
       _ = _ := by
         rw [List.rotate_ofFn, ofBits_ofFn]
@@ -246,6 +265,53 @@ theorem computableInPolyTime_wrappedDeBruijnRotateTable :
   exact mapWith (bitsToNat.comp (polyTime_rotateBits hbits hsteps))
     (fst encPar (encList encNat)) (snd encPar (encList encNat))
 
+/-- Compile the framed list of binary destination indices in native polynomial
+time from its unary word width and step count. -/
+theorem computableInPolyTime_wrappedDeBruijnRoutingTables :
+    ComputableInPolyTime (fun p => wrappedDeBruijnRoutingTables p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encUnary) (encList encNat)) encWrappedDeBruijnRoutingTables := by
+  have hwidth : ComputableInPolyTime (fun p => p.1.1)
+      (encProd (encProd encUnary encUnary) (encList encNat)) encUnary := by polytime
+  exact computableInPolyTime_bitGateDownTables.comp
+    (hwidth.prod computableInPolyTime_wrappedDeBruijnRotateTable)
+
+/-- Compute the endpoint of the compiled route. The starting word supplies the
+width and the output uses the same little-endian representation. -/
+def wrappedDeBruijnRoutingEndpoint (steps : ℕ) (perm : List ℕ) (word : List Bool) : List Bool :=
+  wrappedDeBruijnTableRouteWord (wrappedDeBruijnRoutingTables word.length steps perm) steps word
+
+/-- After enough steps to read every gate table, an encoded permutation sends each
+raw starting word to the bits of its specified destination. -/
+theorem wrappedDeBruijnRoutingEndpoint_eq {k : ℕ} (perm : List ℕ)
+    (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (t : ℕ) (hmin : (k + 1) ^ 2 ≤ t)
+    (hlen : perm.length = 2 ^ (k + 1))
+    (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val)
+    (w : Fin (k + 1) → ZMod 2) :
+    wrappedDeBruijnRoutingEndpoint t perm (List.ofFn fun i => BitString.bitEquiv (w i)) =
+      List.ofFn (fun i => BitString.bitEquiv (π w i)) := by
+  let rows := wrappedDeBruijnRoutingTables (k + 1) t perm
+  have h := wrappedDeBruijnTableRouteWord_eq rows (0 : Fin (t + 1)) w t (Nat.le_succ t)
+  change wrappedDeBruijnTableRouteWord rows t (List.ofFn fun i => BitString.bitEquiv (w i)) =
+    List.ofFn (fun i => BitString.bitEquiv
+      ((wrappedDeBruijnRoute (wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows 0)
+        ⟨w, (0 : Fin (t + 1))⟩ t).word i)) at h
+  rw [(wrappedDeBruijnRoute_rotateTable perm π (0 : Fin (t + 1)) t hmin (Nat.le_succ t) hlen
+    hperm).1 w] at h
+  simpa only [wrappedDeBruijnRoutingEndpoint, List.length_ofFn, rows] using h
+
+/-- Compile the tables once and traverse a native route. The step count is unary,
+the table consists of framed binary indices, and the input word is a raw bit string. -/
+theorem computableInPolyTime_wrappedDeBruijnRoutingEndpoint :
+    ComputableInPolyTime (fun p => wrappedDeBruijnRoutingEndpoint p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd (encList encNat) encBits)) encBits := by
+  let inp := encProd encUnary (encProd (encList encNat) encBits)
+  have hsteps := fst encUnary (encProd (encList encNat) encBits)
+  have hperm : ComputableInPolyTime (fun p => p.2.1) inp (encList encNat) := by polytime [inp]
+  have hword : ComputableInPolyTime (fun p => p.2.2) inp encBits := by polytime [inp]
+  have hrows := computableInPolyTime_wrappedDeBruijnRoutingTables.comp
+    ((hword.length_bits_comp.prod hsteps).prod hperm)
+  exact computableInPolyTime_wrappedDeBruijnTableRouteWord.comp (hrows.prod (hsteps.prod hword))
+
 /-- Ten steps rotate three-bit destinations by a single place. This distinguishes
 the direction of the adjustment even when the input table is the identity. -/
 private example : wrappedDeBruijnRotateTable 3 10 (List.range 8) =
@@ -263,14 +329,16 @@ private example :
     wrappedDeBruijnTableBit rows 1 [false, true, true] = true ∧
       wrappedDeBruijnTableBit rows 2 [false, true, true] = false := by decide
 
-/-- Five steps on six layers wrap from layer four to layer three. The fifth
-step puts the set bit of the permuted index one into the high position. -/
+/-- Five steps on six layers wrap from layer four to layer three. The extra
+rotation moves the set bit to the high position. The adjusted table reaches the
+same destination word as the supplied swap. -/
 private example :
     let index := routingIndex 2
     let dir : WrappedDeBruijnVertex 1 5 → ZMod 2 :=
       wrappedDeBruijnPermutationTableSwitch [1, 0, 2, 3] 4
     let dest := wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5
-    (index dest.word).val = 2 ∧ dest.layer.val = 3 := by
+    (index dest.word).val = 2 ∧ dest.layer.val = 3 ∧
+      wrappedDeBruijnRoutingEndpoint 5 [1, 0, 2, 3] [false, false] = [true, false] := by
   intro index dir dest
   let swap := Equiv.swap (0 : Fin 4) 1
   let π := (index.trans swap).trans index.symm
@@ -281,12 +349,24 @@ private example :
     simpa only [π, Equiv.trans_apply, Equiv.apply_symm_apply] using hraw (index w)
   have h := (wrappedDeBruijnRoute_permutationTableSwitch [1, 0, 2, 3] π (4 : Fin 6) 5
     (by decide) (by decide) (by decide) hperm).1 (index.symm 0)
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · change (index (wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5).word).val = 2
     rw [show (wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5).word = _ from funext h]
     decide
   · change (wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5).layer.val = 3
     rw [val_wrappedDeBruijnRoute_layer]
     decide
+  · have h := wrappedDeBruijnRoutingEndpoint_eq [1, 0, 2, 3] π 5 (by decide)
+      (by decide) hperm (index.symm 0)
+    have hv : π (index.symm 0) = index.symm 1 := by
+      change index.symm (swap (index (index.symm 0))) = index.symm 1
+      rw [Equiv.apply_symm_apply]
+      rfl
+    have hstart : (List.ofFn fun i => BitString.bitEquiv (index.symm 0 i)) = [false, false] :=
+      (lowBits_routingIndex_symm (n := 2) 0).symm
+    have hdest : (List.ofFn fun i => BitString.bitEquiv (index.symm 1 i)) = [true, false] :=
+      (lowBits_routingIndex_symm (n := 2) 1).symm
+    rw [hv, hstart, hdest] at h
+    exact h
 
 end Cslib.PCP
