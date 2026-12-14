@@ -12,10 +12,11 @@ public import CslibFrontier.Crypto.Computational.Stretch
 public import CslibFrontier.Crypto.Game.Concrete
 
 /-!
-# Concrete hybrid step, zero-expansion boundary, and exhaustive breaks for PRG stretch
+# Concrete zero-expansion boundary, asymptotic recovery, and exhaustive breaks for PRG stretch
 
 Concrete finite-resource properties for polynomial PRG stretch `Cslib.Crypto.PRGStretch.stretch`
-([Barak2016PRG], Chapter 3):
+([Barak2016PRG], Chapter 3); for the certified uniform PPT stretch reduction, see
+`CslibFrontier/Crypto/Computational/Stretch.lean`:
 
 * **Zero-expansion boundary (`PRGStretch.indistinguishableWithin_stretch_zero`)**: whenever
   `count n = 0` for all `n` (`hzero : ∀ n, count n = 0`), `stretch generator count` has
@@ -30,14 +31,6 @@ Concrete finite-resource properties for polynomial PRG stretch `Cslib.Crypto.PRG
 * **Concrete-to-asymptotic recovery (`PseudorandomGenerator.of_indistinguishableWithin`)**: lift any
   concrete `Game.IndistinguishableWithin` bound for `generatorEnsemble generator` against
   `uniformList ∘ length` along a `PolyResource` schedule class directly to `PseudorandomGenerator`.
-* **Conditional hybrid step (`PRGStretch.indistinguishableWithin_stretch_of_reduction_within`)**:
-  parameterized over arbitrary `{TargetWithin}` and `{SourceWithin}` with explicit `hwithin`, giving
-  the unified linear loss factor `(2 * count n : ℕ)` across all `count : ℕ → ℕ` (including exact
-  `0` at `count n = 0`, without a separate `0 < count n` side condition).
-
-Note on `#5285`: `PRGStretch.indistinguishableWithin_stretch_of_reduction_within` is a conditional
-algebraic hybrid step lifting `PRGStretch.advantage_le` into `Game.IndistinguishableWithin`, with
-no machine halting-time or finite-control description-size certificate (`#4088`, `#5285`).
 
 ## Main results
 
@@ -48,8 +41,6 @@ no machine halting-time or finite-control description-size certificate (`#4088`,
   `Game.IndistinguishableWithin`.
 * `Cslib.Crypto.PseudorandomGenerator.of_indistinguishableWithin`: concrete-to-asymptotic PRG
   recovery.
-* `Cslib.Crypto.PRGStretch.indistinguishableWithin_stretch_of_reduction_within`: polymorphic
-  conditional `Game.IndistinguishableWithin` hybrid step (`#4088`, `#5285`).
 
 ## References
 
@@ -146,47 +137,6 @@ theorem not_indistinguishableWithin_stretch_of_generatorImageDist {Resource : Ty
         Within ε :=
   Game.IndistinguishableWithin.not_of_lt n r (generatorImageDist (stretch generator count)) hadmit
     (lt_of_lt_of_le hε (advantage_stretch_generatorImageDist_ge generator count n))
-
-/-! ### Conditional polynomial-stretch hybrid step in `Game.IndistinguishableWithin` -/
-
-/-- **Conditional algebraic hybrid step, not the cited theorem** (a step of [Barak2016PRG],
-Chapter 3; open `#5285`). It lifts `PRGStretch.advantage_le` to `Game.IndistinguishableWithin`,
-assumes the class map `hwithin` from `TargetWithin` into `SourceWithin`, and carries no machine
-halting-time or finite-control description-size certificate for `reduction generator count`.
-
-Over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: for every `count : ℕ → ℕ`,
-if one-bit expansion `generator` satisfies `Game.IndistinguishableWithin` under `SourceWithin` with
-error `ε` and `reduction generator count` maps `TargetWithin n r` into
-`SourceWithin n (mapRes n r)`, then `stretch generator count` satisfies
-`Game.IndistinguishableWithin` under `TargetWithin` with bound
-`(2 * count n : ℕ) * ε n (mapRes n r)` (which vanishes identically when `count n = 0`).
-Instantiating with size-unbounded computational predicates does not yield an asymptotic reduction
-(`#5285`). -/
-theorem indistinguishableWithin_stretch_of_reduction_within
-    {TargetResource SourceResource : Type*}
-    {generator : List Bool → List Bool} (count : ℕ → ℕ)
-    {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
-    {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hPRG : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prgRealGame generator B n))
-      (fun B n => ProbComp.eval (prgIdealGame (fun n => n + 1) B n))
-      SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hwithin : ∀ n r adversary, TargetWithin n r adversary →
-      SourceWithin n (mapRes n r) (reduction generator count adversary)) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (prgRealGame (stretch generator count) A n))
-      (fun A n => ProbComp.eval (prgIdealGame (fun n => n + count n) A n))
-      TargetWithin (fun n r => ((2 * count n : ℕ) : ℝ≥0) * ε n (mapRes n r)) := by
-  simpa only [add_zero] using
-    Game.IndistinguishableWithin.of_reduction hPRG (reduction generator count) mapRes
-      (fun n _ => ((2 * count n : ℕ) : ℝ≥0)) (fun _ _ => 0) hwithin
-      fun n _ adversary _ => by
-        by_cases hpos : 0 < count n
-        · simpa only [add_zero] using advantage_le generator count adversary n hpos
-        · exact (advantage_stretch_eq_zero_of_count_eq_zero generator adversary
-            (Nat.eq_zero_of_not_pos hpos)).le.trans zero_le
 
 end PRGStretch
 

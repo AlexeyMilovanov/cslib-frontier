@@ -8,30 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
-# Concrete security and sharpness for prefix-free PRFs and universal-hash PRFs
+# Concrete sharpness attacks for prefix-free PRFs and universal-hash PRFs
 
-Conditional finite-resource reduction steps (`Game.SuccWithin`, `Game.IndistinguishableWithin`)
-and collision/distinguishing attacks for:
+Collision and two-query distinguishing attacks for:
 1. Extending a prefix-free PRF into a single-pair or multi-query computational UHF
    (`CslibFrontier/Crypto/Primitives/UHF/PrefixFreePRF.lean`, [BonehShoup2023], Theorems 7.3–7.4).
-2. Composing a universal hash function (statistical `ε_uhf`-universal via union bound or
-   computational UHF) with a fixed-input PRF
+2. Composing a universal hash function with a fixed-input PRF
    (`CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`, [BonehShoup2023],
    §7.3, Theorem 7.7).
 
-The five `…_of_reduction_within` theorems below are conditional algebraic reduction steps—not
-the cited endpoints—taking an explicit reduction-admissibility hypothesis (`hwithin`, `hwithinPrf`,
-`hwithinUhf`), with no encoded TM/Word-RAM running-time or `#5285` description-size certificate
-(`#4088`, `#5285`, `#5293`). Instantiating `Within` with unbounded-description computational
-classes (such as `IsOraclePPT`, `Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`)
-collapses computational security under pointwise `Game.IndistinguishableWithin`/`Game.SuccWithin`.
+For certified uniform PPT security reductions, see those parent modules.
 
 ## Main definitions
 
@@ -40,14 +31,6 @@ collapses computational security under pointwise `Game.IndistinguishableWithin`/
 
 ## Main results
 
-* `Cslib.Crypto.UHF.collisionGame_prefixFreePRF_succWithin_of_reduction_within`,
-  `Cslib.Crypto.UHF.multiQueryGame_prefixFreePRF_succWithin_of_reduction_within`: conditional
-  algebraic reduction steps transferring `PrefixFreePRF` bounds to `Game.SuccWithin`.
-* `Cslib.Crypto.PRF.hashThenPRFWord_multiQuery_indistinguishableWithin_of_reduction_within`,
-  `Cslib.Crypto.PRF.hashThenPRFWord_collision_indistinguishableWithin_of_reduction_within`,
-  `Cslib.Crypto.PRF.hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_within`:
-  conditional algebraic reduction steps for computational and statistical `HashThenPRF` word
-  composition.
 * `Cslib.Crypto.UHF.succProbability_collisionGame_constCollisionPair_eq_one`: exact `= 1`
   single-pair collision attack against arbitrary key-independent colliding pairs.
 * `Cslib.Crypto.PRF.isQueryBounded_twoQueryEqualityDistinguisher`,
@@ -68,249 +51,6 @@ namespace Cslib.Crypto
 
 open Probability
 open scoped ENNReal NNReal
-
-namespace UHF
-
-/-! ### Conditional prefix-free PRF → UHF reduction steps over arbitrary `{Within}` -/
-
-/-- Conditional algebraic reduction step—not the cited endpoint—with no encoded TM/Word-RAM
-running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`): wraps
-`succProbability_collisionGame_le_prefixFreeCollisionReduction` (a step toward [BonehShoup2023],
-v0.6, Theorem 7.3, (7.6), pp. 258–259) given reduction admissibility `hwithin`. Instantiating
-`PRFWithin` or `TargetWithin` with unbounded-description computational classes (`IsOraclePPT`,
-`Game.WithinOracleTime`, `Game.WithinTimeAndQueries`) collapses computational security under
-pointwise `IndistinguishableWithin`/`SuccWithin`. -/
-theorem collisionGame_prefixFreePRF_succWithin_of_reduction_within
-    {width outLen : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
-    (family : List Bool → List Bool → List Bool)
-    {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → (ℕ × ℕ → ProbComp (CollisionGuess (List Bool))) → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGameOn oracleValid family B n))
-      (fun B n => ProbComp.eval (prfIdealGameOn oracleValid outLen B n))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → PRFResource)
-    (hwithin : ∀ n r guessPair, TargetWithin n r guessPair →
-      PRFWithin n (mapRes n r) (prefixFreeCollisionReduction width outLen valid guessPair))
-    (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
-      oracleValid n (word ++ block) = true)
-    (hExtend : PRF.IsBlockExtendableOn width valid family) :
-    Game.SuccWithin
-      (collisionGame pure (fun _ d => valid d)
-        (fun _ d (key : BitString d) => family (List.ofFn key)))
-      TargetWithin
-      (fun n r => ε_prf n (mapRes n r) + ((2 : ℝ≥0) ^ outLen n)⁻¹) := by
-  intro n r guessPair hw
-  have hred := succProbability_collisionGame_le_prefixFreeCollisionReduction
-    (width := width) (outLen := outLen) (valid := valid) (oracleValid := oracleValid)
-    family guessPair n (hDomain (n := n))
-    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
-  refine hred.trans ?_
-  exact add_le_add (hPRF n (mapRes n r)
-    (prefixFreeCollisionReduction width outLen valid guessPair) (hwithin n r guessPair hw))
-    le_rfl
-
-/-- Conditional algebraic reduction step—not the cited endpoint—with no encoded TM/Word-RAM
-running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`): wraps
-`succProbability_multiQueryGame_le_prefixFreeBatchReduction` (a step toward [BonehShoup2023], v0.6,
-Theorem 7.4, (7.9), pp. 259–260) given reduction admissibility `hwithin`. Instantiating
-`PRFWithin` or `TargetWithin` with unbounded-description computational classes (`IsOraclePPT`,
-`Game.WithinOracleTime`, `Game.WithinTimeAndQueries`) collapses computational security under
-pointwise `IndistinguishableWithin`/`SuccWithin`. -/
-theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
-    {width outLen : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
-    (family : List Bool → List Bool → List Bool)
-    {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → (ℕ × ℕ → ProbComp (List (List Bool))) → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGameOn oracleValid family B n))
-      (fun B n => ProbComp.eval (prfIdealGameOn oracleValid outLen B n))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hwithin : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      PRFWithin n (mapRes n r)
-        (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch))
-    (hBudget : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ q n r)
-    (hAlphabet : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      q n r ≤ 2 ^ width n)
-    (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
-      oracleValid n (word ++ block) = true)
-    (hExtend : PRF.IsBlockExtendableOn width valid family) :
-    Game.SuccWithin
-      (multiQueryGame pure (fun _ d => valid d)
-        (fun _ d (key : BitString d) => family (List.ofFn key)))
-      TargetWithin
-      (fun n r => ε_prf n (mapRes n r) + ((q n r).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outLen n) := by
-  intro n r guessBatch hw
-  have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
-    (oracleValid := oracleValid) family guessBatch n (hBudget n r guessBatch hw)
-    (hAlphabet n r guessBatch hw) (hDomain (n := n))
-    (fun {key left right block} hk => hk ▸ @hExtend key left right block)
-  refine hred.trans ?_
-  exact add_le_add (hPRF n (mapRes n r)
-    (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch)
-    (hwithin n r guessBatch hw)) le_rfl
-
-end UHF
-
-namespace PRF
-
-/-! ### Conditional Hash-then-PRF word reduction steps over arbitrary `{Within}` -/
-
-/-- Conditional algebraic reduction step—not the cited endpoint—with no encoded TM/Word-RAM
-running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`): wraps
-`advantage_hashThenPRFWord_le_add_multiQuery` (a step toward [BonehShoup2023], v0.6, §7.3,
-Theorem 7.7, (7.20), pp. 262–265) given `hwithinPrf` and `hwithinUhf`. Instantiating `Within`
-predicates with unbounded-description computational classes (`IsOraclePPT`,
-`Game.WithinOracleTime`, `Game.WithinTimeAndQueries`) collapses computational security under
-pointwise `IndistinguishableWithin`/`SuccWithin`. -/
-theorem hashThenPRFWord_multiQuery_indistinguishableWithin_of_reduction_within
-    {keyLen inLen outLen : ℕ → ℕ}
-    (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
-    (F : List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
-      (H n key msg).length = inLen n)
-    (hF : ∀ key query, query.length = inLen key.length → (F key query).length = outLen key.length)
-    {TargetResource PRFResource UHFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → OracleDistinguisher → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {UHFWithin : ℕ → UHFResource → (ℕ × ℕ → ProbComp (List (List Bool))) → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0} {ε_uhf : ℕ → UHFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame inLen F B n))
-      (fun B n => ProbComp.eval (prfIdealGame inLen outLen B n))
-      PRFWithin ε_prf)
-    (hUHF : Game.SuccWithin
-      (UHF.multiQueryGame pure (fun k _ => valid k) (hashThenPRFWordHash keyLen inLen H))
-      UHFWithin ε_uhf)
-    (mapPrf : ℕ → TargetResource → PRFResource)
-    (mapUhf : ℕ → TargetResource → UHFResource)
-    (hwithinPrf : ∀ n r A, TargetWithin n r A →
-      PRFWithin n (mapPrf n r) (hashThenPRFWordReduction keyLen outLen valid H A))
-    (hwithinUhf : ∀ n r A, TargetWithin n r A →
-      UHFWithin n (mapUhf n r) (fun p => hashThenPRFWordIdealQueries outLen valid A (p.fst, []))) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F A n))
-      (fun A n => (ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst)
-      TargetWithin
-      (fun n r => ε_prf n (mapPrf n r) + ε_uhf n (mapUhf n r)) := by
-  intro n r A hw
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
-    (fun key hashKey msg hk hh hv =>
-      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
-  exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw))
-    (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw))
-
-/-- Conditional algebraic reduction step—not the cited endpoint—with no encoded TM/Word-RAM
-running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`): wraps
-`advantage_hashThenPRFWord_le_add_collision` (a step toward [BonehShoup2023], v0.6, §7.3,
-Theorem 7.7, (7.19), pp. 262–265) given `hwithinPrf` and `hwithinUhf`. Instantiating `Within`
-predicates with unbounded-description computational classes (`IsOraclePPT`,
-`Game.WithinOracleTime`, `Game.WithinTimeAndQueries`) collapses computational security under
-pointwise `IndistinguishableWithin`/`SuccWithin`. -/
-theorem hashThenPRFWord_collision_indistinguishableWithin_of_reduction_within
-    {keyLen inLen outLen : ℕ → ℕ}
-    (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
-    (F : List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
-      (H n key msg).length = inLen n)
-    (hF : ∀ key query, query.length = inLen key.length → (F key query).length = outLen key.length)
-    {TargetResource PRFResource UHFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → OracleDistinguisher → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {UHFWithin : ℕ → UHFResource → (ℕ × ℕ → ProbComp (UHF.CollisionGuess (List Bool))) → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0} {ε_uhf : ℕ → UHFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame inLen F B n))
-      (fun B n => ProbComp.eval (prfIdealGame inLen outLen B n))
-      PRFWithin ε_prf)
-    (hUHF : Game.SuccWithin
-      (UHF.collisionGame pure (fun k _ => valid k) (hashThenPRFWordHash keyLen inLen H))
-      UHFWithin ε_uhf)
-    (mapPrf : ℕ → TargetResource → PRFResource)
-    (mapUhf : ℕ → TargetResource → UHFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r A, TargetWithin n r A → (A n []).IsQueryBounded (q n r))
-    (hwithinPrf : ∀ n r A, TargetWithin n r A →
-      PRFWithin n (mapPrf n r) (hashThenPRFWordReduction keyLen outLen valid H A))
-    (hwithinUhf : ∀ n r A, TargetWithin n r A →
-      UHFWithin n (mapUhf n r) (fun p => UHF.collisionPairReduction []
-        (hashThenPRFWordIdealQueries outLen valid A (p.fst, [])))) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F A n))
-      (fun A n => (ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst)
-      TargetWithin
-      (fun n r => ε_prf n (mapPrf n r) + ((q n r : ℝ≥0) ^ 2 / 2) * ε_uhf n (mapUhf n r)) := by
-  intro n r A hw
-  refine (advantage_hashThenPRFWord_le_add_collision valid H F n (hH n)
-    (fun key hashKey msg hk hh hv =>
-      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A (q n r)
-    (hq n r A hw)).trans ?_
-  refine add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) ?_
-  exact mul_le_mul_of_nonneg_left (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw)) (by positivity)
-
-/-- Conditional algebraic reduction step—not the cited endpoint—with no encoded TM/Word-RAM
-running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`): combines
-`advantage_hashThenPRFWord_le_add_multiQuery` (a step toward [BonehShoup2023], v0.6, §7.3,
-Theorem 7.7, pp. 262–265) with the statistical pairwise `ε_uhf`-universal union bound
-`UHF.succProbability_multiQueryGame_le_of_isUniversalHash` (`eval_multiQueryExperiment_le`,
-[BonehShoup2023] Definition 7.2, `#5790` — distinct from Lemma 7.1's computational reduction),
-given reduction admissibility `hwithinPrf`. Instantiating `Within` predicates with
-unbounded-description computational classes (`IsOraclePPT`, `Game.WithinOracleTime`,
-`Game.WithinTimeAndQueries`) collapses computational security under pointwise
-`IndistinguishableWithin`. -/
-theorem hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_within
-    {keyLen inLen outLen : ℕ → ℕ}
-    (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
-    (F : List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
-      (H n key msg).length = inLen n)
-    (hF : ∀ key query, query.length = inLen key.length → (F key query).length = outLen key.length)
-    (ε_uhf : ℕ → ℝ≥0)
-    (hUHF : ∀ n m₁ m₂, m₁ ≠ m₂ → valid n m₁ = true → valid n m₂ = true →
-      (PMF.uniformOfFintype (BitString (keyLen n))).toOuterMeasure
-        {k | hashThenPRFWordHash keyLen inLen H n n k m₁ =
-          hashThenPRFWordHash keyLen inLen H n n k m₂} ≤ (ε_uhf n : ℝ≥0∞))
-    {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → OracleDistinguisher → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame inLen F B n))
-      (fun B n => ProbComp.eval (prfIdealGame inLen outLen B n))
-      PRFWithin ε_prf)
-    (mapPrf : ℕ → TargetResource → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r A, TargetWithin n r A → (A n []).IsQueryBounded (q n r))
-    (hwithinPrf : ∀ n r A, TargetWithin n r A →
-      PRFWithin n (mapPrf n r) (hashThenPRFWordReduction keyLen outLen valid H A)) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F A n))
-      (fun A n => (ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst)
-      TargetWithin
-      (fun n r => ε_prf n (mapPrf n r) + ((q n r).choose 2 : ℝ≥0) * ε_uhf n) := by
-  intro n r A hw
-  have hcoll := UHF.succProbability_multiQueryGame_le_of_isUniversalHash
-    pure (fun k _ => valid k) (hashThenPRFWordHash keyLen inLen H)
-    (fun p => hashThenPRFWordIdealQueries outLen valid A (p.fst, [])) n
-    (fun d hd => by
-      have : d = n := by simpa using hd
-      subst d
-      exact hUHF n)
-    (fun _ _ ms hms => length_le_of_mem_support_hashThenPRFWordIdealQueries (hq n r A hw) hms)
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
-    (fun key hashKey msg hk hh hv =>
-      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
-  exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) hcoll
-
-end PRF
 
 namespace UHF
 

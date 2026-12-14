@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Concrete
 import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 import CslibFrontier.Crypto.Computational.OneWay.LiuPass.Concrete
+import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
 import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log

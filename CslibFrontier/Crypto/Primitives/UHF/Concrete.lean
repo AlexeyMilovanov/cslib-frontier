@@ -8,26 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Primitives.UHF.Computational
+public import CslibFrontier.Crypto.Primitives.UHF.Finite
 public import CslibFrontier.Crypto.Primitives.UHF.PolynomialPrediction
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
-# Concrete universal-hash bounds, reductions, and boundary refutations
+# Concrete universal-hash bounds and boundary refutations
 
-This module lifts the finite and computational universal-hash results in
-`CslibFrontier.Crypto.Primitives.UHF.Finite`, `.Computational`, and `.PolynomialPrediction` into
+This module lifts the finite universal-hash results in
+`CslibFrontier.Crypto.Primitives.UHF.Finite` and `.PolynomialPrediction` into
 `Game.SuccWithin`, together with genuine concrete threshold and pigeonhole refutations.
+For certified asymptotic computational UHF reductions, see
+`CslibFrontier.Crypto.Primitives.UHF.Computational`.
 
 ## Main results
 
 * `Cslib.Crypto.UHF.succWithin_multiQueryExperiment`: multi-query `ε`-UHF concrete bound
   `Nat.choose (Q n r) 2 * ε n` ([BonehShoup2023], Section 7.1.1, p. 254).
-* `Cslib.Crypto.UHF.succWithin_multiQueryGame_of_reduction_le`: conditional step helper (not the
-  cited Lemma 7.1 endpoint `IsComputationalUHF.isMultiQueryUHF`; lifts
-  `succProbability_multiQueryGame_le_collisionPairReduction`, [BonehShoup2023], Lemma 7.1,
-  pp. 254–255; `#5285`).
 * `Cslib.Crypto.UHF.not_succWithin_collisionExperiment_of_exists_gt`: exhaustive-search threshold
   refutation via `bestCollisionGuess_wins` ([BonehShoup2023], Exercise 7.3, p. 277).
 * `Cslib.Crypto.UHF.not_succWithin_multiQueryExperiment_of_pigeonhole`: digest-cardinality
@@ -38,7 +36,7 @@ This module lifts the finite and computational universal-hash results in
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 7.1 and 7.1.1 (pp. 253–255), Section 7.4 (pp. 268–269), and Exercises 7.3 (p. 277)
+  Sections 7.1 and 7.1.1 (pp. 253–254), Section 7.4 (pp. 268–269), and Exercises 7.3 (p. 277)
   and 7.29 (p. 285).
 -/
 
@@ -68,43 +66,6 @@ theorem succWithin_multiQueryExperiment {K M Y : ℕ → Type} {Resource : Type*
       Within (fun n r => (Nat.choose (Q n r) 2 : ℝ≥0) * ε n) := by
   intro n r A hw
   ennreal_to_nnreal [Game.succProbability] using eval_multiQueryExperiment_le (hH n) (hQ n r A hw)
-
-/-- Conditional algebraic reduction step—not the cited Lemma 7.1 endpoint
-(`Cslib.Crypto.UHF.IsComputationalUHF.isMultiQueryUHF` in
-`CslibFrontier/Crypto/Primitives/UHF/Computational.lean` is the asymptotic endpoint;
-arbitrary-`Within` / finite-control gap tracked under `#5285`): conditional on
-`(SourceWithin, ε)` single-pair collision security of `collisionGame`, lifts
-`succProbability_multiQueryGame_le_collisionPairReduction` ([BonehShoup2023], v0.6, Lemma 7.1,
-pp. 254–255) so that any multi-query adversary family satisfying `TargetWithin` (with supported
-output lists of length `≤ Q n r` mapped into `SourceWithin` via `collisionPairReduction`)
-satisfies `Game.SuccWithin` for `multiQueryGame` with bound
-`((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r)`. Because `SourceWithin` and `TargetWithin` are
-arbitrary, computational instantiations must bound encoded description size (finite control /
-transition-table size) as well as running time / transitions (`#5285`); charging runtime or
-transitions alone collapses computational security under pointwise `Game.SuccWithin`. -/
-theorem succWithin_multiQueryGame_of_reduction_le {D M : Type} {K Y : D → Type}
-    {SourceResource TargetResource : Type*}
-    [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [DecidableEq M] [∀ d, DecidableEq (Y d)]
-    {setup : ℕ → ProbComp D} {valid : ℕ → D → M → Bool} {H : ℕ → (d : D) → K d → M → Y d}
-    {SourceWithin : ℕ → SourceResource → (ℕ × D → ProbComp (CollisionGuess M)) → Prop}
-    {TargetWithin : ℕ → TargetResource → (ℕ × D → ProbComp (List M)) → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hsource : Game.SuccWithin (collisionGame setup valid H) SourceWithin ε)
-    (fallback : M) (mapRes : ℕ → TargetResource → SourceResource) (Q : ℕ → TargetResource → ℕ)
-    (hwithin : ∀ n r A, TargetWithin n r A →
-      SourceWithin n (mapRes n r) fun p => collisionPairReduction fallback (A p))
-    (hlen : ∀ n r A, TargetWithin n r A →
-      ∀ d ∈ (ProbComp.eval (setup n)).support,
-        ∀ ms ∈ (ProbComp.eval (A (n, d))).support, ms.length ≤ Q n r) :
-    Game.SuccWithin (multiQueryGame setup valid H) TargetWithin
-      (fun n r => ((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r)) := by
-  refine (Game.SuccWithin.of_reduction hsource
-    (fun (A : ℕ × D → ProbComp (List M)) p => collisionPairReduction fallback (A p)) mapRes
-    (fun n r => (Q n r : ℝ≥0) ^ 2 / 2) (fun _ _ => 0) hwithin
-    fun n r A hw => ?_).mono fun _ _ => by simp
-  simpa only [add_zero] using
-    succProbability_multiQueryGame_le_collisionPairReduction setup valid H fallback A n
-      (hlen n r A hw)
 
 end ConcreteBounds
 
