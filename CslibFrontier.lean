@@ -684,6 +684,7 @@ public import CslibFrontier.Foundations.Analysis.NewmanRational.AbsApprox
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.OutputContext
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.AC0
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.OutputFiberSlice
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.PrunedCounts
 public import CslibFrontier.Computability.Circuit.Boolean.ReadOnce
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
