@@ -42,9 +42,11 @@ runtime-budget layer (`CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete`):
    `exists_compose_runtime_factor_sharpness`, `exists_compose_runtime_threshold_sharpness`):**
    instantiates `compose_concreteWitness_runtime` and `compose_emulatesOn_runtime` on
    `UC.compose (orRepeatHybrid k) (bernStepProto L)` vs `falseStepProto`, realizes `askOnceEnv`
-   concretely in `WithinRuntime` along a `RuntimeBudget.IsPolynomial` schedule, attains exact `< 1`
-   advantage `1 - (1 - 1 / 2 ^ L) ^ k`, and refutes tighter `c < k` concrete runtime bounds and
-   `thresholdProto k` absorbed budgets `< k` against finite-control environments.
+   concretely in `WithinRuntime` along a shared `RuntimeBudget.IsPolynomial` schedule for both
+   subroutine and composed profiles, attains exact `< 1` advantage `1 - (1 - 1 / 2 ^ L) ^ k`,
+   refutes tighter `c < k` concrete runtime bounds with non-tautological `< 1` subroutine bounds,
+   and demonstrates genuine `0`-to-`1` threshold collapse for `thresholdProto k` whenever
+   `2 * (budget κ).env.steps < k`.
 
 ## Model and scope
 
@@ -80,7 +82,8 @@ interactive Turing machine UC (`[Canetti2020]`) is claimed.
   `Cslib.Crypto.Protocols.UC.Computational.exists_compose_runtime_factor_sharpness`,
   `Cslib.Crypto.Protocols.UC.Computational.exists_compose_runtime_threshold_sharpness`: concrete
   runtime composition instantiation (`< 1` and asymptotic `EmulatesOn`) plus `< 1` sharpness,
-  `k`-factor refutation, and absorbed-budget `< k` refutation against finite-control `askOnceEnv`.
+  non-tautological `< 1` `k`-factor refutation, and `0`-to-`1` threshold collapse at a shared
+  polynomial-time runtime schedule for finite-control `askOnceEnv`.
 
 ## References
 
@@ -805,94 +808,193 @@ theorem exists_compose_runtime_sharpness {k L : ℕ} (hk : 1 ≤ k) (hL : 1 ≤ 
     fun Φ ε hltε hE => let ⟨S, wS⟩ := hE _ hA_elig; hnotCW S Φ ε hltε wS,
     hnotW, fun hE => let ⟨S, wS⟩ := hE _ hA_elig; hnotW S wS⟩
 
-/-- **Runtime composition factor sharpness (`c < k`):** for every `k : ℕ` and strict factor
-`c < k`, there exists precision `L : ℕ` where `bernStepProto L` vs `falseStepProto` admits a
-concrete dummy runtime `ConcreteWitness` with error `((2 * b.env.steps : ℝ≥0) * (1 / 2 ^ L))`, yet
-against a concrete polynomial-time `WithinRuntime` schedule `(askOnceEnv, draw, budget)`, NO
-runtime simulator `Φ` achieves `ConcreteEmulates` error `≤ c * (1 / 2 ^ L)` at `(0, budget 0)` for
-`UC.compose (orRepeatHybrid k)`. -/
-theorem exists_compose_runtime_factor_sharpness (k : ℕ) {c : ℝ≥0} (hc : c < k) :
-    ∃ (L : ℕ),
-      let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-      let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
-        (Profile.all unitNetPort) (fun _ => 3)
-      let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
-        (Profile.all compDummyNetPort) (fun _ => 5)
-      ConcreteWitness pSub pSub (bernStepProto L) falseStepProto dummySub dummySub
-        (fun _ b => b) (fun _ b => (2 * b.env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L)) ∧
-      ∃ (Z : Environment 1 Unit Bool
-          (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
-          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
-        (draw : Sampler) (budget : ℕ → RuntimeBudget),
-        Z.IsPPT unitPartyPort compDummyNetPort ∧
-        IsPPTOn encUnary encBits draw ∧
-        RuntimeBudget.IsPolynomial budget ∧
-        (∀ κ, 5 ≤ (budget κ).replyCap) ∧
-        (∀ κ, WithinRuntime unitPartyPort compDummyNetPort κ (budget κ) Z draw) ∧
-        c * ((1 : ℝ≥0) / 2 ^ L) < 1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ k ∧
-        ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
-          ε 0 (budget 0) ≤ c * ((1 : ℝ≥0) / 2 ^ L) →
-          ¬ ConcreteEmulates p p
-            (UC.compose (orRepeatHybrid k) (bernStepProto L))
-            (UC.compose (orRepeatHybrid k) falseStepProto) Φ ε := by
-  obtain ⟨L, hL⟩ := _root_.NNReal.exists_mul_one_div_two_pow_lt_one_sub_pow hc
-  have hwSub :
-      ConcreteWitness
-        (ConcreteProfile.ofRuntime unitPartyPort unitNetPort (Profile.all unitNetPort) (fun _ => 3))
-        (ConcreteProfile.ofRuntime unitPartyPort unitNetPort (Profile.all unitNetPort) (fun _ => 3))
-        (bernStepProto L) falseStepProto
-        (dummyAdversary 1 _ _) (dummyAdversary 1 _ _) (fun _ b => b)
-        (fun _ b => (2 * b.env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L)) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-      unitNet_dummy_concreteWitness_of_withinCalls (bernStepProto_dummy_indistinguishableWithin L)
-  obtain ⟨budget, hdraw, hpoly, hcap, hrun⟩ := askOnceEnv_runtime_witness compDummyNetPort 5
-  refine ⟨L, hwSub, askOnceEnv, fun _ => pure [], budget, isPPT_askOnceEnv compDummyNetPort,
-    hdraw, hpoly, hcap, hrun, hL, fun Φ ε hε hE => ?_⟩
-  obtain ⟨S, wS⟩ := hE (dummyAdversary 1 _ _)
-    ⟨Adversary.isPPT_dummyAdversary 1 compDummyNetPort, trivial⟩
-  exact ConcreteWitness.not_of_lt
-    (p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
-      (Profile.all compDummyNetPort) (fun _ => 5))
-    0 (budget 0) ∅ askOnceEnv (fun _ => pure []) ⟨trivial, hcap 0, hrun 0⟩ (by
-      rw [sampled_askOnceEnv_compose_bernStep_advantage]
-      exact lt_of_le_of_lt hε hL) wS
+private theorem withinEnvControlTime_mono {n : ℕ} {I O Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
+    {κ rc₁ rc₂ aux₁ aux₂ : ℕ} {b₁ b₂ : StageControlBudget} {Z : Environment n I O Q R}
+    (h : WithinEnvControlTime party control κ rc₁ aux₁ b₁ Z)
+    (hrc : rc₂ ≤ rc₁) (haux : aux₂ ≤ aux₁) (hb : b₁.Le b₂) :
+    WithinEnvControlTime party control κ rc₂ aux₂ b₂ Z := by
+  obtain ⟨T, k, Control, hfin, M, hk, hcard, hTle, hM⟩ := h
+  exact ⟨T, k, Control, hfin, M, hk.trans hb.1, hcard.trans hb.2.1,
+    fun rc hrc' z hz' => (hTle rc (hrc'.trans hrc) z (hz'.trans haux)).trans hb.2.2, hM⟩
 
-/-- **Runtime composition threshold sharpness (`< k` budget collapse):** for every `k ≥ 1`,
-`thresholdProto k` vs `falseCountProto` admits a concrete dummy runtime `ConcreteWitness` with
-error `fun _ b => if 2 * b.env.steps < k then 0 else 1`, yet under `UC.compose (orRepeatHybrid k)`
-there is a polynomial-time `WithinRuntime` witness `(askOnceEnv, draw, budget)` attaining exact
-advantage `1` against every simulator `S`, refuting any `ConcreteEmulates` bound `< 1` at
-`(0, budget 0)`. -/
-theorem exists_compose_runtime_threshold_sharpness {k : ℕ} (hk : 1 ≤ k) :
+private theorem askOnceEnv_shared_runtime_witness :
+    let draw : Sampler := fun _ => pure []
+    ∃ budget : ℕ → RuntimeBudget,
+      IsPPTOn encUnary encBits draw ∧
+      RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ, 5 ≤ (budget κ).replyCap) ∧
+      (∀ κ, WithinRuntime unitPartyPort unitNetPort κ (budget κ) askOnceEnv draw) ∧
+      (∀ κ, WithinRuntime unitPartyPort compDummyNetPort κ (budget κ) askOnceEnv draw) := by
+  obtain ⟨b₁, hdraw, hpoly₁, hcap₁, hrun₁⟩ := askOnceEnv_runtime_witness unitNetPort 5
+  obtain ⟨b₂, _, hpoly₂, hcap₂, hrun₂⟩ := askOnceEnv_runtime_witness compDummyNetPort 5
+  let budget : ℕ → RuntimeBudget := fun κ =>
+    ⟨⟨max (b₁ κ).env.tapes (b₂ κ).env.tapes,
+      max (b₁ κ).env.states (b₂ κ).env.states,
+      max (b₁ κ).env.steps (b₂ κ).env.steps⟩,
+     (b₂ κ).sampler, 5, 0⟩
+  have hpoly : RuntimeBudget.IsPolynomial budget :=
+    ⟨⟨fun κ => by
+        simp only [budget, hpoly₁.env_poly.tapes_const κ, hpoly₂.env_poly.tapes_const κ],
+      fun κ => by
+        simp only [budget, hpoly₁.env_poly.states_const κ, hpoly₂.env_poly.states_const κ],
+      hpoly₁.env_poly.steps_poly.max hpoly₂.env_poly.steps_poly⟩,
+     hpoly₂.sampler_poly, .const 5, .const 0⟩
+  refine ⟨budget, hdraw, hpoly, fun _ => le_rfl, fun κ => ?_, fun κ => ?_⟩
+  · exact ⟨withinEnvControlTime_mono (hrun₁ κ).1 (hcap₁ κ) (Nat.zero_le _)
+      ⟨le_max_left _ _, le_max_left _ _, le_max_left _ _⟩,
+      (hrun₂ κ).2.1, withinAuxLen_zero_const_nil κ⟩
+  · exact ⟨withinEnvControlTime_mono (hrun₂ κ).1 (hcap₂ κ) (Nat.zero_le _)
+      ⟨le_max_right _ _, le_max_right _ _, le_max_right _ _⟩,
+      (hrun₂ κ).2.1, withinAuxLen_zero_const_nil κ⟩
+
+private theorem mul_one_div_two_pow_lt_one_sub_pow_mono {k L₁ L₂ : ℕ} {c : ℝ≥0}
+    (hL : L₁ ≤ L₂)
+    (h : c * ((1 : ℝ≥0) / 2 ^ L₁) < 1 - (1 - (1 : ℝ≥0) / 2 ^ L₁) ^ k) :
+    c * ((1 : ℝ≥0) / 2 ^ L₂) < 1 - (1 - (1 : ℝ≥0) / 2 ^ L₂) ^ k := by
+  have hdiv : ∀ L : ℕ, (1 : ℝ≥0) / 2 ^ L ≤ 1 :=
+    fun _ => div_le_self zero_le_one (by exact_mod_cast Nat.one_le_two_pow)
+  have hpow : ∀ L : ℕ, (1 - (1 : ℝ≥0) / 2 ^ L) ^ k ≤ 1 :=
+    fun _ => pow_le_one₀ zero_le tsub_le_self
+  have hgeom : ∀ L : ℕ, (∑ i ∈ Finset.range k, (1 - 1 / (2 : ℝ) ^ L) ^ i) * (1 / (2 : ℝ) ^ L) =
+      1 - (1 - 1 / (2 : ℝ) ^ L) ^ k := fun L => by
+    simpa only [sub_sub_cancel] using geom_sum_mul_neg (1 - 1 / (2 : ℝ) ^ L) k
+  have hR : (c : ℝ) * (1 / (2 : ℝ) ^ L₁) < 1 - (1 - 1 / (2 : ℝ) ^ L₁) ^ k := by
+    simpa only [NNReal.coe_sub (hpow L₁), NNReal.coe_pow, NNReal.coe_sub (hdiv L₁),
+      NNReal.coe_div, NNReal.coe_one, NNReal.coe_mul, NNReal.coe_ofNat] using
+        NNReal.coe_lt_coe.mpr h
+  have hc_lt : (c : ℝ) < ∑ i ∈ Finset.range k, (1 - 1 / (2 : ℝ) ^ L₁) ^ i :=
+    lt_of_mul_lt_mul_right (hR.trans_eq (hgeom L₁).symm) (by positivity)
+  have hbase_le : 1 - 1 / (2 : ℝ) ^ L₁ ≤ 1 - 1 / (2 : ℝ) ^ L₂ := sub_le_sub_left
+    (one_div_le_one_div_of_le (by positivity) (pow_le_pow_right₀ (by norm_num) hL)) 1
+  have hsum_le : ∑ i ∈ Finset.range k, (1 - 1 / (2 : ℝ) ^ L₁) ^ i ≤
+      ∑ i ∈ Finset.range k, (1 - 1 / (2 : ℝ) ^ L₂) ^ i :=
+    Finset.sum_le_sum fun i _ =>
+      pow_le_pow_left₀ (sub_nonneg.mpr (by exact_mod_cast hdiv L₁)) hbase_le i
+  have hstrict : (c : ℝ) * (1 / (2 : ℝ) ^ L₂) < 1 - (1 - 1 / (2 : ℝ) ^ L₂) ^ k :=
+    (mul_lt_mul_of_pos_right (hc_lt.trans_le hsum_le) (by positivity)).trans_eq (hgeom L₂)
+  refine NNReal.coe_lt_coe.mp ?_
+  simpa only [NNReal.coe_sub (hpow L₂), NNReal.coe_pow, NNReal.coe_sub (hdiv L₂),
+    NNReal.coe_div, NNReal.coe_one, NNReal.coe_mul, NNReal.coe_ofNat] using hstrict
+
+/-- **Runtime composition factor sharpness (`c < k`):** for every `k : ℕ` and strict factor
+`c < k`, there is a shared polynomial-time `WithinRuntime` schedule `(budget, draw)` inhabiting
+both the subroutine profile `pSub` (`unitNetPort`, `minCap = 3`) and the composed profile `p`
+(`compDummyNetPort`, `minCap = 5`) via `askOnceEnv` such that at every security parameter `κ` there
+exists precision `L ≥ 1` where:
+1. `bernStepProto L` vs `falseStepProto` admits a concrete dummy runtime `ConcreteWitness` whose
+   error `(2 * (budget κ).env.steps : ℝ≥0) * (1 / 2 ^ L)` is strictly `< 1` at `(κ, budget κ)`;
+2. the composed protocol `UC.compose (orRepeatHybrid k)` attains advantage
+   `c * (1 / 2 ^ L) < 1 - (1 - 1 / 2 ^ L) ^ k < 1`;
+3. no runtime simulator `Φ` achieves `ConcreteEmulates` error `≤ c * (1 / 2 ^ L)` at
+   `(κ, budget κ)`. -/
+theorem exists_compose_runtime_factor_sharpness (k : ℕ) {c : ℝ≥0} (hc : c < k) :
     let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
     let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
       (Profile.all unitNetPort) (fun _ => 3)
     let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
       (Profile.all compDummyNetPort) (fun _ => 5)
-    ConcreteWitness pSub pSub (thresholdProto k) falseCountProto dummySub dummySub
-      (fun _ b => b) (fun _ b => if 2 * b.env.steps < k then 0 else 1) ∧
-    ∃ (Z : Environment 1 Unit Bool
+    ∃ (ZSub : Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+      (Z : Environment 1 Unit Bool
         (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
         (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
       (draw : Sampler) (budget : ℕ → RuntimeBudget),
+      ZSub.IsPPT unitPartyPort unitNetPort ∧
       Z.IsPPT unitPartyPort compDummyNetPort ∧
       IsPPTOn encUnary encBits draw ∧
       RuntimeBudget.IsPolynomial budget ∧
       (∀ κ, 5 ≤ (budget κ).replyCap) ∧
+      (∀ κ, WithinRuntime unitPartyPort unitNetPort κ (budget κ) ZSub draw) ∧
       (∀ κ, WithinRuntime unitPartyPort compDummyNetPort κ (budget κ) Z draw) ∧
-      (∀ (S : ExecAdversary 1 Unit Bool
-          (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
-          (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
-          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) (κ : ℕ),
-        Game.advantage
-          (sampled (exec (UC.compose (orRepeatHybrid k) (thresholdProto k))
-            (dummyAdversary 1 _ _) ∅ Z) draw κ)
-          (sampled (exec (UC.compose (orRepeatHybrid k) falseCountProto) S ∅ Z) draw κ) = 1) ∧
-      ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
-        ε 0 (budget 0) < 1 →
-        ¬ ConcreteEmulates p p
-          (UC.compose (orRepeatHybrid k) (thresholdProto k))
-          (UC.compose (orRepeatHybrid k) falseCountProto) Φ ε := by
+      ∀ κ : ℕ, ∃ L : ℕ,
+        1 ≤ L ∧
+        ConcreteWitness pSub pSub (bernStepProto L) falseStepProto dummySub dummySub
+          (fun _ b => b) (fun _ b => (2 * b.env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L)) ∧
+        (2 * (budget κ).env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) < 1 ∧
+        c * ((1 : ℝ≥0) / 2 ^ L) < 1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ k ∧
+        1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ k < 1 ∧
+        ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
+          ε κ (budget κ) ≤ c * ((1 : ℝ≥0) / 2 ^ L) →
+          ¬ ConcreteEmulates p p
+            (UC.compose (orRepeatHybrid k) (bernStepProto L))
+            (UC.compose (orRepeatHybrid k) falseStepProto) Φ ε := by
+  obtain ⟨L₀, hL₀⟩ := _root_.NNReal.exists_mul_one_div_two_pow_lt_one_sub_pow hc
+  obtain ⟨budget, hdraw, hpoly, hcap, hrunSub, hrunComp⟩ := askOnceEnv_shared_runtime_witness
+  refine ⟨askOnceEnv, askOnceEnv, fun _ => pure [], budget, isPPT_askOnceEnv unitNetPort,
+    isPPT_askOnceEnv compDummyNetPort, hdraw, hpoly, hcap, hrunSub, hrunComp, fun κ => ?_⟩
+  let L : ℕ := max (max L₀ 1) (2 * (budget κ).env.steps)
+  have hL1 : 1 ≤ L := (le_max_right L₀ 1).trans (le_max_left _ _)
+  have hSubLt : (2 * (budget κ).env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) < 1 := by
+    rw [mul_one_div, div_lt_one (pow_pos two_pos L)]
+    exact_mod_cast (le_max_right _ _ : 2 * (budget κ).env.steps ≤ L).trans_lt Nat.lt_two_pow_self
+  have hgap : c * ((1 : ℝ≥0) / 2 ^ L) < 1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ k :=
+    mul_one_div_two_pow_lt_one_sub_pow_mono ((le_max_left L₀ 1).trans (le_max_left _ _)) hL₀
+  have hCompLt : 1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ k < 1 := by
+    have hdiv : (1 : ℝ≥0) / 2 ^ L < 1 := by
+      rw [div_lt_one (pow_pos two_pos L)]
+      exact_mod_cast (one_lt_two.trans_le (Nat.le_self_pow (Nat.ne_of_gt hL1) 2))
+    exact tsub_lt_self one_pos (pow_pos (tsub_pos_of_lt hdiv) k)
+  refine ⟨L, hL1, ?_, hSubLt, hgap, hCompLt, fun Φ ε hε hE => ?_⟩
+  · simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+      unitNet_dummy_concreteWitness_of_withinCalls (bernStepProto_dummy_indistinguishableWithin L)
+  · obtain ⟨S, wS⟩ := hE (dummyAdversary 1 _ _)
+      ⟨Adversary.isPPT_dummyAdversary 1 compDummyNetPort, trivial⟩
+    exact ConcreteWitness.not_of_lt
+      (p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
+        (Profile.all compDummyNetPort) (fun _ => 5))
+      κ (budget κ) ∅ askOnceEnv (fun _ => pure []) ⟨trivial, hcap κ, hrunComp κ⟩ (by
+        rw [sampled_askOnceEnv_compose_bernStep_advantage]
+        exact lt_of_le_of_lt hε hgap) wS
+
+/-- **Runtime composition threshold sharpness (`0`-to-`1` budget collapse):** there is a shared
+polynomial-time `WithinRuntime` schedule `(budget, draw)` inhabiting both the subroutine profile
+`pSub` (`unitNetPort`, `minCap = 3`) and the composed profile `p` (`compDummyNetPort`,
+`minCap = 5`) via `askOnceEnv` such that for every security parameter `κ` and threshold
+`k > 2 * (budget κ).env.steps`:
+1. `thresholdProto k` vs `falseCountProto` admits a concrete dummy runtime `ConcreteWitness` with
+   error `fun _ b => if 2 * b.env.steps < k then 0 else 1`, which evaluates strictly to `0` at the
+   inhabited witness budget `(κ, budget κ)`;
+2. under `UC.compose (orRepeatHybrid k)`, the exact same schedule `(askOnceEnv, draw, budget)`
+   attains distinguishing advantage `1` against every simulator `S`, refuting every
+   `ConcreteEmulates` error `< 1` at `(κ, budget κ)`. -/
+theorem exists_compose_runtime_threshold_sharpness :
+    let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+    let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
+      (Profile.all unitNetPort) (fun _ => 3)
+    let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
+      (Profile.all compDummyNetPort) (fun _ => 5)
+    ∃ (ZSub : Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+      (Z : Environment 1 Unit Bool
+        (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+      (draw : Sampler) (budget : ℕ → RuntimeBudget),
+      ZSub.IsPPT unitPartyPort unitNetPort ∧
+      Z.IsPPT unitPartyPort compDummyNetPort ∧
+      IsPPTOn encUnary encBits draw ∧
+      RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ, 5 ≤ (budget κ).replyCap) ∧
+      (∀ κ, WithinRuntime unitPartyPort unitNetPort κ (budget κ) ZSub draw) ∧
+      (∀ κ, WithinRuntime unitPartyPort compDummyNetPort κ (budget κ) Z draw) ∧
+      ∀ (κ k : ℕ), 2 * (budget κ).env.steps < k →
+        ConcreteWitness pSub pSub (thresholdProto k) falseCountProto dummySub dummySub
+          (fun _ b => b) (fun _ b => if 2 * b.env.steps < k then 0 else 1) ∧
+        (∀ (S : ExecAdversary 1 Unit Bool
+            (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
+            (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+            (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))) (κ' : ℕ),
+          Game.advantage
+            (sampled (exec (UC.compose (orRepeatHybrid k) (thresholdProto k))
+              (dummyAdversary 1 _ _) ∅ Z) draw κ')
+            (sampled (exec (UC.compose (orRepeatHybrid k) falseCountProto) S ∅ Z) draw κ') = 1) ∧
+        ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
+          ε κ (budget κ) < 1 →
+          ¬ ConcreteEmulates p p
+            (UC.compose (orRepeatHybrid k) (thresholdProto k))
+            (UC.compose (orRepeatHybrid k) falseCountProto) Φ ε := by
+  obtain ⟨budget, hdraw, hpoly, hcap, hrunSub, hrunComp⟩ := askOnceEnv_shared_runtime_witness
+  refine ⟨askOnceEnv, askOnceEnv, fun _ => pure [], budget, isPPT_askOnceEnv unitNetPort,
+    isPPT_askOnceEnv compDummyNetPort, hdraw, hpoly, hcap, hrunSub, hrunComp, fun κ k hk => ?_⟩
+  have hk1 : 1 ≤ k := by omega
   have hwSub :
       ConcreteWitness
         (ConcreteProfile.ofRuntime unitPartyPort unitNetPort (Profile.all unitNetPort) (fun _ => 3))
@@ -901,25 +1003,23 @@ theorem exists_compose_runtime_threshold_sharpness {k : ℕ} (hk : 1 ≤ k) :
         (dummyAdversary 1 _ _) (dummyAdversary 1 _ _) (fun _ b => b)
         (fun _ b => if 2 * b.env.steps < k then 0 else 1) :=
     unitNet_dummy_concreteWitness_of_withinCalls (thresholdProto_dummy_indistinguishableWithin k)
-  obtain ⟨budget, hdraw, hpoly, hcap, hrun⟩ := askOnceEnv_runtime_witness compDummyNetPort 5
-  have hadv : ∀ S κ,
+  have hadv : ∀ S κ',
       Game.advantage
         (sampled (exec (UC.compose (orRepeatHybrid k) (thresholdProto k))
-          (dummyAdversary 1 _ _) ∅ askOnceEnv) (fun _ => pure []) κ)
+          (dummyAdversary 1 _ _) ∅ askOnceEnv) (fun _ => pure []) κ')
         (sampled (exec (UC.compose (orRepeatHybrid k) falseCountProto) S ∅ askOnceEnv)
-          (fun _ => pure []) κ) = 1 := fun S κ => by
-    rw [sampled_eq_eval_empty_of_withinAuxLen_zero _ (withinAuxLen_zero_const_nil κ),
-      sampled_eq_eval_empty_of_withinAuxLen_zero _ (withinAuxLen_zero_const_nil κ)]
-    exact advantage_compose_threshold_eq_one hk S κ
-  refine ⟨hwSub, askOnceEnv, fun _ => pure [], budget, isPPT_askOnceEnv compDummyNetPort,
-    hdraw, hpoly, hcap, hrun, hadv, fun Φ ε hε hE => ?_⟩
+          (fun _ => pure []) κ') = 1 := fun S κ' => by
+    rw [sampled_eq_eval_empty_of_withinAuxLen_zero _ (withinAuxLen_zero_const_nil κ'),
+      sampled_eq_eval_empty_of_withinAuxLen_zero _ (withinAuxLen_zero_const_nil κ')]
+    exact advantage_compose_threshold_eq_one hk1 S κ'
+  refine ⟨hwSub, hadv, fun Φ ε hε hE => ?_⟩
   obtain ⟨S, wS⟩ := hE (dummyAdversary 1 _ _)
     ⟨Adversary.isPPT_dummyAdversary 1 compDummyNetPort, trivial⟩
   exact ConcreteWitness.not_of_lt
     (p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
       (Profile.all compDummyNetPort) (fun _ => 5))
-    0 (budget 0) ∅ askOnceEnv (fun _ => pure []) ⟨trivial, hcap 0, hrun 0⟩
-    (by simpa only [hadv S 0] using hε) wS
+    κ (budget κ) ∅ askOnceEnv (fun _ => pure []) ⟨trivial, hcap κ, hrunComp κ⟩
+    (by simpa only [hadv S κ] using hε) wS
 
 end RuntimeCompositionSharpness
 

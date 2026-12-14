@@ -287,19 +287,100 @@ example :
     fun Φ => hnotCE Φ (fun _ _ => (1 : ℝ≥0) / 64) ⟨0, hbad⟩, hnotE⟩
 
 example :
-    (let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
-        (Profile.all compDummyNetPort) (fun _ => 5)
-     ∃ (L : ℕ) (budget : ℕ → RuntimeBudget),
-       ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
-         ε 0 (budget 0) ≤ (2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) →
-         ¬ ConcreteEmulates p p
-           (compose (orRepeatHybrid 3) (bernStepProto L))
-           (compose (orRepeatHybrid 3) falseStepProto) Φ ε) ∧
-    (let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
-        (Profile.all unitNetPort) (fun _ => 3)
-     let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-     ConcreteWitness pSub pSub (thresholdProto 2) falseCountProto dummySub dummySub
-       (fun _ b => b) (fun _ b => if 2 * b.env.steps < 2 then 0 else 1)) ∧
+    let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+    let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
+      (Profile.all unitNetPort) (fun _ => 3)
+    let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
+      (Profile.all compDummyNetPort) (fun _ => 5)
+    ∃ (ZSub : Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+      (Z : Environment 1 Unit Bool
+        (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+      (draw : Sampler) (budget : ℕ → RuntimeBudget) (L : ℕ),
+      1 ≤ L ∧
+      WithinRuntime unitPartyPort unitNetPort 0 (budget 0) ZSub draw ∧
+      WithinRuntime unitPartyPort compDummyNetPort 0 (budget 0) Z draw ∧
+      ConcreteWitness pSub pSub (bernStepProto L) falseStepProto dummySub dummySub
+        (fun _ b => b) (fun _ b => (2 * b.env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L)) ∧
+      (2 * (budget 0).env.steps : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) < 1 ∧
+      (2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) < 1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ 3 ∧
+      1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ 3 < 1 ∧
+      ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
+        ε 0 (budget 0) ≤ (2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L) →
+        ¬ ConcreteEmulates p p
+          (compose (orRepeatHybrid 3) (bernStepProto L))
+          (compose (orRepeatHybrid 3) falseStepProto) Φ ε := by
+  obtain ⟨ZSub, Z, draw, budget, _, _, _, _, _, hrunSub, hrunComp, hF⟩ :=
+    exists_compose_runtime_factor_sharpness 3 (c := (2 : ℝ≥0)) (by norm_num)
+  obtain ⟨L, hL1, hwSub, hSubLt, hgap, hCompLt, hnotF⟩ := hF 0
+  exact ⟨ZSub, Z, draw, budget, L, hL1, hrunSub 0, hrunComp 0, hwSub, hSubLt, hgap, hCompLt, hnotF⟩
+
+example :
+    let dummy := dummyAdversary 1 (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))
+    let dummySub := dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+    let pSub := ConcreteProfile.ofRuntime unitPartyPort unitNetPort
+      (Profile.all unitNetPort) (fun _ => 3)
+    let p := ConcreteProfile.ofRuntime unitPartyPort compDummyNetPort
+      (Profile.all compDummyNetPort) (fun _ => 5)
+    ∃ (ZSub : Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+      (Z : Environment 1 Unit Bool
+        (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+      (draw : Sampler) (budget : ℕ → RuntimeBudget) (k : ℕ),
+      (if 2 * (budget 0).env.steps < k then (0 : ℝ≥0) else 1) = 0 ∧
+      ConcreteWitness pSub pSub (thresholdProto k) falseCountProto dummySub dummySub
+        (fun _ b => b) (fun _ b => if 2 * b.env.steps < k then 0 else 1) ∧
+      Game.advantage
+        (sampled (exec (thresholdProto k) dummySub ∅ ZSub) draw 0)
+        (sampled (exec falseCountProto dummySub ∅ ZSub) draw 0) = 0 ∧
+      (∀ (S : ExecAdversary 1 Unit Bool
+          (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
+          (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))),
+        Game.advantage
+          (sampled (exec (compose (orRepeatHybrid k) (thresholdProto k)) dummy ∅ Z) draw 0)
+          (sampled (exec (compose (orRepeatHybrid k) falseCountProto) S ∅ Z) draw 0) = 1) ∧
+      ∀ (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
+        ε 0 (budget 0) < 1 →
+        ¬ ConcreteEmulates p p
+          (compose (orRepeatHybrid k) (thresholdProto k))
+          (compose (orRepeatHybrid k) falseCountProto) Φ ε := by
+  obtain ⟨ZSub, Z, draw, budget, _, _, _, _, hcap, hrunSub, _, hT⟩ :=
+    exists_compose_runtime_threshold_sharpness
+  let k : ℕ := 2 * (budget 0).env.steps + 1
+  have hk : 2 * (budget 0).env.steps < k := Nat.lt_succ_self _
+  obtain ⟨hwT, hadv, hnotT⟩ := hT 0 k hk
+  have hzero : (if 2 * (budget 0).env.steps < k then (0 : ℝ≥0) else 1) = 0 := by simp [hk]
+  have hsubAdv :
+      Game.advantage
+        (sampled (exec (thresholdProto k) (dummyAdversary 1 _ _) ∅ ZSub) draw 0)
+        (sampled (exec falseCountProto (dummyAdversary 1 _ _) ∅ ZSub) draw 0) = 0 := by
+    have hle := hwT.bound 0 (budget 0) ∅ ZSub draw
+      ⟨trivial, (by decide : 3 ≤ 5).trans (hcap 0), hrunSub 0⟩
+    rw [hzero] at hle
+    exact le_antisymm hle zero_le
+  exact ⟨ZSub, Z, draw, budget, k, hzero, hwT, hsubAdv, fun S => hadv S 0, hnotT⟩
+
+example {tapes states replyCap auxLen : ℕ} {s : StageControlBudget}
+    {Z : Environment 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)}
+    {draw : Sampler} :
+    ¬ WithinRuntime unitPartyPort unitNetPort 0
+      ⟨⟨tapes, states, 0⟩, s, replyCap, auxLen⟩ Z draw := by
+  rintro ⟨⟨T, k, Control, _, M, _, _, hTle, hM⟩, _, _⟩
+  have hT0 : T ⟨0, 0, []⟩ = 0 := Nat.eq_zero_of_le_zero (hTle 0 (Nat.zero_le _) [] (Nat.zero_le _))
+  have hhalt := (hM ⟨0, 0, []⟩ Unit (fun _ u => PMF.pure ([], u)) ()).2
+  rw [hT0] at hhalt
+  have hmem : (M.initialConfig (encEnvParam ⟨0, 0, []⟩), ()) ∈
+      (ProbOracleComp.runWith (fun _ (u : Unit) => PMF.pure ([], u))
+        (M.runOracleConfigFrom 0 (M.initialConfig (encEnvParam ⟨0, 0, []⟩))) ()).support := by
+    simp only [Turing.MultiTapePTM.runOracleConfigFrom, Turing.MultiTapePTM.runConfigFrom,
+      Turing.MultiTapeMachine.runConfigFrom_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff]
+  have hnone := hhalt _ hmem
+  simp [Turing.MultiTapeMachine.initialConfig, Turing.Cfg.init] at hnone
+
+example :
     EmulatesOn unitPartyPort compDummyNetPort
       ⟨compDummyNetPort,
         fun A => ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∀ κ C, (A κ C).IsBounded (q κ),
@@ -309,9 +390,6 @@ example :
         fun _ _ _ => True⟩
       (compose (orRepeatHybrid 2) (fun κ C => bernStepProto (κ + 2) κ C))
       (compose (orRepeatHybrid 2) falseStepProto) := by
-  obtain ⟨L, _, _, _, budget, _, _, _, _, _, _, hnotF⟩ :=
-    exists_compose_runtime_factor_sharpness 3 (c := (2 : ℝ≥0)) (by norm_num)
-  obtain ⟨hwT, _⟩ := exists_compose_runtime_threshold_sharpness (k := 2) (by decide)
   have hrc5 : ∀ r : RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit),
       (compDummyNetPort.reply r).length ≤ 5 := fun
     | .inl none => by decide
@@ -322,8 +400,7 @@ example :
     | .inr (.inr (.inl (some false))) => by decide
     | .inr (.inr (.inl (some true))) => by decide
     | .inr (.inr (.inr ())) => by decide
-  refine ⟨⟨L, budget, fun Φ ε hε => hnotF Φ ε hε⟩, hwT,
-    emulatesOn_orRepeat_bernStep_diag 2 compDummyNetPort hrc5⟩
+  exact emulatesOn_orRepeat_bernStep_diag 2 compDummyNetPort hrc5
 
 example :
     ∃ (X Y : Protocol 1 Bool Bool Unit Unit)
