@@ -87,6 +87,7 @@ public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherMolien.Ri
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Weights
 public import CslibFrontier.Computability.Languages.GraphGrammars.Treewidth
+public import CslibFrontier.Computability.PolyTime.FieldOps.Kernel
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.Soundness
 public import CslibFrontier.Computability.Distributed.ChandyLamport.ConsistentCut
