@@ -16,7 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Data.List.GetD
 
 /-!
-# Concrete size bounds, attacks, and conditional reduction for Lamport signatures
+# Concrete size bounds and zero-query attacks for Lamport signatures
 
 Concrete finite-resource bounds and structural attacks for Lamport's one-time signature scheme
 `Cslib.Crypto.lamportScheme` ([BonehShoup2023], Section 14.1, pp. 584–585; compared with Theorem
@@ -30,15 +30,9 @@ Concrete finite-resource bounds and structural attacks for Lamport's one-time si
   `succProbability_eufOneTimeGame_lamport_zero`)**: when `f` collapses all `n`-bit inputs to a
   single digest, a `0`-query forger breaks `lamportScheme` with probability `1` at parameter `n`;
   at `n = 0` this holds for every `f`, so concrete bounds below `1` need `n ≥ 1`.
-* **Conditional reduction step (`succWithin_eufOneTimeGame_lamport_of_reduction_within`)**:
-  parameterized over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}` with
-  explicit admissibility mapping `hwithin`.
 
-Note on `#5285`: `succWithin_eufOneTimeGame_lamport_of_reduction_within` is a conditional algebraic
-step lifting `succProbability_eufOneTimeGame_lamport_le` into `Game.SuccWithin`, with no machine
-step-count or finite-control description-size certificate (`#4088`, `#5285`, `#5293`). In
-particular, instantiating `TargetWithin`/`SourceWithin` with size-unbounded computational time
-predicates does not resolve asymptotic security.
+For asymptotic one-time EUF-CMA security from `IsPPT` one-way functions, see
+`CslibFrontier.Crypto.Computational.OneWayToSignature`.
 
 ## Main definitions
 
@@ -54,8 +48,6 @@ predicates does not resolve asymptotic security.
 * `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_eq_one_of_const`,
   `Cslib.Crypto.not_succWithin_eufOneTimeGame_lamport_of_const`: `0`-query forgery break for
   constant-on-`{0,1}ⁿ` functions.
-* `Cslib.Crypto.succWithin_eufOneTimeGame_lamport_of_reduction_within`: polymorphic conditional
-  `Game.SuccWithin` reduction step (`#4088`, `#5285`).
 
 ## References
 
@@ -191,42 +183,5 @@ theorem not_succWithin_eufOneTimeGame_lamport_zero {Resource : Type*}
       Within ε :=
   not_succWithin_eufOneTimeGame_lamport_of_const hf 0 r
     (fun w hw => by rw [List.eq_nil_of_length_eq_zero hw]; rfl) hadmit hε
-
-/-! ### Conditional reduction step in `Game.SuccWithin` -/
-
-/-- **Conditional algebraic step, not the cited theorem** (a step of [BonehShoup2023], Section
-14.1, pp. 584–585; open `#5285`, `#5293`). It lifts `succProbability_eufOneTimeGame_lamport_le`
-to `Game.SuccWithin`, assumes the class map `hwithin` from `TargetWithin` into `SourceWithin`,
-and carries no machine halting-time or finite-control description-size certificate for
-`lamportInverter`.
-
-Over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: if `f` satisfies
-`Game.SuccWithin` inversion bound `ε_ow` on `valid` (containing all `n`-bit words) under
-`SourceWithin`, and `lamportInverter f hf` maps every `TargetWithin n r` forger into
-`SourceWithin n (mapRes n r)`, then `lamportScheme f hf` satisfies `Game.SuccWithin` under
-`TargetWithin` with bound `dyadicSize (2 * n) * ε_ow n (mapRes n r)`. Instantiating with
-size-unbounded computational predicates does not yield an asymptotic reduction (`#5285`). -/
-theorem succWithin_eufOneTimeGame_lamport_of_reduction_within
-    {TargetResource SourceResource : Type*}
-    {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
-    {valid : ℕ → List Bool → Bool}
-    (hvalid : ∀ n (w : List Bool), w.length = n → valid n w = true)
-    {TargetWithin : ℕ → TargetResource → Forger → Prop}
-    {SourceWithin : ℕ → SourceResource → Inverter → Prop}
-    {ε_ow : ℕ → SourceResource → ℝ≥0}
-    (hOW : Game.SuccWithin (fun B n => ProbComp.eval (inversionGameOn f valid B n))
-      SourceWithin ε_ow)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hwithin : ∀ n r adversary, TargetWithin n r adversary →
-      SourceWithin n (mapRes n r) (lamportInverter f hf adversary)) :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A n))
-      TargetWithin
-      (fun n r => (dyadicSize (2 * n) : ℝ≥0) * ε_ow n (mapRes n r)) := by
-  simpa only [add_zero] using
-    Game.SuccWithin.of_reduction hOW (lamportInverter f hf) mapRes
-      (fun n _ => (dyadicSize (2 * n) : ℝ≥0)) (fun _ _ => 0) hwithin
-      fun n _ adversary _ =>
-        (succProbability_eufOneTimeGame_lamport_le hf (hvalid n) adversary).trans (by simp)
 
 end Cslib.Crypto
