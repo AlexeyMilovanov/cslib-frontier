@@ -329,11 +329,11 @@ def code (D : Dag W S F) : ℕ → List (Op × List ℕ) × List ℕ :=
   D.fold (fun x get => x.eval get) ([], [])
 
 /-- The gate count of node `i`, computed without the code. -/
-def size (D : Dag W S F) : ℕ → ℕ :=
+@[expose] def size (D : Dag W S F) : ℕ → ℕ :=
   D.fold DagNode.sizeStep 0
 
 /-- The output count of node `i`, computed without the code. -/
-def outputs (D : Dag W S F) : ℕ → ℕ :=
+@[expose] def outputs (D : Dag W S F) : ℕ → ℕ :=
   D.fold DagNode.outputsStep 0
 
 /-! #### Unfolding -/
@@ -385,7 +385,9 @@ theorem code_of_getElem?_eq_none (D : Dag W S F) {i : ℕ} (h : D.nodes[i]? = no
 
 /-! #### Arithmetic bookkeeping -/
 
-private theorem fold_count (D : Dag W S F)
+/-- A count that vanishes on empty code and commutes with the code step can be
+computed by a fold, even for raw descriptions with missing or forward references. -/
+theorem fold_count (D : Dag W S F)
     (count : List (Op × List ℕ) × List ℕ → ℕ) (step : DagNode W S F → (ℕ → ℕ) → ℕ)
     (empty : count ([], []) = 0)
     (comm : ∀ x (get : ℕ → List (Op × List ℕ) × List ℕ),
