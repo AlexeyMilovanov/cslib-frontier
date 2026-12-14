@@ -1997,6 +1997,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Projection
 public import CslibFrontier.Computability.WangTile.Robinson.FreeGrid.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryCompressorTables
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Formula
 public import CslibFrontier.Algorithms.Lean.CDCL.Watched
