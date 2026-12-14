@@ -129,6 +129,13 @@ theorem internal_atCell [DecidableEq V] (a : Station V) (b : Station W) (k : ℕ
       simp only [inside, ite_false]
     · exact congrArg Sum.inr (ih j)
 
+/-- Closing the line leaves the internal destinations of its repeated stations intact. -/
+theorem close_dest_atCell [DecidableEq V] [DecidableEq W] (a : Station V) (b : Station W) (k : ℕ)
+    (i : Fin k) (v : V) (s : Bool) (inside : v ≠ a.exit) :
+    (line a b k).close.dest (atCell k i v) s = atCell k i (a.dest v s) := by
+  obtain ⟨step, internal⟩ := internal_atCell a b k i v s inside
+  exact (ite_eq_right internal).trans step
+
 /-- An internal arc of the final station keeps its destination and remains
 internal when included in the line. -/
 theorem internal_atTail [DecidableEq V] (a : Station V) (b : Station W) (k : ℕ)

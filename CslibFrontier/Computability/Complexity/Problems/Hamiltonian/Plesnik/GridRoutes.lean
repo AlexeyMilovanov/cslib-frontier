@@ -27,6 +27,7 @@ Each complement tile serves the basic slots of its two stations, while an empty 
 uses its original alternate slot on the rail.
 Clause and relay arms join column tile arcs at their matching numbered wall terminals.
 The fan jogs attach the final relays to the boundary arcs of the fan tiles.
+Inside each clause cap, the original arcs that remain after patching retain their routes.
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
 -/
@@ -427,28 +428,18 @@ theorem fanTileLinkRoute_point_bounds (F : Formula n) (a b : Fin (grouped F).len
     exact y.point_bounds (placedFanTile_fits F b) (List.mem_of_mem_head? hy)
   · exact y.point_bounds (placedFanTile_fits F b) (List.mem_of_mem_tail hp)
 
-private theorem gridVertexPositions_at_patch (F : Formula n)
-    (before after : List (PlacedPatch (Name F))) (p : PlacedPatch (Name F))
-    (plan : placedPatches F = before ++ p :: after) {k : ℕ}
-    (hk : k < Numbering.added p.instruction) :
-    let a := Numbering.baseNumbering F.length (relayNames F).length n
-    let offset := a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum
+private theorem gridVertexPositions_internal_at_index (F : Formula n) {i k : ℕ}
+    (hi : i < (placedPatches F).length)
+    (hk : k < Numbering.added (placedPatches F)[i].instruction) :
+    let offset := (Numbering.baseNumbering F.length (relayNames F).length n).size +
+      (((routedProgram F).take i).map Numbering.added).sum
+    let tile := (placedPatches F)[i]
     (gridVertexPositions F)[offset + k]? =
-      p.drawing.positions[patchTerminalCount p.instruction + k]? := by
-  have hlen : before.length < (placedPatches F).length := by
-    rw [plan, List.length_append, List.length_cons]
-    omega
-  have item : (placedPatches F)[before.length] = p := by
-    apply Option.some.inj
-    rw [← List.getElem?_eq_getElem hlen, plan, List.getElem?_append_right (Nat.le_refl _),
-      Nat.sub_self, List.getElem?_cons_zero]
-  have pre : (routedProgram F).take before.length = before.map PlacedPatch.instruction := by
-    have h := congrArg (List.map PlacedPatch.instruction) plan
-    rw [placedPatches_instructions, List.map_append] at h
-    rw [h, ← List.length_map (f := PlacedPatch.instruction) (as := before)]
-    simp
-  have h := gridVertexPositions_patch F hlen (k := k) (by simpa only [item] using hk)
-  simpa only [pre, item] using h
+      some ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+        (patchTerminalCount tile.instruction + k)) :=
+  (gridVertexPositions_patch F hi hk).trans
+    (drawing_getElem?_eq_drawingPosition (placedPatches F)[i].planar
+      (patchTemplateGraph_vertices _) (Nat.add_lt_add_left hk _))
 
 private theorem gridVertexPositions_patch_internal (F : Formula n)
     (before after : List (PlacedPatch (Name F))) (tile : PlacedPatch (Name F))
@@ -459,11 +450,100 @@ private theorem gridVertexPositions_patch_internal (F : Formula n)
     (gridVertexPositions F)[start + offset.val]? =
       some ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing
         (patchTerminalCount tile.instruction + offset.val)) := by
-  have pointLt : patchTerminalCount tile.instruction + offset.val <
-      patchTerminalCount tile.instruction + Numbering.added tile.instruction :=
-    Nat.add_lt_add_left offset.isLt _
-  exact (gridVertexPositions_at_patch F before after tile plan offset.isLt).trans
-    (drawing_getElem?_eq_drawingPosition tile.planar (patchTemplateGraph_vertices _) pointLt)
+  have hlen : before.length < (placedPatches F).length := by
+    rw [plan, List.length_append, List.length_cons]
+    omega
+  have item : (placedPatches F)[before.length] = tile := by
+    apply Option.some.inj
+    rw [← List.getElem?_eq_getElem hlen, plan, List.getElem?_append_right (Nat.le_refl _),
+      Nat.sub_self, List.getElem?_cons_zero]
+  have pre : (routedProgram F).take before.length = before.map PlacedPatch.instruction := by
+    have h := congrArg (List.map PlacedPatch.instruction) plan
+    rw [placedPatches_instructions, List.map_append] at h
+    rw [h, ← List.length_map (f := PlacedPatch.instruction) (as := before)]
+    simp
+  have h := gridVertexPositions_internal_at_index F hlen (k := offset.val)
+    (by simpa only [item] using offset.isLt)
+  simpa only [pre, item] using h
+
+/-- A tile edge with two internal endpoints retains its listed route at that tile's offset. -/
+theorem tileInternalRoute_draws_arc (F : Formula n) {i : ℕ} (hi : i < (placedPatches F).length)
+    (j : Fin (patchTemplateGraph (placedPatches F)[i].instruction).edges.length)
+    (internal :
+      let op := (placedPatches F)[i].instruction
+      let e := (patchTemplateGraph op).edges[j.val]
+      patchTerminalCount op ≤ e.1 ∧ patchTerminalCount op ≤ e.2) :
+    let tile := (placedPatches F)[i]
+    let e := (patchTemplateGraph tile.instruction).edges[j.val]
+    let offset := (Numbering.baseNumbering F.length (relayNames F).length n).size +
+      (((routedProgram F).take i).map Numbering.added).sum
+    let u := offset + (e.1 - patchTerminalCount tile.instruction)
+    let v := offset + (e.2 - patchTerminalCount tile.instruction)
+    let route := tile.drawing.routes.getD j.val []
+    (u, v) ∈ (directedGraph F).edges ∧
+      ((route.head? = (gridVertexPositions F)[u]? ∧
+        route.getLast? = (gridVertexPositions F)[v]?) ∨
+        (route.head? = (gridVertexPositions F)[v]? ∧
+          route.getLast? = (gridVertexPositions F)[u]?)) := by
+  let tile := (placedPatches F)[i]
+  let op := tile.instruction
+  let G := patchTemplateGraph op
+  let e := G.edges[j.val]
+  let terminals := patchTerminalCount op
+  let offset := (Numbering.baseNumbering F.length (relayNames F).length n).size +
+    (((routedProgram F).take i).map Numbering.added).sum
+  change terminals ≤ e.1 ∧ terminals ≤ e.2 at internal
+  have mem : e ∈ G.edges := List.getElem_mem _
+  have ⟨uMem, vMem⟩ := tile.planar.endpointsDeclared e mem
+  rw [show G.vertices = List.range (terminals + Numbering.added op) from
+    patchTemplateGraph_vertices op, List.mem_range] at uMem vMem
+  have read (k : ℕ) (hlo : terminals ≤ k) (hhi : k < terminals + Numbering.added op) :
+      (gridVertexPositions F)[offset + (k - terminals)]? =
+        some (G.drawingPosition tile.drawing k) := by
+    have hsub : k - terminals < Numbering.added op := by omega
+    have h := gridVertexPositions_internal_at_index F hi hsub
+    change _ = some (G.drawingPosition tile.drawing (terminals + (k - terminals))) at h
+    rwa [Nat.add_sub_of_le hlo] at h
+  obtain ⟨uLo, vLo⟩ := internal
+  have uBound : e.1 - terminals < Numbering.added op := by omega
+  have vBound : e.2 - terminals < Numbering.added op := by omega
+  have edge := mem_directedGraph_internal_tile_arc_iff F hi ⟨_, uBound⟩ ⟨_, vBound⟩
+  change (offset + (e.1 - terminals), offset + (e.2 - terminals)) ∈ _ ↔
+    (terminals + (e.1 - terminals), terminals + (e.2 - terminals)) ∈ G.edges at edge
+  rw [Nat.add_sub_of_le uLo, Nat.add_sub_of_le vLo] at edge
+  dsimp only
+  rw [read e.1 uLo uMem, read e.2 vLo vMem]
+  exact ⟨edge.mpr mem, tile.planar.endpoints j.val j.isLt⟩
+
+/-- Each listed route of an opened clause cap joins the corresponding numbered vertices. -/
+theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
+    (i : Fin ThreeOr.capGraph.edges.length) :
+    let e := ThreeOr.capGraph.edges[i.val]
+    let u := 24 * c.val + e.1
+    let v := 24 * c.val + e.2
+    let route := (placedClause c.val).routes.getD i.val []
+    (u, v) ∈ (directedGraph F).edges ∧
+      ((route.head? = (gridVertexPositions F)[u]? ∧
+        route.getLast? = (gridVertexPositions F)[v]?) ∨
+        (route.head? = (gridVertexPositions F)[v]? ∧
+          route.getLast? = (gridVertexPositions F)[u]?)) := by
+  let e := ThreeOr.capGraph.edges[i.val]
+  have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
+  rw [ThreeOr.capGraph_edges] at mem
+  obtain ⟨u, _, hu⟩ := List.mem_flatMap.mp mem
+  obtain ⟨v, arc, hv⟩ := List.mem_map.mp hu
+  have planar := placedClause_planar c.val
+  have position (k : Fin 24) :
+      (gridVertexPositions F)[24 * c.val + k.val]? =
+        some (ThreeOr.capGraph.drawingPosition (placedClause c.val) k.val) :=
+    (gridVertexPositions_clause F c k).trans
+      (drawing_getElem?_eq_drawingPosition planar ThreeOr.capGraph_vertices k.isLt)
+  have ends := planar.endpoints i.val i.isLt
+  dsimp only at ends ⊢
+  change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
+  rw [← hv] at ends ⊢
+  rw [position u, position v]
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, ends⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -1578,6 +1658,21 @@ private example :
     (clauseTurn_draws_arc F (by decide)).1⟩
 
 private def connectorFixture : Formula 1 := [fun _ => (0, true)]
+
+-- The alternate arc stays in the cap, while the bypass leaves through a relay tile.
+private example :
+    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges := by
+  let c : Fin connectorFixture.length := ⟨0, by decide⟩
+  have first : ThreeOr.capGraph.edges[0]? = some (0, 2) := by
+    rw [ThreeOr.capGraph_edges]
+    decide +kernel
+  obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.mp first
+  have draws := (clauseCapRoute_draws_arc connectorFixture c ⟨0, hi⟩).1
+  dsimp only at draws
+  rw [he] at draws
+  refine ⟨?_, draws⟩
+  rw [ThreeOr.capGraph_edges]
+  decide +kernel
 
 private theorem connectorFixture_position
     (j : Fin (columns connectorFixture)) (row : Fin 3) (exit : Bool) :

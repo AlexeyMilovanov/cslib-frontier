@@ -164,47 +164,58 @@ private theorem routedProgram_port_count_eq (F : Formula n) (tag : Tag (Name F))
     List.count_eq_zero.mpr spareUse, Nat.add_zero, List.flatMap_assoc, fanPorts]
   rfl
 
-private theorem routedProgram_column_port_count_le_one (F : Formula n) (tag : Tag (Name F))
-    (owner : ℕ) (columnUse : ∀ j : Fin (columns F), j.val ≠ owner → tag ∉ slabPorts F j)
+private theorem routedProgram_column_port_count_eq (F : Formula n) (tag : Tag (Name F))
     (fanUse : tag ∉ fanPorts F)
     (variableUse : tag ∉ ((List.finRange n).map (fun x => Patch.single
       (Base.variableLink x))).flatMap Patch.ports)
     (spareUse : tag ∉ (Patch.single Base.spareLink).ports) :
-    ((routedProgram F).flatMap Patch.ports).count tag ≤ 1 := by
+    ((routedProgram F).flatMap Patch.ports).count tag =
+      ((List.finRange (columns F)).flatMap (slabPorts F)).count tag := by
   rw [routedProgram_port_count_eq F tag variableUse spareUse,
     List.count_eq_zero.mpr fanUse, Nat.add_zero]
-  exact column_port_count_le_one F tag owner columnUse
+
+private theorem literal_port_count_eq (F : Formula n) (c : Fin F.length) (i : Fin 3) (b : Bool) :
+    ((routedProgram F).flatMap Patch.ports).count (.literal c i, b) =
+      ((List.finRange (columns F)).flatMap (slabPorts F)).count (.literal c i, b) :=
+  routedProgram_column_port_count_eq F _ (by simp [fanPorts, fanLink, Patch.ports])
+    (by simp [Base.variableLink, Patch.ports]) (by simp [Base.spareLink, Patch.ports])
 
 /-- Across the complete compiler program, a literal's bypass slot is used by
 at most one patch port. Only the first relay slab can use a literal slot. -/
 theorem routedProgram_literal_port_count_le_one (F : Formula n) (c : Fin F.length) (i : Fin 3) :
     ((routedProgram F).flatMap Patch.ports).count (.literal c i, false) ≤ 1 := by
-  apply routedProgram_column_port_count_le_one F _ 0
-  · intro j later
-    rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
-    simp [spanLink, prior, later]
-  · simp [fanPorts, fanLink, Patch.ports]
-  · simp [Base.variableLink, Patch.ports]
-  · simp [Base.spareLink, Patch.ports]
+  rw [literal_port_count_eq]
+  apply column_port_count_le_one F _ 0
+  intro j later
+  rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
+  simp [spanLink, prior, later]
+
+/-- The routed program leaves every literal's alternate slot in its clause cap. -/
+theorem routedProgram_literal_alternate_unused (F : Formula n) (c : Fin F.length)
+    (i : Fin 3) : (.literal c i, true) ∉ (routedProgram F).flatMap Patch.ports := by
+  rw [← List.count_eq_zero, literal_port_count_eq, List.count_eq_zero]
+  intro mem
+  obtain ⟨j, _, hj⟩ := List.mem_flatMap.mp mem
+  rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff] at hj
+  simp [spanLink] at hj
 
 /-- Each relay's alternate slot is used only in its own column, at most once. -/
 private theorem routedProgram_relay_alternate_port_count_le_one (F : Formula n)
     (k : Fin (columns F))
     (o : Occurrence F) :
     ((routedProgram F).flatMap Patch.ports).count (.relay (relayId F k o), true) ≤ 1 := by
-  apply routedProgram_column_port_count_le_one F _ k.val
-  · intro j different
-    rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
-    intro mem
-    obtain ⟨a, _, matchPort⟩ := List.mem_flatMap.mp mem
-    simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at matchPort
-    rcases matchPort with h | h
-    · exact Bool.false_ne_true (congrArg Prod.snd h.symm)
-    · have same := (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1
-      exact different (congrArg Fin.val same.symm)
-  · simp [fanPorts, fanLink, Patch.ports]
-  · simp [Base.variableLink, Patch.ports]
-  · simp [Base.spareLink, Patch.ports]
+  rw [routedProgram_column_port_count_eq F _ (by simp [fanPorts, fanLink, Patch.ports])
+    (by simp [Base.variableLink, Patch.ports]) (by simp [Base.spareLink, Patch.ports])]
+  apply column_port_count_le_one F _ k.val
+  intro j different
+  rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
+  intro mem
+  obtain ⟨a, _, matchPort⟩ := List.mem_flatMap.mp mem
+  simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at matchPort
+  rcases matchPort with h | h
+  · exact Bool.false_ne_true (congrArg Prod.snd h.symm)
+  · have same := (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1
+    exact different (congrArg Fin.val same.symm)
 
 private theorem slabPorts_avoid_relay_basic (F : Formula n) (k j : Fin (columns F))
     (o : Occurrence F) (different : j.val ≠ k.val + 1) :

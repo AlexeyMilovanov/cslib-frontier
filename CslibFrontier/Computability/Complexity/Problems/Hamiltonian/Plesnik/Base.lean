@@ -196,6 +196,16 @@ theorem vertex_inj {u v : Branch m r n} (eq : vertex u = vertex v) : u = v := by
       first | rfl | cases places _ _ e; rfl | cases signs _ _ e; rfl
     | cases signs _ _ eq; rfl
 
+/-- A branch sourced at a clause vertex is the literal at that clause and local position. -/
+theorem vertex_eq_clause {v : Branch m r n} {c : Fin m} {u : Fin 24}
+    (h : vertex v = atCell m c u) : ∃ i, v = .literal c i ∧ u = ThreeOr.site i := by
+  cases v with
+  | literal j i =>
+    obtain ⟨rfl, hu⟩ := cell_inj m j c h
+    exact ⟨i, rfl, hu.symm⟩
+  | relay _ | «variable» _ _ | spare _ =>
+    exact (cell_ne_tail m c u _ h.symm).elim
+
 /-- Entire graph including all XORs and crossing replacements, for any named
     program of constraints on the clause positions, relays and variable slots. -/
 theorem graph_iff_modes (ops : List (Patch (Branch m r n))) (valid : ∀ op ∈ ops, op.Valid) :

@@ -461,6 +461,37 @@ theorem mem_directedGraph_unpatched_slot (F : Formula n)
   rw [dest] at edge
   exact edge
 
+/-- An arc internal to the opened clause cap appears at the corresponding clause labels. -/
+theorem mem_directedGraph_clause_cap_arc (F : Formula n) (c : Fin F.length) {u v : Fin 24}
+    (arc : v ∈ ThreeOr.capNext u) :
+    (24 * c.val + u.val, 24 * c.val + v.val) ∈ (directedGraph F).edges := by
+  obtain ⟨internal, b, enabled, dest, slot⟩ := (ThreeOr.mem_capNext_iff u v).mp arc
+  let r := (relayNames F).length
+  let loc := Station.atCell (V := Fin 24) (W := Base.Middle r n) F.length c
+  let g := Base.base F.length r n
+  have live : g.enabled (loc u) b = true := by
+    simpa only [g, loc, Base.base, Station.close, Station.enabled_atCell] using enabled
+  have unchanged (op : Patch (Name F)) (hop : op ∈ routedProgram F) :
+      (loc u, b) ∉ (op.map Base.vertex).ports := by
+    rw [Patch.ports_map]
+    intro mem
+    obtain ⟨tag, htag, eq⟩ := List.mem_map.mp mem
+    obtain ⟨i, name, site⟩ := Base.vertex_eq_clause (congrArg Prod.fst eq)
+    rcases slot with rfl | avoid
+    · apply routedProgram_literal_alternate_unused F c i
+      refine List.mem_flatMap.mpr ⟨op, hop, ?_⟩
+      have bit : tag.2 = true := congrArg Prod.snd eq
+      have tag_eq : tag = (.literal c i, true) := Prod.ext name bit
+      exact tag_eq ▸ htag
+    · exact avoid i site
+  have target : g.dest (loc u) b = loc v := by
+    dsimp only [g, loc, Base.base]
+    rw [Station.close_dest_atCell _ _ _ _ _ _ internal, dest]
+  have edge := mem_directedGraph_unpatched_slot F (loc u, b) live unchanged
+  change (((Numbering.baseNumbering F.length r n).encode (loc u)).val,
+    ((Numbering.baseNumbering F.length r n).encode (g.dest (loc u) b)).val) ∈ _ at edge
+  rwa [target, Numbering.encode_baseClauseVertex, Numbering.encode_baseClauseVertex] at edge
+
 -- Reusing both slots of a relay in a second patch preserves the orientation of the first tile.
 private example :
     let g := doubleStation.close
