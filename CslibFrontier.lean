@@ -6172,6 +6172,7 @@ public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 public import CslibFrontier.Computability.Complexity.Problems.XSAT
+public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianFamily
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Cleanup
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature.CutAndChoose
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
