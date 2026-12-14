@@ -18,6 +18,11 @@ namespace CslibFrontierTests.Computability.Machines.AuxPDA.CountingStackMachine
 
 open Turing Turing.MultiTapeTM
 
+example (e : StepEnv) :
+    encStepEnv e =
+      encProd (encSilentOption encBool) (encProd encTopStack encBool)
+        (e.readBit, e.topStack, e.choice) := rfl
+
 example : safeStackOp .pop none = .stay ∧ applySafeStackOp .pop [] = [] ∧
     applySafeStackOp (.push (some true)) [] = [some true] :=
   ⟨rfl, rfl, rfl⟩
@@ -32,10 +37,20 @@ inspection, and deterministic halting. Accepts iff the first input bit is `true`
   branches s := !s.1 && !s.2
   stackOp s := if !s.1 && s.2 then .push (some true) else .pop
   next
-    | ((false, false), _, _, true) => (false, true)
-    | ((false, false), _, _, false) => (true, false)
-    | ((false, true), some true, some (some true), _) => (true, true)
+    | ((false, false), ⟨_, _, true⟩) => (false, true)
+    | ((false, false), ⟨_, _, false⟩) => (true, false)
+    | ((false, true), ⟨some true, some (some true), _⟩) => (true, true)
     | _ => (true, false)
+
+example :
+    ({ readBit := some true, topStack := some (some true), choice := false } : StepEnv) ≠
+      { readBit := some false, topStack := some (some true), choice := false } ∧
+    ({ readBit := some true, topStack := some none, choice := false } : StepEnv) ≠
+      { readBit := some true, topStack := none, choice := false } ∧
+    sampleMachine.stepState [true] (false, true) [some true] false = (true, true) ∧
+    sampleMachine.stepState [true] (false, true) [none] false = (true, false) ∧
+    sampleMachine.stepState [] (false, true) [some true] false = (true, false) := by
+  decide
 
 private theorem sampleMachine_haltsIn (w : List Bool) :
     sampleMachine.HaltsIn w 2 (false, false) [] := by

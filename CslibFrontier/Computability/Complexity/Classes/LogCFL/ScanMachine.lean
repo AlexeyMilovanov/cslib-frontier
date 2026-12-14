@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.LogCFL.BalancedEnco
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
@@ -108,10 +107,6 @@ instance instFiniteScanPhase : Finite ScanPhase := by
   refine Finite.of_injective
     (fun ph : ScanPhase => (⟨phaseCode ph, by cases ph <;> decide⟩ : Fin 17))
     fun a b h => phaseCode_injective (congrArg Fin.val h)
-
-/-- Step environment passed to `CountingStackMachine.next`: queried input bit, top stack symbol,
-and nondeterministic choice bit. -/
-abbrev StepEnv : Type := Option Bool × Option BitStackSym × Bool
 
 /-- Binary encoding of `ScanPhase` via its canonical natural code. -/
 abbrev encScanPhase : ScanPhase ↪ List Bool :=
@@ -331,12 +326,14 @@ variable {k : ℕ} {StackSym State : Type} [Fintype StackSym] [Fintype State]
 @[expose] noncomputable def scanNextPhase (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) (ph : ScanPhase) :
     ScanState × StepEnv → ScanState
-  | (st, inpOpt, top, br) =>
+  | (st, env) =>
     let cfg := st.cfg
     let o := st.outer
     let sc := st.scan
     let d := st.dfs
-    let inpBit := inpOpt.getD false
+    let inpBit := env.readBit.getD false
+    let top := env.topStack
+    let br := env.choice
     let M' := M.withEmptyStackHalt
     let s := cSpace * (Nat.log2 cfg.inputLen + 1)
     match ph with
@@ -735,44 +732,22 @@ private theorem budget_boolBEq {α : Type} {encIn : α ↪ List Bool} {Bs : α �
     ComputableInSpace (fun x => f x == g x) encIn encBool Bs :=
   (budget_decideEq hf hg).of_enc_eq fun _ => by simp only [Bool.beq_eq_decide_eq]
 
-private theorem next_inpBit :
-    ComputableInSpace (fun p : ScanState × StepEnv => p.2.1.getD false)
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => e.1.getD false) (by space)
-
-private theorem next_br :
-    ComputableInSpace (fun p : ScanState × StepEnv => p.2.2.2)
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => e.2.2) (by space)
-
-private theorem next_topIsNone :
-    ComputableInSpace (fun p : ScanState × StepEnv => p.2.2.1.isNone)
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => e.2.1.isNone) (by space)
-
-private theorem next_topIsDelim :
-    ComputableInSpace (fun p : ScanState × StepEnv => decide (p.2.2.1 = some none))
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => decide (e.2.1 = some none)) (by space)
-
 private theorem next_topIsBit :
     ComputableInSpace (fun p : ScanState × StepEnv =>
-      match p.2.2.1 with | some (some _) => true | _ => false) encNextIn encBool nextBs :=
+      match p.2.topStack with | some (some _) => true | _ => false) encNextIn encBool nextBs :=
   budget_finite (encC := encBool) (fun e : StepEnv =>
-    match e.2.1 with | some (some _) => true | _ => false) (by space)
+    match e.topStack with | some (some _) => true | _ => false) (by space)
 
 private theorem next_topBitNat :
     ComputableInSpace (fun p : ScanState × StepEnv =>
-      match p.2.2.1 with | some (some b) => b.toNat | _ => 0) encNextIn encNat nextBs :=
+      match p.2.topStack with | some (some b) => b.toNat | _ => 0) encNextIn encNat nextBs :=
   budget_finite (encC := encNat) (fun e : StepEnv =>
-    match e.2.1 with | some (some b) => b.toNat | _ => 0) (by space)
+    match e.topStack with | some (some b) => b.toNat | _ => 0) (by space)
 
 private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsStep)
       encNextIn encScanState nextBs := by
-  have _ := next_topIsNone
-  have _ := next_topIsDelim
   have _ := next_topBitNat
   refine (show ComputableInSpace (fun p : ScanState × StepEnv =>
       let st := p.1
@@ -782,16 +757,17 @@ private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
       let d := st.dfs
       let tag := gateKindTag cfg.surfCount cfg.rounds d.dfsCur
       if tag = 0 then
-        if p.2.2.1.isNone then
+        if p.2.topStack.isNone then
           { st with
             phase := .orCheck1
             scan := { sc with seenCount := sc.seenCount + 1, seenSum := sc.seenSum + d.dfsW } }
-        else if decide (p.2.2.1 = some none) then
+        else if decide (p.2.topStack = some none) then
           { st with phase := .dfsPopDone, dfs := { d with dfsCur := 0 } }
         else
           { st with
             phase := .dfsPopBit
-            dfs := { d with popAcc := match p.2.2.1 with | some (some b) => b.toNat | _ => 0 } }
+            dfs := { d with
+              popAcc := match p.2.topStack with | some (some b) => b.toNat | _ => 0 } }
       else if tag = 1 then
         let c1 := gateChild1 cfg.surfCount cfg.rounds cfg.startSurf d.dfsCur
         let w := evalGateWeight cfg o.seed d.dfsCur
@@ -806,39 +782,37 @@ private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
       else if tag = 3 then
         { st with phase := .dfsGuessOr, dfs := { d with guessRem := cfg.gateBits, guessVal := 0 } }
       else { st with phase := .haltReject }) encNextIn encScanState nextBs by space).of_enc_eq
-    fun ⟨_, _, top, _⟩ => by
+    fun ⟨_, env⟩ => by
       congr 1
       dsimp only [scanNextPhase]
-      rcases top with _ | _ | b <;> simp
+      rcases env.topStack with _ | _ | b <;> simp
 
 private theorem nextPhase_dfsPopBit_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsPopBit)
       encNextIn encScanState nextBs := by
   have _ := next_topIsBit
-  have _ := next_topIsDelim
   have _ := next_topBitNat
   refine (show ComputableInSpace (fun p : ScanState × StepEnv =>
       let st := p.1
       let d := st.dfs
-      if (match p.2.2.1 with | some (some _) => true | _ => false) then
+      if (match p.2.topStack with | some (some _) => true | _ => false) then
         { st with
           phase := .dfsPopBit
           dfs := { d with popAcc := 2 * d.popAcc +
-            match p.2.2.1 with | some (some b) => b.toNat | _ => 0 } }
-      else if decide (p.2.2.1 = some none) then
+            match p.2.topStack with | some (some b) => b.toNat | _ => 0 } }
+      else if decide (p.2.topStack = some none) then
         { st with phase := .dfsPopDone, dfs := { d with dfsCur := d.popAcc } }
       else { st with phase := .haltReject }) encNextIn encScanState nextBs by space).of_enc_eq
-    fun ⟨_, _, top, _⟩ => by
+    fun ⟨_, env⟩ => by
       congr 1
       dsimp only [scanNextPhase]
-      rcases top with _ | _ | b <;> simp
+      rcases env.topStack with _ | _ | b <;> simp
 
 private theorem nextPhase_orCheck2_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
     ComputableInSpace (scanNextPhase M cSpace targetAccept .orCheck2)
       encNextIn encScanState nextBs := by
-  have _ := next_inpBit
   change ComputableInSpace (fun p => scanNextPhase M cSpace targetAccept .orCheck2 p) _ _ _
   simp only [scanNextPhase, ScanOrResult.update, Bool.beq_eq_decide_eq,
     apply_ite ScanOrResult.found, apply_ite ScanOrResult.minW, apply_ite ScanOrResult.tie]
@@ -852,9 +826,9 @@ theorem scanNext_inSpace (M : AuxPDA k Bool StackSym State) (cSpace : ℕ) (targ
       encNextIn encNat nextBs :=
     (encScanState_phase_budget (fst encScanState encStepEnv)).of_enc_eq fun _ => rfl
   have _ := natSize
-  have _ := next_inpBit
-  have _ := next_br
-  have _ := budget_finite (encC := encNat) Bool.toNat next_br
+  have _ := budget_finite (encC := encNat) Bool.toNat
+    (by space : ComputableInSpace (fun p : ScanState × StepEnv => p.2.choice)
+      encNextIn encBool nextBs)
   have hdisp := ComputableInSpace.dispatch phaseList .haltReject
     (fun ph p => scanNextPhase M cSpace targetAccept ph p) (fun ph _ => by
       cases ph with
