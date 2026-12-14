@@ -5304,6 +5304,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncat
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLSynthesis
 public import CslibFrontier.Computability.Communication.Discrepancy.Extractor
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.HyperplaneFiltration
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.Core
 public import CslibFrontier.GameTheory.Cooperative.Nucleolus
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Writable
