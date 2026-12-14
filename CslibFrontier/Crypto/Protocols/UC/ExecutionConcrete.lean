@@ -42,7 +42,10 @@ theorem is claimed as a cited headline.
   queries only), `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_protocol`, handle-level adversary
   replacement `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_of_adversary` (specialized to `π`'s
   routed network oracle, with party queries and private coins free), and unbounded-query `0`-error
-  simulation `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_protocol_represent`.
+  simulation `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_protocol_represent`, program-level state-map
+  simulation `Cslib.Crypto.Protocols.UC.exec_eq_of_protocol_map_state`, and dummy-adversary
+  `runFrom` / state-game collapse (`Cslib.Crypto.Protocols.UC.execMachine_dummyAdversary_runFrom`,
+  `Cslib.Crypto.Protocols.UC.eval_execMachine_dummyAdversary_runFrom`).
 * **`{Resource : Type*}`-polymorphic concrete `Game.IndistinguishableWithin` UC transfers:**
   `Cslib.Crypto.Protocols.UC.ucGame_indistinguishableWithin_of_protocol_closeTo` and
   `Cslib.Crypto.Protocols.UC.ucGame_indistinguishableWithin_of_adversary_closeTo`.
@@ -389,6 +392,81 @@ theorem eval_exec_eq_of_protocol_represent
   have h := hcr q s
   simp only [Machine.closeEval, Prod.map_def] at h
   exact h
+
+/-- Exact program-level protocol simulation along a state projection `rep`: if `π₂ κ C`'s initial
+state and every activation equal the `rep`-image of `π₁ κ C`, then
+`exec π₁ A C Z κ z = exec π₂ A C Z κ z` for every adversary `A` and environment `Z`. -/
+theorem exec_eq_of_protocol_map_state
+    (π₁ π₂ : Protocol n In Out NetQ NetR)
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (rep : (π₁ κ C).State → (π₂ κ C).State)
+    (hinit : (π₂ κ C).init = rep <$> (π₁ κ C).init)
+    (hstep : ∀ q s, ((π₂ κ C).handle q).run (rep s) =
+      Prod.map _root_.id rep <$> ((π₁ κ C).handle q).run s) :
+    exec π₁ A C Z κ z = exec π₂ A C Z κ z := by
+  rw [exec_eq_exec_dummy π₁, exec_eq_exec_dummy π₂, exec_dummyAdversary, exec_dummyAdversary]
+  simp only [Machine.run, Machine.link]
+  refine congrArg Machine.closeProgram ?_
+  change (ProbOracleComp.sample (π₁ κ C).init >>= fun s =>
+      Prod.fst <$> (corruptRouter C (π₁ κ C)).runFrom (absorbAdversary C A Z κ z) s) =
+    (ProbOracleComp.sample (π₂ κ C).init >>= fun s =>
+      Prod.fst <$> (corruptRouter C (π₂ κ C)).runFrom (absorbAdversary C A Z κ z) s)
+  rw [hinit, ProbOracleComp.sample_map, bind_map_left]
+  refine bind_congr fun s => ?_
+  have hrun := Machine.runFrom_map_state (corruptRouter C (π₂ κ C)) (corruptRouter C (π₁ κ C)) rep
+    (handle_corruptRouter_map_state C (π₂ κ C) (π₁ κ C) rep hstep)
+    (absorbAdversary C A Z κ z) s
+  exact ((congrArg (Prod.fst <$> ·) hrun).trans (Functor.map_map _ _ _)).symm
+
+/-- Running `execMachine π (dummyAdversary n _ _) κ C` from `(PUnit.unit, s₀)` collapses directly
+to running `corruptRouter C (π κ C)` from `s₀` and pairing the final protocol state with
+`PUnit.unit`. -/
+theorem execMachine_dummyAdversary_runFrom
+    (π : Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
+    (prog : ProbOracleComp
+      (execSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
+    (s₀ : (corruptRouter C (π κ C)).State) :
+    (execMachine π (dummyAdversary n _ _) κ C).runFrom prog (PUnit.unit, s₀) =
+      (fun p => (p.1, (PUnit.unit, p.2))) <$>
+        (corruptRouter C (π κ C)).runFrom prog s₀ := by
+  let A₀ := liftAdversary (n := n) (In := In) (Out := Out)
+    (Machine.id (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)))
+  refine (Machine.runFrom_comp A₀ (corruptRouter C (π κ C)) prog PUnit.unit s₀).trans ?_
+  have hid : A₀.runFrom prog (PUnit.unit : A₀.State) =
+      (fun a => (a, (PUnit.unit : A₀.State))) <$> prog := by
+    refine (Machine.runFrom_map_state A₀ (Machine.id _) _root_.id (fun q s => ?_) prog
+      PUnit.unit).trans ?_
+    · rcases q with _ | q <;>
+        simp only [A₀, liftAdversary, Machine.liftRight, Machine.id, StateT.run_lift,
+          bind_pure_comp, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
+          Prod.map_id, id_map] <;> rfl
+    · exact (congrArg (Prod.map _root_.id _root_.id <$> ·) (Machine.runFrom_id prog _)).trans
+        (Functor.map_map _ _ _)
+  exact (congrArg (fun p => Equiv.prodAssoc _ _ _ <$>
+      (corruptRouter C (π κ C)).runFrom p s₀) hid).trans
+    ((congrArg (Equiv.prodAssoc _ _ _ <$> ·) (Machine.runFrom_map _ _ _ _)).trans
+      (Functor.map_map _ _ _))
+
+/-- Collapses a dummy-adversary `execMachine` final-state evaluation (such as a passive monitor
+event game) directly to sampling `(π κ C).init` and running `corruptRouter C (π κ C)`. -/
+theorem eval_execMachine_dummyAdversary_runFrom {β : Type}
+    (π : Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
+    (prog : ProbOracleComp
+      (execSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
+    (f : α × (π κ C).State → β) :
+    ((execMachine π (dummyAdversary n _ _) κ C).init.eval.bind fun st₀ =>
+      (Machine.closeEval ((execMachine π (dummyAdversary n _ _) κ C).runFrom prog st₀)).map
+        fun ⟨a, _, s⟩ => f (a, s)) =
+    ((π κ C).init.eval.bind fun s₀ =>
+      (Machine.closeEval ((corruptRouter C (π κ C)).runFrom prog s₀)).map f) := by
+  rw [eval_execMachine_init]
+  refine (PMF.bind_bind _ _ _).trans (congrArg _ (funext fun s₀ => ?_))
+  simp only [dummyAdversary, Machine.id, ProbComp.eval_pure, PMF.pure_bind]
+  have hrun := execMachine_dummyAdversary_runFrom π κ C prog s₀
+  exact (PMF.pure_bind _ _).trans
+    ((congrArg (fun m => (Machine.closeEval m).map fun ⟨a, _, s⟩ => f (a, s)) hrun).trans
+      ((congrArg (PMF.map _) (Machine.closeEval_map _ _)).trans (PMF.map_comp _ _ _)))
 
 /-! ### 3. `{Resource : Type*}`-polymorphic concrete `Game.IndistinguishableWithin` transfers -/
 

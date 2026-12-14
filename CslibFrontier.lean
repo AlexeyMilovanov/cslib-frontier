@@ -5483,6 +5483,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 public import CslibFrontier.Algorithms.CommunityDetection.Algorithm
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.Queyranne
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerComparison
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 public import CslibFrontier.Probability.LogisticMeasure
 public import CslibFrontier.DataStructure.SearchTree.Cost
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary.Definitions

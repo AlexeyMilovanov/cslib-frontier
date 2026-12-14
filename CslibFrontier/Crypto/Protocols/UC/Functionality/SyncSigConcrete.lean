@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -203,37 +204,13 @@ theorem exec_fsyncSigMonitor_eq {n : ℕ} {M : Type} [DecidableEq M] {AdvQ AdvR 
     (κ : ℕ) (z : List Bool) :
     exec (fsyncSigMonitor n sender rounds M).toProtocol A C Z κ z =
       exec (fsyncSig n sender rounds M).toProtocol A C Z κ z := by
-  let P := (fsyncSig n sender rounds M).toProtocol κ C
-  let PM := (fsyncSigMonitor n sender rounds M).toProtocol κ C
-  let s₀ : (corruptRouter C PM).State := ({ sig := { corrupt := C } } : SyncSigMonitorState n M)
-  let s₁ : (corruptRouter C P).State := s₀.sig
-  have hinitM : (corruptRouter C PM).init = pure s₀ := rfl
-  have hinitP : (corruptRouter C P).init = pure s₁ := rfl
-  rw [exec_eq_exec_dummy (fsyncSigMonitor n sender rounds M).toProtocol,
-    exec_eq_exec_dummy (fsyncSig n sender rounds M).toProtocol,
-    exec_dummyAdversary, exec_dummyAdversary]
-  simp only [Machine.run, Machine.link]
-  change Machine.closeProgram (Prod.fst <$> (ProbOracleComp.sample (corruptRouter C PM).init >>=
-      fun s => (corruptRouter C PM).runFrom (absorbAdversary C A Z κ z) s)) =
-    Machine.closeProgram (Prod.fst <$> (ProbOracleComp.sample (corruptRouter C P).init >>=
-      fun s => (corruptRouter C P).runFrom (absorbAdversary C A Z κ z) s))
-  rw [hinitM, hinitP, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
-  refine congrArg Machine.closeProgram ?_
-  have hStep : ∀ q (s : SyncSigMonitorState n M),
-      (P.handle q).run s.sig =
-        Prod.map _root_.id SyncSigMonitorState.sig <$> (PM.handle q).run s := by
-    rintro (⟨i, x⟩ | bq) s <;>
-    · change ProbOracleComp.sample (pure _) =
-        Prod.map _root_.id SyncSigMonitorState.sig <$> ProbOracleComp.sample (pure _)
-      rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure]
-      first | cases x <;> rfl | rfl
-  have hrun := Machine.runFrom_map_state (corruptRouter C P) (corruptRouter C PM)
-    SyncSigMonitorState.sig (handle_corruptRouter_map_state C P PM SyncSigMonitorState.sig hStep)
-    (absorbAdversary C A Z κ z) s₀
-  change Prod.fst <$> (corruptRouter C PM).runFrom (absorbAdversary C A Z κ z) s₀ =
-    Prod.fst <$> (corruptRouter C P).runFrom (absorbAdversary C A Z κ z) s₁
-  rw [hrun, Functor.map_map]
-  rfl
+  refine exec_eq_of_protocol_map_state _ _ A C Z κ z SyncSigMonitorState.sig
+    (by simp [IdealFunctionality.toProtocol, fsyncSig, fsyncSigMonitor]) fun q s => ?_
+  rcases q with ⟨i, x⟩ | bq <;>
+    simp only [IdealFunctionality.toProtocol, fsyncSig, fsyncSigMonitor, StateT.run,
+      ProbOracleComp.sample_pure, map_pure]
+  · cases x <;> rfl
+  · rfl
 
 /-! ### Invariant lifting and unconditional zero-error bounds -/
 
@@ -429,35 +406,9 @@ theorem syncSigEventGame_dummyAdversary {n : ℕ} {M : Type} [DecidableEq M]
         ((corruptRouter C ((fsyncSigMonitor n sender rounds M).toProtocol κ C)).runFrom
           (Z κ z) { sig := { corrupt := C } })).map
         fun res => res.2.event ev := by
-  dsimp only [syncSigEventGame]
-  let F := fsyncSigMonitor n sender rounds M
-  let A₁ := liftAdversary (n := n) (In := SyncSigIn n M) (Out := SyncSigOut n M)
-    (dummyAdversary n (RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
-      (RoutedNetR (SyncSigOut n M) (SyncSigBackR n M)) κ C)
-  let s₀ : (corruptRouter C (F.toProtocol κ C)).State :=
-    ({ sig := { corrupt := C } } : SyncSigMonitorState n M)
-  have hinit : ProbComp.eval (execMachine F.toProtocol (dummyAdversary n _ _) κ C).init =
-      PMF.pure ((PUnit.unit, s₀) :
-        (execMachine F.toProtocol (dummyAdversary n _ _) κ C).State) := by
-    simp [execMachine, Machine.comp, dummyAdversary, liftAdversary, Machine.liftRight,
-      Machine.id, corruptRouter, IdealFunctionality.toProtocol, F, fsyncSigMonitor, s₀]
-  have hrun : (execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom (Z κ z)
-      (PUnit.unit, s₀) = (fun x => (x.1, PUnit.unit, x.2)) <$>
-        (corruptRouter C (F.toProtocol κ C)).runFrom (Z κ z) s₀ := by
-    refine (Machine.runFrom_comp A₁ (corruptRouter C (F.toProtocol κ C)) (Z κ z)
-      (PUnit.unit : A₁.State) s₀).trans ?_
-    have hlid : A₁.runFrom (Z κ z) (PUnit.unit : A₁.State) =
-        (fun a => (a, PUnit.unit)) <$> Z κ z := by
-      refine (Machine.runFrom_map_state A₁ (Machine.id _) _root_.id (fun q s => ?_) (Z κ z)
-        (PUnit.unit : A₁.State)).trans ?_
-      · rcases q with _ | q <;> simp only [A₁, liftAdversary, dummyAdversary, Machine.liftRight,
-          Machine.id, StateT.run_lift, bind_pure_comp, Machine.liftRightProgram_map,
-          Machine.liftRightProgram_query, Prod.map_id, id_map] <;> rfl
-      · erw [Machine.runFrom_id, Functor.map_map]
-        rfl
-    erw [hlid, Machine.runFrom_map, Functor.map_map]
-    rfl
-  erw [hinit, PMF.pure_bind, hrun, Machine.closeEval_map, PMF.map_comp]
+  refine (eval_execMachine_dummyAdversary_runFrom (fsyncSigMonitor n sender rounds M).toProtocol κ C
+    (Z κ z) (fun res => res.2.event ev)).trans ?_
+  simp only [IdealFunctionality.toProtocol, fsyncSigMonitor, ProbComp.eval_pure, PMF.pure_bind]
   rfl
 
 /-- Every monitored failure event under `fsyncSigMonitor` has exact distribution `PMF.pure false`

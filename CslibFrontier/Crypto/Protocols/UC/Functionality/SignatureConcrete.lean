@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -192,56 +191,15 @@ theorem exec_fsigMonitor_eq {AdvQ AdvR : Type}
     (C : Finset (Fin 2)) (Z : Environment 2 SigInput SigOutput AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
     exec fsigMonitor.toProtocol A C Z κ z = exec fsig.toProtocol A C Z κ z := by
-  rw [exec_eq_exec_dummy fsigMonitor.toProtocol, exec_eq_exec_dummy fsig.toProtocol,
-    exec_dummyAdversary, exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, IdealFunctionality.toProtocol, fsigMonitor, fsig,
-    corruptRouter, ProbOracleComp.sample_pure, pure_bind]
-  refine congrArg Machine.closeProgram ?_
-  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  refine Machine.runFrom_intertwine
-    (corruptRouter C (fsigMonitor.toProtocol κ C))
-    (corruptRouter C (fsig.toProtocol κ C))
-    (fun _ => True) (fun s₀ s₁ => s₀.sig = s₁) (absorbAdversary C A Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    _ _ rfl _ _ (fun a _ _ _ => rfl) fun q s₀ s₁ k₀ k₁ _ hrel hk => ?_
-  subst hrel
-  have hlM := fsigMonitor.corruptRouter_handle_inl_run_pure κ C
-    (onIn := SigMonitorState.input) fun _ _ _ => rfl
-  have hlF := fsig.corruptRouter_handle_inl_run_pure κ C (onIn := fsigOnInput) fun _ _ _ => rfl
-  have hrM := fsigMonitor.corruptRouter_handle_inr_run_pure κ C
-    (onIn := SigMonitorState.input) (onBack := SigMonitorState.backdoor)
-    (fun _ _ _ => rfl) fun _ _ => rfl
-  have hrF := fsig.corruptRouter_handle_inr_run_pure κ C (onIn := fsigOnInput)
-    (onBack := fsigOnBackdoor) (fun _ _ _ => rfl) fun _ _ => rfl
-  dsimp only [IdealFunctionality.State, fsigMonitor, fsig] at hrM hrF
-  have hin : ∀ i x, (SigMonitorState.input i x s₀).1 = (fsigOnInput i x s₀.sig).1 ∧
-      (SigMonitorState.input i x s₀).2.sig = (fsigOnInput i x s₀.sig).2 := fun i x => by
-    fin_cases i <;> cases x <;> dsimp only [SigMonitorState.input] <;>
-      cases s₀.sig.verifyOut <;> cases s₀.lastVerify <;>
-      first | exact ⟨rfl, rfl⟩ | (split_ifs <;> exact ⟨rfl, rfl⟩)
-  have hb : ∀ qb, (SigMonitorState.backdoor qb s₀).1 = (fsigOnBackdoor qb s₀.sig).1 ∧
-      (SigMonitorState.backdoor qb s₀).2.sig = (fsigOnBackdoor qb s₀.sig).2 := fun qb => by
-    cases qb <;> exact ⟨rfl, rfl⟩
-  have step : ∀ (m₀ : ProbOracleComp OracleSpec.empty _) (m₁ : ProbOracleComp OracleSpec.empty _)
-      (p₀ : _ × SigMonitorState) (p₁ : _ × SigState), m₀ = pure p₀ → m₁ = pure p₁ →
-      p₀.1 = p₁.1 ∧ p₀.2.sig = p₁.2 → (m₀ >>= k₀) = (m₁ >>= k₁) := by
-    rintro _ _ ⟨r, a⟩ ⟨_, b⟩ rfl rfl ⟨rfl, hab⟩
-    exact (pure_bind _ _).trans ((hk r a b hab).trans (pure_bind _ _).symm)
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | qb
-  · refine step _ _ _ _ (hlM i x s₀) (hlF i x s₀.sig) ?_
-    by_cases hi : i ∈ C
-    · simp [hi]
-    · simp [hi, hin i x]
-  · refine step _ _ _ _ (hrM (.inl (i, x)) s₀) (hrF (.inl (i, x)) s₀.sig) ?_
-    change SigMonitorState at s₀
-    rw [routedPure_inl, routedPure_inl]
-    by_cases hi : i ∈ C
-    · simp [hi, hin i x]
-    · simp [hi]
-  · refine step _ _ _ _ (hrM (.inr qb) s₀) (hrF (.inr qb) s₀.sig) ?_
-    change SigMonitorState at s₀
-    rw [routedPure_inr, routedPure_inr]
-    simp [hb qb]
+  refine exec_eq_of_protocol_map_state _ _ A C Z κ z SigMonitorState.sig
+    (by simp [IdealFunctionality.toProtocol, fsig, fsigMonitor]) fun q s => ?_
+  rcases q with ⟨i, x⟩ | qb <;>
+    simp only [IdealFunctionality.toProtocol, fsig, fsigMonitor, StateT.run,
+      ProbOracleComp.sample_pure, map_pure]
+  · fin_cases i <;> cases x <;> dsimp only [SigMonitorState.input] <;>
+      cases s.sig.verifyOut <;> cases s.lastVerify <;>
+      first | rfl | (split_ifs <;> rfl)
+  · cases qb <;> rfl
 
 /-! ### Invariant lifting and unconditional zero-error bounds -/
 
@@ -432,48 +390,9 @@ theorem sigEventGame_dummyAdversary (ev : SigSecurityEvent)
       (Machine.closeEval ((corruptRouter C (fsigMonitor.toProtocol κ C)).runFrom
         (Z κ z) { sig := { signerCorrupt := decide ((0 : Fin 2) ∈ C) } })).map
         fun res => res.2.event ev := by
-  dsimp only [sigEventGame]
-  let M₁ := execMachine fsigMonitor.toProtocol (dummyAdversary 2 _ _) κ C
-  let s₀ : SigMonitorState := { sig := { signerCorrupt := decide ((0 : Fin 2) ∈ C) } }
-  let st₀ : M₁.State := (PUnit.unit, s₀)
-  have hinit : ProbComp.eval M₁.init = PMF.pure st₀ := by
-    simp [M₁, execMachine, Machine.comp, dummyAdversary, liftAdversary, Machine.liftRight,
-      Machine.id, corruptRouter, IdealFunctionality.toProtocol, fsigMonitor, st₀, s₀]
-  have hinter :
-      (M₁.runFrom (Z κ z) st₀ >>= fun x => pure (SigMonitorState.event x.2.2 ev)) =
-        ((corruptRouter C (fsigMonitor.toProtocol κ C)).runFrom (Z κ z) s₀ >>=
-          fun res => pure (SigMonitorState.event res.2 ev)) := by
-    refine Machine.runFrom_intertwine M₁ (corruptRouter C (fsigMonitor.toProtocol κ C))
-      (fun _ => True) (fun st₁ st₂ => st₁.2 = st₂) (Z κ z)
-      (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-      st₀ s₀ rfl
-      (fun x => pure (SigMonitorState.event x.2.2 ev))
-      (fun res => pure (SigMonitorState.event res.2 ev))
-      (fun _ _ _ h => h ▸ rfl) fun q s₁' s₂' k₁ k₂ _ hR hk => ?_
-    rcases q with ⟨i, x⟩ | q'
-    · by_cases hi : i ∈ C
-      · rw [execMachine_handle_inl_of_mem _ _ _ _ hi, corruptRouter_handle_inl_of_mem _ _ hi]
-        simp [StateT.run_pure, hk _ _ _ hR]
-      · rw [execMachine_handle_inl_of_notMem _ _ _ _ hi,
-          corruptRouter_handle_inl_of_notMem _ _ hi, bind_map_left, hR]
-        exact bind_congr fun (p : Option SigOutput × SigMonitorState) =>
-          hk p.1 (s₁'.1, p.2) p.2 rfl
-    · have hhand : (M₁.handle (.inr q')).run s₁' =
-          (fun (p : RoutedNetR SigOutput SigBackR × SigMonitorState) => (p.1, (s₁'.1, p.2))) <$>
-            ((corruptRouter C (fsigMonitor.toProtocol κ C)).handle (.inr q')).run s₂' := by
-        rw [execMachine_handle_inr]
-        uc_norm [dummyAdversary, Machine.id, liftNet, StateT.lift, hR]
-        rw [bind_pure_comp]
-        rfl
-      uc_norm [hhand]
-      exact bind_congr fun (p : RoutedNetR SigOutput SigBackR × SigMonitorState) =>
-        hk p.1 (s₁'.1, p.2) p.2 rfl
-  change ((ProbComp.eval M₁.init).bind fun st =>
-      (Machine.closeEval (M₁.runFrom (Z κ z) st)).map fun x => x.2.2.event ev) =
-    (Machine.closeEval ((corruptRouter C (fsigMonitor.toProtocol κ C)).runFrom
-      (Z κ z) s₀)).map fun res => res.2.event ev
-  rw [hinit, PMF.pure_bind, ← Machine.closeEval_map, ← Machine.closeEval_map]
-  exact (congrArg Machine.closeEval (bind_pure_comp _ _).symm).trans
-    ((congrArg Machine.closeEval hinter).trans (congrArg Machine.closeEval (bind_pure_comp _ _)))
+  refine (eval_execMachine_dummyAdversary_runFrom fsigMonitor.toProtocol κ C (Z κ z)
+    (fun res => res.2.event ev)).trans ?_
+  simp only [IdealFunctionality.toProtocol, fsigMonitor, ProbComp.eval_pure, PMF.pure_bind]
+  rfl
 
 end Cslib.Crypto.Protocols.UC
