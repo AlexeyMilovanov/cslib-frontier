@@ -165,6 +165,18 @@ private theorem nthOracleSubCoalition_compose_one {m : ℕ} {M G : Type} (I : Fi
         rfl
       | succ j' => exact ih j'
 
+/-- Single-round `seqBatchOTSchedule 1 G` composition preserves `receiverOracleRounds`. -/
+theorem receiverOracleRounds_compose_one {m : ℕ} {M G : Type} (I : Finset (Fin m))
+    (sc : Schedule m (otSpec M)) :
+    receiverOracleRounds I (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) sc) =
+      receiverOracleRounds I sc := by
+  ext j
+  rw [receiverOracleRounds, receiverOracleRounds, Finset.mem_filter, Finset.mem_filter,
+    Finset.mem_range, Finset.mem_range,
+    Schedule.oracleRounds_compose_const sc (fun _ => seqBatchOTSchedule 1 G) 1
+      (fun _ => oracleRounds_seqBatchOTSchedule 1 G),
+    one_mul, nthOracleSubCoalition_compose_one]
+
 private theorem nthOracleSubCoalition_empty_ne_singleton {m : ℕ} {G : Type}
     (sc : Schedule m (otSpec G)) (j : ℕ) (p : Fin 2) :
     nthOracleSubCoalition (∅ : Finset (Fin m)) sc j ≠ some {p} := by
@@ -1694,6 +1706,53 @@ private noncomputable def bitOTRoundEnvDDHProg (F : PrimeOrderGroupFamily) (x : 
       (fun res => W (kernelResWords F x.groupParameters I sc₀ encMsg res)) >>=
     ddhRoundPost F x
 
+/-- Option-returning typed `roundEnvProg ... >>= ddhRoundPost` sampler along
+`bitOTOfGroupOT`-composed `steps` without any distinguisher `W` or `D`: evaluates to `none` iff
+the challenged round `j` has non-receiver coalition `≠ {1}`. -/
+private noncomputable def bitOTRoundEnvDDHTypedOpt (F : PrimeOrderGroupFamily) (x : F.DDHInput)
+    {m : ℕ} (I : Finset (Fin m)) {sc₀ : Schedule m (otSpec Bool)} {State Out : Fin m → Type}
+    (steps : Steps State Out sc₀) (j : ℕ) (st : (i : Fin m) → State i) :
+    ProbComp (Option (((i : I) →
+        Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier x.groupParameters)) sc₀)
+          i.val ×
+        Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier x.groupParameters))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier x.groupParameters)) sc₀))
+          i.val) × ((i : Fin m) → Out i))) :=
+  match steps, j with
+  | .done output, _ =>
+    pure (some (fun _ => ((), ()), fun i => output i (st i)))
+  | .message (sender := s₀) (receiver := r₀) send next, j =>
+    (Option.map (prependMsgRes F x.groupParameters I _ (send (st s₀)))) <$>
+      bitOTRoundEnvDDHTypedOpt F x I next j fun i =>
+        (st i, Round.deliverMessage (spec := otSpec Bool) (sender := s₀) (receiver := r₀)
+          (send (st s₀)) i)
+  | .oracle (op := op) (parties := parties) (sc := rest) query next, 0 =>
+    match op with
+    | () =>
+      if hc : subCoalition parties I = ({1} : Finset (Fin 2)) then do
+        let v ← ddhOTChallengeViewProg F x fun s => query s (st (parties s))
+        let res ← kernelProg (fun _ J q =>
+            idealJoint (otWorld (F.Carrier x.groupParameters) ()) J
+              (F.ddhOTProbSimAll x.secParam x.groupParameters J) q)
+          I (Steps.compose (fun _ => bitOTOfGroupOT (F.generator x.groupParameters)) next)
+          fun i => ((st i, Round.deliverOracle (spec := otSpec Bool) (op := ()) parties
+            (otOutputs fun s => query s (st (parties s))) i), Schedule.unitSubCoins rest i)
+        pure (some (prependOracleRes F x.groupParameters I parties rest
+          (fun s => v ⟨s.val, hc ▸ s.property⟩) res))
+      else
+        pure none
+  | .oracle (op := op) (parties := parties) (sc := rest) query next, j + 1 =>
+    match op with
+    | () => do
+      let r ← (F.ddhOTProbProtocol x.secParam x.groupParameters).realJointProg noOracleWorld
+        (subCoalition parties I) (bitOTGroupQuery F x.groupParameters fun s =>
+          query s (st (parties s)))
+      let res? ← bitOTRoundEnvDDHTypedOpt F x I next j fun i =>
+        (st i, Round.deliverOracle (spec := otSpec Bool) (op := ()) parties
+          (otOutputs fun s => query s (st (parties s))) i)
+      pure (res?.map (prependOracleRes F x.groupParameters I parties rest r.1))
+
 /-- Every output tuple in the support of `(F.ddhOTProbProtocol n d).realJointProg` equals
 `otOutputs q`. -/
 private theorem realJointProg_ddhOT_snd_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -1707,52 +1766,220 @@ private theorem realJointProg_ddhOT_snd_eq (F : PrimeOrderGroupFamily) (n : ℕ)
       ⟨⟨_, _⟩, ⟨_, -, _, -, hpair⟩, rfl⟩
   exact congrArg Prod.snd hpair
 
-/-- Base case (`j = 0`) of `isPPTOn_roundEnvProg_ddh` at an `otSpec Bool` oracle round. -/
-private theorem isPPTOn_roundEnvProg_ddh_zero {m : ℕ} (F : PrimeOrderGroupFamily)
-    (I : Finset (Fin m)) {parties : Fin 2 ↪ Fin m} {rest : Schedule m (otSpec Bool)}
-    {State Out : Fin m → Type} (encState : (i : Fin m) → State i ↪ List Bool)
-    (encOut : (i : Fin m) → Out i ↪ List Bool) (encMsg : rest.OuterMessageEncodings)
-    (query : (s : Fin 2) → State (parties s) → OTIn Bool s)
-    (next : Steps (fun i => State i × (Round.oracle (spec := otSpec Bool) () parties).Received i)
-      Out rest)
-    (hnext : OTBoolStepsPolyTime
-      (fun i => encProd (encState i) (encRoundOracleBoolReceived parties i)) encOut encMsg next)
-    {γ : Type} {enc : γ ↪ List Bool} {x : γ → F.DDHInput}
-    {st : (a : γ) → (i : Fin m) → State i} {W : γ × KernelWords I Out → ProbComp Bool}
-    (hx : ComputableInPolyTime x enc F.encDDHInput)
-    (hq : ComputableInPolyTime (fun a s => query s (st a (parties s))) enc (encDPi encOTInBool))
-    (hst' : ComputableInPolyTime
-      (fun a i => (st a i, Round.deliverOracle (spec := otSpec Bool) (op := ()) parties
-        (otOutputs fun s => query s (st a (parties s))) i))
-      enc (encDPi fun i => encProd (encState i) (encRoundOracleBoolReceived parties i)))
-    (hW : IsPPTOn (encProd enc (encKernelWords I encOut)) encBool W) :
-    IsPPTOn enc encBool fun a =>
-      bitOTRoundEnvDDHProg F (x a) I (sc₀ := .oracle () parties :: rest) encMsg
-        (.oracle query next) 0 (st a) fun w => W (a, w) := by
-  by_cases hc : subCoalition parties I = ({1} : Finset (Fin 2))
-  · let encV := encDPi fun s : subCoalition parties I => F.ddhOTEncoding.view.enc s.val
-    have _ := prependDDHOTSlotWords_polyTime F I parties encOut
-    have hchal := isPPTOn_ddhOTChallengeViewProg F (subCoalition parties I) hc hx hq
-    have htail := (isPPTOn_bitOTIdealKernelProg F I (sc₀ := rest) _ encOut encMsg next hnext
-      (F.encDDHInput_secParam_polyTime hx) (F.encDDHInput_groupParameters_polyTime hx)
-      hst').preprocess (.fst enc encV)
-    refine (hchal.bind_pair (htail.bind_pair
-      (by realize_ppt : IsPPTOn (encProd (encProd enc encV) (encKernelWords I encOut)) encBool
-        fun ⟨⟨a, vw⟩, w⟩ => W (a, prependDDHOTSlotWords I parties vw w)))).congr fun a => ?_
-    simp only [bitOTRoundEnvDDHProg, bitOTIdealKernelResProg, Steps.compose, bitOTOfGroupOT,
-      mappedOT, seqOTSteps, Steps.embed, Steps.mapState, Steps.append, Schedule.unitSubCoins,
-      pullRoundReceived, Function.Embedding.refl_trans, roundEnvProg, ddhRoundPost,
-      dite_eq_left hc, PrimeOrderGroupFamily.ddhOTProbReduction, ddhOTReductionWithCoinsOf,
-      ddhOTChallengeViewProg, roundDistinguisher, kernelProg_mapState, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
-      congrArg (PMF.bind _) (funext fun _ => ?_)))
-    rw [bitOTNextState_raw_eq F (x a).groupParameters parties rest query (st a)]
-    exact congrArg (PMF.bind _) (funext fun res => congrArg (fun w => ProbComp.eval (W (a, w)))
-      (kernelResWords_oracle_eq F (x a).secParam (x a).groupParameters I parties rest encMsg _ res))
-  · refine (by realize_ppt : IsPPTOn enc encBool fun _ => pure false).congr fun a => by
-      simp [bitOTRoundEnvDDHProg, Steps.compose, bitOTOfGroupOT, mappedOT, seqOTSteps,
-        Steps.embed, Steps.mapState, Steps.append, Schedule.unitSubCoins, pullRoundReceived,
-        Function.Embedding.refl_trans, roundEnvProg, ddhRoundPost, dite_eq_right hc, pmf_norm]
+private theorem steps_compose_bitOT_oracle {G : Type} [Zero G] [DecidableEq G] {m : ℕ}
+    {State Out : Fin m → Type} {parties : Fin 2 ↪ Fin m} {rest : Schedule m (otSpec Bool)}
+    {query : (s : Fin 2) → State (parties s) → OTIn Bool s}
+    {next : Steps (fun i => State i × (Round.oracle (spec := otSpec Bool) () parties).Received i)
+      Out rest}
+    (g : G) :
+    Steps.compose (fun _ => bitOTOfGroupOT g) (.oracle (op := ()) (sc := rest) query next) =
+      (((Steps.embed parties (fun i => State i × Schedule.SubCoins (fun _ _ => Unit) rest i)
+          (mappedOT (bitToGroup g) (groupToBit g)).steps).mapState
+        (fun i st_i =>
+          ((st_i.1, st_i.2.2),
+            fun (s : Fin 2) (hs : parties s = i) =>
+              (query s (hs.symm ▸ st_i.1), st_i.2.1 s hs)))).append
+        ((Steps.compose (fun _ => bitOTOfGroupOT g) next).mapState fun _ st_i =>
+          ((st_i.1.1, st_i.2), st_i.1.2))) :=
+  rfl
+
+private theorem eval_roundEnvProg_ddh_eq_typedOpt (F : PrimeOrderGroupFamily) (x : F.DDHInput)
+    {m : ℕ} (I : Finset (Fin m)) {sc₀ : Schedule m (otSpec Bool)} {State Out : Fin m → Type}
+    (steps : Steps State Out sc₀) (j : ℕ) (st : (i : Fin m) → State i)
+    (K : ((i : I) →
+        Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier x.groupParameters)) sc₀)
+          i.val ×
+        Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier x.groupParameters))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier x.groupParameters)) sc₀))
+          i.val) × ((i : Fin m) → Out i) → ProbComp Bool) :
+    ProbComp.eval
+        (roundEnvProg (otWorld (F.Carrier x.groupParameters))
+            (fun _ => F.ddhOTProbSimAll x.secParam x.groupParameters)
+            (fun _ J q => (F.ddhOTProbProtocol x.secParam x.groupParameters).realJointProg
+              noOracleWorld J q)
+            I (Steps.compose (fun _ => bitOTOfGroupOT (F.generator x.groupParameters)) steps) j
+            (fun i => (st i, Schedule.unitSubCoins sc₀ i)) K >>= ddhRoundPost F x) =
+      ProbComp.eval
+        (bitOTRoundEnvDDHTypedOpt F x I steps j st >>= fun r? => r?.elim (pure false) K) := by
+  induction steps generalizing j with
+  | done output =>
+    simp [bitOTRoundEnvDDHTypedOpt, Steps.compose, roundEnvProg, ddhRoundPost, pmf_norm]
+  | @message _ Out' s₀ r₀ Msg rest send next ih =>
+    simp only [bitOTRoundEnvDDHTypedOpt, Steps.compose, roundEnvProg, roundEnvProg_mapState]
+    have hih := ih j (fun i => (st i, Round.deliverMessage (spec := otSpec Bool)
+      (sender := s₀) (receiver := r₀) (send (st s₀)) i))
+      (fun res => K (prependMsgRes F x.groupParameters I rest (s₀ := s₀) (r₀ := r₀)
+        (send (st s₀)) res))
+    erw [hih]
+    simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+    exact congrArg (PMF.bind _) (funext fun r? => by cases r? <;> rfl)
+  | @oracle _ Out' op parties rest query next ih =>
+    rcases op with ⟨⟩
+    cases j with
+    | zero =>
+      by_cases hc : subCoalition parties I = ({1} : Finset (Fin 2))
+      · simp only [bitOTRoundEnvDDHTypedOpt, Steps.compose, bitOTOfGroupOT, mappedOT, seqOTSteps,
+          Steps.embed, Steps.mapState, Steps.append, Schedule.unitSubCoins, pullRoundReceived,
+          Function.Embedding.refl_trans, roundEnvProg, ddhRoundPost, dite_eq_left hc,
+          PrimeOrderGroupFamily.ddhOTProbReduction, ddhOTReductionWithCoinsOf,
+          ddhOTChallengeViewProg, roundDistinguisher, kernelProg_mapState, pmf_norm]
+        refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
+          congrArg (PMF.bind _) (funext fun _ => ?_)))
+        rw [bitOTNextState_raw_eq F x.groupParameters parties rest query st]
+        rfl
+      · simp [bitOTRoundEnvDDHTypedOpt, Steps.compose, bitOTOfGroupOT, mappedOT, seqOTSteps,
+          Steps.embed, Steps.mapState, Steps.append, Schedule.unitSubCoins, pullRoundReceived,
+          Function.Embedding.refl_trans, roundEnvProg, ddhRoundPost, dite_eq_right hc, pmf_norm]
+    | succ j =>
+      rw [steps_compose_bitOT_oracle]
+      simp only [bitOTRoundEnvDDHTypedOpt, mappedOT, seqOTSteps, Steps.embed, Steps.mapState,
+        Steps.append, Schedule.unitSubCoins, pullRoundReceived, Function.Embedding.refl_trans,
+        roundEnvProg, roundEnvProg_mapState, pmf_norm, ← bitOTGroupQuery_eq]
+      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+      have hr' : r ∈ (ProbComp.eval ((F.ddhOTProbProtocol x.secParam
+          x.groupParameters).realJointProg noOracleWorld (subCoalition parties I)
+          (bitOTGroupQuery F x.groupParameters fun s => query s (st (parties s))))).support := by
+        rw [← bitOTGroupQuery_eq]
+        exact hr
+      have hr2 := realJointProg_ddhOT_snd_eq F x.secParam x.groupParameters
+        (subCoalition parties I) _ hr'
+      have hst_eq : (fun i : Fin _ => ((st i, fun s (hs : parties s = i) =>
+          Fin.cases (motive := fun s =>
+              OTIn Bool s × Unit → (Fin 1 → OTOut (F.Carrier x.groupParameters) s) → OTOut Bool s)
+            (fun _ _ => ()) (fun _ _ ans => groupToBit (F.generator x.groupParameters) (ans 0)) s
+            (query s (hs.symm ▸ st i), ())
+            (Fin.cons (Round.deliverOracle (spec := otSpec (F.Carrier x.groupParameters)) (op := ())
+              parties r.2 i s hs) Fin.elim0)), Schedule.unitSubCoins rest i)) =
+          fun i => ((st i, Round.deliverOracle (spec := otSpec Bool) (op := ()) parties
+            (otOutputs fun s => query s (st (parties s))) i), Schedule.unitSubCoins rest i) := by
+        rw [hr2]
+        exact funext (bitOTNextState_eq F x.groupParameters parties rest query st)
+      rw [hst_eq]
+      have hih := ih j
+        (fun i => (st i, Round.deliverOracle (spec := otSpec Bool) (op := ()) parties
+          (otOutputs fun s => query s (st (parties s))) i))
+        (fun res => K (prependOracleRes F x.groupParameters I parties rest r.1 res))
+      rw [ProbComp.eval_bind] at hih
+      refine Eq.trans ?_ (hih.trans ?_)
+      · rfl
+      · rw [ProbComp.eval_bind]
+        exact congrArg (PMF.bind _) (funext fun r? => by cases r? <;> rfl)
+
+private theorem isSome_of_mem_support_bitOTRoundEnvDDHTypedOpt {F : PrimeOrderGroupFamily}
+    {x : F.DDHInput} {m : ℕ} {I : Finset (Fin m)} {sc₀ : Schedule m (otSpec Bool)}
+    {State Out : Fin m → Type} (steps : Steps State Out sc₀) (j : ℕ) (st : (i : Fin m) → State i)
+    (hj : nthOracleSubCoalition I sc₀ j = some {1}) {r? : Option _}
+    (hr : r? ∈ (ProbComp.eval (bitOTRoundEnvDDHTypedOpt F x I steps j st)).support) :
+    r?.isSome = true := by
+  induction steps generalizing j with
+  | done _ =>
+    simp [nthOracleSubCoalition] at hj
+  | @message _ _ s₀ r₀ Msg rest send next ih =>
+    simp only [bitOTRoundEnvDDHTypedOpt, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
+    rcases hr with ⟨r₀?, hr₀, rfl⟩
+    simpa [Option.isSome_map] using ih j _ hj hr₀
+  | @oracle _ _ op parties rest query next ih =>
+    rcases op with ⟨⟩
+    cases j with
+    | zero =>
+      have hc : subCoalition parties I = ({1} : Finset (Fin 2)) := by
+        simpa [nthOracleSubCoalition] using hj
+      simp only [bitOTRoundEnvDDHTypedOpt, dite_eq_left hc] at hr
+      supp_cases hr
+      rfl
+    | succ j =>
+      simp only [bitOTRoundEnvDDHTypedOpt, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hr
+      rcases hr with ⟨_, _, res?, hres, rfl⟩
+      cases res? with
+      | none => exact ih j _ hj hres
+      | some res => rfl
+
+private theorem isPPTOn_bitOTRoundEnvDDHWordOpt {m : ℕ} (F : PrimeOrderGroupFamily)
+    (I : Finset (Fin m)) {sc₀ : Schedule m (otSpec Bool)} {State Out : Fin m → Type}
+    (encState : (i : Fin m) → State i ↪ List Bool) (encOut : (i : Fin m) → Out i ↪ List Bool)
+    (encMsg : sc₀.OuterMessageEncodings) (steps : Steps State Out sc₀)
+    (hsteps : OTBoolStepsPolyTime encState encOut encMsg steps) :
+    ∀ (j : ℕ) {γ : Type} {enc : γ ↪ List Bool} {x : γ → F.DDHInput}
+      {st : (a : γ) → (i : Fin m) → State i},
+      ComputableInPolyTime x enc F.encDDHInput →
+      ComputableInPolyTime st enc (encDPi encState) →
+      IsPPTOn enc (encSilentOption (encKernelWords I encOut)) fun a =>
+        Option.map (kernelResWords F (x a).groupParameters I sc₀ encMsg) <$>
+          bitOTRoundEnvDDHTypedOpt F (x a) I steps j (st a) := by
+  induction steps with
+  | done output =>
+    intro j γ enc x st _ hst
+    have _ := kernelWords_done_polyTime I encState encOut hsteps hst
+    refine (by realize_ppt : IsPPTOn enc (encSilentOption (encKernelWords I encOut)) fun a =>
+        pure (some (fun _ => [], fun _ => [], fun i => output i (st a i)))).congr fun a => by
+      simp [bitOTRoundEnvDDHTypedOpt, kernelResWords, Schedule.compose, Schedule.subCoinsWords,
+        Schedule.receivedWords, pmf_norm]
+  | @message _ Out' s₀ r₀ Msg rest send next ih =>
+    intro j γ enc x st hx hst; rcases encMsg with ⟨em, er⟩; rcases hsteps with ⟨hsend, hnext⟩
+    have hmsg := hsend.comp ((ComputableInPolyTime.dpi_apply encState s₀).comp hst)
+    have hih := ih _ encOut er hnext j hx
+      (stateAfterMessage_polyTime encState (s₀ := s₀) (r₀ := r₀) em hst hmsg)
+    have hprep : ComputableInPolyTime
+        (fun p : (γ × Option (KernelWords I Out')) × KernelWords I Out' => (p.1.1, p.2))
+        (encProd (encProd enc (encSilentOption (encKernelWords I encOut)))
+          (encKernelWords I encOut)) (encProd enc (encKernelWords I encOut)) := by realize_ppt
+    have hmap := (ComputableInPolyTime.optionMapWithInput
+      (f := fun (p : γ × Option (KernelWords I Out')) w =>
+        prependMsgWord r₀ (em (send (st p.1 s₀))) w)
+      (.snd enc (encSilentOption (encKernelWords I encOut)))
+      ((prependMsgWord_polyTime I encOut em r₀ hmsg).comp hprep |>.of_enc_eq fun _ => rfl)).isPPTOn
+    refine (hih.bind_pair hmap).congr fun a => ?_
+    simp only [bitOTRoundEnvDDHTypedOpt, pmf_norm, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun r? => ?_)
+    cases r? with
+    | none => rfl
+    | some r => exact congrArg (PMF.pure ∘ some) (kernelResWords_message_eq F (x a).groupParameters
+        I em rest er (s₀ := s₀) (r₀ := r₀) (send (st a s₀)) r).symm
+  | @oracle _ Out' op parties rest query next ih =>
+    intro j γ enc x st hx hst; rcases op with ⟨⟩; rcases hsteps with ⟨hquery, hnext⟩
+    have hq := ComputableInPolyTime.dpi fun s =>
+      (hquery s).comp ((ComputableInPolyTime.dpi_apply encState (parties s)).comp hst)
+    have hst' := stateAfterOracleBool_polyTime encState parties hst hq
+    let encV := encDPi fun s : subCoalition parties I => F.ddhOTEncoding.view.enc s.val
+    let encW := encKernelWords I encOut
+    cases j with
+    | zero =>
+      by_cases hc : subCoalition parties I = ({1} : Finset (Fin 2))
+      · have _ := prependDDHOTSlotWords_polyTime F I parties encOut
+        have hchal := isPPTOn_ddhOTChallengeViewProg F (subCoalition parties I) hc hx hq
+        have htail := (isPPTOn_bitOTIdealKernelProg F I (sc₀ := rest) _ encOut encMsg next hnext
+          (F.encDDHInput_secParam_polyTime hx) (F.encDDHInput_groupParameters_polyTime hx)
+          hst').preprocess (.fst enc encV)
+        refine (hchal.bind_pair (htail.bind_pair (by realize_ppt :
+          IsPPTOn (encProd (encProd enc encV) encW) (encSilentOption encW)
+            fun ⟨⟨_, vw⟩, w⟩ => pure (some (prependDDHOTSlotWords I parties vw w))))).congr
+            fun a => ?_
+        simp only [bitOTRoundEnvDDHTypedOpt, bitOTIdealKernelResProg, dite_eq_left hc, pmf_norm,
+          Function.comp_def]
+        exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun res =>
+          congrArg (PMF.pure ∘ some) (kernelResWords_oracle_eq F (x a).secParam
+            (x a).groupParameters I parties rest encMsg _ res)))
+      · refine ((ComputableInPolyTime.const (encIn := enc)
+            (encOut := encSilentOption encW) none).isPPTOn).congr fun a => by
+          simp [bitOTRoundEnvDDHTypedOpt, dite_eq_right hc, pmf_norm]
+    | succ j =>
+      have hreal := isPPTOn_ddhOTRealJoint_bitOT F (subCoalition parties I)
+        (F.encDDHInput_secParam_polyTime hx) (F.encDDHInput_groupParameters_polyTime hx) hq
+      have hih := ih _ encOut encMsg hnext j (hx.comp (.fst enc encV)) (hst'.comp (.fst enc encV))
+      have _ := prependDDHOTSlotWords_polyTime F I parties encOut
+      have hmap := (ComputableInPolyTime.optionMapWithInput
+        (f := fun (p : (γ × ((s : subCoalition parties I) → DDHOTViewWords s.val)) ×
+            Option (KernelWords I Out')) w => prependDDHOTSlotWords I parties p.1.2 w)
+        (.snd (encProd enc encV) (encSilentOption encW)) (by realize_ppt)).isPPTOn
+      refine (hreal.bind_pair (hih.bind_pair hmap)).congr fun a => ?_
+      simp only [bitOTRoundEnvDDHTypedOpt, pmf_norm, Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun res? => ?_))
+      cases res? with
+      | none => rfl
+      | some res => exact congrArg (PMF.pure ∘ some) (kernelResWords_oracle_eq F (x a).secParam
+          (x a).groupParameters I parties rest encMsg r.1 res)
 
 /-- Direct continuation-passing PPT induction for `bitOTRoundEnvDDHProg`. -/
 private theorem isPPTOn_roundEnvProg_ddh {m : ℕ} (F : PrimeOrderGroupFamily)
@@ -1767,66 +1994,22 @@ private theorem isPPTOn_roundEnvProg_ddh {m : ℕ} (F : PrimeOrderGroupFamily)
       IsPPTOn (encProd enc (encKernelWords I encOut)) encBool W →
       IsPPTOn enc encBool fun a =>
         bitOTRoundEnvDDHProg F (x a) I encMsg steps j (st a) fun w => W (a, w) := by
-  induction steps with
-  | done output =>
-    intro j γ enc x st W _ hst hW
-    have _ := kernelWords_done_polyTime I encState encOut hsteps hst
-    refine (by realize_ppt : IsPPTOn enc encBool fun a =>
-        W (a, (fun _ => [], fun _ => [], fun i => output i (st a i)))).congr fun a => by
-      simp [bitOTRoundEnvDDHProg, Steps.compose, roundEnvProg, ddhRoundPost, kernelResWords,
-        Schedule.compose, Schedule.subCoinsWords, Schedule.receivedWords, pmf_norm]
-  | @message _ Out' s₀ r₀ Msg rest send next ih =>
-    intro j γ enc x st W hx hst hW
-    rcases encMsg with ⟨em, er⟩
-    rcases hsteps with ⟨hsend, hnext⟩
-    have hmsg := hsend.comp ((ComputableInPolyTime.dpi_apply encState s₀).comp hst)
-    have _ := prependMsgWord_polyTime I encOut em r₀ hmsg
-    have hW' : IsPPTOn (encProd enc (encKernelWords I encOut)) encBool
-        (fun p => W (p.1, prependMsgWord r₀ (em (send (st p.1 s₀))) p.2)) := by realize_ppt
-    refine (ih _ encOut er hnext j hx
-        (stateAfterMessage_polyTime encState (s₀ := s₀) (r₀ := r₀) em hst hmsg) hW').congr
-        fun a => ?_
-    simp only [bitOTRoundEnvDDHProg, Steps.compose, roundEnvProg, roundEnvProg_mapState]
-    refine congrArg (fun D' => ProbComp.eval (roundEnvProg _ _ _ I _ j _ D' >>= _))
-      (funext fun res => congrArg (fun w => W (a, w))
-        (kernelResWords_message_eq F (x a).groupParameters I em rest er (send (st a s₀)) res))
-  | @oracle _ Out' op parties rest query next ih =>
-    intro j γ enc x st W hx hst hW
-    rcases op with ⟨⟩
-    rcases hsteps with ⟨hquery, hnext⟩
-    have hq := ComputableInPolyTime.dpi fun s =>
-      (hquery s).comp ((ComputableInPolyTime.dpi_apply encState (parties s)).comp hst)
-    have hst' := stateAfterOracleBool_polyTime encState parties hst hq
-    cases j with
-    | zero =>
-      exact isPPTOn_roundEnvProg_ddh_zero F I (rest := rest) encState encOut encMsg query next
-        hnext hx hq hst' hW
-    | succ j =>
-      let encV := encDPi fun s : subCoalition parties I => F.ddhOTEncoding.view.enc s.val
-      have _ := prependDDHOTSlotWords_polyTime F I parties encOut
-      have hreal := isPPTOn_ddhOTRealJoint_bitOT F (subCoalition parties I)
-        (F.encDDHInput_secParam_polyTime hx) (F.encDDHInput_groupParameters_polyTime hx) hq
-      have hW' : IsPPTOn (encProd (encProd enc encV) (encKernelWords I encOut)) encBool
-          (fun ⟨⟨a, vw⟩, w⟩ => W (a, prependDDHOTSlotWords I parties vw w)) := by realize_ppt
-      have hih := ih _ encOut encMsg hnext j (hx.comp (.fst enc encV)) (hst'.comp (.fst enc encV))
-        hW'
-      refine (hreal.bind_pair hih).congr fun a => ?_
-      simp only [bitOTRoundEnvDDHProg, Steps.compose, bitOTOfGroupOT, mappedOT, seqOTSteps,
-        Steps.embed, Steps.mapState, Steps.append, Schedule.unitSubCoins, pullRoundReceived,
-        Function.Embedding.refl_trans, roundEnvProg, roundEnvProg_mapState, pmf_norm,
-        ← bitOTGroupQuery_eq]
-      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      have hr2 := realJointProg_ddhOT_snd_eq F (x a).secParam (x a).groupParameters
-        (subCoalition parties I) (bitOTGroupQuery F (x a).groupParameters
-          fun s => query s (st a (parties s))) (by simpa only [bitOTGroupQuery_eq] using hr)
-      refine congrArg (fun p => (ProbComp.eval p).bind fun e =>
-          ProbComp.eval (ddhRoundPost F (x a) e))
-        (congrArg₂ (roundEnvProg _ _ _ I _ j) ?_ ?_)
-      · rw [hr2]
-        exact (funext (bitOTNextState_eq F (x a).groupParameters parties rest query (st a))).symm
-      · exact funext fun res => congrArg (fun w => W (a, w))
-          (kernelResWords_oracle_eq F (x a).secParam (x a).groupParameters I parties rest encMsg
-            r.1 res)
+  intro j γ enc x st W hx hst hW
+  have hopt := isPPTOn_bitOTRoundEnvDDHWordOpt F I encState encOut encMsg steps hsteps j hx hst
+  have helim := IsPPTOn.optionElim
+    (opt := (Prod.snd : γ × Option (KernelWords I Out) → Option (KernelWords I Out)))
+    (onSome := fun (a : γ × Option (KernelWords I Out)) w => W (a.1, w))
+    (ComputableInPolyTime.snd enc (encOption (encKernelWords I encOut)))
+    (ComputableInPolyTime.const (encOut := encBool) false).isPPTOn
+    (hW.preprocess (by realize_ppt : ComputableInPolyTime
+      (fun p : (γ × Option (KernelWords I Out)) × KernelWords I Out => (p.1.1, p.2))
+      (encProd (encProd enc (encOption (encKernelWords I encOut))) (encKernelWords I encOut))
+      (encProd enc (encKernelWords I encOut))))
+  refine (hopt.bind_pair helim).congr fun a => ?_
+  rw [bitOTRoundEnvDDHProg, eval_roundEnvProg_ddh_eq_typedOpt, ProbComp.eval_bind,
+    ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
+  refine congrArg (PMF.bind _) (funext fun res? => ?_)
+  cases res? <;> rfl
 
 /-- Assemble the flat `encDDHOTComposedGuessInput` field tuple from DDH input `a`, outer coins
 `c₀`, inputs `x`, and `KernelWords`. -/
@@ -1885,6 +2068,38 @@ private theorem ddhOTGuessTuple_polyTime (F : PrimeOrderGroupFamily) {m : ℕ}
       realize_ppt).encoding_comp
   realize_ppt [ddhOTGuessTuple]
 
+private theorem isPPTOn_sampleCoinsWithDDHInput {F : PrimeOrderGroupFamily} {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (encIn : (i : Fin m) → In i ↪ List Bool) (encCoins₀ : (i : Fin m) → Coins₀ i ↪ List Bool)
+    (hcoins : ∀ i, IsPPTOn encUnit (encCoins₀ i) (fun _ : Unit => Q.sampleCoins i))
+    {x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i}
+    (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi encIn)) :
+    IsPPTOn F.encDDHInput (encDPi encCoins₀) (fun _ => OracleComp.pi Q.sampleCoins) ∧
+      ComputableInPolyTime
+        (fun p : F.DDHInput × ((i : Fin m) → Coins₀ i) =>
+          fun i => (x p.1.secParam p.1.groupParameters i, p.2 i))
+        (encProd F.encDDHInput (encDPi encCoins₀))
+        (encDPi fun i => encProd (encIn i) (encCoins₀ i)) := by
+  let encC := encDPi encCoins₀
+  refine ⟨(IsPPTOn.dpi hcoins).preprocess (.const ()), ?_⟩
+  have _ := F.encDDHInput_secParam_polyTime (ComputableInPolyTime.id' (encIn := F.encDDHInput))
+  have _ := F.encDDHInput_groupParameters_polyTime
+    (ComputableInPolyTime.id' (encIn := F.encDDHInput))
+  have hx' : ComputableInPolyTime (fun a : F.DDHInput => x a.secParam a.groupParameters)
+      F.encDDHInput (encDPi encIn) := by realize_ppt
+  exact ComputableInPolyTime.dpi fun i => by
+    have _ : ComputableInPolyTime
+        (fun p : F.DDHInput × ((j : Fin m) → Coins₀ j) => x p.1.secParam p.1.groupParameters i)
+        (encProd F.encDDHInput encC) (encIn i) :=
+      (ComputableInPolyTime.dpi_apply encIn i).comp (hx'.comp (.fst F.encDDHInput encC))
+    have _ : ComputableInPolyTime
+        (fun p : F.DDHInput × ((j : Fin m) → Coins₀ j) => p.2 i)
+        (encProd F.encDDHInput encC) (encCoins₀ i) :=
+      (ComputableInPolyTime.dpi_apply encCoins₀ i).comp (.snd F.encDDHInput encC)
+    realize_ppt
+
 /-- **Uniform strict-PPT certificate for `ddhOTProbRoundEnvProg`:** for any fixed-schedule
 `otSpec Bool`-hybrid protocol `Q` composed with `bitOTOfGroupOT (F.generator d)` whose coin
 samplers (`hcoins`) and steps (`hsteps`) are polynomial time, any polynomial-time input family `x`,
@@ -1926,27 +2141,7 @@ theorem isPPT_ddhOTProbRoundEnvProg (F : PrimeOrderGroupFamily) {m : ℕ}
   obtain ⟨W, hW, hWeq⟩ :=
     hD.exists_bool_factor (encDDHOTComposedGuessInput_apply (F := F) _ _ _ _ I)
   let encC := encDPi encCoins₀
-  have hpi : IsPPTOn F.encDDHInput encC (fun _ => OracleComp.pi Q.sampleCoins) :=
-    (IsPPTOn.dpi hcoins).preprocess (.const ())
-  have _ := F.encDDHInput_secParam_polyTime (ComputableInPolyTime.id' (encIn := F.encDDHInput))
-  have _ := F.encDDHInput_groupParameters_polyTime
-    (ComputableInPolyTime.id' (encIn := F.encDDHInput))
-  have hx' : ComputableInPolyTime (fun a : F.DDHInput => x a.secParam a.groupParameters)
-      F.encDDHInput (encDPi encIn) := by realize_ppt
-  have hst : ComputableInPolyTime
-      (fun p : F.DDHInput × ((i : Fin m) → Coins₀ i) =>
-        fun i => (x p.1.secParam p.1.groupParameters i, p.2 i))
-      (encProd F.encDDHInput encC) (encDPi fun i => encProd (encIn i) (encCoins₀ i)) :=
-    ComputableInPolyTime.dpi fun i => by
-      have _ : ComputableInPolyTime
-          (fun p : F.DDHInput × ((j : Fin m) → Coins₀ j) => x p.1.secParam p.1.groupParameters i)
-          (encProd F.encDDHInput encC) (encIn i) :=
-        (ComputableInPolyTime.dpi_apply encIn i).comp (hx'.comp (.fst F.encDDHInput encC))
-      have _ : ComputableInPolyTime
-          (fun p : F.DDHInput × ((j : Fin m) → Coins₀ j) => p.2 i)
-          (encProd F.encDDHInput encC) (encCoins₀ i) :=
-        (ComputableInPolyTime.dpi_apply encCoins₀ i).comp (.snd F.encDDHInput encC)
-      realize_ppt
+  obtain ⟨hpi, hst⟩ := isPPTOn_sampleCoinsWithDDHInput Q encIn encCoins₀ hcoins hx
   have hddh := isPPTOn_roundEnvProg_ddh F I _ encOut encMsg Q.steps hsteps j
     (ComputableInPolyTime.fst F.encDDHInput encC) hst
     (hW.preprocess (ddhOTGuessTuple_polyTime F encIn encCoins₀ encOut I hx))
@@ -1973,6 +2168,211 @@ theorem isPPT_ddhOTProbRoundEnvProg (F : PrimeOrderGroupFamily) {m : ℕ}
         ((c₀ i.val, Schedule.unitSubCoins sc₀ i.val), (res.1 i).1), (res.1 i).2⟩, res.2⟩).symm
   rw [hD_eq]
   exact congrArg (PMF.bind _) (funext fun e => by cases e <;> rfl)
+
+private noncomputable def ddhOTProbRoundTypedOpt (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i)
+    (j : ℕ) (a : F.DDHInput) :
+    ProbComp (Option (DDHOTComposedGuessInput (F := F)
+      (sc₁ := fun d => Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)
+      (In := fun _ => In)
+      (Coins₁ := fun _ => Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
+      (Out := fun _ => Out) I)) := do
+  let c₀ ← OracleComp.pi Q.sampleCoins
+  let res? ← bitOTRoundEnvDDHTypedOpt F a I Q.steps j fun i =>
+    (x a.secParam a.groupParameters i, c₀ i)
+  return res?.map fun res =>
+    { secParam := a.secParam
+      desc := a.groupParameters
+      views := fun i =>
+        ⟨x a.secParam a.groupParameters i.val,
+          ((c₀ i.val, Schedule.unitSubCoins sc₀ i.val), (res.1 i).1), (res.1 i).2⟩
+      outputs := res.2 }
+
+private theorem isSome_of_mem_support_ddhOTProbRoundTypedOpt (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i)
+    (j : ℕ) (hj : j ∈ receiverOracleRounds I sc₀) (a : F.DDHInput)
+    {y? : Option _}
+    (hy : y? ∈ (ProbComp.eval (ddhOTProbRoundTypedOpt F Q I x j a)).support) :
+    y?.isSome = true := by
+  have hj' : nthOracleSubCoalition I sc₀ j = some {1} := (Finset.mem_filter.mp hj).2
+  simp only [ddhOTProbRoundTypedOpt] at hy
+  supp_cases hy with ⟨c₀, _, res?, hres, rfl⟩
+  simpa [Option.isSome_map] using
+    isSome_of_mem_support_bitOTRoundEnvDDHTypedOpt Q.steps j _ hj' hres
+
+private noncomputable def defaultDDHOTComposedGuessInput (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i)
+    (j : ℕ) (hj : j ∈ receiverOracleRounds I sc₀) (a : F.DDHInput) :
+    DDHOTComposedGuessInput (F := F)
+      (sc₁ := fun d => Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)
+      (In := fun _ => In)
+      (Coins₁ := fun _ => Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
+      (Out := fun _ => Out) I :=
+  Classical.choose
+    (show ∃ y, some y ∈ (ProbComp.eval (ddhOTProbRoundTypedOpt F Q I x j a)).support by
+    obtain ⟨y?, hy⟩ := PMF.support_nonempty (ProbComp.eval (ddhOTProbRoundTypedOpt F Q I x j a))
+    cases y? with
+    | none =>
+      have h := isSome_of_mem_support_ddhOTProbRoundTypedOpt F Q I x j hj a hy
+      exact absurd h Bool.false_ne_true
+    | some y => exact ⟨y, hy⟩)
+
+/-- Optionless typed DDH-OT round-`j` challenge sampler for a fixed-schedule `otSpec Bool`
+protocol `Q` composed with `bitOTOfGroupOT`, producing a `DDHOTComposedGuessInput` directly for
+any corrupted-receiver round `j ∈ receiverOracleRounds I sc₀` without branching on `D`. -/
+noncomputable def ddhOTProbRoundGuessSampler (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i)
+    (j : ℕ) (hj : j ∈ receiverOracleRounds I sc₀) (a : F.DDHInput) :
+    ProbComp (DDHOTComposedGuessInput (F := F)
+      (sc₁ := fun d => Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)
+      (In := fun _ => In)
+      (Coins₁ := fun _ => Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
+      (Out := fun _ => Out) I) :=
+  (fun o => o.getD (defaultDDHOTComposedGuessInput F Q I x j hj a)) <$>
+    ddhOTProbRoundTypedOpt F Q I x j a
+
+/-- Uniform strict-PPT certificate for `ddhOTProbRoundGuessSampler` into
+`encDDHOTComposedGuessInput`. -/
+theorem isPPTOn_ddhOTProbRoundGuessSampler (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (encIn : (i : Fin m) → In i ↪ List Bool)
+    (encCoins₀ : (i : Fin m) → Coins₀ i ↪ List Bool)
+    (encOut : (i : Fin m) → Out i ↪ List Bool)
+    (encMsg : sc₀.OuterMessageEncodings)
+    (hcoins : ∀ i, IsPPTOn encUnit (encCoins₀ i) (fun _ : Unit => Q.sampleCoins i))
+    (hsteps : OTBoolStepsPolyTime (fun i => encProd (encIn i) (encCoins₀ i)) encOut encMsg Q.steps)
+    (I : Finset (Fin m))
+    {x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i}
+    (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi encIn))
+    (j : ℕ) (hj : j ∈ receiverOracleRounds I sc₀) :
+    IsPPTOn F.encDDHInput
+      (encDDHOTComposedGuessInput (F := F) (fun _ => encIn)
+        (fun _ => encUnitComposedCoins (sc₀ := sc₀) encCoins₀)
+        (fun _ => encOut)
+        (fun d => Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) sc₀ encMsg) I)
+      (ddhOTProbRoundGuessSampler F Q I x j hj) := by
+  let encC := encDPi encCoins₀
+  let encW := encKernelWords I encOut
+  let encFields := encDDHOTComposedGuessInputFields (F := F) (fun _ => encIn)
+    (fun _ => encUnitComposedCoins (sc₀ := sc₀) encCoins₀) (fun _ => encOut)
+    (fun d => Schedule.OuterMessageEncodings.compose
+      (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) sc₀ encMsg) I
+  obtain ⟨hpi, hst⟩ := isPPTOn_sampleCoinsWithDDHInput Q encIn encCoins₀ hcoins hx
+  have hwordopt := isPPTOn_bitOTRoundEnvDDHWordOpt F I _ encOut encMsg Q.steps hsteps j
+    (ComputableInPolyTime.fst F.encDDHInput encC) hst
+  have htuple := (ddhOTGuessTuple_polyTime F encIn encCoins₀ encOut I hx).comp
+    (by realize_ppt : ComputableInPolyTime
+      (fun p : ((F.DDHInput × ((i : Fin m) → Coins₀ i)) × Option (KernelWords I Out)) ×
+          KernelWords I Out => (p.1.1, p.2))
+      (encProd (encProd (encProd F.encDDHInput encC) (encSilentOption encW)) encW)
+      (encProd (encProd F.encDDHInput encC) encW))
+  have hmap : ComputableInPolyTime
+      (fun p : (F.DDHInput × ((i : Fin m) → Coins₀ i)) × Option (KernelWords I Out) =>
+        (p.2.map (ddhOTGuessTuple F encIn encCoins₀ encOut I
+          (x p.1.1.secParam p.1.1.groupParameters) p.1.1 p.1.2)).getD
+          (0, p.1.1.groupParameters, [], []))
+      (encProd (encProd F.encDDHInput encC) (encSilentOption encW)) encFields := by
+    have hoptmap := ComputableInPolyTime.optionMapWithInput
+      (f := fun (p : (F.DDHInput × ((i : Fin m) → Coins₀ i)) × Option (KernelWords I Out)) w =>
+        ddhOTGuessTuple F encIn encCoins₀ encOut I
+          (x p.1.1.secParam p.1.1.groupParameters) p.1.1 p.1.2 w)
+      (ComputableInPolyTime.snd (encProd F.encDDHInput encC) (encSilentOption encW))
+      (htuple.of_enc_eq fun _ => rfl)
+    have hfall : ComputableInPolyTime
+        (fun p : (F.DDHInput × ((i : Fin m) → Coins₀ i)) × Option (KernelWords I Out) =>
+          (0, p.1.1.groupParameters, [], []))
+        (encProd (encProd F.encDDHInput encC) (encSilentOption encW)) encFields := by
+      have _ := F.encDDHInput_groupParameters_polyTime
+        (by realize_ppt : ComputableInPolyTime
+          (fun p : (F.DDHInput × ((i : Fin m) → Coins₀ i)) × Option (KernelWords I Out) => p.1.1)
+          (encProd (encProd F.encDDHInput encC) (encSilentOption encW)) F.encDDHInput)
+      realize_ppt
+    exact ComputableInPolyTime.optionGetDWithInput hoptmap hfall
+  have hsamp : IsPPTOn F.encDDHInput encFields (fun a =>
+      (OracleComp.pi Q.sampleCoins) >>= fun c₀ =>
+        (Option.map (kernelResWords F a.groupParameters I sc₀ encMsg) <$>
+          bitOTRoundEnvDDHTypedOpt F a I Q.steps j fun i =>
+            (x a.secParam a.groupParameters i, c₀ i)) >>= fun w? =>
+        pure ((w?.map (ddhOTGuessTuple F encIn encCoins₀ encOut I
+          (x a.secParam a.groupParameters) a c₀)).getD (0, a.groupParameters, [], []))) :=
+    hpi.bind_pair (hwordopt.bind_pair hmap.isPPTOn)
+  obtain ⟨k, State, hfin, machine, c, d, hmachine⟩ := hsamp
+  refine ⟨k, State, hfin, machine, c, d, fun a => ?_⟩
+  rw [← hmachine a]
+  have hj' : nthOracleSubCoalition I sc₀ j = some {1} := (Finset.mem_filter.mp hj).2
+  simp only [ddhOTProbRoundGuessSampler, ddhOTProbRoundTypedOpt, pmf_norm, Function.comp_def]
+  refine congrArg (PMF.bind _) (funext fun c₀ => ?_)
+  refine PMF.bind_congr_on_support _ _ _ fun res? hres => ?_
+  have hsome := isSome_of_mem_support_bitOTRoundEnvDDHTypedOpt Q.steps j _ hj' hres
+  cases res? with
+  | none => exact absurd hsome Bool.false_ne_true
+  | some res =>
+    simp only [Option.map_some, Option.getD_some]
+    rw [encDDHOTComposedGuessInput_apply]
+    rfl
+
+/-- Equivalence between `F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg ...)` and running any
+`D` directly on `ddhOTProbRoundGuessSampler`, for every `j ∈ receiverOracleRounds I sc₀` and
+every `D` (without requiring `D` to be PPT). -/
+theorem eval_roundEnvToDDHDistinguisher_eq_bind_ddhOTProbRoundGuessSampler
+    (F : PrimeOrderGroupFamily) {m : ℕ} {sc₀ : Schedule m (otSpec Bool)}
+    {In Coins₀ Out : Fin m → Type} (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i)
+    (D : (n : ℕ) → (d : F.Desc) →
+      ((i : I) → PartyView In
+        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
+        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)) i) ×
+      ((i : Fin m) → Out i) → ProbComp Bool)
+    (j : ℕ) (hj : j ∈ receiverOracleRounds I sc₀) (a : F.DDHInput) :
+    ProbComp.eval (F.roundEnvToDDHDistinguisher
+        (ddhOTProbRoundEnvProg F (fun d => Q.compose fun _ => bitOTOfGroupOT (F.generator d))
+          I x D j)
+        a.secParam a.groupParameters a.leftPublic a.rightPublic a.candidateShared) =
+      (ProbComp.eval (ddhOTProbRoundGuessSampler F Q I x j hj a)).bind fun y =>
+        ProbComp.eval (D y.secParam y.desc (y.views, y.outputs)) := by
+  have hj' : nthOracleSubCoalition I sc₀ j = some {1} := (Finset.mem_filter.mp hj).2
+  simp only [PrimeOrderGroupFamily.roundEnvToDDHDistinguisher, ddhOTProbRoundEnvProg,
+    composeRoundEnvProg, Protocol.compose, ddhOTProbRoundGuessSampler, pmf_norm]
+  rw [ProbComp.eval_pi_congr (q := fun i => (fun c₁ => (c₁, Schedule.unitSubCoins sc₀ i)) <$>
+      Q.sampleCoins i) (fun i => by
+        have := Schedule.subsingleton_unitSubCoins sc₀ i
+        simp only [ProbComp.eval_bind, Probability.PMF.eq_of_subsingleton _
+          (PMF.pure (Schedule.unitSubCoins sc₀ i)), pmf_norm]
+        rfl),
+    ProbComp.eval_pi_map, ddhOTProbRoundTypedOpt]
+  simp only [pmf_norm, roundEnvProg_mapState]
+  refine congrArg (PMF.bind _) (funext fun c₀ => ?_)
+  have hev := eval_roundEnvProg_ddh_eq_typedOpt F a I Q.steps j
+    (fun i => (x a.secParam a.groupParameters i, c₀ i))
+    (fun res => D a.secParam a.groupParameters
+      (fun i : I => ⟨x a.secParam a.groupParameters i.val,
+        ((c₀ i.val, Schedule.unitSubCoins sc₀ i.val), (res.1 i).1), (res.1 i).2⟩, res.2))
+  refine (congrArg (PMF.bind _) (funext (g := fun e => ProbComp.eval (ddhRoundPost F a e))
+    fun e => ?_)).trans ?_
+  · cases e with
+    | inl b => rfl
+    | inr c => dsimp only [ddhRoundPost]
+  rw [← ProbComp.eval_bind, hev]
+  simp only [ProbComp.eval_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun res? hres => ?_
+  have hsome := isSome_of_mem_support_bitOTRoundEnvDDHTypedOpt Q.steps j _ hj' hres
+  cases res? with
+  | none => exact absurd hsome Bool.false_ne_true
+  | some res => simp only [Option.elim, Option.map_some, Option.getD_some]
 
 /-- Asymptotic `DDH` security corollary for composing any fixed-schedule perfectly private
 `otSpec Bool`-hybrid protocol `Q` (with PPT coin samplers and polynomial-time steps) with
@@ -2264,7 +2664,8 @@ private theorem isPPTOn_gmwOT14SampleCoins (m n k : ℕ) [NeZero m]
     · exact isPPTOn_uniform_bool encUnit
     · exact (ComputableInPolyTime.const ()).isPPTOn
 
-private theorem isPPTOn_gmwOT12SampleCoins (m n k : ℕ) [NeZero m]
+/-- Coin sampler PPT witness for `gmwOT12Protocol m n k C`. -/
+theorem isPPTOn_gmwOT12SampleCoins (m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
     IsPPTOn encUnit (gmwOT12CoinsEnc m n k C i)
       (fun _ : Unit => (gmwOT12Protocol m n k C).sampleCoins i) := by
@@ -2277,7 +2678,8 @@ private theorem isPPTOn_gmwOT12SampleCoins (m n k : ℕ) [NeZero m]
   · exact isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const 2).uniformBitString
   · exact (ComputableInPolyTime.const ()).isPPTOn
 
-private theorem isPPTOn_gmwOT12RandomizedSampleCoins (m coins n k : ℕ) [NeZero m]
+/-- Coin sampler PPT witness for `gmwOT12RandomizedProtocol m coins n k C`. -/
+theorem isPPTOn_gmwOT12RandomizedSampleCoins (m coins n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n + coins) (m * k)) (i : Fin m) :
     IsPPTOn encUnit (gmwOT12RandomizedCoinsEnc m coins n k C i)
       (fun _ : Unit => (gmwOT12RandomizedProtocol m coins n k C).sampleCoins i) := by
@@ -2320,6 +2722,37 @@ private theorem finite_gmwOT12CoinsWith (m n k : ℕ)
       (Schedule.compose (fun _ => multiPartyMulSchedule m) (gmwCircuitSchedule m n k C))) i
   infer_instance
 
+/-- Polynomial-time step witness for `gmwOT12Protocol m n k C`. -/
+theorem otBoolStepsPolyTime_gmwOT12 (m n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n) (m * k)) :
+    OTBoolStepsPolyTime (fun i => encProd (encBitString n) (gmwOT12CoinsEnc m n k C i))
+      (fun _ => encBitString k) (gmwOT12MessageEncodings m n k C)
+      (gmwOT12Protocol m n k C).steps :=
+  otBoolStepsPolyTime_of_finite _ _ _ _
+    (fun i => by
+      have := finite_gmwOT12CoinsWith m n k C (fun _ => Unit) i
+      refine Finite.of_injective (fun ⟨a, b, c⟩ => (a, (((), b), c))) ?_
+      rintro ⟨a₁, a₂₁, a₂₂⟩ ⟨b₁, b₂₁, b₂₂⟩ h
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨rfl, ⟨_, rfl⟩, rfl⟩
+      rfl)
+    (finiteMessages_gmwOT12Schedule m n k C)
+
+/-- Polynomial-time step witness for `gmwOT12RandomizedProtocol m coins n k C`. -/
+theorem otBoolStepsPolyTime_gmwOT12Randomized (m coins n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n + coins) (m * k)) :
+    OTBoolStepsPolyTime
+      (fun i => encProd (encBitString n) (gmwOT12RandomizedCoinsEnc m coins n k C i))
+      (fun _ => encBitString k)
+      (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+      (gmwOT12RandomizedProtocol m coins n k C).steps :=
+  otBoolStepsPolyTime_of_finite _ _ _ _
+    (fun i => by
+      have := finite_gmwOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
+        (fun _ => BitString coins) i
+      infer_instance)
+    (finiteMessages_gmwOT12Schedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+
 /-- Asymptotic `DDH` security corollary for fixed-circuit deterministic plain-model fair-coin
 DDH-GMW (`gmwDDHOTProbProtocol`), for every static coalition `I : Finset (Fin m)`, every
 polynomial-time input family `x`, and every uniform strict-PPT distinguisher `D` on
@@ -2358,15 +2791,7 @@ theorem DDH.negligible_advantage_gmwDDHOTProb {F : PrimeOrderGroupFamily}
     (gmwOT12Protocol m n k C) (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C)
     (fun _ => encBitString k) (gmwOT12MessageEncodings m n k C)
     (isPPTOn_gmwOT12SampleCoins m n k C)
-    (otBoolStepsPolyTime_of_finite _ _ _ _
-      (fun i => by
-        have := finite_gmwOT12CoinsWith m n k C (fun _ => Unit) i
-        refine Finite.of_injective (fun ⟨a, b, c⟩ => (a, (((), b), c))) ?_
-        rintro ⟨a₁, a₂₁, a₂₂⟩ ⟨b₁, b₂₁, b₂₂⟩ h
-        simp only [Prod.mk.injEq] at h
-        rcases h with ⟨rfl, ⟨_, rfl⟩, rfl⟩
-        rfl)
-      (finiteMessages_gmwOT12Schedule m n k C))
+    (otBoolStepsPolyTime_gmwOT12 m n k C)
     (.ofDeterministic (circuitFunctionality m n k C)) I
     (fun d => gmwGroupOTSim (F.generator d) m n k C I) hx
     (fun nSec d => perfectSemiHonestPrivate_gmwGroupOT (F.generator_ne_zero d) m n k C I
@@ -2420,12 +2845,7 @@ theorem DDH.negligible_advantage_gmwDDHOTProbRandomized {F : PrimeOrderGroupFami
     (gmwOT12RandomizedCoinsEnc m coins n k C) (fun _ => encBitString k)
     (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
     (isPPTOn_gmwOT12RandomizedSampleCoins m coins n k C)
-    (otBoolStepsPolyTime_of_finite _ _ _ _
-      (fun i => by
-        have := finite_gmwOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
-          (fun _ => BitString coins) i
-        infer_instance)
-      (finiteMessages_gmwOT12Schedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins))))
+    (otBoolStepsPolyTime_gmwOT12Randomized m coins n k C)
     (randomizedCircuitFunctionality m coins n k C) I
     (fun d => gmwGroupOTRandomizedSim (F.generator d) m coins n k C I) hx
     (fun nSec d => perfectSemiHonestPrivateProper_gmwGroupOTRandomized (F.generator_ne_zero d)

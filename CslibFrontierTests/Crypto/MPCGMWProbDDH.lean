@@ -8,8 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Crypto.Protocols.MPC.GMW.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.PrimeFieldGroups
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Plain-Model Fair-Coin `PrimeOrderGroupFamily` DDH-GMW
@@ -32,6 +35,10 @@ AND circuit over any `PrimeOrderGroupFamily` `F`:
   reading jointly both parties' outputs (honest `0` and corrupted `1`) and the corrupted party's
   encoded view (`ddhOTComposedViewWords`, `encDDHOTComposedViews` — received transcript and coins)
   across parameters `(nSec, d)`.
+* Concrete `GMW.Concrete` instances covering `OTBridge` (`0`-error + `g = 0` separation), `FixedDDH`
+  (`receiverOracleRounds = ∅`), `RabinOT` (concrete statistical bound + `< 1` regime at `k = 36`),
+  and `ProbDDH` (finite-control DDH transfers, asymptotic recovery, unconditional non-receiver /
+  empty-coalition bounds, and `PrimeFieldGroups.primeFields` constant-group separation).
 -/
 
 set_option linter.privateModule false
@@ -280,3 +287,144 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH s
   exact ⟨DDH.negligible_advantage_gmwDDHOTProb hDDH 2 1 1 twoPartyAndCircuit {1} hx hD,
     DDH.negligible_advantage_gmwDDHOTProbRandomized hDDH 2 1 1 1 twoPartyMaskCircuit
       (by decide) hx hDR⟩
+
+section
+
+open CslibFrontierTests.Crypto
+
+/-! ### Consolidated `GMW.Concrete` Regimes, Transfers, and Separations -/
+
+/-- Concrete `OTBridge` `0`-error privacy across `gmwOT12`, `gmwOT12Randomized`, `gmwGroupOT`,
+and `gmwGroupOTRandomized` on `twoPartyAndCircuit` / `twoPartyMaskCircuit` over `ZMod 5`. -/
+example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwOT12_indistinguishableWithin 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2)) x
+      (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwOT12Randomized_indistinguishableWithin 2 1 1 1 twoPartyMaskCircuit
+      (I := ({0} : Finset (Fin 2))) (by decide) x (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwGroupOT_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 2 1 1 twoPartyAndCircuit
+      ({0} : Finset (Fin 2)) x (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwGroupOTRandomized_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 2 1 1 1
+      twoPartyMaskCircuit (I := ({0} : Finset (Fin 2))) (by decide) x (fun _ (_ : Unit) _ => True)
+  trivial
+
+/-- Exact `1`-advantage break on `bitOTOfGroupOT (0 : ZMod 5)` showing sharpness of `g ≠ 0`. -/
+example (S : CoalitionSimulator (seqBatchOTSchedule 1 (ZMod 5)) (OTIn Bool) (fun _ => Unit)
+    (OTOut Bool) ({1} : Finset (Fin 2))) :
+    semiHonestAdvantage (bitOTOfGroupOT (0 : ZMod 5)) (otWorld (ZMod 5)) (otWorld Bool ())
+      ({1} : Finset (Fin 2)) S bitOTZeroGenInput (bitOTZeroGenDist (ZMod 5) {1}) = 1 :=
+  advantage_bitOTOfGroupOT_zero_eq_one ({1} : Finset (Fin 2)) S
+
+/-- Refutation of `Game.IndistinguishableWithin` for `bitOTOfGroupOT (0 : ZMod 5)` below `1`. -/
+example
+    (S : ℕ → CoalitionSimulator (seqBatchOTSchedule 1 (ZMod 5)) (OTIn Bool) (fun _ => Unit)
+      (OTOut Bool) ({1} : Finset (Fin 2))) :
+    ¬ Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => otWorld Bool ()) (fun _ => ({1} : Finset (Fin 2))) S
+          (fun _ => bitOTZeroGenInput))
+        (composeOuterRealGame (fun _ => bitOTOfGroupOT (0 : ZMod 5))
+          (fun _ => otWorld (ZMod 5)) (fun _ => ({1} : Finset (Fin 2)))
+          (fun _ => bitOTZeroGenInput))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_bitOTOfGroupOT_zero_indistinguishableWithin ({1} : Finset (Fin 2)) S
+    (fun _ (_ : Unit) _ => True) 0 () trivial (by norm_num)
+
+/-- Concrete `FixedDDH` `0`-error privacy when `receiverOracleRounds = ∅` (`I = {0}`). -/
+example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwDDHOT_emptyReceiver_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 5 2 1 1
+      twoPartyAndCircuit ({0} : Finset (Fin 2)) (by decide) x (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwDDHOTRandomized_emptyReceiver_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 5
+      2 1 1 1 twoPartyMaskCircuit (I := ({0} : Finset (Fin 2))) (by decide) (by decide) x
+      (fun _ (_ : Unit) _ => True)
+  trivial
+
+/-- Concrete `RabinOT` statistical privacy bounds on `twoPartyAndCircuit` and
+`twoPartyMaskCircuit`. -/
+example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True)
+      (fun k _ =>
+        ((gmwOT12Schedule 2 1 1 twoPartyAndCircuit).oracleRounds : ℝ≥0) *
+          Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6))) :=
+    gmwRabinOT_indistinguishableWithin 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2)) x
+      (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True)
+      (fun k _ =>
+        ((gmwOT12Schedule 2 (1 + 1) 1
+          (twoPartyMaskCircuit.comp (xorPreludeCircuit 2 1 1))).oracleRounds : ℝ≥0) *
+          Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6))) :=
+    gmwRabinOTRandomized_indistinguishableWithin 2 1 1 1 twoPartyMaskCircuit
+      (I := ({0} : Finset (Fin 2))) (by decide) x (fun _ (_ : Unit) _ => True)
+  trivial
+
+/-- Non-trivial `< 1` regime check for `gmwRabinOT_indistinguishableWithin` on
+`twoPartyAndCircuit` at repetition parameter `k = 36` (`9 * (2 * exp (-6)) < 1`). -/
+example :
+    ((gmwOT12Schedule 2 1 1 twoPartyAndCircuit).oracleRounds : ℝ≥0) *
+      Real.toNNReal (2 * Real.exp (-(36 : ℝ) / 6)) < 1 := by
+  have hrounds : (gmwOT12Schedule 2 1 1 twoPartyAndCircuit).oracleRounds = 9 := by decide
+  rw [hrounds, ← NNReal.coe_lt_coe]
+  have hexp2 : (3 : ℝ) ≤ Real.exp 2 := by
+    have h := Real.add_one_le_exp (2 : ℝ)
+    linarith
+  have hexp6 : (27 : ℝ) ≤ Real.exp 6 := by
+    have hpow : (3 : ℝ) ^ 3 ≤ (Real.exp 2) ^ 3 := by gcongr
+    have hmul : Real.exp 6 = (Real.exp 2) ^ 3 := by
+      rw [← Real.exp_natCast_mul]
+      norm_num
+    linarith
+  have hneg : Real.exp (-(36 : ℝ) / 6) ≤ (1 / 27 : ℝ) := by
+    have heq : -(36 : ℝ) / 6 = -6 := by norm_num
+    rw [heq, Real.exp_neg, ← one_div]
+    exact one_div_le_one_div_of_le (by norm_num) hexp6
+  have hnn : 0 ≤ 2 * Real.exp (-(36 : ℝ) / 6) := by positivity
+  simp only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_one, Real.coe_toNNReal _ hnn]
+  linarith
+
+/-- Concrete finite-control DDH transfers, asymptotic recovery, and unconditional sender/empty
+bounds for fair-coin `ProbDDH` GMW. -/
+example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
+    {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      F.WithinDDHControl εDDH)
+    (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => εDDH n b)
+    {x : (nSec : ℕ) → F.Desc → (i : Fin 2) → BitString 1}
+    (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi fun _ : Fin 2 => encBitString 1)) : True := by
+  have _ := gmwDDHOTProb_of_ddhControlWithin hDDH 2 1 1 twoPartyAndCircuit ({1} : Finset (Fin 2)) hx
+  have _ := gmwDDHOTProbRandomized_of_ddhControlWithin hDDH 2 1 1 1 twoPartyMaskCircuit
+    (I := ({1} : Finset (Fin 2))) (by decide) hx
+  have _ :=
+    @gmwDDHOTProb_negligible_of_controlWithin F setup εDDH hDDH hneg 2 1 1 _ twoPartyAndCircuit
+      ({1} : Finset (Fin 2)) x hx
+  have _ :=
+    @gmwDDHOTProbRandomized_negligible_of_controlWithin F setup εDDH hDDH hneg 2 1 1 1 _
+      twoPartyMaskCircuit ({0} : Finset (Fin 2)) (by decide) x hx
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True)
+      (fun nSec _ =>
+        ((senderOracleRounds ({0} : Finset (Fin 2))
+          (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card : ℝ≥0) * (2 / 2 ^ nSec)) :=
+    gmwDDHOTProb_sender_indistinguishableWithin F setup 2 1 1 twoPartyAndCircuit
+      ({0} : Finset (Fin 2)) (by decide) x (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+    gmwDDHOTProb_empty_indistinguishableWithin F setup 2 1 1 twoPartyAndCircuit x
+      (fun _ (_ : Unit) _ => True)
+  trivial
+
+/-- Constant-group `WithinDDHControl` separation instantiated on `PrimeFieldGroups.primeFields`
+at `q = 5` and error floor `1 / 10 < 1 / 5`. -/
+example :
+    ¬ Game.IndistinguishableWithin
+        (PrimeFieldGroups.primeFields.ddhRealGame fun _ => PMF.pure ⟨5, by decide⟩)
+        (PrimeFieldGroups.primeFields.ddhRandomGame fun _ => PMF.pure ⟨5, by decide⟩)
+        PrimeFieldGroups.primeFields.WithinDDHControl (fun _ _ => (1 / 10 : ℝ≥0)) :=
+  not_ddhControlWithin_pure PrimeFieldGroups.primeFields ⟨5, by decide⟩ fun _ _ => ⟨0, by
+    change (1 / 10 : ℝ≥0) < (5 : ℝ≥0)⁻¹
+    norm_num⟩
+
+end
