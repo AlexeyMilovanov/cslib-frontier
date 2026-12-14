@@ -23,8 +23,9 @@ from encoded generator power tables (`evalPowers`).
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinear`: multiply a little-endian modulo-`q`
-  coefficient list by `X + c`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinearMod`: multiply a little-endian modulo-`q`
+  coefficient list by `X + c` or `a * X + b`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers`: evaluate a little-endian polynomial in the
   exponent of `F` from an encoded power table `[g₀, x • g₀, …]`, clamping output words above
   `cap`.
@@ -34,11 +35,14 @@ from encoded generator power tables (`evalPowers`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.ofCoeffList_polyMulLinear`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ofCoeffList_foldl_polyMulLinear`,
   `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_polyMulLinear`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_foldl_polyMulLinear`: algebraic polynomial and
+  `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_foldl_polyMulLinear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ofCoeffList_polyMulLinearMod`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.evalCoeffList_polyMulLinearMod`: algebraic polynomial and
   evaluation identities modulo `q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_polyMulLinear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_polyMulLinearMod`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear`: uniform
-  polynomial-time certificates for `polyMulLinear` and iterated products.
+  polynomial-time certificates for `polyMulLinear`, `polyMulLinearMod`, and iterated products.
 * `Cslib.Crypto.PrimeOrderGroupFamily.length_evalPowers_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_eq_encode`,
   `Cslib.Crypto.PrimeOrderGroupFamily.evalPowers_ofFn`,
@@ -90,17 +94,23 @@ private lemma ofCoeffList_zip_add_mod {q : ℕ} [NeZero q] :
     rw [ofCoeffList_zip_add_mod hlen]
     ring
 
-private lemma ofCoeffList_map_mul_append_zero {q : ℕ} [NeZero q] (c : ℕ) :
+private lemma ofCoeffList_map_mul_mod {q : ℕ} [NeZero q] (c : ℕ) :
     ∀ (p : List ℕ),
-      Polynomial.ofCoeffList
-          (((p.map fun a => c * a % q) ++ [0]).map (Nat.cast : ℕ → ZMod q)) =
+      Polynomial.ofCoeffList ((p.map fun a => c * a % q).map (Nat.cast : ℕ → ZMod q)) =
         Polynomial.C (c : ZMod q) * Polynomial.ofCoeffList (p.map (Nat.cast : ℕ → ZMod q))
   | [] => by simp
   | a :: p => by
-    simp only [List.map_cons, List.cons_append, Polynomial.ofCoeffList_cons,
-      ZMod.natCast_mod, Nat.cast_mul, map_mul]
-    rw [ofCoeffList_map_mul_append_zero c p]
+    simp only [List.map_cons, Polynomial.ofCoeffList_cons, ZMod.natCast_mod, Nat.cast_mul, map_mul]
+    rw [ofCoeffList_map_mul_mod c p]
     ring
+
+private lemma ofCoeffList_map_mul_append_zero {q : ℕ} [NeZero q] (c : ℕ) (p : List ℕ) :
+    Polynomial.ofCoeffList
+        (((p.map fun a => c * a % q) ++ [0]).map (Nat.cast : ℕ → ZMod q)) =
+      Polynomial.C (c : ZMod q) * Polynomial.ofCoeffList (p.map (Nat.cast : ℕ → ZMod q)) := by
+  simp only [List.map_append, List.map_singleton, Nat.cast_zero,
+    Polynomial.ofCoeffList_append_singleton, map_zero, zero_mul, add_zero]
+  exact ofCoeffList_map_mul_mod c p
 
 /-- Multiplying `p` by `(X + c)` via `polyMulLinear` multiplies its `ZMod q` polynomial by
 `X + C c`. -/
@@ -167,6 +177,55 @@ theorem computableInPolyTime_polyMulLinear {γ : Type} {encIn : γ ↪ List Bool
     (hp : ComputableInPolyTime p encIn (encList encNat)) :
     ComputableInPolyTime (fun a => polyMulLinear (q a) (c a) (p a)) encIn (encList encNat) := by
   realize_ppt [polyMulLinear]
+
+/-- Multiply a little-endian modulo-`q` coefficient list `p` by `(a * X + b)`, returning `[]`
+when `q = 0`. -/
+@[expose]
+def polyMulLinearMod (q a b : ℕ) (p : List ℕ) : List ℕ :=
+  if q = 0 then []
+  else ((0 :: p.map fun c => a * c % q).zip ((p.map fun c => b * c % q) ++ [0])).map
+    fun ab => (ab.1 + ab.2) % q
+
+/-- The output of `polyMulLinearMod q a b p` has length at most `p.length + 1`. -/
+theorem length_polyMulLinearMod_le (q a b : ℕ) (p : List ℕ) :
+    (polyMulLinearMod q a b p).length ≤ p.length + 1 := by
+  unfold polyMulLinearMod
+  split_ifs
+  · exact Nat.zero_le _
+  · simp
+
+/-- Multiplying `p` by `(a * X + b)` via `polyMulLinearMod` multiplies its `ZMod q` polynomial by
+`C a * X + C b`. -/
+theorem ofCoeffList_polyMulLinearMod {q : ℕ} [NeZero q] (a b : ℕ) (p : List ℕ) :
+    Polynomial.ofCoeffList ((polyMulLinearMod q a b p).map (Nat.cast : ℕ → ZMod q)) =
+      (Polynomial.C (a : ZMod q) * Polynomial.X + Polynomial.C (b : ZMod q)) *
+        Polynomial.ofCoeffList (p.map (Nat.cast : ℕ → ZMod q)) := by
+  unfold polyMulLinearMod
+  simp only [NeZero.ne q, ↓reduceIte]
+  rw [ofCoeffList_zip_add_mod (by simp), List.map_cons, Nat.cast_zero,
+    Polynomial.ofCoeffList_cons, map_zero, zero_add, ofCoeffList_map_mul_mod,
+    ofCoeffList_map_mul_append_zero]
+  ring
+
+/-- Multiplying `p` by `(a * X + b)` via `polyMulLinearMod` multiplies its `ZMod q` evaluation at
+`α` by `a * α + b`. -/
+theorem evalCoeffList_polyMulLinearMod {q : ℕ} [NeZero q] (a b : ℕ) (p : List ℕ) (α : ZMod q) :
+    Polynomial.evalCoeffList α ((polyMulLinearMod q a b p).map Nat.cast) =
+      ((a : ZMod q) * α + (b : ZMod q)) * Polynomial.evalCoeffList α (p.map Nat.cast) := by
+  simpa [Polynomial.eval_ofCoeffList] using
+    congrArg (Polynomial.eval α) (ofCoeffList_polyMulLinearMod (q := q) a b p)
+
+/-- `polyMulLinearMod` is computable in polynomial time under computed inputs `(q, a, b, p)`. -/
+@[fun_prop]
+theorem computableInPolyTime_polyMulLinearMod {γ : Type} {encIn : γ ↪ List Bool}
+    {q a b : γ → ℕ} {p : γ → List ℕ}
+    (hq : ComputableInPolyTime q encIn encNat)
+    (ha : ComputableInPolyTime a encIn encNat)
+    (hb : ComputableInPolyTime b encIn encNat)
+    (hp : ComputableInPolyTime p encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => polyMulLinearMod (q x) (a x) (b x) (p x))
+      encIn (encList encNat) := by
+  realize_ppt [polyMulLinearMod]
 
 /-- Iterated `polyMulLinear` over a computed list `cs` starting from `init` is computable in
 polynomial time. -/
