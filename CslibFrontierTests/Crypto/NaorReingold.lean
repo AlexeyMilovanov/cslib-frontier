@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.NaorReingold.PRF
+import CslibFrontier.Crypto.Computational.NaorReingold.Concrete
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -177,5 +177,117 @@ example (F : PrimeOrderGroupFamily) (n m k : ℕ) (d : F.Desc) (u v w query : Li
       (F.naorReingoldToDDHDistinguisher inLen dist =
         F.naorReingoldDescToDDHDistinguisher inLen fun j d' => dist j (F.encDesc d')) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ### Concrete Security Bounds, Non-Vacuity, and Refutation Witnesses -/
+
+/-- Concrete hashed-PRF bound applied to `d23` (`order d23 = 11`, `B = 6`, `Q = 1`, `descMin = 6`,
+`n = 6`). -/
+example :
+    Game.advantage
+      (schnorrGroups.naorReingoldHashedProbRealGame (fun _ => PMF.pure d23)
+        (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher 6)
+      (schnorrGroups.naorReingoldHashedIdealGame (fun _ => PMF.pure d23)
+        (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher 6) ≤
+      PrimeOrderGroupFamily.nrHashedProbConcreteError 1 1 1 11 6
+        (Game.advantage
+          (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
+            (schnorrGroups.naorReingoldHashedToDDHDistinguisher
+              (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher) 6)
+          (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
+            (schnorrGroups.naorReingoldHashedToDDHDistinguisher
+              (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher) 6))
+        (PrimeOrderGroupFamily.nrDDHSamplingTerm 1 1 6 6) :=
+  schnorrGroups.advantage_naorReingoldHashedProbGame_concrete_le (fun _ => PMF.pure d23)
+    (fun _ => 1) (fun _ => 1) (fun _ => 6) singleQueryDistinguisher 6 1 6 11 (by decide)
+    (fun d hd x => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact encode_d23_length_le x)
+    (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
+    (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
+    (fun _ _ _ => isQueryBounded_singleQueryDistinguisher 6 _)
+
+/-- Certified `1`-query `IsOraclePPT` LHL-sharpness witness (`nrImageScanDistinguisher`) on `d23`
+with `outLen = 6`: `53 / 64 = 1 - 11 / 64` distinguishing advantage and refutation below `1 / 2`. -/
+example :
+    IsOraclePPT encBool
+      (schnorrGroups.nrImageScanDistinguisher (fun _ => 2) (fun _ => 6) (fun _ => 6) d23) :=
+  schnorrGroups.isOraclePPT_nrImageScanDistinguisher (fun _ => 6) d23
+    (by fun_prop) (by fun_prop)
+
+example (n : ℕ) :
+    (53 / 64 : ℝ≥0) ≤
+      Game.advantage
+        (schnorrGroups.naorReingoldHashedRealGame (fun _ => PMF.pure d23)
+          (fun _ => 2) (fun _ => 6) (fun _ => 6)
+          (schnorrGroups.nrImageScanDistinguisher (fun _ => 2) (fun _ => 6) (fun _ => 6) d23) n)
+        (schnorrGroups.naorReingoldHashedIdealGame (fun _ => PMF.pure d23)
+          (fun _ => 2) (fun _ => 6) (fun _ => 6)
+          (schnorrGroups.nrImageScanDistinguisher (fun _ => 2) (fun _ => 6) (fun _ => 6) d23)
+          n) := by
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  have h := schnorrGroups.advantage_naorReingoldHashedGame_imageScan_ge
+    (fun _ => 2) (fun _ => 6) (fun _ => 6) d23 n
+  rw [hord] at h
+  refine le_trans ?_ h
+  have hle : (((11 : ℕ) : ℝ≥0) / 2 ^ 6) ≤ 1 := by
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  rw [← NNReal.coe_le_coe, NNReal.coe_sub hle]
+  push_cast
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (schnorrGroups.naorReingoldHashedRealGame (fun _ => PMF.pure d23)
+          (fun _ => 2) (fun _ => 6) (fun _ => 6))
+        (schnorrGroups.naorReingoldHashedIdealGame (fun _ => PMF.pure d23)
+          (fun _ => 2) (fun _ => 6) (fun _ => 6))
+        Game.WithinAllQueries
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine schnorrGroups.not_indistinguishableWithin_naorReingoldHashed_of_small_order
+    (fun _ => 2) (fun _ => 6) (fun _ => 6) d23 0 ?_
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  have hle : (((11 : ℕ) : ℝ≥0) / 2 ^ 6) ≤ 1 := by
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  rw [hord, ← NNReal.coe_lt_coe, NNReal.coe_sub hle]
+  push_cast
+  norm_num
+
+/-- Certified `4`-query `IsOraclePPT` DDH-necessity witness (`nrDDHTupleDistinguisher`) on `d23`
+with `inLen = 2`: `10 / 11 = 1 - 1 / 11` distinguishing advantage and refutation below `1 / 2`. -/
+example :
+    IsOraclePPT encBool (schnorrGroups.nrDDHTupleDistinguisher (fun _ => 2) d23) ∧
+      (schnorrGroups.nrDDHTupleDistinguisher (fun _ => 2) d23 0 []).IsQueryBounded 4 :=
+  ⟨schnorrGroups.isOraclePPT_nrDDHTupleDistinguisher d23 (by fun_prop),
+    schnorrGroups.isQueryBounded_nrDDHTupleDistinguisher (fun _ => 2) d23 0 []⟩
+
+example (n : ℕ) :
+    (10 / 11 : ℝ≥0) ≤
+      Game.advantage
+        (schnorrGroups.naorReingoldWordRealGame (fun _ => PMF.pure d23) (fun _ => 2)
+          (schnorrGroups.nrDDHTupleDistinguisher (fun _ => 2) d23) n)
+        (schnorrGroups.naorReingoldWordIdealGame (fun _ => PMF.pure d23) (fun _ => 2)
+          (schnorrGroups.nrDDHTupleDistinguisher (fun _ => 2) d23) n) := by
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  have h := schnorrGroups.advantage_naorReingoldWordGame_ddhTuple_ge (fun _ => 2) d23 n (by decide)
+  rw [hord] at h
+  refine le_trans ?_ h
+  have hle : (1 / ((11 : ℕ) : ℝ≥0)) ≤ 1 := by
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  rw [← NNReal.coe_le_coe, NNReal.coe_sub hle]
+  push_cast
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+        (schnorrGroups.naorReingoldWordRealGame (fun _ => PMF.pure d23) (fun _ => 2))
+        (schnorrGroups.naorReingoldWordIdealGame (fun _ => PMF.pure d23) (fun _ => 2))
+        Game.WithinAllQueries
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine schnorrGroups.not_indistinguishableWithin_naorReingoldWordGame_const
+    (fun _ => 2) d23 0 (by decide) ?_
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  have hle : (1 / ((11 : ℕ) : ℝ≥0)) ≤ 1 := by
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  rw [hord, ← NNReal.coe_lt_coe, NNReal.coe_sub hle]
+  push_cast
+  norm_num
 
 end CslibFrontierTests.Crypto.NaorReingold

@@ -366,7 +366,8 @@ theorem computableInPolyTime_naorReingoldSeededPRF {desc : ℕ → F.Desc} {boun
     (encProd encBits encBits) encBits
   fun_prop
 
-private noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
+/-- PRG distinguisher testing `evalNaorReingoldTape` on its challenge tape against `adversary`. -/
+noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (bound : F.Desc → ℕ) (expWidth : ℕ → ℕ)
     (adversary : OracleDistinguisher) : Distinguisher :=
   fun n tape =>
@@ -378,7 +379,8 @@ private noncomputable def prfTapeDistinguisher (F : PrimeOrderGroupFamily)
           else [], ()))
       (adversary n [])).run ()
 
-private theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
+/-- Uniform strict PPT certificate for `prfTapeDistinguisher`. -/
+theorem isPPT_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
     {desc : ℕ → F.Desc} {bound : F.Desc → ℕ} {expWidth : ℕ → ℕ}
     (hdesc : ComputableInPolyTime desc encUnary F.encDesc)
     (hbound : ComputableInPolyTime bound F.encDesc encUnary)
@@ -441,6 +443,79 @@ private theorem negligible_naorReingoldHashedGame_ideal_pure {F : PrimeOrderGrou
     (fun _ _ hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact le_rfl)
     hneg (by realize_ppt)
 
+/-- **Concrete 3-hop bound for `naorReingoldSeededPRF`**: reduces distinguishing advantage
+against `naorReingoldSeededPRF` to PRG distinguishing advantage for `prfTapeDistinguisher`,
+exponent modular-sampling loss `(n + 1) / 2 ^ n`, and hashed Naor–Reingold PRF advantage. -/
+theorem advantage_naorReingoldSeededPRF_le (desc : ℕ → F.Desc) (bound : F.Desc → ℕ)
+    (expWidth targetLen : ℕ → ℕ) (expand : List Bool → List Bool)
+    (adversary : OracleDistinguisher) (n : ℕ)
+    (hexp : (F.order (desc n)).size + n ≤ expWidth n)
+    (hlen : expWidth n + (n * expWidth n + n * (2 * bound (desc n) + 1)) ≤ targetLen n) :
+    Game.advantage
+      ((prfRealGame id (F.naorReingoldSeededPRF desc bound expWidth expand) adversary n).eval)
+      ((prfIdealGame id id adversary n).eval) ≤
+      Game.advantage
+        (ProbComp.eval
+          (prgRealGame expand (F.prfTapeDistinguisher desc bound expWidth adversary) n))
+        (ProbComp.eval
+          (prgIdealGame targetLen (F.prfTapeDistinguisher desc bound expWidth adversary) n)) +
+        ((n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n +
+        Game.advantage
+          (F.naorReingoldHashedRealGame (fun k => PMF.pure (desc k)) id id bound
+            (fun k _ => adversary k []) n)
+          (F.naorReingoldHashedIdealGame (fun k => PMF.pure (desc k)) id id bound
+            (fun k _ => adversary k []) n) := by
+  let need := expWidth n + (n * expWidth n + n * (2 * bound (desc n) + 1))
+  let D_tape := prfTapeDistinguisher F desc bound expWidth adversary
+  have hreal_eq :
+      ProbComp.eval (prfRealGame id (F.naorReingoldSeededPRF desc bound expWidth expand)
+        adversary n) =
+      ProbComp.eval (prgRealGame expand D_tape n) := by
+    simp only [pmf_norm, prfRealGame, id_eq, ProbOracleComp.run, eval_prgRealGame,
+      distinguishingGame_eq_bind, generatorEnsemble, ProbOracleComp.eval_interpret,
+      BitString.eval_sampleList, D_tape, eval_prfTapeDistinguisher]
+    refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
+    have hklen : key.length = n := BitString.length_of_mem_support_uniformList hkey
+    congr 1 with q : 1
+    cases q with
+    | inl _ => rfl
+    | inr request =>
+      dsimp only [OracleComp.sumHandler, prfOracle]
+      by_cases hq : request.2.length = n
+      · simp only [hq, ↓reduceIte]
+        change PMF.pure (F.evalNaorReingoldTape id id desc bound expWidth key.length
+          (expand key) request.2) = _
+        rw [hklen]
+      · simp [hq]
+  have hunif_trunc :
+      ProbComp.eval (prgIdealGame targetLen D_tape n) =
+      (BitString.uniformList need).bind fun tape =>
+        OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifOracle fun request =>
+            PMF.pure (if request.2.length = n then
+              F.evalNaorReingoldTape id id desc bound expWidth n tape request.2
+            else []))
+          (adversary n []) := by
+    rw [eval_prgIdealGame, ← BitString.uniformList_take hlen]
+    simp only [pmf_norm, distinguishingGame_eq_bind, D_tape, eval_prfTapeDistinguisher]
+    congr 1 with x : 1; congr 1 with q : 1
+    cases q with
+    | inl _ => rfl
+    | inr request =>
+      dsimp only [OracleComp.sumHandler]
+      rw [evalNaorReingoldTape_take F id id desc bound expWidth (limit := need) le_rfl]
+  have hideal_eq :
+      ProbComp.eval (prfIdealGame id id adversary n) =
+      F.naorReingoldHashedIdealGame (fun k => PMF.pure (desc k)) id id bound
+        (fun k _ => adversary k []) n := by
+    rw [naorReingoldHashedIdealGame_pure_const]
+    simp only [prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbOracleComp.eval_interpret, ProbComp.eval_pure, randomFunctionOracle]
+  simp only [hreal_eq, hideal_eq]
+  game_trans using [le_rfl, hunif_trunc.symm ▸ advantage_evalNaorReingoldTape_uniform_le F id id
+    desc bound expWidth adversary n hexp, le_rfl]
+  exact le_rfl
+
 /-- **Uniform `PseudorandomFunction` security of `naorReingoldSeededPRF`** (paraphrase of
 [NaorReingold2004], Section 4.1, Construction 4.2 and Theorem 4.3, combined with PRG key
 expansion): if `desc : ℕ → F.Desc` is a deterministic polynomial-time group family satisfying
@@ -464,63 +539,15 @@ theorem DDH.pseudorandomFunction_naorReingoldSeeded {F : PrimeOrderGroupFamily}
   refine ⟨F.computableInPolyTime_naorReingoldSeededPRF hdesc hbound_poly hexpWidth_poly
     hexpand.polyTime, fun key query _ => F.length_naorReingoldSeededPRF _ _ _ _ key query, ?_⟩
   intro adversary hadversary
-  let D_tape := prfTapeDistinguisher F desc bound expWidth adversary
-  have hprg_neg := hexpand.indistinguishable D_tape
+  have hprg_neg := hexpand.indistinguishable (prfTapeDistinguisher F desc bound expWidth adversary)
     (isPPT_prfTapeDistinguisher F hdesc hbound_poly hexpWidth_poly hadversary)
   have hnr_neg := negligible_naorReingoldHashedGame_ideal_pure hDDH hdesc hbound_poly hbound hneg
     hadversary
   have hexp_neg : Negligible fun n => ((n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by negligible
   refine negligible_of_le ((hprg_neg.add hexp_neg).add hnr_neg) fun n => ?_
-  let need := expWidth n + (n * expWidth n + n * (2 * bound (desc n) + 1))
-  have hneed_le : need ≤ targetLen n := by have := htarget n; dsimp only [need]; linarith
-  have hreal_eq :
-      ProbComp.eval (prfRealGame id (F.naorReingoldSeededPRF desc bound expWidth expand)
-        adversary n) =
-      distinguishingGame (generatorEnsemble expand n) (D_tape n) := by
-    simp only [pmf_norm, prfRealGame, id_eq, ProbOracleComp.run, distinguishingGame_eq_bind,
-      generatorEnsemble, ProbOracleComp.eval_interpret, BitString.eval_sampleList, D_tape,
-      eval_prfTapeDistinguisher]
-    refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
-    have hklen : key.length = n := BitString.length_of_mem_support_uniformList hkey
-    congr 1 with q : 1
-    cases q with
-    | inl _ => rfl
-    | inr request =>
-      dsimp only [OracleComp.sumHandler, prfOracle]
-      by_cases hq : request.2.length = n
-      · simp only [hq, ↓reduceIte]
-        change PMF.pure (F.evalNaorReingoldTape id id desc bound expWidth key.length
-          (expand key) request.2) = _
-        rw [hklen]
-      · simp [hq]
-  have hunif_trunc :
-      distinguishingGame (BitString.uniformList (targetLen n)) (D_tape n) =
-      (BitString.uniformList need).bind fun tape =>
-        OracleComp.interpret
-          (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-            PMF.pure (if request.2.length = n then
-              F.evalNaorReingoldTape id id desc bound expWidth n tape request.2
-            else []))
-          (adversary n []) := by
-    rw [← BitString.uniformList_take hneed_le]
-    simp only [pmf_norm, distinguishingGame_eq_bind, D_tape, eval_prfTapeDistinguisher]
-    congr 1 with x : 1; congr 1 with q : 1
-    cases q with
-    | inl _ => rfl
-    | inr request =>
-      dsimp only [OracleComp.sumHandler]
-      rw [evalNaorReingoldTape_take F id id desc bound expWidth (limit := need) le_rfl]
-  have hideal_eq :
-      ProbComp.eval (prfIdealGame id id adversary n) =
-      F.naorReingoldHashedIdealGame (fun k => PMF.pure (desc k)) id id bound
-        (fun k _ => adversary k []) n := by
-    rw [naorReingoldHashedIdealGame_pure_const]
-    simp only [prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbOracleComp.eval_interpret, ProbComp.eval_pure, randomFunctionOracle]
-  simp only [hreal_eq, hideal_eq]
-  game_trans using [le_rfl, hunif_trunc.symm ▸ advantage_evalNaorReingoldTape_uniform_le F id id
-    desc bound expWidth adversary n (hexpWidth n), le_rfl]
-  exact le_rfl
+  simpa only [eval_prgRealGame, eval_prgIdealGame, Pi.add_apply] using
+    F.advantage_naorReingoldSeededPRF_le desc bound expWidth targetLen expand adversary n
+      (hexpWidth n) (by have := htarget n; linarith)
 
 /-! ### Direct Algebraic `PseudorandomGenerator` from DDH Alone -/
 
