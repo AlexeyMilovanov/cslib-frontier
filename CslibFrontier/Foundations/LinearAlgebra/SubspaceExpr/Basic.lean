@@ -36,9 +36,11 @@ used by the subsequent threshold-rank construction.
 Evaluation works for modules and output types in any universe. Universal inclusion quantifies over
 `K`-modules in the universe of `K`, and a dimension calculus is defined on expressions with output
 types in `Type`, which is where the threshold-rank construction uses them. The four laws do not
-normalize the unrestricted line: the zero function satisfies them. The manuscript's normalization,
-the threshold-rank formula `dim_* T = r(P; Q) - r(Q)` and the construction of a calculus from a
-threshold rank belong to the client, and remain open under #8623.
+normalize the unrestricted line: the zero function satisfies them. The threshold-rank formula
+`dim_* T = r(P; Q) - r(Q)` and the construction of a calculus from a `ThresholdRank` are
+formalized in `Cslib.SubspaceExpr.ThresholdRank.toDimCalculus`
+(`CslibFrontier/Foundations/LinearAlgebra/SubspaceExpr/DimOfRank.lean`); constructing a
+`ThresholdRank` from suppliers remains open under #8623.
 
 ## Main definitions
 
@@ -185,9 +187,9 @@ end PPExpr
 [OpenAI2026HamiltonianPermanent, Proposition 9.2]. It is nonnegative, monotone under universal
 inclusion, additive on finite direct sums, and satisfies `dim T = dim (A T) + dim (T ∩ ker A)` for
 scalar matrices `A`. In the manuscript these laws hold for the dimension `dim_* T = r(P; Q) - r(Q)`
-defined from a threshold rank. The laws alone do not normalize the unrestricted line, since the
-zero function satisfies them; that normalization and the threshold-rank construction are the
-client's. -/
+defined from a threshold rank (`Cslib.SubspaceExpr.ThresholdRank.toDimCalculus`). The laws alone do
+not normalize the unrestricted line, since the zero function satisfies them; constructing a
+`ThresholdRank` from suppliers remains open under #8623. -/
 structure DimCalculus (K : Type u) (J : Type*) [Field K] where
   /-- The dimension of an expression. -/
   dim : ∀ {e : Type} [Fintype e], PPExpr K J e → ℝ
