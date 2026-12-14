@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Computational.BatchVerify.Security
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Computational.GPVSignature.Concrete
 import CslibFrontier.Crypto.Computational.GPVSignature.Security
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.BatchVerify
@@ -2349,6 +2350,39 @@ private theorem witness_concrete_euf_cma_to_sis :
     by norm_num, hsis, hbound⟩
   rw [hsucc]
   norm_num
+
+/-- Sharp `0`-hash-query upper bound (`(2 ^ (3 * 1))⁻¹ = 1 / 8`), matching `(0, 0)`-query guessing
+witness, strict-below-`1 / 8` refutation, and `w = 0` degenerate-modulus refutation over a
+`κ`-indexed trapdoor family. -/
+private theorem witness_gpv_concrete_boundaries :
+    Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3) (fun _ => concreteTrapdoor))
+      (fun κ (q_s : ℕ) f =>
+        WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 3) (fun _ => 4) (fun _ => Fin 2)
+          κ (q_s, 0) f)
+      (fun _ _ => (1 : ℝ≥0) / 8) ∧
+    Game.succProbability (ROMSignature.eufCmaGame (gpvSigSchemeIdeal concreteTrapdoor (Fin 2) 4 3)
+      (gpvConstZeroForger 1 6 3 4 (0 : Fin 2))) = (1 : ℝ≥0) / 8 ∧
+    ¬ Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3) (fun _ => concreteTrapdoor))
+      (WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 3) (fun _ => 4) (fun _ => Fin 2))
+      (fun _ _ => (1 : ℝ≥0) / 16) ∧
+    ¬ Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3)
+        (fun κ => ({ trapGen := pure (0, (0 : Fin (κ + 1))), samplePre := fun _ _ => pure 0 } :
+          DualRegev.GPVTrapdoor 1 6 0 (Fin (κ + 1)))))
+      (WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 0) (fun _ => 4) (fun _ => Fin 2))
+      (fun _ _ => (1 : ℝ≥0) / 2) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h := succWithin_gpvEufCmaGame_zeroHash (n := fun _ => 1) (m := fun _ => 6)
+      (w := fun _ => 3) (lam := fun _ => 4) (M := fun _ => Fin 2)
+      (fun _ => 3) (fun _ => concreteTrapdoor)
+    exact fun κ q_s f hcall => (h κ q_s f hcall).trans (by norm_num)
+  · exact (succProbability_gpvEufCmaGame_constZeroForger (M := Fin 2) (lam := 4) (bound := 3)
+      concreteTrapdoor 0).trans (by norm_num)
+  · exact not_succWithin_gpvEufCmaGame_zeroHash_of_lt (fun _ => 3) (fun _ => concreteTrapdoor)
+      (fun _ => (0 : Fin 2)) 0 (0, 0) (gpvConstZeroForger_callBounded 1 6 3 4 0) (by norm_num)
+  · exact not_succWithin_gpvEufCmaGame_zeroHash_of_lt (fun _ => 3)
+      (fun κ => ({ trapGen := pure (0, (0 : Fin (κ + 1))), samplePre := fun _ _ => pure 0 } :
+        DualRegev.GPVTrapdoor 1 6 0 (Fin (κ + 1))))
+      (fun _ => (0 : Fin 2)) 0 (0, 0) (gpvConstZeroForger_callBounded 1 6 0 4 0) (by norm_num)
 
 end CslibFrontierTests.Crypto.GPVSignature
 
