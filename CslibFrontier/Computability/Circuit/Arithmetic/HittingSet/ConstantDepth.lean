@@ -52,10 +52,11 @@ The theorems here give hitting-set correctness and cardinality above an existent
 `n`, with product-depth and size exponent fixed, using the explicit computable prime
 `ConstantDepthHittingSet.prime` (matching `Cslib.bertrandPrime`) and base-`q` polynomial design
 `ConstantDepthHittingSet.block`. The uniform native multi-tape subexponential-time hitting-set
-generator, deterministic `SUBEXP` PIT algorithms over `ℚ` of
-[LimayeSrinivasanTavenas2021, Corollary 6] and [ChouKumarSolomon2019, Theorem 2.3], explicit
-circuit-family hitting sets of [BhattacharjeeEtAl2025, Theorem 6.1], and results-inventory
-tracking remain open (#891).
+generator and deterministic `SUBEXP` PIT theorems over `ℚ` for encoded constant-depth formulas and
+simple circuits live in
+`CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator` and
+`CslibFrontier.Computability.Circuit.Arithmetic.PIT.ConstantDepth`. Primary-source locator
+verification and results-inventory registration remain tracked under #891.
 
 ## Main definitions
 

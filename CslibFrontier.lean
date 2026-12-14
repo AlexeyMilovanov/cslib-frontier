@@ -515,6 +515,7 @@ public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.OBDDPro
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredCallback
 public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
 public import CslibFrontier.Algorithms.CommunityDetection.IntegerCentering
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
 public import CslibFrontier.Computability.Distributed.CRDT.Counters
@@ -2679,6 +2680,7 @@ public import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PL
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor
 public import CslibFrontier.Foundations.Data.Nat.Fields
+public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ConstantDepth
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
 public import CslibFrontier.Probability.MarkovChain.CodedEntropy
