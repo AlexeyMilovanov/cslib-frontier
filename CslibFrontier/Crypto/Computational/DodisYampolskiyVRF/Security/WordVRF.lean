@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
-public import CslibFrontier.Crypto.Computational.Pairing
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.DiffieHellman
@@ -20,12 +20,12 @@ import CslibFrontier.Tactic.RealizePPT
 # Randomized-Base Word-Level Dodis–Yampolskiy VRF and Security Games
 
 This module formalizes an **original** randomized-base word-level Verifiable Random Function
-(`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) over an asymmetric `PairingGroupFamily`,
-certifies its polynomial-time and strict-PPT complexity over structured key and output records
-(`WordSecretKey`, `WordPublicKey`, `WordKeyPair`, `WordEvalOutput`), proves completeness and
-unconditional word-level uniqueness via `Cslib.Crypto.DodisYampolskiyVRF`, and defines the
-adaptive pseudorandomness games without post-challenge oracle queries (`dyVrfRealGame`,
-`dyVrfIdealGame`).
+(`dyWordKeyGen`, `dyWordEvalWithProof` over an asymmetric `PairingGroupFamily`, and `dyWordVerify`
+over a `BiDecodablePairingGroupFamily`), certifies its polynomial-time and strict-PPT complexity
+over structured key and output records (`WordSecretKey`, `WordPublicKey`, `WordKeyPair`,
+`WordEvalOutput`), proves completeness and unconditional raw bit-string uniqueness via
+`Cslib.Crypto.DodisYampolskiyVRF`, and defines the adaptive pseudorandomness games without
+post-challenge oracle queries (`dyVrfRealGame`, `dyVrfIdealGame`).
 
 ## Main definitions
 
@@ -63,20 +63,25 @@ adaptive pseudorandomness games without post-challenge oracle queries (`dyVrfRea
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordEvalWithProof`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordVerify`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordEvalWithProof_eq_evalWithProof`
+- `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_eq_true_iff`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_iff_verify`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_dyWordEvalWithProof`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_unique`
 
 ## Implementation notes
 
-- **Randomized base and unconditional uniqueness:** `dyWordKeyGen` samples a nonzero base scalar
-  `δ` and places `δ • g₀` in `pk.baseWord`; `dyWordVerify` explicitly checks
-  `pk.baseWord != P.G₀.encode d 0` so uniqueness holds unconditionally for every decodable
-  `(g₀', pk₁)` without needing external key-validity side conditions.
-- **Word-to-algebra correspondence:** `dyWordEvalWithProof_eq_evalWithProof` and
-  `dyWordVerify_iff_verify` translate bit-string operations directly into
-  `Cslib.Crypto.DodisYampolskiyVRF.Params` over `dyParams P d g₀'`, keeping downstream proofs
-  completely algebraic.
+- **Randomized base, canonical membership, and unconditional bit-string uniqueness:**
+  `dyWordKeyGen` samples a nonzero base scalar `δ` and places `δ • g₀` in `pk.baseWord`. Over a
+  `BiDecodablePairingGroupFamily`, `dyWordVerify` validates canonical group membership
+  (`P.isElem₀ (d, pk.baseWord)`, `P.isElem₁ (d, pk.pkWord)`, and `P.isElem₀ (d, out.proofWord)`)
+  together with `pk.baseWord != P.G₀.encode d 0` and the two pairing equations; the second pairing
+  equation forces `out.valueWord` to be the canonical `GT` encoding of `pair π g₁`, so
+  `dyWordVerify_unique` holds unconditionally for arbitrary raw bit strings `pk`, `out₁`, `out₂`
+  without external key-validity or decodability side conditions.
+- **Word-to-algebra correspondence:** `dyWordEvalWithProof_eq_evalWithProof`,
+  `dyWordVerify_eq_true_iff`, and `dyWordVerify_iff_verify` translate bit-string operations
+  directly into `Cslib.Crypto.DodisYampolskiyVRF.Params` over `dyParams P d g₀'`, keeping
+  downstream proofs completely algebraic.
 - **No post-challenge queries:** `VRFAdversary.guess` is a plain `ProbComp Bool` rather than an
   oracle computation, matching the pre-challenge pseudorandomness reduction in
   `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Reduction`.
@@ -202,15 +207,19 @@ otherwise computes `(sk.secretExp + x)⁻¹ mod q` via Fermat's little theorem
     let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
     some ⟨yWord, piWord⟩
 
-/-- Word-level VRF verification checking that `pk.baseWord` is not the encoded group identity
-(`pk.baseWord != P.G₀.encode d 0`), `pair π (pk₁ + x • g₁) = pair g₀' g₁`, and
+/-- Word-level VRF verification over a `BiDecodablePairingGroupFamily`, checking canonical group
+membership in `G₀` (`pk.baseWord`, `out.proofWord`) and `G₁` (`pk.pkWord`), non-identity of
+`pk.baseWord` (`pk.baseWord != P.G₀.encode d 0`), `pair π (pk₁ + x • g₁) = pair g₀' g₁`, and
 `pair π g₁ = y`. -/
-@[expose] def dyWordVerify (P : PairingGroupFamily) (d : P.G₀.Desc) (pk : WordPublicKey)
+@[expose] def dyWordVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (pk : WordPublicKey)
     (x : ℕ) (out : WordEvalOutput) : Bool :=
   let g₁Word := P.G₁.encode d (P.G₁.generator d)
   let pkPlusX := P.G₁.add (d, pk.pkWord, P.G₁.smul (d, x, g₁Word))
   let targetWord := P.pairEncoded (d, pk.baseWord, g₁Word)
-  (pk.baseWord != P.G₀.encode d 0) &&
+  P.isElem₀ (d, pk.baseWord) &&
+    P.isElem₁ (d, pk.pkWord) &&
+    P.isElem₀ (d, out.proofWord) &&
+    (pk.baseWord != P.G₀.encode d 0) &&
     (P.pairEncoded (d, out.proofWord, pkPlusX) == targetWord) &&
     (P.pairEncoded (d, out.proofWord, g₁Word) == out.valueWord)
 
@@ -243,7 +252,7 @@ otherwise computes `(sk.secretExp + x)⁻¹ mod q` via Fermat's little theorem
   realize_ppt [dyWordEvalWithProof]
 
 /-- Word-level VRF verification runs in deterministic polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_dyWordVerify (P : PairingGroupFamily)
+@[fun_prop] theorem computableInPolyTime_dyWordVerify (P : BiDecodablePairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {pk : α → WordPublicKey} {x : α → ℕ} {out : α → WordEvalOutput}
     (hd : ComputableInPolyTime d enc P.G₀.encDesc)
@@ -300,26 +309,74 @@ theorem dyWordEvalWithProof_eq_evalWithProof (P : PairingGroupFamily) (d : P.G�
     dsimp only [dyParams, Params.proof, Params.eval, Params.target]
     rw [LinearMap.map_smul, LinearMap.smul_apply]
 
-/-- Exact equivalence between word-level `dyWordVerify` and algebraic `Params.verify` together
-with non-identity of the base element `g₀'`. -/
-theorem dyWordVerify_iff_verify (P : PairingGroupFamily) (d : P.G₀.Desc)
+/-- Raw bit-string characterization of `dyWordVerify`: verification succeeds on arbitrary bit
+strings `(pk, out)` if and only if `pk` and `out` are canonical encodings of group elements
+`g₀' ∈ G₀`, `pk₁ ∈ G₁`, `y ∈ GT`, `π ∈ G₀` with `g₀' ≠ 0` satisfying algebraic `Params.verify`. -/
+theorem dyWordVerify_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk : WordPublicKey) (x : ℕ) (out : WordEvalOutput) :
+    dyWordVerify P d pk x out = true ↔
+      ∃ (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d)
+        (y : P.GT.Carrier d) (π : P.G₀.Carrier d),
+        pk = ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ ∧
+        out = ⟨P.GT.encode d y, P.G₀.encode d π⟩ ∧
+        g₀' ≠ 0 ∧
+        (dyParams P.toPairingGroupFamily d g₀').verify pk₁ (x : ZMod (P.G₀.order d)) y π := by
+  constructor
+  · intro hv
+    dsimp only [dyWordVerify] at hv
+    simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hv
+    obtain ⟨⟨⟨⟨⟨hBase, hPk⟩, hProof⟩, hNeZero⟩, hEq1⟩, hEq2⟩ := hv
+    obtain ⟨g₀', _, hg₀'⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hBase
+    obtain ⟨pk₁, _, hpk₁⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem hPk
+    obtain ⟨π, _, hπ⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hProof
+    change P.G₀.Carrier d at g₀' π
+    change P.G₁.Carrier d at pk₁
+    change P.G₀.encode d g₀' = pk.baseWord at hg₀'
+    change P.G₁.encode d pk₁ = pk.pkWord at hpk₁
+    change P.G₀.encode d π = out.proofWord at hπ
+    rw [← hg₀', ← hpk₁, ← hπ, P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode,
+      P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at hEq1
+    rw [← hπ, P.pairEncoded_encode] at hEq2
+    rw [← hg₀', (P.G₀.encode_injective d).ne_iff] at hNeZero
+    exact ⟨g₀', pk₁, P.pair d π (P.G₁.generator d), π,
+      WordPublicKey.ext hg₀'.symm hpk₁.symm, WordEvalOutput.ext hEq2.symm hπ.symm,
+      hNeZero, hEq1, rfl⟩
+  · rintro ⟨g₀', pk₁, y, π, rfl, rfl, hg₀', hEq1, hEq2⟩
+    have hBase : P.isElem₀ (d, P.G₀.encode d g₀') = true := P.toDecodableG₀.isElem_encode d g₀'
+    have hPk : P.isElem₁ (d, P.G₁.encode d pk₁) = true := P.G₁Dec.isElem_encode d pk₁
+    have hProof : P.isElem₀ (d, P.G₀.encode d π) = true := P.toDecodableG₀.isElem_encode d π
+    dsimp only [dyWordVerify]
+    simp only [hBase, hPk, hProof, Bool.true_and, P.G₁.smul_encode, P.G₁.add_encode,
+      P.pairEncoded_encode, Bool.and_eq_true, bne_iff_ne, beq_iff_eq,
+      (P.G₀.encode_injective d).ne_iff, (P.GT.encode_injective d).eq_iff]
+    exact ⟨⟨hg₀', hEq1⟩, hEq2⟩
+
+/-- Exact equivalence between word-level `dyWordVerify` on canonical encodings and algebraic
+`Params.verify` together with non-identity of the base element `g₀'`. -/
+theorem dyWordVerify_iff_verify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d) (x : ℕ)
     (y : P.GT.Carrier d) (π : P.G₀.Carrier d) :
     dyWordVerify P d ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ x
       ⟨P.GT.encode d y, P.G₀.encode d π⟩ = true ↔
-      g₀' ≠ 0 ∧ (dyParams P d g₀').verify pk₁ (x : ZMod (P.G₀.order d)) y π := by
-  dsimp only [dyWordVerify, dyParams, Params.verify, Params.target]
-  rw [P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode, P.pairEncoded_encode,
-    P.pairEncoded_encode, Bool.and_eq_true, Bool.and_eq_true, bne_iff_ne,
-    (P.G₀.encode_injective d).ne_iff, beq_iff_eq, beq_iff_eq,
-    (P.GT.encode_injective d).eq_iff, (P.GT.encode_injective d).eq_iff, and_assoc]
+      g₀' ≠ 0 ∧
+        (dyParams P.toPairingGroupFamily d g₀').verify pk₁ (x : ZMod (P.G₀.order d)) y π := by
+  rw [dyWordVerify_eq_true_iff]
+  constructor
+  · rintro ⟨g₀'', pk₁', y', π', hpk, hout, hg₀'', hv⟩
+    cases P.G₀.encode_injective d (WordPublicKey.mk.inj hpk).1
+    cases P.G₁.encode_injective d (WordPublicKey.mk.inj hpk).2
+    cases P.GT.encode_injective d (WordEvalOutput.mk.inj hout).1
+    cases P.G₀.encode_injective d (WordEvalOutput.mk.inj hout).2
+    exact ⟨hg₀'', hv⟩
+  · rintro ⟨hg₀', hv⟩
+    exact ⟨g₀', pk₁, y, π, rfl, rfl, hg₀', hv⟩
 
 /-- Word-level completeness: any output of `dyWordEvalWithProof` under a nonzero base `g₀'` passes
 `dyWordVerify`. -/
-theorem dyWordVerify_dyWordEvalWithProof (P : PairingGroupFamily) (d : P.G₀.Desc)
+theorem dyWordVerify_dyWordEvalWithProof (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (sk : WordSecretKey) (g₀' : P.G₀.Carrier d) (hg₀' : g₀' ≠ 0) (x : ℕ)
     {out : WordEvalOutput}
-    (heval : dyWordEvalWithProof P d sk
+    (heval : dyWordEvalWithProof P.toPairingGroupFamily d sk
       ⟨P.G₀.encode d g₀',
        P.G₁.encode d ((sk.secretExp : ZMod (P.G₀.order d)) • P.G₁.generator d)⟩ x =
       some out) :
@@ -329,30 +386,34 @@ theorem dyWordVerify_dyWordEvalWithProof (P : PairingGroupFamily) (d : P.G₀.De
       x out = true := by
   rw [dyWordEvalWithProof_eq_evalWithProof, Option.map_eq_some_iff] at heval
   obtain ⟨algOut, hout, rfl⟩ := heval
-  obtain ⟨hadd, rfl⟩ := ((dyParams P d g₀').evalWithProof_eq_some_iff _ _ algOut).mp hout
+  obtain ⟨hadd, rfl⟩ :=
+    ((dyParams P.toPairingGroupFamily d g₀').evalWithProof_eq_some_iff _ _ algOut).mp hout
   exact (dyWordVerify_iff_verify P d g₀' _ x _ _).mpr
-    ⟨hg₀', (dyParams P d g₀').verify_eval_proof hadd⟩
+    ⟨hg₀', (dyParams P.toPairingGroupFamily d g₀').verify_eval_proof hadd⟩
 
-/-- Unconditional word-level VRF uniqueness for every decodable public key `(g₀', pk₁)` and
-decodable output/proof `(y, π)` across all inputs `x : ℕ` (including when `pk₁ + x • g₁ = 0` or
-`g₀' = 0`). -/
-theorem dyWordVerify_unique (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d) (x : ℕ)
-    {y₁ y₂ : P.GT.Carrier d} {π₁ π₂ : P.G₀.Carrier d}
-    (hv₁ : dyWordVerify P d ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ x
-      ⟨P.GT.encode d y₁, P.G₀.encode d π₁⟩ = true)
-    (hv₂ : dyWordVerify P d ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ x
-      ⟨P.GT.encode d y₂, P.G₀.encode d π₂⟩ = true) :
-    P.GT.encode d y₁ = P.GT.encode d y₂ ∧ P.G₀.encode d π₁ = P.G₀.encode d π₂ := by
-  obtain ⟨hg₀', hv₁'⟩ := (dyWordVerify_iff_verify P d g₀' pk₁ x y₁ π₁).mp hv₁
-  obtain ⟨_, hv₂'⟩ := (dyWordVerify_iff_verify P d g₀' pk₁ x y₂ π₂).mp hv₂
+/-- Unconditional word-level VRF uniqueness on arbitrary raw bit strings: for every public key
+`pk : WordPublicKey` (even malicious or non-canonical) and every input `x : ℕ`, at most one
+`out : WordEvalOutput` (both `valueWord` and `proofWord`) passes `dyWordVerify`. -/
+theorem dyWordVerify_unique (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk : WordPublicKey) (x : ℕ) {out₁ out₂ : WordEvalOutput}
+    (hv₁ : dyWordVerify P d pk x out₁ = true)
+    (hv₂ : dyWordVerify P d pk x out₂ = true) :
+    out₁ = out₂ := by
+  obtain ⟨g₀', pk₁, y₁, π₁, rfl, rfl, hg₀', hv₁'⟩ :=
+    (dyWordVerify_eq_true_iff P d pk x out₁).mp hv₁
+  obtain ⟨g₀'', pk₁', y₂, π₂, hpk, rfl, _, hv₂'⟩ :=
+    (dyWordVerify_eq_true_iff P d _ x out₂).mp hv₂
+  cases P.G₀.encode_injective d (WordPublicKey.mk.inj hpk).1
+  cases P.G₁.encode_injective d (WordPublicKey.mk.inj hpk).2
   obtain ⟨s, rfl⟩ := P.G₁.toFamily.smul_generator_surjective d pk₁
-  change (dyParams P d g₀').verify ((dyParams P d g₀').pk s) (x : ZMod _) y₁ π₁ at hv₁'
-  change (dyParams P d g₀').verify ((dyParams P d g₀').pk s) (x : ZMod _) y₂ π₂ at hv₂'
-  obtain ⟨hy, hpi⟩ := (dyParams P d g₀').verify_unique
-    (dyParams_leftNondegenerate P d g₀') (dyParams_target_ne_zero P d hg₀') s (x : ZMod _)
-    hv₁' hv₂'
-  exact ⟨congrArg _ hy, congrArg _ hpi⟩
+  change (dyParams P.toPairingGroupFamily d g₀').verify
+    ((dyParams P.toPairingGroupFamily d g₀').pk s) (x : ZMod _) y₁ π₁ at hv₁'
+  change (dyParams P.toPairingGroupFamily d g₀').verify
+    ((dyParams P.toPairingGroupFamily d g₀').pk s) (x : ZMod _) y₂ π₂ at hv₂'
+  obtain ⟨hy, hpi⟩ := (dyParams P.toPairingGroupFamily d g₀').verify_unique
+    (dyParams_leftNondegenerate P.toPairingGroupFamily d g₀')
+    (dyParams_target_ne_zero P.toPairingGroupFamily d hg₀') s (x : ZMod _) hv₁' hv₂'
+  rw [hy, hpi]
 
 /-! ### Adaptive VRF pseudorandomness experiment (no post-challenge queries) -/
 

@@ -16,7 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontierTests.Crypto.Pairing
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
@@ -209,6 +209,7 @@ namespace CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DodisYampolskiyVRF Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.Pairing (biDecodablePrimePairing primePairEncoded)
 open scoped ENNReal NNReal
 
 /- ### Checked encoding-layout equalities and `fun_prop` composition -/
@@ -253,36 +254,16 @@ example (P : PairingGroupFamily) (sk : WordSecretKey) (pk : WordPublicKey) :
     ComputableInPolyTime (fun p : P.G₀.Desc × ℕ => dyWordEvalWithProof P p.1 sk pk p.2)
       (encProd P.G₀.encDesc encNat) (encSilentOption encWordEvalOutput) := by fun_prop
 
-example (P : PairingGroupFamily) (pk : WordPublicKey) (x : ℕ) :
+example (P : BiDecodablePairingGroupFamily) (pk : WordPublicKey) (x : ℕ) :
     ComputableInPolyTime (fun p : P.G₀.Desc × WordEvalOutput => dyWordVerify P p.1 pk x p.2)
       (encProd P.G₀.encDesc encWordEvalOutput) encBool := by fun_prop
 
 /- ### Pairing fixture over `primeFields` -/
 
-/-- Multiplication modulo `p` of encoded residues. -/
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-/-- Symmetric pairing family over `ZMod p` (`G₀ = G₁ = GT = ZMod p` with generator `1` and pairing
-`(u, v) ↦ u * v`). -/
-private abbrev primePairing : PairingGroupFamily where
-  G₀ := primeFields
-  G₁ := primeFields.self
-  GT := primeFields.self
-  pair d := LinearMap.mul (ZMod d.val) (ZMod d.val)
-  pair_generator _ := by simp [primeFields, self]
-  pairEncoded := primePairEncoded
-  pairEncoded_encode p u v := by
-    have : NeZero p.val := ⟨p.property.ne_zero⟩
-    simp [primePairEncoded, primeFields, self, ofBits_bits, ZMod.val_mul]
-  computableInPolyTime_pairEncoded := by
-    have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-    have hxy := ComputableInPolyTime.snd' hp
-    exact (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul'
-        (Decoder.nat.computableInPolyTime.comp hxy.fst')
-        (Decoder.nat.computableInPolyTime.comp hxy.snd'))
-      (computableInPolyTime_val.comp hp.fst')).encoding_comp
+/-- Underlying `PairingGroupFamily` of `biDecodablePrimePairing` (`G₀ = G₁ = GT = ZMod p` with
+generator `1` and pairing `(u, v) ↦ u * v`). -/
+private abbrev primePairing : PairingGroupFamily :=
+  biDecodablePrimePairing.toPairingGroupFamily
 
 /- ### Concrete word-level VRF execution, rejection, and uniqueness on `d5` and `d7` -/
 
@@ -304,13 +285,17 @@ example :
   · rw [Option.map_some, Option.some.injEq, WordEvalOutput.mk.injEq]
     decide +kernel
 
-example :
-    dyWordVerify primePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 ⟨Nat.bits 4, Nat.bits 4⟩ = true := by
-  change dyWordVerify primePairing d7
-    ⟨primePairing.G₀.encode d7 (2 : ZMod 7), primePairing.G₁.encode d7 (3 : ZMod 7)⟩ 1
-    ⟨primePairing.GT.encode d7 (4 : ZMod 7), primePairing.G₀.encode d7 (4 : ZMod 7)⟩ = true
+private theorem dyWordVerify_d7_honest :
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 ⟨Nat.bits 4, Nat.bits 4⟩ =
+      true := by
+  change dyWordVerify biDecodablePrimePairing d7
+    ⟨biDecodablePrimePairing.G₀.encode d7 (2 : ZMod 7),
+     biDecodablePrimePairing.G₁.encode d7 (3 : ZMod 7)⟩ 1
+    ⟨biDecodablePrimePairing.GT.encode d7 (4 : ZMod 7),
+     biDecodablePrimePairing.G₀.encode d7 (4 : ZMod 7)⟩ = true
   rw [dyWordVerify_iff_verify]
-  dsimp only [dyParams, Params.verify, Params.target, primePairing, primeFields, self]
+  dsimp only [dyParams, Params.verify, Params.target, biDecodablePrimePairing,
+    primeFields, self]
   decide +kernel
 
 -- Undefined input boundary: `3 + 4 = 7 ≡ 0 (mod 7)`, so `dyWordEvalWithProof` returns `none`.
@@ -320,21 +305,23 @@ example :
 
 -- Tampered value or proof is rejected by `dyWordVerify`.
 example :
-    dyWordVerify primePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 ⟨Nat.bits 5, Nat.bits 4⟩ = false ∧
-      dyWordVerify primePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 ⟨Nat.bits 4, Nat.bits 5⟩ =
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 ⟨Nat.bits 5, Nat.bits 4⟩ =
+        false ∧
+      dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 ⟨Nat.bits 4, Nat.bits 5⟩ =
         false := by
   rw [show (⟨Nat.bits 2, Nat.bits 3⟩ : WordPublicKey) =
-        ⟨primePairing.G₀.encode d7 (2 : ZMod 7), primePairing.G₁.encode d7 (3 : ZMod 7)⟩ from rfl]
-  have h5 : (Nat.bits 5 : List Bool) = primePairing.GT.encode d7 (5 : ZMod 7) := rfl
-  have h4 : (Nat.bits 4 : List Bool) = primePairing.G₀.encode d7 (4 : ZMod 7) := rfl
-  have h4T : (Nat.bits 4 : List Bool) = primePairing.GT.encode d7 (4 : ZMod 7) := rfl
-  have h5₀ : (Nat.bits 5 : List Bool) = primePairing.G₀.encode d7 (5 : ZMod 7) := rfl
+        ⟨biDecodablePrimePairing.G₀.encode d7 (2 : ZMod 7),
+         biDecodablePrimePairing.G₁.encode d7 (3 : ZMod 7)⟩ from rfl]
+  have h5 : (Nat.bits 5 : List Bool) = biDecodablePrimePairing.GT.encode d7 (5 : ZMod 7) := rfl
+  have h4 : (Nat.bits 4 : List Bool) = biDecodablePrimePairing.G₀.encode d7 (4 : ZMod 7) := rfl
+  have h4T : (Nat.bits 4 : List Bool) = biDecodablePrimePairing.GT.encode d7 (4 : ZMod 7) := rfl
+  have h5₀ : (Nat.bits 5 : List Bool) = biDecodablePrimePairing.G₀.encode d7 (5 : ZMod 7) := rfl
   refine ⟨?_, ?_⟩
   · rw [h5, h4, Bool.eq_false_iff, ne_eq, dyWordVerify_iff_verify]
-    dsimp only [dyParams, Params.verify, Params.target, primePairing, primeFields, self]
+    dsimp only [dyParams, Params.verify, Params.target, biDecodablePrimePairing, primeFields, self]
     decide +kernel
   · rw [h4T, h5₀, Bool.eq_false_iff, ne_eq, dyWordVerify_iff_verify]
-    dsimp only [dyParams, Params.verify, Params.target, primePairing, primeFields, self]
+    dsimp only [dyParams, Params.verify, Params.target, biDecodablePrimePairing, primeFields, self]
     decide +kernel
 
 -- Completeness on `d5` via `dyWordVerify_dyWordEvalWithProof`:
@@ -344,9 +331,11 @@ example :
         ⟨primePairing.G₀.encode d5 ((2 : ZMod 5) • primePairing.G₀.generator d5),
          primePairing.G₁.encode d5 ((1 : ZMod 5) • primePairing.G₁.generator d5)⟩ 2 =
       some ⟨Nat.bits 4, Nat.bits 4⟩ ∧
-      dyWordVerify primePairing d5
-        ⟨primePairing.G₀.encode d5 ((2 : ZMod 5) • primePairing.G₀.generator d5),
-         primePairing.G₁.encode d5 ((1 : ZMod 5) • primePairing.G₁.generator d5)⟩
+      dyWordVerify biDecodablePrimePairing d5
+        ⟨biDecodablePrimePairing.G₀.encode d5
+           ((2 : ZMod 5) • biDecodablePrimePairing.G₀.generator d5),
+         biDecodablePrimePairing.G₁.encode d5
+           ((1 : ZMod 5) • biDecodablePrimePairing.G₁.generator d5)⟩
         2 ⟨Nat.bits 4, Nat.bits 4⟩ = true := by
   have hev :
       dyWordEvalWithProof primePairing d5 ⟨2, 1⟩
@@ -355,30 +344,79 @@ example :
         some ⟨Nat.bits 4, Nat.bits 4⟩ := by
     rw [dyWordEvalWithProof_eq_evalWithProof]
     dsimp only [dyParams, Params.evalWithProof, Params.eval, Params.proof, Params.target,
-      primePairing, primeFields, self]
+      primePairing, biDecodablePrimePairing, primeFields, self]
     split_ifs with h
     · exact absurd h (by decide)
     · rw [Option.map_some, Option.some.injEq, WordEvalOutput.mk.injEq]
       decide +kernel
-  exact ⟨hev, dyWordVerify_dyWordEvalWithProof primePairing d5 ⟨2, 1⟩ _ (by decide) 2 hev⟩
+  exact ⟨hev,
+    dyWordVerify_dyWordEvalWithProof biDecodablePrimePairing d5 ⟨2, 1⟩ _ (by decide) 2 hev⟩
 
 -- Identity-base boundary (malformed key with `g₀' = 0`): `dyWordVerify` rejects `⟨0, -2 • g₁⟩` at
 -- `x = 2` even for pairs `⟨y, π⟩` with `y = pair π g₁` that satisfy both pairing checks.
 example :
-    dyWordVerify primePairing d5
-      ⟨primePairing.G₀.encode d5 0,
-       primePairing.G₁.encode d5 ((-(2 : ZMod 5)) • primePairing.G₁.generator d5)⟩
-      2 ⟨primePairing.GT.encode d5 (1 : ZMod 5), primePairing.G₀.encode d5 (1 : ZMod 5)⟩ =
+    dyWordVerify biDecodablePrimePairing d5
+      ⟨biDecodablePrimePairing.G₀.encode d5 0,
+       biDecodablePrimePairing.G₁.encode d5
+         ((-(2 : ZMod 5)) • biDecodablePrimePairing.G₁.generator d5)⟩
+      2 ⟨biDecodablePrimePairing.GT.encode d5 (1 : ZMod 5),
+         biDecodablePrimePairing.G₀.encode d5 (1 : ZMod 5)⟩ =
       false ∧
-    dyWordVerify primePairing d5
-      ⟨primePairing.G₀.encode d5 0,
-       primePairing.G₁.encode d5 ((-(2 : ZMod 5)) • primePairing.G₁.generator d5)⟩
-      2 ⟨primePairing.GT.encode d5 0, primePairing.G₀.encode d5 0⟩ =
+    dyWordVerify biDecodablePrimePairing d5
+      ⟨biDecodablePrimePairing.G₀.encode d5 0,
+       biDecodablePrimePairing.G₁.encode d5
+         ((-(2 : ZMod 5)) • biDecodablePrimePairing.G₁.generator d5)⟩
+      2 ⟨biDecodablePrimePairing.GT.encode d5 0,
+         biDecodablePrimePairing.G₀.encode d5 0⟩ =
       false :=
-  ⟨Bool.eq_false_iff.mpr <| (dyWordVerify_iff_verify primePairing d5 0 _ 2 _ _).not.mpr
-    (fun ⟨h0, _⟩ => h0 rfl),
-    Bool.eq_false_iff.mpr <| (dyWordVerify_iff_verify primePairing d5 0 _ 2 _ _).not.mpr
-    (fun ⟨h0, _⟩ => h0 rfl)⟩
+  ⟨Bool.eq_false_iff.mpr <|
+    (dyWordVerify_iff_verify biDecodablePrimePairing d5 0 _ 2 _ _).not.mpr (fun ⟨h0, _⟩ => h0 rfl),
+    Bool.eq_false_iff.mpr <|
+    (dyWordVerify_iff_verify biDecodablePrimePairing d5 0 _ 2 _ _).not.mpr (fun ⟨h0, _⟩ => h0 rfl)⟩
+
+-- Non-canonical malicious key boundary on `d5`: `[false]` and `Nat.bits 5` both reduce to `0 mod 5`
+-- while differing from `encode 0 = []`; canonical membership (`isElem₀`) rejects all five outputs
+-- `y ∈ {0, 1, 2, 3, 4}` at `x = 2` for `pk = ⟨[false], Nat.bits 3⟩` and `⟨Nat.bits 5, Nat.bits 3⟩`.
+example :
+    (∀ y : Fin 5,
+      dyWordVerify biDecodablePrimePairing d5 ⟨[false], Nat.bits 3⟩ 2
+        ⟨Nat.bits y.val, Nat.bits y.val⟩ = false) ∧
+    (∀ y : Fin 5,
+      dyWordVerify biDecodablePrimePairing d5 ⟨Nat.bits 5, Nat.bits 3⟩ 2
+        ⟨Nat.bits y.val, Nat.bits y.val⟩ = false) := by
+  decide
+
+-- Non-canonical proof, value, and public-key encodings on `d7` are rejected by `dyWordVerify`:
+-- `Nat.bits 11` and `[false, false, true, false]` represent `4 mod 7` non-canonically, and
+-- `Nat.bits 10` represents `3 mod 7` non-canonically.
+example :
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1
+      ⟨Nat.bits 4, Nat.bits 11⟩ = false ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1
+      ⟨Nat.bits 4, [false, false, true, false]⟩ = false ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1
+      ⟨Nat.bits 11, Nat.bits 4⟩ = false ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 10⟩ 1
+      ⟨Nat.bits 4, Nat.bits 4⟩ = false := by
+  refine ⟨by decide, by decide, ?_, by decide⟩
+  rw [dyWordVerify, Bool.and_eq_false_iff]
+  refine Or.inr ?_
+  change (biDecodablePrimePairing.pairEncoded
+    (d7, biDecodablePrimePairing.G₀.encode d7 (4 : ZMod 7),
+      biDecodablePrimePairing.G₁.encode d7 (biDecodablePrimePairing.G₁.generator d7)) ==
+    Nat.bits 11) = false
+  rw [biDecodablePrimePairing.pairEncoded_encode]
+  dsimp only [biDecodablePrimePairing, primeFields, self]
+  decide +kernel
+
+-- Positive raw bit-string uniqueness check via `dyWordVerify_unique`: any raw `WordEvalOutput`
+-- (without canonical-encoding hypotheses) accepted at `(⟨Nat.bits 2, Nat.bits 3⟩, 1)` on `d7`
+-- must equal `⟨Nat.bits 4, Nat.bits 4⟩` verbatim.
+example (out : WordEvalOutput)
+    (h : dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 out = true) :
+    out = ⟨Nat.bits 4, Nat.bits 4⟩ :=
+  dyWordVerify_unique biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1 h
+    dyWordVerify_d7_honest
 
 /- ### Nonvacuity of `PairingGroupFamily.QDBDHI` -/
 

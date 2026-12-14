@@ -621,7 +621,8 @@ Definition 5, Section 4.2, and Theorem 2), with three material deviations:
    only, with no evaluation oracle (unlike Definition 1(3) and Theorem 2's Guess stage).
 2. **Randomized base in `pk`:** `dyWordKeyGen` puts a fresh random nonzero base `δ • g₀` in
    `pk.baseWord` (`sk = ⟨δ, s⟩`) instead of a fixed global generator `g₀`, with `dyWordVerify`
-   rejecting `pk.baseWord = encode d 0`.
+   (over a `BiDecodablePairingGroupFamily`) checking canonical `G₀`/`G₁` membership and rejecting
+   `pk.baseWord = encode d 0`.
 3. **Asymmetric / zero-inclusive `QDBDHI`:** `PairingGroupFamily.QDBDHI` exposes `α • g₁` in `G₁`,
    draws `α` from `ZMod q` (using `0⁻¹ = 0`) rather than `(ZMod q)ˣ`, and takes arbitrary `setup`.
 -/

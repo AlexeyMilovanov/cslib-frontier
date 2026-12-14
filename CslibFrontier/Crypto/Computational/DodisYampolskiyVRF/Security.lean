@@ -21,8 +21,9 @@ pseudorandomness reduction split across:
 - `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.WordVRF`: algebraic parameter
   bridge (`dyParams`), structured key/output encodings (`WordSecretKey`, `WordPublicKey`,
   `WordKeyPair`, `WordEvalOutput`), word-level algorithms (`dyWordKeyGen`, `dyWordEvalWithProof`,
-  `dyWordVerify`), polynomial-time / strict-PPT certificates, completeness, unconditional
-  uniqueness, and the pre-challenge pseudorandomness games (`dyVrfRealGame`, `dyVrfIdealGame`).
+  and canonical-membership `dyWordVerify` over `BiDecodablePairingGroupFamily`), polynomial-time /
+  strict-PPT certificates, completeness, unconditional raw bit-string uniqueness, and the
+  pre-challenge pseudorandomness games (`dyVrfRealGame`, `dyVrfIdealGame`).
 - `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Simulation`: the explicit
   `q`-DBDHI reduction distinguisher (`dyVrfToQDBDHIDistinguisher`), its strict-PPT certificate
   (`dyVrfToQDBDHIDistinguisher_isPPT`), oracle bisimulation via `IdenticalUntilBad`, and the
@@ -43,8 +44,10 @@ theorem of that paper):
    [DodisYampolskiy2005], Definition 1(3) and Theorem 2's Guess stage).
 2. **Randomized base in `pk`:** `dyWordKeyGen` generates a fresh random nonzero base `δ • g₀` in
    `pk.baseWord` (`sk = ⟨δ, s⟩`), whereas [DodisYampolskiy2005] fixes a single generator `g` in the
-   public parameters (`PK = g^s`, `SK = s`). Verification `dyWordVerify` accordingly checks
-   `pk.baseWord ≠ encode d 0` so uniqueness holds unconditionally for every decodable `(g₀', pk₁)`.
+   public parameters (`PK = g^s`, `SK = s`). Over a `BiDecodablePairingGroupFamily`, verification
+   `dyWordVerify` checks canonical group membership (`isElem₀` on `pk.baseWord` and `out.proofWord`,
+   `isElem₁` on `pk.pkWord`) together with `pk.baseWord != encode d 0`, so uniqueness holds
+   unconditionally for arbitrary raw bit strings `pk`, `out₁`, `out₂` without decodability premises.
 3. **Asymmetric / zero-inclusive novel `QDBDHI`:** `PairingGroupFamily.QDBDHI` exposes `α • g₁` in
    `G₁`, draws `α` uniformly from `ZMod q` (with `0⁻¹ = 0`) rather than `(ZMod q)ˣ`, and permits
    arbitrary `setup`.
@@ -85,6 +88,7 @@ theorem of that paper):
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordEvalWithProof`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordVerify`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordEvalWithProof_eq_evalWithProof`
+- `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_eq_true_iff`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_iff_verify`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_dyWordEvalWithProof`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_unique`
