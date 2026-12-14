@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -39,23 +40,16 @@ attribute [local fun_prop] SymmetricCipher.computable_decryptChecked
 
 namespace UCSymmetricAEInternal
 
-/-- Wire encoding of the associative ciphertext-to-plaintext table `List (List Bool × List Bool)`
-as a framed list of `(ciphertext, plaintext)` bit-string pairs. -/
-abbrev encAETable : List (List Bool × List Bool) ↪ List Bool :=
-  encList (encProd encBits encBits)
-
 /-- Moving a pending message `m` into `table` via `insertTableIfAbsent table c m` grows the
 combined encoded length by at most `4 * c.length + 1` bits. -/
 theorem length_move_pending_to_table (table : List (List Bool × List Bool))
     (c m : List Bool) (rLen : ℕ) :
-    (delimit (encSilentOption encBits none)).length + (rLen + (encAETable
+    (delimit (encSilentOption encBits none)).length + (rLen + (encFirstWriteTable
       (insertTableIfAbsent table c m)).length) ≤
-    (delimit (encSilentOption encBits (some m))).length + (rLen + (encAETable table).length) +
-      (4 * c.length + 1) := by
-  unfold insertTableIfAbsent
-  split_ifs
-  · enc_len [encAETable]
-  · enc_len [encAETable]
+    (delimit (encSilentOption encBits (some m))).length +
+      (rLen + (encFirstWriteTable table).length) + (4 * c.length + 1) := by
+  have h := length_encFirstWriteTable_insertTableIfAbsent_le table c m
+  enc_len [encFirstWriteTable] at h ⊢
 
 /-- Decoded `.send m` payload length on `aePartyPort` is at most the raw request length. -/
 theorem length_aePartyPort_send (req m : List Bool)
@@ -78,25 +72,17 @@ theorem length_aeNetPort_deliverRecv (req c : List Bool)
     subst hc; simp only [List.length_tail]; omega
   · cases hc
 
-/-- Associative lookup on `encAETable` is computable in polynomial time. -/
+/-- Associative lookup on `encFirstWriteTable` is computable in polynomial time. -/
 theorem computable_lookup_bits :
     ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
-      (encProd encAETable encBits) (encSilentOption encBits) := by
+      (encProd encFirstWriteTable encBits) (encSilentOption encBits) := by
   realize_ppt
-
-/-- First-write-wins table insertion `insertTableIfAbsent` is computable in polynomial time. -/
-theorem computable_insertTableIfAbsent :
-    ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) =>
-        insertTableIfAbsent p.1 p.2.1 p.2.2)
-      (encProd encAETable (encProd encBits encBits)) encAETable := by
-  realize_ppt [insertTableIfAbsent]
 
 end UCSymmetricAEInternal
 
 open UCSymmetricAEInternal
 
-attribute [local fun_prop] computable_lookup_bits computable_insertTableIfAbsent
+attribute [local fun_prop] computable_lookup_bits computableInPolyTime_insertTableIfAbsent
 
 private theorem length_aeBackPort_deliverSend (req c : List Bool)
     (hc : aeBackPort.queryDecoder.decode req = .deliverSend c) : c.length ≤ req.length := by
@@ -345,7 +331,7 @@ private theorem fae_preserve_onBackdoor (validMsg : ℕ → List Bool → Bool)
       by_cases hcorr : s.anyCorrupt = true
       · simp only [hcorr, ↓reduceIte]; enc_len [encAEState_apply, hp]
       · simp only [hcorr, Bool.false_eq_true, ↓reduceIte]
-        enc_len [encAEState_apply, hp, encAETable] at hmove ⊢
+        enc_len [encAEState_apply, hp, encFirstWriteTable] at hmove ⊢
   | deliverRecv c m? =>
     obtain ⟨hm, hc⟩ := length_aeBackPort_deliverRecv req c m? hq
     have hready :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.SuppCases
@@ -258,11 +259,10 @@ private theorem PKEState.table_input (validMsg : ℕ → List Bool → Bool) (i 
     (try split_ifs) <;> try rfl
   rcases s.ready0 with _ | (_ | _ | _) <;> rfl
 
-private theorem PKEState.lookup_backdoor_of_some (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ)
-    {s : PKEState} {c m : List Bool} (h : s.table.lookup c = some m) :
-    (s.backdoor dummy q).2.table.lookup c = some m := by
+private theorem PKEState.firstWriteRel_backdoor (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ)
+    (s : PKEState) : FirstWriteRel s.table (s.backdoor dummy q).2.table := by
   cases q <;> simp only [PKEState.backdoor] <;> split <;> (try split_ifs) <;>
-    first | exact h | exact lookup_insertTableIfAbsent_of_some h _ _
+    first | exact FirstWriteRel.refl _ | exact FirstWriteRel.insertTableIfAbsent _ _ _
 
 /-- **First-write-wins table preservation for `fpke`.** Across any execution of `execMachine`
 for `fpke validMsg dummy` and any static corruption set `C`, a recorded entry
@@ -279,14 +279,13 @@ theorem execMachine_fpke_mem_support_table_lookup (validMsg : ℕ → List Bool 
       (Machine.closeEval ((execMachine (fpke validMsg dummy).toProtocol A κ C).runFrom
         prog st₀)).support) :
     st₁.2.table.lookup c = some m := by
-  refine execMachine_invariant_of_mem_support_runFrom (fpke validMsg dummy).toProtocol A κ C
-    (fun s s' => s.table.lookup c = some m → s'.table.lookup c = some m)
-    (fun _ h => h) (fun h12 h23 h => h23 (h12 h)) (fun q₀ s₀ r hr => ?_) prog st₀ hx htbl
+  refine execMachine_firstWriteRel_of_handle (fpke validMsg dummy).toProtocol A κ C
+    PKEState.table (fun q₀ s₀ r hr => ?_) prog st₀ hx c m htbl
   rcases q₀ with ⟨i, x⟩ | q <;>
     uc_norm [IdealFunctionality.toProtocol, fpke, StateT.run] at hr <;>
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hr
-  · exact fun h => (PKEState.table_input validMsg i x s₀).symm ▸ h
-  · exact PKEState.lookup_backdoor_of_some dummy q
+  · exact (PKEState.table_input validMsg i x s₀).symm ▸ FirstWriteRel.refl _
+  · exact PKEState.firstWriteRel_backdoor dummy q s₀
 
 /-! ### Decryption correctness for `fpke` with both parties honest -/
 

@@ -5385,6 +5385,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatch
 public import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Cost
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.TruthTable
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 public import CslibFrontier.Computability.Complexity.Classes.Selective.Ko
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg
 public import CslibFrontier.Computability.Complexity.Stockmeyer

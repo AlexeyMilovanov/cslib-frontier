@@ -225,7 +225,7 @@ private enc_structure encPKEP2State : SplitP2State CorePKEState where
   core : encCorePKEState
 
 attribute [local fun_prop] encCoreStepCall_mk_polyTime computable_pkeCiphertext
-  computable_insertTable
+  computableInPolyTime_insertTableIfAbsent
 
 /-- Fixed-split Phase-1 challenge input: security parameter, public key, and target split index. -/
 private structure P1SplitInput where

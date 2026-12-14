@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -316,11 +317,6 @@ structure CorePKEState : Type where
 @[expose] def encPKEReady0 : PKEReady0 ↪ List Bool :=
   pkeReady0Equiv.toEmbedding.trans (encSum encBits (encSum encBits (encSilentOption encBits)))
 
-/-- Named binary encoding for the ciphertext-plaintext lookup table (list of framed bit-word pairs).
--/
-abbrev encPKETable : List (List Bool × List Bool) ↪ List Bool :=
-  encList (encProd encBits encBits)
-
 /-- Nested pair encoding of `CorePKEState`: 1-bit `keyInstalled`, optional `pending0`/`ready0`/
 `pending1`/`ready1`, unary `encCount` (`encUnary`), and delimited ciphertext-plaintext `table`. -/
 dec_structure encCorePKEState decCorePKEState : CorePKEState where
@@ -334,13 +330,13 @@ dec_structure encCorePKEState decCorePKEState : CorePKEState where
   ready1 : (Decoder.option pkeInputPort.replyDecoder), encCount : Decoder.unary,
   table : (Decoder.list (Decoder.pair Decoder.bits Decoder.bits))
 
-/-- Each stored plaintext value in `tbl` is no longer than `encPKETable tbl`. -/
-theorem length_snd_le_encPKETable {tbl : List (List Bool × List Bool)}
+/-- Each stored plaintext value in `tbl` is no longer than `encFirstWriteTable tbl`. -/
+theorem length_snd_le_encFirstWriteTable {tbl : List (List Bool × List Bool)}
     {entry : List Bool × List Bool} (hmem : entry ∈ tbl) :
-    entry.2.length ≤ (encPKETable tbl).length :=
+    entry.2.length ≤ (encFirstWriteTable tbl).length :=
   (by simp only [length_encProd, encBits_apply]; omega :
       entry.2.length ≤ (encProd encBits encBits entry).length).trans
-    (SizedListEncoding.length_elem_le (encL := encPKETable) tbl entry hmem)
+    (SizedListEncoding.length_elem_le (encL := encFirstWriteTable) tbl entry hmem)
 
 /-- Exact bit length of `encCorePKEState s` decomposed by wire field. -/
 theorem length_encCorePKEState (s : CorePKEState) :
@@ -350,7 +346,7 @@ theorem length_encCorePKEState (s : CorePKEState) :
       (2 * (encSilentOption encPKEReady0 s.ready0).length + 1 +
       (2 * (encSilentOption (encProd encBits encBits) s.pending1).length + 1 +
       (2 * (encSilentOption pkeInputPort.reply s.ready1).length + 1 +
-      (2 * s.encCount + 1 + (encPKETable s.table).length))))) := by
+      (2 * s.encCount + 1 + (encFirstWriteTable s.table).length))))) := by
   simp only [encCorePKEState_apply, length_encProd, encUnary_apply, List.length_replicate]
 
 /-! ### Pre-sampled key hybrid oracle and exact alignment with `hybridOracle` -/

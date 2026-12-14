@@ -372,7 +372,7 @@ example (d n : ℕ) (fq : WordFSQuery) (vp : WordVOLEITHProof)
       (encSilentOption (encSilentOption encNat)))) (sv.sid, sv.ctx, sv.debit, sv.decision) ∧
     encCorePKEState cs = encProd encBool (encProd (encSilentOption encPKEPending0)
       (encProd (encSilentOption encPKEReady0) (encProd (encSilentOption (encProd encBits encBits))
-        (encProd (encSilentOption pkeInputPort.reply) (encProd encUnary encPKETable)))))
+        (encProd (encSilentOption pkeInputPort.reply) (encProd encUnary encFirstWriteTable)))))
       (cs.keyInstalled, cs.pending0, cs.ready0, cs.pending1, cs.ready1, cs.encCount, cs.table) ∧
     encTraceStep ts = encProd encBool (encProd encBits encBits) (ts.coin, ts.hashKey, ts.ots) ∧
     encTcrSavedState st = encProd encBool (encProd (encProd encBits encBits) (encProd encBool

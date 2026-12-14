@@ -156,10 +156,11 @@ structure AERedState : Type where
 
 /-! ### Private polytime, state-encoding, and growth helpers -/
 
-attribute [local fun_prop] computable_lookup_bits computable_insertTableIfAbsent
+attribute [local fun_prop] computable_lookup_bits computableInPolyTime_insertTableIfAbsent
 
 private enc_structure encAERedState : AERedState where
-  pending0 : (encSilentOption encBits), ready1 : (encSilentOption encBits), table : encAETable
+  pending0 : (encSilentOption encBits), ready1 : (encSilentOption encBits),
+  table : encFirstWriteTable
 
 @[local fun_prop] private theorem fp_decodeFixedLenOpt :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeFixedLenOpt p.1 p.2)

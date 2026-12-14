@@ -74,11 +74,12 @@ theorem coreBound_of_encCore (s : CorePKEState) :
     have h2 : m.length ≤ (encSilentOption (encProd encBits encBits) s.pending1).length := by
       rw [hp]; enc_len
     omega
-  · exact (length_snd_le_encPKETable he).trans (by omega)
+  · exact (length_snd_le_encFirstWriteTable he).trans (by omega)
 
 private theorem length_encCore_growth {s s' : CorePKEState} {inCap outCap encCap : ℕ}
     (hs' : CoreBound inCap outCap s') (hcnt : s'.encCount ≤ s.encCount + 1)
-    (htbl : (encPKETable s'.table).length ≤ (encPKETable s.table).length + encCap) :
+    (htbl : (encFirstWriteTable s'.table).length ≤
+      (encFirstWriteTable s.table).length + encCap) :
     (encCorePKEState s').length ≤ (encCorePKEState s).length +
       (8 * inCap + 4 * outCap + encCap + 30) := by
   have h1 := length_encCorePKEState s; have h2 := length_encCorePKEState s'
@@ -114,14 +115,6 @@ private theorem length_encOption_ready0_pl (m? : Option (List Bool)) :
 private theorem length_encOption_reply_ct (c : List Bool) :
     (encSilentOption pkeInputPort.reply (some (.ciphertext c))).length = c.length + 3 := by
   change (true :: true :: false :: c).length = _; simp
-
-private theorem length_encPKETable_insert (tbl : List (List Bool × List Bool))
-    (c m : List Bool) :
-    (encPKETable (insertTableIfAbsent tbl c m)).length ≤
-      (encPKETable tbl).length + (4 * c.length + 2 * m.length + 5) := by
-  unfold insertTableIfAbsent; split_ifs
-  · omega
-  · enc_len [encPKETable]
 
 private theorem coreBound_setReady0 {inC outC : ℕ} {s : CorePKEState} (hs : CoreBound inC outC s)
     (r0' : PKEReady0) (ki' : Bool)
@@ -255,9 +248,9 @@ theorem coreBound_coreInject {inC outC : ℕ} {s : CorePKEState} (hs : CoreBound
                   · exact hm
                   · exact hs.tbl_val e ht
               r1_len := by dsimp only [s', coreInject]; rw [length_encOption_reply_ct]; exact hcl }
-  have htblLen : (encPKETable s'.table).length ≤
-      (encPKETable s.table).length + (4 * outC + 2 * inC + 5) :=
-    (length_encPKETable_insert s.table c m).trans (by omega)
+  have htblLen : (encFirstWriteTable s'.table).length ≤
+      (encFirstWriteTable s.table).length + (4 * outC + 2 * inC + 5) :=
+    (length_encFirstWriteTable_insertTableIfAbsent_le s.table c m).trans (by omega)
   exact ⟨hs', (length_encCore_growth hs' le_rfl htblLen).trans (by omega)⟩
 
 private theorem coreDeliver1_bound {E : WordPKEScheme} {κ inC outC : ℕ} {pk : List Bool}
