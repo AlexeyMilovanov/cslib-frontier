@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 import CslibFrontier.Algorithms.WordRAM.Kruskal
 
 meta import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
@@ -224,7 +223,7 @@ example :
   have hk : kruskalEdges diamondEdges = [⟨0, 1, 1⟩, ⟨2, 3, 2⟩, ⟨0, 2, 3⟩] := by
     rw [kruskalEdges, hsort]
     rfl
-  obtain ⟨steps, hex, hst, _⟩ := kruskalProgram_spec (w := 8) diamondEdges (by decide)
+  obtain ⟨steps, hex, hst, _⟩ := kruskalProgram_spec (w := 8) diamondEdges (by decide) (by decide)
   rw [hk] at hex
   refine ⟨hk, ?_, kruskalEdges_isMinSpanningTree hconn, ?_, ⟨steps, hex, hst⟩⟩
   · rw [hk]
@@ -314,8 +313,12 @@ example :
   have hcard : k4Graph.edgeFinset.card = 6 := by
     rw [← length_graphEdges k4Graph k4Weight]
     rfl
+  have hk4Fit : ∀ z ∈ k4Graph.edgeFinset, Fits 8 (k4Weight z) := by
+    intro z _
+    revert z
+    decide
   obtain ⟨steps, hex, hst, _⟩ :=
-    kruskalProgram_graphEdges_spec (w := 8) k4Graph k4Weight (by rw [hcard]; decide)
+    kruskalProgram_graphEdges_spec (w := 8) k4Graph k4Weight (by rw [hcard]; decide) hk4Fit
   rw [hk] at hex
   rw [hcard] at hst
   refine ⟨rfl, hk, (kruskalGraph_isTree hconn k4Weight).1,

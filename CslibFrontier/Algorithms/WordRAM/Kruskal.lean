@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 
 import CslibFrontier.Algorithms.WordRAM.MergeSort
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
@@ -49,9 +48,9 @@ standard Word-RAM input layout `State.init (encode es)` (`[n, m, u₀, v₀, w�
 Consequently `kruskalProgram` outputs `encodeEdges (kruskalEdges es)` via
 `Cslib.WordRAM.ExecutesList` within
 `52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 38` instructions
-at any word width `w` satisfying `Fits w (9 * m + 2 * n + 4)` (note that `InputFits w (encode es)`
-for `Data.Bounded w` / `Runs.bounded_init` additionally requires `∀ e ∈ es, Fits w e.weight`, as
-witnessed by `inputFits_encode`), so the pure spanning-forest, minimum-spanning-tree, and
+at any word width `w` satisfying `Fits w (9 * m + 2 * n + 4)` and `∀ e ∈ es, Fits w e.weight`
+(which together ensure `InputFits w (encode es)` via `inputFits_encode` and hence word-bounded
+execution via `Runs.bounded_init`), so the pure spanning-forest, minimum-spanning-tree, and
 `SimpleGraph` theorems of `CslibFrontier.Algorithms.Lean.Kruskal.Basic` and
 `CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph` apply to its output.
 
@@ -71,8 +70,8 @@ witnessed by `inputFits_encode`), so the pure spanning-forest, minimum-spanning-
   `n`.
 * `Cslib.Algorithms.WordRAM.Kruskal.inputFits_encode`: sufficient word-width condition for
   `InputFits w (encode es)`.
-* `Cslib.Algorithms.WordRAM.Kruskal.kruskalCode_exec`: structured specification, including
-  preservation of the input words.
+* `Cslib.Algorithms.WordRAM.Kruskal.kruskalCode_exec`: structured specification, certifying
+  `yF.Bounded w` (`Data.Bounded w`) and preservation of the input words.
 * `Cslib.Algorithms.WordRAM.Kruskal.kruskalProgram_spec`: Word-RAM `ExecutesList` specification and
   `O(m log m + m α(m, n) + n)` instruction bound computing `encodeEdges (kruskalEdges es)`, a
   minimum-weight spanning forest.
@@ -694,23 +693,27 @@ private theorem kruskalScan_exec {w n : ℕ}
 
 /-! ## End-to-End `kruskalProgram_spec` and `SimpleGraph` Specialization -/
 
-/-- Structured `ExecWithin` specification of `kruskalCode`: halts within
-`52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 37` instructions,
-preserves the input words `Block.HoldsList 1 (encode es) yF.mem`, and writes
-`encodeEdges (kruskalEdges es)` as a length-prefixed list at `yF.regs Reg.out`. -/
+/-- Structured `ExecWithin` specification of `kruskalCode`: at any word width `w` satisfying
+`Fits w (9 * m + 2 * n + 4)` and `∀ e ∈ es, Fits w e.weight`, halts within
+`52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 37` instructions
+in a `w`-bounded state `yF`, preserves the input words `Block.HoldsList 1 (encode es) yF.mem`, and
+writes `encodeEdges (kruskalEdges es)` as a length-prefixed list at `yF.regs Reg.out`. -/
 theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
-    (hfit : Fits w (9 * es.length + 2 * n + 4)) :
+    (hfit : Fits w (9 * es.length + 2 * n + 4))
+    (hweights : ∀ e ∈ es, Fits w e.weight) :
     ∃ yF : Data 26,
       ExecWithin w kruskalCode (Data.init (encode es)) yF
         (52 * es.length * Nat.clog 2 es.length +
           75 * es.length * Nat.inverseAckermannTwo es.length n +
           90 * es.length + 5 * n + 37) ∧
+      yF.Bounded w ∧
       Block.HoldsList 1 (encode es) yF.mem ∧
       yF.regs Reg.out = 4 + 6 * es.length + 2 * n ∧
       outputList yF.mem (yF.regs Reg.out) = encodeEdges (kruskalEdges es) := by
   have hinit : Block.HoldsList 1 (encode es) (Data.init (encode es) : Data 26).mem :=
     (outputList_eq_iff.mp (outputList_init (encode es))).2
-  refine WP.exists_execWithin ?_
+  refine WP.exists_execWithin
+    (WP.bounded (Data.Bounded.init (inputFits_encode es hfit hweights)) ?_)
   unfold kruskalCode
   wram_call (kruskalSetup_exec es hfit) framed with v₁ m₁ ⟨hm₁, hregs₁⟩
   have hes₁ : HoldsEdges 3 es m₁ := hm₁ ▸ holdsEdges_init es
@@ -741,30 +744,32 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
       (hperm_mem.frame fun a _ _ => by mem_frame)
       (by simpa only [Data.havoc_mem] using huf_init)) framed
     with vF mF ⟨hmodF, houtF⟩
-  refine ⟨by simp only [List.length_map]; omega, ?_, by regs_frame, houtF⟩
+  intro hbound
+  refine ⟨by simp only [List.length_map]; omega, hbound, ?_, by regs_frame, houtF⟩
   have hlen := length_encode es
   exact hinit.frame fun a _ _ => by mem_frame
 
 /-- **`O(m log m + m α(m, n) + n)` Word-RAM Kruskal Minimum Spanning Forest Theorem**
 ([Kruskal1956]; [CLRS2009], Section 23.2, `MST-KRUSKAL`; [Tarjan1975]): on any weighted undirected
 multigraph `es : List (WeightedEdge n ℕ)` (`m = es.length`) encoded in `State.init (encode es)` at
-word width `w` satisfying `Fits w (9 * m + 2 * n + 4)` (with `∀ e ∈ es, Fits w e.weight`
-additionally needed for `InputFits w (encode es)` / `Data.Bounded w` via `inputFits_encode`),
-`kruskalProgram` halts within
+word width `w` satisfying `Fits w (9 * m + 2 * n + 4)` and `∀ e ∈ es, Fits w e.weight` (which
+together imply `InputFits w (encode es)` via `inputFits_encode`, ensuring `Data.Bounded w`
+throughout the run via `Runs.bounded_init`), `kruskalProgram` halts within
 `52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 38` instructions
 and outputs `encodeEdges (kruskalEdges es)` via `ExecutesList`, where `kruskalEdges es` is a
 minimum-weight spanning forest of `es` (`kruskalEdges_isMinSpanningForest`), a minimum spanning
 tree when `(edgePartition es).numComponents = 1` (`kruskalEdges_isMinSpanningTree`), and
 `encodeEdges` is injective (`encodeEdges_injective`). -/
 theorem kruskalProgram_spec {w n : ℕ} (es : List (WeightedEdge n ℕ))
-    (hfit : Fits w (9 * es.length + 2 * n + 4)) :
+    (hfit : Fits w (9 * es.length + 2 * n + 4))
+    (hweights : ∀ e ∈ es, Fits w e.weight) :
     ∃ steps : ℕ,
       ExecutesList w kruskalProgram (.init (encode es)) (encodeEdges (kruskalEdges es)) steps ∧
       steps ≤ 52 * es.length * Nat.clog 2 es.length +
         75 * es.length * Nat.inverseAckermannTwo es.length n +
         90 * es.length + 5 * n + 38 ∧
       IsMinSpanningForest es (kruskalEdges es) := by
-  obtain ⟨yF, ⟨t_exact, ht_le, hex_code⟩, _, hyFop, houtF⟩ := kruskalCode_exec es hfit
+  obtain ⟨yF, ⟨t_exact, ht_le, hex_code⟩, _, _, hyFop, houtF⟩ := kruskalCode_exec es hfit hweights
   have hlen_le : (kruskalEdges es).length ≤ es.length :=
     (kruskalScan_sublist _ _).length_le.trans (sortEdges_length es).le
   have hfit_out : Fits w (yF.regs Reg.out + (outputList yF.mem (yF.regs Reg.out)).length) := by
@@ -778,14 +783,15 @@ theorem kruskalProgram_spec {w n : ℕ} (es : List (WeightedEdge n ℕ))
 /-- **`SimpleGraph (Fin n)` Specialization of Word-RAM Kruskal**: on the pre-encoded canonical
 `|E|`-edge list `encode (graphEdges G wt)` (`|E| = G.edgeFinset.card`) of `G : SimpleGraph (Fin n)`
 weighted by `wt : Sym2 (Fin n) → ℕ`, at word width `w` satisfying `Fits w (9 * |E| + 2 * n + 4)`
-(with `∀ e ∈ graphEdges G wt, Fits w e.weight` additionally needed for `InputFits` /
-`Data.Bounded w` via `inputFits_encode`), `kruskalProgram` halts within
+and `∀ e ∈ G.edgeFinset, Fits w (wt e)` (ensuring `InputFits w (encode (graphEdges G wt))` via
+`inputFits_encode`), `kruskalProgram` halts within
 `52 * |E| * Nat.clog 2 |E| + 75 * |E| * Nat.inverseAckermannTwo |E| n + 90 * |E| + 5 * n + 38`
 instructions outputting `encodeEdges (kruskalGraph G wt)`, whose spanned simple graph is a minimum
 spanning tree of `G` when `G.Connected`. -/
 theorem kruskalProgram_graphEdges_spec {w n : ℕ}
     (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (wt : Sym2 (Fin n) → ℕ)
-    (hfit : Fits w (9 * G.edgeFinset.card + 2 * n + 4)) :
+    (hfit : Fits w (9 * G.edgeFinset.card + 2 * n + 4))
+    (hweights : ∀ e ∈ G.edgeFinset, Fits w (wt e)) :
     ∃ steps : ℕ,
       ExecutesList w kruskalProgram (.init (encode (graphEdges G wt)))
         (encodeEdges (kruskalGraph G wt)) steps ∧
@@ -793,7 +799,13 @@ theorem kruskalProgram_graphEdges_spec {w n : ℕ}
         75 * G.edgeFinset.card * Nat.inverseAckermannTwo G.edgeFinset.card n +
         90 * G.edgeFinset.card + 5 * n + 38 ∧
       (G.Connected → G.IsMST wt (toSimpleGraph (kruskalGraph G wt))) := by
-  obtain ⟨steps, hex, hst, _⟩ := kruskalProgram_spec (graphEdges G wt) (by rwa [length_graphEdges])
+  have hgw : ∀ e ∈ graphEdges G wt, Fits w e.weight := by
+    intro e he
+    obtain ⟨_, hadj, hwt⟩ := (mem_graphEdges G wt e).mp he
+    rw [hwt]
+    exact hweights s(e.u, e.v) (SimpleGraph.mem_edgeFinset.mpr hadj)
+  obtain ⟨steps, hex, hst, _⟩ :=
+    kruskalProgram_spec (graphEdges G wt) (by rwa [length_graphEdges]) hgw
   rw [length_graphEdges] at hst
   exact ⟨steps, hex, hst, fun hconn => kruskalGraph_isMST hconn wt⟩
 

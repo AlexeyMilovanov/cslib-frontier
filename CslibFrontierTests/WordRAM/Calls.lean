@@ -729,6 +729,9 @@ example : run 2 RecursiveFibonacci.program 100 (.init [2]) = none := by decide +
 -- An empty array returns its original header without entering the swap code.
 example : run 4 RecursiveReverse.program 21 (.init []) = some (0, 21) := by decide +kernel
 
+-- Admissible inputs (`InputFits 4` and `Fits 4 (length + 1)`) satisfy `executesList`.
+example := RecursiveReverse.executesList (w := 4) [3, 1, 4] (by decide) (by decide)
+
 end CslibFrontierTests.WordRAMProcedure
 
 end WordRAMProcedureSection

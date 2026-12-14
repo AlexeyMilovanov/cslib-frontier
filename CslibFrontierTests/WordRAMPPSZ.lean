@@ -158,6 +158,31 @@ example : ((evalRand 8 ampProgram (ampTime 3 39 70 5 2 ampInput.length) (.init a
   exact_mod_cast ampProgram_failure_le_exp_three (c := 5) ⟨fun _ => true, by decide⟩ (by decide)
     (by decide)
 
+-- Boundary case `n = 0` with `a > 0` (`s = 0, a = 10, b = 1, c = 1`, `w = 5`): exercises `+ a`
+-- where `a * n = 0`, `inputFits_input`, `ampProgram_spec`, and word-bounded execution via
+-- `runRand_bounded_init`.
+example :
+    InputFits 5
+      (0 :: 10 :: 1 :: 1 :: Cslib.Algorithms.WordRAM.Schoening.encode ([] : CNF (Fin 0))) :=
+  inputFits_input 0 10 1 1 ([] : CNF (Fin 0)) (w := 5) (by decide)
+
+example := ampProgram_spec 0 10 1 1 ([] : CNF (Fin 0)) (w := 5) (by decide)
+
+example (cfg : RandCfg 32)
+    (hcfg : cfg ∈ (runRand 5 ampProgram
+      (ampTime 0 10 1 1 0
+        (0 :: 10 :: 1 :: 1 :: Cslib.Algorithms.WordRAM.Schoening.encode ([] : CNF (Fin 0))).length)
+      (.running (.init (0 :: 10 :: 1 :: 1 ::
+        Cslib.Algorithms.WordRAM.Schoening.encode ([] : CNF (Fin 0)))))).support) :
+    cfg.Bounded 5 :=
+  runRand_bounded_init (inputFits_input 0 10 1 1 ([] : CNF (Fin 0)) (w := 5) (by decide)) hcfg
+
+-- Without `+ a`, `n = 0` would allow `a = 16` at `w = 4` even though `a` does not fit in 4 bits.
+example :
+    ¬InputFits 4
+      (0 :: 16 :: 1 :: 1 :: Cslib.Algorithms.WordRAM.Schoening.encode ([] : CNF (Fin 0))) := by
+  decide
+
 end Amplify
 
 end CslibFrontierTests.WordRAMPPSZ

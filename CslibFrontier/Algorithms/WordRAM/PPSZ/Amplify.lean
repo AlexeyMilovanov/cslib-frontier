@@ -40,9 +40,9 @@ round body of PPSZ (`Cslib.Algorithms.WordRAM.PPSZ.roundCore_isRoundCore`). The 
 oracle reads after the order array, `s` and `2 s` zero words, come before the counter.
 
 `Cslib.Algorithms.WordRAM.PPSZ.ampProgram_spec` proves, at every word size `w` with
-`L + 2 n + 2 s + a n + b + 2 c + ppszCounterLen a b n c + 3 < 2 ^ w`, where `L` is the input length
-and `ppszCounterLen a b n c = ⌈a n / b⌉ + 1 + (number of binary digits of c)` bounds the number of
-digits of `R`:
+`L + 2 n + 2 s + a n + a + b + 2 c + ppszCounterLen a b n c + 3 < 2 ^ w`, where `L` is the input
+length and `ppszCounterLen a b n c = ⌈a n / b⌉ + 1 + (number of binary digits of c)` bounds the
+number of digits of `R`:
 
 * the program halts on every path within `ampTime s a b c n L` instructions, which is
   `R (n (impliedTime s L + 25) + 12 L + 41)` plus a setup cost linear in the counter length;
@@ -68,6 +68,8 @@ The running time is `O((s + 1)² (n + L) ^ (2 s + 1) 2 ^ ((a / b) n) (c + 1))`
 
 * `Cslib.Algorithms.WordRAM.PPSZ.roundCore_isRoundCore`: the round body of PPSZ in the amplified
   loop.
+* `Cslib.Algorithms.WordRAM.PPSZ.inputFits_input`: sufficient word-size bound for
+  `InputFits w (s :: a :: b :: c :: encode φ)` (including at `n = 0`).
 * `Cslib.Algorithms.WordRAM.PPSZ.ampProgram_spec`: halting, time and `rand` bounds, no false
   positives, and the exact law of the output.
 * `Cslib.Algorithms.WordRAM.PPSZ.ampProgram_failure_le_exp`: on a satisfiable k-CNF the program
@@ -195,9 +197,38 @@ theorem ampSetupData_mem (s a b c : ℕ) (φ : CNF (Fin n)) (x : ℕ) :
       else (Data.init (s :: a :: b :: c :: encode φ) : Data 32).mem x := by
   simp only [ampSetupData, Data.write_mem, Data.set_mem, Function.update_apply]
 
+/-- Word-width admissibility for `s :: a :: b :: c :: encode φ`: whenever the setup word bound
+holds (including `+ a` when `n = 0`), the input length and every input word fit in `w` bits. -/
+theorem inputFits_input (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
+    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + a + b + c +
+      2)) :
+    InputFits w (s :: a :: b :: c :: encode φ) := by
+  refine ⟨by fits, fun x hx => ?_⟩
+  simp only [Schoening.encode, Schoening.encodeClauses, Schoening.encodeClause_eq, List.mem_cons,
+    List.mem_flatMap, List.mem_map] at hx
+  rcases hx with rfl | rfl | rfl | rfl | rfl | ⟨cl, hcl, rfl | ⟨l, _, rfl⟩⟩
+  · fits
+  · fits
+  · fits
+  · fits
+  · fits
+  · have hcl_le : cl.length ≤ (encodeClauses φ).length := by
+      have hsub : (Schoening.encodeClause cl).length ≤ (encodeClauses φ).length := by
+        rw [Schoening.encodeClauses, List.length_flatMap]
+        exact List.le_sum_of_mem (List.mem_map_of_mem hcl)
+      simp only [Schoening.length_encodeClause] at hsub
+      omega
+    have hL : (encodeClauses φ).length ≤ (s :: a :: b :: c :: encode φ).length := by
+      simp only [List.length_cons, length_encode]
+      omega
+    fits
+  · have := Schoening.litCode_lt l
+    fits
+
 /-- The setup establishes the frame of the rounds on the input `s :: a :: b :: c :: encode φ`. -/
 theorem ampSetup_exec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
-    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + b + 2)) :
+    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + a + b + c +
+      2)) :
     ExecWithin w ampSetup (Data.init (s :: a :: b :: c :: encode φ)) (ampSetupData s a b c φ) 25 ∧
       RoundFrame φ 6 ((s :: a :: b :: c :: encode φ).length + 1) (ampSetupData s a b c φ).mem
         (ampSetupData s a b c φ) := by
@@ -234,7 +265,7 @@ def ampTime (s a b c n L : ℕ) : ℕ :=
 
 /-- **The PPSZ algorithm on the randomized word RAM.** On the input `s :: a :: b :: c :: encode φ`
 of length `L`, at any word size `w` with
-`L + 2 n + 2 s + a n + b + 2 c + ppszCounterLen a b n c + 3 < 2 ^ w`, the program
+`L + 2 n + 2 s + a n + a + b + 2 c + ppszCounterLen a b n c + 3 < 2 ^ w`, the program
 
 * halts on every path within `ampTime s a b c n L` instructions;
 * makes at most `R (2 n)` `rand` calls, where `R = ppszRounds a b n c`;
@@ -243,7 +274,7 @@ of length `L`, at any word size `w` with
 * outputs `1` with exactly the law `repeatRoundWith (implied φ s) φ R` of up to `R` independent
   rounds of PPSZ with the bound `s`. -/
 theorem ampProgram_spec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
-    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + b + 2 * c +
+    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + a + b + 2 * c +
       ppszCounterLen a b n c + 3)) :
     RandHaltsWithin w ampProgram (.init (s :: a :: b :: c :: encode φ))
       (ampTime s a b c n (s :: a :: b :: c :: encode φ).length) ∧
@@ -340,7 +371,7 @@ with probability at least `2 ^ (-(a / b) n)`, the program fails with probability
 `e ^ (-c)`. -/
 theorem ampProgram_failure_le_exp_of_le {s a b c : ℕ} (hb : 0 < b) {φ : CNF (Fin n)}
     (hq : (2 : ℝ) ^ (-((a : ℝ) / b * n)) ≤ roundSuccessProbWith (implied φ s) φ) {w : ℕ}
-    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + b + 2 * c +
+    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + a + b + 2 * c +
       ppszCounterLen a b n c + 3)) :
     ((evalRand w ampProgram (ampTime s a b c n (s :: a :: b :: c :: encode φ).length)
       (.init (s :: a :: b :: c :: encode φ))).map RandCfg.accepts false).toReal ≤
@@ -355,7 +386,7 @@ formula whose clauses have at most `k ≥ 3` literals, with `s ≥ ∑ i < h, (k
 theorem ampProgram_failure_le_exp {k h s a b c : ℕ} (hk : 3 ≤ k) (hb : 0 < b)
     {φ : CNF (Fin n)} (hφ : φ.Satisfiable) (hlen : ∀ cl ∈ φ, cl.length ≤ k)
     (hs : ∑ i ∈ Finset.range h, (k - 1) ^ i ≤ s) (hab : 1 - qbar k h ≤ (a : ℝ) / b) {w : ℕ}
-    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + b + 2 * c +
+    (hw : Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + a + b + 2 * c +
       ppszCounterLen a b n c + 3)) :
     ((evalRand w ampProgram (ampTime s a b c n (s :: a :: b :: c :: encode φ).length)
       (.init (s :: a :: b :: c :: encode φ))).map RandCfg.accepts false).toReal ≤
@@ -373,7 +404,7 @@ with probability at most `e ^ (-c)`, in time `O((n + L) ^ (2 s + 1) 2 ^ ((a / b)
 theorem ampProgram_failure_le_exp_limit {k : ℕ} (hk : 3 ≤ k) {ε : ℝ} (hε : 0 < ε) :
     ∃ s : ℕ, ∀ {a b c : ℕ}, 0 < b → 1 - mu k / ((k : ℝ) - 1) + ε ≤ (a : ℝ) / b →
       ∀ {n : ℕ} {φ : CNF (Fin n)}, φ.Satisfiable → (∀ cl ∈ φ, cl.length ≤ k) → ∀ {w : ℕ},
-        Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + b + 2 * c +
+        Fits w ((s :: a :: b :: c :: encode φ).length + 2 * n + 2 * s + a * n + a + b + 2 * c +
           ppszCounterLen a b n c + 3) →
         ((evalRand w ampProgram (ampTime s a b c n (s :: a :: b :: c :: encode φ).length)
           (.init (s :: a :: b :: c :: encode φ))).map RandCfg.accepts false).toReal ≤
@@ -388,8 +419,8 @@ exponent, which is `1 - qbar 3 2`, the program fails on a satisfiable 3-CNF with
 most `e ^ (-c)`. It runs `2 ^ ⌈39 n / 70⌉ c` rounds, about `1.471 ^ n c`. -/
 theorem ampProgram_failure_le_exp_three {c : ℕ} {φ : CNF (Fin n)} (hφ : φ.Satisfiable)
     (hlen : ∀ cl ∈ φ, cl.length ≤ 3) {w : ℕ}
-    (hw : Fits w ((3 :: 39 :: 70 :: c :: encode φ).length + 2 * n + 2 * 3 + 39 * n + 70 + 2 * c +
-      ppszCounterLen 39 70 n c + 3)) :
+    (hw : Fits w ((3 :: 39 :: 70 :: c :: encode φ).length + 2 * n + 2 * 3 + 39 * n + 39 + 70 +
+      2 * c + ppszCounterLen 39 70 n c + 3)) :
     ((evalRand w ampProgram (ampTime 3 39 70 c n (3 :: 39 :: 70 :: c :: encode φ).length)
       (.init (3 :: 39 :: 70 :: c :: encode φ))).map RandCfg.accepts false).toReal ≤
       Real.exp (-c) :=

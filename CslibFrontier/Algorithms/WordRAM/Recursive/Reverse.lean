@@ -28,7 +28,7 @@ outside the interval. A tail call does not suspend a frame.
 
 * `RecursiveReverse.eval` specifies the final value at every address and proves frame depth zero.
 * `RecursiveReverse.executesList` returns the reversed list in at most
-  `104 * (xs.length / 2) + 41` native instructions when the array endpoint fits.
+  `104 * (xs.length / 2) + 41` native instructions when the input and array endpoint fit.
 -/
 
 public section
@@ -96,9 +96,11 @@ address zero. Its stack starts just beyond the array. -/
   (Code.seq (ram[ o ← #1; l ← o; h ← *h; endAddr ← h + o ])
     (body.compile (Fin.castLEEmb (by decide : 0 ≤ 5)) rval)).program (zeroReg (r := 5))
 
-/-- The compiled tail recursion reverses every admissible input in at most
-`104 * (xs.length / 2) + 41` instructions, including initialization and the final halt. -/
-theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) :
+/-- The compiled tail recursion reverses every admissible input (`InputFits w xs`) with room for
+the stack base (`Fits w (xs.length + 1)`) in at most `104 * (xs.length / 2) + 41` instructions,
+including initialization and the final halt. -/
+theorem executesList {w : ℕ} (xs : List ℕ) (hfit : InputFits w xs)
+    (hroom : Fits w (xs.length + 1)) :
     ∃ steps ≤ 104 * (xs.length / 2) + 41, ExecutesList w program (.init xs) xs.reverse steps := by
   let a : Data 13 := .init xs
   let u := (((a.set (userReg one) 1).set (userReg lo) 1).set (userReg hi) xs.length).set
@@ -114,7 +116,7 @@ theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) 
   have hb : (u.comap userReg).regs hi = xs.length := by simp +decide [u, Data.comap]
   have ho : (u.comap userReg).regs one = 1 := by simp +decide [u, Data.comap]
   obtain ⟨y, t, he, cost, rev⟩ := eval (w := w) (base := u.regs (userReg rval))
-    (u.comap userReg) ha hb ho (by lia) (by fits)
+    (u.comap userReg) ha hb ho (by lia) hfit.1
   have hone : Fits w 1 := hroom.of_le (by lia)
   obtain ⟨z, ⟨m, hm, run⟩, ready⟩ := he.execWithin rval hone
     (show Fits w body.blocks.length from hone) (by simpa [hbase] using hroom)
@@ -139,6 +141,6 @@ theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) 
   · rw [← output]
     apply (init.seq run).executesList
     rw [output, ready.zero_eq, List.length_reverse, Nat.zero_add]
-    fits
+    exact hfit.1
 
 end Cslib.Algorithms.WordRAM.RecursiveReverse
