@@ -1529,6 +1529,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 public import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
 public import CslibFrontier.Computability.Communication.InnerProductRank
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Basic
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SelectorAdmission
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable.Concrete
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.MooreAndLinearized
@@ -2435,6 +2436,7 @@ public import CslibFrontier.Computability.Languages.Trace.LexNormalForm
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Session
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.Katona
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshAdmission
 public import CslibFrontier.Crypto.Primitives.PRF.HashThenPRF
 public import CslibFrontier.Computability.SymbolicDynamics.BlockLanguage
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CompileReachability
