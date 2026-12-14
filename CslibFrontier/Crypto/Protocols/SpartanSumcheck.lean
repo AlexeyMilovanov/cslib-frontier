@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Basic.Real.Basic
 
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Ring
@@ -83,13 +82,17 @@ soundness bound `(6 * s + 1 : ℝ) / Fintype.card F` (`spartanIOP_sound_le`).
 
 * `SpartanR1CS`, `matVec`, `SpartanR1CS.Sat`: hypercube-indexed R1CS instances and homogeneous
   satisfiability relation.
-* `tauSpec`, `sumcheckIterSpec`, `innerFoldSpec`, `pcsEvalSpec`, `spartanSpec`: round specifications
-  of the 5-stage Spartan IOP.
-* `spartanVerifier`, `spartanIOP`, `spartanRbrError`: witness-independent verifier, full 5-stage
-  Spartan IOP, and round-by-round soundness profile.
+* `tauSpec`, `sumcheckIterSpec`, `innerFoldSpec`, `spartanCoreSpec`, `SpartanInnerEnd`,
+  `spartanInnerMatrixCoeff`, `spartanCoreVerifier`, `spartanCore`, `spartanCoreRbrError`:
+  shared witness-independent 4-stage R1CS-to-Sumcheck core reduction.
+* `pcsEvalSpec`, `spartanSpec`, `spartanVerifier`, `spartanIOP`, `spartanRbrError`:
+  Stage-5 PCS opening, full 5-stage Spartan IOP, and round-by-round soundness profile.
 
 ## Main results
 
+* `spartanCore_verifier_eq`, `sum_spartanCoreRbrError`, `spartanCore_complete`,
+  `spartanCore_rbrSound`: witness independence, completeness, and round-by-round soundness of the
+  shared 4-stage R1CS-to-Sumcheck core reduction.
 * `spartanIOP_verifier_eq`, `spartanIOP_complete`, `spartanIOP_rbrSound`, `spartanIOP_sound`,
   `spartanIOP_sound_le`: end-to-end witness independence, exact completeness, and
   `(6 * s + 1) / |F|` soundness against an unsatisfying committed witness `Z`.
@@ -398,7 +401,9 @@ abbrev innerFoldSpec (F : Type) : Spec :=
 private abbrev InnerStart (F : Type) (s : ℕ) : Type :=
   Σ _ : (Fin s → F) × (Fin 3 → F), Sumcheck.Claim F 0
 
-private abbrev InnerEnd (F : Type) (s : ℕ) : Type :=
+/-- Output statement of the 4-stage Spartan R1CS-to-Sumcheck core: outer evaluation point `r_x`,
+inner linear-combination weights `r : Fin 3 → F`, and inner sumcheck evaluation claim at `r_y`. -/
+abbrev SpartanInnerEnd (F : Type) (s : ℕ) : Type :=
   Σ _ : (Fin s → F) × (Fin 3 → F), Sumcheck.Claim F s
 
 private def innerStartLang (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
@@ -407,7 +412,7 @@ private def innerStartLang (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F)
     x.2 ∈ language (Sumcheck.rel (spartanInnerPoly inst Z rx (r 0) (r 1) (r 2)) 0)}
 
 private def innerEndLang (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
-    Set (InnerEnd F s) :=
+    Set (SpartanInnerEnd F s) :=
   {x | let (rx, r) := x.1
     x.2 ∈ language (Sumcheck.rel (spartanInnerPoly inst Z rx (r 0) (r 1) (r 2)) s)}
 
@@ -514,14 +519,134 @@ private theorem innerFoldStep_rbrSound (inst : SpartanR1CS F s) (Z : (Fin s → 
 private noncomputable def innerSumcheckStage (inst : SpartanR1CS F s)
     (Z : (Fin s → Bool) → F) :
     Reduction OracleSpec.empty OracleSpec.empty (sumcheckIterSpec F s)
-      (InnerStart F s) Unit (InnerEnd F s) Unit :=
+      (InnerStart F s) Unit (SpartanInnerEnd F s) Unit :=
   Sumcheck.bundleRounds 2
     (fun θ : (Fin s → F) × (Fin 3 → F) => spartanInnerPoly inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2)) s
 
 private noncomputable def innerSumcheckVerifier (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (s : ℕ) :
-    Verifier OracleSpec.empty (sumcheckIterSpec F s) (InnerStart F s) (InnerEnd F s) :=
+    Verifier OracleSpec.empty (sumcheckIterSpec F s) (InnerStart F s) (SpartanInnerEnd F s) :=
   Sumcheck.bundleVerifier F ((Fin s → F) × (Fin 3 → F)) 2 s
+
+/-! #### Shared 4-Stage R1CS-to-Sumcheck Core Reduction -/
+
+/-- Round specification of the shared 4-stage Spartan R1CS-to-Sumcheck core reduction
+(outer `τ`-sampling, degree-3 outer sumcheck, inner linear fold, degree-2 inner sumcheck). -/
+abbrev spartanCoreSpec (F : Type) [Semiring F] (s : ℕ) : Spec :=
+  (tauSpec F s ++ sumcheckIterSpec F s) ++ (innerFoldSpec F ++ sumcheckIterSpec F s)
+
+/-- Linearly combined bivariate matrix multilinear coefficient
+`r 0 * Ã(rx, ry) + r 1 * B̃(rx, ry) + r 2 * C̃(rx, ry)`. -/
+@[expose] noncomputable def spartanInnerMatrixCoeff (inst : SpartanR1CS F s)
+    (rx : Fin s → F) (r : Fin 3 → F) (ry : Fin s → F) : F :=
+  r 0 * eval ry (multilinearExtension fun y =>
+      eval rx (multilinearExtension fun x => inst.A x y)) +
+  r 1 * eval ry (multilinearExtension fun y =>
+      eval rx (multilinearExtension fun x => inst.B x y)) +
+  r 2 * eval ry (multilinearExtension fun y =>
+      eval rx (multilinearExtension fun x => inst.C x y))
+
+omit [Fintype F] [DecidableEq F] in
+private lemma eval_spartanInnerPoly_eq (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F)
+    (rx : Fin s → F) (r : Fin 3 → F) (ry : Fin s → F) :
+    eval ry (spartanInnerPoly inst Z rx (r 0) (r 1) (r 2)) =
+      spartanInnerMatrixCoeff inst rx r ry * eval ry (multilinearExtension Z) := by
+  simp only [spartanInnerPoly, spartanInnerMatrixCoeff, matPartialMLE, map_mul, map_add, eval_C]
+
+omit [Fintype F] [DecidableEq F] in
+private lemma mem_innerEndLang_iff (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F)
+    (x : SpartanInnerEnd F s) :
+    x ∈ innerEndLang inst Z ↔
+      let ⟨⟨rx, r⟩, claim⟩ := x
+      spartanInnerMatrixCoeff inst rx r claim.challenges *
+        eval claim.challenges (multilinearExtension Z) = claim.value := by
+  rcases x with ⟨⟨rx, r⟩, claim⟩
+  simp only [innerEndLang, Set.mem_ofPred_eq, language, Sumcheck.rel, Sumcheck.partialSum_self,
+    eval_spartanInnerPoly_eq, exists_const]
+
+/-- Instance- and witness-independent verifier for the shared 4-stage Spartan core reduction. -/
+noncomputable def spartanCoreVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F] (s : ℕ) :
+    Verifier OracleSpec.empty (spartanCoreSpec F s) Unit (SpartanInnerEnd F s) :=
+  ((tauStep F s).verifier.append (outerSumcheckVerifier F s)).append
+    ((innerFoldVerifier F s).append (innerSumcheckVerifier F s))
+
+/-- Shared 4-stage R1CS-to-Sumcheck reduction from `inst.Sat Z` to an inner multilinear evaluation
+claim `spartanInnerMatrixCoeff inst rx r ry * Z̃(ry) = claim.value`. -/
+noncomputable def spartanCore (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
+    Reduction OracleSpec.empty OracleSpec.empty (spartanCoreSpec F s)
+      Unit Unit (SpartanInnerEnd F s) Unit :=
+  ((tauStep F s).append (outerSumcheckStage inst Z)).append
+    ((innerFoldStep inst Z).append (innerSumcheckStage inst Z))
+
+/-- The verifier of `spartanCore inst Z` is identically `spartanCoreVerifier F s`, independent of
+both `inst` and `Z`. -/
+theorem spartanCore_verifier_eq (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
+    (spartanCore inst Z).verifier = spartanCoreVerifier F s := by
+  simp only [spartanCore, spartanCoreVerifier, Reduction.append, outerSumcheckStage,
+    outerSumcheckVerifier, innerFoldStep, innerSumcheckStage, innerSumcheckVerifier,
+    Sumcheck.bundleRounds_verifier]
+
+/-- Per-challenge round-by-round soundness error profile of `spartanCore`. -/
+@[expose] noncomputable def spartanCoreRbrError (F : Type) [Field F] [Fintype F] (s : ℕ) :
+    PerChallenge (fun _ => ℝ≥0∞) (spartanCoreSpec F s) :=
+  PerChallenge.append _ _
+    (PerChallenge.append _ _
+      ((s : ℝ≥0∞) / Fintype.card F, ())
+      (PerChallenge.iterate (fun _ => ((3 : ℝ≥0∞) / Fintype.card F, ())) s))
+    (PerChallenge.append _ _
+      (1 / (Fintype.card F : ℝ≥0∞), ())
+      (PerChallenge.iterate (fun _ => ((2 : ℝ≥0∞) / Fintype.card F, ())) s))
+
+omit [DecidableEq F] in
+/-- Total per-challenge soundness error of `spartanCore`: `(6 * s + 1) / |F|`. -/
+theorem sum_spartanCoreRbrError :
+    PerChallenge.sum (spartanCoreSpec F s) (spartanCoreRbrError F s) =
+      ((6 * s + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  simp only [spartanCoreRbrError, PerChallenge.sum_append, PerChallenge.sum_iterate,
+    PerChallenge.sum, add_zero, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, div_eq_mul_inv]
+  ring
+
+/-- Perfect completeness of the shared 4-stage R1CS-to-Sumcheck reduction `spartanCore`. -/
+theorem spartanCore_complete (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
+    (spartanCore inst Z).Complete World.plain (fun _ _ => inst.Sat Z)
+      (fun x _ => let ⟨⟨rx, r⟩, claim⟩ := x
+        spartanInnerMatrixCoeff inst rx r claim.challenges *
+          eval claim.challenges (multilinearExtension Z) = claim.value) 0 := by
+  have h2 := Sumcheck.bundleRounds_complete 3 (le_rfl (a := s)) (spartanOuterPoly inst Z)
+    (degreeOf_spartanOuterPoly_le inst Z)
+  have h4 := Sumcheck.bundleRounds_complete 2 (le_rfl (a := s))
+    (fun θ : (Fin s → F) × (Fin 3 → F) => spartanInnerPoly inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2))
+    fun θ => degreeOf_spartanInnerPoly_le inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2)
+  have hAll : (spartanCore inst Z).Complete World.plain (fun _ _ => inst.Sat Z)
+      (fun x _ => x ∈ innerEndLang inst Z) 0 := by
+    unfold spartanCore outerSumcheckStage innerSumcheckStage
+    simpa only [innerEndLang, Set.mem_ofPred_eq, add_zero] using
+      ((tauStep_complete inst Z).append h2).append ((innerFoldStep_complete inst Z).append h4)
+  simpa only [mem_innerEndLang_iff] using hAll
+
+/-- Round-by-round soundness of `spartanCoreVerifier F s` for any R1CS instance `inst` and
+assignment `Z`. -/
+theorem spartanCore_rbrSound (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
+    (spartanCoreVerifier F s).RbrSound {_u : Unit | inst.Sat Z}
+      {x | let ⟨⟨rx, r⟩, claim⟩ := x
+        spartanInnerMatrixCoeff inst rx r claim.challenges *
+          eval claim.challenges (multilinearExtension Z) = claim.value}
+      (spartanCoreRbrError F s) := by
+  have h2 := Sumcheck.bundleRounds_rbrSound 3 (le_rfl (a := s)) (spartanOuterPoly inst Z)
+    (degreeOf_spartanOuterPoly_le inst Z)
+  have h4 := Sumcheck.bundleRounds_rbrSound 2 (le_rfl (a := s))
+    (fun θ : (Fin s → F) × (Fin 3 → F) => spartanInnerPoly inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2))
+    fun θ => degreeOf_spartanInnerPoly_le inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2)
+  have hAll : (spartanCoreVerifier F s).RbrSound {_u : Unit | inst.Sat Z}
+      (innerEndLang inst Z) (spartanCoreRbrError F s) := by
+    rw [← spartanCore_verifier_eq inst Z]
+    exact ((tauStep_rbrSound inst Z).append h2).append ((innerFoldStep_rbrSound inst Z).append h4)
+  have hlang : innerEndLang inst Z = {x | let ⟨⟨rx, r⟩, claim⟩ := x
+      spartanInnerMatrixCoeff inst rx r claim.challenges *
+        eval claim.challenges (multilinearExtension Z) = claim.value} :=
+    Set.ext (mem_innerEndLang_iff inst Z)
+  rwa [← hlang]
 
 /-! #### Stage 5: Single `PolyCommitScheme` evaluation of `Z̃(r_y)` -/
 
@@ -531,16 +656,10 @@ abbrev pcsEvalSpec (F Proof : Type) : Spec :=
   [.prover (PolyCommitScheme.Opening F Proof)
     (OracleInterface.full (PolyCommitScheme.Opening F Proof))]
 
-private noncomputable def spartanInnerMatrixCoeff (inst : SpartanR1CS F s)
-    (rx : Fin s → F) (r : Fin 3 → F) (ry : Fin s → F) : F :=
-  r 0 * eval ry (matPartialMLE inst.A rx) +
-  r 1 * eval ry (matPartialMLE inst.B rx) +
-  r 2 * eval ry (matPartialMLE inst.C rx)
-
 private noncomputable def pcsEvalVerifier
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     (inst : SpartanR1CS F s) (cZ : Commit) :
-    Verifier OracleSpec.empty (pcsEvalSpec F Proof) (InnerEnd F s) Unit where
+    Verifier OracleSpec.empty (pcsEvalSpec F Proof) (SpartanInnerEnd F s) Unit where
   samplers := ()
   decide := fun ⟨⟨rx, r⟩, claim⟩ _ => do
     let op ← OracleComp.query (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsEvalSpec F Proof))
@@ -554,19 +673,12 @@ private noncomputable def pcsEvalStep
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) (rand : Rand) :
     Reduction OracleSpec.empty OracleSpec.empty (pcsEvalSpec F Proof)
-      (InnerEnd F s) Unit Unit Unit where
+      (SpartanInnerEnd F s) Unit Unit Unit where
   prover x _ :=
     pure (show ProbOracleComp OracleSpec.empty
         (PolyCommitScheme.Opening F Proof × (Unit × Unit)) from
       pure (PCS.openEval (multilinearExtension Z) rand x.2.challenges, ((), ())))
   verifier := pcsEvalVerifier PCS inst (PCS.commit (multilinearExtension Z) rand)
-
-omit [Fintype F] [DecidableEq F] in
-private lemma eval_spartanInnerPoly_eq (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F)
-    (rx : Fin s → F) (r : Fin 3 → F) (ry : Fin s → F) :
-    eval ry (spartanInnerPoly inst Z rx (r 0) (r 1) (r 2)) =
-      spartanInnerMatrixCoeff inst rx r ry * eval ry (multilinearExtension Z) := by
-  simp only [spartanInnerPoly, spartanInnerMatrixCoeff, map_mul, map_add, eval_C]
 
 omit [Fintype F] in
 private theorem pcsEvalStep_complete
@@ -576,10 +688,10 @@ private theorem pcsEvalStep_complete
     (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) (rand : Rand)
     (hValid : PCS.ValidPoly (multilinearExtension Z)) :
     (pcsEvalStep PCS inst Z rand).Complete World.plain
-      (fun x _ => x ∈ innerEndLang inst Z) Accept 0 := by
-  rintro ⟨⟨rx, r⟩, claim⟩ _ hx
-  obtain ⟨_, hrel⟩ := hx
-  rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_spartanInnerPoly_eq] at hrel
+      (fun x _ => let ⟨⟨rx, r⟩, claim⟩ := x
+        spartanInnerMatrixCoeff inst rx r claim.challenges *
+          eval claim.challenges (multilinearExtension Z) = claim.value) Accept 0 := by
+  rintro ⟨⟨rx, r⟩, claim⟩ _ hrel
   have hvis : PCS.verifyEval (PCS.commit (multilinearExtension Z) rand) claim.challenges
       (PCS.openEval (multilinearExtension Z) rand claim.challenges).value
       (PCS.openEval (multilinearExtension Z) rand claim.challenges).proof = true :=
@@ -606,9 +718,14 @@ private theorem pcsEvalStep_rbrSound
     (hComp : PCS.EvalComplete) (hBind : PCS.EvaluationBinding)
     (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) (rand : Rand)
     (hValid : PCS.ValidPoly (multilinearExtension Z)) :
-    (pcsEvalStep PCS inst Z rand).verifier.RbrSound (innerEndLang inst Z) Set.univ () := by
-  refine ⟨fun x _ => x ∈ innerEndLang inst Z, fun x hx h => hx h,
-    fun x => ⟨fun hS _ h => hS h, fun op hS ⟨_, _, hout⟩ => ?_⟩⟩
+    (pcsEvalStep PCS inst Z rand).verifier.RbrSound
+      {x | let ⟨⟨rx, r⟩, claim⟩ := x
+        spartanInnerMatrixCoeff inst rx r claim.challenges *
+          eval claim.challenges (multilinearExtension Z) = claim.value} Set.univ () := by
+  refine ⟨fun x _ => let ⟨⟨rx, r⟩, claim⟩ := x
+      spartanInnerMatrixCoeff inst rx r claim.challenges *
+        eval claim.challenges (multilinearExtension Z) = claim.value,
+    fun x hx h => hx h, fun x => ⟨fun hS _ h => hS h, fun op hS ⟨_, _, hout⟩ => ?_⟩⟩
   rcases x with ⟨⟨rx, r⟩, claim⟩
   change (if PCS.verifyEval (PCS.commit (multilinearExtension Z) rand) claim.challenges
         op.value op.proof = true ∧
@@ -619,38 +736,33 @@ private theorem pcsEvalStep_rbrSound
     (hBind.eq_eval_of_verifyEval hComp hValid rand claim.challenges hchk.1).trans
       (hEval (multilinearExtension Z) claim.challenges)
   apply hS
-  refine ⟨(), ?_⟩
-  rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_spartanInnerPoly_eq, ← hvEq, ← hchk.2]
+  dsimp only
+  rw [← hvEq, ← hchk.2]
 
 /-! #### End-to-End Composed Spartan IOP -/
 
 /-- Round specification of the complete 5-stage Spartan R1CS-to-Sumcheck Polynomial IOP. -/
 abbrev spartanSpec (F Proof : Type) [Semiring F] (s : ℕ) : Spec :=
-  (tauSpec F s ++ sumcheckIterSpec F s) ++
-    ((innerFoldSpec F ++ sumcheckIterSpec F s) ++ pcsEvalSpec F Proof)
+  spartanCoreSpec F s ++ pcsEvalSpec F Proof
 
-/-- **Witness-independent Spartan verifier** against a committed witness `cZ`: checks the
+/-- Witness-independent Spartan verifier against a committed witness `cZ`: checks the
 intermediate R1CS-to-Sumcheck IOP transcript from `PCS.commit (multilinearExtension Z) rand`
 without seeing `Z` or `rand` (omitting sparse `Spark` encoding and Fiat–Shamir compilation). -/
 noncomputable def spartanVerifier
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     (inst : SpartanR1CS F s) (cZ : Commit) :
     Verifier OracleSpec.empty (spartanSpec F Proof s) Unit Unit :=
-  ((tauStep F s).verifier.append (outerSumcheckVerifier F s)).append
-    (((innerFoldVerifier F s).append (innerSumcheckVerifier F s)).append
-      (pcsEvalVerifier PCS inst cZ))
+  (spartanCoreVerifier F s).append (pcsEvalVerifier PCS inst cZ)
 
 /-- Five-stage dense R1CS-to-Sumcheck polynomial IOP step against a pre-fixed committed witness
-`Z` (motivated by [Setty2020]): sequential composition of outer `τ` zero-check, degree-3 outer
-sumcheck, random linear fold, degree-2 inner sumcheck, and single `PolyCommitScheme` opening of
-`Z̃(r_y)` against `PCS.commit (multilinearExtension Z) rand`. -/
+`Z` (motivated by [Setty2020]): sequential composition of the shared 4-stage `spartanCore` and
+single `PolyCommitScheme` opening of `Z̃(r_y)` against `PCS.commit (multilinearExtension Z)
+rand`. -/
 noncomputable def spartanIOP
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) (rand : Rand) :
     Reduction OracleSpec.empty OracleSpec.empty (spartanSpec F Proof s) Unit Unit Unit Unit :=
-  ((tauStep F s).append (outerSumcheckStage inst Z)).append
-    (((innerFoldStep inst Z).append (innerSumcheckStage inst Z)).append
-      (pcsEvalStep PCS inst Z rand))
+  (spartanCore inst Z).append (pcsEvalStep PCS inst Z rand)
 
 /-- The verifier of `spartanIOP PCS inst Z rand` is identically `spartanVerifier` on the commitment
 `PCS.commit (multilinearExtension Z) rand`, independent of `Z` and `rand`. -/
@@ -659,31 +771,19 @@ theorem spartanIOP_verifier_eq
     (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) (rand : Rand) :
     (spartanIOP PCS inst Z rand).verifier =
       spartanVerifier PCS inst (PCS.commit (multilinearExtension Z) rand) := by
-  simp only [spartanIOP, spartanVerifier, Reduction.append, outerSumcheckStage,
-    outerSumcheckVerifier, innerFoldStep, innerSumcheckStage, innerSumcheckVerifier, pcsEvalStep,
-    Sumcheck.bundleRounds_verifier]
+  simp only [spartanIOP, spartanVerifier, Reduction.append, spartanCore_verifier_eq, pcsEvalStep]
 
 /-- Per-challenge round-by-round soundness error profile of `spartanIOP`. -/
 @[expose] noncomputable def spartanRbrError (F Proof : Type) [Field F] [Fintype F] (s : ℕ) :
     PerChallenge (fun _ => ℝ≥0∞) (spartanSpec F Proof s) :=
-  PerChallenge.append _ _
-    (PerChallenge.append _ _
-      ((s : ℝ≥0∞) / Fintype.card F, ())
-      (PerChallenge.iterate (fun _ => ((3 : ℝ≥0∞) / Fintype.card F, ())) s))
-    (PerChallenge.append _ _
-      (PerChallenge.append _ _
-        (1 / (Fintype.card F : ℝ≥0∞), ())
-        (PerChallenge.iterate (fun _ => ((2 : ℝ≥0∞) / Fintype.card F, ())) s))
-      ())
+  PerChallenge.append _ _ (spartanCoreRbrError F s) ()
 
 omit [DecidableEq F] in
 private lemma sum_spartanRbrError :
     PerChallenge.sum (spartanSpec F Proof s) (spartanRbrError F Proof s) =
       ((6 * s + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  simp only [spartanRbrError, PerChallenge.sum_append, PerChallenge.sum_iterate,
-    PerChallenge.sum, add_zero, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, div_eq_mul_inv]
-  ring
+  simp only [spartanRbrError, PerChallenge.sum_append, PerChallenge.sum, sum_spartanCoreRbrError,
+    add_zero]
 
 /-- Perfect completeness of `spartanIOP` against a pre-fixed committed witness `Z` satisfying
 homogeneous `inst.Sat Z`: under `PCS.EvalComplete` and `PCS.OpenValueCorrect`, the honest prover
@@ -695,17 +795,10 @@ theorem spartanIOP_complete
     (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) (rand : Rand)
     (hValid : PCS.ValidPoly (multilinearExtension Z)) :
     (spartanIOP PCS inst Z rand).Complete World.plain (fun _ _ => inst.Sat Z) Accept 0 := by
-  have h2 := Sumcheck.bundleRounds_complete 3 (le_rfl (a := s)) (spartanOuterPoly inst Z)
-    (degreeOf_spartanOuterPoly_le inst Z)
-  have h4 := Sumcheck.bundleRounds_complete 2 (le_rfl (a := s))
-    (fun θ : (Fin s → F) × (Fin 3 → F) => spartanInnerPoly inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2))
-    fun θ => degreeOf_spartanInnerPoly_le inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2)
-  have h12 := (tauStep_complete inst Z).append h2
-  have h34 := (innerFoldStep_complete inst Z).append h4
-  have h345 := h34.append (pcsEvalStep_complete PCS hEval hComp hVal inst Z rand hValid)
-  have hAll := h12.append h345
-  unfold spartanIOP outerSumcheckStage innerSumcheckStage
-  simpa only [add_zero] using hAll
+  unfold spartanIOP
+  simpa only [add_zero] using
+    (spartanCore_complete inst Z).append
+      (pcsEvalStep_complete PCS hEval hComp hVal inst Z rand hValid)
 
 /-- Round-by-round soundness of `spartanVerifier` against a pre-fixed committed witness
 `PCS.commit (multilinearExtension Z) rand` under perfect `PCS.EvaluationBinding` and
@@ -719,15 +812,8 @@ theorem spartanIOP_rbrSound
     (hValid : PCS.ValidPoly (multilinearExtension Z)) :
     (spartanVerifier PCS inst (PCS.commit (multilinearExtension Z) rand)).RbrSound
       {_u : Unit | inst.Sat Z} Set.univ (spartanRbrError F Proof s) := by
-  have h2 := Sumcheck.bundleRounds_rbrSound 3 (le_rfl (a := s)) (spartanOuterPoly inst Z)
-    (degreeOf_spartanOuterPoly_le inst Z)
-  have h4 := Sumcheck.bundleRounds_rbrSound 2 (le_rfl (a := s))
-    (fun θ : (Fin s → F) × (Fin 3 → F) => spartanInnerPoly inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2))
-    fun θ => degreeOf_spartanInnerPoly_le inst Z θ.1 (θ.2 0) (θ.2 1) (θ.2 2)
-  rw [← spartanIOP_verifier_eq PCS inst Z rand]
-  exact ((tauStep_rbrSound inst Z).append h2).append
-    (((innerFoldStep_rbrSound inst Z).append h4).append
-      (pcsEvalStep_rbrSound PCS hEval hComp hBind inst Z rand hValid))
+  exact (spartanCore_rbrSound inst Z).append
+    (pcsEvalStep_rbrSound PCS hEval hComp hBind inst Z rand hValid)
 
 /-- Unconditional `ℝ≥0∞` soundness bound for `spartanVerifier` against a pre-fixed committed
 witness `PCS.commit (multilinearExtension Z) rand` under perfect `PCS.EvaluationBinding` and

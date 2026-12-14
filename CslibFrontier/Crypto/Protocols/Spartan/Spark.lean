@@ -88,9 +88,9 @@ formalization, not a primary-source checked `register_result` theorem — see `#
 * `toOuterMeasure_tripleGrandProd_eq_le`, `toOuterMeasure_memCheck_le`: tight linear-degree
   bivariate soundness of fingerprinted multiset grand-product checks.
 * `SparseMatrix.evalMLE_eq_sum`: sparse-to-dense multilinear evaluation identity.
-* `sparkIOP_complete`, `sparkIOP_rbrSound`, `sparkIOP_sound`, `sparkIOP_sound_le`: exact
-  completeness, round-by-round soundness, and `(2 * (2 ^ s + 2 ^ k) + 3 * k) / |F|` total soundness
-  of `sparkIOP`.
+* `sparkIOP_complete`, `sparkIOP_rbrSound`, `sum_sparkRbrError`, `sparkIOP_sound`,
+  `sparkIOP_sound_le`: exact completeness, round-by-round soundness, and
+  `(2 * (2 ^ s + 2 ^ k) + 3 * k) / |F|` total soundness of `sparkIOP`.
 
 ## References
 
@@ -823,7 +823,9 @@ noncomputable def sparkIOP (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) :
     ()
 
 omit [DecidableEq F] in
-private lemma sum_sparkRbrError :
+/-- Total round-by-round soundness error of `sparkIOP`: the sum of per-challenge errors in
+`sparkRbrError F s k` equals `(2 * (2 ^ s + 2 ^ k) + 3 * k) / |F|`. -/
+theorem sum_sparkRbrError :
     PerChallenge.sum (sparkSpec F s k) (sparkRbrError F s k) =
       ((2 * (2 ^ s + 2 ^ k) + 3 * k : ℕ) : ℝ≥0∞) / Fintype.card F := by
   simp only [sparkRbrError, PerChallenge.sum_append, PerChallenge.sum_iterate, PerChallenge.sum,

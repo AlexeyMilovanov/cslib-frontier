@@ -7083,6 +7083,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.MinorityContraction
+public import CslibFrontier.Computability.Interactive.RbrKnowledge.Basic
 public import CslibFrontier.MachineLearning.OnlineLearning.EllipticalPotential
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
@@ -10907,6 +10908,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterOps
 public import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape
+public import CslibFrontier.Crypto.Protocols.Spartan.AffineIOP
 public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local.Pass
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Native
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Resources
