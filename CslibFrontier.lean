@@ -10571,6 +10571,7 @@ public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI
 public import CslibFrontier.GameTheory.SocialChoice.RandomSocialChoice
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBpOpsProg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
