@@ -42,12 +42,13 @@ into each allocated cell and imposes no constraint relating the bank's cell widt
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq`,
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.init_le_peak`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_le`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.seq_eq_same`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.grow_seq`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mono_bound`: deterministic sequencing, grow-prefix
-  composition, and step-budget weakening.
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mono_bound`: initial-frontier dominance by `peak`,
+  deterministic sequencing, grow-prefix composition, and step-budget weakening.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.const`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.store`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.addressSpaceLen`,
@@ -121,7 +122,9 @@ theorem Data.Bounded.write [DecidableEq ι] {w a v : ℕ} {t : ι} {x : Data ι 
 
 /-! ## Forward `CodeExecPeak` combinators -/
 
-private theorem init_le_peak [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+/-- Strengthen a `CodeExecPeak` postcondition with per-address-space dominance of initial frontiers
+by `peak`. -/
+theorem CodeExecPeak.init_le_peak [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hc : CodeExecPeak w c x post bound) :
     CodeExecPeak w c x
@@ -786,7 +789,7 @@ theorem shrinkCode_exec [DecidableEq ι] {w : ℕ} {t : ι} {hs : (σ t).canShri
   have hrun := (seq_const h1 <|
     seq_const (fits_zero w) (hinit.symm ▸ hloop)).mono_bound
     (b₂ := 4 * k + 4) (by omega)
-  exact (init_le_peak hrun).mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
+  exact hrun.init_le_peak.mono (fun _ _ ⟨⟨hy, hub⟩, hlb⟩ =>
     ⟨hy, fun p => le_antisymm (hub p) (hlb p)⟩) le_rfl
 
 /-- `shrinkPost` preserves `Data.Bounded w` when `1` fits in `w` bits. -/

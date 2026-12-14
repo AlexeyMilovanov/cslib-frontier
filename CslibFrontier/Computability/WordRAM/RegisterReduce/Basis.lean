@@ -9,19 +9,22 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 
 /-!
 # Register-Reduction Basis Witnesses and Three-Register Layout
 
-Defines the arithmetic simulation witnesses (`exactAdditive`, `WidthSuccSpec`) and the `3`-register
-memory-parked embedding (`emb`, `embWith`, `decode`, `FitsLayout`, `targetBound`) for deterministic
-`r`-to-`3` register reduction in `CslibFrontier.Computability.WordRAM.RegisterReduce`.
+Defines simulated flat arithmetic ops (`addOp`, `subOp`), width-successor witnesses
+(`WidthSuccSpec`), and the `3`-register memory-parked embedding (`emb`, `embWith`, `decode`,
+`FitsLayout`, `targetBound`) for deterministic `r`-to-`3` register reduction in
+`CslibFrontier.Computability.WordRAM.RegisterReduce`. The `exactAdditive` sub-basis, its standard
+simulations, and the `arity_le_two_*` bounds live in
+`CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive` and are re-exported here.
 
 ## Main definitions
 
-* `Cslib.WordRAM.RegisterReduce.exactAdditive`: sub-basis of `Basis.exact` containing addition and
-  non-underflowing subtraction, with simulations into `additive`, `arithmetic`, `standard`, and
-  `exact`.
+* `Cslib.WordRAM.RegisterReduce.addOp`, `Cslib.WordRAM.RegisterReduce.subOp`: flat simulated
+  addition and subtraction instructions for any basis simulating `exactAdditive`.
 * `Cslib.WordRAM.RegisterReduce.WidthSuccSpec`: contract enabling exact emulation of width `w` at
   physical width `w + 1`.
 * `Cslib.WordRAM.RegisterReduce.dilation`, `Cslib.WordRAM.RegisterReduce.initBaseSteps`: uniform
@@ -40,40 +43,7 @@ namespace Cslib.WordRAM.RegisterReduce
 open Cslib.WordRAM
 open Cslib.WordRAM.FourRussians
 
-/-! ## §1. Arithmetic sub-basis and basis witnesses -/
-
-/-- Exact addition and non-underflowing subtraction sub-basis shared by `Basis.additive`,
-`Basis.arithmetic`, `Basis.standard`, and `Basis.exact`. -/
-abbrev exactAdditive : Basis :=
-  Basis.exact.restrict (· ∈ [StandardOp.bin .add, .bin .sub])
-
-/-- `exactAdditive` is simulated by `Basis.exact`. -/
-def exactAdditiveSimExact : exactAdditive.Simulates .exact :=
-  .ofHom (Basis.restrictHom _ _)
-
-/-- `exactAdditive` is simulated by `Basis.standard`. -/
-def exactAdditiveSimStandard : exactAdditive.Simulates .standard :=
-  Basis.Simulates.exactStandard.comp exactAdditiveSimExact
-
-/-- `exactAdditive` is simulated by `Basis.additive`. -/
-def exactAdditiveSimAdditive : exactAdditive.Simulates .additive where
-  toHom :=
-    { toFun := fun f => ⟨f.val, f.property⟩
-      arity_eq := fun _ => rfl }
-  eval_some w f args {v} h := by
-    rcases f with ⟨f, hf⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-    rcases hf with rfl | rfl
-    · exact h
-    · dsimp only [exactAdditive, Basis.additive, Basis.restrict, Basis.exact, Basis.standard,
-        StandardOp.evalExact, StandardOp.eval, BinOp.evalExact, BinOp.eval] at h ⊢
-      split_ifs at h
-      exact h
-  readsWidth_of_map _ h := h
-
-/-- `exactAdditive` is simulated by `Basis.arithmetic`. -/
-def exactAdditiveSimArithmetic : exactAdditive.Simulates .arithmetic :=
-  (Basis.Simulates.ofHom Basis.additiveHomArithmetic).comp exactAdditiveSimAdditive
+/-! ## §1. Arithmetic instruction wrappers and width witnesses -/
 
 /-- Simulated addition instruction `d ← i + j` in any basis simulating `exactAdditive`. -/
 @[expose] def addOp {B : Basis} {r : ℕ} (φ : exactAdditive.Simulates B) (d i j : Fin r) : Op B r :=
@@ -120,20 +90,6 @@ theorem eval_subOp {B : Basis} {r w : ℕ} (φ : exactAdditive.Simulates B) (d i
   eval_exactBinOp φ ⟨.bin .sub, List.mem_cons_of_mem _ List.mem_cons_self⟩ rfl d i j x
     (by simp [exactAdditive, Basis.restrict, Basis.exact, StandardOp.evalExact, BinOp.evalExact,
       hle]) hfit
-
-theorem arity_le_two_additive (f : Basis.additive.Op) : Basis.additive.Arity f ≤ 2 := by
-  rcases f with ⟨f, _⟩
-  cases f <;> simp [Basis.additive, Basis.restrict, Basis.standard, StandardOp.arity]
-
-theorem arity_le_two_arithmetic (f : Basis.arithmetic.Op) : Basis.arithmetic.Arity f ≤ 2 := by
-  rcases f with ⟨f, _⟩
-  cases f <;> simp [Basis.arithmetic, Basis.restrict, Basis.standard, StandardOp.arity]
-
-theorem arity_le_two_standard (f : Basis.standard.Op) : Basis.standard.Arity f ≤ 2 := by
-  cases f <;> simp [StandardOp.arity]
-
-theorem arity_le_two_exact (f : Basis.exact.Op) : Basis.exact.Arity f ≤ 2 := by
-  cases f <;> simp [StandardOp.arity]
 
 /-- Contract on `ReadsWidth` operations enabling exact emulation of width `w` at physical width
 `w + 1` by subtracting `1`. -/

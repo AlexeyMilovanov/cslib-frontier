@@ -2277,6 +2277,7 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Codec
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
+public import CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduceDist
 public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 public import CslibFrontier.Foundations.Quantum.TableRegister
@@ -9912,6 +9913,7 @@ public import CslibFrontier.Algorithms.WordRAM.NatGcd
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Convolution
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Semantics
+public import CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduce
 public import CslibFrontier.Crypto.Computational.UniformChoice
 public import CslibFrontier.Computability.Circuit.Boolean.Sipser.DepthHierarchy
 public import CslibFrontier.Computability.Kolmogorov.MINcKT
@@ -15100,6 +15102,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.C
 public import CslibFrontier.Foundations.Data.List.OfFnGetD
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.OBDDCharacterization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Broken
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.TableauDNF
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer

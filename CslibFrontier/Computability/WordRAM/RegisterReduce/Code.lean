@@ -66,10 +66,6 @@ variable {B : Basis} {r : ℕ} (φ : exactAdditive.Simulates B)
   .branch (.lt r0 rBase) .skip
     (.seq (.op (.const r1 slots)) (.op (addOp φ r0 r0 r1)))
 
-/-- Extract the two source registers compared by a condition. -/
-@[expose] def condRegs : Cond r → Fin r × Fin r
-  | .eq i j | .lt i j => (i, j)
-
 /-- Corresponding comparison on scratch registers `r0` and `r1`. -/
 @[expose] def condOp : Cond r → Cond 3
   | .eq _ _ => .eq r0 r1
