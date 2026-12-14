@@ -92,4 +92,25 @@ example : ∃ steps, Executes (Decision.width 1 live.widthCoefficient 3)
   rw [h0] at he
   exact ⟨steps, he, ht⟩
 
+-- `exec_readLength_init` and `exec_small` require `InputFits` and certify `Data.Bounded`:
+-- `[0, -1]` fits in 2-bit words (`length = 2 < 4`, `Signed.encode (-1) = 3 < 4`), whereas
+-- `[0, 0, 0, 0]` (`length = 4`) and `[2]` (`Signed.encode 2 = 4`) fail `InputFits 2` despite
+-- `Fits 2 3`.
+example :
+    (∃ y, ExecWithin 2 (Decision.readLength.rename (Decision.controllerRegisters 17))
+        (Data.init (([0, -1] : List ℤ).map Signed.encode)) y 4 ∧
+      y.regs (Decision.controllerRegisters 17 Decision.inputLength) = 2 ∧
+      y.Bounded 2) ∧
+    (∃ y, ExecWithin 2 (Decision.program 1 live.code)
+        (Data.init (([0, -1] : List ℤ).map Signed.encode)) y 6 ∧
+      y.regs (Decision.controllerRegisters 17 Decision.answer) = 0 ∧
+      y.Bounded 2) ∧
+    (Fits 2 3 ∧ ¬InputFits 2 (([0, 0, 0, 0] : List ℤ).map Signed.encode)) ∧
+    (Fits 2 3 ∧ ([2] : List ℤ).length < 3 ∧ ¬InputFits 2 (([2] : List ℤ).map Signed.encode)) := by
+  obtain ⟨y₁, h₁, -, hlen, -, -, hb₁⟩ :=
+    Decision.exec_readLength_init (w := 2) (r := 17) [0, -1] (by decide) (by decide)
+  obtain ⟨y₂, h₂, ha, -, hb₂⟩ :=
+    Decision.exec_small (κ := 1) (w := 2) [0, -1] live (by decide) (by decide) (by decide)
+  exact ⟨⟨y₁, h₁, hlen, hb₁⟩, ⟨y₂, h₂, ha, hb₂⟩, by decide, by decide⟩
+
 end CslibFrontierTests.NativeThreeSumDecision

@@ -205,12 +205,12 @@ theorem exec_input {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
         HasSolution (fun i : Fin input.length => input[i])) := by
   have hcost := seven_le_cost κ c input.length
   have h3 : Fits w 3 := (envelope_fits hw).2.2.2
+  have hi : InputFits w (input.map Signed.encode) := ChanHe.Preprocessing.input_fits input
+    ((preprocessing_width_le κ c.widthCoefficient input.length).trans hw) hvalues
   by_cases hn : input.length < 3
-  · obtain ⟨y, hy, ha, hno⟩ := exec_small (κ := κ) input c hn h3
+  · obtain ⟨y, hy, ha, hno, _⟩ := exec_small (κ := κ) input c hn h3 hi
     exact ⟨y, hy.mono (by omega), by omega, by simpa only [ha, reduceCtorEq, false_iff] using hno⟩
-  obtain ⟨q, hread, hqa, hqn, hq3, hqpp⟩ := exec_readLength_init (r := r) input h3
-  have hqb := hread.bounded (Data.Bounded.init (ChanHe.Preprocessing.input_fits input
-    ((preprocessing_width_le κ c.widthCoefficient input.length).trans hw) hvalues))
+  obtain ⟨q, hread, hqa, hqn, hq3, hqpp, hqb⟩ := exec_readLength_init (r := r) input h3 hi
   obtain ⟨y, hy, hb, hans⟩ := exec_large input c q hw hqb (by omega) hvalues hqpp hqn hqa
   exact ⟨y, (hread.seq (hy.branch_neg
     (by simpa only [Cond.holds_lt, hqn, hq3] using hn))).mono (by omega), hb, hans⟩

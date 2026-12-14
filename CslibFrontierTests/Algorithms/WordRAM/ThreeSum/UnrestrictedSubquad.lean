@@ -149,4 +149,22 @@ theorem chanSlabSize_threshold_witness :
     rw [h24]
     decide
 
+/-- `exec_scanMaxMagCode` requires full-word `Fits` on every loaded entry `x.mem (b + i)`:
+at `w = 3`, scanning `[5]` (`Signed.encode (-2)`) succeeds with `maxR = 2`, whereas at `w = 2`
+the halved bound `Fits 2 (5 / 2)` holds while the loaded word `5` violates `Fits 2 5`. -/
+theorem scanMaxMagCode_fullWord_fit_boundary :
+    (∃ y, ExecWithin 3 (scanMaxMagCode (r := 7) 0 1 2 3 4 5 6)
+        ⟨fun i => if i = 1 then 1 else 0, fun a => if a = 0 then 5 else 0⟩ y 16 ∧
+      y.regs 3 = 2) ∧
+    (Fits 2 (0 + 1 + 2) ∧ Fits 2 (5 / 2) ∧ ¬Fits 2 5) := by
+  let x : Data 7 := ⟨fun i => if i = 1 then 1 else 0, fun a => if a = 0 then 5 else 0⟩
+  obtain ⟨y, he, hmax, -, -⟩ := exec_scanMaxMagCode (w := 3) (b := 0) (N := 1)
+    (base := (0 : Fin 7)) (len := 1) (idx := 2) (maxR := 3) (cur := 4) (two := 5) (one := 6)
+    (by decide) x rfl rfl (by decide) (fun i hi => by
+      have hi0 : i = 0 := by omega
+      subst hi0
+      decide)
+  refine ⟨⟨y, he, ?_⟩, by decide⟩
+  simpa [x, prefixMax] using hmax
+
 end CslibFrontierTests.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad

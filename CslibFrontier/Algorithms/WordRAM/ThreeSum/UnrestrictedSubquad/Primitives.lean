@@ -234,12 +234,13 @@ private structure ScanMaxMagInv {r : ℕ} (base len maxR two one : Fin r)
   rMax : s.regs maxR = prefixMax (fun i => xmem (b + i) / 2) k
   hmem : s.mem = xmem
 
-/-- Executing `scanMaxMagCode` computes `prefixMax` of half-entries in `10 * N + 6` steps. -/
+/-- Executing `scanMaxMagCode` computes `prefixMax` of half-entries in `10 * N + 6` steps,
+requiring every scanned full word `x.mem (b + i)` to fit in `w`-bit words. -/
 theorem exec_scanMaxMagCode {r w b N : ℕ} {base len idx maxR cur two one : Fin r}
     (hnd : [base, len, idx, maxR, cur, two, one].Nodup)
     (x : Data r) (hbase : x.regs base = b) (hlen : x.regs len = N)
     (hfit_addr : Fits w (b + N + 2))
-    (hfit_vals : ∀ i < N, Fits w (x.mem (b + i) / 2)) :
+    (hfit_vals : ∀ i < N, Fits w (x.mem (b + i))) :
     ∃ y, ExecWithin w (scanMaxMagCode base len idx maxR cur two one) x y (10 * N + 6) ∧
       y.regs maxR = prefixMax (fun i => x.mem (b + i) / 2) N ∧
       y.mem = x.mem ∧
@@ -262,7 +263,7 @@ theorem exec_scanMaxMagCode {r w b N : ℕ} {base len idx maxR cur two one : Fin
         intro s hs hlt
         set k := s.regs idx with hk_eq
         symm at hk_eq
-        have hfit_cur : Fits w (f k) := hfit_vals k hlt
+        have hfit_cur : Fits w (f k) := (hfit_vals k hlt).of_le (Nat.div_le_self _ _)
         have hmem_k : s.mem (b + k) = x.mem (b + k) := congrFun hs.hmem (b + k)
         refine WP.exists_execWithin (w := w) ?_
         by_cases hlt_mc : prefixMax f k < f k

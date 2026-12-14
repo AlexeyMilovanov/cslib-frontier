@@ -407,20 +407,23 @@ theorem not_hasSolution_of_length_lt_three {n : ℕ} (x : Fin n → ℤ) (hn : n
   omega
 
 /-- The length header and constants are read by actual native instructions. -/
-theorem exec_readLength {w : ℕ} (x : Data 16) (h3 : Fits w 3) :
+private theorem exec_readLength {w : ℕ} (x : Data 16) (h3 : Fits w 3) :
     let y := x.set address 0 |>.set inputLength (x.mem 0) |>.set three 3 |>.set answer 0
     ExecWithin w readLength x y 4 := by
   dsimp only
   wram_exec [readLength]
 
-/-- Header initialization exposes its three controls and preserves the preprocessing input. -/
-theorem exec_readLength_init {w r : ℕ} (input : List ℤ) (h3 : Fits w 3) :
+/-- Header initialization exposes its three controls, preserves the preprocessing input, and
+maintains word-boundedness when the encoded input fits in `w`-bit words. -/
+theorem exec_readLength_init {w r : ℕ} (input : List ℤ) (h3 : Fits w 3)
+    (hi : InputFits w (input.map Signed.encode)) :
     ∃ y, ExecWithin w (readLength.rename (controllerRegisters r))
         (Data.init (input.map Signed.encode)) y 4 ∧
       y.regs (controllerRegisters r answer) = 0 ∧
       y.regs (controllerRegisters r inputLength) = input.length ∧
       y.regs (controllerRegisters r three) = 3 ∧
-      y.comap (preprocessingRegisters r) = Data.init (input.map Signed.encode) := by
+      y.comap (preprocessingRegisters r) = Data.init (input.map Signed.encode) ∧
+      y.Bounded w := by
   let x : Data (registerCount r) := Data.init (input.map Signed.encode)
   let a := (x.comap (controllerRegisters r)).set address 0
     |>.set inputLength input.length |>.set three 3 |>.set answer 0
@@ -433,20 +436,23 @@ theorem exec_readLength_init {w r : ℕ} (input : List ℤ) (h3 : Fits w 3) :
     all_goals simp +decide [a, answer, three, inputLength, address]
   obtain ⟨y, hy, ⟨ha, hn, ht, hm⟩, hframe⟩ :=
     ExecWithin.rename_post (controller_injective r) hcall
-  refine ⟨y, hy, ha, hn, ht, Data.ext (funext fun i => ?_) hm⟩
+  refine ⟨y, hy, ha, hn, ht, Data.ext (funext fun i => ?_) hm, hy.bounded (.init hi)⟩
   exact hframe _ (fun j => controller_ne_preprocessing j i)
 
-/-- Every admitted empty, singleton or two-entry input follows the actual false-verdict path. -/
+/-- Every word-fitting empty, singleton or two-entry input follows the actual false-verdict path
+and terminates in a word-bounded state. -/
 theorem exec_small {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
-    (hn : input.length < 3) (h3 : Fits w 3) :
+    (hn : input.length < 3) (h3 : Fits w 3)
+    (hi : InputFits w (input.map Signed.encode)) :
     ∃ y, ExecWithin w (program κ c.code) (Data.init (input.map Signed.encode)) y 6 ∧
       y.regs (controllerRegisters r answer) = 0 ∧
-      ¬Cslib.Algorithms.ThreeSum.HasSolution (fun i : Fin input.length => input[i]) := by
-  obtain ⟨y, hr, ha, hlen, ht, _⟩ := exec_readLength_init (r := r) input h3
+      ¬Cslib.Algorithms.ThreeSum.HasSolution (fun i : Fin input.length => input[i]) ∧
+      y.Bounded w := by
+  obtain ⟨y, hr, ha, hlen, ht, _, hyb⟩ := exec_readLength_init (r := r) input h3 hi
   have hcopy : ExecWithin (B := .standard) w
       (.op (.copy (controllerRegisters r answer) (controllerRegisters r answer))) y y 1 :=
     ExecWithin.copy_self
-  refine ⟨y, ?_, ha, not_hasSolution_of_length_lt_three _ hn⟩
+  refine ⟨y, ?_, ha, not_hasSolution_of_length_lt_three _ hn, hyb⟩
   simpa only [program] using hr.seq (hcopy.branch_pos (neg := large κ c.code)
     (by simpa only [Cond.holds_lt, hlen, ht] using hn))
 

@@ -944,8 +944,8 @@ private theorem exec_conv3SumInitCode (input : List ℤ) (W : ℕ)
   refine WP.of_spec (exec_scanMaxMagCode (b := 1) (N := N) (by decide) _
     (by wram_simp) (by wram_simp) (by fits) (fun q hq => by
       wram_simp [Data.set_mem]
-      rw [hinp_el q hq, Signed.encode_div_two]
-      have := hM_bound q hq
+      rw [hinp_el q hq]
+      have := Signed.encode_le_two_mul_add_one (hM_bound q hq)
       fits)) ?_
   rintro u₁ ⟨hu1_M, hu1_m, hu1_p⟩
   have hu1_r (r : Fin 52) (hr : 44 ≤ r.val) : u₁.regs r =
