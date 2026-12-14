@@ -8279,6 +8279,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.GF2Rank
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedWire
 public import CslibFrontier.Languages.Probabilistic.RejectionSampling
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagFamilyDescent
 public import CslibFrontier.Computability.PostCorrespondence.Substitution
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
