@@ -10,22 +10,18 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import Mathlib.Data.Rat.Floor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Rat.Basic
-import Mathlib.Data.Rat.Cast.Defs
-import Mathlib.Data.Rat.Floor
-import Mathlib.Data.Rat.Lemmas
 
 /-!
 # Polynomial-time primitives and arithmetic on rational numbers
 
 Polynomial-time certificates for `Turing.MultiTapeTM.encRat`: extracting the signed binary
 numerator and binary denominator, casting integers, constructing normalized quotients
-`Rat.divInt`, arithmetic (`-`, `⁻¹`, `+`, `-`, `*`, `/`), and zero/order comparisons.
+`Rat.divInt`, arithmetic (`-`, `⁻¹`, `+`, `-`, `*`, `/`), zero/order comparisons, floor, and
+rounding.
 
 ## Main results
 
@@ -40,6 +36,7 @@ numerator and binary denominator, casting integers, constructing normalized quot
 * `Turing.MultiTapeTM.ComputableInPolyTime.rat_isZero`, `.rat_eq`, `.rat_le`, `.rat_lt` and primed
   composition rules: rational zero, equality, and order tests.
 * `Turing.MultiTapeTM.ComputableInPolyTime.rat_floor`, `.rat_floor'`: rational floor `Rat.floor`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.rat_round`, `.rat_round'`: rational rounding `round`.
 -/
 
 public section
@@ -343,5 +340,19 @@ theorem rat_floor' {α : Type} {input : α ↪ List Bool} {f : α → ℚ}
     (hf : ComputableInPolyTime f input encRat) :
     ComputableInPolyTime (fun x => (f x).floor) input encIntBin :=
   rat_floor.comp hf
+
+/-- Rational rounding `round` (`⌊q + 1 / 2⌋`) is computable in polynomial time under `encRat` and
+`encIntBin`. -/
+@[fun_prop]
+theorem rat_round : ComputableInPolyTime (round : ℚ → ℤ) encRat encIntBin :=
+  (rat_floor' (rat_add' id' (const (1 / 2 : ℚ)))).of_enc_eq fun q =>
+    congrArg encIntBin (round_eq q)
+
+/-- Rational rounding of a computed rational number. -/
+@[fun_prop]
+theorem rat_round' {α : Type} {input : α ↪ List Bool} {f : α → ℚ}
+    (hf : ComputableInPolyTime f input encRat) :
+    ComputableInPolyTime (fun x => round (f x)) input encIntBin :=
+  rat_round.comp hf
 
 end Turing.MultiTapeTM.ComputableInPolyTime

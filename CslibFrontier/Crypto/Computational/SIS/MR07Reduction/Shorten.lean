@@ -22,14 +22,10 @@ public import CslibFrontier.Foundations.Data.Matrix.RowTable
 
 import Mathlib.Data.List.GetD
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
-import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.RealizePPT
 
@@ -157,14 +153,6 @@ theorem intTableMaxSqNormIdx_lt (T : IntTable) (hpos : 0 < T.numCols) :
   · exact List.mem_range.mp hj
   · exact hbest
 
-@[local fun_prop]
-private theorem computableInPolyTime_intTableEntry :
-    ComputableInPolyTime (fun p : (IntTable × ℕ) × ℕ => p.1.1.entry p.1.2 p.2)
-      (encProd (encProd IntTable.enc encUnary) encUnary) encIntBin := by
-  change ComputableInPolyTime (fun p : (IntTable × ℕ) × ℕ => Cslib.rowEntry p.1.1.rows p.1.2 p.2)
-    (encProd (encProd IntTable.enc encUnary) encUnary) encIntBin
-  exact computableInPolyTime_rowEntry (by fun_prop) (by fun_prop) (by fun_prop)
-
 /-- Polynomial-time certificate for extracting column `j` of a row-major `IntTable`. -/
 private theorem computableInPolyTime_intTableCol :
     ComputableInPolyTime (fun p : IntTable × ℕ => intTableCol p.fst p.snd)
@@ -179,56 +167,20 @@ theorem computableInPolyTime_intTableColSqNorm :
   have _ := computableInPolyTime_intTableCol
   realize_ppt [intTableColSqNorm]
 
-private theorem length_intTableEnc_eq (T : IntTable) :
-    (IntTable.enc T).length =
-      2 * T.numRows + 1 + (2 * T.numCols + 1 + (encList (encList encIntBin) T.rows).length) := by
-  rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
-    encUnary_apply, List.length_replicate]
-
-private theorem natAbs_entry_lt_two_pow_enc (T : IntTable) (i j : ℕ) :
-    (T.entry i j).natAbs < 2 ^ (IntTable.enc T).length := by
-  set L := (IntTable.enc T).length
-  have hL_eq : L =
-      2 * T.numRows + 1 + (2 * T.numCols + 1 + (encList (encList encIntBin) T.rows).length) :=
-    length_intTableEnc_eq T
-  have hrows_le : (encList (encList encIntBin) T.rows).length ≤ L := by omega
-  unfold RowTable.entry
-  by_cases hi : i < T.rows.length
-  · rw [List.getD_eq_getElem _ _ hi]
-    by_cases hj : j < T.rows[i].length
-    · rw [List.getD_eq_getElem _ _ hj]
-      have hmem_row : T.rows[i] ∈ T.rows := List.getElem_mem hi
-      have hmem_z : T.rows[i][j] ∈ T.rows[i] := List.getElem_mem hj
-      have hlen_z : (encIntBin T.rows[i][j]).length ≤ (encList encIntBin T.rows[i]).length :=
-        SizedListEncoding.length_elem_le T.rows[i] _ hmem_z
-      have hlen_r :
-          (encList encIntBin T.rows[i]).length ≤ (encList (encList encIntBin) T.rows).length :=
-        SizedListEncoding.length_elem_le T.rows _ hmem_row
-      rw [length_encIntBin] at hlen_z
-      have hsize : T.rows[i][j].natAbs.size ≤ L := by omega
-      exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hsize)
-    · rw [List.getD_eq_default _ _ (by omega)]
-      simp
-  · rw [List.getD_eq_default T.rows [] (by omega), List.getD_nil]
-    simp
-
 private theorem intTableColSqNorm_le_numRows_mul_two_pow (T : IntTable) (j : ℕ) :
     intTableColSqNorm T j ≤ T.numRows * 2 ^ (2 * (IntTable.enc T).length) := by
   set L := (IntTable.enc T).length
   rw [intTableColSqNorm_eq_sum_sq]
   refine (List.sum_le_length_nsmul _ (2 ^ (2 * L)) fun x hx => ?_).trans (by simp)
   obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
-  have habs := natAbs_entry_lt_two_pow_enc T i j
+  have habs := IntTable.natAbs_entry_lt_two_pow_enc T i j
   have hsq : (T.entry i j).natAbs ^ 2 ≤ (2 ^ L) ^ 2 := Nat.pow_le_pow_left habs.le 2
   simpa only [← pow_mul, mul_comm L 2] using hsq
 
 private theorem intTableColSqNorm_lt_two_pow (T : IntTable) (j : ℕ) :
     intTableColSqNorm T j < 2 ^ (3 * (IntTable.enc T).length + 1) := by
   set L := (IntTable.enc T).length
-  have hL_eq : L =
-      2 * T.numRows + 1 + (2 * T.numCols + 1 + (encList (encList encIntBin) T.rows).length) :=
-    length_intTableEnc_eq T
-  have hnr_le : T.numRows ≤ L := by omega
+  have hnr_le : T.numRows ≤ L := IntTable.numRows_le_length_enc T
   have h1 := intTableColSqNorm_le_numRows_mul_two_pow T j
   have hnr_lt : T.numRows < 2 ^ (L + 1) :=
     hnr_le.trans_lt (Nat.lt_two_pow_self.trans
@@ -299,9 +251,7 @@ theorem computableInPolyTime_intTableMaxSqNormIdx :
     split_ifs
     · exact (List.mem_range.mp (List.mem_of_mem_take hx)).le
     · exact hbest
-  have hnc_le : T.numCols ≤ (IntTable.enc T).length := by
-    have hL := length_intTableEnc_eq T
-    omega
+  have hnc_le : T.numCols ≤ (IntTable.enc T).length := IntTable.numCols_le_length_enc T
   simpa [encUnary_apply] using hres_le.trans hnc_le
 
 /-- Exact cast equality between `intTableColSqNorm T j` and `MR07Shorten.sqNormRat`. -/
@@ -874,59 +824,41 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
     (hnorm : ∀ j < n, intTableColSqNorm T j ≤ intTableMaxColSqNorm B₀) :
     (IntTable.enc T).length ≤ 14 * ((IntTable.enc B₀).length + 1) ^ 3 := by
   set L := (IntTable.enc B₀).length
-  have hBenc : L =
-      2 * n + 1 + (2 * n + 1 + (encList (encList encIntBin) B₀.rows).length) := by
-    simpa only [L, hBr, hBc] using length_intTableEnc_eq B₀
-  have hn_le : n ≤ L := by omega
+  have hn_le : n ≤ L := hBr ▸ IntTable.numRows_le_length_enc B₀
   have hmaxB : intTableMaxColSqNorm B₀ ≤ n * 2 ^ (2 * L) :=
     intTableMaxColSqNorm_le B₀ fun j _ =>
       hBr ▸ intTableColSqNorm_le_numRows_mul_two_pow B₀ j
-  have hentry_enc : ∀ row ∈ T.rows, ∀ x ∈ row, (encIntBin x).length ≤ 2 * L + 2 := by
-    intro row hrow x hx
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hrow
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    have hi' : i < T.numRows := hTwf.1.symm ▸ hi
-    have hj' : j < T.numCols := (hTwf.2 _ hrow).symm ▸ hj
-    have heq : T.entry i j = (T.rows[i])[j] := by
-      unfold RowTable.entry
-      rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
-    have hsq_le : ((T.rows[i])[j]).natAbs ^ 2 ≤ intTableColSqNorm T j := by
-      rw [← heq, intTableColSqNorm_eq_sum_sq]
-      exact List.le_sum_of_mem (List.mem_map.mpr ⟨i, List.mem_range.mpr hi', rfl⟩)
-    have hsq_bound : ((T.rows[i])[j]).natAbs ^ 2 < 2 ^ (4 * L) := by
-      have h1 : ((T.rows[i])[j]).natAbs ^ 2 ≤ n * 2 ^ (2 * L) :=
-        hsq_le.trans ((hnorm j (hTc ▸ hj')).trans hmaxB)
-      have h2 : n * 2 ^ (2 * L) < 2 ^ L * 2 ^ (2 * L) :=
-        Nat.mul_lt_mul_of_pos_right (lt_of_le_of_lt hn_le Nat.lt_two_pow_self) (Nat.two_pow_pos _)
-      have h3 : 2 ^ L * 2 ^ (2 * L) ≤ 2 ^ (4 * L) := by
-        rw [← pow_add]
-        exact Nat.pow_le_pow_right (by decide) (by omega)
-      exact lt_of_le_of_lt h1 (lt_of_lt_of_le h2 h3)
-    have habs_lt : ((T.rows[i])[j]).natAbs < 2 ^ (2 * L) :=
-      (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mp <| by
-        simpa only [← pow_mul, mul_comm (2 * L) 2, show 2 * (2 * L) = 4 * L by omega] using
-          hsq_bound
-    rw [length_encIntBin]
-    have hsize : ((T.rows[i])[j]).natAbs.size ≤ 2 * L := Nat.size_le.mpr habs_lt
-    omega
-  have hrow_enc : ∀ row ∈ T.rows, (encList encIntBin row).length ≤ n * (4 * L + 5) := by
-    intro row hrow
-    have h := length_encList_le encIntBin row (b := 2 * L + 2) (hentry_enc row hrow)
-    rw [(hTwf.2 row hrow).trans hTc] at h
-    exact h.trans_eq (by ring)
-  have hrows_T : (encList (encList encIntBin) T.rows).length ≤ n * (2 * (n * (4 * L + 5)) + 1) := by
-    have h := length_encList_le (encList encIntBin) T.rows (b := n * (4 * L + 5)) hrow_enc
-    rw [hTwf.1, hTr] at h
-    exact h
-  have hTenc : (IntTable.enc T).length =
-      2 * n + 1 + (2 * n + 1 + (encList (encList encIntBin) T.rows).length) := by
-    simpa only [hTr, hTc] using length_intTableEnc_eq T
-  have hcubic : n * (2 * (n * (4 * L + 5)) + 1) ≤ L * (2 * (L * (4 * L + 5)) + 1) :=
-    Nat.mul_le_mul hn_le
+  have hTenc : (IntTable.enc T).length ≤
+      2 * n + 1 + (2 * n + 1 + n * (2 * (n * (2 * (2 * L + 2) + 1)) + 1)) := by
+    have h := IntTable.length_enc_le hTwf (b := 2 * L + 2) fun i hi j hj => by
+      have hsq_le : (T.entry i j).natAbs ^ 2 ≤ intTableColSqNorm T j := by
+        rw [intTableColSqNorm_eq_sum_sq]
+        exact List.le_sum_of_mem (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)
+      have hsq_bound : (T.entry i j).natAbs ^ 2 < 2 ^ (4 * L) := by
+        have h1 : (T.entry i j).natAbs ^ 2 ≤ n * 2 ^ (2 * L) :=
+          hsq_le.trans ((hnorm j (hTc ▸ hj)).trans hmaxB)
+        have h2 : n * 2 ^ (2 * L) < 2 ^ L * 2 ^ (2 * L) :=
+          Nat.mul_lt_mul_of_pos_right (lt_of_le_of_lt hn_le Nat.lt_two_pow_self) (Nat.two_pow_pos _)
+        have h3 : 2 ^ L * 2 ^ (2 * L) ≤ 2 ^ (4 * L) := by
+          rw [← pow_add]
+          exact Nat.pow_le_pow_right (by decide) (by omega)
+        exact lt_of_le_of_lt h1 (lt_of_lt_of_le h2 h3)
+      have habs_lt : (T.entry i j).natAbs < 2 ^ (2 * L) :=
+        (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mp <| by
+          simpa only [← pow_mul, mul_comm (2 * L) 2, show 2 * (2 * L) = 4 * L by omega] using
+            hsq_bound
+      rw [length_encIntBin]
+      have hsize : (T.entry i j).natAbs.size ≤ 2 * L := Nat.size_le.mpr habs_lt
+      omega
+    rwa [hTr, hTc] at h
+  have hcubic : n * (2 * (n * (2 * (2 * L + 2) + 1)) + 1) ≤
+      L * (2 * (L * (4 * L + 5)) + 1) := by
+    have h4 : 2 * (2 * L + 2) + 1 = 4 * L + 5 := by ring
+    rw [h4]
+    exact Nat.mul_le_mul hn_le
       (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hn_le)) 1)
   have hexp1 : L * (2 * (L * (4 * L + 5)) + 1) = 8 * L ^ 3 + 10 * L ^ 2 + L := by ring
   have hexp2 : 14 * (L + 1) ^ 3 = 14 * L ^ 3 + 42 * L ^ 2 + 42 * L + 14 := by ring
-  rw [hTenc]
   omega
 
 /-- Direct `ComputableInPolyTime` certificate for `MR07Shorten.shortenRoundBound`

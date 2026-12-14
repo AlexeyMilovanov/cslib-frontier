@@ -13,12 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.Table
@@ -145,6 +140,96 @@ open scoped IntTable RatTable BareissState RationalElimResult LinearSystemInput
 
 section SizeBounds
 
+/-- Exact bit-length decomposition of `IntTable.enc T`. -/
+theorem IntTable.length_enc_eq (T : IntTable) :
+    (IntTable.enc T).length =
+      2 * T.numRows + 1 + (2 * T.numCols + 1 + (encList (encList encIntBin) T.rows).length) := by
+  rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
+    encUnary_apply, List.length_replicate]
+
+private theorem length_ratTableEnc_eq (M : RatTable) :
+    (RatTable.enc M).length =
+      2 * M.numRows + 1 + (2 * M.numCols + 1 + (encList (encList encRat) M.rows).length) := by
+  rw [RatTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
+    encUnary_apply, List.length_replicate]
+
+/-- Declared row count of an `IntTable` is bounded by its encoded bit-length. -/
+theorem IntTable.numRows_le_length_enc (T : IntTable) : T.numRows ≤ (IntTable.enc T).length := by
+  have := IntTable.length_enc_eq T; omega
+
+/-- Declared column count of an `IntTable` is bounded by its encoded bit-length. -/
+theorem IntTable.numCols_le_length_enc (T : IntTable) : T.numCols ≤ (IntTable.enc T).length := by
+  have := IntTable.length_enc_eq T; omega
+
+/-- Every entry of `T : IntTable` has absolute value below `2 ^ (IntTable.enc T).length`. -/
+theorem IntTable.natAbs_entry_lt_two_pow_enc (T : IntTable) (i j : ℕ) :
+    (T.entry i j).natAbs < 2 ^ (IntTable.enc T).length := by
+  have hrows_le : (encList (encList encIntBin) T.rows).length ≤ (IntTable.enc T).length := by
+    have := IntTable.length_enc_eq T; omega
+  refine Cslib.RowTable.entry_rel_of_mem
+    (P := fun z : ℤ => z.natAbs < 2 ^ (IntTable.enc T).length)
+    (Nat.two_pow_pos _) (fun row hrow z hz => ?_) i j
+  have h1 : (encIntBin z).length ≤ (encList encIntBin row).length :=
+    SizedListEncoding.length_elem_le row z hz
+  have h2 : (encList encIntBin row).length ≤ (encList (encList encIntBin) T.rows).length :=
+    SizedListEncoding.length_elem_le T.rows row hrow
+  rw [length_encIntBin] at h1
+  exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by omega) (by omega))
+
+private theorem length_encList_ratRow_le (M : RatTable) (j : ℕ) :
+    (encList encRat (M.rows.getD j [])).length ≤ (RatTable.enc M).length := by
+  have hrows_le : (encList (encList encRat) M.rows).length ≤ (RatTable.enc M).length := by
+    have := length_ratTableEnc_eq M; omega
+  by_cases hj : j < M.rows.length
+  · rw [List.getD_eq_getElem _ _ hj]
+    exact (SizedListEncoding.length_elem_le M.rows _ (List.getElem_mem hj)).trans hrows_le
+  · rw [List.getD_eq_default _ _ (not_lt.mp hj)]; simp
+
+/-- Every rational in row `j` of `M : RatTable` has numerator and denominator strictly below
+`2 ^ (RatTable.enc M).length`. -/
+theorem RatTable.natAbs_num_and_den_lt_two_pow_enc {M : RatTable} {j : ℕ} {q : ℚ}
+    (hq : q ∈ M.rows.getD j []) :
+    q.num.natAbs < 2 ^ (RatTable.enc M).length ∧ q.den < 2 ^ (RatTable.enc M).length := by
+  have hq_len : (encRat q).length ≤ (RatTable.enc M).length :=
+    (SizedListEncoding.length_elem_le _ q hq).trans (length_encList_ratRow_le M j)
+  exact ⟨(natAbs_num_lt_two_pow_length_encRat q).trans_le
+      (Nat.pow_le_pow_right (by omega) hq_len),
+    (den_lt_two_pow_length_encRat q).trans_le (Nat.pow_le_pow_right (by omega) hq_len)⟩
+
+/-- Upper bound on the framed list-of-rows encoding length of a well-formed `RowTable` from a
+uniform entry-encoding length bound `b`. -/
+theorem length_encList_rows_le {α : Type} [Zero α] {encA : α ↪ List Bool}
+    {T : Cslib.RowTable α} (hwf : T.WellFormed) {b : ℕ}
+    (hb : ∀ i < T.numRows, ∀ j < T.numCols, (encA (T.entry i j)).length ≤ b) :
+    (encList (encList encA) T.rows).length ≤
+      T.numRows * (2 * (T.numCols * (2 * b + 1)) + 1) := by
+  refine (length_encList_le (encList encA) T.rows (b := T.numCols * (2 * b + 1))
+    fun row hrow => ?_).trans (by rw [hwf.1])
+  have hrl : row.length = T.numCols := hwf.2 row hrow
+  refine (length_encList_le encA row (b := b) fun x hx => ?_).trans (by rw [hrl])
+  obtain ⟨i, j, hi, hj, heq⟩ := Cslib.RowTable.exists_entry_eq_of_mem hrow hx
+  exact heq ▸ hb i (hwf.1 ▸ hi) j (hrl ▸ hj)
+
+/-- Upper bound on `(IntTable.enc T).length` for a well-formed `IntTable` from a uniform
+entry-encoding length bound `b`. -/
+theorem IntTable.length_enc_le {T : IntTable} (hwf : T.WellFormed) {b : ℕ}
+    (hb : ∀ i < T.numRows, ∀ j < T.numCols, (encIntBin (T.entry i j)).length ≤ b) :
+    (IntTable.enc T).length ≤
+      2 * T.numRows + 1 +
+        (2 * T.numCols + 1 + T.numRows * (2 * (T.numCols * (2 * b + 1)) + 1)) := by
+  rw [IntTable.length_enc_eq]
+  exact Nat.add_le_add_left (Nat.add_le_add_left (length_encList_rows_le hwf hb) _) _
+
+/-- Upper bound on `(RatTable.enc M).length` for a well-formed `RatTable` from a uniform
+entry-encoding length bound `b`. -/
+theorem RatTable.length_enc_le {M : RatTable} (hwf : M.WellFormed) {b : ℕ}
+    (hb : ∀ i < M.numRows, ∀ j < M.numCols, (encRat (M.entry i j)).length ≤ b) :
+    (RatTable.enc M).length ≤
+      2 * M.numRows + 1 +
+        (2 * M.numCols + 1 + M.numRows * (2 * (M.numCols * (2 * b + 1)) + 1)) := by
+  rw [length_ratTableEnc_eq]
+  exact Nat.add_le_add_left (Nat.add_le_add_left (length_encList_rows_le hwf hb) _) _
+
 private theorem list_getD_rat_bounds {l : List ℚ} {idx L : ℕ}
     (hlen : (encList encRat l).length ≤ L) :
     (l.getD idx 0).num.natAbs ≤ 2 ^ L ∧ (l.getD idx 0).den ≤ 2 ^ L := by
@@ -241,36 +326,14 @@ private theorem length_encBareissState_le_of_inv {T : IntTable} {c : ℕ} {st : 
           Nat.add_le_add_right (Nat.mul_le_mul h4 (Nat.add_le_add h2 h3)) 2
   have hbd := bareissInv_entry_bound hinv hB
   have hwf := hinv.wellFormed
-  have hrows_len : st.table.rows.length = T.numRows := hwf.1.trans hinv.dims.1
-  have hcols_len : ∀ row ∈ st.table.rows, row.length = T.numCols := fun row hr =>
-    (hwf.2 row hr).trans hinv.dims.2
-  have hrow_enc_le : ∀ row ∈ st.table.rows,
-      (encList encIntBin row).length ≤ T.numCols * (2 * (sS + 1) + 1) := by
-    intro row hr
-    obtain ⟨ri, hri, rfl⟩ := List.getElem_of_mem hr
-    have hri' : ri < T.numRows := hrows_len ▸ hri
-    have hrow_l : st.table.rows[ri].length = T.numCols := hcols_len _ (List.getElem_mem hri)
-    refine (length_encList_le encIntBin st.table.rows[ri] (b := sS + 1) fun z hz => ?_).trans
-      (by rw [hrow_l])
-    obtain ⟨ci, hci, rfl⟩ := List.getElem_of_mem hz
-    have hci' : ci < T.numCols := hrow_l ▸ hci
-    have hent : st.table.entry ri ci = st.table.rows[ri][ci] := by
-      simp only [Cslib.RowTable.entry, List.getD_eq_getElem _ _ hri,
-        List.getD_eq_getElem _ _ hci]
-    exact (length_encIntBin_of_natAbs_le (hent ▸ hbd.1 ⟨ri, hri'⟩ ⟨ci, hci'⟩)).trans
-      (Nat.add_le_add_right hS_size 1)
-  have hrows_enc : (encList (encList encIntBin) st.table.rows).length ≤
-      T.numRows * (2 * (T.numCols * (2 * (sS + 1) + 1)) + 1) := by
-    refine (length_encList_le (encList encIntBin) st.table.rows
-      (b := T.numCols * (2 * (sS + 1) + 1)) hrow_enc_le).trans (by rw [hrows_len])
   have htable_enc : (IntTable.enc st.table).length ≤
       2 * T.numRows + 1 +
         (2 * T.numCols + 1 + T.numRows * (2 * (T.numCols * (2 * (sS + 1) + 1)) + 1)) := by
-    rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
-      encUnary_apply, List.length_replicate]
-    dsimp only
-    rw [hinv.dims.1, hinv.dims.2]
-    exact Nat.add_le_add_left (Nat.add_le_add_left hrows_enc _) _
+    have h := IntTable.length_enc_le hwf (b := sS + 1) fun ri hri ci hci =>
+      (length_encIntBin_of_natAbs_le
+        (hbd.1 ⟨ri, hinv.dims.1 ▸ hri⟩ ⟨ci, hinv.dims.2 ▸ hci⟩)).trans
+        (Nat.add_le_add_right hS_size 1)
+    rwa [hinv.dims.1, hinv.dims.2] at h
   have hpiv_det : (encIntBin st.pivotDet).length ≤ sS + 1 :=
     (length_encIntBin_of_natAbs_le hbd.2).trans (Nat.add_le_add_right hS_size 1)
   have hk_le : st.pivotRows.length ≤ T.numRows :=
@@ -298,8 +361,9 @@ section PolyTimeImpl
 attribute [local irreducible] encRat encIntBin encNat IntTable.enc RatTable.enc
   BareissState.enc RationalElimResult.enc LinearSystemInput.enc LinearSolveResult.enc
 
-@[local fun_prop]
-private theorem ratTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
+/-- Entry lookup on a `RatTable` is computable in polynomial time. -/
+@[fun_prop]
+theorem ratTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
     {M : α → RatTable} {i j : α → ℕ}
     (hM : ComputableInPolyTime M encIn RatTable.enc)
     (hi : ComputableInPolyTime i encIn encUnary)
@@ -307,8 +371,9 @@ private theorem ratTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
     ComputableInPolyTime (fun a => (M a).entry (i a) (j a)) encIn encRat := by
   polytime [Cslib.RowTable.entry]
 
-@[local fun_prop]
-private theorem intTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
+/-- Entry lookup on an `IntTable` is computable in polynomial time. -/
+@[fun_prop]
+theorem intTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
     {T : α → IntTable} {i j : α → ℕ}
     (hT : ComputableInPolyTime T encIn IntTable.enc)
     (hi : ComputableInPolyTime i encIn encUnary)

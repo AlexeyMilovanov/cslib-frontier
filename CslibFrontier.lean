@@ -13711,6 +13711,7 @@ public import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 public import CslibFrontier.Computability.PointerMachine.Assemble
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Wire
 public import CslibFrontier.Probability.Minimax.LeCam
+public import CslibFrontier.Algorithms.LatticeReduction.LLLPolyTime
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Scan
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.EdgeNiceTree
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.OneCut

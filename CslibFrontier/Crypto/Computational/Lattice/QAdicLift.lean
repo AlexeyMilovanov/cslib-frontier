@@ -321,12 +321,6 @@ private theorem computableInPolyTime_ratTableMulVec :
     realize_ppt [RowTable.entry]
   realize_ppt [ratTableMulVec]
 
-@[local fun_prop]
-private theorem computableInPolyTime_ratRound :
-    ComputableInPolyTime (round : ℚ → ℤ) encRat encIntBin :=
-  (rat_floor' (rat_add' id' (const (1 / 2 : ℚ)))).of_enc_eq fun x =>
-    congrArg encIntBin (round_eq x)
-
 /-- Input record for the finite-round strict-PPT `q`-adic coordinate lifting step `qAdicLiftProb`
 (step toward `#1213`, after `[Regev2009]`). -/
 structure QAdicLiftInput where

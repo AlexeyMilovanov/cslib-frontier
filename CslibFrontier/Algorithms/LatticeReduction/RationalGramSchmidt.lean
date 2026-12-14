@@ -75,7 +75,7 @@ theorem norm_sq_ratToEuclidean (v : Fin m → ℚ) :
   rw [← real_inner_self_eq_norm_sq, inner_ratToEuclidean]
 
 /-- The projection coefficient `⟨g, v⟩ / ⟨g, g⟩`. -/
-def projCoeff (g v : Fin m → ℚ) : ℚ :=
+@[expose] def projCoeff (g v : Fin m → ℚ) : ℚ :=
   dotProduct g v / dotProduct g g
 
 theorem cast_projCoeff (g v : Fin m → ℚ) :
