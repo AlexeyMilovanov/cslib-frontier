@@ -14899,6 +14899,7 @@ public import CslibFrontier.Probability.Uniform.AffineLine
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.ExistsReal
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
 public import CslibFrontier.Computability.WordRAM.PackedCount
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Trial
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.GraphReorient

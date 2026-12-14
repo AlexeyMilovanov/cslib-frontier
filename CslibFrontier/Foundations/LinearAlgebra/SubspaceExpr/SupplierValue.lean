@@ -188,25 +188,41 @@ theorem val_mono {σ' : Type v} [Fintype σ'] (A : σ → Submodule K E) (lab : 
   rw [labSum_sumElim]
   exact sup_eq_right.mpr (h ℓ)
 
+/-- Reordering the last two blocks of a list. -/
+theorem val_swap {τ₁ τ₂ : Type v} [Fintype τ₁] [Fintype τ₂] (A : σ → Submodule K E)
+    (B₁ : τ₁ → Submodule K E) (B₂ : τ₂ → Submodule K E) (lab : σ → Y × ℝ) (l₁ : τ₁ → Y × ℝ)
+    (l₂ : τ₂ → Y × ℝ) :
+    V.val (Sum.elim (Sum.elim A B₁) B₂) (Sum.elim (Sum.elim lab l₁) l₂) =
+      V.val (Sum.elim (Sum.elim A B₂) B₁) (Sum.elim (Sum.elim lab l₂) l₁) :=
+  V.val_congr _ _ _ _ fun ℓ => by
+    simp only [labSum_sumElim]
+    rw [sup_right_comm]
+
+/-- Redundant suppliers: each added supplier is supplied at the same site with a higher or equal
+bias. -/
+theorem val_add_redundant_list (A : σ → Submodule K E) (lab : σ → Y × ℝ)
+    (hA : ⨆ s, A s = ⊤)
+    (B : τ → Submodule K E) (labB : τ → Y × ℝ) (θ' : τ → ℝ) (hθ : ∀ j, (labB j).2 ≤ θ' j)
+    (hB : ∀ j, B j ≤ labSum A lab ((labB j).1, θ' j)) :
+    V.val (Sum.elim A B) (Sum.elim lab labB) = V.val A lab := by
+  have hspan : ⨆ x, Sum.elim A B x = ⊤ :=
+    eq_top_iff.mpr (hA ▸ iSup_le fun s => le_iSup_of_le (Sum.inl s) le_rfl)
+  refine le_antisymm ?_ (V.val_le_add A lab B labB hA)
+  refine (V.val_mono_bias _ _ (Sum.elim lab fun j => ((labB j).1, θ' j)) hspan ?_).trans
+    (le_of_eq (V.val_congr _ _ _ _ fun ℓ => ?_))
+  · rintro (s | j)
+    · exact ⟨rfl, le_rfl⟩
+    · exact ⟨rfl, hθ j⟩
+  · rw [labSum_sumElim]
+    exact sup_eq_left.mpr (iSup₂_le fun j hj => hj ▸ hB j)
+
 /-- **A redundant supplier** — one whose subspace is supplied at the same site with a higher or
 equal bias — does not change the value. -/
 theorem val_add_redundant (A : σ → Submodule K E) (lab : σ → Y × ℝ) (hA : ⨆ s, A s = ⊤)
     (W : Submodule K E) (y : Y) {θ θ' : ℝ} (hθ : θ ≤ θ') (hW : W ≤ labSum A lab (y, θ')) :
     V.val (Sum.elim A fun _ : PUnit.{v+1} => W) (Sum.elim lab fun _ => (y, θ)) = V.val A lab := by
-  have hspan : ⨆ x, Sum.elim A (fun _ : PUnit.{v+1} => W) x = ⊤ :=
-    eq_top_iff.mpr (hA ▸ iSup_le fun s => le_iSup_of_le (Sum.inl s) le_rfl)
-  refine le_antisymm ?_ (V.val_le_add A lab _ _ hA)
-  refine (V.val_mono_bias _ _ (Sum.elim lab fun _ => (y, θ')) hspan ?_).trans
-    (le_of_eq (V.val_congr _ _ _ _ fun ℓ => ?_))
-  · rintro (s | s)
-    · exact ⟨rfl, le_rfl⟩
-    · exact ⟨rfl, hθ⟩
-  · rw [labSum_sumElim]
-    by_cases h : (y, θ') = ℓ
-    · subst h
-      rw [labSum_unit_self]
-      exact sup_eq_left.mpr hW
-    · rw [labSum_unit_of_ne _ h, sup_bot_eq]
+  exact V.val_add_redundant_list A lab hA (fun _ : PUnit.{v+1} => W)
+    (fun _ => (y, θ)) (fun _ => θ') (fun _ => hθ) (fun _ => hW)
 
 /-! ### The root supplier -/
 
@@ -313,10 +329,7 @@ private theorem val_root_root {h : ℝ} (hh : 0 ≤ h) :
   have := V.val_add_redundant (Sum.elim A fun _ : PUnit.{v+1} => (⊤ : Submodule K E))
     (Sum.elim lab fun _ => (C.tip, h)) (iSup_root A) ⊤ C.tip hh
     (le_iSup₂_of_le (Sum.inr PUnit.unit) rfl le_rfl)
-  rw [← this]
-  refine V.val_congr _ _ _ _ fun ℓ => ?_
-  simp only [labSum_sumElim]
-  rw [sup_right_comm]
+  rw [← this, val_swap]
 
 omit [Fintype σ] in
 /-- Comparing right derivatives through slopes. -/
