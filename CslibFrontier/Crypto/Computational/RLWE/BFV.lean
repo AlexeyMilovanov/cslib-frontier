@@ -862,6 +862,66 @@ used by BFV relinearization and is plausible for standard nondegenerate RLWE par
   (withRelinKeyLaw (ℓ κ) (b κ) (polyLaw (secret κ))
     (polyLaw (error κ)) (m κ)).map fun x => encodeRelinAndSample x.1 (encodeCiphertext x.2)
 
+/-- Post-processing map shifting the sample component of an encoded `(rlk, sampleWord)` pair by
+`scalePlain (q := q κ) (m κ)`. -/
+@[expose] def relinPost (d q t : ℕ → ℕ)
+    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) (word : List Bool) : List Bool :=
+  let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
+  encProd encBits encBits
+    (pair.1, shiftWord (q κ) (coeffResidues (scalePlain (q := q κ) (m κ))) pair.2)
+
+private theorem relinPost_apply {d q t ℓ : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ)
+    (rlk : KeySwitchKey (d κ) (q κ) (ℓ κ))
+    (p : Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ)) × (Fin 1 → Fin (d κ) → ZMod (q κ))) :
+    relinPost d q t m κ (encodeRelinAndSample rlk (ModuleLWE.encodeSample p)) =
+      encodeRelinAndSample rlk (ModuleLWE.encodeSample
+        (shiftSample (scalePlain (q := q κ) (m κ)) p)) := by
+  simp only [relinPost, encodeRelinAndSample, Decoder.decode_enc, shiftWord_encodeSample]
+
+/-- `relinPost` is computable in polynomial time whenever `q` and the scaled plaintext coefficient
+residues `coeffResidues (scalePlain (q := q κ) (m κ))` are poly-time computable. -/
+theorem computableInPolyTime_relinPost {d q t : ℕ → ℕ}
+    {m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)}
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hm : ComputableInPolyTime
+      (fun κ => coeffResidues (scalePlain (q := q κ) (m κ))) encUnary (encList encNat)) :
+    ComputableInPolyTime (fun p : ℕ × List Bool => relinPost d q t m p.1 p.2)
+      (encProd encUnary encBits) encBits := by
+  have hsw := computableInPolyTime_shiftWord hq hm
+  dsimp only [relinPost]
+  polytime
+
+/-- Pushing `circularRealEnsemble` forward through `relinPost` yields
+`relinEncodedEnsemble ... m`. -/
+theorem circularRealEnsemble_map_relinPost (d q t b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) :
+    (circularRealEnsemble d q b ℓ secret error κ).map (relinPost d q t m κ) =
+      relinEncodedEnsemble d q t b ℓ secret error m κ := by
+  unfold circularRealEnsemble relinEncodedEnsemble withRelinKeyLaw
+  simp only [pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun s => congrArg (PMF.bind _) (funext fun rlk => ?_))
+  rw [← uniform_map_ofCoeffs_mat, PMF.bind_map]
+  dsimp only [Function.comp_def]
+  refine congrArg (PMF.bind _) (funext fun A =>
+    congrArg (PMF.bind _) (funext fun e => congrArg PMF.pure ?_))
+  rw [relinPost_apply]
+  refine congrArg (encodeRelinAndSample rlk)
+    (congrArg ModuleLWE.encodeSample (congrArg (pairToCtEquiv (d κ) (q κ)).symm ?_))
+  simp only [shiftCt, pairToCtEquiv_apply, ofCoeffs_sample_one]
+
+/-- `relinPost` leaves `circularIdealEnsemble` invariant because the sample component is uniform. -/
+theorem circularIdealEnsemble_map_relinPost (d q t ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) :
+    (circularIdealEnsemble d q ℓ κ).map (relinPost d q t m κ) =
+      circularIdealEnsemble d q ℓ κ := by
+  unfold circularIdealEnsemble
+  simp only [pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun rlk => ?_)
+  conv_rhs => rw [← uniform_map_shiftSample (scalePlain (q := q κ) (m κ)), PMF.bind_map]
+  exact congrArg (PMF.bind _) (funext fun p => congrArg PMF.pure (relinPost_apply m κ rlk p))
+
 /-- Step deriving asymptotic single-ciphertext, fixed-two-message symmetric indistinguishability
 with an unscaled BFV relinearization key from `CircularSecure`: the joint encoded distributions
 `(rlk, ct(m₀))` and `(rlk, ct(m₁))` are `ComputationallyIndistinguishable`. -/
@@ -881,42 +941,13 @@ theorem relin_oneTime_indistinguishable_of_circularSecure (d q t b ℓ : ℕ →
         (fun κ => coeffResidues (scalePlain (q := q κ) (m κ))) encUnary (encList encNat)) :
       ComputationallyIndistinguishable (relinEncodedEnsemble d q t b ℓ secret error m)
         (circularIdealEnsemble d q ℓ) := by
-    let post : ℕ → List Bool → List Bool := fun κ word =>
-      let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
-      encProd encBits encBits
-        (pair.1, shiftWord (q κ) (coeffResidues (scalePlain (q := q κ) (m κ))) pair.2)
-    have hpost : ComputableInPolyTime (fun p : ℕ × List Bool => post p.1 p.2)
-        (encProd encUnary encBits) encBits := by
-      have hsw := computableInPolyTime_shiftWord hq hm
-      dsimp only [post]
-      polytime
-    have hpost_apply (κ : ℕ) (rlk : KeySwitchKey (d κ) (q κ) (ℓ κ))
-        (p : Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ)) × (Fin 1 → Fin (d κ) → ZMod (q κ))) :
-        post κ (encodeRelinAndSample rlk (ModuleLWE.encodeSample p)) =
-          encodeRelinAndSample rlk (ModuleLWE.encodeSample
-            (shiftSample (scalePlain (q := q κ) (m κ)) p)) := by
-      simp only [post, encodeRelinAndSample, Decoder.decode_enc, shiftWord_encodeSample]
-    have hmap := hcirc.map (f := post) hpost
-    have hL : (fun κ => (circularRealEnsemble d q b ℓ secret error κ).map (post κ)) =
-        relinEncodedEnsemble d q t b ℓ secret error m := funext fun κ => by
-      unfold circularRealEnsemble relinEncodedEnsemble withRelinKeyLaw
-      simp only [pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun s => congrArg (PMF.bind _) (funext fun rlk => ?_))
-      rw [← uniform_map_ofCoeffs_mat, PMF.bind_map]
-      dsimp only [Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun A =>
-        congrArg (PMF.bind _) (funext fun e => congrArg PMF.pure ?_))
-      rw [hpost_apply]
-      refine congrArg (encodeRelinAndSample rlk)
-        (congrArg ModuleLWE.encodeSample (congrArg (pairToCtEquiv (d κ) (q κ)).symm ?_))
-      simp only [shiftCt, pairToCtEquiv_apply, ofCoeffs_sample_one]
-    have hR : (fun κ => (circularIdealEnsemble d q ℓ κ).map (post κ)) =
-        circularIdealEnsemble d q ℓ := funext fun κ => by
-      unfold circularIdealEnsemble
-      simp only [pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun rlk => ?_)
-      conv_rhs => rw [← uniform_map_shiftSample (scalePlain (q := q κ) (m κ)), PMF.bind_map]
-      exact congrArg (PMF.bind _) (funext fun p => congrArg PMF.pure (hpost_apply κ rlk p))
+    have hmap := hcirc.map (f := relinPost d q t m) (computableInPolyTime_relinPost hq hm)
+    have hL : (fun κ => (circularRealEnsemble d q b ℓ secret error κ).map (relinPost d q t m κ)) =
+        relinEncodedEnsemble d q t b ℓ secret error m :=
+      funext fun κ => circularRealEnsemble_map_relinPost d q t b ℓ secret error m κ
+    have hR : (fun κ => (circularIdealEnsemble d q ℓ κ).map (relinPost d q t m κ)) =
+        circularIdealEnsemble d q ℓ :=
+      funext fun κ => circularIdealEnsemble_map_relinPost d q t ℓ m κ
     rwa [hL, hR] at hmap
   exact (h_unif m₀ hm₀).trans (h_unif m₁ hm₁).symm
 
