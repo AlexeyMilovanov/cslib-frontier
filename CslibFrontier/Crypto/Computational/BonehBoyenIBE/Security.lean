@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.BonehBoyenIBE
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -48,9 +45,10 @@ and encrypts the challenge as `(γ • g₁, δ • γ • g₁, z + m)`.
    both sides without changing the experiment outcome, because any logged target query is rejected.
 3. In the random world, `z + m` is uniform for both admissible messages, so the two reductions have
    the same law (`dbdhRandomGame_bb1SelectiveToDBDH_false_eq_true`).
-4. `exists_advantage_bb1WordIBE_le`: the concrete security bound
-   `adv ≤ dbdh₀ + dbdh₁ + 2 p(n) / 2 ^ n`, where the polynomial `p` combines the adversary's
-   `IsOraclePPTOn.query_bounds` with polynomial encoding-length bounds.
+4. `advantage_bb1WordIBE_le_of_queryBounds` and `exists_bb1QueryBounds_of_isPPT`: the pointwise
+   query-cap inequality for explicit stage caps `(Q₁, Q₂)` and uniform polynomial query-cap
+   extraction for strict-PPT selective adversaries, feeding `exists_advantage_bb1WordIBE_le`
+   (`adv ≤ dbdh₀ + dbdh₁ + 2 p(n) / 2 ^ n`).
 5. `ibeSelectiveOn_bb1WordIBE`: the asymptotic theorem, combining the concrete bound with the
    reduction efficiency theorem `isPPT_bb1SelectiveToDBDH` from
    `CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency`.
@@ -61,7 +59,11 @@ and encrypts the challenge as `(γ • g₁, δ • γ • g₁, z + m)`.
   `Encryption.IBESelectiveOn` of `bb1WordIBE` under `PairingGroupFamily.DecisionBDH` and an
   explicit PPT membership predicate `isElemT` ([BonehShoup2023], Definition 15.11, p. 647, and
   Attack Game 15.8, pp. 649–650; after [BonehBoyen2004], tracking #5739).
-* `exists_advantage_bb1WordIBE_le`: concrete Decision BDH reduction bound.
+* `advantage_bb1WordIBE_le_of_queryBounds`: pointwise selective-to-Decision-BDH inequality for
+  explicit stage query caps `(Q₁, Q₂)`.
+* `exists_bb1QueryBounds_of_isPPT`: uniform polynomial stage-1 and stage-2 oracle query caps for a
+  strict-PPT selective `BB₁` adversary.
+* `exists_advantage_bb1WordIBE_le`: existential polynomial-slack Decision BDH reduction bound.
 
 ## Deviations from [BonehBoyen2004]
 
@@ -997,99 +999,183 @@ private theorem closeTo_bb1RealGame_dbdhReal (isElemT : P.G₀.Desc × List Bool
 
 end Chain
 
-/-! ### The asymptotic theorem -/
+/-! ### Query-cap bounds and the asymptotic theorem -/
 
 section Asymptotic
 
 variable (P : PairingGroupFamily)
 
-private theorem bb1MPKWordZ_length_le {d : P.G₀.Desc} {LD EL : ℕ}
-    (hdesc : (P.G₀.encDesc d).length ≤ LD)
-    (hE : ∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ EL)
-    (hF : ∀ x : P.GT.Carrier d, (P.GT.encode d x).length ≤ EL) (msk : BB1MSK P d) :
-    (bb1MPKWordZ P d msk).length ≤
-      2 * LD + 1 + (2 * EL + 1 + (2 * EL + 1 + EL)) := by
-  have h1 := hE (bb1MPKOf P msk).u₁
-  have h2 := hE (bb1MPKOf P msk).h₁
-  have h3 := hF (bb1MPKOf P msk).targetT
-  enc_len [bb1MPKWordZ]
-
-private theorem bb1CTWordZ_length_le {d : P.G₀.Desc} {EL : ℕ}
-    (hE : ∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ EL)
-    (hF : ∀ x : P.GT.Carrier d, (P.GT.encode d x).length ≤ EL)
-    (msk : BB1MSK P d) (t : List Bool) (γ : ZMod (P.G₀.order d)) (x : P.GT.Carrier d) :
-    (bb1CTWordZ P d msk t γ (P.GT.encode d x)).length ≤
-      2 * EL + 1 + (2 * EL + 1 + EL) := by
-  have h1 := hE (γ • P.G₁.generator d)
-  have h2 := hE (γ • ((ofBits t : ZMod (P.G₀.order d)) • (bb1MPKOf P msk).u₁ +
-    (bb1MPKOf P msk).h₁))
-  have h3 := hF (γ • (bb1MPKOf P msk).targetT + x)
-  enc_len [bb1CTWordZ, P.GT.add_encode]
-
-private theorem exists_advantage_bb1RealGame_dbdhRealGame_le {gen : ℕ → ProbComp P.G₀.Desc}
-    (hgen : IsPPTOn encUnary P.G₀.encDesc gen) {isElemT : P.G₀.Desc × List Bool → Bool}
+/-- Concrete per-bit Decision BDH reduction bound for explicit query caps `(Q₁, Q₂)`:
+for any selective adversary `A` whose `choose` and valid `guess` runs on supported parameters
+and encoded group inputs stay within `Q₁` and `Q₂` queries respectively, the distinguishing
+advantage between experiment `bit` of `bb1WordIBE` and `P.dbdhRealGame` of
+`bb1SelectiveToDBDH P isElemT A bit` is at most `(5 + 2 * (Q₁ + Q₂) : ℝ≥0) / 2 ^ n`. -/
+private theorem advantage_bb1RealGame_dbdhRealGame_le_of_queryBounds {gen : ℕ → ProbComp P.G₀.Desc}
+    {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
-    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits) :
-    ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧ ∀ n bit,
-      Game.advantage
-        (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-          A.toAdaptive.toPrivate bit n))
-        (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A bit) n) ≤
-        (p n : ℝ≥0) / 2 ^ n := by
-  obtain ⟨cG, kG, hG⟩ := hgen.length_le
-  obtain ⟨cT, kT, hTl⟩ := hA.target.length_le
-  obtain ⟨c₁, k₁, hq₁⟩ := hA.choose.query_bounds
-  obtain ⟨c₂, k₂, hq₂⟩ := hA.guess.query_bounds
-  obtain ⟨cO, kO, hO⟩ := hA.choose.length_le
-  obtain ⟨cE, kE, hE⟩ := P.G₁.toFamily.exists_length_encode_le
-  obtain ⟨cF, kF, hF⟩ := P.GT.toFamily.exists_length_encode_le
-  let LD : ℕ → ℕ := fun n => cG * (n + 1) ^ kG
-  let E : ℕ → ℕ := fun L => cE * (L + 1) ^ kE + cF * (L + 1) ^ kF
-  let LT : ℕ → ℕ := fun n => cT * (n + 1) ^ kT
-  let I₁ : ℕ → ℕ := fun n => 2 * n + 1 + (2 * LT n + 1 + (2 * LD n + 1 +
-    (2 * E (LD n) + 1 + (2 * E (LD n) + 1 + E (LD n)))))
-  let O₁ : ℕ → ℕ := fun n => cO * (I₁ n + 1) ^ kO
-  let I₂ : ℕ → ℕ := fun n => 2 * n + 1 + (2 * O₁ n + 1 +
-    (2 * E (LD n) + 1 + (2 * E (LD n) + 1 + E (LD n))))
-  let Q₁ : ℕ → ℕ := fun n => c₁ * (I₁ n + 1) ^ k₁
-  let Q₂ : ℕ → ℕ := fun n => c₂ * (I₂ n + 1) ^ k₂
-  refine ⟨fun n => 5 + 2 * (Q₁ n + Q₂ n), by fun_prop, fun n bit => ?_⟩
-  have hEmono {a b : ℕ} (h : a ≤ b) : E a ≤ E b := by dsimp only [E]; gcongr
+    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ) (bit : Bool) (Q₁ Q₂ : ℕ)
+    (hQ₁ : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      ∀ t ∈ (ProbComp.eval (A.target n)).support,
+        ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d),
+          (A.choose n t.2
+            (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))).IsQueryBounded
+            Q₁)
+    (hQ₂ : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      ∀ t ∈ (ProbComp.eval (A.target n)).support,
+        ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d)
+          (O : Unit × List Bool → List (List Bool) → PMF (List Bool × List (List Bool)))
+          out₁,
+          out₁ ∈ (ProbOracleComp.runWith O (A.choose n t.2
+            (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))) []).support →
+          isElemT (d, out₁.1.msg₀) = true → isElemT (d, out₁.1.msg₁) = true →
+          ∀ (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d),
+            (A.guess n out₁.1.state
+              (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂))).IsQueryBounded
+              Q₂) :
+    Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate bit n))
+      (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A bit) n) ≤
+      ((5 + 2 * (Q₁ + Q₂) : ℕ) : ℝ≥0) / 2 ^ n := by
   rw [eval_bb1RealGame, ← Game.closeTo_iff_advantage_le]
-  refine CloseTo.bind_right _ fun d hd => ?_
-  have hdesc : (P.G₀.encDesc d).length ≤ LD n := by simpa [LD] using hG n d hd
-  have hE₁ (x : P.G₁.Carrier d) : (P.G₁.encode d x).length ≤ E (LD n) :=
-    (hE d x).trans ((Nat.le_add_right _ _).trans (hEmono hdesc))
-  have hF₁ (x : P.GT.Carrier d) : (P.GT.encode d x).length ≤ E (LD n) :=
-    (hF d x).trans ((Nat.le_add_left _ _).trans (hEmono hdesc))
-  have hI₁ (t : List Bool × List Bool) (ht : t ∈ (ProbComp.eval (A.target n)).support)
-      (msk : BB1MSK P d) :
-      (encProd encUnary (encProd encBits encBits) (n, t.2, bb1MPKWordZ P d msk)).length ≤ I₁ n := by
-    have hlen := hTl n t ht
-    have hm := bb1MPKWordZ_length_le P hdesc hE₁ hF₁ msk
-    dsimp only [LT, I₁]
-    enc_len at hlen ⊢
-  refine (closeTo_bb1RealGame_dbdhReal P isElemT A bit n d (Q₁ := Q₁ n) (Q₂ := Q₂ n)
-    (fun t ht msk => (hq₁ (n, t.2, bb1MPKWordZ P d msk)).1.mono (by
-      dsimp only [Q₁]; gcongr; exact hI₁ t ht msk))
-    (fun t ht msk O out₁ hout hv γ => by
-      have hout' : ((Encryption.encChoiceOut encBits) out₁.1).length ≤ O₁ n :=
-        (hO (n, t.2, bb1MPKWordZ P d msk) (List (List Bool)) O [] out₁.2 out₁.1
-          (by simpa using hout)).trans (by dsimp only [O₁]; gcongr; exact hI₁ t ht msk)
-      have ⟨x, hx⟩ :
-          ∃ x, P.GT.encode d x = if bit then (bb1OutMsg₁ out₁) else (bb1OutMsg₀ out₁) := by
+  refine (CloseTo.bind_right _ fun d hd =>
+    closeTo_bb1RealGame_dbdhReal P isElemT A bit n d
+      (fun t ht msk => hQ₁ d hd t ht (bb1MPKOf P msk).u₁ (bb1MPKOf P msk).h₁
+        (bb1MPKOf P msk).targetT)
+      fun t ht msk O out₁ hout hv γ => by
         simp only [Bool.and_eq_true] at hv
-        split <;> exact hTsound d _ (by simp [hv.1, hv.2])
-      have hc := bb1CTWordZ_length_le P hE₁ hF₁ msk t.1 γ x
-      rw [hx] at hc
-      refine (hq₂ (n, (bb1OutState out₁), _)).1.mono (by
-        have hst := (Encryption.encChoiceOut_state_length_le encBits out₁.1).trans hout'
-        dsimp only [Q₂]; gcongr
-        dsimp only [Encryption.encGuessInput, bb1OutState, I₂]
-        enc_len at hst ⊢))).mono (le_of_eq ?_)
+        have ⟨x, hx⟩ :
+            ∃ x, P.GT.encode d x = if bit then bb1OutMsg₁ out₁ else bb1OutMsg₀ out₁ := by
+          split <;> exact hTsound d _ (by simp [hv.1, hv.2])
+        have hct : bb1CTWordZ P d msk t.1 γ (if bit then bb1OutMsg₁ out₁ else bb1OutMsg₀ out₁) =
+            encBB1CT (P.G₁.encode d (γ • P.G₁.generator d),
+              P.G₁.encode d (γ • ((ofBits t.1 : ZMod (P.G₀.order d)) • (bb1MPKOf P msk).u₁ +
+                (bb1MPKOf P msk).h₁)),
+              P.GT.encode d (γ • (bb1MPKOf P msk).targetT + x)) := by
+          rw [← hx]
+          simp only [bb1CTWordZ, P.GT.add_encode]
+        rw [hct]
+        exact hQ₂ d hd t ht (bb1MPKOf P msk).u₁ (bb1MPKOf P msk).h₁ (bb1MPKOf P msk).targetT
+          O out₁ hout hv.1 hv.2 _ _ _).mono (le_of_eq ?_)
   rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), div_eq_mul_inv]
   push_cast
   rfl
+
+/-- **Pointwise selective-to-Decision-BDH inequality for explicit query caps `(Q₁, Q₂)`**:
+for any selective adversary `A` whose `choose` and valid `guess` runs stay within `Q₁` and `Q₂`
+queries respectively, bounds the selective advantage of `A` against `bb1WordIBE` by the sum of the
+Decision BDH advantages of `bb1SelectiveToDBDH P isElemT A false` and
+`bb1SelectiveToDBDH P isElemT A true` plus the sampling slack `2 * (5 + 2 * (Q₁ + Q₂)) / 2 ^ n`. -/
+theorem advantage_bb1WordIBE_le_of_queryBounds {gen : ℕ → ProbComp P.G₀.Desc}
+    {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n Q₁ Q₂ : ℕ)
+    (hQ₁ : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      ∀ t ∈ (ProbComp.eval (A.target n)).support,
+        ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d),
+          (A.choose n t.2
+            (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))).IsQueryBounded
+            Q₁)
+    (hQ₂ : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      ∀ t ∈ (ProbComp.eval (A.target n)).support,
+        ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d)
+          (O : Unit × List Bool → List (List Bool) → PMF (List Bool × List (List Bool)))
+          out₁,
+          out₁ ∈ (ProbOracleComp.runWith O (A.choose n t.2
+            (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))) []).support →
+          isElemT (d, out₁.1.msg₀) = true → isElemT (d, out₁.1.msg₁) = true →
+          ∀ (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d),
+            (A.guess n out₁.1.state
+              (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂))).IsQueryBounded
+              Q₂) :
+    Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate true n)) ≤
+      Game.advantage
+          (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A false) n)
+          (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P isElemT A false) n) +
+        Game.advantage
+          (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A true) n)
+          (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P isElemT A true) n) +
+        (((5 + 2 * (Q₁ + Q₂) : ℕ) : ℝ≥0) / 2 ^ n + ((5 + 2 * (Q₁ + Q₂) : ℕ) : ℝ≥0) / 2 ^ n) := by
+  set setup : ℕ → PMF P.G₀.Desc := fun n => ProbComp.eval (gen n)
+  set R : Bool → Game := fun bit => P.dbdhRealGame setup (bb1SelectiveToDBDH P isElemT A bit) n
+  set W : Bool → Game := fun bit => P.dbdhRandomGame setup (bb1SelectiveToDBDH P isElemT A bit) n
+  have hW : W false = W true :=
+    dbdhRandomGame_bb1SelectiveToDBDH_false_eq_true P isElemT hTsound A setup n
+  have hfalse := advantage_bb1RealGame_dbdhRealGame_le_of_queryBounds P hTsound A n false Q₁ Q₂
+    hQ₁ hQ₂
+  have htrue := advantage_bb1RealGame_dbdhRealGame_le_of_queryBounds P hTsound A n true Q₁ Q₂
+    hQ₁ hQ₂
+  game_trans [R false, W false, W true, R true] using
+    [hfalse, le_rfl, hW, le_rfl, htrue]
+
+/-- Uniform polynomial stage-1 and stage-2 oracle query caps for a uniform strict-PPT selective
+`BB₁` adversary on supported group parameters and encoded challenge elements, derived from
+`Encryption.SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds`. -/
+theorem exists_bb1QueryBounds_of_isPPT {gen : ℕ → ProbComp P.G₀.Desc}
+    (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
+    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits) :
+    ∃ Q₁ Q₂ : ℕ → ℕ, PolynomiallyBounded Q₁ ∧ PolynomiallyBounded Q₂ ∧ ∀ n,
+      (∀ d ∈ (ProbComp.eval (gen n)).support,
+        ∀ t ∈ (ProbComp.eval (A.target n)).support,
+          ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d),
+            (A.choose n t.2
+              (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))).IsQueryBounded
+              (Q₁ n)) ∧
+      (∀ d ∈ (ProbComp.eval (gen n)).support,
+        ∀ t ∈ (ProbComp.eval (A.target n)).support,
+          ∀ (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d)
+            (O : Unit × List Bool → List (List Bool) → PMF (List Bool × List (List Bool))) out₁,
+            out₁ ∈ (ProbOracleComp.runWith O (A.choose n t.2
+              (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))) []).support →
+            ∀ (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d),
+              (A.guess n out₁.1.state
+                (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂))).IsQueryBounded
+                (Q₂ n)) := by
+  obtain ⟨cG, kG, hG⟩ := hgen.length_le
+  obtain ⟨cE, kE, hE⟩ := P.G₁.toFamily.exists_length_encode_le
+  obtain ⟨cF, kF, hF⟩ := P.GT.toFamily.exists_length_encode_le
+  let LD : ℕ → ℕ := fun n => cG * (n + 1) ^ kG
+  let EL : ℕ → ℕ := fun L => cE * (L + 1) ^ kE + cF * (L + 1) ^ kF
+  let pkLen : ℕ → ℕ := fun n => 2 * LD n + 5 * EL (LD n) + 3
+  let ctLen : ℕ → ℕ := fun n => 5 * EL (LD n) + 2
+  obtain ⟨Q₁, Q₂, hQ₁, hQ₂, hB⟩ := hA.exists_poly_query_bounds (pkLen := pkLen) (ctLen := ctLen)
+    (by dsimp only [pkLen, LD, EL]; fun_prop) (by dsimp only [ctLen, LD, EL]; fun_prop)
+  have hEL {n : ℕ} {d : P.G₀.Desc} (hd : d ∈ (ProbComp.eval (gen n)).support) :
+      (P.G₀.encDesc d).length ≤ LD n ∧
+        (∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ EL (LD n)) ∧
+        (∀ x : P.GT.Carrier d, (P.GT.encode d x).length ≤ EL (LD n)) := by
+    have hdLen : (P.G₀.encDesc d).length ≤ LD n := by simpa [LD] using hG n d hd
+    have hEmono : EL (P.G₀.encDesc d).length ≤ EL (LD n) := by dsimp only [EL]; gcongr
+    exact ⟨hdLen, fun x => (hE d x).trans ((Nat.le_add_right _ _).trans hEmono),
+      fun x => (hF d x).trans ((Nat.le_add_left _ _).trans hEmono)⟩
+  have hpk {n : ℕ} {d : P.G₀.Desc} (hd : d ∈ (ProbComp.eval (gen n)).support)
+      (u₁ h₁ : P.G₁.Carrier d) (T : P.GT.Carrier d) :
+      (encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T)).length ≤
+        pkLen n := by
+    obtain ⟨hdLen, h1, hT⟩ := hEL hd
+    have hu₁ := h1 u₁
+    have hh₁ := h1 h₁
+    have hTT := hT T
+    dsimp only [pkLen, encBB1MPK]
+    enc_len
+  refine ⟨Q₁, Q₂, hQ₁, hQ₂, fun n => ⟨fun d hd t ht u₁ h₁ T =>
+      (hB n n le_rfl t ht _ (hpk hd u₁ h₁ T)).1,
+      fun d hd t ht u₁ h₁ T O out₁ hout c₀ c₁ c₂ => ?_⟩⟩
+  obtain ⟨_, h1, hT⟩ := hEL hd
+  have hc₀ := h1 c₀
+  have hc₁ := h1 c₁
+  have hc₂ := hT c₂
+  have hct : (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂)).length ≤
+      ctLen n := by
+    dsimp only [ctLen, encBB1CT]
+    enc_len
+  exact (hB n n le_rfl t ht _ (hpk hd u₁ h₁ T)).2 [] O out₁.1 out₁.2 (by simpa using hout) _ hct
 
 /-- **Concrete security step for `BB₁`** (after [BonehBoyen2004]): for a PPT selective
 adversary `A` and a PPT group generator, the selective advantage of `A` against `bb1WordIBE` is at
@@ -1115,15 +1201,11 @@ theorem exists_advantage_bb1WordIBE_le {gen : ℕ → ProbComp P.G₀.Desc}
           (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
             (bb1SelectiveToDBDH P isElemT A true) n) +
         ((p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) / 2 ^ n) := by
-  obtain ⟨p, hp, hle⟩ := exists_advantage_bb1RealGame_dbdhRealGame_le P hgen hTsound hA
-  refine ⟨p, hp, fun n => ?_⟩
-  set setup : ℕ → PMF P.G₀.Desc := fun n => ProbComp.eval (gen n)
-  set R : Bool → Game := fun bit => P.dbdhRealGame setup (bb1SelectiveToDBDH P isElemT A bit) n
-  set W : Bool → Game := fun bit => P.dbdhRandomGame setup (bb1SelectiveToDBDH P isElemT A bit) n
-  have hW : W false = W true :=
-    dbdhRandomGame_bb1SelectiveToDBDH_false_eq_true P isElemT hTsound A setup n
-  game_trans [R false, W false, W true, R true] using
-    [hle n false, le_rfl, hW, le_rfl, hle n true]
+  obtain ⟨Q₁, Q₂, hQ₁, hQ₂, hB⟩ := exists_bb1QueryBounds_of_isPPT P hgen hA
+  refine ⟨fun n => 5 + 2 * (Q₁ n + Q₂ n), by fun_prop, fun n => ?_⟩
+  exact advantage_bb1WordIBE_le_of_queryBounds P hTsound A n (Q₁ n) (Q₂ n) (hB n).1
+    fun d hd t ht u₁ h₁ T O out₁ hout _ _ c₀ c₁ c₂ =>
+      (hB n).2 d hd t ht u₁ h₁ T O out₁ hout c₀ c₁ c₂
 
 /-- **Selective-identity security step for Boneh–Boyen `BB₁` from Decision BDH**
 ([BonehShoup2023], Definition 15.11 and Attack Game 15.8; after [BonehBoyen2004], tracking

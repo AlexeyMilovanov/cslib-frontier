@@ -2075,6 +2075,7 @@ public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing.Operation
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 public import CslibFrontier.Computability.PolyTime.CSP.OneHotOrder
 public import CslibFrontier.Crypto.Computational.OneWay.Collision
+public import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Concrete
 public import CslibFrontier.Crypto.Primitives.Garbling.Privacy
 public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
@@ -2611,6 +2612,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Computability.Communication.DirectSumInfo
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 public import CslibFrontier.Algorithms.Lean.EditDistance.Grid
+public import CslibFrontier.Crypto.Computational.Pairing.ControlConcrete
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveCall
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security

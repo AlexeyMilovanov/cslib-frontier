@@ -7,11 +7,9 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BonehBoyenIBE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Concrete
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency
 import Mathlib.Tactic.NormNum.Prime
 
@@ -36,7 +34,8 @@ namespace CslibFrontierTests.Crypto.BonehBoyenIBE
 
 open Cslib.Crypto.BonehBoyenIBE
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
 
 /-! ### A pairing group of order `11` -/
 
@@ -196,5 +195,100 @@ private theorem exists_bb1WordIBE_admissible :
   obtain ⟨⟨⟩, a, b, δ, rfl, -⟩ := bb1WordIBE_correct P11 gen11 n keys hkeys
   simp only [bb1Valid, bb1MPKWord, Function.partialInv_left (encBB1MPK P11).injective]
   decide
+
+/-! ### Concrete `< 1` bounds and `0`-query sharpness / refutation witnesses -/
+
+/-- Concrete `< 1` sampling-slack check: at `q₁ = q₂ = 1, n = 5`, `bb1ConcreteSlack 1 1 5 < 1`. -/
+example : bb1ConcreteSlack 1 1 5 < 1 :=
+  bb1ConcreteSlack_lt_one (by norm_num)
+
+/-- Polynomial-time MPK decoder for `P11` (using `encUnit () = [] = encBits []`). -/
+private def decodeMPK11 (mpk : List Bool) : Unit × List Bool × List Bool × List Bool :=
+  ((), ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode mpk).2)
+
+private theorem decodeMPK11_polyTime :
+    ComputableInPolyTime decodeMPK11 encBits
+      (encProd P11.G₀.encDesc (encProd encBits (encProd encBits encBits))) := by
+  have hp : ComputableInPolyTime
+      (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode
+      encBits (encProd encBits (encProd encBits (encProd encBits encBits))) :=
+    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).computableInPolyTime
+  exact ((ComputableInPolyTime.const ()).prod hp.snd').of_enc_eq fun _ => rfl
+
+private theorem decodeMPK11_eq (d : Unit) (u₁ h₁ T : List Bool) :
+    decodeMPK11 (encBB1MPK P11 (d, u₁, h₁, T)) = (d, u₁, h₁, T) := by
+  cases d
+  change ((), ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode
+    (encProd encBits (encProd encBits (encProd encBits encBits)) ([], u₁, h₁, T))).2) =
+    ((), u₁, h₁, T)
+  rw [(Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode_enc]
+
+private theorem decodeG1Exp11_polyTime :
+    ComputableInPolyTime (fun p : Unit × List Bool => ofBits p.2)
+      (encProd P11.G₀.encDesc encBits) encNat := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd P11.G₀.encDesc encBits)
+  exact (Decoder.nat.computableInPolyTime.comp hp.snd').of_enc_eq fun p => by
+    simp [Decoder.nat]
+
+private noncomputable def bb1Break11 : Encryption.SelectiveIBEAdversaryOf (List Bool) :=
+  bb1ZeroQueryDLogAdversary P11 decodeMPK11 (fun _ => encNat 0) (fun _ => encNat 1)
+    (fun p => ofBits p.2)
+
+private theorem bb1Break11_isPPT : bb1Break11.IsPPT encBits :=
+  isPPT_bb1ZeroQueryDLogAdversary P11 decodeMPK11_polyTime
+    (ComputableInPolyTime.const (encNat 0)) (ComputableInPolyTime.const (encNat 1))
+    decodeG1Exp11_polyTime
+
+/-- `0`-query uniform strict-PPT selective break over `P11`: verifies `0`-query boundedness,
+exact advantage `1`, concrete `IndistinguishableWithin` refutation at `ε = 9 / 16 < 1`, asymptotic
+`Encryption.IBESelectiveOn` refutation, and `exists_withinDBDHControl_bb1SelectiveToDBDH` on
+`bb1Break11`. -/
+example (n : ℕ) (st mpk ct : List Bool) :
+    bb1Break11.IsPPT encBits ∧
+      (bb1Break11.choose n st mpk).IsQueryBounded 0 ∧
+      (bb1Break11.guess n st ct).IsQueryBounded 0 ∧
+      Game.advantage
+        (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11) (bb1WordIBE P11 gen11)
+          bb1Break11.toAdaptive.toPrivate false n))
+        (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11) (bb1WordIBE P11 gen11)
+          bb1Break11.toAdaptive.toPrivate true n)) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) k =>
+          ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11)
+            (bb1WordIBE P11 gen11) A.toAdaptive.toPrivate false k))
+        (fun (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) k =>
+          ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11)
+            (bb1WordIBE P11 gen11) A.toAdaptive.toPrivate true k))
+        (fun _ (_ : Unit) (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) =>
+          A.IsPPT encBits)
+        (fun _ (_ : Unit) => (9 / 16 : ℝ≥0)) ∧
+      ¬ Encryption.IBESelectiveOn (bb1Valid P11 isElem11) encBits (bb1WordIBE P11 gen11) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ k bit, PairingGroupFamily.WithinDBDHControl P11 k B
+          (bb1SelectiveToDBDH P11 isElem11 bb1Break11 bit)) := by
+  have hQ := isQueryBounded_bb1ZeroQueryDLogAdversary P11 decodeMPK11
+    (fun _ => encNat 0) (fun _ => encNat 1) (fun p => ofBits p.2) n st mpk ct
+  have hExp : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support, ∀ s : ZMod (P11.G₀.order d),
+      (ofBits (P11.G₁.encode d (s • P11.G₁.generator d)) : ZMod (P11.G₀.order d)) = s := by
+    intro _ d _ s
+    change (ofBits (encNat (s • (1 : ZMod 11)).val) : ZMod 11) = s
+    simp
+  have hmV : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support,
+      isElem11 (d, encNat 0) = true ∧ isElem11 (d, encNat 1) = true := by
+    intro _ _ _
+    simp only [isElem11]
+    exact ⟨by decide, by decide⟩
+  have hmG : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support,
+      ∃ x₀ x₁ : P11.GT.Carrier d, x₀ ≠ x₁ ∧
+        encNat 0 = P11.GT.encode d x₀ ∧ encNat 1 = P11.GT.encode d x₁ :=
+    fun _ _ _ => ⟨(0 : ZMod 11), (1 : ZMod 11), (by decide : (0 : ZMod 11) ≠ 1), rfl, rfl⟩
+  refine ⟨bb1Break11_isPPT, hQ.1, hQ.2,
+    advantage_bb1ZeroQueryDLogAdversary_eq_one P11 gen11 decodeMPK11_eq n (hExp n) (hmV n) (hmG n),
+    not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog P11 gen11 decodeMPK11_eq (r := ())
+      bb1Break11_isPPT (hExp n) (hmV n) (hmG n) (by norm_num),
+    not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog P11 gen11 decodeMPK11_polyTime decodeMPK11_eq
+      (ComputableInPolyTime.const _) (ComputableInPolyTime.const _) decodeG1Exp11_polyTime hExp
+      hmV hmG,
+    exists_withinDBDHControl_bb1SelectiveToDBDH P11 isElem11_polyTime bb1Break11_isPPT⟩
 
 end CslibFrontierTests.Crypto.BonehBoyenIBE
