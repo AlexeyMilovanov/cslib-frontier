@@ -25,7 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 
 /-!
-# The verifier's abort check as an oracle machine
+# The verifier's abort check and the honest proposer's count as oracle machines
 
 After an abort in the round after the prefix `bits`, the verifier of `Debate.run`
 (`Cslib.Interactive.Debate.verdict`: the rule of [BrownCohenIrvingPiliouras2024, Figure 1] after an
@@ -33,7 +33,8 @@ abort, with the claim on a grid) samples the step after `bits` `r` times and acc
 `claim / N` and the sample mean differ by less than its tolerance. This module takes the tolerance
 as `1 / (4 d)` for a natural number `d`, as at `Params.figure1`. Over the naturals the test is
 `|X - acc| < Z` with `X = 4 d claim r`, `acc = 4 d N count` and `Z = N r`, so the machine keeps a
-running sum and adds `B = 4 d N` on each `true` reply.
+running sum and adds `B = 4 d N` on each `true` reply. The honest proposer's count in one round
+(`proposerCount`) is the same sampling loop with increment `1`, and outputs the sum.
 
 ## Main definitions
 
@@ -41,6 +42,8 @@ running sum and adds `B = 4 d N` on each `true` reply.
 * `abortCheck`: the whole check as a function oracle program, `r` rounds of
   `Cslib.Probability.countdownStep`.
 * `stepCodec`: the step law's queries on word requests, with one-bit replies.
+* `ProposerCountInput`, `encProposerCountInput`, `proposerCount`: the honest proposer's count in
+  one round, the same loop with increment `1` and the count as output.
 
 ## Main results
 
@@ -52,6 +55,11 @@ running sum and adds `B = 4 d N` on each `true` reply.
   a constant times `(r + 1) (|bits| + ℓ + 1) + (ℓ + 1) ^ 3` steps with at most `r` queries, where
   `ℓ` is the bit length of the four numbers; the loop is
   `Cslib.Probability.exists_computesOracleInTimeAndQueriesOn_countdown`.
+* `evalWith_proposerCount`, `evalWith_adapt_proposerCount`: the proposer's count against any
+  stateless function oracle, and, read through `stepCodec`, the law of the honest proposer's claim.
+* `exists_computesOracleInTimeAndQueriesOn_proposerCount`: one machine computes the proposer's
+  count within a constant times `(R + 1) (|bits| + ℓ + 1)` steps with at most `R` queries, where
+  `ℓ` is the bit length of `R`, a step toward the source's prover time.
 
 ## References
 
@@ -437,6 +445,66 @@ theorem evalWith_adapt_abortCheck (law : List Bool → PMF Bool) (P : Params) {d
   congr 2
   exact propext (abortTest_iff hN hr hd)
 
+/-- The bound on the abort loop's states: the state's word, and twice the length of the largest
+sum the loop can reach. -/
+private def abortLoopBound (a : AbortLoopState) : ℕ :=
+  (encAbortLoopState a).length + 2 * (encNat (a.acc + a.inc * a.remaining)).length
+
+/-- **The countdown rule at the abort loop.** A program that prepares a loop state, keeps a framed
+word, runs the loop of `abortUpdate` from the prepared state and computes its output runs within a
+constant times `read + (r + 1) (7 L + 3) + finish + 1` steps with at most `r` queries, where `r` is
+the prepared counter and `L = abortLoopBound` of the prepared state bounds every state the loop
+reaches. Both the abort check and the proposer's count are such programs. -/
+private theorem exists_computesOracleInTimeAndQueriesOn_abortLoop {α κ δ : Type}
+    {input : α ↪ List Bool} {frame : κ ↪ List Bool} {output : δ ↪ List Bool}
+    {prepare : α → AbortLoopState} {keep : α → κ} {post : κ × AbortLoopState → δ}
+    {read Sprepare Skeep finish : α → ℕ} {Tp Sp : κ × AbortLoopState → ℕ}
+    (hprepare : Turing.MultiTapeTM.ComputableInO prepare input encAbortLoopState read Sprepare)
+    (hkeep : Turing.MultiTapeTM.ComputableInO (fun a => delimit (frame (keep a))) input encBits
+      read Skeep)
+    (hpost : Turing.MultiTapeTM.ComputableInO post (encProd frame encAbortLoopState) output Tp Sp)
+    (hfinish : ∀ a s, (encAbortLoopState s).length ≤ abortLoopBound (prepare a) →
+      Tp (keep a, s) ≤ finish a) :
+    ∃ c, ComputesOracleInTimeAndQueriesOn input output
+      (fun a => c * (read a + ((prepare a).remaining + 1) *
+        (6 * abortLoopBound (prepare a) + 2 + abortLoopBound (prepare a) + 1) + finish a + 1))
+      (fun a => (prepare a).remaining)
+      (fun a => (fun s => post (keep a, s)) <$>
+        OracleComp.iterate (prepare a).remaining
+          (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate) (prepare a)) := by
+  let inv (a : AbortLoopState) (i : ℕ) (x : AbortLoopState) : Prop :=
+    x.bits = a.bits ∧ x.inc = a.inc ∧ x.acc ≤ a.acc + a.inc * i ∧ x.remaining + i = a.remaining
+  have hinvL : ∀ a i x, i ≤ a.remaining → inv a i x →
+      (encAbortLoopState x).length ≤ abortLoopBound a := by
+    rintro a i x hi ⟨h1, h2, h3, h4⟩
+    exact length_encAbortLoopState_le h1 h2
+      (h3.trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ hi) _)) (by omega)
+  have hrequest := Turing.MultiTapeTM.ComputableInO.prod (encIn := encAbortLoopState)
+    encAbortLoopState_bits_inO
+    (Turing.MultiTapeTM.ComputableInO.const (encMid := Turing.MultiTapeTM.encUnary) 1)
+  have hzero := Turing.MultiTapeTM.ComputableInO.natIsZero.comp encAbortLoopState_remaining_inO
+  exact exists_computesOracleInTimeAndQueriesOn_countdown () (state := encAbortLoopState)
+    (frame := frame) (output := output) (prepare := prepare) (keep := keep) (post := post)
+    (request := AbortLoopState.bits) (limit := fun _ => 1) (update := abortUpdate)
+    (remaining := AbortLoopState.remaining) hprepare hkeep hrequest abortUpdate_inO hzero hpost
+    (fun s => by simp [encAbortLoopState_apply, encAbortLoopStateFields, encProd_apply])
+    (fun s reply hs _ => by simp only [abortUpdate]; omega)
+    inv (fun a => ⟨rfl, rfl, by simp, by simp⟩)
+    (fun a i x reply hi hx _ => by
+      obtain ⟨h1, h2, h3, h4⟩ := hx
+      refine ⟨h1, h2, ?_, by simp only [abortUpdate]; omega⟩
+      simp only [abortUpdate]
+      rw [Nat.mul_succ, h2]
+      split <;> omega)
+    (round := fun a => 6 * abortLoopBound a + 2)
+    (fun a i x reply hi hx hl => by
+      have hx' := hinvL a i x hi hx
+      have hr := encAbortLoopState_remaining_length_le x
+      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply, id_eq]
+      omega)
+    (L := abortLoopBound) hinvL (finish := finish)
+    (fun a s hs => hfinish a s (hinvL _ _ s le_rfl hs))
+
 /-- **The abort check's running time, as a step.** A step toward the verifier time of
 [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that bound; the gap is tracked in cslib-frontier
 issue #7579. One machine runs the abort check within a constant times
@@ -454,43 +522,11 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
       (fun v => c * ((v.samples + 1) * (v.bits.length + v.numLength + 1) +
         (v.numLength + 1) ^ 3))
       (fun v => v.samples) abortCheck := by
-  let L (a : AbortLoopState) :=
-    (encAbortLoopState a).length + 2 * (encNat (a.acc + a.inc * a.remaining)).length
-  let inv (a : AbortLoopState) (i : ℕ) (x : AbortLoopState) : Prop :=
-    x.bits = a.bits ∧ x.inc = a.inc ∧ x.acc ≤ a.acc + a.inc * i ∧ x.remaining + i = a.remaining
-  have hinvL : ∀ a i x, i ≤ a.remaining → inv a i x → (encAbortLoopState x).length ≤ L a := by
-    rintro a i x hi ⟨h1, h2, h3, h4⟩
-    exact length_encAbortLoopState_le h1 h2
-      (h3.trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ hi) _)) (by omega)
-  have hrequest := Turing.MultiTapeTM.ComputableInO.prod (encIn := encAbortLoopState)
-    encAbortLoopState_bits_inO
-    (Turing.MultiTapeTM.ComputableInO.const (encMid := Turing.MultiTapeTM.encUnary) 1)
-  have hzero := Turing.MultiTapeTM.ComputableInO.natIsZero.comp encAbortLoopState_remaining_inO
-  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_countdown () (state := encAbortLoopState)
-    (frame := encProd encNat encNat) (output := encBool) (prepare := abortPrepare)
-    (keep := abortKeep) (post := abortPost) (request := AbortLoopState.bits) (limit := fun _ => 1)
-    (update := abortUpdate) (remaining := AbortLoopState.remaining) abortPrepare_inO abortKeep_inO
-    hrequest abortUpdate_inO hzero abortPost_inO
-    (fun s => by simp [encAbortLoopState_apply, encAbortLoopStateFields, encProd_apply])
-    (fun s reply hs _ => by simp only [abortUpdate]; omega)
-    inv (fun a => ⟨rfl, rfl, by simp, by simp⟩)
-    (fun a i x reply hi hx _ => by
-      obtain ⟨h1, h2, h3, h4⟩ := hx
-      refine ⟨h1, h2, ?_, by simp only [abortUpdate]; omega⟩
-      simp only [abortUpdate]
-      rw [Nat.mul_succ, h2]
-      split <;> omega)
-    (round := fun a => 6 * L a + 2)
-    (fun a i x reply hi hx hl => by
-      have hx' := hinvL a i x hi hx
-      have hr := encAbortLoopState_remaining_length_le x
-      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply, id_eq]
-      omega)
-    (L := L) hinvL
+  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_abortLoop abortPrepare_inO
+    abortKeep_inO abortPost_inO
     (finish := fun v => 2 * (encProd encNat encNat (abortKeep v)).length + 1 +
-      L (abortPrepare v))
+      abortLoopBound (abortPrepare v))
     (fun v x hx => by
-      have hx' := hinvL _ _ x le_rfl hx
       simp only [encProd_apply, List.length_append, length_delimit]
       omega)
   refine ⟨c * 400, h.mono (fun v => ?_) (fun v => le_rfl)⟩
@@ -502,9 +538,9 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
   have l4 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d) v.claim
   have l5 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d * v.claim) v.samples
   have l6 := Turing.MultiTapeTM.length_encNat_mul_le v.grid v.samples
-  have hL : L (abortPrepare v) ≤ 20 * (v.bits.length + v.numLength + 1) := by
-    enc_len [L, abortPrepare, encAbortLoopState_apply, encAbortLoopStateFields, encBits_apply,
-      id_eq, AbortCheckInput.numLength, zero_add]
+  have hL : abortLoopBound (abortPrepare v) ≤ 20 * (v.bits.length + v.numLength + 1) := by
+    enc_len [abortLoopBound, abortPrepare, encAbortLoopState_apply, encAbortLoopStateFields,
+      encBits_apply, id_eq, AbortCheckInput.numLength, zero_add]
   have hK : (encProd encNat encNat (abortKeep v)).length ≤ 20 * (v.numLength + 1) := by
     enc_len [abortKeep, AbortCheckInput.numLength]
   have hI : (encAbortCheckInput v).length ≤ 20 * (v.bits.length + v.numLength + 1) := by
@@ -516,5 +552,110 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
     Nat.le_mul_of_pos_left (v.bits.length + v.numLength + 1) (by omega : 0 < v.samples + 1),
     Nat.le_mul_of_pos_right (v.samples + 1) (by omega : 0 < v.bits.length + v.numLength + 1),
     Nat.zero_le ((v.numLength + 1) ^ 3)]
+
+/-! ### The honest proposer's count in one round -/
+
+/-- The input of the honest proposer's count in one round: the bits written so far and the number
+of samples `R`. -/
+structure ProposerCountInput where
+  /-- The prefix after which the step is sampled. -/
+  bits : List Bool
+  /-- The number of samples `R`. -/
+  samples : ℕ
+
+/-- The proposer's count's input as the framed pair of the prefix and `R` in binary. -/
+enc_structure encProposerCountInput : ProposerCountInput where
+  bits : encBits,
+  samples : encNat
+
+/-- The loop's initial state for the proposer's count: the prefix, the increment `1`, an empty sum
+and `R` samples. -/
+private def proposerPrepare (v : ProposerCountInput) : AbortLoopState :=
+  ⟨v.bits, 1, 0, v.samples⟩
+
+/-- **The honest proposer's count in one round.** From the prefix `bits`, `R` rounds of
+`countdownStep` (query the step after `bits`, keep the first bit of the reply, add `1` when it is
+`true`), then the count. It is the abort check's loop with increment `1`. -/
+def proposerCount (v : ProposerCountInput) : FunctionOracleComp Unit ℕ :=
+  (fun s => s.acc) <$>
+    OracleComp.iterate (proposerPrepare v).remaining
+      (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate) (proposerPrepare v)
+
+/-- **The proposer's count against a stateless function oracle:** the number of replies among `R`
+whose first bit is `true`, an empty reply counting as `false`. -/
+theorem evalWith_proposerCount (O : Unit × List Bool → PMF (List Bool)) (v : ProposerCountInput) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (proposerCount v) =
+      (OracleComp.evalWith (sumHandler ProbComp.unifOracle fun bits =>
+          (O ((), bits)).map (·.headD false))
+        (countTrue v.bits v.samples)).map Fin.val := by
+  change _ = PMF.map _ (OracleComp.evalWith (sumHandler ProbComp.unifOracle (firstBitLaw O)) _)
+  simp only [proposerCount, proposerPrepare, OracleComp.evalWith_map,
+    evalWith_iterate_abortStep, PMF.map_comp, zero_add, one_mul]
+  rfl
+
+/-- **The proposer's count has the law of the honest proposer's claim.** Read through
+`stepCodec`, under the step law, the proposer's count on the bits of the history and `R = N` has
+the law of the claim of `honestProposer P` after `history`, as a number. -/
+theorem evalWith_adapt_proposerCount (law : List Bool → PMF Bool) (P : Params)
+    (history : History P.grid) (state : (honestProposer P).State) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (stepCodec.adapt (proposerCount ⟨history.bits, P.grid⟩)) =
+      (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (((honestProposer P).claim history).run state)).map fun p => (p.1 : ℕ) := by
+  rw [OracleComp.evalWith_eq_interpret, stepCodec.interpret_adapt,
+    ← OracleComp.evalWith_eq_interpret, stepCodec_functionOracle, evalWith_proposerCount]
+  have hlaw : (fun bits => ((law bits).map fun b => [b]).map (·.headD false)) = law := by
+    funext bits
+    rw [PMF.map_comp]
+    exact PMF.map_id _
+  simp only [hlaw]
+  simp [honestProposer, StateT.run, StateT.lift, PMF.map_comp, Function.comp_def]
+
+/-- **The honest proposer's count in one round, its running time as a step.** A step toward the
+prover time of [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that bound; the gap is tracked in
+cslib-frontier issue #7579, where a whole run and the coins of the players' copies also stay open.
+One machine computes the proposer's count within a constant times `(R + 1) (|bits| + ℓ + 1)` steps,
+where `ℓ` is the bit length of `R`, and makes at most `R` queries. In the current prefix model each
+of the `R` samples writes the whole prefix as its query, which is the summand `(R + 1) |bits|`. -/
+theorem exists_computesOracleInTimeAndQueriesOn_proposerCount : ∃ c,
+    ComputesOracleInTimeAndQueriesOn encProposerCountInput encNat
+      (fun v => c * ((v.samples + 1) * (v.bits.length + (encNat v.samples).length + 1)))
+      (fun v => v.samples) proposerCount := by
+  have hprepare : Turing.MultiTapeTM.ComputableInO proposerPrepare encProposerCountInput
+      encAbortLoopState (fun v => (encProposerCountInput v).length)
+      (fun v => (encProposerCountInput v).length) := by
+    have h := encAbortLoopState_mk_inO encProposerCountInput_bits_inO
+      (Turing.MultiTapeTM.ComputableInO.const (encIn := encProposerCountInput) (encMid := encNat) 1)
+      (Turing.MultiTapeTM.ComputableInO.const (encIn := encProposerCountInput) (encMid := encNat) 0)
+      encProposerCountInput_samples_inO
+    exact h.mono 4 (fun v => by omega) (fun v => by omega)
+  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_abortLoop hprepare
+    (Turing.MultiTapeTM.ComputableInO.delimit'
+      (Turing.MultiTapeTM.ComputableInO.const (encIn := encProposerCountInput) (encMid := encBits)
+        (Turing.MultiTapeTM.encUnit ())))
+    (encAbortLoopState_acc_inO.comp
+      (Turing.MultiTapeTM.ComputableInO.snd Turing.MultiTapeTM.encUnit encAbortLoopState))
+    (keep := fun _ => ()) (post := fun p => p.2.acc)
+    (finish := fun v => 4 * (Turing.MultiTapeTM.encUnit ()).length + 4 +
+      3 * abortLoopBound (proposerPrepare v))
+    (fun v x hx => by
+      simp only [encProd_apply, List.length_append, length_delimit]
+      omega)
+  refine ⟨c * 300, h.mono (fun v => ?_) (fun v => le_rfl)⟩
+  have h1 : (encNat 1).length = 1 := rfl
+  have h0 : (encNat 0).length = 0 := rfl
+  have hu : (Turing.MultiTapeTM.encUnit ()).length ≤ 1 := by decide
+  have hL : abortLoopBound (proposerPrepare v) ≤
+      20 * (v.bits.length + (encNat v.samples).length + 1) := by
+    enc_len [abortLoopBound, proposerPrepare, encAbortLoopState_apply, encAbortLoopStateFields,
+      encBits_apply, id_eq, zero_add, one_mul]
+  have hI : (encProposerCountInput v).length ≤
+      20 * (v.bits.length + (encNat v.samples).length + 1) := by
+    enc_len [encProposerCountInput_apply, encProposerCountInputFields, encBits_apply, id_eq]
+  refine (Nat.mul_le_mul_left c ?_).trans_eq (Nat.mul_assoc _ _ _).symm
+  rw [show (proposerPrepare v).remaining = v.samples from rfl]
+  nlinarith [Nat.mul_le_mul_left (v.samples + 1) hL,
+    Nat.le_mul_of_pos_left (v.bits.length + (encNat v.samples).length + 1)
+      (by omega : 0 < v.samples + 1)]
 
 end Cslib.Interactive.Debate
