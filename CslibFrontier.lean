@@ -14007,6 +14007,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.QueryTree
 public import CslibFrontier.GameTheory.Strategic.Stability
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafCheck
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.CurveHilbert
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
