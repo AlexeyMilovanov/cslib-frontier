@@ -14,7 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
@@ -43,7 +44,7 @@ Appending a NOT gate on qubit `0` gives a family with complementary acceptance p
 
 ## Main definitions
 
-* `Cslib.Quantum.encGateCode`: the encoding of gate codes.
+* `Cslib.Quantum.encGateCode`, `Cslib.Quantum.decGateCode`: the gate encoding and total decoder.
 * `Cslib.Quantum.UniformCircuitFamily`: polynomial-time uniform families of circuits.
 * `Cslib.Quantum.UniformCircuitFamily.acceptProb`: the acceptance probability on an input word.
 * `Cslib.Quantum.UniformCircuitFamily.onesProb`,
@@ -71,10 +72,14 @@ open Turing.MultiTapeTM
 
 /-- The encoding of gate codes: the framed Hadamard flag, then the framed unary target, then the
 list of controls in unary. -/
-enc_structure encGateCode : GateCode where
-  isHadamard : encBool,
-  target : encUnary,
-  controls : (encList encUnary)
+dec_structure encGateCode decGateCode : GateCode where
+  isHadamard : Decoder.bool,
+  target : Decoder.unary,
+  controls : Decoder.unary.list
+
+private example (g : GateCode) :
+    encGateCode g = encProd encBool (encProd encUnary (encList encUnary))
+      (g.isHadamard, g.target, g.controls) := rfl
 
 /-- A **polynomial-time uniform family of quantum circuits** over the Hadamard, NOT, CNOT and
 Toffoli gates. On inputs of length `n` it uses a register of `width n` qubits, at least `n` and at

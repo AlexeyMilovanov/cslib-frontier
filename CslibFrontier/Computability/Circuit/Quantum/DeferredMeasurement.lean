@@ -208,13 +208,6 @@ theorem deferAncillas_map_unitary (gs : List PhaseGateCode) :
 
 /-! ### Well-formedness of deferred circuits -/
 
-private theorem phaseGateCode_wires_lt_of_wf {m : ℕ} {g : PhaseGateCode} (hg : g.WellFormed m) :
-    ∀ q ∈ g.qubits, q < m := by
-  rcases g with ⟨isP, gc⟩
-  cases isP with
-  | false => exact fun q hq => hg.lt_of_mem_qubits hq
-  | true => exact hg.2.2
-
 private theorem phaseGateCode_wellFormed_mono {m n : ℕ} {g : PhaseGateCode}
     (hg : g.WellFormed m) (hmn : m ≤ n) : g.WellFormed n := by
   rcases g with ⟨isP, gc⟩
@@ -304,7 +297,7 @@ private theorem wellFormed_deferOp {w a n : ℕ} {op : ChannelOpCode}
     exact wellFormed_swapCodes (by omega) (by omega) (by omega)
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
-    have hlt := phaseGateCode_wires_lt_of_wf hg
+    have hlt := hg.qubits_lt
     rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
     · simp only [deferOpAncillas, deferOpGates, List.length_nil, beq_self_eq_true, ↓reduceIte]
@@ -541,7 +534,7 @@ private theorem zeroAbove_conjCircuit {n a b : ℕ} {gs : List PhaseGateCode}
     ZeroAbove b (conjCircuit n gs σ) := by
   intro z₁ z₂ ⟨j, hj, hbit⟩
   have hnot : ∀ g ∈ gs, j.val ∉ g.qubits := fun g hg hm =>
-    absurd (phaseGateCode_wires_lt_of_wf (hgs g hg) _ hm) (not_lt.mpr hj)
+    absurd ((hgs g hg).qubits_lt _ hm) (not_lt.mpr hj)
   simp only [conjCircuit, Matrix.mul_apply, conjTranspose_apply]
   refine Finset.sum_eq_zero fun u₂ _ => ?_
   rw [Finset.sum_mul]
@@ -702,7 +695,7 @@ private theorem traceAnc_conj_ancUnitary {w m : ℕ} {g : PhaseGateCode}
         refine (List.map_congr_left fun c hc => ?_).trans (List.map_id cs)
         exact hsub_add c (by simp [PhaseGateCode.qubits, GateCode.qubits, hc])
       have hg₀ : g₀.WellFormed m := by
-        have hlt := phaseGateCode_wires_lt_of_wf hwf
+        have hlt := hwf.qubits_lt
         rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
         have hnd_map : ∀ {l : List ℕ}, l.Nodup → (∀ q ∈ l, w ≤ q) →
             (l.map (· - w)).Nodup := by
@@ -1212,18 +1205,18 @@ private theorem phaseMat_singleton_comp_perm {n : ℕ} (π : Equiv.Perm (Fin n))
     (hg'_eq : g' = replaceWires g a0.val a1.val a2.val)
     (h01 : a0 ≠ a1) (h02 : a0 ≠ a2) (h12 : a1 ≠ a2)
     (hπ_wires : match g with
-      | ⟨_, ⟨_, t, []⟩⟩ => π a0 = ⟨t, phaseGateCode_wires_lt_of_wf hg t List.mem_cons_self⟩
+      | ⟨_, ⟨_, t, []⟩⟩ => π a0 = ⟨t, hg.qubits_lt t List.mem_cons_self⟩
       | ⟨_, ⟨_, t, [c0]⟩⟩ =>
-        π a0 = ⟨t, phaseGateCode_wires_lt_of_wf hg t
+        π a0 = ⟨t, hg.qubits_lt t
           (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩ ∧
-        π a1 = ⟨c0, phaseGateCode_wires_lt_of_wf hg c0
+        π a1 = ⟨c0, hg.qubits_lt c0
           (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩
       | ⟨_, ⟨_, t, [c0, c1]⟩⟩ =>
-        π a0 = ⟨t, phaseGateCode_wires_lt_of_wf hg t
+        π a0 = ⟨t, hg.qubits_lt t
           (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩ ∧
-        π a1 = ⟨c0, phaseGateCode_wires_lt_of_wf hg c0
+        π a1 = ⟨c0, hg.qubits_lt c0
           (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩ ∧
-        π a2 = ⟨c1, phaseGateCode_wires_lt_of_wf hg c1
+        π a2 = ⟨c1, hg.qubits_lt c1
           (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩
       | ⟨_, ⟨_, _, _ :: _ :: _ :: _⟩⟩ => True)
     (y x : Fin n → Bool) :
@@ -1403,7 +1396,7 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
     rw [hV_row]
     split_ifs
     · exact phaseMat_singleton_eq_zero_of_ne
-        (fun hm => absurd (phaseGateCode_wires_lt_of_wf hg a hm) (not_lt.mpr hwa)) h
+        (fun hm => absurd (hg.qubits_lt a hm) (not_lt.mpr hwa)) h
     · exact phaseMat_singleton_eq_zero_of_ne hga h
   ext x₁ x₂
   by_cases hneq : x₁ ⟨c, hc⟩ ≠ x₂ ⟨c, hc⟩
@@ -1509,7 +1502,7 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
     traceAnc w m (conjCircuit (w + m) (deferOpGates a (.condGate c g)) σ) =
       (ChannelOpCode.condGate c g).applyDM w (traceAnc w m σ) := by
   have hwfN : g.WellFormed (w + m) := phaseGateCode_wellFormed_mono hg (by omega)
-  have hlt := phaseGateCode_wires_lt_of_wf hg
+  have hlt := hg.qubits_lt
   rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
   let cf : Fin (w + m) := ⟨c, by omega⟩
   have hπ_inv {ps : List (Fin (w + m) × Fin (w + m))} (hndp : (pairElems ps).Nodup) :

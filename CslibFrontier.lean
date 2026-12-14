@@ -382,6 +382,7 @@ public import CslibFrontier.Computability.Communication.QuadFormSignRank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.BlockPebblingTimeSpaceUB
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TargetStep
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Relocation
 public import CslibFrontier.Probability.MarkovChain.PairLaw
 public import CslibFrontier.Algorithms.CommunityDetection.Spectral
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement

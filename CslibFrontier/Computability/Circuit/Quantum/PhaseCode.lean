@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -221,11 +221,18 @@ structure PhaseGateCode where
 
 /-- The encoding of gate codes with phase gates: the framed phase flag, then the underlying gate
 code (`Cslib.Quantum.encGateCode`). -/
-enc_structure encPhaseGateCode : PhaseGateCode where
-  isPhase : encBool,
-  gate : encGateCode
+dec_structure encPhaseGateCode decPhaseGateCode : PhaseGateCode where
+  isPhase : Decoder.bool,
+  gate : decGateCode
+
+private example (c : PhaseGateCode) :
+    encPhaseGateCode c = encProd encBool encGateCode (c.isPhase, c.gate) := rfl
 
 namespace PhaseGateCode
+
+/-- The list of qubit wires touched by a phase gate code. -/
+@[expose] def qubits (g : PhaseGateCode) : List ℕ :=
+  g.gate.qubits
 
 /-- The placed gate denoted by a gate code with phase gates on `m` qubits, or `none` when the code
 is not well formed. -/
@@ -253,6 +260,14 @@ instance (m : ℕ) : DecidablePred (WellFormed m)
   | ⟨false, g⟩ => inferInstanceAs (Decidable (g.WellFormed m))
   | ⟨true, ⟨_, t, cs⟩⟩ =>
     inferInstanceAs (Decidable (cs.length ≤ 1 ∧ (t :: cs).Nodup ∧ ∀ i ∈ t :: cs, i < m))
+
+/-- Every qubit touched by a well-formed phase gate code lies within the register. -/
+theorem WellFormed.qubits_lt {m : ℕ} {g : PhaseGateCode} (hg : g.WellFormed m) :
+    ∀ q ∈ g.qubits, q < m := by
+  rcases g with ⟨isP, gc⟩
+  cases isP with
+  | false => exact fun q hq => hg.lt_of_mem_qubits hq
+  | true => exact hg.2.2
 
 /-- **Exactly the well-formed codes denote gates.** -/
 theorem isSome_toPlacedGate?_iff {c : PhaseGateCode} :

@@ -91,12 +91,6 @@ namespace Cslib.Quantum
 open Matrix Finset Turing.MultiTapeTM
 open scoped ComplexOrder
 
-/-! ### Wire lists for gate codes -/
-
-/-- The list of qubit wires touched by a phase gate code. -/
-@[expose] def PhaseGateCode.qubits (g : PhaseGateCode) : List ℕ :=
-  g.gate.qubits
-
 /-! ### General channel operations and real channel steps -/
 
 /-- A general elementary operation in a mid-circuit-measurement quantum circuit over
