@@ -48,9 +48,9 @@ example :
       countSystemExhaustive (4, [[[0, 2]]]) = 2 * countSystemExhaustive (3, [[[0, 2]]]) ∧
       countSystemExhaustive (3, sysZeroTwo) = 2 ∧
       countSystemExhaustive (4, sysZeroTwo) = 4 ∧
-      (BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6)).input = (3, [[[0, 2]]]) ∧
-      (BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6)).count = 5 ∧
-      (BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6)).count ≤ 6 := by decide
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc.input = (3, [[[0, 2]]]) ∧
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc.count = 5 ∧
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc.count ≤ 6 := by decide
 
 -- Exact agreement with `Cslib.BitString.commonZeroCount` on `n = 4` with variables `{0, 2}`.
 example :
@@ -85,17 +85,17 @@ example :
       countCNFExhaustive (4, eqvZeroTwo) = eqvZeroTwo.modelCountOn (Finset.range 4) ∧
       countCNFExhaustive (2, [[(5, true)]]) = 0 ∧
       countCNFExhaustive (2, [[(5, false)]]) = 4 ∧
-      (BooleanFold.accumulator (countCNFPrefix (4, eqvZeroTwo) 7)).input = (4, eqvZeroTwo) ∧
-      (BooleanFold.accumulator (countCNFPrefix (4, eqvZeroTwo) 7)).count ≤ 7 := by decide
+      (countCNFPrefix (4, eqvZeroTwo) 7).2.acc.input = (4, eqvZeroTwo) ∧
+      (countCNFPrefix (4, eqvZeroTwo) 7).2.acc.count ≤ 7 := by decide
 
 -- Executable checks for `CountState`, `countStep`, and exposed computable `DecidableEq`
 -- across fields.
 example :
     countStep (fun (k : ℕ) (w : List Bool) => decide (w.count true = k))
-        ((3, [true, false, true]), ⟨(3, 2), 4⟩) = ⟨(3, 2), 5⟩ ∧
+        ⟨⟨3, [true, false, true]⟩, ⟨(3, 2), 4⟩⟩ = ⟨(3, 2), 5⟩ ∧
       countStep (fun (k : ℕ) (w : List Bool) => decide (w.count true = k))
-        ((3, [true, false, false]), ⟨(3, 2), 4⟩) = ⟨(3, 2), 4⟩ ∧
-      BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6) =
+        ⟨⟨3, [true, false, false]⟩, ⟨(3, 2), 4⟩⟩ = ⟨(3, 2), 4⟩ ∧
+      (countSystemPrefix (3, [[[0, 2]]]) 6).2.acc =
         ⟨(3, [[[0, 2]]]), 5⟩ ∧
       (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(3, 2), 5⟩ ∧
       (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(3, 1), 4⟩ ∧
@@ -109,13 +109,13 @@ example {P : Type} (encP : P ↪ List Bool) (st : CountState P) :
       encProd (encProd encUnary encP) encNat (st.input, st.count) := rfl
 
 example {P : Type} (encP : P ↪ List Bool) (width : ℕ) (word : List Bool) (st : CountState P) :
-    BooleanFold.encCallbackInput (encCountState encP) ((width, word), st) =
-      BooleanFold.encCallbackInput (encProd (encProd encUnary encP) encNat)
+    BooleanFold.encCallbackInput (encCountState encP) ⟨⟨width, word⟩, st⟩ =
+      encProd (encProd encUnary encBits) (encProd (encProd encUnary encP) encNat)
         ((width, word), (st.input, st.count)) := rfl
 
 example {P : Type} (encP : P ↪ List Bool) (idx width : ℕ) (st : CountState P) :
-    BooleanFold.encStreamState (encCountState encP) (idx, (width, st)) =
-      BooleanFold.encStreamState (encProd (encProd encUnary encP) encNat)
+    BooleanFold.encStreamState (encCountState encP) (idx, ⟨width, st⟩) =
+      encProd encNat (encProd encUnary (encProd (encProd encUnary encP) encNat))
         (idx, (width, (st.input, st.count))) := rfl
 
 /-! ### 3. Guarded-Fallback Combinator & Constant Absorption Across `n < 3` vs `n ≥ 3` -/

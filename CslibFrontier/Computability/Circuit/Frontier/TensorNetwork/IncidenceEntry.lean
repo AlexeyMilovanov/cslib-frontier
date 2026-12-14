@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
+public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -146,8 +147,8 @@ structure RowCtx where
 
 /-- **One term of the sum of a row**, at a word `w` on the selected incidences: add
 `(-1) ^ (|sel| - |w|) ∏_t B(m_t; V)` to the accumulator, keeping the context. -/
-@[expose] def rowBody : (ℕ × List Bool) × RowCtx × List ℕ → RowCtx × List ℕ
-  | ((_, w), ⟨P, ℓ, tests, sel⟩, acc) =>
+@[expose] def rowBody : BooleanFold.CallbackInput (RowCtx × List ℕ) → RowCtx × List ℕ
+  | ⟨⟨_, w⟩, ⟨P, ℓ, tests, sel⟩, acc⟩ =>
     (⟨P, ℓ, tests, sel⟩,
       if (sel.length - w.count true) % 2 = 0 then
         add P (truncFl ℓ) acc (rowTerm P ℓ tests (chosenBy sel w))
@@ -157,7 +158,7 @@ structure RowCtx where
 /-- **The sum of a row** over all words on its selected incidences, in enumeration order. -/
 @[expose] def rowSum : RowCtx → List ℕ
   | ⟨P, ℓ, tests, sel⟩ =>
-    ((enumList sel.length).foldl (fun st w => rowBody ((sel.length, w), st))
+    ((enumList sel.length).foldl (fun st w => rowBody ⟨⟨sel.length, w⟩, st⟩)
       (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))).2
 
 /-- The context of a row at the bits on its ports: its `P`, `ℓ` and tests, and the incidences

@@ -136,12 +136,11 @@ enc_structure encCountState (encP : P ↪ List Bool) : CountState P where
   input : (encProd encUnary encP), count : encNat
 
 /-- One streaming `BooleanFold` callback step for counting `n`-bit words satisfying `pred`: retains
-the captured `(n, payload)` input `st.input` and increments the binary counter `st.count` when
-`pred st.input.2 word` holds on the current decoded `n`-bit `word`. -/
+the captured `(n, payload)` input `s.acc.input` and increments the binary counter `s.acc.count` when
+`pred s.acc.input.2 s.word` holds on the current decoded `n`-bit `s.word`. -/
 def countStep {P : Type} (pred : P → List Bool → Bool)
-    (s : (ℕ × List Bool) × CountState P) : CountState P :=
-  let ((_, word), st) := s
-  ⟨st.input, if pred st.input.2 word then st.count + 1 else st.count⟩
+    (s : BooleanFold.CallbackInput (CountState P)) : CountState P :=
+  ⟨s.acc.input, if pred s.acc.input.2 s.word then s.acc.count + 1 else s.acc.count⟩
 
 section StreamingCore
 
@@ -149,13 +148,13 @@ variable {P : Type} {encP : P ↪ List Bool}
 
 private theorem foldl_countStep (pred : P → List Bool → Bool) (x : ℕ × P) (words : List (List Bool))
     (z₀ : ℕ) :
-    words.foldl (fun acc word => countStep pred ((x.1, word), acc)) ⟨x, z₀⟩ =
+    words.foldl (fun acc word => countStep pred ⟨⟨x.1, word⟩, acc⟩) ⟨x, z₀⟩ =
       ⟨x, z₀ + words.countP (pred x.2)⟩ := by
   induction words generalizing z₀ with
   | nil => simp only [List.foldl_nil, List.countP_nil, Nat.add_zero]
   | cons w ws ih =>
     rw [List.foldl_cons, List.countP_cons]
-    change ws.foldl (fun acc word => countStep pred ((x.1, word), acc))
+    change ws.foldl (fun acc word => countStep pred ⟨⟨x.1, word⟩, acc⟩)
       ⟨x, if pred x.2 w then z₀ + 1 else z₀⟩ = _
     cases h : pred x.2 w
     · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
@@ -165,25 +164,25 @@ private theorem foldl_countStep (pred : P → List Bool → Bool) (x : ℕ × P)
       exact congrArg (CountState.mk x) (by omega)
 
 private theorem prefix_payload_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
-    (BooleanFold.accumulator (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩)).input = x :=
+    (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩).2.acc.input = x :=
   (congrArg CountState.input (BooleanFold.prefix_accumulator ..)).trans <| by
     rw [← List.foldl_map (f := lowBits x.1)
-        (g := fun acc word => countStep pred ((x.1, word), acc)), foldl_countStep]
+        (g := fun acc word => countStep pred ⟨⟨x.1, word⟩, acc⟩), foldl_countStep]
 
 private theorem prefix_count_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
-    (BooleanFold.accumulator (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩)).count =
+    (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩).2.acc.count =
       ((List.range j).map (lowBits x.1)).countP (pred x.2) :=
   (congrArg CountState.count (BooleanFold.prefix_accumulator ..)).trans <| by
     rw [← List.foldl_map (f := lowBits x.1)
-        (g := fun acc word => countStep pred ((x.1, word), acc)), foldl_countStep, Nat.zero_add]
+        (g := fun acc word => countStep pred ⟨⟨x.1, word⟩, acc⟩), foldl_countStep, Nat.zero_add]
 
 private theorem prefix_count_le_index (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
-    (BooleanFold.accumulator (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩)).count ≤ j := by
+    (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩).2.acc.count ≤ j := by
   rw [prefix_count_eq]
   exact List.countP_le_length.trans (by simp only [List.length_map, List.length_range, le_rfl])
 
 private theorem run_count_eq_card_filter (pred : P → List Bool → Bool) (x : ℕ × P) :
-    (BooleanFold.accumulator (BooleanFold.run (countStep pred) x.1 ⟨x, 0⟩)).count =
+    (BooleanFold.run (countStep pred) x.1 ⟨x, 0⟩).2.acc.count =
       (Finset.univ.filter fun σ : BitString x.1 => pred x.2 (List.ofFn σ) = true).card :=
   (congrArg CountState.count (BooleanFold.run_accumulator ..)).trans <| by
     rw [foldl_countStep, Nat.zero_add, countP_enumList]
@@ -197,6 +196,7 @@ theorem computableInPolyTime_countStep {pred : P → List Bool → Bool}
     ComputableInPolyTime (countStep pred)
       (BooleanFold.encCallbackInput (encCountState encP))
       (encCountState encP) := by
+  open scoped BooleanFold in
   fun_prop [countStep]
 
 /-- Generic `NativeCertificate` for counting `n`-bit assignments satisfying `pred` via
@@ -205,20 +205,20 @@ noncomputable def countPredicateCertificate {pred : P → List Bool → Bool}
     (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encProd encP encBits)
       encBool) :
     NativeCertificate
-      (fun x : ℕ × P =>
-        (BooleanFold.accumulator (BooleanFold.run (countStep pred) x.1 ⟨x, 0⟩)).count)
+      (fun x : ℕ × P => (BooleanFold.run (countStep pred) x.1 ⟨x, 0⟩).2.acc.count)
       (encProd encUnary encP) encNat :=
   (((BooleanFold.certificate
       (NativeCertificate.linear (ComputableInO.fst encUnary encP))
       (((NativeCertificate.linear (.of_eq fun _ => rfl)).prod
           (NativeCertificate.const 0)).post (encCountState_mk_deg encP).inO_one)
-      (NativeCertificate.ofPolyTime (computableInPolyTime_countStep hpred))).snd).snd).post
+      (NativeCertificate.ofPolyTime (computableInPolyTime_countStep hpred))).snd).post
+    (BooleanFold.encStreamAcc_acc_inO (encCountState encP))).post
     (encCountState_count_inO encP)
 
 private theorem length_prefix_accumulator_le (pred : P → List Bool → Bool) (x : ℕ × P) {j : ℕ}
     (hj : j ≤ 2 ^ x.1) :
     (encCountState encP
-      (BooleanFold.accumulator (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩))).length ≤
+      (BooleanFold.runPrefix (countStep pred) x.1 j ⟨x, 0⟩).2.acc).length ≤
       3 * (encProd encUnary encP x).length + 2 := by
   have hx_le : x.1 ≤ (encProd encUnary encP x).length := by enc_len
   have hlen_z := length_encNat_le_of_le_two_pow ((prefix_count_le_index pred x j).trans hj)
@@ -252,7 +252,7 @@ end StreamingCore
 /-- Prefix state after visiting the first `j` assignments `0 ≤ idx < j` of the streaming sparse `𝔽₂`
 system counter on `(n, sys)`. Variable indices `v ≥ n` default to `false` via `List.getD`. -/
 def countSystemPrefix (x : ℕ × List (List (List ℕ))) (j : ℕ) :
-    ℕ × (ℕ × CountState (List (List (List ℕ)))) :=
+    ℕ × BooleanFold.StreamAcc (CountState (List (List (List ℕ)))) :=
   BooleanFold.runPrefix
     (countStep fun sys word => evalSystem sys (fun v => word.getD v false)) x.1 j ⟨x, 0⟩
 
@@ -261,8 +261,8 @@ iterates over `0 ≤ idx < 2 ^ n` via `BooleanFold.run` without materializing `e
 live `CountState` `⟨(n, sys), Z⟩` and incrementing `Z` whenever every equation in `sys` evaluates to
 `false` (`0 ∈ 𝔽₂`) under `(lowBits n idx).getD v false` (variables `v ≥ n` default to `false`). -/
 def countSystemExhaustive (x : ℕ × List (List (List ℕ))) : ℕ :=
-  (BooleanFold.accumulator (BooleanFold.run
-    (countStep fun sys word => evalSystem sys (fun v => word.getD v false)) x.1 ⟨x, 0⟩)).count
+  (BooleanFold.run
+    (countStep fun sys word => evalSystem sys (fun v => word.getD v false)) x.1 ⟨x, 0⟩).2.acc.count
 
 /-- Project a sparse equation `eq : List (List ℕ)` onto `Finset (Finset (Fin n))` by intersecting
 each monomial with `{0, …, n - 1}`. -/
@@ -271,25 +271,25 @@ def equationToFinset (n : ℕ) (eq : List (List ℕ)) : Finset (Finset (Fin n)) 
 
 /-- At every prefix `j`, the retained payload in `countSystemPrefix x j` equals `x = (n, sys)`. -/
 @[simp] theorem countSystemPrefix_payload (x : ℕ × List (List (List ℕ))) (j : ℕ) :
-    (BooleanFold.accumulator (countSystemPrefix x j)).input = x :=
+    (countSystemPrefix x j).2.acc.input = x :=
   prefix_payload_eq _ x j
 
 /-- At every prefix `j`, the running count `Z` equals the number of indices `idx < j` whose decoded
 `n`-bit word satisfies `evalSystem`. -/
 theorem countSystemPrefix_count_eq (x : ℕ × List (List (List ℕ))) (j : ℕ) :
-    (BooleanFold.accumulator (countSystemPrefix x j)).count =
+    (countSystemPrefix x j).2.acc.count =
       ((List.range j).map (lowBits x.1)).countP
         (fun word => evalSystem x.2 (fun v => word.getD v false)) :=
   prefix_count_eq _ x j
 
 /-- Unconditional prefix count bound `Z ≤ j` for `countSystemPrefix`. -/
 theorem countSystemPrefix_le_index (x : ℕ × List (List (List ℕ))) (j : ℕ) :
-    (BooleanFold.accumulator (countSystemPrefix x j)).count ≤ j :=
+    (countSystemPrefix x j).2.acc.count ≤ j :=
   prefix_count_le_index _ x j
 
 /-- **Prefix invariant `Z ≤ j ≤ 2 ^ n`** for `countSystemPrefix` along the `2 ^ n` traversal. -/
 theorem countSystemPrefix_invariant (x : ℕ × List (List (List ℕ))) {j : ℕ} (hj : j ≤ 2 ^ x.1) :
-    (BooleanFold.accumulator (countSystemPrefix x j)).count ≤ j ∧ j ≤ 2 ^ x.1 :=
+    (countSystemPrefix x j).2.acc.count ≤ j ∧ j ≤ 2 ^ x.1 :=
   ⟨countSystemPrefix_le_index x j, hj⟩
 
 /-- `countSystemExhaustive (n, sys)` equals the cardinality of the `BitString n` assignments whose
@@ -455,7 +455,7 @@ theorem computableInO_countSystemExhaustive :
 /-- Prefix state after visiting the first `j` assignments `0 ≤ idx < j` of the streaming
 declared-variable `CNF ℕ` model counter on `(n, φ)`. Variable indices `v ≥ n` default to `false`
 via `(lowBits n idx).getD v false`. -/
-def countCNFPrefix (x : ℕ × CNF ℕ) (j : ℕ) : ℕ × (ℕ × CountState (CNF ℕ)) :=
+def countCNFPrefix (x : ℕ × CNF ℕ) (j : ℕ) : ℕ × BooleanFold.StreamAcc (CountState (CNF ℕ)) :=
   BooleanFold.runPrefix
     (countStep fun φ word => φ.eval (fun v => word.getD v false)) x.1 j ⟨x, 0⟩
 
@@ -466,30 +466,30 @@ live `CountState` `⟨(n, φ), Z⟩` and incrementing `Z` when
 `false`; to interpret `countCNFExhaustive (n, φ)` as the satisfying-assignment count on `n`
 declared variables, require `∀ v ∈ φ.vars, v < n`. -/
 def countCNFExhaustive (x : ℕ × CNF ℕ) : ℕ :=
-  (BooleanFold.accumulator (BooleanFold.run
-    (countStep fun φ word => φ.eval (fun v => word.getD v false)) x.1 ⟨x, 0⟩)).count
+  (BooleanFold.run
+    (countStep fun φ word => φ.eval (fun v => word.getD v false)) x.1 ⟨x, 0⟩).2.acc.count
 
 /-- At every prefix `j`, the retained payload in `countCNFPrefix x j` equals `x = (n, φ)`. -/
 @[simp] theorem countCNFPrefix_payload (x : ℕ × CNF ℕ) (j : ℕ) :
-    (BooleanFold.accumulator (countCNFPrefix x j)).input = x :=
+    (countCNFPrefix x j).2.acc.input = x :=
   prefix_payload_eq _ x j
 
 /-- At every prefix `j`, the running count `Z` equals the number of indices `idx < j` whose decoded
 `n`-bit word satisfies `φ`. -/
 theorem countCNFPrefix_count_eq (x : ℕ × CNF ℕ) (j : ℕ) :
-    (BooleanFold.accumulator (countCNFPrefix x j)).count =
+    (countCNFPrefix x j).2.acc.count =
       ((List.range j).map (lowBits x.1)).countP
         (fun word => x.2.eval (fun v => word.getD v false)) :=
   prefix_count_eq _ x j
 
 /-- Unconditional prefix count bound `Z ≤ j` for `countCNFPrefix`. -/
 theorem countCNFPrefix_le_index (x : ℕ × CNF ℕ) (j : ℕ) :
-    (BooleanFold.accumulator (countCNFPrefix x j)).count ≤ j :=
+    (countCNFPrefix x j).2.acc.count ≤ j :=
   prefix_count_le_index _ x j
 
 /-- **Prefix invariant `Z ≤ j ≤ 2 ^ n`** for `countCNFPrefix` along the `2 ^ n` traversal. -/
 theorem countCNFPrefix_invariant (x : ℕ × CNF ℕ) {j : ℕ} (hj : j ≤ 2 ^ x.1) :
-    (BooleanFold.accumulator (countCNFPrefix x j)).count ≤ j ∧ j ≤ 2 ^ x.1 :=
+    (countCNFPrefix x j).2.acc.count ≤ j ∧ j ≤ 2 ^ x.1 :=
   ⟨countCNFPrefix_le_index x j, hj⟩
 
 /-- `countCNFExhaustive (n, φ)` equals the cardinality of the `BitString n` assignments whose

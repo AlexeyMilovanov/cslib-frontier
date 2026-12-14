@@ -113,13 +113,13 @@ theorem val_rowSum (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (�
   let term (w : List Bool) := (-1 : ℤ) ^ (sel.length - w.count true) •
     rowPolynomial ℓ tests (chosenBy sel w).toFinset
   have fold (ws : List (List Bool)) (acc : List ℕ) :
-      val P (truncFl ℓ) ((ws.foldl (fun st w => rowBody ((sel.length, w), st))
+      val P (truncFl ℓ) ((ws.foldl (fun st w => rowBody ⟨⟨sel.length, w⟩, st⟩)
         (⟨P, ℓ, tests, sel⟩, acc)).2) =
       val P (truncFl ℓ) acc + truncRingHom P ℓ (ws.map term).sum := by
     induction ws generalizing acc with
     | nil => simp
     | cons w ws ih =>
-      rw [List.foldl_cons, show rowBody ((sel.length, w), ⟨P, ℓ, tests, sel⟩, acc) =
+      rw [List.foldl_cons, show rowBody ⟨⟨sel.length, w⟩, ⟨P, ℓ, tests, sel⟩, acc⟩ =
         (⟨P, ℓ, tests, sel⟩, _) from rfl, ih]
       simp only [List.map_cons, List.sum_cons, map_add]
       by_cases h : (sel.length - w.count true) % 2 = 0 <;>

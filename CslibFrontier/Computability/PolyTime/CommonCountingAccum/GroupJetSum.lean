@@ -172,26 +172,24 @@ section Spec
 variable (evalGroupProd : α × (ℕ × List Bool) → JetRows)
 
 /-- Single-assignment body for `streamGroupJetSum`: retains `((J, ℓ), ctx)` and adds
-`evalGroupProd (ctx, wd)` via `addJet`. -/
-@[expose] def groupSumBody (p : (ℕ × List Bool) × (((ℕ × ℕ) × α) × JetRows)) :
+`evalGroupProd (ctx, (p.width, p.word))` via `addJet`. -/
+@[expose] def groupSumBody (p : BooleanFold.CallbackInput (((ℕ × ℕ) × α) × JetRows)) :
     ((ℕ × ℕ) × α) × JetRows :=
-  let (wd, (((J, ℓ), ctx), acc)) := p
-  (((J, ℓ), ctx), addJet J ℓ acc (evalGroupProd (ctx, wd)))
+  let (((J, ℓ), ctx), acc) := p.acc
+  (((J, ℓ), ctx), addJet J ℓ acc (evalGroupProd (ctx, (p.width, p.word))))
 
 /-- Live `(J × ℓ)` jet accumulator after visiting the first `j` local-Boolean assignments. -/
 @[expose] def streamGroupJetSumPrefix (J ℓ d j : ℕ) (ctx : α) : JetRows :=
-  (BooleanFold.accumulator
-    (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ))).2
+  (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ)).2.acc.2
 
 /-- Streaming local-Boolean group sum over all `2 ^ d` assignments of unary dimension `d` via
 `BooleanFold.run` ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Lemma 3.2,
 Proposition 3.4, and Appendix B.2, p. 49). -/
 @[expose] def streamGroupJetSum (J ℓ d : ℕ) (ctx : α) : JetRows :=
-  (BooleanFold.accumulator
-    (BooleanFold.run (groupSumBody evalGroupProd) d (((J, ℓ), ctx), zeroJet J ℓ))).2
+  (BooleanFold.run (groupSumBody evalGroupProd) d (((J, ℓ), ctx), zeroJet J ℓ)).2.acc.2
 
-private theorem streamGroupJetSumRunPrefix_snd_snd_foldl (J ℓ d j : ℕ) (ctx : α) :
-    (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ)).2.2 =
+private theorem streamGroupJetSumRunPrefix_snd_acc_foldl (J ℓ d j : ℕ) (ctx : α) :
+    (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ)).2.acc =
       (((J, ℓ), ctx), rangeAddJet J ℓ j fun i => evalGroupProd (ctx, (d, lowBits d i))) :=
   (BooleanFold.prefix_accumulator (groupSumBody evalGroupProd) d j _).trans
     (List.foldl_keep_fst (fun (par : (ℕ × ℕ) × α) acc i =>
@@ -202,7 +200,7 @@ theorem streamGroupJetSumPrefix_eq_foldl (J ℓ d j : ℕ) (ctx : α) :
     streamGroupJetSumPrefix evalGroupProd J ℓ d j ctx =
       (List.range j).foldl
         (fun acc i => addJet J ℓ acc (evalGroupProd (ctx, (d, lowBits d i)))) (zeroJet J ℓ) :=
-  congrArg Prod.snd (streamGroupJetSumRunPrefix_snd_snd_foldl evalGroupProd J ℓ d j ctx)
+  congrArg Prod.snd (streamGroupJetSumRunPrefix_snd_acc_foldl evalGroupProd J ℓ d j ctx)
 
 theorem toJetTable_streamGroupJetSum_eq_sum (J ℓ d : ℕ) (ctx : α) :
     toJetTable J ℓ (streamGroupJetSum evalGroupProd J ℓ d ctx) =
@@ -270,8 +268,12 @@ noncomputable abbrev groupSumBodyCertificate {evalGroupProd : α × (ℕ × List
     (cprod : NativeCertificate evalGroupProd (encGroupProdInput encCtx) encIntTable) :
     NativeCertificate (groupSumBody evalGroupProd)
       (BooleanFold.encCallbackInput (encJetAccum encCtx)) (encJetAccum encCtx) :=
-  accumStepBodyCertificate (ρ := JetRows)
-    (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime cprod
+  ((accumStepBodyCertificate (ρ := JetRows)
+      (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime cprod).comp
+    (NativeCertificate.linear (ComputableInO.of_eq
+      (f := fun p : BooleanFold.CallbackInput (((ℕ × ℕ) × α) × JetRows) =>
+        ((p.width, p.word), p.acc)) fun _ => rfl))).congr
+    fun ⟨⟨_, _⟩, ⟨⟨_, _⟩, _⟩, _⟩ => rfl
 
 /-- Uniform `NativeCertificate` for `streamGroupJetSum`, built via `BooleanFold.certificate`. -/
 @[expose] noncomputable def groupJetSumCertificate {J ℓ d : ι → ℕ} {ctx : ι → α}
@@ -281,9 +283,10 @@ noncomputable abbrev groupSumBodyCertificate {evalGroupProd : α × (ℕ × List
     (cprod : NativeCertificate evalGroupProd (encGroupProdInput encCtx) encIntTable) :
     NativeCertificate (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
       encIn encIntTable :=
-  NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd
+  NativeCertificate.snd ((NativeCertificate.snd
     (BooleanFold.certificate cd (initJetStateCertificate cJ cℓ cctx)
-      (groupSumBodyCertificate cprod))))
+      (groupSumBodyCertificate cprod))).post
+    (BooleanFold.encStreamAcc_acc_inO (encJetAccum encCtx)))
 
 private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     {evalGroupProd : α × (ℕ × List Bool) → JetRows}
@@ -294,7 +297,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     (hR : ∀ x j, j ≤ 2 ^ d x → (BooleanFold.visitCertificate (groupSumBodyCertificate cprod)).time
       (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
         (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))) ≤
-      R x + ct * ((encProd encNat (encProd encUnary (encJetAccum encCtx))
+      R x + ct * ((BooleanFold.encStreamState (encJetAccum encCtx)
         (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
           (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x)))).length + 1) ^ dt) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
@@ -307,7 +310,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
   let B_inner : ι → ℕ := fun x =>
     (10 * d x + 8 * J x + 0) + (4 * ℓ x + 2 * (encCtx (ctx x)).length + 8) + B_acc x
   have hBinner_pb : PolyBounded (fun x => (encIn x).length) B_inner := by growth_poly
-  have hB : ∀ x j, j ≤ 2 ^ d x → (encProd encUnary (encJetAccum encCtx)
+  have hB : ∀ x j, j ≤ 2 ^ d x → (BooleanFold.encStreamAcc (encJetAccum encCtx)
       (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
         (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))).2).length ≤ B_inner x := fun x j hj => by
     have hacc_len :
@@ -320,31 +323,37 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     have hw := BooleanFold.prefix_width (groupSumBody evalGroupProd) (d x) j
       (((J x, ℓ x), ctx x), zeroJet (J x, ℓ x).1 (J x, ℓ x).2)
     have hf := congrArg Prod.fst
-      (streamGroupJetSumRunPrefix_snd_snd_foldl evalGroupProd (J x) (ℓ x) (d x) j (ctx x))
+      (streamGroupJetSumRunPrefix_snd_acc_foldl evalGroupProd (J x) (ℓ x) (d x) j (ctx x))
     have hpair : (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
         (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))).2 =
-        (d x, (((J x, ℓ x), ctx x),
-          streamGroupJetSumPrefix evalGroupProd (J x) (ℓ x) (d x) j (ctx x))) :=
-      Prod.ext hw (Prod.ext hf rfl)
-    rw [hpair]; dsimp only [B_inner, B_acc] at hacc_len ⊢; enc_len
+        ⟨d x, (((J x, ℓ x), ctx x),
+          streamGroupJetSumPrefix evalGroupProd (J x) (ℓ x) (d x) j (ctx x))⟩ :=
+      BooleanFold.StreamAcc.ext hw (Prod.ext hf rfl)
+    rw [hpair]; dsimp only [B_inner, B_acc] at hacc_len ⊢
+    enc_len [BooleanFold.encStreamAcc_apply, BooleanFold.encStreamAccFields]
   have hcd := NativeCertificate.ofPolyTime_isPolynomial hd
   have hclk_poly := NativeCertificate.comp_isPolynomial BooleanFold.clock (.ofPolyTime hd)
     ⟨.self, .self⟩ hcd
   have hvisit_sp : HasPolySpace (BooleanFold.visitCertificate (groupSumBodyCertificate cprod)) :=
-    hasPolySpace_prod .self (hasPolySpace_comp (hasPolySpace_accumStepBodyCertificate
-      (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime hcprod_sp)
+    hasPolySpace_prod .self (hasPolySpace_comp
+      (hasPolySpace_comp (hasPolySpace_accumStepBodyCertificate
+        (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime hcprod_sp) .self)
       (NativeCertificate.ofPolyTime_isPolynomial _).2)
   obtain ⟨P, hP_pb, hcomp⟩ := computableInO_snd_indexFold_polyOverhead
     (BooleanFold.clock.comp (.ofPolyTime hd))
-    ((NativeCertificate.ofPolyTime hd).prod
-      (initJetStateCertificate (.ofPolyTime hJ) (.ofPolyTime hℓ) (.ofPolyTime hctx)))
+    (((NativeCertificate.ofPolyTime hd).prod
+      (initJetStateCertificate (.ofPolyTime hJ) (.ofPolyTime hℓ) (.ofPolyTime hctx))).post
+        (BooleanFold.encStreamAcc_mk_deg (encJetAccum encCtx)).inO_one)
     (BooleanFold.visitCertificate (groupSumBodyCertificate cprod)) hclk_poly
-    (NativeCertificate.prod_isPolynomial _ _ hcd (initJetStateCertificate_isPolynomial
-      (NativeCertificate.ofPolyTime_isPolynomial hJ) (NativeCertificate.ofPolyTime_isPolynomial hℓ)
-      (NativeCertificate.ofPolyTime_isPolynomial hctx)))
+    (NativeCertificate.post_isPolynomial _ _ (NativeCertificate.prod_isPolynomial _ _ hcd
+      (initJetStateCertificate_isPolynomial
+        (NativeCertificate.ofPolyTime_isPolynomial hJ)
+        (NativeCertificate.ofPolyTime_isPolynomial hℓ)
+        (NativeCertificate.ofPolyTime_isPolynomial hctx))))
     hvisit_sp hBinner_pb hB R ct dt hR
-  exact ⟨P, hP_pb, (NativeCertificate.snd (NativeCertificate.snd
-    (⟨_, _, hcomp⟩ : NativeCertificate _ encIn _))).computes⟩
+  exact ⟨P, hP_pb, (NativeCertificate.snd
+    ((⟨_, _, hcomp⟩ : NativeCertificate _ encIn _).post
+      (BooleanFold.encStreamAcc_acc_inO (encJetAccum encCtx)))).computes⟩
 
 /-- Explicit `ComputableInO` time `O((2 ^ d + 1) * P)` and space `O(P)` bound for
 `streamGroupJetSum`. -/
@@ -359,8 +368,11 @@ theorem computableInO_streamGroupJetSum {J ℓ d : ι → ℕ} {ctx : ι → α}
         encIn encIntTable (fun x => (2 ^ d x + 1) * P x) P := by
   have hcprod := NativeCertificate.ofPolyTime_isPolynomial hprod
   obtain ⟨ct, dt, hvt⟩ := (BooleanFold.visitCertificate_isPolynomial _
-    (accumStepBodyCertificate_isPolynomial
-      (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime hcprod)).1.exists_le
+    (NativeCertificate.congr_isPolynomial _ _
+      (NativeCertificate.comp_isPolynomial _ _
+        (accumStepBodyCertificate_isPolynomial
+          (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime hcprod)
+        (NativeCertificate.linear_isPolynomial _)))).1.exists_le
   obtain ⟨P, hP_pb, hcomp⟩ := groupJetSum_run_inO hJ hℓ hd hctx hcprod.2 (fun _ => 0) ct dt
     fun _ _ _ => by rw [zero_add]; exact hvt _
   exact ⟨P, hP_pb, hcomp.mono_le (fun _ => by rw [zero_add]) fun _ => le_rfl⟩

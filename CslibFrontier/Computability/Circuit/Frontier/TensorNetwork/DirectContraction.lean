@@ -156,17 +156,15 @@ def weightMod (P : ℕ) (d : ExplicitTensorNetwork ℕ) (word : List Bool) : ℕ
 
 /-- One step of direct summation, as a `BooleanFold` body: add the weight of the current word to
 the accumulator modulo `2 ^ P`, retaining the precision `P` and the network. -/
-def sumStep : (ℕ × List Bool) × SumState → SumState
-  | ((_, word), ⟨params, acc⟩) =>
+def sumStep : BooleanFold.CallbackInput SumState → SumState
+  | ⟨⟨_, word⟩, ⟨params, acc⟩⟩ =>
     ⟨params, (acc + weightMod params.precision params.network word) % 2 ^ params.precision⟩
 
 /-- **Direct summation** on a contraction input `x`: stream over the `2 ^ m` assignments to the `m`
 edges of `x.network`, accumulating their weights modulo `2 ^ x.precision`. The number `x.rows` of
 row vertices is not used. -/
 def directContraction (x : ContractionInput) : ℕ :=
-  let (_, _, state) :=
-    BooleanFold.run sumStep x.network.numEdges ⟨⟨x.precision, x.network⟩, 0⟩
-  state.acc
+  (BooleanFold.run sumStep x.network.numEdges ⟨⟨x.precision, x.network⟩, 0⟩).2.acc.acc
 
 /-! ### Input encoding -/
 
@@ -193,7 +191,7 @@ theorem weightMod_ofFn (P : ℕ) (d : ExplicitTensorNetwork ℕ) (x : Fin d.numE
   simp only [portBits, List.getD_ofFn_eq_dite]
 
 private theorem foldl_sumStep (params : SumParams) (n : ℕ) (words : List (List Bool)) (a : ℕ) :
-    words.foldl (fun acc word => sumStep ((n, word), acc)) ⟨params, a % 2 ^ params.precision⟩ =
+    words.foldl (fun acc word => sumStep ⟨⟨n, word⟩, acc⟩) ⟨params, a % 2 ^ params.precision⟩ =
       ⟨params, (a + (words.map (weightMod params.precision params.network)).sum) %
         2 ^ params.precision⟩ := by
   rw [← Nat.foldl_add_mod]
@@ -211,8 +209,7 @@ theorem directContraction_eq (x : ContractionInput) :
   have h :=
     foldl_sumStep ⟨x.precision, x.network⟩ x.network.numEdges (enumList x.network.numEdges) 0
   rw [Nat.zero_mod] at h
-  change (BooleanFold.accumulator
-    (BooleanFold.run sumStep x.network.numEdges ⟨⟨x.precision, x.network⟩, 0⟩)).acc = _
+  change (BooleanFold.run sumStep x.network.numEdges ⟨⟨x.precision, x.network⟩, 0⟩).2.acc.acc = _
   rw [BooleanFold.run_accumulator, h, Nat.zero_add, sum_enumList, contraction]
   simp only [weightMod_ofFn]
   exact (Finset.sum_nat_mod _ _ _).symm
@@ -279,16 +276,17 @@ enc_structure encSumState : SumState where
 /-- **One step of direct summation is computable in polynomial time**, in the encoding of the
 `BooleanFold` callback input: the width and the current word, and the live state. -/
 theorem sumStep_polyTime :
-    ComputableInPolyTime sumStep (encProd (encProd encUnary encBits) encSumState) encSumState := by
+    ComputableInPolyTime sumStep (BooleanFold.encCallbackInput encSumState) encSumState := by
+  open scoped BooleanFold in
   have hweight := weightMod_polyTime.comp
-    (encIn := encProd (encProd encUnary encBits) encSumState)
-    (g := fun p => (p.2.params, p.1.2)) (by polytime)
+    (encIn := BooleanFold.encCallbackInput encSumState)
+    (g := fun p : BooleanFold.CallbackInput SumState => (p.acc.params, p.word)) (by polytime)
   dsimp only [Function.comp_def] at hweight
   change ComputableInPolyTime
-    (fun p : (ℕ × List Bool) × SumState =>
-      SumState.mk p.2.params
-        ((p.2.acc + weightMod p.2.params.precision p.2.params.network p.1.2) %
-          2 ^ p.2.params.precision)) _ _
+    (fun p : BooleanFold.CallbackInput SumState =>
+      SumState.mk p.acc.params
+        ((p.acc.acc + weightMod p.acc.params.precision p.acc.params.network p.word) %
+          2 ^ p.acc.params.precision)) _ _
   polytime
 
 /-! ### The streaming loop -/
@@ -297,16 +295,13 @@ theorem sumStep_polyTime :
 and the accumulator is the sum of the weights of the visited words modulo `2 ^ params.precision`,
 so it stays below `2 ^ params.precision`. -/
 theorem runPrefix_sumStep (params : SumParams) (j : ℕ) :
-    let (_, _, state) := BooleanFold.runPrefix sumStep params.network.numEdges j ⟨params, 0⟩
-    state =
+    (BooleanFold.runPrefix sumStep params.network.numEdges j ⟨params, 0⟩).2.acc =
       ⟨params,
         (((List.range j).map (lowBits params.network.numEdges)).map
           (weightMod params.precision params.network)).sum % 2 ^ params.precision⟩ := by
   have h := foldl_sumStep params params.network.numEdges
     ((List.range j).map (lowBits params.network.numEdges)) 0
   rw [Nat.zero_mod, Nat.zero_add] at h
-  change BooleanFold.accumulator
-    (BooleanFold.runPrefix sumStep params.network.numEdges j ⟨params, 0⟩) = _
   rw [BooleanFold.prefix_accumulator, ← h, List.foldl_map]
 
 /-- The width of the loop: the number of edges, in unary. -/
@@ -329,10 +324,12 @@ bounds are `directContractionCertificate_bounds` and `exists_directContractionCe
 noncomputable def directContractionCertificate :
     NativeCertificate directContraction encContractionInput encNat :=
   NativeCertificate.post
-    (NativeCertificate.snd (NativeCertificate.snd
-      (BooleanFold.certificate (NativeCertificate.ofPolyTime numEdges_polyTime)
-        (NativeCertificate.ofPolyTime initial_polyTime)
-        (NativeCertificate.ofPolyTime sumStep_polyTime))))
+    (NativeCertificate.post
+      (NativeCertificate.snd
+        (BooleanFold.certificate (NativeCertificate.ofPolyTime numEdges_polyTime)
+          (NativeCertificate.ofPolyTime initial_polyTime)
+          (NativeCertificate.ofPolyTime sumStep_polyTime)))
+      (BooleanFold.encStreamAcc_acc_inO encSumState))
     encSumState_acc_inO
 
 /-! ### Explicit bounds -/
@@ -341,11 +338,10 @@ noncomputable def directContractionCertificate :
 precision and the network, and its accumulator is below `2 ^ x.precision`. -/
 private theorem length_runPrefix_sumStep_le (x : ContractionInput) (j : ℕ) :
     (encSumState (BooleanFold.runPrefix sumStep x.network.numEdges j
-      ⟨⟨x.precision, x.network⟩, 0⟩).2.2).length ≤
+      ⟨⟨x.precision, x.network⟩, 0⟩).2.acc).length ≤
       3 * (encContractionInput x).length := by
   obtain ⟨P, r, d⟩ := x
-  rw [show (BooleanFold.runPrefix sumStep d.numEdges j ⟨⟨P, d⟩, 0⟩).2.2 = _ from
-    runPrefix_sumStep ⟨P, d⟩ j]
+  rw [runPrefix_sumStep ⟨P, d⟩ j]
   have h := length_encNat_le_of_lt_two_pow
     (Nat.mod_lt (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum
       (Nat.two_pow_pos P))

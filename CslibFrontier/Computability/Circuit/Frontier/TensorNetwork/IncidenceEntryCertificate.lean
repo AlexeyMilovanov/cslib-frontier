@@ -128,26 +128,28 @@ noncomputable def rowLoopCertificate :=
 
 /-- The streaming fold computes the sum of a row. -/
 private theorem run_rowBody (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ)) :
-    (BooleanFold.run rowBody sel.length (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))).2.2.2 =
+    (BooleanFold.run rowBody sel.length (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))).2.acc.2 =
       rowSum ⟨P, ℓ, tests, sel⟩ :=
   congrArg Prod.snd (BooleanFold.run_accumulator ..)
 
 /-- **The native certificate of the sum of a row.** -/
 noncomputable def rowSumCertificate : NativeCertificate rowSum encRowCtx (encList encNat) :=
-  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd rowLoopCertificate))).congr
+  (NativeCertificate.snd
+    ((NativeCertificate.snd rowLoopCertificate).post
+      (BooleanFold.encStreamAcc_acc_inO encRowState))).congr
     fun ⟨P, ℓ, tests, sel⟩ => run_rowBody P ℓ tests sel
 
 /-- A term keeps the context. -/
 theorem fst_rowBody (n : ℕ) (w : List Bool) (ctx : RowCtx) (acc : List ℕ) :
-    (rowBody ((n, w), ctx, acc)).1 = ctx := by
+    (rowBody ⟨⟨n, w⟩, ctx, acc⟩).1 = ctx := by
   obtain ⟨_, _, _, _⟩ := ctx
   rfl
 
 /-- A term leaves a reduced accumulator: `ℓ` coefficients below `2 ^ P`. -/
 theorem reduced_rowBody (n : ℕ) (w : List Bool) (P ℓ : ℕ) (tests : List (List (List ℕ)))
     (sel : List (ℕ × ℕ)) (acc : List ℕ) :
-    (rowBody ((n, w), ⟨P, ℓ, tests, sel⟩, acc)).2.length = ℓ ∧
-      ∀ x ∈ (rowBody ((n, w), ⟨P, ℓ, tests, sel⟩, acc)).2, x < 2 ^ P := by
+    (rowBody ⟨⟨n, w⟩, ⟨P, ℓ, tests, sel⟩, acc⟩).2.length = ℓ ∧
+      ∀ x ∈ (rowBody ⟨⟨n, w⟩, ⟨P, ℓ, tests, sel⟩, acc⟩).2, x < 2 ^ P := by
   simp only [rowBody]
   split_ifs
   · exact ⟨by simp, fun x hx => lt_of_mem_add hx⟩
@@ -157,18 +159,18 @@ theorem reduced_rowBody (n : ℕ) (w : List Bool) (P ℓ : ℕ) (tests : List (L
 theorem foldl_rowBody {α : Type*} (P ℓ : ℕ) (tests : List (List (List ℕ)))
     (sel : List (ℕ × ℕ)) (n : ℕ) (word : α → List Bool) (l : List α) (acc : List ℕ)
     (hlen : acc.length = ℓ) (hlt : ∀ x ∈ acc, x < 2 ^ P) :
-    (l.foldl (fun st i => rowBody ((n, word i), st)) (⟨P, ℓ, tests, sel⟩, acc)).1 =
+    (l.foldl (fun st i => rowBody ⟨⟨n, word i⟩, st⟩) (⟨P, ℓ, tests, sel⟩, acc)).1 =
         ⟨P, ℓ, tests, sel⟩ ∧
-      (l.foldl (fun st i => rowBody ((n, word i), st)) (⟨P, ℓ, tests, sel⟩, acc)).2.length = ℓ ∧
-      ∀ x ∈ (l.foldl (fun st i => rowBody ((n, word i), st)) (⟨P, ℓ, tests, sel⟩, acc)).2,
+      (l.foldl (fun st i => rowBody ⟨⟨n, word i⟩, st⟩) (⟨P, ℓ, tests, sel⟩, acc)).2.length = ℓ ∧
+      ∀ x ∈ (l.foldl (fun st i => rowBody ⟨⟨n, word i⟩, st⟩) (⟨P, ℓ, tests, sel⟩, acc)).2,
         x < 2 ^ P := by
   induction l generalizing acc with
   | nil => exact ⟨rfl, hlen, hlt⟩
   | cons i l ih =>
     rw [List.foldl_cons]
     have h := reduced_rowBody n (word i) P ℓ tests sel acc
-    have hst : rowBody ((n, word i), (⟨P, ℓ, tests, sel⟩, acc)) =
-        (⟨P, ℓ, tests, sel⟩, (rowBody ((n, word i), (⟨P, ℓ, tests, sel⟩, acc))).2) :=
+    have hst : rowBody ⟨⟨n, word i⟩, (⟨P, ℓ, tests, sel⟩, acc)⟩ =
+        (⟨P, ℓ, tests, sel⟩, (rowBody ⟨⟨n, word i⟩, (⟨P, ℓ, tests, sel⟩, acc)⟩).2) :=
       Prod.ext (fst_rowBody _ _ _ _) rfl
     rw [hst]
     exact ih _ h.1 h.2

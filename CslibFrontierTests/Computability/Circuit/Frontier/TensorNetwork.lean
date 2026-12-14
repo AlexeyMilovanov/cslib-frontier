@@ -158,7 +158,7 @@ example :
     (ExplicitTensorNetwork.capPrecision ⟨1000, 1, directPath⟩).precision =
       (ExplicitTensorNetwork.encExplicitNetwork directPath).length ∧
     (ExplicitTensorNetwork.capPrecision ⟨4, 1, directPath⟩).precision = 4 ∧
-    (ExplicitTensorNetwork.sumStep ((2, [true, false]), ⟨⟨4, directPath⟩, 3⟩)).acc = 1 := by
+    (ExplicitTensorNetwork.sumStep ⟨⟨2, [true, false]⟩, ⟨⟨4, directPath⟩, 3⟩⟩).acc = 1 := by
   decide
 
 /-! ### Binarization -/

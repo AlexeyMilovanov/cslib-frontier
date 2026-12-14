@@ -84,29 +84,49 @@ section BooleanFold
 open Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
 open Cslib.GenericRAM.BooleanFold
 
--- `lowBits` boundaries, `n = 0` single empty assignment, LSB-first carry `01 → 10`, captured acc.
+-- `lowBits` boundaries, `n = 0` single empty assignment, LSB-first carry `01 → 10`, captured acc,
+-- and `StreamAcc`/`VisitItem`/`CallbackInput` equality separation.
 example :
     lowBits 0 12345 = [] ∧
     lowBits 4 0 = [false, false, false, false] ∧
     lowBits 3 8 = [false, false, false] ∧
     lowBits 3 9 = [true, false, false] ∧
-    run (fun p : (ℕ × List Bool) × ℕ => p.2 + 1) 0 0 = (1, (0, 1)) ∧
-    run (fun p : (ℕ × List Bool) × List (List Bool) => p.2 ++ [p.1.2]) 2 [] =
-      (4, (2, [[false, false], [true, false], [false, true], [true, true]])) ∧
-    run (fun p : (ℕ × List Bool) × (ℕ × ℕ) =>
-      (p.2.1, p.2.2 + p.1.1 + if p.1.2.headD false then p.2.1 else 0))
-      2 (7, 0) = (4, (2, (7, 22))) ∧
+    run (fun p : CallbackInput ℕ => p.acc + 1) 0 0 = (1, ⟨0, 1⟩) ∧
+    run (fun p : CallbackInput (List (List Bool)) => p.acc ++ [p.word]) 2 [] =
+      (4, ⟨2, [[false, false], [true, false], [false, true], [true, true]]⟩) ∧
+    run (fun p : CallbackInput (ℕ × ℕ) =>
+      (p.acc.1, p.acc.2 + p.width + if p.word.headD false then p.acc.1 else 0))
+      2 (7, 0) = (4, ⟨2, (7, 22)⟩) ∧
+    (⟨2, 0⟩ : StreamAcc ℕ) ≠ ⟨2, 1⟩ ∧
+    (⟨2, 0⟩ : StreamAcc ℕ) ≠ ⟨3, 0⟩ ∧
+    (⟨1, [false]⟩ : VisitItem) ≠ ⟨2, [false]⟩ ∧
+    (⟨⟨1, [false]⟩, 0⟩ : CallbackInput ℕ) ≠ ⟨⟨1, [true]⟩, 0⟩ ∧
     (encNat (2 ^ 8)).length = 9 := by
   decide
 
-example {β : Type} (enc : β ↪ List Bool) (_body : (ℕ × List Bool) × β → β)
+example {β : Type} (enc : β ↪ List Bool) (_body : CallbackInput β → β)
     (initial : ℕ → β) (_ci : NativeCertificate (fun n : ℕ => n) encUnary encUnary)
     (_initial : NativeCertificate initial encUnary enc) : True := by
   fail_if_success
     have : IsComputable (fun n : ℕ => run _body n (initial n))
-        encUnary (encProd encNat (encProd encUnary enc)) := by
+        encUnary (encStreamState enc) := by
       exact (certificate _ci _initial (by assumption)).isComputable
   trivial
+
+/-- `encStreamAcc`, `encStreamState`, `encVisitItem`, and `encCallbackInput` preserve the exact
+bit-strings of the former tuple encodings. -/
+example {β : Type} (encB : β ↪ List Bool) (s : StreamAcc β) :
+    encStreamAcc encB s = encProd encUnary encB (s.width, s.acc) := rfl
+
+example {β : Type} (encB : β ↪ List Bool) (j : ℕ) (s : StreamAcc β) :
+    encStreamState encB (j, s) = encProd encNat (encProd encUnary encB) (j, (s.width, s.acc)) := rfl
+
+example (v : VisitItem) :
+    encVisitItem v = encProd encUnary encBits (v.width, v.word) := rfl
+
+example {β : Type} (encB : β ↪ List Bool) (inp : CallbackInput β) :
+    encCallbackInput encB inp =
+      encProd (encProd encUnary encBits) encB ((inp.width, inp.word), inp.acc) := rfl
 
 end BooleanFold
 

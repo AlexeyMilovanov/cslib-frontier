@@ -43,7 +43,7 @@ example :
       run (fun _ : Unit × List Bool => false) ((), 3) = none) ∧
     (run (fun _ : Unit × List Bool => true) ((), 3) = some [false, false, false] ∧
       run (fun p : Unit × List Bool => p.2.headD false) ((), 2) = some [true, false] ∧
-      (runPrefix (fun p : Unit × List Bool => p.2.headD false) ((), 2) 4).2.2.2 =
+      (runPrefix (fun p : Unit × List Bool => p.2.headD false) ((), 2) 4).2.acc.2 =
         some [true, false]) ∧
     ((run measurementTest (false, 2) = some [false, false] ∧
         run measurementTest (true, 2) = some [true, false]) ∧
@@ -51,8 +51,8 @@ example :
     (run secondCoordinate (false, 2) = some [false, false] ∧
       secondCoordinate (false, [true, false]) = true ∧
       ([false, false] : List Bool).headD false = false) ∧
-    runPrefix measurementTest (true, 2) 4 = (4, (2, (true, some [true, false]))) ∧
-    (encProd encNat (encProd encUnary (encProd encBool (encSilentOption (encList encBool))))
+    runPrefix measurementTest (true, 2) 4 = (4, ⟨2, (true, some [true, false])⟩) ∧
+    (BooleanFold.encStreamState (encProd encBool (encSilentOption (encList encBool)))
       (runPrefix measurementTest (true, 2) 4)).length ≤ 22 :=
   ⟨by decide, by decide, by decide, by decide, by decide,
    length_prefix_le measurementTest (true, 2) 4 (by decide)⟩

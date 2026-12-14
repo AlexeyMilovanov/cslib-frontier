@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
@@ -102,113 +103,145 @@ def clock : NativeCertificate (fun n : ℕ => 2 ^ n) encUnary encNat where
 
 variable {β : Type}
 
-/-- Retained runtime width of a streaming `BooleanFold` state `(index, (width, acc))`. -/
-abbrev width (s : ℕ × (ℕ × β)) : ℕ := s.2.1
+/-- Retained streaming accumulator of `BooleanFold`, pairing the invariant unary `width` with
+the caller's fold accumulator `acc`. -/
+@[ext] structure StreamAcc (β : Type) where
+  /-- Runtime Boolean-word width, encoded in unary. -/
+  width : ℕ
+  /-- Caller's running fold accumulator. -/
+  acc : β
+  deriving DecidableEq, Inhabited
 
-/-- Retained captured accumulator of a streaming `BooleanFold` state `(index, (width, acc))`. -/
-abbrev accumulator (s : ℕ × (ℕ × β)) : β := s.2.2
+/-- Encoding of `StreamAcc β`, framing unary `width` before the caller's accumulator under `encB`
+(`encProd encUnary encB`). -/
+enc_structure encStreamAcc (encB : β ↪ List Bool) : StreamAcc β where
+  width : encUnary, acc : encB
+
+/-- Decoded Boolean-cube visit `(width, word)` pairing the unary width with the decoded bit word
+`word`. -/
+@[ext] structure VisitItem where
+  /-- Runtime Boolean-word width, encoded in unary. -/
+  width : ℕ
+  /-- Decoded Boolean word of length `width`. -/
+  word : List Bool
+  deriving DecidableEq, Inhabited
+
+/-- Encoding of `VisitItem`, framing unary `width` before the raw bit word
+(`encProd encUnary encBits`). -/
+enc_structure encVisitItem : VisitItem where
+  width : encUnary, word : encBits
+
+/-- Input to one `BooleanFold` callback, pairing the decoded `VisitItem` with the caller's running
+fold accumulator `acc`. -/
+@[ext (flat := false)] structure CallbackInput (β : Type) extends VisitItem where
+  /-- Caller's running fold accumulator. -/
+  acc : β
+  deriving DecidableEq, Inhabited
+
+/-- Encoding of `CallbackInput β`, framing `encVisitItem` before the caller's accumulator under
+`encB` (`encProd (encProd encUnary encBits) encB`). -/
+enc_structure encCallbackInput (encB : β ↪ List Bool) : CallbackInput β where
+  toVisitItem : encVisitItem, acc : encB
 
 /-- Decode the current index, retain the runtime dimension and invoke the full captured body. -/
-def visit (body : (ℕ × List Bool) × β → β) (p : ℕ × (ℕ × β)) : ℕ × β :=
-  let (j, (n, acc)) := p
-  (n, body ((n, lowBits n j), acc))
+def visit (body : CallbackInput β → β) (p : ℕ × StreamAcc β) : StreamAcc β :=
+  let (j, st) := p
+  ⟨st.width, body ⟨⟨st.width, lowBits st.width j⟩, st.acc⟩⟩
 
 /-- A prefix of the streaming assignment traversal, retaining width and captured accumulator. -/
-def runPrefix (body : (ℕ × List Bool) × β → β) (n j : ℕ) (initial : β) : ℕ × (ℕ × β) :=
-  IndexFold.run (visit body) j (n, initial)
+def runPrefix (body : CallbackInput β → β) (n j : ℕ) (initial : β) : ℕ × StreamAcc β :=
+  IndexFold.run (visit body) j ⟨n, initial⟩
 
 /-- The whole traversal, including its completed index and retained dimension. -/
-def run (body : (ℕ × List Bool) × β → β) (n : ℕ) (initial : β) : ℕ × (ℕ × β) :=
+def run (body : CallbackInput β → β) (n : ℕ) (initial : β) : ℕ × StreamAcc β :=
   runPrefix body n (2 ^ n) initial
 
 /-- The dimension is preserved at every prefix, independent of the body. -/
-@[simp] theorem prefix_width (body : (ℕ × List Bool) × β → β) (n j : ℕ) (initial : β) :
-    width (runPrefix body n j initial) = n := by
+@[simp] theorem prefix_width (body : CallbackInput β → β) (n j : ℕ) (initial : β) :
+    (runPrefix body n j initial).2.width = n := by
   induction j with
   | zero => rfl
   | succ j ih =>
-    change (IndexFold.run (visit body) (j + 1) (n, initial)).2.1 = n
+    change (IndexFold.run (visit body) (j + 1) ⟨n, initial⟩).2.width = n
     rw [IndexFold.run_succ]
     exact ih
 
 /-- Every prefix visits the decoded words in increasing index order. -/
-theorem prefix_accumulator (body : (ℕ × List Bool) × β → β) (n j : ℕ) (initial : β) :
-    accumulator (runPrefix body n j initial) =
-      (List.range j).foldl (fun acc i => body ((n, lowBits n i), acc)) initial := by
+theorem prefix_accumulator (body : CallbackInput β → β) (n j : ℕ) (initial : β) :
+    (runPrefix body n j initial).2.acc =
+      (List.range j).foldl (fun acc i => body ⟨⟨n, lowBits n i⟩, acc⟩) initial := by
   induction j with
   | zero => rfl
   | succ j ih =>
-    change (IndexFold.run (visit body) (j + 1) (n, initial)).2.2 = _
+    change (IndexFold.run (visit body) (j + 1) ⟨n, initial⟩).2.acc = _
     rw [IndexFold.run_succ]
-    change body ((width (runPrefix body n j initial),
-      lowBits (width (runPrefix body n j initial)) (runPrefix body n j initial).1),
-      accumulator (runPrefix body n j initial)) = _
+    change body ⟨⟨(runPrefix body n j initial).2.width,
+      lowBits (runPrefix body n j initial).2.width (runPrefix body n j initial).1⟩,
+      (runPrefix body n j initial).2.acc⟩ = _
     rw [prefix_width, show (runPrefix body n j initial).1 = j from IndexFold.run_index _ _ _, ih]
     simp [List.range_succ, List.foldl_append]
 
 /-- The streaming traversal agrees with the existing enumeration, hence covers every runtime
 word of length `n` exactly once in that enumeration's order. The right side is
 specification-only. -/
-theorem run_accumulator (body : (ℕ × List Bool) × β → β) (n : ℕ) (initial : β) :
-    accumulator (run body n initial) =
-      (enumList n).foldl (fun acc word => body ((n, word), acc)) initial := by
+theorem run_accumulator (body : CallbackInput β → β) (n : ℕ) (initial : β) :
+    (run body n initial).2.acc =
+      (enumList n).foldl (fun acc word => body ⟨⟨n, word⟩, acc⟩) initial := by
   rw [run, prefix_accumulator]
-  have h := List.foldl_map (f := lowBits n) (g := fun acc word => body ((n, word), acc))
+  have h := List.foldl_map (f := lowBits n) (g := fun acc word => body ⟨⟨n, word⟩, acc⟩)
     (l := List.range (2 ^ n)) (init := initial)
   simpa only [decoded_range_eq_enumList] using h.symm
 
-/-- Streaming state `(j, (n, acc))` of `runPrefix`: the current index `j` in binary, then the
-width `n` in unary, then the captured accumulator under `encB`. The index and the width are
-framed; the accumulator is not. -/
-abbrev encStreamState (encB : β ↪ List Bool) : ℕ × (ℕ × β) ↪ List Bool :=
-  encProd encNat (encProd encUnary encB)
-
-/-- Input `((n, word), acc)` of one callback: the width `n` in unary and the decoded word as a bit
-word, then the captured accumulator under `encB`. The pair `(n, word)` is framed, and so is `n`
-inside it; the word and the accumulator are not. -/
-abbrev encCallbackInput (encB : β ↪ List Bool) : (ℕ × List Bool) × β ↪ List Bool :=
-  encProd (encProd encUnary encBits) encB
+/-- Streaming state `(j, st)` of `runPrefix`: the current index `j` in binary framed before the
+retained `StreamAcc β` (`encProd encNat (encStreamAcc encB)`). -/
+abbrev encStreamState (encB : β ↪ List Bool) : ℕ × StreamAcc β ↪ List Bool :=
+  encProd encNat (encStreamAcc encB)
 
 variable {encB : β ↪ List Bool}
 
 /-- The full live state contains the binary index, retained unary width and accumulator.
 No word list or exponential history contributes to this prefix bound. -/
-theorem length_prefix_le (body : (ℕ × List Bool) × β → β) (n j B : ℕ) (initial : β)
-    (hj : j ≤ 2 ^ n) (hB : (encB (accumulator (runPrefix body n j initial))).length ≤ B) :
+theorem length_prefix_le (body : CallbackInput β → β) (n j B : ℕ) (initial : β)
+    (hj : j ≤ 2 ^ n) (hB : (encB (runPrefix body n j initial).2.acc).length ≤ B) :
     (encStreamState encB (runPrefix body n j initial)).length ≤ 4 * n + 4 + B := by
   have hi : (runPrefix body n j initial).1 = j := IndexFold.run_index _ _ _
   have hn := length_encNat_le_of_le_two_pow hj
-  enc_len [prefix_width, accumulator, hi] at hB ⊢
+  enc_len [encStreamAcc_apply, encStreamAccFields, prefix_width, hi] at hB ⊢
 
 /-- The decoded word itself always has the declared runtime dimension, even on arbitrary
 indices. This bounds temporary callback input as well as the persistent state. -/
 theorem length_callback_input (n j : ℕ) (acc : β) :
-    (encCallbackInput encB ((n, lowBits n j), acc)).length =
+    (encCallbackInput encB ⟨⟨n, lowBits n j⟩, acc⟩).length =
       6 * n + 3 + (encB acc).length := by
-  enc_len [length_lowBits]
+  enc_len [encCallbackInput_apply, encCallbackInputFields, encVisitItem_apply,
+    encVisitItemFields, length_lowBits]
 
 /-- Prepare the complete runtime width/word/captured-accumulator input for one callback. -/
 theorem prepare_polyTime :
-    ComputableInPolyTime (fun p : ℕ × (ℕ × β) =>
-      ((p.2.1, lowBits p.2.1 p.1), p.2.2))
-      (encStreamState encB) (encCallbackInput encB) := by
-  have _ := decoder_polyTime
-  polytime [encStreamState, encCallbackInput]
+    ComputableInPolyTime (fun p : ℕ × StreamAcc β =>
+      CallbackInput.mk ⟨p.2.width, lowBits p.2.width p.1⟩ p.2.acc)
+      (encStreamState encB) (encCallbackInput encB) :=
+  encCallbackInput_mk_polyTime encB
+    (encVisitItem_mk_polyTime (by fun_prop)
+      (decoder_polyTime.comp (g := fun p : ℕ × StreamAcc β => (p.2.width, p.1)) (by fun_prop)))
+    (by fun_prop)
 
 /-- Construct the actual native captured callback, retaining width outside the user body.
 Only the supplied body's certificate is assumed; decoder/preparation efficiency is proved here. -/
-noncomputable def visitCertificate {body : (ℕ × List Bool) × β → β}
+noncomputable def visitCertificate {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
-    NativeCertificate (visit body) (encStreamState encB) (encProd encUnary encB) :=
-  (NativeCertificate.linear ((ComputableInO.fst encUnary encB).comp_linear
-    (ComputableInO.snd encNat (encProd encUnary encB)))).prod
-    (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))
+    NativeCertificate (visit body) (encStreamState encB) (encStreamAcc encB) :=
+  ((NativeCertificate.linear ((encStreamAcc_width_inO encB).comp_linear
+    (ComputableInO.snd encNat (encStreamAcc encB)))).prod
+      (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))).post
+    (encStreamAcc_mk_deg encB).inO_one
 
 /-- A polynomial native body gives a polynomial native visit, in the COMPLETE encoded
 index/width/captured-state input. This is a per-visit result, not a whole-loop bound. -/
-theorem visitCertificate_isPolynomial {body : (ℕ × List Bool) × β → β}
+theorem visitCertificate_isPolynomial {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB)
     (hcb : cb.IsPolynomial) : (visitCertificate cb).IsPolynomial := by
+  apply NativeCertificate.post_isPolynomial
   apply NativeCertificate.prod_isPolynomial
   · exact NativeCertificate.linear_isPolynomial _
   · exact NativeCertificate.comp_isPolynomial cb _ hcb
@@ -218,12 +251,13 @@ theorem visitCertificate_isPolynomial {body : (ℕ × List Bool) × β → β}
 decoding and captured callback costs are included. The inherited IndexFold bounds retain maximum
 live-state/workspace and linear-in-visit-count time; no exponential whole-loop PT claim is made. -/
 noncomputable def certificate {α : Type} {encIn : α ↪ List Bool}
-    {dimension : α → ℕ} {initial : α → β} {body : (ℕ × List Bool) × β → β}
+    {dimension : α → ℕ} {initial : α → β} {body : CallbackInput β → β}
     (cn : NativeCertificate dimension encIn encUnary)
     (ci : NativeCertificate initial encIn encB)
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
     NativeCertificate (fun a => run body (dimension a) (initial a)) encIn (encStreamState encB) :=
-  IndexFold.certificate (clock.comp cn) (cn.prod ci) (visitCertificate cb)
+  IndexFold.certificate (clock.comp cn)
+    ((cn.prod ci).post (encStreamAcc_mk_deg encB).inO_one) (visitCertificate cb)
 
 /-- The clock is linear in the unary dimension. -/
 theorem clock_isPolynomial : clock.IsPolynomial := ⟨.self, .self⟩
@@ -239,14 +273,14 @@ bound `B` in the encoded input length. Then the traversal of all `2 ^ n` words, 
 dimension, uses polynomial workspace, and its time is `2 ^ n + 1` times a polynomial. The
 traversal count enters only the time. -/
 theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
-    {dimension : α → ℕ} {initial : α → β} {body : (ℕ × List Bool) × β → β}
+    {dimension : α → ℕ} {initial : α → β} {body : CallbackInput β → β}
     {cn : NativeCertificate dimension encIn encUnary}
     {ci : NativeCertificate initial encIn encB}
     {cb : NativeCertificate body (encCallbackInput encB) encB}
     (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : cb.IsPolynomial)
     {B : α → ℕ} (hB : PolyBounded (fun a => (encIn a).length) B)
     (hstate : ∀ a j, j ≤ 2 ^ dimension a →
-      (encB (accumulator (runPrefix body (dimension a) j (initial a)))).length ≤ B a) :
+      (encB (runPrefix body (dimension a) j (initial a)).2.acc).length ≤ B a) :
     PolyBounded (fun a => (encIn a).length) (certificate cn ci cb).space ∧
       ∃ T : α → ℕ, PolyBounded (fun a => (encIn a).length) T ∧
         ∀ a, (certificate cn ci cb).time a ≤ (2 ^ dimension a + 1) * T a := by
@@ -263,37 +297,37 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
   have hS : PolyBounded (fun a => (encIn a).length) S :=
     (((PolyBounded.const 4).mul hdim).add (.const 4)).add hB
   have hstateS (a : α) (j : ℕ) (hj : j ≤ 2 ^ dimension a) :
-      (encProd encNat (encProd encUnary encB)
-        ((IndexFold.step (visit body))^[j] (0, (dimension a, initial a)))).length ≤ S a :=
+      (encStreamState encB
+        ((IndexFold.step (visit body))^[j] (0, ⟨dimension a, initial a⟩))).length ≤ S a :=
     length_prefix_le body _ j _ _ hj (hstate a j hj)
   have hmaxS (a : α) :
-      NativeCertificate.maxStateLength (encProd encNat (encProd encUnary encB))
-        (IndexFold.step (visit body)) (2 ^ dimension a) (0, (dimension a, initial a)) ≤ S a :=
+      NativeCertificate.maxStateLength (encStreamState encB)
+        (IndexFold.step (visit body)) (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) ≤ S a :=
     NativeCertificate.maxStateLength_le _ _ _ _ (hstateS a)
   have hmaxRT (a : α) :
-      NativeCertificate.maxRoundTime cstep (2 ^ dimension a) (0, (dimension a, initial a)) ≤
+      NativeCertificate.maxRoundTime cstep (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) ≤
         ct * (S a + 1) ^ dt :=
     NativeCertificate.maxRoundTime_le cstep _ _ fun j hj => (hct _).trans
-      (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (by have := hstateS a j hj; omega) dt))
+      (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.add_le_add_right (hstateS a j hj) 1) dt))
   have hmaxRS (a : α) :
-      NativeCertificate.maxRoundSpace cstep (2 ^ dimension a) (0, (dimension a, initial a)) ≤
+      NativeCertificate.maxRoundSpace cstep (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) ≤
         cs * (S a + 1) ^ ds :=
     NativeCertificate.maxRoundSpace_le cstep _ _ fun j hj => (hcs _).trans
-      (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by have := hstateS a j hj; omega) ds))
+      (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right (hstateS a j hj) 1) ds))
   have htime (a : α) : (certificate cn ci cb).time a =
       (cn.time a + (encUnary (dimension a)).length) +
         ((encIn a).length + (cn.time a + ci.time a)) +
         (2 ^ dimension a + 1) *
-          (NativeCertificate.maxRoundTime cstep (2 ^ dimension a) (0, (dimension a, initial a)) +
-            NativeCertificate.maxStateLength (encProd encNat (encProd encUnary encB))
-              (IndexFold.step (visit body)) (2 ^ dimension a) (0, (dimension a, initial a)) +
+          (NativeCertificate.maxRoundTime cstep (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) +
+            NativeCertificate.maxStateLength (encStreamState encB)
+              (IndexFold.step (visit body)) (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) +
             ((encNat (2 ^ dimension a)).length + 1) ^ 2) := rfl
   have hspace (a : α) : (certificate cn ci cb).space a =
       (cn.space a + (encUnary (dimension a)).length) +
         ((encIn a).length + (cn.space a + ci.space a)) +
-        NativeCertificate.maxRoundSpace cstep (2 ^ dimension a) (0, (dimension a, initial a)) +
-        NativeCertificate.maxStateLength (encProd encNat (encProd encUnary encB))
-          (IndexFold.step (visit body)) (2 ^ dimension a) (0, (dimension a, initial a)) +
+        NativeCertificate.maxRoundSpace cstep (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) +
+        NativeCertificate.maxStateLength (encStreamState encB)
+          (IndexFold.step (visit body)) (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) +
         (encNat (2 ^ dimension a)).length := rfl
   refine ⟨?_, fun a => 2 * cn.time a + dimension a + (encIn a).length + ci.time a +
       (ct * (S a + 1) ^ dt + S a + (dimension a + 1 + 1) ^ 2), ?_, fun a => ?_⟩
@@ -307,9 +341,9 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
       (((NativeCertificate.polyBounded_pow_of_polyBounded hS ct dt).add hS).add
         (((hdim.add (.const 1)).add (.const 1)).pow 2)))
   · have hY : NativeCertificate.maxRoundTime cstep (2 ^ dimension a)
-            (0, (dimension a, initial a)) +
-          NativeCertificate.maxStateLength (encProd encNat (encProd encUnary encB))
-            (IndexFold.step (visit body)) (2 ^ dimension a) (0, (dimension a, initial a)) +
+            (0, ⟨dimension a, initial a⟩) +
+          NativeCertificate.maxStateLength (encStreamState encB)
+            (IndexFold.step (visit body)) (2 ^ dimension a) (0, ⟨dimension a, initial a⟩) +
           ((encNat (2 ^ dimension a)).length + 1) ^ 2 ≤
         ct * (S a + 1) ^ dt + S a + (dimension a + 1 + 1) ^ 2 := by
       rw [length_encNat_two_pow]
