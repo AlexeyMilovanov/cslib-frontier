@@ -50,6 +50,19 @@ private def stationPositions (F : Formula n) : List Point :=
   | .single _ => ExclusiveOr.slabGraph
   | .crossing _ _ => Crossover.graph
 
+/-- The template lists its boundary terminals first and then its new vertices. -/
+theorem patchTemplateGraph_vertices {V : Type} (op : Patch V) :
+    (patchTemplateGraph op).vertices = List.range (patchTerminalCount op + Numbering.added op) := by
+  cases op with
+  | single => exact ExclusiveOr.slabGraph_vertices
+  | crossing => exact Crossover.graph_vertices
+
+/-- A piece's patch uses the same numbered template graph as its local drawing. -/
+theorem pieceOp_templateGraph {A V : Type} (piece : ColumnPiece A)
+    (down : Bool) (join : A → Coupling V) :
+    patchTemplateGraph (pieceOp down join piece) = piece.tileGraph := by
+  cases piece <;> rfl
+
 /-- The local drawing at a patch instruction. It includes one boundary source
 and one boundary target for each replaced slot, followed by the new vertices. -/
 structure PlacedPatch (V : Type) where
@@ -60,14 +73,130 @@ structure PlacedPatch (V : Type) where
   /-- The tile realizes its patch template. -/
   planar : (patchTemplateGraph instruction).IsPlanarOrthogonalDrawing drawing
 
-private def columnPatch (F : Formula n) (j : Fin (columns F))
+/-- The installed patch and its drawing in a relay column. -/
+@[expose] def columnPatch (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) : PlacedPatch (Name F) where
   instruction := pieceOp (j.val % 2 == 0) (spanLink F j) (column F j)[i.val]
   drawing := placedTile F j i
-  planar := by
-    have h := placedTile_planar F j i
-    cases kind : (column F j)[i.val] <;>
-      simpa only [kind, ColumnPiece.tileGraph, pieceOp, patchTemplateGraph] using h
+  planar := (pieceOp_templateGraph _ _ _).symm ▸ placedTile_planar F j i
+
+/-- The numbered terminal on a column tile sits at the corresponding lane height
+on its west or east wall and serves that lane's original slot. -/
+theorem columnPatch_port (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length)
+    (lane : Fin ((column F j)[i.val].before).length) (east exit : Bool) :
+    let tile := columnPatch F j i
+    let piece := (column F j)[i.val]
+    let out := piece.after[lane.val]'(by rw [piece.after_length]; exact lane.isLt)
+    let tag := if east then (spanLink F j out).2 else (spanLink F j piece.before[lane.val]).1
+    let upper := (j.val % 2 == 0) == (east != exit)
+    ∃ port : Fin tile.instruction.portCount, tile.instruction.port port = tag ∧
+      (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+        (2 * port.val + exit.toNat) =
+          (47 * (j.val : ℤ) + (if east then 45 else 0),
+            (laneHeight (columnLane F j i.val + lane.val) upper : ℤ)) := by
+  let piece := (column F j)[i.val]
+  let down := j.val % 2 == 0
+  let op := (columnPatch F j i).instruction
+  obtain ⟨port, tag, position⟩ := piece.tile_port (spanLink F j) down east exit lane
+  refine ⟨port, tag, ?_⟩
+  change (patchTemplateGraph op).drawingPosition (placedTile F j i) (2 * port.val + exit.toNat) = _
+  have template : patchTemplateGraph op = piece.tileGraph := pieceOp_templateGraph _ _ _
+  have vertex : 2 * port.val + exit.toNat ∈ (patchTemplateGraph op).vertices := by
+    rw [patchTemplateGraph_vertices, List.mem_range, patchTerminalCount]
+    have hl : port.val < op.portCount := port.isLt
+    have hbit : exit.toNat ≤ 1 := by cases exit <;> decide
+    omega
+  rw [template] at vertex ⊢
+  have moved := (piece.tile_planar down).drawingPosition_translate (pieceOrigin F j i.val) vertex
+  change piece.tileGraph.drawingPosition ((piece.tile down).translate (pieceOrigin F j i.val))
+    (2 * port.val + exit.toNat) = _
+  rw [moved, position]
+  simp only [pieceOrigin, Prod.mk_add_mk, laneHeight, down]
+  push_cast
+  congr 1 <;> omega
+
+/-- In the first column, the west terminal of a literal's lane serves the
+clause's bypass slot. It sits at the wall end of the corresponding clause arm. -/
+theorem columnPatch_clause_port (F : Formula n) (j : Fin (columns F)) (first : j.val = 0)
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+    (c : Fin F.length) (literal : Fin 3)
+    (align : columnLane F j i.val + lane.val = 3 * c.val + literal.val) (exit : Bool) :
+    let tile := columnPatch F j i
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = (.literal c literal, false) ∧
+      (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+        (2 * port.val + exit.toNat) = (0, (laneHeight (3 * c.val + literal.val) exit : ℤ)) := by
+  obtain ⟨port, tag, position⟩ := columnPatch_port F j i lane false exit
+  have laneAt := (column_ports_at F j i lane).1
+  change (orderAt F j.val)[columnLane F j i.val + lane.val]? =
+    ((column F j)[i.val].before)[lane.val]? at laneAt
+  rw [first, align, orderAt_initial_lane F c literal, List.getElem?_eq_getElem lane.isLt] at laneAt
+  have input := Option.some.inj laneAt
+  refine ⟨port, ?_, ?_⟩
+  · change (columnPatch F j i).instruction.port port =
+      (prior F j ((column F j)[i.val].before)[lane.val], false) at tag
+    rw [tag, ← input, prior, dite_eq_left first]
+  · cases exit <;> simpa [first, align] using position
+
+/-- A tile adjoining a relay gap serves the slot of the relay at the same lane.
+The east wall of the tile serves the alternate slot and the west wall serves
+the basic slot. The terminal is at the wall end of the corresponding relay arm. -/
+theorem columnPatch_relay_port (F : Formula n) (j k : Fin (columns F)) (east exit : Bool)
+    (adjacent : j.val = k.val + (if east then 0 else 1))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
+    let tile := columnPatch F j i
+    let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
+      rw [orderAt_length]
+      exact columnLane_lt F j i lane⟩
+    let relay := relayId F k (orderAt F (k.val + 1))[row.val]
+    let upper := (k.val % 2 == 0) != exit
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = (.relay relay, east) ∧
+      (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+        (2 * port.val + exit.toNat) = relayWall k.val row.val upper !east := by
+  let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
+    rw [orderAt_length]
+    exact columnLane_lt F j i lane⟩
+  obtain ⟨port, tag, position⟩ := columnPatch_port F j i lane east exit
+  refine ⟨port, ?_, ?_⟩
+  · cases east
+    · change j.val = k.val + 1 at adjacent
+      have nonzero : j.val ≠ 0 := by omega
+      have priorCol : (⟨j.val - 1, by omega⟩ : Fin (columns F)) = k := by
+        apply Fin.ext
+        change j.val - 1 = k.val
+        omega
+      have h := (column_ports_at F j i lane).1
+      change (orderAt F j.val)[row.val]? = _ at h
+      rw [adjacent, List.getElem?_eq_getElem row.isLt, List.getElem?_eq_getElem lane.isLt] at h
+      rw [tag]
+      change (prior F j ((column F j)[i.val].before)[lane.val], false) = _
+      rw [prior, dite_eq_right nonzero, priorCol, ← Option.some.inj h]
+    · have eq : k = j := Fin.ext adjacent.symm
+      subst k
+      have h := (column_ports_at F j i lane).2
+      have laneLt : lane.val < ((column F j)[i.val].after).length := by
+        rw [ColumnPiece.after_length]
+        exact lane.isLt
+      change (orderAt F (j.val + 1))[row.val]? = _ at h
+      rw [List.getElem?_eq_getElem row.isLt, List.getElem?_eq_getElem laneLt] at h
+      rw [tag]
+      change (Base.Branch.relay (relayId F j ((column F j)[i.val].after)[lane.val]), true) = _
+      rw [← Option.some.inj h]
+  · rw [position]
+    cases east
+    · change j.val = k.val + 1 at adjacent
+      have upper : ((j.val % 2 == 0) == (false != exit)) = ((k.val % 2 == 0) != exit) := by
+        rw [adjacent, successor_column_parity]
+        cases (k.val % 2 == 0) <;> cases exit <;> rfl
+      rw [upper]
+      dsimp only [relayWall, row, Bool.false_eq_true, ite_false, Bool.not_false, ite_true]
+      rw [adjacent]
+      push_cast
+      congr 1
+    · have eq : j.val = k.val := adjacent
+      rw [eq]
+      cases exit <;> simp [relayWall]
 
 /-- The tile and patch instruction on a lane of the variable fan. -/
 @[expose] def fanPatch (F : Formula n) (i : Fin (grouped F).length) : PlacedPatch (Name F) where
@@ -88,6 +217,12 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
     (List.finRange (column F j).length).map (columnPatch F j)) ++
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
+
+/-- Each column tile occurs in the placed program. -/
+theorem columnPatch_mem (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length) :
+    columnPatch F j i ∈ placedPatches F := by
+  exact List.mem_append_left _ (List.mem_append_left _
+    (List.mem_flatMap.mpr ⟨j, List.mem_finRange _, List.mem_map_of_mem (List.mem_finRange i)⟩))
 
 private theorem reversedLane_val (m : ℕ) (k : ℕ)
     (hk : k < (List.finRange m).reverse.length) :

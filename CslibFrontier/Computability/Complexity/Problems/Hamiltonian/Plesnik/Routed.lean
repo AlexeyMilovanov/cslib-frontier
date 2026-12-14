@@ -71,6 +71,11 @@ theorem grouped_length (F : Formula n) : (grouped F).length = 3 * F.length :=
 @[expose] def serpent (F : Formula n) (j : Fin (columns F)) :=
   if j.val % 2 = 0 then (orderAt F (j.val + 1)).reverse else orderAt F (j.val + 1)
 
+/-- The host traversal reverses direction in the next column. -/
+theorem successor_column_parity (j : ℕ) : ((j + 1) % 2 == 0) = !(j % 2 == 0) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, Bool.not_eq_true', beq_eq_false_iff_ne]
+  omega
+
 /-- A column contains one station per occurrence, in either traversal direction. -/
 theorem serpent_length (F : Formula n) (j : Fin (columns F)) :
     (serpent F j).length = 3 * F.length := by
@@ -137,6 +142,22 @@ def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling
 @[expose] def slabOps (flipUpper : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
     List (Patch V) :=
   (columnPieces ks xs).map (pieceOp flipUpper join)
+
+/-- A slab uses the two slots of each incoming lane exactly once.
+A crossing may exchange the order of its second coupling's two ports. -/
+theorem slabOps_ports_perm (flip : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
+    ((slabOps flip join ks xs).flatMap Patch.ports).Perm
+      (xs.flatMap fun o => [(join o).1, (join o).2]) := by
+  rw [slabOps, List.flatMap_map]
+  conv_rhs => rw [← columnPieces_before ks xs, List.flatMap_assoc]
+  apply List.Perm.flatMap_left
+  intro piece _
+  cases piece with
+  | straight a => rfl
+  | crossing a b =>
+    cases flip
+    · rfl
+    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
 
 /-- A patch property that holds on each piece exactly when it holds on the incoming lanes
 lifts to the whole column. -/

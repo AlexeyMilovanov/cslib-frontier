@@ -145,6 +145,30 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
       simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, Base.pairSite, sum,
         fin, Nat.mul_comm, Nat.add_assoc]
 
+/-- A literal's basic slot originally leads to the next label in its clause cap. -/
+theorem encode_baseLiteral_bypass (c : Fin m) (i : Fin 3) :
+    let v : Base.Branch m r n := .literal c i
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) false)).val =
+      branchNumber v + 1 := by
+  let clause := ThreeOr.clauseStation
+  let mid := Station.line doubleStation (Station.line Base.varPair Base.varPair n) r
+  let host := Station.line clause mid m
+  let u := Station.atCell (W := Base.Middle r n) m c (ThreeOr.site i)
+  have valid : ThreeOr.site i ≠ clause.exit :=
+    (by decide : ∀ j, ThreeOr.site j ≠ ThreeOr.clauseStation.exit) i
+  obtain ⟨step, internal⟩ := Station.internal_atCell clause mid m c (ThreeOr.site i) false valid
+  have bypass : (clause.dest (ThreeOr.site i) false).val = (ThreeOr.site i).val + 1 :=
+    (by decide : ∀ j, (ThreeOr.clauseStation.dest (ThreeOr.site j) false).val =
+      (ThreeOr.site j).val + 1) i
+  have target : host.close.dest u false = Station.atCell m c (clause.dest (ThreeOr.site i) false) :=
+    (ite_eq_right internal).trans step
+  change ((baseNumbering m r n).encode (host.close.dest u false)).val = _
+  rw [target, baseNumbering, encode_line_cell]
+  change c.val * 24 + (clause.dest (ThreeOr.site i) false).val =
+    24 * c.val + (ThreeOr.site i).val + 1
+  omega
+
 /-- Variable and spare branches use the station order, two labels per sign. -/
 theorem branchNumber_signedVariable (i : Fin (n + 1)) (positive : Bool) :
     branchNumber (Base.signedVariable (m := m) (r := r) i positive) =

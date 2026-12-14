@@ -105,6 +105,74 @@ theorem routedProgram_relocated_ports (F : Formula n) (before : List (Patch (Nam
   exact (patchProgram_enabled g Base.vertex before (Base.vertex t.1) t.2).trans
     (Base.branch_enabled _ _)
 
+private theorem slabPorts_nodup (F : Formula n) (j : Fin (columns F)) :
+    ((slabOps (j.val % 2 == 0) (spanLink F j) ((scheduleLayers F)[j.val]?.getD [])
+      (orderAt F j.val)).flatMap Patch.ports).Nodup := by
+  apply (slabOps_ports_perm _ _ _ _).nodup_iff.mpr
+  refine List.nodup_flatMap.mpr ⟨?_, (orderAt_nodup F j.val).imp ?_⟩
+  · intro o _
+    simp [spanLink]
+  · intro a b distinct t left right
+    simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at left right
+    rcases left with left | left <;> rcases right with right | right
+    · exact distinct (prior_injective F j (congrArg Prod.fst (left.symm.trans right)))
+    · exact Bool.false_ne_true (congrArg Prod.snd (left.symm.trans right))
+    · exact Bool.false_ne_true (congrArg Prod.snd (right.symm.trans left))
+    · exact distinct (relayId_injective F j (Base.Branch.relay.inj
+        (congrArg Prod.fst (left.symm.trans right))))
+
+/-- Across the complete compiler program, a literal's bypass slot is used by
+at most one patch port. Only the first relay slab can use a literal slot. -/
+theorem routedProgram_literal_port_count_le_one (F : Formula n) (c : Fin F.length) (i : Fin 3) :
+    ((routedProgram F).flatMap Patch.ports).count (.literal c i, false) ≤ 1 := by
+  let tag : Tag (Name F) := (.literal c i, false)
+  let slab (j : Fin (columns F)) := slabOps (j.val % 2 == 0) (spanLink F j)
+    ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)
+  let js := List.finRange (columns F)
+  let first : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
+  have avoid (j : Fin (columns F)) (later : j.val ≠ 0) :
+      tag ∉ (slab j).flatMap Patch.ports := by
+    rw [(slabOps_ports_perm _ _ _ _).mem_iff]
+    simp [tag, spanLink, prior, later]
+  have atFirst : js.head? = some first := by
+    have h : 0 < js.length := by
+      change 0 < (List.finRange (columns F)).length
+      rw [List.length_finRange]
+      exact first.isLt
+    rw [List.head?_eq_getElem?, List.getElem?_eq_getElem h]
+    change some ((List.finRange (columns F))[0]'h) = some first
+    rw [List.getElem_finRange]
+    exact congrArg some (Fin.ext rfl)
+  have columnsSplit : js = first :: js.tail := List.eq_cons_of_mem_head? (by rw [atFirst]; simp)
+  have noFirst : first ∉ js.tail := by
+    have nd : js.Nodup := List.nodup_finRange _
+    rw [columnsSplit] at nd
+    exact (List.nodup_cons.mp nd).1
+  have rest : (js.tail.flatMap fun j => (slab j).flatMap Patch.ports).count tag = 0 := by
+    apply List.count_eq_zero.mpr
+    intro h
+    obtain ⟨j, hj, htag⟩ := List.mem_flatMap.mp h
+    refine avoid j (fun eq => noFirst ?_) htag
+    rwa [show first = j from Fin.ext eq.symm]
+  have fan : (((grouped F).reverse.map (fun o => Patch.single (fanLink F o))).flatMap
+      Patch.ports).count tag = 0 := by
+    apply List.count_eq_zero.mpr
+    simp [tag, fanLink, Patch.ports]
+  have endTiles : (((List.finRange n).map (fun x => Patch.single (Base.variableLink x))).flatMap
+      Patch.ports).count tag = 0 := by
+    apply List.count_eq_zero.mpr
+    simp [tag, Base.variableLink, Patch.ports]
+  have spare : (Patch.single (Base.spareLink (m := F.length) (r := (relayNames F).length)
+      (n := n))).ports.count tag = 0 := by
+    apply List.count_eq_zero.mpr
+    simp [tag, Base.spareLink, Patch.ports]
+  change (((js.flatMap slab) ++ _ ++ _ ++ [Patch.single Base.spareLink]).flatMap
+    Patch.ports).count tag ≤ 1
+  simp only [List.flatMap_append, List.count_append, List.flatMap_cons, List.flatMap_nil,
+    List.append_nil, fan, endTiles, spare, Nat.add_zero, List.flatMap_assoc]
+  rw [columnsSplit, List.flatMap_cons, List.count_append, rest, Nat.add_zero]
+  exact List.nodup_iff_count_le_one.mp (slabPorts_nodup F first) tag
+
 -- Repeating a literal does not identify the original sources of its two positions.
 private example :
     let F : Formula 1 := [fun _ => (0, true)]
