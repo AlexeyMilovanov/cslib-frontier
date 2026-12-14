@@ -6133,6 +6133,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halting
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Growth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
+public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
@@ -14986,6 +14987,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
 public import CslibFrontier.Computability.Complexity.Reduction.FirstOrderString
+public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Concrete
 public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
 public import CslibFrontier.Computability.Circuit.Quantum.QueryEnergy

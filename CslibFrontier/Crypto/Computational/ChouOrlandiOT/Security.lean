@@ -4116,24 +4116,13 @@ private theorem succProbability_coSimBadOrZeroGame_le
 
 /-! ### Reduction to Square-DH and CDH/DDH sender privacy theorems -/
 
-private noncomputable def coTrivialZeroCDH :
-    ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool) :=
-  fun _ p => pure (F.encode p.1 0)
-
-private theorem isPPTOn_coTrivialZeroCDH :
-    IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      fun x => F.coTrivialZeroCDH x.1 x.2 := by
-  unfold coTrivialZeroCDH
-  have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
-      F.toPrimeOrderGroupFamily.encWordCDHInput F.encDesc := by fun_prop
-  exact (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).isPPTOn
-
 private theorem succProbability_coZeroEventGame_le_cdhWordGame (setup : ℕ → PMF F.Desc)
     (n : ℕ) :
     Game.succProbability (F.coZeroEventGame setup n) ≤
-      Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup F.coTrivialZeroCDH n) := by
+      Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+        F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) := by
   refine Game.succProbability_mono ?_
-  unfold coZeroEventGame PrimeOrderGroupFamily.cdhWordGame Game.withSetup coTrivialZeroCDH
+  unfold coZeroEventGame PrimeOrderGroupFamily.cdhWordGame Game.withSetup wordZeroCDHSolver
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
   refine PMF.bind_apply_mono_on_support _ _ fun d _ =>
     PMF.bind_apply_mono_on_support _ _ fun a _ => ?_
@@ -4162,7 +4151,7 @@ theorem advantage_coSenderReal_coSenderIdeal_le (setup : ℕ → PMF F.Desc) (ms
       (coSenderIdealGame setup gen (F.coSim msgLen R) n) : ℝ) ≤
       ((1 / 2 ^ n : ℝ≥0) : ℝ) + ((1 / 2 ^ n : ℝ≥0) : ℝ) +
         Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          (fun _ p => pure (F.encode p.1 0)) n) +
+          F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) +
         ((2 * (QMax + 1) : ℕ) : ℝ) ^ 2 *
           Game.succProbability
             (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n) := by
@@ -4193,7 +4182,7 @@ theorem advantage_coSenderReal_coSenderIdeal_le (setup : ℕ → PMF F.Desc) (ms
   have h4 := F.succProbability_coSimBadOrZeroGame_le setup msgLen gen hgenLen R hQb
   have hzero : (Game.succProbability (F.coZeroEventGame setup n) : ℝ) ≤
       Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-        (fun _ p => pure (F.encode p.1 0)) n) :=
+        F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) :=
     NNReal.coe_le_coe.mpr (F.succProbability_coZeroEventGame_le_cdhWordGame setup n)
   have htriR := NNReal.coe_le_coe.mpr htri
   simp only [NNReal.coe_add] at htriR
@@ -4219,14 +4208,14 @@ theorem CDH.coSenderPrivacy {F : DecodablePrimeOrderGroupFamily} {setup : ℕ �
   let QMax (n : ℕ) : ℕ := c * (n + (2 * descBound n + 2 * pkBound n + 3) + 2) ^ deg
   have hQMaxPoly : PolynomiallyBounded QMax := by dsimp only [QMax]; fun_prop
   have hWCDH := (F.cdh_iff_encoded setup).mp hCDH
-  have hZero := hWCDH _ F.isPPTOn_coTrivialZeroCDH
+  have hZero := hWCDH _ F.toPrimeOrderGroupFamily.isPPTOn_wordZeroCDHSolver
   have hSq := (hWCDH _ (F.toPrimeOrderGroupFamily.isPPTOn_sqDHToCDH
     (F.isPPTOn_coToSqDH hgen hR c deg))).sqrt
   have hBound : ∀ n, (Game.advantage (F.coSenderRealGame setup msgLen gen R n)
       (coSenderIdealGame setup gen (F.coSim msgLen R) n) : ℝ) ≤
       ((1 / 2 ^ n : ℝ≥0) : ℝ) + ((1 / 2 ^ n : ℝ≥0) : ℝ) +
         Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          F.coTrivialZeroCDH n) +
+          F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) +
         ((2 * (QMax n + 1) : ℕ) : ℝ) ^ 2 * NNReal.sqrt (Game.succProbability
           (F.toPrimeOrderGroupFamily.cdhWordGame setup
             (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R c deg)) n)) := fun n => by

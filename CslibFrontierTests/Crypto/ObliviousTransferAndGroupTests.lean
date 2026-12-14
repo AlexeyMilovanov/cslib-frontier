@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.BellareMicaliOT.Security
-import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security
+import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Concrete
 import CslibFrontier.Crypto.Computational.DiffieHellman.BlindedFamily
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
@@ -1089,6 +1089,118 @@ theorem not_coSenderPrivacy_const (F : DecodablePrimeOrderGroupFamily) (d : F.De
   exact not_negligible_const
     (mul_ne_zero (by norm_num) (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)))
     hconst
+
+/-! ### Concrete security, `< 1` regime, and sharpness checks on `d23` -/
+
+-- Positive receiver concrete `< 1` regime (`2 / 2 ^ 2 = 1 / 2 < 1`), exact `0`-error malformed-key
+-- invariance (`[false]` on `d23`), and odd-order nonzero bias witness (`order = 11 ≠ 2`).
+example :
+    ((2 : ℝ≥0) / 2 ^ 2) < 1 ∧
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (fun D n => schnorrDecodableGroups.coReceiverGame (fun _ => PMF.pure d23)
+          (fun _ => [false]) false D n)
+        (fun D n => schnorrDecodableGroups.coReceiverGame (fun _ => PMF.pure d23)
+          (fun _ => [false]) true D n)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+        ¬ Cslib.Crypto.Game.IndistinguishableWithin
+          (fun D k => schnorrDecodableGroups.coReceiverGame (fun _ => PMF.pure d23)
+            (fun d => schnorrDecodableGroups.encode d (schnorrDecodableGroups.generator d))
+            false D k)
+          (fun D k => schnorrDecodableGroups.coReceiverGame (fun _ => PMF.pure d23)
+            (fun d => schnorrDecodableGroups.encode d (schnorrDecodableGroups.generator d))
+            true D k)
+          (fun n B D => Probability.ControlTime.WithinControlProfile
+            (encProd schnorrDecodableGroups.encDesc (encOption encBits)) encBool
+            n B fun p => D p.1 p.2)
+          (fun _ _ => 0) := by
+  refine ⟨by norm_num, ?_, ?_⟩
+  · refine schnorrDecodableGroups.coReceiver_invalidKey_indistinguishableWithin
+      (fun _ => PMF.pure d23) (fun _ => [false]) (fun _ _ hd => ?_) _
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    exact d23_invalid_words.1
+  · obtain ⟨B, hB, hnot⟩ :=
+      schnorrDecodableGroups.not_coReceiver_indistinguishableWithin_lt_bias d23 (by decide)
+    exact ⟨B, hB, hnot (ε := fun _ _ => 0) 0 (by positivity)⟩
+
+-- Concrete Square-DH and CDH-backed `< 1` sender-privacy parameter regimes.
+example :
+    coSenderConcreteError 1 10 (1 / 100) (1 / 1000) < 1 ∧
+      coSenderCDHConcreteError 0 10 (1 / 100) (1 / 10000) < 1 :=
+  ⟨coSenderConcreteError_lt_one (by decide) (by norm_num)
+      (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
+    coSenderCDHConcreteError_lt_one (by decide) (by norm_num)
+      (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)⟩
+
+-- Admitted-class non-vacuity witness for `WithinCOControlResources` (`useCDH = true`) and
+-- conditional reduction-step instantiation of `coSender_indistinguishableWithin_of_reduction_le`.
+example {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hCDH : Cslib.Crypto.Game.SuccWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d23))
+      (Cslib.Crypto.PrimeOrderGroupFamily.WithinWordCDHControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily)
+      εCDH) (n : ℕ) :
+    ∃ r : ℕ → COControlResources,
+      PolynomiallyBounded (r 0).zeroCDH.profile ∧ PolynomiallyBounded (r 0).sqCDH.profile ∧
+      (∀ k, schnorrDecodableGroups.WithinCOControlResources true (fun _ => PMF.pure d23)
+        (fun _ _ => pure ([false], [false])) k (r k)
+        (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true])) ∧
+      Cslib.Crypto.Game.advantage
+        (schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23) (fun _ => 1)
+          (fun _ _ => pure ([false], [false]))
+          (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) n)
+        (coSenderIdealGame (fun _ => PMF.pure d23) (fun _ _ => pure ([false], [false]))
+          (schnorrDecodableGroups.coSim (fun _ => 1)
+            (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true])) n) ≤
+        coSenderControlError εCDH n (r n) := by
+  have hgen : IsPPTOn (encProd encUnary schnorrDecodableGroups.encDesc) (encProd encBits encBits)
+      (fun _ : ℕ × schnorrDecodableGroups.Desc => pure ([false], [false])) := by
+    realize_ppt
+  have hsetup : ∀ (_ : ℕ), ∀ d ∈ (PMF.pure d23).support,
+      (schnorrDecodableGroups.encDesc d).length ≤ (schnorrDecodableGroups.encDesc d23).length := by
+    intro (_ : ℕ) d hd
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+  have hgenLen : ∀ (_ : ℕ) (_ : schnorrDecodableGroups.Desc) (m : List Bool × List Bool),
+      m ∈ (ProbComp.eval (pure ([false], [false]) : ProbComp (List Bool × List Bool))).support →
+        m.1.length = 1 ∧ m.2.length = 1 := by
+    intro (_ : ℕ) _ m hm
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hm
+    subst hm
+    exact ⟨rfl, rfl⟩
+  obtain ⟨pkBound, c, deg, zeroCDH, sqCDH, hzPoly, hsPoly, hw⟩ :=
+    schnorrDecodableGroups.exists_withinCOControlResources_of_isOraclePPT true
+      (fun _ => PMF.pure d23) (gen := fun _ _ => pure ([false], [false])) hgen
+      (schnorrDecodableGroups.isOraclePPT_coZeroKeySenderDistinguisher d23 1 [true]) _ hsetup
+  refine ⟨fun k => ⟨(schnorrDecodableGroups.encDesc d23).length, pkBound k, c, deg, zeroCDH, sqCDH⟩,
+    hzPoly, hsPoly, hw, ?_⟩
+  exact schnorrDecodableGroups.coSender_indistinguishableWithin_of_reduction_le
+    (fun _ => PMF.pure d23) (fun _ => 1) (fun _ _ => pure ([false], [false])) hgenLen
+    hCDH n _ _ (hw n)
+
+-- Query-envelope and `IsOraclePPT` certificates on `coZeroKeySenderDistinguisher d23 1 [true]`,
+-- plus concrete `1 / 2` simulator separation against any `0`-OT-query simulator below `1 / 4`.
+example :
+    IsOraclePPT encBool (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) ∧
+      ¬ (Cslib.Crypto.Game.IndistinguishableWithin
+          (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
+            (fun _ => 1) (fun _ _ => pure ([true], [false])) R k)
+          (fun _ k => coSenderIdealGame (fun _ => PMF.pure d23)
+            (fun _ _ => pure ([true], [false])) (fun _ _ => pure false) k)
+          (fun _ (q : ℕ) R => ∀ m input, (R m input).IsQueryBounded q)
+          (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+        Cslib.Crypto.Game.IndistinguishableWithin
+          (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
+            (fun _ => 1) (fun _ _ => pure ([false], [false])) R k)
+          (fun _ k => coSenderIdealGame (fun _ => PMF.pure d23)
+            (fun _ _ => pure ([false], [false])) (fun _ _ => pure false) k)
+          (fun _ (q : ℕ) R => ∀ m input, (R m input).IsQueryBounded q)
+          (fun _ _ => (1 / 4 : ℝ≥0))) := by
+  refine ⟨schnorrDecodableGroups.isOraclePPT_coZeroKeySenderDistinguisher d23 1 [true], ?_⟩
+  exact schnorrDecodableGroups.not_coSender_indistinguishableWithin_zeroQuerySim
+    d23 (fun _ _ => pure false) (n := 0) (q := 2) (OracleComp.IsCostBounded.pure false 0) le_rfl
+    (by norm_num)
 
 end CslibFrontierTests.Crypto.ChouOrlandiOTSecurity
 

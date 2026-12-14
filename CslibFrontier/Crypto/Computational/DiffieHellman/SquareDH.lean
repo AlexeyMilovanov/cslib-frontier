@@ -32,12 +32,16 @@ word-level `cdhWordGame` over any `PrimeOrderGroupFamily` `F`:
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.encWordSqDHInput`: canonical input encoding `(1ⁿ, d, pkWord)`
   for word-level Square-DH adversaries.
+* `Cslib.Crypto.PrimeOrderGroupFamily.wordZeroCDHSolver`: zero-exponent word-level CDH solver
+  returning `F.encode p.1 0`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.sqDHWordGame`: word-level Square Diffie–Hellman game.
 * `Cslib.Crypto.PrimeOrderGroupFamily.sqDHToCDH`: uniform strict-PPT reduction from word-level
   Square-DH to word-level CDH.
 
 ## Main results
 
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_wordZeroCDHSolver`: uniform strict-PPT certificate
+  for `wordZeroCDHSolver`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_sqDHToCDH`: `sqDHToCDH` preserves uniform strict PPT.
 * `Cslib.Crypto.PrimeOrderGroupFamily.sq_succProbability_sqDHWordGame_le_cdhWordGame`:
   `(Game.succProbability (F.sqDHWordGame setup sqAdv n) : ℝ) ^ 2 ≤
@@ -52,6 +56,18 @@ open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
 variable (F : PrimeOrderGroupFamily)
+
+/-- Zero-exponent word-level CDH solver returning `F.encode p.1 0`. -/
+@[expose] noncomputable def wordZeroCDHSolver :
+    ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool) :=
+  fun _ p => pure (F.encode p.1 0)
+
+/-- `F.wordZeroCDHSolver` is uniform strict PPT. -/
+theorem isPPTOn_wordZeroCDHSolver :
+    IsPPTOn F.encWordCDHInput encBits (fun x => F.wordZeroCDHSolver x.1 x.2) := by
+  have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
+      F.encWordCDHInput F.encDesc := by fun_prop
+  exact (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).isPPTOn
 
 /-- Input encoding `(1ⁿ, d, pkWord)` for word-level Square Diffie–Hellman adversaries. -/
 abbrev encWordSqDHInput : (ℕ × F.Desc × List Bool) ↪ List Bool :=
