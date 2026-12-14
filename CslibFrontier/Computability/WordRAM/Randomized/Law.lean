@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Structured
+import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -38,6 +39,8 @@ with `f` (`Cslib.WordRAM.ExecRandLaw.program`).
 
 * `Cslib.WordRAM.ExecRandLaw.of_execWithin`, `Cslib.WordRAM.ExecRandLaw.rand`: deterministic code
   and a single `rand` instruction.
+* `Cslib.WordRAM.ExecRandLaw.rename`, `Cslib.WordRAM.ExecRandLaw.mapSimulates`: register renaming
+  and basis simulation transport.
 * `Cslib.WordRAM.ExecRandLaw.seq_det`, `Cslib.WordRAM.ExecRandLaw.foldr_seq_det`,
   `Cslib.WordRAM.ExecRandLaw.seq_det_right`, `Cslib.WordRAM.ExecRandLaw.rand_seq`: deterministic
   prefixes (single or a right-associated chain) and suffixes, and a draw followed by
@@ -138,6 +141,12 @@ theorem rename {r' : ℕ} {ρ : Fin r → Fin r'} (hρ : ρ.Injective) {x' : Dat
   · obtain ⟨z₀, hz₀, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
     exact ⟨⟨z₀.1, (hsup z₀ hz₀).1, rfl⟩, (hsup z₀ hz₀).2⟩
   · simpa only [Functor.map_map, Data.comap_extend hρ] using hlaw
+
+/-- Transport an `ExecRandLaw` certificate along a basis simulation `φ : B.Simulates B'`. -/
+theorem mapSimulates {B' : Basis} (h : ExecRandLaw w c x P T R f μ) (φ : B.Simulates B') :
+    ExecRandLaw w (c.mapSimulates φ) x P T R f μ :=
+  let ⟨m, hm, hq, hsup, hlaw⟩ := h
+  ⟨m, hm.mapSimulates φ, hq, hsup, hlaw⟩
 
 /-- Deterministic code reaching `y` has the point law at the observation of `y`. -/
 theorem of_execWithin {y : Data r} (h : ExecWithin w c x y T) (hy : P y) :

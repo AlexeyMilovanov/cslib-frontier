@@ -43,6 +43,7 @@ its bound on every path, respects the `rand` budget and has the law of the clien
 * `RealizesRand.Spec`, `RealizesRand.Witness`: the canonical contract and supplied data.
 * `RealizesRand`: uniform native realization of a memory client with private coins, with its
   law, a worst-case instruction bound and a worst-case `rand` budget.
+* `RealizesRand.mapSimulates`: transport a `RealizesRand` certificate along a basis simulation.
 
 ## Main results
 
@@ -167,6 +168,17 @@ namespace RealizesRand
 variable {p : δ → ProbOracleComp Memory.Op.Result α} {input : δ ↪ (Fin k → ℕ)}
   {output : α ↪ (Fin l → ℕ)} {safe : ℕ → δ → Memory.State → Prop}
   {time calls : δ → Memory.State → ℕ}
+
+/-- Transport a `RealizesRand` certificate along a basis simulation `φ : B.Simulates B'`. -/
+theorem mapSimulates {B' : Basis} (h : RealizesRand B p input output safe time calls)
+    (φ : B.Simulates B') :
+    RealizesRand B' p input output safe time calls := by
+  obtain ⟨n, C, emit, he⟩ := h
+  refine ⟨n, C, fun frontier src tmp => (emit frontier src tmp).mapSimulates φ,
+    fun frontier src tmp hi hd hf hs => ?_⟩
+  obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hf hs
+  exact ⟨fun hr => hnw (Code.readsWidth_of_mapSimulates φ hr),
+    fun w d x hx hin hsafe hv => (hrun w d x hx hin hsafe hv).mapSimulates φ⟩
 
 /-- Strengthen the visible domain and enlarge the budgets, using besides the entry fits and
 memory well-formedness the admissibility of the client from the entry memory. -/

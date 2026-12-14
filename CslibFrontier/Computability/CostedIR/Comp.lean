@@ -80,6 +80,13 @@ structure SampSig (B : Type) where
   sTy : Samp → Ty B
   /-- Declared syntactic cost annotation of each sampler. -/
   sCost : Samp → ℕ
+  /-- Declared bit-width growth of each sampler (`≤ sCost`, defaulting to `sCost`). Used by
+  `SampInterp.SizeHonest` and per-sampler Word-RAM width guards; `Comp.fits_eval_at` still bounds
+  whole-program output width by `W + c.costAt` pending a dedicated `Comp.widthAt` (tracked under
+  #2205). -/
+  sWidthDelta : Samp → ℕ := sCost
+  /-- Width growth never exceeds declared syntactic sampler cost. -/
+  sWidthDelta_le_sCost : ∀ s, sWidthDelta s ≤ sCost s := by intro _; omega
 
 /-- Empty sampler signature. -/
 @[expose] def SampSig.empty (B : Type) : SampSig B where
@@ -98,6 +105,13 @@ structure IfaceSig (B : Type) where
   cod : Tag → Ty B
   /-- Declared cost annotation for invoking each oracle tag. -/
   qCost : Tag → ℕ
+  /-- Declared bit-width growth of each oracle query (`≤ qCost`, defaulting to `qCost`). Used by
+  `IfaceInterp.SizeHonest` and per-query Word-RAM width guards; `Comp.fits_eval_at` still bounds
+  whole-program output width by `W + c.costAt` pending a dedicated `Comp.widthAt` (tracked under
+  #2205). -/
+  qWidthDelta : Tag → ℕ := qCost
+  /-- Width growth never exceeds declared syntactic query cost. -/
+  qWidthDelta_le_qCost : ∀ g, qWidthDelta g ≤ qCost g := by intro _; omega
   /-- Coin-only internal samplers available under this interface. -/
   smp : SampSig B
 
@@ -613,19 +627,20 @@ theorem Comp.exists_eval_eq_pure_coinOnly_empty {B : Type} {S : SortInterp B} {O
 /-! ## 6. Result-Size Soundness (`Comp.fits_eval_at`) -/
 
 /-- Size-honesty obligation on `SI : SampInterp S X`: every possible output of sampler `s` grows
-`Ty.Fits` by at most `X.sCost s`. -/
+`Ty.Fits` by at most its declared width-delta annotation `X.sWidthDelta s`. -/
 @[expose] def SampInterp.SizeHonest {B : Type} {S : SortInterp B} {X : SampSig B}
     (SI : SampInterp S X) : Prop :=
   ∀ s x W, (X.sDom s).Fits S W x →
-    ∀ y ∈ (SI.samp s x).support, (X.sTy s).Fits S (W + X.sCost s) y
+    ∀ y ∈ (SI.samp s x).support, (X.sTy s).Fits S (W + X.sWidthDelta s) y
 
 /-- Size-honesty obligation on `II : IfaceInterp S I T`: its internal samplers are size-honest and
-every decoded oracle response grows `Ty.Fits` by at most `I.qCost g`. -/
+every decoded oracle response grows `Ty.Fits` by at most its declared width-delta annotation
+`I.qWidthDelta g`. -/
 @[expose] def IfaceInterp.SizeHonest {B : Type} {S : SortInterp B} {I : IfaceSig B}
     {ι : Type} {T : OracleSpec ι} (II : IfaceInterp S I T) : Prop :=
   II.smp.SizeHonest ∧
     ∀ g x W, (I.dom g).Fits S W x →
-      ∀ r : T (II.enc g x), (I.cod g).Fits S (W + I.qCost g) (II.dec g x r)
+      ∀ r : T (II.enc g x), (I.cod g).Fits S (W + I.qWidthDelta g) (II.dec g x r)
 
 private theorem fits_mapM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
     {t u : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}
@@ -729,11 +744,13 @@ theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : Iface
        exact Ty.fits_mono (by omega) _ _ (ihr hs.2 _ (.cons b ρ) ⟨heF, hE⟩ y hy)]
   | sample s e =>
     rw [OracleComp.support, OracleComp.supportWith_interpret] at hy
-    exact Ty.fits_mono (by omega) _ _ (hI.1 s _ _ (Expr.fits_eval_at hO e W ρ hρ) y
-      (OracleComp.supportWith_mono (fun _ => Set.subset_univ _) _ hy))
+    exact Ty.fits_mono ((Nat.add_le_add_left (I.smp.sWidthDelta_le_sCost s) _).trans (by omega)) _ _
+      (hI.1 s _ _ (Expr.fits_eval_at hO e W ρ hρ) y
+        (OracleComp.supportWith_mono (fun _ => Set.subset_univ _) _ hy))
   | query g e =>
     obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.1 hy
-    exact Ty.fits_mono (by omega) _ _ (hI.2 g _ _ (Expr.fits_eval_at hO e W ρ hρ) r)
+    exact Ty.fits_mono ((Nat.add_le_add_left (I.qWidthDelta_le_qCost g) _).trans (by omega)) _ _
+      (hI.2 g _ _ (Expr.fits_eval_at hO e W ρ hρ) r)
   | iter n e body ih =>
     exact Ty.fits_mono (by omega) _ _ (fits_iterate (D := body.cost + 1) n
       (Expr.fits_eval_at hO e W ρ hρ) (fun A s hA hs' s' hs'' => Ty.fits_mono
