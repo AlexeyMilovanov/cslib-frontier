@@ -7981,6 +7981,7 @@ public import CslibFrontier.Computability.PCP.Approximation.FGLSS
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Clique
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.LastOccurrence
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagPairing
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 public import CslibFrontier.Foundations.Quantum.Separability.TilesUPB
