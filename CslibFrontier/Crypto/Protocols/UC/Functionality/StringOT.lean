@@ -149,7 +149,7 @@ bits, keeping party input/output types `κ`-independent for `UC.composeDyn` and
   onBackdoor q s := pure (fotFixedLenBackdoor q s)
 
 /-- `fotFixedLen len` is deterministic and makes zero oracle calls per activation. -/
-private theorem fotFixedLen_isBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+theorem fotFixedLen_isBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     ((fotFixedLen len).toProtocol κ C).IsBounded 0 :=
   ⟨OracleComp.IsCostBounded.pure _ 0, fun q _ => by
     cases q <;> exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)⟩

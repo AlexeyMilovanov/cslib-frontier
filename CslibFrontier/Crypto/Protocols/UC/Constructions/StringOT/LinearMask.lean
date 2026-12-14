@@ -108,7 +108,9 @@ private theorem branchMat_dotProduct_split (b : Bool) (l M : ℕ) (H : Fin l →
   have he : e (Fin.castAdd l (Fin.natAdd l t)) = ⟨l + t.val, by omega⟩ := Fin.ext rfl
   rw [he, branchMat_mid]
 
-private theorem branchMat_dotProduct (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
+/-- Inner product of row `j` of systematic branch matrix `branchMat b l M H` with mask vector
+`r`. -/
+theorem branchMat_dotProduct (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
     (r : BitString (2 * l + M)) (j : Fin l) :
     branchMat b l M H j ⬝ᵥ r =
       (if b then r ⟨l + M + j.val, by omega⟩ else r ⟨j.val, by omega⟩) +
@@ -145,7 +147,12 @@ private theorem branchMat_dotProduct (b : Bool) (l M : ℕ) (H : Fin l → BitSt
       · intro hj
         exact absurd (Finset.mem_univ j) hj
   rw [hleft, hright]
-  cases b <;> simp [dotProduct, add_comm, Bool.zero_eq_false]
+  cases b
+  · simp only [dotProduct, Bool.add_eq_xor, Bool.not_false, ↓reduceIte, Bool.false_eq_true,
+      Bool.xor_false]
+  · simp only [dotProduct, Bool.add_eq_xor, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+      Bool.false_xor]
+    exact Bool.xor_comm _ _
 
 /-- `branchMask` on `List.ofFn r` equals `LinearHash.hash` of `branchMat`. -/
 private theorem branchMask_ofFn (b : Bool) (l M : ℕ) (seed : List Bool)
@@ -297,7 +304,8 @@ theorem goodMatrices_implies_surj {l M : ℕ} {H₀ H₁ : Fin l → BitString M
     exact hfalse rfl
   exact Finset.disjoint_left.mp hdisj h0 h1
 
-private theorem card_disjoint_bitPair (M : ℕ) :
+/-- Exactly `3 ^ M` pairs in `BitString M × BitString M` are pointwise disjoint. -/
+theorem card_disjoint_bitPair (M : ℕ) :
     (Finset.univ.filter fun p : BitString M × BitString M =>
       ∀ t : Fin M, ¬ (p.1 t = true ∧ p.2 t = true)).card = 3 ^ M := by
   let Valid := {ab : Bool × Bool // ¬ (ab.1 = true ∧ ab.2 = true)}

@@ -42,9 +42,11 @@ bound description size (`#5285`), for example through finite-control budgets in
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile`,
+  `Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofCalls`,
   `Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness`,
   `Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates`: machine-polymorphic concrete UC
-  profiles, designated witnesses, and emulation with explicit cost transformers.
+  profiles (including call-bounded profiles), designated witnesses, and emulation with explicit cost
+  transformers.
 
 ## Main results
 
@@ -92,6 +94,16 @@ structure ConcreteProfile (n : ℕ) (I O NQ NR Q R : Type) (Res : Type*) where
   /-- Resource-indexed admission condition on `(A, C, Z, draw)` at `(κ, r)`. -/
   tester : ℕ → Res → ExecAdversary n I O NQ NR Q R → Finset (Fin n) →
     Environment n I O Q R → Sampler → Prop
+
+/-- Call-bounded statistical `ConcreteProfile` (`Res := ℕ`) requiring adversary per-step call
+budget `qA κ`, optional static corruption constraint `corruptPred`, and environment call budget
+`OracleComp.IsQueryBounded (Z κ z) qZ` across the support of `draw κ`. -/
+@[expose] def ConcreteProfile.ofCalls {n : ℕ} {I O NQ NR Q R : Type} (qA : ℕ → ℕ)
+    (corruptPred : Finset (Fin n) → Prop := fun _ => True) :
+    ConcreteProfile n I O NQ NR Q R ℕ where
+  adversary A := ∀ κ C, (A κ C).IsBounded (qA κ)
+  tester κ qZ _ C Z draw :=
+    corruptPred C ∧ ∀ z ∈ (draw κ).eval.support, OracleComp.IsQueryBounded (Z κ z) qZ
 
 section Core
 

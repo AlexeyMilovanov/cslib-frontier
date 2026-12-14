@@ -10,9 +10,9 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Concrete
 import CslibFrontier.Crypto.Protocols.MAC.PolyEvalConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
 import CslibFrontier.Crypto.Protocols.UC.SFEConcrete
-import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 
@@ -551,3 +551,78 @@ private theorem not_succWithin_polyLayouts_zmod17 :
 end CslibFrontierTests.Crypto.ConcreteFoKemCarterWegman
 
 end ConcreteFoKemCarterWegmanSection
+
+/-! ## ConcreteStringOt -/
+
+section ConcreteStringOtSection
+
+namespace CslibFrontierTests.Crypto.ConcreteStringOt
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+-- Pointwise call bounds, two-regime concrete witnesses, and `ucCompSimBound` composition.
+private theorem stringOT_concrete_and_compose_bounds :
+    ((stringOTProtocol (fun _ => 2) 1 ∅).IsBounded 25) ∧
+    ((stringOTSim (fun _ => 2) 1 {0}).IsBounded 8) ∧
+    Computational.ConcreteEmulates
+      (Q := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
+      (R := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
+      (Computational.ConcreteProfile.ofCalls (fun _ => 1)
+        fun C => (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C)
+      (Computational.ConcreteProfile.ofCalls (fun _ => ucCompSimBound 8 1)
+        fun C => (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C)
+      (stringOTProtocol (fun _ => 2)) (fotFixedLen (fun _ => 2)).toProtocol
+      (fun _ qZ => qZ) (fun _ _ => 0) ∧
+    Computational.ConcreteEmulates
+      (Q := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
+      (R := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
+      (Computational.ConcreteProfile.ofCalls (fun _ => 1))
+      (Computational.ConcreteProfile.ofCalls (fun _ => ucCompSimBound 8 1))
+      (stringOTProtocol (fun _ => 2)) (fotFixedLen (fun _ => 2)).toProtocol
+      (fun _ qZ => qZ) (fun κ _ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) :=
+  ⟨by simpa using isBounded_stringOTProtocol (fun _ => 2) 1 ∅,
+    isBounded_stringOTSim (fun _ => 2) 1 {0},
+    stringOT_exact_concreteEmulates (fun _ => 2) (fun _ => 1) fun _ h => h,
+    stringOT_concreteEmulates (fun _ => 2) (fun _ => 1)⟩
+
+-- Honest completeness non-vacuity and exact call-budget sharpness (`15` vs `14`).
+private theorem stringOT_honest_completeness_and_sharpness :
+    Game.succProbability (ucDummyGame (stringOTProtocol (fun _ => 1))
+      (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) 0) = 1 ∧
+    Game.succProbability (ucGame (fotFixedLen (fun _ => 1)).toProtocol (stringOTSim (fun _ => 1))
+      (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) 0) = 1 ∧
+    ucWithinCalls 0 15 (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) ∧
+    ¬ ucWithinCalls 0 14 (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) := by
+  have hCount : stringOTCount (fun _ => 1) 0 = 11 := by
+    simp [stringOTCount, stringOTHashInput]
+  refine ⟨succProbability_stringOTHonestTest_real_eq_one (fun _ => 1) ⟨[true], [false]⟩ true [] 0,
+    succProbability_stringOTHonestTest_ideal_eq_one (fun _ => 1) ⟨[true], [false]⟩ true [] 0,
+    ?_, ?_⟩
+  · simpa [hCount] using
+      ucWithinCalls_stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true [] 0
+  · simpa [hCount] using
+      not_ucWithinCalls_stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true [] 0
+
+-- Corrupted-receiver zero-error impossibility (`C = {1}`).
+private theorem stringOT_corruptReceiver_zeroError_impossibility :
+    (¬ RealizesWithin (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1))
+      1 (fun _ _ _ => 0)) ∧
+    ¬ Computational.ConcreteEmulates
+      (Q := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
+      (R := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
+      (Computational.ConcreteProfile.ofCalls (fun _ => 1) fun C => C = {1})
+      (Computational.ConcreteProfile.ofCalls (fun _ => 9) fun C => C = {1})
+      (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol
+      (fun _ qZ => qZ) (fun _ _ => 0) :=
+  ⟨not_stringOT_corruptReceiver_realizesWithin_of_lt 1 (Polynomial.C 37) 0 (by simp)
+      (by norm_num),
+    not_stringOT_corruptReceiver_concreteEmulates_of_lt (qA := fun _ => 1)
+      (corruptPred := fun C => C = {1}) rfl
+      (t := Computational.ConcreteProfile.ofCalls (fun _ => 9) fun C => C = {1})
+      (Φ := fun _ qZ => qZ) (ε := fun _ _ => 0)
+      0 37 (fun _ => le_rfl) le_rfl (by norm_num)⟩
+
+end CslibFrontierTests.Crypto.ConcreteStringOt
+
+end ConcreteStringOtSection

@@ -112,7 +112,9 @@ abbrev eagerDynRouter (C : Finset (Fin 2)) :=
 abbrev stringOTRealEager (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :=
   corruptRouter C ((dynHybridWrap (stringOTHybrid len κ C)).comp (eagerDynRouter C))
 
-private theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → ℕ) (κ : ℕ)
+/-- Running `corruptRouter C (stringOTProtocol len κ C)` equals running the eager-subroutine
+machine `stringOTRealEager len κ C`. -/
+theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
     (prog : ProbOracleComp (execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
@@ -150,6 +152,8 @@ private theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → 
     | .ready bits, some (.delivered bit) => .ready (bits ++ [bit])
     | _, _ => .pending
 
+/-- Running `eagerDynRouter C` on `sendBitOTLoop r0 r1 k` for honest sender `0 ∉ C` updates
+subroutine states purely via `sendSubState`. -/
 private theorem runFrom_eagerDynRouter_sendBitOTLoop {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (r0 r1 : List Bool) :
     ∀ (k : ℕ) (sub : ℕ → OTState Bool),
@@ -866,7 +870,8 @@ theorem stringOTSim_polyBounded (len : ℕ → ℕ) : (stringOTSim len).PolyBoun
 
 namespace StringOT
 
-private theorem eval_init_stringOTRealEager (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+/-- Initial state distribution of `stringOTRealEager len κ C`. -/
+theorem eval_init_stringOTRealEager (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (stringOTRealEager len κ C).init.eval =
       PMF.pure (({} : StringOTState), fun _ : ℕ => ({} : OTState Bool)) := by
   have hinit : (stringOTRealEager len κ C).init =
@@ -1294,7 +1299,8 @@ private theorem realStep_party0_send_of_some (len : ℕ → ℕ) (κ : ℕ) {C :
   simp only [h0, ↓reduceIte, stringOTHybrid, StateT.run, hsm, liftDynParty_pure]
   uc_norm
 
-private theorem realStep_party0_send_of_none (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+/-- Real-world step of `stringOTRealEager` on honest sender `0`'s first `.send` input. -/
+theorem realStep_party0_send_of_none (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (msgs : OTMessages (List Bool))
     {s : StringOTState × (ℕ → OTState Bool)} (hsm : s.1.sender.msgs = none) :
     realStep len κ C (.inl (0, .send msgs)) s =
