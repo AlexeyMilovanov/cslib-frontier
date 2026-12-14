@@ -11,9 +11,9 @@ import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.WidthThree
 import CslibFrontier.Computability.Complexity.Problems.SAT.SingleTape
 
 /-!
-# Quantified Width-Three SAT and Single-Tape SAT Concrete Witnesses
+# Quantified Width-Three SAT and Single-Tape SAT Witnesses
 
-Consolidated concrete `decide` tests for width-3 QSAT and single-tape SAT family boundaries.
+Consolidated concrete `decide` tests for width-3 QSAT and single-tape SAT lower-bound checks.
 -/
 
 set_option linter.privateModule false
@@ -62,35 +62,37 @@ namespace CslibFrontierTests.SingleTape
 
 open Cslib.Complexity Cslib.Turing
 
-private def haltMachine : SingleTapeTM Bool where
-  State := Unit
-  q₀ := ()
-  tr _ s := (⟨s, none⟩, none)
-
 example : satEqualityFamilyLength 0 = 0 := by
   simpa only [Nat.mul_zero, zero_mul, Nat.le_zero] using satEqualityFamilyLength_le 0
 
-example : ¬ haltMachine.DecidesByHeadInTime id (encCNF '' SAT) true (fun n => n + 1) := by
+example {Symbol : Type} [Inhabited Symbol] [Fintype Symbol]
+    (tm : SingleTapeTM Symbol) {ι : Bool → Symbol} {yes : Symbol} :
+    ¬ tm.DecidesByHeadInTime ι (encCNF '' SAT) yes (fun n => n + 1) := by
   simpa only [one_mul] using
-    (singleTape_sat_no_linear (tm := haltMachine) (ι := id) (yes := true) (C := 1))
+    (singleTape_sat_no_linear (tm := tm) (ι := ι) (yes := yes) (C := 1))
 
-/-- At this family length the quadratic bound excludes a one-step clock for the one-state
-machine, even if the clock is unrestricted at other lengths. -/
-example {T : ℕ → ℕ} (decides : haltMachine.DecidesByHeadInTime id (encCNF '' SAT) true T) :
-    1 < T (satEqualityFamilyLength 26753) := by
-  let N := satEqualityFamilyLength 26753
-  have hN : 26753 ≤ N := le_satEqualityFamilyLength _
-  have bound := singleTape_sat_quadratic_log_lower decides 26753 (by decide)
-  change N ^ 2 ≤ 13376 * (Nat.log2 N + 1) * T N at bound
+/-- At family width `13376 * ⌈log₂ (|Q| + 2)⌉ + 1`, the quadratic-over-logarithmic lower bound
+excludes a one-step clock for any single-tape SAT decider, even if its clock is unrestricted at
+all other input lengths. -/
+example {Symbol : Type} [Inhabited Symbol] [Fintype Symbol]
+    (tm : SingleTapeTM Symbol) {ι : Bool → Symbol} {yes : Symbol} {T : ℕ → ℕ}
+    (decides : tm.DecidesByHeadInTime ι (encCNF '' SAT) yes T) :
+    1 < T (satEqualityFamilyLength (13376 * Nat.clog 2 (Fintype.card tm.State + 2) + 1)) := by
+  let d := Nat.clog 2 (Fintype.card tm.State + 2)
+  let k := 13376 * d + 1
+  let N := satEqualityFamilyLength k
+  have hN : k ≤ N := le_satEqualityFamilyLength k
+  have bound := singleTape_sat_quadratic_log_lower decides k (by omega)
+  change N ^ 2 ≤ 6688 * d * (Nat.log2 N + 1) * T N at bound
   by_contra! time
   have hlog : Nat.log2 N + 1 ≤ 2 * N := by
     have := Nat.log2_le_self N
     omega
-  have hsmall : N ^ 2 ≤ 26752 * N := by
+  have hsmall : N ^ 2 ≤ 6688 * d * 2 * N := by
     calc
-      _ ≤ 13376 * (Nat.log2 N + 1) * T N := bound
-      _ ≤ 13376 * (2 * N) * 1 := Nat.mul_le_mul (Nat.mul_le_mul_left _ hlog) time
-      _ = _ := by omega
+      _ ≤ 6688 * d * (Nat.log2 N + 1) * T N := bound
+      _ ≤ 6688 * d * (2 * N) * 1 := Nat.mul_le_mul (Nat.mul_le_mul_left _ hlog) time
+      _ = 6688 * d * 2 * N := by rw [mul_one, ← mul_assoc]
   rw [pow_two] at hsmall
   have := Nat.le_of_mul_le_mul_right hsmall (by omega)
   omega
