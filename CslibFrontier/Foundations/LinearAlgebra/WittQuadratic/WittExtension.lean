@@ -28,13 +28,14 @@ import Mathlib.Tactic.Ring
 # E. Witt's (1937) Cancellation and Isometric Extension Theorems
 
 Formalizes Witt's cancellation theorem (in both `matBlockDiag` and `Matrix.fromBlocks` forms,
-allowing singular `A, B`) and Witt's isometric extension theorem (from arbitrary, possibly
+allowing singular `C, A, B`) and Witt's isometric extension theorem (from arbitrary, possibly
 degenerate or totally isotropic, subspaces) over every field of characteristic `≠ 2`.
 
 ## Main results
 
 * `Cslib.LinearAlgebra.WittAndCartanDieudonne.witt_cancellation`: block-diagonal Witt cancellation
-  `C ⊕ A ≅ C ⊕ B → A ≅ B` for symmetric nondegenerate `C` and arbitrary symmetric `A, B`.
+  `C ⊕ A ≅ C ⊕ B → A ≅ B` for arbitrary symmetric `C, A` (including singular `C`; symmetry of `B`
+  follows from congruence).
 * `Cslib.LinearAlgebra.WittAndCartanDieudonne.witt_cancellation_fromBlocks`: `Matrix.fromBlocks`
   variant of Witt cancellation.
 * `Cslib.LinearAlgebra.WittAndCartanDieudonne.witt_isometric_extension`: every injective isometry
@@ -44,8 +45,8 @@ degenerate or totally isotropic, subspaces) over every field of characteristic `
 ## Implementation notes
 
 * `witt_cancellation` diagonalizes `C` via `exists_isMatCongruent_diagonal` and inducts on the
-  size of `C`, reducing each step to 1×1 cancellation (`witt_cancellation_one`) via Householder
-  exchange (`householderRefl_exchange`).
+  size of `C`, canceling nonzero 1×1 blocks via Householder exchange (`witt_cancellation_one`) and
+  zero 1×1 blocks by direct block perturbation (`witt_cancellation_zero`).
 * `witt_isometric_extension` inducts on `Module.finrank K (U ⊓ orthCompl A U)`:
   - the nondegenerate base case (`witt_isometric_extension_nondegenerate`) applies
     `witt_cancellation` to the Gram matrices on `U⊥` and `f(U)⊥`;
@@ -283,21 +284,95 @@ private theorem matBlockDiag_diag_succ_reidx {m n : ℕ} (d : Fin (m + 1) → K)
           dite_eq_right (by omega : ¬ j.val - 1 < m)]
         congr 1 <;> apply Fin.ext <;> dsimp <;> omega
 
-/-- **E. Witt's (1937) Cancellation Theorem** (block-diagonal form, allowing singular `A, B`):
-if `C` is symmetric and nondegenerate and `C ⊕ A ≅ C ⊕ B`, then `A ≅ B`. -/
+/-- One-dimensional zero-block Witt cancellation: canceling a `1 × 1` zero block from
+`matBlockDiag (Matrix.diagonal ![0]) A ≅ matBlockDiag (Matrix.diagonal ![0]) B` by direct block
+perturbation of the congruence matrix (characteristic-free, no diagonalization needed). -/
+private theorem witt_cancellation_zero {n : ℕ} {A B : Matrix (Fin n) (Fin n) K}
+    (hcong : IsMatCongruent (matBlockDiag (Matrix.diagonal ![(0 : K)]) A)
+      (matBlockDiag (Matrix.diagonal ![(0 : K)]) B)) :
+    IsMatCongruent A B := by
+  rcases hcong with ⟨P, hPdet, hPeq⟩
+  let P' : Matrix (Fin 1 ⊕ Fin n) (Fin 1 ⊕ Fin n) K := P.submatrix finSumFinEquiv finSumFinEquiv
+  have hP'det : IsUnit P'.det := by simpa [P', Matrix.det_submatrix_equiv_self] using hPdet
+  have hdiag0 : (Matrix.diagonal ![(0 : K)]) = 0 := Matrix.ext fun i j => by simp [Fin.eq_zero]
+  have hP'eq : P'.transpose * Matrix.fromBlocks (0 : Matrix (Fin 1) (Fin 1) K) 0 0 A * P' =
+      Matrix.fromBlocks 0 0 0 B := by
+    rw [show Matrix.fromBlocks (0 : Matrix (Fin 1) (Fin 1) K) 0 0 A =
+        (matBlockDiag (Matrix.diagonal ![(0 : K)]) A).submatrix finSumFinEquiv finSumFinEquiv by
+          simp [matBlockDiag, hdiag0]]
+    dsimp only [P']
+    rw [Matrix.transpose_submatrix, Matrix.submatrix_mul_equiv, Matrix.submatrix_mul_equiv, hPeq]
+    simp [matBlockDiag, hdiag0]
+  let u : Matrix (Fin n) (Fin 1) K := P'.toBlocks₂₁
+  let Q₀ : Matrix (Fin n) (Fin n) K := P'.toBlocks₂₂
+  rw [← Matrix.fromBlocks_toBlocks P', Matrix.fromBlocks_transpose, Matrix.fromBlocks_multiply,
+    Matrix.fromBlocks_multiply] at hP'eq
+  simp only [Matrix.zero_mul, Matrix.mul_zero, zero_add, add_zero] at hP'eq
+  have huAu : u.transpose * A * u = 0 := by
+    simpa [u, Matrix.mul_assoc] using congrArg Matrix.toBlocks₁₁ hP'eq
+  have huAQ : u.transpose * A * Q₀ = 0 := by
+    simpa [u, Q₀, Matrix.mul_assoc] using congrArg Matrix.toBlocks₁₂ hP'eq
+  have hQAu : Q₀.transpose * A * u = 0 := by
+    simpa [u, Q₀, Matrix.mul_assoc] using congrArg Matrix.toBlocks₂₁ hP'eq
+  have hQAQ : Q₀.transpose * A * Q₀ = B := by
+    simpa [Q₀, Matrix.mul_assoc] using congrArg Matrix.toBlocks₂₂ hP'eq
+  by_cases hQ₀ : IsUnit Q₀.det
+  · exact ⟨Q₀, hQ₀, hQAQ⟩
+  · obtain ⟨v₀, hv₀_ne, hQ₀v₀⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr (by simpa using hQ₀)
+    obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hv₀_ne
+    let u₀ : Fin n → K := fun i => u i 0
+    let X : Matrix (Fin 1) (Fin n) K := fun _ j => if j = i₀ then 1 else 0
+    let Q : Matrix (Fin n) (Fin n) K := Q₀ + u * X
+    have hQeq : Q.transpose * A * Q = B := by
+      have hexp : Q.transpose * A * Q = Q₀.transpose * A * Q₀ + (Q₀.transpose * A * u) * X +
+          X.transpose * (u.transpose * A * Q₀) + X.transpose * ((u.transpose * A * u) * X) := by
+        simp only [Q, Matrix.transpose_add, Matrix.transpose_mul, Matrix.add_mul, Matrix.mul_add,
+          Matrix.mul_assoc]
+        abel
+      simp [hexp, hQAQ, hQAu, huAQ, huAu]
+    have hQ_surj : Function.Surjective Q.mulVecLin := fun y => by
+      let v : Fin 1 ⊕ Fin n → K := P'⁻¹.mulVec (Sum.elim (0 : Fin 1 → K) y)
+      have hPv : P'.mulVec v = Sum.elim (0 : Fin 1 → K) y := by
+        simp [v, Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv P' hP'det]
+      have hy : Q₀.mulVec (v ∘ Sum.inr) + v (Sum.inl 0) • u₀ = y := by
+        ext i
+        have hi := congrFun hPv (Sum.inr i)
+        simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fin.sum_univ_one,
+          Sum.elim_inr] at hi
+        simpa [Matrix.mulVec, dotProduct, Q₀, u₀, u, Matrix.toBlocks₂₁, Matrix.toBlocks₂₂,
+          add_comm, mul_comm] using hi
+      refine ⟨(v ∘ Sum.inr) + ((v (Sum.inl 0) - v (Sum.inr i₀)) * (v₀ i₀)⁻¹) • v₀, ?_⟩
+      change Q.mulVec _ = y
+      have hXu : ∀ w : Fin n → K, (u * X).mulVec w = w i₀ • u₀ := fun w => by
+        ext i
+        rw [← Matrix.mulVec_mulVec]
+        simp [Matrix.mulVec, dotProduct, X, u₀, mul_comm]
+      have hwi₀ : ((v ∘ Sum.inr) + ((v (Sum.inl 0) - v (Sum.inr i₀)) * (v₀ i₀)⁻¹) • v₀) i₀ =
+          v (Sum.inl 0) := by
+        simp only [Pi.add_apply, Pi.smul_apply, Function.comp_apply, smul_eq_mul, mul_assoc,
+          inv_mul_cancel₀ hi₀, mul_one, add_sub_cancel]
+      rw [show Q = Q₀ + u * X from rfl, Matrix.add_mulVec, hXu, hwi₀, Matrix.mulVec_add,
+        Matrix.mulVec_smul, hQ₀v₀, smul_zero, add_zero, hy]
+    have hQdet : IsUnit Q.det := isUnit_iff_ne_zero.mpr fun h0 => by
+      obtain ⟨w, hw_ne, hQw⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr h0
+      exact hw_ne (LinearMap.injective_iff_surjective.mpr hQ_surj (by simpa using hQw))
+    exact ⟨Q, hQdet, hQeq⟩
+
+/-- **E. Witt's (1937) Cancellation Theorem** (block-diagonal form, allowing singular `C, A, B`):
+if `C` and `A` are symmetric over a field of characteristic `≠ 2` and `C ⊕ A ≅ C ⊕ B`, then
+`A ≅ B` (symmetry of `B` follows from congruence). -/
 theorem witt_cancellation (h2 : (2 : K) ≠ 0) {m n : ℕ}
     {C : Matrix (Fin m) (Fin m) K} {A B : Matrix (Fin n) (Fin n) K}
-    (hC : C.IsSymm) (hCdet : IsUnit C.det) (hA : A.IsSymm) (_hB : B.IsSymm)
+    (hC : C.IsSymm) (hA : A.IsSymm)
     (hcong : IsMatCongruent (matBlockDiag C A) (matBlockDiag C B)) :
     IsMatCongruent A B := by
   obtain ⟨d, hCd⟩ := exists_isMatCongruent_diagonal h2 hC
-  have hC_det_d := diag_entries_ne_zero_of_isMatCongruent hCdet hCd
   have hdiag_cong : IsMatCongruent (matBlockDiag (Matrix.diagonal d) A)
       (matBlockDiag (Matrix.diagonal d) B) := by
     have h1 := matBlockDiag_congr hCd (IsMatCongruent.refl A)
     have h2' := matBlockDiag_congr hCd (IsMatCongruent.refl B)
     exact h1.symm.trans (hcong.trans h2')
-  clear hC hCdet hCd hcong C
+  clear hC hCd hcong C
   induction m with
   | zero =>
     let e : Fin (0 + n) ≃ Fin n := finCongr (Nat.zero_add n)
@@ -317,18 +392,21 @@ theorem witt_cancellation (h2 : (2 : K) ≠ 0) {m n : ℕ}
         (matBlockDiag (Matrix.diagonal ![d 0]) (matBlockDiag (Matrix.diagonal d_tail) B)) := by
       rw [← matBlockDiag_diag_succ_reidx d A, ← matBlockDiag_diag_succ_reidx d B]
       exact hdiag_cong.submatrix eAssoc.symm
-    have htail := witt_cancellation_one h2 (hC_det_d 0)
-      (matBlockDiag_isSymm (Matrix.isSymm_diagonal d_tail) hA) hstep_cong
-    exact ih (d := d_tail) (fun i => hC_det_d i.succ) htail
+    have hA_tail := matBlockDiag_isSymm (Matrix.isSymm_diagonal d_tail) hA
+    by_cases h0 : d 0 = 0
+    · rw [h0] at hstep_cong
+      exact ih (d := d_tail) (witt_cancellation_zero hstep_cong)
+    · exact ih (d := d_tail) (witt_cancellation_one h2 h0 hA_tail hstep_cong)
 
-/-- **E. Witt's (1937) Cancellation Theorem** (`Matrix.fromBlocks` form). -/
+/-- **E. Witt's (1937) Cancellation Theorem** (`Matrix.fromBlocks` form, allowing singular
+`C, A, B`). -/
 theorem witt_cancellation_fromBlocks (h2 : (2 : K) ≠ 0) {m n : ℕ}
     {C : Matrix (Fin m) (Fin m) K} {A B : Matrix (Fin n) (Fin n) K}
-    (hC : C.IsSymm) (hCdet : IsUnit C.det) (hA : A.IsSymm) (hB : B.IsSymm)
+    (hC : C.IsSymm) (hA : A.IsSymm)
     (hcong : ∃ P : Matrix (Fin m ⊕ Fin n) (Fin m ⊕ Fin n) K,
       IsUnit P.det ∧ P.transpose * Matrix.fromBlocks C 0 0 A * P = Matrix.fromBlocks C 0 0 B) :
     IsMatCongruent A B := by
-  refine witt_cancellation h2 hC hCdet hA hB ?_
+  refine witt_cancellation h2 hC hA ?_
   rcases hcong with ⟨P, hP, hPeq⟩
   refine ⟨P.submatrix finSumFinEquiv.symm finSumFinEquiv.symm,
     by rwa [Matrix.det_submatrix_equiv_self], ?_⟩
@@ -521,18 +599,8 @@ private theorem witt_isometric_extension_nondegenerate (h2 : (2 : K) ≠ 0)
     rw [← hE₂_block]
     ext i j
     simp [E₂', Matrix.mul_apply, Matrix.transpose_apply]
-  have hCD₁_det : IsUnit (matBlockDiag C D₁).det := by
-    have hdet := congrArg Matrix.det hE₁'_A
-    rw [Matrix.det_submatrix_equiv_self, Matrix.det_mul, Matrix.det_mul,
-      Matrix.det_transpose] at hdet
-    rw [← hdet]
-    exact (hE₁'_det.mul hAdet).mul hE₁'_det
-  have hC_det : IsUnit C.det := by
-    rw [matBlockDiag_det] at hCD₁_det
-    exact isUnit_of_mul_isUnit_left hCD₁_det
   have hC_symm : C.IsSymm := Matrix.IsSymm.ext fun _ _ => symmPair_comm hA _ _
   have hD₁_symm : D₁.IsSymm := Matrix.IsSymm.ext fun _ _ => symmPair_comm hA _ _
-  have hD₂_symm : D₂.IsSymm := Matrix.IsSymm.ext fun _ _ => symmPair_comm hA _ _
   have hcong_block : IsMatCongruent (matBlockDiag C D₁) (matBlockDiag C D₂) := by
     let T : Matrix (Fin (m + k)) (Fin (m + k)) K := (E₁'⁻¹ * E₂').submatrix eFin eFin
     have hT_det : IsUnit T.det := by
@@ -555,7 +623,7 @@ private theorem witt_isometric_extension_nondegenerate (h2 : (2 : K) ≠ 0)
       rw [hmul]
     rw [← hE₁_block, ← hE₂_block, ← hT_mul, Matrix.transpose_mul]
     simp only [Matrix.mul_assoc]
-  obtain ⟨S, hS_det, hS_eq⟩ := witt_cancellation h2 hC_symm hC_det hD₁_symm hD₂_symm hcong_block
+  obtain ⟨S, hS_det, hS_eq⟩ := witt_cancellation h2 hC_symm hD₁_symm hcong_block
   -- Phase 3: assemble the global orthogonal extension `P = E₂' * (1 ⊕ S)⁻¹ * E₁'⁻¹`.
   let Bmat : Matrix (Fin n) (Fin n) K :=
     (matBlockDiag (1 : Matrix (Fin m) (Fin m) K) S).submatrix eFin.symm eFin.symm

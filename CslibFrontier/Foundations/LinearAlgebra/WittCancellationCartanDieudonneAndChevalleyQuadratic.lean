@@ -30,7 +30,7 @@ arbitrary linearly ordered fields, and odd finite fields:
      Householder reflections (`householderRefl`, `householderRefl_spec`,
      `householderRefl_exchange`), and orthogonal diagonalization (`exists_isMatCongruent_diagonal`).
    * `CslibFrontier/Foundations/LinearAlgebra/WittQuadratic/WittExtension.lean`: block Witt
-     cancellation even for singular `A, B` (`witt_cancellation`, `witt_cancellation_fromBlocks`)
+     cancellation even for singular `C, A, B` (`witt_cancellation`, `witt_cancellation_fromBlocks`)
      and global isometric extension from arbitrary subspaces (`witt_isometric_extension`).
    * `CslibFrontier/Foundations/LinearAlgebra/WittQuadratic/Hyperbolic.lean`: hyperbolic sums
      (`hyperbolicSum`, `hyperbolicSum_spec`), Witt index (`wittIndex`), and unique
