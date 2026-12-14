@@ -10113,6 +10113,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtom
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.CosetAmalgam
 public import CslibFrontier.DataStructure.OrderedSet.Basic
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Scoping
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierPolynomial
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Stages
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable
 public import CslibFrontier.DataStructure.KServer.DoubleCoverageTree
