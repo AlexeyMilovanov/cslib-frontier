@@ -539,6 +539,20 @@ section PolyTimePack
     ComputableInPolyTime (fun a => packCT (c0 a) (c1 a) (c2 a)) encIn encBits := by
   polytime [packCT]
 
+/-- Extracting the `G₁`-side `g₁^α` word `mpkG1One` from an encoded MPK is computable in
+polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_mpkG1One {α : Type} {encIn : α ↪ List Bool}
+    {mpk : α → List Bool} (h : ComputableInPolyTime mpk encIn encBits) :
+    ComputableInPolyTime (fun a => mpkG1One (mpk a)) encIn encBits := by
+  polytime [mpkG1One]
+
+/-- Extracting the `G₀`-side `g₂` word `mpkG2Zero` from an encoded MPK is computable in
+polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_mpkG2Zero {α : Type} {encIn : α ↪ List Bool}
+    {mpk : α → List Bool} (h : ComputableInPolyTime mpk encIn encBits) :
+    ComputableInPolyTime (fun a => mpkG2Zero (mpk a)) encIn encBits := by
+  polytime [mpkG2Zero]
+
 end PolyTimePack
 
 /-! ### Word-Level Waters Encoded, Bit, and Multi-Bit Schemes -/
