@@ -39,6 +39,9 @@ cardinalities, and halting step schedules (`#5285`).
 * `Cslib.Probability.ControlTime.WithinControlProfile`,
   `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: concrete finite-control profile and
   length-capped scalar budget predicates.
+* `Cslib.Probability.ControlTime.prepareSteps`,
+  `Cslib.Probability.ControlTime.prepareControlProfile`: deterministic polynomial-time preparation
+  step schedule and lifted `ControlProfile`.
 * `Cslib.Probability.ControlTime.samplePrepareSteps`,
   `Cslib.Probability.ControlTime.samplePrepareControlProfile`: two-stage `keep`-sampling and
   polynomial-time preparation step schedule and lifted `ControlProfile`.
@@ -61,6 +64,10 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.exists_pure_controlTime`,
   `Cslib.Probability.ControlTime.exists_prepare_controlTime`: constant-control overhead bounds for
   deterministic glue stages.
+* `Cslib.Probability.ControlTime.prepareSteps_mono`,
+  `Cslib.Probability.ControlTime.polynomiallyBounded_prepareSteps`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_prepare`: monotonicity, polynomial
+  closure, and generic finite-control deterministic preparation lift.
 * `Cslib.Probability.ControlTime.polynomiallyBounded_samplePrepareSteps`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_samplePrepare`: polynomial closure and
   generic finite-control two-stage `sample`/`prepare` composition lift.
@@ -450,11 +457,54 @@ theorem exists_keep_ppt_controlTime {α β : Type} {input : α ↪ List Bool}
     (le_refl (input a).length)
   omega
 
+/-- Step schedule of deterministic polynomial-time preparation `(c, d)` ahead of a subroutine with
+step schedule `t`. -/
+@[expose] def prepareSteps (c d : ℕ) (t : ℕ → ℕ) (m : ℕ) : ℕ :=
+  2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
+
+/-- Finite-control profile lifted across deterministic polynomial-time input preparation with
+reduction overheads `(kGlue, sGlue, c, d)`. -/
+@[expose] def prepareControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
+    ControlProfile where
+  tapes := B.tapes + kGlue
+  states := B.states + sGlue
+  profile := prepareSteps c d B.profile
+
+theorem prepareSteps_mono (c d : ℕ) (t : ℕ → ℕ) : Monotone (prepareSteps c d t) :=
+  fun _ _ h => by
+    have h₁ := gluePoly_mono_right c d h
+    have h₂ := stepEnvelope_mono t h₁
+    simp only [prepareSteps]
+    omega
+
+/-- Polynomial closure of `prepareSteps`. -/
+theorem polynomiallyBounded_prepareSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
+    PolynomiallyBounded (prepareSteps c d t) :=
+  (((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d)).add
+    ((polynomiallyBounded_stepEnvelope ht).comp (polynomiallyBounded_gluePoly c d))).add
+    (.const 4)
+
+/-- **Finite-control deterministic preparation.** Whenever `prep : α → β` is polynomial-time
+computable, fixed reduction overheads `(kGlue, sGlue, c, d)` (independent of `program` and `n`)
+lift any `WithinControlProfile` bound on `program : β → ProbComp γ` to
+`fun a => program (prep a)` at profile `prepareControlProfile kGlue sGlue c d B`. -/
+theorem exists_withinControlProfile_prepare {α β γ : Type}
+    {input : α ↪ List Bool} {target : β ↪ List Bool} {output : γ ↪ List Bool}
+    {prep : α → β} (hprep : ComputableInPolyTime prep input target) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlProfile) (program : β → ProbComp γ),
+        WithinControlProfile target output n B program →
+        WithinControlProfile input output n (prepareControlProfile kGlue sGlue c d B)
+          (fun a => program (prep a)) := by
+  obtain ⟨t₀, s₀, c, d, hc, hd, hwrap⟩ := exists_prepare_controlTime hprep
+  refine ⟨t₀ + 2, s₀ + compOverheadStates, c, d, hc, hd, fun n B program hP => ?_⟩
+  exact (hwrap hP).mono (by dsimp only [prepareControlProfile]; omega)
+    (by dsimp only [prepareControlProfile]; omega) (fun _ => le_rfl)
+
 /-- Step schedule achieved by sampling a `keep`-stage output followed by polynomial-time input
 preparation with reduction constants `(c, d)` ahead of a subroutine having step schedule `t`. -/
 @[expose] def samplePrepareSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => 2 * gluePoly c d m)
-    fun m => 2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4
+  seqTime (fun m => 2 * gluePoly c d m) (prepareSteps c d t)
 
 /-- Finite-control profile lifted across `keep`-sampling and polynomial-time preparation with
 reduction overheads `(kGlue, sGlue, c, d)`. -/
@@ -464,24 +514,12 @@ reduction overheads `(kGlue, sGlue, c, d)`. -/
   states := B.states + sGlue
   profile := samplePrepareSteps c d B.profile
 
-private theorem samplePrepareStep2_mono (c d : ℕ) (t : ℕ → ℕ) :
-    Monotone (fun m => 2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) :=
-  fun _ _ h => by
-    have h₁ := gluePoly_mono_right c d h
-    have h₂ := stepEnvelope_mono t h₁
-    dsimp only
-    omega
-
 /-- Polynomial closure of `samplePrepareSteps`. -/
 theorem polynomiallyBounded_samplePrepareSteps {c d : ℕ} {t : ℕ → ℕ}
     (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (samplePrepareSteps c d t) := by
-  have hg := polynomiallyBounded_gluePoly c d
-  have hs2 : PolynomiallyBounded
-      (fun m => 2 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) :=
-    (((PolynomiallyBounded.const 2).mul hg).add
-      ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
-  exact polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul hg) hs2
+    PolynomiallyBounded (samplePrepareSteps c d t) :=
+  polynomiallyBounded_seqTime ((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d))
+    (polynomiallyBounded_prepareSteps ht)
 
 /-- **Finite-control two-stage `sample`/`prepare` composition.** Whenever `samp : α → ProbComp β`
 is uniform strict PPT and `prep : α × β → γ` is polynomial-time computable, fixed reduction
@@ -515,17 +553,16 @@ theorem exists_withinControlProfile_samplePrepare {α β γ δ : Type}
         (gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) le_rfl)
   have hsecond : ComputesInControlTimeOn (encProd input middle) output
       (B.tapes + t₂ + 2) (s₂ + B.states + compOverheadStates)
-      (fun z => 2 * gluePoly c d (encProd input middle z).length +
-        stepEnvelope B.profile (gluePoly c d (encProd input middle z).length) + 4)
+      (fun z => prepareSteps c d B.profile (encProd input middle z).length)
       (fun z => program (prep z)) :=
     (h₂ hP).mono le_rfl le_rfl fun z => by
       have ha := gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
         (le_refl (encProd input middle z).length)
       have hb := stepEnvelope_mono B.profile ha
-      dsimp only [c, d]
+      simp only [prepareSteps, c, d]
       omega
   have hcomb := hfirst.bind_seqTime (t₁ := fun m => 2 * gluePoly c d m)
-    (samplePrepareStep2_mono c d B.profile) hsecond
+    (prepareSteps_mono c d B.profile) hsecond
   refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun a => ?_
   · dsimp only [samplePrepareControlProfile]; omega
   · dsimp only [samplePrepareControlProfile]; omega

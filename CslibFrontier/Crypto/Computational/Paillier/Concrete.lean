@@ -124,45 +124,18 @@ theorem exists_withinControlProfile_dcrDistinguisher :
         WithinStageControl encNat n B adversary →
         WithinDCRControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (dcrDistinguisher adversary bit) := by
-  have hwrap (bit : Bool) := exists_twoStageWrapper_controlTime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageWrapper_bool_controlTime
     (hpost := computableInPolyTime_dcrPost) (prepChoose := dcrPrepChoose)
-    (glue := fun _ => (pure () : ProbComp Unit)) (prepGuess := dcrPrepGuess bit)
-    (by realize_ppt [dcrPrepChoose]) (by realize_ppt)
-    (by cases bit <;> realize_ppt [dcrPrepGuess])
-  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
-  refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,
-    fun n adversary B bit hA => ?_⟩
-  have hbit : ∃ k s c d, k ≤ k₀ + k₁ ∧ s ≤ s₀ + s₁ ∧ c ≤ c₀ + c₁ ∧ d ≤ d₀ + d₁ ∧
-      Probability.ControlTime.WithinControlProfile encModulusChallengeInput encBool n
-        (twoStageWrapperControlProfile k s c d B) fun x => do
-          let choice ← adversary.choose (dcrPrepChoose x).1 (dcrPrepChoose x).2
-          let g ← (pure () : ProbComp Unit)
-          let b ← adversary.guess (dcrPrepGuess bit ((x, choice), g)).1
-            (dcrPrepGuess bit ((x, choice), g)).2.1 (dcrPrepGuess bit ((x, choice), g)).2.2
-          return dcrPost (((x, choice), g), b) := by
-    cases bit
-    · exact ⟨k₀, s₀, c₀, d₀, by omega, by omega, by omega, by omega, h₀ n adversary B hA⟩
-    · exact ⟨k₁, s₁, c₁, d₁, by omega, by omega, by omega, by omega, h₁ n adversary B hA⟩
-  obtain ⟨k, s, c, d, hk, hs, hc, hd, hctrl⟩ := hbit
-  have hmono : WithinDCRControl n
-      (twoStageWrapperControlProfile (k₀ + k₁) (s₀ + s₁) (c₀ + c₁) (d₀ + d₁) B)
-      (fun m inp => do
-        let choice ← adversary.choose (dcrPrepChoose (m, inp)).1 (dcrPrepChoose (m, inp)).2
-        let g ← (pure () : ProbComp Unit)
-        let b ← adversary.guess (dcrPrepGuess bit (((m, inp), choice), g)).1
-          (dcrPrepGuess bit (((m, inp), choice), g)).2.1
-          (dcrPrepGuess bit (((m, inp), choice), g)).2.2
-        return dcrPost ((((m, inp), choice), g), b)) :=
-    hctrl.mono (by dsimp only [twoStageWrapperControlProfile]; omega)
-      (by dsimp only [twoStageWrapperControlProfile]; omega) fun _ =>
-      twoStageWrapperSteps_le hc hd (fun _ => le_rfl) (fun _ => le_rfl) _
-  refine hmono.congr fun x => ?_
+    (glue := fun _ _ => (pure () : ProbComp Unit)) (prepGuess := fun bit => dcrPrepGuess bit)
+    (by realize_ppt [dcrPrepChoose]) (fun _ => by realize_ppt)
+    (fun bit => by cases bit <;> realize_ppt [dcrPrepGuess])
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B bit hA =>
+    (hwrap n adversary B bit hA).congr fun x => ?_⟩
   simp only [dcrDistinguisher, dcrPrepChoose, dcrPrepGuess, dcrPost, ProbComp.eval_bind,
     ProbComp.eval_pure]
   refine congrArg _ (funext fun choice => ?_)
   by_cases hv : validMessages x.1 (encNat x.2.1) choice.msg₀ choice.msg₁
-  · simp only [hv, Bool.true_and, ↓reduceIte, PMF.bind_pure]
+  · simp only [hv, Bool.true_and, ↓reduceIte, PMF.pure_bind, PMF.bind_pure]
   · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_const,
       ProbComp.eval_pure]
 
