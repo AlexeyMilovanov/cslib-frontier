@@ -33,7 +33,8 @@ this finite uniform distribution to a program drawing one independent fair bit a
 * `Cslib.BitString.uniformList_map_apply`,
   `Cslib.BitString.toOuterMeasure_map_uniformList_toReal`: the probability of a value or event
   under a map of a uniform word is the fraction of words of that length mapping into it.
-* `Cslib.BitString.uniformList_apply_le`,
+* `Cslib.BitString.uniformList_apply`,
+  `Cslib.BitString.uniformList_apply_le`,
   `Cslib.BitString.toOuterMeasure_uniformList_finset_le`,
   `Cslib.BitString.toOuterMeasure_lookup_uniformList_le`: point-mass bound `1 / 2 ^ n`, finite-set
   union bound `s.card * (1 / 2 ^ n)`, and finite-cache lookup union bound
@@ -170,16 +171,23 @@ theorem toOuterMeasure_map_uniformList_toReal {β : Type*} (f : List Bool → β
     PMF.toOuterMeasure_uniformOfFintype_toReal]
   simp [Function.comp_def, Set.mem_preimage]
 
+/-- `uniformList n` gives each word of length `n` probability `2⁻ⁿ` and every other word `0`. -/
+theorem uniformList_apply (n : ℕ) (word : List Bool) :
+    uniformList n word = if word.length = n then ((2 : ENNReal) ^ n)⁻¹ else 0 := by
+  split_ifs with h
+  · subst h
+    rw [uniformList, PMF.map_apply, tsum_eq_single word.get]
+    · simp [PMF.uniformOfFintype_apply]
+    · intro r hr
+      simp only [ite_eq_right_iff]
+      exact fun heq => absurd (List.ofFn_injective (by rw [← heq, List.ofFn_get])) hr
+  · exact (PMF.apply_eq_zero_iff _ _).2 fun hw => h (length_of_mem_support_uniformList hw)
+
 /-- Every candidate word `r` has probability at most `1 / 2 ^ n` under `uniformList n`. -/
 theorem uniformList_apply_le (n : ℕ) (r : List Bool) :
     uniformList n r ≤ (1 : ENNReal) / 2 ^ n := by
-  have h := uniformList_map_apply id n r
-  simp only [PMF.map_id, id_eq] at h
-  rw [h]
-  gcongr
-  norm_cast
-  exact Finset.card_le_one.mpr fun a ha b hb =>
-    List.ofFn_injective ((Finset.mem_filter.mp ha).2.trans (Finset.mem_filter.mp hb).2.symm)
+  rw [uniformList_apply, one_div]
+  split_ifs <;> simp
 
 /-- Union bound on finite candidate sets: a uniform `n`-bit word lands in a finite set `s` with
 outer measure at most `s.card * (1 / 2 ^ n)`. -/

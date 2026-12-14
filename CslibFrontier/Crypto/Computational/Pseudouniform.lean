@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 
@@ -289,17 +288,6 @@ private theorem isPPT_truncDistinguisher2 {g : List Bool → List Bool} {A : Inv
   unfold truncDistinguisher2
   ppt
 
-/-- `uniformList n` gives each word of length `n` probability `2⁻ⁿ` and every other word `0`. -/
-private theorem uniformList_apply (n : ℕ) (word : List Bool) :
-    BitString.uniformList n word = if word.length = n then (2 ^ n)⁻¹ else 0 := by
-  split_ifs with h
-  · subst h
-    rw [BitString.uniformList, PMF.map_apply_eq_of_unique _ (a₀ := word.get) (List.ofFn_get word)
-      fun _ _ hr => List.ofFn_injective (hr.trans (List.ofFn_get word).symm)]
-    simp [PMF.uniformOfFintype_apply]
-  · exact PMF.apply_eq_zero_iff _ _ |>.2 fun hw =>
-      h (BitString.length_of_mem_support_uniformList hw)
-
 /-- Exact probability bound linking `inversionGame (truncPRG g) A n` with the two distinguishers
 `truncDistinguisher1` and `truncDistinguisher2`: `invProb ≤ adv(D₁) + 2 · adv(D₂)`. -/
 private theorem invProb_le_adv_truncDistinguishers {g : List Bool → List Bool}
@@ -366,7 +354,7 @@ private theorem invProb_le_adv_truncDistinguishers {g : List Bool → List Bool}
           rw [tsum_comm]
           refine tsum_congr fun v => ?_
           rw [tsum_eq_single (truncPRG g v) fun y hy => by simp [Ne.symm hy]]
-          simp [uniformList_apply, truncPRG_length hlen hstretch]
+          simp [BitString.uniformList_apply, truncPRG_length hlen hstretch]
       _ ≤ _ := by
           rw [PMF.bind_apply]
           refine tsum_le_tsum fun v => ?_
@@ -375,7 +363,7 @@ private theorem invProb_le_adv_truncDistinguishers {g : List Bool → List Bool}
             rw [PMF.bind_apply]
             refine le_trans ?_ (le_tsum _ v)
             simp [truncPRG, hv]
-          · simp [uniformList_apply, hv]
+          · simp [BitString.uniformList_apply, hv]
   have hhalf : ProbComp.eval (prgIdealGame length (truncDistinguisher2 g A) n) true =
       ProbComp.eval (prgIdealGame length (truncDistinguisher1 g A) n) true / 2 := by
     rw [hi2]
