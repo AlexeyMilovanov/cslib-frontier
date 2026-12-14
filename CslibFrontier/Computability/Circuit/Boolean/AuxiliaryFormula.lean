@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
+import CslibFrontier.Computability.Circuit.Formula.Composition
 
 /-!
 # Protocols for dense restrictions as formulas with auxiliary variables
@@ -45,6 +46,8 @@ which, like Lemmas 6.2–6.3 and Theorem 6.6, are not formalized yet.
   one input.
 * `Cslib.Circuits.Boolean.auxFormula`: the formula of a protocol for `R_g(X)`.
 * `Cslib.Circuits.Boolean.predictor`: the predictor `τ_φ` of a formula.
+* `Cslib.Circuits.Boolean.specializeRow`: specialize a matrix formula to row `i` and
+  auxiliary bits `q`.
 
 ## Main results
 
@@ -273,6 +276,45 @@ theorem predictor_auxFormula {g : BitString n → Bool} {X : Set (Fin m → BitS
     predictor (auxFormula g p X X) Z = some (rowValues g Z) :=
   predictor_eq_some_iff.2 fun q =>
     le_antisymm ((eval_auxFormula hp q).1 Z hZ) ((eval_auxFormula hp q).2 Z hZ)
+
+/-- `φ` with row `i` of the matrix read from the input, the other rows fixed to those of `Z`, and
+the auxiliary variables fixed to `q`. -/
+@[expose] def specializeRow (φ : Formula signature (m * n + 2 ^ m))
+    (Z : Fin m → BitString n) (i : Fin m) (q : BitString m → Bool) : Formula signature n :=
+  φ.bind fun v => Fin.addCases
+    (fun a => if (finProdFinEquiv.symm a).1 = i then .input (finProdFinEquiv.symm a).2
+      else .const (Z (finProdFinEquiv.symm a).1 (finProdFinEquiv.symm a).2))
+    (fun c => .const (q ((equivFin m).symm c))) v
+
+/-- Evaluating `specializeRow φ Z i q` at `x` equals evaluating `φ` at `(Z[i ← x], q)`. -/
+theorem eval_specializeRow (φ : Formula signature (m * n + 2 ^ m))
+    (Z : Fin m → BitString n) (i : Fin m) (q : BitString m → Bool) (x : BitString n) :
+    (specializeRow φ Z i q).eval interpretation x =
+      φ.eval interpretation (auxInput (Function.update Z i x) q) := by
+  rw [specializeRow, eval_bind]
+  congr 1
+  funext v
+  refine Fin.addCases (fun a => ?_) (fun c => ?_) v
+  · obtain ⟨⟨k, j⟩, rfl⟩ := finProdFinEquiv.surjective a
+    simp only [Fin.addCases_left, Equiv.symm_apply_apply]
+    change _ = auxInput _ q (matrixVar k j)
+    rw [auxInput_matrixVar]
+    by_cases hk : k = i
+    · subst hk
+      simp
+    · simp [hk]
+  · simp [auxInput]
+
+/-- Row specialization does not increase `binaryCost` depth. -/
+theorem depthWith_specializeRow_le (φ : Formula signature (m * n + 2 ^ m))
+    (Z : Fin m → BitString n) (i : Fin m) (q : BitString m → Bool) :
+    (specializeRow φ Z i q).depthWith binaryCost ≤ φ.depthWith binaryCost := by
+  rw [specializeRow]
+  simpa using depthWith_bind_le (c := 0) (fun v => by
+    refine Fin.addCases (fun a => ?_) (fun c => ?_) v
+    · simp only [Fin.addCases_left]
+      split_ifs <;> simp
+    · simp) φ
 
 /-- Non-vacuity witness for Lemma 6.1 and `predictor_auxFormula` on a one-bit singleton set:
 the rejecting protocol gives a depth-0 formula predicting `gᵐ(Z) = (true)`. -/
