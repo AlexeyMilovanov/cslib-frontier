@@ -7277,6 +7277,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmp
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterCompiler
 public import CslibFrontier.Probability.Extractor.RTBounds
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductPrice
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.ThreeSum
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeSearch
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
