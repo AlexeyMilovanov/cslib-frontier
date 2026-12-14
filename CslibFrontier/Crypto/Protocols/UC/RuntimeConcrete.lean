@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Protocols.UC.ComputationalConcrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -30,8 +29,10 @@ multi-tape probabilistic Turing-machine runtime budgets (`RuntimeBudget`):
   sampler, paired with `replyCap` and `auxLen`, plus zero-state rejection.
 * `exists_polyRuntimeSchedule`: uniform strict-PPT schedule extraction from `Environment.IsPPT`
   and `IsPPTOn encUnary encBits` for any polynomially bounded reply-cap floor.
-* `exists_queryBounded_equiv_of_withinEnvControlTime`: concrete halting-step to query-bounded
-  equivalent extraction (`≤ 2 * b.steps` total calls and `≤ b.steps` external oracle queries).
+* `exists_queryBounded_equiv_of_withinEnvControlTime`,
+  `exists_queryAndReqBounded_equiv_of_withinEnvControlTime`: concrete halting-step to query-bounded
+  (and normalized request-length-bounded) equivalent extraction (`≤ 2 * b.steps` total calls and
+  `≤ b.steps` external oracle queries).
 * `ConcreteProfile.ofRuntime`, `ConcreteWitness.toWitness_runtime`,
   `ConcreteEmulates.toEmulatesOn_runtime`: runtime-indexed profiles and asymptotic recovery.
 * `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` sharpness and input-reading
@@ -66,8 +67,9 @@ machine dimensions (`#5285`), while asymptotic recovery quantifies over uniform
   rejection certifying non-triviality of finite-control machine dimensions.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_polyRuntimeSchedule`: uniform strict-PPT
   schedule extraction over `RuntimeBudget.IsPolynomial`.
-* `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_equiv_of_withinEnvControlTime`:
-  concrete halting-step to query-bounded equivalent extraction.
+* `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_equiv_of_withinEnvControlTime`,
+  `Cslib.Crypto.Protocols.UC.Computational.exists_queryAndReqBounded_equiv_of_withinEnvControlTime`:
+  concrete halting-step to query-bounded and request-length-bounded equivalent extraction.
 * `Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.toWitness_runtime`,
   `Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates.toEmulatesOn_runtime`: concrete
   runtime-to-asymptotic recovery to `UC.Computational.Witness` and `EmulatesOn`.
@@ -223,24 +225,6 @@ theorem exists_polyRuntimeSchedule {n : ℕ} {I O Q R : Type}
 
 /-! ### 2. Concrete halting-step to query-bounded reduction -/
 
-private theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : Type}
-    (I : WordInterface E) {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
-    (hstep : ∀ q s, inv s → ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit ∧ inv x.2)
-    (program : ProbOracleComp E α) (s : σ) (hs : inv s) :
-    ProbOracleComp.runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
-      ProbOracleComp.runWith oracle program s := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.runWith_simulate_eta]
-  have h := ProbOracleComp.runWith_map_state_of_invariant oracle
-    (fun q state => ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) state)
-    id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2) (fun q s hs => ?_) program s hs
-  · simpa only [id_eq, Prod.mk.eta, Probability.PMF.map_id'] using h.symm
-  · uc_norm [runWith_norm, WordInterface.lowerQuery, WordInterface.encodeOracle_eq_functionOracle,
-      WordInterface.toOracleCodec, OracleCodec.functionOracle, I.decodeQuery_request, ↓reduceIte,
-      show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
-    refine (PMF.bind_pure _).symm.trans (PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_)
-    simp only [Function.comp_def, List.take_of_length_le (hstep q s hs (r, s') hm).1,
-      I.decodeReply_reply]
-
 private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [DecidableEq Op]
     (M : MultiTapePTM k Bool Control Op) {inp : List Bool} (fuel : ℕ)
     (cfg : MultiTapeMachine.Config k Bool Control Op inp) :
@@ -263,12 +247,97 @@ private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [Decida
       | query _ _ => exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind
           fun _ => ih _).mono (by omega)
 
-/-- **Concrete runtime-to-query extraction:** if an environment `Z` satisfies
+/-- **Concrete runtime-to-query-and-request extraction:** if an environment `Z` satisfies
 `WithinEnvControlTime party control κ replyCap auxLen b Z`, then for every reply cap
 `rc ≤ replyCap`, there exists an environment `Z'` making at most `2 * b.steps` total calls
 (oracle queries plus coin draws) and at most `b.steps` external oracle queries on every input,
-whose output law against every stateful oracle preserving an invariant with reply lengths `≤ rc`
-equals that of `Z κ z` for all `z.length ≤ auxLen`. -/
+whose `WordInterface.request` bit-lengths are bounded by `ControlTime.gluePoly cN dN` at
+`2 * Nat.card (WordInterface.exec party control).Channel + b.steps + 2`, and whose output law
+against every stateful oracle preserving an invariant with reply lengths `≤ rc` equals that of
+`Z κ z` for all `z.length ≤ auxLen`. -/
+theorem exists_queryAndReqBounded_equiv_of_withinEnvControlTime
+    {n : ℕ} {I O Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R} :
+    ∃ cN dN : ℕ, 1 ≤ cN ∧ 1 ≤ dN ∧
+      ∀ {κ replyCap auxLen rc : ℕ} {b : StageControlBudget} {Z : Environment n I O Q R},
+        WithinEnvControlTime party control κ replyCap auxLen b Z → rc ≤ replyCap →
+        ∃ Z' : Environment n I O Q R,
+          (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.steps)) ∧
+          (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.steps) ∧
+          (∀ κ' z', (Z' κ' z').QueriesSatisfy fun q =>
+            ((WordInterface.exec party control).request q).length ≤
+              ControlTime.gluePoly cN dN
+                (2 * Nat.card (WordInterface.exec party control).Channel + b.steps + 2)) ∧
+          ∀ z, z.length ≤ auxLen →
+            ∀ {σ : Type}
+              (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q))
+              (inv : σ → Prop),
+              (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
+                ((WordInterface.exec party control).reply q x.1).length ≤ rc ∧ inv x.2) →
+              ∀ s, inv s →
+                (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
+                  (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst := by
+  let iface := WordInterface.exec party control
+  obtain ⟨bound, hpoly, hble⟩ := iface.computable_requestNormalize.polyBounded_length
+  obtain ⟨cN, dN, hcN, hdN, hcd⟩ := ControlTime.exists_le_gluePoly hpoly
+  have hnorm (ch : iface.Channel) (w : List Bool) : (iface.requestNormalize ch w).length ≤
+      ControlTime.gluePoly cN dN (2 * Nat.card iface.Channel + w.length + 2) := by
+    have hch := length_encFinite_lt ch
+    exact ((hble (ch, w)).trans (hcd _)).trans (ControlTime.gluePoly_mono_right cN dN (by enc_len))
+  refine ⟨cN, dN, hcN, hdN, fun {κ replyCap auxLen rc b Z} hZ hrc => ?_⟩
+  obtain ⟨T, k, Control, _, M, _, _, hTle, hM⟩ := hZ
+  let lift (cw : iface.Channel × List Bool) := iface.reply (iface.decodeQuery cw.1 cw.2) <$>
+    ProbOracleComp.query (iface.decodeQuery cw.1 cw.2)
+  let Z' : Environment n I O Q R := fun κ' z => Decoder.bool.decode <$>
+    ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ', rc, z⟩))
+  refine ⟨Z', fun κ' z => ?_, fun κ' z => ?_, fun κ' z => ?_,
+    fun z hz σ oracle inv hstep s hs => ?_⟩
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.isQueryBounded_simulate_withSamples
+        (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
+        (isQueryBounded_ptm_runFrom M _ _))
+  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+    rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+    exact (M.query_bounds_runOracle b.steps (encEnvParam ⟨κ', rc, z⟩)).1.interpret fun
+      | .inl m => OracleComp.IsCostBounded.query (Sum.inl m)
+      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (OracleComp.IsCostBounded.query (Sum.inr _))
+  · let R := ControlTime.gluePoly cN dN (2 * Nat.card iface.Channel + b.steps + 2)
+    have hbd : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun cw : iface.Channel × List Bool =>
+        if cw.2.length ≤ b.steps then 0 else 1)
+        (M.runOracle b.steps (encEnvParam ⟨κ', rc, z⟩)) 0 := (M.query_bounds_runOracle _ _).2.of_le
+      fun | .inl _ => by simp | .inr cw => by by_cases hcw : cw.2.length ≤ b.steps <;> simp [hcw]
+    refine (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      ((ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0)
+        (cost' := fun q => if (iface.request q).length ≤ R then 0 else 1) (fun cw =>
+          (OracleComp.isCostBounded_map_iff _ _ _).mpr
+            ((ProbOracleComp.isCostBounded_query _ (iface.decodeQuery cw.1 cw.2)).mono (by
+              by_cases hcw : cw.2.length ≤ b.steps
+              · simp only [hcw, show (iface.request (iface.decodeQuery cw.1 cw.2)).length ≤ R from
+                    (iface.request_decodeQuery cw.1 cw.2).2 ▸ (hnorm cw.1 cw.2).trans
+                      (ControlTime.gluePoly_mono_right cN dN (by omega)),
+                  ↓reduceIte, le_rfl]
+              · split_ifs <;> omega))) hbd).of_le fun
+        | .inl _ => by simp only [Sum.elim_inl, ↓reduceIte, le_rfl]
+        | .inr q => by by_cases hq : (iface.request q).length ≤ R <;>
+            (dsimp only [iface, R] at hq ⊢; simp only [Sum.elim_inr, hq, ↓reduceIte, le_rfl]))
+  · have hsim : ProbOracleComp.runWith oracle (ProbOracleComp.simulate lift
+        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s = ProbOracleComp.runWith
+          (iface.encodeOracle oracle) (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s := by
+      uc_norm [runWith_norm, lift]
+      congr 1
+      exact funext fun ⟨ch, w⟩ => funext fun t => (iface.encodeOracle_apply oracle ch w t).symm
+    obtain ⟨hlaw, hhalt⟩ := hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s
+    dsimp only [Z']
+    rw [ProbOracleComp.runWith_map, hsim, MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map,
+      MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M _ _ (hTle rc hrc z hz) s hhalt,
+      ← ProbOracleComp.runWith_map, ← MultiTapePTM.runOracle_eq_map, ← hlaw]
+    uc_norm [runWith_norm, Decoder.decode_enc]
+    rw [ProbOracleComp.runWith_lowerWith_of_inv iface oracle inv hstep (Z κ z) s hs]
+
+/-- **Concrete runtime-to-query extraction:** projection of
+`exists_queryAndReqBounded_equiv_of_withinEnvControlTime` retaining total-call and external-query
+bounds for `WithinEnvControlTime`. -/
 theorem exists_queryBounded_equiv_of_withinEnvControlTime
     {n : ℕ} {I O Q R : Type}
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
@@ -287,51 +356,10 @@ theorem exists_queryBounded_equiv_of_withinEnvControlTime
           ∀ s, inv s →
             (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
               (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst := by
-  obtain ⟨T, k, Control, _, M, _, _, hTle, hM⟩ := hZ
-  let iface := WordInterface.exec party control
-  let lift (cw : iface.Channel × List Bool) : ProbOracleComp (execSpec n I O Q R) (List Bool) :=
-    iface.reply (iface.decodeQuery cw.1 cw.2) <$>
-      ProbOracleComp.query (iface.decodeQuery cw.1 cw.2)
-  let Z' : Environment n I O Q R := fun _ z => Decoder.bool.decode <$>
-    ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))
-  refine ⟨Z', fun _ z => ?_, fun _ z => ?_, fun z hz σ oracle inv hstep s hs => ?_⟩
-  · have hsimB : OracleComp.IsQueryBounded (ProbOracleComp.simulate lift
-        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) (2 * b.steps) := by
-      apply ProbOracleComp.isQueryBounded_simulate_withSamples _ (isQueryBounded_ptm_runFrom M _ _)
-      intro q
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hsimB
-  · have hsimExt : ProbOracleComp.IsQueryBounded (ProbOracleComp.simulate lift
-        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) b.steps := by
-      rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-      refine (M.query_bounds_runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)).1.interpret fun
-        | .inl m => OracleComp.IsCostBounded.query (Sum.inl m)
-        | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (OracleComp.IsCostBounded.query (Sum.inr _))
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hsimExt
-  · have hsim : ProbOracleComp.runWith oracle (ProbOracleComp.simulate lift
-        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s =
-        ProbOracleComp.runWith (iface.encodeOracle oracle)
-          (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s := by
-      uc_norm [runWith_norm, lift]
-      congr 1
-      funext ⟨ch, w⟩ t
-      exact (iface.encodeOracle_apply oracle ch w t).symm
-    obtain ⟨hlaw, hhalt⟩ := hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s
-    have hpad : ProbOracleComp.runWith (iface.encodeOracle oracle)
-          (M.runOracle (T ⟨κ, rc, z⟩) (encEnvParam ⟨κ, rc, z⟩)) s =
-        ProbOracleComp.runWith (iface.encodeOracle oracle)
-          (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s := by
-      rw [MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-        MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M (iface.encodeOracle oracle)
-          (M.initialConfig (encEnvParam ⟨κ, rc, z⟩)) (hTle rc hrc z hz) s hhalt]
-    change PMF.map Prod.fst (ProbOracleComp.runWith oracle (Z κ z) s) =
-      PMF.map Prod.fst (ProbOracleComp.runWith oracle (Decoder.bool.decode <$>
-        ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s)
-    rw [ProbOracleComp.runWith_map, hsim, ← hpad, ← hlaw]
-    uc_norm [runWith_norm, Decoder.decode_enc]
-    rw [runWith_lowerWith_of_inv iface oracle inv hstep (Z κ z) s hs]
+  obtain ⟨_, _, _, _, hex⟩ := exists_queryAndReqBounded_equiv_of_withinEnvControlTime
+    (party := party) (control := control)
+  obtain ⟨Z', hCalls, hExt, -, hEq⟩ := hex hZ hrc
+  exact ⟨Z', hCalls, hExt, hEq⟩
 
 /-! ### 3. Runtime-indexed `ConcreteProfile` and asymptotic recovery -/
 
@@ -446,8 +474,10 @@ private theorem isOraclePPTOn_headTriggerQuery :
     exact h2.comp h1
   exact hcall.map hdec
 
-open UCSharpnessInternal in
-private theorem isPPT_headTriggerEnv : headTriggerEnv.IsPPT bitPartyPort bitNetPort := by
+namespace UCSharpnessInternal
+
+/-- `headTriggerEnv` is uniform strict oracle PPT over `(bitPartyPort, bitNetPort)`. -/
+theorem isPPT_headTriggerEnv : headTriggerEnv.IsPPT bitPartyPort bitNetPort := by
   let iface := WordInterface.exec bitPartyPort bitNetPort
   have hcond : ComputableInPolyTime (fun e : EnvParam => e.aux.isEmpty) encEnvParam encBool := by
     have h : ComputableInPolyTime (fun l : List Bool => l.isEmpty) encBits encBool := by
@@ -472,8 +502,8 @@ private theorem isPPT_headTriggerEnv : headTriggerEnv.IsPPT bitPartyPort bitNetP
     rw [Functor.map_map, hfun, map_eq_bind_pure_comp]
     rfl
 
-open UCSharpnessInternal in
-private theorem length_bitExecReply_le
+/-- Every execution reply on `(bitPartyPort, bitNetPort)` encodes within `3` bits. -/
+theorem length_bitExecReply_le
     (q : (Fin 1 × Bool) ⊕ RoutedNetQ 1 Bool Unit)
     (r : execSpec 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) q) :
     ((WordInterface.exec bitPartyPort bitNetPort).reply q r).length ≤ 3 := by
@@ -490,10 +520,10 @@ private theorem length_bitExecReply_le
   · exact hsum r
   · exact hsum r
 
-open UCSharpnessInternal in
 private theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit Unit)
     (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool)
     {Z Z' : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)}
+    (rc : ℕ) (hrc : 3 ≤ rc)
     (s₀ : (corruptRouter C (π κ C)).State)
     (hinit : (corruptRouter C (π κ C)).init.eval = PMF.pure s₀)
     (hEq : ∀ {σ : Type}
@@ -501,7 +531,7 @@ private theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit U
         StateT σ PMF (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) q))
       (inv : σ → Prop),
       (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
-        ((WordInterface.exec bitPartyPort bitNetPort).reply q x.1).length ≤ 3 ∧ inv x.2) →
+        ((WordInterface.exec bitPartyPort bitNetPort).reply q x.1).length ≤ rc ∧ inv x.2) →
       ∀ s, inv s →
         (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
           (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst) :
@@ -511,7 +541,42 @@ private theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit U
     Machine.eval_run_eq_bind_closeEval, hinit, PMF.pure_bind, PMF.pure_bind,
     Machine.closeEval_runFrom, Machine.closeEval_runFrom]
   exact hEq _ (fun _ => True)
-    (fun q _ _ x _ => ⟨length_bitExecReply_le q x.1, trivial⟩) s₀ trivial
+    (fun q _ _ x _ => ⟨(length_bitExecReply_le q x.1).trans hrc, trivial⟩) s₀ trivial
+
+/-- Any environment `Z` equivalent up to `rc ≥ 3`-bit replies to a `Q`-query environment `Z'`
+distinguishes `silentCoinProto` from `dyadicCoinProto b num` under `dummyAdversary` with advantage
+at most `Q * (num / 2 ^ b)`. -/
+theorem advantage_exec_silent_dyadic_le (b num κ Q : ℕ) (hlt : num < 2 ^ b)
+    (C : Finset (Fin 1)) (z : List Bool)
+    {Z Z' : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)}
+    (rc : ℕ) (hrc : 3 ≤ rc) (hZQ : ProbOracleComp.IsQueryBounded (Z' κ z) Q)
+    (hEq : ∀ {σ : Type}
+      (oracle : (q : (Fin 1 × Bool) ⊕ RoutedNetQ 1 Bool Unit) →
+        StateT σ PMF (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) q))
+      (inv : σ → Prop),
+      (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
+        ((WordInterface.exec bitPartyPort bitNetPort).reply q x.1).length ≤ rc ∧ inv x.2) →
+      ∀ s, inv s →
+        (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
+          (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst) :
+    Game.advantage (exec silentCoinProto (dummyAdversary 1 _ _) C Z κ z).eval
+      (exec (dyadicCoinProto b num) (dummyAdversary 1 _ _) C Z κ z).eval ≤
+      (Q : ℝ≥0) * ((num : ℝ≥0) / (2 : ℝ≥0) ^ b) := by
+  obtain ⟨f, s₀, hinitS, hinitD, hhandle⟩ := exists_stateEquiv_silent_dyadic hlt κ C
+  rw [eval_exec_bitProto_eq_of_runEq silentCoinProto C κ z rc hrc s₀ hinitS hEq,
+    eval_exec_bitProto_eq_of_runEq (dyadicCoinProto b num) C κ z rc hrc (f s₀) hinitD hEq,
+    exec_dummyAdversary, exec_dummyAdversary]
+  have hclos := Machine.closeTo_eval_run_of_isQueryBounded
+    (corruptRouter C (silentCoinProto κ C)) (corruptRouter C (dyadicCoinProto b num κ C)) f
+    (δ := 0) (ε := ((num : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0))
+    (by rw [hinitS, hinitD, PMF.pure_map]; exact CloseTo.refl _)
+    (closeTo_closeEval_corruptRouter_handle C (silentCoinProto κ C) (dyadicCoinProto b num κ C) f
+      hhandle)
+    hZQ
+  exact Game.closeTo_iff_advantage_le.mp (by
+    simpa only [zero_add, ENNReal.coe_mul, ENNReal.coe_natCast] using hclos)
+
+end UCSharpnessInternal
 
 open UCSharpnessInternal in
 private theorem concreteWitness_silent_dyadic (b num : ℕ) (hlt : num < 2 ^ b) :
@@ -523,21 +588,9 @@ private theorem concreteWitness_silent_dyadic (b num : ℕ) (hlt : num < 2 ^ b) 
     fun κ r C Z draw h => ?_⟩
   obtain ⟨_, hcap, hEnv, _, hAux⟩ := h
   obtain ⟨Z', _, hExt, hEq⟩ := exists_queryBounded_equiv_of_withinEnvControlTime hEnv hcap
-  obtain ⟨f, s₀, hinitS, hinitD, hhandle⟩ := exists_stateEquiv_silent_dyadic hlt κ C
   refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z hz => ?_
-  have hR := eval_exec_bitProto_eq_of_runEq silentCoinProto C κ z s₀ hinitS (hEq z (hAux z hz))
-  have hI := eval_exec_bitProto_eq_of_runEq (dyadicCoinProto b num) C κ z (f s₀) hinitD
+  exact advantage_exec_silent_dyadic_le b num κ r.env.steps hlt C z 3 le_rfl (hExt κ z)
     (hEq z (hAux z hz))
-  rw [hR, hI, exec_dummyAdversary, exec_dummyAdversary]
-  have hclos := Machine.closeTo_eval_run_of_isQueryBounded
-    (corruptRouter C (silentCoinProto κ C)) (corruptRouter C (dyadicCoinProto b num κ C)) f
-    (δ := 0) (ε := ((num : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0))
-    (by rw [hinitS, hinitD, PMF.pure_map]; exact CloseTo.refl _)
-    (closeTo_closeEval_corruptRouter_handle C (silentCoinProto κ C) (dyadicCoinProto b num κ C) f
-      hhandle)
-    (hExt κ z)
-  exact Game.closeTo_iff_advantage_le.mp (by
-    simpa only [zero_add, ENNReal.coe_mul, ENNReal.coe_natCast] using hclos)
 
 open UCSharpnessInternal in
 /-- **Parameterized `< 1` sharpness and input-reading non-vacuity witness for concrete runtime UC:**

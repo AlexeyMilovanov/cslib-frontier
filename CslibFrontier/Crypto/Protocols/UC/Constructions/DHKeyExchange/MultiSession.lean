@@ -143,43 +143,6 @@ end Profiles
 
 section EmptyHelper
 
-private theorem runWith_encodeOracle_lowerWith_of_inv {ιE α : Type} {E : ιE → Type}
-    (m : Machine OracleSpec.empty E) (iE : WordInterface E) (L : ℕ)
-    (Inv : m.State → Prop)
-    (hstep : ∀ q s, Inv s → ∀ r s',
-      (r, s') ∈ (Machine.closeEval ((m.handle q).run s)).support →
-      Inv s' ∧ (iE.reply q r).length ≤ L)
-    (prog : ProbOracleComp E α) (s : m.State) (hs : Inv s) :
-    ProbOracleComp.runWith
-        (iE.encodeOracle fun q st => Machine.closeEval ((m.handle q).run st))
-        (prog.lowerWith iE L) s =
-      ProbOracleComp.runWith (fun q st => Machine.closeEval ((m.handle q).run st)) prog s := by
-  induction prog generalizing s with
-  | pure a => simp [ProbOracleComp.lowerWith]
-  | liftBind op cont ih =>
-    rcases op with k | q
-    · have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.runWith_sample_bind,
-        ProbOracleComp.runWith_sample_bind]
-      exact congrArg (fun fn => PMF.bind (ProbComp.unifFin k).eval fn)
-        (funext fun a => ih a s hs)
-    · have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
-          (ProbOracleComp.query q >>= cont) := rfl
-      rw [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        WordInterface.lowerQuery, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        WordInterface.encodeOracle_apply, iE.decodeQuery_request]
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      simp only [StateT.run, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun x hmem => ?_
-      rcases x with ⟨r, s'⟩
-      obtain ⟨hs', hlen⟩ := hstep q s hs r s' hmem
-      dsimp only [Prod.map, id_eq]
-      rw [List.take_of_length_le hlen, iE.decodeReply_reply]
-      exact ih r s' hs'
-
 private theorem eval_run_adapt_lowerWith_of_inv {ιE α : Type} {E : ιE → Type}
     (m : Machine OracleSpec.empty E) (iE : WordInterface E) (L : ℕ)
     (Inv : m.State → Prop)
@@ -195,7 +158,9 @@ private theorem eval_run_adapt_lowerWith_of_inv {ιE α : Type} {E : ιE → Typ
   rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom,
     ← iE.normalizeRequests_lowerWith (program := prog) (limit := L),
     ← iE.runWith_encodeOracle_eq_adapt_normalizeRequests]
-  exact runWith_encodeOracle_lowerWith_of_inv m iE L Inv hstep prog s0 (hinit s0 hs0)
+  exact ProbOracleComp.runWith_lowerWith_of_inv iE
+    (fun q st => Machine.closeEval ((m.handle q).run st)) Inv
+    (fun q s hs x hx => (hstep q s hs x.1 x.2 hx).symm) prog s0 (hinit s0 hs0)
 
 private def DhTripleValid (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (t : DhTriple) : Prop :=

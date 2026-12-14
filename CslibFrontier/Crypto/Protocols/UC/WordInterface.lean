@@ -95,10 +95,10 @@ certificates.
   `toOracleCodec.functionOracle` on encoded requests.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_sum`: encoded sum-interface routing.
 * `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery`,
-  `Cslib.ProbOracleComp.runWith_lowerWith`, and `Cslib.ProbOracleComp.lowerWith_*`: lowered
-  execution agrees with typed execution when every supported reply fits within `limit` bits, and
-  structural `lowerWith` distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and
-  `ite`.
+  `Cslib.ProbOracleComp.runWith_lowerWith_of_inv`, `Cslib.ProbOracleComp.runWith_lowerWith`, and
+  `Cslib.ProbOracleComp.lowerWith_*`: lowered execution agrees with typed execution when every
+  supported reply preserves an invariant and fits within `limit` bits, and structural `lowerWith`
+  distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and `ite`.
 * `Cslib.ProbOracleComp.support_lowerWith_subset`,
   `Cslib.ProbOracleComp.runWith_lowerWith_eq_map_closeEval_runFrom`: lowering does not enlarge the
   set of possible results, and a lowered program run against a function oracle agrees with the typed
@@ -396,13 +396,10 @@ def lowerQuery {ι : Type} {E : ι → Type} (I : WordInterface E) (limit : ℕ)
     FunctionOracleComp I.Channel (E q) :=
   I.decodeReply q <$> (List.take limit <$> ProbOracleComp.query (I.channel q, I.request q))
 
-/-- Library infrastructure: running a single lowered query against `I.encodeOracle oracle` agrees
-with running `oracle` when every supported reply fits in `limit` bits. -/
-theorem runWith_lowerQuery {ι : Type} {E : ι → Type} {σ : Type}
+private theorem runWith_lowerQuery_at {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) {limit : ℕ}
-    (oracle : (q : ι) → StateT σ PMF (E q))
-    (hfit : ∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit)
-    (q : ι) (s : σ) :
+    (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) (s : σ)
+    (hfit : ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit) :
     ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) s =
       oracle q s := by
   rw [lowerQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
@@ -413,7 +410,18 @@ theorem runWith_lowerQuery {ι : Type} {E : ι → Type} {σ : Type}
   simp only [PMF.map_comp, Function.comp_def]
   exact (Probability.PMF.map_congr_on_support (oracle q s)
     (fun x : E q × σ => (I.decodeReply q (List.take limit (I.reply q x.1)), x.2)) id fun x hx => by
-      rw [List.take_of_length_le (hfit q s x hx), I.decodeReply_reply]; rfl).trans (PMF.map_id _)
+      rw [List.take_of_length_le (hfit x hx), I.decodeReply_reply]; rfl).trans (PMF.map_id _)
+
+/-- Library infrastructure: running a single lowered query against `I.encodeOracle oracle` agrees
+with running `oracle` when every supported reply fits in `limit` bits. -/
+theorem runWith_lowerQuery {ι : Type} {E : ι → Type} {σ : Type}
+    (I : WordInterface E) {limit : ℕ}
+    (oracle : (q : ι) → StateT σ PMF (E q))
+    (hfit : ∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit)
+    (q : ι) (s : σ) :
+    ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) s =
+      oracle q s :=
+  I.runWith_lowerQuery_at oracle q s (hfit q s)
 
 end WordInterface
 
@@ -479,6 +487,27 @@ def lowerWith {ι : Type} {E : ι → Type} {α : Type}
   simulate (I.lowerQuery limit) program
 
 /-- Library infrastructure (no cited result): a typed program lowered with reply bound `limit` has
+the joint law of the typed program against every typed stateful oracle whose supported replies
+preserve invariant `inv` and encode within `limit` bits. -/
+theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : Type} (I : WordInterface E)
+    {limit : ℕ} (oracle : (q : ι) → StateT σ PMF (E q)) (inv : σ → Prop)
+    (hstep : ∀ q s, inv s → ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit ∧ inv x.2)
+    (program : ProbOracleComp E α) (s : σ) (hs : inv s) :
+    runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
+      runWith oracle program s := by
+  rw [lowerWith, runWith_simulate]
+  have h := runWith_map_state_of_invariant oracle
+    (fun q => runWith (I.encodeOracle oracle) (I.lowerQuery limit q))
+    id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2)
+    (fun q s hs => by
+      dsimp only [id_eq]
+      rw [I.runWith_lowerQuery_at oracle q s (fun x hx => (hstep q s hs x hx).1),
+        show (fun x : E q × σ => match x with | (a, s') => (a, s')) = id by funext ⟨_, _⟩; rfl,
+        PMF.map_id])
+    program s hs
+  simpa only [id_eq, Prod.mk.eta, show (fun x : α × σ => x) = id from rfl, PMF.map_id] using h.symm
+
+/-- Library infrastructure (no cited result): a typed program lowered with reply bound `limit` has
 the joint law of the typed program against every typed stateful oracle whose encoded replies fit in
 `limit` bits. -/
 theorem runWith_lowerWith {ι : Type} {E : ι → Type} {α : Type} (I : WordInterface E)
@@ -486,11 +515,9 @@ theorem runWith_lowerWith {ι : Type} {E : ι → Type} {α : Type} (I : WordInt
     (hfit : ∀ q s, ∀ x ∈ (oracle q s).support, (I.reply q x.1).length ≤ limit)
     (program : ProbOracleComp E α) (s : σ) :
     runWith (I.encodeOracle oracle) (program.lowerWith I limit) s =
-      runWith oracle program s := by
-  rw [lowerWith, runWith_simulate]
-  congr 1
-  funext q t
-  exact I.runWith_lowerQuery oracle hfit q t
+      runWith oracle program s :=
+  runWith_lowerWith_of_inv I oracle (fun _ => True)
+    (fun q s _ x hx => ⟨hfit q s x hx, trivial⟩) program s trivial
 
 /-- Library infrastructure (no cited result): lowering preserves deterministic `pure` outputs. -/
 @[simp] theorem lowerWith_pure {ι α : Type} {E : ι → Type} (I : WordInterface E)
