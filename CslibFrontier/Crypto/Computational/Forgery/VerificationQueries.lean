@@ -651,7 +651,7 @@ private noncomputable def vqToForgerSimOracle (admit : ℕ → List Bool → Boo
     else
       ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2))
 
-/-- Exact simulation bridge equating running `wordVqToForger` against a signing-pair word oracle
+/-- Exact simulation bridge equating running `wordVqToForger` against a signing-pair function oracle
 `pairOracle` with running `vqToForgerOn (fun _ m => admit n m)` inside `ProbOracleComp.runLogWith`
 against the logging signer `signer`. -/
 theorem eval_wordVqToForger_run_eq (admit : ℕ → List Bool → Bool) (replyBound : ℕ → ℕ → ℕ)

@@ -997,7 +997,7 @@ private theorem closeTo_eval_replicateFin_sampleExp (P : DecodablePairingGroupFa
   simpa only [Fintype.card_fin, nsmul_eq_mul, ← ENNReal.coe_natCast, ← ENNReal.coe_mul,
     mul_one_div] using CloseTo.piFin hcomp
 
-private noncomputable def bbsUniformWordOracle (P : DecodablePairingGroupFamily) (n : ℕ)
+private noncomputable def bbsUniformFunctionOracle (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
     (x : ZMod (P.G₀.order d)) (req : Unit × List Bool) :
@@ -1021,14 +1021,14 @@ private noncomputable def bbsUniformWordGame (P : DecodablePairingGroupFamily) (
     let x := v 2
     let params := bbsKeyParamsOfVec P.toPairingGroupFamily d r v
     let pkWord := bbsKeyPKOfVec P.toPairingGroupFamily d r v
-    (ProbOracleComp.runWith (bbsUniformWordOracle P n d r params x)
+    (ProbOracleComp.runWith (bbsUniformFunctionOracle P n d r params x)
       (adversary n
         (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
       isMsgVector q r msgWord &&
         !((queried.map Prod.snd).contains msgWord) &&
         bbsVectorVerify P d r pkWord msgWord sigWord
 
-private theorem bbsUniformWordOracle_closeTo_signing (P : DecodablePairingGroupFamily) (n : ℕ)
+private theorem bbsUniformFunctionOracle_closeTo_signing (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
     (x : ZMod (P.G₀.order d)) (req : Unit × List Bool)
     (st : List (ZMod (P.G₀.order d) × List Bool)) :
@@ -1036,13 +1036,14 @@ private theorem bbsUniformWordOracle_closeTo_signing (P : DecodablePairingGroupF
     let params := toBBSParams P.toPairingGroupFamily d r g₀ h₀ h
     let skWord := encSKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
       List.ofFn fun i => P.G₀.encode d (h i)⟩, x.val⟩
-    CloseTo ((bbsUniformWordOracle P n d r params x req st).map (Prod.map id (List.map Prod.snd)))
+    CloseTo ((bbsUniformFunctionOracle P n d r params x req st).map
+        (Prod.map id (List.map Prod.snd)))
       (ProbComp.eval (SignatureScheme.signingOracleOn (isMsgVector q r)
         (bbsVectorSign P n d r) skWord req (st.map Prod.snd)))
       ((1 / 2 ^ n + 1 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q params skWord
-  dsimp only [bbsUniformWordOracle, SignatureScheme.signingOracleOn]
+  dsimp only [bbsUniformFunctionOracle, SignatureScheme.signingOracleOn]
   rw [isMsgVector_eq_isSome_decodeMsgVector]
   cases hm : decodeMsgVector q r req.2 with
   | none =>
@@ -1127,15 +1128,16 @@ private theorem bbsUniformWordGame_closeTo_idealKeyGame (P : DecodablePairingGro
   let params := bbsKeyParamsOfVec P.toPairingGroupFamily d r v
   let pkWord := bbsKeyPKOfVec P.toPairingGroupFamily d r v
   have hstep : ∀ req st,
-      CloseTo ((bbsUniformWordOracle P n d r params x req st).map fun y => (y.1, y.2.map Prod.snd))
+      CloseTo ((bbsUniformFunctionOracle P n d r params x req st).map
+          fun y => (y.1, y.2.map Prod.snd))
         (ProbComp.eval (SignatureScheme.signingOracleOn (isMsgVector q r) (bbsVectorSign P n d r)
           (bbsKeySKOfVec P.toPairingGroupFamily d r v) req (st.map Prod.snd)))
         ((1 / 2 ^ n + 1 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := fun req st =>
-    bbsUniformWordOracle_closeTo_signing P n d r g₀ h₀ h x req st
+    bbsUniformFunctionOracle_closeTo_signing P n d r g₀ h₀ h x req st
   have hQ' : (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))).IsQueryBounded Q :=
     hQ g₀ h₀ h x
   have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
-    (bbsUniformWordOracle P n d r params x)
+    (bbsUniformFunctionOracle P n d r params x)
     (fun req queried => ProbComp.eval
       (SignatureScheme.signingOracleOn (isMsgVector q r) (bbsVectorSign P n d r)
         (bbsKeySKOfVec P.toPairingGroupFamily d r v) req queried))
@@ -1206,7 +1208,7 @@ private noncomputable def bbsTapeListOracle (P : DecodablePairingGroupFamily) (n
         (encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e s).A, e.val, s.val⟩,
           ((e, req.2) :: queried, rest.tail))
 
-private noncomputable def bbsTapeWordOracle (P : DecodablePairingGroupFamily) (n : ℕ)
+private noncomputable def bbsTapeFunctionOracle (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
     (x : ZMod (P.G₀.order d)) {Q : ℕ} (es : Fin Q → ZMod (P.G₀.order d))
@@ -1340,7 +1342,7 @@ private theorem runWith_bbsTapeList_eq_uniform (P : DecodablePairingGroupFamily)
       (PMF.uniformOfFintype (Fin k → ZMod (P.G₀.order d))).bind (fun es =>
         (ProbOracleComp.runWith (bbsTapeListOracle P n d r params x) prog
           (queried, List.ofFn es)).map (fun (a, s') => (a, s'.1))) =
-      ProbOracleComp.runWith (bbsUniformWordOracle P n d r params x) prog queried
+      ProbOracleComp.runWith (bbsUniformFunctionOracle P n d r params x) prog queried
   | k, prog, hQ, queried => by
     induction hQ generalizing queried with
     | pure a k => simp
@@ -1353,7 +1355,7 @@ private theorem runWith_bbsTapeList_eq_uniform (P : DecodablePairingGroupFamily)
       · rw [show k + Sum.elim (fun _ => 0) (fun _ => 1) (Sum.inr extQ) = k + 1 from rfl]
         simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map_bind]
         dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeListOracle,
-          bbsUniformWordOracle]
+          bbsUniformFunctionOracle]
         cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
         | none =>
           simp only [PMF.pure_bind]
@@ -1406,7 +1408,7 @@ private theorem runWith_bbsTapeList_eq_tapeWord (P : DecodablePairingGroupFamily
     (queried : List (ZMod (P.G₀.order d) × List Bool)) :
     (ProbOracleComp.runWith (bbsTapeListOracle P n d r params x) prog
         (queried, (List.ofFn es).drop queried.length)).map (fun (a, s') => (a, s'.1)) =
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog queried := by
+      ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog queried := by
   refine ProbOracleComp.runWith_map_state_of_invariant _ _ Prod.fst
     (fun (q, rest) => rest = (List.ofFn es).drop q.length) ?_ ?_ prog _ rfl
   · rintro req ⟨q, rest⟩ hrest a ⟨q', rest'⟩ hmem
@@ -1423,7 +1425,7 @@ private theorem runWith_bbsTapeList_eq_tapeWord (P : DecodablePairingGroupFamily
         (simp only [h0, ↓reduceIte, Prod.mk.injEq] at hs; rcases hs with ⟨_, rfl, rfl⟩;
           subst hrest; simp [List.tail_drop])
   · rintro req ⟨q, rest⟩ hrest
-    dsimp only [bbsTapeListOracle, bbsTapeWordOracle]
+    dsimp only [bbsTapeListOracle, bbsTapeFunctionOracle]
     cases hm : decodeMsgVector (P.G₀.order d) r req.2 with
     | none => simp
     | some msg =>
@@ -1449,10 +1451,10 @@ private theorem runWith_bbsTapeWord_eq_uniform (P : DecodablePairingGroupFamily)
     (x : ZMod (P.G₀.order d)) {Q : ℕ} {α : Type} (prog : FunctionOracleComp Unit α)
     (hQ : prog.IsQueryBounded Q) :
     (PMF.uniformOfFintype (Fin Q → ZMod (P.G₀.order d))).bind
-        (fun es => ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []) =
-      ProbOracleComp.runWith (bbsUniformWordOracle P n d r params x) prog [] := by
+        (fun es => ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []) =
+      ProbOracleComp.runWith (bbsUniformFunctionOracle P n d r params x) prog [] := by
   have heq : ∀ es : Fin Q → ZMod (P.G₀.order d),
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog [] =
+      ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog [] =
         (ProbOracleComp.runWith (bbsTapeListOracle P n d r params x) prog
           ([], List.ofFn es)).map (fun (a, s') => (a, s'.1)) := fun es => by
     simpa using (runWith_bbsTapeList_eq_tapeWord P n d r params x es prog []).symm
@@ -1474,7 +1476,7 @@ private noncomputable def bbsUniformWordGameType (P : DecodablePairingGroupFamil
     let x := v 2
     let params := bbsKeyParamsOfVec P.toPairingGroupFamily d r v
     let pkWord := bbsKeyPKOfVec P.toPairingGroupFamily d r v
-    (ProbOracleComp.runWith (bbsUniformWordOracle P n d r params x)
+    (ProbOracleComp.runWith (bbsUniformFunctionOracle P n d r params x)
       (adversary n
         (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
       isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
@@ -1974,16 +1976,16 @@ private theorem runWith_bbsTapeWord_tapeInv (P : DecodablePairingGroupFamily) (n
     (st : List (ZMod (P.G₀.order d) × List Bool)) (hk : st.length + k ≤ Q)
     (hinv : (st.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take st.length)
     {out : α} {st' : List (ZMod (P.G₀.order d) × List Bool)}
-    (hmem : (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+    (hmem : (out, st') ∈ (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
       prog st).support) :
     st'.length ≤ Q ∧
       (st'.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take st'.length := by
   let inv (rem : ℕ) (s : List (ZMod (P.G₀.order d) × List Bool)) : Prop :=
     s.length + rem ≤ Q ∧ (s.map Prod.fst).reverse = (List.ofFn fun i : Fin Q => es i).take s.length
   have hres : inv 0 st' :=
-    hQ.run_interpret_invariant (bbsTapeWordOracle P n d r params x es) inv
+    hQ.run_interpret_invariant (bbsTapeFunctionOracle P n d r params x es) inv
       (fun _ _ h => ⟨by omega, h.2⟩) (fun rem q s hs a s₁ ha => by
-        dsimp only [bbsTapeWordOracle] at ha
+        dsimp only [bbsTapeFunctionOracle] at ha
         cases hm : decodeMsgVector (P.G₀.order d) r q.2 with
         | none =>
           simp only [hm, PMF.mem_support_pure_iff, Prod.mk.injEq] at ha
@@ -2030,12 +2032,12 @@ private theorem runWith_bbsTapeWord_suffix (P : DecodablePairingGroupFamily) (n 
     {α : Type} (prog : FunctionOracleComp Unit α)
     (st : List (ZMod (P.G₀.order d) × List Bool)) {out : α}
     {st' : List (ZMod (P.G₀.order d) × List Bool)}
-    (h : (out, st') ∈ (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+    (h : (out, st') ∈ (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
       prog st).support) :
     st <:+ st' := by
   refine ProbOracleComp.runWith_invariant _ (st <:+ ·) (fun q s hs a s' hm => ?_) prog st
     (List.suffix_refl st) out st' h
-  dsimp only [bbsTapeWordOracle] at hm
+  dsimp only [bbsTapeFunctionOracle] at hm
   cases hdec : decodeMsgVector (P.G₀.order d) r q.2 with
   | none =>
     simp only [hdec, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
@@ -2052,9 +2054,10 @@ private theorem runWith_bbsTapeWord_update_unused (P : DecodablePairingGroupFami
     (k₀ : Fin Q) (v : ZMod (P.G₀.order d)) {α : Type} (prog : FunctionOracleComp Unit α) :
     ∀ (st : List (ZMod (P.G₀.order d) × List Bool)) (out : α)
       (st' : List (ZMod (P.G₀.order d) × List Bool)), st'.length ≤ k₀.val →
-      (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x
+      (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x
           (Function.update es k₀ v)) prog st) (out, st') =
-        (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog st) (out, st') := by
+        (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog st)
+          (out, st') := by
   induction prog using OracleComp.induction with
   | pure a => intro st out st' _; simp [ProbOracleComp.runWith_pure]
   | query_bind q cont ih =>
@@ -2068,7 +2071,7 @@ private theorem runWith_bbsTapeWord_update_unused (P : DecodablePairingGroupFami
         ih w st out st' hlen
     | inr extQ =>
       simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm]
-      dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeWordOracle]
+      dsimp only [StateT.run, OracleComp.sumHandler_inr, bbsTapeFunctionOracle]
       cases hm : decodeMsgVector (P.G₀.order d) r extQ.2 with
       | none =>
         simp only [PMF.pure_bind]
@@ -2087,7 +2090,7 @@ private theorem runWith_bbsTapeWord_update_unused (P : DecodablePairingGroupFami
                 (a : List Bool) (e : ZMod (P.G₀.order d)),
                 (OracleComp.interpret (OracleComp.sumHandler
                   (fun n => StateT.lift (ProbComp.unifOracle n))
-                  (bbsTapeWordOracle P n d r params x es')) (cont a)
+                  (bbsTapeFunctionOracle P n d r params x es')) (cont a)
                   ((e, extQ.2) :: st)) (out, st') = 0 := by
               by_contra hne
               push Not at hne
@@ -2417,13 +2420,13 @@ private theorem bbsRedEnv_step_nonSpecial (P : DecodablePairingGroupFamily) (r n
     let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es
     let params := bbsRedKeyParams P d w₀ w₁ wi
     ((ProbComp.eval (bbsRedHandler P r env req st)).map (fun (a, s') => (a, bbsStateProj q s'))) =
-      bbsTapeWordOracle P n d r params x es req (bbsStateProj q st) := by
+      bbsTapeFunctionOracle P n d r params x es req (bbsStateProj q st) := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   intro q env params
   cases hm : decodeMsgVector q r req.2 with
   | none =>
     rw [eval_bbsRedHandler_none P r env req st hm]
-    dsimp only [bbsTapeWordOracle]
+    dsimp only [bbsTapeFunctionOracle]
     rw [hm]
     simp
   | some m =>
@@ -2431,7 +2434,7 @@ private theorem bbsRedEnv_step_nonSpecial (P : DecodablePairingGroupFamily) (r n
     have hlenProj : (bbsStateProj q st).length = st.length := by simp [bbsStateProj]
     rw [bbsRedEnv_step_nonSpecial_eval P r n d x b jStar hf bg b₀ w₀ w₁ bs wi es req m hm st
       hlen hnotSpec hroots, PMF.map_comp]
-    dsimp only [bbsTapeWordOracle]
+    dsimp only [bbsTapeFunctionOracle]
     rw [hm]
     simp only [hlenProj, hlen, ↓reduceDIte, heNZ, ↓reduceIte]
     refine congrArg (PMF.map · _) (funext fun sRaw => ?_)
@@ -2489,18 +2492,18 @@ private theorem bbsRedEnv_runWith_of_step (P : DecodablePairingGroupFamily) (r n
     (hstep : ∀ req (st : List (ℕ × List ℕ)), lo ≤ st.length → st.length < qMax →
       ((ProbComp.eval (bbsRedHandler P r env req st)).map
           (fun (a, s') => (a, bbsStateProj (P.G₀.order d) s'))) =
-        bbsTapeWordOracle P n d r params x es req (bbsStateProj (P.G₀.order d) st))
+        bbsTapeFunctionOracle P n d r params x es req (bbsStateProj (P.G₀.order d) st))
     {α : Type} {k : ℕ} {prog : FunctionOracleComp Unit α} (hQ : prog.IsQueryBounded k)
     (st : List (ℕ × List ℕ)) (hlo : lo ≤ st.length) (hk : st.length + k ≤ qMax) :
     (ProbOracleComp.runWith (fun req s => ProbComp.eval (bbsRedHandler P r env req s)) prog st).map
         (fun (a, s') => (a, bbsStateProj (P.G₀.order d) s')) =
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog
+      ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog
         (bbsStateProj (P.G₀.order d) st) := by
   let q := P.G₀.order d
   let inv (rem : ℕ) (s : List (ℕ × List ℕ)) : Prop := lo ≤ s.length ∧ s.length + rem ≤ qMax
   have hcomm := (hQ.run_interpret_bind_comm_of_invariant
     (fun req s => ProbComp.eval (bbsRedHandler P r env req s))
-    (fun (_ : Unit) => bbsTapeWordOracle P n d r params x es)
+    (fun (_ : Unit) => bbsTapeFunctionOracle P n d r params x es)
     (fun _ => PMF.pure ()) (bbsStateProj q) inv (fun _ _ h => ⟨h.1, by omega⟩)
     (fun rem req s hs => by
       refine ⟨?_, fun ans s' hm => ?_⟩
@@ -2528,7 +2531,7 @@ private theorem succProbability_type1_unused_k_le (P : DecodablePairingGroupFami
     (k₀ : Fin qMax) :
     let q := P.G₀.order d
     ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-      (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+      (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []).map
         fun ((_, sigWord), queried) =>
           (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
             decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true ≤
@@ -2538,12 +2541,12 @@ private theorem succProbability_type1_unused_k_le (P : DecodablePairingGroupFami
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype]
   rw [uniform_pi_update_sum_eq k₀]
   refine uniform_sum_mul_le _ _ fun es => ?_
-  let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []
+  let p := ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []
   let pred (v : ZMod q) (y : (List Bool × List Bool) × List (ZMod q × List Bool)) : Bool :=
     (sigPayloadDecoder.decode y.1.2).elim false fun ⟨_, eNat, _⟩ =>
       decide (y.2.length ≤ k₀.val ∧ (eNat : ZMod q) = v)
   have hrewrite : ∀ v : ZMod q,
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es k₀ v))
+      ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es k₀ v))
           prog []).map fun ((_, sigWord), queried) =>
         (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
           decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = Function.update es k₀ v k₀)) true =
@@ -2578,19 +2581,19 @@ private theorem succProbability_type1_unused_le (P : DecodablePairingGroupFamily
     (x : ZMod (P.G₀.order d)) (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
     let q := P.G₀.order d
     ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-      (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+      (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []).map
         fun ((_, sigWord), queried) =>
           (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
             decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true ≤
       (qMax : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
   intro q
   have hsplit : ∀ es : Fin qMax → ZMod q,
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+      ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []).map
         fun ((_, sigWord), queried) =>
           (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
             decide (∃ k₀ : Fin qMax, queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true ≤
         ∑ k₀ : Fin qMax,
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+          ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []).map
             fun ((_, sigWord), queried) =>
               (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
                 decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true := fun es =>
@@ -2604,7 +2607,7 @@ private theorem succProbability_type1_unused_le (P : DecodablePairingGroupFamily
         exact ⟨k₀, Finset.mem_univ k₀, hk₀⟩
   calc ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es => _) true
       ≤ ∑ k₀ : Fin qMax, ((PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-          (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog []).map
+          (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog []).map
             fun ((_, sigWord), queried) =>
               (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
                 decide (queried.length ≤ k₀.val ∧ (eNat : ZMod q) = es k₀)) true := by
@@ -2816,7 +2819,7 @@ private theorem bbsRed_false_type1_pt_le (P : DecodablePairingGroupFamily)
     (es : Fin qMax → ZMod (P.G₀.order d))
     (hGood : ∀ j : Fin qMax, x + es j ≠ 0)
     (msgWord sigWord : List Bool) (queried : List (ZMod (P.G₀.order d) × List Bool))
-    (hsupp : (ProbOracleComp.runWith (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi)
+    (hsupp : (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi)
         x es) (adversary n (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))) [])
         ((msgWord, sigWord), queried) ≠ 0) :
     let q := P.G₀.order d
@@ -2824,7 +2827,7 @@ private theorem bbsRed_false_type1_pt_le (P : DecodablePairingGroupFamily)
     let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+    let p := ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
       (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []
     (if (isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
         bbsVectorVerify P d r pkWord msgWord sigWord &&
@@ -2871,7 +2874,7 @@ private theorem bbsRed_false_type1_fiber_le (P : DecodablePairingGroupFamily)
     let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
     let fVal : ZMod q := Finset.univ.prod fun j : Fin qMax => x + es j
     let hf : fVal ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    let p := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+    let p := ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
       (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []
     (p.map fun ((msgWord, sigWord), queried) =>
         isMsgVector q r msgWord && !((queried.map Prod.snd).contains msgWord) &&
@@ -2933,7 +2936,7 @@ private theorem bbsRed_false_branch_fiber_eq (P : DecodablePairingGroupFamily)
       let params := bbsRedKeyParams P d w₀ w₁ wi
       let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
       let env := bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es
-      (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+      (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
           (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((mW, sW), _) =>
         bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env (mW, sW)) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -2975,7 +2978,7 @@ private theorem bbsRed_false_branch_good_ge (P : DecodablePairingGroupFamily)
               let params := bbsRedKeyParams P d w₀ w₁ wi
               let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
               let env := bbsRedFiberEnv P r n d x false jStar.val hf bg b₀ w₀ w₁ bs wi es
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+              (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((mW, sW), _) =>
                 bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env (mW, sW))
@@ -3026,7 +3029,7 @@ private theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
           (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun (w₀, w₁, wi) =>
             let params := bbsRedKeyParams P d w₀ w₁ wi
             let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-            (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+            (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
                 (adversary n
                   (encProd P.G₀.encDesc encBits
                     (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
@@ -3044,7 +3047,7 @@ private theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
           let params := bbsRedKeyParams P d w₀ w₁ wi
           let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
           (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-            (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+            (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
                 (adversary n
                   (encProd P.G₀.encDesc encBits
                     (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
@@ -3080,7 +3083,7 @@ private theorem bbsRed_false_evalType_eq (P : DecodablePairingGroupFamily)
               (PMF.uniformOfFintype (BBSMaskB q r)).bind fun (_b₀, _bs) =>
                 let params := bbsRedKeyParams P d w₀ w₁ wi
                 let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-                (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+                (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
                     (adversary n
                       (encProd P.G₀.encDesc encBits
                         (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
@@ -3105,7 +3108,7 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
             (PMF.uniformOfFintype (BBSMaskB q r)).bind fun (_b₀, _bs) =>
               let params := bbsRedKeyParams P d w₀ w₁ wi
               let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+              (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits
                       (d, pkWord))) []).map fun ((_, sigWord), queried) =>
@@ -3121,7 +3124,7 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
             (PMF.uniformOfFintype (BBSMaskB q r)).bind fun (_b₀, _bs) =>
               let params := bbsRedKeyParams P d w₀ w₁ wi
               let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+              (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits
                       (d, pkWord))) []).map fun ((_, sigWord), queried) =>
@@ -3131,7 +3134,7 @@ private theorem bbsRed_false_unused_avg_le (P : DecodablePairingGroupFamily)
         (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
           let params := bbsRedKeyParams P d w₀ w₁ wi
           let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-          (ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+          (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
               (adversary n
                 (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((_, sigWord), queried) =>
             (sigPayloadDecoder.decode sigWord).elim false fun ⟨_, eNat, _⟩ =>
@@ -3167,7 +3170,7 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
     let q := P.G₀.order d
     (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
       ∑ _b : BBSMaskB q r, (↑(Fintype.card (BBSMaskB q r)) : ℝ≥0∞)⁻¹ *
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+        ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
             (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
             (adversary n
               (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -3181,7 +3184,7 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
             let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
               Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
             ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-              ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+              ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
                   (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -3192,7 +3195,7 @@ private theorem bbsRed_false_avg_inner_le (P : DecodablePairingGroupFamily)
           else 0) +
       (∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         ∑ _b : BBSMaskB q r, (↑(Fintype.card (BBSMaskB q r)) : ℝ≥0∞)⁻¹ *
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+          ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
               (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
               (adversary n
                 (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -3229,7 +3232,7 @@ private theorem bbsRed_false_branch_good_sum_le (P : DecodablePairingGroupFamily
                 let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
                   Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
                 ∑ bg : ZMod q, (q : ℝ≥0∞)⁻¹ *
-                  ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+                  ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
                       (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
                       (adversary n
                         (encProd P.G₀.encDesc encBits
@@ -3251,7 +3254,8 @@ private theorem bbsRed_false_branch_good_sum_le (P : DecodablePairingGroupFamily
         (PMF.uniformOfFintype (BBSMask6 q r)).bind (fun (bg, w₀, b₀, w₁, bs, wi) =>
             let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
               Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-            (ProbOracleComp.runWith (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi) x es)
+            (ProbOracleComp.runWith
+                (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi) x es)
                 (adversary n (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w₀ w₁ x wi))) []).map
               fun ((mW, sW), _) =>
                 bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r
@@ -3261,7 +3265,7 @@ private theorem bbsRed_false_branch_good_sum_le (P : DecodablePairingGroupFamily
             (PMF.uniformOfFintype (ZMod q)).bind fun bg =>
               let hf : (Finset.univ.prod fun j : Fin qMax => x + es j) ≠ 0 :=
                 Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-              (ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+              (ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
                   (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
                   (adversary n
                     (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -3355,13 +3359,13 @@ private theorem bbsTapeWord_runWith_gt_update (P : DecodablePairingGroupFamily) 
     (k₀ : Fin Q) (v : ZMod (P.G₀.order d)) {α : Type} (prog : FunctionOracleComp Unit α)
     (st : List (ZMod (P.G₀.order d) × List Bool)) (hlt : k₀.val < st.length) :
     ProbOracleComp.runWith
-        (bbsTapeWordOracle P n d r params x (Function.update es k₀ v)) prog st =
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) prog st := by
+        (bbsTapeFunctionOracle P n d r params x (Function.update es k₀ v)) prog st =
+      ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) prog st := by
   have h := ProbOracleComp.runWith_map_state_of_invariant
-    (bbsTapeWordOracle P n d r params x (Function.update es k₀ v))
-    (bbsTapeWordOracle P n d r params x es) id (fun s => k₀.val < s.length)
+    (bbsTapeFunctionOracle P n d r params x (Function.update es k₀ v))
+    (bbsTapeFunctionOracle P n d r params x es) id (fun s => k₀.val < s.length)
     (fun req s hs a s' hm => by
-      dsimp only [bbsTapeWordOracle] at hm
+      dsimp only [bbsTapeFunctionOracle] at hm
       cases hdec : decodeMsgVector (P.G₀.order d) r req.2 with
       | none =>
         simp only [hdec, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
@@ -3373,7 +3377,7 @@ private theorem bbsTapeWord_runWith_gt_update (P : DecodablePairingGroupFamily) 
     (fun req s hs => by
       rw [show (fun x : List Bool × List (ZMod (P.G₀.order d) × List Bool) => (x.1, id x.2)) = id
         from funext fun ⟨_, _⟩ => rfl, PMF.map_id]
-      dsimp only [bbsTapeWordOracle]
+      dsimp only [bbsTapeFunctionOracle]
       cases decodeMsgVector (P.G₀.order d) r req.2 with
       | none => rfl
       | some msg =>
@@ -3821,7 +3825,7 @@ private theorem bbsRed_true_type2_at_j_sum (P : DecodablePairingGroupFamily) (d 
     let fVal : ZMod q := ∏ k : Fin qMax, if k = j₀ then 1 else x + es k
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
     let params := bbsRedKeyParams P d w₀ w₁ wi
-    let μ := ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) (cont sig) stNext
+    let μ := ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) (cont sig) stNext
     (μ.map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
@@ -3879,7 +3883,7 @@ private theorem bbsRed_true_type2_at_j_pt (P : DecodablePairingGroupFamily) (d :
     let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
       e₀.val, (sRaw : ZMod q).val⟩
     let stNext := (e₀, encodeMsgVector m) :: bbsStateProj q st
-    ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+    ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
       (cont sig) stNext).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
@@ -3914,7 +3918,7 @@ private theorem bbsRed_true_type2_at_j_pt (P : DecodablePairingGroupFamily) (d :
   have hrw2 : (ProbOracleComp.runWith
       (fun req s => ProbComp.eval (bbsRedHandler P r env req s)) (cont res.1) res.2).map
       (fun x => (x.1, bbsStateProj q x.2)) =
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es) (cont sig) stNext := by
+      ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es) (cont sig) stNext := by
     rw [hsig, hst] at hrw; rw [hsig]; exact hrw
   exact congrArg (· true) (pmf_map_proj_fst_eq hrw2
     (fun p => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env p)))
@@ -3948,7 +3952,7 @@ private theorem bbsRed_true_type2_at_j_sRaw_le (P : DecodablePairingGroupFamily)
         let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
           e₀.val, (sRaw : ZMod q).val⟩
         let stNext := (e₀, encodeMsgVector m) :: bbsStateProj q st
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+        ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
           (cont sig) stNext).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
       else 0) ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
@@ -3967,7 +3971,7 @@ private theorem bbsRed_true_type2_at_j_sRaw_le (P : DecodablePairingGroupFamily)
   let gTape (e₀ : ZMod q) : ℝ≥0∞ :=
     let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
       e₀.val, (sRaw : ZMod q).val⟩
-    ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+    ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
       (cont sig) ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
       (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
   let termR (b₀ : ZMod q) (bs : Fin r → ZMod q) (bg : ZMod q) : ℝ≥0∞ :=
@@ -4019,16 +4023,17 @@ private theorem bbsRed_true_step_at_j_tape_le (P : DecodablePairingGroupFamily) 
     (st : List (ℕ × List ℕ)) (hlen : st.length = j₀.val) (e₀ : ZMod (P.G₀.order d)) :
     let q := P.G₀.order d
     let params := bbsRedKeyParams P d w₀ w₁ wi
-    (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
+    (((bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀) extQ
         (bbsStateProj q st)).bind fun (a, s₁) =>
-      ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+      ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
         (cont a) s₁).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true ≤
       ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
         if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
           let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
             e₀.val, (sRaw : ZMod q).val⟩
           let stNext := (e₀, encodeMsgVector m) :: bbsStateProj q st
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+          ((ProbOracleComp.runWith
+              (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
             (cont sig) stNext).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
         else 0 := by
   intro q params
@@ -4036,7 +4041,7 @@ private theorem bbsRed_true_step_at_j_tape_le (P : DecodablePairingGroupFamily) 
   have hstlen : (bbsStateProj q st).length < qMax := by simp [bbsStateProj, hlen, j₀.isLt]
   have hidx : (⟨(bbsStateProj q st).length, hstlen⟩ : Fin qMax) = j₀ :=
     Fin.ext (by simp [bbsStateProj, hlen])
-  dsimp only [bbsTapeWordOracle]; rw [hm]
+  dsimp only [bbsTapeFunctionOracle]; rw [hm]
   simp only [hstlen, ↓reduceDIte, hidx, Function.update_self, PMF.bind_map, Function.comp_def,
     PMF.map_bind, PMF.bind_apply]
   refine tsum_le_tsum fun sRaw => mul_le_mul_of_nonneg_left ?_ zero_le
@@ -4075,7 +4080,7 @@ private theorem bbsRed_true_type2_step_at_j_sRaw_pt (P : DecodablePairingGroupFa
         let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
           e₀.val, (sRaw : ZMod q).val⟩
         let stNext := (e₀, encodeMsgVector m) :: bbsStateProj q st
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+        ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
           (cont sig) stNext).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
       else 0) ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
@@ -4116,9 +4121,9 @@ private theorem bbsRed_true_type2_step_at_j (P : DecodablePairingGroupFamily) (d
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-      (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
+      (((bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀) extQ
           (bbsStateProj q st)).bind fun (a, s₁) =>
-        ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+        ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
           (cont a) s₁).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true) ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
@@ -4135,7 +4140,7 @@ private theorem bbsRed_true_type2_step_at_j (P : DecodablePairingGroupFamily) (d
     if x + e₀ ≠ 0 ∧ ∀ k : Fin qMax, k ≠ j₀ → es k ≠ e₀ then
       let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e₀ (sRaw : ZMod q)).A,
         e₀.val, (sRaw : ZMod q).val⟩
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+      ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
         (cont sig) ((e₀, encodeMsgVector m) :: bbsStateProj q st)).map
         (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true
     else 0
@@ -4190,7 +4195,7 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
         (sRaw : ZMod q)).A, e.val, (sRaw : ZMod q).val⟩
       let st1 := (e.val, List.ofFn fun i : Fin r => (m i).val) :: st
       (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi) x
+        ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w₀ w₁ wi) x
           (Function.update es j₀ e₀)) (cont sig) (bbsStateProj q st1)).map
           (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true) ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
@@ -4205,9 +4210,9 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
     let hf : fVal ≠ 0 := prod_ite_one_ne_zero j₀ x es hGood
     let params := bbsRedKeyParams P d w₀ w₁ wi
     (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-      (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
+      (((bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀) extQ
           (bbsStateProj q st)).bind fun (a, s₁) =>
-        ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+        ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
           (cont a) s₁).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true) ≤
       (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
         ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
@@ -4234,17 +4239,17 @@ private theorem bbsRed_true_type2_step_lt (P : DecodablePairingGroupFamily) (d :
   have heNZ : x + e ≠ 0 := hGood ⟨st.length, hlen⟩ (fun h => hneJ (congrArg Fin.val h))
   have hw := encodeMsgVector_eq_of_decode_eq_some hm
   have hL : ∀ e₀ : ZMod q,
-      (((bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀) extQ
+      (((bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀) extQ
           (bbsStateProj q st)).bind fun (a, s₁) =>
-        ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+        ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
           (cont a) s₁).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true =
       ∑' sRaw : ℕ, (ProbComp.eval (P.G₀.sampleExp n d)) sRaw *
         let sig := encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
           e.val, (sRaw : ZMod q).val⟩
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+        ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
           (cont sig) (bbsStateProj q st1)).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true :=
     fun e₀ => by
-      dsimp only [bbsTapeWordOracle]; rw [hm]
+      dsimp only [bbsTapeFunctionOracle]; rw [hm]
       simp only [hstlen, ↓reduceDIte, Function.update_of_ne hneIdx, PMF.bind_map,
         Function.comp_def, PMF.map_bind, PMF.bind_apply]
       rw [show (⟨(bbsStateProj q st).length, hstlen⟩ : Fin qMax) = ⟨st.length, hlen⟩ from
@@ -4289,7 +4294,8 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
         ((bbsStateProj q st).map Prod.fst).reverse =
           (List.ofFn fun i : Fin qMax => es i).take st.length →
         (∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x (Function.update es j₀ e₀))
+          ((ProbOracleComp.runWith
+              (bbsTapeFunctionOracle P n d r params x (Function.update es j₀ e₀))
             prog (bbsStateProj q st)).map (bbsType2WinE P d x w₀ w₁ wi es j₀ e₀)) true) ≤
           (∑ b₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
             ∑ bs : Fin r → ZMod q, (↑(Fintype.card (Fin r → ZMod q)) : ℝ≥0∞)⁻¹ *
@@ -4336,7 +4342,7 @@ private theorem bbsRed_true_type2_j_le (P : DecodablePairingGroupFamily) (d : P.
             dsimp only [StateT.run]
             rw [eval_bbsRedHandler_none P r env extQ st (by rw [hd]; exact hm), PMF.pure_bind]
           simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm]
-          dsimp only [StateT.run, bbsTapeWordOracle]
+          dsimp only [StateT.run, bbsTapeFunctionOracle]
           simp_rw [hm, PMF.pure_bind]
           have hstep := ih [] st hle (by omega) hinv
           simp only [ProbOracleComp.runWith_eq_run_interpret] at hstep
@@ -4405,13 +4411,13 @@ private theorem bbsRed_true_type2_pt_split (P : DecodablePairingGroupFamily)
     let q := P.G₀.order d
     let params := bbsRedKeyParams P d w₀ w₁ wi
     let pkWord := bbsRedKeyPK P d w₀ w₁ x wi
-    ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+    ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
         (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((mW, sW), st) =>
       isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&
         bbsVectorVerify P d r pkWord mW sW &&
         (bbsIsType1E q x sW (st.map Prod.fst) == false)) true ≤
       ∑ j₀ : Fin qMax,
-        ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r params x es)
+        ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r params x es)
             (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
           (bbsType2WinE P d x w₀ w₁ wi es j₀ (es j₀))) true := by
   intro q params pkWord
@@ -4502,7 +4508,7 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
       ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
           ((ProbOracleComp.runWith
-            (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+            (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
             (adversary n
               (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
             (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
@@ -4512,7 +4518,7 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
         ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
           if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
             ((ProbOracleComp.runWith
-              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
+              (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
                 (Function.update es j₀ e₀))
               (adversary n
                 (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -4523,7 +4529,7 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
   let term (w : BBSKeyTuple q r) (es : Fin qMax → ZMod q) : ℝ≥0∞ :=
     if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
       ((ProbOracleComp.runWith
-          (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+          (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
           (adversary n (encProd P.G₀.encDesc encBits
             (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
         (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
@@ -4539,7 +4545,7 @@ private theorem bbsRed_true_avg_type2_swap (P : DecodablePairingGroupFamily)
       term w (Function.update es j₀ e₀) =
         if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
           ((ProbOracleComp.runWith
-            (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
+            (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
               (Function.update es j₀ e₀))
             (adversary n (encProd P.G₀.encDesc encBits
               (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -4579,7 +4585,7 @@ private theorem bbsRed_true_avg_type2_j_le (P : DecodablePairingGroupFamily)
       ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
           ((ProbOracleComp.runWith
-            (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+            (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
             (adversary n
               (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
             (bbsType2WinE P d x w.1 w.2.1 w.2.2 es j₀ (es j₀))) true
@@ -4597,7 +4603,7 @@ private theorem bbsRed_true_avg_type2_j_le (P : DecodablePairingGroupFamily)
         ∑ e₀ : ZMod q, (q : ℝ≥0∞)⁻¹ *
           if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
             ((ProbOracleComp.runWith
-              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
+              (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x
                 (Function.update es j₀ e₀))
               (adversary n
                 (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -4634,7 +4640,7 @@ private theorem bbsRed_true_avg_type2_inner_le (P : DecodablePairingGroupFamily)
     (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
       ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
         ∑ j₀ : Fin qMax, if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+          ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
               (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
               (adversary n
                 (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -4650,7 +4656,7 @@ private theorem bbsRed_true_avg_type2_inner_le (P : DecodablePairingGroupFamily)
   intro q
   let g (w : BBSKeyTuple q r) (es : Fin qMax → ZMod q) (j₀ : Fin qMax) : ℝ≥0∞ :=
     if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-      ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+      ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
           (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
           (adversary n
             (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -4716,7 +4722,7 @@ private theorem bbsRed_true_pt_win_le (P : DecodablePairingGroupFamily)
     (x : ZMod (P.G₀.order d)) (es : Fin qMax → ZMod (P.G₀.order d))
     (w : BBSKeyTuple (P.G₀.order d) r) :
     let q := P.G₀.order d
-    ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+    ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
         (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
         (adversary n
           (encProd P.G₀.encDesc encBits
@@ -4725,7 +4731,7 @@ private theorem bbsRed_true_pt_win_le (P : DecodablePairingGroupFamily)
         bbsVectorVerify P d r (bbsRedKeyPK P d w.1 w.2.1 x w.2.2) mW sW &&
         (bbsIsType1E q x sW (st.map Prod.fst) == false)) true ≤
       (∑ j₀ : Fin qMax, if w.2.1 ≠ 0 ∧ (∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) then
-          ((ProbOracleComp.runWith (bbsTapeWordOracle P n d r
+          ((ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r
               (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
               (adversary n
                 (encProd P.G₀.encDesc encBits (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map
@@ -4778,7 +4784,7 @@ private theorem bbsRed_true_avg_type2_le (P : DecodablePairingGroupFamily)
       (∑ es : Fin qMax → ZMod q, (↑(Fintype.card (Fin qMax → ZMod q)) : ℝ≥0∞)⁻¹ *
         ∑ w : BBSKeyTuple q r, (↑(Fintype.card (BBSKeyTuple q r)) : ℝ≥0∞)⁻¹ *
           ((ProbOracleComp.runWith
-              (bbsTapeWordOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
+              (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w.1 w.2.1 w.2.2) x es)
               (adversary n (encProd P.G₀.encDesc encBits
                 (d, bbsRedKeyPK P d w.1 w.2.1 x w.2.2))) []).map fun ((mW, sW), st) =>
             isMsgVector q r mW && !((st.map Prod.snd).contains mW) &&

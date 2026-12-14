@@ -47,10 +47,11 @@ non-target exponents from `P.G₀.sampleExp (n + L) d`, reducing the per-query e
 An adversary `SelectiveIBEAdversaryOf (List Bool) Bool` commits to a target identity `id*` before
 seeing the master public key (`Encryption.SelectiveIBEAdversaryOf`, matching the pre-setup target
 commitment order of `[BonehShoup2023]` Attack Game 15.7), and then runs its `choose` and `guess`
-stages with two word oracles (`Operation := Bool`): channel `false` evaluates the lazy random oracle
-`H₁ : List Bool → P.G₁.Carrier d` via `Cslib.RandomOracle.answer` (drawing exact uniform elements
-of `P.G₁.Carrier d` via `(PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d)`),
-and channel `true` extracts `s • H₁(id)` while logging whether `id*` was extracted. Unlike
+stages with two function oracles (`Operation := Bool`): channel `false` evaluates the lazy random
+oracle `H₁ : List Bool → P.G₁.Carrier d` via `Cslib.RandomOracle.answer` (drawing exact uniform
+elements of `P.G₁.Carrier d` via
+`(PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d)`), and channel `true`
+extracts `s • H₁(id)` while logging whether `id*` was extracted. Unlike
 `[BonehShoup2023]` Attack Game 15.7's equal-message-length condition, challenge admissibility checks
 canonical target-group encoding membership `cm.isElem d m₀ && cm.isElem d m₁` without imposing an
 equal-word-length constraint, whereas master key generation (`setup`) and encryption

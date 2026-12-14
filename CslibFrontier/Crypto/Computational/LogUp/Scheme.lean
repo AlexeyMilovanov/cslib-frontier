@@ -25,7 +25,7 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module defines binary-encoded word instances, deterministic polynomial-time field arithmetic
 (`ComputableInPolyTime`), public-coin interactive reductions (`Cslib.Interactive.Reduction`),
-and compiled word-oracle verifiers (`Cslib.Probability.FunctionOracleComp`) building directly on
+and compiled function-oracle verifiers (`Cslib.Probability.FunctionOracleComp`) building directly on
 `Cslib.Crypto.Protocols.LogUp`:
 
 1. **Bayer–Groth grand-product multiset check (`GrandProdInstance`, `grandProdEvalWord`,
@@ -58,7 +58,7 @@ prime-modulus promise domains, and boundary refutations live in
   `Cslib.Crypto.LogUp.logUpReduction`: plain-model interactive reductions and LogUp verification
   predicate.
 * `Cslib.Crypto.LogUp.grandProdWordVerifier`, `Cslib.Crypto.LogUp.logUpWordVerifier`,
-  `Cslib.Crypto.LogUp.logUpHonestWordProver`: compiled word-oracle verifiers and honest prover.
+  `Cslib.Crypto.LogUp.logUpHonestWordProver`: compiled function-oracle verifiers and honest prover.
 
 ## Main results
 

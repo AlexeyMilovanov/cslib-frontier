@@ -53,8 +53,8 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 * `Cslib.Crypto.Protocols.UC.typedOracleGame`,
   `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame`,
   `Cslib.Crypto.Protocols.UC.wordProgramEncodeGame`,
-  `Cslib.Crypto.Protocols.UC.wordProgramFunctionOracleGame`: concrete `Game` views of typed and word
-  oracle runs.
+  `Cslib.Crypto.Protocols.UC.wordProgramFunctionOracleGame`: concrete `Game` views of typed and
+  function oracle runs.
 * `Cslib.Crypto.Protocols.UC.ucWordGame`,
   `Cslib.Crypto.Protocols.UC.ucWordRunGame`: word-lowered concrete `Game` adapters for UC execution.
 
@@ -220,7 +220,7 @@ distribution `init κ`. -/
     (A : ℕ → List Bool → ProbOracleComp E Bool) (κ : ℕ) : Game :=
   (init κ).bind fun s => (ProbOracleComp.runWith (oracle κ) (A κ aux) s).map Prod.fst
 
-/-- `Game` view of lowering `A` with reply cap `limit κ` and running against a stateful word
+/-- `Game` view of lowering `A` with reply cap `limit κ` and running against a stateful function
 oracle from initial state distribution `init κ`. -/
 @[expose] noncomputable def wordInterfaceLoweredGame {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → I.Channel × List Bool → StateT σ PMF (List Bool))
@@ -345,7 +345,7 @@ theorem wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_tail
     htail aux κ q A hq
 
 /-- **Query/length-cap truncation tail bound (`I.toOracleCodec.functionOracle`)**: same `q * δ κ`
-transfer when the word oracle is `I.toOracleCodec.functionOracle (oracle κ)`. -/
+transfer when the function oracle is `I.toOracleCodec.functionOracle (oracle κ)`. -/
 theorem wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail
     {ι σ : Type} {E : ι → Type}
     (I : WordInterface E) (oracle : ℕ → (q : ι) → StateT σ PMF (E q))

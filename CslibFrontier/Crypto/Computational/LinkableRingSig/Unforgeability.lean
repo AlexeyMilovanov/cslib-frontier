@@ -2106,7 +2106,7 @@ private theorem lsagRestrictedIdealROHandler_toFunc (F : DecodablePrimeOrderGrou
     · exact F.lsagIdealROHandler_toFunc d m hWord pkList beta (false, word) st
   · exact F.lsagIdealROHandler_toFunc d m hWord pkList beta (true, word) st
 
-/-- Running a word oracle program with `lsagRestrictedIdealROHandler` gives the same marginal
+/-- Running a function oracle program with `lsagRestrictedIdealROHandler` gives the same marginal
 output distribution for any two oracle states with equal lookup tables, signed pairs, and signed
 honest keys. -/
 theorem runWith_lsagRestrictedIdealROHandler_congr_state {α : Type}

@@ -24,7 +24,7 @@ ideal oracle rekeys the memo table, preserving the answers to repeated queries.
 
 ## Main definitions
 
-* `Cslib.Crypto.PRF.reduction`: explicit query-translating word-oracle precomposition reduction.
+* `Cslib.Crypto.PRF.reduction`: explicit query-translating function-oracle precomposition reduction.
 
 ## Main results
 
@@ -56,7 +56,7 @@ namespace Cslib.Crypto.PRF
 open Probability Turing.MultiTapeTM
 open Cslib.Encoding (encProd)
 
-/-- Query-translating word-oracle precomposition reduction: forwards valid requests via
+/-- Query-translating function-oracle precomposition reduction: forwards valid requests via
 `encode n` (returning full replies) and answers invalid requests with `[]`. -/
 def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>

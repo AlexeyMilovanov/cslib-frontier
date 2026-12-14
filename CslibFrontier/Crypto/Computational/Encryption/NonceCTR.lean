@@ -89,8 +89,8 @@ and differ only in the nonce-to-initial-counter map `toIV`:
 * `Cslib.Crypto.nonceCTRValid`, `Cslib.Crypto.nonceCTRValidNonce`: whole-block message-pair
   predicate (`blocks ≤ 2 ^ (n - nonceLen n)`) and `nonceLen n`-bit nonce predicate.
 * `Cslib.Crypto.nonceCTRHandler`, `Cslib.Crypto.nonceCTRSimView`, `Cslib.Crypto.nonceCTRToPRF`:
-  stateful CPA word-oracle handler, fixed-bit simulated view, and single-distinguisher PRF wrapper
-  adapting the Theorem 5.3 reduction to Theorem 5.6.
+  stateful CPA function-oracle handler, fixed-bit simulated view, and single-distinguisher PRF
+  wrapper adapting the Theorem 5.3 reduction to Theorem 5.6.
 * `Cslib.Crypto.unscaledNonceCTRAdversary`: concrete 2-query counter-overlap distinguisher.
 
 ## Main results
@@ -314,9 +314,10 @@ private theorem computableInPolyTime_nonceCTRValid {nonceLen : ℕ → ℕ}
 
 /-! ### The PRF reduction for Theorem 5.6 -/
 
-/-- Stateful CPA word-oracle handler for the Theorem 5.6 reduction under fixed challenge bit `b`:
-decodes a unit-AD CPA query, enforces `nonceCTRValid`, `nonceCTRValidNonce`, and nonce freshness,
-and masks the selected message with `ctrKeystreamQueries` against the external PRF oracle. -/
+/-- Stateful CPA function-oracle handler for the Theorem 5.6 reduction under fixed challenge bit
+`b`: decodes a unit-AD CPA query, enforces `nonceCTRValid`, `nonceCTRValidNonce`, and nonce
+freshness, and masks the selected message with `ctrKeystreamQueries` against the external PRF
+oracle. -/
 @[expose]
 def nonceCTRHandler (nonceLen : ℕ → ℕ) (n : ℕ) (b : Bool)
     (request : Unit × List Bool) :

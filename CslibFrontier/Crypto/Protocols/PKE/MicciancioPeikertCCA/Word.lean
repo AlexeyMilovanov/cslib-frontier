@@ -1863,7 +1863,7 @@ private def defaultNonzeroTag {n : ℕ} {bits : List Bool} (hdeg : bits.length =
     have h0 := congrFun h ⟨0, hn⟩
     simp at h0⟩
 
-private noncomputable def liftWordOracleComp {n mbar w : ℕ} {α : Type}
+private noncomputable def liftFunctionOracleComp {n mbar w : ℕ} {α : Type}
     (prog : FunctionOracleComp Unit α) :
     ProbOracleComp (fun _ : {u : Fin n → ZMod 2 // u ≠ 0} × CtBody n mbar w => Option Bool) α :=
   ProbOracleComp.simulate
@@ -1895,16 +1895,16 @@ private noncomputable def typedSelTagAdv (n mbar w : ℕ → ℕ) (fCoeffs : ℕ
     | none => pure none
     | some pair =>
       (fun st1 => some (pair.1, st1)) <$>
-        liftWordOracleComp (n := n κ) (mbar := mbar κ) (w := w κ)
+        liftFunctionOracleComp (n := n κ) (mbar := mbar κ) (w := w κ)
           (A.phase1 κ pair.2 (serializePublicKey pk))
   phase2 st1 ct :=
     match st1 with
     | none => ProbOracleComp.sample (ProbComp.uniform Bool)
     | some pair =>
-      liftWordOracleComp (n := n κ) (mbar := mbar κ) (w := w κ)
+      liftFunctionOracleComp (n := n κ) (mbar := mbar κ) (w := w κ)
         (A.phase2 κ pair.2 (serializeCtBody ct))
 
-private theorem run_liftWordOracleComp {n mbar w : ℕ} {α : Type}
+private theorem run_liftFunctionOracleComp {n mbar w : ℕ} {α : Type}
     (prog : FunctionOracleComp Unit α)
     (O : {u : Fin n → ZMod 2 // u ≠ 0} × CtBody n mbar w → Option Bool)
     (f : Unit × List Bool → List Bool)
@@ -1916,7 +1916,7 @@ private theorem run_liftWordOracleComp {n mbar w : ℕ} {α : Type}
           (O (⟨decodeTag n qTag, decodeTag_ne_zero_of_isValidTagWord h.1⟩,
             decodeCtBody n mbar w qCt))
       else []) :
-    (liftWordOracleComp (n := n) (mbar := mbar) (w := w) prog).run (fun q => pure (O q)) =
+    (liftFunctionOracleComp (n := n) (mbar := mbar) (w := w) prog).run (fun q => pure (O q)) =
       Prod.fst <$> (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
           (fun req (s : Unit) => pure (f req, s))) prog).run () := by
@@ -1926,7 +1926,7 @@ private theorem run_liftWordOracleComp {n mbar w : ℕ} {α : Type}
       (·, ()) <$> prog.run (fun req => pure (f req)) :=
     ProbOracleComp.runState_lift prog (fun req => pure (f req)) ()
   rw [hlift]
-  simp only [Functor.map_map, id_map', liftWordOracleComp, ProbOracleComp.run_simulate]
+  simp only [Functor.map_map, id_map', liftFunctionOracleComp, ProbOracleComp.run_simulate]
   congr 1
   funext req
   rw [hf req]
@@ -1934,7 +1934,7 @@ private theorem run_liftWordOracleComp {n mbar w : ℕ} {α : Type}
   · simp [ProbOracleComp.run_map, ProbOracleComp.run_query]
   · rfl
 
-private theorem wordOracle_matches {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool} {κ : ℕ}
+private theorem functionOracle_matches {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool} {κ : ℕ}
     (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ)
     (hirr : Irreducible (polyOfBits (fCoeffs κ)))
     {tagWord : List Bool} (htag : isValidTagWord (n κ) tagWord = true)
@@ -1992,7 +1992,7 @@ private theorem wordOracle_matches {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ
         all_goals simp_all
       simp [hbad]
 
-private theorem eval_liftWordOracleComp_word {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
+private theorem eval_liftFunctionOracleComp_word {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
     {κ : ℕ} {α : Type} (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ)
     (hirr : Irreducible (polyOfBits (fCoeffs κ)))
     {tagWord : List Bool} (htag : isValidTagWord (n κ) tagWord = true)
@@ -2002,7 +2002,7 @@ private theorem eval_liftWordOracleComp_word {n mbar w η b1 : ℕ → ℕ} {fCo
       IsUnit (H0 + frdMatrix (w κ) (polyOfBits (fCoeffs κ)) u))
     (Rbool : _root_.Matrix (Fin (mbar κ)) (Fin (n κ) × Fin (w κ)) Bool)
     (pk : PublicKey (n κ) (mbar κ) (w κ)) (prog : FunctionOracleComp Unit α) :
-    ProbComp.eval ((liftWordOracleComp (n := n κ) (mbar := mbar κ) (w := w κ) prog).run
+    ProbComp.eval ((liftFunctionOracleComp (n := n κ) (mbar := mbar κ) (w := w κ) prog).run
         fun q => pure (if q.1 = ⟨decodeTag (n κ) tagWord, decodeTag_ne_zero_of_isValidTagWord htag⟩
           then none else mp12DecryptWith (wordParams n mbar w η b1 fCoeffs κ) H0
             (Rbool.map fun b => (b.toNat : ℤ)) pk q.1.val q.2)) =
@@ -2014,10 +2014,10 @@ private theorem eval_liftWordOracleComp_word {n mbar w η b1 : ℕ → ℕ} {fCo
                 (flLift (w κ) (fCoeffs κ)) h0Coeffs (serializeTrapdoorBool Rbool)
                 (serializePublicKey pk) (undelimit req.2) (dropDelimited req.2)), s)))
         prog).run ())).map Prod.fst := by
-  have hor := wordOracle_matches (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
+  have hor := functionOracle_matches (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
     (fCoeffs := fCoeffs) hw hdeg hirr htag h0Coeffs H0 hH0 hunit_ne
     (serializeTrapdoorBool Rbool) pk
-  have hrun := congrArg ProbComp.eval (run_liftWordOracleComp (n := n κ) (mbar := mbar κ)
+  have hrun := congrArg ProbComp.eval (run_liftFunctionOracleComp (n := n κ) (mbar := mbar κ)
     (w := w κ) prog
     (fun q => if q.1 = ⟨decodeTag (n κ) tagWord, decodeTag_ne_zero_of_isValidTagWord htag⟩
       then none else mp12DecryptWith (wordParams n mbar w η b1 fCoeffs κ) H0
@@ -2089,7 +2089,7 @@ private theorem eval_wordReduction_toBinary (n mbar w η b1 : ℕ → ℕ) (fCoe
         (Rbool.map fun b => (b.toNat : ℤ))
         (-frdMatrix (w κ) (polyOfBits (fCoeffs κ)) (decodeTag (n κ) commitOut.1)), M 0⟩
     rw [ProbOracleComp.run_map, ProbComp.eval_map, PMF.bind_map,
-      eval_liftWordOracleComp_word (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
+      eval_liftFunctionOracleComp_word (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
         (fCoeffs := fCoeffs) hw hdeg hirr htag _ _ hneg hunit_ne Rbool pk _,
       PMF.bind_map]
     dsimp only [redPhase1, Function.comp_def]
@@ -2106,9 +2106,9 @@ private theorem eval_wordReduction_toBinary (n mbar w η b1 : ℕ → ℕ) (fCoe
           (-((fun j => b j.succ) ᵥ* (Rbool.map fun b => (b.toNat : ℤ)).map Int.cast) +
             (Int.cast ∘ decodeDyadicBox (n κ) (w κ) (b1 κ) e1Raw : _ → ZMod (2 ^ w κ))),
         b 0 + LWE.encodeBit (w κ) μ⟩
-    change _ = ((liftWordOracleComp (n := n κ) (mbar := mbar κ) (w := w κ)
+    change _ = ((liftFunctionOracleComp (n := n κ) (mbar := mbar κ) (w := w κ)
         (A.phase2 κ st1.1 (serializeCtBody ct))).run _).eval.bind _
-    rw [eval_liftWordOracleComp_word (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
+    rw [eval_liftFunctionOracleComp_word (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
         (fCoeffs := fCoeffs) hw hdeg hirr htag _ _ hneg hunit_ne Rbool pk _,
       PMF.bind_map]
     dsimp only [redPhase2, Function.comp_def]
@@ -2144,7 +2144,8 @@ private theorem eval_wordSelTagGame_eq (n mbar w η b1 : ℕ → ℕ) (fCoeffs :
           (wordDecryptWithCore (n κ) (mbar κ) (w κ) (η κ) (2 ^ b1 κ) (flLift (w κ) (fCoeffs κ))
             (GaloisRingArith.zero (flLift (w κ) (fCoeffs κ))) (serializeTrapdoorBool Rbool)
             (serializePublicKey pk) (undelimit req.2) (dropDelimited req.2)), s) := rfl
-    have hp1 := eval_liftWordOracleComp_word (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
+    have hp1 := eval_liftFunctionOracleComp_word (n := n) (mbar := mbar) (w := w)
+      (η := η) (b1 := b1)
       (fCoeffs := fCoeffs) hw hdeg hirr htag (GaloisRingArith.zero (flLift (w κ) (fCoeffs κ))) 0
       (frdMatrixOfCols_zero hw hlen) hunit_ne Rbool pk
       (A.phase1 κ commitOut.2 (serializePublicKey pk))
@@ -2157,7 +2158,8 @@ private theorem eval_wordSelTagGame_eq (n mbar w η b1 : ℕ → ℕ) (fCoeffs :
       decodePublicKey_serializePublicKey, PMF.bind_map]
     dsimp only [Function.comp_def]
     peel_binds ct
-    have hp2 := eval_liftWordOracleComp_word (n := n) (mbar := mbar) (w := w) (η := η) (b1 := b1)
+    have hp2 := eval_liftFunctionOracleComp_word (n := n) (mbar := mbar) (w := w)
+      (η := η) (b1 := b1)
       (fCoeffs := fCoeffs) hw hdeg hirr htag (GaloisRingArith.zero (flLift (w κ) (fCoeffs κ))) 0
       (frdMatrixOfCols_zero hw hlen) hunit_ne Rbool pk
       (A.phase2 κ st1.1 (serializeCtBody ct))
