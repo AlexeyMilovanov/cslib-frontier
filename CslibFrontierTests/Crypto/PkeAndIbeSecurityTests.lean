@@ -1034,13 +1034,13 @@ private theorem zero_states_nonvacuity
     (B : Encryption.StageControlProfile) (hB : B.choose.states = 0)
     (adv : Encryption.Adversary) :
     ¬ ComputesInControlTimeOn input output b.tapes 0 t prog ∧
-      ¬ GoldwasserMicali.WithinQRControl n b Dqr ∧
+      ¬ WithinQRControl n b Dqr ∧
       ¬ Paillier.WithinDCRControl n b Ddcr ∧
       ¬ PrimeOrderGroupFamily.WithinDDHControl schnorrGroups n b Dddh ∧
       ¬ WithinCollisionControl encParam n b finder ∧
       ¬ Encryption.WithinStageControl encBool n B adv :=
   ⟨not_computesInControlTimeOn_zero_states,
-    fun h => by rw [GoldwasserMicali.WithinQRControl, WithinControlProfile, hb] at h
+    fun h => by rw [WithinQRControl, WithinControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
     fun h => by rw [Paillier.WithinDCRControl, WithinControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
@@ -1055,10 +1055,10 @@ private theorem zero_states_nonvacuity
 `factorToQR` and `Game.IndistinguishableWithin.not_of_lt`. -/
 private theorem qrControlWithin_not_indistinguishableWithin_half :
     ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
-      (∀ n, GoldwasserMicali.WithinQRControl n b
+      (∀ n, WithinQRControl n b
         (factorToQR fun _ _ => pure (d127.p, d127.q))) ∧
       ¬ Game.IndistinguishableWithin (qrRealGame fun _ => PMF.pure d127)
-        (qrIdealGame fun _ => PMF.pure d127) GoldwasserMicali.WithinQRControl
+        (qrIdealGame fun _ => PMF.pure d127) WithinQRControl
         (fun _ _ => 1 / 2) := by
   have hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun _ => (pure (d127.p, d127.q) : ProbComp (ℕ × ℕ))) :=
@@ -1077,6 +1077,15 @@ private theorem qrControlWithin_not_indistinguishableWithin_half :
   have hsucc : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
   rw [hsucc]
   norm_num
+
+private example :
+    ¬ QuadraticResiduosityHard fun _ => PMF.pure d127 :=
+  not_quadraticResiduosityHard_of_factoringOracle
+    (factorN := fun _ => (d127.p, d127.q))
+    (ComputableInPolyTime.const (d127.p, d127.q)) fun _ d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    exact ⟨d127.prime_p.one_lt, d127.prime_q.one_lt, rfl⟩
 
 
 end CslibFrontierTests.Crypto.ConcretePkeSuite

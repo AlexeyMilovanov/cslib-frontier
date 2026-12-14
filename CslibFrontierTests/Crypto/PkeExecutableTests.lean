@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Crypto.Computational.BGN
 import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 import CslibFrontier.Crypto.Computational.Benaloh
-import CslibFrontier.Crypto.Computational.CocksIBE.Security
+import CslibFrontier.Crypto.Computational.CocksIBE.Concrete
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 import CslibFrontier.Crypto.Protocols.CatalanoFioreVC
@@ -648,6 +648,127 @@ theorem crt_boundary_witness_21 :
     decide +kernel
   · rw [show (1 + (16 : ZMod 21) * 2) = (33 : ℕ) by norm_num, ZMod.isUnit_iff_coprime]
     decide
+
+section Concrete
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+private def d437 : ModulusDesc :=
+  ⟨19, 23, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private theorem d437_blum : IsBlumModulus d437.p d437.q :=
+  ⟨⟨d437.prime_p, by dsimp [d437]⟩, ⟨d437.prime_q, by dsimp [d437]⟩, d437.ne_pq⟩
+
+example : (9 : ℝ≥0) / 2 ^ 4 < 1 := by norm_num
+example : (15 : ℝ≥0) / 2 ^ 4 < 1 := by norm_num
+example : (dyadicSize 3 : ℝ≥0) * ((15 : ℝ≥0) / 2 ^ 6) < 1 := by
+  have h : dyadicSize 3 = 4 := by decide
+  rw [h]
+  norm_num
+
+example : ¬ Encryption.INDCPA (keyGen fun _ => pure d437) encrypt :=
+  not_indcpa_of_factoringOracle
+    (factorN := fun _ => (d437.q, d437.p))
+    (ComputableInPolyTime.const (d437.q, d437.p))
+    (fun _ d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d437_blum)
+    (fun _ d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact ⟨d437.prime_q.one_lt, d437.prime_p.one_lt, mul_comm _ _⟩)
+
+example : (7 : ℝ≥0) / 16 ≤
+    Encryption.advantage
+      (Encryption.game (keyGen fun _ => pure d437) encrypt (fixedModulusAdversary d437)) 5 := by
+  have h : (7 : ℝ≥0) / 16 = 1 - 18 / 2 ^ 5 := by
+    rw [← NNReal.coe_inj, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  have hle := advantage_factoringAdversary_ge (gen := fun _ => pure d437)
+    (factorN := fun _ => (d437.p, d437.q)) (n := 5)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d437_blum)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; dsimp [d437]; decide)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact ⟨d437.prime_p.one_lt, d437.prime_q.one_lt, rfl⟩)
+  simpa only [fixedModulusAdversary] using h.le.trans hle
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun A k => ProbComp.eval
+        (Encryption.game (keyGen fun _ => pure d437) encrypt A false k))
+      (fun A k => ProbComp.eval
+        (Encryption.game (keyGen fun _ => pure d437) encrypt A true k))
+      (fun _ (_ : Unit) A => Encryption.AdversaryOf.IsPPT encBool A)
+      (fun _ _ => (13 : ℝ≥0) / 32) := by
+  have hlt : (13 : ℝ≥0) / 32 < 1 - 18 / 2 ^ 5 := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  refine not_indcpaWithin_of_factoringOracle
+    (gen := fun _ => pure d437) (factorN := fun _ => (d437.p, d437.q))
+    (r := ()) (n := 5) (isPPT_fixedModulusAdversary d437)
+    (fun d hd => ?_) (fun d hd => ?_) (fun d hd => ?_) hlt <;>
+  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    first | exact d437_blum | (dsimp [d437]; decide)
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun A k => ProbComp.eval
+        (Encryption.gameOn (fun _ _ _ _ => true)
+          (keyGen fun _ => pure d437) encryptWord A false k))
+      (fun A k => ProbComp.eval
+        (Encryption.gameOn (fun _ _ _ _ => true)
+          (keyGen fun _ => pure d437) encryptWord A true k))
+      (fun _ (_ : Unit) A => Encryption.AdversaryOf.IsPPT encBits A)
+      (fun _ _ => (13 : ℝ≥0) / 32) := by
+  have hlt : (13 : ℝ≥0) / 32 < 1 - 18 / 2 ^ 5 := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  refine not_wordIndcpaWithin_of_factoringOracle
+    (gen := fun _ => pure d437) (factorN := fun _ => (d437.p, d437.q))
+    (r := ()) (n := 5)
+    (Encryption.isPPT_singleToWordAdversary (isPPT_fixedModulusAdversary d437))
+    (fun _ _ _ _ => rfl) (fun d hd => ?_) (fun d hd => ?_) (fun d hd => ?_) hlt <;>
+  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]
+    first | exact d437_blum | (dsimp [d437]; decide)
+
+private def d2021 : ModulusDesc :=
+  ⟨43, 47, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private theorem d2021_blum : IsBlumModulus d2021.p d2021.q :=
+  ⟨⟨d2021.prime_p, by dsimp [d2021]⟩, ⟨d2021.prime_q, by dsimp [d2021]⟩, d2021.ne_pq⟩
+
+example :
+    ((31 : ℝ≥0) / 128) ≤
+      Game.advantage
+        (qrRealGame (fun k => ProbComp.eval ((fun _ => pure d2021) k))
+          (qrDistinguisher (fixedModulusAdversary d2021)) 6)
+        (qrIdealGame (fun k => ProbComp.eval ((fun _ => pure d2021) k))
+          (qrDistinguisher (fixedModulusAdversary d2021)) 6) := by
+  have h : (31 : ℝ≥0) / 128 = (1 - 33 / 2 ^ 6) / 2 := by
+    have hsub : (33 : ℝ≥0) / 2 ^ 6 ≤ 1 := NNReal.coe_le_coe.mp (by norm_num)
+    rw [← NNReal.coe_inj, NNReal.coe_div, NNReal.coe_div, NNReal.coe_sub hsub, NNReal.coe_div]
+    norm_num
+  have hle := qr_advantage_ge_of_factoringOracle (gen := fun _ => pure d2021)
+    (factorN := fun _ => (d2021.p, d2021.q)) (n := 6)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact d2021_blum)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; dsimp [d2021]; decide)
+    (fun d hd => by
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+      rw [hd]; exact ⟨d2021.prime_p.one_lt, d2021.prime_q.one_lt, rfl⟩)
+  simpa only [fixedModulusAdversary] using h.le.trans hle
+
+end Concrete
 
 end CslibFrontierTests.Crypto.CocksIBE
 

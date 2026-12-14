@@ -263,6 +263,8 @@ private noncomputable def idealPublicKeyLaw (setup : ℕ → PMF ModulusDesc) (n
   let a ← PMF.uniformOfFintype (jacobiPosSet d.p d.q)
   pure (publicKey (d.p * d.q) a.val.val.val)
 
+/-- Rewrites the natural-number signed square `(if usePos then u^2 mod N else N - u^2 mod N)`
+into the `ZMod (d.p * d.q)` unit representation `if usePos then u ^ 2 else -(u ^ 2)`. -/
 private theorem signedSq_nat_eq (d : ModulusDesc) (usePos : Bool) (u : (ZMod (d.p * d.q))ˣ) :
     (let N := d.p * d.q
      let sq := u.val.val * u.val.val % N
@@ -348,7 +350,8 @@ from `ct` using `usePos` and return `true` iff `jacobiSym ((c + 2 * r) % N : ℤ
 @[expose] def decryptWord (sk ct : List Bool) : List Bool :=
   Encryption.bitwiseDecrypt decrypt sk ct
 
-private theorem computableInPolyTime_encryptBitNat {α : Type} {input : α ↪ List Bool}
+/-- `encryptBitNat` is computable in polynomial time. -/
+theorem computableInPolyTime_encryptBitNat {α : Type} {input : α ↪ List Bool}
     {N a t : α → ℕ}
     (hN : ComputableInPolyTime N input encNat)
     (ha : ComputableInPolyTime a input encNat)
@@ -491,6 +494,35 @@ private theorem unit_eq_neg_of_not_isUnit_one_add_mul_inv {p : ℕ} (hp : p.Prim
     zero_mul, add_eq_zero_iff_eq_neg'] at hmul
   exact neg_eq_iff_eq_neg.mp hmul.symm
 
+/-- If `1 + r * t⁻¹` fails to be a unit modulo `d.p * d.q`, then one Chinese remainder
+component of `t` matches `-r` modulo `d.p` or `d.q`. -/
+theorem crt_not_isUnit_one_add_mul_inv (d : ModulusDesc) (r : ZMod (d.p * d.q))
+    (t : (ZMod (d.p * d.q))ˣ) (hnu : ¬ IsUnit (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ))) :
+    let hcop := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+    ((ZMod.unitsChineseRemainder hcop t).1 : ZMod d.p) =
+        -(ZMod.chineseRemainder hcop r).1 ∨
+      ((ZMod.unitsChineseRemainder hcop t).2 : ZMod d.q) =
+        -(ZMod.chineseRemainder hcop r).2 := by
+  intro hcop
+  let hc := ZMod.chineseRemainder hcop
+  let e := ZMod.unitsChineseRemainder hcop
+  have hnu' : ¬ IsUnit (hc (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ))) := fun h => hnu <| by
+    have h' : IsUnit (hc.symm (hc (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ)))) :=
+      h.map hc.symm.toRingHom
+    rwa [hc.symm_apply_apply] at h'
+  rw [map_add, map_one, map_mul, Prod.isUnit_iff, not_and_or] at hnu'
+  rcases hnu' with hnp | hnq
+  · left
+    rw [Prod.fst_add, Prod.fst_one, Prod.fst_mul,
+      (ZMod.coe_unitsChineseRemainder_fst hcop t⁻¹).symm,
+      show (e t⁻¹).1 = (e t).1⁻¹ from congrArg Prod.fst (map_inv e t)] at hnp
+    exact unit_eq_neg_of_not_isUnit_one_add_mul_inv d.prime_p (hc r).1 (e t).1 hnp
+  · right
+    rw [Prod.snd_add, Prod.snd_one, Prod.snd_mul,
+      (ZMod.coe_unitsChineseRemainder_snd hcop t⁻¹).symm,
+      show (e t⁻¹).2 = (e t).2⁻¹ from congrArg Prod.snd (map_inv e t)] at hnq
+    exact unit_eq_neg_of_not_isUnit_one_add_mul_inv d.prime_q (hc r).2 (e t).2 hnq
+
 /-- At most `(d.p - 1) + (d.q - 1)` units `t : (ZMod (d.p * d.q))ˣ` violate the Cocks decryption
 unit guard `IsUnit (1 + r * t⁻¹)`. -/
 theorem card_nonunit_one_add_mul_inv_le (d : ModulusDesc) (r : ZMod (d.p * d.q)) :
@@ -509,24 +541,8 @@ theorem card_nonunit_one_add_mul_inv_le (d : ModulusDesc) (r : ZMod (d.p * d.q))
         ¬ IsUnit (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ))) ⊆ badP ∪ badQ := by
     intro uv huv
     obtain ⟨t, ht, rfl⟩ := Finset.mem_image.mp huv
-    have hnu : ¬ IsUnit (hc (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ))) := fun h =>
-      (Finset.mem_filter.mp ht).2 <| by
-        have h' : IsUnit (hc.symm (hc (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ)))) :=
-          h.map hc.symm.toRingHom
-        rwa [hc.symm_apply_apply] at h'
-    rw [map_add, map_one, map_mul, Prod.isUnit_iff, not_and_or] at hnu
-    simp only [Finset.mem_union, badP, badQ, Finset.mem_filter, Finset.mem_univ, true_and]
-    rcases hnu with hnp | hnq
-    · left
-      rw [Prod.fst_add, Prod.fst_one, Prod.fst_mul,
-        (ZMod.coe_unitsChineseRemainder_fst hcop t⁻¹).symm,
-        show (e t⁻¹).1 = (e t).1⁻¹ from congrArg Prod.fst (map_inv e t)] at hnp
-      exact unit_eq_neg_of_not_isUnit_one_add_mul_inv d.prime_p (hc r).1 (e t).1 hnp
-    · right
-      rw [Prod.snd_add, Prod.snd_one, Prod.snd_mul,
-        (ZMod.coe_unitsChineseRemainder_snd hcop t⁻¹).symm,
-        show (e t⁻¹).2 = (e t).2⁻¹ from congrArg Prod.snd (map_inv e t)] at hnq
-      exact unit_eq_neg_of_not_isUnit_one_add_mul_inv d.prime_q (hc r).2 (e t).2 hnq
+    simpa only [Finset.mem_union, badP, badQ, Finset.mem_filter, Finset.mem_univ, true_and] using
+      crt_not_isUnit_one_add_mul_inv d r t (Finset.mem_filter.mp ht).2
   have hbadP : badP.card ≤ d.q - 1 := by
     have hinj : Set.InjOn (Prod.snd : (ZMod d.p)ˣ × (ZMod d.q)ˣ → (ZMod d.q)ˣ) badP :=
       fun _ hx _ hy heq => Prod.ext
@@ -569,6 +585,40 @@ private theorem bad_jacobi_fraction_le (d : ModulusDesc) (n : ℕ) (m : Bool)
       (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))]
   exact_mod_cast hnat
 
+/-- Bound decryption failure of `idealEncryptPair d a m` under `secretKey (d.p * d.q) usePos
+r.val` whenever `r ^ 2 = if usePos then a else -a` by the uniform bad-mask measure where
+`¬ IsUnit (1 + r * t⁻¹)`. -/
+theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le_of_bad_le (d : ModulusDesc)
+    (usePos : Bool) {a r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then a else -a)
+    (m : Bool) {B : ℝ≥0∞}
+    (hbad : (PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).toOuterMeasure
+      {t | ¬ IsUnit (1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ))} ≤ B) :
+    ((idealEncryptPair d a m).map fun p =>
+      encProd encNat encNat (p.1.val, p.2.val)).toOuterMeasure
+        {ct | decrypt (secretKey (d.p * d.q) usePos r.val) ct ≠ m} ≤ B := by
+  classical
+  let bad : Set (jacobiSignSet d.p d.q m) :=
+    {t | ¬ IsUnit (1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ))}
+  have hrew : ((idealEncryptPair d a m).map fun p =>
+      encProd encNat encNat (p.1.val, p.2.val)) =
+      (PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).bind fun t =>
+        (PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun s =>
+          encProd encNat encNat (if usePos then ((encryptBit a t.val).val,
+            (encryptBit (-a) s.val).val) else ((encryptBit a s.val).val,
+            (encryptBit (-a) t.val).val)) := by
+    simp only [idealEncryptPair, idealEncryptBit, pmf_norm]
+    cases usePos
+    · pmf_swap
+    · rfl
+  rw [hrew]
+  refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ bad _ 0 fun t _ ht => ?_).trans
+    ((add_zero _).trans_le hbad)
+  rw [nonpos_iff_eq_zero]
+  refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun ct hct hmem => ?_
+  rw [PMF.mem_support_map_iff] at hct
+  obtain ⟨s, _, rfl⟩ := hct
+  cases usePos <;> exact hmem (decrypt_branch_of_unit d _ hr m t.property (not_not.mp ht) _)
+
 private theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le (d : ModulusDesc) (usePos : Bool)
     {a r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then a else -a) (m : Bool) (n : ℕ)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
@@ -581,34 +631,13 @@ private theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le (d : ModulusDesc) 
   · refine (Probability.PMF.toOuterMeasure_le_one _ _).trans ?_
     rw [← ENNReal.coe_one, ENNReal.coe_le_coe, one_le_div (by positivity)]
     exact (pow_le_pow_right₀ (by norm_num) hn).trans (by norm_num)
-  · let bad : Set (jacobiSignSet d.p d.q m) :=
-      {t | ¬ IsUnit (1 + r * (t.val⁻¹ : (ZMod (d.p * d.q))ˣ))}
-    have hrew : ((idealEncryptPair d a m).map fun p =>
-        encProd encNat encNat (p.1.val, p.2.val)) =
-        (PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).bind fun t =>
-          (PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun s =>
-            encProd encNat encNat (if usePos then ((encryptBit a t.val).val,
-              (encryptBit (-a) s.val).val) else ((encryptBit a s.val).val,
-              (encryptBit (-a) t.val).val)) := by
-      simp only [idealEncryptPair, idealEncryptBit, pmf_norm]
-      cases usePos
-      · pmf_swap
-      · rfl
-    have hbad : (PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).toOuterMeasure bad ≤
-        (((d.p - 1) + (d.q - 1) : ℕ) : ℝ≥0∞) / ((jacobiSignSet d.p d.q m).card : ℝ≥0∞) := by
-      rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_coe, div_eq_mul_inv]
-      gcongr
-      exact (Finset.card_le_card_of_injOn Subtype.val
-        (fun t ht => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ht).2⟩)
-        Subtype.val_injective.injOn).trans (card_nonunit_one_add_mul_inv_le d r)
-    rw [hrew]
-    refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ bad _ 0 fun t _ ht => ?_).trans
-      ((add_zero _).trans_le (hbad.trans (bad_jacobi_fraction_le d n m (by omega) hsize)))
-    rw [nonpos_iff_eq_zero]
-    refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun ct hct hmem => ?_
-    rw [PMF.mem_support_map_iff] at hct
-    obtain ⟨s, _, rfl⟩ := hct
-    cases usePos <;> exact hmem (decrypt_branch_of_unit d _ hr m t.property (not_not.mp ht) _)
+  · refine toOuterMeasure_decrypt_idealEncryptPair_ne_le_of_bad_le d usePos hr m ?_
+    refine le_trans ?_ (bad_jacobi_fraction_le d n m (by omega) hsize)
+    rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_coe, div_eq_mul_inv]
+    gcongr
+    exact (Finset.card_le_card_of_injOn Subtype.val
+      (fun t ht => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ht).2⟩)
+      Subtype.val_injective.injOn).trans (card_nonunit_one_add_mul_inv_le d r)
 
 /-- Probabilistic Cocks 1-bit encryption fails decryption with probability at most `9 / 2 ^ n`
 when `n ≤ d.p.size ∧ n ≤ d.q.size` and `r ^ 2 = if usePos then a else -a`. -/
@@ -627,14 +656,17 @@ theorem toOuterMeasure_decrypt_encrypt_ne_le (d : ModulusDesc) (usePos : Bool)
     rw [← ENNReal.coe_add]; congr 1; ring
   exact hclose.trans ((add_le_add hideal le_rfl).trans_eq hadd)
 
-/-- Over any key pair `(pk, sk)` in the support of `keyGen gen n` arising from `n`-bit moduli,
-`encrypt n pk m` fails decryption under `sk` with probability at most `9 / 2 ^ n`. -/
-theorem toOuterMeasure_decrypt_encrypt_keyGen_ne_le {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
-    (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support)
-    (m : Bool) :
-    (ProbComp.eval (encrypt n keys.1 m)).toOuterMeasure {ct | decrypt keys.2 ct ≠ m} ≤
-      ((9 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+/-- Decompose any key pair in `(ProbComp.eval (keyGen gen n)).support` into a modulus descriptor
+`d` in the support of `gen n`, a sign bit `usePos`, and units `rUnit, aUnit` satisfying
+`aUnit = if usePos then rUnit ^ 2 else -(rUnit ^ 2)` and
+`(rUnit : ZMod (d.p * d.q)) ^ 2 = if usePos then (aUnit : ZMod (d.p * d.q)) else -aUnit`. -/
+theorem exists_keyGen_support {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
+    {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support) :
+    ∃ d ∈ (ProbComp.eval (gen n)).support, ∃ (usePos : Bool) (rUnit aUnit : (ZMod (d.p * d.q))ˣ),
+      aUnit = (if usePos then rUnit ^ 2 else -(rUnit ^ 2)) ∧
+      ((rUnit : ZMod (d.p * d.q)) ^ 2 =
+        if usePos then (aUnit : ZMod (d.p * d.q)) else -aUnit) ∧
+      keys = (publicKey (d.p * d.q) aUnit.val.val, secretKey (d.p * d.q) usePos rUnit.val.val) := by
   supp_cases hkeys [keyGen] with ⟨d, hd, usePos, rRaw, hrRaw, rfl⟩
   have hposN : 0 < d.p * d.q := Nat.pos_of_ne_zero (NeZero.ne (d.p * d.q))
   have hrLt : rRaw < d.p * d.q := by
@@ -659,9 +691,20 @@ theorem toOuterMeasure_decrypt_encrypt_keyGen_ne_le {gen : ℕ → ProbComp Modu
   have hrSq : (rUnit : ZMod (d.p * d.q)) ^ 2 =
       if usePos then (aUnit : ZMod (d.p * d.q)) else -aUnit := by
     cases usePos <;> simp [aUnit]
-  dsimp only
+  refine ⟨d, hd, usePos, rUnit, aUnit, rfl, hrSq, ?_⟩
   rw [← haVal, ← hrVal]
-  exact toOuterMeasure_decrypt_encrypt_ne_le d usePos hrSq m n (hsize d hd)
+
+/-- Over any key pair `(pk, sk)` in the support of `keyGen gen n` arising from `n`-bit moduli,
+`encrypt n pk m` fails decryption under `sk` with probability at most `9 / 2 ^ n`. -/
+theorem toOuterMeasure_decrypt_encrypt_keyGen_ne_le {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
+    (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support)
+    (m : Bool) :
+    (ProbComp.eval (encrypt n keys.1 m)).toOuterMeasure {ct | decrypt keys.2 ct ≠ m} ≤
+      ((9 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  obtain ⟨d, hd, usePos, rUnit, aUnit, -, hrSq, rfl⟩ := exists_keyGen_support hkeys
+  dsimp only
+  exact toOuterMeasure_decrypt_encrypt_ne_le d usePos (r := rUnit.val) hrSq m n (hsize d hd)
 
 /-- Extracted-key decryption error bound: for any `n`-bit Blum modulus `d` and any residue
 `a ∈ jacobiPosSet d.p d.q`, encrypting under `publicKey (d.p * d.q) a.val.val` and decrypting with
@@ -742,6 +785,26 @@ noncomputable def qrDistinguisher (adversary : Encryption.Adversary)
 theorem isPPTOn_qrDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool (fun input => qrDistinguisher adversary input.1 input.2) := by
   realize_ppt [qrDistinguisher, qrChallenge, publicKey]
+
+/-- Unfolded `ProbComp.eval` form of `qrDistinguisher` exposing the `usePos` coin flip and the
+two-stage reduction body without exposing the internal helper `qrChallenge`. -/
+theorem eval_qrDistinguisher (adversary : Encryption.Adversary) (n N y : ℕ) :
+    ProbComp.eval (qrDistinguisher adversary n (N, y)) =
+      ProbComp.eval do
+        let usePos ← ProbComp.uniform Bool
+        let negY := (N - y % N) % N
+        let a := if usePos then y else negY
+        let choice ← adversary.choose n (publicKey N a)
+        let bit ← ProbComp.uniform Bool
+        let m := if bit then choice.msg₁ else choice.msg₀
+        let t₁ ← sampleJacobiSign m n N
+        let t₂ ← sampleJacobiSign false n N
+        let cY := encryptBitNat N y (unitOrOne N t₁)
+        let cNegY := encryptBitNat N negY (unitOrOne N t₂)
+        let ct := encProd encNat encNat (if usePos then (cY, cNegY) else (cNegY, cY))
+        let guess ← adversary.guess n choice.state ct
+        return guess ^^ bit := by
+  simp only [qrDistinguisher, qrChallenge, ProbComp.eval_bind, bind_assoc]
 
 private noncomputable def qrMixBody (adversary : Encryption.Adversary) (n : ℕ)
     (d : ModulusDesc) (y : (ZMod (d.p * d.q))ˣ) (bit : Bool) : Game := do

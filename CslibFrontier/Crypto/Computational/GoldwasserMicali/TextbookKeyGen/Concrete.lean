@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
+public import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Concrete
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
@@ -37,8 +38,9 @@ Concrete error-bound and attack counterparts to
   of the QR condition in [KatzLindell2020], Theorem 15.29, pp. 554–556, for bitwise encryption).
 
 Both statistical/structural attacks and finite-control concrete QR-to-IND-CPA transfers are included
-over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), recovering uniform
-strict-PPT asymptotic `QuadraticResiduosityHard` and `Encryption.INDCPA` when QR control bounds are
+over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), building on the shared
+`WithinQRControl` interface in `CslibFrontier.Crypto.Computational.QuadraticResiduosity.Concrete`
+and recovering uniform strict-PPT asymptotic `Encryption.INDCPA` when QR control bounds are
 negligible; factor-2 bounded-word transfer wrappers over `advantage_textbookWordGame_le_qr` are not
 included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` single-bit variant).
 
@@ -54,8 +56,6 @@ included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` 
   decryption breaks.
 * `Cslib.Crypto.GoldwasserMicali.wordJacobiAttackAdversary`: uniform strict-PPT multi-bit Jacobi
   IND-CPA adversary.
-* `Cslib.Crypto.GoldwasserMicali.WithinQRControl`: finite-control resource predicate
-  (`ControlTime.WithinControlProfile`) for QR distinguishers.
 
 ## Main results
 
@@ -73,8 +73,7 @@ included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` 
   `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_textbookGoldwasserMicali`,
   `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_upTo_textbookGoldwasserMicali`: finite-control
   concrete QR-to-IND-CPA transfers under `ControlProfile` and scalar `StageControlBudget`.
-* `Cslib.Crypto.GoldwasserMicali.quadraticResiduosityHard_of_controlWithin`,
-  `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin`: asymptotic
+* `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin`: asymptotic
   uniform strict-PPT recovery from negligible finite-control QR bounds.
 
 ## References
@@ -293,13 +292,6 @@ theorem advantage_wordJacobiAttackAdversary_eq_one (maxLen : ℕ → ℕ) (d : M
 
 /-! ### Finite-control concrete IND-CPA transfers -/
 
-/-- A quadratic-residuosity distinguisher runs within the finite-control profile `B`
-(`B.tapes`, `B.states`, `B.profile`) on encoded inputs `encQRInput (n, N, y)`. -/
-abbrev WithinQRControl (n : ℕ) (B : Probability.ControlTime.ControlProfile)
-    (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) : Prop :=
-  Probability.ControlTime.WithinControlProfile encQRInput encBool n B fun x =>
-    distinguisher x.1 x.2
-
 section ConcreteTiming
 
 open Turing.MultiTapeTM Probability Encryption
@@ -400,20 +392,6 @@ theorem indcpaControlWithin_upTo_textbookGoldwasserMicali {gen : ℕ → ProbCom
   exact add_le_add (mul_le_mul_of_nonneg_left (hQR n _ _
     (Encryption.withinControlProfileUpTo_of_twoStageWrapperControl
       (fun B' hB' => htime n adversary B' hB') hA)) zero_le) le_rfl
-
-/-- Recover uniform strict-PPT `QuadraticResiduosityHard` from finite-control concrete
-`WithinQRControl` bounds that are negligible for every polynomially bounded step profile
-(`#11120`). -/
-theorem quadraticResiduosityHard_of_controlWithin {setup : ℕ → PMF ModulusDesc}
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hQR : Game.IndistinguishableWithin (qrRealGame setup) (qrIdealGame setup)
-      WithinQRControl ε)
-    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    QuadraticResiduosityHard setup := by
-  intro D hD
-  obtain ⟨b, hb, hw⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg b hb) fun n => hQR n b D (hw n)
 
 /-- Recover asymptotic `Encryption.INDCPA` for textbook Goldwasser–Micali encryption directly
 from finite-control concrete QR security `hQR` (`indcpaControlWithin_textbookGoldwasserMicali`)
