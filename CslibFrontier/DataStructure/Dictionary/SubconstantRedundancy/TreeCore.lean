@@ -49,6 +49,9 @@ printed pp. 26–29 and 34–35).
 * `TreeSchedule.TreeState.card_nodeWait_dom_eq`, `TreeSchedule.TreeState.card_root_dom_add_eq`,
   `TreeSchedule.TreeState.rootKeyCount_le_rootValPoolCap`: exact waiting-list and root-pool
   capacity conservation laws.
+* `TreeSchedule.TreeState.WellFormedPadded.exists_active_of_waitLookup_some`,
+  `TreeSchedule.TreeState.WellFormedPadded.exists_active_of_nodeQuery_some`: active-key
+  inversion lemmas for waiting-list and node-query hits.
 
 ## References
 
@@ -1062,6 +1065,32 @@ theorem card_nodeWait_dom_eq
   have := ValidStoreLvl.card_filter_lt_add_nLow (ValidStoreLvl.of_wellFormedPadded hwf) h2 hℓ u
   omega
 
+/-- Invert a waiting-list hit `(st.nodeWait m h2 hm u).lookup k = some prev` on a
+`WellFormedPadded` state into an active key `y` stored below level `m` with `d y = some v`,
+level-`m` ID `k`, and parent-level ID `prev`. -/
+theorem WellFormedPadded.exists_active_of_waitLookup_some
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    {m : ℕ} (h2 : 2 ≤ m) (hm : m ≤ P.depth) (u : Fin (P.numNodes m))
+    {k : Fin (2 ^ P.idBits m)} {prev : Fin (2 ^ P.idBits (m - 1))}
+    (hlk : (st.nodeWait m h2 hm u).lookup k = some prev) :
+    ∃ (y : Fin P.paddedUniv) (v : Fin P.valBound),
+      y ∈ st.seeds.activeAt (P.paddedDom d) m hm u ∧ d y = some v ∧ storeLvl y < m ∧
+      st.seeds.idAt m (by omega) hm y = k ∧
+      st.seeds.idAt (m - 1) (by omega) (by omega) y = prev := by
+  have hk_dom : k ∈ (st.nodeWait m h2 hm u).dom := by
+    rw [WaitingList.mem_dom_iff]
+    exact List.mem_map.mpr ⟨(k, prev),
+      ((st.nodeWait m h2 hm u).lookup_eq_some_iff k prev).mp hlk, rfl⟩
+  obtain ⟨y, hy_filt, hy_id⟩ := mem_image.mp (hwf.wait_dom_eq m h2 hm u ▸ hk_dom)
+  obtain ⟨hy_act, hsly⟩ := mem_filter.mp hy_filt
+  obtain ⟨v, hdy⟩ := Option.isSome_iff_exists.mp
+    ((P.mem_paddedDom_iff d y).mp (SeedAssignment.mem_activeAt_iff.mp hy_act).1)
+  have hy_prev := Option.some.inj
+    ((hwf.wait_lookup_eq m h2 hm u y hy_act hsly).symm.trans (hy_id ▸ hlk))
+  exact ⟨y, v, hy_act, hdy, hsly, hy_id, hy_prev⟩
+
 /-- Decode the popped entry of a nonempty waiting list at `(ℓ, u)` (`2 ≤ ℓ ≤ depth`) on a
 `WellFormedPadded` state. -/
 theorem WellFormedPadded.nodeWait_pop_spec
@@ -1074,15 +1103,8 @@ theorem WellFormedPadded.nodeWait_pop_spec
       ∃ (y : Fin P.paddedUniv) (vy : Fin P.valBound),
         y ∈ st.seeds.activeAt (P.paddedDom d) ℓ hℓ u ∧ d y = some vy ∧ storeLvl y < ℓ ∧
         st.seeds.idAt ℓ (by omega) hℓ y = k_pop ∧
-        st.seeds.idAt (ℓ - 1) (by omega) (by omega) y = prev_pop := by
-  obtain ⟨y, hy_filt, hy_id⟩ := mem_image.mp
-    (hwf.wait_dom_eq ℓ h2 hℓ u ▸ (st.nodeWait ℓ h2 hℓ u).pop_fst_mem_dom hne)
-  obtain ⟨hy_act, hsly⟩ := mem_filter.mp hy_filt
-  obtain ⟨vy, hdy⟩ := Option.isSome_iff_exists.mp
-    ((P.mem_paddedDom_iff d y).mp (SeedAssignment.mem_activeAt_iff.mp hy_act).1)
-  have hy_prev := hwf.wait_lookup_eq ℓ h2 hℓ u y hy_act hsly
-  rw [hy_id, (st.nodeWait ℓ h2 hℓ u).lookup_pop_fst hne, Option.some.injEq] at hy_prev
-  exact ⟨y, vy, hy_act, hdy, hsly, hy_id, hy_prev.symm⟩
+        st.seeds.idAt (ℓ - 1) (by omega) (by omega) y = prev_pop :=
+  hwf.exists_active_of_waitLookup_some h2 hℓ u ((st.nodeWait ℓ h2 hℓ u).lookup_pop_fst hne)
 
 /-- Decode a waiting-list hit for an active key `z` at `(ℓ, u)` into `storeLvl z < ℓ` and its
 parent-level ID. -/
@@ -1121,6 +1143,31 @@ theorem WellFormedPadded.nodeWait_dom_nonempty
     (hload : P.nLow ℓ < (st.seeds.activeAt (P.paddedDom d) ℓ hℓ u).card) :
     (st.nodeWait ℓ h2 hℓ u).dom.Nonempty :=
   card_pos.mp (by rw [card_nodeWait_dom_eq hwf h2 hℓ u]; omega)
+
+/-- Invert a node query hit `st.nodeQuery scheme m h1 hm u k = some (q, v)` on a
+`WellFormedPadded` state into an active key `y` stored at level `m` with `d y = some v`,
+`idAt m y = k`, and `quotAt m y = q`. -/
+theorem WellFormedPadded.exists_active_of_nodeQuery_some
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    {m : ℕ} (h1 : 1 ≤ m) (hm : m ≤ P.depth) (u : Fin (P.numNodes m))
+    {k : Fin (2 ^ P.idBits m)} {q : Fin (P.quotUniv m)} {v : Fin P.valBound}
+    (hq : st.nodeQuery scheme m h1 hm u k = some (q, v)) :
+    ∃ y ∈ st.seeds.activeAt (P.paddedDom d) m hm u,
+      d y = some v ∧ storeLvl y = m ∧
+      st.seeds.idAt m h1 hm y = k ∧
+      st.seeds.quotAt m h1 hm y = q := by
+  have hk_mem : k ∈ st.nodeDom m h1 hm u := by
+    by_contra hnot
+    exact nomatch hq.symm.trans (st.nodeQuery_eq_none_of_notMem scheme h1 hm u hnot)
+  obtain ⟨y, hy_f, hy_id⟩ := mem_image.mp (hwf.dom_eq m h1 hm u ▸ hk_mem)
+  obtain ⟨hy_act, hy_sl⟩ := mem_filter.mp hy_f
+  obtain ⟨hy_in, hy_u⟩ := SeedAssignment.mem_activeAt_iff.mp hy_act
+  obtain ⟨vy, hdy⟩ := Option.isSome_iff_exists.mp ((P.mem_paddedDom_iff d y).mp hy_in)
+  obtain ⟨hq_eq, hv_eq⟩ := Prod.mk.inj <| Option.some.inj <|
+    hq.symm.trans (hy_id ▸ hwf.query_eq_of_storeLvl m h1 hm u y vy hdy hy_u hy_sl)
+  exact ⟨y, hy_act, hv_eq ▸ hdy, hy_sl, hy_id, hq_eq.symm⟩
 
 /-- Exact root storage-table cardinality identity at any root `u₁` (`ℓ = 1`):
 `#(roots u₁).table.tableMeta.dom + B_1 * nLow 2 = #(activeAt 1 u₁)`. -/

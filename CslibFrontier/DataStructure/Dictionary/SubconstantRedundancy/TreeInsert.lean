@@ -73,22 +73,6 @@ namespace TreeSchedule.TreeState
 
 variable {P : TreeSchedule}
 
-private theorem normalInsertFresh_activeAt (st : P.TreeState) {d : P.PaddedDict}
-    (x : Fin P.paddedUniv) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) :
-    st.seeds.activeAt (Insert.insert x (P.paddedDom d)) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) =
-      Insert.insert x (st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x)) := by
-  ext y
-  simp only [SeedAssignment.mem_activeAt_iff, mem_insert]
-  constructor
-  · rintro ⟨rfl | hy, hny⟩
-    · left
-      rfl
-    · right
-      exact ⟨hy, hny⟩
-  · rintro (rfl | ⟨hy, hny⟩)
-    · exact ⟨Or.inl rfl, rfl⟩
-    · exact ⟨Or.inr hy, hny⟩
-
 private theorem normalInsertFresh_notMem_activeAt (st : P.TreeState) {d : P.PaddedDict}
     {x : Fin P.paddedUniv} (hx_fresh : x ∉ P.paddedDom d) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) :
     x ∉ st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) :=
@@ -105,7 +89,7 @@ private theorem normalInsertFresh_root_cap
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
   have hsum1 := card_root_dom_add_eq hwf (st.seeds.nodeAt 1 h1d x)
   have hhi1 := (st.seeds.load_bounds_of_allGoodSeeds hgood' h1d (st.seeds.nodeAt 1 h1d x)).2
-  rw [normalInsertFresh_activeAt st x 1 h1d,
+  rw [st.seeds.activeAt_insert (P.paddedDom d) x h1d (st.seeds.nodeAt 1 h1d x), ite_eq_left rfl,
     card_insert_of_notMem (normalInsertFresh_notMem_activeAt st hx_fresh 1 h1d)] at hhi1
   have hcap1 : P.tableCap 1 = P.nHigh 1 - P.branchFactor 1 * P.nLow 2 := by
     dsimp only [tableCap]
@@ -128,7 +112,8 @@ private theorem normalInsertFresh_root_notMem
   obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
   have hy_act := (mem_filter.mp hy_filt).1
   have hinj := st.seeds.injOn_idAt_activeAt hgood' le_rfl h1d (st.seeds.nodeAt 1 h1d x)
-  rw [normalInsertFresh_activeAt st x 1 h1d] at hinj
+  rw [st.seeds.activeAt_insert (P.paddedDom d) x h1d (st.seeds.nodeAt 1 h1d x),
+    ite_eq_left rfl] at hinj
   have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
   exact normalInsertFresh_notMem_activeAt st hx_fresh 1 h1d (hyx ▸ hy_act)
 
@@ -143,7 +128,7 @@ private theorem normalInsertFresh_wait_cap
   rw [← WaitingList.card_dom, card_nodeWait_dom_eq hwf h2 hℓ]
   have hlo := (st.seeds.load_bounds_of_allGoodSeeds hwf.goodSeeds hℓ (st.seeds.nodeAt ℓ hℓ x)).1
   have hhi := (st.seeds.load_bounds_of_allGoodSeeds hgood' hℓ (st.seeds.nodeAt ℓ hℓ x)).2
-  rw [normalInsertFresh_activeAt st x ℓ hℓ,
+  rw [st.seeds.activeAt_insert (P.paddedDom d) x hℓ (st.seeds.nodeAt ℓ hℓ x), ite_eq_left rfl,
     card_insert_of_notMem (normalInsertFresh_notMem_activeAt st hx_fresh ℓ hℓ)] at hhi
   have hdiff := P.nHigh_sub_nLow (by omega : 1 ≤ ℓ) hℓ
   omega
@@ -162,7 +147,8 @@ private theorem normalInsertFresh_wait_notMem
   obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
   have hy_act := (mem_filter.mp hy_filt).1
   have hinj := st.seeds.injOn_idAt_activeAt hgood' (by omega) hℓ (st.seeds.nodeAt ℓ hℓ x)
-  rw [normalInsertFresh_activeAt st x ℓ hℓ] at hinj
+  rw [st.seeds.activeAt_insert (P.paddedDom d) x hℓ (st.seeds.nodeAt ℓ hℓ x),
+    ite_eq_left rfl] at hinj
   have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
   exact normalInsertFresh_notMem_activeAt st hx_fresh ℓ hℓ (hyx ▸ hy_act)
 

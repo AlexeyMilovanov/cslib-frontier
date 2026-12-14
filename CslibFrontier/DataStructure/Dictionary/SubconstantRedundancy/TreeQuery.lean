@@ -95,15 +95,10 @@ theorem nodeQuery_match_iff
       exact nomatch hq.symm.trans (hwf.query_eq_of_storeLvl ℓ h1 hℓ _ x vx hvx rfl hsl)
     · rfl
   · simp only
-    have hid_mem : st.seeds.idAt ℓ h1 hℓ x ∈ st.nodeDom ℓ h1 hℓ (st.seeds.nodeAt ℓ hℓ x) :=
-      by_contra fun hnot =>
-        nomatch hq.symm.trans (st.nodeQuery_eq_none_of_notMem scheme h1 hℓ _ hnot)
-    obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp (hwf.dom_eq ℓ h1 hℓ _ ▸ hid_mem)
-    obtain ⟨hy_act, hsl_y⟩ := mem_filter.mp hy_filt
-    obtain ⟨hy_dom, hny⟩ := SeedAssignment.mem_activeAt_iff.mp hy_act
-    obtain ⟨vy, hvy⟩ := Option.isSome_iff_exists.mp ((P.mem_paddedDom_iff d y).mp hy_dom)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj <| Option.some.inj <|
-      hq.symm.trans (hid_eq ▸ hwf.query_eq_of_storeLvl ℓ h1 hℓ _ y vy hvy hny hsl_y)
+    obtain ⟨y, hy_act, hvy, hsl_y, hid_eq, hq_y⟩ := hwf.exists_active_of_nodeQuery_some h1 hℓ _ hq
+    have hny : st.seeds.nodeAt ℓ hℓ y = st.seeds.nodeAt ℓ hℓ x :=
+      (SeedAssignment.mem_activeAt_iff.mp hy_act).2
+    rw [← hq_y]
     by_cases hqx : st.seeds.quotAt ℓ h1 hℓ y == st.seeds.quotAt ℓ h1 hℓ x
     · obtain rfl : y = x := (st.seeds.levelCoordEquiv ℓ h1 hℓ).injective <|
         LevelCoord.ext (by rw [st.seeds.levelCoordEquiv_node, st.seeds.levelCoordEquiv_node, hny])
