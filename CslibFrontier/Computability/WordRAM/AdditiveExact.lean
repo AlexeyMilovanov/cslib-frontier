@@ -179,10 +179,11 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_exactWordRAM_bool_
       have hpow := Nat.pow_le_pow_right (by decide : 0 < 2) hw
       dsimp [simBound] at hbound
       omega
-    obtain ⟨y, he, hy⟩ :=
+    obtain ⟨y, he, hsim⟩ :=
       exec_simCode (fun _ _ _ => rfl) (Fintype.equivFin Q) hhalt hbound hlen
     refine ⟨y, he.additiveToExact.mono (Nat.mul_le_mul_left 3 (Nat.sub_le _ 1)), ?_⟩
-    simpa only [hout, Cslib.Encoding.encBool_apply, Cslib.BitString.lsbValue_singleton] using hy
+    simpa only [hout, Cslib.Encoding.encBool_apply, Cslib.BitString.lsbValue_singleton] using
+      hsim.val
 
 /-- One exact-basis program computes a polynomial-time Boolean function on its encoded input.
 The running time and the quantity that must fit in a word are polynomially bounded. -/

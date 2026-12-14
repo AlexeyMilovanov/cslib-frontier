@@ -536,7 +536,7 @@ private theorem exec_tmEvalCode {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFuncti
   have houtLen :
       (tm.runFrom (tm.initCfg (List.ofFn x)) (D * (n + 1) ^ deg)).output.length < w₀ := by
     simpa only [hout, List.length_singleton] using lt_of_lt_of_le (by decide : 1 < 3) hw₀3
-  obtain ⟨ySim, eSim, hyVal⟩ := OfTuring.exec_simCode (fun _ _ _ => rfl) e hhalt (w := w₀)
+  obtain ⟨ySim, eSim, hsim⟩ := OfTuring.exec_simCode (fun _ _ _ => rfl) e hhalt (w := w₀)
     (by
       rw [List.length_ofFn]
       exact (simBound_lt_evalSpan le_rfl).trans_le hSM) houtLen
@@ -581,7 +581,7 @@ private theorem exec_tmEvalCode {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFuncti
     ⟨?_, ?_, ?_, hMatch₆'.base_eq, ?_⟩⟩
   · simp only [sm₂', M, evalCost, List.length_finRange, evalWindow]
     omega
-  · exact (hMatch₆'.regs OfTuring.rVal).trans (by rw [hv₆_regs, hyVal, hout, lsbValue_singleton])
+  · exact (hMatch₆'.regs OfTuring.rVal).trans (by rw [hv₆_regs, hsim.val, hout, lsbValue_singleton])
   · exact (hFrame₆ (eLen k) fun j => by fin_index [winBank]).trans
       ((hhi₅ _ (by fin_index)).trans (sl₄.trans hlen.symm))
   · exact (hFrame₆ (eInp k) fun j => by fin_index [winBank]).trans
