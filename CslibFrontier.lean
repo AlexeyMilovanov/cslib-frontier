@@ -16979,6 +16979,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeF
 public import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 public import CslibFrontier.Computability.PropertyTesting.LinearityLowerBound
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Overmars
+public import CslibFrontier.Foundations.Geometry.CAT0.GridExtract
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerContraction
