@@ -60,6 +60,8 @@ This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457).
   the permutation, carry every source coloring when `(k + 1) ^ 2 ≤ m`.
 * `Cslib.PCP.exists_wrappedDeBruijnRoute_gatePorts`: route a matching of ports between the
   layers immediately after and before the gate layer.
+* `Cslib.PCP.wrappedDeBruijnGateAt_eq_some_iff`: the executable gate lookup places each
+  gate at its label's vertex on the last layer.
 * `Cslib.PCP.exists_wrappedDeBruijnWireGateInstance_gatePorts`: place a Boolean circuit with
   at most two uses of each gate's output, preserving exactly its valid gate assignments.
 * `Cslib.PCP.exists_wrappedDeBruijnCNF_gatePorts`: compile the placement to local clauses
@@ -587,9 +589,8 @@ every vertex, and still has color `val w` at step `(k + 1) ^ 2`. The word there 
 `(k + 1) ^ 2 ≤ m` is stricter than the routing hypothesis `(k + 1) ^ 2 ≤ m + 1`. Equality
 with `m + 1` puts that endpoint on the layer of `ℓ₀`, and the wire into it forces the color
 of `π w` to equal the color of `w`. Step `0` is wired and lies on the starting layer either
-way. This theorem does not claim the equality case. It is a step toward the wiring in
-[BenSassonSudan2008], §5.2. Gate constraints, a circuit drawn as a coloring instance, size
-bounds and the reduction remain open (#8457). -/
+way. The gate-port placement uses a shorter segment and places gates on the final layer.
+This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457). -/
 theorem exists_color_wrappedDeBruijnRoute_perm.{u}
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (hm : (k + 1) ^ 2 ≤ m) :
     ∃ (dir : WrappedDeBruijnVertex k m → ZMod 2)
@@ -658,6 +659,37 @@ theorem wrappedDeBruijnWordStep_gateWord {n : ℕ} (p : (Fin n → ZMod 2) × ZM
     Fin.cons p.2 w
   simp only [u, Fin.snoc_last, Fin.snoc_castSucc, zero_add]
 
+/-- Put the gate for a label at the word with a zero on each end, on the last layer. -/
+def wrappedDeBruijnGateAt {n m : ℕ} (gate : (Fin n → ZMod 2) → Option (Bool → Bool → Bool))
+    (v : WrappedDeBruijnVertex (n + 1) m) : Option (Bool → Bool → Bool) :=
+  let label := Fin.tail (Fin.init v.word)
+  if v = ⟨wrappedDeBruijnGateWord n label, Fin.last m⟩ then gate label else none
+
+/-- A placed gate occurs precisely at its label's vertex on the last layer. -/
+theorem wrappedDeBruijnGateAt_eq_some_iff {n m : ℕ}
+    (gate : (Fin n → ZMod 2) → Option (Bool → Bool → Bool))
+    (v : WrappedDeBruijnVertex (n + 1) m) (f : Bool → Bool → Bool) :
+    wrappedDeBruijnGateAt gate v = some f ↔
+      ∃ g, ⟨wrappedDeBruijnGateWord n g, Fin.last m⟩ = v ∧ gate g = some f := by
+  constructor
+  · simp only [wrappedDeBruijnGateAt]
+    split
+    · rename_i h
+      exact fun hf => ⟨_, h.symm, hf⟩
+    · exact fun h => nomatch h
+  · rintro ⟨g, rfl, hg⟩
+    have hl : Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
+      change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
+      rw [Fin.init_snoc, Fin.tail_cons]
+    simp only [wrappedDeBruijnGateAt, hl, ite_true, hg]
+
+/-- Even a gate word carrying an AND gate is inactive one layer before the gates. -/
+private example :
+    let gate (_ : Fin 3 → ZMod 2) : Option (Bool → Bool → Bool) := some (· && ·)
+    let word := wrappedDeBruijnGateWord 3 ((BitString.zmodEquivFin 3).symm 1)
+    (wrappedDeBruijnGateAt gate ⟨word, (26 : Fin 27)⟩).map (fun f => f true false) =
+      some false ∧ (wrappedDeBruijnGateAt gate ⟨word, (25 : Fin 27)⟩).isNone := by decide
+
 /-- Identify each output port by the edge bit pointing back to its gate. -/
 @[expose] def wrappedDeBruijnGateOutputWord (n : ℕ) :
     ((Fin n → ZMod 2) × ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
@@ -722,6 +754,105 @@ private theorem exists_of_extend_eq_some {α β γ : Type*} {index : α → β} 
   rw [Function.extend_apply' _ _ _ hnone] at h
   cases h
 
+/-- With disjoint routes from the input pins to their supplying ports, the
+placement with a final wire to each supplier satisfies exactly the gate
+equations. The given wire must follow precisely these routes and final edges. -/
+private theorem wrappedDeBruijnWireGateInstance_gatePorts_iff {n m : ℕ}
+    (gate : (Fin n → ZMod 2) → Option (Bool → Bool → Bool))
+    (supply : ({g // (gate g).isSome} × ZMod 2) → (Fin n → ZMod 2) × ZMod 2)
+    (hm : 0 < m) (dir : WrappedDeBruijnVertex (n + 1) m → ZMod 2)
+    (wire : WrappedDeBruijnVertex (n + 1) m → Option (ZMod 2)) :
+    let d := m - 1
+    let Port := {g // (gate g).isSome} × ZMod 2
+    let Vertex := WrappedDeBruijnVertex (n + 1) m
+    let gateV (g : Fin n → ZMod 2) : Vertex := ⟨wrappedDeBruijnGateWord n g, Fin.last m⟩
+    let src (p : Port) : Vertex := ⟨wrappedDeBruijnGateInputWord n (p.1.val, p.2), 0⟩
+    let path (p : Port × Fin (d + 1)) := wrappedDeBruijnRoute dir (src p.1) p.2.val
+    let edge (p : Port × Fin (d + 1)) := if p.2.val < d then dir (path p) else (supply p.1).2
+    (∀ p : Port, path (p, Fin.last d) =
+      ⟨wrappedDeBruijnGateOutputWord n (supply p), Fin.ofNat _ d⟩) →
+    Function.Injective path →
+    (∀ v b, wire v = some b ↔ ∃ p, path p = v ∧ edge p = b) →
+    ∀ val : (Fin n → ZMod 2) → Bool,
+      (∃ color : Vertex → Bool, (∀ g, color (gateV g) = val g) ∧
+        ∀ v, (wrappedDeBruijnWireGateInstance _ _ wire (wrappedDeBruijnGateAt gate)).Valid
+          color v) ↔
+        ∀ g f (h : gate g = some f),
+          val g = f (val (supply (⟨g, congrArg Option.isSome h⟩, 0)).1)
+            (val (supply (⟨g, congrArg Option.isSome h⟩, 1)).1) := by
+  intro d Port Vertex gateV src path edge hend hPathInj hwire val
+  have hd : d + 1 = m := by
+    change (m - 1) + 1 = m
+    omega
+  have hGateInj : Function.Injective gateV := fun _ _ h =>
+    (wrappedDeBruijnGateWord n).injective (congrArg WrappedDeBruijnVertex.word h)
+  have hApart (g) : ¬∃ p, path p = gateV g := by
+    rintro ⟨⟨p, s⟩, h⟩
+    have hs := val_wrappedDeBruijnRoute_layer_of_zero dir (src p) rfl
+      ((Nat.le_of_lt_succ s.isLt).trans (Nat.sub_le m 1))
+    exact s.isLt.ne (hs.symm.trans
+      ((congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) h).trans hd.symm))
+  have hInput (g : {g // (gate g).isSome}) (b : ZMod 2) :
+      wrappedDeBruijnSuccessor b (gateV g) = src (g, b) := by
+    refine WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateWord (g.val, b)) (Fin.ext ?_)
+    simp [gateV, src, wrappedDeBruijnSuccessor]
+  have hOutput (p : Port) :
+      wrappedDeBruijnSuccessor (supply p).2 (path (p, Fin.last d)) = gateV (supply p).1 := by
+    rw [hend p]
+    refine WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateOutputWord _) (Fin.ext ?_)
+    change (Fin.ofNat (m + 1) d + 1).val = m
+    rw [Fin.val_add, Fin.val_ofNat, Nat.mod_eq_of_lt (show d < m + 1 by omega),
+      Fin.val_one', Nat.mod_eq_of_lt (show 1 < m + 1 by omega), hd,
+      Nat.mod_eq_of_lt (Nat.lt_succ_self m)]
+  have hWire (p : Port × Fin (d + 1)) : wire (path p) = some (edge p) :=
+    (hwire _ _).mpr ⟨p, rfl, rfl⟩
+  constructor
+  · rintro ⟨color, hval, hvalid⟩
+    have hPort (p : Port) : color (src p) = val (supply p).1 := by
+      have hRoute := color_wrappedDeBruijnRoute_eq (v := src p) (t := d) (wire := wire)
+        (dir := dir) (fun s hs => by
+          simpa only [edge, ite_eq_left hs] using hWire (p, ⟨s, Nat.lt_succ_of_lt hs⟩))
+        (fun s _ => (hvalid (wrappedDeBruijnRoute dir (src p) s)).1)
+      have hLast := color_wrappedDeBruijnSuccessor_eq (hvalid (path (p, Fin.last d))).1
+        (by simpa only [edge, Fin.val_last, lt_irrefl, ite_false] using hWire (p, Fin.last d))
+      rw [hOutput, hval] at hLast
+      exact hRoute.symm.trans hLast.symm
+    intro g f hf
+    have hg : (gate g).isSome := congrArg Option.isSome hf
+    have hgate := (wrappedDeBruijnGateAt_eq_some_iff gate (gateV g) f).mpr ⟨g, rfl, hf⟩
+    have he := (hvalid (gateV g)).2 f hgate
+    change color (gateV g) = f (color (wrappedDeBruijnSuccessor 0 (gateV g)))
+      (color (wrappedDeBruijnSuccessor 1 (gateV g))) at he
+    rw [show color (gateV g) = val g from hval g, hInput ⟨g, hg⟩ 0, hInput ⟨g, hg⟩ 1,
+      hPort, hPort] at he
+    exact he
+  · intro hval
+    let color := Function.extend path (fun p => val (supply p.1).1)
+      (Function.extend gateV val (fun _ => false))
+    have hcolorGate (g) : color (gateV g) = val g := by
+      rw [show color (gateV g) = Function.extend gateV val (fun _ => false) (gateV g) from
+        Function.extend_apply' _ _ _ (hApart g), hGateInj.extend_apply]
+    have hcolorPath (p) : color (path p) = val (supply p.1).1 := hPathInj.extend_apply _ _ p
+    refine ⟨color, hcolorGate, fun v => ⟨?_, ?_⟩⟩
+    · refine valid_wrappedDeBruijnWireInstance_iff.mpr fun b hb => ?_
+      obtain ⟨⟨p, s⟩, rfl, rfl⟩ := (hwire v b).mp hb
+      change color (wrappedDeBruijnSuccessor (edge (p, s)) (path (p, s))) = color (path (p, s))
+      by_cases hs : s.val < d
+      · rw [show edge (p, s) = dir (path (p, s)) from ite_eq_left hs]
+        exact (hcolorPath (p, ⟨s.val + 1, Nat.succ_lt_succ hs⟩)).trans (hcolorPath (p, s)).symm
+      · obtain rfl : s = Fin.last d :=
+          Fin.ext (le_antisymm (Nat.le_of_lt_succ s.isLt) (le_of_not_gt hs))
+        rw [show edge (p, Fin.last d) = (supply p).2 from ite_eq_right (Nat.lt_irrefl _),
+          hOutput, hcolorGate, hcolorPath]
+    · intro f hf
+      obtain ⟨g, rfl, hg⟩ := (wrappedDeBruijnGateAt_eq_some_iff gate v f).mp hf
+      have hocc : (gate g).isSome := congrArg Option.isSome hg
+      change color (gateV g) = f (color (wrappedDeBruijnSuccessor 0 (gateV g)))
+        (color (wrappedDeBruijnSuccessor 1 (gateV g)))
+      rw [hcolorGate, hInput ⟨g, hocc⟩ 0, hInput ⟨g, hocc⟩ 1]
+      exact (hval g f hg).trans (congrArg₂ f (hcolorPath ((⟨g, hocc⟩, 0), 0)).symm
+        (hcolorPath ((⟨g, hocc⟩, 1), 0)).symm)
+
 /-- A Boolean circuit given by optional gates and an injective assignment of their input ports to
 supplying output ports has a wrapped de Bruijn coloring instance. An absent gate leaves its
 label's color free. The port assignment permits at most two uses of each output, and counts
@@ -746,100 +877,28 @@ theorem exists_wrappedDeBruijnWireGateInstance_gatePorts {n m : ℕ}
             val g = f (val (supply (⟨g, by simp [h]⟩, 0)).1)
               (val (supply (⟨g, by simp [h]⟩, 1)).1) := by
   let d := m - 1
-  have hd : d + 1 = m := by
-    dsimp [d]
-    omega
   let Port := {g // (gate g).isSome} × ZMod 2
   let Vertex := WrappedDeBruijnVertex (n + 1) m
   let input : Port ↪ ((Fin n → ZMod 2) × ZMod 2) :=
     (Function.Embedding.subtype _).prodMap (Function.Embedding.refl _)
   obtain ⟨dir, hend, hinj⟩ := exists_wrappedDeBruijnRoute_gatePorts input supply hm
-  let gateV (g : Fin n → ZMod 2) : Vertex := ⟨wrappedDeBruijnGateWord n g, Fin.last _⟩
-  let src (i : Port) : Vertex := ⟨wrappedDeBruijnGateInputWord n (input i), 0⟩
+  let src (p : Port) : Vertex := ⟨wrappedDeBruijnGateInputWord n (input p), 0⟩
   let path (p : Port × Fin (d + 1)) := wrappedDeBruijnRoute dir (src p.1) p.2.val
-  have hGateInj : Function.Injective gateV := fun _ _ h =>
-    (wrappedDeBruijnGateWord n).injective (congrArg WrappedDeBruijnVertex.word h)
-  have hlayer (i : Port) (s : Fin (d + 1)) : (path (i, s)).layer.val = s.val := by
-    change (wrappedDeBruijnRoute dir (src i) s.val).layer.val = s.val
-    rw [val_wrappedDeBruijnRoute_layer, show (src i).layer.val = 0 from rfl, Nat.zero_add]
-    have hs := s.isLt
-    exact Nat.mod_eq_of_lt (by omega)
-  have hPathInj : Function.Injective path := by
-    rintro ⟨i, s⟩ ⟨j, t⟩ h
-    obtain rfl : s = t := Fin.ext (eq_of_wrappedDeBruijnRoute_eq
-      (dir := dir) (v := src i) (u := src j) rfl (s.isLt.le.trans_eq hd) (t.isLt.le.trans_eq hd) h)
-    exact Prod.ext (hinj _ (Nat.le_of_lt_succ s.isLt) h) rfl
-  have hApart (g) : ¬∃ p, path p = gateV g := by
-    rintro ⟨⟨i, s⟩, h⟩
-    have he : s.val = d + 1 := (hlayer i s).symm.trans
-      ((congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) h).trans hd.symm)
-    exact s.isLt.ne he
-  have hInput (g : {g // (gate g).isSome}) (b : ZMod 2) :
-      wrappedDeBruijnSuccessor b (gateV g) = src (g, b) := by
-    refine WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateWord (g.val, b)) (Fin.ext ?_)
-    simp [gateV, src, wrappedDeBruijnSuccessor]
-  have hOutput (i : Port) :
-      wrappedDeBruijnSuccessor (supply i).2 (path (i, Fin.last d)) = gateV (supply i).1 := by
-    change wrappedDeBruijnSuccessor (supply i).2 (wrappedDeBruijnRoute dir (src i) d) = _
-    rw [hend i]
-    refine WrappedDeBruijnVertex.ext (wrappedDeBruijnWordStep_gateOutputWord _) (Fin.ext ?_)
-    change (Fin.ofNat (m + 1) d + 1).val = m
-    rw [Fin.val_add, Fin.val_ofNat, Nat.mod_eq_of_lt (show d < m + 1 by omega),
-      Fin.val_one', Nat.mod_eq_of_lt (show 1 < m + 1 by omega), hd,
-      Nat.mod_eq_of_lt (Nat.lt_succ_self m)]
   let edge (p : Port × Fin (d + 1)) := if p.2.val < d then dir (path p) else (supply p.1).2
   let wire := Function.extend path (fun p => some (edge p)) (fun _ => none)
-  let gateAt := Function.extend gateV gate (fun _ => none)
-  have hWire (p) : wire (path p) = some (edge p) := hPathInj.extend_apply _ _ p
-  have hGate (g) : gateAt (gateV g) = gate g := hGateInj.extend_apply _ _ g
-  refine ⟨wire, gateAt, fun val => ⟨?_, ?_⟩⟩
-  · rintro ⟨color, hval, hvalid⟩
-    have hPort (i : Port) : color (src i) = val (supply i).1 := by
-      have hRoute := color_wrappedDeBruijnRoute_eq (v := src i) (t := d) (wire := wire)
-        (dir := dir) (fun s hs => by
-          simpa only [edge, ite_eq_left hs] using hWire (i, ⟨s, Nat.lt_succ_of_lt hs⟩))
-        (fun s _ => (hvalid (wrappedDeBruijnRoute dir (src i) s)).1)
-      have hLast := color_wrappedDeBruijnSuccessor_eq (hvalid (path (i, Fin.last d))).1
-        (by simpa only [edge, Fin.val_last, lt_irrefl, ite_false] using hWire (i, Fin.last d))
-      rw [hOutput, hval] at hLast
-      exact hRoute.symm.trans hLast.symm
-    intro g f hf
-    have hg : (gate g).isSome := by simp [hf]
-    have he := (hvalid (gateV g)).2 f ((hGate g).trans hf)
-    change color (gateV g) = f (color (wrappedDeBruijnSuccessor 0 (gateV g)))
-      (color (wrappedDeBruijnSuccessor 1 (gateV g))) at he
-    rw [show color (gateV g) = val g from hval g, hInput ⟨g, hg⟩ 0, hInput ⟨g, hg⟩ 1,
-      hPort, hPort] at he
-    exact he
-  · intro hval
-    let color := Function.extend path (fun p => val (supply p.1).1)
-      (Function.extend gateV val (fun _ => false))
-    have hcolorGate (g) : color (gateV g) = val g := by
-      rw [show color (gateV g) = Function.extend gateV val (fun _ => false) (gateV g) from
-        Function.extend_apply' _ _ _ (hApart g), hGateInj.extend_apply]
-    have hcolorPath (p) : color (path p) = val (supply p.1).1 := hPathInj.extend_apply _ _ p
-    refine ⟨color, hcolorGate, fun v => ⟨?_, ?_⟩⟩
-    · refine valid_wrappedDeBruijnWireInstance_iff.mpr fun b hb => ?_
-      obtain ⟨⟨i, s⟩, rfl⟩ := exists_of_extend_eq_some hb
-      rw [hWire, Option.some_inj] at hb
-      subst b
-      change color (wrappedDeBruijnSuccessor (edge (i, s)) (path (i, s))) = color (path (i, s))
-      by_cases hs : s.val < d
-      · rw [show edge (i, s) = dir (path (i, s)) from ite_eq_left hs]
-        exact (hcolorPath (i, ⟨s.val + 1, Nat.succ_lt_succ hs⟩)).trans (hcolorPath (i, s)).symm
-      · obtain rfl : s = Fin.last d :=
-          Fin.ext (le_antisymm (Nat.le_of_lt_succ s.isLt) (le_of_not_gt hs))
-        rw [show edge (i, Fin.last d) = (supply i).2 from ite_eq_right (Nat.lt_irrefl _),
-          hOutput, hcolorGate, hcolorPath]
-    · intro f hf
-      obtain ⟨g, rfl⟩ := exists_of_extend_eq_some hf
-      rw [hGate] at hf
-      have hg : (gate g).isSome := by simp [hf]
-      change color (gateV g) = f (color (wrappedDeBruijnSuccessor 0 (gateV g)))
-        (color (wrappedDeBruijnSuccessor 1 (gateV g)))
-      rw [hcolorGate, hInput ⟨g, hg⟩ 0, hInput ⟨g, hg⟩ 1]
-      exact (hval g f hf).trans (congrArg₂ f (hcolorPath ((⟨g, hg⟩, 0), 0)).symm
-        (hcolorPath ((⟨g, hg⟩, 1), 0)).symm)
+  have hPathInj : Function.Injective path :=
+    wrappedDeBruijnRoute_injective_prod (Nat.sub_le _ _) (fun _ _ => rfl) hinj
+  refine ⟨wire, wrappedDeBruijnGateAt gate,
+    wrappedDeBruijnWireGateInstance_gatePorts_iff gate supply (by omega) dir wire hend hPathInj ?_⟩
+  intro v b
+  constructor
+  · intro hb
+    obtain ⟨p, rfl⟩ := exists_of_extend_eq_some hb
+    rw [show wire (path p) = some (edge p) from hPathInj.extend_apply _ _ p,
+      Option.some_inj] at hb
+    exact ⟨p, rfl, hb⟩
+  · rintro ⟨p, rfl, rfl⟩
+    exact hPathInj.extend_apply _ _ p
 
 /-- A circuit with injectively assigned supplying ports admits a successor-supported CNF with at
 most eight clauses per vertex plus eight for a designated output. An assignment to gate labels
