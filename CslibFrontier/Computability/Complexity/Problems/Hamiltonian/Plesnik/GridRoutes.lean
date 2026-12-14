@@ -24,6 +24,8 @@ when one tile supplies an exit for one link and an entry for the other.
 The first and last tiles also join to the source and exit of the signed variable station.
 Each complement tile serves the basic slots of its two stations, while an empty station
 uses its original alternate slot on the rail.
+The host-cycle connectors trace numbered basic exit arcs between clauses, relay
+columns and variable stations, and back to the first station.
 -/
 
 public section
@@ -841,6 +843,279 @@ private theorem routedProgram_avoid_odd_label (F : Formula n)
   rw [← hu, Numbering.encode_baseVertex, Numbering.branchNumber_mod_two] at odd
   contradiction
 
+private theorem mem_directedGraph_odd_base_slot (F : Formula n)
+    (src : Fin (Numbering.baseNumbering F.length (relayNames F).length n).size)
+    (odd : src.val % 2 = 1) {target : ℕ}
+    (enabled : let num := Numbering.baseNumbering F.length (relayNames F).length n
+      (Base.base F.length (relayNames F).length n).enabled (num.decode src) false = true)
+    (dest : let num := Numbering.baseNumbering F.length (relayNames F).length n
+      (num.encode ((Base.base F.length (relayNames F).length n).dest
+        (num.decode src) false)).val = target) :
+    (src.val, target) ∈ (directedGraph F).edges := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let g := Base.base F.length (relayNames F).length n
+  let u := num.decode src
+  have source : (num.encode u).val = src.val := congrArg Fin.val (num.right src)
+  have unpatched := routedProgram_avoid_odd_label F u false (source.symm ▸ odd)
+  have edge := mem_directedGraph_unpatched_slot F (u, false) enabled unpatched
+  change ((num.encode u).val, (num.encode (g.dest u false)).val) ∈ _ at edge
+  rwa [source, dest] at edge
+
+private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) :
+    (24 * c.val + 17, 24 * (c.val + 1)) ∈ (directedGraph F).edges := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let src : Fin num.size := ⟨24 * c.val + 17, by
+    have h := c.isLt
+    rw [Numbering.base_size]
+    omega⟩
+  have ⟨enabled, dest⟩ := Numbering.baseClauseBridge_basic
+    (r := (relayNames F).length) (n := n) c
+  exact mem_directedGraph_odd_base_slot F src (by change (24 * c.val + 17) % 2 = 1; omega)
+    enabled dest
+
+private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
+    (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
+      some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
+  cases exit
+  · refine (gridVertexPositions_clause F c 0).trans ?_
+    change (placedClause c.val).positions[0]? = some (-1, (laneHeight (3 * c.val) false : ℤ))
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
+      ThreeOr.capDrawing_entry]
+    change some (-1, 8 + 60 * (c.val : ℤ)) = _
+    congr 2
+    simp only [laneHeight, Bool.false_eq_true, ite_false]
+    push_cast
+    omega
+  · refine (gridVertexPositions_clause F c 17).trans ?_
+    change (placedClause c.val).positions[17]? = some (-1, (laneHeight (3 * c.val + 2) true : ℤ))
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
+      ThreeOr.capDrawing_exit]
+    change some (-1, 51 + 60 * (c.val : ℤ)) = _
+    congr 2
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+
+/-- The connector between adjacent clause caps draws the basic exit arc of the
+earlier clause in the numbered graph. -/
+theorem clauseBridge_draws_arc (F : Formula n) (c : Fin F.length)
+    (next : c.val + 1 < F.length) :
+    let label := 24 * c.val + 17
+    let target := 24 * (c.val + 1)
+    (label, target) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[label]? = (clauseBridge c.val).head? ∧
+      (gridVertexPositions F)[target]? = (clauseBridge c.val).getLast? :=
+  ⟨mem_directedGraph_clauseExit F c, clauseTerminal_position F c true,
+    clauseTerminal_position F ⟨c.val + 1, next⟩ false⟩
+
+private theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (relayNames F).length) :
+    let label := 24 * F.length + 2 * station.val + 1
+    (label, label + 1) ∈ (directedGraph F).edges := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let label := 24 * F.length + 2 * station.val + 1
+  let src : Fin num.size := ⟨label, by
+    have h := station.isLt
+    rw [Numbering.base_size]
+    dsimp only [label]
+    omega⟩
+  have ⟨enabled, dest⟩ := Numbering.baseRelayBridge_basic
+    (m := F.length) (n := n) station
+  exact mem_directedGraph_odd_base_slot F src (by dsimp only [src, label]; omega) enabled dest
+
+private theorem relayExit_next (F : Formula n) (source target : Fin (relayNames F).length)
+    (next : source.val + 1 = target.val) :
+    (24 * F.length + 2 * source.val + 1, 24 * F.length + 2 * target.val) ∈
+      (directedGraph F).edges := by
+  have edge := mem_directedGraph_relayExit F source
+  change (24 * F.length + 2 * source.val + 1, 24 * F.length + 2 * source.val + 1 + 1) ∈
+    _ at edge
+  rwa [show 24 * F.length + 2 * source.val + 1 + 1 = 24 * F.length + 2 * target.val
+    by omega] at edge
+
+private theorem relayLane_position (F : Formula n) (j : Fin (columns F))
+    (lane : Fin (orderAt F (j.val + 1)).length) (exit : Bool) :
+    let station := relayId F j (orderAt F (j.val + 1))[lane.val]
+    (gridVertexPositions F)[24 * F.length + 2 * station.val + exit.toNat]? =
+      some (relayPoint j.val lane.val ((j.val % 2 == 0) != exit)) :=
+  (gridVertexPositions_relay F _ exit).trans
+    (congrArg some (relayStationPoint_atLane F j lane exit))
+
+/-- Each bridge between adjacent relays in one column draws the corresponding
+basic exit arc. In downward columns the route is traversed from last to first. -/
+theorem relayBridge_draws_arc (F : Formula n) (j : Fin (columns F)) (lane : ℕ)
+    (adjacent : lane + 1 < 3 * F.length) :
+    let route := relayBridge j.val lane
+    ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
+      (if j.val % 2 = 0 then
+        (gridVertexPositions F)[u]? = route.getLast? ∧
+          (gridVertexPositions F)[v]? = route.head?
+      else
+        (gridVertexPositions F)[u]? = route.head? ∧
+          (gridVertexPositions F)[v]? = route.getLast?) := by
+  let lo : Fin (orderAt F (j.val + 1)).length := ⟨lane, by rw [orderAt_length]; omega⟩
+  let hi : Fin (orderAt F (j.val + 1)).length := ⟨lane + 1, by
+    rw [orderAt_length]
+    exact adjacent⟩
+  let station (k : Fin (orderAt F (j.val + 1)).length) :=
+    relayId F j (orderAt F (j.val + 1))[k.val]
+  have a := relayId_atLane F j lo
+  have b := relayId_atLane F j hi
+  change (station lo).val = _ at a
+  change (station hi).val = _ at b
+  have loVal : lo.val = lane := rfl
+  have hiVal : hi.val = lane + 1 := rfl
+  dsimp only
+  by_cases down : j.val % 2 = 0
+  · simp only [down, ite_true, loVal, hiVal] at a b
+    refine ⟨_, _, relayExit_next F (station hi) (station lo) (by omega), ?_⟩
+    simpa [relayBridge, hiVal, loVal, down] using
+      And.intro (relayLane_position F j hi true) (relayLane_position F j lo false)
+  · simp only [down, ite_false, loVal, hiVal] at a b
+    refine ⟨_, _, relayExit_next F (station lo) (station hi) (by omega), ?_⟩
+    have parity : (j.val % 2 == 0) = false := beq_eq_false_iff_ne.mpr down
+    simpa [relayBridge, hiVal, loVal, parity, down] using
+      And.intro (relayLane_position F j lo true) (relayLane_position F j hi false)
+
+/-- The turn joins the exit of one column's final relay to the entry of the
+next column's first relay, with the orientation of the numbered host arc. -/
+theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
+    (nextColumn : j.val + 1 < columns F) (nonempty : F ≠ []) :
+    let route := relayTurn j.val (3 * F.length) (j.val % 2 == 0)
+    ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[u]? = route.head? ∧
+      (gridVertexPositions F)[v]? = route.getLast? := by
+  let k : Fin (columns F) := ⟨j.val + 1, nextColumn⟩
+  let down := j.val % 2 == 0
+  let lanes := 3 * F.length
+  let row := if down then 0 else lanes - 1
+  have positive : 0 < lanes := by
+    have h := List.length_pos_iff.mpr nonempty
+    dsimp only [lanes]
+    omega
+  have rowLt : row < lanes := by
+    dsimp only [row]
+    split <;> omega
+  let a : Fin (orderAt F (j.val + 1)).length := ⟨row, by
+    rw [orderAt_length]
+    exact rowLt⟩
+  let b : Fin (orderAt F (k.val + 1)).length := ⟨row, by
+    rw [orderAt_length]
+    exact rowLt⟩
+  let source := relayId F j (orderAt F (j.val + 1))[a.val]
+  let target := relayId F k (orderAt F (k.val + 1))[b.val]
+  have alternate : (k.val % 2 == 0) = !down := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, Bool.not_eq_true']
+    change (j.val + 1) % 2 = 0 ↔ (j.val % 2 == 0) = false
+    rw [beq_eq_false_iff_ne]
+    omega
+  have next : source.val + 1 = target.val := by
+    have ha := relayId_atLane F j a
+    have hb := relayId_atLane F k b
+    change source.val = j.val * lanes +
+      (if j.val % 2 = 0 then lanes - 1 - row else row) at ha
+    change target.val = (j.val + 1) * lanes +
+      (if k.val % 2 = 0 then lanes - 1 - row else row) at hb
+    have before : j.val % 2 = 0 ↔ down = true := beq_iff_eq.symm
+    have after : k.val % 2 = 0 ↔ (!down) = true := beq_iff_eq.symm.trans
+      (congrArg (· = true) alternate).to_iff
+    simp only [before] at ha
+    simp only [after, Nat.add_mul, Nat.one_mul] at hb
+    cases h : down <;> simp [row, h] at ha hb <;> omega
+  refine ⟨_, _, relayExit_next F source target next, ?_, ?_⟩
+  · rw [(relayTurn_endpoints j.val lanes down).1]
+    have h := relayLane_position F j a true
+    rw [Bool.bne_true] at h
+    exact h
+  · rw [(relayTurn_endpoints j.val lanes down).2]
+    have h := relayLane_position F k b false
+    rw [alternate, Bool.bne_false] at h
+    exact h
+
+/-- For a nonempty formula, the lower transfer draws the last relay's basic
+exit arc to the first variable or spare station. -/
+theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
+    let label := 24 * F.length + 2 * (relayNames F).length
+    (label - 1, label) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[label - 1]? = (relayToStations F).head? ∧
+      (gridVertexPositions F)[label]? = (relayToStations F).getLast? := by
+  let lane : Fin (grouped F).length := ⟨0, by
+    rw [grouped_length]
+    have h := List.length_pos_iff.mpr nonempty
+    omega⟩
+  let station := relayId F (lastCol F) (grouped F)[lane.val]
+  let label := 24 * F.length + 2 * (relayNames F).length
+  have last : station.val = (relayNames F).length - 1 := relayId_final_first F nonempty
+  have hlen := station.isLt
+  have source : 24 * F.length + 2 * station.val + 1 = label - 1 := by
+    dsimp only [label]
+    omega
+  have dest : 24 * F.length + 2 * station.val + 1 + 1 = label := by
+    dsimp only [label]
+    omega
+  have edge := mem_directedGraph_relayExit F station
+  change (24 * F.length + 2 * station.val + 1, 24 * F.length + 2 * station.val + 1 + 1) ∈
+    _ at edge
+  rw [dest, source] at edge
+  refine ⟨edge, ?_, ?_⟩
+  · rw [(relayToStations_endpoints F).1]
+    have p := gridVertexPositions_relay F station true
+    change (gridVertexPositions F)[24 * F.length + 2 * station.val + 1]? =
+      some (relayStationPoint F station true) at p
+    rw [source, relayStationPoint_final F lane true] at p
+    exact p
+  · rw [(relayToStations_endpoints F).2]
+    exact gridVertexPositions_rail F ⟨0, by omega⟩ false
+
+/-- The turn above the final clause draws its basic exit arc to the first relay
+of the downward initial column. -/
+theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
+    let last := F.length - 1
+    let label := 24 * last + 17
+    (label, 24 * F.length) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[label]? = (clauseTurn last).head? ∧
+      (gridVertexPositions F)[24 * F.length]? = (clauseTurn last).getLast? := by
+  have pos := List.length_pos_iff.mpr nonempty
+  let c : Fin F.length := ⟨F.length - 1, by omega⟩
+  let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
+  let lane : Fin (orderAt F (j.val + 1)).length := ⟨3 * F.length - 1, by
+    rw [orderAt_length]
+    omega⟩
+  have last : c.val + 1 = F.length := by change F.length - 1 + 1 = F.length; omega
+  have arc := mem_directedGraph_clauseExit F c
+  rw [last] at arc
+  have portHeight : (laneHeight (3 * c.val + 2) true : ℤ) = 60 * (c.val : ℤ) + 51 := by
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+  refine ⟨arc, ?_, ?_⟩
+  · have h := clauseTerminal_position F c true
+    change (gridVertexPositions F)[24 * c.val + 17]? =
+      some (-1, (laneHeight (3 * c.val + 2) true : ℤ)) at h
+    change (gridVertexPositions F)[24 * c.val + 17]? = some (-1, 60 * (c.val : ℤ) + 51)
+    rw [h, portHeight]
+  · have station := relayId_atLane F j lane
+    change (relayId F j (orderAt F 1)[lane.val]).val =
+      0 * (3 * F.length) + (if 0 % 2 = 0 then 3 * F.length - 1 - lane.val else lane.val)
+      at station
+    have idx : (relayId F j (orderAt F 1)[lane.val]).val = 0 := by
+      rw [station]
+      simp only [Nat.zero_mul, Nat.zero_mod, ite_true, Nat.zero_add]
+      change 3 * F.length - 1 - (3 * F.length - 1) = 0
+      omega
+    have h := relayLane_position F j lane false
+    change (gridVertexPositions F)[24 * F.length +
+      2 * (relayId F j (orderAt F 1)[lane.val]).val + 0]? =
+      some (relayPoint 0 lane.val true) at h
+    simp only [idx, Nat.mul_zero, Nat.add_zero] at h
+    change (gridVertexPositions F)[24 * F.length]? = some (46, 60 * (c.val : ℤ) + 51)
+    rw [h]
+    have row : lane.val = 3 * c.val + 2 := by
+      change 3 * F.length - 1 = 3 * (F.length - 1) + 2
+      omega
+    rw [row]
+    change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
+    rw [portHeight]
+
 /-- A bridge between successive signed stations draws the unpatched basic exit
 arc in the exact numbered output. -/
 theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : Bool)
@@ -853,7 +1128,6 @@ theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : B
   let rank := 2 * i.val + (!positive).toNat
   let label := 24 * F.length + 2 * (relayNames F).length + 2 * rank + 1
   let num := Numbering.baseNumbering F.length (relayNames F).length n
-  let g := Base.base F.length (relayNames F).length n
   have hrank : rank < 2 * n + 1 := by
     have hi := i.isLt
     have hbool : (!positive).toNat ≤ 1 := by cases positive <;> decide
@@ -863,18 +1137,10 @@ theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : B
     · change 2 * i.val + 0 < 2 * n + 1
       omega
   let src : Fin num.size := ⟨label, by rw [Numbering.base_size]; dsimp only [label]; omega⟩
-  let u := num.decode src
   have ⟨enabled, dest⟩ := Numbering.baseVariableBridge_basic
     (m := F.length) (r := (relayNames F).length) i positive next
-  change g.enabled u false = true at enabled
-  change (num.encode (g.dest u false)).val = label + 1 at dest
-  have source : (num.encode u).val = label := congrArg Fin.val (num.right src)
-  have odd : (num.encode u).val % 2 = 1 := by rw [source]; dsimp only [label]; omega
-  have edge := mem_directedGraph_unpatched_slot F (u, false) enabled
-    (routedProgram_avoid_odd_label F u false odd)
-  dsimp only at edge
-  change ((num.encode u).val, (num.encode (g.dest u false)).val) ∈ _ at edge
-  rw [source, dest] at edge
+  have edge := mem_directedGraph_odd_base_slot F src
+    (by dsimp only [src, label]; omega) enabled dest
   refine ⟨edge, ?_, ?_⟩
   · exact gridVertexPositions_rail F ⟨rank, by omega⟩ true
   · have h := gridVertexPositions_rail F ⟨rank + 1, by omega⟩ false
@@ -905,24 +1171,14 @@ theorem hostReturn_draws_arc (F : Formula n) :
       (gridVertexPositions F)[label]? = (hostReturn F).head? ∧
       (gridVertexPositions F)[0]? = (hostReturn F).getLast? := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
-  let g := Base.base F.length (relayNames F).length n
   let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
   have size : num.size = label + 1 := Numbering.base_size _ _ _
   let src : Fin num.size := ⟨num.size - 1, by omega⟩
-  let u := num.decode src
   have ⟨enabled, dest⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
-  change g.enabled u false = true at enabled
-  change (num.encode (g.dest u false)).val = 0 at dest
-  have source : (num.encode u).val = label := by
-    rw [num.right src]
-    change num.size - 1 = label
-    omega
-  have odd : (num.encode u).val % 2 = 1 := by rw [source]; dsimp only [label]; omega
-  have edge := mem_directedGraph_unpatched_slot F (u, false) enabled
-    (routedProgram_avoid_odd_label F u false odd)
-  dsimp only at edge
-  change ((num.encode u).val, (num.encode (g.dest u false)).val) ∈ _ at edge
-  rw [source, dest] at edge
+  have source : src.val = label := by dsimp only [src]; omega
+  have odd : src.val % 2 = 1 := by rw [source]; dsimp only [label]; omega
+  have edge := mem_directedGraph_odd_base_slot F src odd enabled dest
+  rw [source] at edge
   refine ⟨edge, ?_, ?_⟩
   · rw [(hostReturn_endpoints F).1]
     have h := gridVertexPositions_rail F ⟨2 * n + 1, by omega⟩ true
@@ -938,11 +1194,77 @@ theorem hostReturn_draws_arc (F : Formula n) :
       have h := gridVertexPositions_rail ([] : Formula n) ⟨0, by omega⟩ false
       simpa [relay_count] using h
     | cons c cs =>
-      have h := gridVertexPositions_clause (c :: cs) ⟨0, by simp⟩ 0
-      change (gridVertexPositions (c :: cs))[0]? = (placedClause 0).positions[0]? at h
-      rw [h, placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-        ThreeOr.capDrawing_entry]
-      rfl
+      exact clauseTerminal_position (c :: cs) ⟨0, by simp⟩ false
+
+-- The first clause exits to the second and the second exits to the first relay.
+private example :
+    let F : Formula 1 := [fun _ => (0, true), fun _ => (0, false)]
+    (17, 24) ∈ (directedGraph F).edges ∧ (41, 48) ∈ (directedGraph F).edges := by
+  intro F
+  exact ⟨(clauseBridge_draws_arc F ⟨0, by decide⟩ (by decide)).1,
+    (clauseTurn_draws_arc F (by decide)).1⟩
+
+private def connectorFixture : Formula 1 := [fun _ => (0, true)]
+
+private theorem connectorFixture_position
+    (j : Fin (columns connectorFixture)) (row : Fin 3) (exit : Bool) :
+    let rank := j.val * 3 + (if j.val % 2 = 0 then 2 - row.val else row.val)
+    (gridVertexPositions connectorFixture)[24 + 2 * rank + exit.toNat]? =
+      some (relayPoint j.val row.val ((j.val % 2 == 0) != exit)) := by
+  let lane : Fin (orderAt connectorFixture (j.val + 1)).length := ⟨row.val, by
+    rw [orderAt_length]
+    exact row.isLt⟩
+  have label := relayId_atLane connectorFixture j lane
+  have h := relayLane_position connectorFixture j lane exit
+  dsimp only at h
+  rw [label] at h
+  exact h
+
+-- A downward bridge runs from last to first, and an upward bridge from first to last.
+private example :
+    (27, 28) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[27]? = (relayBridge 0 0).getLast? ∧
+      (gridVertexPositions connectorFixture)[28]? = (relayBridge 0 0).head? ∧
+    (31, 32) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[31]? = (relayBridge 1 0).head? ∧
+      (gridVertexPositions connectorFixture)[32]? = (relayBridge 1 0).getLast? := by
+  let j0 : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; decide⟩
+  let j1 : Fin (columns connectorFixture) := ⟨1, by rw [columns_eq]; decide⟩
+  exact ⟨mem_directedGraph_relayExit connectorFixture ⟨1, by rw [relay_count, columns_eq]; decide⟩,
+    connectorFixture_position j0 1 true, connectorFixture_position j0 0 false,
+    mem_directedGraph_relayExit connectorFixture ⟨3, by rw [relay_count, columns_eq]; decide⟩,
+    connectorFixture_position j1 0 true, connectorFixture_position j1 1 false⟩
+
+-- The first turn joins bottom ports and the second joins top ports.
+private example :
+    (29, 30) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[29]? = (relayTurn 0 3 true).head? ∧
+      (gridVertexPositions connectorFixture)[30]? = (relayTurn 0 3 true).getLast? ∧
+    (35, 36) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[35]? = (relayTurn 1 3 false).head? ∧
+      (gridVertexPositions connectorFixture)[36]? = (relayTurn 1 3 false).getLast? := by
+  let j0 : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; decide⟩
+  let j1 : Fin (columns connectorFixture) := ⟨1, by rw [columns_eq]; decide⟩
+  let j2 : Fin (columns connectorFixture) := ⟨2, by rw [columns_eq]; decide⟩
+  have lower := relayTurn_endpoints 0 3 true
+  have upper := relayTurn_endpoints 1 3 false
+  refine ⟨mem_directedGraph_relayExit connectorFixture ⟨2, by rw [relay_count, columns_eq]; decide⟩,
+    (connectorFixture_position j0 0 true).trans lower.1.symm,
+    (connectorFixture_position j1 0 false).trans lower.2.symm,
+    mem_directedGraph_relayExit connectorFixture ⟨5, by rw [relay_count, columns_eq]; decide⟩,
+    (connectorFixture_position j1 2 true).trans upper.1.symm, ?_⟩
+  rw [upper.2]
+  have h := connectorFixture_position j2 2 false
+  simpa [j2] using h
+
+-- One clause has 21 relays. The transfer joins relay 20's exit to the first station's entry.
+private example :
+    (65, 66) ∈ (directedGraph connectorFixture).edges ∧
+      (gridVertexPositions connectorFixture)[65]? = (relayToStations connectorFixture).head? ∧
+      (gridVertexPositions connectorFixture)[66]? =
+        (relayToStations connectorFixture).getLast? := by
+  have transfer := relayToStations_draws_arc connectorFixture (by decide)
+  simpa [relay_count, columns_eq, connectorFixture] using transfer
 
 -- The negative station bridges to the spare pair, and the last spare closes the host cycle.
 private example :

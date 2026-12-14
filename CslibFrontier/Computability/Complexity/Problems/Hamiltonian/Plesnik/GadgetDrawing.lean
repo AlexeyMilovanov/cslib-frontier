@@ -443,6 +443,9 @@ def capDrawing : Graph.OrthogonalDrawing := gadgetDrawing capGraph capPosition c
 /-- The first position is the host entry of the clause cap. -/
 theorem capDrawing_entry : capDrawing.positions[0]? = some (4, 8) := by decide +kernel
 
+/-- Vertex 17 is the host exit of the clause cap. -/
+theorem capDrawing_exit : capDrawing.positions[17]? = some (4, 51) := by decide +kernel
+
 /-- The opened clause fits in a three-lane rectangle for the left end of the relay array. -/
 theorem capDrawing_planar : Graph.IsPlanarOrthogonalDrawing capGraph capDrawing ∧
     Graph.drawingFits capDrawing 4 59 := by

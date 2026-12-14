@@ -61,21 +61,28 @@ theorem orderAt_length (F : Formula n) (k : Nat) : (orderAt F k).length = 3 * F.
   rw [orderAt, (route_perm _ _).length_eq]
   simp [occurrences, List.length_flatMap, List.map_const', Nat.mul_comm]
 
+/-- The final grouping contains one lane for each literal occurrence. -/
+theorem grouped_length (F : Formula n) : (grouped F).length = 3 * F.length :=
+  final_order F ▸ orderAt_length F (columns F)
+
 /-- The odd number of relay columns ends with a downward traversal. Stations are listed in
     the host cycle's actual order: first column top-to-bottom, next
     bottom-to-top, continuing in alternation. -/
 @[expose] def serpent (F : Formula n) (j : Fin (columns F)) :=
   if j.val % 2 = 0 then (orderAt F (j.val + 1)).reverse else orderAt F (j.val + 1)
 
+/-- A column contains one station per occurrence, in either traversal direction. -/
+theorem serpent_length (F : Formula n) (j : Fin (columns F)) :
+    (serpent F j).length = 3 * F.length := by
+  unfold serpent
+  split <;> simp [orderAt_length]
+
 /-- Relay coordinates in column order and in the traversal order within each column. -/
 @[expose] def relayNames (F : Formula n) : List (Fin (columns F) × Occurrence F) :=
   (List.finRange (columns F)).flatMap (fun j => (serpent F j).map (j,·))
 
 theorem relay_count (F : Formula n) : (relayNames F).length = columns F * (3 * F.length) := by
-  have row (j) : (serpent F j).length = 3 * F.length := by
-    unfold serpent
-    split <;> simp [orderAt_length]
-  simp [relayNames, List.length_flatMap, row, List.map_const']
+  simp [relayNames, List.length_flatMap, serpent_length, List.map_const']
 
 /-- Branch labels for the clause, relay, variable and spare stations of the routed graph. -/
 abbrev Name (F : Formula n) := Base.Branch F.length (relayNames F).length n
@@ -106,6 +113,11 @@ theorem relay_lookup (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) :
 
 /-- The index of the final routing column before the variable connections. -/
 @[expose] def lastCol (F : Formula n) : Fin (columns F) := ⟨columns F-1, by rw [columns_eq]; omega⟩
+
+/-- The final column is at the even index after all relay exchanges. -/
+theorem lastCol_val (F : Formula n) : (lastCol F).val = 6 * F.length := by
+  simp only [lastCol, columns_eq, Nat.add_sub_cancel]
+  omega
 
 /-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
 @[expose]

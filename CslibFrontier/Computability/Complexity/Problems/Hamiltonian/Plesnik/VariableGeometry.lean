@@ -75,10 +75,6 @@ private theorem grouped_rank (F : Formula n) :
       of_decide_eq_true (List.mem_filter.mp hy).2]
     exact hab.le
 
-private theorem lastCol_val (F : Formula n) : (lastCol F).val = 6 * F.length := by
-  simp only [lastCol, columns_eq, Nat.add_sub_cancel]
-  omega
-
 private def fanLeft (F : Formula n) : ℤ := (relayPoint (lastCol F).val 0 false).1
 
 private def fanRight (F : Formula n) : ℤ := fanLeft F + 2 * (grouped F).length + 1
@@ -215,9 +211,6 @@ theorem fanRoute_disjoint (F : Formula n) (a b : Fin (grouped F).length) (u v : 
     · exact (fanRoute_disjoint_of_lt (Or.inr ⟨rfl, rfl, rfl⟩)).symm
     · simp at h
   · exact (fanRoute_disjoint_of_lt (Or.inl hba)).symm
-
-private theorem grouped_length (F : Formula n) : (grouped F).length = 3 * F.length :=
-  final_order F ▸ orderAt_length F (columns F)
 
 private theorem fanHeight_le (F : Formula n) (lane : Fin (grouped F).length) (upper : Bool) :
     fanHeight F lane upper ≤ 60 * F.length + 40 * n := by
