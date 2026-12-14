@@ -8642,6 +8642,7 @@ public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Solver
 public import CslibFrontier.Computability.Program.Structured
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.StorageNode
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Export
+public import CslibFrontier.Crypto.Computational.AdaptorSig.Concrete
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Program
 public import CslibFrontier.Logics.Polymorphism.SymmetricSubdirect
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime

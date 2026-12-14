@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.AdaptorSig.Security
+import CslibFrontier.Crypto.Computational.AdaptorSig.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.RealizePPT
@@ -29,14 +29,19 @@ Substantive checks for `CslibFrontier.Crypto.Computational.AdaptorSig.Scheme` an
 3. Unconditional nonvacuity on fixed `d23`: a polynomial-time adversary queries
    `AdaptorOp.preSign` on `stmtStar`, exhaustively recovers `tStar < 11`, adapts the pre-signature,
    and wins `witnessFreeAdaptGame` with probability `1`.
+4. Concrete `(t, q, ε)` unforgeability, extraction, unlinkability, mismatched-witness refutation,
+   and `0`-failure adaptability checks for `CslibFrontier.Crypto.Computational.AdaptorSig.Concrete`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.AdaptorSigSecurity
 
-open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
-open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.AdaptorSig Turing.MultiTapeTM
+open Cslib Cslib.Probability Cslib.Probability.ControlTime
+open Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols
+open Cslib.Crypto.Protocols.AdaptorSig Cslib.Crypto.Protocols.ROMSignature
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
+open scoped ENNReal NNReal
 
 private def d23 : schnorrGroups.Desc :=
   ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
@@ -269,5 +274,114 @@ theorem not_discreteLog_const_d23 :
   not_witnessFreeAdapt_const_d23 <|
     DiscreteLog.witnessFreeAdapt_schnorrAdaptor schnorrGroups hDL (width := fun _ => 4)
       (.const 4) d23PreSignBreaker_ppt
+
+/-! ### 4. Concrete bounds and sharpness checks -/
+
+example :
+    Game.succProbability
+        (schnorrGroups.knownWitnessPreSigEufCmaGame 4 d23 3 (fun _ => pure ([], [], [], []))) ≤
+      (1 / 2 ^ 4 : ℝ≥0) + (1 / schnorrGroups.order d23 : ℝ≥0) + (1 / 2 ^ 3 : ℝ≥0) ∧
+    (1 / 2 ^ 4 : ℝ≥0) + (1 / schnorrGroups.order d23 : ℝ≥0) + (1 / 2 ^ 3 : ℝ≥0) < 1 := by
+  refine ⟨schnorrGroups.succProbability_knownWitnessPreSigEufCmaGame_zeroQuery_le
+    4 d23 3 (by decide) (fun _ => pure ([], [], [], []))
+    (fun _ => .pure _ 0), ?_⟩
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  rw [hord]
+  norm_num
+
+example :
+    IsOraclePPTOn schnorrGroups.encDiscreteLogInput (encProd encBits encAdaptorTriple)
+      (fun input => schnorrGroups.knownWitnessBruteForger 11 3 input.1 input.2) :=
+  schnorrGroups.isOraclePPTOn_knownWitnessBruteForger 11 3
+
+example (n : ℕ) (input : schnorrGroups.Desc × List Bool) :
+    (schnorrGroups.knownWitnessBruteForger 11 3 n input).IsQueryBounded 1 :=
+  schnorrGroups.isQueryBounded_knownWitnessBruteForger 11 3 n input
+
+example (n : ℕ) :
+    Game.succProbability
+      (schnorrGroups.knownWitnessPreSigEufCmaGame n d23 3
+        (schnorrGroups.knownWitnessBruteForger 11 3 n)) = 1 :=
+  schnorrGroups.succProbability_knownWitnessPreSigEufCmaGame_brute_eq_one 11 n d23 3 (by decide)
+
+example (description : ℕ → schnorrGroups.Desc)
+    (hdesc : ComputableInPolyTime description encUnary schnorrGroups.encDesc)
+    (hwq : ∀ n, 2 ^ 3 ≤ schnorrGroups.order (description n))
+    (pkLen : ℕ → ℕ)
+    (hpk : ∀ n (u : schnorrGroups.Carrier (description n)),
+      (schnorrGroups.encode (description n) u).length ≤ pkLen n) :
+    ∃ (t : ℕ → ℕ → ℕ) (k : ℕ) (Control : Type) (_ : Finite Control)
+        (machine : MultiTapePTM k Bool Control Bool),
+      ComputesOracleInTime (encProd encBits encBits) t
+        (schnorrGroups.knownWitnessPreSigToSigForger description
+          (schnorrGroups.knownWitnessBruteForger 11 3)) ∧
+      ∀ n clock : ℕ, (∀ m ≤ pkLen n, t n m ≤ clock) →
+        Game.succProbability
+            (schnorrGroups.knownWitnessPreSigEufCmaGame n (description n) 3
+              (schnorrGroups.knownWitnessBruteForger 11 3 n)) ≤
+          schnorrConcreteError 1 n 3 (Game.succProbability
+            (schnorrGroups.discreteLogGame (fun _ => PMF.pure (description n))
+              (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock 1
+                (pkLen n)) n)) := by
+  obtain ⟨t, k, Control, hfin, machine, _, _, hcomp, hred⟩ :=
+    schnorrGroups.exists_knownWitnessPreSig_concreteForkingReduction
+      (width := fun _ => 3) (q := fun _ => 1) (pkLen := pkLen)
+      hdesc (.const 3) hwq hpk
+      (schnorrGroups.isOraclePPTOn_knownWitnessBruteForger 11 3)
+      (fun n _ _ => schnorrGroups.isQueryBounded_knownWitnessBruteForger 11 3 n _)
+  exact ⟨t, k, Control, hfin, machine, hcomp, fun n clock hc => (hred n clock hc).2.2⟩
+
+example :
+    Game.succProbability
+        (schnorrGroups.witnessFreeAdaptGame 4 d23 3 (fun _ => pure ([], [], []))) ≤
+      (1 / 2 ^ 4 : ℝ≥0) + (1 / schnorrGroups.order d23 : ℝ≥0) + (1 / 2 ^ 3 : ℝ≥0) ∧
+    (1 / 2 ^ 4 : ℝ≥0) + (1 / schnorrGroups.order d23 : ℝ≥0) + (1 / 2 ^ 3 : ℝ≥0) < 1 := by
+  refine ⟨schnorrGroups.succProbability_witnessFreeAdaptGame_zeroQuery_le
+    4 d23 3 (by decide) (fun _ => pure ([], [], [])) (fun _ _ => .pure _ 0), ?_⟩
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  rw [hord]
+  norm_num
+
+example (description : ℕ → schnorrGroups.Desc) (εDL : ℕ → ControlProfile → ℝ≥0)
+    (hdlog : Game.SuccWithin (schnorrGroups.discreteLogGame fun n => PMF.pure (description n))
+      (WithinDiscreteLogControl schnorrGroups) εDL) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ n : ℕ,
+      Game.succProbability (schnorrGroups.witnessFreeAdaptGame n (description n) n
+        (sampleWitnessFreeAdaptForger n)) ≤ εDL n B :=
+  schnorrGroups.succProbability_witnessFreeAdaptGame_le_of_controlWithin
+    hdlog (width := fun n => n) (by fun_prop) sampleWitnessFreeAdaptForger_ppt
+
+example :
+    Game.IndistinguishableWithin
+      (schnorrGroups.adaptorUnlinkRealGame d23 (ROMSignature.oracle (BitString 3)) 3 5 [] [true])
+      (schnorrGroups.adaptorUnlinkIdealGame d23 (ROMSignature.oracle (BitString 3)) 3 [] [true])
+      (fun _ (_ : Unit) _ => True) (fun n _ => (2 / 2 ^ n : ℝ≥0)) ∧
+    (2 / 2 ^ 3 : ℝ≥0) < 1 :=
+  ⟨schnorrGroups.adaptorUnlink_indistinguishableWithin d23 (ROMSignature.oracle (BitString 3))
+    3 5 [] [true] _, by norm_num⟩
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (schnorrGroups.adaptorMismatchRealGame d23 3 3 5 6 [true])
+      (schnorrGroups.adaptorUnlinkIdealGame d23 (ROMSignature.oracle (BitString 3)) 3 [] [true])
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  have : Fact (schnorrGroups.order d23).Prime := ⟨schnorrGroups.prime_order d23⟩
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  have hm : 2 ^ 3 ≤ schnorrGroups.order d23 := by rw [hord]; decide
+  have hx : (3 : ZMod (schnorrGroups.order d23)) ≠ 0 := by
+    have hnd : ¬ schnorrGroups.order d23 ∣ 3 := by rw [hord]; decide
+    intro h
+    exact hnd ((ZMod.natCast_eq_zero_iff 3 (schnorrGroups.order d23)).mp h)
+  have ht : (6 : ZMod (schnorrGroups.order d23)) ≠ 5 := fun h => by
+    have hsub := sub_eq_zero.mpr h
+    norm_num at hsub
+  exact schnorrGroups.not_adaptorMismatch_indistinguishableWithin 0 () d23 3 hm hx ht [true] _
+    trivial (by rw [lt_tsub_iff_right, ← NNReal.coe_lt_coe]; push_cast; norm_num)
+
+example :
+    Game.SuccWithin
+      (schnorrGroups.adaptorPreVerifyAdaptFailureGame d23 3 (3 • schnorrGroups.generator d23) 5)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  schnorrGroups.adaptorPreVerifyAdapt_succWithin d23 3 (3 • schnorrGroups.generator d23) 5 _
 
 end CslibFrontierTests.Crypto.AdaptorSigSecurity
