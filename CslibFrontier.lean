@@ -3761,6 +3761,7 @@ public import CslibFrontier.Foundations.Data.Nat.FindCode
 public import CslibFrontier.Foundations.Data.Finset.Expect.Threshold
 public import CslibFrontier.Foundations.BooleanAnalysis.MajorityIsStablest
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.EntropyReduction
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierMergePrice
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Foundations.Analysis.Lattice.Poisson
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ExpanderTwelveMaps
