@@ -12924,6 +12924,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.Security
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.GrayCode
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedDigest
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Correctness
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.EntryChoices
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
 public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
