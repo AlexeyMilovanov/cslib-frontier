@@ -3302,6 +3302,7 @@ public import CslibFrontier.Probability.StatisticalDistance.Polarization
 public import CslibFrontier.Foundations.TermRewriting.Unification
 public import CslibFrontier.DataStructure.Queue.Memory
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Rotation
+public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPiEncoding
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Shift
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.PropagateSound
 public import CslibFrontier.Computability.Complexity.Classes.Counting.Space
